@@ -13,25 +13,26 @@ public sealed class SettingsSidebarTests
     public void GroupsFollowTheMacOrder()
     {
         var groups = SettingsSidebar.Build(SettingsSidebar.AllPages.ToList(), None);
-        CollectionAssert.AreEqual(new string?[] { null, "文字与搜索", "截图与录制", "便签与提醒", null }, groups.Select(group => group.Title).ToArray());
+        // PLAN-v44 复查（同 mac SettingsPage.groups）：便签、提醒、状态屏成了插件，「便签与提醒」那组没了，换成只有一行「插件」的一组（不写标题）
+        CollectionAssert.AreEqual(new string?[] { null, "文字与搜索", "截图与录制", null, null }, groups.Select(group => group.Title).ToArray());
         CollectionAssert.AreEqual(
             // PLAN-v29 C1：片段紧跟剪贴板（mac 0.10.6 SettingsPage.groups）
-            new[] { "general", "clipboard", "snippets", "launcher", "translate", "screenshot", "record", "notes", "reminders", "statusScreen", "hotkeys", "about" },
+            new[] { "general", "clipboard", "snippets", "launcher", "translate", "screenshot", "record", "plugins", "hotkeys", "about" },
             groups.SelectMany(group => group.Pages).ToArray());
     }
 
     [TestMethod]
     public void OffFeaturesMoveToTheClosedGroup()
     {
-        var off = new HashSet<string> { "record", "statusScreen", "notes", "reminders" };
+        // PLAN-v44 复查：便签、提醒、状态屏是插件，没添加的哪儿都不出（也不进「已关闭」），这里换成两个功能
+        var off = new HashSet<string> { "record", "launcher" };
         var groups = SettingsSidebar.Build(SettingsSidebar.AllPages.ToList(), off);
-        // 截图与录制只剩截图；便签与提醒整组空了不画；「已关闭（4）」在最底下、照侧栏顺序
+        // 截图与录制只剩截图；「已关闭（2）」在最底下、照侧栏顺序
         CollectionAssert.AreEqual(new[] { "screenshot" }, groups.Single(group => group.Title == "截图与录制").Pages.ToArray());
-        Assert.IsFalse(groups.Any(group => group.Title == "便签与提醒"));
         var closed = groups[^1];
         Assert.IsTrue(closed.IsOff);
-        Assert.AreEqual("已关闭（4）", closed.Title);
-        CollectionAssert.AreEqual(new[] { "record", "notes", "reminders", "statusScreen" }, closed.Pages.ToArray());
+        Assert.AreEqual("已关闭（2）", closed.Title);
+        CollectionAssert.AreEqual(new[] { "launcher", "record" }, closed.Pages.ToArray());
         // 搜索时只留匹配的
         var searched = SettingsSidebar.Build(new[] { "translate", "record" }, off);
         Assert.AreEqual(2, searched.Count);
@@ -54,7 +55,10 @@ public sealed class SettingsSidebarTests
         Assert.IsTrue(SettingsSidebar.IsExpanded(closed, false, None, false, "record"));
     }
 
-    /// <summary>PLAN-v29 G4：mac 0.10.5 ed4e96ca（产品体检 A5）新装把录制也开上，期望值跟着加了 recording。</summary>
+    /// <summary>
+    /// PLAN-v29 G4：mac 0.10.5 ed4e96ca（产品体检 A5）新装把录制也开上，期望值跟着加了 recording。PLAN-v44 复查起便签、提醒、状态屏是插件，
+    /// 照旧在明写的那几个键里（App Features.AllKeys：没存过时添加着的），新装写成关（同 mac seedNewInstall 把核心以外的都写成关）。
+    /// </summary>
     [TestMethod]
     public void SeedsNewInstallWithFourFeatures()
     {
@@ -69,22 +73,22 @@ public sealed class SettingsSidebarTests
     }
 
     [TestMethod]
-    public void AddedPluginsGetTheirOwnGroupBeforeHotkeys()
+    public void PluginPagesLightThePluginsRow()
     {
-        // PLAN-v20 K2（mac 侧栏「插件」一组）：添加了的插件在功能那几组后面、快捷键与关于前面；没添加的哪儿都不出
-        var pages = SettingsSidebar.AllPages.Concat(SettingsSidebar.PluginPages).ToList();
-        var none = SettingsSidebar.Build(pages, None);
-        Assert.IsFalse(none.SelectMany(group => group.Pages).Contains("keepAwake"));
-        var added = SettingsSidebar.Build(pages, None, new[] { "keepAwake" });
-        CollectionAssert.AreEqual(new string?[] { null, "文字与搜索", "截图与录制", "便签与提醒", "插件", null }, added.Select(group => group.Title).ToArray());
-        CollectionAssert.AreEqual(new[] { "keepAwake" }, added[4].Pages.ToArray());
-        // PLAN-v28 D2：只放「全部插件」那一行时没有组标题
-        var single = SettingsSidebar.Build(pages.Append("plugins").ToList(), None, new[] { "plugins" });
-        CollectionAssert.AreEqual(new string?[] { null, "文字与搜索", "截图与录制", "便签与提醒", null, null }, single.Select(group => group.Title).ToArray());
-        CollectionAssert.AreEqual(new[] { "plugins" }, single[4].Pages.ToArray());
-        // 关着的功能照样进「已关闭」，插件不进
-        var off = SettingsSidebar.Build(pages, new HashSet<string> { "record" }, new[] { "keepAwake" });
-        Assert.AreEqual("插件", off[^3].Title);
+        // PLAN-v28 D2 / PLAN-v44 复查（mac SettingsPage.sidebarPage、2026-11-23 插件侧栏改版 L1）：插件在侧栏只有「插件」一行，
+        // 在通用、截图那几组后面、快捷键与关于前面；各插件的页（便签、提醒、状态屏、保持唤醒……）不进侧栏，搜到它们时亮「插件」那一行
+        Assert.AreEqual("plugins", SettingsSidebar.SidebarPage("notes"));
+        Assert.AreEqual("plugins", SettingsSidebar.SidebarPage("keepAwake"));
+        Assert.AreEqual("record", SettingsSidebar.SidebarPage("record"));
+        var searched = SettingsSidebar.Build(new[] { "general", "statusScreen" }, None);
+        CollectionAssert.AreEqual(new[] { "general", "plugins" }, searched.SelectMany(group => group.Pages).ToArray());
+        Assert.IsNull(searched[1].Title);
+        // 一个插件都没对上：没有「插件」那一行
+        Assert.IsFalse(SettingsSidebar.Build(new[] { "general", "record" }, None).SelectMany(group => group.Pages).Contains("plugins"));
+        // 没添加的插件（off 里有它）不进「已关闭」；关着的功能照样进
+        var off = SettingsSidebar.Build(SettingsSidebar.AllPages.Append("notes").ToList(), new HashSet<string> { "record", "notes" });
         Assert.AreEqual("已关闭（1）", off[^1].Title);
+        CollectionAssert.AreEqual(new[] { "record" }, off[^1].Pages.ToArray());
+        CollectionAssert.AreEqual(new[] { "plugins" }, off[^3].Pages.ToArray());
     }
 }

@@ -1,4 +1,4 @@
-// 设置 › 资源管理器右键（插件，PLAN-v33，照 mac Settings/FinderMenuTab.swift、CompressSkipPage.swift）。从 设置 › 插件 推进来；顶上没有「启用」，页底「移除插件」。
+// 设置 › 资源管理器右键（插件，PLAN-v33，照 mac Settings/FinderMenuTab.swift、CompressSkipPage.swift）。从 设置 › 插件 推进来；顶上没有「启用」，页底「关于这个插件」（AddPluginAbout）。
 // 几组（同 mac 的顺序，Windows 没有的几组不列）：
 // 「资源管理器右键」——在哪右键（经典右键菜单；Windows 11 在「显示更多选项」里）、这台电脑自带的 tar 能做什么（mac 这一组是扩展开没开、控制访达的授权）；
 // 「新建文件」「拷贝」「整理文件」「压缩和解压」——每一项一个开关（键同 mac FinderMenuItem）；「压缩和解压」里另有「压缩时跳过 ›」（推进去一页，同 mac
@@ -24,7 +24,7 @@ internal sealed partial class SettingsWindow
             return;
         }
 
-        SetBack(T("插件"), T("返回全部插件"), () => BuildPage("plugins"));
+        SetPluginBack();
         AddHeader(PageHeader("finderMenu"));
         if (!_explorerMenuHooked)
         {
@@ -73,7 +73,7 @@ internal sealed partial class SettingsWindow
                 SettingsService.Save();
             });
 
-        AddPluginRemove(Feature.FinderMenu);
+        AddPluginAbout(Feature.FinderMenu);
     }
 
     /// <summary>每一项一个开关（名字、小字、键都从 Core ExplorerMenuRules 取）；改了菜单当场重写（ExplorerMenuHost 听着设置）。</summary>

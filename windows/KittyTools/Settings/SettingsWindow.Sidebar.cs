@@ -306,7 +306,7 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>侧栏里此刻选中的那一页（插件的页从「插件」推进去：选中停在「插件」上）。</summary>
-    private string SelectedSidebarPage => SettingsSidebar.PluginPages.Contains(_currentPage) ? "plugins" : _currentPage;
+    private string SelectedSidebarPage => SettingsSidebar.SidebarPage(_currentPage);
 
     /// <summary>一行的底和字：选中 + 窗口在前台 = 强调色填充 + 强调色上的字；选中 + 在后台 = 中性浅灰；指着 = 更淡的一层。</summary>
     private void PaintRow(SidebarRow row, bool hovered = false)
@@ -354,14 +354,9 @@ internal sealed partial class SettingsWindow
         var matches = SettingsSearch.Matching(SearchPages(), query, AbsentPlugins());
         var off = Pages.Select(page => page.Tag).Where(tag => Features.ForPage(tag) is { } feature && !Features.IsOn(feature)).ToHashSet();
         var collapsed = (settings.SettingsCollapsedGroups ?? new List<string>()).ToHashSet();
-        // PLAN-v28 D2：插件在侧栏只有「插件」一行；搜到哪个插件（添加没添加都算）也让这一行出来
-        if (query.Length > 0 && !matches.Contains("plugins") &&
-            SearchPages().Any(page => SettingsSidebar.PluginPages.Contains(page.Tag) && SettingsSearch.Matches(page, query)))
-        {
-            matches.Add("plugins");
-        }
-
-        var groups = SettingsSidebar.Build(matches, off, Features.Plugins.Any() ? new[] { "plugins" } : Array.Empty<string>());
+        // PLAN-v28 D2：插件在侧栏只有「插件」一行；搜到哪个插件（添加没添加都算）都是这一行出来——没添加的 Matching 算成插件页对上，
+        // 添加了的页 Build 算到「插件」那一行（SidebarPage）
+        var groups = SettingsSidebar.Build(matches, off);
         var layout = groups.Select(group =>
         {
             var expanded = SettingsSidebar.IsExpanded(group, query.Length > 0, collapsed, settings.SettingsShowsOffFeatures, _currentPage);

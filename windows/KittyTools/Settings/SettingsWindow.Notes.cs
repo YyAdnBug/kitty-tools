@@ -1,7 +1,7 @@
-// 设置 › 便签（PLAN-v13 第 5 批 → PLAN-v28 §1.7，照 mac Settings/NotesTab.swift）：启用便签 ｜ 便签（正文字号、行距、Markdown 样式）｜
+// 设置 › 便签（PLAN-v13 第 5 批 → PLAN-v28 §1.7，照 mac Settings/NotesTab.swift）：便签（正文字号、行距、Markdown 样式）｜
 // 打开全部便签…、屏幕边缘 ›（推进去的子页：显示开关、位置、显示器、样式、大小、感应范围、一直展开、不显示药丸、悬停预览、悬停即打开、
-// 盖在全屏程序上、便签大小）｜ 数据（导出为 Markdown、从 Markdown 导入；怎么存的在组标题的 ⓘ 里）｜ 便签的按键。没有「高级」（同 mac）。
-// 便签关着时这一页变灰，导出 / 导入照常能用（管数据的不套开关，同 mac）。
+// 盖在全屏程序上、便签大小）｜ 数据（导出为 Markdown、从 Markdown 导入；怎么存的在组标题的 ⓘ 里）｜ 便签的按键 ｜ 关于这个插件。没有「高级」（同 mac）。
+// PLAN-v44 复查起便签是插件（照 mac）：从 设置 › 插件 推进来，页头没有总开关，没添加时这一页进不来。
 using KittyTools.Core;
 using KittyTools.Core.Notes;
 using KittyTools.Infrastructure;
@@ -22,8 +22,8 @@ internal sealed partial class SettingsWindow
             return;
         }
 
+        SetPluginBack();
         AddHeader(PageHeader("notes"));
-        AddFeatureToggle(Feature.Notes);
         var settings = SettingsService.Current;
         if (NotesRecovery.Unavailable is { } reason)
         {
@@ -70,6 +70,7 @@ internal sealed partial class SettingsWindow
             info: T("别处的 .md 文件每个变成一条新便签。")))));
         // 按键那一行在「数据」组里（mac NotesTab 同一组）
         Anchor("notes.keys", AddShortcutsRow("notes", T("便签的按键"), T("快速记一条和便签窗口里的按键")));
+        AddPluginAbout(Feature.Notes);
     }
 
     /// <summary>

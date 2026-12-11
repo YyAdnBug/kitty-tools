@@ -14,6 +14,7 @@ public sealed class SettingsSearchTests
         new("general", "通用", new[] { "外观", "屏幕录制", "插件" }),
         new("clipboard", "剪贴板", new[] { "历史" }),
         new("record", "录制", new[] { "录屏", "只显示快捷键" }),
+        new("plugins", "插件", new[] { "扩展", "添加" }),
         new("keepAwake", "保持唤醒", new[] { "防止睡眠" }),
         new("hotkeys", "快捷键", new[] { "录制", "截图翻译" }),
         new("about", "关于", new[] { "欢迎", "引导" }),
@@ -40,12 +41,18 @@ public sealed class SettingsSearchTests
         Assert.AreEqual(0, SettingsSearch.Matching(Pages, "没有这个词", None).Count);
     }
 
+    /// <summary>PLAN-v44 复查（mac 插件页改版 A4）：没添加的插件对上了算插件页对上（原来是通用页），落到那里描出它那一行。</summary>
     [TestMethod]
-    public void HiddenPluginsMatchAsTheGeneralPage()
+    public void HiddenPluginsMatchAsThePluginsPage()
     {
         var hidden = new HashSet<string> { "keepAwake" };
-        CollectionAssert.AreEqual(new[] { "general" }, SettingsSearch.Matching(Pages, "唤醒", hidden));
-        Assert.AreEqual("general", SettingsSearch.PageFor(Pages, "防止睡眠", "about", hidden));
+        CollectionAssert.AreEqual(new[] { "plugins" }, SettingsSearch.Matching(Pages, "唤醒", hidden));
+        Assert.AreEqual("plugins", SettingsSearch.PageFor(Pages, "防止睡眠", "about", hidden));
+        Assert.AreEqual("keepAwake", SettingsSearch.HiddenMatch(Pages, "防止睡眠", hidden));
+        // 搜的是插件页自己的词、或者什么都没搜：不描
+        Assert.IsNull(SettingsSearch.HiddenMatch(Pages, "插件", hidden));
+        Assert.IsNull(SettingsSearch.HiddenMatch(Pages, " ", hidden));
+        Assert.IsNull(SettingsSearch.HiddenMatch(Pages, "防止睡眠", None));
         // 添加了：停在它自己那页，通用页不跟着对上
         CollectionAssert.AreEqual(new[] { "keepAwake" }, SettingsSearch.Matching(Pages, "唤醒", None));
         Assert.AreEqual("keepAwake", SettingsSearch.PageFor(Pages, "唤醒", "general", None));

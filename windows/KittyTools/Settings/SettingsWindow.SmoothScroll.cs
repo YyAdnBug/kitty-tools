@@ -1,4 +1,4 @@
-// 设置 › 平滑滚动（插件，PLAN-v31，照 mac Settings/SmoothScrollTab.swift）。从 设置 › 插件 推进来；顶上没有「启用」，页底「移除插件」。
+// 设置 › 平滑滚动（插件，PLAN-v31，照 mac Settings/SmoothScrollTab.swift）。从 设置 › 插件 推进来；顶上没有「启用」，页底「关于这个插件」（AddPluginAbout）。
 // 四组：「滚动」——平滑程度（轻 ↔ 重）、滚动距离（近 ↔ 远，旁边写百分比）、两条滑块的「恢复默认」；
 // 「方向」——鼠标上下 / 左右反向（只反鼠标，触控板不变）；
 // 「屏幕边上的滚轮」——四条边各一个下拉（关 / 亮度 / 音量；这台电脑一块能调亮度的屏都没有时没有「亮度」）；
@@ -19,7 +19,7 @@ internal sealed partial class SettingsWindow
 
     private void BuildSmoothScroll()
     {
-        SetBack(T("插件"), T("返回全部插件"), () => BuildPage("plugins"));
+        SetPluginBack();
         AddHeader(PageHeader("smoothScroll"));
         // 演示舞台（mac 0.11.0 SmoothScrollDemo）：钉在页头下面，打开先演一遍（滚动，再演设了的几条边），
         // 停在相关的行上一直演那一段，改了演一遍
@@ -158,7 +158,7 @@ internal sealed partial class SettingsWindow
             T("列表里的程序在前台时，滚轮照系统原样（也不反向）。常见的虚拟机、远程桌面、远程控制和全屏的游戏、放映自动照原样，不用放进来；别的游戏、自己管滚轮的程序放进来。以管理员身份运行的程序在前台时也照系统原样：系统不让普通程序碰它们的输入。"))));
         BuildExcludedApps(settings.SmoothScrollExcludedApps, "smoothScroll", T("没有停用平滑滚动的程序"));
 
-        AddPluginRemove(Feature.SmoothScroll);
+        AddPluginAbout(Feature.SmoothScroll);
     }
 
     private void RebuildSmoothScrollIfShowing()

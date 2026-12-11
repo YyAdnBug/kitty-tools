@@ -1,7 +1,6 @@
-// 设置 › 保持唤醒（PLAN-v20 K1，照 mac Settings/KeepAwakeTab.swift）和 设置 › 插件（全部插件，PLAN-v28 D2；卡片同 K2 mac PluginCard）。
-// 保持唤醒页：现在（状态、开始 / 停止、屏幕也不熄）｜ 定时（开关、星期、全天、开始 / 结束、一句话说法）｜ 移除插件。插件页顶上没有「启用」：
-// 添加了才看得到这一页，页底统一一行「移除插件」（mac PluginRemoveSection）。
-// 插件卡片：色块、名字、一句话、要的授权、后台做什么、添加 / 移除；从启动器「添加…插件」那一行来的，滚到那张卡、描两秒强调色（FocusPlugin）。
+// 设置 › 保持唤醒（PLAN-v20 K1，照 mac Settings/KeepAwakeTab.swift）。插件页、介绍页、「关于这个插件」在 SettingsWindow.Plugins.cs。
+// 保持唤醒页：现在（状态、开始 / 停止、屏幕也不熄）｜ 定时（开关、星期、全天、开始 / 结束、一句话说法）｜ 关于这个插件。插件页顶上没有「启用」：
+// 添加了才看得到这一页，页底统一一组「关于这个插件」（mac PluginAboutSection）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -20,12 +19,9 @@ internal sealed partial class SettingsWindow
     private ContentControl? _awakeAction;
     private bool _awakeHooked;
 
-    /// <summary>从启动器来的：要描一圈强调色的那张插件卡（功能子页建好后找它）。</summary>
-    private string? _focusPlugin;
-
     private void BuildKeepAwake()
     {
-        SetBack(T("插件"), T("返回全部插件"), () => BuildPage("plugins"));
+        SetPluginBack();
         AddHeader(PageHeader("keepAwake"));
         var settings = SettingsService.Current;
 
@@ -158,7 +154,7 @@ internal sealed partial class SettingsWindow
             T("合上笔记本的盖子照样会睡（看 设置 › 系统 › 电源 里「合上盖子时」）。手动开的那一段不跨重启：Kitty Tools 退出、电脑重启后就停了。")));
         _content.Children.Add(caveat);
 
-        AddPluginRemove(Feature.KeepAwake);
+        AddPluginAbout(Feature.KeepAwake);
     }
 
     /// <summary>「现在」那一行：状态和右边的按钮（开着手动的一段时「停止」，没开时「开始」下拉几档）。</summary>
@@ -193,96 +189,5 @@ internal sealed partial class SettingsWindow
 
         begin.Flyout = menu;
         action.Content = begin;
-    }
-
-    /// <summary>插件页最底下那一行（mac PluginRemoveSection）：移除 = 关掉，设置和数据留着；正看着这一页就回到 通用 › 功能。</summary>
-    private void AddPluginRemove(Feature plugin)
-    {
-        _content.Children.Add(SettingsUi.Section(T("插件")));
-        var remove = new Button { Content = T("移除") };
-        AutomationProperties.SetName(remove, T("移除「{0}」插件", Features.Title(plugin)));
-        remove.Click += (_, _) =>
-        {
-            Features.Set(plugin, false);
-            BuildPage("plugins");
-        };
-        _content.Children.Add(SettingsUi.Card(
-            T("移除「{0}」插件", Features.Title(plugin)), T("不再出现在托盘、主界面、快捷键和启动器里，也不在后台运行；设置留着，再添加就回来"), remove));
-    }
-
-    /// <summary>
-    /// 设置 › 插件（全部插件，PLAN-v28 D2，同 mac 0.10.3）：添加了的在上、没添加的在下，一行一张卡；添加了的点卡推进它那一页。
-    /// </summary>
-    private void BuildPluginsPage()
-    {
-        // 页头那一句：添加了几个（mac PluginsPage）
-        AddHeader(PageHeader("plugins", T("添加了 {0} 个，共 {1} 个", Features.Plugins.Count(Features.IsOn), Features.Plugins.Count())));
-        _content.Children.Add(SettingsUi.Section(T("全部插件"), null,
-            T("新装时插件都没添加；从旧版升级上来的，原来开着的照旧添加着。添加了才出现在托盘、主界面、快捷键和启动器里；移除就是关掉，设置和数据留着，再添加就回来。")));
-        foreach (var plugin in Features.Plugins.OrderBy(plugin => Features.IsOn(plugin) ? 0 : 1))
-        {
-            var (permission, background) = Features.PluginFacts(plugin);
-            var added = Features.IsOn(plugin);
-            var page = Features.Key(plugin);
-            var button = new Button { Content = added ? T("移除") : T("添加") };
-            AutomationProperties.SetName(button, added ? T("移除「{0}」插件", Features.Title(plugin)) : T("添加「{0}」插件", Features.Title(plugin)));
-            button.Click += (_, _) =>
-            {
-                Features.Set(plugin, !added);
-                RebuildSidebar();
-                // 添加了直接打开它自己的设置页（PLAN-v29 G3，mac a200851e 产品体检 A4）；移除了留在全部插件
-                BuildPage(added ? "plugins" : page);
-            };
-            // 同 mac PluginCard：名字后「已添加」、授权和后台各占一行（REVIEW R96）；添加了的点卡进它那一页
-            var card = SettingsUi.Card(
-                Features.Title(plugin),
-                T("{0}\n授权　{1}\n后台　{2}", Features.Blurb(plugin), permission, background),
-                button,
-                added ? () => BuildPage(page) : (Action?)null,
-                leading: KindTile.Create(FamilyForPage(page), Pages.First(entry => entry.Tag == page).Glyph, 20),
-                tag: added ? T("已添加") : null);
-            card.Tag = "plugin:" + page;
-            _content.Children.Add(card);
-        }
-
-        // 页底两行（mac PluginsPage）：功能的开关在哪、自己写小命令的脚本命令
-        _content.Children.Add(new Border { Height = 8 });
-        _content.Children.Add(SettingsUi.PushRow(T("功能"), T("剪贴板、启动器、翻译、截图、录制、便签这些的开关"), null, false, () => OpenFeaturesPage(true),
-            leading: PushTile("general", "\uE80A")));
-        _content.Children.Add(SettingsUi.PushRow(T("脚本命令"), T("想自己写个小命令，在启动器里跑"), null, false, () => OpenLauncherSubpage("scripts"),
-            leading: PushTile("launcher", Glyphs.CommandPrompt)));
-    }
-
-    /// <summary>从启动器「添加…插件」来（mac SettingsNavigation.focusedPlugin）：打开全部插件，滚到那张卡，描两秒强调色。</summary>
-    public void FocusPlugin(string key)
-    {
-        // 开着对话框时不换页（PLAN-v29 E5，同 OpenReminder）
-        if (HasOpenPopups())
-        {
-            return;
-        }
-
-        _focusPlugin = key;
-        BuildPage("plugins");
-        if (_content.Children.OfType<Border>().FirstOrDefault(card => card.Tag as string == "plugin:" + key) is not { } target)
-        {
-            return;
-        }
-
-        _focusPlugin = null;
-        var brush = target.BorderBrush;
-        var thickness = target.BorderThickness;
-        target.BorderBrush = new SolidColorBrush(Theme.AccentColor);
-        target.BorderThickness = new Thickness(2);
-        target.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.3, AnimationDesired = false });
-        var timer = DispatcherQueue.CreateTimer();
-        timer.Interval = TimeSpan.FromSeconds(2);
-        timer.IsRepeating = false;
-        timer.Tick += (_, _) =>
-        {
-            target.BorderBrush = brush;
-            target.BorderThickness = thickness;
-        };
-        timer.Start();
     }
 }

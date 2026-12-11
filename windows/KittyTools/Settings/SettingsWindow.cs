@@ -74,7 +74,8 @@ internal sealed partial class SettingsWindow : Window
     private bool _stale;
     private bool _active;
 
-    // 侧栏顺序同 mac：通用 ｜ 剪贴板 / 启动器 / 翻译 ｜ 截图 / 录制 ｜ 便签 / 提醒 / 状态屏 ｜ 快捷键 / 关于（mac 独有的几页没有；分组见 Core SettingsSidebar）。
+    // 侧栏顺序同 mac：通用 ｜ 剪贴板 / 片段 / 启动器 / 翻译 ｜ 截图 / 录制 ｜ 插件 ｜ 快捷键 / 关于（mac 独有的几页没有；分组见 Core SettingsSidebar）。
+    // 插件的页（便签、提醒、状态屏、保持唤醒……）不进侧栏，从「插件」推进去（PLAN-v44 复查，同 mac SettingsPage 的先后：插件页在便签前面）。
     // 色块是和 mac 共用的功能图标（FeatureIcons，PLAN-v10 §6）。
     private static readonly (string Tag, string Title, string Glyph)[] Pages =
     {
@@ -86,11 +87,11 @@ internal sealed partial class SettingsWindow : Window
         ("translate", "翻译", FeatureIcons.Translate),
         ("screenshot", "截图", FeatureIcons.Screenshot),
         ("record", "录制", FeatureIcons.Record),
+        // 插件（PLAN-v28 D2，同 mac 0.10.3）：侧栏只留一行「插件」，点进去是全部插件；便签、提醒、状态屏、保持唤醒这些插件的页从那里推进去
+        ("plugins", "插件", "\uEA86"),
         ("notes", "便签", FeatureIcons.Notes),
         ("reminders", "提醒", FeatureIcons.Reminders),
         ("statusScreen", "状态屏", FeatureIcons.StatusScreen),
-        // 插件（PLAN-v28 D2，同 mac 0.10.3）：侧栏只留一行「插件」，点进去是全部插件；保持唤醒这些插件的页从那里推进去
-        ("plugins", "插件", "\uEA86"),
         ("keepAwake", "保持唤醒", FeatureIcons.KeepAwake),
         // PLAN-v31 插件（同 mac 排在保持唤醒后面）：也从全部插件推进去
         ("bluetoothSnooze", "睡眠关蓝牙", FeatureIcons.BluetoothSnooze),
@@ -120,7 +121,7 @@ internal sealed partial class SettingsWindow : Window
             "同步", "OneDrive", "云盘", "多台", "几台", "另一台", "数据", "数据目录", "目录", "文件夹", "卸载", "移除",
             "动效", "动画", "挤压", "弹开", "插件", "添加",
             "提示", "轻提示", "通知", "灵动岛", "刘海", "顶部", "底部",
-            // 没添加的插件的词不写在这里：Core SettingsSearch.Matching 把它们算成通用页对上（PLAN-v23 W5，同 mac SettingsPage.matching）
+            // 没添加的插件的词不写在这里：Core SettingsSearch.Matching 把它们算成插件页对上（PLAN-v23 W5；PLAN-v44 复查同 mac 插件页改版 A4，原来是通用页）
         },
         ["plugins"] = new[] { "插件", "扩展", "添加", "移除", "全部插件" },
         // PLAN-v31，同 mac SettingsPage.keywords
@@ -183,15 +184,15 @@ internal sealed partial class SettingsWindow : Window
         ["statusScreen"] = new[]
         {
             "告示", "清洁", "擦屏幕", "请勿触碰", "马上回来", "熄屏", "透出", "拦住", "键盘", "鼠标", "退出", "密码", "Esc", "动画", "表情",
-            "不睡眠", "常亮", "自动结束",
+            "不睡眠", "常亮", "自动结束", "插件", "移除",
         },
         ["notes"] = new[]
         {
-            "便签", "笔记", "备忘", "快速记一条", "屏幕边缘", "药丸", "浮动", "Markdown", "字号", "行距", "任务", "导出", "导入", "最近删除", "归档",
+            "便签", "笔记", "备忘", "快速记一条", "屏幕边缘", "药丸", "浮动", "Markdown", "字号", "行距", "任务", "导出", "导入", "最近删除", "归档", "插件", "移除",
         },
         ["reminders"] = new[]
         {
-            "提醒", "定时", "闹钟", "喝水", "休息", "稍后", "催促", "全屏", "边框", "朗读", "每天", "每周", "工作日", "间隔", "暂停",
+            "提醒", "定时", "闹钟", "喝水", "休息", "稍后", "催促", "全屏", "边框", "朗读", "每天", "每周", "工作日", "间隔", "暂停", "插件", "移除",
         },
         ["hotkeys"] = new[]
         {
@@ -602,6 +603,15 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>建一页的内容（各页的 Build…；子页、「高级」由它们自己看 _subpage）。</summary>
     private void BuildBody(string page)
     {
+        // 插件没添加（移除了、从搜索 / 上次停的页过来、这台电脑上没有）：回到插件页（同 mac，插件的页只在添加了时进得来）
+        if (Features.ForPage(page) is { } plugin && Features.IsPlugin(plugin) && !Features.IsOn(plugin))
+        {
+            _currentPage = "plugins";
+            _detail = null;
+            BuildPluginsPage();
+            return;
+        }
+
         switch (page)
         {
             case "hotkeys":
@@ -635,48 +645,18 @@ internal sealed partial class SettingsWindow : Window
                 BuildReminders();
                 break;
             case "keepAwake":
-                if (!Features.IsOn(Feature.KeepAwake))
-                {
-                    // 插件没添加（移除了、或者从搜索里点过来）：回到全部插件
-                    _currentPage = "plugins";
-                    BuildPluginsPage();
-                    break;
-                }
-
                 BuildKeepAwake();
                 break;
-            case "bluetoothSnooze" or "smoothScroll" or "appShortcuts":
-                // PLAN-v31 / v32 插件：没添加（移除了、从搜索里点过来、这台电脑上没有）回到全部插件
-                if (Features.ForPage(_currentPage) is not { } plugin || !Features.IsOn(plugin))
-                {
-                    _currentPage = "plugins";
-                    BuildPluginsPage();
-                    break;
-                }
-
-                if (plugin == Feature.SmoothScroll)
-                {
-                    BuildSmoothScroll();
-                }
-                else if (plugin == Feature.AppShortcuts)
-                {
-                    BuildAppShortcuts();
-                }
-                else
-                {
-                    BuildBluetoothSnooze();
-                }
-
+            case "bluetoothSnooze":
+                BuildBluetoothSnooze();
+                break;
+            case "smoothScroll":
+                BuildSmoothScroll();
+                break;
+            case "appShortcuts":
+                BuildAppShortcuts();
                 break;
             case "finderMenu":
-                // PLAN-v33 插件：没添加回到全部插件（同上）
-                if (!Features.IsOn(Feature.FinderMenu))
-                {
-                    _currentPage = "plugins";
-                    BuildPluginsPage();
-                    break;
-                }
-
                 BuildExplorerMenu();
                 break;
             case "plugins":
@@ -697,7 +677,9 @@ internal sealed partial class SettingsWindow : Window
     /// </summary>
     private void RememberPage(bool pageChanged)
     {
-        if (_sidebarQuery.Length > 0 && !SettingsSearch.Matching(SearchPages(), _sidebarQuery, AbsentPlugins()).Contains(_currentPage))
+        // 侧栏里这一页那一行还列着就留着搜索词（mac keepsQuery：插件的页算「插件」那一行——搜「最近删除」停在便签页、‹ 回插件页时不清）
+        if (_sidebarQuery.Length > 0 && !SettingsSearch.Matching(SearchPages(), _sidebarQuery, AbsentPlugins())
+                .Any(page => SettingsSidebar.SidebarPage(page) == SettingsSidebar.SidebarPage(_currentPage)))
         {
             _sidebarQuery = string.Empty;
             _search.Text = string.Empty;
@@ -705,7 +687,7 @@ internal sealed partial class SettingsWindow : Window
 
         var settings = SettingsService.Current;
         var changed = false;
-        var group = SettingsSidebar.GroupTitle(_currentPage) ?? (SettingsSidebar.PluginPages.Contains(_currentPage) ? "插件" : null);
+        var group = SettingsSidebar.GroupTitle(_currentPage);
         // 只在换到这一页的那一下展开它所在的组（同 mac onChange(of: page)）：同一页重建时不动，点组标题收起来的就留着收起
         if (pageChanged && group is not null && settings.SettingsCollapsedGroups?.Remove(group) == true)
         {
@@ -830,6 +812,11 @@ internal sealed partial class SettingsWindow : Window
             _launcherSubpage = null;
             _featuresPage = false;
             BuildPage(target);
+            // 落到插件页是因为对上了一个没添加的插件：描出那一行（mac hiddenPlugin / focusedPlugin，插件页改版 A4）
+            if (target == "plugins" && SettingsSearch.HiddenMatch(SearchPages(), query, AbsentPlugins()) is { } plugin)
+            {
+                RingPlugin(plugin);
+            }
         }
     }
 
@@ -1065,7 +1052,7 @@ internal sealed partial class SettingsWindow : Window
         // 插件 ›（PLAN-v28 D2）：推进全部插件那一页
         var addedPlugins = Features.Plugins.Where(Features.IsOn).Select(Features.Title).ToList();
         // 小字写添加了几个（mac GeneralTab：「添加了 N 个」/「还没添加；…都在里面」，行尾不写）
-        Anchor("general.plugins", AddSubpageRow(T("插件"), addedPlugins.Count == 0 ? T("还没添加；保持唤醒、平滑滚动这些都在里面") : T("添加了 {0} 个", addedPlugins.Count),
+        Anchor("general.plugins", AddSubpageRow(T("插件"), addedPlugins.Count == 0 ? T("还没添加；便签、提醒、保持唤醒这些都在里面") : T("添加了 {0} 个", addedPlugins.Count),
             () => BuildPage("plugins"), look: ("general", "\uEA86")));
         AddHomeRow(); // 主界面 ›（PLAN-v29 M1，SettingsWindow.Home.cs）
         BuildGeneralRest();
@@ -1115,7 +1102,7 @@ internal sealed partial class SettingsWindow : Window
             T("关掉的功能不出现在快捷键、托盘菜单和启动器里，也不在后台运行；它的数据和设置都留着，打开就回来。")));
         // 第二组「插件 ›」（mac FeaturesPage）：功能和插件互相指一下
         _content.Children.Add(new Border { Height = 8 });
-        _content.Children.Add(SettingsUi.PushRow(T("插件"), T("保持唤醒、平滑滚动这些在「插件」里添加"), null, false, () => BuildPage("plugins"),
+        _content.Children.Add(SettingsUi.PushRow(T("插件"), T("便签、提醒、保持唤醒这些在「插件」里添加"), null, false, () => BuildPage("plugins"),
             leading: PushTile("general", "\uEA86")));
     }
 
@@ -1963,7 +1950,10 @@ internal sealed partial class SettingsWindow : Window
 
         return also is { } second
             ? T("{0}和{1}都关着，先不同步；到 设置 › 通用 › 功能 里打开就接着同步", Features.Title(feature), Features.Title(second))
-            : T("{0}关着，先不同步；到 设置 › 通用 › 功能 里打开就接着同步", Features.Title(feature));
+            : Features.IsPlugin(feature)
+                // 便签、提醒、状态屏是插件（PLAN-v44 复查，mac partDetail 插件那句）
+                ? T("{0}插件没添加，先不同步；到 设置 › 插件 里添加就接着同步", Features.Title(feature))
+                : T("{0}关着，先不同步；到 设置 › 通用 › 功能 里打开就接着同步", Features.Title(feature));
     }
 
     /// <summary>

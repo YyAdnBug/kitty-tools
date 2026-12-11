@@ -1,4 +1,4 @@
-// 设置 › 睡眠关蓝牙（插件，PLAN-v31，照 mac Settings/BluetoothSnoozeTab.swift）。从 设置 › 插件 推进来；顶上没有「启用」，页底「移除插件」。
+// 设置 › 睡眠关蓝牙（插件，PLAN-v31，照 mac Settings/BluetoothSnoozeTab.swift）。从 设置 › 插件 推进来；顶上没有「启用」，页底「关于这个插件」（AddPluginAbout）。
 // 「睡眠关蓝牙」一组：只在合上盖子时关（默认开）、醒来时重新打开蓝牙（默认开，只打开睡前自己关掉的）、上次关和开的时刻；
 // 「权限」一组：Windows 上要的是 设置 › 隐私和安全性 › 无线电「允许应用控制设备无线电」（mac 是蓝牙授权）；没允许、这台电脑没找到蓝牙时
 // 排到页面最上面、说清楚这个插件什么都不做（同 mac 插件页改版 C2：缺的授权在最上面）。行为在 BluetoothSnooze/。
@@ -17,7 +17,7 @@ internal sealed partial class SettingsWindow
 
     private void BuildBluetoothSnooze()
     {
-        SetBack(T("插件"), T("返回全部插件"), () => BuildPage("plugins"));
+        SetPluginBack();
         AddHeader(PageHeader("bluetoothSnooze"));
         var settings = SettingsService.Current;
         if (!_bluetoothSnoozeHooked)
@@ -66,7 +66,7 @@ internal sealed partial class SettingsWindow
             AddRadioPermission(permission, problem);
         }
 
-        AddPluginRemove(Feature.BluetoothSnooze);
+        AddPluginAbout(Feature.BluetoothSnooze);
     }
 
     /// <summary>「权限」那一行现在怎么说、是不是缺着（缺着的排到页面最上面）。</summary>

@@ -1,7 +1,7 @@
 // 设置 › App 快捷键（插件，PLAN-v32；照 mac Settings/AppShortcutsTab.swift，88231297）：页头色块是键盘的橙。
 // 「App 快捷键」一组——按住一个键叫出来（开关）、按哪个键（Ctrl / Alt / Shift / Win，默认 Ctrl；mac 是 ⌘ ⌥ ⌃ ⇧）、按住多久
 // （0.6 / 1 / 2 秒），组的 ⓘ 说怎么用、只列菜单里的；后两行在开关关着时变灰。Windows 不用另外授权，没有 mac 的「权限」组。
-// 最底下一行「移除插件」（同保持唤醒）。行为在 AppShortcuts/。
+// 最底下一组「关于这个插件」（同保持唤醒）。行为在 AppShortcuts/。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Xaml.Controls;
@@ -12,7 +12,7 @@ internal sealed partial class SettingsWindow
 {
     private void BuildAppShortcuts()
     {
-        SetBack(T("插件"), T("返回全部插件"), () => BuildPage("plugins"));
+        SetPluginBack();
         AddHeader(PageHeader("appShortcuts"));
         // 演示舞台（mac 0.11.0 AppShortcutsDemo）：设的那个键按下去、外圈走满「按住多久」、浮出快捷键面板；停在下面三行上一直演，改了演一遍
         var demo = AddDemo(SettingsDemo.AppShortcuts());
@@ -71,7 +71,7 @@ internal sealed partial class SettingsWindow
         DimForDemo(keyCard, settings.AppShortcutsHold);
         DimForDemo(delayCard, settings.AppShortcutsHold);
 
-        AddPluginRemove(Feature.AppShortcuts);
+        AddPluginAbout(Feature.AppShortcuts);
     }
 
     /// <summary>

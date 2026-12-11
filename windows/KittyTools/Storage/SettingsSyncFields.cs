@@ -262,11 +262,11 @@ internal static class SettingsSyncFields
         fields["ScreenshotCornerRadius"] = new(s => SettingValue.Of(s.ScreenshotCornerRadius),
             (s, v) => s.ScreenshotCornerRadius = v?.Real ?? Defaults.ScreenshotCornerRadius);
 
-        // 功能开关：没存过 = 本机默认（Features.IsOn 的那条：插件没添加、功能开着）；写 null = 删掉这一项
+        // 功能开关：没存过 = 本机默认（Features.DefaultOn：功能和便签、提醒、状态屏开着，别的插件没添加）；写 null = 删掉这一项
         foreach (var feature in Enum.GetValues<Feature>())
         {
             var key = Features.Key(feature);
-            var fallback = !Features.IsPlugin(feature);
+            var fallback = Features.DefaultOn(feature);
             fields["feature." + key] = new(
                 s => SettingValue.Of(s.Features is { } map && map.TryGetValue(key, out var on) ? on : fallback),
                 (s, v) =>
