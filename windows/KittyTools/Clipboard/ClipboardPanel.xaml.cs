@@ -116,7 +116,13 @@ public sealed partial class ClipboardPanel : UserControl
         ListHost.Children.Add(_dialogs);
         _dialogs.Closed += OnDialogClosed;
         _palette.Closed += OnPaletteClosed;
-        _palette.FilterReset += () => SetSearchQuietly(string.Empty);
+        _palette.FilterReset += () =>
+        {
+            SetSearchQuietly(string.Empty);
+            UpdatePalettePlaceholder();
+        };
+        // 「转换 ›」子列表里过滤后一行不剩时的话（PLAN-v40 R200，mac actionsEmptyText）
+        _palette.EmptyTextFor = submenu => submenu == T("转换") ? T("没有匹配的转换") : null;
         _list.ItemTapped += OnItemTapped;
         _list.ItemDoubleTapped += index =>
         {
@@ -2123,11 +2129,16 @@ public sealed partial class ClipboardPanel : UserControl
         _palette.VerticalAlignment = top ? VerticalAlignment.Top : VerticalAlignment.Bottom;
         _palette.Margin = top ? new Thickness(12, 4, 0, 0) : new Thickness(0, 0, 12, 4);
         _palette.Open(kind, items, submenu);
-        SearchBox.PlaceholderText = kind == "filter" ? T("过滤筛选项") : T("过滤操作");
+        UpdatePalettePlaceholder();
         UpdateFooter();
         HeightRequested?.Invoke(ContentHeightDip, false);
         FocusSearch();
     }
+
+    /// <summary>菜单开着时搜索框的占位：筛选面板「过滤筛选项」、操作面板「过滤操作」，进了「转换 ›」是「搜索转换」（PLAN-v40 R200，mac placeholder）。</summary>
+    private void UpdatePalettePlaceholder()
+        => SearchBox.PlaceholderText = _palette.SubmenuTitle == T("转换") ? T("搜索转换")
+            : _palette.Kind == "filter" ? T("过滤筛选项") : T("过滤操作");
 
     private void OnPaletteClosed()
     {

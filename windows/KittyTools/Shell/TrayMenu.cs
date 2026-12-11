@@ -390,15 +390,20 @@ internal static partial class TrayMenu
         children.Add(new Item(null, null, static () => { }));
         foreach (var minutes in new[] { 5, 10, 25, 60 })
         {
-            children.Add(new Item(minutes == 60 ? T("1 小时后提醒我") : T("{0} 分钟后提醒我", minutes), null, () => ReminderCenter.AddAndAnnounce(new Core.Reminder
+            children.Add(new Item(minutes == 60 ? T("1 小时后提醒我") : T("{0} 分钟后提醒我", minutes), null, () =>
             {
-                Id = Guid.NewGuid().ToString().ToUpperInvariant(),
-                Title = Core.ReminderPhrase.DefaultTitle,
-                Schedule = new Core.ReminderSchedule
+                // 子菜单里的快捷提醒也算用过提醒（新功能标记，同 mac）
+                WhatsNewHost.Touch(HotKeyActions.ReminderNew);
+                ReminderCenter.AddAndAnnounce(new Core.Reminder
                 {
-                    Kind = Core.ReminderSchedule.Once, Date = Core.ReminderTime.FromUtc(DateTime.UtcNow.AddMinutes(minutes)),
-                },
-            })));
+                    Id = Guid.NewGuid().ToString().ToUpperInvariant(),
+                    Title = Core.ReminderPhrase.DefaultTitle,
+                    Schedule = new Core.ReminderSchedule
+                    {
+                        Kind = Core.ReminderSchedule.Once, Date = Core.ReminderTime.FromUtc(DateTime.UtcNow.AddMinutes(minutes)),
+                    },
+                });
+            }));
         }
 
         children.Add(new Item(null, null, static () => { }));
@@ -426,7 +431,10 @@ internal static partial class TrayMenu
                 children.Add(new Item(title, null, () =>
                 {
                     ReminderCenter.Pause(pauseUntil);
-                    NoticeHost.Show(T("提醒暂停到 {0:H:mm}", pauseUntil.ToLocalTime()), T("这期间到点的，之后合成一条告诉你"), NoticeTone.Normal);
+                    // 到明天的说「明天」（PLAN-v40 R204，同 mac：「提醒暂停到明天 8:00」）
+                    var local = pauseUntil.ToLocalTime();
+                    NoticeHost.Show(local.Date == DateTime.Today ? T("提醒暂停到 {0:H:mm}", local) : T("提醒暂停到明天 {0:H:mm}", local),
+                        T("这期间到点的，之后合成一条告诉你"), NoticeTone.Normal);
                 }));
             }
         }

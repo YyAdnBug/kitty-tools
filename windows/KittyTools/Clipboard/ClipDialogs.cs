@@ -300,7 +300,8 @@ internal sealed partial class ClipDialogHost : Grid
         string? current, IReadOnlyList<SnippetKeyword.Other> others, string placeholder)
     {
         var box = Input(placeholder, current ?? string.Empty);
-        box.MaxLength = 64;
+        // 打不进超过上限的字（mac maxLength: SnippetKeyword.maxLength，PLAN-v40 R205；原来 64、多出来的报「太长」）
+        box.MaxLength = SnippetKeyword.MaxLength;
         AutomationProperties.SetName(box, T("关键词"));
         var problem = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Theme.Value(0xFF3B30, 0xFF453A)) };
         var warnings = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = Theme.Caution() };

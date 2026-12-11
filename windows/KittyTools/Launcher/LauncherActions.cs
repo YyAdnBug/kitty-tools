@@ -1,5 +1,6 @@
 // 启动器里本 App 自己的动作（PLAN-v9-launcher R12 = PLAN-v9 L8，照 mac LauncherItem.actions）：和托盘菜单同名同序——
-// 剪贴板历史、暂停记录剪贴板（副标题写正在记录 / 已暂停）、片段（PLAN-v29 C1）｜输入翻译、复制即译（已开启 / 已关闭）｜截图、截图翻译、截取上次区域、
+// 剪贴板历史、粘贴下一条（排着粘贴队列时）、片段（PLAN-v29 C1）、暂停记录剪贴板（副标题写正在记录 / 已暂停）、忽略下一次复制（没暂停时）、
+// 停止粘贴队列（排着时；PLAN-v40 起这一节的先后同 mac）｜输入翻译、复制即译（已开启 / 已关闭）｜截图、截图翻译、截取上次区域、
 // 识字、截图历史、钉住剪贴板内容、隐藏 / 显示全部钉图和关闭全部钉图（有钉图时，PLAN-v9 S10）、录屏、录音｜便签（快速记一条、新建便签、全部便签、
 // 屏幕边缘的便签、记下选中的字 PLAN-v29 N1）｜打开主界面（PLAN-v10 §5）、设置、快捷键速查表、
 // 关于 Kitty Tools、检查更新（有新版本时「更新到 x」）、退出 Kitty Tools。
@@ -95,9 +96,19 @@ internal static class LauncherActions
             if (PasteQueueHost.IsActive)
             {
                 items.Add(Item(new(PasteNext, "粘贴下一条", "Paste Next Queue Stack", Glyphs.Queue, "clipboard", HotKeyActions.PasteNext,
-                    new[] { "粘贴队列", "下一条" }), T("粘贴队列 {0}", PasteQueueHost.Position ?? string.Empty)));
+                    new[] { "粘贴队列", "下一条" })));
             }
+        }
 
+        // 片段排在剪贴板历史（和粘贴下一条）后面、暂停记录前面（PLAN-v40 R202 起同 mac：一节的动作在前，开关接在后面）
+        if (Features.IsOn(Feature.Snippets))
+        {
+            items.Add(Item(new(Snippets, "片段", "Snippets Text Expansion Templates", FeatureIcons.Snippets, "clipboard", HotKeyActions.Snippets,
+                Id: "settings.page.snippets")));
+        }
+
+        if (Features.IsOn(Feature.Clipboard))
+        {
             items.Add(Item(
                 new(PauseClipboard, "暂停记录剪贴板", "Pause Clipboard", Glyphs.Pause, "clipboard"),
                 runtime?.Clipboard?.Paused == true ? T("已暂停") : T("正在记录")));
@@ -112,12 +123,6 @@ internal static class LauncherActions
             {
                 items.Add(Item(new(StopPasteQueue, "停止粘贴队列", "Stop Paste Queue", Glyphs.Stop, "clipboard")));
             }
-        }
-
-        if (Features.IsOn(Feature.Snippets))
-        {
-            items.Add(Item(new(Snippets, "片段", "Snippets Text Expansion Templates", FeatureIcons.Snippets, "clipboard", HotKeyActions.Snippets,
-                Id: "settings.page.snippets")));
         }
 
         if (Features.IsOn(Feature.Translate))

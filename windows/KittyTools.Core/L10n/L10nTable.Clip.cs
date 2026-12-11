@@ -22,6 +22,8 @@ public static partial class L10nTable
         ("Base64 解码", "Base64 Decode"),
         ("JSON 排版", "Pretty-Print JSON"),
         ("JSON 压成一行", "Minify JSON"),
+        ("搜索转换", "Search transforms"),
+        ("没有匹配的转换", "No matching transforms"),
 
         // ---- 粘贴队列（R201）
         ("排成队列", "Queue for Pasting"),
@@ -55,6 +57,7 @@ public static partial class L10nTable
 
         // ---- 托盘菜单对 mac（R204）
         ("恢复提醒（暂停到明天 {0:H:mm}）", "Resume Reminders (Paused Until Tomorrow {0:t})"),
+        ("提醒暂停到明天 {0:H:mm}", "Reminders paused until tomorrow at {0:t}"),
 
         // ---- 片段的编辑和填空（R205）：mac 说的「App」换成「程序」
         ("关键词（可选，如 ;mail：在任何程序里打出它就换成这段）", "Keyword (optional, like ;mail: type it in any app to replace it with this)"),

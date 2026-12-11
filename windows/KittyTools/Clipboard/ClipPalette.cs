@@ -90,6 +90,12 @@ internal sealed partial class ClipPalette : Grid
     /// <summary>在子列表里（← / Esc 先回第一级）。</summary>
     public bool InSubmenu => _parent is not null;
 
+    /// <summary>进了哪个子列表（它那一行的名字）；第一级是 null。宿主照它换搜索框的占位（mac「搜索转换」）。</summary>
+    public string? SubmenuTitle => _parent?.Title;
+
+    /// <summary>过滤后一行不剩时那句（参数是子列表的名字，第一级是 null；给 null = 默认的「没有匹配的条目」）：剪贴板「转换 ›」里是「没有匹配的转换」（mac actionsEmptyText）。</summary>
+    public Func<string?, string?>? EmptyTextFor { get; set; }
+
     /// <summary>这一次是哪种菜单（"filter" / "actions" / "groups"）。</summary>
     public string Kind { get; private set; } = string.Empty;
 
@@ -299,7 +305,7 @@ internal sealed partial class ClipPalette : Grid
         {
             _rows.Children.Add(new TextBlock
             {
-                Text = T("没有匹配的条目"),
+                Text = EmptyTextFor?.Invoke(_parent?.Title) ?? T("没有匹配的条目"),
                 FontSize = Theme.FontSize("Kitty.FontSize.Label"),
                 Foreground = Theme.SecondaryText(),
                 Margin = new Thickness(10, 6, 10, 6),
@@ -386,6 +392,11 @@ internal sealed partial class ClipPalette : Grid
         }
 
         AutomationProperties.SetName(grid, item.Shortcut is null ? item.Title : $"{item.Title}，{item.Shortcut}");
+        // 带子列表的行（移到收藏夹 ›、转换 ›）：读屏多念一句怎么用（mac accessibilityHint，PLAN-v40 R200）
+        if (item.Submenu is not null && !header)
+        {
+            AutomationProperties.SetHelpText(grid, T("打开子列表"));
+        }
         if (selected)
         {
             AutomationProperties.SetItemStatus(grid, T("已选中"));
