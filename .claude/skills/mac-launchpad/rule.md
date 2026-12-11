@@ -139,7 +139,7 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
 - 手势选哪种（`Prefs.launchpadPinchGesture` = `PinchFingers` 的 off / four / five，默认 four，2026-10-19 照用户给的同类设置加的）：
   四指认 4 指及以上（同系统的「应用程序」；2026-10-19 前是正好 4 指，真机日志里捏的时候常常多碰到一根、捏到一半就断），五指认 5 指及以上（和四指的横扫 / 上推完全错开）；
   跟着的时候手指数在认的范围里跳（4 → 5 → 4）接着跟：按现在的进度换成这几根手指的起点，进度不跳，少到不认了才是松手；关闭 = 不注册回调。手指数和灵敏度一样进 `start` 的「没变就不动」判断（G8）。
-  设置页那一组的页脚写清怎么认：系统的「应用程序」手势开着时让给系统，关掉后自己读触控板，唤醒后自己接上（不用像同类那样给「唤醒后重启」的开关）。
+  设置页那一组的页脚写清怎么认：系统的捏合手势开着时（27 是「App」或「显示桌面」任一行）让给系统，关掉后自己读触控板，唤醒后自己接上（不用像同类那样给「唤醒后重启」的开关）。
 - 功能开着、框架能用就注册回调，**不看系统手势开没开**（2026-10-19：原来系统的开着就不注册，系统设置改了我们收不到——Kitty 启动时系统的开着、
   之后用户关掉，捏合一直没反应，要开一次设置页才接上）；**识别到之后先问 `canOpen()`**（状态屏 / 截图 / 录屏 / 录快捷键时不打开），再读系统手势（开着就不打开）；
   关掉时注销 + `MTDeviceStop`。
@@ -164,10 +164,13 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
   26 的旧四指 / 五指键不再决定这个手势，`showDesktopGestureEnabled` 只管原生「显示桌面」，不能拿它当应用程序开关。
   其他版本沿用 `com.apple.AppleMultitouchTrackpad`（蓝牙触控板是 `com.apple.driver.AppleBluetoothMultitouch.trackpad`）的
   `TrackpadFourFingerPinchGesture` / `TrackpadFiveFingerPinchGesture`；几个域合起来（`combined`，G5）：任一域显式开 = 开；有域显式关、没有显式开 = 关；所有域都没信息才默认开。
+  **27 上这两个键是「App」（捏拢）和「显示桌面」（张开）两行共用的**（系统设置扩展里同一个 `multiFingerPinch`；2026-12-10 用户反馈：只关「App」
+  提示不消失、捏不出启动台）：开着哪一行键都是 2，都算系统占着、让给系统——只开着显示桌面也让（不让的话张开收启动台会连带显示桌面，
+  显示桌面时捏合还原窗口会连带捏出启动台）。「App」那一行写的 `showSpotlightGestureEnabled` 在 27 的程序坞和共享缓存里找不到读它的地方，不拿它判断。
   设置页每次出现、要被捏合打开时读一次，**不轮询、不写系统设置、不重启 Dock**；设置页只在读到的值变了时重起监听（G8）。
   系统的应用程序捏合还开着时，识别到了也不打开。**26 没有独立的「应用程序」设置行**，设置页显示命令并给「复制命令」：
   `defaults write com.apple.dock showSpotlightGestureEnabled -bool false; killall Dock`，由用户自行在终端执行（`Launchpad.copyPinchCommand`：写剪贴板、岛上说「已复制命令」，设置页和岛上的按钮都走它；**不替用户执行**）；说明会重启程序坞、「显示桌面」不受影响，不引导关闭它。
-  其他版本仍给「打开触控板设置」，引导关闭「应用程序」。**第一次让给系统时刘海岛说一次**（第四轮体检 U5，`Prefs.launchpadPinchYieldTold`，不注册默认值）：
+  其他版本仍给「打开触控板设置」，引导把「App」和「显示桌面」两行都关掉（27 的行名；英文是 “Apps” / “Show Desktop”）。**第一次让给系统时刘海岛说一次**（第四轮体检 U5，`Prefs.launchpadPinchYieldTold`，不注册默认值）：
   不当场说（系统的应用程序视图正盖着），下次打开启动台再说；26 带「复制命令」，其他版本带「打开触控板设置」。
   那次岛上已有读不出来的提示或第一次导入时就再等一次（在 `autoImportIfNeeded` 前判断）；系统的应用程序捏合已经关掉就不说（`Launchpad.pinchHint`）。
 

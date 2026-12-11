@@ -282,9 +282,10 @@ final class Launchpad {
         tone: .info, symbol: "hand.pinch",
         actions: [.init("复制命令") { [weak self] in self?.copyPinchCommand() }])
     } else {
+      // 27 上「App」（捏拢）和「显示桌面」（张开）共用系统的一个捏合手势：只开着显示桌面时捏合也让给系统，所以两行都要关
       island?.show(
-        "捏合打开的是系统的应用程序视图",
-        detail: "要用捏合打开启动台，到 系统设置 › 触控板 › 更多手势 里关掉「应用程序」",
+        "捏合交给了系统",
+        detail: "要用捏合打开启动台，到 系统设置 › 触控板 › 更多手势 里把「App」和「显示桌面」都关掉",
         tone: .info, symbol: "hand.pinch",
         actions: [.init("打开触控板设置", opens: true) { [weak self] in self?.openTrackpadSettings() }])
     }
