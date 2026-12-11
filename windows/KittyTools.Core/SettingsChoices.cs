@@ -21,6 +21,18 @@ public static class AutoClearChoice
 }
 
 /// <summary>
+/// 剪贴板「保留普通历史」的档位（天，0 = 永久；同 mac Prefs.clipboardRetentionChoices）。不在档位上的值（导进来的、旧版本存的 14 天这种）
+/// 规整到往上最近的一档，超过一年算永久（同 mac Prefs 迁移：first { $0 >= days } ?? 0）——原来设置页把它显示成「永久」，实际按原值删。
+/// </summary>
+public static class RetentionChoice
+{
+    public static readonly int[] Days = { 1, 7, 30, 90, 365, 0 };
+
+    public static int Normalize(int days)
+        => Array.IndexOf(Days, days) >= 0 ? days : Days.Where(choice => choice >= days).DefaultIfEmpty(0).First();
+}
+
+/// <summary>
 /// 截图「悬停时识别」：关 / 窗口里的元素 / 连网页里的也认（ScreenshotFindsElements、ScreenshotFindsWebElements）。
 /// 「窗口里的」关着时一律算「关」，网页那个键不管是什么都不写（留着，下次打开「连网页里的也认」时照旧）。
 /// </summary>

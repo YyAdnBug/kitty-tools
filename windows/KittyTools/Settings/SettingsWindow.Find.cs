@@ -30,6 +30,8 @@ internal sealed partial class SettingsWindow
     {
         "notes.deckDisplay" => Displays.All().Count > 1,
         "hotkeys.shotTools" or "hotkeys.shotOutput" => Features.IsOn(Feature.Screenshot),
+        // 以前单独选过录屏文件夹的才有这一行（录制页「保存到」下面）
+        "record.separateFolder" => !string.IsNullOrWhiteSpace(SettingsService.Current.RecordDirectory),
         _ => true,
     };
 

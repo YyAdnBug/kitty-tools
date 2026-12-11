@@ -1,6 +1,7 @@
 // 设置 › 片段（PLAN-v29 C1，照 mac Settings/SnippetsTab.swift、SnippetExpandSection.swift，6d16abd9；新建 / 编辑照 003b3778 B4）：
 // 启用片段 ｜「关键词」一组——打关键词展开片段（原来在剪贴板页，键照旧 ClipboardSnippetExpand）、开着时设了关键词的片段一行一条
-// （关键词排序，撞了的写橙字「重复」；点一行 → 剪贴板面板里「编辑片段」）、「新建片段…」（不跟着展开开关藏）、关键词重复时的脚注。
+// （左边关键词等宽字、右边叫法次要字，撞了的前面橙字「重复」，不画 ›；点一行 → 剪贴板面板里「编辑片段」）、「新建片段…」（不跟着展开开关藏）、
+// 关键词重复时的脚注。开关一拨这几行原地露出 / 收起（Reveal），不整页重建。
 // 片段本身在剪贴板面板里管（剪贴板关着时面板里只剩片段），不在设置窗里另写一个编辑器；点了以后设置窗记下要重建（_stale），
 // 回到设置窗时这一页按面板里改过的重建。
 // 「高级」里是「在这些应用里不展开片段」（PLAN-v30 §1，mac SnippetExcludedSection：同「不记录」那张名单的样子，存 exe 名，默认几个密码管理器）。
@@ -14,9 +15,6 @@ namespace KittyTools;
 
 internal sealed partial class SettingsWindow
 {
-    /// <summary>拨了「打关键词展开片段」、整页重建：新的舞台一建好就接着演（指针还停在开关上）。</summary>
-    private bool _hoverSnippetExpand;
-
     private void BuildSnippets()
     {
         if (_subpage == SettingsIndex.Advanced)
@@ -40,7 +38,8 @@ internal sealed partial class SettingsWindow
 
         var settings = SettingsService.Current;
         var expands = settings.ClipboardSnippetExpand;
-        _content.Children.Add(SettingsUi.Section(T("关键词")));
+        // 「关键词」在输入框上是单数（Keyword）：节标题用 mac 的显式键（Keywords）
+        _content.Children.Add(SettingsUi.Section(L10n.Id("snippets.keywords", "关键词")));
         // 演示舞台（mac 0.11.0 SnippetExpandDemo）：「关键词」这一组的第一行（和开关在同一个框里，中间一道细线，不钉在页头）；
         // 滚到看得见时演一遍（滚出去再滚回来再演），停在开关上一直演，拨了演一遍
         var demo = SettingsDemo.SnippetExpand();
@@ -58,23 +57,6 @@ internal sealed partial class SettingsWindow
 
             inView = visible;
         };
-        // 拨开关时整页重建：指针还停在开关上，新的舞台接着一直演（mac 拨的时候照新设置从头演、停着就一直演）
-        if (_hoverSnippetExpand)
-        {
-            _hoverSnippetExpand = false;
-            demo.Hover("expand");
-        }
-        DemoHover(Anchor("snippets.expand", AddToggle(T("打关键词展开片段"), T("在任何程序里打出片段的关键词，换成片段的内容"),
-            expands,
-            isOn =>
-            {
-                settings.ClipboardSnippetExpand = isOn;
-                SettingsService.Save();
-                // 设了关键词的那几行跟着开关出没
-                _hoverSnippetExpand = true;
-                BuildPage("snippets");
-            },
-            T("关键词在面板里设：新建片段时填上，已有的片段在 Ctrl+K 里选「关键词…」。打完关键词的最后一个字就展开；密码框里、输入法正在打拼音时、「高级」里列的程序里不展开。只在内存里留最近打的几个字用来比对，不存盘、不写进日志；没有片段设关键词时完全不听键盘。"))), demo, "expand");
 
         // 设了关键词的片段：按关键词排；同一个关键词有几条（同步合进来的）写「重复」，打出来时用最近用过的那条
         var keyed = store.Items
@@ -85,41 +67,108 @@ internal sealed partial class SettingsWindow
             .Where(group => group.Count() > 1)
             .Select(group => group.Key)
             .ToHashSet(StringComparer.Ordinal);
-        if (expands)
+        // 跟着开关出没的几行（mac $expands.revealsRows）：开关一拨原地露出 / 收起，不整页重建（舞台接着演）
+        var keyRows = new List<UIElement>();
+        TextBlock? emptyHint = null;
+        UIElement? duplicates = null;
+        void ShowKeyRows(bool on)
         {
-            foreach (var item in keyed)
+            foreach (var row in keyRows)
             {
-                var id = item.Id;
-                var card = SettingsUi.Card(
-                    item.Keyword!,
-                    SnippetKeyword.Title(item.Note, item.Text),
-                    duplicated.Contains(item.Keyword!)
-                        ? new TextBlock { Text = L10n.Id("snippets.duplicate", "重复"), Foreground = Theme.Caution(), VerticalAlignment = VerticalAlignment.Center }
-                        : null,
-                    () => EditSnippetInPanel(id));
-                ToolTipService.SetToolTip(card, T("在面板里编辑"));
-                _content.Children.Add(card);
+                row.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
             }
+
+            if (emptyHint is not null)
+            {
+                emptyHint.Visibility = on && keyed.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+
+            if (duplicates is not null)
+            {
+                duplicates.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
+
+        DemoHover(Anchor("snippets.expand", AddToggle(T("打关键词展开片段"), T("在任何程序里打出片段的关键词，换成片段的内容"),
+            expands,
+            isOn =>
+            {
+                settings.ClipboardSnippetExpand = isOn;
+                SettingsService.Save();
+                ShowKeyRows(isOn);
+                if (isOn)
+                {
+                    Reveal(keyRows.ToArray());
+                }
+
+                demo.Changed("expand");
+            },
+            T("关键词在面板里设：新建片段时填上，已有的片段在 Ctrl+K 里选「关键词…」。打完关键词的最后一个字就展开，前面紧挨着字母或数字时不展开；密码框里、输入法正在打拼音时不展开。只在内存里留最近打的十几个字用来比对，不存盘、不上传、不写进日志；没有片段设关键词时完全不听键盘。"))), demo, "expand");
+
+        foreach (var item in keyed)
+        {
+            // 一行：左边关键词（等宽字），右边叫法（次要字，前面重复时橙字「重复」）；点了在剪贴板面板里编辑这条——不是推进设置里的页，所以不画 ›（mac）。
+            // 整行是一颗按钮：Tab 走得进、Enter / 空格打开
+            var id = item.Id;
+            var trailing = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+            if (duplicated.Contains(item.Keyword!))
+            {
+                trailing.Children.Add(new TextBlock { Text = L10n.Id("snippets.duplicate", "重复"), Foreground = Theme.Caution() });
+            }
+
+            var name = SnippetKeyword.Title(item.Note, item.Text);
+            trailing.Children.Add(new TextBlock
+            {
+                Text = name,
+                Foreground = Theme.SecondaryText(),
+                MaxLines = 1,
+                MaxWidth = 280,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+            var card = SettingsUi.Card(item.Keyword!, string.Empty, trailing);
+            if (card.Child is Grid cardGrid && cardGrid.Children.OfType<StackPanel>().FirstOrDefault()?.Children.FirstOrDefault() is TextBlock keyword)
+            {
+                keyword.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono, Consolas");
+            }
+
+            var button = new Button
+            {
+                Content = card,
+                Padding = new Thickness(0),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                BorderThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(0),
+            };
+            SettingsUi.Plain(button);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, T("{0}，{1}", item.Keyword!, name));
+            ToolTipService.SetToolTip(button, T("在面板里编辑"));
+            button.Click += (_, _) => EditSnippetInPanel(id);
+            _content.Children.Add(button);
+            keyRows.Add(button);
         }
 
         var create = new Button { Content = T("新建片段…") };
         create.Click += (_, _) => EditSnippetInPanel(null);
-        var createRow = SettingsUi.Card(expands && keyed.Count == 0 ? T("还没有片段设关键词") : string.Empty, string.Empty, create);
-        // 「还没有片段设关键词」是次要字色（mac）
+        var createRow = SettingsUi.Card(T("还没有片段设关键词"), string.Empty, create);
+        // 「还没有片段设关键词」是次要字色（mac），开着、又一条都没有时才露出来
         if (createRow.Child is Grid createGrid && createGrid.Children.OfType<StackPanel>().FirstOrDefault()?.Children.FirstOrDefault() is TextBlock hint)
         {
             hint.Foreground = Theme.SecondaryText();
+            emptyHint = hint;
         }
 
         _content.Children.Add(createRow);
-        if (expands && duplicated.Count > 0)
+        if (duplicated.Count > 0)
         {
             // 关键词重复是要处理的状态：橙字（mac）
-            var duplicates = (TextBlock)SettingsUi.Footnote(T("有片段的关键词重复：打出来时用最近用过的那条。在面板里给其中一条换个关键词。"));
-            duplicates.Foreground = Theme.Caution();
-            _content.Children.Add(duplicates);
+            var footnote = (TextBlock)SettingsUi.Footnote(T("有片段的关键词重复：打出来时用最近用过的那条。在面板里给其中一条换个关键词。"));
+            footnote.Foreground = Theme.Caution();
+            _content.Children.Add(footnote);
+            duplicates = footnote;
         }
 
+        ShowKeyRows(expands);
         AddAdvancedRow("snippets");
     }
 

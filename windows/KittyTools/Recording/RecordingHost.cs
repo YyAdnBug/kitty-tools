@@ -39,16 +39,30 @@ internal static class RecordingHost
 
     public static event Action? Changed;
 
+    /// <summary>
+    /// 录屏、录音存到哪（PLAN-v44 复查：照 mac 和截图共用一个「保存到」，ScreenshotSaveFolder）：
+    /// ① 以前在录制页单独选过的文件夹（RecordDirectory，升级上来的）照旧用它——设置 › 录制「保存到」下面一行看得见、能改成同一个，不悄悄丢；
+    /// ② 选过截图的「快速保存到」就存那里；③ 都没选过时「视频」里的「Screen Recordings」（同系统的截图工具；截图的默认是「屏幕截图」）。
+    /// </summary>
     public static string Folder
     {
         get
         {
-            var configured = SettingsService.Current.RecordDirectory;
-            if (!string.IsNullOrWhiteSpace(configured))
+            var settings = SettingsService.Current;
+            if (!string.IsNullOrWhiteSpace(settings.RecordDirectory))
             {
-                return configured;
+                return settings.RecordDirectory;
             }
 
+            return string.IsNullOrWhiteSpace(settings.ScreenshotSaveFolder) ? DefaultFolder : settings.ScreenshotSaveFolder;
+        }
+    }
+
+    /// <summary>两边都没选过时录屏、录音的位置：「视频」里的「Screen Recordings」。</summary>
+    public static string DefaultFolder
+    {
+        get
+        {
             var videos = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
             return Path.Combine(
                 string.IsNullOrEmpty(videos) ? Paths.DataDirectory : videos, "Screen Recordings");

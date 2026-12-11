@@ -288,23 +288,24 @@ public static class SettingsIndex
         Row("general.homeGrouped", "home", "按功能分组", "主界面,分组,分节", "HomeGrouped");
         Row("general.homeTiles", "home", "主界面里的格子", "主界面,隐藏,排序,顺序,左键,托盘,命令,端口,IP", "HomeOrder", "HomeHidden", "HomeCommands");
 
-        // 剪贴板
-        Row("clipboard.retention", null, "保留普通历史", "历史,天数,保留,永久", "ClipboardRetentionDays");
-        Row("clipboard.imageBudget", null, "图片最多占用", "图片,占用,空间", "ClipboardImageBudgetMB");
-        Row("clipboard.imageUsage", null, "图片当前占用", "占用");
-        // issue #66，Windows 独有；这台电脑自己的设置，不登记键（不跟着恢复默认，外面的行本来也没有恢复默认）
+        // 剪贴板（先后 = 页面上的先后：第一组、历史、粘贴、隐私、不记录的程序；搜索同一档里按它排）
+        // issue #66，Windows 独有，在第一组「快捷键 ›」下面；这台电脑自己的设置，不登记键（不跟着恢复默认，外面的行本来也没有恢复默认）
         Row("clipboard.winV", null, "用 Win+V 打开剪贴板", "Win+V,系统剪贴板,剪贴板历史,快捷键,接管,替代");
-        Row("clipboard.pasteOnClick", null, "单击条目直接粘贴", "单击,双击,点击,粘贴", "ClipboardPasteOnClick");
-        Row("clipboard.pastePlain", null, "默认粘贴为纯文本", "纯文本,格式", "ClipboardPastePlain");
-        Row("clipboard.blockSensitive", null, "不记录疑似密钥和银行卡号", "密钥,银行卡,密码,敏感,隐私", "ClipboardBlockSensitive");
-        Row("clipboard.autoClear", null, "自动清空普通历史", "清空,退出,锁屏", "ClipboardClearOnQuit", "ClipboardClearOnLock");
-        Row("clipboard.clearNow", null, "立即清空普通历史…", "清空");
-        Row("clipboard.excludedApps", null, "不记录这些应用里的复制", "排除,不记录,应用,程序");
+        Row("clipboard.panelPosition", null, "面板位置", "位置,跟随鼠标,上次位置,屏幕上方", "ClipboardPanelPosition");
         // PLAN-v29 C5（mac 89a2c699）：「显示透镜」改名，「透镜」留在搜索词里
         Row("clipboard.lens", null, "选中时原地展开预览", "透镜,预览", "ClipboardShowLens");
         Row("clipboard.imageRows", null, "列表里直接显示图片", "图片,缩略图,预览,大图", "ClipboardImageRows");
         Row("clipboard.linkPreview", null, "链接显示网页标题和图片", "链接,网页,标题", "LinkPreviews");
-        Row("clipboard.panelPosition", null, "面板位置", "位置,跟随鼠标,上次位置,屏幕上方", "ClipboardPanelPosition");
+        Row("clipboard.retention", null, "保留普通历史", "历史,天数,保留,永久", "ClipboardRetentionDays");
+        Row("clipboard.imageBudget", null, "图片最多占用", "图片,占用,空间", "ClipboardImageBudgetMB");
+        Row("clipboard.imageUsage", null, "图片当前占用", "占用");
+        Row("clipboard.pasteOnClick", null, "单击条目直接粘贴", "单击,双击,点击,粘贴", "ClipboardPasteOnClick");
+        Row("clipboard.pastePlain", null, "默认粘贴为纯文本", "纯文本,格式", "ClipboardPastePlain");
+        Row("clipboard.blockSensitive", null, "不记录疑似密钥和银行卡号", "密钥,银行卡,密码,敏感,隐私", "ClipboardBlockSensitive");
+        // 搜索词同 mac（照 issue 补的用户原话：定时清空、一键清空……）
+        Row("clipboard.autoClear", null, "自动清空普通历史", "清空,退出,锁屏,定时清空,自动删除,清空历史", "ClipboardClearOnQuit", "ClipboardClearOnLock");
+        Row("clipboard.clearNow", null, "立即清空普通历史…", "清空,清空历史,一键清空,全部删除");
+        Row("clipboard.excludedApps", null, "不记录这些应用里的复制", "排除,不记录,应用,程序");
         Row("clipboard.panelSize", A, "面板大小", "宽度,行数,恢复默认大小");
         Row("clipboard.ocr", A, "识别图片中的文字，用于搜索", "识别,文字,OCR", "ClipboardImageOcr");
 
@@ -349,46 +350,51 @@ public static class SettingsIndex
         Row("translate.overlay", A, "截图翻译时把译文直接盖回截图上", "截图翻译,盖回,原位", "TranslateScreenshotOverlay");
         Row("translate.copyRecognized", A, "截图翻译时复制识别出的原文", "截图翻译,原文", "TranslateCopyRecognized");
 
-        // 截图
+        // 截图（先后 = 页面上的先后）
+        Row("screenshot.placement", null, "截完图放哪", "缩略图,角落,晾衣绳", "ShotPlacement");
+        // 截图和录制共用一个文件夹（PLAN-v44 复查，同 mac）；这台电脑自己的路径，不登记键
         Row("screenshot.saveFolder", null, "快速保存到", "保存,存储,目录,文件夹");
         Row("screenshot.copyAs", null, "截图拷贝为", "拷贝,复制,文件,PNG,对拷线,远程", "ScreenshotCopyAs");
-        Row("screenshot.corners", null, "截图圆角", "圆角,直角", "ScreenshotCornerRadius");
-        Row("screenshot.placement", null, "截完图放哪", "缩略图,角落,晾衣绳", "ShotPlacement");
+        Row("screenshot.corners", null, "截图圆角", "圆角,直角,四角,透明,半径", "ScreenshotCornerRadius");
         Row("screenshot.shutter", null, "截图时播放快门声", "快门,声音", "ScreenshotShutterSound");
         Row("screenshot.history", "history", "保留截图历史", "历史", "ShotHistory");
-        Row("screenshot.historyDays", "history", "保留", "天数,保留多久", "ShotHistoryDays");
-        Row("screenshot.historySize", "history", "最多占用", "占用,空间", "ShotHistoryMegabytes");
-        Row("screenshot.historyOpen", "history", "打开或清空截图历史", "打开,清空,现在清空");
+        Row("screenshot.historyDays", "history", "保留", "截图历史,天数,保留多久", "ShotHistoryDays");
+        Row("screenshot.historySize", "history", "最多占用", "截图历史,占用,空间", "ShotHistoryMegabytes");
+        // 打开、清空分两行登记（同 mac historyOpen / historyClear；页面上是同一行的左右两颗按钮）
+        Row("screenshot.historyOpen", "history", "打开截图历史…", "截图历史,窗口,打开");
+        Row("screenshot.historyClear", "history", "现在清空…", "清空,删除,截图历史,清空历史,一键清空");
         Row("screenshot.keys", null, "框选、标注、长截图和录屏的按键", "按键,速查");
         Row("screenshot.editKeys", null, "改按键", "快捷键,改键");
         Row("screenshot.jpeg", A, "存成 JPG", "JPG,JPEG,格式,文件大小,压缩", "ScreenshotSavesJpeg");
         Row("screenshot.oneX", A, "高缩放的屏按 100% 大小存", "100%,一倍,缩小,尺寸,分辨率,文件大小,高分屏", "ScreenshotSavesOneX");
         Row("screenshot.cursor", A, "截图带上鼠标指针", "指针,鼠标指针,光标", "ScreenshotCursor");
         Row("screenshot.hideDesktop", A, "截图、录屏时隐藏桌面图标", "桌面图标,隐藏", "CaptureHideDesktopIcons");
-        Row("screenshot.windowShadow", A, "窗口截图带阴影", "阴影,窗口", "ScreenshotWindowShadow");
-        Row("screenshot.delay", A, "延时截图倒数", "延时,倒数,等几秒", "ScreenshotDelay");
+        Row("screenshot.windowShadow", A, "窗口截图带阴影", "阴影,窗口,圆角,透明", "ScreenshotWindowShadow");
+        Row("screenshot.delay", A, "延时截图倒数", "延时,定时,倒数,计时器,等几秒", "ScreenshotDelay");
         Row("screenshot.hint", A, "框选时显示操作提示", "提示", "ScreenshotShowsHint");
         Row("screenshot.loupe", A, "框选时的放大镜", "放大镜,取色,色值", "ScreenshotLoupe");
         Row("screenshot.toolbar", A, "工具栏位置", "工具栏,靠右,居中,录制条", "ScreenshotToolbarAlign");
-        Row("screenshot.keepsColors", A, "框选时保持屏幕原色", "原色,压暗,取色", "ScreenshotKeepsColors");
-        Row("screenshot.elements", A, "悬停时识别", "元素,识别,悬停,网页,浏览器", "ScreenshotFindsElements", "ScreenshotFindsWebElements");
+        Row("screenshot.keepsColors", A, "框选时保持屏幕原色", "原色,压暗,遮罩,取色", "ScreenshotKeepsColors");
+        Row("screenshot.elements", A, "悬停时识别", "元素,识别,悬停,窗口,网页,浏览器", "ScreenshotFindsElements", "ScreenshotFindsWebElements");
         Row("screenshot.pinText", A, "钉图上的字可以直接选", "钉图,选字", "PinSelectsText");
         Row("screenshot.joinLines", A, "识字后把同一段里的换行接起来", "识字,换行,二维码,条码", "OcrJoinLines");
 
-        // 录制
-        Row("record.saveFolder", null, "保存到", "保存,文件夹");
+        // 录制（先后 = 页面上的先后；id 同 mac：record.keysShown 是「显示按键时」，Windows 独有的「显示按键」开关是 record.showKeys）
         Row("record.sharpness", null, "清晰度", "分辨率,画质,文件大小", "RecordSharpness");
         Row("record.countdown", null, "开始前倒数", "倒数", "RecordCountdown");
         Row("record.cursor", null, "显示光标", "光标,指针", "RecordCursor");
+        Row("record.showKeys", null, "显示按键", "按键,胶囊", "RecordKeys");
+        Row("record.keysShown", null, "显示按键时", "按键,只显示快捷键", "RecordKeysShortcutsOnly");
         Row("record.systemSound", null, "系统声音", "声音,录屏", "RecordSystemSound");
         Row("record.microphone", null, "麦克风", "录屏,声音", "RecordMicrophone");
-        Row("record.microphoneDevice", null, "录哪个麦克风", "麦克风,输入,设备");
         Row("record.audioSource", null, "来源", "录音,系统声音,麦克风,来源", "AudioSource");
+        // 和截图的「快速保存到」是同一个（PLAN-v44 复查）；以前单独选过录屏文件夹的多一行（只在有的时候出，Find.Shown）
+        Row("record.saveFolder", null, "保存到", "保存,文件夹");
+        Row("record.separateFolder", null, "录屏、录音另存在", "保存,文件夹,录屏,录音");
+        Row("record.microphoneDevice", null, "录哪个麦克风", "麦克风,输入,设备");
         Row("record.keys", null, "录屏和录音的按键", "按键,速查");
         Row("record.frameRate", A, "帧率", "fps", "RecordFps");
         Row("record.clicks", A, "显示点按", "点按,鼠标", "RecordClicks");
-        Row("record.keysShown", null, "显示按键", "按键,胶囊", "RecordKeys");
-        Row("record.keysMode", null, "显示按键时", "只显示快捷键", "RecordKeysShortcutsOnly");
         Row("record.hideDesktop", A, "截图、录屏时隐藏桌面图标", "桌面图标,隐藏", "CaptureHideDesktopIcons");
         Row("record.startsImmediately", A, "按快捷键后立即开始录音", "立即开始,控制条", "RecordInstantStart");
 
@@ -452,8 +458,10 @@ public static class SettingsIndex
         Row("finderMenu.compressSkip", null, "压缩时跳过", "node_modules,.git,忽略,跳过,排除", "FinderCompressSkip");
         Row("hotkeys.shotTools", null, "截图时：标注工具", "截图,标注");
         Row("hotkeys.shotOutput", null, "截图时：出图和操作", "截图,钉图,长截图,识字");
-        Row("hotkeys.panels", null, "面板里的按键", "速查");
-        Row("hotkeys.blocked", null, "在这些应用里停用", "停用,屏蔽,不响应,游戏,全屏");
+        // 全屏游戏时停用快捷键（Windows 独有，mac「输密码时加按 ⌃」那个位置：截图时的两组和面板里的按键之间，单独一组）
+        Row("hotkeys.fullscreen", null, "全屏游戏时停用快捷键", "全屏,游戏,演示,不响应,没反应", "HotKeyBlockFullscreen");
+        Row("hotkeys.panels", null, "面板里的按键", "速查,恢复默认,全部恢复默认,还原快捷键");
+        Row("hotkeys.blocked", null, "在这些应用里停用", "停用,屏蔽,不响应");
         Row("about.autoCheck", null, "自动检查更新", "更新", "AutoCheckUpdates");
         Row("about.installOnQuit", null, "在后台下载新版本，退出时安装", "更新,下载", "UpdateInstallOnQuit");
         // 抢先体验（PLAN-v35 D5，id 和关键词同 mac SettingsIndex.aboutEarlyAccess）

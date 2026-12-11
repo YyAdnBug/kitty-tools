@@ -463,6 +463,8 @@ public sealed class L10nTests
                 "Kitty Tools 自动备份", "Kitty Tools 导入前", "下课铃.mp3",
             }, false,
             "侧栏「搜索设置」每一页的搜索词（PageKeywords）：只进搜索，表里有英文的另外认英文；备份的文件名永远不翻；提醒编辑框截图自检的假提示音文件"),
+        ("KittyTools/Settings/SettingsWindow.cs", new[] { "敏捷的棕色狐狸", "跳过了懒狗。" }, false,
+            "截图 › 高级「接换行」下面对照的示例：故意一段中文、一段英文，看两种接法，不翻（同 mac JoinLinesPreview.sample）"),
         ("KittyTools/Shell/Displays.cs", new[] { "显示器 " }, false,
             "存进设置的显示器名（NotesDeckChosenDisplay、那叠按它认），不翻；显示时 Displays.Shown 跟界面语言"),
         ("KittyTools/Shell/Feature.cs",
