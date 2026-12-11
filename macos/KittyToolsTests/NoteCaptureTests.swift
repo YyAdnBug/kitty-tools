@@ -33,6 +33,14 @@ struct NoteCaptureTests {
     return (model, store, panel)
   }
 
+  /// 打字换行带来的高度变化直接到位（isTyping，同启动器；2026-12-11）：改了草稿就算刚打过字
+  @Test func typingSnapsHeight() throws {
+    let (model, _, _) = try make()
+    #expect(!model.isTyping)
+    model.draft = "第一行\n第二行"
+    #expect(model.isTyping)
+  }
+
   /// 空的、只有空白的不存，面板留着；有字的去掉首尾空白存成新便签，草稿清空、面板收起
   @Test func savesTrimmedTextAsNewNote() throws {
     let (model, store, panel) = try make()

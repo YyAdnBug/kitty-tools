@@ -198,6 +198,26 @@ struct LocalizationTests {
     }
   }
 
+  /// .english 先直接查 en.lproj 的表（2026-12-11：交给 Foundation 换 locale 的话一次约 5 ms，启动器第一次搜设置项卡 1.4 s），
+  /// 结果要和 Foundation 的一字不差：设置项的标题和搜索词、全局动作、插值的、带 % 的、还没有英文的都比一遍
+  @Test func englishLookupMatchesFoundation() {
+    func foundation(_ resource: LocalizedStringResource) -> String {
+      var copy = resource
+      copy.locale = Locale(identifier: "en")
+      return String(localized: copy)
+    }
+    let items = SettingsItem.allCases.enumerated().filter { $0.offset % 5 == 0 }.map(\.element.info)
+    var resources = items.map(\.title) + items.compactMap(\.keywords)
+    resources += HotKeyAction.allCases.map(\.titleResource)
+    resources += [
+      "添加「\("便签")」插件", "设置 › \("通用")", "\(3) 项", "100%", "还没有英文的一句话 zz",
+      LocalizedStringResource("launcher.kind.url", defaultValue: "网址"),
+    ]
+    for resource in resources {
+      #expect(resource.english == foundation(resource), "\(resource.key)")
+    }
+  }
+
   /// 刘海岛收着那一行（Island.rowRoom，第 9 批）：英文的长标题加详情、按钮放不下时截短，整行不超过岛的最宽；
   /// 放得下的（中文的常见长度）标题不限、详情照旧最宽 280
   @Test func islandRowFits() {

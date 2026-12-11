@@ -67,6 +67,7 @@ import os
     didSet {
       guard draft != oldValue else { return }
       notice = nil
+      typedAt = ProcessInfo.processInfo.systemUptime
       resize(height)
       draftChanged()
     }
@@ -95,6 +96,11 @@ import os
   @ObservationIgnored var hidePanel: () -> Void = {}
   @ObservationIgnored var dismissPanel: () -> Void = {}
   @ObservationIgnored var resize: (CGFloat) -> Void = { _ in }
+  /// 上一次改草稿的时刻（开机以来的秒数）
+  @ObservationIgnored private var typedAt: TimeInterval = 0
+  /// 刚打过字：打字换行带来的高度变化直接到位、不做动画（同启动器 LauncherModel.isTyping，Whisker §1「每次按键后的结果刷新
+  /// 0 ms」；2026-12-11 用户说 0.11.0 打字卡）。贴图、存图时照常动画
+  var isTyping: Bool { LauncherModel.isTyping(typedAt, now: ProcessInfo.processInfo.systemUptime) }
   /// 岛上的「打开」（存好的那条，U6）、「恢复」（重新呼出面板，E2）：AppDelegate 接
   @ObservationIgnored var openNote: (String) -> Void = { _ in }
   @ObservationIgnored var reopen: () -> Void = {}

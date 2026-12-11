@@ -90,12 +90,12 @@ nonisolated enum LauncherMatch {
       if name == token { return 100 }
       if name.hasPrefix(token) {
         best = max(best, 80)
-      } else if name.split(whereSeparator: { !($0.isLetter || $0.isNumber) })
-        .contains(where: { $0.hasPrefix(token) })
-      {
-        best = max(best, 60)
-      } else if name.contains(token) {
-        best = max(best, 40)
+      } else if best < 60, name.contains(token) {
+        // 某个词以它开头 = 名字里一定有它：先看有没有再切词（每打一个字几百项、每项几个名字，原来每个都切一遍；2026-12-11
+        // 用户说 0.11.0 启动器打字卡，sample 里这里占设置项搜索的大半）。已经有 60 分的不用再看
+        let wordStart = name.split(whereSeparator: { !($0.isLetter || $0.isNumber) })
+          .contains(where: { $0.hasPrefix(token) })
+        best = max(best, wordStart ? 60 : 40)
       }
     }
     if best < 50, token.count >= 2, initials.contains(where: { $0.hasPrefix(token) }) {
