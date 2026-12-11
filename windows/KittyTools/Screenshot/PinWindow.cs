@@ -263,7 +263,7 @@ internal sealed partial class PinWindow : Window
         var body = new byte[width * height * 4];
         for (var row = 0; row < height; row++)
         {
-            Buffer.BlockCopy(image.Bgra, ((row + _shadow) * image.Width + _shadow) * 4, body, row * width * 4, width * 4);
+            System.Buffer.BlockCopy(image.Bgra, ((row + _shadow) * image.Width + _shadow) * 4, body, row * width * 4, width * 4);
         }
 
         return await ImageCodec.BgraToPngAsync(width, height, body);

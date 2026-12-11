@@ -11,6 +11,7 @@
 // ponytail: 同 mac 只认指针；键盘焦点落在行上不演（mac 同一条 ponytail，要演再给行挂 GotFocus / LostFocus）。
 using System.Numerics;
 using KittyTools.Core;
+using KittyTools.Infrastructure;
 using Microsoft.UI;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;

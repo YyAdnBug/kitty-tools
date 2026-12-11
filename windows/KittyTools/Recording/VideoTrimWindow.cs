@@ -61,7 +61,7 @@ internal sealed class VideoTrimWindow : Window
     private readonly TextBlock _times = new() { VerticalAlignment = VerticalAlignment.Center, Foreground = new SolidColorBrush(Theme.Shot.HudTextSecondary) };
     private readonly Button _play;
     private readonly Button _trim;
-    private readonly DispatcherQueueTimer _tick;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _tick;
     private double _start;
     private double _end;
     private Drag _drag;
@@ -84,7 +84,7 @@ internal sealed class VideoTrimWindow : Window
         _videoHeight = height;
         _end = duration;
         // 标题写不带扩展名的文件名（同 mac deletingPathExtension）
-        Title = T("修剪「{0}」", Path.GetFileNameWithoutExtension(source));
+        Title = T("修剪「{0}」", System.IO.Path.GetFileNameWithoutExtension(source));
         SystemBackdrop = null;
 
         // ---- 播放器
@@ -229,13 +229,13 @@ internal sealed class VideoTrimWindow : Window
 
         if (!File.Exists(source))
         {
-            NoticeHost.Show(T("文件已经不在了"), Path.GetFileName(source), NoticeTone.Warning);
+            NoticeHost.Show(T("文件已经不在了"), System.IO.Path.GetFileName(source), NoticeTone.Warning);
             return;
         }
 
         if (VideoJobs.IsBusy(source))
         {
-            NoticeHost.Show(T("这一段还没做完"), Path.GetFileName(source), NoticeTone.Warning);
+            NoticeHost.Show(T("这一段还没做完"), System.IO.Path.GetFileName(source), NoticeTone.Warning);
             return;
         }
 
@@ -267,7 +267,7 @@ internal sealed class VideoTrimWindow : Window
         catch (Exception ex)
         {
             Log.Warn($"video.trim-open-failed {ex.GetType().Name}");
-            NoticeHost.Show(T("这段录屏打不开"), Path.GetFileName(source), NoticeTone.Warning);
+            NoticeHost.Show(T("这段录屏打不开"), System.IO.Path.GetFileName(source), NoticeTone.Warning);
         }
     }
 
@@ -440,7 +440,7 @@ internal sealed class VideoTrimWindow : Window
         _trim.IsEnabled = kept is not null;
         _times.Text = $"{CapsuleActivities.Clock((long)Math.Floor(_start))} – {CapsuleActivities.Clock((long)Math.Ceiling(_end))}";
         AutomationProperties.SetName(_times, kept is { } range
-            ? T("留下 {0}，存成「{1}」", CapsuleActivities.Clock((long)Math.Round(range.End - range.Start)), Path.GetFileName(TrimRules.OutputPath(_source)))
+            ? T("留下 {0}，存成「{1}」", CapsuleActivities.Clock((long)Math.Round(range.End - range.Start)), System.IO.Path.GetFileName(TrimRules.OutputPath(_source)))
             : T("拖黄色的两头选要留下的一段"));
         Arrange();
     }

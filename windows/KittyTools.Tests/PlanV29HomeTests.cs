@@ -404,7 +404,10 @@ public sealed class PlanV29HomeTests
         Assert.IsNull(HomeDetail.ProjectDirectory(@"C:\Windows\system32\", home, windows), "服务、系统进程的工作目录不写（mac 不写 /）");
         Assert.IsNull(HomeDetail.ProjectDirectory(null, home, windows));
         Assert.IsNull(HomeDetail.ProjectDirectory("  ", home, windows));
+        // PortRowHeight 是常量（MSTEST0032）；留着是为了有人改行高时这里先红。
+#pragma warning disable MSTEST0032
         Assert.AreEqual(62.0, HomeDetail.PortRowHeight, "同 mac portRowHeight（没有目录的行也这么高）");
+#pragma warning restore MSTEST0032
     }
 
     [TestMethod]

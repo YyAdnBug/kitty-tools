@@ -193,7 +193,7 @@ internal static class ClipboardWriter
                 return false;
             }
 
-            PInvoke.SetClipboardData(ClipboardFormats.CF_DIBV5, default);
+            PInvoke.SetClipboardData(ClipboardFormats.CF_DIBV5, default(HANDLE));
             _pendingDib = dib;
             MarkQuietForProbe();
             return true;

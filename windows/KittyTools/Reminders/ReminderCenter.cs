@@ -270,7 +270,7 @@ internal static partial class ReminderCenter
         }
 
         var setting = (byte*)lParam.Value;
-        if (setting is null || *(Guid*)setting != ConsoleDisplayState || *(uint*)(setting + 16) < 4)
+        if (setting == null || *(Guid*)setting != ConsoleDisplayState || *(uint*)(setting + 16) < 4)
         {
             return;
         }

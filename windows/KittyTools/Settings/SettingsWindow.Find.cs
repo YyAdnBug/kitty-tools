@@ -14,7 +14,7 @@ namespace KittyTools;
 
 internal sealed partial class SettingsWindow
 {
-        /// <summary>描边两秒后撤掉的计时（拿着它：局部的计时器还没到点就可能被回收）。</summary>
+    /// <summary>描边两秒后撤掉的计时（拿着它：局部的计时器还没到点就可能被回收）。</summary>
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _ringTimer;
 
     /// <summary>侧栏「设置项」那一组此刻列的（搜索词对上的行）。</summary>

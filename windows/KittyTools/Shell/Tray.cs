@@ -181,11 +181,6 @@ internal static unsafe partial class Tray
         return true;
     }
 
-    /// <summary>
-    /// 按当前 DPI 取托盘该用的那一档（图标里有手调过的 16 px 就用它），不再拿 32 px 的大图标硬缩（PLAN §5.2）。
-    /// 用 SHDefExtractIcon 按像素尺寸取：应用清单没有引 comctl32 v6，LoadIconWithScaleDown 在这个进程里
-    /// 找不到入口点（实测 EntryPointNotFoundException），所以不走它。
-    /// </summary>
     /// <summary>从文件取一张 size 大小的图标（取不到是 null）。</summary>
     private static HICON? LoadPlain(string? path, int size)
     {
@@ -203,6 +198,11 @@ internal static unsafe partial class Tray
         }
     }
 
+    /// <summary>
+    /// 按当前 DPI 取托盘该用的那一档（图标里有手调过的 16 px 就用它），不再拿 32 px 的大图标硬缩（PLAN §5.2）。
+    /// 用 SHDefExtractIcon 按像素尺寸取：应用清单没有引 comctl32 v6，LoadIconWithScaleDown 在这个进程里
+    /// 找不到入口点（实测 EntryPointNotFoundException），所以不走它。
+    /// </summary>
     private static HICON LoadTrayIcon(TrayState state)
     {
         var size = Math.Max(16, PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CXSMICON));

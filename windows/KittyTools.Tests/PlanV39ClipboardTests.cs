@@ -59,7 +59,9 @@ public sealed class PlanV39ClipboardTests
     [TestMethod]
     public void PanelSpansTheBottomOfTheWorkArea()
     {
+#pragma warning disable MSTEST0032 // 常量：钉住 mac 的 318，改了要有意
         Assert.AreEqual(318.0, ClipShelfLayout.Height);
+#pragma warning restore MSTEST0032
         var work = new WorkArea(0, 0, 1470, 849);
         Assert.AreEqual(new PixelRect(8, 849 - 8 - 318, 1454, 318), ClipShelfLayout.Frame(work, 1, ClipShelfLayout.Height));
         Assert.AreEqual(-1912, ClipShelfLayout.Frame(new WorkArea(-1920, 0, 0, 1050), 1, 318).X);

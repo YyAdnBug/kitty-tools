@@ -59,7 +59,6 @@ internal static class ShortcutsSheet
         ("general", "通用", FeatureIcons.General),
     };
 
-    /// <summary>在设置窗上弹出速查表，停在 <paramref name="page"/> 那一类（不是这几类的停在第一类）。</summary>
     /// <summary>页头：40 色块 + 标题 + 说明（mac ShortcutsSheet.header）。</summary>
     private static UIElement Header()
     {
@@ -81,10 +80,11 @@ internal static class ShortcutsSheet
         Grid.SetColumn(text, 1);
         header.Children.Add(text);
         AutomationProperties.SetName(header, T("快捷键速查"));
-        AutomationProperties.SetHeadingLevel(header, AutomationHeadingLevel.Level1);
+        AutomationProperties.SetHeadingLevel(header, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
         return header;
     }
 
+    /// <summary>在设置窗上弹出速查表，停在 <paramref name="page"/> 那一类（不是这几类的停在第一类）。</summary>
     public static async Task ShowAsync(XamlRoot root, string? page)
     {
         var groups = Groups();

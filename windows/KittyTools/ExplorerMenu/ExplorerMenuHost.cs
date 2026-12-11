@@ -985,6 +985,7 @@ internal static partial class ExplorerMenuHost
     private static partial int SHGetKnownFolderPath(ref Guid id, uint flags, IntPtr token, out IntPtr path);
 
     /// <summary>SHSTOCKICONINFO（x64 上 cbSize 后面补 4 个字节再到 hIcon，顺序排的结构体自己对齐）。</summary>
+    [StructLayout(LayoutKind.Sequential)]
     private unsafe struct StockIconInfo
     {
         public uint Size;

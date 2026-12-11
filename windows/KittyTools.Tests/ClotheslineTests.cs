@@ -376,7 +376,7 @@ public sealed class ClotheslineTests
         var swing = 0.0;
         Run(sliding, () => swing = Math.Max(swing, Math.Abs(sliding.Angle("a"))));
         Assert.IsTrue(swing > 0.005 && swing <= ClotheslineMotion.SwingLimit, $"滑过去被带着晃 {swing}");
-        Assert.AreEqual(ClotheslineMotion.FirstPeak, 0.65, 0.02);
+        Assert.AreEqual(0.65, ClotheslineMotion.FirstPeak, 0.02);
     }
 
     [TestMethod]
