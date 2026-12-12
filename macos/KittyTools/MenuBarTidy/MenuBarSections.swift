@@ -620,7 +620,7 @@ nonisolated enum MenuBarSections {
   // MARK: - 面板点开一个图标（2026-12-12，照开源的 Thaw、Dimble：只读了源码、没拷）
 
   /// 让它的菜单开出来的办法：辅助功能「按」（不挪指针），或者真的点一下（指针挪到图标上）
-  enum PressMethod: Equatable, Sendable { case press, click }
+  enum PressMethod: String, Equatable, Sendable { case press, click }
 
   /// 这一次依次试哪几种：没记过的先按、没开出东西再真点；记过的只用记下的那一种——按过有用的这次没看到反应也不补点
   /// （一点就切换的图标没有菜单也没有窗口，补一下会切回去）
@@ -630,6 +630,26 @@ nonisolated enum MenuBarSections {
     case .press: [.press]
     case .click: [.click]
     }
+  }
+
+  /// 试完一种记下什么（nil = 接着试下一种）：按开出了东西记「按」；按了没看到反应不记、接着真点；真点了就记「点」，
+  /// 开没开出东西都记——一点就切换的图标点了什么窗口都不出，不记的话以后每次都要先按再点、切两下；真点就是用户自己点的样子
+  static func learned(after method: PressMethod, reacted: Bool) -> PressMethod? {
+    switch method {
+    case .press: reacted ? .press : nil
+    case .click: .click
+    }
+  }
+
+  /// 偏好里存着的办法（Prefs.menuBarTidyPressMethods）：不像 bundle id 的键、认不得的值丢掉
+  static func decodePressMethods(_ raw: [String: Any]?) -> [String: PressMethod] {
+    var methods: [String: PressMethod] = [:]
+    for (bundle, value) in raw ?? [:] {
+      guard isBundleID(bundle), let method = (value as? String).flatMap(PressMethod.init(rawValue:))
+      else { continue }
+      methods[bundle] = method
+    }
+    return methods
   }
 
   /// 位置停了：读到了，而且和上一次读到的一样（刚放回来时邻居还在挪，Dimble 的做法）

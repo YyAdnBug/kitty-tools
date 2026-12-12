@@ -85,7 +85,7 @@ import os
   /// 收起图标的面板（用时建、收起后放掉）
   @ObservationIgnored private lazy var panel = TransientPanel { [unowned self] in makePanel() }
   @ObservationIgnored private let panelModel = MenuBarPanelModel()
-  /// 面板里左键点开时哪个 App 认哪种办法（按 / 真点，pressOrClick 记的；只在这次运行里）
+  /// 面板里左键点开时哪个 App 认哪种办法（按 / 真点，pressOrClick 记的，存在 Prefs.menuBarTidyPressMethods）
   @ObservationIgnored private var pressMethods: [String: MenuBarSections.PressMethod] = [:]
   /// 从面板点开、临时放出来的 App（27：菜单关了再收回去）
   @ObservationIgnored private var revealing: Set<String> = []
@@ -145,6 +145,8 @@ import os
     state = .collapsed
     sections = MenuBarSections.decode(defaults.string(forKey: Prefs.menuBarTidySections) ?? "")
     menus = MenuBarSections.decodeMenus(defaults.string(forKey: Prefs.menuBarTidyMenus) ?? "")
+    pressMethods = MenuBarSections.decodePressMethods(
+      defaults.dictionary(forKey: Prefs.menuBarTidyPressMethods))
     forgetMenusIfOff()
     loadRules()
     // 上次用系统开关、没打开回来就退了（崩了、换了方式）：这次不用它了的话先按账打开回来
@@ -1052,9 +1054,8 @@ import os
   }
 
   /// 左键点开一个图标（照 Thaw）：没记过的先用辅助功能按（不挪指针），看它开没开出新窗口（菜单、弹出框、窗口），没开出来
-  /// 再真点一下；哪一种开得出来按 App 记住，下次直接用。按过有用的这次没看到反应也不补点（MenuBarSections.pressPlan）。
-  /// 交回送没送到。ponytail: 一点就切换、没有菜单也没有窗口的图标，每次运行第一次从面板点开会切两下（按一下、再点一下）；
-  /// 记下的办法只在这次运行里，要少这一下就存进偏好
+  /// 再真点一下；记下哪一种（MenuBarSections.learned，存进偏好），下次直接用。按过有用的这次没看到反应也不补点。
+  /// 交回送没送到。一点就切换、没有菜单也没有窗口的图标只在第一次（还没记过时）切两下，之后记成「点」
   private func pressOrClick(_ item: MenuBarPanelModel.Item, pid: pid_t) async -> Bool {
     var delivered = false
     for method in MenuBarSections.pressPlan(learned: pressMethods[item.bundleID]) {
@@ -1075,15 +1076,26 @@ import os
       }
       delivered = true
       // 菜单一般 0.1–0.3 s 开出来；有的 App 现建菜单慢，多等一点免得按开了又补点一下
+      var reacted = false
       for _ in 0..<8 {
         try? await Task.sleep(for: .milliseconds(100))
         if !MenuBarItems.windows(of: pid).subtracting(before).isEmpty {
-          pressMethods[item.bundleID] = method
-          return true
+          reacted = true
+          break
         }
+      }
+      if let learned = MenuBarSections.learned(after: method, reacted: reacted) {
+        learn(learned, for: item.bundleID)
+        return true
       }
     }
     return delivered
+  }
+
+  private func learn(_ method: MenuBarSections.PressMethod, for bundle: String) {
+    guard pressMethods[bundle] != method else { return }
+    pressMethods[bundle] = method
+    defaults.set(pressMethods.mapValues(\.rawValue), forKey: Prefs.menuBarTidyPressMethods)
   }
 
   /// 按下去之后：等菜单开出来（最多 1 秒），记下来、要按的那一项按下去

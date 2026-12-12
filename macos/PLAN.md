@@ -4167,9 +4167,10 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
   `menubar-tidy-open-source.md`）：左键不先在菜单栏上画出来就打不开它的菜单，没有哪个项目做到（对没画出来的按会卡住 MenuBarAgent），
   所以照旧先只放这一个 App 出来。27 上等它画出来、**位置连读两次一样**再按（`MenuBarSections.settled`，刚放回来时邻居还在挪）；左键先用辅助功能
   按（不挪指针），0.8 s 里它没开出新窗口（`MenuBarItems.windows(of:)` 比按之前多出来的：菜单、弹出框、窗口）就**真点一下**（`MenuBarItems.click`：
-  指针挪过去再按下、抬起，有的 App 读的是指针此刻在哪；点之前核对那一点落在菜单栏画着的那一格里，`MenuBarSections.clickPoint`），哪一种开得出来按 App 记住
-  （`pressMethods`，只在这次运行里），记过「按」的这次没看到反应也不补点（`pressPlan`：一点就切换的图标补一下会切回去）。右键照旧 AXShowMenu → 按。
-  ponytail：一点就切换的图标每次运行第一次从面板点开会切两下。
+  指针挪过去再按下、抬起，有的 App 读的是指针此刻在哪；点之前核对那一点落在菜单栏画着的那一格里，`MenuBarSections.clickPoint`），按 App 记进偏好
+  （`Prefs.menuBarTidyPressMethods`，这台 Mac 自己的、不注册默认值；`MenuBarSections.learned`：按开出了东西记「按」，真点过的不管开没开出东西都记「点」——
+  一点就切换的图标点了什么窗口都不出，不记的话每次都先按再点、切两下），记过「按」的这次没看到反应也不补点（`pressPlan`）。右键照旧 AXShowMenu → 按。
+  一点就切换的图标只在第一次（还没记过时）切两下。
 - **演示**（2026-12-11，0.11.0 发版前用户「做演示再发」）：设置页头下面和介绍页上一块同样的舞台（`Settings/MenuBarTidyDemo.swift`，共用
   `DemoStage` / `DemoFocus` / `DemoDesk`）：左边放大的菜单栏右端（指针在上面点、悬停、滚动），右边整块小屏幕（面板、刘海、开会的窗口）。
   几段：收起、点小箭头（照「点小箭头」，「有刘海时用面板」看这台有没有刘海）、悬停 / 点空白处 / 滚动、自动收回（一圈走满，缩成 1.6 s）、

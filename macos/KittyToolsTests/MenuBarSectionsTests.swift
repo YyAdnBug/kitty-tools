@@ -514,6 +514,26 @@ struct MenuBarSectionsTests {
     #expect(MenuBarSections.pressPlan(learned: .click) == [.click])
   }
 
+  @Test func learnsWhatOpenedItAndAlwaysAClick() {
+    #expect(MenuBarSections.learned(after: .press, reacted: true) == .press)
+    // 按了没反应：不记，接着真点
+    #expect(MenuBarSections.learned(after: .press, reacted: false) == nil)
+    // 真点了开没开出东西都记「点」：一点就切换的图标以后只点一下
+    #expect(MenuBarSections.learned(after: .click, reacted: true) == .click)
+    #expect(MenuBarSections.learned(after: .click, reacted: false) == .click)
+  }
+
+  @Test func storedMethodsDropJunk() {
+    let raw: [String: Any] = [
+      "com.example.menu": "press", "com.example.toggle": "click", "com.example.odd": "tap",
+      "bad key!": "press", "com.example.number": 1,
+    ]
+    #expect(
+      MenuBarSections.decodePressMethods(raw)
+        == ["com.example.menu": .press, "com.example.toggle": .click])
+    #expect(MenuBarSections.decodePressMethods(nil).isEmpty)
+  }
+
   @Test func positionSettlesAfterTwoEqualReads() {
     let here = [CGRect(x: 100, y: 0, width: 24, height: 24)]
     #expect(!MenuBarSections.settled([], []))
