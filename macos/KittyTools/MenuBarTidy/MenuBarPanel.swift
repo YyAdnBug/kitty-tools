@@ -70,6 +70,10 @@ import SwiftUI
   @ObservationIgnored var onRun: (String) -> Void = { _ in }
   /// 进出搜索、结果条数变了：面板换高度
   @ObservationIgnored var onResize: () -> Void = {}
+  /// 上一次在搜索里打字 / 删字的时刻（开机以来的秒数；进出搜索不算）
+  @ObservationIgnored private var typedAt: TimeInterval = 0
+  /// 刚打过字：结果条数变了时面板高度直接到位、不做动画（同启动器 LauncherModel.isTyping；2026-12-11）
+  var isTyping: Bool { LauncherModel.isTyping(typedAt, now: ProcessInfo.processInfo.systemUptime) }
 
   func startSearch() { setQuery("") }
 
@@ -105,6 +109,7 @@ import SwiftUI
   private func setQuery(_ text: String) {
     let count = results.count
     let wasSearching = query != nil
+    if wasSearching { typedAt = ProcessInfo.processInfo.systemUptime }
     query = text
     results = text.trimmingCharacters(in: .whitespaces).isEmpty ? [] : search(text)
     resultSelection = results.first?.id

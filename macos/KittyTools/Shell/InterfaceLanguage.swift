@@ -129,12 +129,27 @@ extension LocalizedStringResource {
     return String(localized: copy)
   }
 
-  /// 英文的那一份（还没有英文的落回中文）：中文界面里打英文也找得到（启动器的搜索名）
+  /// 英文的那一份（还没有英文的落回中文）：中文界面里打英文也找得到（启动器的搜索名）。
+  /// 先直接查 en.lproj 的表：换 locale 再 String(localized:) 的话，Foundation 每一次都把整张英文表重读一遍（0.11.0 的表约
+  /// 900 KB，一次约 5 ms；启动器第一次搜设置项要 271 次、卡 1.4 s，内置动作换一次状态重排一遍也卡，2026-12-11）。
+  /// 表里没有的（还没翻）、译文里带 % 的（插值要 Foundation 填、字面的 % 要它反转义）照旧交给 Foundation
   nonisolated var english: String {
+    if let table = Self.englishTable,
+      case let found = table.localizedString(forKey: key, value: Self.notFound, table: self.table),
+      found != Self.notFound, !found.contains("%")
+    {
+      return found
+    }
     var copy = self
     copy.locale = Locale(identifier: InterfaceLanguage.english.rawValue)
     return String(localized: copy)
   }
+
+  /// en.lproj 当成一个包打开：表在它根上，查过一次就留在这个包里
+  private nonisolated static let englishTable = Bundle.main.url(
+    forResource: InterfaceLanguage.english.rawValue, withExtension: "lproj"
+  ).flatMap(Bundle.init(url:))
+  private nonisolated static let notFound = "\u{1}"
 }
 
 extension InterfaceLanguage {

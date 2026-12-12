@@ -2,7 +2,7 @@
 // 启动器「添加…插件」也带到这里（G1）。页头（色块、名字、一句话）下面：「添加」那一行、能做什么（两三条）、怎么用（一句 +
 // 它的全局动作和现在的键，自动列）、要的授权（一项一行，现查这台给没给）、关于（后台、同步）。不放截图（拍板 A5）；
 // 看得见的插件（刘海岛、状态屏）最上面一块现成的小预览，一直演，「能做什么」里它演了的那条就不再写（2026-11-27 产品体检 L4）；
-// 触控板手势也放设置页那块演示舞台（2026-12-09），它只演几个例子，「能做什么」照旧全写。
+// 触控板手势（2026-12-09）、菜单栏收纳（2026-12-11）也放设置页那块演示舞台，只演几个例子，「能做什么」照旧全写。
 // 添加了以后这一页留着，那一行换成「已添加」+「打开设置」。声明都在 Shell/Plugin.swift；没有刘海屏的 Mac 上刘海岛换一套说法
 // （产品体检 A4，Feature.blurb(notch:) 这几个）。
 
@@ -25,6 +25,8 @@ struct PluginIntroPage: View {
   @State private var previewFocus = PreviewFocus()
   /// 触控板手势那块舞台：一进来就把那一轮一直轮着演
   @State private var gestureFocus = GestureDemoFocus()
+  /// 菜单栏收纳那块舞台：同上
+  @State private var tidyFocus = MenuBarTidyDemoFocus()
 
   init(
     plugin: Feature, granted: ((Permissions.Kind) -> Bool?)? = nil, notch: Bool? = nil,
@@ -114,8 +116,8 @@ struct PluginIntroPage: View {
     .onSettingsBecameKey { checks += 1 }
   }
 
-  /// 有现成预览件的插件（触控板手势是设置页的演示舞台）。程序坞预览、便签那一叠这些要真窗口、真便签才画得出来，没有摆出来的预览件，不放
-  static let previewed: Set<Feature> = [.island, .statusScreen, .trackpadGestures]
+  /// 有现成预览件的插件（触控板手势、菜单栏收纳是设置页的演示舞台）。程序坞预览、便签那一叠这些要真窗口、真便签才画得出来，没有摆出来的预览件，不放
+  static let previewed: Set<Feature> = [.island, .statusScreen, .trackpadGestures, .menuBarTidy]
 
   /// 最上面的小预览：只用现成的——刘海岛是设置页的悬停舞台（点刘海打开那一幕），状态屏是改状态时那块缩小的告示（自带的
   /// 「马上回来」）。减弱动态效果、设置窗不在前面时两块都停在静止帧；离开这一页就跟着视图放掉（表情的帧、摆出来的岛）
@@ -138,6 +140,16 @@ struct PluginIntroPage: View {
       TrackpadGesturesDemo(sample: true)
         .environment(gestureFocus)
         .onAppear { if !stillPreview { gestureFocus.play(GestureDemoScene.tour, loops: true) } }
+    case .menuBarTidy:
+      // 设置页那块演示舞台：收起、点小箭头、自动收回、麦克风（15–26 没有）一直轮着
+      MenuBarTidyDemo(notch: notch)
+        .environment(tidyFocus)
+        .onAppear {
+          if !stillPreview {
+            tidyFocus.play(
+              MenuBarTidyDemoScene.sample(capture: !MenuBarTidy.usesDividers), loops: true)
+          }
+        }
     default:
       EmptyView()
     }

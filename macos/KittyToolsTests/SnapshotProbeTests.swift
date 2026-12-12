@@ -6814,6 +6814,64 @@ struct SnapshotProbeTests {
     }
   }
 
+  /// 设置 › 菜单栏收纳页头下面和介绍页的演示（2026-12-11）：摆成一列，浅 / 深。收起前（全露着）、收起了；点小箭头在菜单栏上露出来
+  /// （静止帧）、打开面板、有刘海「有刘海时用面板」（画刘海、开面板）、小箭头关着（灰字）；悬停开着、关着；点空白处（开着）按下去那一下；
+  /// 往上推收回去；自动收回 10 秒圈走到六成、「不自动收回」指针在小箭头上；麦克风刚开始用（窗口出来、还收着）、全部露出来（系统的提示）。
+  /// 偏好读临时偏好域，刘海给定，不读菜单栏、不碰白名单。几秒，图以 menubar-tidy-demo 开头：
+  /// -only-testing:'KittyToolsTests/SnapshotProbeTests/menuBarTidyDemo()'
+  @Test(.enabled(if: directory != nil)) func menuBarTidyDemo() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    var suites: [(name: String, defaults: UserDefaults)] = []
+    defer { for suite in suites { suite.defaults.removePersistentDomain(forName: suite.name) } }
+    func prefs(_ values: [String: Any]) throws -> UserDefaults {
+      let name = "kitty-snapshot-tidy-demo-\(UUID().uuidString)"
+      let defaults = try #require(UserDefaults(suiteName: name))
+      suites.append((name, defaults))
+      for (key, value) in values { defaults.set(value, forKey: key) }
+      return defaults
+    }
+    let usual = try prefs([
+      Prefs.menuBarTidyHover: true, Prefs.menuBarTidyClickEmpty: true,
+      Prefs.menuBarTidyScroll: true,
+    ])
+    let panel = try prefs([Prefs.menuBarTidyClick: MenuBarSections.Click.panel.rawValue])
+    let off = try prefs([
+      Prefs.menuBarTidyChevron: false, Prefs.menuBarTidyRehide: 0,
+      Prefs.menuBarTidyCaptureExpands: false,
+    ])
+    let rows: [(MenuBarTidyDemoScene, MenuBarTidyDemoFrame, UserDefaults, Bool)] = [
+      (.collapse, .init(open: true), usual, false),
+      (.collapse, .still(.collapse), usual, false),
+      (.chevron, .still(.chevron), usual, false),
+      (.chevron, .still(.chevron), panel, false),
+      (.chevron, .still(.chevron), usual, true),
+      (.chevron, .still(.chevron), off, false),
+      (.hover, .still(.hover), usual, false),
+      (.hover, .still(.hover), off, false),
+      (.clickEmpty, .init(open: true, pointer: .empty, click: true), usual, false),
+      (.scroll, .init(pointer: .empty, wheel: -1), usual, false),
+      (.rehide, .still(.rehide), usual, false),
+      (.rehide, .init(open: true, pointer: .chevron), off, false),
+      (.capture, .init(mic: true), usual, false),
+      (.capture, .still(.capture), usual, false),
+    ]
+    let views = rows.map { scene, frame, defaults, notch in
+      AnyView(
+        MenuBarTidyDemo(staged: (scene, frame), notch: notch).defaultAppStorage(defaults))
+    }
+    for dark in [false, true] {
+      try snapshot(
+        VStack(spacing: 10) {
+          ForEach(views.indices, id: \.self) { views[$0] }
+        }
+        .padding(20),
+        size: NSSize(width: 640, height: CGFloat(views.count) * 130 + 30),
+        dark: dark, to: "\(out)/menubar-tidy-demo\(dark ? "-dark" : "").png")
+    }
+  }
+
   /// 边缘滑动「切换 App」的面板（触控板手势，issue #59 E2）：十二个 App 选中第七个（一排摆九个、选中的在中间）、
   /// 三个 App（最窄的面板、名字放得下），浅 / 深。图标借系统自带的几个 App 的（只读图标，不碰它们）。
   /// 几秒，图以 trackpad-switcher- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/trackpadSwitcher()'

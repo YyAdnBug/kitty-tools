@@ -588,6 +588,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       clipboardPanel.prewarm()
     }
     if Feature.translate.isOn, builtTranslatePanel == nil { translatePanel.prewarm() }
+    // 设置项的搜索词（启动器打够两个字、设置窗侧栏搜索都要）：只算一次，闲下来先算好
+    SettingsItem.prepareSearch()
   }
 
   /// 上一次看到的「空闲时释放识字模型」。AppDelegate 建出来时默认值还没注册（bool(forKey:) 读到 false），先按注册的
@@ -730,7 +732,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     model.hidePanel = { [unowned panel] in panel.hide() }
     model.pasteTargetView = { [unowned panel] in panel.pasteTarget() }
     // ⌘K 菜单开着时瞬间长高：菜单锚在底栏上方，面板边长边插进来会越过搜索栏被裁，得先长好再从右下角放大。
-    // 连着打字时也直接到位（isTyping，P4）
+    // 打字带来的也直接到位（isTyping，P4；2026-12-11 起第一个字、慢慢打的也一样）
     model.resize = { [unowned panel, unowned model] in
       panel.setContentHeight($0, animated: !model.showsActions && !model.isTyping)
     }

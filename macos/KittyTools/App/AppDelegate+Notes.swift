@@ -45,7 +45,9 @@ extension AppDelegate {
     panel.squeezesIn = { Self.squeezesIn() }
     model.hidePanel = { [unowned panel] in panel.hide() }
     model.dismissPanel = { [unowned panel] in panel.dismiss() }
-    model.resize = { [unowned panel] in panel.setContentHeight($0, animated: true) }
+    model.resize = { [unowned panel, unowned model] in
+      panel.setContentHeight($0, animated: !model.isTyping)
+    }
     model.island = island
     // 岛上的「恢复」（E2）：重新呼出；「打开」（U6）：那叠开着就在那叠里打开这一条，关着在全部便签窗口里打开
     model.reopen = { [unowned self, unowned panel] in

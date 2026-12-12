@@ -4,6 +4,10 @@
 //   只收值类型、交回值类型。没有辅助功能授权时什么都读不到（交回空的）。
 // - 有没有菜单开着：窗口列表里有没有弹出菜单那一层（101）的窗口——只读层级和属主，不要授权（同 SnippetExpander 看候选窗）。
 //   自动收回前看一眼：用户正在点某个刚露出来的图标的菜单时不收。
+// - **主线程外不问本 App 自己的元素**（2026-12-11，0.11.0 测试包日志里一串 NSMenu.m:1660 断言）：同一个进程的辅助功能请求不走
+//   进程间，在调用的那条线程上直接由 AppKit 答，后台线程上就碰了 NSMenu / 视图。前台是 Kitty 自己（设置窗开着）时不读它的菜单标题
+//   （同 AppShortcuts；ponytail: 那时 Kitty 自己的菜单标题算空白处，悬停 / 点在上面也会展开，要分清就得在主线程读），
+//   读系统菜单栏那一路走到 Kitty 自己的图标就停（它们不是系统图标）。
 
 import AppKit
 
@@ -141,24 +145,32 @@ nonisolated enum MenuBarItems {
   /// 每扇里一份）。主线程外，每个元素 0.25 s 超时；agent：系统菜单栏进程
   @concurrent static func drawnItems(agent: pid_t?) async -> [Drawn] {
     guard let agent else { return [] }
+    let own = getpid()
     var found: [Drawn] = []
     for window in children(AXUIElementCreateApplication(agent), kAXWindowsAttribute) {
       for slot in children(window) {
         // 槽里一层层往下，最里面那个元素的进程才是图标的主人（槽本身都属于系统菜单栏进程）；系统项在哪一层带着
-        // com.apple.menuextra. 开头的 AXIdentifier
+        // com.apple.menuextra. 开头的 AXIdentifier。走到本 App 自己的元素就停（文件头）
         var leaf = slot
+        var pid = owner(of: slot)
         var system = isSystem(slot)
-        for _ in 0..<4 {
+        for _ in 0..<4 where pid != own {
           guard let first = children(leaf).first else { break }
           leaf = first
-          system = system || isSystem(leaf)
+          pid = owner(of: leaf)
+          if pid != own { system = system || isSystem(leaf) }
         }
-        var pid: pid_t = 0
-        AXUIElementGetPid(leaf, &pid)
         found.append(Drawn(pid: pid, frame: frame(slot), system: system || pid == agent))
       }
     }
     return found
+  }
+
+  /// 元素属于哪个进程（不跨进程问）
+  private static func owner(of element: AXUIElement) -> pid_t {
+    var pid: pid_t = 0
+    AXUIElementGetPid(element, &pid)
+    return pid
   }
 
   private static func isSystem(_ element: AXUIElement) -> Bool {
@@ -277,8 +289,10 @@ nonisolated enum MenuBarItems {
   }
 
   /// 前台 App 菜单栏上各个菜单标题（苹果菜单、文件、编辑……）的位置：算菜单栏哪里是空白处
+  /// 本 App 自己在前台时不读（文件头），交回空的
   @concurrent static func appMenus(pid: pid_t?) async -> [CGRect] {
-    guard let pid, let bar = element(AXUIElementCreateApplication(pid), kAXMenuBarAttribute)
+    guard let pid, pid != getpid(),
+      let bar = element(AXUIElementCreateApplication(pid), kAXMenuBarAttribute)
     else { return [] }
     return children(bar).map(frame)
   }

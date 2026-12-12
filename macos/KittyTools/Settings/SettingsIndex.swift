@@ -1724,6 +1724,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     /// 启动器那一套（LauncherItem.searchTerms）：标题、中文、英文、全拼、搜索词（折叠过），和首字母
     let names: [String]
     let initials: [String]
+    /// 标题、搜索词折叠好的（LauncherMatch.fold）：每打一个字都要和全部 271 项比，折叠只在这里做一次
+    let foldedTitles: [String]
+    let foldedKeywords: [String]
   }
 
   /// 界面语言要重新打开才换：每项的词算一次就够（每打一个字都要扫一遍全部）
@@ -1742,49 +1745,87 @@ enum SettingsItem: String, CaseIterable, Identifiable {
           keywords += [String(localized: subpage.title), subpage.title.chinese]
         }
         let title = String(localized: info.title)
+        let titles = [title, info.title.chinese]
         let terms = LauncherItem.searchTerms(title, info.title, aliases: keywords)
         return (
           item,
           Words(
-            titles: [title, info.title.chinese], keywords: keywords, names: terms.names,
-            initials: terms.initials)
+            titles: titles, keywords: keywords, names: terms.names, initials: terms.initials,
+            foldedTitles: titles.map(LauncherMatch.fold),
+            foldedKeywords: keywords.map(LauncherMatch.fold))
         )
       })
 
+  /// 先把全部项的词算好（约 0.1 s，拼音转写占大头）：开机闲下来时做（AppDelegate.prewarmPanels），别等到启动器里第一次
+  /// 打够两个字时现算（2026-12-11 用户说 0.11.0 启动器打字卡：那一下原来卡 1.4 s，见 LocalizedStringResource.english）
+  static func prepareSearch() { _ = words.count }
+
+  /// 打的字，每一项都要用的几样先算好
+  private struct Query {
+    /// 去掉首尾空格的（启动器的打分自己折叠）
+    let text: String
+    let folded: String
+    /// 第 3 档算不算（LauncherMatch.isLongEnough），夹在名字中间的算不算（带汉字或至少 4 个字母）
+    let loose: Bool
+    let looseMiddle: Bool
+    /// 第 4 档按顺序认的那几个字（折叠过、去掉空白）；不按顺序认时 nil
+    let inOrder: [Character]?
+
+    init(_ text: String) {
+      self.text = text
+      folded = LauncherMatch.fold(text)
+      loose = LauncherMatch.isLongEnough(text)
+      let han = text.contains(/\p{Han}/)
+      looseMiddle = han || text.filter { !$0.isWhitespace }.count >= 4
+      inOrder = SettingsItem.inOrderCharacters(text, han: han)
+    }
+  }
+
   /// 对上了哪一档（越小越靠前）：0 标题以它开头、1 标题里有、2 只有搜索词里有；后两档是 12-08 可发现性 S2 放宽的、排在
   /// 最后：3 照启动器的匹配（空格隔开的几个词各自对上、拼音、首字母、中文界面里打英文），4 不打空格的中文按顺序出现在
-  /// 标题里（appearsInOrder）；nil 没对上
-  func rank(_ query: String) -> Int? {
+  /// 标题里（appearsInOrder）；nil 没对上。前三档都按折叠过的比（不分大小写、全半角、变音符号）
+  func rank(_ query: String) -> Int? { rank(Query(query)) }
+
+  private func rank(_ query: Query) -> Int? {
     guard let words = Self.words[self] else { return nil }
-    if words.titles.contains(where: {
-      $0.range(of: query, options: [.caseInsensitive, .anchored]) != nil
-    }) {
-      return 0
-    }
-    if words.titles.contains(where: { $0.localizedCaseInsensitiveContains(query) }) { return 1 }
-    if words.keywords.contains(where: { $0.localizedCaseInsensitiveContains(query) }) { return 2 }
+    if words.foldedTitles.contains(where: { $0.hasPrefix(query.folded) }) { return 0 }
+    if words.foldedTitles.contains(where: { $0.contains(query.folded) }) { return 1 }
+    if words.foldedKeywords.contains(where: { $0.contains(query.folded) }) { return 2 }
     if Self.loosely(query, words: words) { return 3 }
-    return Self.appearsInOrder(query, in: words.titles) ? 4 : nil
+    guard let wanted = query.inOrder else { return nil }
+    return Self.appearsInOrder(wanted, inFolded: words.foldedTitles) ? 4 : nil
   }
 
   /// 第 3 档：启动器的打分。只是某个名字中间夹着它（40 分）的，要带汉字或者至少 4 个字母才算——拼音是连写的全拼，
   /// 「ai」「an」「ji」这种两三个字母夹在几十行的拼音中间，侧栏会列出几乎所有页（评审实测「an」多 163 行）；
   /// 拼音开头、词的开头、首字母（≥ 50 分）照算
-  private static func loosely(_ query: String, words: Words) -> Bool {
-    guard LauncherMatch.isLongEnough(query) else { return false }
-    let score = LauncherMatch.score(query, names: words.names, initials: words.initials)
-    return score >= 50
-      || (score > 0 && (query.contains(/\p{Han}/) || query.filter { !$0.isWhitespace }.count >= 4))
+  private static func loosely(_ query: Query, words: Words) -> Bool {
+    guard query.loose else { return false }
+    let score = LauncherMatch.score(query.text, names: words.names, initials: words.initials)
+    return score >= 50 || (score > 0 && query.looseMiddle)
+  }
+
+  /// 中文的字按顺序出现在某个标题里（下面那个的单测入口）
+  static func appearsInOrder(_ query: String, in titles: [String]) -> Bool {
+    guard let wanted = inOrderCharacters(query, han: query.contains(/\p{Han}/)) else {
+      return false
+    }
+    return appearsInOrder(wanted, inFolded: titles.map(LauncherMatch.fold))
+  }
+
+  /// 第 4 档按顺序认的那几个字：带汉字、去掉空白后至少 3 个字才认
+  private static func inOrderCharacters(_ query: String, han: Bool) -> [Character]? {
+    guard han else { return nil }
+    let wanted = Array(LauncherMatch.fold(query).filter { !$0.isWhitespace })
+    return wanted.count >= 3 ? wanted : nil
   }
 
   /// 中文的字按顺序出现在某个标题里，中间能隔着别的字（「菜单图标」→「在菜单栏显示图标」）：用户照自己的说法打、不打空格。
-  /// 3 个字起，一两个字按顺序认会搜出一大片；夹着英文的（「app里停用」）不分大小写
-  static func appearsInOrder(_ query: String, in titles: [String]) -> Bool {
-    let wanted = Array(LauncherMatch.fold(query).filter { !$0.isWhitespace })
-    guard wanted.count >= 3, query.contains(/\p{Han}/) else { return false }
-    return titles.contains { title in
+  /// 3 个字起，一两个字按顺序认会搜出一大片；夹着英文的（「app里停用」）不分大小写。titles 是折叠过的
+  private static func appearsInOrder(_ wanted: [Character], inFolded titles: [String]) -> Bool {
+    titles.contains { title in
       var rest = wanted[...]
-      for character in LauncherMatch.fold(title) where character == rest.first {
+      for character in title where character == rest.first {
         rest = rest.dropFirst()
         if rest.isEmpty { return true }
       }
@@ -1801,8 +1842,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   static func matching(
     _ query: String, hidden: Set<SettingsPage>, limit: Int = resultLimit
   ) -> [SettingsItem] {
-    let query = query.trimmingCharacters(in: .whitespaces)
-    guard !query.isEmpty else { return [] }
+    let text = query.trimmingCharacters(in: .whitespaces)
+    guard !text.isEmpty else { return [] }
+    let query = Query(text)
     let pages = SettingsPage.visible.filter { !hidden.contains($0) }
     let hits = allCases.enumerated().compactMap { index, item -> (Int, Int, Int, SettingsItem)? in
       guard item.isShown, let page = pages.firstIndex(of: item.page), let rank = item.rank(query)

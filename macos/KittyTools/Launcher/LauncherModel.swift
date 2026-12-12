@@ -39,7 +39,7 @@ import UniformTypeIdentifiers
 @Observable final class LauncherModel {
   var query = "" {
     didSet {
-      typedAt = (ProcessInfo.processInfo.systemUptime, typedAt.last)
+      typedAt = ProcessInfo.processInfo.systemUptime
       forgotten = nil  // 打字就不能再撤销移除
       // 打了字就不是「回到原来的搜索」了：新结果照常换上、选中照常从第一行起
       lastRun = nil
@@ -50,20 +50,20 @@ import UniformTypeIdentifiers
       search()
     }
   }
-  /// 最近两次改 query 的时刻（开机以来的秒数）
-  @ObservationIgnored private var typedAt: (last: TimeInterval, previous: TimeInterval) = (0, 0)
-  /// 两下之间不到这么久算连着打字
+  /// 上一次改 query 的时刻（开机以来的秒数）
+  @ObservationIgnored private var typedAt: TimeInterval = 0
+  /// 离上一个字不到这么久算刚打过字
   static let typingGap: TimeInterval = 0.2
-  /// 正在连着打字（这一下离上一下、离现在都不到 typingGap）：面板高度直接到位、不做动画（Whisker §1「每次按键后的结果刷新
-  /// 0 ms」；2026-11-23 美化与提速 P4 量的：连着打字时每个字都起一段窗口帧动画，动画的每一帧 SwiftUI 都重排一遍）。
-  /// 停下来之后的改动（后到的菜单项、外网地址、汇率）和停了一会儿再打的第一个字照常动画
+  /// 刚打过字（query 这一下改了还不到 typingGap）：面板高度直接到位、不做动画（Whisker §1「每次按键后的结果刷新 0 ms」；
+  /// 2026-11-23 美化与提速 P4 量的：每个字都起一段窗口帧动画的话，动画的每一帧 SwiftUI 都把整块面板按新的高重排一遍，
+  /// 后面打的字要等它）。原来只有连着打（两下之间也不到 typingGap）才直接到位，停一下再打的第一个字、慢慢打（用输入法上字）的
+  /// 每个字照样带动画：2026-12-11 用户说 0.11.0 打字卡，屏外量每字隔 0.35 s 时之后那段主线程合计忙 66 ms、最长一下 15 ms；
+  /// 改成同剪贴板面板，第一个字也直接到位。停下来以后后到的结果（菜单项、外网地址、汇率）照常动画
   var isTyping: Bool { Self.isTyping(typedAt, now: ProcessInfo.processInfo.systemUptime) }
 
   /// isTyping 的纯函数（单测）
-  static func isTyping(_ typed: (last: TimeInterval, previous: TimeInterval), now: TimeInterval)
-    -> Bool
-  {
-    typed.last - typed.previous < typingGap && now - typed.last < typingGap
+  static func isTyping(_ typedAt: TimeInterval, now: TimeInterval) -> Bool {
+    now - typedAt < typingGap
   }
   var results: [LauncherItem] = [] {
     // 结果换了（打字、重查、删掉一行）：看不见的勾去掉（多选，拍板 3A；同剪贴板「操作对象只算看得见的」）

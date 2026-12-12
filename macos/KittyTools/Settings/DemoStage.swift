@@ -1,5 +1,6 @@
 // 设置里的手势演示共用的几件（2026-12-09，拍板页 https://claude.ai/artifact/XLCHCdxqGgpdwTLaQzbaGZ）：触控板手势
-// （TrackpadGesturesDemo）、启动台的捏合和屏幕角（LaunchpadDemo）、平滑滚动的屏幕边上拨滚轮（EdgeWheelDemo）三块舞台都用。
+// （TrackpadGesturesDemo）、启动台的捏合和屏幕角（LaunchpadDemo）、平滑滚动的屏幕边上拨滚轮（EdgeWheelDemo）三块舞台都用；
+// 后来的 App 快捷键、片段、键位映射、菜单栏收纳（左边是放大的菜单栏右端）也照它搭。
 // 舞台 = 左边一样手上的东西（缩小的触控板 / 鼠标）+ 下面一行字，右边一小块屏幕（同系统设置 › 触控板的左右两半，不放视频）。
 // 演哪一段跟着 DemoFocus：停着的行一直演（离开 0.3 s 回到静止帧），要演的一轮演完（打开这一页、改了一行、点「演示一遍」）。
 // 规矩同 SettingsPreview：只在设置窗在前面、这一页开着时演（.task 跟着，离开就取消，不另起定时器）；减弱动态效果时只摆静止帧；
@@ -244,6 +245,8 @@ struct DemoDesk<Content: View>: View {
   var window: Double = 1
   /// 那扇窗口是哪个 App 的（标题栏左边画它的图标；nil = 不画）
   var windowIcon: NSImage? = nil
+  /// 菜单栏多高（菜单栏收纳的演示画得下图标）
+  var menuBar: CGFloat = 7
   @ViewBuilder let content: (CGSize) -> Content
   @Environment(\.colorScheme) private var colorScheme
 
@@ -252,7 +255,7 @@ struct DemoDesk<Content: View>: View {
       LinearGradient(
         colors: AppearanceThumbnail.wallpaper(dark: colorScheme == .dark), startPoint: .top,
         endPoint: .bottom)
-      Color(white: colorScheme == .dark ? 0 : 1, opacity: 0.35).frame(height: 7)
+      Color(white: colorScheme == .dark ? 0 : 1, opacity: 0.35).frame(height: menuBar)
       ThumbnailBlock(radius: 4).frame(width: 150, height: 58)
         .overlay(alignment: .topLeading) {
           if let windowIcon {
