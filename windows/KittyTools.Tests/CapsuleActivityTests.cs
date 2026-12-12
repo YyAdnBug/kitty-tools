@@ -278,4 +278,25 @@ public sealed class CapsuleActivityTests
         Assert.IsNull(NoticeRules.RowRoom(350, null, Array.Empty<double>(), fraction: false).Title);
         Assert.AreEqual((double?)322, NoticeRules.RowRoom(350, null, Array.Empty<double>(), fraction: true).Title);
     }
+
+    /// <summary>
+    /// 顶部胶囊的阴影（mac islandShadow black 0.45 / 模糊 14）拆成 14 圈：叠起来贴着形体那一段约 0.21（高斯照在边上一半出头），
+    /// 往外一圈比一圈淡，最外面那段几乎看不见（硬边看不出来）；每圈都是 0–1 之间的透明度。
+    /// </summary>
+    [TestMethod]
+    public void ShadowRingsFadeOut()
+    {
+        var alphas = NoticeRules.ShadowRings(14, 14, 0.45);
+        Assert.AreEqual(14, alphas.Length);
+        Assert.IsTrue(alphas.All(alpha => alpha > 0 && alpha < 1));
+
+        // 形体外面第 k 段被第 k 圈往外的都盖着：叠起来的黑 = 1 − Π(1 − a)
+        double Covered(int band) => 1 - alphas.Skip(band).Aggregate(1.0, (left, alpha) => left * (1 - alpha));
+        Assert.AreEqual(0.212, Covered(0), 0.005, "贴着形体");
+        Assert.AreEqual(0.45 * 0.0228, Covered(13), 0.005, "最外面那段");
+        for (var band = 1; band < alphas.Length; band++)
+        {
+            Assert.IsTrue(Covered(band) < Covered(band - 1), $"第 {band} 段比里面一段淡");
+        }
+    }
 }

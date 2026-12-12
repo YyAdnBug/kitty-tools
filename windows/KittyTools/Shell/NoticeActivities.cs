@@ -209,6 +209,9 @@ internal sealed unsafe partial class NoticeHost
         }
     }
 
+    /// <summary>--notice-screen-test 用：不用鼠标，摆出指针停在胶囊上 / 离开的样子（鼓开一圈 / 缩回）。</summary>
+    internal static void PeekForProbe(bool peeking) => _current?.SetPeeking(peeking);
+
     /// <summary>挂得出来的活动：提示在顶部、这一样的开关开着。</summary>
     private static List<CapsuleActivity> VisibleActivities()
     {

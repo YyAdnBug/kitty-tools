@@ -35,8 +35,11 @@
 // PLAN-v45 复查（块 7 顶部胶囊）照 mac 又补的：
 // - 形体的弹簧照 mac 12-09 拆开：一行、胶囊长开 grow（0.42 / 0.12），展开成卡片 bloom（0.38 / 0.39）；收起缩回 0.6 走 retract 弹簧；
 //   出现从 0.6 放大走 grow（mac Presence + IslandView.curve）。
-// - 顶部胶囊开着（提示那一行、卡片）时有阴影（mac islandShadow：black 0.45 / 模糊 14 / 往下 6），形体放进一层 LayerVisual 画 DropShadow，
-//   舞台两边、下面各多留 24 给它；活动收着的那颗胶囊没有（mac 耳朵不算开着）。
+// - 顶部胶囊开着（提示那一行、卡片）时有阴影（mac islandShadow：black 0.45 / 模糊 14 / 往下 6），舞台两边、下面各多留 24 给它；
+//   活动收着的那颗胶囊没有（mac 耳朵不算开着）。阴影是形体下面一叠 14 圈逐圈变大的淡黑圆角矩形（NoticeRules.ShadowRings），跟形体走同一根弹簧：
+//   原来照复查写的「形体放进 LayerVisual 挂 DropShadow」在这扇透明窗口里把整块舞台涂成黑的（2026-12-12 用户录到：胶囊外面一块黑方块，
+//   停上去黑块变成整块舞台那么大；--notice-screen-test 逐帧量到舞台全黑，LayerVisual 不挂阴影也一样黑）。阴影开着时点击范围连阴影一起算，
+//   不然动画一停就被窗口区域切掉（mac 上阴影那一圈本来也接点击）。
 // - 外来的提示（PublicLinks）前面是发送方程序的图标（命令行是命令提示符），成功以外的语气挂在右下角（mac IslandLeading .source）；
 //   展开的卡片最下面另起一行「来自「X」」+「不再接收」，上面一条发丝线（mac originRow / IslandRule）。来源这一行是 Kitty 自己写的，
 //   说明里写什么都冒充不了它（说明最多 4 行，来源不在说明里）。问「允许 / 不允许」那条两个按钮一开始就并排露着、没有 ×（mac isPinned）。
@@ -201,8 +204,14 @@ internal sealed unsafe partial class NoticeHost
 
     private static readonly SpringSpec IslandBloom = new(0.38, 0.39);
 
-    /// <summary>阴影（mac islandShadow：black 0.45 / 模糊 14 / 往下 6）。</summary>
-    private const float ShadowOpacity = 0.45f;
+    /// <summary>阴影（mac islandShadow：black 0.45 / 模糊 14 / 往下 6）：叠几圈、每圈每边大多少由模糊定（NoticeRules.ShadowRings）。</summary>
+    private const double ShadowOpacity = 0.45;
+
+    private const double ShadowBlurDip = 14;
+
+    private const double ShadowDropDip = 6;
+
+    private const int ShadowRingCount = 14;
 
     /// <summary>外来提示前导右下角的语气角标：圆的直径（mac 10 号符号 + 1.5 的黑圈）。</summary>
     private const double BadgeSize = 13;
@@ -291,8 +300,9 @@ internal sealed unsafe partial class NoticeHost
     private readonly TextBlock _originLabel;
     private readonly Button _originMute;
 
-    /// <summary>顶部胶囊开着时的阴影（底部样式没有：null）。</summary>
-    private readonly DropShadow? _shadow;
+    /// <summary>顶部胶囊开着时的阴影（底部样式没有：null）：一叠圈（_shadowRings，里面那圈在前），整块淡进淡出。</summary>
+    private readonly ShapeVisual? _shadow;
+    private readonly CompositionRoundedRectangleGeometry[] _shadowRings = Array.Empty<CompositionRoundedRectangleGeometry>();
     private bool _shadowOn;
 
     /// <summary>发送方的图标（exe 路径 → 图），同一个程序只取一次（mac icons，最多 64 个）。</summary>
@@ -607,18 +617,26 @@ internal sealed unsafe partial class NoticeHost
         shapes.Shapes.Add(_cardShape);
         if (_capsule)
         {
-            // 顶部胶囊开着时的阴影（mac islandShadow，挂在形体上、不挂在内容上）：形体放进一层 LayerVisual，DropShadow 照这一层的轮廓画，
-            // 形体怎么变阴影跟着变。平时透明，SetShadow 淡进淡出
-            var layer = compositor.CreateLayerVisual();
-            layer.RelativeSizeAdjustment = Vector2.One;
-            layer.Children.InsertAtTop(shapes);
-            _shadow = compositor.CreateDropShadow();
-            _shadow.Color = Microsoft.UI.Colors.Black;
-            _shadow.BlurRadius = 14;
-            _shadow.Offset = new Vector3(0, 6, 0);
+            // 顶部胶囊开着时的阴影（mac islandShadow，挂在形体上、不挂在内容上）：形体下面一叠圈，Morph 让每圈跟形体走同一根弹簧，
+            // 形体怎么变阴影跟着变。平时透明，SetShadow 淡进淡出。不用 LayerVisual + DropShadow：这扇透明窗口里它把整块舞台涂黑（文件头）
+            _shadow = compositor.CreateShapeVisual();
+            _shadow.RelativeSizeAdjustment = Vector2.One;
             _shadow.Opacity = 0;
-            layer.Shadow = _shadow;
-            ElementCompositionPreview.SetElementChildVisual(backdrop, layer);
+            var alphas = NoticeRules.ShadowRings(ShadowRingCount, ShadowBlurDip, ShadowOpacity);
+            _shadowRings = new CompositionRoundedRectangleGeometry[alphas.Length];
+            for (var ring = 0; ring < alphas.Length; ring++)
+            {
+                _shadowRings[ring] = compositor.CreateRoundedRectangleGeometry();
+                var shape = compositor.CreateSpriteShape(_shadowRings[ring]);
+                shape.FillBrush = compositor.CreateColorBrush(Windows.UI.Color.FromArgb((byte)Math.Round(alphas[ring] * 255), 0, 0, 0));
+                _shadow.Shapes.Add(shape);
+            }
+
+            var stack = compositor.CreateContainerVisual();
+            stack.RelativeSizeAdjustment = Vector2.One;
+            stack.Children.InsertAtTop(_shadow);
+            stack.Children.InsertAtTop(shapes);
+            ElementCompositionPreview.SetElementChildVisual(backdrop, stack);
         }
         else
         {
@@ -750,13 +768,30 @@ internal sealed unsafe partial class NoticeHost
     }
 
     /// <summary>
-    /// 窗口接点击的范围（SetWindowRgn）：平时只有卡片那一块，舞台别处的点击落到下面的窗口；whole = 整块舞台（动画那几百毫秒，
-    /// 不然走动的卡片被窗口区域裁掉）。
+    /// 停着时窗口区域（物理像素，窗口坐标）：卡片那一块；阴影开着时连阴影（每边 ShadowBlurDip、往下多 ShadowDropDip），不然被区域切掉。
+    /// </summary>
+    private (int Left, int Top, int Right, int Bottom) HitPixels()
+    {
+        var card = CardPixels();
+        if (!_shadowOn)
+        {
+            return card;
+        }
+
+        var scale = _root.XamlRoot?.RasterizationScale ?? Displays.AtWindow(_hwnd).Scale;
+        var spread = (int)Math.Ceiling(ShadowBlurDip * scale);
+        var drop = (int)Math.Ceiling(ShadowDropDip * scale);
+        return (Math.Max(0, card.Left - spread), Math.Max(0, card.Top - spread + drop), card.Right + spread, card.Bottom + spread + drop);
+    }
+
+    /// <summary>
+    /// 窗口接点击的范围（SetWindowRgn）：平时只有卡片那一块（开着阴影时连阴影，HitPixels），舞台别处的点击落到下面的窗口；
+    /// whole = 整块舞台（动画那几百毫秒，不然走动的卡片被窗口区域裁掉）。
     /// </summary>
     private void SetHitArea(bool whole)
     {
         var size = _window.AppWindow.Size;
-        var (left, top, right, bottom) = whole ? (0, 0, size.Width, size.Height) : CardPixels();
+        var (left, top, right, bottom) = whole ? (0, 0, size.Width, size.Height) : HitPixels();
         var region = CreateRectRgn(left, top, right, bottom);
         if (region != IntPtr.Zero && SetWindowRgn((IntPtr)_hwnd.Value, region, true) == 0)
         {
@@ -819,10 +854,10 @@ internal sealed unsafe partial class NoticeHost
           $"rect={host._cardRect.X:0},{host._cardRect.Y:0},{host._cardRect.Width:0},{host._cardRect.Height:0} " +
           $"outsideCard={host.HitOutsideCard()} onCard={host.HitOnCard()}";
 
-    /// <summary>舞台里、卡片外面一点（卡片上沿再往外 6 像素）最上面是不是这扇窗口：不该是（透明舞台不挡点击）。</summary>
+    /// <summary>舞台里、点击范围外面一点（卡片、开着阴影时连阴影，再往外 6 像素）最上面是不是这扇窗口：不该是（透明舞台不挡点击）。</summary>
     private string HitOutsideCard()
     {
-        var (left, top, right, bottom) = CardPixels();
+        var (left, top, right, bottom) = HitPixels();
         var origin = _window.AppWindow.Position;
         var y = _top ? origin.Y + bottom + 6 : origin.Y + top - 6;
         return WhoIsAt(origin.X + (left + right) / 2, y);
@@ -1237,6 +1272,9 @@ internal sealed unsafe partial class NoticeHost
         var spring = _onScreen && !moved && old.Width > 0 ? wanted : null;
         Morph(_cardRect, radius, spring);
         SlideContent(old.X - _cardRect.X, old.Y - _cardRect.Y, spring);
+        // 阴影：顶部胶囊开着（提示那一行、卡片）时有，活动收着的那颗胶囊没有（mac 只在岛开着时有，耳朵不算）。
+        // 先定阴影再定点击范围：停着时的范围要不要连阴影看它
+        SetShadow(!_wings);
         if (spring is { } motion)
         {
             Settle(motion.Duration);
@@ -1245,9 +1283,6 @@ internal sealed unsafe partial class NoticeHost
         {
             SetHitArea(whole: false);
         }
-
-        // 阴影：顶部胶囊开着（提示那一行、卡片）时有，活动收着的那颗胶囊没有（mac 只在岛开着时有，耳朵不算）
-        SetShadow(!_wings);
     }
 
     /// <summary>内容从旧的左上角滑到新的（同 Motion.SlideFrom，弹簧是现成的一根，不按曲线名取）；spring 是 null 时直接到位。</summary>
@@ -1275,34 +1310,46 @@ internal sealed unsafe partial class NoticeHost
         }
 
         _shadowOn = on;
+        // 0.45 已经叠在各圈的透明度里，这里整块 0 ↔ 1
         var fade = _shadow.Compositor.CreateScalarKeyFrameAnimation();
-        fade.InsertKeyFrame(1f, on ? ShadowOpacity : 0f);
+        fade.InsertKeyFrame(1f, on ? 1f : 0f);
         fade.Duration = TimeSpan.FromSeconds(_onScreen ? 0.2 : 0.001);
         _shadow.StartAnimation("Opacity", fade);
     }
 
-    /// <summary>卡片的底和裁内容的形状变到 rect（舞台 DIP）、圆角 radius；spring 是 null 时直接到位，否则沿曲线从现在的样子过去（打断了接着走）。</summary>
+    /// <summary>
+    /// 卡片的底、裁内容的形状和阴影的各圈变到 rect（舞台 DIP）、圆角 radius；spring 是 null 时直接到位，否则沿曲线从现在的样子过去（打断了接着走）。
+    /// 阴影第 k 圈每边大 ShadowBlurDip × k / 圈数、往下 ShadowDropDip：同一根曲线从「同样差这么多」的起点走，一路都贴着形体。
+    /// </summary>
     private void Morph(Windows.Foundation.Rect rect, double radius, SpringSpec? spring)
     {
         var offset = new Vector2((float)rect.X, (float)rect.Y);
         var size = new Vector2((float)rect.Width, (float)rect.Height);
         var corner = new Vector2((float)radius);
-        foreach (var geometry in new[] { _shapeGeometry, _clipGeometry })
+        Shape(_shapeGeometry, 0, 0);
+        Shape(_clipGeometry, 0, 0);
+        for (var ring = 0; ring < _shadowRings.Length; ring++)
         {
+            Shape(_shadowRings[ring], (float)(ShadowBlurDip * (ring + 1) / _shadowRings.Length), (float)ShadowDropDip);
+        }
+
+        void Shape(CompositionRoundedRectangleGeometry geometry, float grow, float drop)
+        {
+            var to = (Offset: offset + new Vector2(-grow, drop - grow), Size: size + new Vector2(2 * grow), Corner: corner + new Vector2(grow));
             if (spring is not { } curve)
             {
                 geometry.StopAnimation("Offset");
                 geometry.StopAnimation("Size");
                 geometry.StopAnimation("CornerRadius");
-                geometry.Offset = offset;
-                geometry.Size = size;
-                geometry.CornerRadius = corner;
-                continue;
+                geometry.Offset = to.Offset;
+                geometry.Size = to.Size;
+                geometry.CornerRadius = to.Corner;
+                return;
             }
 
-            geometry.StartAnimation("Offset", Motion.CurveTo(geometry.Compositor, offset, curve));
-            geometry.StartAnimation("Size", Motion.CurveTo(geometry.Compositor, size, curve));
-            geometry.StartAnimation("CornerRadius", Motion.CurveTo(geometry.Compositor, corner, curve));
+            geometry.StartAnimation("Offset", Motion.CurveTo(geometry.Compositor, to.Offset, curve));
+            geometry.StartAnimation("Size", Motion.CurveTo(geometry.Compositor, to.Size, curve));
+            geometry.StartAnimation("CornerRadius", Motion.CurveTo(geometry.Compositor, to.Corner, curve));
         }
     }
 

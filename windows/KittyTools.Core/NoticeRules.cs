@@ -80,4 +80,38 @@ public static class NoticeRules
     public static bool HidesInFullScreen(bool enabled, WorkArea? foreground, WorkArea screen, bool pinned)
         => enabled && !pinned && foreground is { } window &&
            window.Left <= screen.Left && window.Top <= screen.Top && window.Right >= screen.Right && window.Bottom >= screen.Bottom;
+
+    /// <summary>
+    /// 顶部胶囊的阴影拆成一叠圈（mac islandShadow：black <paramref name="opacity"/> / 模糊 <paramref name="blur"/>）：第 k 圈比形体每边大
+    /// blur × k / count，填黑、透明度是返回的第 k − 1 个。叠起来，形体外面 d 处的黑 ≈ opacity × (1 − Φ(d / σ))，σ = blur / 2
+    /// （高斯模糊照在形体边上的样子，每圈取中点）。透明窗口里不能用 LayerVisual + DropShadow（整块舞台变黑，见 Notice.cs），只好这样叠。
+    /// </summary>
+    public static double[] ShadowRings(int count, double blur, double opacity)
+    {
+        var sigma = blur / 2;
+        var targets = new double[count + 1];
+        for (var k = 0; k < count; k++)
+        {
+            var middle = blur * (k + 0.5) / count;
+            targets[k] = opacity * (1 - NormalCdf(middle / sigma));
+        }
+
+        // 第 k 圈往外都盖着的那一段要 targets[k]：(1 − a_k) = (1 − T_k) / (1 − T_{k+1})
+        var alphas = new double[count];
+        for (var k = 0; k < count; k++)
+        {
+            alphas[k] = 1 - (1 - targets[k]) / (1 - targets[k + 1]);
+        }
+
+        return alphas;
+    }
+
+    /// <summary>标准正态分布的累积（Abramowitz–Stegun 7.1.26 的 erf，误差 &lt; 1.5e-7）。</summary>
+    private static double NormalCdf(double x)
+    {
+        var z = Math.Abs(x) / Math.Sqrt(2);
+        var t = 1 / (1 + 0.3275911 * z);
+        var erf = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.Exp(-z * z);
+        return x >= 0 ? (1 + erf) / 2 : (1 - erf) / 2;
+    }
 }
