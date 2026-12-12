@@ -64,6 +64,7 @@
   ① 编译——八个子分支各自没编译、并在一起更没编过；`Compact.xaml` 的路径在 WinAppSDK 2.x 里加载得到。
   ② 外壳（R232）：`SetTitleBar(_dragStrip)` + `InputNonClientPointerSource` 的穿透区——‹ 点得动、顶上其余地方能拖、双击最大化，系统三个钮在右上 48 高；侧栏的行没有 Windows 的灰底和描边，选中块前台 / 后台换色；「高级…」表单 Tab / F6 出不去、讲述人当对话框。
   ③ 插件化：升级上来存了 false 的便签 / 提醒 / 状态屏成了「没添加」、页进不来；新装三样都没添加、引导第一屏能勾；侧栏「插件」一行在三页上亮。停在行上演（§8.11）：缩略图按钮、下拉框弹开时 PointerEntered / Exited 照常来。
+  → **已核验**（Windows 2026-12-12，`29fbd1e1` 编过、本节「核验结果」块 6；要真鼠标键盘的 3150–3219 待用户）
 - **块 1（R192–R199 见 PLAN-v39 §3，复查 31 条见 §8）**：
   ① 置顶的迁移（第 13 步）：0.5.0 的库打开后列补上、旧数据不丢；**用 0.5.0 打开新库**照常能用。
   ② 卡片样式：XAML 的 `Root` / `EmptyHost` 字段名不撞，切回列表再切卡片没有重复的子元素；「面板样式」那一行已经接在块 6 的 `AddClipboardLookRows` 最前面（缩略图 + 停在行上演），换样式时开着的面板收起。
@@ -89,6 +90,36 @@
   ② 资源管理器右键：资源管理器是不是按键名排静态动词（Win10、Win11「显示更多选项」各看一次）；「压缩为」的 AppliesTo `NOT (…)`（AQS）管用；第一层的命令动词不会变成文件夹双击的默认动作。
   ③ 提示默认顶部的迁移（`Settings.Version` 5）：没改过的变顶部、同步里记过自己选底部的不动、换回底部重启不会又变顶部；`NoticeHost.ShowOutside` / `ShowAsk` / `HoldsAny` 的新签名（`ShowFor` 删了）和块 5 的 `ShowWithImage` 一起编得过。
   便签手感那几样的「编译后先核对」（R244）在 PLAN-v45 §7.4（快速记一条的纸条是界面线程上逐帧挪的分层小窗：闪不闪黑 / 白、125% / 150% 落点）。
+
+### 核验结果（Windows，2026-12-12 起）
+
+**先编过**（`29fbd1e1`、`43e83271`）：七块第一次在 Windows 上编。C# 只有 9 处编不过（XAML 的 Unknown type SearchLine / PanelFooter 是 C# 没过带出来的）：
+`Clothesline` 元组字段叫 `Rest`（和 `ValueTuple.Rest` 撞，改 `Spot`）、`ClipCardView` / `ClipPalette` 缺 `using KittyTools.Infrastructure`、`AudioHud` 构造函数里的 lambda 用 `_root`（加 `!`）、
+`ShotHistoryWindow.Apply` 变量 `picked` 重名、**unsafe 上下文里不能 await**（块 7 在 `NoticeHost` 加了 `LoadSourceIconAsync`：挪到同文件一个不带 unsafe 的 partial 部分；
+块 2 把 `TrayMenu` 改成 unsafe 类后几处 async lambda：类上去掉 unsafe，只给 `AttachSymbol`、`MenuFilter`、两个带指针的 P/Invoke 标 unsafe）、单测说明文字里没转义的「\」。
+Debug x64 整个解决方案 0 警告 0 错误；Release AOT x64 / ARM64 **零 trim / AOT 警告**，发布目录 `KittyTools.pri`、`Microsoft.UI.Xaml.Controls.pri`、`Resources\PeekCat\*.png`（9 张）都在；
+Release x64 测试档 `--ui-snapshots` 整套 375 张跑完、日志没有失败（AOT 下真能跑）。
+
+**单测**：1584 条全过。代码这边修的两条：设置搜索词「打开截图历史…」那一行照 mac 去掉超长的「打开或清空截图历史」（漏网检查专门不放过它）；
+强调色「跟随系统」的英文照 L10nTests（钉的是 mac 的 Multicolor）把块 6 复查写的 System 撤回。**这一条待用户定**：Windows 的「跟随系统」取的是 Windows 的强调色（mac 的 Multicolor 是各 App 用自己的色），
+审查方复查时有意写成 System；要改回 System 得同时改那条单测。
+单测本身写错、用户 2026-12-12 同意改的四条（`43e83271`）：晾衣绳 `RestSag` 对实测值的容差照 mac 的 `ropeSettlesIntoASag` 放到 10%（公式和 mac 一字不差，单测把实测值当成了公式值）；
+「免提」进不翻译白名单（认蓝牙麦克风的设备名，PLAN-v43 第 66 条）；主界面分节那条的假数据漏了块 2 加的 `pasteNext`；时区那条 Windows 补的一行算错日期（+1 小时后北京已是 12 月 8 日 00:30、和东京同一天）。
+`SettingsSyncTests`（Shared 136、C 组 26）、`Schema.CurrentVersion` 13 都对。
+
+**块 6** → 已核验（`29fbd1e1` 之后没有要改的代码；截图自检加了块 6 的几张，见下）：
+- ① `Compact.xaml`：WinAppSDK 2.3.9 的 PRI 里有，Debug / Release 运行日志都没有 `settings.compact-density`。
+- ② 外壳：开着设置窗按「那一点上真正是哪扇窗口」问 `WM_NCHITTEST`（只询问、不发输入）：‹ 上面是内容窗口（`DesktopChildSiteBridge`，HTCLIENT，点得到），
+  工具栏其余地方和侧栏顶上是 `InputNonClientPointerSource`（HTCAPTION：能拖、双击最大化走系统），最小化 / 最大化 / 关闭是 HTMINBUTTON / HTMAXBUTTON / HTCLOSE、顶边 HTTOP；
+  穿透区按物理像素算的那一块是 212,10,32 × 28（100%）。窗口标题跟着页名。
+- ③ 插件化：测试档的新档照设计全开（`KITTY_SEED_FEATURES=1` 才按新装写）——带上它拍的欢迎引导第一屏「插件」那组便签、提醒、状态屏都不勾、色块淡下去；
+  不带的（= 升级上来、没存过）三样是「已添加」、页进得来、侧栏「插件」一行在提醒页上亮。没添加的插件页（平滑滚动）进不来、落到插件页。
+- 截图：`--ui-snapshots` 加了 `settings-v44-*`（浅 / 深，只拍真窗口）：剪贴板「高级…」（搜索落到高级里的一行时表单自己开、焦点进第一个控件、背后不变暗）、
+  提醒全删掉时的探头猫（头在框后面、爪子搭在框沿上，深色有一圈亮边）、欢迎引导、平滑滚动 / App 快捷键 / 片段三块演示舞台。Release 的 `settings-v28-*` 那套表单、子页也都出了。
+- 没核（要真鼠标键盘 / 系统设置，待用户）：侧栏窗口到后台时选中块变灰、↑↓、拖宽、Tab / F6 关在表单里、讲述人、换页 / 推进 / 展开的动效、停在行上演、高对比度、Win10。
+- 看到一处待用户看：自检里每页一打开，第一个能拿焦点的控件（组标题的 ⓘ、第一行）带着键盘焦点框——自检没有过鼠标输入，WinUI 按键盘焦点画；真机用鼠标打开时应该没有，没核。
+- **自检出过一次事故**：第一版插件页的截图在内存里把平滑滚动、App 快捷键标成已添加，换页时存了「上次停的页」、外壳按内存里的开关真的装上了平滑滚动的鼠标钩子和
+  App 快捷键的键盘监听，测试档里各跑了约 7 秒（浅、深两次）才停。改成换页前先把「上次停的页」设成目标页（不存盘），还原前记一行钩子在不在。
 
 ### 主会话合并时留下的拿不准（照抄，核的时候看一眼）
 

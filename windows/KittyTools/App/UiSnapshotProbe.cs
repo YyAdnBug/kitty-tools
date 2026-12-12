@@ -193,6 +193,21 @@ internal static class UiSnapshotProbe
         {
             // 录制条平时不让自己被录进去（显示亲和性），这里要拍它。
             Environment.SetEnvironmentVariable("KITTY_HUD_CAPTURE", "1");
+            // PLAN-v39 R193：剪贴板「卡片」样式（屏幕底部一排）：真的呼出浮层、抓它那一扇窗口（会出现在屏幕底边、拿前台）；
+            // 拍完收起、换回原来的样式。外观是这时设置里的那一种
+            if (Wanted("clip-cards"))
+            {
+                var style = SettingsService.Current.ClipboardStyle;
+                SettingsService.Current.ClipboardStyle = "cards";
+                OverlayHost.Show(OverlayKind.Clipboard);
+                await Task.Delay(1500);
+                var look = SettingsService.Current.Theme == "dark" ? "dark" : "light";
+                await WindowShot.SaveAsync(OverlayHost.HandleForProbe, Path.Combine(directory, $"clip-cards-{look}.png"));
+                OverlayHost.Hide(restoreForeground: false);
+                await Task.Delay(500);
+                SettingsService.Current.ClipboardStyle = style;
+            }
+
             NoticeHost.Show("已复制到剪贴板", "3 条记录已合并", NoticeTone.Normal);
             await Task.Delay(900);
             await WindowShot.SaveAsync(NoticeHost.HandleForProbe, Path.Combine(directory, "island-notice.png"));
@@ -929,7 +944,7 @@ internal static class UiSnapshotProbe
 
     private static async Task SafeRenderSettingsAsync(bool dark, string directory)
     {
-        if (!Wanted("settings") && !Wanted("settings-v28") && !Wanted("settings-sync") && !Wanted("settings-sync-settings") && !Wanted("settings-hotkeys-block") && !Wanted("settings-hotkeys-shot") && !Wanted("settings-sub") && !Wanted("settings-translate-add") && !Wanted("settings-shortcuts-sheet") && !Wanted("settings-launcher-files") && !Wanted("settings-about-full"))
+        if (!Wanted("settings") && !Wanted("settings-v28") && !Wanted("settings-sync") && !Wanted("settings-sync-settings") && !Wanted("settings-hotkeys-block") && !Wanted("settings-hotkeys-shot") && !Wanted("settings-sub") && !Wanted("settings-translate-add") && !Wanted("settings-shortcuts-sheet") && !Wanted("settings-launcher-files") && !Wanted("settings-about-full") && !Wanted("settings-v44"))
         {
             return;
         }
@@ -1440,6 +1455,61 @@ internal static class UiSnapshotProbe
                 settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 3200));
                 settings.ShowPage(welcome: false, "about");
                 await RenderWindowAsync(settings, "settings-about-full", dark, directory);
+            }
+
+            // PLAN-v44 核验：剪贴板「高级…」表单（搜索落到高级里的一行时它自己开）、提醒全删掉时的探头猫、平滑滚动页的演示舞台、
+            // 欢迎引导。表单、猫、舞台在合成器上，只拍真窗口。只在测试档改提醒，拍完换回去
+            if (Paths.IsTestProfile && Wanted("settings-v44"))
+            {
+                settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 760));
+                settings.ShowPage(welcome: false, "clipboard");
+                await Task.Delay(600);
+                settings.OpenItemForProbe("clipboard.panelSize");
+                await Task.Delay(1500);
+                await ShootSettingsWindowAsync(settings, "settings-v44-advanced", dark, directory);
+
+                var reminders = SettingsService.Current.Reminders;
+                SettingsService.Current.Reminders = new List<KittyTools.Core.Reminder>();
+                settings.ShowPage(welcome: false, "reminders");
+                settings.RebuildForProbe();
+                await Task.Delay(2500);
+                await ShootSettingsWindowAsync(settings, "settings-v44-reminders-empty", dark, directory);
+                SettingsService.Current.Reminders = reminders;
+
+                // 插件页的演示舞台（平滑滚动、App 快捷键；没添加的插件页进不来）：只在内存里把两个插件标成已添加、拍完马上还原。
+                // 中间不能存设置：存了外壳会 ApplyFeatures、真的装上鼠标钩子和键盘监听（2026-12-12 第一版这样跑过，各起了约 7 秒）。
+                // 换页会存「上次停的页」，所以先把它设成要去的那页；还原之前记一行钩子在不在
+                var features = SettingsService.Current.Features;
+                var lastPage = SettingsService.Current.SettingsLastPage;
+                SettingsService.Current.Features = new Dictionary<string, bool>(features ?? new Dictionary<string, bool>())
+                {
+                    [KittyTools.Features.Key(Feature.SmoothScroll)] = true,
+                    [KittyTools.Features.Key(Feature.AppShortcuts)] = true,
+                };
+                foreach (var page in new[] { "smoothScroll", "appShortcuts" })
+                {
+                    SettingsService.Current.SettingsLastPage = page;
+                    settings.ShowPage(welcome: false, page);
+                    await Task.Delay(2500);
+                    await ShootSettingsWindowAsync(settings, "settings-v44-" + page, dark, directory);
+                }
+
+                Log.Info($"ui-snapshots v44 plugin pages smooth-hook={ScrollHook.IsRunning}");
+                SettingsService.Current.Features = features;
+                SettingsService.Current.SettingsLastPage = lastPage;
+                // 片段页「关键词」那一组最上面的舞台
+                settings.ShowPage(welcome: false, "snippets");
+                await Task.Delay(600);
+                settings.ScrollToSectionForProbe("关键词");
+                await Task.Delay(2500);
+                await ShootSettingsWindowAsync(settings, "settings-v44-snippets-demo", dark, directory);
+                Log.Info($"ui-snapshots v44 smooth-hook={ScrollHook.IsRunning}");
+
+                settings.ShowPage(welcome: true);
+                await Task.Delay(1500);
+                await ShootSettingsWindowAsync(settings, "settings-v44-onboarding", dark, directory);
+                settings.CloseOnboardingForSmoke();
+                await Task.Delay(400);
             }
         }
         catch (Exception ex)
