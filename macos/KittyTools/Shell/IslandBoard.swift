@@ -103,30 +103,22 @@ struct IslandBoard: View {
   }
 }
 
-/// 那一排里的一个菜单栏图标：截到的那一小块（带着菜单栏的底色，摆在圆角块里）或 App 图标
+/// 那一排里的一个菜单栏图标：App 图标，直接画（同面板的格子）
 private struct MenuBarIconChip: View {
   let icon: Island.MenuBarIcon
 
   var body: some View {
     Group {
-      if let image = icon.image {
-        Image(decorative: image, scale: 2)
-          .resizable()
-          .interpolation(.high)
-          .scaledToFit()
-          .frame(maxWidth: 30, maxHeight: 22)
-          .clipped()
-      } else if let app = NSRunningApplication.runningApplications(
+      if let app = NSRunningApplication.runningApplications(
         withBundleIdentifier: icon.bundleID
       ).first?
       .icon {
-        Image(nsImage: app).resizable().frame(width: 22, height: 22)
+        Image(nsImage: app).resizable()
       } else {
-        Image(systemName: "app.dashed").foregroundStyle(.white.opacity(0.6))
+        Image(systemName: "app.dashed").font(.system(size: 18)).foregroundStyle(.white.opacity(0.6))
       }
     }
-    .frame(width: 34, height: 28)
-    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.white.opacity(0.12)))
+    .frame(width: 28, height: 28)
   }
 }
 

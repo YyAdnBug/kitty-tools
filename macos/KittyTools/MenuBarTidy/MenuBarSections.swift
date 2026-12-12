@@ -555,6 +555,9 @@ nonisolated enum MenuBarSections {
     return String(decoding: data, as: UTF8.self)
   }
 
+  /// 面板、搜索里一个图标的编号「bundle id#第几个」（那个 App 的图标从左到右数）
+  static func iconKey(_ bundle: String, _ index: Int) -> String { "\(bundle)#\(index)" }
+
   /// 「bundle id#第几个」拆开；不是这个样子的 nil
   static func iconKey(_ key: String) -> (bundle: String, index: Int)? {
     guard let mark = key.lastIndex(of: "#"), let index = Int(key[key.index(after: mark)...]),

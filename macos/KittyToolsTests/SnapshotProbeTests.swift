@@ -6419,8 +6419,10 @@ struct SnapshotProbeTests {
         id: "hidden", title: String(localized: MenuBarTidyTab.hiddenTitle),
         items: [
           item("io.clash.verge", "Clash Verge", "C"), item("com.tencent.xinWeChat", "微信", "W"),
-          item("eu.exelban.Stats", "Stats", "S"), item("eu.exelban.Stats", "Stats", "T", index: 1),
-          item("eu.exelban.Stats", "Stats", "A", index: 2),
+          // 一个 App 几个图标：格子上都是它的 App 图标，名字带序号（MenuBarTidy.fillPanel）
+          item("eu.exelban.Stats", "Stats 1", "S"),
+          item("eu.exelban.Stats", "Stats 2", "T", index: 1),
+          item("eu.exelban.Stats", "Stats 3", "A", index: 2),
           item("com.netease.uuremote", "UU 远程", "U"),
         ]),
       .init(id: "always", title: String(localized: "始终隐藏"), items: [item("x.backup", "更新助手", "G")]),

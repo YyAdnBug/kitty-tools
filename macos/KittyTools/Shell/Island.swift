@@ -164,12 +164,11 @@ import SwiftUI
   var menuBarIcons: [MenuBarIcon] = []
   @ObservationIgnored var menuBarIconsProvider: (() -> [MenuBarIcon])?
 
-  /// 那一排里的一个：真图标（截到过的）或 App 图标，点了打开它真的菜单
+  /// 那一排里的一个：画 App 图标（同面板），点了打开它真的菜单
   struct MenuBarIcon: Identifiable {
     let id: String
     let name: String
     let bundleID: String
-    let image: CGImage?
     let open: () -> Void
   }
   /// 那一张上列不列最近的提示（设置 › 刘海岛，Prefs.islandShowsHistory）：打开时读一次。不列也照样记着
