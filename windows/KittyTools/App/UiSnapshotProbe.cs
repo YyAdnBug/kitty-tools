@@ -194,18 +194,24 @@ internal static class UiSnapshotProbe
             // 录制条平时不让自己被录进去（显示亲和性），这里要拍它。
             Environment.SetEnvironmentVariable("KITTY_HUD_CAPTURE", "1");
             // PLAN-v39 R193：剪贴板「卡片」样式（屏幕底部一排）：真的呼出浮层、抓它那一扇窗口（会出现在屏幕底边、拿前台）；
-            // 拍完收起、换回原来的样式。外观是这时设置里的那一种
+            // 浅、深各一张（浮层第一次呼出时按设置里的外观建；换深色后等毛玻璃的过渡走完再拍），拍完收起、换回原来的样式和外观
             if (Wanted("clip-cards"))
             {
                 var style = SettingsService.Current.ClipboardStyle;
+                var savedTheme = SettingsService.Current.Theme;
                 SettingsService.Current.ClipboardStyle = "cards";
-                OverlayHost.Show(OverlayKind.Clipboard);
-                await Task.Delay(1500);
-                var look = SettingsService.Current.Theme == "dark" ? "dark" : "light";
-                await WindowShot.SaveAsync(OverlayHost.HandleForProbe, Path.Combine(directory, $"clip-cards-{look}.png"));
-                OverlayHost.Hide(restoreForeground: false);
-                await Task.Delay(500);
+                foreach (var look in new[] { "light", "dark" })
+                {
+                    SettingsService.Current.Theme = look;
+                    OverlayHost.Show(OverlayKind.Clipboard);
+                    await Task.Delay(1500);
+                    await WindowShot.SaveAsync(OverlayHost.HandleForProbe, Path.Combine(directory, $"clip-cards-{look}.png"));
+                    OverlayHost.Hide(restoreForeground: false);
+                    await Task.Delay(500);
+                }
+
                 SettingsService.Current.ClipboardStyle = style;
+                SettingsService.Current.Theme = savedTheme;
             }
 
             NoticeHost.Show("已复制到剪贴板", "3 条记录已合并", NoticeTone.Normal);
@@ -571,6 +577,37 @@ internal static class UiSnapshotProbe
                 await Task.Delay(400);
                 await WindowShot.SaveAsync(ScreenshotCard.HandleForProbe, Path.Combine(directory, "shot-card-hover.png"));
                 ScreenshotCard.CloseForProbe();
+
+                // PLAN-v42：晾衣绳（截完图放哪的第三档）：同一张图记进截图历史、挂两张，等摆完，抓绳子和夹子那一层分层窗口、
+                // 后挂的那张卡（都出现在屏幕顶上），拍完全部取下。图片尺寸读 PNG 头。2026-12-12 核验时这一段先抓出了晾衣绳一收起就崩
+                // （ClotheslineCard 同一个元素又设 OpacityTransition 又拿合成器 Visual）
+                if (Wanted("shot-clothesline"))
+                {
+                    var placement = SettingsService.Current.ShotPlacement;
+                    SettingsService.Current.ShotPlacement = "clothesline";
+                    var bytes = await File.ReadAllBytesAsync(sample);
+                    var pixelWidth = (bytes[16] << 24) | (bytes[17] << 16) | (bytes[18] << 8) | bytes[19];
+                    var pixelHeight = (bytes[20] << 24) | (bytes[21] << 16) | (bytes[22] << 8) | bytes[23];
+                    foreach (var offset in new[] { 0, 160 })
+                    {
+                        var png = bytes.ToArray();
+                        var frame = new PixelBounds(200 + offset, 200, 200 + offset + pixelWidth, 200 + pixelHeight);
+                        _ = ShotHistory.RecordAsync(png, pixelWidth, pixelHeight, 1, ShotKind.Shot, frame: frame);
+                        Log.Info($"ui-snapshots clothesline peg={Clothesline.Peg(png, frame)}");
+                        await Task.Delay(1600);
+                    }
+
+                    // 挂上来停 ClotheslineLayout.PegHoldMs（2.5 秒）就收起（指针不在上面）：摆完、还没收的时候拍
+                    await WindowShot.SaveAsync(ClotheslineLayer.HandleForProbe, Path.Combine(directory, "shot-clothesline-layer.png"));
+                    if (Clothesline.CardHandlesForProbe.LastOrDefault() is var card && card != IntPtr.Zero)
+                    {
+                        await WindowShot.SaveAsync(card, Path.Combine(directory, "shot-clothesline-card.png"));
+                    }
+
+                    Log.Info($"ui-snapshots clothesline pegged={Clothesline.PeggedShots().Count} cards={Clothesline.CardHandlesForProbe.Count}");
+                    Clothesline.Stop();
+                    SettingsService.Current.ShotPlacement = placement;
+                }
             }
         }
         catch (Exception ex)

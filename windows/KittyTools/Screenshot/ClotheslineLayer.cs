@@ -50,6 +50,9 @@ internal static unsafe partial class ClotheslineLayer
     private static readonly Dictionary<uint, CanvasRenderTarget> Pegs = new();
     private static bool _registered;
     private static IntPtr _hwnd;
+
+    /// <summary>截图自检：绳子、夹子这一层分层窗口（没建是 0）。</summary>
+    internal static IntPtr HandleForProbe => _hwnd;
     private static bool _visible;
     private static CanvasRenderTarget? _target;
     private static byte[]? _pixels;

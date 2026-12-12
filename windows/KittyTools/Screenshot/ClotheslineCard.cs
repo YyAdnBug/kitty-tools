@@ -35,7 +35,13 @@ internal sealed partial class ClotheslineCard : Window
     private readonly Grid _root;
     private readonly Image _image = new() { Stretch = Stretch.UniformToFill };
     private readonly Border? _badge;
-    private readonly StackPanel _buttons;
+    /// <summary>
+    /// 图钉和 ✕：外层管 XAML 的透明度过渡（淡入淡出），里面那一排做合成器的缩放——同一个元素设了 OpacityTransition 再拿它的合成器 Visual
+    /// 是不允许的（GetElementVisual 抛「拒绝访问」，在计时器回调里就是整个程序崩掉；2026-12-12 核验时晾衣绳一收起就崩）。
+    /// </summary>
+    private readonly Grid _buttons;
+
+    private readonly StackPanel _buttonRow;
     private readonly Button _keep;
     private readonly Button _close;
     private readonly double _widthDip;
@@ -107,17 +113,21 @@ internal sealed partial class ClotheslineCard : Window
         ToolTipService.SetToolTip(_close, T("取下（还在截图历史里）"));
         _close.Click += (_, _) => Clothesline.Perform(ShelfCommand.Unpeg, Item, this);
         UpdateKeepButton();
-        _buttons = new StackPanel
+        _buttonRow = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Spacing = ClotheslineLayout.ButtonGap,
+            Children = { Outlined(_keep), Outlined(_close) },
+        };
+        _buttons = new Grid
+        {
             Margin = new Thickness(ClotheslineLayout.CloseInset),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Top,
             Opacity = 0,
             IsHitTestVisible = false,
             OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds) },
-            Children = { Outlined(_keep), Outlined(_close) },
+            Children = { _buttonRow },
         };
         _root.Children.Add(_buttons);
 
@@ -376,6 +386,8 @@ internal sealed partial class ClotheslineCard : Window
         };
         // 垫一块同样大小的黑圆角矩形给投影当形状（同角落缩略图的角标）
         var shape = new Microsoft.UI.Xaml.Shapes.Rectangle { RadiusX = 11, RadiusY = 11, Fill = new SolidColorBrush(Microsoft.UI.Colors.Black) };
+        // 外层管淡掉（XAML 的透明度过渡），里面那一层做弹出来的缩放（同 _buttons：一个元素不能两样都用）
+        var pop = new Grid { Children = { shape, badge } };
         var holder = new Grid
         {
             Margin = new Thickness(6),
@@ -383,7 +395,7 @@ internal sealed partial class ClotheslineCard : Window
             VerticalAlignment = VerticalAlignment.Top,
             IsHitTestVisible = false,
             OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(0.12) },
-            Children = { shape, badge },
+            Children = { pop },
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(holder, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         ScreenshotCard.AddShadow(shape);
@@ -394,16 +406,16 @@ internal sealed partial class ClotheslineCard : Window
         {
             if (!Motion.Reduced)
             {
-                holder.Loaded += (_, _) =>
+                pop.Loaded += (_, _) =>
                 {
-                    var visual = ElementCompositionPreview.GetElementVisual(holder);
-                    visual.CenterPoint = new Vector3((float)(holder.ActualWidth / 2), (float)(holder.ActualHeight / 2), 0);
+                    var visual = ElementCompositionPreview.GetElementVisual(pop);
+                    visual.CenterPoint = new Vector3((float)(pop.ActualWidth / 2), (float)(pop.ActualHeight / 2), 0);
                     visual.Scale = new Vector3(0.4f, 0.4f, 1);
-                    Motion.Zoom(holder, 1f, MotionCurve.Pop);
+                    Motion.Zoom(pop, 1f, MotionCurve.Pop);
                 };
             }
 
-            Motion.Appear(holder);
+            Motion.Appear(pop);
         }
 
         _resultTimer ??= CreateResultTimer();
@@ -484,16 +496,16 @@ internal sealed partial class ClotheslineCard : Window
             _result.Opacity = 0;
         }
 
-        if (!Motion.Reduced && _buttons.ActualWidth > 0)
+        if (!Motion.Reduced && _buttonRow.ActualWidth > 0)
         {
-            var visual = ElementCompositionPreview.GetElementVisual(_buttons);
-            visual.CenterPoint = new Vector3((float)_buttons.ActualWidth, 0, 0);
+            var visual = ElementCompositionPreview.GetElementVisual(_buttonRow);
+            visual.CenterPoint = new Vector3((float)_buttonRow.ActualWidth, 0, 0);
             if (on)
             {
                 visual.Scale = new Vector3(0.6f, 0.6f, 1);
             }
 
-            Motion.Zoom(_buttons, on ? 1f : 0.6f, MotionCurve.Glide);
+            Motion.Zoom(_buttonRow, on ? 1f : 0.6f, MotionCurve.Glide);
         }
     }
 

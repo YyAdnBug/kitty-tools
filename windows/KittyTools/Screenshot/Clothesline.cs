@@ -135,6 +135,9 @@ internal static partial class Clothesline
 
     public static bool IsKept(string id) => Kept.Contains(id);
 
+    /// <summary>截图自检：挂着的每张卡的窗口。</summary>
+    internal static List<IntPtr> CardHandlesForProbe => Cards.Values.Select(card => card.Hwnd).ToList();
+
     /// <summary>
     /// 启动时（ShellRuntime，截图历史起来以后）：上次挂着的、固定的挂回去（历史里还在的那几张），先后、固定照旧；不出来不摇（mac 4e49d698）。
     /// 截图关着、落点不是晾衣绳时设置里记的就清掉（同 Stop）。

@@ -69,18 +69,22 @@
   ① 置顶的迁移（第 13 步）：0.5.0 的库打开后列补上、旧数据不丢；**用 0.5.0 打开新库**照常能用。
   ② 卡片样式：XAML 的 `Root` / `EmptyHost` 字段名不撞，切回列表再切卡片没有重复的子元素；「面板样式」那一行已经接在块 6 的 `AddClipboardLookRows` 最前面（缩略图 + 停在行上演），换样式时开着的面板收起。
   ③ `ClipDialogHost.CardHeight` 在对话框刚建好时量得出（量出 0 面板不长）；竖拨滚轮不滚两遍；启动器底栏「主动作 ↩」变成主文字色不加粗。
+  → **已核验**（Windows 2026-12-12，本节「核验结果」块 1；要真鼠标键盘、两块屏的 2800–2869 待用户）
 - **块 2（R200–R207 见 PLAN-v40 §3）**：
   ① `ChineseScript` 的 `LCMapStringEx` 在 zh-CN 下换得了繁简（换不了不出那两项）。
   ② 粘贴队列：修饰键照 Raw Input 自己记（B4）、`ClipboardWriter.WriteEntry` 写完序号只变一次（不然日志 `paste-queue.stop reason=Replaced`）、管理员窗口在前台时听不听得到。
   ③ `MenuBitmaps` 自己写的 GDI 声明：菜单项位图预乘 alpha、托盘图标角标边上没有黑边（有就把 `premultiplied` 改成 true）；`TrayMenu` 改成了 `unsafe` 类。
+  → **已核验**（Windows 2026-12-12，本节「核验结果」块 2；粘贴队列、托盘的 2870–2939 待用户）
 - **块 3（R208–R215 见 PLAN-v41 §3，复查 20 条见 §0）**：
   ① `L10n.DayFirstDates` 改了全 App 的英文日期（en-GB 日在月前）：别的单测没钉区域的在 en-GB 机器上会挂，钉成 en-US，别改它；`LocalPlaceByRegion` 要 ICU。
   ② `SettingsDiscoverabilityTests` 的上限（「an」< 40、「ai」< 5）是 mac 的，超了先看是哪几行凑上的；`ListedPages` 已接到块 6 的新侧栏（`SettingsWindow.Sidebar.cs`）。
   ③ 翻译卡正文上下渐隐（T7）靠滚动视觉透明度置 0：真机核选字、点链接、滚轮、读屏，坏一样就先关渐隐；`LaunchSteal` 在点别处、Alt+Tab、Win+数字时绝不出 `panel.launch-steal`。
+  → **已核验**（Windows 2026-12-12，本节「核验结果」块 3；2940–3009 待用户）
 - **块 4（R216–R223 见 PLAN-v42 §3，复查 55 条见 §7.2）**：
   ① Win2D `CanvasBitmap.GetPixelBytes(IBuffer)` 这个重载在 1.4.0 里有没有；`RenderTargetBitmap` 拍不拍得到不激活的小窗（拍不到看日志 `clothesline.face-capture-failed`）；`SetWindowRgn` 后撤掉区域 DWM 圆角阴影回不回来；分层窗口盖在卡片上面后卡片照样点得到。
   ② 热键编号不撞：晾衣绳 963–966、钉图 970–982、长截图暂停的 A 从 934 改成 935；不带修饰键的空格 / Backspace / Delete 注册得上。
   ③ `DropCompleted` 在资源管理器同盘放下报不报 `Move`、拖到聊天程序报 `Copy`；角落卡、钉图、晾衣绳拿键盘前看最近 1 秒有没有打字（`KeyActivity`）。
+  → **已核验，修了一处必崩**（Windows 2026-12-12，本节「核验结果」块 4；3010–3079 待用户）
 - **块 5（R224–R231 见 PLAN-v43 §3，第二、三轮见同一节末尾）**：
   ① `MediaComposition.RenderToFileAsync(…, Precise, …)` 在没打包、AOT 下能跑，进度回调是 0–100 还是 0–1；剪出来开头那一帧对得上修剪条（不是前一个关键帧）。
   ② `MediaDevice.GetDefaultAudioCaptureId` 在没打包的桌面程序里能调；`TickerText` 在设了不进截图、不激活的窗口里逐位滚得动（滚不动看 `ticker.cells-failed`）；`HudFrame.FitWidth` 边动边 `MoveAndResize` 不闪。
@@ -120,6 +124,41 @@ Release x64 测试档 `--ui-snapshots` 整套 375 张跑完、日志没有失败
 - 看到一处待用户看：自检里每页一打开，第一个能拿焦点的控件（组标题的 ⓘ、第一行）带着键盘焦点框——自检没有过鼠标输入，WinUI 按键盘焦点画；真机用鼠标打开时应该没有，没核。
 - **自检出过一次事故**：第一版插件页的截图在内存里把平滑滚动、App 快捷键标成已添加，换页时存了「上次停的页」、外壳按内存里的开关真的装上了平滑滚动的鼠标钩子和
   App 快捷键的键盘监听，测试档里各跑了约 7 秒（浅、深两次）才停。改成换页前先把「上次停的页」设成目标页（不存盘），还原前记一行钩子在不在。
+
+**块 1** → 已核验（截图自检加的 `clip-cards` 在 `1eaabc52` 之后的提交里）：
+- R192 置顶的迁移两个方向都在真库上走了：已发布的 0.5.0（`D:\Apps` 那份，测试档）建的库是 user_version 11，塞一条普通、一条收藏；新版打开迁到 13，
+  `clips.top_at`、`shots.ocr_text` 补上、两条都在；再把迁好的库（置顶了一条）交给 0.5.0 打开：`clipboard.ready items=2`、照常每日备份，置顶时间没被抹掉。
+- R193 卡片样式：`--ui-snapshots` 加了 `clip-cards`（真呼出浮层、抓它那一扇窗口，浅 / 深），屏幕底部一整排，顶栏左状态、中间搜索框和「全部 / 收藏 / 片段」、右边动作；
+  R194 担心的选中圈（负外边距）画得出来。设置 › 剪贴板「面板样式」那一行（缩略图）在块 6 的第一组里。`SettingsSyncTests` 过。
+- R197 `--a11y-audit`（卡片样式的测试档）：设置各页、子页都是 0 / 0；卡片样式的剪贴板 3 个「Tab 到不了」是顶栏的「全部 / 收藏 / 片段」（有意不拿 Tab，换标签走 Ctrl+←→），都有名字；
+  快捷键页 35 个是录制框右边的 ⓧ（PLAN-v23 起有意不拿焦点）、翻译浮窗 2 个是早就有的，不是这一版的。
+- R198 剪贴板底栏「粘贴」、启动器底栏「打开」都换成主文字色、不加粗了（键帽照旧强调色）。
+- 没核（待用户）：竖拨滚轮滚几遍、5000 条左右键连发、拖出到资源管理器、对话框量高、输入法组字时 ←→、窄屏多选、读屏念「已选中」、两块屏、任务栏在左 / 上 / 自动隐藏。
+
+**块 2** → 已核验：
+- R200 繁简：这台中文 Windows 上直接调系统的 `LCMapStringEx`（zh-CN、和 `ChineseScript` 同样的参数）：「这是简体中文软件发」→「這是簡體中文軟件發」，再转回来一字不差。
+- 托盘菜单：`--tray-menu` 弹出后用 PrintWindow 只把菜单那扇窗口画下来（不抓桌面），浅 / 深各一张——深浅跟设置里的「外观」走（选「跟随系统」时跟系统，
+  测试档的 `KITTY_APP_THEME` 管不到 uxtheme），彩色图标边上没有黑边（菜单项位图按预乘 alpha 写对了）；托盘角标按直通 alpha 写（`CreateIconIndirect` 要的就是直通），没上机看。
+  这两张图里有「在「当前前台程序」中停用快捷键」那一行、写着我这边前台程序的名字，**没推 windows-shots**。暂停着时「暂停记录剪贴板」是打勾项、点了恢复，没暂停时才是子菜单（照 mac）。
+- 没核（待用户）：粘贴队列（Ctrl+V 换下一条、管理员窗口、`paste-queue.stop reason=Replaced`）、托盘「划词翻译」拿到的前台窗口、填空框 Tab 不跳出、托盘角标在 100 / 150 / 200%。
+
+**块 3** → 已核验：
+- 单测：`TimeQueryTests`（改了 Windows 自己补的那一行，见上）、`SettingsDiscoverabilityTests`（「an」「ai」的上限没超）、`SettingsIndexTests` 都过。
+- `--launcher-script`（改搜索框的字走 TextChanged，不发按键）：打 z 马上删来回 20 下之后面板收回到内容高、下面没有空白；「东京时间」→ 那边的钟点和「东京 · 12月12日 星期六」
+  （这台机器本来就在 UTC+9）；「12月25日是星期几」→ 星期五；「透镜」→ 设置项「选中时原地展开预览 · 设置 › 剪贴板」排在网页搜索、「在文件里搜」后面（同手测 2955）。
+  全程界面线程最长卡 228 ms（第一次呼出）。
+- 翻译浮窗、翻译历史、启动器各状态的 Release 截图都出了（三层、卡片、底栏）。
+- 没核（待用户）：盖回原图的位置（多屏、150%）、在记事本 / Word / Chrome 等不选字按划词看 `selection.empty-input`、翻译卡正文上下渐隐时选字点链接、`LaunchSteal`、高对比度。
+
+**块 4** → 已核验，**修了一处必崩**：
+- **晾衣绳一收起整个程序就崩**（0xC000027B，CoreMessagingXP）：`ClotheslineCard` 的图钉 / ✕ 那一排、结果角标都是同一个元素又设了 XAML 的 `OpacityTransition`、
+  又拿它的合成器 Visual 做缩放（`GetElementVisual` 这时抛「拒绝访问」，在 `Clothesline.Tick` → `Hide` → `SetHover` 的计时器回调里没人接）。改成外层管透明度过渡、
+  里面一层做缩放；全仓库别的 `OpacityTransition`（角落卡的悬停层、钉图工具条、翻译卡的复制图标、设置预览）都和做动画的不是同一个元素，没有同样的问题。
+  是截图自检新加的晾衣绳那段（拿设置窗那张图记进截图历史、挂两张）抓出来的，修好后跑通：两段绳子中间断开、粉色夹子、正在摆的卡画在分层窗口里、卡上「✓」结果角标。
+- 热键编号不撞：920、929、932 / 933、935（长截图暂停的 A）、960 / 961、963–966（晾衣绳）、970 起（钉图）。Win2D `GetPixelBytes(IBuffer)` 编得过。
+- 截图遮罩、工具栏、标注、角落卡、截图历史各张 Release 截图都出了。
+- 没核（待用户）：晾衣绳拖进资源管理器的 `DropEffect`、空格 / ⌫ / 撤销、跨重启、单击拷贝、角落卡甩走（横向滚轮、触控板）、`SetWindowRgn` 后的 DWM 圆角阴影、
+  `RenderTargetBitmap` 拍不激活的小窗（这次没见 `clothesline.face-capture-failed`）、Esc 进同一摞以后的那几条、两块屏、菜单开着时按截图键。
 
 ### 主会话合并时留下的拿不准（照抄，核的时候看一眼）
 
