@@ -590,6 +590,9 @@ enum Prefs {
   nonisolated static let menuBarTidySwitchedOff = "menuBarTidySwitchedOff"
   /// 记下来的图标菜单（MenuBarSections.decodeMenus 的 JSON）：这台 Mac 自己的，不注册默认值（不导出、不同步）
   nonisolated static let menuBarTidyMenus = "menuBarTidyMenus"
+  /// 面板里左键点开时每个 App 认哪种办法（{bundle id: "press" / "click"}，MenuBarSections.decodePressMethods）：
+  /// 这台 Mac 上试出来的，不注册默认值（不导出、不同步）
+  nonisolated static let menuBarTidyPressMethods = "menuBarTidyPressMethods"
   /// 设置 › 刘海岛「列出收起的菜单栏图标」（菜单栏收纳插件添加了才有那一排，默认开；跟着导出、同步）
   nonisolated static let islandMenuBarIcons = "islandMenuBarIcons"
   /// 键位映射插件（PR #43）：每把键盘的规则（KeyRemapping.Profile 数组的 JSON，键盘按「厂商:产品:连接方式:序列号」认）。
