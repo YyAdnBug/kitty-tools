@@ -145,7 +145,7 @@ struct PinLayoutTests {
   }
 
   /// 悬停圆钮（2026-12-11 加了缩小、放大）：放得下四颗时缩小、放大、透明度、关闭，太窄时只留透明度、关闭；圆钮栏跟着变窄、
-  /// 照旧贴右上角。点「放大」以右上角为锚点变大一档
+  /// 照旧贴右上角。点放大 / 缩小以右上角为锚点一下子变一档、连着点右上角不动
   @Test func pinZoomButtonsFoldWhenNarrow() throws {
     func stack(in view: NSView) -> NSStackView? {
       view as? NSStackView ?? view.subviews.firstNonNil { stack(in: $0) }
@@ -165,17 +165,20 @@ struct PinLayoutTests {
       let names = buttons.compactMap { button(in: $0)?.accessibilityLabel() }
       #expect(names == expected, "宽 \(width)：\(names)")
       #expect(abs(view.bounds.maxX - controls.frame.maxX - 6) <= 0.5, "宽 \(width)：贴右边")
-      guard width == 400, let zoomIn = button(in: buttons[1])
+      guard width == 400, let zoomOut = button(in: buttons[0]), let zoomIn = button(in: buttons[1])
       else { continue }
-      let before = panel.frame
-      NSApp.sendAction(try #require(zoomIn.action), to: zoomIn.target, from: zoomIn)
-      // 走 settle 动画：屏外的窗口动画也会走完，等它落定
-      for _ in 0..<20 where panel.frame.size == before.size {
-        RunLoop.main.run(until: .now + 0.05)
+      // 点按一下子到（不走动画，2026-12-12 用户：走 settle 时点减号边框在抖）；连着点，右上角每一下都不动
+      let start = panel.frame
+      for (index, button) in [zoomIn, zoomIn, zoomIn, zoomOut, zoomOut, zoomOut].enumerated() {
+        let before = panel.frame
+        NSApp.sendAction(try #require(button.action), to: button.target, from: button)
+        let step = button === zoomIn ? AnnotateOverlay.zoomStep : 1 / AnnotateOverlay.zoomStep
+        #expect(abs(panel.frame.width - before.width * step) <= 1, "第 \(index + 1) 下")
+        #expect(
+          abs(panel.frame.maxX - start.maxX) <= 1 && abs(panel.frame.maxY - start.maxY) <= 1,
+          "第 \(index + 1) 下右上角：\(start) → \(panel.frame)")
       }
-      RunLoop.main.run(until: .now + 0.6)
-      #expect(abs(panel.frame.width - before.width * AnnotateOverlay.zoomStep) <= 1, "放大一档")
-      #expect(abs(panel.frame.maxX - before.maxX) <= 1 && abs(panel.frame.maxY - before.maxY) <= 1)
+      #expect(abs(panel.frame.width - start.width) <= 1, "三下放大、三下缩小回到原大")
     }
   }
 }

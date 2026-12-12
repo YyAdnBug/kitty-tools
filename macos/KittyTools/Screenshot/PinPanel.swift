@@ -577,6 +577,14 @@ private final class PinView: NSView {
   }
 
   override func mouseExited(with event: NSEvent) {
+    // 窗口在指针底下变大小（点放大、捏合）时 AppKit 偶尔报一下离开，指针其实还在这张钉图上、不动鼠标也不会再报进入——
+    // 当真了圆钮就收了，要重新移进来（2026-12-12 用户：点两下放大圆钮就没了）。指针下面最上层还是它就不算离开
+    if let window, window.frame.contains(NSEvent.mouseLocation),
+      NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0)
+        == window.windowNumber
+    {
+      return
+    }
     hovering = false
     board.pinch.leave(self)
     fade(controls, in: false)
@@ -1013,13 +1021,14 @@ private final class PinView: NSView {
     return !event.isARepeat
   }
 
-  /// 圆钮上的放大 / 缩小：以钉图右上角为锚点（圆钮一直停在指针下面，能连着点），同 ⌘+ / ⌘- 走 settle
+  /// 圆钮上的放大 / 缩小：以钉图右上角为锚点（圆钮一直停在指针下面，能连着点），一下子到——点按不走动画（同 5b C12 的
+  /// 菜单、点按）：2026-12-12 用户报走 settle 时点减号边框在抖（动画中途每一帧的帧都取整，右上角差一个像素来回跳）
   @objc private func zoomInFromButton() { zoomAroundCorner(by: AnnotateOverlay.zoomStep) }
   @objc private func zoomOutFromButton() { zoomAroundCorner(by: 1 / AnnotateOverlay.zoomStep) }
 
   private func zoomAroundCorner(by factor: CGFloat) {
     guard let frame = window.map(exactFrame(of:)) else { return }
-    zoom(by: factor, at: CGPoint(x: frame.maxX, y: frame.maxY), animated: true)
+    zoom(by: factor, at: CGPoint(x: frame.maxX, y: frame.maxY))
   }
 
   private func zoomAroundCenter(by factor: CGFloat) {
