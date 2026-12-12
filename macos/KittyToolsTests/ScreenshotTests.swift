@@ -9,6 +9,7 @@ import AppKit
 import CoreImage.CIFilterBuiltins
 import Foundation
 import ImageIO
+import Synchronization
 import Testing
 import UniformTypeIdentifiers
 
@@ -560,6 +561,57 @@ struct ScreenshotTests {
     for _ in 0..<50 where !finished.on { try? await Task.sleep(for: .milliseconds(50)) }
     #expect(finished.on)
     mover.stop()
+  }
+
+  /// 钉图的触控板捏合（PinPinch，2026-12-12）：两指张开 / 收拢跟着间距缩放，开始那一帧交回落指以来的全部变化；两指一起滑时
+  /// 间距抖一下不算；三根手指、换了手指从头认。框架线程上攒着的倍数只投一次回主线程，取走的是连乘
+  @Test func pinPinchFromTouchpadFingers() {
+    func frame(_ points: [(Int32, Double, Double)]) -> TouchFrame {
+      TouchFrame(time: 0, touches: points.map { TouchPoint(id: $0.0, x: $0.1, y: $0.2, state: 4) })
+    }
+    // 张开：间距 0.20 → 0.30，每帧 +0.01，第 1 帧（+5%）开始
+    func spread(_ step: Int) -> TouchFrame {
+      let half = (0.20 + Double(step) * 0.01) / 2
+      return frame([(1, 0.5 - half, 0.5), (2, 0.5 + half, 0.5)])
+    }
+    var recognizer = PinPinchRecognizer()
+    var total = 1.0
+    var first: Int?
+    for step in 0...10 {
+      guard let factor = recognizer.feed(spread(step)) else { continue }
+      total *= factor
+      first = first ?? step
+    }
+    #expect(first == 1)
+    #expect(abs(total - 1.5) < 0.0001)
+    // 收拢：0.40 → 0.36
+    var pinch = PinPinchRecognizer()
+    #expect(pinch.feed(frame([(1, 0.3, 0.5), (2, 0.7, 0.5)])) == nil)
+    #expect(pinch.feed(frame([(1, 0.32, 0.5), (2, 0.68, 0.5)])).map { abs($0 - 0.9) < 0.0001 } == true)
+    // 换了手指：从头认
+    #expect(pinch.feed(frame([(3, 0.32, 0.5), (4, 0.68, 0.5)])) == nil)
+    // 两指一起往上滑，间距在 0.20 / 0.21 之间抖（变了 5%，但中点挪得更远）：不缩放
+    var scroll = PinPinchRecognizer()
+    for step in 0...20 {
+      let y = 0.2 + Double(step) * 0.02
+      let half = (step % 2 == 0 ? 0.20 : 0.21) / 2
+      #expect(scroll.feed(frame([(1, 0.5 - half, y), (2, 0.5 + half, y)])) == nil, "第 \(step) 帧")
+    }
+    // 三根手指：不认
+    var three = PinPinchRecognizer()
+    for step in 0...5 {
+      let half = (0.20 + Double(step) * 0.02) / 2
+      #expect(three.feed(frame([(1, 0.5 - half, 0.5), (2, 0.5 + half, 0.5), (3, 0.5, 0.7)])) == nil)
+    }
+
+    let posts = Mutex(0)
+    let tracker = PinPinchTracker(post: { posts.withLock { $0 += 1 } })
+    for step in 0...10 { tracker.feed(device: 7, frame: spread(step)) }
+    #expect(posts.withLock { $0 } == 1)
+    #expect(abs(tracker.take() - 1.5) < 0.0001)
+    #expect(tracker.take() == 1)
+    tracker.feed(device: 7, frame: spread(11))
+    #expect(posts.withLock { $0 } == 2, "取走以后再来的又投一次")
   }
 
   /// 角落缩略图横扫（手感 F2）：往右 1:1、往左越拉越沉不超过 50；手速按最近 80 ms 算、停住再松手是 0；
