@@ -59,8 +59,9 @@ public sealed class TimeQueryTests
         Expect(new[] { "UTC 时间", "utc time" }, "15:30", "UTC · 12月7日 星期一");
         // 全角的也认（中文输入法打出来的）
         Expect(new[] { "东京时间？" }, "明天 00:30", "东京 · 12月8日 星期二");
-        // 换了现在就换了结果（Enter / 复制时按那一刻再算，LauncherModel.Refreshed）
-        Assert.AreEqual("明天 01:30", TimeQuery.Result("东京时间", Now.AddHours(1), Zone, english: false)?.Display);
+        // 换了现在就换了结果（Enter / 复制时按那一刻再算，LauncherModel.Refreshed）。这一行是 Windows 补的（mac 的 refreshesWhenUsed 不搬）：
+        // 原来写 +1 小时 →「明天 01:30」，可那时北京已经是 12 月 8 日 00:30、和东京同一天；改成 +20 分钟（用户 2026-12-12 同意）
+        Assert.AreEqual("明天 00:50", TimeQuery.Result("东京时间", Now.AddMinutes(20), Zone, english: false)?.Display);
 
         // 英文界面：城市写英文，钟点、日期跟着语言（en-US：12:30 AM）。L10n.Start 在系统区域本身是英文时用它（en-GB 的 {0:t} 是 00:30），
         // 这里先钉成 en-US，测完还原

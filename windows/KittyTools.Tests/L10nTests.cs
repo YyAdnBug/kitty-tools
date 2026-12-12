@@ -436,6 +436,7 @@ public sealed class L10nTests
         ("KittyTools/Notes/NotesBackup.cs", new[] { "备份出来的文件不完整" }, false, "只进日志的失败原因"),
         ("KittyTools/Notes/NotesHost.cs", new[] { "左", "右", "Kitty Tools 自动备份" }, false,
             "中文示例便签里的「左 / 右」边缘（英文那份另写）；自动备份的文件名永远不翻"),
+        ("KittyTools/Recording/AudioDevices.cs", new[] { "免提" }, false, "认蓝牙耳机的麦克风（设备名里的「免提」，PLAN-v43 第 66 条）：只用来判断，不显示"),
         ("KittyTools/Recording/WasaCapture.cs", new[] { "不支持的采样位数" }, false, "异常只用来跳出，界面上说的是错误码"),
         ("KittyTools/Screenshot/LongAnnotateWindow.cs", new[] { "原来的字", "改过的字", "电话 138", "邮箱 zhang", "身份证 110" }, false, "截图自检的样例"),
         ("KittyTools/Screenshot/ScreenshotTranslator.cs", new[] { "Ag国" }, false, "量字高用的字，不显示"),

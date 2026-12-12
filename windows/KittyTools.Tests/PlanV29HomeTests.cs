@@ -82,8 +82,9 @@ public sealed class PlanV29HomeTests
         Assert.IsTrue(Visible(All.Where(feature => feature != "截图")).Any(section => section.Title == "录制"));
         Assert.IsTrue(Visible(All.Where(feature => feature != "录制")).Any(section => section.Title == "截图"));
         // 这一版还没有片段（第 2 批没并进来）：那一节只算剪贴板和启动器两个功能
+        // （粘贴下一条 pasteNext 也归剪贴板，PLAN-v40 加进这一节；剪贴板不在时它一起不在）
         var withoutSnippets = ActionSections.Visible(
-            action => action != "snippets" && action != "clipboard" && FeatureOf.ContainsKey(action),
+            action => action is not ("snippets" or "clipboard" or "pasteNext") && FeatureOf.ContainsKey(action),
             action => action == "snippets" ? null : FeatureOf.GetValueOrDefault(action));
         Assert.AreEqual("启动器", withoutSnippets[0].Title);
         // 全关了只剩「主界面」那一节

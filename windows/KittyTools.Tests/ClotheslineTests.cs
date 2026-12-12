@@ -46,11 +46,12 @@ public sealed class ClotheslineTests
         Assert.AreEqual(0, ClotheslineLayout.Drop(0, 0, 600));
         Assert.AreEqual(0, ClotheslineLayout.Drop(600, 0, 600));
         Assert.AreEqual(ClotheslineLayout.RestSag(600), ClotheslineLayout.Drop(300, 0, 600), 1e-9);
-        // mac 量出来的那条线：跨度 400 / 646 / 900 / 1292 垂 50.4 / 66.3 / 86.5 / 116.5
-        Assert.AreEqual(50.4, ClotheslineLayout.RestSag(400), 0.05);
-        Assert.AreEqual(66.3, ClotheslineLayout.RestSag(646), 0.05);
-        Assert.AreEqual(86.5, ClotheslineLayout.RestSag(900), 0.05);
-        Assert.AreEqual(116.5, ClotheslineLayout.RestSag(1292), 0.05);
+        // mac 量出来的那条线：跨度 400 / 646 / 900 / 1292 真的绳子垂 50.4 / 66.3 / 86.5 / 116.5。RestSag 是 mac 照它拟合的直线
+        // （min(span × 0.074 + 21, span × 0.25)，一字不差），mac 的 ropeSettlesIntoASag 也只要求和实测差 10% 以内（用户 2026-12-12 同意这样改）
+        foreach (var (span, measured) in new[] { (400.0, 50.4), (646.0, 66.3), (900.0, 86.5), (1292.0, 116.5) })
+        {
+            Assert.AreEqual(measured, ClotheslineLayout.RestSag(span), ClotheslineLayout.RestSag(span) * 0.1, $"跨度 {span}");
+        }
         Assert.IsTrue(ClotheslineLayout.RestSag(1200) > ClotheslineLayout.RestSag(600));
         Assert.IsTrue(ClotheslineLayout.PanelHeight(1512) >
                       ClotheslineLayout.RestSag((1512 - ClotheslineLayout.Gap) / 2) + ClotheslineLayout.CardHeight);
