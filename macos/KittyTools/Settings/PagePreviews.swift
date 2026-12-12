@@ -5,7 +5,7 @@
 import SwiftUI
 
 /// 面板出现在哪（剪贴板、启动器、翻译浮窗三处同一组偏好值 top / mouse / last）：返回面板中心和指针位置（nil = 不画指针）
-enum PanelSpot {
+nonisolated enum PanelSpot {
   static func place(_ position: String, panel: CGSize, in stage: CGSize) -> (
     center: CGPoint, cursor: CGPoint?, ghost: CGPoint?
   ) {
@@ -183,50 +183,47 @@ struct RecordingSketch: View {
   let step: Int
 
   var body: some View {
-    GeometryReader { proxy in
-      let size = proxy.size
-      let region = CGRect(x: size.width / 2 - 90, y: 16, width: 180, height: 74)
-      ZStack {
-        ThumbnailBlock(radius: 4).frame(width: 120, height: 40)
-          .position(x: region.midX, y: region.midY - 8)
-        Rectangle()
-          .strokeBorder(Style.brand, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-          .frame(width: region.width, height: region.height)
-          .position(x: region.midX, y: region.midY)
-        if showsCursor {
-          StageCursor().position(x: region.midX + 30, y: region.midY - 4)
-        }
-        if step == 0, countdown > 0 {
-          Text(verbatim: "\(countdown)")
-            .font(.system(size: 30, weight: .bold, design: .rounded))
-            .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.4), radius: 3)
-            .position(x: region.midX, y: region.midY)
-            .transition(.opacity.combined(with: .scale(scale: 1.3)))
-        }
-        // 按键胶囊（录制区域底下正中，同录屏时）：只显示快捷键时只有组合键
-        Text(verbatim: shortcutsOnly ? "⌘ C" : "a b ⌘ C")
-          .font(.system(size: 9, weight: .semibold, design: .rounded))
-          .foregroundStyle(.white)
-          .padding(.horizontal, 7)
-          .frame(height: 16)
-          .background(.black.opacity(0.7), in: Capsule())
-          .position(x: region.midX, y: region.maxY - 12)
-          .opacity(step == 1 ? 1 : 0)
-        // 录制条
-        HStack(spacing: 5) {
-          Circle().fill(Color(nsColor: .systemRed)).frame(width: 6, height: 6)
-          Text(verbatim: "0:07").font(.system(size: 9, weight: .medium).monospacedDigit())
-            .foregroundStyle(.white)
-          RoundedRectangle(cornerRadius: 2, style: .continuous).fill(.white.opacity(0.85))
-            .frame(width: 7, height: 7)
-        }
-        .padding(.horizontal, 8)
-        .frame(height: 18)
-        .background(.black.opacity(0.75), in: Capsule())
-        .position(x: region.midX, y: region.maxY + 14)
-        .opacity(step == 1 ? 1 : 0)
+    // 录制区域：舞台正中、顶上 16，180 × 74（中心 y 53、下沿 90）。按舞台宽度摆用 StagePlace，不用 GeometryReader（同 panelStage）
+    StagePlace {
+      ThumbnailBlock(radius: 4).frame(width: 120, height: 40)
+        .stageSpot { CGPoint(x: $0.width / 2, y: 45) }
+      Rectangle()
+        .strokeBorder(Style.brand, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+        .frame(width: 180, height: 74)
+        .stageSpot { CGPoint(x: $0.width / 2, y: 53) }
+      if showsCursor {
+        StageCursor().stageSpot { CGPoint(x: $0.width / 2 + 30, y: 49) }
       }
+      if step == 0, countdown > 0 {
+        Text(verbatim: "\(countdown)")
+          .font(.system(size: 30, weight: .bold, design: .rounded))
+          .foregroundStyle(.white)
+          .shadow(color: .black.opacity(0.4), radius: 3)
+          .stageSpot { CGPoint(x: $0.width / 2, y: 53) }
+          .transition(.opacity.combined(with: .scale(scale: 1.3)))
+      }
+      // 按键胶囊（录制区域底下正中，同录屏时）：只显示快捷键时只有组合键
+      Text(verbatim: shortcutsOnly ? "⌘ C" : "a b ⌘ C")
+        .font(.system(size: 9, weight: .semibold, design: .rounded))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 7)
+        .frame(height: 16)
+        .background(.black.opacity(0.7), in: Capsule())
+        .opacity(step == 1 ? 1 : 0)
+        .stageSpot { CGPoint(x: $0.width / 2, y: 78) }
+      // 录制条
+      HStack(spacing: 5) {
+        Circle().fill(Color(nsColor: .systemRed)).frame(width: 6, height: 6)
+        Text(verbatim: "0:07").font(.system(size: 9, weight: .medium).monospacedDigit())
+          .foregroundStyle(.white)
+        RoundedRectangle(cornerRadius: 2, style: .continuous).fill(.white.opacity(0.85))
+          .frame(width: 7, height: 7)
+      }
+      .padding(.horizontal, 8)
+      .frame(height: 18)
+      .background(.black.opacity(0.75), in: Capsule())
+      .opacity(step == 1 ? 1 : 0)
+      .stageSpot { CGPoint(x: $0.width / 2, y: 104) }
     }
   }
 }
