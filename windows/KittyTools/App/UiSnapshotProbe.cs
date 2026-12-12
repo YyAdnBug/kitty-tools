@@ -1231,8 +1231,10 @@ internal static class UiSnapshotProbe
             // 选了一项落到那一行描着边的那一刻、点开一个 ⓘ 的样子拍真窗口（浮层是弹出层，关在窗口里画）。
             if (Wanted("settings-v28"))
             {
-                // 插件页（PLAN-v31–v33）：只在内存里当成添加了，不存、不发 Changed——平滑滚动的钩子、右键菜单的注册表都不起来
+                // 插件页（PLAN-v31–v33）：只在内存里当成添加了，不存、不发 Changed——平滑滚动的钩子、右键菜单的注册表都不起来。
+                // 换页会存「上次停的页」（存了外壳就按内存里的开关起钩子，2026-12-12 核验时看到平滑滚动、App 快捷键各起了一两秒），先把它设成要去的那页
                 var savedFeatures = SettingsService.Current.Features is { } savedMap ? new Dictionary<string, bool>(savedMap) : null;
+                var savedLastPage = SettingsService.Current.SettingsLastPage;
                 foreach (var (page, sub) in SettingsWindow.PlacesForProbe())
                 {
                     var name = "settings-v28-" + page + (sub is null ? string.Empty : "-" + sub);
@@ -1252,12 +1254,14 @@ internal static class UiSnapshotProbe
                     }
 
                     settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 2200));
+                    SettingsService.Current.SettingsLastPage = page;
                     settings.OpenSubpageForProbe(page, sub);
                     await Task.Delay(sub is "scripts" or "apps" ? 1200 : 400);
                     await RenderWindowAsync(settings, name, dark, directory);
                 }
 
                 SettingsService.Current.Features = savedFeatures;
+                SettingsService.Current.SettingsLastPage = savedLastPage;
                 settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 760));
                 settings.OpenSubpageForProbe("general", null);
                 foreach (var (name, query) in new[] { ("settings-v28-search-lens", "透镜"), ("settings-v28-search-position", "面板位置"), ("settings-v28-search-history", "历史") })

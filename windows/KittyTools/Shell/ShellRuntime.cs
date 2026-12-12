@@ -615,17 +615,6 @@ internal sealed class ShellRuntime
             DispatcherQueue.GetForCurrentThread()?.TryEnqueue(() => _ = GifService.ConvertAsync(path));
         }
 
-        // 自检：修剪一个已有的录屏（PLAN-v43 R225），--trim=<文件>|<起始秒>|<结束秒>；只在测试档认。
-        var trimArg = Environment.GetCommandLineArgs()
-            .FirstOrDefault(arg => arg.StartsWith("--trim=", StringComparison.OrdinalIgnoreCase))?["--trim=".Length..].Split('|');
-        if (Paths.IsTestProfile && trimArg is { Length: 3 } &&
-            double.TryParse(trimArg[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var trimStart) &&
-            double.TryParse(trimArg[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var trimEnd))
-        {
-            var path = trimArg[0];
-            DispatcherQueue.GetForCurrentThread()?.TryEnqueue(() => _ = TrimService.TrimAsync(path, trimStart, trimEnd, showCard: false));
-        }
-
         // 调试 / 自检：压缩一个已有的录屏（第四版第 3 批）。
         var compressArg = Environment.GetCommandLineArgs()
             .FirstOrDefault(arg => arg.StartsWith("--compress=", StringComparison.OrdinalIgnoreCase));
@@ -1057,6 +1046,17 @@ internal sealed class ShellRuntime
             Log.Info($"cred.smoke write={written} read={read} delete={deleted}");
         }
 #endif
+
+        // 自检：修剪一个已有的录屏（PLAN-v43 R225），--trim=<文件>|<起始秒>|<结束秒>；只在测试档认，发布版也留着（核 MediaComposition 在 AOT 下能跑）。
+        var trimArg = Environment.GetCommandLineArgs()
+            .FirstOrDefault(arg => arg.StartsWith("--trim=", StringComparison.OrdinalIgnoreCase))?["--trim=".Length..].Split('|');
+        if (Paths.IsTestProfile && trimArg is { Length: 3 } &&
+            double.TryParse(trimArg[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var trimStart) &&
+            double.TryParse(trimArg[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var trimEnd))
+        {
+            var path = trimArg[0];
+            DispatcherQueue.GetForCurrentThread()?.TryEnqueue(() => _ = TrimService.TrimAsync(path, trimStart, trimEnd, showCard: false));
+        }
 
         if (Environment.GetCommandLineArgs().Contains("--smoke", StringComparer.OrdinalIgnoreCase))
         {
