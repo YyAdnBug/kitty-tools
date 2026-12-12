@@ -9,7 +9,7 @@
 //   一起藏掉，D4）、另一个收纳工具在跑（两边互相顶掉，D17）。这时一律展开着，点小箭头在岛上说为什么。
 // - 停（插件移除、退出）= 撤掉白名单、拿掉小箭头。崩溃时系统 1.5 s 内自己收回（27.0.1 实测）。
 // - 照 Ice（2026-12-12 用户「尽量保持和 ice 的操作一样」）：小箭头画在 Kitty 自己的图标左边、同一格里（StatusItem.arrow；27 上新建的
-//   状态栏项一律排在已有图标的最左，单独一项摆不到 Kitty 旁边、图标一多就被刘海挡住），Kitty 图标就是界线：15–26 第一次添加时竖线
+//   状态栏项一律排在已有图标的最左，单独一项摆不到 Kitty 旁边、图标一多就被刘海挡住；Kitty 的图标藏着时退回单独一项），Kitty 图标就是界线：15–26 第一次添加时竖线
 //   摆到它紧左边，27 第一次添加时它左边的 App 记成收起；按住 ⌘ 在菜单栏上按下先全部露出来，27 上拖过 Kitty 图标就换段；「始终隐藏」
 //   默认关；点空白处露着再点连始终隐藏一起露；悬停多久能调。
 
@@ -57,6 +57,11 @@ import os
   @ObservationIgnored private var generation = 0
   /// 开白名单时的系统菜单栏进程：它换了（重启过），白名单跟着没了，要重新开
   @ObservationIgnored private var agentPID: pid_t?
+  /// Kitty 的图标藏着时退回单独的小箭头（用户 2026-12-12 拍板；27 上新建的状态栏项排在最左，图标多时可能被挤到刘海后面）
+  @ObservationIgnored private var chevron: NSStatusItem?
+  /// 防重入：建 / 拿掉状态栏项、设 autosaveName 时系统同步写自己的偏好键、发 didChangeNotification，回到 prefsChanged 又进来
+  /// （Kitty 自己的图标 2026-09-29 就这样递归到栈溢出，StatusItem.applyPrefs）
+  @ObservationIgnored private var isApplyingChevron = false
   /// 按住 ⌘ 拖的那个 App（27：松手后看它落在 Kitty 图标哪边）
   @ObservationIgnored private var dragged: String?
   @ObservationIgnored private var dragTask: Task<Void, Never>?
@@ -287,6 +292,8 @@ import os
     wanted = .none
     needsRetry = false
     setArrow(nil)
+    if let chevron { NSStatusBar.system.removeStatusItem(chevron) }
+    chevron = nil
     dragTask?.cancel()
     dragged = nil
     dividers.remove()
@@ -773,6 +780,8 @@ import os
       defaults.string(forKey: Prefs.menuBarTidyEngine) ?? "",
       "\(alwaysHiddenOn)",
       "\(defaults.double(forKey: Prefs.menuBarTidyHoverDelay))",
+      // Kitty 的图标藏起来 / 露出来：小箭头在它上面和单独一项之间换
+      "\(defaults.bool(forKey: Prefs.statusItemVisible))",
     ]
   }
 
@@ -1694,10 +1703,57 @@ import os
 
   static let symbol = "menubar.arrow.up.rectangle"
 
-  /// 按偏好画上 / 拿掉 Kitty 图标上的小箭头，换方向（StatusItem 只在变了时重画）
+  /// 按偏好画上 / 拿掉小箭头，换方向：平时画在 Kitty 图标上（StatusItem 只在变了时重画）；Kitty 的图标藏着时退回单独一项
   private func applyChevron() {
+    guard !isApplyingChevron else { return }
+    isApplyingChevron = true
+    defer { isApplyingChevron = false }
     let wants = isRunning && defaults.bool(forKey: Prefs.menuBarTidyChevron)
-    setArrow(wants ? StatusItem.Arrow(collapsed: state == .collapsed && block == nil) : nil)
+    let collapsed = state == .collapsed && block == nil
+    let onKitty = wants && defaults.bool(forKey: Prefs.statusItemVisible)
+    setArrow(onKitty ? StatusItem.Arrow(collapsed: collapsed) : nil)
+    guard wants, !onKitty else {
+      if let chevron { NSStatusBar.system.removeStatusItem(chevron) }
+      chevron = nil
+      return
+    }
+    if chevron == nil {
+      let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+      chevron = item
+      item.autosaveName = "kitty.menuBarTidy.chevron"
+      item.button?.target = self
+      item.button?.action = #selector(chevronClicked)
+      item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+      item.button?.setAccessibilityCustomActions([
+        NSAccessibilityCustomAction(name: String(localized: "显示菜单")) { [weak self] in
+          self?.showArrowMenu()
+          return true
+        }
+      ])
+    }
+    guard let button = chevron?.button else { return }
+    let image = NSImage(
+      systemSymbolName: collapsed ? "chevron.left" : "chevron.right",
+      accessibilityDescription: collapsed
+        ? String(localized: "显示收起的图标") : String(localized: "收起菜单栏图标"))?
+      .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 12, weight: .semibold))
+    image?.isTemplate = true
+    button.image = image
+    button.toolTip =
+      collapsed
+      ? String(localized: "显示收起的图标（⌥ 点：连始终隐藏的一起）") : String(localized: "收起菜单栏图标")
+  }
+
+  /// 单独的小箭头被点了：右键、⌃点是它的菜单，别的同点 Kitty 图标上的小箭头
+  @objc private func chevronClicked() {
+    let event = NSApp.currentEvent
+    if StatusItem.showsMenu(
+      type: event?.type, flags: event?.modifierFlags ?? [],
+      pressedButtons: NSEvent.pressedMouseButtons, held: NSEvent.modifierFlags)
+    {
+      return showArrowMenu()
+    }
+    arrowClicked(option: (event?.modifierFlags ?? NSEvent.modifierFlags).contains(.option))
   }
 
   /// 点了 Kitty 图标上的小箭头（右键、⌃点由 StatusItem 交给 showArrowMenu）
@@ -1723,9 +1779,13 @@ import os
     }
   }
 
-  private func chevronFrame() -> NSRect? { arrowFrame() }
+  /// 小箭头在屏幕上的位置：单独的那一项露着就是它，不然是 Kitty 图标上的那一块
+  private func chevronFrame() -> NSRect? {
+    if let chevron, chevron.isVisible, let frame = chevron.button?.window?.frame { return frame }
+    return arrowFrame()
+  }
 
-  /// 小箭头的右键菜单（从 Kitty 图标上的小箭头下面弹）
+  /// 小箭头的右键菜单（从小箭头下面弹）
   func showArrowMenu() {
     guard isRunning else { return }
     let menu = NSMenu()
@@ -1779,7 +1839,12 @@ import os
     menu.addItem(.separator())
     add(String(localized: "一键还原…")) { [weak self] in self?.confirmRestore() }
     add(String(localized: "菜单栏收纳设置…")) { [weak self] in self?.openSettings() }
-    popArrowMenu(menu)
+    if let button = chevron?.button {
+      let below = button.isFlipped ? button.bounds.maxY + 5 : button.bounds.minY - 5
+      menu.popUp(positioning: nil, at: NSPoint(x: 0, y: below), in: button)
+    } else {
+      popArrowMenu(menu)
+    }
   }
 }
 

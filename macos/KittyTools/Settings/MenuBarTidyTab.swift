@@ -174,7 +174,7 @@ struct MenuBarTidyTab: View {
         .settingsAnchor(.menuBarTidyShowNewApps)
         SettingRow(
           title: "在 Kitty 图标左边显示小箭头", subtitle: "关掉后右键 Kitty 图标 › 菜单栏收纳，或用快捷键展开",
-          info: "小箭头和 Kitty 图标在同一格里，拖到哪都跟着；菜单栏上的 Kitty 图标藏着时也没有小箭头。"
+          info: "小箭头和 Kitty 图标在同一格里，拖到哪都跟着。菜单栏上的 Kitty 图标藏着时，小箭头单独排在菜单栏上，图标多时可能被挤到刘海后面。"
         ) {
           Toggle("在 Kitty 图标左边显示小箭头", isOn: $chevron).toggleStyle(.switch)
         }
