@@ -328,10 +328,14 @@ import os
     return true
   }
 
-  /// 露出来之后等系统画好（约 0.4 s）顺手截一条菜单栏，面板里画真图标（D7）
+  /// 图标露出来以后系统要这么久才画好：辅助功能报的位置先到，画面还是挪开之前的样子，早截会截到原来在那儿的东西
+  /// （2026-12-12 用户报：面板里点开一个收起的图标后，那一格换成了小箭头）
+  private static let drawDelay = Duration.milliseconds(400)
+
+  /// 露出来之后等系统画好顺手截一条菜单栏，面板里画真图标（D7）
   private func captureSoon() {
     Task { [weak self] in
-      try? await Task.sleep(for: .milliseconds(400))
+      try? await Task.sleep(for: Self.drawDelay)
       guard let self, isRunning, state != .collapsed || !revealing.isEmpty else { return }
       // 15–26 的位置是扫的那一刻的（收着时扫的那些在屏幕外）：展开后重读一遍再裁
       if Self.usesDividers {
@@ -1000,6 +1004,8 @@ import os
     Task { [weak self] in
       guard let self else { return }
       var revealed = false
+      // 这一下自己放出来的那一刻（截图要等系统画好）
+      let revealedAt = ContinuousClock.now
       if Self.usesDividers {
         let section = dividers.section(
           of: apps.first { $0.bundleID == item.bundleID }?.frames[safe: item.index])
@@ -1048,8 +1054,10 @@ import os
         }
       }
       guard isRunning else { return }
-      // 还没截到过它：按下去之前截（按下去以后是高亮的样子）
+      // 还没截到过它：按下去之前截（按下去以后是高亮的样子）；刚放出来的先等系统画好（drawDelay），位置也等完再读
       if icons.images[item.id] == nil {
+        if revealed { try? await Task.sleep(until: revealedAt + Self.drawDelay) }
+        guard isRunning else { return }
         await icons.capture(await drawnIcons().filter { $0.bundle == item.bundleID })
       }
       let pressed = MenuBarItems.press(pid: pid, index: item.index, showMenu: showMenu)
