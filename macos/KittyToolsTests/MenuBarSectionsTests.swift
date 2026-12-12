@@ -504,4 +504,33 @@ struct MenuBarSectionsTests {
     #expect(MenuBarSections.rehideChoices.contains(0))
     #expect(MenuBarSections.rehideChoices.contains(10))
   }
+
+  // MARK: - 面板点开一个图标（2026-12-12）
+
+  @Test func pressFallsBackToAClickOnlyWhenNothingWasLearned() {
+    #expect(MenuBarSections.pressPlan(learned: nil) == [.press, .click])
+    // 按过有用的：这次没看到反应也不补点（一点就切换的图标补一下会切回去）
+    #expect(MenuBarSections.pressPlan(learned: .press) == [.press])
+    #expect(MenuBarSections.pressPlan(learned: .click) == [.click])
+  }
+
+  @Test func positionSettlesAfterTwoEqualReads() {
+    let here = [CGRect(x: 100, y: 0, width: 24, height: 24)]
+    #expect(!MenuBarSections.settled([], []))
+    #expect(!MenuBarSections.settled([], here))
+    #expect(!MenuBarSections.settled([CGRect(x: 124, y: 0, width: 24, height: 24)], here))
+    #expect(MenuBarSections.settled(here, here))
+  }
+
+  @Test func clickLandsOnlyOnADrawnSlot() {
+    let item = CGRect(x: 100, y: 0, width: 24, height: 24)
+    #expect(
+      MenuBarSections.clickPoint(item: item, drawn: [CGRect(x: 96, y: 0, width: 32, height: 24)])
+        == CGPoint(x: 112, y: 12))
+    // 报的框落在别处（溢出箭头那一格之类）、空框：不点
+    #expect(
+      MenuBarSections.clickPoint(item: item, drawn: [CGRect(x: 300, y: 0, width: 32, height: 24)])
+        == nil)
+    #expect(MenuBarSections.clickPoint(item: .zero, drawn: [item]) == nil)
+  }
 }

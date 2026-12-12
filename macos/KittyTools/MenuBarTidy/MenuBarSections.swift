@@ -616,4 +616,34 @@ nonisolated enum MenuBarSections {
     state.fired = true
     return state.travel > 0 ? .expand : .collapse
   }
+
+  // MARK: - 面板点开一个图标（2026-12-12，照开源的 Thaw、Dimble：只读了源码、没拷）
+
+  /// 让它的菜单开出来的办法：辅助功能「按」（不挪指针），或者真的点一下（指针挪到图标上）
+  enum PressMethod: Equatable, Sendable { case press, click }
+
+  /// 这一次依次试哪几种：没记过的先按、没开出东西再真点；记过的只用记下的那一种——按过有用的这次没看到反应也不补点
+  /// （一点就切换的图标没有菜单也没有窗口，补一下会切回去）
+  static func pressPlan(learned: PressMethod?) -> [PressMethod] {
+    switch learned {
+    case nil: [.press, .click]
+    case .press: [.press]
+    case .click: [.click]
+    }
+  }
+
+  /// 位置停了：读到了，而且和上一次读到的一样（刚放回来时邻居还在挪，Dimble 的做法）
+  static func settled(_ previous: [CGRect], _ current: [CGRect]) -> Bool {
+    !current.isEmpty && current == previous
+  }
+
+  /// 真点一下点在哪：它自己报的框的正中，而且这一点要落在菜单栏此刻画着的某一格里——落在别处就是报的位置不对
+  /// （27 上溢出箭头后面的图标报的是箭头的框），宁可不点
+  static func clickPoint(item: CGRect, drawn: [CGRect]) -> CGPoint? {
+    let center = CGPoint(x: item.midX, y: item.midY)
+    guard item.width > 0, item.height > 0, drawn.contains(where: { $0.contains(center) }) else {
+      return nil
+    }
+    return center
+  }
 }

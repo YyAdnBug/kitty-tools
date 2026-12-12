@@ -338,6 +338,38 @@ nonisolated enum MenuBarItems {
     }
   }
 
+  /// 某个 App 的第 index 个图标此刻报的框（辅助功能的坐标）；主线程，0.25 s 超时
+  @MainActor static func itemFrame(pid: pid_t, index: Int) -> CGRect? {
+    statusItem(pid: pid, index: index).map(frame)
+  }
+
+  /// 某个进程此刻在屏上的窗口：按 / 点下去以后多出来的就是它开出的菜单、弹出框或窗口（Thaw 认反应的办法）。
+  /// 只读窗口列表的属主，不要授权
+  @MainActor static func windows(of pid: pid_t) -> Set<CGWindowID> {
+    guard
+      let windows = CGWindowListCopyWindowInfo(
+        [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+        as? [[String: Any]]
+    else { return [] }
+    return Set(
+      windows.compactMap { info in
+        (info[kCGWindowOwnerPID as String] as? pid_t) == pid
+          ? (info[kCGWindowNumber as String] as? CGWindowID) : nil
+      })
+  }
+
+  /// 真的点一下：先把指针挪过去再按下、抬起——有的 App 读的是指针此刻在哪、不是事件上的位置（Dimble 实测）。
+  /// 指针留在图标上，同用户自己点；发事件要辅助功能授权（插件本来就要）。主线程
+  @MainActor static func click(at point: CGPoint) {
+    let source = CGEventSource(stateID: .hidSystemState)
+    for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+      let event = CGEvent(
+        mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .left)
+      if type != .mouseMoved { event?.setIntegerValueField(.mouseEventClickState, value: 1) }
+      event?.post(tap: .cghidEventTap)
+    }
+  }
+
   /// 屏上的菜单栏窗口（24 层）的位置
   private static func menuBarWindows() -> [CGRect] {
     guard
