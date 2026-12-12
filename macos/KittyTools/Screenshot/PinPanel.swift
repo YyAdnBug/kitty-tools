@@ -698,21 +698,31 @@ private final class PinView: NSView {
   private func zoom(by factor: CGFloat, at anchor: CGPoint? = nil, animated: Bool = false) {
     guard let window, factor.isFinite, factor > 0 else { return }
     panel?.finishPopIn()
-    let frame = window.frame
+    let frame = exactFrame(of: window)
     let minimum = max(min(1, max(0.1, 24 / originalSize.width)), min(1, 24 / originalSize.height))
     let scale = min(max(frame.width / originalSize.width * factor, minimum), 5)
     let ratio = originalSize.width * scale / frame.width
     let anchor = anchor ?? NSEvent.mouseLocation
-    resize(
-      window,
-      to: CGRect(
-        x: anchor.x - (anchor.x - frame.minX) * ratio,
-        y: anchor.y - (anchor.y - frame.minY) * ratio,
-        width: originalSize.width * scale, height: originalSize.height * scale),
-      animated: animated)
+    let target = CGRect(
+      x: anchor.x - (anchor.x - frame.minX) * ratio,
+      y: anchor.y - (anchor.y - frame.minY) * ratio,
+      width: originalSize.width * scale, height: originalSize.height * scale)
+    resize(window, to: target, animated: animated)
+    // 走动画的这时窗口还在半路，下一次从窗口的帧算
+    zoomFrame = animated ? nil : (target, window.frame)
     textLayer?.setContentsRectNeedsUpdate()
     needsDisplay = true  // 圆角跟着缩放（updateLayer）
     showZoom(scale)
+  }
+
+  /// 上一次缩放算出来的帧（没取整的）和窗口落下的帧：窗口的帧只落在整点上、原点往下取整，连续缩放时从落下的帧接着算的话
+  /// 每一步都往左下漂一点——触控板捏合一帧一小步，捏几下钉图就慢慢往下偏（2026-12-12 用户）。窗口还是落下的那个就从没取整的
+  /// 接着算；拖动过、回弹、按键动画、别处改过帧（对不上）就从窗口的帧重新算
+  private var zoomFrame: (exact: CGRect, landed: CGRect)?
+
+  private func exactFrame(of window: NSWindow) -> CGRect {
+    guard let zoomFrame, zoomFrame.landed == window.frame else { return window.frame }
+    return zoomFrame.exact
   }
 
   /// 圆钮贴右上角、各让 6；带阴影的窗口截图再往里让出阴影的留边（按 zoom 缩放），落在窗口本体上（N1）。
@@ -1008,12 +1018,12 @@ private final class PinView: NSView {
   @objc private func zoomOutFromButton() { zoomAroundCorner(by: 1 / AnnotateOverlay.zoomStep) }
 
   private func zoomAroundCorner(by factor: CGFloat) {
-    guard let frame = window?.frame else { return }
+    guard let frame = window.map(exactFrame(of:)) else { return }
     zoom(by: factor, at: CGPoint(x: frame.maxX, y: frame.maxY), animated: true)
   }
 
   private func zoomAroundCenter(by factor: CGFloat) {
-    guard let frame = window?.frame else { return }
+    guard let frame = window.map(exactFrame(of:)) else { return }
     zoom(by: factor, at: CGPoint(x: frame.midX, y: frame.midY), animated: keyAnimates)
   }
 

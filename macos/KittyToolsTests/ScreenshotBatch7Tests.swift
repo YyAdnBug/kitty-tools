@@ -480,6 +480,33 @@ struct ScreenshotBatch7Tests {
     #expect(try row().0.doubleValue == 35)
   }
 
+  /// 连续缩放不漂（2026-12-12 用户：捏着捏着钉图慢慢往下偏）：窗口的帧只落在整点上、原点往下取整，每一步都从落下的帧接着算
+  /// 会一路往左下漂；从上一步没取整的帧接着算，放大 6 档再缩小 6 档回到原处（差不过 1 点）
+  @Test func pinZoomDoesNotDrift() throws {
+    let board = PinBoard()
+    board.pin(Self.image, frame: CGRect(x: -20000.3, y: -20000.6, width: 300.5, height: 200.3))
+    defer { board.closeAll() }
+    let panel = try #require(board.panels.first)
+    panel.finishPopIn()
+    settle()
+    let view = try #require(panel.contentView)
+    let event = try #require(
+      NSEvent.mouseEvent(
+        with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+        context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    func press(_ title: String) throws {
+      let item = try #require(view.menu(for: event)?.items.first { $0.title == title })
+      NSApp.sendAction(try #require(item.action), to: item.target, from: item)
+    }
+    let start = panel.frame
+    for _ in 0..<6 { try press("放大") }
+    #expect(panel.frame.width > start.width * 3)
+    for _ in 0..<6 { try press("缩小") }
+    let end = panel.frame
+    #expect(abs(end.minX - start.minX) <= 1 && abs(end.minY - start.minY) <= 1, "\(start) → \(end)")
+    #expect(abs(end.width - start.width) <= 1 && abs(end.height - start.height) <= 1)
+  }
+
   /// 钉图捏合是连续的缩放（2026-12-10 用户：0.11.0 的「经过 100% 卡一下」让刚钉上往里捏不动，去掉）：大小带小数的钉图
   /// （窗口取整后比例略大于 1）慢慢往里捏每一下都变小，再往外捏经过 100% 每一下都变大
   @Test func pinPinchZoomsContinuously() throws {
