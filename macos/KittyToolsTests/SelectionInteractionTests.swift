@@ -1782,7 +1782,7 @@ struct SelectionInteractionTests {
   }
 
   // 录制条同工具栏（共用拖到的位置）：按住没按钮的地方拖，双击回到贴着选区；按钮上不算空白
-  @Test func recordBarDrags() throws {
+  @Test func recordBarDrags() async throws {
     let h = Harness(mode: .record)
     h.makeSelection()
     let bar = try #require(h.recordBar)
@@ -1796,6 +1796,27 @@ struct SelectionInteractionTests {
     #expect(h.view.selection == Self.initial)
     try Self.forwardDrag(h, from: CGPoint(x: bar.frame.minX + 2, y: bar.frame.midY), clicks: 2)
     #expect(bar.frame.origin == auto)
+    // 没拖过就开录：不带录制条的位置，录制 HUD 照常摆
+    let plain = await h.outcome { h.key(kVK_Return, "\r") }
+    guard case .record(_, let none)? = plain else {
+      Issue.record("↩ 没有交回录屏选区：\(String(describing: plain))")
+      return
+    }
+    #expect(none == nil)
+    // 拖过再开录：交出录制条的右下角（全局坐标），录制 HUD 接在那里
+    let dragged = Harness(mode: .record)
+    dragged.makeSelection()
+    let moved = try #require(dragged.recordBar)
+    try Self.forwardDrag(
+      dragged, from: CGPoint(x: moved.frame.minX + 2, y: moved.frame.midY),
+      by: CGVector(dx: -100, dy: 200))
+    let started = await dragged.outcome { dragged.key(kVK_Return, "\r") }
+    guard case .record(_, let corner)? = started else {
+      Issue.record("↩ 没有交回录屏选区：\(String(describing: started))")
+      return
+    }
+    let offset = dragged.window.frame.origin
+    #expect(corner == CGPoint(x: moved.frame.maxX + offset.x, y: moved.frame.minY + offset.y))
   }
 
   // 译文卡片按住标题（只读标签）、边距拖开，选区不动、卡片不收；双击回到贴着选区
@@ -1965,7 +1986,7 @@ struct SelectionInteractionTests {
     #expect(bar.isShown && bar.frame.maxX == window.maxX)
     #expect(bar.frame.maxY == window.minY - 10)
     let outcome = await h.outcome { h.key(kVK_Return, "\r") }
-    guard case .record(let region)? = outcome else {
+    guard case .record(let region, _)? = outcome else {
       Issue.record("↩ 没有交回录屏选区：\(String(describing: outcome))")
       return
     }
@@ -1977,7 +1998,7 @@ struct SelectionInteractionTests {
     let h = Harness(mode: .record)
     h.makeSelection()
     let doubled = await h.outcome { h.click(CGPoint(x: 500, y: 350), clicks: 2) }
-    guard case .record(let region)? = doubled else {
+    guard case .record(let region, _)? = doubled else {
       Issue.record("双击没有交回录屏选区：\(String(describing: doubled))")
       return
     }
@@ -1988,7 +2009,7 @@ struct SelectionInteractionTests {
     let start = try #require(full.recordBar?.button(for: .start))
     #expect(start.accessibilityLabel() == "开始录制")
     let started = await full.outcome { start.performClick(nil) }
-    guard case .record(let screen)? = started else {
+    guard case .record(let screen, _)? = started else {
       Issue.record("点 ● 没有交回录屏选区：\(String(describing: started))")
       return
     }
@@ -2210,7 +2231,7 @@ struct SelectionInteractionTests {
     h.key(kVK_ANSI_1, "1")
     #expect(h.view.tool == nil && h.recordBar === bar)
     let outcome = await h.outcome { h.key(kVK_Return, "\r") }
-    guard case .record(let region)? = outcome else {
+    guard case .record(let region, _)? = outcome else {
       Issue.record("切到录屏后 ↩ 没有交回录屏选区：\(String(describing: outcome))")
       return
     }

@@ -302,7 +302,12 @@ extension SelectionView {
       flashHint([String(localized: "选区太小，拉大一点再录")])
       return announce(String(localized: "选区太小，拉大一点再录"))
     }
-    session.finish(.record(selection.offsetBy(dx: window.frame.minX, dy: window.frame.minY)))
+    // 拖过录制条（toolbarOrigin）：录制 HUD 接在它那里（右边线、底边对着录制条），不回默认的位置
+    let origin = window.frame.origin
+    let corner =
+      toolbarOrigin == nil
+      ? nil : recordBar.map { CGPoint(x: $0.frame.maxX + origin.x, y: $0.frame.minY + origin.y) }
+    session.finish(.record(selection.offsetBy(dx: origin.x, dy: origin.y), barCorner: corner))
   }
 
   /// 截图调整时按 R / 点工具栏「录屏」（拍板 R2-a）：会话切成录屏，工具栏原地换成录制条、选区不变（尺寸胶囊、比例、手柄照旧），

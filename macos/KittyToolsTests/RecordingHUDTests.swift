@@ -206,6 +206,40 @@ struct RecordingHUDTests {
     #expect(audio.screenFrame.minY == Self.visible.minY + 24)
   }
 
+  /// 这一次拖过录制条（2026-12-11 用户）：HUD 的右边线、底边接在录制条的右下角，压过这块屏记着的拖到的位置；
+  /// 不记成这块屏的位置——下一次没拖过的照旧
+  @Test func draggedRecordBarPlacesTheHUD() throws {
+    let display: CGDirectDisplayID = 0x7E57_0005
+    let region = CGRect(x: 300, y: 300, width: 600, height: 400)
+    let corner = CGPoint(x: 1200, y: 600)
+    let hud = RecordingHUD(state: .recording(0), stopKey: nil)
+    defer { hud.close() }
+    hud.arrange(
+      region: region, screen: Self.screen, visible: Self.visible, display: display,
+      isFullScreen: false, barCorner: corner)
+    #expect(hud.screenFrame.maxX == corner.x && hud.screenFrame.minY == corner.y)
+    // 倒数的栏收在 ✕ 后面：右边短一个圆钮（4 + 28），底边一样
+    let countdown = RecordingHUD(state: .countdown(3), stopKey: nil)
+    defer { countdown.close() }
+    countdown.arrange(
+      region: region, screen: Self.screen, visible: Self.visible, display: display,
+      isFullScreen: false, barCorner: corner)
+    #expect(countdown.screenFrame.maxX == corner.x - 32 && countdown.screenFrame.minY == corner.y)
+    // 下一次没拖过：回到接着默认录制条的位置
+    let next = RecordingHUD(state: .recording(0), stopKey: nil)
+    defer { next.close() }
+    next.arrange(
+      region: region, screen: Self.screen, visible: Self.visible, display: display,
+      isFullScreen: false)
+    let plain = RecordingHUD(state: .recording(0), stopKey: nil)
+    defer { plain.close() }
+    plain.arrange(
+      region: region, screen: Self.screen, visible: Self.visible, display: 0x7E57_0006,
+      isFullScreen: false)
+    #expect(next.screenFrame == plain.screenFrame)
+    #expect(next.screenFrame.maxX != corner.x)
+  }
+
   /// 录音（2026-10-12 视觉对齐）：待录 → 录制右边线不动，条往左长出计时和电平——✕ 原地不动，■ 落在刚才 ● 的位置上；
   /// 之后出 / 收「没听到声音」同样只动左边
   @Test func readyGrowsLeftIntoRecording() throws {

@@ -110,8 +110,8 @@ extension AppDelegate {
       copyColor(hex)
       return nil
     // 截图调整时按 R / 点「录屏」切过去的（录屏第 2 批）：和 ⌥R 框完一样开录
-    case .record(let region):
-      beginRecording(region)
+    case .record(let region, let corner):
+      beginRecording(region, barCorner: corner)
       return nil
     case .scroll(let region):
       UserDefaults.standard.set(NSStringFromRect(region), forKey: Prefs.screenshotLastRegion)

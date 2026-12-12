@@ -19,7 +19,7 @@ extension AppDelegate {
       else { return nil }
       switch outcome {
       case .color(let hex): copyColor(hex)
-      case .record(let region): beginRecording(region)
+      case .record(let region, let corner): beginRecording(region, barCorner: corner)
       case .capture, .scroll: break
       }
       return nil
@@ -118,7 +118,8 @@ extension AppDelegate {
 
   /// 框选交回录屏选区（⌥R 的框选、截图里按 R 切过去的）：记成上次区域（和截图共用）、收走压在选区上的常驻缩略图
   /// （同长截图；钉图照常录进去）、开录（先倒数）
-  func beginRecording(_ region: CGRect) {
+  /// barCorner：拖过的录制条的右下角（全局坐标），录制 HUD 接在那里
+  func beginRecording(_ region: CGRect, barCorner: CGPoint? = nil) {
     // 截图里按 R 时已经问过（SelectionSession.recordingBlocker，停在截图里）；框选期间状态还可能变（系统睡眠停了录音、
     // 更新开始装），这里兜底
     guard !refusesRecording(.screen) else { return }
@@ -139,7 +140,7 @@ extension AppDelegate {
     guard
       let recorder = ScreenRecorder(
         region: region, directory: ScreenshotOutput.saveDirectory, hotKeys: hotKeys,
-        island: island, live: liveCaptions?.hooks,
+        island: island, live: liveCaptions?.hooks, barCorner: barCorner,
         onFinish: { [weak self] in self?.recorded($0, .screen) })
     else {
       liveCaptions = nil

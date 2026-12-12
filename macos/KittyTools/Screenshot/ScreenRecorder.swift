@@ -383,6 +383,8 @@ final class ScreenRecorder: NSObject {
   /// ScreenCaptureKit 的 sourceRect（屏内、点、原点左上）；整屏时不设
   private let source: CGRect
   private let isFullScreen: Bool
+  /// 拖过的录制条的右下角（全局坐标）：录制 HUD 接在那里
+  private let barCorner: CGPoint?
   /// 被录的屏：编号、开录时的 frame 和每点像素（变了就停）
   private let displayID: CGDirectDisplayID
   private let screenFrame: CGRect
@@ -478,12 +480,14 @@ final class ScreenRecorder: NSObject {
   /// region：选区（点，AppKit 全局坐标）；directory：快速保存目录；defaults：录屏设置从这里读、「进行中」记在这里；
   /// hotKeys：倒数时临时注册 Esc；island：没有麦克风授权时的警告岛（只录声音时还有「正在存储录音…」）；audioOnly：给了就是
   /// 录音的只录声音模式（region 用 audioOnlyRegion，声音开关按它、不读录制条的偏好）；live：边录边转（转文字第 5 批）的
-  /// 口子，声音样本交给它、每段开始写和暂停时告诉它。选区不在任何屏上时 nil
+  /// 口子，声音样本交给它、每段开始写和暂停时告诉它；barCorner：拖过的录制条的右下角（全局坐标），录制 HUD 接在那里。
+  /// 选区不在任何屏上时 nil
   init?(
     region: CGRect, directory: URL, defaults: UserDefaults = .standard,
     hotKeys: HotKeyCenter? = nil, island: Island? = nil, audioOnly: Options? = nil,
-    live: LiveHooks? = nil, onFinish: @escaping (Result) -> Void
+    live: LiveHooks? = nil, barCorner: CGPoint? = nil, onFinish: @escaping (Result) -> Void
   ) {
+    self.barCorner = barCorner
     let screens = NSScreen.screens
     guard let (index, _) = RegionSelector.placement(of: region, in: screens.map(\.frame)),
       let displayID = screens[index].displayID
@@ -1070,7 +1074,7 @@ final class ScreenRecorder: NSObject {
       systemAudio: options.systemAudio, microphone: options.microphone, gif: options.gif)
     hud.onClick = { [weak self] in self?.clicked($0) }
     if let screen = NSScreen.screens.first(where: { $0.displayID == displayID }) {
-      hud.present(region: region, on: screen, isFullScreen: isFullScreen)
+      hud.present(region: region, on: screen, isFullScreen: isFullScreen, barCorner: barCorner)
     }
     self.hud = hud
   }

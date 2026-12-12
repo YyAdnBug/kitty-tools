@@ -243,12 +243,13 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
 
   // MARK: 出现 / 消失
 
-  /// 摆好位置、settle 淡入（录制条随遮罩收起了，HUD 在它原来的位置接上）；录音（整屏的摆法：底部居中）从底边长出来
-  func present(region: CGRect, on screen: NSScreen, isFullScreen: Bool) {
+  /// 摆好位置、settle 淡入（录制条随遮罩收起了，HUD 在它原来的位置接上；barCorner 是拖过的录制条的右下角）；
+  /// 录音（整屏的摆法：底部居中）从底边长出来
+  func present(region: CGRect, on screen: NSScreen, isFullScreen: Bool, barCorner: CGPoint? = nil) {
     arrange(
       region: region, screen: screen.frame, visible: screen.visibleFrame,
       display: screen.displayID, isFullScreen: isFullScreen,
-      alignRight: Prefs.toolbarAlignsRight(defaults))
+      alignRight: Prefs.toolbarAlignsRight(defaults), barCorner: barCorner)
     panel.orderFrontRegardless()
     // 录音没有录制条可接：同录制条的长出（pop bounce 0.18、rise −8、scale 0.94），减弱动态效果时只淡入
     if medium == .audio { return grow(true, from: .bottom) }
@@ -260,17 +261,19 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
     layer.add(fade, forKey: "appear")
   }
 
-  /// 只摆位置、不显示（present 的前半；单测直接调它：HUD 的窗口只建不显示）。alignRight 同录制条（设置 › 截图「工具栏位置」）
+  /// 只摆位置、不显示（present 的前半；单测直接调它：HUD 的窗口只建不显示）。alignRight 同录制条（设置 › 截图「工具栏位置」）；
+  /// barCorner：这一次拖过的录制条的右下角——接在它那里，压过这块屏记着的拖到的位置（不记成这块屏的位置：录制条拖开只管
+  /// 那一个选区）
   func arrange(
     region: CGRect, screen: CGRect, visible: CGRect, display: CGDirectDisplayID?,
-    isFullScreen: Bool, alignRight: Bool = false
+    isFullScreen: Bool, alignRight: Bool = false, barCorner: CGPoint? = nil
   ) {
     self.display = display
     self.visible = visible
     let origin = Self.origin(
       size: frame.size, region: region, screen: screen, visible: visible,
       isFullScreen: isFullScreen,
-      dragged: display.flatMap { Self.dragged[Spot(display: $0, medium: medium)] },
+      dragged: barCorner ?? display.flatMap { Self.dragged[Spot(display: $0, medium: medium)] },
       alignRight: alignRight, trailing: trailing)
     place(CGRect(origin: origin, size: frame.size))
   }

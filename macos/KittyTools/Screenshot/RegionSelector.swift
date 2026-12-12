@@ -50,8 +50,9 @@ enum RegionSelector {
     case color(String)
     /// 长截图：只带选区（点，AppKit 全局坐标），不裁图（裁出的图会拖住整屏冻结帧直到长截图结束）
     case scroll(CGRect)
-    /// 录屏：只带选区（点，AppKit 全局坐标，同 scroll）；整屏 = 那块屏的 frame
-    case record(CGRect)
+    /// 录屏：只带选区（点，AppKit 全局坐标，同 scroll）；整屏 = 那块屏的 frame。barCorner：拖过的录制条的右下角
+    /// （全局坐标），录制 HUD 接在那里；没拖过 nil
+    case record(CGRect, barCorner: CGPoint? = nil)
   }
 
   /// 截图翻译 / 识字：在冻结帧上框选，松手返回裁好的图和选区（截图翻译的浮窗「盖回原图」要钉回原处）；取消返回 nil。
