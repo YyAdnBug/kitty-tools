@@ -85,6 +85,8 @@ import os
   /// 收起图标的面板（用时建、收起后放掉）
   @ObservationIgnored private lazy var panel = TransientPanel { [unowned self] in makePanel() }
   @ObservationIgnored private let panelModel = MenuBarPanelModel()
+  /// 面板里左键点开时哪个 App 认哪种办法（按 / 真点，pressOrClick 记的；只在这次运行里）
+  @ObservationIgnored private var pressMethods: [String: MenuBarSections.PressMethod] = [:]
   /// 从面板点开、临时放出来的 App（27：菜单关了再收回去）
   @ObservationIgnored private var revealing: Set<String> = []
   /// 面板刚被收起的时刻：点小箭头时按下那一下先被当成点了外面收起面板、松开时又来开（27 上系统不把这一下交给我们），
@@ -997,16 +999,21 @@ import os
         revealing.insert(item.bundleID)
         apply()
         revealed = true
-        // 等它真的画出来再按（按一个没画出来的图标会把系统菜单栏卡住），最多 1 秒；等不到就不按
+        // 等它真的画出来、位置停了再按（按一个没画出来的图标会把系统菜单栏卡住；刚放回来时邻居还在挪），最多 1 秒；
+        // 画出来了却一直在挪的，到点照样按，一直没画出来的不按
         var drawn = false
+        var last: [CGRect] = []
         // 系统开关方式要等系统把图标重新放回去：多等一会儿
         for _ in 0..<(usesSystemSwitch ? 40 : 20) {
           try? await Task.sleep(for: .milliseconds(50))
-          if await drawnItems().contains(where: { $0.pid == pid }) {
+          let frames = await drawnItems().filter { $0.pid == pid }.map(\.frame)
+          if MenuBarSections.settled(last, frames) {
             drawn = true
             break
           }
+          last = frames
         }
+        if !drawn, !last.isEmpty { drawn = true }
         guard drawn, isRunning else {
           revealing.remove(item.bundleID)
           if isRunning {
@@ -1029,7 +1036,10 @@ import os
         }
       }
       guard isRunning else { return }
-      let pressed = MenuBarItems.press(pid: pid, index: item.index, showMenu: showMenu)
+      let pressed =
+        showMenu
+        ? MenuBarItems.press(pid: pid, index: item.index, showMenu: true)
+        : await pressOrClick(item, pid: pid)
       if revealed { collapseWhenIdle(after: 1) }
       guard pressed else {
         Log.menuBar.error("menubar-tidy: 按不到图标")
@@ -1039,6 +1049,41 @@ import os
       guard !showMenu else { return }
       await afterPress(item, pid: pid, path: path)
     }
+  }
+
+  /// 左键点开一个图标（照 Thaw）：没记过的先用辅助功能按（不挪指针），看它开没开出新窗口（菜单、弹出框、窗口），没开出来
+  /// 再真点一下；哪一种开得出来按 App 记住，下次直接用。按过有用的这次没看到反应也不补点（MenuBarSections.pressPlan）。
+  /// 交回送没送到。ponytail: 一点就切换、没有菜单也没有窗口的图标，每次运行第一次从面板点开会切两下（按一下、再点一下）；
+  /// 记下的办法只在这次运行里，要少这一下就存进偏好
+  private func pressOrClick(_ item: MenuBarPanelModel.Item, pid: pid_t) async -> Bool {
+    var delivered = false
+    for method in MenuBarSections.pressPlan(learned: pressMethods[item.bundleID]) {
+      let before = MenuBarItems.windows(of: pid)
+      switch method {
+      case .press:
+        guard MenuBarItems.press(pid: pid, index: item.index, showMenu: false) else { continue }
+      case .click:
+        guard let frame = MenuBarItems.itemFrame(pid: pid, index: item.index) else { continue }
+        let drawn =
+          Self.usesDividers
+          ? MenuBarItems.statusWindows()
+          : await drawnItems().filter { $0.pid == pid }.map(\.frame)
+        guard isRunning, let point = MenuBarSections.clickPoint(item: frame, drawn: drawn) else {
+          continue
+        }
+        MenuBarItems.click(at: point)
+      }
+      delivered = true
+      // 菜单一般 0.1–0.3 s 开出来；有的 App 现建菜单慢，多等一点免得按开了又补点一下
+      for _ in 0..<8 {
+        try? await Task.sleep(for: .milliseconds(100))
+        if !MenuBarItems.windows(of: pid).subtracting(before).isEmpty {
+          pressMethods[item.bundleID] = method
+          return true
+        }
+      }
+    }
+    return delivered
   }
 
   /// 按下去之后：等菜单开出来（最多 1 秒），记下来、要按的那一项按下去
