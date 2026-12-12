@@ -107,8 +107,7 @@ Debug x64 整个解决方案 0 警告 0 错误；Release AOT x64 / ARM64 **零 t
 Release x64 测试档 `--ui-snapshots` 整套 375 张跑完、日志没有失败（AOT 下真能跑）。
 
 **单测**：1584 条全过。代码这边修的两条：设置搜索词「打开截图历史…」那一行照 mac 去掉超长的「打开或清空截图历史」（漏网检查专门不放过它）；
-强调色「跟随系统」的英文照 L10nTests（钉的是 mac 的 Multicolor）把块 6 复查写的 System 撤回。**这一条待用户定**：Windows 的「跟随系统」取的是 Windows 的强调色（mac 的 Multicolor 是各 App 用自己的色），
-审查方复查时有意写成 System；要改回 System 得同时改那条单测。
+强调色「跟随系统」的英文照 L10nTests（钉的是 mac 的 Multicolor）把块 6 复查写的 System 撤回。**用户 2026-12-12 定：保持 Multicolor**（照 mac；Windows 的「跟随系统」取的是 Windows 的强调色，审查方复查时写过 System，不用了）。
 单测本身写错、用户 2026-12-12 同意改的四条（`43e83271`）：晾衣绳 `RestSag` 对实测值的容差照 mac 的 `ropeSettlesIntoASag` 放到 10%（公式和 mac 一字不差，单测把实测值当成了公式值）；
 「免提」进不翻译白名单（认蓝牙麦克风的设备名，PLAN-v43 第 66 条）；主界面分节那条的假数据漏了块 2 加的 `pasteNext`；时区那条 Windows 补的一行算错日期（+1 小时后北京已是 12 月 8 日 00:30、和东京同一天）。
 `SettingsSyncTests`（Shared 136、C 组 26）、`Schema.CurrentVersion` 13 都对。
@@ -193,7 +192,7 @@ Release x64 测试档 `--ui-snapshots` 整套 375 张跑完、日志没有失败
   设置五次 / 钉图 / 设置窗 106.5 / 106.8 / 112.5、录屏两次后 116.8 / 117.1，每一项都在 0.5.0 +5 MB 以内；空闲 60 秒 CPU 16 ms（Raw Input 在听，量的时候桌面上有人在用键鼠）。
 - 打包：`build-release.ps1` 在 `1c9e36d1` 上打的（x64 解压后的 `--smoke` 过）：x64 发布 115.3 MB / 168 个文件、zip 51.4 MB、安装包 40.3 MB；ARM64 120.9 / 50.1 / 39.9 MB；
   更新清单带中英摘要；内置智谱 key 在 x64 的 exe 里。`--update-live=0.5.0`：退出码 0、ok、52 228 280 字节、sha256 对得上。**没发布、没打 tag。**
-- **待用户定**：英文强调色「跟随系统」叫 Multicolor（照 mac、`L10nTests` 钉着）还是 System（块 6 复查写的），见 HANDTEST 3293。
+- 英文强调色「跟随系统」：用户 2026-12-12 定保持 Multicolor（照 mac、`L10nTests` 钉着），HANDTEST 3293 改成照这个看。
 
 ### 主会话合并时留下的拿不准（照抄，核的时候看一眼）
 
