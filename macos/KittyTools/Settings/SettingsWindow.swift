@@ -757,9 +757,8 @@ struct SettingsRoot: View {
         }
         page(navigation.page)
       }
-      // 换页只淡入 0.12 s（设置焕新 A7）：随页换 id，新的一页从透明淡进来
-      .fadesIn()
-      .id(navigation.page)
+      // 换页只淡入 0.12 s（设置焕新 A7）。不随页换 id：换了身份工具栏每次重建「‹」，换一页多 25–40 ms（SettingsMotion）
+      .fadesIn(on: navigation.page)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
       .navigationTitle(navigation.page.title)
       // 插件的页上能点：回插件页（L1）；推进的详情页各自再声明一个

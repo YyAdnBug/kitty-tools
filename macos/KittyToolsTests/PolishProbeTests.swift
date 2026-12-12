@@ -16,6 +16,7 @@ import Testing
 // 场景：启动器（呼出、打字、↓）、剪贴板（5000 / 300 条：呼出、↑↓、只换透镜不滚动的 ↓↑、滚动、打字搜）、翻译浮窗（出结果、三张卡流式出字）、
 // 设置窗（每页第一次 / 第二次打开）。偏好用临时域，库在内存里，图片在临时目录。
 // 要看主线程忙在哪：另加 TEST_RUNNER_KITTY_POLISH_LOOP=clip-down / clip-swap / clip-search / clip-narrow / clip-scroll / launcher-type / settings /
+// settings-pair（两页来回切，默认通用 ↔ 快捷键，TEST_RUNNER_KITTY_POLISH_PAIR=clipboard,keyRemapping 换成别的两页）/
 // translate-wait（三张卡等结果）/ translate-stream（经协调器的流一轮接一轮），
 // 只把那一件来回做 10 秒，pid 写在 <目录>/pid，这时 `sample <pid> 7`。
 // 只量其中几块：TEST_RUNNER_KITTY_POLISH_ONLY=launcher,clip,translate,settings,files（逗号隔开）。files = 启动器文件搜索真查本机
@@ -1278,11 +1279,13 @@ struct PolishProbeTests {
     {
       return
     }
-    // settings-pair：通用 ↔ 快捷键来回切
+    // settings-pair：通用 ↔ 快捷键来回切（另加 TEST_RUNNER_KITTY_POLISH_PAIR 换成别的两页，见文件头）
+    let pair = (ProcessInfo.processInfo.environment["KITTY_POLISH_PAIR"] ?? "general,hotkeys")
+      .split(separator: ",").compactMap { SettingsPage(rawValue: String($0)) }
     if looping(
       "settings-pair",
       { index in
-        if index % 12 == 0 { navigation.page = index / 12 % 2 == 0 ? .general : .hotkeys }
+        if index % 12 == 0 { navigation.page = pair[index / 12 % pair.count] }
       })
     {
       return

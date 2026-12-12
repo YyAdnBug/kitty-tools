@@ -233,22 +233,26 @@ struct PreviewStage: View {
     -> some View
   {
     let panel = panel()
-    return GeometryReader { proxy in
-      let spot = PanelSpot.place(position, panel: size, in: proxy.size)
-      ZStack {
-        if let ghost = spot.ghost {
-          ThumbnailGhost().frame(width: size.width, height: size.height).position(ghost)
-        }
-        panel
-          .scaleEffect(step == 0 ? 0.94 : 1)
-          .opacity(step == 0 ? 0 : 1)
-          .position(spot.center)
-        if let cursor = spot.cursor {
-          StageCursor().position(x: cursor.x + 5, y: cursor.y + 7)
+    let spot = { @Sendable (stage: CGSize) in PanelSpot.place(position, panel: size, in: stage) }
+    // 有没有虚线、指针只看选项，不看舞台多大
+    let probe = spot(CGSize(width: 400, height: Self.height))
+    return StagePlace {
+      if probe.ghost != nil {
+        ThumbnailGhost().frame(width: size.width, height: size.height)
+          .stageSpot { spot($0).ghost ?? .zero }
+      }
+      panel
+        .scaleEffect(step == 0 ? 0.94 : 1)
+        .opacity(step == 0 ? 0 : 1)
+        .stageSpot { spot($0).center }
+      if probe.cursor != nil {
+        StageCursor().stageSpot {
+          let cursor = spot($0).cursor ?? .zero
+          return CGPoint(x: cursor.x + 5, y: cursor.y + 7)
         }
       }
-      .animation(Style.Motion.glide.animation(reduced: reduceMotion), value: position)
     }
+    .animation(Style.Motion.glide.animation(reduced: reduceMotion), value: position)
   }
 
   /// 截完图放哪：选区闪一下，截下来的那一张飞到右下角 / 挂上晾衣绳 / 从右下角滑走（只留一圈虚线）。
@@ -572,5 +576,39 @@ struct PreviewStage: View {
       id: "settings-preview-event", kind: .event, title: String(localized: "周会"),
       symbol: "calendar",
       trailing: .countdown(to: .now.addingTimeInterval(8 * 60)))
+  }
+}
+
+/// 舞台上的东西按舞台的大小摆：每一样带着自己的中心（`stageSpot`，按舞台大小算），排版时才拿到舞台的大小。
+/// 代替 GeometryReader + .position：GeometryReader 的内容读 proxy.size 时，SwiftUI 在更新视图那一步就要先把整个设置窗排一遍
+/// 拿到这块的大小，排版时再排一遍——换到有舞台的页多排两遍整页（剪贴板页每换过来一次多约 60 ms，2026-12-12 量的）。
+/// 每一样都按整块舞台的大小提议尺寸（同 .position）；位置变了跟着那次 transaction 的动画走
+struct StagePlace: Layout {
+  struct Spot: LayoutValueKey {
+    static let defaultValue: @Sendable (CGSize) -> CGPoint = {
+      CGPoint(x: $0.width / 2, y: $0.height / 2)
+    }
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    proposal.replacingUnspecifiedDimensions()
+  }
+
+  func placeSubviews(
+    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+  ) {
+    for subview in subviews {
+      let center = subview[Spot.self](bounds.size)
+      subview.place(
+        at: CGPoint(x: bounds.minX + center.x, y: bounds.minY + center.y), anchor: .center,
+        proposal: ProposedViewSize(bounds.size))
+    }
+  }
+}
+
+extension View {
+  /// 在舞台（StagePlace）上摆在哪：给舞台的大小、交回这一样的中心
+  func stageSpot(_ center: @escaping @Sendable (CGSize) -> CGPoint) -> some View {
+    layoutValue(key: StagePlace.Spot.self, value: center)
   }
 }
