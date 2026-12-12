@@ -4,7 +4,9 @@
 //   名单里那几个折在下面；「收起和展开」——新出现的图标归哪段、几秒收回、切 App 时收回、小箭头、麦克风摄像头；
 // 「出了问题」——一键还原（2026-12-10 用户：把插件改过的全部撤回，MenuBarTidy.restoreEverything）、打开 系统设置 › 菜单栏
 // （要永久不显示的去那里关，D17）；最后「关于这个插件」。行为在 MenuBarTidy/。
-// 15–26（第 2 批，两条分隔线）：没有按 App 的名单——第一组换成「怎么收起」一句（按住 ⌘ 拖到竖线左边）和被刘海挡住的图标；
+// 照 Ice（2026-12-12 用户「尽量保持和 ice 的操作一样」）：小箭头画在 Kitty 图标左边，Kitty 图标就是界线——27 上按住 ⌘ 把图标拖到
+// 它左边收起、右边常显（同名单里改）；「始终隐藏」默认关、在「收起和展开」里打开；悬停多久能调。
+// 15–26（第 2 批，分隔线）：没有按 App 的名单——第一组换成「怎么收起」一句（按住 ⌘ 拖到竖线左边）和被刘海挡住的图标；
 // 「新出现的图标」「麦克风、摄像头」不出（分隔线不藏系统的提示，图标归哪段看位置）。
 // 页头下面钉着一块演示（2026-12-11，MenuBarTidyDemo）：打开先演一遍（收起、点小箭头、开着的展开方式、麦克风），停在名单、
 // 「点小箭头」「展开后自动收回」「在菜单栏上显示小箭头」、麦克风和三种展开方式那几行上演那一段，改了演一遍。
@@ -23,6 +25,11 @@ struct MenuBarTidyTab: View {
   var drawsAdvanced = false
 
   private var usesDividers: Bool { legacy ?? MenuBarTidy.usesDividers }
+  /// 「始终隐藏」那一行的小字（先给一个不可选的值：三目直接写进可选参数只抽得到第一个分支，TRANSLATION.md）
+  private var alwaysHiddenSubtitle: LocalizedStringResource {
+    usesDividers
+      ? "竖线左边再多一条双线（‖），拖过它的 ⌥ 点才露出来" : "每个 App 多一档「始终隐藏」，⌥ 点小箭头才露出来"
+  }
   /// 设置窗重新当 key 时 +1：「权限」组重查、重新读一遍菜单栏
   @State private var accessChecks = 0
   @AppStorage(Prefs.menuBarTidyNewApps) private var newApps = MenuBarSections.NewApps.shown.rawValue
@@ -35,6 +42,8 @@ struct MenuBarTidyTab: View {
     .chevron.rawValue
   @AppStorage(Prefs.menuBarTidyGroups) private var groupsText = ""
   @AppStorage(Prefs.menuBarTidyHover) private var hover = false
+  @AppStorage(Prefs.menuBarTidyHoverDelay) private var hoverDelay = 0.4
+  @AppStorage(Prefs.menuBarTidyAlwaysHidden) private var alwaysHidden = false
   @AppStorage(Prefs.menuBarTidyClickEmpty) private var clickEmpty = false
   @AppStorage(Prefs.menuBarTidyScroll) private var scroll = false
   @AppStorage(Prefs.menuBarTidySystemRelease) private var systemRelease = true
@@ -102,7 +111,8 @@ struct MenuBarTidyTab: View {
       Section {
         if !usesDividers {
           SettingRow(
-            title: "新出现的图标", info: "第一次添加这个插件时菜单栏上已有的 App 一律常显；以后新出现的照这里放。选「问我」时刘海岛上问一句，没答之前算常显。"
+            title: "新出现的图标",
+            info: "第一次添加这个插件时，Kitty 图标左边的 App 收起、右边的常显；以后新出现的照这里放。选「问我」时刘海岛上问一句，没答之前算常显。"
           ) {
             Picker("新出现的图标", selection: $newApps) {
               Text("常显").tag(MenuBarSections.NewApps.shown.rawValue)
@@ -113,6 +123,14 @@ struct MenuBarTidyTab: View {
           .gated(by: .menuBarTidy)
           .settingsAnchor(.menuBarTidyNewApps)
         }
+        SettingRow(
+          title: "始终隐藏", subtitle: alwaysHiddenSubtitle,
+          info: "点小箭头只露出「收起」的，「始终隐藏」的照旧藏着；⌥ 点小箭头、按「显示全部菜单栏图标」才全部露出来。关着时始终隐藏的算收起。"
+        ) {
+          Toggle("始终隐藏", isOn: $alwaysHidden).toggleStyle(.switch)
+        }
+        .gated(by: .menuBarTidy)
+        .settingsAnchor(.menuBarTidyAlwaysHidden)
         SettingRow(
           title: "点小箭头", subtitle: "面板在菜单栏下面，不会被刘海挡住",
           info: "「有刘海时用面板」：小箭头在有刘海的屏上时打开面板，别的屏在菜单栏上露出来。⌥ 点小箭头一律在菜单栏上全部露出来。"
@@ -154,9 +172,11 @@ struct MenuBarTidyTab: View {
         }
         .gated(by: .menuBarTidy)
         .settingsAnchor(.menuBarTidyShowNewApps)
-        Toggle(isOn: $chevron) {
-          Text("在菜单栏上显示小箭头")
-          Text("关掉后用快捷键、主界面或菜单展开")
+        SettingRow(
+          title: "在 Kitty 图标左边显示小箭头", subtitle: "关掉后右键 Kitty 图标 › 菜单栏收纳，或用快捷键展开",
+          info: "小箭头和 Kitty 图标在同一格里，拖到哪都跟着；菜单栏上的 Kitty 图标藏着时也没有小箭头。"
+        ) {
+          Toggle("在 Kitty 图标左边显示小箭头", isOn: $chevron).toggleStyle(.switch)
         }
         .gated(by: .menuBarTidy)
         .demoHover(MenuBarTidyDemoScene.chevron)
@@ -176,7 +196,7 @@ struct MenuBarTidyTab: View {
         InfoHeader(
           "收起和展开",
           info:
-            "点菜单栏上的小箭头露出收起的图标，再点一下收起；⌥ 点连始终隐藏的一起露出来，右键是菜单。快捷键默认没设，到 设置 › 快捷键 里设。"
+            "点 Kitty 图标左边的小箭头露出收起的图标，再点一下收起；⌥ 点连始终隐藏的一起露出来，右键小箭头是它的菜单。按住 ⌘ 在菜单栏上拖图标时各段都会露出来。快捷键默认没设，到 设置 › 快捷键 里设。"
         )
       }
       revealSection
@@ -553,10 +573,25 @@ struct MenuBarTidyTab: View {
       .gated(by: .menuBarTidy)
       .demoHover(MenuBarTidyDemoScene.hover)
       .settingsAnchor(.menuBarTidyHover)
-      Toggle("点菜单栏空白处展开、收起", isOn: $clickEmpty)
-        .gated(by: .menuBarTidy)
-        .demoHover(MenuBarTidyDemoScene.clickEmpty)
-        .settingsAnchor(.menuBarTidyClickEmpty)
+      // 档位同 MenuBarSections.hoverChoices
+      Picker("悬停多久展开", selection: $hoverDelay) {
+        Text("0.2 秒").tag(0.2)
+        Text("0.4 秒").tag(0.4)
+        Text("0.7 秒").tag(0.7)
+        Text("1 秒").tag(1.0)
+        Text("1.5 秒").tag(1.5)
+      }
+      .disabled(!hover)
+      .gated(by: .menuBarTidy)
+      .demoHover(MenuBarTidyDemoScene.hover)
+      .settingsAnchor(.menuBarTidyHoverDelay)
+      Toggle(isOn: $clickEmpty) {
+        Text("点菜单栏空白处展开")
+        Text(alwaysHidden ? "露着时再点连始终隐藏的一起露，全露着再点收起" : "露着时再点一下收起")
+      }
+      .gated(by: .menuBarTidy)
+      .demoHover(MenuBarTidyDemoScene.clickEmpty)
+      .settingsAnchor(.menuBarTidyClickEmpty)
       Toggle(isOn: $scroll) {
         Text("在菜单栏上滚动")
         Text("往下拉展开，往上推收起")
@@ -592,13 +627,13 @@ struct MenuBarTidyTab: View {
         InfoHeader(
           "怎么收起",
           info:
-            "小箭头左边有一条竖线（|），再往左一条双线（‖）。收着时竖线撑开，把它左边的图标推出屏幕；点小箭头露出来，双线左边的照旧藏着，⌥ 点才全部露出来。图标在哪段系统按位置记着，重启后照样。"
+            "Kitty 图标左边画着小箭头，再往左一条竖线（|）。收着时竖线撑开，把它左边的图标推出屏幕；点小箭头露出来。打开「始终隐藏」后竖线左边再多一条双线（‖），双线左边的 ⌥ 点才露出来。图标在哪段系统按位置记着，重启后照样。"
         )
       } else {
         InfoHeader(
           "菜单栏上的图标",
           info:
-            "按 App 收：一个 App 有几个图标就一起收、一起出（系统只认 App）。名单按 App 记，不按位置，重启、换显示器后照样对得上。Wi‑Fi、电池、控制中心、时钟这些系统图标一直在；收着时系统还会连带藏起正在播放、专注模式的图标。"
+            "按住 ⌘ 把图标拖到 Kitty 图标左边就收起，拖到右边一直显示；也能在下面每个 App 一行里选。按 App 收：一个 App 有几个图标就一起收、一起出（系统只认 App），名单按 App 记，重启、换显示器后照样对得上。Wi‑Fi、电池、控制中心、时钟这些系统图标一直在；收着时系统还会连带藏起正在播放、专注模式的图标。"
         )
       }
     }
@@ -609,8 +644,8 @@ struct MenuBarTidyTab: View {
   /// 15–26：一句怎么拖，加上被刘海挡住的
   @ViewBuilder private var dividerRows: some View {
     VStack(alignment: .leading, spacing: 2) {
-      Text("按住 ⌘ 把要收起的图标拖到小箭头左边的竖线（|）左边")
-      Text("再往左拖过双线（‖）就是始终隐藏；拖回小箭头右边就一直显示")
+      Text("按住 ⌘ 把要收起的图标拖到 Kitty 图标左边那条竖线（|）的左边")
+      Text(alwaysHidden ? "再往左拖过双线（‖）就是始终隐藏；拖回竖线右边就一直显示" : "拖回竖线右边就一直显示")
         .font(.subheadline).foregroundStyle(.secondary)
     }
     .demoHover(MenuBarTidyDemoScene.collapse)
@@ -639,6 +674,12 @@ struct MenuBarTidyTab: View {
 
   /// 27：在菜单栏上有图标的 App 一行一个
   @ViewBuilder private var appRows: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text("按住 ⌘ 把图标拖到 Kitty 图标左边就收起")
+      Text("拖到右边一直显示；拖的时候收起的图标都会露出来")
+        .font(.subheadline).foregroundStyle(.secondary)
+    }
+    .demoHover(MenuBarTidyDemoScene.collapse)
     if tidy.apps.isEmpty {
       Text(tidy.isScanning ? "正在读菜单栏…" : "还没读到菜单栏上的图标")
         .foregroundStyle(.secondary)
@@ -689,7 +730,9 @@ struct MenuBarTidyTab: View {
     Picker(selection: binding(for: bundle)) {
       Text("常显").tag(MenuBarSections.Section.shown)
       Text(plain: Self.hiddenTitle).tag(MenuBarSections.Section.hidden)
-      Text("始终隐藏").tag(MenuBarSections.Section.alwaysHidden)
+      if alwaysHidden || tidy.sections[bundle] == .alwaysHidden {
+        Text("始终隐藏").tag(MenuBarSections.Section.alwaysHidden)
+      }
     } label: {
       Text(verbatim: name)
     }

@@ -82,6 +82,81 @@ struct MenuBarSectionsTests {
     #expect(MenuBarSections.toggled(.expandedAll, all: true) == .collapsed)
   }
 
+  /// 照 Ice（2026-12-12）：点空白处露着再点，开着「始终隐藏」时连它一起露、关着时收起；全露着再点收起
+  @Test func emptyClicksLikeIce() {
+    #expect(MenuBarSections.emptyClicked(.collapsed, always: false) == .expanded)
+    #expect(MenuBarSections.emptyClicked(.expanded, always: false) == .collapsed)
+    #expect(MenuBarSections.emptyClicked(.collapsed, always: true) == .expanded)
+    #expect(MenuBarSections.emptyClicked(.expanded, always: true) == .expandedAll)
+    #expect(MenuBarSections.emptyClicked(.expandedAll, always: true) == .collapsed)
+  }
+
+  /// 「始终隐藏」关着（默认）时名单里的始终隐藏算收起：点小箭头就露出来
+  @Test func alwaysHiddenOffCountsAsHidden() {
+    let map: [String: MenuBarSections.Section] = [
+      "a.b": .alwaysHidden, "c.d": .shown, "e.f": .hidden,
+    ]
+    #expect(MenuBarSections.effective(map, always: true) == map)
+    #expect(
+      MenuBarSections.effective(map, always: false) == [
+        "a.b": .hidden, "c.d": .shown, "e.f": .hidden,
+      ])
+    let plan = MenuBarSections.plan(
+      running: ["a.b", "c.d"], sections: MenuBarSections.effective(map, always: false),
+      state: .expanded, own: own)
+    #expect(plan == .none)
+  }
+
+  /// 第一次添加（27）：Kitty 图标（界线 x = 1000）左边的收起、右边的常显；一个 App 有图标在右边就常显；
+  /// 已经收起 / 始终隐藏的不动；输入法不收；读不到位置的不写
+  @Test func firstLayoutHidesLeftOfKitty() {
+    let left = CGRect(x: 900, y: 0, width: 30, height: 24)
+    let touching = CGRect(x: 970, y: 0, width: 30, height: 24)
+    let right = CGRect(x: 1100, y: 0, width: 30, height: 24)
+    let next = MenuBarSections.firstLayout(
+      [
+        ("com.tencent.xinWeChat", [left]), ("io.clash", [right]), ("two.icons", [left, right]),
+        ("next.to", [touching]), ("com.apple.TextInputMenuAgent", [left]), ("kept.always", [right]),
+        ("no.frames", []),
+      ],
+      boundary: 1000, existing: ["kept.always": .alwaysHidden])
+    #expect(
+      next == [
+        "com.tencent.xinWeChat": .hidden, "io.clash": .shown, "two.icons": .shown,
+        "next.to": .hidden, "kept.always": .alwaysHidden,
+      ])
+  }
+
+  /// 按住 ⌘ 拖完（27）：落到 Kitty 图标左边 = 收起（始终隐藏的不变），右边 = 常显；没变 nil
+  @Test func droppedAcrossKitty() {
+    let left = [CGRect(x: 900, y: 0, width: 30, height: 24)]
+    let right = [CGRect(x: 1100, y: 0, width: 30, height: 24)]
+    #expect(MenuBarSections.dropped(frames: left, boundary: 1000, current: .shown) == .hidden)
+    #expect(MenuBarSections.dropped(frames: left, boundary: 1000, current: .hidden) == nil)
+    #expect(MenuBarSections.dropped(frames: left, boundary: 1000, current: .alwaysHidden) == nil)
+    #expect(MenuBarSections.dropped(frames: right, boundary: 1000, current: .hidden) == .shown)
+    #expect(
+      MenuBarSections.dropped(frames: right, boundary: 1000, current: .alwaysHidden) == .shown)
+    #expect(MenuBarSections.dropped(frames: right, boundary: 1000, current: .shown) == nil)
+    #expect(MenuBarSections.dropped(frames: [], boundary: 1000, current: .shown) == nil)
+  }
+
+  /// 15–26：Kitty 图标的位置先用系统存的，没存过按此刻离屏幕右边多远算；都没有 nil。悬停的默认档在可选的档里
+  @Test func anchorPositionAndHoverDefault() {
+    #expect(MenuBarSections.anchorPosition(stored: 312, frame: nil, screenMaxX: 1710) == 312)
+    let frame = CGRect(x: 1200, y: 0, width: 38, height: 24)
+    #expect(MenuBarSections.anchorPosition(stored: nil, frame: frame, screenMaxX: 1710) == 472)
+    #expect(MenuBarSections.anchorPosition(stored: nil, frame: .zero, screenMaxX: 1710) == nil)
+    #expect(MenuBarSections.anchorPosition(stored: nil, frame: nil, screenMaxX: 1710) == nil)
+    Prefs.registerDefaults()
+    let registered = UserDefaults.standard.volatileDomain(forName: UserDefaults.registrationDomain)
+    #expect(
+      MenuBarSections.hoverChoices.contains(
+        registered[Prefs.menuBarTidyHoverDelay] as? Double ?? -1))
+    #expect(registered[Prefs.menuBarTidyAlwaysHidden] as? Bool == false)
+    #expect(registered[Prefs.menuBarTidyLaidOut] == nil)
+  }
+
   @Test func rivalsAndApplicationsFolder() {
     #expect(MenuBarSections.isRival("com.surteesstudios.Bartender-setapp"))
     #expect(MenuBarSections.isRival("com.stonerl.Thaw.beta"))

@@ -34,6 +34,31 @@ struct StatusItemTests {
     #expect(Set(color.representations.map(\.pixelsWide)) == [16, 32])
   }
 
+  /// 菜单栏收纳的小箭头画在猫左边、同一张图里（2026-12-12 照 Ice）：单色时整张是模板图、彩色时不是；宽 = 箭头一格 + 间隔 + 猫
+  @Test func arrowImageSitsLeftOfIcon() {
+    for style in StatusItem.IconStyle.allCases {
+      let image = StatusItem.arrowImage(icon: style.image, collapsed: true)
+      #expect(image.isTemplate == (style == .template))
+      #expect(
+        image.size.width == StatusItem.arrowWidth + StatusItem.arrowGap + style.image.size.width)
+      #expect(image.size.height >= style.image.size.height)
+    }
+  }
+
+  /// 点在哪算小箭头：图居中摆在按钮里，箭头那一格（连左边的留白、再多半个间隔）算箭头，往右是猫
+  @Test func arrowHitTest() {
+    let bounds = NSRect(x: 0, y: 0, width: 46, height: 24)
+    let width = StatusItem.arrowWidth + StatusItem.arrowGap + 22
+    let left = bounds.midX - width / 2
+    #expect(StatusItem.hitsArrow(x: 0, bounds: bounds, imageWidth: width))
+    #expect(
+      StatusItem.hitsArrow(x: left + StatusItem.arrowWidth, bounds: bounds, imageWidth: width))
+    #expect(
+      !StatusItem.hitsArrow(
+        x: left + StatusItem.arrowWidth + StatusItem.arrowGap, bounds: bounds, imageWidth: width))
+    #expect(!StatusItem.hitsArrow(x: bounds.maxX - 1, bounds: bounds, imageWidth: width))
+  }
+
   /// 彩色小图（菜单栏 16 pt、设置侧栏「关于」那一行 20 pt）是平面 App 图标的主体：四角透明（画布留白没带进来），一圈边上
   /// 没有烘焙阴影的黑；左边中间是粉底，下半中间是奶油色卡片，上半中间是黑猫（不是 16 / 32 px 那两张手调简化版：那两张四周
   /// 还有留白）。读的是 brand-icons.swift 出的资源 ColorIcon16 / 20，不是 NSApp.applicationIconImage——26 起那张跟着系统的

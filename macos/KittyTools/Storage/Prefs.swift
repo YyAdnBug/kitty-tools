@@ -596,6 +596,12 @@ enum Prefs {
   /// 面板里左键点开时每个 App 认哪种办法（{bundle id: "press" / "click"}，MenuBarSections.decodePressMethods）：
   /// 这台 Mac 上试出来的，不注册默认值（不导出、不同步）
   nonisolated static let menuBarTidyPressMethods = "menuBarTidyPressMethods"
+  /// 照 Ice（2026-12-12 用户「尽量保持和 ice 的操作一样」）：「始终隐藏」那一段开不开（默认关，Ice 0.11.3 起新用户默认关；关着时
+  /// 名单里的始终隐藏算收起，15–26 不建双线；跟着导出，同名单留在本机）、悬停多久展开（秒，MenuBarSections.hoverChoices，默认 0.4）
+  nonisolated static let menuBarTidyAlwaysHidden = "menuBarTidyAlwaysHidden"
+  nonisolated static let menuBarTidyHoverDelay = "menuBarTidyHoverDelay"
+  /// 第一次添加时摆过了：15–26 把竖线摆到 Kitty 图标紧左边、27 把 Kitty 左边的 App 记成收起（各只做一次）。这台 Mac 自己的，不注册默认值
+  nonisolated static let menuBarTidyLaidOut = "menuBarTidyLaidOut"
   /// 设置 › 刘海岛「列出收起的菜单栏图标」（菜单栏收纳插件添加了才有那一排，默认开；跟着导出、同步）
   nonisolated static let islandMenuBarIcons = "islandMenuBarIcons"
   /// 键位映射插件（PR #43）：每把键盘的规则（KeyRemapping.Profile 数组的 JSON，键盘按「厂商:产品:连接方式:序列号」认）。
@@ -909,6 +915,8 @@ enum Prefs {
       menuBarTidySensitive: [String](),
       menuBarTidyPresentAuto: true,
       menuBarTidyShowNewApps: true,
+      menuBarTidyAlwaysHidden: false,
+      menuBarTidyHoverDelay: 0.4,
       trackpadGestureBindings: TrackpadGestureBindings.defaultText,
       clipboardSnippetExpand: true,
       clipboardSnippetExcluded: ClipboardFilter.defaultExcluded,

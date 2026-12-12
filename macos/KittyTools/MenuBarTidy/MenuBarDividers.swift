@@ -1,9 +1,9 @@
-// 菜单栏收纳在 macOS 15–26 上的收起办法（PLAN §10「菜单栏收纳」D3）：小箭头左边两条分隔线。
-// - 「收起」那条（|）收着时撑到几千点宽，把它左边的图标全推出屏幕；「始终隐藏」那条（‖）在更左边，展开时它撑开、只藏它左边的。
-//   用户自己按住 ⌘ 把图标拖到哪段就在哪段（系统按 autosaveName 记位置），我们只管两条线多宽。
+// 菜单栏收纳在 macOS 15–26 上的收起办法（PLAN §10「菜单栏收纳」D3）：Kitty 图标（左边画着小箭头）左边的分隔线。
+// - 「收起」那条（|）收着时撑到几千点宽，把它左边的图标全推出屏幕；「始终隐藏」那条（‖）在更左边、要在设置里打开才有（照 Ice
+//   默认关），展开时它撑开、只藏它左边的。用户自己按住 ⌘ 把图标拖到哪段就在哪段（系统按 autosaveName 记位置），我们只管线多宽。
+// - 第一次添加时竖线摆到 Kitty 图标紧左边（MenuBarTidy.installDividers 建之前写好系统记位置的那个键；照 Ice 它的图标和「隐藏」线挨着）。
 // - 公开接口、不要授权，10.13 用到 26 没坏过（Hidden Bar、Ice、Dozer 同一招，宽度照 Hidden Bar：屏宽两倍、500–10,000 点）。
 //   27 上撑宽的图标会被系统整个踢出菜单栏（27.0.1 实测 600 点的都不出现），27 用白名单（MenuBarAllowList）。
-// - 新建的状态栏项排在最左：小箭头先建、两条线后建，第一次添加时线在所有图标左边、什么都不藏。
 // - 这台开发机是 27，这条路只能靠单测和 15 / 26 的真机手测（HANDTEST 菜单栏收纳第 2 批）。
 
 import AppKit
@@ -17,11 +17,21 @@ import AppKit
   var clicked: () -> Void = {}
 
   var isInstalled: Bool { hidden != nil }
+  var hasAlways: Bool { always != nil }
 
-  func install() {
-    guard hidden == nil else { return }
-    hidden = make(autosave: "kitty.menuBarTidy.hidden", lines: 1)
-    always = make(autosave: "kitty.menuBarTidy.alwaysHidden", lines: 2)
+  /// 系统按这两个名字记两条线的位置
+  static let hiddenName = "kitty.menuBarTidy.hidden"
+  static let alwaysName = "kitty.menuBarTidy.alwaysHidden"
+
+  /// 建缺的线；双线跟着「始终隐藏」开关建 / 拿掉（竖线不动：拿掉再建会丢掉用户拖过的位置）
+  func install(always alwaysOn: Bool) {
+    if hidden == nil { hidden = make(autosave: Self.hiddenName, lines: 1) }
+    if alwaysOn, always == nil { always = make(autosave: Self.alwaysName, lines: 2) }
+    if !alwaysOn, let item = always {
+      NSStatusBar.system.removeStatusItem(item)
+      always = nil
+    }
+    applied = nil
   }
 
   func remove() {
@@ -44,10 +54,10 @@ import AppKit
   /// 一个图标（辅助功能的坐标，x 和屏幕坐标同一根轴）在哪段：在 ‖ 左边 = 始终隐藏，在 | 左边 = 收起，别的 = 常显。
   /// 量不到线在哪（线没建、在别的屏上）nil
   func section(of frame: CGRect?) -> MenuBarSections.Section? {
-    guard let frame, let hiddenLine = hidden?.button?.window?.frame,
-      let alwaysLine = always?.button?.window?.frame
-    else { return nil }
-    if frame.maxX <= alwaysLine.minX + 1 { return .alwaysHidden }
+    guard let frame, let hiddenLine = hidden?.button?.window?.frame else { return nil }
+    if let alwaysLine = always?.button?.window?.frame, frame.maxX <= alwaysLine.minX + 1 {
+      return .alwaysHidden
+    }
     if frame.maxX <= hiddenLine.minX + 1 { return .hidden }
     return .shown
   }

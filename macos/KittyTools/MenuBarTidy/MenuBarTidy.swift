@@ -8,6 +8,10 @@
 // - 收不起的三种情况（block）：这台系统没有这套接口、Kitty 不在「应用程序」文件夹里（系统不认它的放行，会把它自己的图标和小箭头
 //   一起藏掉，D4）、另一个收纳工具在跑（两边互相顶掉，D17）。这时一律展开着，点小箭头在岛上说为什么。
 // - 停（插件移除、退出）= 撤掉白名单、拿掉小箭头。崩溃时系统 1.5 s 内自己收回（27.0.1 实测）。
+// - 照 Ice（2026-12-12 用户「尽量保持和 ice 的操作一样」）：小箭头画在 Kitty 自己的图标左边、同一格里（StatusItem.arrow；27 上新建的
+//   状态栏项一律排在已有图标的最左，单独一项摆不到 Kitty 旁边、图标一多就被刘海挡住），Kitty 图标就是界线：15–26 第一次添加时竖线
+//   摆到它紧左边，27 第一次添加时它左边的 App 记成收起；按住 ⌘ 在菜单栏上按下先全部露出来，27 上拖过 Kitty 图标就换段；「始终隐藏」
+//   默认关；点空白处露着再点连始终隐藏一起露；悬停多久能调。
 
 import AppKit
 import os
@@ -33,6 +37,13 @@ import os
   @ObservationIgnored weak var island: Island?
   /// 小箭头右键菜单里的「设置…」（AppDelegate 接）
   @ObservationIgnored var openSettings: () -> Void = {}
+  /// Kitty 图标上的小箭头（AppDelegate 接到 StatusItem）：画哪个方向 / 不画、在屏幕上哪、从它下面弹菜单
+  @ObservationIgnored var setArrow: (StatusItem.Arrow?) -> Void = { _ in }
+  @ObservationIgnored var arrowFrame: () -> NSRect? = { nil }
+  @ObservationIgnored var popArrowMenu: (NSMenu) -> Void = { _ in }
+  /// Kitty 图标在屏幕上的位置（藏着时 nil）、系统给它记位置用的名字（15–26 读它的位置摆竖线）
+  @ObservationIgnored var kittyFrame: () -> NSRect? = { nil }
+  @ObservationIgnored var kittyAutosaveName: () -> String? = { nil }
 
   @ObservationIgnored private let defaults: UserDefaults
   @ObservationIgnored private var assertion: NSObject?
@@ -46,7 +57,9 @@ import os
   @ObservationIgnored private var generation = 0
   /// 开白名单时的系统菜单栏进程：它换了（重启过），白名单跟着没了，要重新开
   @ObservationIgnored private var agentPID: pid_t?
-  @ObservationIgnored private var chevron: NSStatusItem?
+  /// 按住 ⌘ 拖的那个 App（27：松手后看它落在 Kitty 图标哪边）
+  @ObservationIgnored private var dragged: String?
+  @ObservationIgnored private var dragTask: Task<Void, Never>?
   @ObservationIgnored private var rehide: Task<Void, Never>?
   @ObservationIgnored private var watch: Task<Void, Never>?
   @ObservationIgnored private var scanTask: Task<Void, Never>?
@@ -62,7 +75,6 @@ import os
   /// 这次运行里问过「收不收」的 App（不反复问）
   @ObservationIgnored private var asked: Set<String> = []
   @ObservationIgnored private var isApplyingPrefs = false
-  @ObservationIgnored private var isApplyingChevron = false
   @ObservationIgnored private(set) var isRunning = false
 
   /// 15–26 用两条分隔线（MenuBarDividers），27 起用白名单（MenuBarAllowList：27 上撑宽的分隔线会被系统踢出菜单栏）
@@ -80,6 +92,14 @@ import os
   var usesSystemSwitch: Bool {
     !Self.usesDividers && MenuBarSystemSwitch.isAvailable
       && defaults.string(forKey: Prefs.menuBarTidyEngine) == "systemSwitch"
+  }
+
+  /// 「始终隐藏」那一段开着（照 Ice 默认关）
+  var alwaysHiddenOn: Bool { defaults.bool(forKey: Prefs.menuBarTidyAlwaysHidden) }
+
+  /// 算放行、填面板用的名单：「始终隐藏」关着时名单里的始终隐藏算收起
+  private var effectiveSections: [String: MenuBarSections.Section] {
+    MenuBarSections.effective(sections, always: alwaysHiddenOn)
   }
 
   /// 15–26 的两条分隔线（27 上不建）
@@ -182,7 +202,12 @@ import os
     observe(NotificationCenter.default, UserDefaults.didChangeNotification) { [weak self] in
       self?.prefsChanged()
     }
-    // 小箭头先建、分隔线后建：新建的状态栏项排在最左，线在小箭头左边（15–26）
+    // 「始终隐藏」照 Ice 默认关；这台从测试包升上来、名单里已经有始终隐藏的，替他打开（不然那几个点小箭头就露出来了）
+    if defaults.object(forKey: Prefs.menuBarTidyAlwaysHidden) == nil,
+      sections.values.contains(.alwaysHidden)
+    {
+      defaults.set(true, forKey: Prefs.menuBarTidyAlwaysHidden)
+    }
     applyChevron()
     if Self.usesDividers {
       // 收着时撑开的那条线占着菜单栏左边一大片空白：点它只在开了「点菜单栏空白处展开、收起」时算（展开着时它是一条细线，照常点）
@@ -191,7 +216,7 @@ import os
         if state == .collapsed, !defaults.bool(forKey: Prefs.menuBarTidyClickEmpty) { return }
         toggle()
       }
-      dividers.install()
+      installDividers()
     }
     reveal.onExpand = { [weak self] in
       guard let self, isRunning, block == nil, state == .collapsed else { return }
@@ -203,13 +228,24 @@ import os
     }
     reveal.onToggle = { [weak self] in
       guard let self, isRunning, block == nil else { return }
-      move(to: state == .collapsed ? .expanded : .collapsed, announce: false)
+      move(to: MenuBarSections.emptyClicked(state, always: alwaysHiddenOn), announce: false)
     }
+    reveal.onCommandDown = { [weak self] point in self?.commandDragBegan(at: point) }
+    reveal.onCommandUp = { [weak self] in self?.commandDragEnded() }
     reveal.onSystemZone = { [weak self] inside in self?.systemZone(inside) }
     reveal.isCollapsed = { [weak self] in self?.state == .collapsed }
     configureReveal()
     apply()
     scan()
+    // 第一次添加：Kitty 的图标刚建好时可能还没摆上菜单栏、量不到位置，过一会儿再读一遍
+    if !defaults.bool(forKey: Prefs.menuBarTidyLaidOut) {
+      Task { [weak self] in
+        try? await Task.sleep(for: .seconds(3))
+        guard let self, isRunning else { return }
+        if Self.usesDividers, !defaults.bool(forKey: Prefs.menuBarTidyLaidOut) { installDividers() }
+        scan()
+      }
+    }
     watch = Task { [weak self] in
       var tick = 0
       while !Task.isCancelled {
@@ -250,8 +286,9 @@ import os
     switchedTo = nil
     wanted = .none
     needsRetry = false
-    if let chevron { NSStatusBar.system.removeStatusItem(chevron) }
-    chevron = nil
+    setArrow(nil)
+    dragTask?.cancel()
+    dragged = nil
     dividers.remove()
     panel.panel?.hide()
     revealing = []
@@ -420,7 +457,7 @@ import os
       let plan =
         block == nil
         ? MenuBarSections.plan(
-          running: running, sections: sections, state: state, own: ownBundle,
+          running: running, sections: effectiveSections, state: state, own: ownBundle,
           revealing: revealing.union(conditional).union(briefly.keys),
           hiding: isPresenting ? sensitive : [])
         : .none
@@ -443,7 +480,7 @@ import os
       : suspended
         ? presentingOnly
         : MenuBarSections.plan(
-          running: running, sections: sections, state: state, own: ownBundle,
+          running: running, sections: effectiveSections, state: state, own: ownBundle,
           revealing: revealing.union(conditional).union(briefly.keys),
           hiding: isPresenting ? sensitive : [])
     // 要藏东西了、指针却已经停在系统图标那一段上（停在时钟上时用滚动 / 快捷键收起、插件刚开）：先放开，离开了再收（D5）
@@ -679,7 +716,7 @@ import os
     if let left { return Self.announceStillOff(left, island: island) }
     let detail: LocalizedStringResource =
       Self.usesDividers
-      ? "要一直露着，按住 ⌘ 把图标拖回小箭头右边" : "菜单栏上的图标全部露出来了"
+      ? "要一直露着，按住 ⌘ 把图标拖到竖线（|）右边" : "菜单栏上的图标全部露出来了"
     island?.show(
       spacingChanged ? "都还原了，图标间距要各 App 重新打开才变回去" : "都还原了", detail: detail,
       tone: .success, symbol: Self.symbol)
@@ -712,6 +749,10 @@ import os
     evaluate()
     configureReveal()
     applyChevron()
+    // 15–26：「始终隐藏」开关换了，双线跟着建 / 拿掉
+    if Self.usesDividers, dividers.isInstalled, dividers.hasAlways != alwaysHiddenOn {
+      installDividers()
+    }
     apply()
   }
 
@@ -730,17 +771,22 @@ import os
       (defaults.stringArray(forKey: Prefs.menuBarTidySensitive) ?? []).joined(separator: ","),
       "\(defaults.bool(forKey: Prefs.menuBarTidyPresentAuto))",
       defaults.string(forKey: Prefs.menuBarTidyEngine) ?? "",
+      "\(alwaysHiddenOn)",
+      "\(defaults.double(forKey: Prefs.menuBarTidyHoverDelay))",
     ]
   }
 
   /// 按开关挂上 / 拿掉展开方式的监听；系统图标那一段只在 27 的白名单方式下看（15–26 的分隔线不藏系统图标）
   private func configureReveal() {
+    let delay = min(3, max(0.1, defaults.double(forKey: Prefs.menuBarTidyHoverDelay)))
+    reveal.hoverDelay = .milliseconds(Int(delay * 1000))
     reveal.configure(
       hover: defaults.bool(forKey: Prefs.menuBarTidyHover),
       click: defaults.bool(forKey: Prefs.menuBarTidyClickEmpty),
       scroll: defaults.bool(forKey: Prefs.menuBarTidyScroll),
       systemZone: !Self.usesDividers && !usesSystemSwitch
-        && defaults.bool(forKey: Prefs.menuBarTidySystemRelease))
+        && defaults.bool(forKey: Prefs.menuBarTidySystemRelease),
+      commandDrag: true)
   }
 
   /// D5：指针进了系统图标那一段、白名单正收着——先放开（收起的图标露一下，时钟、电池、Wi‑Fi 点得动）；出来了、系统的面板
@@ -789,12 +835,111 @@ import os
       guard let self, !Task.isCancelled else { return }
       isScanning = false
       apps = found
-      place(found, firstScan: sections.isEmpty)
+      // 第一次添加、Kitty 的图标还量不到位置：先不往名单里写（不然一律记成常显，就再也不会照位置收起了）
+      if layOutFirstTime(found) { place(found, firstScan: sections.isEmpty) }
       // 面板开着：照新读到的再填一次
       if let open = panel.panel, open.isVisible {
         fillPanel()
         open.setContentHeight(panelHeight())
       }
+    }
+  }
+
+  /// 第一次添加（27，照 Ice）：Kitty 图标左边的 App 记成收起、右边的常显，菜单栏当场变短，小箭头一定看得见。只做一次
+  /// （Prefs.menuBarTidyLaidOut），只在名单还空着时做（测试包里已经排好的不动）；Kitty 的图标藏着时不量、照旧一律常显。
+  /// Kitty 的图标刚建好、量不到位置时返回 false：这一次先不写名单，下一次再来
+  private func layOutFirstTime(_ found: [MenuBarItems.App]) -> Bool {
+    guard !Self.usesDividers, !defaults.bool(forKey: Prefs.menuBarTidyLaidOut), !found.isEmpty
+    else { return true }
+    guard sections.isEmpty, defaults.bool(forKey: Prefs.statusItemVisible) else {
+      defaults.set(true, forKey: Prefs.menuBarTidyLaidOut)
+      return true
+    }
+    guard let kitty = kittyFrame(), kitty.width > 0, kitty.minX > 0 else { return false }
+    defaults.set(true, forKey: Prefs.menuBarTidyLaidOut)
+    let next = MenuBarSections.firstLayout(
+      found.map { ($0.bundleID, $0.frames) }, boundary: kitty.minX, existing: sections)
+    if next != sections { save(next) }
+    return true
+  }
+
+  /// 15–26：建分隔线。第一次（Prefs.menuBarTidyLaidOut）把竖线摆到 Kitty 图标紧左边（照 Ice：它的图标和「隐藏」线挨着），
+  /// 双线（「始终隐藏」开着才建）摆到竖线紧左边。位置是系统记的（本 App 偏好里的 NSStatusItem Preferred Position，离屏幕右边多远，
+  /// 越大越靠左），建之前写好；之后用户 ⌘ 拖到哪就在哪。Kitty 的位置读不到（图标藏着、刚建好）时照旧建在最左、下次启动再摆
+  private func installDividers() {
+    let standard = UserDefaults.standard
+    let key = { (autosave: String) in "NSStatusItem Preferred Position \(autosave)" }
+    if !defaults.bool(forKey: Prefs.menuBarTidyLaidOut),
+      let kitty = MenuBarSections.anchorPosition(
+        stored: kittyAutosaveName().flatMap { standard.object(forKey: key($0)) as? Double },
+        frame: kittyFrame(),
+        screenMaxX: kittyFrame().flatMap { frame in
+          NSScreen.screens.first { $0.frame.intersects(frame) }?.frame.maxX
+        } ?? 0)
+    {
+      // 已经建过的（测试包里排在最左的）拿掉重摆
+      defaults.set(true, forKey: Prefs.menuBarTidyLaidOut)
+      dividers.remove()
+      standard.set(kitty + 1, forKey: key(MenuBarDividers.hiddenName))
+      standard.set(kitty + 2, forKey: key(MenuBarDividers.alwaysName))
+    } else if alwaysHiddenOn, !dividers.hasAlways,
+      standard.object(forKey: key(MenuBarDividers.alwaysName)) == nil,
+      let hidden = standard.object(forKey: key(MenuBarDividers.hiddenName)) as? Double
+    {
+      // 后来才打开「始终隐藏」：双线摆到竖线紧左边
+      standard.set(hidden + 1, forKey: key(MenuBarDividers.alwaysName))
+    }
+    dividers.install(always: alwaysHiddenOn)
+    dividers.apply(block == nil ? state : .expandedAll)
+  }
+
+  /// 按住 ⌘ 在菜单栏上按下（照 Ice：⌘ 拖的时候各段都露出来）：先记下按在哪个 App 的图标上（27：松手后看它落在 Kitty 图标哪边），
+  /// 再全部露出来。点在空白处、自己的图标上也露（Ice 一样）
+  private func commandDragBegan(at point: CGPoint) {
+    guard isRunning, block == nil else { return }
+    dragTask?.cancel()
+    dragTask = Task { [weak self] in
+      guard let self else { return }
+      if !Self.usesDividers {
+        let hit = await drawnItems().first { !$0.system && $0.frame.contains(point) }
+        guard !Task.isCancelled else { return }
+        dragged = hit.flatMap { NSRunningApplication(processIdentifier: $0.pid)?.bundleIdentifier }
+          .flatMap { $0 == ownBundle ? nil : $0 }
+      }
+      if state != .expandedAll { move(to: .expandedAll, announce: false) }
+    }
+  }
+
+  /// 松手：27 上那个 App 的图标落在 Kitty 图标左边 = 收起、右边 = 常显（同设置里改，岛上说一声）；15–26 图标归哪段看位置，重读一遍
+  private func commandDragEnded() {
+    guard isRunning else { return }
+    let began = dragTask
+    Task { [weak self] in
+      await began?.value
+      // 等系统菜单栏放好
+      try? await Task.sleep(for: .milliseconds(500))
+      guard let self, isRunning else { return }
+      if Self.usesDividers { return scan() }
+      guard let bundle = dragged else { return }
+      dragged = nil
+      guard let kitty = kittyFrame(), kitty.width > 0,
+        let pid = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first?
+          .processIdentifier
+      else { return }
+      let frames = await drawnItems().filter { $0.pid == pid }.map(\.frame)
+      guard isRunning,
+        let next = MenuBarSections.dropped(
+          frames: frames, boundary: kitty.minX,
+          current: MenuBarSections.section(of: bundle, in: sections))
+      else { return }
+      setSection(next, for: bundle)
+      let name = apps.first { $0.bundleID == bundle }.map(MenuBarTidyTab.displayName) ?? bundle
+      // 先给不可选的值：三目直接写进可选参数只抽得到第一个分支（TRANSLATION.md）
+      let detail: LocalizedStringResource =
+        next == .shown ? "拖到 Kitty 图标左边就收起" : "点 Kitty 图标左边的小箭头露出来；拖回右边一直显示"
+      island?.show(
+        next == .shown ? "「\(name)」一直显示" : "「\(name)」收起来了", detail: detail, tone: .info,
+        symbol: Self.symbol)
     }
   }
 
@@ -809,7 +954,10 @@ import os
       apps = (apps.filter { $0.bundleID != bundle } + found).sorted {
         $0.name.localizedStandardCompare($1.name) == .orderedAscending
       }
-      place(found, firstScan: sections.isEmpty)
+      // 第一次添加还没照位置排好（27）：等 scan 那一轮一起排
+      if Self.usesDividers || defaults.bool(forKey: Prefs.menuBarTidyLaidOut) {
+        place(found, firstScan: sections.isEmpty)
+      }
       revealBriefly(bundle, known: false, found: found)
     }
   }
@@ -928,7 +1076,8 @@ import os
         Self.usesDividers
         ? app.frames.map { dividers.section(of: $0) }
         : Array(
-          repeating: MenuBarSections.section(of: app.bundleID, in: sections), count: app.count)
+          repeating: MenuBarSections.section(of: app.bundleID, in: effectiveSections),
+          count: app.count)
       let name = MenuBarTidyTab.displayName(app)
       for (index, section) in sectionsOfIcons.enumerated() {
         let id = MenuBarSections.iconKey(app.bundleID, index)
@@ -1545,57 +1694,15 @@ import os
 
   static let symbol = "menubar.arrow.up.rectangle"
 
-  /// 按偏好放上 / 拿掉小箭头，换方向。防重入：建 / 拿掉状态栏项、设 autosaveName 时系统同步写自己的偏好键、发
-  /// didChangeNotification，回到 prefsChanged 又进来（Kitty 自己的图标 2026-09-29 就这样递归到栈溢出，StatusItem.applyPrefs）
+  /// 按偏好画上 / 拿掉 Kitty 图标上的小箭头，换方向（StatusItem 只在变了时重画）
   private func applyChevron() {
-    guard !isApplyingChevron else { return }
-    isApplyingChevron = true
-    defer { isApplyingChevron = false }
     let wants = isRunning && defaults.bool(forKey: Prefs.menuBarTidyChevron)
-    if !wants {
-      if let chevron { NSStatusBar.system.removeStatusItem(chevron) }
-      chevron = nil
-      return
-    }
-    if chevron == nil {
-      let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-      chevron = item
-      item.autosaveName = "kitty.menuBarTidy.chevron"
-      item.button?.target = self
-      item.button?.action = #selector(chevronClicked)
-      item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
-      item.button?.setAccessibilityCustomActions([
-        NSAccessibilityCustomAction(name: String(localized: "显示菜单")) { [weak self] in
-          self?.showChevronMenu()
-          return true
-        }
-      ])
-    }
-    guard let button = chevron?.button else { return }
-    let collapsed = state == .collapsed && block == nil
-    let config = NSImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
-    let image = NSImage(
-      systemSymbolName: collapsed ? "chevron.left" : "chevron.right",
-      accessibilityDescription: collapsed
-        ? String(localized: "显示收起的图标") : String(localized: "收起菜单栏图标"))?
-      .withSymbolConfiguration(config)
-    image?.isTemplate = true
-    button.image = image
-    button.toolTip =
-      collapsed
-      ? String(localized: "显示收起的图标（⌥ 点：连始终隐藏的一起）") : String(localized: "收起菜单栏图标")
+    setArrow(wants ? StatusItem.Arrow(collapsed: state == .collapsed && block == nil) : nil)
   }
 
-  @objc private func chevronClicked() {
-    let event = NSApp.currentEvent
-    if StatusItem.showsMenu(
-      type: event?.type, flags: event?.modifierFlags ?? [],
-      pressedButtons: NSEvent.pressedMouseButtons,
-      held: NSEvent.modifierFlags)
-    {
-      return showChevronMenu()
-    }
-    let option = (event?.modifierFlags ?? NSEvent.modifierFlags).contains(.option)
+  /// 点了 Kitty 图标上的小箭头（右键、⌃点由 StatusItem 交给 showArrowMenu）
+  func arrowClicked(option: Bool) {
+    guard isRunning else { return }
     if !option, clickShowsPanel() {
       if CACurrentMediaTime() - panelClosedAt < 0.4 { return }
       return togglePanel(below: chevronFrame())
@@ -1611,18 +1718,16 @@ import os
     case .bar: false
     case .panel: true
     case .auto:
-      (chevron?.button?.window?.screen ?? NSScreen.main).map { Island.notchRect(of: $0) != nil }
-        ?? false
+      (chevronFrame().flatMap { frame in NSScreen.screens.first { $0.frame.intersects(frame) } }
+        ?? NSScreen.main).map { Island.notchRect(of: $0) != nil } ?? false
     }
   }
 
-  private func chevronFrame() -> NSRect? {
-    guard let chevron, chevron.isVisible else { return nil }
-    return chevron.button?.window?.frame
-  }
+  private func chevronFrame() -> NSRect? { arrowFrame() }
 
-  private func showChevronMenu() {
-    guard let button = chevron?.button else { return }
+  /// 小箭头的右键菜单（从 Kitty 图标上的小箭头下面弹）
+  func showArrowMenu() {
+    guard isRunning else { return }
     let menu = NSMenu()
     menu.autoenablesItems = false
     func add(_ title: String, enabled: Bool = true, _ run: @escaping () -> Void) {
@@ -1674,8 +1779,7 @@ import os
     menu.addItem(.separator())
     add(String(localized: "一键还原…")) { [weak self] in self?.confirmRestore() }
     add(String(localized: "菜单栏收纳设置…")) { [weak self] in self?.openSettings() }
-    let below = button.isFlipped ? button.bounds.maxY + 5 : button.bounds.minY - 5
-    menu.popUp(positioning: nil, at: NSPoint(x: 0, y: below), in: button)
+    popArrowMenu(menu)
   }
 }
 

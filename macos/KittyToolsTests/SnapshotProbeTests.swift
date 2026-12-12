@@ -888,7 +888,7 @@ struct SnapshotProbeTests {
     // 菜单栏上的两种图标（浅色 / 深色菜单栏各一张，下面放大 5 倍）；彩色图的 @2x 位图另存原图
     for dark in [false, true] {
       try snapshot(
-        StatusIconProbe(), size: NSSize(width: 260, height: 124), dark: dark,
+        StatusIconProbe(), size: NSSize(width: 420, height: 124), dark: dark,
         to: "\(out)/status-icons\(dark ? "-dark" : "").png")
     }
     // 资源目录里的图不是位图表示：经 TIFF 转一遍，取 @2x 那张
@@ -8876,6 +8876,13 @@ private struct StatusIconProbe: View {
       HStack(spacing: 0) {
         ForEach(StatusItem.IconStyle.allCases) { style in
           Image(nsImage: style.image).frame(width: 24, height: 24)
+        }
+        // 菜单栏收纳开着：小箭头画在猫左边（收着 ‹、露着 ›）
+        ForEach(StatusItem.IconStyle.allCases) { style in
+          Image(nsImage: StatusItem.arrowImage(icon: style.image, collapsed: true))
+            .padding(.leading, 10)
+          Image(nsImage: StatusItem.arrowImage(icon: style.image, collapsed: false))
+            .padding(.leading, 10)
         }
         Text("9月29日 周二 10:24").font(.system(size: 13)).padding(.leading, 8)
       }

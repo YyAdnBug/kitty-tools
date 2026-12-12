@@ -44,6 +44,7 @@ import Foundation
     // （整串 JSON 按后改的赢会抹掉另一台没装的 App 的设置；在用哪套配置档跟着这台的屏幕，不能同步）：2026-12-10 第 6 批评审后没做
     Prefs.menuBarTidySections, Prefs.menuBarTidyGroups, Prefs.menuBarTidyConditions,
     Prefs.menuBarTidyProfiles, Prefs.menuBarTidyProfile, Prefs.menuBarTidySensitive,
+    Prefs.menuBarTidyAlwaysHidden,
     // 另走一类（StatusPresetSync）
     Prefs.statusScreenPresets,
     // 另走一类（ReminderSync）

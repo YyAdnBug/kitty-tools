@@ -231,6 +231,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case menuBarTidyClick = "menuBarTidy.click"
   case menuBarTidyPanelPlace = "menuBarTidy.panelPlace"
   case menuBarTidyHover = "menuBarTidy.hover"
+  case menuBarTidyHoverDelay = "menuBarTidy.hoverDelay"
+  case menuBarTidyAlwaysHidden = "menuBarTidy.alwaysHidden"
   case menuBarTidyClickEmpty = "menuBarTidy.clickEmpty"
   case menuBarTidyScroll = "menuBarTidy.scroll"
   case menuBarTidySystemRelease = "menuBarTidy.systemRelease"
@@ -1363,9 +1365,15 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         keys: [Prefs.menuBarTidyCollapseOnSwitch])
     case .menuBarTidyChevron:
       Self.row(
-        .menuBarTidy, "在菜单栏上显示小箭头",
-        LocalizedStringResource("search.menuBarTidy.chevron", defaultValue: "小箭头,箭头,分隔"),
+        .menuBarTidy, "在 Kitty 图标左边显示小箭头",
+        LocalizedStringResource(
+          "search.menuBarTidy.chevron", defaultValue: "小箭头,箭头,分隔,看不到小箭头,找不到箭头"),
         keys: [Prefs.menuBarTidyChevron])
+    case .menuBarTidyAlwaysHidden:
+      Self.row(
+        .menuBarTidy, "始终隐藏",
+        LocalizedStringResource("search.menuBarTidy.alwaysHidden", defaultValue: "始终隐藏,双线,⌥ 点,永远藏"),
+        keys: [Prefs.menuBarTidyAlwaysHidden])
     case .menuBarTidyCaptureExpands:
       Self.row(
         .menuBarTidy, "麦克风、摄像头开始用时展开",
@@ -1376,9 +1384,14 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .menuBarTidy, "悬停在菜单栏空白处时展开",
         LocalizedStringResource("search.menuBarTidy.hover", defaultValue: "悬停,鼠标停,空白处,自动展开"),
         keys: [Prefs.menuBarTidyHover])
+    case .menuBarTidyHoverDelay:
+      Self.row(
+        .menuBarTidy, "悬停多久展开",
+        LocalizedStringResource("search.menuBarTidy.hoverDelay", defaultValue: "悬停,延迟,多久,停多久"),
+        keys: [Prefs.menuBarTidyHoverDelay])
     case .menuBarTidyClickEmpty:
       Self.row(
-        .menuBarTidy, "点菜单栏空白处展开、收起",
+        .menuBarTidy, "点菜单栏空白处展开",
         LocalizedStringResource("search.menuBarTidy.clickEmpty", defaultValue: "点空白,点击空白处,菜单栏空白"),
         keys: [Prefs.menuBarTidyClickEmpty])
     case .menuBarTidyScroll:

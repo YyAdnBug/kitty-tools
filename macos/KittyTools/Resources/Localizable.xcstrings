@@ -2814,6 +2814,16 @@
     "/" : {
       "shouldTranslate" : false
     },
+    "0.2 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "0.2 seconds"
+          }
+        }
+      }
+    },
     "0.3 秒" : {
       "localizations" : {
         "en" : {
@@ -2824,12 +2834,32 @@
         }
       }
     },
+    "0.4 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "0.4 seconds"
+          }
+        }
+      }
+    },
     "0.6 秒" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "0.6 seconds"
+          }
+        }
+      }
+    },
+    "0.7 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "0.7 seconds"
           }
         }
       }
@@ -2903,6 +2933,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 second"
+          }
+        }
+      }
+    },
+    "1.5 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1.5 seconds"
           }
         }
       }
@@ -3450,6 +3490,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kitty Tools Settings %@.json"
+          }
+        }
+      }
+    },
+    "Kitty 图标左边画着小箭头，再往左一条竖线（|）。收着时竖线撑开，把它左边的图标推出屏幕；点小箭头露出来。打开「始终隐藏」后竖线左边再多一条双线（‖），双线左边的 ⌥ 点才露出来。图标在哪段系统按位置记着，重启后照样。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The arrow sits on the left of the Kitty icon, with a line (|) further left. While hidden, the line widens and pushes the icons left of it off the screen; click the arrow to show them. With Always Hidden on, a double line (‖) sits left of the line, and icons left of it only show when you ⌥-click. macOS remembers where each icon sits, so it holds after a restart."
           }
         }
       }
@@ -8679,6 +8729,23 @@
         }
       }
     },
+    "search.menuBarTidy.alwaysHidden" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always Hidden,Double Line,Option-Click,Never Show"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "始终隐藏,双线,⌥ 点,永远藏"
+          }
+        }
+      }
+    },
     "search.menuBarTidy.apps" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -8719,13 +8786,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Arrow,Chevron,Divider"
+            "value" : "Arrow,Chevron,Divider,Can’t See the Arrow,Arrow Missing"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "小箭头,箭头,分隔"
+            "value" : "小箭头,箭头,分隔,看不到小箭头,找不到箭头"
           }
         }
       }
@@ -8811,6 +8878,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "悬停,鼠标停,空白处,自动展开"
+          }
+        }
+      }
+    },
+    "search.menuBarTidy.hoverDelay" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hover,Delay,How Long,Wait"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "悬停,延迟,多久,停多久"
           }
         }
       }
@@ -11670,6 +11754,26 @@
         }
       }
     },
+    "‹ 显示收起的图标（⌥ 点：连始终隐藏的一起）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‹ Show hidden icons (⌥-click: include always hidden)"
+          }
+        }
+      }
+    },
+    "› 收起菜单栏图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "› Hide menu bar icons"
+          }
+        }
+      }
+    },
     "↩" : {
       "shouldTranslate" : false
     },
@@ -11951,6 +12055,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "「%1$@」%2$@"
+          }
+        }
+      }
+    },
+    "「%@」一直显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” stays shown"
           }
         }
       }
@@ -12255,6 +12369,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@” went back to the edge"
+          }
+        }
+      }
+    },
+    "「%@」收起来了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is hidden"
           }
         }
       }
@@ -16976,6 +17100,16 @@
         }
       }
     },
+    "关掉后右键 Kitty 图标 › 菜单栏收纳，或用快捷键展开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When off, right-click the Kitty icon › Menu Bar Tidy, or use the shortcut"
+          }
+        }
+      }
+    },
     "关掉后屏幕上不再提示，只能按住 Esc 两秒退出；键盘上没有 Esc 键的别关" : {
       "localizations" : {
         "en" : {
@@ -17002,16 +17136,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "When off, undownloaded ones show a thumbnail"
-          }
-        }
-      }
-    },
-    "关掉后用快捷键、主界面或菜单展开" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "When off, use the shortcut, Home or the menu to show hidden icons"
           }
         }
       }
@@ -17532,12 +17656,12 @@
         }
       }
     },
-    "再往左拖过双线（‖）就是始终隐藏；拖回小箭头右边就一直显示" : {
+    "再往左拖过双线（‖）就是始终隐藏；拖回竖线右边就一直显示" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Past the double line (‖) means always hidden; drag back right of the arrow to keep it shown"
+            "value" : "Past the double line (‖) means always hidden; drag back right of the line to keep it shown"
           }
         }
       }
@@ -23572,6 +23696,16 @@
         }
       }
     },
+    "在 Kitty 图标左边显示小箭头" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the arrow left of the Kitty icon"
+          }
+        }
+      }
+    },
     "在 全部 / 收藏 / 片段 之间切换" : {
       "localizations" : {
         "en" : {
@@ -24352,16 +24486,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open in Terminal"
-          }
-        }
-      }
-    },
-    "在菜单栏上显示小箭头" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show the arrow in the menu bar"
           }
         }
       }
@@ -26623,12 +26747,12 @@
         }
       }
     },
-    "小箭头左边有一条竖线（|），再往左一条双线（‖）。收着时竖线撑开，把它左边的图标推出屏幕；点小箭头露出来，双线左边的照旧藏着，⌥ 点才全部露出来。图标在哪段系统按位置记着，重启后照样。" : {
+    "小箭头和 Kitty 图标在同一格里，拖到哪都跟着；菜单栏上的 Kitty 图标藏着时也没有小箭头。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Left of the arrow is a line (|), and further left a double line (‖). While hidden, the line widens and pushes the icons left of it off the screen; click the arrow to show them, while those left of the double line stay hidden until you ⌥-click. macOS remembers where each icon sits, so it holds after a restart."
+            "value" : "The arrow shares a spot with the Kitty icon and moves with it wherever you drag it. There’s no arrow while the Kitty icon is hidden from the menu bar."
           }
         }
       }
@@ -32276,6 +32400,16 @@
         }
       }
     },
+    "悬停多久展开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hover delay"
+          }
+        }
+      }
+    },
     "悬停时在「认元素 / 只认窗口」之间切" : {
       "localizations" : {
         "en" : {
@@ -34320,6 +34454,26 @@
         }
       }
     },
+    "拖到 Kitty 图标左边就收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag it left of the Kitty icon to hide it"
+          }
+        }
+      }
+    },
+    "拖到右边一直显示；拖的时候收起的图标都会露出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag it to the right to keep it shown; hidden icons show while you drag"
+          }
+        }
+      }
+    },
     "拖到哪，下次还在哪" : {
       "localizations" : {
         "en" : {
@@ -34476,6 +34630,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Drag to reorder and click a row to edit. The first status is the one the global shortcut enters. Keep at least one; deleted built-in statuses can be restored from +."
+          }
+        }
+      }
+    },
+    "拖回竖线右边就一直显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag back right of the line to keep it shown"
           }
         }
       }
@@ -34926,16 +35090,6 @@
         }
       }
     },
-    "按 App 收：一个 App 有几个图标就一起收、一起出（系统只认 App）。名单按 App 记，不按位置，重启、换显示器后照样对得上。Wi‑Fi、电池、控制中心、时钟这些系统图标一直在；收着时系统还会连带藏起正在播放、专注模式的图标。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Icons are hidden per app: an app’s icons hide and show together (macOS only works per app). The list is kept by app, not by position, so it still holds after a restart or a display change. System icons such as Wi‑Fi, battery, Control Center and the clock always stay; while icons are hidden, macOS also hides the Now Playing and Focus icons."
-          }
-        }
-      }
-    },
     "按 C 拷贝放大镜下的色值" : {
       "localizations" : {
         "en" : {
@@ -35102,12 +35256,32 @@
         }
       }
     },
-    "按住 ⌘ 把要收起的图标拖到小箭头左边的竖线（|）左边" : {
+    "按住 ⌘ 把图标拖到 Kitty 图标左边就收起" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hold ⌘ and drag icons to the left of the line (|) next to the arrow to hide them"
+            "value" : "Hold ⌘ and drag an icon left of the Kitty icon to hide it"
+          }
+        }
+      }
+    },
+    "按住 ⌘ 把图标拖到 Kitty 图标左边就收起，拖到右边一直显示；也能在下面每个 App 一行里选。按 App 收：一个 App 有几个图标就一起收、一起出（系统只认 App），名单按 App 记，重启、换显示器后照样对得上。Wi‑Fi、电池、控制中心、时钟这些系统图标一直在；收着时系统还会连带藏起正在播放、专注模式的图标。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold ⌘ and drag an icon left of the Kitty icon to hide it, or to the right to keep it shown; you can also pick for each app below. Icons are hidden per app: an app’s icons hide and show together (macOS only works per app), and the list is kept by app, so it still holds after a restart or a display change. System icons such as Wi‑Fi, battery, Control Center and the clock always stay; while icons are hidden, macOS also hides the Now Playing and Focus icons."
+          }
+        }
+      }
+    },
+    "按住 ⌘ 把要收起的图标拖到 Kitty 图标左边那条竖线（|）的左边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold ⌘ and drag icons to the left of the line (|) next to the Kitty icon to hide them"
           }
         }
       }
@@ -39634,16 +39808,6 @@
         }
       }
     },
-    "显示收起的图标（⌥ 点：连始终隐藏的一起）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show hidden icons (⌥-click: include always hidden)"
-          }
-        }
-      }
-    },
     "显示方式" : {
       "localizations" : {
         "en" : {
@@ -43122,6 +43286,16 @@
         }
       }
     },
+    "每个 App 多一档「始终隐藏」，⌥ 点小箭头才露出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adds an Always Hidden choice for each app; those only show when you ⌥-click the arrow"
+          }
+        }
+      }
+    },
     "每个 App 第一次发来时先问你；浏览器打开的不接收；专注模式开着时只记下、不弹出。" : {
       "localizations" : {
         "en" : {
@@ -46555,6 +46729,26 @@
         }
       }
     },
+    "点 Kitty 图标左边的小箭头露出收起的图标，再点一下收起；⌥ 点连始终隐藏的一起露出来，右键小箭头是它的菜单。按住 ⌘ 在菜单栏上拖图标时各段都会露出来。快捷键默认没设，到 设置 › 快捷键 里设。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click the arrow left of the Kitty icon to show hidden icons, and click again to hide them; ⌥-click also shows always hidden ones, and right-clicking the arrow opens its menu. Every section shows while you ⌘-drag icons in the menu bar. Shortcuts aren’t set by default; set them in Settings › Shortcuts."
+          }
+        }
+      }
+    },
+    "点 Kitty 图标左边的小箭头露出来；拖回右边一直显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click the arrow left of the Kitty icon to show it; drag it back right to keep it shown"
+          }
+        }
+      }
+    },
     "点「去授权」，在系统设置里打开开关后回到这里" : {
       "localizations" : {
         "en" : {
@@ -46785,6 +46979,16 @@
         }
       }
     },
+    "点小箭头只露出「收起」的，「始终隐藏」的照旧藏着；⌥ 点小箭头、按「显示全部菜单栏图标」才全部露出来。关着时始终隐藏的算收起。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clicking the arrow shows only Hidden icons, while Always Hidden ones stay out of sight; ⌥-click the arrow or use Show All Menu Bar Icons to show everything. When this is off, always hidden icons count as Hidden."
+          }
+        }
+      }
+    },
     "点小箭头或按快捷键露出来，过一会儿自己收回；⌥ 点连始终隐藏的一起" : {
       "localizations" : {
         "en" : {
@@ -46855,16 +47059,6 @@
         }
       }
     },
-    "点菜单栏上的小箭头露出收起的图标，再点一下收起；⌥ 点连始终隐藏的一起露出来，右键是菜单。快捷键默认没设，到 设置 › 快捷键 里设。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Click the arrow in the menu bar to show hidden icons, and click again to hide them; ⌥-click also shows always hidden ones, and right-click opens a menu. Shortcuts aren’t set by default; set them in Settings › Shortcuts."
-          }
-        }
-      }
-    },
     "点菜单栏上的小箭头：露出收起的图标，再点一下收起；过一会儿自己收回" : {
       "localizations" : {
         "en" : {
@@ -46895,12 +47089,12 @@
         }
       }
     },
-    "点菜单栏空白处展开、收起" : {
+    "点菜单栏空白处展开" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Click empty menu bar space to show or hide"
+            "value" : "Click empty menu bar space to show"
           }
         }
       }
@@ -49559,6 +49753,16 @@
         }
       }
     },
+    "竖线左边再多一条双线（‖），拖过它的 ⌥ 点才露出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adds a double line (‖) left of the line; icons past it only show when you ⌥-click"
+          }
+        }
+      }
+    },
     "端口" : {
       "localizations" : {
         "en" : {
@@ -49609,12 +49813,12 @@
         }
       }
     },
-    "第一次添加这个插件时菜单栏上已有的 App 一律常显；以后新出现的照这里放。选「问我」时刘海岛上问一句，没答之前算常显。" : {
+    "第一次添加这个插件时，Kitty 图标左边的 App 收起、右边的常显；以后新出现的照这里放。选「问我」时刘海岛上问一句，没答之前算常显。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Apps already in the menu bar when you first add this plugin are all shown; new ones follow this setting. With “Ask”, the Notch asks you, and the icon stays shown until you answer."
+            "value" : "When you first add this plugin, apps left of the Kitty icon are hidden and those to the right stay shown; new ones follow this setting. With “Ask”, the Notch asks you, and the icon stays shown until you answer."
           }
         }
       }
@@ -52710,12 +52914,12 @@
         }
       }
     },
-    "要一直露着，按住 ⌘ 把图标拖回小箭头右边" : {
+    "要一直露着，按住 ⌘ 把图标拖到竖线（|）右边" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To keep them shown, hold ⌘ and drag icons back to the right of the arrow"
+            "value" : "To keep them shown, hold ⌘ and drag icons to the right of the line (|)"
           }
         }
       }
@@ -59380,6 +59584,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show or Hide"
+          }
+        }
+      }
+    },
+    "露着时再点一下收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click again while shown to hide"
+          }
+        }
+      }
+    },
+    "露着时再点连始终隐藏的一起露，全露着再点收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click again while shown to include always hidden icons, and once more to hide all"
           }
         }
       }

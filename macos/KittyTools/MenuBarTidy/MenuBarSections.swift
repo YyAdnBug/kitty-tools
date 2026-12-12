@@ -136,6 +136,54 @@ nonisolated enum MenuBarSections {
     }
   }
 
+  /// 点菜单栏空白处之后到哪一步（照 Ice 0.6.2）：收着 → 露出「收起」的；露着、开着「始终隐藏」→ 连它一起露；全露着 → 收起
+  static func emptyClicked(_ state: State, always: Bool) -> State {
+    switch state {
+    case .collapsed: .expanded
+    case .expanded: always ? .expandedAll : .collapsed
+    case .expandedAll: .collapsed
+    }
+  }
+
+  /// 「始终隐藏」那一段关着（默认，照 Ice 0.11.3）时，名单里记成始终隐藏的算收起：点小箭头就露出来
+  static func effective(_ map: [String: Section], always: Bool) -> [String: Section] {
+    always ? map : map.mapValues { $0 == .alwaysHidden ? .hidden : $0 }
+  }
+
+  // MARK: - 照 Ice：Kitty 图标就是界线（2026-12-12 用户「尽量保持和 ice 的操作一样」）
+
+  /// 第一次添加时（27）：Kitty 图标左边的 App 都收起，右边的常显（Ice 第一次打开时它左边的全收起）。boundary：Kitty 图标的左边沿
+  /// （和 frames 同一根 x 轴）。一个 App 有图标在右边就算常显；已经记成收起 / 始终隐藏的不动；输入法、SystemUIServer 不收
+  static func firstLayout(
+    _ apps: [(bundle: String, frames: [CGRect])], boundary: CGFloat, existing: [String: Section]
+  ) -> [String: Section] {
+    var next = existing
+    for app in apps where !systemExtras.contains(app.bundle) && !app.frames.isEmpty {
+      guard section(of: app.bundle, in: existing) == .shown else { continue }
+      next[app.bundle] = isLeft(app.frames, of: boundary) ? .hidden : .shown
+    }
+    return next
+  }
+
+  /// 按住 ⌘ 把一个 App 的图标拖完（27）：拖到 Kitty 图标左边 = 收起（本来是始终隐藏的不变），右边 = 常显；没变 nil
+  static func dropped(frames: [CGRect], boundary: CGFloat, current: Section) -> Section? {
+    guard !frames.isEmpty else { return nil }
+    if isLeft(frames, of: boundary) { return current == .shown ? .hidden : nil }
+    return current == .shown ? nil : .shown
+  }
+
+  /// 图标全在界线左边（留 1 点的误差：紧挨着的那个不算越过）
+  private static func isLeft(_ frames: [CGRect], of boundary: CGFloat) -> Bool {
+    frames.allSatisfy { $0.maxX <= boundary + 1 }
+  }
+
+  /// 15–26：Kitty 图标在系统记的位置（离屏幕右边多远，越大越靠左）。系统存过就用存的，没存过按此刻的位置算；都没有 nil
+  static func anchorPosition(stored: Double?, frame: CGRect?, screenMaxX: CGFloat) -> Double? {
+    if let stored { return stored }
+    guard let frame, frame.width > 0 else { return nil }
+    return Double(screenMaxX - frame.maxX)
+  }
+
   // MARK: - 别的收纳工具
 
   /// 认得出的别的菜单栏收纳工具（bundle id 开头）：它们在跑时不收，两边的白名单 / 分隔线会互相顶掉。
@@ -154,7 +202,7 @@ nonisolated enum MenuBarSections {
     path.hasPrefix("/Applications/") || path.hasPrefix("/System/")
   }
 
-  // MARK: - 15–26：两条分隔线
+  // MARK: - 15–26：分隔线（竖线紧贴 Kitty 图标左边；双线「始终隐藏」开着才有，在竖线左边）
 
   /// 两条分隔线这一刻多宽：nil = 露着（画细线、按内容宽），数 = 撑开把它左边的推出屏幕。宽度照 Hidden Bar：最宽那块屏的两倍、
   /// 500–10,000 点（系统给状态栏项的长度封顶 10,000）
@@ -289,6 +337,9 @@ nonisolated enum MenuBarSections {
 
   /// 展开后过多久自己收回（设置的档；0 = 不自动收回）
   static let rehideChoices = [5, 10, 30, 0]
+
+  /// 悬停多久展开（秒，设置的档；Ice 0.10.4 起能调）
+  static let hoverChoices = [0.2, 0.4, 0.7, 1.0, 1.5]
 
   // MARK: - 第 5 批：按条件露出（D10）
 

@@ -239,6 +239,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let tidy = MenuBarTidy()
     tidy.island = island
     tidy.openSettings = { [unowned self] in showSettings(page: .menuBarTidy) }
+    // 小箭头画在 Kitty 自己的图标左边（照 Ice，2026-12-12）：状态栏项启动后才建，用时现取
+    tidy.setArrow = { [unowned self] in statusItem?.arrow = $0 }
+    tidy.arrowFrame = { [unowned self] in statusItem?.arrowFrame }
+    tidy.popArrowMenu = { [unowned self] in statusItem?.popArrowMenu($0) }
+    tidy.kittyFrame = { [unowned self] in statusItem?.iconFrame }
+    tidy.kittyAutosaveName = { [unowned self] in statusItem?.autosaveName }
     // 演示模式（第 5 批 D11）：录屏时自动开；条件「开会时」读日历（只在已经有授权时）
     tidy.isRecordingScreen = { [unowned self] in recorder != nil }
     // 麦克风展开（D6）：自己录屏 / 录音开着麦克风时，replayd 开着的那份不算别人在用
