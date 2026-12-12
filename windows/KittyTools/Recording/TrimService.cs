@@ -56,6 +56,8 @@ internal static class TrimService
                 }
             });
             var shownPercent = 0;
+            // 进度回调见过的最大值（日志里核 0–100 还是 0–1）
+            var progressMax = 0.0;
             NoticeHost.ShowProgress(T("正在修剪…"), "0%", 0, action);
             var file = await StorageFile.GetFileFromPathAsync(source);
             var clip = await MediaClip.CreateFromFileAsync(file);
@@ -83,6 +85,7 @@ internal static class TrimService
             // 进度报的是百分数（0–100，同 MediaTranscoder），在后台线程来：切回界面线程再改；取消之后才到的不改。
             render.Progress = (_, progress) =>
             {
+                progressMax = Math.Max(progressMax, progress);
                 var percent = (int)Math.Clamp(progress, 0, 100);
                 if (percent == shownPercent)
                 {
@@ -111,7 +114,7 @@ internal static class TrimService
             var final = TrimRules.OutputPath(source);
             File.Move(temporary, final);
             var kept = (long)Math.Round(end - start);
-            Log.Info($"video.trimmed size={new FileInfo(final).Length}");
+            Log.Info($"video.trimmed size={new FileInfo(final).Length} progress-max={progressMax:0.##}");
             _ = ShotHistory.RecordFileAsync(final, ShotKind.Video);
             if (showCard)
             {

@@ -89,10 +89,12 @@
   ① `MediaComposition.RenderToFileAsync(…, Precise, …)` 在没打包、AOT 下能跑，进度回调是 0–100 还是 0–1；剪出来开头那一帧对得上修剪条（不是前一个关键帧）。
   ② `MediaDevice.GetDefaultAudioCaptureId` 在没打包的桌面程序里能调；`TickerText` 在设了不进截图、不激活的窗口里逐位滚得动（滚不动看 `ticker.cells-failed`）；`HudFrame.FitWidth` 边动边 `MoveAndResize` 不闪。
   ③ 全部录制提示的字换成 mac 的（开录不出提示，「已保存录屏 · 文件名 · 时长」「已放弃录屏 · 没有保存」「上次录屏没有正常结束，已保存」），HANDTEST 里旧字已经跟着改了。
+  → **已核验**（Windows 2026-12-12，本节「核验结果」块 5；3080–3149 待用户）
 - **块 7（R240–R247 见 PLAN-v45 §3，复查修补见 §9，§9.3 是编译后先核对的七条）**：
   ① **高危**：带 `--link` 的启动只认「--link 网址」正好两个参数（`PublicLinkRules.LinkArgument`、单测 `LinkLaunchTakesExactlyTwoArguments`）；认发送方的父进程（cmd / PowerShell / Win+R / 浏览器 / GUI 程序各试一次）；`PublicLinks.Signer.cs` 的 WinTrust 结构体在 x64 / ARM64 上读对。
   ② 资源管理器右键：资源管理器是不是按键名排静态动词（Win10、Win11「显示更多选项」各看一次）；「压缩为」的 AppliesTo `NOT (…)`（AQS）管用；第一层的命令动词不会变成文件夹双击的默认动作。
   ③ 提示默认顶部的迁移（`Settings.Version` 5）：没改过的变顶部、同步里记过自己选底部的不动、换回底部重启不会又变顶部；`NoticeHost.ShowOutside` / `ShowAsk` / `HoldsAny` 的新签名（`ShowFor` 删了）和块 5 的 `ShowWithImage` 一起编得过。
+  → **已核验**（Windows 2026-12-12，本节「核验结果」块 7；3220–3289 待用户）
   便签手感那几样的「编译后先核对」（R244）在 PLAN-v45 §7.4（快速记一条的纸条是界面线程上逐帧挪的分层小窗：闪不闪黑 / 白、125% / 150% 落点）。
 
 ### 核验结果（Windows，2026-12-12 起）
@@ -159,6 +161,28 @@ Release x64 测试档 `--ui-snapshots` 整套 375 张跑完、日志没有失败
 - 截图遮罩、工具栏、标注、角落卡、截图历史各张 Release 截图都出了。
 - 没核（待用户）：晾衣绳拖进资源管理器的 `DropEffect`、空格 / ⌫ / 撤销、跨重启、单击拷贝、角落卡甩走（横向滚轮、触控板）、`SetWindowRgn` 后的 DWM 圆角阴影、
   `RenderTargetBitmap` 拍不激活的小窗（这次没见 `clothesline.face-capture-failed`）、Esc 进同一摞以后的那几条、两块屏、菜单开着时按截图键。
+
+**块 5** → 已核验：
+- R225 修剪：加了只在测试档认的 `--trim=<文件>|<起始秒>|<结束秒>`（`ShellRuntime`，挨着 `--gif=` `--compress=`），修剪完成那行日志带上进度回调见过的最大值。
+  `--record-test=6 --record-no-audio`（只录自己开的测试图案窗口）录一段 6.23 秒的，剪 1–4 秒：`MediaComposition.RenderToFileAsync(Precise)` 在没打包的 Debug 里跑通，
+  出来 3.000 秒、91 帧、2560 × 1440 同原片，进度最大 100（是百分数，`TrimService` 按 0–100 算的对）；修剪版第一帧和原片 0.5–0.967 秒那几帧（测试图案在 1.0 秒换一次）一致、
+  和 0 秒那帧明显不同——起点落在 1.0 秒前后一帧内，不是退回前一个关键帧。Release AOT 下的修剪在打包后再跑一次（见「收尾」）。
+- R228 `MediaDevice.GetDefaultAudioCaptureId`：Release 跑截图自检时录音待录条调过 `AudioDevices.InUseAsync`，日志没有 `audio.default-input-failed`；录制条出过，没有 `ticker.cells-failed`。
+- 「拿不准」里的录制条：倒数条的 ✕ 和录制条的 ✕ 中心都在屏幕 x = 945（按截图里亮的那几列量的），对齐；停止钮是红圆里一个白方块。结果提示的缩略图是 26 × 18（`Notice.cs`）。
+- 没核（待用户）：录成 GIF、修剪窗口的拖动条和预览、录音选麦克风 / 没有麦克风退回系统声音、蓝牙麦克风那句、录制条边动边变宽不闪、两块屏。
+
+**块 7** → 已核验：
+- R241 外部推送（安全边界）：`LinkLaunchTakesExactlyTwoArguments` 过；又在 Dev 测试档里真起了一次——开着「接收其他 App 发来的提示」时登记的命令是 `"exe" --link "%1"`；
+  cmd 发来 → 认成「命令行」、问一次（`links.ask cli`）；rundll32（`url.dll,FileProtocolHandler`）、explorer 发来 → 不理（中转进程）；
+  引号注入（`--link "kittytools-dev://notify?title=a" --uninstall-cleanup --remove-data ""`）→ 直接退出，数据目录、在跑的实例都没事。浏览器没真起（会开浏览器），
+  `Program.Link` 里浏览器发来的直接退出、`Receive` 再挡一道，代码看过。收尾把 `HKCU\Software\Classes\kittytools-dev` 删了（开始前确认它原来不存在）。
+- 提示默认顶部的迁移（`Settings.Version` 5）：拿已发布 0.5.0 写的 settings.json（第 4 版、底部）让新版读——没改过的变顶部（`settings.notice-moved-top`）；
+  `SyncChangedAtWindows` 里记着 `pref:NoticePosition` 的不动；迁完再换回底部、重启后保持底部。
+- R240 资源管理器右键：`--platform-probe` 三处（文件、文件夹、文件夹空白处）都写了，第一层一项一个 `_a…`、收进去的在 `_z` 级联里，「压缩为」的 AppliesTo 是 `NOT (…)`，
+  移除插件后三处都删干净；回收站移入 / 撤销都 ok。资源管理器自己按键名排、`NOT` 管不管用、Win11「显示更多选项」要在 Win10 / Win11 上点开看（待用户）。
+- 便签：`--notes-ui-probe` 快速记一条、便签墙、编辑卡、列表、裁切、那叠（药丸 / 扇开 / 预览 / 打开）、浮动便签都出了，没崩；墙上方向键照 Core 的几何规则走（右边到头不动、下移按中心点挑）。
+- 没核（待用户）：快速记一条的纸条逐帧飞进那叠（闪不闪、125 / 150%）、捏纸、任务方框弹一下、闹钟晃、保持唤醒「这些 App 开着时」、更新摘要、顶部胶囊停上去展开、App 快捷键面板、
+  cmd / PowerShell / Win+R / 浏览器 / GUI 程序各发一次看提示上的来源、WinTrust 读签名（x64 / ARM64）、Win10。
 
 ### 主会话合并时留下的拿不准（照抄，核的时候看一眼）
 
