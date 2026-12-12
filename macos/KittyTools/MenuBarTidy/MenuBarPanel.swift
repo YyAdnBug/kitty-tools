@@ -1,6 +1,6 @@
 // 菜单栏收纳的面板（PLAN §10「菜单栏收纳」第 3 批）：收起的图标排在菜单栏下面的一块面板里，永远不会被刘海挡住。
-// - 一组一组排：自己起的分组在前，然后「收起」「始终隐藏」（MenuBarSections.panelGroups）；一行 5 格，格子是真图标（截到过的，
-//   MenuBarIcons）或 App 图标 + 名字 + 右上角的字母。
+// - 一组一组排：自己起的分组在前，然后「收起」「始终隐藏」（MenuBarSections.panelGroups）；一行 5 格，格子是 App 图标 + 名字 + 右上角的字母
+//   （2026-12-12 用户定：不截菜单栏上的真图标——截下来带着菜单栏后面的壁纸色，图标刚放出来时还会截到别的东西）。
 // - 点一格 = 它真的菜单（先放出那个 App、等画出来再按，MenuBarTidy.open）；右键 = 它的右键菜单；方向键挪、↩ / 空格打开、
 //   按字母直达、Esc 收起。键盘在面板里一个不可见的 NSView 上收（同主界面 Home 的 KeyView）。
 // - 面板是 Panel 皮肤的 OverlayPanel（mac-whisker），用时建、收起后放掉（TransientPanel），点外面收起。
@@ -12,7 +12,7 @@ import SwiftUI
 @MainActor @Observable final class MenuBarPanelModel {
   /// 面板里的一个图标
   struct Item: Identifiable, Equatable {
-    /// 「bundle id#序号」（同 MenuBarIcons.key）
+    /// 「bundle id#序号」（MenuBarSections.iconKey）
     let id: String
     let bundleID: String
     /// 这个 App 的第几个图标（从左到右）
@@ -28,7 +28,6 @@ import SwiftUI
   }
 
   var groups: [Group] = []
-  var images: [String: CGImage] = [:]
   var selection: String?
   /// 点了一格（showMenu = 右键）
   @ObservationIgnored var onOpen: (Item, Bool) -> Void = { _, _ in }
@@ -173,9 +172,7 @@ struct MenuBarPanelView: View {
                 alignment: .leading, spacing: MenuBarPanelLayout.gap
               ) {
                 ForEach(group.items) { item in
-                  MenuBarPanelTile(
-                    item: item, image: model.images[item.id], selected: model.selection == item.id
-                  ) { showMenu in
+                  MenuBarPanelTile(item: item, selected: model.selection == item.id) { showMenu in
                     model.onOpen(item, showMenu)
                   }
                 }
@@ -291,34 +288,24 @@ private struct MenuBarPanelResult: View {
   }
 }
 
-/// 一格：真图标（截到过的，摆在一小块菜单栏色的底上）或 App 图标，名字，右上角的字母
+/// 一格：App 图标（直接画，不再垫一块底——那块底是给原来截的菜单栏图用的，2026-12-12 用户「外面两层容器」），名字，
+/// 右上角的字母；选中、悬停时整格一块底
 private struct MenuBarPanelTile: View {
   let item: MenuBarPanelModel.Item
-  let image: CGImage?
   let selected: Bool
   let open: (Bool) -> Void
   @State private var hovered = false
 
   var body: some View {
     VStack(spacing: 4) {
-      ZStack {
-        RoundedRectangle(cornerRadius: Style.Radius.control, style: .continuous)
-          .fill(Style.controlFill)
-          .frame(width: 44, height: 30)
-        if let image {
-          // 缩进格子里（带字、带曲线的图标有一百多点宽；截图和这块屏的比例也可能不一样）
-          Image(decorative: image, scale: 2)
-            .resizable()
-            .interpolation(.high)
-            .scaledToFit()
-            .frame(maxWidth: 40, maxHeight: 26)
-            .clipped()
-        } else if let icon = Self.appIcon(item.bundleID) {
-          Image(nsImage: icon).resizable().frame(width: 22, height: 22)
+      Group {
+        if let icon = Self.appIcon(item.bundleID) {
+          Image(nsImage: icon).resizable()
         } else {
-          Image(systemName: "app.dashed").foregroundStyle(.secondary)
+          Image(systemName: "app.dashed").font(.system(size: 22)).foregroundStyle(.secondary)
         }
       }
+      .frame(width: 32, height: 32)
       .overlay(alignment: .topTrailing) {
         if let hint = item.hint {
           Text(verbatim: String(hint))

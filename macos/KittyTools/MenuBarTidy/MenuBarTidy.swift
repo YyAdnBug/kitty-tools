@@ -82,8 +82,6 @@ import os
 
   /// 15–26 的两条分隔线（27 上不建）
   @ObservationIgnored private let dividers = MenuBarDividers()
-  /// 截到过的真图标（面板里画，第 3 批）
-  @ObservationIgnored let icons = MenuBarIcons()
   /// 收起图标的面板（用时建、收起后放掉）
   @ObservationIgnored private lazy var panel = TransientPanel { [unowned self] in makePanel() }
   @ObservationIgnored private let panelModel = MenuBarPanelModel()
@@ -248,7 +246,6 @@ import os
     chevron = nil
     dividers.remove()
     panel.panel?.hide()
-    icons.clear()
     revealing = []
     apps = []
     block = nil
@@ -323,39 +320,18 @@ import os
     } else {
       let seconds = defaults.integer(forKey: Prefs.menuBarTidyRehide)
       if seconds > 0 { collapseWhenIdle(after: seconds) } else { rehide?.cancel() }
-      captureSoon()
+      // 15–26：收着时扫的位置在屏幕外，展开后等系统画好重读一遍（面板、条件按位置认哪段）
+      if Self.usesDividers {
+        Task { [weak self] in
+          try? await Task.sleep(for: .milliseconds(400))
+          guard let self, isRunning, state != .collapsed else { return }
+          let found = await MenuBarItems.scan(MenuBarItems.candidates())
+          guard isRunning, state != .collapsed else { return }
+          apps = found
+        }
+      }
     }
     return true
-  }
-
-  /// 图标露出来以后系统要这么久才画好：辅助功能报的位置先到，画面还是挪开之前的样子，早截会截到原来在那儿的东西
-  /// （2026-12-12 用户报：面板里点开一个收起的图标后，那一格换成了小箭头）
-  private static let drawDelay = Duration.milliseconds(400)
-
-  /// 露出来之后等系统画好顺手截一条菜单栏，面板里画真图标（D7）
-  private func captureSoon() {
-    Task { [weak self] in
-      try? await Task.sleep(for: Self.drawDelay)
-      guard let self, isRunning, state != .collapsed || !revealing.isEmpty else { return }
-      // 15–26 的位置是扫的那一刻的（收着时扫的那些在屏幕外）：展开后重读一遍再裁
-      if Self.usesDividers {
-        let found = await MenuBarItems.scan(MenuBarItems.candidates())
-        guard isRunning, state != .collapsed else { return }
-        apps = found
-      }
-      await icons.capture(await drawnIcons())
-    }
-  }
-
-  /// 菜单栏上此刻画着的第三方图标（主人换成 bundle id）：27 读系统菜单栏进程，15–26 读各 App 自己的位置（scan 记下的）
-  private func drawnIcons() async -> [(bundle: String, frame: CGRect)] {
-    if Self.usesDividers {
-      return apps.flatMap { app in app.frames.map { (app.bundleID, $0) } }
-        .filter { $0.1.minX >= 0 }
-    }
-    return await drawnItems().filter { !$0.system }.compactMap { item in
-      NSRunningApplication(processIdentifier: item.pid)?.bundleIdentifier.map { ($0, item.frame) }
-    }
   }
 
   /// 收不起来时在岛上说为什么、手上的白名单撤掉；能收 true
@@ -943,9 +919,11 @@ import os
         ? app.frames.map { dividers.section(of: $0) }
         : Array(
           repeating: MenuBarSections.section(of: app.bundleID, in: sections), count: app.count)
+      let name = MenuBarTidyTab.displayName(app)
       for (index, section) in sectionsOfIcons.enumerated() {
-        let id = MenuBarIcons.key(app.bundleID, index)
-        names[id] = MenuBarTidyTab.displayName(app)
+        let id = MenuBarSections.iconKey(app.bundleID, index)
+        // 格子上画的是 App 图标：一个 App 有几个图标时名字带序号分开（同搜索）
+        names[id] = sectionsOfIcons.count > 1 ? "\(name) \(index + 1)" : name
         if let section, section != .shown {
           entries.append((id, app.bundleID, section))
         } else if Self.usesDividers, app.frames.indices.contains(index),
@@ -981,7 +959,6 @@ import os
             name: names[id] ?? "", hint: hints[hintIndex])
         })
     }
-    panelModel.images = icons.images
     if let selection = panelModel.selection,
       !panelModel.flat.contains(where: { $0.id == selection })
     {
@@ -1004,8 +981,6 @@ import os
     Task { [weak self] in
       guard let self else { return }
       var revealed = false
-      // 这一下自己放出来的那一刻（截图要等系统画好）
-      let revealedAt = ContinuousClock.now
       if Self.usesDividers {
         let section = dividers.section(
           of: apps.first { $0.bundleID == item.bundleID }?.frames[safe: item.index])
@@ -1054,12 +1029,6 @@ import os
         }
       }
       guard isRunning else { return }
-      // 还没截到过它：按下去之前截（按下去以后是高亮的样子）；刚放出来的先等系统画好（drawDelay），位置也等完再读
-      if icons.images[item.id] == nil {
-        if revealed { try? await Task.sleep(until: revealedAt + Self.drawDelay) }
-        guard isRunning else { return }
-        await icons.capture(await drawnIcons().filter { $0.bundle == item.bundleID })
-      }
       let pressed = MenuBarItems.press(pid: pid, index: item.index, showMenu: showMenu)
       if revealed { collapseWhenIdle(after: 1) }
       guard pressed else {
@@ -1173,7 +1142,7 @@ import os
       let name = MenuBarTidyTab.displayName(app)
       paths[app.bundleID] = NSRunningApplication(processIdentifier: app.pid)?.bundleURL?.path
       for index in 0..<app.count {
-        let key = MenuBarIcons.key(app.bundleID, index)
+        let key = MenuBarSections.iconKey(app.bundleID, index)
         let shown = app.count > 1 ? "\(name) \(index + 1)" : name
         icons.append((key, shown))
         names[key] = name
@@ -1201,7 +1170,7 @@ import os
     fillPanel()
     return panelModel.flat.map { item in
       Island.MenuBarIcon(
-        id: item.id, name: item.name, bundleID: item.bundleID, image: icons.images[item.id]
+        id: item.id, name: item.name, bundleID: item.bundleID
       ) { [weak self] in self?.open(item, showMenu: false) }
     }
   }
