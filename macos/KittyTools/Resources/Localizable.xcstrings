@@ -3082,6 +3082,16 @@
         }
       }
     },
+    "App 图标的样子，颜色不变" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looks like the app icon, in full color"
+          }
+        }
+      }
+    },
     "App 快捷键" : {
       "localizations" : {
         "en" : {
@@ -7151,6 +7161,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "主界面,隐藏,排序,顺序,左键"
+          }
+        }
+      }
+    },
+    "search.general.iconStyle" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu Bar Icon,Color,Monochrome,Gray,Black and White,Silhouette,Icon Color"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "菜单栏图标,彩色,单色,灰色,黑白,剪影,图标颜色"
           }
         }
       }
@@ -19965,6 +19992,16 @@
         }
       }
     },
+    "单色" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monochrome"
+          }
+        }
+      }
+    },
     "占位符：{date} 日期、{time} 时间、{datetime} 日期和时间、{weekday} 星期几（能加偏移和格式：{date+1d}、{date-1w:yyyy/MM/dd}；单位 m 分钟、h 小时、d 天、w 周、M 月、y 年）、{uuid} 随机编号、{clipboard} 当前剪贴板、{clipboard:1}–{clipboard:9} 历史第 N 条文字（不算片段）、{input:称呼} 粘贴前填空、{cursor} 粘贴后光标停在这里" : {
       "localizations" : {
         "en" : {
@@ -23349,6 +23386,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Icon not found: %@"
+          }
+        }
+      }
+    },
+    "图标样式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icon style"
           }
         }
       }
@@ -31476,6 +31523,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Content"
+          }
+        }
+      }
+    },
+    "彩色" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Color"
           }
         }
       }
@@ -46478,6 +46535,16 @@
         }
       }
     },
+    "灰色剪影，跟着菜单栏深浅变色" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A gray silhouette that follows a light or dark menu bar"
+          }
+        }
+      }
+    },
     "灵敏度" : {
       "localizations" : {
         "en" : {
@@ -53897,12 +53964,12 @@
         }
       }
     },
-    "语言,英文,中文,English,Language,外观,浅色,深色,暗黑,主题,跟随系统,强调色,主题色,颜色,开机,登录,自启,权限,辅助功能,屏幕录制,麦克风,剪贴板访问,隐私,菜单栏,状态栏,图标,隐藏,挤压,弹开,动画,动效,导出,导入,备份,恢复,迁移,换电脑,配置,功能,模块,关闭,停用,启用,不用,同步,iCloud,云盘,多台,几台,另一台,数据,数据目录,访达,文件夹" : {
+    "语言,英文,中文,English,Language,外观,浅色,深色,暗黑,主题,跟随系统,强调色,主题色,颜色,开机,登录,自启,权限,辅助功能,屏幕录制,麦克风,剪贴板访问,隐私,菜单栏,状态栏,图标,隐藏,彩色,单色,挤压,弹开,动画,动效,导出,导入,备份,恢复,迁移,换电脑,配置,功能,模块,关闭,停用,启用,不用,同步,iCloud,云盘,多台,几台,另一台,数据,数据目录,访达,文件夹" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Language,English,Chinese,Appearance,Light,Dark,Dark Mode,Theme,Auto,Accent Color,Color,Startup,Login,Open at Login,Permissions,Accessibility,Screen Recording,Microphone,Clipboard Access,Privacy,Menu Bar,Status Bar,Icon,Hide,Squeeze,Bounce,Animation,Motion,Export,Import,Backup,Restore,Migrate,New Mac,Configuration,Features,Modules,Turn Off,Disable,Enable,Sync,iCloud,iCloud Drive,Multiple Macs,Another Mac,Data,Data Folder,Finder,Folder"
+            "value" : "Language,English,Chinese,Appearance,Light,Dark,Dark Mode,Theme,Auto,Accent Color,Color,Startup,Login,Open at Login,Permissions,Accessibility,Screen Recording,Microphone,Clipboard Access,Privacy,Menu Bar,Status Bar,Icon,Hide,Monochrome,Squeeze,Bounce,Animation,Motion,Export,Import,Backup,Restore,Migrate,New Mac,Configuration,Features,Modules,Turn Off,Disable,Enable,Sync,iCloud,iCloud Drive,Multiple Macs,Another Mac,Data,Data Folder,Finder,Folder"
           }
         }
       }

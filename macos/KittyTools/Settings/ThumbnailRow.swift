@@ -213,6 +213,32 @@ struct ThumbnailGhost: View {
   }
 }
 
+/// 菜单栏图标的样子（设置 › 通用 › 菜单栏「图标样式」）：放大的菜单栏右端，图标 1:1 摆在两个示意的图标前面
+struct StatusIconThumbnail: View {
+  let style: StatusItem.IconStyle
+  @Environment(\.colorScheme) private var colorScheme
+
+  var body: some View {
+    let dark = colorScheme == .dark
+    ZStack(alignment: .top) {
+      LinearGradient(
+        colors: AppearanceThumbnail.wallpaper(dark: dark), startPoint: .top, endPoint: .bottom)
+      HStack(spacing: 7) {
+        Image(nsImage: style.image)
+        ForEach(0..<2, id: \.self) { _ in
+          RoundedRectangle(cornerRadius: 2, style: .continuous).frame(width: 11, height: 11)
+            .opacity(0.55)
+        }
+      }
+      .foregroundStyle(dark ? Color.white : Color.black)
+      .frame(maxWidth: .infinity, alignment: .trailing)
+      .padding(.trailing, 6)
+      .frame(height: 22)
+      .background(Color(white: dark ? 0 : 1, opacity: 0.45))
+    }
+  }
+}
+
 /// 剪贴板 / 启动器的面板、翻译浮窗出现在哪（三处同一组选项，偏好值 top / mouse / last）
 struct PanelPositionRow: View {
   let title: LocalizedStringResource

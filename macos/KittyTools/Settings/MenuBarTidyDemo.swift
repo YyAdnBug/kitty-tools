@@ -83,6 +83,8 @@ struct MenuBarTidyDemo: View {
   @AppStorage(Prefs.menuBarTidyClickEmpty) private var clickEmpty = false
   @AppStorage(Prefs.menuBarTidyScroll) private var scroll = false
   @AppStorage(Prefs.menuBarTidyCaptureExpands) private var captureExpands = true
+  /// Kitty 自己的图标照 设置 › 通用 › 菜单栏「图标样式」画（单色剪影跟着字色）
+  @AppStorage(Prefs.statusItemStyle) private var kittyStyle = StatusItem.IconStyle.template.rawValue
   @State private var shown: MenuBarTidyDemoScene
   @State private var frame: MenuBarTidyDemoFrame
 
@@ -224,7 +226,8 @@ struct MenuBarTidyDemo: View {
           .frame(width: open ? Self.slot * s : 0, alignment: .trailing)
       }
       chevronView(s)
-      Image("ColorIcon16").resizable().frame(width: 13 * s, height: 13 * s)
+      Image(nsImage: StatusItem.IconStyle(pref: kittyStyle).image).resizable()
+        .aspectRatio(contentMode: .fit).frame(height: 13 * s)
         .frame(width: Self.slot * s)
       icon("wifi", s)
       Image(systemName: "mic.fill")

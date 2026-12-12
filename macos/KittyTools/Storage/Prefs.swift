@@ -15,6 +15,9 @@ enum Prefs {
   static let statusItemVisible = "statusItemVisible"
   /// macOS 26 上程序坞 / ⌘⇥ 里一直留着图标（PR #1，2026-11-12；只在 26 上有这一项，见 NSApplication.keepsDockIcon）
   static let dockIconOnTahoe = "dockIconOnTahoe"
+  /// 菜单栏图标样式（StatusItem.IconStyle.rawValue）：template 单色剪影（默认）/ color 彩色 App 图标（第 9 批 M2；2026-12-08 删过，
+  /// 没发布，12-12 用户「默认还是灰色、设置里留给用户选」恢复原样）
+  static let statusItemStyle = "statusItemStyle"
   /// 主界面（2026-11-28 issue #60，设置 › 通用 › 菜单栏）：格子挪过的先后、藏掉的格子（都是一行一个编号 = Home.Tile.id，
   /// 读的时候过 Home.Layout；这一版不认识的编号留着）、按功能分组（默认开）。
   /// 空着 = 照原来的先后、全显示。跟着设置导出、同步
@@ -843,6 +846,7 @@ enum Prefs {
       accent: AccentChoice.system.rawValue,
       statusItemVisible: true,
       dockIconOnTahoe: true,
+      statusItemStyle: StatusItem.IconStyle.template.rawValue,
       homeOrder: "",
       homeHidden: "",
       homeGrouped: true,

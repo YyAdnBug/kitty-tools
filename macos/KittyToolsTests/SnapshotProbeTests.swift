@@ -885,7 +885,7 @@ struct SnapshotProbeTests {
       }
     }
     try renderTransfer(out)
-    // 菜单栏上的图标（浅色 / 深色菜单栏各一张，下面放大 5 倍）；@2x 位图另存原图
+    // 菜单栏上的两种图标（浅色 / 深色菜单栏各一张，下面放大 5 倍）；彩色图的 @2x 位图另存原图
     for dark in [false, true] {
       try snapshot(
         StatusIconProbe(), size: NSSize(width: 260, height: 124), dark: dark,
@@ -2778,11 +2778,18 @@ struct SnapshotProbeTests {
         size: NSSize(width: 640, height: 1400), dark: dark,
         to: "\(out)/settings-menubar\(dark ? "-dark" : "").png")
     }
+    // 不分组、菜单栏图标换成彩色；图标藏着时「图标样式」那一行淡掉
     prefs.set(false, forKey: Prefs.homeGrouped)
+    prefs.set(StatusItem.IconStyle.color.rawValue, forKey: Prefs.statusItemStyle)
     try snapshot(
       NavigationStack { MenuBarPage() }.defaultAppStorage(prefs),
       size: NSSize(width: 640, height: 1400), dark: false,
       to: "\(out)/settings-menubar-ungrouped.png")
+    prefs.set(false, forKey: Prefs.statusItemVisible)
+    try snapshot(
+      NavigationStack { MenuBarPage() }.defaultAppStorage(prefs),
+      size: NSSize(width: 640, height: 600), dark: true,
+      to: "\(out)/settings-menubar-icon-hidden-dark.png")
   }
 
   /// 选状态的面板（PLAN §10 第 4 批，Z13a Z14a）。单独一个测试函数：改这块面板时只跑它（十来秒）——
@@ -8861,21 +8868,27 @@ private struct NotePaperProbe: View {
   }
 }
 
-/// 截图自检：菜单栏上的图标。上面一条 24 pt 高的「菜单栏」里 1:1 摆着，下面放大 5 倍看像素（不插值）
+/// 截图自检：菜单栏上的两种图标。上面一条 24 pt 高的「菜单栏」里 1:1 摆着单色（模板图，跟着深浅着色）和彩色，
+/// 下面放大 5 倍看像素（不插值）
 private struct StatusIconProbe: View {
   var body: some View {
-    let image = StatusItem.colorIcon
     VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 0) {
-        Image(nsImage: image).frame(width: 24, height: 24)
+        ForEach(StatusItem.IconStyle.allCases) { style in
+          Image(nsImage: style.image).frame(width: 24, height: 24)
+        }
         Text("9月29日 周二 10:24").font(.system(size: 13)).padding(.leading, 8)
       }
       .padding(.horizontal, 6)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(.bar)
-      Image(nsImage: image).resizable().interpolation(.none)
-        .frame(width: image.size.width * 5, height: image.size.height * 5)
-        .padding(.horizontal, 12)
+      HStack(alignment: .bottom, spacing: 16) {
+        ForEach(StatusItem.IconStyle.allCases) { style in
+          Image(nsImage: style.image).resizable().interpolation(.none)
+            .frame(width: style.image.size.width * 5, height: style.image.size.height * 5)
+        }
+      }
+      .padding(.horizontal, 12)
     }
   }
 }

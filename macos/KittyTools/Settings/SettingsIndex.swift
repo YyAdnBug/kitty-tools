@@ -17,6 +17,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case generalSqueeze = "general.squeeze"
   case generalHaptics = "general.haptics"
   case generalMenuBarIcon = "general.menuBarIcon"
+  case generalIconStyle = "general.iconStyle"
   case generalHomeGrouped = "general.homeGrouped"
   case generalHomeTiles = "general.homeTiles"
   case generalDockIcon = "general.dockIcon"
@@ -377,6 +378,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource(
           "search.general.menuBarIcon", defaultValue: "菜单栏,状态栏,隐藏图标,菜单栏图标,藏起图标"),
         keys: [Prefs.statusItemVisible], place: .subpage(.generalMenuBar))
+    case .generalIconStyle:
+      Self.row(
+        .general, "图标样式",
+        LocalizedStringResource(
+          "search.general.iconStyle", defaultValue: "菜单栏图标,彩色,单色,灰色,黑白,剪影,图标颜色"),
+        keys: [Prefs.statusItemStyle], place: .subpage(.generalMenuBar))
     case .generalHomeGrouped:
       Self.row(
         .general, "按功能分组",

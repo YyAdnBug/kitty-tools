@@ -1,5 +1,5 @@
 // 设置 › 通用 › 菜单栏（2026-11-28 issue #60，拍板页 https://claude.ai/artifact/FvRu14zBBJzBvuATUdknG4 A6；右键菜单瘦身页 S1
-// 定的这个位置）：菜单栏图标显示不显示（原来在 通用 › 高级…）和主界面怎么排——按功能分组、主界面里的格子（开关 = 显示
+// 定的这个位置）：菜单栏图标显示不显示、单色还是彩色（原来在 通用 › 高级…）和主界面怎么排——按功能分组、主界面里的格子（开关 = 显示
 // 不显示，拖动排先后，右键和读屏上移 / 下移，同刘海岛快捷动作那页）。藏 = 主界面上少一格，快捷键、菜单、启动器照旧；
 // 功能关着、插件没添加的那几格灰着、行尾「打开…」去功能页 / 插件页，和藏分开（A8）。排法、藏法的纯函数在 Home（HomePanel.swift）。
 // 第 3 批：放进来的启动器命令单独一节「命令」（分组时在功能之后、插件之前），开关关掉 = 拿掉；最下面「添加命令…」按命令表的
@@ -9,6 +9,7 @@ import SwiftUI
 
 struct MenuBarPage: View {
   @AppStorage(Prefs.statusItemVisible) private var statusItemVisible = true
+  @AppStorage(Prefs.statusItemStyle) private var statusItemStyle = StatusItem.IconStyle.template
   @AppStorage(Prefs.homeOrder) private var orderText = ""
   @AppStorage(Prefs.homeHidden) private var hiddenText = ""
   @AppStorage(Prefs.homeGrouped) private var grouped = true
@@ -135,7 +136,7 @@ struct MenuBarPage: View {
     .disabled(rows.isEmpty)
   }
 
-  /// 菜单栏图标：显示 / 隐藏（原来在 通用 › 高级…；2026-12-08 起只有彩色，单色 / 彩色那一行去掉了）
+  /// 菜单栏图标：显示 / 隐藏、单色 / 彩色（原来在 通用 › 高级…；单色那一档 2026-12-08 删过、没发布，12-12 恢复成默认）
   @ViewBuilder private var statusItemSection: some View {
     Section("菜单栏图标") {
       SettingRow(
@@ -146,6 +147,15 @@ struct MenuBarPage: View {
           .toggleStyle(.switch)
       }
       .settingsAnchor(.generalMenuBarIcon)
+      // 图标藏着时这一行用不了：分组表单里 .disabled 只让控件变淡，整行再乘上禁用的不透明度（同 FeatureGate）
+      ThumbnailRow(
+        title: "图标样式",
+        caption: statusItemStyle == .color ? "App 图标的样子，颜色不变" : "灰色剪影，跟着菜单栏深浅变色",
+        options: StatusItem.IconStyle.allCases, name: \.title, selection: $statusItemStyle
+      ) { StatusIconThumbnail(style: $0) }
+      .disabled(!statusItemVisible)
+      .opacity(statusItemVisible ? 1 : Style.disabledOpacity)
+      .settingsAnchor(.generalIconStyle)
     }
   }
 
