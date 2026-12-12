@@ -22,7 +22,7 @@ using Windows.Win32;
 
 namespace KittyTools;
 
-internal static unsafe partial class TrayMenu
+internal static partial class TrayMenu
 {
     private const uint MfString = 0x0000;
     private const uint MfGrayed = 0x0001;
@@ -99,7 +99,10 @@ internal static unsafe partial class TrayMenu
             var align = GetSystemMetrics(SmMenuDropAlignment) != 0 ? TpmRightAlign : 0;
             // 菜单开着时 Ctrl+, / Ctrl+Q（同 mac ⌘, ⌘Q）：菜单自己的消息循环里只有消息过滤钩子看得到按键
             _shortcut = 0;
-            hook = SetWindowsHookExW(WhMsgFilter, &MenuFilter, IntPtr.Zero, GetCurrentThreadId());
+            unsafe
+            {
+                hook = SetWindowsHookExW(WhMsgFilter, &MenuFilter, IntPtr.Zero, GetCurrentThreadId());
+            }
             var command = TrackPopupMenuEx(_menu, TpmRightButton | TpmReturnCmd | align, x, y, hwnd, IntPtr.Zero);
             PostMessage(hwnd, 0, 0, 0);
             // REVIEW R67：收起后（选了、Esc、点外面都一样）把焦点还给通知区域，不然下一次点图标可能没反应。
@@ -229,7 +232,7 @@ internal static unsafe partial class TrayMenu
     }
 
     /// <summary>刚加进去的那一项（菜单的最后一项）挂上它的符号；打勾的不挂（挂了位图系统就不画勾）。</summary>
-    private static void AttachSymbol(IntPtr menu, Item item, List<IntPtr> bitmaps)
+    private static unsafe void AttachSymbol(IntPtr menu, Item item, List<IntPtr> bitmaps)
     {
         if (item.Glyph is not { } glyph || item.Checked)
         {
@@ -265,7 +268,7 @@ internal static unsafe partial class TrayMenu
 
     /// <summary>菜单自己的消息循环里的按键（WH_MSGFILTER，MSGF_MENU）：Ctrl+, 打开设置、Ctrl+Q 退出，收起菜单之后再做。</summary>
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(System.Runtime.CompilerServices.CallConvStdcall) })]
-    private static nint MenuFilter(int code, nuint wParam, nint lParam)
+    private static unsafe nint MenuFilter(int code, nuint wParam, nint lParam)
     {
         if (code == MsgfMenu && lParam != 0)
         {
@@ -825,7 +828,7 @@ internal static unsafe partial class TrayMenu
     private static partial IntPtr GetProcAddress(IntPtr module, nint ordinal);
 
     [LibraryImport("user32.dll", EntryPoint = "SetWindowsHookExW", SetLastError = true)]
-    private static partial IntPtr SetWindowsHookExW(int hookType, delegate* unmanaged[Stdcall]<int, nuint, nint, nint> procedure, IntPtr module, uint threadId);
+    private static unsafe partial IntPtr SetWindowsHookExW(int hookType, delegate* unmanaged[Stdcall]<int, nuint, nint, nint> procedure, IntPtr module, uint threadId);
 
     [LibraryImport("user32.dll", EntryPoint = "UnhookWindowsHookEx")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -842,7 +845,7 @@ internal static unsafe partial class TrayMenu
 
     [LibraryImport("user32.dll", EntryPoint = "SetMenuItemInfoW")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool SetMenuItemInfoW(IntPtr menu, uint item, int byPosition, MenuItemInfo* info);
+    private static unsafe partial bool SetMenuItemInfoW(IntPtr menu, uint item, int byPosition, MenuItemInfo* info);
 
     [LibraryImport("user32.dll", EntryPoint = "GetMenuItemCount")]
     private static partial int GetMenuItemCount(IntPtr menu);

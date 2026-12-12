@@ -773,11 +773,11 @@ internal sealed partial class ShotHistoryWindow : Window
         _cursor = cursor;
         foreach (var (id, mark) in _marks)
         {
-            var picked = _picked.Contains(id);
-            mark.Visibility = picked ? Visibility.Visible : Visibility.Collapsed;
+            var isPicked = _picked.Contains(id);
+            mark.Visibility = isPicked ? Visibility.Visible : Visibility.Collapsed;
             if (_cards.TryGetValue(id, out var cell))
             {
-                AutomationProperties.SetItemStatus(cell, picked ? T("已选中") : string.Empty);
+                AutomationProperties.SetItemStatus(cell, isPicked ? T("已选中") : string.Empty);
             }
         }
 

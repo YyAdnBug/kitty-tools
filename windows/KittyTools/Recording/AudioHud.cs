@@ -100,7 +100,7 @@ internal sealed partial class AudioHud
         var close = _close = HudParts.Icon(Glyphs.Close, T("关闭"), T("关闭"));
         close.Click += (_, _) =>
         {
-            HudParts.Announce(_root, T("已取消"));
+            HudParts.Announce(_root!, T("已取消"));
             AudioHost.Stop();
         };
         var startKey = HotKeyManager.FormatFor(HotKeyActions.Audio);
@@ -195,7 +195,7 @@ internal sealed partial class AudioHud
             }
 
             UpdatePause();
-            HudParts.Announce(_root, AudioHost.IsPaused ? T("已暂停") : T("已继续"));
+            HudParts.Announce(_root!, AudioHost.IsPaused ? T("已暂停") : T("已继续"));
         };
         _discard = HudParts.Icon(Glyphs.Close, T("放弃录音（不保存）"), T("放弃录音"));
         _discard.Click += (_, _) => Discard();

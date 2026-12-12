@@ -4,6 +4,7 @@
 // 左边出 Ctrl+1–9。选中：外面一圈强调色 3、离卡 2（ClipShelfView 摆）；悬停淡淡一层底；多选时左上一个勾选圈、勾中的铺粉 0.14。
 // 焦点一直在面板的搜索框：卡不进 Tab 顺序，点、双击、右键、拖出去都由 ClipShelfView 转成事件交给面板。
 using KittyTools.Core;
+using KittyTools.Infrastructure;
 using KittyTools.Ui;
 using Microsoft.UI;
 using Microsoft.UI.Text;

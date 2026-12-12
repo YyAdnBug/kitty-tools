@@ -400,7 +400,7 @@ public sealed class PlanV29HomeTests
         Assert.AreEqual("~", HomeDetail.ProjectDirectory(@"c:\users\yy\", home, windows), "家目录本身");
         Assert.AreEqual(@"C:\Users\yyy\app", HomeDetail.ProjectDirectory(@"C:\Users\yyy\app\", home, windows), "只认整段，yyy 不在 yy 下面");
         Assert.AreEqual(@"D:\work\api", HomeDetail.ProjectDirectory(@"D:\work\api\", home, windows));
-        Assert.AreEqual(@"D:\", HomeDetail.ProjectDirectory(@"D:\", home, windows), "盘的根目录留着「\」");
+        Assert.AreEqual(@"D:\", HomeDetail.ProjectDirectory(@"D:\", home, windows), "盘的根目录留着「\\」");
         Assert.IsNull(HomeDetail.ProjectDirectory(@"C:\Windows\system32\", home, windows), "服务、系统进程的工作目录不写（mac 不写 /）");
         Assert.IsNull(HomeDetail.ProjectDirectory(null, home, windows));
         Assert.IsNull(HomeDetail.ProjectDirectory("  ", home, windows));

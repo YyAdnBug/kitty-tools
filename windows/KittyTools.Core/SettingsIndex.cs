@@ -535,7 +535,7 @@ public static class SettingsIndex
         Row("screenshot.historyDays", "history", "保留", "截图历史,天数,保留多久", "ShotHistoryDays");
         Row("screenshot.historySize", "history", "最多占用", "截图历史,占用,空间", "ShotHistoryMegabytes");
         // 打开、清空分两行登记（同 mac historyOpen / historyClear；页面上是同一行的左右两颗按钮）
-        Row("screenshot.historyOpen", "history", "打开截图历史…", "截图历史,窗口,打开,打开或清空截图历史");
+        Row("screenshot.historyOpen", "history", "打开截图历史…", "截图历史,窗口,打开");
         Row("screenshot.historyClear", "history", "现在清空…", "清空,删除,截图历史,清空历史,一键清空");
         Row("screenshot.keys", null, "框选、标注、长截图和录屏的按键", "按键,速查");
         Row("screenshot.editKeys", null, "改按键", "快捷键,改键");

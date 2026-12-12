@@ -954,7 +954,6 @@ public static partial class L10nTable
         // 通用页：权限子页、移除、强调色
         ("从这台电脑移除 Kitty Tools", "Remove Kitty Tools from This PC"),
         ("移除…", "Remove…"),
-        ("accent.system", "System"),
         // 同步
         ("勾上的几类在几台电脑之间保持一样，取消一类只是不再同步它。每台电脑只往自己的那份里写、读所有电脑的，改动一般几十秒到几分钟传过去（看同步盘多快；连服务器时大约一分钟一轮）。两台都改了同一条时，后改的留下（便签的另一版放进「最近删除」）；别处删掉的片段、收藏和生词，这台电脑上只是不再收藏；一轮要删的太多会先停下来问。停止同步后，文件夹里的东西留着，这台电脑上的也不动。",
             "The selected categories stay the same across your computers; deselecting one just stops syncing it. Each computer writes only to its own part and reads everyone’s; changes usually arrive within seconds to a few minutes (depending on the sync service; about once a minute with a server). When two computers change the same item, the later change wins (the other version of a note goes to Recently Deleted); snippets, favorites, and words deleted elsewhere are just no longer favorites on this PC; if a round would delete too much, syncing pauses to ask first. After you stop syncing, the folder’s contents stay, and nothing on this PC changes."),

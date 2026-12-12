@@ -5,6 +5,7 @@
 // ↑↓ 选、Enter 执行（子列表行是进去）、→ 进子列表、过滤词为空时 ← 回上一级；鼠标悬停选中、点击执行。
 using System.Numerics;
 using KittyTools.Core;
+using KittyTools.Infrastructure;
 using KittyTools.Ui;
 using Microsoft.UI;
 using Microsoft.UI.Text;

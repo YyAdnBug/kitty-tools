@@ -1841,51 +1841,6 @@ internal sealed unsafe partial class NoticeHost
         _badge.Visibility = Visibility.Collapsed;
     }
 
-    /// <summary>后台取发送方 exe 的图标（同设置 › 外部推送那一页的 LoadAppIconAsync），取到了记下来；这一条还露着就换上。</summary>
-    private async Task LoadSourceIconAsync(string path, int generation)
-    {
-        try
-        {
-            var scale = _root.XamlRoot?.RasterizationScale ?? Displays.AtWindow(_hwnd).Scale;
-            var png = await Task.Run(() => ShellIcons.LoadPng(path, scale, 22));
-            if (png is null)
-            {
-                return;
-            }
-
-            var image = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
-            using (var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream())
-            {
-                using (var writer = new Windows.Storage.Streams.DataWriter(stream))
-                {
-                    writer.WriteBytes(png);
-                    await writer.StoreAsync();
-                    await writer.FlushAsync();
-                    writer.DetachStream();
-                }
-
-                stream.Seek(0);
-                await image.SetSourceAsync(stream);
-            }
-
-            if (SourceIcons.Count >= 64)
-            {
-                SourceIcons.Clear();
-            }
-
-            SourceIcons[path] = image;
-            if (generation == _generation && _source?.Path == path)
-            {
-                _sourceImage.Child = null;
-                _sourceImage.Background = new ImageBrush { ImageSource = image, Stretch = Stretch.Uniform };
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Warn($"notice.source-icon-failed {ex.GetType().Name}");
-        }
-    }
-
     /// <summary>
     /// 卡片最下面来源那一行（外来的提示）：「来自「X」」/「来自命令行」放不下从中间截（mac .middle），字色按样式给；不是外来的收起来。
     /// </summary>
@@ -2307,4 +2262,53 @@ internal sealed unsafe partial class NoticeHost
     [LibraryImport("gdi32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool DeleteObject(IntPtr handle);
+}
+
+/// <summary>提示卡上发送方的图标在后台取（这一部分不带 unsafe：unsafe 的那一部分里不能 await）。</summary>
+internal sealed partial class NoticeHost
+{
+    /// <summary>后台取发送方 exe 的图标（同设置 › 外部推送那一页的 LoadAppIconAsync），取到了记下来；这一条还露着就换上。</summary>
+    private async Task LoadSourceIconAsync(string path, int generation)
+    {
+        try
+        {
+            var scale = _root.XamlRoot?.RasterizationScale ?? Displays.AtWindow(_hwnd).Scale;
+            var png = await Task.Run(() => ShellIcons.LoadPng(path, scale, 22));
+            if (png is null)
+            {
+                return;
+            }
+
+            var image = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            using (var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream())
+            {
+                using (var writer = new Windows.Storage.Streams.DataWriter(stream))
+                {
+                    writer.WriteBytes(png);
+                    await writer.StoreAsync();
+                    await writer.FlushAsync();
+                    writer.DetachStream();
+                }
+
+                stream.Seek(0);
+                await image.SetSourceAsync(stream);
+            }
+
+            if (SourceIcons.Count >= 64)
+            {
+                SourceIcons.Clear();
+            }
+
+            SourceIcons[path] = image;
+            if (generation == _generation && _source?.Path == path)
+            {
+                _sourceImage.Child = null;
+                _sourceImage.Background = new ImageBrush { ImageSource = image, Stretch = Stretch.Uniform };
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"notice.source-icon-failed {ex.GetType().Name}");
+        }
+    }
 }

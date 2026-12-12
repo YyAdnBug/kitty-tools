@@ -53,7 +53,7 @@ internal static partial class Clothesline
     private static readonly Dictionary<string, ClotheslineCard> Cards = new();
 
     /// <summary>每张静止时在这一排里的框（DIP，Y 是错落下去多少），和挂在哪一段。逐帧按它加上弹簧的起伏摆窗口。</summary>
-    private static readonly Dictionary<string, (RectD Rest, int Side)> Places = new();
+    private static readonly Dictionary<string, (RectD Spot, int Side)> Places = new();
 
     /// <summary>正往下坠的取下来的卡（取下那一刻起；坠完关掉）。</summary>
     private static readonly List<Leaver> Leaving = new();
@@ -443,8 +443,8 @@ internal static partial class Clothesline
         // 那儿往上一弹：弹在夹子那一点（卡片此刻的位置 + 夹子偏的那一截，mac release(at: 夹子)）
         if (Places.Remove(id, out var place) && falls)
         {
-            var x = Springs.X(id) ?? place.Rest.X;
-            Springs.Release(x + place.Rest.Width / 2 + ClotheslineLayout.Clip(id) * place.Rest.Width, place.Side);
+            var x = Springs.X(id) ?? place.Spot.X;
+            Springs.Release(x + place.Spot.Width / 2 + ClotheslineLayout.Clip(id) * place.Spot.Width, place.Side);
         }
 
         ClotheslineLayerCard? last = Drawn.Remove(id, out var drawn) ? drawn : null;
@@ -652,10 +652,10 @@ internal static partial class Clothesline
         if (arriving is not null && placed.Contains(arriving) && !Motion.Reduced && Places.TryGetValue(arriving, out var arrived))
         {
             var id = arriving;
-            var rest = arrived.Rest;
+            var rest = arrived.Spot;
             Kick(Cards[id], () =>
             {
-                if (Places.TryGetValue(id, out var place) && place.Rest == rest)
+                if (Places.TryGetValue(id, out var place) && place.Spot == rest)
                 {
                     Springs.Catch(id, rest.X, ClotheslineLayout.PinX(id, rest), place.Side);
                 }
@@ -846,7 +846,7 @@ internal static partial class Clothesline
                 continue;
             }
 
-            var rect = place.Rest;
+            var rect = place.Spot;
             var x = Springs.X(id) ?? rect.X;
             var pin = x + rect.Width / 2 + ClotheslineLayout.Clip(id) * rect.Width;
             var rope = RopeY(pin, place.Side, lift);

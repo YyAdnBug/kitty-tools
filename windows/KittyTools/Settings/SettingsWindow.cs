@@ -6418,7 +6418,7 @@ internal sealed partial class SettingsWindow : Window
         var dark = Theme.EffectiveTheme == ElementTheme.Dark;
         var options = new List<(string Key, string Name, Color? Color)>
         {
-            // 强调色的「跟随系统」（mac 显式键 accent.system；英文 mac 是 Multicolor，Windows 没有「多色」，L10nTable.Settings 里写成 System）
+            // 强调色的「跟随系统」（mac 显式键 accent.system，英文同 mac 是 Multicolor：这一格画成 mac「多色」那样的彩虹）
             ("system", L10n.Id("accent.system", "跟随系统"), null),
         };
         foreach (var accent in AccentPalette.All)
