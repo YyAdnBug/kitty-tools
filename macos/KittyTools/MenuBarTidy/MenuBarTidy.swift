@@ -55,6 +55,8 @@ import os
   @ObservationIgnored private var runningObservation: NSKeyValueObservation?
   /// 上一次看时麦克风 / 摄像头在不在用（开始用的那一下才展开）；不管开没开白名单每秒都看，免得拿着过时的值
   @ObservationIgnored private var captureWasOn = false
+  /// 上一次看到本 App 还在录屏 / 录音的时刻：录完了 replayd 的输入还要几百毫秒才关（收尾不等停流回来），这几秒照样算自己的
+  @ObservationIgnored private var recordedAt = Date.distantPast
   /// 偏好里和这个插件有关的那几样上一次的样子（别的偏好变了不动）
   @ObservationIgnored private var lastPrefs: [String] = []
   /// 这次运行里问过「收不收」的 App（不反复问）
@@ -113,6 +115,8 @@ import os
   private(set) var sensitive: Set<String> = []
   /// 此刻是不是在录屏（AppDelegate 接）
   @ObservationIgnored var isRecordingScreen: () -> Bool = { false }
+  /// 此刻是不是在录屏或录音（AppDelegate 接）：这时 replayd 开着的输入是本 App 的（CaptureActivity）
+  @ObservationIgnored var isRecording: () -> Bool = { false }
   @ObservationIgnored let signals = MenuBarSignals()
   /// 27：条件满足、此刻露出来的 App；刚打开、先露几秒的 App 到什么时候
   @ObservationIgnored private var conditional: Set<String> = []
@@ -635,7 +639,9 @@ import os
   }
 
   private func captureInUse() -> CaptureUser? {
-    if let pid = CaptureActivity.microphoneUsers().first {
+    if isRecording() { recordedAt = .now }
+    let ownCapture = Date.now.timeIntervalSince(recordedAt) < 3
+    if let pid = CaptureActivity.microphoneUsers(ownCapture: ownCapture).first {
       let name =
         NSRunningApplication(processIdentifier: pid)?.localizedName ?? String(localized: "一个 App")
       return .microphone(name)

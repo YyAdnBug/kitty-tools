@@ -287,6 +287,25 @@ struct SystemFocusTests {
         [user(own, "com.yy.kitty-tools.native"), user(400, "com.tencent.xinWeChat")], ownPID: own))
   }
 
+  /// 菜单栏收纳的麦克风展开（D6）认的人（2026-12-12 实测）：replayd 是别的 App 用 ScreenCaptureKit 录麦克风的唯一迹象，只在本 App
+  /// 自己录着时不算；「嘿 Siri」照旧不算。（扬声器一出声 corespeechd 挂的 AudioTap 在 InputDevice.users 里就去掉了：设备列表是空的）
+  @Test func microphoneUsersSkipOwnScreenCapture() {
+    let own: pid_t = 100
+    func user(_ pid: pid_t, _ id: String) -> InputDevice.User { .init(pid: pid, bundleID: id) }
+    let siri = user(866, "com.apple.CoreSpeech")
+    let replayd = user(500, "com.apple.replayd")
+    let zoom = user(200, "us.zoom.xos")
+    #expect(InputDevice.others([siri], ownPID: own, countsScreenCapture: true).isEmpty)
+    #expect(InputDevice.others([replayd], ownPID: own, countsScreenCapture: true) == [replayd])
+    #expect(InputDevice.others([replayd], ownPID: own, countsScreenCapture: false).isEmpty)
+    #expect(InputDevice.others([user(301, "")], ownPID: own, countsScreenCapture: true).count == 1)
+    // 自己在录屏的时候真开着会：照样认得出
+    #expect(
+      InputDevice.others(
+        [user(own, "com.yy.kitty-tools.native"), siri, zoom, replayd], ownPID: own,
+        countsScreenCapture: false) == [zoom])
+  }
+
   /// 开会状态去抖（评审 6）：有人开输入当场算；没人开要连着 25 秒才算没开会，中途又开了从头数；没在开会时读到没人开什么都不排
   @Test func callDebounce() {
     var state = CallDebounce()

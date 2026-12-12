@@ -3834,7 +3834,7 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
   （评审 2：USB 耳麦、扩展坞、显示器这类输入输出合一的设备放音乐时设备也在跑；会议 App 用的不是默认麦克风时设备那条又漏掉）。不算的
   （`InputDevice.othersUsing`，纯函数）：本 App 自己（按 pid：录屏开着麦克风、录音、边录边转）、
   `com.apple.CoreSpeech`（「嘿 Siri」一直开着输入，评审在本机实测）、`com.apple.accessibility.heard`（声音识别，没实测）、
-  `com.apple.replayd`（系统录屏服务，没实测：本 App 用 ScreenCaptureKit 录屏开麦克风时开输入的可能是它）；2026-12-08 本机没开会时 31 个
+  `com.apple.replayd`（系统录屏服务：ScreenCaptureKit 录屏开麦克风时开麦克风的是它，2026-12-12 实测，见「菜单栏收纳」麦克风展开认错人）；挂在输出上的 AudioTap 也不算（`InputDevice.users` 只认输入设备列表里有设备的，同日）；2026-12-08 本机没开会时 31 个
   进程对象全是 0；没有 bundle id 的进程照算（FaceTime 这类系统通话开麦克风的可能是系统守护进程，没实测）。读和监听在 `Shell/OutputVolume.swift` 末尾（`InputDevice` 读、`InputWatch` 挂系统对象「进程列表」和每个进程「开没开输入」
   的属性监听，都投在主队列；列表一变旧的摘干净、按新列表重挂；空闲 0 CPU，不轮询）。**用得上才盯**（`ReminderFocus.watchesCalls`，评审 7：
   盯着就是常驻一个 CoreAudio 客户端，约 1.8 MB、两条线程）：开关开着且有开着的提醒、整点报时开着、日程的提示音开着、日程开始时不是照常，
@@ -4184,6 +4184,14 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
   几段：收起、点小箭头（照「点小箭头」，「有刘海时用面板」看这台有没有刘海）、悬停 / 点空白处 / 滚动、自动收回（一圈走满，缩成 1.6 s）、
   麦克风开始用（15–26 没有）；打开页演一遍，停在名单、那几行上演那一段，改了演一遍，介绍页一直轮着。图标是摆出来的符号，不读真菜单栏。
   真机项在 HANDTEST「菜单栏收纳的演示」。
+- **麦克风展开认错人**（2026-12-12，0.11.0 测试包用户报「一截图岛上就说「一个 App」在用麦克风，其实没人在用」）：本机系统日志 +
+  探针查清，**扬声器一出声 corespeechd 就在输出上挂一个 AudioTap**（Siri 的回声参考），CoreAudio 把它报成开着输入、约 2.4 s，它不是 App、
+  取不到名字——快门声、任何 App 放一声提示音都会；截图本身（冻结帧）不开任何输入。改成：`CaptureActivity` 不再自己读 CoreAudio，用「正在开会」
+  那份 `InputDevice`，**只算输入设备列表（`kAudioProcessPropertyDevices` 输入那边）里有设备的进程**——挂在输出上的 tap 列表是空的
+  （corespeechd、别人只录系统声音时的 replayd），真开麦克风的都有（自己开的、replayd 替 ScreenCaptureKit 开的）；「嘿 Siri」、声音识别照旧按
+  bundle id 不算。**ScreenCaptureKit 录屏开着麦克风时 CoreAudio 报的是 replayd、不是开录的 App**（测试宿主实测）：别的 App 这样录时它是唯一的迹象，
+  照算（名字取不到说「一个 App」）；本 App 正在录屏 / 录音时和录完 3 s 内不算（`MenuBarTidy.isRecording`、`recordedAt`：收尾不等停流回来，replayd 晚几百毫秒才关）。
+  「正在开会」照旧一律不算 replayd。真机项在 HANDTEST「菜单栏收纳把快门声当成有人在用麦克风」。
 
 ## 11½. Whisker 设计语言改造（2026-09-25 起）
 

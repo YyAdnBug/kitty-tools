@@ -124,15 +124,16 @@ nonisolated enum OutputVolume {
 /// PID、BundleID。只读属性：不开麦克风、不读声音、不要授权。按进程看而不是按设备看（第七轮体检 N6 评审）：USB 耳麦、扩展坞、
 /// 显示器这类输入输出合一的设备放音乐时设备也在跑，会议 App 用的不是默认麦克风时设备那条又漏掉。
 nonisolated enum InputDevice {
-  /// 一直开着输入、却不是在开会的系统进程（按 bundle id）：
+  /// 开着麦克风、却不是有人在用的系统进程（按 bundle id）：
   /// - com.apple.CoreSpeech：「嘿 Siri」打开时一直开着输入（2026-12-08 评审在本机实测）；
-  /// - com.apple.accessibility.heard：辅助功能「声音识别」打开时一直在听（没实测，按它的用途排除）；
-  /// - com.apple.replayd：系统录屏服务（没实测：本 App 用 ScreenCaptureKit 录屏开着麦克风时，开输入的可能是它而不是本 App）。
-  /// 没有 bundle id 的进程（systemstats、PerfPowerServices 这类守护进程）也不算：开会的都是 App。2026-12-08 本机没开会时
-  /// 31 个进程对象全是 0。ponytail: 别的常驻听写 / 语音控制工具开着输入会被当成一直在开会；碰到了往这里加
-  static let ignored: Set<String> = [
-    "com.apple.CoreSpeech", "com.apple.accessibility.heard", "com.apple.replayd",
-  ]
+  /// - com.apple.accessibility.heard：辅助功能「声音识别」打开时一直在听（没实测，按它的用途排除）。
+  /// 挂在输出上的 AudioTap 不用列在这里，users 就不算（见那里）。2026-12-08 本机没开会时 31 个进程对象全是 0。
+  /// ponytail: 别的常驻听写 / 语音控制工具开着输入会被当成一直有人在用；碰到了往这里加
+  static let ignored: Set<String> = ["com.apple.CoreSpeech", "com.apple.accessibility.heard"]
+
+  /// 系统录屏服务：**用 ScreenCaptureKit 录屏开着麦克风时，CoreAudio 报开着麦克风的是它**，不是开录的那个 App（2026-12-12 测试宿主
+  /// 实测；AVCaptureSession 开麦克风报的是开的进程自己）。别的 App 这样录时它是唯一的迹象
+  static let screenCapture = "com.apple.replayd"
 
   /// 一个开着输入的进程
   struct User: Equatable, Sendable {
@@ -140,17 +141,30 @@ nonisolated enum InputDevice {
     var bundleID: String
   }
 
-  /// 算不算有别人在用（纯函数）：去掉本 App 自己（ownPID：录屏、录音、边录边转那是自己在用）和上面那几个。
+  /// 别人开着的那几个（纯函数）：去掉本 App 自己（ownPID：录音、边录边转那是自己在用）和 ignored 里的；countsScreenCapture
+  /// 是 false 时 replayd 也去掉（本 App 正在用 ScreenCaptureKit 录屏、录音时，它开着的麦克风是本 App 的）。
   /// 没有 bundle id 的进程照算：FaceTime 这类系统通话开麦克风的可能是系统守护进程（没实测；本机平时没有任何进程开着输入，
   /// 没有理由一律排除它们）
-  static func othersUsing(_ users: [User], ownPID: pid_t) -> Bool {
-    users.contains { $0.pid != ownPID && !ignored.contains($0.bundleID) }
+  static func others(_ users: [User], ownPID: pid_t, countsScreenCapture: Bool) -> [User] {
+    users.filter {
+      $0.pid != ownPID && !ignored.contains($0.bundleID)
+        && (countsScreenCapture || $0.bundleID != screenCapture)
+    }
   }
 
-  /// 此刻开着输入的进程
+  /// 算不算有别人在开会（纯函数）：同 others，replayd 一律不算（别的 App 录屏不是开会；本 App 录屏开着麦克风时开输入的也是它）
+  static func othersUsing(_ users: [User], ownPID: pid_t) -> Bool {
+    !others(users, ownPID: ownPID, countsScreenCapture: false).isEmpty
+  }
+
+  /// 此刻开着麦克风的进程：只算真在一台输入设备上跑的（kAudioProcessPropertyDevices 的输入那一边有设备）。系统挂在输出上的
+  /// AudioTap 也报开着输入，设备列表却是空的——**扬声器一出声 corespeechd 就挂一个**（系统日志「Started Input {AudioTap-…}」，
+  /// 声音停了约 2.4 s 才关；原来一截图，快门声就让菜单栏收纳说「一个 App」在用麦克风），replayd 替 ScreenCaptureKit 录系统声音时
+  /// 也是。真开麦克风的，自己开的、replayd 替 ScreenCaptureKit 开的，列表里都有那台麦克风（2026-12-12 本机实测）
   static func users() -> [User] {
     processes().compactMap { process in
-      guard uint32(process, kAudioProcessPropertyIsRunningInput) == 1 else { return nil }
+      guard uint32(process, kAudioProcessPropertyIsRunningInput) == 1, hasInputDevice(process)
+      else { return nil }
       var pid = pid_t(0)
       var size = UInt32(MemoryLayout<pid_t>.size)
       var address = propertyAddress(kAudioProcessPropertyPID)
@@ -191,6 +205,15 @@ nonisolated enum InputDevice {
     AudioObjectPropertyAddress(
       mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
       mElement: kAudioObjectPropertyElementMain)
+  }
+
+  /// 进程此刻有没有在用输入设备
+  private static func hasInputDevice(_ process: AudioObjectID) -> Bool {
+    var address = AudioObjectPropertyAddress(
+      mSelector: kAudioProcessPropertyDevices, mScope: kAudioObjectPropertyScopeInput,
+      mElement: kAudioObjectPropertyElementMain)
+    var size = UInt32(0)
+    return AudioObjectGetPropertyDataSize(process, &address, 0, nil, &size) == noErr && size > 0
   }
 
   private static func uint32(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector)

@@ -1,37 +1,23 @@
 // 麦克风、摄像头此刻有没有人在用（菜单栏收纳 D6，PLAN §10「菜单栏收纳」）：27 的白名单开着时系统那个「谁在用麦克风 / 摄像头」的
 // 胶囊也被藏，这是隐私提示，不能悄悄没了——一开始用，收纳就全部展开一次让它露出来。
-// - 麦克风按进程问（CoreAudio 的进程对象 kAudioProcessPropertyIsRunningInput，14.2 起）：只放歌的耳机不算，还知道是谁在用；
+// - 麦克风按进程问（CoreAudio 的进程对象，同「正在开会」：Shell/OutputVolume.swift 的 InputDevice）：只放歌的耳机不算，还知道是谁在用；
 //   摄像头只能按设备问（CoreMediaIO kCMIODevicePropertyDeviceIsRunningSomewhere），不知道是谁。都不要授权、不用私有接口。
-// - ponytail: 白名单开着时每秒问一遍（几十个进程对象，不到 1 ms），不挂 C 监听；要更省就换成属性监听（进程来去还得重新挂）
+// - 不算的（InputDevice.users / others）：挂在输出上的 AudioTap——扬声器一出声 corespeechd 就挂一个，CoreAudio 报成开着输入，原来
+//   一截图（快门声）岛上就说「一个 App」在用麦克风（2026-12-12 实测），别人只录系统声音时的 replayd 也是；本 App 自己；本 App 正在
+//   录屏 / 录音时的 replayd（ScreenCaptureKit 录麦克风时开麦克风的是它）。别的 App 用 ScreenCaptureKit 录麦克风时照样算 replayd，
+//   名字取不到就说「一个 App」。
+// - ponytail: 白名单开着时每秒问一遍（几十个进程对象，不到 1 ms），不挂 C 监听；要更省就换成 InputWatch 那样的属性监听
 
 import AppKit
-import CoreAudio
 import CoreMediaIO
 
 @MainActor enum CaptureActivity {
-  /// 此刻在用麦克风的进程（自己除外），按 pid 排好；空 = 没人在用
-  static func microphoneUsers() -> [pid_t] {
-    let system = AudioObjectID(kAudioObjectSystemObject)
-    var address = AudioObjectPropertyAddress(
-      mSelector: kAudioHardwarePropertyProcessObjectList,
-      mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-    var size: UInt32 = 0
-    guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr, size > 0 else {
-      return []
-    }
-    var objects = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-    guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &objects) == noErr else {
-      return []
-    }
-    let own = ProcessInfo.processInfo.processIdentifier
-    var users: [pid_t] = []
-    for object in objects {
-      guard value(UInt32.self, of: object, kAudioProcessPropertyIsRunningInput) == 1,
-        let pid = value(pid_t.self, of: object, kAudioProcessPropertyPID), pid != own
-      else { continue }
-      users.append(pid)
-    }
-    return users.sorted()
+  /// 此刻在用麦克风的进程（自己除外），按 pid 排好；空 = 没人在用。ownCapture：本 App 正在录屏 / 录音（replayd 那份算自己的）
+  static func microphoneUsers(ownCapture: Bool) -> [pid_t] {
+    InputDevice.others(
+      InputDevice.users(), ownPID: ProcessInfo.processInfo.processIdentifier,
+      countsScreenCapture: !ownCapture
+    ).map(\.pid).sorted()
   }
 
   /// 有摄像头正开着（哪个 App 开的系统不说）
@@ -64,23 +50,5 @@ import CoreMediaIO
       }
     }
     return false
-  }
-
-  /// 一个 CoreAudio 对象的定长属性；读不到 nil
-  private static func value<T>(
-    _: T.Type, of object: AudioObjectID, _ selector: AudioObjectPropertySelector
-  )
-    -> T?
-  {
-    var address = AudioObjectPropertyAddress(
-      mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
-      mElement: kAudioObjectPropertyElementMain)
-    var size = UInt32(MemoryLayout<T>.size)
-    let pointer = UnsafeMutablePointer<T>.allocate(capacity: 1)
-    defer { pointer.deallocate() }
-    guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, pointer) == noErr else {
-      return nil
-    }
-    return pointer.pointee
   }
 }

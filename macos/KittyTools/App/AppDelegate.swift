@@ -241,6 +241,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     tidy.openSettings = { [unowned self] in showSettings(page: .menuBarTidy) }
     // 演示模式（第 5 批 D11）：录屏时自动开；条件「开会时」读日历（只在已经有授权时）
     tidy.isRecordingScreen = { [unowned self] in recorder != nil }
+    // 麦克风展开（D6）：自己录屏 / 录音开着麦克风时，replayd 开着的那份不算别人在用
+    tidy.isRecording = { [unowned self] in recorder != nil || audioRecorder?.isStarted == true }
     tidy.signals.inMeeting = { [unowned self] in nextEvent.inMeeting() }
     // 刘海岛那一张上的一排收起的图标（D8）：插件添加着才给
     island.menuBarIconsProvider = { [unowned self] in
