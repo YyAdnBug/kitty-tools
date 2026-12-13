@@ -12292,6 +12292,16 @@
         }
       }
     },
+    "「%@」没挪回原处" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wasn’t moved back"
+          }
+        }
+      }
+    },
     "「%@」没接这一下" : {
       "localizations" : {
         "en" : {
@@ -35055,6 +35065,26 @@
         }
       }
     },
+    "按住 ⌘ 把它拖到小箭头右边，就能直接点开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold ⌘ and drag it right of the arrow to open it directly"
+          }
+        }
+      }
+    },
+    "按住 ⌘ 把它拖回原来的地方" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold ⌘ and drag it back where it was"
+          }
+        }
+      }
+    },
     "按住 ⌘ 把要收起的图标拖到小箭头左边的竖线（|）左边" : {
       "localizations" : {
         "en" : {
@@ -35423,6 +35453,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Waving hand"
+          }
+        }
+      }
+    },
+    "挪不动「%@」的图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t move %@’s icon"
           }
         }
       }

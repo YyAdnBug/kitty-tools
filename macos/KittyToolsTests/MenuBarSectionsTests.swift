@@ -550,6 +550,58 @@ struct MenuBarSectionsTests {
     #expect(!MenuBarSections.isShown(.zero, strips: [strip], notches: []))
   }
 
+  // MARK: - 15–26 临时挪一个图标（2026-12-13）
+
+  private func window(_ id: UInt32, _ pid: Int32, x: CGFloat, width: CGFloat = 24)
+    -> MenuBarSections.StatusWindow
+  {
+    .init(id: id, pid: pid, frame: CGRect(x: x, y: 0, width: width, height: 37))
+  }
+
+  @Test func findsTheIconsWindowNearestItsFrame() {
+    let windows = [window(1, 10, x: 100), window(2, 10, x: 140), window(3, 20, x: 141)]
+    #expect(
+      MenuBarSections.statusWindow(
+        of: 10, near: CGRect(x: 138, y: 0, width: 24, height: 37), in: windows)?.id == 2)
+    #expect(MenuBarSections.statusWindow(of: 30, near: .zero, in: windows) == nil)
+  }
+
+  @Test func dropsLeftOfTheLeftmostSpotThatClearsTheNotch() {
+    // 竖线右沿 900；刘海到 856；在 860 的那扇左边放不下 24 宽的，往右找到 950
+    let windows = [
+      window(1, 10, x: 500), window(2, 10, x: 860), window(3, 10, x: 950), window(4, 10, x: 990),
+    ]
+    #expect(
+      MenuBarSections.dropTarget(
+        width: 24, in: windows, rightOf: 800, clearOf: 856, excluding: 1)?.id == 3)
+    // 要挪的那个自己不算；都放不下 nil
+    #expect(
+      MenuBarSections.dropTarget(
+        width: 24, in: windows, rightOf: 800, clearOf: 856, excluding: 3)?.id == 4)
+    #expect(
+      MenuBarSections.dropTarget(width: 400, in: windows, rightOf: 800, clearOf: 856, excluding: 1)
+        == nil)
+  }
+
+  @Test func returnsNextToTheOriginalNeighbor() {
+    let windows = [window(1, 10, x: 100), window(2, 20, x: 130), window(3, 30, x: 160)]
+    #expect(MenuBarSections.returnSpot(for: 2, in: windows)! == (3, .leftOf))
+    // 最右边的落回左边那扇的右边；只有它一扇、不认识的 nil
+    #expect(MenuBarSections.returnSpot(for: 3, in: windows)! == (2, .rightOf))
+    #expect(MenuBarSections.returnSpot(for: 1, in: [window(1, 10, x: 100)]) == nil)
+    #expect(MenuBarSections.returnSpot(for: 9, in: windows) == nil)
+  }
+
+  @Test func landedNextToTheNeighbor() {
+    let neighbor = CGRect(x: 200, y: 0, width: 24, height: 37)
+    #expect(
+      MenuBarSections.landed(CGRect(x: 176, y: 0, width: 24, height: 37), .leftOf, of: neighbor))
+    #expect(
+      MenuBarSections.landed(CGRect(x: 224, y: 0, width: 24, height: 37), .rightOf, of: neighbor))
+    #expect(
+      !MenuBarSections.landed(CGRect(x: 120, y: 0, width: 24, height: 37), .leftOf, of: neighbor))
+  }
+
   @Test func positionSettlesAfterTwoEqualReads() {
     let here = [CGRect(x: 100, y: 0, width: 24, height: 24)]
     #expect(!MenuBarSections.settled([], []))
