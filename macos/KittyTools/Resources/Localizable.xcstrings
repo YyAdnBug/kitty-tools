@@ -33939,6 +33939,16 @@
         }
       }
     },
+    "把不常用的拖到双线（‖）左边，给它腾出地方" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag icons you rarely use past the double line (‖) to make room for it"
+          }
+        }
+      }
+    },
     "把不常用的拖到竖线左边收起来，给它们腾出地方" : {
       "localizations" : {
         "en" : {
