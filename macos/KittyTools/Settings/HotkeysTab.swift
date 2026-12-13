@@ -7,7 +7,8 @@
 // 剪贴板、启动器、翻译浮窗里的按键不写进页里，一句话 +「查看全部快捷键…」打开速查表（N11）；这一组页脚右边「全部恢复默认」
 // 管整页的键（第五轮体检 U5：先存一份旧的，岛上给「撤销」；issue #67 之前只管截图时的、放在截图那组底下，删掉的全局键点了不回来）。
 // 「输密码时加按 ⌃」（2026-12-04，issue #27 第三轮，HotKeyCenter.applyFallbacks）一行开关在速查表那一组前面。
-// 最下面「在这些 App 里停用」（HotKeyBlockSection，2026-11-10）。
+// 再往下「鼠标按键」（MouseButtonsSection，issue #92，2026-12-13）：中键、侧键各做什么；最下面「在这些 App 里停用」
+// （HotKeyBlockSection，2026-11-10），鼠标键也跟着它让出。
 // 功能页第一组的「快捷键 ›」（HotKeysLink，产品体检 B5）点过来时滚到那一族的那一节、节标题描一圈强调色（navigation.focusedHotKeys，
 // 同「全部插件」的 focusedPlugin）：录制框只在这一页，功能页上不另放。
 
@@ -17,6 +18,10 @@ struct HotkeysTab: View {
   let center: HotKeyCenter
   /// 那一行为什么空着（E9；截图自检摆出橙字时换掉，不碰真的偏好和键盘布局）
   var withheld: (HotKeyAction) -> String? = { $0.withheldNote }
+  /// 「鼠标按键」那一节列脚本命令用（nil = 只列内置的命令）
+  var library: ScriptLibrary? = nil
+  /// 鼠标按键的拦截（nil = 截图自检：不读授权、不看别的工具）
+  var mouse: MouseButtons? = nil
   @Environment(Island.self) private var island: Island?
   /// 截图自检单独画一页时没有导航状态
   @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
@@ -111,6 +116,9 @@ struct HotkeysTab: View {
             .font(.subheadline)
         }
       }
+      MouseButtonsSection(
+        center: center, library: library, mouse: mouse,
+        fixedStatus: mouse == nil ? .off : nil, fixedOthers: mouse == nil ? [] : nil)
       HotKeyBlockSection(center: center)
     }
     .formStyle(.grouped)
@@ -260,8 +268,8 @@ struct HotKeyRow: View {
     case .global(let action): action.rowTitle
     case .shot(let key): key.title
     case .command(_, let title): title
-    // 快捷键页不列触控板手势发的键
-    case .gesture: target.title
+    // 快捷键页不列触控板手势发的键、鼠标键（鼠标键在自己那一节）
+    case .gesture, .mouse: target.title
     }
   }
 
@@ -270,6 +278,7 @@ struct HotKeyRow: View {
     case .global(let action): action.symbol
     case .shot(let key): key.symbol
     case .command, .gesture: "terminal.fill"
+    case .mouse: "computermouse.fill"
     }
   }
 
@@ -278,6 +287,7 @@ struct HotKeyRow: View {
     case .global(let action): action.color
     case .shot: Style.Family.screenshot
     case .command, .gesture: Style.Family.command
+    case .mouse: Style.Family.keyboard
     }
   }
 

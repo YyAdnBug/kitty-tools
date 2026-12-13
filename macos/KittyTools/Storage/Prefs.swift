@@ -83,6 +83,10 @@ enum Prefs {
   /// 在这些 App 里停用快捷键（一条一个 App：「bundle id」或「bundle id|动作,动作」，HotKeyBlock；2026-11-10）：注册默认值 []，
   /// 跟着设置导出、备份、同步走（同剪贴板「不记录」的 App）
   static let hotKeyBlockedApps = "hotKeyBlockedApps"
+  /// 鼠标按键（issue #92，2026-12-13）：中键、侧键各做什么，一行一颗「4=action:clipboard」「3.2048=command:<编号>」
+  /// （MouseButtonBindings）。注册默认值 ""（一颗都不设）：跟着导出、备份；不同步（SettingsSync.localKeys：要这台的辅助功能授权、
+  /// 各台接的鼠标不一样，同平滑滚动的反向）
+  static let mouseButtonBindings = "mouseButtonBindings"
   /// 别的 App 开着安全输入时，只带 ⌥ 的出字的快捷键临时多一个「加 ⌃」的（设置 › 快捷键「输密码时加按 ⌃」，默认开；
   /// 2026-12-04，issue #27 第三轮，HotKeyCenter.applyFallbacks）。nonisolated：KVO 用的 UserDefaults 属性（HotKeyCenter）读它
   nonisolated static let hotkeysSecureInputFallback = "hotkeysSecureInputFallback"
@@ -870,6 +874,7 @@ enum Prefs {
       launcherCommandsOff: "",
       launcherCommandHotKeys: "",
       hotKeyBlockedApps: [String](),
+      mouseButtonBindings: "",
       hotkeysSecureInputFallback: true,
       launchpadColumns: 7,
       launchpadRows: 5,

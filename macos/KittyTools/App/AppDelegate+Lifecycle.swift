@@ -265,6 +265,7 @@ extension AppDelegate {
     trackpadGestures.allowsEdges = allowsEdges
     SmoothScroll.allowsEdges = allowsEdges
     trackpadGestures.apply()
+    mouseButtons.apply()
     finderKeys.apply()
     // 状态屏里键盘被拦着、录快捷键时按的是要录的组合：都不展开
     snippetExpander.isBusy = { [unowned self] in statusScreen.isActive || hotKeys.recording != nil }
@@ -335,6 +336,7 @@ extension AppDelegate {
         self.mediaKeys.apply()
         self.smoothScroll.apply()
         self.trackpadGestures.apply()
+        self.mouseButtons.apply()
         if Feature.keyRemapping.isOn { self.keyRemapping.defaultsChanged() }
         self.finderKeys.apply()
         self.snippetExpander.apply()

@@ -2435,6 +2435,38 @@ struct SnapshotProbeTests {
     }
   }
 
+  /// 设置 › 快捷键「鼠标按键」（issue #92）：一颗都没设（固定的三行）、设了几颗（中键那一行的提醒、带修饰键的第 6 颗）、
+  /// 缺授权 + 别的工具在运行的橙字，浅深。绑定放在临时偏好域里，不碰用户的；几秒，图以 mouse-buttons- 开头
+  @Test(.enabled(if: directory != nil)) func mouseButtons() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    let center = HotKeyCenter()
+    let suite = "kitty-snapshot-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: suite))
+    defer { prefs.removePersistentDomain(forName: suite) }
+    let size = NSSize(width: 640, height: 420)
+    func section(_ status: MouseButtons.Status, others: [String] = []) -> some View {
+      Form {
+        MouseButtonsSection(
+          center: center, library: nil, mouse: nil, fixedStatus: status, fixedOthers: others)
+      }
+      .formStyle(.grouped)
+      .defaultAppStorage(prefs)
+    }
+    try snapshot(section(.off), size: size, dark: false, to: "\(out)/mouse-buttons-empty.png")
+    prefs.set(
+      "3=action:launcher\n4=action:clipboard\n6.2048=action:screenshot",
+      forKey: Prefs.mouseButtonBindings)
+    for dark in [false, true] {
+      try snapshot(
+        section(.running), size: size, dark: dark,
+        to: "\(out)/mouse-buttons-bound\(dark ? "-dark" : "").png")
+    }
+    try snapshot(
+      section(.needsPermission, others: ["Mac Mouse Fix Helper"]), size: size, dark: false,
+      to: "\(out)/mouse-buttons-warning.png")
+  }
+
   @Test(.enabled(if: directory != nil)) func statusScreenSettings() throws {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)

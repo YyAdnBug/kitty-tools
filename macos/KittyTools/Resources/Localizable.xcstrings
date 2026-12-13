@@ -7470,6 +7470,23 @@
         }
       }
     },
+    "search.hotkeys.mouse" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mouse,middle button,side button,mouse button,back button,forward button"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "鼠标,中键,侧键,侧边键,鼠标键,按键,前进键,后退键"
+          }
+        }
+      }
+    },
     "search.hotkeys.panels" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -12115,6 +12132,16 @@
         }
       }
     },
+    "「%@」也在处理鼠标按键：同一颗键两边都设了的话只有一边生效，用这里的就把那边的这颗键留空。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is also handling mouse buttons: if a button is set in both, only one of them gets it. To use this one, leave that button empty there."
+          }
+        }
+      }
+    },
     "「%@」也在处理鼠标滚轮" : {
       "localizations" : {
         "en" : {
@@ -14064,6 +14091,16 @@
         }
       }
     },
+    "不设" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None"
+          }
+        }
+      }
+    },
     "不设就空着" : {
       "localizations" : {
         "en" : {
@@ -14340,6 +14377,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "In Chinese input methods, pressing ⇧ once switches languages, so a double press switches there and back."
+          }
+        }
+      }
+    },
+    "中键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Middle Button"
+          }
+        }
+      }
+    },
+    "中键原来在浏览器里开新标签、在一些 App 里按住平移；要保留的 App 加进下面的「在这些 App 里停用」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The middle button normally opens links in new tabs in browsers and pans in some apps; add apps that should keep it to “Turn Off in These Apps” below"
           }
         }
       }
@@ -15406,6 +15463,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Paste Each"
+          }
+        }
+      }
+    },
+    "侧键 %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Button %lld"
           }
         }
       }
@@ -22402,12 +22469,12 @@
         }
       }
     },
-    "名单里的 App 在前台时，上面的快捷键不响应，按键交给那个 App。也可以在那个 App 里右键点菜单栏图标，从菜单里停用。" : {
+    "名单里的 App 在前台时，上面的快捷键不响应，按键交给那个 App；鼠标按键看指针下面那扇窗口是不是它。也可以在那个 App 里右键点菜单栏图标，从菜单里停用。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When an app on this list is in front, the shortcuts above don’t respond and the keys go to that app. You can also right-click the menu bar icon while in that app and disable them from the menu."
+            "value" : "When an app on this list is in front, the shortcuts above don’t respond and the keys go to that app; mouse buttons go by whether the window under the pointer is that app’s. You can also right-click the menu bar icon while in that app and disable them from the menu."
           }
         }
       }
@@ -35048,6 +35115,16 @@
         }
       }
     },
+    "指针放在这扇窗口里，按一下要加的鼠标键（可以同时按住 ⌘ ⌥ ⌃ ⇧）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With the pointer in this window, press the mouse button to add (you can hold ⌘ ⌥ ⌃ ⇧ too)"
+          }
+        }
+      }
+    },
     "指针旁边" : {
       "localizations" : {
         "en" : {
@@ -36100,6 +36177,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Access shows as granted, but these keys can’t be caught: turn Kitty Tools off and on again in System Settings › %@ › Accessibility."
+          }
+        }
+      }
+    },
+    "授权显示给了，却接不住鼠标键：到 系统设置 › %@ › 辅助功能 里把它关掉再打开。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Access shows as granted, but mouse buttons can’t be caught: turn Kitty Tools off and on again in System Settings › %@ › Accessibility."
           }
         }
       }
@@ -46199,6 +46286,16 @@
         }
       }
     },
+    "添加别的键…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Another Button…"
+          }
+        }
+      }
+    },
     "添加名字" : {
       "localizations" : {
         "en" : {
@@ -51077,6 +51174,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Output"
+          }
+        }
+      }
+    },
+    "给中键、侧键设一个动作，按一下就做，键盘快捷键照样能用。设了的键在所有 App 里都归 Kitty；要在某个 App 里保持原样，把它加进下面的「在这些 App 里停用」。左右键不能设。要「辅助功能」授权。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Give the middle and side buttons an action: one press does it, and keyboard shortcuts keep working. A button you set belongs to Kitty in every app; to keep its usual behavior in an app, add the app to “Turn Off in These Apps” below. The left and right buttons can’t be set. Needs Accessibility access."
           }
         }
       }
@@ -56147,6 +56254,16 @@
         }
       }
     },
+    "这一下是键盘按键 %@：鼠标的驱动把这颗键改成了键盘组合，到上面对应的动作那一行直接录它" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That was the keyboard key %@: your mouse’s driver turned this button into a keyboard shortcut. Record it directly in the action’s row above"
+          }
+        }
+      }
+    },
     "这一次复制没有记录" : {
       "localizations" : {
         "en" : {
@@ -60359,6 +60476,26 @@
         }
       }
     },
+    "鼠标按键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mouse Buttons"
+          }
+        }
+      }
+    },
+    "鼠标按键要「辅助功能」授权" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mouse buttons need Accessibility access"
+          }
+        }
+      }
+    },
     "鼠标挪到弹出的提示上：停住、展开看全文和按钮；在岛上双指往上滑收起" : {
       "localizations" : {
         "en" : {
@@ -60395,6 +60532,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "How close the pointer has to get to the screen edge to expand the tabs"
+          }
+        }
+      }
+    },
+    "鼠标键 %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Button %lld"
           }
         }
       }

@@ -261,8 +261,16 @@ struct TrackpadGesturesTab: View {
 
   /// 能选的启动器命令：启动器开着时，此刻能做事的那些（同命令的快捷键注册的）
   private var commands: [LauncherCommandsSection.Row] {
+    Self.runnableCommands(
+      launcherOn: launcherOn, scripts: scriptsOn ? library?.scripts ?? [] : [],
+      aliasesText: aliasesText, offText: offText)
+  }
+
+  /// 弹出菜单里列的启动器命令：启动器开着时，此刻能做事的（快捷键页「鼠标按键」那一节也用）
+  static func runnableCommands(
+    launcherOn: Bool, scripts: [ScriptCommand], aliasesText: String, offText: String
+  ) -> [LauncherCommandsSection.Row] {
     guard launcherOn else { return [] }
-    let scripts = scriptsOn ? library?.scripts ?? [] : []
     let settings = LauncherCommands.Settings(aliasesText: aliasesText, offText: offText)
     let features = Feature.enabled
     return LauncherCommandsSection.rows(scripts: scripts).filter {
@@ -346,7 +354,7 @@ struct TrackpadGesturesTab: View {
       }
       if target != nil { appMenu(gesture, app: app) }
       Picker(selection: binding(gesture, bindings)) {
-        options(target, commands)
+        TargetMenuItems(current: target, commands: commands)
       } label: {
         Text(plain: gesture.title)
       }
@@ -409,43 +417,6 @@ struct TrackpadGesturesTab: View {
     text = fresh.text
   }
 
-  /// 菜单里的项：没有设、（绑着的现在用不了时）它自己、快捷键页那几节、启动器命令
-  @ViewBuilder
-  private func options(
-    _ current: TrackpadGestureTarget?, _ commands: [LauncherCommandsSection.Row]
-  ) -> some View {
-    let sections = HotKeyAction.sections
-    Text("没有设").tag(TrackpadGestureTarget?.none)
-    if let current, !Self.offers(current, sections: sections, commands: commands) {
-      Text("\(Self.name(of: current))（现在用不了）").tag(Optional(current))
-    }
-    ForEach(sections, id: \.key) { section in
-      Section(section.title) {
-        ForEach(section.actions, id: \.self) { action in
-          Text(action.rowTitle).tag(Optional(TrackpadGestureTarget.action(action)))
-        }
-      }
-    }
-    Section("系统") {
-      Text("发送快捷键").tag(Optional(TrackpadGestureTarget.keys(nil)))
-      ForEach(TrackpadSystemAction.allCases, id: \.self) { action in
-        Text(plain: action.title).tag(Optional(TrackpadGestureTarget.system(action)))
-      }
-    }
-    ForEach(LauncherCommandsSection.Row.Group.allCases, id: \.self) { group in
-      let rows = commands.filter { $0.group == group }
-      if !rows.isEmpty {
-        Section {
-          ForEach(rows) { row in
-            Text(row.title).tag(Optional(TrackpadGestureTarget.command(row.id)))
-          }
-        } header: {
-          Text(plain: group.title)
-        }
-      }
-    }
-  }
-
   static func offers(
     _ target: TrackpadGestureTarget, sections: [HotKeyAction.Section],
     commands: [LauncherCommandsSection.Row]
@@ -480,6 +451,51 @@ struct TrackpadGesturesTab: View {
       fresh[gesture] = target
       text = fresh.text
       demo.changed(.gesture(gesture))
+    }
+  }
+}
+
+/// 「做什么」弹出菜单里的项：没有设、（绑着的现在用不了时）它自己、快捷键页那几节、「系统」（system 为 false 时不列：
+/// 快捷键页的鼠标按键只做动作和命令，issue #92）、启动器命令。放在 Picker 里，项的 tag 是 TrackpadGestureTarget?
+struct TargetMenuItems: View {
+  let current: TrackpadGestureTarget?
+  let commands: [LauncherCommandsSection.Row]
+  var system = true
+  /// 第一项的名字
+  var none: LocalizedStringResource = "没有设"
+
+  var body: some View {
+    let sections = HotKeyAction.sections
+    Text(plain: none).tag(TrackpadGestureTarget?.none)
+    if let current, !TrackpadGesturesTab.offers(current, sections: sections, commands: commands) {
+      Text("\(TrackpadGesturesTab.name(of: current))（现在用不了）").tag(Optional(current))
+    }
+    ForEach(sections, id: \.key) { section in
+      Section(section.title) {
+        ForEach(section.actions, id: \.self) { action in
+          Text(action.rowTitle).tag(Optional(TrackpadGestureTarget.action(action)))
+        }
+      }
+    }
+    if system {
+      Section("系统") {
+        Text("发送快捷键").tag(Optional(TrackpadGestureTarget.keys(nil)))
+        ForEach(TrackpadSystemAction.allCases, id: \.self) { action in
+          Text(plain: action.title).tag(Optional(TrackpadGestureTarget.system(action)))
+        }
+      }
+    }
+    ForEach(LauncherCommandsSection.Row.Group.allCases, id: \.self) { group in
+      let rows = commands.filter { $0.group == group }
+      if !rows.isEmpty {
+        Section {
+          ForEach(rows) { row in
+            Text(row.title).tag(Optional(TrackpadGestureTarget.command(row.id)))
+          }
+        } header: {
+          Text(plain: group.title)
+        }
+      }
     }
   }
 }
