@@ -1153,6 +1153,10 @@ import os
   /// 指针离开菜单栏再收回去（用户本来就展开着的不替他收）。path：接着按它菜单里的这一项（启动器搜到的，D9）。
   /// 打开的是菜单（不是一扇窗口）、「记下图标菜单里的项」开着时，当场读一遍记下来
   func open(_ item: MenuBarPanelModel.Item, showMenu: Bool, path: [String]? = nil) {
+    // 用户在哪块屏上点的（27：菜单要开在这块屏的菜单栏上）：面板开着就是面板那块屏（键盘点开的，鼠标不一定在那儿）
+    let pointer =
+      panel.panel.flatMap { $0.isVisible ? NSPoint(x: $0.frame.midX, y: $0.frame.midY) : nil }
+      ?? NSEvent.mouseLocation
     panel.panel?.hide()
     if isPresenting, sensitive.contains(item.bundleID) {
       return island?.show("演示模式开着，先不打开它", tone: .info, symbol: Self.presentSymbol) ?? ()
@@ -1237,11 +1241,36 @@ import os
           return
         }
       }
+      // 27：在用户这块屏的菜单栏上找它那一格，真看得见才开（刘海后面、收进 « 的按下去，弹出来的开在别处）；有几块屏时
+      // 真点这一格——辅助功能按下去，菜单开在「活动」的那条菜单栏上，可能是另一块屏（Thaw 记的，2026-12-13 用户视频）
+      var spot: CGPoint?
+      if !Self.usesDividers {
+        let drawn = await drawnItems().map { (pid: $0.pid, frame: $0.frame) }
+        guard isRunning else { return }
+        guard let strip = MenuBarItems.strip(at: pointer),
+          let slot = MenuBarSections.visibleSlot(
+            index: item.index, of: pid, in: drawn, strip: strip,
+            notches: MenuBarItems.notchesInAXSpace())
+        else {
+          if revealed {
+            revealing.remove(item.bundleID)
+            apply()
+          }
+          island?.show("它的图标没出来，菜单栏可能放不下了", tone: .warning, symbol: Self.symbol)
+          return
+        }
+        if NSScreen.screens.count > 1 { spot = CGPoint(x: slot.midX, y: slot.midY) }
+      }
       guard isRunning else { return }
-      let pressed =
-        showMenu
-        ? MenuBarItems.press(pid: pid, index: item.index, showMenu: true)
-        : await pressOrClick(item, pid: pid)
+      let pressed: Bool
+      if let spot {
+        MenuBarItems.click(at: spot, right: showMenu)
+        pressed = true
+      } else if showMenu {
+        pressed = MenuBarItems.press(pid: pid, index: item.index, showMenu: true)
+      } else {
+        pressed = await pressOrClick(item, pid: pid)
+      }
       if borrowed {
         returnLentWhenIdle(collapsing: revealed)
       } else if revealed {

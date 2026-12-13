@@ -321,21 +321,33 @@ nonisolated enum MenuBarItems {
   /// 浏览器标签栏上点一下就收起 / 展开）——认窗口服务器画的那一扇 24 层的菜单栏窗口在不在那里（27.0.1 本机：
   /// 「Window Server」的「Menubar」，和屏一样宽；只读层级和位置，不要授权）
   @MainActor static func strips() -> [CGRect] {
-    guard let top = NSScreen.screens.first?.frame.maxY else { return [] }
     let bars = menuBarWindows()
     return NSScreen.screens.compactMap { screen in
-      let height = max(
-        NSStatusBar.system.thickness, screen.safeAreaInsets.top,
-        screen.frame.maxY - screen.visibleFrame.maxY)
-      let strip = CGRect(
-        x: screen.frame.minX, y: top - screen.frame.maxY, width: screen.frame.width,
-        height: height)
+      guard let strip = strip(of: screen) else { return nil }
       let shown = bars.contains {
         $0.minY <= strip.minY + 2 && $0.maxY > strip.minY + 4 && $0.intersects(strip)
           && $0.width >= strip.width * 0.5
       }
       return shown ? strip : nil
     }
+  }
+
+  /// 某一点（屏幕坐标）所在那块屏露着的菜单栏那一条（辅助功能的坐标）：面板里点开时按用户这块屏找那一格；
+  /// 那块屏没有菜单栏（「显示器具有单独的空间」关着）时给有菜单栏的那一条
+  @MainActor static func strip(at point: NSPoint) -> CGRect? {
+    let shown = strips()
+    return NSScreen.containing(point).flatMap(strip(of:)).flatMap { shown.contains($0) ? $0 : nil }
+      ?? shown.first
+  }
+
+  /// 一块屏的菜单栏那一条（辅助功能的坐标：左上角为原点，以主屏的顶边为 0；刘海屏的菜单栏比别的高）
+  @MainActor private static func strip(of screen: NSScreen) -> CGRect? {
+    guard let top = NSScreen.screens.first?.frame.maxY else { return nil }
+    let height = max(
+      NSStatusBar.system.thickness, screen.safeAreaInsets.top,
+      screen.frame.maxY - screen.visibleFrame.maxY)
+    return CGRect(
+      x: screen.frame.minX, y: top - screen.frame.maxY, width: screen.frame.width, height: height)
   }
 
   /// 某个 App 的第 index 个图标此刻报的框（辅助功能的坐标）；主线程，0.25 s 超时
@@ -358,13 +370,17 @@ nonisolated enum MenuBarItems {
       })
   }
 
-  /// 真的点一下：先把指针挪过去再按下、抬起——有的 App 读的是指针此刻在哪、不是事件上的位置（Dimble 实测）。
+  /// 真的点一下（right = 右键）：先把指针挪过去再按下、抬起——有的 App 读的是指针此刻在哪、不是事件上的位置（Dimble 实测）。
   /// 指针留在图标上，同用户自己点；发事件要辅助功能授权（插件本来就要）。主线程
-  @MainActor static func click(at point: CGPoint) {
+  @MainActor static func click(at point: CGPoint, right: Bool = false) {
     let source = CGEventSource(stateID: .hidSystemState)
-    for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+    let types: [CGEventType] =
+      right
+      ? [.mouseMoved, .rightMouseDown, .rightMouseUp] : [.mouseMoved, .leftMouseDown, .leftMouseUp]
+    for type in types {
       let event = CGEvent(
-        mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .left)
+        mouseEventSource: source, mouseType: type, mouseCursorPosition: point,
+        mouseButton: right ? .right : .left)
       if type != .mouseMoved { event?.setIntegerValueField(.mouseEventClickState, value: 1) }
       event?.post(tap: .cghidEventTap)
     }

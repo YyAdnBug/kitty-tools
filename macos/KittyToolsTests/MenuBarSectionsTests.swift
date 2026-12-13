@@ -686,6 +686,40 @@ struct MenuBarSectionsTests {
       !MenuBarSections.landed(CGRect(x: 120, y: 0, width: 24, height: 37), .leftOf, of: neighbor))
   }
 
+  @Test func visibleSlotIsOnTheUsersScreenOnly() {
+    // 主屏 0…1512（刘海 656…856）、外接屏 1512…3432，每块屏各画一份；App 10 有两个图标
+    let main = CGRect(x: 0, y: 0, width: 1512, height: 37)
+    let other = CGRect(x: 1512, y: 0, width: 1920, height: 24)
+    let notch = CGRect(x: 656, y: 0, width: 200, height: 37)
+    let drawn: [(pid: Int32, frame: CGRect)] = [
+      (10, CGRect(x: 1100, y: 6, width: 24, height: 24)),
+      (10, CGRect(x: 1130, y: 6, width: 24, height: 24)),
+      (10, CGRect(x: 3000, y: 0, width: 24, height: 24)),
+      (10, CGRect(x: 3030, y: 0, width: 24, height: 24)),
+    ]
+    #expect(
+      MenuBarSections.visibleSlot(index: 1, of: 10, in: drawn, strip: main, notches: [notch])
+        == CGRect(x: 1130, y: 6, width: 24, height: 24))
+    #expect(
+      MenuBarSections.visibleSlot(index: 0, of: 10, in: drawn, strip: other, notches: [notch])
+        == CGRect(x: 3000, y: 0, width: 24, height: 24))
+    #expect(
+      MenuBarSections.visibleSlot(index: 2, of: 10, in: drawn, strip: main, notches: [notch])
+        == nil)
+    // 刘海后面、收进 « 的（报的框和 « 那一格叠在一起）不算看得见
+    let hidden: [(pid: Int32, frame: CGRect)] = [
+      (10, CGRect(x: 700, y: 6, width: 24, height: 24)),
+      (20, CGRect(x: 1200, y: 6, width: 24, height: 24)),
+      (30, CGRect(x: 1202, y: 6, width: 24, height: 24)),
+    ]
+    #expect(
+      MenuBarSections.visibleSlot(index: 0, of: 10, in: hidden, strip: main, notches: [notch])
+        == nil)
+    #expect(
+      MenuBarSections.visibleSlot(index: 0, of: 30, in: hidden, strip: main, notches: [notch])
+        == nil)
+  }
+
   @Test func positionSettlesAfterTwoEqualReads() {
     let here = [CGRect(x: 100, y: 0, width: 24, height: 24)]
     #expect(!MenuBarSections.settled([], []))

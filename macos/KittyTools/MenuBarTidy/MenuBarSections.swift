@@ -711,6 +711,24 @@ nonisolated enum MenuBarSections {
       && !coveredByNotch([frame], notches: notches)
   }
 
+  /// 27：这个 App 的第 index 个图标在用户那块屏的菜单栏上画着的那一格——正中在那一条里、不在刘海后面、不和别的 App 的格子
+  /// 叠在一起（收进 « 的图标报的是 « 的框，Thaw 记的「幻影」）。每块屏各画一份，只认这一块的；不在、看不见 nil
+  static func visibleSlot(
+    index: Int, of pid: Int32, in drawn: [(pid: Int32, frame: CGRect)], strip: CGRect,
+    notches: [CGRect]
+  ) -> CGRect? {
+    let mine = drawn.filter {
+      $0.pid == pid && strip.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY))
+    }
+    .map(\.frame).sorted { $0.minX < $1.minX }
+    guard mine.indices.contains(index) else { return nil }
+    let slot = mine[index]
+    let ghost = drawn.contains {
+      $0.pid != pid && $0.frame.intersection(slot).width > slot.width / 2
+    }
+    return isShown(slot, strips: [strip], notches: notches) && !ghost ? slot : nil
+  }
+
   /// 位置停了：读到了，而且和上一次读到的一样（刚放回来时邻居还在挪，Dimble 的做法）
   static func settled(_ previous: [CGRect], _ current: [CGRect]) -> Bool {
     !current.isEmpty && current == previous
