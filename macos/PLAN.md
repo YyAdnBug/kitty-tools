@@ -4024,7 +4024,7 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
   不响，不注册默认值）；提醒清理没人用的文件时把它算进去（`ReminderCenter`）。提示真的出来那一刻才响（排着、专注模式、只记进最近
   的提示时不响），录屏录音时不响（`Chime.isRecording`），全局 5 秒最多一声、一声最多 5 秒（`PublicLinks.soundGap` / `soundLimit`）。
 - 设置：通用 ›「提示」最下面推进行「其他 App 发来的提示」（`SettingsSubpage.generalExternal`，`Settings/ExternalNoticesPage.swift`）：
-  开关、来源名单（开关 = 允不允许，右键移除 = 下次再问）、「怎么发」一条能拷贝的例子。登记 `generalExternalNotices`、
+  开关、来源名单（开关 = 允不允许，右键移除 = 下次再问）、「怎么发」一条能拷贝的例子，下面默认收起的「更多例子」（2026-12-13 用户要的：终端、Claude Code 的 hooks、Codex 的 notify、快捷指令「打开 URL」各一段能拷贝的，网址方案跟着装的这一份走，单测 `settingsExamplesWork` 拆每段里的网址、Claude Code 那段按 JSON 解）。登记 `generalExternalNotices`、
   `generalExternalFormat`（不登记键）。
 - 不做（拍板）：本机 HTTP 接口（Kettu 插件只能走它；第二个人要再拍，到时照 BTT：默认关、127.0.0.1、随机端口、Bearer）、按钮回调
   actions、挂着直到点掉、快捷指令（随 #59 动作入口）、直接认 Claude Code 的 http 钩子格式；脚本命令 `mode: island` 不动；Windows 不跟。

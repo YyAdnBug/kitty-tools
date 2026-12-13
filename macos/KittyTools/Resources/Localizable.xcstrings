@@ -3188,6 +3188,26 @@
         }
       }
     },
+    "Claude Code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code"
+          }
+        }
+      }
+    },
+    "Codex" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex"
+          }
+        }
+      }
+    },
     "D 上次区域" : {
       "localizations" : {
         "en" : {
@@ -7068,13 +7088,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "URL,format,example,notify,url scheme,open"
+            "value" : "URL,format,example,notify,url scheme,open,Claude Code,Codex,hooks,Shortcuts,script"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "网址,格式,例子,notify,url scheme,open"
+            "value" : "网址,格式,例子,notify,url scheme,open,Claude Code,Codex,hooks,快捷指令,脚本"
           }
         }
       }
@@ -19843,6 +19863,16 @@
         }
       }
     },
+    "加进 ~/.codex/config.toml：每一轮跑完发一条" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to ~/.codex/config.toml: sends a notice after every turn"
+          }
+        }
+      }
+    },
     "动物与自然" : {
       "localizations" : {
         "en" : {
@@ -23913,6 +23943,16 @@
         }
       }
     },
+    "在「打开 URL」这类动作里填这个网址；第一次发来时会问一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put this URL in an “Open URL” action; you’re asked once the first time it sends"
+          }
+        }
+      }
+    },
     "在「最近删除」里留 %lld 天" : {
       "localizations" : {
         "en" : {
@@ -24331,6 +24371,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Type a reminder in the Launcher, like “remind 10 min stretch” or “remind 2 h check the oven”: ↩ creates it (tx works too)"
+          }
+        }
+      }
+    },
+    "在命令行、Shell 脚本里跑这一行；-g 让终端留在前台" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Run this line in a shell or script; -g keeps the terminal in front"
           }
         }
       }
@@ -30546,6 +30596,16 @@
         }
       }
     },
+    "并进 ~/.claude/settings.json：等你确认时带上它说的话，每一轮跑完再发一条" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merge into ~/.claude/settings.json: shows what it says when it needs you, and sends another notice after every turn"
+          }
+        }
+      }
+    },
     "序号" : {
       "localizations" : {
         "en" : {
@@ -31952,6 +32012,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Shortcut “%@” didn’t run"
+          }
+        }
+      }
+    },
+    "快捷指令和别的 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shortcuts and Other Apps"
           }
         }
       }
@@ -40207,6 +40277,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "More"
+          }
+        }
+      }
+    },
+    "更多例子" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More Examples"
           }
         }
       }
@@ -51124,6 +51204,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fine Steps"
+          }
+        }
+      }
+    },
+    "终端和脚本" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminal and Scripts"
           }
         }
       }

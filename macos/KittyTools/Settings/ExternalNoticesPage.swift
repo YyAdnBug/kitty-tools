@@ -1,6 +1,7 @@
 // 设置 › 通用 › 其他 App 发来的提示（issue #78，拍板第 11 项；放在「提示」那一组下面，因为岛上的提示不要刘海岛插件）：
 // 总开关、提示音（网址里带 sound 的才响；选单同提醒详情页：系统的、个人「声音」文件夹的、自己选的文件，ReminderSound）、
-// 来源名单（允许 / 不允许，右键移除 = 下次发来时再问）、网址怎么写和一条能拷贝的例子。
+// 来源名单（允许 / 不允许，右键移除 = 下次发来时再问）、网址怎么写和一条能拷贝的例子，下面默认收起的「更多例子」：终端、Claude Code、
+// Codex、快捷指令和别的 App 各一段能拷贝的（2026-12-13 用户要的；网址方案跟着装的这一份走，拷过去就能用）。
 // 开关和名单是这台 Mac 自己的（Prefs.externalNotices / externalSources，不注册默认值：不导出、不同步，也不归「恢复默认」管）。
 // 以后 #59 的 run/<动作> 也进这一页。收到网址以后的事在 Shell/PublicLinks.swift。
 
@@ -17,6 +18,13 @@ struct ExternalNoticesPage: View {
   /// 选了「选择文件…」又取消：选单要回到原来那一项
   @State private var pickerReset = 0
   private static let chooseFile = "\u{0}choose"
+  /// 「更多例子」开没开（默认收起；截图自检摆成开着的）
+  @State private var showsExamples: Bool
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  init(showsExamples: Bool = false) {
+    _showsExamples = State(initialValue: showsExamples)
+  }
 
   /// 推进行行尾、页头那一句：关 / 开 / 允许了几个
   static func value(isOn: Bool, sourcesData: Data?) -> LocalizedStringResource {
@@ -29,6 +37,46 @@ struct ExternalNoticesPage: View {
   /// 页上那条能拷贝的例子（网址方案跟着 Debug / Release 走）
   static var example: String {
     "open -g \"\(PublicLinks.scheme)://notify?title=Build%20done&level=success&sound=1\""
+  }
+
+  /// 「更多例子」里的一条：标题、一句说明、能拷贝的那段（单测查里面的网址拆得开、Claude Code 那段是合法的 JSON）
+  struct Example: Identifiable {
+    let id: String
+    let title: LocalizedStringResource
+    let note: LocalizedStringResource
+    let code: String
+  }
+
+  /// 四条例子：终端和脚本、Claude Code 的 hooks（等你确认时带上它说的话：jq 把 message 编成网址，macOS 15 起系统自带 jq）、
+  /// Codex 的 notify（JSON 会接在最后一个参数上，sh -c 包一层让 open 不把它当文件）、快捷指令和别的 App 的「打开 URL」
+  static func examples(scheme: String) -> [Example] {
+    let notify = "\(scheme)://notify"
+    return [
+      Example(
+        id: "shell", title: "终端和脚本", note: "在命令行、Shell 脚本里跑这一行；-g 让终端留在前台",
+        code: "open -g \"\(notify)?title=Build%20done&body=12%20s&level=success&sound=1\""),
+      Example(
+        id: "claude", title: "Claude Code",
+        note: "并进 ~/.claude/settings.json：等你确认时带上它说的话，每一轮跑完再发一条",
+        code: """
+          {
+            "hooks": {
+              "Notification": [{ "hooks": [{ "type": "command",
+                "command": "m=$(jq -r '.message // \\"Claude Code\\" | @uri'); open -g \\"\(notify)?title=Claude%20Code&body=$m&level=warning&sound=1\\"" }] }],
+              "Stop": [{ "hooks": [{ "type": "command",
+                "command": "open -g '\(notify)?title=Claude%20Code&body=Done&level=success'" }] }]
+            }
+          }
+          """),
+      Example(
+        id: "codex", title: "Codex", note: "加进 ~/.codex/config.toml：每一轮跑完发一条",
+        code:
+          "notify = [\"sh\", \"-c\", \"open -g '\(notify)?title=Codex&body=Turn%20done&level=success'\", \"notify\"]"
+      ),
+      Example(
+        id: "url", title: "快捷指令和别的 App", note: "在「打开 URL」这类动作里填这个网址；第一次发来时会问一次",
+        code: "\(notify)?title=Hello&body=From%20Shortcuts"),
+    ]
   }
 
   var body: some View {
@@ -71,6 +119,46 @@ struct ExternalNoticesPage: View {
           Text(
             "title 必填；可选 body、level（info / success / warning / error）、duration（2–30 秒）、sound（1 响上面选的声音，也可以写一个声音的名字）、openUrl（点一下打开的网页）、bundleId（点一下切到的 App）"
           )
+        }
+        Button {
+          withAnimation(Style.Motion.settle.animation(reduced: reduceMotion)) {
+            showsExamples.toggle()
+          }
+        } label: {
+          HStack {
+            Text("更多例子")
+            Spacer()
+            Image(systemName: "chevron.right")
+              .foregroundStyle(.secondary)
+              .rotationEffect(.degrees(showsExamples ? 90 : 0))
+          }
+          .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        if showsExamples {
+          ForEach(Self.examples(scheme: PublicLinks.scheme)) { example in
+            VStack(alignment: .leading, spacing: 6) {
+              HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                  Text(example.title)
+                  Text(example.note)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Button("拷贝") { Paster.write(string: example.code, record: true) }
+              }
+              Text(verbatim: example.code)
+                .font(.system(size: 11, design: .monospaced))
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(8)
+                .background(
+                  Style.hoverFill, in: .rect(cornerRadius: Style.Radius.card, style: .continuous))
+            }
+            .padding(.vertical, 4)
+          }
         }
       } header: {
         Text("怎么发")
