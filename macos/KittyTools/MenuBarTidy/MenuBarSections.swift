@@ -725,4 +725,55 @@ nonisolated enum MenuBarSections {
     }
     return center
   }
+
+  // MARK: - 15–26 临时挪一个图标（2026-12-13，照 Ice；执行层在 MenuBarMover）
+
+  /// 菜单栏上的一个图标窗口（25 层；全局坐标，左上角为原点，同辅助功能）
+  struct StatusWindow: Equatable, Sendable {
+    let id: UInt32
+    let pid: Int32
+    let frame: CGRect
+  }
+
+  /// 落在邻居的哪一边
+  enum Side: Equatable, Sendable { case leftOf, rightOf }
+
+  /// 某个 App 的那个图标是哪扇窗口：它的窗口里和辅助功能报的框正中最近的
+  static func statusWindow(of pid: Int32, near frame: CGRect, in windows: [StatusWindow])
+    -> StatusWindow?
+  {
+    func distance(_ other: CGRect) -> CGFloat {
+      abs(other.midX - frame.midX) + abs(other.midY - frame.midY)
+    }
+    return windows.filter { $0.pid == pid }.min { distance($0.frame) < distance($1.frame) }
+  }
+
+  /// 挪到哪：竖线（|）右边、落进去以后整个图标在 limit（刘海、前台 App 菜单的右沿）右边的那些里最靠左的一扇——落在它左边，
+  /// 占的就是它左边那一格（菜单栏靠右排，插进去的左边那些往左让）。一扇都放不下 nil
+  static func dropTarget(
+    width: CGFloat, in windows: [StatusWindow], rightOf line: CGFloat, clearOf limit: CGFloat,
+    excluding id: UInt32
+  ) -> StatusWindow? {
+    windows.filter { $0.id != id && $0.frame.minX >= line && $0.frame.minX - width >= limit }
+      .min { $0.frame.minX < $1.frame.minX }
+  }
+
+  /// 挪回哪：挪之前它右边紧挨着的那扇（落回它左边）；它在最右边就左边那扇（落回它右边）
+  static func returnSpot(for id: UInt32, in windows: [StatusWindow]) -> (
+    neighbor: UInt32, side: Side
+  )? {
+    let sorted = windows.sorted { $0.frame.minX < $1.frame.minX }
+    guard let index = sorted.firstIndex(where: { $0.id == id }) else { return nil }
+    if sorted.indices.contains(index + 1) { return (sorted[index + 1].id, .leftOf) }
+    if sorted.indices.contains(index - 1) { return (sorted[index - 1].id, .rightOf) }
+    return nil
+  }
+
+  /// 挪到了：落在左边 = 它的右沿贴着邻居的左沿，右边反过来（差 2 点以内也算）
+  static func landed(_ frame: CGRect, _ side: Side, of neighbor: CGRect) -> Bool {
+    switch side {
+    case .leftOf: abs(frame.maxX - neighbor.minX) <= 2
+    case .rightOf: abs(frame.minX - neighbor.maxX) <= 2
+    }
+  }
 }

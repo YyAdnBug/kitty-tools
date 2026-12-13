@@ -114,6 +114,17 @@ import os
   @ObservationIgnored private let panelModel = MenuBarPanelModel()
   /// 面板里左键点开时哪个 App 认哪种办法（按 / 真点，pressOrClick 记的，存在 Prefs.menuBarTidyPressMethods）
   @ObservationIgnored private var pressMethods: [String: MenuBarSections.PressMethod] = [:]
+  /// 15–26：从面板点开时临时挪出来的图标（菜单关了挪回它原来的邻居旁边，lend / returnLent），一次只有一个
+  private struct Lent {
+    let window: CGWindowID
+    let neighbor: CGWindowID
+    let side: MenuBarSections.Side
+    let name: String
+  }
+  @ObservationIgnored private var lent: Lent?
+  @ObservationIgnored private var lentWait: Task<Void, Never>?
+  /// 正在挪回去的那一趟（另起的 Task：叫它的那个被取消了也照样挪完；同时又要挪回去的等它）
+  @ObservationIgnored private var returning: Task<Void, Never>?
   /// 从面板点开、临时放出来的 App（27：菜单关了再收回去）
   @ObservationIgnored private var revealing: Set<String> = []
   /// 面板刚被收起的时刻：点小箭头时按下那一下先被当成点了外面收起面板、松开时又来开（27 上系统不把这一下交给我们），
@@ -264,6 +275,10 @@ import os
   func stop() {
     guard isRunning else { return }
     isRunning = false
+    // 临时挪出来、还没挪回去的就留在原地（见 returnLentWhenIdle 的 ponytail）
+    lentWait?.cancel()
+    lentWait = nil
+    lent = nil
     for (center, token) in observers { center.removeObserver(token) }
     observers = []
     runningObservation?.invalidate()
@@ -1148,8 +1163,15 @@ import os
     else { return }
     Task { [weak self] in
       guard let self else { return }
+      // 15–26 临时挪过去以后，它在这个 App 的几个图标里排第几会变
+      var item = item
       var revealed = false
+      var borrowed = false
       if Self.usesDividers {
+        // 上一个临时挪出来的还没挪回去：先挪回去（一次只借一个）
+        lentWait?.cancel()
+        lentWait = nil
+        await returnLent()
         let section = dividers.section(
           of: apps.first { $0.bundleID == item.bundleID }?.frames[safe: item.index])
         let needed: MenuBarSections.State? =
@@ -1160,13 +1182,20 @@ import os
           guard move(to: needed) else { return }
           revealed = true
         }
-        // 等它真的露在菜单栏上、位置停了再按；露不出来的不按（对着屏幕外、刘海后面的图标按，弹出来的开在屏幕左下角）
-        guard await shownInBar(item, pid: pid) else {
-          if revealed { collapseWhenIdle(after: 1) }
-          island?.show(
-            "它的图标没出来，菜单栏可能放不下了", detail: "把不常用的拖到双线（‖）左边，给它腾出地方", tone: .warning,
-            symbol: Self.symbol)
-          return
+        // 等它真的露在菜单栏上、位置停了再按（对着屏幕外、刘海后面的图标按，弹出来的开在屏幕左下角）；露不出来的照 Ice
+        // 临时挪到放得下的地方（lend），菜单关了再挪回去
+        if await !shownInBar(item, pid: pid) {
+          guard let moved = await lend(item, pid: pid) else {
+            if revealed { collapseWhenIdle(after: 1) }
+            return
+          }
+          item = moved
+          borrowed = true
+          guard await shownInBar(item, pid: pid) else {
+            await returnLent()
+            if revealed { collapseWhenIdle(after: 1) }
+            return sayNoRoom()
+          }
         }
       } else if await !drawnItems().contains(where: { $0.pid == pid }) {
         revealing.insert(item.bundleID)
@@ -1213,7 +1242,11 @@ import os
         showMenu
         ? MenuBarItems.press(pid: pid, index: item.index, showMenu: true)
         : await pressOrClick(item, pid: pid)
-      if revealed { collapseWhenIdle(after: 1) }
+      if borrowed {
+        returnLentWhenIdle(collapsing: revealed)
+      } else if revealed {
+        collapseWhenIdle(after: 1)
+      }
       guard pressed else {
         Log.menuBar.error("menubar-tidy: 按不到图标")
         if path != nil { island?.show("按不到「\(item.name)」的图标", tone: .warning, symbol: Self.symbol) }
@@ -1221,6 +1254,117 @@ import os
       }
       guard !showMenu else { return }
       await afterPress(item, pid: pid, path: path)
+    }
+  }
+
+  /// 15–26：展开了也放不下的那个图标照 Ice 挪到菜单栏上放得下的地方（MenuBarMover：竖线右边、刘海和前台 App 菜单的右边），
+  /// 记下挪回去落在谁旁边。挪不成岛上说一声、交回 nil（挪了一半的先挪回去）。交回挪过去以后的它（一个 App 几个图标时，
+  /// 排第几跟着变：取离它的窗口最近的那个）
+  private func lend(_ item: MenuBarPanelModel.Item, pid: pid_t) async -> MenuBarPanelModel.Item? {
+    guard let candidate = MenuBarItems.candidates().first(where: { $0.pid == pid }),
+      let frame = await MenuBarItems.scan([candidate]).first?.frames[safe: item.index]
+    else {
+      sayNoRoom()
+      return nil
+    }
+    let menus = await MenuBarItems.appMenus(
+      pid: NSWorkspace.shared.frontmostApplication?.processIdentifier)
+    guard isRunning else { return nil }
+    let windows = MenuBarMover.statusWindows()
+    guard let window = MenuBarSections.statusWindow(of: pid, near: frame, in: windows),
+      let spot = MenuBarSections.returnSpot(for: window.id, in: windows),
+      let line = dividers.lineMaxX
+    else {
+      sayNoRoom()
+      return nil
+    }
+    // 落下去以后整个要在刘海、前台 App 菜单的右边（只看菜单栏这一行上的）
+    let row = window.frame
+    let limit =
+      (MenuBarItems.notchesInAXSpace() + menus)
+      .filter { $0.minY < row.maxY && $0.maxY > row.minY }
+      .map(\.maxX).max() ?? 0
+    guard
+      let target = MenuBarSections.dropTarget(
+        width: window.frame.width, in: windows, rightOf: line, clearOf: limit, excluding: window.id)
+    else {
+      sayNoRoom()
+      return nil
+    }
+    let borrowed = Lent(
+      window: window.id, neighbor: spot.neighbor, side: spot.side, name: item.name)
+    guard await MenuBarMover.move(window, to: .leftOf, of: target), isRunning else {
+      // 挪了一半（落在别处）的先挪回去
+      if let now = MenuBarMover.frame(of: window.id), now != window.frame {
+        lent = borrowed
+        await returnLent()
+      }
+      island?.show(
+        "挪不动「\(item.name)」的图标", detail: "按住 ⌘ 把它拖到小箭头右边，就能直接点开", tone: .warning,
+        symbol: Self.symbol)
+      return nil
+    }
+    lent = borrowed
+    let frames = await MenuBarItems.scan([candidate]).first?.frames ?? []
+    let moved = MenuBarMover.frame(of: window.id) ?? .zero
+    let index =
+      frames.indices.min {
+        abs(frames[$0].midX - moved.midX) < abs(frames[$1].midX - moved.midX)
+      } ?? item.index
+    return MenuBarPanelModel.Item(
+      id: item.id, bundleID: item.bundleID, index: index, name: item.name, hint: item.hint)
+  }
+
+  /// 15–26：那个图标露不出来、也挪不出地方时岛上说一声
+  private func sayNoRoom() {
+    island?.show(
+      "它的图标没出来，菜单栏可能放不下了", detail: "把不常用的拖到双线（‖）左边，给它腾出地方", tone: .warning,
+      symbol: Self.symbol)
+  }
+
+  /// 把临时挪出来的挪回它原来的邻居旁边；挪不回去（邻居没了、挪不动）岛上说一声。之后重读一遍菜单栏
+  private func returnLent() async {
+    if let returning { return await returning.value }
+    guard let borrowed = lent else { return }
+    lent = nil
+    let task = Task { await self.moveBack(borrowed) }
+    returning = task
+    await task.value
+    returning = nil
+  }
+
+  private func moveBack(_ borrowed: Lent) async {
+    let windows = MenuBarMover.statusWindows()
+    guard let window = windows.first(where: { $0.id == borrowed.window }) else { return }
+    let back: Bool
+    if let neighbor = windows.first(where: { $0.id == borrowed.neighbor }) {
+      back = await MenuBarMover.move(window, to: borrowed.side, of: neighbor)
+    } else {
+      back = false
+    }
+    if !back {
+      island?.show(
+        "「\(borrowed.name)」没挪回原处", detail: "按住 ⌘ 把它拖回原来的地方", tone: .warning,
+        symbol: Self.symbol)
+    }
+    scan()
+  }
+
+  /// 它的菜单关了、指针离开菜单栏、没按着鼠标时挪回去，再照常收起（展开过的）。
+  /// ponytail: 挪回去之前 Kitty 退出、插件移除的，它就留在小箭头那边（还看得见），要用户自己 ⌘-拖回去
+  private func returnLentWhenIdle(collapsing: Bool) {
+    lentWait?.cancel()
+    lentWait = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(1))
+      while !Task.isCancelled {
+        guard let self, isRunning else { return }
+        if !Self.pointerInMenuBar(), !MenuBarItems.menuIsOpen(), NSEvent.pressedMouseButtons == 0 {
+          await returnLent()
+          if collapsing { collapseWhenIdle(after: 0) }
+          return
+        }
+        try? await Task.sleep(for: .seconds(1))
+      }
     }
   }
 
