@@ -205,6 +205,49 @@ internal static unsafe class Keyboard
 
     public static bool SendCtrlC() => SendCtrlCombo((VIRTUAL_KEY)0x43);
 
+    /// <summary>组合里的修饰键按下的先后（抬起倒过来）。</summary>
+    private static readonly (HotKeyModifiers Flag, ushort Key)[] ChordModifiers =
+    {
+        (HotKeyModifiers.Control, 0x11), (HotKeyModifiers.Alt, 0x12), (HotKeyModifiers.Shift, 0x10), (HotKeyModifiers.Win, 0x5B),
+    };
+
+    /// <summary>
+    /// App 快捷键自带的表里的一行（PLAN-v32 之后，0.6.0 真机反馈）：先等修饰键松开（同 Ctrl+V：按着 Ctrl 点的那一行，Ctrl 还按着），
+    /// 再把组合一段段按一遍（修饰键按下、主键按下抬起、修饰键倒着抬起）。方向键、Home / End / PageUp / PageDown / Insert / Delete 带扩展键标记。
+    /// </summary>
+    public static bool SendChords(IReadOnlyList<(HotKeyModifiers Modifiers, uint Key)> chords)
+    {
+        WaitAndReleaseModifiers(300);
+        Span<INPUT> inputs = stackalloc INPUT[10];
+        Span<ushort> held = stackalloc ushort[4];
+        var ok = true;
+        foreach (var (modifiers, key) in chords)
+        {
+            var count = 0;
+            var heldCount = 0;
+            foreach (var (flag, virtualKey) in ChordModifiers)
+            {
+                if ((modifiers & flag) != 0)
+                {
+                    held[heldCount++] = virtualKey;
+                    inputs[count++] = KeyInput((VIRTUAL_KEY)virtualKey, 0);
+                }
+            }
+
+            var extended = key is >= 0x21 and <= 0x28 or 0x2D or 0x2E ? KEYBD_EVENT_FLAGS.KEYEVENTF_EXTENDEDKEY : 0;
+            inputs[count++] = KeyInput((VIRTUAL_KEY)key, extended);
+            inputs[count++] = KeyInput((VIRTUAL_KEY)key, extended | KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP);
+            for (var index = heldCount - 1; index >= 0; index--)
+            {
+                inputs[count++] = KeyInput((VIRTUAL_KEY)held[index], KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP);
+            }
+
+            ok &= SendInputs(inputs[..count]) == count;
+        }
+
+        return ok;
+    }
+
     private static bool SendCtrlCombo(VIRTUAL_KEY key)
     {
         // 先等修饰键松开（最多 300 ms）；还按着就补发抬起，免得变成 Ctrl+Alt+V / Ctrl+Shift+V。

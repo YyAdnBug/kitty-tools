@@ -401,6 +401,10 @@
   松开时不选中菜单栏、不开开始菜单、不切输入法（mac 没有这回事）；按得不够久松开照常是单按。
 - **读得到哪些程序的菜单**：经典菜单栏（GetMenu）和 UI Automation 里已经建好的菜单栏（WinForms、Qt）；浏览器、Electron 不问（问了它们就一直开着辅助功能），
   WPF、WinUI、Office 功能区的菜单要打开才建，只读得到顶层名字——这些都说「这个程序没有能读的菜单」。mac 走辅助功能，几乎每个 App 都读得到。AccessKey（带下划线的字母）不收。
+  **2026-12-12 补了两路（0.6.0 真机反馈「每个应用都读不到」：Windows 11 自带的记事本、画图是 WinUI 菜单栏，资源管理器没有菜单栏，一台 Windows 11 上几乎什么都读不到）**：
+  ① 窗口里带快捷键的按钮（UI Automation 的 AcceleratorKey、名字或提示末尾的「(Ctrl+X)」，面板里一组「窗口里的按钮」，执行是 Invoke / Select / Toggle）；
+  ② **自带的常用快捷键表**（`Core/AppShortcutsCatalog.cs`：资源管理器、记事本、画图、Chrome / Edge / Brave，只在没有经典菜单时用，和程序自己菜单里重的以菜单为准），**执行时把那个组合按一遍**（SendInput，先等修饰键松开，同粘贴的 Ctrl+V）。
+  mac 没有这两路（每个 App 都有菜单栏）。**做不到照 mac 的原因**：这几个程序的菜单要打开才建出来或者根本没有菜单栏，不打开菜单读不到（打开会闪、会动到对方的状态，mac 也是「只读、不点菜单」）；表里只写微软文档里各版本都一样的，程序改了快捷键表会过时（ponytail，表在 Core 里加）。
 - **执行**：经典菜单发 WM_COMMAND，先发 WM_INITMENU / WM_INITMENUPOPUP 让程序更新灰不灰、灰着的不执行；UI Automation 的调 Invoke（mac 都是 AXPress，由 App 自己定）。以管理员身份运行的程序读得到、执行不了（UIPI）。
 - **没有「权限」组**：读菜单、Raw Input、低级鼠标钩子都不要授权（mac 要辅助功能）；面板里也没有「授权以后再按住试试」那一句。
 - **不收系统「移动与调整大小」**（mac 改版 C2）：Windows 没有系统往每个程序菜单里加的子菜单。

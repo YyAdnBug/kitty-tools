@@ -115,13 +115,19 @@ public static class AppShortcutsLayout
     /// <summary>面板最窄多宽（mac 440）：顶上那一行（图标、名字、条数、搜索框）放得下。</summary>
     public const double MinWidth = 440;
 
-    /// <summary>按顶层菜单分组，保持菜单里的先后（同一个菜单的连着放；两路读到的同号菜单分开）。</summary>
+    /// <summary>按顶层菜单分组，保持菜单里的先后（同一个菜单的连着放；几路读到的同号菜单分开，窗口里的按钮都在一组）。</summary>
     public static List<MenuGroup> Groups(IEnumerable<MenuShortcut> shortcuts)
     {
         var result = new List<MenuGroup>();
         foreach (var shortcut in shortcuts)
         {
-            var bar = (shortcut.Location.Count > 0 ? shortcut.Location[0] : 0) + (shortcut.Source == MenuSource.Automation ? 1000 : 0);
+            var bar = shortcut.Source switch
+            {
+                MenuSource.Control => 3000,
+                MenuSource.Catalog => 2000,
+                MenuSource.Automation => 1000,
+                _ => 0,
+            } + (shortcut.Source != MenuSource.Control && shortcut.Location.Count > 0 ? shortcut.Location[0] : 0);
             if (result.Count > 0 && result[^1].Id == bar)
             {
                 var last = result[^1];

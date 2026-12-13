@@ -18,7 +18,7 @@ internal sealed partial class SettingsWindow
         var demo = AddDemo(SettingsDemo.AppShortcuts());
         var settings = SettingsService.Current;
         _content.Children.Add(SettingsUi.Section(T("App 快捷键"), null,
-            T("弹出前台程序菜单里的全部快捷键，按菜单分组。按着那个键再按别的键，这一下照常给程序、面板收起；松开就收起。只列程序菜单里的快捷键（读得到经典菜单栏和大部分 WinForms、Qt 程序的菜单），网页、编辑器里自己定义的看不到。")));
+            T("弹出前台程序菜单里的全部快捷键，按菜单分组。按着那个键再按别的键，这一下照常给程序、面板收起；松开就收起。读得到经典菜单栏、大部分 WinForms 和 Qt 程序的菜单，还有窗口里写着快捷键的按钮；资源管理器、记事本、画图和常见的浏览器列的是它们常用的快捷键。网页、编辑器里自己定义的看不到。")));
 
         Border? keyCard = null;
         Border? delayCard = null;

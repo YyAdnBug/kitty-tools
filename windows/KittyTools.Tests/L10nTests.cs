@@ -368,6 +368,8 @@ public sealed class L10nTests
     [
         ("KittyTools.Core/AiEndpoint.cs", new[] { "硅基", "深度求索", "月之暗面", "通义", "千问", "百炼", "豆包", "火山方舟", "海螺", "智谱" }, false,
             "服务名里认厂商的中文叫法（同 mac AIService）"),
+        ("KittyTools.Core/AppShortcuts.cs", Array.Empty<string>(), true,
+            "中文系统上 UI Automation 给的 AcceleratorKey 里翻过的键名（向左键、空格键…）：只用来认成 Left、Space，不显示"),
         ("KittyTools.Core/ArchiveMacCheck.cs", new[] { "ISO 8601 到秒", "是对象", "是 {{keyCode, modifiers}} 或 null", "的可选字段", " 是数组" }, false,
             "单测和 --settings-probe 用的检查结果（mac 读不读得了），不显示"),
         ("KittyTools.Core/Calculator.cs", Array.Empty<string>(), true, "单位、进制的中文名：解析输入用，中英都认（同 mac）"),

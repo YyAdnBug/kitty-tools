@@ -880,8 +880,8 @@ public static partial class L10nTable
         ("结束早于开始就是跨过半夜（22:00 到 2:00 管到第二天凌晨）。定时跟着这台电脑：跟着设置导出，不同步。合上笔记本的盖子照样会睡（看 设置 › 系统 › 电源 里「合上盖子时」）。",
             "An end earlier than the start runs past midnight (22:00 to 2:00 lasts until early the next morning). The schedule stays on this PC: it’s included in settings exports but isn’t synced. Closing a laptop’s lid still makes it sleep (see “When I close the lid” in Settings › System › Power)."),
         ("电脑照常睡、屏幕照常熄", "Your PC and display sleep as usual"),
-        ("弹出前台程序菜单里的全部快捷键，按菜单分组。按着那个键再按别的键，这一下照常给程序、面板收起；松开就收起。只列程序菜单里的快捷键（读得到经典菜单栏和大部分 WinForms、Qt 程序的菜单），网页、编辑器里自己定义的看不到。",
-            "Shows every shortcut in the front app’s menus, grouped by menu. Pressing another key while holding passes it to the app as usual and closes the panel; releasing closes it. Only shortcuts in the app’s menus are listed (classic menu bars and most WinForms and Qt apps can be read); ones defined inside web pages or editors don’t show."),
+        ("弹出前台程序菜单里的全部快捷键，按菜单分组。按着那个键再按别的键，这一下照常给程序、面板收起；松开就收起。读得到经典菜单栏、大部分 WinForms 和 Qt 程序的菜单，还有窗口里写着快捷键的按钮；资源管理器、记事本、画图和常见的浏览器列的是它们常用的快捷键。网页、编辑器里自己定义的看不到。",
+            "Shows every shortcut in the front app’s menus, grouped by menu. Pressing another key while holding passes it to the app as usual and closes the panel; releasing closes it. Classic menu bars, most WinForms and Qt apps, and buttons that show their shortcuts can be read; File Explorer, Notepad, Paint, and common browsers list their usual shortcuts. Ones defined inside web pages or editors don’t show."),
         // PLAN-v44 复查（notes）
         ("这台电脑上没有这个声音，到点响「{0}」", "This sound isn’t on this PC, so “{0}” plays instead"),
         ("自己选的文件只存在这台电脑上，最多响 {0} 秒",

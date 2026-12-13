@@ -8,6 +8,12 @@
 // 5. 动画表情包（R166）：真下一个（emoji-pack-1-win），读回缓存、像素解得开；再从连不上的地址下另一个：不报错、10 分钟内不再试；
 // 6. 资源管理器右键（R146）：在测试档里添加插件 → 注册表三处写进去的样子记进报告 → 移除插件 → 三处都没了（键名带测试档的名字）。
 // 7. 移到回收站再撤销（R129）：报告目录里自己建的一个文件、一个文件夹，移进回收站、按删除记录（$I）找回来、放回原处；系统文件夹不给移。
+// 8. 真程序读菜单（0.6.0 真机反馈 App 快捷键「每个应用都读不到」）：自己起记事本、画图、资源管理器（开报告目录里的空文件夹）、计算器，
+//    找到新冒出来的那扇窗口、不激活地露出来，MenuReader 直接读（不用按住键），记走了哪一路、各路几条、前几条；资源管理器再执行一次
+//    「刷新」按钮（UI Automation Invoke）。完了 WM_CLOSE 关掉这几扇窗口（资源管理器的窗口在用户的 explorer.exe 里：只关窗口），
+//    自己起的进程还在的按 PID 结束。自带表那几行执行时发按键，这里不试（留给手测）。
+// 只跑其中几步：再加 `--platform-probe-only=<步名里的一段>`（比如 `apps` 只跑第 8 步）。
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using KittyTools.Core;
@@ -26,11 +32,16 @@ internal static partial class PlatformProbe
     public const string ArgumentPrefix = "--platform-probe";
 
     public static bool IsRequested(string[] args)
-        => Paths.IsTestProfile && args.Any(arg => arg.StartsWith(ArgumentPrefix, StringComparison.OrdinalIgnoreCase));
+        => Paths.IsTestProfile && args.Any(IsMain);
+
+    /// <summary>`--platform-probe` / `--platform-probe=<目录>`（不是 `--platform-probe-only=`）。</summary>
+    private static bool IsMain(string arg)
+        => arg.StartsWith(ArgumentPrefix, StringComparison.OrdinalIgnoreCase) &&
+           !arg.StartsWith(ArgumentPrefix + "-", StringComparison.OrdinalIgnoreCase);
 
     public static string? DirectoryFrom(string[] args)
     {
-        var argument = args.FirstOrDefault(arg => arg.StartsWith(ArgumentPrefix, StringComparison.OrdinalIgnoreCase));
+        var argument = args.FirstOrDefault(IsMain);
         if (argument is null)
         {
             return null;
@@ -40,7 +51,15 @@ internal static partial class PlatformProbe
         return string.IsNullOrWhiteSpace(path) ? Path.Combine(Path.GetTempPath(), "kitty-platform-probe") : Path.GetFullPath(path);
     }
 
-    public static async Task RunAsync(string directory)
+    /// <summary>`--platform-probe-only=<一段>`：只跑步名（中文名或下面的英文短名）里带这一段的那几步；没给就全跑。</summary>
+    public static string? OnlyFrom(string[] args)
+    {
+        const string prefix = ArgumentPrefix + "-only=";
+        var argument = args.FirstOrDefault(arg => arg.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+        return argument is null ? null : argument[prefix.Length..];
+    }
+
+    public static async Task RunAsync(string directory, string? only = null)
     {
         Directory.CreateDirectory(directory);
         var report = new StringBuilder("# 系统接口（0.6.0 核验）\n\n");
@@ -54,14 +73,15 @@ internal static partial class PlatformProbe
         void Note(string text) => report.Append("- ").Append(text).Append('\n');
 
         await Task.Delay(1500);
-        await Step("亮度", () => BrightnessAsync(Check, Note));
-        await Step("经典菜单", () => ClassicMenuAsync(Check, Note));
-        await Step("UI Automation 菜单", () => AutomationMenuAsync(Check, Note));
-        await Step("正在播放", () => MediaAsync(Check, Note));
-        await Step("无线电", () => RadiosAsync(Check, Note));
-        await Step("动画表情包", () => EmojiPackAsync(Check, Note));
-        await Step("资源管理器右键", () => ExplorerMenuAsync(Check, Note));
-        await Step("移到回收站再撤销", () => RecycleAsync(directory, Check, Note));
+        await Step("亮度 brightness", () => BrightnessAsync(Check, Note));
+        await Step("经典菜单 classic-menu", () => ClassicMenuAsync(Check, Note));
+        await Step("UI Automation 菜单 uia-menu", () => AutomationMenuAsync(Check, Note));
+        await Step("正在播放 media", () => MediaAsync(Check, Note));
+        await Step("无线电 radios", () => RadiosAsync(Check, Note));
+        await Step("动画表情包 emoji", () => EmojiPackAsync(Check, Note));
+        await Step("资源管理器右键 explorer-menu", () => ExplorerMenuAsync(Check, Note));
+        await Step("移到回收站再撤销 recycle", () => RecycleAsync(directory, Check, Note));
+        await Step("真程序读菜单 apps", () => AppsAsync(directory, Check, Note));
 
         report.Append($"\n不对的：{failures}\n");
         File.WriteAllText(Path.Combine(directory, "report.md"), report.ToString());
@@ -70,6 +90,11 @@ internal static partial class PlatformProbe
 
         async Task Step(string name, Func<Task> body)
         {
+            if (only is { Length: > 0 } && !name.Contains(only, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
             report.Append($"\n## {name}\n\n");
             try
             {
@@ -388,6 +413,148 @@ internal static partial class PlatformProbe
         File.Delete(file);
         Directory.Delete(folder, recursive: true);
     }
+
+    private static async Task AppsAsync(string directory, Action<bool, string> check, Action<string> note)
+    {
+        var folder = Path.Combine(directory, "KittyProbeApps");
+        Directory.CreateDirectory(folder);
+        // 程序、参数、它的顶层窗口类、要不要读到窗口里的按钮、找不到窗口 / 读到 0 条算不算错（计算器只看 UWP 的框认不认得出程序名）
+        var apps = new (string Exe, string Arguments, string Class, bool Buttons, bool Required)[]
+        {
+            ("notepad.exe", string.Empty, "Notepad", false, true),
+            ("mspaint.exe", string.Empty, "MSPaintApp", true, true),
+            ("explorer.exe", $"\"{folder}\"", "CabinetWClass", true, true),
+            ("calc.exe", string.Empty, "ApplicationFrameWindow", false, false),
+        };
+        foreach (var app in apps)
+        {
+            var before = TopWindows(app.Class);
+            using var process = Process.Start(new ProcessStartInfo(app.Exe, app.Arguments) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Minimized });
+            // 新冒出来、看得见、过一会儿还在的那扇（System32 的 notepad.exe 是个转给新记事本的壳，它自己那扇不可见的「Notepad」一闪就没）
+            var window = IntPtr.Zero;
+            for (var waited = 0; waited < 12000 && window == IntPtr.Zero; waited += 200)
+            {
+                await Task.Delay(200);
+                var fresh = TopWindows(app.Class).FirstOrDefault(handle => !before.Contains(handle) && IsWindowVisible(handle));
+                if (fresh != IntPtr.Zero && waited >= 1000)
+                {
+                    window = fresh;
+                }
+            }
+
+            if (window == IntPtr.Zero)
+            {
+                if (app.Required)
+                {
+                    check(false, $"{app.Exe}：10 秒内没冒出新的 {app.Class} 窗口");
+                }
+                else
+                {
+                    note($"{app.Exe}：没冒出新的 {app.Class} 窗口（这台的它不是 UWP 的框），跳过");
+                }
+
+                EndOwn(process);
+                continue;
+            }
+
+            try
+            {
+                // 不激活地露出来（最小化的资源管理器 UI Automation 里只有标题栏）、等它建好
+                ShowWindow(window, 4 /* SW_SHOWNOACTIVATE */);
+                await Task.Delay(2500);
+                var watch = Stopwatch.StartNew();
+                var read = await MenuReader.ReadAsync(window, includesPlain: false, withIcon: false, CancellationToken.None);
+                if (read is null)
+                {
+                    check(false, $"{app.Exe}：读回 null");
+                    continue;
+                }
+
+                var shortcuts = read.Reading.Shortcuts;
+                int Count(MenuSource source) => shortcuts.Count(item => item.Source == source);
+                var exe = Path.GetFileName(read.ExePath ?? "?");
+                note($"{app.Exe}（{app.Class}）→ 认成 {exe}：共 {shortcuts.Count} 条（经典菜单 {Count(MenuSource.Classic)}、UIA 菜单栏 {Count(MenuSource.Automation)}、" +
+                     $"自带的表 {Count(MenuSource.Catalog)}、窗口里的按钮 {Count(MenuSource.Control)}，UIA 看到带快捷键的按钮 {read.ButtonsSeen} 个、和表重的去掉了），" +
+                     $"读完 {read.Reading.Finished}、读不了 {read.Reading.Unreadable}、{watch.ElapsedMilliseconds} ms");
+                foreach (var item in shortcuts.Where(item => item.Source != MenuSource.Catalog).Take(12))
+                {
+                    note($"  {item.Source}：{item.Menu} › {item.DisplayTitle} [{item.Keys}]");
+                }
+
+                if (app.Required)
+                {
+                    check(shortcuts.Count > 0, $"{app.Exe}：读得出快捷键（{shortcuts.Count} 条）");
+                }
+                else
+                {
+                    // 计算器只看程序名认对没有（没有自带的表、按钮上不写快捷键，读到 0 条是对的）
+                    note($"{app.Exe}：{shortcuts.Count} 条（只看程序名）");
+                }
+                check(read.Reading.Finished, $"{app.Exe}：在时限里读完");
+                check(!string.Equals(exe, "ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase), $"{app.Exe}：程序名不是 ApplicationFrameHost（{exe}）");
+                if (app.Buttons)
+                {
+                    check(read.ButtonsSeen > 0, $"{app.Exe}：UI Automation 读到窗口里带快捷键的按钮（{read.ButtonsSeen} 个）");
+                }
+
+                // 资源管理器：留下来的按钮（「详细信息」这种单选的视图按钮）再走一趟找回来、按一下（Select；不发按键）
+                if (app.Exe == "explorer.exe" && shortcuts.FirstOrDefault(item => item.Source == MenuSource.Control) is { } button)
+                {
+                    check(await MenuReader.PressAsync(window, button) == MenuReader.Pressed.Pressed, $"资源管理器：再走一趟找回「{button.Title}」按钮、按了");
+                }
+            }
+            finally
+            {
+                PostMessageW(window, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
+                await Task.Delay(1500);
+                EndOwn(process);
+            }
+        }
+
+        // 关了窗口自己起的那个进程还在（记事本、画图的启动器）：只按这个 PID 结束
+        static void EndOwn(Process? process)
+        {
+            try
+            {
+                if (process is { HasExited: false })
+                {
+                    process.Kill();
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                // 已经退了
+            }
+        }
+    }
+
+    /// <summary>这个类名的所有顶层窗口。</summary>
+    private static HashSet<IntPtr> TopWindows(string className)
+    {
+        var result = new HashSet<IntPtr>();
+        var after = IntPtr.Zero;
+        while ((after = FindWindowExW(IntPtr.Zero, after, className, null)) != IntPtr.Zero && result.Count < 200)
+        {
+            result.Add(after);
+        }
+
+        return result;
+    }
+
+    [LibraryImport("user32.dll", EntryPoint = "FindWindowExW", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial IntPtr FindWindowExW(IntPtr parent, IntPtr after, string? className, string? title);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool ShowWindow(IntPtr window, int command);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsWindowVisible(IntPtr window);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool PostMessageW(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
 
     [LibraryImport("user32.dll")]
     private static partial IntPtr CreateMenu();

@@ -243,4 +243,6 @@ MF_SOURCE_READER_CONSTANTS
 ID3D11RenderTargetView
 IDataTransferManagerInterop
 IUIAutomationInvokePattern
+IUIAutomationSelectionItemPattern
+IUIAutomationTogglePattern
 UIA_CONTROLTYPE_ID

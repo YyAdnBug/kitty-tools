@@ -66,6 +66,8 @@ public sealed class AppShortcutsTests
         Assert.AreEqual("Run…", run.DisplayTitle);
         Assert.AreEqual("c:8.1", run.Id);
         Assert.AreEqual("a:8.1", (run with { Source = MenuSource.Automation }).Id);
+        Assert.AreEqual("b:8.1", (run with { Source = MenuSource.Control }).Id);
+        Assert.AreEqual("k:8.1", (run with { Source = MenuSource.Catalog }).Id);
     }
 
     [TestMethod]
@@ -81,6 +83,118 @@ public sealed class AppShortcutsTests
         var merged = MenuText.Merge(classic, automation);
         CollectionAssert.AreEqual(new[] { "复制", "粘贴", "全选" }, merged.Select(item => item.Title).ToArray());
         Assert.AreEqual(MenuSource.Classic, merged[0].Source);
+    }
+
+    // ---- 菜单读不到的程序（Windows 另加的两路，0.6.0 真机反馈「每个应用都读不到」；期望值是 Windows 11 资源管理器、画图在 UI Automation 里的原样）
+
+    [TestMethod]
+    public void LocalizedKeyNamesAndHints()
+    {
+        Assert.AreEqual("Alt+Left", MenuText.Accelerator("Alt+向左键"), "中文系统上 AcceleratorKey 的键名是翻过的");
+        Assert.AreEqual("Alt+Up", MenuText.Accelerator("Alt + 向上键"));
+        Assert.AreEqual("Ctrl+Plus", MenuText.Accelerator("Ctrl+plus"));
+        Assert.AreEqual(("刷新“下载”", "F5"), MenuText.Hint("刷新“下载”(F5)"));
+        Assert.AreEqual(("在窗口中显示每一项的相关信息。", "Ctrl+Alt+6"), MenuText.Hint("在窗口中显示每一项的相关信息。(Ctrl+Alt+6)"));
+        Assert.AreEqual(("Cut", "Ctrl+X"), MenuText.Hint("Cut (Ctrl+X)"));
+        Assert.AreEqual(("新建", "Ctrl+N"), MenuText.Hint("新建（Ctrl+N）"), "全角括号");
+        Assert.AreEqual(("Bold", "Ctrl+B"), MenuText.Hint("Bold (Ctrl+B)\nMake your text bold."), "多行的看第一行");
+        Assert.IsNull(MenuText.Hint("颜色 (2)"), "不带修饰键、不是 F 键的不算");
+        Assert.IsNull(MenuText.Hint("Preview (beta)"));
+        Assert.IsNull(MenuText.Hint("Esc 关闭 (Esc)"));
+        Assert.IsNull(MenuText.Hint(null));
+        Assert.AreEqual("剪切", MenuText.Cleaned("剪切​​"), "资源管理器的按钮名后面带零宽空格");
+        Assert.IsTrue(MenuText.LooksLikeShortcut("F11"));
+        Assert.IsTrue(MenuText.LooksLikeShortcut("Shift+F3"));
+        Assert.IsFalse(MenuText.LooksLikeShortcut("Delete"));
+    }
+
+    [TestMethod]
+    public void ButtonsWithShortcuts()
+    {
+        Assert.AreEqual(("后退", "Alt+Left"), MenuText.Control("后退", "Alt+向左键", "后退"));
+        Assert.AreEqual(("上移到“scratchpad”", "Alt+Up"), MenuText.Control("上移到“scratchpad”(Alt + 向上键)", "Alt+向上键", "上移到“scratchpad”(Alt + 向上键)"),
+            "名字末尾括着的快捷键去掉");
+        Assert.AreEqual(("详细信息", "Ctrl+Alt+6"), MenuText.Control("详细信息", string.Empty, "在窗口中显示每一项的相关信息。(Ctrl+Alt+6)"),
+            "没有 AcceleratorKey 的看提示");
+        Assert.AreEqual(("保存", "Ctrl+S"), MenuText.Control("保存", "Ctrl+S", null));
+        Assert.AreEqual(("Save", "Ctrl+S"), MenuText.Control(string.Empty, null, "Save (Ctrl+S)"), "名字是空的用提示的前半截");
+        Assert.AreEqual(("Open", "Ctrl+O"), MenuText.Control("&Open…", "Ctrl+O", null));
+        Assert.IsNull(MenuText.Control("剪切​​", string.Empty, "将所选项目移动到剪贴板。"), "没有快捷键的按钮不收");
+        Assert.IsNull(MenuText.Control(string.Empty, "Ctrl+S", string.Empty), "没有标题的不收");
+        Assert.IsNull(MenuText.Control("颜色 1: 黑色", null, null));
+    }
+
+    [TestMethod]
+    public void CatalogForAppsWithoutReadableMenus()
+    {
+        foreach (var exe in new[] { "explorer.exe", "notepad.exe", "mspaint.exe", "chrome.exe", "msedge.exe", "brave.exe" })
+        {
+            var rows = AppShortcutsCatalog.For(exe);
+            Assert.IsTrue(rows.Count >= 15, $"{exe}：{rows.Count} 条");
+            Assert.IsTrue(AppShortcutsCatalog.Covers(exe));
+            Assert.IsTrue(rows.All(row => row.Source == MenuSource.Catalog && row.Path.Count == 0 && row.Title.Length > 0 && row.Menu.Length > 0));
+            Assert.AreEqual(rows.Count, rows.Select(row => row.Id).Distinct().Count(), $"{exe}：编号不重复");
+            Assert.AreEqual(rows.Count, rows.Select(row => row.Keys).Distinct().Count(), $"{exe}：同一张表里一个组合只出现一次");
+            foreach (var row in rows)
+            {
+                Assert.AreEqual(row.Keys, MenuText.Accelerator(row.Keys), $"{exe} {row.Title}：表里的写法就是统一后的写法");
+                Assert.IsNotNull(MenuText.Chords(row.Keys), $"{exe} {row.Title}：{row.Keys} 按得出来");
+            }
+        }
+
+        Assert.AreEqual(AppShortcutsCatalog.For("notepad.exe").Count, AppShortcutsCatalog.For("Notepad.EXE").Count, "exe 名不分大小写");
+        Assert.AreEqual(0, AppShortcutsCatalog.For("code.exe").Count);
+        Assert.AreEqual(0, AppShortcutsCatalog.For(null).Count);
+        Assert.IsFalse(AppShortcutsCatalog.Covers("Weixin.exe"));
+        var notepad = AppShortcutsCatalog.For("notepad.exe");
+        Assert.AreEqual(("文件", "保存", "Ctrl+S"), notepad.Where(row => row.Title == "保存").Select(row => (row.Menu, row.Title, row.Keys)).Single());
+        CollectionAssert.AreEqual(new[] { 2000, 2001, 2002 }, AppShortcutsLayout.Groups(notepad).Select(group => group.Id).ToArray(), "按表里的组分组");
+    }
+
+    [TestMethod]
+    public void ThreeSourcesCombine()
+    {
+        var none = Array.Empty<string>();
+        var menus = new[] { Item("编辑", none, "复制", "Ctrl+C", 1, 0) with { Source = MenuSource.Automation } };
+        var catalog = new[]
+        {
+            Item("编辑", none, "剪切", "Ctrl+X", 0, 0) with { Source = MenuSource.Catalog },
+            Item("编辑", none, "复制（表里的）", "Ctrl+C", 0, 1) with { Source = MenuSource.Catalog },
+        };
+        var controls = new[]
+        {
+            Item("窗口里的按钮", none, "保存", "Ctrl+S", 0, 0) with { Source = MenuSource.Control },
+            Item("窗口里的按钮", none, "剪切（按钮）", "Ctrl+X", 0, 1) with { Source = MenuSource.Control },
+            Item("窗口里的按钮", none, "又一个保存", "Ctrl+S", 0, 2) with { Source = MenuSource.Control },
+            Item("窗口里的按钮", none, "刷新", "F5", 0, 3) with { Source = MenuSource.Control },
+        };
+        var all = MenuText.Combine(menus, catalog, controls);
+        CollectionAssert.AreEqual(new[] { "复制", "剪切", "保存", "刷新" }, all.Select(item => item.Title).ToArray(),
+            "程序自己的菜单为准；表里和菜单重的、按钮和前面重的、按钮之间重的都不要");
+        var groups = AppShortcutsLayout.Groups(all);
+        CollectionAssert.AreEqual(new[] { 1001, 2000, 3000 }, groups.Select(group => group.Id).ToArray(), "窗口里的按钮都在一组、排最后");
+        Assert.AreEqual(2, groups[2].Items.Count);
+        Assert.AreEqual("b:0.3", all[3].Id);
+        Assert.AreEqual("k:0.0", all[1].Id);
+        Assert.AreEqual(0, MenuText.Combine(Array.Empty<MenuShortcut>(), Array.Empty<MenuShortcut>(), Array.Empty<MenuShortcut>()).Count);
+    }
+
+    [TestMethod]
+    public void ChordsForCatalogRows()
+    {
+        CollectionAssert.AreEqual(new[] { (HotKeyModifiers.Control | HotKeyModifiers.Shift, 0x4Eu) }, MenuText.Chords("Ctrl+Shift+N")!.ToArray());
+        CollectionAssert.AreEqual(new[] { (HotKeyModifiers.Alt, 0x25u) }, MenuText.Chords("Alt+Left")!.ToArray());
+        CollectionAssert.AreEqual(new[] { (HotKeyModifiers.Control, 0xBBu) }, MenuText.Chords("Ctrl+Plus")!.ToArray());
+        CollectionAssert.AreEqual(new[] { (HotKeyModifiers.Control, 0xBDu) }, MenuText.Chords("Ctrl+Minus")!.ToArray());
+        CollectionAssert.AreEqual(new[] { (HotKeyModifiers.Control, 0x21u) }, MenuText.Chords("Ctrl+PageUp")!.ToArray());
+        CollectionAssert.AreEqual(new[] { (HotKeyModifiers.Shift, 0x2Eu) }, MenuText.Chords("Shift+Delete")!.ToArray());
+        CollectionAssert.AreEqual(new[] { (HotKeyModifiers.None, 0x7Bu) }, MenuText.Chords("F12")!.ToArray());
+        CollectionAssert.AreEqual(new[] { (HotKeyModifiers.Alt, 0x24u) }, MenuText.Chords("Alt+Home")!.ToArray());
+        CollectionAssert.AreEqual(new[] { (HotKeyModifiers.Control, 0x30u) }, MenuText.Chords("Ctrl+0")!.ToArray());
+        CollectionAssert.AreEqual(new[] { (HotKeyModifiers.Control, 0x4Bu), (HotKeyModifiers.Control, 0x53u) }, MenuText.Chords("Ctrl+K Ctrl+S")!.ToArray(),
+            "两段式按两遍");
+        Assert.IsNull(MenuText.Chords("Ctrl+Num +"), "读不出的键不按");
+        Assert.IsNull(MenuText.Chords(string.Empty));
     }
 
     // ---- 按住哪个键、多久

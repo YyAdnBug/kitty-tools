@@ -12,7 +12,16 @@
 // - 执行（PressAsync）：按读时记下的位置一级级找回去、标题对得上才执行（读完之后菜单变了就不执行，同 mac）。经典菜单先像菜单要打开时
 //   那样发 WM_INITMENU / WM_INITMENUPOPUP 让程序更新这一刻能不能用（MFC 这些就是这时更新灰不灰），灰着的不执行（「现在用不了」），
 //   再 PostMessage WM_COMMAND（不等它回话：会弹对话框的命令要等对话框关了才回）；UI Automation 的调 Invoke。
-// 日志里不写菜单的字、程序名。
+// - 0.6.0 真机反馈「每个应用都读不到」：Windows 11 自带的记事本、画图是 WinUI 的菜单栏（下拉要打开才建，只读得到「文件 编辑 查看」），
+//   资源管理器没有菜单栏，浏览器、Electron 不问——上面两路在一台 Windows 11 上几乎什么都读不到。另加两路（都不打开菜单、不发消息）：
+//   · 窗口里带快捷键的按钮：找菜单栏的那一趟广度优先顺手看每个按钮类的元素（按钮、拆分按钮、菜单项、单选、复选、链接），
+//     AcceleratorKey 有、或名字 / 提示末尾括着「(Ctrl+X)」的收进来（Core MenuText.Control），面板里一组「窗口里的按钮」；
+//     执行时同样再走一趟、第几个、标题和快捷键对得上才按（Invoke，单选的 Select、开关的 Toggle）。这一趟最多看 600 个元素、往下 10 层、
+//     占整次时限的 6 成，看不完不算「没读完」（只少列几个按钮）。
+//   · 自带的常用快捷键表（Core AppShortcutsCatalog：资源管理器、记事本、画图、Chromium 系浏览器，只在没有经典菜单时）：执行时把那个组合
+//     按一遍（先等修饰键松开，同粘贴的 Ctrl+V）——整个插件里只有这一路发按键。
+// - Windows 11 的 UWP 程序前台是 ApplicationFrameHost 的框，程序名取框里那扇 CoreWindow 的进程。
+// 日志里不写菜单的字；诊断记 exe 的文件名（不带路径）、走了哪一路、各路几条、错误的类型。
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using KittyTools.Core;
@@ -34,9 +43,13 @@ internal static partial class MenuReader
     private const int MaxDepth = 3;
     private const int MaxItems = 300;
 
-    /// <summary>UI Automation 找菜单栏时最多问多少个元素、往下几层（菜单栏一般在窗口的头两三层）。</summary>
-    private const int MaxVisited = 300;
-    private const int MaxSearchDepth = 4;
+    /// <summary>
+    /// UI Automation 找菜单栏、看按钮时最多问多少个元素、往下几层（菜单栏一般在头两三层；画图工具栏里的按钮在第 7 层）；
+    /// 这一趟占整次时限的几成（剩下的给读菜单栏）。
+    /// </summary>
+    private const int MaxVisited = 600;
+    private const int MaxSearchDepth = 10;
+    private const double ScanShare = 0.6;
 
     private const uint MiimState = 0x1;
     private const uint MiimId = 0x2;
@@ -60,8 +73,14 @@ internal static partial class MenuReader
         Refused,
     }
 
-    /// <summary>一次读到的：菜单、程序名、exe 路径、程序图标（PNG，面板顶上那个；线程池上取，ShellIcons 在 UI 线程上会锁死）。</summary>
-    public sealed record Result(MenuReading Reading, string AppName, string? ExePath, byte[]? Icon);
+    /// <summary>
+    /// 一次读到的：菜单、程序名、exe 路径、程序图标（PNG，面板顶上那个；线程池上取，ShellIcons 在 UI 线程上会锁死）。
+    /// ButtonsSeen：UI Automation 那一趟看到几个带快捷键的按钮（和别的路重了的合的时候去掉，这是去之前的数；自检看它）。
+    /// </summary>
+    public sealed record Result(MenuReading Reading, string AppName, string? ExePath, byte[]? Icon)
+    {
+        public int ButtonsSeen { get; init; }
+    }
 
     /// <summary>hwnd 所在的顶层窗口（菜单挂在它上面）。</summary>
     public static unsafe IntPtr RootOf(IntPtr hwnd)
@@ -70,8 +89,21 @@ internal static partial class MenuReader
         return root == default ? hwnd : (IntPtr)root.Value;
     }
 
-    /// <summary>窗口所属进程的 exe 完整路径；取不到 null。</summary>
-    public static unsafe string? ExeOf(IntPtr window) => ClipboardFormats.ProcessImage(Foreground.PidOf(new HWND((void*)window)));
+    /// <summary>
+    /// 窗口所属进程的 exe 完整路径；取不到 null。UWP 程序的框（ApplicationFrameWindow）属于 ApplicationFrameHost，取框里那扇 CoreWindow 的进程
+    /// （计算器、设置这类；不然面板顶上写的是「Application Frame Host」，按应用停用也认不出）。
+    /// </summary>
+    public static unsafe string? ExeOf(IntPtr window)
+    {
+        var owner = window;
+        if (ClassOf(window) == "ApplicationFrameWindow" &&
+            FindWindowExW(window, IntPtr.Zero, "Windows.UI.Core.CoreWindow", null) is var core && core != IntPtr.Zero)
+        {
+            owner = core;
+        }
+
+        return ClipboardFormats.ProcessImage(Foreground.PidOf(new HWND((void*)owner)));
+    }
 
     private static unsafe bool IsWindow(IntPtr window) => PInvoke.IsWindow(new HWND((void*)window));
 
@@ -85,6 +117,7 @@ internal static partial class MenuReader
         var window = RootOf(hwnd);
         var exe = ExeOf(window);
         var name = exe is null ? string.Empty : ClipboardFormats.DisplayName(exe);
+        var file = exe is null ? "?" : Path.GetFileName(exe);
         try
         {
             Task<byte[]?>? icon = null;
@@ -96,38 +129,56 @@ internal static partial class MenuReader
 
             var classic = await Task.Run(() => ReadClassic(window, includesPlain), token);
             MenuReading reading;
+            string route;
+            var (menus, catalogCount, controls) = (0, 0, 0);
             if (classic.HasBar)
             {
+                route = "classic";
                 reading = new MenuReading(MenuText.Merge(classic.Items, Array.Empty<MenuShortcut>()));
-            }
-            else if (IsBrowser(window))
-            {
-                reading = new MenuReading(Array.Empty<MenuShortcut>(), Unreadable: true);
+                menus = reading.Shortcuts.Count;
             }
             else
             {
-                var budget = BudgetMs - (int)watch.ElapsedMilliseconds;
-                var automation = Task.Run(() => ReadAutomation(window, includesPlain, budget), token);
-                var left = Math.Max(10, BudgetMs - (int)watch.ElapsedMilliseconds);
-                var first = await Task.WhenAny(automation, Task.Delay(left, token));
-                token.ThrowIfCancellationRequested();
-                if (first == automation)
+                // 没有经典菜单：Windows 自带的程序、浏览器先拿自带的表，再看 UI Automation 读得到什么（浏览器不问）
+                var catalog = AppShortcutsCatalog.For(exe is null ? null : Path.GetFileName(exe));
+                catalogCount = catalog.Count;
+                if (IsBrowser(window))
                 {
-                    var read = automation.Result;
-                    reading = read.Items.Count == 0 && !read.SawItems
-                        ? new MenuReading(Array.Empty<MenuShortcut>(), Finished: read.Finished, Unreadable: read.Finished)
-                        : new MenuReading(MenuText.Merge(Array.Empty<MenuShortcut>(), read.Items), Finished: read.Finished);
+                    route = "browser";
+                    reading = new MenuReading(catalog, Unreadable: catalog.Count == 0);
                 }
                 else
                 {
-                    // 到点没读完（程序没响应）。ponytail: 卡住的 COM 调用拿不回来，那条线自己等到 TransactionTimeout 再退出（同 SelectionReader）
-                    reading = new MenuReading(Array.Empty<MenuShortcut>(), Finished: false);
+                    route = "automation";
+                    var budget = BudgetMs - (int)watch.ElapsedMilliseconds;
+                    var automation = Task.Run(() => ReadAutomation(window, includesPlain, budget), token);
+                    var left = Math.Max(10, BudgetMs - (int)watch.ElapsedMilliseconds);
+                    var first = await Task.WhenAny(automation, Task.Delay(left, token));
+                    token.ThrowIfCancellationRequested();
+                    if (first == automation)
+                    {
+                        var read = automation.Result;
+                        var fromMenus = MenuText.Merge(Array.Empty<MenuShortcut>(), read.Items);
+                        (menus, controls) = (fromMenus.Count, read.Controls.Count);
+                        var all = MenuText.Combine(fromMenus, catalog, read.Controls);
+                        reading = all.Count == 0 && !read.SawItems
+                            ? new MenuReading(all, Finished: read.Finished, Unreadable: read.Finished)
+                            : new MenuReading(all, Finished: read.Finished);
+                    }
+                    else
+                    {
+                        // 到点没读完（程序没响应）：有自带的表就先列它、标「没读完」。
+                        // ponytail: 卡住的 COM 调用拿不回来，那条线自己等到 TransactionTimeout 再退出（同 SelectionReader）
+                        route = "automation-timeout";
+                        reading = new MenuReading(catalog, Finished: false);
+                    }
                 }
             }
 
             var png = icon is null ? null : await icon;
-            Log.Info($"app-shortcuts.read classic={classic.HasBar} count={reading.Shortcuts.Count} finished={reading.Finished} ms={watch.ElapsedMilliseconds}");
-            return new Result(reading, name, exe, png);
+            Log.Info($"app-shortcuts.read exe={file} class={ClassOf(window)} route={route} menu={menus} catalog={catalogCount} controls={controls} " +
+                     $"count={reading.Shortcuts.Count} finished={reading.Finished} unreadable={reading.Unreadable} ms={watch.ElapsedMilliseconds}");
+            return new Result(reading, name, exe, png) { ButtonsSeen = controls };
         }
         catch (OperationCanceledException)
         {
@@ -135,7 +186,7 @@ internal static partial class MenuReader
         }
         catch (Exception ex)
         {
-            Log.Warn($"app-shortcuts.read-failed {ex.GetType().Name}");
+            Log.Warn($"app-shortcuts.read-failed exe={file} {ex.GetType().Name} 0x{ex.HResult:X8}");
             return new Result(new MenuReading(Array.Empty<MenuShortcut>(), Finished: false), name, exe, null);
         }
     }
@@ -253,7 +304,8 @@ internal static partial class MenuReader
 
     // ---- UI Automation
 
-    private sealed record AutomationRead(List<MenuShortcut> Items, bool Finished, bool SawItems);
+    /// <summary>UI Automation 那一路读到的：菜单栏里的项、窗口里带快捷键的按钮、读完没有、菜单栏下面有没有项。</summary>
+    private sealed record AutomationRead(List<MenuShortcut> Items, List<MenuShortcut> Controls, bool Finished, bool SawItems);
 
     /// <summary>窗口的类名（认浏览器、任务栏、桌面）。</summary>
     public static unsafe string ClassOf(IntPtr window)
@@ -277,7 +329,10 @@ internal static partial class MenuReader
         }
     }
 
-    /// <summary>在线程池线程上读（同步）：找到第一个菜单栏、读它下面已经建好的菜单项。读不出、超时给 Finished = false。</summary>
+    /// <summary>
+    /// 在线程池线程上读（同步）：广度优先走一趟，找第一个菜单栏、顺手收窗口里带快捷键的按钮，再读菜单栏下面已经建好的菜单项。
+    /// 读不出、超时给 Finished = false（按钮那一趟看不完不算）。
+    /// </summary>
     private static unsafe AutomationRead ReadAutomation(IntPtr window, bool includesPlain, int budgetMs)
     {
         var watch = Stopwatch.StartNew();
@@ -288,40 +343,31 @@ internal static partial class MenuReader
         IUIAutomationCondition* condition = null;
         IUIAutomationElement* bar = null;
         var items = new List<MenuShortcut>();
+        var controls = new List<MenuShortcut>();
         var sawItems = false;
+        var visited = 0;
         try
         {
-            if (CUIAutomation.CreateInstance<IUIAutomation>(out automation).Failed || automation is null)
+            if (!Connect(window, budgetMs, out automation, out root, out condition, out request))
             {
-                return new AutomationRead(items, false, false);
+                Log.Info($"app-shortcuts.uia-unavailable ms={watch.ElapsedMilliseconds}");
+                return new AutomationRead(items, controls, false, false);
             }
 
-            if (((IUnknown*)automation)->QueryInterface(out IUIAutomation2* second).Succeeded && second is not null)
+            var found = new List<(string Title, string Keys)>();
+            bar = Scan(root, condition, request, watch, (int)(budgetMs * ScanShare), found, keep: -1, out _, out visited);
+            for (var index = 0; index < found.Count; index++)
             {
-                var timeout = (uint)Math.Clamp(budgetMs, 50, 600);
-                second->ConnectionTimeout = timeout;
-                second->TransactionTimeout = timeout;
-                second->Release();
+                controls.Add(new MenuShortcut(T("窗口里的按钮"), Array.Empty<string>(), found[index].Title, found[index].Keys, new[] { 0, index })
+                {
+                    Source = MenuSource.Control,
+                });
             }
 
-            root = automation->ElementFromHandle(new HWND((void*)window));
-            condition = automation->ControlViewCondition;
-            request = automation->CreateCacheRequest();
-            if (root is null || condition is null || request is null)
-            {
-                return new AutomationRead(items, false, false);
-            }
-
-            request->AddProperty(UIA_PROPERTY_ID.UIA_NamePropertyId);
-            request->AddProperty(UIA_PROPERTY_ID.UIA_ControlTypePropertyId);
-            request->AddProperty(UIA_PROPERTY_ID.UIA_AcceleratorKeyPropertyId);
-            request->AddProperty(UIA_PROPERTY_ID.UIA_AutomationIdPropertyId);
-            request->TreeFilter = condition;
-
-            bar = FindMenuBar(root, condition, request, watch, budgetMs);
             if (bar is null)
             {
-                return new AutomationRead(items, watch.ElapsedMilliseconds < budgetMs, false);
+                Log.Info($"app-shortcuts.uia bar=False menu=0 controls={controls.Count} visited={visited} ms={watch.ElapsedMilliseconds}");
+                return new AutomationRead(items, controls, watch.ElapsedMilliseconds < budgetMs, false);
             }
 
             var finished = true;
@@ -358,14 +404,14 @@ internal static partial class MenuReader
                 }
             }
 
-            Log.Info($"app-shortcuts.uia count={items.Count} ms={watch.ElapsedMilliseconds}");
-            return new AutomationRead(items, finished, sawItems || items.Count > 0);
+            Log.Info($"app-shortcuts.uia bar=True menu={items.Count} saw={sawItems} controls={controls.Count} visited={visited} ms={watch.ElapsedMilliseconds}");
+            return new AutomationRead(items, controls, finished, sawItems || items.Count > 0);
         }
         catch (Exception ex)
         {
             // 超时、对方没响应、窗口关了
-            Log.Info($"app-shortcuts.uia-failed {ex.GetType().Name} ms={watch.ElapsedMilliseconds}");
-            return new AutomationRead(items, false, items.Count > 0);
+            Log.Info($"app-shortcuts.uia-failed {ex.GetType().Name} 0x{ex.HResult:X8} visited={visited} ms={watch.ElapsedMilliseconds}");
+            return new AutomationRead(items, controls, false, items.Count > 0);
         }
         finally
         {
@@ -431,17 +477,64 @@ internal static partial class MenuReader
         return result;
     }
 
-    /// <summary>从窗口往下一层层找第一个菜单栏（跳过标题栏的系统菜单栏，不进网页、编辑框、列表、树）；找到的由调用方 Release。</summary>
-    private static unsafe IUIAutomationElement* FindMenuBar(
-        IUIAutomationElement* root, IUIAutomationCondition* condition, IUIAutomationCacheRequest* request, Stopwatch watch, int budgetMs)
+    /// <summary>
+    /// 建 UI Automation、拿窗口的元素、控件视图的条件、要缓存的属性（名字、类型、AcceleratorKey、AutomationId、提示），设连接 / 调用的时限。
+    /// 拿不全给 false（已经拿到的照样由调用方 Release）。
+    /// </summary>
+    private static unsafe bool Connect(
+        IntPtr window, int budgetMs, out IUIAutomation* automation, out IUIAutomationElement* root, out IUIAutomationCondition* condition,
+        out IUIAutomationCacheRequest* request)
+    {
+        root = null;
+        condition = null;
+        request = null;
+        if (CUIAutomation.CreateInstance<IUIAutomation>(out automation).Failed || automation is null)
+        {
+            return false;
+        }
+
+        if (((IUnknown*)automation)->QueryInterface(out IUIAutomation2* second).Succeeded && second is not null)
+        {
+            var timeout = (uint)Math.Clamp(budgetMs, 50, 600);
+            second->ConnectionTimeout = timeout;
+            second->TransactionTimeout = timeout;
+            second->Release();
+        }
+
+        root = automation->ElementFromHandle(new HWND((void*)window));
+        condition = automation->ControlViewCondition;
+        request = automation->CreateCacheRequest();
+        if (root is null || condition is null || request is null)
+        {
+            return false;
+        }
+
+        request->AddProperty(UIA_PROPERTY_ID.UIA_NamePropertyId);
+        request->AddProperty(UIA_PROPERTY_ID.UIA_ControlTypePropertyId);
+        request->AddProperty(UIA_PROPERTY_ID.UIA_AcceleratorKeyPropertyId);
+        request->AddProperty(UIA_PROPERTY_ID.UIA_AutomationIdPropertyId);
+        request->AddProperty(UIA_PROPERTY_ID.UIA_HelpTextPropertyId);
+        request->TreeFilter = condition;
+        return true;
+    }
+
+    /// <summary>
+    /// 从窗口往下广度优先走一趟（不进网页、编辑框、列表、树，同时限 / 个数 / 层数）：返回第一个菜单栏（跳过标题栏的系统菜单栏，调用方 Release，
+    /// 不往它里面看），顺手把按钮类、带快捷键的元素按走到的先后记进 controls（Core MenuText.Control）。keep ≥ 0 时（执行那一项）
+    /// 记到第 keep 个就停、把那个元素给 kept（调用方 Release）；stopAtBar（执行菜单栏里的一项）找到菜单栏就停。
+    /// </summary>
+    private static unsafe IUIAutomationElement* Scan(
+        IUIAutomationElement* root, IUIAutomationCondition* condition, IUIAutomationCacheRequest* request, Stopwatch watch, int budgetMs,
+        List<(string Title, string Keys)> controls, int keep, out IUIAutomationElement* kept, out int visited, bool stopAtBar = false)
     {
         var queue = new Queue<(IntPtr Element, int Depth, bool Owned)>();
         queue.Enqueue(((IntPtr)root, 0, false));
-        var visited = 0;
+        visited = 0;
+        kept = null;
         IUIAutomationElement* found = null;
         try
         {
-            while (queue.Count > 0 && found is null && visited < MaxVisited && watch.ElapsedMilliseconds < budgetMs)
+            while (queue.Count > 0 && kept is null && !(stopAtBar && found is not null) && visited < MaxVisited && watch.ElapsedMilliseconds < budgetMs)
             {
                 var (pointer, depth, owned) = queue.Dequeue();
                 var element = (IUIAutomationElement*)pointer;
@@ -452,14 +545,30 @@ internal static partial class MenuReader
                         var child = (IUIAutomationElement*)raw;
                         visited++;
                         var type = child->CachedControlType;
-                        if (found is null && type == UIA_CONTROLTYPE_ID.UIA_MenuBarControlTypeId &&
-                            Text(child->CachedAutomationId) != "SystemMenuBar")
+                        if (type == UIA_CONTROLTYPE_ID.UIA_MenuBarControlTypeId)
                         {
-                            found = child;
+                            if (found is null && kept is null && Text(child->CachedAutomationId) != "SystemMenuBar")
+                            {
+                                found = child;
+                                continue;
+                            }
+
+                            child->Release();
                             continue;
                         }
 
-                        if (found is null && depth + 1 < MaxSearchDepth && Descends(type))
+                        if (kept is null && IsCommand(type) &&
+                            MenuText.Control(Text(child->CachedName), Text(child->CachedAcceleratorKey), Text(child->CachedHelpText)) is { } control)
+                        {
+                            controls.Add(control);
+                            if (controls.Count - 1 == keep)
+                            {
+                                kept = child;
+                                continue;
+                            }
+                        }
+
+                        if (kept is null && depth + 1 < MaxSearchDepth && Descends(type))
                         {
                             queue.Enqueue((raw, depth + 1, true));
                             continue;
@@ -491,6 +600,12 @@ internal static partial class MenuReader
 
         return found;
     }
+
+    /// <summary>按钮类的元素（窗口里带快捷键的按钮只看这几种：标签页、文字、列表项的名字是用户的内容）。</summary>
+    private static unsafe bool IsCommand(UIA_CONTROLTYPE_ID type)
+        => type is UIA_CONTROLTYPE_ID.UIA_ButtonControlTypeId or UIA_CONTROLTYPE_ID.UIA_SplitButtonControlTypeId or
+            UIA_CONTROLTYPE_ID.UIA_MenuItemControlTypeId or UIA_CONTROLTYPE_ID.UIA_RadioButtonControlTypeId or
+            UIA_CONTROLTYPE_ID.UIA_CheckBoxControlTypeId or UIA_CONTROLTYPE_ID.UIA_HyperlinkControlTypeId;
 
     /// <summary>找菜单栏时往不往这个元素里面看：网页、编辑框、列表、树、表格里不会有菜单栏，元素又多。</summary>
     private static unsafe bool Descends(UIA_CONTROLTYPE_ID type)
@@ -594,13 +709,159 @@ internal static partial class MenuReader
                 return Pressed.Refused;
             }
 
-            return item.Source == MenuSource.Classic ? PressClassic(window, item) : PressAutomation(window, item);
+            return item.Source switch
+            {
+                MenuSource.Classic => PressClassic(window, item),
+                MenuSource.Control => PressControl(window, item),
+                MenuSource.Catalog => PressChord(window, item),
+                _ => PressAutomation(window, item),
+            };
         }
         catch (Exception ex)
         {
-            Log.Warn($"app-shortcuts.press-failed {ex.GetType().Name}");
+            Log.Warn($"app-shortcuts.press-failed {item.Source} {ex.GetType().Name} 0x{ex.HResult:X8}");
             return Pressed.Refused;
         }
+    }
+
+    /// <summary>
+    /// 自带的表里的一行：前台还是那个程序（不是就切回去，切不回不按），把那个组合按一遍（Keyboard.SendChords：先等修饰键松开，同粘贴的 Ctrl+V）。
+    /// 读不出组合的算菜单变了。
+    /// </summary>
+    private static unsafe Pressed PressChord(IntPtr window, MenuShortcut item)
+    {
+        if (MenuText.Chords(item.Keys) is not { } chords)
+        {
+            return Pressed.Changed;
+        }
+
+        if (RootOf((IntPtr)Foreground.Get().Value) != window && !Foreground.Restore(new HWND((void*)window)))
+        {
+            return Pressed.Refused;
+        }
+
+        return Keyboard.SendChords(chords) ? Pressed.Pressed : Pressed.Refused;
+    }
+
+    /// <summary>窗口里的一个按钮：同读的时候那样再走一趟，第几个、标题和快捷键都对得上才按（Invoke；单选按钮 Select、开关 Toggle）。</summary>
+    private static unsafe Pressed PressControl(IntPtr window, MenuShortcut item)
+    {
+        if (item.Location.Count < 2)
+        {
+            return Pressed.Changed;
+        }
+
+        var initialized = PInvoke.CoInitializeEx(null, COINIT.COINIT_MULTITHREADED).Succeeded;
+        IUIAutomation* automation = null;
+        IUIAutomationElement* root = null;
+        IUIAutomationCacheRequest* request = null;
+        IUIAutomationCondition* condition = null;
+        IUIAutomationElement* target = null;
+        try
+        {
+            if (!Connect(window, 500, out automation, out root, out condition, out request))
+            {
+                return Pressed.Changed;
+            }
+
+            var found = new List<(string Title, string Keys)>();
+            Release(Scan(root, condition, request, Stopwatch.StartNew(), BudgetMs, found, item.Location[1], out target, out _));
+            if (target is null || found[^1] != (item.Title, item.Keys))
+            {
+                return Pressed.Changed;
+            }
+
+            return Activate(target) ? Pressed.Pressed : Pressed.Refused;
+        }
+        catch (Exception ex)
+        {
+            Log.Info($"app-shortcuts.control-press-failed {ex.GetType().Name} 0x{ex.HResult:X8}");
+            return Pressed.Refused;
+        }
+        finally
+        {
+            Release(target);
+            if (request is not null)
+            {
+                request->Release();
+            }
+
+            if (condition is not null)
+            {
+                condition->Release();
+            }
+
+            Release(root);
+            if (automation is not null)
+            {
+                automation->Release();
+            }
+
+            if (initialized)
+            {
+                PInvoke.CoUninitialize();
+            }
+        }
+    }
+
+    /// <summary>按一个元素：能 Invoke 的 Invoke，单选的 Select，开关的 Toggle；都不支持给 false。</summary>
+    private static unsafe bool Activate(IUIAutomationElement* element)
+    {
+        var unknown = element->GetCurrentPattern(UIA_PATTERN_ID.UIA_InvokePatternId);
+        if (unknown is not null)
+        {
+            try
+            {
+                if (unknown->QueryInterface(out IUIAutomationInvokePattern* invoke).Succeeded && invoke is not null)
+                {
+                    invoke->Invoke();
+                    invoke->Release();
+                    return true;
+                }
+            }
+            finally
+            {
+                unknown->Release();
+            }
+        }
+
+        unknown = element->GetCurrentPattern(UIA_PATTERN_ID.UIA_SelectionItemPatternId);
+        if (unknown is not null)
+        {
+            try
+            {
+                if (unknown->QueryInterface(out IUIAutomationSelectionItemPattern* selection).Succeeded && selection is not null)
+                {
+                    selection->Select();
+                    selection->Release();
+                    return true;
+                }
+            }
+            finally
+            {
+                unknown->Release();
+            }
+        }
+
+        unknown = element->GetCurrentPattern(UIA_PATTERN_ID.UIA_TogglePatternId);
+        if (unknown is not null)
+        {
+            try
+            {
+                if (unknown->QueryInterface(out IUIAutomationTogglePattern* toggle).Succeeded && toggle is not null)
+                {
+                    toggle->Toggle();
+                    toggle->Release();
+                    return true;
+                }
+            }
+            finally
+            {
+                unknown->Release();
+            }
+        }
+
+        return false;
     }
 
     private static unsafe Pressed PressClassic(IntPtr window, MenuShortcut item)
@@ -651,31 +912,13 @@ internal static partial class MenuReader
         IUIAutomationElement* current = null;
         try
         {
-            if (CUIAutomation.CreateInstance<IUIAutomation>(out automation).Failed || automation is null)
+            if (!Connect(window, 500, out automation, out root, out condition, out request))
             {
-                return Pressed.Refused;
+                return automation is null ? Pressed.Refused : Pressed.Changed;
             }
 
-            if (((IUnknown*)automation)->QueryInterface(out IUIAutomation2* second).Succeeded && second is not null)
-            {
-                second->ConnectionTimeout = 500;
-                second->TransactionTimeout = 500;
-                second->Release();
-            }
-
-            root = automation->ElementFromHandle(new HWND((void*)window));
-            condition = automation->ControlViewCondition;
-            request = automation->CreateCacheRequest();
-            if (root is null || condition is null || request is null)
-            {
-                return Pressed.Changed;
-            }
-
-            request->AddProperty(UIA_PROPERTY_ID.UIA_NamePropertyId);
-            request->AddProperty(UIA_PROPERTY_ID.UIA_ControlTypePropertyId);
-            request->AddProperty(UIA_PROPERTY_ID.UIA_AutomationIdPropertyId);
-            request->TreeFilter = condition;
-            current = FindMenuBar(root, condition, request, Stopwatch.StartNew(), BudgetMs);
+            // 只要菜单栏（按钮那一路不在这里执行；找到菜单栏前记下的按钮扔掉）
+            current = Scan(root, condition, request, Stopwatch.StartNew(), BudgetMs, new List<(string Title, string Keys)>(), keep: -1, out _, out _, stopAtBar: true);
             if (current is null)
             {
                 return Pressed.Changed;
@@ -778,4 +1021,7 @@ internal static partial class MenuReader
 
     [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true)]
     private static unsafe partial IntPtr SendMessageTimeoutW(IntPtr window, int message, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+
+    [LibraryImport("user32.dll", EntryPoint = "FindWindowExW", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial IntPtr FindWindowExW(IntPtr parent, IntPtr after, string? className, string? title);
 }

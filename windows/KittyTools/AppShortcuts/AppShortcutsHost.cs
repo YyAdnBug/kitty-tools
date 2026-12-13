@@ -396,7 +396,9 @@ internal static partial class AppShortcutsHost
     /// <summary>按菜单里的一项（面板里点一行、启动器里菜单项的 Enter）：菜单变了按不了、这一刻用不了就说一声。</summary>
     public static async Task Press(IntPtr target, MenuShortcut item, string app)
     {
-        switch (await MenuReader.PressAsync(target, item))
+        var pressed = await MenuReader.PressAsync(target, item);
+        Log.Info($"app-shortcuts.press source={item.Source} result={pressed}");
+        switch (pressed)
         {
             case MenuReader.Pressed.Changed:
                 NoticeHost.Show(T("没能执行「{0}」", item.Title), T("{0}的菜单变了", app), NoticeTone.Warning);

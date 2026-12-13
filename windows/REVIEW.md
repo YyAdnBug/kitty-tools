@@ -206,6 +206,38 @@ Release x64 测试档 `--ui-snapshots` 整套 375 张跑完、日志没有失败
   出现从 0.6 放大淡入、悬停展开、鼓开、展开成卡片（bloom 冲过头约 7% 落回）、收起缩回淡出都对。单测 1585 全过，AOT x64 / ARM64 零警告。
   挡截图（录着屏、「截图录屏时藏起来」开着）的样子自动化看不到，HANDTEST 3294–3299 待用户看。截图在 `windows-shots` 的 `0.6.0-v38-island/`。
 
+### 0.6.0 真机反馈：App 快捷键「每个应用都读不到」（2026-12-12，Windows）
+
+用户装了 0.6.0（Release AOT x64）报：插件「App 快捷键」每个应用都读不到。
+- **原因**：不是 AOT 坏了，也不是拿错了窗口。装好的那份日志里按住是认得出的（`app-shortcuts.show`），三次读菜单都是 `classic=False count=0`、
+  没有 `app-shortcuts.uia` 那一行——前台程序没有经典菜单，UI Automation 那一路也找不到能读的菜单项。拿这台的 Windows 11 一个个看 UIA 树：
+  记事本、画图是 WinUI 的 `MenuBar`，下拉里的项要打开才建出来（「文件 编辑 查看」下面是空的）；资源管理器根本没有菜单栏；Chrome / Edge / Electron
+  按 PLAN-v32 §2 第 4 条不问。PLAN-v32 只读经典菜单和已经建好的 UIA 菜单栏，在一台 Windows 11 上常用的程序几乎全落到「没有能读的菜单」（设计的缺口，
+  R143 核的时候只拿自己挂的经典菜单和一扇 WinUI 窗口试过，没拿真程序）。顺带一处：UWP 程序的前台是 ApplicationFrameHost 的框，程序名、按应用停用认成了它。
+- **修法**（替用户定的，MAC-DIFF「PLAN-v32 的长期例外」那一条补了；mac 每个 App 都有菜单栏，没有这两路）：
+  - 窗口里带快捷键的按钮：找菜单栏的那一趟广度优先顺手看按钮类的元素（按钮、拆分按钮、菜单项、单选、复选、链接），AcceleratorKey 有、或名字 / 提示末尾括着
+    「(Ctrl+X)」的收（Core `MenuText.Control` / `Hint`；中文系统的「Alt+向左键」认成 Alt+Left，资源管理器按钮名后的零宽空格去掉），面板里一组「窗口里的按钮」；
+    执行时再走一趟、第几个且标题快捷键对得上才按（Invoke，单选 Select，开关 Toggle）。这一趟最多 600 个元素、10 层、占时限 6 成，看不完不算「没读完」。
+  - 自带的常用快捷键表（`Core/AppShortcutsCatalog.cs`）：资源管理器 27 条、记事本 25、画图 19、Chromium 系浏览器（Chrome、Edge、Brave）30，只在没有经典菜单时用
+    （Win10 的记事本照读它自己的）；三路按 `MenuText.Combine` 合（程序自己的菜单为准，表里重的不要；按钮和前面重的不要）。表里的一行执行时把组合按一遍
+    （`Keyboard.SendChords`：先等修饰键松开，同粘贴的 Ctrl+V；方向键这些带扩展键标记）——整个插件只有这一路发按键。
+  - ApplicationFrameWindow 取框里那扇 CoreWindow 的进程（计算器认成 CalculatorApp.exe）。
+  - 诊断日志：`app-shortcuts.read exe=<文件名> class=<窗口类> route=classic|automation|browser|automation-timeout menu= catalog= controls= count= finished= unreadable= ms=`、
+    `app-shortcuts.uia bar= menu= saw= controls= visited= ms=`、`app-shortcuts.press source= result=`；只记 exe 文件名（不带路径）、条数、走了哪一路、错误类型，不记菜单的字。
+  - 设置 › App 快捷键的说明、`changelog.json` 0.6.0 加一条 fix（带英文）；新字的英文在 `L10nTable.Notes.cs`（「新建」「工具」mac 表里是 Create / Utilities，表里改用「新建图像」「更多工具」）。
+- **怎么验的**：单测 +5（`AppShortcutsTests`：中文键名和括号里的快捷键、按钮、自带的表每条都按得出且是统一写法、三路合并和分组、组合 → 虚拟键），1589 条全过（变基到顶部胶囊那次修复之后 1590 条全过）；
+  Debug x64 整个解决方案 0 警告；Release AOT x64 **零 trim / AOT 警告**。`--platform-probe=<目录> --platform-probe-only=apps`（新加的第 8 步，只在测试档）：
+  自己起记事本、画图、资源管理器（报告目录里的空文件夹）、计算器，不激活地露出来，`MenuReader` 直接读——**Release AOT 改名副本 + `KITTY_PROBE_PROFILE`**：
+  记事本 25 条（UIA 找到 WinUI 菜单栏、下面空的，全是表）、画图 19 条（UIA 看到 Save / Undo / Redo 三个带快捷键的按钮，和表重了去掉）、
+  资源管理器 29 条（UIA 看到 6 个：后退 / 前进 / 上一级 / 刷新和表重了，「详细信息 Ctrl+Alt+6」「大图标 Ctrl+Alt+2」两个留下；再走一趟找回「详细信息」按了 Select，成了）、
+  计算器认成 CalculatorApp.exe（0 条，对的），各 120–280 ms；同一个 Release 副本再跑第 2、3 步（自己挂的经典菜单、WinUI 菜单栏）照旧全过。
+  探针收尾 WM_CLOSE 关掉自己开的窗口、自己起的进程按 PID 结束；不发按键。
+- **没测、待用户**（HANDTEST 3300–3309）：真按住 Ctrl 弹出的面板（排版、分组、「窗口里的按钮」那一组）；点自带表里的一行（发按键）在记事本 / 资源管理器 / 浏览器里真执行了；
+  按住时 Ctrl 还按着、点一行，修饰键先松开再发组合（同粘贴）；Win11 记事本的「重做 Ctrl+Y」「全部保存 Ctrl+Alt+S」这几条表里写的在这台的版本上对不对。
+- 自检时的事：探索 UIA 树时起过一次记事本，它把上次没关的 17 个标签页恢复出来，我打开的临时文件多了一个标签——用 UIA 点了那个标签的关闭钮、再 WM_CLOSE 关窗口，
+  会话里还是原来的 17 个；一次手动查计算器的窗口类时顺手 WM_CLOSE 了同时冒出来的一扇 `NarratorHelperWindow`（属于谁没来得及认，之后没再出现）。
+  探针第一次跑剩下的 CalculatorApp（19:38 起、没有窗口）按 PID 结束了；两个测试档的数据目录删了。
+
 ### 主会话合并时留下的拿不准（照抄，核的时候看一眼）
 
 - 录制条 `RecordingHud.StopSlot` 从 36 改成 32 是推出来的：要看倒数时的 ✕ 对着录制条的 ✕、数完后 ■ 落在 ● 上；■ / ● 的悬停底现在是 28 的圆。

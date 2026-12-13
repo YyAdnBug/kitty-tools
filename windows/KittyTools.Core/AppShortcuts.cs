@@ -4,6 +4,9 @@
 // - 「单独按住一个修饰键」的状态机（ModifierHold，同 mac）：只按着那一个时开始算；又按了别的修饰键、普通键就作废，全松开才重新算；
 // - 读到的菜单项（MenuShortcut）和菜单文字怎么拆（MenuText）：经典菜单是「&Save\tCtrl+S」（Tab 后面就是快捷键），
 //   UI Automation 给的是名字和 AcceleratorKey；快捷键统一写成「Ctrl+Shift+S」（修饰键的先后同 HotKeyRules.Format：Ctrl、Alt、Shift、Win）。
+// - 菜单读不到的程序（Windows 11 自带的记事本、画图、资源管理器，浏览器）Windows 另加两路（0.6.0 真机反馈「每个应用都读不到」）：
+//   窗口里带快捷键的按钮（MenuText.Control：AcceleratorKey、名字或提示末尾的「(Ctrl+X)」）、自带的常用快捷键表（AppShortcutsCatalog），
+//   三路按 MenuText.Combine 合起来。
 // 纯函数，配单测 AppShortcutsTests。
 using System.Text;
 
@@ -132,11 +135,16 @@ public sealed class ModifierHold
     }
 }
 
-/// <summary>从哪一路读到的：经典菜单（GetMenu）、UI Automation 的菜单栏。</summary>
+/// <summary>
+/// 从哪一路读到的：经典菜单（GetMenu）、UI Automation 的菜单栏；窗口里带快捷键的按钮（UI Automation 的 AcceleratorKey、
+/// 名字或提示里的「(Ctrl+X)」，Windows 11 自带的程序多是这样）；自带的常用快捷键表（AppShortcutsCatalog：菜单读不到的几个 Windows 自带程序和浏览器）。
+/// </summary>
 public enum MenuSource
 {
     Classic,
     Automation,
+    Control,
+    Catalog,
 }
 
 /// <summary>
@@ -158,7 +166,13 @@ public sealed record MenuShortcut(string Menu, IReadOnlyList<string> Path, strin
     public string DisplayTitle => HasEllipsis ? Title + "…" : Title;
 
     /// <summary>认它的编号（选中项、搜索缓存按它认）。</summary>
-    public string Id => (Source == MenuSource.Classic ? "c:" : "a:") + string.Join(".", Location);
+    public string Id => Source switch
+    {
+        MenuSource.Classic => "c:",
+        MenuSource.Control => "b:",
+        MenuSource.Catalog => "k:",
+        _ => "a:",
+    } + string.Join(".", Location);
 }
 
 /// <summary>读一次的结果：Finished = false 是到点没读完或程序没响应（列的是读到的那些）；Unreadable：连菜单都没有。</summary>
@@ -227,10 +241,15 @@ public static class MenuText
         return trimmed.EndsWith('…') || trimmed.EndsWith("...", StringComparison.Ordinal);
     }
 
-    /// <summary>标题去掉两头空白和末尾的「…」「...」（mac cleaned）。</summary>
+    /// <summary>标题去掉两头空白和末尾的「…」「...」（mac cleaned）；零宽字符、方向标记一起去掉（资源管理器的按钮名后面带两个零宽空格）。</summary>
     public static string Cleaned(string title)
     {
         var result = title.Trim();
+        if (result.AsSpan().IndexOfAny(Invisible) >= 0)
+        {
+            result = string.Concat(result.Where(character => !Invisible.Contains(character))).Trim();
+        }
+
         foreach (var suffix in new[] { "…", "..." })
         {
             if (result.EndsWith(suffix, StringComparison.Ordinal))
@@ -359,8 +378,131 @@ public static class MenuText
             "right" => "Right",
             "up" => "Up",
             "down" => "Down",
+            "plus" => "Plus",
+            "minus" => "Minus",
+            // 中文系统上 UI Automation 的 AcceleratorKey 把键名也翻了（资源管理器的「后退」是「Alt+向左键」）
+            "向左键" or "左箭头" or "左方向键" => "Left",
+            "向右键" or "右箭头" or "右方向键" => "Right",
+            "向上键" or "上箭头" or "上方向键" => "Up",
+            "向下键" or "下箭头" or "下方向键" => "Down",
+            "空格键" or "空格" => "Space",
+            "回车键" or "回车" => "Enter",
+            "退格键" => "Backspace",
+            "删除键" => "Delete",
             _ => key,
         };
+    }
+
+    /// <summary>零宽字符、方向标记（Cleaned 去掉的）。</summary>
+    private const string Invisible = "​‌‍‎‏‪‫‬‭‮⁦⁧⁨⁩﻿";
+
+    /// <summary>
+    /// 名字、提示里末尾括着的快捷键（Windows 11 的按钮常这样写：资源管理器「刷新“下载”(F5)」、「…相关信息。(Ctrl+Alt+6)」、英文「Cut (Ctrl+X)」）
+    /// → 前面那截和快捷键。只认像快捷键的：带修饰键的组合，或者 F1–F24（「(2)」「(beta)」不算）。多行的逐行看，第一行对上的算。
+    /// </summary>
+    public static (string Title, string Keys)? Hint(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        foreach (var raw in text.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length < 3 || line[^1] is not (')' or '）'))
+            {
+                continue;
+            }
+
+            var open = line.LastIndexOfAny(new[] { '(', '（' });
+            if (open < 0 || Accelerator(line[(open + 1)..^1]) is not { } keys || !LooksLikeShortcut(keys))
+            {
+                continue;
+            }
+
+            return (line[..open].Trim(), keys);
+        }
+
+        return null;
+    }
+
+    /// <summary>像不像一个快捷键：第一段带修饰键，或者是 F1–F24。</summary>
+    public static bool LooksLikeShortcut(string keys)
+    {
+        var (modifiers, key) = Split(keys.Split(' ')[0]);
+        return modifiers.Count > 0 ||
+               (key.Length is 2 or 3 && key[0] == 'F' && int.TryParse(key[1..], out var number) && number is >= 1 and <= 24);
+    }
+
+    /// <summary>
+    /// 窗口里的一个按钮（UI Automation 的名字、AcceleratorKey、提示）→ 标题和快捷键：AcceleratorKey 有就用它，没有看名字、再看提示末尾括着的
+    /// （Hint）；标题是名字去掉末尾那截快捷键、助记符和零宽字符，名字是空的用提示的前半截。没有快捷键、没有标题的给 null。
+    /// </summary>
+    public static (string Title, string Keys)? Control(string? name, string? accelerator, string? help)
+    {
+        var fromName = Hint(name);
+        var fromHelp = Hint(help);
+        var keys = (string.IsNullOrWhiteSpace(accelerator) ? null : Accelerator(accelerator!)) ?? fromName?.Keys ?? fromHelp?.Keys;
+        var title = Cleaned(StripMnemonic(fromName?.Title ?? name ?? string.Empty));
+        if (title.Length == 0)
+        {
+            title = Cleaned(StripMnemonic(fromHelp?.Title ?? string.Empty));
+        }
+
+        return keys is null || title.Length == 0 ? null : (title, keys);
+    }
+
+    /// <summary>
+    /// 三路合成面板里的一份（菜单读不到的程序，Windows 自己加的两路）：程序自己的菜单在前（已经过 Merge）；自带的表里和菜单同一个组合的不要
+    /// （程序自己菜单里写的为准）；窗口里的按钮排最后，和前面同一个组合的不要、按钮之间同一个组合的只留第一个。
+    /// </summary>
+    public static List<MenuShortcut> Combine(IEnumerable<MenuShortcut> menus, IEnumerable<MenuShortcut> catalog, IEnumerable<MenuShortcut> controls)
+    {
+        var result = menus.ToList();
+        var taken = result.Select(item => item.Keys).Where(keys => keys.Length > 0).ToHashSet(StringComparer.Ordinal);
+        result.AddRange(catalog.Where(item => item.Keys.Length == 0 || !taken.Contains(item.Keys)));
+        taken.UnionWith(result.Select(item => item.Keys));
+        result.AddRange(controls.Where(item => item.Keys.Length > 0 && taken.Add(item.Keys)));
+        return result;
+    }
+
+    /// <summary>
+    /// 「Ctrl+Shift+N」→ 要按的修饰键和虚拟键（自带的表那几行执行时照着按一遍）；两段式的「Ctrl+K Ctrl+S」给两段。读不出的给 null。
+    /// HotKeyRules.TryParse 认的之外，再认 Plus / Minus（主键盘上的 = 和 -）、PageUp / PageDown / Home / End / Insert。
+    /// </summary>
+    public static IReadOnlyList<(HotKeyModifiers Modifiers, uint Key)>? Chords(string keys)
+    {
+        var result = new List<(HotKeyModifiers, uint)>();
+        foreach (var part in keys.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var (names, key) = Split(part);
+            var modifiers = HotKeyModifiers.None;
+            foreach (var name in names)
+            {
+                modifiers |= Modifier(name) ?? HotKeyModifiers.None;
+            }
+
+            uint virtualKey = key switch
+            {
+                "Plus" => 0xBB,
+                "Minus" => 0xBD,
+                "PageUp" => 0x21,
+                "PageDown" => 0x22,
+                "End" => 0x23,
+                "Home" => 0x24,
+                "Insert" => 0x2D,
+                _ => HotKeyRules.TryParse(key, out var parsed, out _) ? parsed : 0,
+            };
+            if (virtualKey == 0)
+            {
+                return null;
+            }
+
+            result.Add((modifiers, virtualKey));
+        }
+
+        return result.Count == 0 ? null : result;
     }
 
     /// <summary>「Ctrl+Shift+S」→ ([Ctrl, Shift], S)；没有修饰键的整个当主键（mac MenuKeys.split）。两段式的只拆传进来的那一段。</summary>
