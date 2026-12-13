@@ -43,6 +43,8 @@ import Foundation
     // 另走一类（ReminderSync）
     Prefs.reminders,
   ])
+  // 鼠标按键（issue #92）跟着这台 Mac：要这台的辅助功能授权、各台接的鼠标不一样
+  .union([Prefs.mouseButtonBindings])
   // 触控板手势四条边做什么跟着这台 Mac：要这台的辅助功能授权、跟这台有没有触控板有关（同 smoothScroll 的反向；每步多远、触感、
   // 细调照常同步，绑的手势照常同步）
   .union(FingerGesture.Edge.allCases.map(\.effectKey))

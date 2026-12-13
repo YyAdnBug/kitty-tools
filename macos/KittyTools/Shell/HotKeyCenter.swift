@@ -132,8 +132,13 @@ struct HotKey: Codable, Hashable {
   /// 例如 ⌘⇧V；连按两下是两个同样的修饰键「⌘⌘」（KeyCombo 画成两个键帽）
   var display: String {
     if let doubleTap { return doubleTap.symbol + doubleTap.symbol }
+    return Self.symbols(modifiers) + keyName
+  }
+
+  /// 修饰键位写成「⌃⌥⇧⌘」（按这个先后；鼠标按键 MouseButton.display 也用）
+  nonisolated static func symbols(_ modifiers: UInt32) -> String {
     let symbols = [(controlKey, "⌃"), (optionKey, "⌥"), (shiftKey, "⇧"), (cmdKey, "⌘")]
-    return symbols.filter { modifiers & UInt32($0.0) != 0 }.map(\.1).joined() + keyName
+    return symbols.filter { modifiers & UInt32($0.0) != 0 }.map(\.1).joined()
   }
 
   /// 菜单里显示用；按当前键盘布局取字符，取不到返回 nil
@@ -885,7 +890,13 @@ enum HotKeyAction: String, CaseIterable {
   @ObservationIgnored var knowsCommand: (String) -> Bool = { _ in true }
 
   /// 有生效的热键（动作的或命令的，或者只是因为前台 App 在停用名单里才没注册）：截图框选、状态屏停热键前看它，结束时才重新注册
-  var isActive: Bool { !bindings.isEmpty || !commandBindings.isEmpty || blockedSomething }
+  /// 鼠标按键没停着也算（停着 = 嵌在录快捷键这类别的停用里，由那一方恢复；issue #92 评审）
+  var isActive: Bool {
+    !bindings.isEmpty || !commandBindings.isEmpty || blockedSomething
+      || mouseButtons?.isPaused == false
+  }
+  /// 鼠标按键（issue #92，AppDelegate 接上）：热键停着时它的拦截整条放行，reload 时恢复
+  @ObservationIgnored weak var mouseButtons: MouseButtons?
   /// 连按两下要辅助功能授权、还没有（failures 里的值，不是 Carbon 的错误码）
   static let needsAccessibility: OSStatus = 1
   /// 连按两下：哪个修饰键归哪个动作，和认连按的状态机、两个监听（全局：别的 App 在前台；本地：本 App 的面板拿着键盘）
@@ -922,6 +933,7 @@ enum HotKeyAction: String, CaseIterable {
   func reload() {
     unregisterAll()
     suspended = false
+    mouseButtons?.setPaused(false)
     generation += 1
     installHandlerIfNeeded()
     let trusted = Permissions.isAccessibilityTrusted
@@ -1250,6 +1262,7 @@ enum HotKeyAction: String, CaseIterable {
   func suspend() {
     Log.hotkeys.notice("停用全部快捷键（录快捷键、框选或状态屏）")
     unregisterAll()
+    mouseButtons?.setPaused(true)
   }
 
   private func unregisterAll() {

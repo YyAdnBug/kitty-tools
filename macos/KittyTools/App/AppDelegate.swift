@@ -148,6 +148,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   lazy var keyRemapping = KeyRemapping(rulesKey: Prefs.keyRemappingRules)
   /// 触控板手势（插件，TrackpadGestures/）：订不订触控板跟着插件添没添加、绑了什么（apply），做的那一下是 performGesture
   private(set) lazy var trackpadGestures = TrackpadGestures()
+  /// 鼠标中键、侧键当快捷键（设置 › 快捷键「鼠标按键」，issue #92）：拦截跟着设了的键和辅助功能授权起停（apply），
+  /// 热键停着时整条放行（HotKeyCenter.suspend / reload 经 hotKeys.mouseButtons 告诉它），做的那一下是 performTarget
+  private(set) lazy var mouseButtons: MouseButtons = {
+    let buttons = MouseButtons()
+    buttons.perform = { [unowned self] in performTarget($0) }
+    hotKeys.mouseButtons = buttons
+    return buttons
+  }()
   /// 转文字（插件，2026-12-03）：排队、刘海岛进度、文字稿窗口
   private(set) lazy var transcribeCenter: TranscribeCenter = {
     let center = TranscribeCenter(dataDirectory: dataDirectory)
@@ -1124,7 +1132,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           TranslateTab(services: serviceStore, history: historyStore, speaker: speaker)
             .environment(island))
       // 「全部恢复默认」的撤销在刘海岛上（第五轮体检 U5）
-      case .hotkeys: AnyView(HotkeysTab(center: hotKeys).environment(island))
+      case .hotkeys:
+        AnyView(
+          HotkeysTab(center: hotKeys, library: scriptLibrary, mouse: mouseButtons)
+            .environment(island))
       case .about:
         // 开发版（bundle id 不同）不更新，不显示更新那一行
         AnyView(

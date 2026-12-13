@@ -292,13 +292,17 @@ extension AppDelegate {
   /// （全局快捷键这时收不到，触点却照样来：锁着的 Mac 上谁都能四指一点开剪贴板、跑脚本，评审）；前台 App 在快捷键页
   /// 「在这些 App 里停用」里停了它也不做（启动器命令只跟「全部」）。动作走 run（关着的功能、启动台、主界面它管），命令同命令的快捷键
   func performGesture(_ target: TrackpadGestureTarget) {
+    let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+    performTarget(target, rule: HotKeyBlock.rule(for: front, in: HotKeyBlock.stored))
+  }
+
+  /// 做一下手势、鼠标键绑的东西。rule：前台 App 的停用规则（手势按前台判；鼠标键在拦截线程上已经按这一下送去的 App 判过，
+  /// 不再按前台挡，issue #92）。状态屏开着、正在录快捷键、锁屏时不做
+  func performTarget(_ target: TrackpadGestureTarget, rule: HotKeyBlock.Rule? = nil) {
     guard !statusScreen.isActive, hotKeys.recording == nil, !InputBlock.isSessionAway else {
       return
     }
-    let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-    guard !target.isBlocked(by: HotKeyBlock.rule(for: front, in: HotKeyBlock.stored)) else {
-      return
-    }
+    guard !target.isBlocked(by: rule) else { return }
     switch target {
     case .action(let action): run(action)
     case .command(let id):

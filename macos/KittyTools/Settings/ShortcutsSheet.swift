@@ -206,6 +206,14 @@ struct ShortcutsSheet: View {
     return groups.map(\.page).filter { seen.insert($0).inserted }
   }
 
+  /// 一个全局动作的按法：键盘组合，再加设了它的鼠标键（快捷键页「鼠标按键」，issue #92）
+  static func keys(of action: HotKeyAction, mouse: String? = nil) -> [String] {
+    let bindings = MouseButtonBindings(
+      text: mouse ?? UserDefaults.standard.string(forKey: Prefs.mouseButtonBindings) ?? "")
+    let buttons = bindings.buttons.filter { bindings[$0] == .action(action) }
+    return [action.hotKey?.display].compactMap { $0 } + buttons.map(\.display)
+  }
+
   /// 搜索（空格分开的几个词都要对上，不分大小写）：每一行拿「组名 + 说明 + 按键」去对，全局快捷键拿「组名 + 动作名 +
   /// 当前组合」；词全在组名里的整组列出。一行都没对上的组不列。组名、说明、动作名都是当前语言的一份 + 中文原文一份
   /// （多语言拍板 D7：英文界面里打中文也找得到；中文界面里两份一样）
@@ -223,7 +231,9 @@ struct ShortcutsSheet: View {
       if hits("") { return group }
       var group = group
       group.globals = group.globals.filter {
-        hits($0.rowTitle + " " + $0.titleResource.chinese + " " + ($0.hotKey?.display ?? ""))
+        hits(
+          $0.rowTitle + " " + $0.titleResource.chinese + " "
+            + keys(of: $0).joined(separator: " "))
       }
       group.entries = group.entries.filter {
         hits(both($0.text) + " " + $0.keys.joined(separator: " "))
@@ -822,11 +832,12 @@ private struct GroupCard: View {
                 .background(Style.controlFill, in: .rect(cornerRadius: Style.Radius.mini))
             }
           } keys: {
-            // 当前设的组合（UserDefaults；sheet 开着时改不了快捷键，不用观察）
-            if let hotKey = action.hotKey {
-              KeyCombo(hotKey.display)
-            } else {
+            // 当前设的组合和设了这个动作的鼠标键（issue #92）（UserDefaults；sheet 开着时改不了快捷键，不用观察）
+            let keys = ShortcutsSheet.keys(of: action)
+            if keys.isEmpty {
               Text("未设置").foregroundStyle(.tertiary)
+            } else {
+              KeyAlternatives(keys: keys)
             }
           }
         }

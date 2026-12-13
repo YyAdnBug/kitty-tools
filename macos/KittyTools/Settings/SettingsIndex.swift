@@ -265,6 +265,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case hotkeysPanels = "hotkeys.panels"
   case hotkeysBlocked = "hotkeys.blocked"
   case hotkeysSecureInput = "hotkeys.secureInput"
+  case hotkeysMouse = "hotkeys.mouse"
   case aboutAutoCheck = "about.autoCheck"
   case aboutInstallOnQuit = "about.installOnQuit"
   case aboutEarlyAccess = "about.earlyAccess"
@@ -1416,6 +1417,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .hotkeys, "输密码时加按 ⌃",
         LocalizedStringResource("search.hotkeys.secureInput", defaultValue: "密码,安全输入,不响应,没反应"),
         keys: [Prefs.hotkeysSecureInputFallback])
+    case .hotkeysMouse:
+      Self.row(
+        .hotkeys, "鼠标按键",
+        LocalizedStringResource(
+          "search.hotkeys.mouse", defaultValue: "鼠标,中键,侧键,侧边键,鼠标键,按键,前进键,后退键"),
+        keys: [Prefs.mouseButtonBindings])
     case .aboutAutoCheck:
       Self.row(
         .about, "自动检查更新", LocalizedStringResource("search.about.autoCheck", defaultValue: "更新"),
