@@ -404,7 +404,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .general, "怎么发",
         LocalizedStringResource(
-          "search.general.externalFormat", defaultValue: "网址,格式,例子,notify,url scheme,open"),
+          "search.general.externalFormat",
+          defaultValue: "网址,格式,例子,notify,url scheme,open,Claude Code,Codex,hooks,快捷指令,脚本"),
         place: .subpage(.generalExternal))
     case .generalAccessibility:
       Self.row(

@@ -7871,6 +7871,12 @@ extension SnapshotProbeTests {
         size: NSSize(width: 640, height: 720), dark: dark,
         to: "\(out)/external-settings\(dark ? "-dark" : "").png")
     }
+    for dark in [false, true] {
+      try snapshot(
+        NavigationStack { ExternalNoticesPage(showsExamples: true) }.defaultAppStorage(prefs),
+        size: NSSize(width: 640, height: 1280), dark: dark,
+        to: "\(out)/external-settings-examples\(dark ? "-dark" : "").png")
+    }
     try snapshot(
       GeneralTab().defaultAppStorage(prefs), size: NSSize(width: 640, height: 900), dark: false,
       to: "\(out)/external-general.png")

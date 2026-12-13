@@ -208,4 +208,28 @@ struct NotifyLinkTests {
     #expect(PublicLinks.outermostApp("/usr/bin/open") == nil)
     #expect(PublicLinks.outermostApp("/Users/me/bin/apply.sh") == nil)
   }
+
+  /// 设置页「更多例子」：每一段里的网址都拆得开（$m 换成 jq 编出来的样子），Claude Code 那段是能并进设置的 JSON
+  @Test func settingsExamplesWork() throws {
+    let examples = ExternalNoticesPage.examples(scheme: "kittytools")
+    #expect(examples.map(\.id) == ["shell", "claude", "codex", "url"])
+    var count = 0
+    for example in examples {
+      let code = example.code.replacingOccurrences(of: "$m", with: "%E9%9C%80%20ok")
+      var rest = code[...]
+      while let start = rest.range(of: "kittytools://notify?") {
+        let tail = rest[start.lowerBound...]
+        let end = tail.firstIndex { "\"'\\ ".contains($0) } ?? tail.endIndex
+        let notice = try #require(link(String(tail[..<end])), "\(example.id)")
+        #expect(!notice.title.isEmpty)
+        count += 1
+        rest = tail[end...]
+      }
+    }
+    #expect(count == 5)
+    let claude = try #require(examples.first { $0.id == "claude" })
+    let json = try #require(
+      JSONSerialization.jsonObject(with: Data(claude.code.utf8)) as? [String: Any])
+    #expect(json["hooks"] != nil)
+  }
 }
