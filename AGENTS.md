@@ -264,6 +264,11 @@ TEST_RUNNER_KITTY_LIVE_SCROLL_APP=/tmp/kitty-scroll xcodebuild -project macos/Ki
 TEST_RUNNER_KITTY_LIVE_GESTURES=/tmp/kitty-gestures xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
   test -only-testing:'KittyToolsTests/TrackpadGesturesLiveTests/recordGestures()'
 
+# 触控板手势第六处事件拦截的实机只读核对（按需，约 1 秒，要测试宿主有「辅助功能」授权；不发合成事件、不碰触控板）：真的建两个拦截、
+# 读系统的拦截列表，看一直开着的那个没有鼠标键、接点按的那个平时关着、开关跟着走。改了 TrackpadGestures/EdgePointer.swift 的起停、开关后跑
+TEST_RUNNER_KITTY_LIVE_EDGE_POINTER=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
+  test -only-testing:'KittyToolsTests/EdgePointerLiveTests/clickTapIdlesOff()'
+
 # 启动台的性能 / 内存探针（按需，屏外，几秒；grep「launchpad-probe」：扫目录、第一帧、翻页布局、footprint）
 TEST_RUNNER_KITTY_LAUNCHPAD_PROBE=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
   test -only-testing:'KittyToolsTests/LaunchpadProbeTests/measure()'

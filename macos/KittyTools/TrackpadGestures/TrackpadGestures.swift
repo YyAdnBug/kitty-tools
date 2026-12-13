@@ -21,8 +21,9 @@
 // 切换 App、快进快退要知道前台换到了谁：有边设了这两种时听 NSWorkspace 的激活通知（watchFront），记进切换 App 的先后、告诉识别器
 // （快进快退的边只在前台是浏览器、视频播放器时开，开了以后前台换了就停）。切换 App 每一步都重重地打一下触感（他的 emphasis），
 // 停下时 commit（抬起来）才换过去；换识别器、退订时不换、收起面板。
-// 三到五指按下去的点按算轻点（E3，他的 capturedClick）：有手指数绑了轻点或双击、有辅助功能授权时，EdgePointer 那处拦截另收鼠标键，
-// 按下时问识别器认不认领（claimClick），认领了的那次点按整个吞掉、抬起时交一次轻点（clickFingers 定哪几种手指数接）。
+// 三到五指按下去的点按算轻点（E3，他的 capturedClick）：有手指数绑了轻点或双击、有辅助功能授权时，EdgePointer 那处另建一个收鼠标键
+// 的拦截，平时关着：识别器每帧看有没有能认领的手指搭着（settleClicks），有才打开；按下时问识别器认不认领（claimClick），认领了的那次
+// 点按整个吞掉、抬起时交一次轻点（clickFingers 定哪几种手指数接）。
 
 import AppKit
 import Carbon.HIToolbox
@@ -59,7 +60,7 @@ nonisolated final class GestureTracker: Sendable {
   private let seekEdges: Set<FingerGesture.Edge>
   /// 几根手指按下去的点按算轻点（E3）：手指数 → 它的轻点、双击各限定在哪个 App（nil = 哪里都做）
   private let clicks: [Int: [String?]]
-  /// 边缘滑动时钉指针（有边设了动作时才有）
+  /// 边缘滑动时钉指针、接点按的拦截开不开（有边设了动作、有手指数要接点按时才有）
   private let pin: PointerPinShared?
   /// 设备、认出的那一下、那一帧的时间
   let onEvent: @Sendable (UInt, FingerGesture.Event, Double) -> Void
@@ -91,14 +92,32 @@ nonisolated final class GestureTracker: Sendable {
     let bundle = front.withLock { $0.bundle }
     return gestures.withLock { table in
       for (device, var entry) in table {
-        guard let fingers = entry.gesture.pressCandidate,
-          clicks[fingers]?.contains(where: { $0 == nil || $0 == bundle }) == true,
+        guard let fingers = claimable(entry.gesture, bundle: bundle),
           entry.gesture.consumePress() != nil
         else { continue }
         table[device] = entry
         return (device, fingers)
       }
       return nil
+    }
+  }
+
+  /// 这一下按下去能不能认领（claimClick、settleClicks 共用）：按着的手指数要接、在前台这个 App 里做
+  private func claimable(_ gesture: FingerGesture, bundle: String?) -> Int? {
+    guard let fingers = gesture.pressCandidate,
+      clicks[fingers]?.contains(where: { $0 == nil || $0 == bundle }) == true
+    else { return nil }
+    return fingers
+  }
+
+  /// 接点按的拦截照现在开关（每帧之后；拦截线程吞完一次之后）：哪个设备上的那一下能认领就开（EdgePointer 文件头）
+  func settleClicks() {
+    guard !clicks.isEmpty, let pin else { return }
+    let bundle = front.withLock { $0.bundle }
+    pin.settleClicks {
+      gestures.withLock { table in
+        table.values.contains { claimable($0.gesture, bundle: bundle) != nil }
+      }
     }
   }
 
@@ -124,7 +143,8 @@ nonisolated final class GestureTracker: Sendable {
       table[device] = entry.gesture.idle ? nil : entry
       return (event, entry.gesture.slidePhase)
     }
-    pin?.frame(device: device, phase: phase)
+    if !edges.isEmpty { pin?.frame(device: device, phase: phase) }
+    settleClicks()
     guard let event else { return }
     let wanted =
       switch event {
@@ -334,12 +354,10 @@ final class TrackpadGestures: NSObject {
     let tracker = GestureTracker(
       taps: listening.taps, holds: listening.holds, corners: listening.corners,
       edges: listening.edges, seekEdges: listening.seekEdges, clicks: listening.clicks,
-      pin: listening.edges.isEmpty ? nil : pointer.shared,
+      pin: listening.edges.isEmpty && listening.clicks.isEmpty ? nil : pointer.shared,
       onEvent: Self.forwarder(to: self, generation: generation))
     tracker.setFront(Self.front(NSWorkspace.shared.frontmostApplication))
-    pointer.shared.clicks.withLock {
-      $0 = ClickCapture(tracker: listening.clicks.isEmpty ? nil : tracker)
-    }
+    pointer.shared.replaceClicks(listening.clicks.isEmpty ? nil : tracker)
     watchClicks(!listening.corners.isEmpty)
     self.tracker = tracker
     Touchpad.shared.subscribe(
@@ -357,7 +375,7 @@ final class TrackpadGestures: NSObject {
     cadences = [:]
     switcher.cancel()
     watchClicks(false)
-    pointer.shared.clicks.withLock { $0 = ClickCapture() }
+    pointer.shared.replaceClicks(nil)
     guard tracker != nil else { return }
     tracker = nil
     Touchpad.shared.unsubscribe(Self.key)

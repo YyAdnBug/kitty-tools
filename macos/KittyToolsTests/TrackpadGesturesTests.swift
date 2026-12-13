@@ -1059,10 +1059,79 @@ struct TrackpadClickTests {
     #expect(capture.event(.leftMouseUp) { nil }.swallow == false)
     capture.reset()
     #expect(capture.event(.rightMouseUp) { nil }.swallow == false)
-    #expect(EdgePointer.mask(pin: false, clicks: false) == 0)
-    #expect(EdgePointer.mask(pin: true, clicks: false) == 1 << CGEventType.mouseMoved.rawValue)
-    #expect(EdgePointer.mask(pin: false, clicks: true) & (1 << CGEventType.mouseMoved.rawValue) == 0)
-    #expect(EdgePointer.mask(pin: false, clicks: true) & (1 << CGEventType.rightMouseDown.rawValue) != 0)
+  }
+
+  /// §11：一直开着的那个拦截（钉指针）里没有鼠标键；鼠标键只在接点按的那个里，它平时关着
+  @Test func pinTapHasNoMouseButtons() {
+    let buttons: [CGEventType] = [
+      .leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp,
+      .rightMouseDragged, .otherMouseDown, .otherMouseUp, .otherMouseDragged,
+    ]
+    #expect(EdgePointer.pinTypes == [.mouseMoved])
+    #expect(EdgePointer.mask(EdgePointer.pinTypes) & EdgePointer.mask(buttons) == 0)
+    let clicks = EdgePointer.mask(EdgePointer.clickTypes)
+    #expect(clicks & (1 << CGEventType.mouseMoved.rawValue) == 0)
+    #expect(clicks & (1 << CGEventType.rightMouseDown.rawValue) != 0)
+    #expect(!PointerPinShared().clicksArmed)
+  }
+
+  /// 接点按的拦截只在能认领时开着：三到五根没挪过、要接的手指搭着（前台 App 对得上），吞着一次时开到抬起；没有手指、两指、
+  /// 不接的手指数、挪过、搭久了算长按、App 不对都关着（不建拦截：没有端口时只记开关）
+  @Test func clickTapArmsOnlyWhileClaimable() {
+    let shared = PointerPinShared()
+    let box = ClickEventBox()
+    let tracker = GestureTracker(
+      taps: [4, 5], holds: [], corners: [], clicks: [4: [nil], 5: ["com.apple.Safari"]],
+      pin: shared, onEvent: box.onEvent)
+    shared.replaceClicks(tracker)
+    tracker.setFront(.init(pid: 1, bundle: "com.apple.finder"))
+    func feed(_ touches: [TouchPoint], _ time: Double) {
+      tracker.feed(device: 3, frame: TouchFrame(time: time, touches: touches))
+    }
+    #expect(!shared.clicksArmed)
+    feed(Self.fingers(2), 0)
+    #expect(!shared.clicksArmed)
+    feed(Self.fingers(3), 0.05)
+    #expect(!shared.clicksArmed)
+    feed([], 0.1)
+    // 四指没挪过：开；挪了：关
+    feed(Self.fingers(4), 1)
+    #expect(shared.clicksArmed)
+    feed(Self.fingers(4, x: 0.2), 1.05)
+    #expect(!shared.clicksArmed)
+    feed([], 1.1)
+    #expect(!shared.clicksArmed)
+    // 搭着不按，到长按的时候关上（不能再认领）
+    feed(Self.fingers(4), 2)
+    #expect(shared.clicksArmed)
+    feed(Self.fingers(4), 2.6)
+    #expect(!shared.clicksArmed)
+    feed([], 2.7)
+    // 五指只在 Safari 里接
+    feed(Self.fingers(5), 3)
+    #expect(!shared.clicksArmed)
+    feed([], 3.1)
+    tracker.setFront(.init(pid: 2, bundle: "com.apple.Safari"))
+    feed(Self.fingers(5), 4)
+    #expect(shared.clicksArmed)
+    feed([], 4.1)
+    #expect(!shared.clicksArmed)
+    // 吞着一次：按着拖、手指抬起来了也开着，吞完抬起再看一眼（拦截线程上回调返回以后）才关
+    feed(Self.fingers(4), 5)
+    let claimed = tracker.claimClick()
+    #expect(shared.clicks.withLock { $0.event(.leftMouseDown) { claimed } }.swallow)
+    feed(Self.fingers(4, x: 0.2), 5.05)
+    #expect(shared.clicksArmed)
+    feed([], 5.1)
+    #expect(shared.clicksArmed)
+    #expect(shared.clicks.withLock { $0.event(.leftMouseUp) { nil } }.swallow)
+    tracker.settleClicks()
+    #expect(!shared.clicksArmed)
+    // 换识别器 / 退订：关上
+    feed(Self.fingers(4), 6)
+    #expect(shared.clicksArmed)
+    shared.replaceClicks(nil)
+    #expect(!shared.clicksArmed)
   }
 
   /// 哪几种手指数接点按：绑了轻点或双击的（长按不算），各带限定的 App；三指拖移开着时三指不接
