@@ -307,6 +307,17 @@ While another app is taking a password (macOS has Secure Input on), shortcuts th
 
 ## Installing the macOS version
 
+**Install with Homebrew** (Apple silicon or Intel):
+
+```bash
+brew tap yyadnbug/kitty-tools https://github.com/YyAdnBug/kitty-tools.git
+brew install --cask yyadnbug/kitty-tools/kitty-tools
+```
+
+Continue with step 3 below. The Homebrew version is also not notarized. To update, use the app or run `brew upgrade --cask --greedy kitty-tools`.
+
+**Install manually**:
+
 1. Download `Kitty.Tools_x.y.z_arm64.dmg` from [Releases](https://github.com/YyAdnBug/kitty-tools/releases/latest) (on a Mac with Intel, `_x86_64.dmg`; the `.zip` files and `macos-update.json` are for in-app updates, so you don’t need to download them), or build it yourself as described below.
 2. Drag `Kitty Tools.app` into Applications.
 3. The app is signed with an Apple Development certificate but not notarized, so macOS blocks it the first time you open it (the message says it was “Not Opened”, not that it’s “damaged”). Go to System Settings › Privacy & Security and click “Open Anyway”. Or run this in Terminal:

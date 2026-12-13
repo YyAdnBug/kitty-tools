@@ -308,6 +308,17 @@ macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序�
 
 ## 安装 macOS 版
 
+**用 Homebrew 安装**（Apple 芯片和 Intel 均可）：
+
+```bash
+brew tap yyadnbug/kitty-tools https://github.com/YyAdnBug/kitty-tools.git
+brew install --cask yyadnbug/kitty-tools/kitty-tools
+```
+
+安装后从下面第 3 步开始。Homebrew 安装的版本也没有公证。之后可以在 App 内更新，或运行 `brew upgrade --cask --greedy kitty-tools`。
+
+**手动安装**：
+
 1. 从 [Releases](https://github.com/YyAdnBug/kitty-tools/releases/latest) 下载 `Kitty.Tools_x.y.z_arm64.dmg`（Intel 芯片的 Mac 下载 `_x86_64.dmg`；`.zip` 和 `macos-update.json` 是 App 内更新用的，不用手动下载），或按下面的步骤自己打包。打不开 GitHub 的话，到 [GitCode 镜像](https://gitcode.com/yyandbug/kitty-tools/releases) 下载同样的文件。
 2. 把 `Kitty Tools.app` 拖进「应用程序」。
 3. App 使用 Apple Development 签名、没有公证，第一次打开会被系统拦下（提示「未打开」，不是「已损坏」）：到「系统设置 › 隐私与安全」里点「仍要打开」。也可以在终端执行：
