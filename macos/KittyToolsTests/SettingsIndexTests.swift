@@ -105,6 +105,13 @@ struct SettingsIndexTests {
     // #85：访达右键的图标能关
     #expect(hits("关闭图标").contains(.finderIcons))
     // #76：拖法在「启动台的按键」那一行（速查表）
+    // 2026-12-13：本地的系统翻译、没网也能用（系统翻译在「翻译服务」的「+」里）
+    #expect(hits("系统翻译").first == .translateServices)
+    #expect(hits("本地翻译").first == .translateServices)
+    #expect(hits("离线翻译").first == .translateServices)
+    #expect(hits("离线").first == .translateServices)
+    #expect(hits("没网").first == .translateServices)
+    #expect(hits("断网").contains(.translateServices))
     #expect(hits("拖放位置").contains(.launchpadKeys))
     #expect(hits("启动台 拖动").first == .launchpadKeys)
     // 放宽的两档排在原来三档后面：标题里就有「截图翻译」的排在只是拼音对上的前面

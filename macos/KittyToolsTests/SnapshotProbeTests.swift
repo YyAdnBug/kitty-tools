@@ -1031,6 +1031,12 @@ struct SnapshotProbeTests {
         TranslateServiceDetail(store: TranslateServiceStore(services: [index]), id: index.id),
         size: NSSize(width: 590, height: 620), dark: dark,
         to: "\(out)/settings-translate-detail-index\(suffix).png")
+      // 系统翻译（2026-12-13）：离线的说明、「翻译语言」去系统设置下载
+      let system = TranslateService.builtin(.apple)
+      try snapshot(
+        TranslateServiceDetail(store: TranslateServiceStore(services: [system]), id: system.id),
+        size: NSSize(width: 590, height: 520), dark: dark,
+        to: "\(out)/settings-translate-detail-apple\(suffix).png")
       try snapshot(
         LauncherTab().defaultAppStorage(engines).environment(navigation),
         size: NSSize(width: 590, height: 1500),

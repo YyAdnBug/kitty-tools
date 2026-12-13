@@ -142,7 +142,7 @@ struct TranslateTab: View {
           InfoHeader(
             "翻译服务",
             info:
-              "除了系统翻译，原文都要联网发给所选的服务。拖动调整顺序，结果按这个顺序显示；排在最前、翻译成功的那个服务的结果写入历史、用于自动复制和收藏。点一行进入设置。删掉的内置服务可以从「+」加回来，密钥还在。"
+              "除了系统翻译（离线，macOS 26 起），原文都要联网发给所选的服务。拖动调整顺序，结果按这个顺序显示；排在最前、翻译成功的那个服务的结果写入历史、用于自动复制和收藏。点一行进入设置。删掉的内置服务可以从「+」加回来，密钥还在。"
           )
           .settingsAnchor(.translateServices)
         }
@@ -470,9 +470,25 @@ struct TranslateTab: View {
     let missing = services.missingBuiltins
     let free = missing.filter(\.isFree)
     let paid = missing.filter { !$0.isFree }
+    // 15 上系统翻译用不了，也列出来、灰着写要 26（2026-12-13：用户找不到「本地翻译」，不列就不知道有）
+    let needsNewerSystem =
+      !AppleTranslation.isAvailable && !services.services.contains { $0.kind == .apple }
     return Menu {
-      if !free.isEmpty {
-        Section("免费") { builtinItems(free) }
+      if !free.isEmpty || needsNewerSystem {
+        Section("免费") {
+          builtinItems(free)
+          if needsNewerSystem {
+            Button {
+            } label: {
+              Label {
+                Text("系统翻译（离线，要 macOS 26）")
+              } icon: {
+                ServiceTile.menuIcon(.builtin(.apple))
+              }
+            }
+            .disabled(true)
+          }
+        }
       }
       if !paid.isEmpty {
         Section("要填密钥") { builtinItems(paid) }
@@ -516,8 +532,8 @@ struct TranslateTab: View {
         add(service)
       } label: {
         Label {
-          // 智谱的默认名带着「（免费）」：已经在「免费」那一节里了
-          Text(service.shortName)
+          // 智谱的默认名带着「（免费）」：已经在「免费」那一节里了。系统翻译写明离线（2026-12-13 用户找「本地翻译」没认出它）
+          Text(kind == .apple ? String(localized: "系统翻译（离线）") : service.shortName)
         } icon: {
           ServiceTile.menuIcon(service)
         }

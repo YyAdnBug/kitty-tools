@@ -10710,13 +10710,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Services,API Key,Zhipu,OpenAI,Anthropic,DeepL,Google,Baidu,Youdao,Microsoft,Bilibili,Index,AI,Model"
+            "value" : "Services,API Key,Zhipu,OpenAI,Anthropic,DeepL,Google,Baidu,Youdao,Microsoft,Bilibili,Index,AI,Model,System Translation,local,offline,on-device,no internet,no network"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "服务,密钥,智谱,OpenAI,Anthropic,DeepL,Google,百度,有道,微软,哔哩哔哩,Index,AI,模型"
+            "value" : "服务,密钥,智谱,OpenAI,Anthropic,DeepL,Google,百度,有道,微软,哔哩哔哩,Index,AI,模型,系统翻译,本地翻译,离线翻译,本机,没网,断网,不联网"
           }
         }
       }
@@ -23843,6 +23843,16 @@
         }
       }
     },
+    "在 系统设置 › 通用 › 语言与地区 › 翻译语言 里下载" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download them in System Settings › General › Language & Region › Translation Languages"
+          }
+        }
+      }
+    },
     "在 系统设置 › 隐私与安全性 › 日历 里打开 Kitty Tools" : {
       "localizations" : {
         "en" : {
@@ -24865,6 +24875,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Turn Off in These Apps"
+          }
+        }
+      }
+    },
+    "在这台 Mac 上翻译，文字不出这台电脑，没网也能用。只用已经下载的语言。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translates on this Mac. Your text never leaves it, and it works without the internet. Only downloaded languages are used."
           }
         }
       }
@@ -50868,6 +50888,26 @@
         }
       }
     },
+    "系统翻译（离线）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Translation (Offline)"
+          }
+        }
+      }
+    },
+    "系统翻译（离线，要 macOS 26）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Translation (Offline, Requires macOS 26)"
+          }
+        }
+      }
+    },
     "系统英音" : {
       "localizations" : {
         "en" : {
@@ -51935,6 +51975,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keys in the translation panel"
+          }
+        }
+      }
+    },
+    "翻译语言" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translation languages"
           }
         }
       }
@@ -59575,12 +59625,12 @@
         }
       }
     },
-    "除了系统翻译，原文都要联网发给所选的服务。拖动调整顺序，结果按这个顺序显示；排在最前、翻译成功的那个服务的结果写入历史、用于自动复制和收藏。点一行进入设置。删掉的内置服务可以从「+」加回来，密钥还在。" : {
+    "除了系统翻译（离线，macOS 26 起），原文都要联网发给所选的服务。拖动调整顺序，结果按这个顺序显示；排在最前、翻译成功的那个服务的结果写入历史、用于自动复制和收藏。点一行进入设置。删掉的内置服务可以从「+」加回来，密钥还在。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Except for System Translation, the source text is sent over the internet to the selected services. Drag to reorder; results appear in this order. The first service that translates successfully is used for history, auto-copy, and favorites. Click a row to open its settings. Removed built-in services can be added back with “+”, and their keys are kept."
+            "value" : "Except for System Translation (offline, macOS 26 or later), the source text is sent over the internet to the selected services. Drag to reorder; results appear in this order. The first service that translates successfully is used for history, auto-copy, and favorites. Click a row to open its settings. Removed built-in services can be added back with “+”, and their keys are kept."
           }
         }
       }
