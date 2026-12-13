@@ -205,6 +205,13 @@ TEST_RUNNER_KITTY_LIVE_FINDER_KEYS=1 xcodebuild -project macos/KittyTools.xcodep
 TEST_RUNNER_KITTY_LIVE_SMOOTH_SCROLL=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
   test -only-testing:'KittyToolsTests/SmoothScrollTests/liveProbe()'
 
+# 快捷键页「鼠标按键」的实机自检（按需，约两秒，要测试宿主有「辅助功能」授权；**跑之前先问用户**、手离开鼠标，issue #92）：真的建拦截
+# （绑定在临时偏好域里），**屏幕左上角出现一块 40 × 40 的粉色小窗口**，往它上面发带记号的合成第 9 颗鼠标键：设了的吞掉、做一次，
+# 修饰键对不上的、停着的、进程在停用名单里的放过去、由排在后面的探针拦截吞掉（一个都到不了窗口）。改了 Shell/MouseButtons.swift 后、
+# 每个 macOS 大版本跑一遍
+TEST_RUNNER_KITTY_LIVE_MOUSE_BUTTONS=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
+  test -only-testing:'KittyToolsTests/MouseButtonsLiveTests/liveSwallowsBoundButton()'
+
 # 剪贴板的片段展开：测试宿主（= Dev 版的授权）建得起哪一种事件拦截（只听的 / 不吞键的），建了马上撤、不发键，打印辅助功能和输入监控
 # 给没给（按需，不到 1 秒）。真的打字展开在 macos/build/research/snippet-expand-2026-11-22/run.sh（探针自己的窗口，约 40 秒，
 # 会临时切 ABC / 系统拼音再切回；跑之前先跟用户说）
