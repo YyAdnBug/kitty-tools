@@ -1159,7 +1159,14 @@ import os
         if let needed {
           guard move(to: needed) else { return }
           revealed = true
-          try? await Task.sleep(for: .milliseconds(250))
+        }
+        // 等它真的露在菜单栏上、位置停了再按；露不出来的不按（对着屏幕外、刘海后面的图标按，弹出来的开在屏幕左下角）
+        guard await shownInBar(item, pid: pid) else {
+          if revealed { collapseWhenIdle(after: 1) }
+          island?.show(
+            "它的图标没出来，菜单栏可能放不下了", detail: "把不常用的拖到双线（‖）左边，给它腾出地方", tone: .warning,
+            symbol: Self.symbol)
+          return
         }
       } else if await !drawnItems().contains(where: { $0.pid == pid }) {
         revealing.insert(item.bundleID)
@@ -1215,6 +1222,30 @@ import os
       guard !showMenu else { return }
       await afterPress(item, pid: pid, path: path)
     }
+  }
+
+  /// 15–26：这个图标此刻露在菜单栏上（MenuBarSections.isShown）、位置连读两次一样，最多等 1 秒。位置现读
+  /// （只问这一个 App，主线程外）：展开后各 App 的图标窗口要挪一会儿，scan 记下的是挪之前的
+  private func shownInBar(_ item: MenuBarPanelModel.Item, pid: pid_t) async -> Bool {
+    guard let candidate = MenuBarItems.candidates().first(where: { $0.pid == pid }) else {
+      return false
+    }
+    var last: [CGRect] = []
+    for _ in 0..<20 {
+      let frames = await MenuBarItems.scan([candidate]).first?.frames ?? []
+      guard isRunning else { return false }
+      let current = frames.indices.contains(item.index) ? [frames[item.index]] : []
+      if let frame = current.first,
+        MenuBarSections.isShown(
+          frame, strips: MenuBarItems.strips(), notches: MenuBarItems.notchesInAXSpace()),
+        MenuBarSections.settled(last, current)
+      {
+        return true
+      }
+      last = current
+      try? await Task.sleep(for: .milliseconds(50))
+    }
+    return false
   }
 
   /// 左键点开一个图标（照 Thaw）：没记过的先用辅助功能按（不挪指针），看它开没开出新窗口（菜单、弹出框、窗口），没开出来

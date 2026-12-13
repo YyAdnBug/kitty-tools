@@ -703,6 +703,14 @@ nonisolated enum MenuBarSections {
     return methods
   }
 
+  /// 15–26：这个图标此刻真的露在菜单栏上——正中落在画着菜单栏的那一条里、不在刘海后面。展开了也放不下的（刘海屏上
+  /// 收起的一多就挤到刘海后面、屏幕外）不算：对着它按，它的菜单、弹出框开到屏幕左下角去（2026-12-13 用户 15.7.3 报）
+  static func isShown(_ frame: CGRect, strips: [CGRect], notches: [CGRect]) -> Bool {
+    frame.width > 0 && frame.height > 0
+      && strips.contains { $0.contains(CGPoint(x: frame.midX, y: frame.midY)) }
+      && !coveredByNotch([frame], notches: notches)
+  }
+
   /// 位置停了：读到了，而且和上一次读到的一样（刚放回来时邻居还在挪，Dimble 的做法）
   static func settled(_ previous: [CGRect], _ current: [CGRect]) -> Bool {
     !current.isEmpty && current == previous

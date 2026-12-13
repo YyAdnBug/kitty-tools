@@ -618,6 +618,22 @@ struct MenuBarSectionsTests {
     #expect(MenuBarSections.decodePressMethods(nil).isEmpty)
   }
 
+  @Test func shownOnlyOnTheBarAndClearOfTheNotch() {
+    let strip = CGRect(x: 0, y: 0, width: 1512, height: 37)
+    let notch = CGRect(x: 656, y: 0, width: 200, height: 37)
+    #expect(
+      MenuBarSections.isShown(
+        CGRect(x: 1200, y: 6, width: 24, height: 24), strips: [strip], notches: [notch]))
+    // 刘海后面（展开了也放不下的）、屏幕外（还推在左边）、读不到位置：都不算露着
+    #expect(
+      !MenuBarSections.isShown(
+        CGRect(x: 700, y: 6, width: 24, height: 24), strips: [strip], notches: [notch]))
+    #expect(
+      !MenuBarSections.isShown(
+        CGRect(x: -400, y: 6, width: 24, height: 24), strips: [strip], notches: [notch]))
+    #expect(!MenuBarSections.isShown(.zero, strips: [strip], notches: []))
+  }
+
   @Test func positionSettlesAfterTwoEqualReads() {
     let here = [CGRect(x: 100, y: 0, width: 24, height: 24)]
     #expect(!MenuBarSections.settled([], []))
