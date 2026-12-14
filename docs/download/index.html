@@ -99,6 +99,11 @@
           <h3>把 Kitty Tools 拖进「应用程序」</h3>
           <p>打开下载好的 DMG，把左边的 Kitty Tools 拖到右边的「应用程序」文件夹。</p>
           <p class="small muted">装过同名旧版的，先删掉「应用程序」里旧的 Kitty Tools，或者让访达替换。</p>
+          <details class="alt">
+            <summary>另一种办法：用 Homebrew</summary>
+            <p>在「终端」里执行下面这行，Apple 芯片和 Intel 都能装（已经手动装过的，加 <code>--adopt</code>）。装好后接着看第 2 步：</p>
+            <div class="cmd"><code id="brew-cmd">brew install --cask yyadnbug/kitty-tools/kitty-tools</code><button type="button" class="copy" data-copy="brew-cmd">拷贝</button></div>
+          </details>
         </div>
         <figure class="mac-window" aria-label="DMG 窗口：左边是 Kitty Tools，右边是「应用程序」文件夹，中间一条箭头">
           <div class="mac-bar" aria-hidden="true"><i></i><i></i><i></i><span>Kitty Tools</span></div>
@@ -163,7 +168,7 @@
   <div class="wrap two-col">
     <div class="prose">
       <h2 id="update">以后怎么更新</h2>
-      <p>有新版本时，菜单栏里会出现「更新到 x.y.z…」；也可以在 设置 › 关于 里点「更新并重新打开」。一键更新，不用再放行。想手动更新的话，下载新的 DMG 覆盖安装也行。</p>
+      <p>有新版本时，菜单栏里会出现「更新到 x.y.z…」；也可以在 设置 › 关于 里点「更新并重新打开」。一键更新，不用再放行。想手动更新的话，下载新的 DMG 覆盖安装也行；用 Homebrew 装的，也可以 <code>brew upgrade --cask kitty-tools</code>。</p>
       <p>每一版改了什么，看<a href="../changelog/">更新日志</a>。</p>
     </div>
     <div class="prose">
