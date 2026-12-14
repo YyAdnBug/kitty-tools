@@ -461,10 +461,11 @@ extension AppDelegate {
       return
     }
     isCapturing = true
+    freezePending = true
     // 延时截图还在倒数（N2）：手动开始了截图 / 录屏框选，那一次不要了
     shotCountdown?.cancel()
-    // 启动台是全屏面板，截图 / 录屏的冻结帧里不能有它：先收掉（不留动画，别让它出现在冻结帧里）
-    launchpad.close(animated: false)
+    // 启动台、程序坞预览开着就拍进冻结帧，冻结完再收（closeAfterFreeze，2026-12-14 用户：截图要拍得到 Kitty 自己的界面；
+    // 原来启动台在这里先收掉）
     // 便签屏幕边缘扇着的那一列当场收起（先落盘），冻结帧里不留半截；打开着的便签是内容，照样截进去
     noteEdge?.suspend(.keepsOpen)
     if hidingPanels { hideUnpinnedPanels() }
@@ -474,9 +475,19 @@ extension AppDelegate {
       let counted = await tidy?.prepareForCapture() ?? false
       let output = await select()
       isCapturing = false
+      freezePending = false
       await output?()
       if counted { tidy?.captureEnded() }
     }
+  }
+
+  /// 冻结完（成没成都一样）收起拍进冻结帧的那几样：启动台（全屏面板，框选时不能还盖着）、程序坞预览、本 App 开着的菜单
+  /// （HotKeyCenter.watch）。之后程序坞预览照旧被 isCapturing 压着不弹
+  private func closeAfterFreeze() async {
+    freezePending = false
+    launchpad.close(animated: false)
+    builtDockPreview?.hide(animated: false)
+    await hotKeys.closeOpenMenu()
   }
 
   /// 等这一次框选 / 长截图收起（E3：出图在标记外面做，这时下一次截图可能已经开始了）。要拿键盘的出图——另存为的面板、
@@ -520,7 +531,7 @@ extension AppDelegate {
     _ select: ([ScreenCapture.Shot]) async -> T?
   ) async -> T? {
     guard screenRecordingAllowed(for: feature) else {
-      await hotKeys.closeOpenMenu()
+      await closeAfterFreeze()
       return nil
     }
     let shots: [ScreenCapture.Shot]
@@ -531,14 +542,14 @@ extension AppDelegate {
       let frozen = try await ScreenCapture.within(
         ScreenCapture.freezeTimeout,
         { try await ScreenCapture.freeze(cursor: cursor, menus: menus) })
-      await hotKeys.closeOpenMenu()
+      await closeAfterFreeze()
       guard let frozen else {
         island.show("截屏没有响应", detail: "请再试一次", tone: .warning)
         return nil
       }
       shots = frozen
     } catch {
-      await hotKeys.closeOpenMenu()
+      await closeAfterFreeze()
       island.show("截屏失败", detail: "\(error.localizedDescription)", tone: .error)
       return nil
     }

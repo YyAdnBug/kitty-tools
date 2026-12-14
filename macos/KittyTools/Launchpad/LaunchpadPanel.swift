@@ -38,6 +38,8 @@ final class LaunchpadPanel: NSPanel {
       contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
       defer: false)
     level = .statusBar
+    // 按截图 / 录屏键时先冻结（拍进去）再收（2026-12-14 用户：截图、录屏要拍得到 Kitty 自己的界面）
+    identifier = ScreenCapture.captureMark
     collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
     hidesOnDeactivate = false
     becomesKeyOnlyIfNeeded = false

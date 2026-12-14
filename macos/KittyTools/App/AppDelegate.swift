@@ -20,6 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// 数据打开之后才算跑起来，才做退出清理、才响应「再打开一次」：让位退出的重复实例、还停在「数据打不开」弹框上的
   /// 都不能碰数据库（弹框开着时去读 stores 会把打开流程再跑一遍）
   var isRunning = false
+  /// 截图家族：按下了、冻结帧还没截完（beginCapture 到 closeAfterFreeze）。这期间开着的程序坞预览不收，好拍进去
+  var freezePending = false
   /// 网址把 App 冷启动时，系统可能在 applicationDidFinishLaunching 之前就把网址交过来：先存着，起来了再做（访达右键）
   var pendingLinks: [URL] = []
   /// 划词取词进行中：重复按热键直接忽略
@@ -341,8 +343,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   lazy var dockPreview: DockPreview = {
     let preview = DockPreview()
+    // 按了截图 / 录屏键、还没冻结完（freezePending）的那几十毫秒不收：拍进冻结帧，冻结完由 closeAfterFreeze 收
     preview.isSuppressed = { [unowned self] in
-      isCapturing || statusScreen.isActive || OverlayPanel.isSelectingRegion(in: NSApp.windows)
+      (isCapturing && !freezePending) || statusScreen.isActive
+        || OverlayPanel.isSelectingRegion(in: NSApp.windows)
         || (Feature.launchpad.isOn && launchpad.isOpen)
     }
     preview.onHide = { [unowned self] in idleReclaim.schedule() }
@@ -350,7 +354,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     return preview
   }()
   /// 程序坞预览建过没有（空闲回收看它，别为了回收把关着的功能建出来，同 builtLauncherPanel）
-  private weak var builtDockPreview: DockPreview?
+  private(set) weak var builtDockPreview: DockPreview?
 
   /// 用时再建、收起后放掉（TransientPanel）：不像三块主面板那样天天呼出，里面最多 20 张缩小的状态屏，不常驻。
   /// 没有固定，点外面就收起；出现在鼠标所在屏的中央（OverlayPanel 不带 frameName、不 topAnchored 时就是居中）

@@ -1541,6 +1541,8 @@ import SwiftUI
     panel.isReleasedWhenClosed = false
     panel.animationBehavior = .none
     panel.sharingType = hidesFromCapture ? .none : .readOnly
+    // Kitty 自己的截图、录屏也拍它（2026-12-14 用户），同样看上面这个开关（ScreenCapture.OwnWindow.inCaptures）
+    panel.identifier = ScreenCapture.captureMark
     // 宿主包在普通容器里（setHostedContent）：直接当 contentView 时窗口一改大小就在「更新约束」里绕下去、抛异常崩掉
     // （2026-10-26 屏上复现：先弹提示、再在上面开那一张；测试里还见过窗口被它改成 520 × 64）
     let host = IslandHost(rootView: IslandView(island: self))

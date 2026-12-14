@@ -262,8 +262,11 @@ extension AppDelegate {
     guard action.isActive else { return }
     // 新功能标记：用过一次就各处一起没（菜单、主界面、快捷键、启动器都走这里）
     WhatsNew.touch(action: action)
-    // 启动台是全屏面板：按别的功能键时先收掉（它自己的键走 toggle）
-    if action != .launchpad, launchpad.isOpen { launchpad.close(animated: false) }
+    // 启动台是全屏面板：按别的功能键时先收掉（它自己的键走 toggle）。截图家族的键不在这里收：先拍进冻结帧，冻结完由
+    // closeAfterFreeze 收（2026-12-14 用户：截图要拍得到 Kitty 自己的界面）
+    if action != .launchpad, !action.freezesScreen, launchpad.isOpen {
+      launchpad.close(animated: false)
+    }
     // 主界面开着时按了别的功能（快捷键）：先收起它（从主界面点的，它已经收了）
     if action != .home { builtHomePanel?.hide() }
     switch action {
