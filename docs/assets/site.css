@@ -38,6 +38,7 @@
   --slate: #54789e;
   --violet: #6b5cdb;
   --navy: #264dad;
+  --plum: #944d99;
   --olive: #6b9429;
   --orange: #ff9500;
 
@@ -92,6 +93,7 @@
   --slate: #789cc2;
   --violet: #998cff;
   --navy: #6e91f5;
+  --plum: #c785d1;
   --olive: #99c752;
   --orange: #ff9f0a;
     color-scheme: dark;
@@ -128,6 +130,7 @@
   --slate: #789cc2;
   --violet: #998cff;
   --navy: #6e91f5;
+  --plum: #c785d1;
   --olive: #99c752;
   --orange: #ff9f0a;
   color-scheme: dark;
@@ -814,6 +817,21 @@ body::before {
 .i-transcribe {
   --i: url("icons/kitty.transcribe.svg");
 }
+.i-menubar-tidy {
+  --i: url("icons/kitty.menubar.tidy.svg");
+}
+.i-snippets {
+  --i: url("icons/kitty.snippets.svg");
+}
+.i-clothesline {
+  --i: url("icons/kitty.clothesline.svg");
+}
+.i-pin {
+  --i: url("icons/kitty.pin.svg");
+}
+.i-translate-screenshot {
+  --i: url("icons/kitty.translate.screenshot.svg");
+}
 .i-launcher {
   --i: url("icons/kitty.launcher.svg");
 }
@@ -1286,6 +1304,20 @@ a.card:hover {
 }
 .fsec-lead {
   font-size: 17px;
+}
+/* 功能页里只有 Mac 版有的那一条：前面一枚小标签，样子同页头的平台标签 */
+.points .only {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 3px 7px;
+  margin-right: 6px;
+  border-radius: 999px;
+  background: var(--fill-control);
+  color: var(--muted);
+  vertical-align: 2px;
+  white-space: nowrap;
 }
 .points.cols {
   grid-template-columns: repeat(2, minmax(0, 1fr));

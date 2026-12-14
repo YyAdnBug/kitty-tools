@@ -311,9 +311,8 @@
       ["perf", EN ? "Performance" : "性能"],
       ["fix", EN ? "Fixes" : "修复"],
     ];
-    // 英文页：Mac 的日志每版有 summaryEn、每条有 textEn（缺了退回中文）；功能名（scope）的英文在 App 的
-    // Localizable.xcstrings 里，不在 changelog.json，这里抄一份（新加功能名时补一行，没有的照原样显示）。
-    // Windows 的日志还没有英文，照旧显示中文
+    // 英文页：两个平台的日志每版有 summaryEn、每条有 textEn（缺了退回中文）；Mac 条目的功能名（scope）的英文在 App 的
+    // Localizable.xcstrings 里，不在 changelog.json，这里抄一份（新加功能名时补一行，没有的照原样显示）。Windows 的条目没有 scope
     var SCOPES = {
       截图: "Screenshot", 翻译: "Translate", 启动器: "Launcher", 剪贴板: "Clipboard", 便签: "Notes",
       全局: "Global", 启动台: "Launchpad", 设置: "Settings", 录屏: "Record Screen", 刘海岛: "Notch",
@@ -321,6 +320,7 @@
       提醒: "Reminders", 快捷键: "Shortcuts", 录音: "Record Audio", 主界面: "Home", 更新: "Update",
       外观: "Appearance", 隐私: "Privacy", 插件: "Plugins", 长截图: "Scrolling Capture", 界面: "UI",
       截图与录制: "Screenshot & Recording",
+      关于: "About", 录制: "Recording", 片段: "Snippets",
     };
     function english(zh, en) {
       return EN && en ? en : zh;
@@ -352,7 +352,6 @@
     function render(platform, versions) {
       var panel = document.getElementById("log-" + platform);
       panel.textContent = "";
-      if (EN && platform === "windows") panel.appendChild(el("p", "small muted", "The Windows release notes are in Chinese for now."));
       versions.forEach(function (v, index) {
         var box = el("details", "release");
         box.id = platform + "-v" + v.version;

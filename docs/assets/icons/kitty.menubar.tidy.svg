@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <title>菜单栏收纳</title>
+  <path fill="currentColor" fill-rule="evenodd" d="M5.5 4H18.5A3 3 0 0 1 21.5 7V17A3 3 0 0 1 18.5 20H5.5A3 3 0 0 1 2.5 17V7A3 3 0 0 1 5.5 4ZM4.3 9.2V17A1.2 1.2 0 0 0 5.5 18.2H18.5A1.2 1.2 0 0 0 19.7 17V9.2Z"/>
+  <path fill="currentColor" d="M12 10.4L15.3 13.7A0.9 0.9 0 0 1 14 15L12 13L10 15A0.9 0.9 0 0 1 8.7 13.7Z"/>
+  <path fill="currentColor" d="M11.1 12.8H12.9V16.2A0.9 0.9 0 0 1 11.1 16.2Z"/>
+</svg>
