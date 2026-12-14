@@ -333,6 +333,54 @@ struct ScreenshotTests {
   /// 长截图照拍的自家窗口（2026-11-20：以前整个本 App 都滤掉，长截图拍不到设置窗）：设置窗、全部便签、截图历史这类普通窗口、
   /// 它们的 sheet、选文件 / 另存为框，和挂在上面的确认框、弹出框照拍；浮层（连同挂在它上面的）、钉图、浮动便签、那叠、
   /// 长截图自己的面板和边框、状态栏层级的都不拍
+  /// 2026-12-14 用户：截图、录屏要拍得到刘海岛。打了记号的状态栏层级窗口（刘海岛、启动台、程序坞预览）截图留、录屏录，
+  /// 长截图不拍；岛的「截图、录屏时藏起来」开着时 ownWindows 不给记号（inCaptures 是 false），照旧不留不录
+  @Test func markedStatusWindowsAreInCaptures() {
+    func window(
+      _ id: CGWindowID, _ className: String, marked: Bool, visible: Bool = true, alpha: CGFloat = 1
+    ) -> ScreenCapture.OwnWindow {
+      ScreenCapture.OwnWindow(
+        id: id, className: className, level: NSWindow.Level.statusBar.rawValue, isVisible: visible,
+        alpha: alpha, inCaptures: marked)
+    }
+    let windows = [
+      window(1, "IslandPanel", marked: true),
+      window(2, "LaunchpadPanel", marked: true),
+      window(3, "NSPanel", marked: true),  // 程序坞预览
+      window(4, "NSPanel", marked: false),  // 飞行卡片、常驻缩略图、边框：照旧不进
+      window(5, "IslandPanel", marked: false),  // 「截图、录屏时藏起来」开着
+      window(6, "LaunchpadPanel", marked: true, visible: false),  // 收起着
+      window(7, "NSPanel", marked: true, alpha: 0),  // 全屏时藏起来的岛（全透明）
+    ]
+    #expect(ScreenCapture.keptOwnWindows(windows) == [1, 2, 3])
+    // 录屏不看可见不可见（开录后露出来照样录）
+    #expect(ScreenCapture.recordedOwnWindows(windows) == [1, 2, 3, 6, 7])
+    #expect(ScreenCapture.scrolledOwnWindows(windows).isEmpty)
+  }
+
+  /// 拍进冻结帧的启动台（状态栏层级、盖满整屏）进悬停列表、排在最前，盖住后面的窗口；没列进 raised 的同层自家窗口照旧不收
+  @Test func raisedOwnWindowsJoinHoverList() {
+    func window(_ rect: CGRect, layer: Int, pid: Int32, id: Int) -> [String: Any] {
+      [
+        kCGWindowBounds as String: rect.dictionaryRepresentation, kCGWindowLayer as String: layer,
+        kCGWindowOwnerPID as String: pid, kCGWindowNumber as String: id,
+      ]
+    }
+    let info = [
+      window(CGRect(x: 0, y: 0, width: 1512, height: 982), layer: 25, pid: 42, id: 8),  // 启动台
+      window(CGRect(x: 600, y: 0, width: 300, height: 40), layer: 25, pid: 42, id: 9),  // 刘海岛
+      window(CGRect(x: 100, y: 100, width: 400, height: 300), layer: 0, pid: 7, id: 3),
+    ]
+    let windows = ScreenCapture.windowFrames(
+      info, ownPID: 42, keeping: [8, 9], primaryHeight: 982, raised: [8])
+    #expect(windows.map(\.id) == [8, 3])
+    #expect(windows.first?.frame == CGRect(x: 0, y: 0, width: 1512, height: 982))
+    // 别的 App 的状态栏层级窗口不因为窗口号撞上而进来
+    #expect(
+      ScreenCapture.windowFrames(info, ownPID: 1, keeping: [], primaryHeight: 982, raised: [8])
+        .map(\.id) == [3])
+  }
+
   @Test func scrolledOwnWindowsAreOrdinaryWindows() {
     func window(
       _ id: CGWindowID, _ className: String, level: NSWindow.Level = .normal,

@@ -629,6 +629,8 @@ import SwiftUI
     panel.backgroundColor = .clear
     panel.hasShadow = true
     panel.level = .statusBar
+    // 截图拍得进冻结帧（冻结完才收，AppDelegate.closeAfterFreeze）、录屏照样录（2026-12-14 用户）
+    panel.identifier = ScreenCapture.captureMark
     // 不用 canJoinAllSpaces：那样切桌面时面板会被带到新桌面上，等切完收到通知再收就闪一下（2026-10-23 手测报的）。
     // moveToActiveSpace：每次 orderFront 挪到当前桌面；fullScreenAuxiliary：全屏 App 的桌面上程序坞滑出来时也能弹
     panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .ignoresCycle]

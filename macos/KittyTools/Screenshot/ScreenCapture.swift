@@ -47,6 +47,9 @@ enum ScreenCapture {
     /// （NoteDeckPanel）是一大块透明窗口，悬停列表里只算它里面的便签 / 标签列；它这时什么都没画（收着、正在收）给的是
     /// .zero——太小的（windowFrames 按 20 pt 筛）不进悬停列表，不是「整个窗口」
     var content: CGRect? = nil
+    /// 状态栏层级、却是截图录屏要照拍的内容（打了 captureMark 的：刘海岛、启动台、程序坞预览；2026-12-14 用户：截图、录屏要
+    /// 拍得到刘海岛）。岛的「截图、录屏时藏起来」开着（sharingType 是 .none）时不算
+    var inCaptures = false
 
     /// 菜单的窗口（菜单栏、右键、⋯、弹出按钮的菜单）：AppKit 画菜单的窗口，类名带 Menu、在弹出菜单层级
     var isMenu: Bool {
@@ -68,6 +71,9 @@ enum ScreenCapture {
       CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
         as? [[String: Any]] ?? [],
       ownPID: getpid(), keeping: kept, primaryHeight: NSScreen.screens.first?.frame.height ?? 0,
+      raised: Set(
+        own.filter { $0.inCaptures && kept.contains($0.id) && $0.className != "IslandPanel" }.map(
+          \.id)),
       contents: Dictionary(
         own.compactMap { window in window.content.map { (window.id, $0) } },
         uniquingKeysWith: { first, _ in first }))
@@ -203,6 +209,10 @@ enum ScreenCapture {
     return info[kCGWindowOwnerPID as String] as? pid_t
   }
 
+  /// 截图录屏照拍的自家窗口的记号（OwnWindow.inCaptures）：刘海岛（Island.makeWindow）、启动台（LaunchpadPanel）、
+  /// 程序坞预览（DockPreview.makePanel）建窗口时打上。以后新加的状态栏层级窗口默认不打，就照旧不进画面
+  static let captureMark = NSUserInterfaceItemIdentifier("kitty.inCaptures")
+
   /// 本 App 此刻的窗口（NSApp.windows），窗口号转不成 CGWindowID 的不列（见 windowID）
   static func ownWindows() -> [OwnWindow] {
     let number = { (window: NSWindow) in windowID(window.windowNumber) }
@@ -212,7 +222,8 @@ enum ScreenCapture {
           id: $0, className: String(describing: type(of: window)), level: window.level.rawValue,
           isVisible: window.isVisible, alpha: window.alphaValue,
           parent: (window.sheetParent ?? window.parent).flatMap(number),
-          content: (window as? NoteDeckPanel)?.contentFrame())
+          content: (window as? NoteDeckPanel)?.contentFrame(),
+          inCaptures: window.identifier == captureMark && window.sharingType != .none)
       }
     }
   }
@@ -232,12 +243,15 @@ enum ScreenCapture {
   /// 菜单、工具提示。录屏时菜单栏的停止项（NSStatusBarWindow）同菜单栏图标一样留在冻结帧里（它本来就在菜单栏上，
   /// 不在悬停列表里：windowFrames 只收程序坞以下的层、弹出菜单和菜单栏那一条），可以接受。
   /// menus：本 App 的菜单正开着（热键在菜单开着时按的，2026-12-11 用户：截不到弹出菜单）时菜单的窗口（isMenu）也留，
-  /// 能悬停、单击选中；没开着时的是正在淡出的那份，照旧排除。纯函数，配单测
+  /// 能悬停、单击选中；没开着时的是正在淡出的那份，照旧排除。
+  /// 状态栏层级里打了记号的（inCaptures：刘海岛、启动台、程序坞预览，2026-12-14）看得见就留；启动台和程序坞预览冻结完才收
+  /// （AppDelegate.closeAfterFreeze）。纯函数，配单测
   static func keptOwnWindows(_ windows: [OwnWindow], menus: Bool = false) -> Set<CGWindowID> {
     let status = NSWindow.Level.statusBar.rawValue
     let chrome = ["SelectionOverlay", "ScrollCapturePanel", "PanelStandIn", "Menu", "ToolTip"]
     return Set(
       windows.filter { window in
+        if window.inCaptures { return window.isVisible && window.alpha > 0 }
         if window.isMenu { return menus && window.isVisible && window.alpha > 0 }
         if window.level == status { return window.className.contains("StatusBar") }
         return window.isVisible && window.alpha > 0 && window.level < status
@@ -253,7 +267,7 @@ enum ScreenCapture {
   /// 收起的开录后露出来照样录进去（第 0 批实测）。本 App 的菜单（isMenu：设置里的弹出菜单、右键菜单、菜单栏图标的菜单）
   /// 同别的 App 的菜单一样录进去（2026-12-11 用户：录不到弹出菜单；原来永远不列）。刘海岛、飞行卡片、常驻缩略图、截图遮罩、
   /// 长截图面板、录制边框和停止项、工具提示永远不列：以后新加的装饰窗口默认不进画面。除菜单外层级到状态栏及以上的一律不列
-  /// （同名类也不行）。纯函数，配单测
+  /// （同名类也不行）；打了记号的（inCaptures：刘海岛、启动台、程序坞预览，2026-12-14）例外，照样录。纯函数，配单测
   static func recordedOwnWindows(_ windows: [OwnWindow]) -> Set<CGWindowID> {
     let status = NSWindow.Level.statusBar.rawValue
     let panels: Set = [
@@ -261,7 +275,9 @@ enum ScreenCapture {
       "SheetPresentationWindow", "NSOpenPanel", "NSSavePanel",
     ]
     var ids = Set(
-      windows.filter { (panels.contains($0.className) && $0.level < status) || $0.isMenu }.map(\.id)
+      windows.filter {
+        (panels.contains($0.className) && $0.level < status) || $0.isMenu || $0.inCaptures
+      }.map(\.id)
     )
     while true {
       let children = windows.filter { window in
@@ -277,20 +293,22 @@ enum ScreenCapture {
   /// 长截图时本 App 哪些窗口照拍（2026-11-20：以前整个本 App 都滤掉，对着设置窗、全部便签窗口长截图拍到的是它们后面的东西）：
   /// 录屏白名单里去掉浮层和屏幕上的那几样——设置窗、全部便签、截图历史（NSWindow）、它们的 sheet、选文件 / 另存为框，和挂在
   /// 上面的确认框、弹出框照拍；浮层（没固定的开始前收了，固定着的压在选区上会吞滚轮）、钉图（压在选区上的淡到 0.3 让开，拍进去
-  /// 是一块鬼影）、浮动便签和那叠不拍；边框、长截图面板、轻提示这些装饰本来就不在白名单里。纯函数，配单测
+  /// 是一块鬼影）、浮动便签和那叠不拍；边框、长截图面板、轻提示这些装饰本来就不在白名单里。打了记号的（刘海岛、启动台、
+  /// 程序坞预览）也不拍：长截图一帧帧拼，岛上的东西一变就被拼进好几段，那两块开始前就收了。纯函数，配单测
   static func scrolledOwnWindows(_ windows: [OwnWindow]) -> Set<CGWindowID> {
     let onScreen: Set = ["OverlayPanel", "PinPanel", "NoteDeckPanel", "NoteFloatPanel"]
-    return recordedOwnWindows(windows.filter { !onScreen.contains($0.className) })
+    return recordedOwnWindows(windows.filter { !onScreen.contains($0.className) && !$0.inCaptures })
   }
 
   /// 窗口列表（CGWindowListCopyWindowInfo 的结果，从前到后）→ 可截的窗口矩形（AppKit 全局坐标，原点在主屏左下）和
   /// 归哪个进程，顺序不变。只要普通层到浮动面板（低于程序坞）、展开着的弹出菜单和菜单栏那一条（主菜单层级，归 WindowServer，
   /// 2026-11-08 用户：程序坞和菜单栏截不到；程序坞那扇是盖满整屏的透明窗口，不在这里收，见 hoverWindows）；去掉全透明、太小的和自家窗口
   /// （keeping 里的除外：keptOwnWindows 留下的）。contents：自家窗口里只算哪一块（OwnWindow.content，已经是 AppKit
-  /// 全局坐标；太小的同样不要）。纯函数，配单测
+  /// 全局坐标；太小的同样不要）。raised：不看层级也收的自家窗口（启动台、程序坞预览在状态栏层级，拍进了冻结帧，悬停时
+  /// 得盖住它们后面的窗口，2026-12-14）。纯函数，配单测
   static func windowFrames(
     _ info: [[String: Any]], ownPID: pid_t, keeping: Set<CGWindowID>, primaryHeight: CGFloat,
-    contents: [CGWindowID: CGRect] = [:]
+    raised: Set<CGWindowID> = [], contents: [CGWindowID: CGRect] = [:]
   ) -> [Window] {
     let popUpMenu = Int(CGWindowLevelForKey(.popUpMenuWindow))
     let dock = Int(CGWindowLevelForKey(.dockWindow))
@@ -298,6 +316,8 @@ enum ScreenCapture {
     return info.compactMap { window in
       guard let layer = window[kCGWindowLayer as String] as? Int,
         (0..<dock).contains(layer) || layer == popUpMenu
+          || (window[kCGWindowOwnerPID as String] as? Int32 == ownPID
+            && windowID(window[kCGWindowNumber as String] as? Int ?? 0).map(raised.contains) == true)
           // 主菜单层级只要 WindowServer 的那一条（别的 App 也能把窗口放在这一层）
           || (layer == mainMenu
             && window[kCGWindowOwnerName as String] as? String == "Window Server"),
