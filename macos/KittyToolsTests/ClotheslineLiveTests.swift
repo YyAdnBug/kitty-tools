@@ -180,11 +180,11 @@ struct ClotheslineLiveTests {
     Prefs.registerDefaults()
     let root = FileManager.default.temporaryDirectory.appending(
       path: "kitty-clothesline-live-\(UUID().uuidString)")
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer {
       try? FileManager.default.removeItem(at: root)
-      defaults.removePersistentDomain(forName: suite)
+      TestDefaults.remove(suite)
       ShotThumbnails.shared.clear()
     }
     defaults.set(true, forKey: Prefs.shotHistory)

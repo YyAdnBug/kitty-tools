@@ -180,9 +180,9 @@ struct KeyboardChecksTests {
   /// 不注册；存了的（自己设的、同步 / 导入来的）照用；回到默认（偏好里那一项删掉）后照旧空着；这个列表不进导出、不进同步；
   /// 已经存过的不记；升级上来的整个不碰
   @Test func seedWithholdsSwallowingDefaults() throws {
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let mine = HotKeyAction.stored(HotKey(keyCode: kVK_ANSI_K, modifiers: cmdKey | optionKey))
     defaults.set(mine, forKey: HotKeyAction.screenshot.prefsKey)
     let swallows = { (key: HotKey) in
@@ -211,9 +211,9 @@ struct KeyboardChecksTests {
     HotKeyAction.seedNewInstall(defaults, domainName: suite, swallows: { _ in true })
     #expect(HotKeyAction.withheld(in: defaults) == [.clipboard, .recognizeText])
 
-    let upgraded = "kitty-test-\(UUID().uuidString)"
+    let upgraded = TestDefaults.name("kitty-test")
     let old = try #require(UserDefaults(suiteName: upgraded))
-    defer { old.removePersistentDomain(forName: upgraded) }
+    defer { TestDefaults.remove(upgraded) }
     old.set("0.10.0", forKey: Prefs.lastSeenVersion)
     HotKeyAction.seedNewInstall(old, domainName: upgraded, swallows: { _ in true })
     #expect(old.persistentDomain(forName: upgraded)?.keys.sorted() == [Prefs.lastSeenVersion])
@@ -239,9 +239,9 @@ struct KeyboardChecksTests {
   /// 默认键也让出来（录音拿走了录屏的 ⌥R）；热键中心 reload 注册的就是 resolve 出来的这个。撤销只放回现在还是「没存过」的：
   /// 恢复默认之后又录的、同步落下的不盖；拷的时候就是默认的不动
   @Test func resetAllRestoresEveryHotKey() throws {
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let resolved = { (action: HotKeyAction) in
       action.resolve(withheld: HotKeyAction.withheld(in: defaults)) {
         defaults.data(forKey: $0.prefsKey)

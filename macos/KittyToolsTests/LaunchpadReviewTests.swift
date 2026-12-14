@@ -589,9 +589,9 @@ struct LaunchpadReviewTests {
   // MARK: F27 读不出来的布局
 
   @Test func unreadableLayoutIsKeptAndNotRewritten() throws {
-    let suite = "launchpad.review.unreadable.\(UUID().uuidString)"
+    let suite = TestDefaults.name("launchpad.review.unreadable")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let broken = "{\"format\":99,\"pages\":[]}"
     defaults.set(broken, forKey: Prefs.launchpadLayout)
     let stored = LaunchpadLayout.stored(in: defaults, domainName: suite)
@@ -690,9 +690,9 @@ struct LaunchpadReviewTests {
   // MARK: F41 撤销
 
   @Test func undoLayoutSurvivesRestart() throws {
-    let suite = "launchpad.review.undo.\(UUID().uuidString)"
+    let suite = TestDefaults.name("launchpad.review.undo")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let layout = LaunchpadLayout(pages: [[.app(ref("a")), .app(ref("b"))]])
     LaunchpadUndo.save(layout, to: defaults)
     #expect(LaunchpadUndo.load(from: defaults) == layout)

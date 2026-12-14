@@ -213,9 +213,9 @@ struct FeatureTests {
   /// 新装（没看过任何一版）第一次启动把开关明写进偏好：六个功能开（2026-12-05 加了片段）、插件关（功能管理拍板 M4 M5，产品体检 A5 并进录制）；已经存过的不动
   /// （引导里改过、中途退出再开）；升级上来的（看过某一版，或 0.7.1 开过引导）一个都不写，没动过的照旧按 defaultOn
   @Test func seedsNewInstallOnly() throws {
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     func stored() -> [String: Any] { defaults.persistentDomain(forName: suite) ?? [:] }
     defaults.set(true, forKey: Feature.notes.prefsKey)
     Feature.seedNewInstall(defaults, domainName: suite)
@@ -228,9 +228,9 @@ struct FeatureTests {
     Feature.seedNewInstall(defaults, domainName: suite)
     #expect(stored()[Feature.clipboard.prefsKey] as? Bool == false)
 
-    let upgraded = "kitty-test-\(UUID().uuidString)"
+    let upgraded = TestDefaults.name("kitty-test")
     let old = try #require(UserDefaults(suiteName: upgraded))
-    defer { old.removePersistentDomain(forName: upgraded) }
+    defer { TestDefaults.remove(upgraded) }
     old.set("0.7.1", forKey: Prefs.lastSeenVersion)
     Feature.seedNewInstall(old, domainName: upgraded)
     #expect(old.persistentDomain(forName: upgraded)?.keys.sorted() == [Prefs.lastSeenVersion])
@@ -243,9 +243,9 @@ struct FeatureTests {
 
   /// 启动台原来的总开关（launchpadEnabled，没发布过）挪进功能开关一次：只在新键没存过时搬，旧键都删
   @Test func migratesLaunchpadSwitch() throws {
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let key = Feature.launchpad.prefsKey
     Prefs.migrate(defaults, domainName: suite)
     #expect(defaults.persistentDomain(forName: suite)?[key] == nil)
@@ -291,9 +291,9 @@ struct FeatureTests {
     #expect(!Feature.listed.contains { $0.isPlugin })
     #expect(
       Feature.listed.count + Feature.plugins.count == Feature.allCases.filter(\.isAvailable).count)
-    let suite = "kitty-test-plugins-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-plugins")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     Feature.seedNewInstall(defaults, domainName: suite)
     // 新装一个插件都没添加（转过来的、刘海岛也是）
     for plugin in Feature.plugins {

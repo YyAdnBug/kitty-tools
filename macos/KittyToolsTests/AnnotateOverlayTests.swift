@@ -224,10 +224,10 @@ struct AnnotateOverlayTests {
     let scroll = try #require(content.subviews.compactMap { $0 as? NSScrollView }.first)
     let canvas = try #require(scroll.documentView as? ScrollCanvas)
     // 每次一个新的临时偏好域：记住的字号会留在域里，下次从 24 起就不对了
-    let suite = "font-size-tests-\(UUID().uuidString)"
+    let suite = TestDefaults.name("font-size-tests")
     let defaults = try #require(UserDefaults(suiteName: suite))
     canvas.styleDefaults = defaults
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     func commandEqual() throws -> NSEvent {
       try #require(
         NSEvent.keyEvent(
@@ -440,9 +440,9 @@ struct AnnotateOverlayTests {
     context.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
     context.fill(CGRect(x: 0, y: 1200, width: 800, height: 1200))  // 上半（图的前 1200 行）
     let canvas = ScrollCanvas(image: context.makeImage()!, scale: 2)
-    let suite = "eyedropper-tests-\(UUID().uuidString)"
+    let suite = TestDefaults.name("eyedropper-tests")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     canvas.styleDefaults = defaults
     let window = NSWindow(
       contentRect: CGRect(origin: CGPoint(x: -20000, y: -20000), size: canvas.bounds.size),

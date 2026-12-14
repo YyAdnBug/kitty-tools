@@ -1337,9 +1337,9 @@ struct NoteTextViewTests {
 
   /// 共用的正文框跟着设置里的开关走（偏好一变，开着的编辑器整篇重排）。用临时的偏好域，不碰用户的
   @Test func bodyFieldFollowsTheMarkdownPreference() throws {
-    let suite = "kitty-note-markdown-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-note-markdown")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let note = Note(id: "便签乙", body: "# 标题 **粗**", createdAt: .now, modifiedAt: .now)
     let frame = CGRect(x: -30000, y: -30000, width: 460, height: 380)
     try #require(

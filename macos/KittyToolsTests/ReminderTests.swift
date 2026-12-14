@@ -1051,8 +1051,8 @@ struct ReminderTests {
     let (from, fromName) = try Self.temporaryDefaults()
     let (to, toName) = try Self.temporaryDefaults()
     defer {
-      UserDefaults().removePersistentDomain(forName: fromName)
-      UserDefaults().removePersistentDomain(forName: toName)
+      TestDefaults.remove(fromName)
+      TestDefaults.remove(toName)
     }
     var water = Reminder.examples[0]
     water.isOn = true
@@ -1069,7 +1069,7 @@ struct ReminderTests {
     #expect(ReminderSync(defaults: to).syncValues() == values)
     // 没碰过提醒的那台（偏好里没存过、界面上是示例）：不把示例当成自己的交出去
     let (fresh, freshName) = try Self.temporaryDefaults()
-    defer { UserDefaults().removePersistentDomain(forName: freshName) }
+    defer { TestDefaults.remove(freshName) }
     #expect(
       ReminderSync(defaults: fresh).syncValues() == [
         SyncRecords.orderID: SyncRecords.orderValue([])
@@ -1083,7 +1083,7 @@ struct ReminderTests {
   }
 
   private static func temporaryDefaults() throws -> (UserDefaults, String) {
-    let name = "reminder-tests-" + UUID().uuidString
+    let name = TestDefaults.name("reminder-tests")
     return (try #require(UserDefaults(suiteName: name)), name)
   }
 

@@ -700,9 +700,9 @@ struct ScreenshotSnapshotTests {
     let bounds = CGRect(x: 0, y: 0, width: 1200, height: 800)
     let visible = bounds.insetBy(dx: 0, dy: 24).offsetBy(dx: 0, dy: -12)
     // 录制条的开关、录音待录的来源开关读临时偏好域
-    let suite = "kitty-snapshot-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-snapshot")
     let prefs = try #require(UserDefaults(suiteName: suite))
-    defer { prefs.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     // 第 4 批：声音状态（-sound 两个都开、-system 只开系统声音、-mic-lost 麦克风断开变橙）；原来那四张不录声音，和以前一样
     for (name, state, counting, armed) in [
       ("record-hud-countdown", RecordingHUD.State.countdown(3), true, false),
@@ -871,9 +871,9 @@ struct ScreenshotSnapshotTests {
     let bounds = CGRect(x: 0, y: 0, width: 1200, height: 800)
     let visible = bounds.insetBy(dx: 0, dy: 24).offsetBy(dx: 0, dy: -12)
     let speech = (0..<24).map { index -> Float in -38 + 16 * sin(Float(index) * 0.9) }
-    let suite = "kitty-snapshot-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-snapshot")
     let prefs = try #require(UserDefaults(suiteName: suite))
-    defer { prefs.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     // (图名, 麦克风, 暂停, 没听到声音, 「两者」麦克风断开)
     let cases: [(String, String?, Bool, Bool, Bool)] = [
       ("record-mic-hud", "MacBook Pro 麦克风", false, false, false),

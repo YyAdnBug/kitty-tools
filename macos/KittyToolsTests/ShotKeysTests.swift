@@ -10,7 +10,7 @@ import Testing
 
 struct ShotKeysTests {
   private func suite() throws -> (UserDefaults, String) {
-    let name = "ShotKeysTests-\(UUID().uuidString)"
+    let name = TestDefaults.name("ShotKeysTests")
     return (try #require(UserDefaults(suiteName: name)), name)
   }
 
@@ -32,7 +32,7 @@ struct ShotKeysTests {
 
   @Test func storingAndMatching() throws {
     let (defaults, name) = try suite()
-    defer { defaults.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     #expect(ShotKey.toolsAreDefault(in: defaults))
     let rKey = HotKey(keyCode: kVK_ANSI_R, modifiers: 0)
     #expect(ShotKey.matching(rKey, in: defaults) == .record)
@@ -56,7 +56,7 @@ struct ShotKeysTests {
 
   @Test func reservedDuplicatesAndGlobalsAreRefused() throws {
     let (defaults, name) = try suite()
-    defer { defaults.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     for (code, modifiers) in [
       (kVK_Escape, 0), (kVK_Return, 0), (kVK_Delete, 0), (kVK_Tab, 0), (kVK_Space, 0),
       (kVK_LeftArrow, cmdKey), (kVK_DownArrow, optionKey), (kVK_ANSI_D, cmdKey),
@@ -99,7 +99,7 @@ struct ShotKeysTests {
 
   @Test func archiveCarriesShotKeys() throws {
     let (source, sourceName) = try suite()
-    defer { source.removePersistentDomain(forName: sourceName) }
+    defer { TestDefaults.remove(sourceName) }
     let optionP = HotKey(keyCode: kVK_ANSI_P, modifiers: optionKey)
     ShotKey.pin.set(optionP, in: source)
     ShotKey.record.set(nil, in: source)
@@ -124,7 +124,7 @@ struct ShotKeysTests {
 
     // 导入：整类换成文件里的样子，本机改过、文件里没有的回到默认
     let (target, targetName) = try suite()
-    defer { target.removePersistentDomain(forName: targetName) }
+    defer { TestDefaults.remove(targetName) }
     ShotKey.undo.set(HotKey(keyCode: kVK_ANSI_U, modifiers: 0), in: target)
     try SettingsArchive.read(archive.encoded()).apply(
       [.hotkeys], to: target, domainName: targetName)

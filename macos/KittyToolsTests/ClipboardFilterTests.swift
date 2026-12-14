@@ -127,9 +127,9 @@ struct ClipboardFilterTests {
 
   /// 旧偏好升级：改过排除列表的只迁一次（之后删掉默认项不会被加回来）；保留天数不在新档位里的挪到下一档
   @Test func migratesPreferences() throws {
-    let suite = "kitty-prefs-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-prefs-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(["1Password", "com.example.secret"], forKey: Prefs.clipboardExcludedAppsLegacy)
     defaults.set(14, forKey: Prefs.clipboardRetentionDays)
     Prefs.migrate(defaults, domainName: suite)

@@ -101,9 +101,9 @@ struct SnippetExpanderTests {
 
   /// 展开跟着「打关键词展开片段」和片段这个功能走，剪贴板关着不管（2026-12-05 片段成了单独的功能）。临时偏好域
   @Test func expandsWithSnippetsFeatureNotClipboard() throws {
-    let suite = "kitty-test-snippets-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-snippets")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     #expect(SnippetExpander.isOn(defaults))
     defaults.set(false, forKey: Feature.clipboard.prefsKey)
     #expect(SnippetExpander.isOn(defaults))

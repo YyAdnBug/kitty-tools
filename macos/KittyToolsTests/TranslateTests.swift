@@ -982,9 +982,9 @@ struct TranslatePanelHeightTests {
   /// 真排一遍（屏外窗口、临时偏好域）：不超过三张时要放下的就是全部内容；四张时停在第三张的下沿，
   /// 正好少第四张卡和它上面的间距
   @Test @MainActor func mustFitStopsAtThirdCard() throws {
-    let suiteName = "KittyToolsTests.\(UUID().uuidString)"
+    let suiteName = TestDefaults.name("KittyToolsTests")
     let suite = try #require(UserDefaults(suiteName: suiteName))
-    defer { suite.removePersistentDomain(forName: suiteName) }
+    defer { TestDefaults.remove(suiteName) }
     let coordinator = TranslateCoordinator(
       services: TranslateServiceStore(services: [.zhipu]),
       history: try HistoryStore(db: Database(path: ":memory:")))
@@ -1725,9 +1725,9 @@ struct TranslateBatch4Tests {
 
   /// 翻译历史保留条数（体检 A18）：旧档位挪到下一档（100–1000 → 1000，2000 → 5000），新档位和不限不动
   @Test func historyLimitMigration() throws {
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     for (old, new) in [(100, 1000), (500, 1000), (1000, 1000), (2000, 5000), (5000, 5000), (0, 0)] {
       defaults.set(old, forKey: Prefs.translateHistoryLimit)
       Prefs.migrate(defaults, domainName: suite)
@@ -1737,9 +1737,9 @@ struct TranslateBatch4Tests {
 
   /// 挤压入场从启动器页挪到通用页、三块面板共用（2026-09-29）：开过的旧开关搬到新键，旧键删掉；已有新键的不被旧键覆盖
   @Test func squeezeEntranceMigration() throws {
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(true, forKey: Prefs.launcherSqueezeEntranceLegacy)
     Prefs.migrate(defaults, domainName: suite)
     #expect(defaults.object(forKey: Prefs.panelSqueezeEntrance) as? Bool == true)

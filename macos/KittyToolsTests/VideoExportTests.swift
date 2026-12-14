@@ -122,9 +122,9 @@ struct VideoExportTests {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
     // 正在压的临时文件记在临时偏好域里（不写用户的偏好）
-    let suite = "kitty-zip-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-zip")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let source = folder.appending(path: "录屏 合成.mp4")
     try await Self.writeNoise(to: source, width: 640, height: 360, frames: 60)
     let size = { (url: URL) in (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0 }
@@ -169,9 +169,9 @@ struct VideoExportTests {
     let folder = FileManager.default.temporaryDirectory.appending(path: "kitty-partial-\(UUID())")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
-    let suite = "kitty-partial-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-partial")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let partial = VideoExport.partialName()
     #expect(partial.hasPrefix(".") && partial.hasSuffix(".mp4"))
     #expect(VideoExport.partialName("修剪中", ext: "mov").hasPrefix(".Kitty 修剪中 "))
@@ -271,9 +271,9 @@ struct VideoExportTests {
     let folder = FileManager.default.temporaryDirectory.appending(path: "kitty-trim-\(UUID())")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
-    let suite = "kitty-trim-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-trim")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let source = folder.appending(path: "录屏 合成.mp4")
     try await Self.writeNoise(to: source, width: 640, height: 360, frames: 60)
     let size = { (url: URL) in (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0 }

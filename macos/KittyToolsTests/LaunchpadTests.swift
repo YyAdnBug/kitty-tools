@@ -215,8 +215,7 @@ struct LaunchpadTests {
     let folder = LaunchpadFolder(name: "工具", pages: [[ref("A"), ref("B")]])
     let layout = LaunchpadLayout(pages: [[.app(ref("C")), .folder(folder)]])
     let text = try #require(layout.jsonString())
-    let empty = try #require(UserDefaults(suiteName: "launchpad.test"))
-    empty.removePersistentDomain(forName: "launchpad.test")
+    let empty = try #require(UserDefaults(suiteName: TestDefaults.name("launchpad.test")))
     #expect(LaunchpadLayout.load(from: empty) == nil)  // 没存过 → nil
     let decoded = try JSONDecoder().decode(LaunchpadLayout.self, from: Data(text.utf8))
     #expect(decoded == layout)
@@ -224,12 +223,12 @@ struct LaunchpadTests {
     let newer = "{\"format\":99,\"pages\":[]}"
     #expect((try? JSONDecoder().decode(LaunchpadLayout.self, from: Data(newer.utf8))) == nil)
     // 偏好往返
-    let defaults = try #require(UserDefaults(suiteName: "launchpad.test.roundtrip"))
-    defaults.removePersistentDomain(forName: "launchpad.test.roundtrip")
+    let name = TestDefaults.name("launchpad.test.roundtrip")
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { TestDefaults.remove(name) }
     defaults.set(text, forKey: Prefs.launchpadLayout)
     #expect(LaunchpadLayout.load(from: defaults) == layout)
-    #expect(LaunchpadLayout.isStored(in: defaults, domainName: "launchpad.test.roundtrip"))
-    defaults.removePersistentDomain(forName: "launchpad.test.roundtrip")
+    #expect(LaunchpadLayout.isStored(in: defaults, domainName: name))
   }
 
   @Test func emptyLayoutHasOneDisplayPage() {

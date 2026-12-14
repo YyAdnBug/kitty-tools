@@ -26,7 +26,7 @@ struct SelectionInteractionTests {
     let view: SelectionView
     let session: SelectionSession
     /// 托盘改样式会记住样式（Prefs.screenshotToolStyles）：记在临时偏好域里，不碰用户的真实偏好，用完删掉
-    private let styleSuite = "kitty-test-styles-\(UUID().uuidString)"
+    private let styleSuite = TestDefaults.name("kitty-test-styles")
     let styles: UserDefaults
     /// 按下时接住事件的视图（不是 SelectionView / 尺寸胶囊就不发 mouseDown，免得进 NSButton 的跟踪循环）
     private var target: NSView?
@@ -74,7 +74,7 @@ struct SelectionInteractionTests {
     deinit {
       MainActor.assumeIsolated {
         NSCursor.arrow.set()
-        styles.removePersistentDomain(forName: styleSuite)
+        TestDefaults.remove(styleSuite)
       }
     }
 

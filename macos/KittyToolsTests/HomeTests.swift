@@ -424,9 +424,9 @@ struct HomeTests {
 
   /// 放上接在最后、拿掉删掉那一行、不重复；读的时候不信偏好
   @Test func pinnedCommands() throws {
-    let suite = "kitty-home-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-home")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     Home.setPinned("builtin:port", true, defaults)
     Home.setPinned("system:lock", true, defaults)
     Home.setPinned("builtin:port", true, defaults)

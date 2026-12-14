@@ -205,9 +205,9 @@ struct LaunchpadPinchTests {
   // MARK: 系统手势开关（只读注入的 UserDefaults）
 
   @Test func systemPinchReadsTheTrackpadDomains() throws {
-    let suite = "launchpad.pinch.test.\(UUID().uuidString)"
+    let suite = TestDefaults.name("launchpad.pinch.test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     #expect(TrackpadSystemGesture.pinchIsOn(defaults))  // 两个键都没存过 = 系统默认开（F13）
     defaults.set(0, forKey: TrackpadSystemGesture.fourFingerKey)
     defaults.set(0, forKey: TrackpadSystemGesture.fiveFingerKey)

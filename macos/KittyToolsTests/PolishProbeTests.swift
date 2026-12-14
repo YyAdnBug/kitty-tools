@@ -86,9 +86,9 @@ struct PolishProbeTests {
       UserDefaults.standard.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
     }
     let probe = PolishProbe()
-    let suite = "kitty-polish-glass-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-polish-glass")
     let prefs = try #require(UserDefaults(suiteName: suite))
-    defer { prefs.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let saved = (SiteIcons.shared.roots, ServiceIcons.shared.directory, ServiceIcons.shared.fetch)
     defer {
       (SiteIcons.shared.roots, ServiceIcons.shared.directory, ServiceIcons.shared.fetch) = saved
@@ -245,7 +245,7 @@ struct PolishProbeTests {
     try? FileManager.default.removeItem(atPath: directory + "/pid")
     return true
   }
-  private let suite = "kitty-polish-probe-\(UUID().uuidString)"
+  private let suite = TestDefaults.name("kitty-polish-probe")
   private let scratch = FileManager.default.temporaryDirectory.appending(
     path: "kitty-polish-probe-\(UUID().uuidString)")
   private let meter = LoopMeter()
@@ -289,7 +289,7 @@ struct PolishProbeTests {
       options: .userInitiatedAllowingIdleSystemSleep, reason: "界面量测")
     defer { ProcessInfo.processInfo.endActivity(activity) }
     guard let prefs = UserDefaults(suiteName: suite) else { throw CocoaError(.featureUnsupported) }
-    defer { prefs.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: scratch) }
     let saved = (SiteIcons.shared.roots, ServiceIcons.shared.directory, ServiceIcons.shared.fetch)

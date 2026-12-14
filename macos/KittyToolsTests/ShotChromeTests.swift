@@ -151,9 +151,9 @@ struct ShotChromeTests {
       size: size, selection: CGRect(x: 600, y: 200, width: 400, height: 300), in: bounds)
     #expect(centered.origin == CGPoint(x: 450, y: 150) && centered.anchorX == 350)
     // 偏好：没存过、认不出来都算靠右，只有 center 是居中
-    let suite = "kitty-test-toolbar-align-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-toolbar-align")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     #expect(Prefs.toolbarAlignsRight(defaults))
     defaults.set("center", forKey: Prefs.screenshotToolbarAlign)
     #expect(!Prefs.toolbarAlignsRight(defaults))

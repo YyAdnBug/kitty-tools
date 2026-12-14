@@ -480,9 +480,9 @@ struct ScreenshotTests {
   // 名字照快速保存或用给的；剪贴板里先承诺、读的时候才写；换日时只删一天以前的（钟往回调过、时间比现在还晚的不删）
   @Test func copyAsFile() async throws {
     #expect(Prefs.defaults[Prefs.screenshotCopyAs] as? String == "image")
-    let suite = "kitty-test-copy-as-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-copy-as")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     #expect(!Prefs.copiesShotAsFile(defaults))
     defaults.set("file", forKey: Prefs.screenshotCopyAs)
     #expect(Prefs.copiesShotAsFile(defaults))
@@ -706,9 +706,9 @@ struct ScreenshotTests {
     #expect(ScreenshotOutput.Format(jpeg: true, oneX: true).forClipboard == .init(oneX: true))
     #expect(Prefs.defaults[Prefs.screenshotSavesJPEG] as? Bool == false)
     #expect(Prefs.defaults[Prefs.screenshotSavesOneX] as? Bool == false)
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     #expect(ScreenshotOutput.Format.current(defaults) == .init())
     defaults.set(true, forKey: Prefs.screenshotSavesJPEG)
     #expect(ScreenshotOutput.Format.current(defaults) == .init(jpeg: true))

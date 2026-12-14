@@ -229,9 +229,9 @@ struct ShortcutsTests {
     #expect(Block(holder: "Google Chrome", likely: true).recheckInterval == .seconds(15))
     #expect(Block(holder: "Google Chrome").recheckInterval == .seconds(3))
     #expect(#keyPath(UserDefaults.hotkeysSecureInputFallback) == Prefs.hotkeysSecureInputFallback)
-    let suite = "kitty-tests.secure-fallback.\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-tests.secure-fallback")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let changes = Mutex(0)
     let observation = defaults.observe(\.hotkeysSecureInputFallback) { _, _ in
       changes.withLock { $0 += 1 }

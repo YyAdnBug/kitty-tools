@@ -499,9 +499,9 @@ struct NowPlayingTests {
       center.nowPlayingInfo = nil
     }
 
-    let suite = "now-playing-live-\(UUID().uuidString)"
+    let suite = TestDefaults.name("now-playing-live")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(true, forKey: Feature.island.prefsKey)
     defaults.set(true, forKey: Prefs.islandNowPlaying)
     let island = Island(showing: nil, geometry: .notch(width: 212, height: 37.5))

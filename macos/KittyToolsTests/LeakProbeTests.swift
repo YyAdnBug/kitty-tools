@@ -27,9 +27,9 @@ private let parked = NSPoint(x: -20000, y: -20000)
 struct LeakProbeTests {
   @Test func cycles() async throws {
     let log = try LeakLog(name: "cycles")
-    let suite = "kitty-leak-probe-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-leak-probe")
     let prefs = try #require(UserDefaults(suiteName: suite))
-    defer { prefs.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let scratch = FileManager.default.temporaryDirectory.appending(path: suite)
     defer { try? FileManager.default.removeItem(at: scratch) }
     let images = ImageStore(directory: scratch.appending(path: "images"))

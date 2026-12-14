@@ -779,9 +779,9 @@ struct ClipboardPanelTests {
   @Test func wholeTitleIsNotTruncated() throws {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let images = ImageStore(directory: directory)
-    let suite = "kitty-row-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-row-test")
     let prefs = try #require(UserDefaults(suiteName: suite))
-    defer { prefs.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     /// 行画成位图后标题那一段（x 从 44 起、宽 title）的像素
     func titlePixels(_ item: ClipItem, width: CGFloat, title: CGFloat) throws -> Data {
       let size = NSSize(width: width, height: ClipRowView.height)
@@ -844,9 +844,9 @@ struct ClipboardPanelTests {
   @Test func trailingTextSharesRowEdge() throws {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let images = ImageStore(directory: directory)
-    let suite = "kitty-row-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-row-test")
     let prefs = try #require(UserDefaults(suiteName: suite))
-    defer { prefs.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     /// 最右边有墨的那一列到行右边的距离（点）
     func rightGap(_ item: ClipItem) throws -> CGFloat {
       let size = NSSize(width: 400, height: ClipRowView.height)
@@ -1065,9 +1065,9 @@ struct ClipboardPanelTests {
   @Test func dialogDropsFromUnderTheSearchBarWhileThePanelGrows() throws {
     guard !Style.reduceMotion else { return }  // 减弱动态效果时不走弹簧
     let (model, _) = try makeModel(["一", "二"])
-    let suite = "kitty-test-clip-dialog-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-clip-dialog")
     let prefs = try #require(UserDefaults(suiteName: suite))
-    defer { prefs.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let panel = shownPanel(model, prefs: prefs)
     defer { panel.orderOut(nil) }
     let short = panel.frame.height
@@ -1099,9 +1099,9 @@ struct ClipboardPanelTests {
   /// 透镜关着（不给它预留高度）两条历史的列表区才比菜单矮
   @Test func actionsMenuGrowsThePanelAtOnce() throws {
     let (model, _) = try makeModel(["一", "二"])
-    let suite = "kitty-test-clip-palette-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-clip-palette")
     let prefs = try #require(UserDefaults(suiteName: suite))
-    defer { prefs.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     prefs.set(false, forKey: Prefs.clipboardShowPreview)
     let panel = shownPanel(model, prefs: prefs)
     defer { panel.orderOut(nil) }
