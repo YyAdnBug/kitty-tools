@@ -49,6 +49,7 @@ macos/                       # 本分支唯一开发区
 ├── Config/                  # Base/Debug/Release.xcconfig、Info.plist（局部）、Secrets.xcconfig（不入库）
 ├── build-dmg.sh             # 打包：archive → 自检 → DMG + App 内更新用的 zip → notes
 ├── publish-gitcode.sh       # 发版后把 GitHub 上的 release 原样搬到 GitCode 镜像（国内用户）、换上那边的更新清单
+├── publish-homebrew.sh      # 正式版发完后把 tap 仓库 YyAdnBug/homebrew-kitty-tools 的 Cask 升到这一版（默认只预览，--publish 才写）
 ├── sign-manifest.swift      # Windows 更新清单的签名（P-256，私钥只在钥匙串）：new-key / public-key / sign，publish-gitcode.sh 调
 ├── sync-strings.sh          # 构建一遍、把代码里能本地化的字面量并进 String Catalog（xcstringstool sync）
 ├── TRANSLATION.md           # 多语言：代码怎么写、每批的流程、英文口径、术语表、不翻的清单
@@ -336,6 +337,9 @@ ARCH=x86_64 macos/build-dmg.sh
 # GitHub 上的 release 发完、核过之后：原样搬到 GitCode 镜像（国内下载和 App 内更新），换上那边的清单；重跑就是补发。
 # 令牌用户自己存进钥匙串（security add-generic-password -a "$USER" -s kitty-tools-gitcode -w）；DRY_RUN=1 只读不写
 macos/publish-gitcode.sh macos-v<版本>
+# 正式版（含预发布转正）标了 latest 之后：把 Homebrew Cask 升到这一版（两份 DMG 的 SHA256 读 GitHub 附件）。先预览，
+# 核过差异再加 --publish 写进 tap 仓库（写之前先问用户）
+macos/publish-homebrew.sh macos-v<版本>
 
 # 重新生成 App 图标（Resources/AppIcon.icon + 平面 PNG）、菜单栏剪影 / 彩色小图和 DMG 背景（改角色或产品名只改这个脚本；
 # 加一个目录参数另存放大预览，含 ictool 渲的六种图标风格；--layers <目录> 只出分层图标的各层）
@@ -390,9 +394,9 @@ defaults delete com.yy.kitty-tools.native.dev folderAccessRequested
 - 刻意的简化写 `ponytail:` 注释，写明上限和升级路径。
 - commit 格式 `<type>: <description>`，type 取 feat / fix / ui / refactor / docs / perf / build / chore。**标题一行、70 字以内，空一行再写正文**：为什么改、改了什么、怎么验的都写进正文（会话开头会自动带上最近几条提交的标题，写长了每个会话都白读一遍）。旧提交不改。
 - **更新日志（必遵）**：改 `MARKETING_VERSION` 必须在 `macos/KittyTools/Resources/changelog.json` 追加该版本条目，`type` 只允许 feat / fix / perf / ui（refactor / build / chore 不进用户日志）；缺条目时 `build-dmg.sh` 直接中止。0.10.0 起中英两份（`summaryEn`、`textEn`，mac-native §7）。
-- 发布：本仓库 github.com/YyAdnBug/kitty-tools（不碰 Tauri 版的仓库），tag `macos-v*`，正式 release、标 latest，附 DMG、`_arm64.zip` 和更新清单 `macos-update.json`（App 内更新先读 latest 上的清单、读不到再走 API，mac-native §7）；不公证，发布说明固定附「系统设置 › 隐私与安全 › 仍要打开」步骤（只有第一次安装要，之后 App 内更新）。发完再跑 `macos/publish-gitcode.sh <tag>` 搬到 GitCode 镜像 gitcode.com/yyandbug/kitty-tools（国内用户，2026-11-25；往 GitCode 写之前先问用户）。
+- 发布：本仓库 github.com/YyAdnBug/kitty-tools（不碰 Tauri 版的仓库），tag `macos-v*`，正式 release、标 latest，附 DMG、`_arm64.zip` 和更新清单 `macos-update.json`（App 内更新先读 latest 上的清单、读不到再走 API，mac-native §7）；不公证，发布说明固定附「系统设置 › 隐私与安全 › 仍要打开」步骤（只有第一次安装要，之后 App 内更新）。发完再跑 `macos/publish-gitcode.sh <tag>` 搬到 GitCode 镜像 gitcode.com/yyandbug/kitty-tools（国内用户，2026-11-25；往 GitCode 写之前先问用户），跑 `macos/publish-homebrew.sh <tag> --publish` 把单独的 tap 仓库 github.com/YyAdnBug/homebrew-kitty-tools 里的 Cask 升到这一版（2026-12-14 收 PR #95 / #96；先不带 --publish 看差异，写之前先问用户）。
 - **回复「其实已经有了」的 issue**（2026-12-08 可发现性 O1）：写路径（设置 › 翻译 › …）+ 一个保证在设置左上角搜得到的词（「设置里搜『盖回』」）+ 截图；同时把用户的原话补进 `Settings/SettingsIndex.swift` 那一行的搜索词（中英两份）、`SettingsIndexTests.usersWordsFindTheRow` 加一条。被问到的设置在「高级…」里的，挪出来（mac-native §1「让已有的功能找得到」）。往 GitHub 发回复前照旧先问用户。
-- **预发布**（2026-11-27 产品体检 P1「抢先体验」）：同样打包、同样三个文件，`gh release create … --prerelease --latest=false`（不标 latest），版本号就是正式版要用的那个；三五天没大问题就编辑这个 release 去掉 prerelease、标 latest（`gh release edit macos-v<版本> --prerelease=false --latest`），包不重打；预发布不跑 `publish-gitcode.sh`。细节在 `build-dmg.sh` 头部；发预发布同样要用户点头。
+- **预发布**（2026-11-27 产品体检 P1「抢先体验」）：同样打包、同样三个文件，`gh release create … --prerelease --latest=false`（不标 latest），版本号就是正式版要用的那个；三五天没大问题就编辑这个 release 去掉 prerelease、标 latest（`gh release edit macos-v<版本> --prerelease=false --latest`），包不重打；预发布不跑 `publish-gitcode.sh`、`publish-homebrew.sh`（转正后再跑）。细节在 `build-dmg.sh` 头部；发预发布同样要用户点头。
 
 ## 给 agent 的工具
 

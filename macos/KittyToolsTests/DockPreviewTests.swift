@@ -682,11 +682,6 @@ struct DockPreviewTests {
     #expect(DockClick.onIcon(CGPoint(x: 50, y: 30), frame: icon))
     #expect(!DockClick.onIcon(CGPoint(x: 130, y: 200), frame: icon))
     #expect(!DockClick.onIcon(CGPoint(x: 400, y: 30), frame: icon))
-    // Kitty 自己不收；访达隐藏时不收（会连桌面图标一起藏），最小化时照收
-    #expect(DockClick.excluded(bundleID: "com.apple.finder", isSelf: false, style: .hide))
-    #expect(!DockClick.excluded(bundleID: "com.apple.finder", isSelf: false, style: .minimize))
-    #expect(DockClick.excluded(bundleID: "com.example", isSelf: true, style: .minimize))
-    #expect(!DockClick.excluded(bundleID: "com.apple.Safari", isSelf: false, style: .hide))
   }
 
   @Test func onScreenListCountsAndSeesWhetherTheTopWindowIsCovered() {

@@ -28,7 +28,8 @@
 // 照系统原样的（action / counts）：带修饰键的（⌥ / ⌘⌥ 点是系统自己的隐藏、⌘ 点是在访达中显示）、第一下不归我们管的双击
 // （第一下刚把它切过来）、按住超过 holdLimit（出菜单）或按着挪了超过 dragLimit
 // （挪图标）、点之前不在前台、窗口也被挡着又没有要还原的、屏上没有看得见的窗口又没有要还原的（访达只剩桌面、自己最小化的、窗口在别的桌面：
-// 程序坞照旧开新窗口、还原、切过去）、当前窗口全屏、Kitty 自己；隐藏时还有访达（隐藏访达会连桌面图标一起藏），最小化时访达照收。
+// 程序坞照旧开新窗口、还原、切过去）、当前窗口全屏、Kitty 自己。访达两种方式都收：隐藏它时桌面图标不跟着藏（2026-12-14 本机实测；
+// 0.11.0 当成会藏、隐藏时跳过了访达，用户报「访达点了不收」）。
 // 点图标时悬停卡片照旧立刻收（DockPreview 自己的点击判断），这里不管。
 // 开关打开、程序坞预览起着时才挂监听；偏好变化自己看着（同 FinderKeys.apply）。
 
@@ -152,8 +153,7 @@ import AppKit
         let action = Self.action(
           wasFrontmost: NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
           clickCount: event.clickCount, modifiers: event.modifierFlags,
-          excluded: Self.excluded(
-            bundleID: target.bundleIdentifier, isSelf: pid == getpid(), style: Self.style),
+          excluded: pid == getpid(),
           onlySingle: Self.multiple == .ignore,
           follows: previous?.pid == pid ? previous?.action : nil, restorable: restorable,
           look: { DockWindows.look(pid: pid) })
@@ -266,10 +266,5 @@ import AppKit
   /// 贴着屏幕边点、点在图标之间的缝里也都算
   nonisolated static func onIcon(_ mouse: CGPoint, frame: CGRect) -> Bool {
     frame.insetBy(dx: -frame.width, dy: -frame.height).contains(mouse)
-  }
-
-  /// 不收的 App：Kitty 自己；隐藏时还有访达（隐藏它会连桌面图标一起藏），最小化时访达照收
-  nonisolated static func excluded(bundleID: String?, isSelf: Bool, style: Style) -> Bool {
-    isSelf || (style == .hide && bundleID == "com.apple.finder")
   }
 }
