@@ -9,7 +9,8 @@
 // - 屏幕边上的滚轮（issue #71）：哪几条边设了动作、各块屏在哪（换屏、改分辨率时跟上）写给滚动线程；它认出来一格就投回
 //   edgeScrolled，照这条边的动作发一下系统的亮度 / 音量键。偏好四个键 smoothScrollEdgeLeft…（wheelEffectKey），默认关，
 //   跟着这台 Mac 的屏幕和鼠标、不同步（SettingsSync.localKeys）
-// - Kitty 自己要一格一格滚轮的面板当 key 时（启动台：一格一页；截图框选：一格换一层）当成停用（pausesSmoothing）：
+// - Kitty 自己要一格一格滚轮的面板当 key 时（启动台：一格一页；截图框选：一格换一层）当成停用（pausesSmoothing；停用 = 不平滑、
+//   反向照旧：框选换层按物理方向算、不跟着反，见 ScrollTap 的字段 137；启动台翻页跟着反）：
 //   这两块面板不激活本 App，前台还是别的 App。15 及以前的系统启动台（程序坞画的）不在这里认：滚动线程按每格的目标进程认
 //   （ScrollTap，issue #72）
 
@@ -173,11 +174,19 @@ import Synchronization
     return wheelEffects.contains(effect) ? effect : .off
   }
 
+  /// 此刻能不能发屏幕边上滚轮的键（AppDelegate 接，同触控板手势的 allowsEdges：状态屏开着——不遮屏时滚轮照常到这里，
+  /// 发出去的键被它的拦截吞掉、算一次触碰——、会话切走时不发，第七轮体检 U11）
+  static var allowsEdges: () -> Bool = { true }
+
   /// 滚动线程认出指针顶在边上拨了一格（issue #71）：照这条边设的动作发一下系统的亮度 / 音量键（同触控板手势的边缘滑动：
   /// 刘海岛插件开着「音量和亮度」时岛上显示，不然是系统自己的提示）。现读偏好：滚动线程只知道哪几条边开着
   static func edgeScrolled(_ edge: FingerGesture.Edge, step: Int) {
+    guard allowsEdges() else { return }
     wheelEffect(edge, in: .standard).perform(steps: step, fine: false)
   }
+
+  /// 状态屏进出（AppDelegate 调）：把「能不能在屏幕边上调」写给滚动线程，不能时那一格滚轮放过、不吞（U11 评审）
+  func edgesAllowanceChanged() { push() }
 
   /// 设置、前台 App 停没停用、屏幕边上的滚轮写给滚动线程（没变不写）
   private func push() {
@@ -190,11 +199,13 @@ import Synchronization
       || ScrollSmoothing.isExcluded(
         app: front.id, category: front.category,
         list: Set(defaults.stringArray(forKey: Prefs.smoothScrollExcluded) ?? []))
+    let allowed = Self.allowsEdges()
     shared.state.withLock {
       if $0.settings != settings { $0.settings = settings }
       if $0.excluded != excluded { $0.excluded = excluded }
       if $0.edges != edges { $0.edges = edges }
       if $0.displays != displays { $0.displays = displays }
+      if $0.edgesAllowed != allowed { $0.edgesAllowed = allowed }
     }
   }
 

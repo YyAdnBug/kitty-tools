@@ -16,20 +16,17 @@ struct ClipboardPanelView: View {
   /// day = 那天的零点：分组和行的身份按它，不按标题（过了午夜「今天」改叫「昨天」，还是同一组、同一批行）
   typealias DaySection = (day: Date, title: String, rows: [(offset: Int, element: ClipItem)])
   /// 列表的第一条和条数：新条目进来的信号（itemsChanged）
-  private struct FirstAndCount: Equatable {
+  struct FirstAndCount: Equatable {
     var id: UUID?
     var count: Int
   }
 
   @Bindable var model: ClipboardPanelModel
-  @AppStorage(Prefs.clipboardHideOnUnfocus) private var hideOnUnfocus = true
   @AppStorage(Prefs.clipboardShowPreview) private var showsLens = true
   /// 图片条目在列表里直接画图（64 高的图片行，选中时图在原地长大）；关掉就和别的条目一样是 24 pt 小方块
   @AppStorage(Prefs.clipboardImageRows) private var imageRows = true
   /// 拖下边定的最多几行（W2，0 = 默认）
   @AppStorage(Prefs.clipboardPanelRows) private var maxRows = 0.0
-  /// 默认粘贴为纯文本：底栏按住 ⌥ 的提示、右键菜单的替代粘贴跟着换名字
-  @AppStorage(Prefs.clipboardPastePlain) private var pastesPlain = false
   @State private var trusted = Permissions.isAccessibilityTrusted
   /// 这次呼出的时刻（面板当 key 时记）：分组标题「今天 / 昨天」按它算，传给列表和行当刷新的由头——收起再呼出时可见的行重画一次，
   /// 「多久前」、透镜的「今天 14:02」都是新的（行按值比较，不传的话条目没变就一直是上次画的字）
@@ -79,14 +76,16 @@ struct ClipboardPanelView: View {
     return min(max((rows - 0.5).rounded() + 0.5, rowRange.lowerBound), rowRange.upperBound)
   }
   static let emptyListHeight: CGFloat = 140
+  /// 「置顶」那一组的身份（分组按那天的零点认，置顶的不属于哪一天）
+  static let toppedDay = Date.distantFuture
   /// 筛选面板 / ⌘K 开着时列表区至少这么高（8.5 行菜单 + 上下余量），短列表时面板先长到放得下
   static let paletteListHeight: CGFloat = ActionMenu.rowHeight * 8.5 + 26
   /// 面板根视图的坐标系（多选底栏按钮报位置用）
-  nonisolated private static let space = "clipboardPanel"
+  nonisolated static let space = "clipboardPanel"
 
   var body: some View {
     let items = model.visibleItems
-    let sections = Self.daySections(items, now: shownAt)
+    let sections = Self.daySections(items, now: shownAt, topped: model.showsHistory)
     let lensOpen = showsLens && model.multiSelection.isEmpty
     let newSnippet = model.showsNewSnippetRow(in: items)
     VStack(spacing: 0) {
@@ -94,8 +93,16 @@ struct ClipboardPanelView: View {
       Hairline()
       if !trusted { permissionBanner }
       listArea(items, sections: sections, newSnippet: newSnippet, lensOpen: lensOpen)
+        // 删掉最后一条、清空历史：列表 ↔ 空的样子交叉淡变（2026-12-09 设置焕新 5b C10）。打字、换筛选时 listMotion 是
+        // instant，照旧一下子换
+        .animation(
+          model.listMotion == .instant ? nil : Style.Motion.settle.animation(reduced: reduceMotion),
+          value: items.isEmpty
+        )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay { DialogOverlay(model: model) }
+        // 贴着列表区顶上（搜索栏下沿）：开对话框时列表区一下子要最高、窗口还在长，卡片比列表区高的那几帧往下裁，
+        // 不居中——居中的话卡片先往上冒到搜索栏上、再一路滑下来 40 pt（2026-12-10）
+        .overlay(alignment: .top) { DialogOverlay(model: model) }
       bottomBar(count: items.count)
     }
     .overlay(alignment: .topLeading) {
@@ -113,7 +120,7 @@ struct ClipboardPanelView: View {
       if model.palette == .actions {
         ActionMenu(
           items: model.filteredActions, selection: model.actionSelection,
-          emptyText: model.submenuTitle == nil ? "没有匹配的操作" : "没有匹配的收藏夹",
+          emptyText: ClipBar.actionsEmptyText(model),
           header: model.submenuTitle, onBack: model.leaveSubmenu, maxRows: 8.5,
           onHover: { model.actionSelection = $0 }, onRun: model.run
         )
@@ -216,7 +223,7 @@ struct ClipboardPanelView: View {
     return height(
       rowsHeight: rowsHeight(
         items, newSnippet: model.showsNewSnippetRow(in: items), imageRows: imageRows),
-      sections: daySections(items).count,
+      sections: daySections(items, topped: model.showsHistory).count,
       reservesLens: showsLens && !items.isEmpty, banner: banner, model: model, maxRows: maxRows)
   }
 
@@ -265,12 +272,14 @@ struct ClipboardPanelView: View {
     }
   }
 
+  /// ⌘K 过滤后一行不剩时那句：第一级、「移到收藏夹」「转换」子列表各一句
   private var placeholder: String {
     let text: LocalizedStringResource =
       switch model.palette {
       case .filters where !model.showsHistory: "筛选形态、来源"
       case .filters: "筛选范围、收藏夹、类型、来源"
-      // 子列表只有「移到收藏夹」这一个
+      // 子列表：「移到收藏夹」「转换」（第七轮体检 N1）
+      case .actions where model.actionSubmenu == ClipboardPanelModel.transformMenu: "搜索转换"
       case .actions: model.submenuTitle == nil ? "搜索操作" : "搜索收藏夹"
       case .groups: "搜索收藏夹"
       // 剪贴板关着、只剩片段时（2026-12-05）
@@ -304,7 +313,7 @@ struct ClipboardPanelView: View {
     _ items: [ClipItem], sections: [DaySection], newSnippet: Bool, lensOpen: Bool
   ) -> some View {
     if items.isEmpty && !newSnippet {
-      emptyState
+      ClipEmptyState(model: model)
     } else {
       ClipList(
         model: model, items: items, sections: sections, newSnippet: newSnippet,
@@ -318,11 +327,23 @@ struct ClipboardPanelView: View {
   /// 按天分组：今天 / 昨天 / M月d日 / yyyy年M月d日（有搜索词时也是，标题后的数字就是命中条数）。
   /// 行号是在整个列表里的序号（⌘数字用）。列表按复制时间新→旧，同一天是连续的：只在换天时算零点、格式化一次，
   /// 落在当前这组那天里的直接归进去（每条都算 startOfDay 的话 800 条要 3 ms，每次按键都重算一遍）
-  static func daySections(_ items: [ClipItem], now: Date = .now) -> [DaySection] {
+  /// topped：开头连着的置顶条目（visibleItems 已经把它们挪到最前，issue #88）单独一组「置顶」，在日子分组前面；
+  /// 只剩片段时（置顶是收藏的一种排法）传 false
+  static func daySections(_ items: [ClipItem], now: Date = .now, topped: Bool = false)
+    -> [DaySection]
+  {
     let calendar = Calendar.current
     var sections: [DaySection] = []
+    let toppedCount = topped ? (items.firstIndex { !$0.isTopped } ?? items.count) : 0
+    if toppedCount > 0 {
+      sections.append(
+        (
+          toppedDay, String(localized: "clipboard.section.topped", defaultValue: "置顶"),
+          Array(items.enumerated().prefix(toppedCount))
+        ))
+    }
     var day: Range<Date>?
-    for row in items.enumerated() {
+    for row in items.enumerated().dropFirst(toppedCount) {
       if let day, day.contains(row.element.copiedAt) {
         sections[sections.count - 1].rows.append(row)
       } else {
@@ -335,84 +356,29 @@ struct ClipboardPanelView: View {
     return sections
   }
 
-  // MARK: 空态
-
-  /// 共用的空状态（Shell/Style 的 EmptyState）：28 pt 符号 + 14 semibold 标题 + 说明 / 品牌粉文字按钮
-  @ViewBuilder private var emptyState: some View {
-    if model.isEmptyGroup {
-      EmptyState(symbol: "folder", title: "这个收藏夹还是空的") {
-        Text("在别的条目上按 ⌘K，选「移到收藏夹」放进来").foregroundStyle(.secondary)
-      }
-    } else if model.isFiltered {
-      EmptyState(symbol: "magnifyingglass", title: "没有匹配的条目") {
-        Button("清除搜索和筛选", action: model.clearSearchAndFilters)
-          .buttonStyle(.plain)
-          .foregroundStyle(Style.brandInk)
-          .pointerStyle(.link)
-      }
-    } else if model.scope == .favorites {
-      EmptyState(symbol: "star", title: "还没有收藏") {
-        Text("选中条目按 ⌘D 收藏；收藏不受保留天数影响").foregroundStyle(.secondary)
-      }
-    } else {
-      EmptyState(symbol: "doc.on.clipboard", title: "还没有剪贴板历史") {
-        Text("复制的文本、图片和文件会出现在这里").foregroundStyle(.secondary)
-      }
-    }
-  }
-
   // MARK: 底栏
 
   private func bottomBar(count: Int) -> some View {
-    HStack(spacing: 12) {
+    let state = ClipBar.state(model: model, count: count, shownKeys: shownKeys)
+    return HStack(spacing: 12) {
       // 左边先分宽度（英文的动词长：不先分的话 HStack 只给它剩下的一半，还有空也被截断）；中文本来就放得下，样子不变
-      barStatus(count: count)
-        .layoutPriority(1)
-        .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
-        .id(barState(count: count))
-        // 对话框开着时只有「撤销」能点（管理收藏夹里删掉的收藏夹）；多选动词里的粘贴会收起面板、丢掉没保存的字
-        .disabled(model.dialog != nil && model.toast == nil)
+      ClipBarStatus(
+        model: model, count: count, shownKeys: shownKeys, space: Self.space,
+        groupsButtonX: $groupsButtonX
+      )
+      .layoutPriority(1)
+      .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
+      .id(state)
+      // 对话框开着时只有「撤销」能点（管理收藏夹里删掉的收藏夹）；多选动词里的粘贴会收起面板、丢掉没保存的字
+      .disabled(model.dialog != nil && model.toast == nil)
       // 有新版本：条数后面常驻「更新到 x」；提示、多选动词、按住修饰键的替代动作出来时让开
-      if barState(count: count) == "count" {
+      if state == "count" {
         UpdateBarHint { model.hidePanel() }.disabled(model.dialog != nil)
       }
       Spacer(minLength: 8)
-      Group {
-        if count > 0 {
-          if model.multiSelection.isEmpty {
-            Button {
-              model.pasteSelection()
-            } label: {
-              hint("粘贴", key: "↩", primary: true)
-            }
-            .help("粘贴到当前 App（↩）")
-          }
-          Button {
-            model.palette = model.palette == .actions ? nil : .actions
-          } label: {
-            hint("操作", key: "⌘K")
-          }
-          .help("全部操作（⌘K 或 →）")
-          Hairline(vertical: true).frame(height: 16)
-        }
-        Button("剪贴板设置", systemImage: "gearshape", action: model.openSettings)
-          .labelStyle(.iconOnly)
-          .help("剪贴板设置（⌘,）")
-        // 固定只管点外面不收起（Esc、⌘W 照样关）；和 ⌘P 同一个开关，底栏就地提示
-        Button(
-          hideOnUnfocus ? "固定面板" : "取消固定", systemImage: hideOnUnfocus ? "pin" : "pin.fill",
-          action: model.togglePinned
-        )
-        .labelStyle(.iconOnly)
-        .foregroundStyle(hideOnUnfocus ? AnyShapeStyle(.secondary) : AnyShapeStyle(Style.brandInk))
-        .contentTransition(.symbolEffect(.replace))
-        .help(hideOnUnfocus ? "固定面板（⌘P）" : "取消固定（⌘P）")
-        .accessibilityAddTraits(hideOnUnfocus ? [] : .isSelected)
-      }
-      // 对话框开着时右边不接点击：点「粘贴」会收起面板、丢掉对话框里没保存的字，点「操作」会在对话框上面弹 ⌘K
-      .disabled(model.dialog != nil)
+      ClipBarControls(model: model, count: count)
     }
-    .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: barState(count: count))
+    .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: state)
     .font(.system(size: 12))
     // 整条默认 secondary（条数、「已选 N 条」、「⌘1–9 直接粘贴」这些状态和键位提示）；能点的动词在 hint 里单独给 primary
     // （mac-whisker §3「面板里共用的几件」）
@@ -422,109 +388,6 @@ struct ClipboardPanelView: View {
     .padding(.horizontal, 16)
     .frame(height: Self.barHeight)
     .overlay(alignment: .top) { Hairline() }
-  }
-
-  /// 底栏左边现在显示哪一种（换的时候 blurReplace）
-  private func barState(count: Int) -> String {
-    if let toast = model.toast { return "toast \(toast)" }
-    if !model.multiSelection.isEmpty { return "multi" }
-    if count > 0, shownKeys.contains(.option) { return "option" }
-    if count > 0, shownKeys.contains(.command) { return "command" }
-    return "count"
-  }
-
-  @ViewBuilder private func barStatus(count: Int) -> some View {
-    if let toast = model.toast {
-      BarNoticeView(notice: toast, undo: model.undoDelete) {
-        model.openSetting(.clipboardBlockSensitive)
-      }
-    } else if !model.multiSelection.isEmpty {
-      multiSelectVerbs
-    } else if count > 0, shownKeys.contains(.option) {
-      Button {
-        model.pasteSelection(plainText: !pastesPlain)
-      } label: {
-        hint(model.alternatePasteTitle, key: "⌥↩", leadingKey: true)
-      }
-    } else if count > 0, shownKeys.contains(.command) {
-      HStack(spacing: 12) {
-        Button(action: { model.copySelection() }) {
-          hint("仅复制", key: "⌘↩", leadingKey: true)
-        }
-        Text("·").foregroundStyle(.tertiary)
-        HStack(spacing: 6) {
-          KeyCap("⌘1–9")
-          Text("直接粘贴")
-        }
-      }
-    } else {
-      HStack(spacing: 8) {
-        // 菜单栏「暂停记录剪贴板」开着（D4）：复制的东西不会出现在这里，说一声
-        if model.isRecordingPaused {
-          Label("已暂停记录", systemImage: "pause.circle")
-          Text("·").foregroundStyle(.tertiary)
-        }
-        Text(countText(count))
-          .contentTransition(.numericText())
-          .animation(Style.Motion.snap.animation(reduced: reduceMotion), value: count)
-      }
-    }
-  }
-
-  /// 多选时底栏左边：一排「动词 + 键帽」按钮；对象是勾选项里看得见的（model.targets，搜索 / 筛选换了列表后不算看不见的）。
-  /// 「收藏夹…」打开收藏夹列表（ActionMenu，和 ⌘K 的「移到收藏夹」子列表同一份）
-  @ViewBuilder private var multiSelectVerbs: some View {
-    let items = model.targets
-    let ids = Set(items.map(\.id))
-    HStack(spacing: 12) {
-      // 实在放不下时先截它（勾选标记看得见选了哪些），动词不截
-      Text("已选 \(items.count) 条").lineLimit(1).layoutPriority(-1)
-      Button(action: { model.pasteSelection() }) {
-        hint(ClipboardPanelModel.PasteMode(items).verb, key: "↩", primary: true)
-      }
-      // 收藏、收藏夹是剪贴板的：只剩片段时没有（2026-12-05）
-      if model.showsHistory {
-        Button(action: { model.toggleFavorite(ids) }) {
-          hint(items.allSatisfy(\.favorite) ? "取消收藏" : "收藏", key: "⌘D")
-        }
-        Button {
-          model.palette = model.palette == .groups ? nil : .groups
-        } label: {
-          Text("收藏夹…").foregroundStyle(.primary).contentShape(.rect)
-        }
-        .onGeometryChange(for: CGFloat.self) {
-          $0.frame(in: .named(Self.space)).minX
-        } action: {
-          groupsButtonX = $0
-        }
-        .accessibilityAddTraits(model.palette == .groups ? .isSelected : [])
-      }
-      Button(action: { model.delete(ids) }) { hint("删除", key: "⌘⌫", danger: true) }
-      Button(action: { model.multiSelection = [] }) { hint("取消", key: "Esc") }
-    }
-  }
-
-  /// 「动词 键帽」；primary：↩ 是品牌粉实心键帽（主按钮）；leadingKey：键帽在前（按住修饰键时的替代动作）；
-  /// danger：删除这类，动词用危险色（mac-whisker §3「危险色」）
-  private func hint(
-    _ title: LocalizedStringResource, key: String, primary: Bool = false, leadingKey: Bool = false,
-    danger: Bool = false
-  ) -> some View {
-    HStack(spacing: 6) {
-      if leadingKey { KeyCap(key) }
-      // 一行：英文的动词长，挤的时候截断，别从词中间折成两行
-      Text(title).lineLimit(1)
-        .foregroundStyle(danger ? AnyShapeStyle(Style.danger) : AnyShapeStyle(.primary))
-      if !leadingKey {
-        KeyCap(key, primary: primary)
-      }
-    }
-    .contentShape(.rect)
-  }
-
-  private func countText(_ count: Int) -> LocalizedStringResource {
-    let total = model.totalCount
-    return count == total ? "\(total) 条" : "\(count) / \(total) 条"
   }
 }
 
@@ -646,7 +509,12 @@ private struct ClipList: View, Equatable {
     // 让整块透镜露出来：只在它（连同吸顶的分组标题）被挡住时滚，按前缀和算（共用 ListReveal）
     .modifier(
       RevealsSelection(
-        position: $position, key: selected?.id, motion: model.selectionMotion,
+        position: $position,
+        key: selected.map {
+          // 带上在不在「置顶」那一组：置顶 / 取消置顶挪了位置、选中的还是这一条时也要滚过去（issue #88）
+          RowID(section: $0.isTopped ? ClipboardPanelView.toppedDay : .distantPast, item: $0.id)
+        },
+        motion: model.selectionMotion,
         coveredTop: ClipboardPanelView.headerHeight, inset: ClipboardPanelView.inset
       ) {
         guard let id = selected?.id, let offset = layout.offset(of: id) else { return nil }
@@ -958,7 +826,7 @@ struct ListLayout {
   }
 }
 
-/// 列表的一行 + 选中时展开的透镜。整行接一个按下手势（RowPress：松手算点按——单击选中、双击粘贴，或按设置点一下就粘贴，
+/// 列表的一行 + 选中时展开的透镜。整行接一个按下手势（ClipPress：松手算点按——单击选中、双击粘贴，或按设置点一下就粘贴，
 /// model.click；拖开 6 pt 起拖放会话），透镜里的值胶囊、「美化」是里面的小按钮、优先于整行。
 /// 只收值、按值比较（.equatable()，美化与提速 P1）：选中、搜索词、勾选都由列表算好传进来，行自己不读 model 上会随按键变的属性——
 /// ↑↓ 时只有新旧两行的值变了，别的行不重算 body（透镜那一行另读 selectionMotion、搜索词，只它一行跟着变）
@@ -980,8 +848,6 @@ private struct ClipListRow: View, Equatable {
   let shownAt: Date
   /// 点按、拖动、右键菜单、透镜里的动作都经它；不参与比较（一块面板一直是同一个）
   let model: ClipboardPanelModel
-  /// 这一下按着没有、已经起了拖放会话没有（手势结束或被 AppKit 接走后自动复位）
-  @GestureState private var press = RowPress()
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
@@ -1009,40 +875,16 @@ private struct ClipListRow: View, Equatable {
     )
     .clipped()
     .contentShape(.rect)
-    // 按着的那一行变暗（同原来 .plain 按钮按住时的观感），拖出去之后不暗
-    .opacity(press.isDown && !press.isDragging ? 0.75 : 1)
-    // 整行一个按下手势：拖开 6 pt 起 AppKit 拖放会话（ClipDrag，体检 D3；之后的鼠标事件归它，不改选中，放成了照常收起面板、
-    // 固定着不收），松手时没拖、挪了不到 6 pt、还在这一行里就算点按（model.click 看松手那个事件的连击数和 ⌘ ⇧；
-    // ⌃ 单击是右键菜单，不算）。不限按多久、挪 5 pt 照样算点按，同原来的按钮。
-    // 不用 Button（美化与提速 P1–P2，例外写在 mac-clipboard §5）：每行一个按钮时它们都在键盘焦点链里，行一进一出、一挪位置，
-    // SwiftUI 就把整个面板的焦点链（每个能拿焦点的东西一个代理视图）重排一遍；焦点一直在搜索框、Tab 被拿去开筛选面板，
-    // 本来也走不到行上。也不用 onTapGesture：按住 0.75 s 以上、挪 5 pt 再松手都不算点，按下不变暗
-    .gesture(
-      DragGesture(minimumDistance: 0)
-        .updating($press) { value, state, _ in
-          state.isDown = true
-          guard !state.isDragging, RowPress.distance(value.translation) >= RowPress.dragDistance
-          else { return }
-          state.isDragging = true
-          ClipDrag.begin(
-            model.dragItems(for: item),
-            previews: [ClipDrag.preview(item, form: form, images: model.store.images)]
-          ) { [model] in if !model.isPinned { model.hidePanel() } }
-        }
-        .onEnded { value in
-          let height =
-            lensOpen
+    // 整行一个按下手势：点按、拖到别的 App、按着变暗、第一下点击就生效（ClipPress，卡片样式的卡同一份）
+    .modifier(
+      ClipPress(
+        item: item, form: form, model: model,
+        bounds: CGSize(
+          width: .infinity,
+          height: lensOpen
             ? Lens.height(for: item, form: form, imageRows: imageRows)
-            : ClipRowView.height(of: item, imageRows: imageRows)
-          guard RowPress.distance(value.translation) < RowPress.dragDistance,
-            value.location.x >= 0, value.location.y >= 0, value.location.y < height,
-            NSApp.currentEvent?.modifierFlags.contains(.control) != true
-          else { return }
-          model.click(item)
-        }
+            : ClipRowView.height(of: item, imageRows: imageRows)))
     )
-    // 面板不是 key 时（固定着点过别的 App、点过 ⌘Y 大卡）第一下就生效，同原来的按钮（first mouse）
-    .allowsWindowActivationEvents()
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     .accessibilityValue(lensOpen ? Lens.accessibilityValue(for: item, form: form) : "")
@@ -1078,7 +920,7 @@ private struct ClipListRow: View, Equatable {
   private var lensTransition: AnyTransition {
     guard !reduceMotion, model.selectionMotion != .instant else { return .identity }
     return .asymmetric(
-      insertion: .opacity.combined(with: .offset(y: 4)).animation(.easeOut(duration: 0.16)),
+      insertion: .opacity.combined(with: .offset(y: 4)).animation(Style.Curve.lens),
       removal: .opacity.animation(.easeIn(duration: Style.fadeOut)))
   }
 }
@@ -1116,18 +958,6 @@ private struct ClipListRow: View, Equatable {
     }
   }
 #endif
-
-/// 一行的按下手势的状态（ClipListRow）：按着没有、已经起了拖放会话没有
-private struct RowPress: Equatable {
-  var isDown = false
-  var isDragging = false
-  /// 拖开这么远起拖放会话；挪得比它少松手算点按
-  static let dragDistance: CGFloat = 6
-
-  static func distance(_ translation: CGSize) -> CGFloat {
-    (translation.width * translation.width + translation.height * translation.height).squareRoot()
-  }
-}
 
 /// 列表行的身份：所在分组（那天的零点）+ 条目（见 rows(_:in:selected:lensOpen:)）
 private struct RowID: Hashable {
@@ -1292,7 +1122,7 @@ private struct HoverHighlight: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .topLeading)
-    .animation(.easeOut(duration: 0.10), value: id)
+    .animation(Style.Curve.hover, value: id)
     .allowsHitTesting(false)
   }
 }
@@ -1305,7 +1135,7 @@ private struct LensKey: Equatable {
 
 /// 搜索框里的粉色筛选标签：高 22、12 medium、品牌粉 0.12 底 + brandInk 字（⌫ 待删时 0.30 底），尾部 8 pt ×（字到 × 6）。
 /// 点标签打开筛选面板，点 × 移除
-private struct TokenChip: View {
+struct TokenChip: View {
   let token: ClipboardPanelModel.Token
   let armed: Bool
   let open: () -> Void

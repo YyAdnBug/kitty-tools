@@ -7,6 +7,7 @@
 // 体积、速度；英文符号 + 中文名，下面一张表）；进制「255 in hex / bin / oct」「0xff in dec」；结果大字按千分位分组，
 // ↩ 粘贴、Tab 写回的仍是不分组的原值，⌘K 另有「复制原始数字」、输入带 0x / 0b 时「复制十六进制 / 二进制」。
 // 汇率换算（2026-11-04，要联网）在 ExchangeRates：排在单位换算和进制后面、算式前面，汇率表由调用方给。
+// 时区和日期（第七轮体检 N3）在 TimeQuery：排在算式后面（「today + 30 days」先过一遍算式、算不出来才问它），同这一行出。
 
 import Foundation
 
@@ -18,6 +19,8 @@ enum Calculator {
     var copies: [Copy] = []
     /// 卡片右侧小字（汇率换算写「人民币 · 11-03 汇率」）；nil 是「计算」
     var note: String? = nil
+    /// Tab 写回搜索框接着算；时区和日期的不写回（写回去「明天 00:30」这一行就没了，第七轮体检评审）
+    var writesBack = true
   }
 
   struct Copy: Equatable {
@@ -28,28 +31,31 @@ enum Calculator {
 
   static func item(
     for query: String, rates: ExchangeRates.Table? = nil, home: String = ExchangeRates.home,
-    english: Bool = InterfaceLanguage.isEnglish
+    english: Bool = InterfaceLanguage.isEnglish, now: Date = .now, zone: TimeZone = .current
   ) -> LauncherItem? {
-    guard let result = result(for: query, rates: rates, home: home, english: english) else {
-      return nil
-    }
+    guard
+      let result = result(
+        for: query, rates: rates, home: home, english: english, now: now, zone: zone)
+    else { return nil }
     return LauncherItem(
       kind: .calculation, target: query, title: result.display,
       subtitle: result.note ?? "", payload: result.payload,
-      completion: result.payload)
+      completion: result.writesBack ? result.payload : nil)
   }
 
-  /// 单位换算 → 进制 → 汇率（没有汇率表时 nil）→ 算式，都不是就 nil。english：结果里的市制单位、天、周写英文
-  /// （输入中英都认）
+  /// 单位换算 → 进制 → 汇率（没有汇率表时 nil）→ 算式 → 时区和日期，都不是就 nil。english：结果里的市制单位、天、周、
+  /// 城市名写英文（输入中英都认）；now、zone 给时区和日期用（单测、截图自检固定）
   static func result(
     for query: String, rates: ExchangeRates.Table? = nil, home: String = ExchangeRates.home,
-    english: Bool = InterfaceLanguage.isEnglish
+    english: Bool = InterfaceLanguage.isEnglish, now: Date = .now, zone: TimeZone = .current
   ) -> Result? {
     if let result = convert(query, english: english) ?? convertRadix(query) { return result }
     if let request = ExchangeRates.request(for: query) {
       return rates.flatMap { ExchangeRates.result(request, table: $0, home: home) }
     }
-    guard looksLikeMath(query), let value = evaluate(query) else { return nil }
+    guard looksLikeMath(query), let value = evaluate(query) else {
+      return TimeQuery.result(for: query, now: now, zone: zone, english: english)
+    }
     var result = number(value)
     if hasRadixLiteral(query) { result.copies += radixCopies(value, except: 10) }
     return result

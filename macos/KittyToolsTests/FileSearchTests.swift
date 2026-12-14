@@ -232,7 +232,8 @@ struct FileSearchTests {
     // 文件搜索里执行的是整句匹配到的 App（不是文件）：照旧清空
     model.query = "find my"
     model.showFiles(hits, for: try #require(model.fileRequest))
-    model.lastRun = try #require(model.results.first { $0.kind == .app })
+    let app = try #require(model.results.first { $0.kind == .app })
+    model.lastRun = app
     model.executed = true
     model.didHide(now: start)
     model.prepareForShow(now: start.addingTimeInterval(1))

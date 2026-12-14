@@ -1,12 +1,13 @@
 // 设置 › 通用（2026-11-18 设置改版 S2：外面只留常用的，成组的推进子页，零散的收进「高级…」）。外面四组：
 // ① 功能 ›（各功能的开关，FeaturesPage；Shell/Feature.swift）、插件 ›（侧栏的「插件」那一页）、菜单栏 ›（菜单栏图标和主界面怎么排，
 // MenuBarPage；2026-11-28 issue #60，菜单栏图标的两项从「高级…」挪过去）；
-// ② 语言（跟随系统 / 简体中文 / English，重新打开后生效；Shell/InterfaceLanguage.swift）、外观（三张缩略图）、强调色、登录时自动打开；
+// ② 语言（跟随系统 / 简体中文 / English，重新打开后生效；Shell/InterfaceLanguage.swift）、外观（三张缩略图）、强调色、登录时自动打开、
+// 在程序坞显示图标（只在 26 上；2026-12-10 从「高级…」挪来，有人问过）；
 // 「提示」：屏幕顶上冒出来的提示停多久、全屏时藏起来、截图录屏时不显示（产品体检 D4，2026-11-27 从刘海岛页的「高级…」挪来：
-// 提示是全 App 的，不随刘海岛插件，偏好键照旧是 island… 那三个）；
+// 提示是全 App 的，不随刘海岛插件，偏好键照旧是 island… 那三个），和「其他 App 发来的提示 ›」（issue #78，ExternalNoticesPage）；
 // ③ 权限 ›（辅助功能、屏幕录制、麦克风、15.4 起的剪贴板访问，同一种 PermissionRow；缺授权时这一组挪到最上面、行尾橙字）、
 // 同步 ›（SyncSection 原样搬进子页，行尾写上次同步）、备份与导出导入 ›（TransferSection 原样搬进子页）。
-// 「高级…」：呼出面板时挤压弹开、程序坞图标（只在 26 上）、数据目录。
+// 「高级…」：呼出面板时挤压弹开、触控板触感、数据目录。
 // 页头画在自己的 NavigationStack 里，推进子页时一起换掉。
 
 import AVFoundation
@@ -26,12 +27,16 @@ struct GeneralTab: View {
   /// 「备份与导出导入 ›」行尾：每天自动备份开没开、这台 Mac 上那份没备成的原因（不注册默认值，初值 true 同 SettingsBackup.isEnabled）
   @AppStorage(Prefs.settingsBackupEnabled) private var backsUp = true
   @AppStorage(Prefs.settingsBackupProblem) private var backupProblem: String?
+  /// 「其他 App 发来的提示 ›」行尾（这台 Mac 自己的两个键，不注册默认值）
+  @AppStorage(Prefs.externalNotices) private var externalNotices = false
+  @AppStorage(Prefs.externalSources) private var externalSources: Data?
   /// 最近一份自动备份是什么时候写的（出现、设置窗重新当 key 时重读）
   @State private var latestBackup: Date?
   @AppStorage(Prefs.dockIconOnTahoe) private var dockIconOnTahoe = true
   /// 「菜单栏 ›」行尾：主界面藏了几格
   @AppStorage(Prefs.homeHidden) private var homeHidden = ""
   @AppStorage(Prefs.panelSqueezeEntrance) private var squeezeEntrance = false
+  @AppStorage(Prefs.haptics) private var haptics = true
   // 「提示」那一组
   @AppStorage(Prefs.islandNoticeLength) private var noticeLength = Island.DwellLength.standard
     .rawValue
@@ -68,25 +73,28 @@ struct GeneralTab: View {
     }
     .navigationTitle(SettingsPage.general.title)
     .navigationDestination(for: String.self) { route in
-      if route == FeaturesPage.route {
-        FeaturesPage()
-      } else {
-        switch SettingsSubpage(route: route) {
-        case .generalPermissions?: GeneralPermissionsPage()
-        case .generalSync?:
-          if let sync {
-            GeneralSyncPage(syncer: sync)
-          } else {
-            // 便签这次用不了（同步也跟着用不了）时搜到「同步」：给一页说明，别推进一页空白
-            SubpageForm(subpage: .generalSync, status: "关") {
-              Section { Text("这次运行里便签用不了，同步也用不了") }
+      Group {
+        if route == FeaturesPage.route {
+          FeaturesPage()
+        } else {
+          switch SettingsSubpage(route: route) {
+          case .generalPermissions?: GeneralPermissionsPage()
+          case .generalSync?:
+            if let sync {
+              GeneralSyncPage(syncer: sync)
+            } else {
+              // 便签这次用不了（同步也跟着用不了）时搜到「同步」：给一页说明，别推进一页空白
+              SubpageForm(subpage: .generalSync, status: "关") {
+                Section { Text("这次运行里便签用不了，同步也用不了") }
+              }
             }
+          case .generalBackup?: transfer.map { GeneralBackupPage(transfer: $0) }
+          case .generalMenuBar?: MenuBarPage(library: scripts)
+          case .generalExternal?: ExternalNoticesPage()
+          default: EmptyView()
           }
-        case .generalBackup?: transfer.map { GeneralBackupPage(transfer: $0) }
-        case .generalMenuBar?: MenuBarPage(library: scripts)
-        default: EmptyView()
         }
-      }
+      }.pushesIn()
     }
     .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
       let now = Feature.enabled
@@ -135,13 +143,13 @@ struct GeneralTab: View {
     }
   }
 
-  /// 外面四组：功能和插件；语言、外观、强调色、登录时打开；提示；权限、同步、备份三行推进行（缺授权时这一组挪到最上面）
+  /// 外面四组：功能和插件；语言、外观、强调色、登录时打开、程序坞图标；提示；权限、同步、备份三行推进行（缺授权时这一组挪到最上面）
   private var form: some View {
     Form {
       if missing > 0 { Section { subpageRows } }
       Section {
         SettingsPushRow(
-          title: "功能",
+          title: "功能", symbol: "square.grid.2x2.fill", color: Style.Family.general,
           detail: "\(FeaturesPage.summary(on: enabled, available: Feature.listed))",
           // 新功能标记：0.8.0 加的（WhatsNew），拨过其中一个开关、换页之后才没
           isNew: navigation.map { WhatsNew.marks(section: "功能", of: .general, in: $0.fresh) }
@@ -152,7 +160,7 @@ struct GeneralTab: View {
         .settingsAnchor(.generalFeatures)
         // 插件页改版 D1：插件挪进侧栏的「插件」那一页（原名「全部插件」），这里一行带过去
         SettingsPushRow(
-          title: "插件",
+          title: "插件", symbol: SettingsPage.plugins.symbol, color: SettingsPage.plugins.color,
           detail: pluginsDetail,
           isNew: navigation.map { WhatsNew.marks(section: "插件", of: .general, in: $0.fresh) }
             ?? false
@@ -161,7 +169,7 @@ struct GeneralTab: View {
         }
         .settingsAnchor(.generalPlugins)
         SettingsPushRow(
-          title: SettingsSubpage.generalMenuBar.title, isNew: isNew(.generalMenuBar),
+          subpage: .generalMenuBar, isNew: isNew(.generalMenuBar),
           value: MenuBarPage.value(hidden: homeHidden)
         ) {
           navigation?.path = [SettingsSubpage.generalMenuBar.route]
@@ -205,6 +213,7 @@ struct GeneralTab: View {
               .foregroundStyle(.secondary)
           }
         }
+        dockIconRow
       } footer: {
         // 开关置灰的原因放页脚：写成开关的副标题会跟着一起变淡
         if !LaunchAtLogin.isInstalled {
@@ -243,6 +252,13 @@ struct GeneralTab: View {
       .settingsAnchor(.generalHidesInFullScreen)
       Toggle("截图、录屏时藏起来", isOn: $hidesFromCapture)
         .settingsAnchor(.generalHidesFromCapture)
+      // 其他 App 发来的提示（issue #78）：推进一页，开关和来源名单在里面
+      SettingsPushRow(
+        subpage: .generalExternal, isNew: isNew(.generalExternal),
+        value: ExternalNoticesPage.value(isOn: externalNotices, sourcesData: externalSources)
+      ) {
+        navigation?.path = [SettingsSubpage.generalExternal.route]
+      }
     } header: {
       Text(Self.noticesLabel)
     }
@@ -251,7 +267,7 @@ struct GeneralTab: View {
   /// 权限、同步、备份与导出导入三行推进行（设置改版 S2）：行尾写现在的状态
   @ViewBuilder private var subpageRows: some View {
     SettingsPushRow(
-      title: SettingsSubpage.generalPermissions.title,
+      subpage: .generalPermissions,
       isNew: isNew(.generalPermissions),
       value: Self.permissionsValue(missing: missing), valueIsProblem: missing > 0
     ) {
@@ -260,7 +276,7 @@ struct GeneralTab: View {
     if let sync {
       let value = Self.syncValue(status: sync.status, lastSync: sync.lastSync)
       SettingsPushRow(
-        title: SettingsSubpage.generalSync.title,
+        subpage: .generalSync,
         isNew: isNew(.generalSync)
           || navigation.map { WhatsNew.marks(section: "同步", of: .general, in: $0.fresh) } ?? false,
         value: value.text, valueIsProblem: value.isProblem
@@ -272,7 +288,7 @@ struct GeneralTab: View {
       let value = Self.backupValue(
         isOn: backsUp, failed: backupProblem != nil, latest: latestBackup)
       SettingsPushRow(
-        title: SettingsSubpage.generalBackup.title, isNew: isNew(.generalBackup),
+        subpage: .generalBackup, isNew: isNew(.generalBackup),
         value: value.text, valueIsProblem: value.isProblem
       ) {
         navigation?.path = [SettingsSubpage.generalBackup.route]
@@ -290,7 +306,22 @@ struct GeneralTab: View {
     navigation.map { SettingsItem.subpageIsNew(subpage, fresh: $0.fresh) } ?? false
   }
 
-  /// 「高级…」表单：动效、程序坞的图标、数据目录（菜单栏图标挪进了「菜单栏 ›」）
+  /// 在程序坞显示图标，只在 macOS 26 上有（PR #1）：别的系统没有关掉设置后面板接不到键盘的问题。
+  /// 原来在「高级…」里，2026-12-10 有人在 26.6.2 上问「关闭设置窗口，dock 的图标不消失」，照 mac-native §1 ④ 挪到外面
+  @ViewBuilder private var dockIconRow: some View {
+    if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26 {
+      SettingRow(
+        title: "在程序坞显示图标", subtitle: "一直留着，关掉后面板可能接不到键盘",
+        info: "这一版系统上，收起程序坞图标会让之后弹出的面板接不到键盘（启动台、启动器不能直接打字），所以默认一直留着，关上设置窗口也不收。关掉后，设置窗口关上时图标跟着收起。"
+      ) {
+        Toggle("在程序坞显示图标", isOn: $dockIconOnTahoe)
+          .toggleStyle(.switch)
+      }
+      .settingsAnchor(.generalDockIcon)
+    }
+  }
+
+  /// 「高级…」表单：动效、数据目录（菜单栏图标挪进了「菜单栏 ›」，程序坞的图标挪到了外面）
   @ViewBuilder private var advanced: some View {
     Section {
       PreviewStage(still: .squeeze)
@@ -303,21 +334,16 @@ struct GeneralTab: View {
       }
       .previews(.squeeze)
       .settingsAnchor(.generalSqueeze)
+      SettingRow(
+        title: "触控板触感",
+        info: "截图框选时吸到窗口边、屏幕边，触控板轻轻一下。刘海岛的触感在刘海岛那一页另外开关。"
+      ) {
+        Toggle("触控板触感", isOn: $haptics)
+          .toggleStyle(.switch)
+      }
+      .settingsAnchor(.generalHaptics)
     }
     .environment(previewFocus)
-    // 只在 macOS 26 上有（PR #1）：别的系统没有关掉设置后面板接不到键盘的问题
-    if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26 {
-      Section {
-        SettingRow(
-          title: "在程序坞显示图标", subtitle: "关掉后面板可能接不到键盘",
-          info: "这一版系统上，收起程序坞图标会让之后弹出的面板接不到键盘（启动台、启动器不能直接打字），所以默认一直留着。关掉后，设置窗口关上时图标跟着收起。"
-        ) {
-          Toggle("在程序坞显示图标", isOn: $dockIconOnTahoe)
-            .toggleStyle(.switch)
-        }
-        .settingsAnchor(.generalDockIcon)
-      }
-    }
     Section {
       // 设置在系统的偏好设置里、日志在系统日志里，都不在这个目录：说明里不提（2026-10-29 照 Windows 的「数据目录」加）
       LabeledContent {
@@ -809,38 +835,51 @@ enum AppAppearance: String, CaseIterable, Identifiable {
   }
 }
 
-/// 一个功能的开关（Feature）：通用 › 功能一节里的一行（家族色块 + 名字 + 说明），和每个功能页第一节的「启用剪贴板」
-/// （`inPage`，不带色块：页头已经有）。两处绑同一个偏好、互相跟着变；运行中的东西由 AppDelegate 看着偏好跟上
+/// 一个功能的开关（Feature）：通用 › 功能一节里的一行（家族色块 + 名字 + 说明）。和功能页页头右边的 FeatureSwitch
+/// 绑同一个偏好、互相跟着变；运行中的东西由 AppDelegate 看着偏好跟上
 struct FeatureToggle: View {
   let feature: Feature
-  var inPage = false
   @AppStorage private var isOn: Bool
 
-  init(feature: Feature, inPage: Bool = false) {
+  init(feature: Feature) {
     self.feature = feature
-    self.inPage = inPage
     _isOn = AppStorage(wrappedValue: feature.defaultOn, feature.prefsKey)
   }
 
   var body: some View {
     Toggle(isOn: $isOn) {
-      if inPage {
-        Text("启用\(feature.title)")
-        Text(feature.blurb)
-      } else {
-        // 自己排的行：说明同快捷键页的行，11 pt secondary（mac-whisker-settings「设置页的说明文字」）
-        HStack(spacing: 10) {
-          KindTile(symbol: feature.page.symbol, color: feature.page.color, size: 20)
-            .accessibilityHidden(true)
-          VStack(alignment: .leading, spacing: 2) {
-            Text(feature.title)
-            Text(feature.blurb).font(.subheadline).foregroundStyle(.secondary)
-          }
+      // 自己排的行：说明同快捷键页的行，11 pt secondary（mac-whisker-settings「设置页的说明文字」）
+      HStack(spacing: 10) {
+        KindTile(symbol: feature.page.symbol, color: feature.page.color, size: 20)
+          .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(feature.title)
+          Text(feature.blurb).font(.subheadline).foregroundStyle(.secondary)
         }
       }
     }
     // 通用页「功能」那一节新加的（WhatsNew 的 features）：拨过其中一个开关才算看过，光点进页面不算（2026-11-06）
-    .onChange(of: isOn) { if !inPage { WhatsNew.touch(section: "功能", of: .general) } }
+    .onChange(of: isOn) { WhatsNew.touch(section: "功能", of: .general) }
+  }
+}
+
+/// 功能页页头右边的总开关（2026-12-09 设置焕新 A3，原来是每页第一行的「启用 X」）：只有开关，名字和说明就是页头本身；
+/// 读屏读「启用 X」
+struct FeatureSwitch: View {
+  let feature: Feature
+  @AppStorage private var isOn: Bool
+
+  init(feature: Feature) {
+    self.feature = feature
+    _isOn = AppStorage(wrappedValue: feature.defaultOn, feature.prefsKey)
+  }
+
+  var body: some View {
+    Toggle("启用\(feature.title)", isOn: $isOn)
+      .toggleStyle(.switch)
+      // 和分组表单里各行的开关一样大（表单外面的开关默认大一号）
+      .controlSize(.small)
+      .labelsHidden()
   }
 }
 

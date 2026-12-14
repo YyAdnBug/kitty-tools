@@ -22,9 +22,11 @@
 
 import AppKit
 import Carbon.HIToolbox
+import Observation
 import Synchronization
 
-@MainActor final class FinderKeys: NSObject {
+/// 可观察的只有 gaveUp（hasFailed）：设置页开着时拦截建不起来也当场说（第七轮体检 U11）
+@MainActor @Observable final class FinderKeys: NSObject {
   /// 认得的两个键
   nonisolated enum Key: Sendable { case cut, paste }
 
@@ -53,8 +55,13 @@ import Synchronization
   nonisolated private final class Shared: Sendable {
     let finder = Atomic<Int32>(0)
     let act: @Sendable (Key) -> Void
+    /// 拦截没建起来、端口自己失效了（不是 stop 停的）：第几条线程（投回主线程记成 gaveUp）
+    let ended: @Sendable (Int) -> Void
 
-    init(act: @escaping @Sendable (Key) -> Void) { self.act = act }
+    init(act: @escaping @Sendable (Key) -> Void, ended: @escaping @Sendable (Int) -> Void) {
+      self.act = act
+      self.ended = ended
+    }
   }
 
   /// 只在拦截线程上用的：拦截的端口（被系统停掉时要拿它重新打开）、按下时吞了的键（它的连发也吞）
@@ -71,10 +78,12 @@ import Synchronization
     weak var keys: FinderKeys?
   }
 
-  private let defaults: UserDefaults
-  private weak var island: Island?
-  nonisolated private let shared: Shared
-  private var thread: Thread?
+  @ObservationIgnored private let defaults: UserDefaults
+  @ObservationIgnored private weak var island: Island?
+  @ObservationIgnored nonisolated private let shared: Shared
+  @ObservationIgnored private var thread: Thread?
+  /// 起过第几条线程：没建起来的回调晚到时（这期间已经重建过）认得出不是现在这条
+  @ObservationIgnored private var generation = 0
   /// 授权有、拦截却没建起来过：不每次偏好变化都重试（回到前台、醒来时再试）
   private var gaveUp = false
 
@@ -82,7 +91,9 @@ import Synchronization
     self.defaults = defaults
     self.island = island
     let relay = Relay()
-    shared = Shared { key in Task { @MainActor in relay.keys?.act(key) } }
+    shared = Shared(
+      act: { key in Task { @MainActor in relay.keys?.act(key) } },
+      ended: { ended in Task { @MainActor in relay.keys?.tapEnded(ended) } })
     super.init()
     relay.keys = self
     // 「辅助功能」授权可能刚变、拦截可能在睡着时被系统停了而通知没到：回到前台、醒来时整条重建
@@ -100,9 +111,16 @@ import Synchronization
   }
 
   @objc private func refresh() {
-    gaveUp = false
+    if gaveUp { gaveUp = false }
     stop()
     apply()
+  }
+
+  /// 拦截线程自己退了（没建起来、端口失效）：记下，设置页当场说一句（U11；原来要等下一次 apply 才看出来）
+  private func tapEnded(_ ended: Int) {
+    guard ended == generation, thread != nil else { return }
+    thread = nil
+    gaveUp = true
   }
 
   @objc private func appActivated(_ note: Notification) {
@@ -130,7 +148,7 @@ import Synchronization
       defaults.object(forKey: Feature.finderMenu.prefsKey) as? Bool
       ?? Feature.finderMenu.defaultOn
     let on = added && defaults.bool(forKey: Prefs.finderMenuKeys)
-    if !on { gaveUp = false }
+    if !on, gaveUp { gaveUp = false }
     let wanted = on && !gaveUp && Permissions.isAccessibilityTrusted
     if wanted, thread == nil {
       let finder = NSRunningApplication.runningApplications(withBundleIdentifier: Self.finderID)
@@ -150,6 +168,8 @@ import Synchronization
 
   private func start() {
     let shared = shared
+    generation += 1
+    let current = generation
     let thread = Thread {
       let box = Box(shared: shared)
       guard
@@ -162,7 +182,7 @@ import Synchronization
             let swallow = autoreleasepool { FinderKeys.handle(box, type, event) }
             return swallow ? nil : Unmanaged.passUnretained(event)
           }, userInfo: Unmanaged.passUnretained(box).toOpaque())
-      else { return }
+      else { return shared.ended(current) }
       box.port = port
       CFRunLoopAddSource(
         CFRunLoopGetCurrent(), CFMachPortCreateRunLoopSource(nil, port, 0), .commonModes)
@@ -174,6 +194,7 @@ import Synchronization
       CGEvent.tapEnable(tap: port, enable: false)
       CFMachPortInvalidate(port)
       withExtendedLifetime(box) {}
+      if !Thread.current.isCancelled { shared.ended(current) }
     }
     thread.name = "kitty.finder-keys"
     thread.qualityOfService = .userInteractive
@@ -226,6 +247,7 @@ import Synchronization
   /// 按一下键（带记号，拦截认出来放行）：发到会话层，和真的按键一样送到 key 窗口——就是刚才按键的访达
   private static func press(_ key: Int, flags: CGEventFlags) {
     let source = CGEventSource(stateID: .combinedSessionState)
+    OwnKeys.sent()
     for keyDown in [true, false] {
       guard
         let event = CGEvent(

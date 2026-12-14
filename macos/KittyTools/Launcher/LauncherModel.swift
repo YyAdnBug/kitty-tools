@@ -1,6 +1,6 @@
 // 启动器状态与操作：查询 → 结果。空查询先列「收藏」（⌘D 加，按加入顺序、⌥⌘↑↓ 调），再用「常用」（全局使用分）补足到
 // 8 行（体检 A22 D13；设置 › 启动器可以不列常用，issue #2）。结果顺序：这个查询选过的本地结果（第四轮体检 E8）、直达网址 / 路径、计算结果（含单位换算、
-// 进制，体检 D11；汇率换算 2026-11-04，汇率表要联网取，取到了只换那一行）、关键词搜索，然后 App 目录
+// 进制，体检 D11；汇率换算 2026-11-04，汇率表要联网取，取到了只换那一行；时区和日期，第七轮体检 N3）、关键词搜索，然后 App 目录
 // （含系统设置面板，体检 D9）+ 内置动作 + 快捷链接 / 搜索提示 + 书签 + 用过的网址 / 文件按匹配分排序（同分系统命令最后，
 // 体检 B36），再是浏览历史（各家开了「也搜浏览历史」才有，排在书签后、不和书签 / 用过的重复，最多 5 行，体检 D8），网页搜索兜底；
 // 「cb 关键词」只有一行，↩ 收起启动器、呼出剪贴板面板并把关键词填进它的搜索框（N9；单输 cb 时它排第一、后面照常接本地结果）；
@@ -39,7 +39,7 @@ import UniformTypeIdentifiers
 @Observable final class LauncherModel {
   var query = "" {
     didSet {
-      typedAt = (ProcessInfo.processInfo.systemUptime, typedAt.last)
+      typedAt = ProcessInfo.processInfo.systemUptime
       forgotten = nil  // 打字就不能再撤销移除
       // 打了字就不是「回到原来的搜索」了：新结果照常换上、选中照常从第一行起
       lastRun = nil
@@ -50,20 +50,20 @@ import UniformTypeIdentifiers
       search()
     }
   }
-  /// 最近两次改 query 的时刻（开机以来的秒数）
-  @ObservationIgnored private var typedAt: (last: TimeInterval, previous: TimeInterval) = (0, 0)
-  /// 两下之间不到这么久算连着打字
+  /// 上一次改 query 的时刻（开机以来的秒数）
+  @ObservationIgnored private var typedAt: TimeInterval = 0
+  /// 离上一个字不到这么久算刚打过字
   static let typingGap: TimeInterval = 0.2
-  /// 正在连着打字（这一下离上一下、离现在都不到 typingGap）：面板高度直接到位、不做动画（Whisker §1「每次按键后的结果刷新
-  /// 0 ms」；2026-11-23 美化与提速 P4 量的：连着打字时每个字都起一段窗口帧动画，动画的每一帧 SwiftUI 都重排一遍）。
-  /// 停下来之后的改动（后到的菜单项、外网地址、汇率）和停了一会儿再打的第一个字照常动画
+  /// 刚打过字（query 这一下改了还不到 typingGap）：面板高度直接到位、不做动画（Whisker §1「每次按键后的结果刷新 0 ms」；
+  /// 2026-11-23 美化与提速 P4 量的：每个字都起一段窗口帧动画的话，动画的每一帧 SwiftUI 都把整块面板按新的高重排一遍，
+  /// 后面打的字要等它）。原来只有连着打（两下之间也不到 typingGap）才直接到位，停一下再打的第一个字、慢慢打（用输入法上字）的
+  /// 每个字照样带动画：2026-12-11 用户说 0.11.0 打字卡，屏外量每字隔 0.35 s 时之后那段主线程合计忙 66 ms、最长一下 15 ms；
+  /// 改成同剪贴板面板，第一个字也直接到位。停下来以后后到的结果（菜单项、外网地址、汇率）照常动画
   var isTyping: Bool { Self.isTyping(typedAt, now: ProcessInfo.processInfo.systemUptime) }
 
   /// isTyping 的纯函数（单测）
-  static func isTyping(_ typed: (last: TimeInterval, previous: TimeInterval), now: TimeInterval)
-    -> Bool
-  {
-    typed.last - typed.previous < typingGap && now - typed.last < typingGap
+  static func isTyping(_ typedAt: TimeInterval, now: TimeInterval) -> Bool {
+    now - typedAt < typingGap
   }
   var results: [LauncherItem] = [] {
     // 结果换了（打字、重查、删掉一行）：看不见的勾去掉（多选，拍板 3A；同剪贴板「操作对象只算看得见的」）
@@ -276,6 +276,8 @@ import UniformTypeIdentifiers
   @ObservationIgnored var openNewReminder: (Reminder) -> Void = { _ in }
   /// 「添加…插件」（2026-11-12 拍板 A4）：打开 设置 › 全部插件 里它的介绍页（2026-11-17 插件页改版 G1；原来是 设置 › 通用 › 功能 那张卡）（AppDelegate 给）
   @ObservationIgnored var offerPlugin: (Feature) -> Void = { _ in }
+  /// 设置项那一行（2026-12-08 可发现性 S3）：打开设置、落到那一行描一圈（AppDelegate.showSettings(_:)）
+  @ObservationIgnored var openSetting: (SettingsItem) -> Void = { _ in }
   /// 「awake …」（保持唤醒插件 B2）：手动开着时还剩多久（没开 nil）、开一段（结束时刻，nil = 无限期；行上的说法）、停掉
   @ObservationIgnored var keepAwakeStatus: () -> String? = { nil }
   @ObservationIgnored var keepAwakeBegin: (Date?, String) -> Void = { _, _ in }
@@ -289,6 +291,10 @@ import UniformTypeIdentifiers
   }
   /// 菜单项的 ↩（启动器已收起）：切回那个 App、按位置找回去按它（AppDelegate 接 AppShortcuts.press）
   @ObservationIgnored var pressMenu: (MenuSearch.Entry) -> Void = { _ in }
+  /// 菜单栏图标和它们菜单里记下来的项里对上 query 的（菜单栏收纳 D9，AppDelegate 接 MenuBarTidy.searchRows；插件没添加时不调）
+  @ObservationIgnored var menuBarMatches: (String) -> [LauncherItem] = { _ in [] }
+  /// 那一行的 ↩（启动器已收起）：打开那个图标的菜单、要按的项按下去（MenuBarTidy.open(target:)）
+  @ObservationIgnored var openMenuBar: (String) -> Void = { _ in }
   /// 这次呼出时的前台 App（prepareForShow 记下，收起时清掉）
   @ObservationIgnored var menuTarget: NSRunningApplication?
   /// 读到的菜单（哪个 App、什么时候读的、建好的行；收起后留着，staleAfter 以内再呼出同一个 App 不重读）和正在读的那一次
@@ -525,6 +531,8 @@ import UniformTypeIdentifiers
   }
   /// 手上的那份（正式运行时启动就从偏好读，取到新的写回去；单测、截图自检里不读不写偏好）
   @ObservationIgnored var rates: ExchangeRates.Table?
+  /// 计算器里时区和日期（TimeQuery，第七轮体检 N3）用的现在和本机时区；截图自检换成固定的，图每次一样
+  @ObservationIgnored var clock: () -> (now: Date, zone: TimeZone) = { (.now, .current) }
   @ObservationIgnored var ratesTask: Task<Void, Never>?
   /// 上一次取没取到（占位行写「没取到」；再打字、再呼出时重取）
   @ObservationIgnored var ratesFailed = false

@@ -32,17 +32,26 @@ import Foundation
     Prefs.launchpadFrequentRow,
     Prefs.screenRecordMicrophone, Prefs.audioRecordSource, Prefs.screenRecordShowsKeys,
     Prefs.notesDeckDisplay,
+    // 刘海岛显示在哪块屏跟着这台 Mac 接的显示器（2026-12-08 拍板 A3）
+    Prefs.islandDisplay,
     // 平滑滚动：反不反向跟着这台 Mac 接的鼠标（另一台可能只有触控板；添没添加见 Feature.syncsAddition）
     Prefs.smoothScrollReverseVertical, Prefs.smoothScrollReverseHorizontal,
     Prefs.statusItemVisible,
     Prefs.clipboardHideOnUnfocus, Prefs.floatingPinned,
-    // 保持唤醒的定时跟着这台 Mac（拍板 B4）
-    Prefs.keepAwakeSchedule,
+    // 保持唤醒的定时跟着这台 Mac（拍板 B4）；「这些 App 开着时」同样（第七轮体检 N7：装了哪些 App 每台不同）
+    Prefs.keepAwakeSchedule, Prefs.keepAwakeApps,
+    // 菜单栏收纳的名单跟着这台装的 App 和屏幕（拍板 D15：跨 Mac 同步默认关）。要做成能勾得另走一类、一个 App 一条
+    // （整串 JSON 按后改的赢会抹掉另一台没装的 App 的设置；在用哪套配置档跟着这台的屏幕，不能同步）：2026-12-10 第 6 批评审后没做
+    Prefs.menuBarTidySections, Prefs.menuBarTidyGroups, Prefs.menuBarTidyConditions,
+    Prefs.menuBarTidyProfiles, Prefs.menuBarTidyProfile, Prefs.menuBarTidySensitive,
+    Prefs.menuBarTidyAlwaysHidden,
     // 另走一类（StatusPresetSync）
     Prefs.statusScreenPresets,
     // 另走一类（ReminderSync）
     Prefs.reminders,
   ])
+  // 鼠标按键（issue #92）跟着这台 Mac：要这台的辅助功能授权、各台接的鼠标不一样
+  .union([Prefs.mouseButtonBindings])
   // 触控板手势四条边做什么跟着这台 Mac：要这台的辅助功能授权、跟这台有没有触控板有关（同 smoothScroll 的反向；每步多远、触感、
   // 细调照常同步，绑的手势照常同步）
   .union(FingerGesture.Edge.allCases.map(\.effectKey))

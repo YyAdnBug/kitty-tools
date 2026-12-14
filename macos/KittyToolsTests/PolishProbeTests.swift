@@ -16,6 +16,7 @@ import Testing
 // 场景：启动器（呼出、打字、↓）、剪贴板（5000 / 300 条：呼出、↑↓、只换透镜不滚动的 ↓↑、滚动、打字搜）、翻译浮窗（出结果、三张卡流式出字）、
 // 设置窗（每页第一次 / 第二次打开）。偏好用临时域，库在内存里，图片在临时目录。
 // 要看主线程忙在哪：另加 TEST_RUNNER_KITTY_POLISH_LOOP=clip-down / clip-swap / clip-search / clip-narrow / clip-scroll / launcher-type / settings /
+// settings-pair（两页来回切，默认通用 ↔ 快捷键，TEST_RUNNER_KITTY_POLISH_PAIR=clipboard,keyRemapping 换成别的两页）/
 // translate-wait（三张卡等结果）/ translate-stream（经协调器的流一轮接一轮），
 // 只把那一件来回做 10 秒，pid 写在 <目录>/pid，这时 `sample <pid> 7`。
 // 只量其中几块：TEST_RUNNER_KITTY_POLISH_ONLY=launcher,clip,translate,settings,files（逗号隔开）。files = 启动器文件搜索真查本机
@@ -168,6 +169,9 @@ struct PolishProbeTests {
     }
   }
 }
+
+/// 数通知来了几次（通知的闭包要 Sendable，捕获不了局部变量）
+@MainActor private final class Tally { var count = 0 }
 
 /// 跑环每一轮忙了多久（醒来 → 要睡）
 @MainActor private final class LoopMeter {
@@ -609,6 +613,29 @@ struct PolishProbeTests {
           + "之后 0.12 s 合计忙 \(Self.stats(busy))；改高度 \(resizes.all) 次（带动画 \(resizes.animated) 次）"
       )
     }
+    // 慢打（2026-12-11 用户说 0.11.0 启动器打字卡）：上面每个字只隔 0.12 s，算连着打字、改高度不带动画；慢一点打、用输入法
+    // 上字时每个字都起一段改高度的动画，动画的每一帧窗口变一次、SwiftUI 重排一遍。逐字打「safari」再逐字删光，每个字隔 0.35 s，
+    // 记这 0.35 s 里主线程合计忙多久、最长一下、窗口帧变了几次
+    settle(panel, after: 0.4) { model.query = "" }
+    let frames = Tally()
+    let counter = NotificationCenter.default.addObserver(
+      forName: NSWindow.didResizeNotification, object: panel, queue: nil
+    ) { _ in MainActor.assumeIsolated { frames.count += 1 } }
+    var slow = (busy: [Double](), longest: [Double](), frames: [Double]())
+    resizes = (0, 0)
+    for typed in [
+      "s", "sa", "saf", "safa", "safar", "safari", "safar", "safa", "saf", "sa", "s", "",
+    ] {
+      frames.count = 0
+      let value = settle(panel, after: 0.35) { model.query = typed }
+      slow.busy.append(value.busy)
+      slow.longest.append(value.longest)
+      slow.frames.append(Double(frames.count))
+    }
+    NotificationCenter.default.removeObserver(counter)
+    Self.log(
+      "慢打（「safari」逐字打再删光，每字隔 0.35 s）：之后 0.35 s 合计忙 \(Self.stats(slow.busy))；最长一下 \(Self.stats(slow.longest))；"
+        + "每个字窗口帧变 \(Self.list(slow.frames)) 次；改高度 \(resizes.all) 次（带动画 \(resizes.animated) 次）")
     // ↓ 连按
     settle(panel, after: 0.2) { model.query = "s" }
     var moves: [Double] = []
@@ -1215,6 +1242,7 @@ struct PolishProbeTests {
       case .appShortcuts: AnyView(AppShortcutsTab(trusted: false))
       case .keyRemapping: AnyView(EmptyView())
       case .transcribe: AnyView(EmptyView())
+      case .menuBarTidy: AnyView(EmptyView())
       case .trackpadGestures: AnyView(TrackpadGesturesTab(fixed: .init()))
       case .translate:
         AnyView(TranslateTab(services: services, history: history, speaker: speaker))
@@ -1251,11 +1279,13 @@ struct PolishProbeTests {
     {
       return
     }
-    // settings-pair：通用 ↔ 快捷键来回切
+    // settings-pair：通用 ↔ 快捷键来回切（另加 TEST_RUNNER_KITTY_POLISH_PAIR 换成别的两页，见文件头）
+    let pair = (ProcessInfo.processInfo.environment["KITTY_POLISH_PAIR"] ?? "general,hotkeys")
+      .split(separator: ",").compactMap { SettingsPage(rawValue: String($0)) }
     if looping(
       "settings-pair",
       { index in
-        if index % 12 == 0 { navigation.page = index / 12 % 2 == 0 ? .general : .hotkeys }
+        if index % 12 == 0 { navigation.page = pair[index / 12 % pair.count] }
       })
     {
       return

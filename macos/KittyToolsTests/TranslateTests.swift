@@ -3,7 +3,7 @@
 // 等待卡的循环动效只动图层的变换（第二轮体检第 1 批）、生成中光标的位置（第 1b 批）、历史行的时间补零（第 1c 批）；
 // 体检第 4 批：复制即译过滤、自动复制按来源、截断与思考的流约定、错误种类、划词没取到、输入翻译再打开、⌘D 收藏、
 // 历史 ⌘K 与分页、浮窗跟随鼠标、历史保留档位升级、朗读声线；
-// 结果卡片的 Markdown（块级，2026-10-29）；
+// 结果卡片的 Markdown（块级，2026-10-29）；划词取词什么时候不用 ⌘C 兜底（issue #81）；大模型参数被拒时怎么重发（2026-12-10）；
 // 以及按需启用的联网冒烟测试（TEST_RUNNER_KITTY_LIVE_TRANSLATE=1，用内置智谱 key 真翻一句）。
 
 import AVFoundation
@@ -12,6 +12,7 @@ import Carbon.HIToolbox
 import Foundation
 import Observation
 import SwiftUI
+import Synchronization
 import Testing
 
 @testable import KittyTools
@@ -250,6 +251,147 @@ struct AIServiceTests {
     #expect(AIService.tiers(openAI, .openai, "gpt-5").last?.isEmpty == true)  // 最后一档兜底
   }
 
+  /// 旧版模型网关不认我们多带的参数（2026-12-10 用户反馈，两句报错是原话）：思考参数被拒降一档（它报 500 也降），
+  /// max_tokens 被拒去掉它；每一次请求的请求体照走一遍，锁住带什么、不带什么
+  @Test func retriesWithoutRejectedParameters() throws {
+    let gateway = try #require(URL(string: "https://llm.example.com/v1/chat/completions"))
+    let tiers = AIService.tiers(gateway, .openai, "some-model")
+    let base: [String: Any] = ["model": "some-model", "stream": true, "max_tokens": 4096]
+    let reject = { (status: Int?, said: String) in
+      TranslateError(message: "请求失败", status: status, serverMessage: said)
+    }
+    /// 照服务端的几次回复走一遍，交回每次发出去的请求体；nil 回复 = 这一次成功
+    func walk(_ replies: [TranslateError?], canDrop: Bool = true) -> [[String: Any]] {
+      var attempt = AIService.Attempt()
+      var sent: [[String: Any]] = []
+      for reply in replies {
+        sent.append(
+          AIService.requestBody(
+            base, tier: tiers[attempt.tier], dropsMaxTokens: attempt.dropsMaxTokens))
+        guard let reply,
+          let next = AIService.retry(
+            after: reply, attempt, model: "some-model", tiers: tiers.count,
+            canDropMaxTokens: canDrop)
+        else { break }
+        attempt = next
+      }
+      return sent
+    }
+
+    // 报错 1：不认 reasoning_effort none，包成 500 → 第二次不带思考参数，max_tokens 照带
+    let effort = reject(
+      500,
+      "litellm.APIConnectionError: Invalid reasoning effort: none Traceback (most recent call last):"
+    )
+    let first = walk([effort, nil])
+    #expect(first.count == 2)
+    #expect(first[0]["reasoning_effort"] as? String == "none")
+    #expect(first[1]["reasoning_effort"] == nil && first[1]["max_tokens"] as? Int == 4096)
+
+    // 报错 2：推理模型只认 max_completion_tokens → 去掉 max_tokens；接着 none 也不认（GPT-5）就再降一档
+    let maxTokens = reject(
+      400,
+      "litellm.BadRequestError: OpenAIException - Unsupported parameter: 'max_tokens' is not "
+        + "supported with this model. Use 'max_completion_tokens' instead.")
+    let none = reject(400, "Unsupported value: 'reasoning_effort' does not support 'none'.")
+    let second = walk([maxTokens, none, nil])
+    #expect(second.count == 3)
+    #expect(second[1]["max_tokens"] == nil && second[1]["reasoning_effort"] as? String == "none")
+    #expect(second[2]["max_tokens"] == nil && second[2]["reasoning_effort"] == nil)
+    #expect(
+      second.allSatisfy { $0["model"] as? String == "some-model" && $0["stream"] as? Bool == true })
+    #expect(second.allSatisfy { $0["max_completion_tokens"] == nil })
+
+    // Anthropic 协议必填 max_tokens：不去掉，400 照常只降档
+    let kept = walk([maxTokens, nil], canDrop: false)
+    #expect(kept[1]["max_tokens"] as? Int == 4096 && kept[1]["reasoning_effort"] == nil)
+
+    // 不重发的：到了最后一档、密钥 / 额度 / 超时 / 网关过载、没提到参数的 500、只是模型名里带关键词、
+    // 自己的提示（「没有返回译文」里有「思考」）
+    let retry = { (error: TranslateError, attempt: AIService.Attempt) in
+      AIService.retry(
+        after: error, attempt, model: "Kimi-K2-Thinking", tiers: 2, canDropMaxTokens: true)
+    }
+    #expect(retry(effort, AIService.Attempt(tier: 1, dropsMaxTokens: true)) == nil)
+    for error in [
+      reject(401, "Invalid reasoning effort"), reject(429, "Rate limit for reasoning models"),
+      reject(503, "reasoning backend overloaded"), reject(500, "Internal server error"),
+      reject(500, "model kimi-k2-thinking is overloaded"), TranslateError.emptyResult,
+      TranslateError.truncated, TranslateError(message: "thinking 被关掉了", status: 500),
+    ] {
+      #expect(retry(error, AIService.Attempt()) == nil)
+    }
+    // 原来的规矩照旧：400 / 422 不看说明也降一档
+    #expect(retry(reject(422, ""), AIService.Attempt()) == AIService.Attempt(tier: 1))
+    // 模型名不带关键词时不动原话（名字只有一个字母也不会把「max_tokens」吃掉）
+    #expect(
+      AIService.retry(
+        after: maxTokens, AIService.Attempt(), model: "m", tiers: 2, canDropMaxTokens: true)
+        == AIService.Attempt(dropsMaxTokens: true))
+  }
+
+  /// 真的走一遍 chatStream（假网关 FakeGateway，不联网、不读钥匙串）：500「不认 none」→ 400「不认 max_tokens」→ 成功，
+  /// 第二次翻译直接从记住的带法开始，只发一次；正文已经露出来以后流里再报错，不重发
+  @Test func gatewayRetriesEndToEnd() async throws {
+    URLProtocol.registerClass(FakeGateway.self)
+    defer { URLProtocol.unregisterClass(FakeGateway.self) }
+    let host = "g\(UUID().uuidString.prefix(8).lowercased()).kitty-gateway.test"
+    let ok = #"data: {"choices":[{"delta":{"content":"你好"}}]}"# + "\n\ndata: [DONE]\n\n"
+    FakeGateway.serve(
+      host,
+      [
+        (
+          500,
+          #"{"error":{"message":"litellm.APIConnectionError: Invalid reasoning effort: none"}}"#
+        ),
+        (
+          400,
+          #"{"error":{"message":"litellm.BadRequestError: OpenAIException - Unsupported parameter: "#
+            + #"'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead."}}"#
+        ),
+        (200, ok), (200, ok),
+      ])
+    defer { FakeGateway.serve(host, nil) }
+    let translate = { (host: String) in
+      let url = URL(string: "https://\(host)/v1/chat/completions")!
+      var last = ""
+      for try await text in AIService.chatStream(
+        url: url, headers: [:], body: ["model": "m", "stream": true, "max_tokens": 4096],
+        tiers: AIService.tiers(url, .openai, "m"), model: "m", delta: AIService.openAIDelta)
+      {
+        last = text
+      }
+      return last
+    }
+    #expect(try await translate(host) == "你好")
+    #expect(try await translate(host) == "你好")
+    let sent = FakeGateway.bodies(host).map {
+      (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] ?? [:]
+    }
+    try #require(sent.count == 4)
+    #expect(sent[0]["reasoning_effort"] as? String == "none" && sent[0]["max_tokens"] != nil)
+    #expect(sent[1]["reasoning_effort"] == nil && sent[1]["max_tokens"] != nil)
+    for body in sent[2...] {
+      #expect(body["reasoning_effort"] == nil && body["max_tokens"] == nil)
+      #expect(body["model"] as? String == "m")
+    }
+
+    let broken = "b" + host.dropFirst()
+    FakeGateway.serve(
+      broken,
+      [
+        (
+          200,
+          #"data: {"choices":[{"delta":{"content":"半截"}}]}"# + "\n\n"
+            + #"data: {"error":{"message":"reasoning stream broke"}}"# + "\n\n"
+        ),
+        (200, ok),
+      ])
+    defer { FakeGateway.serve(broken, nil) }
+    await #expect(throws: TranslateError.self) { try await translate(broken) }
+    #expect(FakeGateway.bodies(broken).count == 1)
+  }
+
   /// OpenCode（Zen / Go）不带会话 ID 直接 400：只给 opencode.ai 加，一次运行里 ID 不变
   @Test func openCodeHeaders() {
     let headers = { (url: String) in AIService.openCodeHeaders(URL(string: url)!) }
@@ -427,13 +569,15 @@ struct HistoryStoreTests {
     // 保持唤醒（第一个插件，2026-11-12，不设默认键）接在后面，显示 App 快捷键（2026-11-17，不设默认键）接在后面，
     // 屏幕边缘的便签（第四轮体检 X16，不设默认键）接在后面，延时截图（第五轮体检 N2，不设默认键）接在后面，
     // 暂停 / 继续录制（issue #48，不设默认键）接在后面，记下选中的字（产品体检 C7，不设默认键）接在后面，
-    // 片段（2026-12-05，不设默认键）接在最后
+    // 片段（2026-12-05，不设默认键）、转文字接在后面，菜单栏收纳的五项（2026-12-09，不设默认键）、粘贴下一条（第七轮体检 N9，
+    // 不设默认键）接在最后
     #expect(
-      Array(HotKeyAction.allCases.suffix(22)) == [
+      Array(HotKeyAction.allCases.suffix(28)) == [
         .translateReplace, .screenRecord, .audioRecord, .pinClipboard, .statusScreen, .noteCapture,
         .noteNew, .noteAll, .launchpad, .shotHistory, .island, .clothesline, .home, .reminderNew,
         .keepAwake, .appShortcuts, .noteDeck, .delayedScreenshot, .recordPause, .noteFromSelection,
-        .snippets, .transcribe,
+        .snippets, .transcribe, .menuBarTidy, .menuBarTidyAll, .menuBarTidyPanel,
+        .menuBarTidyProfile, .menuBarTidyPresent, .pasteNext,
       ])
     #expect(HotKeyAction.snippets.defaultHotKey == nil)
     #expect(HotKeyAction.noteFromSelection.defaultHotKey == nil)
@@ -1268,8 +1412,9 @@ struct TranslateBatch4Tests {
     try await settle()
     #expect(coordinator.cards.map(\.state) == [.done("字40"), .done("字40")])
     // 两个服务 80 段：段段都写是 80 多次；合帧后是开头的新卡、等待、第一段马上写的那一次、（慢的话）满一帧再写一两次、
-    // 两张卡各完成一次
-    #expect(writes.count < 15, "\(writes.count)")
+    // 两张卡各完成一次。上限给 30：全量并行跑时主线程挤，这一段拖了 200 多秒、过了好几帧，数到过 15（2026-12-06，
+    // 第七轮体检 H1 让全量第一次真跑完时挂的）；分得清「合了帧」和「段段都写」就够了
+    #expect(writes.count < 30, "\(writes.count)")
 
     ending = "truncate"
     coordinator.translate("Coalesce these streaming updates again", fromCopy: true)
@@ -2030,4 +2175,129 @@ struct TranslateFavoriteProbeTests {
 /// 单测里数模型被改了几次（TranslateBatch4Tests.countWrites）
 final class WriteCount {
   var count = 0
+}
+
+/// 截图翻译来的那块图（2026-12-08 可发现性 H1）：浮窗原文那一排的「盖回原图」只给这一次，别的来源开始翻译、清空时就没了
+@MainActor struct OverlayShotTests {
+  @Test func goesAwayWithTheNextSource() throws {
+    let coordinator = TranslateCoordinator(
+      services: TranslateServiceStore(services: []),
+      history: try HistoryStore(db: Database(path: ":memory:")))
+    coordinator.collapsed = { [] }
+    let pixel = try #require(
+      CGContext(
+        data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+    let shot = TranslateCoordinator.OverlayShot(
+      image: pixel, frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+    coordinator.overlayShot = shot
+    coordinator.translate("hello")
+    #expect(coordinator.overlayShot == nil)
+    coordinator.overlayShot = shot
+    coordinator.beginInput()
+    #expect(coordinator.overlayShot == nil)
+  }
+}
+
+/// 划词取词：AX 说「焦点在原生输入框里、选中的是空的」才算确定没选中、不发 ⌘C 白等（issue #81）；读不到、或者焦点不是
+/// 输入框（网页区域、自绘视图）照旧交给 ⌘C 兜底
+struct SelectionReaderTests {
+  @Test func emptySelectionInTextInputSkipsCopy() {
+    for role in ["AXTextField", "AXTextArea", "AXComboBox"] {
+      #expect(SelectionReader.outcome(role: role, selected: "") == .empty)
+      #expect(SelectionReader.outcome(role: role, selected: " \n") == .empty)
+    }
+  }
+
+  @Test func otherCasesFallBackToCopy() {
+    // AX 读不到（Chromium / Electron 常见）
+    #expect(SelectionReader.outcome(role: "AXTextArea", selected: nil) == .unknown)
+    // 报空但不是输入框：可能只是没实现
+    for role in ["AXWebArea", "AXGroup", "AXScrollArea"] {
+      #expect(SelectionReader.outcome(role: role, selected: "") == .unknown)
+    }
+    #expect(SelectionReader.outcome(role: nil, selected: "") == .unknown)
+  }
+
+  @Test func selectedTextIsUsedAsIs() {
+    #expect(SelectionReader.outcome(role: "AXWebArea", selected: " hello ") == .text(" hello "))
+    #expect(SelectionReader.outcome(role: nil, selected: "你好") == .text("你好"))
+  }
+}
+
+/// 快捷键叫出翻译浮窗慢了记的那句（issue #81）：超过 150 ms 才记，按下到回调 / 取词 / 回调到露出分开写
+struct TranslateLatencyNoteTests {
+  @Test func fastPressesAreNotLogged() {
+    let press = HotKeyCenter.Press(pressed: 100, fired: 100.01)
+    #expect(AppDelegate.latencyNote(press, shown: 100.149) == nil)
+  }
+
+  @Test func slowPressesAreSplit() {
+    let press = HotKeyCenter.Press(pressed: 100, fired: 100.2)
+    #expect(
+      AppDelegate.latencyNote(press, shown: 100.25)
+        == "共 250 ms：按下到回调 200 ms，回调到露出 50 ms")
+    #expect(
+      AppDelegate.latencyNote(press, reading: 0.53, shown: 100.8)
+        == "共 800 ms：按下到回调 200 ms，其中取词 530 ms，回调到露出 600 ms")
+  }
+
+  /// Carbon 事件的时刻和 ProcessInfo.systemUptime 是同一个钟（开机以来的秒数），两边才能相减
+  @Test func carbonEventTimeSharesUptimeClock() {
+    #expect(abs(GetCurrentEventTime() - ProcessInfo.processInfo.systemUptime) < 0.05)
+  }
+}
+
+// MARK: 假的模型网关
+
+/// 拦下发往 `*.kitty-gateway.test` 的请求（URLSession.shared 认登记过的 URLProtocol），记下请求体，按排好的回复
+/// （状态码 + 正文）一个个回；没排回复的主机连不上
+nonisolated final class FakeGateway: URLProtocol {
+  private static let hosts = Mutex<[String: (replies: [(Int, String)], bodies: [Data])]>([:])
+
+  static func serve(_ host: String, _ replies: [(Int, String)]?) {
+    hosts.withLock { $0[host] = replies.map { ($0, []) } }
+  }
+  static func bodies(_ host: String) -> [Data] { hosts.withLock { $0[host]?.bodies ?? [] } }
+
+  override class func canInit(with request: URLRequest) -> Bool {
+    request.url?.host()?.hasSuffix(".kitty-gateway.test") == true
+  }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override func stopLoading() {}
+
+  override func startLoading() {
+    let host = request.url?.host() ?? ""
+    let body = request.httpBody ?? request.httpBodyStream.map(Self.read) ?? Data()
+    let reply = Self.hosts.withLock { hosts -> (Int, String)? in
+      guard var entry = hosts[host], !entry.replies.isEmpty else { return nil }
+      entry.bodies.append(body)
+      let reply = entry.replies.removeFirst()
+      hosts[host] = entry
+      return reply
+    }
+    guard let url = request.url, let (status, text) = reply else {
+      client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
+      return
+    }
+    let type = status == 200 ? "text/event-stream" : "application/json"
+    let response = HTTPURLResponse(
+      url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": type])!
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: Data(text.utf8))
+    client?.urlProtocolDidFinishLoading(self)
+  }
+
+  /// 走 URLProtocol 时请求体常常换成了流
+  private static func read(_ stream: InputStream) -> Data {
+    stream.open()
+    defer { stream.close() }
+    var data = Data()
+    var buffer = [UInt8](repeating: 0, count: 4096)
+    while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 {
+      data.append(buffer, count: count)
+    }
+    return data
+  }
 }

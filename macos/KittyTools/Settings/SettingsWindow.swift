@@ -22,7 +22,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   // 片段（2026-12-05 从剪贴板里分出来的功能）紧跟在剪贴板后面
   case general, clipboard, snippets, launcher, translate, screenshot, record, plugins, notes,
     reminders, statusScreen, launchpad, dockPreview, finderMenu, keepAwake, bluetoothSnooze,
-    smoothScroll, appShortcuts, keyRemapping, trackpadGestures, transcribe,
+    smoothScroll, appShortcuts, keyRemapping, trackpadGestures, transcribe, menuBarTidy,
     island,
     hotkeys, about
 
@@ -141,6 +141,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
       LocalizedStringResource(
         "trackpadGestures.title", defaultValue: "触控板手势", comment: "插件名：三到五指轻点、双击、长按")
     case .transcribe: "转文字"
+    case .menuBarTidy: "菜单栏收纳"
     case .translate: "翻译"
     case .hotkeys: "快捷键"
     case .about: "关于"
@@ -172,6 +173,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .keyRemapping: "keyboard"
     case .trackpadGestures: "hand.tap.fill"
     case .transcribe: TranscribeCenter.symbol
+    case .menuBarTidy: MenuBarTidy.symbol
     case .translate: "kitty.translate"
     case .hotkeys: "kitty.hotkeys"
     case .about: "kitty.about"  // 品牌页：猫头
@@ -200,6 +202,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     // 触控板手势和平滑滚动同是指点设备
     case .smoothScroll, .trackpadGestures: Style.Family.smoothScroll
     case .appShortcuts, .keyRemapping: Style.Family.keyboard
+    case .menuBarTidy: Style.Family.menuBarTidy
     case .translate: Style.Family.translate
     case .hotkeys: Style.Family.keyboard
     case .about: Color(nsColor: AccentPalette.brandPink)  // 关于是品牌页，不随强调色变
@@ -230,7 +233,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
       "插件,添加,移除,扩展,更多功能,全部插件,新插件"
     case .island:
       // 不放快捷动作的名字（截图、录屏…）：搜它们要停在那个功能的页，这一页排在前面会先被选中
-      "刘海,灵动岛,那一张,快捷动作,排序,最近的提示,通知,正在播放,音乐,封面,切歌,日程,日历,月历,会议,模糊,触感,自动展开,音量,亮度,静音"
+      "刘海,灵动岛,那一张,快捷动作,排序,最近的提示,通知,正在播放,音乐,封面,切歌,日程,日历,月历,会议,模糊,触感,自动展开,音量,亮度,静音,关闭刘海,关掉刘海"
     case .clipboard:
       "历史,天数,保留,永久,图片,占用,预览,链接,网页,格式,纯文本,识别,文字,OCR,隐私,密钥,银行卡,清空,退出,锁屏,排除,App,收藏,收藏夹,密码,敏感,网站,标题,透镜,单击,双击,点击,粘贴,位置,面板位置,鼠标,跟随鼠标,上次位置"
     case .snippets:
@@ -242,7 +245,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .screenshot:
       "保存,存储,目录,文件夹,快门,声音,缩略图,识字,换行,二维码,标注,长截图,钉图,按键,速查,工具栏,位置,靠右,居中,录制条,原色,压暗,遮罩,滤镜,取色,颜色,拷贝,复制,文件,PNG,对拷线,远程,元素,识别,悬停,网页,浏览器,指针,鼠标指针,桌面图标,隐藏"
     case .record:
-      "录屏,录音,视频,保存,文件夹,系统声音,麦克风,来源,立即开始,控制条,倒数,帧率,光标,按键,速查,清晰度,分辨率,画质,编码,H.264,HEVC,文件大小,体积,压缩,只显示快捷键"
+      "录屏,录音,视频,保存,文件夹,系统声音,麦克风,来源,立即开始,控制条,倒数,帧率,光标,按键,速查,清晰度,分辨率,画质,编码,H.264,HEVC,文件大小,体积,压缩,只显示快捷键,GIF,动图"
     case .notes:
       "笔记,备忘,便利贴,快速记,记一条,字号,字体大小,最近删除,归档,备份,导出,导入,屏幕边缘,边缘,药丸,标签,色块,感应范围,一直展开,悬停,预览,全屏,显示器,便签大小,Markdown,粗体,斜体,链接,引用,行距,行高,间距,代码块"
     case .statusScreen:
@@ -265,6 +268,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
       "键位映射,改键,键盘,源键,目标键,Globe,Fn,F24"
     case .transcribe:
       "转文字,转写,语音识别,语音转文字,字幕,SRT,VTT,录音,录屏,视频,语言,语言模型,下载,文字稿,transcribe,subtitles"
+    case .menuBarTidy:
+      "菜单栏,状态栏,图标,收纳,收起,隐藏,隐藏图标,整理,小箭头,刘海,挡住,溢出,始终隐藏,自动收回,新图标,麦克风,摄像头,menu bar,menubar,hide"
     case .trackpadGestures:
       "触控板,手势,多指,三指,四指,五指,轻点,双击,长按,查询,三指拖移,妙控板,角落,左下角,右下角,左上角,右上角,边缘,边缘滑动,滑动,亮度,音量,触感"
     case .translate:
@@ -474,15 +479,19 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
   ///   - page: 每页的表单
   ///   - onboarding: 欢迎引导（sheet 里，关掉用 dismiss）
   ///   - frameName: 记住窗口位置和大小用的名字（单测传 nil：不写偏好）
+  ///   - island / hotKeys: 整个设置窗都要的（见 SettingsRoot.island）
   init(
     navigation: SettingsNavigation, page: @escaping (SettingsPage) -> AnyView,
-    onboarding: @escaping () -> AnyView, frameName: String? = "Settings"
+    island: Island? = nil, hotKeys: HotKeyCenter? = nil, onboarding: @escaping () -> AnyView,
+    frameName: String? = "Settings"
   ) {
     self.navigation = navigation
     // 内容包在普通容器里：宿主视图当窗口的 contentView 会闪退（见 windowContent）
     window = NSWindow(
       contentViewController: .windowContent(
-        SettingsRoot(navigation: navigation, page: page, onboarding: onboarding)))
+        SettingsRoot(
+          navigation: navigation, page: page, island: island, hotKeys: hotKeys,
+          onboarding: onboarding)))
     // 标题桥接要等 SwiftUI 那边第一次变化才写进窗口，刚建出来是「未命名」（实测，换一次页才对）：先按当前页填上
     window.title = navigation.page.title
     window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
@@ -604,15 +613,22 @@ struct SettingsRoot: View {
   @Bindable var navigation: SettingsNavigation
   let page: (SettingsPage) -> AnyView
   let onboarding: () -> AnyView
+  /// 刘海岛、热键中心：在这里（分栏视图外面）注入，不在各页上注入——注入在右栏里的只到得了各页 NavigationStack 的根，
+  /// 推进去的子页、详情页和从它们弹出的表单里读到的是 nil（macOS 27 实测）：子页的「恢复默认」点了没反应、
+  /// 备份与导出导入的提示不出、触控板手势和命令的快捷键录不了
+  let island: Island?
+  let hotKeys: HotKeyCenter?
   @State private var query: String
 
   /// query：截图自检摆一个搜索词（侧栏最上面「设置项」那一组）；平时空着
   init(
     navigation: SettingsNavigation, page: @escaping (SettingsPage) -> AnyView, query: String = "",
-    onboarding: @escaping () -> AnyView
+    island: Island? = nil, hotKeys: HotKeyCenter? = nil, onboarding: @escaping () -> AnyView
   ) {
     _navigation = Bindable(wrappedValue: navigation)
     self.page = page
+    self.island = island
+    self.hotKeys = hotKeys
     self.onboarding = onboarding
     _query = State(initialValue: query)
   }
@@ -741,6 +757,8 @@ struct SettingsRoot: View {
         }
         page(navigation.page)
       }
+      // 换页只淡入 0.12 s（设置焕新 A7）。不随页换 id：换了身份工具栏每次重建「‹」，换一页多 25–40 ms（SettingsMotion）
+      .fadesIn(on: navigation.page)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
       .navigationTitle(navigation.page.title)
       // 插件的页上能点：回插件页（L1）；推进的详情页各自再声明一个
@@ -750,6 +768,8 @@ struct SettingsRoot: View {
     }
     .toolbar(removing: .sidebarToggle)
     .environment(navigation)
+    .environment(island)
+    .environment(hotKeys)
     .onChange(of: query) {
       let page = SettingsPage.page(for: query, current: navigation.page, hidden: absent)
       if page != navigation.page { navigation.page = page }
@@ -974,25 +994,32 @@ struct SettingsBackButton: ToolbarContent {
   }
 }
 
-/// 页头：40 pt 家族色块 + 标题（title2）+ 一句说明（callout，只有几页有；没有时标题和色块竖向居中）
+/// 页头：40 pt 家族色块 + 标题（title2）+ 一句说明（callout；没有时标题和色块竖向居中）。功能页（不是插件的那几个）右边是
+/// 这个功能的总开关、那一句就是功能的说明（2026-12-09 设置焕新 A3：原来是每页第一行的「启用 X」，同 Stats 的模块页头）
 struct PageHeader: View {
   let page: SettingsPage
-  /// 换掉页头那一句（没有刘海屏时的刘海岛页，产品体检 A4）；nil = page.summary
+  /// 换掉页头那一句（没有刘海屏时的刘海岛页，产品体检 A4）；nil = page.summary，功能页是功能的说明
   var summary: LocalizedStringResource? = nil
+
+  /// 页头带总开关的功能：插件在插件页添加 / 移除，不在页头开关
+  private var master: Feature? { page.feature.flatMap { $0.isPlugin ? nil : $0 } }
 
   var body: some View {
     HStack(spacing: 12) {
-      KindTile(symbol: page.symbol, color: page.color, size: 40)
-      VStack(alignment: .leading, spacing: 2) {
-        Text(page.title).font(.title2.weight(.semibold))
-        if let summary = summary ?? page.summary {
-          Text(plain: summary).font(.callout).foregroundStyle(.secondary)
+      HStack(spacing: 12) {
+        KindTile(symbol: page.symbol, color: page.color, size: 40)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(page.title).font(.title2.weight(.semibold))
+          if let line = summary ?? page.summary ?? master?.blurbResource {
+            Text(plain: line).font(.callout).foregroundStyle(.secondary)
+          }
         }
       }
+      .accessibilityElement(children: .combine)
       Spacer(minLength: 0)
+      if let master { FeatureSwitch(feature: master) }
     }
     .pageHeaderInsets()
-    .accessibilityElement(children: .combine)
   }
 }
 

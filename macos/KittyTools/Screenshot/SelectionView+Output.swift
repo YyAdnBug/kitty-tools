@@ -97,7 +97,7 @@ extension SelectionView {
         refresh()
         return flashHint([String(localized: "合成失败")])
       }
-      // 翻的时候选区被换掉了（框选和工具栏这时不动，防万一）：这份译文贴不回去
+      // 选区一动 selection 的 didSet 就停掉这次（第七轮体检 E6），走到这里选区一定还是翻的那个；留着防万一：贴不回去
       guard selection == translatedSelection else { return refresh() }
       showingOriginal = false
       if let replaced {
@@ -112,6 +112,7 @@ extension SelectionView {
       }
       // 标注不动：它们一直画在冻结帧上面，出图时照旧叠上去；马赛克读的是标注层手里那张图，换成新的
       annotationCanvas?.image = image
+      crossfadeImage()
       needsDisplay = true
       refresh()
       showTranslationCard(
@@ -157,9 +158,7 @@ extension SelectionView {
       finishSizeEditing(commit: true)
       endEditing()
     }
-    let toolbarFrame = toolbar.flatMap { $0.isShown ? $0.frame : nil }
-    let (origin, edge) = Self.cardPlacement(
-      size: card.frame.size, selection: selection, toolbar: toolbarFrame, in: bounds)
+    let (origin, edge) = cardHome(size: card.frame.size, selection: selection)
     card.setFrameOrigin(origin)
     addSubview(card)
     translationCard = card
@@ -184,17 +183,33 @@ extension SelectionView {
     flashHint([String(localized: "已拷贝译文")])
   }
 
+  /// 图上的内容整块换掉时交叉淡变（译文盖上去、看原文 / 换回译文；2026-12-09 设置焕新 5b A6）：图层的淡变转场，
+  /// 只动透明度，减弱动态效果时照样淡（不位移）
+  private func crossfadeImage() {
+    let fade = CATransition()
+    fade.type = .fade
+    fade.duration = Style.Beat.crossfade
+    layer?.add(fade, forKey: "swap")
+  }
+
   /// 卡片上的「看原文」：图上换回原文 / 再换回译文，不重新请求；出图按当时看到的那张
   private func toggleOriginal() {
     guard let untranslated, let translated else { return }
     showingOriginal.toggle()
     image = showingOriginal ? untranslated.image : translated
     annotationCanvas?.image = image
+    crossfadeImage()
     needsDisplay = true
     translationCard?.showOriginal(showingOriginal)
     if translationCard != nil {
       flashHint([showingOriginal ? String(localized: "正在看原文") : String(localized: "已换回译文")])
     }
+  }
+
+  /// 卡片贴着选区的位置（cardPlacement，让着现在的工具栏）：挂上时、双击卡片空白处回去时
+  func cardHome(size: CGSize, selection: CGRect) -> (origin: CGPoint, edge: PopView.Edge) {
+    let toolbarFrame = toolbar.flatMap { $0.isShown ? $0.frame : nil }
+    return Self.cardPlacement(size: size, selection: selection, toolbar: toolbarFrame, in: bounds)
   }
 
   /// 译文卡片放哪（拍板 B3，纯函数，配单测）：选区外、工具栏的另一侧（栏在下面挂上面、栏在上面挂下面），离选区 10，
@@ -287,7 +302,12 @@ extension SelectionView {
       flashHint([String(localized: "选区太小，拉大一点再录")])
       return announce(String(localized: "选区太小，拉大一点再录"))
     }
-    session.finish(.record(selection.offsetBy(dx: window.frame.minX, dy: window.frame.minY)))
+    // 拖过录制条（toolbarOrigin）：录制 HUD 接在它那里（右边线、底边对着录制条），不回默认的位置
+    let origin = window.frame.origin
+    let corner =
+      toolbarOrigin == nil
+      ? nil : recordBar.map { CGPoint(x: $0.frame.maxX + origin.x, y: $0.frame.minY + origin.y) }
+    session.finish(.record(selection.offsetBy(dx: origin.x, dy: origin.y), barCorner: corner))
   }
 
   /// 截图调整时按 R / 点工具栏「录屏」（拍板 R2-a）：会话切成录屏，工具栏原地换成录制条、选区不变（尺寸胶囊、比例、手柄照旧），

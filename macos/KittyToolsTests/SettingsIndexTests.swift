@@ -1,7 +1,8 @@
 // 设置项登记表（设置改版 S7 S8，Settings/SettingsIndex.swift）的单测：每一项都挂在页面上、只挂一次（读源码），
 // 偏好键都是注册了默认值的，每页都有登记，搜索的排序和条数上限，选了一项之后导航落到哪。
 
-import Foundation
+import AppKit
+import SwiftUI
 import Testing
 
 @testable import KittyTools
@@ -65,8 +66,80 @@ struct SettingsIndexTests {
     #expect(SettingsItem.matching("  ", hidden: []).isEmpty)
   }
 
+  /// 用户在 issue 里的说法搜得到那一行（2026-12-08 可发现性 S1 S2；证据表在 macos/build/research/discoverability-2026-12-08）
+  @Test func usersWordsFindTheRow() {
+    func hits(_ query: String) -> [SettingsItem] {
+      SettingsItem.matching(query, hidden: [], limit: .max)
+    }
+    // #74：没有一个词和标题一样
+    #expect(hits("原图").first == .translateOverlay)
+    #expect(hits("覆盖").contains(.translateOverlay))
+    #expect(hits("盖回原图").contains(.translateOverlay))
+    // 空格隔开的几个词各自对上；拼音、拼音首字母
+    #expect(hits("截图 翻译").contains(.translateOverlay))
+    #expect(hits("翻译 原图").contains(.translateOverlay))
+    #expect(hits("jietufanyi").contains(.translateOverlay))
+    #expect(hits("caidanlan").contains(.generalMenuBarIcon))
+    #expect(hits("jtfy").contains(.translateOverlay))
+    // 不打空格、字按顺序出现（「菜单图标」不是哪个标题、搜索词的一段，只有按顺序那一档对得上）
+    #expect(hits("菜单图标").contains(.generalMenuBarIcon))
+    #expect(SettingsItem.generalMenuBarIcon.rank("菜单图标") == 4)
+    #expect(hits("app里停用").contains(.hotkeysBlocked))
+    // 两个英文字母不靠夹在全拼中间的那一段凑数（评审：「an」原来多出 163 行、侧栏列出几乎所有页）
+    // （中文界面里英文标题也进第 3 档：and、any、animation 这些词的开头照样对得上，只是不再有夹在拼音中间的那一大片）
+    let loose = SettingsItem.allCases.filter { $0.rank("an") == 3 }.count
+    #expect(loose < 40, "「an」第 3 档 \(loose) 行")
+    #expect(SettingsItem.allCases.filter { $0.rank("ai") == 3 }.count < 5)
+    #expect(hits("定时清空").first == .clipboardAutoClear)
+    #expect(hits("清空历史").contains(.clipboardClearNow))
+    #expect(hits("清空历史").contains(.screenshotHistoryClear))
+    // #88：「面板样式」「卡片」「横排」落到剪贴板的面板样式
+    #expect(hits("面板样式").first == .clipboardStyle)
+    #expect(hits("卡片").contains(.clipboardStyle) && hits("横排").contains(.clipboardStyle))
+    #expect(hits("搜文件").first == .launcherFileSearch)
+    #expect(hits("默认搜文件").first == .launcherFileSearch)  // issue #86
+    #expect(hits("工作流").first == .launcherScripts)
+    #expect(hits("workflow").first == .launcherScripts)
+    #expect(hits("恢复默认").contains(.hotkeysPanels))
+    #expect(hits("缩放").contains(.smoothExcluded))
+    // #85：访达右键的图标能关
+    #expect(hits("关闭图标").contains(.finderIcons))
+    // #76：拖法在「启动台的按键」那一行（速查表）
+    // 2026-12-13：本地的系统翻译、没网也能用（系统翻译在「翻译服务」的「+」里）
+    #expect(hits("系统翻译").first == .translateServices)
+    #expect(hits("本地翻译").first == .translateServices)
+    #expect(hits("离线翻译").first == .translateServices)
+    #expect(hits("离线").first == .translateServices)
+    #expect(hits("没网").first == .translateServices)
+    #expect(hits("断网").contains(.translateServices))
+    #expect(hits("拖放位置").contains(.launchpadKeys))
+    #expect(hits("启动台 拖动").first == .launchpadKeys)
+    // 放宽的两档排在原来三档后面：标题里就有「截图翻译」的排在只是拼音对上的前面
+    let shot = hits("截图翻译")
+    #expect(Array(shot.prefix(2)) == [.translateOverlay, .translateCopyRecognized])
+    // 2026-12-10 macOS 26.6.2 上「关闭设置窗口，dock 的图标不消失」：只在 26 上列进结果，这里直接看它对不对得上；
+    // 被问到过就不放「高级…」（mac-native §1 ④）
+    for words in ["图标不消失", "dock图标", "关闭设置", "程序坞图标"] {
+      #expect(SettingsItem.generalDockIcon.rank(words) != nil, "\(words)")
+    }
+    #expect(SettingsItem.generalDockIcon.place == .page)
+    // 不是设置的一行，落到页上：录成 GIF 在录制页、关掉刘海岛在刘海岛页（没添加时在插件页）
+    #expect(SettingsPage.matching("GIF", hidden: []).contains(.record))
+    #expect(SettingsPage.matching("关闭刘海", hidden: []).contains(.island))
+    #expect(SettingsPage.matching("关闭刘海", hidden: [.island]).contains(.plugins))
+  }
+
+  @Test func charactersInOrder() {
+    #expect(SettingsItem.appearsInOrder("菜单栏图标", in: ["在菜单栏显示图标"]))
+    #expect(SettingsItem.appearsInOrder("app里停用", in: ["在这些 App 里停用"]))
+    #expect(!SettingsItem.appearsInOrder("图标菜单栏", in: ["在菜单栏显示图标"]))
+    // 一两个字不按顺序认；不带汉字的不认（英文交给拼音和首字母那一档）
+    #expect(!SettingsItem.appearsInOrder("菜图", in: ["在菜单栏显示图标"]))
+    #expect(!SettingsItem.appearsInOrder("mbi", in: ["menu bar icon"]))
+  }
+
   /// 每一项的标题就是那一行（或那一节标题）的字面量：锚点前 25 行里能找到它。不查的：标题不是字面量的（语言那一行用显式
-  /// key、打开全部便签那一行用动作名），和标题写在共用零件里的（权限行、面板大小那一行、另存一份到那一行）
+  /// key、打开全部便签那一行用动作名），和标题写在共用零件里的（权限行、面板大小那一行、另存一份到那一行、自动下载动画表情）
   @Test func titlesMatchTheirRows() throws {
     let files = try FileManager.default.contentsOfDirectory(
       at: Self.settings, includingPropertiesForKeys: nil
@@ -82,8 +155,11 @@ struct SettingsIndexTests {
     let skipped: Set<SettingsItem> = [
       .generalLanguage, .notesOpenAll, .generalAccessibility, .generalScreenRecording,
       .generalMirror, .clipboardPanelSize, .launcherPanelSize, .translatePanelSize,
+      .statusEmojiDownloads,
       // 推进行的标题是子页名（SettingsSubpage.title）
       .launcherScripts,
+      // 「收起方式」别处同字不同义，用显式 key（MenuBarTidyTab.engineTitle）
+      .menuBarTidyEngine,
     ]
     for item in SettingsItem.allCases where !skipped.contains(item) {
       let title = "\"" + item.info.title.key + "\""
@@ -143,7 +219,7 @@ struct SettingsPlacesTests {
     #expect(navigation.page == .screenshot)
     #expect(navigation.path == [SettingsSubpage.screenshotHistory.route])
     #expect(navigation.advanced == nil)
-    navigation.open(.clipboardLens)
+    navigation.open(.clipboardPanelSize)
     #expect(navigation.page == .clipboard)
     #expect(navigation.path.isEmpty)
     #expect(navigation.advanced == .clipboard)
@@ -188,9 +264,56 @@ struct SettingsPlacesTests {
     #expect(defaults.bool(forKey: Prefs.screenshotCursor))
     #expect(defaults.string(forKey: Prefs.screenshotToolbarAlign) == "center")
     #expect(SettingsReset.changed(keys, in: defaults, domain: suite).count == 2)
-    // 存着、但和默认值一样：按钮不亮
+    // 存着、但和默认值一样：按钮不亮，恢复默认不删、不数它
     defaults.set(Prefs.defaults[Prefs.screenshotLoupe], forKey: Prefs.screenshotLoupe)
     #expect(!SettingsReset.differs([Prefs.screenshotLoupe], in: defaults))
+    let again = SettingsReset.reset(keys, in: defaults, domain: suite)
+    #expect(Set(again.keys) == [Prefs.screenshotCursor, Prefs.screenshotToolbarAlign])
+    #expect(defaults.persistentDomain(forName: suite)?[Prefs.screenshotLoupe] != nil)
+    // 恢复默认之后又改了一项再点「撤销」：又改的那项不被盖回去，别的照样回来
+    defaults.set("left", forKey: Prefs.screenshotToolbarAlign)
+    SettingsReset.restore(again, in: defaults)
+    #expect(defaults.string(forKey: Prefs.screenshotToolbarAlign) == "left")
+    #expect(defaults.bool(forKey: Prefs.screenshotCursor))
+  }
+
+  /// 每一处「恢复默认」（有键的子页、有键的高级…表单）：把它管的键全改成别的值，点一下全回到默认、一项不剩，撤销全回来。
+  /// 管的键一个都没有的地方不放按钮（SubpageForm、高级…表单都看 keys 空不空）
+  @Test func everyResetPlaceRestoresItsKeys() throws {
+    var places = SettingsSubpage.allCases.map { ($0.location, $0.resetKeys) }
+    places += SettingsPage.allCases.map { ($0.advancedTitle, $0.advancedResetKeys) }
+    for (place, keys) in places where !keys.isEmpty {
+      let suite = "kitty-test-\(UUID().uuidString)"
+      let defaults = try #require(UserDefaults(suiteName: suite))
+      defer { defaults.removePersistentDomain(forName: suite) }
+      for key in keys { defaults.set(try #require(Self.changedValue(for: key)), forKey: key) }
+      #expect(SettingsReset.differs(keys, in: defaults), "\(place)")
+      let before = SettingsReset.reset(keys, in: defaults, domain: suite)
+      #expect(Set(before.keys) == Set(keys), "\(place)")
+      #expect(!SettingsReset.differs(keys, in: defaults), "\(place)")
+      #expect((defaults.persistentDomain(forName: suite) ?? [:]).isEmpty, "\(place)")
+      SettingsReset.restore(before, in: defaults)
+      #expect(Set((defaults.persistentDomain(forName: suite) ?? [:]).keys) == Set(keys), "\(place)")
+    }
+    // 菜单栏收纳的高级…只有图标间距（不是偏好键）：不放按钮
+    #expect(SettingsPage.menuBarTidy.advancedResetKeys.isEmpty)
+    #expect(!SettingsSubpage.generalMenuBar.resetKeys.isEmpty)
+  }
+
+  /// 和注册的默认值不一样、类型一样的一个值
+  private static func changedValue(for key: String) -> Any? {
+    switch Prefs.defaults[key] {
+    case let number as NSNumber where CFGetTypeID(number) == CFBooleanGetTypeID():
+      return !number.boolValue
+    case let number as NSNumber where CFNumberIsFloatType(number):
+      return number.doubleValue + 0.5
+    case let number as NSNumber: return number.intValue + 1
+    case let text as String: return text + "x"
+    case let list as [Any]: return list + ["x"]
+    case is Data: return Data([1])
+    case let dictionary as [String: Any]: return dictionary.merging(["x": 1]) { $1 }
+    default: return nil
+    }
   }
 
   /// 「自动清空普通历史」：两个键的四种组合读得回来，换一项只写变了的键
@@ -305,5 +428,58 @@ struct SettingsPagesTests {
     #expect(text(IslandNoticesPage.value([false, false])) == "关")
     #expect(IslandLevelsPage.value(on: true, catches: false).isProblem)
     #expect(text(IslandLevelsPage.value(on: false, catches: false).text) == "关")
+  }
+}
+
+/// 刘海岛、热键中心在设置窗的根上注入，各页 NavigationStack 推进去的子页里也读得到（2026-12-11：原来注入在各页上，
+/// 推进去的子页里是 nil，子页的「恢复默认」点了没反应）。真的设置窗、摆在屏幕外、frameName 传 nil（不写偏好）
+@MainActor struct SettingsWindowEnvironmentTests {
+  @Test func pushedPagesSeeTheIsland() {
+    let island = Island(showing: nil)
+    let seen = PushSeen()
+    let settings = SettingsWindow(
+      navigation: SettingsNavigation(defaults: nil),
+      page: { _ in AnyView(PushingPage(seen: seen)) }, island: island,
+      onboarding: { AnyView(EmptyView()) }, frameName: nil)
+    settings.window.setFrameOrigin(NSPoint(x: -20000, y: -20000))
+    settings.window.orderFront(nil)
+    defer { settings.window.orderOut(nil) }
+    for _ in 0..<60 where seen.pushed == nil {
+      RunLoop.main.run(until: .now.addingTimeInterval(0.05))
+    }
+    #expect(seen.root == true)
+    #expect(seen.pushed == true)
+  }
+}
+
+@MainActor private final class PushSeen {
+  var root: Bool?
+  var pushed: Bool?
+}
+
+/// 一页：自己的 NavigationStack，出来以后推进一个子页（同 GeneralTab 推进 设置 › 通用 › 菜单栏）
+private struct PushingPage: View {
+  let seen: PushSeen
+  @State private var path: [String] = []
+  @Environment(Island.self) private var island: Island?
+
+  var body: some View {
+    NavigationStack(path: $path) {
+      Text(verbatim: "root")
+        .onAppear {
+          seen.root = island != nil
+          path = ["sub"]
+        }
+        .navigationDestination(for: String.self) { _ in PushedPage(seen: seen) }
+    }
+  }
+}
+
+private struct PushedPage: View {
+  let seen: PushSeen
+  @Environment(Island.self) private var island: Island?
+
+  var body: some View {
+    Text(verbatim: "sub").onAppear { seen.pushed = island != nil }
   }
 }

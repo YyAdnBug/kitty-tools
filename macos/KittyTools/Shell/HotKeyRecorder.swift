@@ -27,6 +27,8 @@ enum KeyTarget: Hashable {
   case command(id: String, title: String)
   /// 触控板手势发的快捷键（哪一种、现在录的）
   case gesture(TrackpadGesture, HotKey?)
+  /// 快捷键页「鼠标按键」那一节在录一颗鼠标键（issue #92；不经这个录制框，只借「同一时刻只录一个、录的时候热键停着」）
+  case mouse
 
   var title: String {
     switch self {
@@ -34,6 +36,7 @@ enum KeyTarget: Hashable {
     case .shot(let key): key.title
     case .command(_, let title): title
     case .gesture(let gesture, _): String(localized: gesture.fullTitle)
+    case .mouse: String(localized: "鼠标按键")
     }
   }
 
@@ -44,6 +47,7 @@ enum KeyTarget: Hashable {
     case .shot(let key): key.key()
     case .command(let id, _): LauncherModel.savedCommandHotKeys()[id]
     case .gesture(_, let key): key
+    case .mouse: nil
     }
   }
 
@@ -51,7 +55,7 @@ enum KeyTarget: Hashable {
     switch self {
     case .global(let action): action.defaultHotKey
     case .shot(let key): key.defaultKey
-    case .command, .gesture: nil
+    case .command, .gesture, .mouse: nil
     }
   }
 }
@@ -194,7 +198,7 @@ struct HotKeyRecorder: View {
       // 截图时的键：单个键也行，固定的键、重复的由 save 里的 ShotKey.problem 拒；触控板手势发的键什么都行
       switch target {
       case .shot, .gesture: return save(HotKey(keyCode: event.keyCode, flags: event.modifierFlags))
-      case .global, .command: break
+      case .global, .command, .mouse: break
       }
       if let hotKey = HotKey(event: event) {
         save(hotKey)
@@ -224,7 +228,7 @@ struct HotKeyRecorder: View {
       TrackpadGestureBindings.change(gesture, to: .keys(hotKey))
       current = hotKey
       message = nil
-      if isRecording { stop() } else if center.recording == nil { center.reload() }
+      if isRecording { stop() } else { center.reloadUnlessSuspended() }
       return
     }
     guard case .global(let action) = target else {
@@ -237,7 +241,7 @@ struct HotKeyRecorder: View {
       }
       current = hotKey
       message = nil
-      if isRecording { stop() } else if center.recording == nil { center.reload() }
+      if isRecording { stop() } else { center.reloadUnlessSuspended() }
       return
     }
     // ⌘C、⌘V 这类各 App 通用的键设成全局热键，会在所有 App 里被吞掉：拒绝，继续录
@@ -267,7 +271,7 @@ struct HotKeyRecorder: View {
     current = hotKey
     message = nil
     // 别的行正在录（点了这一行的 ⓧ 或右键菜单）：热键先别恢复，等那一行录完 stop 时一起重新注册
-    if isRecording { stop() } else if center.recording == nil { center.reload() }
+    if isRecording { stop() } else { center.reloadUnlessSuspended() }
     // 提示只给一句：连按两下的撞键 > 会吞字母 > 在密码框里会失效
     if let key = hotKey?.doubleTap {
       message = key.hint
@@ -297,7 +301,7 @@ struct HotKeyRecorder: View {
     LauncherModel.setCommandHotKey(hotKey, for: id)
     current = hotKey
     message = nil
-    if isRecording { stop() } else if center.recording == nil { center.reload() }
+    if isRecording { stop() } else { center.reloadUnlessSuspended() }
     message =
       hotKey?.swallowHint
       ?? hotKey?.secureInputHint(fallback: HotKeyCenter.secureInputFallbackIsOn)

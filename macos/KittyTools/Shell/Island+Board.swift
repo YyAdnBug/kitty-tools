@@ -113,12 +113,19 @@ extension Island {
       onToneChange?(nil)
     }
     isRetracting = false
+    // 上一次是推上去收的（Island+Pull）：推了几成留到这会儿，那一张从没推过开始（同 open(with:)）
+    resetPull()
     quickActions = boardActions()
+    if !isStaged {
+      menuBarIcons =
+        UserDefaults.standard.bool(forKey: Prefs.islandMenuBarIcons)
+        ? (menuBarIconsProvider?() ?? []) : []
+    }
     changedAt = .now
     deadline = .now
     showWindow()
     // 决定画哪一种内容的那几样和 content 在同一个事务里清（见 apply 的说明）
-    withAnimation(isOpen ? Self.resize : Style.Motion.island.animation()) {
+    withAnimation(isOpen ? Self.resize : Self.grow) {
       isOpen = true
       seated = false
       content = nil

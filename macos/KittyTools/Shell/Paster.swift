@@ -9,11 +9,31 @@
 
 import AppKit
 import Carbon.HIToolbox
+import Synchronization
+
+/// 本 App 自己发出去的按下最后一次是什么时候（开机以来的秒数）：粘贴的 ⌘V、片段展开的 ⌫、划词的 ⌘C、访达的 ⌘C / ⌘V、
+/// 触控板手势发的键、快进快退的 ← / →。系统的「上一次按下」（CGEventSource.secondsSinceLastEventType）把它们也算进去，
+/// 触控板手势认「正在打字」时要分出来（第七轮体检 E9 评审：快进快退连着划、角落连点第二下被当成打字吞掉）。哪个线程都能记、能读
+nonisolated enum OwnKeys {
+  private static let last = Mutex(-Double.infinity)
+
+  /// 发键之前调（发键是同步的，系统给事件打的时刻和这一刻差不了几毫秒）
+  static func sent(at time: Double = ProcessInfo.processInfo.systemUptime) {
+    last.withLock { $0 = time }
+  }
+
+  static var lastSent: Double { last.withLock { $0 } }
+}
 
 enum Paster {
   static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
   /// 自家最近一次写入后的 changeCount
   private(set) static var ownChangeCount = -1
+  /// 自家最近一次写入带不带 transient（片段展开借剪贴板、snapshot 之后的 restore）：粘贴队列不把它当成「用户换了」（第七轮体检 N9）
+  private(set) static var ownTransient = false
+  /// 最近一次 restore 是把 snapshot 那一刻的 changeCount（from）放回成了哪一个（to）：借了又原样放回的，粘贴队列认放回后的那个
+  private(set) static var restored: (from: Int, to: Int)?
+  private static var snapshotChangeCount = -1
   /// 用户在自家浮层里 ⌘C / ⌘X 之后的 changeCount（走 NSText.copy，不经 write）：照常记进历史，但没有来源、
   /// 不触发复制即译（体检 B20）。在复制那一刻记，不在轮询时看 key 窗口猜（轮询前浮层可能已收起、或别处已打开浮层）
   static var panelCopyChangeCount = -1
@@ -26,6 +46,7 @@ enum Paster {
     pasteboard.clearContents()
     pasteboard.writeObjects(items)
     ownChangeCount = pasteboard.changeCount
+    ownTransient = transient
   }
 
   /// 单个 item 的多种表示
@@ -54,7 +75,8 @@ enum Paster {
   /// 剪贴板此刻的全部内容（每个 item 的每种表示拷一份）：片段展开借用剪贴板之前存下，粘完再 restore。
   /// ponytail: 别的 App 承诺了、还没给的数据（文件承诺这类）这一下会去要；读得慢的 App 会让展开慢一点，真碰到再只存常见的几种
   static func snapshot() -> [NSPasteboardItem] {
-    (NSPasteboard.general.pasteboardItems ?? []).map { item in
+    snapshotChangeCount = NSPasteboard.general.changeCount
+    return (NSPasteboard.general.pasteboardItems ?? []).map { item in
       let copy = NSPasteboardItem()
       for type in item.types {
         if let data = item.data(forType: type) { copy.setData(data, forType: type) }
@@ -65,12 +87,14 @@ enum Paster {
 
   /// 把 snapshot 存下的放回去（带 transient：别的剪贴板工具不把还原记成新的一条）；存下时是空的就清空
   static func restore(_ items: [NSPasteboardItem]) {
-    guard !items.isEmpty else {
+    if items.isEmpty {
       NSPasteboard.general.clearContents()
       ownChangeCount = NSPasteboard.general.changeCount
-      return
+      ownTransient = true
+    } else {
+      write(items, transient: true)
     }
-    write(items, transient: true)
+    restored = (snapshotChangeCount, ownChangeCount)
   }
 
   /// 文件写进剪贴板的样子（剪贴板历史里的文件条目还原时也用它）
@@ -125,6 +149,7 @@ enum Paster {
   @discardableResult static func press(_ key: Int, flags: CGEventFlags = []) -> Bool {
     guard Permissions.isAccessibilityTrusted else { return false }
     let source = CGEventSource(stateID: .combinedSessionState)
+    OwnKeys.sent()
     for keyDown in [true, false] {
       let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(key), keyDown: keyDown)
       event?.flags = flags
@@ -140,6 +165,7 @@ enum Paster {
     guard Permissions.isAccessibilityTrusted else { return false }
     // ponytail: 按物理键位发 V（kVK_ANSI_V），Dvorak 这类布局下会变成别的键；真有人用再按布局查键码
     let source = CGEventSource(stateID: .combinedSessionState)
+    OwnKeys.sent()
     for keyDown in [true, false] {
       let event = CGEvent(
         keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: keyDown)
@@ -154,6 +180,7 @@ enum Paster {
     guard (1...maxCaretMoves).contains(moves) else { return true }
     Task {
       try? await Task.sleep(for: .milliseconds(50))
+      OwnKeys.sent()
       for _ in 0..<moves {
         for keyDown in [true, false] {
           let event = CGEvent(

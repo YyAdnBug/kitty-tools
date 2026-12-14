@@ -93,6 +93,16 @@ import Observation
     var note: ((String) -> Bool)?
   }
   var replaceSource: ReplaceSource?
+  /// 这次原文来自截图翻译、知道选区在哪（⌥S、截图工具栏的「翻译」）：原文那一排多一颗「盖回原图」，点了把译文盖回这张图、
+  /// 钉在框选的原处（2026-12-08 可发现性 H1）。别的来源开始翻译、清空、浮窗收起时清掉（整块选区的图，不一直留着）
+  struct OverlayShot {
+    let image: CGImage
+    /// 选区（点，AppKit 全局坐标）
+    let frame: CGRect
+  }
+  var overlayShot: OverlayShot?
+  /// 点了「盖回原图」（AppDelegate.overlayInPlace 接：识字、逐段翻、合成、钉在原处）
+  @ObservationIgnored var overlayOnShot: (OverlayShot) -> Void = { _ in }
   /// 刚被复制的卡片（⌘1–9 或卡片上的复制按钮），卡片上短暂显示对勾
   private(set) var copiedCard: String?
   /// 每复制一次加一：同一张卡对勾还在（Style.copiedHold）时再复制也要再闪一次，对勾计时也从头算
@@ -293,6 +303,7 @@ import Observation
     self.missedSelection = missedSelection
     translatedSource = nil
     replaceSource = nil
+    overlayShot = nil
     copiedSource = nil
     cards = []
     dictionary = nil
@@ -345,6 +356,8 @@ import Observation
   func translate(_ text: String, selectedIn app: pid_t? = nil, fromCopy: Bool = false) {
     sourceText = text
     replaceSource = app.map { ReplaceSource(text: text, pid: $0) }
+    // 截图翻译在这之后另设（AppDelegate.translateInPanel）
+    overlayShot = nil
     copiedSource = fromCopy ? text.trimmingCharacters(in: .whitespacesAndNewlines) : nil
     start()
   }

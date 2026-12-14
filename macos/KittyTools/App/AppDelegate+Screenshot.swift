@@ -3,6 +3,7 @@
 
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 extension AppDelegate {
   /// 截图翻译（⌥S）。默认：冻结各屏 → 框选 → 本机识别文字 → 原文记进剪贴板历史 → 翻译浮窗走现有的多服务翻译。
@@ -16,7 +17,7 @@ extension AppDelegate {
             "截图翻译",
             { await RegionSelector.select($0, hint: String(localized: "拖动框选要翻译的文字 · Esc 取消")) })
         else { return nil }
-        return { [self] in await translateInPanel(region) }
+        return { [self] in await translateInPanel(region.image, frame: region.frame) }
       }
     }
     captureShots(feature: "截图翻译", hidingPanels: true, autoTranslate: true)
@@ -33,7 +34,7 @@ extension AppDelegate {
               $0, hint: String(localized: "拖动框选要识别的文字或二维码 · Esc 取消"))
           })
       else { return nil }
-      return { [self] in await copyRecognizedText(in: region) }
+      return { [self] in await copyRecognizedText(in: region.image) }
     }
   }
 
@@ -45,11 +46,12 @@ extension AppDelegate {
   }
 
   /// 延时截图（第五轮体检 N2）：倒数 5 / 10 秒（ShotCountdown，录屏倒数的那一套）再走截图；倒数中再按一次 = 取消。
-  /// 授权先查（不然数完才说没授权）。临时 Esc 全 App 只有一个：录屏倒数、录音待录条正挂着它时不开始（响一声），
-  /// 不然倒数一结束把它们的 Esc 也注销了。倒数中开始了别的框选（beginCapture）、截图功能被关掉都会取消倒数
+  /// 授权先查（不然数完才说没授权）。录屏倒数、录音待录条正挂着临时 Esc 时照样开始：Esc 叠成一摞，倒数在上面先收，
+  /// 数完下面那个接着收（第七轮体检 E14；原来全 App 只有一个，这时只能响一声不开始）。
+  /// 倒数中开始了别的框选（beginCapture）、截图功能被关掉都会取消倒数
   func delayedScreenshot() {
     if let shotCountdown { return shotCountdown.cancel() }
-    guard !isCapturing, !hotKeys.holdsEscape else { return NSSound.beep() }
+    guard !isCapturing else { return NSSound.beep() }
     guard screenRecordingAllowed(for: "截图") else { return }
     let countdown = ShotCountdown(
       seconds: Prefs.screenshotDelaySeconds(), hotKeys: hotKeys)
@@ -57,7 +59,8 @@ extension AppDelegate {
     Task {
       let shoots = await countdown.run()
       shotCountdown = nil
-      if shoots, !isCapturing, Feature.screenshot.isOn { screenshot() }
+      // 数完时状态屏开着（不遮屏的那种里按了延时截图）：不开框选，遮罩会开在状态屏底下（第七轮体检 E13 评审）
+      if shoots, !isCapturing, Feature.screenshot.isOn, !statusScreen.isActive { screenshot() }
     }
   }
 
@@ -107,8 +110,8 @@ extension AppDelegate {
       copyColor(hex)
       return nil
     // 截图调整时按 R / 点「录屏」切过去的（录屏第 2 批）：和 ⌥R 框完一样开录
-    case .record(let region):
-      beginRecording(region)
+    case .record(let region, let corner):
+      beginRecording(region, barCorner: corner)
       return nil
     case .scroll(let region):
       UserDefaults.standard.set(NSStringFromRect(region), forKey: Prefs.screenshotLastRegion)
@@ -134,7 +137,7 @@ extension AppDelegate {
     let capture = capture.window == nil ? capture : await WindowShot.dress(capture)
     // 先出图、历史在后面并行记（第三轮体检 R6：原来先等历史写完盘才拷贝 / 存储 / 钉图）；
     // 拷贝 / 存储编好的那份 PNG 历史直接拿去当原图，不再编一遍
-    let record = { [self] (png: Data) in remember(capture, png: png) }
+    let record = { [self] (png: Data, id: UUID) in remember(capture, png: png, id: id) }
     switch capture.action {
     case .copy:
       await output(
@@ -154,7 +157,7 @@ extension AppDelegate {
         window: capture.isWindow, record: record)
     case .recognize: await copyRecognizedText(in: capture.image)
     // 「把译文直接盖回截图上」关着时：工具栏的翻译交出来，走翻译浮窗（开着时在截图页里就地翻，不交回这个动作）
-    case .translate: await translateInPanel(capture.image)
+    case .translate: await translateInPanel(capture.image, frame: capture.frame)
     }
   }
 
@@ -163,34 +166,39 @@ extension AppDelegate {
 
   /// 拷贝 / 存储 / 另存为：框选和长截图共用（第五轮体检 H1，原来两边各写一遍）。先出图、历史在后面并行记（R6）：
   /// record 拿编好的那份 PNG 记进历史（框选是 remember、长截图是 rememberScroll），交回历史那一条的任务。
+  /// 历史那一条的编号先在这里定好（晾衣绳 2026-12-09）：飞到绳子上那一刻历史可能还没记好，绳子先拿这个编号挂上占位图。
   /// window：透明圆角带阴影的窗口截图（N1，角落的缩略图钉图时不套框）；early：拷贝时已经取好的号和承诺的文件（N1 deliver）
   private func output(
     _ kind: ShotOutput, _ image: CGImage, scale: CGFloat, frame: CGRect, window: Bool = false,
     early: (ticket: Int, offer: ScreenshotOutput.FileOffer?)? = nil,
-    record: (Data) -> Task<UUID?, Never>
+    record: (Data, UUID) -> Task<UUID?, Never>
   ) async {
+    let id = UUID()
     switch kind {
     case .copy:
       // 拷成文件时先占好剪贴板，再飞卡片、编码（按 ⌘C 的那一刻就得写好，见 offerShotFile）
       let ticket = early?.ticket ?? nextCopy()
       let offer = early.map { $0.offer } ?? offerShotFile(.image(image, scale: scale))
-      let land = captured(image, scale: scale, frame: frame, window: window)
-      guard let png = await encodePNG(image, scale: scale) else { return }
-      let remembered = record(png)
+      let land = captured(image, scale: scale, frame: frame, window: window, id: id)
+      guard let png = await encodePNG(image, scale: scale) else { return clothesline.abandon(id) }
+      let remembered = record(png, id)
       await copyPNG(png, offer: offer, ticket: ticket)
       land(.copied, png, remembered)
     case .save:
-      let land = captured(image, scale: scale, frame: frame, window: window)
-      guard let png = await encodePNG(image, scale: scale) else { return }
-      let remembered = record(png)
+      let land = captured(image, scale: scale, frame: frame, window: window, id: id)
+      guard let png = await encodePNG(image, scale: scale) else { return clothesline.abandon(id) }
+      let remembered = record(png, id)
       if let saved = await savePNG(png, asking: false) {
         land(.saved(saved), png, remembered)
         markSaved(remembered, at: saved)
+      } else {
+        // 存不成（另有提示）：飞到绳子上的那张不挂（同角落：失败时不留缩略图）
+        clothesline.abandon(id)
       }
     case .saveAs:
       FlyCard.playShutter()
       guard let png = await encodePNG(image, scale: scale) else { return }
-      let remembered = record(png)
+      let remembered = record(png, id)
       if let saved = await saveImageAs(image, png: png) {
         markSaved(remembered, at: saved)
       }
@@ -236,7 +244,9 @@ extension AppDelegate {
   /// 拼好的长图出成什么（E3：在「正在截图」的标记外面做）。同截图：先出图、历史在后面并行记，拷贝 / 存储编好的那份
   /// 历史直接用（R6，长图编一遍要好几百毫秒）
   private func deliver(_ result: ScrollCapture.Result, region: CGRect) async {
-    let record = { [self] (png: Data) in rememberScroll(result, png: png, region: region) }
+    let record = { [self] (png: Data, id: UUID) in
+      rememberScroll(result, png: png, region: region, id: id)
+    }
     switch result.action {
     case .copy:
       await output(.copy, result.image, scale: result.scale, frame: region, record: record)
@@ -247,19 +257,22 @@ extension AppDelegate {
     case .annotate:
       // 遮罩先开（历史的任务这时还没跑）；遮罩里出图时要的编号那时早记好了
       let remembered = rememberScroll(result, region: region)
-      openAnnotate(result.image, scale: result.scale, history: { await remembered.value })
+      guard !openAnnotate(result.image, scale: result.scale, history: { await remembered.value })
+      else { return }
+      await keepRefusedAnnotate(
+        result.image, scale: result.scale, inHistory: await remembered.value != nil)
     }
   }
 
   /// 长截图进历史（拼好的那张没有标注；标注窗口里改完了再回写）。同 remember：并行记、png 现成的就直接用
   private func rememberScroll(
-    _ result: ScrollCapture.Result, png: Data? = nil, region: CGRect
+    _ result: ScrollCapture.Result, png: Data? = nil, region: CGRect, id: UUID = UUID()
   ) -> Task<UUID?, Never> {
     let source = frontmostAppName()
     return Task {
       await shotHistory.record(
         result.image, png: png, composed: result.image, scale: result.scale, kind: .scroll,
-        source: source, frame: region)
+        source: source, frame: region, id: id)
     }
   }
 
@@ -268,7 +281,7 @@ extension AppDelegate {
   /// 编号是 nil = 没记（历史关着、写盘失败）。png 是拷贝 / 存储已经编好的那份：没画标注时原图就是它，直接共用
   /// （历史也按 72 × 倍率的 DPI 编，两份一模一样）；缩略图照成品图（capture.image）缩，不再合成一遍
   @discardableResult private func remember(
-    _ capture: RegionSelector.Capture, png: Data? = nil, pinned: Bool = false
+    _ capture: RegionSelector.Capture, png: Data? = nil, pinned: Bool = false, id: UUID = UUID()
   ) -> Task<UUID?, Never> {
     let original = capture.original ?? capture.image
     let shared = original === capture.image ? png : nil
@@ -277,7 +290,7 @@ extension AppDelegate {
       await shotHistory.record(
         original, png: shared, composed: capture.image, scale: capture.scale, kind: .shot,
         annotations: capture.annotations, source: source, pinned: pinned, frame: capture.frame,
-        window: capture.isWindow)
+        window: capture.isWindow, id: id)
     }
   }
 
@@ -344,14 +357,16 @@ extension AppDelegate {
   }
 
   /// 长图标注（2026-10-26 拍板）：拼好的长图在自己的窗口里标注，出图走截图那条路、用刘海说结果（同钉图，不飞卡片：
-  /// 这时选区多半已经不在眼前了）。一次只开一扇，再开一次就把前一扇换掉。
+  /// 这时选区多半已经不在眼前了）。一次只开一扇，再开一次就把前一扇换掉——前一扇改过就不换（keepsChangedAnnotate），
+  /// 交回 false。
   /// history：它在历史里是哪一条（刚拼好的长截图是并行记的，出图时等它记完拿编号，R6）。
   /// fromHistory：从截图历史里改标注（历史窗口、晾衣绳、常驻缩略图的「改标注」）——工具栏多一颗「完成」，只存回历史、不出图
   /// （第五轮体检 U7：原来只有出了图才存回，想放回历史只能顺手 ⌘C 一次、把剪贴板冲掉）
-  func openAnnotate(
+  @discardableResult func openAnnotate(
     _ image: CGImage, scale: CGFloat, history: (() async -> UUID?)? = nil,
     annotations: [Annotation] = [], fromHistory: Bool = false
-  ) {
+  ) -> Bool {
+    guard !keepsChangedAnnotate() else { return false }
     annotateOverlay?.close()
     let original = image
     // 改完的标注回写到历史那一条（拍板 C4：更新同一条，不新建），缩略图照这张成品缩、不再读原图重合成（R6）。
@@ -407,6 +422,28 @@ extension AppDelegate {
     editor.onClose = { [weak self] in self?.annotateOverlay = nil }
     annotateOverlay = editor
     editor.show()
+    return true
+  }
+
+  /// 开着的标注遮罩改过了（第七轮体检 E11：原来再开一扇就把它直接关掉，没出图的标注不问就丢；它不弹系统框、
+  /// 放弃要按两下 Esc，同一个 isChanged）：不顶掉它，提到前面、岛上说一声，交回 true。没开、没改过交回 false（照旧换）
+  func keepsChangedAnnotate() -> Bool {
+    guard let current = annotateOverlay, current.isChanged else { return false }
+    current.raise()
+    island.show("先完成或放弃正在标的那张", tone: .warning)
+    return true
+  }
+
+  /// 要标的这张因为 keepsChangedAnnotate 没开成（第七轮体检 E11）：别让它就这么丢了——在截图历史里就说去那里标，
+  /// 不在（历史关着、没记成）就存进快速保存目录、岛上给文件（刚拼好的长截图按 A、常驻缩略图「改标注」）
+  func keepRefusedAnnotate(_ image: CGImage, scale: CGFloat, inHistory: Bool) async {
+    if inHistory {
+      island.show("先完成或放弃正在标的那张", detail: "这张图在截图历史里，可以在那里改标注", tone: .warning)
+    } else if let saved = await saveImage(image, scale: scale, asking: false) {
+      island.show(
+        "先完成或放弃正在标的那张", detail: "这张图已存为「\(saved.url.lastPathComponent)」", tone: .warning,
+        leading: Island.thumbnail(of: image), actions: .file(saved.url))
+    }
   }
 
   /// 截图和截图翻译共用的开头：互斥。select 是框选（和长截图）那一段，「正在截图」的标记只占它——遮罩、长截图面板一收起
@@ -432,9 +469,13 @@ extension AppDelegate {
     noteEdge?.suspend(.keepsOpen)
     if hidingPanels { hideUnpinnedPanels() }
     Task {
+      // 菜单栏收纳的演示模式（第 5 批 D11）：要藏的 App 先藏好再冻结屏幕；出完图再放（开始录了的话录着时照样藏着）
+      let tidy = Feature.menuBarTidy.isOn ? menuBarTidy : nil
+      let counted = await tidy?.prepareForCapture() ?? false
       let output = await select()
       isCapturing = false
       await output?()
+      if counted { tidy?.captureEnded() }
     }
   }
 
@@ -478,25 +519,32 @@ extension AppDelegate {
     _ feature: LocalizedStringResource, cursor: Bool = false,
     _ select: ([ScreenCapture.Shot]) async -> T?
   ) async -> T? {
-    guard screenRecordingAllowed(for: feature) else { return nil }
+    guard screenRecordingAllowed(for: feature) else {
+      await hotKeys.closeOpenMenu()
+      return nil
+    }
     let shots: [ScreenCapture.Shot]
     do {
+      // 本 App 的菜单开着（热键在菜单开着时按的、延时截图数完时开着）：拍进去，冻结完再收（HotKeyCenter.watch）
+      let menus = hotKeys.openMenu != nil
       // 截屏的系统服务不返回时最多等 5 秒（E22）：不然 isCapturing 一直为真，截图家族的热键全被静默忽略
-      guard
-        let frozen = try await ScreenCapture.within(
-          ScreenCapture.freezeTimeout, { try await ScreenCapture.freeze(cursor: cursor) })
-      else {
+      let frozen = try await ScreenCapture.within(
+        ScreenCapture.freezeTimeout,
+        { try await ScreenCapture.freeze(cursor: cursor, menus: menus) })
+      await hotKeys.closeOpenMenu()
+      guard let frozen else {
         island.show("截屏没有响应", detail: "请再试一次", tone: .warning)
         return nil
       }
       shots = frozen
     } catch {
+      await hotKeys.closeOpenMenu()
       island.show("截屏失败", detail: "\(error.localizedDescription)", tone: .error)
       return nil
     }
     let hotKeysWereActive = hotKeys.isActive
     hotKeys.suspend()
-    defer { if hotKeysWereActive { hotKeys.reload() } }
+    defer { hotKeys.resume(wasActive: hotKeysWereActive) }
     let previousKey = NSApp.keyWindow
     let result = await select(shots)
     // 本 App 在前台时（设置窗是 key），遮罩 orderOut 后 AppKit 可能把 key 交给别的自家窗口（比如浮层），所以不只看 nil
@@ -640,7 +688,9 @@ extension AppDelegate {
   /// PNG 和记历史的那个任务，角标弹完后交给常驻缩略图（ShotShelf：拷贝、存储、拖出都用这份 PNG，不留整张解码的图）
   /// 或者挂到晾衣绳上（要历史的编号，记好了才挂，pegger）；减弱动态效果时不飞，land 时缩略图直接在角落淡入。
   /// 失败不调（另有提示）
-  private func captured(_ image: CGImage, scale: CGFloat, frame: CGRect, window: Bool = false)
+  private func captured(
+    _ image: CGImage, scale: CGFloat, frame: CGRect, window: Bool = false, id: UUID
+  )
     -> (
       FlyCard.Badge, Data, Task<UUID?, Never>
     ) -> Void
@@ -652,7 +702,7 @@ extension AppDelegate {
     // 记历史的那个任务（角落缩略图的「改标注」等它的编号，X7）
     var history: Task<UUID?, Never>?
     let pixels = CGSize(width: image.width, height: image.height)
-    let landing = shotLanding(pixels: pixels, frame: frame)
+    let landing = shotLanding(pixels: pixels, frame: frame, id: id)
     let linger: (CGRect, FlyCard.Badge) -> Void = { [weak self] rect, badge in
       guard let self else { return }
       switch landing.placement {
@@ -668,13 +718,22 @@ extension AppDelegate {
     // 卡片落地弹完角标停 0.9 s 自己滑走（不给 linger）；减弱动态效果时只有岛
     let keeps = landing.placement != .none
     guard Style.reduceMotion else {
-      let flight = FlyCard.fly(image, from: frame, to: landing.slot, linger: keeps ? linger : nil)
+      // 挂到晾衣绳上：沿弹道飞到绳子上、落到那一刻交给绳子（先挂这个编号的占位图），历史记好了再换成历史里那条
+      let toss =
+        landing.placement == .clothesline
+        ? landing.screen.map {
+          clothesline.expect(id, pixels: pixels, on: $0)
+        } : nil
+      let flight = FlyCard.fly(
+        image, from: frame, to: landing.slot, linger: keeps && toss == nil ? linger : nil,
+        toss: toss)
       flight.onShow = { [weak self] in self?.statusItem?.pop() }
       return { [weak self] badge, data, remembered in
         png = data
         history = remembered
         if let self { peg = pegger(remembered, on: landing.screen) }
         flight.land(badge)
+        if toss != nil { peg() }
       }
     }
     return { [weak self] badge, data, remembered in
@@ -693,7 +752,8 @@ extension AppDelegate {
   /// 截完图放哪（晾衣绳拍板 B1）和落点：挂晾衣绳时落在绳子上那个位置（挂不上——历史关着、绳子一张都放不下——
   /// 就当「都不要」）；角落的缩略图和「都不要」按原来的右下角落点（nil = FlyCard 自己算）。
   /// screen 是落在哪块屏上：挂的时候照它排（B9：原来挂的时候按鼠标所在的屏取下，和落点不是一块屏就对不上）
-  func shotLanding(pixels: CGSize, frame: CGRect) -> (
+  /// id：飞到晾衣绳上那张历史里的编号（夹子按它散开，落点的高度跟着夹子；不飞的 GIF 不给）
+  func shotLanding(pixels: CGSize, frame: CGRect, id: UUID? = nil) -> (
     placement: Prefs.ShotPlacement, slot: CGRect?, screen: NSScreen?
   ) {
     let placement = Prefs.ShotPlacement.current()
@@ -701,7 +761,7 @@ extension AppDelegate {
       let screen = NSScreen.screens.first(where: {
         $0.frame.contains(CGPoint(x: frame.midX, y: frame.midY))
       }) ?? NSScreen.main,
-      let slot = clothesline.slot(for: pixels, on: screen)
+      let slot = clothesline.slot(for: pixels, id: id, on: screen)
     else { return (placement == .clothesline ? .none : placement, nil, nil) }
     // 绳子先滑下来等着（这会儿卡片才刚起飞）：空绳时原来是卡片先停在那儿、绳子过一会儿才来
     clothesline.prepare(on: screen)
@@ -714,5 +774,43 @@ extension AppDelegate {
     return NSColor(
       srgbRed: CGFloat(value >> 16 & 0xFF) / 255, green: CGFloat(value >> 8 & 0xFF) / 255,
       blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+  }
+
+  /// 访达右键「钉到屏幕」（2026-12-09「访达右键下一版」E2）：选中的图一张张钉在鼠标所在屏的中央、依次让开（同剪贴板的
+  /// 钉到屏幕：PinBoard.clipboardFrame，点尺寸 = 像素 ÷ 屏幕倍数，超过可见区八成等比缩小），一次最多 FinderMenuItem.maxPins 张；
+  /// 先挑出图片再数（工具栏按钮在 iCloud 里看不到选中的是什么，交过来的可能夹着别的）；读图在主线程外（OCR.image：按照片记的
+  /// 方向转正、长边缩到 4096），没下载的、读不了的跳过，刘海岛照实说
+  func pinImages(inFiles files: [URL]) {
+    guard let screen = NSScreen.underMouse else { return }
+    let (scale, visible) = (screen.backingScaleFactor, screen.visibleFrame)
+    let images = files.filter {
+      UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) == true
+    }
+    let urls = Array(images.prefix(FinderMenuItem.maxPins))
+    let capped = images.count > urls.count
+    Task {
+      var missed = 0
+      for url in urls {
+        guard !Self.notDownloaded(url), let image = await OCR.image(at: url) else {
+          missed += 1
+          continue
+        }
+        pins.pin(
+          image,
+          frame: PinBoard.clipboardFrame(
+            pixels: CGSize(width: image.width, height: image.height), scale: scale,
+            visible: visible, pinned: pins.panels.map(\.frame)))
+      }
+      let limit = FinderMenuItem.maxPins
+      if urls.isEmpty || missed == urls.count {
+        island.show("没能钉到屏幕", detail: "读不了，或者还没从 iCloud 下载", tone: .warning)
+      } else if missed > 0 {
+        let detail: LocalizedStringResource =
+          capped ? "读不了或者还没从 iCloud 下载；一次最多钉 \(limit) 张，后面的也没钉" : "读不了，或者还没从 iCloud 下载"
+        island.show("有 \(missed) 张没钉上", detail: detail, tone: .warning)
+      } else if capped {
+        island.show("一次最多钉 \(limit) 张", detail: "后面的没钉", tone: .info)
+      }
+    }
   }
 }

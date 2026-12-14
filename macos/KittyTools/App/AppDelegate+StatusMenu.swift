@@ -5,7 +5,8 @@ import SwiftUI
 
 extension AppDelegate {
   /// 菜单栏「保持唤醒」一项带子菜单（第一个插件，拍板 B2）：开着时项名后面写还剩多久，子菜单第一项「停止保持唤醒」；
-  /// 没开时「开始（无限期）」（带全局快捷键）和几档时长；定时的时段里另有一行灰字写到几点；最后「保持唤醒设置…」
+  /// 没开时「开始（无限期）」（带全局快捷键）和几档时长；定时的时段里另有一行灰字写到几点，因为名单里的 App 开着时写「「Xcode」开着」
+  /// （第七轮体检 N7）；最后「保持唤醒设置…」
   private func addKeepAwakeMenu(to menu: NSMenu, isNew: Bool) {
     let family = HotKeyAction.keepAwake
     let color = NSColor(family.color)
@@ -23,8 +24,10 @@ extension AppDelegate {
         modifiers: hotKey?.modifierFlags ?? []
       ) { [unowned self] in keepAwake.end() }
     } else {
-      if keepAwake.inSchedule {
-        let line = submenu.addAction("\(keepAwake.status())", symbol: "clock", color: color) {}
+      if keepAwake.inSchedule || keepAwake.byApp != nil {
+        let line = submenu.addAction(
+          "\(keepAwake.status())", symbol: keepAwake.inSchedule ? "clock" : "app", color: color
+        ) {}
         line.isEnabled = false
         submenu.addItem(.separator())
       }
@@ -184,6 +187,23 @@ extension AppDelegate {
         color: NSColor(extra.color), key: extra == .settings ? "," : extra == .quit ? "q" : ""
       ) { [unowned self] in run(extra) }
       if let on = extra.isOn(state) { item.state = on ? .on : .off }
+      // 暂停记录：没暂停时是一个子菜单——忽略下一次复制、暂停多久（第七轮体检 U6）；暂停着时点它就是恢复
+      if extra == .pauseClipboard, !state.recordingPaused {
+        let submenu = NSMenu()
+        addExtra(.skipNextCopy, to: submenu)
+        submenu.addItem(.separator())
+        let color = NSColor(extra.color)
+        submenu.addAction("15 分钟", symbol: "timer", color: color) { [unowned self] in
+          pauseRecording(for: .seconds(15 * 60))
+        }
+        submenu.addAction("1 小时", symbol: "clock", color: color) { [unowned self] in
+          pauseRecording(for: .seconds(60 * 60))
+        }
+        submenu.addAction("直到我恢复", symbol: extra.symbol, color: color) { [unowned self] in
+          pauseRecording(for: nil)
+        }
+        item.submenu = submenu
+      }
       if extra == .settings, WhatsNew.inSettingsOnly(fresh) { item.badge = WhatsNew.menuBadge }
     }
     // 在状态屏里只给「退出「X」」（StatusMenuLayout），安全输入、更新这几行也不加
@@ -192,10 +212,16 @@ extension AppDelegate {
     // （没有动作的菜单项系统自动画成灰的）；和菜单栏图标的小锁、主界面那行橙字同一份字
     if !inStatusScreen, let block = hotKeys.secureInputBlock() {
       let item = NSMenuItem(title: block.summary, action: nil, keyEquivalent: "")
-      item.subtitle = [block.instead, block.advice].compactMap(\.self).joined(separator: "\n")
+      item.subtitle = [block.keys, block.advice].compactMap(\.self).joined(separator: "\n")
       item.image = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: nil)?
         .withSymbolConfiguration(.init(hierarchicalColor: .systemOrange))
       menu.addItem(item)
+      // 有能试的（后台被留着的浏览器、开着的 1Password 8 / Bitwarden）：下面一项替你关（SecureInputRelease）
+      if SecureInputRelease.available(block) {
+        menu.addAction("帮我关掉安全输入", symbol: "lock.open", color: .systemOrange) {
+          [unowned self] in releaseSecureInput(block)
+        }
+      }
       menu.addItem(.separator())
     }
     // 有新版本时最上面一项就是更新（强调色：现在该操作的东西）；跳过了的版本不挂（X11）
@@ -209,9 +235,14 @@ extension AppDelegate {
         item.subtitle = obstacle.summary
         item.toolTip = obstacle.reason
       } else {
-        menu.addAction(
+        let item = menu.addAction(
           "更新到 \(release.version)…", symbol: "arrow.down.circle.fill", color: NSColor(Style.brand)
         ) { [unowned self] in Task { await updater.install() } }
+        // 这一版改了什么（第七轮体检 N4）：下面一行短的，整句在悬停提示里
+        if let notes = release.notes {
+          item.subtitle = Updater.brief(notes, columns: Updater.menuColumns)
+          item.toolTip = notes
+        }
       }
       menu.addItem(.separator())
     }

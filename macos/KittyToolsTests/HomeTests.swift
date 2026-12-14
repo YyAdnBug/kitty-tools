@@ -31,7 +31,7 @@ struct HomeTests {
         .action(.noteCapture), .action(.noteNew), .action(.noteAll), .action(.noteDeck),
         .action(.reminderNew),
         .action(.statusScreen), .action(.launchpad), .action(.keepAwake), .action(.appShortcuts),
-        .action(.island),
+        .action(.menuBarTidy), .action(.island),
       ])
     #expect(tiles.first { $0.target == .action(.screenshot) }?.key == "⌥A")
     #expect(tiles.first { $0.target == .action(.clipboard) }?.key == nil)
@@ -130,12 +130,12 @@ struct HomeTests {
     var state = LauncherItem.ActionState()
     state.features = all
     let sections = Home.sections(state: state, keys: [:])
-    // 3 / 4 / 8 / 9（2026-12-05 剪贴板那一节加了片段；截图与录制 8 格折成 5 + 3，第五轮体检 N2 加了延时截图；插件 9 格折成
-    // 5 + 4：便签三格、新建提醒、状态屏、启动台、保持唤醒、显示 App 快捷键、刘海岛）
-    #expect(Home.rows(sections).map(\.count) == [3, 4, 5, 3, 5, 5])
-    #expect(Home.rows(sections).flatMap { $0 } == Array(0..<25))
+    // 3 / 4 / 8 / 11（2026-12-05 剪贴板那一节加了片段；截图与录制 8 格折成 5 + 3，第五轮体检 N2 加了延时截图；插件 11 格折成
+    // 5 + 5 + 1：便签四格、新建提醒、状态屏、启动台、保持唤醒、显示 App 快捷键、显示收起的图标（2026-12-09）、刘海岛）
+    #expect(Home.rows(sections).map(\.count) == [3, 4, 5, 3, 5, 5, 1])
+    #expect(Home.rows(sections).flatMap { $0 } == Array(0..<26))
     // 没传快捷键：每一行都不留快捷键那行小字（产品体检 V4）
-    let rows: CGFloat = 6
+    let rows: CGFloat = 7
     let expected =
       Home.top + Home.bottom + 4 * Home.titleHeight + rows * (Home.tile.height - Home.keyLine)
       + (rows - 4) * Home.gap + Home.barHeight
@@ -281,14 +281,14 @@ struct HomeTests {
 
   private func ids(_ section: Home.Section) -> [String] { section.tiles.map(\.id) }
 
-  /// 偏好按不可信的读：去空白和空行、去重；不认识的图标样式当彩色；写回去时藏掉的排好序、先后里这一版不认识的接在后面
+  /// 偏好按不可信的读：去空白和空行、去重；写回去时藏掉的排好序、先后里这一版不认识的接在后面
   @Test func layoutParsesStoredText() {
     let layout = Home.Layout(
       order: " screenshot\n\nclipboard\nscreenshot\nfuture.action\n", hidden: "b\na\n\na",
-      grouped: false, iconStyle: "rainbow")
+      grouped: false)
     #expect(layout.order == ["screenshot", "clipboard", "future.action"])
     #expect(layout.hidden == ["a", "b"])
-    #expect(!layout.grouped && layout.iconStyle == .color)
+    #expect(!layout.grouped)
     #expect(Home.Layout.text(hidden: ["b", "a"]) == "a\nb")
     #expect(
       Home.Layout.text(order: ["clipboard", "screenshot"], keeping: layout.order)
@@ -298,7 +298,7 @@ struct HomeTests {
       Home.Layout.ids(
         String(repeating: "x\n", count: 10) + (0..<1000).map(String.init).joined(separator: "\n")
       ).count == Home.Layout.maxIDs)
-    #expect(Home.Layout() == Home.Layout(order: "", hidden: "", grouped: true, iconStyle: "color"))
+    #expect(Home.Layout() == Home.Layout(order: "", hidden: "", grouped: true))
   }
 
   /// 藏掉的不出现；挪过的排在那一节前面、按挪过的先后，没挪过的跟在后面照原来的先后；不认识的编号不碍事

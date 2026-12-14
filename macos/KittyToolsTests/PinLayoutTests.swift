@@ -3,6 +3,7 @@
 // layout() 又摆回半点、约束又失效，显示周期反复「更新约束 → 布局」超过窗口里的视图数，AppKit 抛异常退出。
 // 本机只有 2x 屏：把钉图的内容视图挪进一个 backingScaleFactor 报 1 的窗口（实测吸附跟着它走，修之前这里抛的就是崩溃报告里那个
 // NSGenericException，测试宿主直接退出）。钉图摆在屏外、从不 makeKey，不读写偏好。
+// 另有带阴影的窗口截图按键缩放（走弹簧）之后圆钮还在窗口本体右上角（2026-12-10）。
 
 import AppKit
 import Testing
@@ -86,8 +87,98 @@ struct PinLayoutTests {
         with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
         context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
     let actual = try #require(view.menu(for: event)?.items.first { $0.title == "原始大小" })
+    // 用鼠标点的菜单：当前事件不是按键。「原始大小」看当前事件定走不走弹簧（keyAnimates），别的测试会把按键留成当前事件
+    // （同组的 ⌘=、启动器的 ⌃O），全量跑时谁先跑就决定这里挂不挂
+    let click = try #require(
+      NSEvent.otherEvent(
+        with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0,
+        windowNumber: 0, context: nil, subtype: 0, data1: 0x5049, data2: 0))
+    try makeCurrent(click) { $0.type == .applicationDefined && $0.data1 == 0x5049 }
     NSApp.sendAction(try #require(actual.action), to: actual.target, from: actual)
     #expect(window.frame.size == target.size, "回到原始大小")
     expectPlaced("原始大小", hudShown: true)
+  }
+
+  /// 带阴影的窗口截图（N1）按 ⌘+ / ⌘0 缩放走 settle（5b C12）：弹簧走完圆钮还在窗口本体的右上角（让出按新倍数缩放的
+  /// 阴影留边、再让 6）。原来按缩放前的倍数算留边：放大后落进阴影里，缩回原大时缩进图里（2026-12-10）。
+  /// 按键才走弹簧（keyAnimates 看 NSApp.currentEvent）：往本 App 自己的队列里放一个 ⌘= 再取出来，不分发给任何窗口
+  @Test func shadowedPinKeepsItsControlsOnTheWindowAfterKeyZoom() throws {
+    guard !Style.reduceMotion else { return }  // 减弱动态效果时按键缩放也一下子到
+    let board = PinBoard()
+    board.pin(
+      Self.image, frame: CGRect(x: -20000, y: -20000, width: 400, height: 200), window: true)
+    defer { board.closeAll() }
+    let panel = try #require(board.panels.first)
+    panel.finishPopIn()
+    let view = try #require(panel.contentView)
+    let controls = try #require(view.subviews.first { !($0 is HUDBar) })
+    let start = panel.frame
+    func press(_ action: String) throws {
+      let key = try #require(
+        NSEvent.keyEvent(
+          with: .keyDown, location: .zero, modifierFlags: .command,
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0, context: nil,
+          characters: "=", charactersIgnoringModifiers: "=", isARepeat: false, keyCode: 24))
+      NSApp.postEvent(key, atStart: true)
+      _ = NSApp.nextEvent(matching: .keyDown, until: .now + 1, inMode: .default, dequeue: true)
+      try #require(NSApp.currentEvent?.type == .keyDown)
+      let before = panel.frame
+      view.perform(NSSelectorFromString(action))
+      #expect(panel.frame == before, "\(action)：走弹簧（这一刻窗口还没变）")
+      RunLoop.main.run(until: .now + 0.8)
+    }
+    func expectOnWindow(_ step: String) {
+      let zoom = panel.frame.width / start.width
+      let inset = WindowShot.margins
+      let right = view.bounds.maxX - controls.frame.maxX
+      let top = view.bounds.maxY - controls.frame.maxY
+      #expect(abs(right - (inset.right * zoom + 6)) <= 0.5, "\(step)：离右边 \(right)")
+      #expect(abs(top - (inset.top * zoom + 6)) <= 0.5, "\(step)：离顶边 \(top)")
+    }
+    expectOnWindow("钉上")
+    try press("zoomIn")
+    #expect(panel.frame.width > start.width * 1.2, "放大了")
+    expectOnWindow("⌘+")
+    try press("actualSize")
+    #expect(abs(panel.frame.width - start.width) <= 0.5, "回到原始大小")
+    expectOnWindow("⌘0")
+  }
+
+  /// 悬停圆钮（2026-12-11 加了缩小、放大）：放得下四颗时缩小、放大、透明度、关闭，太窄时只留透明度、关闭；圆钮栏跟着变窄、
+  /// 照旧贴右上角。点放大 / 缩小以右上角为锚点一下子变一档、连着点右上角不动
+  @Test func pinZoomButtonsFoldWhenNarrow() throws {
+    func stack(in view: NSView) -> NSStackView? {
+      view as? NSStackView ?? view.subviews.firstNonNil { stack(in: $0) }
+    }
+    func button(in view: NSView) -> NSButton? {
+      view as? NSButton ?? view.subviews.firstNonNil { button(in: $0) }
+    }
+    for (width, expected) in [(400.0, ["缩小", "放大", "透明度", "关闭"]), (100.0, ["透明度", "关闭"])] {
+      let board = PinBoard()
+      board.pin(Self.image, frame: CGRect(x: -20000, y: -20000, width: width, height: 100))
+      defer { board.closeAll() }
+      let panel = try #require(board.panels.first)
+      panel.finishPopIn()
+      let view = try #require(panel.contentView)
+      let controls = try #require(view.subviews.first { !($0 is HUDBar) && $0.subviews.count > 0 })
+      let buttons = try #require(stack(in: controls)).arrangedSubviews.filter { !$0.isHidden }
+      let names = buttons.compactMap { button(in: $0)?.accessibilityLabel() }
+      #expect(names == expected, "宽 \(width)：\(names)")
+      #expect(abs(view.bounds.maxX - controls.frame.maxX - 6) <= 0.5, "宽 \(width)：贴右边")
+      guard width == 400, let zoomOut = button(in: buttons[0]), let zoomIn = button(in: buttons[1])
+      else { continue }
+      // 点按一下子到（不走动画，2026-12-12 用户：走 settle 时点减号边框在抖）；连着点，右上角每一下都不动
+      let start = panel.frame
+      for (index, button) in [zoomIn, zoomIn, zoomIn, zoomOut, zoomOut, zoomOut].enumerated() {
+        let before = panel.frame
+        NSApp.sendAction(try #require(button.action), to: button.target, from: button)
+        let step = button === zoomIn ? AnnotateOverlay.zoomStep : 1 / AnnotateOverlay.zoomStep
+        #expect(abs(panel.frame.width - before.width * step) <= 1, "第 \(index + 1) 下")
+        #expect(
+          abs(panel.frame.maxX - start.maxX) <= 1 && abs(panel.frame.maxY - start.maxY) <= 1,
+          "第 \(index + 1) 下右上角：\(start) → \(panel.frame)")
+      }
+      #expect(abs(panel.frame.width - start.width) <= 1, "三下放大、三下缩小回到原大")
+    }
   }
 }

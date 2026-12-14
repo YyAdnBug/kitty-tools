@@ -14,7 +14,8 @@
 //   16、32 像素用手调的简化版）：App 不再用它，留着给 windows/tools/app-icon.swift 出 Windows 的 .ico，样子别动；
 // - ColorIcon16 / ColorIcon20（@1x / @2x）：平面图标的主体（裁掉留白、按超椭圆去掉底角的烘焙阴影），菜单栏彩色图标（16 pt）
 //   和设置侧栏「关于」那一行（20 pt）用——固定的样子，不跟系统的图标风格变；
-// - 菜单栏模板图 StatusIcon（22 × 16 pt，@1x / @2x）。
+// - 菜单栏模板图 StatusIcon（22 × 16 pt，@1x / @2x）；
+// - 设置里趴在框沿上的猫，分层的矢量 PDF：KittyPeek{RimHead,RimPaws,EarLeft,EarRight,Head,Eyes,Pupils,Happy,Paws}（2026-12-09 设置焕新 A6）。
 // 另写 Config/dmg-background.tiff（DMG 窗口背景：设计区 600 × 400 pt 在左上角，奶油底、字标 Kitty Tools、虚点弧线箭头、
 // 「仍要打开」路径，说明中英各一行；整张画布 2560 × 1600 pt，窗口拉大也不露白；@1x + @2x，Deflate；改产品名或文案也改这里）。
 // 只用 AppKit / CoreGraphics / CoreText / ImageIO，几何都在这一个文件里：改角色就改这里再跑一遍。给了预览目录时另存放大的
@@ -415,6 +416,120 @@ func dmgCanvasImage(scale: Int) -> CGImage {
   return ctx.makeImage()!
 }
 
+// MARK: 设置里的插图（趴在框沿上的猫，分层矢量 PDF）
+// 2026-12-09 设置焕新 A6，用户在对比页（cat-v3）选了「趴在框沿上」：只画头和爪子，趴在设置那块分组框的上沿往下看，框就是它的
+// 卡片（之前的带圆底、不带底两版都像贴上去的一张图，作废）。和图标是同一只（上面这些函数、同一份坐标）。拆成几层分别导出，
+// 让 App 里能各动各的（PeekingCat：探头、眨眼、眼睛跟指针、点一下抖耳朵、点头）：每一层都是同一块画布，叠起来正好对齐。
+// 画布 x 180…844、y 170…668（664 × 498）；框沿在 y = 630：头只画到这条线（下面藏在框后面），爪子跨在线上。
+// 深色外观里墨色的猫看不出轮廓：头和爪子各另出一层亮边（KittyPeekRimHead / RimPaws，只在深色里叠在那一组最底下）
+
+let peekBox = CGRect(x: 180, y: 170, width: 664, height: 498)
+/// 框沿：头画到这里
+let peekEdge: CGFloat = 630
+
+/// 只画框沿以上
+func aboveEdge(_ ctx: CGContext, _ draw: () -> Void) {
+  ctx.saveGState()
+  ctx.clip(to: CGRect(x: 0, y: 0, width: 1024, height: peekEdge))
+  draw()
+  ctx.restoreGState()
+}
+
+/// 伸懒腰的眼睛：眯成两道弯
+func happyEyes(_ ctx: CGContext) {
+  ctx.setStrokeColor(cream)
+  ctx.setLineWidth(18)
+  ctx.setLineCap(.round)
+  for cx in eyeX {
+    ctx.move(to: point(cx - 40, 516))
+    ctx.addQuadCurve(to: point(cx + 40, 516), control: point(cx, 466))
+  }
+  ctx.strokePath()
+}
+
+/// 一只耳朵（外黑 + 粉色内耳）；right：右边那只（镜像）
+func peekEar(_ ctx: CGContext, right: Bool) {
+  let outer = [point(352, 392), point(296, 204), point(478, 330)]
+  let inner = [point(366, 354), point(338, 260), point(426, 320)]
+  triangle(ctx, right ? mirrored(outer, unit: 1024) : outer, ink, round: 32)
+  triangle(ctx, right ? mirrored(inner, unit: 1024) : inner, hex(0xFF7FA0), round: 12)
+}
+
+/// 深色里的一圈亮边：耳朵和头（框沿以上）、爪子外面各描一圈半透明白，各自叠在那一组的最下面（头和爪子分开动）
+func peekRim(_ ctx: CGContext, paws: Bool) {
+  ctx.setStrokeColor(hex(0xFFFFFF, 0.2))
+  ctx.setLineJoin(.round)
+  if paws {
+    ctx.setLineWidth(14)
+    for cx in pawX { ctx.strokeEllipse(in: CGRect(x: cx - 76, y: 616 - 46, width: 152, height: 92)) }
+    return
+  }
+  aboveEdge(ctx) {
+    for ear in [
+      [point(352, 392), point(296, 204), point(478, 330)],
+      mirrored([point(352, 392), point(296, 204), point(478, 330)], unit: 1024),
+    ] {
+      let path = CGMutablePath()
+      path.addLines(between: ear)
+      path.closeSubpath()
+      ctx.setLineWidth(44)
+      ctx.addPath(path)
+      ctx.strokePath()
+    }
+    ctx.setLineWidth(16)
+    ctx.strokeEllipse(in: CGRect(x: 512 - 256, y: 522 - 208, width: 512, height: 416))
+  }
+}
+
+/// 一层一个文件（名字就是资源名）
+let peekLayers: [(name: String, draw: (CGContext) -> Void)] = [
+  ("KittyPeekRimHead", { ctx in peekRim(ctx, paws: false) }),
+  ("KittyPeekRimPaws", { ctx in peekRim(ctx, paws: true) }),
+  ("KittyPeekEarLeft", { ctx in peekEar(ctx, right: false) }),
+  ("KittyPeekEarRight", { ctx in peekEar(ctx, right: true) }),
+  (
+    "KittyPeekHead",
+    { ctx in
+      aboveEdge(ctx) {
+        ellipse(ctx, 512, 522, 256, 208, ink)
+        blush(ctx)
+        noseAndMouth(ctx)
+      }
+    }
+  ),
+  ("KittyPeekEyes", { ctx in for cx in eyeX { ellipse(ctx, cx, 500, 56, 60, cream) } }),
+  (
+    "KittyPeekPupils",
+    { ctx in
+      for cx in eyeX { ellipse(ctx, cx + 6, 524, 34, 35, ink) }
+      glints(ctx)
+    }
+  ),
+  ("KittyPeekHappy", happyEyes),
+  (
+    "KittyPeekPaws",
+    { ctx in
+      paws(ctx)
+      pawBeans(ctx)
+    }
+  ),
+]
+
+/// 一页 PDF：媒体框 = 画布（664 × 498 pt），翻成 y 向下、原点挪到画布左上
+func peekPDF(_ draw: (CGContext) -> Void) -> Data {
+  let data = NSMutableData()
+  var box = CGRect(origin: .zero, size: peekBox.size)
+  let ctx = CGContext(consumer: CGDataConsumer(data: data as CFMutableData)!, mediaBox: &box, nil)!
+  ctx.beginPDFPage(nil)
+  ctx.translateBy(x: 0, y: box.height)
+  ctx.scaleBy(x: 1, y: -1)
+  ctx.translateBy(x: -peekBox.minX, y: -peekBox.minY)
+  draw(ctx)
+  ctx.endPDFPage()
+  ctx.closePDF()
+  return data as Data
+}
+
 // MARK: 写文件
 
 func writePNG(_ image: CGImage, to url: URL) {
@@ -631,6 +746,34 @@ let flatIcon = CGImageSourceCreateImageAtIndex(
 for points in [16, 20] {
   writeImageSet("ColorIcon\(points)") { colorIcon(from: flatIcon, pixels: points * $0) }
 }
+// 设置里的插图：矢量 PDF，保留矢量（随便放多大都清楚）
+// 之前三张整幅的插图（带圆底那版）不用了
+for old in ["KittyEmpty", "KittyStretch", "KittyPeek", "KittyPeekRim"] {
+  try? FileManager.default.removeItem(at: assets.appending(path: "\(old).imageset"))
+}
+for layer in peekLayers {
+  let set = assets.appending(path: "\(layer.name).imageset")
+  try! FileManager.default.createDirectory(at: set, withIntermediateDirectories: true)
+  // PDF 里带生成时刻和随机的文件编号（/ID）：除了这两样都一样就不重写（重跑时文件不变，不出无谓的改动）
+  let file = set.appending(path: "\(layer.name).pdf")
+  let pdf = peekPDF(layer.draw)
+  func undated(_ data: Data) -> String {
+    String(data: data, encoding: .isoLatin1)!.replacing(#/D:[0-9]{14}[^)]*/#, with: "")
+      .replacing(#//ID \[[^\]]*\]/#, with: "")
+  }
+  if let old = try? Data(contentsOf: file), undated(old) == undated(pdf) { continue }
+  try! pdf.write(to: file)
+  try! """
+  {
+    "images" : [
+      { "filename" : "\(layer.name).pdf", "idiom" : "universal" }
+    ],
+    "info" : { "author" : "xcode", "version" : 1 },
+    "properties" : { "preserves-vector-representation" : true }
+  }
+
+  """.write(to: set.appending(path: "Contents.json"), atomically: true, encoding: .utf8)
+}
 // 分层图标：各层 PNG + icon.json（键排好序、缩进固定，重跑逐字节不变）
 let iconDoc = macos.appending(path: "KittyTools/Resources/AppIcon.icon")
 let iconAssets = iconDoc.appending(path: "Assets")
@@ -653,7 +796,7 @@ for scale in [1, 2] {
     ] as CFDictionary)
 }
 precondition(CGImageDestinationFinalize(dmg))
-print("已写入 AppIcon.icon（\(layers.count) 层）、AppIcon 10 张、ColorIcon16 / 20、StatusIcon、DMG 背景")
+print("已写入 AppIcon.icon（\(layers.count) 层）、AppIcon 10 张、ColorIcon16 / 20、StatusIcon、设置插图的 \(peekLayers.count) 层、DMG 背景")
 
 // 预览：大图原样，小图按像素放大 8 倍（不插值），菜单栏放在浅 / 深两条栏上
 if CommandLine.arguments.count > 1 {

@@ -19,9 +19,11 @@ struct IslandTab: View {
   private let drawsAdvanced: Bool
   /// 截图自检指定有没有刘海；nil = 看这台 Mac 的屏
   private let notch: Bool?
+  @AppStorage(Prefs.islandDisplay) private var display = Island.Display.notched
   @AppStorage(Prefs.islandActionOrder) private var order = ""
   @AppStorage(Prefs.islandActionsOff) private var offText = ""
   @AppStorage(Prefs.islandShowsHistory) private var showsHistory = false
+  @AppStorage(Prefs.islandMenuBarIcons) private var menuBarIcons = true
   @AppStorage(Prefs.islandNotchClicks) private var notchClicks = true
   @AppStorage(Prefs.islandHoverExpands) private var hoverExpands = false
   @AppStorage(Prefs.islandHoverDelay) private var hoverDelay = 0.3
@@ -68,8 +70,8 @@ struct IslandTab: View {
     }
   }
 
-  /// 这台 Mac 有刘海屏（截图自检可以指定）
-  private var hasNotch: Bool { notch ?? (Island.notchScreen != nil) }
+  /// 这台 Mac 上岛有家、点得了刘海（有刘海屏，或者「显示在」选了主显示器；截图自检可以指定）
+  private var hasNotch: Bool { notch ?? (Island.findHome(display: display) != nil) }
 
   /// 没有刘海屏时页头那一句（不说「点刘海」，产品体检 A4）
   static let notchlessSummary: LocalizedStringResource = "用快捷键叫出什么，菜单栏上挂什么"
@@ -83,15 +85,17 @@ struct IslandTab: View {
     .environment(previewFocus)
     .navigationTitle(SettingsPage.island.title)
     .navigationDestination(for: String.self) { route in
-      switch SettingsSubpage(route: route) {
-      case .islandActions?: IslandActionsPage()
-      case .islandMedia?: IslandMediaPage()
-      case .islandCalendar?: IslandCalendarPage()
-      case .islandLevels?: IslandLevelsPage(mediaKeys: mediaKeys, keyStatus: keyStatus)
-      case .islandFocus?: IslandFocusPage()
-      case .islandNotices?: IslandNoticesPage()
-      default: EmptyView()
-      }
+      Group {
+        switch SettingsSubpage(route: route) {
+        case .islandActions?: IslandActionsPage()
+        case .islandMedia?: IslandMediaPage()
+        case .islandCalendar?: IslandCalendarPage()
+        case .islandLevels?: IslandLevelsPage(mediaKeys: mediaKeys, keyStatus: keyStatus)
+        case .islandFocus?: IslandFocusPage()
+        case .islandNotices?: IslandNoticesPage()
+        default: EmptyView()
+        }
+      }.pushesIn()
     }
     .advancedSheet(.island, inline: drawsAdvanced) { advanced }
     .onReceive(
@@ -99,12 +103,24 @@ struct IslandTab: View {
     ) { _ in accessChecks += 1 }
   }
 
-  /// 外面：（没有刘海时）快捷键、点刘海、快捷动作、活动、高级…、关于这个插件
+  /// 外面：显示在、（没有刘海时）快捷键、点刘海、快捷动作、活动、高级…、关于这个插件
   private var form: some View {
     Form {
-      // 没有刘海屏（Mac mini、iMac、合盖只用外接屏）：点刘海用不了，打开它就靠这个键（没有默认键）
-      if let center, !hasNotch {
-        Section {
+      Section {
+        // 显示在哪块屏（2026-12-08 拍板 A1）：没有刘海屏的 Mac、合盖只用外接屏时，选主显示器就在菜单栏正中画一个
+        SettingRow(
+          title: "显示在",
+          info:
+            "选主显示器时，它没有刘海就在菜单栏正中画一个：挂着东西、有提示、指针停上去时才长出来。它全屏、菜单栏自动隐藏时，挂着的东西回到菜单栏右边。提示照旧出在指针所在的屏上。"
+        ) {
+          Picker("显示在", selection: $display) {
+            Text("有刘海的屏").tag(Island.Display.notched)
+            Text("主显示器").tag(Island.Display.main)
+          }
+        }
+        .settingsAnchor(.islandDisplay)
+        // 没有家（Mac mini、iMac、合盖只用外接屏，又没选主显示器）：点刘海用不了，打开它就靠这个键（没有默认键）
+        if let center, !hasNotch {
           HotKeyRow(target: .global(.island), center: center, label: HotKeyRow.pluginLabel)
         }
       }
@@ -143,6 +159,14 @@ struct IslandTab: View {
             .toggleStyle(.switch)
         }
         .settingsAnchor(.islandShowsHistory)
+        // 菜单栏收纳插件添加了才有这一行（那一排就是它收起的图标）
+        if Feature.menuBarTidy.isOn {
+          Toggle(isOn: $menuBarIcons) {
+            Text("列出收起的菜单栏图标")
+            Text("点一个打开它的菜单")
+          }
+          .settingsAnchor(.islandMenuBarIcons)
+        }
         pushRow(.islandActions, value: IslandActionsPage.value(order: order, off: offText))
       } header: {
         Text("点刘海")
@@ -184,7 +208,7 @@ struct IslandTab: View {
     _ subpage: SettingsSubpage, value: LocalizedStringResource, isProblem: Bool = false
   ) -> some View {
     SettingsPushRow(
-      title: subpage.title,
+      subpage: subpage,
       isNew: navigation.map { SettingsItem.subpageIsNew(subpage, fresh: $0.fresh) } ?? false,
       value: value, valueIsProblem: isProblem
     ) {

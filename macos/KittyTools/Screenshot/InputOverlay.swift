@@ -418,7 +418,7 @@ final class InputOverlay {
       let reduced = Style.reduceMotion
       let fade = CABasicAnimation(keyPath: "opacity")
       fade.fromValue = 0
-      fade.duration = reduced ? 0.2 : Style.fadeIn
+      fade.duration = reduced ? Style.Beat.reduced : Style.fadeIn
       fade.timingFunction = CAMediaTimingFunction(name: reduced ? .easeInEaseOut : .easeOut)
       bar.add(fade, forKey: "appear")
       if !reduced,

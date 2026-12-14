@@ -42,7 +42,8 @@ struct ScreenshotBatch7Tests {
 
   // MARK: B40 长截图时钉图让开
 
-  // 和选区相交的钉图不接鼠标、淡到 0.3，不相交的不动；结束后回到用户选的透明度
+  // 和选区相交的钉图不接鼠标、淡到 0.3，不相交的不动；结束后回到用户选的透明度（2026-12-09 设置焕新 5b C11 起是淡过去的：
+  // 等淡完再看）
   @Test func pinsStepAsideForScrollCapture() throws {
     let board = PinBoard()
     board.pin(Self.image, frame: CGRect(x: -20000, y: -20000, width: 200, height: 100))
@@ -52,11 +53,13 @@ struct ScreenshotBatch7Tests {
     let (over, aside) = (board.panels[0], board.panels[1])
     over.opacity = 0.6
     board.suspend(covering: CGRect(x: -19950, y: -19950, width: 400, height: 300))
+    settle()
     #expect(over.ignoresMouseEvents)
     #expect(abs(over.alphaValue - 0.3) < 0.01)
     #expect(!aside.ignoresMouseEvents && !aside.isSuspended)
     #expect(abs(aside.alphaValue - 1) < 0.01)
     board.resume()
+    settle()
     #expect(!over.ignoresMouseEvents && !over.isSuspended)
     #expect(abs(over.alphaValue - 0.6) < 0.01)
   }
@@ -475,6 +478,63 @@ struct ScreenshotBatch7Tests {
     #expect(label.stringValue == "35%" && slider.accessibilityValueDescription() == "35%")
     #expect(view.accessibilityValue() as? String == "200 × 100 点，透明度 35%")
     #expect(try row().0.doubleValue == 35)
+  }
+
+  /// 连续缩放不漂（2026-12-12 用户：捏着捏着钉图慢慢往下偏）：窗口的帧只落在整点上、原点往下取整，每一步都从落下的帧接着算
+  /// 会一路往左下漂；从上一步没取整的帧接着算，放大 6 档再缩小 6 档回到原处（差不过 1 点）
+  @Test func pinZoomDoesNotDrift() throws {
+    let board = PinBoard()
+    board.pin(Self.image, frame: CGRect(x: -20000.3, y: -20000.6, width: 300.5, height: 200.3))
+    defer { board.closeAll() }
+    let panel = try #require(board.panels.first)
+    panel.finishPopIn()
+    settle()
+    let view = try #require(panel.contentView)
+    let event = try #require(
+      NSEvent.mouseEvent(
+        with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+        context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    func press(_ title: String) throws {
+      let item = try #require(view.menu(for: event)?.items.first { $0.title == title })
+      NSApp.sendAction(try #require(item.action), to: item.target, from: item)
+    }
+    let start = panel.frame
+    for _ in 0..<6 { try press("放大") }
+    #expect(panel.frame.width > start.width * 3)
+    for _ in 0..<6 { try press("缩小") }
+    let end = panel.frame
+    #expect(abs(end.minX - start.minX) <= 1 && abs(end.minY - start.minY) <= 1, "\(start) → \(end)")
+    #expect(abs(end.width - start.width) <= 1 && abs(end.height - start.height) <= 1)
+  }
+
+  /// 钉图捏合是连续的缩放（2026-12-10 用户：0.11.0 的「经过 100% 卡一下」让刚钉上往里捏不动，去掉）：大小带小数的钉图
+  /// （窗口取整后比例略大于 1）慢慢往里捏每一下都变小，再往外捏经过 100% 每一下都变大
+  @Test func pinPinchZoomsContinuously() throws {
+    let board = PinBoard()
+    board.pin(Self.image, frame: CGRect(x: -20000, y: -20000, width: 687.62, height: 149))
+    defer { board.closeAll() }
+    let panel = try #require(board.panels.first)
+    panel.finishPopIn()
+    settle()
+    let view = try #require(panel.contentView)
+    // 合成的捏合：手势事件（29）、子类型缩放（字段 110 = 8）、倍数在字段 113，NSEvent 认成 .magnify
+    func pinch(_ magnification: Double) throws {
+      let cg = try #require(CGEvent(source: nil))
+      cg.type = try #require(CGEventType(rawValue: 29))
+      cg.setIntegerValueField(try #require(CGEventField(rawValue: 110)), value: 8)
+      cg.setDoubleValueField(try #require(CGEventField(rawValue: 113)), value: magnification)
+      let event = try #require(NSEvent(cgEvent: cg))
+      try #require(event.type == .magnify)
+      view.magnify(with: event)
+    }
+    for (step, count) in [(-0.004, 30), (0.004, 50)] {
+      for _ in 0..<count {
+        let width = panel.frame.width
+        try pinch(step)
+        #expect(step < 0 ? panel.frame.width < width : panel.frame.width > width)
+      }
+    }
+    #expect(panel.frame.width > 687.62 * 1.05)
   }
 
   // MARK: D18 截完图放哪（2026-10-26 晾衣绳拍板 B1 起是三选一）

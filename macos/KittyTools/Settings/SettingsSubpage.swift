@@ -10,6 +10,7 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
   case generalSync = "general.sync"
   case generalBackup = "general.backup"
   case generalMenuBar = "general.menuBar"
+  case generalExternal = "general.external"
   case screenshotHistory = "screenshot.history"
   case translateLookup = "translate.lookup"
   case translateHistory = "translate.history"
@@ -26,7 +27,8 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
 
   var page: SettingsPage {
     switch self {
-    case .generalPermissions, .generalSync, .generalBackup, .generalMenuBar: .general
+    case .generalPermissions, .generalSync, .generalBackup, .generalMenuBar, .generalExternal:
+      .general
     case .screenshotHistory: .screenshot
     case .translateLookup, .translateHistory: .translate
     case .launcherScripts: .launcher
@@ -42,6 +44,7 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
     case .generalSync: "同步"
     case .generalBackup: "备份与导出导入"
     case .generalMenuBar: "菜单栏"
+    case .generalExternal: "其他 App 发来的提示"
     case .screenshotHistory: "截图历史"
     case .translateLookup: "查词与朗读"
     case .translateHistory: "翻译历史"
@@ -53,6 +56,46 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
     case .islandLevels: "音量与亮度"
     case .islandFocus: "专注模式"
     case .islandNotices: "系统提示"
+    }
+  }
+
+  /// 推进行行首、子页页头的色块（2026-12-09 设置焕新 A4：推进到一组东西的行带图标，标「这是谁」）。
+  /// 页内的子页用这一页的家族色、各自换符号；通用和刘海岛的子页各管一摊，颜色照系统设置里同类的那一行挑
+  var symbol: String {
+    switch self {
+    case .generalPermissions: "hand.raised.fill"
+    case .generalSync: "arrow.triangle.2.circlepath"
+    case .generalBackup: "clock.arrow.circlepath"
+    case .generalMenuBar: "menubar.rectangle"
+    case .generalExternal: "app.badge.fill"
+    case .screenshotHistory: "photo.on.rectangle.angled"
+    case .translateLookup: "character.book.closed.fill"
+    case .translateHistory: "clock.fill"
+    case .launcherScripts: "terminal.fill"
+    case .notesDeck: "sidebar.right"
+    case .islandActions: "bolt.fill"
+    case .islandMedia: "music.note"
+    case .islandCalendar: "calendar"
+    case .islandLevels: "speaker.wave.2.fill"
+    case .islandFocus: "moon.fill"
+    case .islandNotices: "bell.badge.fill"
+    }
+  }
+
+  var color: Color {
+    switch self {
+    case .generalPermissions: Style.Family.clipboard
+    case .generalSync: Style.Family.url
+    case .generalBackup: Style.Family.translate
+    case .generalMenuBar: Style.Family.search
+    case .generalExternal: Style.Family.command
+    case .islandActions: Style.Family.keyboard
+    case .islandMedia: Style.Family.screenshot
+    case .islandCalendar: Style.Family.reminders
+    case .islandLevels: Style.Family.general
+    case .islandFocus: Style.Family.search
+    case .islandNotices: Style.Family.command
+    default: page.color
     }
   }
 
@@ -73,6 +116,14 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
   }
 }
 
+extension SettingsPage {
+  /// 这一页「高级…」表单底栏的「恢复默认」管的键（空的就不放那个按钮）
+  var advancedResetKeys: [String] {
+    SettingsReset.keys(
+      of: SettingsItem.allCases.filter { $0.page == self && $0.place == .advanced })
+  }
+}
+
 /// 一个子页的骨架：页头、分组表单（滚到搜到的那一行）、工具栏的「‹ 返回」、最后一组页脚右边的「恢复默认」
 struct SubpageForm<Content: View>: View {
   let subpage: SettingsSubpage
@@ -88,7 +139,7 @@ struct SubpageForm<Content: View>: View {
   var body: some View {
     VStack(spacing: 0) {
       DetailHeader(title: subpage.title, status: status, isProblem: statusIsProblem) {
-        KindTile(symbol: subpage.page.symbol, color: subpage.page.color, size: 40)
+        KindTile(symbol: subpage.symbol, color: subpage.color, size: 40)
       }
       if let preview { PreviewStage(still: preview).pinned() }
       Form {

@@ -1,5 +1,5 @@
 // 设置 › 通用 › 菜单栏（2026-11-28 issue #60，拍板页 https://claude.ai/artifact/FvRu14zBBJzBvuATUdknG4 A6；右键菜单瘦身页 S1
-// 定的这个位置）：菜单栏图标两项（原来在 通用 › 高级…）和主界面怎么排——图标颜色、按功能分组、主界面里的格子（开关 = 显示
+// 定的这个位置）：菜单栏图标显示不显示、单色还是彩色（原来在 通用 › 高级…）和主界面怎么排——按功能分组、主界面里的格子（开关 = 显示
 // 不显示，拖动排先后，右键和读屏上移 / 下移，同刘海岛快捷动作那页）。藏 = 主界面上少一格，快捷键、菜单、启动器照旧；
 // 功能关着、插件没添加的那几格灰着、行尾「打开…」去功能页 / 插件页，和藏分开（A8）。排法、藏法的纯函数在 Home（HomePanel.swift）。
 // 第 3 批：放进来的启动器命令单独一节「命令」（分组时在功能之后、插件之前），开关关掉 = 拿掉；最下面「添加命令…」按命令表的
@@ -13,7 +13,6 @@ struct MenuBarPage: View {
   @AppStorage(Prefs.homeOrder) private var orderText = ""
   @AppStorage(Prefs.homeHidden) private var hiddenText = ""
   @AppStorage(Prefs.homeGrouped) private var grouped = true
-  @AppStorage(Prefs.homeIconStyle) private var iconStyle = Home.IconStyle.color
   @AppStorage(Prefs.homeCommands) private var commandsText = ""
   /// 脚本库（「添加命令…」列脚本、放进来的脚本的名字）；截图自检、单测里没有：只列内置的
   var library: ScriptLibrary? = nil
@@ -53,8 +52,7 @@ struct MenuBarPage: View {
   }
 
   private var layout: Home.Layout {
-    Home.Layout(
-      order: orderText, hidden: hiddenText, grouped: grouped, iconStyle: iconStyle.rawValue)
+    Home.Layout(order: orderText, hidden: hiddenText, grouped: grouped)
   }
 
   var body: some View {
@@ -65,15 +63,6 @@ struct MenuBarPage: View {
     SubpageForm(subpage: .generalMenuBar, status: Self.value(hidden: hiddenText)) {
       statusItemSection
       Section("主界面") {
-        LabeledContent("主界面的图标") {
-          Picker("主界面的图标", selection: $iconStyle) {
-            ForEach(Home.IconStyle.allCases) { Text($0.title).tag($0) }
-          }
-          .pickerStyle(.segmented)
-          .labelsHidden()
-          .fixedSize()
-        }
-        .settingsAnchor(.generalHomeIcons)
         Toggle("按功能分组", isOn: $grouped)
           .settingsAnchor(.generalHomeGrouped)
       }
@@ -120,8 +109,8 @@ struct MenuBarPage: View {
       let now = Feature.enabled
       if now != enabled { enabled = now }
     }
-    // 0.10.5 的「新」（WhatsNew home-layout）：藏过、排过一格，换过图标或分组就算看过（光打开这页不算）
-    .onChange(of: [orderText, hiddenText, commandsText, iconStyle.rawValue, String(grouped)]) {
+    // 0.10.5 的「新」（WhatsNew home-layout）：藏过、排过一格，换过分组就算看过（光打开这页不算）
+    .onChange(of: [orderText, hiddenText, commandsText, String(grouped)]) {
       WhatsNew.touch(section: SettingsSubpage.generalMenuBar.title, of: .general)
     }
   }
@@ -147,7 +136,7 @@ struct MenuBarPage: View {
     .disabled(rows.isEmpty)
   }
 
-  /// 菜单栏图标：显示 / 隐藏、单色 / 彩色（原来在 通用 › 高级…）
+  /// 菜单栏图标：显示 / 隐藏、单色 / 彩色（原来在 通用 › 高级…；单色那一档 2026-12-08 删过、没发布，12-12 恢复成默认）
   @ViewBuilder private var statusItemSection: some View {
     Section("菜单栏图标") {
       SettingRow(
@@ -158,26 +147,14 @@ struct MenuBarPage: View {
           .toggleStyle(.switch)
       }
       .settingsAnchor(.generalMenuBarIcon)
-      // 分段左边是菜单栏上现在那张图（1:1 实时预览）：分段控件只显示文字，塞不进图。
-      // LabeledContent 的标签不随 .disabled 变淡，图标隐藏时自己淡成 .tertiary（同系统禁用文字）
-      LabeledContent {
-        HStack(spacing: 10) {
-          if let image = statusItemStyle.image {
-            Image(nsImage: image)
-              .opacity(statusItemVisible ? 1 : Style.disabledOpacity)
-              .accessibilityHidden(true)
-          }
-          Picker("图标样式", selection: $statusItemStyle) {
-            ForEach(StatusItem.IconStyle.allCases) { Text($0.title).tag($0) }
-          }
-          .pickerStyle(.segmented)
-          .labelsHidden()
-          .fixedSize()
-        }
-      } label: {
-        Text("图标样式").foregroundStyle(statusItemVisible ? .primary : .tertiary)
-      }
+      // 图标藏着时这一行用不了：分组表单里 .disabled 只让控件变淡，整行再乘上禁用的不透明度（同 FeatureGate）
+      ThumbnailRow(
+        title: "图标样式",
+        caption: statusItemStyle == .color ? "App 图标的样子，颜色不变" : "灰色剪影，跟着菜单栏深浅变色",
+        options: StatusItem.IconStyle.allCases, name: \.title, selection: $statusItemStyle
+      ) { StatusIconThumbnail(style: $0) }
       .disabled(!statusItemVisible)
+      .opacity(statusItemVisible ? 1 : Style.disabledOpacity)
       .settingsAnchor(.generalIconStyle)
     }
   }

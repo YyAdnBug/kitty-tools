@@ -12,12 +12,18 @@ import SwiftUI
 /// 盖在列表区上：一直在视图树里，有对话框时才画压暗层和卡片（两者各自转场）
 struct DialogOverlay: View {
   @Bindable var model: ClipboardPanelModel
+  /// 卡多宽（卡片样式横跨整块屏：同列表面板的宽、居中）；nil = 铺满
+  var cardWidth: CGFloat?
+  /// 卡片样式（#88 K2）：卡摆在底下这么高的那一段（顶栏 + 一排卡）上面、贴着它往上长，按自然高度排、报给
+  /// onCardHeight（面板照它往上长）；nil = 列表，从搜索栏下沿往下落
+  var above: CGFloat?
+  var onCardHeight: (CGFloat) -> Void = { _ in }
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     let drop: AnyTransition =
-      reduceMotion ? .opacity : .offset(y: -8).combined(with: .opacity)
-    ZStack(alignment: .top) {
+      reduceMotion ? .opacity : .offset(y: above == nil ? -8 : 8).combined(with: .opacity)
+    ZStack(alignment: above == nil ? .top : .bottom) {
       if model.dialog != nil {
         Button(action: close) { Color.black.opacity(0.2) }
           .buttonStyle(.plain)
@@ -35,6 +41,14 @@ struct DialogOverlay: View {
               .overlay(shape.hairlineBorder())
           }
           .padding(6)
+          .frame(width: cardWidth)
+          .fixedSize(horizontal: false, vertical: above != nil)
+          .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+          } action: {
+            onCardHeight($0)
+          }
+          .padding(.bottom, above ?? 0)
           .id(dialog.id)
           .transition(
             .asymmetric(
@@ -459,13 +473,15 @@ private struct NewGroupDialog: View {
         }
         return true
       }
-      if let error { DialogError(text: error) }
+      if let error { DialogError(text: error).transition(.opacity) }
       HStack {
         Spacer()
         Button("取消", action: onCancel)
         Button("创建", action: create).buttonStyle(BrandButtonStyle())
       }
     }
+    // 出错那一行冒出来、表单跟着长高（2026-12-09 设置焕新 5b C6）
+    .animation(Style.Motion.pop.animation(), value: error)
   }
 
   private func create() {
@@ -526,7 +542,7 @@ private struct ManageGroupsDialog: View {
         }
       }
       GroupNameField(text: $newName, placeholder: "新建收藏夹", onCommand: newFieldCommand)
-      if let error { DialogError(text: error) }
+      if let error { DialogError(text: error).transition(.opacity) }
       HStack {
         HStack(spacing: 12) {
           KeyHint("选择", "↑↓")
@@ -540,6 +556,7 @@ private struct ManageGroupsDialog: View {
         Button("完成", action: onClose).buttonStyle(BrandButtonStyle())
       }
     }
+    .animation(Style.Motion.pop.animation(reduced: reduceMotion), value: error)
     .onAppear { selection = groups.first?.id }
   }
 
@@ -632,7 +649,10 @@ private struct ManageGroupsDialog: View {
     DragGesture(minimumDistance: 4)
       .onChanged { value in
         guard renaming == nil else { return }
-        drag = (group.id, value.translation.height)
+        // 跟手（track）：松手那条 snap 接上拖动的速度（设置焕新 B4）
+        withAnimation(Style.Motion.track.animation(reduced: reduceMotion)) {
+          drag = (group.id, value.translation.height)
+        }
         selection = group.id
       }
       .onEnded { _ in
@@ -724,7 +744,11 @@ private struct ManageGroupsDialog: View {
   }
 
   private func create() {
-    if let group = model.store.createGroup(named: newName) {
+    // 新建、删除一行：展开 / 收起，列表高度跟着走（5b C5；拖动排序本来就有 snap）
+    let created = withAnimation(Style.Motion.settle.animation(reduced: reduceMotion)) {
+      model.store.createGroup(named: newName)
+    }
+    if let group = created {
       newName = ""
       selection = group.id
       error = nil
@@ -744,7 +768,7 @@ private struct ManageGroupsDialog: View {
   private func delete(_ group: ClipGroup) {
     guard let index = groups.firstIndex(of: group) else { return }
     if renaming == group.id { renaming = nil }
-    model.deleteGroup(group)
+    withAnimation(Style.Motion.settle.animation(reduced: reduceMotion)) { model.deleteGroup(group) }
     let rest = groups
     selection = rest.isEmpty ? nil : rest[min(index, rest.count - 1)].id
   }

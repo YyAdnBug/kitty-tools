@@ -42,7 +42,8 @@ final class TransientPanel {
     return panel
   }
 
-  private func releaseSoon() {
+  /// 过 lingering 再放掉（收起时自己调；open 了又没显示出来的——App 快捷键到点前先排好、没到点就松开——由调用方调）
+  func releaseSoon() {
     release?.cancel()
     release = Task { [weak self, lingering] in
       try? await Task.sleep(for: lingering)

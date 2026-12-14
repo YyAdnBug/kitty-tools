@@ -1,7 +1,8 @@
 // CleanShot 式常驻缩略图（Whisker D8）：截图飞到右下角、角标弹完以后由这里接手，留在原地（同一个位置、同样的圆角阴影）。
 // 悬停时出 HUD 操作：中间「拷贝」「存储」两个胶囊和「改标注」圆钮（第四轮体检 X7：连到截图历史里那一条接着改，历史关着就
 // 对着这张图开标注、不回写），左上关闭、右下钉图（右上角是品牌粉角标），存过的左下「在访达中显示」；
-// 拖出去是一个文件（PNG，设置里选了存成 JPG 就是 JPG；拖进访达、邮件、聊天窗口），右键能「共享…」（产品体检 C5），双击用默认 App 打开；触控板往右扫跟手，松手时扫得够远或够快就滑走、否则弹回；
+// 拖出去是一个文件（PNG，设置里选了存成 JPG 就是 JPG；拖进访达、邮件、聊天窗口），右键能「共享…」（产品体检 C5），双击用默认 App 打开；触控板往右扫跟手，松手时扫得够远或够快就接着手速滑走、否则带着手速弹回，往左拉有阻力（手感 F2，
+// ShelfMover：叠放让位也是它，被一张张撞上去）；
 // 鼠标不在上面时 6 s 后自己滑走（移开后 2.5 s；读屏开着时不自己走，第五轮体检 A3）。同一块屏上连截几张时往上叠，最多 3 张，
 // 更早的滑走。窗口是 HoverKeyPanel（不激活本 App；层级状态栏，之后的截图冻结帧会排除它）：指针在卡片上停够、最近没在别处
 // 打字时临时当 key 接 ⌘C 拷贝、⌘S 存储、Esc 关，移开就把键盘还回去（A3）。用完放回复用池（挂过 NSHostingView 的窗口 close 后 AppKit 不释放，
@@ -34,8 +35,9 @@ final class ShotShelf {
   var copyFile: (URL) -> Void = { _ in }
   /// 录屏、录音卡上的「转文字」（AppDelegate 给：交给 TranscribeCenter）
   var transcribe: (URL) -> Void = { _ in }
-  /// 「改标注」（X7，AppDelegate 给）：这张图、像素 / 点、记历史的那个任务（等它给出编号就接着改历史里那一条；没记成是 nil）
-  var annotate: (CGImage, CGFloat, Task<UUID?, Never>?) -> Void = { _, _, _ in }
+  /// 「改标注」（X7，AppDelegate 给）：这张图、像素 / 点、记历史的那个任务（等它给出编号就接着改历史里那一条；没记成是 nil）。
+  /// 交回 false = 没开（标注遮罩里正有改过的那张，第七轮体检 E11），卡片留着
+  var annotate: (CGImage, CGFloat, Task<UUID?, Never>?) -> Bool = { _, _, _ in false }
   /// 刘海岛（AppDelegate 给）：缩略图看起来没变的结果（再拷贝、存到同一个文件夹）、文件已不在时用它说
   var island: Island?
   /// 转出来的 GIF、压缩版也记进截图历史（AppDelegate 给，2026-10-26 拍板 B1）
@@ -52,6 +54,8 @@ final class ShotShelf {
   static let margin: CGFloat = 24
   private static let gap: CGFloat = 10
   private static let maxPerScreen = 3
+  /// 叠放让位时一张接一张晚这么久（秒）
+  private static let stagger = 0.04
   /// 拖出去用的 PNG 放在这里（截图拷贝成文件的那份也是，ScreenshotOutput.copyFileURL）；启动时清空、换日时删一天以前的
   /// （拖进邮件、聊天的附件可能还在读，用的时候不删）
   /// 目录名不翻（启动时按这个名字清空：换了界面语言也得认得上次的）
@@ -111,13 +115,36 @@ final class ShotShelf {
     }
   }
 
-  /// 压缩出来的录屏（第二轮体检 R1）：同 GIF 卡在角落 pop 出来、旧卡让位；是一张不能再压的视频卡，图用原卡那张
-  /// （同一段画面的最后一帧）
-  func add(compressed url: URL, seconds: Int, poster: CGImage?, source: CGRect, at rect: CGRect) {
+  /// 压缩 / 修剪出来的录屏（第二轮体检 R1、第七轮体检 N5）：同 GIF 卡在角落 pop 出来、旧卡让位；压缩版（名字带「 压缩版」，
+  /// 压缩版剪出来的也是）是一张不能再压的视频卡。图：压缩版用原卡那张（同一段画面的最后一帧），修剪版是它自己的最后一帧
+  func add(video url: URL, seconds: Int, poster: CGImage?, source: CGRect, at rect: CGRect) {
     insert(at: rect, fadesIn: Style.reduceMotion, popsIn: !Style.reduceMotion) { screen, panel in
       ShelfCard(
         file: .video(url, seconds: seconds), poster: poster, source: source, rect: rect,
-        screen: screen, panel: panel, shelf: self, isCompressed: true)
+        screen: screen, panel: panel, shelf: self, isCompressed: VideoExport.isCompressed(url))
+    }
+  }
+
+  /// 修剪（第七轮体检 N5）：开修剪窗口，选好了照压缩那样导出（VideoJob.trim：进度岛、取消、结果岛），记进截图历史、
+  /// 在角落叠一张修剪版的视频卡。不靠原来那张卡：在窗口里选的时候它多半已经滑走了（rect、source 是它的，值）
+  func trim(_ url: URL, source: CGRect, at rect: CGRect) {
+    let notice = { [weak self] (text: String) -> Void in
+      self?.island?.show("\(text)", tone: .warning)
+    }
+    VideoTrimWindow.show(url, notice: notice) { [weak self] range in
+      // 选的这一会儿原文件被删了：照历史那条路（AppDelegate.convert）先说清楚，别报成「没能修剪」（N5 评审）
+      guard FileManager.default.fileExists(atPath: url.path) else {
+        self?.island?.show("文件已经不在了", tone: .warning, symbol: "questionmark.folder")
+        return
+      }
+      VideoJob.trim(range).start(url, island: self?.island) { [weak self] output in
+        guard let self else { return }
+        remember(output.file, output.poster, .video)
+        guard let corner = FlyCard.landingRect(for: rect, size: rect.size) else { return }
+        add(
+          video: output.file, seconds: output.seconds ?? 0, poster: output.poster, source: source,
+          at: corner)
+      }
     }
   }
 
@@ -128,7 +155,10 @@ final class ShotShelf {
   ) {
     let screen = NSScreen.screens.first { $0.frame.intersects(rect) }
     let neighbours = cards.filter { !$0.isLeaving && $0.screen == screen }
-    for card in neighbours { card.shift(by: rect.height + Self.gap) }
+    // 从下往上一张接一张被推上去（手感 F2）：离新卡最近的先动
+    for (order, card) in neighbours.sorted(by: { $0.rect.minY < $1.rect.minY }).enumerated() {
+      card.shift(by: rect.height + Self.gap, after: Double(order) * Self.stagger)
+    }
     if neighbours.count >= Self.maxPerScreen, let oldest = neighbours.first { dismiss(oldest) }
     let card = make(screen, idle.popLast() ?? Self.makePanel())
     card.popsIn = popsIn
@@ -136,17 +166,18 @@ final class ShotShelf {
     card.show(fadingIn: fadesIn)
   }
 
-  func dismiss(_ card: ShelfCard) {
+  /// flungAt：横扫甩走时松手的手速（点/秒），接着这个速度滑出去；关闭、到点、被挤走是 nil（从静止滑走）
+  func dismiss(_ card: ShelfCard, flungAt velocity: CGFloat? = nil) {
     guard !card.isLeaving else { return }
     card.isLeaving = true
-    // 在它上面的往下落回来
-    for other in cards
-    where !other.isLeaving && other.screen == card.screen
-      && other.rect.minY > card.rect.minY
-    {
-      other.shift(by: -(card.rect.height + Self.gap))
+    // 在它上面的往下落回来，离它最近的先动
+    let above = cards.filter {
+      !$0.isLeaving && $0.screen == card.screen && $0.rect.minY > card.rect.minY
     }
-    card.slideOut { [weak self, weak card] in
+    for (order, other) in above.sorted(by: { $0.rect.minY < $1.rect.minY }).enumerated() {
+      other.shift(by: -(card.rect.height + Self.gap), after: Double(order) * Self.stagger)
+    }
+    card.slideOut(velocity: velocity) { [weak self, weak card] in
       guard let self, let card else { return }
       cards.removeAll { $0 === card }
       guard let panel = card.panel as? HoverKeyPanel else { return }
@@ -222,6 +253,8 @@ final class ShotShelf {
   enum Command {
     case copy, gif, compress, save, share, pin, open, trim, reveal, history, trash, close
     case edit, unpeg, forget
+    /// 晾衣绳上固定 / 取消固定（2026-12-09 重做第 3 批）：固定的排到最左、夹子换深灰，新截图挤不掉它
+    case keep, unkeep
     /// 转文字（插件「转文字」第 3 批，2026-12-03）：录屏、录音转成文字，开文字稿窗口
     case transcribe
 
@@ -230,8 +263,8 @@ final class ShotShelf {
       case .copy: String(localized: "拷贝")
       // 系统的共享面板（产品体检 C5，SharePicker）：同系统各 App 的「共享…」
       case .share: String(localized: "共享…")
-      // 录屏固定用 QuickTime Player 打开来剪掉首尾（产品体检 N2）：系统自带 App 的名字照写
-      case .trim: String(localized: "用 QuickTime Player 修剪")
+      // 开修剪窗口剪掉首尾（第七轮体检 N5，VideoTrimWindow；原来是交给 QuickTime Player，产品体检 N2）
+      case .trim: String(localized: "修剪…")
       case .gif: String(localized: "转成 GIF")
       case .transcribe: String(localized: "转文字")
       case .compress: String(localized: "压缩")
@@ -240,6 +273,12 @@ final class ShotShelf {
       case .pin: String(localized: "shot.command.pin", defaultValue: "钉图", comment: "动作：把截图钉到屏幕上")
       case .edit: String(localized: "改标注")
       case .unpeg: String(localized: "取下")
+      // 晾衣绳上的「固定」和面板的「固定」（Pin）、动作「钉图」（Pin）英文要分开：显式 key
+      case .keep:
+        String(
+          localized: "clothesline.keep", defaultValue: "固定", comment: "晾衣绳上把一张固定住，新截图挤不掉它")
+      case .unkeep:
+        String(localized: "clothesline.unkeep", defaultValue: "取消固定", comment: "晾衣绳上取消固定")
       case .forget: String(localized: "从历史里删掉")
       case .open: String(localized: "打开")
       case .reveal: String(localized: "在访达中显示")
@@ -256,6 +295,9 @@ final class ShotShelf {
   /// 「压缩」的符号（悬停的圆钮）和刘海岛里圆底的那个
   static let compressSymbol = "arrow.down.right.and.arrow.up.left"
   static let compressIslandSymbol = "arrow.down.right.and.arrow.up.left.circle.fill"
+  /// 「修剪…」的符号（截图历史那一列）和刘海岛里圆底的那个（第七轮体检 N5）
+  static let trimSymbol = "scissors"
+  static let trimIslandSymbol = "scissors.circle.fill"
 
   let kind: Kind
   /// 显示的部分（长截图只露开头一屏；缩到卡片尺寸）；录屏没取到最后一帧、录音没有波形时 nil（HUD 底色 + 标记占位）
@@ -310,9 +352,11 @@ final class ShotShelf {
   @ObservationIgnored private var history: Task<UUID?, Never>?
   /// 透明圆角带阴影的窗口截图（N1）：钉图时不套圆角和描边
   @ObservationIgnored private var isWindow = false
-  /// 触控板横扫时跟手的偏移，和最近一次非零位移与它的时间（松手前还在快速往右 = 甩出去；停住再松手不算）
+  /// 触控板横扫：手指往右一共走了多远（往左是负的），和最近 0.1 s 里的（时刻, 走了多远）估松手时的手速
   @ObservationIgnored private var swipe: CGFloat = 0
-  @ObservationIgnored private var lastSwipe: (delta: CGFloat, time: CFTimeInterval) = (0, 0)
+  @ObservationIgnored private var swipeSamples: [ShelfMover.Sample] = []
+  /// 窗口位置的弹簧（手感 F2）：横扫松手后的弹回 / 甩走、叠放让位
+  @ObservationIgnored private let mover: ShelfMover
 
   init(
     image: CGImage, png: Data? = nil, scale: CGFloat, source: CGRect, rect: CGRect,
@@ -334,6 +378,7 @@ final class ShotShelf {
     self.screen = screen
     self.panel = panel
     self.shelf = shelf
+    mover = ShelfMover(panel: panel)
     isCompressed = false
     if case .saved(let url) = badge { fileURL = url }
   }
@@ -358,6 +403,7 @@ final class ShotShelf {
     self.screen = screen
     self.panel = panel
     self.shelf = shelf
+    mover = ShelfMover(panel: panel)
     fileURL = kind.file
   }
 
@@ -379,7 +425,7 @@ final class ShotShelf {
   }
 
   /// 右键菜单（一节一组，节间分隔线）：截图「拷贝 / 存储 / 共享… / 改标注 / 钉图 /（存过的）在访达中显示 / 在历史里看 ｜ 关闭」；
-  /// 录屏「拷贝 / 共享… / 转成 GIF / 压缩 / 打开 / 用 QuickTime Player 修剪 / 在访达中显示 / 在历史里看 ｜ 移到废纸篓 ｜ 关闭」
+  /// 录屏「拷贝 / 共享… / 转成 GIF / 压缩 / 打开 / 修剪… / 在访达中显示 / 在历史里看 ｜ 移到废纸篓 ｜ 关闭」
   /// （压缩出来的那张没有「压缩」），录音、GIF 同录屏但没有「转成 GIF」「压缩」「修剪」（已经存了，没有存储；不是图，没有钉图）。
   /// 截图历史关着时没有「在历史里看」
   var menu: [[Command]] {
@@ -420,7 +466,7 @@ final class ShotShelf {
     case .edit: edit()
     case .transcribe: transcribe()
     // 晾衣绳那边的两个（menu 里不给，常驻缩略图没有这几样）
-    case .unpeg, .forget: break
+    case .unpeg, .forget, .keep, .unkeep: break
     }
   }
 
@@ -431,13 +477,14 @@ final class ShotShelf {
     host.onHover = { [weak self] in self?.isHovered = $0 }
     host.onSwipe = { [weak self] delta, ended in self?.swiped(delta, ended: ended) }
     panel.setFrame(rect.insetBy(dx: -ShotShelf.margin, dy: -ShotShelf.margin), display: false)
+    mover.place(at: panel.frame.origin)
     panel.setHostedContent(host)
     // 飞行卡片刚在同一个位置关掉：直接出现就接上了；减弱动态效果时（没有飞）淡入
     panel.alphaValue = fadingIn ? 0 : 1
     panel.orderFrontRegardless()
     if fadingIn {
       NSAnimationContext.runAnimationGroup { context in
-        context.duration = 0.2
+        context.duration = Style.Beat.cardFadeIn
         panel.animator().alphaValue = 1
       }
     }
@@ -445,27 +492,33 @@ final class ShotShelf {
     if fileURL == nil { Task { await writeDragFile() } }
   }
 
-  /// 往上 / 往下挪（叠放让位），glide 的近似
-  func shift(by dy: CGFloat) {
+  /// 往上 / 往下挪（叠放让位）：弹簧，被撞上去略冲过一点再落定（手感 F2）；after 是一张接一张错开的时间。
+  /// 减弱动态效果时直接到位
+  func shift(by dy: CGFloat, after delay: Double = 0) {
     rect.origin.y += dy
-    NSAnimationContext.runAnimationGroup { context in
-      context.duration = Style.reduceMotion ? 0 : 0.26
-      context.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.9, 0.3, 1)
-      panel.animator().setFrame(
-        rect.insetBy(dx: -ShotShelf.margin, dy: -ShotShelf.margin), display: true)
-    }
+    mover.moveY(to: rect.minY - ShotShelf.margin, after: delay, animated: !Style.reduceMotion)
   }
 
-  /// 向右滑出屏幕（0.28 s easeIn）；减弱动态效果时原地淡出
-  func slideOut(completion: @escaping @MainActor @Sendable () -> Void) {
+  /// 向右滑出屏幕：横扫甩走的（velocity）接着松手的手速走（手感 F2），别的（关闭、到点、被挤走）0.28 s easeIn；
+  /// 减弱动态效果时原地淡出
+  func slideOut(
+    velocity: CGFloat? = nil, completion: @escaping @MainActor @Sendable () -> Void
+  ) {
     timer?.cancel()
     (panel as? HoverKeyPanel)?.releaseKeyboard()
     export?.cancel()  // 卡片被关掉（关闭、横扫、被挤走）：GIF 不转了、不压了
     if let dragFile, !dragged { try? FileManager.default.removeItem(at: dragFile) }
     dragFile = nil
     let exit = (screen?.frame.maxX ?? rect.maxX) - rect.minX + ShotShelf.margin + 10
+    if let velocity, !Style.reduceMotion {
+      // 卡片左边到了屏幕右边就算走了：这时窗口左边那一截阴影边还在屏上，display link 还在回调
+      // （整扇窗口都出了屏系统就不回调，停在那儿永远到不了终点）
+      return mover.fling(
+        velocity: velocity, past: exit - 10 - ShotShelf.margin, then: completion)
+    }
+    mover.stop()
     NSAnimationContext.runAnimationGroup { context in
-      context.duration = Style.reduceMotion ? 0.2 : 0.28
+      context.duration = Style.reduceMotion ? Style.Beat.reduced : Style.Beat.slideOut
       context.timingFunction = CAMediaTimingFunction(name: .easeIn)
       if Style.reduceMotion {
         panel.animator().alphaValue = 0
@@ -560,10 +613,10 @@ final class ShotShelf {
     }
   }
 
-  /// 用 QuickTime Player 修剪（产品体检 N2）：只有录屏
+  /// 修剪…（第七轮体检 N5）：只有录屏；开修剪窗口，后面的事归 ShotShelf.trim（这张卡可能等不到选好）
   func trim() {
     guard case .video(let url, _) = kind, exists(url) else { return }
-    VideoExport.trimInQuickTime(url)
+    shelf?.trim(url, source: source, at: rect)
   }
 
   /// 存过的文件还在不在；被移走 / 删掉了用刘海说（访达、打开都会什么也不做）
@@ -583,10 +636,10 @@ final class ShotShelf {
   }
 
   /// 「改标注」（X7）：打开标注遮罩，历史里有这一条就接着改它（原图和标注从历史读，改完回写），没有就对着这张图标。
-  /// 卡片收起：改完出的是新的图
+  /// 卡片收起：改完出的是新的图。没开成（标注遮罩里正有改过的那张，第七轮体检 E11）卡片留着：历史关着时这张图只在它上面
   func edit() {
-    guard kind == .image, let full = fullImage else { return }
-    shelf?.annotate(full, scale, history)
+    guard kind == .image, let full = fullImage, shelf?.annotate(full, scale, history) == true
+    else { return }
     close()
   }
 
@@ -746,8 +799,8 @@ final class ShotShelf {
         shelf.add(gif: output.file, first: first, source: source, at: corner)
       }
     case .compress:
-      shelf.add(
-        compressed: output.file, seconds: seconds, poster: shown, source: source, at: corner)
+      shelf.add(video: output.file, seconds: seconds, poster: shown, source: source, at: corner)
+    case .trim: break  // 不从这里走（ShotShelf.trim）
     }
   }
 
@@ -766,28 +819,212 @@ final class ShotShelf {
     [note, "\(min(max(percent, 0), 100))%"].compactMap { $0 }.joined(separator: " · ")
   }
 
-  /// 触控板横扫：卡片跟着手指往右走（往左不动），松手时过了 50 pt、或还在快速往右甩（过了 16 pt、80 ms 内最后一下
-  /// ≥ 6 pt）就滑走，否则弹回原位
+  /// 触控板横扫（手感 F2）：卡片跟着手指往右走，往左有阻力（ShelfMover.followed）；松手时拖过 50 点、或拖过 16 点且
+  /// 手速到 500 点/秒就接着这个手速滑走，否则带着手速弹回原位。减弱动态效果时跟手照旧、到位不动画
   private func swiped(_ delta: CGFloat, ended: Bool) {
     guard !isLeaving else { return }
-    swipe = max(0, swipe + delta)
     let now = CACurrentMediaTime()
-    if delta != 0 { lastSwipe = (delta, now) }
-    let base = rect.minX - ShotShelf.margin
-    if ended {
-      let flung = lastSwipe.delta >= 6 && now - lastSwipe.time < 0.08
-      if swipe > 50 || (swipe > 16 && flung) { return close() }
-      swipe = 0
-      lastSwipe = (0, 0)
-    }
-    // 都走 animator：跟手的 0 秒动画会顶掉还没播完的弹回 / 让位动画（直接 setFrameOrigin 打断不了，两边抢位置）
-    NSAnimationContext.runAnimationGroup { context in
-      context.duration = ended && !Style.reduceMotion ? 0.26 : 0
-      context.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.9, 0.3, 1)
-      panel.animator().setFrameOrigin(
-        CGPoint(x: base + swipe, y: rect.minY - ShotShelf.margin))
+    // 一次新的横扫：卡片可能还在弹回的半路上，从它现在的位置接着跟，不跳回原位
+    if swipeSamples.isEmpty { swipe = ShelfMover.unfollowed(mover.offset) }
+    let before = swipe
+    swipe += delta
+    // 拉过甩走的门槛（这时松手一定走）、退回来：触控板轻轻一下（手感 G1）
+    if (before > ShelfMover.flingDistance) != (swipe > ShelfMover.flingDistance) { Haptics.tap() }
+    swipeSamples.append(ShelfMover.Sample(time: now, distance: swipe))
+    swipeSamples.removeAll { now - $0.time > 0.1 }
+    guard ended else { return mover.follow(ShelfMover.followed(swipe)) }
+    let velocity = ShelfMover.velocity(of: swipeSamples, at: now)
+    let flung = ShelfMover.flings(swipe, velocity: velocity)
+    swipe = 0
+    swipeSamples = []
+    if flung {
+      shelf?.dismiss(self, flungAt: velocity)
+    } else {
+      mover.release(velocity: Style.reduceMotion ? nil : velocity)
     }
   }
+}
+
+/// 常驻缩略图窗口的位置（2026-12-09 手感 F2）：横扫松手后带着手速弹回、甩走接着手速出屏、叠放让位被一张张撞上去，
+/// 都是逐帧按阻尼弹簧算（窗口帧动画只认缓动曲线、带不了初速度，同 OverlayPanel.squeezeIn）。只挪窗口原点、不改大小，
+/// 一帧一次 setFrameOrigin；同一块屏最多 3 扇小窗口、不到半秒，停了就拆 display link
+final class ShelfMover: NSObject {
+  /// 弹回：周期 0.35 s、阻尼比 0.75（= bounce 0.25，Whisker 的上限）；让位：0.35 s / 0.8（被撞上去略冲过一点）
+  private static let back = Spring(response: 0.35, dampingRatio: 0.75)
+  private static let stack = Spring(response: 0.35, dampingRatio: 0.8)
+  /// 甩走：手速不到这么快按这么快走（点/秒），出屏前一路加速
+  private static let minFling: CGFloat = 900
+  private static let flingAcceleration: CGFloat = 2000
+  /// 往左拉最多拉出这么远（橡皮筋，拉 100 点只走 20 多点）
+  nonisolated static let leftReach: CGFloat = 50
+
+  struct Sample {
+    let time: CFTimeInterval
+    let distance: CGFloat
+  }
+
+  /// 跟手时卡片偏多少（纯函数，配单测）：往右 1:1，往左越拉越沉、不超过 leftReach
+  nonisolated static func followed(_ swipe: CGFloat) -> CGFloat {
+    guard swipe < 0 else { return swipe }
+    return -(1 - 1 / (-swipe * 0.55 / leftReach + 1)) * leftReach
+  }
+
+  /// followed 反过来（纯函数）：卡片偏了 offset，手指得走了多远
+  nonisolated static func unfollowed(_ offset: CGFloat) -> CGFloat {
+    guard offset < 0 else { return offset }
+    let reached = min(-offset / leftReach, 0.99)
+    return -(1 / (1 - reached) - 1) * leftReach / 0.55
+  }
+
+  /// 松手时的手速（点/秒，纯函数）：最近 80 ms 里走了多远 ÷ 用了多久；停住再松手（这 80 ms 里没走）是 0
+  nonisolated static func velocity(of samples: [Sample], at now: CFTimeInterval) -> CGFloat {
+    let recent = samples.filter { now - $0.time <= 0.08 }
+    guard let first = recent.first, let last = recent.last, last.time > first.time else { return 0 }
+    return (last.distance - first.distance) / max(CGFloat(last.time - first.time), 0.008)
+  }
+
+  /// 拖过这么远松手一定甩走（拉过它的那一下触控板轻轻一下，手感 G1）
+  nonisolated static let flingDistance: CGFloat = 50
+
+  /// 松手算不算甩走（纯函数）：拖过 50 点，或拖过 16 点且手速到 500 点/秒（轻轻一碰不算）
+  nonisolated static func flings(_ swipe: CGFloat, velocity: CGFloat) -> Bool {
+    swipe > flingDistance || (swipe > 16 && velocity >= 500)
+  }
+
+  private enum Horizontal {
+    case resting, following, returning
+    case flinging(exit: CGFloat, done: @MainActor @Sendable () -> Void)
+  }
+
+  private weak var panel: NSPanel?
+  private var link: CADisplayLink?
+  private var lastTick: CFTimeInterval = 0
+  /// 窗口左边的落位；x 是相对它的横向偏移，y 是窗口底边（叠放里的位置）
+  private var baseX: CGFloat = 0
+  private var x: CGFloat = 0
+  private var vx: CGFloat = 0
+  private var y: CGFloat = 0
+  private var vy: CGFloat = 0
+  private var yTarget: CGFloat = 0
+  private var yFrom: CFTimeInterval = 0
+  private var horizontal = Horizontal.resting
+  /// 第几次甩走（兜底的 1.5 s 只认自己那一次）
+  private var flings = 0
+
+  init(panel: NSPanel) { self.panel = panel }
+
+  /// 现在横向偏了多少（弹回半路时接着跟手用）
+  var offset: CGFloat { x }
+
+  /// 摆好（卡片出现时）：之前的动画都不要了
+  func place(at origin: CGPoint) {
+    stop()
+    baseX = origin.x
+    (x, vx, y, vy, yTarget, horizontal) = (0, 0, origin.y, 0, origin.y, .resting)
+  }
+
+  func follow(_ offset: CGFloat) {
+    horizontal = .following
+    (x, vx) = (offset, 0)
+    apply()
+  }
+
+  /// 松手弹回；velocity 是 nil（减弱动态效果）时直接到位
+  func release(velocity: CGFloat?) {
+    guard let velocity else {
+      (x, vx, horizontal) = (0, 0, .resting)
+      return apply()
+    }
+    (vx, horizontal) = (velocity, .returning)
+    run()
+  }
+
+  /// 甩走：从现在的偏移接着手速往右走，过了 edge 就交回去。万一 display link 没再回调（窗口整个出了屏、屏幕睡了），
+  /// 1.5 s 后照样交回去，卡片不会卡在屏外不关
+  func fling(
+    velocity: CGFloat, past edge: CGFloat, then done: @escaping @MainActor @Sendable () -> Void
+  ) {
+    vx = max(velocity, Self.minFling)
+    horizontal = .flinging(exit: edge, done: done)
+    flings += 1
+    let token = flings
+    run()
+    Task { [weak self] in
+      try? await Task.sleep(for: .seconds(1.5))
+      guard let self, flings == token, case .flinging(_, let done) = horizontal else { return }
+      stop()
+      horizontal = .resting
+      done()
+    }
+  }
+
+  func moveY(to target: CGFloat, after delay: Double, animated: Bool) {
+    yTarget = target
+    guard animated else {
+      (y, vy) = (target, 0)
+      return apply()
+    }
+    yFrom = CACurrentMediaTime() + delay
+    run()
+  }
+
+  func stop() {
+    link?.invalidate()
+    link = nil
+  }
+
+  private func run() {
+    guard link == nil else { return }
+    // 没有视图挂 display link（不该发生）：直接到位，甩走的直接交回去
+    guard let view = panel?.contentView else {
+      if case .flinging(_, let done) = horizontal {
+        horizontal = .resting
+        return done()
+      }
+      if case .returning = horizontal { (x, vx, horizontal) = (0, 0, .resting) }
+      (y, vy) = (yTarget, 0)
+      return apply()
+    }
+    let link = view.displayLink(target: self, selector: #selector(step))
+    link.add(to: .main, forMode: .common)
+    lastTick = CACurrentMediaTime()
+    self.link = link
+  }
+
+  @objc private func step(_ link: CADisplayLink) {
+    let now = CACurrentMediaTime()
+    let dt = min(max(now - lastTick, 0), 1.0 / 30)
+    lastTick = now
+    var moving = false
+    switch horizontal {
+    case .returning:
+      Self.back.update(value: &x, velocity: &vx, target: 0, deltaTime: dt)
+      if abs(x) < 0.3, abs(vx) < 5 { (x, vx, horizontal) = (0, 0, .resting) } else { moving = true }
+    case .flinging(let exit, let done):
+      vx += Self.flingAcceleration * dt
+      x += vx * dt
+      apply()
+      if x >= exit {
+        stop()
+        horizontal = .resting
+        return done()
+      }
+      moving = true
+    case .resting, .following:
+      break
+    }
+    if y != yTarget || vy != 0 {
+      if now >= yFrom {
+        Self.stack.update(value: &y, velocity: &vy, target: yTarget, deltaTime: dt)
+        if abs(y - yTarget) < 0.3, abs(vy) < 5 { (y, vy) = (yTarget, 0) }
+      }
+      moving = moving || y != yTarget || vy != 0
+    }
+    apply()
+    if !moving { stop() }
+  }
+
+  private func apply() { panel?.setFrameOrigin(CGPoint(x: baseX + x, y: y)) }
 }
 
 /// 缩略图的宿主：本 App 不激活，SwiftUI 的悬停和光标跟踪不可靠，用 activeAlways 追踪区自己报悬停；
@@ -929,7 +1166,7 @@ struct ShelfCardView: View {
           .transition(reduceMotion ? .opacity : .scale(scale: 0.4).combined(with: .opacity))
       }
       .animation(Style.Motion.pop.animation(reduced: reduceMotion), value: card.badge.folder)
-      .animation(.easeOut(duration: 0.12), value: card.isHovered)
+      .animation(Style.Curve.fadeIn, value: card.isHovered)
       // GIF 卡在角落弹出来（pop 0.85 → 1 + 淡入；减弱动态效果时 popsIn 为假，窗口淡入）
       .scaleEffect(hidden ? 0.85 : 1)
       .opacity(hidden ? 0 : 1)

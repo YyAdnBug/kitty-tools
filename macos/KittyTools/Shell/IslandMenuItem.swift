@@ -1,7 +1,8 @@
 // 没有刘海屏时，刘海岛的活动放在菜单栏里（2026-11-13，刘海岛扩展 H1）：没刘海的 Mac、合盖只用外接屏、新 MacBook Pro
-// （系统灵动岛，那一块让给系统）上没有耳朵，最要紧的那个活动挂在菜单栏右边另起的一项上——同录屏的停止项「■ 0:42」：
+// （系统灵动岛，那一块让给系统）上没有耳朵，最要紧的那个活动挂在菜单栏右边另起的一项上——
 // 12 pt 等宽数字，左边是活动的符号（模板图，跟着菜单栏深浅）。点它 = 同点耳朵，展开成卡片（菜单栏下方正中，同那里的提示）。
-// 录制自己有停止项（ScreenRecorder.makeStopItem），最要紧的是录制时这里不再挂一个（菜单栏里不重复，拍板 H1）。
+// 录制自己有停止项「■」（ScreenRecorder.makeStopItem，耳朵不露时才挂），最要紧的是录制时这里不再挂一个（菜单栏里不重复，
+// 拍板 H1）。
 // 每秒在变的读数（提醒倒数）只在这一项挂着时每秒换一次字（菜单开着时也走：.common）。
 
 import AppKit
@@ -38,7 +39,8 @@ import AppKit
     refresh()
     if activity.ticks, timer == nil {
       let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-        MainActor.assumeIsolated { self?.refresh() }
+        // 屏幕锁着、熄着时不刷（设置焕新 B6），醒了下一秒接着刷
+        MainActor.assumeIsolated { if ScreenWake.shared.isAwake { self?.refresh() } }
       }
       RunLoop.main.add(timer, forMode: .common)
       self.timer = timer

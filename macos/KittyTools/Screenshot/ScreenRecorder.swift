@@ -6,10 +6,10 @@
 // 开录前先倒数（录屏第 2 批，拍板 R9-a，设置里可选 0 / 3 / 5 秒）：数完才开流、倒数不进文件；倒数期间边框走蚂蚁线、
 // 录制 HUD（RecordingHUD）数秒，Esc 走临时热键（HUD 不当 key），✕ / Esc / 再按录屏快捷键取消，点数字马上开始。
 // 本 App 的窗口（R4-a）：过滤器排除整个本 App，只把几类面板（剪贴板、启动器、翻译、⌘Y、钉图、设置窗）列进例外
-// （ScreenCapture.recordedOwnWindows），外加点按圈的窗口（InputOverlay，见下）；录制中每秒比一次它们的窗口号，变了
-// （第一次呼出的面板、新钉图）就换过滤器。
-// 录制中：选区外一圈静止的强调色边框（整屏不画）+ 录制 HUD（红点、计时、放弃、停止）+ 菜单栏另起一个「■ 0:12」停止项
-// （左键即停）；期间不让系统闲置睡眠。放弃（HUD 的 ✕ 点两下）= 停流、删文件、不挪。
+// （ScreenCapture.recordedOwnWindows；2026-12-11 起还有本 App 的菜单），外加点按圈的窗口（InputOverlay，见下）；录制中每秒
+// 比一次它们的窗口号（本 App 的菜单开着时每 0.1 s，watchMenus），变了（第一次呼出的面板、新钉图、菜单）就换过滤器。
+// 录制中：选区外一圈静止的强调色边框（整屏不画）+ 录制 HUD（红点、计时、放弃、停止）+ 刘海岛耳朵上的录制记号，
+// 耳朵不露时菜单栏另起一个「■」停止项（左键即停；计时只在 HUD 上，2026-12-08）；期间不让系统闲置睡眠。放弃（HUD 的 ✕ 点两下）= 停流、删文件、不挪。
 // 锁屏、睡眠、显示器睡眠、被录的屏变了、磁盘剩余不到 1 GB、系统停止流：和用户停止走同一条收尾（停流 → 等文件写完 →
 // 挪文件 → 回调），保存已录的部分，原因写进结果岛。开录时把临时文件路径记进偏好，闪退后下次启动由 recover 接手
 // （第 0 批实测：文件由系统进程 replayd 写，本 App 被 kill -9 后它自己收尾、文件能播）。
@@ -278,7 +278,8 @@ final class ScreenRecorder: NSObject {
     var showsKeys = false
     /// 录成 GIF（issue #73）：不录声音、1 分钟自动停，停下后由 AppDelegate 转成 GIF
     var gif = false
-    /// 设置里选的麦克风（X18，设置 › 录制）：设备的 uniqueID；nil = 跟随系统输入（录音一直是 nil）
+    /// 设置里选的麦克风（X18，设置 › 录制；第七轮体检 N8 起录音「两者」也用，AudioRecorder 填）：设备的 uniqueID；
+    /// nil = 跟随系统输入
     var chosenMicrophone: String?
     /// 这次真用的：开流那一刻（倒数完）resolveMicrophone 才定——工具栏读开关时也建 Options，不在那里列设备
     var microphoneDevice: String?
@@ -324,6 +325,29 @@ final class ScreenRecorder: NSObject {
     chosen.flatMap { connected.contains($0) ? $0 : nil }
   }
 
+  /// 这一次用哪个麦克风（纯函数，配单测；第七轮体检 N8 录屏录音共用）：选的那个接着就用它，没选、选的不在了是系统默认的输入
+  /// （systemDefault；一个输入都没有时 nil）；missing：选了却不在（开录时岛上说一声）
+  nonisolated static func microphone(
+    chosen: String?, connected: [String], systemDefault: String?
+  ) -> (id: String?, missing: Bool) {
+    let picked = microphone(chosen: chosen, connected: connected)
+    return (picked ?? systemDefault, chosen != nil && picked == nil)
+  }
+
+  /// 按偏好（设置 › 录制「麦克风」）这一次用的设备：录音开录、录制条 / 录音控制条麦克风开关的提示用（第七轮体检 N8）。
+  /// 选过才列设备（DiscoverySession，进程里第一次约 70 ms），开录、提示要显示时才调
+  static func microphoneInUse(_ defaults: UserDefaults) -> (
+    device: AVCaptureDevice?, missing: Bool
+  ) {
+    let chosen = defaults.string(forKey: Prefs.screenRecordMicrophoneDevice)
+    let system = AVCaptureDevice.default(for: .audio)
+    let pick = microphone(
+      chosen: chosen, connected: chosen == nil ? [] : microphones().map(\.id),
+      systemDefault: system?.uniqueID)
+    let device = pick.id.flatMap { $0 == system?.uniqueID ? system : AVCaptureDevice(uniqueID: $0) }
+    return (device, pick.missing)
+  }
+
   /// 开录前麦克风这一步怎么走（纯函数，配单测）
   nonisolated enum MicrophoneAccess: Equatable {
     /// 开关关着：不录、不问
@@ -359,6 +383,8 @@ final class ScreenRecorder: NSObject {
   /// ScreenCaptureKit 的 sourceRect（屏内、点、原点左上）；整屏时不设
   private let source: CGRect
   private let isFullScreen: Bool
+  /// 拖过的录制条的右下角（全局坐标）：录制 HUD 接在那里
+  private let barCorner: CGPoint?
   /// 被录的屏：编号、开录时的 frame 和每点像素（变了就停）
   private let displayID: CGDirectDisplayID
   private let screenFrame: CGRect
@@ -377,8 +403,9 @@ final class ScreenRecorder: NSObject {
   private var options: Options
   /// 麦克风被拒时的警告岛（单测 / 实录自检里是 nil）
   private weak var island: Island?
-  /// 开录时的默认输入设备（AVCaptureDevice.uniqueID）：它断开了算「麦克风断开」
-  private var microphoneID: String?
+  /// 开录时录的那个麦克风（AVCaptureDevice.uniqueID；选的那个，没选是默认输入）：它断开了算「麦克风断开」；录音「两者」
+  /// 拿它在录音 HUD 上写设备名（第七轮体检 N8）
+  private(set) var microphoneID: String?
   private var microphoneLost = false
   private var microphoneDenied = false
   /// 选的麦克风不在的提示说过了（继续时 makeStream 会再核一遍，不每次继续都弹）
@@ -437,6 +464,8 @@ final class ScreenRecorder: NSObject {
   private(set) var inputOverlay: InputOverlay?
   private var stopItem: NSStatusItem?
   private var timer: Timer?
+  /// 本 App 的菜单开着时每 0.1 s 比一次例外（watchMenus）
+  private var menuTimer: Timer?
   private var ticks = 0
   private var activity: NSObjectProtocol?
   private var observers: [(NotificationCenter, NSObjectProtocol)] = []
@@ -451,12 +480,14 @@ final class ScreenRecorder: NSObject {
   /// region：选区（点，AppKit 全局坐标）；directory：快速保存目录；defaults：录屏设置从这里读、「进行中」记在这里；
   /// hotKeys：倒数时临时注册 Esc；island：没有麦克风授权时的警告岛（只录声音时还有「正在存储录音…」）；audioOnly：给了就是
   /// 录音的只录声音模式（region 用 audioOnlyRegion，声音开关按它、不读录制条的偏好）；live：边录边转（转文字第 5 批）的
-  /// 口子，声音样本交给它、每段开始写和暂停时告诉它。选区不在任何屏上时 nil
+  /// 口子，声音样本交给它、每段开始写和暂停时告诉它；barCorner：拖过的录制条的右下角（全局坐标），录制 HUD 接在那里。
+  /// 选区不在任何屏上时 nil
   init?(
     region: CGRect, directory: URL, defaults: UserDefaults = .standard,
     hotKeys: HotKeyCenter? = nil, island: Island? = nil, audioOnly: Options? = nil,
-    live: LiveHooks? = nil, onFinish: @escaping (Result) -> Void
+    live: LiveHooks? = nil, barCorner: CGPoint? = nil, onFinish: @escaping (Result) -> Void
   ) {
+    self.barCorner = barCorner
     let screens = NSScreen.screens
     guard let (index, _) = RegionSelector.placement(of: region, in: screens.map(\.frame)),
       let displayID = screens[index].displayID
@@ -512,6 +543,8 @@ final class ScreenRecorder: NSObject {
   /// 开录（异步：开起来之后才出边框和停止项），结束时回调 onFinish
   func start() {
     defaults.set(temp.path, forKey: medium.inProgressKey)
+    // 各段的记录只属于暂停过的这一条：别留着上一条的（第七轮体检 E12 评审：recover 认它要第一段对得上「进行中」）
+    defaults.removeObject(forKey: medium.partsKey)
     Task {
       let reason = await record()
       tearDown()
@@ -565,6 +598,7 @@ final class ScreenRecorder: NSObject {
   private func record() async -> Reason {
     // 倒数前就听：倒数中锁屏、睡眠、屏幕变了直接取消（不在锁屏界面上开流、不带着旧的屏幕参数开录）
     observeInterruptions()
+    watchMenus()
     // 麦克风授权：遮罩已经收起（系统框不会被压住），倒数之前问、等它返回；这期间要停（再按快捷键、锁屏、睡眠、退出）
     // 当取消，同倒数中取消
     let wantsMicrophone = options.microphone
@@ -805,8 +839,9 @@ final class ScreenRecorder: NSObject {
   private func countDown() async -> Bool {
     isCountingDown = true
     defer { isCountingDown = false }
-    let escapes = hotKeys?.registerEscape { [weak self] in self?.stop(.cancelled) } ?? false
-    defer { hotKeys?.unregisterEscape() }
+    let escape = hotKeys?.registerEscape { [weak self] in self?.stop(.cancelled) }
+    defer { hotKeys?.unregisterEscape(escape) }
+    let escapes = escape != nil
     showFrame(counting: true, escapes: escapes)
     Island.announce("\(Self.countdownAnnouncement(countdown, escapes: escapes))")
     // 菜单开着（.eventTracking）时也要数
@@ -1039,7 +1074,7 @@ final class ScreenRecorder: NSObject {
       systemAudio: options.systemAudio, microphone: options.microphone, gif: options.gif)
     hud.onClick = { [weak self] in self?.clicked($0) }
     if let screen = NSScreen.screens.first(where: { $0.displayID == displayID }) {
-      hud.present(region: region, on: screen, isFullScreen: isFullScreen)
+      hud.present(region: region, on: screen, isFullScreen: isFullScreen, barCorner: barCorner)
     }
     self.hud = hud
   }
@@ -1062,6 +1097,9 @@ final class ScreenRecorder: NSObject {
   private func showChrome() {
     guard medium == .screen else { return onStarted() }
     if hud == nil { showFrame(counting: false) }
+    // 刘海岛的耳朵：左边红色的录制记号（不走秒：计时只在 HUD 上，2026-12-08 用户「三处计时太重复」）；岛不进录屏，挂在那里
+    // 录不进去。先挂上耳朵再建停止项：耳朵露着时停止项一出来就藏着（followWings）
+    island?.setActivity(islandState())
     stopItem = Self.makeStopItem(
       label: String(localized: "停止录屏"), target: self, action: #selector(stopClicked))
     // 菜单开着（.eventTracking）时计时也要走
@@ -1072,8 +1110,6 @@ final class ScreenRecorder: NSObject {
     self.timer = timer
     updateClock()
     beginActivity()
-    // 刘海岛的耳朵：左边红色的录制记号、右边计时（刘海岛扩展 C1；岛不进录屏，挂在那里录不进去）。HUD 和停止项照旧
-    island?.setActivity(islandState())
     Island.announce("开始录屏")
   }
 
@@ -1106,19 +1142,16 @@ final class ScreenRecorder: NSObject {
     Island.announce(paused ? "已暂停" : "已继续")
   }
 
-  /// 刘海岛耳朵上的录屏：左边红色的录制记号、右边计时（不算暂停的时间）；暂停时停在那一刻，按钮「停止」「暂停 / 继续」
-  /// （同录音的 AudioRecorder.islandState）
+  /// 刘海岛耳朵上的录屏：只有左边红色的录制记号（暂停时换成暂停记号），不走秒——计时只在 HUD 上（2026-12-08 用户：HUD、
+  /// 耳朵、菜单栏三处计时太重复）；点开的卡片按钮「停止」「暂停 / 继续」（同录音的 AudioRecorder.islandState）
   private func islandState() -> Island.Activity {
-    let seconds = Double(recorded(until: .now).components.seconds)
     // 暂停后的「继续」（Resume）和欢迎引导的「继续」（Continue）英文不同：显式 key（和录音同一条）
     let resume = LocalizedStringResource(
       "record.resume", defaultValue: "继续", comment: "录音暂停后接着录")
     return Island.Activity(
       id: Self.islandActivity, kind: .record,
       title: isPaused ? String(localized: "录屏已暂停") : String(localized: "录屏中"),
-      symbol: "record.circle.fill", tone: .error,
-      trailing: isPaused
-        ? .text(Self.clock(Int(seconds))) : .elapsed(since: .now - seconds),
+      symbol: isPaused ? "pause.circle.fill" : "record.circle.fill", tone: .error,
       actions: [
         Island.Action("停止") { [weak self] in self?.stop() },
         Island.Action(isPaused ? resume : "暂停") { [weak self] in self?.togglePause() },
@@ -1142,6 +1175,8 @@ final class ScreenRecorder: NSObject {
     stopItem = nil
     timer?.invalidate()
     timer = nil
+    menuTimer?.invalidate()
+    menuTimer = nil
   }
 
   @objc private func stopClicked() { stop() }
@@ -1162,16 +1197,17 @@ final class ScreenRecorder: NSObject {
     }
   }
 
-  /// 菜单栏停止项和 HUD 同一个时钟（不算暂停的时间）
+  /// HUD 的计时和停止项的读屏值同一个时钟（不算暂停的时间）；每秒（暂停着也走）让停止项跟上耳朵
   private func updateClock() {
     guard stopItem != nil, startedAt != nil else { return }
     let seconds = Int(recorded(until: .now).components.seconds)
     hud?.update(.recording(seconds))
     Self.showClock(seconds, on: stopItem, paused: isPaused)
+    Self.followWings(stopItem, island: island)
   }
 
-  /// 菜单栏另起的停止项「■ 0:12」（录屏、录音共用）：stop.fill 模板图 + 12 pt 等宽数字，左键即停，主图标不动；
-  /// label 是读屏名字（「停止录屏」/「停止录音」）
+  /// 菜单栏另起的停止项「■」（录屏、录音共用）：stop.fill 模板图，左键即停，主图标不动；不写计时（计时只在 HUD 上，
+  /// 2026-12-08 用户：三处计时太重复），读屏值照旧是「已录 12 秒」。label 是读屏名字（「停止录屏」/「停止录音」）
   static func makeStopItem(label: String, target: AnyObject, action: Selector) -> NSStatusItem {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     if let button = item.button {
@@ -1179,8 +1215,7 @@ final class ScreenRecorder: NSObject {
         .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
       image?.isTemplate = true
       button.image = image
-      button.imagePosition = .imageLeading
-      button.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+      button.imagePosition = .imageOnly
       button.target = target
       button.action = action
       button.setAccessibilityLabel(label)
@@ -1188,14 +1223,21 @@ final class ScreenRecorder: NSObject {
     return item
   }
 
-  /// 停止项的计时「0:12」和读屏值「已录 12 秒」；暂停中「已暂停，已录 12 秒」（同录音 HUD 的读屏值）
+  /// 停止项的读屏值「已录 12 秒」；暂停中「已暂停，已录 12 秒」（同录音 HUD 的读屏值）
   static func showClock(_ seconds: Int, on item: NSStatusItem?, paused: Bool = false) {
     guard let button = item?.button else { return }
-    button.title = clock(seconds)
     button.setAccessibilityValue(
       paused
         ? String(localized: "已暂停，已录 \(spoken(seconds))")
         : String(localized: "已录 \(spoken(seconds))"))
+  }
+
+  /// 停止项只在刘海岛的耳朵看不见时挂：耳朵上已经有录制的记号（点开能停），菜单栏不再重复一个（2026-12-08）。没刘海屏、
+  /// 刘海岛插件没添加、刘海屏上全屏 App 把岛藏了时耳朵看不见，停止项露出来；录着时换屏、合盖、移除插件、进出全屏，耳朵会
+  /// 出没，所以跟着时钟看（wingsVisible 只读几个存着的值，不花什么）
+  static func followWings(_ item: NSStatusItem?, island: Island?) {
+    let wanted = !(island?.wingsVisible ?? false)
+    if let item, item.isVisible != wanted { item.isVisible = wanted }
   }
 
   /// file 所在卷剩余不到 1 GB（录制中每 5 s 查一次，录屏、录音共用）。主线程外（第五轮体检 P2：快速保存目录和 App 的数据
@@ -1225,6 +1267,34 @@ final class ScreenRecorder: NSObject {
       MainActor.assumeIsolated { self?.checkScreen() }
     }
     observers.append((NotificationCenter.default, token))
+  }
+
+  /// 本 App 的菜单录进画面（recordedOwnWindows 列着它们，2026-12-11）：菜单一闪而过、子菜单也是新窗口，跟着每秒的计时换
+  /// 过滤器常常整个漏掉，所以菜单开着时每 0.1 s 比一次例外（不变就什么都不做）。只录声音没有例外，不用听
+  private func watchMenus() {
+    guard medium == .screen else { return }
+    let center = NotificationCenter.default
+    for (name, open) in [
+      (NSMenu.didBeginTrackingNotification, true), (NSMenu.didEndTrackingNotification, false),
+    ] {
+      let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated { self?.followMenu(open: open) }
+      }
+      observers.append((center, token))
+    }
+  }
+
+  private func followMenu(open: Bool) {
+    menuTimer?.invalidate()
+    menuTimer = nil
+    refreshFilterIfNeeded()
+    guard open else { return }
+    // 菜单跟踪时（.eventTracking）也要走
+    let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated { self?.refreshFilterIfNeeded() }
+    }
+    RunLoop.main.add(timer, forMode: .common)
+    menuTimer = timer
   }
 
   private func observe(_ center: NotificationCenter, _ name: Notification.Name, _ reason: Reason) {
@@ -1530,54 +1600,118 @@ final class ScreenRecorder: NSObject {
       in: directory, date: created ?? .now, prefix: prefix, ext: ext ?? file.pathExtension)
   }
 
-  /// 启动时（AppDelegate，单测宿主不跑；录屏、录音各查一次）：偏好里还记着进行中的文件 = 上次没正常收尾（闪退、断电）。
-  /// 文件不在了只删记录；能播（常见：本 App 被 kill -9 后 replayd 自己收尾）就挪进快速保存目录——只录声音的（录音第 6 批，
-  /// 进行中的是 mp4）先把音轨导出成 m4a，导出不了就原样挪 mp4 并说明；打不开（系统崩溃 / 断电）留在原地、说路径和大小。
-  /// 暂停过的（issue #48，partsKey 记着所有段）：能播的几段先拼成一个再挪，拼不成各段分开挪（打不开的那段留在原地）。
-  /// 都删记录（只提示一次）；返回要弹的岛
-  static func recover(
-    into directory: URL, defaults: UserDefaults = .standard, medium: Medium = .screen
-  ) async -> (title: String, detail: String, tone: Island.Tone)? {
-    let key = medium.inProgressKey
-    guard let path = defaults.string(forKey: key) else { return nil }
-    let paths = defaults.stringArray(forKey: medium.partsKey) ?? [path]
-    defaults.removeObject(forKey: key)
-    defaults.removeObject(forKey: medium.partsKey)
-    let manager = FileManager.default
-    let found = paths.map { URL(filePath: $0) }.filter { manager.fileExists(atPath: $0.path) }
-    guard let first = found.first else { return nil }
-    var playable: [URL] = []
-    for file in found where (try? await AVURLAsset(url: file).load(.isPlayable)) ?? false {
-      playable.append(file)
-    }
-    if playable.count > 1 {
-      if let joined = await joined(
-        playable, medium: medium, directory: directory, defaults: defaults)
-      {
-        // 先挪成品再删各段：中间退出的话各段还在（成品挪不过去就留在原地、岛上说路径）
-        let result = await recoverOne(joined, playable: true, into: directory, medium: medium)
-        await RecordingJoin.remove(playable)
-        return result
-      }
-      var saved: [URL] = []
-      for part in playable {
-        let target = savedURL(for: part, in: directory, medium: medium)
-        if (try? manager.moveItem(at: part, to: target)) != nil { saved.append(target) }
-      }
-      if !saved.isEmpty {
-        return (
-          medium == .screen
-            ? String(localized: "上次录屏没有正常结束，分成了 \(saved.count) 段保存")
-            : String(localized: "上次录音没有正常结束，分成了 \(saved.count) 段保存"),
-          saved.map(\.lastPathComponent).joined(separator: " · "), .warning
-        )
-      }
-    }
-    return await recoverOne(
-      playable.first ?? first, playable: !playable.isEmpty, into: directory, medium: medium)
+  /// 上次没正常收尾的那一份（第七轮体检 E12 评审）：「进行中」和它的各段——各段记录的第一段对得上「进行中」才算它的
+  /// （别的录制留下的过期记录不认，当成只有一段）。启动时 AppDelegate 在第一个 await 之前同步读好交给 recover：
+  /// 恢复前要先等删临时文件，开机后马上开录的那一段这时已经写进「进行中」，不能被当成「上次没正常结束」
+  static func pending(_ medium: Medium, in defaults: UserDefaults = .standard) -> [String]? {
+    guard let path = defaults.string(forKey: medium.inProgressKey) else { return nil }
+    let parts = defaults.stringArray(forKey: medium.partsKey) ?? []
+    return parts.first == path ? parts : [path]
   }
 
-  /// 恢复一个文件（recover）：能播就挪进快速保存目录（只录声音的 mp4 先导出成 m4a），挪不了 / 打不开留在原地、说路径和大小
+  /// 启动时（AppDelegate，单测宿主不跑；录屏、录音各查一次）：偏好里还记着进行中的文件 = 上次没正常收尾（闪退、断电）。
+  /// snapshot 是 pending 读好的那一份（不给就现读）。
+  /// 文件不在了只删记录；能播（常见：本 App 被 kill -9 后 replayd 自己收尾）就挪进快速保存目录——只录声音的（录音第 6 批，
+  /// 进行中的是 mp4）先把音轨导出成 m4a，导出不了就原样挪 mp4 并说明；打不开（系统崩溃 / 断电）留在原地、说路径和大小。
+  /// 暂停过的（issue #48，记录里不止一段）照正常停止（finalize）：能播的几段先拼成一个再挪（只录声音的只剩一段能播也先导出
+  /// 成 m4a），拼不成各段分开挪；打不开的段也挪进保存目录、岛上标出来，空的段删掉（第七轮体检 E12：原来打不开的那段一直
+  /// 留在数据目录里，也不说）。记录等拼好、挪完才删（同 E12：原来先删再拼，拼的这几秒里退出就再也接不上了），每落下一步
+  /// 记录跟着改成「还剩什么」——拼成了改记成品和打不开的段（同 finalize），挪走的不在原地了：中途退出，下次启动接着做、
+  /// 不重复（挪到一半只剩一段打不开的，也照暂停过的挪进保存目录）。拼到一半的成品记在「正在写的临时文件」里，启动时先删
+  /// （AppDelegate 先 VideoExport.removePartials 再调这里）。都做完删记录（只提示一次）；返回要弹的岛。
+  /// ponytail: 读 / 拼某个坏文件让本 App 闪退的话，记录还在、每次启动都会再撞一次（原来先删记录只撞一次）；真碰上了在记录里
+  /// 加一个「试过几次」，到 2 次就只说路径不再碰它
+  static func recover(
+    _ snapshot: [String]? = nil, into directory: URL, defaults: UserDefaults = .standard,
+    medium: Medium = .screen
+  ) async -> (title: String, detail: String, tone: Island.Tone)? {
+    guard let paths = snapshot ?? pending(medium, in: defaults), let path = paths.first else {
+      return nil
+    }
+    let key = medium.inProgressKey
+    // 记录里「进行中」是谁：还是这次恢复的这份才改 / 删（开机后、恢复的这几秒里又开录了一段的话，记录归新的那段，别动）
+    var owned = path
+    func rewrite(_ files: [URL]) {
+      guard defaults.string(forKey: key) == owned else { return }
+      guard let head = files.first else {
+        defaults.removeObject(forKey: key)
+        defaults.removeObject(forKey: medium.partsKey)
+        return
+      }
+      owned = head.path
+      defaults.set(head.path, forKey: key)
+      defaults.set(files.map(\.path), forKey: medium.partsKey)
+    }
+    defer { rewrite([]) }
+    let manager = FileManager.default
+    let found = paths.map { URL(filePath: $0) }.filter { manager.fileExists(atPath: $0.path) }
+    let paused = paths.count > 1
+    guard let first = found.first else { return nil }
+    var playable: [URL] = []
+    var unplayable: [URL] = []
+    for file in found {
+      if (try? await AVURLAsset(url: file).load(.isPlayable)) ?? false {
+        playable.append(file)
+      } else if paused, isEmpty(file) {
+        await RecordingJoin.remove([file])  // 同 finalize：继续时开流失败留下的空段
+      } else {
+        unplayable.append(file)
+      }
+    }
+    guard paused else {
+      return await recoverOne(first, playable: !playable.isEmpty, into: directory, medium: medium)
+    }
+    var files = playable
+    // 同 finalize：几段先拼成一个；只录声音的只剩一段能播（还是 mp4）也先导出成 m4a
+    if playable.count > 1
+      || (medium == .audio && playable.count == 1 && playable[0].pathExtension != medium.ext),
+      let joined = await joined(playable, medium: medium, directory: directory, defaults: defaults)
+    {
+      // 拼成了：记录改成成品 + 打不开的段（下次启动从这里接着挪、不再拼一遍），再删各段
+      rewrite([joined] + unplayable)
+      await RecordingJoin.remove(playable)
+      files = [joined]
+    }
+    let all = files + unplayable
+    // 只剩一个能播的：同单段
+    if all.count == 1, unplayable.isEmpty {
+      return await recoverOne(all[0], playable: true, into: directory, medium: medium)
+    }
+    // 分开挪进保存目录（打不开的也挪，名字后面标出来）；挪不过去的留在原地（改成存盘的名字），说路径
+    var saved: [(name: String, broken: Bool)] = []
+    for file in all {
+      let settled = await settle(file, into: directory, medium: medium, keeps: true)
+      guard let landed = settled.file else { continue }
+      saved.append(
+        (
+          settled.moved
+            ? landed.lastPathComponent : (landed.path as NSString).abbreviatingWithTildeInPath,
+          unplayable.contains(file)
+        ))
+    }
+    if saved.count == 1 {
+      // 只剩一段（挪到一半闪退后剩下的那段打不开的）
+      let title =
+        switch (medium, saved[0].broken) {
+        case (.screen, true): String(localized: "上次录屏没有正常结束，文件打不开")
+        case (.screen, false): String(localized: "上次录屏没有正常结束，已保存")
+        case (.audio, true): String(localized: "上次录音没有正常结束，文件打不开")
+        case (.audio, false): String(localized: "上次录音没有正常结束，已保存")
+        }
+      return (title, saved[0].name, .warning)
+    }
+    guard !saved.isEmpty else { return nil }
+    return (
+      medium == .screen
+        ? String(localized: "上次录屏没有正常结束，分成了 \(saved.count) 段保存")
+        : String(localized: "上次录音没有正常结束，分成了 \(saved.count) 段保存"),
+      saved.map { $0.broken ? String(localized: "\($0.name)（打不开）") : $0.name }
+        .joined(separator: " · "), .warning
+    )
+  }
+
+  /// 恢复一个文件（recover）：能播就挪进快速保存目录（只录声音的 mp4 先导出成 m4a；挪在主线程外，settle），挪不了的留在原地
+  /// （settle 改成存盘的名字）、打不开的不挪，都说路径和大小
   private static func recoverOne(
     _ found: URL, playable: Bool, into directory: URL, medium: Medium
   ) async -> (title: String, detail: String, tone: Island.Tone) {
@@ -1589,8 +1723,8 @@ final class ScreenRecorder: NSObject {
         try? manager.removeItem(at: file)
         file = audio
       }
-      let target = savedURL(for: file, in: directory, medium: medium)
-      if (try? manager.moveItem(at: file, to: target)) != nil {
+      let settled = await settle(file, into: directory, medium: medium, keeps: true)
+      if let target = settled.file, settled.moved {
         let title =
           medium == .screen
           ? String(localized: "上次录屏没有正常结束，已保存")
@@ -1602,6 +1736,7 @@ final class ScreenRecorder: NSObject {
             .warning
           )
       }
+      file = settled.file ?? file
     }
     let bytes =
       ((try? manager.attributesOfItem(atPath: file.path))?[.size] as? NSNumber)?.int64Value ?? 0
@@ -1704,7 +1839,7 @@ final class ScreenRecorder: NSObject {
   }
 
   /// 按录制条的开关配流（第 4 批），返回要挂的空输出（录什么挂什么，第 0 批实测不挂会每帧刷日志）：
-  /// 系统声音 48 kHz 立体声；麦克风跟随系统输入（设备 ID 不设）。显示点按、显示按键不在这里配（手测反馈第 1、2 批）：
+  /// 系统声音 48 kHz 立体声；麦克风是设置里选的那个（没选、不在了不设设备 ID = 跟随系统输入）。显示点按、显示按键不在这里配（手测反馈第 1、2 批）：
   /// 圈和按键胶囊是 InputOverlay 自己画的窗口，系统的 showMouseClicks 不开（免得叠两层），像素格式也就不用为它换成
   /// BGRA、文件照常带色彩标记。
   /// options.microphone 是开关开着且有授权

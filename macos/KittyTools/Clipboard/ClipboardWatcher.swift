@@ -85,10 +85,12 @@ final class ClipboardWatcher {
 
   /// 没记下来的复制（产品体检 D8）：超过上限的、被当成疑似密钥 / 卡号的。只记条数，不记内容、不进偏好；下次打开剪贴板面板时
   /// 底栏说一次（takeSkipped 取走就清零）。暂停记录、排除的 App、本 App 自己写的、带隐私标记的是用户自己要的，不算。
-  /// ponytail: 只在这次运行的内存里、两种各一个计数（几次没开面板就累加），要分时段、分来源再改成一张小表
+  /// ponytail: 只在这次运行的内存里、每种一个计数（几次没开面板就累加），要分时段、分来源再改成一张小表
   struct Skipped {
     var sensitive = 0
     var tooLarge = 0
+    /// 超过像素上限、读不出来、存不下的图片（第七轮体检 U7：原来什么都不说，以为在历史里，要用时找不到）
+    var images = 0
   }
 
   private(set) var skipped = Skipped()
@@ -119,8 +121,16 @@ final class ClipboardWatcher {
   private var lastKeyDowns: UInt32 = 0
   /// 用户在菜单栏暂停了记录：changeCount 照走，但不记、也不触发复制即译
   var isUserPaused = false
+  /// 「忽略下一次复制」（第七轮体检 U6：要复制一条密码时不用暂停了再记得恢复）：下一次别的程序写剪贴板不记、不翻，之后照常。
+  /// 不存盘，同暂停
+  var skipsNextCopy = false
+  /// 忽略掉了那一次（AppDelegate 在刘海岛上说一声）
+  var onSkippedNext: (() -> Void)?
   /// 记不记进历史（剪贴板这个功能开着没有）
   var records = true
+  /// 剪贴板换了（参数是新的 changeCount；本 App 自己写的、暂停记录、排除的 App、带隐私标记的照样算，划词取词那一下不算）：
+  /// 粘贴队列看它停下（第七轮体检 N9：不是队列自己写的那一份，就是用户复制了别的、或者从面板粘了别的，下一次 ⌘V 不能冲掉）
+  var onChange: ((Int) -> Void)?
   private let store: ClipboardStore
   private var timer: Timer?
   private var lastChangeCount = NSPasteboard.general.changeCount
@@ -191,9 +201,17 @@ final class ClipboardWatcher {
     guard !isPaused, changeCount != lastChangeCount else { return }
     let changes = changeCount - lastChangeCount
     lastChangeCount = changeCount
-    guard !isUserPaused, changeCount != Paster.ownChangeCount, let types = pasteboard.types,
-      !Self.isPrivate(types)
+    onChange?(changeCount)
+    guard !isUserPaused, changeCount != Paster.ownChangeCount, let types = pasteboard.types
     else { return }
+    // 「忽略下一次复制」在隐私标记之前看：点了它再去密码管理器里复制密码（正是要用它的时候），这一次算用掉；
+    // 别的程序清空剪贴板（没有类型）不算一次复制
+    if skipsNextCopy, !types.isEmpty {
+      skipsNextCopy = false
+      onSkippedNext?()
+      return
+    }
+    guard !Self.isPrivate(types) else { return }
     let remote = Self.isCrossDevice(types)
 
     let defaults = UserDefaults.standard
@@ -262,7 +280,10 @@ final class ClipboardWatcher {
       item.kind = .image
       let images = store.images
       Task { [item] in
-        guard let info = await images.save(data, isPNG: isPNG, id: item.id) else { return }
+        guard let info = await images.save(data, isPNG: isPNG, id: item.id) else {
+          skipped.images += 1
+          return
+        }
         var saved = item
         saved.image = info
         store.record(saved)

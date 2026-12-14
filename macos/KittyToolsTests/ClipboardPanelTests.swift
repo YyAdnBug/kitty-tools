@@ -240,7 +240,8 @@ struct ClipboardPanelTests {
   }
 
   /// ⌘K 与右键同一份动作表（体检 B12）：顺序、名字、分节一致；替代粘贴 / 复制为纯文本只给带格式的；按类型的动作带键位
-  /// （翻译 ⌘T、打开链接 / 打开 ⌘O、在访达中显示 ⌘R、复制路径 ⌥⌘C、图片钉到屏幕，体检 B14 D1 D2）
+  /// （翻译 ⌘T、打开链接 / 打开 ⌘O、在访达中显示 ⌘R、复制路径 ⌥⌘C、图片钉到屏幕，体检 B14 D1 D2）；一条文字第一节末尾有
+  /// 「转换 ›」（第七轮体检 N1，子列表的内容在 TextTransformTests）
   @Test func actionTable() throws {
     let (model, store) = try makeModel(["看 https://example.com/a 这篇", "纯文本"])
     let link = try item(model, "看 https://example.com/a 这篇")
@@ -249,10 +250,11 @@ struct ClipboardPanelTests {
     #expect(model.actions.map(\.title) == menu.map(\.title))
     #expect(
       menu.map(\.title) == [
-        "粘贴", "仅复制", "打开链接", "钉到屏幕", "翻译", "放大预览", "收藏", "放进新收藏夹…", "存为片段", "备注…", "编辑内容…",
-        "删除", "清空普通历史…",
+        "粘贴", "仅复制", "转换", "打开链接", "钉到屏幕", "翻译", "放大预览", "收藏", "置顶", "放进新收藏夹…", "存为片段",
+        "备注…", "编辑内容…", "删除", "清空普通历史…",
       ])
-    #expect(menu.map(\.section) == [0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 4])
+    #expect(menu.map(\.section) == [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 4])
+    #expect(menu.first { $0.title == "转换" }?.submenu?.isEmpty == false)
     #expect(menu.first { $0.title == "打开链接" }?.shortcut == "⌘O")
     #expect(menu.first { $0.title == "翻译" }?.shortcut == "⌘T")
     #expect(menu.last?.isDestructive == true)
@@ -305,6 +307,11 @@ struct ClipboardPanelTests {
     model.scope = .all
     // 删掉一条（进撤销栈）再清空：Esc 只关确认卡，什么都不删
     model.delete([try item(model, "四").id])
+    // 卡开着时打字 = 没注意到卡：收起卡，接着按 ↩ 不会清空（第七轮体检 E1）
+    action.run()
+    model.query = "二"
+    #expect(model.dialog == nil && store.items.count == 3)
+    model.query = ""
     model.multiSelection = [ordinary.id, try item(model, "一").id]
     action.run()
     #expect(model.isConfirmingClear)
@@ -1036,5 +1043,74 @@ struct ClipboardPanelTests {
     model.cycleScope()
     model.cycleScope()
     #expect(model.scope == .all)
+  }
+
+  /// 屏外摆一块真的剪贴板面板（同 AppDelegate 的接法：打字以外改高度走弹簧），两条历史、停稳
+  private func shownPanel(_ model: ClipboardPanelModel, prefs: UserDefaults) -> OverlayPanel {
+    let panel = OverlayPanel(
+      size: NSSize(width: ClipboardPanelView.width, height: 300), topAnchored: true,
+      autoHide: .clickOutside, isPinned: { true },
+      content: ClipboardPanelView(model: model).defaultAppStorage(prefs))
+    model.resize = { [unowned panel, unowned model] in
+      panel.setContentHeight($0, animated: model.resizeAnimates)
+    }
+    panel.setFrameOrigin(NSPoint(x: -30000, y: -30000))
+    panel.orderFrontRegardless()
+    RunLoop.main.run(until: .now + 0.8)
+    return panel
+  }
+
+  /// 开对话框时列表区一下子要最高、窗口还在长（弹簧）：卡片贴着搜索栏下沿出来（只有出场那 8 pt 的下落），不对着还没长开的
+  /// 列表区居中——居中的话卡片先往上冒出去、顶上被裁，再一路滑下来（2026-12-10）。逐拍量编辑框离窗口顶边多远
+  @Test func dialogDropsFromUnderTheSearchBarWhileThePanelGrows() throws {
+    guard !Style.reduceMotion else { return }  // 减弱动态效果时不走弹簧
+    let (model, _) = try makeModel(["一", "二"])
+    let suite = "kitty-test-clip-dialog-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: suite))
+    defer { prefs.removePersistentDomain(forName: suite) }
+    let panel = shownPanel(model, prefs: prefs)
+    defer { panel.orderOut(nil) }
+    let short = panel.frame.height
+    func editorTop() -> CGFloat? {
+      func find(_ view: NSView) -> NSView? {
+        if view is SourceTextView.FocusTextView { return view.enclosingScrollView ?? view }
+        return view.subviews.firstNonNil(find)
+      }
+      guard let content = panel.contentView, let editor = find(content) else { return nil }
+      return content.bounds.height - editor.convert(editor.bounds, to: nil).maxY
+    }
+    model.dialog = .edit(model.store.items[0].id)
+    var tops: [CGFloat] = []
+    var heights: Set<CGFloat> = []
+    let end = Date().addingTimeInterval(0.8)
+    while Date() < end {
+      if let top = editorTop() { tops.append(top) }
+      heights.insert(panel.frame.height)
+      RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.002))
+    }
+    #expect(heights.count > 2 && panel.frame.height > short + 100, "面板走弹簧长高了")
+    let settled = try #require(tops.last)
+    #expect(
+      tops.allSatisfy { $0 >= settled - 8.5 && $0 <= settled + 0.5 },
+      "编辑框离顶边一路在 \(settled) 上下 8 pt 里：\(tops)")
+  }
+
+  /// ⌘K 菜单锚在底栏上方：列表短、开菜单要长高时一下子长到位（同启动器），面板边长边插进来的话菜单会越过搜索栏被裁。
+  /// 透镜关着（不给它预留高度）两条历史的列表区才比菜单矮
+  @Test func actionsMenuGrowsThePanelAtOnce() throws {
+    let (model, _) = try makeModel(["一", "二"])
+    let suite = "kitty-test-clip-palette-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: suite))
+    defer { prefs.removePersistentDomain(forName: suite) }
+    prefs.set(false, forKey: Prefs.clipboardShowPreview)
+    let panel = shownPanel(model, prefs: prefs)
+    defer { panel.orderOut(nil) }
+    let short = panel.frame.height
+    model.palette = .actions
+    RunLoop.main.run(until: .now + 0.05)
+    let first = panel.frame.height
+    RunLoop.main.run(until: .now + 0.8)
+    #expect(panel.frame.height > short, "开菜单长高了")
+    #expect(first == panel.frame.height, "一下子长到位")
   }
 }

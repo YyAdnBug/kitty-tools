@@ -611,6 +611,25 @@ nonisolated struct LaunchpadLayout: Codable, Equatable, Sendable {
 
   // MARK: 偏好里的存法
 
+  /// 排法一样（每页的 App、文件夹的名字和里面的 App 都一样、顺序一样）：不比文件夹的 id——默认排法每次新建「其他」文件夹，
+  /// id 都是新的（「恢复默认排列」认「已经是默认的了」用）
+  func isArranged(like other: LaunchpadLayout) -> Bool {
+    func shape(_ layout: LaunchpadLayout) -> [[String]] {
+      layout.pages.map { page in
+        page.map {
+          switch $0 {
+          case .app(let app): "app\n" + app.id
+          case .folder(let folder):
+            "folder\n\(folder.name)\n"
+              + folder.pages.map { $0.map(\.id).joined(separator: "\n") }
+              .joined(separator: "\n--\n")
+          }
+        }
+      }
+    }
+    return shape(self) == shape(other)
+  }
+
   /// 偏好里存的 JSON 字符串（SettingsArchive 的「设置」一类跟着走：它注册了默认值，用户改过才写进文件）
   func jsonString() -> String? {
     let encoder = JSONEncoder()

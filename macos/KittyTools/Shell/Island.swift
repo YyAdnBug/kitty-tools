@@ -31,11 +31,21 @@ import SwiftUI
     case progress
   }
 
-  /// 前导位置：按语气出符号（一律是语气色的圆底 + 上面的符号，见 hasPlate），或者取色的色块、截图的缩略图
+  /// 前导位置：按语气出符号（一律是语气色的圆底 + 上面的符号，见 hasPlate），或者取色的色块、截图的缩略图，
+  /// 或者别的程序推来的提示的来源（issue #78，PublicLinks）：那个 App 的图标，nil = 命令行（终端符号）；语气是图标角上的小圆点
   enum Leading: Equatable {
     case tone
     case color(NSColor)
     case thumbnail(NSImage)
+    case source(NSImage?)
+  }
+
+  /// 别的程序推来的提示是谁发的（PublicLinks 认出来的，不是网址里写的）：展开的卡片最下面一行「来自「X」」+「不再接收」
+  struct Origin: Equatable {
+    /// App 的名字；nil = 命令行
+    let name: String?
+    /// 认来源用的（不再接收时交回给 onMuteOrigin）
+    let key: String
   }
 
   struct Content: Equatable {
@@ -52,8 +62,13 @@ import SwiftUI
     /// 认这一条用的（多语言，2026-11-15）：进度、收起、缩进耳朵的编号按它找这一条（progress、dismiss(ifShowing:)），
     /// 不拿显示出来的字比——两句不同的中文可能译成同一句英文。key + 插进去的值都算
     var source: LocalizedStringResource
-    /// 挂着直到处理的那条（pin 换上来的，提醒）：按钮一开始就全露着，展开不重排（IslandView.pinnedCard）
+    /// 挂着直到处理的那条（pin 换上来的，提醒）：按钮一开始就全露着，展开不重排（IslandView.pinnedCard）。
+    /// 别的程序第一次推提示时问「允许 / 不允许」的那条也用这个排法（PublicLinks），但它照常到点收
     var isPinned = false
+    /// 停多久（秒）：nil = 按语气算、再乘「提示停多久」；给了就是这么久（别的程序推来的 duration、问允许的那条）
+    var dwell: Double?
+    /// 别的程序推来的：谁发的（卡片最下面那一行）
+    var origin: Origin?
 
     /// 标题、说明是能本地化的字（调用处的字面量会被抽进目录）；用户的数据（歌名、文件名）传 "\(x)"
     init(
@@ -103,8 +118,29 @@ import SwiftUI
 
   /// 正在显示的内容；nil = 内容已退场（形体可能还在缩回）
   var content: Content?
+  /// 岛上挂着带按钮的提示（显示着的，或者鼠标移开就换上的）：不急的提示等它走了再出，别把它顶掉（「上次意外退出了」，
+  /// 第七轮体检 U5）
+  var showsActions: Bool {
+    (content != nil && !actions.isEmpty) || pending?.actions.isEmpty == false
+  }
   /// 形体展开着
   var isOpen = false
+  /// 双指往上推着时岛缩回去了几成（0…1，2026-12-09 手感第二轮 G2，Island+Pull.swift）：开着时形体往刘海里缩、内容糊掉。
+  /// 往下推着开（2026-12-10）也是它：1 = 还是开之前的样子（pullRest），0 = 开好
+  var pull: CGFloat = 0
+  /// 往下推着开时从哪个样子长出来（开之前的鼓起 / 耳朵）；nil = 往上推、朝缩进刘海的样子缩。下一次打开前清（resetPull）
+  var pullRest: IslandGeometry?
+  /// 正跟着手指推（形体、内容不带动画，1:1 跟）
+  var isPulling = false
+  /// 正落到开着的样子（形体、内容走 pop，带一点弹）：往上推没推够弹回来、往下推够了松手、点刘海 / 往下滑开（settleOpen）
+  var isPullSettling = false
+  /// 形体这一刻的目标、没推时开着的形体有多高（IslandView 报）：往下推着开时从前者长出来、按后者算全程
+  @ObservationIgnored var shapeTarget: IslandGeometry?
+  @ObservationIgnored var openHeight: CGFloat = 0
+  /// 这一次推的全程（往上推：开着的形体高 − 缩进刘海的高）、推过「松手就收 / 就开」没有、弹回的收尾
+  @ObservationIgnored var pullTravel: CGFloat = 1
+  @ObservationIgnored var pullArmed = false
+  @ObservationIgnored var pullSettle: Task<Void, Never>?
   /// 每次出错 +1，触发抖动
   private(set) var shakes = 0
   /// 这一条的按钮；内容换了就跟着换
@@ -123,6 +159,18 @@ import SwiftUI
   private(set) var history: [Record] = []
   /// 那一张上的快捷动作：打开时从 boardActions 取一次
   var quickActions: [Action] = []
+  /// 那一张上一排收起的菜单栏图标（菜单栏收纳插件，2026-12-10 第 3 批 D8）：打开时从 menuBarIconsProvider 取一次；
+  /// 插件没添加、设置 › 刘海岛 关了「列出收起的菜单栏图标」时空的
+  var menuBarIcons: [MenuBarIcon] = []
+  @ObservationIgnored var menuBarIconsProvider: (() -> [MenuBarIcon])?
+
+  /// 那一排里的一个：画 App 图标（同面板），点了打开它真的菜单
+  struct MenuBarIcon: Identifiable {
+    let id: String
+    let name: String
+    let bundleID: String
+    let open: () -> Void
+  }
   /// 那一张上列不列最近的提示（设置 › 刘海岛，Prefs.islandShowsHistory）：打开时读一次。不列也照样记着
   var showsHistory = true
   /// 那一张上的月历（设置 › 刘海岛「日程」，Prefs.islandCalendar；IslandCalendar.swift）：打开时读一次——哪一天
@@ -222,9 +270,29 @@ import SwiftUI
           apply(content, actions: progressing.actions)
         }
       }
-      rewatchNotch()
+      // 「显示在」只在插件添加着时算数（家可能换了块屏）；要不要看主显示器全屏也跟着变。先当场看一次全屏再挑家：
+      // 不然主显示器正全屏时先按「没全屏」挑出画出来的刘海，耳朵长出来、下一拍又缩回去（评审 4）
+      watchFullScreen()
+      refreshFullScreens()
+      rehome()
     }
   }
+  /// 刘海岛显示在哪块屏（设置 › 刘海岛「显示在」，2026-12-08 拍板 A1；AppDelegate 跟着偏好给）：有刘海的屏（默认，原来的样子）/
+  /// 主显示器（没有刘海时在菜单栏正中画一个，Island+Notch 的 home）。插件没添加时不算数
+  @ObservationIgnored var display = Display.notched {
+    didSet {
+      guard display != oldValue else { return }
+      watchFullScreen()
+      refreshFullScreens()
+      rehome()
+    }
+  }
+  /// 岛的家：耳朵挂在哪块屏、点 / 停 / 下滑认哪一块（rehome 算）。nil = 这会儿没地方挂，活动进菜单栏那一项
+  @ObservationIgnored var home: Home?
+  /// 窗口这会儿摆的是画出来的刘海（没有硬件刘海的主显示器，place 定）：收起时缩成一条线，不是缩进硬件后面
+  @ObservationIgnored var drawnNotch = false
+  /// 窗口这会儿摆在家里（place 定）：只有家里长耳朵——提示跟着指针弹到别的屏上时，收起不在那块屏上长回耳朵
+  @ObservationIgnored var placedAtHome = false
   /// 用快捷键叫出的那一张上，←→ 选中的快捷动作（第几个；鼠标叫出的、没有快捷动作时是 nil，U9）
   var boardSelection: Int?
   /// 键盘交给了提示 / 卡片上的按钮（快捷键「打开刘海岛」，第五轮体检 A2）：选中的是 actions 里第几个（0 = 主按钮）；没交是 nil
@@ -252,6 +320,8 @@ import SwiftUI
   @ObservationIgnored var spaceCheck: Task<Void, Never>?
   /// 上一次因为掉出了所有桌面换窗口的时刻（rebuildWindow：隔一会儿才换第二次）
   @ObservationIgnored var rebuiltAt: ContinuousClock.Instant?
+  /// 屏幕变了、稳下来以后再对一遍位置（settleAfterScreenChange，issue #84）
+  @ObservationIgnored var screenSettle: Task<Void, Never>?
   @ObservationIgnored var geometry = Geometry.capsule(menuBar: 24)
   @ObservationIgnored var window: IslandPanel?
   @ObservationIgnored var host: IslandHost?
@@ -267,8 +337,12 @@ import SwiftUI
   @ObservationIgnored var pending: (content: Content, actions: [Action])?
   /// 挂着直到处理的那一条（提醒，PLAN §10「提醒」C2；pin）：不到点收起，别的提示来了先显示那条、收起后换回它。
   /// 挂着时全屏也不藏（hides）
+  /// owner：谁挂的（提醒、日程，第七轮体检 N6 评审：两边共用这一个位置，各收各的）；onDisplaced：被别人挂上来顶掉时告诉它
   @ObservationIgnored private var pinned:
-    (content: Content, actions: [Action], onClose: () -> Void)?
+    (
+      content: Content, actions: [Action], onClose: () -> Void, owner: String,
+      onDisplaced: (() -> Void)?
+    )?
   {
     didSet { syncFullScreenAlpha() }
   }
@@ -293,18 +367,24 @@ import SwiftUI
     didSet { if oldValue != hidesInFullScreen { watchFullScreen() } }
   }
   /// 前台 App 正全屏的那几块屏（frame）
+  /// 「全屏时藏起来」开着、或者家要看主显示器全屏没有（watchesMainFullScreen）时才算，否则一直是空的
   @ObservationIgnored private(set) var fullScreens: [CGRect] = [] {
-    didSet { if oldValue != fullScreens { syncFullScreenAlpha() } }
+    didSet {
+      guard oldValue != fullScreens else { return }
+      syncFullScreenAlpha()
+      if watchesMainFullScreen { rehome() }
+    }
   }
   /// 刘海屏全屏、岛藏着：点刘海、停在刘海上都不算（AppDelegate 的 isSuppressed）
   var hiddenForFullScreen: Bool {
-    Self.notchScreen.map { fullScreens.contains($0.frame) } ?? false
+    hidesInFullScreen && (home.map { fullScreens.contains($0.screen.frame) } ?? false)
   }
 
   /// 现在藏着（窗口所在的屏全屏、不是那一张、不是音量 / 亮度提示、没挂着提醒）
   var hidesNow: Bool {
     Self.hides(
-      screen: window?.screen?.frame, fullScreens: fullScreens, board: isBoardOpen,
+      screen: window?.screen?.frame, fullScreens: hidesInFullScreen ? fullScreens : [],
+      board: isBoardOpen,
       level: level != nil, pinned: pinned != nil)
   }
 
@@ -322,15 +402,18 @@ import SwiftUI
     let alpha: CGFloat = hidesNow ? 0 : 1
     if window.alphaValue != alpha { window.alphaValue = alpha }
   }
-  @ObservationIgnored private var fullScreenObservers: [NSObjectProtocol] = []
+  @ObservationIgnored var fullScreenObservers: [NSObjectProtocol] = []
   @ObservationIgnored private var fullScreenCheck: Task<Void, Never>?
 
-  private func watchFullScreen() {
+  /// 主显示器上画出来的刘海要看那块屏全屏没有（拍板 C2：全屏时最上面是画面，耳朵让开、活动回菜单栏那一项）
+  private var watchesMainFullScreen: Bool { hasExtras && display == .main }
+
+  func watchFullScreen() {
     let center = NSWorkspace.shared.notificationCenter
     for observer in fullScreenObservers { center.removeObserver(observer) }
     fullScreenObservers = []
     fullScreenCheck?.cancel()
-    guard hidesInFullScreen, !isStaged else {
+    guard hidesInFullScreen || watchesMainFullScreen, !isStaged else {
       fullScreens = []
       return
     }
@@ -345,21 +428,29 @@ import SwiftUI
     checkFullScreenSoon()
   }
 
-  private func checkFullScreenSoon() {
+  /// 当场看一次哪几块屏全屏（同 checkFullScreenSoon 的第一下，不等）
+  func refreshFullScreens() {
+    guard !isStaged else { return }
+    fullScreens =
+      hidesInFullScreen || watchesMainFullScreen
+      ? NSScreen.screens.filter(IslandFullScreen.isFullScreen(on:)).map(\.frame) : []
+  }
+
+  func checkFullScreenSoon() {
     fullScreenCheck?.cancel()
     fullScreenCheck = Task { [weak self] in
       for wait in [Duration.zero, .milliseconds(800), .milliseconds(1600)] {
         try? await Task.sleep(for: wait)
         guard !Task.isCancelled, let self else { return }
-        self.fullScreens =
-          self.hidesInFullScreen
-          ? NSScreen.screens.filter(IslandFullScreen.isFullScreen(on:)).map(\.frame) : []
+        self.refreshFullScreens()
       }
     }
   }
   @ObservationIgnored private var backdrop: IslandBackdrop?
   /// 语气变了（nil = 收起）：菜单栏图标据此呼吸 / 弹一下（StatusItem.reflect）
   @ObservationIgnored var onToneChange: ((Tone?) -> Void)?
+  /// 别的程序推来的提示上点了「不再接收」：交回来源的 key（PublicLinks 记成不允许）
+  @ObservationIgnored var onMuteOrigin: ((String) -> Void)?
 
   /// 刘海屏：从刘海长出下巴；其它屏：菜单栏下方的胶囊
   enum Geometry: Equatable {
@@ -397,9 +488,11 @@ import SwiftUI
     actions: [Action] = [], expanded: Bool = false, board records: [Record]? = nil,
     quickActions: [Action] = [], peeking: Bool = false, boardSelection: Int? = nil,
     buttonSelection: Int? = nil, showsHistory: Bool = true, activities: [Activity] = [],
-    calendarDay: Date? = nil, agenda: Agenda? = nil
+    calendarDay: Date? = nil, agenda: Agenda? = nil, drawnNotch: Bool = false
   ) {
     isStaged = true
+    self.drawnNotch = drawnNotch
+    placedAtHome = true
     self.calendarDay = calendarDay
     self.agenda = agenda
     self.content = content
@@ -437,6 +530,8 @@ import SwiftUI
 
   /// 下巴 / 胶囊高度
   static let chin: CGFloat = 36
+  /// 刘海屏上岛开着（提示、卡片）时至少比刘海宽多少
+  static let openExtra: CGFloat = 64
   static let maxWidth: CGFloat = 460
 
   /// 收着那一行的标题、详情最宽多少（纯函数，多语言第 9 批）：整行（左右各 18、前导 26、间距 10、进度条、露出来的按钮——
@@ -477,10 +572,27 @@ import SwiftUI
 
   /// 展开成卡片、开那一张的弹簧（2026-11-14 照 Alcove 的逐帧实录：约 250 ms 到顶、冲过头约 6.5% 再落回）。弹性 0.39
   /// 是逐帧量着定的：内容量好尺寸后形体的目标会变一次，实际的过冲比按参数算的小——0.35 实测约 4%、0.45 约 10%
-  /// （还会回落过头）。只给岛的「大面」用：提示那一行、耳朵出现照旧是 Style.Motion.island（0.42 / 0.22，过冲约 2%）——
+  /// （还会回落过头）。只给岛的「大面」用：提示那一行、耳朵出现是 Island.grow（0.42 / 0.12，12-09 前是 0.22、过冲约 2%）——
   /// 一行小东西弹这么大显得晃，Alcove 的提示、一瞥也不过冲。减弱动态效果时同别的曲线退成 0.2 s
   static var bloom: Animation? {
-    Style.reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.38, bounce: 0.39)
+    Style.reduceMotion ? Style.Curve.reduced : Style.Curve.islandBloom
+  }
+  /// 长开（提示那一行、耳朵、一瞥）：island 的时长、回弹 0.12（2026-12-09 设置焕新 B3：悬停、快捷键叫出来的没有手势的
+  /// 动量，0.22 显得晃；飞行卡片落地照旧 Style.Motion.island）。减弱动态效果时同别的曲线退成 0.2 s
+  static var grow: Animation? {
+    Style.reduceMotion ? Style.Curve.reduced : Style.Curve.islandGrow
+  }
+  /// 长成大面之前先微微缩一下的那一拍（Alcove 的实录：展开前约 85 ms），这段时间里画展开前的形体每侧缩
+  /// anticipationDip.width、往上缩 anticipationDip.height（easeIn），之后才走 bloom。只在 IslandView 的画面上做。
+  /// ponytail: 缩多少没量过（2026-11-14 的实录只记了时长），先取鼓起那一圈的一半；要对数就让 Alcove 开着跑
+  /// IslandFrameProbeTests.recording() 那套逐帧量法，量它展开前那几帧的宽高
+  static let anticipation: TimeInterval = 0.085
+  static let anticipationDip = CGSize(width: 4, height: 3)
+
+  /// 从这个形体长成大面前要不要先缩一下（纯函数）：只在它露在刘海外面时（耳朵、鼓起、一行的提示）；缩在刘海里的
+  /// 看不见，白等；没刘海的屏同「捏」一样不做
+  nonisolated static func anticipates(from shape: IslandGeometry) -> Bool {
+    !shape.capsule && shape.frame.height >= shape.contentTop
   }
   /// 刚换面之后多久不轮（评审 1）：指针停在刘海上 0.3 秒卡片自己展开了，你那一下点击 / 下滑才到——本意是「打开」，
   /// 不能当成「轮到下一个」把刚出来的卡片又换掉
@@ -498,6 +610,8 @@ import SwiftUI
   static let historyLimit = 10
   /// 指针停在刘海上时岛比刘海宽出、长出多少（每侧 8、往下 5）；停在这一圈里也算停在刘海上
   static let peekGrow = CGSize(width: 8, height: 5)
+  /// 指针停在耳朵上时每侧宽出多少（往下同 peekGrow）：照 Alcove 的实录是 12，比空刘海的鼓起宽（它那里也是 8 左右）
+  static let wingPeekGrow: CGFloat = 12
 
   /// 标题、说明是能本地化的字：调用处写中文字面量就会被抽进目录；用户的数据（文件名、App 名、出错的原文）传 "\(x)"
   func show(
@@ -505,12 +619,17 @@ import SwiftUI
     tone: Tone = .success, symbol: String? = nil,
     leading: Leading = .tone, fraction: Double? = nil, actions: [Action] = []
   ) {
-    let next = Content(
-      title: title, detail: detail, tone: tone, symbol: symbol ?? Self.symbol(for: tone),
-      leading: leading, fraction: fraction)
+    show(
+      Content(
+        title: title, detail: detail, tone: tone, symbol: symbol ?? Self.symbol(for: tone),
+        leading: leading, fraction: fraction), actions: actions)
+  }
+
+  /// 换上一条已经拼好的内容（要设 dwell、origin、isPinned 这些时；PublicLinks）
+  func show(_ next: Content, actions: [Action] = []) {
     // 不是进行中的 = 结果来了：缩进耳朵的进行中跟着收（同原来「进行中挂着，直到下一条替换它」）
     // ponytail: 分不出这一条是不是它的结果，中途来一条不相干的提示也会把它收掉（和原来一样）；要分就给进行中配一个编号
-    if tone != .progress {
+    if next.tone != .progress {
       endProgress()
       remember(next, actions: actions)
     }
@@ -524,8 +643,16 @@ import SwiftUI
     apply(next, actions: actions)
   }
 
-  /// 记进最近的提示（那一张里列），按钮只留打开类的
-  private func remember(_ content: Content, actions: [Action]) {
+  /// 别的程序推来的提示要不要先等等（PublicLinks）：自家正在进行的（岛上的、缩进耳朵的）、带按钮等你点的（撤销、重试……）、
+  /// 挂着的提醒、那一张开着——外来的换上来会把它们收掉（进行中跟着结束、按钮没了）。这时外来的排着，空了再出
+  var holdsOutside: Bool {
+    if isBoardOpen || activities.contains(where: { $0.kind == .progress }) { return true }
+    guard let content, content.origin == nil else { return false }
+    return content.tone == .progress || !actions.isEmpty || content.isPinned
+  }
+
+  /// 记进最近的提示（那一张里列），按钮只留打开类的。专注模式开着时别的程序推来的只记、不弹（PublicLinks）
+  func remember(_ content: Content, actions: [Action]) {
     history.insert(Record(content: content, actions: actions.filter(\.opens), at: .now), at: 0)
     // 鼠标正在那一张上：列表整体往下挪了一行，这一下的点击不算（同 B6）
     if isBoardOpen, isHovered { changedAt = .now }
@@ -595,7 +722,7 @@ import SwiftUI
     }
     let base = Self.dwell(
       tone: next.tone, hasDetail: next.detail != nil, hasActions: !actions.isEmpty)
-    let seconds = next.tone == .progress ? base : base * dwellScale
+    let seconds = next.dwell ?? (next.tone == .progress ? base : base * dwellScale)
     if isHovered {
       remaining = .seconds(seconds)
     } else {
@@ -634,7 +761,7 @@ import SwiftUI
 
   /// 岛的宽度跟着内容变时用的曲线
   static var resize: Animation {
-    Style.reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.32, bounce: 0.15)
+    Style.reduceMotion ? Style.Curve.reduced : Style.Curve.islandResize
   }
 
   /// 进行中的岛改详情（更新包下载、转 GIF、压缩的百分比；fraction 是同一个进度，细进度条跟着走）：内容不重新出场、不播报
@@ -697,6 +824,9 @@ import SwiftUI
   /// 指针进出岛：进来停住计时、展开、窗口接鼠标；出去接着走剩下的时间（至少 1.5 s），排着的那条这时换上
   func hover(_ inside: Bool) {
     guard inside != isHovered else { return }
+    // 双指往上推着（Island+Pull）：岛缩了，指针「出去」了也不算——不合回一行、不换上排着的、不还鼠标，松手再说
+    // （松手没收、弹回来时指针一般又在上面了；真的不在，下一次 track 会补上这一下）
+    if isPulling, !inside { return }
     isHovered = inside
     window?.ignoresMouseEvents = !inside
     if inside {
@@ -777,6 +907,13 @@ import SwiftUI
     closing.onClose()
   }
 
+  /// 卡片最下面的「不再接收」：这个来源以后发来的都不显示（设置里能改回来），这一条收起
+  func muteOrigin() {
+    guard isSettled, let origin = content?.origin else { return }
+    dismiss()
+    onMuteOrigin?(origin.key)
+  }
+
   /// 双指在岛上往上滑：同 ×（挂着的那条也算处理了），只是不等「刚换过」那 0.3 s
   func swipeAway() {
     guard isShowingPinned, let closing = pinned else { return dismiss() }
@@ -846,6 +983,13 @@ import SwiftUI
   /// 下滑开同一张面）：有活动 = 最要紧那个活动的卡片；没有 = 快捷动作那一张。点刘海、双指往下滑走这里；悬停只在有活动时
   /// 展开（armHoverExpand），快捷键「打开刘海岛」照旧直接是那一张（键盘只管得了快捷动作）
   func openTop() {
+    openFirst()
+    // 同往下推够了松手（Island+Pull）：形体、内容一起走 pop 长开，不先缩一下（2026-12-10 用户：点开、下滑要和推上去一致）
+    if case .notch = geometry, content != nil || isBoardOpen { settleOpen() }
+  }
+
+  /// 打开最要紧的那个活动的卡片、没有活动就开那一张（openTop、往下推着开的 beginOpen 共用；怎么长开由它们定）
+  func openFirst() {
     guard let activity else {
       toggleBoard()
       return settleOnBoard()
@@ -885,18 +1029,23 @@ import SwiftUI
 
   /// 挂在岛上直到处理（提醒，PLAN §10「提醒」C2）：不到点收起；中间来了别的提示先显示那条，它收起后换回这一条；
   /// 点它的按钮、点 ×、双指上滑才真的收（×、上滑调 onClose，按钮跑自己的动作）。再 pin 一次 = 换内容（几条提醒合成
-  /// 一条，B5），内容一样只换按钮。鼠标正停在别的提示上、那一张开着时先挂着不出，那条收起 / 那一张关掉时换上
+  /// 一条，B5），内容一样只换按钮。鼠标正停在别的提示上、那一张开着时先挂着不出，那条收起 / 那一张关掉时换上。
+  /// owner：谁挂的——只有这一个位置，别人挂上来就顶掉前一个，前一个的 onDisplaced 被叫一次（日程开始时的卡被提醒顶掉，
+  /// 边框跟着收）；unpin(owner:) 只收自己挂的（第七轮体检 N6 评审）。要不要让着别人由调用方看 pinOwner 自己定
   func pin(
-    _ title: String, detail: String?, symbol: String, actions: [Action],
-    onClose: @escaping () -> Void
+    _ title: String, detail: String?, symbol: String, actions: [Action], owner: String,
+    onDisplaced: (() -> Void)? = nil, onClose: @escaping () -> Void
   ) {
     var next = Content(
       title: "\(title)", detail: detail.map { "\($0)" }, tone: .info, symbol: symbol,
       leading: .tone)
     next.isPinned = true
     let wasShowing = isShowingPinned
-    let same = pinned?.content == next
-    pinned = (next, actions, onClose)
+    let same = pinned?.content == next && pinned?.owner == owner
+    let displaced = pinned.flatMap { $0.owner == owner ? nil : $0.onDisplaced }
+    pinned = (next, actions, onClose, owner, onDisplaced)
+    // 换上了再告诉前一个（它收自己的边框；它的 unpin 这时已经收不到别人的）
+    defer { displaced?() }
     if same {
       if wasShowing {
         self.actions = actions
@@ -930,9 +1079,12 @@ import SwiftUI
     showWindow(on: target)
   }
 
-  /// 不再挂着（调用方那边处理完了、功能关了）：正显示着就收
-  func unpin() {
-    guard pinned != nil else { return }
+  /// 现在挂着的是谁的（没挂着是 nil）
+  var pinOwner: String? { pinned?.owner }
+
+  /// 不再挂着（调用方那边处理完了、功能关了）：只收 owner 自己挂的，正显示着就收
+  func unpin(owner: String) {
+    guard pinned?.owner == owner else { return }
     let showing = isShowingPinned
     pinned = nil
     if showing { dismiss() }
@@ -1031,7 +1183,7 @@ import SwiftUI
     // 指针刚停到耳朵上：别让「停一下自动展开」抢在前面把卡片开出来（这次按键就没有提示了）
     hoverExpand?.cancel()
     hoverExpand = nil
-    withAnimation(.easeIn(duration: 0.12)) { pinched = true }
+    withAnimation(Style.Curve.islandQuick) { pinched = true }
     pinch = Task { [weak self] in
       try? await Task.sleep(for: Self.pinchTime)
       guard !Task.isCancelled, let self, let latest = self.pendingLevel else { return }
@@ -1094,7 +1246,7 @@ import SwiftUI
   var isGlance: Bool { glancing != nil && content != nil }
 
   private var pointerIsOnNotchScreen: Bool {
-    Self.notchScreen.map { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? false
+    home.map { NSMouseInRect(NSEvent.mouseLocation, $0.screen.frame, false) } ?? false
   }
 
   /// 触控板轻轻一下（手指放在触控板上才有感觉；设置里能关）
@@ -1133,7 +1285,7 @@ import SwiftUI
     // 的 appear 退场）。原来是两拍：内容 0.12 s 淡出、等 0.2 s 形体才缩（用户 2026-10-26 试过同时走觉得没两拍好看，
     // 那次内容是纯淡出；这次是模糊退场，用户看了实录后定的）。形体只晚两帧：让内容先开始糊
     // 决定画哪一种内容的那几样和 content 在同一个事务里清（见 apply 的说明：先清它们会闪出一条普通样式的行）
-    withAnimation(.easeIn(duration: 0.12)) {
+    withAnimation(Style.Curve.islandQuick) {
       content = nil
       isBoardOpen = false
       actions = []
@@ -1143,7 +1295,7 @@ import SwiftUI
       if levelShaped, isShowingWings, onNotch, !isStaged, !Style.reduceMotion { pinched = true }
       // 收回空刘海：形体当场就开始往中间缩（缩到「坐在刘海里」为止，高度不变），不等下面那两帧——里面的东西是跟着
       // 边走的，形体晚了它们就先在原地糊掉（Alcove 是一起动的）
-      if levelShaped, !isShowingWings, onNotch, !isStaged, !Style.reduceMotion {
+      if levelShaped, !isShowingWings, onNotch, !drawnNotch, !isStaged, !Style.reduceMotion {
         seated = true
         isOpen = false
         levelShaped = false
@@ -1186,11 +1338,11 @@ import SwiftUI
       if self.seated { Self.withoutAnimation { self.seated = false } }
       self.isRetracting = false
       guard !self.isOpen, !self.isPeeking else { return }
-      // 有活动：缩回耳朵、窗口留着；提示是在别的屏（外接屏的胶囊）上弹的，就挪回刘海屏
+      // 有活动：缩回耳朵、窗口留着；提示是在别的屏（外接屏的胶囊、不是家的那块刘海屏）上弹的，就挪回家
       if self.isShowingWings {
-        if case .notch = self.geometry { return }
+        if self.placedAtHome { return }
         // 收着的 showWindow 自己重摆；不排下去再排上来（同 followPointer，issue #55）
-        self.showWindow(on: Self.notchScreen)
+        self.showWindow(on: self.home?.screen)
         return
       }
       self.window?.orderOut(nil)
@@ -1235,11 +1387,15 @@ import SwiftUI
     let tucked = !isPeeking && !isRetracting
     isPeeking = false
     isRetracting = false
+    // 上一条是推上去收的（Island+Pull）：推了几成留到这会儿，新的一条从没推过开始
+    resetPull()
     showWindow()
     content = nil
     // 空刘海上出音量 / 亮度的提示：先坐到刘海的高度（不带动画，藏在真刘海后面看不见），再往两边长
     let sits: Bool
-    if seats, tucked, case .notch = geometry, !isShowingWings, !isStaged, !Style.reduceMotion {
+    if seats, tucked, case .notch = geometry, !drawnNotch, !isShowingWings, !isStaged,
+      !Style.reduceMotion
+    {
       sits = true
     } else {
       sits = false
@@ -1247,7 +1403,7 @@ import SwiftUI
     // 不坐的时候不在这儿清（清它也得不带动画，会连累同一拍里别的变化）：settle 里和内容一起清
     if sits, !seated { Self.withoutAnimation { seated = true } }
     // 先让形体从刘海 / 小胶囊长开，内容由自己的过渡晚 60 ms 出场
-    withAnimation(Style.Motion.island.animation()) {
+    withAnimation(Self.grow) {
       settle()
       isOpen = true
       content = next
@@ -1260,6 +1416,8 @@ import SwiftUI
   var wantsBackdrop: Bool {
     isOpen && (content != nil || isBoardOpen)
       && (isExpanded || isBoardOpen || cardActivity != nil) && !levelShaped
+      // 推着的时候不要：形体每一帧都在变，模糊那一圈会跟着藏、停一下又长出来（松手弹回来再出）
+      && !isPulling
   }
 
   /// 现在四周有渐进模糊（这时阴影换成又宽又淡的一圈，见 islandShadow）
@@ -1304,21 +1462,32 @@ import SwiftUI
     verifyOnScreen()
   }
 
-  /// 放到鼠标所在屏（耳朵给的是刘海屏）顶部正中（刘海屏贴着顶边，其它屏在菜单栏下方）。只在窗口不在屏上、或者要换一块屏时调
-  /// （换屏：followPointer；窗口尺寸一次定死，同一块屏上挪会跳一下）
+  /// 放到鼠标所在屏（耳朵给的是家）顶部正中（刘海屏、画出来的刘海贴着顶边，其它屏在菜单栏下方）。只在窗口不在屏上、
+  /// 或者要换一块屏时调（换屏：followPointer；窗口尺寸一次定死，同一块屏上挪会跳一下）
   func place(_ window: IslandPanel, on target: NSScreen? = nil) {
     guard let screen = target ?? NSScreen.underMouse else { return }
-    geometry = Self.geometry(of: screen)
-    let size = geometry.windowSize
-    let menuBar = screen.frame.maxY - screen.visibleFrame.maxY
-    let top =
-      if case .notch = geometry { screen.frame.maxY } else { screen.frame.maxY - menuBar - 8 }
+    // 家那块屏照家的样子（主显示器没刘海时是画出来的）；别的屏照硬件：提示跟着指针弹到内建屏上照旧从真刘海长（拍板 C4）
+    if let home, home.screen.frame == screen.frame {
+      geometry = home.geometry
+      drawnNotch = home.drawn
+      placedAtHome = true
+    } else {
+      geometry = Self.geometry(of: screen)
+      drawnNotch = false
+      placedAtHome = false
+    }
     window.setFrame(
-      CGRect(
-        x: screen.frame.midX - size.width / 2, y: top - size.height, width: size.width,
-        height: size.height),
-      display: false)
+      Self.frame(geometry, on: screen.frame, visible: screen.visibleFrame), display: false)
     host?.rootView = IslandView(island: self)
+  }
+
+  /// 岛的窗口摆在哪（纯函数）：屏幕顶边正中，刘海（画出来的也算）贴着顶边，胶囊在菜单栏下方 8 pt
+  static func frame(_ geometry: Geometry, on screen: CGRect, visible: CGRect) -> CGRect {
+    let size = geometry.windowSize
+    let top = if case .notch = geometry { screen.maxY } else { visible.maxY - 8 }
+    return CGRect(
+      x: screen.midX - size.width / 2, y: top - size.height, width: size.width,
+      height: size.height)
   }
 
   static func geometry(of screen: NSScreen) -> Geometry {
@@ -1438,7 +1607,7 @@ import SwiftUI
   /// 几段字连成一句时的分隔（播报、读屏的标签）：中文「，」、英文「, 」
   static var comma: String { String(localized: "list.separator", defaultValue: "，") }
 
-  private static func symbol(for tone: Tone) -> String {
+  static func symbol(for tone: Tone) -> String {
     switch tone {
     case .success: "checkmark.circle.fill"
     case .info: "info.circle.fill"
@@ -1516,12 +1685,20 @@ final class IslandHost: NSHostingView<IslandView> {
   private var swipe: CGFloat = 0
   private var slide: CGFloat = 0
   private var swiped = false
+  /// 正跟着手指推（手感 G2，Island+Pull）：这一次手势交给 island.pull，松手再定收不收；最近 0.1 s 的（时刻, 推了多远）
+  /// 估松手的手速。往上推收是 1，往下推开是 −1（推了多远都按「往那个方向走了多少」算）
+  private var pullSamples: [(time: CFTimeInterval, distance: CGFloat)] = []
+  private var pullSign: CGFloat = 1
+  /// 跟手期间的事件监听：岛一缩，指针下面就不是它了，后面的滚动事件（包括松手那一下）会发给下面的窗口、别的 App，
+  /// 岛就卡在半路（同角落缩略图的横扫，ShotShelf）。开始跟就装 local（自家窗口的吞掉）+ global（别的 App 的旁听）接到松手
+  private var pullMonitors: [Any] = []
 
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
   override func scrollWheel(with event: NSEvent) {
     // 只认触控板的手势阶段（鼠标滚轮、惯性阶段的 phase 是空的）
     guard event.phase != [] else { return }
+    if !pullMonitors.isEmpty { return }  // 跟着手指时由监听接（followPull），这里不再算一遍
     if event.phase == .began {
       swipe = 0
       slide = 0
@@ -1536,9 +1713,78 @@ final class IslandHost: NSHostingView<IslandView> {
     if let forward = Island.sideways(slide: slide, swipe: swipe) {
       // 没切成（岛上不是正在播放、这个方向不支持）不占这一次手势：接着往上滑照样收得掉
       if island?.swipeTrack(forward: forward) == true { swiped = true }
+    } else if event.phase == .began || event.phase == .changed,
+      Island.startsPull(slide: slide, swipe: swipe), island?.beginPull() == true
+    {
+      // 只在手指还在动时开始（.ended 那一下才满足的话，监听装上时手势已经完了，岛会停在「推着」）
+      // 刘海屏、岛开着：跟着手指缩，松手再定（手感 G2）
+      swiped = true
+      startPull(sign: 1)
+    } else if event.phase == .began || event.phase == .changed,
+      Island.startsPull(slide: slide, swipe: -swipe), island?.beginOpen() == true
+    {
+      // 刘海屏、上面没开着东西：往下推着开，跟着手指长开（2026-12-10）；开着卡片 / 那一张时照旧推够了轮到下一个
+      swiped = true
+      startPull(sign: -1)
     } else if let up = Island.upDown(slide: slide, swipe: swipe) {
       swiped = true
       if up { island?.swipeAway() } else { island?.swipeDown() }
+    }
+  }
+
+  private func startPull(sign: CGFloat) {
+    pullSign = sign
+    pullSamples = [(CACurrentMediaTime(), swipe * sign)]
+    island?.pull(to: swipe * sign)
+    let local = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+      let ours = MainActor.assumeIsolated { self?.followPull(event) ?? false }
+      return ours ? nil : event
+    }
+    let global = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+      MainActor.assumeIsolated { _ = self?.followPull(event) }
+    }
+    pullMonitors = [local, global].compactMap { $0 }
+  }
+
+  /// 跟一个滚动事件，返回是不是这次手势的（是的话 local 监听把它吞掉）。惯性阶段（phase 空）不是；又来一个 began 说明
+  /// 松手没收到（不该发生，兜底）：当作手速 0 松手
+  @discardableResult private func followPull(_ event: NSEvent) -> Bool {
+    guard event.phase != [] else { return false }
+    if event.phase == .began {
+      finishPull(speed: 0)
+      return false
+    }
+    swipe += Island.fingersUp(
+      deltaY: event.scrollingDeltaY, inverted: event.isDirectionInvertedFromDevice)
+    let now = CACurrentMediaTime()
+    pullSamples.append((now, swipe * pullSign))
+    pullSamples.removeAll { now - $0.time > 0.1 }
+    if event.phase == .ended || event.phase == .cancelled {
+      finishPull(
+        speed: event.phase == .cancelled ? 0 : Island.pullSpeed(of: pullSamples, at: now))
+    } else {
+      island?.pull(to: swipe * pullSign)
+    }
+    return true
+  }
+
+  private func finishPull(speed: CGFloat) {
+    removePullMonitors()
+    pullSamples = []
+    island?.releasePull(speed: speed)
+  }
+
+  private func removePullMonitors() {
+    pullMonitors.forEach(NSEvent.removeMonitor)
+    pullMonitors = []
+  }
+
+  /// 推到一半岛的视图被拆了（屏幕变了、窗口换了）：监听跟着卸，岛回到 0，别留一个吞滚动事件的
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    if window == nil, !pullMonitors.isEmpty {
+      removePullMonitors()
+      island?.resetPull()
     }
   }
 }

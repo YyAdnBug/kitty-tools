@@ -1,6 +1,7 @@
 // 程序坞预览听程序坞（第九族，2026-10-22）：程序坞通过辅助功能公开了图标列表（AXList，每个图标一个 AXDockItem），鼠标停到哪个
 // 图标上，它就把那一个设成选中、发 kAXSelectedChildrenChangedNotification——听这一条就知道停在哪，不用盯着鼠标，平时不耗电
-// （DockDoor 的做法）。只认 App 图标（子角色 AXApplicationDockItem）；文件夹、废纸篓、分隔线、最近使用里的都算「没停在 App 上」。
+// （DockDoor 的做法）。只认 App 图标（子角色 AXApplicationDockItem）和右边最小化的窗口那一格（AXMinimizedWindowDockItem，
+// 2026-12-09；停上去程序坞照样报选中，本机探针）；文件夹、废纸篓、分隔线、最近使用里的都算「没停在 App 上」。
 // 挂上之后每 5 秒体检一次（DockDoor 同样这么做）：程序坞重启过（进程号变了）、重建了界面（列表换了一份，旧对象不再发通知）、
 // 上次没挂上（没授权、程序坞刚起来辅助功能树还没建好）都重挂。不靠 NSWorkspace 的启动通知：程序坞是 LSUIElement 的 App，
 // 系统不为它发（Apple 文档写明，本机 Info.plist 核对过）。
@@ -11,7 +12,7 @@ import AppKit
 import ApplicationServices
 
 @MainActor final class DockWatcher {
-  /// 鼠标停着的那个 App 图标
+  /// 鼠标停着的那个 App 图标（或最小化的窗口那一格）
   struct Item: Equatable {
     let title: String
     /// 图标指向的 App（程序坞给的 AXURL）；拿它找开着的进程
@@ -21,9 +22,15 @@ import ApplicationServices
     var frame: CGRect
     /// 图标的辅助功能对象（重读位置用；不参与相等）
     let element: AXUIElement?
+    /// 程序坞右边最小化的窗口那一格：没有 AXURL，只有标题（= 那扇窗口在窗口服务器里的名字），DockPreview 按它配窗口
+    var minimizedWindow = false
+
+    /// 认「是不是同一格」用（位置随放大变，不算）：App 图标按它指向的 App，最小化的那一格按标题
+    var identity: String? { minimizedWindow ? "window:\(title)" : bundleURL?.absoluteString }
 
     static func == (lhs: Item, rhs: Item) -> Bool {
       lhs.title == rhs.title && lhs.bundleURL == rhs.bundleURL && lhs.frame == rhs.frame
+        && lhs.minimizedWindow == rhs.minimizedWindow
     }
   }
 
@@ -153,10 +160,11 @@ import ApplicationServices
     onChange?(item)
   }
 
-  /// 列表里选中的那个图标（只认 App 图标）
+  /// 列表里选中的那个图标（只认 App 图标和最小化的窗口那一格）
   private static func selectedItem(in list: AXUIElement, primaryHeight: CGFloat) -> Item? {
     guard let selected = (value(list, kAXSelectedChildrenAttribute) as? [AXUIElement])?.first,
-      value(selected, kAXSubroleAttribute) as? String == "AXApplicationDockItem",
+      let subrole = value(selected, kAXSubroleAttribute) as? String,
+      subrole == kAXApplicationDockItemSubrole || subrole == kAXMinimizedWindowDockItemSubrole,
       let origin = point(selected, kAXPositionAttribute),
       let size = size(selected, kAXSizeAttribute)
     else { return nil }
@@ -164,7 +172,7 @@ import ApplicationServices
       title: value(selected, kAXTitleAttribute) as? String ?? "",
       bundleURL: value(selected, kAXURLAttribute) as? URL,
       frame: appKitFrame(origin: origin, size: size, primaryHeight: primaryHeight),
-      element: selected)
+      element: selected, minimizedWindow: subrole == kAXMinimizedWindowDockItemSubrole)
   }
 
   /// 辅助功能的坐标（原点主屏左上、y 向下）→ AppKit 全局坐标（原点主屏左下）。纯函数，配单测

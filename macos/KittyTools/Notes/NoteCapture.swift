@@ -11,8 +11,10 @@
 // - 记到哪：默认新便签；也可以接在最近改过的 8 条没归档的便签之一后面（⌘1 新便签，⌘2–⌘9 那 8 条）。选了的那条在面板
 //   开着时被删了、归档了，就当新便签。
 // - 保存（正文里 ↩）：去掉首尾空白，空的不存；新便签 = 新建一条；已有的 = 接在它正文后面（原来有内容、末尾没换行就先换一行）。
-//   存完的正文会超过 Note.maxBodyBytes 时不存，底栏就地说（不截断）。存好收起面板，刘海岛「已记下」+ 那条便签的标题，
-//   带「打开」（第四轮体检 U6：屏幕边缘那叠开着就在那叠里打开这一条，关着在全部便签窗口里打开；AppDelegate 接）。
+//   存完的正文会超过 Note.maxBodyBytes 时不存，底栏就地说（不截断）。存好收起面板，一张纸条从正文处飞进屏幕边那叠的
+//   药丸（手感 F3，NoteFly；那一道色条弹出来、药丸鼓一下），不再弹岛；那叠没放、药丸不画、减弱动态效果时照旧是刘海岛
+//   「已记下」+ 那条便签的标题，带「打开」（第四轮体检 U6：屏幕边缘那叠开着就在那叠里打开这一条，关着在全部便签窗口里
+//   打开；AppDelegate 接）。
 // - 贴图（第四轮体检 X5）：⌘V 时剪贴板里是图（截图、拷贝图像、访达里拷的图片文件）而没有字，图存进便签的图片目录
 //   （NoteImageStore，主线程外转码写盘），正文下面一排缩略图（点 × 拿掉）；记下时每张一行接在正文后面（令牌，同正文里粘图）。
 //   图跟着草稿走（notes-draft.json 里记令牌）；拿掉的、没记下的图没人引用，由便签图片的 30 天清理收。
@@ -65,6 +67,7 @@ import os
     didSet {
       guard draft != oldValue else { return }
       notice = nil
+      typedAt = ProcessInfo.processInfo.systemUptime
       resize(height)
       draftChanged()
     }
@@ -93,9 +96,17 @@ import os
   @ObservationIgnored var hidePanel: () -> Void = {}
   @ObservationIgnored var dismissPanel: () -> Void = {}
   @ObservationIgnored var resize: (CGFloat) -> Void = { _ in }
+  /// 上一次改草稿的时刻（开机以来的秒数）
+  @ObservationIgnored private var typedAt: TimeInterval = 0
+  /// 刚打过字：打字换行带来的高度变化直接到位、不做动画（同启动器 LauncherModel.isTyping，Whisker §1「每次按键后的结果刷新
+  /// 0 ms」；2026-12-11 用户说 0.11.0 打字卡）。贴图、存图时照常动画
+  var isTyping: Bool { LauncherModel.isTyping(typedAt, now: ProcessInfo.processInfo.systemUptime) }
   /// 岛上的「打开」（存好的那条，U6）、「恢复」（重新呼出面板，E2）：AppDelegate 接
   @ObservationIgnored var openNote: (String) -> Void = { _ in }
   @ObservationIgnored var reopen: () -> Void = {}
+  /// 存好后让纸条飞进屏幕边那叠（手感 F3，AppDelegate 接）：飞了返回 true（不再弹「已记下」的岛）；那叠没放、
+  /// 药丸不画、减弱动态效果时 false，照旧出岛
+  @ObservationIgnored var flyAway: (String) -> Bool = { _ in false }
   /// 草稿存在哪（nil = 不存：单测、截图自检）
   @ObservationIgnored private let draftURL: URL?
   @ObservationIgnored private var draftTask: Task<Void, Never>?
@@ -384,6 +395,9 @@ import os
     if let problem = store.saveProblem {
       // 字在内存里、仓库会自己再试（NoteStore.flush）；退出前还落不下去 AppDelegate 会拦
       island?.show("记下了，但还没存上", detail: "\(Island.excerpt(problem))", tone: .warning)
+    } else if flyAway(id) {
+      // 纸条飞进了屏幕边那叠（手感 F3）：看得见记到哪了，不再弹岛（同录屏飞了卡片不再弹岛），只给读屏说一声
+      Island.announce("已记下，在屏幕边缘的便签里")
     } else {
       // 「打开」（U6）：在屏幕边缘那叠 / 全部便签窗口里打开这一条，点岛本身也是它
       island?.show(

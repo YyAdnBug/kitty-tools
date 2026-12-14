@@ -224,6 +224,20 @@ final class ScrollCapture {
     var next: Task<(image: CGImage, posted: CGFloat), any Error>?
     defer { next?.cancel() }
     while continuation != nil {
+      // 锁屏、熄屏、切走用户：不截不比（屏上是锁屏画面，截到的不是那个窗口；原来每秒 5 次照跑），自动滚动先停，
+      // 醒了接着（2026-12-09 设置焕新 5b E1）。不替用户收掉长截图
+      if !ScreenWake.shared.isAwake {
+        next?.cancel()
+        next = nil
+        let resumes = isAutoScrolling
+        stopAutoScroll()
+        while continuation != nil, !ScreenWake.shared.isAwake {
+          try? await Task.sleep(for: .milliseconds(500))
+        }
+        guard continuation != nil else { return }
+        if resumes { toggleAutoScroll() }
+        continue
+      }
       do {
         let shot = try await (next ?? capture()).value
         next = nil
@@ -762,14 +776,14 @@ final class ScrollBorderView: NSView {
       let march = CABasicAnimation(keyPath: "lineDashPhase")
       march.fromValue = 0
       march.toValue = -14
-      march.duration = 0.5
+      march.duration = Style.Beat.march
       march.repeatCount = .infinity
       line.add(march, forKey: "march")
     } else {
       let breathe = CABasicAnimation(keyPath: "shadowOpacity")
       breathe.fromValue = 0.25
       breathe.toValue = 0.6
-      breathe.duration = 1.2
+      breathe.duration = Style.Beat.slowBreathe
       breathe.autoreverses = true
       breathe.repeatCount = .infinity
       breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
@@ -1199,7 +1213,7 @@ final class ScrollCaptureHUD: NSView {
     if tone == .lost, lastTone != .lost, !Style.reduceMotion, let layer = status.layer {
       let shake = CAKeyframeAnimation(keyPath: "transform.translation.x")
       shake.values = [0, -6, 6, -4, 4, 0]
-      shake.duration = 0.35
+      shake.duration = Style.Beat.shake
       layer.add(shake, forKey: "shake")
     }
     lastTone = tone
@@ -1244,7 +1258,7 @@ final class ScrollCaptureHUD: NSView {
       let slide = CABasicAnimation(keyPath: "sublayerTransform.translation.y")
       slide.fromValue = growingUp ? min(shift, box.height) : -min(shift, box.height)
       slide.toValue = 0
-      slide.duration = 0.2
+      slide.duration = Style.Beat.stripSlide
       slide.timingFunction = CAMediaTimingFunction(name: .easeOut)
       layer.add(slide, forKey: "tape")
     }
@@ -1260,7 +1274,7 @@ final class ScrollCaptureHUD: NSView {
     let flash = CABasicAnimation(keyPath: "opacity")
     flash.fromValue = 0.25
     flash.toValue = 0
-    flash.duration = 0.4
+    flash.duration = Style.Beat.seamFlash
     seam.add(flash, forKey: "flash")
   }
 
@@ -1384,10 +1398,12 @@ private struct HeightReadingView: View {
 
   var body: some View {
     VStack(spacing: 0) {
+      // 换字只淡入淡出、不用 numericText / interpolate：那两种每变一次都逐帧重画变形、带模糊的字，画出来的字形位图
+      // 留在系统的字形缓存里不还，用得越多常驻内存越高（2026-12-09 泄漏探针，mac-whisker §8）
       Text(reading.height, format: .number.grouping(.never))
         .font(.system(size: 22, weight: .semibold, design: .rounded))
         .monospacedDigit()
-        .contentTransition(.numericText(value: Double(reading.height)))
+        .contentTransition(.opacity)
         .animation(Style.Motion.snap.animation(reduced: reduceMotion), value: reading.height)
       Text("像素高 · 宽 \(String(reading.width))")
         .font(.system(size: 10))

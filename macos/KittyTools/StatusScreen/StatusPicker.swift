@@ -341,7 +341,7 @@ private struct PickerCard: View {
     .background {
       // 浮层不激活本 App，SwiftUI 的 onHover 不可靠（同启动器的行）
       HoverTracker { inside in
-        withAnimation(.easeOut(duration: 0.10)) {
+        withAnimation(Style.Curve.hover) {
           if inside { model.hovered = index } else if model.hovered == index { model.hovered = nil }
         }
       }

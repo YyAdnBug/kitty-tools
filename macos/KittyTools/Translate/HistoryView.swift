@@ -328,7 +328,7 @@ import UniformTypeIdentifiers
       }
       run(selectedAction)
     case #selector(NSResponder.moveRight(_:))
-    where selectedAction?.submenu != nil && Self.caretAtEnd(of: actionQuery):
+    where selectedAction?.hasSubmenu == true && Self.caretAtEnd(of: actionQuery):
       if let selectedAction { run(selectedAction) }
     case #selector(NSResponder.moveLeft(_:)) where actionQuery.isEmpty,
       #selector(NSResponder.cancelOperation(_:)):
@@ -340,7 +340,7 @@ import UniformTypeIdentifiers
 
   /// 有子列表的行：进去（过滤词清空、选第一行，菜单不关）；其余先关菜单再执行
   func run(_ action: ActionMenu.Item) {
-    if action.submenu != nil {
+    if action.hasSubmenu {
       actionSubmenu = action.id
       actionQuery = ""
       actionSelection = 0
@@ -423,12 +423,19 @@ struct HistoryView: View {
         ) { list.favoritesOnly = true }
       }
       .padding(.horizontal, 12)
-      if entries.isEmpty {
-        emptyState(list)
-      } else {
-        listView(entries, list: list)
+      // 点「全部 / 收藏」换整张列表：交叉淡变（2026-12-09 设置焕新 5b A5；剪贴板的筛选是故意瞬时的——打字时快，
+      // 这里是点一下的胶囊）。整块按范围换身份，不让一行行各自挪
+      Group {
+        if entries.isEmpty {
+          emptyState(list)
+        } else {
+          listView(entries, list: list)
+        }
       }
+      .id(list.favoritesOnly)
+      .transition(.opacity)
     }
+    .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: list.favoritesOnly)
     // ⌘K 从右下角弹出（同剪贴板 / 启动器的动作菜单）
     .overlay(alignment: .bottomTrailing) {
       if list.showsActions {
@@ -516,7 +523,7 @@ struct HistoryView: View {
 
   /// 悬停底 0.10 s 淡入淡出；移出时只清自己（快速划过时下一行的「移入」可能先到）
   private func hover(_ id: UUID, inside: Bool) {
-    withAnimation(.easeOut(duration: 0.10)) {
+    withAnimation(Style.Curve.hover) {
       if inside {
         hovered = id
       } else if hovered == id {

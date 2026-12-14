@@ -21,7 +21,7 @@
   - 保持唤醒 `KeepAwake/`（**第一个插件**，2026-11-12 做好；0.9.0 发布前拆出去，2026-11-16 回到下一版，自带的 awake 脚本随之删掉）：手动开一段（无限期 / 30 分钟–5 小时 / 到某一刻）或按时段自动开，`ProcessInfo.beginActivity`；菜单栏、主界面、启动器「awake 2小时」、全局快捷键。**以后新的大模块都做成内置插件**：新装升级都默认不添加，在 设置 › 通用 › 功能 下面的插件卡片里添加（规矩在 mac-native §1「插件」，PLAN §10「插件与保持唤醒」）
   - 全局同步（设置 › 通用「同步」）：同步文件夹，便签（0.6.0）之外设置、快捷键、片段和收藏等也能同步（0.7.0）；能直接连 WebDAV 服务器（0.9.0，issue #18：本机一份镜像、pull → 照文件夹同步合 → push，`Notes/NoteSyncServer.swift`，PLAN §10「WebDAV 同步」）
   - 刘海岛交互：提示能悬停展开、带按钮，点刘海叫出最近的提示（0.7.0）；刘海岛扩展（下一版，2026-11-12 立项照 Atoll 拍板、11-13 开工，`island-atoll-wip`，PLAN §10「刘海岛扩展」）：录制计时、长任务、提醒倒数这类「活动」收起时挂在刘海两侧的耳朵上（`Shell/IslandActivity.swift`），没刘海时挂菜单栏，设置 › 刘海岛（PR #17）能调快捷动作、关掉点刘海、开系统提示；新 MacBook Pro 的系统灵动岛上让位
-  - 访达右键 `FinderMenu/` + 扩展 target `macos/KittyToolsFinder/`：访达右键第一层的「拷贝路径」「在“X”中打开」「新建文件 ▸」，加上右键扩充的拷贝名称、移动到 / 复制到、剪切 / 粘贴、压缩 / 解压到这里、修复乱码文件名（这几项默认开）和替身到桌面、显示隐藏文件、隐藏 / 扩展名、拷贝哈希、彻底删除（默认关）；另有「在访达里用 ⌘X 剪切、⌘V 移动」（第四处事件拦截，开关默认关，2026-11-18 issue #33，`FinderMenu/FinderKeys.swift`）；整个功能默认关（下一版，2026-11-08 立项，`finder-wip` 分批做；扩展只画菜单、开沙盒、Swift 5 语言模式，规矩在 mac-native §2 §3 §6，PLAN §10「访达右键」）
+  - 访达右键 `FinderMenu/` + 扩展 target `macos/KittyToolsFinder/`：访达右键第一层的「拷贝路径」「在“X”中打开」「新建文件 ▸」，加上右键扩充的拷贝名称、移动到 / 复制到、剪切 / 粘贴、压缩 / 解压到这里、修复乱码文件名（这几项默认开）和替身到桌面、显示隐藏文件、隐藏 / 扩展名、拷贝哈希、彻底删除（默认关）；另有「在访达里用 ⌘X 剪切、⌘V 移动」（第四处事件拦截，开关默认关，2026-11-18 issue #33，`FinderMenu/FinderKeys.swift`）。2026-12-09「访达右键下一版」起每一项三选一「第一层 / 收进「Kitty Tools ▸」/ 不显示」（`FinderMenuItem`；默认第一层是按类型才出的那一项 + 新建文件、拷贝路径、移动到、压缩为），设置页是菜单预览 + 每项一行，图片右键多「翻译图中文字」「钉到屏幕」，移动 / 复制到列插着的外接盘；整个功能默认关（下一版，2026-11-08 立项，`finder-wip` 分批做；扩展只画菜单、开沙盒、Swift 5 语言模式，规矩在 mac-native §2 §3 §6，PLAN §10「访达右键」）
 - **版本**：已发布到 0.10.0（latest，2026-11-18：英文界面、四个新插件、刘海岛认系统的专注模式和一批新开关、翻译 30 种语言等，PLAN §12；0.9.0 是 2026-11-14、0.8.1 是 2026-11-10）。各版真机手测都没走完。
 - 现状、待手测、下一步看 PLAN §12（各族立项日期、批次进度的原文在 §12「各族进度摘要（原 AGENTS 项目概述）」）；发版前走的「真机回归清单」和正在验收的那一轮手测看 `macos/HANDTEST.md`（到 2026-10-30 的发版冒烟清单和各批手测原样归档在 `macos/docs/archive/HANDTEST-2026-10.md`，编号不变，代码注释、规则里「HANDTEST X 第 N 条」都指那里）；拍板和每族的规矩看 PLAN §10 和对应的 `mac-*` 规则。
 - Bundle ID `com.yy.kitty-tools.native`（Debug `com.yy.kitty-tools.native.dev`），不再改（改了会丢偏好、钥匙串和授权）；产品名 / .app 名 `Kitty Tools`（Debug `Kitty Tools Dev`）。和 Tauri 旧版同名：安装前先删掉 /Applications 里旧版的 `Kitty Tools.app`。
@@ -107,6 +107,8 @@ xcrun swift-format format -i -r macos/KittyTools
 # 浮动便签（浅深、固定 / 没固定、8 种纸色、最小尺寸、操作菜单、那叠里浮着那条的标签）是 notesFloat()，约半分钟，图以 notes-float- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/notesFloat()'；
 # 设置 › 通用「同步」那一节（没开、第一轮、好了、等确认、停了、升级上来的、便签关着、它在通用页里的位置）是 sync()，几秒，图以 sync- 开头；
 # 提醒（设置 › 提醒的列表和详情、刘海岛上挂着的提醒、全屏提醒）是 reminders()，几秒，图以 reminders- 开头；
+# 刘海岛显示在主显示器（没有刘海时画出来的刘海：耳朵、鼓起、提示、卡片、那一张、音量，垫一条假的菜单栏，浅 / 深）是 islandDisplay()，
+# 几秒，图以 island-drawn- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/islandDisplay()'；
 # 程序坞预览（面板：程序坞在下 / 左、悬停、换行、没有屏幕录制授权、没标题；设置 › 程序坞预览）是 dockPreview()，十几秒，
 # 图以 dock-preview- / settings-dock-preview 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/dockPreview()'）
 TEST_RUNNER_KITTY_SNAPSHOT_DIR=/tmp/kitty-shots xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
@@ -129,6 +131,26 @@ TEST_RUNNER_KITTY_LIVE_PANEL_FADE=1 xcodebuild -project macos/KittyTools.xcodepr
 # 屏外截图画不出动画中途和离场视图的层次，改了启动台的动画后跑它
 TEST_RUNNER_KITTY_LIVE_LAUNCHPAD_ANIM=/tmp/kitty-launchpad-anim xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
   test -only-testing:'KittyToolsTests/LaunchpadAnimationLiveTests/recordAnimations()'
+
+# 晾衣绳动作的屏上实录自检（按需，要「屏幕录制」授权；**真的晾衣绳会在主屏菜单栏下面出来约 15 秒、两张卡从下面飞上去**，
+# 跑之前先跟用户说一声、期间别把鼠标挪到屏幕顶上）：飞两张、挂满 8 张、拷贝、取下、静下来、收起，逐帧 PNG + report.md，
+# 量交接差、摆幅、停没停（验收数在 mac-overlay-panel §14）。改了 ClotheslineMotion / FlyCard 的弹道 / 绳子出来收起后跑它
+TEST_RUNNER_KITTY_LIVE_CLOTHESLINE=/tmp/kitty-clothesline-live xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
+  test -only-testing:'KittyToolsTests/ClotheslineLiveTests/recordMotion()'
+# 晾衣绳每帧主线程开销的探针（按需，屏外，几秒；grep「clothesline-probe」）
+TEST_RUNNER_KITTY_CLOTHESLINE_PROBE=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
+  test -only-testing:'KittyToolsTests/ClotheslineProbeTests/measure()'
+# 大图飞上晾衣绳时主线程卡多久（按需，grep「clothesline-hitch」）：值 costs 只跑屏外那一半（几秒，单项耗时、飞行卡片第一帧）；
+# 值 1 是屏上那一半——**主屏菜单栏下面出来一根真的晾衣绳约 25 秒、几张大图从屏幕中间飞上去，跑之前先问用户**，有「屏幕录制」授权时
+# 另在内存里截一张主屏飞一遍（不存盘）。前后对比各用一个 -derivedDataPath（改前那份要用改前的源码编）
+TEST_RUNNER_KITTY_LIVE_CLOTHESLINE_HITCH=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
+  test -only-testing:'KittyToolsTests/ClotheslineHitchProbeTests/measure()'
+
+# 卡顿实录（按需，2026-12-09 设置焕新 B5；苹果的口径：每秒卡住的毫秒数，< 5 好、5–10 要查、> 10 立即修）：用 xctrace 的
+# Animation Hitches 模板挂到测试宿主录，**屏幕右下角会依次出现启动器、翻译浮窗、放大预览、钉图、设置窗，有刘海时长出岛，约 40 秒**，
+# 不动鼠标键盘、不抢键盘焦点——跑之前先跟用户说一声；报告在 <目录>/report.md，trace 留着用 Instruments 看卡在哪
+TEST_RUNNER_KITTY_LIVE_HITCH=/tmp/kitty-hitch xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
+  test -only-testing:'KittyToolsTests/HitchProbeTests/record()'
 
 # 内存探针（按需，约 7 分钟，屏外量缓存 / 识字 / 各面板 / 回收接口各占多少；报告追加在 <目录>/report.md，用法和四个坑见测试文件头；
 # 量面板的图层要再加 TEST_RUNNER_KITTY_MEMORY_PROBE_ONSCREEN=1：屏外的窗口系统不画图层，开了之后屏幕右上角有一块几乎透明的面板；
@@ -205,6 +227,13 @@ TEST_RUNNER_KITTY_LIVE_FINDER_KEYS=1 xcodebuild -project macos/KittyTools.xcodep
 TEST_RUNNER_KITTY_LIVE_SMOOTH_SCROLL=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
   test -only-testing:'KittyToolsTests/SmoothScrollTests/liveProbe()'
 
+# 快捷键页「鼠标按键」的实机自检（按需，约两秒，要测试宿主有「辅助功能」授权；**跑之前先问用户**、手离开鼠标，issue #92）：真的建拦截
+# （绑定在临时偏好域里），**屏幕左上角出现一块 40 × 40 的粉色小窗口**，往它上面发带记号的合成第 9 颗鼠标键：设了的吞掉、做一次，
+# 修饰键对不上的、停着的、进程在停用名单里的放过去、由排在后面的探针拦截吞掉（一个都到不了窗口）。改了 Shell/MouseButtons.swift 后、
+# 每个 macOS 大版本跑一遍
+TEST_RUNNER_KITTY_LIVE_MOUSE_BUTTONS=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
+  test -only-testing:'KittyToolsTests/MouseButtonsLiveTests/liveSwallowsBoundButton()'
+
 # 剪贴板的片段展开：测试宿主（= Dev 版的授权）建得起哪一种事件拦截（只听的 / 不吞键的），建了马上撤、不发键，打印辅助功能和输入监控
 # 给没给（按需，不到 1 秒）。真的打字展开在 macos/build/research/snippet-expand-2026-11-22/run.sh（探针自己的窗口，约 40 秒，
 # 会临时切 ABC / 系统拼音再切回；跑之前先跟用户说）
@@ -217,6 +246,11 @@ TEST_RUNNER_KITTY_LIVE_SNIPPET_TAP=1 xcodebuild -project macos/KittyTools.xcodep
 # grep「island-shape」。改了岛的动画后前后各跑一遍
 TEST_RUNNER_KITTY_ISLAND_FRAMES=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
   test -only-testing:'KittyToolsTests/IslandFrameProbeTests/measure()'
+
+# 接拔显示器时刘海岛窗口的探针（按需，默认 90 秒，issue #84；**要用户在场插拔外接屏，跑之前先问**，指针别碰岛）：真的岛挂着耳朵，
+# 只看不动，记每次屏幕参数通知、岛窗口每次挪动（AppKit 的 frame 和窗口服务器那边的位置）、最后在不在家；grep「island-screens」
+TEST_RUNNER_KITTY_LIVE_ISLAND_SCREENS=/tmp/kitty-island-screens xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
+  test -only-testing:'KittyToolsTests/IslandScreensLiveTests/recordReconnect()'
 
 # 边框提醒和刘海上那张卡的屏上探针（按需，约 50 秒，issue #51；**跑之前先问用户**、手离开键鼠）：真的岛 + 真的边框，
 # 岛上几种状态 × 进出全屏空间（一扇测试窗口全屏六次）的动画中途到点 / 收起，报岛窗口在不在屏上、卡画没画出来（要「屏幕录制」授权）、
@@ -248,6 +282,12 @@ TEST_RUNNER_KITTY_LIVE_PATH=/tmp/kitty-path xcodebuild -project macos/KittyTools
 TEST_RUNNER_KITTY_TRANSLATE_PROBE=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
   test -only-testing:'KittyToolsTests/TranslateFavoriteProbeTests/streamingCost()'
 
+# 快捷键叫出翻译浮窗各段多久（按需，issue #81；每组要一个新进程，单独跑，几秒；grep「hotkey-probe」）：第一次呼出 / 再呼出 / 空闲回收之后、
+# 语言检测第一次、划词后三张卡首帧；_PREWARM=1 先屏外预排再量，_ONSCREEN=1 面板摆在屏幕右上角（透明度 0.05）。另有 axRead()（AX 读
+# 当前前台 App 选区多久，只记时间不记字）、copyWait()（⌘C 兜底剪贴板不变时白等多久，不发 ⌘C）。2026-12-09 的数在 PLAN §10 同名一节
+TEST_RUNNER_KITTY_TRANSLATE_HOTKEY_PROBE=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
+  test SWIFT_OPTIMIZATION_LEVEL=-O -only-testing:'KittyToolsTests/TranslateHotkeyProbeTests/measure()'
+
 # 长截图对着真 App 录帧再离线回放（按需，issue #57；要「屏幕录制」授权）：record() 用那个 App（默认 WPS，另加
 # TEST_RUNNER_KITTY_LIVE_SCROLL_APP_BUNDLE=<bundle id>）打开自己生成的测试文档和表格，**会把光标挪到它的窗口中间、发合成滚轮约 2 分钟，
 # 跑之前先问用户、手离开键鼠**；用户的聊天、文档一律不拍。帧是裸 BGRA（几 GB），看完删目录。replay() 用当前的 ScrollStitcher
@@ -263,6 +303,11 @@ TEST_RUNNER_KITTY_LIVE_SCROLL_APP=/tmp/kitty-scroll xcodebuild -project macos/Ki
 # 这一分半里 Dev 版的启动活照跑（每日备份、「新」标记的起始时刻写进 Dev 版偏好），同打开一次 Dev 版
 TEST_RUNNER_KITTY_LIVE_GESTURES=/tmp/kitty-gestures xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
   test -only-testing:'KittyToolsTests/TrackpadGesturesLiveTests/recordGestures()'
+
+# 触控板手势第六处事件拦截的实机只读核对（按需，约 1 秒，要测试宿主有「辅助功能」授权；不发合成事件、不碰触控板）：真的建两个拦截、
+# 读系统的拦截列表，看一直开着的那个没有鼠标键、接点按的那个平时关着、开关跟着走。改了 TrackpadGestures/EdgePointer.swift 的起停、开关后跑
+TEST_RUNNER_KITTY_LIVE_EDGE_POINTER=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
+  test -only-testing:'KittyToolsTests/EdgePointerLiveTests/clickTapIdlesOff()'
 
 # 启动台的性能 / 内存探针（按需，屏外，几秒；grep「launchpad-probe」：扫目录、第一帧、翻页布局、footprint）
 TEST_RUNNER_KITTY_LAUNCHPAD_PROBE=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
@@ -346,6 +391,7 @@ defaults delete com.yy.kitty-tools.native.dev folderAccessRequested
 - commit 格式 `<type>: <description>`，type 取 feat / fix / ui / refactor / docs / perf / build / chore。**标题一行、70 字以内，空一行再写正文**：为什么改、改了什么、怎么验的都写进正文（会话开头会自动带上最近几条提交的标题，写长了每个会话都白读一遍）。旧提交不改。
 - **更新日志（必遵）**：改 `MARKETING_VERSION` 必须在 `macos/KittyTools/Resources/changelog.json` 追加该版本条目，`type` 只允许 feat / fix / perf / ui（refactor / build / chore 不进用户日志）；缺条目时 `build-dmg.sh` 直接中止。0.10.0 起中英两份（`summaryEn`、`textEn`，mac-native §7）。
 - 发布：本仓库 github.com/YyAdnBug/kitty-tools（不碰 Tauri 版的仓库），tag `macos-v*`，正式 release、标 latest，附 DMG、`_arm64.zip` 和更新清单 `macos-update.json`（App 内更新先读 latest 上的清单、读不到再走 API，mac-native §7）；不公证，发布说明固定附「系统设置 › 隐私与安全 › 仍要打开」步骤（只有第一次安装要，之后 App 内更新）。发完再跑 `macos/publish-gitcode.sh <tag>` 搬到 GitCode 镜像 gitcode.com/yyandbug/kitty-tools（国内用户，2026-11-25；往 GitCode 写之前先问用户）。
+- **回复「其实已经有了」的 issue**（2026-12-08 可发现性 O1）：写路径（设置 › 翻译 › …）+ 一个保证在设置左上角搜得到的词（「设置里搜『盖回』」）+ 截图；同时把用户的原话补进 `Settings/SettingsIndex.swift` 那一行的搜索词（中英两份）、`SettingsIndexTests.usersWordsFindTheRow` 加一条。被问到的设置在「高级…」里的，挪出来（mac-native §1「让已有的功能找得到」）。往 GitHub 发回复前照旧先问用户。
 - **预发布**（2026-11-27 产品体检 P1「抢先体验」）：同样打包、同样三个文件，`gh release create … --prerelease --latest=false`（不标 latest），版本号就是正式版要用的那个；三五天没大问题就编辑这个 release 去掉 prerelease、标 latest（`gh release edit macos-v<版本> --prerelease=false --latest`），包不重打；预发布不跑 `publish-gitcode.sh`。细节在 `build-dmg.sh` 头部；发预发布同样要用户点头。
 
 ## 给 agent 的工具

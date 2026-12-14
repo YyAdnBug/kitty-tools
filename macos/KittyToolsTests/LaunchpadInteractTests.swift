@@ -291,6 +291,94 @@ struct LaunchpadInteractTests {
     #expect(stay.finish(canBack: true, canForward: true, pageWidth: 900) == 0)
   }
 
+  // MARK: 三指拖移（2026-12-11 用户反馈：三指滑会卡住、松手才按距离翻；起手在图标上会拿起图标）
+
+  /// 三指拖移在图标上起手 = 翻页：不拿起图标、不进抖动，页跟手，松手按距离翻
+  @Test func threeFingerDragOnAnIconTurnsThePage() {
+    let model = model(LaunchpadLayout(pages: [apps(["a", "b"]), apps(["c"])]))
+    model.fingersOnTrackpad = { 3 }
+    var opened: [String] = []
+    model.onOpenApp = { opened.append($0.id) }
+    let start = center(0, of: model)
+    let tile = model.layout.pages[0][0]
+    model.beginDrag(tile: tile, appID: tile.app?.id, folder: nil, at: start)
+    for step in 1...10 {
+      model.updateDrag(
+        location: CGPoint(x: start.x - CGFloat(step) * 25, y: start.y), pageWidth: 900)
+    }
+    #expect(model.drag == nil)
+    #expect(!model.jiggling)
+    #expect(model.pageOffset < -200)
+    model.endDrag()
+    #expect(model.page == 1)
+    #expect(opened.isEmpty)
+  }
+
+  /// 抬手那一刻就翻（接着手指的速度），不等系统约半秒后才到的松开；那个松开只收尾，不当成点了空白（收起）。
+  /// 三指拖移、单指轻点两下拖移都是
+  @Test func liftingTheFingersTurnsWithTheFlick() {
+    for fingers in [3, 1] {
+      let model = model(LaunchpadLayout(pages: [apps(["a"]), apps(["b"])]))
+      model.fingersOnTrackpad = { fingers }
+      var closed = 0
+      model.onClose = { closed += 1 }
+      model.backgroundDragChanged(translation: CGSize(width: -10, height: 0), time: 1)
+      model.backgroundDragChanged(translation: CGSize(width: -40, height: 0), time: 1.016)
+      model.fingersLifted(time: 1.03)
+      #expect(model.page == 1)
+      model.backgroundDragEnded(time: 1.6)
+      #expect(model.page == 1)
+      #expect(closed == 0)
+    }
+    // 对照：鼠标拖（触控板上没手指），等松开才判，这么短的一甩速度早没了、距离又不够，弹回原页（三指拖移改之前就是这样）
+    let late = self.model(LaunchpadLayout(pages: [apps(["a"]), apps(["b"])]))
+    late.backgroundDragChanged(translation: CGSize(width: -10, height: 0), time: 1)
+    late.backgroundDragChanged(translation: CGSize(width: -40, height: 0), time: 1.016)
+    late.fingersLifted(time: 1.03)
+    late.backgroundDragEnded(time: 1.6)
+    #expect(late.page == 0)
+  }
+
+  /// 文件夹开着时三指拖移在图标上起手 = 翻文件夹的页（主网格不动），不拿起图标
+  @Test func threeFingerDragInAFolderTurnsItsPage() {
+    let refs = (0..<37).map { ref("f\($0)") }
+    let folder = LaunchpadFolder(name: "多", pages: [Array(refs[0..<35]), Array(refs[35...])])
+    let model = model(LaunchpadLayout(pages: [[.folder(folder)] + apps(["x"])]))
+    model.fingersOnTrackpad = { 3 }
+    model.openFolder(folder.id)
+    let start = CGPoint(x: 450, y: 300)
+    model.beginDrag(tile: .app(refs[0]), appID: refs[0].id, folder: folder.id, at: start)
+    for step in 1...10 {
+      model.updateDrag(
+        location: CGPoint(x: start.x - CGFloat(step) * 30, y: start.y), pageWidth: 900)
+    }
+    #expect(model.drag == nil)
+    #expect(model.folderPageOffset < -200)
+    #expect(model.pageOffset == 0)
+    model.endDrag()
+    #expect(model.folderPage == 1)
+    #expect(model.page == 0)
+    #expect(model.openFolderID == folder.id)
+  }
+
+  /// 三根手指搭着、另一根按下去点图标（没挪）：照样打开；抖动时三指拖图标照旧是挪图标
+  @Test func threeFingerClickOpensAndJiggleStillDragsIcons() {
+    let model = model(LaunchpadLayout(pages: [apps(["a", "b"]), apps(["c"])]))
+    model.fingersOnTrackpad = { 3 }
+    var opened: [String] = []
+    model.onOpenApp = { opened.append($0.id) }
+    let start = center(0, of: model)
+    let tile = model.layout.pages[0][0]
+    model.beginDrag(tile: tile, appID: tile.app?.id, folder: nil, at: start)
+    model.endDrag()
+    #expect(opened == tile.app.map { [$0.id] })
+    model.enterJiggle()
+    model.beginDrag(tile: tile, appID: tile.app?.id, folder: nil, at: start)
+    model.updateDrag(location: CGPoint(x: start.x + 30, y: start.y), pageWidth: 900)
+    #expect(model.drag?.active == true)
+    model.cancelDrag()
+  }
+
   // MARK: 真界面（屏外窗口、进程内送事件）
 
   /// 拖动判定用的位置是按算式给的（主网格 `cellCenter` − `iconLift`、文件夹 `folderPanelRect` / `folderCellCenter`）：
@@ -426,6 +514,74 @@ struct LaunchpadInteractTests {
     #expect(
       model.layout.tiles.compactMap { $0.app?.id } == [ref("b").id, ref("y").id, ref("c").id])
     #expect(model.layout.tiles[0].folder?.apps.map(\.id) == [ref("x").id, ref("z").id])
+  }
+
+  /// 真界面里三指拖移从图标上起手（进程内送事件，不发系统事件）：页面一路跟着走（图标真的画在挪过去的地方），松手翻到下一页
+  @Test func threeFingerSwipeFromAnIconFollowsInTheRealView() async throws {
+    let model = model(
+      LaunchpadLayout(pages: [apps(["a", "b", "c", "d", "e", "f"]), apps(["g", "h"])]),
+      timing: .patient)
+    model.fingersOnTrackpad = { 3 }
+    let live = InteractLive(model)
+    defer { live.close() }
+    await live.waitForGrid()
+    // 等打开那一下缩放走完，量到的是摆好后的位置
+    try? await Task.sleep(for: .milliseconds(700))
+    await live.settle()
+    let before = try #require(live.iconCenters().map(\.x).min())
+    let cell = center(0, of: model)
+    let start = CGPoint(x: cell.x, y: cell.y - LaunchpadMetrics.iconLift)
+    await live.send(.leftMouseDown, start)
+    for step in 1...8 {
+      await live.send(.leftMouseDragged, CGPoint(x: start.x - CGFloat(step) * 25, y: start.y))
+    }
+    #expect(model.drag == nil)
+    #expect(model.pageOffset == -200)
+    let moved = try #require(live.iconCenters().map(\.x).min())
+    #expect(abs(moved - (before - 200)) < 1)
+    await live.send(.leftMouseUp, CGPoint(x: start.x - 200, y: start.y))
+    #expect(model.page == 1)
+  }
+
+  /// 文件夹里三指翻页、抬手后（系统的松开还没到）按 Esc 关了文件夹：格子被拆掉、它自己的松开收不到，最外层那份收；
+  /// 之后在主网格里点一个 App 照常打开（2026-12-11 评审：原来这一下会被吃掉）
+  @Test func closingTheFolderMidSwipeDoesNotEatTheNextClick() async throws {
+    let refs = (0..<37).map { ref("s\($0)") }
+    let folder = LaunchpadFolder(name: "多", pages: [Array(refs[0..<35]), Array(refs[35...])])
+    let extra = ref("x")
+    let model = model(LaunchpadLayout(pages: [[.folder(folder), .app(extra)]]), timing: .patient)
+    var opened: [String] = []
+    model.onOpenApp = { opened.append($0.id) }
+    let live = InteractLive(model)
+    defer { live.close() }
+    await live.waitForGrid()
+    model.openFolder(folder.id)
+    // 等文件夹从图标那儿长出来
+    try? await Task.sleep(for: .milliseconds(600))
+    await live.settle()
+    model.fingersOnTrackpad = { 3 }
+    let start = model.folderCellCenter(0)
+    await live.send(.leftMouseDown, start)
+    for step in 1...6 {
+      await live.send(.leftMouseDragged, CGPoint(x: start.x - CGFloat(step) * 30, y: start.y))
+    }
+    #expect(model.isSwiping)
+    model.fingersLifted()
+    model.closeFolder()
+    // 文件夹那块界面收完、被拆掉（格子上的手势跟着被取消），系统晚到的松开只有最外层那份收得到
+    try? await Task.sleep(for: .milliseconds(600))
+    await live.settle()
+    await live.send(.leftMouseUp, CGPoint(x: start.x - 180, y: start.y))
+    #expect(!model.isSwiping)
+    // 主网格里点 x：照常打开
+    model.fingersOnTrackpad = { 0 }
+    for _ in 0..<20 { await live.settle() }
+    let cell = center(1, of: model)
+    let icon = CGPoint(x: cell.x, y: cell.y - LaunchpadMetrics.iconLift)
+    await live.send(.leftMouseDown, icon)
+    await live.send(.leftMouseUp, icon)
+    for _ in 0..<100 where opened.isEmpty { await live.settle() }
+    #expect(opened == [extra.id])
   }
 }
 

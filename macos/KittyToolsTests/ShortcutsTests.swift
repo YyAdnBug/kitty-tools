@@ -4,6 +4,7 @@
 
 import Carbon.HIToolbox
 import Foundation
+import Synchronization
 import Testing
 
 @testable import KittyTools
@@ -133,10 +134,52 @@ struct ShortcutsTests {
       ])
     #expect(
       HotKeyCenter.secureInputFallbacks(for: [(id: 1, hotKey: key(kVK_Space, optionKey))]).isEmpty)
+    // 按 App 停用、让给前台 App 的组合不占回（第七轮体检 E16）
+    #expect(
+      HotKeyCenter.secureInputFallbacks(
+        for: [
+          (id: 1, hotKey: key(kVK_ANSI_C, optionKey)), (id: 2, hotKey: key(kVK_ANSI_A, optionKey)),
+        ],
+        reserved: [key(kVK_ANSI_C, optionKey | controlKey)]
+      ).map(\.id) == [2])
   }
 
-  /// 会话字典和 IORegistry 当前控制台用户那一条记的是同一个进程才认；对不上、缺一份、别的用户、不在控制台都不认
-  @Test func secureInputHolderNeedsMatchingSessionRecords() {
+  /// 第七轮体检 E13 评审：几方停着热键时，最后一方结束才定要不要重新注册。不遮屏的状态屏（停之前注册着）里开延时截图
+  /// （框选停的时候已经停了），框选先结束、状态屏后结束 → 状态屏结束时重新注册；反过来同样；停着时别处要过重新注册的也算
+  @Test func nestedSuspensionsResumeOnce() {
+    var holds = HotKeyHolds()
+    holds.suspend()  // 状态屏：之前注册着
+    holds.suspend()  // 框选：之前已经停了
+    #expect(holds.resume(wasActive: false) == nil)
+    #expect(holds.resume(wasActive: true) == true)
+    #expect(holds == HotKeyHolds())
+    holds.suspend()  // 框选：之前注册着
+    holds.suspend()  // 状态屏：之前已经停了
+    #expect(holds.resume(wasActive: true) == nil)
+    #expect(holds.resume(wasActive: false) == true)
+    // 停之前什么都没注册着：结束时不用重新注册；停着时同步落下了设置：要
+    holds.suspend()
+    #expect(holds.resume(wasActive: false) == false)
+    holds.suspend()
+    holds.pending = true
+    #expect(holds.resume(wasActive: false) == true)
+    // 多 resume 一次不会变成负的
+    #expect(holds.resume(wasActive: false) == false)
+    #expect(holds.count == 0)
+  }
+
+  /// 终端、iTerm2 的「安全键盘输入」会一直开着：不挂「加 ⌃」（E16）；别的照挂
+  @Test func terminalsTakeNoFallbacks() {
+    typealias Block = HotKeyCenter.SecureInputBlock
+    #expect(!Block(holder: "终端", bundleID: "com.apple.Terminal").takesFallbacks)
+    #expect(!Block(holder: "iTerm2", bundleID: "com.googlecode.iterm2").takesFallbacks)
+    #expect(Block(holder: "Safari", bundleID: "com.apple.Safari").takesFallbacks)
+    #expect(Block(holder: nil).takesFallbacks)
+  }
+
+  /// 认 IORegistry 当前控制台用户那一条；会话字典那份是前台 App，和它不一样 = 开着它的在后台（likely，写「多半是」）。
+  /// IORegistry 那份没有、别的用户、不在控制台都不认
+  @Test func secureInputHolderComesFromRegistry() throws {
     typealias Block = HotKeyCenter.SecureInputBlock
     func session(_ pid: Int32?, userID: UInt32 = 501, onConsole: Bool = true) -> [String: Any] {
       var result: [String: Any] = [
@@ -147,33 +190,102 @@ struct ShortcutsTests {
       return result
     }
 
-    let lookup = Block.reportedHolderPID
+    let lookup = { (session: [String: Any], users: [[String: Any]]) in
+      Block.reportedHolder(session: session, consoleUsers: users)
+    }
     let frontApp = session(1001)
     let browser = session(2002)
     let otherUser = session(2002, userID: 502)
     let offConsole = session(2002, onConsole: false)
-    #expect(lookup(frontApp, [browser]) == nil)
-    #expect(lookup(browser, [browser]) == 2002)
+    // 浏览器在前台、在它的密码框里：两份一样
+    let typing = try #require(lookup(browser, [browser]))
+    #expect(typing.pid == 2002 && !typing.likely)
+    // 浏览器留着没关、切到了前台的别的 App（2026-12-11 实测会话字典记成前台的 Claude、IORegistry 记 Chrome）
+    let left = try #require(lookup(frontApp, [browser]))
+    #expect(left.pid == 2002 && left.likely)
+    #expect(lookup(session(nil), [browser])?.likely == true)
     #expect(lookup(frontApp, []) == nil)
-    #expect(lookup(session(nil), [browser]) == nil)
+    #expect(lookup(browser, [session(nil)]) == nil)
     #expect(lookup(session(0), [session(0)]) == nil)
     #expect(lookup(browser, [otherUser]) == nil)
     #expect(lookup(browser, [offConsole]) == nil)
     #expect(lookup(offConsole, [browser]) == nil)
-    #expect(lookup(browser, [otherUser, offConsole, browser]) == 2002)
+    #expect(lookup(browser, [otherUser, offConsole, browser])?.pid == 2002)
+
+    // 推断出来的名字写「多半是」，开没开「加 ⌃」都一样
+    var sure = Block(holder: "Google Chrome", bundleID: "com.google.Chrome")
+    var likely = sure
+    likely.likely = true
+    #expect(likely.summary.contains("Google Chrome") && likely.summary != sure.summary)
+    sure.fallbacks = ["⌃⌥C"]
+    likely.fallbacks = ["⌃⌥C"]
+    #expect(likely.summary.contains("Google Chrome") && likely.summary != sure.summary)
+  }
+
+  /// 后台被留着没关的 15 秒再看，开着它的在前台 3 秒；「输密码时加按 ⌃」的 KVO 属性名就是偏好的键、改了会通知
+  /// （临时偏好域，不碰真实偏好；取自 PR #90）
+  @Test func secureInputRecheckAndFallbackObservation() throws {
+    typealias Block = HotKeyCenter.SecureInputBlock
+    #expect(Block(holder: "Google Chrome", likely: true).recheckInterval == .seconds(15))
+    #expect(Block(holder: "Google Chrome").recheckInterval == .seconds(3))
+    #expect(#keyPath(UserDefaults.hotkeysSecureInputFallback) == Prefs.hotkeysSecureInputFallback)
+    let suite = "kitty-tests.secure-fallback.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let changes = Mutex(0)
+    let observation = defaults.observe(\.hotkeysSecureInputFallback) { _, _ in
+      changes.withLock { $0 += 1 }
+    }
+    defaults.set(false, forKey: Prefs.hotkeysSecureInputFallback)
+    #expect(!defaults.hotkeysSecureInputFallback)
+    #expect(changes.withLock { $0 } == 1)
+    observation.invalidate()
+  }
+
+  /// 「帮我关掉」试哪几个：后台被留着的浏览器在前，开着的 1Password 8 / Bitwarden 在后（它们在后台锁定时系统常记成别的
+  /// App）；人在浏览器里（不是被留着）、终端开着「安全键盘输入」时不试浏览器 / 什么都不试
+  @Test func secureInputReleaseCandidates() {
+    typealias Block = HotKeyCenter.SecureInputBlock
+    let none: [(pid: pid_t, bundleID: String?)] = []
+    let managers: [(pid: pid_t, bundleID: String?)] = [
+      (7, "com.bitwarden.desktop"), (8, "com.1password.1password"),
+      (9, "com.agilebits.onepassword7"),
+      (42, "com.google.Chrome"),
+    ]
+    let chrome = Block(
+      holder: "Google Chrome", bundleID: "com.google.Chrome", likely: true, pid: 42)
+    #expect(SecureInputRelease.candidates(chrome, running: none) == [42])
+    #expect(SecureInputRelease.candidates(chrome, running: managers) == [42, 7, 8])
+    var front = chrome
+    front.likely = false
+    #expect(SecureInputRelease.candidates(front, running: none).isEmpty)
+    #expect(SecureInputRelease.candidates(front, running: managers) == [7, 8])
+    var unknown = chrome
+    unknown.pid = nil
+    #expect(SecureInputRelease.candidates(unknown, running: none).isEmpty)
+    let login = Block(
+      holder: "loginwindow", bundleID: "com.apple.loginwindow", likely: true, pid: 99)
+    #expect(SecureInputRelease.candidates(login, running: managers) == [7, 8])
+    let bitwarden = Block(
+      holder: "Bitwarden", bundleID: "com.bitwarden.desktop", likely: true, pid: 7)
+    #expect(SecureInputRelease.candidates(bitwarden, running: managers) == [7, 8])
+    let terminal = Block(holder: "终端", bundleID: "com.apple.Terminal", likely: true, pid: 3)
+    #expect(SecureInputRelease.candidates(terminal, running: managers).isEmpty)
   }
 
   /// 挂着「加 ⌃」时，一句话和悬停说明里写出那时按什么（最多列 4 个）；没挂时照旧
-  @Test func secureInputBlockMentionsFallbacks() {
+  @Test func secureInputBlockMentionsFallbacks() throws {
     typealias Block = HotKeyCenter.SecureInputBlock
     let plain = Block(holder: "Safari", bundleID: "com.apple.Safari")
     #expect(plain.instead == nil)
     var with = plain
     with.fallbacks = ["⌃⌥C", "⌃⌥A", "⌃⌥D", "⌃⌥T", "⌃⌥S"]
     #expect(with.summary != plain.summary && with.summary.contains("Safari"))
-    let instead = try? #require(with.instead)
-    #expect(instead?.contains("⌃⌥T") == true && instead?.contains("⌃⌥S") == false)
-    #expect(with.explanation.contains(instead ?? "-"))
+    let instead = try #require(with.instead)
+    #expect(instead.contains("⌃⌥T") && !instead.contains("⌃⌥S"))
+    #expect(with.explanation.contains(instead))
+    // 悬停说明、菜单接在 summary 后面的只有键（summary 已经说了「加按 ⌃」）
+    #expect(with.keys == "⌃⌥C ⌃⌥A ⌃⌥D ⌃⌥T …" && plain.keys == nil)
     #expect(!plain.explanation.contains("⌃⌥C"))
   }
 
@@ -198,6 +310,10 @@ struct ShortcutsTests {
     let unknown = Block(holder: nil)
     #expect(unknown.advice != other.advice && !unknown.summary.isEmpty)
     #expect(Block(holder: "终端", bundleID: "com.apple.Terminal").advice != other.advice)
+    // 浏览器：在密码框里直接提交后要切到后台再切回来才放掉，关法点名是哪个浏览器
+    let chrome = Block(holder: "Google Chrome", bundleID: "com.google.Chrome")
+    #expect(chrome.advice.contains("Google Chrome"))
+    #expect(Block(holder: nil, bundleID: "com.google.Chrome").advice != chrome.advice)
   }
 
   @Test func reservedEditKeys() {
@@ -246,7 +362,7 @@ struct ShortcutsTests {
     #expect(
       ShortcutsSheet.sections(groups) == [
         .clipboard, .launcher, .translate, .screenshot, .record, .notes, .reminders, .statusScreen,
-        .launchpad, .keepAwake, .appShortcuts, .transcribe, .island, .general,
+        .launchpad, .keepAwake, .appShortcuts, .transcribe, .menuBarTidy, .island, .general,
       ])
     #expect(groups.first { $0.title.key == "提醒" }?.page == .reminders)
     func page(_ title: String) -> SettingsPage? { groups.first { $0.title.key == title }?.page }

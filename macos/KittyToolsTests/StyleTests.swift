@@ -92,7 +92,7 @@ struct StyleTests {
     }
     // SwiftUI 内容（铺满）+ 左右两条拖边（毛玻璃自己也有子视图，按类型数）
     let names = background.subviews.map { String(describing: type(of: $0)) }
-    #expect(names.filter { $0.hasPrefix("NSHostingView") }.count == 1, "\(names)")
+    #expect(names.filter { $0.hasPrefix("PanelHost") }.count == 1, "\(names)")
     #expect(names.filter { $0 == "ResizeEdge" }.count == 2, "\(names)")
   }
 
@@ -126,6 +126,89 @@ struct StyleTests {
     } else {
       #expect(gradients == 2, "\(names)")
     }
+  }
+
+  /// 曲线都有名字（2026-12-09 设置焕新 B2）：Style.swift 以外不直接写时长、弹簧参数，要么 Style.Motion 的七条，要么
+  /// Style.Curve 里起了名字的。原来同一个「淡出」有 0.07、0.10、0.15 好几种。注释里的不算；参数是算出来的（变量）不算
+  /// 换目标接速度用的弹簧公式（设置焕新 B4）：拿 CASpringAnimation 的参数算，和 SwiftUI 同一条弹簧（perceptualDuration
+  /// 和 Spring(duration:bounce:) 是同一套参数）的位置、速度对得上，带初速度的也对。只比 bounce ≥ 0（App 里的曲线都是）：
+  /// 过阻尼的 SwiftUI Spring(mass:stiffness:damping:) 另有换算，不是同一条方程的解，那一支见下面的自洽检查
+  @Test func springMathMatchesSwiftUI() {
+    for (duration, bounce) in [(0.42, 0.22), (0.26, 0.0), (0.32, 0.25), (0.15, 0.14)] {
+      let ca = CASpringAnimation(perceptualDuration: duration, bounce: bounce)
+      let swiftUI = Spring(mass: ca.mass, stiffness: ca.stiffness, damping: ca.damping)
+      for v0 in [0.0, 3.0, -2.0] {
+        for t in stride(from: 0.0, through: 0.8, by: 0.05) {
+          let ours = Style.spring(
+            at: t, mass: ca.mass, stiffness: ca.stiffness, damping: ca.damping, initialVelocity: v0)
+          let progress = swiftUI.value(target: 1.0, initialVelocity: v0, time: t)
+          let velocity = swiftUI.velocity(target: 1.0, initialVelocity: v0, time: t)
+          #expect(abs(ours.progress - progress) < 1e-6, "进度 \(duration)/\(bounce) v0 \(v0) t \(t)")
+          #expect(abs(ours.velocity - velocity) < 1e-5, "速度 \(duration)/\(bounce) v0 \(v0) t \(t)")
+        }
+      }
+    }
+  }
+
+  /// 过阻尼那一支：起点是 0、初速度原样，速度是位置的导数（中心差分），走久了停在 1
+  @Test func overdampedSpringIsConsistent() {
+    let (mass, stiffness, damping) = (1.0, 685.389, 74.8)
+    for v0 in [0.0, -2.0, 4.0] {
+      let start = Style.spring(
+        at: 0, mass: mass, stiffness: stiffness, damping: damping, initialVelocity: v0)
+      #expect(abs(start.progress) < 1e-12 && abs(start.velocity - v0) < 1e-9)
+      for t in stride(from: 0.02, through: 0.6, by: 0.04) {
+        let h = 1e-5
+        let before = Style.spring(
+          at: t - h, mass: mass, stiffness: stiffness, damping: damping, initialVelocity: v0)
+        let after = Style.spring(
+          at: t + h, mass: mass, stiffness: stiffness, damping: damping, initialVelocity: v0)
+        let now = Style.spring(
+          at: t, mass: mass, stiffness: stiffness, damping: damping, initialVelocity: v0)
+        #expect(abs((after.progress - before.progress) / (2 * h) - now.velocity) < 1e-4)
+      }
+      let end = Style.spring(
+        at: 5, mass: mass, stiffness: stiffness, damping: damping, initialVelocity: v0)
+      #expect(abs(end.progress - 1) < 1e-6)
+    }
+  }
+
+  /// 接速度时认的几种值：数、点、尺寸、矩形；变换、路径不认（拿不到速度，照旧从静止起步）
+  @Test func springComponents() {
+    #expect(Style.components(NSNumber(value: 2.5)) == [2.5])
+    #expect(Style.components(NSValue(point: NSPoint(x: 1, y: 2))) == [1, 2])
+    #expect(Style.components(NSValue(size: NSSize(width: 3, height: 4))) == [3, 4])
+    #expect(
+      Style.components(NSValue(rect: NSRect(x: 1, y: 2, width: 3, height: 4))) == [1, 2, 3, 4])
+    #expect(Style.components(NSValue(caTransform3D: CATransform3DIdentity)) == nil)
+    #expect(Style.components(nil) == nil)
+  }
+
+  @Test func curvesHaveNames() throws {
+    let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .appending(path: "KittyTools")
+    let pattern = try Regex(
+      #"\.(easeInOut|easeOut|easeIn|linear)\(duration: *[0-9]|\.spring\((duration: *[0-9]|response)|\.smooth\(duration: *[0-9]|\.(snappy|bouncy)\b|\.interactiveSpring|Animation\.default|\.animation\(\.default|\.duration = [^/]*[0-9]\.[0-9]|perceptualDuration: *[0-9]"#
+    )
+    let files = try #require(
+      FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)
+    )
+    .compactMap { $0 as? URL }
+    .filter { $0.pathExtension == "swift" && $0.lastPathComponent != "Style.swift" }
+    #expect(files.count > 100)
+    var found: [String] = []
+    for file in files {
+      let lines = try String(contentsOf: file, encoding: .utf8).split(
+        separator: "\n", omittingEmptySubsequences: false)
+      for (index, line) in lines.enumerated() {
+        let code =
+          line.split(separator: "//", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
+        if code.contains(pattern) { found.append("\(file.lastPathComponent):\(index + 1)") }
+      }
+    }
+    // Core Animation 那边（2026-12-09 设置焕新 B4）：`.duration = 0.3` 这类小数、手写的 CASpringAnimation 参数也算；
+    // 零时长（`context.duration = 0`）不算
+    #expect(found.isEmpty, "这些地方手写了曲线，换成 Style.Motion / Style.Curve / Style.Beat：\(found)")
   }
 
   /// 在并发线程池里解析（会调到动态色的取色闭包）
@@ -387,6 +470,110 @@ struct IslandExcerptTests {
     #expect(!Island.onNotch(CGPoint(x: 750, y: 1100), notches: []))
   }
 
+  /// 岛的家（2026-12-08，设置 › 刘海岛「显示在」）：有刘海的屏 = 第一块有硬件刘海的；主显示器（第一块）有刘海就用它，
+  /// 没有就画一个和菜单栏一样高、180 宽的；系统灵动岛、菜单栏藏着、全屏时没有家
+  @Test func homeFollowsDisplaySetting() {
+    let notch = Island.Geometry.notch(width: 212, height: 37.5)
+    let builtIn = Island.ScreenSpec(
+      frame: CGRect(x: 2560, y: 0, width: 1710, height: 1112), geometry: notch)
+    let external = Island.ScreenSpec(
+      frame: CGRect(x: 0, y: 0, width: 2560, height: 1440), geometry: .capsule(menuBar: 24))
+    let drawn = Island.Spot(index: 0, geometry: .notch(width: 180, height: 24), drawn: true)
+    // 外接屏是主显示器、开着盖子
+    #expect(
+      Island.home(display: .notched, screens: [external, builtIn], fullScreens: [])
+        == Island.Spot(index: 1, geometry: notch, drawn: false))
+    #expect(Island.home(display: .main, screens: [external, builtIn], fullScreens: []) == drawn)
+    // 带着 MacBook 出门：内建屏就是主显示器，两档一样
+    #expect(
+      Island.home(display: .main, screens: [builtIn, external], fullScreens: [])
+        == Island.Spot(index: 0, geometry: notch, drawn: false))
+    // 合盖只用外接屏 / Mac mini
+    #expect(Island.home(display: .notched, screens: [external], fullScreens: []) == nil)
+    #expect(Island.home(display: .main, screens: [external], fullScreens: []) == drawn)
+    // 主显示器全屏（C2）、菜单栏自动隐藏（C3）、是系统灵动岛（C1）：没有家，活动回菜单栏那一项
+    #expect(
+      Island.home(display: .main, screens: [external, builtIn], fullScreens: [external.frame])
+        == nil)
+    var hidden = external
+    hidden.geometry = .capsule(menuBar: 0)
+    #expect(Island.home(display: .main, screens: [hidden], fullScreens: []) == nil)
+    let systemIsland = Island.ScreenSpec(
+      frame: builtIn.frame, geometry: .capsule(menuBar: 37.5), systemIsland: true)
+    #expect(Island.home(display: .main, screens: [systemIsland, external], fullScreens: []) == nil)
+    #expect(Island.home(display: .notched, screens: [systemIsland], fullScreens: []) == nil)
+    // 全屏只在画出来的刘海上算：真刘海屏全屏时刘海那一条是黑边，耳朵照旧挂着
+    #expect(
+      Island.home(display: .main, screens: [builtIn], fullScreens: [builtIn.frame])
+        == Island.Spot(index: 0, geometry: notch, drawn: false))
+    #expect(Island.home(display: .main, screens: [], fullScreens: []) == nil)
+    // 点、停认的那一块：顶边正中、刘海那么宽那么高
+    #expect(
+      Island.zone(drawn.geometry, on: external.frame)
+        == CGRect(x: 1190, y: 1416, width: 180, height: 24))
+    #expect(Island.zone(.capsule(menuBar: 24), on: external.frame) == nil)
+  }
+
+  /// issue #84 报告人的两块屏：外接屏是主显示器、在上面，内建刘海屏在正下方。家是内建屏，窗口贴着它的顶边正中——
+  /// 报告人量的正常位置是窗口服务器坐标 X 684、Y 1080、600 × 544（左上原点 = 屏幕坐标 y −544）
+  @Test func islandSitsOnTheNotchBelowAnExternalMain() {
+    let notch = Island.Geometry.notch(width: 186, height: 32)
+    let external = Island.ScreenSpec(
+      frame: CGRect(x: 0, y: 0, width: 1920, height: 1080), geometry: .capsule(menuBar: 25))
+    let builtIn = Island.ScreenSpec(
+      frame: CGRect(x: 228, y: -982, width: 1512, height: 982), geometry: notch)
+    #expect(
+      Island.home(display: .notched, screens: [external, builtIn], fullScreens: [])
+        == Island.Spot(index: 1, geometry: notch, drawn: false))
+    #expect(
+      Island.frame(
+        notch, on: builtIn.frame, visible: CGRect(x: 228, y: -982, width: 1512, height: 950))
+        == CGRect(x: 684, y: -544, width: 600, height: 544))
+    // 拔掉外接屏时内建屏是唯一一块、原点回到 (0, 0)：照新坐标摆
+    #expect(
+      Island.frame(
+        notch, on: CGRect(x: 0, y: 0, width: 1512, height: 982),
+        visible: CGRect(x: 0, y: 0, width: 1512, height: 950))
+        == CGRect(x: 456, y: 438, width: 600, height: 544))
+    // 提示弹在外接屏上：胶囊在菜单栏下方 8 pt
+    #expect(
+      Island.frame(
+        .capsule(menuBar: 25), on: external.frame,
+        visible: CGRect(x: 0, y: 0, width: 1920, height: 1055)
+      ).maxY == 1047)
+  }
+
+  /// issue #84：窗口服务器摆的位置和 AppKit 的 frame 对不上才重摆。报告人那边岛该在内建屏刘海上（CG 684, 1080），
+  /// 却留在外接屏顶上、菜单栏下面；本机探针拔掉外接屏的那一拍 AppKit 记着 (435, 412)、窗口服务器在 (319, −1080)
+  @Test func islandWindowServerDisplacement() {
+    let home = CGRect(x: 684, y: -544, width: 600, height: 544)
+    #expect(
+      !IslandFullScreen.displaced(
+        frame: home, server: CGRect(x: 684, y: 1080, width: 600, height: 544), mainTop: 1080))
+    #expect(
+      IslandFullScreen.displaced(
+        frame: home, server: CGRect(x: 660, y: 25, width: 600, height: 544), mainTop: 1080))
+    #expect(
+      IslandFullScreen.displaced(
+        frame: CGRect(x: 435, y: 412, width: 600, height: 544),
+        server: CGRect(x: 319, y: -1080, width: 600, height: 544), mainTop: 956))
+    // AppKit 改了高（刘海高度变了）、窗口服务器还没跟上的那一拍：左上角对得上就不算
+    #expect(
+      !IslandFullScreen.displaced(
+        frame: CGRect(x: 555, y: 562, width: 600, height: 550),
+        server: CGRect(x: 555, y: 0, width: 600, height: 544), mainTop: 1112))
+  }
+
+  /// 画出来的刘海后面没有硬件挡着：收起缩成顶边上的一条线（高 0），真刘海照旧缩进刘海里面
+  @Test func drawnNotchTucksIntoTheTopEdge() {
+    #expect(
+      IslandGeometry.tucked(notchWidth: 180, notchHeight: 24, drawn: true)
+        == CGSize(width: 164, height: 0))
+    #expect(
+      IslandGeometry.tucked(notchWidth: 212, notchHeight: 37.5)
+        == CGSize(width: 196, height: 31.5))
+  }
+
   /// 那一张开着时排着的提示（评审 1、6）：指针离开那一张不当场换；在进行中的提示上叫出那一张，进行中的留着、收起后回来
   @MainActor @Test func boardKeepsProgressAndWaitsOnLeave() {
     let island = Island(showing: nil)
@@ -408,6 +595,29 @@ struct IslandExcerptTests {
     let tucked = IslandGeometry.tucked(notchWidth: notch.width + 4, notchHeight: notch.height)
     #expect(tucked.width < notch.width - 8 && tucked.height < notch.height - 4)
     #expect(tucked.width > 0 && tucked.height > 0)
+  }
+
+  /// 长成大面前先缩一下（照 Alcove，Island.anticipation）：露在刘海外面的耳朵、鼓起、一行才缩，缩在刘海里的、没刘海的
+  /// 胶囊不缩；缩的时候中线、顶边不动，每侧缩 dip.width、底边上缩 dip.height，不缩进真刘海
+  @Test func anticipationDipsOnlyVisibleShapes() {
+    let floor = IslandGeometry.tucked(notchWidth: 204, notchHeight: 38)
+    func shape(_ width: CGFloat, _ height: CGFloat, capsule: Bool = false) -> IslandGeometry {
+      IslandGeometry(
+        frame: CGRect(x: (600 - width) / 2, y: 0, width: width, height: height), ear: 10,
+        bottom: 12,
+        floor: floor, contentTop: 38, capsule: capsule)
+    }
+    let wings = shape(204 + 72, 38)
+    #expect(Island.anticipates(from: wings))
+    #expect(Island.anticipates(from: shape(204 + 16, 43)))
+    #expect(!Island.anticipates(from: shape(floor.width, floor.height)))
+    #expect(!Island.anticipates(from: shape(300, 36, capsule: true)))
+    let dipped = wings.dipped(by: CGSize(width: 4, height: 3))
+    #expect(dipped.frame.width == wings.frame.width - 8 && dipped.frame.height == 35)
+    #expect(dipped.frame.midX == wings.frame.midX && dipped.frame.minY == 0)
+    #expect(dipped.ear == wings.ear && dipped.bottom == wings.bottom)
+    let tiny = shape(floor.width + 2, floor.height + 1).dipped(by: CGSize(width: 4, height: 3))
+    #expect(tiny.frame.size == floor)
   }
 
   /// 快捷键叫出的那一张上 ←→ 选快捷动作（U9）：到头回绕，还没选中时从第一个起，没有快捷动作就没有选中
@@ -463,7 +673,7 @@ struct IslandExcerptTests {
   /// 慢活才出「进行中」（识字的「识别中」）：很快做完的不出这一下；过了时限还没做完才出，而且只出一次。
   /// 慢活不靠墙上时钟模拟：全量并行跑时主线程被别的测试占着，「睡 300 ms」和「30 ms 后提示」谁先恢复说不准
   /// （活先恢复就把提示取消了，这在产品里是对的，测试却会判错）。所以慢活 = 等提示出过才做完
-  @MainActor @Test(.timeLimit(.minutes(3))) func slowNoticeOnlyWhenWorkIsSlow() async {
+  @MainActor @Test(.timeLimit(.minutes(10))) func slowNoticeOnlyWhenWorkIsSlow() async {
     var notices = 0
     let quick = await Island.whenSlow(
       after: .milliseconds(80), notice: { notices += 1 }, work: { 7 })

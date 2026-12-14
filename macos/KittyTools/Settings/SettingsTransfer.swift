@@ -119,7 +119,7 @@ struct TransferSection: View {
       title: "每天自动备份", subtitle: "每天在这台 Mac 上存一份，留 \(SettingsBackup.keepDaily) 份",
       info: "导入前也会先存一份，设置和快捷键导错了能换回去。不含密钥。"
     ) {
-      Toggle("每天自动备份", isOn: $backsUp)
+      Toggle("每天自动备份", isOn: $backsUp.revealsRows)
         .toggleStyle(.switch)
     }
     .onChange(of: backsUp) { _, isOn in if isOn { backupNow() } }

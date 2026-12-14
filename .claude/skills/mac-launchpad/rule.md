@@ -57,7 +57,7 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
 - **常用的一排**（issue #44，`Prefs.launchpadFrequentRow`，默认关）：打开时总控按 `systemUse` + `LauncherUsage` 全局分排好塞进 `model.frequent`
   （`Launchpad.frequent` 纯函数，0 分的不上、隐藏的不上、最多列数个），这次开着时不变；`model.metrics` 跟着它多留一排（`LaunchpadMetrics.frequentRow`），
   落点、格子中心都走同一份尺寸。这一排不在布局里、不能拖、方向键不进，点了走 `model.open(app:)`（照样记使用）。
-- 背景的壁纸（`LaunchpadWallpaper`）只读 `NSWorkspace.desktopImageURL` 那个文件，后台缩着读、裁、模糊，缓存一张；不截屏、不要权限。
+- 背景的壁纸（`LaunchpadWallpaper`）只读 `NSWorkspace.desktopImageURL` 那个文件，后台缩着读、裁、模糊，缓存一套（全糊的一张 + 开 / 收半路垫底的轻糊一张，`Blurred`）；不截屏、不要权限。
 - 第一次自动导入、设置里重新导入时，岛上先挂「正在按原来的启动台排列…」（`.progress`），排好换成结果（第一次自动导入先看旧库的文件在不在：系统里根本没有就直接按默认排法、不挂进行中也不出结果提示，第四轮体检 U13⑦）；导入期间用户动过布局就不覆盖、换成「已保留你刚才的排列」。打开到第一帧、翻页每帧的时间要量（R11），写进 PLAN。
 
 ## 3. 窗口
@@ -72,8 +72,25 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
 - 键盘：搜索框（`CommandTextField`）挂进窗口时登记成 `initialFirstResponder`，一打开就能打字；方向键 / ↩ / Esc 走
   `doCommandBy`（组字期间归输入法，不抢）；⌘← / ⌘→ / ⌘W 走面板的 `performKeyEquivalent`；焦点不在搜索框时走面板 `keyDown`。
   **不装全局按键监听**。两指滑 / 滚轮从面板的 `sendEvent` 进（`.scrollWheel`），别处不许装事件监听。
-  按 ⌥ 进抖动只认「⌥ 从没按着到按着、而且只按着 ⌥」（`LaunchpadModel.optionChange`，第四轮体检 E24⑥）：打开那一刻按着的修饰键记在模型的 `modifiers` 里（用带 ⌥ 的快捷键打开的），面板成为 key 时再对一次（打开到当 key 之间松开的收不到 flagsChanged），松开它们不算按下 ⌥；⌘⌥ 这类组合不进。
+- **触控板上拖着翻页**（2026-12-11，用户反馈「三指滑会卡住，松手才按距离翻」，又要求「其他手势也考虑到」）：三指拖移、单指轻点两下拖移
+  对 App 来说就是按住拖，空白处起手本来就翻页；补齐两处——① 按下时触控板上有三根以上手指（`LaunchpadModel.fingersOnTrackpad`）、
+  起手在图标上、不在抖动：这一下是翻页（`swipe`；文件夹开着翻文件夹的页），不拿起图标；没挪够 5 pt 就抬手 = 点了这个图标
+  （三根手指搭着、另一根按下去的点击）；抖动时、鼠标和单指按住拖照旧拖图标。松开由格子和**界面最外层那份**一起收（`isSwiping`；
+  只收松开、不收挪动——同一位置喂两遍会把速度压下去）：关了文件夹、换了布局，格子被拆掉、它的松开收不到，不收的话 `swipe` 卡住、
+  下一次点图标被吃掉。② 系统的三指拖移和轻点两下拖移抬手后约半秒才发松开（好让手指放回去接着拖）：拖着翻页起手时触控板上有手指
+  （`liftEnds`；鼠标拖时没有，不管）、手指**全抬起来**的那一刻（`fingersLifted`）就按松手翻 / 弹回、接着手指的速度，晚到的松开只收尾
+  （`awaitingMouseUp`），不再算一次、也不当成点了空白。只认全抬起来：拇指按着、食指抬起来挪位接着拖是常见拖法，不能当松手。
+  拖着翻页的时间一律用挂钟（`Date()`），不用 DragGesture 值里的时间：和抬手那一下的时间混用，松手算出的停顿不对、速度变 0。
+  手指数来自 `LaunchpadFingers`（`TouchpadWatcher.swift`）：启动台开着时在 `Shell/Touchpad` 上另订一份（key `launchpad.fingers`），
+  框架线程上只数手指、全抬起来那一下才派回主线程；收起时退订。
+  别的手势：两指滑、鼠标滚轮（含横向、⇧ 滚轮）、妙控鼠标单指左右扫都是滚动事件，走上面那条 `.scrollWheel`。四指左右扫（切桌面）、
+  四指上推 / 下推、两指从右边缘滑、查询、智能缩放是系统的，App 收不到；它们出来时启动台靠丢 key 收起（F23）。**没另接换桌面的通知**：
+  多块屏各有各的桌面时焦点换屏也报换桌面、捏合松手那一刻才拿键盘也会碰上，误收；真机看到切了桌面启动台还盖着再说
+  （HANDTEST「启动台里三指拖移翻页、各种手势」第 9、10 条）。
 - 点空白处收起：由界面的背景层收（面板盖满整块屏）；文件夹开着时点空白只收文件夹。
+- 失去 key 就收起（F23，`LaunchpadPanelShouldClose`：新的 key 窗口是自己的 sheet / 子窗口不收）。**例外**（2026-12-08 面板焦点，
+  PLAN §10「面板焦点」）：打开启动台之前点开的慢 App 启动完自己跳上来抢走的那一下不收，前台还给原 App、把键盘拿回来——判据和做法在
+  `Shell/LaunchSteal.swift`，一次打开一份（`open` 建、`close` 放），丢 key 后 50 ms 才判，所以别的失焦也晚 50 ms 收。
 - 搜索框的焦点按面板自己的 `firstResponder` 拿放（`LaunchpadPanel.setSearchFocus`，model 的 `onSearchFocus` 接，模型里一律走 `setSearchFocus`）：
   开文件夹、进抖动时放掉，关掉 / 退出时还回去（G9：原来只放不还，之后打字只会响一声）。不用 `NSApp.keyWindow`。
 - 点在搜索框上：面板 `sendEvent` 收到 `.leftMouseDown` 时按点 hitTest，落在搜索框（`initialFirstResponder`，**只认 NSTextField**：界面刚挂上时那里先是
@@ -136,7 +153,7 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
 - 手势选哪种（`Prefs.launchpadPinchGesture` = `PinchFingers` 的 off / four / five，默认 four，2026-10-19 照用户给的同类设置加的）：
   四指认 4 指及以上（同系统的「应用程序」；2026-10-19 前是正好 4 指，真机日志里捏的时候常常多碰到一根、捏到一半就断），五指认 5 指及以上（和四指的横扫 / 上推完全错开）；
   跟着的时候手指数在认的范围里跳（4 → 5 → 4）接着跟：按现在的进度换成这几根手指的起点，进度不跳，少到不认了才是松手；关闭 = 不注册回调。手指数和灵敏度一样进 `start` 的「没变就不动」判断（G8）。
-  设置页那一组的页脚写清怎么认：系统的「应用程序」手势开着时让给系统，关掉后自己读触控板，唤醒后自己接上（不用像同类那样给「唤醒后重启」的开关）。
+  设置页那一组的页脚写清怎么认：系统的捏合手势开着时（27 是「App」或「显示桌面」任一行）让给系统，关掉后自己读触控板，唤醒后自己接上（不用像同类那样给「唤醒后重启」的开关）。
 - 功能开着、框架能用就注册回调，**不看系统手势开没开**（2026-10-19：原来系统的开着就不注册，系统设置改了我们收不到——Kitty 启动时系统的开着、
   之后用户关掉，捏合一直没反应，要开一次设置页才接上）；**识别到之后先问 `canOpen()`**（状态屏 / 截图 / 录屏 / 录快捷键时不打开），再读系统手势（开着就不打开）；
   关掉时注销 + `MTDeviceStop`。
@@ -161,10 +178,13 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
   26 的旧四指 / 五指键不再决定这个手势，`showDesktopGestureEnabled` 只管原生「显示桌面」，不能拿它当应用程序开关。
   其他版本沿用 `com.apple.AppleMultitouchTrackpad`（蓝牙触控板是 `com.apple.driver.AppleBluetoothMultitouch.trackpad`）的
   `TrackpadFourFingerPinchGesture` / `TrackpadFiveFingerPinchGesture`；几个域合起来（`combined`，G5）：任一域显式开 = 开；有域显式关、没有显式开 = 关；所有域都没信息才默认开。
+  **27 上这两个键是「App」（捏拢）和「显示桌面」（张开）两行共用的**（系统设置扩展里同一个 `multiFingerPinch`；2026-12-10 用户反馈：只关「App」
+  提示不消失、捏不出启动台）：开着哪一行键都是 2，都算系统占着、让给系统——只开着显示桌面也让（不让的话张开收启动台会连带显示桌面，
+  显示桌面时捏合还原窗口会连带捏出启动台）。「App」那一行写的 `showSpotlightGestureEnabled` 在 27 的程序坞和共享缓存里找不到读它的地方，不拿它判断。
   设置页每次出现、要被捏合打开时读一次，**不轮询、不写系统设置、不重启 Dock**；设置页只在读到的值变了时重起监听（G8）。
   系统的应用程序捏合还开着时，识别到了也不打开。**26 没有独立的「应用程序」设置行**，设置页显示命令并给「复制命令」：
   `defaults write com.apple.dock showSpotlightGestureEnabled -bool false; killall Dock`，由用户自行在终端执行（`Launchpad.copyPinchCommand`：写剪贴板、岛上说「已复制命令」，设置页和岛上的按钮都走它；**不替用户执行**）；说明会重启程序坞、「显示桌面」不受影响，不引导关闭它。
-  其他版本仍给「打开触控板设置」，引导关闭「应用程序」。**第一次让给系统时刘海岛说一次**（第四轮体检 U5，`Prefs.launchpadPinchYieldTold`，不注册默认值）：
+  其他版本仍给「打开触控板设置」，引导把「App」和「显示桌面」两行都关掉（27 的行名；英文是 “Apps” / “Show Desktop”）。**第一次让给系统时刘海岛说一次**（第四轮体检 U5，`Prefs.launchpadPinchYieldTold`，不注册默认值）：
   不当场说（系统的应用程序视图正盖着），下次打开启动台再说；26 带「复制命令」，其他版本带「打开触控板设置」。
   那次岛上已有读不出来的提示或第一次导入时就再等一次（在 `autoImportIfNeeded` 前判断）；系统的应用程序捏合已经关掉就不说（`Launchpad.pinchHint`）。
 
@@ -175,7 +195,7 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
 - 选中的角每屏放一个 4 × 4 pt 的 `NSPanel` 实例（照便签边缘药丸，不子类化；`LaunchpadCorner.makeSensorPanel`）：层级 `.statusBar`
   （顶上两角不被菜单栏盖住）、**真画一层 1% 的底色**（`backgroundColor = NSColor(white: 0, alpha: 0.01)`，窗口 alpha 留 1——整块透明的
   窗口会被系统点穿，追踪区收不到进出，G6）、`ignoresMouseEvents = false`、`sharingType = .none`（截图 / 录屏里不收）、
-  `[.canJoinAllSpaces, .fullScreenAuxiliary]`；用追踪区感应进入，停够约 0.3 s 打开；**不挂全局鼠标监听、不轮询**。
+  `[.canJoinAllSpaces, .fullScreenAuxiliary]`；用追踪区感应进入，停够 0.15 s 打开（`LaunchpadCorner.dwell`；2026-12-10 用户嫌 0.3 s 不灵敏改的，再短甩指针去点角边上的菜单时容易误开）；**不挂全局鼠标监听、不轮询**。
   代价：那 4 × 4 pt 里的点击被它吃掉（左上角是苹果菜单的最边上），所以只做这么小。
 - 触发一次后，要等鼠标**真的离开**角（启动台没开着时的离开；开着时全屏面板盖住了角，离开 / 进来都不算）才重新武装；`apply` 不复位
   武装状态（G7）。

@@ -224,7 +224,7 @@ private struct NoteIconButton: View {
     .buttonStyle(.plain)
     .background {
       HoverTracker { inside in
-        withAnimation(.easeOut(duration: 0.10)) { isHovered = inside }
+        withAnimation(Style.Curve.hover) { isHovered = inside }
       }
     }
     .accessibilityLabel(Text(plain: label))

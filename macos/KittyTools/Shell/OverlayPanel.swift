@@ -9,9 +9,13 @@
 // 翻译浮窗、剪贴板面板、启动器（frameName）：present 带 anchor 时出现在光标右下 12 pt（放不下翻到另一侧，体检 A13），
 // 带 atTop 时在屏幕上方，都不带时回到用户上次拖到的位置（userFrame；所在屏不是鼠标所在屏时换算到鼠标所在屏同一相对位置）；
 // 只有用户拖过、拖宽过才记下新位置。剪贴板面板、启动器的这三种由设置里的「面板位置」选（2026-11-04，同翻译「浮窗位置」）。
+// 剪贴板的卡片样式（bottomSpanning，issue #88）：每次摆在鼠标所在屏可见区的底部、左右下各留 8 pt 横跨整块屏，不能拖、
+// 不记位置；从屏幕底边升起（glide 弹簧，同挤压入场逐帧挪窗口）、关掉时替身往下沉着淡出。改高度时底边不动、往上长
+// （开对话框，#88 K2），内容贴底；⌘Y 大卡摆在它上面那块。
 
 import AppKit
 import Carbon.HIToolbox
+import OSLog
 import SwiftUI
 
 final class OverlayPanel: NSPanel {
@@ -30,6 +34,12 @@ final class OverlayPanel: NSPanel {
   /// 面板开着时用户点回了自家别的窗口就改记它；别的 App 被激活了就清掉。粘贴时直接落进它里面（R12）
   private(set) weak var pasteTargetWindow: NSWindow?
   private var isWatchingPasteTarget = false
+  /// 别的 App 被激活时清掉的那个粘贴目标和清掉它的那个 App：拿回键盘时抢走它的正是这个 App（慢 App 启动那一下），
+  /// 就放回去（LaunchSteal.onReclaim）；你点进别的 App 清掉的不放回
+  private weak var droppedPasteTarget: NSWindow?
+  private var droppedBy: pid_t?
+  /// 这一次拿键盘呼出：呼出前点开的慢 App 启动完抢走键盘时拿回来（Shell/LaunchSteal.swift）；收起就放掉
+  private var launchSteal: LaunchSteal?
   /// ⌘ 组合键先给它处理，返回 true 表示已处理
   var keyEquivalentHandler: ((NSEvent) -> Bool)?
   private let autoHide: AutoHide
@@ -50,6 +60,9 @@ final class OverlayPanel: NSPanel {
   var ignoresClick: (NSPoint) -> Bool = { _ in false }
   /// 启动器：每次都放在鼠标所在屏、顶边在可见区 20% 处，高度随内容往下伸缩
   private let topAnchored: Bool
+  /// 剪贴板的卡片样式（issue #88）：每次都摆在鼠标所在屏可见区的底部、横跨整块屏（frame(spanningBottomOf:height:)），
+  /// 从底边升起、往下沉着收起；不能拖、不记位置
+  private let bottomSpanning: Bool
   private var mouseMonitors: [Any] = []
   /// SwiftUI 内容：入场时它下落，材质本身不动
   private let host: NSView
@@ -74,35 +87,55 @@ final class OverlayPanel: NSPanel {
   fileprivate var isDraggingHeight = false
   /// 内容最近一次要的高度：拖下边松手后先回到它（新上限算出来的高度要是没变，内容不会再要一次）
   fileprivate var requestedHeight: CGFloat?
+  /// 面板自己定的顶边（摆位置、改高度时记下）：改高度按它、不按窗口眼下的顶边。2026-12-09 用户报启动器偶尔顶到屏幕
+  /// 最上面、高度停在旧值：帧被别的东西改了（存下的位置顶边正好是菜单栏下沿、x 没动，像系统把伸出菜单栏的帧压回来的样子；
+  /// 2026-12-11 查清是宿主排版时改帧，见 deferredUntilLaidOut），原来按眼下的顶边伸缩，就一直错下去。用户在面板上按下鼠标
+  /// （拖窗口、拖边）就作废，听窗口的
+  private var anchoredTop: CGFloat?
+  /// 面板自己起的弹簧（改高度、move、zoom，animateOwnFrame）最晚什么时候停稳：这之前中间帧不算被别人改了，眼下的帧是半路上的、
+  /// 和新要的一样也不能当「不用改」（见 setContentHeight）。按时间算、不数完成回调：被顶掉的弹簧不一定回调，原来的计数
+  /// （heightAnimations）屏外随机测试里卡在 12–18 段减不回来，「被别人改了就对回去」那道保险就一直不生效
+  private var frameAnimationEnd: CFTimeInterval = 0
+  private var isAnimatingFrame: Bool { CACurrentMediaTime() < frameAnimationEnd }
+  /// 面板的弹簧最长多久停稳：最慢的 islandGrow（0.42 s）实测约 1.1 s
+  private static let frameSettleTime: CFTimeInterval = 1.2
+  /// 自己的弹簧要落到哪（animateOwnFrame 记下）：最后不到 1 pt 那截由 landFrame 直接落
+  private var frameTarget: NSRect?
+  /// 被改了的帧已经排着对回去 / 这次要的高度已经对回去过一次（系统再改回来就不拉锯，内容要新的高度时重置）
+  private var repairScheduled = false
+  private var hasRepaired = false
   /// 每次出现 / 收起加一：缩回动画的收尾发现期间又被打开（或已被别处收起）就什么都不做
   private var showGeneration = 0
   /// 出现时用挤压入场（设置 › 通用「动效」的开关，剪贴板 / 启动器 / 翻译浮窗共用）；false 用标准的淡入 + 下落
   var squeezesIn: () -> Bool = { false }
-  /// 正在挤压入场：起止帧、开始时刻、逐帧驱动的显示器刷新
-  private var squeeze: (start: NSRect, end: NSRect, began: CFTimeInterval)?
+  /// 正在挤压入场 / 升起：起止帧、开始时刻、用哪条弹簧，逐帧驱动的显示器刷新
+  private var squeeze: (start: NSRect, end: NSRect, began: CFTimeInterval, spring: Spring)?
   private var squeezeLink: CADisplayLink?
   /// 窗口自己的排版（layoutIfNeeded）嵌套了几层；排版中要改的帧排完再改（见 layoutIfNeeded）
   private var layoutDepth = 0
+  /// SwiftUI 宿主自己的 layout() 嵌套了几层（PanelHost 记）：SwiftUI 在这里出内容、顺手发 onChange，这时也不能改帧
+  fileprivate(set) var hostLayoutDepth = 0
   private var frameChangeAfterLayout: (() -> Void)?
+  private var frameChangeScheduled = false
 
   /// - Parameters:
   ///   - minSize: 传了就允许拖左右边改宽度（无边框窗口没有系统的拖边，用两条 ResizeEdge）
   ///   - frameName: 传了就记住用户拖到的位置和宽度（首次居中），present 可带锚点跟随鼠标；不传则每次显示都居中到鼠标所在屏幕
   ///   - topAnchored: 放在屏幕上部（启动器），配合 setContentHeight 伸缩
+  ///   - bottomSpanning: 摆在屏幕底部、横跨整块屏（剪贴板的卡片样式），从底边升起
   ///   - firstMouse: 不是 key 时第一下点击也交给内容（App 快捷键：按着 ⌘ 时面板不拿键盘，点一行要直接执行）
   init<Content: View>(
     size: NSSize, minSize: NSSize? = nil, frameName: String? = nil, topAnchored: Bool = false,
-    firstMouse: Bool = false, autoHide: AutoHide, isPinned: @escaping () -> Bool, content: Content
+    bottomSpanning: Bool = false, firstMouse: Bool = false, autoHide: AutoHide,
+    isPinned: @escaping () -> Bool, content: Content
   ) {
     self.autoHide = autoHide
     self.isPinned = isPinned
     self.frameName = frameName
     self.topAnchored = topAnchored
-    // 要第一下点击的才换成子类（别的面板照旧是系统的宿主，StyleTests 按类型数）
-    let hosting: NSHostingView<PanelRoot<Content>> =
-      firstMouse
-      ? FirstMouseHost(rootView: PanelRoot(content: content))
-      : NSHostingView(rootView: PanelRoot(content: content))
+    self.bottomSpanning = bottomSpanning
+    let hosting = PanelHost(rootView: PanelRoot(content: content, bottom: bottomSpanning))
+    hosting.firstMouse = firstMouse
     hosting.sizingOptions = []  // 窗口大小由这里定，不让 SwiftUI 的理想尺寸反推窗口
     hosting.wantsLayer = true
     host = hosting
@@ -117,7 +150,8 @@ final class OverlayPanel: NSPanel {
     becomesKeyOnlyIfNeeded = false
     isReleasedWhenClosed = false
     collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-    isMovableByWindowBackground = true
+    // 卡片样式横跨屏幕底部、每次重新摆：不让拖走
+    isMovableByWindowBackground = !bottomSpanning
     isOpaque = false
     backgroundColor = .clear
     hasShadow = true
@@ -132,6 +166,10 @@ final class OverlayPanel: NSPanel {
       for edge in [ResizeEdge.Side.left, .right] { background.addSubview(ResizeEdge(side: edge)) }
     }
     contentView = root
+    for name in [NSWindow.didResizeNotification, NSWindow.didMoveNotification] {
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(frameDidChange), name: name, object: self)
+    }
     // 不用 setFrameAutosaveName：它连跟随鼠标摆的位置也记，「上次位置」就成了上次弹出的地方
     if let frameName {
       if setFrameUsingName(frameName) {
@@ -165,6 +203,49 @@ final class OverlayPanel: NSPanel {
   override var canBecomeKey: Bool { true }
   override var canBecomeMain: Bool { false }
 
+  /// 用户在面板上按下鼠标：接下来可能拖窗口、拖边，顶边听窗口的（下次改高度时按那时的位置重新记）
+  override func sendEvent(_ event: NSEvent) {
+    if event.type == .leftMouseDown { anchoredTop = nil }
+    super.sendEvent(event)
+  }
+
+  /// 收起后自己定的顶边作废：收着时代码怎么摆都算数，下次出现时 placeForShow 重新记
+  override func orderOut(_ sender: Any?) {
+    anchoredTop = nil
+    super.orderOut(sender)
+  }
+
+  /// 帧变了：用户没动过、不是自己的动画，却和要的顶边 / 高度对不上 = 被别的东西改了，下一轮对回去（不在这一刻改：
+  /// 可能正在排版或 SwiftUI 出内容的半路）。弹簧该停稳的那一刻也查一次（animateOwnFrame 排的）：停在半路、之后帧不再变的，
+  /// 原来没人发现
+  @objc private func frameDidChange() {
+    if frameTarget != nil { scheduleLanding() }
+    guard !repairScheduled, !hasRepaired, isDisplaced else { return }
+    repairScheduled = true
+    RunLoop.main.perform {
+      MainActor.assumeIsolated { [weak self] in self?.repairFrame() }
+    }
+  }
+
+  private var isDisplaced: Bool {
+    guard isVisible, squeeze == nil, !isAnimatingFrame, !isDraggingHeight,
+      let top = anchoredTop, let height = requestedHeight
+    else { return false }
+    return abs(frame.maxY - top) > 0.5 || abs(frame.height - height) > 0.5
+  }
+
+  private func repairFrame() {
+    repairScheduled = false
+    guard !hasRepaired, isDisplaced, let top = anchoredTop, let height = requestedHeight else {
+      return
+    }
+    hasRepaired = true
+    Log.panel.notice(
+      "面板的帧被改了，对回去：顶边 \(Double(top)) 高 \(Double(height))，实际 \(String(describing: self.frame), privacy: .public)"
+    )
+    setContentHeight(height)
+  }
+
   /// macOS 27：**窗口自己排版的半路不能改它的帧**。orderFront、displayIfNeeded 都会让窗口排版，SwiftUI 在这一趟里当场
   /// 出内容，内容要的高度一变就会调 setContentHeight（⌘Y 大卡是 move）；这时改帧，排完系统又按排版前的尺寸把
   /// contentView 挪一遍（contentView 比窗口多出 / 少了一次改动量：内容上下被裁），玻璃底的约束还会把窗口改成一个
@@ -175,16 +256,36 @@ final class OverlayPanel: NSPanel {
     layoutDepth += 1
     super.layoutIfNeeded()
     layoutDepth -= 1
-    guard layoutDepth == 0, let change = frameChangeAfterLayout else { return }
-    frameChangeAfterLayout = nil
-    change()
+    if layoutDepth == 0, hostLayoutDepth == 0 { changeFrameAfterLayout() }
   }
 
-  /// 正在排版：把这次改帧记下（只留最后一次），返回 true，调用方直接返回
+  /// 正在排版：把这次改帧记下（只留最后一次），返回 true，调用方直接返回。
+  /// 另一条路是 **SwiftUI 宿主自己的 layout()**：窗口改了大小（弹簧的一拍、上一次改高度）、宿主排版时 SwiftUI 顺手出内容，
+  /// 把攒着的 onChange 当场发出来（启动器打字时高度的那个），这时改帧会让宿主重入排版——SwiftUI 报「NSHostingView is
+  /// being laid out reentrantly」、跳过这一趟，窗口被玻璃底的约束改成过时的高度、底边不动，顶边冲出屏幕盖住菜单栏
+  /// （2026-12-11 用户录屏 + 正式版日志里这条 fault 的调用栈对上；屏外复现过，顶边往上冲了 327 pt）。它不经过窗口的
+  /// layoutIfNeeded，排完没有地方接，下一轮再改：这一帧内容先换、窗口晚一帧跟上（内容贴顶，同 PanelRoot）
   private func deferredUntilLaidOut(_ change: @escaping () -> Void) -> Bool {
-    guard layoutDepth > 0 else { return false }
+    guard layoutDepth > 0 || hostLayoutDepth > 0 else { return false }
     frameChangeAfterLayout = change
+    // 下一轮总排一次：窗口排完当场做掉了的话，到时候什么都不剩
+    if !frameChangeScheduled {
+      frameChangeScheduled = true
+      RunLoop.main.perform {
+        MainActor.assumeIsolated { [weak self] in
+          self?.frameChangeScheduled = false
+          self?.changeFrameAfterLayout()
+        }
+      }
+    }
     return true
+  }
+
+  /// 排着的改帧做掉（窗口排完当场、或下一轮；先到的那个做，后到的什么都不剩）
+  private func changeFrameAfterLayout() {
+    guard let change = frameChangeAfterLayout else { return }
+    frameChangeAfterLayout = nil
+    change()
   }
 
   /// 面板开着期间盯着「自家哪个窗口是 key」「别的 App 被激活」：前者改记，后者清掉（点进文本编辑再回来粘贴要粘进
@@ -209,7 +310,20 @@ final class OverlayPanel: NSPanel {
   /// 别的 App 被激活（用户点了别的 App）：清掉——固定着的剪贴板面板开着、点进文本编辑再回来粘贴，要粘进文本编辑
   @objc private func anotherAppActivated(_ note: Notification) {
     let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-    if app?.bundleIdentifier != Bundle.main.bundleIdentifier { pasteTargetWindow = nil }
+    guard app?.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
+    if pasteTargetWindow != nil {
+      droppedPasteTarget = pasteTargetWindow
+      droppedBy = app?.processIdentifier
+    }
+    pasteTargetWindow = nil
+  }
+
+  /// 这一次呼出结束（hide / dismiss）：慢 App 抢键盘那件事不再管，清掉的粘贴目标也作废
+  private func endSession() {
+    launchSteal?.end()
+    launchSteal = nil
+    droppedPasteTarget = nil
+    droppedBy = nil
   }
 
   /// 面板收起：不再盯，记着的窗口也作废（下次呼出重新记）
@@ -255,6 +369,21 @@ final class OverlayPanel: NSPanel {
       if !keepsPlace { placeForShow() }
       animationBehavior = .none
       alphaValue = fades ? 0 : 1
+      // 收着时内容变了（翻译浮窗：收起时卡片标成「已中断」，再打开前换回等待）：露出来之前先排一遍，第一帧就是新的，
+      // 不是收着时画的那一份（2026-12-09 用户录屏：⌥T 一出来先闪红字「已中断」）
+      contentView?.layoutSubtreeIfNeeded()
+    }
+    // 新出现就是新的一次呼出；不拿键盘的（复制即译）没有键盘可丢
+    if appearing { endSession() }
+    if makingKey, let launchSteal {
+      launchSteal.summoned()  // 开着时再按快捷键拿回键盘：这一下也是自己的
+    } else if makingKey {
+      let steal = LaunchSteal()
+      steal.onReclaim = { [weak self] thief in
+        guard let self, self.pasteTargetWindow == nil, self.droppedBy == thief else { return }
+        self.pasteTargetWindow = self.droppedPasteTarget
+      }
+      launchSteal = steal
     }
     orderFrontRegardless()
     if makingKey {
@@ -271,7 +400,13 @@ final class OverlayPanel: NSPanel {
     }
     if autoHide == .clickOutside || !makingKey, mouseMonitors.isEmpty { installMouseMonitors() }
     if fades {
-      if squeezesIn() && !Style.reduceMotion { squeezeIn() } else { animateIn() }
+      if bottomSpanning && !Style.reduceMotion {
+        riseIn()
+      } else if squeezesIn() && !Style.reduceMotion {
+        squeezeIn()
+      } else {
+        animateIn()
+      }
     }
   }
 
@@ -292,7 +427,29 @@ final class OverlayPanel: NSPanel {
     let start = NSRect(
       x: end.midX - size.width / 2, y: end.maxY - size.height, width: size.width,
       height: size.height)
-    squeeze = (start, end, CACurrentMediaTime())
+    step(from: start, to: end, spring: Spring(duration: 0.42, bounce: 0.22))
+  }
+
+  /// 卡片样式（issue #88）从屏幕底边升起：窗口从几乎整块落在可见区底边下面（程序坞后面）的地方弹到原位，glide 弹簧，
+  /// 同时淡入。走挤压入场那一套逐帧挪窗口，只改位置、不改大小（窗口服务器不用重分配缓冲）。起点要留一截在屏内：
+  /// 程序坞在左右、副屏没有程序坞时可见区的底就是屏幕底边，整块在屏外的话视图不在任何显示器上，displayLink 不触发
+  /// （Apple 文档），窗口就停在屏外、看不见却当着 key（评审抓的）
+  private func riseIn() {
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = Style.fadeIn
+      context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+      animator().alphaValue = 1
+    }
+    let end = frame
+    let (duration, bounce) = Style.Motion.glide.parameters ?? (0, 0)
+    step(
+      from: end.offsetBy(dx: 0, dy: -end.height), to: end,
+      spring: Spring(duration: duration, bounce: bounce))
+  }
+
+  /// 从 start 逐帧弹到 end（挤压入场、升起）：跟着显示器刷新按弹簧算帧
+  private func step(from start: NSRect, to end: NSRect, spring: Spring) {
+    squeeze = (start, end, CACurrentMediaTime(), spring)
     setFrame(start, display: false)
     guard let link = contentView?.displayLink(target: self, selector: #selector(stepSqueeze))
     else { return endSqueeze() }
@@ -303,7 +460,7 @@ final class OverlayPanel: NSPanel {
 
   @objc private func stepSqueeze(_ link: CADisplayLink) {
     guard let squeeze else { return endSqueeze() }
-    let spring = Spring(duration: 0.42, bounce: 0.22)
+    let spring = squeeze.spring
     let time = CACurrentMediaTime() - squeeze.began
     guard time < spring.settlingDuration(target: 1.0, epsilon: 0.002) else { return endSqueeze() }
     let progress = spring.value(target: 1.0, time: time)
@@ -333,11 +490,13 @@ final class OverlayPanel: NSPanel {
       animator().alphaValue = 1
     }
     guard !Style.reduceMotion, let layer = host.layer else { return }
-    let drop = CASpringAnimation(perceptualDuration: 0.24, bounce: 0.12)
-    drop.keyPath = "transform.translation.y"
+    // settle 带一点回弹（0.12）
+    guard
+      let drop = Style.Motion.settle.caAnimation(
+        keyPath: "transform.translation.y", reduced: false, bounce: 0.12) as? CABasicAnimation
+    else { return }
     drop.fromValue = 6  // AppKit 图层 y 向上：正值 = 在上方
     drop.toValue = 0
-    drop.duration = drop.settlingDuration
     layer.add(drop, forKey: "enter")
   }
 
@@ -353,6 +512,7 @@ final class OverlayPanel: NSPanel {
     alphaValue = 1
     removeMouseMonitors()
     stopWatchingPasteTarget()
+    endSession()
     onHide?()
   }
 
@@ -373,12 +533,13 @@ final class OverlayPanel: NSPanel {
     saveFrameIfMoved()
     showGeneration += 1
     lastDismiss = CACurrentMediaTime()
-    if !Style.reduceMotion { fadeOutStandIn() }
+    if !Style.reduceMotion { fadeOutStandIn(sinks: bottomSpanning) }
     animationBehavior = .none
     orderOut(nil)
     alphaValue = 1
     removeMouseMonitors()
     stopWatchingPasteTarget()
+    endSession()
     onHide?()
     // onHide 可能已经把 key 还给了别的浮层（翻译浮窗 → 剪贴板面板：记着的就是它），系统也可能已经还了，不重复
     if let returnTo, NSApp.keyWindow !== returnTo { returnTo.makeKey() }
@@ -390,7 +551,8 @@ final class OverlayPanel: NSPanel {
   /// 窗口自己那层画面，不带毛玻璃对背后的压暗，淡出第一帧整块面板变成浅灰——屏上逐帧实测，深色背景上面板亮度
   /// 42 → 87，再用约 130 ms 淡掉，看着就是关闭时泛白闪一下（用户 2026-10-03 报，三块面板都是）。
   /// 替身的毛玻璃是活的，窗口透明度动画不丢压暗（实测亮度单调降到背景）
-  private func fadeOutStandIn() {
+  /// sinks：卡片样式（issue #88）关掉时替身同时往下沉（沉下去约四成高，时长是淡出的两倍）
+  private func fadeOutStandIn(sinks: Bool = false) {
     let images = Self.snapshots(of: host)
     guard !images.isEmpty else { return }
     let standIn = PanelStandIn(
@@ -413,9 +575,13 @@ final class OverlayPanel: NSPanel {
     background.addSubview(content)
     standIn.order(.above, relativeTo: windowNumber)
     NSAnimationContext.runAnimationGroup { context in
-      context.duration = Style.fadeOut
+      context.duration = sinks ? Style.fadeOut * 2 : Style.fadeOut
       context.timingFunction = CAMediaTimingFunction(name: .easeIn)
       standIn.animator().alphaValue = 0
+      if sinks {
+        standIn.animator().setFrameOrigin(
+          NSPoint(x: standIn.frame.minX, y: standIn.frame.minY - standIn.frame.height * 0.4))
+      }
     } completionHandler: {
       MainActor.assumeIsolated { standIn.orderOut(nil) }
     }
@@ -476,10 +642,12 @@ final class OverlayPanel: NSPanel {
       x: frame.minX + rect.minX, y: frame.maxY - rect.maxY, width: rect.width, height: rect.height)
   }
 
-  /// ⌘Y 大卡最大能多大：所在屏可见区的 90%
+  /// ⌘Y 大卡最大能多大：所在屏可见区的 90%；卡片样式（贴着屏幕底）是它上面那块，不盖住卡
   var cardLimit: NSSize {
     let visible = (screen ?? NSScreen.main)?.visibleFrame ?? .zero
-    return NSSize(width: visible.width * 0.9, height: visible.height * 0.9)
+    let height =
+      bottomSpanning ? max(visible.maxY - frame.maxY - 24, 160) : visible.height * 0.9
+    return NSSize(width: visible.width * 0.9, height: height)
   }
 
   /// 以这块面板为中心摆 size 大的卡片（⌘Y 大卡）：最大到 cardLimit，再整个挪进可见区
@@ -487,9 +655,11 @@ final class OverlayPanel: NSPanel {
     let visible = (screen ?? NSScreen.main)?.visibleFrame ?? .zero
     let width = min(size.width, cardLimit.width)
     let height = min(size.height, cardLimit.height)
+    // 卡片样式：摆在它上面那块的正中
+    let midY = bottomSpanning ? (frame.maxY + visible.maxY) / 2 : frame.midY
     return NSRect(
       x: min(max(frame.midX - width / 2, visible.minX), visible.maxX - width),
-      y: min(max(frame.midY - height / 2, visible.minY), visible.maxY - height), width: width,
+      y: min(max(midY - height / 2, visible.minY), visible.maxY - height), width: width,
       height: height)
   }
 
@@ -497,6 +667,7 @@ final class OverlayPanel: NSPanel {
   /// 窗口本身在长（毛玻璃由窗口服务器按真实大小画），不缩放内容图层；减弱动态效果时在 target 淡入
   func zoom(from source: NSRect, to target: NSRect) {
     showGeneration += 1
+    anchoredTop = nil  // 位置由这里定，不是被别人改了
     let grows = (!isVisible || alphaValue < 1) && !Style.reduceMotion
     animationBehavior = .none
     if !isVisible {
@@ -510,14 +681,8 @@ final class OverlayPanel: NSPanel {
       context.timingFunction = CAMediaTimingFunction(name: .easeOut)
       animator().alphaValue = 1
     }
-    NSAnimationContext.runAnimationGroup { context in
-      // island 曲线（0.42 s）的近似：窗口帧动画只能用贝塞尔
-      context.duration = grows ? 0.36 : 0
-      context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.95, 0.3, 1)
-      animator().setFrame(target, display: true)
-    } completionHandler: {
-      MainActor.assumeIsolated { self.invalidateShadow() }
-    }
+    // 长出来：岛长开那条弹簧（2026-12-09 设置焕新 B4 起窗口帧也走真弹簧，原来是 0.36 s 贝塞尔近似）
+    animateOwnFrame(target, with: grows ? Style.Curve.islandGrow : nil)
   }
 
   /// 缩回 source 并淡出（⌘Y / Esc 关掉放大预览）；减弱动态效果时原地淡出，没有 source（剪贴板面板已经不在）时系统淡出。
@@ -530,7 +695,7 @@ final class OverlayPanel: NSPanel {
     let generation = showGeneration
     removeMouseMonitors()
     NSAnimationContext.runAnimationGroup { context in
-      context.duration = Style.reduceMotion ? 0.2 : 0.24
+      context.duration = Style.reduceMotion ? Style.Beat.reduced : Style.Beat.unzoom
       context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
       animator().setFrame(source, display: true)
       animator().alphaValue = 0
@@ -544,20 +709,51 @@ final class OverlayPanel: NSPanel {
     }
   }
 
-  /// 换位置和大小（放大预览换了条目）；animated 走 0.24 s（settle 的近似），连按方向键时调用方传 false。
+  /// 换位置和大小（放大预览换了条目）；animated 走 settle，连按方向键时调用方传 false。
   /// 不动画也走零时长的 animator，理由同 setContentHeight
   func move(to target: NSRect, animated: Bool) {
     if deferredUntilLaidOut({ [weak self] in self?.move(to: target, animated: animated) }) {
       return
     }
-    guard target != frame else { return }
-    NSAnimationContext.runAnimationGroup { context in
-      context.duration = animated && isVisible && !Style.reduceMotion ? 0.24 : 0
-      context.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.9, 0.3, 1)
-      animator().setFrame(target, display: true)
-    } completionHandler: {
-      MainActor.assumeIsolated { self.invalidateShadow() }
+    // 弹簧还在走时眼下的帧是半路上的：和 target 一样也照改（同 setContentHeight；连按方向键在两条之间来回）
+    guard isAnimatingFrame || target != frame else { return }
+    anchoredTop = nil  // 位置由这里定，不是被别人改了
+    let animates = animated && isVisible && !Style.reduceMotion
+    animateOwnFrame(target, with: animates ? Style.Motion.settle.curve : nil)
+  }
+
+  /// 面板自己改帧都走这里：起弹簧时记下最晚什么时候停稳（frameAnimationEnd），到时候查一次帧对不对；零时长的当场到位、
+  /// 顶掉在走的那条，清零
+  private func animateOwnFrame(_ target: NSRect, with curve: Animation?) {
+    Self.cancelPreviousPerformRequests(
+      withTarget: self, selector: #selector(frameDidChange), object: nil)
+    frameAnimationEnd = 0
+    frameTarget = nil
+    if curve != nil {
+      frameAnimationEnd = CACurrentMediaTime() + Self.frameSettleTime
+      frameTarget = target
+      perform(#selector(frameDidChange), with: nil, afterDelay: Self.frameSettleTime)
+      scheduleLanding()  // 整段不到 1 pt 的弹簧一拍都不出，也要落
     }
+    animateFrame(target, with: curve) { self.invalidateShadow() }
+  }
+
+  /// 弹簧最后不到 1 pt 那截：窗口的边按整点往外取，往矮里收时停在多 1 pt 的地方，要等弹簧完全停稳（0.14 s 的约 0.5 s）
+  /// 才补上——收完停一下、又往上缩一点（2026-12-11 用户录屏，启动器删光字；屏外实测 142 → 56：174 ms 到 57，491 ms 才到 56）。
+  /// 帧停住 50 ms、离终点每条边都不到 1 pt，就当场落（零时长的顶掉弹簧）；往高里长取整正好先到，不受影响
+  private func scheduleLanding() {
+    Self.cancelPreviousPerformRequests(
+      withTarget: self, selector: #selector(landFrame), object: nil)
+    perform(#selector(landFrame), with: nil, afterDelay: 0.05)
+  }
+
+  @objc private func landFrame() {
+    guard isAnimatingFrame, let target = frameTarget else { return }
+    let gap = max(
+      abs(frame.minX - target.minX), abs(frame.maxX - target.maxX), abs(frame.minY - target.minY),
+      abs(frame.maxY - target.maxY))
+    guard gap > 0, gap <= 1 else { return }
+    animateOwnFrame(target, with: nil)
   }
 
   /// anchor、atTop 同 present（剪贴板面板、启动器的「面板位置」，placement 算）
@@ -633,12 +829,16 @@ final class OverlayPanel: NSPanel {
 
   override func resignKey() {
     super.resignKey()
+    guard isVisible else { return }
     // key 让给自己的 sheet（确认框等）、让给截图遮罩时不算失焦
-    if autoHide == .resignKey, isVisible, attachedSheet == nil, !isPinned(),
-      !Self.isSelectingRegion(in: NSApp.windows)
-    {
-      dismiss(byKeyboard: false)
+    let loseFocus = { [weak self] in
+      guard let self, self.autoHide == .resignKey, self.isVisible, !self.isKeyWindow,
+        self.attachedSheet == nil, !self.isPinned(), !Self.isSelectingRegion(in: NSApp.windows)
+      else { return }
+      self.dismiss(byKeyboard: false)
     }
+    // 拿键盘呼出的：先看是不是呼出前点开的慢 App 启动完抢走的（是就拿回来，不算失焦；50 ms 后才知道）
+    if let launchSteal { launchSteal.keyLost(by: self, otherwise: loseFocus) } else { loseFocus() }
   }
 
   /// 截图框选中（有看得见的遮罩）：遮罩当 key、点遮罩都不算失焦 / 点外。用户 2026-09-26：截图时本 App 开着的窗口
@@ -667,38 +867,53 @@ final class OverlayPanel: NSPanel {
     if deferredUntilLaidOut({ [weak self] in self?.setContentHeight(height, animated: animated) }) {
       return
     }
+    if requestedHeight != height { hasRepaired = false }
     requestedHeight = height
     guard !isDraggingHeight else { return }
     // 挤压入场还在弹：改它的终点（顶边不动），别另起一段帧动画和它抢
     if var running = squeeze {
-      running.end.origin.y = running.end.maxY - height
+      if !bottomSpanning { running.end.origin.y = running.end.maxY - height }
+      // 卡片样式升起的半路开对话框（设置 › 片段「新建片段…」）：顶边跟着变，记下来，升完别当成被别人改了
+      if bottomSpanning, isVisible { anchoredTop = running.end.minY + height }
       running.end.size.height = height
       squeeze = running
       return
     }
-    guard abs(frame.height - height) > 0.5 else { return }
+    let top = isVisible ? anchoredTop ?? frame.maxY : frame.maxY
+    // 弹簧还在走（isAnimatingFrame）：眼下的帧是半路上的，和这次要的一样也照改。刚往高里起步、第一拍还没到（帧还是原来的高）
+    // 时又要回原来的高度，按眼下的帧比就跳过了，弹簧接着走完、停在高的那头：只剩搜索框、下面一大块空白，内容要的高度
+    // 不再变、也没人对回来（2026-12-11 用户录屏：启动器打 z 马上删掉）
+    guard isAnimatingFrame || abs(frame.height - height) > 0.5 || abs(frame.maxY - top) > 0.5
+    else { return }
     var target = frame
-    target.origin.y = target.maxY - height
+    target.origin.y = top - height
     target.size.height = height
-    if let visible = screen?.visibleFrame, target.minY < visible.minY {
+    if bottomSpanning {
+      // 卡片样式：底边不动、往上长（#88 K2）；按所在屏重摆一遍，被别的东西挪过也对得回去
+      target.origin.y = frame.minY
+      if let visible = screen?.visibleFrame {
+        target = Self.frame(spanningBottomOf: visible, height: height)
+      }
+    } else if let visible = screen?.visibleFrame, target.minY < visible.minY {
       target.origin.y = min(visible.minY, visible.maxY - height)
     }
     // 程序挪的（变高出了屏幕往上挪）不算用户拖过：摆好的位置跟着改
-    if let placed, placed.topLeft == NSPoint(x: frame.minX, y: frame.maxY) {
+    if let placed, placed.topLeft == NSPoint(x: frame.minX, y: top) {
       self.placed = (NSPoint(x: target.minX, y: target.maxY), placed.width)
     }
+    if isVisible { anchoredTop = target.maxY }
     let animates =
       animated && isVisible && alphaValue == 1 && !isUserResizing && !Style.reduceMotion
-    NSAnimationContext.runAnimationGroup { context in
-      context.duration = animates ? (height > frame.height ? 0.18 : 0.14) : 0
-      context.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.9, 0.3, 1)
-      animator().setFrame(target, display: true)
-    } completionHandler: {
-      MainActor.assumeIsolated { self.invalidateShadow() }
-    }
+    // 连着打字时条数一直在变：弹簧中途换目标接着速度，不会每次顿一下（设置焕新 B4）
+    let curve = height > frame.height ? Style.Curve.panelTaller : Style.Curve.panelShorter
+    // 弹簧在走的这期间帧在变，不算被别人改了（启动器顶到屏幕最上面）
+    animateOwnFrame(target, with: animates ? curve : nil)
   }
 
   private func placeForShow() {
+    // 收起时还没走完的弹簧（setContentHeight / move 的 animateFrame，尾巴约 1 秒）会接着往窗口上写帧：1 秒内换个地方
+    // 再呼出，会被它拖回旧位置、旧高度（2026-12-09 合包后实测，「跟随鼠标」、主界面）
+    stopFrameAnimation()
     // 记着的宽度（W1）先摆上：下面几种摆法都按当前的宽度算
     if let widthKey, case let width = UserDefaults.standard.double(forKey: widthKey), width > 0 {
       let minWidth = max(minSize.width, contentMinSize.width)
@@ -714,9 +929,16 @@ final class OverlayPanel: NSPanel {
     let point = below.map { NSPoint(x: $0.midX, y: $0.midY) } ?? NSEvent.mouseLocation
     let screen = NSScreen.containing(point) ?? NSScreen.main
     guard let visible = screen?.visibleFrame else { return }
-    defer { placed = (NSPoint(x: frame.minX, y: frame.maxY), frame.width) }
+    defer {
+      placed = (NSPoint(x: frame.minX, y: frame.maxY), frame.width)
+      anchoredTop = frame.maxY
+      hasRepaired = false
+    }
     if let below {
       return setFrameOrigin(Self.frame(below: below, size: frame.size, in: visible).origin)
+    }
+    if bottomSpanning {
+      return setFrame(Self.frame(spanningBottomOf: visible, height: frame.height), display: false)
     }
     // 这一次指定的（锚点、屏幕上方）在前，记着的位置（frameName）其次，topAnchored 最后：剪贴板面板、启动器
     // 「面板位置」选上次位置时既 topAnchored 又有 frameName，要回到拖到的地方
@@ -736,6 +958,20 @@ final class OverlayPanel: NSPanel {
       return setFrameOrigin(Self.frame(atTopOf: visible, size: frame.size).origin)
     }
     setFrameOrigin(NSPoint(x: visible.midX - frame.width / 2, y: visible.midY - frame.height / 2))
+  }
+
+  /// 顶掉还在走的帧动画（零时长的 animator）。改高度的弹簧落到内容
+  /// 要的高度（顶边不动），不停在半路：内容要的高度没再变，onChange 不会再来，「被别人改了就对回去」也只认露着的时候，
+  /// 停在半路就一直错下去——启动器停一下删光字、面板往回缩的时候收起又马上呼出，只剩搜索框、下面却多出一大块空白；
+  /// 打第一个字长到一半时收起再呼出，结果被截掉下半截（2026-12-10 用户报）。别的（move / zoom）停在原地，摆的人会重摆
+  func stopFrameAnimation() {
+    var settled = frame
+    if isAnimatingFrame, let requestedHeight {
+      // 卡片样式（bottomSpanning）底边不动
+      if !bottomSpanning { settled.origin.y = settled.maxY - requestedHeight }
+      settled.size.height = requestedHeight
+    }
+    animateOwnFrame(settled, with: nil)
   }
 
   /// 用户拖过这块浮层（有记下的位置）：翻译浮窗「屏幕上方」时，输入翻译没拖过就放到上方、拖过就回到拖到的地方
@@ -800,6 +1036,16 @@ final class OverlayPanel: NSPanel {
     if bottom < visible.minY { bottom = min(visible.minY, visible.maxY - size.height) }
     return NSRect(
       x: visible.midX - size.width / 2, y: bottom, width: size.width, height: size.height)
+  }
+
+  /// 屏幕底部横跨（剪贴板的卡片样式，issue #88，纯函数配单测）：左右下各留 8 pt、宽是可见区宽减 16（在程序坞上面：
+  /// 可见区本来就不含程序坞）；比可见区还高时夹到可见区里
+  static func frame(spanningBottomOf visible: NSRect, height: CGFloat) -> NSRect {
+    let inset: CGFloat = 8
+    let height = min(height, visible.height - inset * 2)
+    return NSRect(
+      x: visible.minX + inset, y: visible.minY + inset, width: visible.width - inset * 2,
+      height: height)
   }
 
   /// 挂在菜单栏图标下面（主界面，纯函数配单测）：右边对着图标的右边，顶边在图标（菜单栏）下面 6 pt；
@@ -902,18 +1148,39 @@ final class PanelStandIn: NSPanel {
   }
 }
 
-/// 面板不是 key 时第一下点击也交给内容的宿主（同程序坞预览的 PreviewHost）
-private final class FirstMouseHost<Content: View>: NSHostingView<PanelRoot<Content>> {
-  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+/// 浮层的 SwiftUI 宿主：排版时告诉面板（hostLayoutDepth），SwiftUI 在这一趟里发的 onChange 要改帧就等排完
+/// （OverlayPanel.deferredUntilLaidOut）。firstMouse：面板不是 key 时第一下点击也交给内容（同程序坞预览的 PreviewHost）
+private final class PanelHost<Content: View>: NSHostingView<PanelRoot<Content>> {
+  var firstMouse = false
+
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+    firstMouse || super.acceptsFirstMouse(for: event)
+  }
+
+  override func layout() {
+    let panel = window as? OverlayPanel
+    panel?.hostLayoutDepth += 1
+    super.layout()
+    panel?.hostLayoutDepth -= 1
+  }
 }
 
 /// 浮层内容的根：描边 + 减弱动态效果时去掉全部 SF Symbol 动效（mac-whisker §7，一处管三个面板）
 private struct PanelRoot<Content: View>: View {
   let content: Content
+  /// 贴底（卡片样式：往上长，长出来的那块在上面，下面的卡不动）
+  let bottom: Bool
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+  /// 纵向铺满窗口、内容贴顶：比窗口高时多出的往下裁，比窗口矮时空在下面。改高度都是顶边不动、往下伸缩，内容当场换、
+  /// 窗口后跟上（弹簧零初速起步），宿主原来把内容上下居中：启动器打第一个字，搜索框先往上窜 18 pt、底栏露出半截再落回
+  /// （2026-12-10 用户录屏，屏上实录对上）；主界面从「端口 / IP」退回格子这种变矮，自然高度的内容先往下掉一截再升回来
+  /// （同日屏外实测 100 pt）。别的浮层的内容本来就铺满（Spacer / maxHeight .infinity），停稳时不变
   var body: some View {
-    content.ignoresSafeArea().overlay(PanelRim()).symbolEffectsRemoved(reduceMotion).appAccent()
+    content.ignoresSafeArea()
+      .frame(minHeight: 0, maxHeight: .infinity, alignment: bottom ? .bottom : .top)
+      .overlay(PanelRim())
+      .symbolEffectsRemoved(reduceMotion).appAccent()
   }
 }
 

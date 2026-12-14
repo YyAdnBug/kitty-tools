@@ -318,6 +318,18 @@ struct SettingsArchive: Codable, Equatable {
     kinds[Prefs.launcherCommandHotKeys] = .text
     // 触控板手势绑的命令编号是脚本的路径，九行长一点就过了 string 的 4096 字
     kinds[Prefs.trackpadGestureBindings] = .text
+    // 同一类：主界面放的命令和它的顺序、隐藏（格子编号是脚本的路径）、转文字的词表（几千字）、启动台隐藏的 App（一百多个
+    // 就超）。按 string 收时超长的整项丢掉：导入 / 从备份恢复清空本机的；同步的那几项本机不发、账本当成删了，把别的 Mac
+    // 上的也清空（第七轮体检 E2；启动台隐藏的 App 本来就不同步）。菜单栏收纳的名单同理（配置档里每套带完整名单，2026-12-10 评审）
+    for key in [
+      Prefs.homeCommands, Prefs.homeOrder, Prefs.homeHidden, Prefs.transcribeGlossary,
+      Prefs.launchpadHiddenApps, Prefs.menuBarTidySections, Prefs.menuBarTidyGroups,
+      Prefs.menuBarTidyConditions, Prefs.menuBarTidyProfiles,
+    ] {
+      kinds[key] = .text
+    }
+    // 鼠标按键绑的命令编号同上，可能是脚本的路径
+    kinds[Prefs.mouseButtonBindings] = .text
     // 启动台的布局是用户的数据，不按字符串的 4096 字上限走，也不「文件里没有就删本机的」：单独收（capture / sanitized /
     // apply 里那三处），和状态屏的状态列表一个待遇
     kinds[Prefs.launchpadLayout] = nil
@@ -579,6 +591,7 @@ struct SettingsArchive: Codable, Equatable {
 
   /// 丢掉不该进偏好的：不认识的键和动作、类型或范围不对的值、过不了录制框规则的快捷键（重复的组合留给靠前的动作）、
   /// id 不合规或重复、字段长得离谱的服务和搜索（整条不要，不截断：截了地址就不是原来那个地址）。译文字号、截图圆角夹进滑块的范围，
+  /// 日程提前几分钟夹到最近的一档，
   /// 状态屏的状态列表换成收拾过的（StatusPreset.sanitized）
   private func sanitized() -> SettingsArchive {
     var clean = self
@@ -597,6 +610,10 @@ struct SettingsArchive: Codable, Equatable {
         let range = TranslateCoordinator.fontScales
         kept[Prefs.translateFontScale] = .double(
           min(max(scale, range.lowerBound), range.upperBound))
+      }
+      // 日程提前几分钟只有几档：不在几档里的夹到最近的一档（不然设置里的选单是空的，第七轮体检 U3 评审）
+      if let lead = kept[Prefs.islandNextEventLead].flatMap(Kind.int.plist) as? Int {
+        kept[Prefs.islandNextEventLead] = .int(NextEvent.snappedLead(lead))
       }
       if let radius = kept[Prefs.screenshotCornerRadius].flatMap(Kind.double.plist) as? Double {
         let range = Prefs.screenshotCornerRadii

@@ -28,7 +28,7 @@ extension SelectionView {
     let fade = CABasicAnimation(keyPath: "opacity")
     fade.fromValue = 0
     fade.toValue = 1
-    fade.duration = 0.15
+    fade.duration = Style.Beat.shadeIn
     shade.add(fade, forKey: "enter")
     if showsHint { showHint(for: 3) }
   }
@@ -156,7 +156,7 @@ extension SelectionView {
         let sweep = CABasicAnimation(keyPath: "transform.translation.x")
         sweep.fromValue = 0
         sweep.toValue = distance
-        sweep.duration = 1.1
+        sweep.duration = Style.Beat.sweep
         sweep.repeatCount = .infinity
         sweep.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         translatingBand.add(sweep, forKey: "sweep")
@@ -184,7 +184,8 @@ extension SelectionView {
     updateCrosshair()
   }
 
-  /// 尺寸：选区（或悬停的窗口）旁边，见 sizeFieldOrigin；哪儿都放不下时放进里面、只读（不挡拖边和平移）。调整时可输入
+  /// 尺寸：选区（或悬停的窗口）旁边，见 sizeFieldOrigin；哪儿都放不下时放进里面、只读（不挡拖边和平移）。调整时可输入、
+  /// 能拖（sizeFieldMoved）
   private func updateSizeField(for measured: CGRect?) {
     let adjusting = adjusts && isAdjusting
     // 按 H 藏起工具栏时它也藏（issue #65）；框选、悬停时照常
@@ -198,7 +199,18 @@ extension SelectionView {
         locked: self.session.lockedRatio != nil)
     }
     show(adjusting)
-    var origin = sizeFieldOrigin(for: measured, size: sizeField.frame.size)
+    // 拖过（调整时才拖得动）：按拖到的地方，夹在屏内 10 pt（同拖过的工具栏）
+    if adjusting, let moved = sizeFieldMoved {
+      let origin = Self.draggedToolbar(
+        moved, size: sizeField.frame.size, selection: measured, in: bounds
+      ).origin
+      if sizeField.frame.origin != origin { sizeField.setFrameOrigin(origin) }
+      return
+    }
+    let obstacles = barFrames + (hintShowing ? [hint.frame] : [])
+    var origin = Self.sizeFieldOrigin(
+      size: sizeField.frame.size, selection: measured, in: bounds, avoiding: obstacles,
+      sidesFirst: translationCard != nil)
     if origin == nil {
       show(false)
       let size = sizeField.frame.size
@@ -209,26 +221,35 @@ extension SelectionView {
     if let origin, sizeField.frame.origin != origin { sizeField.setFrameOrigin(origin) }
   }
 
-  /// 尺寸胶囊放哪（左下角，取整到整点：选区给的是小数点，文字落在半像素上会糊）：先放选区外面——左上角外 8 pt →
-  /// 选区右侧、左侧外 8 pt（和上边对齐；比胶囊矮的选区竖直居中，免得碰到上下的栏）→ 左下角外 8 pt；外面都放不下才进选区，
-  /// 离左边、上边各 8 pt（选区四周都留得出 8 pt 才放：不盖角手柄和能拖的边）。2026-11-09 用户：上面被译文栏占着时它进了
-  /// 选区、挡住要截的字（原来选区里排在左右两侧前面）。出屏、挡到栏或顶部提示的不要；都不行时 nil
-  private func sizeFieldOrigin(for measured: CGRect, size: CGSize) -> CGPoint? {
-    let left = max(bounds.minX, min(measured.minX, bounds.maxX - size.width))
-    let side = min(measured.maxY - size.height, measured.midY - size.height / 2)
-    var candidates = [
-      CGPoint(x: left, y: measured.maxY + 8),
-      CGPoint(x: measured.maxX + 8, y: side), CGPoint(x: measured.minX - 8 - size.width, y: side),
-      CGPoint(x: left, y: measured.minY - 8 - size.height),
+  /// 尺寸胶囊放哪（左下角，取整到整点：选区给的是小数点，文字落在半像素上会糊）。一律贴着选区左边那条线：左上角外 8 pt →
+  /// 左下角外 8 pt → 选区里离左边、上边各 8 pt（选区四周都留得出 8 pt 才放：不盖角手柄和能拖的边）→ 选区左侧、右侧外
+  /// 8 pt（又高又窄、里面也放不下时才去：和上边对齐，比胶囊矮的选区竖直居中，夹在屏内）。2026-12-11 用户拍板「先下面再
+  /// 里面」：原来上面放不下就先去右侧，而且高的选区被竖直居中（min / max 写反了），贴着右边中间的拉手，看着像乱跑。
+  /// 挂着译文卡片时（sidesFirst）两侧排在选区里前面：2026-11-09 用户，上面被译文栏占着时它进了选区、挡住译文（同日拍板
+  /// 「贴上面的角放两侧」）。出屏、挡到 obstacles（栏、开着的菜单、顶部提示；左右留 6 pt，同样式托盘离栏）的不要；
+  /// 都不行时 nil。纯函数，配单测
+  static func sizeFieldOrigin(
+    size: CGSize, selection: CGRect, in bounds: CGRect, avoiding obstacles: [CGRect],
+    sidesFirst: Bool = false
+  ) -> CGPoint? {
+    let left = max(bounds.minX, min(selection.minX, bounds.maxX - size.width))
+    let top = max(selection.maxY - size.height, selection.midY - size.height / 2)
+    let side = max(bounds.minY, min(top, bounds.maxY - size.height))
+    let outside = [
+      CGPoint(x: left, y: selection.maxY + 8),
+      CGPoint(x: left, y: selection.minY - 8 - size.height),
     ]
-    if measured.width >= size.width + 16, measured.height >= size.height + 16 {
-      candidates.append(CGPoint(x: measured.minX + 8, y: measured.maxY - 8 - size.height))
-    }
-    let hintShowing = hintShowing
-    return candidates.lazy.map { CGPoint(x: $0.x.rounded(), y: $0.y.rounded()) }.first {
-      let frame = CGRect(origin: $0, size: size)
-      return bounds.contains(frame) && !self.isOverBars(frame)
-        && !(hintShowing && self.hint.frame.intersects(frame))
+    let sides = [
+      CGPoint(x: selection.minX - 8 - size.width, y: side), CGPoint(x: selection.maxX + 8, y: side),
+    ]
+    let inside =
+      selection.width >= size.width + 16 && selection.height >= size.height + 16
+      ? [CGPoint(x: selection.minX + 8, y: selection.maxY - 8 - size.height)] : []
+    let candidates = outside + (sidesFirst ? sides + inside : inside + sides)
+    return candidates.map { CGPoint(x: $0.x.rounded(), y: $0.y.rounded()) }.first { origin in
+      let frame = CGRect(origin: origin, size: size)
+      let padded = frame.insetBy(dx: -6, dy: 0)
+      return bounds.contains(frame) && !obstacles.contains { $0.intersects(padded) }
     }
   }
 
@@ -293,7 +314,7 @@ extension SelectionView {
       let fade = CABasicAnimation(keyPath: "fillColor")
       fade.fromValue = shade.presentation()?.fillColor ?? shade.fillColor
       fade.toValue = fill
-      fade.duration = 0.12
+      fade.duration = Style.Beat.quick
       shade.add(fade, forKey: "fill")
     }
     shade.fillColor = fill
@@ -628,7 +649,8 @@ extension SelectionView {
   private var magnifierMoment: Bool {
     guard let mouse, !isOverBars(mouse) else { return false }
     switch drag {
-    case .move?, .annotate?, .moveAnnotation?, .resizeAnnotation?, .moveToolbar?: return false
+    case .move?, .annotate?, .moveAnnotation?, .resizeAnnotation?, .moveToolbar?, .moveCard?:
+      return false
     case .pending?, .draw?, .resize?: return true
     case nil: return !isAdjusting || pickingColor
     }

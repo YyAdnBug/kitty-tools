@@ -182,6 +182,12 @@ struct LocalizationTests {
       let parsed = KeepAwakePlan.parse(typed, now: now, calendar: Calendar(identifier: .gregorian))
       #expect(parsed != .invalid && parsed != .empty, "保持唤醒的例子解析不了：\(example)")
     }
+    // 时区和日期（第七轮体检 N3）：速查表里的例子中英都要算得出来
+    let times = examples("时区和日期：直接输「东京时间」「伦敦 3pm 是北京几点」「今天 + 30 天」「12月25日 星期几」，↩ 粘贴结果")
+    #expect(times.count == 8)
+    for example in times {
+      #expect(TimeQuery.result(for: example) != nil, "时区和日期的例子算不出来：\(example)")
+    }
     let currency =
       examples("汇率换算；也可以直接输「100 美元 转 日元」（要联网取汇率）") + texts("launcher.currencyExample")
     #expect(currency.count == 4)
@@ -189,6 +195,26 @@ struct LocalizationTests {
       #expect(
         ExchangeRates.request(for: example) == .init(amount: 100, from: "USD", to: "JPY"),
         "汇率的例子算不出来：\(example)")
+    }
+  }
+
+  /// .english 先直接查 en.lproj 的表（2026-12-11：交给 Foundation 换 locale 的话一次约 5 ms，启动器第一次搜设置项卡 1.4 s），
+  /// 结果要和 Foundation 的一字不差：设置项的标题和搜索词、全局动作、插值的、带 % 的、还没有英文的都比一遍
+  @Test func englishLookupMatchesFoundation() {
+    func foundation(_ resource: LocalizedStringResource) -> String {
+      var copy = resource
+      copy.locale = Locale(identifier: "en")
+      return String(localized: copy)
+    }
+    let items = SettingsItem.allCases.enumerated().filter { $0.offset % 5 == 0 }.map(\.element.info)
+    var resources = items.map(\.title) + items.compactMap(\.keywords)
+    resources += HotKeyAction.allCases.map(\.titleResource)
+    resources += [
+      "添加「\("便签")」插件", "设置 › \("通用")", "\(3) 项", "100%", "还没有英文的一句话 zz",
+      LocalizedStringResource("launcher.kind.url", defaultValue: "网址"),
+    ]
+    for resource in resources {
+      #expect(resource.english == foundation(resource), "\(resource.key)")
     }
   }
 
@@ -531,6 +557,7 @@ struct LocalizationTests {
   static let notTranslated: [(file: String, texts: [String], words: Bool, why: String)] = [
     ("KittyTools/Launcher/Calculator.swift", [], true, "单位、进制的中文名：解析输入用，中英都认"),
     ("KittyTools/Launcher/ExchangeRates.swift", [], true, "货币的中文叫法、问法里去掉的字：解析输入用"),
+    ("KittyTools/Launcher/TimeQuery.swift", [], true, "城市的中文名、时间日期问法里去掉的字：解析输入用，中英都认"),
     ("KittyTools/Reminders/ReminderPhrase.swift", [], true, "提醒那一句话里的时间说法、关键词：解析输入用"),
     (
       "KittyTools/KeepAwake/KeepAwakePlan.swift", [], true,
@@ -567,7 +594,8 @@ struct LocalizationTests {
       [
         "脚本命令", "脚本写法", "钉图 贴图", "Capture 便签", "启动台 应用", "全部功能", "防息屏 防止睡眠", "便签 侧边",
         "延时 定时 倒计时", "暂停录屏 继续录屏", "便签 划词 选中 记成便签",
-        "字幕 转写 语音转文字 录音转文字 视频转文字",
+        "字幕 转写 语音转文字 录音转文字 视频转文字", "菜单栏 隐藏图标 收纳", "菜单栏 全部图标 收纳",
+        "菜单栏 面板 收纳", "菜单栏 配置档 收纳", "菜单栏 演示 隐私 收纳", "粘贴队列 下一条",
       ],
       false, "动作的英文别名后面另加的中文搜索词：只进搜索名"
     ),
@@ -613,8 +641,8 @@ struct LocalizationTests {
       "拖出用的临时目录名：启动时按名字清空，换了语言也得认得上次的"
     ),
     (
-      "KittyTools/Screenshot/VideoExport.swift", [" 压缩版", "压缩中"], false,
-      "录屏压缩版的后缀（按它认文件）、写到一半的隐藏临时文件名"
+      "KittyTools/Screenshot/VideoExport.swift", [" 压缩版", "压缩中", " 修剪版", "修剪中"], false,
+      "录屏压缩版、修剪版的后缀（压缩版按它认文件，修剪版同一个规矩）、写到一半的隐藏临时文件名"
     ),
     (
       "KittyTools/Settings/ScreenshotTab.swift", ["敏捷的棕色狐狸", "跳过了懒狗"], false,
@@ -631,10 +659,15 @@ struct LocalizationTests {
         "笔记", "记一条", "闹钟", "请勿触碰", "程序坞", "窗口预览", "右键菜单", "刘海", "灵动岛", "防息屏", "防止睡眠", "唤醒",
         "咖啡因", "合盖", "休眠", "平滑", "鼠标滚轮", "鼠标反向", "滚动方向", "快捷键列表",
         "app 快捷键", "改键", "手势", "多指", "转写", "字幕", "语音转文字", "录音转文字", "视频转文字",
+        "收纳", "隐藏图标",
       ], false,
       "启动器里认插件的词（pluginWords，中英都认）"
     ),
     ("KittyTools/Shell/Island+Notch.swift", ["系统灵动岛", "胶囊", "刘海"], false, "写进日志的屏幕类型"),
+    (
+      "KittyTools/App/AppDelegate+Translate.swift", ["按下到回调", "其中取词", "回调到露出", "共 %@ ms："],
+      false, "快捷键叫出翻译浮窗慢了写进日志的分段耗时（issue #81）"
+    ),
     (
       "KittyTools/SnippetExpand/SnippetExpander.swift",
       [

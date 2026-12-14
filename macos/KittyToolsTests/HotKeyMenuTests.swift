@@ -88,8 +88,8 @@ struct HotKeyMenuTests {
     try #require(CGPreflightPostEventAccess(), "要「辅助功能」授权才能发合成按键")
     let center = HotKeyCenter()
     let times = Times()
-    try #require(center.registerEscape { times.fired = .now }, "Esc 没注册上")
-    defer { center.unregisterEscape() }
+    let escape = try #require(center.registerEscape { times.fired = .now }, "Esc 没注册上")
+    defer { center.unregisterEscape(escape) }
     // 屏外、无边框、不激活本 App 的面板（同截图遮罩、剪贴板面板）：键盘短暂归它
     let panel = KeyPanel(
       contentRect: CGRect(x: -20000, y: -20000, width: 80, height: 40),

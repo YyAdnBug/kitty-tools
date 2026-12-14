@@ -47,16 +47,22 @@ enum ScreenCapture {
     /// （NoteDeckPanel）是一大块透明窗口，悬停列表里只算它里面的便签 / 标签列；它这时什么都没画（收着、正在收）给的是
     /// .zero——太小的（windowFrames 按 20 pt 筛）不进悬停列表，不是「整个窗口」
     var content: CGRect? = nil
+
+    /// 菜单的窗口（菜单栏、右键、⋯、弹出按钮的菜单）：AppKit 画菜单的窗口，类名带 Menu、在弹出菜单层级
+    var isMenu: Bool {
+      level == NSWindow.Level.popUpMenu.rawValue && className.contains("Menu")
+    }
   }
 
   /// 截下所有屏幕。调用前先确认有「屏幕录制」授权（Permissions），否则每块屏幕会各弹一个系统框。
-  /// 本 App 的窗口只留 keptOwnWindows 认下的，其余排除
-  static func freeze(cursor: Bool = false) async throws -> [Shot] {
+  /// 本 App 的窗口只留 keptOwnWindows 认下的，其余排除。menus：本 App 有菜单正开着（HotKeyCenter.openMenu），
+  /// 它的窗口留下；没开着时屏上的自家菜单是刚点完、正在淡出的那份，不留
+  static func freeze(cursor: Bool = false, menus: Bool = false) async throws -> [Shot] {
     let content = try await SCShareableContent.excludingDesktopWindows(
       false, onScreenWindowsOnly: true)
     let hidesIcons = UserDefaults.standard.bool(forKey: Prefs.captureHideDesktopIcons)
     let own = ownWindows()
-    let kept = keptOwnWindows(own)
+    let kept = keptOwnWindows(own, menus: menus)
     let known = Set(own.map(\.id))
     let listed = windowFrames(
       CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
@@ -224,12 +230,15 @@ enum ScreenCapture {
   /// （状态栏层级、类名带 StatusBar）。其余排除：刚 orderOut 的（不可见或全透明）、面板淡出中的替身（PanelStandIn）、状态栏层级及以上的
   /// 截图装饰（刘海岛、飞行卡片、常驻缩略图、长截图 / 录屏的边框、上一次的遮罩、菜单），以及按类名认的遮罩、长截图面板、
   /// 菜单、工具提示。录屏时菜单栏的停止项（NSStatusBarWindow）同菜单栏图标一样留在冻结帧里（它本来就在菜单栏上，
-  /// 不在悬停列表里：windowFrames 只收程序坞以下的层、弹出菜单和菜单栏那一条），可以接受。纯函数，配单测
-  static func keptOwnWindows(_ windows: [OwnWindow]) -> Set<CGWindowID> {
+  /// 不在悬停列表里：windowFrames 只收程序坞以下的层、弹出菜单和菜单栏那一条），可以接受。
+  /// menus：本 App 的菜单正开着（热键在菜单开着时按的，2026-12-11 用户：截不到弹出菜单）时菜单的窗口（isMenu）也留，
+  /// 能悬停、单击选中；没开着时的是正在淡出的那份，照旧排除。纯函数，配单测
+  static func keptOwnWindows(_ windows: [OwnWindow], menus: Bool = false) -> Set<CGWindowID> {
     let status = NSWindow.Level.statusBar.rawValue
     let chrome = ["SelectionOverlay", "ScrollCapturePanel", "PanelStandIn", "Menu", "ToolTip"]
     return Set(
       windows.filter { window in
+        if window.isMenu { return menus && window.isVisible && window.alpha > 0 }
         if window.level == status { return window.className.contains("StatusBar") }
         return window.isVisible && window.alpha > 0 && window.level < status
           && !chrome.contains { window.className.contains($0) }
@@ -241,15 +250,19 @@ enum ScreenCapture {
   /// 同钉图；边上的药丸是状态栏层级的普通 NSPanel，不列）、浮动便签 NoteFloatPanel（同样是内容）、设置窗（普通 NSWindow）和它的 SwiftUI sheet（引导、速查表，实测类名
   /// SheetPresentationWindow）、选文件夹 / 另存为（NSOpenPanel / NSSavePanel，不挂在窗口上），以及挂在这些窗口上的子窗口
   /// （确认框 _NSAlertPanel 的 sheet、弹出框 _NSPopoverWindow，一层套一层也跟着）。**不看可见不可见**：收起着的、开过又
-  /// 收起的开录后露出来照样录进去（第 0 批实测）。刘海岛、飞行卡片、常驻缩略图、截图遮罩、长截图面板、录制边框和停止项、
-  /// 菜单、工具提示永远不列：以后新加的装饰窗口默认不进画面。层级到状态栏及以上的一律不列（同名类也不行）。纯函数，配单测
+  /// 收起的开录后露出来照样录进去（第 0 批实测）。本 App 的菜单（isMenu：设置里的弹出菜单、右键菜单、菜单栏图标的菜单）
+  /// 同别的 App 的菜单一样录进去（2026-12-11 用户：录不到弹出菜单；原来永远不列）。刘海岛、飞行卡片、常驻缩略图、截图遮罩、
+  /// 长截图面板、录制边框和停止项、工具提示永远不列：以后新加的装饰窗口默认不进画面。除菜单外层级到状态栏及以上的一律不列
+  /// （同名类也不行）。纯函数，配单测
   static func recordedOwnWindows(_ windows: [OwnWindow]) -> Set<CGWindowID> {
     let status = NSWindow.Level.statusBar.rawValue
     let panels: Set = [
       "OverlayPanel", "PinPanel", "NoteDeckPanel", "NoteFloatPanel", "NSWindow",
       "SheetPresentationWindow", "NSOpenPanel", "NSSavePanel",
     ]
-    var ids = Set(windows.filter { panels.contains($0.className) && $0.level < status }.map(\.id))
+    var ids = Set(
+      windows.filter { (panels.contains($0.className) && $0.level < status) || $0.isMenu }.map(\.id)
+    )
     while true {
       let children = windows.filter { window in
         !ids.contains(window.id) && window.level < status

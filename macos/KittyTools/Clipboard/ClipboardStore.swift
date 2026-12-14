@@ -53,7 +53,11 @@ import Observation
   var canUndo: Bool { !undoStack.isEmpty }
   @ObservationIgnored let images: ImageStore
   @ObservationIgnored private let db: Database
-  @ObservationIgnored private var isRecognizing = false
+  /// 后台识字的子进程正在跑（截图历史补字看它，先让一轮：两边别同时各起一个，第七轮体检 N2 评审）
+  @ObservationIgnored private(set) var isRecognizing = false
+  /// 可能有置顶的条目（issue #88）：面板的 visibleItems 只在它为 true 时多扫一遍、把置顶的挪到最前，没人用置顶时不多花。
+  /// 读库、同步落下时按实际算，别处只会由 false 变 true（删掉最后一条置顶后仍是 true，只是多扫一遍）
+  @ObservationIgnored private(set) var mayHaveTopped = false
   /// 本次运行里识别失败的图片不再重试，下次启动再试
   @ObservationIgnored private var ocrFailed: Set<UUID> = []
   /// 搜索用的折叠文本缓存。改动条目内容（正文、备注、图片文字、来源）的地方都要清掉对应的键
@@ -62,10 +66,11 @@ import Observation
   /// 只给变了的重编，每次整个换成这次的）
   @ObservationIgnored private var syncEncoded: [String: (clip: SyncedClip, text: String?)] = [:]
 
-  /// keyword（片段展开，2026-11-22）排在最后：旧版本（0.10.x）的读写都写明列名、碰不到它，打开新库照常能用
+  /// keyword（片段展开，2026-11-22）、top_at（置顶，issue #88）排在最后：旧版本的读写都写明列名、碰不到它们，打开新库照常能用
   private static let columns = """
     id, kind, text, file_paths, image_width, image_height, image_bytes, image_sha256, ocr_text,
-    rich_type, source_name, source_bundle_id, copied_at, favorite, snippet, note, group_id, keyword
+    rich_type, source_name, source_bundle_id, copied_at, favorite, snippet, note, group_id, keyword,
+    top_at
     """
 
   init(db: Database, images: ImageStore) throws {
@@ -79,7 +84,7 @@ import Observation
         ocr_text TEXT, rich_type TEXT, rich_data BLOB, source_name TEXT, source_bundle_id TEXT,
         copied_at REAL NOT NULL, -- Date.timeIntervalSinceReferenceDate，读写无精度损失
         favorite INTEGER NOT NULL DEFAULT 0,
-        snippet INTEGER NOT NULL DEFAULT 0, note TEXT, group_id TEXT, keyword TEXT)
+        snippet INTEGER NOT NULL DEFAULT 0, note TEXT, group_id TEXT, keyword TEXT, top_at REAL)
       """)
     try db.execute("CREATE INDEX IF NOT EXISTS clips_copied_at ON clips(copied_at DESC)")
     try db.execute(
@@ -100,6 +105,12 @@ import Observation
     if !clipColumns.contains("keyword") {
       try db.execute("ALTER TABLE clips ADD COLUMN keyword TEXT")
     }
+    // 置顶（issue #88）：同 keyword 不升 user_version
+    if !clipColumns.contains("top_at") {
+      try db.execute("ALTER TABLE clips ADD COLUMN top_at REAL")
+    }
+    // 置顶的一定是收藏：退回旧版本时取消过收藏的，回来不留半截置顶
+    try db.execute("UPDATE clips SET top_at = NULL WHERE favorite = 0 AND top_at IS NOT NULL")
     let columns = try db.query("PRAGMA table_info(clip_groups)") { $0.text(1) }
     if !columns.contains("position") {
       try db.transaction {
@@ -130,6 +141,7 @@ import Observation
       row in
       Self.decode(row)
     }.compactMap { $0 }
+    mayHaveTopped = items.contains(where: \.isTopped)
   }
 
   /// 新采集到的内容入库（rich 是带格式文本的原始数据）。之后执行各项上限。
@@ -270,6 +282,7 @@ import Observation
       update(Set(old.keys)) { item in
         guard let was = old[item.id] else { return }
         item.favorite = was.favorite
+        item.toppedAt = was.toppedAt
         item.isSnippet = was.isSnippet
         // 期间收藏夹被删掉（没撤销）就留在默认收藏
         item.groupID = was.groupID.flatMap { groupIDs.contains($0) ? $0 : nil }
@@ -305,9 +318,12 @@ import Observation
       var item = items[index]
       change(&item)
       if item.text != items[index].text { item.richType = nil }
+      // 不变式：置顶的一定是收藏（⌘D 取消收藏 = 同时取消置顶）
+      if !item.favorite { item.toppedAt = nil }
       items[index] = item
       searchKeys[item.id] = nil
       changed.append(item)
+      if item.isTopped { mayHaveTopped = true }
     }
     guard !changed.isEmpty else { return }
     write { try db.transaction { for item in changed { try saveEdits(item) } } }
@@ -318,12 +334,30 @@ import Observation
     try db.execute(
       """
       UPDATE clips SET text = ?, favorite = ?, note = ?, snippet = ?, group_id = ?, keyword = ?,
-        rich_type = ?, rich_data = CASE WHEN ? IS NULL THEN NULL ELSE rich_data END WHERE id = ?
+        top_at = ?, rich_type = ?, rich_data = CASE WHEN ? IS NULL THEN NULL ELSE rich_data END
+        WHERE id = ?
       """,
       [
         item.text, item.favorite, item.note, item.isSnippet, item.groupID?.uuidString, item.keyword,
-        item.richType?.rawValue, item.richType?.rawValue, item.id.uuidString,
+        item.toppedAt?.timeIntervalSinceReferenceDate, item.richType?.rawValue,
+        item.richType?.rawValue, item.id.uuidString,
       ])
+  }
+
+  /// 置顶 / 取消置顶（issue #88）：全部已置顶 → 全部取消（仍是收藏、回到按时间的位置），否则全部置顶、顺手收藏。
+  /// 一批置顶的同一个时刻（列表里同一刻的按复制时间排）。返回是不是置顶了
+  @discardableResult
+  func toggleTop(_ ids: Set<UUID>, now: Date = .now) -> Bool {
+    let top = !items.filter { ids.contains($0.id) }.allSatisfy(\.isTopped)
+    update(ids) { item in
+      if top {
+        item.favorite = true
+        if item.toppedAt == nil { item.toppedAt = now }
+      } else {
+        item.toppedAt = nil
+      }
+    }
+    return top
   }
 
   /// 全部已收藏 → 全部取消（同时移出收藏夹，备注不动），否则全部收藏。返回取消后超期的条数（见 changeRetention）
@@ -711,7 +745,7 @@ import Observation
       item.image?.width, item.image?.height, item.image?.byteCount, item.image?.sha256,
       item.ocrText, item.richType?.rawValue, item.sourceName, item.sourceBundleID,
       item.copiedAt.timeIntervalSinceReferenceDate, item.favorite, item.isSnippet, item.note,
-      item.groupID?.uuidString, item.keyword,
+      item.groupID?.uuidString, item.keyword, item.toppedAt?.timeIntervalSinceReferenceDate,
     ]
   }
 
@@ -741,6 +775,9 @@ import Observation
     item.note = row.text(15)
     item.groupID = row.text(16).flatMap(UUID.init(uuidString:))
     item.keyword = row.text(17)
+    if item.favorite {
+      item.toppedAt = row.double(18).map(Date.init(timeIntervalSinceReferenceDate:))
+    }
     return item
   }
 }
@@ -981,6 +1018,7 @@ extension ClipboardStore: SyncSource {
         guard let index, var item = slots[index] else { continue }
         if ledger.erased[id.uuidString] == nil { unretained[id] = item }
         item.favorite = false
+        item.toppedAt = nil
         item.isSnippet = false
         item.groupID = nil
         slots[index] = item
@@ -1002,6 +1040,7 @@ extension ClipboardStore: SyncSource {
       item.keyword = synced.keyword
       item.groupID = resolved(synced.group.flatMap(UUID.init(uuidString:)))
       item.favorite = synced.favorite || item.groupID != nil
+      if !item.favorite { item.toppedAt = nil }
       // 正文一样的格子里还在的、不是这一条的第一个（格子里的正文不会变：改了正文的都换到了新的格子）
       let same = textSlots[synced.text]?.first { slots[$0] != nil && slots[$0]?.id != id }
       if let same, let other = take(same) {
@@ -1013,11 +1052,14 @@ extension ClipboardStore: SyncSource {
         keeper.keyword = keeper.keyword ?? loser.keyword
         keeper.groupID = keeper.groupID ?? loser.groupID
         keeper.favorite = keeper.favorite || keeper.groupID != nil
+        keeper.toppedAt = keeper.toppedAt ?? loser.toppedAt
         keeper.copiedAt = max(keeper.copiedAt, loser.copiedAt)
         removedItems.insert(loser.id)
         touched[loser.id] = nil
         item = keeper
       }
+      // 置顶只在这台 Mac（不同步）：对面取消了收藏，这里跟着取消置顶（不变式：置顶的一定是收藏）
+      if !item.favorite { item.toppedAt = nil }
       slotOf[item.id] = slots.count
       if item.kind == .text, let text = item.text {
         textSlots[text, default: []].append(slots.count)
@@ -1048,15 +1090,17 @@ extension ClipboardStore: SyncSource {
         }
         for id in removedItems { try db.execute("DELETE FROM clips WHERE id = ?", [id.uuidString]) }
         for item in touched.values where !removedItems.contains(item.id) {
+          let values = Self.encode(item)
+          let placeholders = Array(repeating: "?", count: values.count).joined(separator: ", ")
           try db.execute(
             """
-            INSERT INTO clips(\(Self.columns)) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO clips(\(Self.columns)) VALUES (\(placeholders))
             ON CONFLICT(id) DO UPDATE SET text = excluded.text, favorite = excluded.favorite,
               snippet = excluded.snippet, note = excluded.note, group_id = excluded.group_id,
-              keyword = excluded.keyword,
+              keyword = excluded.keyword, top_at = excluded.top_at,
               copied_at = excluded.copied_at, rich_type = excluded.rich_type,
               rich_data = CASE WHEN excluded.rich_type IS NULL THEN NULL ELSE rich_data END
-            """, Self.encode(item))
+            """, values)
         }
         try SyncLedger.save(ledger, kind: .clips, library: library, in: db)
       }
@@ -1066,6 +1110,7 @@ extension ClipboardStore: SyncSource {
     }
     groups = newGroups
     items = newItems
+    mayHaveTopped = items.contains(where: \.isTopped)
     for id in Set(touched.keys).union(removedItems) { searchKeys[id] = nil }
     return .saved
   }

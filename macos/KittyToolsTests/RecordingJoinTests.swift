@@ -138,6 +138,39 @@ struct RecordingJoinTests {
     #expect(defaults.object(forKey: Prefs.screenRecordingParts) == nil)
   }
 
+  /// 暂停过的录屏闪退了、其中一段打不开（第七轮体检 E12）：照正常停止——能播的拼成一个，打不开的那段也挪进保存目录、
+  /// 岛上标出来（原来一直留在数据目录里也不说），空的那段删掉；都做完才删记录
+  @Test func recoverMovesUnplayablePart() async throws {
+    let folder = try Self.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let saved = folder.appending(path: "saved")
+    try FileManager.default.createDirectory(at: saved, withIntermediateDirectories: true)
+    let suite = "kitty-test-recover-broken-part-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let broken = folder.appending(path: "录屏 \(UUID()).mp4")
+    try Data("not a movie".utf8).write(to: broken)
+    let empty = folder.appending(path: "录屏 \(UUID()).mp4")
+    try Data().write(to: empty)
+    let parts = [
+      try await Self.segment(in: folder, seconds: 0.6, videoUntil: 0.6, color: (220, 30, 30)),
+      broken,
+      try await Self.segment(in: folder, seconds: 0.6, videoUntil: 0.3, color: (30, 30, 220)),
+      empty,
+    ]
+    defaults.set(parts[0].path, forKey: Prefs.screenRecordingInProgress)
+    defaults.set(parts.map(\.path), forKey: Prefs.screenRecordingParts)
+    let found = try #require(await ScreenRecorder.recover(into: saved, defaults: defaults))
+    #expect(found.title == "上次录屏没有正常结束，分成了 2 段保存")
+    #expect("\(found.tone)" == "warning")
+    let files = try FileManager.default.contentsOfDirectory(atPath: saved.path)
+    #expect(files.count == 2)
+    #expect(found.detail.components(separatedBy: " · ").filter { $0.hasSuffix("（打不开）") }.count == 1)
+    #expect(!parts.contains { FileManager.default.fileExists(atPath: $0.path) })
+    #expect(defaults.string(forKey: Prefs.screenRecordingInProgress) == nil)
+    #expect(defaults.object(forKey: Prefs.screenRecordingParts) == nil)
+  }
+
   /// 拼不成、各段分开存时结果岛说一声（正常停也是警告）
   @Test func summaryMentionsPieces() throws {
     var result = ScreenRecorder.Result(

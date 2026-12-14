@@ -34,6 +34,11 @@ struct PinTextTests {
     return context.makeImage()!
   }()
 
+  /// 系统的实况文本认不认得出样图（只交回布尔值：识别结果不是 Sendable）
+  static func liveTextReads() async -> Bool {
+    (try? await LiveText.analysis(of: image)?.transcript.isEmpty == false) ?? false
+  }
+
   private func key(
     _ view: NSView, _ code: Int, _ characters: String, flags: NSEvent.ModifierFlags = []
   ) {
@@ -56,11 +61,14 @@ struct PinTextTests {
     try menu(view).items.filter { !$0.isSeparatorItem }.map(\.title)
   }
 
-  /// 用户在 Dev 版里自己关过「钉图上的字可以直接选」（持久域盖过注册的默认值）时不跑
+  /// 用户在 Dev 版里自己关过「钉图上的字可以直接选」（持久域盖过注册的默认值）时不跑。
+  /// 系统的实况文本服务坏了（2026-12-06 本机：磁盘满时系统清掉了它的模型，之后对任何图都几十毫秒返回空）时也测不了：
+  /// 先问一次样图，认不出就跳过（第七轮体检 H1；拷贝图中文字那边这时退回 Vision，见 E7）
   @Test(
     .enabled(
       if: ImageAnalyzer.isSupported
-        && UserDefaults.standard.object(forKey: Prefs.pinSelectsText) as? Bool != false))
+        && UserDefaults.standard.object(forKey: Prefs.pinSelectsText) as? Bool != false),
+    .enabled("系统实况文本认得出样图") { await PinTextTests.liveTextReads() })
   func selectCopyAndClear() async throws {
     // 测试宿主不走 AppDelegate 的启动，「钉图上的字可以直接选」的默认值要自己注册（只写注册域，不落盘）
     Prefs.registerDefaults()
@@ -89,7 +97,8 @@ struct PinTextTests {
     let selected = try #require(panel.selectedText)
     #expect(selected.contains("Copy this line"))
     // 选中了字：⌘C 那项是拷贝字，整张图那项改叫「拷贝图像」；翻译、查询的标题带着选中的字的开头（12 个字 + …）
-    let excerpt = String(selected.split(whereSeparator: \.isNewline).joined(separator: " ").prefix(12)) + "…"
+    let excerpt =
+      String(selected.split(whereSeparator: \.isNewline).joined(separator: " ").prefix(12)) + "…"
     let translates = Feature.translate.isOn  // 跟本机的功能开关、启动器的搜索引擎
     let engine = Feature.launcher.isOn ? WebSearch.primary() : nil
     let titles = try menuTitles(view)

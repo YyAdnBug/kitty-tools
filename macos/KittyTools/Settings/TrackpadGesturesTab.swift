@@ -10,6 +10,8 @@
 // 设了动作却没有辅助功能授权时组里一行橙字 +「去授权」，授权有、钉指针的拦截却建不起来时另一句橙字。每步距离、触感、细调一年改一次，
 // 收进页底「高级…」（按这三样分组、每组四条边各一行，那条边关着时变灰），加切换 App 一排几个（不是切换 App 的边变灰）。
 // 最后「关于这个插件」。行为在 TrackpadGestures/。
+// 页头下面钉着一块演示舞台（2026-12-09，TrackpadGesturesDemo）：打开这一页先演一轮，停在哪一行演哪一行，改了一行的动作演一遍；
+// 每一行的选单带一句读屏提示，说这个手势怎么做。
 
 import SwiftUI
 
@@ -50,6 +52,8 @@ struct TrackpadGesturesTab: View {
   @State private var system = TrackpadSystemConflicts()
   /// 设置窗重新当 key 时 +1：授权、拦截建没建起来跟着重查
   @State private var checks = 0
+  /// 舞台演哪一行
+  @State private var demo = GestureDemoFocus()
 
   init(
     library: ScriptLibrary? = nil, gestures: TrackpadGestures? = nil, fixed: Fixed? = nil,
@@ -69,9 +73,22 @@ struct TrackpadGesturesTab: View {
   static let tapToClickHint: LocalizedStringResource = "开着「轻点来点按」，点在最边上才认得出"
 
   var body: some View {
+    VStack(spacing: 0) {
+      TrackpadGesturesDemo()
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+        .gatedPreview(by: .trackpadGestures)
+      form
+    }
+    .environment(demo)
+    .onAppear { demo.play(GestureDemoScene.tour) }
+    .advancedSheet(.trackpadGestures, inline: drawsAdvanced) { advanced }
+  }
+
+  private var form: some View {
     let bindings = TrackpadGestureBindings(text: text)
     let commands = commands
-    Form {
+    return Form {
       if let status = fixed.map(\.status) ?? liveStatus {
         Section {
           LabeledContent {
@@ -112,7 +129,6 @@ struct TrackpadGesturesTab: View {
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
-    .advancedSheet(.trackpadGestures, inline: drawsAdvanced) { advanced }
     .onAppear {
       system = .current()
       if scriptsOn, library?.isLoaded == false { library?.refresh() }
@@ -147,6 +163,7 @@ struct TrackpadGesturesTab: View {
       case .top: topEdge = value.rawValue
       case .bottom: bottomEdge = value.rawValue
       }
+      demo.changed(.edge(edge))
     }
   }
 
@@ -160,6 +177,8 @@ struct TrackpadGesturesTab: View {
         } label: {
           Text(plain: edge.title)
         }
+        .accessibilityHint(Text(GestureDemoScene.edge(edge).hint))
+        .demoHover(GestureDemoScene.edge(edge))
       }
       // 都关着时不去查授权
       if anyOn {
@@ -242,8 +261,16 @@ struct TrackpadGesturesTab: View {
 
   /// 能选的启动器命令：启动器开着时，此刻能做事的那些（同命令的快捷键注册的）
   private var commands: [LauncherCommandsSection.Row] {
+    Self.runnableCommands(
+      launcherOn: launcherOn, scripts: scriptsOn ? library?.scripts ?? [] : [],
+      aliasesText: aliasesText, offText: offText)
+  }
+
+  /// 弹出菜单里列的启动器命令：启动器开着时，此刻能做事的（快捷键页「鼠标按键」那一节也用）
+  static func runnableCommands(
+    launcherOn: Bool, scripts: [ScriptCommand], aliasesText: String, offText: String
+  ) -> [LauncherCommandsSection.Row] {
     guard launcherOn else { return [] }
-    let scripts = scriptsOn ? library?.scripts ?? [] : []
     let settings = LauncherCommands.Settings(aliasesText: aliasesText, offText: offText)
     let features = Feature.enabled
     return LauncherCommandsSection.rows(scripts: scripts).filter {
@@ -327,13 +354,15 @@ struct TrackpadGesturesTab: View {
       }
       if target != nil { appMenu(gesture, app: app) }
       Picker(selection: binding(gesture, bindings)) {
-        options(target, commands)
+        TargetMenuItems(current: target, commands: commands)
       } label: {
         Text(plain: gesture.title)
       }
       .labelsHidden()
       .fixedSize()
+      .accessibilityHint(Text(GestureDemoScene.gesture(gesture).hint))
     }
+    .demoHover(GestureDemoScene.gesture(gesture))
   }
 
   /// 在哪个 App 里做（他的 AppScope）：图标是限定的那个 App，没限定是一个空的 App 轮廓
@@ -388,43 +417,6 @@ struct TrackpadGesturesTab: View {
     text = fresh.text
   }
 
-  /// 菜单里的项：没有设、（绑着的现在用不了时）它自己、快捷键页那几节、启动器命令
-  @ViewBuilder
-  private func options(
-    _ current: TrackpadGestureTarget?, _ commands: [LauncherCommandsSection.Row]
-  ) -> some View {
-    let sections = HotKeyAction.sections
-    Text("没有设").tag(TrackpadGestureTarget?.none)
-    if let current, !Self.offers(current, sections: sections, commands: commands) {
-      Text("\(Self.name(of: current))（现在用不了）").tag(Optional(current))
-    }
-    ForEach(sections, id: \.key) { section in
-      Section(section.title) {
-        ForEach(section.actions, id: \.self) { action in
-          Text(action.rowTitle).tag(Optional(TrackpadGestureTarget.action(action)))
-        }
-      }
-    }
-    Section("系统") {
-      Text("发送快捷键").tag(Optional(TrackpadGestureTarget.keys(nil)))
-      ForEach(TrackpadSystemAction.allCases, id: \.self) { action in
-        Text(plain: action.title).tag(Optional(TrackpadGestureTarget.system(action)))
-      }
-    }
-    ForEach(LauncherCommandsSection.Row.Group.allCases, id: \.self) { group in
-      let rows = commands.filter { $0.group == group }
-      if !rows.isEmpty {
-        Section {
-          ForEach(rows) { row in
-            Text(row.title).tag(Optional(TrackpadGestureTarget.command(row.id)))
-          }
-        } header: {
-          Text(plain: group.title)
-        }
-      }
-    }
-  }
-
   static func offers(
     _ target: TrackpadGestureTarget, sections: [HotKeyAction.Section],
     commands: [LauncherCommandsSection.Row]
@@ -458,6 +450,52 @@ struct TrackpadGesturesTab: View {
       if target == .keys(nil), case .keys = fresh[gesture] { return }
       fresh[gesture] = target
       text = fresh.text
+      demo.changed(.gesture(gesture))
+    }
+  }
+}
+
+/// 「做什么」弹出菜单里的项：没有设、（绑着的现在用不了时）它自己、快捷键页那几节、「系统」（system 为 false 时不列：
+/// 快捷键页的鼠标按键只做动作和命令，issue #92）、启动器命令。放在 Picker 里，项的 tag 是 TrackpadGestureTarget?
+struct TargetMenuItems: View {
+  let current: TrackpadGestureTarget?
+  let commands: [LauncherCommandsSection.Row]
+  var system = true
+  /// 第一项的名字
+  var none: LocalizedStringResource = "没有设"
+
+  var body: some View {
+    let sections = HotKeyAction.sections
+    Text(plain: none).tag(TrackpadGestureTarget?.none)
+    if let current, !TrackpadGesturesTab.offers(current, sections: sections, commands: commands) {
+      Text("\(TrackpadGesturesTab.name(of: current))（现在用不了）").tag(Optional(current))
+    }
+    ForEach(sections, id: \.key) { section in
+      Section(section.title) {
+        ForEach(section.actions, id: \.self) { action in
+          Text(action.rowTitle).tag(Optional(TrackpadGestureTarget.action(action)))
+        }
+      }
+    }
+    if system {
+      Section("系统") {
+        Text("发送快捷键").tag(Optional(TrackpadGestureTarget.keys(nil)))
+        ForEach(TrackpadSystemAction.allCases, id: \.self) { action in
+          Text(plain: action.title).tag(Optional(TrackpadGestureTarget.system(action)))
+        }
+      }
+    }
+    ForEach(LauncherCommandsSection.Row.Group.allCases, id: \.self) { group in
+      let rows = commands.filter { $0.group == group }
+      if !rows.isEmpty {
+        Section {
+          ForEach(rows) { row in
+            Text(row.title).tag(Optional(TrackpadGestureTarget.command(row.id)))
+          }
+        } header: {
+          Text(plain: group.title)
+        }
+      }
     }
   }
 }

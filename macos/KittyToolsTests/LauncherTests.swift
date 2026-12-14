@@ -3,9 +3,26 @@
 
 import AppKit
 import Carbon.HIToolbox
+import SwiftUI
 import Testing
 
 @testable import KittyTools
+
+/// 把事件变成 `NSApp.currentEvent`：投进队列再取出来。取到的不一定是刚投的那个——系统自己的事件会插队，取事件时
+/// 顺带跑起来的别的测试转 run loop 也可能先把它取走——所以取到自己投的为止（别人的照常派发），被取走了就再投。
+/// 取出来的是另一个 NSEvent 对象，认不认得出是自己的由调用方说。别的测试（PinLayoutTests）也用
+func makeCurrent(_ event: NSEvent, isMine: (NSEvent) -> Bool) throws {
+  for _ in 0..<20 {
+    NSApp.postEvent(event, atStart: true)
+    while let next = NSApp.nextEvent(
+      matching: .any, until: .distantPast, inMode: .default, dequeue: true)
+    {
+      if isMine(next) { return }
+      NSApp.sendEvent(next)
+    }
+  }
+  throw CocoaError(.featureUnsupported, userInfo: [NSDebugDescriptionErrorKey: "投的事件一直没取到"])
+}
 
 struct LauncherTests {
   private func app(_ title: String, chinese: String? = nil) -> LauncherItem {
@@ -14,22 +31,6 @@ struct LauncherTests {
       kind: .app, target: "/Applications/\(title).app", title: chinese ?? title, subtitle: "应用程序",
       names: [chinese, title, pinyin?.full].compactMap { $0.map(LauncherMatch.fold) },
       initials: [LauncherMatch.initials(title), pinyin?.initials].compactMap { $0 })
-  }
-
-  /// 把事件变成 `NSApp.currentEvent`：投进队列再取出来。取到的不一定是刚投的那个——系统自己的事件会插队，取事件时
-  /// 顺带跑起来的别的测试转 run loop 也可能先把它取走——所以取到自己投的为止（别人的照常派发），被取走了就再投。
-  /// 取出来的是另一个 NSEvent 对象，认不认得出是自己的由调用方说
-  private func makeCurrent(_ event: NSEvent, isMine: (NSEvent) -> Bool) throws {
-    for _ in 0..<20 {
-      NSApp.postEvent(event, atStart: true)
-      while let next = NSApp.nextEvent(
-        matching: .any, until: .distantPast, inMode: .default, dequeue: true)
-      {
-        if isMine(next) { return }
-        NSApp.sendEvent(next)
-      }
-    }
-    throw CocoaError(.featureUnsupported, userInfo: [NSDebugDescriptionErrorKey: "投的事件一直没取到"])
   }
 
   @Test func pinyinAndInitials() throws {
@@ -929,20 +930,18 @@ struct LauncherLanguageTests {
     #expect(Calculator.result(for: "1 mu to m2")?.payload == "666.6667 m²")
   }
 
-  /// 连着打字时面板高度直接到位（P4）：这一下离上一下、离现在都不到 typingGap 才算连着打；停了一会儿再打的第一个字、
-  /// 停下来以后后到的结果照常动画
-  @Test func typingBurstSkipsHeightAnimation() throws {
+  /// 刚打过字时面板高度直接到位（P4；2026-12-11 起第一个字、慢慢打的每个字也一样，同剪贴板面板）：离上一个字不到
+  /// typingGap 才算，停下来以后后到的结果照常动画
+  @Test func typingSkipsHeightAnimation() throws {
     let gap = LauncherModel.typingGap
-    #expect(!LauncherModel.isTyping((last: 100, previous: 0), now: 100))
-    #expect(LauncherModel.isTyping((last: 100, previous: 100 - gap / 2), now: 100.01))
-    #expect(!LauncherModel.isTyping((last: 100, previous: 100 - gap / 2), now: 100 + gap))
-    #expect(!LauncherModel.isTyping((last: 100, previous: 100 - gap * 2), now: 100.01))
+    #expect(LauncherModel.isTyping(100, now: 100))
+    #expect(LauncherModel.isTyping(100, now: 100 + gap / 2))
+    #expect(!LauncherModel.isTyping(100, now: 100 + gap))
+    #expect(!LauncherModel.isTyping(0, now: 100))
     let model = LauncherModel(usage: try LauncherUsage(db: Database(path: ":memory:")), apps: [])
     #expect(!model.isTyping)
     model.query = "s"
-    #expect(!model.isTyping)  // 第一个字
-    model.query = "sa"
-    #expect(model.isTyping)
+    #expect(model.isTyping)  // 第一个字
   }
 
   /// 单位换算、进制先看有没有数字 / 进制的字，没有就不跑正则（P4）：全角的、大写的照样认，没写的照旧不算
@@ -1005,5 +1004,56 @@ struct LauncherLanguageTests {
     // 菜单栏「新建提醒」在英文界面预填「remind 」：提醒的解析认它
     #expect(ReminderPhrase.query("remind 10 min stretch") == "10 min stretch")
     #expect(ReminderPhrase.isKeyword("remind"))
+  }
+}
+
+/// 启动器打第一个字（用户 2026-12-10 录屏：搜索框先往上窜 18 pt、底栏露出半截再落回）：拿真的启动器面板屏外摆出来（同
+/// AppDelegate 的接法），逐拍量搜索框离窗口顶边多远——一路不动。2026-12-11 起打字带来的高度变化连第一个字也直接到位
+/// （用户说 0.11.0 打字卡），面板一下子长到新高度、中间没有弹簧的半路帧
+@MainActor
+struct LauncherFirstKeyTests {
+  @Test func searchFieldStaysPutWhileThePanelGrows() throws {
+    let suite = "kitty-test-launcher-grow-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: suite))
+    defer { prefs.removePersistentDomain(forName: suite) }
+    let apps = ["Calculator", "Calendar", "Chess", "Contacts", "Clock"].map {
+      AppCatalog.item(path: "/System/Applications/\($0).app", languages: ["en"])
+    }
+    let model = LauncherModel(usage: try LauncherUsage(db: Database(path: ":memory:")), apps: apps)
+    model.boundHotKey = { $0.defaultHotKey }
+    // 空搜索框不列常用、没收藏：只剩搜索框（isBare，56 高、没有底栏），用户录屏里就是从这里打第一个字
+    model.showsFrequent = { false }
+    let panel = OverlayPanel(
+      size: NSSize(width: 720, height: 56), topAnchored: true, autoHide: .clickOutside,
+      isPinned: { true }, content: LauncherPanelView(model: model).defaultAppStorage(prefs))
+    model.resize = { [unowned panel, unowned model] in
+      panel.setContentHeight($0, animated: !model.showsActions && !model.isTyping)
+    }
+    panel.setFrameOrigin(NSPoint(x: -30000, y: -30000))
+    panel.orderFrontRegardless()
+    defer { panel.orderOut(nil) }
+    RunLoop.main.run(until: .now + 0.8)
+    let short = panel.frame.height
+    #expect(short == LauncherPanelView.searchHeight, "只剩搜索框")
+    func fieldTop() -> CGFloat? {
+      func find(_ view: NSView) -> NSView? {
+        view is CommandTextField.FocusField ? view : view.subviews.firstNonNil(find)
+      }
+      guard let content = panel.contentView, let field = find(content) else { return nil }
+      return content.bounds.height - field.convert(field.bounds, to: nil).maxY
+    }
+    let before = try #require(fieldTop())
+    model.query = "c"
+    var tops: [CGFloat] = []
+    var heights: Set<CGFloat> = []
+    let end = Date().addingTimeInterval(0.8)
+    while Date() < end {
+      if let top = fieldTop() { tops.append(top) }
+      heights.insert(panel.frame.height)
+      RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.002))
+    }
+    #expect(panel.frame.height > short + 80, "面板长高了：\(heights.sorted())")
+    #expect(heights.count <= 2, "打字时直接到位、没有半路帧：\(heights.sorted())")
+    #expect(tops.allSatisfy { abs($0 - before) <= 0.5 }, "搜索框一路离顶边 \(before)：\(tops)")
   }
 }

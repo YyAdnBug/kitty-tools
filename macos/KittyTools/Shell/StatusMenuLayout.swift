@@ -2,8 +2,9 @@
 // 定了右键改短、固定，排法照右键菜单瘦身页 https://claude.ai/artifact/CL5LA2DCDZM1VP8hpVukDV 的方案 A、R1–R5）。
 // 原来右键把全部动作再列一遍（全开 32 项、约 1020 pt，比 13 英寸默认分辨率能放的还高）；主界面是全部功能一览、能藏能排，
 // 右键只留常用的和开关：
-// ① 正在进行的放最上面（R5）：录着时「停止录屏 / 录音」「暂停 / 继续录制」，有钉图时「隐藏 / 关闭全部钉图」
-//   （有新版本时的「更新到 x…」由 AppDelegate.buildStatusMenu 放在更上面）；
+// ① 正在进行的放最上面（R5）：录着时「停止录屏 / 录音」「暂停 / 继续录制」，有钉图时「隐藏 / 关闭全部钉图」，
+//   排着粘贴队列时「粘贴下一条」「停止粘贴队列」（第七轮体检 N9）（有新版本时的「更新到 x…」由 AppDelegate.buildStatusMenu
+//   放在更上面）；
 // ② 四个常用（R1）：剪贴板历史、启动器、截图、划词翻译（功能关着的不列）；
 // ③ 每一族一行（R2 R3）：多于一项的是二级菜单（= 快捷键页那一节，同名同序，最上面有的也在里面），只有一项的直接一行；
 //   提醒、状态屏、保持唤醒照旧是自己的子菜单；一节里的动作都已经在最上面、又没有别的的（剪贴板与启动器）不另列；
@@ -50,6 +51,9 @@ enum StatusMenuLayout {
       if state.lists(.recordPause) { live.append(.action(.recordPause)) }
     }
     live += [MenuExtra.pinsToggle, .pinsClose].filter { $0.isAvailable(state) }.map(Entry.extra)
+    if state.lists(.pasteNext) {
+      live += [.action(.pasteNext), .extra(.stopPasteQueue)]
+    }
     group(live)
     // ② 四个常用
     let sections = HotKeyAction.visibleSections(enabled: state.features).filter {
@@ -70,10 +74,10 @@ enum StatusMenuLayout {
         let extras = [MenuExtra.copyToTranslate].filter { extra in
           section.actions.contains { $0 == extra.section }
         }
-        if extras.isEmpty, actions.allSatisfy(top.contains) { continue }
         // 只有一项不在最上面那组：单列它（一个动作的节；剪贴板与启动器里的「片段」，2026-12-05——不为它开一个把上面两项
-        // 再列一遍的子菜单）
-        let rest = actions.filter { !top.contains($0) }
+        // 再列一遍的子菜单）。排着队时的「粘贴下一条」已经在①里，不为它把剪贴板那一节开成子菜单
+        let rest = actions.filter { !top.contains($0) && $0 != .pasteNext }
+        if extras.isEmpty, rest.isEmpty { continue }
         if rest.count == 1, extras.isEmpty {
           families.append(.action(rest[0]))
         } else {
@@ -84,6 +88,7 @@ enum StatusMenuLayout {
     group(families)
     // ④ 两个开关那一组（停用快捷键那一项前台不是普通 App 时画不出来，组照样留着）
     var toggles: [Entry] = []
+    // 「忽略下一次复制」在暂停记录的子菜单里（第七轮体检 U6；菜单外面不再加行）
     if state.features.contains(.clipboard) { toggles.append(.extra(.pauseClipboard)) }
     toggles.append(.hotKeyBlock)
     group(toggles)

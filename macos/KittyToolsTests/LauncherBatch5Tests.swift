@@ -277,23 +277,26 @@ struct LauncherBatch5Tests {
     let plain = LauncherItem.actions()
     #expect(
       plain.map(\.target) == [
-        "clipboard", "snippets", "pause-clipboard", "selectionTranslate", "translate-input",
+        "clipboard", "snippets", "pause-clipboard", "skip-next-copy", "selectionTranslate",
+        "translate-input",
         "translateReplace",
         "translate-screenshot", "copyToTranslate", "screenshot", "screenshotLastRegion",
         "delayedScreenshot", "ocr",
         "screenRecord", "audioRecord", "pinClipboard", "shotHistory", "clothesline", "noteCapture",
         "noteNew",
         "noteAll", "noteDeck", "noteFromSelection", "reminderNew", "launchpad", "keepAwake",
-        "appShortcuts", "transcribe", "island",
+        "appShortcuts", "transcribe", "menuBarTidy", "menuBarTidyAll",
+        "menuBarTidyPanel", "menuBarTidyProfile", "menuBarTidyPresent", "island",
         "home",
         "settings",
         "shortcuts",
         "about",
         "quit",
       ])
-    // 状态屏不是一条：每个状态一条（StatusScreenTests.entries）；暂停 / 继续录制只在录着时列（下面）
+    // 状态屏不是一条：每个状态一条（StatusScreenTests.entries）；暂停 / 继续录制只在录着时列（下面），粘贴下一条只在排着粘贴队列时列
+    // （PasteQueueTests.pasteNextAction）
     for action in HotKeyAction.allCases
-    where action != .launcher && action != .statusScreen && action != .recordPause {
+    where ![.launcher, .statusScreen, .recordPause, .pasteNext].contains(action) {
       let item = plain.first { $0.hotKeyAction == action }
       #expect(item?.title == action.title && item?.symbol == action.symbol, "\(action)")
     }
@@ -564,5 +567,26 @@ struct LauncherBatch5Tests {
     LauncherModel.putBack(trashed, to: original, island: nil) { done += 1 }.run()
     #expect(done == 1 && (try? String(contentsOf: original, encoding: .utf8)) == "新的")
     #expect(FileManager.default.fileExists(atPath: trashed.path))
+  }
+}
+
+/// 启动器里的设置项那几行（2026-12-08 可发现性 S3）：和设置窗侧栏搜索同一套匹配，两个字起、最多 3 行，没添加的插件的不列
+struct LauncherSettingRowsTests {
+  @Test func rows() {
+    let all = Set(Feature.allCases)
+    let rows = LauncherModel.settingRows(for: "盖回", features: all)
+    #expect(
+      rows.first?.target == LauncherModel.settingPrefix + SettingsItem.translateOverlay.rawValue)
+    #expect(rows.first?.title == String(localized: SettingsItem.translateOverlay.info.title))
+    #expect(
+      rows.first?.subtitle == String(localized: "设置 › \(SettingsItem.translateOverlay.location)"))
+    #expect(LauncherModel.settingRows(for: "显示", features: all).count == 3)
+    #expect(LauncherModel.settingRows(for: "盖", features: all).isEmpty)
+    #expect(LauncherModel.settingRows(for: "  ", features: all).isEmpty)
+    // 刘海岛插件没添加：它的设置不列（它有「添加…插件」那一行）；添加了就列
+    #expect(LauncherModel.settingRows(for: "整点报时", features: []).isEmpty)
+    #expect(
+      LauncherModel.settingRows(for: "整点报时", features: [.island]).first?.target
+        == LauncherModel.settingPrefix + SettingsItem.islandHourlyChime.rawValue)
   }
 }

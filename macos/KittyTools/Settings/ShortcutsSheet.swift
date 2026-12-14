@@ -206,6 +206,14 @@ struct ShortcutsSheet: View {
     return groups.map(\.page).filter { seen.insert($0).inserted }
   }
 
+  /// 一个全局动作的按法：键盘组合，再加设了它的鼠标键（快捷键页「鼠标按键」，issue #92）
+  static func keys(of action: HotKeyAction, mouse: String? = nil) -> [String] {
+    let bindings = MouseButtonBindings(
+      text: mouse ?? UserDefaults.standard.string(forKey: Prefs.mouseButtonBindings) ?? "")
+    let buttons = bindings.buttons.filter { bindings[$0] == .action(action) }
+    return [action.hotKey?.display].compactMap { $0 } + buttons.map(\.display)
+  }
+
   /// 搜索（空格分开的几个词都要对上，不分大小写）：每一行拿「组名 + 说明 + 按键」去对，全局快捷键拿「组名 + 动作名 +
   /// 当前组合」；词全在组名里的整组列出。一行都没对上的组不列。组名、说明、动作名都是当前语言的一份 + 中文原文一份
   /// （多语言拍板 D7：英文界面里打中文也找得到；中文界面里两份一样）
@@ -223,7 +231,9 @@ struct ShortcutsSheet: View {
       if hits("") { return group }
       var group = group
       group.globals = group.globals.filter {
-        hits($0.rowTitle + " " + $0.titleResource.chinese + " " + ($0.hotKey?.display ?? ""))
+        hits(
+          $0.rowTitle + " " + $0.titleResource.chinese + " "
+            + keys(of: $0).joined(separator: " "))
       }
       group.entries = group.entries.filter {
         hits(both($0.text) + " " + $0.keys.joined(separator: " "))
@@ -330,7 +340,7 @@ struct ShortcutsSheet: View {
       // 剪贴板、片段哪个开着都列；只剩片段时组名换成「片段」、收藏和范围那几行不列（groups(enabled:)）
       Group(
         title: "剪贴板", symbol: HotKeyAction.clipboard.symbol, color: Style.Family.clipboard,
-        features: [.clipboard, .snippets], globals: [.clipboard, .snippets],
+        features: [.clipboard, .snippets], globals: [.clipboard, .pasteNext, .snippets],
         entries: [
           Entry("↩", text: "粘贴选中的条目（双击同样，设置里可改成点一下就粘贴；多选时全是文本合并、全是文件一起粘贴，其余依次粘贴）"),
           Entry("⌥↩", text: "粘贴为纯文本（打开「默认粘贴为纯文本」后是保留格式粘贴）"),
@@ -372,6 +382,8 @@ struct ShortcutsSheet: View {
           Entry("⌃↩", text: "用第一个网页搜索搜输入的文字"),
           Entry("⌘K", "→", text: "打开 / 关闭操作菜单：选中项的全部操作（→ 要在搜索词末尾按；右键同一份）"),
           Entry("Tab", text: "补全（计算结果接着算、目录接着往下找）"),
+          // 第七轮体检 N3：计算器那一行也算时区和日期（TimeQuery）；例子要真能解析（LocalizationTests.examplesParse）
+          Entry("↩", text: "时区和日期：直接输「东京时间」「伦敦 3pm 是北京几点」「今天 + 30 天」「12月25日 星期几」，↩ 粘贴结果"),
           Entry("⌘C", text: "复制路径、网址或计算结果"),
           Entry("⇧⌘C", text: "把网址复制为 Markdown 链接"),
           Entry("⌘D", text: "加入 / 取消收藏（收藏排在空搜索框的最上面）"),
@@ -726,6 +738,14 @@ struct ShortcutsSheet: View {
           Entry("↩", text: "打开选中的 App（鼠标单击同样；打开后启动台自己收起）"),
           Entry("⌘←", "⌘→", text: "到第一页 / 最后一页"),
           Entry(String(localized: "两指左右滑"), text: "翻页，跟手；鼠标滚轮上下滚也行，点底下的圆点跳页"),
+          // 拖法（issue #76：拖动、文件夹、抖动在面板里没有任何提示，#44 的报告人也不知道能拖；LaunchpadModel「拖动」一节）
+          Entry(
+            String(localized: "拖动图标"),
+            text: "换位置，别的图标会让开；拖到屏幕左右边上停一下翻页，拖过最后一页新开一页"),
+          Entry(String(localized: "拖到图标正中"), text: "停一下再松手：建文件夹；拖到文件夹上就放进去"),
+          Entry(
+            String(localized: "按住图标约 1 秒"), "⌥",
+            text: "抖动：App Store 装的 App 上有 ✕，点它删掉；Esc 或点空白处停（按住 ⌥ 的松开就停）"),
           Entry(text: "一打开就直接打字：搜 App 的中文名、拼音、首字母或英文名，文件夹里的也算"),
           Entry("↩", text: "搜索时：打开第一个（或方向键选中的）"),
           Entry("Esc", text: "先清空搜索，再按一次收起；点空白处也收起"),
@@ -764,6 +784,20 @@ struct ShortcutsSheet: View {
           Entry("␣", text: "文字稿窗口里播放 / 暂停（不在查找框里时）"),
           Entry("⌘F", text: "在文字稿里查找"),
           Entry("⌘W", text: "关掉文字稿窗口"),
+        ]),
+      // 菜单栏收纳（插件，2026-12-09，MenuBarTidy/）：小箭头的点法在 MenuBarTidy.chevronClicked；两个全局键默认不设
+      Group(
+        title: "菜单栏收纳", symbol: HotKeyAction.menuBarTidy.symbol, color: Style.Family.menuBarTidy,
+        globals: [
+          .menuBarTidy, .menuBarTidyAll, .menuBarTidyPanel, .menuBarTidyProfile,
+          .menuBarTidyPresent,
+        ],
+        entries: [
+          Entry(text: "点菜单栏上的小箭头：露出收起的图标，再点一下收起；过一会儿自己收回"),
+          Entry(String(localized: "⌥ 点"), text: "连始终隐藏的一起露出来"),
+          Entry(String(localized: "右键"), text: "小箭头的菜单：收起、全部显示、设置"),
+          Entry("←→", "↑↓", text: "面板里：挪选中；↩ 或空格打开它真的菜单"),
+          Entry(text: "面板里：按图标右上角的字母直达；右键一个是它的右键菜单"),
         ]),
       // 刘海岛（mac-whisker S2，2026-10-26）：一直列；2026-11-13 起点刘海那一行和全局键归刘海岛插件，没添加时只剩提示那一行
       Group(
@@ -822,11 +856,12 @@ private struct GroupCard: View {
                 .background(Style.controlFill, in: .rect(cornerRadius: Style.Radius.mini))
             }
           } keys: {
-            // 当前设的组合（UserDefaults；sheet 开着时改不了快捷键，不用观察）
-            if let hotKey = action.hotKey {
-              KeyCombo(hotKey.display)
-            } else {
+            // 当前设的组合和设了这个动作的鼠标键（issue #92）（UserDefaults；sheet 开着时改不了快捷键，不用观察）
+            let keys = ShortcutsSheet.keys(of: action)
+            if keys.isEmpty {
               Text("未设置").foregroundStyle(.tertiary)
+            } else {
+              KeyAlternatives(keys: keys)
             }
           }
         }

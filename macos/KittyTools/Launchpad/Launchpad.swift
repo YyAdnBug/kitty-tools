@@ -41,6 +41,8 @@ final class Launchpad {
   /// 打开中的窗口 / 收起的簿记（F20：按窗口记，不信一个全局代号）
   private let book = LaunchpadWindowBook()
   private var panel: LaunchpadPanel? { book.panel as? LaunchpadPanel }
+  /// 这一次打开：打开前点开的慢 App 启动完抢走键盘时拿回来、不收（Shell/LaunchSteal.swift）；收起就放掉
+  private var launchSteal: LaunchSteal?
   private var model: LaunchpadModel?
   private var catalog: [LaunchpadProjectApp] = []
   private var signature: [Date?] = []
@@ -65,6 +67,8 @@ final class Launchpad {
   private let touchpad = TouchpadWatcher()
   /// 触发角（SPEC §5.7，R8）
   private let corner = LaunchpadCorner()
+  /// 开着时数触控板上的手指：三指拖移翻页、触控板上拖着翻页抬手就松手（2026-12-11）
+  private let fingers = LaunchpadFingers()
   /// 现在这块面板的开 / 收进度（窗口透明度 + 上面那层的缩放）；收起时交给那块面板自己走完
   private var zoom: LaunchpadZoom?
   /// 正在跟手的那一下：捏合 = 正在打开，张开 = 正在收起；nil = 没在跟
@@ -89,6 +93,7 @@ final class Launchpad {
       open()
     }
     corner.isLaunchpadOpen = { [weak self] in self?.isOpen ?? false }
+    fingers.onLift = { [weak self] in self?.model?.fingersLifted() }
     screenObserver = NotificationCenter.default.addObserver(
       forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
     ) { [weak self] _ in
@@ -167,14 +172,19 @@ final class Launchpad {
       LaunchpadCatalog.folderName(first: first, second: second)
     }
     // 壁纸：做过的直接用；没做过（第一次、换了壁纸）后台做好再换上，这次先是系统毛玻璃
-    model.wallpaper = wallpaper.image(for: screen) { [weak model] image in
-      model?.wallpaper = image
+    let blurred = wallpaper.image(for: screen) { [weak model] images in
+      model?.wallpaperLight = images.light
+      model?.wallpaper = images.full
     }
+    model.wallpaperLight = blurred?.light
+    model.wallpaper = blurred?.full
     // 先停在「收着」：面板第一帧画完再走（present）
     model.zoom = 0
     // 打开这一刻按着的键（用带 ⌥ 的快捷键打开的）：松开它们不算按下 ⌥（E24⑥）
     model.modifiers = NSEvent.modifierFlags.intersection(LaunchpadModel.modifierKeys)
     self.model = model
+    model.fingersOnTrackpad = { [fingers] in fingers.count }
+    fingers.start()
     let panel = LaunchpadPanel(frame: screen.frame, model: model)
     let zoom = LaunchpadZoom(host: panel.contentView)
     zoom.apply = { [weak panel, weak model] value in
@@ -211,6 +221,7 @@ final class Launchpad {
     model.onSettled = { [weak self] in self?.applyPending() }
     book.adopt(panel)
     isOpen = true
+    launchSteal = LaunchSteal()
     // 岛在面板之后出：面板一 orderFrontRegardless 就盖满屏，先出岛会被盖住（F14）
     let showNotice: (() -> Void)? = notice.map { notice in
       { [weak self] in
@@ -276,9 +287,10 @@ final class Launchpad {
         tone: .info, symbol: "hand.pinch",
         actions: [.init("复制命令") { [weak self] in self?.copyPinchCommand() }])
     } else {
+      // 27 上「App」（捏拢）和「显示桌面」（张开）共用系统的一个捏合手势：只开着显示桌面时捏合也让给系统，所以两行都要关
       island?.show(
-        "捏合打开的是系统的应用程序视图",
-        detail: "要用捏合打开启动台，到 系统设置 › 触控板 › 更多手势 里关掉「应用程序」",
+        "捏合交给了系统",
+        detail: "要用捏合打开启动台，到 系统设置 › 触控板 › 更多手势 里把「App」和「显示桌面」都关掉",
         tone: .info, symbol: "hand.pinch",
         actions: [.init("打开触控板设置", opens: true) { [weak self] in self?.openTrackpadSettings() }])
     }
@@ -333,6 +345,8 @@ final class Launchpad {
     lastPage = model?.page ?? lastPage
     model?.beginClosing(forward: forward)
     isOpen = false
+    launchSteal?.end()
+    launchSteal = nil
     if awaitingCommit {
       // 捏一下又退回去：没真的打开过，第一次自动导入留到下次真打开（那时还没存过布局，会再排上）
       pendingAutoImport = false
@@ -345,6 +359,7 @@ final class Launchpad {
     deferredNotice = nil
     // 触发角：开着的时候离开角收不到事件，收起时鼠标不在角里就重新武装（不然要再离开一次才推得开）
     corner.launchpadDidClose()
+    fingers.stop()
     // 走的这一段里点击落到后面去（面板已经在淡掉了）
     panel.ignoresMouseEvents = true
     let zoom = self.zoom
@@ -491,14 +506,13 @@ final class Launchpad {
 
   /// 面板失去 key（F23）：新的 key 窗口不是自己的（确认框的 sheet、文件夹上弹出的东西）才收起。
   /// 打开 App 时那个 App 自己会变 key，这时也要收——它不挂在面板上，判断照样成立。
+  /// 例外（2026-12-08 面板焦点）：打开启动台之前点开的慢 App 启动完自己跳上来，不收、把键盘拿回来（LaunchSteal 判，50 ms 后才知道）
   private func panelResignedKey() {
-    guard isOpen else { return }
+    guard isOpen, let panel, let launchSteal else { return }
     // 等这一轮 key 的交接走完再看：resignKey 发出来的时候 NSApp.keyWindow 可能还是自己
-    DispatchQueue.main.async { [weak self] in
-      guard let self, self.isOpen else { return }
-      guard LaunchpadPanelShouldClose.onResign(key: NSApp.keyWindow, own: self.panel) else {
-        return
-      }
+    launchSteal.keyLost(by: panel) { [weak self, weak panel] in
+      guard let self, self.isOpen, let panel, panel === self.panel else { return }
+      guard LaunchpadPanelShouldClose.onResign(key: NSApp.keyWindow, own: panel) else { return }
       self.close(animated: false)
     }
   }
@@ -828,6 +842,11 @@ final class Launchpad {
     let old = LaunchpadLayout.load(from: .standard)
     let layout = LaunchpadLayout.defaultLayout(
       Self.defaultApps(layoutApps), capacity: Self.capacity)
+    // 已经是默认排法：什么都不换，撤销点也不动（不然连按两次，撤销点就成了默认排法，原来的排法换不回来了）
+    if let old, old.isArranged(like: layout) {
+      island?.show("已经是默认排列", detail: "没有要换的", tone: .info, symbol: "square.grid.3x3")
+      return
+    }
     setUndoLayout(old)
     save(layout)
     replaceOpenLayout(layout)

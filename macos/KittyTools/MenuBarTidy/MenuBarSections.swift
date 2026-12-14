@@ -1,0 +1,797 @@
+// 菜单栏收纳（插件，2026-12-09 立项，PLAN §10「菜单栏收纳」）的纯函数：三段名单怎么存、新出现的 App 归哪段、这一刻该放行哪些。
+// 执行层在 MenuBarTidy.swift；这里不碰系统，单测直接喂值（MenuBarSectionsTests）。
+// - 27 上系统只认 App（一个 App 的几个图标一起收、一起出），所以名单按 bundle id 记、不按图标位置记：重启、换屏、系统升级后照样对得上
+//   （各家 issue 里最多的「布局乱了」在这里不存在）。
+// - 放行名单 = 在跑的 App 里这一刻不该藏的 + Kitty 自己；没什么要藏时不开白名单（开着会连带藏掉正在播放、麦克风提示这些系统图标）。
+
+import CoreGraphics
+import Foundation
+
+nonisolated enum MenuBarSections {
+  /// 一个 App 的图标放在哪段
+  enum Section: String, CaseIterable, Codable, Sendable {
+    /// 一直在菜单栏上
+    case shown
+    /// 收起：点小箭头、按快捷键时露出来
+    case hidden
+    /// 始终隐藏：⌥ 点小箭头、「全部展开」时才露出来
+    case alwaysHidden
+  }
+
+  /// 新出现的 App（第一次见到它在菜单栏上有图标）归哪段（设置「新出现的图标」）
+  enum NewApps: String, CaseIterable, Sendable {
+    case shown, hidden
+    /// 刘海岛上问一句；没答之前算常显
+    case ask
+  }
+
+  /// 收起 / 展开到哪一步
+  enum State: Equatable, Sendable {
+    /// 「收起」「始终隐藏」都藏着
+    case collapsed
+    /// 露出「收起」的，「始终隐藏」照旧藏着
+    case expanded
+    /// 全部露出来（⌥ 点小箭头、麦克风 / 摄像头刚开始用时）
+    case expandedAll
+  }
+
+  /// 这一刻要不要开白名单、放行哪些（排好序：比较「名单变没变」时不受顺序影响）
+  struct Plan: Equatable, Sendable {
+    var holds: Bool
+    var allowed: [String]
+
+    static let none = Plan(holds: false, allowed: [])
+  }
+
+  /// 输入法、VPN 这类系统的旧式图标：没写进名单时也算常显（27.0.1 实测放行 bundle id 就留下）
+  static let systemExtras: Set<String> = [
+    "com.apple.TextInputMenuAgent", "com.apple.systemuiserver",
+  ]
+
+  // MARK: - 存法
+
+  /// 偏好里存的是一段 JSON：{bundle id: 段}；读不出来、认不得的段当没写（= 常显）
+  static func decode(_ text: String) -> [String: Section] {
+    guard let data = text.data(using: .utf8),
+      let raw = try? JSONSerialization.jsonObject(with: data) as? [String: String]
+    else { return [:] }
+    var map: [String: Section] = [:]
+    for (bundle, value) in raw where isBundleID(bundle) {
+      if let section = Section(rawValue: value) { map[bundle] = section }
+    }
+    return map
+  }
+
+  /// 键排好序：同一份名单编出来字节一样（导出、比较都不受字典顺序影响）
+  static func encode(_ map: [String: Section]) -> String {
+    let raw = map.filter { isBundleID($0.key) }.mapValues(\.rawValue)
+    guard let data = try? JSONSerialization.data(withJSONObject: raw, options: [.sortedKeys]) else {
+      return ""
+    }
+    return String(decoding: data, as: UTF8.self)
+  }
+
+  /// 像个 bundle id（导入的文件是不可信输入）：不空、不太长、只有字母数字和 .-_
+  static func isBundleID(_ text: String) -> Bool {
+    guard !text.isEmpty, text.utf8.count <= 255 else { return false }
+    return text.unicodeScalars.allSatisfy {
+      ($0.isASCII && CharacterSet.alphanumerics.contains($0)) || $0 == "." || $0 == "-" || $0 == "_"
+    }
+  }
+
+  // MARK: - 归哪段
+
+  /// 没写进名单的 App 算哪段：全算常显（新出现的那一刻由 placement 决定要不要写进去）
+  static func section(of bundle: String, in map: [String: Section]) -> Section {
+    map[bundle] ?? .shown
+  }
+
+  /// 第一次见到一个有图标的 App 时写进名单的段；nil = 先不写（要问，或者是第一次扫：已有的一律常显，不替用户藏）
+  static func placement(rule: NewApps, firstScan: Bool) -> Section? {
+    if firstScan { return .shown }
+    switch rule {
+    case .shown: return .shown
+    case .hidden: return .hidden
+    case .ask: return nil
+    }
+  }
+
+  // MARK: - 放行哪些
+
+  /// 这一刻的放行名单。running：在跑的 App 的 bundle id；own：Kitty 自己（小箭头和 Kitty 的图标一直在）；
+  /// revealing：从面板里点开、临时放出来的、条件满足的、刚打开先露一下的那几个（收着时也放行）；
+  /// hiding：演示模式时的敏感 App（第 5 批 D11）——什么状态都藏，revealing 也放不出来
+  static func plan(
+    running: some Sequence<String>, sections: [String: Section], state: State, own: String,
+    revealing: Set<String> = [], hiding: Set<String> = []
+  ) -> Plan {
+    let hides: Set<Section> =
+      switch state {
+      case .collapsed: [.hidden, .alwaysHidden]
+      case .expanded: [.alwaysHidden]
+      case .expandedAll: []
+      }
+    var allowed = Set<String>()
+    var hidesSomething = false
+    for bundle in running where bundle != own {
+      if hiding.contains(bundle)
+        || (hides.contains(section(of: bundle, in: sections)) && !revealing.contains(bundle))
+      {
+        hidesSomething = true
+      } else {
+        allowed.insert(bundle)
+      }
+    }
+    guard hidesSomething else { return .none }
+    allowed.insert(own)
+    return Plan(holds: true, allowed: allowed.sorted())
+  }
+
+  /// 小箭头点一下之后到哪一步：收着 → 露出「收起」的；露着 → 收起。⌥ 点：收着 → 全部露出来
+  static func toggled(_ state: State, all: Bool) -> State {
+    switch state {
+    case .collapsed: all ? .expandedAll : .expanded
+    case .expanded: all ? .expandedAll : .collapsed
+    case .expandedAll: .collapsed
+    }
+  }
+
+  /// 点菜单栏空白处之后到哪一步（照 Ice 0.6.2）：收着 → 露出「收起」的；露着、开着「始终隐藏」→ 连它一起露；全露着 → 收起
+  static func emptyClicked(_ state: State, always: Bool) -> State {
+    switch state {
+    case .collapsed: .expanded
+    case .expanded: always ? .expandedAll : .collapsed
+    case .expandedAll: .collapsed
+    }
+  }
+
+  /// 「始终隐藏」那一段关着（默认，照 Ice 0.11.3）时，名单里记成始终隐藏的算收起：点小箭头就露出来
+  static func effective(_ map: [String: Section], always: Bool) -> [String: Section] {
+    always ? map : map.mapValues { $0 == .alwaysHidden ? .hidden : $0 }
+  }
+
+  // MARK: - 照 Ice：Kitty 图标就是界线（2026-12-12 用户「尽量保持和 ice 的操作一样」）
+
+  /// 第一次添加时（27）：Kitty 图标左边的 App 都收起，右边的常显（Ice 第一次打开时它左边的全收起）。boundary：Kitty 图标的左边沿
+  /// （和 frames 同一根 x 轴）。一个 App 有图标在右边就算常显；已经记成收起 / 始终隐藏的不动；输入法、SystemUIServer 不收
+  static func firstLayout(
+    _ apps: [(bundle: String, frames: [CGRect])], boundary: CGFloat, existing: [String: Section]
+  ) -> [String: Section] {
+    var next = existing
+    for app in apps where !systemExtras.contains(app.bundle) && !app.frames.isEmpty {
+      guard section(of: app.bundle, in: existing) == .shown else { continue }
+      next[app.bundle] = isLeft(app.frames, of: boundary) ? .hidden : .shown
+    }
+    return next
+  }
+
+  /// 按住 ⌘ 把一个 App 的图标拖完（27）：拖到 Kitty 图标左边 = 收起（本来是始终隐藏的不变），右边 = 常显；没变 nil
+  static func dropped(frames: [CGRect], boundary: CGFloat, current: Section) -> Section? {
+    guard !frames.isEmpty else { return nil }
+    if isLeft(frames, of: boundary) { return current == .shown ? .hidden : nil }
+    return current == .shown ? nil : .shown
+  }
+
+  /// 图标全在界线左边（留 1 点的误差：紧挨着的那个不算越过）
+  private static func isLeft(_ frames: [CGRect], of boundary: CGFloat) -> Bool {
+    frames.allSatisfy { $0.maxX <= boundary + 1 }
+  }
+
+  /// 15–26：Kitty 图标在系统记的位置（离屏幕右边多远，越大越靠左）。系统存过就用存的，没存过按此刻的位置算；都没有 nil
+  static func anchorPosition(stored: Double?, frame: CGRect?, screenMaxX: CGFloat) -> Double? {
+    if let stored { return stored }
+    guard let frame, frame.width > 0 else { return nil }
+    return Double(screenMaxX - frame.maxX)
+  }
+
+  // MARK: - 别的收纳工具
+
+  /// 认得出的别的菜单栏收纳工具（bundle id 开头）：它们在跑时不收，两边的白名单 / 分隔线会互相顶掉。
+  /// ponytail: 只认得这几个常见的（Bartender、Ice、Thaw、Hidden Bar、SaneBar、Dozer、Vanilla）；别的认不出就照常收
+  static let rivals = [
+    "com.surteesstudios.Bartender", "com.jordanbaird.Ice", "com.stonerl.Thaw",
+    "com.dwarvesv.minimalbar", "com.sanebar.app", "com.mortennn.Dozer", "net.matthewpalmer.Vanilla",
+  ]
+
+  static func isRival(_ bundle: String) -> Bool {
+    rivals.contains { bundle.hasPrefix($0) }
+  }
+
+  /// 系统只认装在「应用程序」文件夹里的 App 的放行（27.0.1 实测：放在别处的照样被藏）
+  static func isInApplications(_ path: String) -> Bool {
+    path.hasPrefix("/Applications/") || path.hasPrefix("/System/")
+  }
+
+  // MARK: - 15–26：分隔线（竖线紧贴 Kitty 图标左边；双线「始终隐藏」开着才有，在竖线左边）
+
+  /// 两条分隔线这一刻多宽：nil = 露着（画细线、按内容宽），数 = 撑开把它左边的推出屏幕。宽度照 Hidden Bar：最宽那块屏的两倍、
+  /// 500–10,000 点（系统给状态栏项的长度封顶 10,000）
+  static func dividerLengths(_ state: State, widestScreen: CGFloat) -> (
+    hidden: CGFloat?, always: CGFloat?
+  ) {
+    let push = max(500, min(2 * widestScreen, 10_000))
+    switch state {
+    // 收起那条撑开时，始终隐藏那条本来就在它左边、一起出了屏，不用再撑
+    case .collapsed: return (push, nil)
+    case .expanded: return (nil, push)
+    case .expandedAll: return (nil, nil)
+    }
+  }
+
+  /// 一个 App 的图标有没有被刘海挡住（15–26：放不下的图标落在刘海后面、系统不画；27 由系统的「«」管）。
+  /// frames、notches 都是辅助功能的坐标（左上角为原点）；只看和刘海那一块有没有重叠，推出屏幕的（我们收起的）不算
+  static func coveredByNotch(_ frames: [CGRect], notches: [CGRect]) -> Bool {
+    frames.contains { frame in
+      notches.contains { notch in
+        frame.width > 0 && frame.maxX > notch.minX && frame.minX < notch.maxX
+          && frame.minY < notch.maxY + 4 && frame.maxY > notch.minY - 4
+      }
+    }
+  }
+
+  // MARK: - 面板（第 3 批）
+
+  /// 点小箭头做什么（设置「点小箭头」）
+  enum Click: String, CaseIterable, Sendable {
+    /// 在菜单栏上露出来
+    case bar
+    /// 打开收起图标的面板
+    case panel
+    /// 有刘海的屏上用面板（露出来的会挤到刘海后面），别的屏在菜单栏上露出来
+    case auto
+  }
+
+  /// 面板开在哪（快捷键、菜单、启动器打开的；点小箭头的一律挂在小箭头下面）
+  enum PanelPlace: String, CaseIterable, Sendable {
+    case chevron, pointer, top
+  }
+
+  /// 字母直达：每个图标一个字母，先取名字的第一个字母（中文名先转成拼音），撞了取名字里下一个，再不行按 A–Z 补；
+  /// 26 个用完的没有。键在面板里不带修饰键按
+  static func hints(for names: [String]) -> [Character?] {
+    var used = Set<Character>()
+    var result: [Character?] = Array(repeating: nil, count: names.count)
+    let letters = names.map { name -> [Character] in
+      let latin = name.applyingTransform(.toLatin, reverse: false) ?? name
+      let plain = latin.applyingTransform(.stripDiacritics, reverse: false) ?? latin
+      return plain.uppercased().filter { $0.isASCII && $0.isLetter }
+    }
+    // 先给每个名字的第一个字母，再轮到名字里别的字母，最后 A–Z：前面的名字不会抢走后面名字的首字母
+    for (index, word) in letters.enumerated() {
+      if let first = word.first, !used.contains(first) {
+        result[index] = first
+        used.insert(first)
+      }
+    }
+    let alphabet = (UInt8(ascii: "A")...UInt8(ascii: "Z")).map { Character(UnicodeScalar($0)) }
+    for (index, word) in letters.enumerated() where result[index] == nil {
+      if let next = (word + alphabet).first(where: { !used.contains($0) }) {
+        result[index] = next
+        used.insert(next)
+      }
+    }
+    return result
+  }
+
+  /// 面板里的一组：自己起名的分组在前（按名字排），然后「收起」「始终隐藏」；空的组不出
+  struct PanelGroup: Equatable, Sendable {
+    /// nil = 段名（收起 / 始终隐藏，界面上翻）；有字 = 用户起的分组名
+    var name: String?
+    var section: Section
+    var items: [String]
+  }
+
+  /// 把面板里的图标（编号、App、段）按分组排好
+  static func panelGroups(
+    _ items: [(id: String, bundle: String, section: Section)], groups: [String: String]
+  ) -> [PanelGroup] {
+    var named: [String: [String]] = [:]
+    var hidden: [String] = []
+    var always: [String] = []
+    for item in items {
+      if let name = groups[item.bundle] {
+        named[name, default: []].append(item.id)
+      } else if item.section == .alwaysHidden {
+        always.append(item.id)
+      } else {
+        hidden.append(item.id)
+      }
+    }
+    let custom = named.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map {
+      PanelGroup(name: $0, section: .hidden, items: named[$0] ?? [])
+    }
+    return
+      (custom + [
+        PanelGroup(name: nil, section: .hidden, items: hidden),
+        PanelGroup(name: nil, section: .alwaysHidden, items: always),
+      ]).filter { !$0.items.isEmpty }
+  }
+
+  /// 分组名单存法：{bundle id: 分组名} 的 JSON；名字去掉首尾空白、最多 40 个字，空的不算
+  static func decodeGroups(_ text: String) -> [String: String] {
+    guard let data = text.data(using: .utf8),
+      let raw = try? JSONSerialization.jsonObject(with: data) as? [String: String]
+    else { return [:] }
+    var map: [String: String] = [:]
+    for (bundle, name) in raw where isBundleID(bundle) {
+      if let clean = groupName(name) { map[bundle] = clean }
+    }
+    return map
+  }
+
+  static func encodeGroups(_ map: [String: String]) -> String {
+    let clean = map.filter { isBundleID($0.key) }.compactMapValues(groupName)
+    guard let data = try? JSONSerialization.data(withJSONObject: clean, options: [.sortedKeys])
+    else {
+      return ""
+    }
+    return String(decoding: data, as: UTF8.self)
+  }
+
+  /// 收拾一个分组名：去首尾空白、换行，截到 40 个字；空的 nil
+  static func groupName(_ text: String) -> String? {
+    let trimmed = text.components(separatedBy: .newlines).joined(separator: " ")
+      .trimmingCharacters(in: .whitespaces)
+    return trimmed.isEmpty ? nil : String(trimmed.prefix(40))
+  }
+
+  /// 展开后过多久自己收回（设置的档；0 = 不自动收回）
+  static let rehideChoices = [5, 10, 30, 0]
+
+  /// 悬停多久展开（秒，设置的档；Ice 0.10.4 起能调）
+  static let hoverChoices = [0.2, 0.4, 0.7, 1.0, 1.5]
+
+  // MARK: - 第 5 批：按条件露出（D10）
+
+  /// 一个 App 什么时候收着也露出来（满足任意一条就露）
+  enum Condition: Hashable, Sendable {
+    /// 它在前台时
+    case frontmost
+    /// 电量低于这个百分比、没在充电时
+    case batteryBelow(Int)
+    /// 在充电时
+    case charging
+    /// 断网时
+    case offline
+    /// 专注模式开着时（nil = 哪个都算，否则是那个模式的编号）
+    case focus(String?)
+    /// 日历里此刻有日程在进行时（开会）
+    case meeting
+    /// 接着外接显示器时
+    case externalDisplay
+
+    /// 存成的字（偏好里一个 App 一组）
+    var code: String {
+      switch self {
+      case .frontmost: "frontmost"
+      case .batteryBelow(let percent): "battery<\(percent)"
+      case .charging: "charging"
+      case .offline: "offline"
+      case .focus(nil): "focus"
+      case .focus(let id?): "focus:" + id
+      case .meeting: "meeting"
+      case .externalDisplay: "external"
+      }
+    }
+
+    init?(code: String) {
+      switch code {
+      case "frontmost": self = .frontmost
+      case "charging": self = .charging
+      case "offline": self = .offline
+      case "focus": self = .focus(nil)
+      case "meeting": self = .meeting
+      case "external": self = .externalDisplay
+      default:
+        if code.hasPrefix("battery<"), let percent = Int(code.dropFirst(8)),
+          (1...99).contains(percent)
+        {
+          self = .batteryBelow(percent)
+        } else if code.hasPrefix("focus:"), code.count > 6, code.count < 200 {
+          self = .focus(String(code.dropFirst(6)))
+        } else {
+          return nil
+        }
+      }
+    }
+  }
+
+  /// 电量那一条能选的档
+  static let batteryChoices = [10, 20, 30, 50]
+
+  /// 此刻的情况（MenuBarSignals 读的；条件里没用到的那几样不读，留着默认值）
+  struct Signals: Equatable, Sendable {
+    var frontmost: String?
+    /// 内建电池的电量（没有电池 nil）
+    var battery: Int?
+    var charging = false
+    var online = true
+    /// 开着的专注模式的编号（没开 nil）
+    var focus: String?
+    var meeting = false
+    var externalDisplay = false
+  }
+
+  static func isMet(_ condition: Condition, bundle: String, signals: Signals) -> Bool {
+    switch condition {
+    case .frontmost: signals.frontmost == bundle
+    case .batteryBelow(let percent):
+      !signals.charging && (signals.battery.map { $0 < percent } ?? false)
+    case .charging: signals.charging
+    case .offline: !signals.online
+    case .focus(nil): signals.focus != nil
+    case .focus(let id?): signals.focus == id
+    case .meeting: signals.meeting
+    case .externalDisplay: signals.externalDisplay
+    }
+  }
+
+  /// 条件满足、此刻该露出来的 App
+  static func conditionsMet(_ conditions: [String: [Condition]], signals: Signals) -> Set<String> {
+    Set(
+      conditions.compactMap { bundle, list in
+        list.contains { isMet($0, bundle: bundle, signals: signals) } ? bundle : nil
+      })
+  }
+
+  /// 条件的存法：{bundle id: ["frontmost", "battery<20", …]} 的 JSON；认不出的那一条丢掉
+  static func decodeConditions(_ text: String) -> [String: [Condition]] {
+    guard let data = text.data(using: .utf8),
+      let raw = try? JSONSerialization.jsonObject(with: data) as? [String: [String]]
+    else { return [:] }
+    var map: [String: [Condition]] = [:]
+    for (bundle, codes) in raw where isBundleID(bundle) {
+      var list: [Condition] = []
+      for condition in codes.compactMap(Condition.init(code:)) where !list.contains(condition) {
+        list.append(condition)
+      }
+      if !list.isEmpty { map[bundle] = list }
+    }
+    return map
+  }
+
+  static func encodeConditions(_ map: [String: [Condition]]) -> String {
+    let raw = map.filter { isBundleID($0.key) && !$0.value.isEmpty }.mapValues { $0.map(\.code) }
+    guard let data = try? JSONSerialization.data(withJSONObject: raw, options: [.sortedKeys]) else {
+      return ""
+    }
+    return String(decoding: data, as: UTF8.self)
+  }
+
+  // MARK: - 第 5 批：配置档
+
+  /// 一套「收起哪些」：名字（空的是默认那一套）、三段名单、什么时候自动换过去（nil = 只手动换）
+  struct Profile: Equatable, Sendable {
+    var name: String
+    var sections: [String: Section]
+    var trigger: Condition?
+  }
+
+  /// 配置档能用的自动切换条件（按 App 的那几条里和某个 App 无关的）
+  static func isProfileTrigger(_ condition: Condition) -> Bool {
+    switch condition {
+    case .externalDisplay, .focus, .charging, .offline, .meeting: true
+    case .frontmost, .batteryBelow: false
+    }
+  }
+
+  /// 存法：[{name, sections, trigger}] 的 JSON；名字收拾过、不重复，默认那一套（空名字）总在第一个
+  static func decodeProfiles(_ text: String) -> [Profile] {
+    guard let data = text.data(using: .utf8),
+      let raw = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
+    else { return [] }
+    var profiles: [Profile] = []
+    for entry in raw.prefix(20) {
+      let name = (entry["name"] as? String).flatMap(groupName) ?? ""
+      guard !profiles.contains(where: { $0.name == name }),
+        let sections = entry["sections"] as? [String: String]
+      else { continue }
+      let trigger = (entry["trigger"] as? String).flatMap(Condition.init(code:))
+      profiles.append(
+        Profile(
+          name: name,
+          sections: sections.reduce(into: [:]) { map, pair in
+            if isBundleID(pair.key), let section = Section(rawValue: pair.value) {
+              map[pair.key] = section
+            }
+          },
+          trigger: name.isEmpty ? nil : trigger.flatMap { isProfileTrigger($0) ? $0 : nil }))
+    }
+    return profiles.sorted { $0.name.isEmpty && !$1.name.isEmpty }
+  }
+
+  static func encodeProfiles(_ profiles: [Profile]) -> String {
+    let raw: [[String: Any]] = profiles.map { profile in
+      var entry: [String: Any] = [
+        "name": profile.name, "sections": profile.sections.mapValues(\.rawValue),
+      ]
+      if let trigger = profile.trigger { entry["trigger"] = trigger.code }
+      return entry
+    }
+    guard let data = try? JSONSerialization.data(withJSONObject: raw, options: [.sortedKeys]) else {
+      return ""
+    }
+    return String(decoding: data, as: UTF8.self)
+  }
+
+  /// 此刻该自动换到哪一套：第一个条件满足的有名字的那套；都不满足回默认（空名字）
+  static func autoProfile(_ profiles: [Profile], signals: Signals) -> String {
+    profiles.first { profile in
+      !profile.name.isEmpty
+        && profile.trigger.map { isMet($0, bundle: "", signals: signals) } == true
+    }?.name ?? ""
+  }
+
+  // MARK: - 第 4 批：记下来的图标菜单（D9）
+
+  /// 一个图标菜单最多记多少条、多少层；标题多长就不记（多半是剪贴板内容、通知、网速这类会变的字）
+  static let menuLimit = 150
+  static let menuDepth = 3
+  static let menuTitleLimit = 60
+
+  /// 读到的一个图标菜单（一项一条路径，从上往下）收拾一遍再记：标题去首尾空白和结尾的「…」，空的、太长的不要
+  /// （路径上哪一段太长整条都不要）；最多 menuDepth 层；同一条只留一个；最多 menuLimit 条
+  static func cleanMenu(_ paths: [[String]]) -> [[String]] {
+    var seen = Set<[String]>()
+    var result: [[String]] = []
+    for path in paths where !path.isEmpty && path.count <= menuDepth {
+      let cleaned = path.map(menuTitle)
+      guard !cleaned.contains(where: { $0.isEmpty || $0.count > menuTitleLimit }),
+        seen.insert(cleaned).inserted
+      else { continue }
+      result.append(cleaned)
+      if result.count == menuLimit { break }
+    }
+    return result
+  }
+
+  /// 菜单项的标题（按它找回去时也这么比）：去首尾空白、换行和结尾的「…」「...」
+  static func menuTitle(_ title: String) -> String {
+    var text = title.components(separatedBy: .newlines).joined(separator: " ")
+      .trimmingCharacters(in: .whitespaces)
+    for tail in ["…", "..."] where text.hasSuffix(tail) {
+      text = String(text.dropLast(tail.count)).trimmingCharacters(in: .whitespaces)
+    }
+    return text
+  }
+
+  /// 这一次读到的、这次运行里上一次读到的、已经记下的合起来，该记成什么（nil = 一条都不剩）：
+  /// - 只新记两次打开都一样的项：会变的（剪贴板条目、网速、通知）留不下来（评审：60 字的上限拦不住剪贴板内容）
+  /// - 这次读空了：什么都不动（菜单先出「载入中」、读到一半的 App）
+  /// - 这次读完了：已经记下、这次菜单里没有了的拿掉；没读完（到点了）：已经记下的一条不丢
+  static func rememberedMenu(
+    existing: [[String]]?, previous: [[String]]?, read: [[String]], finished: Bool
+  ) -> [[String]]? {
+    let read = cleanMenu(read)
+    guard !read.isEmpty else { return existing }
+    let known = existing ?? []
+    let stable = previous.map { previous in read.filter(previous.contains) } ?? []
+    let kept =
+      finished
+      ? read.filter { stable.contains($0) || known.contains($0) }
+      : known + stable.filter { !known.contains($0) }
+    let clean = cleanMenu(kept)
+    return clean.isEmpty ? nil : clean
+  }
+
+  /// 不记菜单的 App：菜单里放的是剪贴板内容、密码条目、日程这类私密又会变的东西（bundle id 以这些开头），和剪贴板
+  /// 「不记录的 App」（excluded，精确的 bundle id）
+  static let privateMenuApps = [
+    "com.agilebits.", "com.1password.", "com.bitwarden.", "com.apple.Passwords", "org.p0deje.Maccy",
+    "com.wiheads.paste", "com.fiplab.", "com.flexibits.", "com.mowglii.", "com.tapbots.pastebot",
+    "com.tencent.xinWeChat", "ru.keepcoder.Telegram",
+  ]
+
+  static func remembersMenu(of bundle: String, excluded: Set<String>) -> Bool {
+    !excluded.contains(bundle) && !privateMenuApps.contains { bundle.hasPrefix($0) }
+  }
+
+  /// 记下来的全部：「bundle id#第几个图标」→ 那个菜单里的各条路径。JSON，读的时候照样收拾一遍（偏好文件谁都能改）
+  static func decodeMenus(_ text: String) -> [String: [[String]]] {
+    guard let data = text.data(using: .utf8),
+      let raw = try? JSONSerialization.jsonObject(with: data) as? [String: [[String]]]
+    else { return [:] }
+    var menus: [String: [[String]]] = [:]
+    for (key, paths) in raw {
+      guard let (bundle, _) = iconKey(key), isBundleID(bundle) else { continue }
+      let clean = cleanMenu(paths)
+      if !clean.isEmpty { menus[key] = clean }
+    }
+    return menus
+  }
+
+  static func encodeMenus(_ menus: [String: [[String]]]) -> String {
+    guard let data = try? JSONSerialization.data(withJSONObject: menus, options: [.sortedKeys])
+    else { return "" }
+    return String(decoding: data, as: UTF8.self)
+  }
+
+  /// 面板、搜索里一个图标的编号「bundle id#第几个」（那个 App 的图标从左到右数）
+  static func iconKey(_ bundle: String, _ index: Int) -> String { "\(bundle)#\(index)" }
+
+  /// 「bundle id#第几个」拆开；不是这个样子的 nil
+  static func iconKey(_ key: String) -> (bundle: String, index: Int)? {
+    guard let mark = key.lastIndex(of: "#"), let index = Int(key[key.index(after: mark)...]),
+      index >= 0
+    else { return nil }
+    return (String(key[..<mark]), index)
+  }
+
+  // MARK: - 第 4 批：展开方式（悬停、点空白处、滚动、系统图标那一段）
+
+  /// 菜单栏那一条上这一点空着没有（不在 App 的菜单、任何图标、刘海上；occupied 是这些东西的位置，辅助功能的坐标）
+  static func isEmpty(_ point: CGPoint, strip: CGRect, occupied: [CGRect]) -> Bool {
+    strip.contains(point) && !occupied.contains { $0.insetBy(dx: -4, dy: -2).contains(point) }
+  }
+
+  /// 前台 App 的菜单标题：辅助功能只给活动那块屏菜单栏上的位置，别的屏上同样位置也是它的菜单（每块屏一份菜单栏），照着平移过去
+  static func replicated(_ menus: [CGRect], across strips: [CGRect]) -> [CGRect] {
+    menus.flatMap { menu -> [CGRect] in
+      guard let home = strips.first(where: { $0.contains(CGPoint(x: menu.midX, y: menu.midY)) })
+      else { return [menu] }
+      return [menu]
+        + strips.filter { $0 != home }.map {
+          menu.offsetBy(dx: $0.minX - home.minX, dy: $0.minY - home.minY)
+        }
+    }
+  }
+
+  /// 27 上白名单收着时点了没反应的那一段（D5）：这条菜单栏上最左边那个系统图标（时钟、电池、Wi‑Fi、控制中心……）
+  /// 到右端；这条上没有系统图标 nil
+  static func systemZone(_ system: [CGRect], strip: CGRect) -> CGRect? {
+    guard let left = system.filter({ $0.intersects(strip) && $0.width > 0 }).map(\.minX).min()
+    else { return nil }
+    return CGRect(x: left - 4, y: strip.minY, width: strip.maxX - left + 4, height: strip.height)
+  }
+
+  /// 在菜单栏上滚动：一次手势里手指往下拉够 travel 点 = 展开，往上推够 = 收起；一次手势只算一下，停 gap 秒算下一次
+  struct Scroll: Equatable {
+    var travel: CGFloat = 0
+    var last: TimeInterval = -.infinity
+    var fired = false
+    static let threshold: CGFloat = 8
+    static let gap: TimeInterval = 0.3
+  }
+
+  enum ScrollIntent: Equatable { case expand, collapse }
+
+  /// natural：系统的「自然滚动」（事件的 isDirectionInvertedFromDevice）——开着时手指往下滑 deltaY 是正的，关着时是负的
+  static func scroll(
+    _ state: inout Scroll, deltaY: CGFloat, natural: Bool, at time: TimeInterval
+  ) -> ScrollIntent? {
+    if time - state.last > Scroll.gap { state = Scroll() }
+    state.last = time
+    guard !state.fired else { return nil }
+    state.travel += natural ? deltaY : -deltaY
+    guard abs(state.travel) >= Scroll.threshold else { return nil }
+    state.fired = true
+    return state.travel > 0 ? .expand : .collapse
+  }
+
+  // MARK: - 面板点开一个图标（2026-12-12，照开源的 Thaw、Dimble：只读了源码、没拷）
+
+  /// 让它的菜单开出来的办法：辅助功能「按」（不挪指针），或者真的点一下（指针挪到图标上）
+  enum PressMethod: String, Equatable, Sendable { case press, click }
+
+  /// 这一次依次试哪几种：没记过的先按、没开出东西再真点；记过的只用记下的那一种——按过有用的这次没看到反应也不补点
+  /// （一点就切换的图标没有菜单也没有窗口，补一下会切回去）
+  static func pressPlan(learned: PressMethod?) -> [PressMethod] {
+    switch learned {
+    case nil: [.press, .click]
+    case .press: [.press]
+    case .click: [.click]
+    }
+  }
+
+  /// 试完一种记下什么（nil = 接着试下一种）：按开出了东西记「按」；按了没看到反应不记、接着真点；真点了就记「点」，
+  /// 开没开出东西都记——一点就切换的图标点了什么窗口都不出，不记的话以后每次都要先按再点、切两下；真点就是用户自己点的样子
+  static func learned(after method: PressMethod, reacted: Bool) -> PressMethod? {
+    switch method {
+    case .press: reacted ? .press : nil
+    case .click: .click
+    }
+  }
+
+  /// 偏好里存着的办法（Prefs.menuBarTidyPressMethods）：不像 bundle id 的键、认不得的值丢掉
+  static func decodePressMethods(_ raw: [String: Any]?) -> [String: PressMethod] {
+    var methods: [String: PressMethod] = [:]
+    for (bundle, value) in raw ?? [:] {
+      guard isBundleID(bundle), let method = (value as? String).flatMap(PressMethod.init(rawValue:))
+      else { continue }
+      methods[bundle] = method
+    }
+    return methods
+  }
+
+  /// 15–26：这个图标此刻真的露在菜单栏上——正中落在画着菜单栏的那一条里、不在刘海后面。展开了也放不下的（刘海屏上
+  /// 收起的一多就挤到刘海后面、屏幕外）不算：对着它按，它的菜单、弹出框开到屏幕左下角去（2026-12-13 用户 15.7.3 报）
+  static func isShown(_ frame: CGRect, strips: [CGRect], notches: [CGRect]) -> Bool {
+    frame.width > 0 && frame.height > 0
+      && strips.contains { $0.contains(CGPoint(x: frame.midX, y: frame.midY)) }
+      && !coveredByNotch([frame], notches: notches)
+  }
+
+  /// 27：这个 App 的第 index 个图标在用户那块屏的菜单栏上画着的那一格——正中在那一条里、不在刘海后面、不和别的 App 的格子
+  /// 叠在一起（收进 « 的图标报的是 « 的框，Thaw 记的「幻影」）。每块屏各画一份，只认这一块的；不在、看不见 nil
+  static func visibleSlot(
+    index: Int, of pid: Int32, in drawn: [(pid: Int32, frame: CGRect)], strip: CGRect,
+    notches: [CGRect]
+  ) -> CGRect? {
+    let mine = drawn.filter {
+      $0.pid == pid && strip.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY))
+    }
+    .map(\.frame).sorted { $0.minX < $1.minX }
+    guard mine.indices.contains(index) else { return nil }
+    let slot = mine[index]
+    let ghost = drawn.contains {
+      $0.pid != pid && $0.frame.intersection(slot).width > slot.width / 2
+    }
+    return isShown(slot, strips: [strip], notches: notches) && !ghost ? slot : nil
+  }
+
+  /// 位置停了：读到了，而且和上一次读到的一样（刚放回来时邻居还在挪，Dimble 的做法）
+  static func settled(_ previous: [CGRect], _ current: [CGRect]) -> Bool {
+    !current.isEmpty && current == previous
+  }
+
+  /// 真点一下点在哪：它自己报的框的正中，而且这一点要落在菜单栏此刻画着的某一格里——落在别处就是报的位置不对
+  /// （27 上溢出箭头后面的图标报的是箭头的框），宁可不点
+  static func clickPoint(item: CGRect, drawn: [CGRect]) -> CGPoint? {
+    let center = CGPoint(x: item.midX, y: item.midY)
+    guard item.width > 0, item.height > 0, drawn.contains(where: { $0.contains(center) }) else {
+      return nil
+    }
+    return center
+  }
+
+  // MARK: - 15–26 临时挪一个图标（2026-12-13，照 Ice；执行层在 MenuBarMover）
+
+  /// 菜单栏上的一个图标窗口（25 层；全局坐标，左上角为原点，同辅助功能）
+  struct StatusWindow: Equatable, Sendable {
+    let id: UInt32
+    let pid: Int32
+    let frame: CGRect
+  }
+
+  /// 落在邻居的哪一边
+  enum Side: Equatable, Sendable { case leftOf, rightOf }
+
+  /// 某个 App 的那个图标是哪扇窗口：它的窗口里和辅助功能报的框正中最近的
+  static func statusWindow(of pid: Int32, near frame: CGRect, in windows: [StatusWindow])
+    -> StatusWindow?
+  {
+    func distance(_ other: CGRect) -> CGFloat {
+      abs(other.midX - frame.midX) + abs(other.midY - frame.midY)
+    }
+    return windows.filter { $0.pid == pid }.min { distance($0.frame) < distance($1.frame) }
+  }
+
+  /// 挪到哪：竖线（|）右边、落进去以后整个图标在 limit（刘海、前台 App 菜单的右沿）右边的那些里最靠左的一扇——落在它左边，
+  /// 占的就是它左边那一格（菜单栏靠右排，插进去的左边那些往左让）。一扇都放不下 nil
+  static func dropTarget(
+    width: CGFloat, in windows: [StatusWindow], rightOf line: CGFloat, clearOf limit: CGFloat,
+    excluding id: UInt32
+  ) -> StatusWindow? {
+    windows.filter { $0.id != id && $0.frame.minX >= line && $0.frame.minX - width >= limit }
+      .min { $0.frame.minX < $1.frame.minX }
+  }
+
+  /// 挪回哪：挪之前它右边紧挨着的那扇（落回它左边）；它在最右边就左边那扇（落回它右边）
+  static func returnSpot(for id: UInt32, in windows: [StatusWindow]) -> (
+    neighbor: UInt32, side: Side
+  )? {
+    let sorted = windows.sorted { $0.frame.minX < $1.frame.minX }
+    guard let index = sorted.firstIndex(where: { $0.id == id }) else { return nil }
+    if sorted.indices.contains(index + 1) { return (sorted[index + 1].id, .leftOf) }
+    if sorted.indices.contains(index - 1) { return (sorted[index - 1].id, .rightOf) }
+    return nil
+  }
+
+  /// 挪到了：落在左边 = 它的右沿贴着邻居的左沿，右边反过来（差 2 点以内也算）
+  static func landed(_ frame: CGRect, _ side: Side, of neighbor: CGRect) -> Bool {
+    switch side {
+    case .leftOf: abs(frame.maxX - neighbor.minX) <= 2
+    case .rightOf: abs(frame.minX - neighbor.maxX) <= 2
+    }
+  }
+}

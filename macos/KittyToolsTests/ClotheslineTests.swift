@@ -4,6 +4,7 @@
 // 只让截图遮罩挡住、历史里删掉的跟着取下（Clothesline 本身，不建面板）。不碰偏好。
 
 import AppKit
+import Carbon.HIToolbox
 import Testing
 
 @testable import KittyTools
@@ -64,6 +65,10 @@ struct ClotheslineTests {
       ClotheslineLayout.width(of: CGSize(width: 5000, height: 300))
         == ClotheslineLayout.cardWidths.upperBound)
     #expect(ClotheslineLayout.width(of: .zero) == ClotheslineLayout.cardHeight)
+    // 最窄的那张（长截图）悬停时右上角也放得下图钉和 ✕ 两个圆钮
+    let buttons =
+      2 * (ClotheslineLayout.closeSide + ClotheslineLayout.closeInset) + ClotheslineLayout.buttonGap
+    #expect(ClotheslineLayout.cardWidths.lowerBound >= buttons)
   }
 
   /// 绳子两端固定、中间垂 restSag（绳长比跨度多出来的那一截摊成抛物线）
@@ -84,84 +89,161 @@ struct ClotheslineTests {
     #expect(plan.cards[2].minY > plan.cards[0].minY)
   }
 
-  // MARK: 绳子的物理（2026-10-26 手测反馈：动画改成物理驱动）
+  // MARK: 动作（2026-12-09 重做：静止的绳子 + 几根弹簧，ClotheslineMotion）
 
-  private func rope(span: CGFloat = 646) -> ClotheslineRope {
-    ClotheslineRope(
-      from: CGPoint(x: 0, y: ClotheslineLayout.ropeTop),
-      to: CGPoint(x: span, y: ClotheslineLayout.ropeTop))
-  }
-
-  /// 两端钉死、中间垂下去；垂的深浅和 ClotheslineLayout.restSag 的估值对得上（面板就是照它留的地方）。
-  /// 停下来之后 isAtRest 为真——调用方据此停表（Whisker §8：不能有常驻的循环动画）
-  @Test func ropeSettlesIntoASag() {
-    var rope = rope()
-    rope.settle()
-    #expect(rope.isAtRest)
-    #expect(rope.point(0).y == ClotheslineLayout.ropeTop)
-    #expect(abs(rope.point(ClotheslineRope.count - 1).y - ClotheslineLayout.ropeTop) < 0.001)
-    for span in [CGFloat(400), 646, 900, 1292] {
-      var measured = self.rope(span: span)
-      measured.settle()
-      let depth =
-        (measured.nodes.map(\.y).max() ?? 0) - ClotheslineLayout.ropeTop
-      let estimate = ClotheslineLayout.restSag(span: span)
-      #expect(abs(depth - estimate) < estimate * 0.1, "跨度 \(span) 垂了 \(depth)，估的是 \(estimate)")
+  /// 跑到停为止，返回走了多少秒、过程中离静止角最远多少（弧度）、绳子在 x 处最深压下去多少
+  private func run(
+    _ motion: inout ClotheslineMotion, card id: UUID, ropeAt x: Double = 200, limit: Double = 6
+  ) -> (seconds: Double, swing: Double, dip: Double) {
+    var seconds = 0.0
+    var swing = 0.0
+    var dip = 0.0
+    let tilt = motion.cards[id]?.tilt ?? 0
+    while !motion.isAtRest, seconds < limit {
+      motion.advance(by: 1.0 / 60)
+      seconds += 1.0 / 60
+      swing = max(swing, abs((motion.angle(of: id) ?? tilt) - tilt))
+      dip = max(dip, motion.ropeOffset(at: x, segment: 0, span: 0...646))
     }
-    // 中间最低、两头最高
-    #expect(rope.point(1).y < rope.point(ClotheslineRope.count / 2).y)
+    return (seconds, swing, dip)
   }
 
-  /// 挂上去那一下：挂点压低 6 点 + 多吃 2.2 倍重力，绳子动起来（不再是「停了」），波传开之后又停下来，
-  /// 挂着的那一段比空着时低
-  @Test func catchingACardShakesTheRopeThenStops() {
-    var rope = rope()
-    rope.settle()
-    let node = ClotheslineRope.count / 2
-    let empty = rope.point(node).y
-    rope.setLoaded(node, true)
-    rope.push(node, dy: ClotheslineLayout.catchDip)
-    #expect(!rope.isAtRest)
-    // 旁边的质点也被带着动（摇摆是绳子带的，不是卡片自己的动画）
-    rope.step()
-    #expect(rope.nodes[node - 3].speed > 0)
-    rope.settle()
-    #expect(rope.isAtRest)
-    #expect(rope.point(node).y > empty)
+  /// 接住：卡片从正着开始摆（和飞行卡片最后一帧对得上）、往左飞来就往左摆（顺时针为正），绳子被砸下去再弹回；
+  /// 摆两三下、一秒多就停，停在自己那一点小歪上——静下来以后 isAtRest，调用方据此停表（Whisker §8）
+  @Test func caughtCardSwingsThenRests() {
+    var motion = ClotheslineMotion()
+    let id = UUID()
+    let tilt = 0.02
+    motion.catchCard(
+      id, at: 200, target: 200, tilt: tilt, velocity: CGVector(dx: -300, dy: 300), segment: 0)
+    #expect(motion.angle(of: id) == 0)
+    #expect(motion.ropeOffset(at: 200, segment: 0, span: 0...646) == 0)
+    #expect(!motion.isAtRest)
+    motion.advance(by: 0.05)
+    #expect((motion.angle(of: id) ?? 0) > 0, "往左飞来的该往左摆（顺时针）")
+    let (seconds, swing, dip) = run(&motion, card: id)
+    #expect(motion.isAtRest)
+    #expect(seconds > 1 && seconds < 3, "摆了 \(seconds) 秒")
+    // 拍板第 4 批的验收：接住后至少摆 8°；最多是 swingMax（再加上自己那一点小歪：从正着起摆）
+    #expect(
+      swing >= 8 * .pi / 180 && swing <= ClotheslineMotion.swingMax + tilt + 0.002,
+      "最大摆幅 \(swing)")
+    #expect(dip > 5 && dip <= ClotheslineMotion.dip, "绳子最深压下去 \(dip)")
+    #expect(abs((motion.angle(of: id) ?? 0) - tilt) < 0.001)
+    #expect(abs(motion.ropeOffset(at: 200, segment: 0, span: 0...646)) < 0.05)
+    // 往右飞来往右摆；没有横向速度（不是飞过来的）也照样摆一下，只是小一点（也不小于 8°）
+    var right = ClotheslineMotion()
+    right.catchCard(
+      id, at: 200, target: 200, tilt: 0, velocity: CGVector(dx: 300, dy: 300), segment: 0)
+    right.advance(by: 0.05)
+    #expect((right.angle(of: id) ?? 0) < 0)
+    // 拍板的「至少 8°」对每张都成立：自己那点小歪（连夹子偏带的垂，±maxTilt）朝哪边、横向速度有多大都一样
+    let half = ClotheslineLayout.maxTilt
+    for tilt in [-half, 0, half] {
+      for dx in [-300.0, -60, 0, 60, 300] {
+        var still = ClotheslineMotion()
+        still.catchCard(
+          id, at: 200, target: 200, tilt: tilt, velocity: CGVector(dx: dx, dy: 0), segment: 0)
+        let swing = run(&still, card: id).swing
+        #expect(swing >= 8 * .pi / 180, "小歪 \(tilt)、横向 \(dx) 只摆了 \(swing * 180 / .pi)°")
+      }
+    }
   }
 
-  /// 取下：给那个质点一个向上的释放脉冲，绳子回弹、过一会儿停下来，回到空着时的样子
-  @Test func releaseReboundsThenStops() {
-    var rope = rope()
-    let node = ClotheslineRope.count / 2
-    rope.setLoaded(node, true)
-    rope.settle()
-    let loaded = rope.point(node).y
-    rope.setLoaded(node, false)
-    rope.push(
-      node, dx: ClotheslineLayout.releaseImpulse.dx, dy: ClotheslineLayout.releaseImpulse.dy)
-    #expect(!rope.isAtRest)
-    #expect(rope.point(node).y < loaded)  // 当场被弹上去
-    rope.settle()
-    #expect(rope.isAtRest)
-    var empty = self.rope()
-    empty.settle()
-    #expect(abs(rope.point(node).y - empty.point(node).y) < 6)
+  /// 绳子的包两端钉死、只动自己那一段；取下那儿往上弹（先是负的）再回来
+  @Test func ropeBumpsStayOnTheirSegment() {
+    var motion = ClotheslineMotion()
+    motion.release(at: 300, segment: 0)
+    motion.advance(by: 0.05)
+    #expect(motion.ropeOffset(at: 300, segment: 0, span: 0...646) < 0)
+    #expect(motion.ropeOffset(at: 0, segment: 0, span: 0...646) == 0)  // 两端不动
+    #expect(motion.ropeOffset(at: 300, segment: 1, span: 866...1512) == 0)  // 另一段不动
+    for _ in 0..<600 where !motion.isAtRest { motion.advance(by: 1.0 / 60) }
+    #expect(motion.isAtRest && motion.bumps.isEmpty)
   }
 
-  /// 挂在哪个质点上按 x 找最近的；卡片的角度跟着两侧质点的连线走（中间平、两头翘），钉死的两端不动
-  @Test func nodesAndAngles() {
-    var rope = rope()
-    rope.settle()
-    #expect(rope.nearest(x: -100) == 0)
-    #expect(rope.nearest(x: 1000) == ClotheslineRope.count - 1)
-    let middle = ClotheslineRope.count / 2
-    #expect(abs(rope.angle(at: middle)) < 0.02)
-    #expect(rope.angle(at: 2) > 0.1)  // 左边往下走
-    #expect(rope.angle(at: ClotheslineRope.count - 3) < -0.1)  // 右边往上走
-    rope.push(0, dy: 50)
-    rope.step()
-    #expect(rope.point(0).y == ClotheslineLayout.ropeTop)  // 钉死的推不动
+  /// 滑下来：受重力越掉越快，掉到位那一下整根绳子往下一沉（中间沉得最多）、挂着的卡左右交替晃，然后都停
+  @Test func fallingLineLandsWithAJolt() {
+    var motion = ClotheslineMotion()
+    let left = UUID()
+    let right = UUID()
+    motion.place(left, at: 100, tilt: 0)
+    motion.place(right, at: 300, tilt: 0)
+    #expect(motion.isAtRest)
+    motion.startFalling(from: 220)
+    #expect(motion.lifted == 220 && !motion.isAtRest)
+    motion.advance(by: 0.1)
+    let early = 220 - motion.lifted
+    motion.advance(by: 0.1)
+    #expect(220 - motion.lifted - early > early, "越掉越快")
+    var landed = false
+    var deepest = 0.0
+    var swings: [Double] = [0, 0]
+    for _ in 0..<600 where !motion.isAtRest {
+      motion.advance(by: 1.0 / 60)
+      landed = landed || motion.lifted == 0
+      deepest = max(deepest, motion.ropeOffset(at: 323, segment: 0, span: 0...646))
+      if swings[0] == 0, let a = motion.angle(of: left), abs(a) > 0.001 {
+        swings = [a, motion.angle(of: right) ?? 0]
+      }
+    }
+    #expect(landed && motion.isAtRest)
+    #expect(deepest > 5 && deepest <= ClotheslineMotion.sink)
+    #expect(swings[0] * swings[1] < 0, "两张往两边晃")
+  }
+
+  /// 换了位置（取下一张、别的补位）：沿绳子滑过去，被带着晃一点，停在新位置；isAtRest 之后 settle 不改什么
+  @Test func cardsSlideToNewPlaces() {
+    var motion = ClotheslineMotion()
+    let id = UUID()
+    motion.place(id, at: 300, tilt: 0)
+    motion.place(id, at: 150, tilt: 0)
+    #expect(motion.x(of: id) == 300)
+    let (_, swing, _) = run(&motion, card: id)
+    #expect(abs((motion.x(of: id) ?? 0) - 150) < 0.1)
+    #expect(swing > 0.005 && swing <= ClotheslineMotion.swingLimit, "滑过去被带着晃 \(swing)")
+    let rested = motion
+    motion.settle()
+    #expect(abs((motion.x(of: id) ?? 0) - (rested.x(of: id) ?? 0)) < 0.1)
+    // 只留这几张
+    motion.keep(only: [])
+    #expect(motion.cards.isEmpty)
+  }
+
+  /// 按真过去的时间走：一帧 1/30 秒和两帧 1/60 秒走到差不多同一个地方（帧率掉了不会摆得慢）；
+  /// 卡了很久一帧最多补 maxFrame
+  @Test func motionFollowsTime() {
+    let id = UUID()
+    var slow = ClotheslineMotion()
+    slow.catchCard(
+      id, at: 200, target: 200, tilt: 0, velocity: CGVector(dx: -300, dy: 300), segment: 0)
+    var fast = slow
+    for _ in 0..<15 { slow.advance(by: 1.0 / 30) }
+    for _ in 0..<30 { fast.advance(by: 1.0 / 60) }
+    #expect(abs((slow.angle(of: id) ?? 0) - (fast.angle(of: id) ?? 0)) < 1e-6)
+    var stuck = ClotheslineMotion()
+    stuck.startFalling(from: 1000)
+    stuck.advance(by: 5)
+    #expect(stuck.lifted > 1000 - ClotheslineMotion.gravity * ClotheslineMotion.maxFrame)
+  }
+
+  /// 飞到晾衣绳上的那条弹道：正好落在终点、落到时往下有速度、先冲过终点 rise 点；起点在终点上面时一样先往上再落；
+  /// 横向到终点时还在动（交给绳子起摆）
+  @Test func tossLandsExactlyWhileMoving() {
+    let toss = FlyCard.Toss(from: CGPoint(x: 700, y: 500), to: CGPoint(x: 200, y: 80))
+    let end = toss.point(at: toss.duration)
+    #expect(abs(end.x - 200) < 0.001 && abs(end.y - 80) < 0.001)
+    #expect(toss.point(at: 0) == CGPoint(x: 700, y: 500))
+    let arrival = toss.velocity(at: toss.duration)
+    #expect(arrival.dy > 0, "落到时该往下走")
+    #expect(arrival.dx < -100, "落到时横向还在往左走")
+    let apex = -toss.launch / toss.gravity
+    #expect(abs(toss.point(at: apex).y - (80 - FlyCard.Toss.rise)) < 0.001)
+    let above = FlyCard.Toss(from: CGPoint(x: 100, y: 20), to: CGPoint(x: 300, y: 80))
+    let top = above.point(at: -above.launch / above.gravity)
+    #expect(abs(top.y - (20 - FlyCard.Toss.rise)) < 0.001)
+    #expect(abs(above.point(at: above.duration).y - 80) < 0.001)
+    #expect(above.velocity(at: above.duration).dy > 0)
   }
 
   /// 菜单栏那一条：量得到菜单栏就是它；菜单栏自动隐藏时 visible 顶到屏幕顶边，这时按菜单栏的高往下让
@@ -217,50 +299,55 @@ struct ClotheslineTests {
 
   /// 右键菜单（拍板 C3 D2）：截图是常驻缩略图那一整套 + 改标注，末尾「取下」「从历史里删掉」各一节；
   /// 存过的才有「在访达中显示」；录制的那几条没有图，只有拷贝 / 共享… / 打开 / 在访达中显示，录屏另有转成 GIF / 压缩
-  /// （第四轮体检 U1，同视频卡；压缩出来的那段没有「压缩」，录音没有这两样）和用 QuickTime Player 修剪（产品体检 N2）
+  /// （第四轮体检 U1，同视频卡；压缩出来的那段没有「压缩」，录音没有这两样）和修剪…（第七轮体检 N5，原来是用 QuickTime Player 修剪）
   @Test func cardMenu() {
     let shot = ShotHistory.Item(
       id: UUID(), kind: .shot, createdAt: .now, pixelSize: CGSize(width: 800, height: 600),
       scale: 2)
     #expect(
       ClotheslineModel.menu(for: shot, screenshotOn: true) == [
-        [.edit, .copy, .save, .share, .pin, .history], [.unpeg], [.forget],
+        [.edit, .copy, .save, .share, .pin, .history], [.keep, .unpeg], [.forget],
       ])
     var saved = shot
     saved.savedPath = "/tmp/截图.png"
+    // 固定着的那张是「取消固定」（第 3 批）
+    #expect(
+      ClotheslineModel.menu(for: shot, kept: true, screenshotOn: true)[1] == [.unkeep, .unpeg])
     #expect(
       ClotheslineModel.menu(for: saved, screenshotOn: true) == [
-        [.edit, .copy, .save, .share, .pin, .reveal, .history], [.unpeg], [.forget],
+        [.edit, .copy, .save, .share, .pin, .reveal, .history], [.keep, .unpeg], [.forget],
       ])
     var video = shot
     video.kind = .video
     video.filePath = "/tmp/录屏.mp4"
     #expect(
       ClotheslineModel.menu(for: video, screenshotOn: true, transcribeOn: false) == [
-        [.copy, .share, .gif, .compress, .open, .trim, .reveal, .history], [.unpeg], [.forget],
+        [.copy, .share, .gif, .compress, .open, .trim, .reveal, .history], [.keep, .unpeg],
+        [.forget],
       ])
     var compressed = video
     compressed.filePath = "/tmp/录屏 压缩版 2.mp4"
     #expect(
       ClotheslineModel.menu(for: compressed, screenshotOn: true, transcribeOn: false) == [
-        [.copy, .share, .gif, .open, .trim, .reveal, .history], [.unpeg], [.forget],
+        [.copy, .share, .gif, .open, .trim, .reveal, .history], [.keep, .unpeg], [.forget],
       ])
     var audio = video
     audio.kind = .audio
     audio.filePath = "/tmp/录音.m4a"
     #expect(
       ClotheslineModel.menu(for: audio, screenshotOn: true, transcribeOn: false) == [
-        [.copy, .share, .open, .reveal, .history], [.unpeg], [.forget],
+        [.copy, .share, .open, .reveal, .history], [.keep, .unpeg], [.forget],
       ])
     // 添加了转文字插件：录屏、录音多「转文字」，排在转成 GIF / 压缩后面（2026-12-03）
     #expect(
       ClotheslineModel.menu(for: video, screenshotOn: true, transcribeOn: true) == [
-        [.copy, .share, .gif, .compress, .transcribe, .open, .trim, .reveal, .history], [.unpeg],
+        [.copy, .share, .gif, .compress, .transcribe, .open, .trim, .reveal, .history],
+        [.keep, .unpeg],
         [.forget],
       ])
     #expect(
       ClotheslineModel.menu(for: audio, screenshotOn: true, transcribeOn: true) == [
-        [.copy, .share, .transcribe, .open, .reveal, .history], [.unpeg], [.forget],
+        [.copy, .share, .transcribe, .open, .reveal, .history], [.keep, .unpeg], [.forget],
       ])
     #expect(ShotHistory.canTranscribe(audio, pluginOn: true))
     #expect(!ShotHistory.canTranscribe(audio, pluginOn: false))
@@ -274,7 +361,7 @@ struct ClotheslineTests {
     // 名字：同一个动作全 App 一个叫法
     #expect(
       ClotheslineModel.menu(for: shot, screenshotOn: true).flatMap { $0 }.map(\.title) == [
-        "改标注", "拷贝", "存储", "共享…", "钉图", "在历史里看", "取下", "从历史里删掉",
+        "改标注", "拷贝", "存储", "共享…", "钉图", "在历史里看", "固定", "取下", "从历史里删掉",
       ])
   }
 
@@ -412,19 +499,6 @@ struct ClotheslineTests {
     #expect(line.model.hangs.last?.rect.width == 64)
   }
 
-  /// 物理按真过去的时间走（P2：原来一帧一步，掉到 30 Hz 时摆得慢一半）
-  @Test func physicsStepsFollowTime() {
-    var carry: TimeInterval = 0
-    #expect(ClotheslineRope.steps(for: 1.0 / 60, carry: &carry) == 1)
-    #expect(ClotheslineRope.steps(for: 1.0 / 30, carry: &carry) == 2)
-    // 120 Hz：两帧走一步（零头攒着）
-    #expect(ClotheslineRope.steps(for: 1.0 / 120, carry: &carry) == 0)
-    #expect(ClotheslineRope.steps(for: 1.0 / 120, carry: &carry) == 1)
-    // 卡了一秒：最多补 4 步，补不完的扔掉（下一帧照常一步）
-    #expect(ClotheslineRope.steps(for: 1, carry: &carry) == ClotheslineRope.maxCatchUp)
-    #expect(ClotheslineRope.steps(for: 1.0 / 60, carry: &carry) == 1)
-  }
-
   /// 挂之前等历史记好（R4 R6）：落地时编号已经有了就当场挂；还没记好就等记完再挂；没记上（历史关着）不挂。
   /// 记好 = 拿到编号、缩略图也读进了缓存（warm）：交接那一帧卡片上就有图，不先露深色底
   @MainActor @Test func pegWaitsForTheHistory() async throws {
@@ -548,6 +622,50 @@ struct ClotheslineTests {
     #expect(!line.isWatchingMouse, "挂着的全删光了，鼠标监听还装着")
   }
 
+  /// 挂着的、固定的跨重启（2026-12-11 用户「全部保留」）：记在偏好里，新起的一根（同重新打开 App）挂回去——先后、
+  /// 固定照旧，历史里已经没有的不挂；「截完图放哪」换成别的就取下、记着的清掉，换回来是空的
+  @MainActor @Test func pegsSurviveRestarts() throws {
+    let root = FileManager.default.temporaryDirectory.appending(
+      path: "kitty-clothesline-\(UUID().uuidString)")
+    let suite = "kitty-test-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer {
+      try? FileManager.default.removeItem(at: root)
+      defaults.removePersistentDomain(forName: suite)
+    }
+    let history = try ShotHistory(
+      db: Database(path: ":memory:"), directory: root.appending(path: "shots"))
+    let items = (0..<3).map {
+      ShotHistory.Item(
+        id: UUID(), kind: .shot, createdAt: Date.now.addingTimeInterval(Double($0)),
+        pixelSize: photo, scale: 2)
+    }
+    history.seed(items)
+    let line = Clothesline(history: history)
+    line.placement = { .clothesline }
+    line.memory = defaults
+    line.start()
+    defer { line.stop() }
+    line.model.setPegged(items.map(\.id))
+    line.model.setKept(items[2].id, true)
+    // 退出不走 stop；关着的这段时间历史里第一张被清掉了（按天数 / 总量）
+    history.remove([items[0].id])
+    let again = Clothesline(history: history)
+    again.placement = { .clothesline }
+    again.memory = defaults
+    again.start()
+    defer { again.stop() }
+    #expect(again.model.pegged == [items[1].id, items[2].id])
+    #expect(again.model.kept == [items[2].id])
+    #expect(again.isWatchingMouse)
+    again.placement = { .corner }
+    again.start()
+    #expect(again.model.pegged.isEmpty)
+    again.placement = { .clothesline }
+    again.start()
+    #expect(again.model.pegged.isEmpty, "换成别的落点时记着的没清掉")
+  }
+
   /// 「保留截图历史」关着时挂不上：没有落点、绳子不先滑下来等（记不下就没有编号），打开之后照常
   @MainActor @Test func noSlotWhileHistoryIsOff() throws {
     let screen = try #require(NSScreen.screens.first)
@@ -572,5 +690,288 @@ struct ClotheslineTests {
     defaults.set(true, forKey: Prefs.shotHistory)
     #expect(line.slot(for: photo, on: screen) != nil)
     #expect(line.prepare(on: screen))
+  }
+  /// 飞过来的那一张（2026-12-09）：落到时历史还没记好就先挂占位（飞过来的那张图），记好了 peg 换成历史里那条；
+  /// 飞到之前就记好了的，落到时直接挂历史那条、不挂占位；落到之前 peg 不会把它先挂上去（会和飞行卡片叠在一起）
+  @MainActor @Test func caughtCardWaitsForTheHistory() throws {
+    let screen = try #require(NSScreen.screens.first)
+    let root = FileManager.default.temporaryDirectory.appending(
+      path: "kitty-clothesline-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let history = try ShotHistory(
+      db: Database(path: ":memory:"), directory: root.appending(path: "shots"))
+    let line = Clothesline(history: history)
+    line.placement = { .clothesline }
+    line.isSuppressed = { true }  // 不真的把面板摆到屏幕上
+    line.start()
+    defer { line.stop() }
+    let context = try #require(
+      CGContext(
+        data: nil, width: 4, height: 3, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    let image = try #require(context.makeImage())
+    let pixels = CGSize(width: 800, height: 600)
+    func item(_ id: UUID) -> ShotHistory.Item {
+      ShotHistory.Item(id: id, kind: .shot, createdAt: .now, pixelSize: pixels, scale: 2)
+    }
+
+    let late = UUID()
+    let first = line.expect(late, pixels: pixels, on: screen)
+    first.onCatch(image, .zero, CGVector(dx: -300, dy: -200), FlyCard.Landing())
+    #expect(line.model.pegged == [late])
+    #expect(line.model.provided[late] != nil, "历史还没记好，该先挂占位")
+    #expect(!line.isEmpty)
+    history.seed([item(late)])
+    line.peg(late, on: screen)
+    #expect(line.model.pegged == [late])
+    #expect(line.model.provided[late] == nil, "历史记好了，占位该换掉")
+
+    let early = UUID()
+    let second = line.expect(early, pixels: pixels, on: screen)
+    history.seed([item(late), item(early)])
+    line.peg(early, on: screen)
+    #expect(!line.model.pegged.contains(early), "还在路上就挂上去了")
+    second.onCatch(image, .zero, .zero, FlyCard.Landing())
+    #expect(line.model.pegged == [late, early])
+    #expect(line.model.provided[early] == nil)
+  }
+  /// 取下一张，别的卡不换边（评审：原来按第几张单双定左右，取下第一张后面的全换边、横穿整块屏）；
+  /// 没定过的新卡挂到张数少的那一边——都没取下过时就是一左一右
+  @Test func sidesStayPutWhenACardLeaves() {
+    let gap = ClotheslineLayout.gap(notch: nil)
+    let first = ClotheslineLayout.plan(Array(repeating: photo, count: 3), width: 1512, gap: gap)
+    #expect(first.sides == [0, 1, 0])
+    // 第一张取下：剩下的照原来那一边排（右边那张还在右边、左边那张往外挪到最左）
+    let after = ClotheslineLayout.plan(
+      Array(repeating: photo, count: 2), width: 1512, gap: gap, sides: [1, 0])
+    #expect(after.sides == [1, 0])
+    #expect(after.cards[0].maxX == 1512 - ClotheslineLayout.sideInset)
+    #expect(after.cards[1].minX == ClotheslineLayout.sideInset)
+    // 再挂一张新的（没定边）：挂到张数少的那一边，一样多挂左边
+    let next = ClotheslineLayout.plan(
+      Array(repeating: photo, count: 3), width: 1512, gap: gap, sides: [1, 0, nil])
+    #expect(next.sides == [1, 0, 0])
+  }
+
+  /// 同上，到绳子上：取下一张之后再排，每张还在原来那一边
+  @MainActor @Test func lineKeepsSidesAfterUnpeg() throws {
+    let root = FileManager.default.temporaryDirectory.appending(
+      path: "kitty-clothesline-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let history = try ShotHistory(
+      db: Database(path: ":memory:"), directory: root.appending(path: "shots"))
+    let items = (0..<3).map {
+      ShotHistory.Item(
+        id: UUID(), kind: .shot, createdAt: Date.now.addingTimeInterval(Double($0)),
+        pixelSize: photo, scale: 2)
+    }
+    history.seed(items)
+    let line = Clothesline(history: history)
+    line.reducesMotion = { true }
+    line.model.setPegged(items.map(\.id))
+    line.layout(width: 1512, gap: 220)
+    let before = Dictionary(
+      uniqueKeysWithValues: line.model.hangs.map { ($0.id, $0.rect.midX < 756) })
+    line.unpeg(items[0].id)
+    line.layout(width: 1512, gap: 220)
+    for hang in line.model.hangs {
+      #expect(before[hang.id] == (hang.rect.midX < 756), "取下一张后有一张换了边")
+    }
+  }
+
+  /// 飞着的那张占着位置：第二张的落点不和第一张重；飞着飞着不挂了（编码 / 存储失败）落到时不接；接住以后不挂了就取下
+  @MainActor @Test func flightsReserveSlotsAndCanBeAbandoned() throws {
+    let screen = try #require(NSScreen.screens.first)
+    let root = FileManager.default.temporaryDirectory.appending(
+      path: "kitty-clothesline-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let history = try ShotHistory(
+      db: Database(path: ":memory:"), directory: root.appending(path: "shots"))
+    let suite = "kitty-test-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set(true, forKey: Prefs.shotHistory)
+    history.defaults = defaults
+    let line = Clothesline(history: history)
+    line.placement = { .clothesline }
+    line.isSuppressed = { true }
+    line.start()
+    defer { line.stop() }
+    let context = try #require(
+      CGContext(
+        data: nil, width: 4, height: 3, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    let image = try #require(context.makeImage())
+
+    let empty = try #require(line.slot(for: photo, on: screen))
+    let first = UUID()
+    let firstCatch = line.expect(first, pixels: photo, on: screen)
+    let second = try #require(line.slot(for: photo, on: screen))
+    #expect(second != empty, "第一张还在飞，第二张的落点不该是它那儿")
+    // 不挂了：落到时不接
+    line.abandon(first)
+    firstCatch.onCatch(image, .zero, .zero, FlyCard.Landing())
+    #expect(line.model.pegged.isEmpty)
+    // 接住以后（占位挂着）不挂了：取下
+    let late = UUID()
+    let lateCatch = line.expect(late, pixels: photo, on: screen)
+    lateCatch.onCatch(image, .zero, .zero, FlyCard.Landing())
+    #expect(line.model.pegged == [late])
+    line.abandon(late)
+    #expect(line.model.pegged.isEmpty)
+  }
+  /// 晾衣绳多认的三个键（第 3 批）：空格看大图、⌫ / ⌦ 取下、⌘Z 挂回刚取下的；带了别的修饰键都不认
+  @Test func lineKeys() {
+    #expect(HoverKeyPanel.lineKey(key: " ", keyCode: kVK_Space, flags: []) == .preview)
+    #expect(HoverKeyPanel.lineKey(key: "", keyCode: kVK_Delete, flags: []) == .takeDown)
+    #expect(HoverKeyPanel.lineKey(key: "", keyCode: kVK_ForwardDelete, flags: []) == .takeDown)
+    #expect(HoverKeyPanel.lineKey(key: "z", keyCode: kVK_ANSI_Z, flags: .command) == .undo)
+    #expect(HoverKeyPanel.lineKey(key: "z", keyCode: kVK_ANSI_Z, flags: [.command, .shift]) == nil)
+    #expect(HoverKeyPanel.lineKey(key: " ", keyCode: kVK_Space, flags: .command) == nil)
+    #expect(HoverKeyPanel.lineKey(key: "c", keyCode: kVK_ANSI_C, flags: .command) == nil)
+    // 常驻缩略图那一份不认这几个（它没有这几样）
+    #expect(HoverKeyPanel.command(key: " ", keyCode: kVK_Space, flags: []) == nil)
+  }
+
+  /// 拖出去：拖出目录里那份许拷贝、移动（拖进文件夹就取下）、删除（拖到废纸篓就取下）；用户自己的文件只许拷贝。
+  /// 空格看大图：按原图的点尺寸，放不下等比缩到可见区的八成，太小的不小于最小尺寸，摆在正中
+  @Test func dragAndPreviewGeometry() {
+    let disposable = ShotShelf.dragDirectory.appending(path: "截图.png")
+    #expect(ClotheslineLayout.dragOperations(for: disposable) == [.copy, .move, .delete])
+    #expect(
+      ClotheslineLayout.dragOperations(for: URL(filePath: "/Users/someone/Desktop/截图.png"))
+        == .copy)
+    let visible = CGRect(x: 0, y: 0, width: 1512, height: 900)
+    let big = ClotheslineLayout.previewFrame(
+      pixels: CGSize(width: 6000, height: 3000), scale: 2, visible: visible)
+    #expect(abs(big.width - 1512 * 0.8) < 0.5 && abs(big.height - big.width / 2) < 0.5)
+    #expect(abs(big.midX - visible.midX) < 0.5 && abs(big.midY - visible.midY) < 0.5)
+    let small = ClotheslineLayout.previewFrame(
+      pixels: CGSize(width: 200, height: 100), scale: 2, visible: visible)
+    #expect(small.size == ClotheslineLayout.previewMinimum)
+  }
+
+  /// 固定（第 3 批）：固定的排到最左、挤不掉；取下能 ⌘Z 挂回原来的位置
+  @MainActor @Test func keptCardsStayAndTakeDownUndoes() throws {
+    let root = FileManager.default.temporaryDirectory.appending(
+      path: "kitty-clothesline-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let history = try ShotHistory(
+      db: Database(path: ":memory:"), directory: root.appending(path: "shots"))
+    let items = (0..<3).map {
+      ShotHistory.Item(
+        id: UUID(), kind: .shot, createdAt: Date.now.addingTimeInterval(Double($0)),
+        pixelSize: photo, scale: 2)
+    }
+    history.seed(items)
+    let line = Clothesline(history: history)
+    line.placement = { .clothesline }
+    line.reducesMotion = { true }
+    line.start()
+    defer { line.stop() }
+    line.model.setPegged(items.map(\.id))
+    line.layout(width: 1512, gap: 220)
+    // 固定第三张：排到最前、挂最左
+    line.keep(items[2].id, true)
+    line.layout(width: 1512, gap: 220)
+    #expect(line.model.isKept(items[2].id))
+    let first = try #require(line.model.hangs.first)
+    #expect(first.id == items[2].id && first.rect.minX == ClotheslineLayout.sideInset)
+    #expect(line.model.hangable.first?.id == items[2].id)
+    // 取下第二张再 ⌘Z：回到原来的位置；没有能撤销的时候不吞那一下
+    line.unpeg(items[1].id, undoable: true)
+    #expect(!line.model.pegged.contains(items[1].id))
+    #expect(line.undoTakeDown())
+    #expect(line.model.pegged == items.map(\.id))
+    #expect(!line.undoTakeDown())
+    // 取下固定的那张再撤销：照旧固定
+    line.unpeg(items[2].id, undoable: true)
+    #expect(!line.model.isKept(items[2].id))
+    #expect(line.undoTakeDown())
+    #expect(line.model.isKept(items[2].id))
+    // 取消固定：回到挂上的先后
+    line.keep(items[2].id, false)
+    #expect(line.model.hangable.map(\.id) == items.map(\.id))
+    // 固定了两张（先 2 后 0），取下排在前面的那张再 ⌘Z：回到固定的里原来那个位置，不排到最后（评审 4）
+    line.keep(items[2].id, true)
+    line.keep(items[0].id, true)
+    line.unpeg(items[2].id, undoable: true)
+    #expect(line.undoTakeDown())
+    #expect(line.model.kept == [items[2].id, items[0].id])
+  }
+
+  /// 挂满了固定的：新截图没有位置（nil = 当「都不要」，固定的一张都不挤掉）；固定的少到挂得下就又有了。
+  /// keep 不让固定到这一步（要给新截图留一个位置）靠的就是它
+  @MainActor @Test func fullOfKeptLeavesNoSlot() throws {
+    let screen = try #require(NSScreen.screens.first)
+    let root = FileManager.default.temporaryDirectory.appending(
+      path: "kitty-clothesline-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let history = try ShotHistory(
+      db: Database(path: ":memory:"), directory: root.appending(path: "shots"))
+    let suite = "kitty-test-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set(true, forKey: Prefs.shotHistory)
+    history.defaults = defaults
+    // 比哪块屏都挂得下的多
+    let items = (0..<20).map {
+      ShotHistory.Item(
+        id: UUID(), kind: .shot, createdAt: Date.now.addingTimeInterval(Double($0)),
+        pixelSize: photo, scale: 2)
+    }
+    history.seed(items)
+    let line = Clothesline(history: history)
+    line.placement = { .clothesline }
+    line.isSuppressed = { true }
+    line.start()
+    defer { line.stop() }
+    line.model.setPegged(items.map(\.id))
+    #expect(line.slot(for: photo, on: screen) != nil, "没固定的从最旧的起让位")
+    for item in items { line.keep(item.id, true) }
+    #expect(line.slot(for: photo, on: screen) == nil)
+    // 固定的少到挂得下：没固定的又能让位
+    for item in items.dropFirst(2) { line.keep(item.id, false) }
+    #expect(line.slot(for: photo, on: screen) != nil)
+  }
+  /// 夹子按编号散开（2026-12-09 用户：「夹子都是居中的，能否随机一下」）：同一张每次一样、在 ±clipRange 里、
+  /// 两边都有；夹子偏右的左边往下垂（逆时针，角度为负）；绳子穿过夹子的高度也散开；卡片挂在夹子那一点的绳子下面
+  @Test func clipsScatterAndCardsHangUnderThem() throws {
+    let ids = (0..<40).map { _ in UUID() }
+    let clips = ids.map(ClotheslineLayout.clip(for:))
+    #expect(ids.map(ClotheslineLayout.clip(for:)) == clips)
+    #expect(clips.allSatisfy { abs($0) <= ClotheslineLayout.clipRange })
+    #expect(clips.contains { $0 > 0.1 } && clips.contains { $0 < -0.1 })
+    #expect(Set(clips.map { ($0 * 100).rounded() }).count > 10, "散得太少")
+    for id in ids {
+      let tilt = ClotheslineLayout.tilt(for: id)
+      #expect(abs(tilt) <= ClotheslineLayout.maxTilt + 1e-9)
+      // 偏得明显的，垂的方向跟着夹子（小歪最多 ±1°，压不过偏 0.12 以上带出来的垂）
+      let clip = ClotheslineLayout.clip(for: id)
+      if abs(clip) > 0.12 { #expect((tilt < 0) == (clip > 0)) }
+    }
+    // 绳子穿过夹子的高度也按编号散开（用户选「夹子上下错开，卡片跟着高低不一」）：在范围里、几张之间高低不一
+    let hangs = ids.map(ClotheslineLayout.hang(for:))
+    #expect(ids.map(ClotheslineLayout.hang(for:)) == hangs)
+    let spread = ClotheslineLayout.hangSpread
+    #expect(
+      hangs.allSatisfy {
+        $0 >= ClotheslineLayout.hangDrop + spread.lowerBound
+          && $0 <= ClotheslineLayout.hangDrop + spread.upperBound
+      })
+    #expect((hangs.max() ?? 0) - (hangs.min() ?? 0) > 6, "高低差得太少")
+    let plain = ClotheslineLayout.plan([photo], width: 1512, gap: 220)
+    let clipped = ClotheslineLayout.plan([photo], width: 1512, gap: 220, clips: [0.2], hangs: [11])
+    let card = try #require(plain.cards.first)
+    let moved = try #require(clipped.cards.first)
+    #expect(moved.minX == card.minX, "夹子挪了，卡片的位置不挪")
+    let rope = try #require(plain.ropes.first)
+    let under =
+      ClotheslineLayout.ropeTop
+      + ClotheslineLayout.drop(x: card.midX + 0.2 * card.width, from: rope.from.x, to: rope.to.x)
+      + 11
+    #expect(abs(moved.minY - under) < 0.001, "卡片挂在夹子那一点的绳子下面、按它自己的高低")
   }
 }

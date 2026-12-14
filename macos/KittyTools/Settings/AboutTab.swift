@@ -59,10 +59,8 @@ struct AboutTab: View {
     Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
   private static let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
 
-  /// 版本胶囊上的字（有构建号时带上）
-  private static var versionLine: LocalizedStringResource {
-    if let build { "版本 \(version)（\(build)）" } else { "版本 \(version)" }
-  }
+  /// 版本胶囊上的字：只写版本号。构建号一直是 1、对用户没有意义（2026-12-11 用户要求去掉），环境信息里照旧带
+  private static var versionLine: LocalizedStringResource { "版本 \(version)" }
 
   static let releases: [Release] = load()
   /// 更新日志一开始展开的那一版
@@ -85,6 +83,7 @@ struct AboutTab: View {
     ScrollView {
       VStack(spacing: 0) {
         VStack(spacing: 12) {
+          // 关于页放 App 图标本身（设置焕新 A6：用户在对比页选的，插图不放这里）
           BrandIcon(size: 128)
           Text("Kitty Tools")
             .font(.system(size: 26, weight: .bold, design: .rounded))
@@ -174,17 +173,11 @@ struct AboutTab: View {
   ) -> URL {
     var frames = crash?.frames ?? []
     while true {
-      var body = environment + "\n\n"
-      if let crash {
-        body += String(localized: "闪退：\(crash.exception)，版本 \(crash.version)") + "\n"
-        if !frames.isEmpty { body += "```\n" + frames.joined(separator: "\n") + "\n```\n" }
-        body += String(localized: "完整的崩溃报告在访达里选中了，改成 .txt 就能拖进来") + "\n\n"
-      }
-      body += String(localized: "遇到了什么：\n\n怎么能重现：\n")
       var components = URLComponents(string: "https://github.com/YyAdnBug/kitty-tools/issues/new")!
       components.queryItems = [
-        URLQueryItem(name: "title", value: "[macOS \(version)] \(crash?.exception ?? "")"),
-        URLQueryItem(name: "body", value: body),
+        URLQueryItem(name: "title", value: feedbackTitle(version: version, crash: crash)),
+        URLQueryItem(
+          name: "body", value: feedbackBody(environment: environment, crash: crash, frames: frames)),
       ]
       // 查询串里的「+」GitHub 当成空格（帧里的「符号 + 偏移」）
       components.percentEncodedQuery = components.percentEncodedQuery?
@@ -193,6 +186,33 @@ struct AboutTab: View {
       if frames.isEmpty || url.absoluteString.count <= maxURLLength { return url }
       frames.removeLast()
     }
+  }
+
+  /// 反馈的标题：「[macOS 0.10.6] 异常」
+  static func feedbackTitle(version: String = version, crash: CrashReport.Summary?) -> String {
+    "[macOS \(version)] \(crash?.exception ?? "")"
+  }
+
+  /// 反馈的正文：环境信息、闪退的异常和那一版、给出的那几帧、两行要填的
+  static func feedbackBody(
+    environment: String, crash: CrashReport.Summary?, frames: [String]
+  ) -> String {
+    var body = environment + "\n\n"
+    if let crash {
+      body += String(localized: "闪退：\(crash.exception)，版本 \(crash.version)") + "\n"
+      if !frames.isEmpty { body += "```\n" + frames.joined(separator: "\n") + "\n```\n" }
+      body += String(localized: "完整的崩溃报告在访达里选中了，改成 .txt 就能拖进来") + "\n\n"
+    }
+    return body + String(localized: "遇到了什么：\n\n怎么能重现：\n")
+  }
+
+  /// 闪退后岛上「拷贝崩溃信息」写进剪贴板的那一段（第七轮体检 U5：更新走 GitCode 的多半打不开 GitHub）：反馈页预填的标题 +
+  /// 正文，帧不砍（不进网址）
+  static func crashText(environment: String = Self.environment(), crash: CrashReport.Summary)
+    -> String
+  {
+    feedbackTitle(crash: crash) + "\n\n"
+      + feedbackBody(environment: environment, crash: crash, frames: crash.frames)
   }
 
   /// 这份 App 跑在什么芯片上（Intel 上自己编的是 x86_64）
@@ -306,6 +326,19 @@ struct AboutTab: View {
       // 定高：有按钮和只有文字的状态一样高，切换时下面的内容不跳（检查失败的话长时折行、撑高）
       .frame(minHeight: 24)
       .animation(Style.Motion.settle.animation(), value: updater.state)
+      // 这一版改了什么（第七轮体检 N4：清单里摘要的第一句，Updater.notes）：最多两行，全文点「更新内容」看
+      if case .available(let release) = updater.state, release.version != updater.skipped,
+        let notes = release.notes
+      {
+        Text(notes)
+          .font(.callout)
+          .foregroundStyle(.secondary)
+          .multilineTextAlignment(.center)
+          .lineLimit(2)
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.horizontal, 28)
+          .help(notes)
+      }
       // 有新版本却换不了 / 上一次没装上（E10）：原因写全，多行
       if case .available(let release) = updater.state, release.version != updater.skipped,
         let note = updater.obstacle?.reason ?? updater.failure?.message
@@ -386,7 +419,7 @@ struct BrandIcon: View {
       guard !reduceMotion else { return }
       switch phase {
       case .active(let point):
-        withAnimation(.smooth(duration: 0.18)) {
+        withAnimation(Style.Curve.follow) {
           tilt = CGSize(width: point.x / size * 2 - 1, height: point.y / size * 2 - 1)
         }
       case .ended:

@@ -1,0 +1,300 @@
+// 菜单栏收纳在 15–26 上临时挪一个图标（2026-12-13，用户 15.7.3 反馈「放不下的点不开」，拍板「照 Ice」）：刘海屏上展开了也挤到
+// 刘海后面、屏幕外的那个图标，从面板点开时先发合成的 ⌘-拖把它挪到菜单栏上放得下的地方（竖线右边、刘海和前台 App 菜单的右边），
+// 按开它的菜单，菜单关了再挪回原来的邻居旁边（MenuBarTidy.lend / putBack 管什么时候挪）。只读了 Ice 的源码、照它的思路自己写的。
+// - 只在 15–26：那里的图标是各 App 自己的 25 层窗口，按住 ⌘ 拖得动；27 上 ⌘-拖成了调度中心，也用不着（白名单让系统排）。
+// - 事件怎么送到（Ice 实测出来的）：按下、抬起都带图标窗口的编号（指针下的窗口、能处理的窗口、私有字段 0x33）和它的进程；按下的
+//   位置不要紧（给一个屏幕外的点），抬起的位置决定落在哪（邻居的左沿 / 右沿）。每一个先往那个进程发一个空事件，第一处拦截（只收
+//   空事件）看到它就把真事件发到会话层，第二处拦截（只听）在会话层看到这一下再发给那个进程——**全仓库第七处事件拦截**：只为这一下
+//   建、50 ms 收不到就撤，挂在主线程的 run loop 上（回调里 assumeIsolated），第一处只收空事件、只吞自己那一个，第二处只听、
+//   只认自己发的那一下（mac-overlay-panel §11）。
+// - 按下、抬起各等它的窗口挪一下（50 ms）；不成重来，最多 5 次，中间对它 ⌘-点一下叫醒（照 Ice）。挪之前等修饰键、鼠标键松开，
+//   挪的时候藏指针、挪完放回原处。要辅助功能授权（插件本来就要）。
+
+import AppKit
+
+@MainActor enum MenuBarMover {
+  /// 此刻菜单栏上的图标窗口（25 层；全局坐标，左上角为原点，同辅助功能），按从左到右。推到屏幕外的也在
+  static func statusWindows() -> [MenuBarSections.StatusWindow] {
+    guard
+      let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID)
+        as? [[String: Any]]
+    else { return [] }
+    let level = Int(CGWindowLevelForKey(.statusWindow))
+    return list.compactMap { info -> MenuBarSections.StatusWindow? in
+      guard (info[kCGWindowLayer as String] as? Int) == level,
+        let id = info[kCGWindowNumber as String] as? CGWindowID,
+        let pid = info[kCGWindowOwnerPID as String] as? pid_t,
+        let bounds = info[kCGWindowBounds as String] as? [String: CGFloat],
+        let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary), frame.width > 0
+      else { return nil }
+      return MenuBarSections.StatusWindow(id: id, pid: pid, frame: frame)
+    }
+    .sorted { $0.frame.minX < $1.frame.minX }
+  }
+
+  /// 一扇窗口此刻的框（全局坐标）；不在了 nil
+  static func frame(of id: CGWindowID) -> CGRect? {
+    guard
+      let list = CGWindowListCreateDescriptionFromArray([NSNumber(value: id)] as CFArray)
+        as? [[String: Any]],
+      let bounds = list.first?[kCGWindowBounds as String] as? [String: CGFloat]
+    else { return nil }
+    return CGRect(dictionaryRepresentation: bounds as CFDictionary)
+  }
+
+  /// 把 item 挪到 neighbor 的左边 / 右边；挪成了 true（落在了那一边）
+  static func move(
+    _ item: MenuBarSections.StatusWindow, to side: MenuBarSections.Side,
+    of neighbor: MenuBarSections.StatusWindow
+  ) async -> Bool {
+    // 用户还按着修饰键、鼠标键时不动（会混进这一拖），最多等 1 秒
+    for _ in 0..<20 {
+      if NSEvent.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+        NSEvent.pressedMouseButtons == 0
+      {
+        break
+      }
+      try? await Task.sleep(for: .milliseconds(50))
+    }
+    guard NSEvent.pressedMouseButtons == 0 else { return false }
+    let pointer = CGEvent(source: nil)?.location
+    CGDisplayHideCursor(CGMainDisplayID())
+    defer {
+      if let pointer { CGWarpMouseCursorPosition(pointer) }
+      CGDisplayShowCursor(CGMainDisplayID())
+    }
+    for attempt in 0..<5 {
+      if attempt > 0 { await wake(item) }
+      guard let current = frame(of: neighbor.id) else { return false }
+      let target = MenuBarSections.StatusWindow(id: neighbor.id, pid: neighbor.pid, frame: current)
+      if await moveOnce(item, to: side, of: target), let moved = frame(of: item.id),
+        let now = frame(of: neighbor.id), MenuBarSections.landed(moved, side, of: now)
+      {
+        return true
+      }
+    }
+    return false
+  }
+
+  /// 按下（带 ⌘）、抬起在落点，各等它的窗口挪一下
+  private static func moveOnce(
+    _ item: MenuBarSections.StatusWindow, to side: MenuBarSections.Side,
+    of neighbor: MenuBarSections.StatusWindow
+  ) async -> Bool {
+    guard let source = CGEventSource(stateID: .hidSystemState), let start = frame(of: item.id)
+    else { return false }
+    permitRealInput()
+    let end = CGPoint(
+      x: side == .leftOf ? neighbor.frame.minX : neighbor.frame.maxX, y: neighbor.frame.midY)
+    guard
+      let down = event(
+        .leftMouseDown, at: CGPoint(x: 20_000, y: 20_000), window: item.id, pid: item.pid,
+        command: true, source: source),
+      let up = event(
+        .leftMouseUp, at: end, window: neighbor.id, pid: item.pid, command: false,
+        source: source)
+    else { return false }
+    if await deliver(down, to: item.pid), await moved(item.id, from: start),
+      let lifted = frame(of: item.id), await deliver(up, to: item.pid),
+      await moved(item.id, from: lifted)
+    {
+      return true
+    }
+    // 没成：在它自己那儿抬起，别让一次拖挂着
+    if let here = frame(of: item.id),
+      let release = event(
+        .leftMouseUp, at: CGPoint(x: here.midX, y: here.midY), window: item.id, pid: item.pid,
+        command: false, source: source)
+    {
+      release.post(tap: .cgSessionEventTap)
+    }
+    return false
+  }
+
+  /// 挪不动时对它 ⌘-点一下（按下、抬起都在它自己那儿，不挪），有的 App 这样才接后面的拖（Ice 的 wakeUpItem）
+  private static func wake(_ item: MenuBarSections.StatusWindow) async {
+    guard let source = CGEventSource(stateID: .hidSystemState), let here = frame(of: item.id)
+    else { return }
+    let point = CGPoint(x: here.midX, y: here.midY)
+    for (type, command) in [(CGEventType.leftMouseDown, true), (.leftMouseUp, false)] {
+      guard
+        let event = event(
+          type, at: point, window: item.id, pid: item.pid, command: command, source: source)
+      else { return }
+      _ = await deliver(event, to: item.pid)
+    }
+  }
+
+  /// 等那扇窗口的框变一下，最多 50 ms；读不到框的（窗口一时不在）当它动了
+  private static func moved(_ id: CGWindowID, from start: CGRect) async -> Bool {
+    for _ in 0..<10 {
+      guard let now = frame(of: id) else { return true }
+      if now != start { return true }
+      try? await Task.sleep(for: .milliseconds(5))
+    }
+    return false
+  }
+
+  /// 合成的事件之后别压着用户真的键盘鼠标（同 Ice）
+  private static func permitRealInput() {
+    guard let session = CGEventSource(stateID: .combinedSessionState) else { return }
+    for state in [
+      CGEventSuppressionState.eventSuppressionStateRemoteMouseDrag,
+      .eventSuppressionStateSuppressionInterval,
+    ] {
+      session.setLocalEventsFilterDuringSuppressionState(
+        [.permitLocalMouseEvents, .permitLocalKeyboardEvents, .permitSystemDefinedEvents],
+        state: state)
+    }
+    session.localEventsSuppressionInterval = 0
+  }
+
+  /// 一个送给某个图标窗口的鼠标事件：带它的窗口编号（三个字段）、进程、一个认得出自己的记号
+  private static func event(
+    _ type: CGEventType, at point: CGPoint, window: CGWindowID, pid: pid_t, command: Bool,
+    source: CGEventSource
+  ) -> CGEvent? {
+    guard
+      let event = CGEvent(
+        mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .left),
+      let windowField = CGEventField(rawValue: 0x33)
+    else { return nil }
+    event.flags = command ? .maskCommand : []
+    event.setIntegerValueField(.eventTargetUnixProcessID, value: Int64(pid))
+    event.setIntegerValueField(.eventSourceUserData, value: Int64.random(in: 1...Int64.max))
+    for field in [
+      CGEventField.mouseEventWindowUnderMousePointer,
+      .mouseEventWindowUnderMousePointerThatCanHandleThisEvent, windowField,
+    ] {
+      event.setIntegerValueField(field, value: Int64(window))
+    }
+    return event
+  }
+
+  /// 把一个事件送到那个 App（见文件头）：送到了 true，50 ms 没看到 false
+  private static func deliver(_ event: CGEvent, to pid: pid_t) async -> Bool {
+    let relay = Relay(event: event, pid: pid)
+    let delivered = await withCheckedContinuation { relay.start($0) }
+    // 两处拦截拿的是不持有的引用：送完之前它得一直在
+    withExtendedLifetime(relay) {}
+    return delivered
+  }
+}
+
+/// 认事件用的几个字段（记号和两个窗口字段）：拦截的回调里先读成值再交给主线程（CGEvent 不能跨过去）
+nonisolated private struct EventStamp: Equatable, Sendable {
+  let values: [Int64]
+
+  init(_ event: CGEvent) {
+    values = [
+      CGEventField.eventSourceUserData, .mouseEventWindowUnderMousePointer,
+      .mouseEventWindowUnderMousePointerThatCanHandleThisEvent,
+    ].map(event.getIntegerValueField)
+  }
+}
+
+/// 送一个事件的那一趟：两处只为这一下建的拦截，挂在主线程的 run loop 上，送到或 50 ms 一到就撤
+@MainActor private final class Relay {
+  let event: CGEvent
+  let pid: pid_t
+  private let stamp: EventStamp
+  /// 先发给那个进程的空事件的记号
+  let mark = Int64.random(in: 1...Int64.max)
+  private var first: (port: CFMachPort, source: CFRunLoopSource)?
+  private var second: (port: CFMachPort, source: CFRunLoopSource)?
+  private var continuation: CheckedContinuation<Bool, Never>?
+  private var timeout: Task<Void, Never>?
+
+  init(event: CGEvent, pid: pid_t) {
+    self.event = event
+    self.pid = pid
+    stamp = EventStamp(event)
+  }
+
+  func start(_ continuation: CheckedContinuation<Bool, Never>) {
+    self.continuation = continuation
+    let info = Unmanaged.passUnretained(self).toOpaque()
+    guard let null = CGEvent(source: nil),
+      let firstPort = CGEvent.tapCreateForPid(
+        pid: pid, place: .tailAppendEventTap, options: .defaultTap,
+        eventsOfInterest: CGEventMask(1) << CGEventType.null.rawValue, callback: relayFirst,
+        userInfo: info),
+      let secondPort = CGEvent.tapCreate(
+        tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .listenOnly,
+        eventsOfInterest: CGEventMask(1) << event.type.rawValue, callback: relaySecond,
+        userInfo: info)
+    else { return finish(false) }
+    null.setIntegerValueField(.eventSourceUserData, value: mark)
+    first = (firstPort, CFMachPortCreateRunLoopSource(nil, firstPort, 0))
+    second = (secondPort, CFMachPortCreateRunLoopSource(nil, secondPort, 0))
+    for tap in [first, second].compactMap(\.self) {
+      CFRunLoopAddSource(CFRunLoopGetMain(), tap.source, .commonModes)
+      CGEvent.tapEnable(tap: tap.port, enable: true)
+    }
+    timeout = Task { [weak self] in
+      try? await Task.sleep(for: .milliseconds(50))
+      self?.finish(false)
+    }
+    null.postToPid(pid)
+  }
+
+  /// 第一处（那个进程门口，只收空事件）：看到自己的空事件就把真事件发到会话层，空事件吞掉。交回吞不吞
+  func passFirst(_ type: CGEventType, mark seen: Int64) -> Bool {
+    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+      if let port = first?.port { CGEvent.tapEnable(tap: port, enable: true) }
+      return false
+    }
+    guard seen == mark else { return false }
+    if let port = first?.port { CGEvent.tapEnable(tap: port, enable: false) }
+    event.post(tap: .cgSessionEventTap)
+    return true
+  }
+
+  /// 第二处（会话层，只听）：看到自己发的那一下，再发给那个进程，算送到
+  fileprivate func passSecond(_ type: CGEventType, _ seen: EventStamp) {
+    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+      if let port = second?.port { CGEvent.tapEnable(tap: port, enable: true) }
+      return
+    }
+    guard continuation != nil, seen == stamp else { return }
+    event.postToPid(pid)
+    finish(true)
+  }
+
+  private func finish(_ delivered: Bool) {
+    timeout?.cancel()
+    for tap in [first, second].compactMap(\.self) {
+      CGEvent.tapEnable(tap: tap.port, enable: false)
+      CFRunLoopRemoveSource(CFRunLoopGetMain(), tap.source, .commonModes)
+      CFMachPortInvalidate(tap.port)
+    }
+    first = nil
+    second = nil
+    continuation?.resume(returning: delivered)
+    continuation = nil
+  }
+}
+
+/// 第一处拦截的 C 回调：挂在主线程的 run loop 上，所以就在主线程（userInfo 是不持有的 Relay，送完就撤）
+nonisolated private func relayFirst(
+  _ proxy: CGEventTapProxy, _ type: CGEventType, _ event: CGEvent,
+  _ info: UnsafeMutableRawPointer?
+) -> Unmanaged<CGEvent>? {
+  guard let info else { return Unmanaged.passUnretained(event) }
+  let relay = Unmanaged<Relay>.fromOpaque(info).takeUnretainedValue()
+  let mark = event.getIntegerValueField(.eventSourceUserData)
+  let swallow = MainActor.assumeIsolated { relay.passFirst(type, mark: mark) }
+  return swallow ? nil : Unmanaged.passUnretained(event)
+}
+
+/// 第二处拦截的 C 回调（只听）
+nonisolated private func relaySecond(
+  _ proxy: CGEventTapProxy, _ type: CGEventType, _ event: CGEvent,
+  _ info: UnsafeMutableRawPointer?
+) -> Unmanaged<CGEvent>? {
+  guard let info else { return Unmanaged.passUnretained(event) }
+  let relay = Unmanaged<Relay>.fromOpaque(info).takeUnretainedValue()
+  let stamp = EventStamp(event)
+  MainActor.assumeIsolated { relay.passSecond(type, stamp) }
+  return Unmanaged.passUnretained(event)
+}

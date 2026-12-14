@@ -33,11 +33,13 @@ extension SelectionView {
   }
 
   override func mouseDown(with event: NSEvent) {
+    lastRawPoint = nil  // 吸附触感的「上一刻」从这一次按下重新算
     // 等着新的快捷键时点了一下：不改了（刚改完的那句提示也收掉）
     if rebinding != nil || !rebindTip.layer.isHidden { stopRebind() }
     let point = point(event)
     modifiers = event.modifierFlags
     isSpaceDown = false  // 按下前就按着的空格不算平移（见 isSpaceDown）
+    interruptedTranslation = nil
     guard adjusts else {
       window?.makeKey()  // 按键跟着最后操作的那块屏幕走
       session.activate(self)
@@ -67,18 +69,30 @@ extension SelectionView {
       session.activate(self)
       mouse = point
     }
-    // 工具栏上没按钮的地方（把手、按钮间隙、两头、分隔线）不接事件，顺着响应链落到这里：按住拖是挪开工具栏，双击回到
-    // 贴着选区的位置（issue #65）。按钮自己接点按，到不了这里
-    if let toolbar, toolbar.isShown, toolbar.frame.contains(point) {
+    // 工具栏（录屏是录制条）上没按钮的地方（把手、按钮间隙、两头、分隔线）不接事件，顺着响应链落到这里：按住拖是挪开
+    // 它，双击回到贴着选区的位置（issue #65）。按钮自己接点按，到不了这里
+    if let bar = [toolbar as PopView?, recordBar].compactMap({ $0 }).first(where: {
+      $0.isShown && $0.frame.contains(point)
+    }) {
       if event.clickCount == 2 {
         toolbarOrigin = nil
         return
       }
       NSCursor.closedHand.set()
-      drag = .moveToolbar(start: point, origin: toolbar.frame.origin)
+      drag = .moveToolbar(start: point, origin: bar.frame.origin)
       return
     }
-    // 别的栏（样式托盘、菜单、译文卡片）的间隙、边距同样落到这里：当作点在栏上，什么也不做
+    // 译文卡片的边距、标题（按钮、字、滚动条自己接）：同工具栏，按住拖挪开，双击回到贴着选区
+    if let card = translationCard, card.frame.contains(point), let selection {
+      if event.clickCount == 2 {
+        card.setFrameOrigin(cardHome(size: card.frame.size, selection: selection).origin)
+        return refresh()
+      }
+      NSCursor.closedHand.set()
+      drag = .moveCard(start: point, origin: card.frame.origin)
+      return
+    }
+    // 别的栏（样式托盘、菜单）的间隙、边距同样落到这里：当作点在栏上，什么也不做
     if isOverBars(point) { return }
     // 在输入文字时点了输入框外面：先把文字收下，这一下不做别的
     if editor != nil { return endEditing() }
@@ -153,6 +167,13 @@ extension SelectionView {
   override func mouseDragged(with event: NSEvent) {
     let point = point(event)
     modifiers = event.modifierFlags
+    alignmentFeedback.update(with: event)
+    dragsFeedback = true
+    // 每一下拖动都记「上一刻在哪」（按着空格平移、拖标注时也记，不然松开空格后第一次吸附拿的是很久以前的位置）
+    defer {
+      dragsFeedback = false
+      lastRawPoint = point
+    }
     dragPoint = point
     if !session.hasSelection(besides: self) { mouse = point }
     switch drag {
@@ -181,6 +202,13 @@ extension SelectionView {
     case .moveToolbar(let start, let origin)?:
       NSCursor.closedHand.set()
       toolbarOrigin = CGPoint(x: origin.x + point.x - start.x, y: origin.y + point.y - start.y)
+    case .moveCard(let start, let origin)?:
+      NSCursor.closedHand.set()
+      guard let card = translationCard, let selection else { break }
+      let moved = CGPoint(x: origin.x + point.x - start.x, y: origin.y + point.y - start.y)
+      card.setFrameOrigin(
+        Self.draggedToolbar(moved, size: card.frame.size, selection: selection, in: bounds).origin)
+      refresh()  // 尺寸胶囊让着卡片
     case nil:
       break
     }
@@ -241,7 +269,7 @@ extension SelectionView {
         from: anchor, to: target.point,
         ratio: session.lockedRatio ?? (modifiers.contains(.shift) ? 1 : nil),
         fromCenter: modifiers.contains(.option), within: bounds)
-      showGuides(target, on: rect)
+      showGuides(target, on: rect, raw: point)
       selection = rect
     }
     drag = .draw(anchor: anchor, last: point, restore: restore)
@@ -262,7 +290,7 @@ extension SelectionView {
       ratio: session.lockedRatio
         ?? (modifiers.contains(.shift) ? original.width / original.height : nil),
       fromCenter: modifiers.contains(.option))
-    showGuides(target, on: rect)
+    showGuides(target, on: rect, raw: point)
     selection = rect
   }
 
@@ -285,17 +313,46 @@ extension SelectionView {
   }
 
   /// 参考线只画真落在选区边上的（锁比例时由另一边定大小的那条边不算）；先设它再设选区，refresh 一次画对
-  private func showGuides(_ target: (point: CGPoint, x: CGFloat?, y: CGFloat?), on rect: CGRect) {
+  private func showGuides(
+    _ target: (point: CGPoint, x: CGFloat?, y: CGFloat?), on rect: CGRect, raw: CGPoint
+  ) {
     func lands(_ edge: CGFloat?, _ low: CGFloat, _ high: CGFloat) -> CGFloat? {
       guard let edge, abs(edge - low) < 0.01 || abs(edge - high) < 0.01 else { return nil }
       return edge
     }
-    guides = (lands(target.x, rect.minX, rect.maxX), lands(target.y, rect.minY, rect.maxY))
+    let new = (x: lands(target.x, rect.minX, rect.maxX), y: lands(target.y, rect.minY, rect.maxY))
+    if dragsFeedback { feelSnap(from: guides, to: new, raw: raw) }
+    guides = new
+  }
+
+  /// 一条参考线刚出现（或换到另一条边）时问系统的对齐过滤器，给了就让触控板轻轻一下（手感 F1；设置 › 通用 › 高级
+  /// 「触控板触感」）。只在鼠标拖动时：按修饰键、方向键重算不打；鼠标上什么都没有
+  private func feelSnap(
+    from old: (x: CGFloat?, y: CGFloat?), to new: (x: CGFloat?, y: CGFloat?), raw: CGPoint
+  ) {
+    guard let previous = lastRawPoint, UserDefaults.standard.bool(forKey: Prefs.haptics) else {
+      return
+    }
+    var tokens: [any NSAlignmentFeedbackToken] = []
+    if let x = new.x, x != old.x,
+      let token = alignmentFeedback.alignmentFeedbackTokenForHorizontalMovement(
+        in: self, previousX: previous.x, alignedX: x, defaultX: raw.x)
+    {
+      tokens.append(token)
+    }
+    if let y = new.y, y != old.y,
+      let token = alignmentFeedback.alignmentFeedbackTokenForVerticalMovement(
+        in: self, previousY: previous.y, alignedY: y, defaultY: raw.y)
+    {
+      tokens.append(token)
+    }
+    if !tokens.isEmpty { alignmentFeedback.performFeedback(tokens, performanceTime: .now) }
   }
 
   override func mouseUp(with event: NSEvent) {
     let finished = drag
     guides = (nil, nil)
+    lastRawPoint = nil
     dragPoint = nil
     drag = nil
     switch finished {
@@ -320,7 +377,13 @@ extension SelectionView {
       guard let selection, min(selection.width, selection.height) >= RegionSelector.minimumSide
       else {
         // 太小算误触：调整时恢复原来的选区（想拖边差了几点不该把选区弄丢），否则回到待选
-        if let restore { select(restore) } else { self.selection = nil }
+        if let restore {
+          select(restore)
+          // 误拖打断了正在翻的那次、又退回翻的那个选区（第七轮体检 E6 评审）：⌥S 时接着翻
+          if autoTranslates, restore == interruptedTranslation { translateInPlace() }
+        } else {
+          self.selection = nil
+        }
         return
       }
       if mode == .quick {
@@ -352,7 +415,7 @@ extension SelectionView {
         replace(original)
       }
       recordUndo(from: before)
-    case .move?, .resize?, .moveToolbar?, nil:
+    case .move?, .resize?, .moveToolbar?, .moveCard?, nil:
       break
     }
     if adjusts { refreshCursor() }
@@ -381,10 +444,14 @@ extension SelectionView {
     if let translationCard, translationCard.hasText(at: point, in: self) {
       return NSCursor.iBeam.set()
     }
-    // 工具栏上拖得动的地方（没按钮的）是张开的手（issue #65）
+    // 工具栏、录制条、译文卡片上拖得动的地方（没按钮的）是张开的手（issue #65）
     if let toolbar, toolbar.isShown, toolbar.frame.contains(point),
       toolbar.isBlank(at: convert(point, to: toolbar))
     {
+      return NSCursor.openHand.set()
+    }
+    for bar in [recordBar as HUDBar?, translationCard].compactMap({ $0 })
+    where bar.isShown && bar.frame.contains(point) && bar.isBlank(at: convert(point, to: bar)) {
       return NSCursor.openHand.set()
     }
     if isOverControls(point) { return NSCursor.arrow.set() }

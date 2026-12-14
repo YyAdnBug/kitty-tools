@@ -94,6 +94,8 @@ final class LaunchpadModel {
   var zoomForward = false
   /// 背景：那块屏的壁纸模糊后的样子（总控在后台做好喂进来；nil = 系统毛玻璃）
   var wallpaper: CGImage?
+  /// 糊得轻一些的那张：开 / 收的半路垫在 wallpaper 底下，按 zoom 交叉淡变（LaunchpadBlurFade）；nil = 只淡 wallpaper
+  var wallpaperLight: CGImage?
 
   // MARK: 编辑（R4–R6）
   /// 开着的文件夹（nil = 没开）
@@ -169,6 +171,17 @@ final class LaunchpadModel {
   @ObservationIgnored private var lastPageWidth: CGFloat = 0
   /// 空白处按住拖着翻页：上一次的横向位移（nil = 还没挪够 5 pt，松手算点了空白）
   @ObservationIgnored private var backgroundTravel: CGFloat?
+  /// 触控板上此刻有几根手指（总控接 `LaunchpadFingers`；单测喂）：三根以上时按下 = 三指拖移
+  @ObservationIgnored var fingersOnTrackpad: () -> Int = { 0 }
+  /// 三指拖移起手在图标上（不在抖动时，主网格和文件夹里都是）：这一下是翻页、不拿起图标。
+  /// 记着按下的位置和那一格（没挪够就抬手 = 点了它）
+  @ObservationIgnored private var swipe: (start: CGPoint, tile: LaunchpadTile, appID: String?)?
+  /// 正在三指拖移翻页：界面最外层那份手势据此也收松开（格子被拆掉——关了文件夹、换了布局——它自己的松开就收不到了）
+  var isSwiping: Bool { swipe != nil }
+  /// 这一下拖着翻页起手时触控板上有手指（三指拖移、轻点两下拖移；鼠标拖时没有）：手指全抬起来就算松手（`fingersLifted`）
+  @ObservationIgnored private var liftEnds = false
+  /// 手指抬起时已经翻过了，系统晚到的松开（三指拖移、轻点两下拖移抬手后约半秒）只收尾、不再算一次
+  @ObservationIgnored private var awaitingMouseUp = false
 
   init(
     layout: LaunchpadLayout, catalog: [LaunchpadProjectApp], icons: LaunchpadIcons,
@@ -488,17 +501,30 @@ final class LaunchpadModel {
     }
   }
 
-  /// 空白处按住拖（鼠标翻页，照 macOS 15）：挪够 5 pt 才算拖，之后和两指滑同一套跟手翻页；没挪够就松手 = 点了空白
+  /// 空白处按住拖（鼠标翻页，照 macOS 15）：挪够 5 pt 才算拖，之后和两指滑同一套跟手翻页；没挪够就松手 = 点了空白。
+  /// 三指拖移起手在图标上（`swipe`）也走这里：文件夹开着时翻的是文件夹的页（主网格的空白那时被文件夹的底盖着，进不来）
   func backgroundDragChanged(translation: CGSize, time: TimeInterval) {
-    guard drag == nil, openFolderID == nil else { return }
+    guard drag == nil, !awaitingMouseUp else { return }
+    let folder = openFolderID != nil
+    guard !folder || swipe != nil else { return }
     if backgroundTravel == nil {
       guard hypot(translation.width, translation.height) >= 5 else { return }
       backgroundTravel = 0
-      pager.reset()
+      liftEnds = fingersOnTrackpad() > 0
+      if folder { folderPager.reset() } else { pager.reset() }
       scrollTask?.cancel()
     }
     let delta = translation.width - (backgroundTravel ?? 0)
     backgroundTravel = translation.width
+    if folder {
+      let offset = folderPager.feed(
+        delta: delta, time: time, pageWidth: metrics.folderGridWidth, canBack: folderPage > 0,
+        canForward: folderPage < folderPageCount - 1)
+      withAnimation(Style.Motion.instant.animation()) {
+        folderPageOffset = Style.reduceMotion ? 0 : offset
+      }
+      return
+    }
     let offset = pager.feed(
       delta: delta, time: time, pageWidth: metrics.size.width, canBack: page > 0,
       canForward: page < pageCount - 1)
@@ -508,12 +534,37 @@ final class LaunchpadModel {
   }
 
   func backgroundDragEnded(time: TimeInterval) {
+    if awaitingMouseUp {
+      awaitingMouseUp = false
+      return
+    }
+    liftEnds = false
     guard backgroundTravel != nil else {
       backgroundClicked()
       return
     }
     backgroundTravel = nil
-    finishScroll(time: time)
+    finishPaging(time: time)
+  }
+
+  /// 触控板上的手指全抬起来了（总控接 `LaunchpadFingers`）：这时就按松手翻页 / 弹回，接着手指的速度——系统的三指拖移
+  /// （和轻点两下拖移）抬手后约半秒才发松开，等它的话这半秒里页停着，到时速度也没了，只剩按距离判（2026-12-11 用户反馈
+  /// 「三指滑会卡住」）。按着触控板拖的抬手时松开同时到，谁先到都一样。`time` 和喂 pager 的是同一个钟（挂钟秒数）
+  func fingersLifted(time: TimeInterval = Date().timeIntervalSinceReferenceDate) {
+    guard liftEnds, backgroundTravel != nil else { return }
+    liftEnds = false
+    backgroundTravel = nil
+    awaitingMouseUp = true
+    finishPaging(time: time)
+  }
+
+  /// 拖着翻页松手：文件夹开着翻文件夹的页，否则主网格
+  private func finishPaging(time: TimeInterval) {
+    if openFolderID != nil {
+      finishFolderScroll(time: time)
+    } else {
+      finishScroll(time: time)
+    }
   }
 
   /// 面板开始收（总控在淡出前调）：`forward` = 往前冲出去（收起），false = 倒着走打开那一段（捏到一半松手）
@@ -788,7 +839,12 @@ final class LaunchpadModel {
   func beginDrag(
     tile: LaunchpadTile, appID: String?, folder: UUID?, at point: CGPoint, origin: CGPoint? = nil
   ) {
-    guard !gestureCancelled else { return }
+    guard !gestureCancelled, swipe == nil else { return }
+    // 三指拖移（触控板上三根以上手指按下）在图标上起手：照两指滑翻页（文件夹开着翻文件夹的），不拿起图标；抖动时照旧拖图标
+    if !jiggling, fingersOnTrackpad() >= 3 {
+      swipe = (point, tile, appID)
+      return
+    }
     var drag = LaunchpadDrag(tileID: tile.id, appID: appID, sourceFolder: folder, start: point)
     if let origin {
       drag.grabOffset = CGSize(width: origin.x - point.x, height: origin.y - point.y)
@@ -819,6 +875,12 @@ final class LaunchpadModel {
 
   /// 指针动了：算落点、停在哪个图标中心、要不要翻页（view 传的是命名坐标空间里的位置）
   func updateDrag(location: CGPoint, pageWidth: CGFloat) {
+    if let swipe {
+      backgroundDragChanged(
+        translation: CGSize(width: location.x - swipe.start.x, height: location.y - swipe.start.y),
+        time: Date().timeIntervalSinceReferenceDate)
+      return
+    }
     guard !gestureCancelled, var drag else { return }
     lastDragLocation = location
     lastPageWidth = pageWidth
@@ -1036,6 +1098,22 @@ final class LaunchpadModel {
   /// 文件夹开着、指针在面板里 = 放进文件夹那一格；停在图标中心够久 = 建文件夹 / 加进文件夹；其余按落点挪。
   /// 从文件夹里拖出来的先拿出来再挪。跟手的那一份随后滑进落点（`landing`）
   func endDrag() {
+    if let swipe {
+      self.swipe = nil
+      if awaitingMouseUp || backgroundTravel != nil {
+        backgroundDragEnded(time: Date().timeIntervalSinceReferenceDate)
+      } else if let appID = swipe.appID {
+        // 没挪够就抬手：点了这个图标（三根手指搭着、另一根按下去的那种点击）
+        if let app = app(id: appID) {
+          onOpenApp(app)
+        } else {
+          NSSound.beep()
+        }
+      } else if let tile = layout.tiles.first(where: { $0.id == swipe.tile.id }) {
+        open(tile)
+      }
+      return
+    }
     defer { gestureCancelled = false }
     // 松手了：这期间压着没换的布局 / 目录接上（G14 / G26）。放在最前面，任何一条返回路径都会走到
     defer { onSettled() }
@@ -1207,6 +1285,8 @@ final class LaunchpadModel {
         self.drag?.isDragging == true
       else { return }
       self.drag?.combineTileID = candidate
+      // 合成底板长出来 = 这时松手就建文件夹 / 放进文件夹：触控板轻轻一下（手感 G1）
+      Haptics.tap()
       guard let folder = self.layout.tiles.first(where: { $0.id == candidate })?.folder else {
         return
       }
@@ -1369,12 +1449,7 @@ final class LaunchpadModel {
     if phase == .began { folderPager.reset() }
     if momentum != [] { return }
     if phase == .ended || phase == .cancelled {
-      // 页宽用文件夹网格自己的宽（G28：原来用主网格的格宽 × 7，要拖满一整块屏才翻）。松手接着手指的速度滑到位
-      let velocity = folderPager.screenVelocity(time: time)
-      let step = folderPager.finish(
-        canBack: folderPage > 0, canForward: folderPage < folderPageCount - 1,
-        pageWidth: metrics.folderGridWidth, time: time)
-      goToFolderPage(folderPage + step, velocity: velocity)
+      finishFolderScroll(time: time)
       return
     }
     if !precise, phase == [] {
@@ -1389,6 +1464,15 @@ final class LaunchpadModel {
     withAnimation(Style.Motion.instant.animation()) {
       folderPageOffset = Style.reduceMotion ? 0 : offset
     }
+  }
+
+  /// 文件夹里松手。页宽用文件夹网格自己的宽（G28：原来用主网格的格宽 × 7，要拖满一整块屏才翻）。松手接着手指的速度滑到位
+  private func finishFolderScroll(time: TimeInterval) {
+    let velocity = folderPager.screenVelocity(time: time)
+    let step = folderPager.finish(
+      canBack: folderPage > 0, canForward: folderPage < folderPageCount - 1,
+      pageWidth: metrics.folderGridWidth, time: time)
+    goToFolderPage(folderPage + step, velocity: velocity)
   }
 
   /// 松手：翻过去或弹回来，都接着手指的速度滑到位（不是停一下再从静止起步）

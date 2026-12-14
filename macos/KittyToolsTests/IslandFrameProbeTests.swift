@@ -67,6 +67,21 @@ struct IslandFrameProbeTests {
     try await step("收起", seconds: 0.9) { island.dismiss() }
     try await step("开那一张", seconds: 1.0) { island.toggleBoard() }
     try await step("收那一张", seconds: 1.0) { island.toggleBoard() }
+    // 指针停在刘海上鼓起、点刘海开那一张（openTop）
+    try await step("鼓起", seconds: 0.5) {
+      island.showWindow()
+      island.isPeeking = true
+    }
+    try await step("点开那一张", seconds: 1.0) { island.openTop() }
+    try await step("收那一张 2", seconds: 1.0) { island.toggleBoard() }
+    // 两指往下推着开（2026-12-10）：约 0.3 秒一帧一帧推到一半多再松手
+    try await step("鼓起 2", seconds: 0.5) {
+      island.showWindow()
+      island.isPeeking = true
+    }
+    clock.phase = "往下推着开"
+    try await Self.pullOpen(island)
+    try await step("收那一张 3", seconds: 1.0) { island.toggleBoard() }
     try await step("进行中", seconds: 0.6) { island.show("正在压缩…", tone: .progress) }
     try await step("换成结果", seconds: 0.8) {
       island.show("已压缩", detail: "12.4 MB → 3.1 MB", actions: .file(url))
@@ -148,12 +163,34 @@ struct IslandFrameProbeTests {
     try await step("出现", seconds: 0.8) {
       island.show("已保存到「桌面」", detail: "截屏 2026-10-26 14.32.08.png", actions: .file(url))
     }
+    // 一行展开成卡片：开头约 85 ms 先缩一点（Island.anticipation，宽少 8、高少 3）再长开
+    try await step("悬停展开", seconds: 0.8) { island.hover(true) }
+    try await step("移开", seconds: 0.4) { island.hover(false) }
     try await step("换成结果", seconds: 0.8) {
       island.show("已复制", detail: "https://example.com")
     }
     try await step("收起", seconds: 0.8) { island.dismiss() }
     try await step("开那一张", seconds: 0.9) { island.toggleBoard() }
     try await step("收那一张", seconds: 0.8) { island.toggleBoard() }
+    // 指针停在刘海上鼓起、点刘海开那一张（openTop）：2026-12-10 起同往下推够了松手，从鼓起的样子带一点弹（pop）长开，
+    // 不先缩一下；之前是先缩 85 ms 再走 bloom（冲过头约 7%）
+    try await step("鼓起", seconds: 0.5) {
+      island.showWindow()
+      island.isPeeking = true
+    }
+    try await step("点开那一张", seconds: 0.9) {
+      island.presses += 1
+      island.openTop()
+    }
+    try await step("收那一张 2", seconds: 0.8) { island.toggleBoard() }
+    // 两指往下推着开：形体从鼓起的样子跟着长开（推着时一帧一变、不带弹簧），松手带一点弹落到开着的样子
+    try await step("鼓起 2", seconds: 0.5) {
+      island.showWindow()
+      island.isPeeking = true
+    }
+    marks.append(("往下推着开", CACurrentMediaTime()))
+    try await Self.pullOpen(island)
+    try await step("收那一张 3", seconds: 0.8) { island.toggleBoard() }
     try await stream.stopCapture()
 
     let frames = sink.frames.withLock { $0 }
@@ -187,6 +224,20 @@ struct IslandFrameProbeTests {
           latency, stall, widest, last.width, last.height, series))
     }
     for line in lines { print("island-shape " + line) }
+  }
+}
+
+extension IslandFrameProbeTests {
+  /// 两指往下推着开：每 16 ms 往下多推 10 点、推 20 下（全程 200 点，那一张约过一半），手速 0 松手，再等它落定
+  @MainActor static func pullOpen(_ island: Island) async throws {
+    if island.beginOpen() {
+      for index in 1...20 {
+        island.pull(to: CGFloat(index) * 10)
+        try await Task.sleep(for: .milliseconds(16))
+      }
+      island.releasePull(speed: 0)
+    }
+    try await Task.sleep(for: .seconds(0.8))
   }
 }
 

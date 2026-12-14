@@ -15,15 +15,15 @@ enum Prefs {
   static let statusItemVisible = "statusItemVisible"
   /// macOS 26 上程序坞 / ⌘⇥ 里一直留着图标（PR #1，2026-11-12；只在 26 上有这一项，见 NSApplication.keepsDockIcon）
   static let dockIconOnTahoe = "dockIconOnTahoe"
-  /// 菜单栏图标样式（StatusItem.IconStyle.rawValue）：template 单色剪影（默认）/ color 彩色 App 图标（第 9 批 M2）
+  /// 菜单栏图标样式（StatusItem.IconStyle.rawValue）：template 单色剪影（默认）/ color 彩色 App 图标（第 9 批 M2；2026-12-08 删过，
+  /// 没发布，12-12 用户「默认还是灰色、设置里留给用户选」恢复原样）
   static let statusItemStyle = "statusItemStyle"
   /// 主界面（2026-11-28 issue #60，设置 › 通用 › 菜单栏）：格子挪过的先后、藏掉的格子（都是一行一个编号 = Home.Tile.id，
-  /// 读的时候过 Home.Layout；这一版不认识的编号留着）、按功能分组（默认开）、图标颜色（Home.IconStyle：color / mono）。
+  /// 读的时候过 Home.Layout；这一版不认识的编号留着）、按功能分组（默认开）。
   /// 空着 = 照原来的先后、全显示。跟着设置导出、同步
   static let homeOrder = "homeOrder"
   static let homeHidden = "homeHidden"
   static let homeGrouped = "homeGrouped"
-  static let homeIconStyle = "homeIconStyle"
   /// 放到主界面的启动器命令（issue #60 第 3 批）：一行一个命令表的编号（builtin:port、system:lock、bundled:…、script:~/…），
   /// 放的先后；拿掉就是删掉那一行。这台 Mac 上没有的（别的 Mac 上的脚本）留着、不画。跟着设置导出、同步
   static let homeCommands = "homeCommands"
@@ -83,12 +83,19 @@ enum Prefs {
   /// 在这些 App 里停用快捷键（一条一个 App：「bundle id」或「bundle id|动作,动作」，HotKeyBlock；2026-11-10）：注册默认值 []，
   /// 跟着设置导出、备份、同步走（同剪贴板「不记录」的 App）
   static let hotKeyBlockedApps = "hotKeyBlockedApps"
+  /// 鼠标按键（issue #92，2026-12-13）：中键、侧键各做什么，一行一颗「4=action:clipboard」「3.2048=command:<编号>」
+  /// （MouseButtonBindings）。注册默认值 ""（一颗都不设）：跟着导出、备份；不同步（SettingsSync.localKeys：要这台的辅助功能授权、
+  /// 各台接的鼠标不一样，同平滑滚动的反向）
+  static let mouseButtonBindings = "mouseButtonBindings"
   /// 别的 App 开着安全输入时，只带 ⌥ 的出字的快捷键临时多一个「加 ⌃」的（设置 › 快捷键「输密码时加按 ⌃」，默认开；
-  /// 2026-12-04，issue #27 第三轮，HotKeyCenter.applyFallbacks）
-  static let hotkeysSecureInputFallback = "hotkeysSecureInputFallback"
+  /// 2026-12-04，issue #27 第三轮，HotKeyCenter.applyFallbacks）。nonisolated：KVO 用的 UserDefaults 属性（HotKeyCenter）读它
+  nonisolated static let hotkeysSecureInputFallback = "hotkeysSecureInputFallback"
   /// 剪贴板、启动器、翻译浮窗呼出时用挤压入场（设置 › 通用「动效」，默认关；2026-09-29 用户要求三块面板统一，设置从启动器页
   /// 挪到通用页；2026-10-03 转正，去掉「实验」）
   static let panelSqueezeEntrance = "panelSqueezeEntrance"
+  /// 触控板触感（设置 › 通用 › 高级「动效」，默认开；2026-12-09 手感 F1）：截图框选吸到窗口边 / 屏幕边时轻轻一下。
+  /// 以后新加的触感都归它；刘海岛的触感另有自己的开关（islandHaptics）
+  static let haptics = "haptics"
   /// 旧键：只管启动器时的开关，migrate 里搬到 panelSqueezeEntrance
   static let launcherSqueezeEntranceLegacy = "launcherSqueezeEntrance"
   /// 便签屏幕边缘的「标签倾斜」开关（2026-10-13 加、2026-10-15 去掉：标签一律斜着）：0.5.0 测试包里存过的删掉
@@ -125,6 +132,9 @@ enum Prefs {
   /// 剪贴板面板出现在哪（设置 › 剪贴板「面板」，2026-11-04 用户要求和翻译浮窗一致）：top 鼠标所在屏的上方正中（默认）/
   /// mouse 光标右下（放不下翻到另一侧）/ last 上次拖到的地方（没拖过 = 屏幕上方）。启动器同一套（launcherPanelPosition）
   static let clipboardPanelPosition = "clipboardPanelPosition"
+  /// 剪贴板面板的样子（设置 › 剪贴板「面板样式」，issue #88，2026-12-10）：list 贴在屏幕上方的列表（默认）/ cards 屏幕底部
+  /// 横跨的一排卡片（ClipShelfView）。卡片样式固定在屏幕底部，不看「面板位置」「面板大小」
+  static let clipboardStyle = "clipboardStyle"
 
   /// 源语言：没设 = 自动检测。只在翻译浮窗顶部切换，全局记住
   static let translateSource = "translateSourceLang"
@@ -199,6 +209,11 @@ enum Prefs {
   /// 截完图放哪（2026-10-26 晾衣绳拍板 B1，ShotPlacement 的 rawValue）：corner 右下角的常驻缩略图（默认，
   /// 体检 D18 原来那样）/ clothesline 挂到屏幕顶上的晾衣绳上 / none 都不要（只进历史，飞行卡片落地停 0.9 s 就滑走）
   static let screenshotPlacement = "screenshotPlacement"
+  /// 晾衣绳上挂着的、固定的那几张（截图历史的编号字符串，挂上 / 固定的先后；2026-12-11 用户「全部保留」：重新安装、
+  /// 更新、重启后照旧挂着，推翻拍板 B3 的「退出即清」）。这台电脑自己的状态、**不注册默认值**（不导出、不同步：
+  /// 编号只对这台的截图历史有意义）；关掉截图、「截完图放哪」换成别的时清掉（Clothesline.stop）
+  static let clotheslinePegged = "clotheslinePegged"
+  static let clotheslineKept = "clotheslineKept"
   /// 截图工具栏（和录屏的录制条、开录后的录制 HUD）贴选区哪边（2026-11-05 拍板，设置 › 截图「工具栏位置」）：
   /// right 栏的右边线对齐选区右边线（默认：从左上往右下拖完，✓ 就在鼠标旁边）/ center 选区下方居中（0.7.1 及之前）。
   /// 读它用 toolbarAlignsRight
@@ -306,8 +321,8 @@ enum Prefs {
   /// 不重复）：开着时不录声音（系统声音、麦克风、边录边出字三颗变灰，它们自己记的值不动）、录满 1 分钟自动停，停下后
   /// 自动转成 GIF（VideoJob）、只留 GIF；转不成 / 取消就存成录屏
   nonisolated static let screenRecordGIF = "screenRecordGIF"
-  /// 录屏用哪个麦克风（第四轮体检 X18，Windows RecordMicrophoneDevice）：AVCaptureDevice 的 uniqueID，没有 = 跟随系统
-  /// 输入。录音不看它（录音照旧录系统默认的输入）。设备编号是这台 Mac 的：**不注册默认值**，不导出、不同步
+  /// 录屏、录音用哪个麦克风（第四轮体检 X18，Windows RecordMicrophoneDevice；第七轮体检 N8 起录音也用，键名照旧）：
+  /// AVCaptureDevice 的 uniqueID，没有 = 跟随系统输入。设备编号是这台 Mac 的：**不注册默认值**，不导出、不同步
   nonisolated static let screenRecordMicrophoneDevice = "screenRecordMicrophoneDevice"
   /// 录音的来源（录音第 6 批，设置 › 录制「录音」）：AudioRecorder.Source 的 rawValue——麦克风（默认）/ 系统声音 / 两者；
   /// 「两者」被拒麦克风授权时弹回「系统声音」（同录制条的麦克风开关）
@@ -351,9 +366,15 @@ enum Prefs {
   /// 2026-11-17 拍板 B2，设置 › 提醒）：对任何专注模式都算（SystemFocus 读系统日志认出来的），某个模式的滤镜另选了的以滤镜为准。
   /// 默认 light；跟着设置导出、同步
   nonisolated static let remindersDuringFocus = "remindersDuringFocus"
+  /// 开会、通话时（麦克风正被别的 App 用着）也算专注模式开着：到点的提醒照上面那一档出，日程开始时的边框 / 全屏卡降成照常，
+  /// 整点报时、日程的提示音不响（第七轮体检 N6，设置 › 提醒，默认开；ReminderFocus.inCall）。跟着设置导出、同步
+  nonisolated static let remindersDuringCalls = "remindersDuringCalls"
   /// 系统现在开着的专注模式（SystemFocus.Mode 的 JSON，都关了不存）：刚启动、往回查日志的那两秒先按它。这台电脑自己的状态：
   /// 不注册默认值、不导出、不同步
   nonisolated static let focusMode = "focusMode"
+  /// 上面那个模式系统排好的结束时刻（Date；「直到关闭」的、都关了不存）：过了它还没听到下一条就当已经关了（issue #79）。
+  /// 同上，这台电脑自己的状态
+  nonisolated static let focusUntil = "focusUntil"
 
   /// 保持唤醒（第一个插件，2026-11-12，KeepAwake/）：屏幕也不熄（默认开；关掉只防系统睡眠）
   nonisolated static let keepAwakeDisplay = "keepAwakeDisplay"
@@ -368,6 +389,9 @@ enum Prefs {
   /// 保持唤醒的定时（KeepAwakePlan.Schedule 的 JSON；注册默认值 "" = 关着、工作日 9:00–18:00）：跟着设置导出，
   /// **不同步**（SettingsSync.localKeys，拍板 B4：台式机要、笔记本不一定要）
   nonisolated static let keepAwakeSchedule = "keepAwakeSchedule"
+  /// 保持唤醒「这些 App 开着时」（bundle id 的数组；第七轮体检 N7，注册默认值空数组）：列表里任何一个开着就保持唤醒。
+  /// 跟着设置导出，**不同步**（SettingsSync.localKeys：装了哪些 App 每台不同，同定时）
+  nonisolated static let keepAwakeApps = "keepAwakeApps"
   /// 点「稍后」推几分钟（设置 › 提醒，默认 5，C8）
   static let remindersSnoozeMinutes = "remindersSnoozeMinutes"
   /// 挑的系统表情有动画版时自动下载（EmojiPack，2026-11-05，默认开；设置 › 状态屏 / 提醒两页各一行）
@@ -532,6 +556,58 @@ enum Prefs {
   /// App 快捷键：按住哪个修饰键（ModifierTaps.Key 的 rawValue：command / option / control / shift，默认 command；2026-11-18
   /// 用户要能换）。读它走 AppShortcuts.holdKey，认不出的按 ⌘。跟着导出、同步
   nonisolated static let appShortcutsHoldKey = "appShortcutsHoldKey"
+  /// 菜单栏收纳（插件，2026-12-09，PLAN §10「菜单栏收纳」）：三段名单（{bundle id: shown / hidden / alwaysHidden} 的 JSON，
+  /// MenuBarSections.decode / encode；没写进去的 App 算常显）、新出现的图标归哪段（MenuBarSections.NewApps，默认常显）、
+  /// 展开后几秒收回（MenuBarSections.rehideChoices，0 = 不自动，默认 10）、切换 App 时收回（默认关）、菜单栏上放小箭头（默认开）、
+  /// 麦克风 / 摄像头开始用时展开（默认开）。都跟着导出；名单跟着这台装的 App 和屏幕，先留在本机不同步（SettingsSync.localKeys，
+  /// 拍板 D15：跨 Mac 同步默认关、第 6 批做成能勾）
+  nonisolated static let menuBarTidySections = "menuBarTidySections"
+  nonisolated static let menuBarTidyNewApps = "menuBarTidyNewApps"
+  nonisolated static let menuBarTidyRehide = "menuBarTidyRehide"
+  nonisolated static let menuBarTidyCollapseOnSwitch = "menuBarTidyCollapseOnSwitch"
+  nonisolated static let menuBarTidyChevron = "menuBarTidyChevron"
+  nonisolated static let menuBarTidyCaptureExpands = "menuBarTidyCaptureExpands"
+  /// 菜单栏收纳第 3 批：点小箭头做什么（MenuBarSections.Click，默认 auto = 有刘海的屏上开面板）、快捷键 / 菜单打开的面板开在哪
+  /// （PanelPlace，默认挂在小箭头下面）、面板里的分组（{bundle id: 分组名} 的 JSON，MenuBarSections.decodeGroups）。都跟着导出；
+  /// 分组同名单留在本机（SettingsSync.localKeys）
+  nonisolated static let menuBarTidyClick = "menuBarTidyClick"
+  nonisolated static let menuBarTidyPanelPlace = "menuBarTidyPanelPlace"
+  nonisolated static let menuBarTidyGroups = "menuBarTidyGroups"
+  /// 菜单栏收纳第 4 批：悬停在菜单栏空白处展开、点空白处展开 / 收起、在菜单栏上滚动（往下拉展开、往上推收起），默认都关；
+  /// 27 上指针移到系统图标那一段时白名单先放开（D5，默认开）；记下图标菜单里的项（D9，默认开）。都跟着导出
+  nonisolated static let menuBarTidyHover = "menuBarTidyHover"
+  nonisolated static let menuBarTidyClickEmpty = "menuBarTidyClickEmpty"
+  nonisolated static let menuBarTidyScroll = "menuBarTidyScroll"
+  nonisolated static let menuBarTidySystemRelease = "menuBarTidySystemRelease"
+  nonisolated static let menuBarTidyRemembersMenus = "menuBarTidyRemembersMenus"
+  /// 菜单栏收纳第 5 批：按条件露出（{bundle id: [条件]} 的 JSON，MenuBarSections.decodeConditions）、配置档（MenuBarSections.
+  /// decodeProfiles 的 JSON）和此刻用的那一套（名字，空 = 默认）、演示模式时藏的敏感 App、Kitty 截图 / 录屏 / 投屏时自动开
+  /// 演示模式（默认开）、刚打开的 App 先露 8 秒（默认开）。名单类的（条件、配置档、敏感 App）同三段名单留在本机
+  /// （SettingsSync.localKeys），跟着导出
+  nonisolated static let menuBarTidyConditions = "menuBarTidyConditions"
+  nonisolated static let menuBarTidyProfiles = "menuBarTidyProfiles"
+  nonisolated static let menuBarTidyProfile = "menuBarTidyProfile"
+  nonisolated static let menuBarTidySensitive = "menuBarTidySensitive"
+  nonisolated static let menuBarTidyPresentAuto = "menuBarTidyPresentAuto"
+  nonisolated static let menuBarTidyShowNewApps = "menuBarTidyShowNewApps"
+  /// 菜单栏收纳在 27 上怎么收（D2）："allowList"（白名单，没存过 = 它）/ "systemSwitch"（拨系统设置 › 菜单栏的开关，要用户选一次
+  /// 控制中心的偏好文件）。跟着这台 Mac 有没有那份文件的访问：不注册默认值（不导出、不同步，导入换不了它）
+  nonisolated static let menuBarTidyEngine = "menuBarTidyEngine"
+  /// 系统开关方式下 Kitty 关掉了哪些 App（bundle id 的数组，MenuBarSystemSwitch 的账本）：这台 Mac 自己的，不注册默认值
+  nonisolated static let menuBarTidySwitchedOff = "menuBarTidySwitchedOff"
+  /// 记下来的图标菜单（MenuBarSections.decodeMenus 的 JSON）：这台 Mac 自己的，不注册默认值（不导出、不同步）
+  nonisolated static let menuBarTidyMenus = "menuBarTidyMenus"
+  /// 面板里左键点开时每个 App 认哪种办法（{bundle id: "press" / "click"}，MenuBarSections.decodePressMethods）：
+  /// 这台 Mac 上试出来的，不注册默认值（不导出、不同步）
+  nonisolated static let menuBarTidyPressMethods = "menuBarTidyPressMethods"
+  /// 照 Ice（2026-12-12 用户「尽量保持和 ice 的操作一样」）：「始终隐藏」那一段开不开（默认关，Ice 0.11.3 起新用户默认关；关着时
+  /// 名单里的始终隐藏算收起，15–26 不建双线；跟着导出，同名单留在本机）、悬停多久展开（秒，MenuBarSections.hoverChoices，默认 0.4）
+  nonisolated static let menuBarTidyAlwaysHidden = "menuBarTidyAlwaysHidden"
+  nonisolated static let menuBarTidyHoverDelay = "menuBarTidyHoverDelay"
+  /// 第一次添加时摆过了：15–26 把竖线摆到 Kitty 图标紧左边、27 把 Kitty 左边的 App 记成收起（各只做一次）。这台 Mac 自己的，不注册默认值
+  nonisolated static let menuBarTidyLaidOut = "menuBarTidyLaidOut"
+  /// 设置 › 刘海岛「列出收起的菜单栏图标」（菜单栏收纳插件添加了才有那一排，默认开；跟着导出、同步）
+  nonisolated static let islandMenuBarIcons = "islandMenuBarIcons"
   /// 键位映射插件（PR #43）：每把键盘的规则（KeyRemapping.Profile 数组的 JSON，键盘按「厂商:产品:连接方式:序列号」认）。
   /// 跟着这台 Mac 接的键盘走，**不注册默认值**：不跟着导出 / 导入、同步走（别人给的设置文件不该能改你的键）；没存过 = 没有规则
   nonisolated static let keyRemappingRules = "keyRemappingRules"
@@ -557,9 +633,14 @@ enum Prefs {
   /// 键名和默认值在 KittyToolsFinder/FinderMenu 里抄了一份
   nonisolated static let finderOpenWithApps = "finderOpenWithApps"
   nonisolated static let finderOpenWithDefault = ["com.apple.Terminal"]
-  /// 访达右键把我们的项都收进一个「Kitty Tools ▸」子菜单（默认关、平铺在第一层；设置 › 访达右键，2026-11-08 用户同意的建议）。
-  /// 扩展读同一个键，键名和默认值在 KittyToolsFinder/FinderMenu 里抄了一份
+  /// 0.10.6 及以前的「全部收进一个「Kitty Tools ▸」子菜单」（2026-11-08，默认关）。2026-12-09 起每一项自己选放哪
+  /// （FinderMenuItem.topKey），新版本不读这个键，只在迁移时看一眼：开着、每一项又都没存过放哪时换成每一项都收进去
+  /// （FinderMenuItem.migrateLegacy）。不删、仍注册默认值：退回旧版本、和旧版本的电脑同步、导入旧版本导出的文件都照认
   nonisolated static let finderMenuGrouped = "finderMenuGrouped"
+  /// 访达右键里我们的项带不带图标（issue #85，2026-12-10；设置 › 访达右键「右键菜单」，默认带）：关掉后整棵菜单一个图标都不带
+  /// （macOS 15 上访达自己的项没有图标，带着的话我们的字往右错开一截）。注册了默认值，跟着导出、同步；扩展读同一个键
+  /// （键名和默认值在 KittyToolsFinder/FinderMenu 里抄了一份）
+  nonisolated static let finderMenuIcons = "finderMenuIcons"
   /// 访达里用 ⌘X 剪切、⌘V 移动（FinderMenu/FinderKeys.swift，issue #33，2026-11-18）：没存过 = 关；要「辅助功能」授权。
   /// 只有 App 读。跟着这台 Mac 的授权走：**不注册默认值**——不导出、不同步（同 islandKeyLevels）
   static let finderMenuKeys = "finderMenuKeys"
@@ -569,7 +650,8 @@ enum Prefs {
   /// 访达右键「解压到这里」解成功后把压缩包移到废纸篓（设置 › 访达右键「压缩和解压」，2026-11-17 拍板 B2，默认关；同系统归档实用工具的
   /// 「展开后：将归档移到废纸篓」）。只有 App 读；注册了默认值，跟着导出、同步
   nonisolated static let finderTrashAfterExtract = "finderTrashAfterExtract"
-  /// 访达右键里每一项显示不显示：键是「finderMenu<名字>」，见 FinderMenu/FinderMenuItem（默认值按项，下面 defaults 里一起注册）。
+  /// 访达右键里每一项显示不显示、放不放第一层：键是「finderMenu<名字>」「finderMenuTop<名字>」，见 FinderMenu/FinderMenuItem
+  /// （默认值按项，下面 defaults 里一起注册）。
   /// 访达右键「移动到」「复制到」的常用文件夹（~ 开头的写法；设置 › 访达右键，没存过是桌面、文稿、下载）。这台电脑自己的、
   /// **不注册默认值**（同截图的存储文件夹：别人给的设置文件不该能往右键菜单里加一个文件夹）。扩展读同一个键（键名和默认值
   /// 在 KittyToolsFinder/FinderMenu 里抄了一份）
@@ -647,6 +729,9 @@ enum Prefs {
   static let islandCalendar = "islandCalendar"
   /// 点刘海、停在刘海上、两指往下滑打开（有活动是它的卡片，没有是那一张；设置里叫「点刘海打开」。默认开；刘海岛扩展 G2：装了别的刘海 App 的人关掉）
   static let islandNotchClicks = "islandNotchClicks"
+  /// 刘海岛显示在哪块屏（设置 › 刘海岛「显示在」，2026-12-08）：Island.Display 的 rawValue，有刘海的屏（默认）/ 主显示器。
+  /// 跟着这台 Mac 接的显示器走：不同步（SettingsSync.localKeys），照常导出
+  static let islandDisplay = "islandDisplay"
   /// 刘海岛上的系统一瞬提示（刘海岛扩展 D1，Shell/SystemNotices.swift）：接上 / 拔掉电源、低电量、耳机连上、断网 / 恢复，
   /// 每种一个开关，默认都关（不开就不监听）
   static let islandNoticePower = "islandNoticePower"
@@ -658,6 +743,12 @@ enum Prefs {
   /// 整点响一声、日程开始时响一声（2026-11-17 照 Alcove，「日程」一节，默认关；Shell/Chime.swift）
   static let islandHourlyChime = "islandHourlyChime"
   static let islandEventChime = "islandEventChime"
+  /// 下一个日程开始前几分钟挂到刘海上（第七轮体检 U3：1 / 5 / 10 / 15，默认 10，NextEvent.leadChoices）。不跟授权走：注册默认值、
+  /// 跟着导出和同步（开关 islandNextEvent 本身不注册）
+  static let islandNextEventLead = "islandNextEventLead"
+  /// 下一个日程开始的那一刻怎么提醒（NextEvent.StartAlert 的 rawValue：normal 照常 / glow 边框 / full 全屏；第七轮体检 N6，
+  /// 默认照常）。不跟授权走：注册默认值、跟着导出和同步（同提前几分钟）
+  static let islandEventAlert = "islandEventAlert"
   /// 截图、录屏里不出现刘海岛（2026-11-17 照 Alcove，默认关；设置 › 通用「提示」，2026-11-27 产品体检 D4 起不随刘海岛插件）
   static let islandHidesFromCapture = "islandHidesFromCapture"
   /// 2026-11-17 第 4 批（照 Alcove 能调，默认同原来）：提示停多久（Island.DwellLength 的 rawValue；设置 › 通用「提示」，产品体检 D4）、停在刘海上多久展开（秒）、
@@ -691,6 +782,14 @@ enum Prefs {
   /// 按音量键、亮度键时在刘海岛上显示、系统自己的提示不出（Shell/MediaKeys.swift，2026-11-14）：没存过 = 关；要「辅助功能」
   /// 授权。跟着这台 Mac 的授权和键盘走：**不注册默认值**——不导出、不同步（同 islandNextEvent）
   static let islandKeyLevels = "islandKeyLevels"
+  /// 其他 App 发来的提示（issue #78，Shell/PublicLinks.swift，设置 › 通用 › 其他 App 发来的提示）：总开关（没存过 = 关）和
+  /// 来源名单（JSON，PublicLinks.Source 的数组）。这台 Mac 自己的：**不注册默认值**——不导出、不同步（别人给的设置文件
+  /// 不该能替你打开它、替你允许谁）
+  static let externalNotices = "externalNotices"
+  static let externalSources = "externalSources"
+  /// 网址里带 sound=1 的提示响哪一声（同提醒的声音编号：系统 / 个人「声音」文件夹里的名字，或者 file:… 自己选的文件）；
+  /// 没存过 = 玻璃，空串 = 不响。同上不注册默认值（自己选的文件只在这台 Mac 上）
+  static let externalSound = "externalSound"
   /// 以 Alcove 为准的那一轮（2026-11-13，都默认开）：换歌时从耳朵垂下一小条歌名（Island.glance）、停在刘海 / 耳朵上
   /// 自动展开活动的卡片、触感反馈
   static let islandTrackPeek = "islandTrackPeek"
@@ -761,7 +860,6 @@ enum Prefs {
       homeOrder: "",
       homeHidden: "",
       homeGrouped: true,
-      homeIconStyle: Home.IconStyle.color.rawValue,
       homeCommands: "",
       clipboardHideOnUnfocus: true,
       launcherBrowserBookmarks: defaultBookmarkIDs,
@@ -776,6 +874,7 @@ enum Prefs {
       launcherCommandsOff: "",
       launcherCommandHotKeys: "",
       hotKeyBlockedApps: [String](),
+      mouseButtonBindings: "",
       hotkeysSecureInputFallback: true,
       launchpadColumns: 7,
       launchpadRows: 5,
@@ -800,11 +899,35 @@ enum Prefs {
       appShortcutsHold: true,
       appShortcutsDelay: 1000,
       appShortcutsHoldKey: ModifierTaps.Key.command.rawValue,
+      menuBarTidySections: "",
+      menuBarTidyNewApps: MenuBarSections.NewApps.shown.rawValue,
+      menuBarTidyRehide: 10,
+      menuBarTidyCollapseOnSwitch: false,
+      menuBarTidyChevron: true,
+      menuBarTidyCaptureExpands: true,
+      menuBarTidyClick: MenuBarSections.Click.auto.rawValue,
+      menuBarTidyPanelPlace: MenuBarSections.PanelPlace.chevron.rawValue,
+      menuBarTidyGroups: "",
+      islandMenuBarIcons: true,
+      menuBarTidyHover: false,
+      menuBarTidyClickEmpty: false,
+      menuBarTidyScroll: false,
+      menuBarTidySystemRelease: true,
+      menuBarTidyRemembersMenus: true,
+      menuBarTidyConditions: "",
+      menuBarTidyProfiles: "",
+      menuBarTidyProfile: "",
+      menuBarTidySensitive: [String](),
+      menuBarTidyPresentAuto: true,
+      menuBarTidyShowNewApps: true,
+      menuBarTidyAlwaysHidden: false,
+      menuBarTidyHoverDelay: 0.4,
       trackpadGestureBindings: TrackpadGestureBindings.defaultText,
       clipboardSnippetExpand: true,
       clipboardSnippetExcluded: ClipboardFilter.defaultExcluded,
       finderOpenWithApps: finderOpenWithDefault,
       panelSqueezeEntrance: false,
+      haptics: true,
       floatingPinned: false,
       updateAutoCheck: true,
       updateInstallOnQuit: true,
@@ -822,6 +945,7 @@ enum Prefs {
       clipboardLinkPreview: true,
       clipboardPasteOnClick: false,
       clipboardPanelPosition: "top",
+      clipboardStyle: "list",
       launcherPanelPosition: "top",
       translateFirst: Lang.zhHans.rawValue,
       translateSecond: Lang.en.rawValue,
@@ -882,6 +1006,7 @@ enum Prefs {
       statusScreenAnimations: true,
       remindersSnoozeMinutes: 5,
       remindersDuringFocus: ReminderFocusStyle.light.rawValue,
+      remindersDuringCalls: true,
       emojiPackDownloads: true,
       notesFontSize: 15,
       notesMarkdown: true,
@@ -899,6 +1024,7 @@ enum Prefs {
       notesDeckOverFullScreen: false,
       notesDeckNoteSize: NoteDeckOptions.NoteSize.medium.rawValue,
       finderMenuGrouped: false,
+      finderMenuIcons: true,
       finderCompressSkip: "",
       finderTrashAfterExtract: false,
       islandActionOrder: "",
@@ -906,6 +1032,7 @@ enum Prefs {
       islandShowsHistory: false,
       islandCalendar: false,
       islandNotchClicks: true,
+      islandDisplay: Island.Display.notched.rawValue,
       islandNoticePower: false,
       islandNoticeBattery: false,
       islandNoticeHeadphones: false,
@@ -913,6 +1040,8 @@ enum Prefs {
       islandNoticeLowPower: false,
       islandHourlyChime: false,
       islandEventChime: false,
+      islandNextEventLead: NextEvent.defaultLead,
+      islandEventAlert: NextEvent.StartAlert.normal.rawValue,
       islandHidesFromCapture: false,
       islandNoticeLength: Island.DwellLength.standard.rawValue,
       islandHoverDelay: 0.3,
@@ -944,8 +1073,12 @@ enum Prefs {
       transcribeLive: false,
       transcribeLiveCorrect: false,
       keepAwakeSchedule: "",
+      keepAwakeApps: [String](),
     ].merging(Feature.allCases.map { ($0.prefsKey, $0.defaultOn as Any) }) { current, _ in current }
       .merging(FinderMenuItem.allCases.map { ($0.prefsKey, $0.defaultOn as Any) }) { current, _ in
+        current
+      }
+      .merging(FinderMenuItem.allCases.map { ($0.topKey, $0.defaultTop as Any) }) { current, _ in
         current
       }
       .merging(EdgeSlide.defaults) { current, _ in current }
@@ -1053,6 +1186,7 @@ enum Prefs {
   ) {
     // 只看用户自己存过的值（registerDefaults 给的默认不在持久域里）
     let domain = domainName.flatMap(defaults.persistentDomain(forName:)) ?? [:]
+    FinderMenuItem.migrateLegacy(defaults, domain: domain)
     if domain[clipboardExcludedBundleIDs] == nil,
       let old = domain[clipboardExcludedAppsLegacy] as? [String]
     {

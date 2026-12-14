@@ -4,6 +4,7 @@
 // GESTURE.md A7：每帧都派一次的话，触控板约 8 ms 一帧、屏幕 60 / 120 Hz，节奏对不上会抖）——**框架线程上不碰主线程状态**（mac-native §3）。
 // 功能开着就订（系统的捏合开着时总控在开始捏的那一刻自己不打开）；停的时候退订。Touchpad 重新枚举设备之后（醒来、插拔）
 // 换一个新的识别器、报一次取消。
+// 文件末尾另有 `LaunchpadFingers`：启动台开着时数触控板上的手指（三指拖移翻页、触控板上拖着翻页抬手就松手，2026-12-11）。
 
 import Foundation
 import Synchronization
@@ -124,5 +125,85 @@ final class TouchpadWatcher {
   private func abandonGesture() {
     onPinch?(.cancelled(.pinch))
     onPinch?(.cancelled(.spread))
+  }
+}
+
+/// 触控板上拖着翻页（2026-12-11 用户反馈「三指滑会卡住，松手才按距离翻」）：启动台开着时另订一份，只数触控板上有几根手指。
+/// 系统的三指拖移（和单指「轻点两下拖移」）抬手后要等约半秒才发松开（好让手指放回去接着拖），这半秒里页停着、松开到时手指的
+/// 速度早没了——所以一块触控板上的手指全抬起来的那一刻就报给主线程（`onLift`），模型当松手；按下时问 `count` 认是不是三指拖移。
+/// 只认「全抬起来」，不认「少了几根」：拇指按着、食指抬起来挪位接着拖是常见拖法，不能当松手（2026-12-11 评审）。
+/// **必须 `nonisolated`**（同 PinchTracker，G1）：`feed` 在框架线程上调
+nonisolated final class FingerCount: Sendable {
+  /// 各设备上一帧在面上的手指数（状态 3 / 4，同 PinchRecognizer）
+  private let table = Mutex<[UInt: Int]>([:])
+  let onLift: @Sendable () -> Void
+
+  init(onLift: @escaping @Sendable () -> Void) {
+    self.onLift = onLift
+  }
+
+  /// 此刻手指最多的那块触控板上有几根
+  var count: Int { table.withLock { $0.values.max() ?? 0 } }
+
+  func feed(device: UInt, frame: TouchFrame) {
+    let now = frame.touches.filter { $0.state == 3 || $0.state == 4 }.count
+    let before = table.withLock { table -> Int in
+      defer { table[device] = now }
+      return table[device] ?? 0
+    }
+    if before > 0, now == 0 { onLift() }
+  }
+
+  /// 重新枚举过设备：旧的设备编号作废
+  func reset() { table.withLock { $0 = [:] } }
+}
+
+/// 启动台开着时数手指的那一份（Launchpad 在打开时 start、收起时 stop）
+@MainActor
+final class LaunchpadFingers {
+  static let key = "launchpad.fingers"
+  /// 触控板上的手指全抬起来了（已经在主线程）
+  var onLift: (() -> Void)?
+  private var counter: FingerCount?
+  /// 每次订 / 退订换一代：退订之后才派到的不认
+  private var generation = 0
+
+  /// 触控板上此刻有几根手指（没在数时 0）
+  var count: Int { counter?.count ?? 0 }
+
+  /// 已经在数就不动。捏合订着时 Touchpad 只换快照；没订时这一下会起设备。
+  /// ponytail: 捏合关着时每次打开 / 收起启动台都在主线程起停一次触控板设备；量出来拖慢第一帧再改成功能开着就一直订
+  func start() {
+    guard counter == nil else { return }
+    generation += 1
+    let counter = FingerCount(onLift: Self.forwarder(to: self, generation: generation))
+    self.counter = counter
+    Touchpad.shared.subscribe(
+      Self.key, consumer: Self.consumer(feeding: counter), onReset: { counter.reset() })
+  }
+
+  func stop() {
+    generation += 1
+    guard counter != nil else { return }
+    counter = nil
+    Touchpad.shared.unsubscribe(Self.key)
+  }
+
+  /// 同 TouchpadWatcher.consumer：在 nonisolated 的上下文里建（G1）
+  nonisolated static func consumer(feeding counter: FingerCount) -> TouchConsumer {
+    { device, frame in counter.feed(device: device, frame: frame) }
+  }
+
+  nonisolated private static func forwarder(
+    to fingers: LaunchpadFingers, generation: Int
+  ) -> @Sendable () -> Void {
+    { [weak fingers] in
+      DispatchQueue.main.async {
+        MainActor.assumeIsolated {
+          guard let fingers, fingers.generation == generation else { return }
+          fingers.onLift?()
+        }
+      }
+    }
   }
 }

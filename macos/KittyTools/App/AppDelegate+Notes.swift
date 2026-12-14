@@ -45,14 +45,34 @@ extension AppDelegate {
     panel.squeezesIn = { Self.squeezesIn() }
     model.hidePanel = { [unowned panel] in panel.hide() }
     model.dismissPanel = { [unowned panel] in panel.dismiss() }
-    model.resize = { [unowned panel] in panel.setContentHeight($0, animated: true) }
+    model.resize = { [unowned panel, unowned model] in
+      panel.setContentHeight($0, animated: !model.isTyping)
+    }
     model.island = island
     // 岛上的「恢复」（E2）：重新呼出；「打开」（U6）：那叠开着就在那叠里打开这一条，关着在全部便签窗口里打开
     model.reopen = { [unowned self, unowned panel] in
       if !(panel.isVisible && panel.isKeyWindow) { toggleNoteCapture() }
     }
     model.openNote = { [unowned self] in openNote($0) }
+    model.flyAway = { [unowned self, unowned panel] in flyNote($0, from: panel.frame) }
     return (panel, model)
+  }
+
+  /// 快速记一条存好后，纸条从面板的正文处飞进屏幕边那叠的药丸（手感 F3）：飞了返回 true；减弱动态效果、那叠没放、
+  /// 药丸不画时 false（调用方照旧出岛）。panel：面板收起前的框（收起只是 orderOut，框还在）
+  private func flyNote(_ id: String, from panel: CGRect) -> Bool {
+    guard !Style.reduceMotion, let note = noteStore?.note(id),
+      let target = noteEdge?.landing(for: id, near: CGPoint(x: panel.midX, y: panel.midY))
+    else { return false }
+    // 正文那一块：去掉顶上「记到哪」那一行和底栏
+    let layout = NoteCaptureModel.Layout.self
+    let body = CGRect(
+      x: panel.minX, y: panel.minY + layout.barHeight, width: panel.width,
+      height: max(panel.height - layout.headerHeight - layout.barHeight, 40))
+    NoteFly.fly(
+      title: note.displayTitle, excerpt: note.preview, color: note.color, from: body,
+      to: target.rect, land: target.land)
+    return true
   }
 
   /// 岛上的「打开」：那叠开着就在那叠里打开这一条，关着在全部便签窗口里打开。这一下可能是很久以后在「那一张」里点的：

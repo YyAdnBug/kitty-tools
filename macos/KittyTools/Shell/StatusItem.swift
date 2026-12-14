@@ -11,13 +11,21 @@
 // 菜单每次打开前重建（快捷键、钉图状态会变），用 sectionHeader 分 剪贴板与启动器 / 翻译 / 截图与录制 三节（N15，AppDelegate 按
 // HotKeyAction.sections 填，和快捷键页同名同序），菜单项左侧是家族色符号，没设快捷键的右边留空。
 // 不对应全局热键的项（暂停记录、复制即译、钉图、设置、关于、检查更新、退出）是 MenuExtra，启动器的内置动作读同一份。
-// 图标默认是角色「探头」的剪影（资源 StatusIcon，22 × 16 pt 模板图，由 macos/brand-icons.swift 生成）；设置 › 通用可换成
-// 彩色（完整的 App 图标）或隐藏（第 9 批 M1 M2），偏好一变立刻跟着变。隐藏只是 isVisible = false，动效照常调、看不见而已；
+// 图标默认是角色「探头」的剪影（资源 StatusIcon，22 × 16 pt 模板图，由 macos/brand-icons.swift 生成）；设置 › 通用 › 菜单栏可换成
+// 彩色（App 图标的主体 ColorIcon16）或隐藏（第 9 批 M1 M2；2026-12-08 删过单色、只留彩色，没发布，12-12 用户「默认还是灰色，
+// 有的用户不习惯彩色」恢复），偏好一变立刻跟着变。隐藏只是 isVisible = false，动效照常调、看不见而已；
 // 隐藏后靠再打开一次本 App 回到主界面（AppDelegate.applicationShouldHandleReopen，设置从那里一键过去），退出在启动器里（MenuExtra.quit）。
 // 有新版本时图标右上角一个强调色小圆点（updateVersion，2026-10-06）：常驻到更新为止，点开菜单最上面就是「更新到 x…」。
 // 暂停记录剪贴板时右下角一个灰色的暂停角标（clipboardPaused，第四轮体检 X13）：暂停只在这次运行里有效，很容易忘了。
 // 别的 App 开着安全输入、挡着只带 ⌥ 的快捷键时，同一个位置换成橙色小锁（secureInput，issue #27 2026-11-20）：按了没反应时
 // 看一眼就知道为什么，悬停说是谁开着、怎么关；两样同时有时显示锁。
+// 菜单栏收纳插件开着时，图标左边同一格里画它的小箭头（arrow，2026-12-12 用户「尽量保持和 ice 的操作一样」：Ice 自己的图标就是
+// 开关、紧挨着它的分隔线）：27 上新建的状态栏项一律排在已有图标的最左（本机探针，给建议位置也一样），单独一项摆不到 Kitty 旁边，
+// 图标多时被刘海挡住、收进 «。点左边那一块是小箭头（⌥ 点、右键 / ⌃点各归各的），点猫照旧；角标贴着猫。图标藏着时菜单栏收纳退回
+// 单独的小箭头（MenuBarTidy.applyChevron）。
+// 排着剪贴板的粘贴队列时同一个位置是剪贴板蓝底白字的剩几条（pasteQueue，第七轮体检 N9），悬停写「粘贴队列 2 / 5」。
+// 右下角同时只露一个：小锁 > 状态屏 > 粘贴队列 > 暂停（小锁说的是此刻按键为什么不灵——安全输入开着时 ⌘V 也不会自动换下一条；
+// 状态屏里键盘拦着；队列是正在做的事、几分钟就完，暂停是一直挂着的提醒，让给它），悬停提示里几样都写。
 
 import AppKit
 import Carbon.HIToolbox
@@ -34,14 +42,28 @@ final class StatusItem: NSObject, NSMenuDelegate {
   var homeIsOpen: () -> Bool = { false }
   /// 左键也出菜单（在状态屏里，issue #60 B6）
   var prefersMenu: () -> Bool = { false }
+  /// 菜单栏收纳的小箭头（MenuBarTidy 经 AppDelegate 设）：nil = 不画；collapsed：收着画 ‹、露着画 ›
+  var arrow: Arrow? {
+    didSet { if arrow != oldValue { applyImage() } }
+  }
+  struct Arrow: Equatable {
+    var collapsed: Bool
+  }
+  /// 点了小箭头那一块（option = ⌥ 点）；右键、⌃点那一块（MenuBarTidy 接）
+  var arrowClicked: (_ option: Bool) -> Void = { _ in }
+  var arrowMenu: () -> Void = {}
   private var isWorking = false
   private var isApplying = false
   /// 按钮上现在是哪种图（nil = 还没设）
   private var style: IconStyle?
+  /// 小箭头那一格多宽、和猫隔多远（pt）
+  nonisolated static let arrowWidth: CGFloat = 11
+  nonisolated static let arrowGap: CGFloat = 3
   private let badge = BadgeDot(.update)
   private let pauseBadge = BadgeDot(.paused)
   private let lockBadge = BadgeDot(.lock)
   private let statusBadge = BadgeDot(.statusScreen)
+  private let queueBadge = BadgeDot(.queue)
   /// 有新版本（Updater.available 的版本号，AppDelegate 给）：图标右上角出小圆点、悬停提示写版本号；nil = 没有
   var updateVersion: String? {
     didSet { if updateVersion != oldValue { applyBadge() } }
@@ -60,8 +82,15 @@ final class StatusItem: NSObject, NSMenuDelegate {
     didSet { if statusScreenExit != oldValue { applyBadge() } }
   }
   private var statusScreenOn: Bool { statusScreenExit != nil }
+  /// 排着粘贴队列（AppDelegate+PasteQueue 设）：「2 / 5」写进悬停提示、剩几条（含剪贴板里这一条）画在角标上；nil = 没在排队
+  var pasteQueue: (position: String, remaining: Int)? {
+    didSet {
+      queueBadge.text = pasteQueue.map { String($0.remaining) } ?? ""
+      applyBadge()
+    }
+  }
 
-  /// 图标样式（设置 › 通用「图标样式」）：单色 = 角色剪影模板图（跟着菜单栏深浅反色）；彩色 = 完整的 App 图标
+  /// 图标样式（设置 › 通用 › 菜单栏「图标样式」）：单色 = 角色剪影模板图（跟着菜单栏深浅反色，默认）；彩色 = App 图标的主体
   /// （不反色，菜单打开时的高亮上也保持原色）
   enum IconStyle: String, CaseIterable, Identifiable {
     case template, color
@@ -74,13 +103,13 @@ final class StatusItem: NSObject, NSMenuDelegate {
     var title: String { self == .template ? String(localized: "单色") : String(localized: "彩色") }
 
     /// 菜单栏上的图（设置页分段里的小预览也用它）
-    var image: NSImage? { self == .template ? StatusItem.templateIcon : StatusItem.colorIcon }
+    var image: NSImage { self == .template ? StatusItem.templateIcon : StatusItem.colorIcon }
   }
 
-  static let templateIcon: NSImage? = {
-    let image = NSImage(named: "StatusIcon")
-    image?.isTemplate = true
-    image?.accessibilityDescription = "Kitty Tools"
+  static let templateIcon: NSImage = {
+    let image = NSImage(named: "StatusIcon") ?? NSImage(size: NSSize(width: 22, height: 16))
+    image.isTemplate = true
+    image.accessibilityDescription = "Kitty Tools"
     return image
   }()
 
@@ -105,12 +134,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
       if #available(macOS 27, *) { item.expandedInterfaceDelegate = self }
     #endif
     // 读屏用户按不出右键 / ⌃点：菜单另给一个自定义动作（U12①）
-    item.button?.setAccessibilityCustomActions([
-      NSAccessibilityCustomAction(name: String(localized: "显示菜单")) { [weak self] in
-        self?.showMenu()
-        return true
-      }
-    ])
+    applyAccessibility()
     applyPrefs()
     // 设置 › 通用改了立刻生效（@AppStorage 写的就是 standard）；别的偏好变了也会来，没变的不碰
     NotificationCenter.default.addObserver(
@@ -137,36 +161,176 @@ final class StatusItem: NSObject, NSMenuDelegate {
     let style = IconStyle(pref: defaults.string(forKey: Prefs.statusItemStyle))
     guard style != self.style else { return }
     self.style = style
-    item.button?.image = style.image
+    applyImage()
+  }
+
+  /// 按钮上的图：猫；有小箭头时左边加一格箭头（单色时整张是模板图、跟着菜单栏反色；彩色时箭头取正文色、跟着菜单栏深浅）
+  private func applyImage() {
+    guard let button = item.button else { return }
+    let icon = (style ?? .template).image
+    button.image = arrow.map { Self.arrowImage(icon: icon, collapsed: $0.collapsed) } ?? icon
+    // 有小箭头时按图宽；只在变了时设（设长度会让系统重排菜单栏）
+    let length = arrow == nil ? NSStatusItem.squareLength : NSStatusItem.variableLength
+    if item.length != length { item.length = length }
+    applyAccessibility()
     applyBadge()
   }
 
-  /// 圆点贴在图标的右上角、暂停角标 / 小锁贴在右下角（两种图标大小不一样，换样式时跟着挪）。不做出场动画：后台查到新版本的那一刻没人在看
+  /// 小箭头 + 猫画成一张（画图的闭包可能不在主线程调，只用传进来的值；彩色时箭头的颜色画的那一刻按外观取）
+  nonisolated static func arrowImage(icon: NSImage, collapsed: Bool) -> NSImage {
+    let config = NSImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
+    let chevron =
+      NSImage(
+        systemSymbolName: collapsed ? "chevron.left" : "chevron.right",
+        accessibilityDescription: nil)?
+      .withSymbolConfiguration(config) ?? NSImage()
+    let template = icon.isTemplate
+    let size = NSSize(
+      width: arrowWidth + arrowGap + icon.size.width,
+      height: max(icon.size.height, chevron.size.height))
+    let image = NSImage(size: size, flipped: false) { rect in
+      let mark = NSRect(
+        x: (arrowWidth - chevron.size.width) / 2, y: (rect.height - chevron.size.height) / 2,
+        width: chevron.size.width, height: chevron.size.height)
+      if template {
+        chevron.draw(in: mark)
+      } else {
+        // 彩色的猫不是模板图，整张不能交给系统反色：箭头自己按此刻的外观上色
+        let tinted = NSImage(size: chevron.size, flipped: false) { inner in
+          chevron.draw(in: inner)
+          NSColor.labelColor.set()
+          inner.fill(using: .sourceAtop)
+          return true
+        }
+        tinted.draw(in: mark)
+      }
+      icon.draw(
+        in: NSRect(
+          x: arrowWidth + arrowGap, y: (rect.height - icon.size.height) / 2,
+          width: icon.size.width, height: icon.size.height))
+      return true
+    }
+    image.isTemplate = template
+    image.accessibilityDescription = "Kitty Tools"
+    return image
+  }
+
+  /// 按钮里猫占的那一块（角标贴着它）：没有小箭头时就是整个按钮
+  private func iconArea(_ button: NSStatusBarButton) -> NSRect {
+    guard arrow != nil, let size = button.image?.size else { return button.bounds }
+    let iconWidth = size.width - Self.arrowWidth - Self.arrowGap
+    return NSRect(
+      x: button.bounds.midX + size.width / 2 - iconWidth, y: button.bounds.minY, width: iconWidth,
+      height: button.bounds.height)
+  }
+
+  /// 按钮里的这一点落在小箭头那一块上（纯函数，单测）：图居中摆，箭头那一格往右再多算一半的间隔；左边的留白也算箭头
+  static func hitsArrow(x: CGFloat, bounds: NSRect, imageWidth: CGFloat) -> Bool {
+    x < bounds.midX - imageWidth / 2 + arrowWidth + arrowGap / 2
+  }
+
+  /// 这一下点在小箭头上：当前事件是这个按钮上的鼠标事件就看它，不是（27 的菜单栏在进程外、读屏）看此刻指针在哪
+  private func clickHitsArrow(_ event: NSEvent?) -> Bool {
+    guard arrow != nil, let button = item.button, let window = button.window,
+      let width = button.image?.size.width
+    else { return false }
+    let inWindow: NSPoint
+    if let event, event.window === window,
+      [.leftMouseUp, .leftMouseDown, .rightMouseUp, .rightMouseDown].contains(event.type)
+    {
+      inWindow = event.locationInWindow
+    } else {
+      let pointer = NSEvent.mouseLocation
+      guard window.frame.insetBy(dx: -1, dy: -1).contains(pointer) else { return false }
+      inWindow = window.convertPoint(fromScreen: pointer)
+    }
+    let local = button.convert(inWindow, from: nil)
+    return Self.hitsArrow(x: local.x, bounds: button.bounds, imageWidth: width)
+  }
+
+  /// 读屏：有小箭头时多两个自定义动作（展开 / 收起、它的菜单）
+  private func applyAccessibility() {
+    var actions = [
+      NSAccessibilityCustomAction(name: String(localized: "显示菜单")) { [weak self] in
+        self?.showMenu()
+        return true
+      }
+    ]
+    if let arrow {
+      actions.append(
+        NSAccessibilityCustomAction(
+          name: arrow.collapsed ? String(localized: "显示收起的图标") : String(localized: "收起菜单栏图标")
+        ) { [weak self] in
+          self?.arrowClicked(false)
+          return true
+        })
+    }
+    item.button?.setAccessibilityCustomActions(actions)
+  }
+
+  /// 小箭头在屏幕上的那一块（菜单栏收纳的面板挂在它下面）；没有小箭头、图标藏着时 nil
+  var arrowFrame: NSRect? {
+    guard arrow != nil, item.isVisible, let button = item.button, let window = button.window,
+      let width = button.image?.size.width
+    else { return nil }
+    let local = NSRect(
+      x: button.bounds.midX - width / 2, y: button.bounds.minY, width: Self.arrowWidth,
+      height: button.bounds.height)
+    return window.convertToScreen(button.convert(local, to: nil))
+  }
+
+  /// 菜单栏收纳的右键菜单从小箭头下面弹
+  func popArrowMenu(_ menu: NSMenu) {
+    guard let button = item.button, let width = button.image?.size.width else { return }
+    let below = button.isFlipped ? button.bounds.maxY + 5 : button.bounds.minY - 5
+    menu.popUp(
+      positioning: nil, at: NSPoint(x: button.bounds.midX - width / 2, y: below), in: button)
+  }
+
+  /// 系统给这个图标记位置用的名字（没设过时系统自己起的，如 Item-0；15–26 上菜单栏收纳按它读 Kitty 图标的位置）
+  var autosaveName: String { item.autosaveName }
+
+  /// 圆点贴在图标的右上角、暂停角标 / 小锁贴在右下角（两种图标大小不一样，换样式时跟着挪；有小箭头时贴着猫）。不做出场动画：后台查到新版本的那一刻没人在看
   private func applyBadge() {
     guard let button = item.button else { return }
     let tips = [
       secureInput.map {
-        [$0.summary, $0.instead, $0.advice].compactMap(\.self).joined(separator: "\n")
+        [$0.summary, $0.keys, $0.advice].compactMap(\.self).joined(separator: "\n")
       },
       updateVersion.map { String(localized: "有新版本 \($0)") },
+      pasteQueue.map { String(localized: "粘贴队列 \($0.position)") },
       clipboardPaused ? String(localized: "已暂停记录剪贴板") : nil,
       statusScreenExit,
+      arrow.map {
+        $0.collapsed
+          ? String(localized: "‹ 显示收起的图标（⌥ 点：连始终隐藏的一起）") : String(localized: "› 收起菜单栏图标")
+      },
     ].compactMap(\.self)
     button.toolTip = tips.isEmpty ? nil : tips.joined(separator: "\n")
-    let icon = button.image?.size
+    let icon = (style ?? .template).image.size as NSSize?
+    let area = iconArea(button)
+    let corner = Self.corner(
+      lock: secureInput != nil, statusScreen: statusScreenOn, queue: pasteQueue != nil,
+      paused: clipboardPaused)
     for (view, shown, frame) in [
       (badge, updateVersion != nil, Self.badgeFrame),
-      (pauseBadge, clipboardPaused && secureInput == nil && !statusScreenOn, Self.pauseFrame),
-      (statusBadge, statusScreenOn && secureInput == nil, Self.pauseFrame),
-      (lockBadge, secureInput != nil, Self.pauseFrame),
+      (pauseBadge, corner == .paused, Self.pauseFrame),
+      (queueBadge, corner == .queue, Self.pauseFrame),
+      (statusBadge, corner == .statusScreen, Self.pauseFrame),
+      (lockBadge, corner == .lock, Self.pauseFrame),
     ] {
       guard shown, let icon else {
         view.removeFromSuperview()
         continue
       }
-      view.frame = frame(icon, button.bounds, button.isFlipped)
+      view.frame = frame(icon, area, button.isFlipped)
       if view.superview == nil { button.addSubview(view) }
     }
+  }
+
+  /// 右下角露哪一个（纯函数，单测；先后见文件头）：nil = 都不露
+  static func corner(lock: Bool, statusScreen: Bool, queue: Bool, paused: Bool) -> BadgeDot.Kind? {
+    lock ? .lock : statusScreen ? .statusScreen : queue ? .queue : paused ? .paused : nil
   }
 
   /// 圆点的位置（纯函数，单测）：直径 6，圆心压在居中的图标的右上角往里 1 pt，不出按钮
@@ -243,7 +407,13 @@ final class StatusItem: NSObject, NSMenuDelegate {
 
   /// 按钮的动作：右键、⌃点弹菜单；15–26 的左键开 / 收主界面（27 上左键走 expandedInterfaceDelegate，到不了这里）
   @objc private func clicked() {
-    if Self.showsMenu(NSApp.currentEvent) { return showMenu() }
+    let event = NSApp.currentEvent
+    if clickHitsArrow(event) {
+      closeHome()
+      if Self.showsMenu(event) { return arrowMenu() }
+      return arrowClicked((event?.modifierFlags ?? NSEvent.modifierFlags).contains(.option))
+    }
+    if Self.showsMenu(event) { return showMenu() }
     // 27 上左键归 expandedInterfaceDelegate：哪天也送到这里来，别开两次
     #if compiler(>=6.4)
       if #available(macOS 27, *) { return }
@@ -326,7 +496,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
     let breathe = CABasicAnimation(keyPath: "opacity")
     breathe.fromValue = 1
     breathe.toValue = 0.45
-    breathe.duration = 0.6
+    breathe.duration = Style.Beat.breathe
     breathe.autoreverses = true
     breathe.repeatCount = .infinity
     breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
@@ -344,6 +514,12 @@ final class StatusItem: NSObject, NSMenuDelegate {
       _ statusItem: NSStatusItem,
       didBegin expandedInterfaceSession: NSStatusItemExpandedInterfaceSession
     ) {
+      // 点在小箭头上（指针此刻在左边那一块）：收掉系统的展开，交给菜单栏收纳
+      if clickHitsArrow(NSApp.currentEvent) {
+        expandedInterfaceSession.cancel()
+        if Self.showsMenu(NSApp.currentEvent) { return arrowMenu() }
+        return arrowClicked(NSEvent.modifierFlags.contains(.option))
+      }
       if Self.showsMenu(NSApp.currentEvent) { return expandedInterfaceSession.cancel() }
       // 在状态屏里：左键也出菜单（收掉系统的展开，自己从按钮上弹）
       if prefersMenu() {
@@ -360,8 +536,8 @@ final class StatusItem: NSObject, NSMenuDelegate {
   }
 #endif
 
-/// 菜单栏图标上的角标，在 draw 里取色，跟着菜单栏的深浅和设置里的强调色走
-private final class BadgeDot: NSView {
+/// 菜单栏图标上的角标，在 draw 里取色，跟着菜单栏的深浅和设置里的强调色走（截图自检直接摆它）
+final class BadgeDot: NSView {
   enum Kind {
     /// 有新版本：强调色实心小圆点（现在该操作的东西）
     case update
@@ -371,9 +547,15 @@ private final class BadgeDot: NSView {
     case lock
     /// 在状态屏里：状态屏家族色（棕）底白色举手
     case statusScreen
+    /// 排着粘贴队列：剪贴板家族色（蓝）底白色数字，剩几条（第七轮体检 N9）
+    case queue
   }
 
   private let kind: Kind
+  /// queue 画的字（剩几条）
+  var text = "" {
+    didSet { if text != oldValue { needsDisplay = true } }
+  }
 
   init(_ kind: Kind) {
     self.kind = kind
@@ -406,7 +588,26 @@ private final class BadgeDot: NSView {
           height: size.height))
     case .paused:
       drawPause()
+    case .queue:
+      drawCount()
     }
+  }
+
+  /// 剩几条：一位数 7 pt 粗体，两位数缩小到放得进 9 pt 的圆；超过 99 写 99（几乎不会排这么多）
+  private func drawCount() {
+    NSColor(Style.Family.clipboard).setFill()
+    NSBezierPath(ovalIn: bounds).fill()
+    let digits = text.count > 2 ? "99" : text
+    let size = bounds.height * (digits.count > 1 ? 0.62 : 0.8)
+    let string = NSAttributedString(
+      string: digits,
+      attributes: [
+        .font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: .bold),
+        .foregroundColor: NSColor.white,
+      ])
+    let measured = string.size()
+    string.draw(
+      at: NSPoint(x: bounds.midX - measured.width / 2, y: bounds.midY - measured.height / 2))
   }
 
   private func drawPause() {
@@ -432,15 +633,19 @@ private final class BadgeDot: NSView {
 /// 菜单栏图标可以隐藏，那时只剩启动器能退出）
 enum MenuExtra: String, CaseIterable {
   case pauseClipboard = "pause-clipboard"
+  /// 第七轮体检 U6：下一次复制不记
+  case skipNextCopy = "skip-next-copy"
   case copyToTranslate
   case pinsToggle = "pins-toggle"
   case pinsClose = "pins-close"
+  /// 第七轮体检 N9：排着粘贴队列时
+  case stopPasteQueue = "stop-paste-queue"
   case settings, shortcuts, about, updates, quit
 
   /// 接在哪一节的末尾（那一节里有这个热键动作）；nil = 最后的设置那一节
   var section: HotKeyAction? {
     switch self {
-    case .pauseClipboard: .clipboard
+    case .pauseClipboard, .skipNextCopy, .stopPasteQueue: .clipboard
     case .copyToTranslate: .selectionTranslate
     case .pinsToggle, .pinsClose: .screenshot
     case .settings, .shortcuts, .about, .updates, .quit: nil
@@ -455,9 +660,11 @@ enum MenuExtra: String, CaseIterable {
   func titleResource(pinsHidden: Bool = false) -> LocalizedStringResource {
     switch self {
     case .pauseClipboard: "暂停记录剪贴板"
+    case .skipNextCopy: "忽略下一次复制"
     case .copyToTranslate: "复制即译"
     case .pinsToggle: pinsHidden ? "显示全部钉图" : "隐藏全部钉图"
     case .pinsClose: "关闭全部钉图"
+    case .stopPasteQueue: "停止粘贴队列"
     case .settings: "设置…"
     case .shortcuts: "快捷键速查表"
     case .about: "关于 Kitty Tools"
@@ -470,9 +677,11 @@ enum MenuExtra: String, CaseIterable {
   var alias: String {
     switch self {
     case .pauseClipboard: "Pause Clipboard Recording"
+    case .skipNextCopy: "Ignore Next Copy Skip"
     case .copyToTranslate: "Copy to Translate"
     case .pinsToggle: "Show Hide Pins"
     case .pinsClose: "Close Pins"
+    case .stopPasteQueue: "Stop Paste Queue"
     case .settings: "Settings Preferences"
     case .shortcuts: "Keyboard Shortcuts"
     case .about: "About"
@@ -484,9 +693,11 @@ enum MenuExtra: String, CaseIterable {
   var symbol: String {
     switch self {
     case .pauseClipboard: "pause.circle"
+    case .skipNextCopy: "eye.slash"
     case .copyToTranslate: "doc.on.doc"
     case .pinsToggle: "pin"
     case .pinsClose: "pin.slash"
+    case .stopPasteQueue: "stop.circle"
     case .settings: "gearshape"
     case .shortcuts: "keyboard"
     case .about: "info.circle"
@@ -498,10 +709,12 @@ enum MenuExtra: String, CaseIterable {
   /// 家族色跟着所在那一节（暂停记录算剪贴板、复制即译算翻译、钉图算截图），最后一节是通用灰
   var color: Color { section?.color ?? Style.Family.general }
 
-  /// 这时候有没有这一项：钉图两项要有钉图，检查更新要正式版
+  /// 这时候有没有这一项：钉图两项要有钉图，检查更新要正式版，「忽略下一次复制」在暂停着时没有意义，「停止粘贴队列」要排着
   func isAvailable(_ state: LauncherItem.ActionState) -> Bool {
     switch self {
     case .pinsToggle, .pinsClose: state.pinsHidden != nil
+    case .stopPasteQueue: state.pasteQueue != nil
+    case .skipNextCopy: !state.recordingPaused
     case .updates: state.checksUpdates
     default: true
     }
@@ -511,6 +724,7 @@ enum MenuExtra: String, CaseIterable {
   func isOn(_ state: LauncherItem.ActionState) -> Bool? {
     switch self {
     case .pauseClipboard: state.recordingPaused
+    case .skipNextCopy: state.skipsNextCopy
     case .copyToTranslate: state.copyToTranslate
     default: nil
     }

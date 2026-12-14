@@ -2,6 +2,7 @@
 // 停到结尾）、输出尺寸（宽不超过 960、高取偶数、比原片小才缩）、存盘名（和视频同名换扩展名，按开录时刻，重名加序号）。
 // 真转一段在 RecordingProbeTests/gifTake()（按需实录）。
 // 压缩（第二轮体检 R1）：文件大小上限的算法、存盘名，和真压一段合成视频（不用录屏；变小、尺寸时长编码不变、取消不留文件）。
+// 修剪（第七轮体检 N5）：存盘名、修剪条选完留下哪一段、窗口多大，和真剪一段合成视频（只留中间、原文件不动、取消不留文件）。
 
 import AVFoundation
 import Testing
@@ -173,6 +174,7 @@ struct VideoExportTests {
     defer { defaults.removePersistentDomain(forName: suite) }
     let partial = VideoExport.partialName()
     #expect(partial.hasPrefix(".") && partial.hasSuffix(".mp4"))
+    #expect(VideoExport.partialName("修剪中", ext: "mov").hasPrefix(".Kitty 修剪中 "))
     for name in [partial, "录屏 a.mp4", ".Kitty 压缩中 别人的.mp4"] {
       try Data().write(to: folder.appending(path: name))
     }
@@ -196,8 +198,122 @@ struct VideoExportTests {
     #expect(VideoJob.available(for: .video, file: nil).isEmpty)
   }
 
-  /// 写一段每帧都是噪点的 H.264 视频（30 fps，约 8 Mbps）
-  @MainActor private static func writeNoise(
+  /// 修剪版的名字（第七轮体检 N5）：原文件旁边、原名加「 修剪版」、扩展名照旧，重名加序号；修剪版再剪不叠后缀，
+  /// 压缩版剪出来的还带「 压缩版」（照旧不再给「压缩」），名字中间碰巧有「 修剪版」的不当成后缀
+  @Test func trimmedTargetSitsBesideTheOriginal() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "kitty-trim-\(UUID())")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let name = { (file: String) in
+      VideoExport.trimmedTarget(for: folder.appending(path: file)).lastPathComponent
+    }
+    #expect(name("录屏 2026-12-08 10.00.00.mp4") == "录屏 2026-12-08 10.00.00 修剪版.mp4")
+    #expect(name("a.mov") == "a 修剪版.mov")
+    try Data([0]).write(to: folder.appending(path: "a 修剪版.mov"))
+    #expect(name("a.mov") == "a 修剪版 2.mov")
+    #expect(name("a 修剪版.mov") == "a 修剪版 2.mov")
+    #expect(name("a 修剪版 2.mov") == "a 修剪版 2.mov")
+    #expect(name("录屏 a 压缩版.mp4") == "录屏 a 压缩版 修剪版.mp4")
+    #expect(VideoExport.isCompressed(folder.appending(path: name("录屏 a 压缩版.mp4"))))
+    #expect(name("a 修剪版 压缩版.mp4") == "a 修剪版 压缩版 修剪版.mp4")
+  }
+
+  /// 修剪条选完留下哪一段：没设过的两头是开头 / 结尾，夹进整段；两头都没动、剩下的不到一帧当取消
+  @Test func keptRangeFromTrimBar() {
+    let seconds = { (value: Double) in CMTime(seconds: value, preferredTimescale: 600) }
+    let duration = seconds(10)
+    let kept = { (start: CMTime, end: CMTime) in
+      VideoTrimWindow.kept(start: start, end: end, duration: duration)
+    }
+    #expect(kept(seconds(2), seconds(7)) == CMTimeRange(start: seconds(2), end: seconds(7)))
+    // 只剪了头 / 只剪了尾（另一头没设过：无效时刻）
+    #expect(kept(seconds(2), .invalid) == CMTimeRange(start: seconds(2), end: duration))
+    #expect(kept(.invalid, seconds(7)) == CMTimeRange(start: .zero, end: seconds(7)))
+    // 两头都没动（没设过、或者设在开头结尾上）：nil
+    #expect(kept(.invalid, .invalid) == nil)
+    #expect(kept(.zero, duration) == nil)
+    #expect(kept(seconds(0.001), seconds(9.999)) == nil)
+    // 超出整段的夹回来；剩下的不到一帧：nil
+    #expect(kept(seconds(-1), seconds(12)) == nil)
+    #expect(kept(seconds(3), seconds(12)) == CMTimeRange(start: seconds(3), end: duration))
+    #expect(kept(seconds(5), seconds(5.001)) == nil)
+    #expect(kept(seconds(6), seconds(4)) == nil)
+  }
+
+  /// 修剪窗口内容多大：按画面比例缩进 800 × 500、不放大，不小于 520 × 260；时长的变化「0:42 → 0:15」
+  @Test func trimWindowSizeAndLengthChange() {
+    #expect(
+      VideoTrimWindow.contentSize(for: CGSize(width: 3200, height: 2000))
+        == CGSize(width: 800, height: 500))
+    #expect(
+      VideoTrimWindow.contentSize(for: CGSize(width: 1920, height: 1080))
+        == CGSize(width: 800, height: 450))
+    #expect(
+      VideoTrimWindow.contentSize(for: CGSize(width: 1000, height: 2000))
+        == CGSize(width: 520, height: 500))
+    #expect(
+      VideoTrimWindow.contentSize(for: CGSize(width: 640, height: 360))
+        == CGSize(width: 640, height: 360))
+    #expect(
+      VideoTrimWindow.contentSize(for: CGSize(width: 3000, height: 200))
+        == CGSize(width: 800, height: 260))
+    #expect(VideoTrimWindow.contentSize(for: .zero) == CGSize(width: 800, height: 500))
+    #expect(VideoJob.lengthChange(from: 42, to: 15) == "0:42 → 0:15")
+    #expect(VideoJob.lengthChange(from: nil, to: 3725) == "1:02:05")
+    // 修剪不在「能做哪几件」里（它先开窗口）；名字、种类同菜单那一项
+    let range = CMTimeRange(start: .zero, end: CMTime(value: 1, timescale: 1))
+    #expect(VideoJob.trim(range).command == .trim && VideoJob.trim(range).kind == .video)
+  }
+
+  /// 真剪一段合成的视频（640 × 360、2 s）：只留 0.5–1.5 s，出来的约 1 s、尺寸和编码不变（原样拷贝），存在原文件旁边，
+  /// 原文件不动；先写隐藏的临时名、做完改名，记着的「正在写」划掉；中途取消抛 CancellationError、不留文件
+  @MainActor @Test func trimKeepsTheMiddleOfASyntheticVideo() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "kitty-trim-\(UUID())")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let suite = "kitty-trim-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let source = folder.appending(path: "录屏 合成.mp4")
+    try await Self.writeNoise(to: source, width: 640, height: 360, frames: 60)
+    let size = { (url: URL) in (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0 }
+    let before = size(source)
+    let range = CMTimeRange(
+      start: CMTime(value: 15, timescale: 30), end: CMTime(value: 45, timescale: 30))
+    var reported: [Int] = []
+    let saved = try await VideoExport.trim(
+      source, range: range, to: VideoExport.trimmedTarget(for: source), defaults: defaults
+    ) { reported.append($0) }
+    #expect(saved.lastPathComponent == "录屏 合成 修剪版.mp4")
+    #expect(size(source) == before)
+    #expect(size(saved) > 0 && size(saved) < before, "\(before) → \(size(saved))")
+    #expect(reported.allSatisfy { (0...100).contains($0) })
+    let asset = AVURLAsset(url: saved)
+    #expect(abs(try await asset.load(.duration).seconds - 1) < 0.1)
+    let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
+    let (pixels, formats) = try await track.load(.naturalSize, .formatDescriptions)
+    #expect(pixels == CGSize(width: 640, height: 360))
+    #expect(formats.first.map(CMFormatDescriptionGetMediaSubType) == kCMVideoCodecType_H264)
+    // 再剪一次：名字接着编号，不覆盖
+    let again = try await VideoExport.trim(
+      source, range: range, to: VideoExport.trimmedTarget(for: source), defaults: defaults
+    ) { _ in }
+    #expect(again.lastPathComponent == "录屏 合成 修剪版 2.mp4")
+    // 取消：不留文件
+    let cancelled = VideoExport.trimmedTarget(for: source)
+    let task = Task {
+      try await VideoExport.trim(source, range: range, to: cancelled, defaults: defaults) { _ in }
+    }
+    task.cancel()
+    await #expect(throws: CancellationError.self) { try await task.value }
+    #expect(!FileManager.default.fileExists(atPath: cancelled.path))
+    let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+    #expect(!names.contains { $0.hasPrefix(".") })
+    #expect(defaults.object(forKey: Prefs.compressingFiles) == nil)
+  }
+
+  /// 写一段每帧都是噪点的 H.264 视频（30 fps，约 8 Mbps）。截图自检的修剪窗口也用它
+  @MainActor static func writeNoise(
     to url: URL, width: Int, height: Int, frames: Int
   ) async throws {
     let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
@@ -228,7 +344,10 @@ struct VideoExportTests {
         for index in 0..<(count / 8) { bytes[index] = generator.next() }
       }
       CVPixelBufferUnlockBaseAddress(pixels, [])
-      while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(2)) }
+      while !input.isReadyForMoreMediaData {
+        try #require(writer.status == .writing, "\(String(describing: writer.error))")
+        try await Task.sleep(for: .milliseconds(2))
+      }
       adaptor.append(pixels, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30))
     }
     input.markAsFinished()

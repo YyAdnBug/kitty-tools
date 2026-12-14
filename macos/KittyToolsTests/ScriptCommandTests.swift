@@ -416,7 +416,9 @@ struct ScriptRunTests {
     #expect(model.query == "tq " && given.isEmpty)
     // 没填参数：副标题写要填什么，↩ 不跑
     #expect(model.results.first?.subtitle == "输入「tq 空格 城市」")
-    #expect(String(localized: model.primaryAction(for: try #require(model.results.first)).title) == "先填参数")
+    #expect(
+      String(localized: model.primaryAction(for: try #require(model.results.first)).title) == "先填参数"
+    )
     model.execute(try #require(model.results.first))
     #expect(given.isEmpty)
     model.query = "tq 北京"
@@ -806,6 +808,13 @@ struct BundledScriptTests {
   @Test func longAliasListsSurviveExport() {
     #expect(SettingsArchive.kinds[Prefs.launcherCommandAliases] == .text)
     #expect(SettingsArchive.kinds[Prefs.launcherCommandsOff] == .text)
+    // 第七轮体检 E2：主界面的命令和它的顺序 / 隐藏、转文字的词表、启动台隐藏的 App 同样会写长
+    for key in [
+      Prefs.homeCommands, Prefs.homeOrder, Prefs.homeHidden, Prefs.transcribeGlossary,
+      Prefs.launchpadHiddenApps,
+    ] {
+      #expect(SettingsArchive.kinds[key] == .text)
+    }
     let long = String(
       repeating: "script:~/Library/Application Support/x/scripts/a.sh\n", count: 300)
     #expect(SettingsArchive.Kind.text.plist(.string(long)) as? String == long)
@@ -1602,9 +1611,12 @@ struct SubprocessStopTests {
     let rows = LauncherModel.resultRows(
       .init(end: .finished(0), output: output), of: script, keyword: "PR")
     let model = try model(script)
-    #expect(rows.map { String(localized: model.primaryAction(for: $0).title) } == ["打开", "打开", "粘贴"])
     #expect(
-      rows.map { model.commandReturnAction(for: $0).map { String(localized: $0.title) } } == ["复制网址", "在访达中显示", "只复制，不粘贴"])
+      rows.map { String(localized: model.primaryAction(for: $0).title) } == ["打开", "打开", "粘贴"])
+    #expect(
+      rows.map { model.commandReturnAction(for: $0).map { String(localized: $0.title) } } == [
+        "复制网址", "在访达中显示", "只复制，不粘贴",
+      ])
     #expect(rows.map { model.copyTitle(for: $0) } == ["复制网址", "复制路径", "复制结果"])
     // ⇥ 接在打的关键词后面；文件结果没写图标时用它在访达里的图标
     #expect(LauncherModel.completion(for: rows[0]) == "PR 12")

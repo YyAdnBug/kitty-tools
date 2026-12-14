@@ -4,15 +4,17 @@ import Testing
 
 @testable import KittyTools
 
-/// 第 9 批：菜单栏图标可隐藏（M1）、可选彩色（M2）；第四轮体检 U12①：只有真的 ⌃点才弹菜单。不建真的 StatusItem（会往菜单栏里插一个图标），
-/// 只测偏好默认值、样式 → 图片、彩色图标的出图和启动器里的「退出」；不写用户的偏好
+/// 第 9 批：菜单栏图标可隐藏（M1）、可选彩色（M2；2026-12-08 删过单色，没发布，12-12 恢复、默认单色）；第四轮体检 U12①：只有真的
+/// ⌃点才弹菜单。不建真的 StatusItem（会往菜单栏里插一个图标），只测偏好默认值、样式 → 图片、彩色图标的出图和启动器里的「退出」；
+/// 不写用户的偏好
 struct StatusItemTests {
-  /// 默认显示、单色（只读注册域）；没存过、认不得的样式都回落单色
+  /// 默认显示、单色（只读注册域）；没存过、认不得的样式都回落单色。主界面的单色（homeIconStyle）不再注册
   @Test func prefsDefaultToVisibleTemplate() {
     Prefs.registerDefaults()
     let registered = UserDefaults.standard.volatileDomain(forName: UserDefaults.registrationDomain)
     #expect(registered[Prefs.statusItemVisible] as? Bool == true)
     #expect(registered[Prefs.statusItemStyle] as? String == "template")
+    #expect(registered["homeIconStyle"] == nil)
     #expect(StatusItem.IconStyle(pref: nil) == .template)
     #expect(StatusItem.IconStyle(pref: "rainbow") == .template)
     #expect(StatusItem.IconStyle(pref: "color") == .color)
@@ -21,15 +23,40 @@ struct StatusItemTests {
 
   /// 单色是模板图（跟着菜单栏反色）；彩色不是模板、16 pt 正方形、@1x / @2x 两张；读屏名都是 Kitty Tools
   @Test func styleImages() throws {
-    let template = try #require(StatusItem.IconStyle.template.image)
+    let template = StatusItem.IconStyle.template.image
     #expect(template.isTemplate && template.accessibilityDescription == "Kitty Tools")
-    let color = try #require(StatusItem.IconStyle.color.image)
+    #expect(template.size == NSSize(width: 22, height: 16))
+    let color = StatusItem.IconStyle.color.image
+    #expect(color === StatusItem.colorIcon)
     #expect(!color.isTemplate && color.accessibilityDescription == "Kitty Tools")
     #expect(color.size == NSSize(width: 16, height: 16))
     // 资源目录给的是 NSCGImageRep，同一倍率不止一张（实测 16、16、32、32）：看有哪几种像素宽
     #expect(Set(color.representations.map(\.pixelsWide)) == [16, 32])
-    // 只画一次
-    #expect(StatusItem.IconStyle.color.image === color)
+  }
+
+  /// 菜单栏收纳的小箭头画在猫左边、同一张图里（2026-12-12 照 Ice）：单色时整张是模板图、彩色时不是；宽 = 箭头一格 + 间隔 + 猫
+  @Test func arrowImageSitsLeftOfIcon() {
+    for style in StatusItem.IconStyle.allCases {
+      let image = StatusItem.arrowImage(icon: style.image, collapsed: true)
+      #expect(image.isTemplate == (style == .template))
+      #expect(
+        image.size.width == StatusItem.arrowWidth + StatusItem.arrowGap + style.image.size.width)
+      #expect(image.size.height >= style.image.size.height)
+    }
+  }
+
+  /// 点在哪算小箭头：图居中摆在按钮里，箭头那一格（连左边的留白、再多半个间隔）算箭头，往右是猫
+  @Test func arrowHitTest() {
+    let bounds = NSRect(x: 0, y: 0, width: 46, height: 24)
+    let width = StatusItem.arrowWidth + StatusItem.arrowGap + 22
+    let left = bounds.midX - width / 2
+    #expect(StatusItem.hitsArrow(x: 0, bounds: bounds, imageWidth: width))
+    #expect(
+      StatusItem.hitsArrow(x: left + StatusItem.arrowWidth, bounds: bounds, imageWidth: width))
+    #expect(
+      !StatusItem.hitsArrow(
+        x: left + StatusItem.arrowWidth + StatusItem.arrowGap, bounds: bounds, imageWidth: width))
+    #expect(!StatusItem.hitsArrow(x: bounds.maxX - 1, bounds: bounds, imageWidth: width))
   }
 
   /// 彩色小图（菜单栏 16 pt、设置侧栏「关于」那一行 20 pt）是平面 App 图标的主体：四角透明（画布留白没带进来），一圈边上
@@ -152,9 +179,9 @@ struct StatusItemTests {
     }
   }
 
-  /// 设置侧栏搜「菜单栏」「状态栏」「图标」「隐藏」「彩色」都能到通用页
+  /// 设置侧栏搜「菜单栏」「状态栏」「图标」「隐藏」「彩色」「单色」都能到通用页
   @Test func sidebarSearchFindsMenuBarIcon() {
-    for word in ["菜单栏", "状态栏", "图标", "隐藏", "彩色"] {
+    for word in ["菜单栏", "状态栏", "图标", "隐藏", "彩色", "单色"] {
       #expect(SettingsPage.general.matches(word), "\(word)")
     }
   }

@@ -15,6 +15,8 @@ extension AppDelegate {
     guard !features.isDisjoint(with: [.clipboard, .snippets]) else { return }
     clipboardModel.showsHistory = features.contains(.clipboard)
     clipboardModel.showsSnippets = features.contains(.snippets)
+    // 卡片样式（issue #88）的键位、标签只在卡片面板开着时算数
+    clipboardModel.cardsLayout = Self.cardsStyle
     // 已开着但不是 key 时 toggle 是「聚焦」而不是收起：同样要收起另一个
     if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) {
       builtLauncherPanel?.hide()
@@ -23,11 +25,19 @@ extension AppDelegate {
     }
     let appearing = !clipboardPanel.isVisible
     if appearing { clipboardStore.enforceLimits() }
-    // 设置 › 剪贴板「面板位置」：屏幕上方（默认）/ 跟随鼠标 / 上次位置（2026-11-04，同翻译浮窗）
-    let place = OverlayPanel.placement(
-      UserDefaults.standard.string(forKey: Prefs.clipboardPanelPosition),
-      hasUserFrame: clipboardPanel.hasUserFrame, mouse: NSEvent.mouseLocation)
-    clipboardPanel.toggle(anchor: place.anchor, atTop: place.atTop)
+    // 设置 › 剪贴板「面板位置」：屏幕上方（默认）/ 跟随鼠标 / 上次位置（2026-11-04，同翻译浮窗）；
+    // 卡片样式（issue #88）不看它，每次都摆在鼠标所在屏的底部
+    if Self.cardsStyle {
+      clipboardPanel.toggle()
+      if let visible = clipboardPanel.screen?.visibleFrame {
+        clipboardModel.shelfHeightLimit = visible.height - 16
+      }
+    } else {
+      let place = OverlayPanel.placement(
+        UserDefaults.standard.string(forKey: Prefs.clipboardPanelPosition),
+        hasUserFrame: clipboardPanel.hasUserFrame, mouse: NSEvent.mouseLocation)
+      clipboardPanel.toggle(anchor: place.anchor, atTop: place.atTop)
+    }
     // 上次以来没记下来的复制（太大、像密钥），底栏说一次（产品体检 D8）
     if appearing { clipboardModel.showSkipped(watcher.takeSkipped()) }
   }
@@ -89,7 +99,7 @@ extension AppDelegate {
         enabled: Feature.enabled, available: Set(Feature.listed)),
       // 快捷键没反应时人多半先点图标：这时看一眼安全输入（issue #27）
       secureInput: hotKeys.secureInputBlock(),
-      settingsIsNew: WhatsNew.inSettingsOnly(fresh), iconStyle: layout.iconStyle,
+      settingsIsNew: WhatsNew.inSettingsOnly(fresh),
       // 不是功能全关着、而是格子全藏光了（不藏的话有格子）：中间给一颗「编辑主界面…」
       emptied: sections.isEmpty
         && !Home.sections(
@@ -139,13 +149,13 @@ extension AppDelegate {
       return toggleClipboard()
     }
     if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) { toggleClipboard() }
-    clipboardModel.scope = .snippets
+    clipboardModel.selectTab(.scope(.snippets))
   }
 
   /// 启动器「sn 关键词」：呼出面板、停在片段、带上搜索词
   func searchSnippets(_ keyword: String) {
     if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) { toggleClipboard() }
-    clipboardModel.scope = .snippets
+    clipboardModel.selectTab(.scope(.snippets))
     clipboardModel.query = keyword
   }
 
@@ -154,7 +164,7 @@ extension AppDelegate {
   func editSnippet(_ id: UUID?) {
     if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) { toggleClipboard() }
     // 换范围会把选中清回第一条：先换范围再选中
-    clipboardModel.scope = .snippets
+    clipboardModel.selectTab(.scope(.snippets))
     if let id, let item = clipboardStore.items.first(where: { $0.id == id }) {
       clipboardModel.select(item)
       clipboardModel.dialog = .edit(id)
@@ -208,7 +218,9 @@ extension AppDelegate {
     if let feature = extra.section?.feature, !feature.isOn { return }
     switch extra {
     case .pauseClipboard: togglePauseRecording()
+    case .skipNextCopy: toggleSkipNextCopy()
     case .copyToTranslate: toggleCopyToTranslate()
+    case .stopPasteQueue: stopPasteQueue(.stopped)
     case .pinsToggle: pins.toggleHidden()
     case .pinsClose: closeAllPins()
     case .settings: showSettings()
@@ -229,15 +241,18 @@ extension AppDelegate {
   var menuState: LauncherItem.ActionState {
     LauncherItem.ActionState(
       recordingPaused: watcher.isUserPaused,
+      skipsNextCopy: watcher.skipsNextCopy,
       copyToTranslate: UserDefaults.standard.bool(forKey: Prefs.translateCopyToTranslate),
       pinsHidden: pins.panels.isEmpty ? nil : pins.isHidden, checksUpdates: updater.isSupported,
       recording: recorder != nil
         ? .screenRecord : audioRecorder?.isStarted == true ? .audioRecord : nil,
       recordPaused: recorder?.isPaused ?? audioRecorder?.isPaused ?? false,
       awake: Feature.keepAwake.isOn && keepAwake.sessionEnd != nil,
+      menuBarExpanded: Feature.menuBarTidy.isOn && menuBarTidy.state != .collapsed,
       statusPresets: StatusPreset.load(),
       statusEntersFirst: UserDefaults.standard.bool(forKey: Prefs.statusScreenHotKeyEntersFirst),
       statusExitTitle: statusScreen.exitableTitle,
+      pasteQueue: pasteQueue?.position,
       features: Feature.enabled)
   }
 
@@ -255,8 +270,8 @@ extension AppDelegate {
     case .clipboard: toggleClipboard()
     case .snippets: toggleSnippets()
     case .launcher: toggleLauncher()
-    case .selectionTranslate: selectionTranslate()
-    case .inputTranslate: showInputTranslate()
+    case .selectionTranslate: selectionTranslate(hotKey: byKey ? hotKeys.lastPress : nil)
+    case .inputTranslate: showInputTranslate(hotKey: byKey ? hotKeys.lastPress : nil)
     case .translateReplace: translateAndReplace()
     case .screenshotTranslate: screenshotTranslate()
     case .screenshot: screenshot()
@@ -285,6 +300,12 @@ extension AppDelegate {
     case .keepAwake: keepAwake.toggle()
     case .appShortcuts: appShortcuts.toggle()
     case .transcribe: transcribeCenter.chooseFiles()
+    case .menuBarTidy: menuBarTidy.toggle()
+    case .menuBarTidyAll: menuBarTidy.expand(all: true)
+    case .menuBarTidyPanel: menuBarTidy.togglePanel()
+    case .menuBarTidyProfile: menuBarTidy.cycleProfile()
+    case .menuBarTidyPresent: menuBarTidy.togglePresenting()
+    case .pasteNext: pasteNextInQueue()
     }
   }
 
@@ -292,13 +313,17 @@ extension AppDelegate {
   /// （全局快捷键这时收不到，触点却照样来：锁着的 Mac 上谁都能四指一点开剪贴板、跑脚本，评审）；前台 App 在快捷键页
   /// 「在这些 App 里停用」里停了它也不做（启动器命令只跟「全部」）。动作走 run（关着的功能、启动台、主界面它管），命令同命令的快捷键
   func performGesture(_ target: TrackpadGestureTarget) {
+    let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+    performTarget(target, rule: HotKeyBlock.rule(for: front, in: HotKeyBlock.stored))
+  }
+
+  /// 做一下手势、鼠标键绑的东西。rule：前台 App 的停用规则（手势按前台判；鼠标键在拦截线程上已经按这一下送去的 App 判过，
+  /// 不再按前台挡，issue #92）。状态屏开着、正在录快捷键、锁屏时不做
+  func performTarget(_ target: TrackpadGestureTarget, rule: HotKeyBlock.Rule? = nil) {
     guard !statusScreen.isActive, hotKeys.recording == nil, !InputBlock.isSessionAway else {
       return
     }
-    let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-    guard !target.isBlocked(by: HotKeyBlock.rule(for: front, in: HotKeyBlock.stored)) else {
-      return
-    }
+    guard !target.isBlocked(by: rule) else { return }
     switch target {
     case .action(let action): run(action)
     case .command(let id):
@@ -377,23 +402,67 @@ extension AppDelegate {
     showSettings(page: .general, path: [SettingsSubpage.generalSync.route])
   }
 
-  /// 暂停记录剪贴板的三处一起设：采集、面板底栏、菜单栏图标的暂停角标（X13）
+  /// 暂停记录剪贴板的三处一起设：采集、面板底栏、菜单栏图标的暂停角标（X13）。恢复时取消到点恢复的计时
   func setRecordingPaused(_ paused: Bool) {
     watcher.isUserPaused = paused
     clipboardModel.isRecordingPaused = paused
     statusItem?.clipboardPaused = paused
+    if paused { watcher.skipsNextCopy = false }
+    if !paused {
+      clipboardResume?.task.cancel()
+      clipboardResume = nil
+    }
   }
 
   /// 暂停 / 恢复记录剪贴板（菜单栏、启动器，D4；主界面 2026-11-13 起不放开关）：不存盘，重启 App 自动恢复记录（免得忘了关）；
-  /// 菜单一关就看不出开没开，用刘海说（剪贴板面板底栏也写着「已暂停记录」）
+  /// 菜单一关就看不出开没开，用刘海说（剪贴板面板底栏也写着「已暂停记录」）。从启动器暂停是「直到恢复」
   private func togglePauseRecording() {
-    let paused = watcher.isUserPaused
-    setRecordingPaused(!paused)
+    guard watcher.isUserPaused else { return pauseRecording(for: nil) }
+    // 定时暂停中手动恢复：撤销时接着暂停到原来那一刻（没到点的话）
+    let remaining = clipboardResume.map { $0.at - .now }.flatMap { $0 > .zero ? $0 : nil }
+    setRecordingPaused(false)
     island.show(
-      paused ? "已恢复记录剪贴板" : "已暂停记录剪贴板",
-      detail: paused ? nil : "复制的内容不进历史，再点一次恢复", tone: .info,
-      symbol: paused ? "play.circle.fill" : "pause.circle.fill",
-      actions: [.init("撤销") { [unowned self] in togglePauseRecording() }])
+      "已恢复记录剪贴板", tone: .info, symbol: "play.circle.fill",
+      actions: [.init("撤销") { [unowned self] in pauseRecording(for: remaining) }])
+  }
+
+  /// 暂停一段（菜单栏「暂停记录剪贴板 ▸ 15 分钟 / 1 小时 / 直到我恢复」，第七轮体检 U6）：到点自己恢复、岛上说一声。
+  /// 连续时钟（睡着的时间也算：合上盖子一小时，醒来就该恢复了）
+  func pauseRecording(for duration: Duration?) {
+    setRecordingPaused(true)
+    clipboardResume?.task.cancel()
+    clipboardResume = duration.map { duration in
+      let task = Task { [weak self] in
+        try? await Task.sleep(for: duration, clock: .continuous)
+        guard let self, !Task.isCancelled, watcher.isUserPaused else { return }
+        setRecordingPaused(false)
+        island.show(
+          "已恢复记录剪贴板", detail: "暂停的时间到了", tone: .info, symbol: "play.circle.fill")
+      }
+      return (task, .now + duration)
+    }
+    let detail: LocalizedStringResource
+    if let duration {
+      let resumes = Date.now.addingTimeInterval(Double(duration.components.seconds))
+        .formatted(date: .omitted, time: .shortened)
+      detail = "复制的内容不进历史，\(resumes) 自动恢复"
+    } else {
+      detail = "复制的内容不进历史，再点一次恢复"
+    }
+    island.show(
+      "已暂停记录剪贴板", detail: detail, tone: .info, symbol: "pause.circle.fill",
+      actions: [.init("撤销") { [unowned self] in setRecordingPaused(false) }])
+  }
+
+  /// 忽略下一次复制（第七轮体检 U6）：要复制一条密码时用，复制完自己恢复；再点一次取消
+  private func toggleSkipNextCopy() {
+    watcher.skipsNextCopy.toggle()
+    guard watcher.skipsNextCopy else {
+      return island.show("照常记录剪贴板", tone: .info, symbol: "doc.on.clipboard")
+    }
+    island.show(
+      "下一次复制不记录", detail: "复制一次之后照常记录", tone: .info, symbol: "eye.slash.circle.fill",
+      actions: [.init("撤销") { [unowned self] in watcher.skipsNextCopy = false }])
   }
 
   /// 复制即译开关（菜单栏、启动器；另在 设置 › 翻译 和翻译浮窗上）：开关一关就看不出开没开，这个后台模式会影响之后的每次复制，用刘海说

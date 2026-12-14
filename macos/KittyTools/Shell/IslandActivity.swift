@@ -128,7 +128,7 @@ extension Island {
     }
 
     /// 耳朵上倒数最后这么多秒走秒
-    static let tickingSpan = 10 * 60
+    nonisolated static let tickingSpan = 10 * 60
 
     /// 倒数到了最后 1 分钟（还没到 0）：耳朵上的读数换成强调色（拍板 C4，不闪）
     static func isClosing(_ trailing: Trailing, now: Date) -> Bool {
@@ -248,7 +248,7 @@ struct IslandWings: View {
       // 暂停时封面暗一半（同 Alcove：一眼看得出停着）
       IslandMediaArt(media: media, size: 20)
         .opacity(media.snapshot.isPlaying ? 1 : 0.5)
-        .animation(.easeInOut(duration: 0.2), value: media.snapshot.isPlaying)
+        .animation(Style.Curve.playState, value: media.snapshot.isPlaying)
         .overlay { if reduceMotion { IslandSkipArrow(skip: skip, size: 20) } }
     } else if let emoji = activity.emoji {
       // 岛是深色（.colorScheme(.dark)）：要垫浅底的那两个表情按它垫（StatusEmoji.menuImage 看的是 AppKit 的外观，浅色模式下不垫）
@@ -293,8 +293,10 @@ struct IslandWings: View {
       .buttonStyle(IslandButtonStyle())
       .animation(Style.Motion.snap.animation(), value: peeking)
     } else if activity.ticks {
-      // 只在耳朵露着时每秒推一次；Ticker 只换变了的那几位数字（图层动画，渲染服务做）
-      TimelineView(.periodic(from: .now, by: 1)) { context in
+      // 只在耳朵露着时推；Ticker 只换变了的那几位数字（图层动画，渲染服务做）。多久推一次见 WingSchedule
+      TimelineView(
+        WingSchedule(end: activity.trailing.countdownEnd, paused: !ScreenWake.shared.isAwake)
+      ) { context in
         reading(
           Island.Activity.wingReading(activity.trailing, now: context.date) ?? "",
           tinted: Island.Activity.isClosing(activity.trailing, now: context.date))
@@ -337,6 +339,11 @@ struct IslandWings: View {
 extension Island.Activity.Trailing {
   fileprivate var isCountdown: Bool {
     if case .countdown = self { true } else { false }
+  }
+
+  /// 倒数的终点（不是倒数就是 nil）
+  fileprivate var countdownEnd: Date? {
+    if case .countdown(let end) = self { end } else { nil }
   }
 }
 
@@ -399,8 +406,38 @@ struct IslandRing: View {
       Circle().trim(from: 0, to: min(max(fraction, 0), 1))
         .stroke(tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
         .rotationEffect(.degrees(-90))
-        .animation(reduceMotion ? nil : .linear(duration: 0.2), value: fraction)
+        .animation(reduceMotion ? nil : Style.Curve.progress, value: fraction)
     }
     .accessibilityHidden(true)
+  }
+}
+
+/// 耳朵上那一项多久换一次字（2026-12-09 设置焕新 B6）：倒数还剩 10 分钟以上时耳朵上只写分钟 / 小时（wingReading），一分钟才换
+/// 一次字——就在换字的那一刻推，不每秒重画（保持唤醒的倒数一挂就是几个小时）；最后 10 分钟和正计时每秒一次；屏幕锁着、熄着时
+/// 不推（ScreenWake，醒了 SwiftUI 换一个新的排法接着推）
+struct WingSchedule: TimelineSchedule {
+  /// 倒数的终点；nil = 正计时
+  let end: Date?
+  let paused: Bool
+
+  func entries(from start: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
+    var next: Date? = start
+    return AnyIterator {
+      guard let now = next else { return nil }
+      next = paused ? nil : Self.after(now, end: end)
+      return now
+    }
+  }
+
+  /// date 之后下一次该推的时刻（纯函数）：倒数剩的秒数往上取整大于走秒的那一段时，下一个整分钟边界（剩下的正好是 60 的倍数那一刻，
+  /// 「42分」变「41分」）；否则一秒以后
+  nonisolated static func after(_ date: Date, end: Date?) -> Date {
+    guard let end else { return date.addingTimeInterval(1) }
+    let remaining = end.timeIntervalSince(date)
+    guard remaining.rounded(.up) > Double(Island.Activity.tickingSpan) else {
+      return date.addingTimeInterval(1)
+    }
+    let minutes = (remaining / 60).rounded(.up) - 1
+    return end.addingTimeInterval(-minutes * 60)
   }
 }

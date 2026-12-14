@@ -46,7 +46,7 @@
 **存下来的字：存原文、显示时翻**（拍板 D6）。写进偏好、数据库、同步文件夹、导出文件、文件名，而且之后还要读回来比对的中文，
 不能因为换语言就认不出来：
 
-- 拿来认东西的一律用 id 或固定常量：自动备份的文件名「Kitty Tools 自动备份 …」、录屏的「 压缩版」后缀、WebDAV 默认文件夹
+- 拿来认东西的一律用 id 或固定常量：自动备份的文件名「Kitty Tools 自动备份 …」、录屏的「 压缩版」「 修剪版」后缀、WebDAV 默认文件夹
   「Kitty Tools 同步」、新建文件模板的文件夹名「新建文件模板」**永远不翻**；「新」标记、设置侧栏收起的组、启动器别名替换、
   岛上认哪一条，改成按 id 比，不拿显示出来的文字比。
 - 访达右键「新建文件」的五个自带模板（第 8b 批）：内部认 ASCII id（txt、md、docx、xlsx、pptx，网址里交的、包里资源 `new-file.<id>`），
@@ -121,6 +121,7 @@ LaunchServices 按调用方 App 自己的语言给，界面定成中文时英文
 | 截取上次区域 | Capture Previous Area（Previous Area） | |
 | 识字 | Capture Text | |
 | 钉图 | Pin（Pinned Screenshot） | |
+| 置顶（剪贴板条目，issue #88） | Pin to Top / Unpin from Top；列表里那一组 Pinned | 和 ⌘P 固定面板（Pin / Unpin）、钉到屏幕（Pin to Screen）是三件事，动作名别缩成 Pin |
 | 长截图 | Scrolling Capture | |
 | 截图历史 | Screenshot History（History） | |
 | 标注 / 打码 | Annotate / Blur | |
@@ -143,6 +144,7 @@ LaunchServices 按调用方 App 自己的语言给，界面定成中文时英文
 | 触控板手势 / 轻点 / 双击 / 长按 / 三指 · 四指 · 五指 / 角落 · 左下角轻点 | Trackpad Gestures / Tap / Double-Tap / Hold / Three · Four · Five Fingers / Corners · Bottom-Left Tap | 插件（2026-11-28，issue #59）；插件名、「双击」用显式 key（启动台那一行「触控板手势」是 Trackpad gesture、鼠标的「双击」是 Double-click）；系统的「轻点来点按」照系统设置写 “Tap to click” |
 | 边缘滑动 / 每步距离 / 触感 / 细调 · 轻柔 / 层次 / 强劲 · 左边 / 右边 / 上边 / 下边 | Edge Swipes / Step Distance / Haptics / Fine Steps · Gentle / Layered / Strong · Left / Right / Top / Bottom | 触控板手势插件（2026-11-30，issue #59 E1）；句子里写 edge swipes |
 | 刘海岛 / 打开刘海岛 | Notch / Open Notch | 不用 Dynamic Island |
+| 菜单栏收纳 / 收起 · 常显 · 始终隐藏 / 小箭头 | Menu Bar Tidy / Hidden · Shown · Always Hidden / the arrow | 插件（2026-12-09）；界面不写别的收纳工具的名字，说「another menu bar organizer」 |
 | 提示 / 活动（刘海岛上） | Notices / Activities | |
 | 主界面 | Home | |
 | 功能 / 插件 | Features / Plugins | |

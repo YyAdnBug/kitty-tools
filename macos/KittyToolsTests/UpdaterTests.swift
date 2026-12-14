@@ -136,6 +136,112 @@ struct UpdaterTests {
     #expect(Updater.release(fromManifest: Data(phishing.utf8), site: .gitcode) == nil)
   }
 
+  /// 清单里这一版的摘要（第七轮体检 N4）：中文界面读 summary、英文读 summaryEn（没有就不显示，不退回中文），只要第一句；
+  /// 老清单没有、类型不对、空的都只是没有 notes，那一版照样认
+  @Test func manifestCarriesSummary() throws {
+    func manifest(_ extra: String) -> Data {
+      Data(
+        #"{"version":"0.11.0","url":"https://github.com/YyAdnBug/kitty-tools/releases/download/macos-v0.11.0/Kitty.Tools_0.11.0_arm64.zip","sha256":"\#(String(repeating: "ab", count: 32))","size":1,"page":"https://github.com/YyAdnBug/kitty-tools/releases/tag/macos-v0.11.0"\#(extra)}"#
+          .utf8)
+    }
+    let both = manifest(
+      #","summary":"截图历史能搜图里的字。还有别的。","summaryEn":"Screenshot History can search text in images. And more.""#
+    )
+    #expect(Updater.release(fromManifest: both, isEnglish: false)?.notes == "截图历史能搜图里的字。")
+    #expect(
+      Updater.release(fromManifest: both, isEnglish: true)?.notes
+        == "Screenshot History can search text in images.")
+    let chineseOnly = manifest(#","summary":"截图历史能搜图里的字。""#)
+    #expect(Updater.release(fromManifest: chineseOnly, isEnglish: false)?.notes != nil)
+    #expect(Updater.release(fromManifest: chineseOnly, isEnglish: true)?.notes == nil)
+    #expect(Updater.release(fromManifest: chineseOnly, isEnglish: true)?.version == "0.11.0")
+    // 老清单、类型不对、空的
+    for extra in [
+      "", #","summary":42"#, #","summary":["x"]"#, #","summary":"   ""#, #","summary":null"#,
+    ] {
+      let release = try #require(Updater.release(fromManifest: manifest(extra), isEnglish: false))
+      #expect(release.notes == nil)
+    }
+  }
+
+  /// 摘要按不可信输入收拾（N4）：控制字符、换行变空格，方向覆盖这类看不见的字去掉，空白并成一个，一个字后面最多 3 个组合附加符号；
+  /// 只要第一句（「15.0」不算句末）；太长截到 maxNotes、补「…」；空的是 nil
+  @Test func notesAreSanitized() throws {
+    #expect(Updater.notes(nil) == nil)
+    #expect(Updater.notes(" \n\t ") == nil)
+    #expect(Updater.notes("片段成了\n单独的\u{0007}功能。新插件") == "片段成了 单独的 功能。")
+    #expect(Updater.notes("Kitty \u{202E}evil\u{200B} text") == "Kitty evil text")
+    #expect(Updater.notes("Needs macOS 15.0 or later. Then more.") == "Needs macOS 15.0 or later.")
+    #expect(Updater.notes("No full stop at all") == "No full stop at all")
+    #expect(Updater.notes("Wow! More") == "Wow!")
+    #expect(Updater.notes("👨‍👩‍👧 family") == "👨‍👩‍👧 family")  // 零宽连接符留着
+    // 上千个组合附加符号叠在一个字上（只算 1 个字，截不掉）：留 3 个
+    let stacked = try #require(
+      Updater.notes("a" + String(repeating: "\u{0301}", count: 1000) + "b"))
+    #expect(stacked.unicodeScalars.count == 5)
+    #expect(stacked == "a\u{0301}\u{0301}\u{0301}b")
+    #expect(Updater.notes("e\u{0301}te\u{0301}") == "e\u{0301}te\u{0301}")  // 正常的照旧
+    let long = Updater.notes(String(repeating: "长", count: 500))
+    #expect(long?.count == Updater.maxNotes)
+    #expect(long?.hasSuffix("…") == true)
+    // 菜单那一行：约 40 个半角字宽，中文算两个
+    #expect(Updater.brief("短的", columns: Updater.menuColumns) == "短的")
+    #expect(
+      Updater.brief(String(repeating: "字", count: 30), columns: 40)
+        == String(repeating: "字", count: 20) + "…")
+    #expect(
+      Updater.brief(String(repeating: "a", count: 50), columns: 40)
+        == String(repeating: "a", count: 40) + "…")
+  }
+
+  /// 岛上「有新版本 x」的详情（N4）：有摘要时先说改了什么、再接着说怎么更新（有句号接成两句，截短了的用分号）；跳过了的、
+  /// 换不了的照旧只说那一句
+  @Test func availableDetailLeadsWithNotes() {
+    let release = Updater.Release(
+      version: "0.11.0", archive: URL(string: "https://example.com/K_arm64.zip")!,
+      page: Updater.releasesPage, notes: "截图历史能搜图里的字。")
+    func text(_ resource: LocalizedStringResource) -> String { String(localized: resource) }
+    let detail = text(
+      Updater.availableDetail(release, skipping: false, obstacle: nil, statusItem: true))
+    #expect(detail == "截图历史能搜图里的字。" + text("点菜单栏图标，选「更新到 \(release.version)」"))
+    var english = release
+    english.notes = "Screenshot History can search text in images."
+    #expect(
+      text(Updater.availableDetail(english, skipping: false, obstacle: nil, statusItem: false))
+        == "Screenshot History can search text in images. " + text("到 设置 › 关于 里点「更新并重新打开」"))
+    var clipped = release
+    clipped.notes = "截图历史能搜图里的…"
+    #expect(
+      text(Updater.availableDetail(clipped, skipping: false, obstacle: nil, statusItem: false))
+        == ["截图历史能搜图里的…", text("到 设置 › 关于 里点「更新并重新打开」")].joinedAsClauses())
+    let skipped = text(
+      Updater.availableDetail(release, skipping: true, obstacle: nil, statusItem: true))
+    #expect(!skipped.contains("截图历史"))
+    let blocked = text(
+      Updater.availableDetail(release, skipping: false, obstacle: .notInstalled, statusItem: true))
+    #expect(blocked == Updater.Obstacle.notInstalled.reason)
+    var bare = release
+    bare.notes = nil
+    #expect(
+      text(Updater.availableDetail(bare, skipping: false, obstacle: nil, statusItem: false))
+        == text("到 设置 › 关于 里点「更新并重新打开」"))
+    // 长摘要（评审：0.8.0–0.9.0 的第一句都到 160 字）：岛上只放约两行，「怎么更新」那句整句在
+    let changelog = AboutTab.releases.filter { ["0.8.0", "0.8.1", "0.9.0"].contains($0.version) }
+    #expect(changelog.count == 3)
+    let hint = text("点菜单栏图标，选「更新到 \(release.version)」")
+    for entry in changelog {
+      for summary in [entry.summary, entry.summaryEn ?? ""] {
+        var long = release
+        long.notes = Updater.notes(summary)
+        let detail = text(
+          Updater.availableDetail(long, skipping: false, obstacle: nil, statusItem: true))
+        #expect(detail.hasSuffix(hint))
+        let head = detail.dropLast(hint.count)
+        #expect(head.reduce(0) { $0 + ($1.isASCII ? 1 : 2) } <= Updater.islandColumns + 4)
+      }
+    }
+  }
+
   /// 两个站上同一个文件的地址只差 base：更新包先从清单先回来的那个站下、另一个站在后；取消过一次就反过来
   @Test func mirrorsBetweenSites() throws {
     let github = try #require(
@@ -315,6 +421,8 @@ struct UpdaterTests {
     #expect(script.contains("/\(Updater.manifestName)\""))
     #expect(
       script.contains("{version: $version, url: $url, sha256: $sha256, size: $size, page: $page}"))
+    // 第七轮体检 N4：这一版的摘要两个键，名字和 release(fromManifest:) 读的一样
+    #expect(script.contains("+ {summary: $entry.summary, summaryEn: $entry.summaryEn}"))
     // 更新包的名字跟着架构走，和 Updater.archiveSuffix 的两种对得上（PR #21）
     #expect(script.contains("ARCH=\"${ARCH:-arm64}\""))
     #expect(script.contains("ZIP=\"$OUT/${NAME}_${VERSION}_${ARCH}.zip\""))

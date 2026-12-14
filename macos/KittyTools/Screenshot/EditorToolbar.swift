@@ -194,6 +194,19 @@ class HUDBar: PopView {
       path: CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil))
   }
 
+  /// 这一点（自身坐标）不在按钮、滚动条上：录制条、译文卡片按住能拖动的地方（issue #65，同工具栏的 isBlank；卡片里的
+  /// 字归光标那一条先判）
+  func isBlank(at point: CGPoint) -> Bool {
+    func hits(_ view: NSView) -> Bool {
+      view.subviews.contains {
+        guard !$0.isHidden else { return false }
+        let control = $0 is NSButton || $0 is NSScroller
+        return (control && $0.convert($0.bounds, to: self).contains(point)) || hits($0)
+      }
+    }
+    return !hits(self)
+  }
+
   /// 材质离栏边的距离：15 给外圈 0.5 pt 描边让位，26 的玻璃没有这圈描边。栏宽、菜单行、钉图圆钮的按钮都从它算
   static var materialInset: CGFloat {
     if #available(macOS 26, *) { return 0 }
@@ -434,7 +447,7 @@ final class EditorToolbar: PopView {
     let pulse = CABasicAnimation(keyPath: "opacity")
     pulse.fromValue = 0.55
     pulse.toValue = 0.22
-    pulse.duration = 0.7
+    pulse.duration = Style.Beat.pulse
     pulse.autoreverses = true
     pulse.repeatCount = .infinity
     pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
@@ -522,7 +535,7 @@ final class EditorToolbar: PopView {
       let shrink = CABasicAnimation(keyPath: "transform.scale")
       shrink.fromValue = reduced ? 0.6 : fromScale
       for animation in [fade, shrink] {
-        animation.duration = 0.12
+        animation.duration = Style.Beat.quick
         animation.timingFunction = CAMediaTimingFunction(name: .easeIn)
       }
       toolHighlight.add(fade, forKey: "fade")
@@ -557,8 +570,10 @@ final class EditorToolbar: PopView {
         toolHighlight.removeAnimation(forKey: "scale")
       }
     } else if let slide = Style.Motion.glide.caAnimation(keyPath: "position") as? CABasicAnimation {
-      slide.fromValue = NSValue(point: from)
-      toolHighlight.add(slide, forKey: "slide")
+      // 连着点几个工具：接上还在滑的那一段的速度（设置焕新 B4）
+      toolHighlight.addSpring(
+        slide, forKey: "slide", from: NSValue(point: from),
+        to: NSValue(point: toolHighlight.position))
     }
   }
 
@@ -597,18 +612,19 @@ final class RecordBar: HUDBar {
   }
   /// 栏上按顺序的钮（按钮的 tag 是这里的下标）
   private let items = Item.toggles + [.cancel, .start]
-  /// 系统当前的输入设备（名字、是不是蓝牙）：第一次查要几十毫秒（实测约 70 ms），不在建栏、悬停、点击时查，提示要弹出 / 读屏时
+  /// 这次会用的麦克风（名字、是不是蓝牙）：第一次查要几十毫秒（实测约 70 ms），不在建栏、悬停、点击时查，提示要弹出 / 读屏时
   /// 才查，这一次框选里记住
-  private lazy var input = Self.currentInput()
+  private lazy var input = Self.currentInput(defaults)
 
   /// 栏宽：按钮都是定宽的——左边 4 + GIF 32 + 分隔线 9（两边各 2）+ 四个开关 32（间距 2；有边录边出字时五个，多 34）
   /// + 分隔线 9（两边各 2）+ ✕ 32 + 4 + ● 28 + 右边 6，再加材质的内缩。录制 HUD 接在录制条的位置、右边线对着它的右边线时用
   /// （RecordingHUD.origin：那时录制条已经随遮罩收了）；单测锁住它和真的栏一样宽——往栏里加减钮要跟着改
   static var width: CGFloat { 266 + (Item.showsCaptions ? 34 : 0) + 2 * materialInset }
 
-  /// 系统当前的输入设备（录制条、录音控制条待录时的麦克风开关共用；慢，见上）
-  static func currentInput() -> (name: String, bluetooth: Bool)? {
-    AVCaptureDevice.default(for: .audio).map {
+  /// 这次会用的麦克风（录制条、录音控制条待录时的麦克风开关共用；慢，见上）：设置 › 录制「麦克风」选的那个，没选、选的
+  /// 不在了是系统默认的输入（第七轮体检 N8，原来一直写系统默认的）
+  static func currentInput(_ defaults: UserDefaults) -> (name: String, bluetooth: Bool)? {
+    ScreenRecorder.microphoneInUse(defaults).device.map {
       ($0.localizedName, isBluetooth($0.transportType))
     }
   }
@@ -1167,8 +1183,13 @@ final class StyleBar: HUDBar {
       guard let slide = Style.Motion.settle.caAnimation(keyPath: key) as? CABasicAnimation else {
         continue
       }
-      slide.fromValue = from
-      owner.add(slide, forKey: "settle.\(key)")
+      // 上一段还没滑完又换工具：位置、大小接上速度（设置焕新 B4）；阴影的路径拿不到速度，照旧从现在的样子起步
+      if let from, let to = owner.value(forKeyPath: key) {
+        owner.addSpring(slide, forKey: "settle.\(key)", from: from, to: to)
+      } else {
+        slide.fromValue = from
+        owner.add(slide, forKey: "settle.\(key)")
+      }
     }
   }
 
@@ -1551,7 +1572,7 @@ class BarButton: NSButton {
     hovering = on
     let fade = CABasicAnimation(keyPath: "backgroundColor")
     fade.fromValue = layer.presentation()?.backgroundColor ?? layer.backgroundColor
-    fade.duration = 0.10
+    fade.duration = Style.Beat.hover
     layer.backgroundColor = (on ? Style.HUD.hoverFill : .clear).cgColor
     layer.add(fade, forKey: "hover")
   }
@@ -1569,7 +1590,7 @@ class BarButton: NSButton {
     let animation = CABasicAnimation(keyPath: "transform")
     animation.fromValue = NSValue(caTransform3D: layer.presentation()?.transform ?? layer.transform)
     animation.toValue = NSValue(caTransform3D: target)
-    animation.duration = 0.12
+    animation.duration = Style.Beat.quick
     animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
     animation.fillMode = .forwards
     animation.isRemovedOnCompletion = false

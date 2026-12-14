@@ -7,7 +7,8 @@
 // 剪贴板、启动器、翻译浮窗里的按键不写进页里，一句话 +「查看全部快捷键…」打开速查表（N11）；这一组页脚右边「全部恢复默认」
 // 管整页的键（第五轮体检 U5：先存一份旧的，岛上给「撤销」；issue #67 之前只管截图时的、放在截图那组底下，删掉的全局键点了不回来）。
 // 「输密码时加按 ⌃」（2026-12-04，issue #27 第三轮，HotKeyCenter.applyFallbacks）一行开关在速查表那一组前面。
-// 最下面「在这些 App 里停用」（HotKeyBlockSection，2026-11-10）。
+// 再往下「鼠标按键」（MouseButtonsSection，issue #92，2026-12-13）：中键、侧键各做什么；最下面「在这些 App 里停用」
+// （HotKeyBlockSection，2026-11-10），鼠标键也跟着它让出。
 // 功能页第一组的「快捷键 ›」（HotKeysLink，产品体检 B5）点过来时滚到那一族的那一节、节标题描一圈强调色（navigation.focusedHotKeys，
 // 同「全部插件」的 focusedPlugin）：录制框只在这一页，功能页上不另放。
 
@@ -17,6 +18,10 @@ struct HotkeysTab: View {
   let center: HotKeyCenter
   /// 那一行为什么空着（E9；截图自检摆出橙字时换掉，不碰真的偏好和键盘布局）
   var withheld: (HotKeyAction) -> String? = { $0.withheldNote }
+  /// 「鼠标按键」那一节列脚本命令用（nil = 只列内置的命令）
+  var library: ScriptLibrary? = nil
+  /// 鼠标按键的拦截（nil = 截图自检：不读授权、不看别的工具）
+  var mouse: MouseButtons? = nil
   @Environment(Island.self) private var island: Island?
   /// 截图自检单独画一页时没有导航状态
   @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
@@ -83,13 +88,12 @@ struct HotkeysTab: View {
         SettingRow(
           title: "输密码时加按 ⌃", subtitle: "别的 App 在输密码时，只带 ⌥ 的快捷键加按 ⌃ 照样能用",
           info:
-            "别的 App 的密码框拿着键盘时（系统开着安全输入），系统不把只带 ⌥ 的字母、数字、符号快捷键交给任何 App，免得被偷看密码。打开后，那段时间里每个这样的快捷键临时多一个加 ⌃ 的组合（⌥C 那时按 ⌃⌥C），安全输入关了就撤掉，平时不占这些组合；和别的快捷键撞了的不加。"
+            "别的 App 的密码框拿着键盘时（系统开着安全输入），系统不把只带 ⌥ 的字母、数字、符号快捷键交给任何 App，免得被偷看密码。打开后，那段时间里每个这样的快捷键临时多一个加 ⌃ 的组合（⌥C 那时按 ⌃⌥C），安全输入关了就撤掉，平时不占这些组合；和别的快捷键撞了的不加。终端开着「安全键盘输入」时不加：它会一直开着，加的组合就一直占着。"
         ) {
           Toggle("输密码时加按 ⌃", isOn: $secureInputFallback)
             .toggleStyle(.switch)
         }
         // 拨了马上按新的开关挂上或撤掉（正挡着的时候）
-        .onChange(of: secureInputFallback) { center.checkSecureInput() }
         .settingsAnchor(.hotkeysSecureInput)
       }
       Section {
@@ -112,6 +116,9 @@ struct HotkeysTab: View {
             .font(.subheadline)
         }
       }
+      MouseButtonsSection(
+        center: center, library: library, mouse: mouse,
+        fixedStatus: mouse == nil ? .off : nil, fixedOthers: mouse == nil ? [] : nil)
       HotKeyBlockSection(center: center)
     }
     .formStyle(.grouped)
@@ -135,9 +142,9 @@ struct HotkeysTab: View {
       ])
   }
 
-  /// 各行的录制框跟着 generation 重读；正在录的那一行录完自己会重新注册
+  /// 各行的录制框跟着 generation 重读；热键停着时（正在录的那一行、截图框选、状态屏）只记下，停的那一方结束时按新的注册
   private func reloadKeys() {
-    if center.recording == nil { center.reload() }
+    center.reloadUnlessSuspended()
   }
 }
 
@@ -149,7 +156,8 @@ struct HotKeysLink: View {
 
   var body: some View {
     SettingsPushRow(
-      title: SettingsPage.hotkeys.titleResource,
+      title: SettingsPage.hotkeys.titleResource, symbol: SettingsPage.hotkeys.symbol,
+      color: SettingsPage.hotkeys.color,
       keys: HotKeyAction.primary(of: feature)?.hotKey?.display
     ) {
       navigation?.page = .hotkeys
@@ -166,6 +174,8 @@ struct HotKeyRow: View {
   var withheld: (HotKeyAction) -> String? = { $0.withheldNote }
   var label: LocalizedStringResource? = nil
   @State private var message: String?
+  /// 刚按下这一行的键：底下亮一块强调色，1.2 s 淡掉（设置焕新 A7）
+  @State private var flashed = false
   /// 主界面藏掉的格子（右键「在主界面显示」，issue #60）
   @AppStorage(Prefs.homeHidden) private var homeHidden = ""
 
@@ -175,6 +185,22 @@ struct HotKeyRow: View {
 
   var body: some View {
     row
+      // 按下这一行的快捷键：先一下子亮起来，再淡掉
+      .background {
+        RoundedRectangle(cornerRadius: Style.Radius.control, style: .continuous)
+          .fill(Style.brand.opacity(0.16))
+          .padding(-6)
+          .opacity(flashed ? 1 : 0)
+      }
+      .onChange(of: center.fireCount) {
+        guard case .global(let action) = target, center.lastFired == action else { return }
+        flashed = true
+        Task {
+          // 等亮起来那一帧画出去再淡（只让出一下的话，亮和灭可能并进同一帧）
+          try? await Task.sleep(for: .milliseconds(40))
+          withAnimation(Style.Curve.rowFlash) { flashed = false }
+        }
+      }
       // 右键「在主界面显示」（issue #60；#59 以后的「拷贝网址」到时候并排放在这里）：主界面里列的动作才有。录制框自己的右键菜单
       // （恢复默认、清除）照旧，点在录制框上出它的
       .contextMenu {
@@ -209,6 +235,13 @@ struct HotKeyRow: View {
       }
       VStack(alignment: .leading, spacing: 2) {
         if let label { Text(plain: label) } else { Text(title) }
+        // 要多说一句的（粘贴下一条：什么时候用得着）
+        if label == nil, case .global(let action) = target, let note = action.rowNote {
+          Text(plain: note)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
         // 录制时的提示和注册不上的原因都写（录上连按两下时两样可能同时有：提醒 + 缺授权）
         ForEach(problems, id: \.self) { problem in
           Text(problem)
@@ -235,8 +268,8 @@ struct HotKeyRow: View {
     case .global(let action): action.rowTitle
     case .shot(let key): key.title
     case .command(_, let title): title
-    // 快捷键页不列触控板手势发的键
-    case .gesture: target.title
+    // 快捷键页不列触控板手势发的键、鼠标键（鼠标键在自己那一节）
+    case .gesture, .mouse: target.title
     }
   }
 
@@ -245,6 +278,7 @@ struct HotKeyRow: View {
     case .global(let action): action.symbol
     case .shot(let key): key.symbol
     case .command, .gesture: "terminal.fill"
+    case .mouse: "computermouse.fill"
     }
   }
 
@@ -253,6 +287,7 @@ struct HotKeyRow: View {
     case .global(let action): action.color
     case .shot: Style.Family.screenshot
     case .command, .gesture: Style.Family.command
+    case .mouse: Style.Family.keyboard
     }
   }
 

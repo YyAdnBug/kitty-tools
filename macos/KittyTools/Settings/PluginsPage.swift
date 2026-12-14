@@ -97,11 +97,17 @@ struct PluginsPage: View {
             }
           }
           Section {
-            SettingsPushRow(title: "功能", detail: "剪贴板、启动器、翻译、截图、录制的开关") {
+            SettingsPushRow(
+              title: "功能", symbol: "square.grid.2x2.fill", color: Style.Family.general,
+              detail: "剪贴板、启动器、翻译、截图、录制的开关"
+            ) {
               navigation?.page = .general
               navigation?.path = [FeaturesPage.route]
             }
-            SettingsPushRow(title: "脚本命令", detail: "想自己写个小命令，在启动器里跑") {
+            SettingsPushRow(
+              title: "脚本命令", symbol: "terminal.fill", color: Style.Family.command,
+              detail: "想自己写个小命令，在启动器里跑"
+            ) {
               navigation?.page = .launcher
             }
           } footer: {
@@ -123,7 +129,9 @@ struct PluginsPage: View {
     }
     .navigationTitle(SettingsPage.plugins.title)
     .navigationDestination(for: String.self) { route in
-      if let plugin = Self.plugin(route: route) { PluginIntroPage(plugin: plugin) }
+      SwiftUI.Group {
+        if let plugin = Self.plugin(route: route) { PluginIntroPage(plugin: plugin) }
+      }.pushesIn()
     }
     // 偏好随时在变（别的设置、窗口位置）：只有添加的插件变了才重查授权
     .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
@@ -189,7 +197,7 @@ private struct PluginRow: View {
                 Text("要授权").font(.subheadline).foregroundStyle(.orange)
               }
             }
-            Text(plain: plugin.blurb(notch: Island.notchScreen != nil))
+            Text(plain: plugin.blurb(notch: Island.hasHome))
               .font(.subheadline)
               .foregroundStyle(.secondary)
               .lineLimit(1)
