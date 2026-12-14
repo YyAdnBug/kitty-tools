@@ -10,6 +10,9 @@
 #   Updater.release(fromManifest:)：只加新键，要改已有键的意思就换文件名、旧名字的照发）。传完核一遍（两条都要 200）：
 #     curl -fsSL https://github.com/YyAdnBug/kitty-tools/releases/latest/download/macos-update.json
 #     curl -fsIL "$(curl -fsSL https://github.com/YyAdnBug/kitty-tools/releases/latest/download/macos-update.json | jq -r .url)"
+#   正式版（含预发布转正）两个架构的 DMG 都传好后，跑 macos/publish-homebrew.sh macos-v<版本> 预览，
+#   确认后在命令末尾加 --publish 更新 tap 仓库 YyAdnBug/homebrew-kitty-tools 里的 Cask（brew install --cask
+#   yyadnbug/kitty-tools/kitty-tools 装的就是它，2026-12-14 收 PR #95 / #96）。预发布不更新。
 #   核过之后先到 GitCode 项目设置 › 仓库镜像 点「同步」（镜像隔几个小时才自己拉一次，新 tag 不会马上过去；2026-11-25 实测），
 #   再跑 macos/publish-gitcode.sh macos-v<版本>（2026-11-25）：把这个 release 原样搬到 GitCode 镜像、换上那边的
 #   macos-update.json，给打不开 GitHub 的国内用户下载和 App 内更新（Updater 两边一起问）。传 GitHub 时文件名别改：
