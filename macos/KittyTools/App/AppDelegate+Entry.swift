@@ -42,6 +42,18 @@ extension AppDelegate {
     if appearing { clipboardModel.showSkipped(watcher.takeSkipped()) }
   }
 
+  /// 窗口切换器（2026-12-14）：同启动器，开之前收掉同一组的浮层（剪贴板、启动器、选状态、快速记一条），只开一个
+  func openWindowSwitcher(_ scope: WindowSwitcher.Scope, hotKey: HotKey?, pressedAt: TimeInterval?)
+  {
+    if !windowSwitcher.isOpen {
+      builtClipboardPanel?.hide()
+      builtLauncherPanel?.hide()
+      statusPicker.panel?.hide()
+      noteCapture?.panel.hide()
+    }
+    windowSwitcher.trigger(scope, hotKey: hotKey, pressedAt: pressedAt)
+  }
+
   func toggleLauncher() {
     if !(launcherPanel.isVisible && launcherPanel.isKeyWindow) {
       builtClipboardPanel?.hide()
@@ -266,6 +278,8 @@ extension AppDelegate {
     if action != .launchpad, launchpad.isOpen { launchpad.close(animated: false) }
     // 主界面开着时按了别的功能（快捷键）：先收起它（从主界面点的，它已经收了）
     if action != .home { builtHomePanel?.hide() }
+    // 窗口切换器开着时（按着 ⌥ 挑的时候按到 ⌥C、⌥Space 这些）：收起、不切，别等松开 ⌥ 把开出来的面板切走
+    if action != .windowSwitcher, action != .windowSwitcherApp { builtWindowSwitcher?.dismiss() }
     switch action {
     case .clipboard: toggleClipboard()
     case .snippets: toggleSnippets()
@@ -291,6 +305,11 @@ extension AppDelegate {
     case .noteDeck: summonNoteDeck()
     case .noteFromSelection: noteFromSelection()
     case .launchpad: launchpad.toggle()
+    // 快捷键按出来的：松开修饰键就切过去；手势、鼠标键打开的一直开着（nil）
+    case .windowSwitcher, .windowSwitcherApp:
+      openWindowSwitcher(
+        action == .windowSwitcher ? .all : .frontApp, hotKey: byKey ? action.hotKey : nil,
+        pressedAt: byKey ? hotKeys.lastPress?.pressed : nil)
     // 按键叫出的（全局快捷键；启动器、主界面里按 ↩——这一刻的事件是按键）：临时当 key，Esc / ←→ / ↩ 能用（U9）。
     // 用鼠标从菜单栏菜单、主界面点的，和点刘海叫出的一样不抢键盘
     case .island:

@@ -184,6 +184,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   // 程序坞预览
   case dockPreviewDelay = "dockPreview.delay"
   case dockPreviewCmdTab = "dockPreview.cmdTab"
+  case dockPreviewHover = "dockPreview.hover"
+  case dockPreviewSwitcher = "dockPreview.switcher"
   case dockPreviewClickHide = "dockPreview.clickHide"
   case dockPreviewClickStyle = "dockPreview.clickStyle"
   case dockPreviewClickMultiple = "dockPreview.clickMultiple"
@@ -1120,6 +1122,17 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .dockPreview, "停多久再弹出",
         LocalizedStringResource("search.dockPreview.delay", defaultValue: "延迟,多久"),
         keys: [Prefs.dockPreviewDelay])
+    case .dockPreviewHover:
+      Self.row(
+        .dockPreview, "停在图标上时弹出",
+        LocalizedStringResource("search.dockPreview.hover", defaultValue: "悬停,停留,弹出,程序坞"),
+        keys: [Prefs.dockPreviewHover])
+    case .dockPreviewSwitcher:
+      Self.row(
+        .dockPreview, "切换窗口",
+        LocalizedStringResource(
+          "search.dockPreview.switcher",
+          defaultValue: "窗口切换,切换窗口,所有窗口,Alt Tab,Option Tab,⌥Tab,缩略图"))
     case .dockPreviewCmdTab:
       Self.row(
         .dockPreview, "按 ⌘Tab 时也显示",

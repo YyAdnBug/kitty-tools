@@ -343,7 +343,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let preview = DockPreview()
     preview.isSuppressed = { [unowned self] in
       isCapturing || statusScreen.isActive || OverlayPanel.isSelectingRegion(in: NSApp.windows)
-        || (Feature.launchpad.isOn && launchpad.isOpen)
+        || (Feature.launchpad.isOn && launchpad.isOpen) || builtWindowSwitcher?.isOpen == true
     }
     preview.onHide = { [unowned self] in idleReclaim.schedule() }
     builtDockPreview = preview
@@ -351,6 +351,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }()
   /// 程序坞预览建过没有（空闲回收看它，别为了回收把关着的功能建出来，同 builtLauncherPanel）
   private weak var builtDockPreview: DockPreview?
+
+  /// 窗口切换器（程序坞预览这一族，2026-12-14）：功能打开时建（applyFeatures 调 start：开始记 App 被激活的先后），关着不建
+  lazy var windowSwitcher: WindowSwitcher = {
+    let switcher = WindowSwitcher()
+    switcher.isSuppressed = { [unowned self] in
+      isCapturing || statusScreen.isActive || OverlayPanel.isSelectingRegion(in: NSApp.windows)
+    }
+    switcher.onHide = { [unowned self] in idleReclaim.schedule() }
+    switcher.onNeedsAccess = { [unowned self] in
+      island.show(
+        "需要「辅助功能」授权", detail: "切换窗口要用", tone: .warning,
+        actions: [.settings(for: .accessibility)])
+      Permissions.requestAccessibility()
+    }
+    builtWindowSwitcher = switcher
+    switcher.start()
+    return switcher
+  }()
+  private(set) weak var builtWindowSwitcher: WindowSwitcher?
 
   /// 用时再建、收起后放掉（TransientPanel）：不像三块主面板那样天天呼出，里面最多 20 张缩小的状态屏，不常驻。
   /// 没有固定，点外面就收起；出现在鼠标所在屏的中央（OverlayPanel 不带 frameName、不 topAnchored 时就是居中）
@@ -650,6 +669,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ThumbnailView.dropPreviews()
     // 程序坞预览关着也放（R10：原来只在开着时放，关掉之后弹过的面板一直留着）；没建过就不建
     builtDockPreview?.reclaim()
+    builtWindowSwitcher?.reclaim()
     // 截图关着也放（R10：原来只在开着时放，关掉截图之后那块面板一直留着）；历史的缩略图只留挂在绳子上的那几张
     clothesline.reclaim()
     ShotThumbnails.shared.keep(only: clothesline.model.pegged)

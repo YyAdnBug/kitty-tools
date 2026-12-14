@@ -547,6 +547,7 @@ extension AppDelegate {
 
     if turnedOn.contains(.dockPreview) {
       dockPreview.start()
+      windowSwitcher.start()
       // 运行中打开时缺授权就带去授权（拍板 A3）：先要辅助功能（没有它用不了），有了再要屏幕录制（没有只列标题）；
       // 启动时不问（关着的人、早就给过的人都不打扰）；在欢迎引导第一屏勾上的也不当场问，交给引导的授权那一屏（功能管理 M6：
       // 当场弹会盖住引导，还把「请求过」用掉，授权屏的「去授权」就只能开系统设置了）
@@ -633,7 +634,10 @@ extension AppDelegate {
     }
     if turnedOff.contains(.launchpad) { launchpad.turnOff() }
     if turnedOff.contains(.statusScreen) { statusPicker.panel?.hide() }
-    if turnedOff.contains(.dockPreview) { dockPreview.stop() }
+    if turnedOff.contains(.dockPreview) {
+      dockPreview.stop()
+      builtWindowSwitcher?.stop()
+    }
     if turnedOff.contains(.bluetoothSnooze) { bluetoothSnooze.stop() }
     if turnedOff.contains(.appShortcuts) { appShortcuts.stop() }
     if turnedOff.contains(.keyRemapping) { keyRemapping.stop() }

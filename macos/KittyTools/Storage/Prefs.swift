@@ -518,6 +518,8 @@ enum Prefs {
   nonisolated static let dockPreviewDelayChoices = [200, 400, 700, 1000]
   /// 程序坞预览：按 ⌘Tab 切换时也在切换器上方弹窗口预览（2026-11-06 拍板 C2，默认开；程序坞预览关着时不生效）
   nonisolated static let dockPreviewCmdTab = "dockPreviewCmdTab"
+  /// 停在程序坞图标上时弹出（2026-12-14 窗口切换器拍板 B2，默认开）：只用窗口切换器的人关掉它
+  nonisolated static let dockPreviewHover = "dockPreviewHover"
   /// 程序坞预览：点已经在前台、屏上有窗口的 App 的程序坞图标就收起它，再点回来（issue #75，2026-12-08，默认关；
   /// DockPreview/DockClick.swift）。键名是只做隐藏时起的，12-09 加了最小化，没改名
   nonisolated static let dockPreviewClickHide = "dockPreviewClickHide"
@@ -886,6 +888,7 @@ enum Prefs {
       launchpadCorner: LaunchpadCornerOption.off.rawValue,
       dockPreviewDelay: 400,
       dockPreviewCmdTab: true,
+      dockPreviewHover: true,
       dockPreviewClickHide: false,
       dockPreviewClickStyle: DockClick.Style.hide.rawValue,
       dockPreviewClickMultiple: DockClick.Multiple.all.rawValue,

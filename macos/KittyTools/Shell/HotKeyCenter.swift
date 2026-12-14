@@ -113,7 +113,7 @@ struct HotKey: Codable, Hashable {
   /// 只带 ⌥（或 ⌥⇧）的字母数字符号键——会打出字的那些：有进程开着安全输入（别的 App 在输密码）时，系统不把它交给全局热键，
   /// 按键原样打进前台 App（issue #27；macOS 27.0.1 实测，2026-11-16 和 11-20 两次，合成按键和真键盘一样：⌥J、⌥⇧J、⌥1、⌥/
   /// 不响应，独占注册也一样；⌃⌥J、⌘⌥J 照常，**不出字的键照常**——⌥空格、⌥↩、⌥⌫、⌥↓、⌥Home、⌥F19、F18；连按两下不走
-  /// Carbon，也照常。安全输入一关马上恢复）。默认键除了 ⌥空格（启动器）全是这种
+  /// Carbon，也照常。安全输入一关马上恢复）。默认键除了 ⌥空格（启动器）、⌥Tab（窗口切换器，2026-12-14）全是这种
   var yieldsToSecureInput: Bool {
     modifiers & UInt32(cmdKey | controlKey) == 0 && modifiers & UInt32(optionKey) != 0
       && Self.specialKeys[Int(keyCode)] == nil && Self.functionKeys[Int(keyCode)] == nil
@@ -412,7 +412,8 @@ enum HotKeyAction: String, CaseIterable {
     statusScreen, noteCapture, noteNew, noteAll, launchpad, shotHistory, island, clothesline, home,
     reminderNew, keepAwake, appShortcuts, noteDeck, delayedScreenshot, recordPause,
     noteFromSelection, snippets, transcribe, menuBarTidy, menuBarTidyAll,
-    menuBarTidyPanel, menuBarTidyProfile, menuBarTidyPresent, pasteNext
+    menuBarTidyPanel, menuBarTidyProfile, menuBarTidyPresent, pasteNext, windowSwitcher,
+    windowSwitcherApp
 
   var title: String { String(localized: titleResource) }
 
@@ -447,6 +448,8 @@ enum HotKeyAction: String, CaseIterable {
     // 产品体检 C7：主界面的格子一行放得下（「把选中的字记成便签」放不下，整块面板的格子会跟着高一行）
     case .noteFromSelection: "记下选中的字"
     case .launchpad: "启动台"
+    case .windowSwitcher: "切换窗口"
+    case .windowSwitcherApp: "切换当前 App 的窗口"
     case .island: "打开刘海岛"
     case .home: "打开主界面"
     case .reminderNew: "新建提醒"
@@ -549,6 +552,10 @@ enum HotKeyAction: String, CaseIterable {
     case .snippets: nil
     // 启动台（第八族）不设默认键：触控板捏合是主入口（系统那项开着时设置页会提示关），快捷键到 设置 › 快捷键 里自己设（SPEC R8）
     case .launchpad: nil
+    // 窗口切换器（2026-12-14 拍板 B3）：同 AltTab 的默认键，不碰系统的 ⌘Tab；⌥` 只列前台 App 的（同系统 ⌘` 的意思）。
+    // ponytail: ⌥` 在美式布局上是打 à è 的死键、在一些 ISO 布局上打一个符号，E9 只认吞字母的、管不到它；有人报再换默认键
+    case .windowSwitcher: HotKey(keyCode: kVK_Tab, modifiers: optionKey)
+    case .windowSwitcherApp: HotKey(keyCode: kVK_ANSI_Grave, modifiers: optionKey)
     // 新建提醒（2026-11-04，提醒 D5）不设默认键：打开启动器、填好「提醒 」，要快捷键到 设置 › 快捷键 里自己设
     case .reminderNew: nil
     // 保持唤醒（第一个插件，2026-11-12 拍板 B2）不设默认键：按一下开（无限期）、再按一下停
@@ -714,6 +721,7 @@ enum HotKeyAction: String, CaseIterable {
     case .screenRecord, .audioRecord, .recordPause: .record
     case .noteCapture, .noteNew, .noteAll, .noteDeck, .noteFromSelection: .notes
     case .launchpad: .launchpad
+    case .windowSwitcher, .windowSwitcherApp: .dockPreview
     case .statusScreen: .statusScreen
     case .reminderNew: .reminders
     case .keepAwake: .keepAwake
@@ -769,6 +777,8 @@ enum HotKeyAction: String, CaseIterable {
     // 启动台（第八族，2026-10-18）：和便签分开一节，菜单栏、启动器、快捷键页、速查表里的名字和设置页同名；
     // 2026-11-04 起排在状态屏后面（和程序坞预览一组）
     ("启动台", [.launchpad]),
+    // 窗口切换器（2026-12-14）归程序坞预览：节名同设置页
+    ("程序坞预览", [.windowSwitcher, .windowSwitcherApp]),
     // 插件排在功能后面（同设置侧栏）。保持唤醒：菜单栏里同提醒，只有一项带子菜单（AppDelegate.addKeepAwakeMenu）
     ("保持唤醒", [.keepAwake]),
     // App 快捷键（插件，2026-11-17）：排在启动台后面、刘海岛前面（同设置侧栏）
@@ -846,6 +856,9 @@ enum HotKeyAction: String, CaseIterable {
     case .noteFromSelection: "note.text.badge.plus"
     case .snippets: SettingsPage.snippets.symbol
     case .launchpad: "kitty.launchpad"
+    // 程序坞预览的符号（设置页头同一个）；只看当前 App 的用 SF 的一叠窗口
+    case .windowSwitcher: SettingsPage.dockPreview.symbol
+    case .windowSwitcherApp: "macwindow.on.rectangle"
     case .island: "kitty.island"
     // 从菜单栏垂下来的那一块
     case .home: "kitty.home"
@@ -878,6 +891,7 @@ enum HotKeyAction: String, CaseIterable {
     case .statusScreen: Style.Family.statusScreen
     case .noteCapture, .noteNew, .noteAll, .noteDeck, .noteFromSelection: Style.Family.notes
     case .launchpad: Style.Family.launchpad
+    case .windowSwitcher, .windowSwitcherApp: Style.Family.dockPreview
     case .reminderNew: Style.Family.reminders
     case .keepAwake: Style.Family.keepAwake
     case .transcribe: Style.Family.screenshot

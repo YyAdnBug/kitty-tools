@@ -90,9 +90,11 @@ enum Home {
   /// 「显示全部菜单栏图标」（2026-12-09）：菜单栏收纳摆一格
   /// 「显示收起的图标」就够了，全部的那一下在小箭头上 ⌥ 点、菜单和快捷键里
   /// 「粘贴下一条」（第七轮体检 N9）只在排着粘贴队列时有用：这时右键菜单最上面就是它，主界面的格子不跟着一会儿多一格一会儿少一格
+  /// 窗口切换器的两项（2026-12-14）：按住修饰键连按、松开就切，点格子没有可松的键
   static let unlisted: Set<HotKeyAction> = [
     .home, .pinClipboard, .noteFromSelection, .transcribe, .menuBarTidyAll,
-    .menuBarTidyPanel, .menuBarTidyProfile, .menuBarTidyPresent, .pasteNext,
+    .menuBarTidyPanel, .menuBarTidyProfile, .menuBarTidyPresent, .pasteNext, .windowSwitcher,
+    .windowSwitcherApp,
   ]
 
   /// 插件那一节的标题（同设置侧栏那一组的名字）
@@ -314,8 +316,8 @@ enum Home {
     return groups
   }
 
-  /// 关着的功能有几个（纯函数）：只算这台系统上有、而且有入口（全局动作）的——程序坞预览没有全局动作，默认关着也不提；
-  /// 没添加的插件不算（插件默认就不添加，不是「关着」）
+  /// 关着的功能有几个（纯函数）：只算这台系统上有、而且有入口（全局动作）的；没添加的插件不算（插件默认就不添加，
+  /// 不是「关着」——程序坞预览 2026-12-14 起有了窗口切换器的两个键，它是插件，照样不算）
   static func offCount(enabled: Set<Feature>, available: Set<Feature>) -> Int {
     available.subtracting(enabled).filter { feature in
       !feature.isPlugin && HotKeyAction.allCases.contains { $0.feature == feature }

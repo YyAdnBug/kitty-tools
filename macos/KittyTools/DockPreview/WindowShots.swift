@@ -5,7 +5,8 @@
 // 界面画 App 图标。私有接口不在时，当前桌面上的退回 ScreenCaptureKit（屏幕上的窗口才截得到；接口在、只是这一扇没截到时
 // 不退：最小化的窗口截出来是空的，ScreenCaptureKit 也截不到）。调用方一扇扇按顺序截，不一下并发几十个（一扇是一次同步的
 // 进程间调用，并发多了占满协作线程池）。
-// 上次截的只存在内存里：最多 20 张（缩略图最大 520 × 280 像素，最坏约 11 MB），App 退出就丢；空闲回收、关掉功能时清掉（clear）。
+// 上次截的只存在内存里：程序坞预览最多 20 张（缩略图最大 520 × 280 像素，最坏约 11 MB）、窗口切换器 40 张（约 23 MB），App 退出就丢；
+// 空闲回收、关掉功能时清掉（clear）。
 // 刚截过的几秒内直接用、不再截（fresh，第三轮体检 P5：来回划过同一个 App 的图标，原来每换回来一次就把它的窗口全截一遍）。
 // ponytail: 满了丢最早放进来的，不是最久没用的：一次预览最多截十几张，够用；常有几十扇窗口来回看时再换成按用过的先后。
 // 要「屏幕录制」授权，没有就不截（界面只列标题，拍板 A2）。
@@ -26,7 +27,10 @@ import ScreenCaptureKit
   private var cache: [CGWindowID: Shot] = [:]
   /// 放进缓存的先后，满了先丢最早的
   private var order: [CGWindowID] = []
-  static let capacity = 20
+  /// 最多存几张（程序坞预览 20；窗口切换器一次几十扇，给得多些）
+  let capacity: Int
+
+  init(capacity: Int = 20) { self.capacity = capacity }
   /// 截过多久之内不再截（秒）。
   /// ponytail: 这期间窗口里的内容变了（放视频、打字）看到的是最多 2 秒前的，同类工具也是隔一两秒才刷新一次；
   /// 要更新鲜就缩短它，要实时得换成 ScreenCaptureKit 的流（拍板 C2 没做实时画面）
@@ -72,7 +76,7 @@ import ScreenCaptureKit
   ) {
     let shot = Shot(image: image, title: window.title, size: window.size, box: box, time: time)
     if cache.updateValue(shot, forKey: window.id) == nil { order.append(window.id) }
-    while order.count > Self.capacity { cache[order.removeFirst()] = nil }
+    while order.count > capacity { cache[order.removeFirst()] = nil }
   }
 
   // MARK: 截

@@ -114,10 +114,10 @@ struct PasteQueueTests {
     #expect(StatusItem.corner(lock: true, statusScreen: true, queue: true, paused: true) == .lock)
   }
 
-  /// 「粘贴下一条」归剪贴板、不设默认键、追加在枚举末尾（注册 id 是下标），快捷键页紧跟剪贴板；菜单栏、启动器只在排着时列，
-  /// 主界面不摆
+  /// 「粘贴下一条」归剪贴板、不设默认键、追加在枚举末尾（注册 id 是下标；2026-12-14 窗口切换器的两项又接在它后面），快捷键页
+  /// 紧跟剪贴板；菜单栏、启动器只在排着时列，主界面不摆
   @Test func pasteNextAction() throws {
-    #expect(HotKeyAction.allCases.last == .pasteNext)
+    #expect(HotKeyAction.allCases.suffix(3).first == .pasteNext)
     #expect(
       HotKeyAction.pasteNext.feature == .clipboard && HotKeyAction.pasteNext.defaultHotKey == nil)
     #expect(HotKeyAction.pasteNext.rowNote != nil && HotKeyAction.clipboard.rowNote == nil)
