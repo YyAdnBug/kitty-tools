@@ -6,7 +6,7 @@ Dock Preview；开源的 DockDoor、AltTab 是 GPL，**只借做法、一行代�
 `Settings/DockPreviewTab.swift`；长相和动效见 `mac-whisker/dock-preview.md`；本机实测和每批的做法在 PLAN §10「程序坞预览」。
 
 ## 1. 私有接口（`WindowServer.swift`，全仓库只有它碰）
-- 用户拍板的五个 + 两个配套：`_AXUIElementGetWindow`、`CGSHWCaptureWindowList`、`CGSCopySpacesForWindows`、
+- 用户拍板的五个 + 两个配套（2026-12-14 窗口切换器又加一个 `CGSSetSymbolicHotKeyEnabled`，拍板 B3，§5⅞）：`_AXUIElementGetWindow`、`CGSHWCaptureWindowList`、`CGSCopySpacesForWindows`、
   `_SLPSSetFrontProcessWithOptions` + `SLPSPostEventRecordTo`，配套 `CGSMainConnectionID`、`GetProcessForPID`（废弃的公开函数）。
   一律跑起来时 `dlopen` / `dlsym`，**取不到就退回公开做法**（按标题 + 位置配编号、ScreenCaptureKit 截当前桌面的、不列别的
   桌面的、`NSRunningApplication.activate`），不崩、不弹框；设置页用大白话说缺了会怎样（`WindowServer.consequences`）。
@@ -42,7 +42,7 @@ Dock Preview；开源的 DockDoor、AltTab 是 GPL，**只借做法、一行代�
 ## 4. 缩略图（`WindowShots.swift`）
 - 一律私有接口 1x 截、`@concurrent` 缩进 8 位 BGRA（mac-native §3 第 1 类），一扇中位约 15 ms；全透明当没截到。私有接口
   不在时当前桌面上的退回 ScreenCaptureKit。**一扇扇串行截**，不并发几十个。
-- 内存里最多 20 张（先进先出），空闲回收、关掉功能时清；没有屏幕录制授权时不截、也不拿缓存里的旧图。
+- 内存里最多 20 张（先进先出；窗口切换器自己一份 40 张，§5⅞），空闲回收、关掉功能时清；没有屏幕录制授权时不截、也不拿缓存里的旧图。
 - **2 秒内截过的不再截**（`WindowShots.fresh` / `freshness`，第三轮体检 P5：来回划过同一个 App 原来每次都整个重截）：
   窗口的标题、大小变了，或者这次的缩略图框比上次大，照样重截。
 
@@ -73,7 +73,7 @@ Dock Preview；开源的 DockDoor、AltTab 是 GPL，**只借做法、一行代�
 - 程序坞的 AXURL 和进程的 bundleURL **都解开链接再比**（/Applications/Safari.app 是链接），比不上按 bundle id。
 
 ## 5½. ⌘Tab 切换时（2026-11-06 拍板 C1–C5，`SwitcherWatcher.swift`）
-- **系统的 ⌘Tab 照旧**，不拦截、不换掉（拦截只许状态屏建，mac-native §3）。系统切换器是程序坞进程画的，辅助功能里是子角色
+- **系统的 ⌘Tab 照旧**，不拦截、不换掉（拦截只许状态屏建，mac-native §3）；唯一例外是窗口切换器的「换掉系统的 ⌘Tab」（§5⅞，默认关，关的是系统的符号热键、不建拦截）。系统切换器是程序坞进程画的，辅助功能里是子角色
   `AXProcessSwitcherList` 的列表、只在切换器开着时有（DockDoor 同样这么读）。**macOS 27 上切换器的项没有 AXURL**（2026-11-06
   本机探针：列表是程序坞顶层的第二个 AXList，项只有 AXTitle、AXPosition、AXSize 这些，标题是「DingTalk」「WeChat」这种包名、
   不是界面上的钉钉、微信；切换器窗口在程序坞的层 20）：有 AXURL 按它配，没有按标题配（`DockPreview.runningApp(titled:)`：
@@ -82,7 +82,7 @@ Dock Preview；开源的 DockDoor、AltTab 是 GPL，**只借做法、一行代�
 - **只在按着 ⌘ 时找**：全局 + 本地监听修饰键变化（只听不拦），按下 ⌘ 才每 0.1 秒在程序坞的辅助功能树里找那个列表（只往不是列表的
   元素里钻、最多三层：程序坞自己的图标列表也是 AXList，钻进去要读几十个图标），找到就挂观察者听选中变化（和列表没了），不再找；
   松开 ⌘ / 列表没了 = 切换器收起，报 nil。每按一次 ⌘ 现读 `Prefs.dockPreviewCmdTab`（设置 › 程序坞预览「按 ⌘Tab 时也显示」，
-  默认开），关着不找。
+  默认开），关着不找；窗口切换器换掉了系统的 ⌘Tab（§5⅞）时也不找。
 - 面板是程序坞预览那一块，一律按「程序坞在下面」摆，锚点是切换器那一排加高后的框（`DockPreviewLayout.switcherAnchor`：底边在它上面
   `switcherGap` 12 点、对着它居中；放不下就换行缩小，不翻到下面——ponytail）。选中停稳 `switchDelay`（80 毫秒）就弹 / 换，
   不等「停多久再弹出」那一档。**切换器开着时不按鼠标位置收**（`fromSwitcher`，`check` 里跳过 keepsOpen），收起就收；它开着时
@@ -125,8 +125,32 @@ Dock Preview；开源的 DockDoor、AltTab 是 GPL，**只借做法、一行代�
   `DockWatcher.current`，鼠标在它选中时读的框四周各放宽一个图标以内才算（防程序坞没清的旧选中；不再读程序坞，免得每点一下都跨进程）。
 - 悬停卡片不用管：点图标时卡片按 §5 照旧立刻收。
 
+## 5⅞. 窗口切换器（2026-12-14 用户「像 AltTab 那样直接看到所有窗口」，拍板页 https://claude.ai/artifact/YEzdTa8RzyWqXvjLyveC7o「B」全部按推荐；`WindowSwitcher.swift`、`WindowSwitcherView.swift`）
+- **Kitty 自己的切换器**（对标 AltTab，GPL：只借做法）：全局快捷键 `.windowSwitcher`（默认 ⌥Tab）列所有 App 的普通窗口、`.windowSwitcherApp`（默认 ⌥`）只列前台 App 的，归 `Feature.dockPreview`（关着不注册）。⌥Tab 不出字、输密码时照样收得到；⌥` 只带 ⌥、会被安全输入挡（同别的单 ⌥ 键）。两项**在菜单栏、启动器、主界面一直不列**（`ActionState.lists`、`Home.unlisted`：按住修饰键连按、松开就切的东西，菜单里点开没有可松的键；触控板手势、鼠标键的选单里照列，从那里开的一直开着），快捷键页、速查表照列；清掉快捷键就是不用它（不另设开关）。
+- **按住 / 松开**：按出来的那个组合里的 ⌘⌥⌃ 是要一直按着的（`WindowSwitcher.holding`，⇧ 是往回挑不算；连按两下修饰键、没有快捷键的一直开着，↩ 或点一张切）。列完窗口（主线程）先看一眼修饰键还按没按着：松开了就不弹、直接切到选中的那扇（按一下马上松开 = 切回上一扇）。修饰键的变化挂**本地 + 全局**两个监听（面板当上 key 之前、W 关窗口时那个 App 弹出表单抢走键盘，那一下发给了别的 App；全局监听要辅助功能，切换器本来就要），面板出来之前挂上、出来之后再看一眼，中间没有空当；W / M 之后面板 `makeKey` 把键盘拿回来。开着时：再按一次快捷键（Carbon 热键）往后挑；⇧+快捷键没注册成热键、作为按键进面板往前挑（快捷键自己带 ⇧ 的不算往回）；本地监听（keyDown，**不建拦截**）收打开它的那个键 / Tab / ` / 方向键 / ↩ 空格 / Esc / W / M，别的键也吃掉；**W、M 按打出来的字认**（`typedKeyCode`，mac-overlay-panel §2），多按了 ⌘ / ⌃（快捷键自己要按着的不算）的只认 ⌘W——收起面板、不关窗口（按着 ⌥ 时是 ⌘⌥W，面板自己认不出，切换器自己收），别的吃掉。开着时按了本 App 别的功能键（⌥C、⌥Space…），切换器先收起、不切（`AppDelegate.run`）。列窗口时排着的热键事件（按住连按两下马上松开）按按下的时刻丢掉：比上一次切过去还早的不再开（`pressedAt` < `lastCommit`）。开着时按另一种范围的键（⌥Tab 开着按 ⌥`）：收起、按新范围重新开（列空了响一声）。
+- **面板**：`OverlayPanel` 实例（不激活本 App、当 key 收按键、`.clickOutside` 点外面收、不切），在鼠标所在屏正中；内容复用程序坞预览的 `PreviewCard` 和 `DockPreviewLayout.plan`（横排、放不下先缩再换行，最多占可见区 90% 宽、80% 高，排不下的不列、选不到），顶上一行是选中那扇的 App 图标和名字，卡片标题前多一个小 App 图标。选中的那张是中性选中高亮（`Style.selectedFill` + 增强对比度时的描边），**跟键盘走、不跟悬停**（键盘挪 `snap`、按住连发 `instant`，旁白带「已选中」）；**鼠标真挪过才认悬停**（面板出在鼠标所在屏正中，鼠标多半停在某张上，一出来就会把选中的「上一扇」顶掉），挪过后停到一张上就选中它，卡片不抬起；每打开一次卡片整个重建（`generation`）。
+- **列窗口**：一次把所有普通 App（`.regular`、不是本 App——在主线程读自己的辅助功能会卡到超时）用 `DockWindows.list(_:slowAfter:)` 列：窗口服务器全表只读一次，各 App 的辅助功能照旧在主线程读（本机 7 个 App 冷启动第一遍 160 ms、之后每遍 15–18 ms，`DockPreviewProbeTests/switcherList()`）；读一个 App 超过 `slowRead`（0.25 秒）的 `slowFor`（30 秒）内不列。**顺序**（`WindowSwitcher.ordered`，纯函数）：当前桌面上露着的按窗口服务器的在屏先后（就是最近用过的先后），其余（别的桌面、最小化、隐藏）按 App 最近被激活的先后（功能开着时听 `didActivateApplicationNotification` 记），同一 App 的保持 DockWindows 的顺序。**一开始选哪张**（`initialSelection`）：排第一的是前台 App 露着的那扇时选第二张，否则第一张（本 App 在前台时第一张就是上一扇）。
+- **缩略图**：自己一个 `WindowShots(capacity: 40)`，先摆缓存里的，再从选中那张起一扇扇截（`shoot`，2 秒内截过的不再截），截到的淡入。空闲回收时清缓存、收着的面板整块放掉；关掉功能 `stop()`。
+- **W / M**：`DockWindows.close` / `minimize`（别的桌面上的拿不到辅助功能对象，响一声不动）；关掉的从面板上拿掉、对着原来的中心重排缩小，最小化的卡片换角标。
+- 开着时程序坞预览不弹（`isSuppressed`）。设置 › 程序坞预览：「停在图标上时弹出」（`Prefs.dockPreviewHover`，默认开；关了 `dockChanged` 不弹，⌥Tab 照常）、「切换窗口」一组两个快捷键 +「换掉系统的 ⌘Tab」（下一条）。
+- **换掉系统的 ⌘Tab**（第 3 批，拍板 B3，`Prefs.dockPreviewReplaceCmdTab` 默认关，`AppDelegate.applyCommandTab`）：功能开着、开关打开、接口在、
+  有辅助功能时，`WindowServer.setSystemCommandTab(enabled: false)` 关掉系统的 ⌘Tab / ⇧⌘Tab（符号热键 1、2；系统切换器在窗口服务器里先收走
+  这两个键，热键拿不到；会话层的事件拦截看得到，但拦截只许状态屏建——AltTab 同做法），`HotKeyCenter.commandTab` 多挂一个 ⌘Tab，走
+  `run(.windowSwitcher, pressed: ⌘Tab)`（同 ⌥Tab 先收启动台、主界面；要按着的是 ⌘）。⇧⌘Tab 系统的关了，开着时作为按键进面板往回挑；
+  按着 ⌘ 时 ⌘W、⌘M 就是 W、M（关、最小化选中那扇，同 AltTab），不是收起面板。
+  - **只还本 App 关掉的**：关成了记 `Prefs.dockPreviewCmdTabTaken`（这台 Mac 自己的状态，不注册默认值），关掉开关 / 关掉功能 / 撤掉辅助功能
+    （听 `com.apple.accessibility.api`，同 HotKeyCenter.watchTrust）/ 退出时还回去；开的方向只开回一半时不销账、下次再试，关的方向一半成时
+    退回去（`setSystemCommandTab`）。**退出**：`isTerminating` 先置上再还——`UserDefaults.didChangeNotification` 是当场同步送的，监听里会
+    重入 `applyCommandTab`，不看它的话刚还回去的又被关上；退出途中不再动热键。闪退后系统的 ⌘Tab 一直关着，下次启动看到记着、又不要了就还；
+    要换时每次运行第一次**不信旧账**、照样关一次（注销、重启后系统可能已经复位）。纯函数 `WindowSwitcher.commandTabChange` 单测。
+  - 换掉时（真换掉了 = `dockPreviewCmdTabTaken`）`SwitcherWatcher` 不找系统切换器；设置页不列「按 ⌘Tab 时也显示」，设置搜索点它落到「换掉系统
+    的 ⌘Tab」（`SettingsItem.landing`）。⌘Tab、⇧⌘Tab 录制框一律拒掉（`HotKey.isSystemSwitcherKey`：换掉之后录快捷键时它会落进录制框）。
+  - ponytail：不看系统的 ⌘Tab 在本 App 关之前是不是已经被别的工具（AltTab、同时开着换掉的 Dev 版）关了，本 App 换过又还回去时会把它开回来
+    （要分清得再读私有的 `CGSIsSymbolicHotKeyEnabled`，先问用户）；快捷键停着时（录快捷键、框选）⌘Tab 什么都不做。
+
 ## 6. 开关、授权、内存
-- 功能开关 `Feature.dockPreview`，**默认关**（`Feature.defaultOn`，拍板 A3）；没有全局快捷键、菜单栏、启动器入口（D1）。
+- 功能开关 `Feature.dockPreview`，**默认关**（`Feature.defaultOn`，拍板 A3）；菜单栏、启动器、主界面没有入口（D1）；2026-12-14 起有窗口切换器的
+  两个全局快捷键（§5⅞），它们在菜单栏、启动器、主界面也不列。
   运行中打开时缺辅助功能就弹系统授权框，有了再要屏幕录制；启动时不问。没有屏幕录制时面板最底下那行是按钮（宿主接第一下点击），点了去授权（`Permissions.grant`）、面板收起（第四轮体检 U12③）。
 - 弹过一次面板约 +10 MB（14 扇、976 × 417 点，屏上量），收起后照样占着；**空闲回收时收着的面板整块放掉**（回落约 6 MB，
   下次弹时再建），连同缩略图缓存；功能关着也放（AppDelegate 看 `builtDockPreview`，没建过不建）。**关掉功能（`stop()`）

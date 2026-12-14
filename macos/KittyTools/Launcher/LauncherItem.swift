@@ -127,12 +127,14 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
         || (action == .menuBarTidy && menuBarExpanded)
     }
 
-    /// 菜单栏、启动器、主界面列不列这一项：暂停 / 继续录制只在录屏 / 录音录着时列，粘贴下一条只在排着粘贴队列时列
+    /// 菜单栏、启动器、主界面列不列这一项：暂停 / 继续录制只在录屏 / 录音录着时列，粘贴下一条只在排着粘贴队列时列；
+    /// 窗口切换器（2026-12-14）一直不列：按住修饰键连按、松开就切的东西，从菜单里点开没有可松的键
     /// （快捷键页、速查表照常列：那里是设键的地方）
     func lists(_ action: HotKeyAction) -> Bool {
       switch action {
       case .recordPause: recording != nil
       case .pasteNext: pasteQueue != nil
+      case .windowSwitcher, .windowSwitcherApp: false
       default: true
       }
     }

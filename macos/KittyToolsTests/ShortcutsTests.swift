@@ -86,7 +86,9 @@ struct ShortcutsTests {
     }
     #expect(!defaults.isEmpty)
     for (action, key) in defaults {
-      #expect(key.yieldsToSecureInput == (action != .launcher), "\(action)")
+      // ⌥Space、⌥Tab 不出字，输密码时照样收得到
+      #expect(
+        key.yieldsToSecureInput == (action != .launcher && action != .windowSwitcher), "\(action)")
     }
     // 录制框的提示跟着同一个判断走
     let optionC = HotKey(keyCode: UInt32(kVK_ANSI_C), modifiers: UInt32(optionKey))
@@ -362,7 +364,8 @@ struct ShortcutsTests {
     #expect(
       ShortcutsSheet.sections(groups) == [
         .clipboard, .launcher, .translate, .screenshot, .record, .notes, .reminders, .statusScreen,
-        .launchpad, .keepAwake, .appShortcuts, .transcribe, .menuBarTidy, .island, .general,
+        .launchpad, .dockPreview, .keepAwake, .appShortcuts, .transcribe, .menuBarTidy, .island,
+        .general,
       ])
     #expect(groups.first { $0.title.key == "提醒" }?.page == .reminders)
     func page(_ title: String) -> SettingsPage? { groups.first { $0.title.key == title }?.page }

@@ -152,6 +152,8 @@ import SwiftUI
   private func dockChanged(_ item: DockWatcher.Item?) {
     // ⌘Tab 切换器开着时归它管（鼠标顺路划过程序坞别打断）
     guard !switcher.isActive else { return }
+    // 设置里关了「停在图标上时弹出」（2026-12-14：只用窗口切换器的人）：每次现读，弹着时关掉的由 watch 按鼠标位置收
+    guard UserDefaults.standard.bool(forKey: Prefs.dockPreviewHover) else { return }
     pendingShow?.cancel()
     // 离开了程序坞、停在不是 App 的图标上：收不收由 watch 按鼠标在哪定
     pendingItem = nil

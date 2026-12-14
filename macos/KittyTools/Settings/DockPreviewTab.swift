@@ -1,5 +1,7 @@
-// 设置 › 程序坞预览（第九族，2026-10-22；拍板 A2 A3 D1）。两组：
-// 「程序坞预览」——停多久再弹出、按 ⌘Tab 时也显示，页脚说怎么用；
+// 设置 › 程序坞预览（第九族，2026-10-22；拍板 A2 A3 D1）。三组：
+// 「程序坞预览」——停在图标上时弹出（2026-12-14，默认开）、停多久再弹出、按 ⌘Tab 时也显示，页脚说怎么用；
+// 「切换窗口」（2026-12-14 窗口切换器，WindowSwitcher）——两个快捷键（默认 ⌥Tab、⌥`）、「换掉系统的 ⌘Tab」（默认关；打开时
+//   上一组的「按 ⌘Tab 时也显示」不列，AppDelegate.applyCommandTab），一句怎么用；清掉快捷键就是不用它；
 // 「权限」——辅助功能（缺了不能用）、屏幕录制（缺了只列标题、没有缩略图），PluginPermissionSection（插件页改版 C2：缺的时候
 //   排到最上面）；这台 Mac 上有私有接口取不到时，组下面橙字说少了什么（别的桌面上的窗口不列、切窗口可能不准）；
 // 最后「关于这个插件」（后台、同步、移除）。
@@ -16,6 +18,9 @@ struct DockPreviewTab: View {
   @State private var accessChecks = 0
   @AppStorage(Prefs.dockPreviewDelay) private var delay = 400
   @AppStorage(Prefs.dockPreviewCmdTab) private var cmdTab = true
+  @AppStorage(Prefs.dockPreviewHover) private var hover = true
+  @AppStorage(Prefs.dockPreviewReplaceCmdTab) private var replaceCmdTab = false
+  @Environment(HotKeyCenter.self) private var center: HotKeyCenter?
   @AppStorage(Prefs.dockPreviewClickHide) private var clickHide = false
   @AppStorage(Prefs.dockPreviewClickStyle) private var clickStyle = DockClick.Style.hide.rawValue
   @AppStorage(Prefs.dockPreviewClickMultiple) private var clickMultiple = DockClick.Multiple.all
@@ -32,6 +37,12 @@ struct DockPreviewTab: View {
     Form {
       permissions(at: .top)
       Section {
+        Toggle(isOn: $hover) {
+          Text("停在图标上时弹出")
+          Text("关掉后只用下面的切换窗口")
+        }
+        .gated(by: .dockPreview)
+        .settingsAnchor(.dockPreviewHover)
         SettingRow(
           title: "停多久再弹出",
           info: "鼠标在程序坞的图标上停这么久才弹出，弹出后移到别的图标上马上换。点一张切到那扇窗口，悬停时点左上角的 ✕ 关掉它。最小化的、隐藏的和别的桌面上的窗口也列出来。"
@@ -43,13 +54,16 @@ struct DockPreviewTab: View {
           }
         }
         .gated(by: .dockPreview)
+        .disabled(!hover)
         .settingsAnchor(.dockPreviewDelay)
-        Toggle(isOn: $cmdTab) {
-          Text("按 ⌘Tab 时也显示")
-          Text("切换 App 时，在切换器上方显示选中那个 App 的窗口")
+        if !replaceCmdTab {
+          Toggle(isOn: $cmdTab) {
+            Text("按 ⌘Tab 时也显示")
+            Text("切换 App 时，在切换器上方显示选中那个 App 的窗口")
+          }
+          .gated(by: .dockPreview)
+          .settingsAnchor(.dockPreviewCmdTab)
         }
-        .gated(by: .dockPreview)
-        .settingsAnchor(.dockPreviewCmdTab)
         Toggle(isOn: $clickHide) {
           Text("点图标收起前台 App")
           Text("点已经在前台的 App 的图标就把它收起来，再点一下回来")
@@ -98,6 +112,30 @@ struct DockPreviewTab: View {
       } header: {
         Text("程序坞预览")
       }
+      // 窗口切换器（2026-12-14）：快捷键就是开关，清掉就不用
+      Section {
+        if let center {
+          HotKeyRow(target: .global(.windowSwitcher), center: center)
+          HotKeyRow(target: .global(.windowSwitcherApp), center: center)
+        }
+        Toggle(isOn: $replaceCmdTab) {
+          Text("换掉系统的 ⌘Tab")
+          if WindowServer.canReplaceCommandTab {
+            Text("⌘Tab 也打开这个切换器；退出 Kitty Tools 时还给系统")
+          } else {
+            Text("这台 Mac 上用不了")
+          }
+        }
+        .disabled(!WindowServer.canReplaceCommandTab)
+        .settingsAnchor(.dockPreviewReplaceCmdTab)
+      } header: {
+        Text("切换窗口")
+      } footer: {
+        SectionFootnote(
+          "按住修饰键连按 Tab 挑一扇窗口，松开就切过去；最小化的、隐藏的和别的桌面上的窗口也列出来。W 关掉、M 最小化、Esc 不切。")
+      }
+      .gated(by: .dockPreview)
+      .settingsAnchor(.dockPreviewSwitcher)
       permissions(at: .bottom)
       PluginAboutSection(plugin: .dockPreview)
     }

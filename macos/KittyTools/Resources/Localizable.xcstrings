@@ -6810,6 +6810,57 @@
         }
       }
     },
+    "search.dockPreview.hover" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hover,Popup,Dock"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "悬停,停留,弹出,程序坞"
+          }
+        }
+      }
+    },
+    "search.dockPreview.replaceCmdTab" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Command Tab,⌘Tab,Replace,App Switcher,Take Over"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Command Tab,⌘Tab,替换,切换器,接管"
+          }
+        }
+      }
+    },
+    "search.dockPreview.switcher" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Window Switcher,Switch Windows,All Windows,Alt Tab,Option Tab,⌥Tab,Thumbnails"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "窗口切换,切换窗口,所有窗口,Alt Tab,Option Tab,⌥Tab,缩略图"
+          }
+        }
+      }
+    },
     "search.finderMenu.compressSkip" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -12008,6 +12059,16 @@
         }
       }
     },
+    "⌘Tab 也打开这个切换器；退出 Kitty Tools 时还给系统" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘Tab opens this switcher too; given back to the system when Kitty Tools quits"
+          }
+        }
+      }
+    },
     "⌘Z 撤销" : {
       "localizations" : {
         "en" : {
@@ -13831,6 +13892,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No Group"
+          }
+        }
+      }
+    },
+    "不切了，收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel and close"
           }
         }
       }
@@ -16290,6 +16361,16 @@
         }
       }
     },
+    "停在图标上时弹出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show when hovering icons"
+          }
+        }
+      }
+    },
     "停在标签上时显示开头几行" : {
       "localizations" : {
         "en" : {
@@ -16300,12 +16381,22 @@
         }
       }
     },
-    "停在程序坞图标上时弹出窗口缩略图" : {
+    "停在程序坞图标上看窗口缩略图，⌥Tab 一次看所有窗口" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Window thumbnails when you hover over a Dock icon"
+            "value" : "Hover Dock icons for window thumbnails; ⌥Tab shows every window"
+          }
+        }
+      }
+    },
+    "停在程序坞图标上看窗口缩略图，⌥Tab 切换窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hover Dock icons for window thumbnails; ⌥Tab switches windows"
           }
         }
       }
@@ -17261,6 +17352,16 @@
         }
       }
     },
+    "关掉后只用下面的切换窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn off to use only Switch Windows below"
+          }
+        }
+      }
+    },
     "关掉后右键 Kitty 图标 › 菜单栏收纳，或用快捷键展开" : {
       "localizations" : {
         "en" : {
@@ -17427,6 +17528,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Turn Off This Command"
+          }
+        }
+      }
+    },
+    "关掉选中的窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close the selected window"
           }
         }
       }
@@ -18323,6 +18434,16 @@
         }
       }
     },
+    "切到选中的那扇（手势、鼠标键打开的没有要松开的键，用它）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to the selected window (use this when opened by a gesture or mouse button, with no key to release)"
+          }
+        }
+      }
+    },
     "切回「%@」点一下别的输入框，或者退出它" : {
       "localizations" : {
         "en" : {
@@ -18409,6 +18530,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Toggle Full Screen"
+          }
+        }
+      }
+    },
+    "切换当前 App 的窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch Windows of Current App"
+          }
+        }
+      }
+    },
+    "切换窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch Windows"
+          }
+        }
+      }
+    },
+    "切换窗口要用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needed to switch windows"
           }
         }
       }
@@ -35421,6 +35572,16 @@
         }
       }
     },
+    "按 ⌥Tab 一次看所有窗口的缩略图，按住挑、松开就切过去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press ⌥Tab to see thumbnails of every window; hold to pick, release to switch"
+          }
+        }
+      }
+    },
     "按一下开始（无限期），再按一下停止；菜单栏「保持唤醒」里能选 30 分钟到 5 小时" : {
       "localizations" : {
         "en" : {
@@ -35633,6 +35794,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hold a key to see the current app’s shortcuts"
+          }
+        }
+      }
+    },
+    "按住修饰键连按 Tab 往后挑，加按 ⇧ 往前；松开就切到选中的那扇（按一下马上松开 = 切回上一扇）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold the modifier and press Tab to move forward, add ⇧ to go back; release to switch to the selected window (a quick press and release goes back to the previous window)"
+          }
+        }
+      }
+    },
+    "按住修饰键连按 Tab 挑一扇窗口，松开就切过去；最小化的、隐藏的和别的桌面上的窗口也列出来。W 关掉、M 最小化、Esc 不切。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold the modifier and press Tab to pick a window, release to switch to it; minimized, hidden and other-desktop windows are listed too. W closes, M minimizes, Esc cancels."
           }
         }
       }
@@ -36041,6 +36222,16 @@
         }
       }
     },
+    "挪选中；鼠标停在一张上也选中它，点一下切过去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move the selection; hovering a card selects it, click to switch to it"
+          }
+        }
+      }
+    },
     "捏合交给了系统" : {
       "localizations" : {
         "en" : {
@@ -36241,6 +36432,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Expands to Snippet"
+          }
+        }
+      }
+    },
+    "换掉系统的 ⌘Tab" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace the system ⌘Tab"
           }
         }
       }
@@ -40873,6 +41074,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Minimize Window"
+          }
+        }
+      }
+    },
+    "最小化选中的窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minimize the selected window"
           }
         }
       }
@@ -46570,16 +46781,6 @@
         }
       }
     },
-    "添加后自己工作：鼠标停在程序坞的图标上" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Once added, it works on its own: rest the pointer on an icon in the Dock"
-          }
-        }
-      }
-    },
     "添加命令…" : {
       "localizations" : {
         "en" : {
@@ -49193,12 +49394,12 @@
         }
       }
     },
-    "看着程序坞；鼠标停在图标上才截缩略图；打开了「点图标收起前台 App」才看着鼠标点在哪个图标上" : {
+    "看着程序坞；鼠标停在图标上、按切换窗口的快捷键时才截缩略图；记着最近用过哪些 App；打开了「点图标收起前台 App」才看着鼠标点在哪个图标上" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Watches the Dock; takes thumbnails only when the pointer rests on an icon. With “Click icon to collapse frontmost app” on, also checks which icon you click"
+            "value" : "Watches the Dock; captures thumbnails only when you hover an icon or press the Switch Windows shortcut; remembers which apps you used recently; watches which icon you click only when “Click icon to collapse frontmost app” is on"
           }
         }
       }
@@ -57286,6 +57487,16 @@
         }
       }
     },
+    "这台 Mac 上用不了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not available on this Mac"
+          }
+        }
+      }
+    },
     "这台 Mac 上用不了（系统改了触控板的接口）：用快捷键或触发角打开" : {
       "localizations" : {
         "en" : {
@@ -57462,6 +57673,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Every app uses this shortcut. Making it global would break it in all of them."
+          }
+        }
+      }
+    },
+    "这是系统切换 App 的快捷键；要让它打开切换窗口，在 设置 › 程序坞预览 里打开「换掉系统的 ⌘Tab」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is the system shortcut for switching apps; to make it open Switch Windows, turn on “Replace the system ⌘Tab” in Settings › Dock Preview"
           }
         }
       }
@@ -60690,12 +60911,12 @@
         }
       }
     },
-    "鼠标停在程序坞的 App 图标上，看它所有窗口的缩略图" : {
+    "鼠标停在程序坞的图标上；按 ⌥Tab 切换窗口" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rest the pointer on an app in the Dock to see thumbnails of all its windows"
+            "value" : "Hover over a Dock icon; press ⌥Tab to switch windows"
           }
         }
       }

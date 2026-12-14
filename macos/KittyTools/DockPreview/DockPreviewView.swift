@@ -135,8 +135,8 @@ extension DockPreviewLayout.Edge {
   }
 }
 
-/// 一扇窗口：缩略图 + 标题
-private struct PreviewCard: View {
+/// 一扇窗口：缩略图 + 标题。窗口切换器也用（selected 不是 nil：高亮跟着选中走、不跟悬停；标题前带 App 图标）
+struct PreviewCard: View {
   let window: DockWindow
   /// 窗口没标题时写它（没有屏幕录制授权时别的桌面上的窗口都没标题）
   let appName: String
@@ -150,13 +150,23 @@ private struct PreviewCard: View {
   let close: () -> Void
   /// 最小化（X15）：在当前桌面上、拿得到关闭钮（能改它）的窗口才有
   let minimize: () -> Void
+  /// 窗口切换器：选中的是不是这张（nil = 程序坞预览，悬停的那张高亮）
+  let selected: Bool?
+  /// 窗口切换器：选中换过来 / 走开时怎么动
+  let motion: Style.Motion
+  /// 窗口切换器：标题前的小 App 图标
+  let titleIcon: NSImage?
+  /// 悬停进出（窗口切换器拿它换选中）
+  let onHover: (Bool) -> Void
   @State private var hovered: Bool
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   init(
     window: DockWindow, appName: String, image: CGImage?, icon: NSImage?, size: CGSize,
-    compact: Bool, closable: Bool, hovered: Bool, open: @escaping () -> Void,
-    close: @escaping () -> Void, minimize: @escaping () -> Void = {}
+    compact: Bool, closable: Bool, hovered: Bool, selected: Bool? = nil,
+    motion: Style.Motion = .instant, titleIcon: NSImage? = nil, open: @escaping () -> Void,
+    close: @escaping () -> Void,
+    minimize: @escaping () -> Void = {}, onHover: @escaping (Bool) -> Void = { _ in }
   ) {
     self.window = window
     self.appName = appName
@@ -168,37 +178,63 @@ private struct PreviewCard: View {
     self.open = open
     self.close = close
     self.minimize = minimize
+    self.selected = selected
+    self.motion = motion
+    self.titleIcon = titleIcon
+    self.onHover = onHover
     _hovered = State(initialValue: hovered)
   }
 
   var body: some View {
     VStack(spacing: DockPreviewLayout.titleGap) {
       thumbnail.frame(width: size.width, height: size.height)
-      Text(title)
-        .font(.system(size: 12))
-        .lineLimit(1)
-        .truncationMode(.tail)
-        .frame(width: size.width, height: DockPreviewLayout.titleHeight)
+      HStack(spacing: 4) {
+        if let titleIcon {
+          Image(nsImage: titleIcon).resizable().frame(width: 14, height: 14)
+            .accessibilityHidden(true)
+        }
+        Text(title)
+          .font(.system(size: 12))
+          .lineLimit(1)
+          .truncationMode(.tail)
+      }
+      .frame(width: size.width, height: DockPreviewLayout.titleHeight)
     }
     .padding(DockPreviewLayout.cardPadding)
-    // 同心圆角：卡片离面板边 10 点 → 16 − 10 = 6。底色 0.10 s 淡入（Whisker §3 悬停）
+    // 同心圆角：卡片离面板边 10 点 → 16 − 10 = 6。底色 0.10 s 淡入（Whisker §3 悬停）；窗口切换器里是选中的那张
+    // 一块中性选中高亮（同启动器、剪贴板的选中行），跟着键盘走、不跟悬停
     .background(
       RoundedRectangle(cornerRadius: Style.Radius.control, style: .continuous)
-        .fill(hovered ? Style.hoverFill : .clear)
+        .fill(
+          selected.map { $0 ? Style.selectedFill : .clear } ?? (hovered ? Style.hoverFill : .clear)
+        )
+        .overlay {
+          if selected == true {
+            RoundedRectangle(cornerRadius: Style.Radius.control, style: .continuous)
+              .contrastSelectionBorder()
+          }
+        }
         .animation(Style.Curve.hover, value: hovered)
+        .animation(motion.animation(reduced: reduceMotion), value: selected)
     )
-    // 抬起是指针驱动的位移（glide；减弱动态效果时不抬）
-    .offset(y: hovered && !reduceMotion ? -2 : 0)
+    // 抬起是指针驱动的位移（glide；减弱动态效果时不抬）。窗口切换器不抬：选中跟着键盘走，抬起会让两张一起动
+    .offset(y: selected == nil && hovered && !reduceMotion ? -2 : 0)
     .animation(Style.Motion.glide.animation(reduced: reduceMotion), value: hovered)
     .contentShape(Rectangle())
     .onTapGesture(perform: open)
     // 中键点卡片：关掉那扇窗口（X15，同任务栏缩略图的习惯）
     .overlay { if closable { MiddleClick(action: close) } }
-    .background { HoverTracker { hovered = $0 } }
+    .background {
+      HoverTracker {
+        hovered = $0
+        onHover($0)
+      }
+    }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(title)
     .accessibilityValue(stateName ?? "")
     .accessibilityAddTraits(.isButton)
+    .accessibilityAddTraits(selected == true ? .isSelected : [])
     .accessibilityAction(.default, open)
     .accessibilityActions {
       if closable { Button("关闭窗口", action: close) }

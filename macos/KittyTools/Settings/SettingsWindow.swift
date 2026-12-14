@@ -215,7 +215,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     switch self {
     case .island: return "点刘海叫出什么，刘海两边挂什么"
     case .statusScreen: return "拦住键盘鼠标的全屏告示"
-    case .dockPreview: return "停在程序坞图标上时弹出窗口缩略图"
+    case .dockPreview: return "停在程序坞图标上看窗口缩略图，⌥Tab 切换窗口"
     case .appShortcuts: return "按住一个键，看当前 App 的全部快捷键"
     case .keyRemapping: return "在选定键盘上把一个键改成另一个键"
     default: return nil

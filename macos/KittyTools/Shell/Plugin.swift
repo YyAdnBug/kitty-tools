@@ -140,7 +140,9 @@ extension Feature {
     case .launchpad:
       Self.points("全屏的 App 图标网格：翻页、搜索、拖成文件夹", "触控板捏合或触发角打开")
     case .dockPreview:
-      Self.points("鼠标停在程序坞的 App 图标上，弹出它所有窗口的缩略图", "点一张切过去，悬停点 ✕ 关掉；按 ⌘Tab 时也能显示")
+      Self.points(
+        "鼠标停在程序坞的 App 图标上，弹出它所有窗口的缩略图", "点一张切过去，悬停点 ✕ 关掉；按 ⌘Tab 时也能显示",
+        "按 ⌥Tab 一次看所有窗口的缩略图，按住挑、松开就切过去")
     case .finderMenu:
       Self.points(
         "在访达里右键：新建文件、拷贝路径、用指定的 App 打开", "移动、复制到常用的位置，压缩和解压",
@@ -191,7 +193,7 @@ extension Feature {
     case .reminders: "启动器里打一句话，或在菜单栏、主界面里新建"
     case .statusScreen: "从菜单栏、主界面或启动器进入"
     case .launchpad: "触控板捏合、触发角，或从菜单栏、启动器打开"
-    case .dockPreview: "添加后自己工作：鼠标停在程序坞的图标上"
+    case .dockPreview: "鼠标停在程序坞的图标上；按 ⌥Tab 切换窗口"
     case .finderMenu: "添加后在访达里右键；第一次要在系统设置里打开访达扩展"
     case .keepAwake: "菜单栏、主界面，或在启动器里打「awake 2小时」"
     case .bluetoothSnooze: "添加后自己工作，没有快捷键和菜单"
@@ -221,7 +223,7 @@ extension Feature {
     case .reminders: "等着下一条提醒；开会时算专注模式的话，有开着的提醒时另看别的 App 有没有在用麦克风（不听声音）；一条都没有时什么都不跑"
     case .statusScreen: "没进入时什么都不跑"
     case .launchpad: "看着触控板捏合和触发角，装卸 App 时重扫一遍"
-    case .dockPreview: "看着程序坞；鼠标停在图标上才截缩略图；打开了「点图标收起前台 App」才看着鼠标点在哪个图标上"
+    case .dockPreview: "看着程序坞；鼠标停在图标上、按切换窗口的快捷键时才截缩略图；记着最近用过哪些 App；打开了「点图标收起前台 App」才看着鼠标点在哪个图标上"
     case .finderMenu: "只在你右键时动；打开了「⌘X 剪切、⌘V 移动」才看着按给访达的这两个键，别的键不看、不记"
     case .keepAwake: "开着时让系统别睡；设了 App 时另看正在运行的 App，没开时别的什么都不跑"
     case .bluetoothSnooze: "等着电脑睡下去；醒来时只打开睡前自己关掉的蓝牙"

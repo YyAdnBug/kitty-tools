@@ -5,7 +5,8 @@
 // - 按下 ⌘（全局 + 本地监听修饰键变化，只听不拦；要辅助功能，程序坞预览本来就要）才开始每 0.1 秒找一次那个列表，找到就
 //   挂观察者听它的选中变化，不再找；松开 ⌘、列表没了就报 nil（切换器收起）。平时不找。
 // - 找的时候只往不是列表的元素里钻（程序坞自己的图标列表也是 AXList，钻进去要读几十个图标），最多三层。
-// 设置 › 程序坞预览「按 ⌘Tab 时也显示」（Prefs.dockPreviewCmdTab，默认开）每按一次 ⌘ 现读，关着不找。
+// 设置 › 程序坞预览「按 ⌘Tab 时也显示」（Prefs.dockPreviewCmdTab，默认开）每按一次 ⌘ 现读，关着不找；窗口切换器换掉了系统的
+// ⌘Tab（真换掉了：Prefs.dockPreviewCmdTabTaken，2026-12-14）时也不找：系统的切换器不出来了。
 // ponytail: 哪个系统版本上读不到这个列表就一直不弹（不崩），设置页不提示——按住 ⌘ 时分不清「没按 Tab」和「读不到」；
 // 真遇到了再加按 Tab 的按键监听来判断。
 
@@ -61,7 +62,8 @@ import Carbon.HIToolbox
   /// 按下 ⌘：开始找切换器；松开：切换器收起了
   private func commandChanged(_ down: Bool) {
     guard down else { return detach() }
-    guard poll == nil, list == nil, UserDefaults.standard.bool(forKey: Prefs.dockPreviewCmdTab)
+    guard poll == nil, list == nil, UserDefaults.standard.bool(forKey: Prefs.dockPreviewCmdTab),
+      !UserDefaults.standard.bool(forKey: Prefs.dockPreviewCmdTabTaken)
     else { return }
     let timer = Timer(timeInterval: Self.pollInterval, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated { self?.look() }

@@ -23,8 +23,8 @@ struct FeatureTests {
         == "开着：剪贴板、启动器；另外 4 个关着")
   }
 
-  /// 每个动作恰好归一个功能，就是它所在那一节里的；每个功能至少一个动作（程序坞预览除外：它停在程序坞上就弹，
-  /// 没有快捷键，拍板 D1；访达右键也是，入口在访达里；睡眠关蓝牙也是，跟着睡眠自己动；平滑滚动也是，跟着滚轮自己动；键位映射也是）；
+  /// 每个动作恰好归一个功能，就是它所在那一节里的；每个功能至少一个动作（程序坞预览 2026-12-14 起有窗口切换器的两个键；
+  /// 访达右键没有，入口在访达里；睡眠关蓝牙也是，跟着睡眠自己动；平滑滚动也是，跟着滚轮自己动；键位映射也是）；
   /// 和设置页同名。打开主界面（全部功能的入口，2026-10-29）不归哪个功能；
   /// 打开刘海岛 2026-11-13 起归刘海岛插件（原来不归哪个功能）
   @Test func everyActionBelongsToOneFeature() {
@@ -32,7 +32,7 @@ struct FeatureTests {
       #expect(
         HotKeyAction.allCases.contains { $0.feature == feature }
           == ![
-            .dockPreview, .finderMenu, .bluetoothSnooze, .smoothScroll, .keyRemapping,
+            .finderMenu, .bluetoothSnooze, .smoothScroll, .keyRemapping,
             .trackpadGestures,
           ].contains(feature))
       #expect(feature.page.rawValue == feature.rawValue)

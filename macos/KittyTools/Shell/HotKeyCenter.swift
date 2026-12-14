@@ -56,6 +56,13 @@ struct HotKey: Codable, Hashable {
     return ModifierTaps.Key.allCases.first { $0.keyCode == Int(keyCode) }
   }
 
+  /// ⌘Tab、⇧⌘Tab：系统切换 App 的键。平时系统先收走、录不进来；窗口切换器换掉它（2026-12-14）、录快捷键时热键都停着，按下去
+  /// 会落进录制框——拒掉，要用 ⌘Tab 打开切换器走设置里的那个开关
+  var isSystemSwitcherKey: Bool {
+    keyCode == UInt32(kVK_Tab)
+      && (modifiers == UInt32(cmdKey) || modifiers == UInt32(cmdKey | shiftKey))
+  }
+
   /// 带 ⌘ / ⌃ / ⌥，或者是 F1–F20：能当全局热键的最低要求（录制框、导入设置同一条）
   var hasGlobalModifier: Bool {
     modifiers & UInt32(cmdKey | optionKey | controlKey) != 0
@@ -113,7 +120,7 @@ struct HotKey: Codable, Hashable {
   /// 只带 ⌥（或 ⌥⇧）的字母数字符号键——会打出字的那些：有进程开着安全输入（别的 App 在输密码）时，系统不把它交给全局热键，
   /// 按键原样打进前台 App（issue #27；macOS 27.0.1 实测，2026-11-16 和 11-20 两次，合成按键和真键盘一样：⌥J、⌥⇧J、⌥1、⌥/
   /// 不响应，独占注册也一样；⌃⌥J、⌘⌥J 照常，**不出字的键照常**——⌥空格、⌥↩、⌥⌫、⌥↓、⌥Home、⌥F19、F18；连按两下不走
-  /// Carbon，也照常。安全输入一关马上恢复）。默认键除了 ⌥空格（启动器）全是这种
+  /// Carbon，也照常。安全输入一关马上恢复）。默认键除了 ⌥空格（启动器）、⌥Tab（窗口切换器，2026-12-14）全是这种
   var yieldsToSecureInput: Bool {
     modifiers & UInt32(cmdKey | controlKey) == 0 && modifiers & UInt32(optionKey) != 0
       && Self.specialKeys[Int(keyCode)] == nil && Self.functionKeys[Int(keyCode)] == nil
@@ -412,7 +419,8 @@ enum HotKeyAction: String, CaseIterable {
     statusScreen, noteCapture, noteNew, noteAll, launchpad, shotHistory, island, clothesline, home,
     reminderNew, keepAwake, appShortcuts, noteDeck, delayedScreenshot, recordPause,
     noteFromSelection, snippets, transcribe, menuBarTidy, menuBarTidyAll,
-    menuBarTidyPanel, menuBarTidyProfile, menuBarTidyPresent, pasteNext
+    menuBarTidyPanel, menuBarTidyProfile, menuBarTidyPresent, pasteNext, windowSwitcher,
+    windowSwitcherApp
 
   var title: String { String(localized: titleResource) }
 
@@ -447,6 +455,8 @@ enum HotKeyAction: String, CaseIterable {
     // 产品体检 C7：主界面的格子一行放得下（「把选中的字记成便签」放不下，整块面板的格子会跟着高一行）
     case .noteFromSelection: "记下选中的字"
     case .launchpad: "启动台"
+    case .windowSwitcher: "切换窗口"
+    case .windowSwitcherApp: "切换当前 App 的窗口"
     case .island: "打开刘海岛"
     case .home: "打开主界面"
     case .reminderNew: "新建提醒"
@@ -549,6 +559,10 @@ enum HotKeyAction: String, CaseIterable {
     case .snippets: nil
     // 启动台（第八族）不设默认键：触控板捏合是主入口（系统那项开着时设置页会提示关），快捷键到 设置 › 快捷键 里自己设（SPEC R8）
     case .launchpad: nil
+    // 窗口切换器（2026-12-14 拍板 B3）：同 AltTab 的默认键，不碰系统的 ⌘Tab；⌥` 只列前台 App 的（同系统 ⌘` 的意思）。
+    // ponytail: ⌥` 在美式布局上是打 à è 的死键、在一些 ISO 布局上打一个符号，E9 只认吞字母的、管不到它；有人报再换默认键
+    case .windowSwitcher: HotKey(keyCode: kVK_Tab, modifiers: optionKey)
+    case .windowSwitcherApp: HotKey(keyCode: kVK_ANSI_Grave, modifiers: optionKey)
     // 新建提醒（2026-11-04，提醒 D5）不设默认键：打开启动器、填好「提醒 」，要快捷键到 设置 › 快捷键 里自己设
     case .reminderNew: nil
     // 保持唤醒（第一个插件，2026-11-12 拍板 B2）不设默认键：按一下开（无限期）、再按一下停
@@ -714,6 +728,7 @@ enum HotKeyAction: String, CaseIterable {
     case .screenRecord, .audioRecord, .recordPause: .record
     case .noteCapture, .noteNew, .noteAll, .noteDeck, .noteFromSelection: .notes
     case .launchpad: .launchpad
+    case .windowSwitcher, .windowSwitcherApp: .dockPreview
     case .statusScreen: .statusScreen
     case .reminderNew: .reminders
     case .keepAwake: .keepAwake
@@ -769,6 +784,8 @@ enum HotKeyAction: String, CaseIterable {
     // 启动台（第八族，2026-10-18）：和便签分开一节，菜单栏、启动器、快捷键页、速查表里的名字和设置页同名；
     // 2026-11-04 起排在状态屏后面（和程序坞预览一组）
     ("启动台", [.launchpad]),
+    // 窗口切换器（2026-12-14）归程序坞预览：节名同设置页
+    ("程序坞预览", [.windowSwitcher, .windowSwitcherApp]),
     // 插件排在功能后面（同设置侧栏）。保持唤醒：菜单栏里同提醒，只有一项带子菜单（AppDelegate.addKeepAwakeMenu）
     ("保持唤醒", [.keepAwake]),
     // App 快捷键（插件，2026-11-17）：排在启动台后面、刘海岛前面（同设置侧栏）
@@ -846,6 +863,9 @@ enum HotKeyAction: String, CaseIterable {
     case .noteFromSelection: "note.text.badge.plus"
     case .snippets: SettingsPage.snippets.symbol
     case .launchpad: "kitty.launchpad"
+    // 程序坞预览的符号（设置页头同一个）；只看当前 App 的用 SF 的一叠窗口
+    case .windowSwitcher: SettingsPage.dockPreview.symbol
+    case .windowSwitcherApp: "macwindow.on.rectangle"
     case .island: "kitty.island"
     // 从菜单栏垂下来的那一块
     case .home: "kitty.home"
@@ -878,6 +898,7 @@ enum HotKeyAction: String, CaseIterable {
     case .statusScreen: Style.Family.statusScreen
     case .noteCapture, .noteNew, .noteAll, .noteDeck, .noteFromSelection: Style.Family.notes
     case .launchpad: Style.Family.launchpad
+    case .windowSwitcher, .windowSwitcherApp: Style.Family.dockPreview
     case .reminderNew: Style.Family.reminders
     case .keepAwake: Style.Family.keepAwake
     case .transcribe: Style.Family.screenshot
@@ -960,6 +981,8 @@ extension UserDefaults {
   private static let signature: OSType = 0x4B54_5459  // 'KTTY'
   /// 临时 Esc 的热键 id：不和动作的下标（allCases）撞
   private static let escapeID: UInt32 = 0xE5C
+  /// 窗口切换器换掉系统 ⌘Tab 时多挂的那个 ⌘Tab：在动作的下标之上、「加 ⌃」那组之下
+  private static let commandTabID: UInt32 = 0x7FF
   /// 长截图临时挂的那组键的热键 id 从这里起（第几个加上它）：在动作的下标之上、临时 Esc 之下
   private static let sessionBase: UInt32 = 0xD00
   /// 命令的快捷键的热键 id 从这里起（第几条加上它）
@@ -985,7 +1008,7 @@ extension UserDefaults {
   /// 鼠标按键没停着也算（停着 = 嵌在录快捷键这类别的停用里，由那一方恢复；issue #92 评审）
   var isActive: Bool {
     !bindings.isEmpty || !commandBindings.isEmpty || blockedSomething
-      || mouseButtons?.isPaused == false
+      || mouseButtons?.isPaused == false || commandTab != nil
   }
   /// 鼠标按键（issue #92，AppDelegate 接上）：热键停着时它的拦截整条放行，reload 时恢复
   @ObservationIgnored weak var mouseButtons: MouseButtons?
@@ -1025,6 +1048,12 @@ extension UserDefaults {
   @ObservationIgnored private var optionMonitor: Any?
   /// 前台 App 的 bundle id：开始看时取一次，之后跟着激活通知改（通知里带的那个，不在通知里再读 frontmostApplication）
   @ObservationIgnored private var frontID: String?
+
+  /// 窗口切换器换掉了系统的 ⌘Tab（2026-12-14，AppDelegate.applyCommandTab；系统的 ⌘Tab、⇧⌘Tab 已经关了）：多挂一个 ⌘Tab，
+  /// 按下时调它。nil = 不挂。跟别的快捷键一起停、一起恢复（reload 里挂）；换了就按偏好重新注册（停着时等停的那一方结束）
+  @ObservationIgnored var commandTab: (() -> Void)? {
+    didSet { if (oldValue == nil) != (commandTab == nil) { reloadUnlessSuspended() } }
+  }
 
   func setHandler(for action: HotKeyAction, _ handler: @escaping () -> Void) {
     handlers[action] = handler
@@ -1068,6 +1097,18 @@ extension UserDefaults {
         bindings[action] = hotKey
       } else {
         failures[action] = status
+      }
+    }
+    if commandTab != nil, HotKeyAction.windowSwitcher.isActive {
+      var ref: EventHotKeyRef?
+      let status = RegisterEventHotKey(
+        UInt32(kVK_Tab), UInt32(cmdKey),
+        EventHotKeyID(signature: Self.signature, id: Self.commandTabID),
+        GetApplicationEventTarget(), 0, &ref)
+      if status == noErr, let ref {
+        refs.append(ref)
+      } else {
+        Log.hotkeys.error("换掉系统 ⌘Tab 后挂的 ⌘Tab 没注册上：\(status)")
       }
     }
     registerCommands(blocked: block?.blocksCommands == true)
@@ -1699,6 +1740,13 @@ extension UserDefaults {
       return fire(original, pressedAt: pressedAt)
     }
     if id == Self.escapeID { return escapePressed() }
+    if id == Self.commandTabID {
+      // 记下按下的时刻：切换器拿它丢掉列窗口时排着的那一下（同动作的热键）
+      let now = ProcessInfo.processInfo.systemUptime
+      lastPress = Press(pressed: pressedAt ?? now, fired: now)
+      commandTab?()
+      return
+    }
     if (Self.sessionBase..<Self.escapeID).contains(id) {
       return sessionPressed(Int(id - Self.sessionBase))
     }

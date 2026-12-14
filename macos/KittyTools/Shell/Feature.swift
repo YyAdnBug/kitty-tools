@@ -56,7 +56,7 @@ nonisolated enum Feature: String, CaseIterable {
     case .launchpad: "全屏的 App 图标网格"
     case .statusScreen: "盖住屏幕、拦住键盘鼠标的告示"
     case .reminders: "到点提醒你：一次、每天、每周或每隔一阵"
-    case .dockPreview: "鼠标停在程序坞的 App 图标上，看它所有窗口的缩略图"
+    case .dockPreview: "停在程序坞图标上看窗口缩略图，⌥Tab 一次看所有窗口"
     case .finderMenu: "在访达里右键：新建文件、拷贝路径、移动复制、压缩解压"
     case .keepAwake: "不让电脑睡、不让屏幕熄：手动开一段，或按时段自动开"
     case .bluetoothSnooze: "合上盖子睡着时关掉蓝牙，醒来再打开：放进包里不会被蓝牙键鼠弄醒"
@@ -86,7 +86,11 @@ nonisolated enum Feature: String, CaseIterable {
     case .reminders: ["提醒", "闹钟", "remind", "reminder", "reminders", "alarm"]
     case .statusScreen: ["状态屏", "请勿触碰", "status", "status screen", "do not touch"]
     case .launchpad: ["启动台", "launchpad"]
-    case .dockPreview: ["程序坞", "窗口预览", "程序坞预览", "dock", "dock preview", "window preview"]
+    case .dockPreview:
+      [
+        "程序坞", "窗口预览", "程序坞预览", "切换窗口", "窗口切换", "dock", "dock preview",
+        "window preview", "window switcher", "alt tab",
+      ]
     case .finderMenu: ["访达右键", "右键菜单", "finder", "finder menu", "context menu", "right click"]
     case .keepAwake:
       [

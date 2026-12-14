@@ -69,6 +69,39 @@ struct DockWindow: Identifiable, Equatable {
   func list(_ app: NSRunningApplication) -> [DockWindow] {
     elements = [:]
     guard Permissions.isAccessibilityTrusted else { return [] }
+    return windows(of: app, server: Self.serverEntries(pid: app.processIdentifier))
+  }
+
+  /// 窗口切换器一次列的结果：每个 App 的窗口（顺序同传进来的 App）、在屏上的窗口从前到后的名次、读辅助功能慢的 App
+  struct Listing {
+    var groups: [(app: NSRunningApplication, windows: [DockWindow])] = []
+    var zOrder: [CGWindowID: Int] = [:]
+    var slow: [pid_t] = []
+  }
+
+  /// 窗口切换器（2026-12-14）：一次列好几个 App，全表只读一次。zOrder：在屏上的普通窗口的前后（另读一次在屏列表——它才是从前
+  /// 到后排的、就是最近用过的先后；全表 optionAll 大体按窗口编号排，评审时本机实测对不上）。读一个 App 的辅助功能超过 slowAfter
+  /// 秒的记进 slow（调用方过一阵再列它）
+  func list(_ apps: [NSRunningApplication], slowAfter: TimeInterval) -> Listing {
+    elements = [:]
+    guard Permissions.isAccessibilityTrusted else { return Listing() }
+    let server = Self.serverEntries(pid: nil)
+    var listing = Listing()
+    for (index, window) in Self.screenWindows().enumerated() where window.layer == 0 {
+      listing.zOrder[window.id] = index
+    }
+    let byPID = Dictionary(grouping: server, by: \.pid)
+    for app in apps {
+      let start = CACurrentMediaTime()
+      let windows = windows(of: app, server: byPID[app.processIdentifier] ?? [])
+      if CACurrentMediaTime() - start > slowAfter { listing.slow.append(app.processIdentifier) }
+      listing.groups.append((app, windows))
+    }
+    return listing
+  }
+
+  /// 一个 App 的窗口：辅助功能的表 + 全表里它的那几扇（server 只含这个 App 的）；辅助功能对象记进 elements
+  private func windows(of app: NSRunningApplication, server: [ServerEntry]) -> [DockWindow] {
     let pid = app.processIdentifier
     let appElement = AXUIElementCreateApplication(pid)
     let windows = DockWatcher.value(appElement, kAXWindowsAttribute) as? [AXUIElement] ?? []
@@ -84,7 +117,6 @@ struct DockWindow: Identifiable, Equatable {
           minimized: DockWatcher.value(window, kAXMinimizedAttribute) as? Bool ?? false,
           frame: CGRect(origin: origin, size: size)))
     }
-    let server = Self.serverEntries(pid: pid)
     let ids = Self.resolveIDs(axEntries, server: server)
     for (index, window) in windows.enumerated() {
       if let id = ids[index] { elements[id] = window }

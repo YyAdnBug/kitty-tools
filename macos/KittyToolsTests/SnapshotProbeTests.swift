@@ -7959,6 +7959,52 @@ struct SnapshotProbeTests {
         DockWindow(id: 1, title: "", state: .elsewhere, size: CGSize(width: 900, height: 2000))
       ]), "single-untitled", dark: false)
 
+    // 窗口切换器（2026-12-14）：几个 App 的窗口一起，选中第二张；有一张还没截到（图标位）、一张最小化、一张在别的桌面；
+    // 窗口多时换行；没有屏幕录制授权时只有图标位和标题
+    let finder = NSWorkspace.shared.icon(forFile: "/System/Library/CoreServices/Finder.app")
+    func switcher(
+      _ windows: [(DockWindow, pid_t, String)], selected: Int = 1, thumbnails: Bool = true,
+      imaged: Set<CGWindowID>? = nil
+    ) throws -> WindowSwitcherModel {
+      let model = WindowSwitcherModel()
+      model.entries = windows.map { .init(window: $0.0, pid: $0.1, appName: $0.2) }
+      model.icons = [1: icon, 2: finder]
+      model.selected = selected
+      model.showsThumbnails = thumbnails
+      model.plan = DockPreviewLayout.plan(
+        windows.map(\.0.size), edge: .bottom, along: 1512 * WindowSwitcher.widthShare,
+        across: 900 * WindowSwitcher.heightShare, compact: !thumbnails)
+      model.closable = Set(windows.filter { $0.0.state == .shown }.map(\.0.id))
+      if thumbnails {
+        let tints: [NSColor] = [.systemBlue, .systemPink, .systemGreen, .systemOrange]
+        for (index, entry) in model.entries.enumerated() where imaged?.contains(entry.id) ?? true {
+          model.images[entry.id] = try shot(entry.window.size, tint: tints[index % tints.count])
+        }
+      }
+      return model
+    }
+    let mixed: [(DockWindow, pid_t, String)] = [
+      (three[0], 1, "Safari"),
+      (DockWindow(id: 31, title: "下载", state: .shown, size: CGSize(width: 900, height: 600)), 2, "访达"),
+      (three[1], 1, "Safari"),
+      (three[2], 1, "Safari"),
+      (DockWindow(id: 32, title: "文稿", state: .hidden, size: CGSize(width: 800, height: 1000)), 2, "访达"),
+    ]
+    for dark in [false, true] {
+      let model = try switcher(mixed, imaged: [11, 31, 13, 32])
+      try snapshot(
+        WindowSwitcherView(model: model), size: model.plan.panel, dark: dark,
+        to: "\(out)/dock-preview-switcher\(dark ? "-dark" : "").png")
+    }
+    let crowd = try switcher(many.map { ($0, 1, "Safari") }, selected: 9)
+    try snapshot(
+      WindowSwitcherView(model: crowd), size: crowd.plan.panel, dark: false,
+      to: "\(out)/dock-preview-switcher-crowded.png")
+    let bare = try switcher(mixed, thumbnails: false)
+    try snapshot(
+      WindowSwitcherView(model: bare), size: bare.plan.panel, dark: false,
+      to: "\(out)/dock-preview-switcher-no-recording.png")
+
     let navigation = SettingsNavigation(defaults: nil)  // 换页不写用户的偏好
     navigation.page = .dockPreview
     for (missing, suffix) in [
@@ -7967,11 +8013,11 @@ struct SnapshotProbeTests {
       for dark in [false, true] where suffix.isEmpty || !dark {
         try snapshot(
           SettingsRoot(navigation: navigation) { _ in
-            AnyView(DockPreviewTab(missing: missing))
+            AnyView(DockPreviewTab(missing: missing).environment(HotKeyCenter()))
           } onboarding: {
             AnyView(EmptyView())
           },
-          size: NSSize(width: 780, height: 560), dark: dark,
+          size: NSSize(width: 780, height: 760), dark: dark,
           to: "\(out)/settings-dock-preview\(suffix)\(dark ? "-dark" : "").png")
       }
     }

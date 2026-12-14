@@ -294,9 +294,11 @@ struct LauncherBatch5Tests {
         "quit",
       ])
     // 状态屏不是一条：每个状态一条（StatusScreenTests.entries）；暂停 / 继续录制只在录着时列（下面），粘贴下一条只在排着粘贴队列时列
-    // （PasteQueueTests.pasteNextAction）
+    // （PasteQueueTests.pasteNextAction）；窗口切换器的两项一直不列（2026-12-14，WindowSwitcherTests）
     for action in HotKeyAction.allCases
-    where ![.launcher, .statusScreen, .recordPause, .pasteNext].contains(action) {
+    where ![
+      .launcher, .statusScreen, .recordPause, .pasteNext, .windowSwitcher, .windowSwitcherApp,
+    ].contains(action) {
       let item = plain.first { $0.hotKeyAction == action }
       #expect(item?.title == action.title && item?.symbol == action.symbol, "\(action)")
     }

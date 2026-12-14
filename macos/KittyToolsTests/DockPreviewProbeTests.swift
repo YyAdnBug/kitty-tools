@@ -259,6 +259,32 @@ struct DockPreviewProbeTests {
     }
   }
 
+  /// 窗口切换器（2026-12-14）一次把所有开着的普通 App 的窗口列一遍要多久（按快捷键到面板出来之间在主线程做的那一段）：
+  /// 连跑 5 遍，打每遍总耗时、几个 App、几扇窗口、在屏上的几扇，和最慢的三个 App 各多久。只读
+  @Test(.enabled(if: DockPreviewProbeTests.isEnabled)) func switcherList() {
+    let apps = NSWorkspace.shared.runningApplications.filter {
+      $0.activationPolicy == .regular && !$0.isTerminated && $0.processIdentifier != getpid()
+    }
+    let lister = DockWindows()
+    for round in 1...5 {
+      let start = CACurrentMediaTime()
+      let listing = lister.list(apps, slowAfter: WindowSwitcher.slowRead)
+      let total = (CACurrentMediaTime() - start) * 1000
+      let windows = listing.groups.map(\.windows.count).reduce(0, +)
+      say(
+        "switcher 第 \(round) 遍 \(String(format: "%.1f", total)) ms：\(apps.count) 个 App、\(windows) 扇、在屏 \(listing.zOrder.count)、慢 \(listing.slow.count)")
+    }
+    var each: [(String, Double)] = []
+    for app in apps {
+      let start = CACurrentMediaTime()
+      _ = lister.list(app)
+      each.append((app.localizedName ?? "?", (CACurrentMediaTime() - start) * 1000))
+    }
+    for (name, ms) in each.sorted(by: { $0.1 > $1.1 }).prefix(3) {
+      say("switcher 单个 \(name) \(String(format: "%.1f", ms)) ms")
+    }
+  }
+
   @Test(.enabled(if: DockPreviewProbeTests.isEnabled)) func measure() async throws {
     say(
       "授权：辅助功能 \(Permissions.isAccessibilityTrusted) 屏幕录制 \(Permissions.isScreenRecordingAllowed)")

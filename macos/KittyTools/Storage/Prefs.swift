@@ -523,6 +523,13 @@ enum Prefs {
   nonisolated static let dockPreviewDelayChoices = [200, 400, 700, 1000]
   /// 程序坞预览：按 ⌘Tab 切换时也在切换器上方弹窗口预览（2026-11-06 拍板 C2，默认开；程序坞预览关着时不生效）
   nonisolated static let dockPreviewCmdTab = "dockPreviewCmdTab"
+  /// 停在程序坞图标上时弹出（2026-12-14 窗口切换器拍板 B2，默认开）：只用窗口切换器的人关掉它
+  nonisolated static let dockPreviewHover = "dockPreviewHover"
+  /// 窗口切换器换掉系统的 ⌘Tab（2026-12-14 拍板 B3，默认关）
+  nonisolated static let dockPreviewReplaceCmdTab = "dockPreviewReplaceCmdTab"
+  /// 这台 Mac 上系统的 ⌘Tab 现在是被本 App 关着的（关成了记 true，还回去记 false）：闪退后下次启动认出来、该还的还回去。
+  /// 这台 Mac 自己的状态，不注册默认值（不导出、不同步）
+  nonisolated static let dockPreviewCmdTabTaken = "dockPreviewCmdTabTaken"
   /// 程序坞预览：点已经在前台、屏上有窗口的 App 的程序坞图标就收起它，再点回来（issue #75，2026-12-08，默认关；
   /// DockPreview/DockClick.swift）。键名是只做隐藏时起的，12-09 加了最小化，没改名
   nonisolated static let dockPreviewClickHide = "dockPreviewClickHide"
@@ -891,6 +898,8 @@ enum Prefs {
       launchpadCorner: LaunchpadCornerOption.off.rawValue,
       dockPreviewDelay: 400,
       dockPreviewCmdTab: true,
+      dockPreviewHover: true,
+      dockPreviewReplaceCmdTab: false,
       dockPreviewClickHide: false,
       dockPreviewClickStyle: DockClick.Style.hide.rawValue,
       dockPreviewClickMultiple: DockClick.Multiple.all.rawValue,
