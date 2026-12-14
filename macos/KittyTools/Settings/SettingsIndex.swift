@@ -122,6 +122,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case screenshotKeepsColors = "screenshot.keepsColors"
   case screenshotElements = "screenshot.elements"
   case screenshotPlacement = "screenshot.placement"
+  case screenshotClotheslineReveal = "screenshot.clotheslineReveal"
+  case screenshotClotheslineDelay = "screenshot.clotheslineDelay"
   case screenshotPinText = "screenshot.pinText"
   case screenshotJoinLines = "screenshot.joinLines"
   case screenshotReleaseOCR = "screenshot.releaseOCR"
@@ -887,6 +889,18 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .screenshot, "截完图放哪",
         LocalizedStringResource("search.screenshot.placement", defaultValue: "缩略图,晾衣绳,角落"),
         keys: [Prefs.screenshotPlacement])
+    case .screenshotClotheslineReveal:
+      Self.row(
+        .screenshot, "叫出晾衣绳",
+        LocalizedStringResource(
+          "search.screenshot.clotheslineReveal", defaultValue: "晾衣绳,菜单栏,悬停,触发范围,误触,热区,正中,快捷键"),
+        keys: [Prefs.clotheslineReveal])
+    case .screenshotClotheslineDelay:
+      Self.row(
+        .screenshot, "叫出晾衣绳前停多久",
+        LocalizedStringResource(
+          "search.screenshot.clotheslineDelay", defaultValue: "晾衣绳,悬停,停留,延迟,等多久"),
+        keys: [Prefs.clotheslineRevealDelay], place: .advanced)
     case .screenshotPinText:
       Self.row(
         .screenshot, "钉图上的字可以直接选",
@@ -1735,6 +1749,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     switch self {
     case .screenshotHistoryDays, .screenshotHistorySize:
       defaults.bool(forKey: Prefs.shotHistory) ? self : .screenshotHistory
+    // 「叫出晾衣绳」只在截完图挂到晾衣绳上时才有
+    case .screenshotClotheslineReveal:
+      Prefs.ShotPlacement.current(defaults) == .clothesline ? self : .screenshotPlacement
     case .generalMirror: SettingsBackup.isEnabled(defaults) ? self : .generalBackup
     // 「其他电脑」只在同步开着时有
     case .generalSyncPeers:

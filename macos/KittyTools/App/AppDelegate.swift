@@ -192,6 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     line.onHide = { [unowned self] in idleReclaim.schedule() }
     line.notch = { [unowned self] in island.notchZone(on: $0) }
+    line.island = { [unowned self] in island.occupiedZone(on: $0) }
     line.actions = shotActions
     line.memory = .standard  // 挂着的、固定的跨重启（2026-12-11）
     return line

@@ -9633,6 +9633,40 @@
         }
       }
     },
+    "search.screenshot.clotheslineDelay" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "晾衣绳,悬停,停留,延迟,等多久"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clothesline,Hover,Rest,Delay,Wait"
+          }
+        }
+      }
+    },
+    "search.screenshot.clotheslineReveal" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "晾衣绳,菜单栏,悬停,触发范围,误触,热区,正中,快捷键"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clothesline,Menu bar,Hover,Trigger area,Accidental,Hot zone,Middle,Shortcut"
+          }
+        }
+      }
+    },
     "search.screenshot.copyAs" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -13971,6 +14005,16 @@
         }
       }
     },
+    "不用悬停" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t use hover"
+          }
+        }
+      }
+    },
     "不用的整个关掉，用的时候再打开" : {
       "localizations" : {
         "en" : {
@@ -16272,6 +16316,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hover Menu Bar"
+          }
+        }
+      }
+    },
+    "停在菜单栏任意处" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hover anywhere on the menu bar"
+          }
+        }
+      }
+    },
+    "停在菜单栏正中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hover in the middle of the menu bar"
           }
         }
       }
@@ -21807,6 +21871,16 @@
         }
       }
     },
+    "只用快捷键或主界面叫出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only with a shortcut or from Home"
+          }
+        }
+      }
+    },
     "只留最近一次的输出" : {
       "localizations" : {
         "en" : {
@@ -21923,6 +21997,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Only the first 60 seconds"
+          }
+        }
+      }
+    },
+    "叫出晾衣绳" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Clothesline"
+          }
+        }
+      }
+    },
+    "叫出晾衣绳前停多久" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hover time before Clothesline shows"
           }
         }
       }
@@ -35205,6 +35299,26 @@
         }
       }
     },
+    "指针在菜单栏上停住这么久，晾衣绳才滑下来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How long the pointer rests on the menu bar before Clothesline slides down"
+          }
+        }
+      }
+    },
+    "指针在那一段上停住一会儿，绳子就从菜单栏后面滑下来；停多久在「高级…」里改。在菜单栏里点了菜单或图标、菜单开着时不出来，刘海和两边的活动归刘海岛。也能在快捷键页设一个快捷键，或者从主界面叫出来。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rest the pointer there and the line slides down from behind the menu bar; change how long in “Advanced…”. It stays up after you click a menu or a menu bar icon and while a menu is open, and the notch and the activities beside it belong to the Notch. You can also set a shortcut on the Shortcuts page or bring it down from Home."
+          }
+        }
+      }
+    },
     "指针放在这扇窗口里，按一下要加的鼠标键（可以同时按住 ⌘ ⌥ ⌃ ⇧）" : {
       "localizations" : {
         "en" : {
@@ -35861,6 +35975,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t move %@’s icon"
+          }
+        }
+      }
+    },
+    "挪动了就重新计时，所以划过菜单栏不会叫出来。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moving the pointer restarts the wait, so sweeping across the menu bar won’t bring it down."
           }
         }
       }
@@ -52760,6 +52884,16 @@
         }
       }
     },
+    "菜单栏上哪儿都行，刘海除外" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anywhere on the menu bar except the notch"
+          }
+        }
+      }
+    },
     "菜单栏上的图标" : {
       "localizations" : {
         "en" : {
@@ -52826,6 +52960,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Menu Bar Tidy Settings…"
+          }
+        }
+      }
+    },
+    "菜单栏正中那一段，左边的菜单、右边的图标都不算" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The middle of the menu bar, away from the menus on the left and the icons on the right"
           }
         }
       }
@@ -53533,12 +53677,12 @@
         }
       }
     },
-    "角落的缩略图可以拖出、钉图、存储。晾衣绳：鼠标停到菜单栏那一条上它就滑下来，单击拷贝、双击改标注、拖出去发一份，点右上角的叉取下；取下不删历史。" : {
+    "角落的缩略图可以拖出、钉图、存储。晾衣绳：鼠标停到菜单栏正中它就滑下来，单击拷贝、双击改标注、拖出去发一份，点右上角的叉取下；取下不删历史。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You can drag out, pin, or save the corner thumbnail. Clothesline: hover over its strip in the menu bar and it slides down; click to copy, double-click to edit annotations, drag one out to share a copy, or click the × at the top right to take it down. Taking one down doesn’t delete it from history."
+            "value" : "You can drag out, pin, or save the corner thumbnail. Clothesline: rest the pointer in the middle of the menu bar and it slides down; click to copy, double-click to edit annotations, drag one out to share a copy, or click the × at the top right to take it down. Taking one down doesn’t delete it from history."
           }
         }
       }

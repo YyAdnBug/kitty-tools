@@ -4,7 +4,9 @@
 // 挂的就是截图历史里的那几条（拍板 B2：挂着的在这里记一笔，取下只是把这一笔去掉，历史不动；历史里删掉的跟着取下，forget），
 // 不另存一份数据；挂着的、固定的编号记在这台 Mac 的偏好里，重新安装、更新、重启后照旧挂着（2026-12-11 用户「全部保留」，
 // 推翻 B3 的「退出即清」；memory）。最多 8 张、屏幕窄时按宽度减，超了最旧的自动取下（还在历史里）。
-// 什么时候出来（C1 D3）：鼠标停在菜单栏那一条上 0.3 秒，绳子受重力从菜单栏后面掉下来，离开 0.4 秒整块滑回去；
+// 什么时候出来（C1 D3；2026-12-14 用户「整条菜单栏都是触发器」，拍板 D1 D2）：指针在菜单栏正中那一段上**停住** 0.3 秒
+// （那一段、停多久在设置里能改，可以不用悬停），绳子受重力从菜单栏后面掉下来，离开 0.4 秒整块滑回去。在菜单栏里按一下鼠标
+// （去点菜单、点图标）这一趟就不出、出着的收起，菜单开着时不出，岛占着的那一块（刘海、耳朵）归岛；
 // 只在鼠标所在的那块屏上，换屏跟过去；另有一个可设的全局快捷键（HotKeyAction.clothesline，默认不占键）。收不收按鼠标位置算，
 // 不用追踪区的进出（面板改尺寸会重建追踪区、淡出时进来的事件会丢，同程序坞预览 mac-dock-preview §5）。
 // 动作（2026-12-09 重做，拍板页 https://claude.ai/artifact/3XbxGtxoRiK412iwTMkm5U）：绳子是静止的弧线，动全在几根弹簧上
@@ -219,6 +221,14 @@ import SwiftUI
   /// 这块屏上刘海那一块（中间给刘海岛让位，拍板 C2；刘海岛显示在主显示器时画出来的那个也算，AppDelegate 给
   /// `Island.notchZone(on:)`）；单测和截图自检注入
   var notch: (NSScreen) -> CGRect? = { Island.notchRect(of: $0) }
+  /// 这块屏上岛占着的那一块（刘海，加上挂着活动时的耳朵、提示）：停在上面不叫绳子（AppDelegate 给
+  /// `Island.occupiedZone(on:)`；排法照旧只让出 notch，耳朵出来时照片不挪）
+  var island: (NSScreen) -> CGRect? = { Island.notchRect(of: $0) }
+  /// 从菜单栏哪一段叫出来、停多久（设置 › 截图，拍板 D1 D2；单测注入）
+  var reveal: () -> Prefs.ClotheslineReveal = { Prefs.ClotheslineReveal.current() }
+  var revealDelay: () -> Duration = { Prefs.clotheslineRevealDelay() }
+  /// 此刻有没有菜单开着（App 的菜单、菜单栏图标的菜单、控制中心、通知中心）：开着时不出来（单测注入）
+  var menuIsOpen: () -> Bool = { MenuBarItems.menuIsOpen() }
   /// 一条历史的那几样操作（AppDelegate 给，和截图历史窗口共用一份）
   var actions = ShotActions()
   /// 减弱动态效果（不动：卡片直接在静止位置上，绳子是静止的，出来收起只淡入淡出）；截图自检注入
@@ -233,8 +243,12 @@ import SwiftUI
   private var host: ClotheslineHost?
   /// 挂在哪块屏上（nil = 收着）
   private var shown: NSScreen?
-  /// 等着滑下来的那一下（鼠标离开那一条就作废）
+  /// 等着滑下来的那一下（鼠标离开那一段、挪远了就作废）
   private var pendingShow: Task<Void, Never>?
+  /// 指针从哪一点开始停的（挪出 stillness 就换成新的一点、重新计时）
+  private var restingAt: CGPoint?
+  /// 在菜单栏里按过鼠标（去点菜单、点图标）：指针离开菜单栏之前都不出来
+  private var clickedMenuBar = false
   /// 刚挂上去：先亮着不收（看得见它落在哪）
   private var holdUntil: ContinuousClock.Instant?
   /// 出来之后看鼠标在哪的定时器（收着时不跑）
@@ -871,8 +885,7 @@ import SwiftUI
 
   /// falls：从菜单栏后面掉下来（平常）；接住一张时绳子正收着就直接摆出来（那张已经在位置上了）
   private func present(on screen: NSScreen, falls: Bool = true) {
-    pendingShow?.cancel()
-    pendingShow = nil
+    cancelPending()
     guard started, !model.isEmpty || awaitingCard || !incoming.isEmpty, !isSuppressed() else {
       return
     }
@@ -919,8 +932,7 @@ import SwiftUI
     // 收起前先还键盘；停着的那张也清掉（收着时指针离开收不到，再出来停回同一张要能再接键盘）
     model.hovered = nil
     panel?.releaseKeyboard()
-    pendingShow?.cancel()
-    pendingShow = nil
+    cancelPending()
     holdUntil = nil
     awaitingCard = false
     stopWatching()
@@ -1132,15 +1144,18 @@ import SwiftUI
     watchMouse()
   }
 
-  /// 只看位置、不吞事件；鼠标移动不要辅助功能授权（同刘海岛、程序坞预览）
+  /// 只看位置、不吞事件；鼠标移动和按下都不要辅助功能授权（同刘海岛、程序坞预览）
   private func watchMouse() {
     guard monitors.isEmpty else { return }
-    let local = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { [weak self] event in
-      MainActor.assumeIsolated { self?.moved() }
+    let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown, .rightMouseDown]
+    let local = NSEvent.addLocalMonitorForEvents(matching: events) { [weak self] event in
+      let moved = event.type == .mouseMoved
+      MainActor.assumeIsolated { moved ? self?.moved() : self?.pressed() }
       return event
     }
-    let global = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in
-      MainActor.assumeIsolated { self?.moved() }
+    let global = NSEvent.addGlobalMonitorForEvents(matching: events) { [weak self] event in
+      let moved = event.type == .mouseMoved
+      MainActor.assumeIsolated { moved ? self?.moved() : self?.pressed() }
     }
     monitors = [local, global].compactMap { $0 }
   }
@@ -1148,33 +1163,62 @@ import SwiftUI
   private func unwatchMouse() {
     monitors.forEach(NSEvent.removeMonitor)
     monitors = []
-    pendingShow?.cancel()
-    pendingShow = nil
+    cancelPending()
+    clickedMenuBar = false
     if shown != nil, incoming.isEmpty, !awaitingCard { hide(animated: false) }
   }
 
-  /// 收着时：鼠标停到菜单栏那一条上 0.3 秒就掉下来（出来之后交给定时器）
+  private func cancelPending() {
+    pendingShow?.cancel()
+    pendingShow = nil
+    restingAt = nil
+  }
+
+  /// 收着时：指针在那一段上停住 revealDelay 就掉下来（出来之后交给定时器）。挪出 stillness 重新计时；
+  /// 在菜单栏里按过鼠标，指针离开菜单栏之前不算
   private func moved() {
-    guard shown == nil, !isSuppressed() else { return }
-    guard let screen = screenForMouse(), wantsShow(on: screen) else {
-      pendingShow?.cancel()
-      pendingShow = nil
-      return
-    }
-    guard pendingShow == nil else { return }
+    let mouse = NSEvent.mouseLocation
+    if clickedMenuBar, !onMenuBar(mouse) { clickedMenuBar = false }
+    guard shown == nil, !isSuppressed(), !clickedMenuBar, let screen = screenForMouse(),
+      wantsShow(on: screen)
+    else { return cancelPending() }
+    if let restingAt, ClotheslineLayout.isResting(at: mouse, since: restingAt) { return }
+    pendingShow?.cancel()
+    restingAt = mouse
+    let delay = revealDelay()
     pendingShow = Task { [weak self] in
-      try? await Task.sleep(for: ClotheslineLayout.showDelay)
+      try? await Task.sleep(for: delay)
       guard !Task.isCancelled, let self else { return }
+      let anchor = self.restingAt
       self.pendingShow = nil
-      // 这 0.3 秒里可能挪到别的屏上去了：现取
-      guard let screen = self.screenForMouse(), self.wantsShow(on: screen) else { return }
+      self.restingAt = nil
+      // 这段时间里可能挪到别的屏上去了：现取；菜单开着（点开之后挪回菜单栏上、用键盘打开的）不出
+      guard let anchor, ClotheslineLayout.isResting(at: NSEvent.mouseLocation, since: anchor),
+        !self.clickedMenuBar, let screen = self.screenForMouse(), self.wantsShow(on: screen),
+        !self.menuIsOpen()
+      else { return }
       self.present(on: screen)
     }
   }
 
+  /// 按下鼠标：落在菜单栏上（去点菜单、点图标）就这一趟不出，绳子出着就收起——它会垫在刚打开的菜单后面、盖住窗口顶部
+  private func pressed() {
+    guard onMenuBar(NSEvent.mouseLocation) else { return }
+    clickedMenuBar = true
+    cancelPending()
+    // 截图刚出图、卡片还在飞的时候不收（它落下来要接住）
+    if shown != nil, incoming.isEmpty, !awaitingCard { hide(animated: true) }
+  }
+
+  /// 指针在不在某块屏的菜单栏那一条上（整条，不看设的是哪一段）
+  private func onMenuBar(_ mouse: CGPoint) -> Bool {
+    NSScreen.screens.contains { NSMouseInRect(mouse, Self.strip(for: $0), false) }
+  }
+
   private func wantsShow(on screen: NSScreen) -> Bool {
     ClotheslineLayout.wantsShow(
-      mouse: NSEvent.mouseLocation, strip: Self.strip(for: screen), notch: notch(screen))
+      mouse: NSEvent.mouseLocation, strip: Self.strip(for: screen), island: island(screen),
+      reveal: reveal())
   }
 
   private func screenForMouse() -> NSScreen? { NSScreen.underMouse }

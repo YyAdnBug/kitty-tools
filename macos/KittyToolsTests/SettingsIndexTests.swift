@@ -108,6 +108,9 @@ struct SettingsIndexTests {
     // 2026-12-13：本地的系统翻译、没网也能用（系统翻译在「翻译服务」的「+」里）
     #expect(hits("系统翻译").first == .translateServices)
     #expect(hits("本地翻译").first == .translateServices)
+    // 2026-12-14：「整条菜单栏都是触发器」，问能不能自定义触发范围
+    #expect(hits("触发范围").contains(.screenshotClotheslineReveal))
+    #expect(hits("晾衣绳 误触").contains(.screenshotClotheslineReveal))
     #expect(hits("离线翻译").first == .translateServices)
     #expect(hits("离线").first == .translateServices)
     #expect(hits("没网").first == .translateServices)
@@ -187,6 +190,10 @@ struct SettingsIndexTests {
     #expect(SettingsItem.screenshotHistoryDays.landing(defaults) == .screenshotHistory)
     #expect(SettingsItem.generalMirror.landing(defaults) == .generalBackup)
     #expect(SettingsItem.generalSyncPeers.landing(defaults) == .generalSync)
+    #expect(SettingsItem.screenshotClotheslineReveal.landing(defaults) == .screenshotPlacement)
+    defaults.set(Prefs.ShotPlacement.clothesline.rawValue, forKey: Prefs.screenshotPlacement)
+    #expect(
+      SettingsItem.screenshotClotheslineReveal.landing(defaults) == .screenshotClotheslineReveal)
     defaults.set(true, forKey: Prefs.shotHistory)
     defaults.set(true, forKey: Prefs.settingsBackupEnabled)
     #expect(SettingsItem.screenshotHistorySize.landing(defaults) == .screenshotHistorySize)

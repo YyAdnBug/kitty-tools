@@ -209,6 +209,11 @@ enum Prefs {
   /// 截完图放哪（2026-10-26 晾衣绳拍板 B1，ShotPlacement 的 rawValue）：corner 右下角的常驻缩略图（默认，
   /// 体检 D18 原来那样）/ clothesline 挂到屏幕顶上的晾衣绳上 / none 都不要（只进历史，飞行卡片落地停 0.9 s 就滑走）
   static let screenshotPlacement = "screenshotPlacement"
+  /// 晾衣绳怎么叫出来（2026-12-14 用户反馈「整条菜单栏都是触发器」，拍板 D1，ClotheslineReveal 的 rawValue）：
+  /// middle 鼠标停在菜单栏正中那一段（默认，新装、升级上来的都是）/ whole 整条菜单栏 / off 不用悬停（只用快捷键、主界面）
+  static let clotheslineReveal = "clotheslineReveal"
+  /// 指针在那一段上停住多久才叫出来（拍板 D2，秒：0.3 / 0.6 / 1，默认 0.3；同刘海岛的「停多久展开」）
+  static let clotheslineRevealDelay = "clotheslineRevealDelay"
   /// 晾衣绳上挂着的、固定的那几张（截图历史的编号字符串，挂上 / 固定的先后；2026-12-11 用户「全部保留」：重新安装、
   /// 更新、重启后照旧挂着，推翻拍板 B3 的「退出即清」）。这台电脑自己的状态、**不注册默认值**（不导出、不同步：
   /// 编号只对这台的截图历史有意义）；关掉截图、「截完图放哪」换成别的时清掉（Clothesline.stop）
@@ -971,6 +976,8 @@ enum Prefs {
       screenshotCursor: false,
       captureHideDesktopIcons: false,
       screenshotPlacement: ShotPlacement.corner.rawValue,
+      clotheslineReveal: ClotheslineReveal.middle.rawValue,
+      clotheslineRevealDelay: 0.3,
       screenshotToolbarAlign: "right",
       screenshotCopyAs: "image",
       screenshotSavesJPEG: false,
@@ -1119,6 +1126,30 @@ enum Prefs {
       defaults.string(forKey: Prefs.screenshotPlacement).flatMap(ShotPlacement.init(rawValue:))
         ?? .corner
     }
+  }
+
+  /// 晾衣绳从菜单栏哪一段叫出来（clotheslineReveal，拍板 D1）
+  enum ClotheslineReveal: String, CaseIterable {
+    case middle, whole, off
+
+    var title: String {
+      switch self {
+      case .middle: String(localized: "停在菜单栏正中")
+      case .whole: String(localized: "停在菜单栏任意处")
+      case .off: String(localized: "不用悬停")
+      }
+    }
+
+    /// 偏好里存的（导入、同步来的不信：认不出来按默认的正中）
+    static func current(_ defaults: UserDefaults = .standard) -> ClotheslineReveal {
+      defaults.string(forKey: Prefs.clotheslineReveal).flatMap(ClotheslineReveal.init(rawValue:))
+        ?? .middle
+    }
+  }
+
+  /// 晾衣绳停多久才叫出来（导入、同步来的不信：夹在 0.1–3 秒里，同刘海岛的「停多久展开」）
+  static func clotheslineRevealDelay(_ defaults: UserDefaults = .standard) -> Duration {
+    .milliseconds(Int(min(max(defaults.double(forKey: clotheslineRevealDelay), 0.1), 3) * 1000))
   }
 
   /// 框选时的放大镜（screenshotLoupe）：格子和下面那张色值卡（色块 + HEX + 坐标 +「C」）分开开关。色值不显示时 C 不取色

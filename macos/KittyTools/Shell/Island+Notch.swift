@@ -320,6 +320,16 @@ extension Island {
     return Self.notchRect(of: screen)
   }
 
+  /// 某块屏上岛占着的那一块（晾衣绳的悬停让给它，2026-12-14）：刘海，加上岛这时真画在这块屏上的样子——挂着活动时
+  /// 两边的耳朵、提示、那一张。停在耳朵上是岛的悬停展开，绳子不该跟着下来
+  func occupiedZone(on screen: NSScreen) -> CGRect? {
+    let notch = notchZone(on: screen)
+    guard let window, window.isVisible, !shapeFrame.isEmpty else { return notch }
+    let shape = shapeOnScreen(window)
+    guard shape.intersects(screen.frame) else { return notch }
+    return notch.map { $0.union(shape) } ?? shape
+  }
+
   /// 指针在不在某块刘海上：只认刘海本身（鼓起那一圈是画出来的样子，不算——离刘海最近的菜单栏项可能就在那一圈里），
   /// 按指针的算法含屏幕最顶那一行、不往上越过顶边（上面摆着的外接屏底边那一条不算）
   static func onNotch(_ point: CGPoint, notches: [CGRect]) -> Bool {

@@ -3,8 +3,8 @@
 // 绳子两端固定在屏幕两边、中间自然下垂（一条静止的二次贝塞尔；动起来的那点起伏在 ClotheslineMotion），**正中间断开一段**给刘海岛让位（拍板 C2）；
 // 卡片一张张从两边往中间挂（第 1 张最左、第 2 张最右、第 3 张挨着第 1 张……），谁都不占中间那一段，
 // 所以岛冒出来也不用挪照片。最多 8 张，屏幕窄时按宽度减（B3）。
-// 什么时候滑下来 / 收起（C1，和程序坞预览一个脾气）：鼠标停在菜单栏那一条上算要看它（刘海那一块不算——
-// 那是刘海岛的），离开面板和那一条满 0.4 秒才收；按鼠标位置算，不用追踪区的进出（面板改尺寸会重建追踪区、
+// 什么时候滑下来 / 收起（C1，和程序坞预览一个脾气；2026-12-14 拍板 D1 D2 收窄）：指针在菜单栏正中那一段（可设成整条 /
+// 不用悬停）上停住才算要看它（岛占着的那一块不算——那是刘海岛的；停多久可设），离开面板和那一条满 0.4 秒才收；按鼠标位置算，不用追踪区的进出（面板改尺寸会重建追踪区、
 // 淡出时进来的事件会丢，mac-dock-preview §5）。
 // nonisolated：绳子的形状在 SwiftUI 的渲染线程上问 path(in:)（mac-native §3），这些几何都不绑主线程。
 
@@ -245,10 +245,36 @@ nonisolated enum ClotheslineLayout {
     return CGRect(x: screen.minX, y: top, width: screen.width, height: max(screen.maxY - top, 1))
   }
 
-  /// 该滑下来吗：鼠标在那一条上，而且不在刘海上——刘海是刘海岛的（点它是叫那一张出来，mac-whisker §5 S2）
-  static func wantsShow(mouse: CGPoint, strip: CGRect, notch: CGRect?) -> Bool {
-    guard NSMouseInRect(mouse, strip, false) else { return false }
-    return !(notch.map { NSMouseInRect(mouse, $0, false) } ?? false)
+  /// 那一条上哪一段算（2026-12-14 拍板 D1）：正中是整条宽度的三分之一——左边是 App 的菜单、右边是菜单栏图标，
+  /// 正中通常空着，去点菜单、点图标不会经过它；整条是原来的样子；不用悬停时哪儿都不算
+  static func zone(strip: CGRect, reveal: Prefs.ClotheslineReveal) -> CGRect? {
+    switch reveal {
+    case .middle:
+      CGRect(
+        x: strip.midX - strip.width / 6, y: strip.minY, width: strip.width / 3, height: strip.height
+      )
+    case .whole: strip
+    case .off: nil
+    }
+  }
+
+  /// 该滑下来吗：鼠标在那一段上，而且不在岛占着的那一块上——刘海、挂着活动时两边的耳朵都是刘海岛的（点刘海是叫那一张
+  /// 出来，停在耳朵上是展开活动，mac-whisker §5 S2；原来只让出刘海，停在耳朵上岛和绳子一起出来）
+  static func wantsShow(
+    mouse: CGPoint, strip: CGRect, island: CGRect?, reveal: Prefs.ClotheslineReveal
+  ) -> Bool {
+    guard let zone = zone(strip: strip, reveal: reveal), NSMouseInRect(mouse, zone, false) else {
+      return false
+    }
+    return !(island.map { NSMouseInRect(mouse, $0, false) } ?? false)
+  }
+
+  /// 指针离停下来的那一点不超过这么远还算停着（点）：「停」是真的停住，挪远了重新计时——原来进到那一条 0.3 秒后
+  /// 还在就出，沿着菜单栏划过去、去点菜单都会叫出来（2026-12-14）
+  static let stillness: CGFloat = 6
+
+  static func isResting(at point: CGPoint, since anchor: CGPoint) -> Bool {
+    hypot(point.x - anchor.x, point.y - anchor.y) <= stillness
   }
 
   /// 还算不算在绳子这儿（滑下来之后按鼠标位置决定收不收）：在面板上（外扩 4 点）、或者还在菜单栏那一条上。
@@ -277,8 +303,6 @@ nonisolated enum ClotheslineLayout {
     }
   }
 
-  /// 停多久才滑下来（C1）
-  static let showDelay: Duration = .milliseconds(300)
   /// 挂上去之后至少亮这么久（看得见它落在哪），之后鼠标不在上面就照常收
   static let pegHold: Duration = .milliseconds(2500)
   /// 飞过来那张的角标在绳子上停多久（弹出来之后）；还没弹（复制 / 存储没完）时绳子最多等多久不收

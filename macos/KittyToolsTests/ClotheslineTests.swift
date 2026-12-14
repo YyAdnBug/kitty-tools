@@ -1,7 +1,8 @@
 // 晾衣绳（第十族，2026-10-26 拍板）的单测：排法（从两边往中间、中间给刘海岛留着、屏幕窄时挂得少、
 // 最多 8 张）、绳子的下垂、卡片宽、菜单栏那一条、该不该滑下来 / 收起、面板的位置和坐标换算——这些是
 // ClotheslineLayout 里的纯函数；第三轮体检另加：窄屏上卡片按下标配对、物理按时间走、挂之前等历史记好、
-// 只让截图遮罩挡住、历史里删掉的跟着取下（Clothesline 本身，不建面板）。不碰偏好。
+// 只让截图遮罩挡住、历史里删掉的跟着取下（Clothesline 本身，不建面板）；2026-12-14 加热区只在正中、要停住、岛的耳朵归岛。
+// 不碰用户的偏好（读偏好的那一条用临时域）。
 
 import AppKit
 import Carbon.HIToolbox
@@ -259,18 +260,62 @@ struct ClotheslineTests {
     #expect(hidden == CGRect(x: 0, y: 958, width: 1512, height: 24))
   }
 
-  /// 停在菜单栏那一条上才滑下来；刘海那一块不算（那是刘海岛的）
-  @Test func showsOnTheMenuBarButNotOnTheNotch() {
+  /// 停在菜单栏那一段上才滑下来（2026-12-14 拍板 D1）：默认只认正中三分之一，左边的菜单、右边的图标不算；
+  /// 岛占着的那一块（刘海、挂着活动时的耳朵）不算；不用悬停时哪儿都不算
+  @Test func showsOnTheMiddleOfTheMenuBarButNotOnTheIsland() {
     let strip = CGRect(x: 0, y: 944, width: 1512, height: 38)
-    let notch = CGRect(x: 656, y: 944, width: 200, height: 38)
+    let island = CGRect(x: 600, y: 944, width: 312, height: 38)  // 刘海加两只耳朵
+    func shows(
+      _ x: CGFloat, _ y: CGFloat = 960, reveal: Prefs.ClotheslineReveal = .middle,
+      bare: Bool = false
+    )
+      -> Bool
+    {
+      ClotheslineLayout.wantsShow(
+        mouse: CGPoint(x: x, y: y), strip: strip, island: bare ? nil : island, reveal: reveal)
+    }
     #expect(
-      ClotheslineLayout.wantsShow(mouse: CGPoint(x: 100, y: 960), strip: strip, notch: notch))
+      ClotheslineLayout.zone(strip: strip, reveal: .middle)
+        == CGRect(x: 504, y: 944, width: 504, height: 38))
+    #expect(shows(550) && shows(950))
+    // 左边的菜单、右边的图标那儿不出；耳朵、刘海上不出；菜单栏下面不出
+    #expect(!shows(100) && !shows(1400))
+    #expect(!shows(620) && !shows(756) && !shows(900))
+    #expect(!shows(550, 900))
+    // 没有刘海、也没有活动的屏：正中整段都算
+    #expect(shows(756, bare: true))
+    // 整条：两头也出，岛上照旧不出
     #expect(
-      !ClotheslineLayout.wantsShow(mouse: CGPoint(x: 756, y: 960), strip: strip, notch: notch))
-    #expect(
-      !ClotheslineLayout.wantsShow(mouse: CGPoint(x: 100, y: 900), strip: strip, notch: notch))
-    // 没有刘海的屏：整条都算
-    #expect(ClotheslineLayout.wantsShow(mouse: CGPoint(x: 756, y: 960), strip: strip, notch: nil))
+      shows(100, reveal: .whole) && shows(1400, reveal: .whole) && !shows(756, reveal: .whole))
+    // 不用悬停
+    #expect(!shows(550, reveal: .off) && !shows(100, reveal: .off))
+    #expect(ClotheslineLayout.zone(strip: strip, reveal: .off) == nil)
+  }
+
+  /// 「停」是真的停住：离开始停的那一点 6 点以内算停着，挪远了重新计时（原来进来 0.3 秒还在就出，划过菜单栏也出）
+  @Test func restingMeansStayingPut() {
+    let anchor = CGPoint(x: 700, y: 970)
+    #expect(ClotheslineLayout.isResting(at: anchor, since: anchor))
+    #expect(ClotheslineLayout.isResting(at: CGPoint(x: 704, y: 974), since: anchor))
+    #expect(!ClotheslineLayout.isResting(at: CGPoint(x: 707, y: 970), since: anchor))
+  }
+
+  /// 两个偏好是导入、同步来的，不信：认不出来的按正中、0.3 秒；停多久夹在 0.1–3 秒里
+  @Test func revealPrefsFallBack() throws {
+    let suite = "kitty-test-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    #expect(Prefs.defaults[Prefs.clotheslineReveal] as? String == "middle")
+    #expect(Prefs.defaults[Prefs.clotheslineRevealDelay] as? Double == 0.3)
+    #expect(Prefs.ClotheslineReveal.current(defaults) == .middle)
+    defaults.set("sideways", forKey: Prefs.clotheslineReveal)
+    defaults.set(60.0, forKey: Prefs.clotheslineRevealDelay)
+    #expect(Prefs.ClotheslineReveal.current(defaults) == .middle)
+    #expect(Prefs.clotheslineRevealDelay(defaults) == .seconds(3))
+    defaults.set("off", forKey: Prefs.clotheslineReveal)
+    defaults.set(0.6, forKey: Prefs.clotheslineRevealDelay)
+    #expect(Prefs.ClotheslineReveal.current(defaults) == .off)
+    #expect(Prefs.clotheslineRevealDelay(defaults) == .milliseconds(600))
   }
 
   /// 收不收：在面板上、还在菜单栏那一条上都算在这儿；离开满 0.4 秒才收

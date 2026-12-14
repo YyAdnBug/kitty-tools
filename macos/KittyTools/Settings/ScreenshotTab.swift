@@ -1,10 +1,10 @@
 // 设置 › 截图（2026-11-18 设置改版 S4）：外面是常用的——⌘S 快速保存的位置（访达里的名字，选过的能恢复默认，体检 A28；录屏、
 // 录音也存这里，「录制」页的「保存到」是同一行 SaveDirectoryRow）、截图拷贝为图像还是 PNG 文件（2026-11-06）、截完图放哪（第一组、
-// 页头预览底下，2026-12-10）、
+// 页头预览底下，2026-12-10；选了晾衣绳时下面一行「叫出晾衣绳」，2026-12-14）、
 // 快门声（可试听）；「截图历史 ›」推进子页（开关、保留多久、最多占用、打开历史、现在清空；改短保留期 / 改小占用会删掉东西时
 // 先问，第四轮体检 E24，改了当场清一次）；按键两行（N11：速查表、「截图里的快捷键…」跳快捷键页）。
 // 「高级…」：存成 JPG、Retina 屏按 1 倍大小存（产品体检 C6，存出去的文件）、带上鼠标指针、隐藏桌面图标（第四轮体检 X8 X9）、窗口截图带阴影、延时截图倒数几秒（第五轮体检 N1 N2）、
-// 框选时的提示和放大镜（2026-11-17）、工具栏靠哪边（录屏的录制条同一个设置）、保持屏幕原色、悬停时识别（窗口里的元素 /
+// 叫出晾衣绳前停多久（2026-12-14）、框选时的提示和放大镜（2026-11-17）、工具栏靠哪边（录屏的录制条同一个设置）、保持屏幕原色、悬停时识别（窗口里的元素 /
 // 连网页里的也认，两个开关合成一个选单，S6；要辅助功能授权：没授权时下面出授权那一行）、钉图上的字可选、识字后接换行
 // （旁边实时对照效果，体检 A32）、空闲时释放识字模型。录屏、录音的设置在「录制」页（RecordTab）。
 // 页头画在自己的 NavigationStack 里，推进子页时一起换掉。
@@ -40,6 +40,8 @@ struct ScreenshotTab: View {
   @AppStorage(Prefs.screenshotCornerRadius) private var cornerRadius = Prefs
     .screenshotCornerRadiusDefault
   @AppStorage(Prefs.screenshotDelay) private var delay = 5
+  @AppStorage(Prefs.clotheslineReveal) private var reveal = Prefs.ClotheslineReveal.middle.rawValue
+  @AppStorage(Prefs.clotheslineRevealDelay) private var revealDelay = 0.3
   /// 认元素要辅助功能授权（拍板 D2：没授权只在这里说，不弹框）；从系统设置授权回来、设置窗重新当 key 时刷新
   @State private var trusted = Permissions.isAccessibilityTrusted
   /// 「截图拷贝为」「框选时保持屏幕原色」那两行的「新」（0.7.3，WhatsNew）
@@ -109,7 +111,7 @@ struct ScreenshotTab: View {
         Group {
           ThumbnailRow(
             title: "截完图放哪", caption: Self.placementSubtitle(placement),
-            info: "角落的缩略图可以拖出、钉图、存储。晾衣绳：鼠标停到菜单栏那一条上它就滑下来，单击拷贝、双击改标注、拖出去发一份，点右上角的叉取下；取下不删历史。",
+            info: "角落的缩略图可以拖出、钉图、存储。晾衣绳：鼠标停到菜单栏正中它就滑下来，单击拷贝、双击改标注、拖出去发一份，点右上角的叉取下；取下不删历史。",
             options: Prefs.ShotPlacement.allCases, name: \.title,
             selection: Binding(
               get: { Prefs.ShotPlacement(rawValue: placement) ?? .corner },
@@ -132,6 +134,21 @@ struct ScreenshotTab: View {
                 .pointerStyle(.link)
                 .font(.system(size: 11))
             }
+          }
+          // 怎么叫出晾衣绳（2026-12-14 拍板 D1：用户嫌整条菜单栏都是触发器）：只在选了晾衣绳时露出来，搜到时落到上一行
+          if placement == Prefs.ShotPlacement.clothesline.rawValue {
+            SettingRow(
+              title: "叫出晾衣绳", subtitle: Self.revealSubtitle(reveal),
+              info:
+                "指针在那一段上停住一会儿，绳子就从菜单栏后面滑下来；停多久在「高级…」里改。在菜单栏里点了菜单或图标、菜单开着时不出来，刘海和两边的活动归刘海岛。也能在快捷键页设一个快捷键，或者从主界面叫出来。"
+            ) {
+              Picker("叫出晾衣绳", selection: $reveal) {
+                ForEach(Prefs.ClotheslineReveal.allCases, id: \.self) {
+                  Text($0.title).tag($0.rawValue)
+                }
+              }
+            }
+            .settingsAnchor(.screenshotClotheslineReveal)
           }
         }
         .gated(by: .screenshot)
@@ -258,6 +275,15 @@ struct ScreenshotTab: View {
     }
   }
 
+  /// 「叫出晾衣绳」的副标题：跟着选的那一项（同 placementSubtitle）
+  static func revealSubtitle(_ reveal: String) -> LocalizedStringResource {
+    switch Prefs.ClotheslineReveal(rawValue: reveal) ?? .middle {
+    case .middle: return "菜单栏正中那一段，左边的菜单、右边的图标都不算"
+    case .whole: return "菜单栏上哪儿都行，刘海除外"
+    case .off: return "只用快捷键或主界面叫出来"
+    }
+  }
+
   /// 「截图历史 ›」行尾：开着「30 天 · 2 GB」（一直留着、不限照写），关着「关」
   static func historyValue(keeps: Bool, days: Int, megabytes: Int) -> LocalizedStringResource {
     keeps ? "\(daysTitle(days)) · \(megabytesTitle(megabytes))" : "关"
@@ -370,6 +396,22 @@ struct ScreenshotTab: View {
         }
       }
       .settingsAnchor(.screenshotDelay)
+      // 晾衣绳停多久才滑下来（2026-12-14 拍板 D2）：一年改一次，放这里；外面那行选了「不用悬停」或没用晾衣绳时变灰
+      SettingRow(
+        title: "叫出晾衣绳前停多久", subtitle: "指针在菜单栏上停住这么久，晾衣绳才滑下来",
+        info: "挪动了就重新计时，所以划过菜单栏不会叫出来。"
+      ) {
+        Picker("叫出晾衣绳前停多久", selection: $revealDelay) {
+          Text("0.3 秒").tag(0.3)
+          Text("0.6 秒").tag(0.6)
+          Text("1 秒").tag(1.0)
+        }
+      }
+      .disabled(
+        placement != Prefs.ShotPlacement.clothesline.rawValue
+          || reveal == Prefs.ClotheslineReveal.off.rawValue
+      )
+      .settingsAnchor(.screenshotClotheslineDelay)
     }
     .gated(by: .screenshot)
     Section {
