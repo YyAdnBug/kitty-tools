@@ -1,6 +1,6 @@
 # AGENTS.md
 
-`main` 分支只放介绍：`README.md`（英文版 `README.en.md`）、`docs/images/` 里的截图，以及官网（`docs/`，2026-11-03 起；英文页在 `docs/en/`）。**不在这里写 App 的代码**（2026-10-30 起）：
+`main` 分支只放介绍：`README.md`（英文版 `README.en.md`）、`docs/images/` 里的截图，以及官网（`docs/`，2026-11-03 起；英文页在 `docs/en/`）。Homebrew Cask 不放这里，在单独的仓库 github.com/YyAdnBug/homebrew-kitty-tools（2026-12-14 收 PR #95 / #96：tap 是整仓克隆，放这里会连开发分支和全部 tag 一起拉下来），每版由 macos 分支的 `macos/publish-homebrew.sh` 更新；README 和下载页里写的安装命令是 `brew install --cask yyadnbug/kitty-tools/kitty-tools`。**不在这里写 App 的代码**（2026-10-30 起）：
 
 - macOS 版：`macos` 分支，指引在那边的 `AGENTS.md`（Claude Code 经 `CLAUDE.md` 导入）。
 - Windows 版：`windows` 分支，指引在 `windows/AGENTS.md`。

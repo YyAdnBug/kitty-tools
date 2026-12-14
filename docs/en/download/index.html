@@ -97,6 +97,11 @@
           <h3>Drag Kitty Tools into Applications</h3>
           <p>Open the DMG you downloaded and drag Kitty Tools on the left onto the Applications folder on the right.</p>
           <p class="small muted">If an older app with the same name is installed, delete the old Kitty Tools from Applications first, or let Finder replace it.</p>
+          <details class="alt">
+            <summary>Another way: use Homebrew</summary>
+            <p>Run this in Terminal; it works on Apple silicon and Intel (if you already installed it by hand, add <code>--adopt</code>). Then continue with step 2:</p>
+            <div class="cmd"><code id="brew-cmd">brew install --cask yyadnbug/kitty-tools/kitty-tools</code><button type="button" class="copy" data-copy="brew-cmd">Copy</button></div>
+          </details>
         </div>
         <figure class="mac-window" aria-label="The DMG window: Kitty Tools on the left, the Applications folder on the right, and an arrow between them">
           <div class="mac-bar" aria-hidden="true"><i></i><i></i><i></i><span>Kitty Tools</span></div>
@@ -161,7 +166,7 @@
   <div class="wrap two-col">
     <div class="prose">
       <h2 id="update">Updating</h2>
-      <p>When a new version is out, the menu bar shows “Update to x.y.z…”; you can also click “Update and Relaunch” in Settings › About. It updates in one click, with no need to allow it again. To update by hand, download the new DMG and install it over the old one.</p>
+      <p>When a new version is out, the menu bar shows “Update to x.y.z…”; you can also click “Update and Relaunch” in Settings › About. It updates in one click, with no need to allow it again. To update by hand, download the new DMG and install it over the old one; if you installed it with Homebrew, you can also run <code>brew upgrade --cask kitty-tools</code>.</p>
       <p>See what changed in each version in the <a href="../changelog/">Release Notes</a>.</p>
     </div>
     <div class="prose">

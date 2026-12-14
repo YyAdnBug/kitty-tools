@@ -330,11 +330,10 @@ macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序�
 **用 Homebrew 安装**（Apple 芯片和 Intel 均可）：
 
 ```bash
-brew tap yyadnbug/kitty-tools https://github.com/YyAdnBug/kitty-tools.git
 brew install --cask yyadnbug/kitty-tools/kitty-tools
 ```
 
-安装后从下面第 3 步开始。Homebrew 安装的版本也没有公证。之后可以在 App 内更新，或运行 `brew upgrade --cask --greedy kitty-tools`。
+安装后从下面第 3 步开始。Homebrew 安装的版本也没有公证。之后可以在 App 内更新，或运行 `brew upgrade --cask kitty-tools`。已经手动装过的，加 `--adopt` 交给 Homebrew 管，不用重装。Cask 在单独的仓库 [homebrew-kitty-tools](https://github.com/YyAdnBug/homebrew-kitty-tools)。
 
 **手动安装**：
 

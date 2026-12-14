@@ -329,11 +329,10 @@ While another app is taking a password (macOS has Secure Input on), shortcuts th
 **Install with Homebrew** (Apple silicon or Intel):
 
 ```bash
-brew tap yyadnbug/kitty-tools https://github.com/YyAdnBug/kitty-tools.git
 brew install --cask yyadnbug/kitty-tools/kitty-tools
 ```
 
-Continue with step 3 below. The Homebrew version is also not notarized. To update, use the app or run `brew upgrade --cask --greedy kitty-tools`.
+Continue with step 3 below. The Homebrew version is also not notarized. To update, use the app or run `brew upgrade --cask kitty-tools`. Already installed it by hand? Add `--adopt` to let Homebrew manage it without reinstalling. The Cask lives in its own repository, [homebrew-kitty-tools](https://github.com/YyAdnBug/homebrew-kitty-tools).
 
 **Install manually**:
 
