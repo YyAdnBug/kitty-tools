@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# 正式版发完后，按 GitHub 上两份 DMG 的摘要更新 main 分支的 Homebrew Cask。
+# 正式版发完后，按 GitHub 上两份 DMG 的摘要更新 tap 仓库 YyAdnBug/homebrew-kitty-tools 的 Homebrew Cask。
 # macos/publish-homebrew.sh macos-v0.10.7 [--publish]；默认只预览，不切分支。
 set -euo pipefail
 
 repo=YyAdnBug/kitty-tools
+tap=YyAdnBug/homebrew-kitty-tools
 path=Casks/kitty-tools.rb
 tag=${1:-}
 if [[ ! $tag =~ ^macos-v[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
@@ -30,7 +31,7 @@ arm=$(digest arm64)
 intel=$(digest x86_64)
 
 # 只替换版本和两个摘要；格式变了就停，不能把维护者改过的其他内容盖掉。
-file=$(gh api "repos/$repo/contents/$path?ref=main")
+file=$(gh api "repos/$tap/contents/$path?ref=main")
 sha=$(jq -er '.sha | select(length > 0)' <<<"$file")
 old=$(jq -er '.content | gsub("\n"; "") | @base64d' <<<"$file")
 new=$(jq -nr --arg old "$old" --arg version "$version" --arg arm "$arm" --arg intel "$intel" '
@@ -61,4 +62,4 @@ diff -u <(printf '%s\n' "$old") <(printf '%s\n' "$new") || [[ $? == 1 ]]
 jq -n --arg sha "$sha" --arg content "$new" --arg version "$version" '
   {branch: "main", sha: $sha, content: (($content + "\n") | @base64),
    message: ("build: 更新 Homebrew Cask 到 " + $version)}
-' | gh api --method PUT "repos/$repo/contents/$path" --input - --jq .commit.html_url
+' | gh api --method PUT "repos/$tap/contents/$path" --input - --jq .commit.html_url
