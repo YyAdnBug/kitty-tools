@@ -14,7 +14,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/macOS-15%2B-000?logo=apple" alt="macOS 15+">
-  <img src="https://img.shields.io/badge/Windows-11%2022H2%2B-0078D4" alt="Windows 11 22H2+">
+  <img src="https://img.shields.io/badge/Windows-10%202004%2B-0078D4" alt="Windows 10 2004+">
   <img src="https://img.shields.io/badge/Apple%20%E8%8A%AF%E7%89%87%20%2F%20Intel-arm64%20%2F%20x86__64-555" alt="Apple 芯片 / Intel">
   <img src="https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white" alt="Swift 6.2">
   <img src="https://img.shields.io/badge/%E7%AC%AC%E4%B8%89%E6%96%B9%E4%BE%9D%E8%B5%96-0-E8577A" alt="零第三方依赖">
@@ -35,7 +35,7 @@
 
 macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序坞：点菜单栏图标打开主界面，全部功能一格一格摆着（格子能藏、能排，启动器命令也能放上去；直接打字就转到启动器里搜），也都能用全局快捷键或启动器呼出。弹出时不抢前台 App 的焦点，选好内容能直接粘贴回原来的 App。功能只有剪贴板、片段、启动器、翻译、截图、录制六样（新装都开着），便签、提醒、转文字、状态屏、启动台、程序坞预览、访达右键、刘海岛、菜单栏收纳、保持唤醒、睡眠关蓝牙、平滑滚动、App 快捷键、键位映射和触控板手势做成了插件，要用时在 设置 › 插件 里添加，不添加就不出现、不运行；第一次打开时的引导里先挑一遍。界面有简体中文和 English，默认跟系统语言。识字、语种检测和敏感内容识别都在本机完成，密钥存在系统钥匙串里。提示从屏幕顶部的刘海冒出来（别的程序、脚本也能推提示上来），设置和数据每天自动备份、能在几台 Mac 之间同步（同步盘里的文件夹或 WebDAV 服务器）。支持浅色 / 深色外观，强调色可以自选；macOS 26 起 App 图标是分层图标，跟着系统的图标风格（深色、着色、透明）变。新版本在 App 内一键更新，打不开 GitHub 时自动改走国内镜像。
 
-> 个人项目，持续更新中。macOS 版支持 macOS 15 及以上，Apple 芯片和 Intel 芯片各有一个安装包（Intel 版 0.10.0 起）；Windows 版支持 Windows 11 22H2 及以上（x64 / ARM64）。
+> 个人项目，持续更新中。macOS 版支持 macOS 15 及以上，Apple 芯片和 Intel 芯片各有一个安装包（Intel 版 0.10.0 起）；Windows 版支持 Windows 10（2004 起）和 Windows 11（x64 / ARM64）。
 
 ## 分支
 
@@ -46,11 +46,11 @@ macOS 版用 Swift 6 + SwiftUI / AppKit 写成，常驻菜单栏、不占程序�
 | [`macos`](https://github.com/YyAdnBug/kitty-tools/tree/macos) | macOS 版（Swift 6 + SwiftUI / AppKit），零第三方依赖 | tag `macos-v*`，最新一版标 latest |
 | [`windows`](https://github.com/YyAdnBug/kitty-tools/tree/windows) | Windows 版（C# + .NET + WinUI 3，Native AOT），只用微软的包 | tag `windows-v*`，不标 latest |
 
-两个版本的功能、样子和默认值尽量对齐；剪贴板片段、生词本、网页搜索、翻译服务、便签、提醒能在 Mac 和 Windows 之间同步。
+两个版本的功能、样子和默认值尽量对齐；剪贴板片段和收藏、生词本、网页搜索、翻译服务、状态屏的状态、便签、提醒能在 Mac 和 Windows 之间同步。
 
 ## Windows 版
 
-常驻托盘，全局快捷键呼出，界面跟着 Windows 11 的样子走（亚克力、Segoe 字体），功能和 mac 版对齐：剪贴板历史（片段和关键词展开、收藏夹、多选粘贴、拖出去）、翻译（八个服务、30 种语言、流式、划词 / 输入 / 复制即译、讲解外文句子、历史与生词本）、启动器（应用、设置页、系统命令、计算、文件搜索（装了 Everything 时用它搜）、列出文件夹、浏览器书签、kill / port）、截图（标注、识字、钉图、截图翻译、长截图、延时截图、截图历史）、录屏与录音（能暂停）、便签、提醒、状态屏，以及保持唤醒插件；默认快捷键和 mac 版一样，截图能悬停认出窗口里的按钮、侧栏这类元素，同步能连 WebDAV 服务器，导出的设置能和 macOS 版互相导入。
+常驻托盘，全局快捷键呼出，界面跟着 Windows 11 的样子走（亚克力、Segoe 字体），有简体中文和英文界面（设置 › 通用 › 语言），功能和 mac 版对齐：剪贴板历史（收藏夹、多选粘贴、拖出去）和片段（关键词展开，关掉剪贴板也照样能用）、翻译（多家服务一起出结果，含免费的哔哩哔哩 Index；30 种语言、流式、划词 / 输入 / 复制即译、讲解外文句子、历史与生词本）、启动器（应用、设置页、系统命令、计算、文件搜索（装了 Everything 时用它搜）、列出文件夹、浏览器书签、kill / port，一句话建每天、每周的提醒）、截图（标注、识字、钉图、截图翻译、长截图、延时截图、截图历史，截完挂到屏幕顶上的晾衣绳，一个选区能跨两块屏）、录屏与录音（能暂停）、便签、提醒、状态屏（含只拦键盘的「不遮屏」样式），插件有保持唤醒、平滑滚动、睡眠关蓝牙、App 快捷键和资源管理器右键。提示能放到屏幕顶部的黑色胶囊里，录屏录音的计时、一小时内的提醒倒数和正在播放也挂在上面；主界面的格子能隐藏、排序，启动器命令也能放上去。默认快捷键和 mac 版一样，截图能悬停认出窗口里的按钮、侧栏这类元素，同步能连 WebDAV 服务器，导出的设置能和 macOS 版互相导入；打不开 GitHub 时从 GitCode 检查和下载更新，关于页打开「抢先体验」能先收到测试版本。
 
 从 [Releases](https://github.com/YyAdnBug/kitty-tools/releases) 里找 `windows-v` 开头的版本，下载 `KittyTools-x.y.z-windows-x64-setup.exe`（ARM 电脑下载 arm64 那个）双击安装，以后在程序里自动更新。打不开 GitHub 的话，到 [GitCode 镜像](https://gitcode.com/yyandbug/kitty-tools/releases) 下载同样的文件。代码、规矩和计划在 [`windows`](https://github.com/YyAdnBug/kitty-tools/tree/windows/windows) 分支的 `windows/` 下，入口是 `windows/AGENTS.md`。
 
