@@ -63,7 +63,7 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
 ## 3. 窗口
 - `LaunchpadPanel` 固定 `darkAqua`（浅色系统下搜索框也是白字，F16）；先摆面板再出岛（F14）。它是「浮层只有 OverlayPanel 一种」的新例外（mac-overlay-panel §1）：无边框、`.nonactivatingPanel`、
   `canBecomeKey`、`canBecomeMain = false`、`hidesOnDeactivate = false`、`animationBehavior = .none`、`isReleasedWhenClosed = false`。
-  层级 `.statusBar`（高过菜单栏和程序坞，低于截图遮罩 `popUpMenu + 1`），`[.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]`，
+  层级 `.statusBar`（高过菜单栏和程序坞，低于截图遮罩 `popUpMenu + 1`；#93 起从程序坞那个独立图标打开时例外：降到程序坞下一层、网格按 `visibleFrame` 排，菜单栏和程序坞露在上面，再点同一个图标收起），`[.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]`，
   `constrainFrameRect` 原样返回（别被挪到菜单栏下面）。
 - 每屏一块：**每次打开在鼠标所在的那块屏新建、收起后放掉**（`Launchpad` 自己拿着，不是 `TransientPanel`——它认的是
   `OverlayPanel`）。换屏 / 拔屏通知到了就收起，下次按新的鼠标所在屏重开。

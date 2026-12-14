@@ -113,12 +113,15 @@ import AppKit
   /// 一个鼠标事件里用得着的值（事件本身不出监听的闭包）
   private struct Input {
     let type: NSEvent.EventType
+    let synthetic: Bool
     let command: Bool
     let deltaY: CGFloat
     let natural: Bool
     let time: TimeInterval
 
     nonisolated init(_ event: NSEvent) {
+      synthetic =
+        event.cgEvent?.getIntegerValueField(.eventSourceUserData) == MenuBarItems.eventMark
       type = event.type
       command = event.modifierFlags.contains(.command)
       // 普通鼠标滚轮按「行」报，一行约 16 点（同长截图 ScrollCapture）
@@ -131,6 +134,7 @@ import AppKit
   }
 
   private func handle(_ input: Input) {
+    guard !input.synthetic else { return }
     let point = Self.pointer()
     let strip = currentStrips().first { $0.contains(point) }
     switch input.type {

@@ -29,7 +29,7 @@ import Foundation
   static let localKeys = Set([
     Prefs.launchpadColumns, Prefs.launchpadRows, Prefs.launchpadPinchGesture,
     Prefs.launchpadPinchSense, Prefs.launchpadCorner, Prefs.launchpadHiddenApps,
-    Prefs.launchpadFrequentRow,
+    Prefs.launchpadFrequentRow, Prefs.launchpadSmoothPaging,
     Prefs.screenRecordMicrophone, Prefs.audioRecordSource, Prefs.screenRecordShowsKeys,
     Prefs.notesDeckDisplay,
     // 刘海岛显示在哪块屏跟着这台 Mac 接的显示器（2026-12-08 拍板 A3）

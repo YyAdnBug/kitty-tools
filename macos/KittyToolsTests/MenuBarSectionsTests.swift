@@ -1,6 +1,7 @@
 // 菜单栏收纳（插件，2026-12-09）的纯函数：三段名单的存取（导入的文件是不可信输入）、新出现的 App 归哪段、这一刻放行哪些、
 // 小箭头点一下到哪一步、别的收纳工具和「应用程序」文件夹的判断。执行层（白名单、小箭头、辅助功能）不测：会真的改菜单栏。
 
+import AppKit
 import CoreGraphics
 import Foundation
 import Testing
@@ -9,6 +10,27 @@ import Testing
 
 struct MenuBarSectionsTests {
   private let own = "com.yy.kitty-tools.native"
+
+  /// #97 借位前后要能按编号读到屏外窗口。只用自己的无边框面板，不碰系统菜单栏。
+  @Test @MainActor func readsOffscreenWindowByID() async throws {
+    let panel = NSPanel(
+      contentRect: NSRect(x: -40_000, y: -40_000, width: 100, height: 100),
+      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    panel.animationBehavior = .none
+    panel.ignoresMouseEvents = true
+    panel.alphaValue = 0.01
+    panel.orderFrontRegardless()
+    defer { panel.orderOut(nil) }
+    let id = try #require(CGWindowID(exactly: panel.windowNumber))
+    for _ in 0..<20 {
+      if MenuBarMover.frame(of: id)?.size == panel.frame.size { break }
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    let frame = try #require(MenuBarMover.frame(of: id))
+    #expect(frame.minX == panel.frame.minX)
+    #expect(frame.size == panel.frame.size)
+    #expect(MenuBarMover.frame(of: kCGNullWindowID) == nil)
+  }
 
   @Test func roundTripsAndDropsJunk() {
     let map: [String: MenuBarSections.Section] = [
@@ -227,10 +249,20 @@ struct MenuBarSectionsTests {
       ("d#0", "d", .alwaysHidden),
     ]
     let groups = MenuBarSections.panelGroups(items, groups: ["c": "Work", "d": "Dev"])
-    // 自己起的按名字排（跟着界面语言：中文界面里汉字排在字母前，这里只拿字母比）
-    #expect(groups.map(\.name) == ["Dev", "Work", nil, nil])
-    #expect(groups.map(\.items) == [["d#0"], ["c#0", "c#1"], ["a#0"], ["b#0"]])
-    #expect(groups.map(\.section) == [.hidden, .hidden, .hidden, .alwaysHidden])
+    #expect(groups.map(\.name) == ["Work", nil])
+    #expect(groups.map(\.items) == [["c#0", "c#1"], ["a#0"]])
+    let separate = MenuBarSections.panelGroups(
+      items, groups: ["c": "Work", "d": "Dev"], scope: .alwaysHidden)
+    #expect(separate.map(\.name) == ["Dev", nil])
+    #expect(separate.map(\.items) == [["d#0"], ["b#0"]])
+    #expect(separate.allSatisfy { $0.section == .alwaysHidden })
+    #expect(!MenuBarSections.Scope.normal.includes(.alwaysHidden, notched: true))
+    #expect(MenuBarSections.Scope.normal.includes(.shown, notched: true))
+    #expect(!MenuBarSections.Scope.launcher.includes(.alwaysHidden))
+    let off = MenuBarSections.effective(["b": .alwaysHidden], always: false)
+    #expect(MenuBarSections.Scope.normal.includes(off["b"]))
+    #expect(
+      MenuBarSections.automatic(["a", "b"], in: ["a": .hidden, "b": .alwaysHidden]) == ["a"])
     #expect(MenuBarSections.panelGroups([], groups: [:]).isEmpty)
     #expect(
       MenuBarSections.panelGroups([("a#0", "a", .hidden)], groups: [:]).map(\.section) == [.hidden])
@@ -265,6 +297,7 @@ struct MenuBarSectionsTests {
   /// 面板里的方向键：每组从新的一行开始，↓ 走到下一组的同一列（没那么多就最后一个），← → 跨组接着走
   @MainActor @Test func panelArrowsFollowRows() {
     let model = MenuBarPanelModel()
+    model.compact = false
     func items(_ prefix: String, _ count: Int) -> [MenuBarPanelModel.Item] {
       (0..<count).map {
         .init(id: "\(prefix)\($0)", bundleID: prefix, index: $0, name: prefix, hint: nil)
@@ -286,6 +319,57 @@ struct MenuBarSectionsTests {
     model.selection = "a1"
     model.move(.right)
     #expect(model.selection == "b0")
+  }
+
+  @MainActor @Test func compactRowsDriveNavigationAndScrolling() {
+    let model = MenuBarPanelModel()
+    model.availableWidth = 168
+    model.canSwitch = true
+    let items = (0..<8).map {
+      MenuBarPanelModel.Item(id: "\($0)", bundleID: "a", index: $0, name: "A", hint: nil)
+    }
+    model.groups = [
+      .init(id: "first", title: "", items: Array(items.prefix(2))),
+      .init(id: "second", title: "", items: Array(items.dropFirst(2))),
+    ]
+    #expect(model.strip.rows == [[0, 1, 2], [3, 4, 5], [6, 7]])
+    #expect(model.size == CGSize(width: 168, height: 88))
+    model.selection = "2"
+    model.move(.down)
+    #expect(model.selection == "5")
+    model.move(.down)
+    #expect(model.selection == "7")
+    model.availableWidth = 640
+    #expect(model.size == CGSize(width: 368, height: 48))
+    model.startSearch()
+    #expect(model.size.width == 420)
+    model.cancelSearch()
+    #expect(model.size.width == 368)
+  }
+
+  @MainActor @Test func cachedSearchRespectsScopeAndReclassification() throws {
+    let name = "kitty-tidy-search-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: name))
+    defer { prefs.removePersistentDomain(forName: name) }
+    let tidy = MenuBarTidy(defaults: prefs)
+    func rows(_ scope: MenuBarSections.Scope, _ section: MenuBarSections.Section) -> [LauncherItem]
+    {
+      tidy.matches(
+        "kettu", limit: 5, scope: scope,
+        available: [
+          .init(
+            id: "sh.kettu.app#0", bundle: "sh.kettu.app", index: 0, pid: -1, name: "Kettu",
+            section: section, notched: false, count: 1)
+        ])
+    }
+    #expect(rows(.normal, .hidden).count == 1)
+    #expect(rows(.normal, .alwaysHidden).isEmpty)
+    #expect(rows(.alwaysHidden, .alwaysHidden).count == 1)
+    #expect(rows(.launcher, .alwaysHidden).isEmpty)
+    #expect(rows(.launcher, .shown).count == 1)
+    #expect(rows(.normal, .shown).isEmpty)
+    #expect(MenuBarSections.loanAction(borrowed: "a#0", moving: "a#0") == .reclassify)
+    #expect(MenuBarSections.loanAction(borrowed: "a#0", moving: "a#1") == .restore)
   }
 
   /// 记下来的图标菜单（D9）：标题收拾过；空的、太长的、太深的、重复的不要；最多 150 条
@@ -591,31 +675,19 @@ struct MenuBarSectionsTests {
 
   // MARK: - 面板点开一个图标（2026-12-12）
 
-  @Test func pressFallsBackToAClickOnlyWhenNothingWasLearned() {
-    #expect(MenuBarSections.pressPlan(learned: nil) == [.press, .click])
-    // 按过有用的：这次没看到反应也不补点（一点就切换的图标补一下会切回去）
-    #expect(MenuBarSections.pressPlan(learned: .press) == [.press])
-    #expect(MenuBarSections.pressPlan(learned: .click) == [.click])
-  }
-
-  @Test func learnsWhatOpenedItAndAlwaysAClick() {
-    #expect(MenuBarSections.learned(after: .press, reacted: true) == .press)
-    // 按了没反应：不记，接着真点
-    #expect(MenuBarSections.learned(after: .press, reacted: false) == nil)
-    // 真点了开没开出东西都记「点」：一点就切换的图标以后只点一下
-    #expect(MenuBarSections.learned(after: .click, reacted: true) == .click)
-    #expect(MenuBarSections.learned(after: .click, reacted: false) == .click)
-  }
-
-  @Test func storedMethodsDropJunk() {
-    let raw: [String: Any] = [
-      "com.example.menu": "press", "com.example.toggle": "click", "com.example.odd": "tap",
-      "bad key!": "press", "com.example.number": 1,
-    ]
-    #expect(
-      MenuBarSections.decodePressMethods(raw)
-        == ["com.example.menu": .press, "com.example.toggle": .click])
-    #expect(MenuBarSections.decodePressMethods(nil).isEmpty)
+  @MainActor @Test func activationIsSingleAndIgnoresLearnedPress() throws {
+    let name = "kitty-tidy-click-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: name))
+    defer { prefs.removePersistentDomain(forName: name) }
+    let app = "sh.kettu.app"
+    prefs.set([app: "press"], forKey: "menuBarTidyPressMethods")
+    let tidy = MenuBarTidy(defaults: prefs)
+    #expect(tidy.activation(for: app) == .click)
+    tidy.useAccessibility(true, for: app)
+    #expect(tidy.activation(for: app) == .accessibility)
+    #expect(tidy.activation(for: "other.app") == .click)
+    tidy.useAccessibility(false, for: app)
+    #expect(tidy.activation(for: app) == .click)
   }
 
   @Test func shownOnlyOnTheBarAndClearOfTheNotch() {
@@ -721,22 +793,63 @@ struct MenuBarSectionsTests {
   }
 
   @Test func positionSettlesAfterTwoEqualReads() {
-    let here = [CGRect(x: 100, y: 0, width: 24, height: 24)]
-    #expect(!MenuBarSections.settled([], []))
-    #expect(!MenuBarSections.settled([], here))
-    #expect(!MenuBarSections.settled([CGRect(x: 124, y: 0, width: 24, height: 24)], here))
+    let here = CGRect(x: 100, y: 0, width: 24, height: 24)
+    #expect(!MenuBarSections.settled(nil, nil))
+    #expect(!MenuBarSections.settled(nil, here))
+    #expect(!MenuBarSections.settled(here.offsetBy(dx: 24, dy: 0), here))
     #expect(MenuBarSections.settled(here, here))
   }
 
-  @Test func clickLandsOnlyOnADrawnSlot() {
-    let item = CGRect(x: 100, y: 0, width: 24, height: 24)
+  /// 借出去的图标只等挂在它下面的弹窗：点了打开的主窗口、别处的窗口不算，不然图标一直借着、面板点别的都等着
+  @Test func onlyPopupsUnderTheIconHoldALoan() {
+    let strip = CGRect(x: 0, y: 0, width: 1512, height: 37)
+    let icon = CGRect(x: 1100, y: 0, width: 34, height: 37)
+    func popup(_ frame: CGRect) -> Bool { MenuBarSections.isPopup(frame, icon: icon, strip: strip) }
+    // 托盘面板挂在图标下面（顶边贴菜单栏下沿，中心对着图标）、挨着图标往右开的
+    #expect(popup(CGRect(x: 937, y: 40, width: 360, height: 480)))
+    #expect(popup(CGRect(x: 1140, y: 37, width: 360, height: 480)))
+    // 主窗口：在屏幕中间、贴着菜单栏但铺满半屏以上、在屏幕另一边
+    #expect(!popup(CGRect(x: 300, y: 200, width: 900, height: 600)))
+    #expect(!popup(CGRect(x: 0, y: 37, width: 1512, height: 900)))
+    #expect(!popup(CGRect(x: 0, y: 37, width: 400, height: 500)))
+  }
+
+  @Test func offscreenSourceIsNeverAClickOrDropTarget() {
+    let strip = CGRect(x: 0, y: 0, width: 1512, height: 38)
+    var source = window(1, 10, x: -2370, width: 34)
+    source.onScreen = false
+    var neighbor = window(2, 20, x: -2336)
+    neighbor.onScreen = false
+    let target = window(3, 30, x: 1100)
+    let all = [source, neighbor, target]
+    #expect(source.belongs(to: strip, divider: false))
+    #expect(MenuBarSections.statusWindow(of: 10, near: source.frame, in: all) == source)
+    #expect(MenuBarSections.returnSpot(for: source.id, in: all)?.neighbor == neighbor.id)
     #expect(
-      MenuBarSections.clickPoint(item: item, drawn: [CGRect(x: 96, y: 0, width: 32, height: 24)])
-        == CGPoint(x: 112, y: 12))
-    // 报的框落在别处（溢出箭头那一格之类）、空框：不点
+      MenuBarSections.dropTarget(width: 34, in: all, rightOf: -3000, clearOf: -3000, excluding: 1)
+        == target)
+    #expect(!MenuBarSections.clickable(source, in: all, strip: strip, blocked: []))
+    #expect(MenuBarSections.clickable(target, in: all, strip: strip, blocked: []))
     #expect(
-      MenuBarSections.clickPoint(item: item, drawn: [CGRect(x: 300, y: 0, width: 32, height: 24)])
+      !MenuBarSections.clickable(target, in: [window(3, 20, x: 1100)], strip: strip, blocked: []))
+    #expect(
+      !MenuBarSections.clickable(
+        target, in: all + [window(4, 30, x: 1102)], strip: strip, blocked: []))
+    #expect(!window(3, 30, x: -1200).belongs(to: strip, divider: false))
+    #expect(!window(3, 30, x: 1200).belongs(to: strip.offsetBy(dx: 0, dy: 50), divider: false))
+    #expect(!window(3, 99, x: 1100).matches(target))
+  }
+
+  @Test func rejectsAmbiguousOrStaleWindows() {
+    let first = window(1, 10, x: 100)
+    let second = window(2, 10, x: 102)
+    #expect(MenuBarSections.statusWindow(of: 10, near: first.frame, in: [first, second]) == nil)
+    #expect(
+      MenuBarSections.statusWindow(of: 10, near: first.frame.offsetBy(dx: 12, dy: 0), in: [first])
         == nil)
-    #expect(MenuBarSections.clickPoint(item: .zero, drawn: [item]) == nil)
+    #expect(
+      MenuBarSections.visibleSlot(
+        index: 0, of: 10, in: [(10, first.frame), (10, second.frame)],
+        strip: CGRect(x: 0, y: 0, width: 1000, height: 37), notches: []) == nil)
   }
 }

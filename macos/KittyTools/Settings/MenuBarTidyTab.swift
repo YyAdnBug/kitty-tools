@@ -40,6 +40,7 @@ struct MenuBarTidyTab: View {
   @AppStorage(Prefs.menuBarTidyClick) private var click = MenuBarSections.Click.auto.rawValue
   @AppStorage(Prefs.menuBarTidyPanelPlace) private var panelPlace = MenuBarSections.PanelPlace
     .chevron.rawValue
+  @AppStorage(Prefs.menuBarTidyGrid) private var grid = false
   @AppStorage(Prefs.menuBarTidyGroups) private var groupsText = ""
   @AppStorage(Prefs.menuBarTidyHover) private var hover = false
   @AppStorage(Prefs.menuBarTidyHoverDelay) private var hoverDelay = 0.4
@@ -125,7 +126,7 @@ struct MenuBarTidyTab: View {
         }
         SettingRow(
           title: "始终隐藏", subtitle: alwaysHiddenSubtitle,
-          info: "点小箭头只露出「收起」的，「始终隐藏」的照旧藏着；⌥ 点小箭头、按「显示全部菜单栏图标」才全部露出来。关着时始终隐藏的算收起。"
+          info: "普通面板、刘海岛和启动器搜索会略过这些图标。⌥ 点小箭头查看。关掉后，这些图标归到「收起」。"
         ) {
           Toggle("始终隐藏", isOn: $alwaysHidden).toggleStyle(.switch)
         }
@@ -133,7 +134,7 @@ struct MenuBarTidyTab: View {
         .settingsAnchor(.menuBarTidyAlwaysHidden)
         SettingRow(
           title: "点小箭头", subtitle: "面板在菜单栏下面，不会被刘海挡住",
-          info: "「有刘海时用面板」：小箭头在有刘海的屏上时打开面板，别的屏在菜单栏上露出来。⌥ 点小箭头一律在菜单栏上全部露出来。"
+          info: "「有刘海时用面板」：小箭头在有刘海的屏上时打开面板，别的屏在菜单栏上露出来。⌥ 点小箭头时，面板只列「始终隐藏」的图标，在菜单栏上则全部展开。"
         ) {
           Picker("点小箭头", selection: $click) {
             Text("有刘海时用面板").tag(MenuBarSections.Click.auto.rawValue)
@@ -144,6 +145,14 @@ struct MenuBarTidyTab: View {
         .gated(by: .menuBarTidy)
         .demoHover(MenuBarTidyDemoScene.chevron)
         .settingsAnchor(.menuBarTidyClick)
+        SettingRow(title: "面板布局", subtitle: "在图标上按住 ⌥ 点右键可以换分区") {
+          Picker("面板布局", selection: $grid) {
+            Text("紧凑横条").tag(false)
+            Text("五列网格").tag(true)
+          }
+        }
+        .gated(by: .menuBarTidy)
+        .settingsAnchor(.menuBarTidyGrid)
         SettingRow(title: "快捷键打开的面板", subtitle: "快捷键、菜单和启动器打开时放在哪") {
           Picker("快捷键打开的面板", selection: $panelPlace) {
             Text("小箭头下面").tag(MenuBarSections.PanelPlace.chevron.rawValue)
@@ -196,7 +205,7 @@ struct MenuBarTidyTab: View {
         InfoHeader(
           "收起和展开",
           info:
-            "点 Kitty 图标左边的小箭头露出收起的图标，再点一下收起；⌥ 点连始终隐藏的一起露出来，右键小箭头是它的菜单。按住 ⌘ 在菜单栏上拖图标时各段都会露出来。快捷键默认没设，到 设置 › 快捷键 里设。"
+            "点 Kitty 图标左边的小箭头露出收起的图标，再点一下收起；⌥ 点查看始终隐藏的图标，右键小箭头是它的菜单。按住 ⌘ 在菜单栏上拖图标时各段都会露出来。快捷键默认没设，到 设置 › 快捷键 里设。"
         )
       }
       revealSection
@@ -742,12 +751,32 @@ struct MenuBarTidyTab: View {
     .frame(minWidth: 140, alignment: .trailing)
   }
 
+  @ViewBuilder private func sectionActions(_ bundle: String, index: Int) -> some View {
+    ForEach(MenuBarSections.Section.allCases, id: \.self) { section in
+      Button {
+        tidy.classify(section, bundle: bundle, index: index)
+      } label: {
+        Text(plain: MenuBarSections.moveTitle(section, always: alwaysHidden))
+      }
+    }
+  }
+
   /// 每个 App 一行右边的「⋯」：面板里的分组、收着时也露出来的条件（第 5 批 D10）、演示时藏起来（D11）
   private func appMenu(bundle: String) -> some View {
     let groups = MenuBarSections.decodeGroups(groupsText)
     let current = groups[bundle]
     let names = Set(groups.values).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    let count = tidy.apps.first(where: { $0.bundleID == bundle })?.count ?? 1
     return Menu {
+      if usesDividers && count > 1 {
+        ForEach(0..<count, id: \.self) { index in
+          Menu("图标 \(index + 1)") { sectionActions(bundle, index: index) }
+        }
+      } else {
+        if count > 1 { Text("应用到这个 App 的所有图标") }
+        sectionActions(bundle, index: 0)
+      }
+      Divider()
       Menu("放进分组") {
         Toggle(
           isOn: Binding {
@@ -785,13 +814,21 @@ struct MenuBarTidyTab: View {
         ForEach(Self.otherConditions, id: \.code) { conditionToggle($0, bundle: bundle) }
       }
       Toggle(isOn: sensitiveBinding(bundle)) { Text("演示时藏起来") }
+      Divider()
+      Toggle(
+        "用辅助功能打开图标",
+        isOn: Binding {
+          tidy.activation(for: bundle) == .accessibility
+        } set: {
+          tidy.useAccessibility($0, for: bundle)
+        })
     } label: {
       Image(systemName: "ellipsis.circle")
     }
     .menuStyle(.borderlessButton)
     .menuIndicator(.hidden)
     .fixedSize()
-    .help(Text("分组、什么时候也露出来、演示时藏不藏"))
+    .help(Text("移动图标、分组和显示条件"))
     .accessibilityLabel(Text("更多"))
   }
 

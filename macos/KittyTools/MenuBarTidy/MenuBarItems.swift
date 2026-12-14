@@ -350,40 +350,60 @@ nonisolated enum MenuBarItems {
       x: screen.frame.minX, y: top - screen.frame.maxY, width: screen.frame.width, height: height)
   }
 
-  /// 某个 App 的第 index 个图标此刻报的框（辅助功能的坐标）；主线程，0.25 s 超时
-  @MainActor static func itemFrame(pid: pid_t, index: Int) -> CGRect? {
-    statusItem(pid: pid, index: index).map(frame)
-  }
-
-  /// 某个进程此刻在屏上的窗口：按 / 点下去以后多出来的就是它开出的菜单、弹出框或窗口（Thaw 认反应的办法）。
-  /// 只读窗口列表的属主，不要授权
-  @MainActor static func windows(of pid: pid_t) -> Set<CGWindowID> {
+  /// 某个进程此刻在屏上的窗口和框（全局坐标，左上角为原点）：点下去以后多出来的里面有它开出的弹出框（MenuBarSections.isPopup 挑）。
+  /// 菜单栏图标自己那一层（25）不算：有的 App 点一下会重建状态栏项、换一个窗口编号。只读窗口列表，不要授权
+  @MainActor static func windows(of pid: pid_t) -> [CGWindowID: CGRect] {
     guard
       let windows = CGWindowListCopyWindowInfo(
         [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
         as? [[String: Any]]
-    else { return [] }
-    return Set(
-      windows.compactMap { info in
-        (info[kCGWindowOwnerPID as String] as? pid_t) == pid
-          ? (info[kCGWindowNumber as String] as? CGWindowID) : nil
-      })
+    else { return [:] }
+    let status = Int(CGWindowLevelForKey(.statusWindow))
+    var found: [CGWindowID: CGRect] = [:]
+    for info in windows {
+      guard (info[kCGWindowOwnerPID as String] as? pid_t) == pid,
+        (info[kCGWindowLayer as String] as? Int) != status,
+        let id = info[kCGWindowNumber as String] as? CGWindowID,
+        let bounds = info[kCGWindowBounds as String] as? [String: CGFloat],
+        let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary)
+      else { continue }
+      found[id] = frame
+    }
+    return found
   }
 
-  /// 真的点一下（right = 右键）：先把指针挪过去再按下、抬起——有的 App 读的是指针此刻在哪、不是事件上的位置（Dimble 实测）。
-  /// 指针留在图标上，同用户自己点；发事件要辅助功能授权（插件本来就要）。主线程
-  @MainActor static func click(at point: CGPoint, right: Bool = false) {
-    let source = CGEventSource(stateID: .hidSystemState)
+  /// 让 MenuBarReveal 忽略自己投递的点击和借位拖动。
+  static let eventMark = Int64.random(in: 1...Int64.max)
+
+  /// #97 只发一对按下、抬起。先建好整组，指针在事件送出后归位。
+  @MainActor static func click(at point: CGPoint, right: Bool) async -> Bool {
+    guard let pointer = CGEvent(source: nil)?.location, NSEvent.pressedMouseButtons == 0,
+      let source = CGEventSource(stateID: .hidSystemState)
+    else { return false }
     let types: [CGEventType] =
       right
       ? [.mouseMoved, .rightMouseDown, .rightMouseUp] : [.mouseMoved, .leftMouseDown, .leftMouseUp]
-    for type in types {
-      let event = CGEvent(
+    let events = types.compactMap { type in
+      CGEvent(
         mouseEventSource: source, mouseType: type, mouseCursorPosition: point,
         mouseButton: right ? .right : .left)
-      if type != .mouseMoved { event?.setIntegerValueField(.mouseEventClickState, value: 1) }
-      event?.post(tap: .cghidEventTap)
     }
+    guard events.count == types.count else { return false }
+    let display = CGMainDisplayID()
+    let hidden = CGDisplayHideCursor(display) == .success
+    defer {
+      CGWarpMouseCursorPosition(pointer)
+      if hidden { CGDisplayShowCursor(display) }
+    }
+    for event in events {
+      event.flags = []
+      event.setIntegerValueField(.eventSourceUserData, value: eventMark)
+      if event.type != .mouseMoved { event.setIntegerValueField(.mouseEventClickState, value: 1) }
+      event.post(tap: .cghidEventTap)
+    }
+    // MenuBarAgent 转交后，App 可能再读当前指针定位弹窗。20 ms 时接收端还没收到事件，指针就已经归位了。
+    try? await Task.sleep(for: .milliseconds(80))
+    return true
   }
 
   /// 屏上的菜单栏窗口（24 层）的位置

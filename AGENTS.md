@@ -44,6 +44,7 @@ macos/                       # 本分支唯一开发区
 ├── KittyTools.xcodeproj/    # 共享 scheme：KittyTools
 ├── KittyTools/              # 同步文件夹：App/ Shell/ Storage/ Clipboard/ Translate/ Launcher/ Launchpad/ Screenshot/ StatusScreen/ Notes/ DockPreview/ Reminders/ FinderMenu/ Settings/ Resources/
 ├── KittyToolsFinder/        # 访达扩展 target（2026-11-08，第十一族「访达右键」）：只画菜单，动作用 App 的网址交给 App
+├── KittyToolsLaunchpad/     # 启动台的程序坞入口 target（2026-12-14，#93）：嵌在 Contents/Helpers/ 的 Kitty Launchpad.app，只把 <App id>://launchpad 交给包着它的 App
 ├── KittyToolsNowPlaying/    # 正在播放的 XPC 服务 target（2026-11-13，刘海岛扩展第 2 期）：bundle id com.apple.kittytools.nowplaying，只读 MediaRemote、替 App 发播放命令
 ├── KittyToolsTests/         # 纯函数单测（Swift Testing），M2 起建
 ├── Config/                  # Base/Debug/Release.xcconfig、Info.plist（局部）、Secrets.xcconfig（不入库）

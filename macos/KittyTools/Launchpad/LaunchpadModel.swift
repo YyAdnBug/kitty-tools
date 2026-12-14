@@ -716,12 +716,12 @@ final class LaunchpadModel {
     return CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side)
   }
 
-  func goToFolderPage(_ page: Int, velocity: CGFloat = 0) {
+  func goToFolderPage(_ page: Int, velocity: CGFloat = 0, wheel: Bool = false) {
     let target = min(max(page, 0), folderPageCount - 1)
     let width = metrics.folderGridWidth
     let distance = -CGFloat(target - folderPage) * width - folderPageOffset
     withAnimation(
-      Style.reduceMotion ? nil : LaunchpadPager.animation(velocity: velocity, distance: distance)
+      pageAnimation(wheel: wheel, velocity: velocity, distance: distance)
     ) {
       folderPage = target
       folderPageOffset = 0
@@ -1388,6 +1388,14 @@ final class LaunchpadModel {
 
   // MARK: 翻页手势
 
+  @ObservationIgnored var smoothPaging = false
+
+  private func pageAnimation(wheel: Bool, velocity: CGFloat, distance: CGFloat) -> Animation? {
+    guard !Style.reduceMotion else { return nil }
+    if wheel && smoothPaging { return Style.Curve.launchpadWheel }
+    return LaunchpadPager.animation(velocity: velocity, distance: distance)
+  }
+
   /// 触控板两指左右滑、鼠标滚轮上下滚（SPEC R2，F17）：跟手 1:1、松手按位移和速度决定。
   /// 入口是面板的 sendEvent（不装全局 / 本地事件监听），phase / momentum 直接从 NSEvent 来。
   /// `time` 用 NSEvent.timestamp（单测自己给）；`inverted` 是系统「自然滚动」，事件的 delta 已经按它给了方向，
@@ -1401,8 +1409,21 @@ final class LaunchpadModel {
     // `scrollingDeltaY` 已经按系统「自然滚动」翻好了；`inverted` 只留作事件口径，不再翻一次（F44）
     // 触控板横向为主时按横向，鼠标滚轮按纵向
     let primary = abs(deltaX) >= abs(deltaY) ? deltaX : -deltaY
+    // #93：ScrollTap 已按「鼠标上下反向」换过方向。一次只改一页的目标，不拆成像素事件，
+    // 也不等上一段动画结束。触控板和惯性事件仍走下面的跟手逻辑。
+    if !precise, phase.isEmpty, momentum.isEmpty {
+      guard abs(primary) >= 0.5 else { return }
+      let step = primary > 0 ? 1 : -1
+      if openFolderID != nil {
+        guard folderPageCount > 1 else { return }
+        goToFolderPage(folderPage + step, wheel: true)
+      } else if pageCount > 1 {
+        turn(step, wheel: true)
+      }
+      return
+    }
     if openFolderID != nil {
-      scrollFolder(primary: primary, precise: precise, phase: phase, momentum: momentum, time: time)
+      scrollFolder(primary: primary, phase: phase, momentum: momentum, time: time)
       return
     }
     guard !displayPages.isEmpty, pageCount > 1 else { return }
@@ -1415,13 +1436,6 @@ final class LaunchpadModel {
     if momentum != [] { return }
     if phase == .ended || phase == .cancelled {
       finishScroll(time: time)
-      return
-    }
-    if !precise, phase == [] {
-      // 鼠标滚轮：一格一页（F44；普通滚轮一格是 ±1）
-      guard abs(primary) >= 0.5 else { return }
-      // 普通滚轮一格 = 一页（F44）：content 向上（primary > 0）看下一页
-      turn(primary > 0 ? 1 : -1)
       return
     }
     scroll += primary
@@ -1442,7 +1456,7 @@ final class LaunchpadModel {
   }
 
   private func scrollFolder(
-    primary: CGFloat, precise: Bool, phase: NSEvent.Phase, momentum: NSEvent.Phase,
+    primary: CGFloat, phase: NSEvent.Phase, momentum: NSEvent.Phase,
     time: TimeInterval
   ) {
     guard folderPageCount > 1 else { return }
@@ -1450,11 +1464,6 @@ final class LaunchpadModel {
     if momentum != [] { return }
     if phase == .ended || phase == .cancelled {
       finishFolderScroll(time: time)
-      return
-    }
-    if !precise, phase == [] {
-      guard abs(primary) >= 0.5 else { return }
-      goToFolderPage(folderPage + (primary > 0 ? 1 : -1))
       return
     }
     let offset = folderPager.feed(
@@ -1486,13 +1495,13 @@ final class LaunchpadModel {
   }
 
   /// 翻 `direction` 页（0 = 弹回这一页）；`velocity` 是松手时手指的速度（点 / 秒，和 pageOffset 同向），滚轮、键盘给 0
-  private func turn(_ direction: Int, velocity: CGFloat = 0) {
+  private func turn(_ direction: Int, velocity: CGFloat = 0, wheel: Bool = false) {
     let target = min(max(page + direction, 0), pageCount - 1)
     // 屏上这一刻的位置是 -page × 页宽 + pageOffset，要滑到 -target × 页宽
     let distance = -CGFloat(target - page) * metrics.size.width - pageOffset
     let changed = target != page
     withAnimation(
-      Style.reduceMotion ? nil : LaunchpadPager.animation(velocity: velocity, distance: distance)
+      pageAnimation(wheel: wheel, velocity: velocity, distance: distance)
     ) {
       page = target
       pageOffset = 0

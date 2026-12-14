@@ -8680,6 +8680,23 @@
         }
       }
     },
+    "search.launchpad.dock" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "添加到程序坞,独立图标,程序坞图标,Dock"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to Dock,Separate Icon,Dock Icon,Dock"
+          }
+        }
+      }
+    },
     "search.launchpad.frequent" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -8795,6 +8812,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "行,排列"
+          }
+        }
+      }
+    },
+    "search.launchpad.smoothPaging" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "鼠标,滚轮,平滑滚动,连续翻页,一格一页"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mouse,Scroll Wheel,Smooth Scrolling,Continuous Paging,One Page per Notch"
           }
         }
       }
@@ -8949,6 +8983,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "白名单,系统开关,允许在菜单栏中显示,时钟点不动,正在播放"
+          }
+        }
+      }
+    },
+    "search.menuBarTidy.grid" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "compact strip,grid,five columns,icons,horizontal,sections"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "紧凑横条,网格,五列,图标,横排,分区"
           }
         }
       }
@@ -9687,16 +9738,16 @@
     "search.screenshot.clotheslineDelay" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "晾衣绳,悬停,停留,延迟,等多久"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clothesline,Hover,Rest,Delay,Wait"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "晾衣绳,悬停,停留,延迟,等多久"
           }
         }
       }
@@ -9704,16 +9755,16 @@
     "search.screenshot.clotheslineReveal" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "晾衣绳,菜单栏,悬停,触发范围,误触,热区,正中,快捷键"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clothesline,Menu bar,Hover,Trigger area,Accidental,Hot zone,Middle,Shortcut"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "晾衣绳,菜单栏,悬停,触发范围,误触,热区,正中,快捷键"
           }
         }
       }
@@ -10234,13 +10285,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reverse,Natural Scrolling"
+            "value" : "Reverse,Natural Scrolling,Reverse Scroll Wheel,Launchpad Scroll Direction"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "反向,自然滚动"
+            "value" : "反向,自然滚动,滚轮反向,启动台滚轮方向"
           }
         }
       }
@@ -11876,12 +11927,12 @@
         }
       }
     },
-    "‹ 显示收起的图标（⌥ 点：连始终隐藏的一起）" : {
+    "‹ 显示收起的图标（⌥ 点：查看始终隐藏的图标）" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "‹ Show hidden icons (⌥-click: include always hidden)"
+            "value" : "‹ Show Hidden Icons (Option-click for Always Hidden)"
           }
         }
       }
@@ -12895,12 +12946,12 @@
         }
       }
     },
-    "「有刘海时用面板」：小箭头在有刘海的屏上时打开面板，别的屏在菜单栏上露出来。⌥ 点小箭头一律在菜单栏上全部露出来。" : {
+    "「有刘海时用面板」：小箭头在有刘海的屏上时打开面板，别的屏在菜单栏上露出来。⌥ 点小箭头时，面板只列「始终隐藏」的图标，在菜单栏上则全部展开。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“Panel on Notched Screens” opens the panel when the arrow is on a screen with a notch, and shows icons in the menu bar on other screens. ⌥-clicking the arrow always shows everything in the menu bar."
+            "value" : "On a display with a notch, the arrow opens a panel. On other displays it expands the menu bar. Option-click to see only Always Hidden icons in the panel or all icons in the menu bar."
           }
         }
       }
@@ -13742,6 +13793,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Next"
+          }
+        }
+      }
+    },
+    "下次登录时生效" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Takes effect the next time you log in"
           }
         }
       }
@@ -14698,6 +14759,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The transaction was rolled back"
+          }
+        }
+      }
+    },
+    "五列网格" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Five-Column Grid"
           }
         }
       }
@@ -16814,6 +16885,16 @@
         }
       }
     },
+    "先将 Kitty Tools 移到「应用程序」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move Kitty Tools to Applications first"
+          }
+        }
+      }
+    },
     "先开 %lld 项授权" : {
       "localizations" : {
         "en" : {
@@ -18370,16 +18451,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Multi-volume RARs (like .part1.rar) can’t be extracted here"
-          }
-        }
-      }
-    },
-    "分组、什么时候也露出来、演示时藏不藏" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Group, when to also show it, and whether to hide it while presenting"
           }
         }
       }
@@ -22954,6 +23025,16 @@
         }
       }
     },
+    "启动台图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Launchpad Icon"
+          }
+        }
+      }
+    },
     "启动台的按键" : {
       "localizations" : {
         "en" : {
@@ -23816,6 +23897,16 @@
         }
       }
     },
+    "图标 %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icon %lld"
+          }
+        }
+      }
+    },
     "图标下载不下来：网址不对或没联网" : {
       "localizations" : {
         "en" : {
@@ -24646,6 +24737,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Which App"
+          }
+        }
+      }
+    },
+    "在图标上按住 ⌥ 点右键可以换分区" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Option-right-click an icon to move it to another section"
           }
         }
       }
@@ -27105,6 +27206,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Artwork color follows each song’s artwork"
+          }
+        }
+      }
+    },
+    "将启动台添加到程序坞？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Launchpad to the Dock?"
           }
         }
       }
@@ -30931,6 +31042,16 @@
         }
       }
     },
+    "应用到这个 App 的所有图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applies to all icons for this app"
+          }
+        }
+      }
+    },
     "应用密钥" : {
       "localizations" : {
         "en" : {
@@ -31083,6 +31204,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Developer Tools"
+          }
+        }
+      }
+    },
+    "开启并移到始终隐藏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enable and Move to Always Hidden"
           }
         }
       }
@@ -35738,12 +35869,12 @@
         }
       }
     },
-    "按住 ⌘ 把它拖到小箭头右边，就能直接点开" : {
+    "按住 ⌘ 把它拖到目标分隔线旁边" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hold ⌘ and drag it right of the arrow to open it directly"
+            "value" : "Command-drag it next to the divider"
           }
         }
       }
@@ -40360,12 +40491,12 @@
         }
       }
     },
-    "显示收起的图标（⌥ 点：连始终隐藏的一起）" : {
+    "显示收起的图标（⌥ 点：查看始终隐藏的图标）" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Show hidden icons (⌥-click: include always hidden)"
+            "value" : "Show Hidden Icons (Option-click for Always Hidden)"
           }
         }
       }
@@ -40432,6 +40563,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "普通 %1$@ · 留下的 %2$@"
+          }
+        }
+      }
+    },
+    "普通面板、刘海岛和启动器搜索会略过这些图标。⌥ 点小箭头查看。关掉后，这些图标归到「收起」。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These icons stay out of the regular panel, the Notch, and Launcher search. Option-click the arrow to see them. Turn this off to treat them as Hidden."
           }
         }
       }
@@ -42491,6 +42632,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show All Shortcuts…"
+          }
+        }
+      }
+    },
+    "查看始终隐藏的图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Always Hidden Icons"
           }
         }
       }
@@ -45101,6 +45252,16 @@
         }
       }
     },
+    "没有始终隐藏的图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Always Hidden Icons"
+          }
+        }
+      }
+    },
     "没有对上的动画表情" : {
       "localizations" : {
         "en" : {
@@ -46731,6 +46892,16 @@
         }
       }
     },
+    "添加到程序坞…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to Dock…"
+          }
+        }
+      }
+    },
     "添加名字" : {
       "localizations" : {
         "en" : {
@@ -46787,6 +46958,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add Command…"
+          }
+        }
+      }
+    },
+    "添加失败，请检查程序坞是否允许更改" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t add the icon. Check if the Dock is locked."
+          }
+        }
+      }
+    },
+    "添加并重启程序坞" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add and Restart Dock"
           }
         }
       }
@@ -47161,6 +47352,16 @@
         }
       }
     },
+    "滚轮平滑翻页" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smooth Paging with the Scroll Wheel"
+          }
+        }
+      }
+    },
     "演示一遍" : {
       "localizations" : {
         "en" : {
@@ -47207,16 +47408,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Presentation Mode on"
-          }
-        }
-      }
-    },
-    "演示模式开着，先不打开它" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Presentation Mode is on, so it won’t open"
           }
         }
       }
@@ -47311,12 +47502,12 @@
         }
       }
     },
-    "点 Kitty 图标左边的小箭头露出收起的图标，再点一下收起；⌥ 点连始终隐藏的一起露出来，右键小箭头是它的菜单。按住 ⌘ 在菜单栏上拖图标时各段都会露出来。快捷键默认没设，到 设置 › 快捷键 里设。" : {
+    "点 Kitty 图标左边的小箭头露出收起的图标，再点一下收起；⌥ 点查看始终隐藏的图标，右键小箭头是它的菜单。按住 ⌘ 在菜单栏上拖图标时各段都会露出来。快捷键默认没设，到 设置 › 快捷键 里设。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Click the arrow left of the Kitty icon to show hidden icons, and click again to hide them; ⌥-click also shows always hidden ones, and right-clicking the arrow opens its menu. Every section shows while you ⌘-drag icons in the menu bar. Shortcuts aren’t set by default; set them in Settings › Shortcuts."
+            "value" : "Click the arrow to the left of the Kitty icon to show hidden icons. Click again to hide them. Option-click for Always Hidden icons or right-click for the menu. Command-drag an icon to show all sections. Assign shortcuts in Settings › Shortcuts."
           }
         }
       }
@@ -47357,6 +47548,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Click the Arrow"
+          }
+        }
+      }
+    },
+    "点一下打开，再点一下收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click to open, then click again to close"
           }
         }
       }
@@ -47561,22 +47762,12 @@
         }
       }
     },
-    "点小箭头只露出「收起」的，「始终隐藏」的照旧藏着；⌥ 点小箭头、按「显示全部菜单栏图标」才全部露出来。关着时始终隐藏的算收起。" : {
+    "点小箭头或按快捷键露出来，过一会儿自己收回；⌥ 点查看始终隐藏的图标" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Clicking the arrow shows only Hidden icons, while Always Hidden ones stay out of sight; ⌥-click the arrow or use Show All Menu Bar Icons to show everything. When this is off, always hidden icons count as Hidden."
-          }
-        }
-      }
-    },
-    "点小箭头或按快捷键露出来，过一会儿自己收回；⌥ 点连始终隐藏的一起" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Click the arrow or press the shortcut to show them, and they hide again after a moment; ⌥-click includes always hidden ones"
+            "value" : "Click the arrow or use a shortcut to show icons briefly. Option-click for Always Hidden icons."
           }
         }
       }
@@ -48666,6 +48857,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Replace the original with the first successful translation (the text selected in your note or in the original app)"
+          }
+        }
+      }
+    },
+    "用辅助功能打开图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Icon Using Accessibility"
           }
         }
       }
@@ -49886,6 +50087,26 @@
         }
       }
     },
+    "移到始终隐藏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move to Always Hidden"
+          }
+        }
+      }
+    },
+    "移到常显" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move to Shown"
+          }
+        }
+      }
+    },
     "移到废纸篓" : {
       "localizations" : {
         "en" : {
@@ -49902,6 +50123,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Move to Collection"
+          }
+        }
+      }
+    },
+    "移到收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move to Hidden"
           }
         }
       }
@@ -49948,6 +50179,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Move To"
+          }
+        }
+      }
+    },
+    "移动图标、分组和显示条件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move icons, manage groups, and choose when icons appear"
           }
         }
       }
@@ -50138,6 +50379,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dock,Preview,Thumbnails,Windows,Switch,Hover,Delay,How Long,⌘Tab,Command Tab,App Switcher,Minimize,Desktop,Full Screen,Accessibility,Screen Recording"
+          }
+        }
+      }
+    },
+    "程序坞会短暂消失。以后可以直接把启动台图标拖出程序坞。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Dock will briefly disappear. To remove the Launchpad icon later, drag it out of the Dock."
           }
         }
       }
@@ -50611,6 +50862,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Manage Features"
+          }
+        }
+      }
+    },
+    "管理图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manage Icon"
           }
         }
       }
@@ -51399,6 +51660,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Compact"
+          }
+        }
+      }
+    },
+    "紧凑横条" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compact Strip"
           }
         }
       }
@@ -56117,6 +56388,16 @@
         }
       }
     },
+    "返回收起的图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to Hidden Icons"
+          }
+        }
+      }
+    },
     "返回（Esc）" : {
       "localizations" : {
         "en" : {
@@ -58077,16 +58358,6 @@
         }
       }
     },
-    "连始终隐藏的一起露出来" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Also show always hidden icons"
-          }
-        }
-      }
-    },
     "连按两下 ⌘C" : {
       "localizations" : {
         "en" : {
@@ -58153,6 +58424,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Extend the selection (grows from the current one in that direction)"
+          }
+        }
+      }
+    },
+    "连续滚动时平滑过渡，仍然一格一页" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll smoothly, one page per notch"
           }
         }
       }
@@ -60110,6 +60391,16 @@
         }
       }
     },
+    "隐藏主程序图标后也能用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Works even when the Kitty Tools icon is hidden"
+          }
+        }
+      }
+    },
     "隐藏全部钉图" : {
       "localizations" : {
         "en" : {
@@ -60396,6 +60687,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Panel size"
+          }
+        }
+      }
+    },
+    "面板布局" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panel Layout"
           }
         }
       }

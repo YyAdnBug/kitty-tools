@@ -18,6 +18,22 @@ nonisolated enum MenuBarSections {
     case alwaysHidden
   }
 
+  /// 设置和面板共用的归类动作。
+  static func moveTitle(_ section: Section, always: Bool) -> LocalizedStringResource {
+    switch section {
+    case .shown: "移到常显"
+    case .hidden: "移到收起"
+    case .alwaysHidden: always ? "移到始终隐藏" : "开启并移到始终隐藏"
+    }
+  }
+
+  enum LoanAction { case none, reclassify, restore }
+
+  static func loanAction(borrowed: String?, moving key: String) -> LoanAction {
+    guard let borrowed else { return .none }
+    return borrowed == key ? .reclassify : .restore
+  }
+
   /// 新出现的 App（第一次见到它在菜单栏上有图标）归哪段（设置「新出现的图标」）
   enum NewApps: String, CaseIterable, Sendable {
     case shown, hidden
@@ -281,30 +297,44 @@ nonisolated enum MenuBarSections {
     var items: [String]
   }
 
-  /// 把面板里的图标（编号、App、段）按分组排好
-  static func panelGroups(
-    _ items: [(id: String, bundle: String, section: Section)], groups: [String: String]
-  ) -> [PanelGroup] {
-    var named: [String: [String]] = [:]
-    var hidden: [String] = []
-    var always: [String] = []
-    for item in items {
-      if let name = groups[item.bundle] {
-        named[name, default: []].append(item.id)
-      } else if item.section == .alwaysHidden {
-        always.append(item.id)
-      } else {
-        hidden.append(item.id)
+  /// 启动器另含常显图标。先分范围，分组、搜索和执行都不能把始终隐藏的带进普通面板。
+  enum Scope: String {
+    case normal, alwaysHidden, launcher
+
+    func includes(_ section: Section?, notched: Bool = false) -> Bool {
+      guard let section else { return false }
+      switch self {
+      case .normal: return section == .hidden || (section == .shown && notched)
+      case .alwaysHidden: return section == .alwaysHidden
+      case .launcher: return section != .alwaysHidden
       }
     }
-    let custom = named.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map {
-      PanelGroup(name: $0, section: .hidden, items: named[$0] ?? [])
+  }
+
+  static func panelGroups(
+    _ items: [(id: String, bundle: String, section: Section)], groups: [String: String],
+    scope: Scope = .normal
+  ) -> [PanelGroup] {
+    var named: [String: [String]] = [:]
+    var other: [String] = []
+    for item in items where scope.includes(item.section) {
+      if let name = groups[item.bundle] {
+        named[name, default: []].append(item.id)
+      } else {
+        other.append(item.id)
+      }
     }
-    return
-      (custom + [
-        PanelGroup(name: nil, section: .hidden, items: hidden),
-        PanelGroup(name: nil, section: .alwaysHidden, items: always),
-      ]).filter { !$0.items.isEmpty }
+    let section: Section = scope == .alwaysHidden ? .alwaysHidden : .hidden
+    var result = named.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map {
+      PanelGroup(name: $0, section: section, items: named[$0] ?? [])
+    }
+    if !other.isEmpty { result.append(PanelGroup(name: nil, section: section, items: other)) }
+    return result
+  }
+
+  /// 条件和新启动只放行收起的。用户明确点开的始终隐藏项单独放行。
+  static func automatic(_ ids: Set<String>, in sections: [String: Section]) -> Set<String> {
+    ids.filter { sections[$0] == .hidden }
   }
 
   /// 分组名单存法：{bundle id: 分组名} 的 JSON；名字去掉首尾空白、最多 40 个字，空的不算
@@ -670,37 +700,11 @@ nonisolated enum MenuBarSections {
 
   // MARK: - 面板点开一个图标（2026-12-12，照开源的 Thaw、Dimble：只读了源码、没拷）
 
-  /// 让它的菜单开出来的办法：辅助功能「按」（不挪指针），或者真的点一下（指针挪到图标上）
-  enum PressMethod: String, Equatable, Sendable { case press, click }
+  /// #97 旧版「有新窗口就记成按」认不出弹错位置的 Electron 窗口。只认用户明确选的兼容名单。
+  enum Activation: Equatable { case click, accessibility }
 
-  /// 这一次依次试哪几种：没记过的先按、没开出东西再真点；记过的只用记下的那一种——按过有用的这次没看到反应也不补点
-  /// （一点就切换的图标没有菜单也没有窗口，补一下会切回去）
-  static func pressPlan(learned: PressMethod?) -> [PressMethod] {
-    switch learned {
-    case nil: [.press, .click]
-    case .press: [.press]
-    case .click: [.click]
-    }
-  }
-
-  /// 试完一种记下什么（nil = 接着试下一种）：按开出了东西记「按」；按了没看到反应不记、接着真点；真点了就记「点」，
-  /// 开没开出东西都记——一点就切换的图标点了什么窗口都不出，不记的话以后每次都要先按再点、切两下；真点就是用户自己点的样子
-  static func learned(after method: PressMethod, reacted: Bool) -> PressMethod? {
-    switch method {
-    case .press: reacted ? .press : nil
-    case .click: .click
-    }
-  }
-
-  /// 偏好里存着的办法（Prefs.menuBarTidyPressMethods）：不像 bundle id 的键、认不得的值丢掉
-  static func decodePressMethods(_ raw: [String: Any]?) -> [String: PressMethod] {
-    var methods: [String: PressMethod] = [:]
-    for (bundle, value) in raw ?? [:] {
-      guard isBundleID(bundle), let method = (value as? String).flatMap(PressMethod.init(rawValue:))
-      else { continue }
-      methods[bundle] = method
-    }
-    return methods
+  static func activation(for bundle: String, overrides: [String]) -> Activation {
+    overrides.contains(bundle) ? .accessibility : .click
   }
 
   /// 15–26：这个图标此刻真的露在菜单栏上——正中落在画着菜单栏的那一条里、不在刘海后面。展开了也放不下的（刘海屏上
@@ -723,25 +727,14 @@ nonisolated enum MenuBarSections {
     .map(\.frame).sorted { $0.minX < $1.minX }
     guard mine.indices.contains(index) else { return nil }
     let slot = mine[index]
-    let ghost = drawn.contains {
-      $0.pid != pid && $0.frame.intersection(slot).width > slot.width / 2
-    }
-    return isShown(slot, strips: [strip], notches: notches) && !ghost ? slot : nil
+    // 同一个进程也可能有两格一起被收进溢出箭头，不能只排除别的 PID。
+    let hits = drawn.filter { $0.frame.intersection(slot).width > slot.width / 2 }
+    return hits.count == 1 && isShown(slot, strips: [strip], notches: notches) ? slot : nil
   }
 
-  /// 位置停了：读到了，而且和上一次读到的一样（刚放回来时邻居还在挪，Dimble 的做法）
-  static func settled(_ previous: [CGRect], _ current: [CGRect]) -> Bool {
-    !current.isEmpty && current == previous
-  }
-
-  /// 真点一下点在哪：它自己报的框的正中，而且这一点要落在菜单栏此刻画着的某一格里——落在别处就是报的位置不对
-  /// （27 上溢出箭头后面的图标报的是箭头的框），宁可不点
-  static func clickPoint(item: CGRect, drawn: [CGRect]) -> CGPoint? {
-    let center = CGPoint(x: item.midX, y: item.midY)
-    guard item.width > 0, item.height > 0, drawn.contains(where: { $0.contains(center) }) else {
-      return nil
-    }
-    return center
+  /// 位置停了：读到了，而且和上一次读到的一样。
+  static func settled(_ previous: CGRect?, _ current: CGRect?) -> Bool {
+    current != nil && current == previous
   }
 
   // MARK: - 15–26 临时挪一个图标（2026-12-13，照 Ice；执行层在 MenuBarMover）
@@ -751,19 +744,55 @@ nonisolated enum MenuBarSections {
     let id: UInt32
     let pid: Int32
     let frame: CGRect
+    var onScreen = true
+
+    func matches(_ previous: StatusWindow) -> Bool {
+      id == previous.id && pid == previous.pid && abs(frame.midY - previous.frame.midY) <= 3
+    }
+
+    /// 撑开的自家分隔线可以很宽，别把其它悬浮窗、另一块屏上的图标混进来。
+    func belongs(to strip: CGRect, divider: Bool) -> Bool {
+      guard id > 0, pid > 0, !frame.isEmpty, frame.width <= (divider ? 10032 : strip.width),
+        frame.height >= 12, frame.height <= strip.height + 3,
+        abs(frame.minY - strip.minY) <= 3, frame.maxX <= strip.maxX + 3
+      else { return false }
+      return !onScreen || divider || strip.contains(CGPoint(x: frame.midX, y: frame.midY))
+    }
   }
 
   /// 落在邻居的哪一边
   enum Side: Equatable, Sendable { case leftOf, rightOf }
 
-  /// 某个 App 的那个图标是哪扇窗口：它的窗口里和辅助功能报的框正中最近的
+  /// 辅助功能报的是按钮，窗口还含两边留白。中心要对得上，同一进程有两扇都对得上的不猜。
   static func statusWindow(of pid: Int32, near frame: CGRect, in windows: [StatusWindow])
     -> StatusWindow?
   {
-    func distance(_ other: CGRect) -> CGFloat {
-      abs(other.midX - frame.midX) + abs(other.midY - frame.midY)
+    guard !frame.isEmpty else { return nil }
+    let matches = windows.filter {
+      $0.pid == pid && abs($0.frame.midX - frame.midX) <= 4
+        && abs($0.frame.midY - frame.midY) <= 4 && abs($0.frame.width - frame.width) <= 32
     }
-    return windows.filter { $0.pid == pid }.min { distance($0.frame) < distance($1.frame) }
+    return matches.count == 1 ? matches.first : nil
+  }
+
+  /// 点击前只看屏上的窗口，目标必须是这里唯一的一扇。试借位时也用这一份判断是否已经可见。
+  static func clickable(
+    _ target: StatusWindow, in windows: [StatusWindow], strip: CGRect,
+    blocked: [CGRect]
+  ) -> Bool {
+    let center = CGPoint(x: target.frame.midX, y: target.frame.midY)
+    let hits = windows.filter { $0.onScreen && $0.frame.contains(center) }
+    return target.onScreen && hits.count == 1 && hits.first == target
+      && isShown(target.frame, strips: [strip], notches: blocked)
+  }
+
+  /// 借出去的图标点开后新出来的一扇窗口算不算它的弹窗：顶边贴着菜单栏下沿、横向罩住图标、不到半条菜单栏宽（托盘面板、弹出框）。
+  /// 点了打开的主窗口不算，不然窗口开多久图标就借多久。
+  /// ponytail: 按位置猜，离菜单栏超过 24 点、或比半条菜单栏还宽的弹窗认不出，菜单一关就挪回去；要准得问辅助功能窗口的角色
+  static func isPopup(_ frame: CGRect, icon: CGRect, strip: CGRect) -> Bool {
+    frame.minY >= strip.minY - 1 && frame.minY <= strip.maxY + 24
+      && frame.width <= strip.width / 2
+      && frame.minX - 40 <= icon.midX && icon.midX <= frame.maxX + 40
   }
 
   /// 挪到哪：竖线（|）右边、落进去以后整个图标在 limit（刘海、前台 App 菜单的右沿）右边的那些里最靠左的一扇——落在它左边，
@@ -772,8 +801,10 @@ nonisolated enum MenuBarSections {
     width: CGFloat, in windows: [StatusWindow], rightOf line: CGFloat, clearOf limit: CGFloat,
     excluding id: UInt32
   ) -> StatusWindow? {
-    windows.filter { $0.id != id && $0.frame.minX >= line && $0.frame.minX - width >= limit }
-      .min { $0.frame.minX < $1.frame.minX }
+    windows.filter {
+      $0.onScreen && $0.id != id && $0.frame.minX >= line && $0.frame.minX - width >= limit
+    }
+    .min { $0.frame.minX < $1.frame.minX }
   }
 
   /// 挪回哪：挪之前它右边紧挨着的那扇（落回它左边）；它在最右边就左边那扇（落回它右边）
@@ -789,7 +820,8 @@ nonisolated enum MenuBarSections {
 
   /// 挪到了：落在左边 = 它的右沿贴着邻居的左沿，右边反过来（差 2 点以内也算）
   static func landed(_ frame: CGRect, _ side: Side, of neighbor: CGRect) -> Bool {
-    switch side {
+    guard abs(frame.midY - neighbor.midY) <= 4 else { return false }
+    return switch side {
     case .leftOf: abs(frame.maxX - neighbor.minX) <= 2
     case .rightOf: abs(frame.minX - neighbor.maxX) <= 2
     }

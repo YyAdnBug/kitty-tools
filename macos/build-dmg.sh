@@ -65,9 +65,17 @@ ENT=$(codesign -d --entitlements - "$APP" 2>&1 || true)
 [[ "$ENT" != *get-task-allow* ]] || { echo "get-task-allow 混入发布包"; exit 1; }
 # ARCHS 跟着构建机走（PR #21）：发出去的每个可执行文件都要正好是 $ARCH，不然 _arm64 的包里装着别的架构
 for BIN in "$APP/Contents/MacOS/$NAME" "$APP/Contents/PlugIns/KittyToolsFinder.appex/Contents/MacOS/KittyToolsFinder" \
+  "$APP/Contents/Helpers/Kitty Launchpad.app/Contents/MacOS/Kitty Launchpad" \
   "$APP/Contents/XPCServices/KittyToolsNowPlaying.xpc/Contents/MacOS/KittyToolsNowPlaying"; do
   [[ "$(lipo -archs "$BIN")" == "$ARCH" ]] || { echo "$(basename "$BIN") 不是只有 $ARCH：$(lipo -archs "$BIN")"; exit 1; }
 done
+# 启动台的独立程序坞入口（#93）：主程序只接受这个签名发来的网址
+LP="$APP/Contents/Helpers/Kitty Launchpad.app"
+codesign --verify --strict \
+  -R '=identifier "com.yy.kitty-tools.native.launchpad" and anchor apple generic and certificate leaf[subject.OU] = "HTX9F4KG39"' \
+  "$LP"
+LPENT=$(codesign -d --entitlements - "$LP" 2>&1 || true)
+[[ "$LPENT" != *get-task-allow* ]] || { echo "get-task-allow 混入启动台入口"; exit 1; }
 # 访达扩展（第十一族「访达右键」，mac-native §6）：在包里、本团队签名、开着沙盒、没有 get-task-allow
 FX="$APP/Contents/PlugIns/KittyToolsFinder.appex"
 codesign --verify --strict \

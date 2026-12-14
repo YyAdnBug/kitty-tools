@@ -1,6 +1,6 @@
 // 菜单栏收纳在 15–26 上临时挪一个图标（2026-12-13，用户 15.7.3 反馈「放不下的点不开」，拍板「照 Ice」）：刘海屏上展开了也挤到
 // 刘海后面、屏幕外的那个图标，从面板点开时先发合成的 ⌘-拖把它挪到菜单栏上放得下的地方（竖线右边、刘海和前台 App 菜单的右边），
-// 按开它的菜单，菜单关了再挪回原来的邻居旁边（MenuBarTidy.lend / putBack 管什么时候挪）。只读了 Ice 的源码、照它的思路自己写的。
+// 按开它的菜单，菜单关了再挪回原来的邻居旁边（MenuBarTidy.prepareLegacy / returnLent 管什么时候挪）。只读了 Ice 的源码、照它的思路自己写的。
 // - 只在 15–26：那里的图标是各 App 自己的 25 层窗口，按住 ⌘ 拖得动；27 上 ⌘-拖成了调度中心，也用不着（白名单让系统排）。
 // - 事件怎么送到（Ice 实测出来的）：按下、抬起都带图标窗口的编号（指针下的窗口、能处理的窗口、私有字段 0x33）和它的进程；按下的
 //   位置不要紧（给一个屏幕外的点），抬起的位置决定落在哪（邻居的左沿 / 右沿）。每一个先往那个进程发一个空事件，第一处拦截（只收
@@ -13,33 +13,79 @@
 import AppKit
 
 @MainActor enum MenuBarMover {
-  /// 此刻菜单栏上的图标窗口（25 层；全局坐标，左上角为原点，同辅助功能），按从左到右。推到屏幕外的也在
-  static func statusWindows() -> [MenuBarSections.StatusWindow] {
+  /// 只在找借位源和归还邻居时读屏外。屏上的落点另读，不能拿屏外位置发普通点击。
+  static func statusWindows(
+    in strip: CGRect, dividers: Set<CGWindowID>, includingOffscreen: Bool = false
+  ) -> [MenuBarSections.StatusWindow] {
     guard
-      let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID)
+      let list = CGWindowListCopyWindowInfo(
+        includingOffscreen ? .optionAll : .optionOnScreenOnly, kCGNullWindowID)
         as? [[String: Any]]
     else { return [] }
     let level = Int(CGWindowLevelForKey(.statusWindow))
     return list.compactMap { info -> MenuBarSections.StatusWindow? in
       guard (info[kCGWindowLayer as String] as? Int) == level,
-        let id = info[kCGWindowNumber as String] as? CGWindowID,
+        let number = info[kCGWindowNumber as String] as? Int, number > 0,
+        let id = CGWindowID(exactly: number),
         let pid = info[kCGWindowOwnerPID as String] as? pid_t,
         let bounds = info[kCGWindowBounds as String] as? [String: CGFloat],
         let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary), frame.width > 0
       else { return nil }
-      return MenuBarSections.StatusWindow(id: id, pid: pid, frame: frame)
+      let visible = !includingOffscreen || (info[kCGWindowIsOnscreen as String] as? Bool == true)
+      let window = MenuBarSections.StatusWindow(id: id, pid: pid, frame: frame, onScreen: visible)
+      guard window.belongs(to: strip, divider: dividers.contains(id)) else { return nil }
+      if !visible {
+        // 另一桌面上的旧窗口、别的显示器上的负坐标窗口不作邻居。
+        guard WindowServer.place(of: id) == .current,
+          dividers.contains(id)
+            || !NSScreen.screens.contains(where: {
+              let top = NSScreen.screens.first?.frame.maxY ?? 0
+              return CGRect(
+                x: $0.frame.minX, y: top - $0.frame.maxY,
+                width: $0.frame.width, height: $0.frame.height
+              ).contains(CGPoint(x: frame.midX, y: frame.midY))
+            })
+        else { return nil }
+      }
+      return window
     }
     .sorted { $0.frame.minX < $1.frame.minX }
   }
 
+  /// 单查时直接传窗口号。把 NSNumber 数组交给 CGWindowListCreateDescriptionFromArray 会查不到窗口（#97）。
+  private static func windowInfo(_ id: CGWindowID) -> [String: Any]? {
+    guard
+      id != kCGNullWindowID,
+      let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], id)
+        as? [[String: Any]],
+      let info = list.first, info[kCGWindowNumber as String] as? CGWindowID == id
+    else { return nil }
+    return info
+  }
+
   /// 一扇窗口此刻的框（全局坐标）；不在了 nil
   static func frame(of id: CGWindowID) -> CGRect? {
-    guard
-      let list = CGWindowListCreateDescriptionFromArray([NSNumber(value: id)] as CFArray)
-        as? [[String: Any]],
-      let bounds = list.first?[kCGWindowBounds as String] as? [String: CGFloat]
+    guard let bounds = windowInfo(id)?[kCGWindowBounds as String] as? [String: CGFloat]
     else { return nil }
     return CGRect(dictionaryRepresentation: bounds as CFDictionary)
+  }
+
+  private static var inputReleased: Bool {
+    NSEvent.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
+      && NSEvent.pressedMouseButtons == 0
+  }
+
+  /// 等待修饰键期间窗口可能已经消失或换了主人。
+  private static func current(_ window: MenuBarSections.StatusWindow) -> CGRect? {
+    guard
+      let info = windowInfo(window.id),
+      info[kCGWindowOwnerPID as String] as? pid_t == window.pid,
+      info[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.statusWindow)),
+      let bounds = info[kCGWindowBounds as String] as? [String: CGFloat],
+      let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary),
+      abs(rect.midY - window.frame.midY) <= 4
+    else { return nil }
+    return rect
   }
 
   /// 把 item 挪到 neighbor 的左边 / 右边；挪成了 true（落在了那一边）
@@ -49,14 +95,10 @@ import AppKit
   ) async -> Bool {
     // 用户还按着修饰键、鼠标键时不动（会混进这一拖），最多等 1 秒
     for _ in 0..<20 {
-      if NSEvent.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
-        NSEvent.pressedMouseButtons == 0
-      {
-        break
-      }
+      if inputReleased { break }
       try? await Task.sleep(for: .milliseconds(50))
     }
-    guard NSEvent.pressedMouseButtons == 0 else { return false }
+    guard inputReleased, !Task.isCancelled else { return false }
     let pointer = CGEvent(source: nil)?.location
     CGDisplayHideCursor(CGMainDisplayID())
     defer {
@@ -64,8 +106,9 @@ import AppKit
       CGDisplayShowCursor(CGMainDisplayID())
     }
     for attempt in 0..<5 {
+      guard inputReleased, !Task.isCancelled, current(item) != nil else { return false }
       if attempt > 0 { await wake(item) }
-      guard let current = frame(of: neighbor.id) else { return false }
+      guard inputReleased, !Task.isCancelled, let current = current(neighbor) else { return false }
       let target = MenuBarSections.StatusWindow(id: neighbor.id, pid: neighbor.pid, frame: current)
       if await moveOnce(item, to: side, of: target), let moved = frame(of: item.id),
         let now = frame(of: neighbor.id), MenuBarSections.landed(moved, side, of: now)
@@ -161,7 +204,7 @@ import AppKit
     else { return nil }
     event.flags = command ? .maskCommand : []
     event.setIntegerValueField(.eventTargetUnixProcessID, value: Int64(pid))
-    event.setIntegerValueField(.eventSourceUserData, value: Int64.random(in: 1...Int64.max))
+    event.setIntegerValueField(.eventSourceUserData, value: MenuBarItems.eventMark)
     for field in [
       CGEventField.mouseEventWindowUnderMousePointer,
       .mouseEventWindowUnderMousePointerThatCanHandleThisEvent, windowField,

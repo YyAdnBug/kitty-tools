@@ -6449,7 +6449,7 @@ struct SnapshotProbeTests {
         size: NSSize(width: 640, height: 860), dark: dark,
         to: "\(out)/menubar-tidy-legacy\(dark ? "-dark" : "").png")
     }
-    // 收起图标的面板（第 3 批）：两组自己起的分组 + 收起 + 始终隐藏，选中第二格；空的
+    // 普通面板只列收起，始终隐藏另开一页。紧凑横条、滚动和网格。
     let model = MenuBarPanelModel()
     func item(_ bundle: String, _ name: String, _ hint: Character, index: Int = 0)
       -> MenuBarPanelModel.Item
@@ -6459,27 +6459,48 @@ struct SnapshotProbeTests {
     model.groups = [
       .init(
         id: "dev", title: "开发",
-        items: [item("x.docker", "Docker", "D"), item("x.local", "本地服务", "B")]),
+        items: [item("com.apple.finder", "Finder", "F"), item("com.apple.MobileSMS", "信息", "X")]),
       .init(
         id: "hidden", title: String(localized: MenuBarTidyTab.hiddenTitle),
         items: [
-          item("io.clash.verge", "Clash Verge", "C"), item("com.tencent.xinWeChat", "微信", "W"),
+          item("com.apple.iCal", "日历", "R"), item("com.tencent.xinWeChat", "微信", "W"),
           // 一个 App 几个图标：格子上都是它的 App 图标，名字带序号（MenuBarTidy.fillPanel）
-          item("eu.exelban.Stats", "Stats 1", "S"),
-          item("eu.exelban.Stats", "Stats 2", "T", index: 1),
-          item("eu.exelban.Stats", "Stats 3", "A", index: 2),
-          item("com.netease.uuremote", "UU 远程", "U"),
+          item("com.apple.Safari", "Safari 1", "S"),
+          item("com.apple.Safari", "Safari 2", "T", index: 1),
+          item("com.apple.Safari", "Safari 3", "A", index: 2),
+          item("com.apple.AppStore", "App Store", "P"),
         ]),
-      .init(id: "always", title: String(localized: "始终隐藏"), items: [item("x.backup", "更新助手", "G")]),
     ]
-    model.selection = "com.tencent.xinWeChat#0"
-    let panelHeight = MenuBarPanelLayout.height(itemsPerGroup: model.groups.map(\.items.count))
+    model.canSwitch = true
     for dark in [false, true] {
+      let suffix = dark ? "-dark" : ""
+      model.compact = true
+      model.availableWidth = 640
+      model.selection = nil
       try snapshot(
-        MenuBarPanelView(model: model),
-        size: NSSize(width: MenuBarPanelLayout.width, height: panelHeight),
-        dark: dark, to: "\(out)/menubar-tidy-panel\(dark ? "-dark" : "").png")
+        MenuBarPanelView(model: model), size: model.size,
+        dark: dark, to: "\(out)/menubar-tidy-strip\(suffix).png")
+      model.selection = "com.tencent.xinWeChat#0"
+      model.availableWidth = 168
+      try snapshot(
+        MenuBarPanelView(model: model), size: model.size,
+        dark: dark, to: "\(out)/menubar-tidy-strip-wrap\(suffix).png")
+      model.compact = false
+      try snapshot(
+        MenuBarPanelView(model: model), size: model.size,
+        dark: dark, to: "\(out)/menubar-tidy-panel\(suffix).png")
     }
+    model.compact = true
+    model.selection = nil
+    model.scope = .alwaysHidden
+    model.groups = [
+      .init(
+        id: "always", title: String(localized: "始终隐藏"),
+        items: [item("com.apple.Safari", "Safari", "S")])
+    ]
+    try snapshot(
+      MenuBarPanelView(model: model), size: model.size, dark: false,
+      to: "\(out)/menubar-tidy-strip-always.png")
     try snapshot(
       MenuBarPanelView(model: MenuBarPanelModel()),
       size: NSSize(

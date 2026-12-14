@@ -115,6 +115,10 @@ struct SettingsIndexTests {
     #expect(hits("离线").first == .translateServices)
     #expect(hits("没网").first == .translateServices)
     #expect(hits("断网").contains(.translateServices))
+    // #93：从启动台的原话找到入口、平滑翻页和已有的滚轮反向。
+    #expect(hits("添加到程序坞").contains(.launchpadDock))
+    #expect(hits("平滑翻页").contains(.launchpadSmoothPaging))
+    #expect(hits("滚轮反向").contains(.smoothReverseVertical))
     #expect(hits("拖放位置").contains(.launchpadKeys))
     #expect(hits("启动台 拖动").first == .launchpadKeys)
     // 放宽的两档排在原来三档后面：标题里就有「截图翻译」的排在只是拼音对上的前面

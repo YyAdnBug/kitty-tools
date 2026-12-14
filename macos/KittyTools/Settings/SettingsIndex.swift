@@ -174,6 +174,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case statusExit = "statusScreen.exit"
   case statusExitHint = "statusScreen.exitHint"
   // 启动台
+  case launchpadDock = "launchpad.dock"
+  case launchpadSmoothPaging = "launchpad.smoothPaging"
   case launchpadKeys = "launchpad.keys"
   case launchpadColumns = "launchpad.columns"
   case launchpadRows = "launchpad.rows"
@@ -234,6 +236,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case menuBarTidyCaptureExpands = "menuBarTidy.captureExpands"
   case menuBarTidyReset = "menuBarTidy.reset"
   case menuBarTidyClick = "menuBarTidy.click"
+  case menuBarTidyGrid = "menuBarTidy.grid"
   case menuBarTidyPanelPlace = "menuBarTidy.panelPlace"
   case menuBarTidyHover = "menuBarTidy.hover"
   case menuBarTidyHoverDelay = "menuBarTidy.hoverDelay"
@@ -1090,6 +1093,16 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .statusScreen, "有人碰键盘或鼠标时显示怎么退出",
         LocalizedStringResource("search.statusScreen.exitHint", defaultValue: "退出,提示"),
         keys: [Prefs.statusScreenExitHint])
+    case .launchpadDock:
+      Self.row(
+        .launchpad, "启动台图标",
+        LocalizedStringResource("search.launchpad.dock", defaultValue: "添加到程序坞,独立图标,程序坞图标,Dock"))
+    case .launchpadSmoothPaging:
+      Self.row(
+        .launchpad, "滚轮平滑翻页",
+        LocalizedStringResource(
+          "search.launchpad.smoothPaging", defaultValue: "鼠标,滚轮,平滑滚动,连续翻页,一格一页"),
+        keys: [Prefs.launchpadSmoothPaging])
     case .launchpadKeys:
       Self.row(
         .launchpad, "启动台的按键",
@@ -1287,7 +1300,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .smoothReverseVertical:
       Self.row(
         .smoothScroll, "鼠标上下反向",
-        LocalizedStringResource("search.smoothScroll.reverseVertical", defaultValue: "反向,自然滚动"),
+        LocalizedStringResource(
+          "search.smoothScroll.reverseVertical", defaultValue: "反向,自然滚动,滚轮反向,启动台滚轮方向"),
         keys: [Prefs.smoothScrollReverseVertical])
     case .smoothReverseHorizontal:
       Self.row(
@@ -1484,6 +1498,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .menuBarTidy, "点小箭头",
         LocalizedStringResource("search.menuBarTidy.click", defaultValue: "面板,刘海,点击,第二条栏"),
         keys: [Prefs.menuBarTidyClick])
+    case .menuBarTidyGrid:
+      Self.row(
+        .menuBarTidy, "面板布局",
+        LocalizedStringResource("search.menuBarTidy.grid", defaultValue: "紧凑横条,网格,五列,图标,横排,分区"),
+        keys: [Prefs.menuBarTidyGrid])
     case .menuBarTidyPanelPlace:
       Self.row(
         .menuBarTidy, "快捷键打开的面板",

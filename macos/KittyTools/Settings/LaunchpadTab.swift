@@ -1,5 +1,5 @@
 // 设置 › 启动台（第八族，SPEC R10；2026-10-18）。四组：
-// 「启动台」——怎么打开它：快捷键（没有默认键）、触发角（选一个屏幕角，鼠标推到那里停一下打开，默认关），再一行按键速查
+// 「启动台」——怎么打开它：快捷键（没有默认键）、独立程序坞图标、滚轮平滑翻页、触发角（选一个屏幕角，鼠标推到那里停一下打开，默认关），再一行按键速查
 //   （产品体检 A4，2026-11-27：添加插件后落到这一页，第一组就是入口；触发角原来单独一组）；
 // 「排列」——一页几列几行（变少时挤不下的顺到下一页开头、页边界不动，岛上能撤销；E12）、顶上一排常用的 App（默认关）、
 //   推进去的「隐藏的 App」（LaunchpadHiddenPage，issue #44）；
@@ -50,6 +50,7 @@ struct LaunchpadTab: View {
   @State private var systemPinch = false
   /// 页头下面那块演示演哪一段
   @State private var demo = LaunchpadDemoFocus()
+  @AppStorage(Prefs.launchpadSmoothPaging) private var smoothPaging = false
   @AppStorage(Prefs.launchpadFrequentRow) private var frequentRow = false
   @AppStorage(Prefs.launchpadHiddenApps) private var hiddenText = ""
   /// 推进去的「隐藏的 App」在 navigation.path（主菜单「返回」也要读写它）
@@ -102,7 +103,13 @@ struct LaunchpadTab: View {
           if let center {
             HotKeyRow(target: .global(.launchpad), center: center, label: HotKeyRow.pluginLabel)
           }
+          LaunchpadDockRow()
           cornerRows
+          Toggle(isOn: $smoothPaging) {
+            Text("滚轮平滑翻页")
+            Text("连续滚动时平滑过渡，仍然一格一页")
+          }
+          .settingsAnchor(.launchpadSmoothPaging)
         }
         .gated(by: .launchpad)
         LabeledContent {
@@ -359,5 +366,52 @@ struct LaunchpadTab: View {
       )
     return
       "\(systemHelp)四指捏合四根、五根手指都认（同系统），捏的时候多碰到一根也接着认；五指只认五根，和四指的横扫（切换桌面、调度中心）完全错开，不容易误开。Mac 从睡眠中唤醒后会自动重新接上触控板，不用重启。"
+  }
+}
+
+/// 图标归程序坞管，用户可以直接拖出去。设置窗重新获得焦点时再看一次。
+private struct LaunchpadDockRow: View {
+  @State private var installed = false
+  @State private var confirming = false
+  @State private var adding = false
+  @State private var result: LaunchpadDock.Result?
+
+  var body: some View {
+    LabeledContent {
+      if installed {
+        Label("已添加", systemImage: "checkmark").foregroundStyle(.secondary)
+      } else {
+        Button("添加到程序坞…") { confirming = true }
+          .disabled(adding || !LaunchAtLogin.isInstalled)
+      }
+    } label: {
+      Text("启动台图标")
+      if !LaunchAtLogin.isInstalled {
+        Text("先将 Kitty Tools 移到「应用程序」")
+      } else if result == .failed {
+        Text("添加失败，请检查程序坞是否允许更改")
+      } else if result == .needsLogin {
+        Text("下次登录时生效")
+      } else if installed {
+        Text("点一下打开，再点一下收起")
+      } else {
+        Text("隐藏主程序图标后也能用")
+      }
+    }
+    .settingsAnchor(.launchpadDock)
+    .onAppear { installed = LaunchpadDock.installed() }
+    .onSettingsBecameKey { installed = LaunchpadDock.installed() }
+    .confirmationDialog("将启动台添加到程序坞？", isPresented: $confirming) {
+      Button("添加并重启程序坞") {
+        adding = true
+        Task {
+          result = await LaunchpadDock.add()
+          installed = LaunchpadDock.installed()
+          adding = false
+        }
+      }
+    } message: {
+      Text("程序坞会短暂消失。以后可以直接把启动台图标拖出程序坞。")
+    }
   }
 }

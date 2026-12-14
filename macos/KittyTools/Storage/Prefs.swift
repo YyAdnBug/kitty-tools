@@ -509,6 +509,8 @@ enum Prefs {
   nonisolated static let launchpadHiddenApps = "launchpadHiddenApps"
   /// 网格上面多一排常用的 App（issue #44，默认关 = 照 macOS 15 原样）：按系统记的使用（Spotlight 按天）+ 在 Kitty 里打开的次数排
   nonisolated static let launchpadFrequentRow = "launchpadFrequentRow"
+  /// 连拨滚轮时接着上一格的速度滑向新的一页（#93），不改变一格一页。
+  nonisolated static let launchpadSmoothPaging = "launchpadSmoothPaging"
   nonisolated static let launchpadColumnChoices = 5...10
   nonisolated static let launchpadRowChoices = 4...8
   /// 触控板手势（PinchFingers 的 rawValue：off / four / five，默认四指；系统的捏合还开着时我们认到也不打开，
@@ -609,9 +611,9 @@ enum Prefs {
   nonisolated static let menuBarTidySwitchedOff = "menuBarTidySwitchedOff"
   /// 记下来的图标菜单（MenuBarSections.decodeMenus 的 JSON）：这台 Mac 自己的，不注册默认值（不导出、不同步）
   nonisolated static let menuBarTidyMenus = "menuBarTidyMenus"
-  /// 面板里左键点开时每个 App 认哪种办法（{bundle id: "press" / "click"}，MenuBarSections.decodePressMethods）：
-  /// 这台 Mac 上试出来的，不注册默认值（不导出、不同步）
-  nonisolated static let menuBarTidyPressMethods = "menuBarTidyPressMethods"
+  /// 仅本机、用户手选的辅助功能兼容名单。旧的 menuBarTidyPressMethods 自动学习结果不再读。
+  nonisolated static let menuBarTidyAXApps = "menuBarTidyAXApps"
+  nonisolated static let menuBarTidyGrid = "menuBarTidyGrid"
   /// 照 Ice（2026-12-12 用户「尽量保持和 ice 的操作一样」）：「始终隐藏」那一段开不开（默认关，Ice 0.11.3 起新用户默认关；关着时
   /// 名单里的始终隐藏算收起，15–26 不建双线；跟着导出，同名单留在本机）、悬停多久展开（秒，MenuBarSections.hoverChoices，默认 0.4）
   nonisolated static let menuBarTidyAlwaysHidden = "menuBarTidyAlwaysHidden"
@@ -893,6 +895,7 @@ enum Prefs {
       launchpadLayout: "",
       launchpadHiddenApps: "",
       launchpadFrequentRow: false,
+      launchpadSmoothPaging: false,
       launchpadPinchGesture: PinchFingers.four.rawValue,
       launchpadPinchSense: PinchRecognizer.Sensitivity.standard.rawValue,
       launchpadCorner: LaunchpadCornerOption.off.rawValue,
@@ -921,6 +924,7 @@ enum Prefs {
       menuBarTidyCaptureExpands: true,
       menuBarTidyClick: MenuBarSections.Click.auto.rawValue,
       menuBarTidyPanelPlace: MenuBarSections.PanelPlace.chevron.rawValue,
+      menuBarTidyGrid: false,
       menuBarTidyGroups: "",
       islandMenuBarIcons: true,
       menuBarTidyHover: false,

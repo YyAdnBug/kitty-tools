@@ -352,6 +352,10 @@ extension AppDelegate {
     // 访达右键把 App 冷启动时交过来的动作：剪贴板历史、偏好都起来了再做（拷贝的路径才记得进历史）
     for url in pendingLinks { FinderLink.perform(url, island: island) }
     pendingLinks = []
+    if pendingLaunchpad {
+      pendingLaunchpad = false
+      toggleLaunchpadFromDock()
+    }
     // 冷启动时别的程序推来的提示（公开网址）：岛和偏好都起来了再过一遍
     publicLinks.ready()
     // 闲下来以后在屏外预排启动器和剪贴板面板（P7）
@@ -848,11 +852,22 @@ extension AppDelegate {
     }
   }
 
-  /// 打开本 App 的网址。公开网址 kittytools://（Info.plist 的 CFBundleURLTypes 第二项，issue #78）交给 PublicLinks：
+  /// 程序坞那一项只有用户能拖掉：插件移除后点它去插件的介绍页（同启动器「添加…插件」，不直接添加）
+  private func toggleLaunchpadFromDock() {
+    guard Launchpad.isOn else { return showPlugin(.launchpad) }
+    WhatsNew.touch(action: .launchpad)
+    launchpad.toggle(fromDock: true)
+  }
+
+  /// 打开本 App 的网址。启动台独立入口单独核对签名。公开网址 kittytools://（Info.plist 的 CFBundleURLTypes 第二项，issue #78）交给 PublicLinks：
   /// 谁都能打开，它自己认发送方、问一次。别的是访达右键的扩展把动作交过来（以 bundle id 命名的那个网址）：先看发送方是不是
   /// 自家的访达扩展（本团队签名；这一刻的苹果事件里带着发送方，冷启动时存起来的也是在这里核对过的）；别的网址、对不上凭证的都不做
   func application(_ application: NSApplication, open urls: [URL]) {
     let event = NSAppleEventManager.shared().currentAppleEvent
+    if LaunchpadDock.receive(urls, event: event) {
+      if isRunning { toggleLaunchpadFromDock() } else { pendingLaunchpad.toggle() }
+      return
+    }
     let (shared, finder) = urls.reduce(into: ([URL](), [URL]())) {
       if $1.scheme?.lowercased() == PublicLinks.scheme { $0.0.append($1) } else { $0.1.append($1) }
     }

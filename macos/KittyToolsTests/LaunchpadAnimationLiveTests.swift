@@ -1,9 +1,9 @@
 // 启动台动画的屏上实录自检（按需：TEST_RUNNER_KITTY_LIVE_LAUNCHPAD_ANIM=<目录> 才跑，要「屏幕录制」授权；**屏幕左下角会出现一块
-// 640 × 400 的窗口约 5 秒**——放在所有窗口后面、不当 key、不动鼠标键盘，跑之前先跟用户说一声）。
+// 640 × 400 的窗口约 7 秒**——放在所有窗口后面、不当 key、不动鼠标键盘，跑之前先跟用户说一声）。
 // 为什么要它：屏外的 cacheDisplay 画不出动画中途的变换和离场视图的层次，屏外窗口 ScreenCaptureKit 也录不到（-3811）——
 // 2026-10-18「关文件夹没有动画」「进出编辑一闪」两个问题屏外单测都看不出，是这样屏上逐帧录出来的。
 // 录：打开文件夹、点空白关上、进抖动、退抖动、拖着让位、文件夹开着时进出抖动，每一段一串 PNG 写进目录，report.md 记每帧的变化量。
-// 查两件：文件夹开 / 关都有中间帧（不是一下子出现 / 没了）；进出抖动时网格那块的平均亮度不跳（原来换视图那一下图标发白）。
+// 另录连续两格滚轮翻页，按第一行图标的变化数中间帧。文件夹开 / 关都有中间帧（不是一下子出现 / 没了）；进出抖动时网格那块的平均亮度不跳（原来换视图那一下图标发白）。
 //   TEST_RUNNER_KITTY_LIVE_LAUNCHPAD_ANIM=/tmp/kitty-launchpad-anim xcodebuild … test \
 //     -only-testing:'KittyToolsTests/LaunchpadAnimationLiveTests/recordAnimations()'
 
@@ -97,6 +97,15 @@ struct LaunchpadAnimationLiveTests {
     }
   }
 
+  /// 第二、三页各只有一个图标，整窗的差会被静止的壁纸冲淡。只比图标滑过的那一条。
+  private func wheelMiddleFrames(_ frames: [Frame], before: Frame, after: Frame, row: CGRect) -> Int
+  {
+    frames.filter {
+      $0.difference(before, in: [row], scale: 2) > 0.01
+        && $0.difference(after, in: [row], scale: 2) > 0.01
+    }.count
+  }
+
   @Test(.enabled(if: liveDirectory != nil)) func recordAnimations() async throws {
     let out = try #require(liveDirectory)
     try? FileManager.default.removeItem(atPath: out)
@@ -104,10 +113,14 @@ struct LaunchpadAnimationLiveTests {
     let inside = (0..<6).map { ref("f\($0)") }
     let others = (0..<5).map { ref("o\($0)") }
     let folder = LaunchpadFolder(name: "X", pages: [inside])
-    let layout = LaunchpadLayout(pages: [[.folder(folder)] + others.map { .app($0) }])
+    let next = [ref("second"), ref("third")]
+    let layout = LaunchpadLayout(pages: [
+      [.folder(folder)] + others.map { .app($0) }, [.app(next[0])], [.app(next[1])],
+    ])
     let size = NSSize(width: 640, height: 400)
     let model = LaunchpadModel(
-      layout: layout, catalog: (inside + others).map(app), icons: LaunchpadIcons(), columns: 4,
+      layout: layout, catalog: (inside + others + next).map(app), icons: LaunchpadIcons(),
+      columns: 4,
       rows: 3, screenSize: size, dragTiming: .immediate)
     model.onClose = {}
     // 背景用本机现在的壁纸（不透明：面板要是画到它后面去了，录出来就看不见——当初的毛病正是这样）
@@ -225,6 +238,23 @@ struct LaunchpadAnimationLiveTests {
         height: inner)
     }
 
+    // #93：第一格还在滑动时再拨一格。只给本窗口的模型，不向系统发事件。
+    model.closeFolder()
+    try? await Task.sleep(for: .milliseconds(500))
+    model.smoothPaging = true
+    model.scroll(deltaX: 0, deltaY: -1, precise: false, phase: [], momentum: [])
+    let wheelStart = await burst("11-wheel", ms: 100)
+    model.scroll(deltaX: 0, deltaY: -1, precise: false, phase: [], momentum: [])
+    let wheelEnd = await burst("12-wheel-again", ms: 650)
+    #expect(model.page == 2)
+    let wheelLast = try #require(wheelEnd.last)
+    let row = CGRect(
+      x: 0, y: start.y - LaunchpadMetrics.iconLift - metrics.icon / 2,
+      width: size.width, height: metrics.icon)
+    let wheelMiddle = wheelMiddleFrames(
+      wheelStart + wheelEnd, before: try #require(back.first), after: wheelLast, row: row)
+    #expect(wheelMiddle > 0, "连续滚轮翻页没有中间帧")
+
     let first = try #require(closed.first)
     let openFrame = try #require(open.first)
     let backFrame = try #require(back.first)
@@ -238,7 +268,7 @@ struct LaunchpadAnimationLiveTests {
     }
     let worstFolderJump = folderJumps.max() ?? 0
     report += [
-      "", "- 打开的中间帧：\(opened)", "- 关上的中间帧：\(shut)",
+      "", "- 连拨两格的中间帧：\(wheelMiddle)", "- 打开的中间帧：\(opened)", "- 关上的中间帧：\(shut)",
       "- 进出抖动时图标里面和静止时最多差 \(String(format: "%.4f", worstJump))",
       "- 文件夹开着时进出抖动，文件夹里的图标和静止时最多差 \(String(format: "%.4f", worstFolderJump))",
     ]

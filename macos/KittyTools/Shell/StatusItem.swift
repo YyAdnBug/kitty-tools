@@ -303,7 +303,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
       statusScreenExit,
       arrow.map {
         $0.collapsed
-          ? String(localized: "‹ 显示收起的图标（⌥ 点：连始终隐藏的一起）") : String(localized: "› 收起菜单栏图标")
+          ? String(localized: "‹ 显示收起的图标（⌥ 点：查看始终隐藏的图标）") : String(localized: "› 收起菜单栏图标")
       },
     ].compactMap(\.self)
     button.toolTip = tips.isEmpty ? nil : tips.joined(separator: "\n")

@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		6A000000000000000000003A /* KittyToolsFinder.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6A0000000000000000000030 /* KittyToolsFinder.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		6A000000000000000000004A /* KittyToolsNowPlaying.xpc in Embed XPC Services */ = {isa = PBXBuildFile; fileRef = 6A0000000000000000000040 /* KittyToolsNowPlaying.xpc */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		6A000000000000000000005A /* Kitty Launchpad.app in Embed Launchpad */ = {isa = PBXBuildFile; fileRef = 6A0000000000000000000050 /* Kitty Launchpad.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -32,6 +33,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 6A0000000000000000000043;
 			remoteInfo = KittyToolsNowPlaying;
+		};
+		6A000000000000000000005D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 6A0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 6A0000000000000000000053;
+			remoteInfo = KittyToolsLaunchpad;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -58,6 +66,17 @@
 			name = "Embed XPC Services";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		6A000000000000000000005B /* Embed Launchpad */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Helpers";
+			dstSubfolderSpec = 16;
+			files = (
+				6A000000000000000000005A /* Kitty Launchpad.app in Embed Launchpad */,
+			);
+			name = "Embed Launchpad";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -71,7 +90,9 @@
 		6A0000000000000000000009 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
 		6A000000000000000000000A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		6A0000000000000000000040 /* KittyToolsNowPlaying.xpc */ = {isa = PBXFileReference; explicitFileType = "wrapper.xpc-service"; includeInIndex = 0; path = KittyToolsNowPlaying.xpc; sourceTree = BUILT_PRODUCTS_DIR; };
+		6A0000000000000000000050 /* Kitty Launchpad.app */ = {isa = PBXFileReference; explicitFileType = "wrapper.application"; includeInIndex = 0; path = "Kitty Launchpad.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		6A0000000000000000000041 /* NowPlaying.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = NowPlaying.xcconfig; sourceTree = "<group>"; };
+		6A0000000000000000000051 /* Launchpad.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Launchpad.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -93,6 +114,11 @@
 		6A0000000000000000000042 /* KittyToolsNowPlaying */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = KittyToolsNowPlaying;
+			sourceTree = "<group>";
+		};
+		6A0000000000000000000052 /* KittyToolsLaunchpad */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = KittyToolsLaunchpad;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -126,6 +152,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		6A0000000000000000000056 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -136,6 +169,7 @@
 				6A0000000000000000000020 /* KittyToolsTests */,
 				6A0000000000000000000032 /* KittyToolsFinder */,
 				6A0000000000000000000042 /* KittyToolsNowPlaying */,
+				6A0000000000000000000052 /* KittyToolsLaunchpad */,
 				6A0000000000000000000004 /* Config */,
 				6A0000000000000000000003 /* Products */,
 			);
@@ -148,6 +182,7 @@
 				6A0000000000000000000021 /* KittyToolsTests.xctest */,
 				6A0000000000000000000030 /* KittyToolsFinder.appex */,
 				6A0000000000000000000040 /* KittyToolsNowPlaying.xpc */,
+				6A0000000000000000000050 /* Kitty Launchpad.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -162,6 +197,7 @@
 				6A0000000000000000000022 /* Tests.xcconfig */,
 				6A0000000000000000000031 /* Finder.xcconfig */,
 				6A0000000000000000000041 /* NowPlaying.xcconfig */,
+				6A0000000000000000000051 /* Launchpad.xcconfig */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -201,12 +237,14 @@
 				6A000000000000000000000E /* Resources */,
 				6A000000000000000000003B /* Embed Foundation Extensions */,
 				6A000000000000000000004B /* Embed XPC Services */,
+				6A000000000000000000005B /* Embed Launchpad */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				6A000000000000000000003C /* PBXTargetDependency */,
 				6A000000000000000000004C /* PBXTargetDependency */,
+				6A000000000000000000005C /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				6A0000000000000000000005 /* KittyTools */,
@@ -262,6 +300,28 @@
 			productReference = 6A0000000000000000000040 /* KittyToolsNowPlaying.xpc */;
 			productType = "com.apple.product-type.xpc-service";
 		};
+		6A0000000000000000000053 /* KittyToolsLaunchpad */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 6A0000000000000000000054 /* Build configuration list for PBXNativeTarget "KittyToolsLaunchpad" */;
+			buildPhases = (
+				6A0000000000000000000055 /* Sources */,
+				6A0000000000000000000056 /* Frameworks */,
+				6A0000000000000000000057 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				6A0000000000000000000052 /* KittyToolsLaunchpad */,
+			);
+			name = KittyToolsLaunchpad;
+			packageProductDependencies = (
+			);
+			productName = KittyToolsLaunchpad;
+			productReference = 6A0000000000000000000050 /* Kitty Launchpad.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -285,6 +345,9 @@
 					6A0000000000000000000043 = {
 						CreatedOnToolsVersion = 27.1;
 					};
+					6A0000000000000000000053 = {
+						CreatedOnToolsVersion = 27.1;
+					};
 				};
 			};
 			buildConfigurationList = 6A000000000000000000000F /* Build configuration list for PBXProject "KittyTools" */;
@@ -305,6 +368,7 @@
 				6A0000000000000000000026 /* KittyToolsTests */,
 				6A0000000000000000000033 /* KittyToolsFinder */,
 				6A0000000000000000000043 /* KittyToolsNowPlaying */,
+				6A0000000000000000000053 /* KittyToolsLaunchpad */,
 			);
 		};
 /* End PBXProject section */
@@ -332,6 +396,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		6A0000000000000000000047 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6A0000000000000000000057 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -369,6 +440,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		6A0000000000000000000055 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -386,6 +464,11 @@
 			isa = PBXTargetDependency;
 			target = 6A0000000000000000000043 /* KittyToolsNowPlaying */;
 			targetProxy = 6A000000000000000000004D /* PBXContainerItemProxy */;
+		};
+		6A000000000000000000005C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 6A0000000000000000000053 /* KittyToolsLaunchpad */;
+			targetProxy = 6A000000000000000000005D /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -451,9 +534,23 @@
 			};
 			name = Debug;
 		};
+		6A0000000000000000000058 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 6A0000000000000000000051 /* Launchpad.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
 		6A0000000000000000000049 /* Release */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 6A0000000000000000000041 /* NowPlaying.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		6A0000000000000000000059 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 6A0000000000000000000051 /* Launchpad.xcconfig */;
 			buildSettings = {
 			};
 			name = Release;
@@ -502,6 +599,15 @@
 			buildConfigurations = (
 				6A0000000000000000000048 /* Debug */,
 				6A0000000000000000000049 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		6A0000000000000000000054 /* Build configuration list for PBXNativeTarget "KittyToolsLaunchpad" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6A0000000000000000000058 /* Debug */,
+				6A0000000000000000000059 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
