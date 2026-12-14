@@ -1529,6 +1529,11 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
   指针停在那一块上归岛、绳子不滑下来。主显示器全屏时没有家，绳子中间回到至少 220。
 - 单测 `IslandExcerptTests.homeFollowsDisplaySetting` / `drawnNotchTucksIntoTheTopEdge`；截图自检 `islandDisplay()`（垫一条假的菜单栏，
   图以 island-drawn- 开头）、settings-island-*；手测 HANDTEST「刘海岛显示在主显示器」。开发机只有内建屏，外接屏上的真样子靠手测。
+- **空闲时也显示**（2026-12-14，用户手测：选了主显示器后「主显示器不会展示，需要鼠标 hover 才会出现」，问过之后要一个开关）：
+  设置 › 刘海岛「显示在」下面一行（`Prefs.islandIdleNotch`，默认关 = B1 不变；同「显示在」不同步、照常导出；只在选了主显示器时能拨）。
+  打开后家是画出来的刘海时窗口一直留在家里，收着是刘海那么大的一块黑（`Island.isShowingIdleNotch`、`refreshIdleNotch()` 同
+  `refreshWings` 的写法；`IslandGeometry.tucked(solid:)` 给 180 × 菜单栏高），鼓起、耳朵、提示从它长出来，收起回到它；主显示器全屏、
+  菜单栏自动隐藏时没有家，照旧不画。截图自检 island-drawn-idle*、settings-island-main*，手测 HANDTEST「刘海岛显示在主显示器」16–18。
 - 不做（拍板页「这次不做」）：所有显示器都显示（要把岛拆成每屏一扇窗口）、指定某一块显示器、鼠标所在的屏、假刘海宽高微调、外接屏的亮度键。
 
 ### 功能管理（2026-11-04 立项）

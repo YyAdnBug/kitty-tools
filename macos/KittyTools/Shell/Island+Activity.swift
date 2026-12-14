@@ -73,7 +73,27 @@ extension Island {
     guard !wanted, !isOpen, !isStaged else { return }
     Task { [weak self] in
       try? await Task.sleep(for: Self.retractTime)
-      guard let self, !self.isOpen, !self.isPeeking, !self.isShowingWings else { return }
+      guard let self, !self.isOpen, !self.isPeeking, !self.isShowingWings, !self.isShowingIdleNotch
+      else { return }
+      self.window?.orderOut(nil)
+    }
+  }
+
+  /// 画出来的刘海空闲时画不画：设置打开、家是画出来的刘海（插件没添加、主显示器全屏、菜单栏自动隐藏时没有这样的家）。
+  /// 同 refreshWings：没开着别的时当场长出 / 缩回，开着提示、那一张时只改标记，它们收起时（dismiss）照这个留在家里
+  func refreshIdleNotch() {
+    guard !isStaged else { return }
+    let wanted = keepsIdleNotch && home?.drawn == true
+    guard wanted != isShowingIdleNotch else { return }
+    if wanted, !isOpen, !isPeeking { showWindow(on: home?.screen) }
+    withAnimation(wanted ? Self.grow : Style.Motion.retract.animation()) {
+      isShowingIdleNotch = wanted
+    }
+    guard !wanted, !isOpen else { return }
+    Task { [weak self] in
+      try? await Task.sleep(for: Self.retractTime)
+      guard let self, !self.isOpen, !self.isPeeking, !self.isShowingWings, !self.isShowingIdleNotch
+      else { return }
       self.window?.orderOut(nil)
     }
   }

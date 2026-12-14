@@ -20,6 +20,7 @@ struct IslandTab: View {
   /// 截图自检指定有没有刘海；nil = 看这台 Mac 的屏
   private let notch: Bool?
   @AppStorage(Prefs.islandDisplay) private var display = Island.Display.notched
+  @AppStorage(Prefs.islandIdleNotch) private var idleNotch = false
   @AppStorage(Prefs.islandActionOrder) private var order = ""
   @AppStorage(Prefs.islandActionsOff) private var offText = ""
   @AppStorage(Prefs.islandShowsHistory) private var showsHistory = false
@@ -111,7 +112,7 @@ struct IslandTab: View {
         SettingRow(
           title: "显示在",
           info:
-            "选主显示器时，它没有刘海就在菜单栏正中画一个：挂着东西、有提示、指针停上去时才长出来。它全屏、菜单栏自动隐藏时，挂着的东西回到菜单栏右边。提示照旧出在指针所在的屏上。"
+            "选主显示器时，它没有刘海就在菜单栏正中画一个：平时挂着东西、有提示、指针停上去时才长出来，打开「空闲时也显示」就一直画着。它全屏、菜单栏自动隐藏时，挂着的东西回到菜单栏右边。提示照旧出在指针所在的屏上。"
         ) {
           Picker("显示在", selection: $display) {
             Text("有刘海的屏").tag(Island.Display.notched)
@@ -119,6 +120,18 @@ struct IslandTab: View {
           }
         }
         .settingsAnchor(.islandDisplay)
+        // 画出来的刘海空闲时也画着（2026-12-14 用户：外接屏上空闲时什么都看不见）；只对主显示器有用，别的时候灰着
+        SettingRow(
+          title: "空闲时也显示",
+          subtitle: "菜单栏正中一直留一块黑色刘海",
+          info:
+            "选了主显示器、它又没有刘海时才有用：像真刘海那样一直画着，指针停上去照常鼓起、能点。关着时空闲不画，挂着东西、有提示、指针停上去才长出来。主显示器全屏、菜单栏自动隐藏时照旧不画。"
+        ) {
+          Toggle("空闲时也显示", isOn: $idleNotch)
+            .toggleStyle(.switch)
+        }
+        .disabled(display != .main)
+        .settingsAnchor(.islandIdleNotch)
         // 没有家（Mac mini、iMac、合盖只用外接屏，又没选主显示器）：点刘海用不了，打开它就靠这个键（没有默认键）
         if let center, !hasNotch {
           HotKeyRow(target: .global(.island), center: center, label: HotKeyRow.pluginLabel)

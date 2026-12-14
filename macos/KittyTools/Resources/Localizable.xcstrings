@@ -7847,6 +7847,23 @@
         }
       }
     },
+    "search.island.idleNotch" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always Show,Persistent,Simulated Notch,Black Notch,External Display,Main Display,hover"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "一直显示,常驻,假刘海,黑色刘海,外接显示器,主显示器,hover"
+          }
+        }
+      }
+    },
     "search.island.keyLevels" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -49930,6 +49947,16 @@
         }
       }
     },
+    "空闲时也显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show when idle"
+          }
+        }
+      }
+    },
     "空闲时释放识字模型" : {
       "localizations" : {
         "en" : {
@@ -52826,6 +52853,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Menu Bar Tidy Settings…"
+          }
+        }
+      }
+    },
+    "菜单栏正中一直留一块黑色刘海" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keeps a black notch in the middle of the menu bar"
           }
         }
       }
@@ -58204,12 +58241,22 @@
         }
       }
     },
-    "选主显示器时，它没有刘海就在菜单栏正中画一个：挂着东西、有提示、指针停上去时才长出来。它全屏、菜单栏自动隐藏时，挂着的东西回到菜单栏右边。提示照旧出在指针所在的屏上。" : {
+    "选主显示器时，它没有刘海就在菜单栏正中画一个：平时挂着东西、有提示、指针停上去时才长出来，打开「空闲时也显示」就一直画着。它全屏、菜单栏自动隐藏时，挂着的东西回到菜单栏右边。提示照旧出在指针所在的屏上。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "With Main Display, a notch is drawn in the middle of its menu bar if it has none. It only grows out when Activities are showing, a notice comes in, or the pointer rests there. When that display is in full screen or its menu bar hides itself, Activities move back to the right side of the menu bar. Notices still appear on the display with the pointer."
+            "value" : "With Main Display, a notch is drawn in the middle of its menu bar if it has none. Normally it only grows out when Activities are showing, a notice comes in, or the pointer rests there; turn on “Show when idle” to keep it drawn. When that display is in full screen or its menu bar hides itself, Activities move back to the right side of the menu bar. Notices still appear on the display with the pointer."
+          }
+        }
+      }
+    },
+    "选了主显示器、它又没有刘海时才有用：像真刘海那样一直画着，指针停上去照常鼓起、能点。关着时空闲不画，挂着东西、有提示、指针停上去才长出来。主显示器全屏、菜单栏自动隐藏时照旧不画。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only applies when Main Display is chosen and it has no notch: the notch stays drawn like a real one, and still bulges and can be clicked when the pointer rests on it. When off, nothing is drawn while idle; it grows out only when Activities are showing, a notice comes in, or the pointer rests there. It’s still not drawn when the main display is in full screen or its menu bar hides itself."
           }
         }
       }

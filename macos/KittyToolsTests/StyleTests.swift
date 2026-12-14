@@ -569,6 +569,13 @@ struct IslandExcerptTests {
     #expect(
       IslandGeometry.tucked(notchWidth: 180, notchHeight: 24, drawn: true)
         == CGSize(width: 164, height: 0))
+    // 「空闲时也显示」：收成画出来的刘海那么大的一块黑；硬件刘海不受影响
+    #expect(
+      IslandGeometry.tucked(notchWidth: 180, notchHeight: 24, drawn: true, solid: true)
+        == CGSize(width: 180, height: 24))
+    #expect(
+      IslandGeometry.tucked(notchWidth: 212, notchHeight: 37.5, solid: true)
+        == CGSize(width: 196, height: 31.5))
     #expect(
       IslandGeometry.tucked(notchWidth: 212, notchHeight: 37.5)
         == CGSize(width: 196, height: 31.5))

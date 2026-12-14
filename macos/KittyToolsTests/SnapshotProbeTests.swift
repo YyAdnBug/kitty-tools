@@ -837,6 +837,19 @@ struct SnapshotProbeTests {
         size: NSSize(width: 640, height: 900), dark: dark,
         to: "\(out)/settings-island-nonotch\(suffix).png")
     }
+    // 显示在主显示器、空闲时也显示（2026-12-14）：最上面一组那两行，开关不再灰着
+    let mainSuite = "kitty-snapshot-\(UUID().uuidString)"
+    let mainPrefs = try #require(UserDefaults(suiteName: mainSuite))
+    defer { mainPrefs.removePersistentDomain(forName: mainSuite) }
+    mainPrefs.set(Island.Display.main.rawValue, forKey: Prefs.islandDisplay)
+    mainPrefs.set(true, forKey: Prefs.islandIdleNotch)
+    islandNavigation.path = []
+    for dark in [false, true] {
+      try snapshot(
+        IslandTab().defaultAppStorage(mainPrefs).environment(islandNavigation),
+        size: NSSize(width: 640, height: 900), dark: dark,
+        to: "\(out)/settings-island-main\(dark ? "-dark" : "").png")
+    }
     // 「音量和亮度」打开了、拦截却接不住（第五轮体检 U6）：建不起来、这一版系统认不出那两个字段，各一行橙字。
     // 状态是摆的（keyStatus），不建真的拦截；「没有辅助功能授权」那一行跟着本机测试宿主的真实授权
     islandPrefs.set(true, forKey: Prefs.islandKeyLevels)
@@ -7482,7 +7495,8 @@ struct SnapshotProbeTests {
 
   /// 刘海岛显示在主显示器（2026-12-08，设置 › 刘海岛「显示在」）：没有硬件刘海的主显示器上画出来的刘海（菜单栏高 24、宽 180），
   /// 垫一块壁纸和一条假的菜单栏看它在菜单栏里的样子：空着时指针停上去鼓起、耳朵（录屏、保持唤醒）和停在耳朵上鼓起、点开的卡片、
-  /// 一行提示、那一张、音量提示；浅 / 深两种菜单栏（岛自己一直是黑的）。几秒，图以 island-drawn- 开头：
+  /// 一行提示、那一张、音量提示；「空闲时也显示」打开时空着、指针停上去（idle-）；浅 / 深两种菜单栏（岛自己一直是黑的）。
+  /// 几秒，图以 island-drawn- 开头：
   /// -only-testing:'KittyToolsTests/SnapshotProbeTests/islandDisplay()'
   @Test(.enabled(if: directory != nil)) func islandDisplay() throws {
     let out = try #require(Self.directory)
@@ -7531,6 +7545,12 @@ struct SnapshotProbeTests {
         Island(showing: nil, geometry: drawn, board: [], quickActions: quick, drawnNotch: true), 300
       ),
       ("level", level, short),
+      ("idle", Island(showing: nil, geometry: drawn, drawnNotch: true, idleNotch: true), short),
+      (
+        "idle-peek",
+        Island(showing: nil, geometry: drawn, peeking: true, drawnNotch: true, idleNotch: true),
+        short
+      ),
     ]
     for (name, island, height) in cases {
       for dark in [false, true] {

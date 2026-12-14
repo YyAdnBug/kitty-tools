@@ -107,7 +107,7 @@ xcrun swift-format format -i -r macos/KittyTools
 # 浮动便签（浅深、固定 / 没固定、8 种纸色、最小尺寸、操作菜单、那叠里浮着那条的标签）是 notesFloat()，约半分钟，图以 notes-float- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/notesFloat()'；
 # 设置 › 通用「同步」那一节（没开、第一轮、好了、等确认、停了、升级上来的、便签关着、它在通用页里的位置）是 sync()，几秒，图以 sync- 开头；
 # 提醒（设置 › 提醒的列表和详情、刘海岛上挂着的提醒、全屏提醒）是 reminders()，几秒，图以 reminders- 开头；
-# 刘海岛显示在主显示器（没有刘海时画出来的刘海：耳朵、鼓起、提示、卡片、那一张、音量，垫一条假的菜单栏，浅 / 深）是 islandDisplay()，
+# 刘海岛显示在主显示器（没有刘海时画出来的刘海：耳朵、鼓起、提示、卡片、那一张、音量、「空闲时也显示」，垫一条假的菜单栏，浅 / 深）是 islandDisplay()，
 # 几秒，图以 island-drawn- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/islandDisplay()'；
 # 程序坞预览（面板：程序坞在下 / 左、悬停、换行、没有屏幕录制授权、没标题；设置 › 程序坞预览）是 dockPreview()，十几秒，
 # 图以 dock-preview- / settings-dock-preview 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/dockPreview()'）

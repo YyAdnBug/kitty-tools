@@ -183,6 +183,9 @@ import SwiftUI
   var activities: [Activity] = []
   /// 耳朵该露着：有活动、有刘海屏。提示、那一张开着时照旧是它们，收起后缩回耳朵（不缩进刘海、窗口不移走）
   var isShowingWings = false
+  /// 画出来的刘海空闲时也画着（设置「空闲时也显示」打开、家是画出来的刘海，refreshIdleNotch 定）：窗口一直留在家里，
+  /// 收着时是刘海那么大的一块黑，不缩成顶边上的一条线
+  var isShowingIdleNotch = false
   /// 展开着的卡片是哪个活动的（点耳朵展开的）：它更新时卡片原地换，结束时收起；卡片上标题旁边挂它的实时读数
   var expandedActivity: String?
   /// 没有刘海屏时活动挂在菜单栏里（刘海岛扩展 H1，IslandMenuItem）
@@ -286,6 +289,11 @@ import SwiftUI
       refreshFullScreens()
       rehome()
     }
+  }
+  /// 主显示器上画出来的刘海空闲时也画着（设置 › 刘海岛「空闲时也显示」，2026-12-14 用户：外接屏上空闲时什么都看不见，
+  /// 要像真刘海那样一直在；AppDelegate 跟着偏好给）。只管画出来的那种，硬件刘海本来就在
+  @ObservationIgnored var keepsIdleNotch = false {
+    didSet { if keepsIdleNotch != oldValue { refreshIdleNotch() } }
   }
   /// 岛的家：耳朵挂在哪块屏、点 / 停 / 下滑认哪一块（rehome 算）。nil = 这会儿没地方挂，活动进菜单栏那一项
   @ObservationIgnored var home: Home?
@@ -488,10 +496,12 @@ import SwiftUI
     actions: [Action] = [], expanded: Bool = false, board records: [Record]? = nil,
     quickActions: [Action] = [], peeking: Bool = false, boardSelection: Int? = nil,
     buttonSelection: Int? = nil, showsHistory: Bool = true, activities: [Activity] = [],
-    calendarDay: Date? = nil, agenda: Agenda? = nil, drawnNotch: Bool = false
+    calendarDay: Date? = nil, agenda: Agenda? = nil, drawnNotch: Bool = false,
+    idleNotch: Bool = false
   ) {
     isStaged = true
     self.drawnNotch = drawnNotch
+    isShowingIdleNotch = drawnNotch && idleNotch
     placedAtHome = true
     self.calendarDay = calendarDay
     self.agenda = agenda
@@ -1338,8 +1348,9 @@ import SwiftUI
       if self.seated { Self.withoutAnimation { self.seated = false } }
       self.isRetracting = false
       guard !self.isOpen, !self.isPeeking else { return }
-      // 有活动：缩回耳朵、窗口留着；提示是在别的屏（外接屏的胶囊、不是家的那块刘海屏）上弹的，就挪回家
-      if self.isShowingWings {
+      // 有活动（或者画出来的刘海空闲时也画着）：缩回耳朵、窗口留着；提示是在别的屏（外接屏的胶囊、不是家的那块刘海屏）
+      // 上弹的，就挪回家
+      if self.isShowingWings || self.isShowingIdleNotch {
         if self.placedAtHome { return }
         // 收着的 showWindow 自己重摆；不排下去再排上来（同 followPointer，issue #55）
         self.showWindow(on: self.home?.screen)

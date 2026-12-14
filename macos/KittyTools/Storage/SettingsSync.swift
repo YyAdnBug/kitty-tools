@@ -33,7 +33,7 @@ import Foundation
     Prefs.screenRecordMicrophone, Prefs.audioRecordSource, Prefs.screenRecordShowsKeys,
     Prefs.notesDeckDisplay,
     // 刘海岛显示在哪块屏跟着这台 Mac 接的显示器（2026-12-08 拍板 A3）
-    Prefs.islandDisplay,
+    Prefs.islandDisplay, Prefs.islandIdleNotch,
     // 平滑滚动：反不反向跟着这台 Mac 接的鼠标（另一台可能只有触控板；添没添加见 Feature.syncsAddition）
     Prefs.smoothScrollReverseVertical, Prefs.smoothScrollReverseHorizontal,
     Prefs.statusItemVisible,
