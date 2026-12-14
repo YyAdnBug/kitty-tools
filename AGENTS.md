@@ -240,6 +240,12 @@ TEST_RUNNER_KITTY_LIVE_MOUSE_BUTTONS=1 xcodebuild -project macos/KittyTools.xcod
 TEST_RUNNER_KITTY_LIVE_SNIPPET_TAP=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
   test -only-testing:'KittyToolsTests/SnippetExpanderTests/liveTapKind()'
 
+# 安全输入「帮我关掉」的实机自检（按需，每个浏览器约 10 秒，要测试宿主有「辅助功能」授权；**跑之前先问用户、手离开键鼠**）：在本机装了的
+# 浏览器里各开一张临时本地测试页（一个空密码框，不输字）、按回车、切到访达，卡住了就走产品里的 SecureInputRelease.run，看关没关掉、
+# 前台回没回来，最后核对是测试页才 ⌘W 关那一页；grep「secure-input-live」。值换成 safari / chrome 只测那一个
+TEST_RUNNER_KITTY_LIVE_SECURE_INPUT=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
+  test -only-testing:'KittyToolsTests/SecureInputReleaseLiveTests/releasesStuckBrowsers()'
+
 # 刘海岛动画的掉帧探针（按需；**屏幕顶部正中会出现岛约 8 秒**，不动鼠标、不抢键盘）：measure() 挂显示链量主线程每拍的间隔，
 # 分阶段（出现、悬停展开、收起、开 / 收那一张、进行中换成结果）报掉了几帧，grep「island-frames」；recording() 要 Dev 版有
 # 「屏幕录制」授权，岛背后垫一块浅灰窗口逐帧抓刘海那一块，量形体的宽高（收起前停没停、换内容有没有先宽后窄、中途卡没卡），

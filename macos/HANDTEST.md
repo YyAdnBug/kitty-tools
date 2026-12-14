@@ -1232,6 +1232,7 @@ PR #1（sspu-wyl）收了一部分：macOS 26 判断系统的应用程序捏合�
 - [ ] 30. 英文界面重看 26、27：「“Google Chrome” probably has Secure Input on…」，关法「Switch back to “Google Chrome” and click a blank spot on the page…」。
 - [ ] 31. 接 26（小锁写「多半是…」时），右键菜单栏图标 → 菜单最上面那行小字列着 ⌃⌥ 的键；在终端里 `defaults write com.yy.kitty-tools.native.dev hotkeysSecureInputFallback -bool false`（正式版换成 com.yy.kitty-tools.native）→ 一秒内按 ⌃⌥C 不再弹剪贴板，小锁悬停回到「⌥ 快捷键暂时不响应」；改回 true → 马上又能按 ⌃⌥C。
 - [ ] 32. 接 26，切回 Chrome 在网页空白处点一下、不再碰键盘 → 小锁最多 15 秒消失（后台被留着时 15 秒才再看一次；按一下 ⌥ 当场消失）。
+（2026-12-14 实机自检 `SecureInputReleaseLiveTests` 已验过关法本身：Chrome 卡住后 186 ms 关掉、前台回到原来的 App；Safari 切走就关、不会卡住。下面几条看的是按钮、岛和菜单。）
 - [ ] 33. 接 26，在微信里按 ⌥C → 岛上那条提醒带「帮我关掉」；点它 → Chrome 闪到前台不到一秒、又回到微信，岛上「安全输入关掉了 / ⌥ 快捷键又能用了」，小锁当场消失，⌥C 弹剪贴板；回 Chrome 看那张网页：没有点到任何按钮 / 链接，密码框里没多字。
 - [ ] 34. 再弄卡住一次，右键菜单栏图标 → 小锁那一行下面有「帮我关掉安全输入」，点它同 33。人在 Chrome 密码框里（开着它的在前台）且没开着 1Password 8 / Bitwarden、终端开着「安全键盘输入」、Dev 版没有辅助功能授权时，岛上、菜单里都没有这个按钮。
 - [ ] 35. 退出 Chrome 再打开（网页的辅助功能这时多半没开）、再弄卡住，点「帮我关掉」→ 能关掉；关不掉时岛上写「没能关掉安全输入」和切回去点一下的关法，前台回到微信。
