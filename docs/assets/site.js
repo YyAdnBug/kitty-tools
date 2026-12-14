@@ -321,6 +321,7 @@
       提醒: "Reminders", 快捷键: "Shortcuts", 录音: "Record Audio", 主界面: "Home", 更新: "Update",
       外观: "Appearance", 隐私: "Privacy", 插件: "Plugins", 长截图: "Scrolling Capture", 界面: "UI",
       截图与录制: "Screenshot & Recording",
+      关于: "About", 录制: "Recording", 片段: "Snippets",
     };
     function english(zh, en) {
       return EN && en ? en : zh;
