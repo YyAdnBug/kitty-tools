@@ -3625,7 +3625,7 @@ P8、V8 以后。材料（追问稿、实测报告、sample、对标、图标样
 做法：
 - **A1 发布**：`macos/publish-gitcode.sh <tag>…`（做法、令牌、失败怎么补都在它的头部）：GitHub 发完后把那个 release 原样搬过去、换上 GitCode 的清单；
   幂等，重跑就是补发；mac、Windows、表情包同一个脚本。
-- **B1 mac 更新**：同时读 GitHub 和 GitCode 的清单，先回来、过了校验的为准；下载从那个站下，网络原因没成换另一个站；「打开发布页」跟着它。
+- **B1 mac 更新**：同时读 GitHub 和 GitCode 的清单，先回来、过了校验的为准（2026-12-14 起再等另一个站 2 秒、取新的，见表下）；下载从那个站下，网络原因没成换另一个站；「打开发布页」跟着它。
   清单里的地址只认 https、本仓库在两个站上的路径（防清单把发布页指到别处）。
 - **W1 Windows**：清单用 ECDSA P-256 签名（私钥只在用户的钥匙串），App 写死公钥，GitCode 那份签名对得上才认。
 - **C1**：中文 README、官网中文下载页加「国内下载（GitCode）」。**D1**：令牌用户自己建、自己存进钥匙串（`kitty-tools-gitcode`），脚本只读。
@@ -3636,6 +3636,8 @@ P8、V8 以后。材料（追问稿、实测报告、sample、对标、图标样
 | 1 | `8d19c396` | A1 + D1：`publish-gitcode.sh`、build-dmg.sh 头部、mac-native §7 |
 | 2 | — | B1 + E1：`Updater.Site`、`firstManifest`（两个站一起问；任务组的写法 Swift 6.2 的区域隔离检查器认不出，改成两个主线程任务 + AsyncStream）、`sources` / 下载换站、`Prefs.updateSite`；`EmojiPack` 先找 `Site.preferred`。HANDTEST「GitCode 国内分发」1–6 |
 | 3 | — | W1 mac 这一半：`sign-manifest.swift`（CryptoKit P-256，私钥存钥匙串；`selftest` 出的测试向量用 openssl 交叉核过，Windows 单测用同一组）、`publish-gitcode.sh` 给 GitCode 的 windows-update.json 签名。Windows 那一半在 windows 分支 `claude/gitcode-win`（`windows/PLAN-gitcode.md`） |
+
+**先回的之后再等 2 秒（2026-12-14，进 0.11.1）**：0.11.0 发出后、`publish-gitcode.sh` 跑完之前那一阵，GitCode 的清单还是 0.10.6，GitCode 先回的人被告知「已是最新」，开着抢先体验的人另读 GitHub 的 release 列表、看得到 0.11.0（用户反馈「只有开抢先体验才收到 0.11.0」）。`firstManifest` 改成：头一份认得出的清单到了，再等另一个站至多 2 秒（`grace`），两份都到取版本号大的；一样新用先到的那份（记下的站照旧是先回的，国内的人记着 GitCode）；另一个站没在 2 秒里回（国内 GitHub 卡着）就用头一份、取消它，连不上会立刻报错的不用等。2 秒：两个站都通时一般前后差不到一秒、从海外连 GitCode 慢一些；国内 GitHub 卡着的人每次检查多等这 2 秒，不等满 15 秒的超时。清单格式不变。单测 `UpdaterTests.newestManifestAcrossSites`。
 
 ### 抢先体验与反馈（2026-11-27 产品体检 P1–P3）
 

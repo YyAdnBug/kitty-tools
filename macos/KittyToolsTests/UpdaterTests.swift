@@ -346,25 +346,45 @@ struct UpdaterTests {
     #expect(Updater.apiFailure(500) == "GitHub 返回 500")
   }
 
-  /// 两个站的清单一起问（GitCode 国内分发）：GitHub 卡着不回时用 GitCode 那份、不等 GitHub（卡着的那个被取消：它睡一小时，
-  /// 真等了就撞上时限）；先回来的认不出（GitHub 回 404 网页）就等另一个。不按秒数判断：全量并跑时主线程会被别的测试占着
-  @MainActor @Test(.timeLimit(.minutes(5))) func firstManifestWinsAcrossSites() async throws {
+  /// 两个站的清单一起问（GitCode 国内分发）：头一份认得出的到了再等另一个站一小会（grace），两份都到取版本号大的、一样新用
+  /// 先到的；另一个站卡着（睡一小时，真等了就撞上时限）就在 grace 之后用头一份、卡着的那个被取消；先回来的认不出（GitHub 回
+  /// 404 网页）就等另一个。不按秒数判断：全量并跑时主线程会被别的测试占着，所以「稍后才到」的那份只晚 50 毫秒、grace 给足
+  @MainActor @Test(.timeLimit(.minutes(5))) func newestManifestAcrossSites() async throws {
     let sha = String(repeating: "0", count: 64)
-    let gitcode = Data(
-      #"{"version":"0.9.0","url":"https://gitcode.com/yyandbug/kitty-tools/releases/download/macos-v0.9.0/K_0.9.0_arm64.zip","sha256":"\#(sha)","page":"https://gitcode.com/yyandbug/kitty-tools/releases/macos-v0.9.0"}"#
-        .utf8)
-    let hanging = await Updater.firstManifest { url in
-      if url.host() == "github.com" {
-        try await Task.sleep(for: .seconds(3600))
-        return (Data(), 200)
-      }
-      return (gitcode, 200)
+    func manifest(_ site: Updater.Site, _ version: String) -> Data {
+      Data(
+        #"{"version":"\#(version)","url":"\#(site.base)releases/download/macos-v\#(version)/K_\#(version)_arm64.zip","sha256":"\#(sha)","page":"\#(site.base)releases/macos-v\#(version)"}"#
+          .utf8)
     }
-    #expect(hanging?.site == .gitcode && hanging?.version == "0.9.0")
+    /// GitCode 马上回，GitHub 晚 50 毫秒回；github 是 nil = GitHub 卡着
+    func newest(
+      gitcode: String, github: String?, grace: Duration = .seconds(60)
+    ) async -> Updater.Release? {
+      await Updater.firstManifest(grace: grace) { url in
+        guard url.host() == "github.com" else { return (manifest(.gitcode, gitcode), 200) }
+        guard let github else {
+          try await Task.sleep(for: .seconds(3600))
+          return (Data(), 200)
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        return (manifest(.github, github), 200)
+      }
+    }
+    // 发版后 GitCode 还是上一版、先回，GitHub 的新版稍后到：用新的（2026-12-14 发 0.11.0 时的那一阵）
+    let newer = await newest(gitcode: "0.10.6", github: "0.11.0")
+    #expect(newer?.version == "0.11.0" && newer?.site == .github)
+    // 先到的那份更新：不被后到的旧版换掉
+    #expect(await newest(gitcode: "0.11.0", github: "0.10.6")?.site == .gitcode)
+    // 一样新：用先到的（记下的站照旧是先回的，国内记着 GitCode）
+    let same = await newest(gitcode: "0.11.0", github: "0.11.0")
+    #expect(same?.version == "0.11.0" && same?.site == .gitcode)
+    // GitHub 卡着：等过 grace 用 GitCode 那份
+    let hanging = await newest(gitcode: "0.9.0", github: nil, grace: .milliseconds(100))
+    #expect(hanging?.version == "0.9.0" && hanging?.site == .gitcode)
     let notFound = await Updater.firstManifest { url in
       if url.host() == "github.com" { return (Data("<html>".utf8), 404) }
       try await Task.sleep(for: .milliseconds(50))
-      return (gitcode, 200)
+      return (manifest(.gitcode, "0.9.0"), 200)
     }
     #expect(notFound?.site == .gitcode)
     #expect(await Updater.firstManifest { _ in (Data("<html>".utf8), 200) } == nil)

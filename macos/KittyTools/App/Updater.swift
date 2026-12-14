@@ -24,10 +24,11 @@
 // - 装失败按原因分（failureKind）：网络（下载断了、服务器不是 200、校验值对不上）才给「重试」；磁盘满单独说、不给重试
 //   （腾出空间再点「更新」）；签名没过、解不开、包不对这类重试也不会好的给「打开发布页」。关于页把原因写全（多行）。
 // GitCode 国内分发（2026-11-25，PLAN §10）：国内打不开 GitHub，macos/publish-gitcode.sh 把每个 release 原样搬到 GitCode 的镜像
-// （附件名一样，地址只差 Site.base）。清单两个站一起问，先回来、认得出的那份为准（firstManifest）：海外 GitHub 一般先回，国内
-// 不用等 GitHub 超时；更新包先从那个站下，网络原因没成换另一个站（sources / download(_:progress:) 的数组版），下到一半取消了
-// 下次先试另一个。清单里的地址只认那个站上本仓库的 release（Site.owns），所以另一个站最多报一个装不上的假版本、或压着不报新版，
-// 装进来的仍只能是本团队签名、版本号对得上的包。记下先回的那个站（Site.preferred）：「打开发布页」、动画表情包先找它。
+// （附件名一样，地址只差 Site.base）。清单两个站一起问（firstManifest）：头一份认得出的到了再等另一个站至多 2 秒，取版本号
+// 大的（2026-12-14：GitCode 那份还没换成新版时先回的人被告知「已是最新」），国内不用等 GitHub 超时；更新包先从那个站下，
+// 网络原因没成换另一个站（sources / download(_:progress:) 的数组版），下到一半取消了下次先试另一个。清单里的地址只认那个站上
+// 本仓库的 release（Site.owns），所以另一个站最多报一个装不上的假版本、或（没在 2 秒里回时）压着不报新版，装进来的仍只能是
+// 本团队签名、版本号对得上的包。记下用上的那份清单所在的站（Site.preferred）：「打开发布页」、动画表情包先找它。
 // 抢先体验（2026-11-27 产品体检 P1，设置 › 关于，默认关）：开着时也认 GitHub 上的预发布（prerelease: true）。清单只挂在 latest
 // （正式版）上，预发布只在 API 的 release 列表里，所以开着时清单之外总再问一次 API，两边取版本号大的；API 没问成照旧用清单那份
 // （latest(earlyAccess:)）。关着时一个字都不变。验签、版本号核对照旧；关掉后已经装上的预发布不降级（isNewer 不认更旧的）。
@@ -94,7 +95,7 @@ import Synchronization
       return URL(string: site.other.base + url.absoluteString.dropFirst(site.base.count))
     }
 
-    /// 上一次清单先回来的站（没查过是 GitHub）：「打开发布页」、动画表情包先找它
+    /// 上一次用上的清单所在的站（一样新时是先回的那个；没查过是 GitHub）：「打开发布页」、动画表情包先找它
     static var preferred: Site {
       Site(rawValue: UserDefaults.standard.string(forKey: Prefs.updateSite) ?? "") ?? .github
     }
@@ -835,10 +836,13 @@ import Synchronization
     return isNewer(listed.version, than: manifest.version) ? listed : manifest
   }
 
-  /// 两个站的清单一起问，先回来、认得出的那份为准，另一个取消；先回来的认不出就等另一个，都不行是 nil。
-  /// ponytail: 先回的那个站要是还没传上最新一版（发版后、publish-gitcode.sh 跑完之前那几分钟），这次查到的是旧的，下次再查就对了；
-  /// 真碰上了再改成「先回的之后再等另一个一小会，取新的」
+  /// 两个站的清单一起问：头一份认得出的到了，再等另一个站至多 grace，两份都到取版本号大的（一样新用先到的那份，记下的站
+  /// 照旧是先回的）；另一个站没在 grace 里回（国内 GitHub 卡着）就用头一份、取消它。先回来的认不出就等另一个，都不行是 nil。
+  /// 为什么等（2026-12-14 发 0.11.0）：发版后到 publish-gitcode.sh 跑完那一阵 GitCode 的清单还是上一版，GitCode 先回的人
+  /// 被告知「已是最新」。grace 2 秒：两个站都通时一般前后差不到一秒、从海外连 GitCode 慢一些；GitHub 卡着的国内用户
+  /// 每次检查多等这 2 秒（连不上会立刻报错的不用等），不等满 15 秒的超时
   static func firstManifest(
+    grace: Duration = .seconds(2),
     fetch: @escaping @MainActor (URL) async throws -> (data: Data, status: Int)
   ) async -> Release? {
     // 不用任务组：Swift 6.2 的区域隔离检查器认不出任务组里调主线程闭包的写法（报「请提交 bug」）
@@ -850,14 +854,30 @@ import Synchronization
           reply?.status == 200 ? reply.flatMap { release(fromManifest: $0.data, site: site) } : nil)
       }
     }
-    defer { for task in asking { task.cancel() } }
+    var waiting: Task<Void, Never>?
+    defer {
+      for task in asking { task.cancel() }
+      waiting?.cancel()
+    }
+    var found: Release?
     var answered = 0
     for await release in answers {
-      if let release { return release }
       answered += 1
+      if let release {
+        if let first = found {
+          if isNewer(release.version, than: first.version) { found = release }
+        } else {
+          found = release
+          // 等够了就结束这条流：for await 跟着结束
+          waiting = Task {
+            try? await Task.sleep(for: grace)
+            answer.finish()
+          }
+        }
+      }
       if answered == asking.count { break }
     }
-    return nil
+    return found
   }
 
   /// 不读缓存（一天才查一次；清单在同一个网址上换内容）；API 要带它的 Accept。15 秒没回就算这个站不通（系统默认 60 秒：
