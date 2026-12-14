@@ -315,12 +315,14 @@ extension AppDelegate {
     // 按功能开关起各功能的后台活（剪贴板轮询、启动器 / 启动台扫目录、捏合和触发角、便签屏幕边缘），之后偏好一变就跟上：
     // 通用 › 功能、各页的「启用」、导入设置三条路都走这里，不另外接线
     applyFeatures()
+    applyCommandTab()
     NotificationCenter.default.addObserver(
       forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: .main
     ) { [weak self] _ in
       MainActor.assumeIsolated {
         guard let self else { return }
         self.applyFeatures()
+        self.applyCommandTab()
         self.applyClipboardStyle()
         // 抢先体验拨了（设置页、同步、导入）：手上的预发布按新口径收起、再查一次（产品体检 P1 评审）
         self.updater.defaultsChanged()
@@ -831,6 +833,9 @@ extension AppDelegate {
     ocrMarkerWatcher = nil
     if Feature.keyRemapping.isOn { keyRemapping.stop() }
     if Feature.menuBarTidy.isOn { menuBarTidy.stop() }  // 进程退出系统也会撤（1.5 s 内），这里先撤不等它
+    // 系统的 ⌘Tab 还回去（窗口切换器换掉过的话）：先置上「正在退出」，偏好监听重入时也不再关回去
+    isTerminating = true
+    applyCommandTab()
     FileMoves.forgetCut()  // 访达右键剪切的清单只在内存里：退出后扩展别再列「粘贴」
     statusScreen.exit(.quit)  // 在状态屏里被要求退出（远程、脚本）：拦截当场撤掉
     SystemFocus.shared.terminate()  // 读专注模式的 log stream 当场停掉，不留给 launchd（评审）

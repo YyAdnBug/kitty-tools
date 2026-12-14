@@ -6827,6 +6827,23 @@
         }
       }
     },
+    "search.dockPreview.replaceCmdTab" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Command Tab,⌘Tab,Replace,App Switcher,Take Over"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Command Tab,⌘Tab,替换,切换器,接管"
+          }
+        }
+      }
+    },
     "search.dockPreview.switcher" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -12004,6 +12021,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "⌘R translates again; translations of selected text can “Replace Original”."
+          }
+        }
+      }
+    },
+    "⌘Tab 也打开这个切换器；退出 Kitty Tools 时还给系统" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘Tab opens this switcher too; given back to the system when Kitty Tools quits"
           }
         }
       }
@@ -36285,6 +36312,16 @@
         }
       }
     },
+    "换掉系统的 ⌘Tab" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace the system ⌘Tab"
+          }
+        }
+      }
+    },
     "换掉系统自己的音量、亮度提示" : {
       "localizations" : {
         "en" : {
@@ -57306,6 +57343,16 @@
         }
       }
     },
+    "这台 Mac 上用不了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not available on this Mac"
+          }
+        }
+      }
+    },
     "这台 Mac 上用不了（系统改了触控板的接口）：用快捷键或触发角打开" : {
       "localizations" : {
         "en" : {
@@ -57482,6 +57529,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Every app uses this shortcut. Making it global would break it in all of them."
+          }
+        }
+      }
+    },
+    "这是系统切换 App 的快捷键；要让它打开切换窗口，在 设置 › 程序坞预览 里打开「换掉系统的 ⌘Tab」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is the system shortcut for switching apps; to make it open Switch Windows, turn on “Replace the system ⌘Tab” in Settings › Dock Preview"
           }
         }
       }

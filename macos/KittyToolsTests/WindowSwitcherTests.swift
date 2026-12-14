@@ -67,6 +67,20 @@ struct WindowSwitcherTests {
     #expect(WindowSwitcher.vertical(0, by: 1, lines: []) == 0)
   }
 
+  /// 换掉系统的 ⌘Tab（第 3 批）：要换、还没换 → 关掉（设成 false）；不要了、本 App 关着它 → 还回去（true）；一致时不动——
+  /// 本 App 从没关过的（别的工具关的）不去开。系统切换 App 的键录不进录制框
+  @Test func commandTabChange() {
+    #expect(WindowSwitcher.commandTabChange(wanted: true, taken: false) == false)
+    #expect(WindowSwitcher.commandTabChange(wanted: false, taken: true) == true)
+    #expect(WindowSwitcher.commandTabChange(wanted: true, taken: true) == nil)
+    #expect(WindowSwitcher.commandTabChange(wanted: false, taken: false) == nil)
+    #expect(WindowSwitcher.holding(WindowSwitcher.commandTab) == [.command])
+    #expect(WindowSwitcher.commandTab.isSystemSwitcherKey)
+    #expect(HotKey(keyCode: kVK_Tab, modifiers: cmdKey | shiftKey).isSystemSwitcherKey)
+    #expect(!HotKey(keyCode: kVK_Tab, modifiers: optionKey).isSystemSwitcherKey)
+    #expect(!HotKey(keyCode: kVK_Tab, modifiers: cmdKey | optionKey).isSystemSwitcherKey)
+  }
+
   /// 两个快捷键归程序坞预览（关着不注册）、默认 ⌥Tab 和 ⌥`，在快捷键页「程序坞预览」那一节
   @Test func hotKeysBelongToDockPreview() {
     #expect(HotKeyAction.windowSwitcher.feature == .dockPreview)

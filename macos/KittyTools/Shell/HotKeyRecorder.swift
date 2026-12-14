@@ -249,6 +249,10 @@ struct HotKeyRecorder: View {
       message = String(localized: "这是各 App 通用的快捷键，设成全局会让它在所有 App 里失效")
       return
     }
+    if let hotKey, hotKey.isSystemSwitcherKey {
+      message = String(localized: "这是系统切换 App 的快捷键；要让它打开切换窗口，在 设置 › 程序坞预览 里打开「换掉系统的 ⌘Tab」")
+      return
+    }
     // 关着的功能的键也算（isAvailable，不是 isActive）：不然它重新打开时两个动作抢同一个组合，后注册的那个失败
     if let hotKey,
       let other = HotKeyAction.allCases.first(where: {
@@ -286,6 +290,10 @@ struct HotKeyRecorder: View {
   private func saveCommand(_ hotKey: HotKey?, id: String) {
     if let hotKey, hotKey.isReservedEditKey {
       message = String(localized: "这是各 App 通用的快捷键，设成全局会让它在所有 App 里失效")
+      return
+    }
+    if let hotKey, hotKey.isSystemSwitcherKey {
+      message = String(localized: "这是系统切换 App 的快捷键；要让它打开切换窗口，在 设置 › 程序坞预览 里打开「换掉系统的 ⌘Tab」")
       return
     }
     if let hotKey,

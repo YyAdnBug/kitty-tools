@@ -371,6 +371,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }()
   private(set) weak var builtWindowSwitcher: WindowSwitcher?
 
+  /// 正在退出（applicationWillTerminate 先置上）：偏好监听会当场重入 applyCommandTab，它也得看得到，不然刚还回去的 ⌘Tab
+  /// 又被那一次关上（第 3 批评审）
+  var isTerminating = false
+  /// 这次运行里设过系统的 ⌘Tab 没有：第一次要换时不信偏好里的旧账（注销、重启后系统可能已经复位成开着），照样关一次
+  private var commandTabSynced = false
+  /// 辅助功能授权变了（给了、撤了）：重新算要不要换（撤了要还回去；启动后才给的要换上）
+  private var commandTabTrust: DistributedObserver?
+
+  /// 窗口切换器「换掉系统的 ⌘Tab」（2026-12-14 拍板 B3，默认关）：功能开着、设置里打开了、接口在、有辅助功能授权（没有时切换器
+  /// 列不出窗口，系统的 ⌘Tab 又没了）→ 关掉系统的 ⌘Tab / ⇧⌘Tab，HotKeyCenter 多挂一个 ⌘Tab 给切换器；否则还回去——只还本 App
+  /// 关掉的（Prefs.dockPreviewCmdTabTaken 记着，闪退后下次启动认出来）；开的方向只开回一半时先不销账，下次再试。
+  /// 启动、偏好变了（设置页、导入、同步）、辅助功能授权变了、退出（isTerminating）时调；没变就什么都不做。
+  /// ponytail: 不看系统的 ⌘Tab 在本 App 关之前是不是已经被别的工具（AltTab、同时开着换掉的 Dev 版）关了：本 App 换过又还回去时
+  /// 会把它开回来；要分得清得再读私有的 CGSIsSymbolicHotKeyEnabled（先问用户）。快捷键停着时（录快捷键、框选）⌘Tab 什么都不做
+  func applyCommandTab() {
+    let defaults = UserDefaults.standard
+    let wanted =
+      !isTerminating && Feature.dockPreview.isOn
+      && defaults.bool(forKey: Prefs.dockPreviewReplaceCmdTab) && WindowServer.canReplaceCommandTab
+      && Permissions.isAccessibilityTrusted
+    let taken = defaults.bool(forKey: Prefs.dockPreviewCmdTabTaken) && (commandTabSynced || !wanted)
+    commandTabSynced = true
+    if let enable = WindowSwitcher.commandTabChange(wanted: wanted, taken: taken),
+      WindowServer.setSystemCommandTab(enabled: enable)
+    {
+      defaults.set(!enable, forKey: Prefs.dockPreviewCmdTabTaken)
+    }
+    if commandTabTrust == nil {
+      // 要立即送达（同 HotKeyCenter.watchTrust）；授权状态晚一点才变，等 0.5 秒再看
+      commandTabTrust = DistributedObserver(Notification.Name("com.apple.accessibility.api")) {
+        [weak self] in
+        Task { @MainActor [weak self] in
+          try? await Task.sleep(for: .milliseconds(500))
+          self?.applyCommandTab()
+        }
+      }
+    }
+    guard !isTerminating else { return }  // 退出途中别再把全部热键注册一遍
+    hotKeys.commandTab =
+      wanted
+      ? { [unowned self] in run(.windowSwitcher, byKey: true, pressed: WindowSwitcher.commandTab) }
+      : nil
+  }
+
   /// 用时再建、收起后放掉（TransientPanel）：不像三块主面板那样天天呼出，里面最多 20 张缩小的状态屏，不常驻。
   /// 没有固定，点外面就收起；出现在鼠标所在屏的中央（OverlayPanel 不带 frameName、不 topAnchored 时就是居中）
   lazy var statusPicker = TransientPanel { [unowned self] in

@@ -433,6 +433,15 @@ import SwiftUI
     return 1
   }
 
+  /// 换掉系统的 ⌘Tab 时多挂的那个键（AppDelegate.applyCommandTab）
+  static let commandTab = HotKey(keyCode: kVK_Tab, modifiers: cmdKey)
+
+  /// 系统的 ⌘Tab 这次要不要动：返回要设成的「开不开」；nil = 不动。taken：这台 Mac 上它现在是被本 App 关着的
+  /// （Prefs.dockPreviewCmdTabTaken）——只还本 App 关掉的，闪退后下次启动按它还
+  static func commandTabChange(wanted: Bool, taken: Bool) -> Bool? {
+    wanted == taken ? nil : !wanted
+  }
+
   /// ↑↓：挪到上一排 / 下一排同一个位置（那一排短就停在它最后一张）；到头不动
   static func vertical(_ index: Int, by delta: Int, lines: [Range<Int>]) -> Int {
     guard let line = lines.firstIndex(where: { $0.contains(index) }),

@@ -268,8 +268,9 @@ extension AppDelegate {
       features: Feature.enabled)
   }
 
-  /// 全局热键动作：热键、菜单栏、启动器同一个分发。byKey：全局快捷键按出来的
-  func run(_ action: HotKeyAction, byKey: Bool = false) {
+  /// 全局热键动作：热键、菜单栏、启动器同一个分发。byKey：全局快捷键按出来的；pressed：按的不是设好的那个组合时
+  /// （窗口切换器换掉系统 ⌘Tab 后多挂的 ⌘Tab）是哪个
+  func run(_ action: HotKeyAction, byKey: Bool = false, pressed: HotKey? = nil) {
     // 关着的功能（Feature）：入口都藏了，这里兜底一道（漏网的路——别处直接调过来的——也挡住）
     guard action.isActive else { return }
     // 新功能标记：用过一次就各处一起没（菜单、主界面、快捷键、启动器都走这里）
@@ -308,7 +309,8 @@ extension AppDelegate {
     // 快捷键按出来的：松开修饰键就切过去；手势、鼠标键打开的一直开着（nil）
     case .windowSwitcher, .windowSwitcherApp:
       openWindowSwitcher(
-        action == .windowSwitcher ? .all : .frontApp, hotKey: byKey ? action.hotKey : nil,
+        action == .windowSwitcher ? .all : .frontApp,
+        hotKey: byKey ? pressed ?? action.hotKey : nil,
         pressedAt: byKey ? hotKeys.lastPress?.pressed : nil)
     // 按键叫出的（全局快捷键；启动器、主界面里按 ↩——这一刻的事件是按键）：临时当 key，Esc / ←→ / ↩ 能用（U9）。
     // 用鼠标从菜单栏菜单、主界面点的，和点刘海叫出的一样不抢键盘

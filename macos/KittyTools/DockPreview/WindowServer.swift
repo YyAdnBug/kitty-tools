@@ -6,6 +6,9 @@
 //                                    实测报错）；当前桌面的也比它直接出缩略图快（数字在 PLAN §10「程序坞预览」），所以一律用这个
 //   CGSCopySpacesForWindows          窗口在不在某个桌面上：App 关掉却还留着的窗口（微信的聊天窗口）不在任何桌面，不认它就会
 //                                    被当成「在别的桌面」列出来
+//   CGSSetSymbolicHotKeyEnabled      关掉 / 还回系统的 ⌘Tab、⇧⌘Tab（窗口切换器「换掉系统的 ⌘Tab」，2026-12-14 用户拍板 B3
+//                                    同意加；同 AltTab 的做法：系统的切换器在窗口服务器里先收走这两个键，热键拿不到；会话层的
+//                                    事件拦截看得到，但拦截只许状态屏建）
 //   _SLPSSetFrontProcessWithOptions  按编号把那扇窗口的 App 拿到最前（在别的桌面就切过去），再用
 //   + SLPSPostEventRecordTo          一条「当 key」的事件让那扇窗口当 key；本 App 从不激活，公开的 activate 受 macOS 14 起的
 //                                    协作式激活限制，常被驳回
@@ -100,6 +103,20 @@ nonisolated enum WindowServer {
     return bytes
   }
 
+  /// 系统自己的 ⌘Tab（1）、⇧⌘Tab（2）开不开（窗口切换器换掉它们时关、还回去时开）。两个都设成了才 true；接口不在、一个成一个
+  /// 不成时 false，调用方当没成。关的方向一半成时把关上的那个开回去（不能只关一半又没记账、以后没人还）；开的方向开回几个算几个、
+  /// 不退（退了就是又关上），账留着下次再试
+  @discardableResult static func setSystemCommandTab(enabled: Bool) -> Bool {
+    guard let set = symbols.setSymbolicHotKey else { return false }
+    let first = set(1, enabled) == .success
+    let second = set(2, enabled) == .success
+    if first != second, !enabled { _ = set(first ? 1 : 2, true) }
+    return first && second
+  }
+
+  /// 换得掉系统的 ⌘Tab（接口在）
+  static var canReplaceCommandTab: Bool { symbols.setSymbolicHotKey != nil }
+
   /// 这几个接口在不在（设置页、探针看；哪个不在就退回哪条公开做法）
   static var missing: [String] {
     let all: [(String, Bool)] = [
@@ -150,6 +167,7 @@ nonisolated enum WindowServer {
     @convention(c) (
       UnsafeMutablePointer<ProcessSerialNumber>, CGWindowID, UInt32
     ) -> CGError
+  private typealias SetSymbolicHotKey = @convention(c) (Int32, Bool) -> CGError
   private typealias PostEvent =
     @convention(c) (
       UnsafeMutablePointer<ProcessSerialNumber>, UnsafeMutablePointer<UInt8>
@@ -164,6 +182,7 @@ nonisolated enum WindowServer {
     let processForPID: ProcessForPID?
     let setFront: SetFront?
     let post: PostEvent?
+    let setSymbolicHotKey: SetSymbolicHotKey?
   }
 
   /// 第一次用时取一次（静态常量的初始化本身线程安全）；框架句柄不关，进程里本来就加载着
@@ -184,6 +203,8 @@ nonisolated enum WindowServer {
       copySpaces: load(graphics, "CGSCopySpacesForWindows", as: CopySpaces.self),
       processForPID: load(services, "GetProcessForPID", as: ProcessForPID.self),
       setFront: load(skyLight, "_SLPSSetFrontProcessWithOptions", as: SetFront.self),
-      post: load(skyLight, "SLPSPostEventRecordTo", as: PostEvent.self))
+      post: load(skyLight, "SLPSPostEventRecordTo", as: PostEvent.self),
+      setSymbolicHotKey: load(skyLight, "CGSSetSymbolicHotKeyEnabled", as: SetSymbolicHotKey.self)
+        ?? load(graphics, "CGSSetSymbolicHotKeyEnabled", as: SetSymbolicHotKey.self))
   }()
 }
