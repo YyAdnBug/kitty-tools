@@ -157,6 +157,11 @@ enum WhatsNew {
     Entry(
       id: "plugin-menu-bar-tidy", version: "0.11.0", feature: nil, page: .plugins,
       plugin: .menuBarTidy),
+    // 0.11.1：窗口切换器（程序坞预览加着的人：设置 › 程序坞预览「切换窗口」那一节和侧栏挂「新」，按过一次快捷键算看过）。
+    // 截图录屏拍到刘海岛、启动台的程序坞图标（启动台页里一行按钮，没有开关能算碰过）、菜单栏收纳的几处修正不标，交给更新日志
+    Entry(
+      id: "window-switcher", version: "0.11.1", feature: .dockPreview,
+      actions: [.windowSwitcher, .windowSwitcherApp], page: .dockPreview, section: "切换窗口"),
   ]
 
   /// 一版最多标几个（拍板 B1：标多了到处都是「新」，等于没标）。同一版的几个新插件算一个：都只标在「全部插件」一处

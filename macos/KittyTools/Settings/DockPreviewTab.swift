@@ -21,6 +21,8 @@ struct DockPreviewTab: View {
   @AppStorage(Prefs.dockPreviewHover) private var hover = true
   @AppStorage(Prefs.dockPreviewReplaceCmdTab) private var replaceCmdTab = false
   @Environment(HotKeyCenter.self) private var center: HotKeyCenter?
+  /// 「切换窗口」那一节的「新」（0.11.1，WhatsNew）
+  @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
   @AppStorage(Prefs.dockPreviewClickHide) private var clickHide = false
   @AppStorage(Prefs.dockPreviewClickStyle) private var clickStyle = DockClick.Style.hide.rawValue
   @AppStorage(Prefs.dockPreviewClickMultiple) private var clickMultiple = DockClick.Multiple.all
@@ -129,7 +131,7 @@ struct DockPreviewTab: View {
         .disabled(!WindowServer.canReplaceCommandTab)
         .settingsAnchor(.dockPreviewReplaceCmdTab)
       } header: {
-        Text("切换窗口")
+        NewTitle("切换窗口", page: .dockPreview, fresh: navigation?.fresh ?? [])
       } footer: {
         SectionFootnote(
           "按住修饰键连按 Tab 挑一扇窗口，松开就切过去；最小化的、隐藏的和别的桌面上的窗口也列出来。W 关掉、M 最小化、Esc 不切。")
