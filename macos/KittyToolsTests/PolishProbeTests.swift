@@ -1297,8 +1297,10 @@ struct PolishProbeTests {
     } onboarding: {
       AnyView(EmptyView())
     }
+    // 摆成在前台的样子（appearsActive）：屏外窗口不是 key，不摆的话设置窗里跟着它的（推进滑入、晚一帧建的那几组）都不走真 App 的路
     let window = PolishParkedWindow(
-      contentViewController: .windowContent(root.defaultAppStorage(prefs)))
+      contentViewController: .windowContent(
+        root.defaultAppStorage(prefs).environment(\.appearsActive, true)))
     window.title = navigation.page.title
     window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
     window.toolbarStyle = .unified
@@ -1366,13 +1368,21 @@ struct PolishProbeTests {
     if ProcessInfo.processInfo.environment["KITTY_POLISH_SETTINGS_QUICK"] == "1" {
       for pair in [(SettingsPage.clipboard, SettingsPage.snippets), (.general, .hotkeys)] {
         var back: [Double] = []
+        var later: [Double] = []
         settle(window, after: 0.3) { navigation.page = pair.0 }
         settle(window, after: 0.3) { navigation.page = pair.1 }
         for step in 0..<10 {
-          back.append(
-            settle(window, after: 0.3) { navigation.page = step % 2 == 0 ? pair.0 : pair.1 }.sync)
+          let page = step % 2 == 0 ? pair.0 : pair.1
+          let value = settle(window, after: 0.3) { navigation.page = page }
+          // 只记去剪贴板 / 快捷键（有晚一帧建的那几组）的那一下
+          if page == .clipboard || page == .hotkeys {
+            back.append(value.sync)
+            later.append(value.busy)
+          }
         }
-        Self.log("来回切 \(pair.0.rawValue) ↔ \(pair.1.rawValue)（10 次）：同步 \(Self.stats(back))")
+        let target = pair.0 == .clipboard ? "clipboard" : "hotkeys"
+        Self.log(
+          "换到 \(target)（5 次）：新页那一帧同步 \(Self.stats(back))；之后 0.3 s 主线程忙 \(Self.stats(later))")
       }
       sidebarClicks(window, navigation)
       reminderClicks(window, navigation, prefs)
