@@ -84,6 +84,11 @@ nonisolated enum Log {
   /// 刘海岛：每块屏认成什么和它的几何、窗口摆错、正在播放服务
   static let island = Channel(.island)
 
+  /// 枚举值的 case 名，带的值不要（可能是路径、网址：访达右键的「移到某文件夹」「用某 App 打开」）
+  static func caseName(_ value: Any) -> String {
+    Mirror(reflecting: value).children.first?.label ?? String(describing: value)
+  }
+
   /// 错误只记这个：域和代码（数据库的错误记 SQLite 的原话）。localizedDescription、\(error) 会带文件名和路径
   static func reason(_ error: any Error) -> String {
     if let failure = error as? Database.Failure { return failure.description }

@@ -333,6 +333,7 @@ final class AppShortcuts {
     if !staying { installKeyMonitor() }
     installClickMonitor()
     panel.present(makingKey: staying)
+    Log.appShortcuts.info("列出 \(model.count) 个快捷键\(staying ? "（留住）" : "")")
     Island.announce("\(model.appName)，\(model.count) 个快捷键")
   }
 

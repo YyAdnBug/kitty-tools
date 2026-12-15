@@ -156,6 +156,7 @@ struct LogTests {
       let bad = interpolations(in: call.code).filter { part in
         part == "error"
           || (part.contains(suspicious) && !part.hasPrefix("Log.reason(")
+            && !part.hasPrefix("Log.caseName(")
             && !part.hasSuffix(".count"))
       }
       return bad.isEmpty ? nil : "\(file):\(call.line) \(bad.joined(separator: "、"))"

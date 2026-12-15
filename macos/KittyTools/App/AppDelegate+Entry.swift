@@ -329,6 +329,7 @@ extension AppDelegate {
       return
     }
     guard !target.isBlocked(by: rule) else { return }
+    Log.trackpadGestures.info("手势 / 鼠标键 → \(Log.caseName(target))")
     switch target {
     case .action(let action): run(action)
     case .command(let id):

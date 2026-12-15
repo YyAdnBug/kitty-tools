@@ -200,6 +200,7 @@ import Observation
 
   func refresh(recheck: Bool = false) {
     guard running, let services = currentServices() else { return }
+    Log.keyRemapping.info("套用映射：\(services.count) 个键盘\(recheck ? "（重查）" : "")")
     var keyboards: [String: RemapKeyboard] = [:]
     var problems: [String: Issue] = [:]
     let live = Set(services.map(\.id))

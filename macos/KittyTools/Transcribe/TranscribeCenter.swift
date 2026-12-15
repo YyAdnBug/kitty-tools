@@ -403,6 +403,8 @@ import Observation
       return
     }
     document.partial = []
+    Log.transcribe.info(
+      "开始转：\(locale.identifier)\(batch != nil ? " · 批量" : "") · 排着 \(queue.count) 个")
     let name = document.title
     island?.show(
       Self.progressTitle, detail: "\(Self.progressDetail(0, name: name, waiting: queue.count))",
@@ -451,6 +453,7 @@ import Observation
 
   /// 没转成：窗口里说原因；一批里的记一笔、最后一起说，单个的岛上说
   private func fail(_ document: TranscriptDocument, _ failure: Transcriber.Failure) {
+    Log.transcribe.warning("没转成：\(Log.caseName(failure))")
     document.partial = []
     document.state = .failed(failure)
     if batch?.members.contains(document.media) == true {

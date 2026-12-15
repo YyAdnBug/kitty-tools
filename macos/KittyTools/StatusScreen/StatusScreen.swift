@@ -409,6 +409,7 @@ import Observation
   func enter(_ preset: StatusPreset, from card: CGRect? = nil) {
     guard !isActive else { return }
     guard Permissions.isAccessibilityTrusted else {
+      Log.statusScreen.warning("进不去：没有辅助功能授权")
       Permissions.requestAccessibility()
       island?.show(
         "状态屏需要「辅助功能」授权", tone: .warning, actions: [.settings(for: .accessibility)])
@@ -850,6 +851,7 @@ import Observation
     guard isActive, let preset else { return }
     isActive = false
     let seconds = Int(Date.now.timeIntervalSince(startedAt))
+    Log.statusScreen.info("退出：\(Log.caseName(reason)) · 盖了 \(seconds) 秒")
     for timer in [
       tickTimer, autoEndTimer, holdTimer, hintTimer, promptTimer, peekTimer, keyTimer, awayTimer,
     ] {

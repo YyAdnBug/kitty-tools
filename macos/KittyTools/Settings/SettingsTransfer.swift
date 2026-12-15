@@ -366,6 +366,9 @@ struct ExportSheet: View {
       guard response == .OK, let url = panel.url else { return }
       do {
         try data.write(to: url, options: .atomic)
+        Log.storage.info(
+          "导出设置：\(archive.sections.map { "\($0)" }.joined(separator: ",")) · \(data.count >> 10) KB\(sealsSecrets ? " · 带密钥" : "")"
+        )
         dismiss()
         island?.show(
           "已导出", detail: "\(url.lastPathComponent)", symbol: "square.and.arrow.up.circle.fill",
@@ -575,6 +578,9 @@ struct ImportSheet: View {
     let pruned = transfer.applied()
     dismiss()
     let chosen = archive.sections.filter(sections.contains)
+    Log.storage.info(
+      "\(origin != nil ? "从备份恢复" : "导入设置")：\(chosen.map { "\($0)" }.joined(separator: ","))\(outcome.notesSkipped ? " · 便签这次跳过" : "")\(outcome.notesUnsaved ? " · 便签没存上" : "")"
+    )
     let summary = Self.summary(
       chosen, outcome: outcome,
       // 清理每次都做（和复制时一样）；只有这次改了上限才归到导入头上说

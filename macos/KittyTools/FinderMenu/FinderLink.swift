@@ -527,6 +527,7 @@ nonisolated struct FinderLink: Equatable {
       island?.show("这一项没做成", detail: "设置刚改过的话，再右键一次", tone: .warning)
       return
     }
+    Log.finderMenu.info("右键：\(Log.caseName(link.action)) · \(link.files.count) 个")
     switch link.action {
     case .copyPaths(let shell):
       Paster.write(string: shell ? shellText(link.files) : pathText(link.files), record: true)

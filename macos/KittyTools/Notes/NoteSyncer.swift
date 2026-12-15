@@ -97,6 +97,16 @@ import Observation
     /// 钥匙串里没有服务器的密码：等「更新密码…」
     case noPassword
 
+    /// 日志里的原因：只有种类（电脑名字、出错原话不记；英文标识，在 Log 调用外面拼的词不进多语言目录）
+    var logLabel: String {
+      switch self {
+      case .unreadable: "unreadable"
+      case .failed: "failed"
+      case .busy: "busy"
+      default: "\(self)"
+      }
+    }
+
     /// 自己好不了、要你去处理的：马上在刘海岛说（U1）；别的停够 quietSpan 再说
     var needsYou: Bool {
       switch self {
@@ -311,6 +321,7 @@ import Observation
     }
     forgetServer()
     use(folder: folder, library: library)
+    Log.sync.info("开同步：文件夹\(inspection.marker == nil ? "（新的）" : "")")
     return nil
   }
 
@@ -362,6 +373,7 @@ import Observation
     backoffs = 0
     rejected = false
     use(folder: mirror, library: library)
+    Log.sync.info("开同步：服务器")
     removeStaleMirrors()
     return nil
   }
@@ -485,6 +497,7 @@ import Observation
 
   /// 停（便签这个功能关了、不同步了）：在走的那一轮走完就不再有下一轮
   func stop() {
+    if timer != nil { Log.sync.info("停下同步") }
     timer?.invalidate()
     timer = nil
     again = false
@@ -541,6 +554,7 @@ import Observation
     guard let folder, let library else { return }
     // 服务器拒过这组用户名密码（E1）：自动的轮不再带着它去试（每一次都是一次登录失败），停在原来的「密码不对」
     if rejected, !manual { return }
+    Log.sync.info("一轮开始\(manual ? "（立即同步）" : "") · \(server != nil ? "服务器" : "文件夹")")
     status = .syncing
     // 刹车的「继续」：每部分只用自己的额度，走到刹车那一步（这一轮定了停不停）才用掉
     let allowance = confirmed
@@ -753,6 +767,9 @@ import Observation
     confirmed = [:]
     braked = nil
     if let trouble { return halt(trouble) }
+    Log.sync.info(
+      "一轮好了：写 \(written.wrote.count) 个文件 · 拿下 \(written.downloaded.count) 张图 · 删 \(written.deletedImages.count) 张共用图"
+    )
     status = .idle
     recovered()
   }
@@ -878,6 +895,7 @@ import Observation
     pending = parts
     confirmed = [:]
     let count = parts.values.reduce(0, +)
+    Log.sync.warning("刹车：这一轮要删 \(count) 条，等确认")
     status = .waiting(trashing: count)
     recovered()
     if braked != count {
@@ -890,6 +908,7 @@ import Observation
 
   /// 停在这一轮（下一轮照常来，问题没了就好了）。U1：要你处理的马上在刘海岛说，别的这一段停满 quietSpan 再说（文件头）
   private func halt(_ problem: Problem) {
+    Log.sync.warning("停下：\(problem.logLabel)")
     status = .stopped(problem)
     // 停止同步之后才停下来的那一轮（走到一半被关了）不说
     guard isEnabled else { return }

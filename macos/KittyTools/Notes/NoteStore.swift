@@ -503,6 +503,7 @@ import Observation
   /// 新建一条，排在最前；颜色接着上一条新建的往下轮
   @discardableResult
   func create(body: String = "", title: String = "", now: Date = .now) -> Note {
+    Log.notes.info("新建一条 · 共 \(notes.count + 1) 条")
     let now = Note.stamp(now)
     // 同一刻建的几条里取后加进来的那条
     let latest = notes.enumerated().max {
@@ -595,6 +596,7 @@ import Observation
   /// 归档 / 取消归档；取消归档的排回最前。toFront 是 false 时回到原来的位置（撤销刚做的归档：归档不动顺序，
   /// 岛上的「取消归档」、全部便签窗口的 ⌘Z，第四轮体检 U6）
   func setArchived(_ archived: Bool, of id: String, now: Date = .now, toFront: Bool = true) {
+    Log.notes.info(archived ? "归档一条" : "取消归档一条")
     let front = top
     update(id, now: now) { note in
       guard note.isArchived != archived else { return }
@@ -637,6 +639,7 @@ import Observation
 
   /// 删除：进「最近删除」（留 trashDays 天，restore 放回），不真删
   func delete(_ id: String, now: Date = .now) {
+    Log.notes.info("删一条（进最近删除）")
     update(id, now: now) { note in
       if note.deletedAt == nil { note.deletedAt = Note.stamp(now) }
     }
@@ -652,6 +655,7 @@ import Observation
   @discardableResult
   func emptyTrash(now: Date = .now) -> Int {
     let ids = Set(notes.filter { $0.deletedAt != nil }.map(\.id))
+    Log.notes.info("清空最近删除：\(ids.count) 条")
     erase(ids, now: now)
     return ids.count
   }

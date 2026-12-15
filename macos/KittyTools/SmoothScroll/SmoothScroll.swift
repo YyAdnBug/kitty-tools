@@ -123,6 +123,7 @@ import Synchronization
       return
     }
     guard Permissions.isAccessibilityTrusted else {
+      Log.smoothScroll.warning("没有辅助功能授权，没开")
       halt()
       status = .needsPermission
       return

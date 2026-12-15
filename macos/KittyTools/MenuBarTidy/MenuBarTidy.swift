@@ -347,12 +347,14 @@ import os
   }
 
   func expand(all: Bool = false) {
-    guard explainBlock() else { return }
+    guard explainBlock() else { return Log.menuBarTidy.warning("展开不了（被挡着）") }
+    Log.menuBarTidy.info(all ? "展开全部" : "展开")
     move(to: all ? .expandedAll : .expanded)
   }
 
   func collapse() {
     guard block == nil else { return }
+    Log.menuBarTidy.info("收起")
     move(to: .collapsed)
   }
 
