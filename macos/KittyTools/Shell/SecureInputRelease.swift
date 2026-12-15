@@ -10,7 +10,8 @@
 // Bitwarden、1Password 8 是网页内核做的，密码框同上；它们在后台自动锁定时主密码框拿到焦点、打开安全输入（Bitwarden
 // clients#13241、AeroSpace#732），系统记成当时在前台的 App 甚至 loginwindow，名字对不上——所以它们开着就试：挪得到焦点
 // （它此刻的焦点就是密码框）才切过去，挪不到什么都不动。
-// ponytail: 只实测过 Chrome、一扇窗口；Safari / Edge / Firefox、两个密码管理器、密码框不在前面那扇窗口里时都没实测，挪不到
+// 实机自检 SecureInputReleaseLiveTests（2026-12-14，27.0.1）：Chrome 卡住后 186 ms 关掉、前台回到原来的 App；Safari 切走就关、
+// 不会卡住。ponytail: Edge / Firefox、两个密码管理器、密码框不在前面那扇窗口里时都没实测，挪不到
 // 就照旧说怎么关（HANDTEST「帮我关掉」）。菜单里那一项只看它们开没开着，不先问它们的焦点：开着、却不是它们留着的时候点了
 // 只会说「没能关掉」
 import AppKit
