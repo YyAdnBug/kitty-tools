@@ -240,6 +240,17 @@ internal sealed class NoteCaptureWindow : Window
 
     public static void HideIfOpen() => _instance?.Hide(clear: false);
 
+    /// <summary>屏上逐帧自检（--overlay-screen-test）：开着的面板填上这两行、照 Enter 那样记下（收起、纸条飞进药丸）。</summary>
+    internal static void SaveForProbe(string title, string body)
+    {
+        if (_instance is { } panel)
+        {
+            panel._title.Text = title;
+            panel._body.Text = body;
+            panel.Save();
+        }
+    }
+
     /// <summary>退出前：草稿落盘。</summary>
     public static void Flush() => _instance?.SaveDraft();
 

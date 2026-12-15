@@ -430,6 +430,8 @@ internal sealed partial class NoteFloatWindow : Window
     {
         _closing = true;
         _settle?.Stop();
+        // 收回：当场消失，不让系统收窗口的动画拿着空窗口缩下去（一块白 / 黑，WindowReveal）
+        WindowReveal.HideNow(this);
         Close();
     }
 

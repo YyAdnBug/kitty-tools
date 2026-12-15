@@ -683,7 +683,12 @@ internal sealed unsafe partial class StatusScreenPanel
         {
             try
             {
-                window?.Close();
+                if (window is not null)
+                {
+                    // 内容还在时先藏（WindowReveal）：直接 Close 时「不遮屏」的胶囊关掉那一下偶尔白一帧（--overlay-screen-test 量到）
+                    WindowReveal.HideNow(window);
+                    window.Close();
+                }
             }
             catch
             {

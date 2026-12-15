@@ -662,11 +662,19 @@ internal sealed class NoteDeckColumnWindow : Window
             Reveal(fromHidden: true, elapsed);
         }
 
-        // 先把出场的起点设好再露出来：第一帧就是藏在边外的样子，不闪一下终点
+        // 先把出场的起点设好再露出来：第一帧就是藏在边外的样子，不闪一下终点。刚重建的这一列直接露面偶尔先白一帧（--overlay-screen-test 量到）：
+        // 画上之后再显形，出场从显形那一刻重新放（WindowReveal）
         if (fromHidden)
         {
             _shown = true;
-            AppWindow.Show(activateWindow: false);
+            WindowReveal.WhenDrawn(this, () => AppWindow.Show(activateWindow: false), () =>
+            {
+                if (_shown && !_concealing)
+                {
+                    _revealedAt = Environment.TickCount64;
+                    Reveal(fromHidden: true, TimeSpan.Zero);
+                }
+            });
         }
     }
 
@@ -1361,6 +1369,7 @@ internal sealed class NoteDeckPreviewWindow : Window
 internal sealed partial class NoteDeckSheetWindow : Window
 {
     private readonly NoteDeckBay _bay;
+    private readonly Grid _root;
     private readonly IntPtr _hwnd;
     private string? _id;
     private bool _closing;
@@ -1391,7 +1400,7 @@ internal sealed partial class NoteDeckSheetWindow : Window
             GripPressed = _ => StartGrip(fromTab: false),
             TabPressed = _ => StartGrip(fromTab: true),
         });
-        var root = new Grid { RequestedTheme = Theme.ElementTheme };
+        var root = _root = new Grid { RequestedTheme = Theme.ElementTheme };
         root.Children.Add(Sheet.View);
         root.PointerMoved += (_, _) => _bay.Activity();
         Content = root;
@@ -1436,20 +1445,42 @@ internal sealed partial class NoteDeckSheetWindow : Window
         }
     }
 
-    /// <summary>露出来；takesKey：拿前台、焦点进正文（悬停打开的不拿）。</summary>
+    /// <summary>
+    /// 露出来；takesKey：拿前台、焦点进正文（悬停打开的不拿）。
+    /// 这扇窗口就是那张纸（圆角、阴影由 DWM 画），出场时里面的东西从边缘那侧滑回、淡入：窗口底下垫这条便签的纸色，
+    /// 不然滑开、淡着的那几帧露出的是窗口的底色（浅色一块白、深色一块黑，--overlay-screen-test 量到）。
+    /// 还没露着时画上第一帧再显形、再出场（WindowReveal：第一次打开时先是几帧空白）。
+    /// </summary>
     public void Present(bool takesKey)
     {
-        Emerge();
-        if (!takesKey)
+        if (_id is { } id && NoteStore.Instance?.Book.Find(id) is { } note)
         {
-            AppWindow.Show(activateWindow: false);
+            _root.Background = NoteDeckUi.Brush(NoteDeckUi.Tone(note).Paper);
+        }
+
+        void Show()
+        {
+            if (!takesKey)
+            {
+                AppWindow.Show(activateWindow: false);
+                return;
+            }
+
+            AppWindow.Show(activateWindow: true);
+            Activate();
+            Foreground.Restore(new Windows.Win32.Foundation.HWND(_hwnd));
+            Sheet.FocusBody();
+        }
+
+        if (AppWindow.IsVisible)
+        {
+            Emerge();
+            Show();
             return;
         }
 
-        AppWindow.Show(activateWindow: true);
-        Activate();
-        Foreground.Restore(new Windows.Win32.Foundation.HWND(_hwnd));
-        Sheet.FocusBody();
+        NoteMotion.SetOpacity(Sheet.MotionTarget, 0);
+        WindowReveal.WhenDrawn(this, Show, Emerge);
     }
 
     /// <summary>
@@ -1495,6 +1526,7 @@ internal sealed partial class NoteDeckSheetWindow : Window
     {
         _closing = true;
         _grip?.Stop();
+        WindowReveal.HideNow(this);
         Close();
     }
 

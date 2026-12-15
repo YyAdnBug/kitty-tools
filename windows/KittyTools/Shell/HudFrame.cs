@@ -36,9 +36,10 @@ internal static partial class HudFrame
     }
 
     /// <summary>
-    /// 关掉：先关掉这扇窗口的 DWM 过渡动画再 Close，当场消失（退场本来就不淡出，PLAN-v7 §1）。直接 Close 时 XAML 内容先拆掉，
+    /// 关掉：先关掉这扇窗口的 DWM 过渡动画、当场藏起来再 Close，当场消失（退场本来就不淡出，PLAN-v7 §1）。直接 Close 时 XAML 内容先拆掉，
     /// 系统收窗口的动画（约 80 ms、边缩边淡）拿到的是底下的白底——录音条、录屏条都是，--hud-close-test 量到控制条那块 77% 变白
-    /// （2026-12-08 用户「先变白再消失」）。先隐身（DWM cloak）挡不住这段动画，量过。
+    /// （2026-12-08 用户「先变白再消失」）。先隐身（DWM cloak）挡不住这段动画，量过；只关过渡不先藏，--overlay-screen-test 还量到
+    /// 偶尔白一帧（2026-12-12），所以内容还在时先藏（WindowReveal.HideNow）。
     /// </summary>
     public static void Close(Window window)
     {
@@ -48,9 +49,7 @@ internal static partial class HudFrame
             Resizing.Remove(window);
         }
 
-        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
-        var disabled = 1;
-        DwmSetWindowAttribute(hwnd, 3 /* DWMWA_TRANSITIONS_FORCEDISABLED */, ref disabled, sizeof(int));
+        WindowReveal.HideNow(window);
         window.Close();
     }
 

@@ -164,6 +164,8 @@ internal sealed partial class PinWindow : Window
         KeyActivity.Released += ReleaseKeys;
         Closed += (_, _) =>
         {
+            // 内容拆掉之前当场藏起来、不走系统收窗口的动画：不然那 130 ms 缩下去的是一块空窗口（浅色白、深色先黑一帧再灰，WindowReveal）
+            WindowReveal.HideNow(this);
             _closed = true;
             ReleaseKeys();
             KeyActivity.Released -= ReleaseKeys;

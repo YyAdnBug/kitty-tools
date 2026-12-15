@@ -299,9 +299,9 @@ internal sealed partial class ScreenshotSession
 
     /// <summary>
     /// R33 截图自检：用合成的冻结帧开一次遮罩（不抓桌面、不列窗口），在主屏中间选好一块，工具栏就出来了。
-    /// 返回那扇遮罩；用完调 FinishCurrent。
+    /// frozen：用这张冻结帧（--overlay-screen-test 给一整块底板色）；不给就用合成的那张。返回那扇遮罩；用完调 FinishCurrent。
     /// </summary>
-    internal static SelectionOverlayWindow? StartSynthetic()
+    internal static SelectionOverlayWindow? StartSynthetic(FrozenScreen? frozen = null)
     {
         if (_current is not null)
         {
@@ -309,7 +309,7 @@ internal sealed partial class ScreenshotSession
         }
 
         ShellRuntime.Instance?.HotKeys.UnregisterAll();
-        var screen = ScreenCapture.Synthetic();
+        var screen = frozen ?? ScreenCapture.Synthetic();
         var session = new ScreenshotSession(ScreenshotMode.Capture, new List<FrozenScreen> { screen }, new List<SnapWindow>());
         _current = session;
         session.ShowOverlays();

@@ -160,7 +160,7 @@ internal static class NotesUiProbe
     }
 
     /// <summary>放几条示例便签（库里已经有就照用），返回它们的编号。</summary>
-    private static List<string> Seed(NoteStore store)
+    internal static List<string> Seed(NoteStore store)
     {
         if (store.Book.Active.Count >= 6)
         {

@@ -97,7 +97,9 @@ internal static partial class NoteFly
 
         public Stage()
         {
-            _canvas = new Canvas { Background = new SolidColorBrush(Colors.Transparent) };
+            // 根元素一直是深色：透明窗口（TransparentBackdrop + 玻璃框）的根元素是浅色主题时整块舞台画成白的——浅色下纸条外面一块白方框
+            // （2026-12-12 --overlay-screen-test 量到；同 Notice 的透明舞台）。主题放在纸和阴影上（Fly 里设）
+            _canvas = new Canvas { Background = new SolidColorBrush(Colors.Transparent), RequestedTheme = ElementTheme.Dark };
             // 阴影：一块和纸一样大的底（ThemeShadow 跟着 z 投下去），头 0.2 s 和字一起淡掉；纸本身不带阴影，颜色每帧换
             _caster = new Border
             {
@@ -159,7 +161,8 @@ internal static partial class NoteFly
             _tone = NotePaper.Of(color).Tone(Theme.EffectiveTheme == ElementTheme.Dark);
             _scale = scale > 0 ? scale : 1;
             _landed = landed;
-            _canvas.RequestedTheme = Theme.ElementTheme;
+            _paper.RequestedTheme = Theme.ElementTheme;
+            _caster.RequestedTheme = Theme.ElementTheme;
             // 舞台：起终点的并集外扩一圈（物理像素）；纸条的坐标换成舞台里的 DIP
             var margin = StageMargin * _scale;
             var left = Math.Floor(Math.Min(start.X, end.X) - margin);

@@ -31,6 +31,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
@@ -205,8 +206,14 @@ internal sealed partial class HomePanel : Window
         _tray = tray;
         var edge = Place(tray, PanelHeight());
         _visible = true;
-        Activate();
-        Foreground.Restore(_hwnd);
+        // 内容重建过，直接露面的第一帧是窗口的底色（浅色一块白、深色一块黑，--overlay-screen-test 每次都量到一帧）：
+        // 隐身着拿前台、画上之后再显形，入场动画从显形开始（WindowReveal）
+        ElementCompositionPreview.GetElementVisual(_content).Opacity = 0f;
+        WindowReveal.WhenDrawn(this, () =>
+        {
+            Activate();
+            Foreground.Restore(_hwnd);
+        }, () => Enter(edge));
         DispatcherQueue.TryEnqueue(() =>
         {
             if (keyboard && _tileViews.Count > 0)
@@ -219,8 +226,17 @@ internal sealed partial class HomePanel : Window
             }
         });
 
-        PInvoke.DwmFlush();
-        // 从托盘打开：从任务栏那边滑进来；快捷键打开同剪贴板面板（往下落，开了「挤压弹开」就挤压弹开）。
+        Log.Info($"home.show tray={tray is not null} keyboard={keyboard} tiles={_tiles.Count} off={_offCount}");
+    }
+
+    /// <summary>入场：从托盘打开时从任务栏那边滑进来；快捷键打开同剪贴板面板（往下落，开了「挤压弹开」就挤压弹开）。</summary>
+    private void Enter(TaskbarEdge? edge)
+    {
+        if (!_visible)
+        {
+            return;
+        }
+
         switch (edge)
         {
             case TaskbarEdge.Bottom:
@@ -247,8 +263,6 @@ internal sealed partial class HomePanel : Window
 
                 break;
         }
-
-        Log.Info($"home.show tray={tray is not null} keyboard={keyboard} tiles={_tiles.Count} off={_offCount}");
     }
 
     /// <summary>摆窗口：从托盘打开贴着任务栏、对着图标；别的入口在鼠标所在屏的上方正中。返回从托盘打开时任务栏在哪条边。</summary>

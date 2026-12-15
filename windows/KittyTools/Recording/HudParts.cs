@@ -239,6 +239,10 @@ internal static class HudParts
             Motion.Zoom(element, 1, MotionCurve.Pop);
         });
 
+    /// <summary>露面前先把要淡入的内容藏起来（合成层透明度 0）：隐身着画上的那一帧就是空条，显形之后 Appear 再淡入。</summary>
+    public static void Hide(FrameworkElement content)
+        => ElementCompositionPreview.GetElementVisual(content).Opacity = 0f;
+
     /// <summary>
     /// 窗口出现：从下面 <paramref name="rise"/> DIP 处升上来、内容淡入（mac 录音条「从底边长出来」rise −8；录制条接在录制条的位置只淡入，rise 0）。
     /// 不透明的 DWM 窗口整窗淡不了（透明窗口在用户机器上是白的），淡的是里面的内容；减弱动态效果时只淡入。

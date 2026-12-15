@@ -147,6 +147,14 @@ public partial class App : Application
                 return;
             }
 
+            if (OverlayScreenProbe.IsRequested(commandLine) && OverlayScreenProbe.DirectoryFrom(commandLine) is { } overlayScreen)
+            {
+                // 2026-12-12：各浮层（录制条、角落卡、钉图、截图遮罩、状态屏胶囊、便签那叠 / 浮动 / 飞进药丸、几块面板）在屏上逐帧
+                // （只在测试档，只读底板那一块），跑完就退。
+                _ = OverlayScreenProbe.RunAsync(overlayScreen);
+                return;
+            }
+
             if (NotesUiProbe.IsRequested(commandLine) && NotesUiProbe.DirectoryFrom(commandLine) is { } notesProbe)
             {
                 // PLAN-v13 第 5–7 批：便签各扇窗的截图自检（只在测试档），跑完就退。

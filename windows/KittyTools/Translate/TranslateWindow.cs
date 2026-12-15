@@ -679,19 +679,41 @@ internal sealed partial class TranslateWindow : Window
         if (!_visible)
         {
             _visible = true;
-            if (activate)
+            // 内容刚刷新过，直接露面的第一帧偶尔是窗口的底色（浅色一块白、深色一块黑，--overlay-screen-test 量到）：
+            // 隐身着露面、画上之后再显形，入场从显形开始（WindowReveal）
+            ElementCompositionPreview.GetElementVisual(_root).Opacity = 0;
+            WindowReveal.WhenDrawn(this, () =>
             {
-                AppWindow.Show();
-            }
-            else
-            {
-                ApplyNoActivateStyle();
-                PInvoke.ShowWindow(_hwnd, (SHOW_WINDOW_CMD)4);
-            }
+                if (activate)
+                {
+                    AppWindow.Show();
+                }
+                else
+                {
+                    ApplyNoActivateStyle();
+                    PInvoke.ShowWindow(_hwnd, (SHOW_WINDOW_CMD)4);
+                }
+            }, Enter);
+        }
+        else
+        {
+            Enter();
         }
 
-        // 入场：透明度 0→1 + 下落 6 px（减弱动画时只淡入）；开了「呼出面板时挤压弹开」时挤压弹开。收起时整块置了透明（Hide），
-        // 入场自己从 0 淡回 1；这里先放回 1 兜底（入场出错时不至于一直看不见）——和入场在同一拍里，露出来的第一帧还是收起时的透明
+        Log.Info($"translate.show activate={activate}");
+    }
+
+    /// <summary>
+    /// 入场：透明度 0→1 + 下落 6 px（减弱动画时只淡入）；开了「呼出面板时挤压弹开」时挤压弹开。收起时整块置了透明（Hide），
+    /// 入场自己从 0 淡回 1；这里先放回 1 兜底（入场出错时不至于一直看不见）——和入场在同一拍里，露出来的第一帧还是收起时的透明
+    /// </summary>
+    private void Enter()
+    {
+        if (!_visible)
+        {
+            return;
+        }
+
         ElementCompositionPreview.GetElementVisual(_root).Opacity = 1;
         if (SettingsService.Current.PanelSqueezeEntrance)
         {
@@ -701,7 +723,6 @@ internal sealed partial class TranslateWindow : Window
         {
             Motion.Entrance(_root);
         }
-        Log.Info($"translate.show activate={activate}");
     }
 
     /// <summary>

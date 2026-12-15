@@ -517,6 +517,7 @@ public sealed class L10nTests
         ("KittyTools/App/NotesUiProbe.cs", "--notes-ui-probe"),
         ("KittyTools/App/NoticeAnimationProbe.cs", "--notice-anim-test"),
         ("KittyTools/App/NoticeScreenProbe.cs", "--notice-screen-test（轻提示在屏上的逐帧自检）"),
+        ("KittyTools/App/OverlayScreenProbe.cs", "--overlay-screen-test（浮层在屏上的逐帧自检）"),
         ("KittyTools/App/OverlayTranslateProbe.cs", "--overlay-translate-probe"),
         ("KittyTools/App/PanelResizeProbe.cs", "--panel-resize-probe"),
         ("KittyTools/App/PinTextProbe.cs", "--pin-text-probe"),

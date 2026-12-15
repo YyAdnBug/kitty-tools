@@ -268,6 +268,15 @@ internal sealed partial class ScreenshotCard : Window
         }
     }
 
+    /// <summary>屏上逐帧自检（--overlay-screen-test）：最上面那张照到点时那样滑走。</summary>
+    internal static void DismissForProbe()
+    {
+        if (Stack.Count > 0)
+        {
+            Stack[^1].Dismiss();
+        }
+    }
+
     internal static void CloseForProbe()
     {
         foreach (var card in Stack.ToList())

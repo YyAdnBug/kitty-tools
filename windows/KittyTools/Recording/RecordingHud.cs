@@ -277,15 +277,15 @@ internal sealed partial class RecordingHud
 
         _window.AppWindow.MoveAndResize(HudFrame.WithFrame(_window, new RectInt32(x, y, pixels, height)));
         var hwnd = (IntPtr)WinRT.Interop.WindowNative.GetWindowHandle(_window);
-        _window.AppWindow.Show(false);
         if (Environment.GetEnvironmentVariable("KITTY_HUD_CAPTURE") != "1")
         {
             // 录制时不把自己录进去；截图自检时用 KITTY_HUD_CAPTURE=1 关掉，才能在截图里看到它。
             SetWindowDisplayAffinity(hwnd, 0x11);
         }
 
-        // 接在录制条原来的位置淡入（mac settle 淡入，不再「长出」一次）
-        HudParts.Appear(_window, _content, rise: 0);
+        // 接在录制条原来的位置淡入（mac settle 淡入，不再「长出」一次）。画上第一帧再露面（WindowReveal：不然第一次打开时先是一块黑）
+        HudParts.Hide(_content);
+        WindowReveal.WhenDrawn(_window, () => _window.AppWindow.Show(false), () => HudParts.Appear(_window, _content, rise: 0));
         Log.Info("record.hud-shown");
     }
 
