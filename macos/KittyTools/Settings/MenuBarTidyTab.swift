@@ -361,24 +361,45 @@ struct MenuBarTidyTab: View {
     Section {
       SettingRow(
         title: Self.engineTitle,
-        subtitle: engine == "systemSwitch" ? Self.switchSubtitle : Self.allowListSubtitle,
-        info:
-          "白名单：不要任何授权，Kitty 退出、崩了图标都自己回来；但收着时时钟、电池、Wi‑Fi 点了没反应，正在播放、专注模式、麦克风提示这些系统图标也跟着藏。系统开关：直接拨 系统设置 › 菜单栏「允许在菜单栏中显示」，没有这些副作用，Kitty 不在「应用程序」里也能收；要你选一次系统的那份偏好文件，Kitty 在收着时崩了，那几个 App 要等 Kitty 再打开才回来。只会打开 Kitty 自己关掉的，你在系统设置里关掉的不碰。"
+        subtitle: engineSubtitle,
+        info: MenuBarSystemSwitch.isAvailable ? Self.engineInfo : Self.allowListInfo
       ) {
-        Picker(selection: engineBinding) {
-          Text("白名单").tag("allowList")
-          Text("系统开关").tag("systemSwitch")
-        } label: {
-          Text(Self.engineTitle)
+        if MenuBarSystemSwitch.isAvailable {
+          Picker(selection: engineBinding) {
+            Text("白名单").tag("allowList")
+            Text("系统开关").tag("systemSwitch")
+          } label: {
+            Text(Self.engineTitle)
+          }
+        } else {
+          Text("白名单")
         }
       }
       .gated(by: .menuBarTidy)
       .settingsAnchor(.menuBarTidyEngine)
-      if tidy.block == .noAccess {
-        Button("重新选那份文件…") { tidy.regainAccess() }
+      if !tidy.pendingSwitchReview.isEmpty {
+        VStack(alignment: .leading, spacing: 8) {
+          Text("请在「系统设置 › 菜单栏」里核对：\(MenuBarSystemSwitch.names(tidy.pendingSwitchReview))")
+            .fixedSize(horizontal: false, vertical: true)
+          HStack {
+            Button("打开系统设置") { Self.openSystemSettings() }
+            Button("已核对") { tidy.confirmSwitchReview() }
+          }
+        }
       }
     }
   }
+
+  private var engineSubtitle: LocalizedStringResource {
+    guard MenuBarSystemSwitch.isAvailable else { return Self.switchUnavailable }
+    return engine == "systemSwitch" ? Self.switchSubtitle : Self.allowListSubtitle
+  }
+
+  private static let switchUnavailable: LocalizedStringResource = "当前 macOS 版本可能忽略更改，已停用「系统开关」"
+  private static let allowListInfo: LocalizedStringResource =
+    "白名单只显示没收起的 App。为方便点按时钟、电池和 Wi‑Fi，指针移到系统图标上时会暂时展开。你可以在「展开方式」里关闭这个选项。"
+  private static let engineInfo: LocalizedStringResource =
+    "白名单：不要任何授权，Kitty 退出、崩了图标都自己回来；但收着时时钟、电池、Wi‑Fi 点了没反应，正在播放、专注模式、麦克风提示这些系统图标也跟着藏。系统开关：直接拨 系统设置 › 菜单栏「允许在菜单栏中显示」，没有这些副作用，Kitty 不在「应用程序」里也能收；要你选一次系统的那份偏好文件，Kitty 在收着时崩了，那几个 App 要等 Kitty 再打开才回来。只会打开 Kitty 自己关掉的，你在系统设置里关掉的不碰。"
 
   /// 「收起方式」：别处的同字是别的意思，显式 key 分开；副标题两句各一个（三元式里只抽得出第一个字面量）
   static let engineTitle = LocalizedStringResource(
@@ -394,11 +415,7 @@ struct MenuBarTidyTab: View {
         engine = next
         return
       }
-      if !tidy.useSystemSwitch() {
-        tidy.island?.show(
-          "没换成系统开关", detail: "要在打开面板里选中「group.com.apple.controlcenter.plist」", tone: .warning,
-          symbol: MenuBarTidy.symbol)
-      }
+      tidy.useSystemSwitch()
     }
   }
 
@@ -610,7 +627,7 @@ struct MenuBarTidyTab: View {
       .settingsAnchor(.menuBarTidyScroll)
       if !usesDividers {
         SettingRow(
-          title: "指针移到系统图标上时先放开", subtitle: "让时钟、电池、Wi‑Fi 点得动",
+          title: "指针移到系统图标上时先放开", subtitle: "暂时展开收起的图标，让时钟、电池、Wi‑Fi 点得动",
           info:
             "收着时系统不理时钟、电池、Wi‑Fi 这些图标的点击。指针移过去时先全部放开（收起的图标会露一下），移开、它们的面板关了再收回。按 🌐 N 打开通知中心这个办法帮不上，收着时还是打不开。"
         ) {
@@ -892,7 +909,7 @@ struct MenuBarTidyTab: View {
       .frame(width: 20, height: 20)
       VStack(alignment: .leading, spacing: 1) {
         Text(verbatim: name).lineLimit(1).truncationMode(.tail)
-        if outside, engine != "systemSwitch" {
+        if outside, !MenuBarSystemSwitch.isAvailable || engine != "systemSwitch" {
           Text("装在「应用程序」外面，收着时总是被藏").foregroundStyle(.orange)
         } else if count > 1 {
           Text("\(count) 个图标，一起收")
@@ -967,9 +984,8 @@ struct MenuBarTidyTab: View {
     switch block {
     case .unavailable: "这台 Mac 上收不了菜单栏图标"
     case .outsideApplications:
-      "把 Kitty Tools 挪进「应用程序」文件夹才能收起：放在别处时系统会把它自己的图标也一起藏掉。或者把下面的收起方式换成「系统开关」"
+      "把 Kitty Tools 挪进「应用程序」文件夹才能收起：放在别处时系统会把它自己的图标也一起藏掉"
     case .rival: "另一个收纳菜单栏图标的 App 正在运行：两个一起用会互相顶掉，先不收起"
-    case .noAccess: "读不了系统设置里菜单栏的开关：在「收起方式」那里重新选一次那份文件，或者换回「白名单」"
     }
   }
 

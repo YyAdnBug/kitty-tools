@@ -19,8 +19,7 @@ import os
 @MainActor @Observable final class MenuBarTidy {
   /// 为什么现在收不起来
   enum Block: Equatable {
-    /// noAccess：系统开关方式（D2）读不了系统设置里那份偏好（访问权没了）
-    case unavailable, outsideApplications, rival, noAccess
+    case unavailable, outsideApplications, rival
   }
 
   private(set) var state: MenuBarSections.State = .collapsed
@@ -184,9 +183,10 @@ import os
   /// 上一次自动挑的配置档（只在它变了时换：手动换过的不被每秒拉回去）
   @ObservationIgnored private var lastAutoProfile: String?
   @ObservationIgnored private var startedAt = Date.distantPast
-  /// 系统开关方式上一次拨成的「该藏哪些」（一样就不再读写 cfprefsd）；读不了系统那份偏好；写完过一会儿复查
+  /// 系统开关方式上一次拨成的「该藏哪些」（一样就不再读写 cfprefsd）；写完过一会儿复查
   @ObservationIgnored private var switchedTo: Set<String>?
-  @ObservationIgnored private var switchAccessFailed = false
+  /// 旧版可能改过、现在无法自动核实的开关（#101）。
+  var pendingSwitchReview: [String] = []
   @ObservationIgnored private var recheck: Task<Void, Never>?
   /// D5：指针在系统图标那一段上，白名单先放开（apply 照「不藏」算）；离开、系统的面板收了再收回
   @ObservationIgnored private var suspended = false
@@ -206,10 +206,19 @@ import os
     menus = MenuBarSections.decodeMenus(defaults.string(forKey: Prefs.menuBarTidyMenus) ?? "")
     forgetMenusIfOff()
     loadRules()
-    // 上次用系统开关、没打开回来就退了（崩了、换了方式）：这次不用它了的话先按账打开回来
-    if !usesSystemSwitch { restoreSwitchedOff() }
+    // 在监听偏好前迁移，避免触发第二轮 apply。不能验证旧账时只提示核对，不尝试改写。
+    let fellBack = MenuBarSystemSwitch.fallBackIfUnavailable(defaults)
+    if !MenuBarSystemSwitch.isAvailable {
+      pendingSwitchReview = MenuBarSystemSwitch.ledger(defaults).sorted()
+      if fellBack {
+        announceFallback(pendingSwitchReview)
+      } else if !pendingSwitchReview.isEmpty {
+        Self.announceStillOff(pendingSwitchReview, island: island)
+      }
+    } else if !usesSystemSwitch {
+      restoreSwitchedOff()
+    }
     switchedTo = nil
-    switchAccessFailed = false
     startedAt = .now
     lastPrefs = prefsSnapshot()
     captureWasOn = captureInUse() != nil
@@ -433,17 +442,12 @@ import os
     case .outsideApplications:
       island?.show(
         "把 Kitty Tools 挪进「应用程序」文件夹才能收起",
-        detail: "放在别处时系统会把它自己的图标也一起藏掉；或者在设置里把收起方式换成「系统开关」",
+        detail: "放在别处时，系统也会把 Kitty Tools 自己的图标藏起来",
         tone: .warning, symbol: Self.symbol)
     case .rival:
       island?.show(
         "另一个收纳菜单栏图标的 App 正在运行", detail: "两个一起用会互相顶掉，先不收起", tone: .warning,
         symbol: Self.symbol)
-    case .noAccess:
-      island?.show(
-        "读不了系统设置里菜单栏的开关", detail: "重新选一次那份文件，或者在设置里把收起方式换回「白名单」",
-        tone: .warning, symbol: Self.symbol,
-        actions: [Island.Action("选文件…", opens: true) { [weak self] in self?.regainAccess() }])
     }
     return false
   }
@@ -566,34 +570,23 @@ import os
 
   /// 系统开关方式：按「此刻该藏哪些」拨系统设置的开关（MenuBarSystemSwitch.plan：只关开着的、只开账上的）。先记账（当场落盘）
   /// 再写；打开的那几个**先不从账上去掉**，过 2 秒复查读回来确认开着了才去（写完被系统菜单栏进程整段盖回去的，复查时再打开）。
-  /// 读写不成的每 10 秒重试；读不了（访问权没了）算收不起（.noAccess），岛上说、给重新选文件
+  /// 系统拒绝读写就换回白名单，只有确实读到另一份数据才当成并发修改重试。
   private func switchSystem(_ hide: Set<String>, force: Bool) {
     guard force || needsRetry || hide != switchedTo else { return }
     needsRetry = false
     let ledger = MenuBarSystemSwitch.ledger(defaults)
     guard let data = MenuBarSystemSwitch.read(), let allowed = MenuBarSystemSwitch.allowed(in: data)
-    else {
-      needsRetry = true
-      if !switchAccessFailed {
-        switchAccessFailed = true
-        Log.menuBar.error("menubar-tidy: 读不了系统开关")
-        block = currentBlock()
-        applyChevron()
-      }
-      return
-    }
-    if switchAccessFailed {
-      // 又读得到了：解除收不起，照常再来一遍
-      switchAccessFailed = false
-      Task { [weak self] in self?.apply(force: true) }
-      return
-    }
+    else { return fallBackToAllowList() }
     let plan = MenuBarSystemSwitch.plan(hide: hide, switchedOff: ledger, allowed: allowed)
     let before = ledger.union(plan.switchedOff)
-    if before != ledger { MenuBarSystemSwitch.saveLedger(before, defaults) }
     if !plan.changes.isEmpty {
-      guard let next = MenuBarSystemSwitch.setting(plan.changes, in: data) else { return }
-      switch MenuBarSystemSwitch.write(next, over: data, expecting: plan.changes) {
+      guard let next = MenuBarSystemSwitch.setting(plan.changes, in: data) else {
+        return fallBackToAllowList()
+      }
+      let result = MenuBarSystemSwitch.write(next, over: data, expecting: plan.changes) {
+        if before != ledger { MenuBarSystemSwitch.saveLedger(before, defaults) }
+      }
+      switch result {
       case .written: break
       case .stale:
         // 读和写之间系统刚改过：马上重读重算
@@ -601,9 +594,7 @@ import os
         scheduleRecheck(after: .milliseconds(300))
         return
       case .failed:
-        needsRetry = true
-        Log.menuBar.error("menubar-tidy: 系统开关没写成")
-        return
+        return fallBackToAllowList()
       }
       scheduleRecheck(after: .seconds(2))
     } else if plan.switchedOff != before {
@@ -626,31 +617,64 @@ import os
 
   /// 按账打开回来；还有打不开的，岛上说是哪几个、去哪开
   private func restoreSwitchedOff() {
+    guard MenuBarSystemSwitch.isAvailable else { return }
     if let left = MenuBarSystemSwitch.restore(defaults) {
       Self.announceStillOff(left, island: island)
     }
   }
 
-  /// 系统设置 › 菜单栏 里还关着 Kitty 关掉的这几个（打开回来没成）
-  static func announceStillOff(_ bundles: [String], island: Island?) {
+  /// 回读不了时不能断言 App 现在是关着的。保留账本，指到系统设置让用户核对。
+  static func announceStillOff(_ bundles: [String], island: Island?, fellBack: Bool = false) {
+    let title: LocalizedStringResource =
+      fellBack ? "系统开关未生效，已换回白名单" : "请核对菜单栏图标的开关"
     island?.show(
-      "这几个 App 还关在 系统设置 › 菜单栏 里", detail: "\(MenuBarSystemSwitch.names(bundles))：是 Kitty 关的，没能打开回来",
+      title, detail: "请在「系统设置 › 菜单栏」里核对：\(MenuBarSystemSwitch.names(bundles))",
       tone: .warning, symbol: symbol,
       actions: [Island.Action("打开系统设置", opens: true) { MenuBarTidyTab.openSystemSettings() }])
   }
 
-  /// 「选文件…」：重新请用户选一次那份文件，读得到了照常收
-  func regainAccess() {
-    guard MenuBarSystemSwitch.requestAccess() else { return }
-    switchAccessFailed = false
-    apply(force: true)
+  func confirmSwitchReview() {
+    guard !MenuBarSystemSwitch.isAvailable, !pendingSwitchReview.isEmpty else { return }
+    MenuBarSystemSwitch.saveLedger([], defaults)
+    pendingSwitchReview = []
   }
 
-  /// 设置里换成「系统开关」：没选过那份文件的先请用户选一次（打开面板），读得到才换
-  func useSystemSwitch() -> Bool {
-    guard MenuBarSystemSwitch.isAvailable, MenuBarSystemSwitch.requestAccess() else { return false }
-    defaults.set("systemSwitch", forKey: Prefs.menuBarTidyEngine)
-    return true
+  private func announceFallback(_ pending: [String]) {
+    if pending.isEmpty {
+      island?.show(
+        "系统开关未生效，已换回白名单", detail: "无法确认系统是否应用了菜单栏图标的更改",
+        tone: .warning, symbol: Self.symbol)
+    } else {
+      Self.announceStillOff(pending, island: island, fellBack: true)
+    }
+  }
+
+  private func fallBackToAllowList() {
+    Log.menuBar.error("menubar-tidy: 系统开关读写失败，换回白名单")
+    recheck?.cancel()
+    switchedTo = nil
+    defaults.removeObject(forKey: Prefs.menuBarTidyEngine)
+    // 可能正在处理选择「系统开关」本身的偏好通知。等防重入解除，再按新方式挂监听、应用名单。
+    Task { [weak self] in
+      guard let self, isRunning, !usesSystemSwitch else { return }
+      prefsChanged()
+      announceFallback(MenuBarSystemSwitch.ledger(defaults).sorted())
+    }
+  }
+
+  /// 选对文件也不代表系统允许访问。确认能同步、能解出开关才切换。
+  func useSystemSwitch() {
+    switch MenuBarSystemSwitch.requestAccess() {
+    case .granted:
+      defaults.set("systemSwitch", forKey: Prefs.menuBarTidyEngine)
+    case .cancelled:
+      island?.show(
+        "没换成系统开关", detail: "要在打开面板里选中「group.com.apple.controlcenter.plist」", tone: .warning,
+        symbol: Self.symbol)
+    case .denied:
+      island?.show(
+        "没换成系统开关", detail: "无法确认系统是否应用了菜单栏图标的更改", tone: .warning, symbol: Self.symbol)
+    }
   }
 
   /// 撤掉手上的白名单（全部图标回来）；还在开的那几份回话时按过时的撤（调用前 generation 已经变过）
@@ -661,9 +685,8 @@ import os
   }
 
   private func currentBlock() -> Block? {
-    if !Self.isAvailable { return .unavailable }
+    if !Self.usesDividers, !usesSystemSwitch, !MenuBarAllowList.isAvailable { return .unavailable }
     // 不在「应用程序」里只碍着 27 的白名单（系统不认放行）；15–26 的分隔线不管 App 在哪
-    if usesSystemSwitch, switchAccessFailed { return .noAccess }
     if !Self.usesDividers, !usesSystemSwitch,
       !MenuBarSections.isInApplications(Bundle.main.bundlePath)
     {
@@ -685,7 +708,7 @@ import os
     evaluate()
     if needsRetry, tick % 10 == 0 { apply() }
     // 不用系统开关了、账上还有没打开回来的（上一次读不了）：每 10 秒再试，不出声
-    if tick % 10 == 5, !usesSystemSwitch,
+    if tick % 10 == 5, MenuBarSystemSwitch.isAvailable, !usesSystemSwitch,
       !MenuBarSystemSwitch.ledger(defaults).isEmpty
     {
       MenuBarSystemSwitch.restore(defaults)

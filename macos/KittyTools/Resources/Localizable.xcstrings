@@ -1221,16 +1221,6 @@
         }
       }
     },
-    "%@：是 Kitty 关的，没能打开回来" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@: Kitty switched them off and couldn’t turn them back on"
-          }
-        }
-      }
-    },
     "%@；%lld 条要改一下" : {
       "localizations" : {
         "en" : {
@@ -30081,6 +30071,16 @@
         }
       }
     },
+    "已核对" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done Checking"
+          }
+        }
+      }
+    },
     "已浮在屏幕上" : {
       "localizations" : {
         "en" : {
@@ -31675,6 +31675,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Current version: %@"
+          }
+        }
+      }
+    },
+    "当前 macOS 版本可能忽略更改，已停用「系统开关」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Switch is disabled because this version of macOS may ignore changes."
           }
         }
       }
@@ -34680,12 +34690,12 @@
         }
       }
     },
-    "把 Kitty Tools 挪进「应用程序」文件夹才能收起：放在别处时系统会把它自己的图标也一起藏掉。或者把下面的收起方式换成「系统开关」" : {
+    "把 Kitty Tools 挪进「应用程序」文件夹才能收起：放在别处时系统会把它自己的图标也一起藏掉" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Move Kitty Tools into the Applications folder to hide icons: anywhere else, macOS hides its own icon too. Or switch How to Hide below to System Switch"
+            "value" : "Move Kitty Tools to Applications to hide icons. Otherwise, macOS hides the Kitty Tools icon too."
           }
         }
       }
@@ -38790,12 +38800,12 @@
         }
       }
     },
-    "放在别处时系统会把它自己的图标也一起藏掉；或者在设置里把收起方式换成「系统开关」" : {
+    "放在别处时，系统也会把 Kitty Tools 自己的图标藏起来" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anywhere else, macOS hides its own icon too. Or switch How to Hide to System Switch in Settings"
+            "value" : "Outside Applications, macOS also hides the Kitty Tools icon."
           }
         }
       }
@@ -40048,6 +40058,16 @@
         }
       }
     },
+    "无法确认系统是否应用了菜单栏图标的更改" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kitty Tools couldn’t verify that macOS applied the changes."
+          }
+        }
+      }
+    },
     "无法读取保存的键位映射" : {
       "localizations" : {
         "en" : {
@@ -40770,6 +40790,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Archive notes you don’t need for now, and unarchive them when you do"
+          }
+        }
+      }
+    },
+    "暂时展开收起的图标，让时钟、电池、Wi‑Fi 点得动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temporarily show hidden icons so you can click the clock, battery, and Wi‑Fi."
           }
         }
       }
@@ -49262,6 +49292,16 @@
         }
       }
     },
+    "白名单只显示没收起的 App。为方便点按时钟、电池和 Wi‑Fi，指针移到系统图标上时会暂时展开。你可以在「展开方式」里关闭这个选项。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow List shows only the apps you keep visible. Moving the pointer over system icons temporarily reveals hidden apps so you can click the clock, battery, and Wi‑Fi. You can turn this off under Showing Icons."
+          }
+        }
+      }
+    },
     "白名单：不要任何授权，Kitty 退出、崩了图标都自己回来；但收着时时钟、电池、Wi‑Fi 点了没反应，正在播放、专注模式、麦克风提示这些系统图标也跟着藏。系统开关：直接拨 系统设置 › 菜单栏「允许在菜单栏中显示」，没有这些副作用，Kitty 不在「应用程序」里也能收；要你选一次系统的那份偏好文件，Kitty 在收着时崩了，那几个 App 要等 Kitty 再打开才回来。只会打开 Kitty 自己关掉的，你在系统设置里关掉的不碰。" : {
       "localizations" : {
         "en" : {
@@ -51315,6 +51355,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "System Switch"
+          }
+        }
+      }
+    },
+    "系统开关未生效，已换回白名单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Switch failed. Using Allow List."
           }
         }
       }
@@ -54396,16 +54446,6 @@
         }
       }
     },
-    "让时钟、电池、Wi‑Fi 点得动" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "So the clock, battery and Wi‑Fi respond to clicks"
-          }
-        }
-      }
-    },
     "让系统只显示没收起的 App" : {
       "localizations" : {
         "en" : {
@@ -55290,6 +55330,26 @@
         }
       }
     },
+    "请在「系统设置 › 菜单栏」里核对：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check these apps in System Settings › Menu Bar: %@"
+          }
+        }
+      }
+    },
+    "请核对菜单栏图标的开关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check your menu bar settings"
+          }
+        }
+      }
+    },
     "请求太频繁或额度已用完" : {
       "localizations" : {
         "en" : {
@@ -55398,26 +55458,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "读不了系统设置里菜单栏的开关" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Can’t read the menu bar switches in System Settings"
-          }
-        }
-      }
-    },
-    "读不了系统设置里菜单栏的开关：在「收起方式」那里重新选一次那份文件，或者换回「白名单」" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Can’t read the menu bar switches in System Settings: select that file again under How to Hide, or switch back to Allow List"
           }
         }
       }
@@ -57695,16 +57735,6 @@
         }
       }
     },
-    "这几个 App 还关在 系统设置 › 菜单栏 里" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "These apps are still switched off in System Settings › Menu Bar"
-          }
-        }
-      }
-    },
     "这几个没有重新打开" : {
       "localizations" : {
         "en" : {
@@ -59215,16 +59245,6 @@
         }
       }
     },
-    "选文件…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose File…"
-          }
-        }
-      }
-    },
     "选状态时：不进了，关闭" : {
       "localizations" : {
         "en" : {
@@ -59865,26 +59885,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Transcribe “%@” Again?"
-          }
-        }
-      }
-    },
-    "重新选一次那份文件，或者在设置里把收起方式换回「白名单」" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Select that file again, or switch How to Hide back to Allow List in Settings"
-          }
-        }
-      }
-    },
-    "重新选那份文件…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Select the File Again…"
           }
         }
       }

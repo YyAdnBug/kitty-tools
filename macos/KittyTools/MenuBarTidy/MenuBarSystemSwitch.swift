@@ -6,7 +6,7 @@
 //   值 `{isAllowed, location, menuItemLocations}`。只改值里的 `isAllowed`，别的一个字节不动；数组里没有的 App（系统还没记过它）拨不了。
 // - 读写走 cfprefsd 的私有函数 `_CFPreferences{Copy,Set,Synchronize}…WithContainer`（CoreFoundation，按名字现取，取不到就没有
 //   这种方式）。写完同步一下系统当场认（探针：图标当场消失，不用推菜单栏）。cfprefsd 第一次要用户在打开面板里选一次那份文件才肯读
-//   （requestAccess），之后不用再选。
+//   （requestAccess），之后不用再选。#101：27.2.1 上即使回读一致，菜单栏也可能没变。27.2 起不再访问这份偏好，包括恢复旧账。
 // - **只拨自己关的**：Kitty 关过哪些记在账本 Prefs.menuBarTidySwitchedOff（这台 Mac 自己的，不注册默认值），先记账再写；打开只打开账上的。
 //   用户自己在系统设置里关掉的 App 不碰。停（移除插件、退出、换回白名单）= 账上的全部打开、清账；启动时插件没添加着但账上还有（上次崩了）也打开。
 // - 都是本机进程间的同步调用（读一次 1–80 ms），在主线程、只在要拨的那一刻调（MenuBarTidy 按「该关哪些」变了才来）。
@@ -38,8 +38,13 @@ nonisolated enum MenuBarSystemSwitch {
     containerURL.appending(path: "Library/Preferences/group.com.apple.controlcenter.plist")
   }
 
+  /// #101：文件授权、函数存在、进程内能读回都不能证明系统采用了改动。新版本在验证前不试写。
+  static func supports(_ version: OperatingSystemVersion) -> Bool {
+    version.majorVersion == 27 && version.minorVersion < 2
+  }
+
   private static let functions: (copy: CopyFn, set: SetFn, sync: SyncFn)? = {
-    guard #available(macOS 27, *),
+    guard supports(ProcessInfo.processInfo.operatingSystemVersion),
       let handle = dlopen(
         "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", RTLD_NOW),
       let copy = dlsym(handle, "_CFPreferencesCopyValueWithContainer"),
@@ -52,14 +57,26 @@ nonisolated enum MenuBarSystemSwitch {
     )
   }()
 
-  /// 这台系统上有这种方式（27 起、私有函数还在）
+  /// 这台系统上有这种方式（系统版本和私有函数都要满足）
   static var isAvailable: Bool { functions != nil }
+
+  /// 升级后第一次启动插件就换回默认方式。旧账要留给用户核对，不能当成已经恢复。
+  static func fallBackIfUnavailable(_ defaults: UserDefaults, available: Bool = isAvailable) -> Bool
+  {
+    guard !available, defaults.string(forKey: Prefs.menuBarTidyEngine) == "systemSwitch" else {
+      return false
+    }
+    defaults.removeObject(forKey: Prefs.menuBarTidyEngine)
+    return true
+  }
 
   /// 现在的 trackedApplications：先同步一下（从 cfprefsd 重新读，不拿进程里缓存的旧样子）；cfprefsd 不肯给（还没选过那份文件）nil
   static func read() -> Data? {
     guard let functions else { return nil }
     let container = containerURL.path as CFString
-    _ = functions.sync(domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost, container)
+    guard
+      functions.sync(domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost, container).boolValue
+    else { return nil }
     return functions.copy(
       key, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost, container)?
       .takeRetainedValue() as? Data
@@ -69,10 +86,13 @@ nonisolated enum MenuBarSystemSwitch {
 
   /// 写回去。base：算这一份时读到的；写之前再读一次，别人（系统菜单栏进程、用户在系统设置里）刚改过就不写（.stale，调用方
   /// 重读重算）。写完同步、读回来核对改的那几项（别的字段系统会接着改，不按整段比）
-  static func write(_ data: Data, over base: Data, expecting changes: [String: Bool]) -> WriteResult
-  {
-    guard let functions else { return .failed }
-    guard read() == base else { return .stale }
+  static func write(
+    _ data: Data, over base: Data, expecting changes: [String: Bool], willWrite: () -> Void = {}
+  ) -> WriteResult {
+    guard let functions, let current = read() else { return .failed }
+    guard current == base else { return .stale }
+    // 只有真的要写才记账。读不到或别人刚关掉的 App 不能算到 Kitty 头上。
+    willWrite()
     let container = containerURL.path as CFString
     functions.set(
       key, data as CFData, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost, container)
@@ -84,9 +104,12 @@ nonisolated enum MenuBarSystemSwitch {
     return .written
   }
 
-  /// 打开面板请用户选一次那份文件（cfprefsd 才肯读）；选了、读得到 true
-  @MainActor static func requestAccess() -> Bool {
-    if read() != nil { return true }
+  enum Access { case granted, cancelled, denied }
+
+  /// 文件选对了仍可能读不到系统开关，这时再选文件也没用。
+  @MainActor static func requestAccess() -> Access {
+    guard isAvailable else { return .denied }
+    if read().flatMap(allowed(in:)) != nil { return .granted }
     let panel = NSOpenPanel()
     panel.message = String(
       localized: "请选中「group.com.apple.controlcenter.plist」，让 Kitty Tools 能拨系统设置里菜单栏的开关")
@@ -98,9 +121,9 @@ nonisolated enum MenuBarSystemSwitch {
     NSApp.activate()
     guard panel.runModal() == .OK, let url = panel.url,
       url.standardizedFileURL.path == fileURL.standardizedFileURL.path
-    else { return false }
+    else { return .cancelled }
     _ = url.startAccessingSecurityScopedResource()
-    return read() != nil
+    return read().flatMap(allowed(in:)) != nil ? .granted : .denied
   }
 
   // MARK: - 纯函数（单测锁住）
@@ -187,6 +210,7 @@ nonisolated enum MenuBarSystemSwitch {
   {
     let ledger = ledger(defaults)
     guard !ledger.isEmpty else { return nil }
+    guard isAvailable else { return ledger.sorted() }
     guard let data = read(), let allowed = allowed(in: data) else {
       Log.menuBar.error("menubar-tidy: 读不了系统开关，Kitty 关掉的没打开回来")
       return ledger.sorted()

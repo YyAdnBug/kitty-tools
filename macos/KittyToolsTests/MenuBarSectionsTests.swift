@@ -490,6 +490,50 @@ struct MenuBarSectionsTests {
     return try PropertyListSerialization.data(fromPropertyList: items, format: .binary, options: 0)
   }
 
+  /// #101：27.2.1 上读回写入值不代表菜单栏变了。未验证的系统连试写也不做。
+  @Test func systemSwitchVersions() {
+    func supported(_ major: Int, _ minor: Int, _ patch: Int = 0) -> Bool {
+      MenuBarSystemSwitch.supports(
+        OperatingSystemVersion(majorVersion: major, minorVersion: minor, patchVersion: patch))
+    }
+    #expect(!supported(26, 9))
+    #expect(supported(27, 0, 1))
+    #expect(supported(27, 1))
+    #expect(!supported(27, 2))
+    #expect(!supported(27, 2, 1))
+    #expect(!supported(27, 3))
+    #expect(!supported(28, 0))
+  }
+
+  @Test @MainActor func systemSwitchFallbackPreservesLedger() throws {
+    let name = "kitty-system-switch-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: name))
+    defer { prefs.removePersistentDomain(forName: name) }
+    prefs.set("systemSwitch", forKey: Prefs.menuBarTidyEngine)
+    prefs.set(["a.b"], forKey: Prefs.menuBarTidySwitchedOff)
+    prefs.set("unchanged", forKey: Prefs.menuBarTidySections)
+    #expect(!MenuBarSystemSwitch.fallBackIfUnavailable(prefs, available: true))
+    #expect(prefs.string(forKey: Prefs.menuBarTidyEngine) == "systemSwitch")
+    #expect(MenuBarSystemSwitch.fallBackIfUnavailable(prefs, available: false))
+    #expect(prefs.object(forKey: Prefs.menuBarTidyEngine) == nil)
+    #expect(!MenuBarSystemSwitch.fallBackIfUnavailable(prefs, available: false))
+    #expect(MenuBarSystemSwitch.ledger(prefs) == ["a.b"])
+    #expect(prefs.string(forKey: Prefs.menuBarTidySections) == "unchanged")
+
+    // 只在实现不可用时走真实入口，不弹文件面板，不访问系统偏好。
+    guard !MenuBarSystemSwitch.isAvailable else { return }
+    let tidy = MenuBarTidy(defaults: prefs)
+    tidy.useSystemSwitch()
+    #expect(!tidy.usesSystemSwitch)
+    #expect(prefs.object(forKey: Prefs.menuBarTidyEngine) == nil)
+    #expect(MenuBarSystemSwitch.restore(prefs) == ["a.b"])
+    #expect(MenuBarSystemSwitch.ledger(prefs) == ["a.b"])
+    tidy.pendingSwitchReview = ["a.b"]
+    tidy.confirmSwitchReview()
+    #expect(tidy.pendingSwitchReview.isEmpty)
+    #expect(MenuBarSystemSwitch.ledger(prefs).isEmpty)
+  }
+
   @Test func systemSwitchData() throws {
     let data = try tracked([("a.b", true), ("c.d", false), ("e.f", true)])
     #expect(MenuBarSystemSwitch.allowed(in: data) == ["a.b": true, "c.d": false, "e.f": true])
