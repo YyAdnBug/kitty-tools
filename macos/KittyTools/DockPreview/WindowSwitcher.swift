@@ -45,7 +45,12 @@ import SwiftUI
   private var lastCommit: TimeInterval = 0
   /// 面板出来时鼠标在哪：挪过了才认悬停
   private var shownMouse: NSPoint?
-  private var capturing: Task<Void, Never>?
+  /// 几路截缩略图（captureLanes 路同时截）
+  private var capturing: [Task<Void, Never>] = []
+  /// 第一屏还没截到的：面板出来前等它们（最多 waitForShots）
+  private var waitingShots: Set<CGWindowID> = []
+  /// 等缩略图的那一下（面板还没出来）：这时也算开着——再按快捷键照样往后挑、松开修饰键照样切
+  private var pending: Task<Void, Never>?
   private var activation: NSObjectProtocol?
   /// 这一次列出来的 App（切过去、关窗口要用）
   private var apps: [pid_t: NSRunningApplication] = [:]
@@ -59,7 +64,11 @@ import SwiftUI
   static let slowRead: TimeInterval = 0.25
   static let slowFor: TimeInterval = 30
 
-  var isOpen: Bool { panel?.isVisible == true }
+  var isOpen: Bool { pending != nil || panel?.isVisible == true }
+  /// 面板出来前最多等缩略图多久、同时截几路（2026-12-15 用户报打开时一道白光从左扫到右：原来先出面板、缩略图一张张淡入，
+  /// 闲两分钟缓存清掉后每次都这样。现在第一屏多半在面板出来前就到齐，晚到的直接换上、不淡入）
+  static let waitForShots: Duration = .milliseconds(80)
+  static let captureLanes = 3
 
   init() {
     model.onOpen = { [unowned self] in
@@ -99,7 +108,7 @@ import SwiftUI
     if let activation { NSWorkspace.shared.notificationCenter.removeObserver(activation) }
     activation = nil
     recent = []
-    panel?.hide()
+    shut()
     reclaim()
   }
 
@@ -127,7 +136,7 @@ import SwiftUI
     if isOpen {
       if scope == self.scope { return step(isBackward(NSEvent.modifierFlags) ? -1 : 1) }
       // 开着时按另一种范围（⌥Tab 开着时按 ⌥`）：收起，按新范围重新开
-      panel?.hide()
+      shut()
     }
     guard !isSuppressed() else { return }
     guard Permissions.isAccessibilityTrusted else { return onNeedsAccess() }
@@ -189,10 +198,37 @@ import SwiftUI
     let panel = self.panel ?? makePanel()
     panel.setContentSize(plan.panel)
     watchKeys()
-    panel.present()
     capture(screen: screen)
+    // 先等第一屏的缩略图（最多 waitForShots），到齐了或到点了再出面板：不然先出一排图标、再一张张换成截图
+    pending?.cancel()
+    pending = Task { [weak self] in
+      let deadline = ContinuousClock.now + Self.waitForShots
+      while let self, !Task.isCancelled, !self.waitingShots.isEmpty, ContinuousClock.now < deadline
+      {
+        try? await Task.sleep(for: .milliseconds(10))
+      }
+      guard let self, !Task.isCancelled else { return }
+      self.reveal()
+    }
+  }
+
+  /// 出面板（等完缩略图）
+  private func reveal() {
+    pending = nil
+    guard let panel else { return }
+    panel.present()
     // 面板当上 key 之前松开的修饰键，那一下变化发给了原来的 App、这里收不到：当上之后再看一眼
     if !holding.isEmpty, !Self.isHolding(holding, NSEvent.modifierFlags) { commit() }
+  }
+
+  /// 收起、不切：面板开着就收（onHide → hidden），还在等缩略图就直接收拾
+  private func shut() {
+    if let pending {
+      pending.cancel()
+      self.pending = nil
+      hidden()
+    }
+    panel?.hide()
   }
 
   private func makePanel() -> OverlayPanel {
@@ -208,15 +244,20 @@ import SwiftUI
   private func hidden() {
     for monitor in monitors { NSEvent.removeMonitor(monitor) }
     monitors = []
-    capturing?.cancel()
+    for task in capturing { task.cancel() }
+    capturing = []
+    waitingShots = []
     holding = []
     shownMouse = nil
     onHide()
   }
 
-  /// 一扇扇截（先截选中的那扇），截到的淡入换上
+  /// 截缩略图：先截选中的那扇，captureLanes 路同时截（每路一扇扇按顺序，WindowShots 的规矩是别一下并发几十个），
+  /// 截到的**直接换上、不淡入**——一张张淡入从左往右看着像一道白光扫过去（2026-12-15 用户报）
   private func capture(screen: NSScreen) {
-    capturing?.cancel()
+    for task in capturing { task.cancel() }
+    capturing = []
+    waitingShots = []
     guard model.showsThumbnails else { return }
     let scale = screen.backingScaleFactor
     let shown = Array(zip(model.entries, model.plan.thumbs))
@@ -224,14 +265,22 @@ import SwiftUI
     let order =
       shown.indices.contains(first)
       ? [shown[first]] + shown.enumerated().filter { $0.offset != first }.map(\.element) : shown
-    capturing = Task { [weak self] in
-      for (entry, thumb) in order {
-        guard let self, !Task.isCancelled else { return }
-        let box = CGSize(width: thumb.width * scale, height: thumb.height * scale)
-        guard let image = await self.shots.shoot(entry.window, maxPixels: box),
-          !Task.isCancelled, self.model.images[entry.id] !== image
-        else { continue }
-        withAnimation(.easeOut(duration: Style.fadeIn)) { self.model.images[entry.id] = image }
+    waitingShots = Set(order.map(\.0.id).filter { model.images[$0] == nil })
+    let lanes = (0..<Self.captureLanes).map { lane in
+      order.enumerated().filter { $0.offset % Self.captureLanes == lane }.map(\.element)
+    }
+    capturing = lanes.filter { !$0.isEmpty }.map { lane in
+      Task { [weak self] in
+        for (entry, thumb) in lane {
+          guard let self, !Task.isCancelled else { return }
+          let box = CGSize(width: thumb.width * scale, height: thumb.height * scale)
+          let image = await self.shots.shoot(entry.window, maxPixels: box)
+          guard !Task.isCancelled else { return }
+          self.waitingShots.remove(entry.id)
+          if let image, self.model.images[entry.id] !== image {
+            self.model.images[entry.id] = image
+          }
+        }
       }
     }
   }
@@ -259,7 +308,7 @@ import SwiftUI
   private func commit() {
     lastCommit = ProcessInfo.processInfo.systemUptime
     let entry = model.selectedEntry
-    panel?.hide()
+    shut()
     guard let entry, let app = apps[entry.pid] else { return }
     lister.focus(entry.window, of: app)
   }
@@ -267,7 +316,7 @@ import SwiftUI
   private func cancel() { panel?.dismiss() }
 
   /// 开着时按了本 App 别的功能键（AppDelegate.run）：收起、不切
-  func dismiss() { panel?.hide() }
+  func dismiss() { shut() }
 
   /// 关掉那扇（W、✕、中键）：关得掉就从面板上拿掉
   private func close(_ index: Int) {
