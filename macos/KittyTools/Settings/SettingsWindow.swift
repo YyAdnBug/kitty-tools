@@ -774,9 +774,8 @@ struct SettingsRoot: View {
       .searchable(text: $query, placement: .sidebar, prompt: "搜索设置")
       .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 240)
     } detail: {
+      // 换页瞬时（2026-12-15 去掉了淡入）。不随页换 id：换了身份工具栏每次重建「‹」，换一页多 25–40 ms（SettingsMotion）
       SettingsDetail(page: navigation.page, content: page).equatable()
-        // 换页只淡入 0.12 s（设置焕新 A7）。不随页换 id：换了身份工具栏每次重建「‹」，换一页多 25–40 ms（SettingsMotion）
-        .fadesIn(on: navigation.page)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .navigationTitle(navigation.page.title)
         // 插件的页上能点：回插件页（L1）；推进的详情页各自再声明一个
