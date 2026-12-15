@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.11.1",
+    "date": "2026-12-15",
+    "summary": "设置窗点侧栏立刻跟手，换页、点进子页不再淡入滑入，长页先出第一屏。晾衣绳只在菜单栏正中停住才出来，程序坞「隐藏」方式也能收起访达，检查更新不再被慢一步的下载站误报已是最新。",
+    "summaryEn": "Settings now follows your clicks right away: the sidebar selection moves instantly, pages and subpages appear without fades or slides, and long pages show their first screen sooner. The Clothesline only comes out when you rest in the middle of the menu bar, the Dock can collapse Finder with Hide, and update checks no longer say you’re up to date when one download site lags behind.",
+    "changes": [
+      { "type": "perf", "scope": "设置", "text": "设置窗点侧栏，选中块按下去就跟过去，连点只换到最后点的那页；快捷键、剪贴板页先出第一屏，往下的几组随后补上", "textEn": "In Settings, the sidebar selection follows your click right away and rapid clicks only load the last page; the Shortcuts and Clipboard pages show their first screen sooner and fill in the rest right after" },
+      { "type": "ui", "scope": "设置", "text": "换页、点进子页和详情页不再淡入、滑入，一下子就出来，出来马上能点", "textEn": "Pages, subpages and detail pages appear instantly instead of fading or sliding in, and respond to clicks right away" },
+      { "type": "fix", "scope": "截图", "text": "晾衣绳只在指针停在菜单栏正中时才滑下来，去点菜单、点菜单栏图标、划过菜单栏不再把它叫出来；设置 › 截图「叫出晾衣绳」可以换成「停在菜单栏任意处」或「不用悬停」，停多久在「高级…」里", "textEn": "The Clothesline only slides down when the pointer rests in the middle of the menu bar, so opening menus, clicking menu bar icons or sweeping across the menu bar no longer brings it out; change Show Clothesline under Settings › Screenshot to Hover anywhere on the menu bar or Don’t use hover, and set the hover time in Advanced" },
+      { "type": "fix", "scope": "程序坞预览", "text": "「点图标收起前台 App」的收起方式选「隐藏」时，点访达的图标也能收起访达，桌面上的图标不受影响", "textEn": "With Click icon to collapse frontmost app set to Hide, clicking the Finder icon now collapses Finder too; desktop icons stay put" },
+      { "type": "fix", "scope": "更新", "text": "检查更新时一个下载站还停在旧版本，不再直接说已是最新：先回的那个站之后再等另一个站一会儿，取版本号大的", "textEn": "Checking for updates no longer reports You’re up to date when one download site still lists an older version: after the first site answers, it waits briefly for the other and uses the newer version" }
+    ]
+  },
+  {
     "version": "0.11.0",
     "date": "2026-12-14",
     "summary": "刘海岛能显示在主显示器上，别的程序也能把提示推上来，日程开始时能像提醒那样出。新插件「菜单栏收纳」能把别的 App 的菜单栏图标收起来。剪贴板能置顶条目、换成屏幕底部一排卡片，还能排成粘贴队列、加了「转换」，启动器能算时区和日期、搜得到设置项，截图历史能搜图里的字；录屏能录成 GIF、在 App 里修剪，录音能选麦克风，鼠标中键、侧键也能设成快捷键。程序坞预览点图标就能收起前台 App；访达右键收短了、每项能选放哪。晾衣绳重做、设置焕新，很多地方加了触控板轻触和更跟手的动效。修了专注模式一直挂在刘海上、刚启动完的 App 抢走输入框键盘等问题。",
