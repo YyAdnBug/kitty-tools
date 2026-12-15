@@ -154,15 +154,33 @@ internal static partial class OverlayScreenProbe
     {
         var (work, scale) = Screen();
         var (width, height) = ((int)(560 * scale), (int)(560 * scale));
-        var png = await PatternPngAsync(1280, 800, (60, 110, 220));
-        var second = await PatternPngAsync(800, 800, (220, 120, 40));
-        await RecordAsync("card", "截完的角落卡", new RectInt32(work.Right - width, work.Bottom - height, width, height), async take =>
+        // 横、方、竖三张（竖的那张窄：顶层窗口有最小宽，窗口会不会比图宽一截）；每张一种颜色，量图那一块和窗口可见的外框差多少
+        // 再来一张很扁的（4:1，卡片 72 高）：窗口会不会被最小高撑高；它把最早那张挤走（每块屏最多三张）
+        (byte R, byte G, byte B) wide = (60, 110, 220), square = (220, 120, 40), tall = (150, 80, 200), flat = (60, 180, 200);
+        var png = await PatternPngAsync(1280, 800, wide);
+        var second = await PatternPngAsync(800, 800, square);
+        var third = await PatternPngAsync(300, 1200, tall);
+        var fourth = await PatternPngAsync(1600, 400, flat);
+        var area = new RectInt32(work.Right - width, work.Bottom - height, width, height);
+        await RecordAsync("card", "截完的角落卡", area, async take =>
         {
             await take.Step("1-出现", () => ScreenshotCard.Show(png, new PixelBounds(200, 200, 1480, 1000)), 1500);
             await take.Step("2-悬停", ScreenshotCard.HoverForProbe, 900);
             await take.Step("3-叠第二张", () => ScreenshotCard.Show(second, new PixelBounds(300, 300, 1100, 1100)), 1500);
+            await take.Step("3b-叠竖的一张", () => ScreenshotCard.Show(third, new PixelBounds(400, 100, 700, 1300)), 1500);
+            await take.Step("3c-叠扁的一张", () => ScreenshotCard.Show(fourth, new PixelBounds(100, 400, 1700, 800)), 1500);
             await take.Step("4-滑走一张", ScreenshotCard.DismissForProbe, 1300);
             await take.Step("5-滑走另一张", ScreenshotCard.DismissForProbe, 1300);
+            await take.Step("6-滑走最后一张", ScreenshotCard.DismissForProbe, 1300);
+        }, (frames, take) =>
+        {
+            // 三张都停稳的那一帧（开始滑走之前）：每张图那一块的范围，原尺寸存一张 card-steady.png 对着窗口列表里的「可见」外框看
+            var leaving = take.Events.First(step => step.Name.StartsWith("4-", StringComparison.Ordinal)).At;
+            var steady = frames.LastOrDefault(frame => frame.Ms < leaving) ?? frames[^1];
+            _ = ScreenStrip.SavePngAsync(Path.Combine(_directory, "card-steady.png"), steady.Pixels, area.Width, area.Height);
+            return $"- 停稳时图那一块（card-steady.png）：横 {InkBox(steady.Pixels, area.Width, area.Height, wide)}；" +
+                   $"方 {InkBox(steady.Pixels, area.Width, area.Height, square)}；竖 {InkBox(steady.Pixels, area.Width, area.Height, tall)}；" +
+                   $"扁 {InkBox(steady.Pixels, area.Width, area.Height, flat)}\n";
         });
         ScreenshotCard.CloseForProbe();
     }
@@ -798,7 +816,11 @@ internal static partial class OverlayScreenProbe
             }
 
             var length = GetClassName(hwnd, name, 64);
-            parts.Add($"{new string(name, 0, length)} {rect.Left - area.X},{rect.Top - area.Y},{rect.Right - area.X},{rect.Bottom - area.Y}");
+            // 可见的外框（DWMWA_EXTENDED_FRAME_BOUNDS，不含看不见的拖拽边）：和图那一块比，看窗口比内容大多少
+            var seen = rect;
+            DwmGetWindowAttribute(hwnd, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, &seen, sizeof(Rect));
+            parts.Add($"{new string(name, 0, length)} {rect.Left - area.X},{rect.Top - area.Y},{rect.Right - area.X},{rect.Bottom - area.Y}" +
+                      $"（可见 {seen.Left - area.X},{seen.Top - area.Y},{seen.Right - area.X},{seen.Bottom - area.Y}）");
         }
 
         return parts.Count == 0 ? "（没有）" : string.Join("；", parts);

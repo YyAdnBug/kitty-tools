@@ -238,6 +238,10 @@ internal sealed partial class ScreenshotCard : Window
         presenter.SetBorderAndTitleBar(true, false);
         AppWindow.SetPresenter(presenter);
         AppWindow.IsShownInSwitchers = false;
+        // 放开系统给顶层窗口的最小宽（约 136 像素），细边框和圆角留着：最窄的卡（竖图，112 宽）100% 下窗口 128，被撑成 136、
+        // 往右多出 8、对不齐上面那几张，图也被拉宽到 120（2026-12-15 --overlay-screen-test 量到；同晾衣绳卡片多一圈框那一类）。
+        // 最矮的卡（很扁的图，72 高）实测没被撑高
+        NoteDeckTiny.Allow(WinRT.Interop.WindowNative.GetWindowHandle(this), frameless: false);
         Title = file is null ? T("{0} 截图", Paths.ProductName) : T("{0} 录制", Paths.ProductName);
 
         // 窗口留着系统的细边框（圆角和阴影靠它），客户区比窗口小一圈：按客户区算卡片，
