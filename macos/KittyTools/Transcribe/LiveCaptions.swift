@@ -124,7 +124,7 @@ final class LiveCaptions {
           language: TranscribeCenter.languageName(locale)),
         for: file, dataDirectory: dataDirectory)
     } catch {
-      Log.storage.error("边录边转的文字稿没存上：\(error.localizedDescription, privacy: .public)")
+      Log.transcribe.error("边录边转的文字稿没存上：\(Log.reason(error))")
     }
   }
 

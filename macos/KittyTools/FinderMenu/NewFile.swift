@@ -183,7 +183,7 @@ nonisolated enum NewFile {
       revealForRename(target)
       return target
     } catch {
-      Log.finder.error("新建文件失败：\((error as NSError).code)")
+      Log.finderMenu.error("新建文件失败：\(Log.reason(error))")
       island?.show("没能新建", detail: "\(writeProblem(error))", tone: .error)
       return nil
     }
@@ -230,7 +230,7 @@ nonisolated enum NewFile {
         }
         try? await Task.sleep(for: .milliseconds(50))
       }
-      Log.finder.info("新建文件：访达里选中的不是新文件，只选中、没进入改名")
+      Log.finderMenu.info("新建文件：访达里选中的不是新文件，只选中、没进入改名")
     }
   }
 

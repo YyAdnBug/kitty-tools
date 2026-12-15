@@ -409,7 +409,6 @@ final class AudioRecorder: NSObject {
       if capture.isListening { live?.span(true) }
       showChrome()
     case .finished(let error):
-      if let error { Log.record.error("录音停了：\(error, privacy: .public)") }
       if stopping == nil {
         stopping =
           !began

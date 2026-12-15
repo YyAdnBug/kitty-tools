@@ -193,8 +193,8 @@ import os
         do {
           try Draft().data?.write(to: draftURL, options: .atomic)
         } catch {
-          Log.storage.error(
-            "快速记一条的草稿文件删不掉也盖不掉：\(error.localizedDescription, privacy: .public)")
+          Log.notes.error(
+            "快速记一条的草稿文件删不掉也盖不掉：\(Log.reason(error))")
         }
       }
     } else if let data = draft.data {
@@ -203,7 +203,7 @@ import os
           at: draftURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: draftURL, options: .atomic)
       } catch {
-        Log.storage.error("快速记一条的草稿没存上：\(error.localizedDescription, privacy: .public)")
+        Log.notes.error("快速记一条的草稿没存上：\(Log.reason(error))")
       }
     }
   }

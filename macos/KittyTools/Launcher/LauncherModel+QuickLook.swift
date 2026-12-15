@@ -161,7 +161,7 @@ extension LauncherModel {
     NSWorkspace.shared.open([folder], withApplicationAt: app, configuration: .init()) {
       _, error in
       // 只记错误码：错误说明里带着路径
-      if let error { Log.finder.error("启动器在终端中打开失败：\((error as NSError).code)") }
+      if let error { Log.launcher.error("启动器在终端中打开失败：\(Log.reason(error))") }
     }
   }
 

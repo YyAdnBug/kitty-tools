@@ -537,7 +537,7 @@ import Synchronization
       try await Self.replace(target, with: release, zip: zip, response: nil)
       state = .installed(release)
     } catch {
-      Log.storage.error("退出时没装上新版本：\(error.localizedDescription, privacy: .public)")
+      Log.update.error("退出时没装上新版本：\(Log.reason(error))")
       state = .available(release)
     }
     progress = nil
@@ -1106,7 +1106,7 @@ import Synchronization
         failure: "更新包的签名校验没通过")
     } catch {
       if (try? FileManager.default.replaceItemAt(installed, withItemAt: backupURL)) == nil {
-        Log.storage.error("更新没核过、也没换回原来的那份")
+        Log.update.error("更新没核过、也没换回原来的那份")
       }
       throw error
     }
@@ -1145,7 +1145,7 @@ import Synchronization
       } catch {
         if Task.isCancelled { throw error }
       }
-      Log.storage.info("更新包没从这个站下成，换另一个站")
+      Log.update.info("更新包没从这个站下成，换另一个站")
     }
     return try await download(urls[urls.count - 1], progress: progress)
   }

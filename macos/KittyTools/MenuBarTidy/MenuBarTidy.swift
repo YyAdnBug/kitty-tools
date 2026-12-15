@@ -524,7 +524,7 @@ import os
         done: { [weak self] succeeded in self?.activated(succeeded, generation: current) })
     else {
       needsRetry = true
-      Log.menuBar.error("menubar-tidy: 开不了白名单")
+      Log.menuBarTidy.error("menubar-tidy: 开不了白名单")
       return
     }
     inFlight[current] = next
@@ -537,7 +537,7 @@ import os
     guard succeeded else {
       MenuBarAllowList.invalidate(next)
       needsRetry = true
-      Log.menuBar.error("menubar-tidy: 白名单没开成")
+      Log.menuBarTidy.error("menubar-tidy: 白名单没开成")
       return
     }
     if let assertion { MenuBarAllowList.invalidate(assertion) }
@@ -557,7 +557,7 @@ import os
       needsRetry = true
       if !switchAccessFailed {
         switchAccessFailed = true
-        Log.menuBar.error("menubar-tidy: 读不了系统开关")
+        Log.menuBarTidy.error("menubar-tidy: 读不了系统开关")
         block = currentBlock()
         applyChevron()
       }
@@ -583,7 +583,7 @@ import os
         return
       case .failed:
         needsRetry = true
-        Log.menuBar.error("menubar-tidy: 系统开关没写成")
+        Log.menuBarTidy.error("menubar-tidy: 系统开关没写成")
         return
       }
       scheduleRecheck(after: .seconds(2))
@@ -1277,7 +1277,7 @@ import os
         collapseWhenIdle(after: 1)
       }
       guard pressed else {
-        Log.menuBar.error("menubar-tidy: 按不到图标")
+        Log.menuBarTidy.error("menubar-tidy: 按不到图标")
         if path != nil { island?.show("按不到「\(item.name)」的图标", tone: .warning, symbol: Self.symbol) }
         return
       }

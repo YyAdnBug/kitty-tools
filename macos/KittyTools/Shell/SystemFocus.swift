@@ -246,7 +246,7 @@ import os
       let quick = ContinuousClock.now - started < .seconds(10)
       quickFailures = quick ? quickFailures + 1 : 0
       if quickFailures >= 3 {
-        Log.island.notice("focus: log stream keeps exiting, giving up")
+        Log.island.info("focus: log stream keeps exiting, giving up")
         isReadable = false
         record(Update(mode: nil), announces: false)
         return
@@ -268,7 +268,7 @@ import os
       let (mode, end) = Self.resolve(found, remembered: current, until: until, now: .now)
       record(Update(mode: mode, until: end), announces: false)
       guard found == .failed else { return }
-      Log.island.notice("focus: log show failed")
+      Log.island.info("focus: log show failed")
     }
   }
 

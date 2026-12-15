@@ -1085,8 +1085,8 @@ extension UserDefaults {
     let actions = failures.map { "\($0.key.rawValue) \($0.value)" }
     let commands = commandFailures.values.map { "command \($0)" }
     let failed = (actions + commands).sorted().joined(separator: ", ")
-    Log.hotkeys.notice(
-      "重新注册：\(self.bindings.count) 个动作、\(self.commandBindings.count) 条命令，按 App 停用 \(self.blockedSomething)，没注册上 [\(failed, privacy: .public)]"
+    Log.hotkeys.info(
+      "重新注册：\(self.bindings.count) 个动作、\(self.commandBindings.count) 条命令，按 App 停用 \(self.blockedSomething)，没注册上 [\(failed)]"
     )
   }
 
@@ -1305,7 +1305,7 @@ extension UserDefaults {
     }
     // 记要挂的（不只是挂上的）：有一个没挂上时，不该每 3 秒复查都当变了重挂一遍
     fallbackKeys = wanted.map(\.hotKey)
-    Log.hotkeys.notice("输密码时加按 ⌃：挂着 \(self.fallbackRefs.count) 个（要挂 \(wanted.count) 个）")
+    Log.hotkeys.info("输密码时加按 ⌃：挂着 \(self.fallbackRefs.count) 个（要挂 \(wanted.count) 个）")
   }
 
   private func removeFallbacks() {
@@ -1332,8 +1332,8 @@ extension UserDefaults {
       block?.fallbacks = shown
       if block != secureBlock {
         secureBlock = block
-        Log.hotkeys.notice(
-          "安全输入挡着只带 ⌥ 的快捷键：\(block.map { ($0.bundleID ?? "认不出") + ($0.likely ? "（多半是）" : "") } ?? "没了", privacy: .public)"
+        Log.hotkeys.info(
+          "安全输入挡着只带 ⌥ 的快捷键：\(block.map { ($0.bundleID ?? "认不出") + ($0.likely ? "（多半是）" : "") } ?? "没了")"
         )
         onSecureInputChange(block)
       }
@@ -1434,7 +1434,7 @@ extension UserDefaults {
 
   /// 注销全部（录制快捷键、截图框选、状态屏期间，免得按到现有组合就触发）；停的那一方结束时 reload（录快捷键）或 resume
   func suspend() {
-    Log.hotkeys.notice("停用全部快捷键（录快捷键、框选或状态屏）")
+    Log.hotkeys.info("停用全部快捷键（录快捷键、框选或状态屏）")
     holds.suspend()
     unregisterAll()
     mouseButtons?.setPaused(true)
@@ -1651,7 +1651,7 @@ extension UserDefaults {
       if status == noErr, let ref {
         sessionRefs.append(ref)
       } else {
-        Log.hotkeys.error("长截图的临时快捷键 \(key.hotKey.display, privacy: .public) 没注册上：\(status)")
+        Log.hotkeys.error("长截图的临时快捷键 \(key.hotKey.display) 没注册上：\(status)")
       }
     }
   }

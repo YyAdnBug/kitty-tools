@@ -482,7 +482,7 @@ import Observation
       document.saved = url
       document.savedModified = await TranscriptFiles.modified(url)
     } catch {
-      Log.storage.error("文字稿没存上：\(error.localizedDescription, privacy: .public)")
+      Log.transcribe.error("文字稿没存上：\(Log.reason(error))")
       island?.show("文字稿没存上", detail: "\(error.localizedDescription)", tone: .warning)
     }
   }

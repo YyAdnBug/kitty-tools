@@ -174,8 +174,8 @@ import Synchronization
         thread = KeywordTap.start(shared: shared) { [weak self] in
           Task { @MainActor in self?.tapFailed(generation: current) }
         }
-        Log.clipboard.notice(
-          "\(next == .running ? "片段展开" : "粘贴队列", privacy: .public)：开始听键盘")
+        Log.snippets.info(
+          "\(next == .running ? "片段展开" : "粘贴队列")：开始听键盘")
       }
     } else {
       stop()
@@ -204,7 +204,7 @@ import Synchronization
     guard let thread else { return }
     KeywordTap.stop(thread, shared: shared)
     self.thread = nil
-    Log.clipboard.notice("片段展开 / 粘贴队列：不再听键盘")
+    Log.snippets.info("片段展开 / 粘贴队列：不再听键盘")
   }
 
   // MARK: 展开
@@ -324,7 +324,7 @@ import Synchronization
   }
 
   private func skip(_ reason: StaticString) {
-    Log.clipboard.notice("片段展开：没展开（\(reason, privacy: .public)）")
+    Log.snippets.info("片段展开：没展开（\(reason)）")
   }
 
   // MARK: 输入法组字

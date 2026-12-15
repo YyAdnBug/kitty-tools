@@ -240,8 +240,9 @@ final class OverlayPanel: NSPanel {
       return
     }
     hasRepaired = true
-    Log.panel.notice(
-      "面板的帧被改了，对回去：顶边 \(Double(top)) 高 \(Double(height))，实际 \(String(describing: self.frame), privacy: .public)"
+    // 日志可记：窗口的帧
+    Log.app.warning(
+      "面板的帧被改了，对回去：顶边 \(Double(top)) 高 \(Double(height))，实际 \(String(describing: self.frame))"
     )
     setContentHeight(height)
   }

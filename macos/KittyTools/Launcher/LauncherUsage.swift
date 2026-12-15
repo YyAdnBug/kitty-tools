@@ -281,7 +281,7 @@ final class LauncherUsage {
 
   /// 写库失败只记日志：内存里的记录仍可用，下次启动以库为准
   private func catchingErrors(_ body: () throws -> Void) {
-    do { try body() } catch { Log.storage.error("启动器使用记录写库失败：\(error)") }
+    do { try body() } catch { Log.launcher.error("启动器使用记录写库失败：\(Log.reason(error))") }
   }
 
   private static func key(_ entry: Entry) -> String { key(entry.query, entry.kind, entry.target) }
@@ -368,7 +368,7 @@ extension LauncherUsage: SyncSource {
         try SyncLedger.save(ledger, kind: .launcher, library: library, in: db)
       }
     } catch {
-      Log.storage.error("启动器收藏同步写库失败：\(error)")
+      Log.launcher.error("启动器收藏同步写库失败：\(Log.reason(error))")
       return .failed
     }
     favorites = ordered

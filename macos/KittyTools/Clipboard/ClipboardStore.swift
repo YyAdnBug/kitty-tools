@@ -735,7 +735,7 @@ import Observation
 
   /// 写库失败只记日志：内存里的列表仍是对的，下次启动以库为准
   private func write(_ body: () throws -> Void) {
-    do { try body() } catch { Log.storage.error("剪贴板写库失败：\(error)") }
+    do { try body() } catch { Log.clipboard.error("剪贴板写库失败：\(Log.reason(error))") }
   }
 
   private static func encode(_ item: ClipItem) -> [Any?] {
@@ -1105,7 +1105,7 @@ extension ClipboardStore: SyncSource {
         try SyncLedger.save(ledger, kind: .clips, library: library, in: db)
       }
     } catch {
-      Log.storage.error("剪贴板同步写库失败：\(error)")
+      Log.clipboard.error("剪贴板同步写库失败：\(Log.reason(error))")
       return .failed
     }
     groups = newGroups

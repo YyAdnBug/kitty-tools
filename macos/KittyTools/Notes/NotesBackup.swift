@@ -133,7 +133,7 @@ nonisolated enum NotesBackup {
       return .made(target)
     } catch {
       discard()
-      return .failed("\(error)")
+      return .failed(Log.reason(error))
     }
   }
 
@@ -309,7 +309,7 @@ nonisolated enum NotesRecovery {
       do {
         try manager.copyItem(at: images, to: folder.appending(path: NotesBackup.imagesName))
       } catch {
-        Log.storage.error("用便签的备份时没能把图片留一份：\(error)")
+        Log.storage.error("用便签的备份时没能把图片留一份：\(Log.reason(error))")
       }
     }
     return folder
@@ -325,7 +325,7 @@ nonisolated enum NotesRecovery {
     do {
       try manager.createDirectory(at: images, withIntermediateDirectories: true)
     } catch {
-      return Log.storage.error("用便签的备份时没能把图片补回来：\(error)")
+      return Log.storage.error("用便签的备份时没能把图片补回来：\(Log.reason(error))")
     }
     var failed = 0
     // 按名字排好再补（目录列出来的顺序是文件系统的，按它走单测就抓不稳「碰到一张就停」）

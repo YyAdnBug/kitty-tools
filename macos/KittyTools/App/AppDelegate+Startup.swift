@@ -144,7 +144,7 @@ extension AppDelegate {
     Task {
       let outcome = await Backup.run(in: dataDirectory)
       switch outcome {
-      case .made(let url): Log.storage.notice("已备份数据库：\(url.lastPathComponent, privacy: .public)")
+      case .made: Log.storage.info("已备份数据库")
       case .damaged: Log.storage.error("数据库有问题，今天没有备份；已有的备份没动")
       case .failed(let reason): Log.storage.error("备份数据库失败：\(reason)")
       case .notDue: break
@@ -163,7 +163,7 @@ extension AppDelegate {
     noteStore.flush()
     let outcome = await NotesBackup.run(in: dataDirectory)
     switch outcome {
-    case .made(let url): Log.storage.notice("已备份便签：\(url.lastPathComponent, privacy: .public)")
+    case .made: Log.storage.info("已备份便签")
     case .damaged: Log.storage.error("便签库有问题，今天没有备份；已有的备份没动")
     case .failed(let reason): Log.storage.error("备份便签失败：\(reason)")
     case .notDue, .empty: break
@@ -276,7 +276,7 @@ extension AppDelegate {
           return wording.choices.indices.contains(index) ? wording.choices[index] : .skip
         })
     } catch {
-      Log.storage.error("便签这次用不了：\(error)")
+      Log.storage.error("便签这次用不了：\(Log.reason(error))")
       guard let notice = NotesRecovery.notice(for: error, directory: directory) else { return nil }
       if case .newer = error {
         island.show("\(notice.title)", detail: "\(notice.text)", tone: .warning)

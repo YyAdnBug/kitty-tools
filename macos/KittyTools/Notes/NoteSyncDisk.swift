@@ -466,8 +466,8 @@ nonisolated enum NoteSyncDisk {
         try coordinatedDelete(shared.appending(path: name))
         result.deletedImages.insert(name)
       } catch {
-        Log.storage.error(
-          "同步文件夹里一张没人引用的便签图片没删成：\(error.localizedDescription, privacy: .public)")
+        Log.sync.error(
+          "同步文件夹里一张没人引用的便签图片没删成：\(Log.reason(error))")
       }
     }
     for (kind, data) in kinds.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {

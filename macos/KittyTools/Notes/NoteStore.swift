@@ -816,7 +816,7 @@ import Observation
     } catch {
       saveProblem = "\(error)"
       failures += 1
-      Log.storage.error("便签没存上（留着重试）：\(error)")
+      Log.notes.error("便签没存上（留着重试）：\(Log.reason(error))")
       retryTask = after(Self.retryDelay(afterFailures: failures))
       return false
     }

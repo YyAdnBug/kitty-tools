@@ -850,7 +850,7 @@ extension AppDelegate {
     if !shared.isEmpty { publicLinks.receive(shared, event: event) }
     guard !finder.isEmpty else { return }
     guard FinderLink.fromOwnExtension(event) else {
-      Log.finder.notice("网址不是自家访达扩展发来的，没理")
+      Log.finderMenu.info("网址不是自家访达扩展发来的，没理")
       return
     }
     guard isRunning else {
