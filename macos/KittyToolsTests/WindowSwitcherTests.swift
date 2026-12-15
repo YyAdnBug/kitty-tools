@@ -1,6 +1,6 @@
 // 窗口切换器（2026-12-14）的纯函数：排序、一开始选哪张、要按着的修饰键、↑↓ 换排、一次列几个 App 的快捷键归属；
 // 2026-12-15 加强第 1 批：排序的几档和按 App 分组、列哪些（筛选）、大小档位、读设置、数字键；
-// 第 2 批：App 图标、标题列表的排法，同一 App 合成一格，样式和出现前等多久的读法
+// 第 2 批：App 图标、标题列表的排法，同一 App 合成一格，样式和出现前等多久的读法；第 3 批：打字搜索
 import AppKit
 import Carbon.HIToolbox
 import Testing
@@ -217,6 +217,41 @@ struct WindowSwitcherTests {
     defaults.set("cards", forKey: Prefs.dockPreviewSwitcherLook)
     options = SwitcherOptions(defaults)
     #expect(options.look == .thumbnails && options.delay == 200)
+  }
+
+  /// 搜索：标题、App 名（中文认拼音全拼和首字母）；空的给原样；合成一格时这一格里任何一扇对上都算
+  @Test func searchMatchesTitlesAppsAndPinyin() {
+    func titled(_ id: CGWindowID, _ title: String, pid: pid_t, app: String)
+      -> WindowSwitcherModel.Entry
+    {
+      .init(
+        window: DockWindow(
+          id: id, title: title, state: .shown, size: CGSize(width: 800, height: 600)),
+        pid: pid, appName: app)
+    }
+    let entries = [
+      titled(1, "起始页", pid: 10, app: "Safari"), titled(2, "下载", pid: 20, app: "访达"),
+      titled(3, "周报.docx", pid: 30, app: "Microsoft Word"), titled(4, "文稿", pid: 20, app: "访达"),
+    ]
+    #expect(WindowSwitcher.searched(entries, query: "").map(\.id) == [1, 2, 3, 4])
+    #expect(WindowSwitcher.searched(entries, query: "  ").map(\.id) == [1, 2, 3, 4])
+    #expect(WindowSwitcher.searched(entries, query: "safari").map(\.id) == [1])
+    #expect(WindowSwitcher.searched(entries, query: "qsy").map(\.id) == [1])
+    #expect(WindowSwitcher.searched(entries, query: "fangda").map(\.id) == [2, 4])
+    #expect(WindowSwitcher.searched(entries, query: "word").map(\.id) == [3])
+    #expect(WindowSwitcher.searched(entries, query: "zhoubao").map(\.id) == [3])
+    #expect(WindowSwitcher.searched(entries, query: "xyzzy").isEmpty)
+    // 合成一格：访达那一格摆的是「下载」，搜「文稿」对上格里的「文稿」那扇、给出它（这一格改摆它，↩ 切到它）；
+    // 搜「访达」两扇一样好，留现在摆的「下载」
+    let merged = WindowSwitcher.merged(entries)
+    #expect(
+      WindowSwitcher.searched(merged.cells, query: "文稿", members: merged.members).map(\.id) == [4])
+    #expect(
+      WindowSwitcher.searched(merged.cells, query: "访达", members: merged.members).map(\.id) == [2])
+    // 先算好的搜索词和当场算的一样
+    let terms = Dictionary(
+      uniqueKeysWithValues: entries.map { ($0.id, WindowSwitcher.searchTerms(for: $0)) })
+    #expect(WindowSwitcher.searched(entries, query: "qsy", terms: terms).map(\.id) == [1])
   }
 
   /// 数字键：上面一排和小键盘的 1–9；0 不算

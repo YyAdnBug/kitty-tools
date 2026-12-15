@@ -765,6 +765,7 @@ struct ShortcutsSheet: View {
           Entry("H", text: "隐藏选中窗口的 App，再按一下显示回来"),
           Entry("F", text: "切过去并进入或退出全屏"),
           Entry("1–9", text: "直接切到第几张"),
+          Entry("/", text: "打字搜索窗口和 App（中文可以打拼音），↩ 切过去，Esc 清掉搜索"),
           Entry("`", "↓", text: "App 图标样式里同一个 App 合成一格时：在它的窗口里挑"),
           Entry(text: "滚轮上下翻排；悬停卡片时角上能关闭、最小化、进出全屏"),
           Entry("Esc", text: "不切了，收起"),

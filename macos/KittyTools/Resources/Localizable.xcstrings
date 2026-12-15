@@ -6973,6 +6973,23 @@
         }
       }
     },
+    "search.dockPreview.switcherPreview" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview,Full Size,In Place"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "预览,全尺寸,原来的位置"
+          }
+        }
+      }
+    },
     "search.dockPreview.switcherRelease" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -34224,6 +34241,16 @@
         }
       }
     },
+    "打字搜索窗口和 App（中文可以打拼音），↩ 切过去，Esc 清掉搜索" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type to search windows and apps (Chinese names match pinyin), ↩ switches, Esc clears the search"
+          }
+        }
+      }
+    },
     "打完它就会展开，「%@」的关键词打不出来了" : {
       "localizations" : {
         "en" : {
@@ -36454,12 +36481,12 @@
         }
       }
     },
-    "按住修饰键连按 Tab 挑一扇窗口，松开就切过去。W 关掉、M 最小化、Q 退出 App、H 隐藏 App、F 全屏、1–9 直接切到第几张，Esc 不切。" : {
+    "按住修饰键连按 Tab 挑一扇窗口，松开就切过去。W 关掉、M 最小化、Q 退出 App、H 隐藏 App、F 全屏、1–9 直接切到第几张、/ 搜索，Esc 不切。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hold the modifier and press Tab to pick a window, then release to switch. W closes, M minimizes, Q quits the app, H hides the app, F toggles full screen, 1–9 jumps to that window, Esc cancels."
+            "value" : "Hold the modifier and press Tab to pick a window, then release to switch. W closes, M minimizes, Q quits the app, H hides the app, F toggles full screen, 1–9 jumps to that window, / searches, Esc cancels."
           }
         }
       }
@@ -38138,6 +38165,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Search snippets, Tab to filter"
+          }
+        }
+      }
+    },
+    "搜索窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Windows"
+          }
+        }
+      }
+    },
+    "搜索窗口和 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search windows and apps"
           }
         }
       }
@@ -45893,6 +45940,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No Matching Shortcuts"
+          }
+        }
+      }
+    },
+    "没有对上的窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matching windows"
           }
         }
       }
@@ -59575,6 +59632,16 @@
         }
       }
     },
+    "选中的那扇在原来的位置盖一层图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows the selected window’s image in its own position"
+          }
+        }
+      }
+    },
     "选中链接时联网读取" : {
       "localizations" : {
         "en" : {
@@ -61623,6 +61690,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "In Project Folders"
+          }
+        }
+      }
+    },
+    "预览所选窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview Selected Window"
           }
         }
       }

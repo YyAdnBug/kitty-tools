@@ -1,7 +1,7 @@
 // 设置 › 程序坞预览 › 切换窗口 ›「外观与窗口」（2026-12-15 拍板页 https://claude.ai/artifact/CH6mvPSgZDrQa9mTbeXpFz 全部按推荐，
 // 对着 AltTab 的外观 / 控制 / 例外三页；子页的写法同 便签 ›「屏幕边缘」，SubpageForm）。三组：
 // 「外观」——样式（缩略图 / App 图标 / 标题列表，第 2 批）、App 图标时「同一个 App 合成一格」、大小（自动 / 小 / 中 / 大）、
-//   显示在（鼠标所在 / 前台窗口所在 / 主屏幕）、松开修饰键后（切过去 / 保持开着）、排序；
+//   显示在（鼠标所在 / 前台窗口所在 / 主屏幕）、预览所选窗口（第 3 批；三种样式都行，要屏幕录制授权，没有时不盖）、松开修饰键后（切过去 / 保持开着）、排序；
 // 「列哪些窗口」——别的桌面上的、别的屏幕上的、最小化和隐藏的（列出来 / 排在最后 / 不列）、没有窗口的 App；
 // 「不列这些 App」——名单（写法同 快捷键 ›「在这些 App 里停用」：AppListRow、「＋ −」、⌫ 删除，从偏好现读再改、写回）；
 // 「更多」（第 2 批，拍板 A6「更多自定义」，不占主设置页）——缩略图下面写窗口标题（只在缩略图样式列）、角标、出现前等多久。
@@ -17,6 +17,7 @@ struct WindowSwitcherPage: View {
   @AppStorage(Prefs.dockPreviewSwitcherTitles) private var showsTitles = true
   @AppStorage(Prefs.dockPreviewSwitcherBadges) private var showsBadges = true
   @AppStorage(Prefs.dockPreviewSwitcherDelay) private var delay = 0
+  @AppStorage(Prefs.dockPreviewSwitcherPreview) private var preview = false
   @AppStorage(Prefs.dockPreviewSwitcherSize) private var size = SwitcherOptions.Size.auto
   @AppStorage(Prefs.dockPreviewSwitcherScreen) private var screen = SwitcherOptions.Screen.mouse
   @AppStorage(Prefs.dockPreviewSwitcherRelease) private var release = SwitcherOptions.Release.focus
@@ -58,6 +59,11 @@ struct WindowSwitcherPage: View {
           Text("主屏幕").tag(SwitcherOptions.Screen.main)
         }
         .settingsAnchor(.dockPreviewSwitcherScreen)
+        Toggle(isOn: $preview) {
+          Text("预览所选窗口")
+          Text("选中的那扇在原来的位置盖一层图")
+        }
+        .settingsAnchor(.dockPreviewSwitcherPreview)
         Picker(selection: $release) {
           Text("切过去").tag(SwitcherOptions.Release.focus)
           Text("保持开着").tag(SwitcherOptions.Release.stay)

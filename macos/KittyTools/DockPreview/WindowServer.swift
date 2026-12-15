@@ -57,13 +57,15 @@ nonisolated enum WindowServer {
     current > 0 ? .current : all > 0 ? .other : .nowhere
   }
 
-  /// 整扇窗口的图，一点一像素（不带阴影）；截不到或接口不在时 nil。同步调用，要在主线程外调（WindowShots）
-  static func capture(_ id: CGWindowID) -> CGImage? {
+  /// 整扇窗口的图，一点一像素（不带阴影；fullResolution：按屏幕的真实像素，Retina 上是两倍——窗口切换器「预览所选窗口」盖在
+  /// 原处那张用，1x 拉满整扇窗口时字是糊的）；截不到或接口不在时 nil。同步调用，要在主线程外调（WindowShots）
+  static func capture(_ id: CGWindowID, fullResolution: Bool = false) -> CGImage? {
     guard let connection = symbols.connection, let capture = symbols.capture else { return nil }
     var number = id
     // 选项：1<<11 不按全局裁切形状、1<<19 完整尺寸（开着台前调度时不被缩小变形；屏幕外的部分照样截不到）、
     // 1<<9 名义分辨率（1x：缩略图够用，像素只有 2x 的四分之一）
-    let images = capture(connection, &number, 1, (1 << 11) | (1 << 19) | (1 << 9))?
+    let options: UInt32 = (1 << 11) | (1 << 19) | (fullResolution ? 0 : 1 << 9)
+    let images = capture(connection, &number, 1, options)?
       .takeRetainedValue()
     return (images as? [CGImage])?.first
   }

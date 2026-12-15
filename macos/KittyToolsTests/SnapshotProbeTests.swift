@@ -8115,6 +8115,21 @@ struct SnapshotProbeTests {
         WindowSwitcherView(model: model), size: model.plan.panel, dark: dark,
         to: "\(out)/dock-preview-switcher-titles\(dark ? "-dark" : "").png")
     }
+    // 第 3 批：搜着（顶上那一行换成搜索框，只剩对上的），和一个都没对上
+    for (query, suffix) in [("下载", "-search"), ("xyzzy", "-search-empty")] {
+      let model = try switcher(mixed, imaged: [11, 31, 13, 32])
+      model.query = query
+      model.entries = WindowSwitcher.searched(model.entries, query: query)
+      model.selected = 0
+      var plan = WindowSwitcher.plan(
+        model.entries.map(\.window.size), size: .auto, along: along, across: across, compact: false)
+      plan.panel.width = max(plan.panel.width, WindowSwitcher.searchWidth)
+      if model.entries.isEmpty { plan.panel.height += WindowSwitcher.emptyHeight }
+      model.plan = plan
+      try snapshot(
+        WindowSwitcherView(model: model), size: plan.panel, dark: false,
+        to: "\(out)/dock-preview-switcher\(suffix).png")
+    }
     let plain = try switcher(mixed, imaged: [11, 31, 13, 32])
     plain.showsTitles = false
     plain.showsBadges = false

@@ -15,6 +15,8 @@
 // 都在 SwitcherOptions（每次打开读一次）；面板里多 Q 退出 App、H 隐藏 App、F 进出全屏、1–9 直接切到第几张。
 // 第 2 批：三种样式（缩略图 / App 图标 / 标题列表，后两种不截图）、App 图标样式里同一 App 合成一格（` 或 ↓ 在它的窗口里挑）、
 // 更多自定义（卡片下面写不写标题、角标、出现前等多久）、悬停时的进出全屏钮、滚轮翻排。
+// 第 3 批：预览所选窗口（WindowPreviewOverlay，默认关）、按 / 打字搜索（标题、App 名，中文认拼音和首字母；搜着时松开修饰键不切）、
+// 缩略图样式下选中那张每 0.5 秒重截一次（只这一张，省电）。
 // ponytail: 每次打开在主线程把所有 App 的窗口列一遍（量的数在 PLAN §10）；读辅助功能卡住的 App（一次超过 slowRead）
 // slowFor 之内不列。要更快就像 AltTab 那样常驻听各 App 的窗口变化、打开时直接拿。
 
@@ -71,6 +73,18 @@ import SwiftUI
   private var inner: [pid_t: Int] = [:]
   /// 滚轮攒着的量（触控板一下下很小，攒够一格才翻）
   private var scrolled: CGFloat = 0
+  /// 预览所选窗口的那层盖图
+  private lazy var preview = WindowPreviewOverlay(shots: shots)
+  /// 选中那张的实时刷新
+  private var refreshing: Task<Void, Never>?
+  /// 搜索开始时的那一份（清掉搜索时回到它）、每扇的搜索词（开始时算好：拼音转写一条要几毫秒，不每打一个字都算）
+  private var searchBase: [WindowSwitcherModel.Entry] = []
+  private var searchTerms: [CGWindowID: SearchTerms] = [:]
+  /// 选中那张多久重截一次
+  static let refreshEvery: Duration = .milliseconds(500)
+  /// 搜着时面板至少多宽（搜索框）、一个都没对上时那一行多高
+  static let searchWidth: CGFloat = 360
+  static let emptyHeight: CGFloat = 28
   /// App 最近被激活的先后（最近的在前）：不在屏上的窗口（别的桌面、最小化、隐藏的）按它排
   private var recent: [pid_t] = []
   /// 读辅助功能慢的 App → 到这一刻之前不列
@@ -96,6 +110,8 @@ import SwiftUI
     model.onClose = { [unowned self] in close($0) }
     model.onMinimize = { [unowned self] in minimize($0) }
     model.onFullScreen = { [unowned self] in toggleFullScreen($0) }
+    model.onQuery = { [unowned self] in search($0) }
+    model.onSearchCommand = { [unowned self] in searchCommand($0) }
     model.onGrant = { [unowned self] in
       Permissions.grant(.screenRecording)
       panel?.dismiss()
@@ -131,6 +147,7 @@ import SwiftUI
   func reclaim() {
     shots.clear()
     guard !isOpen else { return }
+    preview.reclaim()
     model.images = [:]
     model.icons = [:]
     panel = nil
@@ -334,6 +351,8 @@ import SwiftUI
     panel.present()
     // 面板自己按鼠标所在屏摆；选了别的屏就挪过去（move 定的位置面板不会当成被别人改了再对回去）。还没上屏、同一帧里挪，不闪
     if let screen { panel.move(to: Self.centered(panel.frame.size, on: screen), animated: false) }
+    selectionChanged()
+    if model.showsThumbnails { startRefreshing() }
     // 面板当上 key 之前松开的修饰键，那一下变化发给了原来的 App、这里收不到：当上之后再看一眼
     if !holding.isEmpty, !Self.isHolding(holding, NSEvent.modifierFlags) { commit() }
   }
@@ -368,6 +387,12 @@ import SwiftUI
     shownMouse = nil
     members = [:]
     inner = [:]
+    refreshing?.cancel()
+    refreshing = nil
+    preview.hide()
+    model.query = nil
+    searchBase = []
+    searchTerms = [:]
     onHide()
   }
 
@@ -411,6 +436,119 @@ import SwiftUI
     guard model.plan.thumbs.indices.contains(index), index != model.selected else { return }
     model.motion = motion ?? (Style.isKeyRepeat ? .instant : .snap)
     model.selected = index
+    selectionChanged()
+  }
+
+  /// 选中换了（挑、合成一格里换一扇、拿掉一张、搜索）：「预览所选窗口」跟上
+  private func selectionChanged() {
+    guard options.preview, let panel, panel.isVisible else { return }
+    if let entry = model.selectedEntry {
+      preview.show(entry.window, below: panel)
+    } else {
+      preview.hide()
+    }
+  }
+
+  /// 选中那扇自己变了（最小化、隐藏）：编号没变，盖层不会自己重来——先收掉再按现在的样子盖（多半截不到、就不盖了）
+  private func refreshPreview() {
+    guard options.preview else { return }
+    preview.hide()
+    selectionChanged()
+  }
+
+  /// 选中那张每 refreshEvery 重截一次（缩略图样式；只这一张：一扇约 15 ms，全刷占 CPU）
+  private func startRefreshing() {
+    refreshing?.cancel()
+    refreshing = Task { [weak self] in
+      while !Task.isCancelled {
+        try? await Task.sleep(for: Self.refreshEvery)
+        guard let self, !Task.isCancelled else { return }
+        guard self.panel?.isVisible == true, let entry = self.model.selectedEntry,
+          entry.window.state != .windowless,
+          self.model.plan.thumbs.indices.contains(self.model.selected),
+          let screen = self.panel?.screen ?? self.screen
+        else { continue }
+        let thumb = self.model.plan.thumbs[self.model.selected]
+        let scale = screen.backingScaleFactor
+        let image = await self.shots.shoot(
+          entry.window, maxPixels: CGSize(width: thumb.width * scale, height: thumb.height * scale),
+          refresh: true)
+        guard !Task.isCancelled, let image,
+          self.model.entries.contains(where: { $0.id == entry.id })
+        else { continue }
+        self.model.images[entry.id] = image
+      }
+    }
+  }
+
+  // MARK: 打字搜索
+
+  /// 「/」：开始搜。搜着时松开修饰键不再切过去（要接着打字），↩ 或点一张才切，Esc 清掉搜索回到全部
+  private func startSearch() {
+    guard model.query == nil else { return }
+    searchBase = model.entries
+    let all = searchBase.flatMap { members[$0.pid] ?? [$0] }
+    searchTerms = Dictionary(
+      all.map { ($0.id, Self.searchTerms(for: $0)) }, uniquingKeysWith: { first, _ in first })
+    holding = []
+    model.query = ""
+    relayout()
+  }
+
+  private func search(_ query: String) {
+    guard model.query != nil else { return }
+    model.query = query
+    model.entries = Self.searched(searchBase, query: query, members: members, terms: searchTerms)
+    // 合成一格时对上的可能是格里另一扇：这一格就摆它（↩ 切到的是对上的那扇）
+    for entry in model.entries {
+      if let at = members[entry.pid]?.firstIndex(where: { $0.id == entry.id }) {
+        inner[entry.pid] = at
+      }
+    }
+    model.selected = 0
+    model.generation += 1
+    relayout()
+    selectionChanged()
+  }
+
+  private func endSearch() {
+    guard model.query != nil else { return }
+    let current = model.selectedEntry
+    model.query = nil
+    // 合成的格子摆搜的时候换到的那扇
+    model.entries = searchBase.map { entry in
+      guard let list = members[entry.pid], let at = inner[entry.pid], list.indices.contains(at)
+      else { return entry }
+      return list[at]
+    }
+    searchBase = []
+    searchTerms = [:]
+    model.selected = model.entries.firstIndex { $0.id == current?.id } ?? 0
+    model.generation += 1
+    relayout()
+    selectionChanged()
+  }
+
+  /// 搜索框里的命令键：↩ 切过去、Esc 清掉搜索、Tab / ↑↓ 挑（←→ 留给框里挪插入点）
+  private func searchCommand(_ selector: Selector) -> Bool {
+    switch selector {
+    case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertLineBreak(_:)),
+      #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
+      commit()
+    case #selector(NSResponder.cancelOperation(_:)): endSearch()
+    case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.moveDown(_:)): step(1)
+    case #selector(NSResponder.insertBacktab(_:)), #selector(NSResponder.moveUp(_:)): step(-1)
+    default: return false
+    }
+    return true
+  }
+
+  /// 换一张（合成一格里换一扇、最小化、隐藏）：搜着时开始那一份里的也换，清掉搜索时不回到旧样子
+  private func replace(_ old: CGWindowID, with entry: WindowSwitcherModel.Entry) {
+    if let index = model.entries.firstIndex(where: { $0.id == old }) {
+      model.entries[index] = entry
+    }
+    if let index = searchBase.firstIndex(where: { $0.id == old }) { searchBase[index] = entry }
   }
 
   /// 往后 / 往前挑一张（到头绕回来）
@@ -427,6 +565,8 @@ import SwiftUI
 
   /// 切到选中的那扇
   private func commit() {
+    // 搜着、一个都没对上：响一声、面板留着（不然什么都没切就收了）
+    if model.query != nil, model.selectedEntry == nil { return NSSound.beep() }
     lastCommit = ProcessInfo.processInfo.systemUptime
     let entry = model.selectedEntry
     shut()
@@ -461,8 +601,9 @@ import SwiftUI
       members[entry.pid] = list
       let at = min(inner[entry.pid] ?? 0, list.count - 1)
       inner[entry.pid] = at
-      model.entries[index] = list[at]
+      replace(entry.id, with: list[at])
       model.counts[entry.pid] = list.count > 1 ? list.count : nil
+      selectionChanged()
     } else {
       members[entry.pid] = nil
       remove([index])
@@ -506,13 +647,16 @@ import SwiftUI
           id: window.id, title: window.title, state: state, size: window.size, frame: window.frame),
         pid: pid, appName: entry.appName)
     }
-    let mine = model.entries.indices.filter { model.entries[$0].pid == pid }
-    for index in mine { model.entries[index] = flipped(model.entries[index]) }
+    for entry in (model.entries + searchBase) where entry.pid == pid {
+      replace(entry.id, with: flipped(entry))
+    }
     members[pid] = members[pid]?.map(flipped)
+    let mine = model.entries.indices.filter { model.entries[$0].pid == pid }
     if hiding, options.tucked == .hide {
       members[pid] = nil
       remove(IndexSet(mine.filter { model.entries[$0].window.state == .hidden }))
     }
+    refreshPreview()
     // 隐藏前台 App 时系统把前台交给下一个 App，键盘可能跟着走：拿回来
     if isOpen { panel?.makeKey() }
   }
@@ -535,7 +679,8 @@ import SwiftUI
     }
     let at = (((inner[entry.pid] ?? 0) + delta) % list.count + list.count) % list.count
     inner[entry.pid] = at
-    model.entries[model.selected] = list[at]
+    replace(entry.id, with: list[at])
+    selectionChanged()
     return true
   }
 
@@ -571,8 +716,9 @@ import SwiftUI
         id: window.id, title: window.title, state: .minimized, size: window.size,
         frame: window.frame),
       pid: entry.pid, appName: entry.appName)
-    model.entries[index] = changed
+    replace(entry.id, with: changed)
     members[entry.pid] = members[entry.pid]?.map { $0.id == changed.id ? changed : $0 }
+    refreshPreview()
     if isOpen { panel?.makeKey() }
   }
 
@@ -581,16 +727,33 @@ import SwiftUI
     guard !indices.isEmpty else { return }
     // 拿掉的在选中的前面：选中跟着往前挪，还是原来那扇（选中的被拿掉了就落到它后面那张）
     let before = indices.count { $0 < model.selected }
+    let gone = Set(indices.map { model.entries[$0].id })
     model.entries.remove(atOffsets: indices)
+    searchBase.removeAll { gone.contains($0.id) }
     model.selected -= before
-    guard !model.entries.isEmpty, let panel, let screen = panel.screen ?? self.screen else {
+    // 拿光了收起（搜着时还有开始那一份就不收：清掉搜索回到它）
+    guard !model.entries.isEmpty || (model.query != nil && !searchBase.isEmpty) else {
       shut()
       return
     }
-    let plan = layout(model.entries, on: screen)
+    relayout()
+    selectionChanged()
+  }
+
+  /// 换了一批（拿掉几张、搜索）：重排，面板对着原来的中心缩放（settle 滑过去，同程序坞预览关掉一扇）。
+  /// 搜着时面板至少 searchWidth 宽，标题列表多出搜索框那一行，一个都没对上时多一行说明
+  private func relayout() {
+    guard let panel, let screen = panel.screen ?? self.screen else { return }
+    var plan = layout(model.entries, on: screen)
+    if model.query != nil {
+      plan.panel.width = max(plan.panel.width, Self.searchWidth)
+      if options.look == .titles { plan.panel.height += DockPreviewLayout.headerHeight }
+    }
+    if model.entries.isEmpty { plan.panel.height += Self.emptyHeight }
     model.plan = plan
     model.selected = min(model.selected, max(plan.thumbs.count - 1, 0))
-    // 面板对着原来的中心缩（settle 滑过去，同程序坞预览关掉一扇）
+    // 卡片可能变大了（搜索筛掉一些、关掉几扇）：按新的框再截（框没变大的 fresh 直接给，不白截）
+    if model.showsThumbnails { capture(screen: screen) }
     let center = NSPoint(x: panel.frame.midX, y: panel.frame.midY)
     panel.move(
       to: NSRect(
@@ -640,6 +803,8 @@ import SwiftUI
   /// 面板开着时的键：吃掉了返回 true
   private func handle(_ event: NSEvent) -> Bool {
     if event.type == .flagsChanged { return modifiersChanged(event.modifierFlags) }
+    // 搜着：键都交给搜索框（↩ Esc Tab ↑↓ 由它的 onCommand 回来，输入法组字时归输入法）
+    if model.query != nil { return false }
     let back = isBackward(event.modifierFlags)
     let code = Int(event.keyCode)
     let opens = code == opener.map { Int($0.keyCode) }
@@ -692,6 +857,7 @@ import SwiftUI
       case ([], kVK_ANSI_Q): quit(model.selected)
       case ([], kVK_ANSI_H): toggleHidden(model.selected)
       case ([], kVK_ANSI_F): toggleFullScreen(model.selected)
+      case ([], kVK_ANSI_Slash): startSearch()
       case ([.command], kVK_ANSI_W): cancel()
       default: break
       }
@@ -790,6 +956,48 @@ import SwiftUI
   static func serverRect(_ frame: NSRect, primaryHeight: CGFloat? = nil) -> CGRect {
     let height = primaryHeight ?? NSScreen.screens.first?.frame.height ?? 0
     return CGRect(x: frame.minX, y: height - frame.maxY, width: frame.width, height: frame.height)
+  }
+
+  /// 搜索：标题和 App 名（中文认拼音全拼和首字母，同启动器）对上的，按对上的好坏排、一样好的保持原来的先后；空的给原样。
+  /// 合成一格时这一格里任何一扇的标题对上都算
+  /// 一扇的搜索词：窗口标题和 App 名（中文另有拼音全拼和首字母，同启动器）
+  struct SearchTerms {
+    var names: [String] = []
+    var initials: [String] = []
+  }
+
+  static func searchTerms(for entry: WindowSwitcherModel.Entry) -> SearchTerms {
+    var terms = SearchTerms()
+    for text in [entry.window.title, entry.appName] where !text.isEmpty {
+      let found = LauncherItem.searchTerms(text, chinese: nil, english: text)
+      terms.names += found.names
+      terms.initials += found.initials
+    }
+    return terms
+  }
+
+  /// 搜索：对上的按好坏排、一样好的保持原来的先后；空的给原样。合成一格时格里每一扇都比，给出的是这一格里对得最好的那扇
+  /// （调用方让这一格摆它）。terms 是先算好的（没有的当场算）
+  static func searched(
+    _ entries: [WindowSwitcherModel.Entry], query: String,
+    members: [pid_t: [WindowSwitcherModel.Entry]] = [:],
+    terms: [CGWindowID: SearchTerms] = [:]
+  ) -> [WindowSwitcherModel.Entry] {
+    guard !LauncherMatch.tokens(query).isEmpty else { return entries }
+    func score(_ entry: WindowSwitcherModel.Entry) -> Double {
+      let terms = terms[entry.id] ?? searchTerms(for: entry)
+      return LauncherMatch.score(query, names: terms.names, initials: terms.initials)
+    }
+    let scored = entries.enumerated().compactMap {
+      offset, entry -> (score: Double, offset: Int, entry: WindowSwitcherModel.Entry)? in
+      // 一样好时留这一格现在摆的那扇（排在最前，max 遇到相等的留前面的）
+      let candidates =
+        members[entry.pid].map { [entry] + $0.filter { $0.id != entry.id } } ?? [entry]
+      let best = candidates.map { ($0, score($0)) }.max { $0.1 < $1.1 }
+      guard let best, best.1 > 0 else { return nil }
+      return (best.1, offset, best.0)
+    }
+    return scored.sorted { ($0.score, -$0.offset) > ($1.score, -$1.offset) }.map(\.entry)
   }
 
   /// 「没有窗口的 App」那一格的编号：窗口编号从小往上数，这里从最大往下按进程号编，撞不上

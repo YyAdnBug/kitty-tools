@@ -51,16 +51,21 @@ import ScreenCaptureKit
     return shot.image
   }
 
-  /// 截一扇，缩到 maxPixels 以内；截到的放进缓存。刚截过的直接给（fresh）。截不到返回 nil（调用方用 cached 或图标）
-  func shoot(_ window: DockWindow, maxPixels: CGSize) async -> CGImage? {
+  /// 截一扇，缩到 maxPixels 以内；截到的放进缓存。刚截过的直接给（fresh）。截不到返回 nil（调用方用 cached 或图标）。
+  /// 窗口切换器（2026-12-15 第 3 批）：refresh 不看 fresh、当场重截（选中那张每 0.5 秒刷新一次）；remembers = false 不进缓存
+  /// （「预览所选窗口」那张是全尺寸的，一张约 20 MB，切换器自己只留当前这一张）
+  func shoot(
+    _ window: DockWindow, maxPixels: CGSize, refresh: Bool = false, remembers: Bool = true,
+    fullResolution: Bool = false
+  ) async -> CGImage? {
     guard Permissions.isScreenRecordingAllowed else { return nil }
-    if let image = fresh(window, maxPixels: maxPixels) { return image }
+    if !refresh, remembers, let image = fresh(window, maxPixels: maxPixels) { return image }
     WindowServer.prepare()  // 第一次取符号要在主线程，别落到下面的截图线程上
-    var image = await Self.capture(window.id, maxPixels: maxPixels)
+    var image = await Self.capture(window.id, maxPixels: maxPixels, fullResolution: fullResolution)
     if image == nil, window.state == .shown, !WindowServer.canCapture {
       image = await Self.captureWithScreenCaptureKit(window.id, maxPixels: maxPixels)
     }
-    if let image { remember(image, for: window, box: maxPixels) }
+    if remembers, let image { remember(image, for: window, box: maxPixels) }
     return image
   }
 
@@ -81,8 +86,12 @@ import ScreenCaptureKit
 
   // MARK: 截
 
-  @concurrent private static func capture(_ id: CGWindowID, maxPixels: CGSize) async -> CGImage? {
-    guard let full = WindowServer.capture(id), !isBlank(full) else { return nil }
+  @concurrent private static func capture(
+    _ id: CGWindowID, maxPixels: CGSize, fullResolution: Bool = false
+  ) async -> CGImage? {
+    guard let full = WindowServer.capture(id, fullResolution: fullResolution), !isBlank(full) else {
+      return nil
+    }
     return scaled(full, toFit: maxPixels)
   }
 

@@ -165,7 +165,7 @@ struct DockPreviewTab: View {
         NewTitle("切换窗口", page: .dockPreview, fresh: navigation?.fresh ?? [])
       } footer: {
         SectionFootnote(
-          "按住修饰键连按 Tab 挑一扇窗口，松开就切过去。W 关掉、M 最小化、Q 退出 App、H 隐藏 App、F 全屏、1–9 直接切到第几张，Esc 不切。")
+          "按住修饰键连按 Tab 挑一扇窗口，松开就切过去。W 关掉、M 最小化、Q 退出 App、H 隐藏 App、F 全屏、1–9 直接切到第几张、/ 搜索，Esc 不切。")
       }
       .gated(by: .dockPreview)
       .settingsAnchor(.dockPreviewSwitcher)

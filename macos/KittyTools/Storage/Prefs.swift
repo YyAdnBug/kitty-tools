@@ -544,6 +544,8 @@ enum Prefs {
   nonisolated static let dockPreviewSwitcherTitles = "dockPreviewSwitcherTitles"
   nonisolated static let dockPreviewSwitcherBadges = "dockPreviewSwitcherBadges"
   nonisolated static let dockPreviewSwitcherDelay = "dockPreviewSwitcherDelay"
+  /// 第 3 批：预览所选窗口（默认关）
+  nonisolated static let dockPreviewSwitcherPreview = "dockPreviewSwitcherPreview"
   nonisolated static let dockPreviewSwitcherRelease = "dockPreviewSwitcherRelease"
   nonisolated static let dockPreviewSwitcherScreen = "dockPreviewSwitcherScreen"
   nonisolated static let dockPreviewSwitcherTucked = "dockPreviewSwitcherTucked"
@@ -932,6 +934,7 @@ enum Prefs {
       dockPreviewSwitcherTitles: true,
       dockPreviewSwitcherBadges: true,
       dockPreviewSwitcherDelay: 0,
+      dockPreviewSwitcherPreview: false,
       dockPreviewSwitcherRelease: SwitcherOptions.Release.focus.rawValue,
       dockPreviewSwitcherScreen: SwitcherOptions.Screen.mouse.rawValue,
       dockPreviewSwitcherTucked: SwitcherOptions.Tucked.last.rawValue,

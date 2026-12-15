@@ -196,6 +196,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case dockPreviewSwitcherTitles = "dockPreview.switcherTitles"
   case dockPreviewSwitcherBadges = "dockPreview.switcherBadges"
   case dockPreviewSwitcherDelay = "dockPreview.switcherDelay"
+  case dockPreviewSwitcherPreview = "dockPreview.switcherPreview"
   case dockPreviewSwitcherSize = "dockPreview.switcherSize"
   case dockPreviewSwitcherScreen = "dockPreview.switcherScreen"
   case dockPreviewSwitcherRelease = "dockPreview.switcherRelease"
@@ -1208,6 +1209,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .dockPreview, "出现前等多久",
         LocalizedStringResource("search.dockPreview.switcherDelay", defaultValue: "延迟,等待,闪"),
         keys: [Prefs.dockPreviewSwitcherDelay], place: .subpage(.dockPreviewSwitcher))
+    case .dockPreviewSwitcherPreview:
+      Self.row(
+        .dockPreview, "预览所选窗口",
+        LocalizedStringResource("search.dockPreview.switcherPreview", defaultValue: "预览,全尺寸,原来的位置"),
+        keys: [Prefs.dockPreviewSwitcherPreview], place: .subpage(.dockPreviewSwitcher))
     case .dockPreviewSwitcherSize:
       Self.row(
         .dockPreview, "大小",

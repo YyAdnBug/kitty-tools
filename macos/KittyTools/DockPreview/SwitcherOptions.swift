@@ -89,6 +89,8 @@ nonisolated struct SwitcherOptions: Equatable, Sendable {
   var showsBadges = true
   /// 出现前等多久（毫秒，delayChoices 里的一档；默认 0）
   var delay = 0
+  /// 预览所选窗口（第 3 批，默认关）：选中的那扇在原来的位置盖一层全尺寸的图
+  var preview = false
   var release = Release.focus
   var screen = Screen.mouse
   /// 列不列别的桌面上的
@@ -117,6 +119,7 @@ nonisolated struct SwitcherOptions: Equatable, Sendable {
     showsBadges = defaults.object(forKey: Prefs.dockPreviewSwitcherBadges) as? Bool ?? true
     let delay = defaults.object(forKey: Prefs.dockPreviewSwitcherDelay) as? Int ?? 0
     self.delay = Self.delayChoices.contains(delay) ? delay : 0
+    preview = defaults.object(forKey: Prefs.dockPreviewSwitcherPreview) as? Bool ?? false
     release = pick(Prefs.dockPreviewSwitcherRelease, .focus)
     screen = pick(Prefs.dockPreviewSwitcherScreen, .mouse)
     tucked = pick(Prefs.dockPreviewSwitcherTucked, .last)

@@ -38,6 +38,11 @@ import SwiftUI
   var titleFont: CGFloat = 13
   /// 同一 App 合成一格时每格有几扇（只记不止一扇的）
   var counts: [pid_t: Int] = [:]
+  /// 打字搜索（第 3 批）：nil = 没在搜；搜着时顶上那一行换成搜索框
+  var query: String?
+  var onQuery: (String) -> Void = { _ in }
+  /// 搜索框里的 ↩ / Esc / Tab / ↑↓（输入法组字时这些键归输入法，不会来）
+  var onSearchCommand: (Selector) -> Bool = { _ in false }
   var onOpen: (Int) -> Void = { _ in }
   var onHover: (Int) -> Void = { _ in }
   var onClose: (Int) -> Void = { _ in }
@@ -66,7 +71,7 @@ struct WindowSwitcherView: View {
 
   private var thumbnails: some View {
     VStack(spacing: 0) {
-      header
+      top
       rows { card($0) }
       if !model.showsThumbnails {
         // 同程序坞预览（U12③）：点了去授权、面板收起
@@ -91,7 +96,7 @@ struct WindowSwitcherView: View {
 
   private var icons: some View {
     VStack(spacing: 0) {
-      header
+      top
       rows { iconCell($0) }
       // 选中那扇的标题（图标下面不各写一个，同系统的 ⌘Tab 只写选中的）
       Text(model.selectedEntry.map(Self.title) ?? "")
@@ -105,18 +110,63 @@ struct WindowSwitcherView: View {
     }
   }
 
-  /// 一列列：每列是 plan.lines 里的一段
+  /// 一列列：每列是 plan.lines 里的一段（搜着时上面多一行搜索框）
   private var titles: some View {
-    HStack(alignment: .top, spacing: DockPreviewLayout.spacing) {
-      ForEach(model.plan.lines, id: \.lowerBound) { line in
-        VStack(spacing: DockPreviewLayout.spacing) {
-          ForEach(line, id: \.self) { index in
-            if index < model.entries.count, index < model.plan.thumbs.count { titleRow(index) }
+    VStack(spacing: 0) {
+      if model.query != nil { top }
+      HStack(alignment: .top, spacing: DockPreviewLayout.spacing) {
+        ForEach(model.plan.lines, id: \.lowerBound) { line in
+          VStack(spacing: DockPreviewLayout.spacing) {
+            ForEach(line, id: \.self) { index in
+              if index < model.entries.count, index < model.plan.thumbs.count { titleRow(index) }
+            }
           }
         }
       }
+      .id(model.generation)
+      empty
     }
-    .id(model.generation)
+  }
+
+  /// 顶上那一行：搜着时是搜索框，不然是选中那扇的 App
+  @ViewBuilder private var top: some View {
+    if model.query != nil { searchField } else { header }
+  }
+
+  private var searchField: some View {
+    HStack(spacing: 6) {
+      Image(systemName: "magnifyingglass")
+        .font(.system(size: 12, weight: .medium))
+        .foregroundStyle(.secondary)
+        .accessibilityHidden(true)
+      CommandTextField(
+        text: Binding {
+          model.query ?? ""
+        } set: {
+          model.onQuery($0)
+        },
+        placeholder: String(localized: "搜索窗口和 App"), isDialogField: true, fontSize: 13,
+        onCommand: model.onSearchCommand)
+    }
+    .padding(.horizontal, 8)
+    .frame(height: DockPreviewLayout.headerHeight - 4)
+    .background(
+      RoundedRectangle(cornerRadius: Style.Radius.mini, style: .continuous).fill(Style.controlFill)
+    )
+    .frame(height: DockPreviewLayout.headerHeight, alignment: .top)
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("搜索窗口")
+  }
+
+  /// 搜着、一个都没对上
+  @ViewBuilder private var empty: some View {
+    if model.query != nil, model.entries.isEmpty {
+      Text("没有对上的窗口")
+        .font(.system(size: 12))
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity)
+        .frame(height: WindowSwitcher.emptyHeight)
+    }
   }
 
   /// 一排排居中往下排
@@ -129,6 +179,7 @@ struct WindowSwitcherView: View {
           }
         }
       }
+      empty
     }
     .id(model.generation)
   }
