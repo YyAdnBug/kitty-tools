@@ -17,8 +17,10 @@ import Testing
 // 设置窗（每页第一次 / 第二次打开）。偏好用临时域，库在内存里，图片在临时目录。
 // 要看主线程忙在哪：另加 TEST_RUNNER_KITTY_POLISH_LOOP=clip-down / clip-swap / clip-search / clip-narrow / clip-scroll / launcher-type / settings /
 // settings-pair（两页来回切，默认通用 ↔ 快捷键，TEST_RUNNER_KITTY_POLISH_PAIR=clipboard,keyRemapping 换成别的两页）/
+// settings-reminders（提醒页里推进第一条的详情页、再返回）/ settings-toggle（提醒页拨第一条的开关）/ settings-pick（侧栏来回点剪贴板、片段）/
 // translate-wait（三张卡等结果）/ translate-stream（经协调器的流一轮接一轮），
 // 只把那一件来回做 10 秒，pid 写在 <目录>/pid，这时 `sample <pid> 7`。
+// 设置窗只量点侧栏、两对页来回切、提醒页里点：另加 TEST_RUNNER_KITTY_POLISH_SETTINGS_QUICK=1。
 // 只量其中几块：TEST_RUNNER_KITTY_POLISH_ONLY=launcher,clip,translate,settings,files（逗号隔开）。files = 启动器文件搜索真查本机
 // Spotlight（2026-11-24「.xl」卡顿；逐字打删「␣.xlsx」「open .xlsx」「␣report」，_LOOP=files-type 给 sample）。
 // 翻译浮窗屏外量时另加 TEST_RUNNER_KITTY_POLISH_ANIMATE=always / lines：改高度照真 App 带动画（always：变化 8 pt 以上就带；
@@ -172,6 +174,43 @@ struct PolishProbeTests {
 
 /// 数通知来了几次（通知的闭包要 Sendable，捕获不了局部变量）
 @MainActor private final class Tally { var count = 0 }
+
+/// 点侧栏的计时（PolishProbe.sidebarClicks）：每一帧提交时记第一帧、换了几次页、目标页那一帧，都从最近一下点击算
+@MainActor private final class ClickClock {
+  var clicked = CACurrentMediaTime()
+  private(set) var first: Double?
+  private(set) var done: Double?
+  private(set) var builds = 0
+  private var last: SettingsPage
+
+  init(page: SettingsPage) { last = page }
+
+  /// 选中块落到目标页上之后的第一帧（侧栏画的是 picked ?? page）
+  private(set) var highlight: Double?
+  /// 点下去之后每一帧提交的时刻（ms）
+  private(set) var frames: [Double] = []
+
+  /// 点下去时 / 第一帧时数到的右栏 body 次数、出现次数
+  var startCounts = (bodies: 0, appears: 0)
+  private(set) var firstCounts = (bodies: 0, appears: 0)
+
+  func frame(_ page: SettingsPage, target: SettingsPage?, shown: SettingsPage? = nil) {
+    let now = (CACurrentMediaTime() - clicked) * 1000
+    frames.append(now)
+    if first == nil {
+      first = now
+      firstCounts = (
+        PageEvents.bodies - startCounts.bodies, PageEvents.appears - startCounts.appears
+      )
+    }
+    if highlight == nil, let shown, shown == target { highlight = now }
+    if page != last {
+      last = page
+      builds += 1
+    }
+    if done == nil, page == target { done = now }
+  }
+}
 
 /// 跑环每一轮忙了多久（醒来 → 要睡）
 @MainActor private final class LoopMeter {
@@ -1219,21 +1258,23 @@ struct PolishProbeTests {
     let history = try HistoryStore(db: Database(path: ":memory:"))
     let hotKeys = HotKeyCenter()
     let speaker = Speaker()
-    let navigation = SettingsNavigation(defaults: nil)
-    let root = SettingsRoot(navigation: navigation) { page in
+    // 换页照真 App 那样写「上次的页」（临时域：真 App 写的是 standard，偏好变化的通知跟着来）
+    let navigation = SettingsNavigation(defaults: prefs)
+    prefs.set(Reminder.encoded(Reminder.restoringExamples(in: [])), forKey: Prefs.reminders)
+    func makePage(_ page: SettingsPage) -> AnyView {
       switch page {
       case .general: AnyView(GeneralTab())
       case .island: AnyView(IslandTab())
       case .plugins: AnyView(PluginsPage())
       case .clipboard: AnyView(ClipboardTab(store: store))
       case .snippets: AnyView(SnippetsTab(store: store))
-      case .launcher: AnyView(EmptyView())
+      case .launcher: AnyView(LauncherTab())
       case .launchpad: AnyView(EmptyView())
       case .screenshot: AnyView(ScreenshotTab(shots: nil))
       case .record: AnyView(RecordTab())
       case .notes: AnyView(NotesTab {})
       case .statusScreen: AnyView(StatusScreenTab())
-      case .reminders: AnyView(EmptyView())
+      case .reminders: AnyView(RemindersTab())
       case .dockPreview: AnyView(DockPreviewTab())
       case .finderMenu: AnyView(FinderMenuTab(extensionEnabled: false))
       case .keepAwake: AnyView(EmptyView())
@@ -1249,6 +1290,10 @@ struct PolishProbeTests {
       case .hotkeys: AnyView(HotkeysTab(center: hotKeys))
       case .about: AnyView(AboutTab(updater: Updater()))
       }
+    }
+    // 每页套一层数数：右栏那页的 body 重算了几次、出现了几次（侧栏点下去那一帧里当前页有没有跟着重算 / 重建）
+    let root = SettingsRoot(navigation: navigation) { page in
+      AnyView(CountingPage(content: makePage(page)))
     } onboarding: {
       AnyView(EmptyView())
     }
@@ -1266,11 +1311,38 @@ struct PolishProbeTests {
     }
     Self.log("打开（通用页）：\(fmt(open))")
     let pages: [SettingsPage] = [
-      .clipboard, .translate, .screenshot, .record, .notes, .hotkeys, .statusScreen, .plugins,
-      .island, .dockPreview, .about, .general, .bluetoothSnooze, .smoothScroll, .appShortcuts,
-      .keyRemapping, .finderMenu,
+      .clipboard, .snippets, .launcher, .translate, .screenshot, .record, .notes, .hotkeys,
+      .statusScreen, .reminders, .plugins, .island, .dockPreview, .about, .general,
+      .bluetoothSnooze, .smoothScroll, .appShortcuts, .keyRemapping, .finderMenu,
     ]
     let opened = Self.footprint()
+    // settings-reminders：提醒页里推进详情页、返回，来回做（给 sample 用）
+    if Self.loop == "settings-reminders" {
+      settle(window, after: 0.5) { navigation.page = .reminders }
+      let id = Reminder.decode(prefs.data(forKey: Prefs.reminders))[0].id
+      _ = looping("settings-reminders") { index in
+        if index % 12 == 0 { navigation.path = index / 12 % 2 == 0 ? [id] : [] }
+      }
+      return
+    }
+    // settings-pick：侧栏来回点剪贴板 / 片段（走 SettingsNavigation.pick，选中块先换、页下一帧）
+    if Self.loop == "settings-pick" {
+      _ = looping("settings-pick") { index in
+        if index % 12 == 0 { Self.pick(navigation, index / 12 % 2 == 0 ? .clipboard : .snippets) }
+      }
+      return
+    }
+    // settings-toggle：提醒页拨第一条的开关，来回拨
+    if Self.loop == "settings-toggle" {
+      settle(window, after: 0.5) { navigation.page = .reminders }
+      _ = looping("settings-toggle") { index in
+        guard index % 6 == 0 else { return }
+        var list = Reminder.decode(prefs.data(forKey: Prefs.reminders))
+        list[0].isOn.toggle()
+        prefs.set(Reminder.encoded(list), forKey: Prefs.reminders)
+      }
+      return
+    }
     if looping(
       "settings",
       { index in
@@ -1288,6 +1360,23 @@ struct PolishProbeTests {
         if index % 12 == 0 { navigation.page = pair[index / 12 % pair.count] }
       })
     {
+      return
+    }
+    // TEST_RUNNER_KITTY_POLISH_SETTINGS_QUICK=1：只点侧栏、两对页来回切、提醒页里点（前后交替对比用，几十秒）
+    if ProcessInfo.processInfo.environment["KITTY_POLISH_SETTINGS_QUICK"] == "1" {
+      for pair in [(SettingsPage.clipboard, SettingsPage.snippets), (.general, .hotkeys)] {
+        var back: [Double] = []
+        settle(window, after: 0.3) { navigation.page = pair.0 }
+        settle(window, after: 0.3) { navigation.page = pair.1 }
+        for step in 0..<10 {
+          back.append(
+            settle(window, after: 0.3) { navigation.page = step % 2 == 0 ? pair.0 : pair.1 }.sync)
+        }
+        Self.log("来回切 \(pair.0.rawValue) ↔ \(pair.1.rawValue)（10 次）：同步 \(Self.stats(back))")
+      }
+      sidebarClicks(window, navigation)
+      reminderClicks(window, navigation, prefs)
+      window.close()
       return
     }
     var firsts: [String] = []
@@ -1317,6 +1406,25 @@ struct PolishProbeTests {
       }
       Self.log("来回切 \(pair.0.rawValue) ↔ \(pair.1.rawValue)（10 次）：同步 \(Self.stats(back))")
     }
+    // 侧栏用户最常点的几页来回点（2026-12-14 用户：「点了没有立即响应」）
+    for pair in [(SettingsPage.clipboard, SettingsPage.snippets), (.snippets, .launcher)] {
+      var back: [Double] = []
+      var busy: [Double] = []
+      settle(window, after: 0.3) { navigation.page = pair.0 }
+      settle(window, after: 0.3) { navigation.page = pair.1 }
+      for step in 0..<10 {
+        let value = settle(window, after: 0.3) {
+          navigation.page = step % 2 == 0 ? pair.0 : pair.1
+        }
+        back.append(value.sync)
+        busy.append(value.busy)
+      }
+      Self.log(
+        "来回切 \(pair.0.rawValue) ↔ \(pair.1.rawValue)（10 次）：同步 \(Self.stats(back))；之后忙 \(Self.stats(busy))"
+      )
+    }
+    sidebarClicks(window, navigation)
+    reminderClicks(window, navigation, prefs)
     let visited = Self.footprint()
     // 拖窗口改大小
     var resizes: [Double] = []
@@ -1336,12 +1444,127 @@ struct PolishProbeTests {
     Self.log(String(format: "关窗后 phys_footprint 比刚打开时 +%.1f MB", Self.footprint() - opened))
   }
 
+  /// 点侧栏的一行：不替它排版画图，让跑环照真 App 那样走，记「点下去 → 第一帧提交」（选中块上屏）和「→ 新页那一帧提交」。
+  /// 连点：每 0.1 s 点一页（跑环照常在两下之间画），记新页一共建了几次、最后一下到最后一页上屏多久
+  private func sidebarClicks(_ window: NSWindow, _ navigation: SettingsNavigation) {
+    func click(_ pages: [SettingsPage], every interval: Double = 0) -> (
+      first: Double, done: Double, builds: Int
+    ) {
+      let clock = ClickClock(page: navigation.page)
+      let observer = CFRunLoopObserverCreateWithHandler(
+        nil, CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max
+      ) { _, _ in
+        MainActor.assumeIsolated {
+          clock.frame(
+            navigation.page, target: pages.last, shown: Self.shown(navigation))
+        }
+      }
+      CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+      clock.clicked = CACurrentMediaTime()
+      clock.startCounts = (PageEvents.bodies, PageEvents.appears)
+      Self.pick(navigation, pages[0])
+      for (index, page) in pages.enumerated().dropFirst() {
+        let timer = Timer(timeInterval: Double(index) * interval, repeats: false) { _ in
+          MainActor.assumeIsolated {
+            clock.clicked = CACurrentMediaTime()
+            Self.pick(navigation, page)
+          }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+      }
+      spin(Double(pages.count) * interval + 0.6)
+      CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes)
+      if pages.count == 1 {
+        Self.log(
+          String(
+            format: "  %@：选中块 %.0f、新页 %.0f ms（第一帧里右栏 body %d 次、出现 %d 次）；各帧 %@",
+            pages[0].rawValue, clock.highlight ?? -1, clock.done ?? -1, clock.firstCounts.bodies,
+            clock.firstCounts.appears, Self.list(Array(clock.frames.prefix(8)))))
+      }
+      return (clock.highlight ?? clock.first ?? 0, clock.done ?? 0, clock.builds)
+    }
+    let order: [SettingsPage] = [.clipboard, .snippets, .launcher, .general, .reminders, .plugins]
+    var lines: [String] = []
+    for page in order + order {
+      let value = click([page])
+      lines.append(String(format: "%@ %.0f / %.0f", page.rawValue, value.first, value.done))
+    }
+    Self.log("点侧栏（点下去到选中块上屏那一帧 / 到新页那一帧，ms）：\(lines.joined(separator: "，"))")
+    // 点下去那一下主线程同步要做多少（排版、画、提交；新页另算）：没改前这一下就是整页
+    var syncs: [Double] = []
+    for page in order + order {
+      syncs.append(settle(window, after: 0.5) { Self.pick(navigation, page) }.sync)
+    }
+    Self.log("点侧栏那一下同步排版画图：\(Self.stats(syncs))")
+    var bursts: [String] = []
+    for _ in 0..<3 {
+      let value = click([.clipboard, .snippets, .launcher, .general], every: 0.1)
+      bursts.append(String(format: "最后一下到它的页 %.0f ms，建了 %d 页", value.done, value.builds))
+      _ = click([.plugins])
+    }
+    Self.log("每 0.1 s 点一下 剪贴板 → 片段 → 启动器 → 通用：\(bursts.joined(separator: "；"))")
+  }
+
+  /// 侧栏点了一行（同 SettingsRoot 的选中）
+  private static func pick(_ navigation: SettingsNavigation, _ page: SettingsPage) {
+    navigation.pick(page)
+  }
+
+  /// 侧栏选中块此刻画在哪一页
+  private static func shown(_ navigation: SettingsNavigation) -> SettingsPage {
+    navigation.picked ?? navigation.page
+  }
+
+  /// 提醒页里点：拨一条的开关（写偏好里的 JSON）、点一行推进详情页、‹ 返回（2026-12-14 用户：「这里面的操作也是，总有点延迟」）
+  private func reminderClicks(
+    _ window: NSWindow, _ navigation: SettingsNavigation, _ prefs: UserDefaults
+  ) {
+    settle(window, after: 0.5) { navigation.page = .reminders }
+    var toggles: [Double] = []
+    var toggleBusy: [Double] = []
+    for _ in 0..<10 {
+      var list = Reminder.decode(prefs.data(forKey: Prefs.reminders))
+      list[0].isOn.toggle()
+      let value = settle(window, after: 0.3) {
+        prefs.set(Reminder.encoded(list), forKey: Prefs.reminders)
+      }
+      toggles.append(value.sync)
+      toggleBusy.append(value.busy)
+    }
+    Self.log("提醒页拨开关（10 次）：同步 \(Self.stats(toggles))；之后忙 \(Self.stats(toggleBusy))")
+    let id = Reminder.decode(prefs.data(forKey: Prefs.reminders))[0].id
+    var pushes: [String] = []
+    var backs: [String] = []
+    for _ in 0..<5 {
+      let push = settle(window, after: 0.5) { navigation.path = [id] }
+      pushes.append(String(format: "%.0f+%.0f", push.sync, push.busy))
+      let back = settle(window, after: 0.4) { navigation.path = [] }
+      backs.append(String(format: "%.0f+%.0f", back.sync, back.busy))
+    }
+    Self.log(
+      "提醒页推进详情（同步 + 之后忙，ms）：\(pushes.joined(separator: "，"))；返回：\(backs.joined(separator: "，"))")
+  }
+
   private static let english =
     "SwiftUI lets you describe your interface declaratively: say what it should look like for a "
     + "state, and the framework keeps it up to date."
   private static let chinese =
     "SwiftUI 用声明式的方式描述界面：你只需要写出界面在某个状态下应该是什么样子，状态一变，框架就会自动更新对应的视图。"
     + "视图是轻量的值类型，组合起来很便宜，所以可以放心地把大界面拆成许多小视图。"
+}
+
+/// 右栏那页的 body 重算了几次、出现了几次（PolishProbe.settings 套在每页外面）
+@MainActor private enum PageEvents {
+  static var bodies = 0
+  static var appears = 0
+}
+
+private struct CountingPage: View {
+  let content: AnyView
+  var body: some View {
+    let _ = { PageEvents.bodies += 1 }()
+    content.onAppear { PageEvents.appears += 1 }
+  }
 }
 
 private final class PolishParkedWindow: NSWindow {

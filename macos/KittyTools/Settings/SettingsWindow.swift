@@ -366,16 +366,39 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 @Observable final class SettingsNavigation {
   var page: SettingsPage {
     didSet {
-      defaults?.set(page.rawValue, forKey: Prefs.settingsPage)
       // 换页时推进的详情页、开着的「高级…」表单一起收（同步清：open(item) 先换页再设它们，放进 onChange 会晚一拍清掉）
       if page != oldValue {
         path = []
         advanced = nil
       }
+      // 侧栏点了还没换过去的那一下作废：别处直接换了页（菜单栏、搜索、‹），以它为准
+      picked = nil
     }
   }
+  /// 侧栏选中块此刻画在哪一页：点下去这一帧就换（pick），右栏的页下一帧才跟上；nil = 就是 page
+  private(set) var picked: SettingsPage?
   /// 记住上次的页写在哪；单测 / 截图自检传 nil（从通用页开始、换页不写用户的偏好）
   private let defaults: UserDefaults?
+
+  /// 侧栏点了一行（↑↓ 也走这里）：选中块当场换，新的一页等这一帧画出去再建（2026-12-14 用户：「点了没有立即响应」）。
+  /// 建一页要 75–330 ms（-O、屏外，2026-12-15 量），原来选中块和新页在同一帧里出来，点下去那段时间什么都不动；
+  /// 等着的时候又点了别的，只建最后点的那页
+  func pick(_ next: SettingsPage) {
+    picked = next
+    Task {
+      // ponytail: 等一帧（16 ms）：跑环处理完点击先提交这一帧（选中块）再睡，到点醒来才建页。万一建页抢在提交前面，
+      // 也只是退回原来「和新页一起出来」；要严格排在提交之后得挂跑环观察者（C 接口，不在 mac-native §3 的白名单里）
+      try? await Task.sleep(for: .milliseconds(16))
+      if let picked { page = picked }
+    }
+  }
+
+  /// 记住当前页（下次打开设置窗从这页开始）：关窗、设置窗失去焦点、App 退出时写，不在换页时写——写一次偏好，窗口里
+  /// 带 @AppStorage 的视图都要重算一遍，AppDelegate 跟着偏好变化的那一串、同步的记账也跟着跑，全压在点下去的那一帧里
+  func remember() {
+    guard let defaults, defaults.string(forKey: Prefs.settingsPage) != page.rawValue else { return }
+    defaults.set(page.rawValue, forKey: Prefs.settingsPage)
+  }
   /// 当前页推进的详情页（翻译服务 / 网页搜索 / 状态屏的状态的 id；TranslateTab、LauncherTab、StatusScreenTab 的
   /// NavigationStack 用它），换页时清空
   var path: [String] = []
@@ -532,9 +555,15 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
   }
 
   func windowDidBecomeKey(_ notification: Notification) { navigation.isKey = true }
-  func windowDidResignKey(_ notification: Notification) { navigation.isKey = false }
+  func windowDidResignKey(_ notification: Notification) {
+    navigation.isKey = false
+    navigation.remember()
+    // 离开设置窗才可能去系统设置改登录项：回来后通用页再出现时现读一遍
+    LaunchAtLogin.isFresh = false
+  }
 
   func windowWillClose(_ notification: Notification) {
+    navigation.remember()
     // 引导开着时关掉设置窗也算关掉了引导（E1）
     if navigation.showsOnboarding { navigation.showsOnboarding = false }
     NSApp.leaveDockIfNoWindows(closing: window)
@@ -678,12 +707,12 @@ struct SettingsRoot: View {
     Set(collapsedGroups.split(separator: "\n").compactMap { .init(stored: String($0)) })
   }
 
-  /// 选中块画在当前页在侧栏的那一行上：插件的页亮「插件」（List 的选中还是那一页、不在列表里，点「插件」那一行才会换页回去）。
-  /// 「插件」那一行的「新」汇总了各插件页里的（WhatsNew.marksPlugins）
+  /// 选中块画在当前页在侧栏的那一行上（SidebarRow 自己看，点下去只重画这几行）：插件的页亮「插件」（List 的选中还是那一页、
+  /// 不在列表里，点「插件」那一行才会换页回去）。「插件」那一行的「新」汇总了各插件页里的（WhatsNew.marksPlugins）
   private func rows(_ group: [SettingsPage]) -> some View {
     ForEach(group) { page in
       SidebarRow(
-        page: page, isSelected: page == navigation.page.sidebarPage,
+        page: page,
         isNew: page == .plugins
           ? WhatsNew.marksPlugins(in: navigation.fresh) : WhatsNew.marks(page, in: navigation.fresh)
       )
@@ -745,26 +774,15 @@ struct SettingsRoot: View {
       .searchable(text: $query, placement: .sidebar, prompt: "搜索设置")
       .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 240)
     } detail: {
-      VStack(spacing: 0) {
-        // 关于是品牌页、没有页头；通用、截图、翻译、启动器、便签、刘海岛、启动台、状态屏、提醒、访达右键把页头画在
-        // 自己的 NavigationStack 里，推进详情页、子页时一起换掉（N12）
-        if ![
-          .about, .general, .screenshot, .plugins, .translate, .launcher, .notes, .island,
-          .launchpad,
-          .statusScreen, .reminders, .finderMenu,
-        ].contains(navigation.page) {
-          PageHeader(page: navigation.page)
+      SettingsDetail(page: navigation.page, content: page).equatable()
+        // 换页只淡入 0.12 s（设置焕新 A7）。不随页换 id：换了身份工具栏每次重建「‹」，换一页多 25–40 ms（SettingsMotion）
+        .fadesIn(on: navigation.page)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .navigationTitle(navigation.page.title)
+        // 插件的页上能点：回插件页（L1）；推进的详情页各自再声明一个
+        .toolbar {
+          SettingsBackButton(action: navigation.isInPlugin ? { navigation.page = .plugins } : nil)
         }
-        page(navigation.page)
-      }
-      // 换页只淡入 0.12 s（设置焕新 A7）。不随页换 id：换了身份工具栏每次重建「‹」，换一页多 25–40 ms（SettingsMotion）
-      .fadesIn(on: navigation.page)
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-      .navigationTitle(navigation.page.title)
-      // 插件的页上能点：回插件页（L1）；推进的详情页各自再声明一个
-      .toolbar {
-        SettingsBackButton(action: navigation.isInPlugin ? { navigation.page = .plugins } : nil)
-      }
     }
     .toolbar(removing: .sidebarToggle)
     .environment(navigation)
@@ -832,13 +850,46 @@ struct SettingsRoot: View {
   /// 就得让选中停在「插件」、另外接住点已选中那一行（List 不报重复的选中）
   private var selection: Binding<SidebarItem?> {
     Binding {
-      .page(navigation.page)
+      .page(navigation.picked ?? navigation.page)
     } set: {
       switch $0 {
-      case .page(let page)?: navigation.page = page
+      case .page(let page)?: navigation.pick(page)
       case .item(let item)?: navigation.open(item)
       case nil: break
       }
+    }
+  }
+}
+
+/// 右栏：页头 + 那一页，只看 page。侧栏的选中一变，NavigationSplitView 就把右栏重算一遍（2026-12-15 屏外数过：点一下
+/// 侧栏，右栏那页的 body 当场多算一次），原来连带当前这页整页重算、重排，点下去的那一帧多 20–80 ms；页没换就按 == 跳过
+/// （各页自己的状态、偏好照旧自己跟着变）
+private struct SettingsDetail: View, Equatable {
+  let page: SettingsPage
+  let content: (SettingsPage) -> AnyView
+  /// 比较用（== 不在主线程隔离里，读不了 SettingsPage 本身）
+  private let key: String
+
+  init(page: SettingsPage, content: @escaping (SettingsPage) -> AnyView) {
+    self.page = page
+    self.content = content
+    key = page.rawValue
+  }
+
+  nonisolated static func == (a: Self, b: Self) -> Bool { a.key == b.key }
+
+  var body: some View {
+    VStack(spacing: 0) {
+      // 关于是品牌页、没有页头；通用、截图、翻译、启动器、便签、刘海岛、启动台、状态屏、提醒、访达右键把页头画在
+      // 自己的 NavigationStack 里，推进详情页、子页时一起换掉（N12）
+      if ![
+        .about, .general, .screenshot, .plugins, .translate, .launcher, .notes, .island,
+        .launchpad,
+        .statusScreen, .reminders, .finderMenu,
+      ].contains(page) {
+        PageHeader(page: page)
+      }
+      content(page)
     }
   }
 }
@@ -872,10 +923,13 @@ private struct SearchResultRow: View {
 /// 在后台不喊人。换页是瞬时的，和系统侧栏一样不滑（不用管减弱动态效果）
 private struct SidebarRow: View {
   let page: SettingsPage
-  let isSelected: Bool
   /// 新功能标记：行尾系统的徽标「新」（拍板 C1）
   var isNew = false
   @Environment(\.controlActiveState) private var activeState
+  @Environment(SettingsNavigation.self) private var navigation
+
+  /// 点下去的那一页（还没换过去时）或当前页：插件的页亮「插件」
+  private var isSelected: Bool { page == (navigation.picked ?? navigation.page).sidebarPage }
 
   /// 系统侧栏选中块的几何（macOS 15.7 屏外实测，和原生高亮逐像素对过）：左右各内缩 10、整行高、圆角 5
   private static let inset: CGFloat = 10

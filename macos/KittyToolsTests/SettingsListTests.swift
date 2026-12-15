@@ -1,7 +1,7 @@
 // 设置里有序列表（N12）的单测：网页搜索一条的问题提示（名称、网址、保留 / 重复关键词（只算搜索之间）、用不上）、
 // 列表 JSON 读写（关键词去空白）、预置判断（删自定义的要确认）、翻译服务状态副标题（开着才标橙）、
 // 列表有几行就多高（不封顶，每一行都在外框里）；
-// 另有通用页的外观偏好 → NSAppearance 名字、设置窗侧栏不画原生选中高亮（自绘那块才是选中）、工具栏的「‹ 返回」和主菜单「显示 › 返回」；
+// 另有通用页的外观偏好 → NSAppearance 名字、设置窗侧栏不画原生选中高亮（自绘那块才是选中）、点侧栏选中块先换页后换（pick）、工具栏的「‹ 返回」和主菜单「显示 › 返回」；
 // 欢迎引导没走完时下次从哪一屏接着开、什么时候算走完（第四轮体检 E1）。
 
 import AppKit
@@ -434,6 +434,58 @@ struct SettingsListTests {
     settle()
     #expect(sidebar.selectionHighlightStyle == .none)
     #expect(sidebar.selectedRow != before && sidebar.selectedRow >= 0)
+  }
+
+  /// 点侧栏（这里是表格自己换选中，同点一行、↑↓）：选中块当场换、页下一帧才换（2026-12-14 用户「点了没有立即响应」）；
+  /// 一帧里换了两次只换到最后那页；别处直接换页时排着的那一下作废。换页不写偏好，关窗 / 失去焦点 / 退出时才记（remember）
+  /// （async：pick 的那一步在主线程的任务里，同步测试里跑环轮不到它）
+  @MainActor @Test func sidebarPickMovesHighlightFirst() async throws {
+    let suite = "kitty-test-pick-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let navigation = SettingsNavigation(defaults: defaults)
+    let host = NSHostingView(
+      rootView: SettingsRoot(navigation: navigation, page: { _ in AnyView(EmptyView()) }) {
+        AnyView(EmptyView())
+      })
+    let window = NSWindow(
+      contentRect: NSRect(x: -20000, y: -20000, width: 780, height: 600), styleMask: [.borderless],
+      backing: .buffered, defer: false)
+    window.contentView = host
+    window.orderFront(nil)
+    defer { window.orderOut(nil) }
+    func settle() async { try? await Task.sleep(for: .milliseconds(300)) }
+    // 全量并行跑时别的测试会占着主线程好几百毫秒：等到条件成立（最多 5 秒）
+    func wait(until done: () -> Bool) async {
+      for _ in 0..<50 where !done() { try? await Task.sleep(for: .milliseconds(100)) }
+    }
+    func table(in view: NSView) -> NSTableView? {
+      view as? NSTableView ?? view.subviews.lazy.compactMap(table(in:)).first
+    }
+    navigation.page = .clipboard
+    await settle()
+    let sidebar = try #require(table(in: host))
+    let clipboardRow = sidebar.selectedRow
+    navigation.page = .about
+    await settle()
+    let aboutRow = sidebar.selectedRow
+    navigation.page = .general
+    await settle()
+    sidebar.selectRowIndexes([clipboardRow], byExtendingSelection: false)
+    sidebar.selectRowIndexes([aboutRow], byExtendingSelection: false)
+    #expect(navigation.picked == .about)
+    #expect(navigation.page == .general)
+    await wait { navigation.page != .general }
+    #expect(navigation.page == .about)
+    #expect(navigation.picked == nil)
+    #expect(defaults.string(forKey: Prefs.settingsPage) == nil)
+    navigation.remember()
+    #expect(defaults.string(forKey: Prefs.settingsPage) == SettingsPage.about.rawValue)
+    sidebar.selectRowIndexes([clipboardRow], byExtendingSelection: false)
+    navigation.page = .hotkeys
+    await settle()
+    #expect(navigation.page == .hotkeys)
+    #expect(navigation.picked == nil)
   }
 
   /// 工具栏的「‹ 返回」（SettingsBackButton）：各页上都有（置灰，⌘[ 不响应），推进详情页后还在、标题栏不变高，

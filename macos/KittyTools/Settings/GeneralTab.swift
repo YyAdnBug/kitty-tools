@@ -100,7 +100,7 @@ struct GeneralTab: View {
       let now = Feature.enabled
       if now != enabled {
         enabled = now
-        recheck()
+        recheck(login: false)
       }
     }
     .advancedSheet(.general, inline: drawsAdvanced) { advanced }
@@ -229,8 +229,9 @@ struct GeneralTab: View {
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
-    .onAppear(perform: recheck)
-    .onSettingsBecameKey(perform: recheck)
+    // 出现时登录项状态只在设置窗离开过之后才现读（LaunchAtLogin.isFresh）：来回换页不再每次问一遍
+    .onAppear { recheck(login: !LaunchAtLogin.isFresh) }
+    .onSettingsBecameKey { recheck() }
   }
 
   /// 「提示」：停多久、全屏时藏起来、截图录屏时藏起来（D4）。说明照原来的 ⓘ，标题说清了的不写副标题（L1）；行名不提「刘海岛」
@@ -357,8 +358,9 @@ struct GeneralTab: View {
     }
   }
 
-  private func recheck() {
-    loginStatus = LaunchAtLogin.readStatus()
+  /// login：现读登录项状态（跨进程）；false 用上一次读到的
+  private func recheck(login: Bool = true) {
+    loginStatus = login ? LaunchAtLogin.readStatus() : LaunchAtLogin.status
     let now = Self.missingPermissions()
     if now != missing { missing = now }
     latestBackup = Self.latestBackup(transfer)
@@ -914,13 +916,19 @@ enum LaunchAtLogin {
   /// 上一次读到的状态（通用页的初值；2026-11-23 美化与提速 P6：sample 里每次换到通用页现读两遍，一遍约 35 ms）
   private(set) static var status = SMAppService.mainApp.status
 
+  /// 读过以后设置窗还没离开过（SettingsWindow 失去焦点时清掉）：状态只在系统设置里变（要先离开设置窗）或被 set 改，
+  /// 通用页每次出现不用再问一遍（2026-12-15：来回换页时每到通用页都现读，一次 8–35 ms 压在新页那一帧里）
+  static var isFresh = false
+
   /// 现读一遍（跨进程）并记下
   static func readStatus() -> SMAppService.Status {
     status = SMAppService.mainApp.status
+    isFresh = true
     return status
   }
 
   static func set(_ enabled: Bool) throws {
+    isFresh = false
     if enabled {
       try SMAppService.mainApp.register()
     } else {
