@@ -32,7 +32,9 @@ nonisolated enum ScrollOverlap {
     let workH = workBottom - workTop
     guard workH >= 32 else { return nil }
 
-    let minOverlap = max(20, workH * 12 / 100)
+    // 重叠区至少要占帧高这么大：两帧正文完全没重叠（滚太快）时，周期性的斑马纹 / 网格会在错误位移处
+    // 也「像对上」，接错会让长图顺序乱掉。宁可报对不上（mac-overlay-panel §10）
+    let minOverlap = max(20, height * 25 / 100)
     let maxDy = workH - minOverlap
     guard maxDy >= 2 else { return nil }
 
@@ -119,6 +121,7 @@ nonisolated enum ScrollOverlap {
     }
     guard let best = scored.min(by: { $0.value.exact < $1.value.exact }) else { return nil }
     // 逐像素误差太大就是没对上（稀疏内容里重复的笔画在错误位移处碰巧对上时，误差会高）
+    // 逐像素误差太大就是没对上（zero-fraction 已在 verify2D 里卡过，这里再兜一道）
     guard best.value.exact <= 14 else { return nil }
     // 别的候选（隔开 ≥ 3 行）和最好的差不多 → 分不清，报对不上。不靠预测、不按 |dy| 挑：
     // 换方向、一甩变速时那样会挑错，后面一串跟着错（mac-overlay-panel §10 定过）。
@@ -250,6 +253,9 @@ nonisolated enum ScrollOverlap {
       if violation <= tol { envPassed += 1 }
     }
     guard envChecked >= 3, envPassed * 3 >= envChecked * 2 else { return nil }
+    // 纹理像素至少九成要逐字节吻合（±1px 容差算 0）：真重叠时内容逐像素相同；无重叠的帧靠周期斑马纹
+    // 「像对上」，型号色块只差一两级灰度，零误差到不了九成。宁可对不上（mac-overlay-panel §10）
+    guard errors.filter({ $0 == 0 }).count * 10 >= errors.count * 9 else { return nil }
     return trimmedMean(errors, keepPercent: 85)
   }
 

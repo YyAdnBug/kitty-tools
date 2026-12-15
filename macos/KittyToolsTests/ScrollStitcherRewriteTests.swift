@@ -139,6 +139,27 @@ struct ScrollStitcherRewriteTests {
     let span = Int(offsets.last!)
     #expect(abs(stitcher.outputHeight - (span + Self.height)) <= 3)
   }
+
+  /// 两帧正文完全没有重叠（滚太快）时不能接：反向接错会让整张长图的顺序乱掉，宁可报对不上
+  @Test(arguments: [764.5, 1828.5])
+  func rejectsDisjointZebraFrames(offset: Double) throws {
+    var stitcher = try #require(
+      ScrollStitcher(first: Self.frame(at: 0), scrollbarWidth: Self.scrollbar, maxHeight: 100_000))
+    let outcome = stitcher.add(Self.frame(at: offset))
+    #expect(outcome == .lost, "offset=\(offset), dy=\(stitcher.lastShift), \(stitcher.attempts)")
+    #expect(stitcher.outputHeight == Self.height)
+  }
+
+  /// 0 → 113.5：正文只差 113.5 行，要接上，位移在 113–114 之间（收紧误接判据时也要保住这个）
+  @Test func stitchesZebraTableAcrossHalfRecord() throws {
+    var stitcher = try #require(
+      ScrollStitcher(first: Self.frame(at: 0), scrollbarWidth: Self.scrollbar, maxHeight: 100_000))
+    guard case .moved = stitcher.add(Self.frame(at: 113.5)) else {
+      Issue.record("0 → 113.5 没对上：\(stitcher.attempts)")
+      return
+    }
+    #expect((113...114).contains(stitcher.lastShift), "dy=\(stitcher.lastShift)")
+  }
 }
 
 /// 固定种子的 SplitMix64（同 ScrollStitcherTests）
