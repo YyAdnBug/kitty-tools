@@ -219,6 +219,7 @@ final class AudioRecorder: NSObject {
         MainActor.assumeIsolated { self?.frontChanged(to: pid) }
       }
     }
+    Log.record.info("录音：控制条（待录）")
     presentHUD(.ready)
     Island.announce("\(Self.readyAnnouncement(key: HotKeyAction.audioRecord.hotKey?.display))")
   }
@@ -229,6 +230,7 @@ final class AudioRecorder: NSObject {
     guard !isStarted, stopping == nil else { return }
     dropEscape()
     source = Source(defaults)
+    Log.record.info("录音：开始 · 来源 \(source)")
     guard allowsStart(source) else { return stop(.cancelled) }
     live = makeLive(source)
     isStarted = true
@@ -288,6 +290,7 @@ final class AudioRecorder: NSObject {
     guard stopping == nil else { return }
     if let engine { return engine.togglePause() }
     guard let capture, began else { return }
+    Log.record.info(isPaused ? "录音：继续" : "录音：暂停")
     // 继续不成（设备没了这类）会话自己收尾、经 captured(.finished) 回来，这里不等
     if isPaused {
       capture.resume()
@@ -408,7 +411,7 @@ final class AudioRecorder: NSObject {
       resumedAt = .now
       if capture.isListening { live?.span(true) }
       showChrome()
-    case .finished(let error):
+    case .finished:
       if stopping == nil {
         stopping =
           !began
@@ -626,6 +629,7 @@ final class AudioRecorder: NSObject {
   /// 画波形 poster；飞入的起点是 HUD 的位置
   private func finish(_ reason: ScreenRecorder.Reason, microphoneDenied: Bool = false) {
     let duration = recorded
+    Log.record.info("录音结束：\(reason.logLabel) · \(duration.components.seconds) 秒")
     let started = began
     startDeadline?.cancel()
     capture = nil

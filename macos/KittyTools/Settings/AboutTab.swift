@@ -216,7 +216,7 @@ struct AboutTab: View {
   }
 
   /// 这份 App 跑在什么芯片上（Intel 上自己编的是 x86_64）
-  private static var chip: String {
+  static var chip: String {
     #if arch(x86_64)
       "Intel"
     #else

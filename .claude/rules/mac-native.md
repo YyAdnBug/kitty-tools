@@ -83,7 +83,7 @@
 - 一律经 `Log.<频道>.info / warning / error("…")`（`App/Log.swift`）：同时写系统日志和自己的日志文件（`App/LogFile.swift`，`~/Library/Logs/<产品名>/<日期>.log`，留 7 天、整个目录 50 MB、一天 20 MB 封顶；设置 › 关于能看、能导出诊断包）。不用 `print`、`os_log`、自己建 `Logger`。频道按功能分（`Feature` 一个一条），外壳是 `app` / `hotkeys` / `storage` / `sync` / `update` / `links`；新的功能族加进 `Feature` 时在 `Log` 里加一条同名的。
 - **每个新的用户动作和后台活都要有一行日志**：用户做了什么（按了哪个快捷键、开了哪块面板、截图走到哪一步、出了什么图、翻译走了哪个服务用了多久……），后台做了什么（同步一轮、备份、更新检查、授权变了、睡眠 / 锁屏 / 屏幕变了），以及所有没做成的。照常的事 `info`，兜住了的异常（退回别的做法、重试、跳过）`warning`，没做成 `error`。高频的（鼠标移动、剪贴板每次轮询、滚动每一帧、拖动中的每一步、每次按键）不逐条记，只记开始、结束和汇总。
 - **只记事件和数字，不记内容**：不记剪贴板内容、原文译文、搜索词、便签正文、片段、文件名和路径、窗口标题、网址、请求头、密钥、设备或人的名字；别的 App 记 bundle id；搜索只记几个字、几条结果；错误只记 `Log.reason(error)`（域和代码；`\(error)`、`localizedDescription` 会带文件名和路径）。`LogTests.sourceLogsCarryNoContent` 扫源码：插值里带 text / query / url / path / title / body / content / string / name / description 字眼的，要在同一行或上一行写「日志可记：理由」（显示器型号名、自家网址里的命令名这类）。
-- 日志的话写在 `Log.…(` 调用里（多语言的漏网检查按这个认出它、不要求翻译）；日志不翻，写中文。
+- 日志的话写在 `Log.…(` 调用里（多语言的漏网检查按这个认出它、不要求翻译）；日志不翻，写中文。在调用外面拼的词（原因、位置、种类这些标签，`Reason.logLabel`、`RegionSelector.outcomeLabel`）用英文标识（`cancelled`、`below`、`<text>`），免得被当成漏翻的界面字。
 
 ## 测量与诊断
 - 测内存看 `phys_footprint`（`footprint -p <pid>` / 活动监视器），不看 RSS：两者偏差方向随内存压力变化，任何换算系数都不成立。

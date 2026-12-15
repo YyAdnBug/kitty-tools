@@ -114,7 +114,7 @@ nonisolated final class LogFile: Sendable {
         chunk = Data(
           (LogLine(
             stamp: line.stamp, level: .warning, area: "app",
-            message: "今天的日志写满了（\(maxDayBytes >> 10) KB），后面的不记了"
+            message: "log full (\(maxDayBytes >> 10) KB), the rest of today is dropped"
           ).text + "\n").utf8)
       }
       do {

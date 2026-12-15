@@ -56,6 +56,7 @@ import VisionKit
     let panel = PinPanel(image: image, frame: frame, board: self, window: window)
     panels.append(panel)
     panel.popIn()
+    Log.screenshot.info("钉图 \(image.width)×\(image.height) px · 共 \(panels.count) 张")
     Island.announce("已钉到屏幕")
   }
 
@@ -72,11 +73,13 @@ import VisionKit
 
   func close(_ panel: PinPanel) {
     panels.removeAll { $0 === panel }
+    Log.screenshot.info("关掉一张钉图 · 剩 \(panels.count) 张")
     if panels.isEmpty { isHidden = false }
     panel.fadeOut()
   }
 
   func closeAll() {
+    Log.screenshot.info("关掉全部钉图（\(panels.count) 张）")
     for panel in panels { panel.fadeOut() }
     panels = []
     isHidden = false
@@ -84,6 +87,7 @@ import VisionKit
 
   func toggleHidden() {
     isHidden.toggle()
+    Log.screenshot.info(isHidden ? "钉图藏起" : "钉图露出")
     for panel in panels {
       if isHidden { panel.orderOut(nil) } else { panel.orderFrontRegardless() }
     }

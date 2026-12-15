@@ -49,7 +49,7 @@ struct LogTests {
     #expect(lines.first?.message == "今天第一条")
     // 写满之后只多一句「后面的不记了」，再往后的都不写
     #expect(lines.last?.level == .warning)
-    #expect(lines.last?.message.contains("不记了") == true)
+    #expect(lines.last?.message.contains("log full") == true)
     #expect(today.utf8.count < 400 + 200)
     #expect(lines.count < 22)
   }
@@ -83,6 +83,25 @@ struct LogTests {
       userInfo: [NSFilePathErrorKey: "/Users/someone/Desktop/秘密.txt"])
     #expect(Log.reason(error) == "NSCocoaErrorDomain 4")
     #expect(Log.reason(Database.Failure(description: "database is locked")) == "database is locked")
+  }
+
+  /// 设置改动只记键名和开关 / 数字 / 短选项；自己写的文字、列表不记值
+  @MainActor @Test func settingChangesHideText() {
+    #expect(AppDelegate.loggedValue(true) == "on")
+    #expect(AppDelegate.loggedValue(NSNumber(value: false)) == "off")
+    #expect(AppDelegate.loggedValue(7) == "7")
+    #expect(AppDelegate.loggedValue(0.25) == "0.25")
+    #expect(AppDelegate.loggedValue("top") == "top")
+    #expect(AppDelegate.loggedValue("com.apple.Safari") == "com.apple.Safari")
+    #expect(AppDelegate.loggedValue("我的片段") == "<text>")
+    #expect(AppDelegate.loggedValue("/Users/someone/Pictures") == "<text>")
+    #expect(AppDelegate.loggedValue(String(repeating: "a", count: 33)) == "<text>")
+    #expect(AppDelegate.loggedValue(["a", "b"]) == "<changed>")
+    #expect(AppDelegate.loggedValue(nil) == "<default>")
+    #expect(
+      AppDelegate.settingChanges(
+        from: ["b": "on", "a": "off", "c": "3"], to: ["b": "on", "a": "on", "c": "4"])
+        == ["a = on", "c = 4"])
   }
 
   // MARK: 源码里的日志不记内容

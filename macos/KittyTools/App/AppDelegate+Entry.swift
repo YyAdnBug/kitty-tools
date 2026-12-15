@@ -216,6 +216,7 @@ extension AppDelegate {
   func run(_ extra: MenuExtra) {
     // 归关着的功能的那几项（暂停记录、复制即译、钉图）：同 run(action) 的兜底
     if let feature = extra.section?.feature, !feature.isOn { return }
+    Log.app.info("菜单 \(extra.rawValue)")
     switch extra {
     case .pauseClipboard: togglePauseRecording()
     case .skipNextCopy: toggleSkipNextCopy()
@@ -260,6 +261,10 @@ extension AppDelegate {
   func run(_ action: HotKeyAction, byKey: Bool = false) {
     // 关着的功能（Feature）：入口都藏了，这里兜底一道（漏网的路——别处直接调过来的——也挡住）
     guard action.isActive else { return }
+    Log.app.info(
+      byKey
+        ? "快捷键 \(hotKeys.bindings[action]?.display ?? "-") → \(action.rawValue)"
+        : "动作 \(action.rawValue)（菜单 / 启动器 / 主界面 / 手势）")
     // 新功能标记：用过一次就各处一起没（菜单、主界面、快捷键、启动器都走这里）
     WhatsNew.touch(action: action)
     // 启动台是全屏面板：按别的功能键时先收掉（它自己的键走 toggle）

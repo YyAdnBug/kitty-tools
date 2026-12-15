@@ -315,11 +315,13 @@ extension AppDelegate {
     // 按功能开关起各功能的后台活（剪贴板轮询、启动器 / 启动台扫目录、捏合和触发角、便签屏幕边缘），之后偏好一变就跟上：
     // 通用 › 功能、各页的「启用」、导入设置三条路都走这里，不另外接线
     applyFeatures()
+    startShellLog()
     NotificationCenter.default.addObserver(
       forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: .main
     ) { [weak self] _ in
       MainActor.assumeIsolated {
         guard let self else { return }
+        self.logSettingChanges()
         self.applyFeatures()
         self.applyClipboardStyle()
         // 抢先体验拨了（设置页、同步、导入）：手上的预发布按新口径收起、再查一次（产品体检 P1 评审）
@@ -823,6 +825,7 @@ extension AppDelegate {
 
   func applicationWillTerminate(_ notification: Notification) {
     guard isRunning else { return }
+    Log.app.info("退出")
     ocrMarkerWatcher?.stop()
     ocrMarkerWatcher = nil
     if Feature.keyRemapping.isOn { keyRemapping.stop() }

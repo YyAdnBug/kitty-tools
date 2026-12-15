@@ -627,6 +627,15 @@ import SwiftUI
 
   /// 换上一条已经拼好的内容（要设 dwell、origin、isPinned 这些时；PublicLinks）
   func show(_ next: Content, actions: [Action] = []) {
+    // 给用户看的每个结果都记一行（全 App 的成败差不多都从这里说）：只记格式串——插进去的文件名、App 名、文字换成了 %@。
+    // 带进度的那种会一直换数，不记
+    if next.fraction == nil {
+      switch next.tone {
+      case .error: Log.app.error("提示：\(next.source.key)")
+      case .warning: Log.app.warning("提示：\(next.source.key)")
+      default: Log.app.info("提示：\(next.source.key)")
+      }
+    }
     // 不是进行中的 = 结果来了：缩进耳朵的进行中跟着收（同原来「进行中挂着，直到下一条替换它」）
     // ponytail: 分不出这一条是不是它的结果，中途来一条不相干的提示也会把它收掉（和原来一样）；要分就给进行中配一个编号
     if next.tone != .progress {
