@@ -170,6 +170,72 @@ public static partial class UpdateReleases
     }
 
     /// <summary>
+    /// 两个站的清单一起问（PLAN-gitcode，mac firstManifest）：先回来、认得出、比正在跑的这一版新的那份为准，另一个取消；先回来的认不出就等另一个。
+    /// 先回来的认得出、却不比这一版新（那个站还没传上新版）：另一个最多再等 grace，它的更新就用它的，不然用手上这份
+    /// （0.6.0 真机：GitCode 镜像停在 0.4.0、总是它先回，GitHub 上的 0.5.0 四天没提示过；mac ponytail 写好的升级路径）。
+    /// 给回那一份、是不是 mirror 给的。fetch 抛出来的当没读到。
+    /// </summary>
+    public static async Task<(UpdateOffer? Offer, bool FromMirror)> FirstManifestAsync(
+        Func<CancellationToken, Task<UpdateOffer?>> primary,
+        Func<CancellationToken, Task<UpdateOffer?>>? mirror,
+        string current,
+        TimeSpan grace)
+    {
+        using var cancel = new CancellationTokenSource();
+        var fromPrimary = Ask(primary, cancel.Token);
+        var asking = new List<Task<UpdateOffer?>> { fromPrimary };
+        if (mirror is not null)
+        {
+            asking.Add(Ask(mirror, cancel.Token));
+        }
+
+        UpdateOffer? held = null;
+        var heldFromMirror = false;
+        while (asking.Count > 0)
+        {
+            var next = Task.WhenAny(asking);
+            if (held is not null && await Task.WhenAny(next, Task.Delay(grace, cancel.Token)) != next)
+            {
+                break;
+            }
+
+            var done = await next;
+            asking.Remove(done);
+            if (await done is not { } offer)
+            {
+                continue;
+            }
+
+            if (IsNewer(offer.Version, current))
+            {
+                cancel.Cancel();
+                return (offer, done != fromPrimary);
+            }
+
+            if (held is null || IsNewer(offer.Version, held.Version))
+            {
+                held = offer;
+                heldFromMirror = done != fromPrimary;
+            }
+        }
+
+        cancel.Cancel();
+        return (held, held is not null && heldFromMirror);
+
+        static async Task<UpdateOffer?> Ask(Func<CancellationToken, Task<UpdateOffer?>> fetch, CancellationToken token)
+        {
+            try
+            {
+                return await fetch(token);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+    }
+
+    /// <summary>
     /// 按当下的抢先体验查（mac settledLatest）：查的这一阵开关拨了（设置页、同步、导入），这次的结果不算，按新口径再查，直到查前查后一样；
     /// 给回结果和查它时开没开。
     /// </summary>

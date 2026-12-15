@@ -86,6 +86,23 @@ public static partial class CrashLogText
         return line.Length > MaxFrameLength ? line[..(MaxFrameLength - 1)] + "…" : line;
     }
 
+    /// <summary>
+    /// 这份记录是不是真的让进程退了：后台任务没人接的异常（stage: task，TaskScheduler.UnobservedTaskException）进程照常跑着，
+    /// 下次启动不该说「上次意外退出了」（0.6.0 真机：剪贴板卡片抛了 37 次、App 一直开着）；记录照留，排查时看得到。
+    /// </summary>
+    public static bool EndedProcess(string text)
+        => !text.Split('\n').Any(line => line.TrimEnd('\r') == "stage: task");
+
+    /// <summary>
+    /// logs\crash-seen 里记的时刻（ISO 8601，带时区）→ UTC，好和文件的 LastWriteTimeUtc 比；读不出来是 MinValue（记录都算新的）。
+    /// DateTime 比大小只比刻度、不看 Kind：以前拿本地时间和 UTC 比，东八、东九区上次问过之后 8、9 个小时里的新闪退不问，西边的反过来一份记录问好几次。
+    /// </summary>
+    public static DateTime SeenUtc(string? text)
+        => text is not null && DateTime.TryParse(text.Trim(), System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var parsed)
+            ? parsed
+            : DateTime.MinValue;
+
     /// <summary>旧记录写的是四段的程序集版本（0.5.0.0）：按三段写。</summary>
     private static string ShortVersion(string? version)
         => string.IsNullOrEmpty(version) ? "?"

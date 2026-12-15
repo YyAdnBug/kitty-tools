@@ -239,31 +239,22 @@ internal static class UpdateService
 
     /// <summary>
     /// GitHub 和 GitCode 的清单一起问，先回来、认得出的那份为准，另一个取消；先回来的认不出就等另一个（PLAN-gitcode）。
-    /// SigningKey 还没填时只问 GitHub。ponytail: 先回的那个站要是还没传上最新一版（发版后几分钟），这次查到的是旧的，明天再查就对了。
+    /// 先回来的不比这一版新时另一个再等 5 秒，它的新就用它的（Core UpdateReleases.FirstManifestAsync：GitCode 镜像没传上新版时不挡住 GitHub 的）。
+    /// SigningKey 还没填时只问 GitHub。
     /// </summary>
     private static async Task<UpdateOffer?> FirstManifestAsync()
     {
-        using var cancel = new CancellationTokenSource();
-        var github = ReadManifestAsync(UpdateManifest.Url, signed: false, cancel.Token);
-        var asking = new List<Task<UpdateOffer?>> { github };
-        if (UpdateManifest.SigningKey.Length > 0)
+        var (offer, fromGitCode) = await UpdateReleases.FirstManifestAsync(
+            token => ReadManifestAsync(UpdateManifest.Url, signed: false, token),
+            UpdateManifest.SigningKey.Length > 0 ? token => ReadManifestAsync(UpdateManifest.GitCodeUrl, signed: true, token) : null,
+            CurrentVersion(),
+            TimeSpan.FromSeconds(5));
+        if (offer is not null)
         {
-            asking.Add(ReadManifestAsync(UpdateManifest.GitCodeUrl, signed: true, cancel.Token));
+            RememberSite(fromGitCode);
         }
 
-        while (asking.Count > 0)
-        {
-            var done = await Task.WhenAny(asking);
-            asking.Remove(done);
-            if (await done is { } offer)
-            {
-                cancel.Cancel();
-                RememberSite(done != github);
-                return offer;
-            }
-        }
-
-        return null;
+        return offer;
     }
 
     /// <summary>
@@ -294,6 +285,11 @@ internal static class UpdateService
             }
 
             return offer;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // 另一个站先给了答案、这边被取消了：不是没读到（以前记成 manifest-missing TaskCanceledException，真机日志里天天一条）
+            return null;
         }
         catch (Exception ex)
         {

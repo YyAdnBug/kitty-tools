@@ -1,6 +1,7 @@
 // 崩溃记录（PLAN-v6 第 7 批）：三个入口（Application / AppDomain / TaskScheduler）都写 logs\crash-<时间>.log；
 // 只写版本、系统版本、异常类型 / 堆栈，不写剪贴板、原文、URL、请求头、密钥。
-// 下次启动发现有新的崩溃记录，问一次「上次意外退出了」+「反馈」（PLAN-v29 G6，mac 0.10.5 e772f475 产品体检 P2）：点了在资源管理器里
+// 下次启动发现有新的崩溃记录，问一次「上次意外退出了」+「反馈」（PLAN-v29 G6，mac 0.10.5 e772f475 产品体检 P2；后台任务没人接的异常
+// 进程没退，记录照写、不问，CrashLogText.EndedProcess）：点了在资源管理器里
 // 选中那份记录（附不附用户定），再打开新建问题的页面，预填环境信息、异常和调用栈前 10 帧（Core CrashLogText 读回来、FeedbackLink.IssueUrl 拼）。
 // 不自动上传。message 写在最后、不进反馈页（可能带路径、用户的字）。
 // mac 5e563b04 U5：提示正露着带按钮的（自家的、外来的都算，NoticeHost.HoldsAny）时等它走了再出，每秒看一次、最多等 30 秒；
@@ -62,20 +63,21 @@ internal static class CrashLog
         {
             Directory.CreateDirectory(Paths.LogsDirectory);
             var seenPath = Path.Combine(Paths.LogsDirectory, "crash-seen");
-            _lastSeen = File.Exists(seenPath) && DateTime.TryParse(File.ReadAllText(seenPath), out var parsed)
-                ? parsed
-                : DateTime.MinValue;
-            var latest = Directory.EnumerateFiles(Paths.LogsDirectory, "crash-*.log")
+            _lastSeen = CrashLogText.SeenUtc(File.Exists(seenPath) ? File.ReadAllText(seenPath) : null);
+            // 比上次问过的新、而且真让进程退了的那份（后台任务没人接的异常不算，CrashLogText.EndedProcess）
+            var (latest, latestText) = Directory.EnumerateFiles(Paths.LogsDirectory, "crash-*.log")
                 .Select(path => new FileInfo(path))
+                .Where(info => info.LastWriteTimeUtc > _lastSeen)
                 .OrderByDescending(info => info.LastWriteTimeUtc)
-                .FirstOrDefault();
-            if (latest is null || latest.LastWriteTimeUtc <= _lastSeen)
+                .Select(info => (Info: info, Text: File.ReadAllText(info.FullName)))
+                .FirstOrDefault(found => CrashLogText.EndedProcess(found.Text));
+            if (latest is null)
             {
                 return;
             }
 
             File.WriteAllText(seenPath, DateTime.Now.ToString("O"), System.Text.Encoding.UTF8);
-            var crash = CrashLogText.Parse(File.ReadAllText(latest.FullName));
+            var crash = CrashLogText.Parse(latestText);
             // 晚 8 秒再问（同 mac）：错开启动时「已更新到」那条，也不挡启动
             var queue = DispatcherQueue.GetForCurrentThread();
             if (queue is null)

@@ -154,8 +154,6 @@ internal sealed partial class ClipCardView : Grid
             {
                 ShowIcon(cached);
             }
-
-            _ = TintAsync(entry.SourceExe!, context.Scale, kind, when);
         }
 
         AutomationProperties.SetAccessibilityView(icon, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
@@ -248,6 +246,13 @@ internal sealed partial class ClipCardView : Grid
 
         AutomationProperties.SetName(this, $"{ClipRowView.TitleText(entry)}，{(hasNote ? entry.Note : Detail(entry))}");
         SetChecked(context.Multi ? false : null);
+
+        // 色带取色放在最后：同一个程序算过的平均色是同步给回来的，TintAsync 当场就走到 SetChecked，那时勾选圈、悬停层得已经建好
+        // （0.6.0 真机：放在建勾选圈之前，第二次打开面板起每张有来源的卡都抛一次空引用）
+        if (hasSource)
+        {
+            _ = TintAsync(entry.SourceExe!, context.Scale, kind, when);
+        }
     }
 
     /// <summary>系统「透明效果」开没开（设置 › 个性化 › 颜色，= mac 的降低透明度反过来）。</summary>

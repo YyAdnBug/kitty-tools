@@ -238,6 +238,64 @@ Release x64 测试档 `--ui-snapshots` 整套 375 张跑完、日志没有失败
   会话里还是原来的 17 个；一次手动查计算器的窗口类时顺手 WM_CLOSE 了同时冒出来的一扇 `NarratorHelperWindow`（属于谁没来得及认，之后没再出现）。
   探针第一次跑剩下的 CalculatorApp（19:38 起、没有窗口）按 PID 结束了；两个测试档的数据目录删了。
 
+### 0.6.0 真机日志和 0.5.0 → 0.6.0 升级（2026-12-13，Windows）
+
+**一、真机日志（只读）**：正式版 `%LOCALAPPDATA%\KittyTools\logs` 里 12-05 – 12-12 的 `kitty-*.log` 和 4 份 `crash-*.log`；库、设置、凭据、同步文件夹都没开、没拷，日志没拷进仓库。
+0.6.0 是 12-12 16:21 用安装程序覆盖装的（旧进程 `instance.quit` → 新进程 `app.start`），看到 16:49。日志里**没有**剪贴板内容、原文译文、URL、密钥
+（`translate.history service=<名字>` 记的是用户给服务起的名字，不在红线里）。看到这几类：
+
+1. **`[ERROR] crash.recorded task NullReferenceException` × 37、3 份 crash 记录（16:21:59 / 16:22:04 / 16:22:09）→ 真问题，修了。**
+   栈是 `ClipCardView.SetChecked ← TintAsync`：卡片的构造函数在建勾选圈 `_check` **之前**就 `_ = TintAsync(...)`；同一个程序的平均色算过一次就缓存，第二次起
+   `IconColorAsync` 同步给回来，TintAsync 当场走到 `SetChecked` → 空引用（色带已经染上，看不出坏，但每张有来源的卡抛一次，进程没退）。用户当时刚在设置里换成「卡片」、
+   连开了两次面板。**修法**：取色挪到构造函数最后。**复现和验证**：0.6.0 的包（1c9e36d1）在升级上来的测试档上跑 `--ui-snapshots`（`KITTY_SNAPSHOT_ONLY=clip-cards`，
+   面板浅、深各开一次）+ `DOTNET_GCgen0size=0x100000`（让没人接的任务早点被收、事件早点出来）→ 出了一份和真机逐字一样的 crash 记录；修过的 Release AOT 同样跑：
+   两次开面板、没有 crash 记录，记事本那张卡的色带和图标照旧。
+2. **那三份记录会让下次启动说「上次意外退出了」——可 App 没退 → 真问题，修了。** `TaskScheduler.UnobservedTaskException`（stage: task）进程照常跑，
+   `CrashLog.CheckOnStartup` 现在跳过这种（Core `CrashLogText.EndedProcess`；记录照写，排查用）。顺手一处：`crash-seen` 读回来是本地时间、文件时刻是 UTC，
+   `DateTime` 比大小不看 Kind——东九区问过之后 9 小时里的新闪退不问，西边反过来一份问好几次；改成都按 UTC（`CrashLogText.SeenUtc`）。
+   **用户这台现在装的 0.6.0 包（没这次修复）下次打开会弹一次「上次意外退出了」，那就是这三份，不是真闪退。**
+3. **`update.check newer=False version=0.4.0 … gitcode=True` + `update.manifest-missing TaskCanceledException`，12-08 起每天一次 → 真问题，代码修了；发版那边还要做一步。**
+   GitCode 镜像的清单还停在 **0.4.0**（0.5.0 没搬过去），从这台的网络它总比 GitHub 先回，`FirstManifestAsync`「先回来、认得出的为准」就用了它、把 GitHub 那边取消
+   （那行 TaskCanceledException 就是被取消的 GitHub，不是没读到）。结果：GitHub 上发了新版这台也一直说没有；`update-site` 记成 gitcode，「打开发布页」去 GitCode、
+   闪退提示的按钮是「拷贝崩溃信息」。**修法**（mac `firstManifest` 的 ponytail 写好的升级路径）：Core `UpdateReleases.FirstManifestAsync`——先回来的不比正在跑的这一版新，
+   另一个站再等最多 5 秒，它的新就用它的；先回来的就比这一版新照旧当场用。有意取消的那个不再记 `manifest-missing`。单测 +4（`RealDeviceLogTests`）。
+   修过的 Release 在测试档上真查了一次：`version=0.5.0 … gitcode=False`（修前同一台 `version=0.4.0 gitcode=True`）。
+   **要用户 / 发版时做**：0.5.0 的检查还是「谁先回听谁」，**发 0.6.0 时一定要跑 `macos/publish-gitcode.sh windows-v0.6.0` 把它搬到 GitCode**，不然像这台一样
+   GitCode 先回的 0.5.0 用户收不到 0.6.0（最好顺手把 0.5.0 也补上）。
+4. `[WARN] app.exit-forced`（12-08 两次、12-12 一次）：R53 那个 2 秒兜底（ponytail，`Application.Exit` 漏关一扇窗），已知，没动。
+5. `[ERROR] instance.server-failed IOException 0x800700E7` × 4（12-08 09:03，0.5.0 自动更新后重开）：新进程起单实例管道时旧进程的那个还在（ERROR_PIPE_BUSY），
+   每 0.5 秒重试，旧进程 2 秒兜底退了就好了——正常退路，只是级别吵，没动。这次 0.6.0 是安装程序装的，没碰到。
+6. `[WARN] clipboard.read-open-failed`（12-09、12-10 各一次，剪贴板被别的程序占着）、`[WARN] serviceicon.fetch-failed HttpRequestException`（取服务图标没取到，用默认的）：正常退路。
+7. `shots.text-read` 16:21–16:27 约 5 秒一条、七十来条：升级后截图历史补识字（13 版库的 `shots.ocr_text`，`ShotHistory.ReadNextText` 闲着时一次一条），按设计，识完就停了。
+8. 别的会话在修的只记一笔：`app-shortcuts.read classic=False count=0` × 4（App 快捷键，f57f00b0）、晾衣绳 `clothesline.peg`（动画）、顶部胶囊（81a31b75）。
+9. **升级那一次启动**（16:21:43）：`clipboard.ready items=754`、`notes.ready count=10`（`notes.trash-purged count=1` 是 30 天到期清理）、`clothesline.restored`，没有任何
+   迁移出错（库迁移本身不写日志，版本号在测试档上核的，见下）。没有 `settings.notice-moved-top`：这台升到 5 版设置时提示位置已经不是默认的底部（用户报的就是顶部胶囊），
+   或者同步记过它——设置文件没读、没核。`features` 那行 `notes=False reminders=False statusScreen=True` 和升级前 0.5.0 那行一模一样：插件迁移照旧。
+
+**二、0.5.0 → 0.6.0 整条路（测试档）**：0.5.0 的包（`windows/build/release/0.5.0` x64 zip，2b994e37）、0.6.0 的包（1c9e36d1）解到临时目录，测试档 `KITTY_PROBE_PROFILE=UpgLog1`，
+全程 `--clipboard-paused`（不记用户此刻的剪贴板），起停都按 `--quit`。
+- **造数据**：0.5.0 第一次起（`KITTY_SEED_FEATURES=1`，照新装写开关）建好 11 版库；退出后照 0.5.0 的写法用 sqlite3 加：普通历史 2、收藏 1（带备注）、收藏夹「工作」里 1、
+  片段 1（关键词 sig）、文件 1、图片 1（文件在 `images\`）、翻译历史 1 + 生词 1、截图历史 1、便签 +2（固定的、归档的，钟用本机编号）；设置改了外观深色、粘贴纯文本、帧率 60、
+  第二语言日语、不显示常用、保留 90 天、翻译服务三个（含一个自建的 AI 服务）、状态两个（含自建的）、提醒一个、功能开便签 / 提醒 / 状态屏 + 插件保持唤醒、
+  剪贴板和快速记一条的快捷键换成 Ctrl+Alt+Shift+F11 / F12（用户开着的那份占了默认键）、提示位置留默认的底部。0.5.0 再起一次全读得出
+  （`clipboard.ready items=7`、`snippet-typing keywords=1`、`notes.ready count=3`、`reminder.start count=1`、`keep-awake.start`、两个键注册上了），存成基线。
+- **0.6.0 起同一档**：`settings.notice-moved-top` ✓；库 `user_version` 11 → **13**（`top_at` 列在、全空；`shots.ocr_text` 有了、旧截图补识了一条）✓；便签库照旧 1 版、3 条 ✓；
+  条数一条不少（剪贴板 7 / 收藏 4 / 片段 1 / 收藏夹 1 / 翻译 2 / 生词 1 / 截图 1 / 便签 3）✓；片段关键词照样在听 ✓；提醒、保持唤醒起来了 ✓；两个改过的快捷键注册上了
+  （失败的都是默认键，被用户开着的那份和别的会话的测试实例占着；「截取上次区域」时有时无，退回 0.5.0 那次也一样）✓；`features` 那行便签 / 提醒 / 状态屏 / 保持唤醒都是开 ✓（插件「照旧添加着」）。
+  设置文件和基线逐键比：变了的只有 `version` 4 → 5、`noticePosition` bottom → top、`lastRunVersion`；去掉的只有 `homeIconStyle`（0.6.0 不用了）；其余是 0.6.0 新键的默认值
+  （`clipboardStyle` list、`recordGif`、`islandHover*`、`reminders*`、`finderMenu*`、`external*`、`clothesline*`、`keepAwakeApps`、快捷键 `pasteNext` 空）；
+  翻译服务、状态、提醒、功能开关、快捷键逐项一样 ✓。
+- **同步的格式字段**：0.6.0 新加的 18 个设置键，10 个在同步表里（`SettingsSyncMap` / `SettingsSyncFields`，右键菜单那几个是按项生成的），8 个按方案就留在本机
+  （晾衣绳挂着的、外来提示三项、最近的文件夹、保持唤醒的 App 名单，PLAN-v45 有记）✓；`SettingsSyncProbe` 没跑（没开同步）。
+- **导出再导入**：升级上来的档拷一份，0.6.0 包跑 `--settings-probe`（`KITTY_SETTINGS_PROBE_ROLE=e`）：七类导出 mac 读得了、中文不转义、读回来再导一遍没出错、同步表里的设置跟着走 ✓；
+  导入前后条数逐表一样（剪贴板 7 / 收藏 4 / 片段 1 / 收藏夹 1 / 翻译 2 / 生词 1 / 便签 3），没有重复的 ✓。
+- **退回 0.5.0**（同一档，13 版库、5 版设置）：照常打开、不报错、数据都在（`Schema.Pending` 对比自己新的库一步都不跑，读写都写明列名，碰不到 `top_at` / `ocr_text`）；
+  设置文件里不认识的键读时忽略，**它下次存设置时 0.6.0 新加的那些键就没了**，再升回 0.6.0 是默认值（版本号 5 留着、不再迁一遍）——已知，不修，记在 HANDTEST 3370。
+  0.5.0 在那边取消收藏不会碰 `top_at`，回到 0.6.0 有 `Schema.DropHalfTops` 收拾。
+
+**验证**：`dotnet build windows/KittyTools.slnx -c Debug -p:Platform=x64` 0 警告；`dotnet test` 1596 全过（+6，`RealDeviceLogTests`）；Release AOT x64 / ARM64 **零 trim / AOT 警告**、四个 PRI 都在。
+四个测试档用完删了，没写过凭据。手测 HANDTEST 3360–3370。
+
 ### 主会话合并时留下的拿不准（照抄，核的时候看一眼）
 
 - 录制条 `RecordingHud.StopSlot` 从 36 改成 32 是推出来的：要看倒数时的 ✕ 对着录制条的 ✕、数完后 ■ 落在 ● 上；■ / ● 的悬停底现在是 28 的圆。
