@@ -17,6 +17,7 @@
 // 更多自定义（卡片下面写不写标题、角标、出现前等多久）、悬停时的进出全屏钮、滚轮翻排。
 // 第 3 批：预览所选窗口（WindowPreviewOverlay，默认关）、按 / 打字搜索（标题、App 名，中文认拼音和首字母；搜着时松开修饰键不切）、
 // 缩略图样式下选中那张每 0.5 秒重截一次（只这一张，省电）。
+// 第 4 批：启动器里搜窗口（launcherMatches / focusLauncherWindow，结果种类 LauncherItem.Kind.window）。
 // ponytail: 每次打开在主线程把所有 App 的窗口列一遍（量的数在 PLAN §10）；读辅助功能卡住的 App（一次超过 slowRead）
 // slowFor 之内不列。要更快就像 AltTab 那样常驻听各 App 的窗口变化、打开时直接拿。
 
@@ -146,6 +147,7 @@ import SwiftUI
   /// 空闲回收：丢掉缩略图缓存；收着时面板也放掉（下次打开再建）
   func reclaim() {
     shots.clear()
+    launcherList = nil
     guard !isOpen else { return }
     preview.reclaim()
     model.images = [:]
@@ -479,6 +481,64 @@ import SwiftUI
         self.model.images[entry.id] = image
       }
     }
+  }
+
+  // MARK: 启动器里搜窗口（第 4 批）
+
+  /// 启动器这一次列到的窗口（切过去要用 App 和窗口；每次呼出启动器重列，空闲回收清掉）
+  private var launcherList:
+    (entries: [WindowSwitcherModel.Entry], apps: [pid_t: NSRunningApplication])?
+
+  /// 启动器的「窗口」一组：所有 App 的普通窗口（本 App、「不列这些 App」里的不列），按最近用过排，一扇一行、带好搜索词（同 / 搜索：
+  /// 中文认拼音和首字母）；配哪几行由启动器自己做（LauncherModel.windowMatches）。没有辅助功能授权时空（不弹授权框）；切换器开着时
+  /// 不列（两边共用一份辅助功能对象）。启动器每次呼出第一次要用时调一次（在主线程，冷启动第一遍约 160 ms、之后 15–18 ms）。
+  /// ponytail: 要更快得常驻听各 App 的窗口变化、呼出时直接拿
+  func launcherRows() -> [LauncherItem] {
+    guard Permissions.isAccessibilityTrusted, !isOpen else { return [] }
+    listForLauncher(at: CACurrentMediaTime())
+    guard let list = launcherList else { return [] }
+    return list.entries.map { entry in
+      let terms = Self.searchTerms(for: entry)
+      var item = LauncherItem(
+        kind: .window, target: String(entry.id), title: WindowSwitcherView.title(entry),
+        subtitle: Self.launcherSubtitle(entry), names: terms.names, initials: terms.initials)
+      item.payload = list.apps[entry.pid]?.bundleURL?.path
+      return item
+    }
+  }
+
+  /// 启动器里那一行的 ↩（启动器已经收起）：切到那扇窗口。列的时候在、现在关掉了的（窗口服务器里没有了）、App 退了的响一声
+  func focusLauncherWindow(_ target: String) {
+    guard let id = CGWindowID(target), let list = launcherList,
+      let entry = list.entries.first(where: { $0.id == id }), let app = list.apps[entry.pid],
+      !app.isTerminated, DockWindows.exists(id)
+    else { return NSSound.beep() }
+    lister.focus(entry.window, of: app)
+  }
+
+  private func listForLauncher(at now: TimeInterval) {
+    let excluded = SwitcherOptions.current.excluded
+    let candidates = NSWorkspace.shared.runningApplications.filter {
+      $0.activationPolicy == .regular && !$0.isTerminated && $0.processIdentifier != getpid()
+        && (slow[$0.processIdentifier] ?? 0) <= now && !excluded.contains($0.bundleIdentifier ?? "")
+    }
+    let listing = lister.list(candidates, slowAfter: Self.slowRead)
+    for pid in listing.slow { slow[pid] = now + Self.slowFor }
+    var apps: [pid_t: NSRunningApplication] = [:]
+    var entries: [WindowSwitcherModel.Entry] = []
+    for (app, windows) in listing.groups where !windows.isEmpty {
+      apps[app.processIdentifier] = app
+      entries += windows.map {
+        .init(window: $0, pid: app.processIdentifier, appName: app.localizedName ?? "")
+      }
+    }
+    launcherList = (Self.ordered(entries, zOrder: listing.zOrder, recent: recent), apps)
+  }
+
+  /// 启动器那一行的副标题：App 名，最小化、隐藏、在别的桌面的再带上（「Safari · 已最小化」）；窗口没标题时标题已经是 App 名
+  static func launcherSubtitle(_ entry: WindowSwitcherModel.Entry) -> String {
+    let app = entry.window.title.isEmpty ? nil : entry.appName
+    return [app, entry.window.state.name].compactMap(\.self).joined(separator: " · ")
   }
 
   // MARK: 打字搜索

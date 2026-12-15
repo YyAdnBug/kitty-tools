@@ -100,6 +100,10 @@ extension LauncherModel {
     menuTarget = menuApp()
     menuExpiry?.cancel()
     menuExpiry = nil
+    // 窗口每次呼出重列（窗口开开关关，上一次的不可信）
+    windowTask?.cancel()
+    windowTask = nil
+    windowRows = nil
     refreshShortcuts(now: now)
     if !isFixture,
       Self.needsRescan(
@@ -160,6 +164,9 @@ extension LauncherModel {
     checked = []
     checkAnchor = nil
     menuTarget = nil
+    windowTask?.cancel()
+    windowTask = nil
+    windowRows = nil
     // 读到的菜单只留半分钟（插件说明里这么写的）：这期间再呼出同一个 App 不用重读
     menuExpiry = Task { [weak self] in
       try? await Task.sleep(for: .seconds(MenuSearch.staleAfter))
@@ -403,6 +410,9 @@ extension LauncherModel {
     let menus = longEnough ? menuMatches(query) : []
     // 菜单栏图标和它们菜单里记下来的项（菜单栏收纳 D9）：同上，排在前台 App 的菜单项后面
     let menuBar = longEnough && features.contains(.menuBarTidy) ? menuBarMatches(query) : []
+    // 开着的窗口（窗口切换器加强第 4 批）：同上至少 2 个字；有本地结果时接在它们后面；没有时只有对得好的（词首以上）排第一行
+    // （↩ 切过去），只是子串对上的（浏览器标题长，网页搜索的词常被接住）排在兜底搜索后面
+    let windows = longEnough && features.contains(.dockPreview) ? windowMatches(query) : []
     // 兜底默认只在没有本地结果时出现（和 Alfred 一样；以前带空格的查询把兜底排到匹配的 App 前面），
     // 设置里可改成总是附在最后。已经有网址 / 路径直达项、或明写了 http(s):// 的就不再兜底（体检 B35：
     // 以前只看开头是不是 http，「http 缓存」「https 证书」没有本地结果时什么都不剩）
@@ -429,8 +439,11 @@ extension LauncherModel {
       head.isEmpty && !explicit && !secret && settings.isOn("builtin:open")
       ? [FileSearch.searchItem(for: query)].compactMap { $0 } : []
     let tail = tx + history + partialPrompts + offers + fallback + files + settingRows
+    let strong = head.isEmpty ? windows.filter { LauncherMatch.score(query, item: $0) >= 60 } : []
+    let weak = windows.filter { window in !strong.contains { $0.id == window.id } }
     var rows =
-      (head.isEmpty ? tail + menus + menuBar : head + menus + menuBar + tail).filter {
+      (head.isEmpty
+      ? strong + tail + weak + menus + menuBar : head + windows + menus + menuBar + tail).filter {
         seen.insert($0.id).inserted
       }
     // 书签开着 Safari、没给完全磁盘访问权限：插在第 2 行提示一次去授权（产品体检 C2；↩ 按不到它、又一定看得见）。
@@ -494,6 +507,50 @@ extension LauncherModel {
 
   /// 测试等读菜单那一次读完
   func menuLookup() async { await menuTask?.value }
+
+  /// 窗口里对上 query 的（第 4 批）：这次呼出列到的那份里配，按对上的好坏排、一样好按最近用过，最多 windowLimit 行；
+  /// 还没列过就排一个任务去列（这一下先没有）
+  private func windowMatches(_ query: String) -> [LauncherItem] {
+    guard let rows = windowRows else {
+      loadWindows()
+      return []
+    }
+    return rows.enumerated()
+      .compactMap { offset, item -> (score: Double, offset: Int, item: LauncherItem)? in
+        let score = LauncherMatch.score(query, item: item)
+        return score > 0 ? (score, offset, item) : nil
+      }
+      .sorted { ($0.score, -$0.offset) > ($1.score, -$1.offset) }
+      .prefix(Self.windowLimit).map(\.item)
+  }
+
+  /// 启动器里最多列几扇窗口
+  static let windowLimit = 6
+
+  /// 列窗口（主线程：辅助功能要在主线程读；排成一个任务，打字的那一下先把结果画出去），列完还开着就重搜。用户挪过选中就留在
+  /// 原来那一项；没挪过就照新的排法（对得好的窗口可能成了第一行——不同于菜单项：切窗口不会误按什么）
+  private func loadWindows() {
+    guard windowTask == nil else { return }
+    windowTask = Task {
+      await Task.yield()
+      guard !Task.isCancelled, isShown else {
+        windowTask = nil
+        return
+      }
+      windowRows = listWindows()
+      windowTask = nil
+      guard armed == nil, fileRequest == nil, commandRequest == nil, pathRequest == nil,
+        review == nil, output == nil, LauncherMatch.isLongEnough(query)
+      else { return }
+      let kept = selectedItem?.id
+      let moved = userMovedSelection
+      search()
+      if moved, let kept { reselect(kept) }
+      userMovedSelection = moved
+    }
+  }
+
+  func windowLookup() async { await windowTask?.value }
 
   /// 别名（关键词）和输入一字不差的脚本行（不分大小写、去掉两头空白）。纯函数，配单测
   static func aliased(
@@ -1355,7 +1412,7 @@ extension LauncherModel {
         ? nil : Self.item(kind: .path, target: target, title: title)
     // 不记使用，不会出现
     case .search, .calculation, .clip, .prompt, .translate, .process, .ip, .reminder,
-      .scriptResult, .menuItem, .menuBarItem:
+      .scriptResult, .menuItem, .menuBarItem, .window:
       return nil
     }
   }

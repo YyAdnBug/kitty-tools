@@ -5442,6 +5442,24 @@
         }
       }
     },
+    "launcher.kind.window" : {
+      "comment" : "启动器行右侧的类型",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Window"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "窗口"
+          }
+        }
+      }
+    },
     "launcher.menuItem.press" : {
       "comment" : "动作：执行前台 App 的一个菜单项",
       "extractionState" : "extracted_with_value",
@@ -18953,6 +18971,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Toggle Full Screen"
+          }
+        }
+      }
+    },
+    "切换到窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to Window"
           }
         }
       }

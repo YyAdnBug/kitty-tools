@@ -1,6 +1,6 @@
 // 窗口切换器（2026-12-14）的纯函数：排序、一开始选哪张、要按着的修饰键、↑↓ 换排、一次列几个 App 的快捷键归属；
 // 2026-12-15 加强第 1 批：排序的几档和按 App 分组、列哪些（筛选）、大小档位、读设置、数字键；
-// 第 2 批：App 图标、标题列表的排法，同一 App 合成一格，样式和出现前等多久的读法；第 3 批：打字搜索
+// 第 2 批：App 图标、标题列表的排法，同一 App 合成一格，样式和出现前等多久的读法；第 3 批：打字搜索；第 4 批：启动器里搜窗口
 import AppKit
 import Carbon.HIToolbox
 import Testing
@@ -252,6 +252,66 @@ struct WindowSwitcherTests {
     let terms = Dictionary(
       uniqueKeysWithValues: entries.map { ($0.id, WindowSwitcher.searchTerms(for: $0)) })
     #expect(WindowSwitcher.searched(entries, query: "qsy", terms: terms).map(\.id) == [1])
+  }
+
+  /// 第 4 批：启动器的「窗口」一组——每次呼出第一次要用时排一个任务去列（打字那一下先没有），列完重搜；有本地结果时接在
+  /// 后面，没有时对得好的（词首以上）是第一行（↩ 切过去），只是子串对上的排在兜底搜索后面；插件没添加时不列；↩ 收起、按编号切
+  @Test func launcherListsWindows() async throws {
+    let model = LauncherModel(usage: try LauncherUsage(db: Database(path: ":memory:")), apps: [])
+    var lists = 0
+    var focused: [String] = []
+    func window(_ id: Int, _ title: String) -> LauncherItem {
+      let terms = LauncherItem.searchTerms(title, chinese: nil, english: title)
+      return LauncherItem(
+        kind: .window, target: String(id), title: title, subtitle: "Microsoft Word",
+        names: terms.names, initials: terms.initials)
+    }
+    model.listWindows = {
+      lists += 1
+      return [window(42, "周报.docx"), window(43, "我的周报草稿")]
+    }
+    model.focusWindow = { focused.append($0) }
+    model.prepareForShow()
+    model.query = "周报"
+    await model.windowLookup()
+    #expect(lists == 1)
+    // 「周报.docx」开头对上：第一行、默认选中；「我的周报草稿」只是子串：排在兜底搜索后面
+    #expect(model.results.first?.target == "42" && model.selection == 0)
+    let search = try #require(model.results.firstIndex { $0.kind == .search })
+    let weak = try #require(model.results.firstIndex { $0.target == "43" })
+    #expect(search < weak)
+    // 同一次呼出里再打字不重列
+    model.query = "周报.d"
+    await model.windowLookup()
+    #expect(lists == 1)
+    model.execute(try #require(model.results.first { $0.kind == .window }))
+    #expect(focused == ["42"])
+    // 再呼出：重列
+    model.didHide()
+    model.prepareForShow()
+    model.query = "周报"
+    await model.windowLookup()
+    #expect(lists == 2)
+    // 插件没添加：不列
+    model.didHide()
+    var state = LauncherItem.ActionState()
+    state.features.remove(.dockPreview)
+    model.actionState = { state }
+    model.prepareForShow()
+    model.query = "周报"
+    await model.windowLookup()
+    #expect(!model.results.contains { $0.kind == .window })
+    #expect(lists == 2)
+  }
+
+  /// 启动器那一行的副标题：App 名，最小化、隐藏、在别的桌面的再带上；没标题的（标题已经是 App 名）只写状态
+  @Test func launcherSubtitle() {
+    #expect(WindowSwitcher.launcherSubtitle(entry(1, pid: 10)) == "App 10")
+    #expect(
+      WindowSwitcher.launcherSubtitle(entry(1, pid: 10, state: .minimized)) == "App 10 · 已最小化")
+    let untitled = WindowSwitcherModel.Entry(
+      window: DockWindow(id: 2, title: "", state: .elsewhere, size: .zero), pid: 10, appName: "访达")
+    #expect(WindowSwitcher.launcherSubtitle(untitled) == "在别的桌面")
   }
 
   /// 数字键：上面一排和小键盘的 1–9；0 不算

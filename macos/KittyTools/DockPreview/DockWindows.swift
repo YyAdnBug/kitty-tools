@@ -220,6 +220,14 @@ struct DockWindow: Identifiable, Equatable {
     }
   }
 
+  /// 这扇窗口还在不在（窗口服务器的表里还有它；关掉的没了）。启动器里选了一扇之前列到的窗口时核对
+  static func exists(_ id: CGWindowID) -> Bool {
+    let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]] ?? []
+    return info.contains {
+      ($0[kCGWindowNumber as String] as? Int).flatMap { CGWindowID(exactly: $0) } == id
+    }
+  }
+
   /// 这个 App 在屏上最前面那扇普通窗口在哪（窗口服务器的坐标）；没有就 nil（窗口切换器「出在前台窗口所在的屏」）
   static func frontFrame(pid: pid_t) -> CGRect? {
     screenWindows().first {

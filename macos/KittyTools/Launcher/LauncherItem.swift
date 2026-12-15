@@ -41,6 +41,9 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
     /// 菜单栏收纳插件（2026-12-10 第 4 批 D9）：一个菜单栏图标（目标「bundle id#第几个」，↩ 打开它的菜单），或者记下来的
     /// 它菜单里的一项（目标再接一个换行和各级标题，用 U+001F 隔开；↩ 打开那个菜单、按那一项）。payload 是 App 的路径（画图标）
     case menuBarItem
+    /// 一扇窗口（2026-12-15 窗口切换器加强第 4 批，WindowSwitcher.launcherMatches；归程序坞预览插件、要辅助功能授权）：
+    /// 目标是窗口编号，payload 是它 App 的路径（画图标）；↩ 切过去（不记使用：窗口说没就没）
+    case window
 
     /// 只有这些记使用、能出现在「常用」里、能收藏
     var isRecorded: Bool { [.app, .action, .url, .path, .system, .script].contains(self) }
