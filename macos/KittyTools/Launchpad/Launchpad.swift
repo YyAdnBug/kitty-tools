@@ -118,11 +118,13 @@ final class Launchpad {
     guard !isOpen else { return false }
     guard Self.isOn else { return false }
     guard canOpen() else {
+      Log.launchpad.warning("打不开（canOpen 不让）")
       NSSound.beep()
       return false
     }
     // 调度中心开着：先让它退。启动台照常马上出来，退干净之前不收鼠标、不拿键盘（`waitForMissionControl`）
     let missionControl = LaunchpadMissionControl.isActive()
+    Log.launchpad.info("打开\(interactive ? "（捏合）" : "")\(missionControl ? " · 先退调度中心" : "")")
     if missionControl { LaunchpadMissionControl.dismiss() }
     willOpen()
     prepare()
@@ -340,6 +342,7 @@ final class Launchpad {
   /// `velocity`：开 / 收进度每秒变多少（张开松手时接着手指的速度）；`forward` = false 是捏到一半松手、倒着走打开那一段
   private func close(animated: Bool, velocity: Double, forward: Bool) {
     guard let panel = book.beginClose() as? LaunchpadPanel else { return }
+    Log.launchpad.info("收起\(forward ? "" : "（捏到一半松手）")")
     // 这块面板的模型在这里就取：走完的时候 self.model 可能已经是后来又开的那块的（G20）
     let closingModel = model
     lastPage = model?.page ?? lastPage
@@ -701,6 +704,7 @@ final class Launchpad {
     guard LaunchpadCatalog.canDelete(app) else { return }
     LaunchpadRecycle.moveToTrash(app) { [weak self] success in
       guard let self else { return }
+      Log.launchpad.info("删 App：\(success ? "进了废纸篓" : "没成")")
       guard success else {
         self.island?.show(
           "没能删掉「\(app.name)」",

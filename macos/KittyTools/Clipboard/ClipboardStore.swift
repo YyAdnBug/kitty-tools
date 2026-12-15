@@ -148,6 +148,9 @@ import Observation
   /// 同内容的条目（列表里的，或删了还没提交的）挪到最前，不另起一条
   func record(_ new: ClipItem, rich: Data? = nil) {
     let index = items.firstIndex { $0.hasSameContent(as: new) }
+    Log.clipboard.info(
+      "记下：\(new.kind)\(new.richType.map { "（\($0.rawValue)）" } ?? "") · 来自 \(new.sourceBundleID ?? "-") · \(index == nil ? "新的一条" : "已有，挪到最前") · 共 \(items.count + (index == nil ? 1 : 0)) 条"
+    )
     if var existing = index.map({ items.remove(at: $0) }) ?? reclaim(sameContentAs: new) {
       searchKeys[existing.id] = nil
       if existing.kind == .image, existing.id != new.id { images.delete(new.id) }

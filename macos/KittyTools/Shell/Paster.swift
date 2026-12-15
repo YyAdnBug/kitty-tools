@@ -162,7 +162,13 @@ enum Paster {
   /// movingLeft：片段 {cursor}，⌘V 之后等 50 ms 按这么多次 ←，把光标挪回占位符处（超过 maxCaretMoves 不挪）。
   /// 未授权返回 false，内容仍留在剪贴板里
   static func pasteToFrontmost(movingLeft moves: Int = 0) -> Bool {
-    guard Permissions.isAccessibilityTrusted else { return false }
+    guard Permissions.isAccessibilityTrusted else {
+      Log.app.warning("粘贴：没有辅助功能授权，没发 ⌘V（内容留在剪贴板里）")
+      return false
+    }
+    Log.app.info(
+      "粘贴：向 \(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "-") 发 ⌘V\(moves > 0 ? "，光标左移 \(moves)" : "")"
+    )
     // ponytail: 按物理键位发 V（kVK_ANSI_V），Dvorak 这类布局下会变成别的键；真有人用再按布局查键码
     let source = CGEventSource(stateID: .combinedSessionState)
     OwnKeys.sent()

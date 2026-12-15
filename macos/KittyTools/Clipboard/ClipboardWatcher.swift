@@ -207,11 +207,12 @@ final class ClipboardWatcher {
     // 「忽略下一次复制」在隐私标记之前看：点了它再去密码管理器里复制密码（正是要用它的时候），这一次算用掉；
     // 别的程序清空剪贴板（没有类型）不算一次复制
     if skipsNextCopy, !types.isEmpty {
+      Log.clipboard.info("跳过：忽略下一次复制")
       skipsNextCopy = false
       onSkippedNext?()
       return
     }
-    guard !Self.isPrivate(types) else { return }
+    guard !Self.isPrivate(types) else { return Log.clipboard.info("跳过：隐私标记") }
     let remote = Self.isCrossDevice(types)
 
     let defaults = UserDefaults.standard
@@ -229,7 +230,7 @@ final class ClipboardWatcher {
       bundleID: source.bundleID,
       excluded: Set(defaults.stringArray(forKey: Prefs.clipboardExcludedBundleIDs) ?? []))
     {
-      return
+      return Log.clipboard.info("跳过：排除的 App \(source.bundleID ?? "-")")
     }
     var item = ClipItem(kind: .text, sourceName: source.name, sourceBundleID: source.bundleID)
 
@@ -246,6 +247,8 @@ final class ClipboardWatcher {
     if let text = pasteboard.string(forType: .string) {
       guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
       guard text.utf8.count <= Self.maxTextBytes else {
+        // 日志可记：只有大小
+        Log.clipboard.info("跳过：太大 \(text.utf8.count >> 10) KB")
         if records { skipped.tooLarge += 1 }
         return
       }
@@ -253,6 +256,7 @@ final class ClipboardWatcher {
         !(defaults.bool(forKey: Prefs.clipboardBlockSensitive)
           && ClipboardFilter.looksSensitive(text))
       else {
+        Log.clipboard.info("跳过：像密钥")
         if records { skipped.sensitive += 1 }
         return
       }
@@ -281,6 +285,7 @@ final class ClipboardWatcher {
       let images = store.images
       Task { [item] in
         guard let info = await images.save(data, isPNG: isPNG, id: item.id) else {
+          Log.clipboard.warning("图片没存成（\(data.count >> 10) KB）")
           skipped.images += 1
           return
         }

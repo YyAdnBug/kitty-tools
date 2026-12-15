@@ -243,6 +243,7 @@ import Synchronization
         return skip("关键词之后又打了字")
       }
       KeywordTap.deleteBackward(match.keyword.count)
+      Log.snippets.info("展开片段：带填空，交给面板问")
       fill(snippet)
       return
     }
@@ -271,6 +272,9 @@ import Synchronization
     }
     // 同剪贴板面板里粘贴：用过的挪到最前
     store.bump(snippet.id)
+    Log.snippets.info(
+      "展开片段 → \(NSRunningApplication(processIdentifier: match.pid)?.bundleIdentifier ?? "-")\(expanded.charactersAfterCursor > 0 ? " · 有 {cursor}" : "")"
+    )
     let task = Task { [weak self] in
       try? await Task.sleep(for: .milliseconds(300))
       guard !Task.isCancelled else { return }

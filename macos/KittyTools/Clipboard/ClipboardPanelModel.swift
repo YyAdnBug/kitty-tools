@@ -937,7 +937,11 @@ import Observation
       return
     }
     if inputs == nil, asksInputs(items, copies: false, plainText: plainText) { return }
-    send(payload(for: items, plainText: plainText ?? pastesPlainByDefault, inputs: inputs ?? [:]))
+    let plain = plainText ?? pastesPlainByDefault
+    Log.clipboard.info(
+      "粘贴 \(items.count) 条（\(items.map { "\($0.kind)" }.joined(separator: ","))）\(plain ? " · 纯文本" : "")"
+    )
+    send(payload(for: items, plainText: plain, inputs: inputs ?? [:]))
   }
 
   /// ⌘K「转换 ▸」选了一项（第七轮体检 N1）：换出来的字当新文字粘贴，和普通粘贴同一条路（收起面板、粘回原 App）。
