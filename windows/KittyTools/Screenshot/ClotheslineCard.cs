@@ -321,6 +321,22 @@ internal sealed partial class ClotheslineCard : Window
     }
 
     /// <summary>
+    /// 露出来之前先整个藏着（截完图飞过来的那张，2026-12-15：窗口要先露面才读得进缩略图、拍得了摆的快照，落到那一帧才露）：
+    /// 区域是空的（看不见、点不到）、DWM 不画外框；下一次 Clip 换掉。
+    /// </summary>
+    public void Conceal()
+    {
+        DrawFrame(false);
+        var region = CreateRectRgn(0, 0, 0, 0);
+        if (region != IntPtr.Zero && SetWindowRgn(Hwnd, region, true) == 0)
+        {
+            DeleteObject(region);
+        }
+
+        _clipped = true;
+    }
+
+    /// <summary>
     /// DWM 画不画这扇窗口的圆角细边和阴影（非客户区渲染开 / 关）。关着的时候每次都再设一遍（摆的时候逐帧调）：刚建好、第一次露出来的
     /// 那扇设了以后又被设回去过，转着的快照外面照样露一圈直框（逐帧自检量到第一张卡挂上来那次 18 帧）；开回来只在状态变了时设。
     /// </summary>

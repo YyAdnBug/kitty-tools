@@ -1,7 +1,8 @@
 // 晾衣绳在屏上的逐帧自检（2026-12-12 用户真机测 0.6.0：出现时图片外面多一圈框、过一会儿才消失；截完图挂上去那一下的动画不对）：
 // `--clothesline-screen-test=<目录>`，只在测试档。屏幕顶上左右两头各铺一块自己的纯色底板（晾衣绳从两头往中间挂），
 // 自己画的两张假截图依次挂上去：① 横的一张（绳子从顶上掉下来、这张摆一下）；等它收起，② 竖的一张（两张一起掉下来、新的那张摆一下）；
-// 再收起后 ③ 按快捷键那样叫出来（不挂新的）。抓屏只读两块底板（ScreenStrip，不存整屏），每帧存进 frames\，
+// 再收起后 ③ 按快捷键那样叫出来（不挂新的）；然后取下全部，④ 截完图从底板里一块横的选区飞上来（落在左边）、⑤ 再从右边底板里一块竖的选区飞上来
+// （2026-12-15 照 mac 飞，飞行卡片 ShotToss 每帧在哪也记下）；⑥ 换成角落缩略图，右下角一块底板里的选区飞到角落那张卡（隐身 → 落到了显形）。抓屏只读两块底板（ScreenStrip，不存整屏），每帧存进 frames\，
 // report.md 里逐帧记底板上和底板颜色差得多的那一块的外框、每张卡窗口实际多大（DWM 画的那一圈，DWMWA_EXTENDED_FRAME_BOUNDS；
 // 连看不见的边的窗口、客户区）和该多大、是不是正在摆（画在分层窗口里转）。
 // 窗口自己的抓图看不到 DWM 给窗口的出场动画、窗口大小和内容对不上的那几帧，这里看得到。跑完就退。
@@ -29,8 +30,10 @@ internal static partial class ClotheslineScreenProbe
     /// <summary>底板的颜色（和卡片、绳子、夹子都差得远）。</summary>
     private static readonly (byte R, byte G, byte B) Ground = (40, 150, 90);
 
-    /// <summary>每块底板多宽（DIP）：一边挂一张卡（最宽 180）离屏幕边 44，再给阴影、外框留地方。</summary>
+    /// <summary>每块底板多宽（DIP）：一边挂一张卡（最宽 180）离屏幕边 44，再给阴影、外框留地方；多高（DIP）：④⑤ 起飞的选区也在底板里。</summary>
     private const double StripDip = 420;
+
+    private const double TallDip = 600;
 
     public static bool IsRequested(string[] args)
         => Paths.IsTestProfile && args.Any(arg => arg.StartsWith(ArgumentPrefix, StringComparison.OrdinalIgnoreCase));
@@ -50,7 +53,7 @@ internal static partial class ClotheslineScreenProbe
     /// <summary>每一帧时（UI 线程的 Rendering）每张卡的窗口：DWM 画的那一圈（物理像素）、该多大、露没露着。</summary>
     private sealed record Sample(
         double Ms, List<(string Id, WinRect Frame, WinRect Window, WinRect Client, int WantedWidth, int WantedHeight, bool Visible, bool Turning,
-            ClotheslineLayerCard? Drawn)> Cards);
+            ClotheslineLayerCard? Drawn)> Cards, WinRect Toss, WinRect Corner, bool CornerCloaked);
 
     public static async Task RunAsync(string directory)
     {
@@ -69,7 +72,9 @@ internal static partial class ClotheslineScreenProbe
         EventHandler<object> sampler = (_, _) => samples.Add(new Sample(Clock(), Clothesline.CardsForProbe
             .Select(card => (card.Id, VisibleFrame(card.Hwnd), WindowRect(card.Hwnd), ClientRect(card.Hwnd), card.Width, card.Height,
                 IsWindowVisible(card.Hwnd), card.Turning, card.Drawn))
-            .ToList()));
+            .ToList(), ShotToss.HandleForProbe != IntPtr.Zero ? WindowRect(ShotToss.HandleForProbe) : default,
+            ScreenshotCard.HandleForProbe != IntPtr.Zero ? WindowRect(ScreenshotCard.HandleForProbe) : default,
+            ScreenshotCard.HandleForProbe != IntPtr.Zero && Cloaked(ScreenshotCard.HandleForProbe)));
         try
         {
             // 卡片设着「谁截图录屏都不进」：自检要抓得到它（同截图自检）
@@ -82,27 +87,31 @@ internal static partial class ClotheslineScreenProbe
             var scale = display.Scale <= 0 ? 1 : display.Scale;
             var width = (int)Math.Ceiling(StripDip * scale);
             var height = (int)Math.Ceiling((ClotheslineLayout.PanelHeight(work.Width / scale) + 30) * scale);
+            var tallHeight = (int)Math.Ceiling(TallDip * scale);
             var strips = new[]
             {
                 ("左", new RectInt32(work.Left, work.Top, width, height)),
                 ("右", new RectInt32(work.Right - width, work.Top, width, height)),
             };
-            foreach (var (_, area) in strips)
+            var tallLeft = new[] { ("左", new RectInt32(work.Left, work.Top, width, tallHeight)) };
+            var tallRight = new[] { ("右", new RectInt32(work.Right - width, work.Top, width, tallHeight)) };
+            var corner = new[] { ("角落", new RectInt32(work.Right - width, work.Bottom - tallHeight, width, tallHeight)) };
+            foreach (var (_, area) in tallLeft.Concat(tallRight).Concat(corner))
             {
                 backdrops.Add(ScreenStrip.ShowBackdrop(area, ColorHelper.FromArgb(255, Ground.R, Ground.G, Ground.B)));
             }
 
             await Task.Delay(900);
-            report.Append($"屏幕缩放 {scale:0.##}，工作区 {work.Left},{work.Top},{work.Right},{work.Bottom}；每块底板 {width} × {height}。\n\n");
+            report.Append($"屏幕缩放 {scale:0.##}，工作区 {work.Left},{work.Top},{work.Right},{work.Bottom}；每块底板 {width} × {tallHeight}（①–③ 只抓上面 {height} 高）。\n\n");
             CompositionTarget.Rendering += sampler;
 
             var center = (X: work.Left + work.Width / 2, Y: work.Top + work.Height / 2);
             var wide = await SamplePngAsync(1600, 900, Color.FromArgb(255, 0, 120, 212));
             var tall = await SamplePngAsync(760, 1100, Color.FromArgb(255, 216, 59, 1));
 
-            async Task Segment(string name, Action action, int holdMs)
+            async Task Segment(string name, Action action, int holdMs, IReadOnlyList<(string, RectInt32)>? areas = null)
             {
-                var recorders = strips.Select(strip => (strip.Item1, strip.Item2, Strip: ScreenStrip.Start(strip.Item2), Started: Clock())).ToList();
+                var recorders = (areas ?? strips).Select(strip => (strip.Item1, strip.Item2, Strip: ScreenStrip.Start(strip.Item2), Started: Clock())).ToList();
                 await Task.Delay(120);
                 var at = Clock();
                 action();
@@ -110,7 +119,7 @@ internal static partial class ClotheslineScreenProbe
                 foreach (var (side, area, strip, started) in recorders)
                 {
                     var part = await strip.StopAsync();
-                    var rows = new StringBuilder("| ms | 外框 | 直框 | 卡片窗口 |\n|---|---|---|---|\n");
+                    var rows = new StringBuilder("| ms | 外框 | 直框 | 飞 | 卡片窗口 |\n|---|---|---|---|---|\n");
                     var (turning, worstRing, framed, extraWidth, extraHeight) = (0, 0, 0, 0, 0);
                     foreach (var frame in part)
                     {
@@ -152,7 +161,15 @@ internal static partial class ClotheslineScreenProbe
                             $"{card.Frame.Left - area.X},{card.Frame.Top - area.Y},{card.Frame.Right - area.X},{card.Frame.Bottom - area.Y}" +
                             $"（窗口 {card.Window.Right - card.Window.Left}×{card.Window.Bottom - card.Window.Top}，" +
                             $"客户区 {card.Client.Right}×{card.Client.Bottom}）／{card.WantedWidth}×{card.WantedHeight}"));
-                        rows.Append($"| {ms:0} | {Blob(frame.Pixels, strip.Width, strip.Height)} | {ring} | {cards} |\n");
+                        var toss = index < 0 || samples[index].Toss.Right <= samples[index].Toss.Left ? string.Empty
+                            : $"{samples[index].Toss.Left - area.X},{samples[index].Toss.Top - area.Y},{samples[index].Toss.Right - area.X},{samples[index].Toss.Bottom - area.Y}";
+                        if (index >= 0 && samples[index].Corner.Right > samples[index].Corner.Left)
+                        {
+                            var card = samples[index].Corner;
+                            toss += $"；角落卡{(samples[index].CornerCloaked ? "（隐身）" : string.Empty)} {card.Left - area.X},{card.Top - area.Y},{card.Right - area.X},{card.Bottom - area.Y}";
+                        }
+
+                        rows.Append($"| {ms:0} | {Blob(frame.Pixels, strip.Width, strip.Height)} | {ring} | {toss} | {cards} |\n");
                     }
 
                     report.Append($"## {name}（{side}）\n\n{part.Count} 帧（frames\\{name}-{side}-<ms>.png）。" +
@@ -179,6 +196,34 @@ internal static partial class ClotheslineScreenProbe
             await Segment("3-叫出来", Clothesline.Toggle, 2200);
             Clothesline.Hide();
             await Task.Delay(400);
+
+            // ④⑤ 截完图从选区飞上来：先取下全部（空绳），选区摆在底板中下部（选区那块在屏幕上是底板的绿，第一帧就是飞行卡片）
+            Clothesline.Stop();
+            await Task.Delay(300);
+            var (wideWidth, wideHeight) = ((int)(320 * scale), (int)(180 * scale));
+            var wideFrom = new PixelBounds(work.Left + (int)(70 * scale), work.Top + (int)(380 * scale), 0, 0);
+            wideFrom = wideFrom with { Right = wideFrom.Left + wideWidth, Bottom = wideFrom.Top + wideHeight };
+            await Segment("4-飞上来横的", () => Peg(wide, 1600, 900, wideFrom), 2400, tallLeft);
+            var (tallWidth, tallHeightPixels) = ((int)(152 * scale), (int)(220 * scale));
+            var tallFrom = new PixelBounds(work.Right - (int)(260 * scale), work.Top + (int)(340 * scale), 0, 0);
+            tallFrom = tallFrom with { Right = tallFrom.Left + tallWidth, Bottom = tallFrom.Top + tallHeightPixels };
+            await Segment("5-飞上来竖的", () => Peg(tall, 760, 1100, tallFrom), 2400, tallRight);
+            Clothesline.Hide();
+            await Task.Delay(400);
+
+            // ⑥ 角落缩略图：选区在右下角那块底板的中上部，飞到右下角那张卡（直接调 ScreenshotCard.Show，不响快门声）
+            Clothesline.Stop();
+            SettingsService.Current.ShotPlacement = "card";
+            var cornerFrom = new PixelBounds(work.Right - (int)(380 * scale), work.Bottom - (int)(560 * scale), 0, 0);
+            cornerFrom = cornerFrom with { Right = cornerFrom.Left + wideWidth, Bottom = cornerFrom.Top + wideHeight };
+            await Segment("6-飞到角落", () =>
+            {
+                _ = ShotHistory.RecordAsync(wide, 1600, 900, 1, ShotKind.Shot, frame: cornerFrom);
+                ScreenshotCard.Show(wide, cornerFrom);
+            }, 1600, corner);
+            ScreenshotCard.CloseForProbe();
+            SettingsService.Current.ShotPlacement = "clothesline";
+            await Task.Delay(400);
             exitCode = 0;
         }
         catch (Exception ex)
@@ -200,10 +245,12 @@ internal static partial class ClotheslineScreenProbe
         }
     }
 
-    /// <summary>照截完图那样：记进截图历史（不等），挂上去（Clothesline 等它记好再挂）。</summary>
+    /// <summary>照截完图那样：记进截图历史（不等），挂上去（Clothesline 等它记好再挂，或者从选区 frame 飞上来）。</summary>
     private static void Peg(byte[] png, int width, int height, (int X, int Y) center)
+        => Peg(png, width, height, new PixelBounds(center.X - width / 4, center.Y - height / 4, center.X + width / 4, center.Y + height / 4));
+
+    private static void Peg(byte[] png, int width, int height, PixelBounds frame)
     {
-        var frame = new PixelBounds(center.X - width / 4, center.Y - height / 4, center.X + width / 4, center.Y + height / 4);
         _ = ShotHistory.RecordAsync(png, width, height, 1, ShotKind.Shot, frame: frame);
         Log.Info($"clothesline-screen peg={Clothesline.Peg(png, frame)}");
     }
@@ -307,6 +354,9 @@ internal static partial class ClotheslineScreenProbe
 
     private static bool Same(WinRect a, WinRect b) => a.Left == b.Left && a.Top == b.Top && a.Right == b.Right && a.Bottom == b.Bottom;
 
+    private static bool Cloaked(IntPtr hwnd)
+        => DwmGetWindowAttributeInt(hwnd, 14 /* DWMWA_CLOAKED */, out var cloaked, sizeof(int)) == 0 && cloaked != 0;
+
     private static WinRect WindowRect(IntPtr hwnd) => GetWindowRect(hwnd, out var rect) ? rect : default;
 
     private static WinRect ClientRect(IntPtr hwnd) => GetClientRect(hwnd, out var rect) ? rect : default;
@@ -322,6 +372,9 @@ internal static partial class ClotheslineScreenProbe
 
     [LibraryImport("dwmapi.dll")]
     private static partial int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out WinRect value, int size);
+
+    [LibraryImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")]
+    private static partial int DwmGetWindowAttributeInt(IntPtr hwnd, int attribute, out int value, int size);
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

@@ -14,8 +14,8 @@
 // 指针停在一张卡上 0.4 秒、最近 1 秒没按过键、指针下面真是这张卡、键盘不在本程序别的窗口里时临时挂键（mac HoverKeyPanel，KeyActivity）：Ctrl+C 拷贝、Ctrl+S 存储、Esc 收起，空格看大图、Backspace / Delete 取下、
 // Ctrl+Z 挂回刚取下的（mac 第 3 批）；取下、开着大图时键先留着，指针离开这一排才撤（不然紧跟的 Ctrl+Z、第二下 Backspace 落进前台程序）。
 // 和 mac 不一样（MAC-DIFF）：每张卡是一扇不透明的 DWM 小窗（ClotheslineCard），静止时不歪（只在摆的那一两秒画进分层窗口里转）；
-// 出来的触发是屏幕最上沿（Windows 没有菜单栏）；Windows 多一个「全部存储」；截完图不从选区飞过来（Windows 的截图不飞，0.1.0 用户定的），
-// 挂上去那一下那儿往下砸、卡片摆一下（mac 不飞的那条路）。录屏时分层窗口不出来（它进录屏，卡片不进），那几秒没有绳子。
+// 出来的触发是屏幕最上沿（Windows 没有菜单栏）；Windows 多一个「全部存储」；截完图从选区飞上来（用户 2026-12-15 定
+// PLAN-v42 Q1 照 mac 飞：ShotToss，落到那一帧交接 TryHandOff）；不飞的（关了动画效果、录屏开着、长截图、录制）挂上去那一下那儿往下砸、卡片摆一下（mac 不飞的那条路）。录屏时分层窗口不出来（它进录屏，卡片不进），那几秒没有绳子。
 // ponytail: 挂着东西时每 150 ms（出来时 100 ms）看一眼指针在哪——Windows 没有「只听移动、不吞点击」的办法：贴在顶边的感应条会吃掉
 // 最大化窗口顶上那一行的点击（标签页、右上角的关闭），低级鼠标钩子又要单独的线程；什么都没挂时不跑。要省就换成钩子线程。
 // ponytail: 收着时那几扇小窗留着（再出来不用重建，8 张也就几 MB）；取下、停掉时才关。
@@ -70,6 +70,15 @@ internal static partial class Clothesline
 
     /// <summary>每张卡上一帧画成什么样（取下的那一刻从这里接着往下坠）。</summary>
     private static readonly Dictionary<string, ClotheslineLayerCard> Drawn = new();
+
+    /// <summary>
+    /// 正从选区飞过来、还没交给绳子的那几张（mac incoming，2026-12-15 照 mac 飞）：已经在 Pegged 里、排的时候占着位置，绳子上不画它；
+    /// 值是原图的像素尺寸（历史还没记好时排法要它）。历史记好了卡片窗口先建好、藏着（Conceal），落到了再交接。
+    /// </summary>
+    private static readonly Dictionary<string, (int Width, int Height)> Incoming = new();
+
+    /// <summary>飞着的那几张：飞行窗口、落到时的速度（像素 / 秒，还没落到是 null）、结果角标、落在哪块屏。</summary>
+    private static readonly Dictionary<string, Toss> Tossing = new();
 
     /// <summary>拷贝时左右轮着晃（mac nudgeLeft）。</summary>
     private static bool _nudgeLeft;
@@ -208,8 +217,216 @@ internal static partial class Clothesline
             return false;
         }
 
-        WhenRecorded(() => ShotHistory.IdFor(png), display, savedPath ?? string.Empty);
+        if (!Fly(png, origin, display, savedPath ?? string.Empty))
+        {
+            WhenRecorded(() => ShotHistory.IdFor(png), display, savedPath ?? string.Empty);
+        }
+
         return true;
+    }
+
+    /// <summary>
+    /// 从选区飞上来（用户 2026-12-15 拍板 PLAN-v42 Q1「照 mac 飞过去」，mac shotLanding + expect + FlyCard toss）：起飞这一刻就把这张算进挂着的
+    /// （占着位置、不画），绳子先掉下来等着、别的卡让开，飞行卡片（ShotToss）沿弹道落到给它留的位置，落到那一帧交给绳子（TryHandOff）。
+    /// 不飞、照原来那样记好了再挂：关了动画效果、录屏开着（飞行窗口会进录屏）、历史没给这份图定编号、图和选区比例对不上（长截图、
+    /// 存的是缩过的那种：第一帧就和选区不一样）、这块屏被挡着。
+    /// </summary>
+    private static bool Fly(byte[] png, PixelBounds origin, Displays.Display display, string result)
+    {
+        if (Motion.Reduced || _layerOff || ShotHistory.ReservedIdFor(png) is not { } id || PngSize(png) is not { } pixels ||
+            origin.Width <= 0 || origin.Height <= 0 ||
+            Math.Abs((double)pixels.Width / pixels.Height - (double)origin.Width / origin.Height) > 0.02 ||
+            ShotHistory.Instance is not { } history)
+        {
+            return false;
+        }
+
+        var monitor = Displays.MonitorBoundsAt(display.Work.Left + display.Work.Width / 2, display.Work.Top + display.Work.Height / 2);
+        if (Suppressed(monitor))
+        {
+            return false;
+        }
+
+        Incoming[id] = pixels;
+        Pegged.Remove(id);
+        Pegged.Add(id);
+        Trim(display);
+        _holdUntil = Environment.TickCount64 + ClotheslineLayout.PegHoldMs;
+        Watch();
+        Present(display, arriving: null);
+        if (!Places.ContainsKey(id))
+        {
+            // 这块屏上一张都挂不下它：当没飞，照原来那样
+            Incoming.Remove(id);
+            Pegged.Remove(id);
+            return false;
+        }
+
+        Log.Info($"clothesline.toss count={Pegged.Count}");
+        var toss = new Toss(display, result);
+        Tossing[id] = toss;
+        _ = LaunchAsync(id, png, origin, toss);
+        // 历史记好了：卡片窗口先建好、藏着、拍好快照，落到了就交接；15 秒还记不上就取下（mac placeholderLimit）
+        WhenRecorded(() => history.Find(id) is not null ? id : null, display, then: Recorded, gaveUp: () =>
+        {
+            if (Incoming.ContainsKey(id))
+            {
+                Unpeg(id);
+            }
+        });
+        return true;
+    }
+
+    private static async Task LaunchAsync(string id, byte[] png, PixelBounds origin, Toss toss)
+    {
+        var flight = await ShotToss.FlyAsync(png, origin, Scale, () => LandingFor(id), velocity => Landed(id, velocity));
+        if (flight is null)
+        {
+            // 飞不起来（图解不出、显卡不给）：当它已经落到、速度 0，记好了直接挂上
+            Landed(id, default);
+            return;
+        }
+
+        if (Tossing.TryGetValue(id, out var still) && still == toss)
+        {
+            toss.Flight = flight;
+        }
+        else
+        {
+            flight.Cancel();
+        }
+    }
+
+    /// <summary>飞着的那张这一刻落在哪（屏幕物理像素）：给它留的位置，x 跟着它那根弹簧（别的卡取下、换位置时跟着挪），y 加上绳子此刻的起伏。</summary>
+    private static ShotToss.Landing? LandingFor(string id)
+    {
+        if (!Incoming.ContainsKey(id) || !Places.TryGetValue(id, out var place))
+        {
+            return null;
+        }
+
+        var scale = Scale;
+        var rest = place.Spot;
+        var x = Springs.X(id) ?? rest.X;
+        var pin = x + rest.Width / 2 + ClotheslineLayout.Clip(id) * rest.Width;
+        var (from, to) = ClotheslineLayout.Segment(place.Side, _widthDip);
+        var offset = Springs.Offset(pin, place.Side, from, to) - Springs.Lifted;
+        // 和绳子上那张的窗口同样取整（Apply）：落到那一帧一个像素都不差
+        return new ShotToss.Landing(
+            _display.Work.Left + Math.Round(x * scale), _display.Work.Top + Math.Round(rest.Y * scale),
+            MonitorLayout.Pixels(rest.Width, scale), MonitorLayout.Pixels(rest.Height, scale), Math.Round(offset * scale));
+    }
+
+    /// <summary>历史记好了（飞着的那张）：卡片窗口建好、藏着、挂上结果角标（拍进快照、跟着摆）、先拍快照；已经落到了就交接。</summary>
+    private static void Recorded(string id)
+    {
+        if (!Tossing.TryGetValue(id, out var toss))
+        {
+            return;
+        }
+
+        toss.Recorded = true;
+        if (_shown)
+        {
+            Present(_display, arriving: null);
+        }
+
+        if (Cards.TryGetValue(id, out var card) && !toss.Badged)
+        {
+            toss.Badged = true;
+            card.ShowResult(toss.Result.Length > 0 ? toss.Result : null, hold: !_layerOff && !Motion.Reduced);
+        }
+
+        TryHandOff(id);
+    }
+
+    /// <summary>落到了（ShotToss 在落到那一帧调；飞不起来的速度是 0）。</summary>
+    private static void Landed(string id, VectorD velocity)
+    {
+        if (Tossing.TryGetValue(id, out var toss))
+        {
+            toss.Velocity = velocity;
+            TryHandOff(id);
+        }
+    }
+
+    /// <summary>
+    /// 交给绳子（mac catchCard）：落到了、历史记好了、卡片的快照拍好了（摆的时候画它）才交——这一帧起绳子上那张摆在飞行卡片最后一帧那儿、
+    /// 正着，带着落到时的速度起摆、往下砸绳子（Springs.Catch），卡片窗口露出来（转着时被分层窗口里的快照盖住），飞行窗口当场藏掉。
+    /// 还差哪样就等哪样（飞行卡片停在落点上跟着绳子）。绳子这会儿收着（飞的时候被收起过）就直接摆出来，不再掉一次。
+    /// </summary>
+    private static void TryHandOff(string id)
+    {
+        if (!Tossing.TryGetValue(id, out var toss) || toss.Velocity is not { } velocity || !toss.Recorded || !Incoming.ContainsKey(id))
+        {
+            return;
+        }
+
+        if (!_shown)
+        {
+            Present(toss.Display, arriving: null, falls: false);
+        }
+
+        if (!Cards.TryGetValue(id, out var card) || !Places.TryGetValue(id, out var place))
+        {
+            return;
+        }
+
+        if (!toss.Badged)
+        {
+            toss.Badged = true;
+            card.ShowResult(toss.Result.Length > 0 ? toss.Result : null, hold: !_layerOff && !Motion.Reduced);
+        }
+
+        // 要摆就先等快照（拍好以后 Capture 再叫一次这里）；拍不成的这次不转
+        if (!_layerOff && !Motion.Reduced && !Faces.ContainsKey(card) && !FaceFailed.Contains(card))
+        {
+            Capture(card, () => TryHandOff(id));
+            return;
+        }
+
+        Incoming.Remove(id);
+        Tossing.Remove(id);
+        var scale = Scale;
+        var rest = place.Spot;
+        Springs.Catch(id, rest.X, ClotheslineLayout.PinX(id, rest), place.Side, velocity.X / scale, velocity.Y / scale);
+        _holdUntil = Math.Max(_holdUntil, Environment.TickCount64 + ClotheslineLayout.PegHoldMs);
+        Remember();
+        Log.Info("clothesline.caught");
+        Apply();
+        ClotheslineLayer.Raise();
+        toss.Flight?.Release();
+        StartTicking();
+    }
+
+    /// <summary>PNG 头里的宽高（IHDR 紧跟在 8 字节签名后面）。</summary>
+    private static (int Width, int Height)? PngSize(byte[] png)
+    {
+        if (png.Length < 24 || png[12] != (byte)'I' || png[13] != (byte)'H' || png[14] != (byte)'D' || png[15] != (byte)'R')
+        {
+            return null;
+        }
+
+        var width = (png[16] << 24) | (png[17] << 16) | (png[18] << 8) | png[19];
+        var height = (png[20] << 24) | (png[21] << 16) | (png[22] << 8) | png[23];
+        return width > 0 && height > 0 ? (width, height) : null;
+    }
+
+    /// <summary>飞着的一张（mac FlyCard.Catch 那一份）。</summary>
+    private sealed class Toss(Displays.Display display, string result)
+    {
+        public Displays.Display Display { get; } = display;
+
+        /// <summary>结果角标：截图拷贝的是 ""（✓），存过的是存到的路径。</summary>
+        public string Result { get; } = result;
+
+        public ShotToss? Flight { get; set; }
+
+        public VectorD? Velocity { get; set; }
+
+        public bool Recorded { get; set; }
+
+        public bool Badged { get; set; }
     }
 
     /// <summary>录完 / 转完的文件（ScreenshotCard.ShowFile）：同样等它进了历史再挂；挂不上返回 false（不出别的卡）。</summary>
@@ -246,12 +463,15 @@ internal static partial class Clothesline
     /// <summary>
     /// 找得到就挂；找不到就跟着历史的每次变化再找一次，15 秒还没有就算了（记历史失败）。result：挂上后右上角那枚角标——
     /// 截图是 ""（拷贝的 ✓）或存到的路径（文件夹 + 文件夹名），录制的是 null（不出角标，mac 录制的落地没有角标）。
+    /// then：找到了做的事（默认 Hang；飞过来的那张换成 Recorded）；gaveUp：15 秒还没有时做的事（飞过来的那张取下）。
     /// </summary>
-    private static void WhenRecorded(Func<string?> find, Displays.Display display, string? result = null)
+    private static void WhenRecorded(
+        Func<string?> find, Displays.Display display, string? result = null, Action<string>? then = null, Action? gaveUp = null)
     {
+        then ??= found => Hang(found, display, result);
         if (find() is { } id)
         {
-            Hang(id, display, result);
+            then(id);
             return;
         }
 
@@ -268,12 +488,16 @@ internal static partial class Clothesline
             {
                 history.Changed -= changed;
                 giveUp.Stop();
-                Hang(found, display, result);
+                then(found);
             }
         };
         giveUp.Interval = TimeSpan.FromSeconds(15);
         giveUp.IsRepeating = false;
-        giveUp.Tick += (_, _) => history.Changed -= changed;
+        giveUp.Tick += (_, _) =>
+        {
+            history.Changed -= changed;
+            gaveUp?.Invoke();
+        };
         history.Changed += changed;
         giveUp.Start();
     }
@@ -457,6 +681,16 @@ internal static partial class Clothesline
         Pegged.Remove(id);
         Kept.Remove(id);
         Sides.Remove(id);
+        // 还在飞的：飞行卡片当场藏掉，绳子上没画过它，不坠
+        if (Incoming.Remove(id))
+        {
+            falls = false;
+        }
+
+        if (Tossing.Remove(id, out var toss))
+        {
+            toss.Flight?.Cancel();
+        }
         // 那儿往上一弹：弹在夹子那一点（卡片此刻的位置 + 夹子偏的那一截，mac release(at: 夹子)）
         if (Places.Remove(id, out var place) && falls)
         {
@@ -542,6 +776,13 @@ internal static partial class Clothesline
         Sides.Clear();
         Places.Clear();
         Drawn.Clear();
+        foreach (var toss in Tossing.Values)
+        {
+            toss.Flight?.Cancel();
+        }
+
+        Tossing.Clear();
+        Incoming.Clear();
         foreach (var leaver in Leaving)
         {
             leaver.Card.CloseCard();
@@ -598,7 +839,9 @@ internal static partial class Clothesline
         for (var index = 0; index < plan.Cards.Count; index++)
         {
             var id = order[plan.Indices[index]];
-            if (history.Find(id) is not { } item)
+            var item = history.Find(id);
+            // 飞着的那张历史可能还没记好：照样占着位置（没有卡片窗口），记好了再建
+            if (item is null && !Incoming.ContainsKey(id))
             {
                 continue;
             }
@@ -607,6 +850,18 @@ internal static partial class Clothesline
             var side = plan.Sides[index];
             Sides[id] = side;
             Places[id] = (rect, side);
+            Springs.Place(id, rect.X);
+            if (id == snap || comingOut || id == arriving)
+            {
+                Springs.Snap(id);
+            }
+
+            placed.Add(id);
+            if (item is null)
+            {
+                continue;
+            }
+
             if (!Cards.TryGetValue(id, out var card))
             {
                 card = new ClotheslineCard(item, Kept.Contains(id));
@@ -614,14 +869,7 @@ internal static partial class Clothesline
             }
 
             card.Item = item;
-            Springs.Place(id, rect.X);
-            if (id == snap || comingOut || id == arriving)
-            {
-                Springs.Snap(id);
-            }
-
             card.Resize(MonitorLayout.Pixels(rect.Width, scale), MonitorLayout.Pixels(rect.Height, scale));
-            placed.Add(id);
         }
 
         Springs.Keep(placed);
@@ -654,12 +902,19 @@ internal static partial class Clothesline
         Apply();
         foreach (var id in placed)
         {
-            var card = Cards[id];
-            if (!card.AppWindow.IsVisible)
+            if (!Cards.TryGetValue(id, out var card) || card.AppWindow.IsVisible)
             {
-                card.Show();
-                card.PlaceAgain();
+                continue;
             }
+
+            // 飞着的那张：窗口先露出来但整个藏着（Conceal：区域是空的、DWM 不画外框），缩略图读进来、拍得了快照，落到那一帧交接
+            if (Incoming.ContainsKey(id))
+            {
+                card.Conceal();
+            }
+
+            card.Show();
+            card.PlaceAgain();
         }
 
         // 新露出来的小窗在最上面：绳子、夹子那一层提回它们上面
@@ -833,8 +1088,8 @@ internal static partial class Clothesline
         if (!hiding && Leaving.Count == 0 && (!_shown || Springs.IsAtRest))
         {
             StopTicking();
-            // 停下来了：摆完的换回小窗（最后一帧 Apply 已经按停了画过；这里把快照扔掉）
-            foreach (var card in Faces.Keys.ToList())
+            // 停下来了：摆完的换回小窗（最后一帧 Apply 已经按停了画过；这里把快照扔掉）。飞着的那张先拍好的留着，落到了就用
+            foreach (var card in Faces.Keys.Where(card => !Incoming.ContainsKey(card.Item.Id)).ToList())
             {
                 DropFace(card);
             }
@@ -871,6 +1126,11 @@ internal static partial class Clothesline
             var windowX = left + (int)Math.Round(x * scale);
             var windowY = top + (int)Math.Round(y * scale);
             card.MoveTo(windowX, windowY);
+            // 还在飞的那张：窗口跟着挪、藏着，绳子那一层不画它、不挖空（飞行卡片在画）
+            if (Incoming.ContainsKey(id))
+            {
+                continue;
+            }
 
             var swinging = swings && Springs.Swinging(id);
             var face = swinging ? FaceFor(card) : null;
@@ -1270,7 +1530,7 @@ internal static partial class Clothesline
         }
 
         // 还亮着、指针在一张卡上、右键菜单开着：不算离开
-        if (now < _holdUntil || _hovered is not null || Cards.Values.Any(card => card.MenuOpen))
+        if (now < _holdUntil || _hovered is not null || Tossing.Count > 0 || Cards.Values.Any(card => card.MenuOpen))
         {
             _linger = default;
             return;
@@ -1289,7 +1549,7 @@ internal static partial class Clothesline
             return;
         }
 
-        var gone = Pegged.Where(id => history.Find(id) is null).ToList();
+        var gone = Pegged.Where(id => history.Find(id) is null && !Incoming.ContainsKey(id)).ToList();
         foreach (var id in gone)
         {
             Unpeg(id);
@@ -1594,7 +1854,8 @@ internal static partial class Clothesline
     // ---- 几何
 
     private static (int Width, int Height) SizeOf(string id)
-        => ShotHistory.Instance?.Find(id) is { } item ? (item.PixelWidth, item.PixelHeight) : (0, 0);
+        => ShotHistory.Instance?.Find(id) is { } item ? (item.PixelWidth, item.PixelHeight)
+            : Incoming.TryGetValue(id, out var pixels) ? pixels : (0, 0);
 
     /// <summary>按排法的先后（固定的在前）每张的尺寸。</summary>
     private static List<(int Width, int Height)> Sizes() => ClotheslineLayout.Hangable(Pegged, Kept).Select(SizeOf).ToList();

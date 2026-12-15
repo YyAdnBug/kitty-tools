@@ -353,6 +353,45 @@ public sealed class ClotheslineTests
         Assert.IsTrue(motion.IsAtRest);
     }
 
+    /// <summary>
+    /// 飞过来的接住（mac catchCard 带速度，2026-12-15 照 mac 飞）：往左飞来往左摆、横向快的摆满 12°（不超过）；往下落得快的砸得深（夹在最小一半…Dip）。
+    /// </summary>
+    [TestMethod]
+    public void TossedCardSwingsWithItsVelocity()
+    {
+        double Peak(ClotheslineMotion motion)
+        {
+            var peak = 0.0;
+            Run(motion, () => peak = Math.Abs(motion.Angle("a")) > Math.Abs(peak) ? motion.Angle("a") : peak);
+            return peak;
+        }
+
+        var fromRight = new ClotheslineMotion();
+        fromRight.Catch("a", 160, 200, 0, velocityX: -600, velocityY: 400);
+        fromRight.Advance(0.05);
+        Assert.IsTrue(fromRight.Angle("a") > 0, "往左飞来（横向速度负）往左摆：角度为正");
+        var left = Peak(fromRight);
+        Assert.AreEqual(ClotheslineMotion.SwingMax, left, 0.6 * Math.PI / 180, $"横向快的摆满 12°，实际 {left * 180 / Math.PI}°");
+
+        var fromLeft = new ClotheslineMotion();
+        fromLeft.Catch("a", 160, 200, 0, velocityX: 600, velocityY: 400);
+        Assert.IsTrue(Peak(fromLeft) < 0, "往右飞来往右摆");
+
+        double Deepest(double velocityY)
+        {
+            var motion = new ClotheslineMotion();
+            motion.Catch("a", 160, 200, 0, velocityX: 0, velocityY: velocityY);
+            var deepest = 0.0;
+            Run(motion, () => deepest = Math.Max(deepest, motion.Offset(200, 0, 0, 400)));
+            return deepest;
+        }
+
+        var soft = Deepest(0);
+        var hard = Deepest(900);
+        Assert.IsTrue(hard > soft * 1.6 && hard <= ClotheslineMotion.Dip, $"落得快砸得深：{soft} → {hard}");
+        Assert.AreEqual(soft, Deepest(100), 0.001, "往下的速度慢于 150 按最小的一半砸");
+    }
+
     /// <summary>出来到位那一下挂着的卡左右交替晃（mac fallingLineLandsWithAJolt 的 swings）；沿绳子滑过去被带着晃一点（cardsSlideToNewPlaces）。</summary>
     [TestMethod]
     public void LandingAndSlidingSwingTheCards()

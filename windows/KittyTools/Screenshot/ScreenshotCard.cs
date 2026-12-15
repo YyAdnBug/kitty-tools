@@ -1,5 +1,6 @@
 // 截图后的角落缩略图（PLAN-v2 §3.8 / D5，mac 的常驻缩略图；PLAN-v9 S9 R1 R12 照 mac ShotShelf）：
-// 复制或快速保存之后，卡片直接在屏幕右下角淡入（0.1.0 用户定：不从选区飞过去）。
+// 复制或快速保存之后，选区那张图飞到屏幕右下角缩成这张卡（用户 2026-12-15 定 PLAN-v42 Q1 照 mac 飞，推翻 0.1.0 的「不飞」；ShotToss.GlideAsync，
+// 卡片先隐身着露面、落到了显形）；关了动画效果、录屏开着、长截图时照旧直接在右下角淡入。
 // 卡片就是截图本身（缩进 200 × 140 以内，圆角和阴影是系统的）；悬停时盖一层 black 0.35 的蒙层，
 // 中间「复制」「保存」两个 HUD 胶囊，左上关闭、右上钉图两个圆钮（PLAN-v7 §3.6）。
 // 每块屏各叠各的、最多三张（S9；块 4 复查 A15，mac maxPerScreen）：最新的贴那块屏右下角，旧的往上叠，第四张来时那块屏上最旧那张收掉；
@@ -103,8 +104,10 @@ internal sealed partial class ScreenshotCard : Window
     /// <summary>图本身的像素宽高（长截图比选区长）；录完的卡没有图时是选区的。</summary>
     private readonly (int Width, int Height) _pixelSize;
 
-    private ScreenshotCard(byte[]? png, string? file, ShotKind kind, PixelBounds origin, string? savedPath, int? seconds = null)
+    private ScreenshotCard(
+        byte[]? png, string? file, ShotKind kind, PixelBounds origin, string? savedPath, int? seconds = null, bool flying = false)
     {
+        _flying = flying;
         _png = png;
         _file = file;
         _kind = kind;
@@ -199,8 +202,8 @@ internal sealed partial class ScreenshotCard : Window
 
         _root.Children.Add(_hoverLayer);
         RebuildActions();
-        // 右上角的结果角标（mac 落地交接的 ✓ / 存过的文件夹名）：截图卡一出来就有，录制卡没有
-        if (file is null)
+        // 右上角的结果角标（mac 落地交接的 ✓ / 存过的文件夹名）：截图卡一出来就有（飞过来的落到了才弹），录制卡没有
+        if (file is null && !flying)
         {
             ShowResultBadge();
         }
@@ -308,7 +311,18 @@ internal sealed partial class ScreenshotCard : Window
     {
         try
         {
-            Add(new ScreenshotCard(png, null, ShotKind.Shot, origin, savedPath));
+            // 截完从选区飞过来（用户 2026-12-15 拍板 PLAN-v42 Q1「照 mac 飞过去」，推翻 0.1.0 的「不飞」）：卡片先建好、隐身着，
+            // 飞行卡片（ShotToss.GlideAsync）落到它上图的那一块再显形；关了动画效果、录屏开着、图和选区比例对不上（长截图）时照旧直接出来
+            var flies = !Motion.Reduced && !RecordingHost.IsRecording && origin.Width > 0 && origin.Height > 0 &&
+                        PngInfo.Size(png) is { } pixels &&
+                        Math.Abs((double)pixels.Width / pixels.Height - (double)origin.Width / origin.Height) <= 0.02;
+            var card = new ScreenshotCard(png, null, ShotKind.Shot, origin, savedPath, flying: flies);
+            Add(card);
+            if (flies)
+            {
+                _ = card.FlyInAsync(png);
+            }
+
             Log.Info($"screenshot.card {origin.Width}x{origin.Height}");
         }
         catch (Exception ex)
@@ -400,13 +414,91 @@ internal sealed partial class ScreenshotCard : Window
 
         Stack.Add(card);
         Layout();
-        // 0.1.0 用户反馈：不飞了，直接在右下角淡入。先摆好位置再露出来；不抢前台（复查 B1：默认的 Show() 会激活）。
+        // 先摆好位置再露出来；不抢前台（复查 B1：默认的 Show() 会激活）。飞过来的那张隐身着露（照样画、读图），落到了再显形（FlyInAsync）；
+        // 不飞的照旧在右下角淡入
+        if (card._flying)
+        {
+            SetCloaked(card.Handle, true);
+        }
+
         card.AppWindow.Show(activateWindow: false);
         card.ExcludeFromCapture();
         KeyActivity.Watch(card, true);
-        Motion.Appear(card._image);
-        card._hideTimer.Start();
+        if (!card._flying)
+        {
+            Motion.Appear(card._image);
+            card._hideTimer.Start();
+        }
     }
+
+    /// <summary>飞过来（mac FlyCardView）：飞行卡片落到这张卡上图的那一块（窗口左上、客户区那么大），弹簧静下来那一帧显形、弹角标、开始计时。</summary>
+    private async Task FlyInAsync(byte[] png)
+    {
+        var flight = await ShotToss.GlideAsync(png, _origin, _scale, FlightTarget, Landed);
+        if (flight is null)
+        {
+            // 飞不起来（图解不出、显卡不给）：当场显形
+            Landed();
+            return;
+        }
+
+        _flight = flight;
+        if (!_flying)
+        {
+            flight.Release();
+        }
+    }
+
+    /// <summary>
+    /// 飞行卡片这一刻落在哪（这张卡上图的那一块 = 客户区：窗口留着系统的细边框，客户区在窗口里左右居中、贴着上沿，
+    /// 按窗口左上算会差半圈边框，逐帧量到交接时横着跳 7 像素）；卡片被挤走、关掉了交回 null（不飞了）。
+    /// </summary>
+    private ShotToss.Landing? FlightTarget()
+    {
+        if (_closed || _leaving)
+        {
+            return null;
+        }
+
+        var origin = new System.Drawing.Point(0, 0);
+        Windows.Win32.PInvoke.ClientToScreen((Windows.Win32.Foundation.HWND)Handle, ref origin);
+        return new ShotToss.Landing(origin.X, origin.Y, AppWindow.ClientSize.Width, AppWindow.ClientSize.Height, 0);
+    }
+
+    private void Landed()
+    {
+        if (!_flying)
+        {
+            return;
+        }
+
+        _flying = false;
+        if (!_closed)
+        {
+            SetCloaked(Handle, false);
+            ShowResultBadge();
+            _hideTimer.Start();
+        }
+
+        _flight?.Release();
+        _flight = null;
+    }
+
+    private IntPtr Handle => WinRT.Interop.WindowNative.GetWindowHandle(this);
+
+    /// <summary>飞过来的这张还在路上（隐身着）；飞行卡片（落到了显形时放掉）。</summary>
+    private bool _flying;
+
+    private ShotToss? _flight;
+
+    private static unsafe void SetCloaked(IntPtr hwnd, bool cloaked)
+    {
+        var value = cloaked ? 1 : 0;
+        DwmSetWindowAttribute(hwnd, 13 /* DWMWA_CLOAK */, &value, sizeof(int));
+    }
+
+    [LibraryImport("dwmapi.dll")]
+    private static unsafe partial int DwmSetWindowAttribute(IntPtr hwnd, int attribute, int* value, int size);
 
     /// <summary>
     /// 每块屏各叠各的（复查 A15，mac 按 screen 分）：那块屏上最新的贴右下角，旧的一张张往上叠。新来的那张直接摆好，别的按弹簧挪过去：

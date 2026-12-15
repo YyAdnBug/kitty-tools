@@ -148,6 +148,15 @@ internal sealed class ShotHistory
     /// <summary>这份 PNG 是历史里的哪一条；还没记完、历史关着、记失败时是 null。</summary>
     public static string? IdFor(byte[] png) => Outputs.TryGetValue(png, out var id) ? id : null;
 
+    /// <summary>
+    /// 正在记的那几份 PNG 定好的编号（RecordAsync 一开头就定，写完文件才进历史）：截完图飞上晾衣绳时起飞那一刻就要知道是哪一条
+    /// （夹子的左右、挂的高低按编号散开，落点跟着它，mac 的编号也是截图那一刻定好的）。记完、记失败都留着，图被回收了跟着没。
+    /// </summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<byte[], string> Reserved = new();
+
+    /// <summary>这份 PNG 是（或将是）历史里的哪一条：记好了的，或者正在记的；历史关着、没交给历史时是 null。</summary>
+    public static string? ReservedIdFor(byte[] png) => IdFor(png) ?? (Reserved.TryGetValue(png, out var id) ? id : null);
+
     private static void Remember(string id, byte[]? png)
     {
         if (png is not null)
@@ -186,6 +195,12 @@ internal sealed class ShotHistory
         }
 
         var id = NewId();
+        Reserved.AddOrUpdate(originalPng, id);
+        if (composedPng is not null)
+        {
+            Reserved.AddOrUpdate(composedPng, id);
+        }
+
         var bytes = await Task.Run(() => WriteFilesAsync(id, originalPng, composedPng ?? originalPng, composedPng));
         if (bytes is null)
         {

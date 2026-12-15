@@ -158,16 +158,21 @@ public sealed class ClotheslineMotion
     }
 
     /// <summary>
-    /// 挂上一张（mac catchCard，Windows 不飞过来：velocity 是 .zero 那条路——横向速度 0 往右摆八成、往下的速度按最小的一半砸）：
-    /// 卡片落在 x（左边）、正着开始摆，绳子在夹子那一点 pin 往下砸一下（mac 砸的是夹子落的那一点，不是卡片左边）。
+    /// 接住一张（mac catchCard）：卡片落在 x（左边）、正着开始摆，绳子在夹子那一点 pin 往下砸一下（mac 砸的是夹子落的那一点，不是卡片左边）。
+    /// velocityX / velocityY 是飞过来那张落到时的速度（DIP / 秒，y 向下）：横向 200 以上摆满 SwingMax、再慢也给八成，往左飞来往左摆；
+    /// 往下的速度 / 300 夹在 0.5…1 定砸多深。不飞的（GIF、关了动画效果、录屏开着时挂上的）速度是 0：往右摆八成、按最小的一半砸。
     /// </summary>
-    public void Catch(string id, double x, double pin, int segment)
+    public void Catch(string id, double x, double pin, int segment, double velocityX = 0, double velocityY = 0)
     {
         var omega = 2 * Math.PI / SwingPeriod;
-        var swing = SwingMax * SwingFloor;
-        _cards[id] = new Card { X = new Spring(x), Target = x, Angle = new Spring(0, -swing * omega / FirstPeak) };
+        var swing = SwingMax * Math.Clamp(Math.Abs(velocityX) / 200, SwingFloor, 1);
+        _cards[id] = new Card
+        {
+            X = new Spring(x), Target = x, Angle = new Spring(0, (velocityX < 0 ? 1 : -1) * swing * omega / FirstPeak),
+        };
         var rope = 2 * Math.PI / RopePeriod;
-        _bumps.Add(new Bump { X = pin, Segment = segment, Depth = new Spring(0, Dip * rope * 0.5) });
+        var blow = Math.Clamp(velocityY / 300, 0.5, 1);
+        _bumps.Add(new Bump { X = pin, Segment = segment, Depth = new Spring(0, Dip * rope * blow) });
     }
 
     /// <summary>轻晃一下（拷贝）：给角速度一个冲量，摆起来大约 angle 那么大（mac nudge）。</summary>
