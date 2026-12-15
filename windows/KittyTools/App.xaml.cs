@@ -129,6 +129,13 @@ public partial class App : Application
             }
 
             _runtime = ShellRuntime.Start();
+            if (MotionScreenProbe.IsRequested(commandLine) && MotionScreenProbe.DirectoryFrom(commandLine) is { } motionScreen)
+            {
+                // 2026-12-12：各面板交互动画在屏上逐帧（只在测试档，只读底板上那一块），跑完就退。要等 ShellRuntime 起来。
+                Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()?.TryEnqueue(() => _ = MotionScreenProbe.RunAsync(motionScreen));
+                return;
+            }
+
             if (UiSnapshotProbe.IsRequested(commandLine))
             {
                 // PLAN-v7 §2.4：离屏出图，跑完就退；不影响正常启动。

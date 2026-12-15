@@ -2,6 +2,9 @@
 // 按 Core 的 ClipListLayout（前缀和）摆每一项，只实例化可见区上下 320 以内的；选中行下面那块高亮就是透镜的底
 // （盖住行头 + 正文 + 元信息），透镜的内容由面板建好交进来；吸顶的分组标题另画在滚动区上面，下一组顶上来时把它推上去。
 // 焦点一直在面板的搜索框：这里的东西都不进 Tab 顺序，点击、拖动、右键都转成事件交给面板。
+// 换选中（2026-12-12 逐帧对 mac 补）：高亮的位置和高、旧行收起、新行展开、下面的行让位、越界时跟着滚，全在同一条曲线上逐帧走
+// （mac：同一个 transaction、同一条曲线；键盘 snap、点选 glide、连发和换列表直接到位）。原来只有高亮的位置在动，行和高亮的高一帧跳到位。
+using System.Diagnostics;
 using KittyTools.Core;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
@@ -36,6 +39,14 @@ internal sealed partial class ClipListView : Grid
     private int _stickySection = -2;
     private int _lastTapped = -1;
 
+    /// <summary>换选中那一段：每一项起步时摆在哪（换之前此刻的位置）、高亮起步的顶和高、曲线、开始的时刻；null = 不在动。</summary>
+    private (double[] Tops, double HighlightTop, double HighlightHeight, SpringSpec Spring, long Start)? _slide;
+
+    /// <summary>选中越界时跟着滚的那一段（同一条曲线）。</summary>
+    private (SpringSpec Spring, double From, double To, long Start)? _scrollAnimation;
+
+    private bool _ticking;
+
     public ClipListView()
     {
         _canvas = new Canvas { VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left };
@@ -68,6 +79,8 @@ internal sealed partial class ClipListView : Grid
         Children.Add(_stickyHost);
 
         _scroll.ViewChanged += (_, _) => Realize();
+        // 用户自己滚了：不再追选中
+        _scroll.AddHandler(PointerWheelChangedEvent, new PointerEventHandler((_, _) => _scrollAnimation = null), true);
         SizeChanged += (_, args) =>
         {
             Clip = new RectangleGeometry { Rect = new Rect(0, 0, args.NewSize.Width, args.NewSize.Height) };
@@ -96,12 +109,59 @@ internal sealed partial class ClipListView : Grid
 
     public double ViewportHeight => _scroll.ViewportHeight;
 
-    /// <summary>换一批条目（搜索、筛选、增删）：重算前缀和、重建可见区的行。</summary>
+    /// <summary>
+    /// 换一批条目（搜索、筛选、增删）：重算前缀和、重建可见区的行。animated（删除、撤销、置顶、收藏、新复制进来的，mac listMotion settle；
+    /// 搜索、筛选换列表时不带）：还在的行和分组标题从原来的位置 settle 过去，拿掉的行原地淡出、以左边为心缩到 0.96，
+    /// 新插进来的行从上面一行高的地方滑下来、淡入（mac rowTransition）。
+    /// </summary>
     public void SetItems(
         IReadOnlyList<ClipEntry> items, IReadOnlyList<long> days, bool newSnippetRow, ClipRowContext context,
-        IReadOnlySet<long>? checkedIds, int selected, FrameworkElement? lens, double lensHeight)
+        IReadOnlySet<long>? checkedIds, int selected, FrameworkElement? lens, double lensHeight, bool animated = false)
     {
-        _items = items;
+        // 换之前此刻每一条（按条目编号）、每个分组标题（按那一天）、「新建片段」行摆在哪
+        var spring = animated ? MotionCurves.Effective(MotionCurve.Settle, Motion.Reduced) : null;
+        var hadHighlight = _highlight.Visibility == Visibility.Visible;
+        var (highlightTop, highlightHeight) = DisplayedHighlight();
+        Dictionary<long, double>? rowsBefore = null;
+        Dictionary<long, double>? headersBefore = null;
+        double? newSnippetBefore = null;
+        var ghosts = new List<ClipRowView>();
+        if (spring is not null && _layout.Entries.Count > 0 && XamlRoot is not null)
+        {
+            rowsBefore = new Dictionary<long, double>();
+            headersBefore = new Dictionary<long, double>();
+            for (var index = 0; index < _layout.Entries.Count; index++)
+            {
+                var entry = _layout.Entries[index];
+                switch (entry.Kind)
+                {
+                    case ClipListEntryKind.Row:
+                        rowsBefore[_items[entry.Item].Id] = Displayed(index);
+                        break;
+                    case ClipListEntryKind.Header:
+                        headersBefore[_days[FirstItemOf(entry.Section)]] = Displayed(index);
+                        break;
+                    default:
+                        newSnippetBefore = Displayed(index);
+                        break;
+                }
+            }
+
+            // 拿掉的行：从建好的里摘出来留在画布上，淡出、缩完再拿走
+            var kept = items.Select(item => item.Id).ToHashSet();
+            foreach (var (index, element) in _realized.ToList())
+            {
+                if (element is ClipRowView row && !kept.Contains(row.Entry.Id))
+                {
+                    _realized.Remove(index);
+                    row.IsHitTestVisible = false;
+                    ghosts.Add(row);
+                }
+            }
+        }
+
+        // 拷一份：面板传进来的是它自己的列表，下一次刷新会原地清空重填，不拷的话下次换列表时「换之前」读到的已经是新的条目
+        _items = items.ToArray();
         _days = days;
         // 列表里直接显示图片（PLAN-v26 C2）：图片行没选中时 64 高
         _rowHeights = context.ImageRows && items.Any(item => item.Kind == ClipKind.Image)
@@ -113,10 +173,54 @@ internal sealed partial class ClipListView : Grid
         _selected = selected;
         SetLensElement(lens, lensHeight);
         _layout = new ClipListLayout(days, lens is null ? -1 : selected, lensHeight, newSnippetRow, _rowHeights);
+        _slide = null;
+        _scrollAnimation = null;
+        var inserted = new HashSet<int>();
+        if (spring is { } motion && rowsBefore is not null && headersBefore is not null)
+        {
+            // 每一项从哪儿起步：原来就有的从原来的位置，新的从自己上面一行高的地方（mac .move(edge: .top)）
+            var tops = new double[_layout.Entries.Count + 1];
+            for (var index = 0; index < _layout.Entries.Count; index++)
+            {
+                var entry = _layout.Entries[index];
+                var target = _layout.Top(index);
+                double? from = entry.Kind switch
+                {
+                    ClipListEntryKind.Row => rowsBefore.TryGetValue(items[entry.Item].Id, out var row) ? row : null,
+                    ClipListEntryKind.Header => headersBefore.TryGetValue(days[FirstItemOf(entry.Section)], out var header) ? header : null,
+                    _ => newSnippetBefore,
+                };
+                if (from is null)
+                {
+                    inserted.Add(index);
+                }
+
+                tops[index] = from ?? target - _layout.Height(index);
+            }
+
+            tops[^1] = rowsBefore.Count == 0 ? _layout.TotalHeight : Math.Max(_layout.TotalHeight, tops.Take(tops.Length - 1).DefaultIfEmpty(0).Max());
+            _slide = (tops, hadHighlight ? highlightTop : _layout.RowTop(Math.Max(0, selected)),
+                hadHighlight ? highlightHeight : _layout.RowHeightOf(Math.Max(0, selected)), motion, 0);
+            StartTicking();
+        }
+
         ClearRealized();
         _stickySection = -2;
         Realize(force: true);
-        MoveHighlight(MotionCurve.Instant);
+        PlaceHighlight();
+        foreach (var index in inserted)
+        {
+            if (_realized.TryGetValue(index, out var element))
+            {
+                Motion.SettleIn(element);
+            }
+        }
+
+        foreach (var ghost in ghosts)
+        {
+            Canvas.SetZIndex(ghost, -1);
+            Motion.ShrinkOut(ghost, 0.96f, () => _canvas.Children.Remove(ghost));
+        }
     }
 
     /// <summary>换选中 / 透镜（↑↓、点选）：只重算前缀和、挪已经建好的行。</summary>
@@ -127,16 +231,37 @@ internal sealed partial class ClipListView : Grid
             oldRow.SetSelected(false);
         }
 
+        // 起步的位置 = 此刻看到的位置（上一段还没走完时从半路接着走）
+        var spring = MotionCurves.Effective(curve, Motion.Reduced);
+        double[]? tops = null;
+        var (highlightTop, highlightHeight) = DisplayedHighlight();
+        if (spring is not null && _highlight.Visibility == Visibility.Visible)
+        {
+            tops = new double[_layout.Entries.Count + 1];
+            for (var index = 0; index < tops.Length; index++)
+            {
+                tops[index] = Displayed(index);
+            }
+        }
+
         _selected = selected;
         SetLensElement(lens, lensHeight);
         _layout = new ClipListLayout(_days, lens is null ? -1 : selected, lensHeight, _newSnippetRow, _rowHeights);
+        _slide = spring is { } motion && tops is not null && tops.Length == _layout.Entries.Count + 1
+            ? (tops, highlightTop, highlightHeight, motion, 0)
+            : null;
+        if (_slide is not null)
+        {
+            StartTicking();
+        }
+
         if (_selected >= 0 && _realized.TryGetValue(_layoutEntry(_selected), out var current) && current is ClipRowView currentRow)
         {
             currentRow.SetSelected(true);
         }
 
         Realize(force: true);
-        MoveHighlight(curve);
+        PlaceHighlight();
         if (lens is not null && curve != MotionCurve.Instant)
         {
             // 透镜换内容：淡入 + 往下落 4（settle）。
@@ -160,7 +285,7 @@ internal sealed partial class ClipListView : Grid
 
         if (modeChanged)
         {
-            MoveHighlight(MotionCurve.Instant);
+            PlaceHighlight();
         }
     }
 
@@ -173,10 +298,28 @@ internal sealed partial class ClipListView : Grid
         }
     }
 
-    /// <summary>条目被挡住时滚过去（往上让出吸顶标题，往下留内缩）。</summary>
-    public void Reveal(int item)
+    /// <summary>
+    /// 条目被挡住时滚过去（往上让出吸顶标题，往下留内缩）。curve 同高亮（键盘 snap、点选 glide、连发和换列表直接到位）；
+    /// 看不看得见按还在走的那段滚动的终点判断。
+    /// </summary>
+    public void Reveal(int item, MotionCurve curve = MotionCurve.Instant)
     {
-        if (_layout.Reveal(item, _scroll.VerticalOffset, _scroll.ViewportHeight > 0 ? _scroll.ViewportHeight : ActualHeight) is { } target)
+        var viewport = _scroll.ViewportHeight > 0 ? _scroll.ViewportHeight : ActualHeight;
+        if (MotionCurves.Effective(curve, Motion.Reduced) is { } spring)
+        {
+            if (_layout.Reveal(item, _scrollAnimation?.To ?? _scroll.VerticalOffset, viewport) is { } destination)
+            {
+                // Canvas 刚因为透镜变高：先排一次，滚动区认了新的内容高度再走（不然终点被按旧的高度夹住）
+                _scroll.UpdateLayout();
+                _scrollAnimation = (spring, _scroll.VerticalOffset, Math.Min(destination, Math.Max(0, _scroll.ScrollableHeight)), 0);
+                StartTicking();
+            }
+
+            return;
+        }
+
+        _scrollAnimation = null;
+        if (_layout.Reveal(item, _scroll.VerticalOffset, viewport) is { } target)
         {
             // Canvas 刚因为透镜变高：先排一次，不然 ChangeView 按旧的内容高度夹住，透镜下半截露不出来。
             _scroll.UpdateLayout();
@@ -201,6 +344,7 @@ internal sealed partial class ClipListView : Grid
 
     public void ScrollTo(double offset)
     {
+        _scrollAnimation = null;
         _scroll.ChangeView(null, offset, null, disableAnimation: true);
         Realize(offset: offset);
     }
@@ -247,7 +391,8 @@ internal sealed partial class ClipListView : Grid
     {
         var top = offset ?? _scroll.VerticalOffset;
         var viewport = _scroll.ViewportHeight > 0 ? _scroll.ViewportHeight : ActualHeight;
-        _canvas.Height = _layout.TotalHeight + 2 * Inset;
+        // 让位的行还没走完时内容高按大的那头算（变矮的话滚动区先夹住、行跳一下）
+        _canvas.Height = Math.Max(_layout.TotalHeight, _slide is { } slide ? slide.Tops[^1] : 0) + 2 * Inset;
         _canvas.Width = RowWidth + 2 * Inset;
         var (first, end) = _layout.Window(top, Math.Max(viewport, 1));
         foreach (var index in _realized.Keys.Where(index => index < first || index >= end).ToList())
@@ -272,24 +417,132 @@ internal sealed partial class ClipListView : Grid
 
             element.Width = width;
             Canvas.SetLeft(element, Inset);
-            Canvas.SetTop(element, Inset + _layout.Top(index));
+            Canvas.SetTop(element, Inset + Displayed(index));
             if (element is ClipRowView row)
             {
                 row.SetSelected(row.Index == _selected);
             }
         }
 
-        if (_lens is not null && _layout.LensItem >= 0)
-        {
-            _lens.Width = width;
-            _lens.Height = _layout.LensHeight - ClipLens.Head;
-            Canvas.SetLeft(_lens, Inset);
-            Canvas.SetTop(_lens, Inset + _layout.RowTop(_layout.LensItem) + ClipLens.Head);
-            Canvas.SetZIndex(_lens, 1);
-        }
-
+        PlaceLens();
         _highlight.Width = width;
         UpdateSticky(top);
+    }
+
+    /// <summary>
+    /// 透镜摆在选中行的行头下面；新行还在展开时只露出展开到的那一截（下面让位的行还没走开，不盖到它们上面）。
+    /// </summary>
+    private void PlaceLens()
+    {
+        if (_lens is null || _layout.LensItem < 0)
+        {
+            return;
+        }
+
+        var entry = _layout.EntryOfItem(_layout.LensItem);
+        var height = _layout.LensHeight - ClipLens.Head;
+        var top = Displayed(entry) + ClipLens.Head;
+        _lens.Width = RowWidth;
+        _lens.Height = height;
+        Canvas.SetLeft(_lens, Inset);
+        Canvas.SetTop(_lens, Inset + top);
+        Canvas.SetZIndex(_lens, 1);
+        var shown = _slide is null ? height : Math.Clamp(Displayed(entry + 1) - top, 0, height);
+        _lens.Clip = shown >= height ? null : new RectangleGeometry { Rect = new Rect(0, 0, RowWidth, shown) };
+    }
+
+    /// <summary>第 index 项此刻摆在哪（换选中那一段在走时是半路上的位置；index = 项数时是列表的底）。</summary>
+    private double Displayed(int index)
+    {
+        var target = index < _layout.Entries.Count ? _layout.Top(index) : _layout.TotalHeight;
+        return _slide is { } slide ? target + (slide.Tops[index] - target) * (1 - SlideProgress(slide.Spring, slide.Start)) : target;
+    }
+
+    /// <summary>高亮此刻的顶和高（没有选中时是 0）。</summary>
+    private (double Top, double Height) DisplayedHighlight()
+    {
+        if (_selected < 0 || _selected >= _items.Count)
+        {
+            return (0, 0);
+        }
+
+        var (top, height) = (_layout.RowTop(_selected), _layout.RowHeightOf(_selected));
+        if (_slide is not { } slide)
+        {
+            return (top, height);
+        }
+
+        var rest = 1 - SlideProgress(slide.Spring, slide.Start);
+        return (top + (slide.HighlightTop - top) * rest, height + (slide.HighlightHeight - height) * rest);
+    }
+
+    /// <summary>走到哪了。start 是 0 = 还没画过一帧（曲线从画出来的第一帧算起：换选中到第一帧要几十 ms，从按键算会让前三四成直接跳过）。</summary>
+    private static double SlideProgress(SpringSpec spring, long start)
+    {
+        if (start == 0)
+        {
+            return 0;
+        }
+
+        var t = Stopwatch.GetElapsedTime(start).TotalSeconds / Math.Max(0.001, spring.Duration);
+        return t >= 1 ? 1 : SpringEase.Progress(t, spring.Bounce);
+    }
+
+    private void StartTicking()
+    {
+        if (!_ticking)
+        {
+            _ticking = true;
+            CompositionTarget.Rendering += OnRendering;
+        }
+    }
+
+    /// <summary>每帧按曲线走一步：让位的行、透镜、高亮、跟着滚（同 LauncherListView.OnRendering）；都走完就不再挂着。</summary>
+    private void OnRendering(object? sender, object e)
+    {
+        var busy = false;
+        double? offset = null;
+        var now = Stopwatch.GetTimestamp();
+        if (_slide is { Start: 0 } fresh)
+        {
+            _slide = fresh with { Start = now };
+        }
+
+        if (_scrollAnimation is { Start: 0 } waiting)
+        {
+            _scrollAnimation = waiting with { Start = now };
+        }
+
+        if (_scrollAnimation is { } scroll)
+        {
+            var t = Stopwatch.GetElapsedTime(scroll.Start).TotalSeconds / Math.Max(0.001, scroll.Spring.Duration);
+            var value = t >= 1 ? scroll.To : scroll.From + (scroll.To - scroll.From) * SpringEase.Progress(t, scroll.Spring.Bounce);
+            _scroll.ChangeView(null, value, null, disableAnimation: true);
+            offset = value;
+            _scrollAnimation = t >= 1 ? null : scroll;
+            busy |= t < 1;
+        }
+
+        if (_slide is { } slide && Stopwatch.GetElapsedTime(slide.Start).TotalSeconds >= slide.Spring.Duration)
+        {
+            _slide = null;
+        }
+
+        busy |= _slide is not null;
+        // 新露出来的行建出来；已经建好的只挪位置（不重设选中、背景）
+        Realize(offset: offset);
+        foreach (var (index, element) in _realized)
+        {
+            Canvas.SetTop(element, Inset + Displayed(index));
+        }
+
+        PlaceLens();
+        PlaceHighlight();
+        if (!busy)
+        {
+            CompositionTarget.Rendering -= OnRendering;
+            _ticking = false;
+        }
     }
 
     private FrameworkElement Build(int index)
@@ -368,8 +621,10 @@ internal sealed partial class ClipListView : Grid
         return 0;
     }
 
-    /// <summary>高亮 = 透镜的底：选中行的顶、行头 + 透镜的高；多选时（透镜收起）只盖行头。</summary>
-    private void MoveHighlight(MotionCurve curve)
+    /// <summary>
+    /// 高亮 = 透镜的底：选中行的顶、行头 + 透镜的高；多选时（透镜收起）只盖行头。换选中那一段在走时摆在半路上（OnRendering 逐帧跟）。
+    /// </summary>
+    private void PlaceHighlight()
     {
         if (_selected < 0 || _selected >= _items.Count)
         {
@@ -377,11 +632,12 @@ internal sealed partial class ClipListView : Grid
             return;
         }
 
-        _highlight.Height = _layout.RowHeightOf(_selected);
+        var (top, height) = DisplayedHighlight();
+        _highlight.Height = Math.Max(0, height);
         _highlight.Width = RowWidth;
         _highlight.Visibility = Visibility.Visible;
         Canvas.SetLeft(_highlight, Inset);
-        Motion.SlideTo(_highlight, 0, Inset + _layout.RowTop(_selected), curve);
+        Canvas.SetTop(_highlight, Inset + top);
     }
 
     private void UpdateSticky(double offset)

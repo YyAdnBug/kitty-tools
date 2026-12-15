@@ -704,7 +704,8 @@ internal sealed partial class TranslateWindow : Window
     }
 
     /// <summary>
-    /// 入场：透明度 0→1 + 下落 6 px（减弱动画时只淡入）；开了「呼出面板时挤压弹开」时挤压弹开。收起时整块置了透明（Hide），
+    /// 入场：透明度 0→1 + 内容从上方 6 落下，settle 带 0.12 的回弹（同剪贴板、启动器，mac OverlayPanel.animateIn；2026-12-15 前是 glide 0.26 / 0.10）；
+    /// 减弱动画时只淡入；开了「呼出面板时挤压弹开」时挤压弹开。收起时整块置了透明（Hide），
     /// 入场自己从 0 淡回 1；这里先放回 1 兜底（入场出错时不至于一直看不见）——和入场在同一拍里，露出来的第一帧还是收起时的透明
     /// </summary>
     private void Enter()
@@ -721,7 +722,7 @@ internal sealed partial class TranslateWindow : Window
         }
         else
         {
-            Motion.Entrance(_root);
+            Motion.Entrance(_root, MotionCurve.Settle, spring: new SpringSpec(0.24, 0.12));
         }
     }
 

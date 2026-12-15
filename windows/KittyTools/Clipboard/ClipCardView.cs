@@ -270,11 +270,37 @@ internal sealed partial class ClipCardView : Grid
         ApplyOverlay();
     }
 
-    public void SetSelected(bool selected)
+    /// <summary>
+    /// 选中 / 不选中。curve 是换卡的那条（键盘 snap、点选 glide）：选中圈跟着它淡入、旧的那张淡出（mac 选中圈是卡上的 if，
+    /// 换卡时在 selectionMotion 下默认透明度过渡）；连发、换列表、关了动画效果时直接换。
+    /// </summary>
+    public void SetSelected(bool selected, MotionCurve curve = MotionCurve.Instant)
     {
+        var changed = _selected != selected;
         _selected = selected;
-        _ring.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
         _ring.BorderBrush = new SolidColorBrush(Theme.AccentColor);
+        if (changed && MotionCurves.Effective(curve, Motion.Reduced) is { } spring)
+        {
+            // 淡出的那张留着、透明度停在 0（不接点击，不碍事）；下次选中时从 0 淡入
+            _ring.Visibility = Visibility.Visible;
+            if (selected)
+            {
+                Motion.FadeIn(_ring, spring.Duration);
+            }
+            else
+            {
+                Motion.Fade(_ring, 0f, spring.Duration);
+            }
+        }
+        else
+        {
+            _ring.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
+            if (selected)
+            {
+                Motion.Fade(_ring, 1f, 0.001);
+            }
+        }
+
         AutomationProperties.SetItemStatus(this, selected ? T("已选中") : string.Empty);
         ApplyOverlay();
     }

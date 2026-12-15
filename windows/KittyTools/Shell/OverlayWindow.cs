@@ -180,6 +180,8 @@ internal sealed unsafe class OverlayWindow : Window
     {
         IdleReclaimer.Cancel();
         Log.Info($"overlay.begin kind={kind}");
+        // 开着时换成另一块（剪贴板 ↔ 启动器）：窗口一直在屏上，不用先隐身（还隐身着等第一帧的照样重新等）
+        var shown = _visible && !_revealing;
         _kind = kind;
         _pinned = false;
         _host.RequestedTheme = Theme.ElementTheme;
@@ -252,8 +254,33 @@ internal sealed unsafe class OverlayWindow : Window
         }
 
         _visible = true;
-        Activate();
-        Foreground.Restore(_hwnd);
+        var panel = kind == OverlayKind.Clipboard ? (FrameworkElement)_clipboard! : _launcher!;
+        if (shown)
+        {
+            Activate();
+            Foreground.Restore(_hwnd);
+            Enter(panel);
+        }
+        else
+        {
+            // 先隐身、画上几帧再露面（WindowReveal；2026-12-12 --motion-screen-test 逐帧量到：藏过的面板每次呼出，这一次的第一帧画出来之前
+            // 窗口整块是白的，100 ms 上下，深色也是）。内容先压成透明，入场从显形那一刻开始（不然淡入在隐身时就走完了）
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(panel).Opacity = 0f;
+            _revealing = true;
+            WindowReveal.WhenDrawn(this, () =>
+            {
+                Activate();
+                Foreground.Restore(_hwnd);
+            }, () =>
+            {
+                _revealing = false;
+                if (_visible)
+                {
+                    Enter(panel);
+                }
+            });
+        }
+
         if (kind == OverlayKind.Clipboard)
         {
             DispatcherQueue.TryEnqueue(() => _clipboard?.FocusSearch());
@@ -263,9 +290,12 @@ internal sealed unsafe class OverlayWindow : Window
             DispatcherQueue.TryEnqueue(() => _launcher?.FocusSearch());
         }
 
-        PInvoke.DwmFlush();
-        // 入场：透明度 0→1 + 内容下落 6 px（减弱动画时只淡入）；开了「呼出面板时挤压弹开」时挤压弹开。
-        var panel = kind == OverlayKind.Clipboard ? (FrameworkElement)_clipboard! : _launcher!;
+        Log.Info($"overlay.show kind={kind} height={_heightDip:F0}");
+    }
+
+    /// <summary>入场：透明度 0→1 + 内容下落 6 px（减弱动画时只淡入）；开了「呼出面板时挤压弹开」时挤压弹开。</summary>
+    private void Enter(FrameworkElement panel)
+    {
         if (Cards)
         {
             // 卡片样式从底边升起（mac glide；窗口本身不挪，内容往上走 24 + 淡入；减弱动画时只淡入）
@@ -280,8 +310,10 @@ internal sealed unsafe class OverlayWindow : Window
             // 内容从上方 6 落下：settle 带 0.12 的回弹（PLAN-v41 样式对齐，mac OverlayPanel.animateIn）
             Motion.Entrance(panel, MotionCurve.Settle, spring: new SpringSpec(0.24, 0.12));
         }
-        Log.Info($"overlay.show kind={kind} height={_heightDip:F0}");
     }
+
+    /// <summary>正隐身着等第一帧（WindowReveal 还没显形）：这时又呼出照旧当成没露面。</summary>
+    private bool _revealing;
 
     public void HideOverlay(bool restoreForeground)
     {
@@ -523,7 +555,7 @@ internal sealed unsafe class OverlayWindow : Window
 
     private void OnActivated(object sender, WindowActivatedEventArgs args)
     {
-        if (args.WindowActivationState == WindowActivationState.Deactivated && _visible && !_hiding && !_pinned)
+        if (args.WindowActivationState == WindowActivationState.Deactivated && _visible && !_hiding && !_pinned && !OverlayHost.KeepOpenForProbe)
         {
             // 点的可能是归面板所有的窗口（Ctrl+Y 放大预览）：WS_EX_NOACTIVATE 拦不住 XAML 点击时抢焦点把它激活，
             // 以前面板一失去激活就收起、放大卡跟着没了（2026-10-29 用户反馈；mac 点放大卡面板不收）。
@@ -865,6 +897,9 @@ internal static class OverlayHost
 
     /// <summary>浮层窗口的 HWND（自检档截图用，没建过是 0）。</summary>
     internal static IntPtr HandleForProbe => _window is null ? IntPtr.Zero : WinRT.Interop.WindowNative.GetWindowHandle(_window);
+
+    /// <summary>屏上逐帧自检（MotionScreenProbe）：失去激活也不收起（别的程序抢走前台时后面几段照样录得到；不像固定那样在底栏出提示）。</summary>
+    internal static bool KeepOpenForProbe { get; set; }
 
     /// <summary>启动 3 秒后预建浮层和两块面板（第二版 §4.2：第一次按热键 115–256 ms → 十几毫秒）。</summary>
     public static void Prewarm()

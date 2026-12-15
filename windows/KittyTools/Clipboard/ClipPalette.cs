@@ -341,6 +341,20 @@ internal sealed partial class ClipPalette : Grid
             () => SelectionAnnouncement.MenuDetail(item.Detail, item.HasSubmenu, item.Checked));
     }
 
+    /// <summary>屏上逐帧自检（MotionScreenProbe）：选中这一级里叫这个名字的那一行；没有就不动。</summary>
+    internal bool SelectForProbe(string title)
+    {
+        var index = _shown.FindIndex(item => item.Title == title);
+        if (index < 0)
+        {
+            return false;
+        }
+
+        _selected = index;
+        ApplySelection(bringIntoView: true);
+        return true;
+    }
+
     /// <summary>Enter：执行选中的（子列表行是进去）。返回有没有执行一个动作（执行了菜单自己关掉）。</summary>
     public bool Activate()
     {

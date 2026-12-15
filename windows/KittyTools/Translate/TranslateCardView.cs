@@ -1025,21 +1025,24 @@ internal sealed partial class TranslateCardView
     }
 
     /// <summary>
-    /// 收起 / 展开（PLAN-v41 复查 T9，mac ProviderCardView：正文 .move(edge: .top) + 透明度、settle，外面裁剪）：展开时正文格先摆出来、
-    /// 正文从标题行下面滑下来淡入；收起时正文滑上去淡出，走完才把正文格收掉（浮窗跟着 _cardsPanel 变矮再改高度）。
-    /// animate 是 false（第一次摆、不在可视树里）时直接到位。
+    /// 收起 / 展开（PLAN-v41 复查 T9，mac ProviderCardView：正文 .move(edge: .top) + 透明度、settle，外面裁剪）：展开时正文从标题行下面滑下来淡入，
+    /// 收起时滑上去淡出；正文格的高同时按同一条曲线从 0 长到正文的高 / 缩到 0，下面的卡和浮窗一路跟着走（2026-12-15 逐帧：原来收起时
+    /// 正文滑完、空着的卡还撑着原来的高 0.27 s，下面那张最后一帧跳上来；mac 是整列一起走）。animate 是 false（第一次摆、不在可视树里）时直接到位。
     /// </summary>
     private void ApplyCollapse(bool animate)
     {
         var generation = ++_revealGeneration;
+        _bodyHeight?.Stop();
         if (!_collapsed)
         {
             _bodyFrame.Visibility = Visibility.Visible;
+            _bodyFrame.Height = double.NaN;
             _card.Padding = new Thickness(0, 7, 0, 8);
             if (animate)
             {
                 // 先排一遍才知道正文多高（从往上这么高的地方滑下来）
                 _bodyFrame.UpdateLayout();
+                AnimateBodyHeight(0, _bodyFrame.ActualHeight, generation, () => _bodyFrame.Height = double.NaN);
                 Motion.Reveal(_body, true, (float)_body.ActualHeight);
             }
             else
@@ -1053,18 +1056,70 @@ internal sealed partial class TranslateCardView
         if (!animate)
         {
             _bodyFrame.Visibility = Visibility.Collapsed;
+            _bodyFrame.Height = double.NaN;
             _card.Padding = new Thickness(0, 7, 0, 7);
             return;
         }
 
-        Motion.Reveal(_body, false, (float)_body.ActualHeight, () =>
+        void Collapse()
         {
             if (_collapsed && generation == _revealGeneration)
             {
                 _bodyFrame.Visibility = Visibility.Collapsed;
+                _bodyFrame.Height = double.NaN;
                 _card.Padding = new Thickness(0, 7, 0, 7);
             }
-        });
+        }
+
+        AnimateBodyHeight(_bodyFrame.ActualHeight, 0, generation, Collapse);
+        Motion.Reveal(_body, false, (float)_body.ActualHeight, Collapse);
+    }
+
+    /// <summary>正文格的高在走的那一段（又点一下时停掉，免得走完时把高设回去）。</summary>
+    private Microsoft.UI.Xaml.Media.Animation.Storyboard? _bodyHeight;
+
+    /// <summary>
+    /// 正文格的高从 from 走到 to（settle 的时长、同 Motion.HeightFrom 的缓出），走完调 done；系统关了动画效果时直接到 to 再调 done。
+    /// 只认这一次（generation 对得上）的结束。
+    /// </summary>
+    private void AnimateBodyHeight(double from, double to, int generation, Action done)
+    {
+        if (MotionCurves.Effective(MotionCurve.Settle, Motion.Reduced) is not { } spring || Math.Abs(from - to) < 0.5)
+        {
+            _bodyFrame.Height = to;
+            done();
+            return;
+        }
+
+        var animation = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+        {
+            From = from,
+            To = to,
+            Duration = new Duration(spring.Period),
+            EnableDependentAnimation = true,
+            EasingFunction = new Microsoft.UI.Xaml.Media.Animation.ExponentialEase
+            {
+                EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut,
+                Exponent = 5,
+            },
+        };
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(animation, _bodyFrame);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(animation, "Height");
+        var storyboard = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        storyboard.Children.Add(animation);
+        storyboard.Completed += (_, _) =>
+        {
+            if (generation != _revealGeneration)
+            {
+                return;
+            }
+
+            storyboard.Stop();
+            _bodyFrame.Height = to;
+            done();
+        };
+        _bodyHeight = storyboard;
+        storyboard.Begin();
     }
 
     /// <summary>正文的合成视觉回到原样（收起的动画留下的透明、上移清掉）。</summary>

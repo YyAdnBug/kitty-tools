@@ -57,6 +57,35 @@ internal sealed partial class ShotHistoryWindow : Window
 
     private static ShotHistoryWindow? _current;
 
+    /// <summary>点了 × 以后藏着、等系统收完窗口再真关的那一下（藏着时又打开就停掉它）。</summary>
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _closeTimer;
+
+    private bool _closed;
+
+    private void HideThenClose()
+    {
+        AppWindow.Hide();
+        if (_closeTimer is null)
+        {
+            _closeTimer = DispatcherQueue.CreateTimer();
+            _closeTimer.Interval = TimeSpan.FromMilliseconds(300);
+            _closeTimer.IsRepeating = false;
+            _closeTimer.Tick += (_, _) =>
+            {
+                _closed = true;
+                Close();
+            };
+        }
+
+        _closeTimer.Start();
+    }
+
+    /// <summary>屏上逐帧自检：同点 ×。</summary>
+    internal void CloseLikeUserForProbe() => HideThenClose();
+
+    /// <summary>屏上逐帧自检（MotionScreenProbe）：开着的那一扇。</summary>
+    internal static Microsoft.UI.Xaml.Window? CurrentForProbe => _current;
+
     private readonly ShotHistory _history;
     private readonly Grid _root;
     private readonly SelectorBar _filter;
@@ -281,6 +310,18 @@ internal sealed partial class ShotHistoryWindow : Window
         _history.Changed += OnHistoryChanged;
         _history.ThumbnailChanged += OnThumbnailChanged;
         _history.TextRead += OnTextRead;
+        // 点 × / Alt+F4：先藏起来再关（2026-12-15 --motion-screen-test 逐帧：直接关时内容先拆掉，系统收窗口的那 160 ms 缩着淡掉的是一整块白底，
+        // 同 HudFrame.Close 记的那个坑）。藏的时候系统照样边缩边淡，淡的是窗口原来的样子；淡完了再真关。
+        AppWindow.Closing += (_, args) =>
+        {
+            if (_closeTimer is { IsRunning: true } || _closed)
+            {
+                return;
+            }
+
+            args.Cancel = true;
+            HideThenClose();
+        };
         Closed += (_, _) =>
         {
             _history.Changed -= OnHistoryChanged;
@@ -306,6 +347,8 @@ internal sealed partial class ShotHistoryWindow : Window
             return;
         }
 
+        // 刚点了 ×、还藏着等真关：不关了，拿回来
+        _current?._closeTimer?.Stop();
         _current ??= new ShotHistoryWindow(history);
         _current.Activate();
     }

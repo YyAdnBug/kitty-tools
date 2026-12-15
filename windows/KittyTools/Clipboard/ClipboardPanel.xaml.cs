@@ -447,6 +447,7 @@ public sealed partial class ClipboardPanel : UserControl
         _storeFirst = store.Items.Count > 0 ? store.Items[0].Id : null;
         _storeCount = store.Items.Count;
         var previous = restart ? null : keepSelection ?? SelectedEntry?.Id;
+        var before = previous is null ? null : _visible.ToList();
         _visible.Clear();
         var query = _palette.IsOpen ? _savedQuery ?? string.Empty : SearchBox.Text;
         var found = store.Filter(query.Trim(), _scope, _groupFilterId).Where(entry =>
@@ -472,6 +473,11 @@ public sealed partial class ClipboardPanel : UserControl
         }
 
         var index = previous is { } id ? _visible.FindIndex(entry => entry.Id == id) : 0;
+        if (index < 0 && before is not null)
+        {
+            index = NeighborOf(before);
+        }
+
         _selected = _visible.Count == 0 ? -1 : Math.Max(0, index);
         // 开头连着的置顶条目单独一组「置顶 · N」（mac daySections(topped:)），卡片样式里隔一道竖线
         var topped = ToppedCount;
@@ -493,7 +499,9 @@ public sealed partial class ClipboardPanel : UserControl
             var (lens, lensHeight) = BuildLens();
             _list.SetItems(
                 _visible, _visible.Select((entry, index) => index < topped ? ClipOrder.ToppedDay : ClipRowView.DayKey(entry.CopiedAt)).ToList(),
-                ShowsNewSnippetRow, RowContext(), CheckedOrNull(), _selected, lens, lensHeight);
+                ShowsNewSnippetRow, RowContext(), CheckedOrNull(), _selected, lens, lensHeight,
+                // 增删、置顶、收藏、新复制进来的带动画；换范围、筛选、搜索（restart）换的是整张列表，直接到位（mac listMotion instant）
+                animated && _active && !restart);
             if (_selected >= 0)
             {
                 _list.Reveal(_selected);
@@ -508,6 +516,24 @@ public sealed partial class ClipboardPanel : UserControl
         UpdateFooter();
         UpdateEmptyState();
         HeightRequested?.Invoke(ContentHeightDip, animated);
+    }
+
+    /// <summary>
+    /// 选中的那条没了（删了、在收藏里取消收藏、同步删的）选哪条（mac changingList）：拿掉的最后一条后面第一条还在的，没有就它前面最后一条还在的；
+    /// 原来一律回到第一条，列表跟着滚回顶上。
+    /// </summary>
+    private int NeighborOf(List<ClipEntry> before)
+    {
+        var after = _visible.Select(entry => entry.Id).ToHashSet();
+        var last = before.FindLastIndex(entry => !after.Contains(entry.Id));
+        if (last < 0)
+        {
+            return 0;
+        }
+
+        var next = before.Skip(last).FirstOrDefault(entry => after.Contains(entry.Id))
+                   ?? before.Take(last).LastOrDefault(entry => after.Contains(entry.Id));
+        return next is null ? 0 : _visible.FindIndex(entry => entry.Id == next.Id);
     }
 
     /// <summary>换选中项（↑↓、点选、撤销回来）：只挪高亮和透镜，不重建列表。</summary>
@@ -527,7 +553,7 @@ public sealed partial class ClipboardPanel : UserControl
         {
             var (lens, lensHeight) = BuildLens();
             _list.SetSelection(index, lens, lensHeight, Motion.Reduced ? MotionCurve.Instant : curve);
-            _list.Reveal(index);
+            _list.Reveal(index, Motion.Reduced ? MotionCurve.Instant : curve);
         }
 
         if (_quickLook?.IsOpen == true)
@@ -1194,7 +1220,9 @@ public sealed partial class ClipboardPanel : UserControl
         }
 
         var arrived = (store.Items.Count > 0 ? store.Items[0].Id : (long?)null) != _storeFirst || store.Items.Count != _storeCount;
-        Refresh(arrived && !_browsing ? null : SelectedEntry?.Id, animated: false, restart: arrived && !_browsing);
+        // 删除、置顶、撤销这些在库里一改就同步来到这里（比它们自己那次 Refresh 早）：带动画，行才滑得过去（mac listMotion settle）；
+        // 新复制进来、没在翻的回到顶上（restart），整张换掉不带
+        Refresh(arrived && !_browsing ? null : SelectedEntry?.Id, restart: arrived && !_browsing);
     }
 
     /// <summary>上一次刷新时库里最新的那条和条数（OnStoreChanged 认新条目进来）。</summary>
@@ -2268,7 +2296,8 @@ public sealed partial class ClipboardPanel : UserControl
 
         var keep = SelectedEntry?.Id;
         var top = store.ToggleTop(targets.Select(entry => entry.Id).ToList());
-        Refresh(keep, animated: false);
+        // 置顶的那条从原来的位置滑到最上面一组（mac toggleTop listMotion settle）
+        Refresh(keep);
         var text = top ? T("已置顶") : T("已取消置顶");
         if (_quickLook?.IsOpen == true)
         {

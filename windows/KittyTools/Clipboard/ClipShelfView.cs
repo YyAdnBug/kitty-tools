@@ -101,15 +101,15 @@ internal sealed partial class ClipShelfView : Grid
     /// <summary>换选中（←→、点选）：只改新旧两张，出了可见区就滚过去。</summary>
     public void SetSelection(int selected, MotionCurve curve)
     {
-        if (_realized.TryGetValue(_selected, out var old))
+        if (_selected != selected && _realized.TryGetValue(_selected, out var old))
         {
-            old.SetSelected(false);
+            old.SetSelected(false, curve);
         }
 
         _selected = selected;
         if (_realized.TryGetValue(selected, out var current))
         {
-            current.SetSelected(true);
+            current.SetSelected(true, curve);
         }
 
         Reveal(selected, curve);

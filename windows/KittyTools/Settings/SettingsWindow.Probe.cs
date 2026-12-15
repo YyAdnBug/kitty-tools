@@ -160,4 +160,41 @@ internal sealed partial class SettingsWindow
     internal bool ListKeyForProbe(string name, int index, Windows.System.VirtualKey key, bool alt)
         => ListForProbe(name) is { } list && list.Items[index] is ListViewItem { Content: Microsoft.UI.Xaml.Controls.Border row } &&
            ListKey(key, alt, row, name, index);
+
+    // ---- 屏上逐帧自检（MotionScreenProbe）：都走真的那条路，换页淡入、推进滑入、总开关重画、预览过渡照常动
+
+    /// <summary>点侧栏的一行。</summary>
+    internal void SelectPageForMotion(string tag) => SelectPage(tag);
+
+    /// <summary>点推进行进子页（sub 是 SettingsIndex.Advanced 时是「高级…」表单；null 回到页面）。</summary>
+    internal void OpenSubpageForMotion(string page, string? sub) => OpenSubpage(page, sub);
+
+    /// <summary>拨页头的总开关（这一页有的话）。</summary>
+    internal void ToggleHeaderForMotion()
+    {
+        if (_headerSwitch is { } toggle)
+        {
+            toggle.IsOn = !toggle.IsOn;
+        }
+    }
+
+    /// <summary>指针停到 / 离开一行带预览的（预览一轮一轮地演 / 回到静止帧）。</summary>
+    internal void HoverPreviewForMotion(bool hovering)
+    {
+        if (hovering)
+        {
+            _preview?.Hover();
+        }
+        else
+        {
+            _preview?.Leave();
+        }
+    }
+
+    /// <summary>剪贴板面板位置换一档、预览跟着过渡（同缩略图行点了以后那条路）。</summary>
+    internal void SetClipboardPositionForMotion(string value)
+    {
+        KittyTools.Infrastructure.SettingsService.Current.ClipboardPanelPosition = value;
+        RefreshPreview();
+    }
 }

@@ -706,7 +706,7 @@ internal static class UiSnapshotProbe
     /// 自检的那套数据里剪贴板是空的时候塞几条假文本，底栏和透镜才有东西可看。
     /// 只在自检档（Debug / KITTY_PROBE_PROFILE）、而且一条都没有时才塞，不碰真实历史。
     /// </summary>
-    private static void SeedSampleClips()
+    internal static void SeedSampleClips()
     {
         if (!Paths.IsTestProfile || ClipboardService.Instance?.Store is not { Count: 0 } store)
         {
