@@ -139,6 +139,14 @@ public partial class App : Application
                     return;
                 }
             }
+
+            if (ClotheslineScreenProbe.IsRequested(commandLine) && ClotheslineScreenProbe.DirectoryFrom(commandLine) is { } clothesline)
+            {
+                // 2026-12-12：晾衣绳挂上去、出来、摆在屏上逐帧（只在测试档，只读自己的底板那两块），跑完就退。
+                _ = ClotheslineScreenProbe.RunAsync(clothesline);
+                return;
+            }
+
             if (NotesUiProbe.IsRequested(commandLine) && NotesUiProbe.DirectoryFrom(commandLine) is { } notesProbe)
             {
                 // PLAN-v13 第 5–7 批：便签各扇窗的截图自检（只在测试档），跑完就退。

@@ -505,6 +505,7 @@ public sealed class L10nTests
     [
         ("KittyTools.Core/Schema.cs", "数据库迁移每一步的说明，只在代码里看"),
         ("KittyTools.Core/TimeQuery.cs", "城市名、问法里的词和正则：只用来解析输入，不显示（同 mac TimeQuery；显示的字都走 T，表里有英文）"),
+        ("KittyTools/App/ClotheslineScreenProbe.cs", "--clothesline-screen-test（晾衣绳在屏上的逐帧自检）"),
         ("KittyTools/App/CopyFileProbe.cs", "--copy-file-probe"),
         ("KittyTools/App/ElementProbe.cs", "--element-probe"),
         ("KittyTools/App/HeightAnimationProbe.cs", "高度动画逐帧自检"),

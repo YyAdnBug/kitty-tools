@@ -139,6 +139,20 @@ internal static partial class Clothesline
     internal static List<IntPtr> CardHandlesForProbe => Cards.Values.Select(card => card.Hwnd).ToList();
 
     /// <summary>
+    /// --clothesline-screen-test：每张卡的窗口、卡片该多大（物理像素）、是不是正画在分层窗口里转，和分层窗口这一帧把它画在哪
+    /// （没转的框、绕哪一点、转了多少；DIP，原点 = 工作区左上）；正往下坠的也算。
+    /// </summary>
+    internal static List<(string Id, IntPtr Hwnd, int Width, int Height, bool Turning, ClotheslineLayerCard? Drawn)> CardsForProbe
+        => Cards.Select(pair => (pair.Key, pair.Value))
+            .Concat(Leaving.Select(leaver => ("leaving", leaver.Card)))
+            .Select(pair => (pair.Item1, pair.Item2.Hwnd, pair.Item2.CardSize.Width, pair.Item2.CardSize.Height, Faces.ContainsKey(pair.Item2),
+                Drawn.TryGetValue(pair.Item1, out var drawn) ? drawn : (ClotheslineLayerCard?)null))
+            .ToList();
+
+    /// <summary>--clothesline-screen-test：出来着没有。</summary>
+    internal static bool ShownForProbe => _shown;
+
+    /// <summary>
     /// 启动时（ShellRuntime，截图历史起来以后）：上次挂着的、固定的挂回去（历史里还在的那几张），先后、固定照旧；不出来不摇（mac 4e49d698）。
     /// 截图关着、落点不是晾衣绳时设置里记的就清掉（同 Stop）。
     /// </summary>

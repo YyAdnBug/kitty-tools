@@ -22,7 +22,9 @@ namespace KittyTools;
 
 internal sealed class ScreenStrip : IDisposable
 {
-    public sealed record Frame(double Ms, byte[] Pixels);
+    /// <summary>一帧：Ms 是到手的时刻（从开始抓算起）；Shown 是系统合成这一帧的时刻（QPC，毫秒，同 Stopwatch.GetTimestamp 的钟）——
+    /// 到手比合成晚几帧，要和别处记的时刻对齐就用 Shown。</summary>
+    public sealed record Frame(double Ms, byte[] Pixels, double Shown = 0);
 
     private readonly D3DContext _context;
     private readonly CanvasDevice _canvas;
@@ -63,7 +65,8 @@ internal sealed class ScreenStrip : IDisposable
 
                 using var surface = frame.Surface;
                 using var bitmap = CanvasBitmap.CreateFromDirect3D11Surface(canvas, surface);
-                _frames.Enqueue(new Frame(_watch.Elapsed.TotalMilliseconds, bitmap.GetPixelBytes(x, y, width, height)));
+                _frames.Enqueue(new Frame(
+                    _watch.Elapsed.TotalMilliseconds, bitmap.GetPixelBytes(x, y, width, height), frame.SystemRelativeTime.TotalMilliseconds));
             }
             catch (Exception ex)
             {

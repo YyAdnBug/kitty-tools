@@ -52,6 +52,7 @@ internal sealed partial class ClotheslineCard : Window
     private ShotItem _item;
     private string? _dragCopy;
     private bool _clipped;
+    private bool _frameOff;
     private bool _resultHeld;
     private SizeInt32 _clientSize;
 
@@ -186,12 +187,20 @@ internal sealed partial class ClotheslineCard : Window
         presenter.IsResizable = false;
         presenter.IsMaximizable = false;
         presenter.IsMinimizable = false;
-        presenter.SetBorderAndTitleBar(true, false);
+        // 窗口 = 客户区（2026-12-12 用户真机：图片外面多一圈框）：以前留着系统的细边框，客户区比窗口小一圈（100% 下右 16、下 8），
+        // 图只铺在客户区，DWM 的细边和阴影却按整扇窗口画，图外面空着一圈透明的；竖图的卡还被顶层窗口的最小宽（约 136）撑宽。
+        // 改成没有系统边框（带边框的窗口 WinUI 还有约 70 的最小宽，便签药丸 PLAN-v16 V1 查过）、去掉非客户区、放开最小宽（NoteDeckTiny），
+        // DWM 的 8 圆角、阴影、细边照画，正好贴着图。
+        presenter.SetBorderAndTitleBar(false, false);
         AppWindow.SetPresenter(presenter);
         AppWindow.IsShownInSwitchers = false;
         Title = T("{0} 晾衣绳", Paths.ProductName);
-
-        // 窗口留着系统的细边框（圆角和阴影靠它），客户区比窗口小一圈：摆的时候把边框加回去（同 ScreenshotCard）
+        NoteDeckTiny.Allow(Hwnd, frameless: true);
+        var round = 2; // DWMWCP_ROUND
+        DwmSetWindowAttribute(Hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, ref round, sizeof(int));
+        var rendered = 2; // DWMNCRP_ENABLED：没有系统边框也照样画圆角、细边和阴影（摆的时候 DrawFrame 关、摆完开回这个）
+        DwmSetWindowAttribute(Hwnd, 2 /* DWMWA_NCRENDERING_POLICY */, ref rendered, sizeof(int));
+        SetWindowPos(Hwnd, IntPtr.Zero, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020 /* NOSIZE NOMOVE NOZORDER NOACTIVATE FRAMECHANGED */);
         FrameX = Math.Max(0, AppWindow.Size.Width - AppWindow.ClientSize.Width);
         FrameY = Math.Max(0, AppWindow.Size.Height - AppWindow.ClientSize.Height);
         ExcludeFromCapture();
@@ -211,6 +220,9 @@ internal sealed partial class ClotheslineCard : Window
     public int FrameX { get; }
 
     public int FrameY { get; }
+
+    /// <summary>卡片该多大（Resize 要的客户区，物理像素；--clothesline-screen-test 拿它和窗口实际多大比）。</summary>
+    public SizeInt32 CardSize => _clientSize;
 
     public IntPtr Hwnd => WinRT.Interop.WindowNative.GetWindowHandle(this);
 
@@ -259,6 +271,9 @@ internal sealed partial class ClotheslineCard : Window
     /// </summary>
     public unsafe void Clip(Point32[]? polygon, int? top)
     {
+        // 摆的时候 DWM 不画这扇的细边和阴影：窗口裁成了转过的形状，DWM 照旧按没转的矩形画，转着的快照外面露出一圈直的框，
+        // 摆完（一两秒）才没（2026-12-12 用户真机「外边框超出了图片，过一会儿才消失」）。快照自己带着投影和细边
+        DrawFrame(polygon is null);
         if (polygon is null && top is null)
         {
             if (_clipped)
@@ -303,6 +318,26 @@ internal sealed partial class ClotheslineCard : Window
         }
 
         _clipped = true;
+    }
+
+    /// <summary>
+    /// DWM 画不画这扇窗口的圆角细边和阴影（非客户区渲染开 / 关）。关着的时候每次都再设一遍（摆的时候逐帧调）：刚建好、第一次露出来的
+    /// 那扇设了以后又被设回去过，转着的快照外面照样露一圈直框（逐帧自检量到第一张卡挂上来那次 18 帧）；开回来只在状态变了时设。
+    /// </summary>
+    private void DrawFrame(bool on)
+    {
+        if (on && !_frameOff)
+        {
+            return;
+        }
+
+        _frameOff = !on;
+        // 打开时不能还原成「按窗口样式」：这扇没有系统边框，按样式 DWM 只画细边、不画阴影
+        var policy = on ? 2 /* DWMNCRP_ENABLED */ : 1 /* DWMNCRP_DISABLED */;
+        DwmSetWindowAttribute(Hwnd, 2 /* DWMWA_NCRENDERING_POLICY */, ref policy, sizeof(int));
+        // Windows 11 那圈 1 像素细边另算：新建的窗口第一次摆的时候关了非客户区渲染它还在，颜色设成「不画」
+        var border = on ? unchecked((int)0xFFFFFFFF) /* DWMWA_COLOR_DEFAULT */ : unchecked((int)0xFFFFFFFE) /* DWMWA_COLOR_NONE */;
+        DwmSetWindowAttribute(Hwnd, 34 /* DWMWA_BORDER_COLOR */, ref border, sizeof(int));
     }
 
     /// <summary>
@@ -736,6 +771,13 @@ internal sealed partial class ClotheslineCard : Window
 
     [LibraryImport("user32.dll")]
     private static partial int SetWindowRgn(IntPtr hwnd, IntPtr region, [MarshalAs(UnmanagedType.Bool)] bool redraw);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+
+    [LibraryImport("dwmapi.dll")]
+    private static partial int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
     [LibraryImport("gdi32.dll")]
     private static unsafe partial IntPtr CreatePolygonRgn(Point32* points, int count, int mode);
