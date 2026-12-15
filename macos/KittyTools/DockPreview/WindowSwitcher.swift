@@ -13,6 +13,8 @@
 // 2026-12-15 加强（拍板页 https://claude.ai/artifact/CH6mvPSgZDrQa9mTbeXpFz 全部按推荐，第 1 批）：大小四档、松开后切过去 / 一直开着、
 // 出在哪块屏、列哪些（别的桌面 / 别的屏幕 / 最小化和隐藏的 / 没有窗口的 App / 不列的 App）、排法（最近用过 / 按 App 分组），
 // 都在 SwitcherOptions（每次打开读一次）；面板里多 Q 退出 App、H 隐藏 App、F 进出全屏、1–9 直接切到第几张。
+// 第 2 批：三种样式（缩略图 / App 图标 / 标题列表，后两种不截图）、App 图标样式里同一 App 合成一格（` 或 ↓ 在它的窗口里挑）、
+// 更多自定义（卡片下面写不写标题、角标、出现前等多久）、悬停时的进出全屏钮、滚轮翻排。
 // ponytail: 每次打开在主线程把所有 App 的窗口列一遍（量的数在 PLAN §10）；读辅助功能卡住的 App（一次超过 slowRead）
 // slowFor 之内不列。要更快就像 AltTab 那样常驻听各 App 的窗口变化、打开时直接拿。
 
@@ -64,6 +66,11 @@ import SwiftUI
   /// 这一次的设置（打开时读一次）、面板出在哪块屏
   private var options = SwitcherOptions()
   private var screen: NSScreen?
+  /// 同一 App 合成一格时：每个 App 的所有窗口（按排好的先后）、这一格现在摆的是第几扇；没合成时空
+  private var members: [pid_t: [WindowSwitcherModel.Entry]] = [:]
+  private var inner: [pid_t: Int] = [:]
+  /// 滚轮攒着的量（触控板一下下很小，攒够一格才翻）
+  private var scrolled: CGFloat = 0
   /// App 最近被激活的先后（最近的在前）：不在屏上的窗口（别的桌面、最小化、隐藏的）按它排
   private var recent: [pid_t] = []
   /// 读辅助功能慢的 App → 到这一刻之前不列
@@ -88,6 +95,7 @@ import SwiftUI
     }
     model.onClose = { [unowned self] in close($0) }
     model.onMinimize = { [unowned self] in minimize($0) }
+    model.onFullScreen = { [unowned self] in toggleFullScreen($0) }
     model.onGrant = { [unowned self] in
       Permissions.grant(.screenRecording)
       panel?.dismiss()
@@ -142,6 +150,11 @@ import SwiftUI
     if !isOpen, let pressedAt, pressedAt < lastCommit { return }
     if isOpen {
       if scope == self.scope { return step(isBackward(NSEvent.modifierFlags) ? -1 : 1) }
+      // 合成一格时按着 ⌥ 按 `（就是「只列前台 App」那个键）：在选中那个 App 的窗口里挑，不换范围
+      if scope == .frontApp, !members.isEmpty {
+        cycle(isBackward(NSEvent.modifierFlags) ? -1 : 1)
+        return
+      }
       // 开着时按另一种范围（⌥Tab 开着时按 ⌥`）：收起，按新范围重新开
       shut()
     }
@@ -155,7 +168,20 @@ import SwiftUI
     let previous = recency[
       Self.initialSelection(
         recency, front: NSWorkspace.shared.frontmostApplication?.processIdentifier)]
-    let entries = options.order == .app ? Self.grouped(recency) : recency
+    var entries = options.order == .app ? Self.grouped(recency) : recency
+    members = [:]
+    inner = [:]
+    var selection: Int?
+    if options.look == .icons, options.merges, scope == .all {
+      // 合成一格：一个 App 一格，按一下马上松开切到上一个 App（同系统的 ⌘Tab），不是前台 App 自己的另一扇。
+      // ⌥` 本来就只列前台 App：不合成，照旧每扇一格、选第二扇（合成了只剩一格，切换器就没用了，评审 1）
+      let merged = Self.merged(entries)
+      entries = merged.cells
+      members = merged.members
+      selection = Self.initialSelection(
+        entries, front: NSWorkspace.shared.frontmostApplication?.processIdentifier)
+    }
+    model.counts = members.compactMapValues { $0.count > 1 ? $0.count : nil }
     self.scope = scope
     self.screen = screen
     opener = hotKey
@@ -163,7 +189,7 @@ import SwiftUI
     holding = options.release == .stay ? [] : Self.holding(hotKey)
     model.entries = entries
     model.motion = .instant
-    model.selected = entries.firstIndex { $0.id == previous.id } ?? 0
+    model.selected = selection ?? entries.firstIndex { $0.id == previous.id } ?? 0
     // 按一下就松开了（列窗口那几十毫秒里）：不弹，直接切到选中的那扇（上一扇）
     if !holding.isEmpty, !Self.isHolding(holding, NSEvent.modifierFlags) { return commit() }
     show()
@@ -228,14 +254,21 @@ import SwiftUI
 
   private func show() {
     guard let screen else { return }
-    let compact = !Permissions.isScreenRecordingAllowed
-    model.showsThumbnails = !compact
+    model.look = options.look
+    model.showsTitles = options.showsTitles
+    model.showsBadges = options.showsBadges
+    model.titleIcon = options.size.titleIcon
+    model.titleFont = options.size.titleFont
+    // 只有缩略图样式截图、要屏幕录制授权
+    model.showsThumbnails = options.look == .thumbnails && Permissions.isScreenRecordingAllowed
+    scrolled = 0
     let plan = layout(model.entries, on: screen)
     model.plan = plan
     // 排不下、没列出来的不能被选中
     if model.selected >= plan.thumbs.count { model.selected = max(plan.thumbs.count - 1, 0) }
     model.images =
-      compact ? [:] : model.entries.reduce(into: [:]) { $0[$1.id] = shots.cached($1.id) }
+      model.showsThumbnails
+      ? model.entries.reduce(into: [:]) { $0[$1.id] = shots.cached($1.id) } : [:]
     model.closable = Set(
       model.entries.filter { $0.window.state != .windowless && lister.canClose($0.window) }.map(
         \.id))
@@ -246,11 +279,18 @@ import SwiftUI
     panel.setContentSize(plan.panel)
     watchKeys()
     capture(screen: screen)
-    // 先等第一屏的缩略图（最多 waitForShots），到齐了或到点了再出面板：不然先出一排图标、再一张张换成截图
+    // 先等第一屏的缩略图（最多 waitForShots），到齐了或到点了再出面板：不然先出一排图标、再一张张换成截图。
+    // 「出现前等多久」再至少等那么久：这期间松开修饰键就直接切过去，面板不闪出来。
+    // ponytail: 等的这一下面板还没当 key，除了快捷键（Tab、⌥`）和修饰键，别的键落到前台 App（选 0.2 秒时按 ⌥Tab 马上按 W，
+    // 前台文稿里会打出一个字）；要严就先摆一块透明、当 key 的面板收键，再在到点时显出来
     pending?.cancel()
+    let start = ContinuousClock.now
+    let earliest = start + .milliseconds(options.delay)
     pending = Task { [weak self] in
-      let deadline = ContinuousClock.now + Self.waitForShots
-      while let self, !Task.isCancelled, !self.waitingShots.isEmpty, ContinuousClock.now < deadline
+      let deadline = start + Self.waitForShots
+      while let self, !Task.isCancelled,
+        ContinuousClock.now < earliest
+          || (!self.waitingShots.isEmpty && ContinuousClock.now < deadline)
       {
         try? await Task.sleep(for: .milliseconds(10))
       }
@@ -264,9 +304,19 @@ import SwiftUI
     -> DockPreviewLayout.Plan
   {
     let visible = screen.visibleFrame
-    return Self.plan(
-      entries.map(\.window.size), size: options.size, along: visible.width * Self.widthShare,
-      across: visible.height * Self.heightShare, compact: !model.showsThumbnails)
+    let along = visible.width * Self.widthShare
+    let across = visible.height * Self.heightShare
+    switch options.look {
+    case .thumbnails:
+      // 没有缩略图（图标位）时标题是认窗口的唯一线索：总写
+      return Self.plan(
+        entries.map(\.window.size), size: options.size, along: along, across: across,
+        compact: !model.showsThumbnails, titled: options.showsTitles || !model.showsThumbnails)
+    case .icons:
+      return Self.iconPlan(count: entries.count, size: options.size, along: along, across: across)
+    case .titles:
+      return Self.titlePlan(count: entries.count, size: options.size, along: along, across: across)
+    }
   }
 
   /// 面板在 screen 正中的框
@@ -316,6 +366,8 @@ import SwiftUI
     waitingShots = []
     holding = []
     shownMouse = nil
+    members = [:]
+    inner = [:]
     onHide()
   }
 
@@ -402,7 +454,19 @@ import SwiftUI
     guard model.entries.indices.contains(index),
       lister.close(model.entries[index].window)
     else { return NSSound.beep() }
-    remove([index])
+    let entry = model.entries[index]
+    if var list = members[entry.pid], list.count > 1 {
+      // 合成的那一格还剩别的窗口：这一格换成下一扇，不拿掉
+      list.removeAll { $0.id == entry.id }
+      members[entry.pid] = list
+      let at = min(inner[entry.pid] ?? 0, list.count - 1)
+      inner[entry.pid] = at
+      model.entries[index] = list[at]
+      model.counts[entry.pid] = list.count > 1 ? list.count : nil
+    } else {
+      members[entry.pid] = nil
+      remove([index])
+    }
     // 那个 App 可能弹出「要不要存」、或者把下一扇设成 key：键盘拿回来，接着挑（拿光了面板已经收了，不拿）
     if isOpen { panel?.makeKey() }
   }
@@ -414,6 +478,7 @@ import SwiftUI
     guard let app = apps[pid], app.bundleIdentifier != "com.apple.finder", app.terminate() else {
       return NSSound.beep()
     }
+    members[pid] = nil
     remove(IndexSet(model.entries.indices.filter { model.entries[$0].pid == pid }))
     if isOpen { panel?.makeKey() }
   }
@@ -428,21 +493,24 @@ import SwiftUI
     }
     let hiding = !app.isHidden
     if hiding { DockWindows.hide(app) } else { app.unhide() }
-    let mine = model.entries.indices.filter { model.entries[$0].pid == pid }
-    for index in mine {
-      let window = model.entries[index].window
+    func flipped(_ entry: WindowSwitcherModel.Entry) -> WindowSwitcherModel.Entry {
+      let window = entry.window
       let state: DockWindow.State =
         switch (hiding, window.state) {
         case (true, .shown), (true, .elsewhere): .hidden
         case (false, .hidden): .shown
         default: window.state
         }
-      model.entries[index] = .init(
+      return .init(
         window: DockWindow(
           id: window.id, title: window.title, state: state, size: window.size, frame: window.frame),
-        pid: pid, appName: model.entries[index].appName)
+        pid: pid, appName: entry.appName)
     }
+    let mine = model.entries.indices.filter { model.entries[$0].pid == pid }
+    for index in mine { model.entries[index] = flipped(model.entries[index]) }
+    members[pid] = members[pid]?.map(flipped)
     if hiding, options.tucked == .hide {
+      members[pid] = nil
       remove(IndexSet(mine.filter { model.entries[$0].window.state == .hidden }))
     }
     // 隐藏前台 App 时系统把前台交给下一个 App，键盘可能跟着走：拿回来
@@ -460,6 +528,31 @@ import SwiftUI
     if !lister.toggleFullScreen(window) { NSSound.beep() }
   }
 
+  /// 合成一格时：选中那一格换成它的下一扇 / 上一扇（到头绕回来）；这一格只有一扇时 false
+  @discardableResult private func cycle(_ delta: Int) -> Bool {
+    guard let entry = model.selectedEntry, let list = members[entry.pid], list.count > 1 else {
+      return false
+    }
+    let at = (((inner[entry.pid] ?? 0) + delta) % list.count + list.count) % list.count
+    inner[entry.pid] = at
+    model.entries[model.selected] = list[at]
+    return true
+  }
+
+  /// 滚轮：攒够一格就往下 / 往上翻一排（只有一排、标题列表时挨个挑）。触控板的增量很小、攒到 24 点；鼠标一格就是一下
+  private func scroll(_ event: NSEvent) {
+    scrolled += event.scrollingDeltaY
+    let notch: CGFloat = event.hasPreciseScrollingDeltas ? 24 : 1
+    guard abs(scrolled) >= notch else { return }
+    let delta = scrolled < 0 ? 1 : -1
+    scrolled = 0
+    if options.look != .titles, model.plan.lines.count > 1 {
+      select(Self.vertical(model.selected, by: delta, lines: model.plan.lines))
+    } else {
+      step(delta)
+    }
+  }
+
   /// 1–9：直接切到第几张（排不下没列出来的响一声）
   private func pick(_ index: Int) {
     guard model.plan.thumbs.indices.contains(index) else { return NSSound.beep() }
@@ -473,11 +566,13 @@ import SwiftUI
     let entry = model.entries[index]
     guard entry.window.state == .shown, lister.minimize(entry.window) else { return NSSound.beep() }
     let window = entry.window
-    model.entries[index] = .init(
+    let changed = WindowSwitcherModel.Entry(
       window: DockWindow(
         id: window.id, title: window.title, state: .minimized, size: window.size,
         frame: window.frame),
       pid: entry.pid, appName: entry.appName)
+    model.entries[index] = changed
+    members[entry.pid] = members[entry.pid]?.map { $0.id == changed.id ? changed : $0 }
     if isOpen { panel?.makeKey() }
   }
 
@@ -510,11 +605,15 @@ import SwiftUI
   private func watchKeys() {
     guard monitors.isEmpty else { return }
     if let local = NSEvent.addLocalMonitorForEvents(
-      matching: [.keyDown, .flagsChanged],
+      matching: [.keyDown, .flagsChanged, .scrollWheel],
       handler: { [weak self] event in
         guard let self, self.isOpen,
           event.type == .flagsChanged || event.window === self.panel
         else { return event }
+        if event.type == .scrollWheel {
+          self.scroll(event)
+          return nil
+        }
         return self.handle(event) ? nil : event
       })
     {
@@ -543,16 +642,37 @@ import SwiftUI
     if event.type == .flagsChanged { return modifiersChanged(event.modifierFlags) }
     let back = isBackward(event.modifierFlags)
     let code = Int(event.keyCode)
+    let opens = code == opener.map { Int($0.keyCode) }
+    // 合成一格时 `（不是打开它的那个键）在选中那个 App 的窗口里挑
+    if code == kVK_ANSI_Grave, !opens, !members.isEmpty {
+      cycle(back ? -1 : 1)
+      return true
+    }
     // 打开它的那个键（默认 Tab，改过的按改过的认）、Tab 和 `：往后挑，加 ⇧ 往前
-    if code == opener.map({ Int($0.keyCode) }) || code == kVK_Tab || code == kVK_ANSI_Grave {
+    if opens || code == kVK_Tab || code == kVK_ANSI_Grave {
       step(back ? -1 : 1)
       return true
     }
+    // 标题列表一列列排：↑↓ 挨个挑、←→ 换列；合成一格时 ↑↓ 先在那个 App 的窗口里挑
+    let columns = options.look == .titles
+    let lines = model.plan.lines
     switch code {
-    case kVK_RightArrow: step(1)
-    case kVK_LeftArrow: step(-1)
-    case kVK_DownArrow: select(Self.vertical(model.selected, by: 1, lines: model.plan.lines))
-    case kVK_UpArrow: select(Self.vertical(model.selected, by: -1, lines: model.plan.lines))
+    case kVK_RightArrow:
+      if columns { select(Self.vertical(model.selected, by: 1, lines: lines)) } else { step(1) }
+    case kVK_LeftArrow:
+      if columns { select(Self.vertical(model.selected, by: -1, lines: lines)) } else { step(-1) }
+    case kVK_DownArrow:
+      if columns {
+        step(1)
+      } else if !cycle(1) {
+        select(Self.vertical(model.selected, by: 1, lines: lines))
+      }
+    case kVK_UpArrow:
+      if columns {
+        step(-1)
+      } else if !cycle(-1) {
+        select(Self.vertical(model.selected, by: -1, lines: lines))
+      }
     case kVK_Return, kVK_ANSI_KeypadEnter, kVK_Space: commit()
     case kVK_Escape: cancel()
     default:
@@ -682,31 +802,119 @@ import SwiftUI
   /// 排面板：自动 = 从大那一档的高起、一排放不下就缩（最矮到程序坞预览的下限）、再换行；小中大 = 就用这个高、放不下换行，
   /// 排满这块屏还放不下才一点点缩（最矮 fixedFloor）。没有屏幕录制授权时是定死的图标位，不看档位
   static func plan(
-    _ windows: [CGSize], size: SwitcherOptions.Size, along: CGFloat, across: CGFloat, compact: Bool
+    _ windows: [CGSize], size: SwitcherOptions.Size, along: CGFloat, across: CGFloat, compact: Bool,
+    titled: Bool = true
   ) -> DockPreviewLayout.Plan {
     guard !compact else {
       return DockPreviewLayout.plan(
-        windows, edge: .bottom, along: along, across: across, compact: true)
+        windows, edge: .bottom, along: along, across: across, compact: true, titled: titled)
     }
     // 自动：一排放不下先缩到程序坞预览的下限再换行；定的：就用那个高换行
     var plan =
       size == .auto
       ? DockPreviewLayout.plan(
-        windows, edge: .bottom, along: along, across: across, height: size.height)
+        windows, edge: .bottom, along: along, across: across, height: size.height, titled: titled)
       : DockPreviewLayout.plan(
         windows, edge: .bottom, along: along, across: across, height: size.height,
-        minimumHeight: size.height)
+        minimumHeight: size.height, titled: titled)
     // 都一样：排满屏还放不下就接着缩，直到全列下或到 fixedFloor（自动停在 90 会比「小」列得还少，评审 5）
     var height = plan.thumbs.first?.height ?? size.height
     while plan.thumbs.count < windows.count, height > fixedFloor {
       height = max(height - 4, fixedFloor)
       plan = DockPreviewLayout.plan(
-        windows, edge: .bottom, along: along, across: across, height: height, minimumHeight: height)
+        windows, edge: .bottom, along: along, across: across, height: height, minimumHeight: height,
+        titled: titled)
     }
     return plan
   }
 
   static let fixedFloor: CGFloat = 60
+  /// App 图标样式：图标四周、最下面写选中那扇标题的那一行、图标最小缩到多大
+  static let iconPadding: CGFloat = 8
+  static let iconFooter: CGFloat = DockPreviewLayout.titleGap + DockPreviewLayout.titleHeight
+  static let iconFloor: CGFloat = 32
+
+  /// 一样大的格子排成几排（vertical：排成几列，标题列表），一条排满了另起一条、排满这块屏还放不下的不列。
+  /// cell 是一格连四周的大小，chrome 是面板上不放格子的那部分（四周、顶上那一行、底下那一行）；plan.thumbs 每格都是 cell
+  static func grid(
+    count: Int, cell: CGSize, along: CGFloat, across: CGFloat, chrome: CGSize, vertical: Bool
+  ) -> DockPreviewLayout.Plan {
+    let gap = DockPreviewLayout.spacing
+    func fit(_ room: CGFloat, _ length: CGFloat) -> Int {
+      max(Int(((room + gap) / (length + gap)).rounded(.down)), 1)
+    }
+    func span(_ count: Int, _ length: CGFloat) -> CGFloat {
+      CGFloat(count) * length + gap * CGFloat(max(count - 1, 0))
+    }
+    let room = CGSize(width: along - chrome.width, height: across - chrome.height)
+    // 一条放几格、最多几条
+    let per = vertical ? fit(room.height, cell.height) : fit(room.width, cell.width)
+    let most = vertical ? fit(room.width, cell.width) : fit(room.height, cell.height)
+    let shown = min(count, per * most)
+    let lines = stride(from: 0, to: shown, by: per).map { $0..<min($0 + per, shown) }
+    let long = min(shown, per)
+    let content =
+      vertical
+      ? CGSize(width: span(lines.count, cell.width), height: span(long, cell.height))
+      : CGSize(width: span(long, cell.width), height: span(lines.count, cell.height))
+    return DockPreviewLayout.Plan(
+      thumbs: Array(repeating: cell, count: shown), lines: lines, content: content,
+      panel: CGSize(width: content.width + chrome.width, height: content.height + chrome.height))
+  }
+
+  /// App 图标样式：自动从 96 起、一排放不下就缩（最小到「小」那一档 48）再换行，小中大就用 48 / 64 / 96；几档都一样，
+  /// 排满屏还放不下接着缩到 iconFloor
+  static func iconPlan(count: Int, size: SwitcherOptions.Size, along: CGFloat, across: CGFloat)
+    -> DockPreviewLayout.Plan
+  {
+    let padding = DockPreviewLayout.padding
+    let chrome = CGSize(
+      width: padding * 2, height: padding * 2 + DockPreviewLayout.headerHeight + iconFooter)
+    func plan(_ side: CGFloat) -> DockPreviewLayout.Plan {
+      let cell = side + iconPadding * 2
+      return grid(
+        count: count, cell: CGSize(width: cell, height: cell), along: along, across: across,
+        chrome: chrome, vertical: false)
+    }
+    var side = size.iconSide
+    var result = plan(side)
+    if size == .auto {
+      while side > SwitcherOptions.Size.small.iconSide, result.lines.count > 1 {
+        side -= 4
+        result = plan(side)
+      }
+    }
+    while result.thumbs.count < count, side > iconFloor {
+      side = max(side - 4, iconFloor)
+      result = plan(side)
+    }
+    return result
+  }
+
+  /// 标题列表：一行 = 小图标 + 标题，行高按图标大小，一列排满了另起一列（宽不超过能用的）
+  static func titlePlan(count: Int, size: SwitcherOptions.Size, along: CGFloat, across: CGFloat)
+    -> DockPreviewLayout.Plan
+  {
+    let padding = DockPreviewLayout.padding
+    let chrome = CGSize(width: padding * 2, height: padding * 2)
+    let cell = CGSize(
+      width: min(size.rowWidth, along - chrome.width), height: size.titleIcon + 10)
+    return grid(
+      count: count, cell: cell, along: along, across: across, chrome: chrome, vertical: true)
+  }
+
+  /// 同一个 App 合成一格（App 图标样式）：每个 App 留排在最前的那张当这一格，members 是它所有的（顺序不变）
+  static func merged(_ entries: [WindowSwitcherModel.Entry]) -> (
+    cells: [WindowSwitcherModel.Entry], members: [pid_t: [WindowSwitcherModel.Entry]]
+  ) {
+    var members: [pid_t: [WindowSwitcherModel.Entry]] = [:]
+    var cells: [WindowSwitcherModel.Entry] = []
+    for entry in entries {
+      if members[entry.pid] == nil { cells.append(entry) }
+      members[entry.pid, default: []].append(entry)
+    }
+    return (cells, members)
+  }
 
   /// 数字键（上面一排和小键盘）→ 第几张
   static let digits: [Int: Int] = [

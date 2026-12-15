@@ -32,8 +32,8 @@ struct DockPreviewTab: View {
   var missing: [String]?
 
   @AppStorage(Prefs.dockPreviewSwitcherSize) private var switcherSize = SwitcherOptions.Size.auto
-  @AppStorage(Prefs.dockPreviewSwitcherOrder) private var switcherOrder = SwitcherOptions.Order
-    .recent
+  @AppStorage(Prefs.dockPreviewSwitcherLook) private var switcherLook = SwitcherOptions.Look
+    .thumbnails
 
   var body: some View {
     // 截图自检单独画这一页时没有导航状态：给一个自己的栈
@@ -157,7 +157,7 @@ struct DockPreviewTab: View {
           subpage: .dockPreviewSwitcher,
           isNew: navigation.map { SettingsItem.subpageIsNew(.dockPreviewSwitcher, fresh: $0.fresh) }
             ?? false,
-          value: WindowSwitcherPage.status(size: switcherSize, order: switcherOrder)
+          value: WindowSwitcherPage.status(look: switcherLook, size: switcherSize)
         ) {
           navigation?.path = [SettingsSubpage.dockPreviewSwitcher.route]
         }

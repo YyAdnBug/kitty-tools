@@ -203,6 +203,12 @@ struct SettingsIndexTests {
     #expect(SettingsItem.screenshotHistorySize.landing(defaults) == .screenshotHistorySize)
     #expect(SettingsItem.generalMirror.landing(defaults) == .generalMirror)
     #expect(SettingsItem.clipboardLens.landing(defaults) == .clipboardLens)
+    // 切换窗口：合成一格只在 App 图标样式、缩略图下面写标题只在缩略图样式（没存过 = 缩略图）
+    #expect(SettingsItem.dockPreviewSwitcherMerges.landing(defaults) == .dockPreviewSwitcherLook)
+    #expect(SettingsItem.dockPreviewSwitcherTitles.landing(defaults) == .dockPreviewSwitcherTitles)
+    defaults.set(SwitcherOptions.Look.icons.rawValue, forKey: Prefs.dockPreviewSwitcherLook)
+    #expect(SettingsItem.dockPreviewSwitcherMerges.landing(defaults) == .dockPreviewSwitcherMerges)
+    #expect(SettingsItem.dockPreviewSwitcherTitles.landing(defaults) == .dockPreviewSwitcherLook)
   }
 
   /// 选了一项：换到那一页、退回推进的详情页、描那一行

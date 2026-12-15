@@ -1,5 +1,6 @@
 // 窗口切换器（2026-12-14）的纯函数：排序、一开始选哪张、要按着的修饰键、↑↓ 换排、一次列几个 App 的快捷键归属；
-// 2026-12-15 加强第 1 批：排序的几档和按 App 分组、列哪些（筛选）、大小档位、读设置、数字键
+// 2026-12-15 加强第 1 批：排序的几档和按 App 分组、列哪些（筛选）、大小档位、读设置、数字键；
+// 第 2 批：App 图标、标题列表的排法，同一 App 合成一格，样式和出现前等多久的读法
 import AppKit
 import Carbon.HIToolbox
 import Testing
@@ -154,6 +155,68 @@ struct WindowSwitcherTests {
     #expect(previous.id == 2)
     #expect(WindowSwitcher.grouped(recency).map(\.id) == [1, 3, 2])
     #expect(WindowSwitcher.grouped(recency).firstIndex { $0.id == previous.id } == 2)
+  }
+
+  /// App 图标样式：自动从 96 起、一排放不下缩（不低于 48）再换行，定的就用那一档；多到排满屏接着缩到 iconFloor
+  @Test func iconPlanSizes() {
+    func side(_ count: Int, _ size: SwitcherOptions.Size) -> CGFloat? {
+      WindowSwitcher.iconPlan(count: count, size: size, along: 1300, across: 700).thumbs.first
+        .map { $0.width - WindowSwitcher.iconPadding * 2 }
+    }
+    #expect(side(5, .auto) == 96)
+    #expect(side(5, .small) == 48)
+    #expect(side(5, .medium) == 64)
+    #expect(side(5, .large) == 96)
+    // 20 个一排放不下：自动缩到 48、换成两排，全列下
+    let twenty = WindowSwitcher.iconPlan(count: 20, size: .auto, along: 1300, across: 700)
+    #expect(twenty.thumbs.count == 20 && twenty.lines.count == 2)
+    #expect(side(20, .auto) == 48)
+    #expect(side(20, .large) == 96)
+    // 多到排满屏：缩到下限
+    #expect(side(500, .large) == WindowSwitcher.iconFloor)
+    // 面板 = 格子那一块 + 四周 + 顶上一行 + 底下写标题那一行
+    let plan = WindowSwitcher.iconPlan(count: 3, size: .small, along: 1300, across: 700)
+    #expect(
+      plan.panel.height
+        == plan.content.height + DockPreviewLayout.padding * 2 + DockPreviewLayout.headerHeight
+        + WindowSwitcher.iconFooter)
+  }
+
+  /// 标题列表：一列排满了另起一列，宽按档位；排满这块屏的不列
+  @Test func titlePlanColumns() {
+    let plan = WindowSwitcher.titlePlan(count: 30, size: .auto, along: 1300, across: 700)
+    #expect(plan.thumbs.count == 30)
+    #expect(plan.lines == [0..<20, 20..<30])
+    #expect(plan.thumbs.first == CGSize(width: 420, height: 30))
+    #expect(plan.content == CGSize(width: 844, height: 676))
+    let narrow = WindowSwitcher.titlePlan(count: 100, size: .large, along: 600, across: 300)
+    #expect(narrow.lines.count == 1 && narrow.thumbs.first?.width == 540)
+    #expect(narrow.thumbs.count == narrow.lines[0].count)
+  }
+
+  /// 同一个 App 合成一格：每个 App 留排在最前的那张，members 按原来的先后
+  @Test func mergedKeepsFirstOfEachApp() {
+    let entries = [entry(1, pid: 10), entry(2, pid: 20), entry(3, pid: 10), entry(4, pid: 30)]
+    let merged = WindowSwitcher.merged(entries)
+    #expect(merged.cells.map(\.id) == [1, 2, 4])
+    #expect(merged.members[10]?.map(\.id) == [1, 3])
+    #expect(merged.members[20]?.map(\.id) == [2])
+  }
+
+  /// 样式、出现前等多久：认不出的按默认（等多久只认 0 / 100 / 200）
+  @Test func lookAndDelayOptions() throws {
+    let suite = "kitty-test-switcher-look"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set("icons", forKey: Prefs.dockPreviewSwitcherLook)
+    defaults.set(150, forKey: Prefs.dockPreviewSwitcherDelay)
+    defaults.set(true, forKey: Prefs.dockPreviewSwitcherMerges)
+    var options = SwitcherOptions(defaults)
+    #expect(options.look == .icons && options.delay == 0 && options.merges)
+    defaults.set(200, forKey: Prefs.dockPreviewSwitcherDelay)
+    defaults.set("cards", forKey: Prefs.dockPreviewSwitcherLook)
+    options = SwitcherOptions(defaults)
+    #expect(options.look == .thumbnails && options.delay == 200)
   }
 
   /// 数字键：上面一排和小键盘的 1–9；0 不算

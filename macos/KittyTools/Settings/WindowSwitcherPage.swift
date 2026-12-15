@@ -1,8 +1,10 @@
 // 设置 › 程序坞预览 › 切换窗口 ›「外观与窗口」（2026-12-15 拍板页 https://claude.ai/artifact/CH6mvPSgZDrQa9mTbeXpFz 全部按推荐，
 // 对着 AltTab 的外观 / 控制 / 例外三页；子页的写法同 便签 ›「屏幕边缘」，SubpageForm）。三组：
-// 「外观」——大小（自动 / 小 / 中 / 大）、显示在（鼠标所在 / 前台窗口所在 / 主屏幕）、松开修饰键后（切过去 / 保持开着）、排序；
+// 「外观」——样式（缩略图 / App 图标 / 标题列表，第 2 批）、App 图标时「同一个 App 合成一格」、大小（自动 / 小 / 中 / 大）、
+//   显示在（鼠标所在 / 前台窗口所在 / 主屏幕）、松开修饰键后（切过去 / 保持开着）、排序；
 // 「列哪些窗口」——别的桌面上的、别的屏幕上的、最小化和隐藏的（列出来 / 排在最后 / 不列）、没有窗口的 App；
-// 「不列这些 App」——名单（写法同 快捷键 ›「在这些 App 里停用」：AppListRow、「＋ −」、⌫ 删除，从偏好现读再改、写回）。
+// 「不列这些 App」——名单（写法同 快捷键 ›「在这些 App 里停用」：AppListRow、「＋ −」、⌫ 删除，从偏好现读再改、写回）；
+// 「更多」（第 2 批，拍板 A6「更多自定义」，不占主设置页）——缩略图下面写窗口标题（只在缩略图样式列）、角标、出现前等多久。
 // 偏好键和默认值在 Prefs（dockPreviewSwitcher*），切换器每次打开读一次（SwitcherOptions），这页不用通知谁。
 // fixedExcluded：截图自检直接摆一份名单，不读不写偏好。
 
@@ -10,6 +12,11 @@ import SwiftUI
 
 struct WindowSwitcherPage: View {
   var fixedExcluded: [String]?
+  @AppStorage(Prefs.dockPreviewSwitcherLook) private var look = SwitcherOptions.Look.thumbnails
+  @AppStorage(Prefs.dockPreviewSwitcherMerges) private var merges = false
+  @AppStorage(Prefs.dockPreviewSwitcherTitles) private var showsTitles = true
+  @AppStorage(Prefs.dockPreviewSwitcherBadges) private var showsBadges = true
+  @AppStorage(Prefs.dockPreviewSwitcherDelay) private var delay = 0
   @AppStorage(Prefs.dockPreviewSwitcherSize) private var size = SwitcherOptions.Size.auto
   @AppStorage(Prefs.dockPreviewSwitcherScreen) private var screen = SwitcherOptions.Screen.mouse
   @AppStorage(Prefs.dockPreviewSwitcherRelease) private var release = SwitcherOptions.Release.focus
@@ -22,8 +29,22 @@ struct WindowSwitcherPage: View {
   @State private var selection: String?
 
   var body: some View {
-    SubpageForm(subpage: .dockPreviewSwitcher, status: Self.status(size: size, order: order)) {
+    SubpageForm(subpage: .dockPreviewSwitcher, status: Self.status(look: look, size: size)) {
       Section("外观") {
+        Picker(selection: $look) {
+          ForEach(SwitcherOptions.Look.allCases, id: \.self) { Text($0.title).tag($0) }
+        } label: {
+          Text("样式")
+          if look != .thumbnails { Text("不截图，不用屏幕录制授权") }
+        }
+        .settingsAnchor(.dockPreviewSwitcherLook)
+        if look == .icons {
+          Toggle(isOn: $merges) {
+            Text("同一个 App 合成一格")
+            Text("按 ` 或 ↓ 在它的窗口里挑")
+          }
+          .settingsAnchor(.dockPreviewSwitcherMerges)
+        }
         Picker("大小", selection: $size) {
           Text("自动").tag(SwitcherOptions.Size.auto)
           Text("小").tag(SwitcherOptions.Size.small)
@@ -75,6 +96,30 @@ struct WindowSwitcherPage: View {
         .settingsAnchor(.dockPreviewSwitcherWindowless)
       }
       excludedSection
+      Section("更多") {
+        if look == .thumbnails {
+          Toggle("缩略图下面写窗口标题", isOn: $showsTitles)
+            .settingsAnchor(.dockPreviewSwitcherTitles)
+        }
+        Toggle(isOn: $showsBadges) {
+          Text("显示角标")
+          Text("已最小化、已隐藏、在别的桌面这些")
+        }
+        .settingsAnchor(.dockPreviewSwitcherBadges)
+        Picker(selection: $delay) {
+          ForEach(SwitcherOptions.delayChoices, id: \.self) { milliseconds in
+            if milliseconds == 0 {
+              Text("立刻").tag(milliseconds)
+            } else {
+              Text(DockPreviewTab.title(milliseconds)).tag(milliseconds)
+            }
+          }
+        } label: {
+          Text("出现前等多久")
+          Text("快速按一下就松开时，面板不闪出来")
+        }
+        .settingsAnchor(.dockPreviewSwitcherDelay)
+      }
     }
     .gated(by: .dockPreview)
     .onAppear { excluded = fixedExcluded ?? Self.storedExcluded }
@@ -129,20 +174,11 @@ struct WindowSwitcherPage: View {
     }
   }
 
-  /// 页头下面那一句、推进行的行尾：「自动大小 · 最近用过」
-  static func status(size: SwitcherOptions.Size, order: SwitcherOptions.Order)
+  /// 页头下面那一句、推进行的行尾：「缩略图 · 自动大小」
+  static func status(look: SwitcherOptions.Look, size: SwitcherOptions.Size)
     -> LocalizedStringResource
   {
-    switch (size, order) {
-    case (.auto, .recent): "自动大小 · 最近用过"
-    case (.small, .recent): "小 · 最近用过"
-    case (.medium, .recent): "中 · 最近用过"
-    case (.large, .recent): "大 · 最近用过"
-    case (.auto, .app): "自动大小 · 按 App 分组"
-    case (.small, .app): "小 · 按 App 分组"
-    case (.medium, .app): "中 · 按 App 分组"
-    case (.large, .app): "大 · 按 App 分组"
-    }
+    "\(String(localized: look.title)) · \(String(localized: size.title))"
   }
 
   private static var storedExcluded: [String] {
@@ -166,5 +202,27 @@ struct WindowSwitcherPage: View {
     guard let id = selection else { return }
     change { $0.removeAll { $0 == id } }
     selection = nil
+  }
+}
+
+extension SwitcherOptions.Look {
+  var title: LocalizedStringResource {
+    switch self {
+    case .thumbnails: "缩略图"
+    case .icons: "App 图标"
+    case .titles: "标题列表"
+    }
+  }
+}
+
+extension SwitcherOptions.Size {
+  /// 页头那一句里的叫法（选单里自动就写「自动」）
+  var title: LocalizedStringResource {
+    switch self {
+    case .auto: "自动大小"
+    case .small: "小"
+    case .medium: "中"
+    case .large: "大"
+    }
   }
 }

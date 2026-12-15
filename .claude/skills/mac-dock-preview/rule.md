@@ -141,6 +141,11 @@ Dock Preview；开源的 DockDoor、AltTab 是 GPL，**只借做法、一行代�
   - 没有窗口的 App（默认不列）：只在 ⌥Tab（所有 App）时、辅助功能读出来是零扇、又不是读超时的、屏上也没露着普通窗口的（`Listing.onScreen`：读失败也是空表）才占一格；一开始选中跳过它（按一下马上松开不替它开窗口），`DockWindow.State.windowless`、编号 `placeholderID`（从最大往下按进程号编）；不截图、不能关 / 最小化 / 全屏；切 = `NSWorkspace.openApplication`（同点程序坞图标，多数 App 开新窗口）。
   - 排序：`ordered` 先按最近用过，再分档（最小化和隐藏的「排在最后」时挪后，没有窗口的 App 总在最后），按 App 分组（`grouped`）时 App 按它头一张的位置排、「排在最后」只在组里往后挪。一开始选中的「上一扇」**按最近用过那一份认**，再找它分组后在哪（分组后的第二张常是前台 App 自己的另一扇）。
   - 面板里的键：Q 退出 App（`terminate`，访达响一声，它的几张拿掉）、H 隐藏 / 显示 App（卡片换角标；「不列」时隐藏的拿掉；之后 `makeKey` 拿回键盘）、F 只对露着的那几扇：先切过去再设 `AXFullScreen`（`DockWindows.toggleFullScreen`；最小化、隐藏的还原有动画，同一刻设全屏多半只还原了，别的桌面上的拿不到辅助功能对象，都响一声）、1–9 按**键位**（`digits`，上排和小键盘）直接切。和 W、M 一样只在没多按 ⌘⌃ 时认——**「多按」按快捷键自己带的算（`holding(opener)`），不按 `holding`**：「保持开着」时 `holding` 是空的，⌘Tab 打开后还按着 ⌘ 照样认 W、Q。
+- **加强第 2 批**：
+  - 三种样式（`SwitcherOptions.Look`）：缩略图（默认，`PreviewCard`）/ App 图标（`IconCell`：每扇一个大图标，最下面一行写选中那扇的标题；最小化、隐藏、没有窗口的淡一些、右下角小角标）/ 标题列表（`TitleRow`：一列列「小图标 + 标题 + App 名」，没有顶上那一行；↑↓ 挨个挑、←→ 换列）。**后两种不截图**（`showsThumbnails` 只在缩略图样式、有屏幕录制授权时为真，`capture` 看它），也就不用等缩略图。排法：缩略图照旧 `plan`；另两种走 `grid`（一样大的格子，排满一条另起一条、排满屏的不列）——`iconPlan` 自动从 96 起一排放不下缩到 48 再换行、几档都接着缩到 `iconFloor` 32；`titlePlan` 行高 = 图标 + 10、宽按档位（340 / 420 / 540，不超过能用的）。
+  - 同一 App 合成一格（只在 App 图标样式、⌥Tab 列所有 App 时，默认关；⌥` 只有一个 App，合成了只剩一格）：`merged` 每个 App 留排在最前的那张当这一格，`members` 记它所有的、`inner` 记这一格摆的是第几扇；**换一扇 = 把 `model.entries[选中]` 换成那一扇**（下标照旧，切、关、最小化、全屏不用另写）。` 和 ↓↑ 在它的窗口里挑（`cycle`；按着 ⌥ 时 ` 是 ⌥` 热键，开着、合成时 `trigger(.frontApp)` 也走 `cycle`，不换范围）；一开始选中按格算（按一下松开 = 上一个 App，同系统的 ⌘Tab）；W 关掉的那一格还剩窗口时换成下一扇、不拿掉；右上角写有几扇（`counts`）。
+  - 更多：缩略图下面写不写标题（`titled`，卡片不留那一行；没有屏幕录制授权、只有图标位时总写）、角标、出现前等多久（0 / 100 / 200 ms，`pending` 至少等这么久——这期间松开修饰键直接切、面板不闪；ponytail：这期间面板不是 key，别的字母落到前台 App）。设置搜索里只在某种样式才有的两行落到「样式」（`landing`）。
+  - 悬停卡片时 ✕ − 旁边多一颗进出全屏（`PreviewCard.fullScreen`，只有切换器传；露着、拿得到辅助功能对象的才有）；滚轮（本地监听 `.scrollWheel`，只认面板上的）攒够一格（触控板 24 点、鼠标一下）翻一排，只有一排、标题列表时挨个挑。
 - 开着时程序坞预览不弹（`isSuppressed`）。设置 › 程序坞预览：「停在图标上时弹出」（`Prefs.dockPreviewHover`，默认开；关了 `dockChanged` 不弹，⌥Tab 照常）、「切换窗口」一组两个快捷键 +「换掉系统的 ⌘Tab」（下一条）。
 - **换掉系统的 ⌘Tab**（第 3 批，拍板 B3，`Prefs.dockPreviewReplaceCmdTab` 默认关，`AppDelegate.applyCommandTab`）：功能开着、开关打开、接口在、
   有辅助功能时，`WindowServer.setSystemCommandTab(enabled: false)` 关掉系统的 ⌘Tab / ⇧⌘Tab（符号热键 1、2；系统切换器在窗口服务器里先收走

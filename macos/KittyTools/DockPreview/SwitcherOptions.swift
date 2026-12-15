@@ -5,6 +5,14 @@
 import Foundation
 
 nonisolated struct SwitcherOptions: Equatable, Sendable {
+  /// 样式（第 2 批）：缩略图（默认）/ App 图标（一排大图标，选中那扇的标题写在下面；不截图）/ 标题列表（一列小图标 + 标题；不截图）
+  enum Look: String, CaseIterable, Sendable {
+    case thumbnails, icons, titles
+  }
+
+  /// 出现前等多久（毫秒）：快速按一下就松开时面板不闪出来
+  static let delayChoices = [0, 100, 200]
+
   /// 缩略图多大：自动 = 窗口少放大、多了缩小（从大那一档起缩，最小到程序坞预览的下限）；小中大是定的，排不下才缩
   enum Size: String, CaseIterable, Sendable {
     case auto, small, medium, large
@@ -15,6 +23,38 @@ nonisolated struct SwitcherOptions: Equatable, Sendable {
       case .small: 100
       case .medium: 140
       case .auto, .large: 200
+      }
+    }
+
+    /// App 图标样式：图标多大（点；自动从大那一档起缩）
+    var iconSide: CGFloat {
+      switch self {
+      case .small: 48
+      case .medium: 64
+      case .auto, .large: 96
+      }
+    }
+
+    /// 标题列表：行首图标多大、一行多宽、字多大（自动同中）
+    var titleIcon: CGFloat {
+      switch self {
+      case .small: 16
+      case .auto, .medium: 20
+      case .large: 28
+      }
+    }
+    var rowWidth: CGFloat {
+      switch self {
+      case .small: 340
+      case .auto, .medium: 420
+      case .large: 540
+      }
+    }
+    var titleFont: CGFloat {
+      switch self {
+      case .small: 12
+      case .auto, .medium: 13
+      case .large: 15
       }
     }
   }
@@ -39,7 +79,16 @@ nonisolated struct SwitcherOptions: Equatable, Sendable {
     case recent, app
   }
 
+  var look = Look.thumbnails
   var size = Size.auto
+  /// App 图标样式里同一个 App 合成一格（默认关）
+  var merges = false
+  /// 缩略图卡片下面写不写窗口标题（默认写）
+  var showsTitles = true
+  /// 卡片上的角标（已最小化、已隐藏、在别的桌面、没有窗口）显不显示（默认显示）
+  var showsBadges = true
+  /// 出现前等多久（毫秒，delayChoices 里的一档；默认 0）
+  var delay = 0
   var release = Release.focus
   var screen = Screen.mouse
   /// 列不列别的桌面上的
@@ -61,7 +110,13 @@ nonisolated struct SwitcherOptions: Equatable, Sendable {
     func pick<T: RawRepresentable<String>>(_ key: String, _ fallback: T) -> T {
       defaults.string(forKey: key).flatMap(T.init(rawValue:)) ?? fallback
     }
+    look = pick(Prefs.dockPreviewSwitcherLook, .thumbnails)
     size = pick(Prefs.dockPreviewSwitcherSize, .auto)
+    merges = defaults.object(forKey: Prefs.dockPreviewSwitcherMerges) as? Bool ?? false
+    showsTitles = defaults.object(forKey: Prefs.dockPreviewSwitcherTitles) as? Bool ?? true
+    showsBadges = defaults.object(forKey: Prefs.dockPreviewSwitcherBadges) as? Bool ?? true
+    let delay = defaults.object(forKey: Prefs.dockPreviewSwitcherDelay) as? Int ?? 0
+    self.delay = Self.delayChoices.contains(delay) ? delay : 0
     release = pick(Prefs.dockPreviewSwitcherRelease, .focus)
     screen = pick(Prefs.dockPreviewSwitcherScreen, .mouse)
     tucked = pick(Prefs.dockPreviewSwitcherTucked, .last)

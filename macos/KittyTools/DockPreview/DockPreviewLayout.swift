@@ -78,11 +78,11 @@ enum DockPreviewLayout {
     return CGSize(width: width.rounded(), height: height)
   }
 
-  /// 一张卡片（缩略图 + 标题 + 四周）
-  static func card(_ thumb: CGSize) -> CGSize {
+  /// 一张卡片（缩略图 + 标题 + 四周）；titled = false 不带标题那一行（窗口切换器「卡片下面写窗口标题」关掉时）
+  static func card(_ thumb: CGSize, titled: Bool = true) -> CGSize {
     CGSize(
       width: thumb.width + cardPadding * 2,
-      height: thumb.height + titleGap + titleHeight + cardPadding * 2)
+      height: thumb.height + (titled ? titleGap + titleHeight : 0) + cardPadding * 2)
   }
 
   /// 排：along 是沿程序坞方向能用的长度（下面：屏宽；左右：可见区的高），across 是往屏幕里能用的长度（下面：图标上沿
@@ -91,8 +91,9 @@ enum DockPreviewLayout {
   static func plan(
     _ windows: [CGSize], edge: Edge, along: CGFloat, across: CGFloat, compact: Bool = false,
     minimumWidth: CGFloat = 0, height startHeight: CGFloat = thumbHeight,
-    minimumHeight: CGFloat = minimumThumbHeight
+    minimumHeight: CGFloat = minimumThumbHeight, titled: Bool = true
   ) -> Plan {
+    func card(_ thumb: CGSize) -> CGSize { Self.card(thumb, titled: titled) }
     let horizontal = edge.isHorizontal
     let note = compact ? noteHeight : 0
     // 面板上不放卡片的那部分：沿程序坞方向、往屏幕里方向各多少（顶上那行和说明总在上下）

@@ -158,6 +158,11 @@ struct PreviewCard: View {
   let titleIcon: NSImage?
   /// 悬停进出（窗口切换器拿它换选中）
   let onHover: (Bool) -> Void
+  /// 窗口切换器的「更多自定义」：下面写不写标题、角标显不显示（2026-12-15 第 2 批）
+  let showsTitle: Bool
+  let showsBadge: Bool
+  /// 窗口切换器：悬停时 ✕ − 旁边再一颗进出全屏（nil = 程序坞预览，没有）
+  let fullScreen: (() -> Void)?
   @State private var hovered: Bool
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -166,8 +171,12 @@ struct PreviewCard: View {
     compact: Bool, closable: Bool, hovered: Bool, selected: Bool? = nil,
     motion: Style.Motion = .instant, titleIcon: NSImage? = nil, open: @escaping () -> Void,
     close: @escaping () -> Void,
-    minimize: @escaping () -> Void = {}, onHover: @escaping (Bool) -> Void = { _ in }
+    minimize: @escaping () -> Void = {}, onHover: @escaping (Bool) -> Void = { _ in },
+    showsTitle: Bool = true, showsBadge: Bool = true, fullScreen: (() -> Void)? = nil
   ) {
+    self.showsTitle = showsTitle
+    self.showsBadge = showsBadge
+    self.fullScreen = fullScreen
     self.window = window
     self.appName = appName
     self.image = image
@@ -188,17 +197,19 @@ struct PreviewCard: View {
   var body: some View {
     VStack(spacing: DockPreviewLayout.titleGap) {
       thumbnail.frame(width: size.width, height: size.height)
-      HStack(spacing: 4) {
-        if let titleIcon {
-          Image(nsImage: titleIcon).resizable().frame(width: 14, height: 14)
-            .accessibilityHidden(true)
+      if showsTitle {
+        HStack(spacing: 4) {
+          if let titleIcon {
+            Image(nsImage: titleIcon).resizable().frame(width: 14, height: 14)
+              .accessibilityHidden(true)
+          }
+          Text(title)
+            .font(.system(size: 12))
+            .lineLimit(1)
+            .truncationMode(.tail)
         }
-        Text(title)
-          .font(.system(size: 12))
-          .lineLimit(1)
-          .truncationMode(.tail)
+        .frame(width: size.width, height: DockPreviewLayout.titleHeight)
       }
-      .frame(width: size.width, height: DockPreviewLayout.titleHeight)
     }
     .padding(DockPreviewLayout.cardPadding)
     // 同心圆角：卡片离面板边 10 点 → 16 − 10 = 6。底色 0.10 s 淡入（Whisker §3 悬停）；窗口切换器里是选中的那张
@@ -239,6 +250,7 @@ struct PreviewCard: View {
     .accessibilityActions {
       if closable { Button("关闭窗口", action: close) }
       if minimizable { Button("最小化窗口", action: minimize) }
+      if minimizable, let fullScreen { Button("进入或退出全屏", action: fullScreen) }
     }
   }
 
@@ -271,19 +283,10 @@ struct PreviewCard: View {
     }
   }
 
-  /// 最小化 / 隐藏 / 在别的桌面的说明
-  private var stateName: String? {
-    switch window.state {
-    case .shown: nil
-    case .minimized: String(localized: "已最小化")
-    case .hidden: String(localized: "已隐藏")
-    case .elsewhere: String(localized: "在别的桌面")
-    case .windowless: String(localized: "没有窗口")
-    }
-  }
+  private var stateName: String? { window.state.name }
 
   @ViewBuilder private var badge: some View {
-    if let stateName {
+    if showsBadge, let stateName {
       Text(stateName)
         .font(.system(size: 10, weight: .medium))
         .padding(.horizontal, 6)
@@ -299,6 +302,10 @@ struct PreviewCard: View {
       HStack(spacing: 4) {
         cornerButton("xmark", help: "关闭窗口", action: close)
         if minimizable { cornerButton("minus", help: "最小化窗口", action: minimize) }
+        // 三颗约 82 点宽：窄的卡片（「小」档的竖长窗口）放不下第三颗，不出（旁白动作照有）
+        if minimizable, let fullScreen, size.width >= 90 {
+          cornerButton("arrow.up.left.and.arrow.down.right", help: "进入或退出全屏", action: fullScreen)
+        }
       }
       .padding(4)
       .transition(.opacity)
@@ -343,6 +350,19 @@ private struct MiddleClick: NSViewRepresentable {
       if event.buttonNumber == 2, bounds.contains(convert(event.locationInWindow, from: nil)) {
         action()
       }
+    }
+  }
+}
+
+extension DockWindow.State {
+  /// 角标、旁白里的说明：最小化 / 隐藏 / 在别的桌面 / 没有窗口（露着的没有）
+  var name: String? {
+    switch self {
+    case .shown: nil
+    case .minimized: String(localized: "已最小化")
+    case .hidden: String(localized: "已隐藏")
+    case .elsewhere: String(localized: "在别的桌面")
+    case .windowless: String(localized: "没有窗口")
     }
   }
 }

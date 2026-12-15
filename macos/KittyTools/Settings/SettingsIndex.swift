@@ -191,6 +191,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case dockPreviewHover = "dockPreview.hover"
   case dockPreviewSwitcher = "dockPreview.switcher"
   case dockPreviewReplaceCmdTab = "dockPreview.replaceCmdTab"
+  case dockPreviewSwitcherLook = "dockPreview.switcherLook"
+  case dockPreviewSwitcherMerges = "dockPreview.switcherMerges"
+  case dockPreviewSwitcherTitles = "dockPreview.switcherTitles"
+  case dockPreviewSwitcherBadges = "dockPreview.switcherBadges"
+  case dockPreviewSwitcherDelay = "dockPreview.switcherDelay"
   case dockPreviewSwitcherSize = "dockPreview.switcherSize"
   case dockPreviewSwitcherScreen = "dockPreview.switcherScreen"
   case dockPreviewSwitcherRelease = "dockPreview.switcherRelease"
@@ -1177,6 +1182,32 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource(
           "search.dockPreview.replaceCmdTab", defaultValue: "Command Tab,⌘Tab,替换,切换器,接管"),
         keys: [Prefs.dockPreviewReplaceCmdTab])
+    case .dockPreviewSwitcherLook:
+      Self.row(
+        .dockPreview, "样式",
+        LocalizedStringResource(
+          "search.dockPreview.switcherLook", defaultValue: "样式,缩略图,App 图标,标题,列表"),
+        keys: [Prefs.dockPreviewSwitcherLook], place: .subpage(.dockPreviewSwitcher))
+    case .dockPreviewSwitcherMerges:
+      Self.row(
+        .dockPreview, "同一个 App 合成一格",
+        LocalizedStringResource("search.dockPreview.switcherMerges", defaultValue: "合并,分组,一个 App"),
+        keys: [Prefs.dockPreviewSwitcherMerges], place: .subpage(.dockPreviewSwitcher))
+    case .dockPreviewSwitcherTitles:
+      Self.row(
+        .dockPreview, "缩略图下面写窗口标题",
+        LocalizedStringResource("search.dockPreview.switcherTitles", defaultValue: "标题,窗口名"),
+        keys: [Prefs.dockPreviewSwitcherTitles], place: .subpage(.dockPreviewSwitcher))
+    case .dockPreviewSwitcherBadges:
+      Self.row(
+        .dockPreview, "显示角标",
+        LocalizedStringResource("search.dockPreview.switcherBadges", defaultValue: "角标,最小化,隐藏"),
+        keys: [Prefs.dockPreviewSwitcherBadges], place: .subpage(.dockPreviewSwitcher))
+    case .dockPreviewSwitcherDelay:
+      Self.row(
+        .dockPreview, "出现前等多久",
+        LocalizedStringResource("search.dockPreview.switcherDelay", defaultValue: "延迟,等待,闪"),
+        keys: [Prefs.dockPreviewSwitcherDelay], place: .subpage(.dockPreviewSwitcher))
     case .dockPreviewSwitcherSize:
       Self.row(
         .dockPreview, "大小",
@@ -1858,6 +1889,14 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     // 换掉了系统的 ⌘Tab，「按 ⌘Tab 时也显示」那一行不列（DockPreviewTab）
     case .dockPreviewCmdTab:
       defaults.bool(forKey: Prefs.dockPreviewReplaceCmdTab) ? .dockPreviewReplaceCmdTab : self
+    // 切换窗口：「同一个 App 合成一格」只在 App 图标样式时有、「缩略图下面写窗口标题」只在缩略图样式时有，别的样式落到「样式」
+    case .dockPreviewSwitcherMerges:
+      defaults.string(forKey: Prefs.dockPreviewSwitcherLook) == SwitcherOptions.Look.icons.rawValue
+        ? self : .dockPreviewSwitcherLook
+    case .dockPreviewSwitcherTitles:
+      (defaults.string(forKey: Prefs.dockPreviewSwitcherLook)
+        ?? SwitcherOptions.Look.thumbnails.rawValue)
+        == SwitcherOptions.Look.thumbnails.rawValue ? self : .dockPreviewSwitcherLook
     // 「其他电脑」只在同步开着时有
     case .generalSyncPeers:
       defaults.string(forKey: Prefs.notesSyncFolder) != nil ? self : .generalSync
