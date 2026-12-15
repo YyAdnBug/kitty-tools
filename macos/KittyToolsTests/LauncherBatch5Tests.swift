@@ -291,6 +291,8 @@ struct LauncherBatch5Tests {
         "settings",
         "shortcuts",
         "about",
+        "logs",
+        "diagnostics",
         "quit",
       ])
     // 状态屏不是一条：每个状态一条（StatusScreenTests.entries）；暂停 / 继续录制只在录着时列（下面），粘贴下一条只在排着粘贴队列时列

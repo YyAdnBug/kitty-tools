@@ -3514,6 +3514,16 @@
         }
       }
     },
+    "Kitty Tools 诊断 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kitty Tools Diagnostics %@"
+          }
+        }
+      }
+    },
     "Kitty 图标左边画着小箭头，再往左一条竖线（|）。收着时竖线撑开，把它左边的图标推出屏幕；点小箭头露出来。打开「始终隐藏」后竖线左边再多一条双线（‖），双线左边的 ⌥ 点才露出来。图标在哪段系统按位置记着，重启后照样。" : {
       "localizations" : {
         "en" : {
@@ -16911,6 +16921,16 @@
         }
       }
     },
+    "全部功能" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Features"
+          }
+        }
+      }
+    },
     "全部历史" : {
       "localizations" : {
         "en" : {
@@ -21827,6 +21847,16 @@
         }
       }
     },
+    "只看问题" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Problems Only"
+          }
+        }
+      }
+    },
     "只算普通历史里的图片，收藏的不算。" : {
       "localizations" : {
         "en" : {
@@ -23793,16 +23823,6 @@
         }
       }
     },
-    "在 GitHub 上新建一个问题（预填环境信息）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open a new issue on GitHub with your system info filled in"
-          }
-        }
-      }
-    },
     "在 Kitty 图标左边显示小箭头" : {
       "localizations" : {
         "en" : {
@@ -25597,6 +25617,16 @@
         }
       }
     },
+    "外部调用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "External Requests"
+          }
+        }
+      }
+    },
     "多个别名用逗号隔开，例如 wx, 聊天。原来的应用名仍可搜索，清空即可移除别名。" : {
       "localizations" : {
         "en" : {
@@ -26820,6 +26850,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Export Settings and Data"
+          }
+        }
+      }
+    },
+    "导出诊断包" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export Diagnostics"
+          }
+        }
+      }
+    },
+    "导出诊断包…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export Diagnostics…"
           }
         }
       }
@@ -28792,6 +28842,16 @@
         }
       }
     },
+    "已导出诊断包" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnostics exported"
+          }
+        }
+      }
+    },
     "已展开" : {
       "localizations" : {
         "en" : {
@@ -30662,6 +30722,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The App ID or App Secret is incorrect"
+          }
+        }
+      }
+    },
+    "应用内更新" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Updates"
           }
         }
       }
@@ -34423,6 +34493,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restore everything Menu Bar Tidy changed?"
+          }
+        }
+      }
+    },
+    "把诊断包导出到桌面，再在 GitHub 上新建一个问题" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export diagnostics to your Desktop, then open a new issue on GitHub"
           }
         }
       }
@@ -38557,6 +38637,16 @@
         }
       }
     },
+    "数据与备份" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Data & Backups"
+          }
+        }
+      }
+    },
     "数据库、图片和每日备份都在这里" : {
       "localizations" : {
         "en" : {
@@ -39611,6 +39701,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "During a calendar event"
+          }
+        }
+      }
+    },
+    "日志" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logs"
+          }
+        }
+      }
+    },
+    "日志、环境信息和闪退摘要打成一个 zip，存到桌面" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logs, system info and crash summaries in one zip on your Desktop"
           }
         }
       }
@@ -42160,6 +42270,16 @@
         }
       }
     },
+    "查看日志" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View Logs"
+          }
+        }
+      }
+    },
     "查看端口占用" : {
       "localizations" : {
         "en" : {
@@ -42919,6 +43039,16 @@
         }
       }
     },
+    "正在导出诊断包…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exporting diagnostics…"
+          }
+        }
+      }
+    },
     "正在录制" : {
       "localizations" : {
         "en" : {
@@ -43549,6 +43679,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You’re asked the first time each app sends one. Links opened from a browser are ignored. During a Focus, notices are kept in recent notices instead of showing."
+          }
+        }
+      }
+    },
+    "每个操作一行：只有发生了什么和数字，不含你的内容" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One line per action: only what happened and the numbers, none of your content"
           }
         }
       }
@@ -45156,6 +45296,16 @@
         }
       }
     },
+    "没有符合的行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matching lines"
+          }
+        }
+      }
+    },
     "没有算 %@" : {
       "localizations" : {
         "en" : {
@@ -45604,6 +45754,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t save this file"
+          }
+        }
+      }
+    },
+    "没能导出诊断包" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t export diagnostics"
           }
         }
       }
@@ -54365,6 +54525,16 @@
         }
       }
     },
+    "诊断包已存到桌面（访达里选中了），拖进来就行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The diagnostics zip is on your Desktop (selected in Finder). Drag it in here."
+          }
+        }
+      }
+    },
     "词典 · %@" : {
       "localizations" : {
         "en" : {
@@ -56400,6 +56570,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "That was the keyboard key %@: your mouse’s driver turned this button into a keyboard shortcut. Record it directly in the action’s row above"
+          }
+        }
+      }
+    },
+    "这一天没有日志" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No logs for this day"
           }
         }
       }

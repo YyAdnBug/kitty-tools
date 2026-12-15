@@ -330,6 +330,10 @@ TEST_RUNNER_KITTY_POLISH_PROBE=/tmp/kitty-polish TEST_RUNNER_KITTY_POLISH_PROBE_
 TEST_RUNNER_KITTY_LAUNCHPAD_FUZZ=20000 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
   test -only-testing:'KittyToolsTests/LaunchpadFuzzTests/randomOperationsKeepInvariants()'
 
+# 日志（2026-12-14 日志方案，mac-native §9）：每个操作一行，在 ~/Library/Logs/Kitty Tools Dev/<日期>.log（正式版 Kitty Tools）；
+# 设置 › 关于「查看日志」「导出诊断包…」。日志窗口的截图自检是 logs()，几秒，图以 logs- 开头：
+# -only-testing:'KittyToolsTests/SnapshotProbeTests/logs()'
+
 # 打 Release DMG + App 内更新用的 zip + 更新清单 macos-update.json（产物在 macos/build/）
 macos/build-dmg.sh
 # Intel 包（Apple 芯片上交叉编；出 _x86_64.dmg / .zip，不写清单）

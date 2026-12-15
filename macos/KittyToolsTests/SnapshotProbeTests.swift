@@ -7666,6 +7666,64 @@ struct SnapshotProbeTests {
   /// 浅 / 深）、还没有别的 Mac、等确认（刹车）、停了（文件夹不在、写不进去）、从只同步便签的版本升上来的（新加的几类没勾、
   /// 文件夹那一行多一句）、便签关着。几秒，图以 sync- 开头。
   /// 同步接的是内存库和临时偏好域（便签的功能开关也读它），状态直接设，不碰真的文件夹和偏好
+  /// 日志窗口（2026-12-14 日志方案 C2）：三种级别的行、只看问题、没有日志；浅 / 深色，几秒，图以 logs- 开头：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/logs()'
+  @Test(.enabled(if: directory != nil)) func logs() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let folder = URL.temporaryDirectory.appending(path: "kitty-snapshot-logs-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let file = LogFile(directory: folder)
+    file.start()
+    let rows: [(String, LogLine.Level, String, String)] = [
+      ("2026-12-13 22:10:04.120", .info, "app", "退出"),
+      (
+        "2026-12-14 09:00:01.004", .info, "app",
+        "启动 0.11.1（1，Release）· macOS 27.0.1 · Apple silicon"
+      ),
+      ("2026-12-14 09:00:01.010", .info, "app", "屏幕：2 块 · #0 main 1512×982 @2x · #1 2560×1440 @1x"),
+      ("2026-12-14 14:02:11.204", .info, "hotkeys", "快捷键 ⌥A → screenshot"),
+      ("2026-12-14 14:02:11.318", .info, "screenshot", "开始框选：capture · 2 块屏 · 鼠标在屏 1"),
+      (
+        "2026-12-14 14:02:13.902", .info, "screenshot",
+        "选区确定 2560×1440 pt（2560×1440 px）· 屏 1 2560×1440"
+      ),
+      ("2026-12-14 14:02:13.905", .warning, "screenshot", "工具栏 → inside (1180, 22) 412×44 · 出了屏幕"),
+      ("2026-12-14 14:02:15.120", .info, "screenshot", "框选结束：copy 2560×1440 px"),
+      (
+        "2026-12-14 14:02:15.141", .info, "clipboard",
+        "记下：image · 来自 com.yy.kitty-tools.native · 新的一条 · 共 412 条"
+      ),
+      ("2026-12-14 14:03:40.002", .info, "translate", "zhipu：好了 312 ms · 48 字"),
+      ("2026-12-14 14:05:12.551", .error, "update", "安装没成：network NSURLErrorDomain -1009"),
+      ("2026-12-14 14:06:01.010", .info, "app", "面板 LauncherPanel 出现"),
+    ]
+    for row in rows {
+      file.append(LogLine(stamp: row.0, level: row.1, area: row.2, message: row.3))
+    }
+    file.stop()
+    let size = NSSize(width: 860, height: 420)
+    func model(_ file: LogFile, problems: Bool = false) -> LogViewerModel {
+      let model = LogViewerModel(file: file)
+      model.start()
+      model.stop()
+      model.problemsOnly = problems
+      return model
+    }
+    for dark in [false, true] {
+      try snapshot(
+        LogView(model: model(file)), size: size, dark: dark,
+        to: "\(out)/logs\(dark ? "-dark" : "").png")
+    }
+    try snapshot(
+      LogView(model: model(file, problems: true)), size: size, dark: false,
+      to: "\(out)/logs-problems.png")
+    try snapshot(
+      LogView(model: model(LogFile(directory: folder.appending(path: "none")))), size: size,
+      dark: false, to: "\(out)/logs-empty.png")
+  }
+
   @Test(.enabled(if: directory != nil)) func sync() throws {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)

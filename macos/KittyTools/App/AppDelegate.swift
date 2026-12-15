@@ -57,6 +57,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   var shellLogObservers: [Any] = []
   /// 上次记进日志时各项设置的样子（logSettingChanges 比它）
   var loggedSettings: [String: String] = [:]
+  /// 日志窗口（Shell/LogWindow.swift）：开着时留着，关了放掉
+  var logWindow: LogWindow?
   /// 上一次应用的「截完图放哪」：换了就重新起停晾衣绳（2026-10-27 用户手测）
   var appliedPlacement: Prefs.ShotPlacement?
   /// 屏幕边缘的便签起过没有：便签开着才起（start 会把固定着的浮动便签放回屏幕上），启动时关着的打开时再起
@@ -1256,11 +1258,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       case .about:
         // 开发版（bundle id 不同）不更新，不显示更新那一行
         AnyView(
-          AboutTab(updater: updater.isSupported ? updater : nil) {
-            self.firstInstall = false
-            self.onboardingStart = .welcome
-            self.settingsNavigation.showsOnboarding = true
-          })
+          AboutTab(
+            updater: updater.isSupported ? updater : nil,
+            showOnboarding: {
+              self.firstInstall = false
+              self.onboardingStart = .welcome
+              self.settingsNavigation.showsOnboarding = true
+            }, showLogs: { self.showLogs() },
+            exportDiagnostics: { self.exportDiagnostics(thenOpen: $0) }))
       }
     }
     let window = SettingsWindow(

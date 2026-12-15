@@ -92,6 +92,8 @@ struct LogTests {
     #expect(AppDelegate.loggedValue(7) == "7")
     #expect(AppDelegate.loggedValue(0.25) == "0.25")
     #expect(AppDelegate.loggedValue("top") == "top")
+    // 默认空串的键（自己填的名字、关键词）：短的英文也不照写
+    #expect(AppDelegate.loggedValue("yyandbug", option: false) == "<text>")
     #expect(AppDelegate.loggedValue("com.apple.Safari") == "com.apple.Safari")
     #expect(AppDelegate.loggedValue("我的片段") == "<text>")
     #expect(AppDelegate.loggedValue("/Users/someone/Pictures") == "<text>")
@@ -102,6 +104,49 @@ struct LogTests {
       AppDelegate.settingChanges(
         from: ["b": "on", "a": "off", "c": "3"], to: ["b": "on", "a": "on", "c": "4"])
         == ["a = on", "c = 4"])
+  }
+
+  /// 诊断包：改过的设置只列注册过的键、值照日志的写法；闪退摘要一段一次；包名带日期和时分
+  @MainActor @Test func diagnosticsText() {
+    #expect(
+      Diagnostics.changedSettings(
+        ["b": true, "a": "我的文件夹", "unregistered": 1, "c": 3], registered: ["a", "b", "c"])
+        == ["a = <text>", "b = on", "c = 3"])
+    #expect(Diagnostics.crashText([]).contains("No crashes"))
+    let crash = CrashReport.Found(
+      url: URL(filePath: "/tmp/x.ips"),
+      summary: .init(exception: "EXC_BAD_ACCESS", version: "0.10.5", frames: ["KittyTools  foo"]))
+    #expect(
+      Diagnostics.crashText([crash, crash])
+        == "EXC_BAD_ACCESS · 0.10.5\nKittyTools  foo\n\nEXC_BAD_ACCESS · 0.10.5\nKittyTools  foo\n")
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .current
+    let date = calendar.date(
+      from: DateComponents(year: 2026, month: 12, day: 14, hour: 9, minute: 5))!
+    #expect(Diagnostics.baseName(date).hasSuffix("2026-12-14 0905"))
+  }
+
+  /// 日志窗口的筛选：功能、只看问题、搜索（不分大小写，查话和功能）
+  @MainActor @Test func viewerFilters() {
+    let entries = [
+      ("I", "app", "启动 0.11.0"), ("W", "screenshot", "工具栏 → inside"),
+      ("E", "update", "安装没成"), ("I", "screenshot", "选区确定 812×430 pt"),
+    ].enumerated().map { index, row in
+      LogViewerModel.Entry(
+        id: index,
+        line: LogLine(
+          stamp: "2026-12-14 14:02:11.204", level: LogLine.Level(rawValue: row.0)!, area: row.1,
+          message: row.2))
+    }
+    let ids = { (area: String, problems: Bool, query: String) in
+      LogViewerModel.filter(entries, area: area, problemsOnly: problems, query: query).map(\.id)
+    }
+    #expect(ids("", false, "") == [0, 1, 2, 3])
+    #expect(ids("screenshot", false, "") == [1, 3])
+    #expect(ids("", true, "") == [1, 2])
+    #expect(ids("", false, "INSIDE") == [1])
+    #expect(ids("", false, "update") == [2])
+    #expect(ids("screenshot", true, "选区") == [])
   }
 
   // MARK: 源码里的日志不记内容

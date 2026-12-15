@@ -232,6 +232,8 @@ extension AppDelegate {
     case .updates: Task { await updater.check(.menu) }
     // 不确认，同菜单栏「退出」（第 9 批 M1：菜单栏图标隐藏时只剩启动器能退出）
     case .quit: NSApp.terminate(nil)
+    case .logs: showLogs()
+    case .diagnostics: exportDiagnostics()
     }
   }
 

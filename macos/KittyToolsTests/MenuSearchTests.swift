@@ -74,7 +74,8 @@ import Testing
       return MenuSearch.rows(Self.reading, pid: pid, appName: name, appPath: path)
     }
     model.prepareForShow()
-    model.query = "导出"
+    // 「导出为」：「导出」会搜到内置的「导出诊断包」（日志方案），这里要的是没有本地结果
+    model.query = "导出为"
     await model.menuLookup()
     #expect(model.results.contains { $0.kind == .menuItem && $0.title == "导出为 PDF" })
     // 没有本地结果：菜单项排在兜底搜索和「在文件里搜」（产品体检 B1）后面，读完重搜选中还在第一行（↩ 不会按下菜单里的命令）

@@ -84,9 +84,10 @@ extension AppDelegate {
           Paster.write(string: AboutTab.crashText(crash: found.summary), record: true)
           self.island.show("已拷贝崩溃信息", detail: "完整的崩溃报告在访达里选中了")
         }
+        // 诊断包里带着这次闪退的摘要和之前的日志（日志方案 D2）：先导到桌面，再开新建问题页
         : .init("反馈", opens: true) {
-          NSWorkspace.shared.activateFileViewerSelecting([found.url])
-          NSWorkspace.shared.open(AboutTab.feedbackURL(crash: found.summary))
+          self.exportDiagnostics(
+            thenOpen: AboutTab.feedbackURL(crash: found.summary, diagnostics: true))
         }
       island.show("上次意外退出了", tone: .warning, actions: [action])
     }

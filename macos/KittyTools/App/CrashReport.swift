@@ -48,7 +48,16 @@ enum CrashReport {
   /// ponytail: 只列名字、按名字和时刻筛，最多读最新的 5 份（目录里几百份别的 App 的报告时也只是列一遍名字）；更早的不看
   static func newest(in folder: URL, process: String, bundleID: String, after last: Date?) -> Found?
   {
-    guard let last, !process.isEmpty, !bundleID.isEmpty else { return nil }
+    guard let last else { return nil }
+    return recent(in: folder, process: process, bundleID: bundleID, since: last, limit: 1).first
+  }
+
+  /// folder 里 since 之后（按改过的时刻）本 App 的崩溃报告，最新的在前、最多 limit 份（诊断包带最近 7 天的，Diagnostics）。
+  /// 同样最多读最新的 5 份文件
+  static func recent(
+    in folder: URL, process: String, bundleID: String, since last: Date, limit: Int = 5
+  ) -> [Found] {
+    guard !process.isEmpty, !bundleID.isEmpty else { return [] }
     let keys: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey]
     let files =
       (try? FileManager.default.contentsOfDirectory(
@@ -61,12 +70,14 @@ enum CrashReport {
       else { return nil }
       return (url, date, values.fileSize ?? 0)
     }
+    var found: [Found] = []
     for (url, _, size) in candidates.sorted(by: { $0.1 > $1.1 }).prefix(5) where size <= maxSize {
       if let data = try? Data(contentsOf: url), let summary = parse(data, bundleID: bundleID) {
-        return Found(url: url, summary: summary)
+        found.append(Found(url: url, summary: summary))
+        if found.count >= limit { break }
       }
     }
-    return nil
+    return found
   }
 
   /// 一份 .ips → 摘要；不是 bundleID 的、不是崩溃（bug_type 309）、是识字子进程的、解不开的都是 nil

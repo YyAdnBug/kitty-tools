@@ -43,6 +43,36 @@ extension AppDelegate {
     }
   }
 
+  /// 日志窗口：开着就拿到前面
+  func showLogs() {
+    if let logWindow { return logWindow.show() }
+    let model = LogViewerModel()
+    model.exportDiagnostics = { [unowned self] in exportDiagnostics() }
+    let window = LogWindow(model: model)
+    window.onClose = { [weak self] in self?.logWindow = nil }
+    logWindow = window
+    window.show()
+  }
+
+  /// 导出诊断包（Diagnostics）到桌面、在访达里选中；feedback：「反馈问题」那一页，导出完（成没成都）再打开
+  func exportDiagnostics(thenOpen feedback: URL? = nil) {
+    island.show("正在导出诊断包…", tone: .progress, symbol: "archivebox.fill")
+    Task {
+      do {
+        let zip = try await Diagnostics.export()
+        Log.app.info("导出诊断包\(feedback != nil ? "（反馈问题）" : "")")
+        NSWorkspace.shared.activateFileViewerSelecting([zip])
+        island.show(
+          "已导出诊断包", detail: "\(zip.lastPathComponent)", symbol: "archivebox.fill",
+          actions: [.reveal(zip)])
+      } catch {
+        Log.app.error("诊断包没导出：\(Log.reason(error))")
+        island.show("没能导出诊断包", detail: "\(error.localizedDescription)", tone: .error)
+      }
+      if let feedback { NSWorkspace.shared.open(feedback) }
+    }
+  }
+
   /// 每块屏的大小和缩放、哪块是主屏（显示器的名字不记）
   func logScreens(changed: Bool = false) {
     let screens = NSScreen.screens.enumerated().map { index, screen in
@@ -65,10 +95,15 @@ extension AppDelegate {
   /// ponytail: 每次偏好变都把三百来个键读一遍（几百微秒）；偏好变得很勤（拖滑块）时量出来慢了，再换成按键名记的 KVO
   static func settingValues(_ defaults: UserDefaults = .standard) -> [String: String] {
     Dictionary(
-      uniqueKeysWithValues: settingKeys.map { ($0, loggedValue(defaults.object(forKey: $0))) })
+      uniqueKeysWithValues: settingKeys.map {
+        ($0, loggedValue(defaults.object(forKey: $0), option: optionKeys.contains($0)))
+      })
   }
 
   private static let settingKeys = Array(Prefs.defaults.keys)
+  /// 默认值是一个非空的短串的那些键 = 选项（位置、格式、服务……），值照写；默认空串的是自己填的（名字、关键词、别名），记 <text>
+  static let optionKeys = Set(
+    Prefs.defaults.compactMap { ($0.value as? String)?.isEmpty == false ? $0.key : nil })
 
   /// 两份快照之间变了的设置，一个一行，按键名排（纯函数）
   static func settingChanges(from old: [String: String], to new: [String: String]) -> [String] {
@@ -78,16 +113,17 @@ extension AppDelegate {
     }
   }
 
-  /// 一个偏好值写进日志的样子：开关记 on / off、数字照写，短的选项（字母数字和 . _ -，最多 32 个）照写，别的（自己写的文字、
+  /// 一个偏好值写进日志的样子：开关记 on / off、数字照写，选项（option：默认值是非空短串的键）的短值（字母数字和 . _ -，
+  /// 最多 32 个）照写，别的（自己写的文字、
   /// 文件夹、列表、JSON）只记 <text> / <changed>（英文标识：在 Log 调用外面拼的词不进多语言目录）
-  static func loggedValue(_ value: Any?) -> String {
+  static func loggedValue(_ value: Any?, option: Bool = true) -> String {
     switch value {
     case nil: return "<default>"
     case let number as NSNumber:
       return CFGetTypeID(number) == CFBooleanGetTypeID()
         ? (number.boolValue ? "on" : "off") : number.stringValue
     case let text as String:
-      return text.count <= 32
+      return option && text.count <= 32
         && text.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) })
         ? text : "<text>"
     default: return "<changed>"
