@@ -119,69 +119,73 @@ struct ClipboardTab: View {
       } header: {
         Text("历史")
       }
-      Section("粘贴") {
-        SettingRow(
-          title: "单击条目直接粘贴",
-          info: "想先看内容用 ↑↓；⌘ 单击、⇧ 单击照常多选。"
-        ) {
-          Toggle("单击条目直接粘贴", isOn: $pasteOnClick)
-            .toggleStyle(.switch)
-        }
-        .settingsAnchor(.clipboardPasteOnClick)
-        SettingRow(
-          title: "默认粘贴为纯文本", subtitle: "↩ 粘贴纯文本，⌥↩ 保留格式", info: "文字的格式总是记下来。"
-        ) {
-          Toggle("默认粘贴为纯文本", isOn: $pastePlain)
-            .toggleStyle(.switch)
-        }
-        .settingsAnchor(.clipboardPastePlain)
-      }
-      .gated(by: .clipboard)
-      Section("隐私") {
-        Toggle("不记录疑似密钥和银行卡号", isOn: $blockSensitive)
-          .gated(by: .clipboard)
-          .settingsAnchor(.clipboardBlockSensitive)
-        Picker(selection: autoClear) {
-          ForEach(AutoClear.allCases, id: \.self) { Text(plain: $0.title).tag($0) }
-        } label: {
-          Text("自动清空普通历史")
-          Text("收藏和片段不清")
-        }
-        .settingsAnchor(.clipboardAutoClear)
-        DangerButton("立即清空普通历史…") { confirmClear = true }
-          .settingsAnchor(.clipboardClearNow)
-      }
-      Section {
-        excludedList
-        ListEditBar(
-          removeTitle: "移除所选的 App", canRemove: excludedSelection != nil, remove: removeSelected
-        ) {
-          Menu {
-            Menu("正在运行的 App") {
-              ForEach(AppListRow.runningApps, id: \.bundleID) { app in
-                Button(app.name) { add(app.bundleID) }.disabled(excluded.contains(app.bundleID))
-              }
-            }
-            Button("选择 App…", action: chooseApps)
-          } label: {
-            Image(systemName: "plus")
+      // 第一屏以下的晚一帧建（LaterSections）：默认大小的窗口里看得见的是页头预览、第一组和「历史」
+      LaterSections {
+        Section("粘贴") {
+          SettingRow(
+            title: "单击条目直接粘贴",
+            info: "想先看内容用 ↑↓；⌘ 单击、⇧ 单击照常多选。"
+          ) {
+            Toggle("单击条目直接粘贴", isOn: $pasteOnClick)
+              .toggleStyle(.switch)
           }
-          .menuStyle(.borderlessButton)
-          .menuIndicator(.hidden)
-          .help("添加 App")
+          .settingsAnchor(.clipboardPasteOnClick)
+          SettingRow(
+            title: "默认粘贴为纯文本", subtitle: "↩ 粘贴纯文本，⌥↩ 保留格式", info: "文字的格式总是记下来。"
+          ) {
+            Toggle("默认粘贴为纯文本", isOn: $pastePlain)
+              .toggleStyle(.switch)
+          }
+          .settingsAnchor(.clipboardPastePlain)
         }
-      } header: {
-        InfoHeader("不记录这些 App 里的复制", info: "密码管理器通常会自己标记「不要记录」，这里只是兜底。")
-          .settingsAnchor(.clipboardExcludedApps)
-      }
-      .gated(by: .clipboard)
-      Section {
-      } footer: {
-        AdvancedButton(page: .clipboard)
+        .gated(by: .clipboard)
+        Section("隐私") {
+          Toggle("不记录疑似密钥和银行卡号", isOn: $blockSensitive)
+            .gated(by: .clipboard)
+            .settingsAnchor(.clipboardBlockSensitive)
+          Picker(selection: autoClear) {
+            ForEach(AutoClear.allCases, id: \.self) { Text(plain: $0.title).tag($0) }
+          } label: {
+            Text("自动清空普通历史")
+            Text("收藏和片段不清")
+          }
+          .settingsAnchor(.clipboardAutoClear)
+          DangerButton("立即清空普通历史…") { confirmClear = true }
+            .settingsAnchor(.clipboardClearNow)
+        }
+        Section {
+          excludedList
+          ListEditBar(
+            removeTitle: "移除所选的 App", canRemove: excludedSelection != nil, remove: removeSelected
+          ) {
+            Menu {
+              Menu("正在运行的 App") {
+                ForEach(AppListRow.runningApps, id: \.bundleID) { app in
+                  Button(app.name) { add(app.bundleID) }.disabled(excluded.contains(app.bundleID))
+                }
+              }
+              Button("选择 App…", action: chooseApps)
+            } label: {
+              Image(systemName: "plus")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .help("添加 App")
+          }
+        } header: {
+          InfoHeader("不记录这些 App 里的复制", info: "密码管理器通常会自己标记「不要记录」，这里只是兜底。")
+            .settingsAnchor(.clipboardExcludedApps)
+        }
+        .gated(by: .clipboard)
+        Section {
+        } footer: {
+          AdvancedButton(page: .clipboard)
+        }
       }
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
+    .buildsLaterSections()
     .onChange(of: imageOCR) { store.recognizePendingImages() }
     // 同步、导入落下了新的排除列表：页面跟上（异步序列在主线程上接：偏好不一定是在主线程上改的）。
     // object 不填：UserDefaults 不是 Sendable，填 .standard 会报警告；别的偏好域发来的也只是多比一次

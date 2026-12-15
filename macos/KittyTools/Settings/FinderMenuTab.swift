@@ -96,7 +96,7 @@ struct FinderMenuTab: View {
     .navigationDestination(for: String.self) { route in
       Group {
         if route == CompressSkipPage.route { CompressSkipPage() }
-      }.pushesIn()
+      }
     }
   }
 

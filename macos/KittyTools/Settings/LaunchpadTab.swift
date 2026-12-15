@@ -90,7 +90,7 @@ struct LaunchpadTab: View {
       .navigationDestination(for: String.self) { id in
         Group {
           if id == LaunchpadHiddenPage.route { LaunchpadHiddenPage() }
-        }.pushesIn()
+        }
       }
     }
   }

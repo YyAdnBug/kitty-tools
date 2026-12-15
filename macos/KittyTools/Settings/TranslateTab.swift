@@ -66,7 +66,7 @@ struct TranslateTab: View {
           case .translateHistory?: historyPage
           default: TranslateServiceDetail(store: services, id: id, focusesKey: id == justAdded)
           }
-        }.pushesIn()
+        }
       }
       .advancedSheet(.translate, inline: drawsAdvanced) { advanced }
       .environment(previewFocus)

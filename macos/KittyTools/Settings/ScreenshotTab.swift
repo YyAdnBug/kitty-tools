@@ -72,7 +72,7 @@ struct ScreenshotTab: View {
       .navigationDestination(for: String.self) { route in
         Group {
           if SettingsSubpage(route: route) == .screenshotHistory { historyPage }
-        }.pushesIn()
+        }
       }
       .advancedSheet(.screenshot, inline: drawsAdvanced) {
         advanced

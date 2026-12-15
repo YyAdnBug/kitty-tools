@@ -833,6 +833,7 @@ extension AppDelegate {
 
   func applicationWillTerminate(_ notification: Notification) {
     guard isRunning else { return }
+    settingsNavigation.remember()  // 设置窗开着退出：下次从这页开始（换页时不写偏好）
     ocrMarkerWatcher?.stop()
     ocrMarkerWatcher = nil
     if Feature.keyRemapping.isOn { keyRemapping.stop() }

@@ -131,7 +131,7 @@ struct PluginsPage: View {
     .navigationDestination(for: String.self) { route in
       SwiftUI.Group {
         if let plugin = Self.plugin(route: route) { PluginIntroPage(plugin: plugin) }
-      }.pushesIn()
+      }
     }
     // 偏好随时在变（别的设置、窗口位置）：只有添加的插件变了才重查授权
     .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in

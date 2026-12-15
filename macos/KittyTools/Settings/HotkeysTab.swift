@@ -52,77 +52,93 @@ struct HotkeysTab: View {
 
   private var form: some View {
     Form {
-      ForEach(HotKeyAction.sections, id: \.title) { section in
-        Section {
-          ForEach(section.actions, id: \.self) {
-            HotKeyRow(target: .global($0), center: center, withheld: withheld)
-          }
-        } header: {
-          Text(section.title)
-            .id(section.key)
-            .settingsHighlight(navigation?.focusedHotKeys.map { Self.holds(section, $0) } ?? false)
-        }
+      // 第一屏是前两组；下面的晚一帧建（LaterSections，换到这页时先出来看得见的）
+      ForEach(HotKeyAction.sections.prefix(Self.firstScreen), id: \.title, content: globalSection)
+      LaterSections {
+        ForEach(
+          HotKeyAction.sections.dropFirst(Self.firstScreen), id: \.title, content: globalSection)
+        laterSections
       }
-      if Feature.screenshot.isOn {
-        Section {
-          ForEach(ShotKey.tools, id: \.self) {
-            HotKeyRow(target: .shot($0), center: center, withheld: withheld)
-          }
-        } header: {
-          Text("截图时：标注工具")
-            .settingsAnchor(.hotkeysShotTools)
-          Text("只在截图框选和标注里有效，单个键也行")
-        }
-        Section {
-          ForEach(ShotKey.others.filter(\.feature.isOn), id: \.self) {
-            HotKeyRow(target: .shot($0), center: center, withheld: withheld)
-          }
-        } header: {
-          Text("截图时：出图和操作")
-            .settingsAnchor(.hotkeysShotOutput)
-        } footer: {
-          SectionFootnote("↩ 拷贝、Esc 退出、⌫ 删除标注、方向键微调、⌘D 复制标注固定不改。")
-        }
-      }
-      Section {
-        SettingRow(
-          title: "输密码时加按 ⌃", subtitle: "别的 App 在输密码时，只带 ⌥ 的快捷键加按 ⌃ 照样能用",
-          info:
-            "别的 App 的密码框拿着键盘时（系统开着安全输入），系统不把只带 ⌥ 的字母、数字、符号快捷键交给任何 App，免得被偷看密码。打开后，那段时间里每个这样的快捷键临时多一个加 ⌃ 的组合（⌥C 那时按 ⌃⌥C），安全输入关了就撤掉，平时不占这些组合；和别的快捷键撞了的不加。终端开着「安全键盘输入」时不加：它会一直开着，加的组合就一直占着。"
-        ) {
-          Toggle("输密码时加按 ⌃", isOn: $secureInputFallback)
-            .toggleStyle(.switch)
-        }
-        // 拨了马上按新的开关挂上或撤掉（正挡着的时候）
-        .settingsAnchor(.hotkeysSecureInput)
-      }
-      Section {
-        LabeledContent {
-          ShortcutsButton()
-        } label: {
-          Text("面板里的按键")
-          Text("剪贴板、启动器、翻译浮窗和截图里按什么键，都在速查表里")
-        }
-        .settingsAnchor(.hotkeysPanels)
-      } footer: {
-        HStack(alignment: .firstTextBaseline) {
-          SectionFootnote(
-            "点录制框后按下新组合，或者快速连按两下 ⌘ ⌥ ⌃ ⇧ 中的一个；Esc 取消，⌫ 清除，右键可恢复默认。连按两下要「辅助功能」授权。")
-          Spacer(minLength: 8)
-          Button("全部恢复默认", action: resetAll)
-            .buttonStyle(.plain)
-            .foregroundStyle(Style.brandInk)
-            .pointerStyle(.link)
-            .font(.subheadline)
-        }
-      }
-      MouseButtonsSection(
-        center: center, library: library, mouse: mouse,
-        fixedStatus: mouse == nil ? .off : nil, fixedOthers: mouse == nil ? [] : nil)
-      HotKeyBlockSection(center: center)
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
+    .buildsLaterSections()
+  }
+
+  /// 换到这页时先建的几组全局快捷键（默认大小的窗口里看得见的）
+  private static let firstScreen = 2
+
+  private func globalSection(_ section: HotKeyAction.Section) -> some View {
+    Section {
+      ForEach(section.actions, id: \.self) {
+        HotKeyRow(target: .global($0), center: center, withheld: withheld)
+      }
+    } header: {
+      Text(section.title)
+        .id(section.key)
+        .settingsHighlight(navigation?.focusedHotKeys.map { Self.holds(section, $0) } ?? false)
+    }
+  }
+
+  /// 全局快捷键下面的几组：截图时、输密码时加 ⌃、速查表、鼠标按键、停用的 App
+  @ViewBuilder private var laterSections: some View {
+    if Feature.screenshot.isOn {
+      Section {
+        ForEach(ShotKey.tools, id: \.self) {
+          HotKeyRow(target: .shot($0), center: center, withheld: withheld)
+        }
+      } header: {
+        Text("截图时：标注工具")
+          .settingsAnchor(.hotkeysShotTools)
+        Text("只在截图框选和标注里有效，单个键也行")
+      }
+      Section {
+        ForEach(ShotKey.others.filter(\.feature.isOn), id: \.self) {
+          HotKeyRow(target: .shot($0), center: center, withheld: withheld)
+        }
+      } header: {
+        Text("截图时：出图和操作")
+          .settingsAnchor(.hotkeysShotOutput)
+      } footer: {
+        SectionFootnote("↩ 拷贝、Esc 退出、⌫ 删除标注、方向键微调、⌘D 复制标注固定不改。")
+      }
+    }
+    Section {
+      SettingRow(
+        title: "输密码时加按 ⌃", subtitle: "别的 App 在输密码时，只带 ⌥ 的快捷键加按 ⌃ 照样能用",
+        info:
+          "别的 App 的密码框拿着键盘时（系统开着安全输入），系统不把只带 ⌥ 的字母、数字、符号快捷键交给任何 App，免得被偷看密码。打开后，那段时间里每个这样的快捷键临时多一个加 ⌃ 的组合（⌥C 那时按 ⌃⌥C），安全输入关了就撤掉，平时不占这些组合；和别的快捷键撞了的不加。终端开着「安全键盘输入」时不加：它会一直开着，加的组合就一直占着。"
+      ) {
+        Toggle("输密码时加按 ⌃", isOn: $secureInputFallback)
+          .toggleStyle(.switch)
+      }
+      // 拨了马上按新的开关挂上或撤掉（正挡着的时候）
+      .settingsAnchor(.hotkeysSecureInput)
+    }
+    Section {
+      LabeledContent {
+        ShortcutsButton()
+      } label: {
+        Text("面板里的按键")
+        Text("剪贴板、启动器、翻译浮窗和截图里按什么键，都在速查表里")
+      }
+      .settingsAnchor(.hotkeysPanels)
+    } footer: {
+      HStack(alignment: .firstTextBaseline) {
+        SectionFootnote(
+          "点录制框后按下新组合，或者快速连按两下 ⌘ ⌥ ⌃ ⇧ 中的一个；Esc 取消，⌫ 清除，右键可恢复默认。连按两下要「辅助功能」授权。")
+        Spacer(minLength: 8)
+        Button("全部恢复默认", action: resetAll)
+          .buttonStyle(.plain)
+          .foregroundStyle(Style.brandInk)
+          .pointerStyle(.link)
+          .font(.subheadline)
+      }
+    }
+    MouseButtonsSection(
+      center: center, library: library, mouse: mouse,
+      fixedStatus: mouse == nil ? .off : nil, fixedOthers: mouse == nil ? [] : nil)
+    HotKeyBlockSection(center: center)
   }
 
   /// 这一页的键（全局的和截图时的）全部换回默认（U5；issue #67）：先存一份旧的，岛上「已恢复默认」带「撤销」，撤销时整份放回。

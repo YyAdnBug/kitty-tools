@@ -52,7 +52,7 @@ struct StatusScreenTab: View {
       }
       .navigationTitle(SettingsPage.statusScreen.title)
       .navigationDestination(for: String.self) { id in
-        Group { StatusPresetDetail(id: id, fixed: fixed) }.pushesIn()
+        Group { StatusPresetDetail(id: id, fixed: fixed) }
       }
     }
     // 详情页的图标格子一次要画 16 张静止画面：趁这一页开着先在主线程外解好

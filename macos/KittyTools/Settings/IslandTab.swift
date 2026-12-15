@@ -95,7 +95,7 @@ struct IslandTab: View {
         case .islandNotices?: IslandNoticesPage()
         default: EmptyView()
         }
-      }.pushesIn()
+      }
     }
     .advancedSheet(.island, inline: drawsAdvanced) { advanced }
     .onReceive(
