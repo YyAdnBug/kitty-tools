@@ -65,7 +65,7 @@ struct NotesTab: View {
     .navigationDestination(for: String.self) { route in
       Group {
         if SettingsSubpage(route: route) == .notesDeck { deckPage }
-      }.pushesIn()
+      }
     }
   }
 

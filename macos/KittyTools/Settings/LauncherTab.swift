@@ -66,7 +66,7 @@ struct LauncherTab: View {
           case WebSearchPage.route: WebSearchPage()
           default: SearchEngineDetail(id: id)
           }
-        }.pushesIn()
+        }
       }
       .advancedSheet(.launcher, inline: drawsAdvanced) { advanced }
     }

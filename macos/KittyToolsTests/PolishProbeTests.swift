@@ -1297,7 +1297,7 @@ struct PolishProbeTests {
     } onboarding: {
       AnyView(EmptyView())
     }
-    // 摆成在前台的样子（appearsActive）：屏外窗口不是 key，不摆的话设置窗里跟着它的（推进滑入、晚一帧建的那几组）都不走真 App 的路
+    // 摆成在前台的样子（appearsActive）：屏外窗口不是 key，不摆的话设置窗里跟着它的（晚一帧建的那几组）都不走真 App 的路
     let window = PolishParkedWindow(
       contentViewController: .windowContent(
         root.defaultAppStorage(prefs).environment(\.appearsActive, true)))

@@ -37,7 +37,7 @@ struct RemindersTab: View {
           ReminderDetail(
             id: id, fixed: fixed, now: now, plugins: plugins,
             fresh: navigation.freshReminder?.id == id ? navigation.freshReminder : nil)
-        }.pushesIn()
+        }
       }
     }
     .task { await StatusEmoji.warmStills() }

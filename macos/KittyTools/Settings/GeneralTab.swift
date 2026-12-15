@@ -94,7 +94,7 @@ struct GeneralTab: View {
           default: EmptyView()
           }
         }
-      }.pushesIn()
+      }
     }
     .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
       let now = Feature.enabled
