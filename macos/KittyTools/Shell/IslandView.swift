@@ -79,14 +79,17 @@ struct IslandView: View {
       // 减弱动态效果：形体不伸缩（一直是开着的大小），整座岛只淡入淡出；鼓起、耳朵照常
       // 耳朵只长在家里（提示弹到别的刘海屏上、收起的那一下不在那块屏上长耳朵）
       let wings = island.isShowingWings && island.placedAtHome && !island.isOpen
-      let open = island.isOpen || (reduceMotion && !island.isPeeking && !wings)
+      // 画出来的刘海空闲时也画着：同耳朵，减弱动态效果时也是刘海那么大（不是开着的大小，评审 1）
+      let idle = island.isShowingIdleNotch && island.placedAtHome && !island.isOpen
+      let open = island.isOpen || (reduceMotion && !island.isPeeking && !wings && !idle)
       let peek = island.isPeeking && !island.isOpen
       let large = island.isExpanded || island.isBoardOpen || island.cardActivity != nil
       // 捏回刘海（换内容的中间那一下）：每侧只多 4；音量 / 亮度的提示：只在刘海两边各伸出一截、和刘海一样高
       // （IslandLevelWings）；坐在刘海里（Island.seated）：收着那么窄、刘海那么高
       if island.pinched || island.levelShaped || island.isSeated {
         let tucked = IslandGeometry.tucked(
-          notchWidth: notchWidth, notchHeight: notchHeight, drawn: island.drawnNotch)
+          notchWidth: notchWidth, notchHeight: notchHeight, drawn: island.drawnNotch,
+          solid: island.isShowingIdleNotch)
         let shown = island.pinched || island.levelShaped
         let width =
           island.pinched
@@ -117,7 +120,8 @@ struct IslandView: View {
             height: notchHeight + Island.peekGrow.height)
         } else {
           IslandGeometry.tucked(
-            notchWidth: notchWidth, notchHeight: notchHeight, drawn: island.drawnNotch)
+            notchWidth: notchWidth, notchHeight: notchHeight, drawn: island.drawnNotch,
+            solid: island.isShowingIdleNotch)
         }
       var geometry = IslandGeometry(
         frame: CGRect(x: (canvas - size.width) / 2, y: 0, width: size.width, height: size.height),
@@ -126,7 +130,8 @@ struct IslandView: View {
         ear: open ? (large ? Island.largeEar : 12) : (peek || wings ? 10 : 0),
         bottom: open ? (large ? Island.largeCorner : 24) : (peek ? 13 : (wings ? 12 : 8)),
         floor: IslandGeometry.tucked(
-          notchWidth: notchWidth, notchHeight: notchHeight, drawn: island.drawnNotch),
+          notchWidth: notchWidth, notchHeight: notchHeight, drawn: island.drawnNotch,
+          solid: island.isShowingIdleNotch),
         contentTop: notchHeight, capsule: false)
       // 滑动切歌：只往一侧伸（另一侧的边不动）——整体宽了 stretch、中线往那一侧挪一半
       if wings, !open { geometry.shift = island.stretch / 2 }
@@ -721,7 +726,7 @@ private struct Presence: ViewModifier {
       capsule
       ? open
       : !(reduceMotion && !open && !island.isPeeking
-        && !(island.isShowingWings && island.placedAtHome))
+        && !((island.isShowingWings || island.isShowingIdleNotch) && island.placedAtHome))
     return
       content
       .scaleEffect(capsule && !open && !reduceMotion ? 0.6 : 1, anchor: .top)
@@ -917,9 +922,13 @@ nonisolated struct IslandGeometry: Equatable {
   /// 收起的终点要是比刘海大（原来每侧宽 2、顶上带 6 的耳朵），缩回走完移走窗口时露在外面的那几点黑边一下子没了，
   /// 看着像最后卡了一下（2026-10-26 用户录屏：提示收起、悬停刘海后退出都这样）；出现时也从刘海里面长出来。
   /// notchWidth 是 Island.geometry 给的宽（真刘海 + 4）
-  /// 画出来的刘海（drawn，没有硬件刘海的主显示器）后面没有东西挡：收起缩成顶边上的一条线（高 0，什么都不画），出现时从顶边往下长
-  static func tucked(notchWidth: CGFloat, notchHeight: CGFloat, drawn: Bool = false) -> CGSize {
-    CGSize(width: max(notchWidth - 16, 0), height: drawn ? 0 : max(notchHeight - 6, 0))
+  /// 画出来的刘海（drawn，没有硬件刘海的主显示器）后面没有东西挡：收起缩成顶边上的一条线（高 0，什么都不画），出现时从顶边往下长；
+  /// 设置了空闲时也显示（solid）就收成刘海那么大的一块黑，当它是真刘海
+  static func tucked(
+    notchWidth: CGFloat, notchHeight: CGFloat, drawn: Bool = false, solid: Bool = false
+  ) -> CGSize {
+    if drawn, solid { return CGSize(width: notchWidth, height: notchHeight) }
+    return CGSize(width: max(notchWidth - 16, 0), height: drawn ? 0 : max(notchHeight - 6, 0))
   }
 
   /// 缩一点（展开前那一下，Island.anticipation）：每侧缩 dip.width、底边往上缩 dip.height，中线和顶边不动；

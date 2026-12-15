@@ -200,11 +200,12 @@ extension Island {
     if isPeeking, home.map({ !isPlaced(at: $0) }) ?? true { peek(false) }
     rewatchNotch()
     refreshWings()
+    refreshIdleNotch()
     // 耳朵露着、没展开（放歌、录制、保持唤醒挂一整天的那种）：按现在的家重摆一次——改了「更多空间」这类缩放、接上
     // 外接屏让内建屏的坐标变了，刘海的位置和宽高都可能变，窗口不挪的话耳朵就不对着真刘海（第五轮体检 E12）；家换了
     // 一块屏（「显示在」改了、主显示器换了）也是这里挪过去。展开着的（提示、卡片、那一张）不动：内容正在屏上，当场挪会跳
     // 一下，收起时 dismiss 挪回家
-    if isShowingWings, !isOpen, !isStaged, let window, let home {
+    if isShowingWings || isShowingIdleNotch, !isOpen, !isStaged, let window, let home {
       place(window, on: home.screen)
     } else if placedAtHome, home.map({ !isPlaced(at: $0) }) ?? true {
       // 展开着的时候家换了（合盖、换了主显示器、改了缩放）：窗口还摆在旧家上，标成「不在家」，收起时 dismiss 挪回新家；
@@ -420,7 +421,8 @@ extension Island {
     window?.ignoresMouseEvents = true
     Task { [weak self] in
       try? await Task.sleep(for: Self.retractTime)
-      guard let self, !self.isOpen, !self.isPeeking, !self.isShowingWings else { return }
+      guard let self, !self.isOpen, !self.isPeeking, !self.isShowingWings, !self.isShowingIdleNotch
+      else { return }
       self.window?.orderOut(nil)
     }
   }

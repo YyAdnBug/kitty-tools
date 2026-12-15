@@ -290,6 +290,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case islandActions = "island.actions"
   case islandShowsHistory = "island.showsHistory"
   case islandDisplay = "island.display"
+  case islandIdleNotch = "island.idleNotch"
   case islandNotchClicks = "island.notchClicks"
   case islandHoverExpands = "island.hoverExpands"
   case islandHoverDelay = "island.hoverDelay"
@@ -1644,6 +1645,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource(
           "search.island.display", defaultValue: "主显示器,外接显示器,显示器,没有刘海,假刘海"),
         keys: [Prefs.islandDisplay])
+    case .islandIdleNotch:
+      Self.row(
+        .island, "空闲时也显示",
+        LocalizedStringResource(
+          "search.island.idleNotch", defaultValue: "一直显示,常驻,假刘海,黑色刘海,外接显示器,主显示器,hover"),
+        keys: [Prefs.islandIdleNotch])
     case .islandNotchClicks:
       Self.row(
         .island, "点刘海打开",

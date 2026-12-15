@@ -389,6 +389,7 @@ extension AppDelegate {
     island.hidesInFullScreen = UserDefaults.standard.bool(forKey: Prefs.islandHidesInFullScreen)
     // 显示在哪块屏（设置 › 刘海岛，插件没添加时岛自己不算数）
     island.display = Island.Display.current
+    island.keepsIdleNotch = UserDefaults.standard.bool(forKey: Prefs.islandIdleNotch)
     let defaults = UserDefaults.standard
     island.dwellScale =
       (defaults.string(forKey: Prefs.islandNoticeLength).flatMap(Island.DwellLength.init)
