@@ -1058,6 +1058,14 @@ internal sealed class ShellRuntime
             DispatcherQueue.GetForCurrentThread()?.TryEnqueue(() => _ = TrimService.TrimAsync(path, trimStart, trimEnd, showCard: false));
         }
 
+        // 自检：打开修剪窗口、抓一张就关，--trim-window=<文件>|<PNG>；同 --trim 只在测试档认、发布版也留着（播放器和胶片条在 AOT 下能不能出来）。
+        var trimWindowArg = Environment.GetCommandLineArgs()
+            .FirstOrDefault(arg => arg.StartsWith("--trim-window=", StringComparison.OrdinalIgnoreCase))?["--trim-window=".Length..].Split('|');
+        if (Paths.IsTestProfile && trimWindowArg is { Length: 2 })
+        {
+            DispatcherQueue.GetForCurrentThread()?.TryEnqueue(() => _ = VideoTrimWindow.ProbeAsync(trimWindowArg[0], trimWindowArg[1]));
+        }
+
         if (Environment.GetCommandLineArgs().Contains("--smoke", StringComparer.OrdinalIgnoreCase))
         {
             DispatcherQueue.GetForCurrentThread()?.TryEnqueue(async () =>

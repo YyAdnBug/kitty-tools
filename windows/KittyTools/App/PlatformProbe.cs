@@ -12,6 +12,9 @@
 //    找到新冒出来的那扇窗口、不激活地露出来，MenuReader 直接读（不用按住键），记走了哪一路、各路几条、前几条；资源管理器再执行一次
 //    「刷新」按钮（UI Automation Invoke）。完了 WM_CLOSE 关掉这几扇窗口（资源管理器的窗口在用户的 explorer.exe 里：只关窗口），
 //    自己起的进程还在的按 PID 结束。自带表那几行执行时发按键，这里不试（留给手测）。
+// 9. AOT 下才会悄悄变的（0.6.0 真机反馈后的 AOT 核查）：从资源字典取值再转型（Theme.Corner / FontSize / Style、提示圆底上的符号，
+//    取不到会退回兜底值、不报错）、WinTrust 读 exe 的签名者、录音设备带属性地列（蓝牙麦克风那句）、设置窗的分组框在建页中途 GC 之后
+//    还连不连得上（SettingsUi.Keep）。Debug 和 Release 各跑一遍对数。
 // 只跑其中几步：再加 `--platform-probe-only=<步名里的一段>`（比如 `apps` 只跑第 8 步）。
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -82,6 +85,7 @@ internal static partial class PlatformProbe
         await Step("资源管理器右键 explorer-menu", () => ExplorerMenuAsync(Check, Note));
         await Step("移到回收站再撤销 recycle", () => RecycleAsync(directory, Check, Note));
         await Step("真程序读菜单 apps", () => AppsAsync(directory, Check, Note));
+        await Step("AOT 下的转型和签名 aot", () => AotAsync(Check, Note));
 
         report.Append($"\n不对的：{failures}\n");
         File.WriteAllText(Path.Combine(directory, "report.md"), report.ToString());
@@ -233,6 +237,79 @@ internal static partial class PlatformProbe
         {
             window.Close();
         }
+    }
+
+    private static async Task AotAsync(Action<bool, string> check, Action<string> note)
+    {
+        foreach (var (key, expected) in new[] { ("Kitty.Corner.Window", 8.0), ("Kitty.Corner.Card", 8.0), ("Kitty.Corner.Capsule", 999.0) })
+        {
+            var radius = Theme.Corner(key).TopLeft;
+            check(radius == expected, $"Theme.Corner({key}) = {radius}（Styles.xaml 里是 {expected}，取不到退回 4）");
+        }
+
+        foreach (var (key, expected) in new[] { ("Kitty.FontSize.Search", 20.0), ("Kitty.FontSize.KeyCap", 10.5), ("Kitty.FontSize.Brand", 26.0) })
+        {
+            var size = Theme.FontSize(key);
+            check(size == expected, $"Theme.FontSize({key}) = {size}（Styles.xaml 里是 {expected}，取不到退回 14）");
+        }
+
+        foreach (var key in new[] { "AccentButtonStyle", "DefaultButtonStyle", "DefaultMenuFlyoutPresenterStyle", "Kitty.CardStyle", "Kitty.InputStyle" })
+        {
+            check(Theme.Style(key) is not null, $"Theme.Style({key}) 取得到");
+        }
+
+        foreach (var key in new[] { "InfoBarInformationalIconGlyph", "InfoBarWarningIconGlyph" })
+        {
+            var found = Application.Current.Resources.TryGetValue(key, out var value);
+            check(found && value is string { Length: > 0 }, $"{key} 转得成字符串（取到的：{(found ? value?.GetType().Name ?? "null" : "没有")}）");
+        }
+
+        var dotnet = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet", "dotnet.exe");
+        if (File.Exists(dotnet))
+        {
+            var publisher = PublicLinks.Publisher(dotnet);
+            check(!string.IsNullOrEmpty(publisher), $"WinTrust 读得出 dotnet.exe 的签名者：{publisher ?? "null"}");
+        }
+        else
+        {
+            note("没有 dotnet.exe，签名者那条没测");
+        }
+
+        var cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+        check(PublicLinks.Publisher(cmd) is null, "cmd.exe（目录签名，exe 本身不带）给 null");
+
+        var microphones = await AudioDevices.MicrophonesAsync();
+        var inUse = await AudioDevices.InUseAsync(null);
+        note($"录音设备 {microphones.Count} 个；这一次会用的：{(inUse is { } used ? $"有（蓝牙：{used.Bluetooth}）" : "没有")}");
+
+        // 设置窗的分组框（SettingsUi.GroupCards）按托管对象认行：建好一页、连成组之前来一次 GC，行还认不认得出来
+        // （推进行里那张卡没有别的托管引用，包装被收掉后从 Button.Content 取回来的是新包装）。
+        var rows = RowsForProbe();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        SettingsUi.GroupCards(rows, rows.Spacing);
+        var joined = rows.Children.Select(child => child switch
+        {
+            Button { Content: Border inner } => inner.CornerRadius,
+            Border card => card.CornerRadius,
+            _ => default,
+        }).ToList();
+        note("GC 之后连成组的圆角（上左 / 下左）：" + string.Join("、", joined.Select(radius => $"{radius.TopLeft}/{radius.BottomLeft}")));
+        check(joined.Count == 4 && joined[0].BottomLeft == 0 && joined[1] is { TopLeft: 0, BottomLeft: 0 } && joined[3].TopLeft == 0,
+            "建页中途 GC 过，四行（推进行、普通行混着）照样连成一个框（只有第一行上边、最后一行下边是圆角）");
+    }
+
+    /// <summary>四行：两个推进行、两个普通行，建完只把外层交出去（不留局部变量，GC 时只剩界面树和分组表认它们）。</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static StackPanel RowsForProbe()
+    {
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(SettingsUi.PushRow("一", string.Empty, null, false, () => { }));
+        panel.Children.Add(SettingsUi.Card("二", string.Empty));
+        panel.Children.Add(SettingsUi.PushRow("三", string.Empty, null, false, () => { }));
+        panel.Children.Add(SettingsUi.Card("四", string.Empty));
+        return panel;
     }
 
     private static async Task MediaAsync(Action<bool, string> check, Action<string> note)

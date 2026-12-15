@@ -339,6 +339,46 @@ Release x64 测试档 `--ui-snapshots` 整套 375 张跑完、日志没有失败
   上面表里的三轮每段都露满、没有一帧被盖。测试档 `KittyTools.Dev.clprobe1`、`KittyTools.Probe.clprobeR` 跑完删了。
 - 顺手看到、没改：角落缩略图 `ScreenshotCard` 也是留着系统细边框、按「客户区 + 边框」摆窗口（和修前的晾衣绳一样），可能同样图外面多一圈框，没量（不在这次的范围）。
 
+### 0.6.0 只在 Release AOT 下坏的地方（2026-12-12–15，Windows）
+
+用户装的是 Release AOT 的包，核验时功能大多在 Debug 里验的，所以专门查一遍「Debug 好、Release 不通」。**结论：0.6.0 里没找到只在 AOT 下坏的；
+找到一处两边都偶发、Release 更容易撞上的（设置窗的分组框），修了。** App 快捷键读不到不是 AOT（上面那一节，`f57f00b0`）。
+- **查了哪些写法**（`git diff windows-v0.5.0..HEAD -- windows/KittyTools`，210 个文件）：反射、`Activator`、`Type.GetType`、`dynamic`、`XamlReader`、`{Binding}`、
+  没走源生成的 `System.Text.Json`、`Enum.Parse`——0.6.0 都没加（`Enum.GetValues<T>` 是泛型版）。资源转型：新代码取样式都走 `Theme.Style`；
+  `Theme.Corner` / `FontSize`（`is CornerRadius` / `is double`）、`Notice.PlateSymbol`（`is string`）是 0.5.0 就有的写法，下面第 9 步在 Release 里实测取到真值、没落到兜底。
+  COM / 指针：`MenuReader` 是 CsWin32 指针调，`PublicLinks.Signer` 是 blittable 的 `LibraryImport`，`ClotheslineLayer` / `ClotheslinePreview` / 角落卡甩走的钩子是
+  `delegate* unmanaged` + `UnmanagedCallersOnly`，没有运行时互操作。WinRT 泛型：`AudioDevices.InUseAsync` 把 `string[]` 当 `IIterable<string>` 传、`TrimService` 的
+  `AsyncOperationProgressHandler<TranscodeFailureReason, double>`、修剪窗口的 `MediaPlayerElement` 和 `MediaComposition.GetThumbnailAsync`，都在 Release 里真跑了（见下）。
+  另用 `-p:CsWinRTAotWarningLevel=2` 编了一次：只有 14 条 CsWinRT1028（实现 `IDisposable` 的普通类没标 partial，这些对象不过 WinRT 边界），别的没有。
+- **跑了哪些**（Release = 当前代码的 AOT x64 发布，改名 `KittyProbe.exe` + `KittyProbe.pri`、`KITTY_PROBE_PROFILE`；Debug = 同一份代码、`KITTY_DEV_SUFFIX`；一项一个新测试档）：
+  - `--ui-snapshots` 整套：Release 388 / Debug 391 个文件，同名的逐张缩到 96 宽比平均差。差得多的是主界面、App 快捷键面板（亚克力透出的桌面不一样）、
+    晾衣绳分层窗（拍到摆动的不同时刻）和几张设置页（下面修的那条）。Release 少的 3 张 `home-pins-*` 是那一轮主界面被抢了前台收起来了（`wgc-failed`），单独重跑三张都出来。
+  - `--platform-probe`（加了第 9 步，见下）两边都 0 处不对。`--smoke`、`--notes-ui-probe`、`--note-editor-probe`、`--copy-file-probe`、`--panel-resize-probe`、
+    `--overlay-translate-probe`、`--keep-awake-probe`、`--element-probe`、`--scroll-band-probe`、`--script-probe`、`--reminder-sound-probe`、`--pin-text-probe`、
+    `--window-shadow-probe` 两边都自己退出、退出码 0，报告逐行比（去掉时间、路径）一样。两边都不对的是早就有的：拖边自检四角命中 15（应为 16 / 17）、
+    原位翻译「ui-size-2x」那一条——不是 AOT。（Debug 的拷贝为文件第一次 3 处不对，是剪贴板被别的程序占着，新档重跑 0 处。）
+  - `--launcher-script`（z、东京时间、12月25日是星期几、透镜、cmd、计算器、1+2*3、cb，逐字打、逐字删）：每步的结果行数两边一样（Release 新档头两步程序列表还没扫完）。
+  - `--record-test=6 --record-no-audio`（Release，只录自己的测试图案）：6.2 秒、186 个样本、存好；`--trim=<文件>|1|4` 两边都出 328 045 字节、进度到 100；
+    新加的 `--trim-window=<文件>|<PNG>` 两边都开得出修剪窗口：播放器读到 2560 × 1440、6.20 秒，胶片条 4 秒里出了 5–6 张，截图里播放器、修剪条都在。
+  - 两边日志：WARN / ERROR 去重后一样；INFO 的事件名比过，Release 没有少走哪一段（差的只是测试档里有没有启动器缓存、剪贴板里有没有图）。
+  - `--a11y-audit` 在 `#if DEBUG` 里，Release 没有这个开关，没比。
+- **修的：设置窗分组框偶尔不连**。截图自检里 Debug 的「通用」深色、Release 的「剪贴板」浅色各有一张：头几行推进行（「功能 / 插件 / 主界面」「快捷键」「其他 App 发来的提示」）
+  没连进框、单成一张圆角卡；同一轮浅 / 深另一张、重跑一遍又是好的。原因：`SettingsUi` 的分组（`GroupCards`）、点卡（`Open`）、右键菜单（`RunAction`）几张表都是
+  `ConditionalWeakTable`，按 C# 里那个对象认行；C# new 出来的 Border / Button 只是界面元素外面一层 CsWinRT 包装，没有别的托管引用时（推进行里那张卡只被按钮的 Content 拿着）
+  会被 GC 收掉，再从 `Children` / `Button.Content` 取回来是新的一层包装，表里认不出。建一页（几百个对象）中途来一次 GC 就中——不分 Debug / Release，
+  Release 分配快、GC 时机不同，更容易撞上，用户装的 Release 看到的就是「有时候头几行是单独的卡」；列表卡的键盘 Enter / 菜单键同理可能偶尔没反应。
+  修法：`Card`、`Row`、推进行外面那个按钮、记了右键菜单的卡建好时挂一个捕获自己的 `Unloaded` 空处理（`SettingsUi.Keep`）——界面元素活着就一直留着自己的事件处理，
+  包装跟着活，表里一直认得出。`--platform-probe` 第 9 步建四行（两个推进行、两个普通行）、强制 GC、再分组：修前 Debug 四行全是独立圆角（8/8），
+  修后 Debug、Release 都是 8/0、0/0、0/0、0/8。全仓库别的以界面元素为键的 `ConditionalWeakTable`（`Motion.Minimums`、`NoteMotion`）都在动画完成的回调里捕获了元素，
+  动画期间换不了；以元素为键的 `HashSet` / `Dictionary` 都是强引用，不受影响。
+- **加的自检**（都只在测试档）：`--platform-probe` 第 9 步「AOT 下的转型和签名」：`Theme.Corner` / `FontSize` / `Style` 取到 Styles.xaml 里的真值、InfoBar 两个符号资源是字符串、
+  WinTrust 读得出 dotnet.exe 的签名者（「.NET」）、cmd.exe（目录签名）给 null、录音设备带属性地列、上面的 GC 分组；`--trim-window=<文件>|<PNG>`
+  （打开修剪窗口、等 4 秒、抓这扇窗、关掉；自检里直接 `Close` 两边都抛 COMException，没查，只记一行 `video.trim-probe close-failed`）。
+- 单测 1585 全过（变基到 App 快捷键、真机日志、晾衣绳那几次修复之后 1596 条全过）；Debug x64 整个解决方案 0 警告；Release AOT x64 / ARM64 零 trim / AOT 警告。
+  App 快捷键那次修复把「真程序读菜单」加成了第 8 步，这一步排第 9（短名 `aot`）：变基后的 Release x64 改名副本单跑 `--platform-probe-only=aot` 照样 0 处不对。
+- **没比、待用户**（HANDTEST 3340–3343）：要真键鼠的（平滑滚动的钩子和注入、App 快捷键按住、LaunchSteal、修剪窗口里拖把手）、正在播放有会话时的封面（这台没在放）、
+  状态屏（会盖住整块屏）。顺带看到一次：Release 跑启动器脚本时有扇窗口抢了前台，`panel.launch-steal taken=1/2` 把面板拿了回来（那时桌面上可能有人在用，没细查）。
+
 ### 主会话合并时留下的拿不准（照抄，核的时候看一眼）
 
 - 录制条 `RecordingHud.StopSlot` 从 36 改成 32 是推出来的：要看倒数时的 ✕ 对着录制条的 ✕、数完后 ■ 落在 ● 上；■ / ● 的悬停底现在是 28 的圆。

@@ -150,6 +150,7 @@ internal static class SettingsUi
 
         AutomationProperties.SetName(card, description.Length > 0 ? T("{0}，{1}", title, description) : title);
         Groupable.AddOrUpdate(card, new CardLayout(card.Margin, card.Padding));
+        Keep(card);
         if (!enabled)
         {
             Dim(card, true);
@@ -213,6 +214,14 @@ internal static class SettingsUi
         public bool Watched { get; set; }
     }
 
+    /// <summary>
+    /// 把这块元素的托管对象拴在它身上（上面几张表按托管对象认行）。C# 里 new 出来的 Border / Button 只是界面元素的一层包装：
+    /// 没有别的托管引用时会被 GC 收掉，再从界面树里取回来（Children、Button.Content）是 CsWinRT 新建的另一层包装，表里就认不出了——
+    /// 建页中途来一次 GC，推进行就单成一张卡、不连进分组框，点击 / 右键菜单的键盘操作也找不到（0.6.0 截图自检 Debug、Release 都偶发，
+    /// 平台自检「AOT 下的转型和签名」那一节能稳定复现）。界面元素活着就一直留着自己的事件处理，挂一个捕获它自己的空处理，包装就跟着元素活。
+    /// </summary>
+    private static void Keep(FrameworkElement element) => element.Unloaded += (_, _) => GC.KeepAlive(element);
+
     /// <summary>标成上一行的子设置（mac 里缩进的那行）：连成一组时左边多缩 28，不再单独一张往里挪的卡。</summary>
     public static void MarkChild(Border card) => ChildRows.AddOrUpdate(card, new object());
 
@@ -265,6 +274,7 @@ internal static class SettingsUi
                 if (!ReferenceEquals(outer, card) && !OuterMargins.TryGetValue(outer, out _))
                 {
                     OuterMargins.AddOrUpdate(outer, new StrongBox<Thickness>(outer.Margin));
+                    Keep(outer);
                 }
 
                 run.Add((outer, card));
@@ -350,6 +360,7 @@ internal static class SettingsUi
             Child = new Grid { Children = { content } },
         };
         Groupable.AddOrUpdate(card, new CardLayout(card.Margin, card.Padding));
+        Keep(card);
         return card;
     }
 
@@ -421,7 +432,14 @@ internal static class SettingsUi
     {
         if (enabled)
         {
-            MenuActions.GetOrCreateValue(card)[text.TrimEnd('…')] = action;
+            if (!MenuActions.TryGetValue(card, out var actions))
+            {
+                actions = new Dictionary<string, Action>();
+                MenuActions.Add(card, actions);
+                Keep(card);
+            }
+
+            actions[text.TrimEnd('…')] = action;
         }
     }
 

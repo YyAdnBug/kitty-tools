@@ -271,6 +271,36 @@ internal sealed class VideoTrimWindow : Window
         }
     }
 
+    /// <summary>
+    /// 自检（测试档 `--trim-window=<文件>|<PNG>`）：真打开一次修剪窗口，等播放器和胶片条就位后抓这一扇窗口、记一行
+    /// `video.trim-probe`（胶片条几张、播放器读到的画面多大），再关掉。查 Release AOT 下播放器和缩略图在不在。
+    /// </summary>
+    public static async Task ProbeAsync(string source, string png)
+    {
+        await ShowAsync(source);
+        if (!Opened.TryGetValue(source, out var window))
+        {
+            Log.Warn("video.trim-probe not-opened");
+            return;
+        }
+
+        await Task.Delay(4000);
+        var session = window._player.PlaybackSession;
+        Log.Info($"video.trim-probe frames={window._frames.Children.Count} state={session.PlaybackState} " +
+                 $"natural={session.NaturalVideoWidth}x{session.NaturalVideoHeight} duration={session.NaturalDuration.TotalSeconds:0.00}");
+        var saved = await WindowShot.SaveAsync(WinRT.Interop.WindowNative.GetWindowHandle(window), png);
+        Log.Info($"video.trim-probe shot={saved}");
+        try
+        {
+            // ponytail: 自检里直接 Close 实测会抛 COMException（Debug、Release 都是；点「取消」关窗不走这里），没查原因，记一行就算
+            window.Close();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"video.trim-probe close-failed 0x{ex.HResult:X8}");
+        }
+    }
+
     private static Rectangle Shade() => new()
     {
         Height = StripHeight,
