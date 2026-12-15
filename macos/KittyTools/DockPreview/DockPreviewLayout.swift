@@ -86,10 +86,12 @@ enum DockPreviewLayout {
   }
 
   /// 排：along 是沿程序坞方向能用的长度（下面：屏宽；左右：可见区的高），across 是往屏幕里能用的长度（下面：图标上沿
-  /// 到可见区顶；左右：图标外沿到屏幕另一边）；compact = 没有屏幕录制授权（图标位 + 最底下一行说明）
+  /// 到可见区顶；左右：图标外沿到屏幕另一边）；compact = 没有屏幕录制授权（图标位 + 最底下一行说明）。
+  /// height / minimumHeight：缩略图从多高起排、一排放不下时最多缩到多矮（窗口切换器的大小档位，2026-12-15）
   static func plan(
     _ windows: [CGSize], edge: Edge, along: CGFloat, across: CGFloat, compact: Bool = false,
-    minimumWidth: CGFloat = 0
+    minimumWidth: CGFloat = 0, height startHeight: CGFloat = thumbHeight,
+    minimumHeight: CGFloat = minimumThumbHeight
   ) -> Plan {
     let horizontal = edge.isHorizontal
     let note = compact ? noteHeight : 0
@@ -108,9 +110,9 @@ enum DockPreviewLayout {
     }
 
     // 一排：缩略图一点点缩，放得下为止（到下限就不缩了）
-    var height = thumbHeight
+    var height = startHeight
     var sized = thumbs(height)
-    while !compact, height > minimumThumbHeight,
+    while !compact, height > minimumHeight,
       lineLength(sized.map(card)[...]) + chromeAlong > along
     {
       height -= 1

@@ -756,11 +756,15 @@ struct ShortcutsSheet: View {
         title: "切换窗口", symbol: HotKeyAction.windowSwitcher.symbol,
         color: Style.Family.dockPreview, globals: [.windowSwitcher, .windowSwitcherApp],
         entries: [
-          Entry(text: "按住修饰键连按 Tab 往后挑，加按 ⇧ 往前；松开就切到选中的那扇（按一下马上松开 = 切回上一扇）"),
+          Entry(text: "按住修饰键连按 Tab 往后挑，加按 ⇧ 往前；松开就切到选中的那扇（按一下马上松开 = 切回上一扇；设置里能改成松开后保持开着）"),
           Entry("←→", "↑↓", text: "挪选中；鼠标停在一张上也选中它，点一下切过去"),
           Entry("↩", String(localized: "空格"), text: "切到选中的那扇（手势、鼠标键打开的没有要松开的键，用它）"),
           Entry("W", text: "关掉选中的窗口"),
           Entry("M", text: "最小化选中的窗口"),
+          Entry("Q", text: "退出选中窗口的 App"),
+          Entry("H", text: "隐藏选中窗口的 App，再按一下显示回来"),
+          Entry("F", text: "切过去并进入或退出全屏"),
+          Entry("1–9", text: "直接切到第几张"),
           Entry("Esc", text: "不切了，收起"),
         ]),
       // 保持唤醒（第一个插件，2026-11-12）：插件排在功能后面；没添加时这一组不列（按全局键的功能算）

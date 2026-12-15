@@ -10,6 +10,9 @@
 // 选中开头是第二张；鼠标真挪过才认悬停（面板出在鼠标所在屏正中，鼠标多半就停在某张上，一出来就把选中顶掉了）。
 // 列窗口复用 DockWindows（全表只读一次，各 App 的辅助功能在主线程读）、缩略图复用 WindowShots（先摆上次截的，再一扇扇重截）、
 // 切过去、关、最小化复用 DockWindows。本 App 自己的窗口不列（在主线程读自己的辅助功能会卡到超时）。
+// 2026-12-15 加强（拍板页 https://claude.ai/artifact/CH6mvPSgZDrQa9mTbeXpFz 全部按推荐，第 1 批）：大小四档、松开后切过去 / 一直开着、
+// 出在哪块屏、列哪些（别的桌面 / 别的屏幕 / 最小化和隐藏的 / 没有窗口的 App / 不列的 App）、排法（最近用过 / 按 App 分组），
+// 都在 SwitcherOptions（每次打开读一次）；面板里多 Q 退出 App、H 隐藏 App、F 进出全屏、1–9 直接切到第几张。
 // ponytail: 每次打开在主线程把所有 App 的窗口列一遍（量的数在 PLAN §10）；读辅助功能卡住的 App（一次超过 slowRead）
 // slowFor 之内不列。要更快就像 AltTab 那样常驻听各 App 的窗口变化、打开时直接拿。
 
@@ -34,7 +37,8 @@ import SwiftUI
 
   let model = WindowSwitcherModel()
   private let lister = DockWindows()
-  /// 一次可能几十扇：比程序坞预览的缓存大一些（缩略图最大 520 × 280 像素，40 张最坏约 23 MB），空闲回收时清。
+  /// 一次可能几十扇：比程序坞预览的缓存大一些（「大」「自动」档单张最大约 742 × 400 像素，40 张都这么大时最坏约 47 MB——
+  /// 一屏排得下的远没这么多，档位大时每张大、张数少），空闲回收时清。
   /// ponytail: 先进先出，一屏排得下的超过 40 张时选中那张可能先被挤掉、再截一遍；常这样再换成按用过的先后
   private let shots = WindowShots(capacity: 40)
   private var panel: OverlayPanel?
@@ -57,6 +61,9 @@ import SwiftUI
   /// 要一直按着的修饰键：松开就切过去。空 = 一直开着（手势、鼠标键打开的，或者快捷键是连按两下修饰键）
   private var holding: NSEvent.ModifierFlags = []
   private var scope = Scope.all
+  /// 这一次的设置（打开时读一次）、面板出在哪块屏
+  private var options = SwitcherOptions()
+  private var screen: NSScreen?
   /// App 最近被激活的先后（最近的在前）：不在屏上的窗口（别的桌面、最小化、隐藏的）按它排
   private var recent: [pid_t] = []
   /// 读辅助功能慢的 App → 到这一刻之前不列
@@ -140,58 +147,98 @@ import SwiftUI
     }
     guard !isSuppressed() else { return }
     guard Permissions.isAccessibilityTrusted else { return onNeedsAccess() }
-    let entries = list(scope)
-    guard !entries.isEmpty else { return NSSound.beep() }
+    options = .current
+    guard let screen = targetScreen() else { return }
+    let recency = list(scope, on: screen)
+    guard !recency.isEmpty else { return NSSound.beep() }
+    // 一开始选中的「上一扇」按最近用过认；按 App 分组时它挪到哪就选哪（不然按一下马上松开会切到前台 App 自己的第二扇）
+    let previous = recency[
+      Self.initialSelection(
+        recency, front: NSWorkspace.shared.frontmostApplication?.processIdentifier)]
+    let entries = options.order == .app ? Self.grouped(recency) : recency
     self.scope = scope
+    self.screen = screen
     opener = hotKey
-    holding = Self.holding(hotKey)
+    // 「松开修饰键后」选了一直开着：不认按着的键，↩ 或点一张才切
+    holding = options.release == .stay ? [] : Self.holding(hotKey)
     model.entries = entries
     model.motion = .instant
-    model.selected = Self.initialSelection(
-      entries, front: NSWorkspace.shared.frontmostApplication?.processIdentifier)
+    model.selected = entries.firstIndex { $0.id == previous.id } ?? 0
     // 按一下就松开了（列窗口那几十毫秒里）：不弹，直接切到选中的那扇（上一扇）
     if !holding.isEmpty, !Self.isHolding(holding, NSEvent.modifierFlags) { return commit() }
     show()
   }
 
-  private func list(_ scope: Scope) -> [WindowSwitcherModel.Entry] {
+  private func list(_ scope: Scope, on screen: NSScreen) -> [WindowSwitcherModel.Entry] {
     let now = CACurrentMediaTime()
     let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
     let candidates = NSWorkspace.shared.runningApplications.filter {
       $0.activationPolicy == .regular && !$0.isTerminated && $0.processIdentifier != getpid()
         && (scope == .all || $0.processIdentifier == front)
         && (slow[$0.processIdentifier] ?? 0) <= now
+        && !options.excluded.contains($0.bundleIdentifier ?? "")
     }
     let listing = lister.list(candidates, slowAfter: Self.slowRead)
     for pid in listing.slow { slow[pid] = now + Self.slowFor }
+    let screens = NSScreen.screens.map { Self.serverRect($0.frame) }
+    let target = Self.serverRect(screen.frame)
     var found: [pid_t: NSRunningApplication] = [:]
     var entries: [WindowSwitcherModel.Entry] = []
-    for (app, windows) in listing.groups where !windows.isEmpty {
-      found[app.processIdentifier] = app
+    for (app, windows) in listing.groups {
+      let pid = app.processIdentifier
+      let kept = windows.filter {
+        Self.keeps($0, options: options, screen: target, screens: screens)
+      }
+      var add = kept
+      if windows.isEmpty, options.windowless, scope == .all, !listing.slow.contains(pid),
+        !listing.onScreen.contains(pid)
+      {
+        // 没有窗口的 App 占一格（读辅助功能超时、读失败的读出来也是空的：屏上露着窗口的不算）；有窗口、只是都被筛掉了的不算
+        add = [
+          DockWindow(
+            id: Self.placeholderID(pid), title: "", state: .windowless, size: Self.placeholderSize)
+        ]
+      }
+      guard !add.isEmpty else { continue }
+      found[pid] = app
       let name = app.localizedName ?? ""
-      if model.icons[app.processIdentifier] == nil { model.icons[app.processIdentifier] = app.icon }
-      entries += windows.map { .init(window: $0, pid: app.processIdentifier, appName: name) }
+      if model.icons[pid] == nil { model.icons[pid] = app.icon }
+      entries += add.map { .init(window: $0, pid: pid, appName: name) }
     }
     // 列空了不动上一次的（调用方响一声就走）
     if !entries.isEmpty { apps = found }
-    return Self.ordered(entries, zOrder: listing.zOrder, recent: recent)
+    return Self.ordered(
+      entries, zOrder: listing.zOrder, recent: recent, tuckedLast: options.tucked == .last)
+  }
+
+  /// 面板出在哪块屏：鼠标所在的、前台窗口所在的（前台 App 在屏上没有窗口就退回鼠标所在的）、主屏（有菜单栏的那块）
+  private func targetScreen() -> NSScreen? {
+    let mouse = NSScreen.containing(NSEvent.mouseLocation) ?? NSScreen.main
+    switch options.screen {
+    case .mouse: return mouse
+    case .main: return NSScreen.screens.first ?? mouse
+    case .front:
+      guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+        let frame = DockWindows.frontFrame(pid: pid)
+      else { return mouse }
+      let top = NSScreen.screens.first?.frame.maxY ?? 0
+      return NSScreen.containing(NSPoint(x: frame.midX, y: top - frame.midY)) ?? mouse
+    }
   }
 
   private func show() {
-    let screen = NSScreen.containing(NSEvent.mouseLocation) ?? NSScreen.main
     guard let screen else { return }
-    let visible = screen.visibleFrame
     let compact = !Permissions.isScreenRecordingAllowed
     model.showsThumbnails = !compact
-    let plan = DockPreviewLayout.plan(
-      model.entries.map(\.window.size), edge: .bottom, along: visible.width * Self.widthShare,
-      across: visible.height * Self.heightShare, compact: compact)
+    let plan = layout(model.entries, on: screen)
     model.plan = plan
     // 排不下、没列出来的不能被选中
     if model.selected >= plan.thumbs.count { model.selected = max(plan.thumbs.count - 1, 0) }
     model.images =
       compact ? [:] : model.entries.reduce(into: [:]) { $0[$1.id] = shots.cached($1.id) }
-    model.closable = Set(model.entries.filter { lister.canClose($0.window) }.map(\.id))
+    model.closable = Set(
+      model.entries.filter { $0.window.state != .windowless && lister.canClose($0.window) }.map(
+        \.id))
     // 卡片按下标认：换一批就整个重建（上一次鼠标停过的那个下标不带着悬停的样子）
     model.generation += 1
     shownMouse = NSEvent.mouseLocation
@@ -212,11 +259,31 @@ import SwiftUI
     }
   }
 
+  /// 排：按这一次的大小档位，最多占这块屏可见区的 widthShare 宽、heightShare 高
+  private func layout(_ entries: [WindowSwitcherModel.Entry], on screen: NSScreen)
+    -> DockPreviewLayout.Plan
+  {
+    let visible = screen.visibleFrame
+    return Self.plan(
+      entries.map(\.window.size), size: options.size, along: visible.width * Self.widthShare,
+      across: visible.height * Self.heightShare, compact: !model.showsThumbnails)
+  }
+
+  /// 面板在 screen 正中的框
+  private static func centered(_ size: CGSize, on screen: NSScreen) -> NSRect {
+    let visible = screen.visibleFrame
+    return NSRect(
+      x: visible.midX - size.width / 2, y: visible.midY - size.height / 2, width: size.width,
+      height: size.height)
+  }
+
   /// 出面板（等完缩略图）
   private func reveal() {
     pending = nil
     guard let panel else { return }
     panel.present()
+    // 面板自己按鼠标所在屏摆；选了别的屏就挪过去（move 定的位置面板不会当成被别人改了再对回去）。还没上屏、同一帧里挪，不闪
+    if let screen { panel.move(to: Self.centered(panel.frame.size, on: screen), animated: false) }
     // 面板当上 key 之前松开的修饰键，那一下变化发给了原来的 App、这里收不到：当上之后再看一眼
     if !holding.isEmpty, !Self.isHolding(holding, NSEvent.modifierFlags) { commit() }
   }
@@ -262,9 +329,11 @@ import SwiftUI
     let scale = screen.backingScaleFactor
     let shown = Array(zip(model.entries, model.plan.thumbs))
     let first = min(model.selected, shown.count - 1)
+    // 没有窗口的 App 那一格没东西可截
     let order =
-      shown.indices.contains(first)
-      ? [shown[first]] + shown.enumerated().filter { $0.offset != first }.map(\.element) : shown
+      (shown.indices.contains(first)
+      ? [shown[first]] + shown.enumerated().filter { $0.offset != first }.map(\.element) : shown)
+      .filter { $0.0.window.state != .windowless }
     waitingShots = Set(order.map(\.0.id).filter { model.images[$0] == nil })
     let lanes = (0..<Self.captureLanes).map { lane in
       order.enumerated().filter { $0.offset % Self.captureLanes == lane }.map(\.element)
@@ -310,7 +379,17 @@ import SwiftUI
     let entry = model.selectedEntry
     shut()
     guard let entry, let app = apps[entry.pid] else { return }
+    if entry.window.state == .windowless { return Self.open(app) }
     lister.focus(entry.window, of: app)
+  }
+
+  /// 打开没有窗口的 App：同点它的程序坞图标（系统给它「重新打开」，多数 App 会开一扇新窗口）；没有 App 包的退回 activate
+  private static func open(_ app: NSRunningApplication) {
+    guard let url = app.bundleURL else {
+      app.activate()
+      return
+    }
+    NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
   }
 
   private func cancel() { panel?.dismiss() }
@@ -323,9 +402,69 @@ import SwiftUI
     guard model.entries.indices.contains(index),
       lister.close(model.entries[index].window)
     else { return NSSound.beep() }
-    remove(at: index)
+    remove([index])
     // 那个 App 可能弹出「要不要存」、或者把下一扇设成 key：键盘拿回来，接着挑（拿光了面板已经收了，不拿）
     if isOpen { panel?.makeKey() }
+  }
+
+  /// 退出选中那扇的 App（Q）：有没存的文稿由它自己问；它的几张都从面板上拿掉。访达退不了（退了系统马上又开），响一声
+  private func quit(_ index: Int) {
+    guard model.entries.indices.contains(index) else { return }
+    let pid = model.entries[index].pid
+    guard let app = apps[pid], app.bundleIdentifier != "com.apple.finder", app.terminate() else {
+      return NSSound.beep()
+    }
+    remove(IndexSet(model.entries.indices.filter { model.entries[$0].pid == pid }))
+    if isOpen { panel?.makeKey() }
+  }
+
+  /// 隐藏 / 显示选中那扇的 App（H，同 ⌘H）：卡片换角标；「最小化和隐藏的」选了不列时隐藏的从面板上拿掉。
+  /// ponytail: 显示回来时原来在别的桌面上的几扇也标成「在当前桌面」（隐藏着时分不出它们在哪），下次打开就对了
+  private func toggleHidden(_ index: Int) {
+    guard model.entries.indices.contains(index) else { return }
+    let pid = model.entries[index].pid
+    guard let app = apps[pid], model.entries[index].window.state != .windowless else {
+      return NSSound.beep()
+    }
+    let hiding = !app.isHidden
+    if hiding { DockWindows.hide(app) } else { app.unhide() }
+    let mine = model.entries.indices.filter { model.entries[$0].pid == pid }
+    for index in mine {
+      let window = model.entries[index].window
+      let state: DockWindow.State =
+        switch (hiding, window.state) {
+        case (true, .shown), (true, .elsewhere): .hidden
+        case (false, .hidden): .shown
+        default: window.state
+        }
+      model.entries[index] = .init(
+        window: DockWindow(
+          id: window.id, title: window.title, state: state, size: window.size, frame: window.frame),
+        pid: pid, appName: model.entries[index].appName)
+    }
+    if hiding, options.tucked == .hide {
+      remove(IndexSet(mine.filter { model.entries[$0].window.state == .hidden }))
+    }
+    // 隐藏前台 App 时系统把前台交给下一个 App，键盘可能跟着走：拿回来
+    if isOpen { panel?.makeKey() }
+  }
+
+  /// 进出全屏（F）：只对当前桌面上露着的那几扇——先切过去，再设 AXFullScreen。最小化、隐藏的还原有动画，同一刻设全屏多半
+  /// 只还原了不进全屏；别的桌面上的拿不到辅助功能对象：都响一声、面板不收
+  private func toggleFullScreen(_ index: Int) {
+    guard model.entries.indices.contains(index) else { return }
+    let window = model.entries[index].window
+    guard window.state == .shown else { return NSSound.beep() }
+    select(index)
+    commit()
+    if !lister.toggleFullScreen(window) { NSSound.beep() }
+  }
+
+  /// 1–9：直接切到第几张（排不下没列出来的响一声）
+  private func pick(_ index: Int) {
+    guard model.plan.thumbs.indices.contains(index) else { return NSSound.beep() }
+    select(index)
+    commit()
   }
 
   /// 最小化那扇（M、−）：在当前桌面上的才行，卡片换上「已最小化」
@@ -335,23 +474,25 @@ import SwiftUI
     guard entry.window.state == .shown, lister.minimize(entry.window) else { return NSSound.beep() }
     let window = entry.window
     model.entries[index] = .init(
-      window: DockWindow(id: window.id, title: window.title, state: .minimized, size: window.size),
+      window: DockWindow(
+        id: window.id, title: window.title, state: .minimized, size: window.size,
+        frame: window.frame),
       pid: entry.pid, appName: entry.appName)
     if isOpen { panel?.makeKey() }
   }
 
-  private func remove(at index: Int) {
-    model.entries.remove(at: index)
-    // 拿掉的在选中的前面：选中跟着往前挪一个，还是原来那扇
-    if index < model.selected { model.selected -= 1 }
-    guard !model.entries.isEmpty, let panel, let screen = panel.screen else {
-      panel?.hide()
+  /// 从面板上拿掉几张（关掉、退出、隐藏了不列的）：对着原来的中心重排缩小
+  private func remove(_ indices: IndexSet) {
+    guard !indices.isEmpty else { return }
+    // 拿掉的在选中的前面：选中跟着往前挪，还是原来那扇（选中的被拿掉了就落到它后面那张）
+    let before = indices.count { $0 < model.selected }
+    model.entries.remove(atOffsets: indices)
+    model.selected -= before
+    guard !model.entries.isEmpty, let panel, let screen = panel.screen ?? self.screen else {
+      shut()
       return
     }
-    let visible = screen.visibleFrame
-    let plan = DockPreviewLayout.plan(
-      model.entries.map(\.window.size), edge: .bottom, along: visible.width * Self.widthShare,
-      across: visible.height * Self.heightShare, compact: !model.showsThumbnails)
+    let plan = layout(model.entries, on: screen)
     model.plan = plan
     model.selected = min(model.selected, max(plan.thumbs.count - 1, 0))
     // 面板对着原来的中心缩（settle 滑过去，同程序坞预览关掉一扇）
@@ -417,10 +558,20 @@ import SwiftUI
     default:
       // 字母按打出来的字认（mac-overlay-panel §2，第五轮体检 E2：AZERTY 上 W、Z 换了位置）。多按了 ⌘ / ⌃（快捷键自己要按着的
       // 不算）：只有 ⌘W 有用——收起面板、不切（mac-overlay-panel §1；按着 ⌥ 时是 ⌘⌥W，面板自己的 ⌘W 认不出，在这里收）
-      let extra = event.modifierFlags.intersection([.command, .control]).subtracting(holding)
+      // 快捷键自己带的按 opener 算，不按 holding：「保持开着」时 holding 是空的，⌘Tab 打开后手还按着 ⌘ 也照样认 W、Q
+      let extra = event.modifierFlags.intersection([.command, .control])
+        .subtracting(Self.holding(opener))
+      // 1–9 按键位认（同浏览器的 ⌘1：法语键盘上不按 ⇧ 打出来的是 &é" 这些）
+      if extra.isEmpty, let digit = Self.digits[code] {
+        pick(digit - 1)
+        return true
+      }
       switch (extra, event.typedKeyCode) {
       case ([], kVK_ANSI_W): close(model.selected)
       case ([], kVK_ANSI_M): minimize(model.selected)
+      case ([], kVK_ANSI_Q): quit(model.selected)
+      case ([], kVK_ANSI_H): toggleHidden(model.selected)
+      case ([], kVK_ANSI_F): toggleFullScreen(model.selected)
       case ([.command], kVK_ANSI_W): cancel()
       default: break
       }
@@ -453,8 +604,36 @@ import SwiftUI
   }
 
   /// 排：在当前桌面上露着的按前后（窗口服务器的在屏顺序就是最近用过的先后），别的（别的桌面、最小化、隐藏的）跟在后面，
-  /// 按 App 最近被激活的先后，同一个 App 的保持 DockWindows 给的顺序
+  /// 按 App 最近被激活的先后，同一个 App 的保持 DockWindows 给的顺序。再分几档：tuckedLast 时最小化和隐藏的挪到最后，
+  /// 没有窗口的 App 总在最后；byApp：按 App 分组（App 按它头一张的位置排，组里保持上面的先后）
   static func ordered(
+    _ entries: [WindowSwitcherModel.Entry], zOrder: [CGWindowID: Int], recent: [pid_t],
+    tuckedLast: Bool = false, byApp: Bool = false
+  ) -> [WindowSwitcherModel.Entry] {
+    func tier(_ entry: WindowSwitcherModel.Entry) -> Int {
+      switch entry.window.state {
+      case .windowless: 2
+      case .minimized, .hidden: tuckedLast ? 1 : 0
+      case .shown, .elsewhere: 0
+      }
+    }
+    let tiered = recentFirst(entries, zOrder: zOrder, recent: recent).enumerated()
+      .sorted { (tier($0.element), $0.offset) < (tier($1.element), $1.offset) }.map(\.element)
+    return byApp ? grouped(tiered) : tiered
+  }
+
+  /// 按 App 分组：App 按它头一张的位置排，组里保持原来的先后（「排在最后」因此只在组里往后挪：整个 App 都最小化、隐藏了才排到最后）
+  static func grouped(_ entries: [WindowSwitcherModel.Entry]) -> [WindowSwitcherModel.Entry] {
+    var groups: [pid_t: [WindowSwitcherModel.Entry]] = [:]
+    var apps: [pid_t] = []
+    for entry in entries {
+      if groups[entry.pid] == nil { apps.append(entry.pid) }
+      groups[entry.pid, default: []].append(entry)
+    }
+    return apps.flatMap { groups[$0] ?? [] }
+  }
+
+  private static func recentFirst(
     _ entries: [WindowSwitcherModel.Entry], zOrder: [CGWindowID: Int], recent: [pid_t]
   ) -> [WindowSwitcherModel.Entry] {
     let rank = Dictionary(
@@ -472,12 +651,78 @@ import SwiftUI
     }.map(\.element)
   }
 
-  /// 一开始选中哪张：排第一的是前台 App 露着的那扇（就是现在用着的）时选第二张（上一扇），否则第一张
+  /// 列不列这一扇（设置里的筛选）：别的桌面上的、最小化和隐藏的看开关；别的屏幕上的 = 窗口中心落在另一块屏上（screen、screens
+  /// 都是窗口服务器的坐标：原点主屏左上、y 向下）——不知道在哪的、中心不在任何一块屏上的照列
+  static func keeps(
+    _ window: DockWindow, options: SwitcherOptions, screen: CGRect, screens: [CGRect]
+  ) -> Bool {
+    switch window.state {
+    case .elsewhere where !options.otherSpaces: return false
+    case .minimized, .hidden: if options.tucked == .hide { return false }
+    default: break
+    }
+    guard !options.otherScreens, window.frame != .zero else { return true }
+    let center = CGPoint(x: window.frame.midX, y: window.frame.midY)
+    return screen.contains(center) || !screens.contains { $0.contains(center) }
+  }
+
+  /// AppKit 的框（原点主屏左下、y 向上）换成窗口服务器的（原点主屏左上、y 向下）
+  static func serverRect(_ frame: NSRect, primaryHeight: CGFloat? = nil) -> CGRect {
+    let height = primaryHeight ?? NSScreen.screens.first?.frame.height ?? 0
+    return CGRect(x: frame.minX, y: height - frame.maxY, width: frame.width, height: frame.height)
+  }
+
+  /// 「没有窗口的 App」那一格的编号：窗口编号从小往上数，这里从最大往下按进程号编，撞不上
+  static func placeholderID(_ pid: pid_t) -> CGWindowID {
+    CGWindowID.max - CGWindowID(clamping: pid)
+  }
+  /// 它的卡片按这个比例（16:10）
+  static let placeholderSize = CGSize(width: 1280, height: 800)
+
+  /// 排面板：自动 = 从大那一档的高起、一排放不下就缩（最矮到程序坞预览的下限）、再换行；小中大 = 就用这个高、放不下换行，
+  /// 排满这块屏还放不下才一点点缩（最矮 fixedFloor）。没有屏幕录制授权时是定死的图标位，不看档位
+  static func plan(
+    _ windows: [CGSize], size: SwitcherOptions.Size, along: CGFloat, across: CGFloat, compact: Bool
+  ) -> DockPreviewLayout.Plan {
+    guard !compact else {
+      return DockPreviewLayout.plan(
+        windows, edge: .bottom, along: along, across: across, compact: true)
+    }
+    // 自动：一排放不下先缩到程序坞预览的下限再换行；定的：就用那个高换行
+    var plan =
+      size == .auto
+      ? DockPreviewLayout.plan(
+        windows, edge: .bottom, along: along, across: across, height: size.height)
+      : DockPreviewLayout.plan(
+        windows, edge: .bottom, along: along, across: across, height: size.height,
+        minimumHeight: size.height)
+    // 都一样：排满屏还放不下就接着缩，直到全列下或到 fixedFloor（自动停在 90 会比「小」列得还少，评审 5）
+    var height = plan.thumbs.first?.height ?? size.height
+    while plan.thumbs.count < windows.count, height > fixedFloor {
+      height = max(height - 4, fixedFloor)
+      plan = DockPreviewLayout.plan(
+        windows, edge: .bottom, along: along, across: across, height: height, minimumHeight: height)
+    }
+    return plan
+  }
+
+  static let fixedFloor: CGFloat = 60
+
+  /// 数字键（上面一排和小键盘）→ 第几张
+  static let digits: [Int: Int] = [
+    kVK_ANSI_1: 1, kVK_ANSI_2: 2, kVK_ANSI_3: 3, kVK_ANSI_4: 4, kVK_ANSI_5: 5, kVK_ANSI_6: 6,
+    kVK_ANSI_7: 7, kVK_ANSI_8: 8, kVK_ANSI_9: 9, kVK_ANSI_Keypad1: 1, kVK_ANSI_Keypad2: 2,
+    kVK_ANSI_Keypad3: 3, kVK_ANSI_Keypad4: 4, kVK_ANSI_Keypad5: 5, kVK_ANSI_Keypad6: 6,
+    kVK_ANSI_Keypad7: 7, kVK_ANSI_Keypad8: 8, kVK_ANSI_Keypad9: 9,
+  ]
+
+  /// 一开始选中哪张（entries 按最近用过排）：排第一的是前台 App 露着的那扇（就是现在用着的）时选第二张（上一扇），否则第一张。
+  /// 第二张是「没有窗口的 App」那一格时也选第一张：按一下马上松开不该去替它开一扇新窗口
   static func initialSelection(
     _ entries: [WindowSwitcherModel.Entry], front: pid_t?
   ) -> Int {
     guard entries.count > 1, let first = entries.first, first.pid == front,
-      first.window.state == .shown
+      first.window.state == .shown, entries[1].window.state != .windowless
     else { return 0 }
     return 1
   }

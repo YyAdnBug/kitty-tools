@@ -25,6 +25,8 @@ struct DockWindow: Identifiable, Equatable {
     case hidden
     /// 在别的桌面上（包括全屏 App 自己占的那个）
     case elsewhere
+    /// 不是窗口：窗口切换器列的「没有窗口的 App」那一格（选中就打开那个 App，编号是 WindowSwitcher.placeholderID 编的）
+    case windowless
   }
 
   let id: CGWindowID
@@ -32,6 +34,8 @@ struct DockWindow: Identifiable, Equatable {
   let state: State
   /// 窗口大小（点），缩略图按它的比例
   let size: CGSize
+  /// 窗口在哪（窗口服务器的坐标：原点主屏左上、y 向下）；最小化的是收起前的位置。窗口切换器按它认「在别的屏幕上」，不知道是 .zero
+  var frame: CGRect = .zero
 }
 
 @MainActor final class DockWindows {
@@ -77,6 +81,8 @@ struct DockWindow: Identifiable, Equatable {
     var groups: [(app: NSRunningApplication, windows: [DockWindow])] = []
     var zOrder: [CGWindowID: Int] = [:]
     var slow: [pid_t] = []
+    /// 屏上露着普通窗口的 App（「没有窗口的 App」那一格不给它们：辅助功能读失败读出来的空表不算没有窗口）
+    var onScreen: Set<pid_t> = []
   }
 
   /// 窗口切换器（2026-12-14）：一次列好几个 App，全表只读一次。zOrder：在屏上的普通窗口的前后（另读一次在屏列表——它才是从前
@@ -89,6 +95,9 @@ struct DockWindow: Identifiable, Equatable {
     var listing = Listing()
     for (index, window) in Self.screenWindows().enumerated() where window.layer == 0 {
       listing.zOrder[window.id] = index
+      if window.alpha > 0, Self.isBigEnough(window.frame.size) {
+        listing.onScreen.insert(window.pid)
+      }
     }
     let byPID = Dictionary(grouping: server, by: \.pid)
     for app in apps {
@@ -155,6 +164,15 @@ struct DockWindow: Identifiable, Equatable {
       element, kAXMinimizedAttribute as CFString, kCFBooleanTrue) == .success
   }
 
+  /// 进出全屏（窗口切换器的 F，2026-12-15）：设辅助功能的 AXFullScreen 为它现在的反面；拿不到辅助功能对象（别的桌面上的）、
+  /// 设不了时 false
+  @discardableResult func toggleFullScreen(_ window: DockWindow) -> Bool {
+    guard let element = elements[window.id] else { return false }
+    let now = DockWatcher.value(element, "AXFullScreen") as? Bool ?? false
+    return AXUIElementSetAttributeValue(
+      element, "AXFullScreen" as CFString, (!now) as CFBoolean) == .success
+  }
+
   /// 按那扇窗口的关闭钮；按不了时 false
   @discardableResult func close(_ window: DockWindow) -> Bool {
     guard let element = elements[window.id],
@@ -200,6 +218,13 @@ struct DockWindow: Identifiable, Equatable {
     windows.first {
       $0.pid != pid && $0.id != 0 && $0.layer == 0 && $0.alpha > 0 && isBigEnough($0.frame.size)
     }
+  }
+
+  /// 这个 App 在屏上最前面那扇普通窗口在哪（窗口服务器的坐标）；没有就 nil（窗口切换器「出在前台窗口所在的屏」）
+  static func frontFrame(pid: pid_t) -> CGRect? {
+    screenWindows().first {
+      $0.pid == pid && $0.layer == 0 && $0.alpha > 0 && isBigEnough($0.frame.size)
+    }?.frame
   }
 
   /// 窗口服务器的在屏列表（从最前到最后）
@@ -367,7 +392,9 @@ struct DockWindow: Identifiable, Equatable {
       else { continue }
       let state: DockWindow.State =
         entry.minimized ? .minimized : appHidden ? .hidden : .shown
-      result.append(DockWindow(id: id, title: entry.title, state: state, size: entry.frame.size))
+      result.append(
+        DockWindow(
+          id: id, title: entry.title, state: state, size: entry.frame.size, frame: entry.frame))
     }
     let elsewhere = server.filter {
       $0.layer == 0 && $0.alpha > 0 && $0.place == .other && isBigEnough($0.frame.size)
@@ -383,7 +410,9 @@ struct DockWindow: Identifiable, Equatable {
         }
       guard !attached, seen.insert(entry.id).inserted else { continue }
       result.append(
-        DockWindow(id: entry.id, title: entry.title, state: .elsewhere, size: entry.frame.size))
+        DockWindow(
+          id: entry.id, title: entry.title, state: .elsewhere, size: entry.frame.size,
+          frame: entry.frame))
     }
     return result.sorted {
       let left = $0.state == .minimized

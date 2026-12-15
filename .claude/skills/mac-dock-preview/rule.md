@@ -132,6 +132,15 @@ Dock Preview；开源的 DockDoor、AltTab 是 GPL，**只借做法、一行代�
 - **列窗口**：一次把所有普通 App（`.regular`、不是本 App——在主线程读自己的辅助功能会卡到超时）用 `DockWindows.list(_:slowAfter:)` 列：窗口服务器全表只读一次，各 App 的辅助功能照旧在主线程读（本机 7 个 App 冷启动第一遍 160 ms、之后每遍 15–18 ms，`DockPreviewProbeTests/switcherList()`）；读一个 App 超过 `slowRead`（0.25 秒）的 `slowFor`（30 秒）内不列。**顺序**（`WindowSwitcher.ordered`，纯函数）：当前桌面上露着的按窗口服务器的在屏先后（就是最近用过的先后），其余（别的桌面、最小化、隐藏）按 App 最近被激活的先后（功能开着时听 `didActivateApplicationNotification` 记），同一 App 的保持 DockWindows 的顺序。**一开始选哪张**（`initialSelection`）：排第一的是前台 App 露着的那扇时选第二张，否则第一张（本 App 在前台时第一张就是上一扇）。
 - **缩略图**：自己一个 `WindowShots(capacity: 40)`，先摆缓存里的，再从选中那张起**三路同时截**（`captureLanes`，每路一扇扇按顺序，`shoot`，2 秒内截过的不再截），**截到直接换上、不淡入**；**面板出来前最多等 80 毫秒**（`waitForShots`）把第一屏截齐——等的这一下也算开着（`pending`：再按快捷键照样挑、松开修饰键照样切）。2026-12-15 用户报：原来先出面板、截到一张淡入一张，从左往右像一道白光扫过去，闲两分钟缓存清掉后每次打开都这样。空闲回收时清缓存、收着的面板整块放掉；关掉功能 `stop()`。
 - **W / M**：`DockWindows.close` / `minimize`（别的桌面上的拿不到辅助功能对象，响一声不动）；关掉的从面板上拿掉、对着原来的中心重排缩小，最小化的卡片换角标。
+- **加强第 1 批**（2026-12-15，拍板页 https://claude.ai/artifact/CH6mvPSgZDrQa9mTbeXpFz）：设置都在 `SwitcherOptions`（`DockPreview/SwitcherOptions.swift`，**每次打开读一次**、之后传值；认不出的值按默认），
+  页面是 设置 › 程序坞预览 › 切换窗口 ›「外观与窗口」子页（`WindowSwitcherPage`，SubpageForm；程序坞预览页因此把页头画在自己的 NavigationStack 里）。
+  - 大小：`WindowSwitcher.plan`——自动从 200 起、一排放不下缩到 90 再换行；小 / 中 / 大（100 / 140 / 200）就用那个高、放不下换行；**几档都一样**排满屏还放不下就每次缩 4 点、不低于 `fixedFloor` 60（自动停在 90 会比「小」列得还少）。
+  - 显示在：鼠标所在 / 前台窗口所在（`DockWindows.frontFrame`，前台 App 屏上没窗口退回鼠标）/ 主屏（`NSScreen.screens.first`）。面板自己按鼠标摆，`reveal` 里 `move(to:animated: false)` 挪到选的屏——**用 move，不要直接 setFrame**：面板的自愈只认 move 定的位置（`anchoredTop` 清掉）。
+  - 松开后：保持开着 = `holding` 置空（同手势打开的），↩ / 点一张才切。
+  - 列哪些：`WindowSwitcher.keeps`（纯函数）——别的桌面、最小化和隐藏的看开关；别的屏幕 = 窗口中心（`DockWindow.frame`，窗口服务器坐标，最小化的是收起前的位置）落在另一块屏上，不知道在哪的、不在任何屏上的照列。不列的 App 按 bundle id 在列之前就去掉。
+  - 没有窗口的 App（默认不列）：只在 ⌥Tab（所有 App）时、辅助功能读出来是零扇、又不是读超时的、屏上也没露着普通窗口的（`Listing.onScreen`：读失败也是空表）才占一格；一开始选中跳过它（按一下马上松开不替它开窗口），`DockWindow.State.windowless`、编号 `placeholderID`（从最大往下按进程号编）；不截图、不能关 / 最小化 / 全屏；切 = `NSWorkspace.openApplication`（同点程序坞图标，多数 App 开新窗口）。
+  - 排序：`ordered` 先按最近用过，再分档（最小化和隐藏的「排在最后」时挪后，没有窗口的 App 总在最后），按 App 分组（`grouped`）时 App 按它头一张的位置排、「排在最后」只在组里往后挪。一开始选中的「上一扇」**按最近用过那一份认**，再找它分组后在哪（分组后的第二张常是前台 App 自己的另一扇）。
+  - 面板里的键：Q 退出 App（`terminate`，访达响一声，它的几张拿掉）、H 隐藏 / 显示 App（卡片换角标；「不列」时隐藏的拿掉；之后 `makeKey` 拿回键盘）、F 只对露着的那几扇：先切过去再设 `AXFullScreen`（`DockWindows.toggleFullScreen`；最小化、隐藏的还原有动画，同一刻设全屏多半只还原了，别的桌面上的拿不到辅助功能对象，都响一声）、1–9 按**键位**（`digits`，上排和小键盘）直接切。和 W、M 一样只在没多按 ⌘⌃ 时认——**「多按」按快捷键自己带的算（`holding(opener)`），不按 `holding`**：「保持开着」时 `holding` 是空的，⌘Tab 打开后还按着 ⌘ 照样认 W、Q。
 - 开着时程序坞预览不弹（`isSuppressed`）。设置 › 程序坞预览：「停在图标上时弹出」（`Prefs.dockPreviewHover`，默认开；关了 `dockChanged` 不弹，⌥Tab 照常）、「切换窗口」一组两个快捷键 +「换掉系统的 ⌘Tab」（下一条）。
 - **换掉系统的 ⌘Tab**（第 3 批，拍板 B3，`Prefs.dockPreviewReplaceCmdTab` 默认关，`AppDelegate.applyCommandTab`）：功能开着、开关打开、接口在、
   有辅助功能时，`WindowServer.setSystemCommandTab(enabled: false)` 关掉系统的 ⌘Tab / ⇧⌘Tab（符号热键 1、2；系统切换器在窗口服务器里先收走

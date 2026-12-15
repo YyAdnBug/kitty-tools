@@ -1,4 +1,5 @@
-// 窗口切换器（2026-12-14）的纯函数：排序、一开始选哪张、要按着的修饰键、↑↓ 换排、一次列几个 App 的快捷键归属
+// 窗口切换器（2026-12-14）的纯函数：排序、一开始选哪张、要按着的修饰键、↑↓ 换排、一次列几个 App 的快捷键归属；
+// 2026-12-15 加强第 1 批：排序的几档和按 App 分组、列哪些（筛选）、大小档位、读设置、数字键
 import AppKit
 import Carbon.HIToolbox
 import Testing
@@ -25,6 +26,145 @@ struct WindowSwitcherTests {
     ]
     let ordered = WindowSwitcher.ordered(entries, zOrder: [3: 5, 2: 9], recent: [30, 10, 20])
     #expect(ordered.map(\.id) == [3, 2, 4, 7, 1, 5, 6])
+  }
+
+  /// 最小化和隐藏的排在最后（tuckedLast）、按 App 分组（byApp）；没有窗口的 App 不管怎么排都在最后
+  @Test func orderedTiersAndGroups() {
+    let entries = [
+      entry(99, pid: 50, state: .windowless),
+      entry(1, pid: 10, state: .minimized), entry(2, pid: 20), entry(3, pid: 10),
+      entry(4, pid: 30, state: .elsewhere), entry(5, pid: 20, state: .hidden),
+      entry(6, pid: 40, state: .elsewhere), entry(7, pid: 30, state: .elsewhere),
+    ]
+    let z: [CGWindowID: Int] = [3: 5, 2: 9]
+    let recent: [pid_t] = [30, 10, 20, 50]
+    #expect(
+      WindowSwitcher.ordered(entries, zOrder: z, recent: recent).map(\.id)
+        == [3, 2, 4, 7, 1, 5, 6, 99])
+    #expect(
+      WindowSwitcher.ordered(entries, zOrder: z, recent: recent, tuckedLast: true).map(\.id)
+        == [3, 2, 4, 7, 6, 1, 5, 99])
+    #expect(
+      WindowSwitcher.ordered(entries, zOrder: z, recent: recent, byApp: true).map(\.id)
+        == [3, 1, 2, 5, 4, 7, 6, 99])
+    #expect(
+      WindowSwitcher.ordered(entries, zOrder: z, recent: recent, tuckedLast: true, byApp: true)
+        .map(\.id) == [3, 1, 2, 5, 4, 7, 6, 99])
+  }
+
+  /// 列哪些：别的桌面、最小化和隐藏的看开关；别的屏幕 = 中心落在另一块屏上，不知道在哪、不在任何屏上的照列
+  @Test func keepsFollowsTheFilters() {
+    let left = CGRect(x: 0, y: 0, width: 1000, height: 800)
+    let right = CGRect(x: 1000, y: 0, width: 1000, height: 800)
+    func window(_ state: DockWindow.State, _ frame: CGRect = .zero) -> DockWindow {
+      DockWindow(id: 1, title: "", state: state, size: frame.size, frame: frame)
+    }
+    func keeps(_ window: DockWindow, _ options: SwitcherOptions) -> Bool {
+      WindowSwitcher.keeps(window, options: options, screen: left, screens: [left, right])
+    }
+    var options = SwitcherOptions()
+    #expect(keeps(window(.elsewhere), options))
+    #expect(keeps(window(.minimized), options))
+    options.otherSpaces = false
+    #expect(!keeps(window(.elsewhere), options))
+    #expect(keeps(window(.shown), options))
+    options.tucked = .hide
+    #expect(!keeps(window(.minimized), options) && !keeps(window(.hidden), options))
+    options = SwitcherOptions()
+    let onRight = CGRect(x: 1200, y: 100, width: 600, height: 400)
+    let straddling = CGRect(x: 700, y: 100, width: 600, height: 400)  // 中心 1000 在右边那块
+    let offscreen = CGRect(x: 3000, y: 100, width: 600, height: 400)
+    #expect(keeps(window(.shown, onRight), options))
+    options.otherScreens = false
+    #expect(!keeps(window(.shown, onRight), options))
+    #expect(!keeps(window(.minimized, straddling), options))
+    #expect(keeps(window(.shown, CGRect(x: 100, y: 100, width: 300, height: 300)), options))
+    #expect(keeps(window(.shown), options))
+    #expect(keeps(window(.shown, offscreen), options))
+  }
+
+  /// AppKit 的框换成窗口服务器的：主屏 900 高，左下角 (0, 0) 的 100 × 100 在窗口服务器里顶边是 800
+  @Test func serverRectFlipsY() {
+    #expect(
+      WindowSwitcher.serverRect(NSRect(x: 10, y: 0, width: 100, height: 100), primaryHeight: 900)
+        == CGRect(x: 10, y: 800, width: 100, height: 100))
+  }
+
+  /// 大小：自动从大那一档（200）起、放不下就缩；小中大就用那个高，放不下换行，排满屏还放不下才缩（不低于 fixedFloor）；
+  /// 没有屏幕录制授权时是定死的图标位
+  @Test func planFollowsTheSize() {
+    let three = Array(repeating: CGSize(width: 1200, height: 800), count: 3)
+    func height(_ windows: [CGSize], _ size: SwitcherOptions.Size, along: CGFloat = 1300)
+      -> CGFloat?
+    {
+      WindowSwitcher.plan(windows, size: size, along: along, across: 700, compact: false)
+        .thumbs.first?.height
+    }
+    #expect(height(three, .auto) == 200)
+    #expect(height(three, .small) == 100)
+    #expect(height(three, .medium) == 140)
+    #expect(height(three, .large) == 200)
+    // 一排放不下：自动缩，定的换行不缩
+    let eight = Array(repeating: CGSize(width: 1200, height: 800), count: 8)
+    #expect(height(eight, .auto)! < 200)
+    #expect(height(eight, .large) == 200)
+    #expect(
+      WindowSwitcher.plan(eight, size: .large, along: 1300, across: 700, compact: false).lines.count
+        > 1)
+    // 多到排满屏：定的那一档也缩，直到全列下或到下限
+    let many = Array(repeating: CGSize(width: 1200, height: 800), count: 40)
+    let crowded = WindowSwitcher.plan(many, size: .large, along: 1300, across: 700, compact: false)
+    #expect(crowded.thumbs.count == 40 || crowded.thumbs.first?.height == WindowSwitcher.fixedFloor)
+    #expect(crowded.thumbs.first!.height < 200)
+    // 自动也一样接着缩：不比「小」列得少（评审 5）
+    let auto = WindowSwitcher.plan(many, size: .auto, along: 1300, across: 700, compact: false)
+    let small = WindowSwitcher.plan(many, size: .small, along: 1300, across: 700, compact: false)
+    #expect(auto.thumbs.count >= small.thumbs.count)
+    let compact = WindowSwitcher.plan(three, size: .large, along: 1300, across: 700, compact: true)
+    #expect(compact.thumbs.first == DockPreviewLayout.compactThumb)
+  }
+
+  /// 读设置：没存过、认不出的值按默认（导入的文件、手改的偏好）
+  @Test func optionsFallBackToDefaults() throws {
+    let suite = "kitty-test-switcher-options"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    #expect(SwitcherOptions(defaults) == SwitcherOptions())
+    defaults.set("huge", forKey: Prefs.dockPreviewSwitcherSize)
+    defaults.set(3, forKey: Prefs.dockPreviewSwitcherRelease)
+    defaults.set("yes", forKey: Prefs.dockPreviewSwitcherSpaces)
+    #expect(SwitcherOptions(defaults) == SwitcherOptions())
+    defaults.set("large", forKey: Prefs.dockPreviewSwitcherSize)
+    defaults.set("stay", forKey: Prefs.dockPreviewSwitcherRelease)
+    defaults.set("app", forKey: Prefs.dockPreviewSwitcherOrder)
+    defaults.set(false, forKey: Prefs.dockPreviewSwitcherScreens)
+    defaults.set(["com.example.vm"], forKey: Prefs.dockPreviewSwitcherExcluded)
+    let options = SwitcherOptions(defaults)
+    #expect(options.size == .large && options.release == .stay && options.order == .app)
+    #expect(!options.otherScreens && options.excluded == ["com.example.vm"])
+  }
+
+  /// 第二张是「没有窗口的 App」那一格：按一下马上松开不该去打开它，选第一张；按 App 分组只改排法，「上一扇」照最近用过认
+  @Test func initialSelectionSkipsWindowlessAndFollowsGrouping() {
+    let windowless = [entry(1, pid: 10), entry(99, pid: 50, state: .windowless)]
+    #expect(WindowSwitcher.initialSelection(windowless, front: 10) == 0)
+    // 最近用过：A-1、B-1、A-2 → 上一扇是 B-1；分组后 [A-1, A-2, B-1]，B-1 在下标 2
+    let recency = [entry(1, pid: 10), entry(2, pid: 20), entry(3, pid: 10)]
+    let previous = recency[WindowSwitcher.initialSelection(recency, front: 10)]
+    #expect(previous.id == 2)
+    #expect(WindowSwitcher.grouped(recency).map(\.id) == [1, 3, 2])
+    #expect(WindowSwitcher.grouped(recency).firstIndex { $0.id == previous.id } == 2)
+  }
+
+  /// 数字键：上面一排和小键盘的 1–9；0 不算
+  @Test func digitKeys() {
+    #expect(WindowSwitcher.digits[kVK_ANSI_1] == 1 && WindowSwitcher.digits[kVK_ANSI_9] == 9)
+    #expect(WindowSwitcher.digits[kVK_ANSI_5] == 5 && WindowSwitcher.digits[kVK_ANSI_6] == 6)
+    #expect(WindowSwitcher.digits[kVK_ANSI_Keypad7] == 7)
+    #expect(WindowSwitcher.digits[kVK_ANSI_0] == nil)
+    #expect(Set(WindowSwitcher.digits.values) == Set(1...9))
+    // 没有窗口的 App 那一格的编号不会和真的窗口撞
+    #expect(WindowSwitcher.placeholderID(1234) > 0x7FFF_0000)
   }
 
   /// 排第一的是前台 App 露着的那扇（现在用着的）→ 选第二张；前台是别的（本 App、桌面）或者第一张不在屏上 → 第一张

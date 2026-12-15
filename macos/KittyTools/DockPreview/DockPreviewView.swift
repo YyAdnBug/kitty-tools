@@ -278,6 +278,7 @@ struct PreviewCard: View {
     case .minimized: String(localized: "已最小化")
     case .hidden: String(localized: "已隐藏")
     case .elsewhere: String(localized: "在别的桌面")
+    case .windowless: String(localized: "没有窗口")
     }
   }
 
