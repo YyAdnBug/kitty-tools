@@ -709,7 +709,7 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
   ⌘Tab / ⇧⌘Tab、HotKeyCenter 多挂一个 ⌘Tab；退出、关掉功能时还回去，闪退后下次启动按 `Prefs.dockPreviewCmdTabTaken` 认出来还）。
   规矩在 mac-dock-preview §5⅞，手测 HANDTEST「窗口切换器」。
   **加强**（2026-12-15 用户「像 AltTab 那样可以有多种形式、可以调整大小，再丰富一下」，拍板页
-  https://claude.ai/artifact/CH6mvPSgZDrQa9mTbeXpFz 全部按推荐，放 0.12.0；打开时一道白光是缩略图逐张淡入，修法进了 0.11.1）：
+  https://claude.ai/artifact/CH6mvPSgZDrQa9mTbeXpFz 全部按推荐，原定放 0.12.0，用户 2026-12-16「没放进来的都放进来」改为随 0.11.1；打开时一道白光是缩略图逐张淡入，修法进了 0.11.1）：
   第 1 批 = 设置 › 程序坞预览 › 切换窗口 ›「外观与窗口」子页（`Settings/WindowSwitcherPage.swift`，偏好在 `DockPreview/SwitcherOptions.swift`）：
   大小（自动 / 小 / 中 / 大）、显示在（鼠标所在 / 前台窗口所在 / 主屏幕）、松开修饰键后（切过去 / 保持开着）、排序（最近用过 / 按 App 分组）、
   列哪些（别的桌面、别的屏幕、最小化和隐藏的：列出来 / 排在最后（默认）/ 不列、没有窗口的 App）、不列的 App 名单；面板里加 Q 退出 App、
