@@ -384,8 +384,40 @@ private struct CommandColumns: Layout {
   }
 }
 
-// 别名的文本框保留原生控件，按命令行直接更新，减少追加每批时表单和焦点的重复排版（开关跟强调色，仍用 SwiftUI 的）。
+// 保留系统开关和文本框，按命令行直接更新原生控件，减少追加每批时表单和焦点的重复排版。
 // 行 ID 不变时保留控件，筛选、刷新或从其他地方改偏好后始终使用最新的绑定。
+private struct CommandSwitch: NSViewRepresentable {
+  let title: String
+  @Binding var isOn: Bool
+  @Environment(\.isEnabled) private var isEnabled
+
+  func makeCoordinator() -> Coordinator { Coordinator($isOn) }
+
+  func makeNSView(context: Context) -> NSSwitch {
+    let control = NSSwitch()
+    control.target = context.coordinator
+    control.action = #selector(Coordinator.changed(_:))
+    return control
+  }
+
+  func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSwitch, context: Context) -> CGSize? {
+    nsView.intrinsicContentSize
+  }
+
+  func updateNSView(_ control: NSSwitch, context: Context) {
+    context.coordinator.isOn = $isOn
+    control.setAccessibilityLabel(String(localized: "启用「\(title)」"))
+    if control.isEnabled != isEnabled { control.isEnabled = isEnabled }
+    if (control.state == .on) != isOn { control.state = isOn ? .on : .off }
+  }
+
+  final class Coordinator: NSObject {
+    var isOn: Binding<Bool>
+    init(_ isOn: Binding<Bool>) { self.isOn = isOn }
+    @objc func changed(_ sender: NSSwitch) { isOn.wrappedValue = sender.state == .on }
+  }
+}
+
 private struct CommandAliasField: NSViewRepresentable {
   @Binding var text: String
   @Environment(\.isEnabled) private var isEnabled
@@ -519,9 +551,8 @@ private struct CommandRow: View {
           target: .command(id: row.id, title: row.title), center: center, message: $message,
           width: LauncherCommandsSection.hotKeyWidth)
       }
-      // 用 SwiftUI 开关、不用 NSSwitch：AppKit 的开关跟不了强调色（Shell/Accent.swift 文件头）
-      Toggle("启用「\(row.title)」", isOn: $isOn)
-        .toggleStyle(.accentSwitch)
+      // NSSwitch 跟不了强调色（Shell/Accent.swift 文件头的 ponytail）；用它是为了直达末行时走 target/action、不把上一批行的绑定写回偏好
+      CommandSwitch(title: row.title, isOn: $isOn)
         .controlSize(.mini)
     }
     .opacity(isOn ? 1 : 0.55)

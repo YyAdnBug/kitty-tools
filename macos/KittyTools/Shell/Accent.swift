@@ -9,7 +9,7 @@
 // 开关样式换成「系统默认 + tint」（分组表单里没写样式的开关画成开关，表单外照旧是复选框，菜单里照旧是勾），显式写的开关
 // 一律 `.toggleStyle(.accentSwitch)`（显式的样式盖过根上的）、分段一律 `.accentSegmented()`；
 // AccentUsageTests 扫源码不许写回系统的那两种。
-// ponytail: 菜单高亮、键盘焦点环、NSAlert（连同里面的复选框）、AppKit 的 NSSwitch 是系统自己画的，没有公开 API 能改，
+// ponytail: 菜单高亮、键盘焦点环、NSAlert（连同里面的复选框）、AppKit 的 NSSwitch（启动器「命令和别名」表的开关就是它）是系统自己画的，没有公开 API 能改，
 // 选了 8 色时它们仍是系统强调色（设置窗侧栏选中改成了自绘，SettingsWindow.swift 文件头）；AppKit 的默认按钮、分段控件、
 // 滑块各自设 bezelColor / selectedSegmentBezelColor / trackFillColor。
 // 界面一律从 Style.brand / brandInk / onBrand / Shot.accent 取，它们读这里（@Observable：换色后读过它的视图自动重画）；
