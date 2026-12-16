@@ -16,6 +16,8 @@ final class TranslationCard: HUDBar {
   let translation: String
   var onCopy: () -> Void = {}
   var onClose: () -> Void = {}
+  /// 「在浮窗里看」：这一次改走翻译浮窗（能对比几个服务、收藏、朗读；2026-12-16 拍板 1）
+  var onPanel: () -> Void = {}
   /// 「看原文」开关：nil = 图上一段都没画（没有可换的）
   var onToggle: (() -> Void)?
   /// 卡片里的字拿着焦点时按下的键（方向键除外）：交还给截图页（Esc 收卡片、↩ 拷贝截图、工具键照常）
@@ -102,7 +104,10 @@ final class TranslationCard: HUDBar {
     let copy = barButton(
       NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil) ?? NSImage(),
       tip: String(localized: "拷贝译文"), action: #selector(copyTapped), size: button)
-    var controls = [close, copy]
+    let panel = barButton(
+      NSImage(systemSymbolName: "macwindow", accessibilityDescription: nil) ?? NSImage(),
+      tip: String(localized: "在浮窗里看"), action: #selector(panelTapped), size: button)
+    var controls = [close, copy, panel]
     if toggles {
       let original = barButton(
         NSImage(systemSymbolName: "eye", accessibilityDescription: nil) ?? NSImage(),
@@ -111,7 +116,7 @@ final class TranslationCard: HUDBar {
       toggle = original
       controls.append(original)
     }
-    // 右上角从右往左：关闭、拷贝、看原文，间隔 2
+    // 右上角从右往左：关闭、拷贝、在浮窗里看、看原文，间隔 2
     let buttonY = top - Self.headerHeight / 2 - button.height / 2
     for (index, control) in controls.enumerated() {
       let x = area.width - edge - CGFloat(index + 1) * button.width - CGFloat(index) * 2
@@ -173,6 +178,7 @@ final class TranslationCard: HUDBar {
 
   @objc private func copyTapped() { onCopy() }
   @objc private func closeTapped() { onClose() }
+  @objc private func panelTapped() { onPanel() }
   @objc private func toggleTapped() { onToggle?() }
 
   /// 原文那行：换行、连续空白并成一个空格（一行显示）

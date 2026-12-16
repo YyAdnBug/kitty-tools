@@ -107,12 +107,14 @@ nonisolated enum ScreenshotOverlay {
   }
 
   /// 截图页就地翻译交回的结果：贴了译文的选区图（一段都没画时 nil）、放不下的段、全部段的译文（段间空一行，
-  /// 卡片的「拷贝译文」拷它）、失败时的原因
+  /// 卡片的「拷贝译文」拷它）、失败时的原因；prefersPanel：只认出一个词 / 词组，这一次改走翻译浮窗（看词典释义，
+  /// 2026-12-16 拍板 1）
   struct Outcome: Sendable {
     var image: CGImage?
     var leftovers: [Leftover] = []
     var translation = ""
     var message: String?
+    var prefersPanel = false
   }
 
   struct RGB: Equatable, Hashable, Sendable {

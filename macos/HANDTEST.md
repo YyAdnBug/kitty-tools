@@ -3707,3 +3707,10 @@ D2「拨系统设置开关」的收法、名单跨 Mac 同步、网址调用这�
 - [ ] 11. 英文界面走一遍 2、5、9 → 菜单、提示、悬停都是英文（Copy All Text / Select Text in Image / Translate: On the Image）
 - [ ] 12. macOS 15 真机走 2–4；系统设置 › 通用 › 语言与地区关掉「实况文本」后走 2 → 记下是能选，还是直接退回整段拷贝
 - [ ] 13. 设置左上角搜「提取文字」「图上选字」→ 落到 设置 › 截图「识字」；搜「截图工具栏」→ 有 设置 › 翻译「截图翻译」
+
+## 设置与剪贴板五项（下一版，2026-12-16，`settings-ux-wip`；拍板页 https://claude.ai/artifact/AHgX1i8xDi6NKrj912UeWk「全部按推荐」，PLAN §10「设置与剪贴板五项」）
+- [ ] 1.（拍板 1）只在 Dev 版：`defaults delete com.yy.kitty-tools.native.dev lastSeenVersion; defaults delete com.yy.kitty-tools.native.dev onboardingScreen; defaults delete com.yy.kitty-tools.native.dev translateScreenshotOverlay` 后打开 → 设置 › 翻译「截图翻译」是「盖回原图」；⌥S 框一段英文 → 留在截图页、译文盖回选区。升级上来的（不删 lastSeenVersion、删掉 translateScreenshotOverlay）→ 仍是「在浮窗里看」
+- [ ] 2.（拍板 1）盖回原图时框一小块长段落（放不下）→ 卡片右上角从右往左：关闭、拷贝、在浮窗里看（窗口图标）、看原文；点「在浮窗里看」→ 遮罩收起、浮窗里是原文的译文（不是译文再翻一遍），设置里仍是「盖回原图」
+- [ ] 3.（拍板 1）盖回原图时框一个英文单词（serendipity）、一个中文词（翻译）→ 不盖回，直接出翻译浮窗、带词典释义；框「ice cream」→ 浮窗；框一个两词的按钮（Sign in）→ 照旧盖回；设置 › 翻译 › 查词与朗读 两个查词都关掉后框单词 → 照旧盖回
+- [ ] 4.（拍板 1）框一段竖排中文 / 日文（小说网页截图）→ 记下盖回的样子；一字一行没法看的话报回来
+

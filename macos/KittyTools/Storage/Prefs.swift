@@ -843,7 +843,8 @@ enum Prefs {
   /// - 书签开 Chrome + 系统默认浏览器那一家（defaultBrowser：Browsers.all 里的 id；认不出、就是 Chrome 的不写）。Chrome 留着：
   ///   Arc 的 Bookmarks 常常是空的（Browsers.all 的 ponytail），只开它会什么都搜不到；这台先开同步、老 Mac 后加入时也不会把
   ///   老 Mac 的 Chrome 书签关掉。Safari 要完全磁盘访问权限，没给时启动器里提示一次（LauncherModel.safariAccessItem）。
-  ///   只在新装时问一次默认浏览器
+  ///   只在新装时问一次默认浏览器；
+  /// - 截图翻译盖回原图（2026-12-16 拍板 1：#74 要的就是这个；注册的 false 不动，升级上来没拨过的照旧在浮窗里看）
   static func seedNewInstall(
     _ defaults: UserDefaults = .standard, domainName: String? = Bundle.main.bundleIdentifier,
     defaultBrowser: () -> String? = { Browsers.defaultBrowser()?.id }
@@ -851,6 +852,9 @@ enum Prefs {
     let stored = domainName.flatMap(defaults.persistentDomain(forName:)) ?? [:]
     guard stored[lastSeenVersion] == nil, stored[onboardingScreen] == nil else { return }
     if stored[clipboardRetentionDays] == nil { defaults.set(30, forKey: clipboardRetentionDays) }
+    if stored[translateScreenshotOverlay] == nil {
+      defaults.set(true, forKey: translateScreenshotOverlay)
+    }
     if stored[launcherBrowserBookmarks] == nil, let id = defaultBrowser(), id != defaultBookmarkIDs
     {
       defaults.set(

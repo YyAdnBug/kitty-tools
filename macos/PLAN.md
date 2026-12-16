@@ -4304,6 +4304,14 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
   ⌘A、字上右键和 ⌃ 点出选字的 HUD 菜单、识字钮上右键照旧是改快捷键、选过字后 Esc 先清选中再退出选字）；截图自检
   `ScreenshotSnapshotTests/renderPickText()`（shot-pick- 开头）。真机项在 HANDTEST「截图里的图上选字和翻译方式」。
 
+### 设置与剪贴板五项（2026-12-16，下一版）
+
+- 起因：用户一次提了五件事：截图翻译默认盖回原图、剪贴板收藏做成按钮、截图设置太多、翻译服务列表占地方、列表的「+ −」挪到标题右边。
+  拍板页 https://claude.ai/artifact/AHgX1i8xDi6NKrj912UeWk（现状截图、示意、选项），用户「全部按推荐」。分支 `settings-ux-wip`，一项一批。
+- **1 截图翻译默认盖回原图**：只对新装（`Prefs.seedNewInstall` 写 `translateScreenshotOverlay = true`，同剪贴板留 30 天的先例）；注册的默认值不动——
+  改它会让没拨过的老用户、旧导出文件、还在旧版的另一台 Mac 悄悄变（mac-native §1「默认值全 App 一套」）。退回浮窗两条：译文卡片上一次性的
+  「在浮窗里看」，和认出来只有一个词 / 词组时自动走浮窗（看词典释义；`AppDelegate.looksUp`）。没做：竖排文字（系统识字只按横排认）没实测。
+
 ## 11½. Whisker 设计语言改造（2026-09-25 起）
 
 已归档到 `docs/archive/PLAN-12.md` §11½（A–E 各阶段的内容、状态和 2026-09-26 的交接）。现状：A 基础与招牌时刻、B 界面重做、C 品牌、E 截图重设计都已完成（待手测）；D 深度只剩「macOS 26 玻璃 + `.icon`」——玻璃分支第 11 批已写好，等 26 测试机按 `HANDTEST.md`「macOS 26 手测」实测；`.icon` 2026-11-24 已进包（§10「美化与提速」第 6 批）。规范正文在 `.claude/skills/mac-whisker/rule.md`（核心）和各 `mac-whisker/<界面>.md`。
