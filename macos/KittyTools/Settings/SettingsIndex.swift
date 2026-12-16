@@ -2103,18 +2103,20 @@ private struct SettingsHighlight: ViewModifier {
 }
 
 private struct SettingsScrollTarget: ViewModifier {
+  @Environment(SettingsPageSession.self) private var session: SettingsPageSession?
   @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
 
   func body(content: Content) -> some View {
     ScrollViewReader { proxy in
       // 按次数认（highlightRound）：两秒内再选同一项，highlighted 没变，照样要再滚一次
-      content.onChange(of: navigation?.highlightRound, initial: true) {
-        guard let item = navigation?.highlighted else { return }
-        // 晚一拍再滚（同全部插件页）：页面刚换过来时表单的行还没排好，当场滚不动
-        Task {
-          try? await Task.sleep(for: .milliseconds(150))
-          proxy.scrollTo(item, anchor: .center)
+      content.task(id: navigation?.highlightRound) {
+        guard session?.active != false, let item = navigation?.highlighted else { return }
+        // 直达时表单一次建全，等行排好再滚。切页或又点了另一项时放弃这一次。
+        do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+        guard !Task.isCancelled, session?.active != false, navigation?.highlighted == item else {
+          return
         }
+        proxy.scrollTo(item, anchor: .center)
       }
     }
   }

@@ -573,7 +573,8 @@ struct PermissionRow: View {
   let detail: LocalizedStringResource
   let symbol: String
   let color: Color
-  let granted: Bool
+  /// nil 表示还在查询，不能先显示成未授权。
+  let granted: Bool?
   /// 未授权时的按钮文字
   var button: LocalizedStringResource = "去授权"
   /// 行尾 ⓘ（设置改版 S5；引导里不用）
@@ -590,7 +591,11 @@ struct PermissionRow: View {
       }
       Spacer(minLength: 8)
       if let info { InfoButton(info, about: title) }
-      PermissionStatus(granted: granted, button: button, grant: grant)
+      if let granted {
+        PermissionStatus(granted: granted, button: button, grant: grant)
+      } else {
+        ProgressView().controlSize(.small).accessibilityLabel(Text(plain: title))
+      }
     }
     // 整行合成一个元素时 ⓘ 点不开：全文挂在整行的提示上，读屏不点也听得到
     .accessibilityHint(info.map { String(localized: $0) } ?? "")

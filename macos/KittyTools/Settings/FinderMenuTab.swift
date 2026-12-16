@@ -45,19 +45,18 @@ struct FinderMenuTab: View {
   @State private var placements: [FinderMenuItem: FinderMenuItem.Placement]?
   /// 「重新启动访达…」的确认框
   @State private var confirmsRelaunch = false
-  /// 初值用上一次读到的（第七轮体检 H2：@State 的初值每次视图重建都要算一遍，现读的话每次跨进程问两次系统）；
-  /// 页面出现、设置窗当 key 时再现读（readSystem，同 LaunchAtLogin.status）
-  @State private var automation = Self.lastAutomation
-  @State private var enabled = Self.lastEnabled
-  private static var lastAutomation = Permissions.automation(finderID)
-  private static var lastEnabled = FIFinderSyncController.isExtensionEnabled
+  // 只拿上次的结果做初值。第一次进页时也不能在 @State 初值里同步问系统。
+  @State private var system = Self.lastSystem
+  private static var lastSystem: FinderSystemStatus?
   @State private var folders = Self.storedFolders
   @State private var folderSelection: String?
   @State private var apps = Self.storedApps
+  /// 开始建页就准备「＋」的两个子菜单，结果只在末组里读，避免和最后一批控件挤在同一轮。
+  @State private var appMenu = FinderAppMenu()
   @State private var selection: String?
   /// 刚拷贝的是哪一条命令 / 位置（按钮换成「已拷贝」）
   @State private var copied: String?
-  /// 打开了、访达却没把扩展跑起来（checkExtension）
+  /// 打开了、访达却没把扩展跑起来（readSystem）
   @State private var stalled = false
   @AppStorage(Prefs.finderCompressSkip) private var compressSkip = ""
   @AppStorage(Prefs.finderTrashAfterExtract) private var trashAfterExtract = false
@@ -81,16 +80,9 @@ struct FinderMenuTab: View {
     VStack(spacing: 0) {
       PageHeader(page: .finderMenu)
       // 从系统设置打开扩展回来，设置窗重新当 key 时刷新那一行（同程序坞预览页的授权）
-      form.onSettingsBecameKey {
-        readSystem()
-        accessChecks += 1
-      }
-      .onAppear(perform: readSystem)
-      // 打开页面、从系统设置回来时看一眼扩展在不在跑
-      .task(id: accessChecks) {
-        guard extensionStalled == nil, extensionEnabled == nil else { return }
-        await checkExtension()
-      }
+      form.onSettingsBecameKey { accessChecks += 1 }
+        .task(id: accessChecks) { await readSystem() }
+        .task(id: accessChecks) { await appMenu.refresh() }
     }
     .navigationTitle(SettingsPage.finderMenu.title)
     .navigationDestination(for: String.self) { route in
@@ -108,14 +100,15 @@ struct FinderMenuTab: View {
           detail: isStalled
             ? "打开了，但访达没有把它跑起来，右键里没有这几项" : "系统要你自己打开一次访达扩展，右键里才会出现这几项",
           symbol: "puzzlepiece.extension.fill", color: Style.Family.finderMenu,
-          granted: (extensionEnabled ?? enabled) && !isStalled,
+          granted: (extensionEnabled ?? system?.enabled).map { $0 && !isStalled },
           button: isStalled ? "去重新打开…" : "去打开…"
         ) { Self.openExtensionSettings() }
         .gated(by: .finderMenu)
         PermissionRow(
           title: "控制访达", detail: "访达工具栏上的「Kitty Tools」按钮在 iCloud 云盘、网盘的文件夹里要它，才知道你选中了什么",
           symbol: "gearshape.2.fill", color: Style.Family.finderMenu,
-          granted: (finderAutomation ?? automation) == .granted, button: automationButton
+          granted: (finderAutomation ?? system?.automation).map { $0 == .granted },
+          button: automationButton
         ) { requestFinderAutomation() }
         .gated(by: .finderMenu)
       } header: {
@@ -127,8 +120,8 @@ struct FinderMenuTab: View {
         .settingsAnchor(.finderMenu)
       } footer: {
         // 橙字是状态（扩展没在跑、控制访达拒绝过、桌面在 iCloud 里、旧系统没有那一项），照旧写在页脚
-        let inICloud = desktopInICloud ?? Self.desktopInICloud
-        let denied = (finderAutomation ?? automation) == .denied
+        let inICloud = desktopInICloud ?? system?.inICloud ?? false
+        let denied = (finderAutomation ?? system?.automation) == .denied
         if isStalled || denied || inICloud || !Self.settingsHaveEntry {
           VStack(alignment: .leading, spacing: 6) {
             if isStalled { stalledHint }
@@ -139,38 +132,32 @@ struct FinderMenuTab: View {
         }
       }
       Section {
+        let installed = installedApps
+        let menu = layout(apps: installed.count)
         FinderMenuPreview(
           target: Binding {
             previewTarget
           } set: {
             chosenTarget = $0
-          }, top: layout.top,
-          group: layout.group, apps: installedApps, icons: icons)
-        // 整个菜单带不带图标（issue #85）：紧跟在预览下面，拨了上面当场变
-        SettingRow(
-          title: "菜单里显示图标",
-          info:
-            "关掉后我们这几项一个图标都不带，子菜单里的文件夹、App 和文件类型也不带。macOS 15 上访达自己的右键项没有图标，关掉后字就排齐了。"
-        ) {
-          Toggle("菜单里显示图标", isOn: $icons)
-            .toggleStyle(.accentSwitch)
-        }
-        .settingsAnchor(.finderIcons)
-        ForEach(Self.rows, id: \.self) { item in
-          ItemToggle(item, target: previewTarget)
-          // 压缩时跳过的名字（2026-11-13 拍板 Z1 Z2）：跟在「压缩为」下面，开关和列表在推进去的那一页
-          if item == .compress {
-            SettingsPushRow(
-              title: "压缩时跳过", symbol: "doc.zipper", color: Style.Family.finderMenu,
-              detail: "\(CompressSkipPage.summary(compressSkip))"
-            ) {
-              navigation?.path = [CompressSkipPage.route]
-            }
-            // 缩进到名字那一列：它是「压缩为」的一项设置（同 启动器「也搜浏览历史」）
-            .padding(.leading, 24)
-            .settingsAnchor(.finderCompressSkip)
+          }, top: menu.top,
+          group: menu.group, apps: installed, icons: icons)
+        // 第一次读到权限时还要换掉进度指示器，先只补开关和前几行。后面两张列表各一批。
+        let items = Self.rows
+        LaterSections {
+          // 整个菜单带不带图标（issue #85）：紧跟在预览下面，拨了上面当场变
+          SettingRow(
+            title: "菜单里显示图标",
+            info:
+              "关掉后我们这几项一个图标都不带，子菜单里的文件夹、App 和文件类型也不带。macOS 15 上访达自己的右键项没有图标，关掉后字就排齐了。"
+          ) {
+            Toggle("菜单里显示图标", isOn: $icons)
+              .toggleStyle(.accentSwitch)
           }
+          .settingsAnchor(.finderIcons)
+          menuItems(items.prefix(4))
         }
+        LaterSections(2) { menuItems(items.dropFirst(4).prefix(7)) }
+        LaterSections(3) { menuItems(items.dropFirst(11)) }
       } header: {
         InfoHeader(
           "右键菜单",
@@ -182,71 +169,77 @@ struct FinderMenuTab: View {
         SectionFootnote("切换隐藏文件、建好新文件后直接改名要「辅助功能」授权；彻底删除不进废纸篓，删了找不回来。")
       }
       .gated(by: .finderMenu)
-      Section {
-        folderList
-      } header: {
-        InfoHeader("「移动到」「复制到」的常用文件夹", info: "子菜单里按这个顺序列（拖动调整），后面接最近用「选择文件夹…」选过的 3 个；这次用不上的会变灰。")
-          .settingsAnchor(.finderFolders)
+      LaterSections(4) {
+        Section {
+          folderList
+        } header: {
+          InfoHeader("「移动到」「复制到」的常用文件夹", info: "子菜单里按这个顺序列（拖动调整），后面接最近用「选择文件夹…」选过的 3 个；这次用不上的会变灰。")
+            .settingsAnchor(.finderFolders)
+            .listEditing {
+              ListEditBar(
+                removeTitle: "移除所选的文件夹", canRemove: folderSelection != nil, remove: removeFolder
+              ) {
+                Button {
+                  chooseFolders()
+                } label: {
+                  Image(systemName: "plus")
+                }
+                .buttonStyle(.borderless)
+                .help("添加文件夹")
+              }
+            }
+        }
+        .gated(by: .finderMenu)
+      }
+      LaterSections(5) {
+        Section {
+          appList
+        } header: {
+          InfoHeader(
+            "在 App 中打开",
+            info:
+              "文件夹原样交给 App；文件交给认得它的 App，不认得的改成打开它所在的文件夹。脚本和可执行文件只交给编辑器，交给终端的是它所在的文件夹，不会运行它。选了几样时编辑器全打开，终端只开第一个。"
+          )
+          .settingsAnchor(.finderOpenWith)
           .listEditing {
             ListEditBar(
-              removeTitle: "移除所选的文件夹", canRemove: folderSelection != nil, remove: removeFolder
+              removeTitle: "移除所选的 App", canRemove: selection != nil, remove: removeSelected
             ) {
-              Button {
-                chooseFolders()
-              } label: {
-                Image(systemName: "plus")
-              }
-              .buttonStyle(.borderless)
-              .help("添加文件夹")
-            }
-          }
-      }
-      .gated(by: .finderMenu)
-      Section {
-        appList
-      } header: {
-        InfoHeader(
-          "在 App 中打开",
-          info:
-            "文件夹原样交给 App；文件交给认得它的 App，不认得的改成打开它所在的文件夹。脚本和可执行文件只交给编辑器，交给终端的是它所在的文件夹，不会运行它。选了几样时编辑器全打开，终端只开第一个。"
-        )
-        .settingsAnchor(.finderOpenWith)
-        .listEditing {
-          ListEditBar(
-            removeTitle: "移除所选的 App", canRemove: selection != nil, remove: removeSelected
-          ) {
-            Menu {
-              if !installedTools.isEmpty {
-                Menu("这台 Mac 上的终端和编辑器") {
-                  ForEach(installedTools, id: \.bundleID) { app in
+              Menu {
+                let tools = appMenu.tools
+                if !tools.isEmpty {
+                  Menu("这台 Mac 上的终端和编辑器") {
+                    ForEach(tools, id: \.bundleID) { app in
+                      Button(app.name) { add(app.bundleID) }.disabled(apps.contains(app.bundleID))
+                    }
+                  }
+                }
+                Menu("正在运行的 App") {
+                  ForEach(appMenu.running, id: \.bundleID) { app in
                     Button(app.name) { add(app.bundleID) }.disabled(apps.contains(app.bundleID))
                   }
                 }
+                Button("选择 App…", action: chooseApps)
+              } label: {
+                Image(systemName: "plus")
               }
-              Menu("正在运行的 App") {
-                ForEach(AppListRow.runningApps, id: \.bundleID) { app in
-                  Button(app.name) { add(app.bundleID) }.disabled(apps.contains(app.bundleID))
-                }
-              }
-              Button("选择 App…", action: chooseApps)
-            } label: {
-              Image(systemName: "plus")
+              .menuStyle(.borderlessButton)
+              .menuIndicator(.hidden)
+              .help("添加 App")
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .help("添加 App")
           }
         }
+        .gated(by: .finderMenu)
+        Section {
+        } footer: {
+          AdvancedButton(page: .finderMenu)
+        }
+        PluginAboutSection(plugin: .finderMenu)
       }
-      .gated(by: .finderMenu)
-      Section {
-      } footer: {
-        AdvancedButton(page: .finderMenu)
-      }
-      PluginAboutSection(plugin: .finderMenu)
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
+    .buildsLaterSections(batches: 5)
     .advancedSheet(.finderMenu, inline: drawsAdvanced) { advanced }
     .confirmationDialog("重新启动访达？", isPresented: $confirmsRelaunch) {
       // 结束访达的进程：同「强制退出」一类，危险色（mac-whisker §3）
@@ -271,6 +264,24 @@ struct FinderMenuTab: View {
   }
 
   // MARK: 右键菜单（12-09 B1）
+
+  private func menuItems(_ items: ArraySlice<FinderMenuItem>) -> some View {
+    ForEach(items, id: \.self) { item in
+      ItemToggle(item, target: previewTarget)
+      // 压缩时跳过的名字（2026-11-13 拍板 Z1 Z2）：跟在「压缩为」下面，开关和列表在推进去的那一页
+      if item == .compress {
+        SettingsPushRow(
+          title: "压缩时跳过", symbol: "doc.zipper", color: Style.Family.finderMenu,
+          detail: "\(CompressSkipPage.summary(compressSkip))"
+        ) {
+          navigation?.path = [CompressSkipPage.route]
+        }
+        // 缩进到名字那一列：它是「压缩为」的一项设置（同 启动器「也搜浏览历史」）
+        .padding(.leading, 24)
+        .settingsAnchor(.finderCompressSkip)
+      }
+    }
+  }
 
   /// 一项一行，顺序同菜单里（扩展的 build）；归别的功能的那几项，那个功能开着才列（扩展也只在开着时出）
   private static var rows: [FinderMenuItem] {
@@ -304,9 +315,9 @@ struct FinderMenuTab: View {
   }
 
   /// 预览里我们那几项怎么摆
-  private var layout: (top: [FinderMenuItem.Entry], group: [FinderMenuItem.Entry]) {
+  private func layout(apps: Int) -> (top: [FinderMenuItem.Entry], group: [FinderMenuItem.Entry]) {
     let placements = placements ?? Self.placements(defaults)
-    return FinderMenuItem.layout(previewTarget, apps: installedApps.count) {
+    return FinderMenuItem.layout(previewTarget, apps: apps) {
       Self.featureOn($0) ? placements[$0] ?? .off : .off
     }
   }
@@ -470,33 +481,43 @@ struct FinderMenuTab: View {
     return finderRunning && !extensionRunning ? .stalled : .on
   }
 
-  /// 现在的样子：扩展进程按它的 bundle id 找（访达开着、扩展打开着时访达一直让它跑着，本机 27.0.1 看过）
-  static var currentExtensionState: ExtensionState {
-    let running = { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }
-    return extensionState(
-      elected: FIFinderSyncController.isExtensionEnabled, finderRunning: running(finderID),
-      extensionRunning: running(extensionID))
-  }
-
   private var isStalled: Bool { extensionStalled ?? stalled }
 
-  /// 现读扩展开没开、能不能控制访达（跨进程），记下给下一次的初值
-  private func readSystem() {
-    Self.lastEnabled = FIFinderSyncController.isExtensionEnabled
-    Self.lastAutomation = Permissions.automation(Self.finderID)
-    enabled = Self.lastEnabled
-    automation = Self.lastAutomation
-  }
-
-  /// 看扩展在不在跑：刚在系统设置里打开时访达要一会儿才把它跑起来，看到没在跑先等 3 秒再看一次才算
-  private func checkExtension() async {
-    guard Self.currentExtensionState == .stalled else {
+  /// 屏外截图提供的值优先；实际查询只做一次。切页、重新激活时旧任务的结果不再写回。
+  private func readSystem() async {
+    guard extensionEnabled == nil || finderAutomation == nil || desktopInICloud == nil else {
+      return
+    }
+    guard
+      let status = await FinderSystemReader.shared.read(
+        enabled: extensionEnabled, automation: finderAutomation, inICloud: desktopInICloud),
+      !Task.isCancelled
+    else { return }
+    Self.lastSystem = status
+    system = status
+    guard extensionStalled == nil, extensionEnabled == nil, status.enabled,
+      Self.extensionMissing
+    else {
       stalled = false
       return
     }
-    try? await Task.sleep(for: .seconds(3))
-    guard !Task.isCancelled else { return }
-    stalled = Self.currentExtensionState == .stalled
+    // 访达刚打开扩展还来不及拉起进程。三秒后重查，期间也可能已经关掉扩展。
+    do { try await Task.sleep(for: .seconds(3)) } catch { return }
+    guard
+      let latest = await FinderSystemReader.shared.read(
+        enabled: nil, automation: status.automation, inICloud: status.inICloud),
+      !Task.isCancelled
+    else { return }
+    Self.lastSystem = latest
+    system = latest
+    stalled = latest.enabled && Self.extensionMissing
+  }
+
+  private static var extensionMissing: Bool {
+    let running = { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }
+    return extensionState(
+      elected: true, finderRunning: running(finderID),
+      extensionRunning: running(extensionID)) == .stalled
   }
 
   static func openExtensionSettings() {
@@ -504,12 +525,12 @@ struct FinderMenuTab: View {
   }
 
   /// 访达的 bundle id（控制访达的授权按它查）
-  static let finderID = "com.apple.finder"
+  nonisolated static let finderID = "com.apple.finder"
 
   /// 桌面或文稿同步在 iCloud 里（系统设置 › Apple 账户 › iCloud 云盘「桌面与文稿文件夹」）：那里右键没有我们的项。
   /// 两路都看：访达自己记的那两个开关（FXICloudDriveDesktop / Documents，只读），文件夹本身是不是 iCloud 的。
   /// ponytail: 开发机没开这项同步，两路都没在开着的机器上验过；有人说橙字该出没出再查
-  static var desktopInICloud: Bool {
+  nonisolated static var desktopInICloud: Bool {
     let finder = UserDefaults(suiteName: "com.apple.finder")
     if finder?.bool(forKey: "FXICloudDriveDesktop") == true
       || finder?.bool(forKey: "FXICloudDriveDocuments") == true
@@ -524,20 +545,21 @@ struct FinderMenuTab: View {
   }
 
   private var automationButton: LocalizedStringResource {
-    (finderAutomation ?? automation) == .denied ? "去打开…" : "授权…"
+    (finderAutomation ?? system?.automation) == .denied ? "去打开…" : "授权…"
   }
 
   /// 没问过：跑一句真要访达回答的 AppleScript（数访达窗口；「return name」AppleScript 自己就答了、不发事件，系统不问，评审），
   /// 让系统弹「想控制“访达”」的框（进程外，要等用户点）；拒绝过：系统设置里手动打开
   private func requestFinderAutomation() {
-    guard automation != .denied else { return Permissions.Kind.automation.openSettings() }
+    guard (finderAutomation ?? system?.automation) != .denied else {
+      return Permissions.Kind.automation.openSettings()
+    }
     Task {
       _ = try? await Subprocess.run(
         "/usr/bin/osascript", ["-e", "tell application \"Finder\" to count Finder windows"],
         captures: true,
         timeout: .seconds(150))
-      Self.lastAutomation = Permissions.automation(Self.finderID)
-      automation = Self.lastAutomation
+      accessChecks += 1
     }
   }
 
@@ -658,17 +680,6 @@ struct FinderMenuTab: View {
       .forEach(add)
   }
 
-  /// 这台 Mac 上装着的常用终端和编辑器（FinderLink.knownTools 里找得到的，同几家成熟产品加 App 时给的预设）
-  private var installedTools: [(bundleID: String, name: String)] {
-    FinderLink.knownTools.compactMap { id in
-      NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map { url in
-        var name = FileManager.default.displayName(atPath: url.path(percentEncoded: false))
-        if name.hasSuffix(".app") { name.removeLast(4) }
-        return (id, name)
-      }
-    }
-  }
-
 }
 
 /// 访达右键里一项放哪（FinderMenuItem：第一层 / 收进「Kitty Tools」/ 不显示；名字、说明都从它取）
@@ -761,4 +772,60 @@ private struct FolderRow: View {
     .help(path)
     .accessibilityElement(children: .combine)
   }
+}
+
+private nonisolated struct FinderSystemStatus: Sendable, Equatable {
+  let enabled: Bool
+  let automation: Permissions.AutomationState
+  let inICloud: Bool
+}
+
+/// 串行读系统状态，避免冷启动 FinderSync 的同步 IPC 挡住首帧，也避免来回切页时并发询问。
+/// 只返回值，不碰窗口、SwiftUI 或授权请求。已给定的值（截图、复查扩展）不再查。
+private actor FinderSystemReader {
+  static let shared = FinderSystemReader()
+
+  func read(enabled: Bool?, automation: Permissions.AutomationState?, inICloud: Bool?)
+    -> FinderSystemStatus?
+  {
+    guard !Task.isCancelled else { return nil }
+    let elected = enabled ?? FIFinderSyncController.isExtensionEnabled
+    guard !Task.isCancelled else { return nil }
+    let permission = automation ?? Permissions.automation(FinderMenuTab.finderID)
+    guard !Task.isCancelled else { return nil }
+    return FinderSystemStatus(
+      enabled: elected, automation: permission,
+      inICloud: inICloud ?? FinderMenuTab.desktopInICloud)
+  }
+}
+
+/// 只传回名称和标识符。NSRunningApplication、URL 和 SwiftUI 的 Menu 不跨隔离域。
+@Observable private final class FinderAppMenu {
+  private(set) var tools: [(bundleID: String, name: String)] = []
+  private(set) var running: [(bundleID: String, name: String)] = []
+
+  func refresh() async {
+    let result = await Self.scan()
+    guard !Task.isCancelled else { return }
+    tools = result.tools
+    running = result.running
+  }
+
+  @concurrent private static func scan() async -> (
+    tools: [(bundleID: String, name: String)], running: [(bundleID: String, name: String)]
+  ) {
+    (installedTools, AppListRow.runningApps)
+  }
+
+  /// 这台 Mac 上装着的常用终端和编辑器（FinderLink.knownTools 里找得到的，同几家成熟产品加 App 时给的预设）
+  private nonisolated static var installedTools: [(bundleID: String, name: String)] {
+    FinderLink.knownTools.compactMap { id in
+      NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map { url in
+        var name = FileManager.default.displayName(atPath: url.path(percentEncoded: false))
+        if name.hasSuffix(".app") { name.removeLast(4) }
+        return (id, name)
+      }
+    }
+  }
+
 }

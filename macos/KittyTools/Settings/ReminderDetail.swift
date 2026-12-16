@@ -25,7 +25,12 @@ struct ReminderDetail: View {
   @AppStorage(Prefs.reminders) private var data: Data?
   @AppStorage(Feature.statusScreen.prefsKey) private var statusScreenOn = Feature.statusScreen
     .defaultOn
-  @Environment(\.dismiss) private var dismiss
+  @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
+
+  private func dismiss() {
+    guard let navigation, navigation.page == .reminders, navigation.path.last == id else { return }
+    navigation.path.removeLast()
+  }
   /// 正在改的这一份（输入框里的原样）；nil = 还没改过，用存着的
   @State private var draft: Reminder?
   @State private var confirmsDelete = false
@@ -55,7 +60,6 @@ struct ReminderDetail: View {
         isFull: list.count >= Reminder.maxCount
       )
       .navigationTitle(stored.displayTitle)
-      .toolbar { SettingsBackButton { dismiss() } }
     }
   }
 
@@ -72,7 +76,7 @@ struct ReminderDetail: View {
       draft = $0
       save($0)
     }
-    let statuses = StatusPreset.load()
+    let statuses = editing.alert == .status || stored.alert == .status ? StatusPreset.load() : []
     let problem = editing.problem(now: now ?? .now)
     let status =
       problem
@@ -118,19 +122,23 @@ struct ReminderDetail: View {
         } footer: {
           SectionFootnote("标题最多 \(Reminder.maxTitle) 个字，说明最多 \(Reminder.maxDetail) 个字。")
         }
-        ScheduleSection(schedule: binding.schedule, now: now ?? .now)
-        alertSection(binding, editing: editing, statuses: statuses)
-        soundSection(binding, editing: editing)
-        // 还没存的没有可删的（退回就不留）
-        if !unsaved {
-          Section {
-            DangerButton(stored.isPristine ? "删除" : "删除…") {
-              if stored.isPristine { delete() } else { confirmsDelete = true }
+        // 先交出可编辑的标题和说明。间隔提醒的星期按钮和两个时间框单独排，避免和图标格挤在同一帧。
+        LaterSections { ScheduleSection(schedule: binding.schedule, now: now ?? .now) }
+        LaterSections(2) { alertSection(binding, editing: editing, statuses: statuses) }
+        LaterSections(3) {
+          soundSection(binding, editing: editing)
+          // 还没存的没有可删的（退回就不留）
+          if !unsaved {
+            Section {
+              DangerButton(stored.isPristine ? "删除" : "删除…") {
+                if stored.isPristine { delete() } else { confirmsDelete = true }
+              }
             }
           }
         }
       }
       .formStyle(.grouped)
+      .buildsLaterSections(batches: 3)
     }
     .confirmationDialog("删除「\(stored.displayTitle)」？", isPresented: $confirmsDelete) {
       Button("删除", role: .destructive, action: delete)
@@ -153,8 +161,11 @@ struct ReminderDetail: View {
           var next = binding.wrappedValue
           next.alert = alert
           // 换成进入状态屏时先选上排在最前面的状态（不然存的是空的）
-          if alert == .status, !statuses.contains(where: { $0.id == next.statusID }) {
-            next.statusID = statuses.first?.id ?? ""
+          if alert == .status {
+            let choices = StatusPreset.load()
+            if !choices.contains(where: { $0.id == next.statusID }) {
+              next.statusID = choices.first?.id ?? ""
+            }
           }
           binding.wrappedValue = next
         }

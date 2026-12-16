@@ -67,14 +67,9 @@ struct HotKeyBlockSection: View {
         "名单里的 App 在前台时，上面的快捷键不响应，按键交给那个 App；鼠标按键看指针下面那扇窗口是不是它。也可以在那个 App 里右键点菜单栏图标，从菜单里停用。")
     }
     // 同步、导入落下了新的名单：页面跟上（同剪贴板页的排除列表）
-    .task {
-      guard fixed == nil else { return }
-      for await _ in NotificationCenter.default.notifications(
-        named: UserDefaults.didChangeNotification)
-      {
-        let stored = HotKeyBlock.list(HotKeyBlock.stored)
-        if stored != blocks { blocks = stored }
-      }
+    .onSettingsDefaultsChange(enabled: fixed == nil) {
+      let stored = HotKeyBlock.list(HotKeyBlock.stored)
+      if stored != blocks { blocks = stored }
     }
   }
 

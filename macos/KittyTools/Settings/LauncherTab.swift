@@ -4,7 +4,7 @@
 // 「网页搜索与快捷链接 ›」（WebSearchPage）「脚本命令 ›」（子页，里面是 ScriptsSection；「怎么写脚本」再推一层 ScriptGuidePage）
 // 「命令和别名 ›」（LauncherCommandsPage），按键行。面板位置（屏幕上方 / 跟随鼠标 / 上次位置，同翻译浮窗）在第一组、页头预览的
 // 底下（2026-12-10 从「高级…」挪出来）。「高级…」：呼出时切英文输入法、面板大小、清空使用记录（管数据，功能关着也能点）。
-// 页头画在自己的 NavigationStack 里，推进时一起换掉。
+// 命令和别名只有一层，直接和主表切换。其他子页用 NavigationStack 管多层推进。
 // 按键说明不写在这里（N11，进快捷键速查表）；启动器没有固定，失焦就收起（N8）。
 
 import SwiftUI
@@ -30,6 +30,12 @@ struct LauncherTab: View {
   /// 推进的详情页在 navigation.path（主菜单「返回」也要读写它）
   @Environment(SettingsNavigation.self) private var navigation
   @State private var confirmsClear = false
+  // 只在重建主表时用，滚动中写位置不用让 SwiftUI 重算整页。
+  private final class MainScroll {
+    var offset: CGFloat = 0
+  }
+  @State private var mainScroll = MainScroll()
+  @State private var scroll = ScrollPosition()
   /// 停在「面板位置」上时页头下面的预览演面板弹出来
   @State private var previewFocus = PreviewFocus()
   /// 文件搜索的文件夹授权：nil = 还没问过，否则是被拒绝的文件夹（出现、设置窗成为 key 时刷新；
@@ -46,21 +52,37 @@ struct LauncherTab: View {
     return count == 0 ? "用顺手的名字搜索应用" : "已为 \(count) 个应用设置别名"
   }
 
+  // 命令表只有一层，让它在栈的根位置切换，保留窗口的标题和返回项。
+  // 其他路径仍由栈管理，包括脚本指南、网页搜索详情的第二层。
+  private var stackPath: Binding<[String]> {
+    Binding {
+      navigation.showsLauncherCommands ? [] : navigation.path
+    } set: { path in
+      guard !navigation.showsLauncherCommands, navigation.path != path else { return }
+      navigation.path = path
+    }
+  }
+
   var body: some View {
-    NavigationStack(path: Bindable(navigation).path) {
-      VStack(spacing: 0) {
-        PageHeader(page: .launcher)
-        PreviewStage(still: .launcherPanel).pinned().gatedPreview(by: .launcher)
-        form
+    NavigationStack(path: stackPath) {
+      Group {
+        if navigation.showsLauncherCommands {
+          LauncherCommandsPage(library: scripts)
+        } else {
+          VStack(spacing: 0) {
+            PageHeader(page: .launcher)
+            PreviewStage(still: .launcherPanel).pinned().gatedPreview(by: .launcher)
+            form
+          }
+          // 停在「面板位置」上时舞台演面板弹出来：舞台和表单都要拿到它
+          .environment(previewFocus)
+          .navigationTitle(SettingsPage.launcher.title)
+        }
       }
-      // 停在「面板位置」上时舞台演面板弹出来：舞台和表单都要拿到它
-      .environment(previewFocus)
-      .navigationTitle(SettingsPage.launcher.title)
       .navigationDestination(for: String.self) { id in
         Group {
           switch id {
           case SettingsSubpage.launcherScripts.route: scriptsPage
-          case LauncherCommandsPage.route: LauncherCommandsPage(library: scripts)
           case AppAliasesPage.route: AppAliasesPage()
           case ScriptGuidePage.route: ScriptGuidePage(library: scripts)
           case WebSearchPage.route: WebSearchPage()
@@ -186,6 +208,19 @@ struct LauncherTab: View {
       }
     }
     .formStyle(.grouped)
+    .scrollPosition($scroll)
+    // 新表会先报告位置 0，提前记住离开前的位置。搜索直达由 settingsScrollTarget 负责。
+    .task { [lastOffset = mainScroll.offset] in
+      guard lastOffset > 0, navigation.highlighted == nil else { return }
+      await Task.yield()
+      guard !Task.isCancelled, navigation.path.isEmpty else { return }
+      scroll.scrollTo(y: lastOffset)
+    }
+    .onScrollGeometryChange(for: CGFloat.self) {
+      $0.contentOffset.y + $0.contentInsets.top
+    } action: { _, y in
+      if navigation.path.isEmpty { mainScroll.offset = y }
+    }
     .settingsScrollTarget()
   }
 

@@ -131,8 +131,12 @@ struct LauncherCommandsSection: View {
       all.map { ($0.id, settings.alias($0.id, default: $0.keyword)) },
       engineKeywords: SearchEngineDetail.decode(enginesData).map(\.keyword),
       appAliases: AppAliases(text: appAliasesText).words)
+    // 筛选和查重总是用完整列表，分批只限制创建编辑框、录制框和开关的数量。
+    // ⌘K 直达在第一帧就只画目标，避免先建普通列表又把它拆掉。
+    let requested = only ?? navigation?.focusedCommand
+    let single = requested.flatMap { id in all.first { $0.id == id } }
     let shown =
-      only.map { id in all.filter { $0.id == id } }
+      single.map { [$0] }
       ?? Self.filter(all, by: filter, scope: scope, onlyOn: onlyOn, settings: settings)
     Section {
       TextField("搜索命令", text: showingAll($filter), prompt: Text("按名字或别名找"))
@@ -149,7 +153,7 @@ struct LauncherCommandsSection: View {
         Toggle("只看开着的", isOn: showingAll($onlyOn))
           .toggleStyle(.checkbox)
       }
-      if let row = shown.first, only != nil {
+      if let row = single {
         HStack {
           Text("只列出了「\(row.title)」").foregroundStyle(.secondary)
           Spacer()
@@ -169,7 +173,7 @@ struct LauncherCommandsSection: View {
       .foregroundStyle(.secondary)
       .accessibilityHidden(true)
       let emptyMine =
-        library?.hasNoOwnScripts == true && only == nil && !onlyOn
+        library?.hasNoOwnScripts == true && single == nil && !onlyOn
         && filter.trimmingCharacters(in: .whitespaces).isEmpty && scope.contains(.mine)
       ForEach(Row.Group.allCases, id: \.self) { group in
         let rows = shown.filter { $0.group == group }
@@ -185,12 +189,9 @@ struct LauncherCommandsSection: View {
           }
           .disabled(!scriptsOn)
         }
-        if !rows.isEmpty {
-          Text(group.title)
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(.tertiary)
-            .accessibilityAddTraits(.isHeader)
-          ForEach(rows) { row in
+        if let start = shown.firstIndex(where: { $0.group == group }) {
+          // 每组只让这个小视图观察批次。组内复用同一个 ForEach 和行 ID，追加时不重算筛选和冲突。
+          CommandGroup(rows: rows, start: start, total: shown.count, emptyMine: emptyMine) { row in
             CommandRow(
               row: row, alias: aliasBinding(row), isOn: onBinding(row),
               conflicted: conflicts.contains(row.id), focus: $focusedAlias, center: center,
@@ -257,7 +258,10 @@ struct LauncherCommandsSection: View {
   private func aliasBinding(_ row: Row) -> Binding<String> {
     // 显示存着的原样（打字时光标不跳）；比的时候才折叠
     Binding {
-      settings.aliases[row.id] ?? row.keyword ?? ""
+      let text = aliasesText
+      guard !text.isEmpty else { return row.keyword ?? "" }
+      return LauncherCommands.Settings(aliasesText: text, offText: "").aliases[row.id] ?? row
+        .keyword ?? ""
     } set: { text in
       var settings = settings
       settings.setAlias(text, for: row.id, default: row.keyword)
@@ -267,7 +271,8 @@ struct LauncherCommandsSection: View {
 
   private func onBinding(_ row: Row) -> Binding<Bool> {
     Binding {
-      settings.isOn(row.id)
+      let text = offText
+      return text.isEmpty || LauncherCommands.Settings(aliasesText: "", offText: text).isOn(row.id)
     } set: { on in
       var settings = settings
       settings.set(on, for: row.id)
@@ -276,22 +281,151 @@ struct LauncherCommandsSection: View {
   }
 }
 
+private struct CommandGroup<Content: View>: View {
+  let rows: [LauncherCommandsSection.Row]
+  let start: Int
+  let total: Int
+  let emptyMine: Bool
+  let content: (LauncherCommandsSection.Row) -> Content
+  @Environment(\.settingsBatch) private var batch
+
+  var body: some View {
+    let count =
+      LauncherCommandsPage.limit(total: total, batch: batch?.value ?? .max, emptyMine: emptyMine)
+      - start
+    if count > 0, let group = rows.first?.group {
+      Text(group.title)
+        .font(.system(size: 11, weight: .semibold))
+        .foregroundStyle(.tertiary)
+        .accessibilityAddTraits(.isHeader)
+      ForEach(rows.prefix(count), content: content)
+    }
+  }
+}
+
 /// 推进去的那一页：页头 + 那张表
 struct LauncherCommandsPage: View {
   static let route = "page:launcher-commands"
+  // 默认窗口里「我的脚本」空组的标题和新建提示占了两行，第七条命令在屏外。
+  private static func firstRows(emptyMine: Bool) -> Int { emptyMine ? 6 : 7 }
+  private static let batchSize = 5
+
+  private static func batches(for total: Int, emptyMine: Bool) -> Int {
+    (max(0, total - firstRows(emptyMine: emptyMine)) + batchSize - 1) / batchSize
+  }
+
+  // 首屏之后均分，每批最多五行，别为最后一行单独重排整个表单。
+  fileprivate static func limit(total: Int, batch: Int, emptyMine: Bool) -> Int {
+    let firstRows = firstRows(emptyMine: emptyMine)
+    let batches = batches(for: total, emptyMine: emptyMine)
+    guard batch < batches else { return total }
+    let remaining = total - firstRows
+    return firstRows + batch * (remaining / batches) + min(batch, remaining % batches)
+  }
+
+  private var batches: Int {
+    let count =
+      (library?.scripts.count ?? 0) + LauncherCommands.builtIns.count + SystemCommand.allCases.count
+    return Self.batches(for: count, emptyMine: library?.hasNoOwnScripts == true)
+  }
   let library: ScriptLibrary?
-  @Environment(\.dismiss) private var dismiss
 
   var body: some View {
     VStack(spacing: 0) {
       DetailHeader(title: "命令和别名", status: "改在启动器里要打的词，关掉用不上的") {
         KindTile(symbol: "command", color: Style.Family.command, size: 40)
       }
-      Form { LauncherCommandsSection(library: library) }
-        .formStyle(.grouped)
+      // 表单填满页头下方剩余空间。导航栈测量页头和占位，避免逐次探测表单的理想尺寸。
+      Color.clear.overlay {
+        Form { LauncherCommandsSection(library: library) }
+          .formStyle(.grouped)
+          .buildsLaterSections(batches: batches, settleEditors: true)
+      }
     }
     .navigationTitle("命令和别名")
-    .toolbar { SettingsBackButton { dismiss() } }
+  }
+}
+
+/// 右边几列都是定宽，只有命令名伸缩。只按给定的宽度排一次，免得 HStack 逐列试探最小和最大尺寸。
+private struct CommandColumns: Layout {
+  let alias: CGFloat
+  let recorder: CGFloat
+  let toggle: CGFloat
+  let rowHeight: CGFloat?
+
+  // 名称前面是 20 pt 图标和 10 pt 间距，后面留出两处间距和 8 pt 最小空白。
+  private var nameInsets: CGFloat { 30 + 28 }
+  private var controls: CGFloat { alias + 10 + (recorder > 0 ? recorder + 10 : 0) + toggle }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    // 单行的高度由录制框确定，名称按最终宽度截断。表单探测理想尺寸时不需要先量标题和文件名。
+    let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? controls + nameInsets
+    if let rowHeight { return CGSize(width: width, height: rowHeight) }
+    // 自定义图标可能异步补一行错误说明。没有录制框时也按内容本身取高度。
+    let height = subviews.reduce(CGFloat.zero) { max($0, $1.sizeThatFits(.unspecified).height) }
+    return CGSize(width: width, height: height)
+  }
+
+  func placeSubviews(
+    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+  ) {
+    let start = bounds.maxX - controls
+    func put(_ index: Int, _ x: CGFloat, width: CGFloat? = nil) {
+      subviews[index].place(
+        at: CGPoint(x: x, y: bounds.midY), anchor: .leading,
+        proposal: ProposedViewSize(width: width, height: nil))
+    }
+    put(0, bounds.minX)
+    put(1, bounds.minX + 30, width: max(0, bounds.width - controls - nameInsets))
+    put(2, start, width: alias)
+    if recorder > 0 { put(3, start + alias + 10) }
+    subviews[subviews.count - 1].place(
+      at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
+  }
+}
+
+// 别名的文本框保留原生控件，按命令行直接更新，减少追加每批时表单和焦点的重复排版（开关跟强调色，仍用 SwiftUI 的）。
+// 行 ID 不变时保留控件，筛选、刷新或从其他地方改偏好后始终使用最新的绑定。
+private struct CommandAliasField: NSViewRepresentable {
+  @Binding var text: String
+  @Environment(\.isEnabled) private var isEnabled
+
+  func makeCoordinator() -> Coordinator { Coordinator($text) }
+
+  func makeNSView(context: Context) -> NSTextField {
+    let field = NSTextField()
+    field.bezelStyle = .roundedBezel
+    field.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+    field.placeholderString = String(localized: "无")
+    field.usesSingleLineMode = true
+    field.cell?.isScrollable = true
+    field.delegate = context.coordinator
+    return field
+  }
+
+  // 列宽固定，别名长度不参与表单测宽。高度跟随系统圆角输入框。
+  func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSTextField, context: Context) -> CGSize?
+  {
+    CGSize(width: LauncherCommandsSection.aliasWidth, height: nsView.intrinsicContentSize.height)
+  }
+
+  func updateNSView(_ field: NSTextField, context: Context) {
+    context.coordinator.text = $text
+    if field.isEnabled != isEnabled { field.isEnabled = isEnabled }
+    // 不回写同一个值，也不打断输入法组字。
+    if field.stringValue != text, (field.currentEditor() as? NSTextView)?.hasMarkedText() != true {
+      field.stringValue = text
+    }
+  }
+
+  final class Coordinator: NSObject, NSTextFieldDelegate {
+    var text: Binding<String>
+    init(_ text: Binding<String>) { self.text = text }
+
+    func controlTextDidChange(_ notification: Notification) {
+      guard let field = notification.object as? NSTextField else { return }
+      text.wrappedValue = field.stringValue
+    }
   }
 }
 
@@ -311,7 +445,12 @@ private struct CommandRow: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      line
+      // 分组表单反复探测行宽时只量外框。带自定义图标的脚本要给第二行提示留出空间。
+      if center != nil && row.icon == nil && row.iconDark == nil {
+        Color.clear.frame(height: HotKeyRecorder.height).overlay { line }
+      } else {
+        line
+      }
       if let problem {
         Text(problem)
           .font(.system(size: 11))
@@ -328,39 +467,43 @@ private struct CommandRow: View {
   }
 
   private var line: some View {
-    HStack(spacing: 10) {
+    CommandColumns(
+      alias: LauncherCommandsSection.aliasWidth,
+      recorder: center == nil ? 0 : LauncherCommandsSection.hotKeyWidth,
+      toggle: LauncherCommandsSection.toggleWidth,
+      rowHeight: center != nil && row.icon == nil && row.iconDark == nil
+        ? HotKeyRecorder.height : nil
+    ) {
       icon
-      VStack(alignment: .leading, spacing: 1) {
-        HStack(spacing: 6) {
-          Text(row.title).lineLimit(1).truncationMode(.tail)
-          if let detail = row.detail {
-            Text(detail)
+      if row.script == nil {
+        Text(row.title).lineLimit(1)
+      } else {
+        VStack(alignment: .leading, spacing: 1) {
+          HStack(spacing: 6) {
+            Text(row.title).lineLimit(1).truncationMode(.tail)
+            if let detail = row.detail {
+              Text(detail)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            }
+          }
+          if let iconProblem {
+            Text(iconProblem)
               .font(.system(size: 11))
-              .foregroundStyle(.secondary)
+              .foregroundStyle(Color(nsColor: .systemOrange))
               .lineLimit(1)
-              .truncationMode(.middle)
+              .truncationMode(.tail)
           }
         }
-        if let iconProblem {
-          Text(iconProblem)
-            .font(.system(size: 11))
-            .foregroundStyle(Color(nsColor: .systemOrange))
-            .lineLimit(1)
-            .truncationMode(.tail)
-        }
+        .contentShape(.rect)
+        // 点脚本的名字在访达中显示（拍板 C3）；悬停有提示、读屏能当动作用（第三轮评审：原来事先看不出来）
+        .onTapGesture { reveal() }
+        .help("在访达中显示")
+        .accessibilityActions { Button("在访达中显示", action: reveal) }
       }
-      .contentShape(.rect)
-      // 点脚本的名字在访达中显示（拍板 C3）；悬停有提示、读屏能当动作用（第三轮评审：原来事先看不出来）
-      .onTapGesture { reveal() }
-      .help(row.script == nil ? "" : "在访达中显示")
-      .accessibilityActions {
-        if row.script != nil { Button("在访达中显示", action: reveal) }
-      }
-      Spacer(minLength: 8)
-      TextField("别名", text: $alias, prompt: Text("无"))
-        .textFieldStyle(.roundedBorder)
-        .font(.system(size: 12, design: .monospaced))
-        .frame(width: LauncherCommandsSection.aliasWidth)
+      CommandAliasField(text: $alias)
         .focused(focus, equals: row.id)
         .overlay {
           if conflicted {
@@ -369,7 +512,6 @@ private struct CommandRow: View {
               .allowsHitTesting(false)
           }
         }
-        .labelsHidden()
         .accessibilityLabel("「\(row.title)」的别名")
         .accessibilityValue(conflicted ? String(localized: "\(alias)，和别的重复了") : alias)
       if let center {
@@ -377,11 +519,10 @@ private struct CommandRow: View {
           target: .command(id: row.id, title: row.title), center: center, message: $message,
           width: LauncherCommandsSection.hotKeyWidth)
       }
+      // 用 SwiftUI 开关、不用 NSSwitch：AppKit 的开关跟不了强调色（Shell/Accent.swift 文件头）
       Toggle("启用「\(row.title)」", isOn: $isOn)
         .toggleStyle(.accentSwitch)
         .controlSize(.mini)
-        .labelsHidden()
-        .frame(width: LauncherCommandsSection.toggleWidth, alignment: .trailing)
     }
     .opacity(isOn ? 1 : 0.55)
     .contextMenu {

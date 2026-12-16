@@ -10,6 +10,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ClipboardTab: View {
+  @Environment(SettingsPageSession.self) private var session: SettingsPageSession?
   let store: ClipboardStore
   /// 截图自检直接画「高级…」表单（sheet 画不进屏外截图）
   var drawsAdvanced = false
@@ -153,6 +154,8 @@ struct ClipboardTab: View {
           DangerButton("立即清空普通历史…") { confirmClear = true }
             .settingsAnchor(.clipboardClearNow)
         }
+      }
+      LaterSections(2) {
         Section {
           excludedList
         } header: {
@@ -189,17 +192,15 @@ struct ClipboardTab: View {
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
-    .buildsLaterSections()
-    .onChange(of: imageOCR) { store.recognizePendingImages() }
+    .buildsLaterSections(batches: 2)
+    .onChange(of: imageOCR) {
+      if session?.active != false { store.recognizePendingImages() }
+    }
     // 同步、导入落下了新的排除列表：页面跟上（异步序列在主线程上接：偏好不一定是在主线程上改的）。
     // object 不填：UserDefaults 不是 Sendable，填 .standard 会报警告；别的偏好域发来的也只是多比一次
-    .task {
-      for await _ in NotificationCenter.default.notifications(
-        named: UserDefaults.didChangeNotification)
-      {
-        let stored = Self.storedExcluded
-        if stored != excluded { excluded = stored }
-      }
+    .onSettingsDefaultsChange {
+      let stored = Self.storedExcluded
+      if stored != excluded { excluded = stored }
     }
     .confirmationDialog(
       limitChange.map(Self.title) ?? "", isPresented: confirmsLimit, titleVisibility: .visible,
@@ -457,7 +458,7 @@ struct AppListRow: View {
   }
 
   /// 正在运行的普通 App（有程序坞图标的），按名称排序（三张 App 列表的「＋」菜单共用）
-  static var runningApps: [(bundleID: String, name: String)] {
+  nonisolated static var runningApps: [(bundleID: String, name: String)] {
     NSWorkspace.shared.runningApplications
       .filter { $0.activationPolicy == .regular && $0 != .current }
       .compactMap { app in app.bundleIdentifier.map { ($0, app.localizedName ?? $0) } }
