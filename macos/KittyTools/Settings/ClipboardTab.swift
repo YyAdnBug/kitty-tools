@@ -22,6 +22,7 @@ struct ClipboardTab: View {
   @AppStorage(Prefs.clipboardPasteOnClick) private var pasteOnClick = false
   @AppStorage(Prefs.clipboardPanelPosition) private var panelPosition = "top"
   @AppStorage(Prefs.clipboardStyle) private var panelStyle = "list"
+  @AppStorage(Prefs.clipboardListTabs) private var listTabs = false
   @AppStorage(Prefs.clipboardPastePlain) private var pastePlain = false
   @AppStorage(Prefs.clipboardImageOCR) private var imageOCR = true
   @AppStorage(Prefs.clipboardBlockSensitive) private var blockSensitive = true
@@ -67,6 +68,17 @@ struct ClipboardTab: View {
           )
           .disabled(panelStyle == "cards")
           .settingsAnchor(.clipboardPanelPosition)
+          // 收藏做成看得见、点得到的按钮（2026-12-16 用户要的，又要默认不变）：卡片样式的顶栏一直有这一排
+          SettingRow(
+            title: "搜索框右边显示收藏和收藏夹", subtitle: "点一下切换，不用按 Tab 筛选",
+            info:
+              "一排是全部、收藏、各个收藏夹和片段，放不下的收进「更多」；⇧Tab、⌘← ⌘→ 也能换。关着时收藏和收藏夹照旧按 Tab 筛选，⇧Tab 在全部、收藏、片段之间换。卡片样式的顶栏一直有这一排。"
+          ) {
+            Toggle("搜索框右边显示收藏和收藏夹", isOn: $listTabs)
+              .toggleStyle(.accentSwitch)
+          }
+          .disabled(panelStyle == "cards")
+          .settingsAnchor(.clipboardListTabs)
           SettingRow(
             title: "选中时原地展开预览", info: "关掉就是纯列表，一屏多露出几行。"
           ) {

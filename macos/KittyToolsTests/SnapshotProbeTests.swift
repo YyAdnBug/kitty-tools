@@ -369,6 +369,15 @@ struct SnapshotProbeTests {
           }
         }
       ),
+      // 设置里开着「搜索框右边显示收藏和收藏夹」（2026-12-16）：搜索线右边一排范围标签，收藏夹不出粉色标签
+      ("tabs", { m in m.listTabs = true }),
+      (
+        "tabs-group",
+        { m in
+          m.listTabs = true
+          if let group = m.store.groups.first { m.selectTab(.group(group.id)) }
+        }
+      ),
     ]
     for dark in [false, true] {
       for (name, configure) in states {
@@ -377,6 +386,7 @@ struct SnapshotProbeTests {
         model.keywordsOn = { false }  // 片段展开没添加：别的图和以前一样
         model.showsHistory = true  // 两个开关也不归 reset 管
         model.showsSnippets = true
+        model.listTabs = false  // 设置里的开关，不归 reset 管
         configure(model)
         try snapshot(
           ClipboardPanelView(model: model),

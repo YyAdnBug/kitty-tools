@@ -6650,6 +6650,23 @@
         }
       }
     },
+    "search.clipboard.listTabs" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "收藏,收藏夹,分组,标签,按钮,切换,范围,全部,片段"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "favorites,collections,groups,tabs,buttons,switch,scope,all,snippets"
+          }
+        }
+      }
+    },
     "search.clipboard.ocr" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -13439,6 +13456,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Just start typing: search apps by name, Chinese name, pinyin, or initials, including apps in folders"
+          }
+        }
+      }
+    },
+    "一排是全部、收藏、各个收藏夹和片段，放不下的收进「更多」；⇧Tab、⌘← ⌘→ 也能换。关着时收藏和收藏夹照旧按 Tab 筛选，⇧Tab 在全部、收藏、片段之间换。卡片样式的顶栏一直有这一排。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A row of All, Favorites, each collection and Snippets; what doesn’t fit goes under “More”. ⇧Tab and ⌘← ⌘→ switch too. When off, filter favorites and collections with Tab as before, and ⇧Tab cycles All, Favorites and Snippets. The card style’s top bar always has this row."
           }
         }
       }
@@ -38460,6 +38487,16 @@
         }
       }
     },
+    "搜索框右边显示收藏和收藏夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show favorites and collections next to search"
+          }
+        }
+      }
+    },
     "搜索片段，Tab 筛选" : {
       "localizations" : {
         "en" : {
@@ -38994,6 +39031,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Collection"
+          }
+        }
+      }
+    },
+    "收藏夹 %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collection %lld"
           }
         }
       }
@@ -48671,6 +48718,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Click “Enter Password” to extract it"
+          }
+        }
+      }
+    },
+    "点一下切换，不用按 Tab 筛选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click to switch, no need to filter with Tab"
           }
         }
       }

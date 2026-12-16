@@ -997,9 +997,9 @@ struct ClipboardStoreTests {
     // 多选底栏「收藏夹…」是同一份列表
     model.palette = .groups
     #expect(model.filteredActions.map(\.title) == submenu().map(\.title))
-    // 筛选面板：范围和收藏夹在标签里（2026-12-16 拍板 2），这里不列；类型和形态、来源、管理各是一节，最后是「管理收藏夹…」
+    // 筛选面板：收藏夹紧跟在「收藏」下面，最后是「管理收藏夹…」；范围和收藏夹、类型和形态、来源、管理各是一节
     let filters = model.filterItems
-    #expect(!filters.contains { ["收藏", "生活", "工作", "片段"].contains($0.title) })
+    #expect(Array(filters.prefix(4).map(\.title)) == ["收藏", "生活", "工作", "片段"])
     #expect(filters.last?.title == "管理收藏夹…" && filters.last?.section == 3)
     #expect(filters.first { $0.title == "文本" }?.section == 1)
   }
@@ -1128,8 +1128,7 @@ struct ClipboardStoreTests {
     let model = ClipboardPanelModel(store: store)
     model.scope = .favorites
     model.sourceBundleID = "com.apple.Safari"
-    // 范围在搜索线右边的标签里（2026-12-16 拍板 2），不出粉色标签
-    #expect(model.tokens.map(\.title) == ["Safari"])
+    #expect(model.tokens.map(\.title) == ["收藏", "Safari"])
     // ⌫（搜索为空）：第一下只待删，第二下删最后一个标签；Esc 取消待删
     #expect(model.handleCommand(#selector(NSResponder.deleteBackward(_:))))
     #expect(model.armsLastToken && model.sourceBundleID != nil)
@@ -1137,12 +1136,12 @@ struct ClipboardStoreTests {
     #expect(!model.armsLastToken)
     _ = model.handleCommand(#selector(NSResponder.deleteBackward(_:)))
     _ = model.handleCommand(#selector(NSResponder.deleteBackward(_:)))
-    #expect(model.sourceBundleID == nil && model.tokens.isEmpty && model.scope == .favorites)
+    #expect(model.sourceBundleID == nil && model.tokens.map(\.title) == ["收藏"])
     // 有搜索词时 ⌫ 交还输入框删字
     model.query = "x"
     #expect(!model.handleCommand(#selector(NSResponder.deleteBackward(_:))))
     model.query = ""
-    // ⇧Tab 在标签里往后换：收藏 → 片段 → 全部 → 收藏（没有收藏夹）
+    // ⇧Tab 循环范围：收藏 → 片段 → 全部 → 收藏
     _ = model.handleCommand(#selector(NSResponder.insertBacktab(_:)))
     #expect(model.scope == .snippets)
     _ = model.handleCommand(#selector(NSResponder.insertBacktab(_:)))
