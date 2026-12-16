@@ -81,7 +81,7 @@ struct ReminderDetail: View {
     return VStack(spacing: 0) {
       DetailHeader(
         title: "\(stored.displayTitle)", status: "\(status)",
-        isProblem: problem != nil
+        isProblem: problem != nil, showsIcon: true
       ) {
         ReminderIcon(symbol: stored.symbol, size: 40)
       } trailing: {

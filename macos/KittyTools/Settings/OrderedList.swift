@@ -96,36 +96,34 @@ extension View {
   }
 }
 
-/// 详情页的页头：40 pt 图标 + 名称（title2）+ 状态（callout；缺配置时橙色），和列表页的页头 PageHeader 同一套排版、
-/// 同一个位置（pageHeaderInsets）。放在表单外面：`VStack(spacing: 0) { DetailHeader; Form }`，别放回 Section 的 header 里。
-/// trailing：行尾的按钮（还没存的新提醒的「添加」，产品体检 C4）；没有的用不带它的那个 init
+/// 推进去的页（子页、详情页）的页头：一句状态（callout；缺配置时橙色）+ 行尾的按钮，和列表页的页头 PageHeader 同一个位置
+/// （pageHeaderInsets）。**名字不画**（2026-12-16 用户「title 重复了，只保留顶部的」：名字在工具栏里），只给读屏；
+/// 色块只在 showsIcon 时画——这一项自己的图（翻译服务的标志、提醒和状态的表情、网页搜索的网站图标、插件的图标），
+/// 子页那种家族色块不画（推进行上已经有）。放在表单外面：`VStack(spacing: 0) { DetailHeader; Form }`。
+/// trailing：行尾的按钮（还没存的新提醒的「添加」，产品体检 C4；网页搜索的「+」）；没有的用不带它的那个 init
 struct DetailHeader<Icon: View, Trailing: View>: View {
   /// 用户起的名字、别处算好的字传 "\(x)"（TRANSLATION.md 二）
   let title: LocalizedStringResource
   let status: LocalizedStringResource
   var isProblem = false
+  var showsIcon = false
   @ViewBuilder let icon: Icon
   @ViewBuilder var trailing: Trailing
 
   var body: some View {
     HStack(spacing: 12) {
       HStack(spacing: 12) {
-        icon
-        VStack(alignment: .leading, spacing: 2) {
-          Text(plain: title)
-            .font(.title2.weight(.semibold))
-            .foregroundStyle(.primary)
-            .lineLimit(1)
-            .truncationMode(.tail)
-          Text(plain: status)
-            .font(.callout)
-            .foregroundStyle(OrderedList.statusStyle(isProblem: isProblem))
-            .lineLimit(1)
-            .truncationMode(.tail)
-        }
+        if showsIcon { icon }
+        Text(plain: status)
+          .font(.callout)
+          .foregroundStyle(OrderedList.statusStyle(isProblem: isProblem))
+          .lineLimit(2)
+          .truncationMode(.tail)
         Spacer(minLength: 0)
       }
-      .accessibilityElement(children: .combine)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(Text(plain: title))
+      .accessibilityValue(Text(plain: status))
       .accessibilityAddTraits(.isHeader)
       trailing
     }
@@ -136,9 +134,10 @@ struct DetailHeader<Icon: View, Trailing: View>: View {
 extension DetailHeader where Trailing == EmptyView {
   init(
     title: LocalizedStringResource, status: LocalizedStringResource, isProblem: Bool = false,
-    @ViewBuilder icon: () -> Icon
+    showsIcon: Bool = false, @ViewBuilder icon: () -> Icon
   ) {
     self.init(
-      title: title, status: status, isProblem: isProblem, icon: icon, trailing: { EmptyView() })
+      title: title, status: status, isProblem: isProblem, showsIcon: showsIcon, icon: icon,
+      trailing: { EmptyView() })
   }
 }
