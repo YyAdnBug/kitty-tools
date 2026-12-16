@@ -214,7 +214,7 @@ struct ScreenshotTab: View {
               Text("拷贝全部文字").tag(false)
               Text("在图上选字").tag(true)
             }
-            .pickerStyle(.segmented)
+            .accentSegmented()
           }
           .settingsAnchor(.screenshotPicksText)
         }
