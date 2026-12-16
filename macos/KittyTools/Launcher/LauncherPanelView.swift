@@ -823,7 +823,7 @@ private struct LauncherRow: View {
     } else if let path = item.menuItem?.appPath, let image = LauncherIcons.icon(for: path) {
       // 前台 App 的菜单项（N3）：那个 App 的图标
       Image(nsImage: image).resizable().frame(width: 24, height: 24)
-    } else if item.kind == .menuBarItem, let path = item.payload,
+    } else if [.menuBarItem, .window].contains(item.kind), let path = item.payload,
       let image = LauncherIcons.icon(for: path)
     {
       // 菜单栏图标 / 它菜单里的项（菜单栏收纳 D9）：那个 App 的图标
@@ -901,6 +901,7 @@ extension LauncherItem {
     case .search, .prompt: "magnifyingglass"
     case .menuItem: "filemenu.and.selection"
     case .menuBarItem: MenuBarTidy.symbol
+    case .window: "macwindow"
     default: symbol
     }
   }
@@ -953,6 +954,7 @@ extension LauncherItem {
     // 菜单项归 App 快捷键插件：它的家族色
     case .menuItem: Style.Family.keyboard
     case .menuBarItem: Style.Family.menuBarTidy
+    case .window: Style.Family.dockPreview
     }
   }
 
@@ -1028,6 +1030,8 @@ extension LauncherItem {
       String(localized: "launcher.kind.menuItem", defaultValue: "菜单项", comment: "启动器行右侧的类型")
     case .menuBarItem:
       String(localized: "菜单栏图标")
+    case .window:
+      String(localized: "launcher.kind.window", defaultValue: "窗口", comment: "启动器行右侧的类型")
     }
   }
 }

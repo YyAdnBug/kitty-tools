@@ -879,12 +879,12 @@ private struct SettingsDetail: View, Equatable {
 
   var body: some View {
     VStack(spacing: 0) {
-      // 关于是品牌页、没有页头；通用、截图、翻译、启动器、便签、刘海岛、启动台、状态屏、提醒、访达右键把页头画在
+      // 关于是品牌页、没有页头；通用、截图、翻译、启动器、便签、刘海岛、启动台、状态屏、提醒、访达右键、程序坞预览把页头画在
       // 自己的 NavigationStack 里，推进详情页、子页时一起换掉（N12）
       if ![
         .about, .general, .screenshot, .plugins, .translate, .launcher, .notes, .island,
         .launchpad,
-        .statusScreen, .reminders, .finderMenu,
+        .statusScreen, .reminders, .finderMenu, .dockPreview,
       ].contains(page) {
         PageHeader(page: page)
       }

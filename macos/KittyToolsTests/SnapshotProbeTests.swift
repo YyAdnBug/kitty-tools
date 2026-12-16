@@ -8232,7 +8232,10 @@ struct SnapshotProbeTests {
     ) throws -> WindowSwitcherModel {
       let model = WindowSwitcherModel()
       model.entries = windows.map { .init(window: $0.0, pid: $0.1, appName: $0.2) }
-      model.icons = [1: icon, 2: finder]
+      model.icons = [
+        1: icon, 2: finder,
+        3: NSWorkspace.shared.icon(forFile: "/System/Applications/Calculator.app"),
+      ]
       model.selected = selected
       model.showsThumbnails = thumbnails
       model.plan = DockPreviewLayout.plan(
@@ -8249,10 +8252,16 @@ struct SnapshotProbeTests {
     }
     let mixed: [(DockWindow, pid_t, String)] = [
       (three[0], 1, "Safari"),
-      (DockWindow(id: 31, title: "下载", state: .shown, size: CGSize(width: 900, height: 600)), 2, "访达"),
+      (
+        DockWindow(id: 31, title: "下载", state: .shown, size: CGSize(width: 900, height: 600)), 2,
+        "访达"
+      ),
       (three[1], 1, "Safari"),
       (three[2], 1, "Safari"),
-      (DockWindow(id: 32, title: "文稿", state: .hidden, size: CGSize(width: 800, height: 1000)), 2, "访达"),
+      (
+        DockWindow(id: 32, title: "文稿", state: .hidden, size: CGSize(width: 800, height: 1000)), 2,
+        "访达"
+      ),
     ]
     for dark in [false, true] {
       let model = try switcher(mixed, imaged: [11, 31, 13, 32])
@@ -8268,6 +8277,103 @@ struct SnapshotProbeTests {
     try snapshot(
       WindowSwitcherView(model: bare), size: bare.plan.panel, dark: false,
       to: "\(out)/dock-preview-switcher-no-recording.png")
+    // 2026-12-15 加强第 1 批：「小」和「大」两档；列了一个没有窗口的 App（排在最后、图标位、角标「没有窗口」）
+    let withApp =
+      mixed + [
+        (
+          DockWindow(
+            id: WindowSwitcher.placeholderID(3), title: "", state: .windowless,
+            size: WindowSwitcher.placeholderSize), 3, "计算器"
+        )
+      ]
+    for size in [SwitcherOptions.Size.small, .large] {
+      let model = try switcher(withApp, imaged: [11, 31, 13, 32])
+      model.plan = WindowSwitcher.plan(
+        withApp.map(\.0.size), size: size, along: 1512 * WindowSwitcher.widthShare,
+        across: 900 * WindowSwitcher.heightShare, compact: false)
+      model.images[WindowSwitcher.placeholderID(3)] = nil
+      try snapshot(
+        WindowSwitcherView(model: model), size: model.plan.panel, dark: false,
+        to: "\(out)/dock-preview-switcher-\(size.rawValue).png")
+    }
+    // 第 2 批：App 图标（合成一格，Safari 那一格写 3；选中访达）、每扇一个的 App 图标（中）、标题列表（浅深）、
+    // 缩略图不写标题不带角标
+    let along = 1512 * WindowSwitcher.widthShare
+    let across = 900 * WindowSwitcher.heightShare
+    for (merges, suffix) in [(true, ""), (false, "-each")] {
+      for dark in [false, true] where !merges || !dark || suffix.isEmpty {
+        let model = try switcher(withApp)
+        model.look = .icons
+        model.images = [:]
+        if merges {
+          let merged = WindowSwitcher.merged(model.entries)
+          model.entries = merged.cells
+          model.counts = merged.members.compactMapValues { $0.count > 1 ? $0.count : nil }
+        }
+        model.plan = WindowSwitcher.iconPlan(
+          count: model.entries.count, size: merges ? .auto : .medium, along: along, across: across)
+        try snapshot(
+          WindowSwitcherView(model: model), size: model.plan.panel, dark: dark,
+          to: "\(out)/dock-preview-switcher-icons\(suffix)\(dark ? "-dark" : "").png")
+      }
+    }
+    for dark in [false, true] {
+      let model = try switcher(withApp + many.prefix(6).map { ($0, 1, "Safari") })
+      model.look = .titles
+      model.images = [:]
+      model.plan = WindowSwitcher.titlePlan(
+        count: model.entries.count, size: .auto, along: along, across: across)
+      try snapshot(
+        WindowSwitcherView(model: model), size: model.plan.panel, dark: dark,
+        to: "\(out)/dock-preview-switcher-titles\(dark ? "-dark" : "").png")
+    }
+    // 第 3 批：搜着（顶上那一行换成搜索框，只剩对上的），和一个都没对上
+    for (query, suffix) in [("下载", "-search"), ("xyzzy", "-search-empty")] {
+      let model = try switcher(mixed, imaged: [11, 31, 13, 32])
+      model.query = query
+      model.entries = WindowSwitcher.searched(model.entries, query: query)
+      model.selected = 0
+      var plan = WindowSwitcher.plan(
+        model.entries.map(\.window.size), size: .auto, along: along, across: across, compact: false)
+      plan.panel.width = max(plan.panel.width, WindowSwitcher.searchWidth)
+      if model.entries.isEmpty { plan.panel.height += WindowSwitcher.emptyHeight }
+      model.plan = plan
+      try snapshot(
+        WindowSwitcherView(model: model), size: plan.panel, dark: false,
+        to: "\(out)/dock-preview-switcher\(suffix).png")
+    }
+    let plain = try switcher(mixed, imaged: [11, 31, 13, 32])
+    plain.showsTitles = false
+    plain.showsBadges = false
+    plain.plan = WindowSwitcher.plan(
+      mixed.map(\.0.size), size: .auto, along: along, across: across, compact: false, titled: false)
+    try snapshot(
+      WindowSwitcherView(model: plain), size: plain.plan.panel, dark: false,
+      to: "\(out)/dock-preview-switcher-plain.png")
+    // 「外观与窗口」子页：默认的样子（浅深），和改过几项的（保持开着、按 App 分组、别的屏幕不列、最小化和隐藏的不列、名单里两个 App）
+    let switcherSuite = "kitty-snapshot-switcher"
+    let switcherPrefs = try #require(UserDefaults(suiteName: switcherSuite))
+    switcherPrefs.removePersistentDomain(forName: switcherSuite)
+    defer { switcherPrefs.removePersistentDomain(forName: switcherSuite) }
+    for dark in [false, true] {
+      try snapshot(
+        NavigationStack { WindowSwitcherPage(fixedExcluded: []) }.defaultAppStorage(switcherPrefs),
+        size: NSSize(width: 640, height: 1180), dark: dark,
+        to: "\(out)/settings-dock-preview-switcher\(dark ? "-dark" : "").png")
+    }
+    switcherPrefs.set("stay", forKey: Prefs.dockPreviewSwitcherRelease)
+    switcherPrefs.set("app", forKey: Prefs.dockPreviewSwitcherOrder)
+    switcherPrefs.set(false, forKey: Prefs.dockPreviewSwitcherScreens)
+    switcherPrefs.set("hide", forKey: Prefs.dockPreviewSwitcherTucked)
+    switcherPrefs.set("icons", forKey: Prefs.dockPreviewSwitcherLook)
+    switcherPrefs.set(true, forKey: Prefs.dockPreviewSwitcherMerges)
+    switcherPrefs.set(100, forKey: Prefs.dockPreviewSwitcherDelay)
+    try snapshot(
+      NavigationStack {
+        WindowSwitcherPage(fixedExcluded: ["com.apple.Safari", "com.apple.finder"])
+      }.defaultAppStorage(switcherPrefs),
+      size: NSSize(width: 640, height: 1240), dark: false,
+      to: "\(out)/settings-dock-preview-switcher-custom.png")
 
     let navigation = SettingsNavigation(defaults: nil)  // 换页不写用户的偏好
     navigation.page = .dockPreview

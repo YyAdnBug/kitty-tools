@@ -295,6 +295,14 @@ import UniformTypeIdentifiers
   @ObservationIgnored var menuBarMatches: (String) -> [LauncherItem] = { _ in [] }
   /// 那一行的 ↩（启动器已收起）：打开那个图标的菜单、要按的项按下去（MenuBarTidy.open(target:)）
   @ObservationIgnored var openMenuBar: (String) -> Void = { _ in }
+  /// 列开着的窗口、建好行（窗口切换器加强第 4 批，AppDelegate 接 WindowSwitcher.launcherRows；插件没添加时不调）。
+  /// 读各 App 的辅助功能要在主线程，所以不在打字那一下读：每次呼出第一次要用时排一个任务读，读完重搜（同菜单项 loadMenu）
+  @ObservationIgnored var listWindows: () -> [LauncherItem] = { [] }
+  /// 那一行的 ↩（启动器已收起）：切到那扇窗口
+  @ObservationIgnored var focusWindow: (String) -> Void = { _ in }
+  /// 这次呼出列到的窗口（收起、再呼出时清掉）和正在列的那一次
+  @ObservationIgnored var windowRows: [LauncherItem]?
+  @ObservationIgnored var windowTask: Task<Void, Never>?
   /// 这次呼出时的前台 App（prepareForShow 记下，收起时清掉）
   @ObservationIgnored var menuTarget: NSRunningApplication?
   /// 读到的菜单（哪个 App、什么时候读的、建好的行；收起后留着，staleAfter 以内再呼出同一个 App 不重读）和正在读的那一次

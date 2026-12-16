@@ -536,6 +536,28 @@ enum Prefs {
   /// 这台 Mac 上系统的 ⌘Tab 现在是被本 App 关着的（关成了记 true，还回去记 false）：闪退后下次启动认出来、该还的还回去。
   /// 这台 Mac 自己的状态，不注册默认值（不导出、不同步）
   nonisolated static let dockPreviewCmdTabTaken = "dockPreviewCmdTabTaken"
+  /// 窗口切换器的外观和列法（2026-12-15 拍板页 CH6mvPSgZDrQa9mTbeXpFz，DockPreview/SwitcherOptions.swift；都跟着导出走）：
+  /// 缩略图多大（SwitcherOptions.Size：auto 默认 / small / medium / large）、松开修饰键后（Release：focus 切过去，默认 / stay 一直开着）、
+  /// 面板出在哪块屏（Screen：mouse 默认 / front / main）、最小化和隐藏的（Tucked：show / last 排在最后，默认 / hide）、排法
+  /// （Order：recent 默认 / app）、列不列别的桌面 / 别的屏幕上的（默认都列）、列不列没有窗口的 App（默认不列）、不列的 App（bundle id）
+  nonisolated static let dockPreviewSwitcherSize = "dockPreviewSwitcherSize"
+  /// 第 2 批：样式（SwitcherOptions.Look：thumbnails 默认 / icons / titles）、App 图标样式里同一 App 合成一格（默认关）、
+  /// 缩略图下面写标题（默认开）、角标（默认开）、出现前等多久（毫秒，0 / 100 / 200，默认 0）
+  nonisolated static let dockPreviewSwitcherLook = "dockPreviewSwitcherLook"
+  nonisolated static let dockPreviewSwitcherMerges = "dockPreviewSwitcherMerges"
+  nonisolated static let dockPreviewSwitcherTitles = "dockPreviewSwitcherTitles"
+  nonisolated static let dockPreviewSwitcherBadges = "dockPreviewSwitcherBadges"
+  nonisolated static let dockPreviewSwitcherDelay = "dockPreviewSwitcherDelay"
+  /// 第 3 批：预览所选窗口（默认关）
+  nonisolated static let dockPreviewSwitcherPreview = "dockPreviewSwitcherPreview"
+  nonisolated static let dockPreviewSwitcherRelease = "dockPreviewSwitcherRelease"
+  nonisolated static let dockPreviewSwitcherScreen = "dockPreviewSwitcherScreen"
+  nonisolated static let dockPreviewSwitcherTucked = "dockPreviewSwitcherTucked"
+  nonisolated static let dockPreviewSwitcherOrder = "dockPreviewSwitcherOrder"
+  nonisolated static let dockPreviewSwitcherSpaces = "dockPreviewSwitcherSpaces"
+  nonisolated static let dockPreviewSwitcherScreens = "dockPreviewSwitcherScreens"
+  nonisolated static let dockPreviewSwitcherWindowless = "dockPreviewSwitcherWindowless"
+  nonisolated static let dockPreviewSwitcherExcluded = "dockPreviewSwitcherExcluded"
   /// 程序坞预览：点已经在前台、屏上有窗口的 App 的程序坞图标就收起它，再点回来（issue #75，2026-12-08，默认关；
   /// DockPreview/DockClick.swift）。键名是只做隐藏时起的，12-09 加了最小化，没改名
   nonisolated static let dockPreviewClickHide = "dockPreviewClickHide"
@@ -914,6 +936,21 @@ enum Prefs {
       dockPreviewCmdTab: true,
       dockPreviewHover: true,
       dockPreviewReplaceCmdTab: false,
+      dockPreviewSwitcherSize: SwitcherOptions.Size.auto.rawValue,
+      dockPreviewSwitcherLook: SwitcherOptions.Look.thumbnails.rawValue,
+      dockPreviewSwitcherMerges: false,
+      dockPreviewSwitcherTitles: true,
+      dockPreviewSwitcherBadges: true,
+      dockPreviewSwitcherDelay: 0,
+      dockPreviewSwitcherPreview: false,
+      dockPreviewSwitcherRelease: SwitcherOptions.Release.focus.rawValue,
+      dockPreviewSwitcherScreen: SwitcherOptions.Screen.mouse.rawValue,
+      dockPreviewSwitcherTucked: SwitcherOptions.Tucked.last.rawValue,
+      dockPreviewSwitcherOrder: SwitcherOptions.Order.recent.rawValue,
+      dockPreviewSwitcherSpaces: true,
+      dockPreviewSwitcherScreens: true,
+      dockPreviewSwitcherWindowless: false,
+      dockPreviewSwitcherExcluded: [String](),
       dockPreviewClickHide: false,
       dockPreviewClickStyle: DockClick.Style.hide.rawValue,
       dockPreviewClickMultiple: DockClick.Multiple.all.rawValue,

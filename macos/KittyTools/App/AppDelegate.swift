@@ -877,6 +877,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // 菜单栏图标和它们菜单里记下来的项（菜单栏收纳第 4 批 D9）
     model.menuBarMatches = { [unowned self] in menuBarTidy.searchRows($0) }
     model.openMenuBar = { [unowned self] in menuBarTidy.open(target: $0) }
+    // 开着的窗口（窗口切换器加强第 4 批）：归程序坞预览插件，要辅助功能授权（WindowSwitcher 自己看）
+    model.listWindows = { [unowned self] in
+      Feature.dockPreview.isOn ? windowSwitcher.launcherRows() : []
+    }
+    model.focusWindow = { [unowned self] in windowSwitcher.focusLauncherWindow($0) }
     model.pressMenu = { [unowned self] entry in
       guard Feature.appShortcuts.isOn,
         let app = NSRunningApplication(processIdentifier: entry.pid), !app.isTerminated

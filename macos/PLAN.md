@@ -708,6 +708,15 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
   时弹出」开关（默认开），只用切换器的人关掉它。第 3 批：可选「换掉系统的 ⌘Tab」（默认关；私有 `CGSSetSymbolicHotKeyEnabled` 关掉系统的
   ⌘Tab / ⇧⌘Tab、HotKeyCenter 多挂一个 ⌘Tab；退出、关掉功能时还回去，闪退后下次启动按 `Prefs.dockPreviewCmdTabTaken` 认出来还）。
   规矩在 mac-dock-preview §5⅞，手测 HANDTEST「窗口切换器」。
+  **加强**（2026-12-15 用户「像 AltTab 那样可以有多种形式、可以调整大小，再丰富一下」，拍板页
+  https://claude.ai/artifact/CH6mvPSgZDrQa9mTbeXpFz 全部按推荐，放 0.12.0；打开时一道白光是缩略图逐张淡入，修法进了 0.11.1）：
+  第 1 批 = 设置 › 程序坞预览 › 切换窗口 ›「外观与窗口」子页（`Settings/WindowSwitcherPage.swift`，偏好在 `DockPreview/SwitcherOptions.swift`）：
+  大小（自动 / 小 / 中 / 大）、显示在（鼠标所在 / 前台窗口所在 / 主屏幕）、松开修饰键后（切过去 / 保持开着）、排序（最近用过 / 按 App 分组）、
+  列哪些（别的桌面、别的屏幕、最小化和隐藏的：列出来 / 排在最后（默认）/ 不列、没有窗口的 App）、不列的 App 名单；面板里加 Q 退出 App、
+  H 隐藏 / 显示 App、F 进出全屏、1–9 直接切。第 2 批 = App 图标 / 标题列表两种样式（不截图、不要屏幕录制授权）、App 图标里同一 App
+  合成一格（` / ↓ 挑它的窗口）、更多（缩略图下面写标题、角标、出现前等多久）、悬停全屏钮、滚轮翻排。第 3 批 = 预览所选窗口
+  （`WindowPreviewOverlay`，默认关）、按 / 打字搜索（拼音同启动器）、缩略图样式下选中那张每 0.5 秒重截。第 4 批 = 启动器里
+  搜窗口（结果多一组「窗口」，`LauncherItem.Kind.window`，↩ 切过去）。四批都在 `switcher-plus-wip`，待手测 HANDTEST「窗口切换器」18–31。
 
 ### 刘海岛交互（0.7.0，2026-10-26 立项）
 

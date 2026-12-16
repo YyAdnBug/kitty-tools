@@ -599,7 +599,7 @@ import SwiftUI
       window.state == .shown, lister.minimize(window)
     else { return }
     model.windows[index] = DockWindow(
-      id: window.id, title: window.title, state: .minimized, size: window.size)
+      id: window.id, title: window.title, state: .minimized, size: window.size, frame: window.frame)
   }
 
   private func close(_ window: DockWindow) {

@@ -1,4 +1,6 @@
-// 窗口切换器（2026-12-14）的纯函数：排序、一开始选哪张、要按着的修饰键、↑↓ 换排、一次列几个 App 的快捷键归属
+// 窗口切换器（2026-12-14）的纯函数：排序、一开始选哪张、要按着的修饰键、↑↓ 换排、一次列几个 App 的快捷键归属；
+// 2026-12-15 加强第 1 批：排序的几档和按 App 分组、列哪些（筛选）、大小档位、读设置、数字键；
+// 第 2 批：App 图标、标题列表的排法，同一 App 合成一格，样式和出现前等多久的读法；第 3 批：打字搜索；第 4 批：启动器里搜窗口
 import AppKit
 import Carbon.HIToolbox
 import Testing
@@ -25,6 +27,302 @@ struct WindowSwitcherTests {
     ]
     let ordered = WindowSwitcher.ordered(entries, zOrder: [3: 5, 2: 9], recent: [30, 10, 20])
     #expect(ordered.map(\.id) == [3, 2, 4, 7, 1, 5, 6])
+  }
+
+  /// 最小化和隐藏的排在最后（tuckedLast）、按 App 分组（byApp）；没有窗口的 App 不管怎么排都在最后
+  @Test func orderedTiersAndGroups() {
+    let entries = [
+      entry(99, pid: 50, state: .windowless),
+      entry(1, pid: 10, state: .minimized), entry(2, pid: 20), entry(3, pid: 10),
+      entry(4, pid: 30, state: .elsewhere), entry(5, pid: 20, state: .hidden),
+      entry(6, pid: 40, state: .elsewhere), entry(7, pid: 30, state: .elsewhere),
+    ]
+    let z: [CGWindowID: Int] = [3: 5, 2: 9]
+    let recent: [pid_t] = [30, 10, 20, 50]
+    #expect(
+      WindowSwitcher.ordered(entries, zOrder: z, recent: recent).map(\.id)
+        == [3, 2, 4, 7, 1, 5, 6, 99])
+    #expect(
+      WindowSwitcher.ordered(entries, zOrder: z, recent: recent, tuckedLast: true).map(\.id)
+        == [3, 2, 4, 7, 6, 1, 5, 99])
+    #expect(
+      WindowSwitcher.ordered(entries, zOrder: z, recent: recent, byApp: true).map(\.id)
+        == [3, 1, 2, 5, 4, 7, 6, 99])
+    #expect(
+      WindowSwitcher.ordered(entries, zOrder: z, recent: recent, tuckedLast: true, byApp: true)
+        .map(\.id) == [3, 1, 2, 5, 4, 7, 6, 99])
+  }
+
+  /// 列哪些：别的桌面、最小化和隐藏的看开关；别的屏幕 = 中心落在另一块屏上，不知道在哪、不在任何屏上的照列
+  @Test func keepsFollowsTheFilters() {
+    let left = CGRect(x: 0, y: 0, width: 1000, height: 800)
+    let right = CGRect(x: 1000, y: 0, width: 1000, height: 800)
+    func window(_ state: DockWindow.State, _ frame: CGRect = .zero) -> DockWindow {
+      DockWindow(id: 1, title: "", state: state, size: frame.size, frame: frame)
+    }
+    func keeps(_ window: DockWindow, _ options: SwitcherOptions) -> Bool {
+      WindowSwitcher.keeps(window, options: options, screen: left, screens: [left, right])
+    }
+    var options = SwitcherOptions()
+    #expect(keeps(window(.elsewhere), options))
+    #expect(keeps(window(.minimized), options))
+    options.otherSpaces = false
+    #expect(!keeps(window(.elsewhere), options))
+    #expect(keeps(window(.shown), options))
+    options.tucked = .hide
+    #expect(!keeps(window(.minimized), options) && !keeps(window(.hidden), options))
+    options = SwitcherOptions()
+    let onRight = CGRect(x: 1200, y: 100, width: 600, height: 400)
+    let straddling = CGRect(x: 700, y: 100, width: 600, height: 400)  // 中心 1000 在右边那块
+    let offscreen = CGRect(x: 3000, y: 100, width: 600, height: 400)
+    #expect(keeps(window(.shown, onRight), options))
+    options.otherScreens = false
+    #expect(!keeps(window(.shown, onRight), options))
+    #expect(!keeps(window(.minimized, straddling), options))
+    #expect(keeps(window(.shown, CGRect(x: 100, y: 100, width: 300, height: 300)), options))
+    #expect(keeps(window(.shown), options))
+    #expect(keeps(window(.shown, offscreen), options))
+  }
+
+  /// AppKit 的框换成窗口服务器的：主屏 900 高，左下角 (0, 0) 的 100 × 100 在窗口服务器里顶边是 800
+  @Test func serverRectFlipsY() {
+    #expect(
+      WindowSwitcher.serverRect(NSRect(x: 10, y: 0, width: 100, height: 100), primaryHeight: 900)
+        == CGRect(x: 10, y: 800, width: 100, height: 100))
+  }
+
+  /// 大小：自动从大那一档（200）起、放不下就缩；小中大就用那个高，放不下换行，排满屏还放不下才缩（不低于 fixedFloor）；
+  /// 没有屏幕录制授权时是定死的图标位
+  @Test func planFollowsTheSize() {
+    let three = Array(repeating: CGSize(width: 1200, height: 800), count: 3)
+    func height(_ windows: [CGSize], _ size: SwitcherOptions.Size, along: CGFloat = 1300)
+      -> CGFloat?
+    {
+      WindowSwitcher.plan(windows, size: size, along: along, across: 700, compact: false)
+        .thumbs.first?.height
+    }
+    #expect(height(three, .auto) == 200)
+    #expect(height(three, .small) == 100)
+    #expect(height(three, .medium) == 140)
+    #expect(height(three, .large) == 200)
+    // 一排放不下：自动缩，定的换行不缩
+    let eight = Array(repeating: CGSize(width: 1200, height: 800), count: 8)
+    #expect(height(eight, .auto)! < 200)
+    #expect(height(eight, .large) == 200)
+    #expect(
+      WindowSwitcher.plan(eight, size: .large, along: 1300, across: 700, compact: false).lines.count
+        > 1)
+    // 多到排满屏：定的那一档也缩，直到全列下或到下限
+    let many = Array(repeating: CGSize(width: 1200, height: 800), count: 40)
+    let crowded = WindowSwitcher.plan(many, size: .large, along: 1300, across: 700, compact: false)
+    #expect(crowded.thumbs.count == 40 || crowded.thumbs.first?.height == WindowSwitcher.fixedFloor)
+    #expect(crowded.thumbs.first!.height < 200)
+    // 自动也一样接着缩：不比「小」列得少（评审 5）
+    let auto = WindowSwitcher.plan(many, size: .auto, along: 1300, across: 700, compact: false)
+    let small = WindowSwitcher.plan(many, size: .small, along: 1300, across: 700, compact: false)
+    #expect(auto.thumbs.count >= small.thumbs.count)
+    let compact = WindowSwitcher.plan(three, size: .large, along: 1300, across: 700, compact: true)
+    #expect(compact.thumbs.first == DockPreviewLayout.compactThumb)
+  }
+
+  /// 读设置：没存过、认不出的值按默认（导入的文件、手改的偏好）
+  @Test func optionsFallBackToDefaults() throws {
+    let suite = "kitty-test-switcher-options"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    #expect(SwitcherOptions(defaults) == SwitcherOptions())
+    defaults.set("huge", forKey: Prefs.dockPreviewSwitcherSize)
+    defaults.set(3, forKey: Prefs.dockPreviewSwitcherRelease)
+    defaults.set("yes", forKey: Prefs.dockPreviewSwitcherSpaces)
+    #expect(SwitcherOptions(defaults) == SwitcherOptions())
+    defaults.set("large", forKey: Prefs.dockPreviewSwitcherSize)
+    defaults.set("stay", forKey: Prefs.dockPreviewSwitcherRelease)
+    defaults.set("app", forKey: Prefs.dockPreviewSwitcherOrder)
+    defaults.set(false, forKey: Prefs.dockPreviewSwitcherScreens)
+    defaults.set(["com.example.vm"], forKey: Prefs.dockPreviewSwitcherExcluded)
+    let options = SwitcherOptions(defaults)
+    #expect(options.size == .large && options.release == .stay && options.order == .app)
+    #expect(!options.otherScreens && options.excluded == ["com.example.vm"])
+  }
+
+  /// 第二张是「没有窗口的 App」那一格：按一下马上松开不该去打开它，选第一张；按 App 分组只改排法，「上一扇」照最近用过认
+  @Test func initialSelectionSkipsWindowlessAndFollowsGrouping() {
+    let windowless = [entry(1, pid: 10), entry(99, pid: 50, state: .windowless)]
+    #expect(WindowSwitcher.initialSelection(windowless, front: 10) == 0)
+    // 最近用过：A-1、B-1、A-2 → 上一扇是 B-1；分组后 [A-1, A-2, B-1]，B-1 在下标 2
+    let recency = [entry(1, pid: 10), entry(2, pid: 20), entry(3, pid: 10)]
+    let previous = recency[WindowSwitcher.initialSelection(recency, front: 10)]
+    #expect(previous.id == 2)
+    #expect(WindowSwitcher.grouped(recency).map(\.id) == [1, 3, 2])
+    #expect(WindowSwitcher.grouped(recency).firstIndex { $0.id == previous.id } == 2)
+  }
+
+  /// App 图标样式：自动从 96 起、一排放不下缩（不低于 48）再换行，定的就用那一档；多到排满屏接着缩到 iconFloor
+  @Test func iconPlanSizes() {
+    func side(_ count: Int, _ size: SwitcherOptions.Size) -> CGFloat? {
+      WindowSwitcher.iconPlan(count: count, size: size, along: 1300, across: 700).thumbs.first
+        .map { $0.width - WindowSwitcher.iconPadding * 2 }
+    }
+    #expect(side(5, .auto) == 96)
+    #expect(side(5, .small) == 48)
+    #expect(side(5, .medium) == 64)
+    #expect(side(5, .large) == 96)
+    // 20 个一排放不下：自动缩到 48、换成两排，全列下
+    let twenty = WindowSwitcher.iconPlan(count: 20, size: .auto, along: 1300, across: 700)
+    #expect(twenty.thumbs.count == 20 && twenty.lines.count == 2)
+    #expect(side(20, .auto) == 48)
+    #expect(side(20, .large) == 96)
+    // 多到排满屏：缩到下限
+    #expect(side(500, .large) == WindowSwitcher.iconFloor)
+    // 面板 = 格子那一块 + 四周 + 顶上一行 + 底下写标题那一行
+    let plan = WindowSwitcher.iconPlan(count: 3, size: .small, along: 1300, across: 700)
+    #expect(
+      plan.panel.height
+        == plan.content.height + DockPreviewLayout.padding * 2 + DockPreviewLayout.headerHeight
+        + WindowSwitcher.iconFooter)
+  }
+
+  /// 标题列表：一列排满了另起一列，宽按档位；排满这块屏的不列
+  @Test func titlePlanColumns() {
+    let plan = WindowSwitcher.titlePlan(count: 30, size: .auto, along: 1300, across: 700)
+    #expect(plan.thumbs.count == 30)
+    #expect(plan.lines == [0..<20, 20..<30])
+    #expect(plan.thumbs.first == CGSize(width: 420, height: 30))
+    #expect(plan.content == CGSize(width: 844, height: 676))
+    let narrow = WindowSwitcher.titlePlan(count: 100, size: .large, along: 600, across: 300)
+    #expect(narrow.lines.count == 1 && narrow.thumbs.first?.width == 540)
+    #expect(narrow.thumbs.count == narrow.lines[0].count)
+  }
+
+  /// 同一个 App 合成一格：每个 App 留排在最前的那张，members 按原来的先后
+  @Test func mergedKeepsFirstOfEachApp() {
+    let entries = [entry(1, pid: 10), entry(2, pid: 20), entry(3, pid: 10), entry(4, pid: 30)]
+    let merged = WindowSwitcher.merged(entries)
+    #expect(merged.cells.map(\.id) == [1, 2, 4])
+    #expect(merged.members[10]?.map(\.id) == [1, 3])
+    #expect(merged.members[20]?.map(\.id) == [2])
+  }
+
+  /// 样式、出现前等多久：认不出的按默认（等多久只认 0 / 100 / 200）
+  @Test func lookAndDelayOptions() throws {
+    let suite = "kitty-test-switcher-look"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set("icons", forKey: Prefs.dockPreviewSwitcherLook)
+    defaults.set(150, forKey: Prefs.dockPreviewSwitcherDelay)
+    defaults.set(true, forKey: Prefs.dockPreviewSwitcherMerges)
+    var options = SwitcherOptions(defaults)
+    #expect(options.look == .icons && options.delay == 0 && options.merges)
+    defaults.set(200, forKey: Prefs.dockPreviewSwitcherDelay)
+    defaults.set("cards", forKey: Prefs.dockPreviewSwitcherLook)
+    options = SwitcherOptions(defaults)
+    #expect(options.look == .thumbnails && options.delay == 200)
+  }
+
+  /// 搜索：标题、App 名（中文认拼音全拼和首字母）；空的给原样；合成一格时这一格里任何一扇对上都算
+  @Test func searchMatchesTitlesAppsAndPinyin() {
+    func titled(_ id: CGWindowID, _ title: String, pid: pid_t, app: String)
+      -> WindowSwitcherModel.Entry
+    {
+      .init(
+        window: DockWindow(
+          id: id, title: title, state: .shown, size: CGSize(width: 800, height: 600)),
+        pid: pid, appName: app)
+    }
+    let entries = [
+      titled(1, "起始页", pid: 10, app: "Safari"), titled(2, "下载", pid: 20, app: "访达"),
+      titled(3, "周报.docx", pid: 30, app: "Microsoft Word"), titled(4, "文稿", pid: 20, app: "访达"),
+    ]
+    #expect(WindowSwitcher.searched(entries, query: "").map(\.id) == [1, 2, 3, 4])
+    #expect(WindowSwitcher.searched(entries, query: "  ").map(\.id) == [1, 2, 3, 4])
+    #expect(WindowSwitcher.searched(entries, query: "safari").map(\.id) == [1])
+    #expect(WindowSwitcher.searched(entries, query: "qsy").map(\.id) == [1])
+    #expect(WindowSwitcher.searched(entries, query: "fangda").map(\.id) == [2, 4])
+    #expect(WindowSwitcher.searched(entries, query: "word").map(\.id) == [3])
+    #expect(WindowSwitcher.searched(entries, query: "zhoubao").map(\.id) == [3])
+    #expect(WindowSwitcher.searched(entries, query: "xyzzy").isEmpty)
+    // 合成一格：访达那一格摆的是「下载」，搜「文稿」对上格里的「文稿」那扇、给出它（这一格改摆它，↩ 切到它）；
+    // 搜「访达」两扇一样好，留现在摆的「下载」
+    let merged = WindowSwitcher.merged(entries)
+    #expect(
+      WindowSwitcher.searched(merged.cells, query: "文稿", members: merged.members).map(\.id) == [4])
+    #expect(
+      WindowSwitcher.searched(merged.cells, query: "访达", members: merged.members).map(\.id) == [2])
+    // 先算好的搜索词和当场算的一样
+    let terms = Dictionary(
+      uniqueKeysWithValues: entries.map { ($0.id, WindowSwitcher.searchTerms(for: $0)) })
+    #expect(WindowSwitcher.searched(entries, query: "qsy", terms: terms).map(\.id) == [1])
+  }
+
+  /// 第 4 批：启动器的「窗口」一组——每次呼出第一次要用时排一个任务去列（打字那一下先没有），列完重搜；有本地结果时接在
+  /// 后面，没有时对得好的（词首以上）是第一行（↩ 切过去），只是子串对上的排在兜底搜索后面；插件没添加时不列；↩ 收起、按编号切
+  @Test func launcherListsWindows() async throws {
+    let model = LauncherModel(usage: try LauncherUsage(db: Database(path: ":memory:")), apps: [])
+    var lists = 0
+    var focused: [String] = []
+    func window(_ id: Int, _ title: String) -> LauncherItem {
+      let terms = LauncherItem.searchTerms(title, chinese: nil, english: title)
+      return LauncherItem(
+        kind: .window, target: String(id), title: title, subtitle: "Microsoft Word",
+        names: terms.names, initials: terms.initials)
+    }
+    model.listWindows = {
+      lists += 1
+      return [window(42, "周报.docx"), window(43, "我的周报草稿")]
+    }
+    model.focusWindow = { focused.append($0) }
+    model.prepareForShow()
+    model.query = "周报"
+    await model.windowLookup()
+    #expect(lists == 1)
+    // 「周报.docx」开头对上：第一行、默认选中；「我的周报草稿」只是子串：排在兜底搜索后面
+    #expect(model.results.first?.target == "42" && model.selection == 0)
+    let search = try #require(model.results.firstIndex { $0.kind == .search })
+    let weak = try #require(model.results.firstIndex { $0.target == "43" })
+    #expect(search < weak)
+    // 同一次呼出里再打字不重列
+    model.query = "周报.d"
+    await model.windowLookup()
+    #expect(lists == 1)
+    model.execute(try #require(model.results.first { $0.kind == .window }))
+    #expect(focused == ["42"])
+    // 再呼出：重列
+    model.didHide()
+    model.prepareForShow()
+    model.query = "周报"
+    await model.windowLookup()
+    #expect(lists == 2)
+    // 插件没添加：不列
+    model.didHide()
+    var state = LauncherItem.ActionState()
+    state.features.remove(.dockPreview)
+    model.actionState = { state }
+    model.prepareForShow()
+    model.query = "周报"
+    await model.windowLookup()
+    #expect(!model.results.contains { $0.kind == .window })
+    #expect(lists == 2)
+  }
+
+  /// 启动器那一行的副标题：App 名，最小化、隐藏、在别的桌面的再带上；没标题的（标题已经是 App 名）只写状态
+  @Test func launcherSubtitle() {
+    #expect(WindowSwitcher.launcherSubtitle(entry(1, pid: 10)) == "App 10")
+    #expect(
+      WindowSwitcher.launcherSubtitle(entry(1, pid: 10, state: .minimized)) == "App 10 · 已最小化")
+    let untitled = WindowSwitcherModel.Entry(
+      window: DockWindow(id: 2, title: "", state: .elsewhere, size: .zero), pid: 10, appName: "访达")
+    #expect(WindowSwitcher.launcherSubtitle(untitled) == "在别的桌面")
+  }
+
+  /// 数字键：上面一排和小键盘的 1–9；0 不算
+  @Test func digitKeys() {
+    #expect(WindowSwitcher.digits[kVK_ANSI_1] == 1 && WindowSwitcher.digits[kVK_ANSI_9] == 9)
+    #expect(WindowSwitcher.digits[kVK_ANSI_5] == 5 && WindowSwitcher.digits[kVK_ANSI_6] == 6)
+    #expect(WindowSwitcher.digits[kVK_ANSI_Keypad7] == 7)
+    #expect(WindowSwitcher.digits[kVK_ANSI_0] == nil)
+    #expect(Set(WindowSwitcher.digits.values) == Set(1...9))
+    // 没有窗口的 App 那一格的编号不会和真的窗口撞
+    #expect(WindowSwitcher.placeholderID(1234) > 0x7FFF_0000)
   }
 
   /// 排第一的是前台 App 露着的那扇（现在用着的）→ 选第二张；前台是别的（本 App、桌面）或者第一张不在屏上 → 第一张

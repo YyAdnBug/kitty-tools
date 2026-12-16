@@ -3142,6 +3142,26 @@
         }
       }
     },
+    "App 图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Icons"
+          }
+        }
+      }
+    },
+    "App 图标样式里同一个 App 合成一格时：在它的窗口里挑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With one cell per app in the App Icons style: pick among that app’s windows"
+          }
+        }
+      }
+    },
     "App 图标的样子，颜色不变" : {
       "localizations" : {
         "en" : {
@@ -5462,6 +5482,24 @@
         }
       }
     },
+    "launcher.kind.window" : {
+      "comment" : "启动器行右侧的类型",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Window"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "窗口"
+          }
+        }
+      }
+    },
     "launcher.menuItem.press" : {
       "comment" : "动作：执行前台 App 的一个菜单项",
       "extractionState" : "extracted_with_value",
@@ -6887,6 +6925,261 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "窗口切换,切换窗口,所有窗口,Alt Tab,Option Tab,⌥Tab,缩略图"
+          }
+        }
+      }
+    },
+    "search.dockPreview.switcherBadges" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Badge,Minimized,Hidden"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "角标,最小化,隐藏"
+          }
+        }
+      }
+    },
+    "search.dockPreview.switcherDelay" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delay,Wait,Flash"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "延迟,等待,闪"
+          }
+        }
+      }
+    },
+    "search.dockPreview.switcherExcluded" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exclude,Exceptions,Virtual Machine,Remote Desktop,Blacklist"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "排除,不列,虚拟机,远程桌面,例外"
+          }
+        }
+      }
+    },
+    "search.dockPreview.switcherLook" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Style,Thumbnails,App Icons,Titles,List"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "样式,缩略图,App 图标,标题,列表"
+          }
+        }
+      }
+    },
+    "search.dockPreview.switcherMerges" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merge,Group,One App"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "合并,分组,一个 App"
+          }
+        }
+      }
+    },
+    "search.dockPreview.switcherOrder" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sort,Group,Order,Recently Used"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "排序,分组,最近用过"
+          }
+        }
+      }
+    },
+    "search.dockPreview.switcherPreview" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview,Full Size,In Place"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "预览,全尺寸,原来的位置"
+          }
+        }
+      }
+    },
+    "search.dockPreview.switcherRelease" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Release,Hold,Keep Open"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "松开,按住,保持开着"
+          }
+        }
+      }
+    },
+    "search.dockPreview.switcherScreen" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen,Display,Multiple Displays,Main Display,Mouse"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "屏幕,显示器,多屏,主屏幕,鼠标"
+          }
+        }
+      }
+    },
+    "search.dockPreview.switcherScreens" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen,Display,Multiple Displays"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "屏幕,显示器,多屏"
+          }
+        }
+      }
+    },
+    "search.dockPreview.switcherSize" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Size,Thumbnail,Auto,Small,Medium,Large"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "大小,缩略图,自动,小,中,大"
+          }
+        }
+      }
+    },
+    "search.dockPreview.switcherSpaces" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desktop,Space,Mission Control"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "桌面,空间,调度中心"
+          }
+        }
+      }
+    },
+    "search.dockPreview.switcherTitles" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title,Window Name"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "标题,窗口名"
+          }
+        }
+      }
+    },
+    "search.dockPreview.switcherTucked" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minimized,Hidden"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "最小化,隐藏"
+          }
+        }
+      }
+    },
+    "search.dockPreview.switcherWindowless" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Windows,Windowless,Open"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "没有窗口,打开"
           }
         }
       }
@@ -14051,6 +14344,26 @@
         }
       }
     },
+    "不列" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exclude"
+          }
+        }
+      }
+    },
+    "不列这些 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exclude These Apps"
+          }
+        }
+      }
+    },
     "不到 1 分钟" : {
       "localizations" : {
         "en" : {
@@ -14127,6 +14440,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rarely Used Icons"
+          }
+        }
+      }
+    },
+    "不截图，不用屏幕录制授权" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No screenshots, no Screen Recording permission needed"
           }
         }
       }
@@ -14707,6 +15030,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose source and target keys for each keyboard"
+          }
+        }
+      }
+    },
+    "主屏幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Main Display"
           }
         }
       }
@@ -16303,6 +16636,16 @@
         }
       }
     },
+    "保持开着" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Open"
+          }
+        }
+      }
+    },
     "保留" : {
       "localizations" : {
         "en" : {
@@ -17357,6 +17700,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show All Once"
+          }
+        }
+      }
+    },
+    "共 %lld 扇窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld windows"
           }
         }
       }
@@ -18509,6 +18862,16 @@
         }
       }
     },
+    "出现前等多久" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delay Before Showing"
+          }
+        }
+      }
+    },
     "出现在指针旁边" : {
       "localizations" : {
         "en" : {
@@ -18689,6 +19052,16 @@
         }
       }
     },
+    "切换到窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to Window"
+          }
+        }
+      }
+    },
     "切换当前 App 的窗口" : {
       "localizations" : {
         "en" : {
@@ -18765,6 +19138,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A light trackpad tap when you skip or expand"
+          }
+        }
+      }
+    },
+    "切过去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch"
+          }
+        }
+      }
+    },
+    "切过去并进入或退出全屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to it and enter or exit full screen"
           }
         }
       }
@@ -18909,6 +19302,16 @@
         }
       }
     },
+    "列出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        }
+      }
+    },
     "列出正在运行的 App：↩ 强制退出（再按一次确认）" : {
       "localizations" : {
         "en" : {
@@ -18935,6 +19338,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "List running apps: ↩ hides, ⌘↩ force quits (press again to confirm)"
+          }
+        }
+      }
+    },
+    "列哪些窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which Windows to Show"
           }
         }
       }
@@ -19533,6 +19946,26 @@
         }
       }
     },
+    "别的屏幕上的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On Other Displays"
+          }
+        }
+      }
+    },
+    "别的桌面上的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On Other Desktops"
+          }
+        }
+      }
+    },
     "别的桌面上的窗口不列" : {
       "localizations" : {
         "en" : {
@@ -19769,6 +20202,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The app you selected text in is no longer in front, so nothing was replaced"
+          }
+        }
+      }
+    },
+    "前台窗口所在的屏幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Display with the Front Window"
           }
         }
       }
@@ -21685,6 +22128,16 @@
         }
       }
     },
+    "只列切换器所在那块屏幕上的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only windows on the display the switcher is on"
+          }
+        }
+      }
+    },
     "只列这台 Mac 上装了的浏览器。" : {
       "localizations" : {
         "en" : {
@@ -22695,6 +23148,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t compose the image"
+          }
+        }
+      }
+    },
+    "同一个 App 合成一格" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One Cell per App"
+          }
+        }
+      }
+    },
+    "同一个 App 的窗口挨在一起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows of the same app stay together"
           }
         }
       }
@@ -26009,6 +26482,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Appearance"
+          }
+        }
+      }
+    },
+    "外观与窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appearance & Windows"
           }
         }
       }
@@ -30164,6 +30647,16 @@
         }
       }
     },
+    "已最小化、已隐藏、在别的桌面这些" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minimized, Hidden, On Another Desktop and so on"
+          }
+        }
+      }
+    },
     "已有的备份" : {
       "localizations" : {
         "en" : {
@@ -32692,6 +33185,16 @@
         }
       }
     },
+    "快速按一下就松开时，面板不闪出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A quick press and release won’t flash the panel"
+          }
+        }
+      }
+    },
     "快速查看" : {
       "localizations" : {
         "en" : {
@@ -33895,6 +34398,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Meditating"
+          }
+        }
+      }
+    },
+    "打字搜索窗口和 App（中文可以打拼音），↩ 切过去，Esc 清掉搜索" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type to search windows and apps (Chinese names match pinyin), ↩ switches, Esc clears the search"
           }
         }
       }
@@ -35883,12 +36396,42 @@
         }
       }
     },
+    "按 App 分组" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grouped by App"
+          }
+        }
+      }
+    },
     "按 C 拷贝放大镜下的色值" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Press C to copy the color below it"
+          }
+        }
+      }
+    },
+    "按 ` 或 ↓ 在它的窗口里挑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press ` or ↓ to pick among its windows"
+          }
+        }
+      }
+    },
+    "按 ↩ 或点一张才切过去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press ↩ or click a window to switch"
           }
         }
       }
@@ -36139,22 +36682,22 @@
         }
       }
     },
-    "按住修饰键连按 Tab 往后挑，加按 ⇧ 往前；松开就切到选中的那扇（按一下马上松开 = 切回上一扇）" : {
+    "按住修饰键连按 Tab 往后挑，加按 ⇧ 往前；松开就切到选中的那扇（按一下马上松开 = 切回上一扇；设置里能改成松开后保持开着）" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hold the modifier and press Tab to move forward, add ⇧ to go back; release to switch to the selected window (a quick press and release goes back to the previous window)"
+            "value" : "Hold the modifier and press Tab to move forward, add ⇧ to go back; release to switch to the selected window (a quick press switches back to the previous window; settings can keep it open after you release)"
           }
         }
       }
     },
-    "按住修饰键连按 Tab 挑一扇窗口，松开就切过去；最小化的、隐藏的和别的桌面上的窗口也列出来。W 关掉、M 最小化、Esc 不切。" : {
+    "按住修饰键连按 Tab 挑一扇窗口，松开就切过去。W 关掉、M 最小化、Q 退出 App、H 隐藏 App、F 全屏、1–9 直接切到第几张、/ 搜索，Esc 不切。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hold the modifier and press Tab to pick a window, release to switch to it; minimized, hidden and other-desktop windows are listed too. W closes, M minimizes, Esc cancels."
+            "value" : "Hold the modifier and press Tab to pick a window, then release to switch. W closes, M minimizes, Q quits the app, H hides the app, F toggles full screen, 1–9 jumps to that window, / searches, Esc cancels."
           }
         }
       }
@@ -37027,6 +37570,16 @@
         }
       }
     },
+    "排在最后" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Last"
+          }
+        }
+      }
+    },
     "排在第 %lld 个，前面的转完就开始" : {
       "localizations" : {
         "en" : {
@@ -37833,6 +38386,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Search snippets, Tab to filter"
+          }
+        }
+      }
+    },
+    "搜索窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Windows"
+          }
+        }
+      }
+    },
+    "搜索窗口和 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search windows and apps"
           }
         }
       }
@@ -40781,6 +41354,16 @@
         }
       }
     },
+    "显示角标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Badges"
+          }
+        }
+      }
+    },
     "普通 %@ · 留下的 %@" : {
       "localizations" : {
         "en" : {
@@ -41449,6 +42032,16 @@
         }
       }
     },
+    "最小化和隐藏的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minimized and Hidden"
+          }
+        }
+      }
+    },
     "最小化窗口" : {
       "localizations" : {
         "en" : {
@@ -41573,6 +42166,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No recently opened or downloaded files"
+          }
+        }
+      }
+    },
+    "最近用过" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recently Used"
           }
         }
       }
@@ -42785,6 +43388,16 @@
         }
       }
     },
+    "松开修饰键后" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After Releasing the Modifier"
+          }
+        }
+      }
+    },
     "柠檬" : {
       "comment" : "便签纸色的名字",
       "localizations" : {
@@ -43072,6 +43685,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Heading 3"
+          }
+        }
+      }
+    },
+    "标题列表" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title List"
           }
         }
       }
@@ -44677,6 +45300,16 @@
         }
       }
     },
+    "比如虚拟机、远程桌面：它们的窗口不出现在切换器里。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For example virtual machines or remote desktops: their windows won’t appear in the switcher."
+          }
+        }
+      }
+    },
     "比如音乐、浏览器里放视频的那个；切走再出来。" : {
       "localizations" : {
         "en" : {
@@ -45152,6 +45785,16 @@
         }
       }
     },
+    "没有不列的 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No excluded apps"
+          }
+        }
+      }
+    },
     "没有保存" : {
       "localizations" : {
         "en" : {
@@ -45572,6 +46215,16 @@
         }
       }
     },
+    "没有对上的窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matching windows"
+          }
+        }
+      }
+    },
     "没有导入" : {
       "localizations" : {
         "en" : {
@@ -45928,6 +46581,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not moved"
+          }
+        }
+      }
+    },
+    "没有窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Windows"
+          }
+        }
+      }
+    },
+    "没有窗口的 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps Without Windows"
           }
         }
       }
@@ -47638,6 +48311,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scroll to resize"
+          }
+        }
+      }
+    },
+    "滚轮上下翻排；悬停卡片时角上能关闭、最小化、进出全屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll to move between rows; hover a card to close, minimize or toggle full screen from its corner"
           }
         }
       }
@@ -49765,6 +50448,16 @@
         }
       }
     },
+    "直接切到第几张" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jump straight to that window"
+          }
+        }
+      }
+    },
     "直接粘贴" : {
       "localizations" : {
         "en" : {
@@ -50892,6 +51585,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Elements in Windows"
+          }
+        }
+      }
+    },
+    "立刻" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Immediately"
           }
         }
       }
@@ -52514,6 +53217,26 @@
         }
       }
     },
+    "缩略图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thumbnails"
+          }
+        }
+      }
+    },
+    "缩略图下面写窗口标题" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Window Titles Under Thumbnails"
+          }
+        }
+      }
+    },
     "缩略图可能对不上窗口" : {
       "localizations" : {
         "en" : {
@@ -53311,6 +54034,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy translations automatically"
+          }
+        }
+      }
+    },
+    "自动大小" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto Size"
           }
         }
       }
@@ -58628,6 +59361,16 @@
         }
       }
     },
+    "进入或退出全屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter or Exit Full Screen"
+          }
+        }
+      }
+    },
     "进入排在最前面的状态" : {
       "localizations" : {
         "en" : {
@@ -58968,6 +59711,16 @@
         }
       }
     },
+    "退出选中窗口的 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit the selected window’s app"
+          }
+        }
+      }
+    },
     "退出选字" : {
       "localizations" : {
         "en" : {
@@ -59180,6 +59933,16 @@
         }
       }
     },
+    "选中就打开它" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecting one opens it"
+          }
+        }
+      }
+    },
     "选中时原地展开预览" : {
       "localizations" : {
         "en" : {
@@ -59236,6 +59999,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The selected items have no extension, or you don’t have permission"
+          }
+        }
+      }
+    },
+    "选中的那扇在原来的位置盖一层图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows the selected window’s image in its own position"
           }
         }
       }
@@ -59554,6 +60327,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keep Awake stays on while the chosen apps are open"
+          }
+        }
+      }
+    },
+    "选择的 App 的窗口不出现在切换器里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows of the chosen apps won’t appear in the switcher"
           }
         }
       }
@@ -60861,6 +61644,16 @@
         }
       }
     },
+    "隐藏选中窗口的 App，再按一下显示回来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide the selected window’s app; press again to show it"
+          }
+        }
+      }
+    },
     "隔空投送" : {
       "localizations" : {
         "en" : {
@@ -61292,6 +62085,16 @@
         }
       }
     },
+    "预览所选窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview Selected Window"
+          }
+        }
+      }
+    },
     "颜色" : {
       "localizations" : {
         "en" : {
@@ -61682,6 +62485,16 @@
         }
       }
     },
+    "鼠标所在的屏幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Display with the Pointer"
+          }
+        }
+      }
+    },
     "鼠标指针顶在屏幕的某条边上时拨滚轮，一格调一档亮度或音量，往前拨是调高。几块屏时只认外沿，两块屏相接的那一段照常滚。只管一格一格的鼠标滚轮：按着 ⌘ ⌥ ⌃ ⇧ 时、在下面停用的 App 里照常滚。打开了 设置 › 刘海岛 › 音量与亮度 时显示在刘海上。" : {
       "localizations" : {
         "en" : {
@@ -61798,6 +62611,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "(Empty)"
+          }
+        }
+      }
+    },
+    "，" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ", "
           }
         }
       }

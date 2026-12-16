@@ -1,7 +1,8 @@
 // 设置 › 程序坞预览（第九族，2026-10-22；拍板 A2 A3 D1）。三组：
 // 「程序坞预览」——停在图标上时弹出（2026-12-14，默认开）、停多久再弹出、按 ⌘Tab 时也显示，页脚说怎么用；
 // 「切换窗口」（2026-12-14 窗口切换器，WindowSwitcher）——两个快捷键（默认 ⌥Tab、⌥`）、「换掉系统的 ⌘Tab」（默认关；打开时
-//   上一组的「按 ⌘Tab 时也显示」不列，AppDelegate.applyCommandTab），一句怎么用；清掉快捷键就是不用它；
+//   上一组的「按 ⌘Tab 时也显示」不列，AppDelegate.applyCommandTab）、「外观与窗口 ›」推进子页（2026-12-15，WindowSwitcherPage：
+//   大小、显示在、松开后、排序、列哪些、不列的 App），一句怎么用；清掉快捷键就是不用它；
 // 「权限」——辅助功能（缺了不能用）、屏幕录制（缺了只列标题、没有缩略图），PluginPermissionSection（插件页改版 C2：缺的时候
 //   排到最上面）；这台 Mac 上有私有接口取不到时，组下面橙字说少了什么（别的桌面上的窗口不列、切窗口可能不准）；
 // 最后「关于这个插件」（后台、同步、移除）。
@@ -9,7 +10,7 @@
 // （2026-11-06 拍板 C2，Prefs.dockPreviewCmdTab，默认开）、「点图标收起前台 App」（issue #75，Prefs.dockPreviewClickHide，默认关）
 // 和它的「收起方式」（隐藏 / 最小化，Prefs.dockPreviewClickStyle，默认隐藏）、「有多扇窗口时」全部收起 / 只收最前面的
 // （只在最小化时列出）/ 不收（Prefs.dockPreviewClickMultiple，默认全部收起），这两行开关关着时变灰；功能关着时都变灰。
-// 别的设置都没有：缩略图大小、列哪些窗口都是定死的（拍板 C1 C5），以后要再加。页头由 SettingsRoot 画（家族色青）。
+// 程序坞预览那一组的缩略图大小、列哪些窗口还是定死的（拍板 C1 C5）。页头画在自己的 NavigationStack 里（家族色青），推进子页时一起换掉。
 
 import SwiftUI
 
@@ -30,9 +31,31 @@ struct DockPreviewTab: View {
   /// 取不到的私有接口（截图自检传固定的；正常是 nil = 现问）
   var missing: [String]?
 
+  @AppStorage(Prefs.dockPreviewSwitcherSize) private var switcherSize = SwitcherOptions.Size.auto
+  @AppStorage(Prefs.dockPreviewSwitcherLook) private var switcherLook = SwitcherOptions.Look
+    .thumbnails
+
   var body: some View {
-    // 从系统设置授权回来，设置窗重新当 key 时重查「权限」组（同通用页；只认设置窗自己，F3）
-    form.onSettingsBecameKey { accessChecks += 1 }
+    // 截图自检单独画这一页时没有导航状态：给一个自己的栈
+    if let navigation {
+      NavigationStack(path: Bindable(navigation).path) { page }
+    } else {
+      NavigationStack { page }
+    }
+  }
+
+  private var page: some View {
+    VStack(spacing: 0) {
+      PageHeader(page: .dockPreview)
+      // 从系统设置授权回来，设置窗重新当 key 时重查「权限」组（同通用页；只认设置窗自己，F3）
+      form.onSettingsBecameKey { accessChecks += 1 }
+    }
+    .navigationTitle(SettingsPage.dockPreview.title)
+    .navigationDestination(for: String.self) { route in
+      Group {
+        if SettingsSubpage(route: route) == .dockPreviewSwitcher { WindowSwitcherPage() }
+      }
+    }
   }
 
   private var form: some View {
@@ -130,11 +153,19 @@ struct DockPreviewTab: View {
         }
         .disabled(!WindowServer.canReplaceCommandTab)
         .settingsAnchor(.dockPreviewReplaceCmdTab)
+        SettingsPushRow(
+          subpage: .dockPreviewSwitcher,
+          isNew: navigation.map { SettingsItem.subpageIsNew(.dockPreviewSwitcher, fresh: $0.fresh) }
+            ?? false,
+          value: WindowSwitcherPage.status(look: switcherLook, size: switcherSize)
+        ) {
+          navigation?.path = [SettingsSubpage.dockPreviewSwitcher.route]
+        }
       } header: {
         NewTitle("切换窗口", page: .dockPreview, fresh: navigation?.fresh ?? [])
       } footer: {
         SectionFootnote(
-          "按住修饰键连按 Tab 挑一扇窗口，松开就切过去；最小化的、隐藏的和别的桌面上的窗口也列出来。W 关掉、M 最小化、Esc 不切。")
+          "按住修饰键连按 Tab 挑一扇窗口，松开就切过去。W 关掉、M 最小化、Q 退出 App、H 隐藏 App、F 全屏、1–9 直接切到第几张、/ 搜索，Esc 不切。")
       }
       .gated(by: .dockPreview)
       .settingsAnchor(.dockPreviewSwitcher)
