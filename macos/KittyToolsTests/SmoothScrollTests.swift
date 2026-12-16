@@ -6,10 +6,12 @@
 //   记号的**合成**滚轮事件，量第一帧多快出来、一共滑多远、主线程卡住半秒时帧还在不在出、停了之后线程退没退。帧也带记号、
 //   回到拦截里就吞掉，一个都到不了别的 App。只有拦截没建起来时探针事件才会落到光标下的窗口（滚一下）：先等拦截建好才发
 // - record（TEST_RUNNER_KITTY_SMOOTH_SCROLL_RECORD=<秒>）：只听不改的拦截，这几秒里用真鼠标拨滚轮，打印系统给的每个事件的
-//   行数 / 像素 / 定点、连续不连续、阶段（拿来定「每行 40 点、一格至少一行」那两个数）；触控板也可以划几下对比
+//   行数 / 像素 / 定点、连续不连续、阶段、发送设备认成哪种（拿来定「每行 40 点、一格至少一行」那两个数；issue #103 起也看高分辨率
+//   滚轮是不是认成滚轮鼠标）；触控板也可以划几下对比
 
 import AppKit
 import Foundation
+import IOKit
 import Synchronization
 import Testing
 
@@ -86,6 +88,164 @@ struct SmoothScrollTests {
     // 合成的事件、拿不到设备的：不当成妙控鼠标
     #expect(!ScrollTap.isMagicMouse(sender: 0))
     #expect(!ScrollTap.isMagicMouse(sender: -1))
+  }
+
+  /// issue #103：罗技 MX Master 这类高分辨率滚轮自由滚动时发连续、不带阶段的像素滚动（报告人：isContinuous = 1、scrollPhase = 0），
+  /// 原来和触控板一起原样放过，平滑完全不起作用。滚轮鼠标（按发送设备认）发的这种照样平滑，按像素算、不放大成一行 40 点；
+  /// 反向、修饰键、停用的 App（#89）、一格一页（#72）、平滑程度 0 照一格一格的那套；合成的、触控板的、带阶段的照旧放过
+  @Test func hiResWheelIsSmoothedByPixels() {
+    var settings = S.Settings()
+    // 一下 3 个像素（行数是像素 / 10 = 0.3：按行算会放大成 40 点）
+    let notch = S.Wheel(continuous: true, wheelMouse: true, dy: -0.3, py: -3)
+    #expect(notch.isMouseWheel)
+    #expect(
+      S.decide(notch, settings: settings, excluded: false) == .smooth(dx: 0, dy: -3, flipped: false)
+    )
+    // 一串加起来和不平滑时一样远：30 下 90 点，一点不差地放出去
+    var motion = S.Motion()
+    for _ in 0..<30 {
+      guard case .smooth(let dx, let dy, _) = S.decide(notch, settings: settings, excluded: false)
+      else {
+        Issue.record("没平滑")
+        return
+      }
+      motion.add(dx: dx, dy: dy)
+    }
+    var sent = 0
+    while !motion.isIdle { sent += motion.step(dt: 1.0 / 60, tau: settings.tau).dy }
+    #expect(sent == -90)
+    // 滚动距离照乘；拇指滚轮（左右）同样
+    settings.speed = 200
+    #expect(
+      S.decide(notch, settings: settings, excluded: false) == .smooth(dx: 0, dy: -6, flipped: false)
+    )
+    settings.speed = 100
+    #expect(
+      S.decide(
+        .init(continuous: true, wheelMouse: true, dx: 0.5, px: 5), settings: settings,
+        excluded: false)
+        == .smooth(dx: 5, dy: 0, flipped: false))
+    // ⇧ 换成左右；不到一个像素的那下放过、也不把正在滑的那一段停掉
+    var shifted = notch
+    shifted.shift = true
+    #expect(
+      S.decide(shifted, settings: settings, excluded: false)
+        == .smooth(dx: -3, dy: 0, flipped: false))
+    let crumb = S.Wheel(continuous: true, wheelMouse: true, dy: 0.05)
+    #expect(S.decide(crumb, settings: settings, excluded: false) == .pass)
+    #expect(!S.halts(crumb, decision: .pass))
+    // 反向；按着 ⌥ / ⌘、停用的 App、一格一页、平滑程度 0：不平滑、照样反，正在滑的停下
+    settings.reverseVertical = true
+    #expect(
+      S.decide(notch, settings: settings, excluded: false) == .smooth(dx: 0, dy: 3, flipped: true))
+    var option = notch
+    option.option = true
+    var command = notch
+    command.command = true
+    let flip = S.Decision.flip(vertical: true, horizontal: false)
+    #expect(S.decide(option, settings: settings, excluded: false) == flip)
+    #expect(S.decide(command, settings: settings, excluded: false) == flip)
+    #expect(S.decide(notch, settings: settings, excluded: true) == flip)
+    #expect(S.decide(notch, settings: settings, excluded: false, paged: true) == flip)
+    #expect(S.halts(command, decision: flip))
+    settings.strength = 0
+    #expect(S.decide(notch, settings: settings, excluded: false) == flip)
+    // 屏幕边上的滚轮不换成调一档（一下只是一格的几分之一）
+    #expect(S.edgeStep(notch, inverted: false, excluded: false) == nil)
+    // 不是滚轮鼠标发的（合成的、触控板的）、带阶段的：照旧放过，开着反向也不动
+    for other in [
+      S.Wheel(continuous: true, dy: -0.3, py: -3),
+      S.Wheel(continuous: true, phased: true, wheelMouse: true, dy: -0.3, py: -3),
+    ] {
+      #expect(!other.isMouseWheel)
+      #expect(S.decide(other, settings: S.Settings(), excluded: false) == .pass)
+      #expect(S.decide(other, settings: settings, excluded: false) == .pass)
+    }
+  }
+
+  /// 从真的 CGEvent 取（只建不发）：连续的像素滚动按发送设备分——滚轮鼠标平滑、合成的（认不出设备）和触控板放过；
+  /// 一格一格的、本 App 自己发的（长截图自动滚动）不问设备
+  @Test func hiResWheelFromEvent() throws {
+    /// 建的事件记着本进程是发送方；不是本 App 发的（真的滚轮）改成 0
+    func event(_ pixels: Int32, continuous: Bool = true, own: Bool = false) throws -> CGEvent {
+      let event = try #require(
+        CGEvent(
+          scrollWheelEvent2Source: nil, units: continuous ? .pixel : .line, wheelCount: 1,
+          wheel1: pixels, wheel2: 0, wheel3: 0))
+      #expect(event.getIntegerValueField(.eventSourceUnixProcessID) == Int64(getpid()))
+      if !own { event.setIntegerValueField(.eventSourceUnixProcessID, value: 0) }
+      return event
+    }
+    let settings = S.Settings()
+    let mouse = ScrollTap.wheel(try event(-7), device: { _ in .wheelMouse })
+    #expect(mouse.continuous && !mouse.phased && mouse.wheelMouse && mouse.py == -7)
+    #expect(
+      S.decide(mouse, settings: settings, excluded: false) == .smooth(dx: 0, dy: -7, flipped: false)
+    )
+    for device: ScrollTap.Device? in [nil, .trackpad] {
+      let other = ScrollTap.wheel(try event(-7), device: { _ in device })
+      #expect(S.decide(other, settings: settings, excluded: false) == .pass)
+    }
+    var asked = false
+    let notch = ScrollTap.wheel(
+      try event(-1, continuous: false),
+      device: { _ in
+        asked = true
+        return nil
+      })
+    #expect(!asked && notch.isMouseWheel)
+    let own = ScrollTap.wheel(
+      try event(-7, own: true),
+      device: { _ in
+        asked = true
+        return .wheelMouse
+      })
+    #expect(!asked && S.decide(own, settings: settings, excluded: false) == .pass)
+    // 合成的事件字段 87 是 0：认不出设备
+    let synthetic = try event(-7)
+    #expect(ScrollTap.senderField.map { synthetic.getIntegerValueField($0) } == 0)
+    #expect(ScrollTap.device(sender: 0) == nil && ScrollTap.device(sender: -1) == nil)
+  }
+
+  /// 本机 IORegistry 里的设备认得对（只读；没有的那种跳过）：触控板发滚动的 AppleMultitouchDevice 是触控板、不是滚轮鼠标；
+  /// 接着妙控鼠标的话它是妙控鼠标；蓝牙 / USB 的 HID 设备（AppleUserHIDEventService，鼠标就是这一种）是滚轮鼠标
+  @Test func devicesFromRegistry() {
+    /// 这一类的每一个（child：换成它下面的 AppleMultitouchDevice）在 IORegistry 里的编号
+    func ids(of name: String, child: Bool = false) -> [Int64] {
+      var iterator: io_iterator_t = 0
+      guard
+        IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching(name), &iterator)
+          == KERN_SUCCESS
+      else { return [] }
+      defer { IOObjectRelease(iterator) }
+      var found: [Int64] = []
+      while true {
+        var entry = IOIteratorNext(iterator)
+        if entry == 0 { break }
+        if child {
+          var device: io_registry_entry_t = 0
+          let got = IORegistryEntryGetChildEntry(entry, kIOServicePlane, &device) == KERN_SUCCESS
+          IOObjectRelease(entry)
+          guard got else { continue }
+          entry = device
+          #expect(IOObjectConformsTo(entry, "AppleMultitouchDevice") != 0)
+        }
+        defer { IOObjectRelease(entry) }
+        var id: UInt64 = 0
+        if IORegistryEntryGetRegistryEntryID(entry, &id) == KERN_SUCCESS { found.append(Int64(id)) }
+      }
+      return found
+    }
+    for sender in ids(of: "AppleMultitouchTrackpadHIDEventDriver", child: true) {
+      #expect(ScrollTap.device(sender: sender) == .trackpad)
+    }
+    for sender in ids(of: "AppleMultitouchMouseHIDEventDriver", child: true) {
+      #expect(ScrollTap.device(sender: sender) == .magicMouse)
+      #expect(ScrollTap.isMagicMouse(sender: sender))
+    }
+    for sender in ids(of: "AppleUserHIDEventService") {
+      #expect(ScrollTap.device(sender: sender) == .wheelMouse)
+    }
   }
 
   /// 就地反向对连续的（妙控鼠标的惯性那一段，探针原值 d1=2 pt1=27 fx1=2.7）同样三个都反，App 读到的精确距离也反了、阶段不变。
@@ -189,7 +349,7 @@ struct SmoothScrollTests {
           scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -1, wheel2: 0,
           wheel3: 0))
       event.flags = flags
-      return ScrollTap.wheel(event, isMagicMouse: { _ in false })
+      return ScrollTap.wheel(event, device: { _ in nil })
     }
     let zooms: [CGEventFlags] = [
       .maskCommand, .maskControl, .maskAlternate, [.maskCommand, .maskShift],
@@ -765,6 +925,7 @@ struct SmoothScrollTests {
           + "\(field(.scrollWheelEventMomentumPhase)) 行 \(field(.scrollWheelEventDeltaAxis1)) "
           + "定点 \(event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)) "
           + "像素 \(field(.scrollWheelEventPointDeltaAxis1)) 左右行 \(field(.scrollWheelEventDeltaAxis2)) "
+          + "设备 \(ScrollTap.senderField.flatMap { ScrollTap.device(sender: field($0)) }.map { "\($0)" } ?? "合成的") "
           + "时刻 \(event.timestamp / 1_000_000) ms"
         Unmanaged<Recorder>.fromOpaque(refcon).takeUnretainedValue().lines.withLock {
           $0.append(line)

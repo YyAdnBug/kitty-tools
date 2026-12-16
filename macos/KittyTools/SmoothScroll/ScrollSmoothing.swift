@@ -1,7 +1,10 @@
 // 平滑滚动（插件，2026-11-17，issue #14；拍板页 C1 C2，PLAN §10「平滑滚动」）的纯函数，单测锁住（SmoothScrollTests）。
 // 行为对标 Mos（CC BY-NC 4.0：只看行为、不拷代码），做法是通用的「目标 + 指数逼近」：
-// - 归不归它管（decide）：平滑只管鼠标滚轮——一格一格的、不连续的事件；连续的、带滚动 / 惯性阶段的（触控板、妙控鼠标）不平滑。
-//   妙控鼠标（按发送设备认，ScrollTap.isMagicMouse）只照两个反向开关就地反过来，同一下从开始到惯性的每个事件都反（开始那个
+// - 归不归它管（decide）：平滑只管鼠标滚轮——一格一格的、不连续的事件，和高分辨率滚轮发的连续、不带阶段的像素滚动（issue #103：
+//   罗技 MagSpeed 这类电磁滚轮自由滚动时就是这样，按发送设备认，ScrollTap.device：真的设备、不是多点触控的才算；合成的照旧放过）；
+//   带滚动 / 惯性阶段的（触控板、妙控鼠标）不平滑。高分辨率的按像素算（App 不平滑时按它滚），不按行：一下只有几个像素，按行算
+//   会放大成一行 40 点。
+//   妙控鼠标（按发送设备认，ScrollTap.device）只照两个反向开关就地反过来，同一下从开始到惯性的每个事件都反（开始那个
 //   行数是 0、像素不是 0，2026-11-18 用户的妙控鼠标实测）；触控板原样放过。Mos 按「有阶段就是触控板」认，分不出妙控鼠标。
 //   停用的 App 在前台时不平滑、照样反向（issue #89：原来连反向一起不管，远程桌面、虚拟机里反向不起作用；反向是这只鼠标的
 //   方向，哪个 App 里都一样）。修饰键：⌥ 按着时不平滑（临时关掉）；⇧ 按着时改成左右滚（照样平滑）；
@@ -15,7 +18,8 @@
 //   定；剩不到一个点就一次放完、停下。像素只能整数地发，零头攒着下一帧补：放出去的加起来一点不差。
 //   往回拨一格把没滚完的扔掉、马上往回走；但紧跟在一串里的单独一格反向当成滚轮抖了一下，不理（Bounce）。
 // - 屏幕边上的滚轮（issue #71，edgeStep / edge）：指针顶在设了动作的那条外沿上时，一格一格的鼠标滚轮换成调一档亮度或音量
-//   （ScrollTap 吞掉这一格、主线程发系统的音量 / 亮度键，SmoothScroll.edgeScrolled）；按着修饰键、停用的 App、触控板、妙控鼠标照常。
+//   （ScrollTap 吞掉这一格、主线程发系统的音量 / 亮度键，SmoothScroll.edgeScrolled）；按着修饰键、停用的 App、触控板、妙控鼠标照常，
+//   高分辨率滚轮连续的那种也照常（一下只是一格的几分之一，换成一档就太快了；ponytail：要的话按像素攒够一格再调）。
 // ponytail: 每行 40 点、一格至少一行是按浏览器内核的换算定的，没拿真鼠标量过系统给的行数（SmoothScrollProbeTests 的
 // record() 能量）；量出来不对就改 pointsPerLine 和 lines(_:)。
 
@@ -38,25 +42,37 @@ nonisolated enum ScrollSmoothing {
     var smooths: Bool { strength > 0 }
     /// 指数逼近的时间常数（秒）：1 → 约 40 ms，50 → 120 ms（约 0.36 秒滑完九成五），100 → 200 ms
     var tau: Double { 0.04 + Double(min(max(strength, 0), 100)) / 100 * 0.16 }
+    /// 「滚动距离」的倍数（夹进 0.5…3）
+    var scale: Double { Double(min(max(speed, 50), 300)) / 100 }
     /// 一行滚多少点
-    var pointsPerLine: Double { 40 * Double(min(max(speed, 50), 300)) / 100 }
+    var pointsPerLine: Double { 40 * scale }
   }
 
   /// 一个滚轮事件里要看的几样（从 CGEvent 取成值，纯函数好测）
   struct Wheel: Equatable, Sendable {
-    /// 连续的（触控板、妙控鼠标）
+    /// 连续的（触控板、妙控鼠标、高分辨率滚轮）
     var continuous = false
     /// 带滚动阶段 / 惯性阶段的（触控板的一下）
     var phased = false
     /// 妙控鼠标发的（连续、带阶段，同触控板；按发送设备认）
     var magicMouse = false
+    /// 滚轮鼠标发的：发送设备是真的、不是多点触控的（按发送设备认；只在连续的事件上认，issue #103）
+    var wheelMouse = false
     /// 系统给的行数（含系统的加速，有小数；正 = 往上滚 / 往左滚，和 CGEvent 同号）：上下、左右
     var dy = 0.0
     var dx = 0.0
+    /// 像素（连续的事件 App 按它滚，NSEvent.scrollingDeltaY；同号）：上下、左右
+    var py = 0.0
+    var px = 0.0
     var option = false
     var shift = false
     /// ⌘ 或 ⌃
     var command = false
+
+    /// 归平滑管的鼠标滚轮：一格一格的，或滚轮鼠标发的连续、不带阶段的（高分辨率滚轮，issue #103）
+    var isMouseWheel: Bool { !phased && (!continuous || wheelMouse) }
+    /// 鼠标滚轮的距离：高分辨率滚轮（连续的）按像素，一格一格的按行
+    var distance: (y: Double, x: Double) { continuous ? (py, px) : (dy, dx) }
   }
 
   enum Decision: Equatable, Sendable {
@@ -74,33 +90,39 @@ nonisolated enum ScrollSmoothing {
   static func decide(_ wheel: Wheel, settings: Settings, excluded: Bool, paged: Bool = false)
     -> Decision
   {
-    if wheel.continuous || wheel.phased {
+    guard wheel.isMouseWheel else {
       // 妙控鼠标本来就滑着滚：不平滑，只照开关反向（不看距离是不是 0：同一下的每个事件都反，开头才不会倒着动一个点）
       let (flipY, flipX) = (settings.reverseVertical, settings.reverseHorizontal)
       return wheel.magicMouse && (flipY || flipX)
         ? .flip(vertical: flipY, horizontal: flipX) : .pass
     }
-    guard wheel.dx != 0 || wheel.dy != 0 else { return .pass }
+    let (y, x) = wheel.distance
+    guard x != 0 || y != 0 else { return .pass }
     // 哪个轴要反：⇧ 按着时拨的还是上下那个滚轮（系统换没换到左右那一轴都一样），跟着「上下反向」
-    let flipY = settings.reverseVertical && wheel.dy != 0
-    let flipX =
-      (wheel.shift ? settings.reverseVertical : settings.reverseHorizontal) && wheel.dx != 0
+    let flipY = settings.reverseVertical && y != 0
+    let flipX = (wheel.shift ? settings.reverseVertical : settings.reverseHorizontal) && x != 0
     if wheel.option || wheel.command || paged || excluded || !settings.smooths {
       return flipY || flipX ? .flip(vertical: flipY, horizontal: flipX) : .pass
     }
-    var dy = lines(flipY ? -wheel.dy : wheel.dy)
-    var dx = lines(flipX ? -wheel.dx : wheel.dx)
+    // 像素只按「滚动距离」乘；一格至少一行、一行 pointsPerLine 点
+    func points(_ value: Double, flip: Bool) -> Double {
+      let signed = flip ? -value : value
+      return wheel.continuous ? signed * settings.scale : lines(signed) * settings.pointsPerLine
+    }
+    var dy = points(y, flip: flipY)
+    var dx = points(x, flip: flipX)
     // ⇧：上下滚换成左右滚（系统已经换好了的，左右那一轴本来就有值，不再换）
     if wheel.shift, dx == 0 { (dx, dy) = (dy, 0) }
-    let points = settings.pointsPerLine
-    return .smooth(dx: dx * points, dy: dy * points, flipped: flipY || flipX)
+    return .smooth(dx: dx, dy: dy, flipped: flipY || flipX)
   }
 
   /// 这一下不归平滑管（触控板、妙控鼠标、按着修饰键的、平滑程度 0、停用的 App 里的），又是连续的或真有距离：鼠标滑着的
-  /// 那一段先停下。触控板一碰就停；按着 ⌘ / ⌃ 缩放时剩下那截不接着滚（issue #37：不然一边缩放一边往下滚）
+  /// 那一段先停下。触控板一碰就停；按着 ⌘ / ⌃ 缩放时剩下那截不接着滚（issue #37：不然一边缩放一边往下滚）。
+  /// 鼠标滚轮没有距离的不停（高分辨率滚轮一串里不到一个像素的那下，issue #103）
   static func halts(_ wheel: Wheel, decision: Decision) -> Bool {
     if case .smooth = decision { return false }
-    return wheel.continuous || wheel.phased || wheel.dx != 0 || wheel.dy != 0
+    guard wheel.isMouseWheel else { return true }
+    return wheel.distance.x != 0 || wheel.distance.y != 0
   }
 
   /// 一格至少按一行算：系统的加速在慢慢拨时可能给不到一行
@@ -285,6 +307,8 @@ nonisolated enum ScrollSmoothing {
 
   /// 滚轮抖一下（便宜的滚轮在一串里夹一格反向）：离上一格不到 window 秒、和上一格反向的单独一格不理；连着两格反向才算
   /// 真的往回拨（真往回拨也只丢第一格）
+  /// ponytail: 按一格一格的滚轮定的；高分辨率滚轮（issue #103）停下时要是连着往回抖两下，Motion.add 会把没滚完的整截扔掉。
+  /// 没有真鼠标定不了阈值，手测（HANDTEST「高分辨率滚轮」1）看出停得突兀再改成「往回的距离够大才扔」
   struct Bounce: Equatable, Sendable {
     static let window = 0.05
 
