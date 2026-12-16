@@ -1865,6 +1865,23 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
   5.8 pt（PR 原样也是）；智谱、谷歌这类服务图标和卡片标题被接成一段时连图标一起擦掉（原来就有）。
 - 手测 HANDTEST「截图翻译盖回：PR #69」1–8。
 
+### 截图翻译盖回：macOS 27.3 的行框（2026-12-16，进 0.11.1）
+
+- 开发机 2026-12-15 升到 macOS 27.3 后，`ScreenshotReadingTests.englishArticleRendersChineseAtReadableSize` 1 倍、2 倍每次都挂（升级前的代码也挂）。
+  实测同一张 16 pt Helvetica、行距 26 的四段英文：27.3 的 Vision 给每行的行框高 14–20.8 pt，同一段里忽高忽低（原来约 16）。
+  多行段原来不量墨迹（`measure` 只量单行段），字号退回「行框的 95%」，于是 1 倍图最后一段排成 21.7 pt、其余 17.2 pt，2 倍图整张
+  19.7 pt——是真回归，不只是测试门槛。
+- 改法：`Snapshot.textRows`（原 `baselines`）切行时一并交回每行有字的排数，多行段每行都量到时取最高的一行当 `inkHeight`
+  （没有降部的行矮一截：`customers.` 只有 9 px，满行 16 px）；行距紧、上下行连在一起、行数对不上时照旧退回行框。修后行框原样和
+  统一成 16 pt 出的字号一样：1 倍 18.1 pt（最后一段 17.8：正文判定还看行框，它被算成非正文、按自己的字形还原）、2 倍 17.5 pt。
+  行框正常的系统上多行正文的中文也从「行框 × 0.95」估的 17.2 pt 变成按墨迹的 17.5–18.1 pt（大 2–5%）。
+- 测试不再断言 Vision 的行框高度，改成断言墨迹高度（14–17 pt）和排出来的四段字号（16–19 pt、相差不到 0.5 pt）；改之前的代码在 27.3 上
+  照样挂这几条。量数用的离屏探针（不开窗口）：`ScreenshotOverlay`、`ScreenshotRegions`、`OCR`、`Shell/Subprocess.swift` 加一个画图的 main、
+  `Log` / `Redaction` 写个空壳，`swiftc -swift-version 5 -enable-bare-slash-regex -parse-as-library -Onone` 几秒编好，在沙盒外跑
+  （沙盒里 Vision 报 e5rt 错）。
+- 没动：正文判定（`bodyLineHeight`）、非中日韩译文的基准字号（行高 × 0.9）、去字范围这些仍按 Vision 行框；27.3 上中文原文的行框
+  会不会也虚高、中译英会不会跟着变大没量过，遇到再看。
+
 ### 翻译短时缓存（issue #70，2026-12-05）
 
 - 来历：issue #70（lqy007700）查单词时同一个词短时间内反复翻、每次都重新请求。拍板页 https://claude.ai/artifact/5nWf1kffsgsuqBYDwxiZaW
