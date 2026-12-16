@@ -25,7 +25,10 @@
 //   惯性就停；ScrollSmoothing.halts）。鼠标按下是只听的那个报来的：系统不等它，点击照常往下送，这边停晚一帧也无妨
 // - 妙控鼠标和触控板发的滚动一模一样（连续、带开始 / 变化 / 结束和惯性阶段，2026-11-18 只听的探针实测）：按发送设备分——没公开的
 //   字段 87 是 IORegistry 里那台设备（AppleMultitouchDevice）的编号，惯性阶段的也带着；它挂在妙控鼠标的驱动
-//   （AppleMultitouchMouseHIDEventDriver）下就是妙控鼠标（触控板挂 …TrackpadHIDEventDriver）。查一次 IOKit、按编号记下
+//   （AppleMultitouchMouseHIDEventDriver）下就是妙控鼠标（触控板挂 …TrackpadHIDEventDriver）。查一次 IOKit、按编号记下。
+//   高分辨率滚轮（issue #103：罗技 MagSpeed 自由滚动时）发的是连续、不带阶段的像素滚动，同样按发送设备认：字段 87 是真的设备、
+//   不是 AppleMultitouchDevice 的就是滚轮鼠标，平滑（ScrollTap.device）。合成的事件字段 87 是 0，照旧放过——别的工具平滑过的、
+//   长截图自己发的都不再平滑一遍
 // - 投给一格一页的系统界面的那一格（issue #72：15 及以前的系统启动台是程序坞画的）不平滑、照样反向：一格一格的滚轮才看
 //   目标进程的可执行文件（libproc 的 proc_pidpath，一格一次、本机量约 1 微秒，不缓存：程序坞重启换了编号也认得），在
 //   ScrollSmoothing.pagedProcesses 里就是。触控板、妙控鼠标的事件不查
@@ -96,8 +99,8 @@ nonisolated final class ScrollTap: NSObject {
   static let senderField = CGEventField(rawValue: 87)
 
   private let shared: ScrollShared
-  /// 发送设备的编号 → 是不是妙控鼠标（只记连续滚动的；重连换编号，多一条）
-  private var magicMice: [Int64: Bool] = [:]
+  /// 发送设备的编号 → 哪种设备（只记连续滚动的；认不出的记 nil；重连换编号，多一条）
+  private var devices: [Int64: Device?] = [:]
   /// 吞滚轮的那个、只听鼠标按下的那个（建得起来的话）
   private var ports: [CFMachPort] = []
   private var timer: Timer?
@@ -209,7 +212,7 @@ nonisolated final class ScrollTap: NSObject {
     }
     // 探针开着时只认探针的：真的滚轮原样放过
     if probe, marker != Self.probeMarker { return false }
-    let wheel = Self.wheel(event, isMagicMouse: isMagicMouse(_:))
+    let wheel = Self.wheel(event, device: device(_:))
     let inverted = Self.invertedField.map { event.getIntegerValueField($0) != 0 } ?? false
     // 顶在设了动作的边上：这一格换成调一档，投回主线程发键（issue #71）
     if !probe, !edges.isEmpty,
@@ -220,9 +223,9 @@ nonisolated final class ScrollTap: NSObject {
       return true
     }
     let target = Self.target(event)
-    // 一格一页的系统界面（issue #72）：只在一格一格的滚轮上查
+    // 一格一页的系统界面（issue #72）：只在鼠标滚轮上查
     let paged =
-      !probe && !wheel.continuous && !wheel.phased
+      !probe && wheel.isMouseWheel
       && Self.executablePath(pid: target.pid).map { ScrollSmoothing.pagedProcesses.contains($0) }
         ?? false
     let decision = ScrollSmoothing.decide(
@@ -268,48 +271,72 @@ nonisolated final class ScrollTap: NSObject {
   }
 
   /// 从滚轮事件里取出 decide 要看的几样（单测锁住修饰键：⌘、⌃ 都算交给 App 缩放的那一类，issue #37）；
-  /// isMagicMouse 只在连续 / 带阶段的事件上问
-  static func wheel(_ event: CGEvent, isMagicMouse: (CGEvent) -> Bool) -> ScrollSmoothing.Wheel {
+  /// device 只在连续 / 带阶段的事件上问
+  static func wheel(_ event: CGEvent, device: (CGEvent) -> Device?) -> ScrollSmoothing.Wheel {
     let flags = event.flags
     let continuous = event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0
     let phased =
       event.getIntegerValueField(.scrollWheelEventScrollPhase) != 0
       || event.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0
+    // 本 App 自己发的（长截图自动滚动发到 HID 层）不问设备：发出去以后系统会不会给它记上设备编号没实测，照旧放过
+    let own = event.getIntegerValueField(.eventSourceUnixProcessID) == ownProcess
+    let sender = (continuous || phased) && !own ? device(event) : nil
     return ScrollSmoothing.Wheel(
       continuous: continuous, phased: phased,
-      magicMouse: (continuous || phased) && isMagicMouse(event),
+      magicMouse: sender == .magicMouse, wheelMouse: sender == .wheelMouse,
       dy: lines(
         event, fixed: .scrollWheelEventFixedPtDeltaAxis1, whole: .scrollWheelEventDeltaAxis1),
       dx: lines(
         event, fixed: .scrollWheelEventFixedPtDeltaAxis2, whole: .scrollWheelEventDeltaAxis2),
+      py: event.getDoubleValueField(.scrollWheelEventPointDeltaAxis1),
+      px: event.getDoubleValueField(.scrollWheelEventPointDeltaAxis2),
       option: flags.contains(.maskAlternate), shift: flags.contains(.maskShift),
       command: !flags.isDisjoint(with: [.maskCommand, .maskControl]))
   }
 
-  /// 这个连续的滚动是不是妙控鼠标发的（按发送设备的编号记下，同一台只查一次 IOKit）
-  private func isMagicMouse(_ event: CGEvent) -> Bool {
-    guard let field = Self.senderField else { return false }
+  private static let ownProcess = Int64(getpid())
+
+  /// 发滚动的设备（字段 87 在 IORegistry 里认）
+  enum Device: Sendable {
+    /// 触控板（别的多点触控设备也算）
+    case trackpad
+    case magicMouse
+    /// 别的真设备：滚轮鼠标（高分辨率滚轮发连续的像素滚动，issue #103）
+    case wheelMouse
+  }
+
+  /// 这个连续的滚动是哪种设备发的（按发送设备的编号记下，同一台只查一次 IOKit）
+  private func device(_ event: CGEvent) -> Device? {
+    guard let field = Self.senderField else { return nil }
     let sender = event.getIntegerValueField(field)
-    if let known = magicMice[sender] { return known }
-    let found = Self.isMagicMouse(sender: sender)
-    magicMice[sender] = found
+    if let known = devices[sender] { return known }
+    let found = Self.device(sender: sender)
+    devices.updateValue(found, forKey: sender)
     return found
   }
 
-  /// IORegistry 里这个编号的设备挂在妙控鼠标的驱动下（合成的事件、拿不到设备的：false）
-  static func isMagicMouse(sender: Int64) -> Bool {
-    guard sender > 0 else { return false }
+  /// IORegistry 里这个编号的设备：触控板、妙控鼠标发滚动的是 AppleMultitouchDevice，挂在各自的驱动下（2026-11-18 探针、本机
+  /// ioreg）；别的都是滚轮鼠标。合成的事件（字段 87 是 0）、找不到设备的：nil
+  static func device(sender: Int64) -> Device? {
+    guard sender > 0 else { return nil }
     let service = IOServiceGetMatchingService(
       kIOMainPortDefault, IORegistryEntryIDMatching(UInt64(sender)))
-    guard service != 0 else { return false }
+    guard service != 0 else { return nil }
     defer { IOObjectRelease(service) }
     var parent: io_registry_entry_t = 0
-    guard IORegistryEntryGetParentEntry(service, kIOServicePlane, &parent) == KERN_SUCCESS else {
-      return false
+    let hasParent =
+      IORegistryEntryGetParentEntry(service, kIOServicePlane, &parent) == KERN_SUCCESS
+    defer { if hasParent { IOObjectRelease(parent) } }
+    func conforms(_ name: String) -> Bool {
+      IOObjectConformsTo(service, name) != 0 || hasParent && IOObjectConformsTo(parent, name) != 0
     }
-    defer { IOObjectRelease(parent) }
-    return IOObjectConformsTo(parent, "AppleMultitouchMouseHIDEventDriver") != 0
+    if conforms("AppleMultitouchMouseHIDEventDriver") { return .magicMouse }
+    return conforms("AppleMultitouchDevice") || conforms("AppleMultitouchTrackpadHIDEventDriver")
+      ? .trackpad : .wheelMouse
   }
+
+  /// 是不是妙控鼠标（钉图的滚动分流也用，PinPanel）
+  static func isMagicMouse(sender: Int64) -> Bool { device(sender: sender) == .magicMouse }
 
   /// 系统给的行数：定点的那个有小数（带加速）；万一是 0 退回整数的那个
   private static func lines(_ event: CGEvent, fixed: CGEventField, whole: CGEventField) -> Double {
