@@ -1,6 +1,6 @@
 // 设置 › 截图（2026-11-18 设置改版 S4）：外面是常用的——⌘S 快速保存的位置（访达里的名字，选过的能恢复默认，体检 A28；录屏、
 // 录音也存这里，「录制」页的「保存到」是同一行 SaveDirectoryRow）、截图拷贝为图像还是 PNG 文件（2026-11-06）、截完图放哪（第一组、
-// 页头预览底下，2026-12-10；选了晾衣绳时下面一行「叫出晾衣绳」，2026-12-14）、
+// 页头预览底下，2026-12-10；选了晾衣绳时下面一行「叫出晾衣绳」，2026-12-14）、工具栏上的识字是拷贝全部还是在图上选字（2026-12-16）、
 // 快门声（可试听）；「截图历史 ›」推进子页（开关、保留多久、最多占用、打开历史、现在清空；改短保留期 / 改小占用会删掉东西时
 // 先问，第四轮体检 E24，改了当场清一次）；按键两行（N11：速查表、「截图里的快捷键…」跳快捷键页）。
 // 「高级…」：存成 JPG、Retina 屏按 1 倍大小存（产品体检 C6，存出去的文件）、带上鼠标指针、隐藏桌面图标（第四轮体检 X8 X9）、窗口截图带阴影、延时截图倒数几秒（第五轮体检 N1 N2）、
@@ -33,6 +33,7 @@ struct ScreenshotTab: View {
   @AppStorage(Prefs.screenshotKeepsColors) private var keepsColors = false
   @AppStorage(Prefs.screenshotShowsHint) private var showsHint = true
   @AppStorage(Prefs.pinSelectsText) private var pinSelectsText = true
+  @AppStorage(Prefs.screenshotPicksText) private var picksText = false
   @AppStorage(Prefs.screenshotLoupe) private var loupe = Prefs.Loupe.full.rawValue
   @AppStorage(Prefs.screenshotFindsElements) private var findsElements = false
   @AppStorage(Prefs.screenshotFindsWebElements) private var findsWebElements = false
@@ -200,6 +201,22 @@ struct ScreenshotTab: View {
           // 拖过这一行，「新」就算看过了（0.10.2，WhatsNew）
           .onChange(of: cornerRadius) { WhatsNew.touch(section: "截图圆角", of: .screenshot) }
           .settingsAnchor(.screenshotCorners)
+        }
+        Section {
+          // 两种结果做成两项的选单（mac-native §1「让已有的功能找得到」②）；工具栏识字按钮旁的 ▾ 是同一个偏好（2026-12-16）
+          SettingRow(
+            title: "识字",
+            subtitle: "截图工具栏上的「识字」",
+            info:
+              "拷贝全部文字：认出来就整段拷走，有二维码时拷它的内容。在图上选字：把认出的字标在截图上，拖动挑要的几句，⌘C 或 ↩ 拷贝；没选就拷全部。识字按钮右边的 ▾ 里也能切换。"
+          ) {
+            Picker("识字", selection: $picksText) {
+              Text("拷贝全部文字").tag(false)
+              Text("在图上选字").tag(true)
+            }
+            .pickerStyle(.segmented)
+          }
+          .settingsAnchor(.screenshotPicksText)
         }
         Section {
           SettingRow(

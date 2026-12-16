@@ -27,6 +27,12 @@ extension SelectionView {
       return push(edge, by: -step)
     }
     guard adjusts else { return super.keyDown(with: event) }
+    // 在图上选字：选区、标注不动（方向键、⌫、Tab 不做），↩ 照常走 confirm（拷字）
+    if pickingText, flags.isEmpty,
+      Self.arrowEdges[code] != nil || [kVK_Delete, kVK_ForwardDelete, kVK_Tab].contains(code)
+    {
+      return
+    }
     // 固定的键（不带 ⌘ ⌃ ⌥；⇧ + 方向键是 10 点）：↩ 确认、⌫ 删标注、方向键微调。录屏只认 ↩ 和方向键
     if flags.isEmpty {
       switch code {
@@ -166,6 +172,19 @@ extension SelectionView {
       return OverlayPanel.sendEditAction(action, from: self)
     }
     guard isAdjusting else { return super.performKeyEquivalent(with: event) }
+    // 在图上选字：⌘C 拷字（改过拷贝的键也是 ⌘C，同系统）、⌘A 全选；⌘ + 方向键不推边、⌘D 不复制标注
+    if pickingText, flags.subtracting(.shift) == .command {
+      switch key {
+      case kVK_ANSI_C where flags == .command:
+        copyPickedText()
+        return true
+      case kVK_ANSI_A where flags == .command:
+        selectAllText()
+        return true
+      case kVK_ANSI_D: return true
+      default: if Self.arrowEdges[Int(event.keyCode)] != nil { return true }
+      }
+    }
     // ⌘ + 方向键：那条边往外推（⇧ 10 点）
     if flags.subtracting(.shift) == .command, let edge = Self.arrowEdges[Int(event.keyCode)] {
       push(edge, by: flags.contains(.shift) ? 10 : 1)

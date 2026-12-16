@@ -249,6 +249,10 @@ enum Prefs {
   /// 钉图上的字可以直接选（2026-11-17 拍板 C2，默认开）：鼠标第一次停到钉图上时用系统的实况文本认出图里的字，字上拖动选字、
   /// ⌘C 拷贝；空白处照旧拖着挪，按住 ⌥ 在哪都能挪。关掉 = 原来的样子（任意处拖动都是挪）
   nonisolated static let pinSelectsText = "pinSelectsText"
+  /// 截图工具栏上的「识字」（O）是拷贝全部文字（默认）还是在图上选字（2026-12-16 拍板，用户要的「在截图上直接选想拷贝的字」）：
+  /// 在图上选字 = 遮罩里用系统的实况文本认字、把字标出来，拖动选、⌘C / ↩ 拷贝选中的（SelectionView+PickText）。
+  /// 设置 › 截图「识字」和工具栏上识字按钮旁的 ▾ 读写它；长图标注、⌥O 不跟它（照旧拷全部）
+  static let screenshotPicksText = "screenshotPicksText"
   /// 截图 / 录屏框选时悬停识别窗口里的元素（侧栏、列表、按钮，2026-11-08；拍板 D1 是默认开，同日用户改成默认关）：要辅助功能授权，
   /// 没授权时照旧只认窗口。关掉 = 只认窗口（原来的样子）。截图翻译 / 识字没有悬停，不管它
   static let screenshotFindsElements = "screenshotFindsElements"
@@ -986,6 +990,7 @@ enum Prefs {
       screenshotKeepsColors: false,
       screenshotShowsHint: true,
       pinSelectsText: true,
+      screenshotPicksText: false,
       screenshotLoupe: Loupe.full.rawValue,
       screenshotFindsElements: false,
       screenshotFindsWebElements: false,

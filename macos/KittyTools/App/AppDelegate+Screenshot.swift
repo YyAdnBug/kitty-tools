@@ -70,17 +70,12 @@ extension AppDelegate {
     feature: LocalizedStringResource, hidingPanels: Bool, repeatingLastRegion: Bool = false,
     autoTranslate: Bool = false
   ) {
-    // 工具栏「翻译」就地盖回截图上，还是交出去走翻译浮窗：看设置 › 翻译「把译文直接盖回截图上」
-    let overlays = UserDefaults.standard.bool(forKey: Prefs.translateScreenshotOverlay)
-    let translate: ((CGImage, CGFloat) async -> ScreenshotOverlay.Outcome)?
-    if overlays {
-      translate = {
-        [weak self] (image: CGImage, pixelsPerPoint: CGFloat) async -> ScreenshotOverlay.Outcome in
-        guard let self else { return .init(message: String(localized: "翻译不可用")) }
-        return await self.overlayTranslate(image, pixelsPerPoint: pixelsPerPoint)
-      }
-    } else {
-      translate = nil
+    // 工具栏「翻译」就地盖回截图上，还是交出去走翻译浮窗：点的那一刻看 设置 › 翻译「截图翻译」（截图途中能在翻译旁的 ▾ 里换，
+    // 2026-12-16），所以就地翻的能力总交给遮罩
+    let translate = {
+      [weak self] (image: CGImage, pixelsPerPoint: CGFloat) async -> ScreenshotOverlay.Outcome in
+      guard let self else { return .init(message: String(localized: "翻译不可用")) }
+      return await self.overlayTranslate(image, pixelsPerPoint: pixelsPerPoint)
     }
     beginCapture(hidingPanels: hidingPanels) { [self] in
       let lastRegion = UserDefaults.standard.string(forKey: Prefs.screenshotLastRegion).map(
@@ -123,6 +118,10 @@ extension AppDelegate {
       UserDefaults.standard.set(
         NSStringFromRect(capture.frame), forKey: Prefs.screenshotLastRegion)
       return { [self] in await deliver(capture) }
+    case .text(let text, let frame):
+      UserDefaults.standard.set(NSStringFromRect(frame), forKey: Prefs.screenshotLastRegion)
+      copyPickedText(text)
+      return nil
     }
   }
 
@@ -156,7 +155,7 @@ extension AppDelegate {
         .saveAs, capture.image, scale: capture.scale, frame: capture.frame,
         window: capture.isWindow, record: record)
     case .recognize: await copyRecognizedText(in: capture.image)
-    // 「把译文直接盖回截图上」关着时：工具栏的翻译交出来，走翻译浮窗（开着时在截图页里就地翻，不交回这个动作）
+    // 截图翻译选的是「在浮窗里看」时：工具栏的翻译交出来，走翻译浮窗（「盖回原图」时在截图页里就地翻，不交回这个动作）
     case .translate: await translateInPanel(capture.image, frame: capture.frame)
     }
   }

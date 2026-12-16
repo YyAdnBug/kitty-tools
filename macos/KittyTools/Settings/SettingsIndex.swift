@@ -104,6 +104,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case screenshotSaveFolder = "screenshot.saveFolder"
   case screenshotCopyAs = "screenshot.copyAs"
   case screenshotCorners = "screenshot.corners"
+  case screenshotPicksText = "screenshot.picksText"
   case screenshotShutter = "screenshot.shutter"
   case screenshotCursor = "screenshot.cursor"
   case screenshotHideDesktop = "screenshot.hideDesktop"
@@ -746,7 +747,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .translate, "截图翻译",
         LocalizedStringResource(
-          "search.translate.overlay", defaultValue: "截图翻译,盖回,盖回原图,原图,原图翻译,覆盖,原位,原处,贴回,就地,浮窗,在浮窗里看"),
+          "search.translate.overlay",
+          defaultValue:
+            "截图翻译,盖回,盖回原图,原图,原图翻译,覆盖,原位,原处,贴回,就地,浮窗,在浮窗里看,截图工具栏,翻译按钮"),
         keys: [Prefs.translateScreenshotOverlay])
     case .translateCopyRecognized:
       Self.row(
@@ -792,6 +795,13 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .screenshot, "截图拷贝为",
         LocalizedStringResource("search.screenshot.copyAs", defaultValue: "拷贝,复制,文件,PNG,对拷线"),
         keys: [Prefs.screenshotCopyAs])
+    case .screenshotPicksText:
+      Self.row(
+        .screenshot, "识字",
+        LocalizedStringResource(
+          "search.screenshot.picksText",
+          defaultValue: "识字,选字,图上选字,提取文字,挑着拷,拷贝部分文字,OCR,识别文字,实况文本"),
+        keys: [Prefs.screenshotPicksText])
     case .screenshotCorners:
       Self.row(
         .screenshot, "截图圆角",

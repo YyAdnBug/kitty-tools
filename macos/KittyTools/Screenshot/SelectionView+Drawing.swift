@@ -111,7 +111,7 @@ extension SelectionView {
       updateSizeField(for: selection ?? hovered)
     }
     // 调整时手柄有悬停态（指着的那条边加粗、手柄放大）
-    if adjusts && isAdjusting { updateHandles(selection.map(pixelAligned)) }
+    if adjusts && isAdjusting && !pickingText { updateHandles(selection.map(pixelAligned)) }
     updateMagnifier()
     updateCrosshair()
   }
@@ -139,11 +139,12 @@ extension SelectionView {
       Self.framePath(insideScreen($0.insetBy(dx: -2, dy: -2), by: 2), radius: radius, grow: 2)
     }
     translatingPulse.cornerRadius = radius
-    // 就地翻译中：选区上一条浅白渐变从左扫到右（1.1 秒一轮），衬着浅色底也看得出来；
+    // 就地翻译中、在图上选字的认字中：选区上一条浅白渐变从左扫到右（1.1 秒一轮），衬着浅色底也看得出来；
     // 减弱动态效果时不扫，光带停在选区外，只留压暗那一层
+    let sweeping = translating || (pickingText && textLayer == nil)
     translatingPulse.frame = shown ?? .zero
-    translatingPulse.isHidden = !translating || shown == nil
-    if translating, let shown, !Style.reduceMotion {
+    translatingPulse.isHidden = !sweeping || shown == nil
+    if sweeping, let shown, !Style.reduceMotion {
       let band = max(60, shown.width * 0.5)
       let distance = shown.width + band
       translatingBand.frame = CGRect(x: -band, y: 0, width: band, height: shown.height)
@@ -176,7 +177,7 @@ extension SelectionView {
     updateGuides()
 
     let adjusting = adjusts && isAdjusting
-    updateHandles(adjusting ? shown : nil)
+    updateHandles(adjusting && !pickingText ? shown : nil)
     updateAnnotationChrome()
     placeBars(showing: adjusting && !movesSelection && !barsHidden)
     updateSizeField(for: selection ?? hovered)

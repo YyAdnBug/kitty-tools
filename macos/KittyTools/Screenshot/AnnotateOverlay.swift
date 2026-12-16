@@ -313,7 +313,8 @@ import Carbon.HIToolbox
     case .undo: canvas.undo()
     case .redo: canvas.redo()
     case .done: finish()
-    case .scroll, .record: break  // 长图的工具栏里没有这两颗
+    // 长图的工具栏里没有这几颗（识字、翻译旁的 ▾ 只在截图框选里）
+    case .scroll, .record, .recognizeMenu, .translateMenu: break
     }
   }
 

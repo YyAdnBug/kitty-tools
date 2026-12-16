@@ -71,6 +71,10 @@ struct SettingsIndexTests {
     func hits(_ query: String) -> [SettingsItem] {
       SettingsItem.matching(query, hidden: [], limit: .max)
     }
+    // 2026-12-16 用户：截图里「识字」能切成在图上直接选字（用户说的是「提取文字」「选择想拷贝的文字」）
+    #expect(hits("提取文字").first == .screenshotPicksText)
+    #expect(hits("图上选字").first == .screenshotPicksText)
+    #expect(hits("截图工具栏 翻译").contains(.translateOverlay))
     // #74：没有一个词和标题一样
     #expect(hits("原图").first == .translateOverlay)
     #expect(hits("覆盖").contains(.translateOverlay))
