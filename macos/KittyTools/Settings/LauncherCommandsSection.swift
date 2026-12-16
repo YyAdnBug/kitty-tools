@@ -306,8 +306,8 @@ private struct CommandGroup<Content: View>: View {
 /// 推进去的那一页：页头 + 那张表
 struct LauncherCommandsPage: View {
   static let route = "page:launcher-commands"
-  // 默认窗口里「我的脚本」空组的标题和新建提示占了两行，第七条命令在屏外。
-  private static func firstRows(emptyMine: Bool) -> Int { emptyMine ? 6 : 7 }
+  // 默认窗口里「我的脚本」空组的标题和新建提示占了两行，第八条命令在屏外（2026-12-16 页头不再重复标题，首屏多露一行）。
+  private static func firstRows(emptyMine: Bool) -> Int { emptyMine ? 7 : 8 }
   private static let batchSize = 5
 
   private static func batches(for total: Int, emptyMine: Bool) -> Int {

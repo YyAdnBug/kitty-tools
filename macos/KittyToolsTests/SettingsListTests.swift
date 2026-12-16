@@ -633,7 +633,7 @@ struct SettingsListTests {
     let initial = fields(host)
     let keywords = Set(rows.compactMap(\.keyword))
     let visible = initial.map(\.stringValue).filter { keywords.contains($0) }
-    #expect(visible.sorted() == rows.prefix(6).compactMap(\.keyword).sorted())
+    #expect(visible.sorted() == rows.prefix(7).compactMap(\.keyword).sorted())
     let alias = try #require(initial.first { $0.stringValue == first.keyword })
     #expect(window.makeFirstResponder(alias))
     let editor = try #require(alias.currentEditor() as? NSTextView)
@@ -647,10 +647,10 @@ struct SettingsListTests {
     #expect(
       others.filter { keywords.contains($0) }.sorted()
         == rows.dropFirst().compactMap(\.keyword).sorted())
-    // 空组占着两行。按默认窗口高度验证第七条确实在滚动区域外。
-    let seventh = try #require(fields(host).first { $0.stringValue == rows[6].keyword })
-    let clip = try #require(seventh.enclosingScrollView?.contentView)
-    #expect(!clip.bounds.intersects(seventh.convert(seventh.bounds, to: clip)))
+    // 空组占着两行。按默认窗口高度验证第八条确实在滚动区域外。
+    let eighth = try #require(fields(host).first { $0.stringValue == rows[7].keyword })
+    let clip = try #require(eighth.enclosingScrollView?.contentView)
+    #expect(!clip.bounds.intersects(eighth.convert(eighth.bounds, to: clip)))
     #expect(alias.currentEditor() === editor)
     #expect(editor.string == "custom-alias")
     let saved = LauncherCommands.Settings(
