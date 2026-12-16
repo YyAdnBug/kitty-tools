@@ -49,6 +49,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case clipboardPasteOnClick = "clipboard.pasteOnClick"
   case clipboardStyle = "clipboard.style"
   case clipboardPanelPosition = "clipboard.panelPosition"
+  case clipboardListTabs = "clipboard.listTabs"
   case clipboardPanelSize = "clipboard.panelSize"
   case clipboardPastePlain = "clipboard.pastePlain"
   case clipboardOCR = "clipboard.ocr"
@@ -547,6 +548,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource(
           "search.clipboard.panelPosition", defaultValue: "位置,跟随鼠标,上次位置,屏幕上方"),
         keys: [Prefs.clipboardPanelPosition])
+    case .clipboardListTabs:
+      Self.row(
+        .clipboard, "搜索框右边显示收藏和收藏夹",
+        LocalizedStringResource(
+          "search.clipboard.listTabs", defaultValue: "收藏,收藏夹,分组,标签,按钮,切换,范围,全部,片段"),
+        keys: [Prefs.clipboardListTabs])
     case .clipboardPanelSize:
       Self.row(
         .clipboard, "面板大小",

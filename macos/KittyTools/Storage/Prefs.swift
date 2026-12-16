@@ -135,6 +135,9 @@ enum Prefs {
   /// 剪贴板面板的样子（设置 › 剪贴板「面板样式」，issue #88，2026-12-10）：list 贴在屏幕上方的列表（默认）/ cards 屏幕底部
   /// 横跨的一排卡片（ClipShelfView）。卡片样式固定在屏幕底部，不看「面板位置」「面板大小」
   static let clipboardStyle = "clipboardStyle"
+  /// 列表样式的搜索框右边摆一排范围标签：全部 · 收藏 · 各个收藏夹 · 片段（设置 › 剪贴板「搜索框右边显示收藏和收藏夹」，
+  /// 2026-12-16 用户要收藏做成按钮、又要默认不变：默认关 = 原来的样子，收藏夹按 Tab 筛选）。卡片样式一直有这一排，不看它
+  static let clipboardListTabs = "clipboardListTabs"
 
   /// 源语言：没设 = 自动检测。只在翻译浮窗顶部切换，全局记住
   static let translateSource = "translateSourceLang"
@@ -959,6 +962,7 @@ enum Prefs {
       clipboardPasteOnClick: false,
       clipboardPanelPosition: "top",
       clipboardStyle: "list",
+      clipboardListTabs: false,
       launcherPanelPosition: "top",
       translateFirst: Lang.zhHans.rawValue,
       translateSecond: Lang.en.rawValue,

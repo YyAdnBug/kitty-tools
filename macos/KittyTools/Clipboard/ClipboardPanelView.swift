@@ -1,6 +1,6 @@
 // 剪贴板面板根视图（透镜指令条 Lens Bar，mac-whisker §6 剪贴板）：宽 720、贴在屏幕上方 20%（和启动器同位置），
 // 高度按条数伸缩、顶边不动、≤ 520（height(for:)；透镜预留是常数，↑↓ 永远不改窗口高度）。
-// 56 pt 搜索线 = 放大镜 + 粉色筛选标签（类型、来源）+ 输入框 + 右边的范围标签（全部 · 收藏 · 各个收藏夹 · 片段，ClipTabs，2026-12-16）；单列满宽列表（始终按天分组吸顶，搜索只过滤，体检 A6），
+// 56 pt 搜索线 = 放大镜 + 粉色筛选标签 + 输入框（设置里开着「搜索框右边显示收藏和收藏夹」时右边再摆一排范围标签 ClipTabs，2026-12-16）；单列满宽列表（始终按天分组吸顶，搜索只过滤，体检 A6），
 // 行 40（图片行 64：设置「列表里直接显示图片」，默认开），选中行原地展开成透镜（LensView），一块中性高亮在行间滑动、
 // 和透镜一起伸缩（前缀和定位）；列表只画可见区附近的项、
 // 上下按前缀和撑开，吸顶的分组标题自己画（list，2026-10-03：交给 LazyVStack 时条目多了高亮错位、越往后越卡）；
@@ -233,9 +233,9 @@ struct ClipboardPanelView: View {
 
   private var searchBar: some View {
     let tokens = model.tokens
-    // 右边的范围标签（2026-12-16 拍板 2，同卡片样式的顶栏 ClipTabs）：线头、左右内边距之外的宽给输入框（连粉色标签）和标签分，
+    // 右边的范围标签（2026-12-16，设置 › 剪贴板「搜索框右边显示收藏和收藏夹」开着时；同卡片样式的顶栏 ClipTabs）：线头、左右内边距之外的宽给输入框（连粉色标签）和标签分，
     // 输入框（连粉色标签）至少留 260，放不下时从后往前把收藏夹收进「更多 ▾」，再放不下整组收成一个（ClipShelfView.middle）
-    let tabs = model.shelfTabs
+    let tabs = model.listTabs ? model.shelfTabs : []
     let layout = ClipShelfView.middle(
       available: lineWidth - 36 - 32,
       tabWidths: tabs.map {

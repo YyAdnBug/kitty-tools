@@ -17,6 +17,8 @@ extension AppDelegate {
     clipboardModel.showsSnippets = features.contains(.snippets)
     // 卡片样式（issue #88）的键位、标签只在卡片面板开着时算数
     clipboardModel.cardsLayout = Self.cardsStyle
+    // 列表样式搜索框右边的范围标签（设置 › 剪贴板，默认关）
+    clipboardModel.listTabs = UserDefaults.standard.bool(forKey: Prefs.clipboardListTabs)
     // 已开着但不是 key 时 toggle 是「聚焦」而不是收起：同样要收起另一个
     if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) {
       builtLauncherPanel?.hide()
