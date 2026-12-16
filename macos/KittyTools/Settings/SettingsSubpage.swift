@@ -12,6 +12,7 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
   case generalMenuBar = "general.menuBar"
   case generalExternal = "general.external"
   case screenshotHistory = "screenshot.history"
+  case translateServices = "translate.services"
   case translateLookup = "translate.lookup"
   case translateHistory = "translate.history"
   case launcherScripts = "launcher.scripts"
@@ -30,7 +31,7 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
     case .generalPermissions, .generalSync, .generalBackup, .generalMenuBar, .generalExternal:
       .general
     case .screenshotHistory: .screenshot
-    case .translateLookup, .translateHistory: .translate
+    case .translateServices, .translateLookup, .translateHistory: .translate
     case .launcherScripts: .launcher
     case .notesDeck: .notes
     case .islandActions, .islandMedia, .islandCalendar, .islandLevels, .islandFocus, .islandNotices:
@@ -46,6 +47,7 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
     case .generalMenuBar: "菜单栏"
     case .generalExternal: "其他 App 发来的提示"
     case .screenshotHistory: "截图历史"
+    case .translateServices: "翻译服务"
     case .translateLookup: "查词与朗读"
     case .translateHistory: "翻译历史"
     case .launcherScripts: "脚本命令"
@@ -69,6 +71,7 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
     case .generalMenuBar: "menubar.rectangle"
     case .generalExternal: "app.badge.fill"
     case .screenshotHistory: "photo.on.rectangle.angled"
+    case .translateServices: "square.stack.3d.up.fill"
     case .translateLookup: "character.book.closed.fill"
     case .translateHistory: "clock.fill"
     case .launcherScripts: "terminal.fill"

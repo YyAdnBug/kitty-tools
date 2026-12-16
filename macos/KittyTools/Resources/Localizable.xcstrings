@@ -441,6 +441,16 @@
         }
       }
     },
+    "%@ 缺配置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ needs setup"
+          }
+        }
+      }
+    },
     "%@%@" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1764,6 +1774,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld 个服务缺配置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld services need setup"
           }
         }
       }
@@ -12957,6 +12977,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "One script file is one command in the Launcher"
+          }
+        }
+      }
+    },
+    "一个都没开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None turned on"
           }
         }
       }
@@ -29825,6 +29855,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Added"
+          }
+        }
+      }
+    },
+    "已添加的服务" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added Services"
           }
         }
       }

@@ -163,8 +163,8 @@ struct SettingsIndexTests {
       .generalLanguage, .notesOpenAll, .generalAccessibility, .generalScreenRecording,
       .generalMirror, .clipboardPanelSize, .launcherPanelSize, .translatePanelSize,
       .statusEmojiDownloads,
-      // 推进行的标题是子页名（SettingsSubpage.title）
-      .launcherScripts,
+      // 推进行的标题是子页名（SettingsSubpage.title）；翻译服务的锚点在子页里那张列表的组标题「已添加的服务」上
+      .launcherScripts, .translateServices,
       // 「收起方式」别处同字不同义，用显式 key（MenuBarTidyTab.engineTitle）
       .menuBarTidyEngine,
     ]

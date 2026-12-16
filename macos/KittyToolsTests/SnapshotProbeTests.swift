@@ -997,13 +997,13 @@ struct SnapshotProbeTests {
           .environment(navigation),
         size: NSSize(width: 590, height: 1300), dark: dark,
         to: "\(out)/settings-translate-list\(suffix).png")
-      // 设置改版：两个子页、「高级…」表单
-      for subpage in [SettingsSubpage.translateLookup, .translateHistory] {
+      // 设置改版：三个子页（翻译服务 2026-12-16 拍板 4 从外面挪进去）、「高级…」表单
+      for subpage in [SettingsSubpage.translateServices, .translateLookup, .translateHistory] {
         navigation.path = [subpage.route]
         try snapshot(
           TranslateTab(services: services, history: history, speaker: speaker)
             .environment(navigation),
-          size: NSSize(width: 590, height: 700), dark: dark,
+          size: NSSize(width: 590, height: subpage == .translateServices ? 1000 : 700), dark: dark,
           to: "\(out)/settings-\(subpage.rawValue.replacing(".", with: "-"))\(suffix).png")
       }
       navigation.path = []

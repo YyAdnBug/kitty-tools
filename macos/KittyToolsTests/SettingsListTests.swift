@@ -214,6 +214,19 @@ struct SettingsListTests {
     #expect(problem(engine("a", url: "https://a.com/?q={query}", fallback: true), []) == nil)
   }
 
+  /// 翻译页「翻译服务 ›」那一行的小字（2026-12-16 拍板 4）：缺配置的先说、一个都没开也算要处理，超过三个写「等 N 个」
+  @Test func translateServicesValue() {
+    func value(_ enabled: [String], _ problems: [String] = []) -> (String, Bool) {
+      let value = TranslateTab.servicesValue(enabled: enabled, problems: problems)
+      return (String(localized: value.text), value.isProblem)
+    }
+    #expect(value(["智谱", "DeepL"]) == ("智谱、DeepL", false))
+    #expect(value(["智谱", "DeepL", "系统翻译", "Google"]) == ("智谱、DeepL、系统翻译 等 4 个", false))
+    #expect(value([]) == ("一个都没开", true))
+    #expect(value(["智谱", "DeepL"], ["DeepL"]) == ("DeepL 缺配置", true))
+    #expect(value(["智谱", "DeepL", "Google"], ["DeepL", "Google"]) == ("2 个服务缺配置", true))
+  }
+
   /// 启动器页「网页搜索与快捷链接」那一行的小字
   @Test func engineSummary() {
     let google = engine(
@@ -278,6 +291,8 @@ struct SettingsListTests {
     #expect(OrderedList.height(rows: 14) == 14 * OrderedList.rowHeight)
     let navigation = SettingsNavigation(defaults: nil)
     navigation.page = .translate
+    // 服务列表在「翻译服务」子页里（2026-12-16 拍板 4）
+    navigation.path = [SettingsSubpage.translateServices.route]
     let suite = "kitty-test-\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
