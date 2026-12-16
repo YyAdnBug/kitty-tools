@@ -290,9 +290,9 @@ import SwiftUI
   /// 岛的家：耳朵挂在哪块屏、点 / 停 / 下滑认哪一块（rehome 算）。nil = 这会儿没地方挂，活动进菜单栏那一项
   @ObservationIgnored var home: Home?
   /// 窗口这会儿摆的是画出来的刘海（没有硬件刘海的主显示器，place 定）：收起时缩成一条线，不是缩进硬件后面
-  @ObservationIgnored var drawnNotch = false
+  var drawnNotch = false
   /// 窗口这会儿摆在家里（place 定）：只有家里长耳朵——提示跟着指针弹到别的屏上时，收起不在那块屏上长回耳朵
-  @ObservationIgnored var placedAtHome = false
+  var placedAtHome = false
   /// 用快捷键叫出的那一张上，←→ 选中的快捷动作（第几个；鼠标叫出的、没有快捷动作时是 nil，U9）
   var boardSelection: Int?
   /// 键盘交给了提示 / 卡片上的按钮（快捷键「打开刘海岛」，第五轮体检 A2）：选中的是 actions 里第几个（0 = 主按钮）；没交是 nil
@@ -322,7 +322,8 @@ import SwiftUI
   @ObservationIgnored var rebuiltAt: ContinuousClock.Instant?
   /// 屏幕变了、稳下来以后再对一遍位置（settleAfterScreenChange，issue #84）
   @ObservationIgnored var screenSettle: Task<Void, Never>?
-  @ObservationIgnored var geometry = Geometry.capsule(menuBar: 24)
+  /// 同一条提醒跨屏时内容不变，视图要跟着目标屏的几何重新排版。
+  var geometry = Geometry.capsule(menuBar: 24)
   @ObservationIgnored var window: IslandPanel?
   @ObservationIgnored var host: IslandHost?
   @ObservationIgnored var dwell: Task<Void, Never>?
