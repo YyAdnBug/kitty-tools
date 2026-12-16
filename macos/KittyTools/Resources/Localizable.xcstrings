@@ -23896,16 +23896,16 @@
     },
     "圆角 %lld 点 · %@" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "圆角 %1$lld 点 · %2$@"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$lld pt corners · %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "圆角 %1$lld 点 · %2$@"
           }
         }
       }
@@ -37942,16 +37942,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Collection"
-          }
-        }
-      }
-    },
-    "收藏夹 %lld" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Collection %lld"
           }
         }
       }

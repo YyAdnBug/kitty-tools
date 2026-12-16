@@ -217,7 +217,7 @@ struct ClipShelfView: View {
       HStack(spacing: Self.middleGap) {
         searchField.frame(width: middle.search)
         if !tabs.isEmpty {
-          segment(tabs, shown: middle.shown, more: middle.more)
+          ClipTabs(model: model, tabs: tabs, shown: middle.shown, more: middle.more)
         }
       }
       .onGeometryChange(for: CGFloat.self) {
@@ -288,69 +288,6 @@ struct ClipShelfView: View {
     case .scope(let scope): scope.symbol
     case .group: "folder"
     }
-  }
-
-  /// 范围和收藏夹的标签（#88 S1，11-24 B4）：点一下或 ⌘← ⌘→ / ⇧Tab 换；选中那个品牌色底；放不下的收藏夹在「更多 ▾」里
-  private func segment(
-    _ tabs: [ClipboardPanelModel.ShelfTab], shown: [Int], more: Bool
-  ) -> some View {
-    let current = model.shelfTab
-    let hidden = tabs.indices.filter { !shown.contains($0) }.map { tabs[$0] }
-    // 整组收起来时按钮上写当前标签（「全部 ▾」），否则写「更多 ▾」
-    let moreTitle = shown.isEmpty ? model.title(of: current) : String(localized: "更多")
-    return HStack(spacing: Self.tabSpacing) {
-      ForEach(shown.map { tabs[$0] }, id: \.self) { tab in
-        tabButton(tab, on: tab == current)
-      }
-      if more {
-        Menu {
-          ForEach(hidden, id: \.self) { tab in
-            Toggle(
-              model.title(of: tab),
-              isOn: Binding(get: { tab == current }, set: { _ in model.selectTab(tab) }))
-          }
-        } label: {
-          // 箭头写在字里：菜单按钮的标签是图标 + 字的话图标被排到前面
-          Text(verbatim: "\(moreTitle) ▾").lineLimit(1).frame(maxWidth: 140)
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .font(.system(size: 13, weight: hidden.contains(current) ? .semibold : .regular))
-        .foregroundStyle(hidden.contains(current) ? Style.brandInk : Color.secondary)
-        .padding(.horizontal, 9)
-        .frame(height: 26)
-        .background(
-          Capsule().fill(hidden.contains(current) ? Style.brand.opacity(0.14) : .clear))
-      }
-    }
-    .padding(Self.segmentPadding / 2)
-    .background(Capsule().fill(Style.inputFill))
-    .accessibilityElement(children: .contain)
-    .accessibilityLabel("范围")
-    .animation(Style.Motion.snap.animation(reduced: reduceMotion), value: current)
-  }
-
-  private func tabButton(_ tab: ClipboardPanelModel.ShelfTab, on: Bool) -> some View {
-    Button {
-      model.selectTab(tab)
-    } label: {
-      HStack(spacing: 5) {
-        Image(systemName: Self.symbol(of: tab)).font(.system(size: 12))
-        Text(model.title(of: tab))
-          .font(.system(size: 13, weight: on ? .semibold : .regular))
-          .lineLimit(1)
-          .frame(maxWidth: 120)
-          .fixedSize(horizontal: true, vertical: false)
-      }
-      .padding(.horizontal, 11)
-      .frame(height: 26)
-      .foregroundStyle(on ? Style.brandInk : Color.secondary)
-      .background(Capsule().fill(on ? Style.brand.opacity(0.14) : .clear))
-      .contentShape(.capsule)
-    }
-    .buttonStyle(.plain)
-    .accessibilityAddTraits(on ? .isSelected : [])
   }
 
   /// 没授权辅助功能：只能写进剪贴板、粘不回原 App（列表是一条橙色横幅；货架高度固定，放在左边条数的位置）

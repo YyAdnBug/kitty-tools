@@ -1,6 +1,6 @@
 // 剪贴板面板根视图（透镜指令条 Lens Bar，mac-whisker §6 剪贴板）：宽 720、贴在屏幕上方 20%（和启动器同位置），
 // 高度按条数伸缩、顶边不动、≤ 520（height(for:)；透镜预留是常数，↑↓ 永远不改窗口高度）。
-// 56 pt 搜索线 = 放大镜 + 粉色筛选标签 + 输入框；单列满宽列表（始终按天分组吸顶，搜索只过滤，体检 A6），
+// 56 pt 搜索线 = 放大镜 + 粉色筛选标签（类型、来源）+ 输入框 + 右边的范围标签（全部 · 收藏 · 各个收藏夹 · 片段，ClipTabs，2026-12-16）；单列满宽列表（始终按天分组吸顶，搜索只过滤，体检 A6），
 // 行 40（图片行 64：设置「列表里直接显示图片」，默认开），选中行原地展开成透镜（LensView），一块中性高亮在行间滑动、
 // 和透镜一起伸缩（前缀和定位）；列表只画可见区附近的项、
 // 上下按前缀和撑开，吸顶的分组标题自己画（list，2026-10-03：交给 LazyVStack 时条目多了高亮错位、越往后越卡）；
@@ -38,6 +38,8 @@ struct ClipboardPanelView: View {
   @State private var shownKeys: EventModifiers = []
   /// 多选底栏「收藏夹…」按钮的左缘（面板坐标）：收藏夹列表锚在它上方
   @State private var groupsButtonX: CGFloat = 0
+  /// 搜索线多宽（面板宽能拖，设置 › 剪贴板「面板大小」）：右边的范围标签照它分
+  @State private var lineWidth: CGFloat = Style.listPanelWidth
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -231,6 +233,16 @@ struct ClipboardPanelView: View {
 
   private var searchBar: some View {
     let tokens = model.tokens
+    // 右边的范围标签（2026-12-16 拍板 2，同卡片样式的顶栏 ClipTabs）：线头、左右内边距之外的宽给输入框（连粉色标签）和标签分，
+    // 输入框（连粉色标签）至少留 260，放不下时从后往前把收藏夹收进「更多 ▾」，再放不下整组收成一个（ClipShelfView.middle）
+    let tabs = model.shelfTabs
+    let layout = ClipShelfView.middle(
+      available: lineWidth - 36 - 32,
+      tabWidths: tabs.map {
+        ClipShelfView.tabWidth(model.title(of: $0), symbol: ClipShelfView.symbol(of: $0))
+      },
+      groups: Set(tabs.indices.filter { if case .group = tabs[$0] { true } else { false } }),
+      current: tabs.firstIndex(of: model.shelfTab) ?? 0)
     // 线头（符号定宽）和左右内边距在 SearchLine 里，和启动器的搜索线是同一个
     return SearchLine(symbol: searchSymbol) {
       ForEach(tokens) { token in
@@ -256,6 +268,15 @@ struct ClipboardPanelView: View {
       )
       .frame(maxWidth: .infinity)
       .padding(.leading, tokens.isEmpty ? 0 : 2)
+      if !tabs.isEmpty {
+        ClipTabs(model: model, tabs: tabs, shown: layout.shown, more: layout.more)
+          .disabled(model.dialog != nil)
+      }
+    }
+    .onGeometryChange(for: CGFloat.self) {
+      $0.size.width
+    } action: {
+      lineWidth = $0
     }
     .animation(
       Style.Motion.settle.animation(reduced: reduceMotion), value: tokens.map(\.id)
