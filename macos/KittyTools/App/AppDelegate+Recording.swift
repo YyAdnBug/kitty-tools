@@ -20,7 +20,7 @@ extension AppDelegate {
       switch outcome {
       case .color(let hex): copyColor(hex)
       case .record(let region, let corner): beginRecording(region, barCorner: corner)
-      case .capture, .scroll: break
+      case .capture, .scroll, .text: break
       }
       return nil
     }

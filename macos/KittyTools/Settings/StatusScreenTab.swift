@@ -1,5 +1,5 @@
 // 设置 › 状态屏（PLAN §10「状态屏」Z11，排在「录制」后面）：状态列表（行 = 表情的静止画面 / 标题 / 一行摘要，
-// 拖动排序，「+ −」增删，单击一行推进到 StatusPresetDetail 编辑——和翻译服务、网页搜索同一套 OrderedList 交互）、
+// 拖动排序，标题右边「+」加、详情页 / 右键 / ⌫ 删，单击一行推进到 StatusPresetDetail 编辑——和翻译服务、网页搜索同一套 OrderedList 交互）、
 // 「按快捷键直接进入排在最前面的状态」开关（默认关：按快捷键先出一排预览卡片，StatusPicker.swift）、
 // 「告示上的动画」总开关（Z18a，默认开）、
 // 「有人碰键盘或鼠标时显示怎么退出」开关、退出密码（4–8 位数字，存钥匙串，Passcode.swift；2026-10-11 用户要求）、
@@ -86,15 +86,14 @@ struct StatusScreenTab: View {
       Group {
         Section {
           presetList(list)
-          ListEditBar(
-            removeTitle: "删除所选的状态", canRemove: selection != nil && list.count > 1,
-            remove: removeSelected
-          ) {
-            addMenu(list, isFull: isFull)
-          }
         } header: {
           InfoHeader("状态", info: listInfo)
             .settingsAnchor(.statusList)
+            .listEditing {
+              ListEditBar {
+                addMenu(list, isFull: isFull)
+              }
+            }
         } footer: {
           // 满了是状态，照旧写在页脚
           if isFull { SectionFootnote("最多 \(StatusPreset.maxCount) 个，已经满了，删掉一个才能再加。") }
@@ -114,7 +113,7 @@ struct StatusScreenTab: View {
             info: "屏幕边上也不冒眼睛；标题照样晃一下。系统设置里打开了「减弱动态效果」时，这些动画都不做，标题也不晃。"
           ) {
             Toggle("告示上的动画", isOn: $animations)
-              .toggleStyle(.switch)
+              .toggleStyle(.accentSwitch)
           }
           .settingsAnchor(.statusAnimations)
           EmojiPackToggle()

@@ -115,8 +115,18 @@ struct ScreenshotReadingTests {
     #expect(outcome.leftovers.isEmpty)
     let result = try #require(outcome.image)
     #expect(result.width == source.width && result.height == source.height)
-    // 真实识字的行高应在原文字面范围内，不能把行距误当成字高。
-    #expect(segments.allSatisfy { $0.lineHeight / factor > 10 && $0.lineHeight / factor < 20 })
+    // 字号按像素里量出的墨迹定，不按 Vision 的行框：macOS 27.3 给这几段 16 pt 正文的行框高 14–20.8 pt（原来约 16），
+    // 按行框排时 1 倍图最后一段 21.7 pt、其余 17.2 pt，2 倍图整张 19.7 pt（2026-12-16）。
+    // 墨迹要在原文字面范围内（实测 1 倍 16 px、2 倍 31 px），行距 26 不能当成字高；排出来四段一样大。
+    let inks = segments.map { ($0.inkHeight ?? 0) / factor }
+    #expect(inks.allSatisfy { $0 > 14 && $0 < 17 }, "\(inks)")
+    let sizes = ScreenshotOverlay.layout(
+      segments: segments, translations: translations,
+      imageSize: CGSize(width: source.width, height: source.height), pixelsPerPoint: factor
+    ).spans.map { $0.fontSize / factor }
+    #expect(sizes.count == 4)
+    #expect(sizes.allSatisfy { $0 > 16 && $0 < 19 }, "\(sizes)")
+    #expect((sizes.max() ?? 0) - (sizes.min() ?? 0) < 0.5, "\(sizes)")
     if let path = ProcessInfo.processInfo.environment["KITTY_READING_SHOTS"] {
       let directory = URL(fileURLWithPath: path, isDirectory: true)
       try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

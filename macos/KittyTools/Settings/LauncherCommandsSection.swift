@@ -142,7 +142,7 @@ struct LauncherCommandsSection: View {
         Picker("显示", selection: showingAll($scope)) {
           ForEach(Scope.allCases, id: \.self) { Text($0.title).tag($0) }
         }
-        .pickerStyle(.segmented)
+        .accentSegmented()
         .labelsHidden()
         .fixedSize()
         Spacer()
@@ -378,7 +378,7 @@ private struct CommandRow: View {
           width: LauncherCommandsSection.hotKeyWidth)
       }
       Toggle("启用「\(row.title)」", isOn: $isOn)
-        .toggleStyle(.switch)
+        .toggleStyle(.accentSwitch)
         .controlSize(.mini)
         .labelsHidden()
         .frame(width: LauncherCommandsSection.toggleWidth, alignment: .trailing)

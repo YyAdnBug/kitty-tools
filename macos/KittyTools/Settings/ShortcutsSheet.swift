@@ -19,7 +19,7 @@ struct ShortcutsButton: View {
       .buttonStyle(.plain)
       .foregroundStyle(Style.brandInk)
       .pointerStyle(.link)
-      .sheet(isPresented: $isPresented) { Self.sheet(page: navigation?.page) }
+      .sheet(isPresented: $isPresented) { Self.sheet(page: navigation?.page).appAccent() }
   }
 
   /// 速查表 sheet（这个按钮和启动器的「快捷键速查表」共用），按打开时窗口的可用高度定高。page：停在哪一类

@@ -66,7 +66,10 @@ extension AppDelegate {
   /// pixelsPerPoint 是选区图每点几个像素（字号下限按点算）。
   /// 失败时消息交回遮罩上的提示，岛上另外说一遍（收起遮罩后也能看到原因）
   /// records：原文记不记进剪贴板历史（浮窗上的「盖回原图」传 false：浮窗那一次记过了）
-  func overlayTranslate(_ image: CGImage, pixelsPerPoint: CGFloat, records: Bool = true) async
+  /// looksUp：认出来只是一个词 / 词组时交回 prefersPanel、不翻（截图页里就地翻传 true；浮窗上点的「盖回原图」是人选的，照盖）
+  func overlayTranslate(
+    _ image: CGImage, pixelsPerPoint: CGFloat, records: Bool = true, looksUp: Bool = false
+  ) async
     -> ScreenshotOverlay.Outcome
   {
     // 图标被认成的单字（首页的剪贴板图标认成「目」）不翻、不擦（拍板 F1）。
@@ -79,6 +82,9 @@ extension AppDelegate {
     case .empty: return .init(message: String(localized: "没有识别到文字"))
     case .cancelled: return .init(message: String(localized: "已取消"))
     }
+    // 只认出一个词 / 词组：盖回去只是一个译词，浮窗里有词典释义、读音（拍板 1）。浮窗会再识一遍、再记一次原文
+    // （同文只挪到最前，不多一条）
+    if looksUp, await Self.looksUp(source) { return .init(prefersPanel: true) }
     let segments = await ScreenshotOverlay.prepareSegments(of: lines, in: image)
     guard !segments.isEmpty else {
       island.show("没有识别到文字", detail: "可以把选区框大一些再试", tone: .warning)
@@ -108,6 +114,20 @@ extension AppDelegate {
       island.show("翻译失败", detail: "\(error.localizedDescription)", tone: .error)
       return .init(message: error.localizedDescription)
     }
+  }
+
+  /// 截图页里就地翻的原文要不要改走浮窗（拍板 1）：浮窗里查词开着（系统词典或大模型按词典回答），且只认出一个词，
+  /// 或 2–3 个词、系统词典里正好有这个词组（同 TranslateCoordinator.runAll 的查词判断）
+  static func looksUp(_ text: String, defaults: UserDefaults = .standard) async -> Bool {
+    guard
+      defaults.bool(forKey: Prefs.translateSystemDictionary)
+        || defaults.bool(forKey: Prefs.translateWordMode)
+    else { return false }
+    if WordLookup.isWord(text) { return true }
+    guard WordLookup.isPhrase(text), let entry = await WordLookup.systemDictionary(text) else {
+      return false
+    }
+    return WordLookup.sameHeadword(entry, text)
   }
 
   /// recognizeForTranslation 的结果：认出的行和接好的原文，或者为什么没有（识字出错、没有字、取消了）
@@ -570,6 +590,13 @@ extension AppDelegate {
       isCode ? "已复制二维码" : "已复制",
       detail: "\(Island.excerpt(text))",
       symbol: isCode ? "qrcode" : nil)
+  }
+
+  /// 截图框选里「在图上选字」拷走的字（SelectionView+PickText）：本 App 生成的新文字，写剪贴板并记进历史（mac-native §5），
+  /// 岛上说一声（同识字并拷贝）
+  func copyPickedText(_ text: String) {
+    Paster.write(string: text, record: true)
+    island.show("已复制", detail: "\(Island.excerpt(text))")
   }
 
   /// 访达右键「翻译图中文字」（2026-12-09「访达右键下一版」E1）：同钉图上的「翻译」（translateInPanel）——认出图里的字、

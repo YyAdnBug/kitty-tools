@@ -112,7 +112,7 @@ struct AnimatedEmojiPicker: View {
     .background(.quaternary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     .overlay {
       RoundedRectangle(cornerRadius: 10, style: .continuous)
-        .strokeBorder(Color.accentColor.opacity(searching ? 0.8 : 0), lineWidth: 3)
+        .strokeBorder(Style.brand.opacity(searching ? 0.8 : 0), lineWidth: 3)
     }
   }
 

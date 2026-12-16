@@ -1071,6 +1071,10 @@ final class ScrollCaptureHUD: NSView {
     speedControl.toolTip = String(localized: "自动滚动的速度")
     speedControl.setAccessibilityLabel(String(localized: "自动滚动速度"))
     speedControl.setContentHuggingPriority(.required, for: .vertical)
+    // 26 起选中的那段是系统强调色：选了具体强调色时换成 HUD 用的那份（15 上选中段是中性的，不动；Accent.swift 文件头）
+    if #available(macOS 26, *), Accent.shared.controlOverride != nil {
+      speedControl.selectedSegmentBezelColor = Style.Shot.accent
+    }
 
     let stack = NSStackView(views: [preview, readingView, statusBox, speedControl, bar])
     stack.orientation = .vertical

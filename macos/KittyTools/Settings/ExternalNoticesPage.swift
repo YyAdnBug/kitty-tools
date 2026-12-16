@@ -90,7 +90,7 @@ struct ExternalNoticesPage: View {
           info: "每个 App 第一次发来时先问你；浏览器打开的不接收；专注模式开着时只记下、不弹出。"
         ) {
           Toggle("接收其他 App 发来的提示", isOn: $isOn)
-            .toggleStyle(.switch)
+            .toggleStyle(.accentSwitch)
         }
         .settingsAnchor(.generalExternalNotices)
         soundPicker
@@ -282,7 +282,7 @@ struct ExternalNoticesPage: View {
         }
       }
     }
-    .toggleStyle(.switch)
+    .toggleStyle(.accentSwitch)
     .contextMenu {
       Button("移除") {
         sourcesData = PublicLinks.encode(

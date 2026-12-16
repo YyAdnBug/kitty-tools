@@ -33,7 +33,7 @@ nonisolated enum ScreenshotOverlay {
     /// 从像素里量出来的第一行基线、行距（基线到基线）；没量（纯几何的单测）时按行框估
     var baseline: CGFloat?
     var pitch: CGFloat?
-    /// 从像素里量出来的真实单行墨迹高度（不含 Vision 行框余量）和单行垂直中心
+    /// 从像素里量出来的真实单行墨迹高度（不含 Vision 行框余量；多行段取最高的一行）和单行段的垂直中心
     var inkHeight: CGFloat?
     var inkMidY: CGFloat?
     /// 段里的行内代码块：哪些词、长什么样；没有就 nil
@@ -107,12 +107,14 @@ nonisolated enum ScreenshotOverlay {
   }
 
   /// 截图页就地翻译交回的结果：贴了译文的选区图（一段都没画时 nil）、放不下的段、全部段的译文（段间空一行，
-  /// 卡片的「拷贝译文」拷它）、失败时的原因
+  /// 卡片的「拷贝译文」拷它）、失败时的原因；prefersPanel：只认出一个词 / 词组，这一次改走翻译浮窗（看词典释义，
+  /// 2026-12-16 拍板 1）
   struct Outcome: Sendable {
     var image: CGImage?
     var leftovers: [Leftover] = []
     var translation = ""
     var message: String?
+    var prefersPanel = false
   }
 
   struct RGB: Equatable, Hashable, Sendable {
@@ -1290,7 +1292,8 @@ nonisolated enum ScreenshotOverlay {
   private static func measure(_ segment: Segment, in original: Snapshot) -> Segment {
     guard hasTranslatableContent(segment.text) else { return segment }
     var result = segment
-    let baselines = original.baselines(in: segment.box, lineHeight: segment.lineHeight)
+    let rows = original.textRows(in: segment.box, lineHeight: segment.lineHeight)
+    let baselines = rows.map(\.baseline)
     result.baseline = baselines.first
     if baselines.count > 1 {
       let steps = zip(baselines, baselines.dropFirst()).map { $0 - $1 }.sorted()
@@ -1302,6 +1305,12 @@ nonisolated enum ScreenshotOverlay {
     {
       result.inkHeight = metrics.height
       result.inkMidY = metrics.midY
+    } else if segment.lineCount > 1, rows.count == segment.lineCount {
+      // 多行段也按像素量：macOS 27.3 的 Vision 给同一段 16 pt 正文的行框高 14–21 pt（2026-12-16），
+      // 退回「行框的 95%」时译文会大一两成、段与段字号不一。取最高的一行：没有降部的行（`customers.`）矮一截，
+      // 和整段原文的字形高度（readingFontSize 的参照）对得上的是上伸、降部都有的那行。每行都量到才用
+      // （行距紧、上下行的字连在一起时行数对不上，退回行框）
+      result.inkHeight = rows.map(\.height).max()
     }
     result.code = original.code(
       words: segment.words, in: segment.box, baselines: baselines, lineHeight: segment.lineHeight,
@@ -2033,9 +2042,9 @@ nonisolated enum ScreenshotOverlay {
       return TileModes(x0: x0, y0: y0, tile: tile, columns: columns, modes: modes)
     }
 
-    /// 段里每一行字的基线（像素、原点左下，从上往下）：每一排像素数一数有多少字的像素，按空白的排切成一行行，
-    /// 每行里字最密的那一截（x 高度那一带）的下沿就是基线。Vision 的行框量不准：带行内代码块的行，框会被代码块撑高
-    func baselines(in box: CGRect, lineHeight: CGFloat) -> [CGFloat] {
+    /// 段里每一行字的基线和墨迹高度（像素、原点左下，从上往下）：每一排像素数一数有多少字的像素，按空白的排切成一行行，
+    /// 每行里字最密的那一截（x 高度那一带）的下沿就是基线，这一行有字的排数就是墨迹高度。Vision 的行框量不准：带行内代码块的行，框会被代码块撑高
+    func textRows(in box: CGRect, lineHeight: CGFloat) -> [(baseline: CGFloat, height: CGFloat)] {
       let x0 = max(0, Int(box.minX.rounded(.down)))
       let x1 = min(width, Int(box.maxX.rounded(.up)))
       let y0 = max(0, Int(box.minY.rounded(.down)))
@@ -2060,13 +2069,13 @@ nonisolated enum ScreenshotOverlay {
           top = nil
         }
       }
-      return rows.compactMap { row -> CGFloat? in
+      return rows.compactMap { row -> (CGFloat, CGFloat)? in
         // 太矮的一条（一排下划线、一串点）不算一行
         guard CGFloat(row.count) >= lineHeight * 0.25 else { return nil }
         let densest = row.map { counts[$0 - y0] }.max() ?? 0
         // 最密那一带的下沿：从下往上第一排过了峰值一半的
         guard let bottom = row.first(where: { counts[$0 - y0] * 2 >= densest }) else { return nil }
-        return CGFloat(bottom)
+        return (CGFloat(bottom), CGFloat(row.count))
       }
     }
 

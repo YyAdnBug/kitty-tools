@@ -32,7 +32,7 @@ struct FinderMenuPreview: View {
           Text("压缩包").tag(FinderMenuItem.Target.archive)
           Text("空白处").tag(FinderMenuItem.Target.blank)
         }
-        .pickerStyle(.segmented)
+        .accentSegmented()
         .labelsHidden()
         .fixedSize()
         Text(LocalizedStringResource("finderMenu.preview.trail", defaultValue: "时："))

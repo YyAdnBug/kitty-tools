@@ -766,6 +766,12 @@ struct SnapshotProbeTests {
         ScreenshotTab(shots: nil).defaultAppStorage(shotPrefs).environment(navigation),
         size: NSSize(width: 640, height: 600),
         dark: dark, to: "\(out)/settings-screenshot-history\(suffix).png")
+      // 2026-12-16 拍板 3：框选与截取子页（没授权辅助功能时「悬停时识别」下面出授权那一行）
+      navigation.path = [SettingsSubpage.screenshotCapture.route]
+      try snapshot(
+        ScreenshotTab(shots: nil).defaultAppStorage(shotPrefs).environment(navigation),
+        size: NSSize(width: 640, height: 900),
+        dark: dark, to: "\(out)/settings-screenshot-capture\(suffix).png")
       navigation.path = []
       try snapshot(
         ScreenshotTab(shots: nil, drawsAdvanced: true).defaultAppStorage(shotPrefs)
@@ -1010,13 +1016,13 @@ struct SnapshotProbeTests {
           .environment(navigation),
         size: NSSize(width: 590, height: 1300), dark: dark,
         to: "\(out)/settings-translate-list\(suffix).png")
-      // 设置改版：两个子页、「高级…」表单
-      for subpage in [SettingsSubpage.translateLookup, .translateHistory] {
+      // 设置改版：三个子页（翻译服务 2026-12-16 拍板 4 从外面挪进去）、「高级…」表单
+      for subpage in [SettingsSubpage.translateServices, .translateLookup, .translateHistory] {
         navigation.path = [subpage.route]
         try snapshot(
           TranslateTab(services: services, history: history, speaker: speaker)
             .environment(navigation),
-          size: NSSize(width: 590, height: 700), dark: dark,
+          size: NSSize(width: 590, height: subpage == .translateServices ? 1000 : 700), dark: dark,
           to: "\(out)/settings-\(subpage.rawValue.replacing(".", with: "-"))\(suffix).png")
       }
       navigation.path = []
@@ -1855,6 +1861,179 @@ struct SnapshotProbeTests {
         size: notch.windowSize, dark: false, to: "\(out)/\(name).png")
     }
     Accent.shared.select(savedAccent, persists: false)
+  }
+
+  /// 换了强调色时系统控件跟不跟（2026-12-16 用户报「强调色换成蓝色，开关还是粉的」；Accent.swift 文件头）：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/accentControls()'（十几秒，图以 accent- 开头）
+  /// 跟随系统 / 蓝 / 绿 × 浅深：一排控件（没写样式的开关、开关、分段、复选、单选、进度条、滑块、主按钮、默认按钮）、
+  /// 设置 › 通用（报的那一页）、
+  /// 设置 › 录制（分段）。屏外窗口不在前台时系统的开关、分段、进度条一律画成灰的，所以这里窗口自称 key、渲染的那一下把
+  /// NSApp.isActive 换成 true（activeBitmap）。开关和分段另外取色核对：选了蓝 / 绿时它们的色相要对上（跟随系统不核：
+  /// 本机系统强调色不定）。分段只在 26 起核（15 上选中段是中性的）
+  @Test(.enabled(if: directory != nil)) func accentControls() throws {
+    let out = try #require(Self.directory)
+    let savedAccent = Accent.shared.choice
+    defer { Accent.shared.select(savedAccent, persists: false) }
+    // 通用页「提示」那组的两个开关摆成开着（临时偏好域，不动测试宿主的偏好）：开着才看得出开关的颜色
+    let suite = "kitty-snapshot-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: suite))
+    defer { prefs.removePersistentDomain(forName: suite) }
+    prefs.set(true, forKey: Prefs.islandHidesInFullScreen)
+    prefs.set(true, forKey: Prefs.islandHidesFromCapture)
+    for choice in [AccentChoice.system, .blue, .green] {
+      Accent.shared.select(choice, persists: false)
+      for dark in [false, true] {
+        let suffix = "\(choice.rawValue)\(dark ? "-dark" : "")"
+        let pages: [(String, AnyView, NSSize)] = [
+          ("accent-controls", AnyView(AccentGallery()), NSSize(width: 520, height: 340)),
+          (
+            "accent-settings-general", AnyView(GeneralTab().defaultAppStorage(prefs)),
+            NSSize(width: 640, height: 760)
+          ),
+          ("accent-settings-record", AnyView(RecordTab()), NSSize(width: 640, height: 700)),
+        ]
+        for (name, view, size) in pages {
+          let path = "\(out)/\(name)-\(suffix).png"
+          guard Self.wants(path) else { continue }
+          let bitmap = try activeBitmap(view.appAccent(), size: size, dark: dark)
+          try #require(bitmap.representation(using: .png, properties: [:])).write(
+            to: URL(filePath: path))
+        }
+        guard let fixed = choice.fixed else { continue }
+        let expected = dark ? fixed.dark : fixed.light
+        var probes: [(String, AnyView)] = [
+          ("开关", AnyView(Toggle("开", isOn: .constant(true)).toggleStyle(.accentSwitch))),
+          // 设置页里大多数开关没写样式（分组表单里默认画成开关），靠 .appAccent() 挂在根上的样式
+          (
+            "默认开关",
+            AnyView(Form { Toggle("开", isOn: .constant(true)) }.formStyle(.grouped))
+          ),
+        ]
+        if #available(macOS 26, *) {
+          probes.append(
+            (
+              "分段",
+              AnyView(
+                Picker("分段", selection: .constant(0)) {
+                  Text(verbatim: "A").tag(0)
+                  Text(verbatim: "B").tag(1)
+                }
+                .accentSegmented())
+            ))
+        }
+        for (name, view) in probes {
+          let bitmap = try activeBitmap(
+            view.labelsHidden().padding(10).appAccent(), size: NSSize(width: 160, height: 80),
+            dark: dark)
+          #expect(Self.pixels(near: expected, in: bitmap) >= 20, "\(name)：\(suffix)")
+        }
+      }
+    }
+  }
+
+  /// 跟随系统时 .appAccent() 挂在根上的开关样式（系统默认 + nil 的 tint）不改任何一页：同一页挂 / 不挂各画一遍，
+  /// 逐像素比（只换 .accentColor 的那一半原来就有）。不出图，一分多钟：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/accentRootStyleIsInvisible()'
+  @Test(.enabled(if: directory != nil)) func accentRootStyleIsInvisible() throws {
+    let savedAccent = Accent.shared.choice
+    defer { Accent.shared.select(savedAccent, persists: false) }
+    Accent.shared.select(.system, persists: false)
+    let pages: [(String, AnyView)] = [
+      ("general", AnyView(GeneralTab())), ("island", AnyView(IslandTab())),
+      ("launcher", AnyView(LauncherTab())), ("screenshot", AnyView(ScreenshotTab(shots: nil))),
+      ("record", AnyView(RecordTab())), ("notes", AnyView(NotesTab {})),
+      ("statusScreen", AnyView(StatusScreenTab(fixed: StatusPreset.builtIn))),
+      ("reminders", AnyView(RemindersTab(fixed: Reminder.examples))),
+      ("dockPreview", AnyView(DockPreviewTab(missing: []))),
+      (
+        "finderMenu",
+        AnyView(
+          FinderMenuTab(
+            extensionEnabled: false, finderAutomation: .notAsked, desktopInICloud: false))
+      ),
+      ("keepAwake", AnyView(KeepAwakeTab(keepAwake: KeepAwake()))),
+      ("appShortcuts", AnyView(AppShortcutsTab(trusted: false))),
+      ("menuBarTidy", AnyView(MenuBarTidyTab(tidy: MenuBarTidy(), trusted: false))),
+      ("trackpadGestures", AnyView(TrackpadGesturesTab(fixed: .init()))),
+      ("hotkeys", AnyView(HotkeysTab(center: HotKeyCenter()))),
+    ]
+    let size = NSSize(width: 640, height: 1600)
+    let navigation = SettingsNavigation(defaults: nil)  // 有的页要它（换页不写用户的偏好）
+    for dark in [false, true] {
+      for (name, page) in pages {
+        let page = page.environment(navigation)
+        let before = try activeBitmap(page.accentColor(nil), size: size, dark: dark)
+          .representation(using: .png, properties: [:])
+        // 自己画两遍就不一样的页（刘海岛页顶上的预览在动）比不了，跳过
+        let again = try activeBitmap(page.accentColor(nil), size: size, dark: dark)
+          .representation(using: .png, properties: [:])
+        guard before == again else {
+          print("accent-ab: 跳过 \(name)\(dark ? " 深色" : "")：自己画两遍就不一样")
+          continue
+        }
+        let after = try activeBitmap(page.appAccent(), size: size, dark: dark)
+          .representation(using: .png, properties: [:])
+        #expect(before == after, "\(name)\(dark ? " 深色" : "")")
+        // 对不上时两张都存下来（有截图目录时）比哪里不一样
+        if before != after, let out = Self.directory {
+          let base = "\(out)/accent-ab-\(name)\(dark ? "-dark" : "")"
+          try before?.write(to: URL(filePath: base + "-before.png"))
+          try after?.write(to: URL(filePath: base + "-after.png"))
+        }
+      }
+    }
+  }
+
+  /// 色相和 color 差不到 15°、够鲜艳的像素有几个（开关 / 分段的填充会被系统提亮一点，不比 RGB）
+  private static func pixels(near color: NSColor, in bitmap: NSBitmapImageRep) -> Int {
+    guard let target = color.usingColorSpace(.sRGB) else { return 0 }
+    var count = 0
+    for y in 0..<bitmap.pixelsHigh {
+      for x in 0..<bitmap.pixelsWide {
+        guard let pixel = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+          pixel.saturationComponent > 0.35, pixel.brightnessComponent > 0.3
+        else { continue }
+        let gap = abs(pixel.hueComponent - target.hueComponent)
+        if min(gap, 1 - gap) * 360 < 15 { count += 1 }
+      }
+    }
+    return count
+  }
+
+  /// 摆成「在前台」的样子渲染：系统的开关、分段、进度条只在窗口是 key、App 在前台时画强调色。窗口自称 key；
+  /// NSApp.isActive 在这一下换成 true、渲染完换回——只在测试进程里，不激活、不抢键盘。
+  /// ponytail: 换着的这半秒里同进程别的截图也会当 App 在前台（整套一起跑时），要逐像素比就单跑这个函数
+  private func activeBitmap(_ view: some View, size: NSSize, dark: Bool) throws
+    -> NSBitmapImageRep
+  {
+    let window = ActiveLookingWindow(
+      contentRect: NSRect(origin: NSPoint(x: -20000, y: -20000), size: size),
+      styleMask: [.borderless], backing: .buffered, defer: false)
+    window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    let background = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
+    background.material = .windowBackground
+    background.state = .active
+    let host = NSHostingView(
+      rootView: view.environment(\.controlActiveState, .key).frame(
+        width: size.width, height: size.height))
+    host.frame = background.bounds
+    background.addSubview(host)
+    window.contentView = background
+    let method = try #require(
+      class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.isActive)))
+    let original = method_getImplementation(method)
+    let active: @convention(block) (NSApplication) -> Bool = { _ in true }
+    method_setImplementation(method, imp_implementationWithBlock(active))
+    defer {
+      method_setImplementation(method, original)
+      window.orderOut(nil)
+    }
+    window.orderFront(nil)
+    window.makeKey()  // 本进程不在前台：只换本进程的 key 窗口，不激活、不抢键盘
+    for _ in 0..<5 { RunLoop.main.run(until: Date.now.addingTimeInterval(0.1)) }
+    let bitmap = try #require(background.bitmapImageRepForCachingDisplay(in: background.bounds))
+    background.cacheDisplay(in: background.bounds, to: bitmap)
+    return bitmap
   }
 
   /// 状态屏（PLAN §10）：一块 1200 × 800 的屏，底下垫着假桌面（不透明的两种样式看不到它）。单独一个测试函数：
@@ -8982,6 +9161,64 @@ struct SnapshotProbeTests {
     background.cacheDisplay(in: background.bounds, to: bitmap)
     try #require(bitmap.representation(using: .png, properties: [:])).write(to: URL(filePath: path))
     window.orderOut(nil)
+  }
+}
+
+/// 截图自检：自称 key 的屏外窗口（换强调色那组要系统控件画成前台的样子，accentControls）
+private final class ActiveLookingWindow: NSWindow {
+  override var canBecomeKey: Bool { true }
+  override var isKeyWindow: Bool { true }
+  override var isMainWindow: Bool { true }
+}
+
+/// 截图自检：系统控件一排（换强调色时都要跟上；开关、分段走 Accent.swift 的两个样式）
+private struct AccentGallery: View {
+  var body: some View {
+    Form {
+      Section {
+        Toggle(isOn: .constant(true)) { Text(verbatim: "Switch (default)") }
+        Toggle(isOn: .constant(true)) { Text(verbatim: "Switch") }.toggleStyle(.accentSwitch)
+        Picker(selection: .constant(1)) {
+          Text(verbatim: "One").tag(0)
+          Text(verbatim: "Two").tag(1)
+          Text(verbatim: "Three").tag(2)
+        } label: {
+          Text(verbatim: "Segmented")
+        }
+        .accentSegmented()
+        Toggle(isOn: .constant(true)) { Text(verbatim: "Checkbox") }.toggleStyle(.checkbox)
+        Picker(selection: .constant(0)) {
+          Text(verbatim: "Radio A").tag(0)
+          Text(verbatim: "Radio B").tag(1)
+        } label: {
+          Text(verbatim: "Radio")
+        }
+        .pickerStyle(.radioGroup)
+        LabeledContent {
+          ProgressView(value: 0.6).frame(width: 160)
+        } label: {
+          Text(verbatim: "Progress")
+        }
+        LabeledContent {
+          Slider(value: .constant(0.6)).tint(Style.brand).frame(width: 160)
+        } label: {
+          Text(verbatim: "Slider")
+        }
+        HStack {
+          Button {
+          } label: {
+            Text(verbatim: "Prominent")
+          }
+          .buttonStyle(.borderedProminent)
+          Button {
+          } label: {
+            Text(verbatim: "Default")
+          }
+          .keyboardShortcut(.defaultAction)
+        }
+      }
+    }
+    .formStyle(.grouped)
   }
 }
 

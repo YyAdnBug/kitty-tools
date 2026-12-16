@@ -1,5 +1,5 @@
 // 设置里的有序列表（翻译服务、网页搜索、状态屏的状态，N12；对标 Bob 服务页 / 系统设置「互联网账户」「登录项」）共用的零件：
-// 列表下面系统样式的「+ −」小按钮条、列表高度（有几行多高，不在列表里滚）、选中绑定（单击推进、键盘选中）、
+// 组标题右边的「+」「−」（2026-12-16 拍板 5，原来是列表下面的一条）、列表高度（有几行多高，不在列表里滚）、选中绑定（单击推进、键盘选中）、
 // 详情页的页头（40 pt 图标 + 名称 + 状态，放在表单外面、和列表页的页头同一个位置）。
 // 分组页脚的说明小字是 SectionFootnote（SettingsWindow.swift，所有设置页共用）。
 // 列表本身（List + .onMove 拖动排序、右键菜单与无障碍动作里的上移 / 下移）在各自的 Tab 里。
@@ -53,64 +53,77 @@ extension View {
   }
 }
 
-/// 列表下面的「+ −」小按钮条（add 是按钮或菜单，只放图标）。整条往左让出「+」在它那一格里的留白：
-/// 「+」的左缘对上上面那一列图标的左边线（四张列表共用；原来「+」比图标靠右 6.5 pt）
+/// 列表的「+」「−」，挂在组标题右边（`listEditing`；2026-12-16 拍板 5：原来是列表下面系统样式的一条，挪上来省一行，
+/// 列表长的时候不用滚到底才加；系统设置里两种都有，HIG 不规定放哪）。add 是按钮或菜单，只放图标。
+/// removeTitle 是 nil 时没有「−」：点一行就推进详情页的列表（提醒、翻译服务、网页搜索、状态屏的状态）鼠标点不出选中，
+/// 「−」对鼠标一直是灰的；删除在详情页底部、右键、↑↓ 选中后 ⌫。点一行是选中的名单（App、文件夹、名字）「+ −」并排
 struct ListEditBar<Add: View>: View {
-  let removeTitle: LocalizedStringResource
-  let canRemove: Bool
-  let remove: () -> Void
+  var removeTitle: LocalizedStringResource?
+  var canRemove = false
+  var remove: () -> Void = {}
   @ViewBuilder let add: Add
 
   var body: some View {
-    // 每格 24 × 20；13 pt medium 的「+」在格子里居中，墨迹离格子左边 6.5（截图上量的：墨迹宽 10.5–11）
+    // 每格 24 × 20，13 pt medium（同原来列表下面那一条）
     let cell = CGSize(width: 24, height: 20)
     HStack(spacing: 0) {
       add
         .frame(width: cell.width, height: cell.height)
-      Divider().frame(height: 14)
-      Button(removeTitle, systemImage: "minus", action: remove)
-        .labelStyle(.iconOnly)
-        .frame(width: cell.width, height: cell.height)
-        .disabled(!canRemove)
-        .help(Text(plain: removeTitle))
-      Spacer(minLength: 0)
+      if let removeTitle {
+        Divider().frame(height: 14)
+        Button(removeTitle, systemImage: "minus", action: remove)
+          .labelStyle(.iconOnly)
+          .frame(width: cell.width, height: cell.height)
+          .disabled(!canRemove)
+          .help(Text(plain: removeTitle))
+      }
     }
     .buttonStyle(.borderless)
     .font(.system(size: 13, weight: .medium))
-    .padding(.leading, -(cell.width - 11) / 2)
+    .fixedSize()
   }
 }
 
-/// 详情页的页头：40 pt 图标 + 名称（title2）+ 状态（callout；缺配置时橙色），和列表页的页头 PageHeader 同一套排版、
-/// 同一个位置（pageHeaderInsets）。放在表单外面：`VStack(spacing: 0) { DetailHeader; Form }`，别放回 Section 的 header 里。
-/// trailing：行尾的按钮（还没存的新提醒的「添加」，产品体检 C4）；没有的用不带它的那个 init
+extension View {
+  /// 组标题右边挂列表的「+ −」（拍板 5）：标题（InfoHeader / Text，锚点照旧挂在它上面）靠左、按钮贴右。
+  /// 读屏和 Tab 键先到标题右边的「+」再进列表
+  func listEditing<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
+    HStack(spacing: 8) {
+      self
+      Spacer(minLength: 8)
+      bar()
+    }
+  }
+}
+
+/// 推进去的页（子页、详情页）的页头：一句状态（callout；缺配置时橙色）+ 行尾的按钮，和列表页的页头 PageHeader 同一个位置
+/// （pageHeaderInsets）。**名字不画**（2026-12-16 用户「title 重复了，只保留顶部的」：名字在工具栏里），只给读屏；
+/// 色块只在 showsIcon 时画——这一项自己的图（翻译服务的标志、提醒和状态的表情、网页搜索的网站图标、插件的图标），
+/// 子页那种家族色块不画（推进行上已经有）。放在表单外面：`VStack(spacing: 0) { DetailHeader; Form }`。
+/// trailing：行尾的按钮（还没存的新提醒的「添加」，产品体检 C4；网页搜索的「+」）；没有的用不带它的那个 init
 struct DetailHeader<Icon: View, Trailing: View>: View {
   /// 用户起的名字、别处算好的字传 "\(x)"（TRANSLATION.md 二）
   let title: LocalizedStringResource
   let status: LocalizedStringResource
   var isProblem = false
+  var showsIcon = false
   @ViewBuilder let icon: Icon
   @ViewBuilder var trailing: Trailing
 
   var body: some View {
     HStack(spacing: 12) {
       HStack(spacing: 12) {
-        icon
-        VStack(alignment: .leading, spacing: 2) {
-          Text(plain: title)
-            .font(.title2.weight(.semibold))
-            .foregroundStyle(.primary)
-            .lineLimit(1)
-            .truncationMode(.tail)
-          Text(plain: status)
-            .font(.callout)
-            .foregroundStyle(OrderedList.statusStyle(isProblem: isProblem))
-            .lineLimit(1)
-            .truncationMode(.tail)
-        }
+        if showsIcon { icon }
+        Text(plain: status)
+          .font(.callout)
+          .foregroundStyle(OrderedList.statusStyle(isProblem: isProblem))
+          .lineLimit(2)
+          .truncationMode(.tail)
         Spacer(minLength: 0)
       }
-      .accessibilityElement(children: .combine)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(Text(plain: title))
+      .accessibilityValue(Text(plain: status))
       .accessibilityAddTraits(.isHeader)
       trailing
     }
@@ -121,9 +134,10 @@ struct DetailHeader<Icon: View, Trailing: View>: View {
 extension DetailHeader where Trailing == EmptyView {
   init(
     title: LocalizedStringResource, status: LocalizedStringResource, isProblem: Bool = false,
-    @ViewBuilder icon: () -> Icon
+    showsIcon: Bool = false, @ViewBuilder icon: () -> Icon
   ) {
     self.init(
-      title: title, status: status, isProblem: isProblem, icon: icon, trailing: { EmptyView() })
+      title: title, status: status, isProblem: isProblem, showsIcon: showsIcon, icon: icon,
+      trailing: { EmptyView() })
   }
 }

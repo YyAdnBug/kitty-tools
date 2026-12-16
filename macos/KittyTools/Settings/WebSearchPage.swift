@@ -1,6 +1,6 @@
 // 设置 › 启动器 › 网页搜索与快捷链接（2026-11-07 用户「要不要也做成进入详情编辑，和命令和别名一样」，从启动器页挪进推进去的
 // 这一页）：页头 40 pt 搜索家族色块 + 一句现状；N12 那张列表——行 = 网站图标或种类色块 / 名称 / 状态 / 关键词键帽 / 兜底开关，
-// 拖动排序，「+ −」增删（预置的直接删、「+」能加回来，自定义的先确认），单击一行再推进一层到 SearchEngineDetail 编辑
+// 拖动排序，页头右边「+」加、详情页 / 右键 / ⌫ 删（预置的直接删、「+」能加回来，自定义的先确认），单击一行再推进一层到 SearchEngineDetail 编辑
 // （‹ 返回一层一层退）；「有本地结果时也显示兜底搜索」。列表直接读写偏好里的 JSON，不留拷贝。启动器关着时整页变灰。
 
 import SwiftUI
@@ -28,11 +28,14 @@ struct WebSearchPage: View {
         status: engines.isEmpty ? "还没有" : "\(Self.summary(engines))"
       ) {
         KindTile(symbol: "globe", color: Style.Family.search, size: 40)
+      } trailing: {
+        // 列表就是这一页：「+」挂在页头右边（拍板 5；点一行就推进去，不要「−」：删除在详情页、右键、⌫）
+        ListEditBar { addMenu }.gated(by: .launcher)
       }
       Form {
         Section {
           if engines.isEmpty {
-            // 整个列表空着：探头猫 + 正中的按钮，「+ −」藏起来（设置焕新 A6）
+            // 整个列表空着：探头猫 + 正中的按钮（设置焕新 A6）；页头右边的「+」照旧在（拍板 5）
             EmptyIllustration(
               title: "还没有网页搜索", detail: "加一个网址，在启动器里输关键词就能直接搜", gaze: $catGaze
             ) {
@@ -43,11 +46,6 @@ struct WebSearchPage: View {
             }
           } else {
             engineList
-            ListEditBar(
-              removeTitle: "删除所选的一条", canRemove: selection != nil, remove: removeSelected
-            ) {
-              addMenu
-            }
           }
           Toggle("有本地结果时也显示兜底搜索", isOn: $fallbackAlways)
         } header: {
@@ -253,7 +251,7 @@ private struct EngineListRow: View {
       }
       Toggle("「\(title)」没有本地结果时兜底", isOn: enabled)
         .labelsHidden()
-        .toggleStyle(.switch)
+        .toggleStyle(.accentSwitch)
         .controlSize(.mini)
         .help("没有本地结果时用它搜索")
         // 快捷链接不参与兜底：藏起来但留位置，开关和键帽上下对齐

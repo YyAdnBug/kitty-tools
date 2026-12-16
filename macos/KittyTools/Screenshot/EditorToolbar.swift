@@ -1,6 +1,8 @@
 // 截图调整选区时贴在选区旁的 HUD 控件（Whisker HUD 皮肤，mac-whisker §6 截图；AppKit，SelectionView 推状态、收回调）：
 // - 主栏 EditorToolbar：两段 HUD 胶囊并排（间距 6，高 40、圆角 16，按钮 32）：左段 10 个工具 ｜ 撤销、重做；右段识字、翻译、
-//   长截图、录屏（录屏第 2 批：原地换成录制条）、钉图 ｜ 存储（本体快速保存，右侧 ▾ 弹菜单）｜ 取消、拷贝（28 pt 品牌粉圆钮）。当前工具的粉色底块在工具间滑动（glide）；
+//   长截图、录屏（录屏第 2 批：原地换成录制条）、钉图 ｜ 存储（本体快速保存，右侧 ▾ 弹菜单）｜ 取消、拷贝（28 pt 品牌粉圆钮）。
+//   识字、翻译右侧各一颗 ▾（2026-12-16，只在截图框选里）：两项的选单「拷贝全部文字 / 在图上选字」「在浮窗里看 / 盖回原图」，
+//   按钮的图标 / 提示跟着现在的那种走（setModes），在图上选字时识字钮染强调色（同裁剪钮开着）。当前工具的粉色底块在工具间滑动（glide）；
 //   松手 40 ms 后从靠选区的那条边长出来（pop，bounce 0.18），拖动 / 缩放 / 平移选区时淡出让位；
 // - 样式托盘 StyleBar：高 34、圆角 10，按工具出 8 色点 ｜ 三档 ｜ 选项分段，锚在当前工具按钮下方 6 pt，换工具时位置和宽度 settle；
 // - HUDMenu：遮罩里的 HUD 弹出菜单（保存 ▾，之后尺寸胶囊的比例菜单也用它），不用 NSMenu（菜单层级低于遮罩，会被压在下面）；
@@ -238,6 +240,10 @@ final class EditorToolbar: PopView {
     case record
     /// 保存右侧的 ▾：弹出「存储到 / 另存为」菜单
     case saveMenu
+    /// 识字右侧的 ▾（2026-12-16，只在截图框选里、这台 Mac 支持实况文本时）：「拷贝全部文字 / 在图上选字」
+    case recognizeMenu
+    /// 翻译右侧的 ▾（同上，翻译功能开着时）：「在浮窗里看 / 盖回原图」
+    case translateMenu
     case cancel
     /// 裁剪（X17，只在标注遮罩里）：进 / 出裁剪框
     case crop
@@ -255,7 +261,8 @@ final class EditorToolbar: PopView {
   private var grip: BarGrip?
   /// 当前工具的粉色底块（全 App 唯一一处强调色填满的块），在工具间滑动
   private let toolHighlight = CALayer()
-  private var state: (tool: Annotation.Tool?, canUndo: Bool, canRedo: Bool, cropping: Bool)?
+  private var state:
+    (tool: Annotation.Tool?, canUndo: Bool, canRedo: Bool, cropping: Bool, picking: Bool)?
 
   /// done：右段末尾多一颗「完成」（从截图历史改标注时，U7）
   init(mode: Mode = .capture, done: Bool = false) {
@@ -288,7 +295,9 @@ final class EditorToolbar: PopView {
           .output(.recognize), "text.viewfinder", String(localized: "识字并拷贝"),
           String(localized: "识字并拷贝")
         ),
+        (.recognizeMenu, "chevron.down", String(localized: "识字的方式"), String(localized: "识字的方式")),
         (.output(.translate), "translate", String(localized: "翻译"), String(localized: "翻译")),
+        (.translateMenu, "chevron.down", String(localized: "翻译的方式"), String(localized: "翻译的方式")),
         (.scroll, "rectangle.expand.vertical", String(localized: "长截图"), String(localized: "长截图")),
         (.record, "record.circle", String(localized: "录屏"), String(localized: "录屏")),
         (.output(.pin), "pin", String(localized: "钉到屏幕"), String(localized: "钉到屏幕")),
@@ -296,9 +305,11 @@ final class EditorToolbar: PopView {
         // 长图的标注窗口：这一组只留裁剪和识字（翻译、长截图、录屏、钉图对一张长图没意义，拍板 C1）；截图框选时没有裁剪
         guard mode == .capture ? spec.0 != .crop : [.crop, .output(.recognize)].contains(spec.0)
         else { return false }
-        // 翻译、录制这两个功能关着（Feature）时没有它们的钮
-        return (spec.0 != .output(.translate) || Feature.translate.isOn)
+        // 翻译、录制这两个功能关着（Feature）时没有它们的钮；认不了实况文本的 Mac 上没有「在图上选字」，识字不带 ▾
+        return
+          ([.output(.translate), .translateMenu].contains(spec.0) ? Feature.translate.isOn : true)
           && (spec.0 != .record || Feature.record.isOn)
+          && (spec.0 != .recognizeMenu || LiveText.isSupported)
       },
       [
         (.output(.save), "square.and.arrow.down", String(localized: "存储"), String(localized: "存储")),
@@ -316,7 +327,13 @@ final class EditorToolbar: PopView {
     }
     tools.install([grip].compactMap { $0 } + makeButtons(left))
     outputs.install(makeButtons(right))
-    if let save = button(for: .output(.save)) { outputs.stack.setCustomSpacing(0, after: save) }
+    // 本体和它的 ▾ 挨着（同一颗钮的两半）
+    for (body, caret) in [
+      (Item.output(.save), Item.saveMenu), (.output(.recognize), .recognizeMenu),
+      (.output(.translate), .translateMenu),
+    ] where button(for: caret) != nil {
+      if let body = button(for: body) { outputs.stack.setCustomSpacing(0, after: body) }
+    }
     if let cancel = button(for: .cancel) { outputs.stack.setCustomSpacing(4, after: cancel) }
     outputs.stack.edgeInsets.right = 6
     outputs.fit()
@@ -353,11 +370,17 @@ final class EditorToolbar: PopView {
     for (index, group) in groups.enumerated() {
       if index > 0 { views.append(barSeparator()) }
       for (item, symbol, label, tip) in group {
+        // 带 ▾ 的本体 30 宽、▾ 14 宽（两半合起来 44，比一颗钮多 12）
+        let carets = groups.flatMap { $0 }.map(\.0)
         let size: CGSize =
           switch item {
           case .output(.copy): CGSize(width: 28, height: 28)
           case .output(.save): CGSize(width: 30, height: 32)
-          case .saveMenu: CGSize(width: 14, height: 32)
+          case .output(.recognize) where carets.contains(.recognizeMenu):
+            CGSize(width: 30, height: 32)
+          case .output(.translate) where carets.contains(.translateMenu):
+            CGSize(width: 30, height: 32)
+          case .saveMenu, .recognizeMenu, .translateMenu: CGSize(width: 14, height: 32)
           default: CGSize(width: 32, height: 32)
           }
         let button = barButton(
@@ -373,7 +396,7 @@ final class EditorToolbar: PopView {
           button.layer?.cornerRadius = 14
           button.contentTintColor = Style.Shot.onAccent
           button.symbolConfiguration = .init(pointSize: 13, weight: .bold)
-        case .saveMenu:
+        case .saveMenu, .recognizeMenu, .translateMenu:
           button.contentTintColor = Style.HUD.secondaryText
           button.symbolConfiguration = .init(pointSize: 9, weight: .semibold)
         default:
@@ -454,6 +477,25 @@ final class EditorToolbar: PopView {
     waitingFill.add(pulse, forKey: "pulse")
   }
 
+  /// 识字、翻译现在是哪种（Prefs.screenshotPicksText、translateScreenshotOverlay）：识字钮换图标和名字（「识字并拷贝」
+  /// text.viewfinder / 「在图上选字」character.cursor.ibeam），翻译钮的名字带上方式；悬停提示跟着重写。
+  /// 只有带 ▾ 的那颗换（长图标注里的识字照旧拷全部）
+  func setModes(picksText: Bool, overlays: Bool) {
+    if button(for: .recognizeMenu) != nil, let recognize = button(for: .output(.recognize)) {
+      let name = picksText ? String(localized: "在图上选字") : String(localized: "识字并拷贝")
+      recognize.image = NSImage(
+        systemSymbolName: picksText ? "character.cursor.ibeam" : "text.viewfinder",
+        accessibilityDescription: name)
+      recognize.setAccessibilityLabel(name)
+    }
+    if button(for: .translateMenu) != nil, let translate = button(for: .output(.translate)) {
+      let name = overlays ? String(localized: "翻译：盖回原图") : String(localized: "翻译：在浮窗里看")
+      translate.setAccessibilityLabel(name)
+      translate.toolTip = name
+    }
+    refreshTips()
+  }
+
   /// 改了快捷键之后重写悬停提示（名字是按钮的旁白名）
   func refreshTips() {
     for (item, button) in buttons where Self.shotKey(for: item) != nil {
@@ -494,14 +536,18 @@ final class EditorToolbar: PopView {
   }
 
   /// 当前工具的底块滑过去、图标换成强调色上的符号色（白，黄色这类亮色上是深色）；撤销 / 重做没得做时变灰。跟着鼠标移动一直在调，状态没变就不动
-  func update(tool: Annotation.Tool?, canUndo: Bool, canRedo: Bool, cropping: Bool = false) {
+  /// picking：正在图上选字（识字钮染强调色，同裁剪钮开着）
+  func update(
+    tool: Annotation.Tool?, canUndo: Bool, canRedo: Bool, cropping: Bool = false,
+    picking: Bool = false
+  ) {
     if let state, state.tool == tool, state.canUndo == canUndo, state.canRedo == canRedo,
-      state.cropping == cropping
+      state.cropping == cropping, state.picking == picking
     {
       return
     }
     let previous = state?.tool
-    state = (tool, canUndo, canRedo, cropping)
+    state = (tool, canUndo, canRedo, cropping, picking)
     for (item, button) in buttons {
       switch item {
       case .tool(let each):
@@ -509,9 +555,11 @@ final class EditorToolbar: PopView {
         button.showsHover = each != tool  // 强调色底块上不叠悬停底
       case .undo: button.isEnabled = canUndo
       case .redo: button.isEnabled = canRedo
-      case .output(.copy), .saveMenu: break
+      case .output(.copy), .saveMenu, .recognizeMenu, .translateMenu: break
       // 裁剪框开着：裁剪钮是强调色（同当前工具，只是不挪粉色底块）
       case .crop: button.contentTintColor = cropping ? Style.Shot.accent : Style.HUD.text
+      case .output(.recognize):
+        button.contentTintColor = picking ? Style.Shot.accent : Style.HUD.text
       default: button.contentTintColor = Style.HUD.text
       }
     }

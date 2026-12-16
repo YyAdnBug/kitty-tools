@@ -138,12 +138,13 @@ extension ClipShelfTests {
     model.multiSelection = []
     #expect(model.handleCommand(#selector(NSResponder.moveRightAndModifySelection(_:))))
     #expect(model.targets.compactMap(\.text) == ["a", "b"].reversed())
-    // 列表：↓ 往下走、到头绕回，⌘↓ 不归面板（交给搜索框挪光标）
+    // 列表：↓ 往下走、到头绕回，⌘↓ 不归面板（交给搜索框挪光标）；⌘→ 同卡片样式换标签（2026-12-16 拍板 2）
     model.reset()
     model.cardsLayout = false
     #expect(model.handleCommand(#selector(NSResponder.moveUp(_:))) && selected() == "c")
     #expect(!model.handleCommand(#selector(NSResponder.moveToEndOfDocument(_:))))
-    #expect(!model.handleCommand(#selector(NSResponder.moveToEndOfLine(_:))))
+    #expect(model.handleCommand(#selector(NSResponder.moveToEndOfLine(_:))))
+    #expect(model.shelfTab == .scope(.favorites))
   }
 
   /// 顶栏的标签（#88 S1）：全部 · 收藏 · 各个收藏夹 · 片段；⇧Tab、⌘← ⌘→ 换；范围、收藏夹不出筛选标签，Tab 筛选里也不列；
@@ -176,11 +177,11 @@ extension ClipShelfTests {
     #expect(model.shelfTabs.last == .group(kept.id))
     model.showsHistory = false
     #expect(model.shelfTabs.isEmpty)
-    // 列表：照旧出范围、收藏夹的标签
+    // 列表：同样不出范围、收藏夹的粉色标签（2026-12-16 拍板 2：搜索线右边也是这一排标签）
     model.showsHistory = true
     model.cardsLayout = false
     model.selectTab(.group(kept.id))
-    #expect(model.tokens.map(\.kind) == [.group])
+    #expect(model.tokens.isEmpty)
   }
 
   /// 顶栏中间那一组（#88 S1）：宽的全摆、搜索框 440；窄的从后往前把收藏夹收进「更多」，全部 / 收藏 / 片段一直在，

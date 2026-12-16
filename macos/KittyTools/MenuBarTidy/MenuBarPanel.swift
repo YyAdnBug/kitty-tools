@@ -405,12 +405,21 @@ struct MenuBarPanelView: View {
         Image(systemName: "accessibility").font(.system(size: 22, weight: .medium)).foregroundStyle(
           .secondary)
         Text("授权辅助功能后再试").font(.system(size: 13, weight: .medium))
-        Button("打开辅助功能设置") { model.onSettings() }.buttonStyle(.link)
+        // 文字按钮：不用 .buttonStyle(.link)（系统链接蓝、不跟强调色），mac-whisker §3「颜色」
+        Button("打开辅助功能设置") { model.onSettings() }
+          .buttonStyle(.plain)
+          .foregroundStyle(Style.brandInk)
+          .pointerStyle(.link)
+          .font(.system(size: 12))
       case .noItems:
         Image(systemName: MenuBarTidy.symbol).font(.system(size: 22)).foregroundStyle(.secondary)
         Text(model.scope == .alwaysHidden ? "没有始终隐藏的图标" : "没有收起的图标")
           .font(.system(size: 13, weight: .medium))
-        Button("在设置里挑要收起的 App…") { model.onSettings() }.buttonStyle(.link)
+        Button("在设置里挑要收起的 App…") { model.onSettings() }
+          .buttonStyle(.plain)
+          .foregroundStyle(Style.brandInk)
+          .pointerStyle(.link)
+          .font(.system(size: 12))
       }
     }
     .frame(maxWidth: .infinity)

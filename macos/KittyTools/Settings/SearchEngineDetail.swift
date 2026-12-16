@@ -31,7 +31,7 @@ struct SearchEngineDetail: View {
     return VStack(spacing: 0) {
       DetailHeader(
         title: "\(Self.title(engine))", status: "\(problem ?? Self.kindTitle(engine))",
-        isProblem: problem != nil
+        isProblem: problem != nil, showsIcon: true
       ) {
         Self.tile(engine, size: 40)
       }

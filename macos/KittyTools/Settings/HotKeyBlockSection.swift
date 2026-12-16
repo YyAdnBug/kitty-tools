@@ -36,30 +36,32 @@ struct HotKeyBlockSection: View {
       .scrollContentBackground(.hidden)
       .orderedListFrame(rows: blocks.count)
       .onDeleteCommand(perform: removeSelected)
-      ListEditBar(
-        removeTitle: "移除所选的 App", canRemove: selection != nil, remove: removeSelected
-      ) {
-        Menu {
-          Menu("正在运行的 App") {
-            ForEach(AppListRow.runningApps, id: \.bundleID) { app in
-              Button(app.name) { add(app.bundleID) }
-                .disabled(blocks.contains { $0.bundleID == app.bundleID })
-            }
-          }
-          Button("选择 App…") {
-            AppListRow.chooseApps(prompt: "停用快捷键", message: "选择的 App 在前台时，快捷键交给它")
-              .forEach(add)
-          }
-        } label: {
-          Image(systemName: "plus")
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .help("添加 App")
-      }
     } header: {
       NewTitle("在这些 App 里停用", page: .hotkeys, fresh: navigation?.fresh ?? [])
         .settingsAnchor(.hotkeysBlocked)
+        .listEditing {
+          ListEditBar(
+            removeTitle: "移除所选的 App", canRemove: selection != nil, remove: removeSelected
+          ) {
+            Menu {
+              Menu("正在运行的 App") {
+                ForEach(AppListRow.runningApps, id: \.bundleID) { app in
+                  Button(app.name) { add(app.bundleID) }
+                    .disabled(blocks.contains { $0.bundleID == app.bundleID })
+                }
+              }
+              Button("选择 App…") {
+                AppListRow.chooseApps(prompt: "停用快捷键", message: "选择的 App 在前台时，快捷键交给它")
+                  .forEach(add)
+              }
+            } label: {
+              Image(systemName: "plus")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .help("添加 App")
+          }
+        }
     } footer: {
       SectionFootnote(
         "名单里的 App 在前台时，上面的快捷键不响应，按键交给那个 App；鼠标按键看指针下面那扇窗口是不是它。也可以在那个 App 里右键点菜单栏图标，从菜单里停用。")

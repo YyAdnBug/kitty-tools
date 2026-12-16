@@ -273,6 +273,11 @@ TEST_RUNNER_KITTY_LIVE_REMINDER_GLOW=/tmp/kitty-glow xcodebuild -project macos/K
 TEST_RUNNER_KITTY_LIVE_FINDER_RENAME=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
   test -only-testing:'KittyToolsTests/NewFileTests/liveRenameLandsOnNewFile()'
 
+# 截图框选里「在图上选字」的屏上探针（按需，约 5 秒；**跑之前先问用户**、手离开键盘）：真的遮罩窗口缩成屏幕左下角 1000 × 500 的一块、
+# 当 key，事件用 NSApp.postEvent 走真的分发路径：字上拖选、空白处按下、⌘A、字上右键 / ⌃ 点、工具栏钮上右键、Esc 两下；grep「pick-text-live」
+TEST_RUNNER_KITTY_LIVE_PICK_TEXT=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
+  test -only-testing:'KittyToolsTests/ShotPickTextTests/liveRouting()'
+
 # 框选遮罩「鼠标动一下」的探针（按需，屏外，几秒；grep「selection-probe」：放大镜采样、待选 / 框好 / 拖框时
 # 设一次 mouse 各要多久。量的只是主线程的那一下——跟不跟手得真机看，鼠标移动事件是合并的，靠
 # SelectionView.followPointer 那条显示链每帧补读光标位置）

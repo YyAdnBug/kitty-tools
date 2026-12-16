@@ -441,6 +441,16 @@
         }
       }
     },
+    "%@ 缺配置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ needs setup"
+          }
+        }
+      }
+    },
     "%@%@" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1764,6 +1774,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld 个服务缺配置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld services need setup"
           }
         }
       }
@@ -3267,6 +3287,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Esc to exit"
+          }
+        }
+      }
+    },
+    "Esc 退出选字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esc to stop selecting"
           }
         }
       }
@@ -9860,13 +9890,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keyboard Shortcuts,Change Keys"
+            "value" : "Keyboard Shortcuts,Change Keys,Edit Keys,Remap"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "快捷键,改键"
+            "value" : "快捷键,改键,改按键"
           }
         }
       }
@@ -10105,6 +10135,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "1 倍,一倍,缩小,尺寸,分辨率,文件大小"
+          }
+        }
+      }
+    },
+    "search.screenshot.picksText" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capture Text,Select Text,Select Text in Image,Extract Text,Copy Part,OCR,Recognize Text,Live Text"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "识字,选字,图上选字,提取文字,挑着拷,拷贝部分文字,OCR,识别文字,实况文本"
           }
         }
       }
@@ -10778,13 +10825,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Translate Screenshot,On the Image,Original Image,Overlay,In Place,Cover,Panel,In the Panel"
+            "value" : "Translate Screenshot,On the Image,Original Image,Overlay,In Place,Cover,Panel,In the Panel,Screenshot Toolbar,Translate Button"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "截图翻译,盖回,盖回原图,原图,原图翻译,覆盖,原位,原处,贴回,就地,浮窗,在浮窗里看"
+            "value" : "截图翻译,盖回,盖回原图,原图,原图翻译,覆盖,原位,原处,贴回,就地,浮窗,在浮窗里看,截图工具栏,翻译按钮"
           }
         }
       }
@@ -12107,6 +12154,16 @@
         }
       }
     },
+    "⌘C 拷贝" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘C to copy"
+          }
+        }
+      }
+    },
     "⌘C 拷贝。空白处照旧拖着挪，按住 ⌥ 在哪都能挪。" : {
       "localizations" : {
         "en" : {
@@ -13049,6 +13106,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "One script file is one command in the Launcher"
+          }
+        }
+      }
+    },
+    "一个都没开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None turned on"
           }
         }
       }
@@ -19296,46 +19363,6 @@
         }
       }
     },
-    "删除所选的一条" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete Selected"
-          }
-        }
-      }
-    },
-    "删除所选的提醒" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete Selected Reminder"
-          }
-        }
-      }
-    },
-    "删除所选的服务" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete Selected Service"
-          }
-        }
-      }
-    },
-    "删除所选的状态" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete Selected Status"
-          }
-        }
-      }
-    },
     "删除线" : {
       "localizations" : {
         "en" : {
@@ -24126,6 +24153,22 @@
         }
       }
     },
+    "圆角 %lld 点 · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld pt corners · %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "圆角 %1$lld 点 · %2$@"
+          }
+        }
+      }
+    },
     "土耳其语" : {
       "localizations" : {
         "en" : {
@@ -24754,6 +24797,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Which App"
+          }
+        }
+      }
+    },
+    "在图上选字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select Text in Image"
           }
         }
       }
@@ -26400,6 +26453,16 @@
         }
       }
     },
+    "存出去的文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved Files"
+          }
+        }
+      }
+    },
     "存成 JPG" : {
       "localizations" : {
         "en" : {
@@ -27759,6 +27822,16 @@
         }
       }
     },
+    "工具栏居中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toolbar centered"
+          }
+        }
+      }
+    },
     "工具栏已显示" : {
       "localizations" : {
         "en" : {
@@ -27785,6 +27858,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The toolbar button needs it to know what you’ve selected. Turn it on in System Settings › %@ › Automation"
+          }
+        }
+      }
+    },
+    "工具栏靠右" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toolbar on the right"
           }
         }
       }
@@ -30121,6 +30204,16 @@
         }
       }
     },
+    "已添加的服务" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added Services"
+          }
+        }
+      }
+    },
     "已清倒废纸篓" : {
       "localizations" : {
         "en" : {
@@ -30627,6 +30720,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connected"
+          }
+        }
+      }
+    },
+    "已退出选字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopped selecting text"
           }
         }
       }
@@ -33130,6 +33233,16 @@
         }
       }
     },
+    "截下来的图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Captured Image"
+          }
+        }
+      }
+    },
     "截取上次区域" : {
       "localizations" : {
         "en" : {
@@ -33362,6 +33475,16 @@
         }
       }
     },
+    "截图工具栏上的「识字」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Capture Text” on the screenshot toolbar"
+          }
+        }
+      }
+    },
     "截图带上鼠标指针" : {
       "localizations" : {
         "en" : {
@@ -33388,16 +33511,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Play shutter sound"
-          }
-        }
-      }
-    },
-    "截图时的按键能自己改" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You can change keys used while capturing"
           }
         }
       }
@@ -35234,6 +35347,16 @@
         }
       }
     },
+    "拖动选字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag to select text"
+          }
+        }
+      }
+    },
     "拖回竖线右边就一直显示" : {
       "localizations" : {
         "en" : {
@@ -35386,6 +35509,16 @@
         }
       }
     },
+    "拷贝与保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy & Save"
+          }
+        }
+      }
+    },
     "拷贝位置" : {
       "localizations" : {
         "en" : {
@@ -35412,6 +35545,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy all, or save as text or subtitles"
+          }
+        }
+      }
+    },
+    "拷贝全部文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy All Text"
+          }
+        }
+      }
+    },
+    "拷贝全部文字：认出来就整段拷走，有二维码时拷它的内容。在图上选字：把认出的字标在截图上，拖动挑要的几句，⌘C 或 ↩ 拷贝；没选就拷全部。识字按钮右边的 ▾ 里也能切换。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy All Text copies all recognized text at once, or a QR code’s contents if there is one. Select Text in Image marks the recognized text on the screenshot so you can drag to select the lines you want, then press ⌘C or ↩ to copy; if nothing is selected, all text is copied. You can also switch with the ▾ next to the Capture Text button."
           }
         }
       }
@@ -35512,6 +35665,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy Path"
+          }
+        }
+      }
+    },
+    "拷贝选中的文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Selected Text"
           }
         }
       }
@@ -38182,16 +38345,6 @@
         }
       }
     },
-    "收藏夹 %lld" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Collection %lld"
-          }
-        }
-      }
-    },
     "收藏夹…" : {
       "localizations" : {
         "en" : {
@@ -38568,16 +38721,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Edit the first lines, then write your commands below"
-          }
-        }
-      }
-    },
-    "改按键" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Change keys"
           }
         }
       }
@@ -43032,6 +43175,16 @@
         }
       }
     },
+    "框选与截取" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecting & Capturing"
+          }
+        }
+      }
+    },
     "框选和截图一样，双击选区也开始，Esc 取消。" : {
       "localizations" : {
         "en" : {
@@ -43048,6 +43201,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Capture an area, recognize text, and pin to the screen"
+          }
+        }
+      }
+    },
+    "框选时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While Selecting"
           }
         }
       }
@@ -43834,6 +43997,26 @@
         }
       }
     },
+    "正在认字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognizing text"
+          }
+        }
+      }
+    },
+    "正在认字，稍等" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognizing text. Wait a moment."
+          }
+        }
+      }
+    },
     "正在记录" : {
       "localizations" : {
         "en" : {
@@ -44012,6 +44195,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "正在选字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecting text"
           }
         }
       }
@@ -46689,6 +46882,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No days selected"
+          }
+        }
+      }
+    },
+    "没选就拷全部" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copies all if nothing is selected"
           }
         }
       }
@@ -49608,6 +49811,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Square"
+          }
+        }
+      }
+    },
+    "直角 · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Square · %@"
           }
         }
       }
@@ -52702,6 +52915,16 @@
         }
       }
     },
+    "翻译的方式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translate Options"
+          }
+        }
+      }
+    },
     "翻译语言" : {
       "localizations" : {
         "en" : {
@@ -52748,6 +52971,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Translate (text, or an image with recognized text)"
+          }
+        }
+      }
+    },
+    "翻译：在浮窗里看" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translate: In the Panel"
+          }
+        }
+      }
+    },
+    "翻译：盖回原图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translate: On the Image"
           }
         }
       }
@@ -54446,6 +54689,16 @@
         }
       }
     },
+    "计时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timing"
+          }
+        }
+      }
+    },
     "认不出原文是什么语言，在浮窗顶上选一下源语言" : {
       "localizations" : {
         "en" : {
@@ -55078,6 +55331,16 @@
         }
       }
     },
+    "识字与钉图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text & Pins"
+          }
+        }
+      }
+    },
     "识字后把同一段里的换行接起来" : {
       "localizations" : {
         "en" : {
@@ -55114,6 +55377,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Capture text and copy (translation is in the right-click menu)"
+          }
+        }
+      }
+    },
+    "识字的方式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capture Text Options"
           }
         }
       }
@@ -57085,12 +57358,12 @@
         }
       }
     },
-    "还没有：点下面的「+」加一个名字" : {
+    "还没有：点右上角的「+」加一个名字" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "None yet. Click “+” below to add a name"
+            "value" : "None yet. Click “+” at the top right to add a name"
           }
         }
       }
@@ -58695,6 +58968,16 @@
         }
       }
     },
+    "退出选字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Selecting Text"
+          }
+        }
+      }
+    },
     "送到下面的常用文件夹、插着的 U 盘和外接盘，或者另选一个。不会覆盖：重名的自动加「 2」；搬得久时刘海岛显示进度、能停下，做完能撤销。" : {
       "localizations" : {
         "en" : {
@@ -59111,6 +59394,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose"
+          }
+        }
+      }
+    },
+    "选字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select Text"
           }
         }
       }

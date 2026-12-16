@@ -62,7 +62,7 @@ struct SnippetExpandSection: View {
           ?? false
       ) {
         Toggle(Self.title, isOn: $expands.revealsRows)
-          .toggleStyle(.switch)
+          .toggleStyle(.accentSwitch)
       }
       .demoHover(SnippetExpandDemoScene.expand)
       .settingsAnchor(.snippetsExpand)
@@ -191,31 +191,33 @@ struct SnippetExcludedSection: View {
       .scrollContentBackground(.hidden)
       .orderedListFrame(rows: excluded.count)
       .onDeleteCommand(perform: removeSelected)
-      ListEditBar(removeTitle: "移除所选的 App", canRemove: selection != nil, remove: removeSelected) {
-        Menu {
-          Menu("正在运行的 App") {
-            ForEach(AppListRow.runningApps, id: \.bundleID) { app in
-              Button(app.name) { add(app.bundleID) }
-                .disabled(excluded.contains(app.bundleID))
-            }
-          }
-          Button("选择 App…") {
-            AppListRow.chooseApps(prompt: "不展开片段", message: "选择的 App 在前台时，打关键词不展开")
-              .forEach(add)
-          }
-        } label: {
-          Image(systemName: "plus")
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .help("添加 App")
-      }
     } header: {
       InfoHeader(
         "在这些 App 里不展开片段",
         info: "列表里的 App 在前台时，打关键词照原样留着。密码框不用放进来：输密码时系统不让任何程序看到按键。默认放着几个密码管理器。"
       )
       .settingsAnchor(.snippetsExcluded)
+      .listEditing {
+        ListEditBar(removeTitle: "移除所选的 App", canRemove: selection != nil, remove: removeSelected) {
+          Menu {
+            Menu("正在运行的 App") {
+              ForEach(AppListRow.runningApps, id: \.bundleID) { app in
+                Button(app.name) { add(app.bundleID) }
+                  .disabled(excluded.contains(app.bundleID))
+              }
+            }
+            Button("选择 App…") {
+              AppListRow.chooseApps(prompt: "不展开片段", message: "选择的 App 在前台时，打关键词不展开")
+                .forEach(add)
+            }
+          } label: {
+            Image(systemName: "plus")
+          }
+          .menuStyle(.borderlessButton)
+          .menuIndicator(.hidden)
+          .help("添加 App")
+        }
+      }
     }
     // 同步、导入落下了新的名单：页面跟上（偏好里是字符串数组，@AppStorage 存不了，自己读）
     .task {

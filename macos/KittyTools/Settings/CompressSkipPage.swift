@@ -2,7 +2,7 @@
 // 长了看不全、要懂 * 通配、写错了只有带「/」的有反馈、说明两行挤在标签里、常见的几项都得自己打）。收成「压缩和解压」里一行
 // 推进来的这一页（同 启动器 ›「命令和别名」、通用 ›「功能」），页上：
 // - 常见的几项一项一个开关（项目文件夹里的 / 别的系统、软件留下的两组），说明写这是什么；Mac 自己的杂文件总会跳过，写在页脚、不列；
-// - 另外跳过的：一行一个的列表（写错的那一条下面橙字说为什么不算），下面系统样式的「+ −」：「+」弹一个小框，打字时就说哪里不对，
+// - 另外跳过的：一行一个的列表（写错的那一条下面橙字说为什么不算），标题右边的「+ −」：「+」弹一个小框，打字时就说哪里不对，
 //   逗号隔开能一次加几个，结尾的「/」去掉（从忽略文件里抄来的「node_modules/」）。
 // 存法不变：还是 Prefs.finderCompressSkip 那一行逗号隔开的字（导出、同步、旧版本照认），开关和列表都是从它拆出来、改完拼回去；
 // 匹配还是 Archives.skipNames 那一套，这一页不改匹配。
@@ -88,7 +88,7 @@ struct CompressSkipPage: View {
         Section {
           List(selection: $selection) {
             if custom.isEmpty {
-              Text("还没有：点下面的「+」加一个名字").foregroundStyle(.secondary)
+              Text("还没有：点右上角的「+」加一个名字").foregroundStyle(.secondary)
             }
             ForEach(custom, id: \.self) { name in
               SkipRow(name: name, problem: Self.problem(name, applied: applied)).tag(name)
@@ -98,22 +98,24 @@ struct CompressSkipPage: View {
           .scrollContentBackground(.hidden)
           .orderedListFrame(rows: custom.count)
           .onDeleteCommand(perform: removeSelected)
-          ListEditBar(
-            removeTitle: "移除所选的名字", canRemove: selection != nil, remove: removeSelected
-          ) {
-            Button {
-              adding = true
-            } label: {
-              Image(systemName: "plus")
-            }
-            .buttonStyle(.borderless)
-            .help("添加名字")
-            .popover(isPresented: $adding, arrowEdge: .bottom) {
-              SkipNameForm(text: $text) { adding = false }
-            }
-          }
         } header: {
           Text("另外跳过的")
+            .listEditing {
+              ListEditBar(
+                removeTitle: "移除所选的名字", canRemove: selection != nil, remove: removeSelected
+              ) {
+                Button {
+                  adding = true
+                } label: {
+                  Image(systemName: "plus")
+                }
+                .buttonStyle(.borderless)
+                .help("添加名字")
+                .popover(isPresented: $adding, arrowEdge: .bottom) {
+                  SkipNameForm(text: $text) { adding = false }.appAccent()
+                }
+              }
+            }
         } footer: {
           SectionFootnote(
             "* 代表任意几个字、? 代表一个字，比如 *.tmp 跳过所有 .tmp 文件；只认名字、不认路径。右键选中的那几样自己照压，只跳它们里面的；只压一个 App 这类包时不跳，跳了签名会坏。"

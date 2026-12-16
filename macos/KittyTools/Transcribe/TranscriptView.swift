@@ -39,7 +39,7 @@ struct TranscriptView: View {
             Text("文字稿").tag(TranscriptDocument.Page.transcript)
             Text("总结").tag(TranscriptDocument.Page.summary)
           }
-          .pickerStyle(.segmented)
+          .accentSegmented()
           .labelsHidden()
           .fixedSize()
         }
@@ -57,6 +57,8 @@ struct TranscriptView: View {
       guard #available(macOS 26, *) else { return }
       languages = await Transcriber.languages()
     }
+    // 选了具体强调色时进度条、主按钮、文字选中跟上（同全部便签、截图历史窗口）
+    .appAccent()
   }
 
   // MARK: - 快捷键

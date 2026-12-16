@@ -248,7 +248,7 @@ struct GeneralTab: View {
       .settingsAnchor(.generalNoticeLength)
       SettingRow(title: "全屏时藏起来", info: "看视频、玩游戏时提示不出现；到点的提醒照常出现。") {
         Toggle("全屏时藏起来", isOn: $hidesInFullScreen)
-          .toggleStyle(.switch)
+          .toggleStyle(.accentSwitch)
       }
       .settingsAnchor(.generalHidesInFullScreen)
       Toggle("截图、录屏时藏起来", isOn: $hidesFromCapture)
@@ -316,7 +316,7 @@ struct GeneralTab: View {
         info: "这一版系统上，收起程序坞图标会让之后弹出的面板接不到键盘（启动台、启动器不能直接打字），所以默认一直留着，关上设置窗口也不收。关掉后，设置窗口关上时图标跟着收起。"
       ) {
         Toggle("在程序坞显示图标", isOn: $dockIconOnTahoe)
-          .toggleStyle(.switch)
+          .toggleStyle(.accentSwitch)
       }
       .settingsAnchor(.generalDockIcon)
     }
@@ -331,7 +331,7 @@ struct GeneralTab: View {
         info: "剪贴板、启动器和翻译浮窗都这样；减弱动态效果时不弹。"
       ) {
         Toggle("呼出面板时挤压弹开", isOn: $squeezeEntrance)
-          .toggleStyle(.switch)
+          .toggleStyle(.accentSwitch)
       }
       .previews(.squeeze)
       .settingsAnchor(.generalSqueeze)
@@ -340,7 +340,7 @@ struct GeneralTab: View {
         info: "截图框选时吸到窗口边、屏幕边，触控板轻轻一下。刘海岛的触感在刘海岛那一页另外开关。"
       ) {
         Toggle("触控板触感", isOn: $haptics)
-          .toggleStyle(.switch)
+          .toggleStyle(.accentSwitch)
       }
       .settingsAnchor(.generalHaptics)
     }
@@ -878,7 +878,7 @@ struct FeatureSwitch: View {
 
   var body: some View {
     Toggle("启用\(feature.title)", isOn: $isOn)
-      .toggleStyle(.switch)
+      .toggleStyle(.accentSwitch)
       // 和分组表单里各行的开关一样大（表单外面的开关默认大一号）
       .controlSize(.small)
       .labelsHidden()

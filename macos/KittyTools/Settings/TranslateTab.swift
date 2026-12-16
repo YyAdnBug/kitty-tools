@@ -1,9 +1,10 @@
 // 设置 › 翻译（2026-11-18 设置改版 S4）：第一组是快捷键和浮窗位置（页头预览画的就是浮窗在哪，2026-12-10 从「行为」挪上来），
-// 外面是语言（第一 / 第二语言；源、目标只在浮窗顶部切换）、翻译服务列表（N12：
-// 行 = 图标 / 名称 / 状态 / 开关，拖动排序；「+」菜单加回没加的内置服务或新建 AI 服务（厂商预设，D15），「−」/ ⌫ 删：
+// 外面是语言（第一 / 第二语言；源、目标只在浮窗顶部切换）、「翻译服务 ›」一行（2026-12-16 拍板 4，行尾写开着哪几个 / 谁缺配置），
+// 推进去是服务列表（N12：
+// 行 = 图标 / 名称 / 状态 / 开关，拖动排序；标题右边的「+」菜单加回没加的内置服务或新建 AI 服务（厂商预设，D15），详情页 / 右键 / ⌫ 删：
 // 内置的直接删、密钥留着，AI 服务先确认、连密钥一起删（体检 B21）；单击一行推进到 TranslateServiceDetail）、
 // 行为（复制即译三档：关 / 每次复制 / 连按两下 ⌘C（产品体检 N1）、自动复制译文、截图翻译「在浮窗里看 / 盖回原图」、
-// 截图翻译复制原文（这两行 2026-12-08 可发现性 L1 从「高级…」挪出来）），「查词与朗读 ›」「翻译历史 ›」两个子页，按键行。
+// 截图翻译复制原文（这两行 2026-12-08 可发现性 L1 从「高级…」挪出来）），「查词与朗读 ›」「翻译历史 ›」子页，按键行。
 // 「查词与朗读」：系统词典、大模型按词典回答、打开「词典」、英文单词发音（真人 / 系统声音 × 美音 / 英音合成一个选单，S6）、
 // 朗读速度。「翻译历史」：记不记、保留条数、导出、清空（关着翻译也能导出、清空）。
 // 「高级…」：译文字号（真卡片实时预览，和浮窗 ⌘± 是同一个值）、面板大小、段内换行。
@@ -62,6 +63,7 @@ struct TranslateTab: View {
       .navigationDestination(for: String.self) { id in
         Group {
           switch SettingsSubpage(route: id) {
+          case .translateServices?: servicesPage
           case .translateLookup?: lookupPage
           case .translateHistory?: historyPage
           default: TranslateServiceDetail(store: services, id: id, focusesKey: id == justAdded)
@@ -131,20 +133,16 @@ struct TranslateTab: View {
         // 两个选成同一种语言（简繁也算）就互换，免得「自动」变成中译中
         .onChange(of: first) { old, new in if sameLanguage(new, second) { second = old } }
         .onChange(of: second) { old, new in if sameLanguage(new, first) { first = old } }
+        // 服务列表收成一行推进去（2026-12-16 拍板 4：十来个服务时整张列表占半屏，把「行为」挤到下面）
         Section {
-          serviceList
-          ListEditBar(
-            removeTitle: "删除所选的服务", canRemove: selection != nil, remove: removeSelected
+          let value = servicesValue
+          SettingsPushRow(
+            subpage: .translateServices,
+            isNew: SettingsItem.subpageIsNew(.translateServices, fresh: navigation.fresh),
+            value: value.text, valueIsProblem: value.isProblem
           ) {
-            addMenu
+            navigation.path = [SettingsSubpage.translateServices.route]
           }
-        } header: {
-          InfoHeader(
-            "翻译服务",
-            info:
-              "除了系统翻译（离线，macOS 26 起），原文都要联网发给所选的服务。拖动调整顺序，结果按这个顺序显示；排在最前、翻译成功的那个服务的结果写入历史、用于自动复制和收藏。点一行进入设置。删掉的内置服务可以从「+」加回来，密钥还在。"
-          )
-          .settingsAnchor(.translateServices)
         }
         Section("行为") {
           // 三档（产品体检 N1）：关 / 每次复制（原来的开关，菜单栏、浮窗上的勾还是它）/ 连按两下 ⌘C（另一个偏好）
@@ -158,7 +156,7 @@ struct TranslateTab: View {
           .settingsAnchor(.translateCopyToTranslate)
           SettingRow(title: "自动复制译文", info: "复制即译弹出的翻译不会自动复制，免得覆盖你刚复制的原文。") {
             Toggle("自动复制译文", isOn: $autoCopy)
-              .toggleStyle(.switch)
+              .toggleStyle(.accentSwitch)
           }
           .settingsAnchor(.translateAutoCopy)
           screenshotRows
@@ -215,6 +213,55 @@ struct TranslateTab: View {
     }
   }
 
+  /// 设置 › 翻译 › 翻译服务（拍板 4）：整张列表、标题右边的「+」，点一行再推进一层到详情（‹ 一层一层退）
+  private var servicesPage: some View {
+    let value = servicesValue
+    return SubpageForm(
+      subpage: .translateServices, status: value.text, statusIsProblem: value.isProblem
+    ) {
+      Section {
+        serviceList
+      } header: {
+        InfoHeader(
+          "已添加的服务",
+          info:
+            "除了系统翻译（离线，macOS 26 起），原文都要联网发给所选的服务。拖动调整顺序，结果按这个顺序显示；排在最前、翻译成功的那个服务的结果写入历史、用于自动复制和收藏。点一行进入设置。删掉的内置服务可以从「+」加回来，密钥还在。"
+        )
+        .settingsAnchor(.translateServices)
+        // 「+」在标题右边（拍板 5）；点一行就推进去，不要「−」：删除在详情页、右键、⌫
+        .listEditing { ListEditBar { addMenu } }
+      }
+      .gated(by: .translate)
+    }
+  }
+
+  /// 「翻译服务 ›」行尾和子页页头那一句：开着的服务读钥匙串看缺不缺配置（同服务行的状态）
+  private var servicesValue: (text: LocalizedStringResource, isProblem: Bool) {
+    let enabled = services.services.filter(\.isEnabled)
+    return Self.servicesValue(
+      enabled: enabled.map(\.displayName),
+      problems: enabled.filter { $0.settingsStatus.isProblem }.map(\.displayName))
+  }
+
+  /// 「翻译服务 ›」行尾（拍板 4，纯函数）：缺配置的先说（橙字），一个都没开也是橙字；否则列开着的，超过三个写「等 N 个」
+  static func servicesValue(enabled: [String], problems: [String])
+    -> (text: LocalizedStringResource, isProblem: Bool)
+  {
+    (servicesText(enabled: enabled, problems: problems), !problems.isEmpty || enabled.isEmpty)
+  }
+
+  /// 别写成元组字面量的几个分支（抽字时只抽得到第一个）
+  private static func servicesText(enabled: [String], problems: [String])
+    -> LocalizedStringResource
+  {
+    if problems.count == 1 { return "\(problems[0]) 缺配置" }
+    if problems.count > 1 { return "\(problems.count) 个服务缺配置" }
+    if enabled.isEmpty { return "一个都没开" }
+    let names = enabled.prefix(3).joinedAsList()
+    if enabled.count > 3 { return "\(names) 等 \(enabled.count) 个" }
+    return "\(names)"
+  }
+
   /// 设置 › 翻译 › 查词与朗读
   private var lookupPage: some View {
     SubpageForm(
@@ -224,7 +271,7 @@ struct TranslateTab: View {
       Section {
         SettingRow(title: "查单个词时显示系统词典的释义", info: "查单个词时不自动复制、不给「替换原文」。") {
           Toggle("查单个词时显示系统词典的释义", isOn: $systemDictionary)
-            .toggleStyle(.switch)
+            .toggleStyle(.accentSwitch)
         }
         .settingsAnchor(.translateSystemDictionary)
         Toggle("查单个词时大模型按词典回答（读音、词性、例句）", isOn: $wordMode)
@@ -302,7 +349,7 @@ struct TranslateTab: View {
               Text($0 == 0 ? "不限" : "\($0) 条").tag($0)
             }
           }
-          .pickerStyle(.segmented)
+          .accentSegmented()
         }
         .disabled(!historyEnabled)
         .settingsAnchor(.translateHistoryLimit)
@@ -371,7 +418,7 @@ struct TranslateTab: View {
         Text("在浮窗里看").tag(false)
         Text("盖回原图").tag(true)
       }
-      .pickerStyle(.segmented)
+      .accentSegmented()
     }
     // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew。0.7.2 那一条按原来的标题记，key 不改）
     .onChange(of: screenshotOverlay) {
@@ -380,7 +427,7 @@ struct TranslateTab: View {
     .settingsAnchor(.translateOverlay)
     SettingRow(title: "截图翻译时复制识别出的原文", info: copyRecognizedInfo) {
       Toggle("截图翻译时复制识别出的原文", isOn: $copyRecognized)
-        .toggleStyle(.switch)
+        .toggleStyle(.accentSwitch)
     }
     .settingsAnchor(.translateCopyRecognized)
   }
@@ -600,10 +647,11 @@ struct TranslateTab: View {
   }
 
   /// 推进详情页（直接换掉路径：双击时第一下已经推进了，第二下的 primaryAction 不再叠一层）
-  /// 推进详情页并清掉选中（↩ 推进后回来，再单击同一行时选中会变、才推得进去）
+  /// 推进详情页并清掉选中（↩ 推进后回来，再单击同一行时选中会变、才推得进去）。
+  /// 列表在「翻译服务」子页里（拍板 4）：详情压在子页上面，‹ 退回列表
   private func open(_ id: String) {
     selection = nil
-    navigation.path = [id]
+    navigation.path = [SettingsSubpage.translateServices.route, id]
   }
 
   /// 右键菜单和无障碍动作里的上移 / 下移（键盘、读屏用户没法拖）；到头了什么都不做
@@ -649,7 +697,7 @@ private struct ServiceListRow: View {
       Spacer(minLength: 8)
       Toggle("启用「\(service.displayName)」", isOn: $service.isEnabled)
         .labelsHidden()
-        .toggleStyle(.switch)
+        .toggleStyle(.accentSwitch)
         .controlSize(.mini)
       Image(systemName: "chevron.forward")
         .foregroundStyle(.tertiary)

@@ -1,7 +1,7 @@
 // 设置窗（Whisker §6 设置）：普通 NSWindow 里放 SwiftUI 的 NavigationSplitView。左边侧栏 = 家族色块 + 页名，
-// 顶上的搜索框按每页的关键词筛页；右边每页一个页头（40 pt 家族色块 + 标题 + 一句说明）+ 分组表单。
+// 顶上的搜索框按每页的关键词筛页；右边每页一个页头（一句说明 + 功能页的总开关；标题只在工具栏里，2026-12-16）+ 分组表单。
 // 记住上次看的页，窗口标题跟着页走；首次安装时盖一层欢迎引导（OnboardingView）。
-// 工具栏常驻「‹ 返回」（SettingsBackButton，同系统设置）：翻译服务、网页搜索、状态屏的状态的详情页里点它或 ⌘[ 回列表，别处置灰；
+// 工具栏常驻「‹ 返回」（SettingsBackButton，同系统设置）：翻译服务、网页搜索、状态屏的状态的详情页里点它或 ⌘[ 回列表，根页上藏起来（位置占着）；
 // 主菜单「显示 › 返回 ⌘[」同效（SettingsCommands，HIG：工具栏上的操作菜单栏里也要有）。
 // 不用 SwiftUI Settings scene：LSUIElement 应用里它会被压到别的 App 后面，浮层上的齿轮也调不到 openSettings。
 // 打开：先收起浮层 → 切成 .regular（出现 Dock 图标）并激活；关闭时切回 .accessory。
@@ -1030,7 +1030,7 @@ struct NativeHighlightOff: NSViewRepresentable {
   }
 }
 
-/// 工具栏的「‹ 返回」：各页上置灰占位，推进的详情页（TranslateServiceDetail、SearchEngineDetail、StatusPresetDetail）自己再声明一个
+/// 工具栏的「‹ 返回」：根页上看不见的占位（2026-12-16 前是置灰的），推进的详情页（TranslateServiceDetail、SearchEngineDetail、StatusPresetDetail）自己再声明一个
 /// 能点的（action = dismiss），⌘[ 同效。要自己放、还得两处都放（macOS 15 实测）：NavigationStack 自带的返回按钮
 /// 桥接不进 NSHostingController 的窗口工具栏；外层声明的工具栏项在内层 NavigationStack 推进后整个丢掉。常驻是因为
 /// 工具栏一出一没，标题栏高度（28 ↔ 52）和整页内容都会跳
@@ -1038,17 +1038,31 @@ struct SettingsBackButton: ToolbarContent {
   var action: (() -> Void)?
 
   var body: some ToolbarContent {
+    // 根页（没有上一级）上看不见、点不到、读屏不念（2026-12-16 用户「通用页面没有返回上一级怎么也展示了返回的按钮」：原来是
+    // 置灰的）；位置照旧占着，免得推进 / 退回时标题栏 28 ↔ 52 连着内容一起跳。26 起工具栏项自带玻璃底，一起藏掉
+    let hidden = action == nil
+    if #available(macOS 26, *) {
+      item(hidden: hidden).sharedBackgroundVisibility(hidden ? .hidden : .automatic)
+    } else {
+      item(hidden: hidden)
+    }
+  }
+
+  private func item(hidden: Bool) -> some ToolbarContent {
     ToolbarItem(placement: .navigation) {
       Button("返回", systemImage: "chevron.backward") { action?() }
-        .disabled(action == nil)
+        .disabled(hidden)
+        .opacity(hidden ? 0 : 1)
+        .accessibilityHidden(hidden)
         .keyboardShortcut("[")
         .help("返回")
     }
   }
 }
 
-/// 页头：40 pt 家族色块 + 标题（title2）+ 一句说明（callout；没有时标题和色块竖向居中）。功能页（不是插件的那几个）右边是
-/// 这个功能的总开关、那一句就是功能的说明（2026-12-09 设置焕新 A3：原来是每页第一行的「启用 X」，同 Stats 的模块页头）
+/// 页头：一句说明（callout secondary）+ 功能页（不是插件的那几个）右边这个功能的总开关，那一句就是功能的说明（2026-12-09
+/// 设置焕新 A3：原来是每页第一行的「启用 X」）。**不画标题和色块**（2026-12-16 用户「每个页面的 title 好像都重复了，只保留顶部的」：
+/// 标题在工具栏里，色块侧栏那一行已经有）；两样都没有的页不画，表单从第一组开始
 struct PageHeader: View {
   let page: SettingsPage
   /// 换掉页头那一句（没有刘海屏时的刘海岛页，产品体检 A4）；nil = page.summary，功能页是功能的说明
@@ -1058,21 +1072,15 @@ struct PageHeader: View {
   private var master: Feature? { page.feature.flatMap { $0.isPlugin ? nil : $0 } }
 
   var body: some View {
-    HStack(spacing: 12) {
+    let line = summary ?? page.summary ?? master?.blurbResource
+    if line != nil || master != nil {
       HStack(spacing: 12) {
-        KindTile(symbol: page.symbol, color: page.color, size: 40)
-        VStack(alignment: .leading, spacing: 2) {
-          Text(page.title).font(.title2.weight(.semibold))
-          if let line = summary ?? page.summary ?? master?.blurbResource {
-            Text(plain: line).font(.callout).foregroundStyle(.secondary)
-          }
-        }
+        if let line { Text(plain: line).font(.callout).foregroundStyle(.secondary) }
+        Spacer(minLength: 0)
+        if let master { FeatureSwitch(feature: master) }
       }
-      .accessibilityElement(children: .combine)
-      Spacer(minLength: 0)
-      if let master { FeatureSwitch(feature: master) }
+      .pageHeaderInsets()
     }
-    .pageHeaderInsets()
   }
 }
 
@@ -1159,6 +1167,7 @@ struct InfoButton: View {
         .fixedSize(horizontal: false, vertical: true)
         .frame(width: 280, alignment: .leading)
         .padding(12)
+        .appAccent()
     }
     .accessibilityLabel(Text("「\(String(localized: about))」的说明"))
     .accessibilityHint(Text(plain: text))
@@ -1166,7 +1175,7 @@ struct InfoButton: View {
 }
 
 /// 带 ⓘ 的一行（设置改版 S5）：左边标题（可挂「新」）和一句副标题，右边 ⓘ + 控件，间距 8（同系统设置 › 通用 › 共享）。
-/// 控件的标签藏起来（读屏照旧读它的标题）；开关写 .toggleStyle(.switch)。不带 ⓘ 的行不用它
+/// 控件的标签藏起来（读屏照旧读它的标题）；开关写 .toggleStyle(.accentSwitch)。不带 ⓘ 的行不用它
 struct SettingRow<Control: View>: View {
   let title: LocalizedStringResource
   var subtitle: LocalizedStringResource? = nil

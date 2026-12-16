@@ -476,7 +476,8 @@ nonisolated enum NoteStyles {
     var bar = NSColor.separatorColor
     /// 任务方框（NoteTaskBox 画）：待办 / 进行中的描边、完成的底和对勾、紧急的底和感叹号（取消用 faded）
     var taskStroke = NSColor.secondaryLabelColor
-    var taskDone = NSColor.controlAccentColor
+    /// 占位（真的颜色由纸色定，init(paper:…)）；不读 controlAccentColor（Accent.swift 文件头）
+    var taskDone = NSColor.secondaryLabelColor
     var taskDoneMark = NSColor.white
     var taskUrgent = NoteColor.red.color
     var taskUrgentMark = NSColor.white

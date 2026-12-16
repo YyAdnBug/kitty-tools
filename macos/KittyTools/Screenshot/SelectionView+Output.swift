@@ -5,15 +5,20 @@ import AppKit
 extension SelectionView {
   // MARK: 输出
 
-  func output(_ action: RegionSelector.Action) {
-    // 开着「把译文盖回截图上」（设置 › 翻译，有 translateHandler）时留在截图页里翻：选区上扫光、翻完把译文贴回选区，
-    // 不像其它出图键那样收起遮罩；关着时照旧交出去、走翻译浮窗
+  /// picking：识字是不是按设置走（在图上选字）；false 是认不出可选的字之后退回识字并拷贝。
+  /// inPlace：翻译照设置就地翻；false 是这一次改走翻译浮窗（translateInPanelOnce）
+  func output(_ action: RegionSelector.Action, picking: Bool = true, inPlace: Bool = true) {
+    // 截图翻译选了「盖回原图」（设置 › 翻译，或翻译旁的 ▾；点的这一刻才看，有 translateHandler）时留在截图页里翻：
+    // 选区上扫光、翻完把译文贴回选区，不像其它出图键那样收起遮罩；「在浮窗里看」时照旧交出去、走翻译浮窗
     // 一键打码还在识字：等它落下再出图，不然号码跟着图出去了
     if redacting {
       NSSound.beep()
       return flashHint([String(localized: "正在打码，稍等再出图")])
     }
-    if case .translate = action, translateHandler != nil { return translateInPlace() }
+    // 在图上选字（SelectionView+PickText）：识字是进出选字；选字时拷贝（⌘C、↩、✓）拷的是字
+    if case .recognize = action, picking, picksText { return togglePickingText() }
+    if case .copy = action, pickingText { return copyPickedText() }
+    if case .translate = action, inPlace, translatesInPlace { return translateInPlace() }
     endEditing()
     guard let selection, let window else { return }
     let pixels = RegionSelector.pixelRect(
@@ -63,8 +68,14 @@ extension SelectionView {
 
   /// 就地翻译（工具栏「翻译」）：不收起遮罩——选区上扫光，翻完把译文图贴回冻结帧的选区位置，
   /// 已经画的标注留着（它们一直浮在图上面），人还留在截图页，可以接着标注 / 复制 / 保存
+  /// 工具栏「翻译」就地翻：截图翻译选的是「盖回原图」，且这次框选能就地翻
+  var translatesInPlace: Bool {
+    translateHandler != nil && styleDefaults.bool(forKey: Prefs.translateScreenshotOverlay)
+  }
+
   func translateInPlace() {
     guard !translating, let handler = translateHandler, let selection else { return }
+    stopPickingText()  // 图要换成译文：选字层对不上了
     endEditing()
     // 同一个选区再翻：从没贴过译文的那张原图截、贴回那张上（不然识字读的是盖了译文的图，等于把译文再翻一遍）。
     // 选区一变 untranslated 就清掉了，有它时它的选区就是这一个
@@ -89,6 +100,7 @@ extension SelectionView {
       guard let self, !Task.isCancelled else { return }
       translating = false
       translateTask = nil
+      if result.prefersPanel { return translateInPanelOnce() }
       guard result.image != nil || !result.leftovers.isEmpty else {
         refresh()
         return flashHint([result.message ?? String(localized: "翻译失败")])
@@ -124,6 +136,19 @@ extension SelectionView {
     }
   }
 
+  /// 这一次改走翻译浮窗、不改设置（2026-12-16 拍板 1）：译文卡片上的「在浮窗里看」（放不下、选区太小时用），
+  /// 和就地翻时只认出一个词 / 词组（浮窗里有词典释义）。图换回没贴译文的那张再交出去，标注照旧叠上
+  func translateInPanelOnce() {
+    closeTranslationCard()
+    if let untranslated, untranslated.selection == selection {
+      self.untranslated = nil
+      translated = nil
+      image = untranslated.image
+      annotationCanvas?.image = image
+    }
+    output(.translate, inPlace: false)
+  }
+
   /// 就地翻译完的顶部提示：到字号下限也放不下的段图上留着原文，译文在卡片里
   static func translatedHint(leftovers: Int, drewAny: Bool) -> String {
     guard leftovers > 0 else { return String(localized: "已替换为译文") }
@@ -148,6 +173,7 @@ extension SelectionView {
       maxHeight: bounds.height * 0.4)
     card.onCopy = { [unowned self] in copyTranslation() }
     card.onClose = { [unowned self] in closeTranslationCard() }
+    card.onPanel = { [unowned self] in translateInPanelOnce() }
     if toggles { card.onToggle = { [unowned self] in toggleOriginal() } }
     // 卡片里的字拿着焦点时按的键交还给遮罩：Esc 收卡片、↩ 拷贝截图、工具键照常
     card.onKey = { [unowned self] event in
@@ -333,6 +359,7 @@ extension SelectionView {
 
   /// 会话切成录屏之后：收起 HUD 菜单、输入框和工具，工具栏、样式托盘换成录制条（从选区那条边长出来），顶部提示换成录屏的
   private func becomeRecorder() {
+    stopPickingText()
     hudMenu?.dismiss()
     closeTranslationCard()
     endEditing()

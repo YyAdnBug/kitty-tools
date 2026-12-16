@@ -62,6 +62,8 @@ struct SelectionInteractionTests {
       styles = UserDefaults(suiteName: styleSuite)!
       // 截图圆角默认按直角测（注册域是整个进程共用的：别的测试注册过默认值 10 的话临时域也读得到）；测圆角的自己设
       styles.set(0.0, forKey: Prefs.screenshotCornerRadius)
+      // 截图翻译按「盖回原图」测（2026-12-16 起就地翻看点的那一刻的设置）：设了 translateHandler 的就地翻，测「在浮窗里看」的自己改
+      styles.set(true, forKey: Prefs.translateScreenshotOverlay)
       view.styleDefaults = styles
       window = KeyWindow(
         contentRect: NSRect(origin: origin, size: size),

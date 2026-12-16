@@ -81,7 +81,7 @@ struct ReminderDetail: View {
     return VStack(spacing: 0) {
       DetailHeader(
         title: "\(stored.displayTitle)", status: "\(status)",
-        isProblem: problem != nil
+        isProblem: problem != nil, showsIcon: true
       ) {
         ReminderIcon(symbol: stored.symbol, size: 40)
       } trailing: {
@@ -170,7 +170,7 @@ struct ReminderDetail: View {
         Text("提醒方式")
         Text(editing.alert.explanation)
       }
-      .pickerStyle(.segmented)
+      .accentSegmented()
       // 产品体检 P6：没添加时灰着这一档、行尾「添加状态屏」（添加了留在这一页）
       if !statusAdded {
         LabeledContent {
@@ -221,7 +221,7 @@ struct ReminderDetail: View {
       Picker("声音", selection: binding.sound) {
         ForEach(Reminder.Sound.allCases, id: \.self) { Text($0.title).tag($0) }
       }
-      .pickerStyle(.segmented)
+      .accentSegmented()
       if editing.sound == .chime {
         chimePicker(binding, editing: editing)
       }

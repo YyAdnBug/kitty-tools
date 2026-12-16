@@ -15,12 +15,15 @@
 // 录屏（录屏第 1 批）：悬停、单击窗口 / 整屏、拖框、调整、尺寸胶囊、D、放大镜都同截图，没有标注和出图键；调整时选区下方是
 // 录制条 [系统声音][麦克风][显示点按][显示按键] ｜ [取消][● 开始录制]（开关第 4 批，显示按键是手测反馈第 2 批），
 // ↩ / 双击选区 / 点 ● 交回选区（短边不到 64 pt 只提示）。截图调整时按 R / 点工具栏「录屏」切过来（录屏第 2 批）：工具栏原地换成录制条、选区不变；有标注时不切，只提示。
+// 在图上选字（2026-12-16）：设置 › 截图「识字」选了「在图上选字」时，识字（O）不收遮罩、用实况文本把选区里的字标出来、
+// 拖动选字，⌘C / ↩ 拷贝，见 SelectionView+PickText.swift。
 // 旁白（Whisker §7）：遮罩整块是一个分组，标签读状态（待选 / 选区像素尺寸、当前工具、锁着的比例），顶部提示是帮助；
 // 进入调整、换工具、锁比例时主动播报（取色后的「已复制色值」由刘海岛播报）。
 // 这个文件留状态、存储属性和几个小类型；旁白、画面、工具栏、标注、文字、出图、鼠标、键盘拆在同目录的 SelectionView+*.swift（第五轮体检 H1）。
 
 import AppKit
 import Carbon.HIToolbox
+import VisionKit
 
 final class SelectionView: NSView, NSTextViewDelegate {
   enum Mode {
@@ -54,6 +57,13 @@ final class SelectionView: NSView, NSTextViewDelegate {
   var translating = false
   /// 一键打码正在识字（再点「自动」不重复跑）
   var redacting = false
+  /// 在图上选字（SelectionView+PickText）：按了识字、还在认字或已经认好都算；认好了 textLayer 挂在选区上。
+  /// 这时选区和标注不动（手柄藏起）
+  var pickingText = false
+  /// 认出的字那一层（系统的实况文本）：字上拖动选字
+  var textLayer: ImageAnalysisOverlayView?
+  /// 正在认字（选区一动、退出选字、会话收了就停）
+  var textTask: Task<Void, Never>?
   /// 托盘上点了吸管：下一下单击取放大镜中心的颜色（拍板 O10）；Esc 取消。设置里不显示色值时，取色期间色值卡照样出来
   var pickingColor = false {
     didSet { if pickingColor != oldValue { layOutMagnifier() } }
@@ -100,6 +110,8 @@ final class SelectionView: NSView, NSTextViewDelegate {
       // 译文贴在原来那个选区上：选区变了就换回原图，放不下的那张卡片也收起
       if let untranslated, selection != untranslated.selection { restoreUntranslated() }
       if let translationCard, selection != translationCard.selection { closeTranslationCard() }
+      // 选字层贴着原来的选区：选区一动就退出选字
+      if pickingText, selection != oldValue { stopPickingText() }
       refresh()
     }
   }
@@ -141,8 +153,20 @@ final class SelectionView: NSView, NSTextViewDelegate {
   var lastRawPoint: CGPoint?
 
   // 标注（截图模式）。截图自检直接设它们摆出各种状态
-  var annotations: [Annotation] = [] { didSet { syncAnnotations() } }
-  var tool: Annotation.Tool? { didSet { refresh() } }
+  /// 选字认的是叠上标注的那张：标注一变（撤销、重做、一键打码）就退出选字
+  var annotations: [Annotation] = [] {
+    didSet {
+      if pickingText, annotations != oldValue { stopPickingText() }
+      syncAnnotations()
+    }
+  }
+  /// 选了工具就退出选字（拖动是画标注了）
+  var tool: Annotation.Tool? {
+    didSet {
+      if tool != nil, pickingText { stopPickingText() }
+      refresh()
+    }
+  }
   var selectedAnnotation: UUID? { didSet { refresh() } }
   /// 新标注用的颜色和粗细
   var style = Annotation.Style()
@@ -287,8 +311,8 @@ final class SelectionView: NSView, NSTextViewDelegate {
   var bendPressed: UUID?
   /// 每次显示提示加一：旧的淡出计时作废
   var hintGeneration = 0
-  /// 每个工具记住的样式（Prefs.screenshotToolStyles）、录制条的四个开关（录屏第 4 批、手测反馈第 2 批）和「窗口截图带阴影」
-  /// （第五轮体检 N1，只读）存在哪：交互测试换成临时偏好域，
+  /// 每个工具记住的样式（Prefs.screenshotToolStyles）、录制条的四个开关（录屏第 4 批、手测反馈第 2 批）、「窗口截图带阴影」
+  /// （第五轮体检 N1，只读）和识字 / 翻译的方式（识字、翻译旁的 ▾，2026-12-16）存在哪：交互测试换成临时偏好域，
   /// 不写用户的真实偏好（录制条在 init 里就建了，换了域要跟着换）
   var styleDefaults = UserDefaults.standard {
     didSet { recordBar?.defaults = styleDefaults }
@@ -615,6 +639,15 @@ final class SelectionView: NSView, NSTextViewDelegate {
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
   override func hitTest(_ point: NSPoint) -> NSView? {
+    // 选字层上的右键、⌃ 点归遮罩（换成 HUD 菜单：系统那份 NSMenu 在遮罩下面，见 rightMouseDown）。只拦落在选字层上的：
+    // 工具栏、尺寸胶囊压在选区上时，它们上面的右键（改快捷键）照旧归它们
+    if let textLayer, let event = NSApp.currentEvent,
+      [.rightMouseDown, .rightMouseDragged, .rightMouseUp].contains(event.type)
+        || (event.type == .leftMouseDown && event.modifierFlags.contains(.control)),
+      let hit = super.hitTest(point), hit.isDescendant(of: textLayer)
+    {
+      return self
+    }
     if let armed = clickSelected,
       ProcessInfo.processInfo.systemUptime - armed.time < NSEvent.doubleClickInterval
     {
@@ -666,6 +699,7 @@ final class SelectionView: NSView, NSTextViewDelegate {
   /// 回到待选（别的屏开始操作、右键重新框时）：标注一起清掉
   func reset() {
     pickingColor = false
+    stopPickingText()
     cancelTranslation()
     hudMenu?.dismiss()
     finishSizeEditing(commit: false)

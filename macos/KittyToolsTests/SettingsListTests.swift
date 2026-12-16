@@ -214,6 +214,19 @@ struct SettingsListTests {
     #expect(problem(engine("a", url: "https://a.com/?q={query}", fallback: true), []) == nil)
   }
 
+  /// 翻译页「翻译服务 ›」那一行的小字（2026-12-16 拍板 4）：缺配置的先说、一个都没开也算要处理，超过三个写「等 N 个」
+  @Test func translateServicesValue() {
+    func value(_ enabled: [String], _ problems: [String] = []) -> (String, Bool) {
+      let value = TranslateTab.servicesValue(enabled: enabled, problems: problems)
+      return (String(localized: value.text), value.isProblem)
+    }
+    #expect(value(["智谱", "DeepL"]) == ("智谱、DeepL", false))
+    #expect(value(["智谱", "DeepL", "系统翻译", "Google"]) == ("智谱、DeepL、系统翻译 等 4 个", false))
+    #expect(value([]) == ("一个都没开", true))
+    #expect(value(["智谱", "DeepL"], ["DeepL"]) == ("DeepL 缺配置", true))
+    #expect(value(["智谱", "DeepL", "Google"], ["DeepL", "Google"]) == ("2 个服务缺配置", true))
+  }
+
   /// 启动器页「网页搜索与快捷链接」那一行的小字
   @Test func engineSummary() {
     let google = engine(
@@ -278,6 +291,8 @@ struct SettingsListTests {
     #expect(OrderedList.height(rows: 14) == 14 * OrderedList.rowHeight)
     let navigation = SettingsNavigation(defaults: nil)
     navigation.page = .translate
+    // 服务列表在「翻译服务」子页里（2026-12-16 拍板 4）
+    navigation.path = [SettingsSubpage.translateServices.route]
     let suite = "kitty-test-\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -541,9 +556,8 @@ struct SettingsListTests {
     #expect(window.toolbar?.items.count == 1)
   }
 
-  /// 详情页的页头和列表页的页头在同一个位置（视觉对齐 E2）：推进详情页时图标和标题原地换、不跳。两种页各画一张，
-  /// 量页头色块的外接框——都是左 20、上 14、边长 40（原来详情页的页头放在 Section 的 header 里，是左 30、上 20）。
-  /// 详情页用一条路径快捷链接：没有网站图标，色块和通用页的一样是灰的。屏外无边框窗口，临时偏好域
+  /// 详情页页头里这一项自己的图在页头的位置（视觉对齐 E2：左 20、上 14、边长 40；原来详情页的页头放在 Section 的 header 里，
+  /// 是左 30、上 20）。详情页用一条路径快捷链接：没有网站图标，是灰色块。屏外无边框窗口，临时偏好域
   @Test func detailHeaderSitsWherePageHeaderDoes() throws {
     let suite = "kitty-test-\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))
@@ -585,14 +599,9 @@ struct SettingsListTests {
       }
       return box.applying(CGAffineTransform(scaleX: 1 / scale, y: 1 / scale))
     }
-    let list = try tile(
-      of: VStack(spacing: 0) {
-        PageHeader(page: .general)
-        Form { Text(verbatim: "list") }.formStyle(.grouped)
-      })
+    // 2026-12-16 起列表页的页头不画色块和标题（标题在工具栏里）；详情页这一项自己的图照旧在页头的那个位置
     let detail = try tile(of: SearchEngineDetail(id: "downloads").defaultAppStorage(defaults))
-    #expect(list == CGRect(x: 20, y: 14, width: 40, height: 40))
-    #expect(detail == list)
+    #expect(detail == CGRect(x: 20, y: 14, width: 40, height: 40))
   }
 
   /// 主菜单「显示 › 返回 ⌘[」（SettingsCommands）：菜单里有；只在设置窗是 key、推进了详情页时能退，

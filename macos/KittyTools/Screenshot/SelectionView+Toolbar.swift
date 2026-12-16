@@ -11,7 +11,8 @@ extension SelectionView {
     toolbar.onRightClick = { [unowned self] item in offerRebind(item) }
     toolbar.onClick = { [unowned self] item in
       finishSizeEditing(commit: true)  // 输入着尺寸点了栏：先按输入的改选区再出图
-      if item != .saveMenu { hudMenu?.dismiss() }
+      // 点开着菜单的那颗 ▾ 是收起它（closesMenu），别先收掉
+      if ![.saveMenu, .recognizeMenu, .translateMenu].contains(item) { hudMenu?.dismiss() }
       switch item {
       case .tool(let tool): choose(tool)
       case .undo: undo()
@@ -20,6 +21,8 @@ extension SelectionView {
       case .scroll: startScroll()
       case .record: switchToRecording()
       case .saveMenu: toggleSaveMenu()
+      case .recognizeMenu: toggleRecognizeMenu()
+      case .translateMenu: toggleTranslateMenu()
       case .cancel: cancel()
       // 截图框选的工具栏里没有裁剪（调选区就是裁剪）、没有「完成」（那是从截图历史改标注时的）
       case .crop, .done: break
@@ -53,6 +56,14 @@ extension SelectionView {
     }
     self.toolbar = toolbar
     self.styleBar = styleBar
+    refreshModes()
+  }
+
+  /// 识字、翻译按钮跟着现在的方式换图标 / 名字（▾ 里换了、框选开始时）
+  func refreshModes() {
+    toolbar?.setModes(
+      picksText: styleDefaults.bool(forKey: Prefs.screenshotPicksText),
+      overlays: styleDefaults.bool(forKey: Prefs.translateScreenshotOverlay))
   }
 
   /// 录屏：录制条放在截图工具栏的位置（toolbarPlacement），同样从选区那条边长出来、拖动选区时淡出
@@ -105,7 +116,8 @@ extension SelectionView {
     }
     // 输入文字时重做钮灰掉：点它会先收下文字（记一步、清空重做），什么也重做不了（⇧⌘Z 归输入框自己）
     toolbar.update(
-      tool: tool, canUndo: !undoStack.isEmpty, canRedo: !redoStack.isEmpty && editor == nil)
+      tool: tool, canUndo: !undoStack.isEmpty, canRedo: !redoStack.isEmpty && editor == nil,
+      picking: pickingText)
     // 拖过就按拖到的地方（issue #65），否则贴着选区
     let (origin, edge, anchorX) =
       toolbarOrigin.map {
@@ -218,6 +230,8 @@ extension SelectionView {
 
   /// 两个 HUD 菜单的名字（旁白读它，也用来认开着的是哪个）
   private static var saveMenuLabel: String { String(localized: "存储选项") }
+  private static var recognizeMenuLabel: String { String(localized: "识字的方式") }
+  private static var translateMenuLabel: String { String(localized: "翻译的方式") }
   private static var rebindMenuLabel: String { String(localized: "快捷键") }
   /// 等新的键最多等多久（秒）：提示一直在，过了就当取消
   private static let rebindWait = 60.0
@@ -486,6 +500,67 @@ extension SelectionView {
       anchor: body.convert(body.bounds, to: self).union(caret.convert(caret.bounds, to: self)))
   }
 
+  /// 识字 ▾（2026-12-16）：两项的选单「拷贝全部文字 / 在图上选字」，勾着现在的那种、它后面写识字的键；点一项就照它做这一次，
+  /// 并记成以后的方式（同 设置 › 截图「识字」）。开着时再点一下收起
+  private func toggleRecognizeMenu() {
+    if closesMenu(Self.recognizeMenuLabel) { return }
+    guard let toolbar, let body = toolbar.button(for: .output(.recognize)),
+      let caret = toolbar.button(for: .recognizeMenu)
+    else { return }
+    let picks = styleDefaults.bool(forKey: Prefs.screenshotPicksText)
+    let key = ShotKey.recognize.label
+    present(
+      HUDMenu(
+        [
+          .init(title: String(localized: "拷贝全部文字"), key: picks ? nil : key, checked: !picks) {
+            [weak self] in self?.chooseRecognize(picksText: false)
+          },
+          .init(title: String(localized: "在图上选字"), key: picks ? key : nil, checked: picks) {
+            [weak self] in self?.chooseRecognize(picksText: true)
+          },
+        ], label: Self.recognizeMenuLabel),
+      anchor: body.convert(body.bounds, to: self).union(caret.convert(caret.bounds, to: self)))
+  }
+
+  private func chooseRecognize(picksText: Bool) {
+    styleDefaults.set(picksText, forKey: Prefs.screenshotPicksText)
+    refreshModes()
+    // 已经在选字时选「在图上选字」：接着选；选「拷贝全部文字」：退出选字、整段拷走
+    if picksText, pickingText { return }
+    stopPickingText()
+    output(.recognize)
+  }
+
+  /// 翻译 ▾（2026-12-16，可发现性：用户在截图页找不到盖回原图）：两项的选单「在浮窗里看 / 盖回原图」，点一项就照它翻这一次，
+  /// 并记成以后的方式（同 设置 › 翻译「截图翻译」、翻译浮窗「⋯」里的那一项）。这次框选不能就地翻时只有浮窗那一项
+  private func toggleTranslateMenu() {
+    if closesMenu(Self.translateMenuLabel) { return }
+    guard let toolbar, let body = toolbar.button(for: .output(.translate)),
+      let caret = toolbar.button(for: .translateMenu)
+    else { return }
+    let overlays = translatesInPlace
+    var entries: [HUDMenu.Entry] = [
+      .init(title: String(localized: "在浮窗里看"), checked: !overlays) { [weak self] in
+        self?.chooseTranslate(overlays: false)
+      }
+    ]
+    if translateHandler != nil {
+      entries.append(
+        .init(title: String(localized: "盖回原图"), checked: overlays) { [weak self] in
+          self?.chooseTranslate(overlays: true)
+        })
+    }
+    present(
+      HUDMenu(entries, label: Self.translateMenuLabel),
+      anchor: body.convert(body.bounds, to: self).union(caret.convert(caret.bounds, to: self)))
+  }
+
+  private func chooseTranslate(overlays: Bool) {
+    styleDefaults.set(overlays, forKey: Prefs.translateScreenshotOverlay)
+    refreshModes()
+    output(.translate)
+  }
+
   /// 尺寸胶囊的比例按钮：HUD 菜单（自由 / 1:1 / 4:3 / 3:2 / 16:9 / 9:16，勾着锁住的那个）；开着时再点一下收起
   func toggleRatioMenu() {
     if closesMenu(Self.ratioMenuLabel) { return }
@@ -539,7 +614,7 @@ extension SelectionView {
     refresh()
   }
 
-  /// Esc 依次：HUD 菜单 → 译文卡片 → 尺寸输入 → 输入中的文字 → 选中的标注 → 工具 → 取消截图（免得一下把画好的标注全丢了；
+  /// Esc 依次：HUD 菜单 → 吸管 → 选中的字 / 选字 → 译文卡片 → 尺寸输入 → 输入中的文字 → 选中的标注 → 工具 → 取消截图（免得一下把画好的标注全丢了；
   /// 画过标注时最后这一下也要按两次，cancel）
   func escape() {
     if let hudMenu {
@@ -548,6 +623,8 @@ extension SelectionView {
       pickingColor = false
       refresh()
       refreshCursor()
+    } else if pickingText {
+      escapePickingText()
     } else if let translationCard, !translationCard.leftovers.isEmpty {
       // 列着放不下的段的卡片先收；只有一条窄栏时不拦 Esc，照常往下走（退出截图）
       closeTranslationCard()
@@ -581,7 +658,7 @@ extension SelectionView {
   }
 
   /// 同时最多开一个 HUD 菜单
-  private func present(_ next: HUDMenu, anchor: CGRect) {
+  func present(_ next: HUDMenu, anchor: CGRect) {
     hudMenu?.dismiss()
     hudMenu = next
     next.onDismiss = { [weak self, weak next] in
