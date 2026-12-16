@@ -491,10 +491,25 @@ final class SelectionSession {
       NSScreen.index(containing: mouse, in: overlays.map(\.frame)).map { overlays[$0] }
       ?? overlays[0]
     key.makeKey()
+    Log.screenshot.info(
+      "开始框选：\(mode) · \(overlays.count) 块屏 · 鼠标在屏 \(overlays.firstIndex(of: key) ?? 0)\(preselectsLastRegion ? " · 选上次区域" : "")"
+    )
     // 放大镜一出来就在光标处
     let view = key.selectionView
     view.mouse = view.clamped(view.convert(key.convertPoint(fromScreen: mouse), from: nil))
     if preselectsLastRegion { selectLastRegion() }
+  }
+
+  /// 日志里框选交回了什么（英文标识：在 Log 调用外面拼的词不进多语言目录）
+  static func outcomeLabel(_ outcome: RegionSelector.Outcome?) -> String {
+    switch outcome {
+    case nil: "cancel"
+    case .capture(let capture):
+      "\(capture.action) \(capture.image.width)×\(capture.image.height) px\(capture.window != nil ? " window" : "")"
+    case .color: "color"
+    case .scroll: "scroll"
+    case .record: "record"
+    }
   }
 
   /// 除 view 以外有没有屏上有选区（view 为 nil 时看全部屏）
@@ -538,6 +553,7 @@ final class SelectionSession {
   func finish(_ outcome: RegionSelector.Outcome?) {
     guard let continuation else { return }
     self.continuation = nil
+    Log.screenshot.info("框选结束：\(Self.outcomeLabel(outcome))")
     // 会话收了：还在跑的翻译停掉，剩下的段不该继续往服务发请求（Esc 那条由 cancelTranslation 自己再兜一次）
     for view in views {
       view.cancelTranslation()

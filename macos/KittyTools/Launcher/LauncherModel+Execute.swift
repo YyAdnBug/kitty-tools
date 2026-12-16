@@ -8,6 +8,10 @@ extension LauncherModel {
   // MARK: 执行
 
   func execute(_ item: LauncherItem) {
+    // 日志可记：只有字数和第几条
+    Log.launcher.info(
+      "执行：\(item.kind) · 第 \(selection + 1) / \(results.count) 条 · 搜了 \(query.count) 个字\(commandRequest != nil ? " · 带命令" : "")"
+    )
     if pathPending { return NSSound.beep() }
     if let request = commandRequest, [.app, .path, .process].contains(item.kind) {
       return runTarget(item, rowVerb(item, in: request))

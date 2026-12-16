@@ -46,6 +46,8 @@ final class OverlayPanel: NSPanel {
   private let isPinned: () -> Bool
   /// 记位置用的名字（翻译浮窗）：nil 时每次都居中到鼠标所在屏
   private let frameName: String?
+  /// 日志里叫它什么（出现、收起各记一行）：默认是 frameName 或内容视图的类型名；内容包了 AnyView 的由建它的地方另给
+  var logKind: String
   /// 这次显示时摆好的左上角和宽度：收起时和它不同 = 用户拖过 / 拖宽过，才记下来（跟随鼠标摆的位置不算「上次位置」）
   private var placed: (topLeft: NSPoint, width: CGFloat)?
   /// 用户上次拖到的左上角和宽度（启动时从 frameName 读回）：不带锚点出现时回到这里，不用内存里上次弹出的位置
@@ -132,6 +134,7 @@ final class OverlayPanel: NSPanel {
     self.autoHide = autoHide
     self.isPinned = isPinned
     self.frameName = frameName
+    logKind = frameName ?? String(String(describing: Content.self).prefix { $0 != "<" })
     self.topAnchored = topAnchored
     self.bottomSpanning = bottomSpanning
     let hosting = PanelHost(rootView: PanelRoot(content: content, bottom: bottomSpanning))
@@ -240,8 +243,9 @@ final class OverlayPanel: NSPanel {
       return
     }
     hasRepaired = true
-    Log.panel.notice(
-      "面板的帧被改了，对回去：顶边 \(Double(top)) 高 \(Double(height))，实际 \(String(describing: self.frame), privacy: .public)"
+    // 日志可记：窗口的帧
+    Log.app.warning(
+      "面板的帧被改了，对回去：顶边 \(Double(top)) 高 \(Double(height))，实际 \(String(describing: self.frame))"
     )
     setContentHeight(height)
   }
@@ -358,6 +362,7 @@ final class OverlayPanel: NSPanel {
     keepsPlace: Bool = false
   ) {
     let appearing = !isVisible
+    if appearing { Log.app.info("面板 \(logKind) 出现\(makingKey ? "" : "（不拿键盘）")") }
     // 淡出的替身 0.10 s 内还在：直接不透明盖住它
     let fades = appearing && CACurrentMediaTime() - lastDismiss > 0.15
     if appearing {
@@ -504,6 +509,7 @@ final class OverlayPanel: NSPanel {
   func hide() {
     endSqueeze()
     guard isVisible else { return }
+    Log.app.info("面板 \(logKind) 收起")
     Island.cancelSettled()
     saveFrameIfMoved()
     showGeneration += 1
@@ -528,6 +534,7 @@ final class OverlayPanel: NSPanel {
   func dismiss(byKeyboard: Bool = true) {
     endSqueeze()
     guard isVisible else { return }
+    Log.app.info("面板 \(logKind) 关掉\(byKeyboard ? "" : "（点了别处 / 失焦）")")
     let returnTo = byKeyboard ? pasteTarget()?.window : nil
     Island.cancelSettled()  // 键盘换选中时排着要念的那一行不念了（A1）
     saveFrameIfMoved()

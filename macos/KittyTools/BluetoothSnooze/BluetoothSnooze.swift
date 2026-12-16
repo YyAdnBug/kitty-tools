@@ -83,6 +83,7 @@ import IOKit
     let defaults = UserDefaults.standard
     defaults.set(true, forKey: Prefs.bluetoothSnoozeHeld)  // 先记再关：关了没记上 = 醒来不开
     defaults.set(Date.now.timeIntervalSince1970, forKey: Prefs.bluetoothSnoozeOffAt)
+    Log.bluetoothSnooze.info("睡前关蓝牙")
     Bluetooth.setOn(false)
   }
 
@@ -91,7 +92,10 @@ import IOKit
     guard defaults.bool(forKey: Prefs.bluetoothSnoozeHeld), Self.isAuthorized else { return }
     defaults.removeObject(forKey: Prefs.bluetoothSnoozeHeld)
     // 关了「醒来时重新打开」：这一笔清掉就完了，蓝牙一直关着等你自己开
-    guard defaults.bool(forKey: Prefs.bluetoothSnoozeReopen) else { return }
+    guard defaults.bool(forKey: Prefs.bluetoothSnoozeReopen) else {
+      return Log.bluetoothSnooze.info("醒来：蓝牙留着关（没开「醒来时重新打开」）")
+    }
+    Log.bluetoothSnooze.info("醒来：打开蓝牙")
     defaults.set(Date.now.timeIntervalSince1970, forKey: Prefs.bluetoothSnoozeOnAt)
     // 用户在这之前自己打开了就什么都不用做
     guard Bluetooth.isOn == false else { return }

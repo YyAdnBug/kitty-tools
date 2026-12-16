@@ -287,6 +287,9 @@ import Synchronization
     state = .checking
     do {
       let (latest, early) = try await Self.settledLatest()
+      Log.update.info(
+        "检查（\(trigger)）：最新 \(latest?.version ?? "-")\(early ? "（抢先体验）" : "") · 这台 \(AboutTab.version) · 站 \(latest.map { "\($0.site)" } ?? "-")"
+      )
       // 抢先体验开着、列表里的那一版胜出时不记（P1 评审）：它总是 GitHub 的，国内记着的 GitCode 别被换掉；只有清单那份（带校验值）记
       if let latest, !early || latest.sha256 != nil { Site.remember(latest.site) }
       let toMenu = trigger == .menu || menuWaiting
@@ -319,6 +322,7 @@ import Synchronization
       }
       return true
     } catch {
+      Log.update.warning("检查（\(trigger)）没成：\(Log.reason(error))")
       let toMenu = trigger == .menu || menuWaiting
       menuWaiting = false
       guard case .checking = state else { return false }
@@ -376,6 +380,7 @@ import Synchronization
     readyZip = nil
     state = .installing(release)
     progress = prepared == nil ? nil : 1
+    Log.update.info("安装 \(release.version)（\(trigger)）\(prepared == nil ? " · 现下" : " · 用后台下好的")")
     do {
       let app = Bundle.main.bundleURL
       try Self.checkReplaceable(app)
@@ -408,6 +413,7 @@ import Synchronization
       // 下完了：岛上的「取消」去掉（解包、验签、替换不能停）
       if trigger != .page { showInstalling(release) }
       try await Self.replace(app, with: downloadedFor ?? release, zip: zip, response: response)
+      Log.update.info("换好了，重开")
       try Self.relaunch(app)
       NSApp.terminate(nil)
       // 还走得到这里 = 退出被取消了（B5：原来一直显示「正在安装」）。等着本进程退出再重开的 sh 留着
@@ -420,6 +426,7 @@ import Synchronization
       // 装的时候才发现换不了（查到新版本之后挪了地方、改了权限）：入口跟着改成「到发布页下载」
       if let found = Self.obstacle(Bundle.main.bundleURL) { obstacle = found }
       let kind = Self.failureKind(error, lowOnSpace: Self.isLowOnSpace(Bundle.main.bundleURL))
+      Log.update.error("安装没成：\(kind) \(Log.reason(error))")
       let message = kind == .diskFull ? Self.diskFullMessage : error.localizedDescription
       failure = Failure(message: message, kind: kind)
       state = .available(release)
@@ -538,7 +545,7 @@ import Synchronization
       try await Self.replace(target, with: release, zip: zip, response: nil)
       state = .installed(release)
     } catch {
-      Log.storage.error("退出时没装上新版本：\(error.localizedDescription, privacy: .public)")
+      Log.update.error("退出时没装上新版本：\(Log.reason(error))")
       state = .available(release)
     }
     progress = nil
@@ -1126,7 +1133,7 @@ import Synchronization
         failure: "更新包的签名校验没通过")
     } catch {
       if (try? FileManager.default.replaceItemAt(installed, withItemAt: backupURL)) == nil {
-        Log.storage.error("更新没核过、也没换回原来的那份")
+        Log.update.error("更新没核过、也没换回原来的那份")
       }
       throw error
     }
@@ -1165,7 +1172,7 @@ import Synchronization
       } catch {
         if Task.isCancelled { throw error }
       }
-      Log.storage.info("更新包没从这个站下成，换另一个站")
+      Log.update.info("更新包没从这个站下成，换另一个站")
     }
     return try await download(urls[urls.count - 1], progress: progress)
   }

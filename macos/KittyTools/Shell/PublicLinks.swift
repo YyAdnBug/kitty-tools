@@ -114,7 +114,7 @@ import Security
     guard
       let token = event?.attributeDescriptor(forKeyword: AEKeyword(keySenderAuditTokenAttr))?.data
     else {
-      Log.links.notice("苹果事件里没有发送方，没理")
+      Log.links.info("苹果事件里没有发送方，没理")
       return
     }
     if let sender = Self.identify(auditToken: token) { return deliver(urls, from: sender) }
@@ -127,7 +127,7 @@ import Security
           return
         }
       }
-      Log.links.notice("认不出是谁打开的网址，没理")
+      Log.links.info("认不出是谁打开的网址，没理")
     }
   }
 
@@ -155,18 +155,19 @@ import Security
 
   private func handle(_ url: URL, from sender: Sender) {
     guard let notice = NotifyLink(url) else {
-      Log.links.notice("认不出的网址（\(url.host() ?? "", privacy: .public)），没理")
+      // 日志可记：只有自家网址里的命令名
+      Log.links.warning("认不出的网址（\(url.host() ?? "")），没理")
       return
     }
     if sender.app != nil {
       if sender.bundleID == Bundle.main.bundleIdentifier { return }
       if Self.isBrowser(sender) {
-        Log.links.notice("浏览器（\(sender.key, privacy: .public)）发来的提示，没理")
+        Log.links.info("浏览器（\(sender.key)）发来的提示，没理")
         return
       }
     }
     guard isOn else {
-      Log.links.info("其他 App 发来的提示关着（\(sender.key, privacy: .public)）")
+      Log.links.info("其他 App 发来的提示关着（\(sender.key)）")
       return
     }
     if seen.count > 64 { seen.removeAll() }
@@ -175,7 +176,7 @@ import Security
     case false?:
       // 被挡下的也刷新「上次发来」：不让它被新来的挤出名单、又问一遍
       touch(sender)
-      Log.links.info("\(sender.key, privacy: .public) 不允许，没显示")
+      Log.links.info("\(sender.key) 不允许，没显示")
     case true?: show(notice, from: sender)
     case nil: ask(sender, notice)
     }
@@ -184,13 +185,13 @@ import Security
   /// 第一次：岛上问「「X」想显示提示」；30 秒没点 = 这次不允许。一次只问一个来源；专注模式开着时不问
   private func ask(_ sender: Sender, _ notice: NotifyLink) {
     guard SystemFocus.shared.current == nil else {
-      Log.links.info("专注模式开着，先不问 \(sender.key, privacy: .public)")
+      Log.links.info("专注模式开着，先不问 \(sender.key)")
       return
     }
     let now = Date.now
     if let open = prompt, now.timeIntervalSince(open.at) < Self.askTime {
       guard open.sender.key == sender.key else {
-        Log.links.info("正问着别的来源，\(sender.key, privacy: .public) 这次不问")
+        Log.links.info("正问着别的来源，\(sender.key) 这次不问")
         return
       }
       prompt?.notice = notice
@@ -219,7 +220,7 @@ import Security
       self.prompt?.shown = content
       self.prompt?.at = .now
       self.island?.show(content, actions: actions)
-      Log.links.info("问 \(sender.key, privacy: .public) 允不允许")
+      Log.links.info("问 \(sender.key) 允不允许")
     }
   }
 
@@ -237,7 +238,7 @@ import Security
     case .drop:
       return
     case .mute:
-      Log.links.notice("\(sender.key, privacy: .public) 发得太频繁，停 1 分钟")
+      Log.links.info("\(sender.key) 发得太频繁，停 1 分钟")
       guard !focused else { return }
       let title: LocalizedStringResource
       if let name = sender.name {
@@ -265,7 +266,7 @@ import Security
     content.origin = Island.Origin(name: sender.name, key: sender.key)
     let actions = actions(for: notice, from: sender)
     Log.links.info(
-      "\(sender.key, privacy: .public) 发来一条 \(notice.level.rawValue, privacy: .public)")
+      "\(sender.key) 发来一条 \(notice.level.rawValue)")
     guard !focused else {
       // 专注模式开着：同系统通知，不弹，只记进最近的提示
       island?.remember(content, actions: actions)
@@ -345,8 +346,9 @@ import Security
             })
         }
       } else {
-        Log.links.notice(
-          "\(sender.key, privacy: .public) 给的网址不能打开（\(url.scheme ?? "", privacy: .public)）")
+        // 日志可记：只有协议名
+        Log.links.warning(
+          "\(sender.key) 给的网址不能打开（\(url.scheme ?? "")）")
       }
     }
     if let id = notice.bundleID,

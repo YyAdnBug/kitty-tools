@@ -113,6 +113,7 @@ enum Permissions {
   /// 系统设置叠着出两个窗。别的授权一律打开系统设置
   static func grant(_ kind: Kind) {
     let defaults = UserDefaults.standard
+    Log.app.info("要授权：\(kind)")
     switch kind {
     case .accessibility where !defaults.bool(forKey: Prefs.accessibilityRequested):
       requestAccessibility()

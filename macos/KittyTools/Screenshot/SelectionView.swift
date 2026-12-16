@@ -124,6 +124,10 @@ final class SelectionView: NSView, NSTextViewDelegate {
       }
       if isAdjusting, !oldValue, let selection {
         announce(String(localized: "已选中 \(sizeText(selection))"))
+        let pixels = pixelSize(of: selection)
+        Log.screenshot.info(
+          "选区确定 \(Int(selection.width))×\(Int(selection.height)) pt（\(pixels.width)×\(pixels.height) px）· 屏 \(session.views.firstIndex { $0 === self } ?? 0) \(Int(bounds.width))×\(Int(bounds.height))"
+        )
       }
       refresh()
     }
@@ -249,6 +253,8 @@ final class SelectionView: NSView, NSTextViewDelegate {
   var sizeFieldMoved: CGPoint? { didSet { if sizeFieldMoved != oldValue { refresh() } } }
   /// 按 H 藏起了工具栏、样式托盘和尺寸胶囊（issue #65）：这一次截图里一直藏着（重新框也是），再按一次回来
   var barsHidden = false { didSet { refresh() } }
+  /// 上次记进日志的工具栏位置（placeBars：每次露出来、挪了各记一行；收起时清掉）
+  var loggedToolbar: CGRect?
   /// 录屏的录制条（截图工具栏的位置）
   var recordBar: RecordBar?
   /// 开着的 HUD 菜单（同时最多一个）：Esc、点外面先收它

@@ -301,11 +301,11 @@ nonisolated enum SettingsBackup {
     var problem = content == nil ? String(localized: "没能备份：内容编不出来") : content?.note
     if let content {
       do {
-        let url = try await write(
+        _ = try await write(
           content.data, to: folder, creates: true, now: now, calendar: calendar)
-        Log.storage.notice("已备份设置与数据：\(url.lastPathComponent, privacy: .public)")
+        Log.storage.info("已备份设置与数据")
       } catch {
-        Log.storage.error("设置与数据的自动备份没写成：\(error)")
+        Log.storage.error("设置与数据的自动备份没写成：\(Log.reason(error))")
         problem = String(localized: "没能备份：\(describe(error))")
       }
     }
@@ -330,7 +330,7 @@ nonisolated enum SettingsBackup {
         do {
           _ = try await write(
             content.data, to: folder, owner: owner, creates: false, now: now, calendar: calendar)
-          Log.storage.notice("设置与数据另存了一份到用户选的文件夹")
+          Log.storage.info("设置与数据另存了一份到用户选的文件夹")
         } catch {
           problem = describe(error)
         }

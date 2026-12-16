@@ -356,6 +356,9 @@ import SwiftUI
 
   private func present(_ prepared: Prepared) {
     guard !isSuppressed() else { return hide(animated: false) }
+    Log.dockPreview.info(
+      "弹出：\(prepared.target.bundleIdentifier ?? "-") · \(prepared.plan.thumbs.count) 扇\(prepared.showsThumbnails ? "" : " · 不画缩略图")"
+    )
     var prepared = prepared
     // 收着时是停稳一半时排的，这期间放大、自动隐藏滑出的动画可能还没走完：弹之前按图标现在的位置再摆一次（尺寸不变、不重列）
     if let current = DockWatcher.currentFrame(of: prepared.item), current != prepared.item.frame {

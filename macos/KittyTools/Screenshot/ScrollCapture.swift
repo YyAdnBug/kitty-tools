@@ -351,8 +351,8 @@ final class ScrollCapture {
       // 诊断（issue #57）：各步投票的最高票，用户报「对不上」时拿日志看是哪一步、差多少（一次会话最多记 40 帧）
       if counts.lost <= 40 {
         let attempts = stitcher.attempts.map(\.description).joined(separator: ", ")
-        Log.scroll.notice(
-          "对不上（\(self.isAutoScrolling ? "自动" : "手动", privacy: .public)）：\(attempts, privacy: .public)"
+        Log.screenshot.info(
+          "对不上（\(self.isAutoScrolling ? "自动" : "手动")）：\(attempts)"
         )
       }
     case .full:
@@ -670,7 +670,7 @@ final class ScrollCapture {
     panel.hudView.onFrame = nil
     border.orderOut(nil)
     panel.orderOut(nil)
-    Log.scroll.notice(
+    Log.screenshot.info(
       "结束：帧 \(self.stitcher.width)×\(self.stitcher.height)，接上 \(self.counts.moved)、没动 \(self.counts.unchanged)、对不上 \(self.counts.lost)、重取第一帧 \(self.counts.restarts)，长图 \(self.stitcher.outputHeight) 像素"
     )
     let result = action.flatMap { action in

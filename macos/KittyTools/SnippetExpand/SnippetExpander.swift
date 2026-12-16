@@ -174,8 +174,8 @@ import Synchronization
         thread = KeywordTap.start(shared: shared) { [weak self] in
           Task { @MainActor in self?.tapFailed(generation: current) }
         }
-        Log.clipboard.notice(
-          "\(next == .running ? "片段展开" : "粘贴队列", privacy: .public)：开始听键盘")
+        Log.snippets.info(
+          "\(next == .running ? "片段展开" : "粘贴队列")：开始听键盘")
       }
     } else {
       stop()
@@ -204,7 +204,7 @@ import Synchronization
     guard let thread else { return }
     KeywordTap.stop(thread, shared: shared)
     self.thread = nil
-    Log.clipboard.notice("片段展开 / 粘贴队列：不再听键盘")
+    Log.snippets.info("片段展开 / 粘贴队列：不再听键盘")
   }
 
   // MARK: 展开
@@ -243,6 +243,7 @@ import Synchronization
         return skip("关键词之后又打了字")
       }
       KeywordTap.deleteBackward(match.keyword.count)
+      Log.snippets.info("展开片段：带填空，交给面板问")
       fill(snippet)
       return
     }
@@ -271,6 +272,9 @@ import Synchronization
     }
     // 同剪贴板面板里粘贴：用过的挪到最前
     store.bump(snippet.id)
+    Log.snippets.info(
+      "展开片段 → \(NSRunningApplication(processIdentifier: match.pid)?.bundleIdentifier ?? "-")\(expanded.charactersAfterCursor > 0 ? " · 有 {cursor}" : "")"
+    )
     let task = Task { [weak self] in
       try? await Task.sleep(for: .milliseconds(300))
       guard !Task.isCancelled else { return }
@@ -324,7 +328,7 @@ import Synchronization
   }
 
   private func skip(_ reason: StaticString) {
-    Log.clipboard.notice("片段展开：没展开（\(reason, privacy: .public)）")
+    Log.snippets.info("片段展开：没展开（\(reason)）")
   }
 
   // MARK: 输入法组字

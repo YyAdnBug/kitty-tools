@@ -586,6 +586,7 @@ extension AppDelegate {
       return island.show("没有识别到文字", tone: .warning)
     }
     Paster.write(string: text, record: true)
+    Log.screenshot.info("识字拷贝：\(isCode ? "码" : "文字") \(text.count) 个字")
     island.show(
       isCode ? "已复制二维码" : "已复制",
       detail: "\(Island.excerpt(text))",

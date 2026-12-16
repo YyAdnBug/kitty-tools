@@ -74,7 +74,7 @@ import Observation
         let restored = current.filter { previous.owned[$0.key] != $0.value }
         if restored != current { try service.write(restored) }
       } catch {
-        Log.keyRemapping.error("撤销键位映射没成：\(service.keyboard.name) \(error)")
+        Log.keyRemapping.error("撤销键位映射没成：\(Log.reason(error))")
       }
     }
     applied = [:]
@@ -105,7 +105,7 @@ import Observation
     } catch {
       profiles = []
       configProblem = String(localized: "无法读取保存的键位映射")
-      Log.keyRemapping.error("读不出保存的键位映射：\(error)")
+      Log.keyRemapping.error("读不出保存的键位映射：\(Log.reason(error))")
     }
     refresh()
   }
@@ -137,7 +137,7 @@ import Observation
       defaultsChanged()
     } catch {
       configProblem = String(localized: "无法保存键位映射")
-      Log.keyRemapping.error("存不下键位映射：\(error)")
+      Log.keyRemapping.error("存不下键位映射：\(Log.reason(error))")
     }
   }
 
@@ -200,6 +200,7 @@ import Observation
 
   func refresh(recheck: Bool = false) {
     guard running, let services = currentServices() else { return }
+    Log.keyRemapping.info("套用映射：\(services.count) 个键盘\(recheck ? "（重查）" : "")")
     var keyboards: [String: RemapKeyboard] = [:]
     var problems: [String: Issue] = [:]
     let live = Set(services.map(\.id))
@@ -243,7 +244,7 @@ import Observation
           ? String(localized: "macOS 未应用映射。请检查输入监听权限。")
           : String(localized: "macOS 未应用键位映射"),
         needsInputMonitoring: needsInputMonitoring)
-      Log.keyRemapping.error("应用键位映射没成：\(service.keyboard.name) \(error)")
+      Log.keyRemapping.error("应用键位映射没成：\(Log.reason(error))")
     }
   }
 }

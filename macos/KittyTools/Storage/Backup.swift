@@ -133,7 +133,7 @@ nonisolated enum Backup {
       return .made(target)
     } catch {
       discard()
-      return .failed("\(error)")
+      return .failed(Log.reason(error))
     }
   }
 
@@ -292,7 +292,7 @@ nonisolated enum Recovery {
       do {
         try manager.copyItem(at: images, to: folder.appending(path: images.lastPathComponent))
       } catch {
-        Log.storage.error("用备份时没能把图片留一份：\(error)")
+        Log.storage.error("用备份时没能把图片留一份：\(Log.reason(error))")
       }
     }
     return folder
@@ -310,7 +310,7 @@ nonisolated enum Recovery {
     do {
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     } catch {
-      return Log.storage.error("重新开始后没能把设置的自动备份拷回来：\(error)")
+      return Log.storage.error("重新开始后没能把设置的自动备份拷回来：\(Log.reason(error))")
     }
     // 一份一份拷：一份拷不成不连累别的
     for copy in copies {
@@ -318,7 +318,7 @@ nonisolated enum Recovery {
         try FileManager.default.copyItem(
           at: copy.url, to: folder.appending(path: copy.url.lastPathComponent))
       } catch {
-        Log.storage.error("重新开始后有一份设置的自动备份没拷回来：\(error)")
+        Log.storage.error("重新开始后有一份设置的自动备份没拷回来：\(Log.reason(error))")
       }
     }
   }

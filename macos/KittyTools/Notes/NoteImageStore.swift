@@ -396,7 +396,7 @@ final class NoteImageStore {
     }
     Self.writeLedger(plan.ledger, in: directory)
     if !plan.remove.isEmpty {
-      Log.storage.info("便签的图片目录清掉了 \(plan.remove.count) 个没人引用满 30 天的文件")
+      Log.notes.info("便签的图片目录清掉了 \(plan.remove.count) 个没人引用满 30 天的文件")
     }
     return plan.remove.count
   }

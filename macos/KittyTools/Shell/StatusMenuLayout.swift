@@ -94,8 +94,11 @@ enum StatusMenuLayout {
     group(toggles)
     // ⑤ 设置那一组：速查表只在启动器里（菜单里在 设置 › 快捷键）；退出排在最后
     group(
-      MenuExtra.allCases.filter { $0.section == nil && $0 != .shortcuts && $0.isAvailable(state) }
-        .map(Entry.extra))
+      MenuExtra.allCases.filter {
+        $0.section == nil && ![.shortcuts, .logs, .diagnostics].contains($0)
+          && $0.isAvailable(state)
+      }
+      .map(Entry.extra))
     return result
   }
 }

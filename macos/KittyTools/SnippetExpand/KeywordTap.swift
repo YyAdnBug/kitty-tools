@@ -85,11 +85,11 @@ nonisolated enum KeywordTap {
       // 先只听；没有「输入监控」授权时不试（试了系统可能弹一个没人要的授权框），直接建只要辅助功能、不吞键的那种
       let listening = CGPreflightListenEventAccess() ? create(keys | clicks, .listenOnly) : nil
       guard let port = listening ?? create(keys, .defaultTap) else {
-        Log.clipboard.error("片段展开：事件拦截建不起来")
+        Log.snippets.error("片段展开：事件拦截建不起来")
         return failed()
       }
-      Log.clipboard.notice(
-        "片段展开：事件拦截是\(listening == nil ? "不吞键的" : "只听的", privacy: .public)")
+      Log.snippets.info(
+        "片段展开：事件拦截是\(listening == nil ? "不吞键的" : "只听的")")
       // 不吞键的那种只收按键，鼠标按下另建只听的（同 ScrollTap）：鼠标按下进了会吞事件的拦截，就算原样放行，每一下点击也要
       // 等这条线程回话才往下送（2026-11-30 企业微信点聊天卡片卡顿）
       box.ports = [port] + (listening == nil ? [create(clicks, .listenOnly)].compactMap { $0 } : [])

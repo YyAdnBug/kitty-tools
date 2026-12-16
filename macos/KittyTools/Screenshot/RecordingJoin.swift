@@ -62,7 +62,7 @@ nonisolated enum RecordingJoin {
       }
       return true
     } catch {
-      Log.record.error("录制的几段拼不起来：\(error)")
+      Log.record.error("录制的几段拼不起来：\(Log.reason(error))")
       try? FileManager.default.removeItem(at: target)
       return false
     }

@@ -316,11 +316,13 @@ extension AppDelegate {
     // 通用 › 功能、各页的「启用」、导入设置三条路都走这里，不另外接线
     applyFeatures()
     applyCommandTab()
+    startShellLog()
     NotificationCenter.default.addObserver(
       forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: .main
     ) { [weak self] _ in
       MainActor.assumeIsolated {
         guard let self else { return }
+        self.logSettingChanges()
         self.applyFeatures()
         self.applyCommandTab()
         self.applyClipboardStyle()
@@ -835,6 +837,7 @@ extension AppDelegate {
   func applicationWillTerminate(_ notification: Notification) {
     guard isRunning else { return }
     settingsNavigation.remember()  // 设置窗开着退出：下次从这页开始（换页时不写偏好）
+    Log.app.info("退出")
     ocrMarkerWatcher?.stop()
     ocrMarkerWatcher = nil
     if Feature.keyRemapping.isOn { keyRemapping.stop() }
@@ -876,7 +879,7 @@ extension AppDelegate {
     if !shared.isEmpty { publicLinks.receive(shared, event: event) }
     guard !finder.isEmpty else { return }
     guard FinderLink.fromOwnExtension(event) else {
-      Log.finder.notice("网址不是自家访达扩展发来的，没理")
+      Log.finderMenu.info("网址不是自家访达扩展发来的，没理")
       return
     }
     guard isRunning else {

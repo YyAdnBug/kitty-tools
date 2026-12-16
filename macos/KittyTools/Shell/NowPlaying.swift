@@ -121,7 +121,7 @@ import OSLog
         self.refresh()
         self.crashes = Self.recentCrashes(self.crashes, adding: .now)
         if self.crashes.count >= Self.crashLimit {
-          Log.nowPlaying.error("正在播放服务连着崩，不再拉起")
+          Log.island.error("正在播放服务连着崩，不再拉起")
           self.connection?.invalidate()
           return
         }
@@ -133,7 +133,7 @@ import OSLog
     connection.invalidationHandler = { [weak self] in
       Task { @MainActor in
         guard let self, self.isCurrent(id) else { return }
-        Log.nowPlaying.error("连不上正在播放服务，改用音乐 / Spotify 自己的通知")
+        Log.island.error("连不上正在播放服务，改用音乐 / Spotify 自己的通知")
         self.connection = nil
         self.clear()
         self.serviceAnswered(false)
@@ -148,7 +148,7 @@ import OSLog
   private func subscribe() {
     guard let proxy = proxy() else { return }
     proxy.subscribe { [weak self] available in
-      if !available { Log.nowPlaying.error("服务里取不到 MediaRemote 的函数") }
+      if !available { Log.island.error("服务里取不到 MediaRemote 的函数") }
       Task { @MainActor in self?.serviceAnswered(available) }
     }
   }
@@ -167,7 +167,7 @@ import OSLog
     // 出错的回调在 XPC 自己的队列上调：SDK 里它的类型没标 Sendable，不写 @Sendable 就继承主线程隔离，
     // 一来就触发执行器断言闪退（2026-11-13 单测 missingServiceFallsBackToPlayers 抓到的：服务找不到时必来）
     connection?.remoteObjectProxyWithErrorHandler { @Sendable error in
-      Log.nowPlaying.error("正在播放服务：\(error.localizedDescription, privacy: .public)")
+      Log.island.error("正在播放服务：\(Log.reason(error))")
     } as? NowPlayingServing
   }
 
@@ -268,7 +268,7 @@ import OSLog
         guard let self, !Task.isCancelled, self.served == nil,
           self.notices.values.contains(where: \.snapshot.isPlaying)
         else { return }
-        Log.nowPlaying.error("正在播放服务读不到，改用音乐 / Spotify 自己的通知")
+        Log.island.error("正在播放服务读不到，改用音乐 / Spotify 自己的通知")
         self.usesFallback = true
         self.refresh()
       }

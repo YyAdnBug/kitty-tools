@@ -225,13 +225,13 @@ import Observation
     do {
       (data, response) = try await session.data(for: request)
     } catch {
-      Log.storage.error("动画表情没下成：\(id, privacy: .public)")
+      Log.statusScreen.error("动画表情没下成：\(id)")
       return isOffline(error) ? nil : false
     }
     guard (response as? HTTPURLResponse)?.statusCode == 200,
       response.expectedContentLength <= Int64(maxFileBytes)
     else {
-      Log.storage.error("动画表情没下成：\(id, privacy: .public)")
+      Log.statusScreen.error("动画表情没下成：\(id)")
       return false
     }
     return await store(data, as: id)

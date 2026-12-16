@@ -640,7 +640,9 @@ enum MenuExtra: String, CaseIterable {
   case pinsClose = "pins-close"
   /// 第七轮体检 N9：排着粘贴队列时
   case stopPasteQueue = "stop-paste-queue"
-  case settings, shortcuts, about, updates, quit
+  /// 日志两项（2026-12-14 日志方案 C1）：只在启动器里（菜单栏菜单不加：右键菜单瘦身），设置 › 关于 也有；
+  /// 排在「检查更新」「退出」前面（退出永远是最后一条）
+  case settings, shortcuts, about, logs, diagnostics, updates, quit
 
   /// 接在哪一节的末尾（那一节里有这个热键动作）；nil = 最后的设置那一节
   var section: HotKeyAction? {
@@ -648,7 +650,7 @@ enum MenuExtra: String, CaseIterable {
     case .pauseClipboard, .skipNextCopy, .stopPasteQueue: .clipboard
     case .copyToTranslate: .selectionTranslate
     case .pinsToggle, .pinsClose: .screenshot
-    case .settings, .shortcuts, .about, .updates, .quit: nil
+    case .settings, .shortcuts, .about, .updates, .quit, .logs, .diagnostics: nil
     }
   }
 
@@ -670,6 +672,8 @@ enum MenuExtra: String, CaseIterable {
     case .about: "关于 Kitty Tools"
     case .updates: "检查更新…"
     case .quit: "退出 Kitty Tools"
+    case .logs: "查看日志"
+    case .diagnostics: "导出诊断包"
     }
   }
 
@@ -687,6 +691,8 @@ enum MenuExtra: String, CaseIterable {
     case .about: "About"
     case .updates: "Check for Updates"
     case .quit: "Quit Kitty Tools"
+    case .logs: "View Logs Log Viewer"
+    case .diagnostics: "Export Diagnostics Logs"
     }
   }
 
@@ -703,6 +709,8 @@ enum MenuExtra: String, CaseIterable {
     case .about: "info.circle"
     case .updates: "arrow.triangle.2.circlepath"
     case .quit: "power"
+    case .logs: "doc.text.magnifyingglass"
+    case .diagnostics: "archivebox"
     }
   }
 

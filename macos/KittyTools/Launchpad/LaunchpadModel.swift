@@ -598,9 +598,11 @@ final class LaunchpadModel {
   /// 打开一个 App（主网格和文件夹里共用）
   func open(app ref: LaunchpadAppRef) {
     guard let app = app(ref) else {
+      Log.launchpad.warning("打开 App：找不到这一格的 App")
       NSSound.beep()
       return
     }
+    Log.launchpad.info("打开 App \(app.bundleID ?? "-")")
     onOpenApp(app)
   }
 

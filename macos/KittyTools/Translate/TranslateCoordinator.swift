@@ -395,6 +395,10 @@ import Observation
       Card(service: $0, state: collapsed.contains($0.id) ? .idle : .waiting)
     }
     onlyDictionaries = cards.isEmpty && !services.enabled.isEmpty
+    // 日志可记：只有字数
+    Log.translate.info(
+      "翻译：\(text.count) 字 · \(detected.map { "\($0)" } ?? "?") → \(target.map { "\($0)" } ?? "?") · \(cards.count) 个服务（折叠 \(collapsed.count)）\(lookup ? " · 查词" : "")\(fresh ? " · 不用缓存" : "")"
+    )
     runAll(text, fresh: fresh)
   }
 
@@ -625,12 +629,14 @@ import Observation
     // 5 分钟内同一个服务、同一次请求翻完过：直接给那一份（不模拟逐字出、不加标记），写历史、自动复制照旧
     let key = TranslateCache.Key(service: service, request: request)
     if !fresh, let text = cache.text(for: key, now: .now) {
+      Log.translate.info("\(service.kind)：用缓存")
       update(service.id, .done(text))
       return settlePrimary()
     }
     update(service.id, .waiting)
     runs += 1
     let run = runs
+    let started = ContinuousClock.now
     let task = Task {
       // 取消后流缓冲里的增量照样会交出来（AsyncThrowingStream 先交完缓冲再结束）：每一段都先看还是不是自己的，
       // 不然收起时标成「已中断」的卡被改回「生成中」，流结束后又不收尾，卡就一直转（B1）
@@ -644,10 +650,17 @@ import Observation
         }
         // 取消时流会正常结束而不是抛错：这里不能把半截结果当成完成
         guard current() else { return }
+        Log.translate.info(
+          "\(service.kind)：好了 \(Int((ContinuousClock.now - started) / .milliseconds(1))) ms · \(latest.count) 字"
+        )
         update(service.id, .done(latest))
         if !latest.isEmpty { cache.store(latest, for: key, now: .now) }
       } catch {
         guard current(), !(error is CancellationError) else { return }
+        let failure = error as? TranslateError
+        Log.translate.warning(
+          "\(service.kind)：没成 \(failure.map { "\($0.kind) \($0.status.map { "\($0)" } ?? "-")\($0 == .truncated ? " 截断" : "")" } ?? Log.reason(error))"
+        )
         // 截断：半截照常显示、另写一行说明；不写历史、不自动复制（primaryResult 不认它）
         update(service.id, Self.state(after: error, latest: latest))
       }

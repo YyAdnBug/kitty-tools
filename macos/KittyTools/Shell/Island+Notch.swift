@@ -45,15 +45,17 @@ extension Island {
       let kind =
         Self.hasSystemIsland(screen)
         ? "系统灵动岛" : Self.notchRect(of: screen) == nil ? "胶囊" : "刘海"
-      Log.island.notice(
-        "\(screen.localizedName, privacy: .public)：\(kind, privacy: .public)，frame \(screen.frame.debugDescription, privacy: .public)，菜单栏 \(Double(screen.frame.maxY - screen.visibleFrame.maxY))，安全区顶 \(Double(screen.safeAreaInsets.top))，辅助区 \((screen.auxiliaryTopLeftArea ?? .zero).debugDescription, privacy: .public) / \((screen.auxiliaryTopRightArea ?? .zero).debugDescription, privacy: .public)"
+      // 日志可记：显示器的型号名
+      Log.island.info(
+        "\(screen.localizedName)：\(kind)，frame \(screen.frame.debugDescription)，菜单栏 \(Double(screen.frame.maxY - screen.visibleFrame.maxY))，安全区顶 \(Double(screen.safeAreaInsets.top))，辅助区 \((screen.auxiliaryTopLeftArea ?? .zero).debugDescription) / \((screen.auxiliaryTopRightArea ?? .zero).debugDescription)"
       )
     }
     // 合盖只用外接屏、又打开：耳朵跟着收掉 / 长回来、挪到新的家（主显示器换了、主显示器进出全屏另由 fullScreens 跟）
     rehome()
     if let home {
-      Log.island.notice(
-        "家：\(home.screen.localizedName, privacy: .public)\(home.drawn ? "（画出来的刘海）" : "", privacy: .public)"
+      // 日志可记：显示器的型号名
+      Log.island.info(
+        "家：\(home.screen.localizedName)\(home.drawn ? "（画出来的刘海）" : "")"
       )
     }
     if !fullScreenObservers.isEmpty { checkFullScreenSoon() }
@@ -107,8 +109,9 @@ extension Island {
       IslandFullScreen.displaced(frame: window.frame, server: server, mainTop: mainTop)
     else { return }
     let frame = window.frame
-    Log.island.notice(
-      "岛的窗口在窗口服务器那边摆错了，重摆一次：frame \(frame.debugDescription, privacy: .public)，窗口服务器 \(server.debugDescription, privacy: .public)"
+    // 日志可记：窗口的几何
+    Log.island.warning(
+      "岛的窗口在窗口服务器那边摆错了，重摆一次：frame \(frame.debugDescription)，窗口服务器 \(server.debugDescription)"
     )
     let nudged = frame.offsetBy(dx: 1, dy: 0)
     window.setFrame(nudged, display: false)
@@ -173,7 +176,7 @@ extension Island {
       return
     }
     rebuiltAt = now
-    Log.island.notice("岛的窗口不在当前桌面上，换一扇新的")
+    Log.island.warning("岛的窗口不在当前桌面上，换一扇新的")
     let ignoresMouse = old.ignoresMouseEvents
     let screen = old.screen
     old.orderOut(nil)

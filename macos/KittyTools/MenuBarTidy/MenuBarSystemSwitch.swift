@@ -216,7 +216,7 @@ nonisolated enum MenuBarSystemSwitch {
     guard !ledger.isEmpty else { return nil }
     guard isAvailable else { return ledger.sorted() }
     guard let data = read(), let allowed = allowed(in: data) else {
-      Log.menuBar.error("menubar-tidy: 读不了系统开关，Kitty 关掉的没打开回来")
+      Log.menuBarTidy.error("menubar-tidy: 读不了系统开关，Kitty 关掉的没打开回来")
       return ledger.sorted()
     }
     let plan = plan(hide: [], switchedOff: ledger, allowed: allowed)
@@ -229,7 +229,7 @@ nonisolated enum MenuBarSystemSwitch {
           result = write(retry, over: fresh, expecting: again.changes)
         }
       }
-      if result != .written { Log.menuBar.error("menubar-tidy: 系统开关没打开回来") }
+      if result != .written { Log.menuBarTidy.error("menubar-tidy: 系统开关没打开回来") }
     }
     guard let now = read().flatMap(allowed(in:)) else { return ledger.sorted() }
     let left = ledger.filter { now[$0] == false }

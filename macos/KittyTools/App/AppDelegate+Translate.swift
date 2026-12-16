@@ -39,7 +39,7 @@ extension AppDelegate {
     guard let hotKey,
       let note = latencyNote(hotKey, reading: reading, shown: ProcessInfo.processInfo.systemUptime)
     else { return }
-    Log.hotkeys.notice("\(entry, privacy: .public)浮窗出来得慢，\(note, privacy: .public)")
+    Log.hotkeys.info("\(entry)浮窗出来得慢，\(note)")
   }
 
   /// 翻译浮窗出现（划词、截图翻译、复制即译、剪贴板「翻译」）：设置 › 翻译「浮窗位置」是屏幕上方（默认，2026-10-29 用户要求）时

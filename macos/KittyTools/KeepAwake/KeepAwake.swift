@@ -160,6 +160,7 @@ import AppKit
   /// 开一段：until 是结束的时刻，nil = 无限期；已经开着的换成这一段
   func begin(until: Date?, label: String) {
     guard isRunning else { return }
+    Log.keepAwake.info(until.map { "开始：到 \(Int($0.timeIntervalSinceNow / 60)) 分钟后" } ?? "开始：无限期")
     sessionEnd = until ?? .distantFuture
     evaluate(announcing: false)
     let screen = keepsDisplayOn ? String(localized: "屏幕也不熄") : String(localized: "屏幕照常熄")
@@ -171,6 +172,7 @@ import AppKit
   /// 停掉手动的那一段（定时的时段里照样保持唤醒，岛上说清楚）
   func end() {
     guard sessionEnd != nil else { return }
+    Log.keepAwake.info("停止")
     sessionEnd = nil
     evaluate(announcing: false)
     announce(String(localized: "已停止保持唤醒"), afterSession())

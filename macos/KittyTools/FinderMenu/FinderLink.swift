@@ -527,6 +527,7 @@ nonisolated struct FinderLink: Equatable {
       island?.show("这一项没做成", detail: "设置刚改过的话，再右键一次", tone: .warning)
       return
     }
+    Log.finderMenu.info("右键：\(Log.caseName(link.action)) · \(link.files.count) 个")
     switch link.action {
     case .copyPaths(let shell):
       Paster.write(string: shell ? shellText(link.files) : pathText(link.files), record: true)
@@ -563,7 +564,7 @@ nonisolated struct FinderLink: Equatable {
         appEdits: NSWorkspace.shared.urlsForApplications(toOpen: .plainText).contains(where: same))
       NSWorkspace.shared.open(targets, withApplicationAt: app, configuration: .init()) { _, error in
         // 只记错误码：错误说明里带着路径
-        if let error { Log.finder.error("用 App 打开失败：\((error as NSError).code)") }
+        if let error { Log.finderMenu.error("用 App 打开失败：\(Log.reason(error))") }
       }
     case .newFile(let name, let mine):
       NewFile.create(template: name, mine: mine, in: link.files[0], island: island)

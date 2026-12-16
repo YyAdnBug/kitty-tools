@@ -435,12 +435,15 @@ import os
   }
 
   func expand(all: Bool = false) {
-    guard isRunning, explainBlock() else { return }
+    guard isRunning else { return }
+    guard explainBlock() else { return Log.menuBarTidy.warning("展开不了（被挡着）") }
+    Log.menuBarTidy.info(all ? "展开全部" : "展开")
     move(to: all ? .expandedAll : .expanded)
   }
 
   func collapse() {
     guard isRunning, block == nil else { return }
+    Log.menuBarTidy.info("收起")
     move(to: .collapsed)
   }
 
@@ -621,7 +624,7 @@ import os
         done: { [weak self] succeeded in self?.activated(succeeded, generation: current) })
     else {
       needsRetry = true
-      Log.menuBar.error("menubar-tidy: 开不了白名单")
+      Log.menuBarTidy.error("menubar-tidy: 开不了白名单")
       return
     }
     inFlight[current] = next
@@ -634,7 +637,7 @@ import os
     guard succeeded else {
       MenuBarAllowList.invalidate(next)
       needsRetry = true
-      Log.menuBar.error("menubar-tidy: 白名单没开成")
+      Log.menuBarTidy.error("menubar-tidy: 白名单没开成")
       return
     }
     if let assertion { MenuBarAllowList.invalidate(assertion) }
@@ -650,7 +653,10 @@ import os
     needsRetry = false
     let ledger = MenuBarSystemSwitch.ledger(defaults)
     guard let data = MenuBarSystemSwitch.read(), let allowed = MenuBarSystemSwitch.allowed(in: data)
-    else { return fallBackToAllowList() }
+    else {
+      Log.menuBarTidy.error("menubar-tidy: 读不了系统开关")
+      return fallBackToAllowList()
+    }
     let plan = MenuBarSystemSwitch.plan(hide: hide, switchedOff: ledger, allowed: allowed)
     let before = ledger.union(plan.switchedOff)
     if !plan.changes.isEmpty {
@@ -668,6 +674,7 @@ import os
         scheduleRecheck(after: .milliseconds(300))
         return
       case .failed:
+        Log.menuBarTidy.error("menubar-tidy: 系统开关没写成")
         return fallBackToAllowList()
       }
       scheduleRecheck(after: .seconds(2))
@@ -1654,6 +1661,7 @@ import os
       }
       guard current(id), permits(icon, scope) else { return }
       guard pressed else {
+        Log.menuBarTidy.error("menubar-tidy: 按不到图标")
         island?.show("按不到「\(item.name)」的图标", tone: .warning, symbol: Self.symbol)
         return
       }

@@ -148,6 +148,9 @@ import Observation
   /// 同内容的条目（列表里的，或删了还没提交的）挪到最前，不另起一条
   func record(_ new: ClipItem, rich: Data? = nil) {
     let index = items.firstIndex { $0.hasSameContent(as: new) }
+    Log.clipboard.info(
+      "记下：\(new.kind)\(new.richType.map { "（\($0.rawValue)）" } ?? "") · 来自 \(new.sourceBundleID ?? "-") · \(index == nil ? "新的一条" : "已有，挪到最前") · 共 \(items.count + (index == nil ? 1 : 0)) 条"
+    )
     if var existing = index.map({ items.remove(at: $0) }) ?? reclaim(sameContentAs: new) {
       searchKeys[existing.id] = nil
       if existing.kind == .image, existing.id != new.id { images.delete(new.id) }
@@ -735,7 +738,7 @@ import Observation
 
   /// 写库失败只记日志：内存里的列表仍是对的，下次启动以库为准
   private func write(_ body: () throws -> Void) {
-    do { try body() } catch { Log.storage.error("剪贴板写库失败：\(error)") }
+    do { try body() } catch { Log.clipboard.error("剪贴板写库失败：\(Log.reason(error))") }
   }
 
   private static func encode(_ item: ClipItem) -> [Any?] {
@@ -1105,7 +1108,7 @@ extension ClipboardStore: SyncSource {
         try SyncLedger.save(ledger, kind: .clips, library: library, in: db)
       }
     } catch {
-      Log.storage.error("剪贴板同步写库失败：\(error)")
+      Log.clipboard.error("剪贴板同步写库失败：\(Log.reason(error))")
       return .failed
     }
     groups = newGroups

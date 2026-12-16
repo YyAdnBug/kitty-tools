@@ -98,6 +98,8 @@ nonisolated final class RecordingEvents: NSObject, SCRecordingOutputDelegate, SC
   }
 
   func recordingOutput(_ recordingOutput: SCRecordingOutput, didFailWithError error: any Error) {
+    // 原话（可能带文件名）只给界面，日志里只记域和代码
+    Log.record.error("录屏写入失败：\(Log.reason(error))")
     feed.yield(.failed(error.localizedDescription))
   }
 
@@ -217,6 +219,15 @@ final class ScreenRecorder: NSObject {
     case denied
     /// 录音（只录麦克风）没有麦克风授权：不录（录音第 5 批；第 6 批和屏幕录制的 denied 分开，录系统声音也走录屏管线）
     case noMicrophoneAccess
+
+    /// 日志里的原因：只有种类和代码（失败的原话可能带文件名，不记）。用英文标识：在 Log 调用外面拼的词不进多语言目录
+    var logLabel: String {
+      switch self {
+      case .system(let code, _): "system \(code)"
+      case .failed: "failed"
+      default: "\(self)"
+      }
+    }
 
     /// 岛的详情里的原因（简短）；正常停止 nil
     var note: String? {
@@ -552,6 +563,9 @@ final class ScreenRecorder: NSObject {
       result.microphoneLost = microphoneLost
       result.microphoneDenied = microphoneDenied
       result.keysDenied = keysDenied
+      Log.record.info(
+        "\(medium == .screen ? "录屏" : "录音")结束：\(result.reason.logLabel) · \(result.duration.components.seconds) 秒 · \(result.file == nil ? "没有文件" : "\(result.pieces) 个文件，\(result.moved ? "挪进了保存目录" : "留在原地")")"
+      )
       // 只录声音的没有画面可取：波形 poster 由 AudioRecorder 画
       if medium == .screen, result.moved || result.gif, let file = result.file {
         let size = Self.outputSize(
@@ -609,6 +623,9 @@ final class ScreenRecorder: NSObject {
     live?.lanes(options.microphone, options.systemAudio)
     // 显示按键：没有辅助功能授权就这次不显示（警告岛、开关弹回），录屏照常；麦克风刚才也没拿到的话两件事并成一条岛
     options.showsKeys = keysAllowed(withoutMicrophone: wantsMicrophone && !options.microphone)
+    Log.record.info(
+      "\(medium == .screen ? "录屏" : "录音")准备：\(Int(region.width))×\(Int(region.height)) pt · 系统声音 \(options.systemAudio ? "开" : "关") · 麦克风 \(options.microphone ? "开" : wantsMicrophone ? "没授权" : "关") · 点按 \(options.showsClicks ? "开" : "关") · 按键 \(options.showsKeys ? "开" : "关")\(options.gif ? " · GIF" : "") · 倒数 \(countdown) 秒"
+    )
     if countdown > 0 {
       guard await countDown() else { return .cancelled }
       // 数完：蚂蚁线停成实线，HUD 换成录制态（红点 pop 后呼吸），开流
@@ -643,6 +660,7 @@ final class ScreenRecorder: NSObject {
         resumedAt = .now
         live?.span(true)
         if phase == .starting {
+          Log.record.info("开始写")
           startedAt = .now
           showChrome()
         } else if pending == nil, pausesWhenStarted {
@@ -668,7 +686,7 @@ final class ScreenRecorder: NSObject {
           do {
             stream = try await resume()
           } catch {
-            Log.record.error("录制继续不了：\(error)")
+            Log.record.error("录制继续不了：\(Log.reason(error))")
             return .failed(String(localized: "没能继续录制"))
           }
         // 暂停到一半又点了继续（HUD 已经是暂停的样子）：写完这一段再继续；再点一下就是不继续了
@@ -711,7 +729,7 @@ final class ScreenRecorder: NSObject {
           phase == .starting ? String(localized: "没能开始录制") : String(localized: "没能继续录制"))
       case .stopped(let domain, let code, let text):
         let why = Self.reason(streamStopped: domain, code: code, text: text)
-        Log.record.notice("录屏的流停了：\(domain) \(code) \(text)")
+        Log.record.warning("录屏的流停了：\(domain) \(code)")
         switch phase {
         // 暂停时是我们自己停的流，它这时报的停不算
         case .pausing, .paused: continue
@@ -728,7 +746,6 @@ final class ScreenRecorder: NSObject {
           }
         }
       case .failed(let text):
-        Log.record.error("录屏写入失败：\(text)")
         if reason == nil, !finished, phase != .pausing, phase != .paused { halt(stream) }
         return Self.reason(writeFailed: text, stopping: reason)
       case .finished:
@@ -783,6 +800,7 @@ final class ScreenRecorder: NSObject {
 
   /// 暂停：计时停住、停流（这一段写完，等 .finished；10 s 没写完按失败收尾，已录的照样保住），换成暂停的样子
   private func pause(_ stream: SCStream) {
+    Log.record.info("暂停")
     live?.span(false)
     recordedBefore = recorded(until: .now)
     resumedAt = nil
@@ -795,6 +813,7 @@ final class ScreenRecorder: NSObject {
   /// 继续：新的一段写到新的工作文件（先记进「进行中」：开到一半闪退也找得回前面几段），新开一条流（同一条停了的流不能再
   /// startCapture，实录 -3812）。开起来了等 .started 再算在录
   private func resume() async throws -> SCStream {
+    Log.record.info("继续")
     let part =
       medium == .audio
       ? Self.workFile(for: directory, medium: .audio).deletingPathExtension()
@@ -1020,7 +1039,7 @@ final class ScreenRecorder: NSObject {
         try await stream.updateContentFilter(filter)
         exceptedWindows = excepted
       } catch {
-        Log.record.error("录屏换过滤器失败：\(error)")
+        Log.record.error("录屏换过滤器失败：\(Log.reason(error))")
       }
     }
   }
@@ -1050,7 +1069,9 @@ final class ScreenRecorder: NSObject {
   /// 更新一直置灰）
   private func stopCapture(_ stream: SCStream) {
     Task {
-      do { try await stream.stopCapture() } catch { Log.record.error("录屏停流失败：\(error)") }
+      do { try await stream.stopCapture() } catch {
+        Log.record.error("录屏停流失败：\(Log.reason(error))")
+      }
     }
   }
 
@@ -1530,7 +1551,7 @@ final class ScreenRecorder: NSObject {
       try manager.moveItem(at: temp, to: target)
       return (target, true, false)
     } catch {
-      Log.record.error("\(noun)挪不进快速保存目录：\(error)")
+      Log.record.error("\(noun)挪不进快速保存目录：\(Log.reason(error))")
       let renamed = savedURL(for: temp, in: temp.deletingLastPathComponent(), prefix: prefix)
       return (
         (try? manager.moveItem(at: temp, to: renamed)) != nil ? renamed : temp, false,
@@ -1557,7 +1578,7 @@ final class ScreenRecorder: NSObject {
       generator.requestedTimeToleranceBefore = before
       if let image = try? await generator.image(at: time).image { return image }
     }
-    Log.record.notice("录屏取不到最后一帧：\(file.lastPathComponent)")
+    Log.record.warning("录屏取不到最后一帧")
     return nil
   }
 
@@ -1776,7 +1797,7 @@ final class ScreenRecorder: NSObject {
         let range = try? await source.load(.timeRange),
         (try? track.insertTimeRange(range, of: source, at: cursor)) != nil
       else {
-        Log.record.error("录音的音轨读不出来：\(asset.url.lastPathComponent)")
+        Log.record.error("录音的音轨读不出来")
         return nil
       }
       cursor = cursor + range.duration
@@ -1790,7 +1811,7 @@ final class ScreenRecorder: NSObject {
       do {
         try await session.export(to: target, as: .m4a)
       } catch {
-        Log.record.error("录音导出 m4a 失败（\(preset)）：\(error)")
+        Log.record.error("录音导出 m4a 失败（\(preset)）：\(Log.reason(error))")
         continue
       }
       if let created = (try? first.resourceValues(forKeys: [.creationDateKey]))?.creationDate {

@@ -275,7 +275,7 @@ import Observation
       try body()
       revision += 1
     } catch {
-      Log.storage.error("翻译历史写库失败：\(error)")
+      Log.translate.error("翻译历史写库失败：\(Log.reason(error))")
     }
   }
 }
@@ -394,7 +394,7 @@ extension HistoryStore: SyncSource {
         try SyncLedger.save(ledger, kind: .vocabulary, library: library, in: db)
       }
     } catch {
-      Log.storage.error("生词本同步写库失败：\(error)")
+      Log.translate.error("生词本同步写库失败：\(Log.reason(error))")
       return .failed
     }
     revision += 1

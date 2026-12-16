@@ -57,6 +57,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   var ocrMarkerWatcher: OCRPreparationMarkerWatcher?
   /// 锁屏时清空剪贴板、落下便签、到点备份（startup 里建；要存着，放掉就不听了）
   var lockObserver: DistributedObserver?
+  /// 外壳日志的监听（睡眠、锁屏、屏幕变化，AppDelegate+Logging）：常驻，拿着就行
+  var shellLogObservers: [Any] = []
+  /// 上次记进日志时各项设置的样子（logSettingChanges 比它）
+  var loggedSettings: [String: String] = [:]
+  /// 日志窗口（Shell/LogWindow.swift）：开着时留着，关了放掉
+  var logWindow: LogWindow?
   /// 上一次应用的「截完图放哪」：换了就重新起停晾衣绳（2026-10-27 用户手测）
   var appliedPlacement: Prefs.ShotPlacement?
   /// 屏幕边缘的便签起过没有：便签开着才起（start 会把固定着的浮动便签放回屏幕上），启动时关着的打开时再起
@@ -439,6 +445,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       size: model.size, autoHide: .clickOutside, isPinned: { false },
       // 包 AnyView：同启动器（带了 environment 的不透明类型 Swift 6.4 不让直接传进这个泛型 init）
       content: AnyView(HomeView(model: model).environment(updater)))
+    panel.logKind = "HomePanel"
     // ⌘, 设置、⌘Q 退出（主界面不激活本 App，主菜单收不到）
     panel.keyEquivalentHandler = { [unowned model] event in
       // 端口那一页的 ⌘⌫（结束选中的那个进程，同点「结束」：第一下上膛）
@@ -1005,6 +1012,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       autoHide: .clickOutside,
       isPinned: { !UserDefaults.standard.bool(forKey: Prefs.clipboardHideOnUnfocus) },
       content: AnyView(ClipShelfView(model: model).environment(updater)))
+    panel.logKind = "ClipShelf"
     panel.keyEquivalentHandler = { [unowned model] in model.handleKeyEquivalent($0) }
     panel.onHide = { [unowned self, unowned model] in
       model.reset()
@@ -1329,11 +1337,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       case .about:
         // 开发版（bundle id 不同）不更新，不显示更新那一行
         AnyView(
-          AboutTab(updater: updater.isSupported ? updater : nil) {
-            self.firstInstall = false
-            self.onboardingStart = .welcome
-            self.settingsNavigation.showsOnboarding = true
-          })
+          AboutTab(
+            updater: updater.isSupported ? updater : nil,
+            showOnboarding: {
+              self.firstInstall = false
+              self.onboardingStart = .welcome
+              self.settingsNavigation.showsOnboarding = true
+            }, showLogs: { self.showLogs() },
+            exportDiagnostics: { self.exportDiagnostics(thenOpen: $0) }))
       }
     }
     let window = SettingsWindow(

@@ -50,6 +50,8 @@ nonisolated final class CaptureEvents: NSObject, AVCaptureFileOutputRecordingDel
   ) {
     let error = error as NSError?
     let fine = error?.userInfo[AVErrorRecordingSuccessfullyFinishedKey] as? Bool ?? false
+    // 原话（可能带文件名）只给界面，日志里只记域和代码
+    if let error, !fine { Log.record.error("录音停了：\(Log.reason(error))") }
     feed.yield(.finished(error: fine ? nil : error?.localizedDescription))
   }
 

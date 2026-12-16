@@ -49,6 +49,9 @@ struct AboutTab: View {
   var updater: Updater?
   /// 重看欢迎引导
   var showOnboarding: () -> Void = {}
+  /// 日志窗口、导出诊断包（参数：导完再打开的反馈页；2026-12-14 日志方案 C1、D2）
+  var showLogs: () -> Void = {}
+  var exportDiagnostics: (URL?) -> Void = { _ in }
   @AppStorage(Prefs.updateAutoCheck) private var autoCheck = true
   @AppStorage(Prefs.updateInstallOnQuit) private var installOnQuit = true
   @AppStorage(Prefs.updateEarlyAccess) private var earlyAccess = false
@@ -98,14 +101,24 @@ struct AboutTab: View {
           HStack(spacing: 16) {
             Button("打开发布页") { NSWorkspace.shared.open(Updater.releasesPage) }
             Button("重看欢迎引导", action: showOnboarding)
-            Button("反馈问题") { NSWorkspace.shared.open(Self.feedbackURL()) }
-              .help("在 GitHub 上新建一个问题（预填环境信息）")
+            // 先把诊断包导到桌面，再开新建问题页（D2）
+            Button("反馈问题") { exportDiagnostics(Self.feedbackURL(diagnostics: true)) }
+              .help("把诊断包导出到桌面，再在 GitHub 上新建一个问题")
             // P3：打不开 GitHub、没有账号的，拷下来贴到哪里都行
             Button("拷贝环境信息") {
               Paster.write(string: Self.environment(), record: true)
               island?.show("已拷贝环境信息")
             }
             .help("版本、芯片、系统、语言和开着的功能")
+          }
+          .buttonStyle(.plain).foregroundStyle(Style.brandInk).pointerStyle(.link)
+          .font(.callout)
+          // 日志（C1）：每个操作一行，出了问题导出来发给我们
+          HStack(spacing: 16) {
+            Button("查看日志", action: showLogs)
+              .help("每个操作一行：只有发生了什么和数字，不含你的内容")
+            Button("导出诊断包…") { exportDiagnostics(nil) }
+              .help("日志、环境信息和闪退摘要打成一个 zip，存到桌面")
           }
           .buttonStyle(.plain).foregroundStyle(Style.brandInk).pointerStyle(.link)
           .font(.callout)
@@ -169,7 +182,7 @@ struct AboutTab: View {
   /// 只有这几样，不带剪贴板、原文、路径、日志（纯函数，配单测）
   static func feedbackURL(
     version: String = version, environment: String = Self.environment(),
-    crash: CrashReport.Summary? = nil
+    crash: CrashReport.Summary? = nil, diagnostics: Bool = false
   ) -> URL {
     var frames = crash?.frames ?? []
     while true {
@@ -177,7 +190,9 @@ struct AboutTab: View {
       components.queryItems = [
         URLQueryItem(name: "title", value: feedbackTitle(version: version, crash: crash)),
         URLQueryItem(
-          name: "body", value: feedbackBody(environment: environment, crash: crash, frames: frames)),
+          name: "body",
+          value: feedbackBody(
+            environment: environment, crash: crash, frames: frames, diagnostics: diagnostics)),
       ]
       // 查询串里的「+」GitHub 当成空格（帧里的「符号 + 偏移」）
       components.percentEncodedQuery = components.percentEncodedQuery?
@@ -195,14 +210,18 @@ struct AboutTab: View {
 
   /// 反馈的正文：环境信息、闪退的异常和那一版、给出的那几帧、两行要填的
   static func feedbackBody(
-    environment: String, crash: CrashReport.Summary?, frames: [String]
+    environment: String, crash: CrashReport.Summary?, frames: [String], diagnostics: Bool = false
   ) -> String {
     var body = environment + "\n\n"
     if let crash {
       body += String(localized: "闪退：\(crash.exception)，版本 \(crash.version)") + "\n"
       if !frames.isEmpty { body += "```\n" + frames.joined(separator: "\n") + "\n```\n" }
-      body += String(localized: "完整的崩溃报告在访达里选中了，改成 .txt 就能拖进来") + "\n\n"
+      if !diagnostics {
+        body += String(localized: "完整的崩溃报告在访达里选中了，改成 .txt 就能拖进来") + "\n\n"
+      }
     }
+    // 诊断包（日志方案 D2）：「反馈问题」先导到桌面、在访达里选中了
+    if diagnostics { body += String(localized: "诊断包已存到桌面（访达里选中了），拖进来就行") + "\n\n" }
     return body + String(localized: "遇到了什么：\n\n怎么能重现：\n")
   }
 
@@ -216,7 +235,7 @@ struct AboutTab: View {
   }
 
   /// 这份 App 跑在什么芯片上（Intel 上自己编的是 x86_64）
-  private static var chip: String {
+  static var chip: String {
     #if arch(x86_64)
       "Intel"
     #else

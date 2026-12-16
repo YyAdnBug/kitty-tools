@@ -50,9 +50,16 @@ extension AppDelegate {
   /// 数完下面那个接着收（第七轮体检 E14；原来全 App 只有一个，这时只能响一声不开始）。
   /// 倒数中开始了别的框选（beginCapture）、截图功能被关掉都会取消倒数
   func delayedScreenshot() {
-    if let shotCountdown { return shotCountdown.cancel() }
-    guard !isCapturing else { return NSSound.beep() }
+    if let shotCountdown {
+      Log.screenshot.info("延时截图：取消")
+      return shotCountdown.cancel()
+    }
+    guard !isCapturing else {
+      Log.screenshot.warning("延时截图：正在框选，没开始")
+      return NSSound.beep()
+    }
     guard screenRecordingAllowed(for: "截图") else { return }
+    Log.screenshot.info("延时截图：倒数 \(Prefs.screenshotDelaySeconds()) 秒")
     let countdown = ShotCountdown(
       seconds: Prefs.screenshotDelaySeconds(), hotKeys: hotKeys)
     shotCountdown = countdown
@@ -206,6 +213,7 @@ extension AppDelegate {
 
   /// 框选时按 C：复制放大镜中心的色值（截图、录屏的框选）
   func copyColor(_ hex: String) {
+    Log.screenshot.info("拷贝色值")
     Paster.write(string: hex, record: true)
     island.show(
       "已复制色值", detail: "\(hex)", leading: Self.color(hex).map(Island.Leading.color) ?? .tone)
@@ -323,6 +331,7 @@ extension AppDelegate {
       model.selection = deleting.id
       model.deleting = [deleting.id]
     }
+    Log.screenshot.info("打开截图历史")
     if let window = shotHistoryWindow { return window.show() }
     let window = ShotHistoryWindow(model: model)
     window.onClose = { [weak self] in
@@ -342,6 +351,7 @@ extension AppDelegate {
         "晾衣绳上没有东西", detail: "截完图挂上去（设置 › 截图「截完图放哪」）", tone: .info,
         symbol: "info.circle.fill")
     }
+    Log.screenshot.info("晾衣绳：出来 / 收起")
     clothesline.toggle()
   }
 
@@ -515,6 +525,7 @@ extension AppDelegate {
   func screenRecordingAllowed(for feature: LocalizedStringResource) -> Bool {
     guard !Permissions.isScreenRecordingAllowed else { return true }
     let asked = UserDefaults.standard.bool(forKey: Prefs.screenRecordingRequested)
+    Log.app.warning("没有屏幕录制授权（\(asked ? "问过了" : "没问过")），\(feature.key)开不了")
     Permissions.grant(.screenRecording)
     island.show(
       "需要「屏幕录制」授权", detail: "\(String(localized: feature))要用", tone: .warning,
@@ -626,6 +637,11 @@ extension AppDelegate {
       png = await ScreenshotOutput.exporting(png, as: format) ?? png
       if ticket == copies { Paster.write([.png: png]) }
     }
+    if case .file = copied {
+      Log.screenshot.info("拷进剪贴板：文件 \(png.count >> 10) KB")
+    } else {
+      Log.screenshot.info("拷进剪贴板：图像 \(png.count >> 10) KB\(ticket == copies ? "" : "（又拷了别的，这张没写）")")
+    }
     guard recordsClipboard else { return copied }  // 菜单栏暂停了记录、剪贴板关着
     var item = ClipItem(kind: .image)
     guard let info = await clipboardStore.images.save(png, isPNG: true, id: item.id) else {
@@ -668,10 +684,16 @@ extension AppDelegate {
     // 存成什么样跟设置（存成 JPG、1 倍，产品体检 C6）；失败时放进剪贴板的照旧是这份 PNG
     let format = ScreenshotOutput.Format.current()
     do {
-      return asking
+      let url =
+        asking
         ? try await ScreenshotOutput.saveAs(png, as: format)
         : try await ScreenshotOutput.quickSave(png, as: format)
+      let saved = url != nil
+      Log.screenshot.info(
+        "\(asking ? "另存为" : "快速保存")：\(saved ? "存好了 \(png.count >> 10) KB" : "取消了")")
+      return url
     } catch {
+      Log.screenshot.error("\(asking ? "另存为" : "快速保存")没成：\(Log.reason(error))")
       await copyPNG(png)
       // 另存为是自己选的位置：只给授权，不给「更改保存位置」（那是快速保存的设置）
       let actions =

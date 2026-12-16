@@ -350,7 +350,7 @@ struct LiveHooks {
               }
             }
           } catch {
-            Log.record.error("边录边转出错：\(error.localizedDescription, privacy: .public)")
+            Log.transcribe.error("边录边转出错：\(Log.reason(error))")
           }
         })
     }
@@ -399,7 +399,7 @@ struct LiveHooks {
       do {
         try await analyzer.finalizeAndFinishThroughEndOfInput()
       } catch {
-        Log.record.error("边录边转收尾出错：\(error.localizedDescription, privacy: .public)")
+        Log.transcribe.error("边录边转收尾出错：\(Log.reason(error))")
       }
     }
     for reader in readers { await reader.value }

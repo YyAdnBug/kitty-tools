@@ -102,6 +102,7 @@ import AppKit
   /// 间隔类不攒，恢复时从那一刻重新数（E6：原来暂停结束马上补响一次，可能落在它的时段外）
   func pause(until date: Date?) {
     guard isRunning else { return }
+    Log.reminders.info(date == nil ? "恢复提醒" : "暂停提醒")
     state.pausedUntil = date
     if date == nil { restartIntervals(at: .now) }
     saveState()
@@ -391,6 +392,7 @@ import AppKit
     guard let reminder = list.first(where: { $0.id == id }),
       let at = ReminderCheck.due(reminder, state: state, anchors: anchors, calendar: .current)
     else { return }
+    Log.reminders.info("推迟 \(Int(seconds / 60)) 分钟")
     state.snoozed[id] = at + seconds
     saveState()
     check()
@@ -481,6 +483,7 @@ import AppKit
   /// 耳朵上那张卡片的「知道了」：压着的都算处理了（一次的删掉、间隔的从这一刻数）
   private func acknowledgeHeld() {
     let handled = heldFired + heldMissed
+    Log.reminders.info("压着的 \(handled.count) 条：知道了")
     let shelf = Shelf(heldFired: heldFired, heldMissed: heldMissed)
     heldFired = []
     heldMissed = []
@@ -491,6 +494,7 @@ import AppKit
   /// 「稍后」：压着的到点的推 N 分钟（到点时专注模式还开着就再压着），错过的算处理了
   private func snoozeHeld() {
     let until = Date.now.addingTimeInterval(TimeInterval(snoozeMinutes * 60))
+    Log.reminders.info("压着的 \(heldFired.count) 条：稍后 \(snoozeMinutes) 分钟")
     for id in heldFired { state.snoozed[id] = until }
     let handled = heldMissed
     let shelf = Shelf(heldMissed: heldMissed)
@@ -522,6 +526,9 @@ import AppKit
   private func present() {
     let fired = firing.compactMap { id in list.first { $0.id == id } }
     let lost = missed.compactMap { id in list.first { $0.id == id } }
+    if !fired.isEmpty || !lost.isEmpty {
+      Log.reminders.info("到点 \(fired.count) 条 · 错过 \(lost.count) 条")
+    }
     guard let notice = Self.notice(fired: fired, missed: lost) else {
       hideSurfaces()
       island?.unpin(owner: Self.pinOwner)
