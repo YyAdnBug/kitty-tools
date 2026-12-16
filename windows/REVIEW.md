@@ -544,8 +544,12 @@ Release x64 测试档 `--ui-snapshots` 整套 375 张跑完、日志没有失败
   - 参数里有密码（`ScriptInvocation.HoldsSecret`，mac `holdsSecret`）：普通结果里不出网页搜索的兜底、关键词那一行、「在文件里搜」——它们的标题是整句明文，Enter 就把密码发出去了（mac 第七轮体检 E10）。以前只列脚本的行，碰不到。
   - 先后照 mac：「别名 空格」挪到 cb / sn / 提醒 / 保持唤醒后面认（脚本的别名和它们撞了时内置的先认）；「在文件里搜」那一行在有脚本的行时不出（mac `head.isEmpty`）。
   - 列表缓存（`_listResult`、`ScriptText.ListRunFor`，上一节刚修的「time 不刷新」）没动：普通列表每搜一次照旧重跑、自己过滤的每次呼出跑一次。
-- **还不一样的**（记进 MAC-DIFF「还没对齐」，没改）：自带的 time（C# `BuiltinTools.Time`）认不出参数时给一行「认不出 / 写时间戳…」、退出码 0，不算没跑成；
-  mac 的 `script-time.sh` 是退出 1。所以「time in tokyo」Windows 第一行是那行提示、东京时间在第二行，mac 第一行就是东京时间。要照 mac 就把它改成没跑成（`BuiltinToolsTests.Timestamps` 那条断言跟着改）。
+- **自带的 time 认不出时算没跑成**（同日用户「照 mac」，第二个提交）：以前 C# `BuiltinTools.Time` 认不出参数时给一行「认不出 / 写时间戳…」、退出码 0，
+  「time in tokyo」第一行是那行提示、东京时间在第二行。现在照 mac `script-time.sh`：认不出、超过 13 位的数字退出码 1，话是 mac 那两句（「认不出「x」：写成 1700000000、1700000000000 或 2026-11-07 14:30」
+  「「x」太长了：秒最多 10 位、毫秒最多 13 位」，英文照 mac 脚本的），上面的规矩接着管：下面有东京时间这类结果时那行不留，只剩网页搜索时留着、副标题就是这句话。
+  秒 / 毫秒按位数分（最多 10 位是秒、11–13 位是毫秒，同 mac；以前是 ≥ 10¹¹ 才算毫秒，11 位的当秒）。`BuiltinToolsTests.Timestamps` 里「认不出」那条断言换成新测试 `UnreadableTimestampsFail`。
+- **还不一样的**（记进 MAC-DIFF「还没对齐」，没改）：「在文件里搜」那一行 Windows 只看本地结果有没有，上面只有计算、时区这类固定行时照样出；mac 上面一行都没有才出。
+  「time in tokyo」跑完以后 Windows 在网页搜索下面多这一行（「东京时间」本来就这样，不是这次带出来的）。
 - **怎么验的**：
   - 单测 +2（`ScriptCommandTests.InvocationRowsSitAboveOrdinaryResults`：前 / 后、失败行留不留、兜底不算；`SecretArgumentsHoldTheQuery`），1605 条全过；Debug x64 整个解决方案 0 警告；
     Release AOT x64 / ARM64 **零 trim / AOT 警告**、PRI 齐。
@@ -557,7 +561,10 @@ Release x64 测试档 `--ui-snapshots` 整套 375 张跑完、日志没有失败
     - 「windows zzqqxx」：跑完 `Script`（Fails Always，副标题 nope）`Search`——只剩兜底，错误那行留着；
     - 「microsoft edge」：`App`（Microsoft Edge）`Script`（Downloaded List，「从网上下载的脚本，↩ 先看一眼」），脚本**没跑**（它要写的文件不在）；
     - 「pwx hunter2」：只有 `Script`，没有网页搜索；对照「pwy hunter2」：`Script Search`。
-  - 不发按键、不动鼠标；面板只在测试档里开，自检的数据目录删了、截图没推。手测 HANDTEST 3440–3447。
+  - time 改成认不出算没跑成之后（单测 +1 `UnreadableTimestampsFail`，1606 条全过；Debug 0 警告；Release AOT x64 / ARM64 零 trim / AOT 警告）再跑：
+    「time in tokyo」跑完前 `Script（正在运行）Calculation Search`，跑完 `Calculation Search Prompt`——第一行就是东京时间；
+    「time machine」`Script Search`，截图里副标题是「认不出「machine」：…」；「time 17000000000000」`Script Search`，「太长了」那句；「time 1700000000」照旧四行 + `Search`。
+  - 不发按键、不动鼠标；面板只在测试档里开，自检的数据目录删了、截图没推。手测 HANDTEST 3440–3448。
 
 ### 主会话合并时留下的拿不准（照抄，核的时候看一眼）
 

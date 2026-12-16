@@ -61,7 +61,7 @@ public static class BuiltinTools
         {
             return path["kitty-builtin:".Length..] switch
             {
-                "time" => (0, Time(first, now, zone)),
+                "time" => Time(first, now, zone),
                 "json" => Json(first.Length > 0 ? string.Join(" ", arguments) : clipboard ?? string.Empty),
                 "uuid" => (0, Guid.NewGuid().ToString()),
                 "bcvt" => Numbers(first),
@@ -92,8 +92,11 @@ public static class BuiltinTools
         }
     }
 
-    /// <summary>时间戳（10 位秒、13 位毫秒）→ 本地时间、UTC、ISO；日期 → 秒、毫秒；空 = 现在。</summary>
-    public static string Time(string text, DateTimeOffset now, TimeZoneInfo zone)
+    /// <summary>
+    /// 时间戳（最多 10 位是秒、11–13 位是毫秒）→ 本地时间、UTC、ISO；日期 → 秒、毫秒；空 = 现在。
+    /// 认不出、位数太多的算没跑成（退出码 1，同 mac script-time.sh）：启动器里下面又有别的结果时那行不留——「time in tokyo」第一行是东京时间。
+    /// </summary>
+    public static (int ExitCode, string Output) Time(string text, DateTimeOffset now, TimeZoneInfo zone)
     {
         DateTimeOffset moment;
         if (text.Length == 0)
@@ -102,7 +105,13 @@ public static class BuiltinTools
         }
         else if (long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
         {
-            moment = Math.Abs(number) >= 100_000_000_000 ? DateTimeOffset.FromUnixTimeMilliseconds(number) : DateTimeOffset.FromUnixTimeSeconds(number);
+            var digits = text.TrimStart('+', '-').Length;
+            if (digits > 13)
+            {
+                return (1, T("「{0}」太长了：秒最多 10 位、毫秒最多 13 位", text));
+            }
+
+            moment = digits > 10 ? DateTimeOffset.FromUnixTimeMilliseconds(number) : DateTimeOffset.FromUnixTimeSeconds(number);
         }
         else if (DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var parsed) ||
                  DateTimeOffset.TryParse(text, CultureInfo.CurrentCulture, DateTimeStyles.AssumeLocal, out parsed))
@@ -111,15 +120,15 @@ public static class BuiltinTools
         }
         else
         {
-            return Lines((L10n.Id("builtin.unrecognized", "认不出"), T("写时间戳（秒或毫秒）或日期，如 2026-11-14 10:30")));
+            return (1, T("认不出「{0}」：写成 1700000000、1700000000000 或 2026-11-07 14:30", text));
         }
 
         var local = TimeZoneInfo.ConvertTime(moment, zone);
-        return Lines(
+        return (0, Lines(
             (moment.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), L10n.Id("builtin.seconds", "秒")),
             (moment.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture), L10n.Id("builtin.milliseconds", "毫秒")),
             (local.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), L10n.Id("builtin.localTime", "本地时间")),
-            (moment.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture), T("UTC（ISO 8601）")));
+            (moment.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture), T("UTC（ISO 8601）"))));
     }
 
     public static (int, string) Json(string text)

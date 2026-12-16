@@ -39,7 +39,23 @@ public sealed class BuiltinToolsTests
         Assert.AreEqual("2026-11-14T02:00:00Z", now[3].Title);
         Assert.AreEqual("1700000000000", ScriptText.Lines(Run("time", "1700000000").Output)[1].Title);
         Assert.AreEqual("1700000000", ScriptText.Lines(Run("time", "1700000000123").Output)[0].Title);
-        Assert.AreEqual("认不出", ScriptText.Lines(Run("time", "下周").Output)[0].Title);
+        // 11–13 位是毫秒（同 mac script-time.sh 按位数分）
+        Assert.AreEqual("17000000", ScriptText.Lines(Run("time", "17000000000").Output)[0].Title);
+    }
+
+    /// <summary>
+    /// 认不出、位数太多的算没跑成（2026-12-16 照 mac script-time.sh 的 exit 1）：启动器里「time in tokyo」「time machine」下面又有别的结果时那行不留；
+    /// 说的话进错误输出（启动器那一行的副标题）。
+    /// </summary>
+    [TestMethod]
+    public void UnreadableTimestampsFail()
+    {
+        Assert.AreEqual((1, "认不出「下周」：写成 1700000000、1700000000000 或 2026-11-07 14:30"), Run("time", "下周"));
+        Assert.AreEqual(1, Run("time", "in tokyo").Code);
+        Assert.AreEqual(1, Run("time", "machine").Code);
+        Assert.AreEqual((1, "「17000000000000」太长了：秒最多 10 位、毫秒最多 13 位"), Run("time", "17000000000000"));
+        Assert.AreEqual(0, Run("time", "9999999999999").Code, "13 位照常是毫秒");
+        Assert.AreEqual(0, Run("time", "2026-11-07 14:30").Code);
     }
 
     /// <summary>不带参数的时间戳每跑一次按那一刻算（0.6.0 真机反馈：启动器里一直是旧的；旧的是启动器没重跑，这里锁住工具自己不记）。</summary>
