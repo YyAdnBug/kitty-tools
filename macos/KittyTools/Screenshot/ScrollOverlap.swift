@@ -205,26 +205,34 @@ nonisolated enum ScrollOverlap {
     }
 
     var errors: [Int] = []
+    var distinctive = 0  // 两帧里至少一个不是纯白：共同白底在哪个位移都相同，不算证据
+    var distinctiveZero = 0
     for y in ys {
       let ay = y + dy
       let ayPrev = max(0, ay - 1)
       let ayNext = min(height - 1, ay + 1)
       for x in xs {
         let pc = rgb(currPixels, x, y, width)
-        let e0 = dist(rgb(anchorPixels, x, ay, width), pc)
+        let pa = rgb(anchorPixels, x, ay, width)
+        let e0 = dist(pa, pc)
         let err: Int
         if e0 <= 9 {
           err = e0
         } else {
           let ePrev = dist(rgb(anchorPixels, x, ayPrev, width), pc) + 3
           let eNext = dist(rgb(anchorPixels, x, ayNext, width), pc) + 3
-          let p0 = rgb(anchorPixels, x, ay, width)
+          let p0 = pa
           let pn = rgb(anchorPixels, x, ayNext, width)
           let mid = ((p0.0 + pn.0) >> 1, (p0.1 + pn.1) >> 1, (p0.2 + pn.2) >> 1)
           let eMid = dist(mid, pc) + 2
           err = min(min(e0, eMid), min(ePrev, eNext))
         }
         errors.append(min(255, err / 3))
+        if !Self.isWhite(pa) || !Self.isWhite(pc) {
+          distinctive += 1
+          // 和上面的 errors 同口径：err < 3 记成零（中点的 ±1 像素容差带 +2，坏像素远不止 2）
+          if err < 3 { distinctiveZero += 1 }
+        }
       }
     }
     guard !errors.isEmpty else { return nil }
@@ -253,9 +261,11 @@ nonisolated enum ScrollOverlap {
       if violation <= tol { envPassed += 1 }
     }
     guard envChecked >= 3, envPassed * 3 >= envChecked * 2 else { return nil }
-    // 纹理像素至少九成要逐字节吻合（±1px 容差算 0）：真重叠时内容逐像素相同；无重叠的帧靠周期斑马纹
-    // 「像对上」，型号色块只差一两级灰度，零误差到不了九成。宁可对不上（mac-overlay-panel §10）
-    guard errors.filter({ $0 == 0 }).count * 10 >= errors.count * 9 else { return nil }
+    // 有区分度的像素（两帧里至少一个不是纯白）至少九成要逐字节吻合（±1px 容差算 0）：真重叠时内容
+    // 逐像素相同；无重叠的帧靠周期斑马纹「像对上」，型号色块只差一两级灰度，零误差到不了九成。
+    // 只看有区分度的像素：大片共同白底在哪个位移都相同，算进分母会把吻合率抬高、把错误位移放过
+    // （窄色块 16px 时尤其明显）。证据太少（有区分度的点不足 8 个）就判不清，对不上（mac-overlay-panel §10）
+    guard distinctive >= 8, distinctiveZero * 10 >= distinctive * 9 else { return nil }
     return trimmedMean(errors, keepPercent: 85)
   }
 
@@ -268,6 +278,11 @@ nonisolated enum ScrollOverlap {
 
   @inline(__always) private static func dist(_ a: (Int, Int, Int), _ b: (Int, Int, Int)) -> Int {
     abs(a.0 - b.0) + abs(a.1 - b.1) + abs(a.2 - b.2)
+  }
+
+  /// 接近纯白（≥250 三通道）：页面共同白底，在哪个位移都相同，不算区分记录的证据
+  @inline(__always) private static func isWhite(_ p: (Int, Int, Int)) -> Bool {
+    p.0 >= 250 && p.1 >= 250 && p.2 >= 250
   }
 
   /// 丢掉最大的 (100 - keepPercent)% 再平均（吸收光标闪烁、悬浮按钮这些局部差异）

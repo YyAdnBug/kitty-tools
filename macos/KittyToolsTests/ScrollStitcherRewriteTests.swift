@@ -15,10 +15,11 @@ struct ScrollStitcherRewriteTests {
   private static let scrollbar = 8
 
   /// 模型清单页：每 16 行一条「记录」——两条斑马底（浅灰 / 白交替）+ 一条分隔线 + 第 6 行一个随记录号变化的
-  /// 「型号」墨点（位置和深浅都不同）。整页 4000 行。
-  private static let page: [UInt8] = {
-    var rng = SeededGenerator(state: 99)
+  /// 「型号」墨点（位置和深浅都不同）。整页 4000 行。`blockWidth` 是型号色块的宽度：80 是原用例，
+  /// 16 是维护者报告的窄色块——大片共同白底会把逐像素吻合率抬过九成、在错误位移上误接。
+  private static func makePage(blockWidth: Int) -> [UInt8] {
     var bytes = [UInt8](repeating: 255, count: width * 4 * 4000)
+    let span = width - scrollbar - blockWidth - 10
     for y in 0..<4000 {
       let record = y / 16
       if y % 16 < 2 {  // 斑马纹浅灰底
@@ -34,22 +35,35 @@ struct ScrollStitcherRewriteTests {
         }
       }
       if y % 16 >= 4 && y % 16 < 12 {  // 型号：8 行高的色块，位置和平均灰度随记录号变化
-        // 每条记录一个不同的底色（40..200 一档），叠 ±20 的随机噪声：半像素重画时逐字节对不上（噪声 + 平均），
-        // 但分区平均亮度还认得出来——正是兜底签名匹配要处理的「像文字、又不是逐字节相同」的内容
-        let cx = 8 + (record * 37) % (width - scrollbar - 90)
+        // 每条记录一个不同的底色（40..200 一档），叠 ±20 的横向随机噪声（每一行同一列一样，纵向连续：
+        // 半像素滚动时块内逐字节还对得上，只有上下边界那两行会混色——像文字那样纵向连续、不是逐行随机的花纹）
+        let cx = 8 + (record * 37) % span
         let base = 40 + (record * 53) % 160
-        for x in cx..<(cx + 80) {
+        var rng = SeededGenerator(state: UInt64(record) &* 7919 &+ 99)
+        for x in cx..<(cx + blockWidth) {
           let v = UInt8(clamping: base + Int(rng.next() % 41) - 20)
-          bytes.replaceSubrange(
-            (y * width + x) * 4..<(y * width + x) * 4 + 3, with: [v, v, v])
+          for row in 4..<12 {
+            let yy = record * 16 + row
+            bytes.replaceSubrange(
+              (yy * width + x) * 4..<(yy * width + x) * 4 + 3, with: [v, v, v])
+          }
         }
       }
     }
     return bytes
-  }()
+  }
+
+  private static let page = makePage(blockWidth: 80)
+  private static let narrowPage = makePage(blockWidth: 16)
+
+  private static func frame(at offset: Double) -> CGImage { frame(at: offset, from: page) }
+
+  private static func narrowFrame(at offset: Double) -> CGImage {
+    frame(at: offset, from: narrowPage)
+  }
 
   /// 滚到 offset（可带半像素）的一帧：半像素时每行是相邻两行的平均，像网页内核按小数位置重画；顶部盖吸顶表头。
-  private static func frame(at offset: Double) -> CGImage {
+  private static func frame(at offset: Double, from page: [UInt8]) -> CGImage {
     let rowBytes = width * 4
     let base = Int(offset)
     var bytes = Array(page[base * rowBytes..<(base + height) * rowBytes])
@@ -159,6 +173,65 @@ struct ScrollStitcherRewriteTests {
       return
     }
     #expect((113...114).contains(stitcher.lastShift), "dy=\(stitcher.lastShift)")
+  }
+
+  // MARK: 窄色块（16px）：大片共同白底不算证据
+
+  /// 窄色块半像素滚动：每一帧都要接上，长图长度差不出一两行
+  @Test func stitchesNarrowZebraTableAtHalfPixels() throws {
+    var stitcher = try #require(
+      ScrollStitcher(first: Self.narrowFrame(at: 0), scrollbarWidth: Self.scrollbar, maxHeight: 100_000)
+    )
+    let offsets: [Double] = [41.5, 83, 124.5, 166, 207.5, 249, 290.5, 332, 373.5]
+    for offset in offsets {
+      guard case .moved(let grown) = stitcher.add(Self.narrowFrame(at: offset)) else {
+        Issue.record("滚到 \(offset) 没对上")
+        return
+      }
+      #expect(grown > 0)
+    }
+    let span = Int(offsets.last!)
+    #expect(abs(stitcher.outputHeight - (span + Self.height)) <= 3)
+  }
+
+  /// 窄色块、两帧没有重叠时，签名兜底不能误接（维护者报告：大片共同白底把逐像素吻合率抬过九成）。
+  /// 直接测签名匹配这一层：`verify2D` 的九成判据就在这一层，专属它的回归不受旧管线接不接的影响。
+  /// 997.5 / 1009.5 / 2780.5 是原报告的最小复现
+  @Test(arguments: [764.5, 997.5, 1009.5, 1828.5, 2780.5])
+  func narrowSignatureRejectsDisjointFrames(offset: Double) throws {
+    let a = try #require(Self.sigFrame(at: 0))
+    let b = try #require(Self.sigFrame(at: offset))
+    let result = ScrollOverlap.matchDisplacement(
+      anchorPixels: a.pixels, currPixels: b.pixels, anchor: a.sigs, curr: b.sigs,
+      width: Self.width, compared: Self.width - Self.scrollbar, height: Self.height)
+    #expect(result == nil, "offset=\(offset), 误接成 dy=\(result?.dy ?? 0)")
+  }
+
+  /// 窄色块、一整段没有重叠的位移挨个扫一遍：签名兜底一帧都不能误接（丢失可以，误接会让长图出现重复内容）
+  @Test func narrowSignatureSweepRejectsDisjointFrames() throws {
+    let a = try #require(Self.sigFrame(at: 0))
+    var falseMatches: [(Double, Int)] = []
+    var offset = 220.5
+    while offset < 3600 {
+      let b = try #require(Self.sigFrame(at: offset))
+      if let result = ScrollOverlap.matchDisplacement(
+        anchorPixels: a.pixels, currPixels: b.pixels, anchor: a.sigs, curr: b.sigs,
+        width: Self.width, compared: Self.width - Self.scrollbar, height: Self.height)
+      {
+        falseMatches.append((offset, result.dy))
+      }
+      offset += 40
+    }
+    #expect(falseMatches.isEmpty, "误接：\(falseMatches)")
+  }
+
+  /// 造一帧签名匹配这一层能用的 Frame（窄色块版）
+  private static func sigFrame(at offset: Double) -> ScrollStitcher.Frame? {
+    ScrollStitcher.Frame(
+      narrowFrame(at: offset),
+      layout: ScrollStitcher.Layout(
+        width: width, height: height, compared: width - scrollbar,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!))
   }
 }
 
