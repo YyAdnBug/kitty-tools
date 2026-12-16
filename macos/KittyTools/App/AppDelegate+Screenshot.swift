@@ -75,7 +75,7 @@ extension AppDelegate {
     let translate = {
       [weak self] (image: CGImage, pixelsPerPoint: CGFloat) async -> ScreenshotOverlay.Outcome in
       guard let self else { return .init(message: String(localized: "翻译不可用")) }
-      return await self.overlayTranslate(image, pixelsPerPoint: pixelsPerPoint)
+      return await self.overlayTranslate(image, pixelsPerPoint: pixelsPerPoint, looksUp: true)
     }
     beginCapture(hidingPanels: hidingPanels) { [self] in
       let lastRegion = UserDefaults.standard.string(forKey: Prefs.screenshotLastRegion).map(

@@ -93,19 +93,25 @@ struct BrowsersTests {
     }
     let safari = try run([:], browser: "safari").after
     #expect(safari[Prefs.clipboardRetentionDays] as? Int == 30)
+    #expect(safari[Prefs.translateScreenshotOverlay] as? Bool == true)
     #expect(safari[Prefs.launcherBrowserBookmarks] as? String == "safari\nchrome")
     #expect(
       try run([:], browser: "arc").after[Prefs.launcherBrowserBookmarks] as? String
         == "chrome\narc")
     for browser in ["chrome", nil] {
       let after = try run([:], browser: browser).after
-      #expect(after.keys.sorted() == [Prefs.clipboardRetentionDays])
+      let seeded = [Prefs.clipboardRetentionDays, Prefs.translateScreenshotOverlay]
+      #expect(after.keys.sorted() == seeded.sorted())
     }
     // 存过的不换
     let chose = try run(
-      [Prefs.clipboardRetentionDays: 7, Prefs.launcherBrowserBookmarks: "brave"], browser: "safari"
+      [
+        Prefs.clipboardRetentionDays: 7, Prefs.launcherBrowserBookmarks: "brave",
+        Prefs.translateScreenshotOverlay: false,
+      ], browser: "safari"
     ).after
     #expect(chose[Prefs.clipboardRetentionDays] as? Int == 7)
+    #expect(chose[Prefs.translateScreenshotOverlay] as? Bool == false)
     #expect(chose[Prefs.launcherBrowserBookmarks] as? String == "brave")
     // 升级上来的、开过引导的：一个都不写，也不问默认浏览器
     for stored in [[Prefs.lastSeenVersion: "0.10.4"], [Prefs.onboardingScreen: 1]]

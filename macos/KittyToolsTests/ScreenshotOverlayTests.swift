@@ -726,6 +726,22 @@ struct ScreenshotOverlayTests {
     }
   }
 
+  /// 截图页里就地翻只认出一个词时改走浮窗（2026-12-16 拍板 1）：浮窗里查词关着时不改；句子照盖。
+  /// 只测不碰系统词典的几种（2–3 个词要查词典，单测不碰）
+  @Test func singleWordsGoToThePanel() async throws {
+    let name = "kitty-test-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    defaults.set(true, forKey: Prefs.translateSystemDictionary)
+    #expect(await AppDelegate.looksUp("serendipity", defaults: defaults))
+    #expect(await AppDelegate.looksUp("翻译", defaults: defaults))
+    let sentence = "Open the settings to choose a service."
+    #expect(!(await AppDelegate.looksUp(sentence, defaults: defaults)))
+    defaults.set(false, forKey: Prefs.translateSystemDictionary)
+    defaults.set(false, forKey: Prefs.translateWordMode)
+    #expect(!(await AppDelegate.looksUp("serendipity", defaults: defaults)))
+  }
+
   /// 截图盖回每段的方向（PR #69 拍板第 4 条）：目标自动时不是第一语言的段译成第一语言、第一语言的段留原文；
   /// 整张都是第一语言照旧译第二语言；纯符号不翻；浮窗里固定了目标的，已经是那种语言的段留原文
   @Test func overlayRequestsPickDirectionPerSegment() {

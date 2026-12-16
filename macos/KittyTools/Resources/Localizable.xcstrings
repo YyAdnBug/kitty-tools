@@ -9646,16 +9646,16 @@
     "search.screenshot.clotheslineDelay" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "晾衣绳,悬停,停留,延迟,等多久"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clothesline,Hover,Rest,Delay,Wait"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "晾衣绳,悬停,停留,延迟,等多久"
           }
         }
       }
@@ -9663,16 +9663,16 @@
     "search.screenshot.clotheslineReveal" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "晾衣绳,菜单栏,悬停,触发范围,误触,热区,正中,快捷键"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clothesline,Menu bar,Hover,Trigger area,Accidental,Hot zone,Middle,Shortcut"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "晾衣绳,菜单栏,悬停,触发范围,误触,热区,正中,快捷键"
           }
         }
       }
@@ -10003,16 +10003,16 @@
     "search.screenshot.picksText" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "识字,选字,图上选字,提取文字,挑着拷,拷贝部分文字,OCR,识别文字,实况文本"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Capture Text,Select Text,Select Text in Image,Extract Text,Copy Part,OCR,Recognize Text,Live Text"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "识字,选字,图上选字,提取文字,挑着拷,拷贝部分文字,OCR,识别文字,实况文本"
           }
         }
       }
@@ -19090,46 +19090,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delete “%@”?"
-          }
-        }
-      }
-    },
-    "删除所选的一条" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete Selected"
-          }
-        }
-      }
-    },
-    "删除所选的提醒" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete Selected Reminder"
-          }
-        }
-      }
-    },
-    "删除所选的服务" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete Selected Service"
-          }
-        }
-      }
-    },
-    "删除所选的状态" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete Selected Status"
           }
         }
       }
@@ -56653,12 +56613,12 @@
         }
       }
     },
-    "还没有：点下面的「+」加一个名字" : {
+    "还没有：点右上角的「+」加一个名字" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "None yet. Click “+” below to add a name"
+            "value" : "None yet. Click “+” at the top right to add a name"
           }
         }
       }
