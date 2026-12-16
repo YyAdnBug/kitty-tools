@@ -20,6 +20,7 @@ extension SelectionView {
     var parts = [String(localized: "选区 \(sizeText(selection)) 像素")]
     if adjusts, isAdjusting {
       if let tool { parts.append(String(localized: "当前工具：\(tool.title)")) }
+      if pickingText { parts.append(String(localized: "正在选字")) }
       if let ratio = session.lockedRatio {
         parts.append(String(localized: "比例 \(RegionSelector.ratioTitle(ratio))"))
       }

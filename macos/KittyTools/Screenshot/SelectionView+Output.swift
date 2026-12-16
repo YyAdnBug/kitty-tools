@@ -5,15 +5,19 @@ import AppKit
 extension SelectionView {
   // MARK: 输出
 
-  func output(_ action: RegionSelector.Action) {
-    // 开着「把译文盖回截图上」（设置 › 翻译，有 translateHandler）时留在截图页里翻：选区上扫光、翻完把译文贴回选区，
-    // 不像其它出图键那样收起遮罩；关着时照旧交出去、走翻译浮窗
+  /// picking：识字是不是按设置走（在图上选字）；false 是认不出可选的字之后退回识字并拷贝
+  func output(_ action: RegionSelector.Action, picking: Bool = true) {
+    // 截图翻译选了「盖回原图」（设置 › 翻译，或翻译旁的 ▾；点的这一刻才看，有 translateHandler）时留在截图页里翻：
+    // 选区上扫光、翻完把译文贴回选区，不像其它出图键那样收起遮罩；「在浮窗里看」时照旧交出去、走翻译浮窗
     // 一键打码还在识字：等它落下再出图，不然号码跟着图出去了
     if redacting {
       NSSound.beep()
       return flashHint([String(localized: "正在打码，稍等再出图")])
     }
-    if case .translate = action, translateHandler != nil { return translateInPlace() }
+    // 在图上选字（SelectionView+PickText）：识字是进出选字；选字时拷贝（⌘C、↩、✓）拷的是字
+    if case .recognize = action, picking, picksText { return togglePickingText() }
+    if case .copy = action, pickingText { return copyPickedText() }
+    if case .translate = action, translatesInPlace { return translateInPlace() }
     endEditing()
     guard let selection, let window else { return }
     let pixels = RegionSelector.pixelRect(
@@ -63,8 +67,14 @@ extension SelectionView {
 
   /// 就地翻译（工具栏「翻译」）：不收起遮罩——选区上扫光，翻完把译文图贴回冻结帧的选区位置，
   /// 已经画的标注留着（它们一直浮在图上面），人还留在截图页，可以接着标注 / 复制 / 保存
+  /// 工具栏「翻译」就地翻：截图翻译选的是「盖回原图」，且这次框选能就地翻
+  var translatesInPlace: Bool {
+    translateHandler != nil && styleDefaults.bool(forKey: Prefs.translateScreenshotOverlay)
+  }
+
   func translateInPlace() {
     guard !translating, let handler = translateHandler, let selection else { return }
+    stopPickingText()  // 图要换成译文：选字层对不上了
     endEditing()
     // 同一个选区再翻：从没贴过译文的那张原图截、贴回那张上（不然识字读的是盖了译文的图，等于把译文再翻一遍）。
     // 选区一变 untranslated 就清掉了，有它时它的选区就是这一个
@@ -333,6 +343,7 @@ extension SelectionView {
 
   /// 会话切成录屏之后：收起 HUD 菜单、输入框和工具，工具栏、样式托盘换成录制条（从选区那条边长出来），顶部提示换成录屏的
   private func becomeRecorder() {
+    stopPickingText()
     hudMenu?.dismiss()
     closeTranslationCard()
     endEditing()

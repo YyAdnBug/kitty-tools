@@ -54,7 +54,7 @@ extension SelectionView {
     let pressedBend = bendPressed
     bendPressed = nil
     if let armed, event.clickCount == 2, event.timestamp - armed.time < NSEvent.doubleClickInterval,
-      isAdjusting, tool == nil, selection?.contains(point) == true
+      isAdjusting, tool == nil, !pickingText, selection?.contains(point) == true
     {
       return confirm()
     }
@@ -96,6 +96,12 @@ extension SelectionView {
     if isOverBars(point) { return }
     // 在输入文字时点了输入框外面：先把文字收下，这一下不做别的
     if editor != nil { return endEditing() }
+    // 在图上选字（SelectionView+PickText）：⌃ 点同右键；选区里（字上的归选字层）只清选中的字；选区外先退出选字、这一下照常
+    if pickingText {
+      if event.modifierFlags.contains(.control) { return rightMouseDown(with: event) }
+      if pressInsidePickedText(point) { return }
+      stopPickingText()
+    }
     if isAdjusting, let selection {
       // 双击箭头 / 直线的弯曲手柄：拉直（记一步撤销，本来就直的不记）。第一下也得按在它上面（见 bendPressed）
       let grip = annotationHandle(at: point)
@@ -422,6 +428,10 @@ extension SelectionView {
   }
 
   override func rightMouseDown(with event: NSEvent) {
+    // 在图上选字时选区里的右键：选字的 HUD 菜单（拷贝 / 全选 / 退出选字），不回到待选
+    if pickingText, let selection, selection.contains(point(event)) {
+      return showTextMenu(at: point(event))
+    }
     // 截图、录屏：有选区时（不管在哪块屏）右键回到待选、重新框，没有才取消；截图翻译 / 识字直接取消
     guard adjusts, selection != nil || session.hasSelection(besides: self) else {
       return session.finish(nil)
@@ -455,6 +465,7 @@ extension SelectionView {
       return NSCursor.openHand.set()
     }
     if isOverControls(point) { return NSCursor.arrow.set() }
+    if pickingText { return pickTextCursor(at: point).set() }
     if pickingColor { return NSCursor.crosshair.set() }
     if let editor {  // 输入框里是文字光标；外面点一下只是收下文字
       return (editor.field.frame.contains(point) ? NSCursor.iBeam : NSCursor.arrow).set()

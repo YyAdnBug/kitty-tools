@@ -572,6 +572,13 @@ extension AppDelegate {
       symbol: isCode ? "qrcode" : nil)
   }
 
+  /// 截图框选里「在图上选字」拷走的字（SelectionView+PickText）：本 App 生成的新文字，写剪贴板并记进历史（mac-native §5），
+  /// 岛上说一声（同识字并拷贝）
+  func copyPickedText(_ text: String) {
+    Paster.write(string: text, record: true)
+    island.show("已复制", detail: "\(Island.excerpt(text))")
+  }
+
   /// 访达右键「翻译图中文字」（2026-12-09「访达右键下一版」E1）：同钉图上的「翻译」（translateInPanel）——认出图里的字、
   /// 原文记进剪贴板历史，在翻译浮窗里出译文。扩展只在选中一张图时出这一项；工具栏按钮在 iCloud 里看不到选中了几张，交过来
   /// 几张也只翻第一张（FinderLink）。还没从 iCloud 下载的不读（一读就整个下载，同拷贝图中文字）

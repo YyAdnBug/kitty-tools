@@ -53,6 +53,8 @@ enum RegionSelector {
     /// 录屏：只带选区（点，AppKit 全局坐标，同 scroll）；整屏 = 那块屏的 frame。barCorner：拖过的录制条的右下角
     /// （全局坐标），录制 HUD 接在那里；没拖过 nil
     case record(CGRect, barCorner: CGPoint? = nil)
+    /// 在图上选字拷走的字（SelectionView+PickText）和选区（点，AppKit 全局坐标：记成上次区域，同识字并拷贝）
+    case text(String, frame: CGRect)
   }
 
   /// 截图翻译 / 识字：在冻结帧上框选，松手返回裁好的图和选区（截图翻译的浮窗「盖回原图」要钉回原处）；取消返回 nil。
@@ -379,8 +381,8 @@ final class SelectionSession {
   /// 截图里按 R / 点「录屏」那一刻问现在能不能录屏（AppDelegate 给：正在录音、已经在录屏、正在装更新时返回岛的两段）：
   /// 不能就停在截图里提示，不切（C9-a，不等框完按 ● 才拒、丢掉选区）
   var recordingBlocker: () -> (title: String, detail: String)? = { nil }
-  /// 工具栏「翻译」的就地翻译（AppDelegate 给）：给选区的图，交回覆盖了译文的图；失败时带一句原因。
-  /// nil = 没有翻译能力，点翻译时退回原来的「收起遮罩、翻完再开编辑窗」
+  /// 工具栏「翻译」的就地翻译（AppDelegate 给，截图框选总给）：给选区的图，交回覆盖了译文的图；失败时带一句原因。
+  /// 用不用看点的那一刻的设置（SelectionView.translatesInPlace）；nil = 没有翻译能力，点翻译时退回「收起遮罩、走翻译浮窗」
   var translate: ((CGImage, CGFloat) async -> ScreenshotOverlay.Outcome)?
   /// 框完松手、单击选中就直接翻（⌥S：截图翻译 = 截图 + 自动点「翻译」）
   var autoTranslates = false
@@ -537,7 +539,10 @@ final class SelectionSession {
     guard let continuation else { return }
     self.continuation = nil
     // 会话收了：还在跑的翻译停掉，剩下的段不该继续往服务发请求（Esc 那条由 cancelTranslation 自己再兜一次）
-    for view in views { view.cancelTranslation() }
+    for view in views {
+      view.cancelTranslation()
+      view.stopPickingText()
+    }
     let closing = overlays
     overlays = []
     views = []

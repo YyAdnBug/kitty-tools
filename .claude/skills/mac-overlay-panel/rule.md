@@ -176,6 +176,18 @@ M1 起的实测结论。代码：`Shell/OverlayPanel.swift`、`HotKeyCenter.swif
   选中的字的拷贝 / 翻译 / 搜索走 `PinBoard.textOutput`（AppDelegate 接：Paster + 岛、`coordinator.translate` + 翻译浮窗、
   `WebSearch.primary` 开网页；单测接住，不碰真剪贴板），查询是钉图自己 `showDefinition(for:at:)`（挂在右键按下的地方，位置放在那一项的 `representedObject` 里；只给一行、40 个字以内，`PinBoard.looksUp`）；搜索跟着启动器的功能开关；
   翻译、查询的菜单标题带选中的字的开头（`PinView.excerpt`，12 个字），和翻译整张图那项分得开。Esc 有选区先 `resetSelection()`。
+- **截图框选里的在图上选字**（2026-12-16，设置 › 截图「识字」两项的选单、工具栏识字旁的 ▾，`Prefs.screenshotPicksText` 默认「拷贝全部文字」；
+  PLAN §10「截图里的图上选字和翻译方式」）：`Screenshot/SelectionView+PickText.swift`，写法照钉图选字。识字（O、识字钮）选了在图上选字时进 / 出选字：
+  认的是 `output` 出图时那一张（叠上标注、打过码），`LiveText.analysis` 认、认的时候选区扫光（同就地翻译的 `translatingPulse`），认出字才挂
+  `ImageAnalysisOverlayView`（frame = `pixelAligned(selection)`，插在 `annotationCanvas` 上面、`Canvas` 下面，`selectableItemsHighlighted` 把字标出来）；
+  **认不出字、出错时退回识字并拷贝**（`output(.recognize, picking: false)`：有码拷码、实况文本服务坏了时 Vision 再认，同拷贝图中文字）。
+  选字时：选区、标注不动（手柄藏起，方向键、⌘ + 方向键、⌫、Tab、⌘D 吞掉；选区里空白处的按下只清选中的字，`pressInsidePickedText`），
+  ⌘C / ↩ / ✓ / 拷贝键拷选中的（没选就全部）交回 `Outcome.text`（AppDelegate `copyPickedText`：`Paster.write(string:record: true)` + 岛），⌘A 全选，
+  Esc 先清选中的字、再退出选字；**动选区、选工具、标注变了（撤销 / 打码）、就地翻译、切录屏、回到待选、会话收了都退出**（`stopPickingText`，
+  各在 `selection` / `tool` / `annotations` 的 didSet、`translateInPlace`、`becomeRecorder`、`reset`、`SelectionSession.finish` 里）。
+  **系统那份右键菜单开在遮罩下面看不见**：`SelectionView.hitTest` 把落在选字层上的右键、⌃ 点归遮罩（只拦 `super.hitTest` 命中选字层的，压在
+  选区上的工具栏照旧收右键），换成 HUD 菜单；代理的 `updatedMenuFor` 交空菜单兜底。光标遮罩自己设（字上 I 形、别处箭头，`pickTextCursor`）。
+  `ImageAnalyzer.isSupported` 每问一次都跨进程问一遍系统服务，一律用缓存的 `LiveText.isSupported`。长图标注、⌥O 不跟这个设置（照旧拷全部）。
 - **钉图的触控板捏合**（2026-12-12，用户报捏合时好时坏、鼠标滚轮一直好使；三个探针实测：**Kitty 不在前台时系统只把捏合手势发给前台 App**——钉图当不当 key、全局监听带不带辅助功能授权都收不到；滚轮照常送到指针下面的窗口。0.11.0 先后试过去掉 100% 卡位、停上去临时当 key，都不够）：指针停在钉图上时订一份 `Shell/Touchpad` 的触点（`Screenshot/PinPinch.swift`，同启动台的捏合；离开、关掉就退订），自己认两指张合（`PinPinchRecognizer`：正好两根手指、间距比落指时变了 4% 以上且变化不小于两指中点挪的距离——同启动台捏合的开始条件，两指一起滑不算），按间距的比例缩放、锚点是指针（连续缩放从上一步没取整的帧接着算，`PinView.zoomFrame`：窗口的帧只落在整点上、原点往下取整，一帧一小步地从落下的帧算会慢慢往左下漂，2026-12-12 用户报过）；框架线程上只在 Mutex 里攒倍数，攒着时只投一次回主线程。Kitty 在前台、`magnify(with:)` 收得到时听系统的：记下那一刻，0.3 s 内触点认出来的扔掉，不缩两次。系统照样把这一下发给前台 App（指针不在它的窗口上，一般不理）。没有触控板（私有框架、设备不在）时只剩滚轮、⌘+ / ⌘-、圆钮。**单测和探针别在同步的主线程测试里等它**：投回来的是主线程上的任务，同步地转 run loop 时轮不到（2026-12-12 探针踩过）。
 - 按键（钉图是 key 时，和截图出图同义，体检 C9 D17）：⌘C 拷贝、O 识字并拷贝（不重复）、⌘S 快速保存（岛「已保存到「桌面」」+ 文件名 + 缩略图，失败改放剪贴板）、⇧⌘S 另存为…、⌘+ / ⌘- 放大 / 缩小、⌘0 原始大小、⌘W / Esc 关闭；修饰键只比 ⌘⌃⌥⇧。右键菜单「拷贝 / 识字并拷贝 / 翻译 / 存储到「桌面」/ 另存为… ｜ 透明度 ▸ / 放大 / 缩小 / 原始大小 ｜ 关闭」，和 VoiceOver 自定义动作、按键（`keyDown` / `performKeyEquivalent` 都经 `perform(_:)` 按 keyCode + 修饰键查表，按住不放不反复执行）同一份 `PinView.commands`，不另写 switch；输出全走 `PinBoard.output(动作, 图, 像素 / 点)`（`RegionSelector.Action`），AppDelegate 接到 `copyImage` / `saveImage` / `copyRecognizedText(in:)` / `translateImage(_:)`。
 - 无障碍（体检 B45）：`PinView` 是一个图像元素（名字「钉图」、值「宽 × 高 点，透明度 N%」）；钉上时播报「已钉到屏幕」（钉图不抢键盘，VoiceOver 焦点不在它上面）。用户选的透明度记在 `PinPanel.opacity`（长截图让开时窗口临时 0.3，`resume` 回到它）。透明度滑块（`OpacitySlider`，10–100%，2026-10-03）是一个 `NSMenuItem.view`：悬停圆钮 `popUp(positioning:at:in:)` 弹出、右键「透明度 ▸」的子菜单，同一个 `opacityMenu()`；放进菜单是因为菜单是自己的窗口——钉图按窗口 `alphaValue` 变淡，放在钉图里的控件会跟着淡。单测 `ScreenshotBatch7Tests.pinOpacitySlider` 经右键菜单拿到滑块、发 action 验透明度和旁白（`popUp` 会卡住测试，不点圆钮）。

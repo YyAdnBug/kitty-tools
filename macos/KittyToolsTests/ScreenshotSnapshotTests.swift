@@ -2,6 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 import Testing
+import VisionKit
 
 @testable import KittyTools
 
@@ -1381,6 +1382,52 @@ struct ScreenshotSnapshotTests {
       height: crop.height * scale
     ).integral
     try write(try #require(image.cropping(to: pixels)), to: "\(stem)-crop.png")
+  }
+
+  /// 识字 / 翻译旁的 ▾ 和在图上选字（2026-12-16）：两颗 ▾ 的工具栏、两个两项的菜单、选「在图上选字」后识字钮换图标，
+  /// 按 O 认出字后字标出来（系统的选字层画的）、⌘A 全选、右键的 HUD 菜单。只出 shot-pick- 开头的几张：
+  ///   -only-testing:'KittyToolsTests/ScreenshotSnapshotTests/renderPickText()'
+  @Test(.enabled(if: directory != nil)) func renderPickText() async throws {
+    let make = { (picks: Bool) -> Harness in
+      let h = Harness(image: ShotPickTextTests.textDesktop)
+      h.styles.set(picks, forKey: Prefs.screenshotPicksText)
+      h.styles.set(false, forKey: Prefs.translateScreenshotOverlay)
+      h.view.translateHandler = { _, _ in .init(message: "") }  // 截图框选总给（AppDelegate）：▾ 里两项都在
+      h.makeSelection()
+      h.view.refreshModes()
+      h.move(CGPoint(x: 1150, y: 760))
+      return h
+    }
+    var h = make(false)
+    try shoot(h.window, "pick-toolbar", crop: barsFrame(h))
+    for (item, name) in [
+      (EditorToolbar.Item.recognizeMenu, "pick-recognize-menu"),
+      (.translateMenu, "pick-translate-menu"),
+    ] {
+      h = make(false)
+      guard let caret = h.toolbar?.button(for: item) else { continue }
+      caret.sendAction(caret.action, to: caret.target)
+      try shoot(h.window, name, crop: barsFrame(h))
+      try shootContent(try #require(h.menu), name)  // 菜单的材质在屏外画成白的：字单独出一张
+    }
+    h = make(true)
+    try shoot(h.window, "pick-toolbar-select", crop: barsFrame(h))
+    guard ImageAnalyzer.isSupported else { return }
+    h.key(kVK_ANSI_O, "o")
+    try shoot(h.window, "pick-reading", crop: barsFrame(h).union(h.view.selection ?? .zero))
+    let start = ContinuousClock.now
+    while h.view.textLayer == nil, h.view.pickingText, ContinuousClock.now - start < .seconds(10) {
+      try await Task.sleep(for: .milliseconds(50))
+    }
+    guard h.view.textLayer != nil else { return }
+    let area = barsFrame(h).union(h.view.selection ?? .zero).insetBy(dx: -10, dy: -10)
+    try shoot(h.window, "pick-text", crop: area)
+    h.keyEquivalent(kVK_ANSI_A, "a", flags: .command)
+    try await Task.sleep(for: .milliseconds(300))  // 选区高亮画上
+    try shoot(h.window, "pick-text-all", crop: area)
+    h.rightClick(CGPoint(x: 480, y: 420))
+    try shoot(h.window, "pick-text-menu", crop: area.union(h.menu?.frame ?? .zero))
+    try shootContent(try #require(h.menu), "pick-text-menu")
   }
 
   /// 钉图上选字（2026-11-17）：认出字、⌘A 全选之后的样子（选区高亮是系统的选字层画的）

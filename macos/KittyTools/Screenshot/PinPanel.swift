@@ -1061,7 +1061,7 @@ private final class PinView: NSView {
 extension PinView: ImageAnalysisOverlayViewDelegate {
   /// 设置 › 截图「钉图上的字可以直接选」开着、这台 Mac 支持实况文本
   private static var selectsText: Bool {
-    UserDefaults.standard.bool(forKey: Prefs.pinSelectsText) && ImageAnalyzer.isSupported
+    UserDefaults.standard.bool(forKey: Prefs.pinSelectsText) && LiveText.isSupported
   }
 
   /// 选中的字（没选中是 nil）

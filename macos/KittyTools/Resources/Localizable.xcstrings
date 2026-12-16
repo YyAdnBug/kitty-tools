@@ -3271,6 +3271,16 @@
         }
       }
     },
+    "Esc 退出选字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esc to stop selecting"
+          }
+        }
+      }
+    },
     "Excel 表格" : {
       "localizations" : {
         "en" : {
@@ -9990,6 +10000,23 @@
         }
       }
     },
+    "search.screenshot.picksText" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "识字,选字,图上选字,提取文字,挑着拷,拷贝部分文字,OCR,识别文字,实况文本"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capture Text,Select Text,Select Text in Image,Extract Text,Copy Part,OCR,Recognize Text,Live Text"
+          }
+        }
+      }
+    },
     "search.screenshot.pinText" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -10659,13 +10686,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Translate Screenshot,On the Image,Original Image,Overlay,In Place,Cover,Panel,In the Panel"
+            "value" : "Translate Screenshot,On the Image,Original Image,Overlay,In Place,Cover,Panel,In the Panel,Screenshot Toolbar,Translate Button"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "截图翻译,盖回,盖回原图,原图,原图翻译,覆盖,原位,原处,贴回,就地,浮窗,在浮窗里看"
+            "value" : "截图翻译,盖回,盖回原图,原图,原图翻译,覆盖,原位,原处,贴回,就地,浮窗,在浮窗里看,截图工具栏,翻译按钮"
           }
         }
       }
@@ -11984,6 +12011,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "⇧Click"
+          }
+        }
+      }
+    },
+    "⌘C 拷贝" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘C to copy"
           }
         }
       }
@@ -24499,6 +24536,16 @@
         }
       }
     },
+    "在图上选字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select Text in Image"
+          }
+        }
+      }
+    },
     "在图标之间挪选中（鼠标指着不高亮），到页边接着翻页" : {
       "localizations" : {
         "en" : {
@@ -30332,6 +30379,16 @@
         }
       }
     },
+    "已退出选字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopped selecting text"
+          }
+        }
+      }
+    },
     "已选 %lld 个" : {
       "localizations" : {
         "en" : {
@@ -33033,6 +33090,16 @@
         }
       }
     },
+    "截图工具栏上的「识字」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Capture Text” on the screenshot toolbar"
+          }
+        }
+      }
+    },
     "截图带上鼠标指针" : {
       "localizations" : {
         "en" : {
@@ -34905,6 +34972,16 @@
         }
       }
     },
+    "拖动选字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag to select text"
+          }
+        }
+      }
+    },
     "拖回竖线右边就一直显示" : {
       "localizations" : {
         "en" : {
@@ -35087,6 +35164,26 @@
         }
       }
     },
+    "拷贝全部文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy All Text"
+          }
+        }
+      }
+    },
+    "拷贝全部文字：认出来就整段拷走，有二维码时拷它的内容。在图上选字：把认出的字标在截图上，拖动挑要的几句，⌘C 或 ↩ 拷贝；没选就拷全部。识字按钮右边的 ▾ 里也能切换。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy All Text copies all recognized text at once, or a QR code’s contents if there is one. Select Text in Image marks the recognized text on the screenshot so you can drag to select the lines you want, then press ⌘C or ↩ to copy; if nothing is selected, all text is copied. You can also switch with the ▾ next to the Capture Text button."
+          }
+        }
+      }
+    },
     "拷贝名称" : {
       "localizations" : {
         "en" : {
@@ -35183,6 +35280,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy Path"
+          }
+        }
+      }
+    },
+    "拷贝选中的文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Selected Text"
           }
         }
       }
@@ -43375,6 +43482,26 @@
         }
       }
     },
+    "正在认字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognizing text"
+          }
+        }
+      }
+    },
+    "正在认字，稍等" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognizing text. Wait a moment."
+          }
+        }
+      }
+    },
     "正在记录" : {
       "localizations" : {
         "en" : {
@@ -43553,6 +43680,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "正在选字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecting text"
           }
         }
       }
@@ -46230,6 +46367,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No days selected"
+          }
+        }
+      }
+    },
+    "没选就拷全部" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copies all if nothing is selected"
           }
         }
       }
@@ -52103,6 +52250,16 @@
         }
       }
     },
+    "翻译的方式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translate Options"
+          }
+        }
+      }
+    },
     "翻译语言" : {
       "localizations" : {
         "en" : {
@@ -52149,6 +52306,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Translate (text, or an image with recognized text)"
+          }
+        }
+      }
+    },
+    "翻译：在浮窗里看" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translate: In the Panel"
+          }
+        }
+      }
+    },
+    "翻译：盖回原图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translate: On the Image"
           }
         }
       }
@@ -54505,6 +54682,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Capture text and copy (translation is in the right-click menu)"
+          }
+        }
+      }
+    },
+    "识字的方式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capture Text Options"
           }
         }
       }
@@ -58066,6 +58253,16 @@
         }
       }
     },
+    "退出选字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Selecting Text"
+          }
+        }
+      }
+    },
     "送到下面的常用文件夹、插着的 U 盘和外接盘，或者另选一个。不会覆盖：重名的自动加「 2」；搬得久时刘海岛显示进度、能停下，做完能撤销。" : {
       "localizations" : {
         "en" : {
@@ -58472,6 +58669,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose"
+          }
+        }
+      }
+    },
+    "选字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select Text"
           }
         }
       }
