@@ -6480,6 +6480,17 @@ struct SnapshotProbeTests {
     {
       .init(id: "\(bundle)#\(index)", bundleID: bundle, index: index, name: name, hint: hint)
     }
+    // 同一个控制中心进程的四格，紧凑横条也要能分清。
+    let extras = ["battery", "wifi", "volume", "display"].enumerated().compactMap {
+      index, key -> MenuBarPanelModel.Item? in
+      guard
+        let extra = MenuBarItems.Extra.resolve(identifier: "com.apple.menuextra." + key, label: nil)
+      else { return nil }
+      var tile = item(
+        "com.apple.controlcenter", extra.name, ["D", "I", "Y", "E"][index], index: index)
+      tile.extra = extra
+      return tile
+    }
     model.groups = [
       .init(
         id: "dev", title: "开发",
@@ -6493,7 +6504,7 @@ struct SnapshotProbeTests {
           item("com.apple.Safari", "Safari 2", "T", index: 1),
           item("com.apple.Safari", "Safari 3", "A", index: 2),
           item("com.apple.AppStore", "App Store", "P"),
-        ]),
+        ] + extras),
     ]
     model.canSwitch = true
     for dark in [false, true] {
@@ -6530,6 +6541,15 @@ struct SnapshotProbeTests {
       size: NSSize(
         width: MenuBarPanelLayout.width, height: MenuBarPanelLayout.height(itemsPerGroup: [])),
       dark: false, to: "\(out)/menubar-tidy-panel-empty.png")
+    let empty = MenuBarPanelModel()
+    empty.emptyState = .needsAccess
+    try snapshot(
+      MenuBarPanelView(model: empty), size: empty.size, dark: false,
+      to: "\(out)/menubar-tidy-panel-access.png")
+    empty.emptyState = .loading
+    try snapshot(
+      MenuBarPanelView(model: empty), size: empty.size, dark: true,
+      to: "\(out)/menubar-tidy-panel-loading.png")
     // 面板里的搜索（第 4 批）：一个图标、两项记下来的菜单项，选中第一行
     let searching = MenuBarPanelModel()
     searching.query = "qj"
@@ -6559,6 +6579,19 @@ struct SnapshotProbeTests {
       size: NSSize(
         width: MenuBarPanelLayout.width, height: MenuBarPanelLayout.searchHeight(rows: 0)),
       dark: false, to: "\(out)/menubar-tidy-search-empty.png")
+    blank.remembersMenus = false
+    try snapshot(
+      MenuBarPanelView(model: blank), size: blank.size, dark: true,
+      to: "\(out)/menubar-tidy-search-icons.png")
+    blank.query = "wifi"
+    blank.groups = [.init(id: "hidden", title: "", items: extras)]
+    blank.results = extras.filter { $0.extra?.symbol == "wifi" }.map {
+      LauncherItem(
+        kind: .menuBarItem, target: $0.id, title: $0.name, subtitle: String(localized: "菜单栏图标"))
+    }
+    try snapshot(
+      MenuBarPanelView(model: blank), size: blank.size, dark: false,
+      to: "\(out)/menubar-tidy-search-wifi.png")
     // 「高级…」（第 6 批）：图标间距、名单跟着同步
     for dark in [false, true] {
       try snapshot(

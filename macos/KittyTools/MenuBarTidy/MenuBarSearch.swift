@@ -19,11 +19,13 @@ enum MenuBarSearch {
 
   /// 图标一个一行；names：bundle id#第几个 → 显示的名字（同面板），paths：App 的路径（画图标）
   static func iconRows(
-    _ icons: [(key: String, name: String)], paths: [String: String]
+    _ icons: [(key: String, name: String)], paths: [String: String],
+    resources: [String: LocalizedStringResource] = [:]
   ) -> [Row] {
     icons.compactMap { key, name in
       guard let (bundle, _) = MenuBarSections.iconKey(key) else { return nil }
-      let terms = LauncherItem.searchTerms(name, chinese: nil, english: nil)
+      let aliases = name == "Wi-Fi" ? ["wifi", "Wi‑Fi"] : []
+      let terms = LauncherItem.searchTerms(name, resources[key], aliases: aliases)
       var item = LauncherItem(
         kind: .menuBarItem, target: key, title: name, subtitle: String(localized: "菜单栏图标"),
         names: terms.names, initials: terms.initials)

@@ -23,6 +23,11 @@ import AppKit
         as? [[String: Any]]
     else { return [] }
     let level = Int(CGWindowLevelForKey(.statusWindow))
+    let top = NSScreen.screens.first?.frame.maxY ?? 0
+    let displays = NSScreen.screens.map {
+      CGRect(
+        x: $0.frame.minX, y: top - $0.frame.maxY, width: $0.frame.width, height: $0.frame.height)
+    }
     return list.compactMap { info -> MenuBarSections.StatusWindow? in
       guard (info[kCGWindowLayer as String] as? Int) == level,
         let number = info[kCGWindowNumber as String] as? Int, number > 0,
@@ -31,22 +36,16 @@ import AppKit
         let bounds = info[kCGWindowBounds as String] as? [String: CGFloat],
         let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary), frame.width > 0
       else { return nil }
-      let visible = !includingOffscreen || (info[kCGWindowIsOnscreen as String] as? Bool == true)
-      let window = MenuBarSections.StatusWindow(id: id, pid: pid, frame: frame, onScreen: visible)
-      guard window.belongs(to: strip, divider: dividers.contains(id)) else { return nil }
-      if !visible {
-        // 另一桌面上的旧窗口、别的显示器上的负坐标窗口不作邻居。
-        guard WindowServer.place(of: id) == .current,
-          dividers.contains(id)
-            || !NSScreen.screens.contains(where: {
-              let top = NSScreen.screens.first?.frame.maxY ?? 0
-              return CGRect(
-                x: $0.frame.minX, y: top - $0.frame.maxY,
-                width: $0.frame.width, height: $0.frame.height
-              ).contains(CGPoint(x: frame.midX, y: frame.midY))
-            })
-        else { return nil }
-      }
+      // 系统会把完全推出屏幕的窗口也标成在屏上（屏外 NSPanel 实测）。按实际坐标分开借位源和点击目标。
+      let window = MenuBarSections.StatusWindow(
+        id: id, pid: pid, frame: frame,
+        onScreen: info[kCGWindowIsOnscreen as String] as? Bool == true)
+      guard
+        let window = window.inMenuBar(
+          strip, displays: displays, divider: dividers.contains(id),
+          includingOffscreen: includingOffscreen)
+      else { return nil }
+      if !window.onScreen && WindowServer.place(of: id) != .current { return nil }
       return window
     }
     .sorted { $0.frame.minX < $1.frame.minX }
@@ -202,6 +201,7 @@ import AppKit
         mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .left),
       let windowField = CGEventField(rawValue: 0x33)
     else { return nil }
+    source.userData = MenuBarItems.eventMark
     event.flags = command ? .maskCommand : []
     event.setIntegerValueField(.eventTargetUnixProcessID, value: Int64(pid))
     event.setIntegerValueField(.eventSourceUserData, value: MenuBarItems.eventMark)

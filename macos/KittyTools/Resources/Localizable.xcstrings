@@ -1568,6 +1568,16 @@
         }
       }
     },
+    "%lld 个图标，可分别移动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld icons, move individually"
+          }
+        }
+      }
+    },
     "%lld 个快捷键" : {
       "localizations" : {
         "en" : {
@@ -15230,12 +15240,12 @@
         }
       }
     },
-    "从面板、启动器打开过的菜单，里面的项以后直接搜得到" : {
+    "从面板或启动器打开同一菜单两次，就能搜索其中不变的选项" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Items in menus opened from the panel or Launcher become searchable"
+            "value" : "Open the same menu twice from the panel or Launcher to search for recurring items."
           }
         }
       }
@@ -27587,6 +27597,16 @@
         }
       }
     },
+    "屏幕镜像" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen Mirroring"
+          }
+        }
+      }
+    },
     "展开" : {
       "localizations" : {
         "en" : {
@@ -36994,6 +37014,16 @@
         }
       }
     },
+    "控制中心" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control Center"
+          }
+        }
+      }
+    },
     "控制条开着、还没开始时开始录音（点控制条的 ● 同样）" : {
       "localizations" : {
         "en" : {
@@ -37650,6 +37680,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Search Results"
+          }
+        }
+      }
+    },
+    "搜索菜单栏图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search menu bar icons"
           }
         }
       }
@@ -40214,6 +40254,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Schedule ended; Keep Awake is off"
+          }
+        }
+      }
+    },
+    "时钟" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clock"
           }
         }
       }
@@ -45329,16 +45379,6 @@
         }
       }
     },
-    "没有对上的；菜单里的项要先从这里打开过一次" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No matches. Menu items show up after you open that menu from here once"
-          }
-        }
-      }
-    },
     "没有导入" : {
       "localizations" : {
         "en" : {
@@ -48944,6 +48984,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Written by “%@”; it may contain mistakes"
+          }
+        }
+      }
+    },
+    "电池" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Battery"
           }
         }
       }
@@ -52733,6 +52783,16 @@
       }
     },
     "聚光灯" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spotlight"
+          }
+        }
+      }
+    },
+    "聚焦" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -60504,6 +60564,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hidden Apps"
+          }
+        }
+      }
+    },
+    "隔空投送" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirDrop"
           }
         }
       }

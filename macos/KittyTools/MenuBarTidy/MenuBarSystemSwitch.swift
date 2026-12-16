@@ -128,22 +128,14 @@ nonisolated enum MenuBarSystemSwitch {
 
   // MARK: - 纯函数（单测锁住）
 
-  /// 每个记着的 App 的开关：bundle id → isAllowed（数组解不出来 nil）
+  /// 每个记着的 App 的开关。键值损坏或重复时不能拿一份残缺的名单去清恢复账。
   static func allowed(in data: Data) -> [String: Bool]? {
-    guard let items = decode(data) else { return nil }
-    var map: [String: Bool] = [:]
-    for index in stride(from: 0, to: items.count - 1, by: 2) {
-      guard let bundle = bundle(of: items[index]),
-        let allowed = (items[index + 1] as? [String: Any])?["isAllowed"] as? Bool
-      else { continue }
-      map[bundle] = allowed
-    }
-    return map
+    decode(data)?.allowed
   }
 
   /// 把这几个 App 的开关拨成给的样子，别的原样；有一个都没变 / 解不出来 nil
   static func setting(_ changes: [String: Bool], in data: Data) -> Data? {
-    guard var items = decode(data) else { return nil }
+    guard var items = decode(data)?.items else { return nil }
     var changed = false
     for index in stride(from: 0, to: items.count - 1, by: 2) {
       guard let bundle = bundle(of: items[index]), let want = changes[bundle],
@@ -175,12 +167,24 @@ nonisolated enum MenuBarSystemSwitch {
     return (changes, ledger)
   }
 
-  private static func decode(_ data: Data) -> [Any]? {
+  private static func decode(_ data: Data) -> (items: [Any], allowed: [String: Bool])? {
     guard
       let items = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [Any],
       items.count % 2 == 0
     else { return nil }
-    return items
+    var map: [String: Bool] = [:]
+    for index in stride(from: 0, to: items.count, by: 2) {
+      guard let key = items[index] as? [String: Any] else { return nil }
+      // 其他类型的标识原样保留，只解按 bundle 存的记录。
+      guard key["bundle"] != nil else { continue }
+      guard let bundle = bundle(of: key), !bundle.isEmpty, map[bundle] == nil,
+        let allowed = (items[index + 1] as? [String: Any])?["isAllowed"] as? NSNumber,
+        CFGetTypeID(allowed) == CFBooleanGetTypeID()
+      else { return nil }
+      map[bundle] = allowed.boolValue
+    }
+    guard items.isEmpty || !map.isEmpty else { return nil }
+    return (items, map)
   }
 
   private static func bundle(of key: Any) -> String? {

@@ -1,5 +1,5 @@
 // 菜单栏收纳的面板（PLAN §10「菜单栏收纳」第 3 批）：收起的图标排在菜单栏下面的一块面板里，永远不会被刘海挡住。
-// - 默认两行以内的紧凑横条，也可选带名字的五列网格。只用 App 图标，不截屏。始终隐藏单列一页。
+// - 默认两行以内的紧凑横条，也可选带名字的五列网格。系统菜单用对应的符号，其余用 App 图标，不截屏。始终隐藏单列一页。
 // - 点一格 = 它真的菜单（先放出那个 App、等画出来再按，MenuBarTidy.open）；右键 = 它的右键菜单；方向键挪、↩ / 空格打开、
 //   按字母直达、Esc 收起。键盘在面板里一个不可见的 NSView 上收（同主界面 Home 的 KeyView）。
 // - 面板是 Panel 皮肤的 OverlayPanel（mac-whisker），用时建、收起后放掉（TransientPanel），点外面收起。
@@ -18,6 +18,7 @@ import SwiftUI
     let index: Int
     let name: String
     var hint: Character?
+    var extra: MenuBarItems.Extra?
   }
 
   struct Group: Identifiable, Equatable {
@@ -26,6 +27,9 @@ import SwiftUI
     let items: [Item]
   }
 
+  enum EmptyState { case loading, needsAccess, noItems }
+  var emptyState = EmptyState.noItems
+  var remembersMenus = true
   var groups: [Group] = []
   var selection: String?
   var scope = MenuBarSections.Scope.normal
@@ -109,7 +113,10 @@ import SwiftUI
     }
   }
 
-  func startSearch() { setQuery("") }
+  func startSearch() {
+    guard emptyState != .needsAccess else { return }
+    setQuery("")
+  }
 
   func type(_ text: String) { setQuery((query ?? "") + text) }
 
@@ -298,6 +305,8 @@ struct MenuBarPanelView: View {
             ForEach(model.groups) { group in
               VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: group.title)
+                  .lineLimit(1).truncationMode(.tail)
+                  .help(Text(verbatim: group.title))
                   .font(.system(size: 12, weight: .semibold))
                   .foregroundStyle(.secondary)
                   .frame(height: MenuBarPanelLayout.title, alignment: .leading)
@@ -355,9 +364,9 @@ struct MenuBarPanelView: View {
       HStack(spacing: 6) {
         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
         if query.isEmpty {
-          Text("搜索图标和打开过的菜单项").foregroundStyle(.tertiary)
+          Text(model.remembersMenus ? "搜索图标和打开过的菜单项" : "搜索菜单栏图标").foregroundStyle(.tertiary)
         } else {
-          Text(verbatim: query)
+          Text(verbatim: query).lineLimit(1).truncationMode(.head)
         }
         Spacer(minLength: 0)
       }
@@ -368,14 +377,16 @@ struct MenuBarPanelView: View {
         RoundedRectangle(cornerRadius: Style.Radius.control, style: .continuous)
           .fill(Style.controlFill))
       if model.results.isEmpty {
-        Text(query.isEmpty ? "拼音、首字母都认" : "没有对上的；菜单里的项要先从这里打开过一次")
+        Text(query.isEmpty ? "拼音、首字母都认" : "没有匹配的结果")
           .font(.system(size: 12))
           .foregroundStyle(.secondary)
           .frame(height: MenuBarPanelLayout.row)
       } else {
         VStack(spacing: 0) {
           ForEach(model.results, id: \.id) { row in
-            MenuBarPanelResult(row: row, selected: model.resultSelection == row.id) {
+            let symbol = model.flat.first { $0.id == row.target }?.extra?.symbol
+            MenuBarPanelResult(row: row, symbol: symbol, selected: model.resultSelection == row.id)
+            {
               model.onRun(row.target)
             }
           }
@@ -386,14 +397,21 @@ struct MenuBarPanelView: View {
 
   private var empty: some View {
     VStack(spacing: 8) {
-      Image(systemName: MenuBarTidy.symbol)
-        .font(.system(size: 22))
-        .foregroundStyle(.secondary)
-      Text(model.scope == .alwaysHidden ? "没有始终隐藏的图标" : "没有收起的图标")
-        .font(.system(size: 13, weight: .medium))
-      Button("在设置里挑要收起的 App…") { model.onSettings() }
-        .buttonStyle(.link)
-        .font(.system(size: 12))
+      switch model.emptyState {
+      case .loading:
+        ProgressView().controlSize(.small)
+        Text("正在读菜单栏…").font(.system(size: 13, weight: .medium))
+      case .needsAccess:
+        Image(systemName: "accessibility").font(.system(size: 22, weight: .medium)).foregroundStyle(
+          .secondary)
+        Text("授权辅助功能后再试").font(.system(size: 13, weight: .medium))
+        Button("打开辅助功能设置") { model.onSettings() }.buttonStyle(.link)
+      case .noItems:
+        Image(systemName: MenuBarTidy.symbol).font(.system(size: 22)).foregroundStyle(.secondary)
+        Text(model.scope == .alwaysHidden ? "没有始终隐藏的图标" : "没有收起的图标")
+          .font(.system(size: 13, weight: .medium))
+        Button("在设置里挑要收起的 App…") { model.onSettings() }.buttonStyle(.link)
+      }
     }
     .frame(maxWidth: .infinity)
     .frame(height: MenuBarPanelLayout.empty)
@@ -403,6 +421,7 @@ struct MenuBarPanelView: View {
 /// 搜索结果的一行：App 图标、标题、副标题（「菜单栏图标」或「App › 上级菜单」）
 private struct MenuBarPanelResult: View {
   let row: LauncherItem
+  let symbol: String?
   let selected: Bool
   let run: () -> Void
   @State private var hovered = false
@@ -410,7 +429,10 @@ private struct MenuBarPanelResult: View {
   var body: some View {
     Button(action: run) {
       HStack(spacing: 8) {
-        if let path = row.payload, let icon = LauncherIcons.icon(for: path) {
+        if let symbol {
+          Image(systemName: symbol).symbolRenderingMode(.hierarchical)
+            .font(.system(size: 14, weight: .medium)).frame(width: 20, height: 20)
+        } else if let path = row.payload, let icon = LauncherIcons.icon(for: path) {
           Image(nsImage: icon).resizable().frame(width: 20, height: 20)
         } else {
           Image(systemName: MenuBarTidy.symbol).frame(width: 20, height: 20)
@@ -449,7 +471,11 @@ private struct MenuBarPanelTile: View {
   var body: some View {
     VStack(spacing: 4) {
       Group {
-        if let icon = Self.appIcon(item.bundleID) {
+        if let symbol = item.extra?.symbol {
+          Image(systemName: symbol)
+            .symbolRenderingMode(.hierarchical)
+            .font(.system(size: compact ? 17 : 22, weight: .medium))
+        } else if let icon = Self.appIcon(item.bundleID) {
           Image(nsImage: icon).resizable()
         } else {
           Image(systemName: "app.dashed").font(.system(size: 22)).foregroundStyle(.secondary)
@@ -482,7 +508,7 @@ private struct MenuBarPanelTile: View {
         .fill(selected || hovered ? Style.selectedFill : .clear)
     )
     .contentShape(Rectangle())
-    .overlay(TileClicks(name: item.name, open: open, manage: manage))
+    .overlay(TileClicks(id: item.id, name: item.name, open: open, manage: manage))
     .onHover { hovered = $0 }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(verbatim: item.name))
@@ -506,19 +532,22 @@ private struct MenuBarPanelTile: View {
 
 /// 一格上的左键、右键（SwiftUI 的点按不分左右键）
 private struct TileClicks: NSViewRepresentable {
+  let id: String
   let name: String
   let open: (Bool) -> Void
   let manage: (NSPoint) -> Void
 
   func makeNSView(context: Context) -> ClickView { ClickView() }
   func updateNSView(_ view: ClickView, context: Context) {
-    if view.toolTip != name { view.start = nil }
+    if view.id != id || view.toolTip != name { view.start = nil }
+    view.id = id
     view.toolTip = name
     view.open = open
     view.manage = manage
   }
 
   final class ClickView: NSView {
+    var id: String?
     var start: NSPoint?
     var open: (Bool) -> Void = { _ in }
     var manage: (NSPoint) -> Void = { _ in }

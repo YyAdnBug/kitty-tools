@@ -211,7 +211,7 @@ struct MenuBarTidyTab: View {
       revealSection
       Section {
         SettingRow(
-          title: "记下图标菜单里的项", subtitle: "从面板、启动器打开过的菜单，里面的项以后直接搜得到",
+          title: "记下图标菜单里的项", subtitle: "从面板或启动器打开同一菜单两次，就能搜索其中不变的选项",
           info: "图标的菜单是点开时才有的，所以只认打开过的。只记菜单项的标题，太长的（剪贴板内容这类）不记；只存在这台 Mac 上，不导出、不同步。关掉就全部忘掉。"
         ) {
           Toggle("记下图标菜单里的项", isOn: $remembersMenus).toggleStyle(.switch)
@@ -238,7 +238,10 @@ struct MenuBarTidyTab: View {
         .confirmationDialog(
           "把菜单栏收纳改过的全部还原？", isPresented: $confirmsRestore, titleVisibility: .visible
         ) {
-          Button("还原", role: .destructive) { tidy.restoreEverything() }
+          Button("还原", role: .destructive) {
+            tidy.restoreEverything()
+            spacing = MenuBarSpacing.current()?.rawValue ?? ""
+          }
         } message: {
           Text(MenuBarTidy.restoreExplanation)
         }
@@ -783,11 +786,20 @@ struct MenuBarTidyTab: View {
     let groups = MenuBarSections.decodeGroups(groupsText)
     let current = groups[bundle]
     let names = Set(groups.values).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-    let count = tidy.apps.first(where: { $0.bundleID == bundle })?.count ?? 1
+    let app = tidy.apps.first(where: { $0.bundleID == bundle })
+    let count = app?.count ?? 1
     return Menu {
       if usesDividers && count > 1 {
         ForEach(0..<count, id: \.self) { index in
-          Menu("图标 \(index + 1)") { sectionActions(bundle, index: index) }
+          if let extra = app?.extras[index] {
+            Menu {
+              sectionActions(bundle, index: index)
+            } label: {
+              Text(verbatim: extra.name)
+            }
+          } else {
+            Menu("图标 \(index + 1)") { sectionActions(bundle, index: index) }
+          }
         }
       } else {
         if count > 1 { Text("应用到这个 App 的所有图标") }
@@ -912,7 +924,11 @@ struct MenuBarTidyTab: View {
         if outside, !MenuBarSystemSwitch.isAvailable || engine != "systemSwitch" {
           Text("装在「应用程序」外面，收着时总是被藏").foregroundStyle(.orange)
         } else if count > 1 {
-          Text("\(count) 个图标，一起收")
+          if usesDividers {
+            Text("\(count) 个图标，可分别移动")
+          } else {
+            Text("\(count) 个图标，一起收")
+          }
         }
         if let bundle, let summary = summary(bundle) {
           Text(verbatim: summary)

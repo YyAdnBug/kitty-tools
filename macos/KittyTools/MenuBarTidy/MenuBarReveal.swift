@@ -9,7 +9,7 @@
 //   （刚展开、刚换 App 时缓存是旧的：会把刚露出来的图标当成空白、点它反而收起来）；mouseMoved 里只用缓存。
 //   没有辅助功能授权时读不到菜单和图标，整条都像空白：悬停、点空白处都不做。
 // - 系统图标那一段（D5）：最左边那个系统图标到菜单栏右端；指针进去时 onSystemZone(true)，出来 false。默认排布下系统图标在右端，
-//   放开后露出来的图标排在它们左边，时钟不会从指针下面挪走（自己把系统图标 ⌘ 拖到中间的，这一段会盖住几个第三方图标）。
+//   放开后露出来的图标排在它们左边，时钟不会从指针下面挪走。夹在系统图标之间的第三方图标和 Kitty 自己仍然跳过。
 // - 按住 ⌘ 在菜单栏上按下 / 松开（照 Ice：⌘ 拖的时候各段都露出来，27 上拖过 Kitty 图标就换段）：onCommandDown 带按下的位置，
 //   之后的那次松开 onCommandUp。插件开着就一直听（只是鼠标监听，不要授权）。
 // - 只在用得着时监听（三个开关都关、又不看系统图标那一段、也不听 ⌘ 拖时一个都不挂）。
@@ -45,29 +45,54 @@ import AppKit
   /// 上一次读到的：别的东西占着的位置、系统图标的位置（辅助功能的坐标）
   private var occupied: [CGRect] = []
   private var system: [CGRect] = []
+  private var otherIcons: [CGRect] = []
   private var readAt = Date.distantPast
   private var refreshing: Task<Void, Never>?
   /// 菜单栏那几条（读窗口列表，一秒最多一次）
   private var strips: [CGRect] = []
   private var stripsAt = Date.distantPast
   private var dwell: Task<Void, Never>?
+  private var dwellOrigin: CGPoint?
   private var clicking: Task<Void, Never>?
   private var scrollState = MenuBarSections.Scroll()
 
   /// 悬停多久算数（设置「悬停多久」，MenuBarTidy 设）
   var hoverDelay: Duration = .milliseconds(400)
 
+  /// 默认只听 ⌘ 拖动时，不让每次鼠标移动和滚动都进 App。
+  nonisolated static func eventMask(
+    hover: Bool, click: Bool, scroll: Bool, systemZone: Bool, commandDrag: Bool
+  ) -> NSEvent.EventTypeMask {
+    var mask: NSEvent.EventTypeMask = []
+    if hover || systemZone { mask.insert(.mouseMoved) }
+    if scroll { mask.insert(.scrollWheel) }
+    if click || commandDrag { mask.insert(.leftMouseDown) }
+    if commandDrag { mask.insert(.leftMouseUp) }
+    return mask
+  }
+
   /// 按开关挂上 / 拿掉监听
   func configure(hover: Bool, click: Bool, scroll: Bool, systemZone: Bool, commandDrag: Bool) {
+    let previous = Self.eventMask(
+      hover: self.hover, click: self.click, scroll: self.scroll, systemZone: self.systemZone,
+      commandDrag: self.commandDrag)
+    if !hover { cancelDwell() }
+    if !click { clicking?.cancel() }
+    if !scroll { scrollState = .init() }
+    if !systemZone { setSystemZone(false) }
+    if self.hover != hover || self.systemZone != systemZone { readAt = .distantPast }
     self.hover = hover
     self.click = click
     self.scroll = scroll
     self.systemZone = systemZone
     self.commandDrag = commandDrag
-    guard hover || click || scroll || systemZone || commandDrag else { return stop() }
-    guard monitors.isEmpty else { return }
+    let global = Self.eventMask(
+      hover: hover, click: click, scroll: scroll, systemZone: systemZone, commandDrag: commandDrag)
+    guard !global.isEmpty else { return stop() }
+    guard monitors.isEmpty || previous != global else { return }
+    for monitor in monitors { NSEvent.removeMonitor(monitor) }
+    monitors = []
     // 回调在主线程上（AppKit 文档）；事件不出闭包，只取值
-    let global: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown, .leftMouseUp, .scrollWheel]
     if let monitor = NSEvent.addGlobalMonitorForEvents(
       matching: global,
       handler: { [weak self] event in
@@ -78,7 +103,8 @@ import AppKit
       monitors.append(monitor)
     }
     // 发给本 App 自己窗口（15–26 撑开的分隔线）的移动和滚动
-    let local: NSEvent.EventTypeMask = [.mouseMoved, .scrollWheel]
+    let local = global.intersection([.mouseMoved, .scrollWheel])
+    guard !local.isEmpty else { return }
     if let monitor = NSEvent.addLocalMonitorForEvents(
       matching: local,
       handler: { [weak self] event in
@@ -94,20 +120,29 @@ import AppKit
   func stop() {
     for monitor in monitors { NSEvent.removeMonitor(monitor) }
     monitors = []
-    dwell?.cancel()
-    dwell = nil
-    clicking?.cancel()
-    clicking = nil
-    if inSystemZone {
-      inSystemZone = false
-      onSystemZone(false)
-    }
+    invalidateLayout()
+    scrollState = .init()
     hover = false
     click = false
     scroll = false
     systemZone = false
     commandDrag = false
     commandHeld = false
+  }
+
+  /// 旧屏幕上的空白处和系统图标范围不再有效，未完成的读取也不能再覆盖缓存。
+  func invalidateLayout() {
+    cancelDwell()
+    clicking?.cancel()
+    clicking = nil
+    refreshing?.cancel()
+    refreshing = nil
+    stripsAt = .distantPast
+    readAt = .distantPast
+    occupied = []
+    system = []
+    otherIcons = []
+    setSystemZone(false)
   }
 
   /// 一个鼠标事件里用得着的值（事件本身不出监听的闭包）
@@ -135,6 +170,11 @@ import AppKit
 
   private func handle(_ input: Input) {
     guard !input.synthetic else { return }
+    // 默认只监听 ⌘ 拖动时，鼠标移动不需要查屏幕、菜单和窗口列表。
+    if input.type == .mouseMoved && !hover && !systemZone { return }
+    if input.type == .scrollWheel && !scroll { return }
+    if input.type == .leftMouseUp && !commandHeld { return }
+    if input.type == .leftMouseDown && !input.command && !click { return }
     let point = Self.pointer()
     let strip = currentStrips().first { $0.contains(point) }
     switch input.type {
@@ -181,22 +221,32 @@ import AppKit
     }
     if Date.now.timeIntervalSince(readAt) > 2 { refresh() }
     if systemZone {
-      let zone = MenuBarSections.systemZone(system, strip: strip)
-      setSystemZone(zone?.contains(point) == true)
+      updateSystemZone(point, strip: strip)
     }
     guard hover, isCollapsed(), Permissions.isAccessibilityTrusted,
       MenuBarSections.isEmpty(point, strip: strip, occupied: occupied)
     else { return cancelDwell() }
+    // 划过一段空白后停住也要重新计时，不能等下一次鼠标移动。
+    if let origin = dwellOrigin, abs(point.x - origin.x) >= 6 || abs(point.y - origin.y) >= 6 {
+      cancelDwell()
+    }
     guard dwell == nil else { return }
+    dwellOrigin = point
     let delay = hoverDelay
     dwell = Task { [weak self] in
       try? await Task.sleep(for: delay)
       guard let self, !Task.isCancelled else { return }
       let (taken, _) = await read()
       // 到点、读完时指针还在附近、还是空白（读的时候移走了 moved 会取消这一次；取消了的不碰 dwell：那时它可能已经是下一次的）
-      defer { if !Task.isCancelled { dwell = nil } }
+      defer {
+        if !Task.isCancelled {
+          dwell = nil
+          dwellOrigin = nil
+        }
+      }
       let now = Self.pointer()
-      guard !Task.isCancelled, abs(now.x - point.x) < 6, abs(now.y - point.y) < 6, isCollapsed()
+      guard !Task.isCancelled, hover, abs(now.x - point.x) < 6, abs(now.y - point.y) < 6,
+        isCollapsed()
       else { return }
       if MenuBarSections.isEmpty(now, strip: strip, occupied: taken) { onExpand() }
     }
@@ -205,6 +255,12 @@ import AppKit
   private func cancelDwell() {
     dwell?.cancel()
     dwell = nil
+    dwellOrigin = nil
+  }
+
+  private func updateSystemZone(_ point: CGPoint, strip: CGRect) {
+    setSystemZone(
+      MenuBarSections.shouldRelease(at: point, strip: strip, system: system, others: otherIcons))
   }
 
   private func setSystemZone(_ inside: Bool) {
@@ -225,17 +281,26 @@ import AppKit
   private func refresh() {
     guard refreshing == nil else { return }
     refreshing = Task { [weak self] in
-      _ = await self?.read()
-      self?.refreshing = nil
+      guard let self else { return }
+      _ = await read()
+      guard !Task.isCancelled else { return }
+      refreshing = nil
+      // 第一次进菜单栏就停住时没有第二个 mouseMoved，读完再核对一次当前位置。
+      let point = Self.pointer()
+      if systemZone, let strip = currentStrips().first(where: { $0.contains(point) }) {
+        updateSystemZone(point, strip: strip)
+      }
     }
   }
 
   /// 现读一遍别的东西占着的位置和系统图标的位置（主线程外），顺手换上缓存
   private func read() async -> (occupied: [CGRect], system: [CGRect]) {
     let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
-    let menus = await MenuBarItems.appMenus(pid: front)
+    let menus = hover || click ? await MenuBarItems.appMenus(pid: front) : []
+    guard !Task.isCancelled else { return ([], []) }
     var items: [CGRect]
     var systemItems: [CGRect] = []
+    var others: [CGRect] = []
     if MenuBarTidy.usesDividers {
       items = MenuBarItems.statusWindows()
     } else {
@@ -245,7 +310,10 @@ import AppKit
         ).first?.processIdentifier)
       items = drawn.map(\.frame)
       systemItems = drawn.filter(\.system).map(\.frame)
+      others = drawn.filter { !$0.system }.map(\.frame)
     }
+    guard !Task.isCancelled else { return ([], []) }
+    otherIcons = others
     let taken =
       MenuBarSections.replicated(menus, across: MenuBarItems.strips()) + items
       + MenuBarItems.notchesInAXSpace()

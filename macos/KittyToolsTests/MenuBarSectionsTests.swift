@@ -11,6 +11,87 @@ import Testing
 struct MenuBarSectionsTests {
   private let own = "com.yy.kitty-tools.native"
 
+  @Test func runningSnapshotsOnlyReportNewProcesses() {
+    var processes = MenuBarItems.Processes()
+    func candidate(_ pid: pid_t, _ bundle: String = "example.app") -> MenuBarItems.Candidate {
+      .init(bundleID: bundle, name: "App", pid: pid, path: "")
+    }
+    func app(_ pid: pid_t) -> MenuBarItems.App {
+      .init(bundleID: "example.app", name: "App", pid: pid, count: 1, outsideApplications: false)
+    }
+    _ = processes.update([candidate(1)])
+    let order = MenuBarItems.scanOrder(
+      [
+        candidate(2), candidate(3, "com.apple.controlcenter"), candidate(1),
+        candidate(4, "slow.app"),
+      ],
+      known: [app(1)])
+    #expect(order.map(\.pid) == [3, 1, 2, 4])
+    #expect(processes.update([candidate(1)]).isEmpty)
+    #expect(processes.update([candidate(1), candidate(2)]).map(\.pid) == [2])
+    #expect(processes.current([app(1), app(2)]) == [app(1)])
+    #expect(processes.update([candidate(2)]).isEmpty)
+    #expect(processes.current([app(1), app(2)]) == [app(2)])
+    #expect(processes.update([candidate(2, "other.app")]).count == 1)
+    #expect(processes.current([app(2)]).isEmpty)
+    #expect(processes.update([candidate(3)]).map(\.pid) == [3])
+    _ = processes.update([])
+    #expect(!processes.contains(app(3)))
+  }
+
+  @Test func watchesOnlyEnabledMenuBarGestures() {
+    let drag = MenuBarReveal.eventMask(
+      hover: false, click: false, scroll: false, systemZone: false, commandDrag: true)
+    #expect(drag == [.leftMouseDown, .leftMouseUp])
+    let release = MenuBarReveal.eventMask(
+      hover: false, click: false, scroll: false, systemZone: true, commandDrag: false)
+    #expect(release == .mouseMoved)
+    let gestures = MenuBarReveal.eventMask(
+      hover: true, click: true, scroll: true, systemZone: false, commandDrag: false)
+    #expect(gestures == [.leftMouseDown, .mouseMoved, .scrollWheel])
+  }
+
+  @Test func systemZoneSkipsInterleavedIcons() {
+    let strip = CGRect(x: 0, y: 0, width: 800, height: 24)
+    let system = [
+      CGRect(x: 610, y: 0, width: 24, height: 24), CGRect(x: 730, y: 0, width: 70, height: 24),
+    ]
+    let others = [
+      CGRect(x: 650, y: 2, width: 24, height: 20), CGRect(x: 748, y: 900, width: 24, height: 24),
+    ]
+    func releases(_ x: CGFloat) -> Bool {
+      MenuBarSections.shouldRelease(
+        at: CGPoint(x: x, y: 1), strip: strip, system: system, others: others)
+    }
+    #expect(!releases(600))
+    #expect(releases(620))
+    #expect(!releases(660))
+    #expect(releases(750))
+  }
+
+  @Test func menuPrivacyAppliesToOldEntriesAndPaths() {
+    let menus = [
+      "example.app#0": [["Show"]], "example.secret#1": [["Private"]],
+      "com.apple.controlcenter#0": [["Network"]], "bad": [["Item"]],
+    ]
+    #expect(
+      MenuBarSections.permittedMenus(menus, enabled: true, excluded: ["example.secret"]) == [
+        "example.app#0": [["Show"]]
+      ])
+    #expect(MenuBarSections.permittedMenus(menus, enabled: false, excluded: []).isEmpty)
+    #expect(MenuBarSections.cleanMenu([["Show\u{1F}Private"]]).isEmpty)
+  }
+
+  @Test @MainActor func panelNeedsAccessBeforeSearch() {
+    let model = MenuBarPanelModel()
+    model.emptyState = .needsAccess
+    model.startSearch()
+    #expect(model.query == nil)
+    model.emptyState = .loading
+    model.startSearch()
+    #expect(model.query == "")
+  }
+
   /// #97 借位前后要能按编号读到屏外窗口。只用自己的无边框面板，不碰系统菜单栏。
   @Test @MainActor func readsOffscreenWindowByID() async throws {
     let panel = NSPanel(
@@ -30,6 +111,65 @@ struct MenuBarSectionsTests {
     #expect(frame.minX == panel.frame.minX)
     #expect(frame.size == panel.frame.size)
     #expect(MenuBarMover.frame(of: kCGNullWindowID) == nil)
+  }
+
+  @Test @MainActor func controlCenterIconsUseTheirOwnLabelsAndSymbols() throws {
+    let battery = try #require(
+      MenuBarItems.Extra.resolve(identifier: "com.apple.menuextra.battery", label: nil))
+    let wifi = try #require(
+      MenuBarItems.Extra.resolve(identifier: "com.apple.menuextra.wifi", label: nil))
+    let icon = MenuBarTidy.Icon(
+      id: "com.apple.controlcenter#2", bundle: "com.apple.controlcenter", index: 2, pid: -1,
+      name: "控制中心", section: .hidden, notched: false, count: 4, extra: battery)
+    #expect(icon.label == "电池")
+    #expect(wifi.name == "Wi-Fi")
+    #expect(battery.symbol != wifi.symbol)
+    let rows = MenuBarSearch.iconRows(
+      [(icon.id, icon.label), ("com.apple.controlcenter#1", wifi.name)], paths: [:],
+      resources: [icon.id: try #require(battery.resource)])
+    #expect(MenuBarSearch.matched(rows, query: "battery").first?.target == icon.id)
+    #expect(MenuBarSearch.matched(rows, query: "wifi").first?.target == "com.apple.controlcenter#1")
+    #expect(MenuBarItems.Extra.resolve(identifier: nil, label: "电池，80%") == battery)
+    #expect(MenuBarItems.Extra.resolve(identifier: nil, label: "Wi‑Fi, Connected") == wifi)
+    #expect(MenuBarItems.Extra.resolve(identifier: nil, label: "  ") == nil)
+    #expect(MenuBarItems.Extra.resolve(identifier: "unknown", label: "  听觉 ")?.name == "听觉")
+    var other = icon
+    other.extra = nil
+    #expect(other.label == "控制中心 3")
+    for key in [
+      "battery", "wifi", "bluetooth", "volume", "clock", "display", "focusmode",
+      "nowplaying", "screenmirroring", "airdrop", "controlcenter", "spotlight",
+    ] {
+      let symbol = try #require(
+        MenuBarItems.Extra.resolve(identifier: "com.apple.menuextra." + key, label: nil)?.symbol)
+      #expect(
+        NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil, "缺少符号 \(symbol)")
+    }
+  }
+
+  /// 窗口服务器会把推出屏幕的窗口标成「在屏上」。这时仍能找回借位源，不能直接点它。
+  @Test func pushedOutWindowIsBorrowableEvenWhenServerReportsOnScreen() throws {
+    let strip = CGRect(x: 0, y: 0, width: 1512, height: 37)
+    let main = CGRect(x: 0, y: 0, width: 1512, height: 982)
+    let source = window(1, 10, x: -2350)
+    let hidden = try #require(
+      source.inMenuBar(strip, displays: [main], divider: false, includingOffscreen: true))
+    #expect(!hidden.onScreen)
+    #expect(
+      source.inMenuBar(strip, displays: [main], divider: false, includingOffscreen: false) == nil)
+    let external = CGRect(x: -2560, y: 0, width: 2560, height: 1440)
+    #expect(
+      source.inMenuBar(strip, displays: [main, external], divider: false, includingOffscreen: true)
+        == nil)
+    let line = window(2, 20, x: -2326, width: 3300)
+    let target = window(3, 30, x: 974)
+    let all = [hidden, line, target]
+    #expect(MenuBarSections.statusWindow(of: 10, near: source.frame, in: all) == hidden)
+    #expect(MenuBarSections.returnSpot(for: source.id, in: all)?.neighbor == line.id)
+    #expect(
+      MenuBarSections.dropTarget(
+        width: 24, in: all, rightOf: line.frame.maxX, clearOf: 830, excluding: source.id) == target)
+    #expect(!MenuBarSections.clickable(hidden, in: all, strip: strip, blocked: []))
   }
 
   @Test func roundTripsAndDropsJunk() {
@@ -505,6 +645,22 @@ struct MenuBarSectionsTests {
     #expect(!supported(28, 0))
   }
 
+  @Test func corruptSwitchesCannotBeUsedForRestoration() throws {
+    let key = ["bundle": ["_0": "a.b"]]
+    let duplicate = try tracked([("a.b", true), ("a.b", false)])
+    for items: [Any] in [
+      [key, ["location": key]], [key, ["isAllowed": 1]], [key, ["isAllowed": "yes"]],
+      [["unknown": "key"], ["isAllowed": true]],
+    ] {
+      let data = try PropertyListSerialization.data(
+        fromPropertyList: items, format: .binary, options: 0)
+      #expect(MenuBarSystemSwitch.allowed(in: data) == nil)
+      #expect(MenuBarSystemSwitch.setting(["a.b": false], in: data) == nil)
+    }
+    #expect(MenuBarSystemSwitch.allowed(in: duplicate) == nil)
+    #expect(MenuBarSystemSwitch.setting(["a.b": true], in: duplicate) == nil)
+  }
+
   @Test @MainActor func systemSwitchFallbackPreservesLedger() throws {
     let name = "kitty-system-switch-\(UUID().uuidString)"
     let prefs = try #require(UserDefaults(suiteName: name))
@@ -813,6 +969,9 @@ struct MenuBarSectionsTests {
       (10, CGRect(x: 3000, y: 0, width: 24, height: 24)),
       (10, CGRect(x: 3030, y: 0, width: 24, height: 24)),
     ]
+    #expect(
+      MenuBarSections.visibleSlot(
+        index: 0, of: 10, in: drawn, strip: main, notches: [notch], expectedCount: 3) == nil)
     #expect(
       MenuBarSections.visibleSlot(index: 1, of: 10, in: drawn, strip: main, notches: [notch])
         == CGRect(x: 1130, y: 6, width: 24, height: 24))

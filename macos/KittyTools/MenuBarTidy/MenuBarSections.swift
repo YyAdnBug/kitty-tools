@@ -566,7 +566,10 @@ nonisolated enum MenuBarSections {
     var result: [[String]] = []
     for path in paths where !path.isEmpty && path.count <= menuDepth {
       let cleaned = path.map(menuTitle)
-      guard !cleaned.contains(where: { $0.isEmpty || $0.count > menuTitleLimit }),
+      guard
+        !cleaned.contains(where: {
+          $0.isEmpty || $0.count > menuTitleLimit || $0.contains("\u{1F}")
+        }),
         seen.insert(cleaned).inserted
       else { continue }
       result.append(cleaned)
@@ -609,11 +612,22 @@ nonisolated enum MenuBarSections {
   static let privateMenuApps = [
     "com.agilebits.", "com.1password.", "com.bitwarden.", "com.apple.Passwords", "org.p0deje.Maccy",
     "com.wiheads.paste", "com.fiplab.", "com.flexibits.", "com.mowglii.", "com.tapbots.pastebot",
-    "com.tencent.xinWeChat", "ru.keepcoder.Telegram",
+    "com.tencent.xinWeChat", "ru.keepcoder.Telegram", "com.apple.controlcenter",
   ]
 
   static func remembersMenu(of bundle: String, excluded: Set<String>) -> Bool {
     !excluded.contains(bundle) && !privateMenuApps.contains { bundle.hasPrefix($0) }
+  }
+
+  /// 用户后来排除的 App 也要从旧记录和上次读取的临时记录里去掉。
+  static func permittedMenus(_ menus: [String: [[String]]], enabled: Bool, excluded: Set<String>)
+    -> [String: [[String]]]
+  {
+    guard enabled else { return [:] }
+    return menus.filter { key, _ in
+      guard let (bundle, _) = iconKey(key) else { return false }
+      return remembersMenu(of: bundle, excluded: excluded)
+    }
   }
 
   /// 记下来的全部：「bundle id#第几个图标」→ 那个菜单里的各条路径。JSON，读的时候照样收拾一遍（偏好文件谁都能改）
@@ -674,6 +688,14 @@ nonisolated enum MenuBarSections {
     return CGRect(x: left - 4, y: strip.minY, width: strip.maxX - left + 4, height: strip.height)
   }
 
+  /// 用户可能把系统菜单拖到了左边。指针停在中间的第三方图标、Kitty 或小箭头上时不能放开整排。
+  static func shouldRelease(at point: CGPoint, strip: CGRect, system: [CGRect], others: [CGRect])
+    -> Bool
+  {
+    guard systemZone(system, strip: strip)?.contains(point) == true else { return false }
+    return !others.contains { $0.intersects(strip) && $0.minX <= point.x && point.x < $0.maxX }
+  }
+
   /// 在菜单栏上滚动：一次手势里手指往下拉够 travel 点 = 展开，往上推够 = 收起；一次手势只算一下，停 gap 秒算下一次
   struct Scroll: Equatable {
     var travel: CGFloat = 0
@@ -719,13 +741,16 @@ nonisolated enum MenuBarSections {
   /// 叠在一起（收进 « 的图标报的是 « 的框，Thaw 记的「幻影」）。每块屏各画一份，只认这一块的；不在、看不见 nil
   static func visibleSlot(
     index: Int, of pid: Int32, in drawn: [(pid: Int32, frame: CGRect)], strip: CGRect,
-    notches: [CGRect]
+    notches: [CGRect], expectedCount: Int? = nil
   ) -> CGRect? {
     let mine = drawn.filter {
       $0.pid == pid && strip.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY))
     }
     .map(\.frame).sorted { $0.minX < $1.minX }
-    guard mine.indices.contains(index) else { return nil }
+    // 同一个 App 有图标没画出来时，不能再按原来的序号选。
+    guard expectedCount == nil || expectedCount == mine.count, mine.indices.contains(index) else {
+      return nil
+    }
     let slot = mine[index]
     // 同一个进程也可能有两格一起被收进溢出箭头，不能只排除别的 PID。
     let hits = drawn.filter { $0.frame.intersection(slot).width > slot.width / 2 }
@@ -748,6 +773,20 @@ nonisolated enum MenuBarSections {
 
     func matches(_ previous: StatusWindow) -> Bool {
       id == previous.id && pid == previous.pid && abs(frame.midY - previous.frame.midY) <= 3
+    }
+
+    /// 推出屏幕的窗口仍然可能出现在 optionOnScreenOnly 里。只允许它参与借位和归还。
+    func inMenuBar(
+      _ strip: CGRect, displays: [CGRect], divider: Bool, includingOffscreen: Bool
+    ) -> Self? {
+      let center = CGPoint(x: frame.midX, y: frame.midY)
+      var window = self
+      window.onScreen = onScreen && strip.contains(center)
+      if !window.onScreen {
+        guard includingOffscreen, divider || !displays.contains(where: { $0.contains(center) })
+        else { return nil }
+      }
+      return window.belongs(to: strip, divider: divider) ? window : nil
     }
 
     /// 撑开的自家分隔线可以很宽，别把其它悬浮窗、另一块屏上的图标混进来。
