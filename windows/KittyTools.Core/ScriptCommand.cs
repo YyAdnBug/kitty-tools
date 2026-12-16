@@ -516,8 +516,32 @@ public sealed record ScriptLine(string Title, string Subtitle = "", string? Arg 
     public string Value => Arg ?? Title;
 }
 
+/// <summary>列表脚本这一次搜索怎么办（ScriptText.ListRunFor）。</summary>
+public enum ListRun
+{
+    /// <summary>列上一次的结果，不跑。</summary>
+    Keep,
+
+    /// <summary>先列着上一次的结果，马上再跑一遍（跑完换上）。</summary>
+    Rerun,
+
+    /// <summary>这组参数还没有结果：「正在运行…」，停手再跑。</summary>
+    Run,
+}
+
 public static partial class ScriptText
 {
+    /// <summary>
+    /// 列表脚本这一次搜索要不要再跑（0.6.0 真机反馈：「time 空格」一直是第一次跑出来的时间戳；照 mac search() 每次都 startList、
+    /// 收起时清掉 filterRows）。hasResult：手里有这组参数（自己过滤的按脚本）的结果；sameShow：那份是这次呼出里跑的；
+    /// arriving：正在按刚跑完的结果重搜（这一次不跑，不然跑完重搜、重搜又跑，停不下来）。
+    /// 普通列表每搜一次就重跑（时间戳这种跟着钟走的、上次跑完又变了的），自己过滤的一次呼出只跑一次；同一组参数不用等停手。
+    /// </summary>
+    public static ListRun ListRunFor(bool hasResult, bool filters, bool sameShow, bool arriving)
+        => !hasResult ? ListRun.Run
+            : arriving || (filters && sameShow) ? ListRun.Keep
+            : ListRun.Rerun;
+
     /// <summary>
     /// 输入是不是在给某条脚本传参数：要参数的脚本里，别名或标题（不分大小写）后面跟着空白的；几条都对得上时取词长的。
     /// alias：这条脚本此刻的别名（「命令」表里改过的，没有就是 null）。

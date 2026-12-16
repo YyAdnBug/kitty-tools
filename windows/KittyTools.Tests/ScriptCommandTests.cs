@@ -223,4 +223,24 @@ public sealed class ScriptCommandTests
         StringAssert.Contains(marked, "⟦U+3000⟧");
         Assert.IsFalse(ScriptText.Revealed("⚠️ 👨‍👩‍👧 中文").HasHidden, "emoji 里的 ZWJ、变体选择符不算");
     }
+
+    /// <summary>
+    /// 0.6.0 真机反馈「time 空格」一直是第一次跑出来的时间戳：普通列表每搜一次就重跑（先列着上一次的），自己过滤的一次呼出只跑一次，
+    /// 按刚跑完的结果重搜的那一次不跑（不然停不下来）；这组参数还没结果时停手再跑（同 mac search() → startList / startFilter）。
+    /// </summary>
+    [TestMethod]
+    public void ListScriptsRunAgain()
+    {
+        Assert.AreEqual(ListRun.Run, ScriptText.ListRunFor(hasResult: false, filters: false, sameShow: false, arriving: false));
+        Assert.AreEqual(ListRun.Run, ScriptText.ListRunFor(hasResult: false, filters: true, sameShow: true, arriving: true));
+        // 普通列表：同一次呼出里再搜、再呼出，都重跑
+        Assert.AreEqual(ListRun.Rerun, ScriptText.ListRunFor(hasResult: true, filters: false, sameShow: true, arriving: false));
+        Assert.AreEqual(ListRun.Rerun, ScriptText.ListRunFor(hasResult: true, filters: false, sameShow: false, arriving: false));
+        // 自己过滤的：这次呼出里跑过就只按打的字过滤；再呼出重跑
+        Assert.AreEqual(ListRun.Keep, ScriptText.ListRunFor(hasResult: true, filters: true, sameShow: true, arriving: false));
+        Assert.AreEqual(ListRun.Rerun, ScriptText.ListRunFor(hasResult: true, filters: true, sameShow: false, arriving: false));
+        // 刚跑完、按它重搜的那一次
+        Assert.AreEqual(ListRun.Keep, ScriptText.ListRunFor(hasResult: true, filters: false, sameShow: true, arriving: true));
+        Assert.AreEqual(ListRun.Keep, ScriptText.ListRunFor(hasResult: true, filters: true, sameShow: false, arriving: true));
+    }
 }

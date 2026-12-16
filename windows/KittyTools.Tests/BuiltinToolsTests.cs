@@ -42,6 +42,20 @@ public sealed class BuiltinToolsTests
         Assert.AreEqual("认不出", ScriptText.Lines(Run("time", "下周").Output)[0].Title);
     }
 
+    /// <summary>不带参数的时间戳每跑一次按那一刻算（0.6.0 真机反馈：启动器里一直是旧的；旧的是启动器没重跑，这里锁住工具自己不记）。</summary>
+    [TestMethod]
+    public void TimestampFollowsNow()
+    {
+        var first = new DateTimeOffset(2026, 11, 14, 2, 0, 0, TimeSpan.Zero);
+        var later = first.AddSeconds(61);
+        var before = ScriptText.Lines(BuiltinTools.Run("kitty-builtin:time", Array.Empty<string>(), null, first, Beijing).Output);
+        var after = ScriptText.Lines(BuiltinTools.Run("kitty-builtin:time", Array.Empty<string>(), null, later, Beijing).Output);
+        Assert.AreEqual("1794621661", after[0].Title);
+        Assert.AreEqual("1794621661000", after[1].Title);
+        Assert.AreEqual("2026-11-14 10:01:01", after[2].Title);
+        CollectionAssert.AreNotEqual(before.Select(line => line.Title).ToArray(), after.Select(line => line.Title).ToArray());
+    }
+
     [TestMethod]
     public void JsonAndNumbersAndText()
     {

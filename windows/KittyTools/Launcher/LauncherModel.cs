@@ -174,6 +174,7 @@ internal sealed partial class LauncherModel
     public void PrepareForShow()
     {
         _shown = true;
+        _showCount++;
         Executed = false;
         _executedFile = false;
         UserMovedSelection = false;
@@ -295,6 +296,10 @@ internal sealed partial class LauncherModel
         _targets = null;
         _targetsMode = LauncherMode.Normal;
         _filesQuery = null;
+        // 还在跑的列表脚本不要了（同 mac 收起时撤 listTask）；跑出来的留着，再呼出时先列着、马上重跑
+        _listRun?.Cancel();
+        _listRun = null;
+        _listPending = null;
         _pathCts?.Cancel();
         _pathFolder = null;
         _pathEntries = null;
@@ -2743,10 +2748,19 @@ internal sealed partial class LauncherModel
 
     // ---- 脚本的参数和列表（PLAN-v18 L1 第 7 批）
 
-    /// <summary>列表脚本上一次跑出来的：哪条脚本、哪组参数（列表打字时跑的那组；filter 的只按脚本），和一行行结果。</summary>
-    private (string Key, IReadOnlyList<ScriptLine> Lines, string? Failure)? _listResult;
+    /// <summary>
+    /// 列表脚本上一次跑出来的：哪条脚本、哪组参数（列表打字时跑的那组；filter 的只按脚本），一行行结果，第几次呼出里跑的（Show）。
+    /// 只用来在新的一遍跑完之前先列着（ScriptText.ListRunFor）：普通列表每搜一次都重跑，自己过滤的每次呼出跑一次。
+    /// </summary>
+    private (string Key, IReadOnlyList<ScriptLine> Lines, string? Failure, int Show)? _listResult;
     private CancellationTokenSource? _listRun;
     private string? _listPending;
+
+    /// <summary>呼出过几次（PrepareForShow 加一）：自己过滤的列表脚本认「这次呼出里跑过没有」。</summary>
+    private int _showCount;
+
+    /// <summary>正在按刚跑完的列表结果重搜：这一次不再跑。</summary>
+    private bool _listArriving;
 
     /// <summary>
     /// 「别名 空格 参数」那几行：正在打的参数是下拉的列出选项（Enter / Tab 补进去）；列表脚本（mode list）停 0.25 s 跑一遍、
@@ -2791,9 +2805,16 @@ internal sealed partial class LauncherModel
             return rows;
         }
 
-        // 列表：filter 的只跑一次（不带参数）、按打的字过滤；别的每组参数跑一遍
+        // 列表：filter 的一次呼出只跑一次（不带参数）、按打的字过滤；别的每搜一次跑一遍，跑完之前先列着这组参数上一次的
         var key = script.Filters ? script.Path : script.Path + "\u001F" + string.Join("\u001F", invocation.Arguments);
-        if (_listResult is { } result && result.Key == key)
+        var cached = _listResult?.Key == key ? _listResult : null;
+        var run = ScriptText.ListRunFor(cached is not null, script.Filters, cached?.Show == _showCount, _listArriving);
+        if (run == ListRun.Rerun)
+        {
+            StartList(script, invocation.Arguments, key, delayMs: 0);
+        }
+
+        if (cached is { } result)
         {
             if (result.Failure is { } failure)
             {
@@ -2840,8 +2861,10 @@ internal sealed partial class LauncherModel
         Subtitle = text,
     };
 
-    /// <summary>停 0.25 s（还在打字就撤掉）跑列表脚本，跑完记下结果、还是这一句就重搜。</summary>
-    private void StartList(ScriptCommand script, IReadOnlyList<string> arguments, string key)
+    /// <summary>
+    /// 停 0.25 s（还在打字就撤掉）跑列表脚本，跑完记下结果、还是这一句就重搜；同一组参数再跑（ListRun.Rerun：重新呼出、重搜）不用等停手。
+    /// </summary>
+    private void StartList(ScriptCommand script, IReadOnlyList<string> arguments, string key, int delayMs = 250)
     {
         if (_listPending == key)
         {
@@ -2853,12 +2876,13 @@ internal sealed partial class LauncherModel
         _listRun = cts;
         _listPending = key;
         var query = Query;
+        var show = _showCount;
         var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         _ = Task.Run(async () =>
         {
             try
             {
-                await Task.Delay(250, cts.Token);
+                await Task.Delay(delayMs, cts.Token);
                 var outcome = await ScriptRunner.RunAsync(script, script.Filters ? Array.Empty<string>() : arguments, cts.Token);
                 if (cts.IsCancellationRequested)
                 {
@@ -2877,10 +2901,19 @@ internal sealed partial class LauncherModel
                     }
 
                     _listPending = null;
-                    _listResult = (key, lines, failure);
+                    _listResult = (key, lines, failure, show);
                     if (_shown && Query == query)
                     {
-                        Search(Query);
+                        _listArriving = true;
+                        try
+                        {
+                            Search(Query);
+                        }
+                        finally
+                        {
+                            _listArriving = false;
+                        }
+
                         ResultsChanged(null);
                     }
                 });

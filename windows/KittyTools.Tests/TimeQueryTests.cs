@@ -204,4 +204,22 @@ public sealed class TimeQueryTests
         Assert.IsNull(Calculator.ItemFor("东京时间", nowUtc: Now, zone: Zone)?.Completion);
         Assert.AreEqual("36", Calculator.ItemFor("12*3", nowUtc: Now, zone: Zone)?.Completion);
     }
+
+    /// <summary>
+    /// 0.6.0 真机反馈查同类问题：同一句、晚 61 秒 / 过了零点再问，计算那一行（启动器每搜一次就问一遍）跟着变，没有按输入记住的。
+    /// </summary>
+    [TestMethod]
+    public void SameQueryLaterIsNew()
+    {
+        var later = Now.AddSeconds(61);
+        Assert.AreEqual("明天 00:30", Calculator.ResultFor("东京时间", nowUtc: Now, zone: Zone)?.Display);
+        Assert.AreEqual("明天 00:31", Calculator.ResultFor("东京时间", nowUtc: later, zone: Zone)?.Display);
+        Assert.AreEqual("明天 00:31", Calculator.ItemFor("东京时间", nowUtc: later, zone: Zone)?.Payload);
+        // 本机过了零点：「今天 + 1 天」「还有几天」跟着换
+        var nextDay = Now.AddHours(1);
+        Assert.AreNotEqual(Calculator.ResultFor("今天 + 1 天", nowUtc: Now, zone: Zone)?.Display,
+            Calculator.ResultFor("今天 + 1 天", nowUtc: nextDay, zone: Zone)?.Display);
+        Assert.AreNotEqual(Calculator.ResultFor("2027-01-01 还有几天", nowUtc: Now, zone: Zone)?.Display,
+            Calculator.ResultFor("2027-01-01 还有几天", nowUtc: nextDay, zone: Zone)?.Display);
+    }
 }
