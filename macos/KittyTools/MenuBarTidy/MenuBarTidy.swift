@@ -731,7 +731,7 @@ import os
   }
 
   private func fallBackToAllowList() {
-    Log.menuBar.error("menubar-tidy: 系统开关读写失败，换回白名单")
+    Log.menuBarTidy.error("menubar-tidy: 系统开关读写失败，换回白名单")
     recheck?.cancel()
     switchedTo = nil
     defaults.removeObject(forKey: Prefs.menuBarTidyEngine)

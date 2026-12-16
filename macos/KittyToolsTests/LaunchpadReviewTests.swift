@@ -706,7 +706,7 @@ struct LaunchpadReviewTests {
           wheel3: 0))
       event.flags = []
       let decision = ScrollSmoothing.decide(
-        ScrollTap.wheel(event, isMagicMouse: { _ in false }),
+        ScrollTap.wheel(event, device: { _ in nil }),
         settings: .init(reverseVertical: reverse), excluded: SmoothScroll.pausesSmoothing(panel))
       if reverse {
         #expect(decision == .flip(vertical: true, horizontal: false))

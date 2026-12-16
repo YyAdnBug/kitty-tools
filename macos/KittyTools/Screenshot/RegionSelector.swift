@@ -509,6 +509,7 @@ final class SelectionSession {
     case .color: "color"
     case .scroll: "scroll"
     case .record: "record"
+    case .text: "text"
     }
   }
 
