@@ -1159,6 +1159,7 @@ struct InfoButton: View {
         .fixedSize(horizontal: false, vertical: true)
         .frame(width: 280, alignment: .leading)
         .padding(12)
+        .appAccent()
     }
     .accessibilityLabel(Text("「\(String(localized: about))」的说明"))
     .accessibilityHint(Text(plain: text))
@@ -1166,7 +1167,7 @@ struct InfoButton: View {
 }
 
 /// 带 ⓘ 的一行（设置改版 S5）：左边标题（可挂「新」）和一句副标题，右边 ⓘ + 控件，间距 8（同系统设置 › 通用 › 共享）。
-/// 控件的标签藏起来（读屏照旧读它的标题）；开关写 .toggleStyle(.switch)。不带 ⓘ 的行不用它
+/// 控件的标签藏起来（读屏照旧读它的标题）；开关写 .toggleStyle(.accentSwitch)。不带 ⓘ 的行不用它
 struct SettingRow<Control: View>: View {
   let title: LocalizedStringResource
   var subtitle: LocalizedStringResource? = nil

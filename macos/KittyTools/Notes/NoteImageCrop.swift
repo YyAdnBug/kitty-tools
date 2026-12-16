@@ -130,6 +130,8 @@ final class NoteImageCropView: NSView {
       title: String(localized: "取消"), target: self, action: #selector(cancel(_:)))
     let done = NSButton(title: String(localized: "完成"), target: self, action: #selector(done(_:)))
     done.keyEquivalent = "\r"
+    // 默认按钮是系统强调色：选了具体强调色时换上（AppKit 控件不跟根视图的 .accentColor，Accent.swift 文件头）
+    if let accent = Accent.shared.controlOverride { done.bezelColor = NSColor(accent) }
     for button in [cancel, done] { button.controlSize = .small }
     // 全键盘操作时 Tab 在这几样之间转（keyDown 不认的键交给父类，窗口按 nextKeyView 走）
     nextKeyView = ratioButton

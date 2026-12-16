@@ -44,7 +44,7 @@ struct ShotHistoryView: View {
         Picker("筛选", selection: $model.filter) {
           ForEach(ShotHistoryModel.Filter.allCases) { Text($0.title).tag($0) }
         }
-        .pickerStyle(.segmented)
+        .accentSegmented()
         // 至少 280；四段排不下（英文）时按工具栏里那个控件自己要的宽撑开。不另建 NSSegmentedControl 量：
         // 工具栏里的是 SwiftUI 配的（macOS 27 实测 extraLarge、等宽分段），量出来比它窄，窄了会被挤或裁
         .frame(minWidth: 280)

@@ -144,7 +144,7 @@ struct MenuBarPage: View {
         info: "隐藏后，再打开一次 Kitty Tools（在启动器或访达里）会打开主界面。"
       ) {
         Toggle("在菜单栏显示图标", isOn: $statusItemVisible)
-          .toggleStyle(.switch)
+          .toggleStyle(.accentSwitch)
       }
       .settingsAnchor(.generalMenuBarIcon)
       // 图标藏着时这一行用不了：分组表单里 .disabled 只让控件变淡，整行再乘上禁用的不透明度（同 FeatureGate）
@@ -260,7 +260,7 @@ private struct TileRow: View {
       if active {
         Toggle("在主界面显示「\(tile.title)」", isOn: $isShown)
           .labelsHidden()
-          .toggleStyle(.switch)
+          .toggleStyle(.accentSwitch)
           .controlSize(.mini)
       } else if case .action(let action) = tile.target, let feature = action.feature {
         // 功能叫「打开」，插件叫「添加」（同插件页的说法）；读屏带上是哪一个

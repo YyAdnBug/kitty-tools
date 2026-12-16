@@ -110,7 +110,7 @@ struct HotkeysTab: View {
           "别的 App 的密码框拿着键盘时（系统开着安全输入），系统不把只带 ⌥ 的字母、数字、符号快捷键交给任何 App，免得被偷看密码。打开后，那段时间里每个这样的快捷键临时多一个加 ⌃ 的组合（⌥C 那时按 ⌃⌥C），安全输入关了就撤掉，平时不占这些组合；和别的快捷键撞了的不加。终端开着「安全键盘输入」时不加：它会一直开着，加的组合就一直占着。"
       ) {
         Toggle("输密码时加按 ⌃", isOn: $secureInputFallback)
-          .toggleStyle(.switch)
+          .toggleStyle(.accentSwitch)
       }
       // 拨了马上按新的开关挂上或撤掉（正挡着的时候）
       .settingsAnchor(.hotkeysSecureInput)

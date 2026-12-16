@@ -112,7 +112,7 @@ struct NotesWindowView: View {
         Text(count > 0 ? "\(scope.segmentTitle) \(count)" : scope.segmentTitle).tag(scope)
       }
     }
-    .pickerStyle(.segmented)
+    .accentSegmented()
     .labelsHidden()
   }
 
@@ -332,7 +332,7 @@ private struct NotesToolbar: View, Equatable {
             Label(layout.title, systemImage: layout.symbol).tag(layout)
           }
         }
-        .pickerStyle(.segmented)
+        .accentSegmented()
         .labelStyle(.iconOnly)
         .help("便签墙（⌘1）/ 列表（⌘2）")
       }

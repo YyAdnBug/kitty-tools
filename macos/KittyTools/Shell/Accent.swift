@@ -1,10 +1,17 @@
 // 强调色（设置 › 通用「强调色」，mac-whisker §3「颜色」）：「跟随系统」+ 和系统设置同一排的 8 色（粉色那格换成品牌粉）。
 // 跟随系统（默认）= 本 App 什么都不覆盖：系统强调色是「多色」时就是 AccentColor.colorset 的品牌粉，选了具体颜色就跟它走
-// （系统强调色变了自绘部分跟着重算）；选了 8 色之一 = 自绘部分用它，系统控件（开关、复选框、单选、进度条、主按钮、
-// 文字选中）靠面板和设置窗根视图的 `.accentColor(_:)` 跟上（`.tint` 会把没设前景色的无边框图标按钮一起染色，
-// 还管不到复选框和单选；实测 macOS 15.7）。
-// ponytail: 菜单高亮、键盘焦点环是 AppKit 自己画的，没有公开 API 能改，选了 8 色时它们仍是系统强调色
-// （设置窗侧栏选中改成了自绘，SettingsWindow.swift 文件头）。
+// （系统强调色变了自绘部分跟着重算）；选了 8 色之一 = 自绘部分用它，系统控件（复选框、单选、进度条、主按钮、
+// 文字选中）靠面板、设置窗和每个 sheet / popover 根视图的 `.appAccent()`（= `.accentColor(_:)`）跟上——sheet、popover
+// 不继承外面的（屏外实测 macOS 27.3），里面要再挂一次。根上不挂 `.tint`：会把没设前景色的无边框按钮、下拉菜单的字一起染色，
+// 15 上还管不到复选框和单选（实测 15.7 / 27.3）。
+// 开关和分段选择器另说：macOS 26 起它们是 SwiftUI 自己画的（PlatformSwitch），只认 `.tint`、不认 `.accentColor`
+// （27.3 屏外实测，用户报的「换成蓝色开关还是粉的」）。tint 只挂在开关那一个控件上：`.appAccent()` 顺带把根上的
+// 开关样式换成「系统默认 + tint」（分组表单里没写样式的开关画成开关，表单外照旧是复选框，菜单里照旧是勾），显式写的开关
+// 一律 `.toggleStyle(.accentSwitch)`（显式的样式盖过根上的）、分段一律 `.accentSegmented()`；
+// AccentUsageTests 扫源码不许写回系统的那两种。
+// ponytail: 菜单高亮、键盘焦点环、NSAlert（连同里面的复选框）、AppKit 的 NSSwitch 是系统自己画的，没有公开 API 能改，
+// 选了 8 色时它们仍是系统强调色（设置窗侧栏选中改成了自绘，SettingsWindow.swift 文件头）；AppKit 的默认按钮、分段控件、
+// 滑块各自设 bezelColor / selectedSegmentBezelColor / trackFillColor。
 // 界面一律从 Style.brand / brandInk / onBrand / Shot.accent 取，它们读这里（@Observable：换色后读过它的视图自动重画）；
 // AppKit 图层在创建时取一次（截图遮罩、长截图每次新建）。不读 NSColor.controlAccentColor（社区报告调用它会让「多色」下
 // 部分 AppKit 控件退回系统蓝，FB13688723），跟随系统时用 NSColor(Color.accentColor) 解析。
@@ -178,8 +185,56 @@ struct AccentPalette {
 }
 
 extension View {
-  /// 面板、设置窗的根视图挂一次：选了具体强调色时让系统控件跟上（跟随系统时不覆盖）
-  func appAccent() -> some View { accentColor(Accent.shared.controlOverride) }
+  /// 面板、设置窗、每个 sheet / popover 的根视图挂一次：选了具体强调色时让系统控件跟上（跟随系统时不覆盖）。
+  /// 开关另要 tint（文件头）：根上的开关样式换成系统默认 + tint，跟随系统时和系统的逐像素一样（屏外比过）
+  func appAccent() -> some View {
+    accentColor(Accent.shared.controlOverride).toggleStyle(AccentToggleStyle())
+  }
+
+  /// 分段选择器（替 `.pickerStyle(.segmented)`）：26 起选中的那段是强调色、只认 tint（文件头）。
+  /// 15 上选中段是中性的，不挂（没实机看 15 上挂了会不会染色，宁可不动）
+  func accentSegmented() -> some View { pickerStyle(.segmented).modifier(SegmentedTint()) }
+}
+
+private struct SegmentedTint: ViewModifier {
+  func body(content: Content) -> some View {
+    if #available(macOS 26, *) {
+      content.tint(Accent.shared.controlOverride)
+    } else {
+      content
+    }
+  }
+}
+
+/// 开关的样式：系统的（默认 / 开关）+ 只挂在这一个控件上的 tint（文件头）。跟随系统时 tint 是 nil = 不覆盖，
+/// 和系统的逐像素一样（屏外比过分组表单、表单外、菜单里）；换色后不重建也跟上（读 Accent 在下面那个视图的 body 里）
+struct AccentToggleStyle: ToggleStyle {
+  /// true：显式的开关（`.accentSwitch`，替 `.toggleStyle(.switch)`）；false：系统默认（`.appAccent()` 挂在根上的）
+  var switches = false
+
+  func makeBody(configuration: Configuration) -> some View {
+    AccentToggle(configuration: configuration, switches: switches)
+  }
+}
+
+private struct AccentToggle: View {
+  let configuration: ToggleStyleConfiguration
+  let switches: Bool
+
+  var body: some View {
+    Group {
+      if switches {
+        Toggle(configuration).toggleStyle(.switch)
+      } else {
+        Toggle(configuration).toggleStyle(.automatic)
+      }
+    }
+    .tint(Accent.shared.controlOverride)
+  }
+}
+
+extension ToggleStyle where Self == AccentToggleStyle {
+  static var accentSwitch: AccentToggleStyle { AccentToggleStyle(switches: true) }
 }
 
 /// 0xRRGGBB → sRGB 颜色（便签的纸色表 Notes/NotePaper.swift 也用它）

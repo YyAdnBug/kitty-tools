@@ -240,7 +240,7 @@ private struct ReminderListRow: View {
       Spacer(minLength: 8)
       Toggle("打开「\(reminder.displayTitle)」", isOn: $isOn)
         .labelsHidden()
-        .toggleStyle(.switch)
+        .toggleStyle(.accentSwitch)
         .controlSize(.mini)
       Image(systemName: "chevron.forward")
         .foregroundStyle(.tertiary)

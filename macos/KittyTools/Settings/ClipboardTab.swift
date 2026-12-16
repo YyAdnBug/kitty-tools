@@ -70,7 +70,7 @@ struct ClipboardTab: View {
             title: "选中时原地展开预览", info: "关掉就是纯列表，一屏多露出几行。"
           ) {
             Toggle("选中时原地展开预览", isOn: $showPreview)
-              .toggleStyle(.switch)
+              .toggleStyle(.accentSwitch)
           }
           .disabled(panelStyle == "cards")
           .settingsAnchor(.clipboardLens)
@@ -79,7 +79,7 @@ struct ClipboardTab: View {
             info: "关掉就和别的条目一样，行首一个小方块，一屏多露出几行。"
           ) {
             Toggle("列表里直接显示图片", isOn: $imageRows)
-              .toggleStyle(.switch)
+              .toggleStyle(.accentSwitch)
           }
           .disabled(panelStyle == "cards")
           .settingsAnchor(.clipboardImageRows)
@@ -87,7 +87,7 @@ struct ClipboardTab: View {
             title: "链接显示网页标题和图片", subtitle: "选中链接时联网读取", info: "本机、内网和带登录令牌的网址不读。"
           ) {
             Toggle("链接显示网页标题和图片", isOn: $linkPreview)
-              .toggleStyle(.switch)
+              .toggleStyle(.accentSwitch)
           }
           .settingsAnchor(.clipboardLinkPreview)
         }
@@ -127,14 +127,14 @@ struct ClipboardTab: View {
             info: "想先看内容用 ↑↓；⌘ 单击、⇧ 单击照常多选。"
           ) {
             Toggle("单击条目直接粘贴", isOn: $pasteOnClick)
-              .toggleStyle(.switch)
+              .toggleStyle(.accentSwitch)
           }
           .settingsAnchor(.clipboardPasteOnClick)
           SettingRow(
             title: "默认粘贴为纯文本", subtitle: "↩ 粘贴纯文本，⌥↩ 保留格式", info: "文字的格式总是记下来。"
           ) {
             Toggle("默认粘贴为纯文本", isOn: $pastePlain)
-              .toggleStyle(.switch)
+              .toggleStyle(.accentSwitch)
           }
           .settingsAnchor(.clipboardPastePlain)
         }

@@ -62,7 +62,7 @@ struct SnippetExpandSection: View {
           ?? false
       ) {
         Toggle(Self.title, isOn: $expands.revealsRows)
-          .toggleStyle(.switch)
+          .toggleStyle(.accentSwitch)
       }
       .demoHover(SnippetExpandDemoScene.expand)
       .settingsAnchor(.snippetsExpand)

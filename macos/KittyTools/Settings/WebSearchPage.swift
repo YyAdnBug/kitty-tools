@@ -253,7 +253,7 @@ private struct EngineListRow: View {
       }
       Toggle("「\(title)」没有本地结果时兜底", isOn: enabled)
         .labelsHidden()
-        .toggleStyle(.switch)
+        .toggleStyle(.accentSwitch)
         .controlSize(.mini)
         .help("没有本地结果时用它搜索")
         // 快捷链接不参与兜底：藏起来但留位置，开关和键帽上下对齐

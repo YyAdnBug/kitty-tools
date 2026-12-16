@@ -169,6 +169,7 @@ struct SyncSection: View {
         connecting = false
         syncer.start()
       }
+      .appAccent()
     }
   }
 
@@ -313,7 +314,7 @@ struct SyncSection: View {
     }
     // 「现在也能同步…」那句看过了：离开这一节就不再说
     .onDisappear { syncer.dismissHint() }
-    .sheet(isPresented: $updatingPassword) { SyncPasswordForm(syncer: syncer) }
+    .sheet(isPresented: $updatingPassword) { SyncPasswordForm(syncer: syncer).appAccent() }
   }
 
   /// 「同步的内容」里的一类：勾上才同步；它跟着的功能关着（插件没添加）时说一声（勾着也先不同步）
@@ -333,7 +334,7 @@ struct SyncSection: View {
           if $0, syncer.joins(name) { confirming = name } else { syncer.setSyncs(name, $0) }
         }
       )
-      .toggleStyle(.switch)
+      .toggleStyle(.accentSwitch)
     }
   }
 

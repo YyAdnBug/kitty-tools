@@ -620,7 +620,7 @@ private struct EdgeFineRow: View {
     Toggle(isOn: $fine) {
       Text(plain: edge.title)
     }
-    .toggleStyle(.switch)
+    .toggleStyle(.accentSwitch)
     .disabled(!effect.hasFineAdjust)
   }
 }

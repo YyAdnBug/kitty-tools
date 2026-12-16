@@ -57,7 +57,7 @@ struct RecordTab: View {
               Text("原始").tag(ScreenRecorder.Sharpness.original)
               Text("标准").tag(ScreenRecorder.Sharpness.standard)
             }
-            .pickerStyle(.segmented)
+            .accentSegmented()
           }
           .settingsAnchor(.recordSharpness)
           Picker("开始前倒数", selection: $countdown) {
@@ -76,7 +76,7 @@ struct RecordTab: View {
               Text("全部按键").tag(false)
               Text("只显示快捷键").tag(true)
             }
-            .pickerStyle(.segmented)
+            .accentSegmented()
           }
           .previews(.recording)
           .settingsAnchor(.recordKeysShown)
@@ -156,7 +156,7 @@ struct RecordTab: View {
           Text("30 fps").tag(30)
           Text("60 fps").tag(60)
         }
-        .pickerStyle(.segmented)
+        .accentSegmented()
       }
       .settingsAnchor(.recordFrameRate)
       SettingRow(
@@ -167,7 +167,7 @@ struct RecordTab: View {
           Text("H.264").tag(ScreenRecorder.Codec.h264)
           Text("HEVC").tag(ScreenRecorder.Codec.hevc)
         }
-        .pickerStyle(.segmented)
+        .accentSegmented()
       }
       .settingsAnchor(.recordCodec)
     } header: {
@@ -180,7 +180,7 @@ struct RecordTab: View {
         info: "按快捷键（或点菜单栏、启动器里的「录音」）先在屏幕底部打开录音控制条，点 ● 或再按一次才开始录。"
       ) {
         Toggle("按快捷键后立即开始录音", isOn: $startsImmediately)
-          .toggleStyle(.switch)
+          .toggleStyle(.accentSwitch)
       }
       .settingsAnchor(.recordStartsImmediately)
     } header: {

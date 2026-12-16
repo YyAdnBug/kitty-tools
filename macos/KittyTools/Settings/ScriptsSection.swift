@@ -59,7 +59,7 @@ struct ScriptsSection: View {
         info: "从网上下载的脚本，第一次运行前会先给你看一眼全文。Kitty Tools 自带的大功能（便签、刘海岛这些）是插件，在 设置 › 插件 里添加。"
       ) {
         Toggle("启用脚本命令", isOn: $scriptsOn)
-          .toggleStyle(.switch)
+          .toggleStyle(.accentSwitch)
       }
       // 拨过开关、新建过脚本，「新」就算看过了（光点进这一页不算；WhatsNew）
       .onChange(of: scriptsOn) { touchNew() }
@@ -158,6 +158,7 @@ struct ScriptsSection: View {
         island?.show(
           "已存成「\(url.lastPathComponent)」", detail: "\(candidate.nextStep)", actions: [.reveal(url)])
       }
+      .appAccent()
     }
   }
 

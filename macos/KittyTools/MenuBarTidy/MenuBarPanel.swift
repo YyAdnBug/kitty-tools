@@ -249,8 +249,11 @@ struct MenuBarPanelView: View {
         .foregroundStyle(.secondary)
       Text("没有收起的图标")
         .font(.system(size: 13, weight: .medium))
+      // 文字按钮：不用 .buttonStyle(.link)（系统链接蓝、不跟强调色），mac-whisker §3「颜色」
       Button("在设置里挑要收起的 App…") { model.onSettings() }
-        .buttonStyle(.link)
+        .buttonStyle(.plain)
+        .foregroundStyle(Style.brandInk)
+        .pointerStyle(.link)
         .font(.system(size: 12))
     }
     .frame(maxWidth: .infinity)

@@ -285,7 +285,7 @@ struct LaunchpadTab: View {
           Text("触控板手势")
           Text("捏合打开，张开收起；多个触控板都认")
         }
-        .pickerStyle(.segmented)
+        .accentSegmented()
         .disabled(!enabled)
         .accessibilityHint(Text("拇指和另外几根手指一起在触控板上往中间捏，打开启动台；张开收起"))
         .demoHover(LaunchpadDemoScene.pinch)
@@ -298,7 +298,7 @@ struct LaunchpadTab: View {
           Text("灵敏度")
           Text("越松越容易捏出来")
         }
-        .pickerStyle(.segmented)
+        .accentSegmented()
         .disabled(!enabled || off)
         .demoHover(LaunchpadDemoScene.pinch)
         if systemPinch, !off {

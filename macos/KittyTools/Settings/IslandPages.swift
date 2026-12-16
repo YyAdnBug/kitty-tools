@@ -108,7 +108,7 @@ private struct ActionRow: View {
       Spacer(minLength: 8)
       Toggle("显示「\(action.title)」", isOn: $isOn)
         .labelsHidden()
-        .toggleStyle(.switch)
+        .toggleStyle(.accentSwitch)
         .controlSize(.mini)
         .disabled(!active)
     }
@@ -145,7 +145,7 @@ struct IslandMediaPage: View {
             "音乐、播客、浏览器里的视频都认，点开能暂停、切歌、拖进度。读系统的「正在播放」要另起一个小进程（约 3 MB，没在放时不耗电），关掉就退出。暂停 30 秒后刘海两边收起；想接着放，点刘海再两指往下滑一次还找得到它。"
         ) {
           Toggle("在刘海上显示正在播放", isOn: $nowPlaying)
-            .toggleStyle(.switch)
+            .toggleStyle(.accentSwitch)
         }
         // 0.9.0 的「新」挂在「正在播放」（WhatsNew 的 island-now-playing）：拨过这个开关才算看过
         .onChange(of: nowPlaying) { WhatsNew.touch(section: "正在播放", of: .island) }
@@ -171,7 +171,7 @@ struct IslandMediaPage: View {
             info: "点了收藏这首；第一次点会问能不能控制「音乐」。"
           ) {
             Toggle("播放卡片上显示收藏按钮", isOn: $musicFavorite)
-              .toggleStyle(.switch)
+              .toggleStyle(.accentSwitch)
           }
           .settingsAnchor(.islandMusicFavorite)
           SettingRow(
@@ -179,7 +179,7 @@ struct IslandMediaPage: View {
             info: "比如音乐、浏览器里放视频的那个；切走再出来。"
           ) {
             Toggle("正在用放歌的 App 时不显示", isOn: $hidesWhenActive)
-              .toggleStyle(.switch)
+              .toggleStyle(.accentSwitch)
           }
           .settingsAnchor(.islandHidesWhenActive)
         }
@@ -312,7 +312,7 @@ struct IslandCalendarPage: View {
           info: "点它打开「日历」；已经允许读取「日历」时，旁边还列今天的日程。"
         ) {
           Toggle("点刘海打开时显示月历", isOn: $monthCalendar)
-            .toggleStyle(.switch)
+            .toggleStyle(.accentSwitch)
         }
         .settingsAnchor(.islandCalendar)
         Toggle(isOn: $calendarDots) {
@@ -433,7 +433,7 @@ struct IslandLevelsPage: View {
           info: "按着 ⌥ 时照旧打开系统设置。只接音量 +、音量 −、静音、亮度 +、亮度 − 这五个键；锁屏时、接着调不了音量的输出设备或者外接显示器时，照旧是系统自己的提示。"
         ) {
           Toggle("按音量键、亮度键时显示在刘海上", isOn: $keyLevels.revealsRows)
-            .toggleStyle(.switch)
+            .toggleStyle(.accentSwitch)
         }
         .previews(.levels)
         .settingsAnchor(.islandKeyLevels)
@@ -494,7 +494,7 @@ struct IslandFocusPage: View {
             "刘海两边显示模式的图标和名字；勿扰、睡眠、工作和自己建的模式都认。读的是系统日志里专注模式的切换记录，不要授权；开着时常驻一个约 4 MB 的小进程，这里和提醒都用不着时退出。"
         ) {
           Toggle("在刘海上显示专注模式", isOn: $focus.revealsRows)
-            .toggleStyle(.switch)
+            .toggleStyle(.accentSwitch)
         }
         .settingsAnchor(.islandFocus)
         // 读不到系统日志（不是管理员账户、系统改了日志的写法）
@@ -507,7 +507,7 @@ struct IslandFocusPage: View {
             info: "放歌、倒数时先让给它们；点开能去专注模式设置。"
           ) {
             Toggle("开着时一直挂在刘海上", isOn: $focusPinned)
-              .toggleStyle(.switch)
+              .toggleStyle(.accentSwitch)
           }
           .settingsAnchor(.islandFocusPinned)
           Toggle(isOn: $focusSleepSound) {
@@ -525,7 +525,7 @@ struct IslandFocusPage: View {
             info: "10% 和音量、亮度照常。"
           ) {
             Toggle("专注模式时不弹系统提示", isOn: $focusQuiet)
-              .toggleStyle(.switch)
+              .toggleStyle(.accentSwitch)
           }
           .settingsAnchor(.islandFocusQuiet)
         }

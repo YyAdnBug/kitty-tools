@@ -89,7 +89,7 @@ struct StatusPresetDetail: View {
           Text("样式")
           Text(editing.styleExplanation)
         }
-        .pickerStyle(.segmented)
+        .accentSegmented()
         // 不遮屏才分拦不拦鼠标（issue #60 B2）：键盘一直拦；关掉时鼠标能用，按住胶囊或从菜单栏退出
         if editing.style == .clear {
           Toggle("鼠标和触控板也拦", isOn: binding.blocksPointer)
@@ -107,7 +107,7 @@ struct StatusPresetDetail: View {
         Picker("电源", selection: binding.power) {
           ForEach(StatusPreset.Power.allCases, id: \.self) { Text($0.title).tag($0) }
         }
-        .pickerStyle(.segmented)
+        .accentSegmented()
         // 横排单选包进 LabeledContent：贴着右边线
         LabeledContent("自动结束") {
           Picker("自动结束", selection: binding.autoEndMinutes) {
@@ -273,7 +273,9 @@ struct SymbolGrid: View {
           selection = $0
           showsAnimated = false
         },
-        section: StatusEmoji.packID(current).flatMap { EmojiPack.entries[$0]?.group })
+        section: StatusEmoji.packID(current).flatMap { EmojiPack.entries[$0]?.group }
+      )
+      .appAccent()
     }
     .accessibilityLabel(
       pack.flatMap { StatusEmoji.name($0) }.map { String(localized: "动画表情：\($0)") }
@@ -372,7 +374,7 @@ struct EmojiPackToggle: View {
       title: "自动下载动画表情", subtitle: "关掉后没下好的先显示缩略图", info: Self.footnote
     ) {
       Toggle("自动下载动画表情", isOn: $downloads)
-        .toggleStyle(.switch)
+        .toggleStyle(.accentSwitch)
     }
   }
 }

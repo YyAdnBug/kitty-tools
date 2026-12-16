@@ -98,7 +98,7 @@ struct NotesTab: View {
             info: "# 标题、**粗体**、*斜体*、`代码`、[链接](地址)、三个反引号围起来的代码块，这些写法直接显示成样式，标记只在光标所在的那一行露出来。"
           ) {
             Toggle("Markdown 样式", isOn: $markdown)
-              .toggleStyle(.switch)
+              .toggleStyle(.accentSwitch)
           }
           .settingsAnchor(.notesMarkdown)
           LabeledContent {
@@ -294,7 +294,7 @@ struct NotesTab: View {
           "关掉后便签照样能从快捷键、启动器和全部便签窗口打开。鼠标靠到屏幕边上的药丸就展开一列标签，点一张，便签从边缘滑出来。按住 ⌥ 拖药丸可以换边、换高度。右键一张标签可以直接固定、换颜色、浮到屏幕上、归档、删除；右键「+」或标签之间的空处有新建便签、全部便签和设置。打开的便签点别处就收起，固定（⌘P）之后不收。按住打开的便签侧边那张标签往外拖，它就浮在屏幕上、可以拉大小。浮着的便签一直在别的窗口上面；固定（⌘P）之后，重启还回到原处。"
       ) {
         Toggle("在屏幕边缘显示便签", isOn: $deckEnabled)
-          .toggleStyle(.switch)
+          .toggleStyle(.accentSwitch)
       }
       .settingsAnchor(.notesDeck)
       Group {

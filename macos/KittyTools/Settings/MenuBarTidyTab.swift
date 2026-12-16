@@ -127,7 +127,7 @@ struct MenuBarTidyTab: View {
           title: "始终隐藏", subtitle: alwaysHiddenSubtitle,
           info: "点小箭头只露出「收起」的，「始终隐藏」的照旧藏着；⌥ 点小箭头、按「显示全部菜单栏图标」才全部露出来。关着时始终隐藏的算收起。"
         ) {
-          Toggle("始终隐藏", isOn: $alwaysHidden).toggleStyle(.switch)
+          Toggle("始终隐藏", isOn: $alwaysHidden).toggleStyle(.accentSwitch)
         }
         .gated(by: .menuBarTidy)
         .settingsAnchor(.menuBarTidyAlwaysHidden)
@@ -176,7 +176,7 @@ struct MenuBarTidyTab: View {
           title: "在 Kitty 图标左边显示小箭头", subtitle: "关掉后右键 Kitty 图标 › 菜单栏收纳，或用快捷键展开",
           info: "小箭头和 Kitty 图标在同一格里，拖到哪都跟着。菜单栏上的 Kitty 图标藏着时，小箭头单独排在菜单栏上，图标多时可能被挤到刘海后面。"
         ) {
-          Toggle("在 Kitty 图标左边显示小箭头", isOn: $chevron).toggleStyle(.switch)
+          Toggle("在 Kitty 图标左边显示小箭头", isOn: $chevron).toggleStyle(.accentSwitch)
         }
         .gated(by: .menuBarTidy)
         .demoHover(MenuBarTidyDemoScene.chevron)
@@ -186,7 +186,7 @@ struct MenuBarTidyTab: View {
             title: "麦克风、摄像头开始用时展开", subtitle: "让系统的提示露出来",
             info: "收着时系统会把「谁在用麦克风、摄像头」的提示也一起藏起来。开始用的那一刻全部展开一次，之后照常收回；屏幕角上的小圆点一直都在。"
           ) {
-            Toggle("麦克风、摄像头开始用时展开", isOn: $captureExpands).toggleStyle(.switch)
+            Toggle("麦克风、摄像头开始用时展开", isOn: $captureExpands).toggleStyle(.accentSwitch)
           }
           .gated(by: .menuBarTidy)
           .demoHover(MenuBarTidyDemoScene.capture)
@@ -205,7 +205,7 @@ struct MenuBarTidyTab: View {
           title: "记下图标菜单里的项", subtitle: "从面板、启动器打开过的菜单，里面的项以后直接搜得到",
           info: "图标的菜单是点开时才有的，所以只认打开过的。只记菜单项的标题，太长的（剪贴板内容这类）不记；只存在这台 Mac 上，不导出、不同步。关掉就全部忘掉。"
         ) {
-          Toggle("记下图标菜单里的项", isOn: $remembersMenus).toggleStyle(.switch)
+          Toggle("记下图标菜单里的项", isOn: $remembersMenus).toggleStyle(.accentSwitch)
         }
         .gated(by: .menuBarTidy)
         .settingsAnchor(.menuBarTidyRemembersMenus)
@@ -266,6 +266,7 @@ struct MenuBarTidyTab: View {
         }
       }
       .padding(20)
+      .appAccent()
     }
   }
 
@@ -476,6 +477,7 @@ struct MenuBarTidyTab: View {
         }
       }
       .padding(20)
+      .appAccent()
     }
   }
 
@@ -605,7 +607,7 @@ struct MenuBarTidyTab: View {
           info:
             "收着时系统不理时钟、电池、Wi‑Fi 这些图标的点击。指针移过去时先全部放开（收起的图标会露一下），移开、它们的面板关了再收回。按 🌐 N 打开通知中心这个办法帮不上，收着时还是打不开。"
         ) {
-          Toggle("指针移到系统图标上时先放开", isOn: $systemRelease).toggleStyle(.switch)
+          Toggle("指针移到系统图标上时先放开", isOn: $systemRelease).toggleStyle(.accentSwitch)
         }
         .gated(by: .menuBarTidy)
         .settingsAnchor(.menuBarTidySystemRelease)

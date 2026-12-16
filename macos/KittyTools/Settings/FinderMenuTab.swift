@@ -153,7 +153,7 @@ struct FinderMenuTab: View {
             "关掉后我们这几项一个图标都不带，子菜单里的文件夹、App 和文件类型也不带。macOS 15 上访达自己的右键项没有图标，关掉后字就排齐了。"
         ) {
           Toggle("菜单里显示图标", isOn: $icons)
-            .toggleStyle(.switch)
+            .toggleStyle(.accentSwitch)
         }
         .settingsAnchor(.finderIcons)
         ForEach(Self.rows, id: \.self) { item in
@@ -331,7 +331,7 @@ struct FinderMenuTab: View {
         } ?? false
       ) {
         Toggle("在访达里用 ⌘X 剪切、⌘V 移动", isOn: $keys.revealsRows)
-          .toggleStyle(.switch)
+          .toggleStyle(.accentSwitch)
       }
       .onChange(of: keys) { WhatsNew.touch(section: "在访达里用 ⌘X 剪切、⌘V 移动", of: .finderMenu) }
       // 表单开着时从系统设置回来，当 key 的是表单不是设置窗（onSettingsBecameKey 不来）：App 回到前台时重查授权

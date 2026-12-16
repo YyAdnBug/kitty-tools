@@ -130,7 +130,7 @@ struct IslandTab: View {
           info: "两指往下滑也行；刘海两边挂着东西时打开它的卡片，没有时是快捷动作。装了别的刘海 App 时可以关掉：提示和挂在刘海两边的录制计时这些照常，快捷键照样能叫出快捷动作。"
         ) {
           Toggle("点刘海打开", isOn: $notchClicks)
-            .toggleStyle(.switch)
+            .toggleStyle(.accentSwitch)
         }
         .previews(.notchClick)
         .settingsAnchor(.islandNotchClicks)
@@ -139,7 +139,7 @@ struct IslandTab: View {
           info: "关着时停上去只鼓起一点、点一下才展开；打开后刘海两边挂着东西时，指针停一下就展开成卡片。"
         ) {
           Toggle("停在刘海上自动展开", isOn: $hoverExpands)
-            .toggleStyle(.switch)
+            .toggleStyle(.accentSwitch)
         }
         .previews(.hoverExpand)
         .settingsAnchor(.islandHoverExpands)
@@ -156,7 +156,7 @@ struct IslandTab: View {
           info: "本次启动以来的，新的在前；不列也不影响提示照常弹出。"
         ) {
           Toggle("列出最近的提示", isOn: $showsHistory)
-            .toggleStyle(.switch)
+            .toggleStyle(.accentSwitch)
         }
         .settingsAnchor(.islandShowsHistory)
         // 菜单栏收纳插件添加了才有这一行（那一排就是它收起的图标）
@@ -231,7 +231,7 @@ struct IslandTab: View {
         info: "系统设置里开着「降低透明度」时不模糊。"
       ) {
         Toggle("展开时模糊四周", isOn: $blur)
-          .toggleStyle(.switch)
+          .toggleStyle(.accentSwitch)
       }
       .settingsAnchor(.islandBlur)
       Toggle(isOn: $outlined) {

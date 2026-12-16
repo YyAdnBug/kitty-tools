@@ -207,13 +207,13 @@ struct TranslateServiceDetail: View {
           Text(model.replacing("Index-Translate-", with: "")).tag(model)
         }
       }
-      .pickerStyle(.segmented)
+      .accentSegmented()
     case .ai:
       TextField("名称", text: service.name)
       Picker("协议", selection: Binding(service.aiProtocol, default: .openai)) {
         ForEach(TranslateService.AIProtocol.allCases, id: \.self) { Text($0.title).tag($0) }
       }
-      .pickerStyle(.segmented)
+      .accentSegmented()
       TextField(
         "服务地址", text: Binding(service.baseURL, default: ""),
         prompt: Text(Self.addressHint(service.wrappedValue.aiProtocol ?? .openai)))
@@ -222,7 +222,7 @@ struct TranslateServiceDetail: View {
         Text("官方 API").tag(false)
         Text("DeepLX（自建）").tag(true)
       }
-      .pickerStyle(.segmented)
+      .accentSegmented()
       if service.wrappedValue.usesDeepLX == true {
         TextField(
           "DeepLX 地址", text: Binding(service.baseURL, default: ""),

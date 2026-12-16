@@ -109,7 +109,7 @@ struct CompressSkipPage: View {
             .buttonStyle(.borderless)
             .help("添加名字")
             .popover(isPresented: $adding, arrowEdge: .bottom) {
-              SkipNameForm(text: $text) { adding = false }
+              SkipNameForm(text: $text) { adding = false }.appAccent()
             }
           }
         } header: {

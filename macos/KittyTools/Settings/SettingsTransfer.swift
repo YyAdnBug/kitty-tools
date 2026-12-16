@@ -120,7 +120,7 @@ struct TransferSection: View {
       info: "导入前也会先存一份，设置和快捷键导错了能换回去。不含密钥。"
     ) {
       Toggle("每天自动备份", isOn: $backsUp.revealsRows)
-        .toggleStyle(.switch)
+        .toggleStyle(.accentSwitch)
     }
     .onChange(of: backsUp) { _, isOn in if isOn { backupNow() } }
     .settingsAnchor(.generalBackup)

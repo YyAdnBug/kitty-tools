@@ -114,7 +114,7 @@ struct StatusScreenTab: View {
             info: "屏幕边上也不冒眼睛；标题照样晃一下。系统设置里打开了「减弱动态效果」时，这些动画都不做，标题也不晃。"
           ) {
             Toggle("告示上的动画", isOn: $animations)
-              .toggleStyle(.switch)
+              .toggleStyle(.accentSwitch)
           }
           .settingsAnchor(.statusAnimations)
           EmojiPackToggle()

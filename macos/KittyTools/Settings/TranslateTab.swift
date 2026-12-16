@@ -158,7 +158,7 @@ struct TranslateTab: View {
           .settingsAnchor(.translateCopyToTranslate)
           SettingRow(title: "自动复制译文", info: "复制即译弹出的翻译不会自动复制，免得覆盖你刚复制的原文。") {
             Toggle("自动复制译文", isOn: $autoCopy)
-              .toggleStyle(.switch)
+              .toggleStyle(.accentSwitch)
           }
           .settingsAnchor(.translateAutoCopy)
           screenshotRows
@@ -224,7 +224,7 @@ struct TranslateTab: View {
       Section {
         SettingRow(title: "查单个词时显示系统词典的释义", info: "查单个词时不自动复制、不给「替换原文」。") {
           Toggle("查单个词时显示系统词典的释义", isOn: $systemDictionary)
-            .toggleStyle(.switch)
+            .toggleStyle(.accentSwitch)
         }
         .settingsAnchor(.translateSystemDictionary)
         Toggle("查单个词时大模型按词典回答（读音、词性、例句）", isOn: $wordMode)
@@ -302,7 +302,7 @@ struct TranslateTab: View {
               Text($0 == 0 ? "不限" : "\($0) 条").tag($0)
             }
           }
-          .pickerStyle(.segmented)
+          .accentSegmented()
         }
         .disabled(!historyEnabled)
         .settingsAnchor(.translateHistoryLimit)
@@ -371,7 +371,7 @@ struct TranslateTab: View {
         Text("在浮窗里看").tag(false)
         Text("盖回原图").tag(true)
       }
-      .pickerStyle(.segmented)
+      .accentSegmented()
     }
     // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew。0.7.2 那一条按原来的标题记，key 不改）
     .onChange(of: screenshotOverlay) {
@@ -380,7 +380,7 @@ struct TranslateTab: View {
     .settingsAnchor(.translateOverlay)
     SettingRow(title: "截图翻译时复制识别出的原文", info: copyRecognizedInfo) {
       Toggle("截图翻译时复制识别出的原文", isOn: $copyRecognized)
-        .toggleStyle(.switch)
+        .toggleStyle(.accentSwitch)
     }
     .settingsAnchor(.translateCopyRecognized)
   }
@@ -649,7 +649,7 @@ private struct ServiceListRow: View {
       Spacer(minLength: 8)
       Toggle("启用「\(service.displayName)」", isOn: $service.isEnabled)
         .labelsHidden()
-        .toggleStyle(.switch)
+        .toggleStyle(.accentSwitch)
         .controlSize(.mini)
       Image(systemName: "chevron.forward")
         .foregroundStyle(.tertiary)

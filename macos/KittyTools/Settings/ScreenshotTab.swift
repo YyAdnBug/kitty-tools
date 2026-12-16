@@ -172,7 +172,7 @@ struct ScreenshotTab: View {
               // 拷成的文件跟「存成 JPG」（产品体检 C6）
               (savesJPEG ? Text("JPG 文件") : Text("PNG 文件")).tag("file")
             }
-            .pickerStyle(.segmented)
+            .accentSegmented()
           }
           // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew）
           .onChange(of: copyAs) { WhatsNew.touch(section: "截图拷贝为", of: .screenshot) }
@@ -212,7 +212,7 @@ struct ScreenshotTab: View {
               .disabled(!shutterSound)
               .help("试听快门声")
             Toggle("截图时播放快门声", isOn: $shutterSound)
-              .toggleStyle(.switch)
+              .toggleStyle(.accentSwitch)
           }
           .settingsAnchor(.screenshotShutter)
         }
@@ -301,7 +301,7 @@ struct ScreenshotTab: View {
           info: "截图、长截图、录屏录音都留在这里；打码会直接打进存下的图。历史只在这台 Mac 上，不跟着同步。"
         ) {
           Toggle("保留截图历史", isOn: $keepsHistory.revealsRows)
-            .toggleStyle(.switch)
+            .toggleStyle(.accentSwitch)
         }
         .settingsAnchor(.screenshotHistory)
         if keepsHistory {
@@ -347,7 +347,7 @@ struct ScreenshotTab: View {
         info: "存储、拖出去、拷贝成文件、共享的都是 JPG；拷贝的图像照旧是 PNG。截图历史里留的原图不变。"
       ) {
         Toggle("存成 JPG", isOn: $savesJPEG.revealsRows)
-          .toggleStyle(.switch)
+          .toggleStyle(.accentSwitch)
       }
       .settingsAnchor(.screenshotJPEG)
       SettingRow(
@@ -355,7 +355,7 @@ struct ScreenshotTab: View {
         info: "存储、拖出去、拷贝、共享的都按这个大小。截图历史里留的原图不变。"
       ) {
         Toggle("Retina 屏按 1 倍大小存", isOn: $savesOneX)
-          .toggleStyle(.switch)
+          .toggleStyle(.accentSwitch)
       }
       .settingsAnchor(.screenshotOneX)
     }
@@ -363,7 +363,7 @@ struct ScreenshotTab: View {
     Section {
       SettingRow(title: "截图带上鼠标指针", info: "带上的是按快捷键那一刻的指针；识字、截图翻译不带。") {
         Toggle("截图带上鼠标指针", isOn: $cursor)
-          .toggleStyle(.switch)
+          .toggleStyle(.accentSwitch)
       }
       .settingsAnchor(.screenshotCursor)
       SettingRow(
@@ -371,7 +371,7 @@ struct ScreenshotTab: View {
         info: "桌面上的文件不进截图和录屏，桌面本身照常；录屏中访达新弹出的菜单、窗口最多晚 1 秒才录进去。"
       ) {
         Toggle("截图、录屏时隐藏桌面图标", isOn: $hidesDesktopIcons)
-          .toggleStyle(.switch)
+          .toggleStyle(.accentSwitch)
       }
       .settingsAnchor(.screenshotHideDesktop)
     }
@@ -384,7 +384,7 @@ struct ScreenshotTab: View {
           "画面就是框选时看到的；别的 App 的窗口挡住的地方换成这扇窗口自己的，拷贝、存储、钉图都带透明边。框选时这扇窗口的框照它自己的圆角画；选区拖动过、窗口有一部分在屏幕外、关掉这项时按「截图圆角」裁。"
       ) {
         Toggle("窗口截图带阴影", isOn: $windowShadow)
-          .toggleStyle(.switch)
+          .toggleStyle(.accentSwitch)
       }
       .settingsAnchor(.screenshotWindowShadow)
       SettingRow(
@@ -420,7 +420,7 @@ struct ScreenshotTab: View {
         info: "拖动框选、单击选中、双击直接拷贝这些，3 秒后自己淡出。"
       ) {
         Toggle("框选时显示操作提示", isOn: $showsHint)
-          .toggleStyle(.switch)
+          .toggleStyle(.accentSwitch)
       }
       .settingsAnchor(.screenshotHint)
       ThumbnailRow(
@@ -446,7 +446,7 @@ struct ScreenshotTab: View {
         isNew: WhatsNew.marks(section: "框选时保持屏幕原色", of: .screenshot, in: navigation.fresh)
       ) {
         Toggle("框选时保持屏幕原色", isOn: $keepsColors)
-          .toggleStyle(.switch)
+          .toggleStyle(.accentSwitch)
       }
       // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew）
       .onChange(of: keepsColors) { WhatsNew.touch(section: "框选时保持屏幕原色", of: .screenshot) }
@@ -480,7 +480,7 @@ struct ScreenshotTab: View {
         info: "⌘C 拷贝。空白处照旧拖着挪，按住 ⌥ 在哪都能挪。"
       ) {
         Toggle("钉图上的字可以直接选", isOn: $pinSelectsText)
-          .toggleStyle(.switch)
+          .toggleStyle(.accentSwitch)
       }
       .settingsAnchor(.screenshotPinText)
     }
@@ -491,7 +491,7 @@ struct ScreenshotTab: View {
         info: "同一段里的行接起来，段和段之间保留换行：中文、日文的行直接接上，其它文字之间加空格。截图翻译总是这样接。框选里有二维码或条码时复制它的内容。"
       ) {
         Toggle("识字后把同一段里的换行接起来", isOn: $joinLines)
-          .toggleStyle(.switch)
+          .toggleStyle(.accentSwitch)
       }
       .settingsAnchor(.screenshotJoinLines)
       JoinLinesPreview(joins: joinLines)
@@ -500,7 +500,7 @@ struct ScreenshotTab: View {
         info: "面板收起两分钟后释放识字模型占用的内存，下次识字时要重新加载。关掉后模型一直留着，开着截图或翻译时启动就在后台加载好，第一次识字快一点。"
       ) {
         Toggle("空闲时释放识字模型", isOn: $releaseOCRWhenIdle)
-          .toggleStyle(.switch)
+          .toggleStyle(.accentSwitch)
       }
       .settingsAnchor(.screenshotReleaseOCR)
     }
