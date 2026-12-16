@@ -497,6 +497,12 @@ public sealed record ScriptCommand
 public sealed record ScriptInvocation(ScriptCommand Script, string Keyword, IReadOnlyList<string> Arguments, int Typing = 0)
 {
     public bool IsMissing => Arguments.Count < Script.RequiredCount;
+
+    /// <summary>
+    /// 搜索框里打着密码参数（mac holdsSecret，第三轮 C3）：下面的普通结果里不出网页搜索的行——兜底和关键词那一行的标题是整句明文，
+    /// Enter 就把密码发给了搜索引擎（mac 第七轮体检 E10）。
+    /// </summary>
+    public bool HoldsSecret => Script.HasSecret && Arguments.Count > 0;
 }
 
 /// <summary>列表脚本的一条结果。</summary>
@@ -541,6 +547,26 @@ public static partial class ScriptText
         => !hasResult ? ListRun.Run
             : arriving || (filters && sameShow) ? ListRun.Keep
             : ListRun.Rerun;
+
+    /// <summary>
+    /// 「别名 空格 …」那几行放哪（mac search() 的 leading / trailing 和 startList）：排在普通结果前面，下面照常接普通结果
+    /// （「time machine」照样搜得到应用、「time in tokyo」照样出时区那一行）。下载来、还没看过的（trusted = false）接在普通结果后面：
+    /// Enter 在它上面是先看全文，不抢第一行。列表脚本没跑成（failed）、others 里又有别的结果时那行错误不留；网页搜索、补全提示这些
+    /// 兜底（Search / Prompt）不算——只剩它们时留着，让人知道脚本为什么没给结果。
+    /// others：拿来看「下面还有没有别的结果」的那些（mac：普通列表看别的全部，自己过滤的看本地结果）。
+    /// </summary>
+    public static (IReadOnlyList<LauncherItem> Leading, IReadOnlyList<LauncherItem> Trailing) InvocationPlacement(
+        IReadOnlyList<LauncherItem> rows, bool trusted, bool failed, IEnumerable<LauncherItem> others)
+    {
+        if (!trusted)
+        {
+            return (Array.Empty<LauncherItem>(), rows);
+        }
+
+        return failed && others.Any(item => item.Kind is not (LauncherKind.Search or LauncherKind.Prompt))
+            ? (Array.Empty<LauncherItem>(), Array.Empty<LauncherItem>())
+            : (rows, Array.Empty<LauncherItem>());
+    }
 
     /// <summary>
     /// 输入是不是在给某条脚本传参数：要参数的脚本里，别名或标题（不分大小写）后面跟着空白的；几条都对得上时取词长的。

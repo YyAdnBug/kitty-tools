@@ -222,7 +222,6 @@ public static partial class L10nTable
         ("过一会儿就能当应用搜到", "It will show up as an app in a moment"),
 
         // 脚本命令
-        ("script.noResults", "No results"),
         ("还要填「{0}」", "“{0}” is still needed"),
         ("选项里没有这个", "That’s not one of the options"),
         ("没能打开「{0}」", "Couldn’t Open “{0}”"),

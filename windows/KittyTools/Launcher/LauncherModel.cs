@@ -450,12 +450,6 @@ internal sealed partial class LauncherModel
             return new List<LauncherItem> { LauncherCommands.TranslateItem(text, Definition(text)) };
         }
 
-        // 「别名 空格 参数」给脚本（PLAN-v18 L1）：内置命令先认（上面那几样），其次脚本，网页搜索的关键词最后
-        if (ScriptText.InvocationFor(original, Scripts, ScriptAlias) is { } invocation)
-        {
-            return ScriptRows(invocation);
-        }
-
         // 「cb 词」（带空格）只有这一行；单输 cb 时它排第一，后面照常接本地结果（mac 体检 B33）。
         if (clipboardOn && LauncherCommands.ClipQuery(query) is { } keyword && query.Trim().Length > 2)
         {
@@ -485,6 +479,12 @@ internal sealed partial class LauncherModel
             return KeepAwakeLauncher.Items(awake, KeepAwakeHost.HasSession ? KeepAwakeHost.Status() : null, DateTime.UtcNow, TimeZoneInfo.Local);
         }
 
+        // 「别名 空格 参数」给脚本（PLAN-v18 L1）：内置命令先认（上面那几样），其次脚本，网页搜索的关键词最后。
+        // 它的那几行排在普通结果前面、下面照常接普通结果（2026-12-16 照 mac search() invocationRows：「time machine」照样搜得到应用）
+        var invocation = ScriptText.InvocationFor(original, Scripts, ScriptAlias);
+        var (scriptRows, scriptFailed) = invocation is null ? (new List<LauncherItem>(), false) : ScriptRows(invocation);
+        // 参数里有密码：不出网页搜索的行（mac 第七轮体检 E10：兜底、关键词那一行的标题都是整句明文）
+        var secret = invocation?.HoldsSecret == true;
         var command = query.Trim();
         var trimmed = original.Trim();
         if (trimmed.Length == 0)
@@ -494,7 +494,7 @@ internal sealed partial class LauncherModel
 
         var engines = Engines;
         var direct = DirectItems.ItemsFor(trimmed);
-        var keywordItem = WebSearch.KeywordItem(trimmed, engines);
+        var keywordItem = secret ? null : WebSearch.KeywordItem(trimmed, engines);
         var prompts = WebSearch.PromptItems(trimmed, engines);
         var commandPrompts = LauncherCommands.PromptItems(command);
         var currencyPrompts = ExchangeRates.PromptItems(command);
@@ -581,22 +581,16 @@ internal sealed partial class LauncherModel
                          lower.StartsWith("http://", StringComparison.Ordinal) ||
                          lower.StartsWith("https://", StringComparison.Ordinal);
         var wantsFallback = local.Count == 0 || SettingsService.Current.LauncherFallbackAlways;
-        var fallback = keywordItem is null && wantsFallback && !isExplicit
+        var fallback = keywordItem is null && wantsFallback && !isExplicit && !secret
             ? WebSearch.FallbackItems(trimmed, engines)
             : new List<LauncherItem>();
-        // 兜底那一组最后一行「在文件里搜「词」」（PLAN-v25 F15；PLAN-v41 照 mac 挪到网页兜底后面：没有本地结果时 Enter 照旧是网页搜索）：
-        // Enter 换成「空格 + 词」进文件搜索；open 命令关掉了就不出
-        if (keywordItem is null && wantsFallback && !isExplicit && CommandOn("builtin:open") && !LauncherCommands.IsTooShort(trimmed))
-        {
-            fallback.Add(FileSearchHints.FallbackItem(trimmed));
-        }
 
         // 直达项和书签 / 用过的网址可能是同一项：按 id 去重，留靠前的。
         // 在这个输入下选过的本地结果排到固定行前面（第四轮体检 E8）。
         // 只有一字不差选过的才提到固定行前面（PLAN-v18 L6：开头对上的只加分，不越过固定行）
         var ordered = LauncherMatch.Promoting(local, top, item => LauncherUsageStore.Instance?.Chose(item, trimmed) == true);
-        // 脚本的别名一字不差：排第一（mac：别名一字不差排第一）
-        if (Scripts.FirstOrDefault(script => ScriptAlias(script) == LauncherMatch.Fold(trimmed)) is { } aliasedScript)
+        // 脚本的别名一字不差：排第一（mac：别名一字不差排第一）。下载来、还没看过的不算（mac 第三轮评审：头部写个 ip 就能抢走第一行）
+        if (Scripts.FirstOrDefault(script => !script.IsDownloaded && ScriptAlias(script) == LauncherMatch.Fold(trimmed)) is { } aliasedScript)
         {
             var row = ScriptItem(aliasedScript);
             ordered.RemoveAll(item => item.Id == row.Id);
@@ -616,18 +610,32 @@ internal sealed partial class LauncherModel
         // 「新建提醒…」提示排在本地结果后面：输「提醒」想打开别的「提醒」应用的，Enter 照旧打开它（mac）。
         var reminderPrompts = remindersOn && !remindBlocked ? ReminderLauncher.Prompts(command) : Array.Empty<LauncherItem>();
         var translatePartial = translateOn ? LauncherCommands.TranslatePromptsPartial(command) : new List<LauncherItem>();
-        var tail = history.Concat(prompts.Partial).Concat(Relabeled(commandPrompts.Partial)).Concat(Relabeled(translatePartial))
+        var beforeFallback = history.Concat(prompts.Partial).Concat(Relabeled(commandPrompts.Partial)).Concat(Relabeled(translatePartial))
             .Concat(Relabeled(currencyPrompts.Partial))
             .Concat(Relabeled(reminderPrompts))
             // 没添加的插件打到名字或关键词：「添加…插件」一行，本地结果后面、兜底前面（PLAN-v20 K2）
             .Concat(PluginOffers.For(trimmed, Features.PluginInfos, Features.Plugins.Where(Features.IsOn).Select(Features.Key).ToHashSet()))
-            .Concat(fallback)
-            // 对得上的设置项（PLAN-v41 R209，mac 036e71c2 S3）：排在最后——没有本地结果时 Enter 照旧是兜底那一行
-            .Concat(SettingsIndex.LauncherRows(trimmed, SettingsWindow.SearchablePages(), SettingsWindow.Shown))
             .ToList();
+        // 对得上的设置项（PLAN-v41 R209，mac 036e71c2 S3）：排在最后——没有本地结果时 Enter 照旧是兜底那一行
+        var settingRows = SettingsIndex.LauncherRows(trimmed, SettingsWindow.SearchablePages(), SettingsWindow.Shown);
         // 前台程序的菜单项（PLAN-v32，mac N3）：同书签至少 2 个字才搜；排在本地结果后面、浏览历史前面，本地结果一条都没有时排到兜底后面
         var menus = longEnough ? MenuMatches(trimmed) : new List<LauncherItem>();
-        return MenuSearch.Place(ordered, menus, tail)
+        // 脚本的那几行：排在普通结果前面，下载来没看过的接在后面；列表没跑成、下面又有别的结果时那行错误不留
+        // （mac startList 看别的全部、自己过滤的看本地结果；兜底的网页搜索不算，所以这里不带它）
+        var (leading, trailing) = invocation is null
+            ? (Array.Empty<LauncherItem>(), Array.Empty<LauncherItem>())
+            : ScriptText.InvocationPlacement(scriptRows, trusted: !invocation.Script.IsDownloaded, scriptFailed,
+                invocation.Script.Filters ? ordered : ordered.Concat(menus).Concat(beforeFallback).Concat(settingRows));
+        // 兜底那一组最后一行「在文件里搜「词」」（PLAN-v25 F15；PLAN-v41 照 mac 挪到网页兜底后面：没有本地结果时 Enter 照旧是网页搜索）：
+        // Enter 换成「空格 + 词」进文件搜索；open 命令关掉了就不出；脚本的行也算结果（mac head.isEmpty）
+        if (keywordItem is null && wantsFallback && !isExplicit && !secret && leading.Count + trailing.Count == 0 &&
+            CommandOn("builtin:open") && !LauncherCommands.IsTooShort(trimmed))
+        {
+            fallback.Add(FileSearchHints.FallbackItem(trimmed));
+        }
+
+        var tail = beforeFallback.Concat(fallback).Concat(settingRows).ToList();
+        return MenuSearch.Place(leading.Concat(ordered).Concat(trailing).ToList(), menus, tail)
             .Where(item => !Hidden(item) && seen.Add(item.Id))
             .ToList();
     }
@@ -2763,10 +2771,12 @@ internal sealed partial class LauncherModel
     private bool _listArriving;
 
     /// <summary>
-    /// 「别名 空格 参数」那几行：正在打的参数是下拉的列出选项（Enter / Tab 补进去）；列表脚本（mode list）停 0.25 s 跑一遍、
-    /// 每行一条结果（filter 的只跑一次、按打的字过滤）；别的就是脚本那一行。
+    /// 「别名 空格 参数」那几行（排在普通结果前面，Assemble 里接普通结果）：正在打的参数是下拉的列出选项（Enter / Tab 补进去）；
+    /// 列表脚本（mode list）停 0.25 s 跑一遍、每行一条结果（filter 的只跑一次、按打的字过滤），没跑成是一行错误（Failed）、
+    /// 跑出来一行都没有就不出行（同 mac：下面照常是普通结果）；从网上下载、还没看过的不跑，是脚本那一行（Enter 先看全文）；
+    /// 别的就是脚本那一行。
     /// </summary>
-    private List<LauncherItem> ScriptRows(ScriptInvocation invocation)
+    private (List<LauncherItem> Rows, bool Failed) ScriptRows(ScriptInvocation invocation)
     {
         var script = invocation.Script;
         var rows = new List<LauncherItem>();
@@ -2794,15 +2804,22 @@ internal sealed partial class LauncherModel
 
                 if (rows.Count > 0)
                 {
-                    return rows;
+                    return (rows, false);
                 }
             }
         }
 
-        if (script.Mode != ScriptMode.List)
+        // 从网上下载、还没看过的列表脚本也不跑（mac invocationRows / startList 同一个条件）：看过全文去掉标记、脚本库重读完才跑
+        if (script.Mode != ScriptMode.List || script.IsDownloaded)
         {
-            rows.Add(ScriptItem(script, invocation.Arguments));
-            return rows;
+            var row = ScriptItem(script, invocation.Arguments);
+            if (script.IsDownloaded && !invocation.IsMissing && script.InvalidChoice(invocation.Arguments) is null)
+            {
+                row = row with { Subtitle = T("从网上下载的脚本，↩ 先看一眼") };
+            }
+
+            rows.Add(row);
+            return (rows, false);
         }
 
         // 列表：filter 的一次呼出只跑一次（不带参数）、按打的字过滤；别的每搜一次跑一遍，跑完之前先列着这组参数上一次的
@@ -2818,7 +2835,14 @@ internal sealed partial class LauncherModel
         {
             if (result.Failure is { } failure)
             {
-                return new List<LauncherItem> { ListNote(script, failure) };
+                return (new List<LauncherItem> { ListNote(script, failure) }, true);
+            }
+
+            if (result.Lines.Count == 0)
+            {
+                // 脚本一行都没给：不出行，下面照常是普通结果；什么都没有时那一行字说是它没给（mac startList 的 emptyText）
+                EmptyText = T("「{0}」没有给出结果", script.Title);
+                return (rows, false);
             }
 
             var filter = script.Filters ? LauncherMatch.Fold(string.Join(" ", invocation.Arguments)) : string.Empty;
@@ -2841,16 +2865,17 @@ internal sealed partial class LauncherModel
                 });
             }
 
-            return rows.Count > 0 ? rows : new List<LauncherItem> { ListNote(script, L10n.Id("script.noResults", "没有结果")) };
+            // 自己过滤的按打的字一行都没剩：同样不出行（mac filtered 是空的就是空的）
+            return (rows, false);
         }
 
         if (invocation.IsMissing)
         {
-            return new List<LauncherItem> { ScriptItem(script, invocation.Arguments) };
+            return (new List<LauncherItem> { ScriptItem(script, invocation.Arguments) }, false);
         }
 
         StartList(script, invocation.Arguments, key);
-        return new List<LauncherItem> { ListNote(script, T("正在运行…")) };
+        return (new List<LauncherItem> { ListNote(script, T("正在运行…")) }, false);
     }
 
     private LauncherItem ListNote(ScriptCommand script, string text) => new()

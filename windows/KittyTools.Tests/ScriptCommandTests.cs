@@ -243,4 +243,55 @@ public sealed class ScriptCommandTests
         Assert.AreEqual(ListRun.Keep, ScriptText.ListRunFor(hasResult: true, filters: false, sameShow: true, arriving: true));
         Assert.AreEqual(ListRun.Keep, ScriptText.ListRunFor(hasResult: true, filters: true, sameShow: false, arriving: true));
     }
+
+    /// <summary>
+    /// 「别名 空格 …」不再只列那条脚本（2026-12-16，mac search() 的 leading / trailing 和 startList）：脚本的行排在普通结果前面；
+    /// 下载来没看过的接在后面；列表没跑成、下面又有别的结果时错误那行不留，只剩网页搜索 / 补全提示这些兜底时留着。
+    /// </summary>
+    [TestMethod]
+    public void InvocationRowsSitAboveOrdinaryResults()
+    {
+        LauncherItem Row(LauncherKind kind, string target) => new() { Kind = kind, Target = target, Title = target };
+        var script = new[] { Row(LauncherKind.Script, "scriptline:0"), Row(LauncherKind.Script, "scriptline:1") };
+        var error = new[] { Row(LauncherKind.Script, "scriptline:-1") };
+        var app = Row(LauncherKind.App, @"C:\apps\Time Machine.exe");
+        var calculation = Row(LauncherKind.Calculation, "time in tokyo");
+        var fallback = new[] { Row(LauncherKind.Search, "web"), Row(LauncherKind.Prompt, "file-search") };
+
+        var (leading, trailing) = ScriptText.InvocationPlacement(script, trusted: true, failed: false, new[] { app });
+        CollectionAssert.AreEqual(script, leading.ToArray());
+        Assert.AreEqual(0, trailing.Count);
+
+        // 下载来、还没看过的：接在普通结果后面（Enter 在它上面是先看全文）
+        (leading, trailing) = ScriptText.InvocationPlacement(script, trusted: false, failed: false, new[] { app });
+        Assert.AreEqual(0, leading.Count);
+        CollectionAssert.AreEqual(script, trailing.ToArray());
+
+        // 没跑成：下面有应用、计算结果就不留那行错误（「time machine」不是在给时间戳传参数）
+        Assert.AreEqual(0, ScriptText.InvocationPlacement(error, trusted: true, failed: true, new[] { app }).Leading.Count);
+        Assert.AreEqual(0, ScriptText.InvocationPlacement(error, trusted: true, failed: true, new[] { calculation }.Concat(fallback)).Leading.Count);
+        // 只剩兜底、或者什么都没有：留着，让人知道脚本为什么没给结果
+        CollectionAssert.AreEqual(error, ScriptText.InvocationPlacement(error, trusted: true, failed: true, fallback).Leading.ToArray());
+        CollectionAssert.AreEqual(error, ScriptText.InvocationPlacement(error, trusted: true, failed: true, Array.Empty<LauncherItem>()).Leading.ToArray());
+        // 跑成了的照旧排在前面，下面有什么都不影响
+        CollectionAssert.AreEqual(script, ScriptText.InvocationPlacement(script, trusted: true, failed: false, new[] { app, calculation }).Leading.ToArray());
+    }
+
+    /// <summary>打着密码参数（mac holdsSecret）：只看这条脚本有没有密码参数、打没打参数。</summary>
+    [TestMethod]
+    public void SecretArgumentsHoldTheQuery()
+    {
+        ScriptCommand Script(bool secret) => new()
+        {
+            Path = @"C:\s\login.ps1",
+            Title = "登录",
+            Keyword = "login",
+            Interpreter = new[] { "powershell.exe" },
+            Arguments = new[] { new ScriptArgument("用户"), new ScriptArgument("密码", IsSecret: secret) },
+        };
+        Assert.IsTrue(new ScriptInvocation(Script(secret: true), "login", new[] { "yy" }).HoldsSecret, "还没打到密码那一段也算：再打一个空格就是密码");
+        Assert.IsTrue(new ScriptInvocation(Script(secret: true), "login", new[] { "yy", "hunter2" }).HoldsSecret);
+        Assert.IsFalse(new ScriptInvocation(Script(secret: true), "login", Array.Empty<string>()).HoldsSecret, "只打了「login 」");
+        Assert.IsFalse(new ScriptInvocation(Script(secret: false), "login", new[] { "yy", "x" }).HoldsSecret);
+    }
 }

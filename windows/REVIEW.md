@@ -518,7 +518,7 @@ Release x64 测试档 `--ui-snapshots` 整套 375 张跑完、日志没有失败
   - **前台程序的菜单项**（App 快捷键）：按窗口记 30 秒（同 mac），每次呼出重新认前台是哪扇窗口，换了程序就重读。没问题。
   - **应用目录、浏览器书签 / 历史、脚本库**：每次呼出在后台看要不要重读（应用目录按时间、书签按文件修改时间、脚本库整个重读），读完开着就重搜。没问题。
 - **顺带看到、没修**（不是「旧」的问题，记进 MAC-DIFF「还没对齐」）：Windows 输了「别名 空格」（「time in tokyo」「time machine」）只列那条脚本的行，普通结果全不出
-  （`Assemble` 里 `ScriptRows` 直接返回）；mac 是脚本的行排在前面、下面照常列普通结果，跑失败了而下面又有别的结果时不留那行错误。
+  （`Assemble` 里 `ScriptRows` 直接返回）；mac 是脚本的行排在前面、下面照常列普通结果，跑失败了而下面又有别的结果时不留那行错误。→ 同日已修，见下一节。
 - **怎么验的**：
   - 单测 +3（`ScriptCommandTests.ListScriptsRunAgain` 规则表、`BuiltinToolsTests.TimestampFollowsNow`、`TimeQueryTests.SameQueryLaterIsNew`），1603 条全过；Debug x64 整个解决方案 0 警告；Release AOT x64 / ARM64 **零 trim / AOT 警告**、PRI 齐。
   - `--launcher-script=` 加了一步 `rows`（日志 `launcher.probe-rows`：每一行的种类 + 标题 SHA-256 前 6 位，不记字；标题是 Unix 秒数时另记 `age=` 比现在早几秒）；
@@ -528,6 +528,36 @@ Release x64 测试档 `--ui-snapshots` 整套 375 张跑完、日志没有失败
     - 修后 Debug：age=0 → 8（开着不打字不走，同 mac）→ 1 → 1，每次哈希都换；再呼出后的截图里本地时间是呼出那一刻的；
     - 修后 Release AOT x64 改名副本（`KittyProbe.exe` + `KittyProbe.pri`，`KITTY_PROBE_PROFILE`）：age=0 → 9 → 1 → 1，同 Debug；「东京时间」那一行的哈希和三分钟前 Debug 跑的不一样（换了一分钟，现算的）。
   - 不发按键、不动鼠标；面板只在测试档里开，自检的数据目录删了。手测 HANDTEST 3420–3430。
+
+### 0.6.0：启动器输了「别名 空格」也列普通结果（2026-12-16，Windows）
+
+上一节顺带看到的那处（MAC-DIFF「还没对齐」）。Windows 输了带参数的命令的「别名 空格 …」时 `Assemble` 一认出 `ScriptText.InvocationFor` 就只返回 `ScriptRows`，
+「time in tokyo」没有东京时间那一行、「time machine」搜不到应用。mac：`LauncherModel+Search.swift` search() 的 `invocationRows` → leading / trailing，`LauncherModel+Execute.swift` 的 `startList`。
+- **改法**（`LauncherModel.Assemble` / `ScriptRows`；怎么排在 Core `ScriptText.InvocationPlacement`，单测锁住）：
+  - 脚本的行（下拉参数的选项、`IsMissing` 那一行、列表的结果 / 「正在运行…」、别的脚本那一行，`ScriptRows` 里照旧）排在最前，下面照常是普通结果，最后统一按 id 去重
+    （带参数的那一行和普通结果里同一条脚本是一个 id，留前面那个，同 mac）。
+  - 列表没跑成：`StartList` 跑完照旧记下、重搜，重搜时 `InvocationPlacement` 看下面还有没有别的结果——有（网页搜索、补全提示这些兜底不算）就不留那行错误，只剩兜底时留着（同 mac `startList` 的 `failed && found`）。
+    看的范围照 mac：普通列表看别的全部，自己过滤的看本地结果（mac search() 的 `filterFailed` 只看 `aliased + ordered`）。选中照旧按 id 留在原来那一行（面板的 `UserMovedSelection`）。
+  - 下载来、还没看过的（`IsDownloaded`）：那一行接在普通结果**后面**、副标题「从网上下载的脚本，↩ 先看一眼」；**列表脚本不跑**——以前 `ScriptRows` 不看下载标记，没看过全文的列表脚本打到「关键词 空格」就跑了（mac `invocationRows` / `startList` 都先看这个）。
+    同一条规矩：别名一字不差排第一的那一处也不算下载来没看过的（mac 第三轮评审）。
+  - 列表一行都没给、自己过滤的按打的字一行都不剩：不再列一行「没有结果」，脚本那几行就没了、下面照常是普通结果（同 mac；输出是空的、整个又没有别的结果时那一行字是「「脚本名」没有给出结果」）。
+  - 参数里有密码（`ScriptInvocation.HoldsSecret`，mac `holdsSecret`）：普通结果里不出网页搜索的兜底、关键词那一行、「在文件里搜」——它们的标题是整句明文，Enter 就把密码发出去了（mac 第七轮体检 E10）。以前只列脚本的行，碰不到。
+  - 先后照 mac：「别名 空格」挪到 cb / sn / 提醒 / 保持唤醒后面认（脚本的别名和它们撞了时内置的先认）；「在文件里搜」那一行在有脚本的行时不出（mac `head.isEmpty`）。
+  - 列表缓存（`_listResult`、`ScriptText.ListRunFor`，上一节刚修的「time 不刷新」）没动：普通列表每搜一次照旧重跑、自己过滤的每次呼出跑一次。
+- **还不一样的**（记进 MAC-DIFF「还没对齐」，没改）：自带的 time（C# `BuiltinTools.Time`）认不出参数时给一行「认不出 / 写时间戳…」、退出码 0，不算没跑成；
+  mac 的 `script-time.sh` 是退出 1。所以「time in tokyo」Windows 第一行是那行提示、东京时间在第二行，mac 第一行就是东京时间。要照 mac 就把它改成没跑成（`BuiltinToolsTests.Timestamps` 那条断言跟着改）。
+- **怎么验的**：
+  - 单测 +2（`ScriptCommandTests.InvocationRowsSitAboveOrdinaryResults`：前 / 后、失败行留不留、兜底不算；`SecretArgumentsHoldTheQuery`），1605 条全过；Debug x64 整个解决方案 0 警告；
+    Release AOT x64 / ARM64 **零 trim / AOT 警告**、PRI 齐。
+  - `--launcher-script=` 在测试档里跑（Debug，和 Release AOT x64 改名副本 `KittyAssemble.exe` + `.pri`、`KITTY_PROBE_PROFILE`，两边结果一样），数据目录先放四个 .cmd：
+    一直失败的列表（关键词 windows，等 2 秒再 `exit /b 1`）、带下载标记的列表（关键词 microsoft，跑了会写一个文件）、带密码参数的（pwx）、普通参数的（pwy）。`rows` 记的种类和标题哈希：
+    - 「time in tokyo」：跑完前 `Script`（Unix 时间戳，正在运行）`Calculation Search`，跑完 `Script`（认不出）`Calculation Search`——东京时间那一行在了，脚本的行在最前，没有「在文件里搜」；
+    - 「time machine」：`Script`（认不出）`Search`（这台机器没有叫 time machine 的应用）；「time 」：四行时间戳（age=2）、Unix 时间戳那一行、内置动作、设置项、浏览历史、补全提示；
+    - 「windows powershell」：跑完前 `Script`（正在运行）+ 4 个 PowerShell 应用，跑完只剩 4 个应用；跑的时候 ↓↓ 选到 PowerShell ISE，那行没了以后截图里选中还在 ISE（不是按位置跳到下一个）；
+    - 「windows zzqqxx」：跑完 `Script`（Fails Always，副标题 nope）`Search`——只剩兜底，错误那行留着；
+    - 「microsoft edge」：`App`（Microsoft Edge）`Script`（Downloaded List，「从网上下载的脚本，↩ 先看一眼」），脚本**没跑**（它要写的文件不在）；
+    - 「pwx hunter2」：只有 `Script`，没有网页搜索；对照「pwy hunter2」：`Script Search`。
+  - 不发按键、不动鼠标；面板只在测试档里开，自检的数据目录删了、截图没推。手测 HANDTEST 3440–3447。
 
 ### 主会话合并时留下的拿不准（照抄，核的时候看一眼）
 
