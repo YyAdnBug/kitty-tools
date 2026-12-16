@@ -260,7 +260,7 @@ enum Prefs {
   /// 不主动交出网页里的元素，开着时第一次问一个 App 前读一次它的角色，请它打开最轻的一档辅助功能（一直开到它退出）。
   /// 总开关关着时不管它
   static let screenshotFindsWebElements = "screenshotFindsWebElements"
-  /// 窗口截图带阴影（第五轮体检 N1，默认开；设置 › 截图 › 高级）：单击窗口截下、出图时单独截那一扇窗口（四角透明）、
+  /// 窗口截图带阴影（第五轮体检 N1，默认开；设置 › 截图 › 框选与截取）：单击窗口截下、出图时单独截那一扇窗口（四角透明）、
   /// 四周画上窗口阴影（WindowShot）；关着时照旧按矩形从冻结帧里裁
   static let screenshotWindowShadow = "screenshotWindowShadow"
   /// 截图圆角（点，0 = 直角，默认直角，见 screenshotCornerRadiusDefault；2026-11-20 用户：「我想要圆角，截图后图片也有圆角，设置里能调」；设置 › 截图）：

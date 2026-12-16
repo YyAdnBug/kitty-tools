@@ -807,7 +807,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .screenshot, "截图圆角",
         LocalizedStringResource(
           "search.screenshot.corners", defaultValue: "圆角,直角,四角,透明,半径"),
-        keys: [Prefs.screenshotCornerRadius])
+        keys: [Prefs.screenshotCornerRadius], place: .subpage(.screenshotCapture))
     case .screenshotShutter:
       Self.row(
         .screenshot, "截图时播放快门声",
@@ -817,12 +817,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .screenshot, "截图带上鼠标指针",
         LocalizedStringResource("search.screenshot.cursor", defaultValue: "指针,鼠标指针"),
-        keys: [Prefs.screenshotCursor], place: .advanced)
+        keys: [Prefs.screenshotCursor], place: .subpage(.screenshotCapture))
     case .screenshotHideDesktop:
       Self.row(
         .screenshot, "截图、录屏时隐藏桌面图标",
         LocalizedStringResource("search.screenshot.hideDesktop", defaultValue: "桌面图标,隐藏"),
-        keys: [Prefs.captureHideDesktopIcons], place: .advanced)
+        keys: [Prefs.captureHideDesktopIcons], place: .subpage(.screenshotCapture))
     case .screenshotJPEG:
       Self.row(
         .screenshot, "存成 JPG",
@@ -837,7 +837,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .screenshot, "窗口截图带阴影",
         LocalizedStringResource("search.screenshot.windowShadow", defaultValue: "阴影,窗口,圆角,透明"),
-        keys: [Prefs.screenshotWindowShadow], place: .advanced)
+        keys: [Prefs.screenshotWindowShadow], place: .subpage(.screenshotCapture))
     case .screenshotDelay:
       Self.row(
         .screenshot, "延时截图倒数",
@@ -873,27 +873,28 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .screenshot, "框选时显示操作提示",
         LocalizedStringResource("search.screenshot.hint", defaultValue: "提示"),
-        keys: [Prefs.screenshotShowsHint], place: .advanced)
+        keys: [Prefs.screenshotShowsHint], place: .subpage(.screenshotCapture))
     case .screenshotLoupe:
       Self.row(
         .screenshot, "框选时的放大镜",
         LocalizedStringResource("search.screenshot.loupe", defaultValue: "放大镜,取色,色值"),
-        keys: [Prefs.screenshotLoupe], place: .advanced)
+        keys: [Prefs.screenshotLoupe], place: .subpage(.screenshotCapture))
     case .screenshotToolbar:
       Self.row(
         .screenshot, "工具栏位置",
         LocalizedStringResource("search.screenshot.toolbar", defaultValue: "工具栏,靠右,居中,录制条"),
-        keys: [Prefs.screenshotToolbarAlign], place: .advanced)
+        keys: [Prefs.screenshotToolbarAlign], place: .subpage(.screenshotCapture))
     case .screenshotKeepsColors:
       Self.row(
         .screenshot, "框选时保持屏幕原色",
         LocalizedStringResource("search.screenshot.keepsColors", defaultValue: "原色,压暗,遮罩"),
-        keys: [Prefs.screenshotKeepsColors], place: .advanced)
+        keys: [Prefs.screenshotKeepsColors], place: .subpage(.screenshotCapture))
     case .screenshotElements:
       Self.row(
         .screenshot, "悬停时识别",
         LocalizedStringResource("search.screenshot.elements", defaultValue: "元素,识别,悬停,窗口,网页,浏览器"),
-        keys: [Prefs.screenshotFindsElements, Prefs.screenshotFindsWebElements], place: .advanced)
+        keys: [Prefs.screenshotFindsElements, Prefs.screenshotFindsWebElements],
+        place: .subpage(.screenshotCapture))
     case .screenshotPlacement:
       Self.row(
         .screenshot, "截完图放哪",
@@ -932,8 +933,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource("search.screenshot.keys", defaultValue: "按键,速查"))
     case .screenshotEditKeys:
       Self.row(
-        .screenshot, "改按键",
-        LocalizedStringResource("search.screenshot.editKeys", defaultValue: "快捷键,改键"))
+        .screenshot, "截图里的快捷键…",
+        LocalizedStringResource("search.screenshot.editKeys", defaultValue: "快捷键,改键,改按键"))
     case .recordSaveFolder:
       Self.row(
         .record, "保存到", LocalizedStringResource("search.record.saveFolder", defaultValue: "保存,文件夹"))

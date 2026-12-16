@@ -766,6 +766,12 @@ struct SnapshotProbeTests {
         ScreenshotTab(shots: nil).defaultAppStorage(shotPrefs).environment(navigation),
         size: NSSize(width: 640, height: 600),
         dark: dark, to: "\(out)/settings-screenshot-history\(suffix).png")
+      // 2026-12-16 拍板 3：框选与截取子页（没授权辅助功能时「悬停时识别」下面出授权那一行）
+      navigation.path = [SettingsSubpage.screenshotCapture.route]
+      try snapshot(
+        ScreenshotTab(shots: nil).defaultAppStorage(shotPrefs).environment(navigation),
+        size: NSSize(width: 640, height: 900),
+        dark: dark, to: "\(out)/settings-screenshot-capture\(suffix).png")
       navigation.path = []
       try snapshot(
         ScreenshotTab(shots: nil, drawsAdvanced: true).defaultAppStorage(shotPrefs)

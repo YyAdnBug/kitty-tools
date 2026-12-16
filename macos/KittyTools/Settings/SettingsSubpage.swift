@@ -11,6 +11,7 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
   case generalBackup = "general.backup"
   case generalMenuBar = "general.menuBar"
   case generalExternal = "general.external"
+  case screenshotCapture = "screenshot.capture"
   case screenshotHistory = "screenshot.history"
   case translateServices = "translate.services"
   case translateLookup = "translate.lookup"
@@ -30,7 +31,7 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
     switch self {
     case .generalPermissions, .generalSync, .generalBackup, .generalMenuBar, .generalExternal:
       .general
-    case .screenshotHistory: .screenshot
+    case .screenshotCapture, .screenshotHistory: .screenshot
     case .translateServices, .translateLookup, .translateHistory: .translate
     case .launcherScripts: .launcher
     case .notesDeck: .notes
@@ -46,6 +47,7 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
     case .generalBackup: "备份与导出导入"
     case .generalMenuBar: "菜单栏"
     case .generalExternal: "其他 App 发来的提示"
+    case .screenshotCapture: "框选与截取"
     case .screenshotHistory: "截图历史"
     case .translateServices: "翻译服务"
     case .translateLookup: "查词与朗读"
@@ -70,6 +72,7 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
     case .generalBackup: "clock.arrow.circlepath"
     case .generalMenuBar: "menubar.rectangle"
     case .generalExternal: "app.badge.fill"
+    case .screenshotCapture: "viewfinder"
     case .screenshotHistory: "photo.on.rectangle.angled"
     case .translateServices: "square.stack.3d.up.fill"
     case .translateLookup: "character.book.closed.fill"
