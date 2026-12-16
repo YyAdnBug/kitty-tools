@@ -1,6 +1,6 @@
 // 设置 › 翻译（2026-11-18 设置改版 S4）：第一组是快捷键和浮窗位置（页头预览画的就是浮窗在哪，2026-12-10 从「行为」挪上来），
 // 外面是语言（第一 / 第二语言；源、目标只在浮窗顶部切换）、翻译服务列表（N12：
-// 行 = 图标 / 名称 / 状态 / 开关，拖动排序；「+」菜单加回没加的内置服务或新建 AI 服务（厂商预设，D15），「−」/ ⌫ 删：
+// 行 = 图标 / 名称 / 状态 / 开关，拖动排序；标题右边的「+」菜单加回没加的内置服务或新建 AI 服务（厂商预设，D15），详情页 / 右键 / ⌫ 删：
 // 内置的直接删、密钥留着，AI 服务先确认、连密钥一起删（体检 B21）；单击一行推进到 TranslateServiceDetail）、
 // 行为（复制即译三档：关 / 每次复制 / 连按两下 ⌘C（产品体检 N1）、自动复制译文、截图翻译「在浮窗里看 / 盖回原图」、
 // 截图翻译复制原文（这两行 2026-12-08 可发现性 L1 从「高级…」挪出来）），「查词与朗读 ›」「翻译历史 ›」两个子页，按键行。
@@ -133,11 +133,6 @@ struct TranslateTab: View {
         .onChange(of: second) { old, new in if sameLanguage(new, first) { first = old } }
         Section {
           serviceList
-          ListEditBar(
-            removeTitle: "删除所选的服务", canRemove: selection != nil, remove: removeSelected
-          ) {
-            addMenu
-          }
         } header: {
           InfoHeader(
             "翻译服务",
@@ -145,6 +140,11 @@ struct TranslateTab: View {
               "除了系统翻译（离线，macOS 26 起），原文都要联网发给所选的服务。拖动调整顺序，结果按这个顺序显示；排在最前、翻译成功的那个服务的结果写入历史、用于自动复制和收藏。点一行进入设置。删掉的内置服务可以从「+」加回来，密钥还在。"
           )
           .settingsAnchor(.translateServices)
+          .listEditing {
+            ListEditBar {
+              addMenu
+            }
+          }
         }
         Section("行为") {
           // 三档（产品体检 N1）：关 / 每次复制（原来的开关，菜单栏、浮窗上的勾还是它）/ 连按两下 ⌘C（另一个偏好）

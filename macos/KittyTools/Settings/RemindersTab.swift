@@ -1,5 +1,5 @@
 // 设置 › 提醒（PLAN §10「提醒」D1，排在「状态屏」后面）：启用开关、提醒列表（行 = 表情的静止画面 / 标题 / 一行摘要 / 开关，
-// 拖动排序，「+ −」增删，单击一行推进到 ReminderDetail 编辑——和状态屏的状态同一套 OrderedList 交互）、「稍后」推多久。
+// 拖动排序，标题右边「+」加、详情页 / 右键 / ⌫ 删，单击一行推进到 ReminderDetail 编辑——和状态屏的状态同一套 OrderedList 交互）、「稍后」推多久。
 // 下面一节「专注模式」：开着任何专注模式时到点的提醒怎么出、现在生没生效、开会时也算不算（第七轮体检 N6）、按模式另选的
 // 滤镜在系统设置哪里（2026-11-17，ReminderFocus / SystemFocus）。
 // 页头画在自己的 NavigationStack 里，推进时一起换掉。列表直接读写偏好里的 JSON（Prefs.reminders）：ReminderCenter 看着偏好变化跟上，
@@ -65,7 +65,7 @@ struct RemindersTab: View {
       Group {
         Section {
           if list.isEmpty {
-            // 整个列表空着：探头猫 + 正中的按钮，「+ −」藏起来（设置焕新 A6）
+            // 整个列表空着：探头猫 + 正中的按钮（设置焕新 A6）；标题右边的「+」照旧在（拍板 5：位置固定）
             EmptyIllustration(title: "还没有提醒", detail: "定个时间，到点在屏幕上提醒你", gaze: $catGaze) {
               HStack(spacing: 8) {
                 Button("新建提醒") {
@@ -77,16 +77,13 @@ struct RemindersTab: View {
             }
           } else {
             reminderList(list, statuses: statuses)
-            ListEditBar(
-              removeTitle: "删除所选的提醒", canRemove: selection != nil, remove: removeSelected
-            ) {
-              addMenu(list, isFull: isFull)
-            }
           }
         } header: {
           InfoHeader("提醒", info: "点一行编辑，右边的开关暂停或打开那一条。一次性的提醒点了「知道了」就从列表里拿掉。")
-            .catOnBox(list.isEmpty, gaze: catGaze)
             .settingsAnchor(.remindersList)
+            // 「+」在标题右边（拍板 5）；点一行就推进去、没有鼠标选中，不要「−」：删除在详情页、右键、⌫
+            .listEditing { ListEditBar { addMenu(list, isFull: isFull) } }
+            .catOnBox(list.isEmpty, gaze: catGaze)
         } footer: {
           // 满了是状态，照旧写在页脚
           if isFull { SectionFootnote("最多 \(Reminder.maxCount) 条，已经满了，删掉一条才能再加。") }

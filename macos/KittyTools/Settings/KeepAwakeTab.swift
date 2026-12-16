@@ -115,32 +115,34 @@ struct KeepAwakeTab: View {
       .scrollContentBackground(.hidden)
       .orderedListFrame(rows: apps.count)
       .onDeleteCommand(perform: removeSelectedApp)
-      ListEditBar(
-        removeTitle: "移除所选的 App", canRemove: appSelection != nil, remove: removeSelectedApp
-      ) {
-        Menu {
-          Menu("正在运行的 App") {
-            ForEach(AppListRow.runningApps, id: \.bundleID) { app in
-              Button(app.name) { addApp(app.bundleID) }
-                .disabled(apps.contains(app.bundleID))
-            }
-          }
-          Button("选择 App…") {
-            AppListRow.chooseApps(prompt: "添加", message: "选择的 App 开着时保持唤醒").forEach(addApp)
-          }
-        } label: {
-          Image(systemName: "plus")
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .help("添加 App")
-      }
     } header: {
       InfoHeader(
         "这些 App 开着时",
         info: "列表里的任何一个开着就保持唤醒，都退出了电脑照常睡；屏幕熄不熄照上面的「屏幕也不熄」。名单跟着这台 Mac，不同步。"
       )
       .settingsAnchor(.keepAwakeApps)
+      .listEditing {
+        ListEditBar(
+          removeTitle: "移除所选的 App", canRemove: appSelection != nil, remove: removeSelectedApp
+        ) {
+          Menu {
+            Menu("正在运行的 App") {
+              ForEach(AppListRow.runningApps, id: \.bundleID) { app in
+                Button(app.name) { addApp(app.bundleID) }
+                  .disabled(apps.contains(app.bundleID))
+              }
+            }
+            Button("选择 App…") {
+              AppListRow.chooseApps(prompt: "添加", message: "选择的 App 开着时保持唤醒").forEach(addApp)
+            }
+          } label: {
+            Image(systemName: "plus")
+          }
+          .menuStyle(.borderlessButton)
+          .menuIndicator(.hidden)
+          .help("添加 App")
+        }
+      }
     }
     // 导入落下了新的名单：页面跟上（偏好里是字符串数组，@AppStorage 存不了，自己读）
     .task {

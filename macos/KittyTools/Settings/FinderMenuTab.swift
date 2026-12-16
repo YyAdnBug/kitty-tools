@@ -184,48 +184,26 @@ struct FinderMenuTab: View {
       .gated(by: .finderMenu)
       Section {
         folderList
-        ListEditBar(
-          removeTitle: "移除所选的文件夹", canRemove: folderSelection != nil, remove: removeFolder
-        ) {
-          Button {
-            chooseFolders()
-          } label: {
-            Image(systemName: "plus")
-          }
-          .buttonStyle(.borderless)
-          .help("添加文件夹")
-        }
       } header: {
         InfoHeader("「移动到」「复制到」的常用文件夹", info: "子菜单里按这个顺序列（拖动调整），后面接最近用「选择文件夹…」选过的 3 个；这次用不上的会变灰。")
           .settingsAnchor(.finderFolders)
+          .listEditing {
+            ListEditBar(
+              removeTitle: "移除所选的文件夹", canRemove: folderSelection != nil, remove: removeFolder
+            ) {
+              Button {
+                chooseFolders()
+              } label: {
+                Image(systemName: "plus")
+              }
+              .buttonStyle(.borderless)
+              .help("添加文件夹")
+            }
+          }
       }
       .gated(by: .finderMenu)
       Section {
         appList
-        ListEditBar(
-          removeTitle: "移除所选的 App", canRemove: selection != nil, remove: removeSelected
-        ) {
-          Menu {
-            if !installedTools.isEmpty {
-              Menu("这台 Mac 上的终端和编辑器") {
-                ForEach(installedTools, id: \.bundleID) { app in
-                  Button(app.name) { add(app.bundleID) }.disabled(apps.contains(app.bundleID))
-                }
-              }
-            }
-            Menu("正在运行的 App") {
-              ForEach(AppListRow.runningApps, id: \.bundleID) { app in
-                Button(app.name) { add(app.bundleID) }.disabled(apps.contains(app.bundleID))
-              }
-            }
-            Button("选择 App…", action: chooseApps)
-          } label: {
-            Image(systemName: "plus")
-          }
-          .menuStyle(.borderlessButton)
-          .menuIndicator(.hidden)
-          .help("添加 App")
-        }
       } header: {
         InfoHeader(
           "在 App 中打开",
@@ -233,6 +211,32 @@ struct FinderMenuTab: View {
             "文件夹原样交给 App；文件交给认得它的 App，不认得的改成打开它所在的文件夹。脚本和可执行文件只交给编辑器，交给终端的是它所在的文件夹，不会运行它。选了几样时编辑器全打开，终端只开第一个。"
         )
         .settingsAnchor(.finderOpenWith)
+        .listEditing {
+          ListEditBar(
+            removeTitle: "移除所选的 App", canRemove: selection != nil, remove: removeSelected
+          ) {
+            Menu {
+              if !installedTools.isEmpty {
+                Menu("这台 Mac 上的终端和编辑器") {
+                  ForEach(installedTools, id: \.bundleID) { app in
+                    Button(app.name) { add(app.bundleID) }.disabled(apps.contains(app.bundleID))
+                  }
+                }
+              }
+              Menu("正在运行的 App") {
+                ForEach(AppListRow.runningApps, id: \.bundleID) { app in
+                  Button(app.name) { add(app.bundleID) }.disabled(apps.contains(app.bundleID))
+                }
+              }
+              Button("选择 App…", action: chooseApps)
+            } label: {
+              Image(systemName: "plus")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .help("添加 App")
+          }
+        }
       }
       .gated(by: .finderMenu)
       Section {

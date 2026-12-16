@@ -155,26 +155,30 @@ struct ClipboardTab: View {
         }
         Section {
           excludedList
-          ListEditBar(
-            removeTitle: "移除所选的 App", canRemove: excludedSelection != nil, remove: removeSelected
-          ) {
-            Menu {
-              Menu("正在运行的 App") {
-                ForEach(AppListRow.runningApps, id: \.bundleID) { app in
-                  Button(app.name) { add(app.bundleID) }.disabled(excluded.contains(app.bundleID))
-                }
-              }
-              Button("选择 App…", action: chooseApps)
-            } label: {
-              Image(systemName: "plus")
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .help("添加 App")
-          }
         } header: {
           InfoHeader("不记录这些 App 里的复制", info: "密码管理器通常会自己标记「不要记录」，这里只是兜底。")
             .settingsAnchor(.clipboardExcludedApps)
+            .listEditing {
+              ListEditBar(
+                removeTitle: "移除所选的 App", canRemove: excludedSelection != nil,
+                remove: removeSelected
+              ) {
+                Menu {
+                  Menu("正在运行的 App") {
+                    ForEach(AppListRow.runningApps, id: \.bundleID) { app in
+                      Button(app.name) { add(app.bundleID) }.disabled(
+                        excluded.contains(app.bundleID))
+                    }
+                  }
+                  Button("选择 App…", action: chooseApps)
+                } label: {
+                  Image(systemName: "plus")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .help("添加 App")
+              }
+            }
         }
         .gated(by: .clipboard)
         Section {

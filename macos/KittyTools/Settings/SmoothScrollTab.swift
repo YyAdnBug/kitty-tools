@@ -286,31 +286,33 @@ struct SmoothScrollTab: View {
       .scrollContentBackground(.hidden)
       .orderedListFrame(rows: excluded.count)
       .onDeleteCommand(perform: removeSelected)
-      ListEditBar(removeTitle: "移除所选的 App", canRemove: selection != nil, remove: removeSelected) {
-        Menu {
-          Menu("正在运行的 App") {
-            ForEach(AppListRow.runningApps, id: \.bundleID) { app in
-              Button(app.name) { add(app.bundleID) }
-                .disabled(excluded.contains(app.bundleID))
-            }
-          }
-          Button("选择 App…") {
-            AppListRow.chooseApps(prompt: "停用平滑滚动", message: "选择的 App 在前台时不平滑，反向照旧")
-              .forEach(add)
-          }
-        } label: {
-          Image(systemName: "plus")
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .help("添加 App")
-      }
     } header: {
       InfoHeader(
         "在这些 App 里停用",
         info: "列表里的 App 在前台时不平滑，上面的反向照旧。常见的虚拟机、远程桌面和标明是游戏的 App 自动不平滑，不用放进来；别的游戏、自己管滚轮的 App 放进来。"
       )
       .settingsAnchor(.smoothExcluded)
+      .listEditing {
+        ListEditBar(removeTitle: "移除所选的 App", canRemove: selection != nil, remove: removeSelected) {
+          Menu {
+            Menu("正在运行的 App") {
+              ForEach(AppListRow.runningApps, id: \.bundleID) { app in
+                Button(app.name) { add(app.bundleID) }
+                  .disabled(excluded.contains(app.bundleID))
+              }
+            }
+            Button("选择 App…") {
+              AppListRow.chooseApps(prompt: "停用平滑滚动", message: "选择的 App 在前台时不平滑，反向照旧")
+                .forEach(add)
+            }
+          } label: {
+            Image(systemName: "plus")
+          }
+          .menuStyle(.borderlessButton)
+          .menuIndicator(.hidden)
+          .help("添加 App")
+        }
+      }
     }
     // 同步、导入落下了新的名单：页面跟上（偏好里是字符串数组，@AppStorage 存不了，自己读）
     .task {
