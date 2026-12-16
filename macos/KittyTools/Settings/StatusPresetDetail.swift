@@ -42,7 +42,7 @@ struct StatusPresetDetail: View {
     return VStack(spacing: 0) {
       DetailHeader(
         title: "\(stored.displayTitle)", status: "\(editing.problem ?? stored.summary)",
-        isProblem: editing.problem != nil
+        isProblem: editing.problem != nil, showsIcon: true
       ) {
         StatusPresetIcon(symbol: stored.symbol, size: 40)
       }

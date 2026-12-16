@@ -1061,7 +1061,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       guard let service else { return showSettings(.translateServices) }
       showSettings(page: .translate)
       // 设置窗开着速查表 / 确认框时不换页（SettingsWindow.show）：没到翻译页就不推，别把服务 id 推进别的页的 NavigationStack
-      if settingsNavigation.page == .translate { settingsNavigation.path = [service] }
+      // 服务列表在「翻译服务」子页里（2026-12-16 拍板 4）：先进子页再进详情，‹ 退回列表
+      if settingsNavigation.page == .translate {
+        settingsNavigation.path = [SettingsSubpage.translateServices.route, service]
+      }
     }
     coordinator.focusSource = { [unowned panel] in
       panel.makeFirstResponder(panel.initialFirstResponder)

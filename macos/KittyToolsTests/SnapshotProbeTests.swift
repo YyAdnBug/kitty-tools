@@ -766,6 +766,12 @@ struct SnapshotProbeTests {
         ScreenshotTab(shots: nil).defaultAppStorage(shotPrefs).environment(navigation),
         size: NSSize(width: 640, height: 600),
         dark: dark, to: "\(out)/settings-screenshot-history\(suffix).png")
+      // 2026-12-16 拍板 3：框选与截取子页（没授权辅助功能时「悬停时识别」下面出授权那一行）
+      navigation.path = [SettingsSubpage.screenshotCapture.route]
+      try snapshot(
+        ScreenshotTab(shots: nil).defaultAppStorage(shotPrefs).environment(navigation),
+        size: NSSize(width: 640, height: 900),
+        dark: dark, to: "\(out)/settings-screenshot-capture\(suffix).png")
       navigation.path = []
       try snapshot(
         ScreenshotTab(shots: nil, drawsAdvanced: true).defaultAppStorage(shotPrefs)
@@ -997,13 +1003,13 @@ struct SnapshotProbeTests {
           .environment(navigation),
         size: NSSize(width: 590, height: 1300), dark: dark,
         to: "\(out)/settings-translate-list\(suffix).png")
-      // 设置改版：两个子页、「高级…」表单
-      for subpage in [SettingsSubpage.translateLookup, .translateHistory] {
+      // 设置改版：三个子页（翻译服务 2026-12-16 拍板 4 从外面挪进去）、「高级…」表单
+      for subpage in [SettingsSubpage.translateServices, .translateLookup, .translateHistory] {
         navigation.path = [subpage.route]
         try snapshot(
           TranslateTab(services: services, history: history, speaker: speaker)
             .environment(navigation),
-          size: NSSize(width: 590, height: 700), dark: dark,
+          size: NSSize(width: 590, height: subpage == .translateServices ? 1000 : 700), dark: dark,
           to: "\(out)/settings-\(subpage.rawValue.replacing(".", with: "-"))\(suffix).png")
       }
       navigation.path = []

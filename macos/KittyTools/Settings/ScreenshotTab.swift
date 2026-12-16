@@ -1,12 +1,11 @@
-// 设置 › 截图（2026-11-18 设置改版 S4）：外面是常用的——⌘S 快速保存的位置（访达里的名字，选过的能恢复默认，体检 A28；录屏、
-// 录音也存这里，「录制」页的「保存到」是同一行 SaveDirectoryRow）、截图拷贝为图像还是 PNG 文件（2026-11-06）、截完图放哪（第一组、
-// 页头预览底下，2026-12-10；选了晾衣绳时下面一行「叫出晾衣绳」，2026-12-14）、工具栏上的识字是拷贝全部还是在图上选字（2026-12-16）、
-// 快门声（可试听）；「截图历史 ›」推进子页（开关、保留多久、最多占用、打开历史、现在清空；改短保留期 / 改小占用会删掉东西时
-// 先问，第四轮体检 E24，改了当场清一次）；按键两行（N11：速查表、「截图里的快捷键…」跳快捷键页）。
-// 「高级…」：存成 JPG、Retina 屏按 1 倍大小存（产品体检 C6，存出去的文件）、带上鼠标指针、隐藏桌面图标（第四轮体检 X8 X9）、窗口截图带阴影、延时截图倒数几秒（第五轮体检 N1 N2）、
-// 叫出晾衣绳前停多久（2026-12-14）、框选时的提示和放大镜（2026-11-17）、工具栏靠哪边（录屏的录制条同一个设置）、保持屏幕原色、悬停时识别（窗口里的元素 /
-// 连网页里的也认，两个开关合成一个选单，S6；要辅助功能授权：没授权时下面出授权那一行）、钉图上的字可选、识字后接换行
-// （旁边实时对照效果，体检 A32）、空闲时释放识字模型。录屏、录音的设置在「录制」页（RecordTab）。
+// 设置 › 截图（2026-11-18 设置改版 S4；2026-12-16 拍板 3 重排成四组 + 两个子页 + 三组的「高级…」）。外面：
+// ① 快捷键、截完图放哪（页头预览底下；选了晾衣绳时下面一行「叫出晾衣绳」）；② 拷贝与保存：截图拷贝为图像还是文件（2026-11-06）、
+// 识字是拷贝全部还是在图上选字（2026-12-16）、⌘S 快速保存的位置（SaveDirectoryRow，录制页「保存到」同一行）、快门声（可试听）；
+// ③「框选与截取 ›」「截图历史 ›」；④ 按键一行（速查表、「截图里的快捷键…」跳快捷键页）。
+// 「框选与截取」子页：框选时（放大镜、工具栏靠哪边、悬停时识别 + 没授权时的辅助功能一行、保持屏幕原色、操作提示）、
+// 截下来的图（圆角、窗口阴影、鼠标指针、隐藏桌面图标）。「截图历史」子页：开关、保留多久、最多占用、打开历史、现在清空
+// （改短保留期 / 改小占用会删掉东西时先问，第四轮体检 E24）。「高级…」：存出去的文件（JPG、Retina 1 倍）、计时（延时截图倒数、
+// 叫出晾衣绳前停多久）、识字与钉图（换行接起来 + 实时对照、钉图上的字可选、空闲时释放识字模型）。录屏、录音的设置在「录制」页。
 // 页头画在自己的 NavigationStack 里，推进子页时一起换掉。
 
 import AppKit
@@ -72,7 +71,11 @@ struct ScreenshotTab: View {
       .navigationTitle(SettingsPage.screenshot.title)
       .navigationDestination(for: String.self) { route in
         Group {
-          if SettingsSubpage(route: route) == .screenshotHistory { historyPage }
+          switch SettingsSubpage(route: route) {
+          case .screenshotHistory?: historyPage
+          case .screenshotCapture?: capturePage
+          default: EmptyView()
+          }
         }
       }
       .advancedSheet(.screenshot, inline: drawsAdvanced) {
@@ -101,7 +104,8 @@ struct ScreenshotTab: View {
     }
   }
 
-  /// 外面：截完图放哪（和快捷键一组）、快速保存到、截图拷贝为、快门声、截图历史 ›、按键两行、高级…
+  /// 外面（2026-12-16 拍板 3，四组）：快捷键和截完图放哪（紧挨页头预览）｜拷贝与保存（截图拷贝为、识字、快速保存到、快门声）｜
+  /// 「框选与截取 ›」「截图历史 ›」｜按键（速查表和改键一行）、高级…
   private var form: some View {
     // 关着时（Feature）变灰；存到哪个文件夹录制也在用，照常能改
     Form {
@@ -155,88 +159,69 @@ struct ScreenshotTab: View {
         .gated(by: .screenshot)
       }
       Section {
+        SettingRow(
+          title: "截图拷贝为", subtitle: copyAsSubtitle,
+          info: "选 PNG 文件时，剪贴板里是一个图片文件，和拷贝一个文件一样：只认文件的跨电脑剪贴板工具也传得过去；只收图像的程序粘不进去。",
+          isNew: WhatsNew.marks(section: "截图拷贝为", of: .screenshot, in: navigation.fresh)
+        ) {
+          Picker("截图拷贝为", selection: $copyAs) {
+            Text("图像").tag("image")
+            // 拷成的文件跟「存成 JPG」（产品体检 C6）
+            (savesJPEG ? Text("JPG 文件") : Text("PNG 文件")).tag("file")
+          }
+          .accentSegmented()
+        }
+        // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew）
+        .onChange(of: copyAs) { WhatsNew.touch(section: "截图拷贝为", of: .screenshot) }
+        .settingsAnchor(.screenshotCopyAs)
+        .gated(by: .screenshot)
+        // 两种结果做成两项的选单（mac-native §1「让已有的功能找得到」②）；工具栏识字按钮旁的 ▾ 是同一个偏好（2026-12-16）
+        SettingRow(
+          title: "识字",
+          subtitle: "截图工具栏上的「识字」",
+          info:
+            "拷贝全部文字：认出来就整段拷走，有二维码时拷它的内容。在图上选字：把认出的字标在截图上，拖动挑要的几句，⌘C 或 ↩ 拷贝；没选就拷全部。识字按钮右边的 ▾ 里也能切换。"
+        ) {
+          Picker("识字", selection: $picksText) {
+            Text("拷贝全部文字").tag(false)
+            Text("在图上选字").tag(true)
+          }
+          .accentSegmented()
+        }
+        .settingsAnchor(.screenshotPicksText)
+        .gated(by: .screenshot)
         SaveDirectoryRow(
           title: "快速保存到", subtitle: "录屏、录音也存这里",
           info: "按 ⌘S 或工具栏的「存储」存到这里，文件名是「截图 日期 时间.png」，重名自动加序号。没选过时跟随系统截屏的存储位置。"
         )
         .settingsAnchor(.screenshotSaveFolder)
+        SettingRow(
+          title: "截图时播放快门声",
+          info: "拷贝、存储、钉图时响；还要 系统设置 › 声音 里的「播放用户界面音效」开着。截图翻译、识字不出声。"
+        ) {
+          Button("试听", systemImage: "speaker.wave.2.fill") { FlyCard.playShutter() }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .disabled(!shutterSound)
+            .help("试听快门声")
+          Toggle("截图时播放快门声", isOn: $shutterSound)
+            .toggleStyle(.accentSwitch)
+        }
+        .settingsAnchor(.screenshotShutter)
+        .gated(by: .screenshot)
+      } header: {
+        Text("拷贝与保存")
       }
-      Group {
-        Section {
-          SettingRow(
-            title: "截图拷贝为", subtitle: copyAsSubtitle,
-            info: "选 PNG 文件时，剪贴板里是一个图片文件，和拷贝一个文件一样：只认文件的跨电脑剪贴板工具也传得过去；只收图像的程序粘不进去。",
-            isNew: WhatsNew.marks(section: "截图拷贝为", of: .screenshot, in: navigation.fresh)
-          ) {
-            Picker("截图拷贝为", selection: $copyAs) {
-              Text("图像").tag("image")
-              // 拷成的文件跟「存成 JPG」（产品体检 C6）
-              (savesJPEG ? Text("JPG 文件") : Text("PNG 文件")).tag("file")
-            }
-            .accentSegmented()
-          }
-          // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew）
-          .onChange(of: copyAs) { WhatsNew.touch(section: "截图拷贝为", of: .screenshot) }
-          .settingsAnchor(.screenshotCopyAs)
-          SettingRow(
-            title: "截图圆角", subtitle: Self.cornerSubtitle(windowShadow: windowShadow),
-            info:
-              "拖到最左是直角。截出来的图四角透明（PNG），粘进不认透明的程序时四角可能是黑的或白的。单击整扇窗口截下、开着「窗口截图带阴影」时按窗口自己的圆角；录屏、长截图是直角。",
-            isNew: WhatsNew.marks(section: "截图圆角", of: .screenshot, in: navigation.fresh)
-          ) {
-            HStack(spacing: 8) {
-              Slider(value: $cornerRadius, in: Prefs.screenshotCornerRadii, step: 2) {
-                Text("截图圆角")
-              }
-              .tint(Style.brand)  // 根视图的 .accentColor 管不到滑块（同译文字号）
-              .frame(width: 140)
-              Text(cornerRadius > 0 ? "\(Int(cornerRadius)) 点" : "直角")
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                // 英文「Square」40 宽放不下、折成两行（2026-12-10）；48 放得下「Square」「24 pt」「24 点」
-                .frame(width: 48, alignment: .trailing)
-            }
-          }
-          // 拖过这一行，「新」就算看过了（0.10.2，WhatsNew）
-          .onChange(of: cornerRadius) { WhatsNew.touch(section: "截图圆角", of: .screenshot) }
-          .settingsAnchor(.screenshotCorners)
-        }
-        Section {
-          // 两种结果做成两项的选单（mac-native §1「让已有的功能找得到」②）；工具栏识字按钮旁的 ▾ 是同一个偏好（2026-12-16）
-          SettingRow(
-            title: "识字",
-            subtitle: "截图工具栏上的「识字」",
-            info:
-              "拷贝全部文字：认出来就整段拷走，有二维码时拷它的内容。在图上选字：把认出的字标在截图上，拖动挑要的几句，⌘C 或 ↩ 拷贝；没选就拷全部。识字按钮右边的 ▾ 里也能切换。"
-          ) {
-            Picker("识字", selection: $picksText) {
-              Text("拷贝全部文字").tag(false)
-              Text("在图上选字").tag(true)
-            }
-            .accentSegmented()
-          }
-          .settingsAnchor(.screenshotPicksText)
-        }
-        Section {
-          SettingRow(
-            title: "截图时播放快门声",
-            info: "拷贝、存储、钉图时响；还要 系统设置 › 声音 里的「播放用户界面音效」开着。截图翻译、识字不出声。"
-          ) {
-            Button("试听", systemImage: "speaker.wave.2.fill") { FlyCard.playShutter() }
-              .labelStyle(.iconOnly)
-              .buttonStyle(.borderless)
-              .disabled(!shutterSound)
-              .help("试听快门声")
-            Toggle("截图时播放快门声", isOn: $shutterSound)
-              .toggleStyle(.accentSwitch)
-          }
-          .settingsAnchor(.screenshotShutter)
-        }
-      }
-      .gated(by: .screenshot)
-      // 截图历史管的是已有的数据（保留多久、清空）：功能关着也能改（同剪贴板的保留天数）
       Section {
+        SettingsPushRow(
+          subpage: .screenshotCapture,
+          isNew: SettingsItem.subpageIsNew(.screenshotCapture, fresh: navigation.fresh),
+          value: Self.captureValue(radius: cornerRadius, toolbar: toolbarAlign)
+        ) {
+          navigation.path = [SettingsSubpage.screenshotCapture.route]
+        }
+        .gated(by: .screenshot)
+        // 截图历史管的是已有的数据（保留多久、清空）：功能关着也能改（同剪贴板的保留天数）
         SettingsPushRow(
           subpage: .screenshotHistory,
           isNew: SettingsItem.subpageIsNew(.screenshotHistory, fresh: navigation.fresh),
@@ -245,26 +230,24 @@ struct ScreenshotTab: View {
         ) {
           navigation.path = [SettingsSubpage.screenshotHistory.route]
         }
+
       }
       Section {
+        // 速查表和改键是同一件事，一行两个按钮（拍板 3）；截图时的快捷键在快捷键页改（2026-11-06 拍板 A3）
         LabeledContent {
-          ShortcutsButton()
+          HStack(spacing: 12) {
+            Button("截图里的快捷键…") { navigation.page = .hotkeys }
+              .buttonStyle(.plain)
+              .foregroundStyle(Style.brandInk)
+              .pointerStyle(.link)
+              .settingsAnchor(.screenshotEditKeys)
+            ShortcutsButton()
+          }
         } label: {
           Text("框选、标注、长截图和录屏的按键")
           Text("拖动框选，数字键换标注工具，↩ 拷贝")
         }
         .settingsAnchor(.screenshotKeys)
-        // 截图时的快捷键在快捷键页改（2026-11-06 拍板 A3）
-        LabeledContent {
-          Button("截图里的快捷键…") { navigation.page = .hotkeys }
-            .buttonStyle(.plain)
-            .foregroundStyle(Style.brandInk)
-            .pointerStyle(.link)
-        } label: {
-          Text("改按键")
-          Text("截图时的按键能自己改")
-        }
-        .settingsAnchor(.screenshotEditKeys)
       }
       .gated(by: .screenshot)
       Section {
@@ -274,6 +257,135 @@ struct ScreenshotTab: View {
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
+  }
+
+  /// 「框选与截取 ›」行尾：圆角和工具栏靠哪边（拍板 3；别写成三元式，抽字会漏）
+  static func captureValue(radius: Double, toolbar: String) -> LocalizedStringResource {
+    let side =
+      toolbar == "center" ? String(localized: "工具栏居中") : String(localized: "工具栏靠右")
+    if radius > 0 { return "圆角 \(Int(radius)) 点 · \(side)" }
+    return "直角 · \(side)"
+  }
+
+  /// 设置 › 截图 › 框选与截取（拍板 3，原来在「高级…」和外面）：框的时候看到什么、截下来的图长什么样
+  private var capturePage: some View {
+    SubpageForm(
+      subpage: .screenshotCapture,
+      status: Self.captureValue(radius: cornerRadius, toolbar: toolbarAlign)
+    ) {
+      Section {
+        ThumbnailRow(
+          title: "框选时的放大镜", caption: Self.loupeCaption(Prefs.Loupe(rawValue: loupe) ?? .full),
+          info: "不显示色值时 C 不取色，标注里的吸管照常能取。",
+          options: Prefs.Loupe.allCases, name: \.title,
+          selection: Binding(
+            get: { Prefs.Loupe(rawValue: loupe) ?? .full }, set: { loupe = $0.rawValue })
+        ) { LoupeThumbnail(loupe: $0) }
+        .settingsAnchor(.screenshotLoupe)
+        ThumbnailRow(
+          title: "工具栏位置",
+          caption: toolbarAlign == "center" ? "在选区正下方" : "贴着选区右边，松手处就是 ✓",
+          info: "放不下时在上方。靠右时从左上往右下拖完，✓ 就在鼠标旁边；录屏的录制条也这样摆。",
+          options: ["right", "center"],
+          name: { $0 == "center" ? String(localized: "居中") : String(localized: "靠右") },
+          selection: $toolbarAlign
+        ) { ToolbarAlignThumbnail(align: $0) }
+        .settingsAnchor(.screenshotToolbar)
+        SettingRow(
+          title: "悬停时识别", subtitle: "停在侧栏、按钮上就框出那一块",
+          info:
+            "单击截下；滚轮往上换大一块、往下换小一块，Tab 只认整扇窗口；游戏这类自己画界面的认不出来。选「连网页里的也认」时，第一次停到浏览器或用网页技术做的 App 上会请它打开辅助功能（只有位置和名字的那一档），一直开到它退出，可能让它稍慢一点。",
+          isNew: WhatsNew.marks(section: "悬停时识别", of: .screenshot, in: navigation.fresh)
+        ) {
+          Picker("悬停时识别", selection: elementDetection) {
+            ForEach(ElementDetection.allCases, id: \.self) { Text(plain: $0.title).tag($0) }
+          }
+        }
+        // 拨过这一行，「新」就算看过了（0.10.0 的「也认网页里的元素」并进了这一行）
+        .onChange(of: ElementDetection(finds: findsElements, web: findsWebElements)) {
+          WhatsNew.touch(section: "悬停时识别", of: .screenshot)
+        }
+        .settingsAnchor(.screenshotElements)
+        if findsElements, !trusted {
+          PermissionRow(
+            title: "辅助功能", detail: "识别窗口里的元素要它；没授权时只认窗口",
+            symbol: "hand.raised.fill", color: Style.Family.command, granted: trusted
+          ) { Permissions.grant(.accessibility) }
+        }
+        SettingRow(
+          title: "框选时保持屏幕原色", subtitle: "不压暗、不染色，取色时打开",
+          info: "悬停的窗口只描边、不染色，放大镜正中的像素也不染色。",
+          isNew: WhatsNew.marks(section: "框选时保持屏幕原色", of: .screenshot, in: navigation.fresh)
+        ) {
+          Toggle("框选时保持屏幕原色", isOn: $keepsColors)
+            .toggleStyle(.accentSwitch)
+        }
+        // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew）
+        .onChange(of: keepsColors) { WhatsNew.touch(section: "框选时保持屏幕原色", of: .screenshot) }
+        .settingsAnchor(.screenshotKeepsColors)
+        SettingRow(
+          title: "框选时显示操作提示",
+          info: "拖动框选、单击选中、双击直接拷贝这些，3 秒后自己淡出。"
+        ) {
+          Toggle("框选时显示操作提示", isOn: $showsHint)
+            .toggleStyle(.accentSwitch)
+        }
+        .settingsAnchor(.screenshotHint)
+      } header: {
+        Text("框选时")
+      }
+      .gated(by: .screenshot)
+      Section {
+        SettingRow(
+          title: "截图圆角", subtitle: Self.cornerSubtitle(windowShadow: windowShadow),
+          info:
+            "拖到最左是直角。截出来的图四角透明（PNG），粘进不认透明的程序时四角可能是黑的或白的。单击整扇窗口截下、开着「窗口截图带阴影」时按窗口自己的圆角；录屏、长截图是直角。",
+          isNew: WhatsNew.marks(section: "截图圆角", of: .screenshot, in: navigation.fresh)
+        ) {
+          HStack(spacing: 8) {
+            Slider(value: $cornerRadius, in: Prefs.screenshotCornerRadii, step: 2) {
+              Text("截图圆角")
+            }
+            .tint(Style.brand)  // 根视图的 .accentColor 管不到滑块（同译文字号）
+            .frame(width: 140)
+            Text(cornerRadius > 0 ? "\(Int(cornerRadius)) 点" : "直角")
+              .monospacedDigit()
+              .foregroundStyle(.secondary)
+              .lineLimit(1)
+              // 英文「Square」40 宽放不下、折成两行（2026-12-10）；48 放得下「Square」「24 pt」「24 点」
+              .frame(width: 48, alignment: .trailing)
+          }
+        }
+        // 拖过这一行，「新」就算看过了（0.10.2，WhatsNew）
+        .onChange(of: cornerRadius) { WhatsNew.touch(section: "截图圆角", of: .screenshot) }
+        .settingsAnchor(.screenshotCorners)
+        SettingRow(
+          title: "窗口截图带阴影",
+          info:
+            "画面就是框选时看到的；别的 App 的窗口挡住的地方换成这扇窗口自己的，拷贝、存储、钉图都带透明边。框选时这扇窗口的框照它自己的圆角画；选区拖动过、窗口有一部分在屏幕外、关掉这项时按「截图圆角」裁。"
+        ) {
+          Toggle("窗口截图带阴影", isOn: $windowShadow)
+            .toggleStyle(.accentSwitch)
+        }
+        .settingsAnchor(.screenshotWindowShadow)
+        SettingRow(title: "截图带上鼠标指针", info: "带上的是按快捷键那一刻的指针；识字、截图翻译不带。") {
+          Toggle("截图带上鼠标指针", isOn: $cursor)
+            .toggleStyle(.accentSwitch)
+        }
+        .settingsAnchor(.screenshotCursor)
+        SettingRow(
+          title: "截图、录屏时隐藏桌面图标",
+          info: "桌面上的文件不进截图和录屏，桌面本身照常；录屏中访达新弹出的菜单、窗口最多晚 1 秒才录进去。"
+        ) {
+          Toggle("截图、录屏时隐藏桌面图标", isOn: $hidesDesktopIcons)
+            .toggleStyle(.accentSwitch)
+        }
+        .settingsAnchor(.screenshotHideDesktop)
+      } header: {
+        Text("截下来的图")
+      }
+      .gated(by: .screenshot)
+    }
   }
 
   /// 「截图圆角」的副标题：开着「窗口截图带阴影」时单击整扇窗口截的是窗口原形、框也照它画，点明这一点（2026-12-10 用户
@@ -355,7 +467,7 @@ struct ScreenshotTab: View {
     return "选 PNG 文件能粘进聊天和文件夹"
   }
 
-  /// 「高级…」表单：存出去的文件、框选时的细节、识别、钉图、识字
+  /// 「高级…」表单（拍板 3 起只留一年改一次的，分三组）：存出去的文件、计时、识字与钉图
   @ViewBuilder private var advanced: some View {
     // 产品体检 C6：存出去的文件（存储、拖出去、拷贝成文件、共享）；截图历史里留的原图不跟
     Section {
@@ -375,35 +487,11 @@ struct ScreenshotTab: View {
           .toggleStyle(.accentSwitch)
       }
       .settingsAnchor(.screenshotOneX)
+    } header: {
+      Text("存出去的文件")
     }
     .gated(by: .screenshot)
     Section {
-      SettingRow(title: "截图带上鼠标指针", info: "带上的是按快捷键那一刻的指针；识字、截图翻译不带。") {
-        Toggle("截图带上鼠标指针", isOn: $cursor)
-          .toggleStyle(.accentSwitch)
-      }
-      .settingsAnchor(.screenshotCursor)
-      SettingRow(
-        title: "截图、录屏时隐藏桌面图标",
-        info: "桌面上的文件不进截图和录屏，桌面本身照常；录屏中访达新弹出的菜单、窗口最多晚 1 秒才录进去。"
-      ) {
-        Toggle("截图、录屏时隐藏桌面图标", isOn: $hidesDesktopIcons)
-          .toggleStyle(.accentSwitch)
-      }
-      .settingsAnchor(.screenshotHideDesktop)
-    }
-    .gated(by: .screenshot)
-    // 第五轮体检 N1 N2：单击窗口截下的样子、延时截图倒数多久
-    Section {
-      SettingRow(
-        title: "窗口截图带阴影",
-        info:
-          "画面就是框选时看到的；别的 App 的窗口挡住的地方换成这扇窗口自己的，拷贝、存储、钉图都带透明边。框选时这扇窗口的框照它自己的圆角画；选区拖动过、窗口有一部分在屏幕外、关掉这项时按「截图圆角」裁。"
-      ) {
-        Toggle("窗口截图带阴影", isOn: $windowShadow)
-          .toggleStyle(.accentSwitch)
-      }
-      .settingsAnchor(.screenshotWindowShadow)
       SettingRow(
         title: "延时截图倒数", subtitle: "从菜单栏、启动器或自己设的快捷键开始",
         info: "数完再冻结屏幕、开始框选，工具提示、菜单这类一按键就消失的也截得到。倒数时按 Esc 或点 ✕ 取消，点数字马上截；快捷键在快捷键页设。"
@@ -429,77 +517,8 @@ struct ScreenshotTab: View {
           || reveal == Prefs.ClotheslineReveal.off.rawValue
       )
       .settingsAnchor(.screenshotClotheslineDelay)
-    }
-    .gated(by: .screenshot)
-    Section {
-      SettingRow(
-        title: "框选时显示操作提示",
-        info: "拖动框选、单击选中、双击直接拷贝这些，3 秒后自己淡出。"
-      ) {
-        Toggle("框选时显示操作提示", isOn: $showsHint)
-          .toggleStyle(.accentSwitch)
-      }
-      .settingsAnchor(.screenshotHint)
-      ThumbnailRow(
-        title: "框选时的放大镜", caption: Self.loupeCaption(Prefs.Loupe(rawValue: loupe) ?? .full),
-        info: "不显示色值时 C 不取色，标注里的吸管照常能取。",
-        options: Prefs.Loupe.allCases, name: \.title,
-        selection: Binding(
-          get: { Prefs.Loupe(rawValue: loupe) ?? .full }, set: { loupe = $0.rawValue })
-      ) { LoupeThumbnail(loupe: $0) }
-      .settingsAnchor(.screenshotLoupe)
-      ThumbnailRow(
-        title: "工具栏位置",
-        caption: toolbarAlign == "center" ? "在选区正下方" : "贴着选区右边，松手处就是 ✓",
-        info: "放不下时在上方。靠右时从左上往右下拖完，✓ 就在鼠标旁边；录屏的录制条也这样摆。",
-        options: ["right", "center"],
-        name: { $0 == "center" ? String(localized: "居中") : String(localized: "靠右") },
-        selection: $toolbarAlign
-      ) { ToolbarAlignThumbnail(align: $0) }
-      .settingsAnchor(.screenshotToolbar)
-      SettingRow(
-        title: "框选时保持屏幕原色", subtitle: "不压暗、不染色，取色时打开",
-        info: "悬停的窗口只描边、不染色，放大镜正中的像素也不染色。",
-        isNew: WhatsNew.marks(section: "框选时保持屏幕原色", of: .screenshot, in: navigation.fresh)
-      ) {
-        Toggle("框选时保持屏幕原色", isOn: $keepsColors)
-          .toggleStyle(.accentSwitch)
-      }
-      // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew）
-      .onChange(of: keepsColors) { WhatsNew.touch(section: "框选时保持屏幕原色", of: .screenshot) }
-      .settingsAnchor(.screenshotKeepsColors)
-      SettingRow(
-        title: "悬停时识别", subtitle: "停在侧栏、按钮上就框出那一块",
-        info:
-          "单击截下；滚轮往上换大一块、往下换小一块，Tab 只认整扇窗口；游戏这类自己画界面的认不出来。选「连网页里的也认」时，第一次停到浏览器或用网页技术做的 App 上会请它打开辅助功能（只有位置和名字的那一档），一直开到它退出，可能让它稍慢一点。",
-        isNew: WhatsNew.marks(section: "悬停时识别", of: .screenshot, in: navigation.fresh)
-      ) {
-        Picker("悬停时识别", selection: elementDetection) {
-          ForEach(ElementDetection.allCases, id: \.self) { Text(plain: $0.title).tag($0) }
-        }
-      }
-      // 拨过这一行，「新」就算看过了（0.10.0 的「也认网页里的元素」并进了这一行）
-      .onChange(of: ElementDetection(finds: findsElements, web: findsWebElements)) {
-        WhatsNew.touch(section: "悬停时识别", of: .screenshot)
-      }
-      .settingsAnchor(.screenshotElements)
-      if findsElements, !trusted {
-        PermissionRow(
-          title: "辅助功能", detail: "识别窗口里的元素要它；没授权时只认窗口",
-          symbol: "hand.raised.fill", color: Style.Family.command, granted: trusted
-        ) { Permissions.grant(.accessibility) }
-      }
-    }
-    .gated(by: .screenshot)
-    Section {
-      SettingRow(
-        title: "钉图上的字可以直接选",
-        info: "⌘C 拷贝。空白处照旧拖着挪，按住 ⌥ 在哪都能挪。"
-      ) {
-        Toggle("钉图上的字可以直接选", isOn: $pinSelectsText)
-          .toggleStyle(.accentSwitch)
-      }
-      .settingsAnchor(.screenshotPinText)
+    } header: {
+      Text("计时")
     }
     .gated(by: .screenshot)
     Section {
@@ -513,6 +532,14 @@ struct ScreenshotTab: View {
       .settingsAnchor(.screenshotJoinLines)
       JoinLinesPreview(joins: joinLines)
       SettingRow(
+        title: "钉图上的字可以直接选",
+        info: "⌘C 拷贝。空白处照旧拖着挪，按住 ⌥ 在哪都能挪。"
+      ) {
+        Toggle("钉图上的字可以直接选", isOn: $pinSelectsText)
+          .toggleStyle(.accentSwitch)
+      }
+      .settingsAnchor(.screenshotPinText)
+      SettingRow(
         title: "空闲时释放识字模型",
         info: "面板收起两分钟后释放识字模型占用的内存，下次识字时要重新加载。关掉后模型一直留着，开着截图或翻译时启动就在后台加载好，第一次识字快一点。"
       ) {
@@ -520,6 +547,8 @@ struct ScreenshotTab: View {
           .toggleStyle(.accentSwitch)
       }
       .settingsAnchor(.screenshotReleaseOCR)
+    } header: {
+      Text("识字与钉图")
     }
     .gated(by: .screenshot)
   }

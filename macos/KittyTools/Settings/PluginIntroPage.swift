@@ -45,7 +45,9 @@ struct PluginIntroPage: View {
   var body: some View {
     let notch = notch ?? Island.hasHome
     VStack(spacing: 0) {
-      DetailHeader(title: plugin.page.titleResource, status: plugin.blurb(notch: notch)) {
+      DetailHeader(
+        title: plugin.page.titleResource, status: plugin.blurb(notch: notch), showsIcon: true
+      ) {
         KindTile(symbol: plugin.page.symbol, color: plugin.page.color, size: 40)
       }
       Form {

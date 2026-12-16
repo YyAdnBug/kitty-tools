@@ -406,10 +406,10 @@ import Observation
 
   // MARK: 筛选标签
 
-  /// 生效的范围 / 筛选，按 范围 → 类型或形态 → 来源 → 收藏夹 排
+  /// 生效的筛选，按 类型或形态 → 来源 排。范围和收藏夹在标签里（ClipTabs：卡片样式的顶栏、2026-12-16 拍板 2 起列表样式的
+  /// 搜索线右边也有），不再出粉色标签；剪贴板关着、只剩片段时范围锁在片段，同样不出
   var tokens: [Token] {
     var tokens: [Token] = []
-    if scope != homeScope, !cardsLayout { tokens.append(Token(kind: .scope, title: scope.title)) }
     if let form {
       tokens.append(Token(kind: .type, title: form.title))
     } else if let kind {
@@ -418,12 +418,6 @@ import Observation
     if let sourceBundleID {
       let name = store.items.first { $0.sourceBundleID == sourceBundleID }?.sourceTitle
       tokens.append(Token(kind: .source, title: name ?? sourceBundleID))
-    }
-    if case .group(let id) = groupFilter, !cardsLayout {
-      tokens.append(
-        Token(
-          kind: .group, title: store.groups.first { $0.id == id }?.name ?? String(localized: "收藏夹"))
-      )
     }
     return tokens
   }
@@ -440,13 +434,9 @@ import Observation
     }
   }
 
-  /// ⇧Tab：范围在 全部 → 收藏 → 片段 之间循环（片段关着时只有前两个；剪贴板关着时只有片段，不动）
+  /// ⇧Tab：在标签里往后换（全部 → 收藏 → 各个收藏夹 → 片段，到头绕回去；剪贴板关着时没有标签，不动）
   func cycleScope() {
-    if cardsLayout { return cycleTab(by: 1) }
-    let all = scopes
-    guard all.count > 1 else { return }
-    palette = nil
-    scope = all[((all.firstIndex(of: scope) ?? 0) + 1) % all.count]
+    cycleTab(by: 1)
   }
 
   // MARK: 卡片样式顶栏的标签（issue #88 S1）
@@ -598,11 +588,12 @@ import Observation
       moveToEnd(last: false)
     case #selector(NSResponder.moveToEndOfDocument(_:)) where cardsLayout:
       moveToEnd(last: true)
-    case #selector(NSResponder.moveToBeginningOfLine(_:)) where cardsLayout,
-      #selector(NSResponder.moveToLeftEndOfLine(_:)) where cardsLayout:
+    // ⌘← ⌘→ 换标签（两种样式都有标签，拍板 2；同 Paste 换收藏板的键）：搜索框里跳到行首行尾用 ⌃A ⌃E / Home End
+    case #selector(NSResponder.moveToBeginningOfLine(_:)) where showsHistory,
+      #selector(NSResponder.moveToLeftEndOfLine(_:)) where showsHistory:
       cycleTab(by: -1)
-    case #selector(NSResponder.moveToEndOfLine(_:)) where cardsLayout,
-      #selector(NSResponder.moveToRightEndOfLine(_:)) where cardsLayout:
+    case #selector(NSResponder.moveToEndOfLine(_:)) where showsHistory,
+      #selector(NSResponder.moveToRightEndOfLine(_:)) where showsHistory:
       cycleTab(by: 1)
     case #selector(NSResponder.moveRight(_:)) where caretAtEnd && selectedItem != nil:
       palette = .actions
@@ -1811,31 +1802,11 @@ import Observation
 
   // MARK: 筛选面板
 
-  /// Tab 筛选面板的条目：收藏、各个收藏夹（紧跟在「收藏」下面，按拖动排的顺序）、片段 | 类型、形态 | 来源（按条数多→少）
-  /// | 「管理收藏夹…」（| 是分节线）。已生效的项打勾，再选一次取消；选完生成标签并关面板（run 里关）
+  /// Tab 筛选面板的条目：类型、形态 | 来源（按条数多→少）| 「管理收藏夹…」（| 是分节线）。已生效的项打勾，再选一次取消；
+  /// 选完生成标签并关面板（run 里关）。范围、收藏夹不在这里：摆在标签里（ClipTabs；卡片样式 issue #88，列表样式 2026-12-16
+  /// 拍板 2）。管理收藏夹是剪贴板的；类型只剩片段时没有（片段都是文字）
   var filterItems: [ActionMenu.Item] {
-    func scopeItem(_ scope: Scope) -> ActionMenu.Item {
-      ActionMenu.Item(
-        title: scope.titleResource, symbol: scope.symbol, detail: "范围",
-        isChecked: self.scope == scope,
-        id: "scope.\(scope.rawValue)"
-      ) { [unowned self] in self.scope = self.scope == scope ? homeScope : scope }
-    }
-    // 收藏、收藏夹、管理收藏夹是剪贴板的；范围「片段」两个都开着才有（只剩片段时范围就是它）；类型只剩片段时没有（片段都是文字）
-    // 卡片样式（issue #88）：范围、收藏夹摆在顶栏的标签里，这里不列
-    let listsScopes = !cardsLayout
-    var items = showsHistory && listsScopes ? [scopeItem(.favorites)] : []
-    var groupCounts: [UUID: Int] = [:]
-    for item in store.items { if let id = item.groupID { groupCounts[id, default: 0] += 1 } }
-    for group in store.groups where showsHistory && listsScopes {
-      let isOn = groupFilter == .group(group.id)
-      items.append(
-        ActionMenu.Item(
-          title: "\(group.name)", symbol: "folder", detail: "收藏夹 \(groupCounts[group.id] ?? 0)",
-          isChecked: isOn, id: "group.\(group.id)"
-        ) { [unowned self] in groupFilter = isOn ? .all : .group(group.id) })
-    }
-    if showsHistory, showsSnippets, listsScopes { items.append(scopeItem(.snippets)) }
+    var items: [ActionMenu.Item] = []
     for kind in [ClipItem.Kind.text, .image, .file] where showsHistory {
       let isOn = self.kind == kind && form == nil
       items.append(

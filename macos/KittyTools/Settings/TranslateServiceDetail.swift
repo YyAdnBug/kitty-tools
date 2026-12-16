@@ -37,7 +37,8 @@ struct TranslateServiceDetail: View {
     let status = current.settingsStatus
     return VStack(spacing: 0) {
       DetailHeader(
-        title: "\(current.displayName)", status: "\(status.text)", isProblem: status.isProblem
+        title: "\(current.displayName)", status: "\(status.text)", isProblem: status.isProblem,
+        showsIcon: true
       ) {
         ServiceTile(service: current, size: 40)
       }

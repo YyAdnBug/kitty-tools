@@ -1,6 +1,6 @@
 // 设置里推进去的子页（设置改版 S1，2026-11-18，规格 SPEC §1.3）：一页里同一主题 4 项以上、或者本身是一组状态的，外面留一行
 // 推进行（行尾写现在的状态），点进去是这一页。路由一律 "sub:<页>.<名>"（navigation.path 里的一项），翻译服务、网页搜索的
-// id 不会以它开头。子页 = 页头（40 pt 页的色块 + 子页名 + 一句现在的状态）+ 分组表单，工具栏「‹ 返回」，最后一组页脚右边
+// id 不会以它开头。子页 = 页头（一句现在的状态；子页名在工具栏里）+ 分组表单，工具栏「‹ 返回」，最后一组页脚右边
 // 「恢复默认」（只管这一页里登记的偏好键，SettingsReset）。
 
 import SwiftUI
@@ -11,7 +11,9 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
   case generalBackup = "general.backup"
   case generalMenuBar = "general.menuBar"
   case generalExternal = "general.external"
+  case screenshotCapture = "screenshot.capture"
   case screenshotHistory = "screenshot.history"
+  case translateServices = "translate.services"
   case translateLookup = "translate.lookup"
   case translateHistory = "translate.history"
   case launcherScripts = "launcher.scripts"
@@ -29,8 +31,8 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
     switch self {
     case .generalPermissions, .generalSync, .generalBackup, .generalMenuBar, .generalExternal:
       .general
-    case .screenshotHistory: .screenshot
-    case .translateLookup, .translateHistory: .translate
+    case .screenshotCapture, .screenshotHistory: .screenshot
+    case .translateServices, .translateLookup, .translateHistory: .translate
     case .launcherScripts: .launcher
     case .notesDeck: .notes
     case .islandActions, .islandMedia, .islandCalendar, .islandLevels, .islandFocus, .islandNotices:
@@ -45,7 +47,9 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
     case .generalBackup: "备份与导出导入"
     case .generalMenuBar: "菜单栏"
     case .generalExternal: "其他 App 发来的提示"
+    case .screenshotCapture: "框选与截取"
     case .screenshotHistory: "截图历史"
+    case .translateServices: "翻译服务"
     case .translateLookup: "查词与朗读"
     case .translateHistory: "翻译历史"
     case .launcherScripts: "脚本命令"
@@ -68,7 +72,9 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
     case .generalBackup: "clock.arrow.circlepath"
     case .generalMenuBar: "menubar.rectangle"
     case .generalExternal: "app.badge.fill"
+    case .screenshotCapture: "viewfinder"
     case .screenshotHistory: "photo.on.rectangle.angled"
+    case .translateServices: "square.stack.3d.up.fill"
     case .translateLookup: "character.book.closed.fill"
     case .translateHistory: "clock.fill"
     case .launcherScripts: "terminal.fill"
