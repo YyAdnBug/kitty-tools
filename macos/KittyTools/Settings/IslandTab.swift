@@ -128,7 +128,7 @@ struct IslandTab: View {
             "选了主显示器、它又没有刘海时才有用：像真刘海那样一直画着，指针停上去照常鼓起、能点。关着时空闲不画，挂着东西、有提示、指针停上去才长出来。主显示器全屏、菜单栏自动隐藏时照旧不画。"
         ) {
           Toggle("空闲时也显示", isOn: $idleNotch)
-            .toggleStyle(.switch)
+            .toggleStyle(.accentSwitch)
         }
         .disabled(display != .main)
         .settingsAnchor(.islandIdleNotch)
