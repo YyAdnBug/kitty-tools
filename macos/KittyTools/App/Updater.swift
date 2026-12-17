@@ -313,6 +313,7 @@ import Synchronization
     do {
       let latest = try await Self.settledLatest()
       checkedAt = .now
+      // 日志可记：Release.name 是版本号（测试版带构建号）
       Log.update.info(
         "检查（\(trigger)）：最新 \(latest?.name ?? "-")\(latest?.prerelease == true ? "（测试版）" : "") · 这台 \(AboutTab.version) · 站 \(latest.map { "\($0.site)" } ?? "-")"
       )
