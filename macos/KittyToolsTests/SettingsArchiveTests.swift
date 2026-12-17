@@ -14,7 +14,7 @@ struct SettingsArchiveTests {
   private static let moment = Date(timeIntervalSince1970: 1_760_000_000)
 
   private func suite() throws -> (defaults: UserDefaults, name: String) {
-    let name = "kitty-test-\(UUID().uuidString)"
+    let name = TestDefaults.name("kitty-test")
     return (try #require(UserDefaults(suiteName: name)), name)
   }
 
@@ -97,7 +97,7 @@ struct SettingsArchiveTests {
   /// 只带用户存过的：没碰过的设置不进文件（以后默认值变了跟着变）；快捷键分得清「设了」「清除了」「没动过」
   @Test func capturesOnlyWhatWasStored() throws {
     let (defaults, name) = try suite()
-    defer { defaults.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     defaults.set(false, forKey: Prefs.statusItemVisible)
     defaults.set(30, forKey: Prefs.clipboardRetentionDays)
     defaults.set(1.2, forKey: Prefs.translateFontScale)
@@ -219,7 +219,7 @@ struct SettingsArchiveTests {
   /// 没存过网页搜索的列表：导出默认的那几条（设置里看到的就是导出的）
   @Test func capturesDefaultEnginesWhenNeverStored() throws {
     let (defaults, name) = try suite()
-    defer { defaults.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     let archive = SettingsArchive.capture(
       from: defaults, domainName: name, services: [], notes: [])
     #expect(archive.searchEngines == WebSearch.defaults)
@@ -230,7 +230,7 @@ struct SettingsArchiveTests {
   /// 写成文件再读回来一模一样；没勾的类别不在文件里；文件名带当天日期
   @Test func fileRoundTrip() throws {
     let (defaults, name) = try suite()
-    defer { defaults.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     defaults.set(true, forKey: Prefs.clipboardPastePlain)
     defaults.set(1.0, forKey: Prefs.translateFontScale)
     defaults.set(
@@ -265,7 +265,7 @@ struct SettingsArchiveTests {
   /// 「设置」「快捷键」整类换成文件里的样子：文件里有的写上，没有的删掉（回到默认）；没勾的类别不动
   @Test func applyReplacesPreferencesAndHotkeys() throws {
     let (source, sourceName) = try suite()
-    defer { source.removePersistentDomain(forName: sourceName) }
+    defer { TestDefaults.remove(sourceName) }
     source.set(true, forKey: Prefs.clipboardPastePlain)
     source.set(365, forKey: Prefs.clipboardRetentionDays)
     source.set(1.4, forKey: Prefs.translateFontScale)
@@ -278,7 +278,7 @@ struct SettingsArchiveTests {
         .encoded())
 
     let (target, targetName) = try suite()
-    defer { target.removePersistentDomain(forName: targetName) }
+    defer { TestDefaults.remove(targetName) }
     target.set(false, forKey: Prefs.clipboardPastePlain)  // 文件里有：换掉
     target.set(true, forKey: Prefs.translateAutoCopy)  // 文件里没有：回到默认
     target.set("0.3.1", forKey: Prefs.lastSeenVersion)  // 状态：不碰
@@ -310,7 +310,7 @@ struct SettingsArchiveTests {
   /// 文件把截图设成了剪贴板的默认键 ⌥C：导入后截图用它，没动过的剪贴板让位、当没设（不会两个动作抢同一个键）
   @Test func importedHotkeyTakesOverAnotherDefault() throws {
     let (target, name) = try suite()
-    defer { target.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     let taken = try #require(HotKeyAction.clipboard.defaultHotKey)
     var archive = SettingsArchive(version: "1", exportedAt: Self.moment)
     archive.hotkeys = [HotKeyAction.screenshot.rawValue: taken]
@@ -323,7 +323,7 @@ struct SettingsArchiveTests {
   /// 旧版本文件里已经不是档位的保留天数挪到现在的档位（Prefs.migrate），不留一个选择器显示不出来的值
   @Test func applyMovesLegacyChoices() throws {
     let (target, name) = try suite()
-    defer { target.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     let archive = try archive(
       json: file(#""preferences": {"clipboardHistoryRetentionDays": 14}"#))
     archive.apply([.preferences], to: target, domainName: name)
@@ -334,7 +334,7 @@ struct SettingsArchiveTests {
   /// 整数范围、导入时丢回默认 2 GB）；旧键（字节）migrate 换进新键、删掉旧键，0 照旧是不限，新键存过的不动
   @Test func shotHistoryCapSurvivesImportAndMigrates() throws {
     let (source, sourceName) = try suite()
-    defer { source.removePersistentDomain(forName: sourceName) }
+    defer { TestDefaults.remove(sourceName) }
     let fallback = try #require(Prefs.defaults[Prefs.shotHistoryMegabytes] as? Int)
     for megabytes in Set(Prefs.shotHistoryMegabyteChoices + [fallback]) {
       source.set(megabytes, forKey: Prefs.shotHistoryMegabytes)
@@ -342,7 +342,7 @@ struct SettingsArchiveTests {
         SettingsArchive.capture(from: source, domainName: sourceName, services: [], notes: [])
           .encoded())
       let (target, targetName) = try suite()
-      defer { target.removePersistentDomain(forName: targetName) }
+      defer { TestDefaults.remove(targetName) }
       archive.apply([.preferences], to: target, domainName: targetName)
       let domain = target.persistentDomain(forName: targetName) ?? [:]
       #expect(domain[Prefs.shotHistoryMegabytes] as? Int == megabytes, "\(megabytes)")
@@ -351,7 +351,7 @@ struct SettingsArchiveTests {
       (5 * 1024 * 1024 * 1024, 5 * 1024), (1024 * 1024 * 1024, 1024), (0, 0),
     ] {
       let (old, oldName) = try suite()
-      defer { old.removePersistentDomain(forName: oldName) }
+      defer { TestDefaults.remove(oldName) }
       old.set(bytes, forKey: Prefs.shotHistoryBytesLegacy)
       Prefs.migrate(old, domainName: oldName)
       let domain = old.persistentDomain(forName: oldName) ?? [:]
@@ -359,7 +359,7 @@ struct SettingsArchiveTests {
       #expect(domain[Prefs.shotHistoryBytesLegacy] == nil)
     }
     let (both, bothName) = try suite()
-    defer { both.removePersistentDomain(forName: bothName) }
+    defer { TestDefaults.remove(bothName) }
     both.set(1024, forKey: Prefs.shotHistoryMegabytes)
     both.set(5 * 1024 * 1024 * 1024, forKey: Prefs.shotHistoryBytesLegacy)
     Prefs.migrate(both, domainName: bothName)
@@ -371,7 +371,7 @@ struct SettingsArchiveTests {
   /// 能导入，这个键被当成不认识的丢掉；本机偏好里存过的也删掉（导入后跑的 Prefs.migrate），不残留
   @Test func removedSettingIsDroppedOnImport() throws {
     let (target, name) = try suite()
-    defer { target.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     target.set(true, forKey: Prefs.notesDeckTiltLegacy)
     let archive = try archive(
       json: file(#""preferences": {"notesDeckTilt": true, "notesDeckStyle": "chips"}"#))
@@ -386,7 +386,7 @@ struct SettingsArchiveTests {
   /// 便签的行距（手测反馈第 4 批）注册了默认值，跟着「设置」一类走：文件里的「宽松」导进来；类型不对的丢掉
   @Test func noteLineSpacingTravelsWithSettings() throws {
     let (target, name) = try suite()
-    defer { target.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     let archive = try archive(json: file(#""preferences": {"notesLineSpacing": "relaxed"}"#))
     #expect(archive.preferences?[Prefs.notesLineSpacing] == .string("relaxed"))
     archive.apply([.preferences], to: target, domainName: name)
@@ -398,7 +398,7 @@ struct SettingsArchiveTests {
   /// 两张列表按 id 合并：文件里的在前（同 id 的换成文件里的），本机独有的接在后面、不删
   @Test func applyMergesLists() throws {
     let (target, name) = try suite()
-    defer { target.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     func engine(_ id: String, _ keyword: String) -> SearchEngine {
       SearchEngine(
         id: id, name: id, keyword: keyword, urlTemplate: "https://\(id).example/?q={query}",
@@ -548,7 +548,7 @@ struct SettingsArchiveTests {
       ])
 
     let (target, name) = try suite()
-    defer { target.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     target.set(4096, forKey: Prefs.clipboardImageBudgetMB)
     target.set("/tmp", forKey: Prefs.screenshotSaveDirectory)
     archive.apply([.preferences], to: target, domainName: name)
@@ -692,7 +692,7 @@ struct SettingsArchiveTests {
   /// 导入「设置」会让隐私保护变弱时逐条说出来：关掉敏感过滤、不记录的 App 变少、新打开复制即译；文件里没有的键按默认值算
   @Test func listsPrivacyLosses() throws {
     let (target, name) = try suite()
-    defer { target.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     func losses(_ preferences: String) throws -> [String] {
       try archive(json: file(#""preferences": {\#(preferences)}"#))
         .privacyLosses(comparedTo: target)
@@ -747,7 +747,7 @@ struct SettingsArchiveTests {
   /// 导入「设置」会添加的插件（插件页改版 F1）：文件里添加着、本机没添加的；文件里没写的按默认值算
   @Test func listsAddedPlugins() throws {
     let (target, name) = try suite()
-    defer { target.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     func added(_ preferences: String) throws -> [Feature] {
       try archive(json: file(#""preferences": {\#(preferences)}"#)).addedPlugins(comparedTo: target)
     }
@@ -771,7 +771,7 @@ struct SettingsArchiveTests {
   /// 文件里没有这个键 = 默认开
   @Test func listsFeatureSwitchLosses() throws {
     let (target, name) = try suite()
-    defer { target.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     func losses(_ preferences: String) throws -> [String] {
       try archive(json: file(#""preferences": {\#(preferences)}"#))
         .privacyLosses(comparedTo: target)
@@ -928,7 +928,7 @@ struct SettingsArchiveTests {
   /// 导入的整条路：密码不对时什么都不写；对了才写偏好、合并服务、存这些服务自己的密钥；不填密码只导入服务
   @Test func installWritesNothingOnWrongPassword() throws {
     let (source, sourceName) = try suite()
-    defer { source.removePersistentDomain(forName: sourceName) }
+    defer { TestDefaults.remove(sourceName) }
     source.set(true, forKey: Prefs.clipboardPastePlain)
     var archive = SettingsArchive.capture(
       from: source, domainName: sourceName, services: [.zhipu, ai], notes: [],
@@ -939,7 +939,7 @@ struct SettingsArchiveTests {
     archive = try SettingsArchive.read(archive.encoded())
 
     let (target, name) = try suite()
-    defer { target.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     var mine = ai
     mine.id = "ai:0000aaaa"
     let services = TranslateServiceStore(services: [mine])
@@ -1012,7 +1012,7 @@ struct SettingsArchiveTests {
       source: "serendipity", target: .zhHans, result: "意外发现美好事物的运气", service: "智谱", true)
 
     let (defaults, name) = try suite()
-    defer { defaults.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     let archive = SettingsArchive.capture(
       from: defaults, domainName: name, services: [], clips: store.items, groups: store.groups,
       words: history.search("", limit: 0), notes: [], version: "9.9.9", now: Self.moment)
@@ -1294,7 +1294,7 @@ struct SettingsArchiveTests {
     let words = try HistoryStore(db: Database(path: ":memory:"))
     words.setFavorite(source: "ephemeral", target: .zhHans, result: "短暂的", service: "智谱", true)
     let (target, name) = try suite()
-    defer { target.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     let archive = try SettingsArchive.read(
       SettingsArchive.capture(
         from: target, domainName: name, services: [], clips: source.items,
@@ -1370,7 +1370,7 @@ struct SettingsArchiveTests {
   /// 文件里没有的键按默认值算；0 = 永久 / 不限
   @Test func warnsWhenHistoryWouldShrink() throws {
     let (target, name) = try suite()
-    defer { target.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     func current(days: Int, megabytes: Int = 512, limit: Int = 5000) {
       target.set(days, forKey: Prefs.clipboardRetentionDays)
       target.set(megabytes, forKey: Prefs.clipboardImageBudgetMB)
@@ -1432,7 +1432,7 @@ struct SettingsArchiveTests {
   /// 「最近删除」里的不带；写成文件再读回来一模一样；没勾就不在文件里；便签不可用（传 nil）时文件里没有这一类
   @Test func notesTravelWithTheFile() throws {
     let (defaults, name) = try suite()
-    defer { defaults.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     let store = try noteStore()
     let plain = store.create(body: "买菜\n牛奶")
     let filed = store.create(body: "去年的总结", title: "总结")
@@ -1499,7 +1499,7 @@ struct SettingsArchiveTests {
     #expect(archive.sections == [.preferences, .hotkeys, .clips, .vocabulary])
 
     let (target, name) = try suite()
-    defer { target.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     let (clips, _) = try clipboard()
     let history = try HistoryStore(db: Database(path: ":memory:"))
     let notes = try noteStore()
@@ -1634,7 +1634,7 @@ struct SettingsArchiveTests {
     let words = try HistoryStore(db: Database(path: ":memory:"))
     words.setFavorite(source: "cat", target: .zhHans, result: "猫", service: "智谱", true)
     let (target, name) = try suite()
-    defer { target.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     let archive = try SettingsArchive.read(
       SettingsArchive.capture(
         from: target, domainName: name, services: [], words: words.search("", limit: 0),
@@ -1736,7 +1736,7 @@ struct SettingsArchiveTests {
 
   @Test func capturesLaunchpadLayoutSeparately() throws {
     let (defaults, name) = try suite()
-    defer { defaults.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     let (_, text) = layoutJSON()
     defaults.set(text, forKey: Prefs.launchpadLayout)
     defaults.synchronize()
@@ -1755,7 +1755,7 @@ struct SettingsArchiveTests {
 
   @Test func applyingArchiveWritesLayoutOnlyWhenPresent() throws {
     let (target, name) = try suite()
-    defer { target.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     let (_, text) = layoutJSON()
     target.set(text, forKey: Prefs.launchpadLayout)
     // 文件里没有布局：不动本机（导入 0.6.0 之前导出的文件时不能把排法删掉）

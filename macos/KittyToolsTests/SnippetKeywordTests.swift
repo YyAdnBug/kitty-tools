@@ -135,9 +135,9 @@ struct SnippetKeywordTests {
     let unsnipped = try #require(store.items.first { $0.id == keyed })
     #expect(SettingsArchive.Clip(unsnipped, groups: [])?.keyword == nil)
 
-    let suite = "kitty.test.\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty.test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     var archive = SettingsArchive.capture(
       from: defaults, domainName: suite, services: [], notes: [])
     archive.clips = [

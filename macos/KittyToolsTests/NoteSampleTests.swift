@@ -7,7 +7,7 @@ import Testing
 
 struct NoteSampleTests {
   private func prefs() throws -> (defaults: UserDefaults, suite: String) {
-    let suite = "NoteSampleTests-\(UUID().uuidString)"
+    let suite = TestDefaults.name("NoteSampleTests")
     return (try #require(UserDefaults(suiteName: suite)), suite)
   }
 
@@ -61,7 +61,7 @@ struct NoteSampleTests {
   /// 全新的库：放一条（标题空着、第一种纸色、没固定没归档），记下放过了；删掉之后不再放，换了新库也不再放
   @Test func addedOnceToAnEmptyLibrary() throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let store = try NoteStore(db: Database(path: ":memory:"))
     #expect(NoteSample.addIfFirst(to: store, defaults: defaults, hotKey: "⌥N"))
     let note = try #require(store.active.first)
@@ -81,7 +81,7 @@ struct NoteSampleTests {
   /// 那一叠设在左边：示例里写左边
   @Test func sampleNamesTheConfiguredEdge() throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(NoteDeckOptions.Edge.left.rawValue, forKey: Prefs.notesDeckEdge)
     let store = try NoteStore(db: Database(path: ":memory:"))
     #expect(NoteSample.addIfFirst(to: store, defaults: defaults, hotKey: nil))
@@ -97,7 +97,7 @@ struct NoteSampleTests {
     ]
     for prepare in cases {
       let (defaults, suite) = try prefs()
-      defer { defaults.removePersistentDomain(forName: suite) }
+      defer { TestDefaults.remove(suite) }
       let store = try NoteStore(db: Database(path: ":memory:"))
       let id = store.create(body: "自己的便签").id
       prepare(store, id)
@@ -112,7 +112,7 @@ struct NoteSampleTests {
   /// 屏幕边缘的总开关关着：这次不放也不记；打开之后、库还空着的那次再放
   @Test func waitsWhileTheDeckIsOff() throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(false, forKey: Prefs.notesDeckEnabled)
     let store = try NoteStore(db: Database(path: ":memory:"))
     #expect(!NoteSample.addIfFirst(to: store, defaults: defaults, hotKey: "⌥N"))

@@ -359,9 +359,9 @@ struct TranscriptTests {
   }
 
   @Test func defaultLanguageFollowsTranslation() throws {
-    let name = "kitty-transcribe-\(UUID().uuidString)"
+    let name = TestDefaults.name("kitty-transcribe")
     let defaults = try #require(UserDefaults(suiteName: name))
-    defer { defaults.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     defaults.set("en", forKey: Prefs.translateFirst)
     #expect(TranscribeCenter.defaultLocale(defaults).identifier == "en")
     defaults.set("ja_JP", forKey: Prefs.transcribeLanguage)

@@ -456,9 +456,9 @@ struct NoteWallTests {
 
   /// 显示方式的偏好：没存过是便签墙；换了就记（这台电脑自己的状态，没注册默认值）；不给偏好域时不记
   @Test func layoutPreference() throws {
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let store = try NoteStore(db: Database(path: ":memory:"))
     let model = NotesWindowModel(store: store, defaults: defaults)
     #expect(model.layout == .wall && defaults.object(forKey: Prefs.notesWindowLayout) == nil)
@@ -755,9 +755,9 @@ struct NoteWallTests {
   /// 那条、切回来选中的还在；最近删除里的打开是只读的（没有正文框）；空的墙
   @Test func wallInTheWindow() throws {
     let (store, ids) = try library(["甲的正文", "乙的正文"])
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let model = NotesWindowModel(store: store, defaults: defaults)
     #expect(model.layout == .wall)
     let hosting = NSHostingController(
@@ -858,9 +858,9 @@ extension NoteWallTests {
   /// 从那叠打开（不给正文焦点）时焦点也在墙上，不留在被暗层盖住的搜索框里；按编号找正文框找不到就是没有
   @Test func collapsingReturnsFocusToTheWall() throws {
     let (store, ids) = try library(["甲", "乙", "丙", "丁"])
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let model = NotesWindowModel(store: store, defaults: defaults)
     let window = wallWindow(model, defaults: defaults)
     defer { window.orderOut(nil) }
@@ -916,9 +916,9 @@ extension NoteWallTests {
   /// 300 条时每遍约 10 ms，正卡在点开、收回的那一下和收回动画的末尾
   @Test func wallStaysPutWhileTheEditorOpens() throws {
     let (store, ids) = try library(["甲", "乙", "丙", "丁"])
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let model = NotesWindowModel(store: store, defaults: defaults)
     let window = wallWindow(model, defaults: defaults)
     defer { window.orderOut(nil) }

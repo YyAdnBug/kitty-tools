@@ -96,7 +96,7 @@ private final class Probe {
   /// 临时目录（合成图、GIF、服务图标缓存）
   private let scratch: URL
   private let images: ImageStore
-  private let suite = "kitty-memory-probe-\(UUID().uuidString)"
+  private let suite = TestDefaults.name("kitty-memory-probe")
   private var shots: [Shot] = []
 
   init(directory: URL) throws {
@@ -115,7 +115,7 @@ private final class Probe {
       at: images.directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: scratch) }
     guard let prefs = UserDefaults(suiteName: suite) else { throw Skip("建不出临时偏好域") }
-    defer { prefs.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     // 不读本机浏览器的图标库、不联网取服务图标、不碰真的图标缓存目录（同截图自检）；量完换回去
     let saved = (SiteIcons.shared.roots, ServiceIcons.shared.directory, ServiceIcons.shared.fetch)
     defer {

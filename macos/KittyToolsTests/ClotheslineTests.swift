@@ -423,9 +423,9 @@ struct ClotheslineTests {
   /// 旧的「留不留常驻缩略图」升成「截完图放哪」三选一（拍板 B1）：关过它的人是「都不要」，
   /// 没存过（= 开着）照常是角落的缩略图；新键已经有值就不动它
   @Test func placementUpgradesFromTheOldToggle() throws {
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     Prefs.migrate(defaults, domainName: suite)
     #expect(Prefs.ShotPlacement.current(defaults) == .corner)
 
@@ -682,11 +682,11 @@ struct ClotheslineTests {
   @MainActor @Test func pegsSurviveRestarts() throws {
     let root = FileManager.default.temporaryDirectory.appending(
       path: "kitty-clothesline-\(UUID().uuidString)")
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer {
       try? FileManager.default.removeItem(at: root)
-      defaults.removePersistentDomain(forName: suite)
+      TestDefaults.remove(suite)
     }
     let history = try ShotHistory(
       db: Database(path: ":memory:"), directory: root.appending(path: "shots"))
@@ -729,9 +729,9 @@ struct ClotheslineTests {
     defer { try? FileManager.default.removeItem(at: root) }
     let history = try ShotHistory(
       db: Database(path: ":memory:"), directory: root.appending(path: "shots"))
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     history.defaults = defaults
     let line = Clothesline(history: history)
     line.placement = { .clothesline }  // start() 要看「截完图放哪」
@@ -843,9 +843,9 @@ struct ClotheslineTests {
     defer { try? FileManager.default.removeItem(at: root) }
     let history = try ShotHistory(
       db: Database(path: ":memory:"), directory: root.appending(path: "shots"))
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(true, forKey: Prefs.shotHistory)
     history.defaults = defaults
     let line = Clothesline(history: history)
@@ -966,9 +966,9 @@ struct ClotheslineTests {
     defer { try? FileManager.default.removeItem(at: root) }
     let history = try ShotHistory(
       db: Database(path: ":memory:"), directory: root.appending(path: "shots"))
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(true, forKey: Prefs.shotHistory)
     history.defaults = defaults
     // 比哪块屏都挂得下的多

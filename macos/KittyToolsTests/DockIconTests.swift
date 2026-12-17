@@ -8,9 +8,9 @@ import Testing
 @MainActor
 struct DockIconTests {
   @Test func onlyTahoeKeepsTheDockIconByDefault() throws {
-    let suite = "dock-icon-tests-\(UUID().uuidString)"
+    let suite = TestDefaults.name("dock-icon-tests")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     // 没存过（启动入口在注册默认值之前就读）：26 上常驻
     #expect(NSApplication.keepsDockIcon(osMajor: 26, defaults: defaults))
     #expect(!NSApplication.keepsDockIcon(osMajor: 15, defaults: defaults))

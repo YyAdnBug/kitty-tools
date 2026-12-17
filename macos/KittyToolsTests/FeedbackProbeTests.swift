@@ -176,9 +176,9 @@ struct FeedbackProbeTests {
     let before = await Self.measureLag(seconds: 5, center: center)
     Self.report("- 开录前：\(before.summary)；软件光标：\(Self.softwareCursor)")
     for (rate, countdown, cursor) in [(30, 0, true), (30, 0, false)] {
-      let suite = "kitty-test-feedback-\(UUID().uuidString)"
+      let suite = TestDefaults.name("kitty-test-feedback")
       let defaults = try #require(UserDefaults(suiteName: suite))
-      defer { defaults.removePersistentDomain(forName: suite) }
+      defer { TestDefaults.remove(suite) }
       defaults.set(countdown, forKey: Prefs.screenRecordCountdown)
       defaults.set(rate, forKey: Prefs.screenRecordFrameRate)
       defaults.set(cursor, forKey: Prefs.screenRecordShowsCursor)

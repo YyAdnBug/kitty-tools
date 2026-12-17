@@ -35,7 +35,7 @@ struct SettingsBackupTests {
   }
 
   private func suite() throws -> (defaults: UserDefaults, name: String) {
-    let name = "kitty-test-\(UUID().uuidString)"
+    let name = TestDefaults.name("kitty-test")
     return (try #require(UserDefaults(suiteName: name)), name)
   }
 
@@ -271,7 +271,7 @@ struct SettingsBackupTests {
   /// 写的就是一份导出文件：导入那边读得回来、和现在的设置一样，里面没有密钥
   @Test func payloadIsAnExportFile() throws {
     let (defaults, name) = try suite()
-    defer { defaults.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     defaults.set(true, forKey: Prefs.clipboardPastePlain)
     var snippet = ClipItem(kind: .text, copiedAt: Self.moment())
     snippet.text = "您好 {cursor}，"
@@ -291,7 +291,7 @@ struct SettingsBackupTests {
   /// 只有片段超了，生词本照带；都超了两类都不带
   @Test func payloadLeavesOutOversizedData() throws {
     let (defaults, name) = try suite()
-    defer { defaults.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     let base = SettingsArchive.capture(
       from: defaults, domainName: name, services: [ai], notes: [], version: "9.9.9",
       now: Self.moment())
@@ -344,7 +344,7 @@ struct SettingsBackupTests {
     #expect(keys.allSatisfy { SettingsArchive.kinds[$0] == nil && Prefs.defaults[$0] == nil })
 
     let (defaults, name) = try suite()
-    defer { defaults.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     #expect(SettingsBackup.isEnabled(defaults) && SettingsBackup.extraFolder(defaults) == nil)
     defaults.set(false, forKey: Prefs.settingsBackupEnabled)
     defaults.set("/Volumes/备份/Kitty", forKey: Prefs.settingsBackupFolder)
@@ -391,7 +391,7 @@ struct SettingsBackupTests {
   /// 正常时钩子里看到的还是导入之前的设置
   @Test func snapshotHookRunsJustBeforeWriting() throws {
     let (source, sourceName) = try suite()
-    defer { source.removePersistentDomain(forName: sourceName) }
+    defer { TestDefaults.remove(sourceName) }
     source.set(true, forKey: Prefs.clipboardPastePlain)
     var archive = SettingsArchive.capture(
       from: source, domainName: sourceName, services: [.zhipu, ai], notes: [],
@@ -400,7 +400,7 @@ struct SettingsBackupTests {
     archive = try SettingsArchive.read(archive.encoded())
 
     let (target, name) = try suite()
-    defer { target.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     let services = TranslateServiceStore(services: [])
     var keychain: [String: String] = [:]
     var calls = 0
@@ -443,7 +443,7 @@ struct SettingsBackupTests {
   @Test func localBackupRecordsWhatHappened() async throws {
     let calendar = Self.calendar
     let (defaults, name) = try suite()
-    defer { defaults.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     let root = try folder()
     defer { try? FileManager.default.removeItem(at: root) }
     let local = root.appending(path: "backups")
@@ -492,7 +492,7 @@ struct SettingsBackupTests {
   @Test func mirrorRecordsWhatHappened() async throws {
     let calendar = Self.calendar
     let (defaults, name) = try suite()
-    defer { defaults.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     let root = try folder()
     defer { try? FileManager.default.removeItem(at: root) }
     var captured = 0
@@ -541,7 +541,7 @@ struct SettingsBackupTests {
   @Test func snapshotBeforeImport() throws {
     let calendar = Self.calendar
     let (defaults, name) = try suite()
-    defer { defaults.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     let root = try folder()
     defer { try? FileManager.default.removeItem(at: root) }
     let local = root.appending(path: "backups")
@@ -660,7 +660,7 @@ struct SettingsBackupTests {
   /// 有一条正文太长时不带便签，别的照备，各说各的原因
   @Test func payloadCarriesNotes() throws {
     let (defaults, name) = try suite()
-    defer { defaults.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     let store = try NoteStore(db: Database(path: ":memory:"))
     let kept = store.create(body: "买菜")
     store.delete(store.create(body: "删掉的").id)

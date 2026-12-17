@@ -100,9 +100,9 @@ struct NowPlayingFallbackTests {
   /// 连不上服务（名字不存在 = 包里的服务找不到、拉不起来）→ 用退路：Spotify 说在播的那一首挂到岛上。
   /// 通知直接喂给 NowPlaying，不往全系统发假的播放器通知（别的 App 会当真）；用 Spotify 的编号，不去读「音乐」的进度
   @Test @MainActor func missingServiceFallsBackToPlayers() async throws {
-    let suite = "now-playing-fallback-\(UUID().uuidString)"
+    let suite = TestDefaults.name("now-playing-fallback")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(true, forKey: Feature.island.prefsKey)
     defaults.set(true, forKey: Prefs.islandNowPlaying)
     let island = Island(showing: nil, geometry: .notch(width: 212, height: 37.5))

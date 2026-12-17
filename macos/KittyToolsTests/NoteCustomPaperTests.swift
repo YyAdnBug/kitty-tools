@@ -367,14 +367,14 @@ struct NoteCustomPaperTests {
 
   /// 临时偏好域（用完删掉）
   private func scratchDefaults() throws -> (UserDefaults, String) {
-    let suite = "kitty-notes-recent-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-notes-recent")
     return (try #require(UserDefaults(suiteName: suite)), suite)
   }
 
   /// 最近用过：挑一次挪到最前、去重、最多 8 个，写坏的跳过；是这台电脑自己的状态（不注册默认值、不跟导出走）
   @Test func recentColorsKeepTheLatestEight() throws {
     let (defaults, suite) = try scratchDefaults()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     #expect(NoteColorPicker.recentColors(in: defaults).isEmpty)
     for rgb in 0..<10 { NoteColorPicker.remember(0x100000 + rgb, in: defaults) }
     #expect(NoteColorPicker.recentColors(in: defaults) == (2..<10).reversed().map { 0x100000 + $0 })
@@ -469,7 +469,7 @@ struct NoteCustomPaperTests {
   /// 全部便签窗口：「其他颜色…」交给取色面板（窗口给的闭包）；最近用过按窗口的偏好域读，没有偏好域的是空的
   @Test func windowMenuPicksOtherColors() throws {
     let (defaults, suite) = try scratchDefaults()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     NoteColorPicker.remember(0xC2DFF8, in: defaults)
     let store = try NoteStore(db: Database(path: ":memory:"))
     let note = store.create(body: "一条", now: Self.t0)
@@ -487,7 +487,7 @@ struct NoteCustomPaperTests {
   /// 收的时候落盘、只把自定义的记进最近用过；改的那条被删了就收；重开另一条先收掉上一条
   @Test func colorPickerStateFollowsItsOwner() throws {
     let (defaults, suite) = try scratchDefaults()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let db = try Database(path: ":memory:")
     let store = try NoteStore(db: db) { _ in try await Task.sleep(for: .seconds(3600)) }
     let first = store.create(body: "甲", now: Self.t0)

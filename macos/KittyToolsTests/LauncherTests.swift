@@ -1013,9 +1013,9 @@ struct LauncherLanguageTests {
 @MainActor
 struct LauncherFirstKeyTests {
   @Test func searchFieldStaysPutWhileThePanelGrows() throws {
-    let suite = "kitty-test-launcher-grow-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-launcher-grow")
     let prefs = try #require(UserDefaults(suiteName: suite))
-    defer { prefs.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let apps = ["Calculator", "Calendar", "Chess", "Contacts", "Clock"].map {
       AppCatalog.item(path: "/System/Applications/\($0).app", languages: ["en"])
     }

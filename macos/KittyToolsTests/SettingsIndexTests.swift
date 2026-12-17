@@ -190,9 +190,9 @@ struct SettingsIndexTests {
 
   /// 跟着开关才露出来的行，开关关着时落到那个开关上
   @Test func hiddenRowsLandOnTheirSwitch() throws {
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(false, forKey: Prefs.shotHistory)
     defaults.set(false, forKey: Prefs.settingsBackupEnabled)
     #expect(SettingsItem.screenshotHistoryDays.landing(defaults) == .screenshotHistory)
@@ -268,9 +268,9 @@ struct SettingsPlacesTests {
 
   /// 只删改过的；撤销原样写回
   @Test func resetRemovesOnlyChangedAndRestores() throws {
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(true, forKey: Prefs.screenshotCursor)
     defaults.set("center", forKey: Prefs.screenshotToolbarAlign)
     defaults.set(9, forKey: Prefs.shotHistoryDays)  // 不在这次的键里：不动
@@ -304,9 +304,9 @@ struct SettingsPlacesTests {
     var places = SettingsSubpage.allCases.map { ($0.location, $0.resetKeys) }
     places += SettingsPage.allCases.map { ($0.advancedTitle, $0.advancedResetKeys) }
     for (place, keys) in places where !keys.isEmpty {
-      let suite = "kitty-test-\(UUID().uuidString)"
+      let suite = TestDefaults.name("kitty-test")
       let defaults = try #require(UserDefaults(suiteName: suite))
-      defer { defaults.removePersistentDomain(forName: suite) }
+      defer { TestDefaults.remove(suite) }
       for key in keys { defaults.set(try #require(Self.changedValue(for: key)), forKey: key) }
       #expect(SettingsReset.differs(keys, in: defaults), "\(place)")
       let before = SettingsReset.reset(keys, in: defaults, domain: suite)

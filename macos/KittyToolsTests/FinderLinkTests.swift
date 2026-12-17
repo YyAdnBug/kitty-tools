@@ -379,9 +379,9 @@ import UniformTypeIdentifiers
   /// 每一项放哪：默认值（12-09 A2：常用的、按类型才出的在第一层，终端收进去，默认关的不显示）；关掉不动放哪，再打开回到原来那一层。
   /// 按套件名开的偏好也会读到宿主 App（= Dev 版）自己的域，所以读的每个键都先明写
   @Test func placementDefaultsAndStorage() throws {
-    let suite = "FinderLinkTests-\(UUID().uuidString)"
+    let suite = TestDefaults.name("FinderLinkTests")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     #expect(
       Set(FinderMenuItem.allCases.filter(\.defaultTop)) == [
         .newFile, .copyPath, .copyText, .transfer, .compress, .extract, .fixNames, .transcribe,
@@ -455,9 +455,9 @@ import UniformTypeIdentifiers
   /// 旧版本的写法换成新的：「全部收进子菜单」开着、放哪一项都没存过 → 每项收进去（旧键留着）；「移动到」关着、「复制到」没存过 →
   /// 复制到也关。新的写法（复制到明写着、调过放哪）不动；跑两遍一样
   @Test func legacyMenuSettingsMigrate() throws {
-    let suite = "FinderLinkTests-\(UUID().uuidString)"
+    let suite = TestDefaults.name("FinderLinkTests")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let stored = { defaults.persistentDomain(forName: suite) ?? [:] }
     let migrate = { FinderMenuItem.migrateLegacy(defaults, domain: stored()) }
     defaults.set(true, forKey: Prefs.finderMenuGrouped)
@@ -489,9 +489,9 @@ import UniformTypeIdentifiers
 
   /// 凭证只在没有时生成，生成后不再变
   @Test func keyIsMadeOnce() throws {
-    let suite = "FinderLinkTests-\(UUID().uuidString)"
+    let suite = TestDefaults.name("FinderLinkTests")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     FinderLink.ensureKey(defaults)
     let first = try #require(defaults.string(forKey: Prefs.finderMenuKey))
     #expect(!first.isEmpty)

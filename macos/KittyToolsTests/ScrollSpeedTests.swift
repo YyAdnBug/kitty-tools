@@ -17,8 +17,9 @@ struct ScrollSpeedTests {
     #expect(Prefs.ScrollSpeed.normal.heightsPerSecond == 0.6)
     #expect(Prefs.ScrollSpeed.fast.heightsPerSecond == 1.2)
     #expect(Prefs.ScrollSpeed.allCases.map(\.title) == ["慢", "标准", "快"])
-    let defaults = try #require(UserDefaults(suiteName: "ScrollSpeedTests"))
-    defer { defaults.removePersistentDomain(forName: "ScrollSpeedTests") }
+    let name = TestDefaults.name("ScrollSpeedTests")
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { TestDefaults.remove(name) }
     #expect(Prefs.ScrollSpeed.current(defaults) == .normal)
     defaults.set("turbo", forKey: Prefs.scrollCaptureSpeed)
     #expect(Prefs.ScrollSpeed.current(defaults) == .normal)

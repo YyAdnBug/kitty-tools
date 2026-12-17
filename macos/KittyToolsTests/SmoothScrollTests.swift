@@ -748,9 +748,9 @@ struct SmoothScrollTests {
 
   /// 偏好读成设置：没存过是默认值（临时偏好域，不碰用户的）
   @Test func settingsFromDefaults() throws {
-    let suite = "smooth-scroll-\(UUID().uuidString)"
+    let suite = TestDefaults.name("smooth-scroll")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     #expect(SmoothScroll.settings(defaults) == S.Settings())
     defaults.set(80, forKey: Prefs.smoothScrollStrength)
     defaults.set(150, forKey: Prefs.smoothScrollSpeed)
@@ -765,9 +765,9 @@ struct SmoothScrollTests {
     #expect(SmoothScrollTab.resetKeys == [Prefs.smoothScrollStrength, Prefs.smoothScrollSpeed])
     #expect(Prefs.defaults[Prefs.smoothScrollStrength] as? Int == S.Settings().strength)
     #expect(Prefs.defaults[Prefs.smoothScrollSpeed] as? Int == S.Settings().speed)
-    let suite = "smooth-scroll-\(UUID().uuidString)"
+    let suite = TestDefaults.name("smooth-scroll")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(80, forKey: Prefs.smoothScrollStrength)
     defaults.set(150, forKey: Prefs.smoothScrollSpeed)
     defaults.set(true, forKey: Prefs.smoothScrollReverseVertical)
@@ -837,9 +837,9 @@ struct SmoothScrollTests {
   @Test func edgePreferences() throws {
     #expect(FingerGesture.Edge.left.wheelEffectKey == "smoothScrollEdgeLeft")
     #expect(FingerGesture.Edge.bottom.wheelEffectKey == "smoothScrollEdgeBottom")
-    let suite = "smooth-scroll-\(UUID().uuidString)"
+    let suite = TestDefaults.name("smooth-scroll")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     for edge in FingerGesture.Edge.allCases {
       #expect(Prefs.defaults[edge.wheelEffectKey] as? String == EdgeEffect.off.rawValue)
       #expect(SettingsSync.localKeys.contains(edge.wheelEffectKey))
@@ -861,9 +861,9 @@ struct SmoothScrollTests {
   )
   func liveProbe() async throws {
     try #require(Permissions.isAccessibilityTrusted, "测试宿主没有「辅助功能」授权")
-    let suite = "smooth-scroll-live-\(UUID().uuidString)"
+    let suite = TestDefaults.name("smooth-scroll-live")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(true, forKey: Feature.smoothScroll.prefsKey)
     let scroll = SmoothScroll(defaults: defaults)
     scroll.shared.state.withLock { $0.probe = true }

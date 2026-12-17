@@ -73,7 +73,7 @@ struct TranslateHotkeyProbeTests {
 }
 
 @MainActor private final class Probe {
-  private let suite = "kitty-hotkey-probe-\(UUID().uuidString)"
+  private let suite = TestDefaults.name("kitty-hotkey-probe")
 
   private func spin(_ seconds: Double) {
     autoreleasepool { RunLoop.main.run(until: .now.addingTimeInterval(seconds)) }
@@ -119,7 +119,7 @@ struct TranslateHotkeyProbeTests {
 
   func run() throws {
     guard let prefs = UserDefaults(suiteName: suite) else { throw CocoaError(.featureUnsupported) }
-    defer { prefs.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let log = TranslateHotkeyProbeTests.log
     log(
       "\n## \(Date.now.formatted(date: .numeric, time: .standard))（\(TranslateHotkeyProbeTests.onscreen ? "屏上" : "屏外")"

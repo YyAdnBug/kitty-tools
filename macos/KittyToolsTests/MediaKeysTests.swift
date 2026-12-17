@@ -263,9 +263,9 @@ struct MediaKeysTests {
     try #require(OutputVolume.isMuted != true, "系统静音着，先取消静音再跑")
     try #require(before < 0.95, "音量已经到头，调低一点再跑")
     defer { OutputVolume.set(before) }
-    let suite = "media-keys-live-\(UUID().uuidString)"
+    let suite = TestDefaults.name("media-keys-live")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(true, forKey: Feature.island.prefsKey)
     defaults.set(true, forKey: Prefs.islandKeyLevels)
     let island = Island(showing: nil, geometry: .notch(width: 212, height: 37.5))

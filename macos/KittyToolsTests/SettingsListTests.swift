@@ -296,9 +296,9 @@ struct SettingsListTests {
     navigation.page = .translate
     // 服务列表在「翻译服务」子页里（2026-12-16 拍板 4）
     navigation.path = [SettingsSubpage.translateServices.route]
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let services = TranslateServiceStore(
       services: (1...14).map { index in
         var service = TranslateService.newAI()
@@ -401,9 +401,9 @@ struct SettingsListTests {
   /// 从 0.7.1 之前升上来的：「请求过」的标记补成 true（系统框多半早弹过，不补的话第一次点「去授权」什么都不出，U10）；
   /// 写过的不动；新装的（上次看过的已经是有标记的版本）不补——它们第一次点该弹系统框
   @Test func upgradesAdoptPermissionRequestFlags() throws {
-    let suite = "kitty-permission-flags-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-permission-flags")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     Permissions.adoptRequestFlags(upgradingFrom: "0.7.1", defaults: defaults)
     #expect(defaults.object(forKey: Prefs.accessibilityRequested) == nil)
     defaults.set(false, forKey: Prefs.screenRecordingRequested)
@@ -1023,9 +1023,9 @@ struct SettingsListTests {
   func backButtonInToolbar(page: SettingsPage) throws {
     let navigation = SettingsNavigation(defaults: nil)
     navigation.page = page
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     // 新建的自建 AI 服务：钥匙串里不会有它的条目（详情页读密钥查不到，不会弹钥匙串确认），也不碰用户的服务偏好
     let ai = TranslateService.newAI()
     let services = TranslateServiceStore(services: [ai])
@@ -1092,9 +1092,9 @@ struct SettingsListTests {
   /// 详情页页头里这一项自己的图在页头的位置（视觉对齐 E2：左 20、上 14、边长 40；原来详情页的页头放在 Section 的 header 里，
   /// 是左 30、上 20）。详情页用一条路径快捷链接：没有网站图标，是灰色块。屏外无边框窗口，临时偏好域
   @Test func detailHeaderSitsWherePageHeaderDoes() throws {
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(
       SearchEngineDetail.encode([
         SearchEngine(

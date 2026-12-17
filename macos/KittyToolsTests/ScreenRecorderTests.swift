@@ -147,9 +147,9 @@ struct ScreenRecorderTests {
   /// 闪退恢复（C7）：记录指向的文件不在了 = 只删记录、不提示；打不开 = 留在原地、警告带路径和大小、删记录（只提示一次）；
   /// 能播那条在实录自检里。都用临时偏好域和临时目录
   @Test func recoverDropsRecordAndKeepsBrokenFile() async throws {
-    let suite = "kitty-test-recover-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-recover")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let folder = FileManager.default.temporaryDirectory.appending(path: "kitty-rec-\(UUID())")
     let saved = folder.appending(path: "saved")
     try FileManager.default.createDirectory(at: saved, withIntermediateDirectories: true)
@@ -290,9 +290,9 @@ struct ScreenRecorderTests {
 
   /// 录制条四个开关从偏好读：没存过按默认（临时偏好域里没有注册域，默认写在 Options 里、和 registerDefaults 一致），存过的照读
   @Test func optionsFromDefaults() throws {
-    let suite = "kitty-test-options-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-options")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     #expect(ScreenRecorder.Options(defaults) == ScreenRecorder.Options())
     #expect(
       ScreenRecorder.Options()
@@ -380,9 +380,9 @@ struct ScreenRecorderTests {
   /// 麦克风授权框开着时要停（再按快捷键、锁屏、退出……）：框返回后直接取消，不进倒数、不开流、不留文件（倒数 0 也一样）；
   /// 点了不允许：开关弹回（下次录制条上是关的），刚点的不打开系统设置。授权状态和系统框都是注入的，不真弹框、不真开流
   @Test func stopWhileAskingMicrophoneCancels() async throws {
-    let suite = "kitty-test-mic-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-mic")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(0, forKey: Prefs.screenRecordCountdown)
     defaults.set(true, forKey: Prefs.screenRecordMicrophone)
     let folder = FileManager.default.temporaryDirectory.appending(path: "kitty-mic-\(UUID())")
@@ -421,7 +421,7 @@ struct ScreenRecorderTests {
   @Test func keysWithoutAccessibilityFallBack() throws {
     let screen = try #require(NSScreen.screens.first).frame
     func recorder(wanted: Bool, trusted: Bool) throws -> (ScreenRecorder, UserDefaults, String) {
-      let suite = "kitty-test-keys-\(UUID().uuidString)"
+      let suite = TestDefaults.name("kitty-test-keys")
       let defaults = try #require(UserDefaults(suiteName: suite))
       defaults.set(wanted, forKey: Prefs.screenRecordShowsKeys)
       let recorder = try #require(
@@ -433,17 +433,17 @@ struct ScreenRecorderTests {
       return (recorder, defaults, suite)
     }
     let (denied, deniedDefaults, deniedSuite) = try recorder(wanted: true, trusted: false)
-    defer { deniedDefaults.removePersistentDomain(forName: deniedSuite) }
+    defer { TestDefaults.remove(deniedSuite) }
     #expect(!denied.keysAllowed(withoutMicrophone: false) && denied.keysDenied)
     #expect(!ScreenRecorder.Options(deniedDefaults).showsKeys)
 
     let (granted, grantedDefaults, grantedSuite) = try recorder(wanted: true, trusted: true)
-    defer { grantedDefaults.removePersistentDomain(forName: grantedSuite) }
+    defer { TestDefaults.remove(grantedSuite) }
     #expect(granted.keysAllowed(withoutMicrophone: false) && !granted.keysDenied)
     #expect(ScreenRecorder.Options(grantedDefaults).showsKeys)
 
     let (unused, unusedDefaults, unusedSuite) = try recorder(wanted: false, trusted: false)
-    defer { unusedDefaults.removePersistentDomain(forName: unusedSuite) }
+    defer { TestDefaults.remove(unusedSuite) }
     #expect(!unused.keysAllowed(withoutMicrophone: false) && !unused.keysDenied)
   }
 

@@ -234,9 +234,9 @@ struct KeepAwakeTests {
   /// 接线：开一段 → 岛上有这个活动；换成到点的一段 → 原地换读数；只是偏好变了、样子没变 → 不重挂；
   /// 停 → 收掉；移除插件（stop）→ 收掉。岛是摆出来的（不建窗口），偏好用临时域
   @Test @MainActor func islandFollowsSession() throws {
-    let suite = "keep-awake-island-\(UUID().uuidString)"
+    let suite = TestDefaults.name("keep-awake-island")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let island = Island(showing: nil, geometry: .notch(width: 212, height: 37.5))
     let keepAwake = KeepAwake(defaults: defaults)
     keepAwake.island = island

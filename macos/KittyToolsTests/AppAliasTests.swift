@@ -171,9 +171,9 @@ struct AppAliasTests {
   }
 
   @Test func preferencesExportAndImportLongAliasLists() throws {
-    let suite = "kitty-test-app-aliases-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-app-aliases")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.register(defaults: Prefs.defaults)
     var text = ""
     for index in 0..<120 {

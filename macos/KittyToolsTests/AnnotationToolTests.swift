@@ -780,9 +780,9 @@ struct AnnotationToolTests {
   }
 
   @Test func stylesAreRememberedPerTool() throws {
-    let suite = "AnnotationToolTests.\(UUID().uuidString)"
+    let suite = TestDefaults.name("AnnotationToolTests")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let style = Annotation.Style(color: .blue, weight: .large, option: 2)
     let decoded = try JSONDecoder().decode(
       Annotation.Style.self, from: JSONEncoder().encode(style))
