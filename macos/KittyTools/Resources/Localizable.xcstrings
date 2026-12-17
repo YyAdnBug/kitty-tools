@@ -47906,6 +47906,16 @@
         }
       }
     },
+    "涂黑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Black Out"
+          }
+        }
+      }
+    },
     "淘宝" : {
       "localizations" : {
         "en" : {

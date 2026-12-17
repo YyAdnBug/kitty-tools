@@ -1,7 +1,7 @@
 // 截图标注（值类型）：矩形、椭圆、箭头、直线（这两种拖中间的手柄弯成弧线）、画笔、荧光笔、文字、序号、马赛克、聚光灯
 // （mac-whisker §6「工具」）。
 // 坐标存整屏视图坐标（点，原点左下）：调整选区不丢标注（修旧版 #43）。屏幕显示（SelectionView 的标注层）和导出（render）
-// 只走同一个 drawAll，所见即所得；马赛克从冻结帧取像素，所以导出、识字拿到的都是打码后的图（修旧版把原图拿去识字，#44）。
+// 只走同一个 drawAll，所见即所得；马赛克从冻结帧取像素（涂黑直接填黑），所以导出、识字拿到的都是打码后的图（修旧版把原图拿去识字，#44）。
 // 颜色是固定的 sRGB 值，不随深浅色变。除马赛克、聚光灯、荧光笔外都带 black 0.28 / blur 3 的阴影（白色标注在白底上也看得见）；
 // 矩形、椭圆的阴影是垫在线下面的几圈描边（strokeHalo，样子一样，画起来不随大小变慢）。
 // 每个工具记住自己上次的样式（Style.remembered / remember，存 Prefs.screenshotToolStyles）。
@@ -57,15 +57,19 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
       case .rectangle, .ellipse: [String(localized: "空心"), String(localized: "实心")]
       case .arrow: [String(localized: "单头"), String(localized: "双头")]  // 2026-11-12 拍板 O4
       case .text: [String(localized: "无底"), String(localized: "描边"), String(localized: "底色")]
-      case .mosaic: [String(localized: "像素"), String(localized: "模糊")]
+      // 涂黑（issue #105，2026-12-17 拍板）：不透明纯黑，导出、历史里那一块不留原图的像素
+      case .mosaic: [String(localized: "像素"), String(localized: "模糊"), String(localized: "涂黑")]
       default: []
       }
     }
 
-    /// 托盘上选项从左到右的顺序（optionTitles 的下标）：打码把模糊排前面（拍板 C1），别的照下标
+    /// 托盘上选项从左到右的顺序（optionTitles 的下标）：打码把模糊排前面（拍板 C1）、涂黑在最后，别的照下标
     var optionOrder: [Int] {
-      self == .mosaic ? [1, 0] : Array(optionTitles.indices)
+      self == .mosaic ? [1, 0, 2] : Array(optionTitles.indices)
     }
+
+    /// 打码的「涂黑」（选项 2）：纯黑块，没有强弱——托盘上三档灰掉，滚轮不换档
+    func blacksOut(_ style: Style) -> Bool { self == .mosaic && style.option == 2 }
 
     var weightTitles: [String] {
       switch self {
@@ -207,6 +211,7 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
     /// 往大（step > 0）/ 往小换一档：文字换字号（不在档位上的旧字号先落到相邻的那档），别的工具换三档（到头不动）。
     /// A− / A+、⌘+ / ⌘−、滚轮都走这里（拍板 A2、O1）
     func stepped(_ step: Int, for tool: Tool) -> Style {
+      guard !tool.blacksOut(self) else { return self }
       var next = self
       if tool == .text {
         let sizes = Self.fontSizes
@@ -1158,7 +1163,15 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
   /// 模糊（option 1，2026-11-12 拍板 C2）= 缩到每格「半径 / 2」、在这张小图上做高斯模糊（σ 1 格 = 半径的一半），
   /// 再平滑插值放大：看起来就是高斯模糊，格子比高斯能留住的最细笔画还粗，信息在缩小时已经丢掉。格子再细（半径 / 3）
   /// 就和直接高斯差不多了：评审实测 28 pt 的字弱档反锐化一下就认出大半张卡号（直接对原图高斯模糊也一样能这样还原）
+  /// 涂黑（选项 2，issue #105）不取冻结帧：四边按设备像素往外取整、不抗锯齿地填纯黑，屏幕上和导出的图里那一块每个像素都是黑的，
+  /// 边上不留半透的原图像素
   private func drawMosaic(_ rect: CGRect, in context: CGContext, image: CGImage, viewSize: CGSize) {
+    if tool.blacksOut(style) {
+      context.setShouldAntialias(false)
+      context.setFillColor(CGColor(gray: 0, alpha: 1))
+      context.fill(context.convertToUserSpace(context.convertToDeviceSpace(rect).integral))
+      return
+    }
     let blurred = style.option == 1
     guard let (blocks, frame) = mosaicBlocks(rect, image: image, viewSize: viewSize) else { return }
     context.clip(to: rect)

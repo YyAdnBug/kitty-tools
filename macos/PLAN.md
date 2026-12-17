@@ -3782,6 +3782,19 @@ P8、V8 以后。材料（追问稿、实测报告、sample、对标、图标样
   `hideKeyTogglesBars()`；截图自检 `renderOverlay()` 新加 `toolbar-beside`、`toolbar-dragged`、`toolbar-grip`（深浅色）。手测见 HANDTEST
   「截图工具栏拖开与隐藏」。没做：拖到另一块屏、记住全屏时拖到的位置（拍板 A2 的备选）。
 
+### 打码的涂黑（issue #105，2026-12-17）
+- 外部用户：打码只有模糊、像素，「矩形 › 实心」是 0.28 的半透明，做不到 100% 遮挡；担心模糊、马赛克被模型反推，账号、号码、
+  令牌这类结构化文字尤其。拍板页 https://claude.ai/artifact/FqC26BcvQCpEHpeKd21Trr （D1–D6），同日用户「按推荐做」。对标：CleanShot X
+  的打码有像素 / 模糊 / 涂黑；Snagit 的模糊工具有「实色形状」、建议敏感信息用它、自动打码也能用；系统标注的实心形状只是叠一层。
+  归类：给已有工具补一种，不加入口、开关（2026-12-15「先打磨」之内）。
+- 做法：打码（`Annotation.Tool.mosaic`）加选项 2「涂黑」（英文 Black Out），托盘顺序模糊 / 像素 / 涂黑；固定纯黑（D2：一眼看出是遮掉的，
+  不用管打码以前存下的默认红）；`Tool.blacksOut` 认它。画法在 `drawMosaic`：不取冻结帧，四边按设备像素往外取整、不抗锯齿填黑——
+  屏幕和导出同一个 draw，导出图里那一块每个像素都是黑的（单测 `blackOutCoversEveryPixelOfTheBox`，2x / 1.5x、小数坐标的框）。
+  涂黑时托盘三档灰掉不藏（D3：托盘不变宽），`Style.stepped` 原样返回（滚轮不换档、不记撤销）。
+- 放在打码里而不是让矩形能调不透明（D1）：按「打码」这个工具认的保护一起带上——截图历史烧进存下的原图（`bakingMosaics`）、单击窗口
+  截图不换补丁（`WindowShot.compose`）、垫在聚光灯下、整块点得中。自动打码用托盘上打码当下的样式（D4），每个工具本来就记住上次的样式
+  （D5：第一次仍是模糊）。Windows 跟（D6），mac 这批过了以后在 windows 分支另做。
+
 ### 转文字（插件，2026-12-03 立项）
 
 录音、录屏和任意音视频文件转成文字。拍板页 https://claude.ai/artifact/7itoN6UcazacuMNuFNWify（23 项，2026-12-03「全部按推荐」；页面源文件在共享笔记
