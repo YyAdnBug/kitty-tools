@@ -515,6 +515,33 @@ import UniformTypeIdentifiers
     #expect(!SettingsSync.localKeys.contains(Prefs.finderMenuIcons))
   }
 
+  /// 「在“X”中打开」的预设（2026-12-17 全局优化 C5 核对）：系统「终端」、iTerm2、Warp、Ghostty、VS Code、Cursor 都在
+  /// 设置里「添加」时先列出来的那张表里（装了的才列），没存过时只有系统「终端」
+  @Test func openWithPresetsCoverCommonTools() {
+    let wanted = [
+      "com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable", "com.mitchellh.ghostty",
+      "com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92",
+    ]
+    #expect(wanted.allSatisfy(FinderLink.knownTools.contains))
+    #expect(Prefs.finderOpenWithDefault == ["com.apple.Terminal"])
+  }
+
+  /// 访达扩展只读 App 的偏好、自己一个都不存（C7 ④：别家的访达扩展把设置存在扩展那边，macOS 27 上重启后丢）：
+  /// 权利里只有只读的共享偏好例外、没有 App Group；扩展源码里没有写偏好的调用。设置都在 App 自己的偏好文件里
+  @Test func extensionNeverWritesPreferences() throws {
+    let macos = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .deletingLastPathComponent()
+    let source = try String(
+      contentsOf: macos.appending(path: "KittyToolsFinder/FinderMenu.swift"), encoding: .utf8)
+    for write in [".set(", "setValue(", "removeObject(", "UserDefaults.standard", "synchronize()"] {
+      #expect(!source.contains(write), "\(write)")
+    }
+    let entitlements = try String(
+      contentsOf: macos.appending(path: "Config/Finder.entitlements"), encoding: .utf8)
+    #expect(entitlements.contains("temporary-exception.shared-preference.read-only"))
+    #expect(!entitlements.contains("read-write") && !entitlements.contains("application-groups"))
+  }
+
   /// 扩展的菜单图标：icons/finder/ 的源和扩展资源目录里生成的对得上，扩展里用到的名字都有
   @Test func extensionIconsAreGenerated() throws {
     let macos = URL(fileURLWithPath: #filePath).deletingLastPathComponent()

@@ -1,15 +1,18 @@
-// 设置 › 菜单栏收纳（插件，2026-12-09，PLAN §10「菜单栏收纳」）。页头由 SettingsRoot 画（家族色梅子紫）。几组（27 上；15–26 见下）：
-// 收不起来时最上面一行橙字说为什么（不在「应用程序」里、另一个收纳工具在跑）；缺辅助功能时「权限」在最上面；
-// 「菜单栏上的图标」——在菜单栏上有图标的 App 一行一个，各选常显 / 收起 / 始终隐藏（27 上系统按 App 收，D5），没在运行的
-//   名单里那几个折在下面；「收起和展开」——新出现的图标归哪段、几秒收回、切 App 时收回、小箭头、麦克风摄像头；
-// 「出了问题」——一键还原（2026-12-10 用户：把插件改过的全部撤回，MenuBarTidy.restoreEverything）、打开 系统设置 › 菜单栏
-// （要永久不显示的去那里关，D17）；最后「关于这个插件」。行为在 MenuBarTidy/。
-// 照 Ice（2026-12-12 用户「尽量保持和 ice 的操作一样」）：小箭头画在 Kitty 图标左边，Kitty 图标就是界线——27 上按住 ⌘ 把图标拖到
-// 它左边收起、右边常显（同名单里改）；「始终隐藏」默认关、在「收起和展开」里打开；悬停多久能调。
-// 15–26（第 2 批，分隔线）：没有按 App 的名单——第一组换成「怎么收起」一句（按住 ⌘ 拖到竖线左边）和被刘海挡住的图标；
+// 设置 › 菜单栏收纳（插件，2026-12-09，PLAN §10「菜单栏收纳」）。页头由 SettingsRoot 画（家族色梅子紫）。
+// 2026-12-17 全局优化 A2 A4（用户「我发现我不会操作」，「全部按推荐」）起页上只留常用的：收不起来时最上面一行橙字说为什么
+// （不在「应用程序」里、另一个收纳工具在跑）、旧版系统开关留下要核对的（#101）；缺辅助功能时「权限」在最上面；
+// 「菜单栏上的图标」——三排布局（MenuBarTidyLayout：一直显示 / 收起 / 始终隐藏，拖到哪排就在哪排，点图标、右键是原来每行「⋯」
+//   里的那些）和「始终隐藏」开关；「收起和展开」——点小箭头、几秒收回；「出了问题」——一键还原（2026-12-10 用户：把插件改过的
+//   全部撤回，MenuBarTidy.restoreEverything）、打开 系统设置 › 菜单栏（要永久不显示的去那里关，D17）；最后「关于这个插件」。
+// 别的一个不删，都在「高级…」表单里：新出现的图标、面板、切 App 收回、刚打开先露、小箭头开关、麦克风、展开方式、搜索、收起方式、
+// 配置档、演示模式、图标间距（SettingsIndex 里这些行的 place 是 .advanced，搜到了打开表单落到那一行）。行为在 MenuBarTidy/。
+// 照 Ice（2026-12-12 用户「尽量保持和 ice 的操作一样」）：小箭头画在 Kitty 图标左边，Kitty 图标就是界线——按住 ⌘ 在菜单栏上把图标
+// 拖到它左边收起、右边常显，和在这一页的布局里拖是一回事；「始终隐藏」默认关；悬停多久能调。
+// 15–26（第 2 批，分隔线）：没有按 App 的名单，一个图标一格、按它在哪条线左边分排，拖到别的排由 Kitty 在真菜单栏上替用户按住 ⌘ 拖
+// （MenuBarTidy.classify → MenuBarMover）；没有辅助功能授权时读不到、也拖不了，布局上面一行橙字说；被刘海挡住的列在布局下面。
 // 「新出现的图标」「麦克风、摄像头」不出（分隔线不藏系统的提示，图标归哪段看位置）。
-// 页头下面钉着一块演示（2026-12-11，MenuBarTidyDemo）：打开先演一遍（收起、点小箭头、开着的展开方式、麦克风），停在名单、
-// 「点小箭头」「展开后自动收回」「在菜单栏上显示小箭头」、麦克风和三种展开方式那几行上演那一段，改了演一遍。
+// 页头下面钉着一块演示（2026-12-11，MenuBarTidyDemo）：打开先演一遍（收起、点小箭头、开着的展开方式、麦克风），停在布局、
+// 「点小箭头」「展开后自动收回」上演那一段，改了演一遍（「高级…」里的行被表单盖着，不挂悬停演示）。
 
 import SwiftUI
 
@@ -28,7 +31,7 @@ struct MenuBarTidyTab: View {
   /// 「始终隐藏」那一行的小字（先给一个不可选的值：三目直接写进可选参数只抽得到第一个分支，TRANSLATION.md）
   private var alwaysHiddenSubtitle: LocalizedStringResource {
     usesDividers
-      ? "竖线左边再多一条双线（‖），拖过它的 ⌥ 点才露出来" : "每个 App 多一档「始终隐藏」，⌥ 点小箭头才露出来"
+      ? "多一排，菜单栏上竖线左边再多一条双线（‖）" : "布局里多一排，⌥ 点小箭头才露出来"
   }
   /// 设置窗重新当 key 时 +1：「权限」组重查、重新读一遍菜单栏
   @State private var accessChecks = 0
@@ -106,32 +109,10 @@ struct MenuBarTidyTab: View {
           .foregroundStyle(.orange)
         }
       }
+      if !usesDividers { reviewSection }
       permissions(at: .top)
-      appsSection
-      if !usesDividers { engineSection }
+      layoutSection
       Section {
-        if !usesDividers {
-          SettingRow(
-            title: "新出现的图标",
-            info: "第一次添加这个插件时，Kitty 图标左边的 App 收起、右边的常显；以后新出现的照这里放。选「问我」时刘海岛上问一句，没答之前算常显。"
-          ) {
-            Picker("新出现的图标", selection: $newApps) {
-              Text("常显").tag(MenuBarSections.NewApps.shown.rawValue)
-              Text(plain: Self.hiddenTitle).tag(MenuBarSections.NewApps.hidden.rawValue)
-              Text("问我").tag(MenuBarSections.NewApps.ask.rawValue)
-            }
-          }
-          .gated(by: .menuBarTidy)
-          .settingsAnchor(.menuBarTidyNewApps)
-        }
-        SettingRow(
-          title: "始终隐藏", subtitle: alwaysHiddenSubtitle,
-          info: "普通面板、刘海岛和启动器搜索会略过这些图标。⌥ 点小箭头查看。关掉后，这些图标归到「收起」。"
-        ) {
-          Toggle("始终隐藏", isOn: $alwaysHidden).toggleStyle(.accentSwitch)
-        }
-        .gated(by: .menuBarTidy)
-        .settingsAnchor(.menuBarTidyAlwaysHidden)
         SettingRow(
           title: "点小箭头", subtitle: "面板在菜单栏下面，不会被刘海挡住",
           info: "「有刘海时用面板」：小箭头在有刘海的屏上时打开面板，别的屏在菜单栏上露出来。⌥ 点小箭头时，面板只列「始终隐藏」的图标，在菜单栏上则全部展开。"
@@ -145,23 +126,6 @@ struct MenuBarTidyTab: View {
         .gated(by: .menuBarTidy)
         .demoHover(MenuBarTidyDemoScene.chevron)
         .settingsAnchor(.menuBarTidyClick)
-        SettingRow(title: "面板布局", subtitle: "在图标上按住 ⌥ 点右键可以换分区") {
-          Picker("面板布局", selection: $grid) {
-            Text("紧凑横条").tag(false)
-            Text("五列网格").tag(true)
-          }
-        }
-        .gated(by: .menuBarTidy)
-        .settingsAnchor(.menuBarTidyGrid)
-        SettingRow(title: "快捷键打开的面板", subtitle: "快捷键、菜单和启动器打开时放在哪") {
-          Picker("快捷键打开的面板", selection: $panelPlace) {
-            Text("小箭头下面").tag(MenuBarSections.PanelPlace.chevron.rawValue)
-            Text("指针旁边").tag(MenuBarSections.PanelPlace.pointer.rawValue)
-            Text("屏幕上方").tag(MenuBarSections.PanelPlace.top.rawValue)
-          }
-        }
-        .gated(by: .menuBarTidy)
-        .settingsAnchor(.menuBarTidyPanelPlace)
         SettingRow(title: "展开后自动收回", subtitle: "指针在菜单栏上、有菜单开着时会等一等") {
           Picker("展开后自动收回", selection: $rehide) {
             ForEach(MenuBarSections.rehideChoices, id: \.self) { seconds in
@@ -172,35 +136,6 @@ struct MenuBarTidyTab: View {
         .gated(by: .menuBarTidy)
         .demoHover(MenuBarTidyDemoScene.rehide)
         .settingsAnchor(.menuBarTidyRehide)
-        Toggle("切换 App 时收回", isOn: $collapseOnSwitch)
-          .gated(by: .menuBarTidy)
-          .settingsAnchor(.menuBarTidyCollapseOnSwitch)
-        Toggle(isOn: $showNewApps) {
-          Text("刚打开的 App 先露 8 秒")
-          Text("收起的 App 打开时让它的图标露一下，看得见它起来了")
-        }
-        .gated(by: .menuBarTidy)
-        .settingsAnchor(.menuBarTidyShowNewApps)
-        SettingRow(
-          title: "在 Kitty 图标左边显示小箭头", subtitle: "关掉后右键 Kitty 图标 › 菜单栏收纳，或用快捷键展开",
-          info: "小箭头和 Kitty 图标在同一格里，拖到哪都跟着。菜单栏上的 Kitty 图标藏着时，小箭头单独排在菜单栏上，图标多时可能被挤到刘海后面。"
-        ) {
-          Toggle("在 Kitty 图标左边显示小箭头", isOn: $chevron).toggleStyle(.accentSwitch)
-        }
-        .gated(by: .menuBarTidy)
-        .demoHover(MenuBarTidyDemoScene.chevron)
-        .settingsAnchor(.menuBarTidyChevron)
-        if !usesDividers {
-          SettingRow(
-            title: "麦克风、摄像头开始用时展开", subtitle: "让系统的提示露出来",
-            info: "收着时系统会把「谁在用麦克风、摄像头」的提示也一起藏起来。开始用的那一刻全部展开一次，之后照常收回；屏幕角上的小圆点一直都在。"
-          ) {
-            Toggle("麦克风、摄像头开始用时展开", isOn: $captureExpands).toggleStyle(.accentSwitch)
-          }
-          .gated(by: .menuBarTidy)
-          .demoHover(MenuBarTidyDemoScene.capture)
-          .settingsAnchor(.menuBarTidyCaptureExpands)
-        }
       } header: {
         InfoHeader(
           "收起和展开",
@@ -208,21 +143,6 @@ struct MenuBarTidyTab: View {
             "点 Kitty 图标左边的小箭头露出收起的图标，再点一下收起；⌥ 点查看始终隐藏的图标，右键小箭头是它的菜单。按住 ⌘ 在菜单栏上拖图标时各段都会露出来。快捷键默认没设，到 设置 › 快捷键 里设。"
         )
       }
-      revealSection
-      Section {
-        SettingRow(
-          title: "记下图标菜单里的项", subtitle: "从面板或启动器打开同一菜单两次，就能搜索其中不变的选项",
-          info: "图标的菜单是点开时才有的，所以只认打开过的。只记菜单项的标题，太长的（剪贴板内容这类）不记；只存在这台 Mac 上，不导出、不同步。关掉就全部忘掉。"
-        ) {
-          Toggle("记下图标菜单里的项", isOn: $remembersMenus).toggleStyle(.accentSwitch)
-        }
-        .gated(by: .menuBarTidy)
-        .settingsAnchor(.menuBarTidyRemembersMenus)
-      } header: {
-        InfoHeader("搜索", info: "启动器里打 App 的名字或它菜单里的项；面板里按 / 搜。中文按拼音、首字母都认。")
-      }
-      if !usesDividers { profilesSection }
-      presentSection
       Section {
         LabeledContent {
           HStack(spacing: 8) {
@@ -288,11 +208,94 @@ struct MenuBarTidyTab: View {
     naming = nil
   }
 
-  // MARK: - 菜单栏上的图标
-
-  // MARK: - 高级…（第 6 批：图标间距 D14、名单跟着同步 D15）
+  // MARK: - 高级…（第 6 批：图标间距 D14；2026-12-17 A4 起页上不常用的全在这里，一个不删）
 
   @ViewBuilder private var advanced: some View {
+    Section {
+      if !usesDividers {
+        SettingRow(
+          title: "新出现的图标",
+          info: "第一次添加这个插件时，Kitty 图标左边的 App 收起、右边的常显；以后新出现的照这里放。选「问我」时刘海岛上问一句，没答之前算常显。"
+        ) {
+          Picker("新出现的图标", selection: $newApps) {
+            Text("常显").tag(MenuBarSections.NewApps.shown.rawValue)
+            Text(plain: Self.hiddenTitle).tag(MenuBarSections.NewApps.hidden.rawValue)
+            Text("问我").tag(MenuBarSections.NewApps.ask.rawValue)
+          }
+        }
+        .gated(by: .menuBarTidy)
+        .settingsAnchor(.menuBarTidyNewApps)
+      }
+      SettingRow(title: "面板布局", subtitle: "在图标上按住 ⌥ 点右键可以换分区") {
+        Picker("面板布局", selection: $grid) {
+          Text("紧凑横条").tag(false)
+          Text("五列网格").tag(true)
+        }
+      }
+      .gated(by: .menuBarTidy)
+      .settingsAnchor(.menuBarTidyGrid)
+      SettingRow(title: "快捷键打开的面板", subtitle: "快捷键、菜单和启动器打开时放在哪") {
+        Picker("快捷键打开的面板", selection: $panelPlace) {
+          Text("小箭头下面").tag(MenuBarSections.PanelPlace.chevron.rawValue)
+          Text("指针旁边").tag(MenuBarSections.PanelPlace.pointer.rawValue)
+          Text("屏幕上方").tag(MenuBarSections.PanelPlace.top.rawValue)
+        }
+      }
+      .gated(by: .menuBarTidy)
+      .settingsAnchor(.menuBarTidyPanelPlace)
+      Toggle("切换 App 时收回", isOn: $collapseOnSwitch)
+        .gated(by: .menuBarTidy)
+        .settingsAnchor(.menuBarTidyCollapseOnSwitch)
+      Toggle(isOn: $showNewApps) {
+        Text("刚打开的 App 先露 8 秒")
+        Text("收起的 App 打开时让它的图标露一下，看得见它起来了")
+      }
+      .gated(by: .menuBarTidy)
+      .settingsAnchor(.menuBarTidyShowNewApps)
+      SettingRow(
+        title: "在 Kitty 图标左边显示小箭头", subtitle: "关掉后右键 Kitty 图标 › 菜单栏收纳，或用快捷键展开",
+        info: "小箭头和 Kitty 图标在同一格里，拖到哪都跟着。菜单栏上的 Kitty 图标藏着时，小箭头单独排在菜单栏上，图标多时可能被挤到刘海后面。"
+      ) {
+        Toggle("在 Kitty 图标左边显示小箭头", isOn: $chevron).toggleStyle(.accentSwitch)
+      }
+      .gated(by: .menuBarTidy)
+      .settingsAnchor(.menuBarTidyChevron)
+      if !usesDividers {
+        SettingRow(
+          title: "麦克风、摄像头开始用时展开", subtitle: "让系统的提示露出来",
+          info: "收着时系统会把「谁在用麦克风、摄像头」的提示也一起藏起来。开始用的那一刻全部展开一次，之后照常收回；屏幕角上的小圆点一直都在。"
+        ) {
+          Toggle("麦克风、摄像头开始用时展开", isOn: $captureExpands).toggleStyle(.accentSwitch)
+        }
+        .gated(by: .menuBarTidy)
+        .settingsAnchor(.menuBarTidyCaptureExpands)
+      }
+    } header: {
+      Text("收起和展开")
+    }
+    revealSection
+    Section {
+      SettingRow(
+        title: "记下图标菜单里的项", subtitle: "从面板或启动器打开同一菜单两次，就能搜索其中不变的选项",
+        info: "图标的菜单是点开时才有的，所以只认打开过的。只记菜单项的标题，太长的（剪贴板内容这类）不记；只存在这台 Mac 上，不导出、不同步。关掉就全部忘掉。"
+      ) {
+        Toggle("记下图标菜单里的项", isOn: $remembersMenus).toggleStyle(.accentSwitch)
+      }
+      .gated(by: .menuBarTidy)
+      .settingsAnchor(.menuBarTidyRemembersMenus)
+    } header: {
+      InfoHeader("搜索", info: "启动器里打 App 的名字或它菜单里的项；面板里按 / 搜。中文按拼音、首字母都认。")
+    }
+    if !usesDividers {
+      engineSection
+      profilesSection
+    }
+    presentSection
+    spacingSection
+  }
+
+  /// 图标间距（D14）
+  private var spacingSection: some View {
     Section {
       SettingRow(
         title: "图标间距", subtitle: "改完要各 App 重新打开才变",
@@ -381,7 +384,13 @@ struct MenuBarTidyTab: View {
       }
       .gated(by: .menuBarTidy)
       .settingsAnchor(.menuBarTidyEngine)
-      if !tidy.pendingSwitchReview.isEmpty {
+    }
+  }
+
+  /// 旧版系统开关留下、要用户自己核对的（#101）：要处理的事，放在页上（不收进「高级…」）
+  @ViewBuilder private var reviewSection: some View {
+    if !tidy.pendingSwitchReview.isEmpty {
+      Section {
         VStack(alignment: .leading, spacing: 8) {
           Text("请在「系统设置 › 菜单栏」里核对：\(MenuBarSystemSwitch.names(tidy.pendingSwitchReview))")
             .fixedSize(horizontal: false, vertical: true)
@@ -579,7 +588,7 @@ struct MenuBarTidyTab: View {
         .settingsAnchor(.menuBarTidyPresentAuto)
       LabeledContent("要藏的 App") {
         if tidy.sensitive.isEmpty {
-          Text("还没挑：在上面每个 App 的 ⋯ 里勾「演示时藏起来」").foregroundStyle(.secondary)
+          Text("还没挑：在布局里点一个图标，勾「演示时藏起来」").foregroundStyle(.secondary)
         } else {
           Text(
             verbatim: ListFormatter.localizedString(
@@ -606,7 +615,6 @@ struct MenuBarTidyTab: View {
         Text("停一下就露出来，离开后照常收回")
       }
       .gated(by: .menuBarTidy)
-      .demoHover(MenuBarTidyDemoScene.hover)
       .settingsAnchor(.menuBarTidyHover)
       // 档位同 MenuBarSections.hoverChoices
       Picker("悬停多久展开", selection: $hoverDelay) {
@@ -618,21 +626,18 @@ struct MenuBarTidyTab: View {
       }
       .disabled(!hover)
       .gated(by: .menuBarTidy)
-      .demoHover(MenuBarTidyDemoScene.hover)
       .settingsAnchor(.menuBarTidyHoverDelay)
       Toggle(isOn: $clickEmpty) {
         Text("点菜单栏空白处展开")
         Text(alwaysHidden ? "露着时再点连始终隐藏的一起露，全露着再点收起" : "露着时再点一下收起")
       }
       .gated(by: .menuBarTidy)
-      .demoHover(MenuBarTidyDemoScene.clickEmpty)
       .settingsAnchor(.menuBarTidyClickEmpty)
       Toggle(isOn: $scroll) {
         Text("在菜单栏上滚动")
         Text("往下拉展开，往上推收起")
       }
       .gated(by: .menuBarTidy)
-      .demoHover(MenuBarTidyDemoScene.scroll)
       .settingsAnchor(.menuBarTidyScroll)
       if !usesDividers {
         SettingRow(
@@ -650,221 +655,162 @@ struct MenuBarTidyTab: View {
     }
   }
 
-  private var appsSection: some View {
-    Section {
-      if usesDividers {
-        dividerRows
+  // MARK: - 菜单栏上的图标（三排布局，2026-12-17 A2）
+
+  /// 第一块：三排布局 +「始终隐藏」开关（打开就多出第三排）。15–26 没有辅助功能授权时读不到图标、也拖不了，先说这个
+  private var layoutSection: some View {
+    let items = layoutItems
+    return Section {
+      if usesDividers && tidy.apps.isEmpty && !(trusted ?? Permissions.isAccessibilityTrusted) {
+        Text("给 Kitty 辅助功能授权后，才读得到菜单栏上的图标、在这里拖")
+          .foregroundStyle(.orange)
+      } else if items.isEmpty {
+        Text(tidy.isScanning ? "正在读菜单栏…" : "还没读到菜单栏上的图标")
+          .foregroundStyle(.secondary)
       } else {
-        appRows
+        Text("把图标拖到另一排；点图标有更多选项")
+          .font(.subheadline).foregroundStyle(.secondary)
       }
+      MenuBarTidyLayout(items: items, always: alwaysHidden, move: move) { tileMenu($0) }
+        .demoHover(MenuBarTidyDemoScene.collapse)
+      if usesDividers { notchRow }
+      SettingRow(
+        title: "始终隐藏", subtitle: alwaysHiddenSubtitle,
+        info: "普通面板、刘海岛和启动器搜索会略过这些图标。⌥ 点小箭头查看。关掉后，这些图标归到「收起」。"
+      ) {
+        Toggle("始终隐藏", isOn: $alwaysHidden).toggleStyle(.accentSwitch)
+      }
+      .gated(by: .menuBarTidy)
+      .settingsAnchor(.menuBarTidyAlwaysHidden)
     } header: {
-      if usesDividers {
-        InfoHeader(
-          "怎么收起",
-          info:
-            "Kitty 图标左边画着小箭头，再往左一条竖线（|）。收着时竖线撑开，把它左边的图标推出屏幕；点小箭头露出来。打开「始终隐藏」后竖线左边再多一条双线（‖），双线左边的 ⌥ 点才露出来。图标在哪段系统按位置记着，重启后照样。"
-        )
-      } else {
-        InfoHeader(
-          "菜单栏上的图标",
-          info:
-            "按住 ⌘ 把图标拖到 Kitty 图标左边就收起，拖到右边一直显示；也能在下面每个 App 一行里选。按 App 收：一个 App 有几个图标就一起收、一起出（系统只认 App），名单按 App 记，重启、换显示器后照样对得上。Wi‑Fi、电池、控制中心、时钟这些系统图标一直在；收着时系统还会连带藏起正在播放、专注模式的图标。"
-        )
-      }
+      InfoHeader("菜单栏上的图标", info: usesDividers ? Self.dividerLayoutInfo : Self.listLayoutInfo)
     }
     .gated(by: .menuBarTidy)
     .settingsAnchor(.menuBarTidyApps)
   }
 
-  /// 15–26：一句怎么拖，加上被刘海挡住的
-  @ViewBuilder private var dividerRows: some View {
-    VStack(alignment: .leading, spacing: 2) {
-      Text("按住 ⌘ 把要收起的图标拖到 Kitty 图标左边那条竖线（|）的左边")
-      Text(alwaysHidden ? "再往左拖过双线（‖）就是始终隐藏；拖回竖线右边就一直显示" : "拖回竖线右边就一直显示")
-        .font(.subheadline).foregroundStyle(.secondary)
+  private static let listLayoutInfo: LocalizedStringResource =
+    "把图标拖到哪一排就放在哪一排；按住 ⌘ 在菜单栏上把图标拖到 Kitty 图标左边也是收起、拖到右边是一直显示。点图标或右键能分组、设什么时候也露出来。按 App 收：一个 App 有几个图标就一起收、一起出（系统只认 App），重启、换显示器后照样对得上；半透明的是名单里此刻没在运行的。Wi‑Fi、电池、控制中心、时钟这些系统图标一直在；收着时系统还会连带藏起正在播放、专注模式的图标。"
+  private static let dividerLayoutInfo: LocalizedStringResource =
+    "把图标拖到另一排，Kitty 就在菜单栏上替你按住 ⌘ 把它拖过去，指针会跟着动一下。也可以自己按住 ⌘ 在菜单栏上拖：Kitty 图标左边那条竖线（|）左边是收起；打开「始终隐藏」后再往左多一条双线（‖），双线左边是始终隐藏。图标在哪段系统按位置记着，重启后照样。"
+
+  /// 布局里的格子：27 一个 App 一格（名单里没在运行的半透明接在后面），15–26 一个图标一格（系统菜单用它的符号）
+  private var layoutItems: [MenuBarLayoutItem] {
+    let tiles = MenuBarSections.tiles(
+      apps: tidy.apps.map { ($0.bundleID, $0.count) },
+      scanned: usesDividers ? tidy.scannedSections : nil, list: tidy.sections, always: alwaysHidden)
+    return tiles.map { tile in
+      let app = tidy.apps.first { $0.bundleID == tile.bundle }
+      let extra = usesDividers ? app?.extras[tile.index] : nil
+      let base = app.map(Self.displayName) ?? Self.installedName(tile.bundle)
+      let numbered = usesDividers && (app?.count ?? 1) > 1
+      // 白名单不认「应用程序」外面的 App 的放行（27.0.1 实测）；15–26 的分隔线不管装在哪
+      let outside =
+        !usesDividers && app?.outsideApplications == true
+        && (!MenuBarSystemSwitch.isAvailable || engine != "systemSwitch")
+      var notes: [String] = []
+      if outside { notes.append(String(localized: "装在「应用程序」外面，收着时总是被藏")) }
+      if !usesDividers, let app, app.count > 1 {
+        notes.append(String(localized: "\(app.count) 个图标，一起收"))
+      }
+      if tile.absent { notes.append(String(localized: "没在运行")) }
+      if let summary = summary(tile.bundle) { notes.append(summary) }
+      return MenuBarLayoutItem(
+        tile: tile, name: extra?.name ?? (numbered ? "\(base) \(tile.index + 1)" : base),
+        symbol: extra?.symbol,
+        image: app.flatMap { NSRunningApplication(processIdentifier: $0.pid)?.icon }
+          ?? Self.installedIcon(tile.bundle),
+        notes: notes, warns: outside)
     }
-    .demoHover(MenuBarTidyDemoScene.collapse)
+  }
+
+  /// 拖到另一排、菜单里「移到…」、读屏的自定义动作都走这里：27 改名单，15–26 在真菜单栏上替用户 ⌘ 拖（0.11.1 的「移到…」）
+  private func move(_ tile: MenuBarSections.Tile, to section: MenuBarSections.Section) {
+    tidy.classify(section, bundle: tile.bundle, index: tile.index)
+  }
+
+  /// 15–26：被刘海挡住的（有刘海、图标挤到它后面时）
+  @ViewBuilder private var notchRow: some View {
     let covered = tidy.apps.filter {
       MenuBarSections.coveredByNotch($0.frames, notches: notches ?? MenuBarItems.notchesInAXSpace())
-    }
-    ForEach(tidy.apps) { app in
-      LabeledContent {
-        appMenu(bundle: app.bundleID)
-      } label: {
-        appLabel(
-          name: Self.displayName(app), count: app.count, outside: false,
-          icon: NSRunningApplication(processIdentifier: app.pid)?.icon, bundle: app.bundleID)
-      }
-      .demoHover(MenuBarTidyDemoScene.collapse)
     }
     if !covered.isEmpty {
       VStack(alignment: .leading, spacing: 2) {
         Text("被刘海挡住的：\(covered.map(Self.displayName).formatted(.list(type: .and)))")
           .foregroundStyle(.orange)
-        Text("把不常用的拖到竖线左边收起来，给它们腾出地方")
+        Text("把不常用的拖到「收起」，给它们腾出地方")
           .font(.subheadline).foregroundStyle(.secondary)
       }
     }
   }
 
-  /// 27：在菜单栏上有图标的 App 一行一个
-  @ViewBuilder private var appRows: some View {
-    VStack(alignment: .leading, spacing: 2) {
-      Text("按住 ⌘ 把图标拖到 Kitty 图标左边就收起")
-      Text("拖到右边一直显示；拖的时候收起的图标都会露出来")
-        .font(.subheadline).foregroundStyle(.secondary)
+  /// 点一格、右键一格出的菜单（原来每个 App 一行右边「⋯」里的全部）：移到另一排、面板里的分组、收着时也露出来的条件（第 5 批 D10）、
+  /// 演示时藏起来（D11）、用辅助功能打开（#97）
+  @ViewBuilder private func tileMenu(_ item: MenuBarLayoutItem) -> some View {
+    let bundle = item.tile.bundle
+    let groups = MenuBarSections.decodeGroups(groupsText)
+    let current = groups[bundle]
+    let names = Set(groups.values).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    Text(verbatim: item.name)
+    ForEach(item.notes, id: \.self) { Text(verbatim: $0) }
+    Divider()
+    if !usesDividers && (tidy.apps.first { $0.bundleID == bundle }?.count ?? 1) > 1 {
+      Text("应用到这个 App 的所有图标")
     }
-    .demoHover(MenuBarTidyDemoScene.collapse)
-    if tidy.apps.isEmpty {
-      Text(tidy.isScanning ? "正在读菜单栏…" : "还没读到菜单栏上的图标")
-        .foregroundStyle(.secondary)
-    }
-    ForEach(tidy.apps) { app in
-      appRow(
-        bundle: app.bundleID, name: Self.displayName(app), count: app.count,
-        outside: app.outsideApplications,
-        icon: NSRunningApplication(processIdentifier: app.pid)?.icon)
-    }
-    let absent = tidy.sections.keys.filter { bundle in
-      !tidy.apps.contains { $0.bundleID == bundle }
-    }
-    .sorted()
-    if !absent.isEmpty {
-      DisclosureGroup {
-        ForEach(absent, id: \.self) { bundle in
-          appRow(
-            bundle: bundle, name: Self.installedName(bundle), count: 0, outside: false,
-            icon: Self.installedIcon(bundle))
-        }
-      } label: {
-        // 没有辅助功能授权时一个都读不到：名单里的全在这里，不能说成「没在运行」
-        if tidy.apps.isEmpty {
-          Text("名单里的（\(absent.count)）")
-        } else {
-          Text("没在运行的（\(absent.count)）")
-        }
-      }
-    }
-  }
-
-  private func appRow(bundle: String, name: String, count: Int, outside: Bool, icon: NSImage?)
-    -> some View
-  {
-    LabeledContent {
-      HStack(spacing: 6) {
-        appMenu(bundle: bundle)
-        sectionPicker(bundle: bundle, name: name)
-      }
-    } label: {
-      appLabel(name: name, count: count, outside: outside, icon: icon, bundle: bundle)
-    }
-    .demoHover(MenuBarTidyDemoScene.collapse)
-  }
-
-  private func sectionPicker(bundle: String, name: String) -> some View {
-    Picker(selection: binding(for: bundle)) {
-      Text("常显").tag(MenuBarSections.Section.shown)
-      Text(plain: Self.hiddenTitle).tag(MenuBarSections.Section.hidden)
-      if alwaysHidden || tidy.sections[bundle] == .alwaysHidden {
-        Text("始终隐藏").tag(MenuBarSections.Section.alwaysHidden)
-      }
-    } label: {
-      Text(verbatim: name)
-    }
-    .labelsHidden()
-    .fixedSize()
-    // 右边对齐、宽度一样：左边的分组按钮每行落在同一列
-    .frame(minWidth: 140, alignment: .trailing)
-  }
-
-  @ViewBuilder private func sectionActions(_ bundle: String, index: Int) -> some View {
-    ForEach(MenuBarSections.Section.allCases, id: \.self) { section in
+    ForEach(MenuBarSections.Section.allCases.filter { $0 != item.tile.section }, id: \.self) {
+      section in
       Button {
-        tidy.classify(section, bundle: bundle, index: index)
+        move(item.tile, to: section)
       } label: {
         Text(plain: MenuBarSections.moveTitle(section, always: alwaysHidden))
       }
     }
-  }
-
-  /// 每个 App 一行右边的「⋯」：面板里的分组、收着时也露出来的条件（第 5 批 D10）、演示时藏起来（D11）
-  private func appMenu(bundle: String) -> some View {
-    let groups = MenuBarSections.decodeGroups(groupsText)
-    let current = groups[bundle]
-    let names = Set(groups.values).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-    let app = tidy.apps.first(where: { $0.bundleID == bundle })
-    let count = app?.count ?? 1
-    return Menu {
-      if usesDividers && count > 1 {
-        ForEach(0..<count, id: \.self) { index in
-          if let extra = app?.extras[index] {
-            Menu {
-              sectionActions(bundle, index: index)
-            } label: {
-              Text(verbatim: extra.name)
-            }
-          } else {
-            Menu("图标 \(index + 1)") { sectionActions(bundle, index: index) }
-          }
+    Divider()
+    Menu("放进分组") {
+      Toggle(
+        isOn: Binding {
+          current == nil
+        } set: {
+          if $0 { setGroup(nil, for: bundle) }
         }
-      } else {
-        if count > 1 { Text("应用到这个 App 的所有图标") }
-        sectionActions(bundle, index: 0)
+      ) {
+        Text("不分组")
       }
-      Divider()
-      Menu("放进分组") {
+      if !names.isEmpty { Divider() }
+      ForEach(names, id: \.self) { name in
         Toggle(
           isOn: Binding {
-            current == nil
+            current == name
           } set: {
-            if $0 { setGroup(nil, for: bundle) }
+            if $0 { setGroup(name, for: bundle) }
           }
         ) {
-          Text("不分组")
-        }
-        if !names.isEmpty { Divider() }
-        ForEach(names, id: \.self) { name in
-          Toggle(
-            isOn: Binding {
-              current == name
-            } set: {
-              if $0 { setGroup(name, for: bundle) }
-            }
-          ) {
-            Text(verbatim: name)
-          }
-        }
-        Divider()
-        Button("新建分组…") {
-          newGroup = ""
-          naming = bundle
+          Text(verbatim: name)
         }
       }
-      Menu("收着时也露出来") {
-        conditionToggle(.frontmost, bundle: bundle)
-        Picker("电量低于", selection: batteryBinding(bundle)) {
-          Text("不看").tag(0)
-          ForEach(MenuBarSections.batteryChoices, id: \.self) { Text("\($0)%").tag($0) }
-        }
-        ForEach(Self.otherConditions, id: \.code) { conditionToggle($0, bundle: bundle) }
-      }
-      Toggle(isOn: sensitiveBinding(bundle)) { Text("演示时藏起来") }
       Divider()
-      Toggle(
-        "用辅助功能打开图标",
-        isOn: Binding {
-          tidy.activation(for: bundle) == .accessibility
-        } set: {
-          tidy.useAccessibility($0, for: bundle)
-        })
-    } label: {
-      Image(systemName: "ellipsis.circle")
+      Button("新建分组…") {
+        newGroup = ""
+        naming = bundle
+      }
     }
-    .menuStyle(.borderlessButton)
-    .menuIndicator(.hidden)
-    .fixedSize()
-    .help(Text("移动图标、分组和显示条件"))
-    .accessibilityLabel(Text("更多"))
+    Menu("收着时也露出来") {
+      conditionToggle(.frontmost, bundle: bundle)
+      Picker("电量低于", selection: batteryBinding(bundle)) {
+        Text("不看").tag(0)
+        ForEach(MenuBarSections.batteryChoices, id: \.self) { Text("\($0)%").tag($0) }
+      }
+      ForEach(Self.otherConditions, id: \.code) { conditionToggle($0, bundle: bundle) }
+    }
+    Toggle(isOn: sensitiveBinding(bundle)) { Text("演示时藏起来") }
+    Divider()
+    Toggle(
+      "用辅助功能打开图标",
+      isOn: Binding {
+        tidy.activation(for: bundle) == .accessibility
+      } set: {
+        tidy.useAccessibility($0, for: bundle)
+      })
   }
 
   /// 电量以外、能按 App 设的条件（菜单里的先后）
@@ -913,37 +859,7 @@ struct MenuBarTidyTab: View {
     groupsText = MenuBarSections.encodeGroups(groups)
   }
 
-  private func appLabel(
-    name: String, count: Int, outside: Bool, icon: NSImage?, bundle: String? = nil
-  ) -> some View {
-    HStack(spacing: 8) {
-      Group {
-        if let icon {
-          Image(nsImage: icon).resizable()
-        } else {
-          Image(systemName: "app.dashed").resizable().foregroundStyle(.secondary)
-        }
-      }
-      .frame(width: 20, height: 20)
-      VStack(alignment: .leading, spacing: 1) {
-        Text(verbatim: name).lineLimit(1).truncationMode(.tail)
-        if outside, !MenuBarSystemSwitch.isAvailable || engine != "systemSwitch" {
-          Text("装在「应用程序」外面，收着时总是被藏").foregroundStyle(.orange)
-        } else if count > 1 {
-          if usesDividers {
-            Text("\(count) 个图标，可分别移动")
-          } else {
-            Text("\(count) 个图标，一起收")
-          }
-        }
-        if let bundle, let summary = summary(bundle) {
-          Text(verbatim: summary)
-        }
-      }
-    }
-  }
-
-  /// 一行下面的小字：收着时也露出来的条件、演示时藏、分组
+  /// 一格的小字（悬停提示、菜单第二行）：收着时也露出来的条件、演示时藏、分组
   private func summary(_ bundle: String) -> String? {
     var parts: [String] = []
     if let list = tidy.conditions[bundle], !list.isEmpty {
@@ -960,14 +876,6 @@ struct MenuBarTidyTab: View {
       parts.append(String(localized: "分组：\(group)"))
     }
     return parts.isEmpty ? nil : parts.joined(separator: " · ")
-  }
-
-  private func binding(for bundle: String) -> Binding<MenuBarSections.Section> {
-    Binding {
-      MenuBarSections.section(of: bundle, in: tidy.sections)
-    } set: {
-      tidy.setSection($0, for: bundle)
-    }
   }
 
   // MARK: - 字

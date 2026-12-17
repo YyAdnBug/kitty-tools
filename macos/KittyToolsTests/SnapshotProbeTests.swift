@@ -6624,20 +6624,44 @@ struct SnapshotProbeTests {
       .init(
         bundleID: "com.tencent.xinWeChat", name: "微信", pid: -1, count: 1, outsideApplications: false
       ),
+      // 装着的 App：布局里画得出真图标（上面几个是假的 bundle id，画占位符号）
+      .init(
+        bundleID: "com.apple.Safari", name: "Safari", pid: -1, count: 1, outsideApplications: false),
     ]
     tidy.sections = [
-      "io.clash.verge": .hidden, "com.tencent.xinWeChat": .hidden,
+      "io.clash.verge": .hidden, "com.tencent.xinWeChat": .hidden, "com.apple.Safari": .hidden,
+      "com.apple.iCal": .hidden,
       "com.netease.uuremote": .alwaysHidden,
       "eu.exelban.Stats": .shown, "com.apple.TextInputMenuAgent": .shown,
       "dev.local.agent": .hidden,
       "example.backup.helper": .alwaysHidden, "example.cloud.drive": .hidden,
     ]
+    // 2026-12-17 A2 A4：页上是三排布局（名单里没在运行的两个半透明接在后面）+ 常用的几行，别的在「高级…」
     for dark in [false, true] {
       try snapshot(
         MenuBarTidyTab(tidy: tidy, trusted: true).defaultAppStorage(prefs),
-        size: NSSize(width: 640, height: 1900), dark: dark,
+        size: NSSize(width: 640, height: 1100), dark: dark,
         to: "\(out)/menubar-tidy-settings\(dark ? "-dark" : "").png")
     }
+    // 「始终隐藏」开着：三排
+    prefs.set(true, forKey: Prefs.menuBarTidyAlwaysHidden)
+    for dark in [false, true] {
+      try snapshot(
+        MenuBarTidyTab(tidy: tidy, trusted: true).defaultAppStorage(prefs),
+        size: NSSize(width: 640, height: 1100), dark: dark,
+        to: "\(out)/menubar-tidy-settings-always\(dark ? "-dark" : "").png")
+    }
+    // 「高级…」表单：顶上、中间、底
+    for (name, fraction) in [("top", 0.0), ("middle", 0.5), ("bottom", 1.0)] {
+      for dark in [false, true] {
+        try snapshot(
+          MenuBarTidyTab(tidy: tidy, trusted: true, drawsAdvanced: true).defaultAppStorage(prefs),
+          size: NSSize(width: 480, height: 480), dark: dark,
+          to: "\(out)/menubar-tidy-advanced-\(name)\(dark ? "-dark" : "").png"
+        ) { Self.scroll($0, to: fraction) }
+      }
+    }
+    prefs.removeObject(forKey: Prefs.menuBarTidyAlwaysHidden)
     // #101：旧版留下的开关记录只列出来供核对，不拨系统开关。
     if !MenuBarSystemSwitch.isAvailable, !MenuBarTidy.usesDividers {
       tidy.pendingSwitchReview = ["example.backup.helper", "example.cloud.drive"]
@@ -6649,9 +6673,15 @@ struct SnapshotProbeTests {
       }
       tidy.pendingSwitchReview = []
     }
-    // 15–26（两条分隔线）：没有名单，一句怎么拖；微信、Clash 落在刘海后面（摆的刘海）
+    // 15–26（两条分隔线）：一个图标一格、按扫到的位置分排（Stats 三个图标分在两排）；微信、Clash 落在刘海后面（摆的刘海）
     tidy.apps[0].frames = [CGRect(x: 800, y: 7, width: 30, height: 24)]
     tidy.apps[5].frames = [CGRect(x: 840, y: 7, width: 24, height: 24)]
+    tidy.scannedSections = [
+      "io.clash.verge#0": .shown, "com.apple.TextInputMenuAgent#0": .shown,
+      "dev.local.agent#0": .hidden, "eu.exelban.Stats#0": .shown, "eu.exelban.Stats#1": .hidden,
+      "eu.exelban.Stats#2": .hidden, "com.netease.uuremote#0": .hidden,
+      "com.tencent.xinWeChat#0": .shown, "com.apple.Safari#0": .hidden,
+    ]
     for dark in [false, true] {
       try snapshot(
         MenuBarTidyTab(
@@ -6659,9 +6689,18 @@ struct SnapshotProbeTests {
           notches: [CGRect(x: 756, y: 0, width: 200, height: 37)]
         )
         .defaultAppStorage(prefs),
-        size: NSSize(width: 640, height: 860), dark: dark,
+        size: NSSize(width: 640, height: 1000), dark: dark,
         to: "\(out)/menubar-tidy-legacy\(dark ? "-dark" : "").png")
     }
+    // 15–26 没有辅助功能授权：读不到图标、拖不了，橙字说
+    let apps = tidy.apps
+    tidy.apps = []
+    try snapshot(
+      MenuBarTidyTab(tidy: tidy, trusted: false, legacy: true).defaultAppStorage(prefs),
+      size: NSSize(width: 640, height: 900), dark: false,
+      to: "\(out)/menubar-tidy-legacy-access.png")
+    tidy.apps = apps
+    tidy.scannedSections = [:]
     // 普通面板只列收起，始终隐藏另开一页。紧凑横条、滚动和网格。
     let model = MenuBarPanelModel()
     func item(_ bundle: String, _ name: String, _ hint: Character, index: Int = 0)
@@ -6781,13 +6820,6 @@ struct SnapshotProbeTests {
     try snapshot(
       MenuBarPanelView(model: blank), size: blank.size, dark: false,
       to: "\(out)/menubar-tidy-search-wifi.png")
-    // 「高级…」（第 6 批）：图标间距、名单跟着同步
-    for dark in [false, true] {
-      try snapshot(
-        MenuBarTidyTab(tidy: tidy, trusted: true, drawsAdvanced: true).defaultAppStorage(prefs),
-        size: NSSize(width: 480, height: 480), dark: dark,
-        to: "\(out)/menubar-tidy-advanced\(dark ? "-dark" : "").png")
-    }
     for block in [MenuBarTidy.Block.outsideApplications, .rival] {
       tidy.block = block
       try snapshot(
@@ -9005,6 +9037,17 @@ struct SnapshotProbeTests {
   }
 
   /// 截图自检：把视图里第一个滚动区滚到底（拍页面最底下那几行）
+  /// 滚到第一个滚动视图的某处（0 顶、1 底）
+  private static func scroll(_ root: NSView, to fraction: CGFloat) {
+    func scrollView(in view: NSView) -> NSScrollView? {
+      if let scroll = view as? NSScrollView { return scroll }
+      return view.subviews.firstNonNil(scrollView(in:))
+    }
+    guard let scroll = scrollView(in: root), let document = scroll.documentView else { return }
+    let range = max(0, document.bounds.height - scroll.contentSize.height)
+    document.scroll(NSPoint(x: 0, y: range * fraction))
+  }
+
   private static func scrollToBottom(_ root: NSView) {
     func scrollView(in view: NSView) -> NSScrollView? {
       if let scroll = view as? NSScrollView { return scroll }

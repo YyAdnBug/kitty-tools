@@ -13,6 +13,16 @@ struct KeyRemappingTests {
     #expect(HIDKey.customID("0x700010073") == nil)
   }
 
+  /// 系统功能键（C3）：和 Apple 内建键盘 F3–F6 的 FnFunctionUsageMap 同一套用法（调度中心、聚焦、听写、勿扰），
+  /// 都过得了规则的检查、有自己的名字（不是 0x… 那种）
+  @Test func systemTargetsMatchAppleFunctionRow() {
+    #expect(HIDKey.system.map(\.id) == [0xFF01_0000_0010, 0xC_0000_0221, 0xC_0000_00CF, 0x1_0000_009B])
+    for key in HIDKey.system {
+      #expect(HIDKey.isValid(key.id))
+      #expect(!HIDKey.title(key.id).hasPrefix("0x"))
+    }
+  }
+
   @Test func writesAndRemovesOnlyOwnedMappings() throws {
     let source = 0x7_0000_0073 as UInt64
     let existing = [0x7_0000_0072 as UInt64: 0x7_0000_0029 as UInt64]

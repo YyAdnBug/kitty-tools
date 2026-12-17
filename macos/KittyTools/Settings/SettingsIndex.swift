@@ -226,6 +226,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case keepAwakeDisplay = "keepAwake.display"
   case keepAwakeSchedule = "keepAwake.schedule"
   case keepAwakeApps = "keepAwake.apps"
+  case keepAwakeStopOnLock = "keepAwake.stopOnLock"
+  case keepAwakeLowBattery = "keepAwake.lowBattery"
   case transcribeLanguage = "transcribe.language"
   case transcribeOpen = "transcribe.open"
   case transcribeGlossary = "transcribe.glossary"
@@ -1363,6 +1365,17 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .keepAwake, "这些 App 开着时",
         LocalizedStringResource("search.keepAwake.apps", defaultValue: "App,应用,自动,开着"))
+    case .keepAwakeStopOnLock:
+      Self.row(
+        .keepAwake, "锁屏后停",
+        LocalizedStringResource("search.keepAwake.stopOnLock", defaultValue: "锁屏,离开,自动停"),
+        keys: [Prefs.keepAwakeStopOnLock])
+    case .keepAwakeLowBattery:
+      Self.row(
+        .keepAwake, "电量低时停",
+        LocalizedStringResource(
+          "search.keepAwake.lowBattery", defaultValue: "电量,电池,低电量模式,省电,自动停"),
+        keys: [Prefs.keepAwakeStopOnLowBattery, Prefs.keepAwakeBatteryThreshold])
     case .transcribeLanguage:
       Self.row(
         .transcribe, "识别语言",
@@ -1512,13 +1525,14 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .menuBarTidyApps:
       Self.row(
         .menuBarTidy, "菜单栏上的图标",
-        LocalizedStringResource("search.menuBarTidy.apps", defaultValue: "收起,隐藏,常显,始终隐藏,图标,App"),
+        LocalizedStringResource(
+          "search.menuBarTidy.apps", defaultValue: "收起,隐藏,常显,一直显示,始终隐藏,图标,App,拖,布局,排列,不会用,怎么用"),
         keys: [Prefs.menuBarTidySections, Prefs.menuBarTidyGroups])
     case .menuBarTidyNewApps:
       Self.row(
         .menuBarTidy, "新出现的图标",
         LocalizedStringResource("search.menuBarTidy.newApps", defaultValue: "新图标,新 App,问我"),
-        keys: [Prefs.menuBarTidyNewApps])
+        keys: [Prefs.menuBarTidyNewApps], place: .advanced)
     case .menuBarTidyRehide:
       Self.row(
         .menuBarTidy, "展开后自动收回",
@@ -1528,13 +1542,13 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .menuBarTidy, "切换 App 时收回",
         LocalizedStringResource("search.menuBarTidy.collapseOnSwitch", defaultValue: "切换,收回"),
-        keys: [Prefs.menuBarTidyCollapseOnSwitch])
+        keys: [Prefs.menuBarTidyCollapseOnSwitch], place: .advanced)
     case .menuBarTidyChevron:
       Self.row(
         .menuBarTidy, "在 Kitty 图标左边显示小箭头",
         LocalizedStringResource(
           "search.menuBarTidy.chevron", defaultValue: "小箭头,箭头,分隔,看不到小箭头,找不到箭头"),
-        keys: [Prefs.menuBarTidyChevron])
+        keys: [Prefs.menuBarTidyChevron], place: .advanced)
     case .menuBarTidyAlwaysHidden:
       Self.row(
         .menuBarTidy, "始终隐藏",
@@ -1544,43 +1558,44 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .menuBarTidy, "麦克风、摄像头开始用时展开",
         LocalizedStringResource("search.menuBarTidy.capture", defaultValue: "麦克风,摄像头,隐私,提示"),
-        keys: [Prefs.menuBarTidyCaptureExpands])
+        keys: [Prefs.menuBarTidyCaptureExpands], place: .advanced)
     case .menuBarTidyHover:
       Self.row(
         .menuBarTidy, "悬停在菜单栏空白处时展开",
         LocalizedStringResource("search.menuBarTidy.hover", defaultValue: "悬停,鼠标停,空白处,自动展开"),
-        keys: [Prefs.menuBarTidyHover])
+        keys: [Prefs.menuBarTidyHover], place: .advanced)
     case .menuBarTidyHoverDelay:
       Self.row(
         .menuBarTidy, "悬停多久展开",
         LocalizedStringResource("search.menuBarTidy.hoverDelay", defaultValue: "悬停,延迟,多久,停多久"),
-        keys: [Prefs.menuBarTidyHoverDelay])
+        keys: [Prefs.menuBarTidyHoverDelay], place: .advanced)
     case .menuBarTidyClickEmpty:
       Self.row(
         .menuBarTidy, "点菜单栏空白处展开",
         LocalizedStringResource("search.menuBarTidy.clickEmpty", defaultValue: "点空白,点击空白处,菜单栏空白"),
-        keys: [Prefs.menuBarTidyClickEmpty])
+        keys: [Prefs.menuBarTidyClickEmpty], place: .advanced)
     case .menuBarTidyScroll:
       Self.row(
         .menuBarTidy, "在菜单栏上滚动",
         LocalizedStringResource("search.menuBarTidy.scroll", defaultValue: "滚动,滚轮,下拉,手势"),
-        keys: [Prefs.menuBarTidyScroll])
+        keys: [Prefs.menuBarTidyScroll], place: .advanced)
     case .menuBarTidySystemRelease:
       Self.row(
         .menuBarTidy, "指针移到系统图标上时先放开",
         LocalizedStringResource(
           "search.menuBarTidy.systemRelease", defaultValue: "时钟,点不动,电池,Wi-Fi,通知中心,控制中心"),
-        keys: [Prefs.menuBarTidySystemRelease])
+        keys: [Prefs.menuBarTidySystemRelease], place: .advanced)
     case .menuBarTidyRemembersMenus:
       Self.row(
         .menuBarTidy, "记下图标菜单里的项",
         LocalizedStringResource("search.menuBarTidy.remembersMenus", defaultValue: "搜索,菜单项,记住菜单"),
-        keys: [Prefs.menuBarTidyRemembersMenus])
+        keys: [Prefs.menuBarTidyRemembersMenus], place: .advanced)
     case .menuBarTidyEngine:
       Self.row(
         .menuBarTidy, MenuBarTidyTab.engineTitle,
         LocalizedStringResource(
-          "search.menuBarTidy.engine", defaultValue: "白名单,系统开关,允许在菜单栏中显示,时钟点不动,正在播放"))
+          "search.menuBarTidy.engine", defaultValue: "白名单,系统开关,允许在菜单栏中显示,时钟点不动,正在播放"),
+        place: .advanced)
     case .menuBarTidySpacing:
       Self.row(
         .menuBarTidy, "图标间距",
@@ -1590,22 +1605,22 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .menuBarTidy, "刚打开的 App 先露 8 秒",
         LocalizedStringResource("search.menuBarTidy.showNewApps", defaultValue: "新打开,启动时露出,刚打开"),
-        keys: [Prefs.menuBarTidyShowNewApps])
+        keys: [Prefs.menuBarTidyShowNewApps], place: .advanced)
     case .menuBarTidyProfiles:
       Self.row(
         .menuBarTidy, "配置档",
         LocalizedStringResource("search.menuBarTidy.profiles", defaultValue: "配置档,预设,外接屏,切换名单"),
-        keys: [Prefs.menuBarTidyProfiles, Prefs.menuBarTidyProfile])
+        place: .advanced)
     case .menuBarTidyPresent:
       Self.row(
         .menuBarTidy, "演示模式",
         LocalizedStringResource("search.menuBarTidy.present", defaultValue: "演示,隐私,敏感,录屏,投屏,共享屏幕"),
-        keys: [Prefs.menuBarTidySensitive])
+        place: .advanced)
     case .menuBarTidyPresentAuto:
       Self.row(
         .menuBarTidy, "Kitty 截图、录屏和投屏时自动打开",
         LocalizedStringResource("search.menuBarTidy.presentAuto", defaultValue: "演示,截图,录屏,投屏,镜像"),
-        keys: [Prefs.menuBarTidyPresentAuto])
+        keys: [Prefs.menuBarTidyPresentAuto], place: .advanced)
     case .menuBarTidyClick:
       Self.row(
         .menuBarTidy, "点小箭头",
@@ -1615,12 +1630,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .menuBarTidy, "面板布局",
         LocalizedStringResource("search.menuBarTidy.grid", defaultValue: "紧凑横条,网格,五列,图标,横排,分区"),
-        keys: [Prefs.menuBarTidyGrid])
+        keys: [Prefs.menuBarTidyGrid], place: .advanced)
     case .menuBarTidyPanelPlace:
       Self.row(
         .menuBarTidy, "快捷键打开的面板",
         LocalizedStringResource("search.menuBarTidy.panelPlace", defaultValue: "面板,位置,指针,屏幕上方"),
-        keys: [Prefs.menuBarTidyPanelPlace])
+        keys: [Prefs.menuBarTidyPanelPlace], place: .advanced)
     case .islandMenuBarIcons:
       Self.row(
         .island, "列出收起的菜单栏图标",

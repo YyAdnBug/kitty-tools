@@ -421,6 +421,46 @@ struct NoteTextViewTests {
     #expect(rig.editor.string == "☐ 周报\n☐ " && rig.editor.selectedRange() == caret(7))
   }
 
+  /// 有序列表跟上编号（C6）：回车续出一项、删掉一行、打出序号，后面的跟上；和这次改字是一步撤销、重做回来也对；
+  /// 组字期间不动；交出去的正文是改好的
+  @Test func orderedListsRenumber() throws {
+    let rig = try Rig("1. a\n2. b\n3. c", steps: true)
+    rig.editor.setSelectedRange(caret(4))
+    rig.step { rig.editor.doCommand(by: #selector(NSResponder.insertNewline(_:))) }
+    #expect(rig.editor.string == "1. a\n2. \n3. b\n4. c" && rig.editor.selectedRange() == caret(8))
+    #expect(rig.changes.last == "1. a\n2. \n3. b\n4. c")
+    rig.window.notes.undo()
+    #expect(rig.editor.string == "1. a\n2. b\n3. c" && !rig.window.notes.canUndo)
+    rig.window.notes.redo()
+    #expect(rig.editor.string == "1. a\n2. \n3. b\n4. c")
+
+    // 选中一整行删掉
+    rig.editor.setText("1. a\n2. b\n3. c")
+    rig.editor.setSelectedRange(NSRange(location: 5, length: 5))
+    rig.step { rig.editor.deleteBackward(nil) }
+    #expect(rig.editor.string == "1. a\n2. c" && rig.editor.selectedRange() == caret(5))
+    rig.window.notes.undo()
+    #expect(rig.editor.string == "1. a\n2. b\n3. c")
+
+    // 一个字一个字打出序号：打完那个空格时后面跟上；只在内容里打字不动
+    rig.editor.setText("1. a\n2. b")
+    rig.editor.setSelectedRange(caret(4))
+    rig.step { rig.type("\n") }
+    for character in "2. " { rig.step { rig.type(String(character)) } }
+    #expect(rig.editor.string == "1. a\n2. \n3. b")
+    rig.step { rig.type("x") }
+    #expect(rig.editor.string == "1. a\n2. x\n3. b")
+    rig.window.notes.undo()
+    rig.window.notes.undo()
+    #expect(rig.editor.string == "1. a\n2.\n2. b")
+
+    // 组字期间不动：把一项换成组着的字，后面那项照旧
+    rig.editor.setText("1. a\n2. b\n3. c")
+    rig.editor.setSelectedRange(NSRange(location: 5, length: 4))
+    rig.step { rig.compose("z") }
+    #expect(rig.editor.string == "1. a\nz\n3. c" && rig.editor.hasMarkedText())
+  }
+
   /// 回车续行和空项退出、Tab 缩进、打「- [ ]」加空格自动转换，都是一步撤销；别的行这些键照常
   @Test func listKeys() throws {
     let rig = try Rig("☐ 周报", steps: true)

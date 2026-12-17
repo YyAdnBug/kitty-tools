@@ -200,6 +200,16 @@
         }
       }
     },
+    "%@ · 在保持唤醒设置里能改" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · You can change this in Keep Awake settings"
+          }
+        }
+      }
+    },
     "%@ · 已暂停" : {
       "localizations" : {
         "en" : {
@@ -1574,16 +1584,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld icons, hidden together"
-          }
-        }
-      }
-    },
-    "%lld 个图标，可分别移动" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld icons, move individually"
           }
         }
       }
@@ -3574,12 +3574,12 @@
         }
       }
     },
-    "Kitty 图标左边画着小箭头，再往左一条竖线（|）。收着时竖线撑开，把它左边的图标推出屏幕；点小箭头露出来。打开「始终隐藏」后竖线左边再多一条双线（‖），双线左边的 ⌥ 点才露出来。图标在哪段系统按位置记着，重启后照样。" : {
+    "Kitty 左边的图标收起来了" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The arrow sits on the left of the Kitty icon, with a line (|) further left. While hidden, the line widens and pushes the icons left of it off the screen; click the arrow to show them. With Always Hidden on, a double line (‖) sits left of the line, and icons left of it only show when you ⌥-click. macOS remembers where each icon sits, so it holds after a restart."
+            "value" : "Icons left of Kitty are hidden"
           }
         }
       }
@@ -4535,6 +4535,57 @@
         }
       }
     },
+    "hidKey.dictation" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "听写"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictation"
+          }
+        }
+      }
+    },
+    "hidKey.doNotDisturb" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "勿扰模式"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Do Not Disturb"
+          }
+        }
+      }
+    },
+    "hidKey.missionControl" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "调度中心"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mission Control"
+          }
+        }
+      }
+    },
     "hidKey.mute" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -4599,6 +4650,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "上一首"
+          }
+        }
+      }
+    },
+    "hidKey.spotlight" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "聚焦"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spotlight"
           }
         }
       }
@@ -5932,6 +6000,24 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "收起"
+          }
+        }
+      }
+    },
+    "menuBarTidy.section.shown" : {
+      "comment" : "菜单栏收纳设置页布局的一排：一直在菜单栏上的图标",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "一直显示"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shown"
           }
         }
       }
@@ -8639,6 +8725,23 @@
         }
       }
     },
+    "search.keepAwake.lowBattery" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "电量,电池,低电量模式,省电,自动停"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "battery,low power mode,power saving,auto stop"
+          }
+        }
+      }
+    },
     "search.keepAwake.now" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -8669,6 +8772,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "定时,时段,工作日"
+          }
+        }
+      }
+    },
+    "search.keepAwake.stopOnLock" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "锁屏,离开,自动停"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lock,screen lock,away,auto stop"
           }
         }
       }
@@ -9241,13 +9361,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hide,Hidden,Always Shown,Always Hidden,Icons,App"
+            "value" : "Hide,Hidden,Always Shown,Shown,Always Hidden,Icons,App,Drag,Layout,Arrange,How to use"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "收起,隐藏,常显,始终隐藏,图标,App"
+            "value" : "收起,隐藏,常显,一直显示,始终隐藏,图标,App,拖,布局,排列,不会用,怎么用"
           }
         }
       }
@@ -16663,6 +16783,16 @@
         }
       }
     },
+    "保持唤醒的自动停参考了 KeepingYouAwake（MIT 许可，只借思路）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Awake’s auto stop is inspired by KeepingYouAwake (MIT License, ideas only)"
+          }
+        }
+      }
+    },
     "保持唤醒设置…" : {
       "localizations" : {
         "en" : {
@@ -17123,6 +17253,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Disable Shortcuts"
+          }
+        }
+      }
+    },
+    "停的时候刘海岛会说为什么。手动开的那一段停了就不再回来；定时、App 开着时的那两样只是先停着，解锁、接上电源后接着保持唤醒。合上盖子时系统照样会睡（接着电源和外接显示器时除外），保持唤醒管不了。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When it stops, the Notch tells you why. A session you started yourself doesn’t come back; Schedule and While These Apps Are Open only pause, and keep your Mac awake again after you unlock it or plug in power. Your Mac still sleeps when you close the lid (unless it’s connected to power and an external display); Keep Awake can’t change that."
           }
         }
       }
@@ -18499,16 +18639,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Also save a copy elsewhere; not encrypted"
-          }
-        }
-      }
-    },
-    "再往左拖过双线（‖）就是始终隐藏；拖回竖线右边就一直显示" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Past the double line (‖) means always hidden; drag back right of the line to keep it shown"
           }
         }
       }
@@ -23429,16 +23559,6 @@
         }
       }
     },
-    "名单里的（%lld）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In the list (%lld)"
-          }
-        }
-      }
-    },
     "名字" : {
       "localizations" : {
         "en" : {
@@ -24501,16 +24621,6 @@
         }
       }
     },
-    "图标 %lld" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Icon %lld"
-          }
-        }
-      }
-    },
     "图标下载不下来：网址不对或没联网" : {
       "localizations" : {
         "en" : {
@@ -24819,22 +24929,22 @@
         }
       }
     },
-    "在 设置 › 菜单栏收纳 每个 App 的 ⋯ 里勾「演示时藏起来」" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In Settings › Menu Bar Tidy, check “Hide While Presenting” in an app’s ⋯ menu"
-          }
-        }
-      }
-    },
     "在 设置 › 菜单栏收纳 里新建" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Create one in Settings › Menu Bar Tidy"
+          }
+        }
+      }
+    },
+    "在 设置 › 菜单栏收纳 里点一个图标，勾「演示时藏起来」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Settings › Menu Bar Tidy, click an icon and check “Hide While Presenting”"
           }
         }
       }
@@ -26583,6 +26693,16 @@
         }
       }
     },
+    "多一排，菜单栏上竖线左边再多一条双线（‖）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adds a row, and a double line (‖) left of the line in the menu bar"
+          }
+        }
+      }
+    },
     "多个别名用逗号隔开，例如 wx, 聊天。原来的应用名仍可搜索，清空即可移除别名。" : {
       "localizations" : {
         "en" : {
@@ -27280,6 +27400,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scheduled · %@"
+          }
+        }
+      }
+    },
+    "定时和 App 触发的，解锁后接着来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schedule and app triggers resume after you unlock"
           }
         }
       }
@@ -31522,6 +31652,16 @@
         }
       }
     },
+    "布局里多一排，⌥ 点小箭头才露出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adds a row; those only show when you ⌥-click the arrow"
+          }
+        }
+      }
+    },
     "希伯来语" : {
       "localizations" : {
         "en" : {
@@ -31718,6 +31858,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Smooth Scrolling"
+          }
+        }
+      }
+    },
+    "平滑滚动的部分做法参考了 Mos（CC BY-NC 4.0，只借思路）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parts of Smooth Scrolling are inspired by Mos (CC BY-NC 4.0, ideas only)"
           }
         }
       }
@@ -32200,6 +32350,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Any Focus counts (Do Not Disturb, Sleep, Work, ones you created). A Focus whose filter picks something else follows the filter: for example, choose “Remind as usual” here and add a filter set to “Only show an icon on the Notch” to Work only. Reminders held on the Notch pop up together when the Focus ends. For important reminders, turn on “Also remind during Focus” in their details."
+          }
+        }
+      }
+    },
+    "开着低电量模式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low Power Mode is on"
           }
         }
       }
@@ -33478,16 +33638,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "How to Send"
-          }
-        }
-      }
-    },
-    "怎么收起" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "How to Hide Icons"
           }
         }
       }
@@ -35483,22 +35633,22 @@
         }
       }
     },
+    "把不常用的拖到「收起」，给它们腾出地方" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag icons you rarely use to Hidden to make room for them"
+          }
+        }
+      }
+    },
     "把不常用的拖到双线（‖）左边，给它腾出地方" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Drag icons you rarely use past the double line (‖) to make room for it"
-          }
-        }
-      }
-    },
-    "把不常用的拖到竖线左边收起来，给它们腾出地方" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Drag icons you rarely use left of the line to make room for them"
           }
         }
       }
@@ -35559,6 +35709,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose a folder for the archive"
+          }
+        }
+      }
+    },
+    "把图标拖到另一排，Kitty 就在菜单栏上替你按住 ⌘ 把它拖过去，指针会跟着动一下。也可以自己按住 ⌘ 在菜单栏上拖：Kitty 图标左边那条竖线（|）左边是收起；打开「始终隐藏」后再往左多一条双线（‖），双线左边是始终隐藏。图标在哪段系统按位置记着，重启后照样。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag an icon to another row and Kitty holds ⌘ and drags it there in the menu bar for you; the pointer moves for a moment. You can also hold ⌘ and drag in the menu bar yourself: icons left of the line (|) next to the Kitty icon are hidden; with Always Hidden on, a double line (‖) sits further left, and icons left of it are always hidden. macOS remembers where each icon sits, so it holds after a restart."
+          }
+        }
+      }
+    },
+    "把图标拖到另一排；点图标有更多选项" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag an icon to another row; click it for more options"
+          }
+        }
+      }
+    },
+    "把图标拖到哪一排就放在哪一排；按住 ⌘ 在菜单栏上把图标拖到 Kitty 图标左边也是收起、拖到右边是一直显示。点图标或右键能分组、设什么时候也露出来。按 App 收：一个 App 有几个图标就一起收、一起出（系统只认 App），重启、换显示器后照样对得上；半透明的是名单里此刻没在运行的。Wi‑Fi、电池、控制中心、时钟这些系统图标一直在；收着时系统还会连带藏起正在播放、专注模式的图标。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag an icon to a row to put it there. Holding ⌘ and dragging an icon left of the Kitty icon in the menu bar also hides it, and dragging it to the right keeps it shown. Click or right-click an icon to group it or choose when it also appears. Icons are hidden per app: an app’s icons hide and show together (macOS only works per app), so it still holds after a restart or a display change; faded icons are apps in the list that aren’t running. System icons such as Wi‑Fi, battery, Control Center and the clock always stay; while icons are hidden, macOS also hides the Now Playing and Focus icons."
           }
         }
       }
@@ -35837,16 +36017,6 @@
         }
       }
     },
-    "拖到右边一直显示；拖的时候收起的图标都会露出来" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Drag it to the right to keep it shown; hidden icons show while you drag"
-          }
-        }
-      }
-    },
     "拖到哪，下次还在哪" : {
       "localizations" : {
         "en" : {
@@ -35873,6 +36043,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Drag all the way left for square corners. Screenshots get transparent corners (PNG); apps that don’t support transparency may show them black or white. A whole window you click keeps its own corners while “Add a shadow to window screenshots” is on; screen recordings and Scrolling Capture stay square."
+          }
+        }
+      }
+    },
+    "拖到这里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag here"
           }
         }
       }
@@ -36013,16 +36193,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Drag to select text"
-          }
-        }
-      }
-    },
-    "拖回竖线右边就一直显示" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Drag back right of the line to keep it shown"
           }
         }
       }
@@ -36749,26 +36919,6 @@
         }
       }
     },
-    "按住 ⌘ 把图标拖到 Kitty 图标左边就收起" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hold ⌘ and drag an icon left of the Kitty icon to hide it"
-          }
-        }
-      }
-    },
-    "按住 ⌘ 把图标拖到 Kitty 图标左边就收起，拖到右边一直显示；也能在下面每个 App 一行里选。按 App 收：一个 App 有几个图标就一起收、一起出（系统只认 App），名单按 App 记，重启、换显示器后照样对得上。Wi‑Fi、电池、控制中心、时钟这些系统图标一直在；收着时系统还会连带藏起正在播放、专注模式的图标。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hold ⌘ and drag an icon left of the Kitty icon to hide it, or to the right to keep it shown; you can also pick for each app below. Icons are hidden per app: an app’s icons hide and show together (macOS only works per app), and the list is kept by app, so it still holds after a restart or a display change. System icons such as Wi‑Fi, battery, Control Center and the clock always stay; while icons are hidden, macOS also hides the Now Playing and Focus icons."
-          }
-        }
-      }
-    },
     "按住 ⌘ 把它拖到目标分隔线旁边" : {
       "localizations" : {
         "en" : {
@@ -36795,16 +36945,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hold ⌘ and drag the line (|) to the left of the Kitty icon"
-          }
-        }
-      }
-    },
-    "按住 ⌘ 把要收起的图标拖到 Kitty 图标左边那条竖线（|）的左边" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hold ⌘ and drag icons to the left of the line (|) next to the Kitty icon to hide them"
           }
         }
       }
@@ -41697,6 +41837,16 @@
         }
       }
     },
+    "暂停 · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paused · %@"
+          }
+        }
+      }
+    },
     "暂停全部提醒 1 小时" : {
       "localizations" : {
         "en" : {
@@ -45179,16 +45329,6 @@
         }
       }
     },
-    "每个 App 多一档「始终隐藏」，⌥ 点小箭头才露出来" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adds an Always Hidden choice for each app; those only show when you ⌥-click the arrow"
-          }
-        }
-      }
-    },
     "每个 App 第一次发来时先问你；浏览器打开的不接收；专注模式开着时只记下、不弹出。" : {
       "localizations" : {
         "en" : {
@@ -45822,12 +45962,12 @@
         }
       }
     },
-    "没在运行的（%lld）" : {
+    "没在运行" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not running (%lld)"
+            "value" : "Not running"
           }
         }
       }
@@ -45968,6 +46108,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Didn’t switch to System Switch"
+          }
+        }
+      }
+    },
+    "没接电源时，开着低电量模式也停" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On battery power; also stops in Low Power Mode"
           }
         }
       }
@@ -46518,6 +46668,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No favorite folders: the submenu shows only recent folders and “Choose Folder…”"
+          }
+        }
+      }
+    },
+    "没有开始保持唤醒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Awake didn’t start"
           }
         }
       }
@@ -48782,6 +48942,16 @@
         }
       }
     },
+    "点 ‹ 看，在设置里拖图标换位置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click ‹ to see them; drag icons in Settings to move them"
+          }
+        }
+      }
+    },
     "点「去授权」，在系统设置里打开开关后回到这里" : {
       "localizations" : {
         "en" : {
@@ -50341,6 +50511,16 @@
         }
       }
     },
+    "电量低时停" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop on low battery"
+          }
+        }
+      }
+    },
     "电量低，还剩 %lld%%" : {
       "localizations" : {
         "en" : {
@@ -51493,16 +51673,6 @@
         }
       }
     },
-    "移动图标、分组和显示条件" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Move icons, manage groups, and choose when icons appear"
-          }
-        }
-      }
-    },
     "移动选中" : {
       "localizations" : {
         "en" : {
@@ -51912,16 +52082,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clear History Now…"
-          }
-        }
-      }
-    },
-    "竖线左边再多一条双线（‖），拖过它的 ⌥ 点才露出来" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adds a double line (‖) left of the line; icons past it only show when you ⌥-click"
           }
         }
       }
@@ -52522,6 +52682,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The system stopped the recording. Check your disk space."
+          }
+        }
+      }
+    },
+    "系统功能" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Functions"
           }
         }
       }
@@ -53214,12 +53384,12 @@
         }
       }
     },
-    "结束早于开始就是跨过半夜（22:00 到 2:00 管到第二天凌晨）。定时跟着这台 Mac，不同步。合上盖子时系统照样会睡（接着电源和外接显示器时除外）。" : {
+    "结束早于开始就是跨过半夜（22:00 到 2:00 管到第二天凌晨）。定时跟着这台 Mac，不同步。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "An end earlier than the start runs past midnight (22:00 to 2:00 lasts until early the next morning). The schedule stays on this Mac and isn’t synced. Your Mac still sleeps when you close the lid (unless it’s connected to power and an external display)."
+            "value" : "An end earlier than the start runs past midnight (22:00 to 2:00 lasts until early the next morning). The schedule stays on this Mac and isn’t synced."
           }
         }
       }
@@ -53250,6 +53420,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Output"
+          }
+        }
+      }
+    },
+    "给 Kitty 辅助功能授权后，才读得到菜单栏上的图标、在这里拖" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Give Kitty Accessibility access to see menu bar icons and drag them here"
           }
         }
       }
@@ -54315,6 +54495,26 @@
         }
       }
     },
+    "自动停" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto Stop"
+          }
+        }
+      }
+    },
+    "自动停着 · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopped automatically · %@"
+          }
+        }
+      }
+    },
     "自动化" : {
       "localizations" : {
         "en" : {
@@ -54846,6 +55046,16 @@
         }
       }
     },
+    "菜单栏收纳的部分做法参考了 Ice、Thaw（GPL-3.0，只借思路）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parts of Menu Bar Tidy are inspired by Ice and Thaw (GPL-3.0, ideas only)"
+          }
+        }
+      }
+    },
     "菜单栏收纳设置…" : {
       "localizations" : {
         "en" : {
@@ -55353,6 +55563,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Needs access"
+          }
+        }
+      }
+    },
+    "要接着保持唤醒就再开一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on Keep Awake again if you still need it"
           }
         }
       }
@@ -58168,12 +58388,12 @@
         }
       }
     },
-    "还没挑：在上面每个 App 的 ⋯ 里勾「演示时藏起来」" : {
+    "还没挑：在布局里点一个图标，勾「演示时藏起来」" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "None yet: check “Hide While Presenting” in an app’s ⋯ menu above"
+            "value" : "None yet: click an icon in the layout and check “Hide While Presenting”"
           }
         }
       }
@@ -61532,12 +61752,42 @@
         }
       }
     },
+    "锁屏了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "screen locked"
+          }
+        }
+      }
+    },
+    "锁屏后停" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop when the screen locks"
+          }
+        }
+      }
+    },
     "锁屏时" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "When the Screen Locks"
+          }
+        }
+      }
+    },
+    "锁屏时停了保持唤醒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Awake turned off when the screen locked"
           }
         }
       }
