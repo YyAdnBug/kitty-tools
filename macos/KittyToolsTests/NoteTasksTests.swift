@@ -1,7 +1,7 @@
 // 便签第 5 批的纯函数单测（PLAN §10「便签」）：
 // - NoteTasks：认行首的标记（缩进、方框后面要空格或行尾、行中间的方框不算、无序 / 有序）、⌘T 切换（单行、多行选区、
 //   无序符号换成方框、空行、选区怎么跟着挪）、回车续行（三种列表）和空项退出、Tab / ⇧Tab 缩进、打「- [ ]」加空格的
-//   自动转换、和 Markdown 互转（往返不变）、任务进度；
+//   自动转换、和 Markdown 互转（往返不变）、任务进度；有序列表插入 / 删除一行后跟上编号（renumber，2026-12-17 C6）；
 // - NoteStyles：一行要哪些样式（区间 + 种类）、编辑过的区间攒成一段、要重排哪几行（中文和表情的 UTF-16 区间、
 //   插入 / 删除换行、文末空行）；
 // - 示例便签、标题和摘要跟任务的关系没被改坏。
@@ -322,5 +322,75 @@ struct NoteTasksTests {
     // 标题和摘要不带方框
     let note = Note(id: "n", body: "☐ 周报\n☑ 订会议室\n下午三点", createdAt: .now, modifiedAt: .now)
     #expect(note.displayTitle == "周报" && note.preview == "订会议室 下午三点")
+  }
+
+  // MARK: 有序列表跟上编号（C6）
+
+  /// 把 text 的 range 换成 string，再套上 renumber 算出的编号（只看编号对不对：编号的位置都在改之后的正文里）
+  private func renumbered(_ text: String, _ location: Int, _ length: Int, _ string: String)
+    -> String
+  {
+    let replacements = NoteTasks.renumber(
+      text as NSString, replacing: range(location, length), with: string)
+    let result = NSMutableString(string: text)
+    result.replaceCharacters(in: range(location, length), with: string)
+    for replacement in replacements.reversed() {
+      result.replaceCharacters(in: replacement.range, with: replacement.text)
+    }
+    return result as String
+  }
+
+  @Test func renumberAfterInsertAndDelete() {
+    let list = "1. a\n2. b\n3. c"
+    // 回车续出一项（NoteTasks.newline 插的就是「\n2. 」）：后面的往后挪
+    #expect(renumbered(list, 4, 0, "\n2. ") == "1. a\n2. \n3. b\n4. c")
+    // 删掉中间一行、删掉开头一行：后面的接上
+    #expect(renumbered(list, 5, 5, "") == "1. a\n2. c")
+    #expect(renumbered(list, 0, 5, "") == "1. b\n2. c")
+    // 把两行并成一行（在「2.」那一行行首退格）
+    #expect(renumbered(list, 4, 1, "") == "1. a2. b\n2. c")
+    // 在一项后面插一个空行：下面那项不变（空行断开，但它前面那项还在）
+    #expect(renumbered(list, 4, 0, "\n") == "1. a\n\n2. b\n3. c")
+    // 空项上回车退出列表（标记换成空）：后面那项回到原来的号
+    #expect(renumbered("1. a\n2. \n3. c", 5, 3, "") == "1. a\n\n2. c")
+    // 位数变了也对：9 → 10、10 → 11
+    #expect(renumbered("8. a\n9. b\n10. c", 4, 0, "\n9. ") == "8. a\n9. \n10. b\n11. c")
+  }
+
+  @Test func renumberKeepsWhatWasTyped() {
+    // 手打的序号照用，后面的接着它
+    #expect(renumbered("1. a\n2. b\n3. c", 5, 1, "7") == "1. a\n7. b\n8. c")
+    // 只在内容里打字：不动（编得不连续的列表照旧）
+    #expect(renumbered("1. a\n5. b\n9. c", 4, 0, "x") == "1. ax\n5. b\n9. c")
+    #expect(NoteTasks.renumber("1. a\n5. b" as NSString, replacing: range(1, 0), with: "") == [])
+    // 粘进来的项照用它们自己的号，后面的接着
+    #expect(renumbered("1. a\n2. b", 5, 0, "1. x\n2. y\n") == "1. a\n1. x\n2. y\n3. b")
+  }
+
+  @Test func renumberGroups() {
+    // 子列表各编各的，大项接着大项
+    #expect(
+      renumbered("1. a\n  1. x\n  2. y\n2. b", 4, 0, "\n2. ")
+        == "1. a\n2. \n  1. x\n  2. y\n3. b")
+    // ⇧Tab 把子项退成大项：它接着上一项，原来的兄弟成了它的子项、从 1 起，后面的大项往后挪
+    #expect(
+      renumbered("1. a\n  1. x\n  2. y\n2. b", 5, 2, "") == "1. a\n2. x\n  1. y\n3. b")
+    // 空行、段落、无序项断开
+    #expect(renumbered("1. a\n\n2. b", 4, 0, "\n2. ") == "1. a\n2. \n\n2. b")
+    #expect(renumbered("1. a\n段落\n2. b", 4, 0, "\n2. ") == "1. a\n2. \n段落\n2. b")
+    #expect(renumbered("1. a\n- x\n2. b", 4, 0, "\n2. ") == "1. a\n2. \n- x\n2. b")
+    // 续写的段落（缩进更深）不断开
+    #expect(renumbered("1. a\n   续\n2. b", 0, 5, "") == "   续\n1. b")
+    // 「1)」这种也认
+    #expect(renumbered("1) a\n2) b", 4, 0, "\n2) ") == "1) a\n2) \n3) b")
+  }
+
+  @Test func renumberLeavesCodeBlocksAlone() {
+    let code = "```\n1. a\n2. b\n```"
+    #expect(NoteTasks.renumber(code as NSString, replacing: range(8, 0), with: "\n2. ") == [])
+    // 列表紧挨着围栏：也不动（看到的几行里有围栏）
+    #expect(
+      NoteTasks.renumber("1. a\n2. b\n```" as NSString, replacing: range(4, 0), with: "\n2. ")
+        == [])
   }
 }
