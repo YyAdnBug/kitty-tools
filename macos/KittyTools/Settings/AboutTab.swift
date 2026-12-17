@@ -4,7 +4,7 @@
 // 滚动卡）；可以重看欢迎引导；「反馈问题」（第四轮体检 X14）打开 GitHub 上新建问题的页面，预填环境信息（版本、芯片、系统、语言、
 // 开着的功能和插件），不带任何用户数据（feedbackURL / environment，纯函数）；旁边「拷贝环境信息」把同一份写进剪贴板（产品体检 P3：
 // 打不开 GitHub、没有账号的贴到哪里都行），闪退后岛上的「反馈」也走 feedbackURL（P2，另带崩溃线程的前几帧）；更新那一组多一个
-// 「抢先体验」（P1，也认预发布）。更新后第一次启动不再自动打开这一页，只由刘海岛说
+// 「抢先体验」（测试版频道，见 Updater 文件头）。更新后第一次启动不再自动打开这一页，只由刘海岛说
 // 「已更新到 x」+ 本版摘要（AppDelegate 比较 lastSeenVersion，体检 A29），全文在这里。
 // 页面最底下三行小字是素材和参考产品的出处（状态屏的动画表情、便签参考的 Noty、触控板手势改写自的 Trackpad Edges，都是 MIT，
 // 许可要求随包带着许可全文；mac-whisker §11）。
@@ -57,10 +57,19 @@ struct AboutTab: View {
 
   static let version =
     Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-  private static let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+  /// 构建号（CFBundleVersion）：build-dmg.sh 打包时写成 UTC 时刻「年月日.时分」，Updater 版本号一样时比它；开发版是 1
+  static let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+  /// 这份是测试版（build-beta.sh 打的包，Info.plist 的 KittyUpdateChannel 是 beta）
+  static let isBeta =
+    Bundle.main.object(forInfoDictionaryKey: "KittyUpdateChannel") as? String == "beta"
+  /// 界面上写的版本：正式版只写版本号（构建号对用户没有意义，2026-12-11 用户要求去掉，环境信息里照旧带）；测试版带上构建号
+  /// （同号的测试版一天好几版，和 Updater.Release.name 一个写法）
+  static var versionName: String {
+    if isBeta, let build { "\(version) (\(build))" } else { version }
+  }
 
-  /// 版本胶囊上的字：只写版本号。构建号一直是 1、对用户没有意义（2026-12-11 用户要求去掉），环境信息里照旧带
-  private static var versionLine: LocalizedStringResource { "版本 \(version)" }
+  /// 版本胶囊上的字
+  private static var versionLine: LocalizedStringResource { "版本 \(versionName)" }
 
   static let releases: [Release] = load()
   /// 更新日志一开始展开的那一版
@@ -140,7 +149,8 @@ struct AboutTab: View {
   /// （纯函数，配单测）
   static func environment(
     version: String = version, build: String = Self.build ?? "-",
-    channel: String = Bundle.main.bundleIdentifier == Updater.bundleID ? "Release" : "Dev",
+    channel: String = Bundle.main.bundleIdentifier != Updater.bundleID
+      ? "Dev" : isBeta ? "Beta" : "Release",
     system: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion,
     chip: String = Self.chip,
     language: String = Bundle.main.preferredLocalizations.first ?? "zh-Hans",
@@ -262,16 +272,16 @@ struct AboutTab: View {
         case .upToDate:
           Label("已是最新版本", systemImage: "checkmark.circle.fill").foregroundStyle(.secondary)
           link("再查一次") { await updater.check(.page) }
-        case .available(let release) where release.version == updater.skipped:
+        case .available(let release) where release.name == updater.skipped:
           // 跳过了这一版（X11）：别处都不提了，这里写着、能取消跳过
-          Text("已跳过新版本 \(release.version)").foregroundStyle(.secondary)
+          Text("已跳过新版本 \(release.name)").foregroundStyle(.secondary)
           link("取消跳过") { updater.unskip() }
           link("更新内容") { NSWorkspace.shared.open(release.page) }
         case .available(let release):
           if updater.ready == release {
-            Text("新版本 \(release.version) 已下载好")
+            Text("新版本 \(release.name) 已下载好")
           } else {
-            Text("有新版本 \(release.version)")
+            Text("有新版本 \(release.name)")
           }
           if updater.obstacle != nil {
             // 这份 App 原地换不了（E10）：只给发布页，原因写在下面一行
@@ -298,14 +308,14 @@ struct AboutTab: View {
             .tint(Style.brand)
             .frame(width: 140)
             .accessibilityLabel("更新进度")
-          Text(Updater.installingLine(release.version, progress: updater.progress))
+          Text(Updater.installingLine(release.name, progress: updater.progress))
             .monospacedDigit()
             .foregroundStyle(.secondary)
           // 下载中能取消（E23，回到「有新版本」）；下完在装的那一两秒不能停
           if updater.isDownloading { link("取消") { updater.cancelDownload() } }
         case .installed(let release):
           Label(
-            "新版本 \(release.version) 已装好，\(Updater.installedDetail)",
+            "新版本 \(release.name) 已装好，\(Updater.installedDetail)",
             systemImage: "checkmark.circle.fill"
           )
           .foregroundStyle(.secondary)
@@ -327,7 +337,7 @@ struct AboutTab: View {
       .frame(minHeight: 24)
       .animation(Style.Motion.settle.animation(), value: updater.state)
       // 这一版改了什么（第七轮体检 N4：清单里摘要的第一句，Updater.notes）：最多两行，全文点「更新内容」看
-      if case .available(let release) = updater.state, release.version != updater.skipped,
+      if case .available(let release) = updater.state, release.name != updater.skipped,
         let notes = release.notes
       {
         Text(notes)
@@ -340,7 +350,7 @@ struct AboutTab: View {
           .help(notes)
       }
       // 有新版本却换不了 / 上一次没装上（E10）：原因写全，多行
-      if case .available(let release) = updater.state, release.version != updater.skipped,
+      if case .available(let release) = updater.state, release.name != updater.skipped,
         let note = updater.obstacle?.reason ?? updater.failure?.message
       {
         Text(note)
@@ -361,11 +371,11 @@ struct AboutTab: View {
         Toggle("在后台下载新版本，退出时安装", isOn: $installOnQuit)
           .onChange(of: installOnQuit) { updater.installOnQuitChanged() }
           .settingsAnchor(.aboutInstallOnQuit)
-        // 产品体检 P1：也认预发布。拨了之后的收起、重查在 Updater.defaultsChanged（同步、导入改的也走那里）
+        // 测试版频道（Updater 文件头）。拨了之后的收起、重查在 Updater.defaultsChanged（同步、导入改的也走那里）
         Toggle(isOn: $earlyAccess) {
           Text("抢先体验")
           // 勾选框不在表单里，副标题自己画成表单里那样（11 pt，比标题淡一档）
-          Text("先收到还没正式发布的版本").font(.system(size: 11)).foregroundStyle(.tertiary)
+          Text("先收到测试版，一天可能有好几版").font(.system(size: 11)).foregroundStyle(.tertiary)
         }
         .settingsAnchor(.aboutEarlyAccess)
       }

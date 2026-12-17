@@ -229,14 +229,14 @@ extension AppDelegate {
       if let obstacle = updater.obstacle {
         // 这份 App 原地换不了（第五轮体检 E10）：改成去发布页，下面一行小字写原因
         let item = menu.addAction(
-          "到发布页下载 \(release.version)", symbol: "arrow.down.circle.fill",
+          "到发布页下载 \(release.name)", symbol: "arrow.down.circle.fill",
           color: NSColor(Style.brand)
         ) { [unowned self] in updater.openPage(release) }
         item.subtitle = obstacle.summary
         item.toolTip = obstacle.reason
       } else {
         let item = menu.addAction(
-          "更新到 \(release.version)…", symbol: "arrow.down.circle.fill", color: NSColor(Style.brand)
+          "更新到 \(release.name)…", symbol: "arrow.down.circle.fill", color: NSColor(Style.brand)
         ) { [unowned self] in Task { await updater.install() } }
         // 这一版改了什么（第七轮体检 N4）：下面一行短的，整句在悬停提示里
         if let notes = release.notes {

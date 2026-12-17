@@ -16,7 +16,8 @@
       { "type": "fix", "scope": "设置", "text": "设置 › 通用换了强调色以后，开关、分段选择器和弹出的小窗口里的控件也跟着换，不再一直是粉色", "textEn": "After changing the accent color in Settings › General, switches, segmented controls and controls in sheets now follow it instead of staying pink" },
       { "type": "fix", "scope": "截图", "text": "晾衣绳只在指针停在菜单栏正中时才滑下来，去点菜单、点菜单栏图标、划过菜单栏不再把它叫出来；设置 › 截图「叫出晾衣绳」可以换成「停在菜单栏任意处」或「不用悬停」，停多久在「高级…」里", "textEn": "The Clothesline only slides down when the pointer rests in the middle of the menu bar, so opening menus, clicking menu bar icons or sweeping across the menu bar no longer brings it out; change Show Clothesline under Settings › Screenshot to Hover anywhere on the menu bar or Don’t use hover, and set the hover time in Advanced" },
       { "type": "fix", "scope": "程序坞预览", "text": "点图标收起前台 App：「隐藏」方式下点访达的图标也能收起了", "textEn": "Click icon to collapse frontmost app: clicking the Finder icon now collapses Finder in Hide mode too" },
-      { "type": "fix", "scope": "更新", "text": "检查更新时一个下载站还停在旧版本，不再直接说已是最新：先回的那个站之后再等另一个站一会儿，取版本号大的", "textEn": "Checking for updates no longer reports You’re up to date when one download site still lists an older version: after the first site answers, it waits briefly for the other and uses the newer version" }
+      { "type": "fix", "scope": "更新", "text": "检查更新时一个下载站还停在旧版本，不再直接说已是最新：先回的那个站之后再等另一个站一会儿，取版本号大的", "textEn": "Checking for updates no longer reports You’re up to date when one download site still lists an older version: after the first site answers, it waits briefly for the other and uses the newer version" },
+      { "type": "feat", "scope": "更新", "text": "「抢先体验」改成测试版：打开后收到测试版，一天可能有好几版，4 小时查一次；关于页的版本写着是哪一版测试版", "textEn": "Early Access now delivers beta builds: once it’s on, you get betas, possibly several a day, checked every 4 hours; the About page shows which beta you’re on" }
     ]
   },
   {

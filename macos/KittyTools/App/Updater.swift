@@ -29,9 +29,14 @@
 // 网络原因没成换另一个站（sources / download(_:progress:) 的数组版），下到一半取消了下次先试另一个。清单里的地址只认那个站上
 // 本仓库的 release（Site.owns），所以另一个站最多报一个装不上的假版本、或（没在 2 秒里回时）压着不报新版，装进来的仍只能是
 // 本团队签名、版本号对得上的包。记下用上的那份清单所在的站（Site.preferred）：「打开发布页」、动画表情包先找它。
-// 抢先体验（2026-11-27 产品体检 P1，设置 › 关于，默认关）：开着时也认 GitHub 上的预发布（prerelease: true）。清单只挂在 latest
-// （正式版）上，预发布只在 API 的 release 列表里，所以开着时清单之外总再问一次 API，两边取版本号大的；API 没问成照旧用清单那份
-// （latest(earlyAccess:)）。关着时一个字都不变。验签、版本号核对照旧；关掉后已经装上的预发布不降级（isNewer 不认更旧的）。
+// 抢先体验 = 测试版频道（2026-11-27 产品体检 P1 立项；2026-12-17 改成 Sparkle 那种频道：测试版一天可能发好几版，用户开了就收到）：
+// 测试版只在一个固定的 release（标签 macos-beta，GitHub 上标成预发布、不标 latest）上，里面一份测试版清单 macos-beta.json +
+// 最新的那个包，每发一版整个覆盖（macos/build-beta.sh）。开着时两份清单一起问、取新的（测试版用户也收到更新的正式版），关着时
+// 一个字都不变、不问测试版清单。新旧按「版本号，一样再比构建号」比（isNewer）：每次打包把 CFBundleVersion 写成打包时的 UTC 时刻
+// 「年月日.时分」，只增不减——测试版版本号不动、一天几版靠它分先后，同号的正式版比它的测试版新（Apple 和 Sparkle 的做法：
+// 版本号是给人看的三段数字，构建号单调递增）。测试版在界面上写成「版本号 (构建号)」（Release.name，跳过、提示过也按它记）。
+// 开着时 4 小时查一次（正式版一天一次）。验签、版本号核对照旧，另核构建号；关掉后已经装上的测试版不降级（isNewer 不认更旧的），
+// 等同号或更新的正式版出来自然回到正式版。GitCode 上没有测试版（国内打不开 GitHub 的人开着也只收到正式版）。
 // 更新前就能看到这一版改了什么（第七轮体检 N4，对标带更新说明的更新框）：build-dmg.sh 往清单里加了 changelog.json 这一版的
 // summary / summaryEn 两个键（只加新键，旧版本不认、照旧能读）；读清单时按界面语言挑一份、按不可信输入收拾成一句（notes），
 // 岛上「有新版本 x」、关于页、菜单「更新到 x…」下面各露一句。API 那条路（release 列表）没有它，照旧只写版本号。
@@ -52,10 +57,17 @@ import Synchronization
     var sha256: String? = nil
     /// 从哪个站的清单查到的（API 那条路是 GitHub）
     var site: Site = .github
-    /// GitHub 上标着预发布（抢先体验，P1；API 那条路才有，清单那份都是正式版）：抢先体验关着时当没有（counts）
+    /// 测试版（测试版清单里来的，见文件头）：抢先体验关着时当没有（counts）
     var prerelease = false
     /// 这一版改了什么（第七轮体检 N4）：清单里的摘要按界面语言挑好、收拾成的一句（Updater.notes）；API 那条路、老清单没有
     var notes: String? = nil
+    /// 包里的构建号（CFBundleVersion）：清单里的 build；测试版一定有，0.11.1 及以前的清单、API 那条路没有
+    var build: String? = nil
+
+    /// 界面上怎么写、跳过 / 提示过按什么记：正式版就是版本号，测试版带上构建号（同号的测试版一天好几版）
+    var name: String {
+      if prerelease, let build { "\(version) (\(build))" } else { version }
+    }
   }
 
   /// 发布在哪个站（GitCode 国内分发，见文件头）：publish-gitcode.sh 把 GitHub 上的 release 原样搬到 GitCode，附件名一样，
@@ -199,15 +211,25 @@ import Synchronization
   @ObservationIgnored private var menuWaiting = false
   /// 上次照着办的「抢先体验」（start 时记下；defaultsChanged 比它看拨没拨）
   @ObservationIgnored private var appliedEarlyAccess: Bool?
+  /// 上一次查成的时刻（谁点的都算）：定时检查看它到没到点
+  @ObservationIgnored private var checkedAt: ContinuousClock.Instant?
 
   /// 抢先体验此刻开没开（每次现读：设置页、同步、导入都可能改它）
   static var earlyAccess: Bool { UserDefaults.standard.bool(forKey: Prefs.updateEarlyAccess) }
+
+  /// 定时检查隔多久：正式版一天一次；开着抢先体验 4 小时一次（测试版一天可能好几版，清单是静态文件、不限流）
+  static func interval(earlyAccess: Bool) -> Duration { .seconds(earlyAccess ? 14_400 : 86_400) }
 
   static let bundleID = "com.yy.kitty-tools.native"
   /// 发布页：上一次清单先回来的那个站的（国内是 GitCode）
   static var releasesPage: URL { Site.preferred.releasesPage }
   /// 更新清单的文件名（build-dmg.sh、publish-gitcode.sh 写同一个名字，UpdaterTests 比对）
   nonisolated static let manifestName = "macos-update.json"
+  /// 测试版的清单：固定标签 macos-beta 的 release 上（build-beta.sh 每发一版覆盖它；只在 GitHub，见文件头）
+  nonisolated static let betaManifestName = "macos-beta.json"
+  nonisolated static let betaTag = "macos-beta"
+  static let betaManifest = URL(
+    string: Site.github.base + "releases/download/\(betaTag)/\(betaManifestName)")!
   /// 最近 20 个 release（mac 和 Windows 混在一起，按发布时间倒序）：从里面挑 macos-v*
   private static let releases = URL(
     string: "https://api.github.com/repos/YyAdnBug/kitty-tools/releases?per_page=20")!
@@ -243,7 +265,8 @@ import Synchronization
   /// 正式版才更新（Debug 版 bundle id 不同）
   var isSupported: Bool { Bundle.main.bundleIdentifier == Self.bundleID }
 
-  /// 启动后 10 s 查一次，之后每天一次；没查成（多半是刚开机网络还没好）半小时后再试。设置里关了就跳过
+  /// 启动后 10 s 查一次，之后正式版每天一次、开着抢先体验每 4 小时一次（测试版一天可能发好几版）；没查成（多半是刚开机
+  /// 网络还没好）半小时后再试。每半小时醒一次看到没到点（拨了抢先体验马上按新的间隔算；醒来后到点的马上查）。设置里关了就跳过
   func start() {
     guard isSupported else { return }
     appliedEarlyAccess = Self.earlyAccess
@@ -255,11 +278,13 @@ import Synchronization
     schedule = Task { [weak self] in
       try? await Task.sleep(for: .seconds(10))
       while !Task.isCancelled {
-        var succeeded = true
-        if UserDefaults.standard.bool(forKey: Prefs.updateAutoCheck) {
-          succeeded = await self?.check(.schedule) ?? true
+        if let self, UserDefaults.standard.bool(forKey: Prefs.updateAutoCheck),
+          checkedAt.map({ $0.duration(to: .now) >= Self.interval(earlyAccess: Self.earlyAccess) })
+            ?? true
+        {
+          await check(.schedule)
         }
-        try? await Task.sleep(for: .seconds(succeeded ? 86_400 : 1_800))
+        try? await Task.sleep(for: .seconds(1_800))
       }
     }
   }
@@ -286,36 +311,41 @@ import Synchronization
     let previous = state
     state = .checking
     do {
-      let (latest, early) = try await Self.settledLatest()
-      // 抢先体验开着、列表里的那一版胜出时不记（P1 评审）：它总是 GitHub 的，国内记着的 GitCode 别被换掉；只有清单那份（带校验值）记
-      if let latest, !early || latest.sha256 != nil { Site.remember(latest.site) }
+      let latest = try await Self.settledLatest()
+      checkedAt = .now
+      // 测试版胜出时不记（P1 评审）：它总是 GitHub 的，国内记着的 GitCode 别被换掉
+      if let latest, !latest.prerelease { Site.remember(latest.site) }
       let toMenu = trigger == .menu || menuWaiting
       menuWaiting = false
       // 检查还在路上时点了「更新到 x」（入口在复查期间留着）：已经在装了，这次的结果不要
       guard case .checking = state else { return true }
-      if let release = latest, Self.isNewer(release.version, than: AboutTab.version) {
+      if let release = latest,
+        Self.isNewer(
+          release.version, build: release.build, than: AboutTab.version,
+          currentBuild: AboutTab.build)
+      {
         // 上次没装上的原因只留到下一次查到（同一版也清：可能是几天前的事，磁盘早腾出来了）
         failure = nil
         // 能不能原地换，现在就看（E10）：换不了的话入口都改成「到发布页下载」
         obstacle = Self.obstacle(Bundle.main.bundleURL)
         state = .available(release)
         let notified = UserDefaults.standard.string(forKey: Prefs.updateNotifiedVersion)
-        let skipping = release.version == skipped
-        if toMenu || (trigger == .schedule && notified != release.version && !skipping) {
-          UserDefaults.standard.set(release.version, forKey: Prefs.updateNotifiedVersion)
+        let skipping = release.name == skipped
+        if toMenu || (trigger == .schedule && notified != release.name && !skipping) {
+          UserDefaults.standard.set(release.name, forKey: Prefs.updateNotifiedVersion)
           let detail = Self.availableDetail(
             release, skipping: skipping, obstacle: obstacle,
             statusItem: UserDefaults.standard.bool(forKey: Prefs.statusItemVisible))
           let update = obstacle == nil ? installAction("更新") : pageAction(release)
           island?.show(
-            "有新版本 \(release.version)", detail: detail, tone: .info,
+            "有新版本 \(release.name)", detail: detail, tone: .info,
             symbol: "arrow.down.circle.fill",
             actions: skipping ? [update] : [update, skipAction()])
         }
         prepare(release)
       } else {
         state = .upToDate
-        if toMenu { island?.show("已是最新版本", detail: "当前 \(AboutTab.version)") }
+        if toMenu { island?.show("已是最新版本", detail: "当前 \(AboutTab.versionName)") }
       }
       return true
     } catch {
@@ -323,7 +353,7 @@ import Synchronization
       menuWaiting = false
       guard case .checking = state else { return false }
       // 已经发现的新版本不因为这次没查成就丢掉；定时检查没查成不在关于页报错（用户没点过）
-      // 留着的那一版是预发布、这时抢先体验已经关了（P1 评审）：当没有（不留它、也不在关于页报错）
+      // 留着的那一版是测试版、这时抢先体验已经关了（P1 评审）：当没有（不留它、也不在关于页报错）
       var previous = previous
       if case .available(let known) = previous,
         Self.counts(known, earlyAccess: Self.earlyAccess) == nil
@@ -354,7 +384,7 @@ import Synchronization
   /// 下载、校验、换掉正在运行的 App，再重新打开。关于页点的：页上有转圈，不再弹岛（Whisker S2 分工）；
   /// 失败时回到「有新版本」，刘海岛说原因
   func install(_ trigger: Trigger = .menu) async {
-    // 抢先体验关着时预发布当没有（P1 评审：入口按 nudge 已经收了，这里再拦一道）
+    // 抢先体验关着时测试版当没有（P1 评审：入口按 nudge 已经收了，这里再拦一道）
     guard let release = Self.counts(available, earlyAccess: Self.earlyAccess), isSupported else {
       return
     }
@@ -452,17 +482,17 @@ import Synchronization
     flipped.toggle()
     state = .available(release)
     progress = nil
-    island?.dismiss(ifShowing: Self.installingTitle(release.version))
+    island?.dismiss(ifShowing: Self.installingTitle(release.name))
   }
 
   /// 「跳过这个版本」（岛上、关于页）：角标、菜单和底栏的「更新到 x」收起，后台下的包不要了
   func skip() {
     guard let release = available else { return }
-    UserDefaults.standard.set(release.version, forKey: Prefs.updateSkippedVersion)
-    skipped = release.version
+    UserDefaults.standard.set(release.name, forKey: Prefs.updateSkippedVersion)
+    skipped = release.name
     stopPreparing()
     discardReady()
-    island?.dismiss(ifShowing: "有新版本 \(release.version)")
+    island?.dismiss(ifShowing: "有新版本 \(release.name)")
   }
 
   /// 关于页的「取消跳过」
@@ -492,7 +522,7 @@ import Synchronization
   }
 
   /// 偏好变了（AppDelegate 的偏好变化通知：设置页、同步、导入改的都走这里，同功能开关）：抢先体验拨了就按新口径来（P1 评审）——
-  /// 关掉时手上的预发布当没有（dropPrereleases），再查一次；只在开着「自动检查更新」时查（没开的就等用户自己点「检查更新」）
+  /// 关掉时手上的测试版当没有（dropPrereleases），再查一次；只在开着「自动检查更新」时查（没开的就等用户自己点「检查更新」）
   func defaultsChanged() {
     let now = Self.earlyAccess
     guard let applied = appliedEarlyAccess, applied != now else { return }
@@ -503,7 +533,7 @@ import Synchronization
     }
   }
 
-  /// 抢先体验关掉了：发现的、后台下好 / 正在下的预发布都不要了（角标、菜单、底栏、关于页跟着收起，退出时不装）。
+  /// 抢先体验关掉了：发现的、后台下好 / 正在下的测试版都不要了（角标、菜单、底栏、关于页跟着收起，退出时不装）。
   /// 正在装的不管（用户自己点的）；正在查的那一次由 settledLatest 按新口径重查
   func dropPrereleases() {
     if ready?.prerelease == true || available?.prerelease == true {
@@ -522,17 +552,20 @@ import Synchronization
     ready = nil
     readyZip = nil
     let target = Bundle.main.bundleURL
-    let onDisk =
-      NSDictionary(contentsOf: target.appending(path: "Contents/Info.plist"))?[
-        "CFBundleShortVersionString"] as? String ?? AboutTab.version
-    guard Self.isNewer(release.version, than: onDisk) else {
+    let onDisk = NSDictionary(contentsOf: target.appending(path: "Contents/Info.plist"))
+    guard
+      Self.isNewer(
+        release.version, build: release.build,
+        than: onDisk?["CFBundleShortVersionString"] as? String ?? AboutTab.version,
+        currentBuild: onDisk?["CFBundleVersion"] as? String ?? AboutTab.build)
+    else {
       try? FileManager.default.removeItem(at: zip)
       return
     }
     state = .installing(release)
     progress = 1
     island?.show(
-      "正在装上新版本 \(release.version)", detail: "装好就退出", tone: .progress,
+      "正在装上新版本 \(release.name)", detail: "装好就退出", tone: .progress,
       symbol: "arrow.down.circle.fill")
     do {
       try await Self.replace(target, with: release, zip: zip, response: nil)
@@ -549,7 +582,7 @@ import Synchronization
   private func prepare(_ release: Release) {
     guard isSupported, UserDefaults.standard.bool(forKey: Prefs.updateInstallOnQuit),
       Self.counts(release, earlyAccess: Self.earlyAccess) != nil,
-      release.version != skipped, !Self.same(ready, release), prepareTask == nil,
+      release.name != skipped, !Self.same(ready, release), prepareTask == nil,
       (try? Self.checkReplaceable(Bundle.main.bundleURL)) != nil
     else { return }
     prepareTask = Task { [weak self] in
@@ -564,7 +597,7 @@ import Synchronization
       guard let (zip, response) = result else { return }
       guard (response as? HTTPURLResponse)?.statusCode == 200, Self.same(available, release),
         Self.counts(release, earlyAccess: Self.earlyAccess) != nil,
-        release.version != skipped, UserDefaults.standard.bool(forKey: Prefs.updateInstallOnQuit),
+        release.name != skipped, UserDefaults.standard.bool(forKey: Prefs.updateInstallOnQuit),
         let kept = try? Self.keep(zip)
       else {
         try? FileManager.default.removeItem(at: zip)
@@ -625,13 +658,13 @@ import Synchronization
   }
 
   private func showInstalled(_ release: Release) {
-    island?.show("新版本 \(release.version) 已装好", detail: "\(Self.installedDetail)")
+    island?.show("新版本 \(release.name) 已装好", detail: "\(Self.installedDetail)")
   }
 
   /// 下载中带「取消」，下完（在装）就不带
   private func showInstalling(_ release: Release) {
     island?.show(
-      Self.installingTitle(release.version), detail: "\(Self.installingDetail(progress))",
+      Self.installingTitle(release.name), detail: "\(Self.installingDetail(progress))",
       tone: .progress, symbol: "arrow.down.circle.fill", fraction: progress,
       actions: isDownloading ? [.init("取消") { [weak self] in self?.cancelDownload() }] : [])
   }
@@ -643,7 +676,7 @@ import Synchronization
     guard state == .installing(release), percent > progress ?? -1 else { return }
     progress = percent
     island?.progress(
-      Self.installingTitle(release.version), detail: "\(Self.installingDetail(percent))",
+      Self.installingTitle(release.name), detail: "\(Self.installingDetail(percent))",
       fraction: percent)
   }
 
@@ -728,27 +761,28 @@ import Synchronization
     }
   }
 
-  /// 是不是同一个包（版本号 + 下载地址）：清单和 API 两条路查到的同一版，sha256、发布页可能一个有一个没有
+  /// 是不是同一个包（版本号、测试版的构建号 + 下载地址）：清单和 API 两条路查到的同一版，sha256、发布页可能一个有一个没有；
+  /// 测试版的包每版都是同一个地址，靠构建号分
   static func same(_ lhs: Release?, _ rhs: Release?) -> Bool {
     guard let lhs, let rhs else { return false }
-    return lhs.version == rhs.version && lhs.archive == rhs.archive
+    return lhs.name == rhs.name && lhs.archive == rhs.archive
   }
 
-  /// 抢先体验关着时预发布当没有（P1 评审）：设置页、同步、导入随时会拨它，用到发现的那一版、后台下好的那一版的地方都按当下的
+  /// 抢先体验关着时测试版当没有（P1 评审）：设置页、同步、导入随时会拨它，用到发现的那一版、后台下好的那一版的地方都按当下的
   /// 开关过一遍（nudge、install、prepare、hasPrepared、check 没查成时留不留）
   static func counts(_ release: Release?, earlyAccess: Bool) -> Release? {
     guard let release, release.prerelease, !earlyAccess else { return release }
     return nil
   }
 
-  /// 退出时装不装后台下好的那一版：和眼下发现的是同一个包、开着「退出时安装」、没跳过，是预发布的话抢先体验还得开着
+  /// 退出时装不装后台下好的那一版：和眼下发现的是同一个包、开着「退出时安装」、没跳过，是测试版的话抢先体验还得开着
   static func installsPrepared(
     _ ready: Release?, available: Release?, skipped: String?, installOnQuit: Bool, earlyAccess: Bool
   ) -> Bool {
     guard let ready, same(available, ready), counts(ready, earlyAccess: earlyAccess) != nil else {
       return false
     }
-    return installOnQuit && ready.version != skipped
+    return installOnQuit && ready.name != skipped
   }
 
   /// 岛上「有新版本 x」的详情：菜单栏图标隐藏了（设置 › 通用）就指到关于页的按钮；跳过了的（菜单里点「检查更新…」才说）
@@ -765,7 +799,7 @@ import Synchronization
       skipping
       ? "已跳过这个版本，到 设置 › 关于 里能取消跳过"
       : statusItem
-        ? "点菜单栏图标，选「更新到 \(release.version)」" : "到 设置 › 关于 里点「更新并重新打开」"
+        ? "点菜单栏图标，选「更新到 \(release.name)」" : "到 设置 › 关于 里点「更新并重新打开」"
     guard !skipping, let whole = release.notes else { return hint }
     let notes = brief(whole, columns: islandColumns)
     guard let last = notes.last else { return hint }
@@ -775,65 +809,58 @@ import Synchronization
     return "\([notes, next].joinedAsClauses())"
   }
 
-  /// 该不该提示这一版：跳过的那个版本不提（更新的版本出来照常提）
+  /// 该不该提示这一版：跳过的那个版本不提（更新的版本出来照常提；测试版按带构建号的 name 记，跳过一版不连累下一版）
   static func nudge(_ available: Release?, skipped: String?) -> Release? {
-    available?.version == skipped ? nil : available
+    available?.name == skipped ? nil : available
   }
 
   /// 最新的 mac 版（没有 = nil）：先读两个站的清单（firstManifest），都没读到再读 GitHub API 的 release 列表；API 不是 200 / 404
-  /// 时抛出说给人听的原因。earlyAccess（抢先体验，P1）：清单之外总再读一次列表、连预发布一起挑，见 withPrereleases。
-  /// fetch：取一个网址，给回正文和状态码（单测换成假的，不联网）
+  /// 时抛出说给人听的原因。earlyAccess（抢先体验）：同时问测试版的清单，和正式版那份取新的（一样新取正式版）；只有测试版、
+  /// 正式版那头一个都没问到时不报错。fetch：取一个网址，给回正文和状态码（单测换成假的，不联网）
   static func latest(
     earlyAccess: Bool = false,
     fetch: @escaping @MainActor (URL) async throws -> (data: Data, status: Int) = Updater.fetch
   ) async throws -> Release? {
-    let manifest = await firstManifest(fetch: fetch)
-    if earlyAccess { return try await withPrereleases(manifest, fetch: fetch) }
-    if let release = manifest { return release }
-    let reply = try await fetch(releases)
-    // 仓库还没有 release 时列表是空的（200）；404 当成没有
-    guard reply.status == 200 || reply.status == 404 else {
-      throw UpdateError("\(apiFailure(reply.status))")
+    let asking = earlyAccess ? Task { @MainActor in await beta(fetch: fetch) } : nil
+    var stable = await firstManifest(fetch: fetch)
+    let beta = await asking?.value
+    if stable == nil {
+      do {
+        let reply = try await fetch(releases)
+        // 仓库还没有 release 时列表是空的（200）；404 当成没有
+        guard reply.status == 200 || reply.status == 404 else {
+          throw UpdateError("\(apiFailure(reply.status))")
+        }
+        stable = reply.status == 200 ? try release(from: reply.data) : nil
+      } catch {
+        if beta == nil { throw error }
+      }
     }
-    return reply.status == 200 ? try release(from: reply.data) : nil
+    guard let stable, let beta else { return stable ?? beta }
+    return isNewer(beta, than: stable) ? beta : stable
+  }
+
+  /// 测试版的清单（只在 GitHub）：没问到、认不出都是 nil
+  static func beta(
+    fetch: @escaping @MainActor (URL) async throws -> (data: Data, status: Int)
+  ) async -> Release? {
+    guard let reply = try? await fetch(betaManifest), reply.status == 200 else { return nil }
+    return release(fromManifest: reply.data, beta: true)
   }
 
   /// 按当下的抢先体验查（check 用）：查的这一阵开关拨了（设置页、同步、导入），这次的结果不算，按新口径再查，直到查前查后
-  /// 一样（P1 评审）；给回结果和查它时开没开。earlyAccess、fetch 单测换成假的
+  /// 一样（P1 评审）。earlyAccess、fetch 单测换成假的
   static func settledLatest(
     earlyAccess: @MainActor () -> Bool = { Updater.earlyAccess },
     fetch: @escaping @MainActor (URL) async throws -> (data: Data, status: Int) = Updater.fetch
-  ) async throws -> (Release?, Bool) {
+  ) async throws -> Release? {
     var early = earlyAccess()
     var found = try await latest(earlyAccess: early, fetch: fetch)
     while earlyAccess() != early {
       early = earlyAccess()
       found = try await latest(earlyAccess: early, fetch: fetch)
     }
-    return (found, early)
-  }
-
-  /// 抢先体验开着（P1）：清单只跟着 latest（正式版）走，预发布只在 API 的列表里——列表连预发布一起挑出版本号最大的，和清单那份
-  /// 比，取新的（一样新取清单那份：带校验值）。列表没读成（限流、连不上、解不出来）就用清单那份，清单也没有才照旧报错。
-  /// ponytail: GitCode 镜像上没有预发布（publish-gitcode.sh 只换正式版的清单），国内打不开 GitHub 的人开着也只收到正式版；
-  /// 要给他们就在 GitCode 另挂一份预发布的清单、这里一起问
-  private static func withPrereleases(
-    _ manifest: Release?,
-    fetch: @escaping @MainActor (URL) async throws -> (data: Data, status: Int)
-  ) async throws -> Release? {
-    let listed: Release?
-    do {
-      let reply = try await fetch(releases)
-      guard reply.status == 200 || reply.status == 404 else {
-        throw UpdateError("\(apiFailure(reply.status))")
-      }
-      listed = reply.status == 200 ? try release(from: reply.data, prereleases: true) : nil
-    } catch {
-      if let manifest { return manifest }
-      throw error
-    }
-    guard let listed, let manifest else { return listed ?? manifest }
-    return isNewer(listed.version, than: manifest.version) ? listed : manifest
+    return found
   }
 
   /// 两个站的清单一起问：头一份认得出的到了，再等另一个站至多 grace，两份都到取版本号大的（一样新用先到的那份，记下的站
@@ -865,7 +892,7 @@ import Synchronization
       answered += 1
       if let release {
         if let first = found {
-          if isNewer(release.version, than: first.version) { found = release }
+          if isNewer(release, than: first) { found = release }
         } else {
           found = release
           // 等够了就结束这条流：for await 跟着结束
@@ -902,11 +929,12 @@ import Synchronization
   /// url 和 page（site 这个站上本仓库 release 里的 https 地址）、sha256（64 位十六进制），缺一样、不对就 nil；别的键不管
   /// （size 现在没用上）。**格式发布后别改**（已装的老版本会读 latest 上的它）：只加新键；要改已有键的意思就换一个文件名，旧名字的照发。
   /// 第七轮体检 N4 加的 summary / summaryEn（这一版的摘要）是可选的、单独解：没有、类型不对都只是没有 notes，不连累这一版认不认。
+  /// 2026-12-17 加的 build（包里的构建号，一到三段数字）同样可选、不对就当没有；beta（测试版的清单）必须有，读出来的是测试版。
   /// 英文界面只用 summaryEn，没有就不显示——不退回中文（更新日志页缺英文时退回中文，那是随包的、0.10.0 起都齐；清单这里宁可
   /// 少一句，也不给英文用户看中文；build-dmg.sh 缺英文本来就中止）
   static func release(
     fromManifest data: Data, suffix: String = archiveSuffix, site: Site = .github,
-    isEnglish: Bool = InterfaceLanguage.isEnglish
+    isEnglish: Bool = InterfaceLanguage.isEnglish, beta: Bool = false
   ) -> Release? {
     struct Manifest: Decodable {
       let version: String
@@ -918,17 +946,24 @@ import Synchronization
       let summary: String?
       let summaryEn: String?
     }
+    struct Build: Decodable {
+      let build: String?
+    }
     guard let manifest = try? JSONDecoder().decode(Manifest.self, from: data) else { return nil }
     let summary = try? JSONDecoder().decode(Summary.self, from: data)
+    let build = (try? JSONDecoder().decode(Build.self, from: data))?.build.flatMap {
+      $0.wholeMatch(of: /[0-9]+(\.[0-9]+){0,2}/) != nil ? $0 : nil
+    }
     let sha256 = manifest.sha256.lowercased()
     guard manifest.version.wholeMatch(of: /[0-9]+(\.[0-9]+)*/) != nil,
       site.owns(manifest.url), site.owns(manifest.page),
       manifest.url.lastPathComponent.hasSuffix(suffix),
-      sha256.wholeMatch(of: /[0-9a-f]{64}/) != nil
+      sha256.wholeMatch(of: /[0-9a-f]{64}/) != nil, !beta || build != nil
     else { return nil }
     return Release(
       version: manifest.version, archive: manifest.url, page: manifest.page, sha256: sha256,
-      site: site, notes: notes(isEnglish ? summary?.summaryEn : summary?.summary))
+      site: site, prerelease: beta, notes: notes(isEnglish ? summary?.summaryEn : summary?.summary),
+      build: build)
   }
 
   /// 摘要最多显示多少个字（关于页两行、悬停提示；岛上另截到 islandColumns，菜单 menuColumns）
@@ -989,11 +1024,9 @@ import Synchronization
   }
 
   /// GitHub release 列表的 JSON → 版本号最大的那个 mac 版（版本、更新包、发布页）。只认 macos-v* 的 tag、带 https 的
-  /// 这台架构的更新包（suffix）的；草稿跳过，预发布除非 prereleases（抢先体验，P1）也跳过（E13：windows-v* 可能是 latest、
-  /// 也可能排在最前）。一个都没有时 nil
-  static func release(
-    from data: Data, suffix: String = archiveSuffix, prereleases: Bool = false
-  ) throws -> Release? {
+  /// 这台架构的更新包（suffix）的；草稿、预发布跳过（E13：windows-v* 可能是 latest、也可能排在最前；测试版那个 release
+  /// 也是预发布，测试版只从它的清单读）。一个都没有时 nil
+  static func release(from data: Data, suffix: String = archiveSuffix) throws -> Release? {
     struct Payload: Decodable {
       struct Asset: Decodable {
         let name: String
@@ -1010,39 +1043,34 @@ import Synchronization
     let prefix = "macos-v"
     let candidates = try decoder.decode([Payload].self, from: data).compactMap {
       payload -> Release? in
-      guard payload.draft != true, prereleases || payload.prerelease != true,
+      guard payload.draft != true, payload.prerelease != true,
         payload.tagName.hasPrefix(prefix),
         let asset = payload.assets.first(where: { $0.name.hasSuffix(suffix) }),
         asset.browserDownloadUrl.scheme == "https"
       else { return nil }
       return Release(
         version: String(payload.tagName.dropFirst(prefix.count)),
-        archive: asset.browserDownloadUrl, page: payload.htmlUrl,
-        prerelease: payload.prerelease == true)
+        archive: asset.browserDownloadUrl, page: payload.htmlUrl)
     }
     return candidates.max { isNewer($1.version, than: $0.version) }
   }
 
-  /// 按数字逐段比（0.1.10 比 0.1.9 新）。「-」后面是预发布的后缀（P1：0.11.0-beta.1）：先比「-」前面的，一样时没后缀的
-  /// （正式版）新，都有后缀再按数字比后缀（beta.10 比 beta.9 新）。两边都不带后缀时和原来一样，整串按数字比
-  static func isNewer(_ version: String, than current: String) -> Bool {
-    func split(_ text: String) -> (core: String, suffix: String?) {
-      let parts = text.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
-      return (String(parts[0]), parts.count > 1 ? String(parts[1]) : nil)
-    }
-    let (core, suffix) = split(version)
-    let (currentCore, currentSuffix) = split(current)
-    if suffix == nil, currentSuffix == nil {
-      return version.compare(current, options: .numeric) == .orderedDescending
-    }
-    switch core.compare(currentCore, options: .numeric) {
+  /// 新不新：版本号按数字逐段比（0.1.10 比 0.1.9 新）；一样时比构建号（打包时的 UTC 时刻「年月日.时分」，只增不减：测试版一天
+  /// 几版、版本号不动，靠它分先后；同号的正式版比它的测试版晚打包，所以也比它新）。哪边没有构建号（老清单、API 那条路）就当一样
+  static func isNewer(
+    _ version: String, build: String? = nil, than current: String, currentBuild: String? = nil
+  ) -> Bool {
+    switch version.compare(current, options: .numeric) {
     case .orderedDescending: return true
     case .orderedAscending: return false
     case .orderedSame:
-      guard let suffix else { return true }
-      guard let currentSuffix else { return false }
-      return suffix.compare(currentSuffix, options: .numeric) == .orderedDescending
+      guard let build, let currentBuild else { return false }
+      return build.compare(currentBuild, options: .numeric) == .orderedDescending
     }
+  }
+
+  static func isNewer(_ release: Release, than other: Release) -> Bool {
+    isNewer(release.version, build: release.build, than: other.version, currentBuild: other.build)
   }
 
   // MARK: 安装
@@ -1098,7 +1126,7 @@ import Synchronization
       let app = try FileManager.default.contentsOfDirectory(
         at: staging, includingPropertiesForKeys: nil
       ).first(where: { $0.pathExtension == "app" }),
-      isGenuine(app, version: release.version)
+      isGenuine(app, release: release)
     else { throw UpdateError("更新包不对（App 或版本号对不上）") }
     // 名字对了也再看一眼里面的可执行文件：传错了包（Intel 上拿到只有 arm64 的），换上去就打不开了
     guard
@@ -1118,7 +1146,7 @@ import Synchronization
         options: .withoutDeletingBackupItem)
       ?? target
     do {
-      guard isGenuine(installed, version: release.version) else {
+      guard isGenuine(installed, release: release) else {
         throw UpdateError("更新包不对（App 或版本号对不上）")
       }
       try await run(
@@ -1138,13 +1166,15 @@ import Synchronization
     target.deletingLastPathComponent().appending(path: ".\(target.lastPathComponent).before-update")
   }
 
-  /// 是不是我们的那个 App、是不是这一版：不是符号链接（链接那头的东西验签时和换上之后可以不一样）、bundle id、版本号
-  private static func isGenuine(_ app: URL, version: String) -> Bool {
+  /// 是不是我们的那个 App、是不是这一版：不是符号链接（链接那头的东西验签时和换上之后可以不一样）、bundle id、版本号，
+  /// 清单写了构建号的连构建号
+  private static func isGenuine(_ app: URL, release: Release) -> Bool {
     guard (try? app.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == false,
       let info = NSDictionary(contentsOf: app.appending(path: "Contents/Info.plist"))
     else { return false }
     return info["CFBundleIdentifier"] as? String == bundleID
-      && info["CFBundleShortVersionString"] as? String == version
+      && info["CFBundleShortVersionString"] as? String == release.version
+      && (release.build == nil || info["CFBundleVersion"] as? String == release.build)
   }
 
   /// 这一版的更新包从哪几个地址下：清单先回来的那个站在前，另一个站上的同名文件在后（flipped：反过来）

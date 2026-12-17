@@ -16842,12 +16842,12 @@
         }
       }
     },
-    "先收到还没正式发布的版本" : {
+    "先收到测试版，一天可能有好几版" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Get new versions before their official release"
+            "value" : "Get beta builds first; there may be several a day"
           }
         }
       }
