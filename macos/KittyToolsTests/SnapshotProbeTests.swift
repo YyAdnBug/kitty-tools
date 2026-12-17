@@ -8196,6 +8196,84 @@ struct SnapshotProbeTests {
       }, size: size, dark: false, to: "\(out)/sync-notes-off.png")
   }
 
+  /// macOS 15 的面板底（OverlayPanel.material 的毛玻璃 + 圆角蒙版 + PanelRim 的描边），在 26 起的开发机上也画出来看
+  /// （issue #106：1x 屏上蒙版圆角大一倍、四角漏白）：1x / 2x × 浅 / 深 × 深色壁纸 / 白底，另出左上角放大 8 倍的
+  /// `-corner` 图。窗口自称 1x / 2x（ScaledWindow）。屏外画不出背后的模糊，毛玻璃是平的。几秒，图以 panel-fallback- 开头：
+  /// -only-testing:'KittyToolsTests/SnapshotProbeTests/panelFallback()'
+  @Test(.enabled(if: directory != nil)) func panelFallback() throws {
+    let out = try #require(Self.directory)
+    let backdrops = [
+      ("wall", NSColor(srgbRed: 0.12, green: 0.16, blue: 0.24, alpha: 1)), ("page", NSColor.white),
+    ]
+    for dark in [false, true] {
+      for scale in [1, 2] as [CGFloat] {
+        for (name, backdrop) in backdrops {
+          let path = "\(out)/panel-fallback-\(dark ? "dark" : "light")-\(name)-\(Int(scale))x"
+          guard Self.wants(path) else { continue }
+          let margin: CGFloat = 24
+          let panel = NSSize(width: 360, height: 146)
+          let size = NSSize(width: panel.width + margin * 2, height: panel.height + margin * 2)
+          let window = ScaledWindow(
+            contentRect: NSRect(origin: NSPoint(x: -20000, y: -20000), size: size),
+            styleMask: [.borderless], backing: .buffered, defer: false)
+          window.scale = scale
+          window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+          let container = NSView(frame: NSRect(origin: .zero, size: size))
+          container.wantsLayer = true
+          container.layer?.backgroundColor = backdrop.cgColor
+          let effect = OverlayPanel.material()
+          effect.blendingMode = .withinWindow
+          effect.frame = NSRect(origin: NSPoint(x: margin, y: margin), size: panel)
+          let host = NSHostingView(
+            rootView: VStack(spacing: 0) {
+              SearchLine(symbol: "magnifyingglass") {
+                Text("搜索 App、算式；空格开头搜文件").font(.system(size: 20)).foregroundStyle(.tertiary)
+                  .frame(maxWidth: .infinity, alignment: .leading)
+              }
+              .frame(height: LauncherPanelView.searchHeight)
+              Spacer(minLength: 0)
+            }
+            .frame(width: panel.width, height: panel.height)
+            .overlay(PanelRim().rim))
+          host.frame = effect.bounds
+          effect.addSubview(host)
+          container.addSubview(effect)
+          window.contentView = container
+          window.orderFront(nil)
+          for _ in 0..<5 { RunLoop.main.run(until: Date.now.addingTimeInterval(0.1)) }
+          let rep = try #require(
+            NSBitmapImageRep(
+              bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale),
+              pixelsHigh: Int(size.height * scale), bitsPerSample: 8, samplesPerPixel: 4,
+              hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
+              bitsPerPixel: 0))
+          rep.size = size
+          container.cacheDisplay(in: container.bounds, to: rep)
+          window.orderOut(nil)
+          try #require(rep.representation(using: .png, properties: [:]))
+            .write(to: URL(filePath: "\(path).png"))
+          // 左上角 56 × 56 pt（含背景 16 pt）放大成 448 × 448，不插值
+          let cg = try #require(rep.cgImage)
+          let crop = try #require(
+            cg.cropping(
+              to: CGRect(x: 8 * scale, y: 8 * scale, width: 56 * scale, height: 56 * scale)))
+          let zoom = try #require(
+            CGContext(
+              data: nil, width: 448, height: 448, bitsPerComponent: 8, bytesPerRow: 0,
+              space: CGColorSpaceCreateDeviceRGB(),
+              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+          zoom.interpolationQuality = .none
+          zoom.draw(crop, in: CGRect(x: 0, y: 0, width: 448, height: 448))
+          let zoomed = try #require(zoom.makeImage())
+          try #require(
+            NSBitmapImageRep(cgImage: zoomed).representation(using: .png, properties: [:])
+          )
+          .write(to: URL(filePath: "\(path)-corner.png"))
+        }
+      }
+    }
+  }
+
   /// 程序坞预览（第九族第 2 批）：面板（程序坞在下面 / 左边、窗口多到要滚、没有屏幕录制授权、长标题），浅深各一份；
   /// 设置 › 程序坞预览（私有接口都在 / 缺几个）。图以 dock-preview- 开头（设置页是 settings-dock-preview-）。悬停的样子
   /// （浅灰底、抬起、✕）是视图自己的状态，屏外摆不出来，看真机

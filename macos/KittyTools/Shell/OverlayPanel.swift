@@ -1,7 +1,8 @@
 // 不激活前台的浮层（NSPanel）：剪贴板面板、翻译浮窗、启动器共用这一个类，各建一个实例（PLAN §4）。
 // 显示只 orderFrontRegardless + makeKey，永远不调 NSApp.activate：前台 App 保持不变，
 // 粘贴时发的 ⌘V、划词时发的 ⌘C 才会落到它身上。
-// 外观是 Whisker 的 Panel 皮肤（mac-whisker §2）：无边框、16 pt 连续圆角（maskImage 裁，系统阴影跟着走）+ 描边
+// 外观是 Whisker 的 Panel 皮肤（mac-whisker §2）：无边框、16 pt 连续圆角（maskImage 裁，系统阴影跟着走；蒙版按屏幕倍率现画，
+// issue #106）+ 描边
 // （macOS 26 起换成液态玻璃 NSGlassEffectView，不画描边，玻璃里垫一层 Style.panelUnderlay）；
 // 出现时淡入 + 内容下落 6 pt，用户关掉时一块替身在原位淡出（真窗口立刻收走，键盘马上回到原 App；不用系统的窗口淡出，
 // 它会泛白，见 fadeOutStandIn），高度可带动画伸缩。
@@ -194,13 +195,19 @@ final class OverlayPanel: NSPanel {
       glass.contentView = background
       return (glass, background)
     }
+    let effect = material()
+    return (effect, effect)
+  }
+
+  /// macOS 15 的面板底（26 起 makeBackground 换成玻璃、不用它；单测和截图自检在 26 上直接建它看回退分支）
+  static func material() -> NSVisualEffectView {
     // 系统毛玻璃底：state 必须 .active，本 App 从不激活，跟随窗口状态会一直是灰的非激活外观
-    let effect = NSVisualEffectView()
+    let effect = PanelMaterial()
     effect.material = .popover
     effect.blendingMode = .behindWindow
     effect.state = .active
-    effect.maskImage = Self.cornerMask(radius: Style.Radius.panel)
-    return (effect, effect)
+    effect.maskImage = cornerMask(radius: Style.Radius.panel)
+    return effect
   }
 
   override var canBecomeKey: Bool { true }
@@ -1128,22 +1135,21 @@ final class OverlayPanel: NSPanel {
     if !isPinned() { dismiss(byKeyboard: false) }
   }
 
-  /// 可拉伸的圆角蒙版：连续曲线的过渡比圆角半径长，拉伸区留 1.6 倍
-  private static func cornerMask(radius: CGFloat) -> NSImage {
+  /// 可拉伸的圆角蒙版：连续曲线的过渡比圆角半径长，拉伸区留 1.6 倍。
+  /// **按要画的倍率现画**（issue #106）：毛玻璃按窗口当时的倍率向它要一张位图挂在蒙版层上。原来写死一张 2x 位图，
+  /// 1x 屏（不是 Retina 的外接屏）上被当成两倍大拉伸，圆角成了 32 pt，和 16 pt 的 PanelRim 描边之间漏出一道白月牙；
+  /// 2x 上和原来逐像素一样（屏外比过）。画图的闭包可能不在主线程调，只用传进来的数
+  nonisolated private static func cornerMask(radius: CGFloat) -> NSImage {
     let cap = ceil(radius * 1.6)
     let side = cap * 2 + 1
-    let scale: CGFloat = 2
-    let pixels = Int(side * scale)
-    let path = RoundedRectangle(cornerRadius: radius * scale, style: .continuous)
-      .path(in: CGRect(x: 0, y: 0, width: pixels, height: pixels)).cgPath
-    let context = CGContext(
-      data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
-      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue)
-    context?.addPath(path)
-    context?.fillPath()
-    let image =
-      context?.makeImage().map { NSImage(cgImage: $0, size: NSSize(width: side, height: side)) }
-      ?? NSImage(size: NSSize(width: side, height: side))
+    let image = NSImage(size: NSSize(width: side, height: side), flipped: false) {
+      @Sendable rect in
+      guard let context = NSGraphicsContext.current?.cgContext else { return false }
+      context.addPath(
+        RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: rect).cgPath)
+      context.fillPath()
+      return true
+    }
     image.capInsets = NSEdgeInsets(top: cap, left: cap, bottom: cap, right: cap)
     image.resizingMode = .stretch
     return image
@@ -1210,6 +1216,17 @@ private struct PanelRoot<Content: View>: View {
       .frame(minHeight: 0, maxHeight: .infinity, alignment: bottom ? .bottom : .top)
       .overlay(PanelRim())
       .symbolEffectsRemoved(reduceMotion).appAccent()
+  }
+}
+
+/// macOS 15 的面板毛玻璃（OverlayPanel.material）：换到倍率不同的屏上时重画一遍。毛玻璃只在重画时按窗口当时的倍率
+/// 重取蒙版、连同蒙版层的倍率一起换（issue #106 屏外探针：只调 viewDidChangeBackingProperties 时两样都不动）；
+/// 蒙版层的倍率和位图对不上（1x 的倍率配 2x 的位图）圆角就大一倍。系统换屏时是不是只改了倍率没法在本机验（没有 1x 屏），
+/// 重画一遍让两样一起换
+private final class PanelMaterial: NSVisualEffectView {
+  override func viewDidChangeBackingProperties() {
+    super.viewDidChangeBackingProperties()
+    needsDisplay = true
   }
 }
 

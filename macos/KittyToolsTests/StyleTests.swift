@@ -96,6 +96,53 @@ struct StyleTests {
     #expect(names.filter { $0 == "ResizeEdge" }.count == 2, "\(names)")
   }
 
+  /// 15 的面板毛玻璃在 1x 屏上的圆角（issue #106）：蒙版原来写死一张 2x 位图，1x 上被当成两倍大拉伸，圆角成了 32 pt，
+  /// 四个角和 16 pt 的描边之间漏出背后。屏外摆在一扇自称 1x / 2x 的窗口里（毛玻璃按窗口的 backingScaleFactor 要蒙版），
+  /// 背后垫纯红：16 pt 圆角以内、32 pt 圆角以外的那一点要和面板中间一样，不能是红的；圆角以外那一点是红的
+  @MainActor @Test(arguments: [1.0, 2.0] as [CGFloat])
+  func panelMaterialCornerFollowsScale(scale: CGFloat) throws {
+    let size = NSSize(width: 216, height: 116)  // 面板 200 × 100，四周 8 pt
+    let window = ScaledWindow(
+      contentRect: NSRect(origin: NSPoint(x: -20000, y: -20000), size: size),
+      styleMask: [.borderless], backing: .buffered, defer: false)
+    window.scale = scale
+    window.appearance = NSAppearance(named: .aqua)
+    let container = NSView(frame: NSRect(origin: .zero, size: size))
+    container.wantsLayer = true
+    container.layer?.backgroundColor = NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1).cgColor
+    let effect = OverlayPanel.material()
+    effect.blendingMode = .withinWindow  // 屏外画不出背后的桌面
+    effect.frame = NSRect(x: 8, y: 8, width: 200, height: 100)
+    container.addSubview(effect)
+    window.contentView = container
+    window.orderFront(nil)
+    defer { window.orderOut(nil) }
+    for _ in 0..<3 { RunLoop.main.run(until: Date.now.addingTimeInterval(0.05)) }
+    let rep = try #require(
+      NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale),
+        pixelsHigh: Int(size.height * scale), bitsPerSample: 8, samplesPerPixel: 4,
+        hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
+        bitsPerPixel: 0))
+    rep.size = size
+    container.cacheDisplay(in: container.bounds, to: rep)
+    /// 面板左上角往右 x、往下 y 点处那个像素的红、绿
+    func pixel(_ x: CGFloat, _ y: CGFloat) throws -> (red: CGFloat, green: CGFloat) {
+      let color = try #require(
+        rep.colorAt(x: Int((8 + x) * scale), y: Int((8 + y) * scale))?.usingColorSpace(.sRGB))
+      return (color.redComponent, color.greenComponent)
+    }
+    let middle = try pixel(100, 50)
+    #expect(middle.red - middle.green < 0.05, "面板中间该是灰的毛玻璃：\(middle)")
+    // 往下 4.5 pt 那一行：16 pt 连续圆角的边在 x ≈ 4.4，32 pt 的在 x ≈ 15.2
+    let corner = try pixel(10, 4)
+    #expect(
+      abs(corner.red - middle.red) < 0.05 && abs(corner.green - middle.green) < 0.05,
+      "\(scale)x 上圆角里漏出背后：角上 \(corner)、中间 \(middle)")
+    let outside = try pixel(1, 1)
+    #expect(outside.red > 0.9 && outside.green < 0.1, "圆角外面该是背后的红：\(outside)")
+  }
+
   /// 面板描边和卡片高光不能是整块位图（常驻内存，2026-10-07）：直接拿渐变描形状，SwiftUI 会把它栅格化成形状外接矩形
   /// 那么大的 PaintShapeLayer，P3 屏上每像素 8 字节——720 × 520 的面板一张 11.4 MB、收起后也不还，三块面板加翻译卡片
   /// 常驻约 55 MB。现在是纯色描边 + 渐变蒙版，两样都是不带位图的图层（mac-whisker §8）。
@@ -219,6 +266,12 @@ struct StyleTests {
 }
 
 /// 刘海岛详情里的摘录：第一行前 24 个字，后面还有就补「…」
+/// 屏外假装在 1x / 2x 屏上：AppKit 给图层定倍率时问的是窗口的 backingScaleFactor（截图自检的 panelFallback 也用）
+final class ScaledWindow: NSWindow {
+  var scale: CGFloat = 2
+  override var backingScaleFactor: CGFloat { scale }
+}
+
 struct IslandExcerptTests {
   @Test func excerpt() {
     #expect(Island.excerpt("  发布吧  ") == "发布吧")

@@ -1093,7 +1093,8 @@ struct PanelRim: View {
     if #unavailable(macOS 26) { rim }
   }
 
-  private var rim: some View {
+  /// 15 的那一套（截图自检在 26 起的开发机上也直接画它看回退分支）
+  var rim: some View {
     let shape = RoundedRectangle(cornerRadius: Style.Radius.panel, style: .continuous)
     let dark = scheme == .dark
     let high = contrast == .increased

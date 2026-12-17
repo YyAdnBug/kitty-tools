@@ -18,7 +18,7 @@
 ## 2. 三种皮肤
 | 皮肤 | macOS 15（主路径） | macOS 26 | 用在 |
 |---|---|---|---|
-| Panel | `NSVisualEffectView` `.popover` / `.behindWindow` / `state = .active`；无边框 + `maskImage` 裁 16 pt 圆角（系统阴影跟随 mask）；Rim：外圈 0.5 pt 发丝线（浅 black 0.10 / 深 black 0.28）+ 内圈 1 pt 顶部高光（浅 white 0.55→0 / 深 white 0.16→0，覆盖顶部约 35%；纯色描边 + 渐变蒙版，不直接拿渐变描边，§8） | `NSGlassEffectView(cornerRadius: 16)`，去掉自绘 Rim | 剪贴板、启动器、翻译、程序坞预览（普通 NSPanel，共用 `OverlayPanel.makeBackground`） |
+| Panel | `NSVisualEffectView` `.popover` / `.behindWindow` / `state = .active`；无边框 + `maskImage` 裁 16 pt 圆角（系统阴影跟随 mask；蒙版按屏幕倍率现画，写死 2x 位图在 1x 屏上圆角大一倍、四角漏白，issue #106）；Rim：外圈 0.5 pt 发丝线（浅 black 0.10 / 深 black 0.28）+ 内圈 1 pt 顶部高光（浅 white 0.55→0 / 深 white 0.16→0，覆盖顶部约 35%；纯色描边 + 渐变蒙版，不直接拿渐变描边，§8） | `NSGlassEffectView(cornerRadius: 16)`，去掉自绘 Rim | 剪贴板、启动器、翻译、程序坞预览（普通 NSPanel，共用 `OverlayPanel.makeBackground`） |
 | HUD | `.hudWindow` + `NSAppearance(.vibrantDark)` + `.active`，遮罩里的控件 `.withinWindow`，独立窗口 `.behindWindow`；描边内 0.5 pt white 0.14 + 外 0.5 pt black 0.5；文字 white 0.95 / 0.60 / 0.40 | `NSGlassEffectView` / `NSGlassEffectContainerView`（darkAqua，不画描边和自绘阴影；纯填充画的小控件见下） | 截图工具栏、录屏录制条、录制 HUD（独立窗口，behindWindow）、录屏的按键胶囊（只取颜色和描边，底不透明：要进视频，§6「按键胶囊」）、样式托盘、尺寸标签、提示、放大镜信息卡、钉图按钮、长截图 HUD、常驻缩略图的胶囊与圆钮（永远深色）、便签屏幕边缘的药丸和标签列下的「+N」「+」（工具，不染纸色；`mac-whisker/notes.md`） |
 | Island | 纯黑 `#000`、无描边（和硬件刘海融为一体）；无刘海时 black 0.92 + white 0.12 发丝线描边（`hairlineBorder`：0.5 pt，增强对比度 1 pt）的胶囊；标题 white 0.95、详情 white 0.55 | 保持纯黑 | 全部轻提示、进度、错误 |
 | 系统 | `Form(.grouped)`、系统侧栏材质 | 26 SDK 编译后自动变玻璃 | 设置窗 |
