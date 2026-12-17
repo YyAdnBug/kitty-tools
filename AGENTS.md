@@ -353,7 +353,7 @@ ARCH=x86_64 macos/build-dmg.sh
 # GitHub 上的 release 发完、核过之后：原样搬到 GitCode 镜像（国内下载和 App 内更新），换上那边的清单；重跑就是补发。
 # 令牌用户自己存进钥匙串（security add-generic-password -a "$USER" -s kitty-tools-gitcode -w）；DRY_RUN=1 只读不写
 macos/publish-gitcode.sh macos-v<版本>
-# 正式版（含预发布转正）标了 latest 之后：把 Homebrew Cask 升到这一版（两份 DMG 的 SHA256 读 GitHub 附件）。先预览，
+# 正式版标了 latest 之后：把 Homebrew Cask 升到这一版（两份 DMG 的 SHA256 读 GitHub 附件）。先预览，
 # 核过差异再加 --publish 写进 tap 仓库（写之前先问用户）
 macos/publish-homebrew.sh macos-v<版本>
 
@@ -412,7 +412,7 @@ defaults delete com.yy.kitty-tools.native.dev folderAccessRequested
 - **更新日志（必遵）**：改 `MARKETING_VERSION` 必须在 `macos/KittyTools/Resources/changelog.json` 追加该版本条目，`type` 只允许 feat / fix / perf / ui（refactor / build / chore 不进用户日志）；缺条目时 `build-dmg.sh` 直接中止。0.10.0 起中英两份（`summaryEn`、`textEn`，mac-native §7）。
 - 发布：本仓库 github.com/YyAdnBug/kitty-tools（不碰 Tauri 版的仓库），tag `macos-v*`，正式 release、标 latest，附 DMG、`_arm64.zip` 和更新清单 `macos-update.json`（App 内更新先读 latest 上的清单、读不到再走 API，mac-native §7）；不公证，发布说明固定附「系统设置 › 隐私与安全 › 仍要打开」步骤（只有第一次安装要，之后 App 内更新）。发完再跑 `macos/publish-gitcode.sh <tag>` 搬到 GitCode 镜像 gitcode.com/yyandbug/kitty-tools（国内用户，2026-11-25；往 GitCode 写之前先问用户），跑 `macos/publish-homebrew.sh <tag> --publish` 把单独的 tap 仓库 github.com/YyAdnBug/homebrew-kitty-tools 里的 Cask 升到这一版（2026-12-14 收 PR #95 / #96；先不带 --publish 看差异，写之前先问用户）。
 - **回复「其实已经有了」的 issue**（2026-12-08 可发现性 O1）：写路径（设置 › 翻译 › …）+ 一个保证在设置左上角搜得到的词（「设置里搜『盖回』」）+ 截图；同时把用户的原话补进 `Settings/SettingsIndex.swift` 那一行的搜索词（中英两份）、`SettingsIndexTests.usersWordsFindTheRow` 加一条。被问到的设置在「高级…」里的，挪出来（mac-native §1「让已有的功能找得到」）。往 GitHub 发回复前照旧先问用户。
-- **预发布**（2026-11-27 产品体检 P1「抢先体验」）：同样打包、同样三个文件，`gh release create … --prerelease --latest=false`（不标 latest），版本号就是正式版要用的那个；三五天没大问题就编辑这个 release 去掉 prerelease、标 latest（`gh release edit macos-v<版本> --prerelease=false --latest`），包不重打；预发布不跑 `publish-gitcode.sh`、`publish-homebrew.sh`（转正后再跑）。细节在 `build-dmg.sh` 头部；发预发布同样要用户点头。
+- **测试版**（抢先体验，2026-12-17 起是 Sparkle 那种频道：一天能发好几版，设置 › 关于 开着「抢先体验」的人 4 小时内收到）：`macos/build-beta.sh` 一条命令——工作区要干净，版本号就用 `MARKETING_VERSION`、不写 changelog.json，构建号自动是打包时的 UTC 时刻，岛上那句取上一版测试版以来 feat / fix / ui / perf 的提交标题；DMG、更新包、测试版清单 `macos-beta.json` 覆盖到固定标签 `macos-beta` 的 release（预发布、不标 latest）。`DRY_RUN=1` 只打包不传。测试版没有「转正」：照常发同号的正式版，测试版用户自动回到正式版；不跑 `publish-gitcode.sh`、`publish-homebrew.sh`。发测试版同样要用户点头。原来「发 macos-v* 预发布再转正」的做法不用了。
 
 ## 给 agent 的工具
 

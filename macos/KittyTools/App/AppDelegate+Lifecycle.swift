@@ -207,7 +207,7 @@ extension AppDelegate {
     self.statusItem = statusItem
     updater.island = island
     // 有新版本：菜单栏图标右上角出小圆点，常驻到更新为止
-    updater.onAvailableChange = { [weak statusItem] in statusItem?.updateVersion = $0?.version }
+    updater.onAvailableChange = { [weak statusItem] in statusItem?.updateVersion = $0?.name }
     // 别的 App 开着安全输入、挡着只带 ⌥ 的快捷键：菜单栏图标右下角出橙色小锁，没了就撤（issue #27）
     hotKeys.onSecureInputChange = { [weak statusItem] in statusItem?.secureInput = $0 }
     // 被留着没关的安全输入挡着时按下 ⌥：岛上说一次那时按什么、怎么关；有能试的浏览器、密码管理器时带「帮我关掉」（2026-12-11）

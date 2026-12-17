@@ -10,21 +10,20 @@
 #   Updater.release(fromManifest:)：只加新键，要改已有键的意思就换文件名、旧名字的照发）。传完核一遍（两条都要 200）：
 #     curl -fsSL https://github.com/YyAdnBug/kitty-tools/releases/latest/download/macos-update.json
 #     curl -fsIL "$(curl -fsSL https://github.com/YyAdnBug/kitty-tools/releases/latest/download/macos-update.json | jq -r .url)"
-#   正式版（含预发布转正）两个架构的 DMG 都传好后，跑 macos/publish-homebrew.sh macos-v<版本> 预览，
+#   正式版两个架构的 DMG 都传好后，跑 macos/publish-homebrew.sh macos-v<版本> 预览，
 #   确认后在命令末尾加 --publish 更新 tap 仓库 YyAdnBug/homebrew-kitty-tools 里的 Cask（brew install --cask
-#   yyadnbug/kitty-tools/kitty-tools 装的就是它，2026-12-14 收 PR #95 / #96）。预发布不更新。
+#   yyadnbug/kitty-tools/kitty-tools 装的就是它，2026-12-14 收 PR #95 / #96）。测试版不更新。
 #   核过之后先到 GitCode 项目设置 › 仓库镜像 点「同步」（镜像隔几个小时才自己拉一次，新 tag 不会马上过去；2026-11-25 实测），
 #   再跑 macos/publish-gitcode.sh macos-v<版本>（2026-11-25）：把这个 release 原样搬到 GitCode 镜像、换上那边的
 #   macos-update.json，给打不开 GitHub 的国内用户下载和 App 内更新（Updater 两边一起问）。传 GitHub 时文件名别改：
 #   两边的下载地址只差主机，Updater 靠这一点换站。
 #   发布说明固定附「系统设置 › 隐私与安全 › 仍要打开」步骤（只有第一次安装要；之后 App 内更新下载的包不带隔离标记，不用再放行）。
-# 预发布（2026-11-27 产品体检 P1「抢先体验」：设置 › 关于 开着的人先收到，三五天没大问题再转正式版）：同样跑这个脚本、同样传
-#   三个文件（清单也传：转正式版时 latest/download 就指到它），只是 gh release create macos-v<版本> … --prerelease --latest=false
-#   （**不标 latest**：latest 一变，所有人的清单就是它）。版本号就写正式版要用的那个、不带 -beta 后缀：转正式版 = 编辑这个 release
-#   去掉 prerelease、标 latest（gh release edit macos-v<版本> --prerelease=false --latest），包不重打；tag 必须是 macos-v<包里的
-#   CFBundleShortVersionString>，Updater 装之前核这两个一样。预发布期间要改就发下一个号（0.11.1）的预发布，旧的那个不转正。
-#   开着抢先体验的 App 清单之外再读 API 的 release 列表（预发布只在那里），挑版本号最大的。预发布不跑 publish-gitcode.sh
-#   （GitCode 那边只认正式版的清单，国内打不开 GitHub 的人收不到预发布），转正式版之后再照常跑。
+# 构建号（2026-12-17 测试版频道）：每次打包把 CFBundleVersion 写成打包时的 UTC 时刻「年月日.时分」（BUILD，命令行上盖过
+#   Base.xcconfig 的 1），清单里另带 build 键（只加新键）。只增不减：Updater 版本号一样时比它——测试版一天几版靠它分先后，同号的
+#   正式版比它的测试版晚打包、也就比它新。同一个包别分两次打（构建号不一样，清单和包对不上会装不上）。
+# 测试版（抢先体验，Updater 文件头）：不走这里的发布步骤，跑 macos/build-beta.sh——它用 BETA=1 调这个脚本：包里 Info.plist 的
+#   KittyUpdateChannel 是 beta、不查 changelog.json、文件名是 <名字>_beta_<架构>、写测试版清单 macos-beta.json（指到固定标签
+#   macos-beta 的 release）、不写发布说明，再由它传上去。不再发「预发布转正式版」那种 macos-v* 预发布（2026-11-27 的做法）。
 # 发布说明 notes.txt（多语言，0.10.0 起）：中文在前、英文在后，各是摘要 + 更新内容 + 安装（「仍要打开」两份），中间一条分隔线；
 #   英文取 changelog.json 的 summaryEn / textEn，scope 按 String Catalog 取英文。这一版缺英文（或 scope 在目录里没有英文）直接中止。
 #   「从旧版升级」「感谢」这类每版不同的段落发布时手动插在「安装」前面（照 0.9.0 的发布说明）。
@@ -45,20 +44,31 @@
 set -euo pipefail
 ARCH="${ARCH:-arm64}"
 [[ "$ARCH" == arm64 || "$ARCH" == x86_64 ]] || { echo "ARCH 只能是 arm64 或 x86_64"; exit 1; }
+BETA="${BETA:-0}"; BUILD="${BUILD:-$(date -u +%Y%m%d.%H%M)}"
+[[ "$BUILD" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] || { echo "BUILD 只能是一到三段数字：$BUILD"; exit 1; }
+CHANNEL=""; [[ "$BETA" == 1 ]] && CHANNEL=beta
 M="$(cd "$(dirname "$0")" && pwd)"; OUT="$M/build"; CHANGELOG="$M/KittyTools/Resources/changelog.json"
 rm -rf "$OUT/KittyTools.xcarchive" "$OUT/dmg" && mkdir -p "$OUT/dmg"
 xcodebuild archive -project "$M/KittyTools.xcodeproj" -scheme KittyTools -configuration Release \
-  -destination 'generic/platform=macOS' -archivePath "$OUT/KittyTools.xcarchive" ARCHS="$ARCH" -quiet
+  -destination 'generic/platform=macOS' -archivePath "$OUT/KittyTools.xcarchive" ARCHS="$ARCH" \
+  CURRENT_PROJECT_VERSION="$BUILD" KITTY_UPDATE_CHANNEL="$CHANNEL" -quiet
 APP=$(ls -d "$OUT"/KittyTools.xcarchive/Products/Applications/*.app)
 NAME=$(basename "$APP" .app)
 VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")
-jq -e --arg v "$VERSION" 'any(.[]; .version == $v)' "$CHANGELOG" >/dev/null \
-  || { echo "changelog.json 缺少 $VERSION 条目"; exit 1; }
-CATALOG="$M/KittyTools/Resources/Localizable.xcstrings"
-jq -e --arg v "$VERSION" --slurpfile cat "$CATALOG" '.[] | select(.version == $v)
-  | (.summaryEn // "") != "" and all(.changes[]; (.textEn // "") != ""
-    and ($cat[0].strings[.scope].localizations.en.stringUnit.value // "") != "")' "$CHANGELOG" >/dev/null \
-  || { echo "changelog.json 的 $VERSION 缺英文（summaryEn / textEn，或 scope 在目录里没有英文）"; exit 1; }
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist")" == "$BUILD" ]] \
+  || { echo "包里的构建号不是 $BUILD"; exit 1; }
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :KittyUpdateChannel' "$APP/Contents/Info.plist")" == "$CHANNEL" ]] \
+  || { echo "包里的 KittyUpdateChannel 不是「$CHANNEL」"; exit 1; }
+# 正式版要有这一版的更新日志（中英两份）；测试版不查，岛上那句由 build-beta.sh 从提交标题拼
+if [[ "$BETA" != 1 ]]; then
+  jq -e --arg v "$VERSION" 'any(.[]; .version == $v)' "$CHANGELOG" >/dev/null \
+    || { echo "changelog.json 缺少 $VERSION 条目"; exit 1; }
+  CATALOG="$M/KittyTools/Resources/Localizable.xcstrings"
+  jq -e --arg v "$VERSION" --slurpfile cat "$CATALOG" '.[] | select(.version == $v)
+    | (.summaryEn // "") != "" and all(.changes[]; (.textEn // "") != ""
+      and ($cat[0].strings[.scope].localizations.en.stringUnit.value // "") != "")' "$CHANGELOG" >/dev/null \
+    || { echo "changelog.json 的 $VERSION 缺英文（summaryEn / textEn，或 scope 在目录里没有英文）"; exit 1; }
+fi
 codesign --verify --deep --strict --verbose=2 "$APP"
 # 先存变量再判断：pipefail 下 grep -q 提前退出会让管道报错，导致漏报
 ENT=$(codesign -d --entitlements - "$APP" 2>&1 || true)
@@ -100,7 +110,10 @@ NPENT=$(codesign -d --entitlements - "$NP" 2>&1 || true)
 [[ -n "$(/usr/libexec/PlistBuddy -c 'Print :KittyBuiltinZhipuKey' "$APP/Contents/Info.plist" 2>/dev/null)" ]] \
   || { echo "内置智谱 key 没打进包（缺 macos/Config/Secrets.xcconfig？）"; exit 1; }
 ditto "$APP" "$OUT/dmg/$NAME.app" && ln -s /Applications "$OUT/dmg/Applications"
-DMG="$OUT/${NAME}_${VERSION}_${ARCH}.dmg"
+# 文件名：正式版带版本号；测试版固定叫 <名字>_beta_<架构>（每版覆盖同一个附件，build-beta.sh）
+STEM="${NAME}_${VERSION}"
+if [[ "$BETA" == 1 ]]; then STEM="${NAME}_beta"; fi
+DMG="$OUT/${STEM}_${ARCH}.dmg"
 if [[ "${DMG_LAYOUT:-1}" == 0 ]]; then
   hdiutil create -volname "$NAME" -srcfolder "$OUT/dmg" -format ULMO -ov "$DMG"
 else
@@ -147,25 +160,36 @@ APPLESCRIPT
 fi
 hdiutil verify "$DMG"
 # App 内更新用的 zip（Updater 下载后 ditto 解开、按同样的签名要求验签）：打完就解开验一次，别发出去才发现装不上
-ZIP="$OUT/${NAME}_${VERSION}_${ARCH}.zip"
+ZIP="$OUT/${STEM}_${ARCH}.zip"
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
 CHECK="$OUT/zip-check" && rm -rf "$CHECK" && ditto -x -k "$ZIP" "$CHECK"
 codesign --verify --deep --strict \
   -R '=identifier "com.yy.kitty-tools.native" and anchor apple generic and certificate leaf[subject.OU] = "HTX9F4KG39"' \
   "$CHECK/$NAME.app"
 rm -rf "$CHECK"
-# 更新清单（#12，说明见文件头）：文件名和 Updater.manifestName 一样（单测比对）；只给 arm64 的包写
+# 更新清单（#12，说明见文件头）：文件名和 Updater.manifestName / betaManifestName 一样（单测比对）；只给 arm64 的包写
 MANIFEST=""
 if [[ "$ARCH" == arm64 ]]; then
-  ZIPNAME=$(basename "$ZIP") && TAG="macos-v$VERSION" && REL="https://github.com/YyAdnBug/kitty-tools/releases"
-  MANIFEST="$OUT/macos-update.json"
-  # summary / summaryEn 取 changelog.json 这一版的（N4；上面已经查过这一版在、英文齐）
-  jq -n --arg version "$VERSION" --arg url "$REL/download/$TAG/${ZIPNAME// /.}" \
+  ZIPNAME=$(basename "$ZIP") && REL="https://github.com/YyAdnBug/kitty-tools/releases"
+  if [[ "$BETA" == 1 ]]; then
+    TAG="macos-beta" && MANIFEST="$OUT/macos-beta.json"
+  else
+    TAG="macos-v$VERSION" && MANIFEST="$OUT/macos-update.json"
+  fi
+  # 正式版的 summary / summaryEn 取 changelog.json 这一版的（N4；上面已经查过这一版在、英文齐）；测试版的由 build-beta.sh 补
+  jq -n --arg version "$VERSION" --arg build "$BUILD" --arg url "$REL/download/$TAG/${ZIPNAME// /.}" \
     --arg sha256 "$(shasum -a 256 "$ZIP" | cut -d' ' -f1)" --argjson size "$(stat -f%z "$ZIP")" \
-    --arg page "$REL/tag/$TAG" --slurpfile log "$CHANGELOG" \
-    'first($log[0][] | select(.version == $version)) as $entry
-    | {version: $version, url: $url, sha256: $sha256, size: $size, page: $page}
-      + {summary: $entry.summary, summaryEn: $entry.summaryEn}' > "$MANIFEST"
+    --arg page "$REL/tag/$TAG" --arg beta "$BETA" --slurpfile log "$CHANGELOG" \
+    '{version: $version, url: $url, sha256: $sha256, size: $size, page: $page} + {build: $build}
+    + if $beta == "1" then {} else
+      (first($log[0][] | select(.version == $version)) as $entry
+      | {summary: $entry.summary, summaryEn: $entry.summaryEn}) end' > "$MANIFEST"
+fi
+if [[ "$BETA" == 1 ]]; then
+  echo "$DMG"
+  echo "$ZIP"
+  [[ -z "$MANIFEST" ]] || echo "$MANIFEST"
+  exit 0
 fi
 # 发布说明（说明见文件头）：中文在前、英文在后
 DMGNAME=$(basename "$DMG") && DMGNAME=${DMGNAME// /.}
