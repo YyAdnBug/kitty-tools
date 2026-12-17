@@ -1,6 +1,8 @@
 // 平滑滚动的事件拦截（拍板 C2：放在 Kitty 里单独的一条线程上；全仓库第三处事件拦截，mac-overlay-panel §11）。
-// 会话层加了注解的那一点、头插、会吞事件的拦截，只收滚轮（2026-11-24 issue #50 从会话层挪过来：这一点上的滚轮带着
-// 系统定好的目标进程，帧要照它投）；三种鼠标按下另走同一点上一个只听的（2026-11-30，企业微信点聊天卡片卡顿：鼠标按下
+// 会话层加了注解的那一点、尾插、会吞事件的拦截，只收滚轮（2026-12-17 B6：原来头插，同一点上排在后面的别的工具——
+// BetterTouchTool、Hammerspoon 这类——收到的是改过的帧，「在菜单栏上拨滚轮调音量」这种设置会失效；同类工具也是尾插。
+// 2026-11-24 issue #50 从会话层挪过来：这一点上的滚轮带着系统定好的目标进程，帧要照它投）；三种鼠标按下另走同一点上
+// 一个只听的（2026-11-30，企业微信点聊天卡片卡顿：鼠标按下
 // 进了会吞事件的拦截，就算原样放行，每一下点击也要等这条线程回话才往下送；同类工具同一个坑，改成只听才好）。
 // 为什么不在主线程（同状态屏的 InputBlock 那样）：会吞事件的拦截在回调返回之前，这一下滚动谁都收不到；挂在主线程上，Kitty 一忙
 // （同步一轮、导入设置、排一篇长便签）全系统的滚轮都会顿，超时系统还会停掉拦截。这里一条专门的线程（Thread + 它自己的运行环，
@@ -173,7 +175,7 @@ nonisolated final class ScrollTap: NSObject {
         eventsOfInterest: mask(types), callback: callback,
         userInfo: Unmanaged.passUnretained(tap).toOpaque())
     }
-    guard let port = create(swallowedTypes, .headInsertEventTap, .defaultTap) else { return false }
+    guard let port = create(swallowedTypes, .tailAppendEventTap, .defaultTap) else { return false }
     // 只听鼠标按下的建不起来也照样平滑，只是点一下不停
     tap.ports = [port] + [create(listenedTypes, .tailAppendEventTap, .listenOnly)].compactMap { $0 }
     for port in tap.ports {
