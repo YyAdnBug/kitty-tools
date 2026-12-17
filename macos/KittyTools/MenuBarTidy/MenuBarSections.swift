@@ -343,6 +343,51 @@ nonisolated enum MenuBarSections {
     return result
   }
 
+  // MARK: - 设置页的三排（2026-12-17 全局优化 A2：用户「不会操作」，照 Ice / Thaw 的布局页直接拖）
+
+  /// 设置页布局里的一格：27 上一个 App（系统只按 App 收），15–26 上一个图标（按它在哪条线左边分段，能一个个挪）
+  struct Tile: Equatable, Sendable, Identifiable {
+    /// 「bundle id#序号」（iconKey）
+    let id: String
+    let bundle: String
+    let index: Int
+    let section: Section
+    /// 名单里有、此刻没在菜单栏上（27）：排在那一排末尾、半透明，照样能拖
+    var absent = false
+  }
+
+  /// apps：此刻在菜单栏上有图标的 App（按名字排好）。scanned：15–26 扫描那一刻每个图标在哪段（iconKey → 段，没读到位置的不列）；
+  /// 27 传 nil，按名单 list 一个 App 一格，名单里没在跑的接在后面。「始终隐藏」关着时那一段并进收起（同 effective）
+  static func tiles(
+    apps: [(bundle: String, count: Int)], scanned: [String: Section]?, list: [String: Section],
+    always: Bool
+  ) -> [Tile] {
+    func fold(_ section: Section) -> Section {
+      always || section != .alwaysHidden ? section : .hidden
+    }
+    guard let scanned else {
+      let running = Set(apps.map(\.bundle))
+      let present = apps.map {
+        Tile(
+          id: iconKey($0.bundle, 0), bundle: $0.bundle, index: 0,
+          section: fold(section(of: $0.bundle, in: list)))
+      }
+      let absent = list.filter { !running.contains($0.key) }.sorted { $0.key < $1.key }.map {
+        Tile(
+          id: iconKey($0.key, 0), bundle: $0.key, index: 0, section: fold($0.value), absent: true)
+      }
+      return present + absent
+    }
+    return apps.flatMap { app in
+      (0..<app.count).compactMap { index in
+        let id = iconKey(app.bundle, index)
+        return scanned[id].map {
+          Tile(id: id, bundle: app.bundle, index: index, section: fold($0))
+        }
+      }
+    }
+  }
+
   /// 条件和新启动只放行收起的。用户明确点开的始终隐藏项单独放行。
   static func automatic(_ ids: Set<String>, in sections: [String: Section]) -> Set<String> {
     ids.filter { sections[$0] == .hidden }

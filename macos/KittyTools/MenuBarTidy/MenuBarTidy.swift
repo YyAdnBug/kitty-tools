@@ -1213,7 +1213,18 @@ import os
     let next = MenuBarSections.firstLayout(
       found.map { ($0.bundleID, $0.frames) }, boundary: kitty.minX, existing: sections)
     if next != sections { save(next) }
+    if next.values.contains(.hidden) { introduce() }
     return true
+  }
+
+  /// 第一次添加、刚把 Kitty 图标左边的收起来的那一下（2026-12-17 全局优化 A3：用户「不会操作」；不做引导卡，只说一句）：
+  /// 岛上说怎么看、去哪换位置，点它打开 设置 › 菜单栏收纳。说过记在这台 Mac 上（Prefs.menuBarTidyIntroduced），只说一次
+  private func introduce() {
+    guard !defaults.bool(forKey: Prefs.menuBarTidyIntroduced) else { return }
+    defaults.set(true, forKey: Prefs.menuBarTidyIntroduced)
+    island?.show(
+      "Kitty 左边的图标收起来了", detail: "点 ‹ 看，在设置里拖图标换位置", tone: .info, symbol: Self.symbol,
+      actions: [Island.Action("打开设置", opens: true) { [weak self] in self?.openSettings() }])
   }
 
   /// 15–26：建分隔线。第一次（Prefs.menuBarTidyLaidOut）把竖线摆到自家图标紧左边（照 Ice：它的图标和「隐藏」线挨着），
@@ -1223,6 +1234,7 @@ import os
     let standard = UserDefaults.standard
     if !defaults.bool(forKey: Prefs.menuBarTidyLaidOut), seedDividers() {
       defaults.set(true, forKey: Prefs.menuBarTidyLaidOut)
+      introduce()
     } else if alwaysHiddenOn, !dividers.hasAlways,
       standard.object(forKey: Self.positionKey(MenuBarDividers.alwaysName)) == nil,
       let hidden = standard.object(forKey: Self.positionKey(MenuBarDividers.hiddenName)) as? Double
@@ -1561,7 +1573,8 @@ import os
     var label: String { extra?.name ?? (count > 1 ? "\(name) \(index + 1)" : name) }
   }
 
-  @ObservationIgnored private var scannedSections: [String: MenuBarSections.Section] = [:]
+  /// 15–26：扫描那一刻每个图标在哪段（iconKey → 段）。设置页的三排也读它（截图自检直接摆）
+  @ObservationIgnored var scannedSections: [String: MenuBarSections.Section] = [:]
 
   private func recordPositions(_ found: [MenuBarItems.App]) {
     for app in found {
@@ -2228,7 +2241,7 @@ import os
     if setPresenting(presenting || isAutoPresenting(), announce: true) { apply() }
     if presenting, sensitive.isEmpty {
       island?.show(
-        "还没挑要藏的 App", detail: "在 设置 › 菜单栏收纳 每个 App 的 ⋯ 里勾「演示时藏起来」", tone: .info,
+        "还没挑要藏的 App", detail: "在 设置 › 菜单栏收纳 里点一个图标，勾「演示时藏起来」", tone: .info,
         symbol: Self.presentSymbol)
     }
   }
