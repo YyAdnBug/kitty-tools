@@ -61090,6 +61090,16 @@
         }
       }
     },
+    "重启电脑后要是哪个图标不见了，也在那里打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If any of these icons are missing after you restart your Mac, turn them on there too."
+          }
+        }
+      }
+    },
     "重复" : {
       "localizations" : {
         "en" : {

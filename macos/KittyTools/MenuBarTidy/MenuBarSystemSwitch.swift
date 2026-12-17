@@ -6,7 +6,8 @@
 //   值 `{isAllowed, location, menuItemLocations}`。只改值里的 `isAllowed`，别的一个字节不动；数组里没有的 App（系统还没记过它）拨不了。
 // - 读写走 cfprefsd 的私有函数 `_CFPreferences{Copy,Set,Synchronize}…WithContainer`（CoreFoundation，按名字现取，取不到就没有
 //   这种方式）。写完同步一下系统当场认（探针：图标当场消失，不用推菜单栏）。cfprefsd 第一次要用户在打开面板里选一次那份文件才肯读
-//   （requestAccess），之后不用再选。#101：27.2.1 上即使回读一致，菜单栏也可能没变。27.2 起不再访问这份偏好，包括恢复旧账。
+//   （requestAccess），之后不用再选。#101：27.2.1 上即使回读一致，菜单栏也可能没变；能用只在 27.0.1 上验过（27.1、27.2.0 没验），
+//   所以只在 27.0 上用，27.1 起不再访问这份偏好，包括恢复旧账。
 // - **只拨自己关的**：Kitty 关过哪些记在账本 Prefs.menuBarTidySwitchedOff（这台 Mac 自己的，不注册默认值），先记账再写；打开只打开账上的。
 //   用户自己在系统设置里关掉的 App 不碰。停（移除插件、退出、换回白名单）= 账上的全部打开、清账；启动时插件没添加着但账上还有（上次崩了）也打开。
 // - 都是本机进程间的同步调用（读一次 1–80 ms），在主线程、只在要拨的那一刻调（MenuBarTidy 按「该关哪些」变了才来）。
@@ -38,9 +39,9 @@ nonisolated enum MenuBarSystemSwitch {
     containerURL.appending(path: "Library/Preferences/group.com.apple.controlcenter.plist")
   }
 
-  /// #101：文件授权、函数存在、进程内能读回都不能证明系统采用了改动。新版本在验证前不试写。
+  /// #101：文件授权、函数存在、进程内能读回都不能证明系统采用了改动。只认验过的 27.0，别的版本在验证前不试写。
   static func supports(_ version: OperatingSystemVersion) -> Bool {
-    version.majorVersion == 27 && version.minorVersion < 2
+    version.majorVersion == 27 && version.minorVersion == 0
   }
 
   private static let functions: (copy: CopyFn, set: SetFn, sync: SyncFn)? = {

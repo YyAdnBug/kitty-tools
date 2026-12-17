@@ -535,9 +535,17 @@ extension AppDelegate {
     if turnedOn.contains(.keyRemapping) { keyRemapping.start() }
     // 菜单栏收纳：收起不要授权；运行中添加、还没有辅助功能授权时同 App 快捷键当场带去授权（列不出谁有图标）
     // 菜单栏收纳的系统开关方式（D2）：上次收着时崩了 / 移除时没打开成、这次插件没添加着——Kitty 关掉的那几个 App 打开回来
-    // （账上没有就什么都不读）。要在下面「启动时到此为止」之前
-    if launching, !now.contains(.menuBarTidy), let left = MenuBarSystemSwitch.restore() {
-      MenuBarTidy.announceStillOff(left, island: island)
+    // （账上没有就什么都不读）。要在下面「启动时到此为止」之前。用不了系统开关的系统上（#101）不读也不拨，只在换回白名单的
+    // 那一次说一声：「已核对」在插件的设置页里，插件没添加时点不到，每次启动都说就关不掉；账留着，再添加插件时 start() 列出来
+    if launching, !now.contains(.menuBarTidy) {
+      if MenuBarSystemSwitch.isAvailable {
+        if let left = MenuBarSystemSwitch.restore() {
+          MenuBarTidy.announceStillOff(left, island: island)
+        }
+      } else if MenuBarSystemSwitch.fallBackIfUnavailable(.standard) {
+        let left = MenuBarSystemSwitch.ledger(.standard).sorted()
+        if !left.isEmpty { MenuBarTidy.announceStillOff(left, island: island) }
+      }
     }
     if turnedOn.contains(.menuBarTidy) {
       menuBarTidy.start()

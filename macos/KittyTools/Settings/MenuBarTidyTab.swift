@@ -385,6 +385,10 @@ struct MenuBarTidyTab: View {
         VStack(alignment: .leading, spacing: 8) {
           Text("请在「系统设置 › 菜单栏」里核对：\(MenuBarSystemSwitch.names(tidy.pendingSwitchReview))")
             .fixedSize(horizontal: false, vertical: true)
+          // 磁盘上那份可能还记着「关」，重启后系统从磁盘读时才生效；点了「已核对」以后 Kitty 不再提醒（#101）
+          Text("重启电脑后要是哪个图标不见了，也在那里打开")
+            .font(.subheadline).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
           HStack {
             Button("打开系统设置") { Self.openSystemSettings() }
             Button("已核对") { tidy.confirmSwitchReview() }

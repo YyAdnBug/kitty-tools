@@ -653,7 +653,7 @@ struct MenuBarSectionsTests {
     return try PropertyListSerialization.data(fromPropertyList: items, format: .binary, options: 0)
   }
 
-  /// #101：27.2.1 上读回写入值不代表菜单栏变了。未验证的系统连试写也不做。
+  /// #101：27.2.1 上读回写入值不代表菜单栏变了。只认验过的 27.0，没验过的（27.1、27.2.0）连试写也不做。
   @Test func systemSwitchVersions() {
     func supported(_ major: Int, _ minor: Int, _ patch: Int = 0) -> Bool {
       MenuBarSystemSwitch.supports(
@@ -661,7 +661,8 @@ struct MenuBarSectionsTests {
     }
     #expect(!supported(26, 9))
     #expect(supported(27, 0, 1))
-    #expect(supported(27, 1))
+    #expect(supported(27, 0))
+    #expect(!supported(27, 1))
     #expect(!supported(27, 2))
     #expect(!supported(27, 2, 1))
     #expect(!supported(27, 3))
