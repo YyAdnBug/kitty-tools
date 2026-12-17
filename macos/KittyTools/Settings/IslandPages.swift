@@ -3,6 +3,9 @@
 // 是同一个纯函数（各页的 value）。每页自己读自己那几个偏好，「恢复默认」只管这一页登记的键（SettingsReset）。
 // 正在播放、日程与月历、音量与亮度三页顶上钉一块悬停预览（SubpageForm 的 preview，2026-11-20）：主开关那一行（音量那页还有
 // 细条的两样）停着时演，细条的颜色、百分比一拨舞台上就跟着变。
+// 「设置的演示」第 5 批（2026-12-17，IslandDemos.swift）：快捷动作、专注模式、系统提示三页也各钉一块，每一行停着时舞台换成
+// 那一行的画面（快捷动作停在哪一个上，那一张里它描一圈；「选择日历」里停在哪个日历上，月历旁边它的日程列不列）；
+// 跳动条的颜色、日程开始时是缩略图，日程开始时响一声、整点报时、睡眠模式响一声行里有试听。
 
 import SwiftUI
 
@@ -22,7 +25,10 @@ struct IslandActionsPage: View {
 
   var body: some View {
     let actions = HotKeyAction.islandOrder(order)
-    SubpageForm(subpage: .islandActions, status: Self.value(order: order, off: offText)) {
+    SubpageForm(
+      subpage: .islandActions, status: Self.value(order: order, off: offText),
+      preview: .island(.actions)
+    ) {
       Section {
         List {
           ForEach(actions, id: \.self) { action in
@@ -30,6 +36,8 @@ struct IslandActionsPage: View {
               action: action, isOn: shows(action), isFirst: action == actions.first,
               isLast: action == actions.last
             ) { move(action, by: $0) }
+            // 停在这一行：那一张上它描一圈（关着的不在那一排上）
+            .previews(.island(.action(action)))
           }
           .onMove { from, to in
             var list = actions
@@ -130,6 +138,9 @@ struct IslandMediaPage: View {
   @AppStorage(Prefs.islandMusicFavorite) private var musicFavorite = true
   @AppStorage(Prefs.islandNowPlayingHidesWhenActive) private var hidesWhenActive = false
 
+  /// 选着的颜色（偏好里认不出的当封面的颜色，同 NowPlaying）
+  private var color: Island.MediaColor { Island.MediaColor(rawValue: mediaColor) ?? .artwork }
+
   /// 开着 / 关（推进行行尾、页头那一句；别写成三元式：抽字会漏）
   static func value(on: Bool) -> LocalizedStringResource {
     if on { return "开着" }
@@ -156,15 +167,25 @@ struct IslandMediaPage: View {
             Text("换歌时显示歌名")
             Text("从刘海垂下一小条歌名和艺人，约 2 秒收回")
           }
+          .previews(.island(.trackPeek))
           .settingsAnchor(.islandTrackPeek)
-          Picker(selection: $mediaColor) {
-            Text("封面的颜色").tag(Island.MediaColor.artwork.rawValue)
-            Text("强调色").tag(Island.MediaColor.accent.rawValue)
-            Text("白色").tag(Island.MediaColor.white.rawValue)
-          } label: {
-            Text("跳动条和进度条的颜色")
-            Text("封面的颜色：跟着每首歌的封面变")
-          }
+          // 三张缩略图（「设置的演示」第 5 批）：岛上播放卡片的跳动条、进度条照选的颜色
+          ThumbnailRow(
+            title: "跳动条和进度条的颜色", caption: IslandDemoText.mediaColor(color),
+            options: Island.MediaColor.allCases,
+            name: {
+              switch $0 {
+              case .artwork: String(localized: "封面的颜色")
+              case .accent: String(localized: "强调色")
+              case .white: String(localized: "白色")
+              }
+            },
+            selection: Binding {
+              color
+            } set: {
+              mediaColor = $0.rawValue
+            }
+          ) { MediaColorThumbnail(color: $0) }
           .settingsAnchor(.islandMediaColor)
           SettingRow(
             title: "播放卡片上显示收藏按钮", subtitle: "放「音乐」时卡片上一颗心",
@@ -173,6 +194,7 @@ struct IslandMediaPage: View {
             Toggle("播放卡片上显示收藏按钮", isOn: $musicFavorite)
               .toggleStyle(.accentSwitch)
           }
+          .previews(.island(.favorite))
           .settingsAnchor(.islandMusicFavorite)
           SettingRow(
             title: "正在用放歌的 App 时不显示",
@@ -181,6 +203,7 @@ struct IslandMediaPage: View {
             Toggle("正在用放歌的 App 时不显示", isOn: $hidesWhenActive)
               .toggleStyle(.accentSwitch)
           }
+          .previews(.island(.hidesWhenActive))
           .settingsAnchor(.islandHidesWhenActive)
         }
         .disabled(!nowPlaying)
@@ -261,6 +284,7 @@ struct IslandCalendarPage: View {
           ForEach(NextEvent.leadChoices, id: \.self) { Text("\($0) 分钟").tag($0) }
         }
         .disabled(!nextEvent)
+        .previews(.island(.eventLead))
         .settingsAnchor(.islandNextEventLead)
         // 开关关着、也没被拒绝过时不去查授权（截图自检画这一页不碰 EventKit）
         if calendarDenied || (nextEvent && !isAuthorized) {
@@ -279,32 +303,37 @@ struct IslandCalendarPage: View {
           .id(accessChecks)
         }
         // 开始的那一刻（第七轮体检 N6）：边框、全屏借提醒的那两样；同步来的、手改的认不出时显示照常（NextEvent 也按照常）
-        Picker(
+        // 三张缩略图（「设置的演示」第 5 批）：照常 / 四边亮一圈 / 全屏卡
+        let alert = NextEvent.StartAlert(rawValue: eventAlert) ?? .normal
+        ThumbnailRow(
+          title: "日程开始时", caption: IslandDemoText.eventAlert(alert),
+          info: "边框、全屏上能直接加入会议；开着专注模式、开会、录屏时照常",
+          options: NextEvent.StartAlert.allCases,
+          name: { String(localized: $0.titleResource) },
           selection: Binding {
-            NextEvent.StartAlert(rawValue: eventAlert)?.rawValue
-              ?? NextEvent.StartAlert.normal.rawValue
+            alert
           } set: {
-            eventAlert = $0
+            eventAlert = $0.rawValue
           }
-        ) {
-          ForEach(NextEvent.StartAlert.allCases, id: \.self) {
-            Text($0.titleResource).tag($0.rawValue)
-          }
-        } label: {
-          Text("日程开始时")
-          Text("边框、全屏上能直接加入会议；开着专注模式、开会、录屏时照常")
-        }
+        ) { EventAlertThumbnail(alert: $0) }
         .disabled(!nextEvent)
         .settingsAnchor(.islandEventAlert)
-        Toggle(isOn: $eventChime) {
-          Text("日程开始时响一声")
-          Text("刘海上倒数的那个日程开始的那一刻")
+        // 试听真的放那一声（Chime 的系统提示音；关着时不能点，同截图的快门声）
+        SettingRow(title: "日程开始时响一声", subtitle: "刘海上倒数的那个日程开始的那一刻") {
+          DemoAuditionButton(enabled: eventChime, help: "试听日程开始时的那一声") {
+            NSSound(named: Chime.Sound.event.rawValue)?.play()
+          }
+          Toggle("日程开始时响一声", isOn: $eventChime)
+            .toggleStyle(.accentSwitch)
         }
         .disabled(!nextEvent)
         .settingsAnchor(.islandEventChime)
-        Toggle(isOn: $hourlyChime) {
-          Text("整点报时")
-          Text("每到整点响一声轻的；开着专注模式、开会、录屏或录音时不响")
+        SettingRow(title: "整点报时", subtitle: "每到整点响一声轻的；开着专注模式、开会、录屏或录音时不响") {
+          DemoAuditionButton(enabled: hourlyChime, help: "试听整点报时") {
+            NSSound(named: Chime.Sound.hourly.rawValue)?.play()
+          }
+          Toggle("整点报时", isOn: $hourlyChime)
+            .toggleStyle(.accentSwitch)
         }
         .settingsAnchor(.islandHourlyChime)
         SettingRow(
@@ -314,23 +343,27 @@ struct IslandCalendarPage: View {
           Toggle("点刘海打开时显示月历", isOn: $monthCalendar)
             .toggleStyle(.accentSwitch)
         }
+        .previews(.island(.month))
         .settingsAnchor(.islandCalendar)
         Toggle(isOn: $calendarDots) {
           Text("月历上标出有日程的日子")
           Text("那几天的数字下面一个小点")
         }
         .disabled(!monthCalendar)
+        .previews(.island(.dots))
         .settingsAnchor(.islandCalendarDots)
         Group {
           Toggle(isOn: $calendarColors) {
             Text("用日历的颜色")
             Text("日程图标用它所在日历的颜色")
           }
+          .previews(.island(.colors))
           .settingsAnchor(.islandCalendarColors)
           Toggle(isOn: $showDeclined) {
             Text("显示已拒绝的日程")
             Text("拒绝了的、取消了的日程也倒数、也列出来")
           }
+          .previews(.island(.declined))
           .settingsAnchor(.islandShowDeclined)
         }
         .disabled(!nextEvent && !monthCalendar)
@@ -344,6 +377,8 @@ struct IslandCalendarPage: View {
                   Text(verbatim: item.title)
                 }
               }
+              // 停在这个日历上：月历旁边它的日程列不列（关掉的不列、不倒数）
+              .previews(.island(.calendarPick(CalendarSwatch(id: item.id, color: item.color))))
             }
           }
         }
@@ -443,6 +478,7 @@ struct IslandLevelsPage: View {
             Text("2 秒").tag(2.2)
             Text("3.5 秒").tag(3.5)
           }
+          .previews(.island(.levelStay))
           .settingsAnchor(.islandLevelStay)
           Toggle("细条用强调色", isOn: $levelAccent)
             .previews(.levels)
@@ -486,7 +522,9 @@ struct IslandFocusPage: View {
   @AppStorage(Prefs.islandFocusQuiet) private var focusQuiet = false
 
   var body: some View {
-    SubpageForm(subpage: .islandFocus, status: IslandMediaPage.value(on: focus)) {
+    SubpageForm(
+      subpage: .islandFocus, status: IslandMediaPage.value(on: focus), preview: .island(.focus)
+    ) {
       Section {
         SettingRow(
           title: "在刘海上显示专注模式",
@@ -496,6 +534,7 @@ struct IslandFocusPage: View {
           Toggle("在刘海上显示专注模式", isOn: $focus.revealsRows)
             .toggleStyle(.accentSwitch)
         }
+        .previews(.island(.focus))
         .settingsAnchor(.islandFocus)
         // 读不到系统日志（不是管理员账户、系统改了日志的写法）
         if focus, SystemFocus.shared.isRunning, !SystemFocus.shared.isReadable {
@@ -509,16 +548,23 @@ struct IslandFocusPage: View {
             Toggle("开着时一直挂在刘海上", isOn: $focusPinned)
               .toggleStyle(.accentSwitch)
           }
+          .previews(.island(.focusPinned))
           .settingsAnchor(.islandFocusPinned)
-          Toggle(isOn: $focusSleepSound) {
-            Text("睡眠模式打开时响一声")
-            Text("一声轻的提示音；录屏、录音时不响")
+          // 试听真的放那一声（Chime 的系统提示音）
+          SettingRow(title: "睡眠模式打开时响一声", subtitle: "一声轻的提示音；录屏、录音时不响") {
+            DemoAuditionButton(enabled: focusSleepSound, help: "试听睡眠模式打开时的那一声") {
+              NSSound(named: Chime.Sound.sleep.rawValue)?.play()
+            }
+            Toggle("睡眠模式打开时响一声", isOn: $focusSleepSound)
+              .toggleStyle(.accentSwitch)
           }
+          .previews(.island(.sleep))
           .settingsAnchor(.islandFocusSleepSound)
           Toggle(isOn: $focusWaveform) {
             Text("跳动条换成专注模式的图标")
             Text("专注模式开着、正在放歌时，刘海右边画模式的图标")
           }
+          .previews(.island(.focusWaveform))
           .settingsAnchor(.islandFocusWaveform)
           SettingRow(
             title: "专注模式时不弹系统提示", subtitle: "电源、电量、耳机、断网这几样不弹",
@@ -527,6 +573,7 @@ struct IslandFocusPage: View {
             Toggle("专注模式时不弹系统提示", isOn: $focusQuiet)
               .toggleStyle(.accentSwitch)
           }
+          .previews(.island(.focusQuiet))
           .settingsAnchor(.islandFocusQuiet)
         }
         .disabled(!focus)
@@ -554,32 +601,37 @@ struct IslandNoticesPage: View {
     let status = Self.value([
       noticePower, noticeBattery, noticeHeadphones, noticeNetwork, noticeLowPower,
     ])
-    SubpageForm(subpage: .islandNotices, status: status) {
+    SubpageForm(subpage: .islandNotices, status: status, preview: .island(.notice(.power))) {
       Section {
         Toggle(isOn: $noticePower) {
           Text("接上、拔掉电源")
           Text("刘海两边出几秒：一句话和现在的电量")
         }
+        .previews(.island(.notice(.power)))
         .settingsAnchor(.islandNoticePower)
         Toggle(isOn: $noticeBattery) {
           Text("电量低")
           Text("没接电源时，降到 20% 和 10% 各说一次")
         }
+        .previews(.island(.notice(.battery)))
         .settingsAnchor(.islandNoticeBattery)
         Toggle(isOn: $noticeHeadphones) {
           Text("耳机连上")
           Text("蓝牙耳机、AirPods、USB 耳机：刘海两边出一下，蓝牙耳机带电量")
         }
+        .previews(.island(.notice(.headphones)))
         .settingsAnchor(.islandNoticeHeadphones)
         Toggle(isOn: $noticeNetwork) {
           Text("断网、网络恢复")
           Text("断了或者好了 3 秒以上才说，醒来时闪一下不算")
         }
+        .previews(.island(.notice(.network)))
         .settingsAnchor(.islandNoticeNetwork)
         Toggle(isOn: $noticeLowPower) {
           Text("低电量模式打开、关掉")
           Text("刘海两边出几秒：「低电量模式」和开 / 关")
         }
+        .previews(.island(.notice(.lowPower)))
         .settingsAnchor(.islandNoticeLowPower)
       } header: {
         InfoHeader("提示这些变化", info: "有变化时在刘海岛上弹一下，同别的提示。没打开的不监听，也不要任何授权。")

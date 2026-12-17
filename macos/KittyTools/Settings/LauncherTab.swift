@@ -5,6 +5,8 @@
 // 「命令和别名 ›」（LauncherCommandsPage），按键行。面板位置（屏幕上方 / 跟随鼠标 / 上次位置，同翻译浮窗）在第一组、页头预览的
 // 底下（2026-12-10 从「高级…」挪出来）。「高级…」：呼出时切英文输入法、面板大小、清空使用记录（管数据，功能关着也能点）。
 // 命令和别名只有一层，直接和主表切换。其他子页用 NavigationStack 管多层推进。
+// 「设置的演示」第 2 批（2026-12-17，LauncherDemos.swift）：页头那块舞台停在别的行上时换成那一行的画面，脚本命令子页也钉一块；
+// 「高级…」的输入法、面板大小、清空使用记录在 ⓘ 里演。
 // 按键说明不写在这里（N11，进快捷键速查表）；启动器没有固定，失焦就收起（N8）。
 
 import SwiftUI
@@ -126,6 +128,7 @@ struct LauncherTab: View {
           }
           // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew）
           .onChange(of: showsFrequent) { WhatsNew.touch(section: "空搜索框里列出常用", of: .launcher) }
+          .previews(.launcher(.frequent))
           .settingsAnchor(.launcherFrequent)
           // 快捷指令（X10）
           SettingRow(
@@ -135,14 +138,18 @@ struct LauncherTab: View {
             Toggle("搜索快捷指令", isOn: $searchesShortcuts)
               .toggleStyle(.accentSwitch)
           }
+          .previews(.launcher(.shortcuts))
           .settingsAnchor(.launcherShortcuts)
         } header: {
           Text("搜索")
         }
         Section {
-          ForEach(browsers, id: \.browser.id) { browserRows($0.browser, app: $0.app) }
+          ForEach(browsers, id: \.browser.id) {
+            browserRows($0.browser, app: $0.app).previews(.launcher(.browsers))
+          }
         } header: {
           InfoHeader("浏览器书签与历史", info: "只列这台 Mac 上装了的浏览器。")
+            .previews(.launcher(.browsers))
             .settingsAnchor(.launcherBrowsers)
         }
         Section {
@@ -158,6 +165,7 @@ struct LauncherTab: View {
               Permissions.Kind.filesAndFolders.openSettings()
             }
           }
+          .previews(.launcher(.fileSearch))
           .settingsAnchor(.launcherFileSearch)
         } header: {
           Text("文件搜索")
@@ -170,6 +178,7 @@ struct LauncherTab: View {
           ) {
             navigation.path = [AppAliasesPage.route]
           }
+          .previews(.launcher(.aliases))
           .settingsAnchor(.launcherAppAliases)
           SettingsPushRow(
             title: "网页搜索与快捷链接", symbol: "magnifyingglass", color: Style.Family.search,
@@ -177,6 +186,7 @@ struct LauncherTab: View {
           ) {
             navigation.path = [WebSearchPage.route]
           }
+          .previews(.launcher(.webSearch))
           .settingsAnchor(.launcherWebSearch)
           let scriptsState = Self.scriptsValue(
             on: scriptsOn, scripts: scripts?.scripts.count ?? 0,
@@ -188,8 +198,10 @@ struct LauncherTab: View {
           ) {
             navigation.path = [SettingsSubpage.launcherScripts.route]
           }
+          .previews(.launcher(.scripts))
           .settingsAnchor(.launcherScripts)
           LauncherCommandsRow(library: scripts)
+            .previews(.launcher(.commands))
         }
         Section {
           SettingRow(
@@ -198,6 +210,7 @@ struct LauncherTab: View {
           ) {
             ShortcutsButton()
           }
+          .previews(.launcher(.keys))
           .settingsAnchor(.launcherKeys)
         }
       }
@@ -228,8 +241,10 @@ struct LauncherTab: View {
   private var scriptsPage: some View {
     let state = Self.scriptsValue(
       on: scriptsOn, scripts: scripts?.scripts.count ?? 0, problems: scripts?.problems.count ?? 0)
+    // 页头下面钉一块舞台（「设置的演示」第 2 批）：停在哪一行演哪一段，没停着时演打关键词跑脚本
     return SubpageForm(
-      subpage: .launcherScripts, status: state.text, statusIsProblem: state.isProblem
+      subpage: .launcherScripts, status: state.text, statusIsProblem: state.isProblem,
+      preview: .launcher(.scripts)
     ) {
       ScriptsSection(library: scripts)
         .gated(by: .launcher)
@@ -239,28 +254,38 @@ struct LauncherTab: View {
   /// 「高级…」表单：输入法、面板大小、清空使用记录（管数据，功能关着也能点；确认框挂在表单里）
   @ViewBuilder private var advanced: some View {
     Section {
+      // ⓘ 里演菜单栏的输入法标记跟着换（「设置的演示」第 2 批，D7）
       SettingRow(title: "呼出时切到英文输入法", subtitle: "只在搜索框里，离开后恢复", info: "要搜中文时先关掉。") {
         Toggle("呼出时切到英文输入法", isOn: $romanInput)
           .toggleStyle(.accentSwitch)
+      } demo: {
+        RomanInputDemo(on: romanInput)
       }
       .settingsAnchor(.launcherRomanInput)
       PanelSizeRow(
         detail: "拖面板的边改大小", info: "拖左右两边改宽度，拖下边改最多显示几行。",
         widthKey: Prefs.launcherPanelWidth,
-        heightKey: Prefs.launcherPanelRows, defaultWidth: Style.listPanelWidth
+        heightKey: Prefs.launcherPanelRows, defaultWidth: Style.listPanelWidth,
+        demo: AnyView(PanelSizeDemo(kind: .launcher))
       )
       .settingsAnchor(.launcherPanelSize)
     }
     .gated(by: .launcher)
     Section {
-      // 确认框挂在按钮上（挂在 Section 上会分到每一行）
-      DangerButton("清空使用记录…") { confirmsClear = true }
-        .confirmationDialog("清空启动器的使用记录？", isPresented: $confirmsClear) {
-          Button("清空", role: .destructive, action: clearUsage)
-        } message: {
-          Text("「常用」和按使用习惯的排序会从头开始学，收藏不动。")
+      // 确认框挂在按钮上（挂在 Section 上会分到每一行）；行尾 ⓘ 里演常用落进废纸篓、收藏留着（「设置的演示」第 2 批）
+      HStack {
+        DangerButton("清空使用记录…") { confirmsClear = true }
+          .confirmationDialog("清空启动器的使用记录？", isPresented: $confirmsClear) {
+            Button("清空", role: .destructive, action: clearUsage)
+          } message: {
+            Text("「常用」和按使用习惯的排序会从头开始学，收藏不动。")
+          }
+        Spacer(minLength: 8)
+        InfoButton("清掉的是每样东西用过几次、什么时候用的；收藏和别名不动。", about: "清空使用记录…") {
+          ClearUsageDemo()
         }
-        .settingsAnchor(.launcherClearUsage)
+      }
+      .settingsAnchor(.launcherClearUsage)
     } header: {
       Text("使用记录")
     } footer: {

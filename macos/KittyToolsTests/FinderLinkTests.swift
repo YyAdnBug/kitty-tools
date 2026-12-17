@@ -592,6 +592,12 @@ import UniformTypeIdentifiers
       for index in item == .hide ? [0, 1] : [0] {
         let symbol = FinderMenuItem.Entry(item: item, index: index).symbol
         #expect(source.contains("\"\(symbol)\""), "\(item) \(symbol)")
+        // 中文系统上不换成字（textformat 会画成「格式」两个字）；自画的符号不是系统的，跳过
+        if !symbol.hasPrefix("kitty.") {
+          #expect(
+            try AnnotationToolTests.symbolPNG(symbol, "en")
+              == AnnotationToolTests.symbolPNG(symbol, "zh-Hans"), "\(item) \(symbol)")
+        }
       }
     }
     // 外接盘的判断和 App 的 FileMoves.isExternalVolume 是同一组条件

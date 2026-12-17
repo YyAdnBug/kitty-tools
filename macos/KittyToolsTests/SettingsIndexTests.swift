@@ -504,3 +504,59 @@ private struct PushedPage: View {
     Text(verbatim: "sub").onAppear { seen.pushed = island != nil }
   }
 }
+/// 设置的演示（2026-12-16 拍板 D6 / D8，mac-whisker/settings.md「设置的演示」）：
+/// 每一行在登记表里写明它的演示方式，插件介绍页都有演示（2026-12-17 全部配齐，原来逐行销账的那两份名单已删）。
+/// 新加一行、新加插件都要同时配演示，漏了这里就红。
+struct SettingsDemosTests {
+  private static let settings = URL(filePath: #filePath).deletingLastPathComponent()
+    .deletingLastPathComponent().appending(path: "KittyTools/Settings")
+
+  /// 每一行设置都写明了演示、标识非空；不配图（.exempt）只许那两类（要填的连接信息、列表搜索框——ExemptReason 只有
+  /// 这两种），这一版一行都没有；已有演示的行数不能退回
+  @Test func everyItemDeclaresDemo() {
+    var doneCount = 0
+    var exempt: [SettingsItem] = []
+    for item in SettingsItem.allCases {
+      switch item.demo {
+      case .thumbnail(let name), .stage(let name), .inline(let name), .infoPopover(let name),
+        .sound(let name):
+        #expect(!name.isEmpty, "\(item) 的演示标识是空的")
+        doneCount += 1
+      case .preview:
+        doneCount += 1
+      case .exempt:
+        exempt.append(item)
+      }
+    }
+    #expect(
+      exempt.isEmpty,
+      "这一版每一行都配了演示：\(exempt.map(\.rawValue))。真是要填的连接信息或列表搜索框、不配图时，改这里写明是哪几行")
+    #expect(doneCount >= 301, "已有演示的行数不能退回（现在 \(doneCount)）")
+  }
+
+  /// 登记为 `.preview(scene)` 的行，设置源码里确实存在对应的 PreviewStage 或 .previews 场景
+  @Test func previewDemosExistInSource() throws {
+    let files = try FileManager.default.contentsOfDirectory(
+      at: Self.settings, includingPropertiesForKeys: nil
+    ).filter { $0.pathExtension == "swift" && $0.lastPathComponent != "SettingsIndex.swift" }
+    let combined = try files.map { try String(contentsOf: $0, encoding: .utf8) }.joined(
+      separator: "\n")
+    for item in SettingsItem.allCases {
+      if case .preview(let scene) = item.demo {
+        let name = "\(scene)"
+        let wired =
+          combined.contains(".previews(.\(name))")
+          || combined.contains("PreviewStage(still: .\(name)")
+          || combined.contains("preview: .\(name)")
+        #expect(wired, "\(item) 登记了 .preview(.\(name))，但设置视图源码里没挂这个场景")
+      }
+    }
+  }
+
+  /// 每个插件的介绍页都要有演示（D8）：新加插件必须同时进 PluginIntroPage.previewed
+  @Test func everyPluginIntroHasDemo() {
+    let missing = Feature.plugins.subtracting(PluginIntroPage.previewed)
+    #expect(missing.isEmpty, "这些插件的介绍页没有演示：\(missing.map(\.rawValue).sorted())")
+    #expect(PluginIntroPage.previewed.isSubset(of: Feature.plugins))
+  }
+}

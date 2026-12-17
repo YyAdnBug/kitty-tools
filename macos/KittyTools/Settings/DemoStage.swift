@@ -145,7 +145,10 @@ struct DemoStage<Device: View, Screen: View>: View {
         caption
           .font(.caption)
           .lineLimit(1)
+          .minimumScaleFactor(0.85)
           .truncationMode(.middle)
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.horizontal, 6)
       }
       .frame(width: 220)
       screen

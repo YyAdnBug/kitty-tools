@@ -29,48 +29,59 @@ struct WindowSwitcherPage: View {
   @State private var excluded: [String] = []
   @State private var selection: String?
 
+  @State private var demo = SwitcherDemoFocus()
+
   var body: some View {
-    SubpageForm(subpage: .dockPreviewSwitcher, status: Self.status(look: look, size: size)) {
+    SubpageForm(
+      subpage: .dockPreviewSwitcher, status: Self.status(look: look, size: size),
+      stage: AnyView(SwitcherDemo().gatedPreview(by: .dockPreview))
+    ) {
       Section("外观") {
-        Picker(selection: $look) {
-          ForEach(SwitcherOptions.Look.allCases, id: \.self) { Text($0.title).tag($0) }
-        } label: {
-          Text("样式")
-          if look != .thumbnails { Text("不截图，不用屏幕录制授权") }
-        }
+        // 主样式用整行大卡（「设置的演示」D3）
+        ThumbnailRow(
+          title: "样式",
+          caption: look == .thumbnails ? "每扇窗口一张缩略图" : "不截图，不用屏幕录制授权",
+          layout: .largeCards, options: SwitcherOptions.Look.allCases,
+          name: { String(localized: $0.title) }, selection: $look
+        ) { SwitcherLookCard(look: $0) }
+        .demoHover(SwitcherDemoScene.look)
         .settingsAnchor(.dockPreviewSwitcherLook)
         if look == .icons {
           Toggle(isOn: $merges) {
             Text("同一个 App 合成一格")
             Text("按 ` 或 ↓ 在它的窗口里挑")
           }
+          .demoHover(SwitcherDemoScene.look)
           .settingsAnchor(.dockPreviewSwitcherMerges)
         }
-        Picker("大小", selection: $size) {
-          Text("自动").tag(SwitcherOptions.Size.auto)
-          Text("小").tag(SwitcherOptions.Size.small)
-          Text("中").tag(SwitcherOptions.Size.medium)
-          Text("大").tag(SwitcherOptions.Size.large)
-        }
+        ThumbnailRow(
+          title: "大小", caption: Self.sizeCaption(size),
+          options: [SwitcherOptions.Size.auto, .small, .medium, .large],
+          name: { $0 == .auto ? String(localized: "自动") : String(localized: $0.title) },
+          selection: $size
+        ) { SwitcherSizeThumbnail(size: $0) }
+        .demoHover(SwitcherDemoScene.look)
         .settingsAnchor(.dockPreviewSwitcherSize)
-        Picker("显示在", selection: $screen) {
-          Text("鼠标所在的屏幕").tag(SwitcherOptions.Screen.mouse)
-          Text("前台窗口所在的屏幕").tag(SwitcherOptions.Screen.front)
-          Text("主屏幕").tag(SwitcherOptions.Screen.main)
-        }
+        ThumbnailRow(
+          title: "显示在", caption: Self.screenCaption(screen),
+          options: SwitcherOptions.Screen.allCases, name: Self.screenName, selection: $screen
+        ) { SwitcherScreenThumbnail(screen: $0) }
+        .demoHover(SwitcherDemoScene.screen)
         .settingsAnchor(.dockPreviewSwitcherScreen)
         Toggle(isOn: $preview) {
           Text("预览所选窗口")
           Text("选中的那扇在原来的位置盖一层图")
         }
+        .demoHover(SwitcherDemoScene.preview)
         .settingsAnchor(.dockPreviewSwitcherPreview)
-        Picker(selection: $release) {
-          Text("切过去").tag(SwitcherOptions.Release.focus)
-          Text("保持开着").tag(SwitcherOptions.Release.stay)
-        } label: {
-          Text("松开修饰键后")
-          if release == .stay { Text("按 ↩ 或点一张才切过去") }
-        }
+        ThumbnailRow(
+          title: "松开修饰键后",
+          caption: release == .stay ? "按 ↩ 或点一张才切过去" : "切到选中的窗口",
+          options: SwitcherOptions.Release.allCases,
+          name: { $0 == .focus ? String(localized: "切过去") : String(localized: "保持开着") },
+          selection: $release
+        ) { SwitcherReleaseThumbnail(release: $0) }
+        .demoHover(SwitcherDemoScene.release)
         .settingsAnchor(.dockPreviewSwitcherRelease)
         Picker(selection: $order) {
           Text("最近用过").tag(SwitcherOptions.Order.recent)
@@ -79,38 +90,44 @@ struct WindowSwitcherPage: View {
           Text("排序")
           if order == .app { Text("同一个 App 的窗口挨在一起") }
         }
+        .demoHover(SwitcherDemoScene.order)
         .settingsAnchor(.dockPreviewSwitcherOrder)
       }
       Section("列哪些窗口") {
         Toggle("别的桌面上的", isOn: $otherSpaces)
+          .demoHover(SwitcherDemoScene.filter(.spaces))
           .settingsAnchor(.dockPreviewSwitcherSpaces)
         Toggle(isOn: $otherScreens) {
           Text("别的屏幕上的")
           if !otherScreens { Text("只列切换器所在那块屏幕上的") }
         }
+        .demoHover(SwitcherDemoScene.filter(.screens))
         .settingsAnchor(.dockPreviewSwitcherScreens)
-        Picker("最小化和隐藏的", selection: $tucked) {
-          Text("列出来").tag(SwitcherOptions.Tucked.show)
-          Text("排在最后").tag(SwitcherOptions.Tucked.last)
-          Text("不列").tag(SwitcherOptions.Tucked.hide)
-        }
+        ThumbnailRow(
+          title: "最小化和隐藏的", caption: Self.tuckedCaption(tucked),
+          options: SwitcherOptions.Tucked.allCases, name: Self.tuckedName, selection: $tucked
+        ) { SwitcherTuckedThumbnail(tucked: $0) }
+        .demoHover(SwitcherDemoScene.filter(.tucked))
         .settingsAnchor(.dockPreviewSwitcherTucked)
         Toggle(isOn: $windowless) {
           Text("没有窗口的 App")
           Text("选中就打开它")
         }
+        .demoHover(SwitcherDemoScene.filter(.windowless))
         .settingsAnchor(.dockPreviewSwitcherWindowless)
       }
       excludedSection
       Section("更多") {
         if look == .thumbnails {
           Toggle("缩略图下面写窗口标题", isOn: $showsTitles)
+            .demoHover(SwitcherDemoScene.look)
             .settingsAnchor(.dockPreviewSwitcherTitles)
         }
         Toggle(isOn: $showsBadges) {
           Text("显示角标")
           Text("已最小化、已隐藏、在别的桌面这些")
         }
+        .demoHover(SwitcherDemoScene.filter(.tucked))
         .settingsAnchor(.dockPreviewSwitcherBadges)
         Picker(selection: $delay) {
           ForEach(SwitcherOptions.delayChoices, id: \.self) { milliseconds in
@@ -124,11 +141,31 @@ struct WindowSwitcherPage: View {
           Text("出现前等多久")
           Text("快速按一下就松开时，面板不闪出来")
         }
+        .demoHover(SwitcherDemoScene.delay)
         .settingsAnchor(.dockPreviewSwitcherDelay)
       }
     }
     .gated(by: .dockPreview)
-    .onAppear { excluded = fixedExcluded ?? Self.storedExcluded }
+    .environment(demo)
+    .onAppear {
+      excluded = fixedExcluded ?? Self.storedExcluded
+      demo.play(SwitcherDemoScene.tour)
+    }
+    // 改了一行：不停在那一行上时也演一遍
+    .onChange(of: look) { demo.changed(.look) }
+    .onChange(of: merges) { demo.changed(.look) }
+    .onChange(of: size) { demo.changed(.look) }
+    .onChange(of: showsTitles) { demo.changed(.look) }
+    .onChange(of: showsBadges) { demo.changed(.filter(.tucked)) }
+    .onChange(of: screen) { demo.changed(.screen) }
+    .onChange(of: preview) { demo.changed(.preview) }
+    .onChange(of: release) { demo.changed(.release) }
+    .onChange(of: order) { demo.changed(.order) }
+    .onChange(of: otherSpaces) { demo.changed(.filter(.spaces)) }
+    .onChange(of: otherScreens) { demo.changed(.filter(.screens)) }
+    .onChange(of: tucked) { demo.changed(.filter(.tucked)) }
+    .onChange(of: windowless) { demo.changed(.filter(.windowless)) }
+    .onChange(of: delay) { demo.changed(.delay) }
     // 恢复默认、撤销、导入、同步落下了新的名单：页面跟上（同 快捷键 ›「在这些 App 里停用」）
     .task {
       guard fixedExcluded == nil else { return }
@@ -138,6 +175,47 @@ struct WindowSwitcherPage: View {
         let stored = Self.storedExcluded
         if stored != excluded { excluded = stored }
       }
+    }
+  }
+
+  static func sizeCaption(_ size: SwitcherOptions.Size) -> LocalizedStringResource {
+    switch size {
+    case .auto: "窗口多时自动变小"
+    case .small: "一排放得下更多"
+    case .medium: "缩略图看得清，也不占地方"
+    case .large: "缩略图最大"
+    }
+  }
+
+  static func screenName(_ screen: SwitcherOptions.Screen) -> String {
+    switch screen {
+    case .mouse: String(localized: "鼠标所在")
+    case .front: String(localized: "前台窗口")
+    case .main: String(localized: "主屏幕")
+    }
+  }
+
+  static func screenCaption(_ screen: SwitcherOptions.Screen) -> LocalizedStringResource {
+    switch screen {
+    case .mouse: "鼠标所在的屏幕"
+    case .front: "前台窗口所在的屏幕"
+    case .main: "有菜单栏的那块屏幕"
+    }
+  }
+
+  static func tuckedName(_ tucked: SwitcherOptions.Tucked) -> String {
+    switch tucked {
+    case .show: String(localized: "列出来")
+    case .last: String(localized: "排在最后")
+    case .hide: String(localized: "不列")
+    }
+  }
+
+  static func tuckedCaption(_ tucked: SwitcherOptions.Tucked) -> LocalizedStringResource {
+    switch tucked {
+    case .show: "和别的窗口一样按顺序列"
+    case .last: "淡一点，排在最后面"
+    case .hide: "切换器里看不到它们"
     }
   }
 
@@ -153,6 +231,7 @@ struct WindowSwitcherPage: View {
       .scrollContentBackground(.hidden)
       .orderedListFrame(rows: excluded.count)
       .onDeleteCommand(perform: removeSelected)
+      .demoHover(SwitcherDemoScene.excluded)
       ListEditBar(
         removeTitle: "移除所选的 App", canRemove: selection != nil, remove: removeSelected
       ) {

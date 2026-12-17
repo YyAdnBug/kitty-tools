@@ -4,6 +4,8 @@
 // 功能关着、插件没添加的那几格灰着、行尾「打开…」去功能页 / 插件页，和藏分开（A8）。排法、藏法的纯函数在 Home（HomePanel.swift）。
 // 第 3 批：放进来的启动器命令单独一节「命令」（分组时在功能之后、插件之前），开关关掉 = 拿掉；最下面「添加命令…」按命令表的
 // 四组列出还没放的（同 设置 › 启动器 › 命令和别名 那张表的名字和组）。
+// 页头下面钉着一块演示（2026-12-17「设置的演示」第 7 批，MenuBarHomeDemo）：左键点菜单栏图标打开主界面、按功能分组、停在哪一格
+// 演哪一格在不在主界面上。
 
 import SwiftUI
 
@@ -19,6 +21,8 @@ struct MenuBarPage: View {
   /// 此刻开着的功能（灰哪几格）：偏好变了跟着重算
   @State private var enabled = Feature.enabled
   @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
+  /// 页头下面那块演示（「设置的演示」第 7 批）
+  @State private var demo = MenuBarHomeDemoFocus()
 
   /// 推进行行尾、页头那一句：藏了几格（这一版认识的才算）
   static func value(hidden: String) -> LocalizedStringResource {
@@ -60,10 +64,14 @@ struct MenuBarPage: View {
       Home.catalog(
         available: Set(Feature.allCases.filter(\.isAvailable)), commands: commandTiles),
       order: layout.order, grouped: grouped)
-    SubpageForm(subpage: .generalMenuBar, status: Self.value(hidden: hiddenText)) {
+    SubpageForm(
+      subpage: .generalMenuBar, status: Self.value(hidden: hiddenText),
+      stage: AnyView(MenuBarHomeDemo(enabled: enabled))
+    ) {
       statusItemSection
       Section("主界面") {
         Toggle("按功能分组", isOn: $grouped)
+          .demoHover(MenuBarHomeDemoScene.grouped)
           .settingsAnchor(.generalHomeGrouped)
       }
       ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
@@ -76,6 +84,7 @@ struct MenuBarPage: View {
                 isLast: tile.id == group.tiles.last?.id,
                 open: { open(tile) }
               ) { move(tile.id, in: groups, by: $0) }
+              .demoHover(MenuBarHomeDemoScene.tile(tile.id))
             }
             .onMove { from, to in
               var all = groups
@@ -95,6 +104,7 @@ struct MenuBarPage: View {
                 "关掉的只是主界面上不显示，快捷键、菜单栏菜单和启动器里照旧有。拖动调整先后；不分组时整片一起排。",
                 about: "主界面里的格子")
             }
+            .demoHover(MenuBarHomeDemoScene.tile(group.tiles.first?.id ?? ""))
             .settingsAnchor(.generalHomeTiles)
           } else {
             Text(group.title)
@@ -105,9 +115,17 @@ struct MenuBarPage: View {
         addCommandMenu
       }
     }
+    .environment(demo)
     .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
       let now = Feature.enabled
       if now != enabled { enabled = now }
+    }
+    // 改了一行：不停在那一行上时也演一遍（藏 / 显示了哪一格演哪一格）
+    .onChange(of: grouped) { demo.changed(.grouped) }
+    .onChange(of: [String(statusItemVisible), statusItemStyle.rawValue]) { demo.changed(.open) }
+    .onChange(of: hiddenText) { old, new in
+      let flipped = Set(Home.Layout.ids(old)).symmetricDifference(Home.Layout.ids(new))
+      if let id = flipped.first { demo.changed(.tile(id)) }
     }
     // 0.10.5 的「新」（WhatsNew home-layout）：藏过、排过一格，换过分组就算看过（光打开这页不算）
     .onChange(of: [orderText, hiddenText, commandsText, String(grouped)]) {
@@ -146,15 +164,16 @@ struct MenuBarPage: View {
         Toggle("在菜单栏显示图标", isOn: $statusItemVisible)
           .toggleStyle(.accentSwitch)
       }
+      .demoHover(MenuBarHomeDemoScene.open)
       .settingsAnchor(.generalMenuBarIcon)
-      // 图标藏着时这一行用不了：分组表单里 .disabled 只让控件变淡，整行再乘上禁用的不透明度（同 FeatureGate）
+      // 图标藏着时这一行用不了：禁用的 ThumbnailRow 整行自己变淡
       ThumbnailRow(
         title: "图标样式",
         caption: statusItemStyle == .color ? "App 图标的样子，颜色不变" : "灰色剪影，跟着菜单栏深浅变色",
         options: StatusItem.IconStyle.allCases, name: \.title, selection: $statusItemStyle
       ) { StatusIconThumbnail(style: $0) }
       .disabled(!statusItemVisible)
-      .opacity(statusItemVisible ? 1 : Style.disabledOpacity)
+      .demoHover(MenuBarHomeDemoScene.open)
       .settingsAnchor(.generalIconStyle)
     }
   }

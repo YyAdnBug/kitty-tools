@@ -1,6 +1,7 @@
 // 设置 › 键位映射。选择键盘后编辑它的系统映射规则。
 // 页头下面钉着一块演示（2026-12-09，KeyRemappingDemo）：跟着选的键盘演它的规则（没选、没有规则时演一个例子），
-// 停在一条规则上一直演它，选好源键和目标键、添加或更新了演那一对。
+// 停在一条规则上一直演它，选好源键和目标键、添加或更新了演那一对；停在「键盘」那一行演选的那把键盘的第一条（2026-12-17
+// 「设置的演示」第 9 批）。
 
 import SwiftUI
 
@@ -55,6 +56,8 @@ struct KeyRemappingTab: View {
             }
           }
         }
+        // 选的那把键盘：演它的第一条规则（没选、没有规则时演例子、灰字「· 还没设」）
+        .demoHover(KeyRemappingDemoScene.scenes(saved)[0])
         .settingsAnchor(.keyRemappingKeyboard)
 
         if let problem = remapping.configProblem {

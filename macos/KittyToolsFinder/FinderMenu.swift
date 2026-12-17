@@ -552,7 +552,7 @@ final class FinderMenu: FIFinderSync {
       put(
         make(
           option ? "拷贝名称（不带扩展名）" : "拷贝名称",
-          option ? #selector(copyStem(_:)) : #selector(copyName(_:)), symbol: "textformat",
+          option ? #selector(copyStem(_:)) : #selector(copyName(_:)), symbol: "tag.fill",
           color: Tint.copy),
         slot("finderMenuCopyName", default: true, "finderMenuTopCopyName", default: false))
     }
@@ -723,7 +723,8 @@ final class FinderMenu: FIFinderSync {
           hidden ? "显示扩展名" : "隐藏扩展名",
           hidden
             ? #selector(FinderMenu.showExtensions(_:)) : #selector(FinderMenu.hideExtensions(_:)),
-          symbol: "textformat.abc", color: Tint.hide))
+          // textformat.abc 在中文系统上画成「甲乙丙」：同「隐藏」用眼睛，套一个圈分开
+          symbol: hidden ? "eye.circle.fill" : "eye.slash.circle.fill", color: Tint.hide))
     }
     return items
   }

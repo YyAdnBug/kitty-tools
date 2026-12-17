@@ -334,6 +334,13 @@ struct LauncherCommandsPage: View {
     VStack(spacing: 0) {
       DetailHeader(title: "命令和别名", status: "改在启动器里要打的词，关掉用不上的") {
         KindTile(symbol: "command", color: Style.Family.command, size: 40)
+      } trailing: {
+        // 表里右键的「在主界面显示」看不见：页头行尾 ⓘ 里演一遍（「设置的演示」第 2 批）
+        InfoButton(
+          "在表里右键一行，选「在主界面显示」：点菜单栏图标打开的主界面里多一格，点它就跑这条命令。", about: "在主界面显示"
+        ) {
+          HomePinDemo()
+        }
       }
       // 表单填满页头下方剩余空间。导航栈测量页头和占位，避免逐次探测表单的理想尺寸。
       Color.clear.overlay {

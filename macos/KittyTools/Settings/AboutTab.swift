@@ -8,6 +8,7 @@
 // 「已更新到 x」+ 本版摘要（AppDelegate 比较 lastSeenVersion，体检 A29），全文在这里。
 // 页面最底下三行小字是素材和参考产品的出处（状态屏的动画表情、便签参考的 Noty、触控板手势改写自的 Trackpad Edges，都是 MIT，
 // 许可要求随包带着许可全文；mac-whisker §11）。
+// 更新那三个勾选框下面一块演示（2026-12-17「设置的演示」第 6 批，AboutDemo）：停在哪个上演哪一段，拨了演一遍。
 
 import SwiftUI
 
@@ -57,6 +58,8 @@ struct AboutTab: View {
   @AppStorage(Prefs.updateEarlyAccess) private var earlyAccess = false
   /// 「拷贝环境信息」之后说一声（截图自检里没有）
   @Environment(Island.self) private var island: Island?
+  /// 更新那三个勾选框下面的演示（AboutDemo）
+  @State private var demo = AboutDemoFocus()
 
   static let version =
     Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
@@ -146,6 +149,10 @@ struct AboutTab: View {
       }
     }
     .settingsScrollTarget()
+    .environment(demo)
+    .onChange(of: autoCheck) { demo.changed(.autoCheck) }
+    .onChange(of: installOnQuit) { demo.changed(.installOnQuit) }
+    .onChange(of: earlyAccess) { demo.changed(.earlyAccess) }
   }
 
   /// 环境信息（产品体检 P3「拷贝环境信息」；「反馈问题」和闪退后的「反馈」预填的也是它，同一个函数拼）：版本（构建号、
@@ -375,10 +382,12 @@ struct AboutTab: View {
       // 两行竖排（英文并排一行放不下）
       VStack(alignment: .leading, spacing: 6) {
         Toggle("自动检查更新", isOn: $autoCheck)
+          .demoHover(AboutDemoScene.autoCheck)
           .settingsAnchor(.aboutAutoCheck)
         // X11：查到新版本就在后台下好，退出时装上（下次打开就是新版）
         Toggle("在后台下载新版本，退出时安装", isOn: $installOnQuit)
           .onChange(of: installOnQuit) { updater.installOnQuitChanged() }
+          .demoHover(AboutDemoScene.installOnQuit)
           .settingsAnchor(.aboutInstallOnQuit)
         // 产品体检 P1：也认预发布。拨了之后的收起、重查在 Updater.defaultsChanged（同步、导入改的也走那里）
         Toggle(isOn: $earlyAccess) {
@@ -386,11 +395,16 @@ struct AboutTab: View {
           // 勾选框不在表单里，副标题自己画成表单里那样（11 pt，比标题淡一档）
           Text("先收到还没正式发布的版本").font(.system(size: 11)).foregroundStyle(.tertiary)
         }
+        .demoHover(AboutDemoScene.earlyAccess)
         .settingsAnchor(.aboutEarlyAccess)
       }
       .toggleStyle(.checkbox)
       .font(.callout)
       .foregroundStyle(.secondary)
+      AboutDemo()
+        .frame(maxWidth: 540)
+        .padding(.horizontal, 28)
+        .padding(.top, 4)
     }
   }
 

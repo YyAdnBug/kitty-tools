@@ -13,7 +13,7 @@
 import SwiftUI
 
 /// 有演示的几行
-enum PreviewScene: Equatable {
+enum PreviewScene: Hashable {
   /// 截完图放哪（截图页）
   case placement
   /// 呼出面板时挤压弹开（通用 › 高级）
@@ -23,6 +23,19 @@ enum PreviewScene: Equatable {
   /// 功能页钉在页头下面的实时预览（2026-12-09 设置焕新 A2，画法在 PagePreviews.swift）：剪贴板 / 启动器的面板、翻译浮窗
   /// 出现在哪，便签那叠，录制
   case clipboardPanel, launcherPanel, translatePopup, notesDeck, recording
+  /// 剪贴板页、启动器页（含脚本命令子页）停在别的行上时换的画面（2026-12-17「设置的演示」第 2 批，画法在
+  /// ClipboardDemos.swift / LauncherDemos.swift）：时间轴、容量条、名单、单击粘贴、兜底搜索这些
+  case clipboard(ClipboardPreview)
+  case launcher(LauncherPreview)
+  /// 翻译页（含查词与朗读、翻译历史、翻译服务三个子页）停在别的行上时换的画面（第 3 批，TranslateDemos.swift）
+  case translate(TranslatePreview)
+  /// 截图页（含框选与截取、截图历史两个子页）、录制页停在别的行上时换的画面（第 4 批，ScreenshotDemos.swift / RecordDemos.swift）
+  case screenshot(ScreenshotPreview)
+  case record(RecordPreview)
+  /// 刘海岛页（含六个子页）停在别的行上时换的画面（第 5 批，IslandDemos.swift）：岛照旧是摆出来的，换成那一行的样子
+  case island(IslandPreview)
+  /// 便签 ›「屏幕边缘」停在别的行上时换的画面（最后一批，NotesDemos.swift）：显示器、一直展开、悬停、全屏、便签大小这些
+  case notes(NotesPreview)
 }
 
 /// 这一页停着的是哪一行：进来马上换，出去 0.3 s 后才回到静止帧（行和行之间滑过不闪）
@@ -118,12 +131,23 @@ struct PreviewStage: View {
   @AppStorage(Prefs.clipboardShowPreview) private var clipboardLens = true
   @AppStorage(Prefs.clipboardImageRows) private var clipboardImageRows = true
   @AppStorage(Prefs.clipboardLinkPreview) private var clipboardLinkPreview = true
+  @AppStorage(Prefs.clipboardListTabs) private var clipboardListTabs = false
   @AppStorage(Prefs.notesDeckEdge) private var deckEdge = NoteDeckOptions.Edge.right
   @AppStorage(Prefs.notesDeckStyle) private var deckStyle = NoteDeckOptions.TabStyle.tabs
   @AppStorage(Prefs.notesDeckSize) private var deckSize = NoteDeckOptions.Size.standard
+  @AppStorage(Prefs.notesDeckAlwaysFanned) private var deckAlwaysFanned = false
+  @AppStorage(Prefs.notesDeckHidesPill) private var deckHidesPill = false
+  @AppStorage(Prefs.notesDeckNoteSize) private var deckNoteSize = NoteDeckOptions.NoteSize.medium
+  /// 「屏幕边缘」那几段（.notes）读的另几样：改了也从头演
+  @AppStorage(Prefs.notesDeckDisplay) private var deckDisplay = NoteDeckOptions.DisplayMode.main
+  @AppStorage(Prefs.notesDeckPreview) private var deckPreview = true
+  @AppStorage(Prefs.notesDeckOpensOnHover) private var deckOpensOnHover = false
+  @AppStorage(Prefs.notesDeckOverFullScreen) private var deckOverFullScreen = false
   @AppStorage(Prefs.screenRecordCountdown) private var countdown = 3
   @AppStorage(Prefs.screenRecordShowsCursor) private var showsCursor = true
   @AppStorage(Prefs.screenRecordKeysShortcutsOnly) private var shortcutsOnly = false
+  /// 刘海岛「停多久」那一段照它收回（演一轮多长跟着变）
+  @AppStorage(Prefs.islandLevelStay) private var levelStay = 2.2
   /// 演到第几步（静止帧 = 这个场景的最后一步）
   @State private var step = 0
   /// 刘海岛场景每一轮新建一座摆出来的岛（它自己的计时会走，不复用）
@@ -155,10 +179,25 @@ struct PreviewStage: View {
         "\(notchClicks)", "\(hoverExpands)", clipboardPosition, launcherPosition, translatePosition,
         deckEdge.rawValue, deckStyle.rawValue, deckSize.rawValue, "\(countdown)", "\(showsCursor)",
         "\(shortcutsOnly)", "\(translateFontScale)", "\(clipboardLens)", "\(clipboardImageRows)",
-        "\(clipboardLinkPreview)", clipboardStyle,
+        "\(clipboardLinkPreview)", clipboardStyle, "\(clipboardListTabs)", "\(levelStay)",
+        "\(deckAlwaysFanned)", "\(deckHidesPill)", deckNoteSize.rawValue, deckDisplay.rawValue,
+        "\(deckPreview)", "\(deckOpensOnHover)", "\(deckOverFullScreen)",
       ])
   }
-  private var scene: PreviewScene { staged?.scene ?? playing ?? still }
+  private var scene: PreviewScene { staged?.scene ?? playing ?? resting ?? still }
+
+  /// 不演时（减弱动态效果、设置窗不在前台）停着的是第 2 批加的那几段：摆它的最后一步（它们和静止帧是两样东西；
+  /// 原来的几段照旧画这一页的静止帧）
+  private var resting: PreviewScene? {
+    switch focus?.scene {
+    case .clipboard?, .launcher?, .translate?, .screenshot?, .record?, .island?, .notes?:
+      focus?.scene
+    default: nil
+    }
+  }
+
+  /// 第 2 批那几段摆到第几步：在演就是演到的那一步，截图自检给的那一步，不演就是最后一步
+  private func shown(last: Int) -> Int { staged != nil || playing != nil ? step : last }
 
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: Style.Radius.card, style: .continuous)
@@ -213,7 +252,7 @@ struct PreviewStage: View {
       panelStage(position: clipboardPosition, size: size) {
         ClipboardPanelSketch(
           showsLens: clipboardLens, showsLinkPreview: clipboardLinkPreview,
-          showsImageRow: clipboardImageRows
+          showsImageRow: clipboardImageRows, showsTabs: clipboardListTabs
         )
         .scaleEffect(0.5)
         .frame(width: size.width, height: size.height)
@@ -227,12 +266,31 @@ struct PreviewStage: View {
         MiniPanel(kind: .translate, fontScale: translateFontScale)
       }
     case .notesDeck:
-      NoteDeckSketch(edge: deckEdge, style: deckStyle, size: deckSize, step: step)
-        .frame(maxHeight: .infinity)
-        .animation(Style.Motion.glide.animation(reduced: reduceMotion), value: deckEdge)
+      NoteDeckSketch(
+        edge: deckEdge, style: deckStyle, size: deckSize, step: step,
+        alwaysFanned: deckAlwaysFanned, hidesPill: deckHidesPill, noteSize: deckNoteSize
+      )
+      .frame(maxHeight: .infinity)
+      .animation(Style.Motion.glide.animation(reduced: reduceMotion), value: deckEdge)
     case .recording:
       RecordingSketch(
         countdown: countdown, showsCursor: showsCursor, shortcutsOnly: shortcutsOnly, step: step)
+    case .clipboard(let scene):
+      ClipboardPreviewSketch(scene: scene, step: shown(last: scene.last))
+    case .launcher(let scene):
+      LauncherPreviewSketch(scene: scene, step: shown(last: scene.last))
+    case .translate(let scene):
+      TranslatePreviewSketch(scene: scene, step: shown(last: scene.last))
+    case .screenshot(let scene):
+      ScreenshotPreviewSketch(scene: scene, step: shown(last: scene.last))
+    case .record(let scene):
+      RecordPreviewSketch(scene: scene, step: shown(last: scene.last))
+    case .island(let scene):
+      IslandPreviewSketch(
+        scene: scene, step: shown(last: scene.last), geometry: geometry, drawn: drawn,
+        live: playing != nil)
+    case .notes(let scene):
+      NotesPreviewSketch(scene: scene, step: shown(last: scene.last))
     default: islandStage
     }
   }
@@ -381,6 +439,13 @@ struct PreviewStage: View {
     case .nowPlaying, .calendar, .levels: 1
     case .clipboardPanel, .launcherPanel, .translatePopup, .recording: 1
     case .notesDeck: 2
+    case .clipboard(let scene): scene.last
+    case .launcher(let scene): scene.last
+    case .translate(let scene): scene.last
+    case .screenshot(let scene): scene.last
+    case .record(let scene): scene.last
+    case .island(let scene): scene.last
+    case .notes(let scene): scene.last
     }
   }
 
@@ -411,7 +476,7 @@ struct PreviewStage: View {
     while !Task.isCancelled {
       step = 0
       island = Self.isIsland(scene) ? makeIsland(scene, step: 0) : nil
-      try? await Task.sleep(for: .milliseconds(400))
+      try? await Task.sleep(for: .milliseconds(lead(scene)))
       for next in 1...last(scene) {
         guard !Task.isCancelled else { return }
         withAnimation(animation(scene, step: next)) { advance(scene, to: next) }
@@ -437,6 +502,13 @@ struct PreviewStage: View {
         ? Style.Motion.glide.animation(reduced: false)
         : Style.Motion.island.animation(reduced: false)
     case .recording: Style.Curve.fadeIn
+    case .clipboard, .launcher, .translate, .screenshot, .record, .island:
+      Style.Motion.settle.animation(reduced: false)
+    // 那叠扇开、指针挪过去是 glide，便签打开同静止时那段（island）
+    case .notes(let scene):
+      scene.opens(at: step)
+        ? Style.Motion.island.animation(reduced: false)
+        : Style.Motion.glide.animation(reduced: false)
     default: Style.Motion.island.animation(reduced: false)
     }
   }
@@ -446,8 +518,21 @@ struct PreviewStage: View {
     switch (scene, step) {
     case (.hoverExpand, 1): Int(hoverDelay * 1000) + 300
     case (.notchClick, 1): 600
+    case (.clipboard(let scene), _): scene.delay(after: step)
+    case (.launcher(let scene), _): scene.delay(after: step)
+    case (.translate(let scene), _): scene.delay(after: step)
+    case (.screenshot(let scene), _): scene.delay(after: step)
+    case (.record(let scene), _): scene.delay(after: step)
+    case (.island(let scene), _): scene.delay(after: step, levelStay: levelStay)
+    case (.notes(let scene), _): scene.delay(after: step)
     default: 1600
     }
+  }
+
+  /// 第 0 步停多久（毫秒）：刘海岛那几段要先看清原来的样子（放着的歌、挂着的专注模式）
+  private func lead(_ scene: PreviewScene) -> Int {
+    if case .island(let scene) = scene { return scene.lead }
+    return 400
   }
 
   private func advance(_ scene: PreviewScene, to next: Int) {
@@ -460,8 +545,9 @@ struct PreviewStage: View {
 
   private static func isIsland(_ scene: PreviewScene) -> Bool {
     switch scene {
+    // 第 5 批那几段（.island）的岛由 IslandPreviewSketch 自己建、自己演
     case .placement, .squeeze, .clipboardPanel, .launcherPanel, .translatePopup, .notesDeck,
-      .recording:
+      .recording, .clipboard, .launcher, .translate, .screenshot, .record, .island, .notes:
       false
     default: true
     }
@@ -540,8 +626,8 @@ struct PreviewStage: View {
     }
   }
 
-  /// 那一张上列的两条提示（摆的，不是这台 Mac 的）
-  private static var records: [Island.Record] {
+  /// 那一张上列的两条提示（摆的，不是这台 Mac 的；第 5 批的几段也用）
+  static var records: [Island.Record] {
     [
       Island.Record(
         content: .init(

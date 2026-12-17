@@ -1620,7 +1620,9 @@ import Observation
     }
     if formatted {
       let plain = !pastesPlainByDefault
-      add(alternatePasteTitle, plain ? "doc.plaintext" : "textformat", "⌥↩", section: 0) {
+      // 带格式用 B I U（同列表行上的标记）：textformat 在中文系统上画成「格式」两个字
+      add(alternatePasteTitle, plain ? "doc.plaintext" : "bold.italic.underline", "⌥↩", section: 0)
+      {
         [unowned self] in paste(targets, plainText: plain)
       }
     }

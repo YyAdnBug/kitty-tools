@@ -8,6 +8,8 @@
 // 「+」›「新提醒」推进来的（fresh）还没存：画的是它，第一次改动、或点页头的「添加」时才加进列表（Reminder.saving），没改就
 // 离开的不留；启动器一句话认出的重复提醒也这样推进来、预填好（产品体检 C4：认出来不等于对，用户看一眼再存）。
 // 「进入状态屏」那一档靠状态屏插件：没添加时分段里没有它，下面一行灰着的「进入状态屏」+「添加状态屏」（P6，不写说明）。
+// 演示（2026-12-17「设置的演示」第 8 批，画法在 ReminderDetailDemos.swift）：「提醒方式」是整行四张大卡；标题、说明、重复、
+// 多久自己收起、进入哪个状态、专注模式时也照常提醒、没理会时再催行尾 ⓘ 里演一遍；声音、提示音行上一个喇叭，点了真的放。
 
 import AppKit
 import SwiftUI
@@ -25,6 +27,9 @@ struct ReminderDetail: View {
   @AppStorage(Prefs.reminders) private var data: Data?
   @AppStorage(Feature.statusScreen.prefsKey) private var statusScreenOn = Feature.statusScreen
     .defaultOn
+  @AppStorage(Feature.island.prefsKey) private var islandOn = Feature.island.defaultOn
+  /// 设置 › 提醒「专注模式开着时」那一档（「专注模式时也照常提醒」关着时照它演）
+  @AppStorage(Prefs.remindersDuringFocus) private var during = ReminderFocusStyle.light.rawValue
   @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
 
   private func dismiss() {
@@ -47,6 +52,8 @@ struct ReminderDetail: View {
   @State private var importProblem: String?
   /// 提示音菜单里「选择文件…」那一项的标记（不是声音）
   private static let chooseFile = "\u{0}choose"
+  /// 试听「朗读标题」用的（点了才建：系统的朗读器不便宜）
+  @State private var voice: Speaker?
 
   static var deleteMessage: String { String(localized: "自己加的、改过的提醒删掉就找不回来了。") }
 
@@ -102,22 +109,34 @@ struct ReminderDetail: View {
       Form {
         Section {
           // 没改过的示例显示翻好的（「喝水」在英文界面是 Drink Water），不动它就照存的中文留着（D6：只翻显示）
-          TextField(
-            "标题",
-            text: Binding {
-              editing.displayTitle
-            } set: { text in
-              guard text != editing.displayTitle else { return }
-              binding.wrappedValue.title = text
-            }, prompt: Text("如 喝水"))
-          TextField(
-            "说明",
-            text: Binding {
-              editing.displayDetail ?? ""
-            } set: { text in
-              guard text != (editing.displayDetail ?? "") else { return }
-              binding.wrappedValue.detail = text
-            }, prompt: Text("可不填"))
+          SettingRow(title: "标题", info: "到点时刘海上那张卡、全屏和状态屏上写的就是这一行。") {
+            TextField(
+              "标题",
+              text: Binding {
+                editing.displayTitle
+              } set: { text in
+                guard text != editing.displayTitle else { return }
+                binding.wrappedValue.title = text
+              }, prompt: Text("如 喝水")
+            )
+            .frame(maxWidth: 260)
+          } demo: {
+            ReminderTextDemo(line: .title, reminder: editing)
+          }
+          SettingRow(title: "说明", info: "写在标题下面一行，字小一点。") {
+            TextField(
+              "说明",
+              text: Binding {
+                editing.displayDetail ?? ""
+              } set: { text in
+                guard text != (editing.displayDetail ?? "") else { return }
+                binding.wrappedValue.detail = text
+              }, prompt: Text("可不填")
+            )
+            .frame(maxWidth: 260)
+          } demo: {
+            ReminderTextDemo(line: .detail, reminder: editing)
+          }
           SymbolGrid(selection: binding.symbol)
         } footer: {
           SectionFootnote("标题最多 \(Reminder.maxTitle) 个字，说明最多 \(Reminder.maxDetail) 个字。")
@@ -154,7 +173,14 @@ struct ReminderDetail: View {
     _ binding: Binding<Reminder>, editing: Reminder, statuses: [StatusPreset]
   ) -> some View {
     Section {
-      Picker(
+      // 「设置的演示」第 8 批：四张大卡（这一页最要紧的样子）
+      ThumbnailRow(
+        title: "提醒方式", caption: "\(editing.alert.explanation)", layout: .largeCards,
+        // 状态屏插件没添加时不给「进入状态屏」（指向别的功能的东西跟着它的开关，mac-native §1）；已经选了的照旧显示
+        options: Reminder.Alert.allCases.filter {
+          $0 != .status || statusAdded || editing.alert == .status
+        },
+        name: { $0.title },
         selection: Binding {
           editing.alert
         } set: { alert in
@@ -169,19 +195,7 @@ struct ReminderDetail: View {
           }
           binding.wrappedValue = next
         }
-      ) {
-        // 状态屏插件没添加时分段里不给「进入状态屏」（指向别的功能的东西跟着它的开关，mac-native §1；分段控件的一段
-        // 灰不了）；已经选了的照旧显示
-        ForEach(
-          Reminder.Alert.allCases.filter {
-            $0 != .status || statusAdded || editing.alert == .status
-          }, id: \.self
-        ) { Text($0.title).tag($0) }
-      } label: {
-        Text("提醒方式")
-        Text(editing.alert.explanation)
-      }
-      .accentSegmented()
+      ) { ReminderAlertThumbnail(alert: $0, reminder: editing) }
       // 产品体检 P6：没添加时灰着这一档、行尾「添加状态屏」（添加了留在这一页）
       if !statusAdded {
         LabeledContent {
@@ -192,28 +206,46 @@ struct ReminderDetail: View {
         }
       }
       if editing.alert == .full {
-        Picker("多久自己收起", selection: binding.fullSeconds) {
-          ForEach(Reminder.fullChoices, id: \.self) {
-            Text($0 == 0 ? String(localized: "点了才收") : Reminder.durationTitle($0)).tag($0)
+        SettingRow(title: "多久自己收起", info: "全屏提醒过了这么久自己收起；选「点了才收」就一直盖着，点了按钮才收。") {
+          Picker("多久自己收起", selection: binding.fullSeconds) {
+            ForEach(Reminder.fullChoices, id: \.self) {
+              Text($0 == 0 ? String(localized: "点了才收") : Reminder.durationTitle($0)).tag($0)
+            }
           }
+        } demo: {
+          ReminderFullCloseDemo(seconds: editing.fullSeconds, reminder: editing)
         }
       }
       if editing.alert == .status {
-        Picker(
-          "进入哪个状态",
-          selection: Binding {
-            Self.status(for: editing, in: statuses)?.id ?? ""
-          } set: {
-            binding.wrappedValue.statusID = $0
+        SettingRow(title: "进入哪个状态", info: "到点直接进入这个状态，样式、自动结束照 设置 › 状态屏 里它的设置。") {
+          Picker(
+            "进入哪个状态",
+            selection: Binding {
+              Self.status(for: editing, in: statuses)?.id ?? ""
+            } set: {
+              binding.wrappedValue.statusID = $0
+            }
+          ) {
+            ForEach(statuses) { Text($0.displayTitle).tag($0.id) }
           }
-        ) {
-          ForEach(statuses) { Text($0.displayTitle).tag($0.id) }
+        } demo: {
+          ReminderStatusDemo(preset: Self.status(for: editing, in: statuses), reminder: editing)
         }
       }
       // 拍板 B4：要紧的穿过专注模式（同系统通知的「时间敏感」）
-      Toggle(isOn: binding.duringFocus) {
-        Text("专注模式时也照常提醒")
-        Text("加了 Kitty Tools 滤镜的专注模式开着时，这一条照样按上面的方式提醒")
+      SettingRow(
+        title: "专注模式时也照常提醒", subtitle: "加了 Kitty Tools 滤镜的专注模式开着时，这一条照样按上面的方式提醒",
+        info: "给要紧的提醒用。关着时这一条跟着 设置 › 提醒 › 专注模式 那一档。"
+      ) {
+        Toggle("专注模式时也照常提醒", isOn: binding.duringFocus)
+          .toggleStyle(.accentSwitch)
+      } demo: {
+        ReminderDuringFocusDemo(
+          on: editing.duringFocus,
+          outcome: ReminderDemoOutcome(
+            ReminderFocusStyle(rawValue: during) ?? .light,
+            islandAdded: plugins.map { $0.contains(.island) } ?? islandOn),
+          reminder: editing)
       }
     } header: {
       Text(
@@ -229,10 +261,20 @@ struct ReminderDetail: View {
 
   private func soundSection(_ binding: Binding<Reminder>, editing: Reminder) -> some View {
     Section {
-      Picker("声音", selection: binding.sound) {
-        ForEach(Reminder.Sound.allCases, id: \.self) { Text($0.title).tag($0) }
+      // 喇叭 + 试听（「设置的演示」声音一类）：提示音真的放选的那一声，朗读标题真的念；「无」时停用
+      LabeledContent {
+        HStack(spacing: 8) {
+          DemoAuditionButton(enabled: editing.sound != .none) { audition(editing) }
+          Picker("声音", selection: binding.sound) {
+            ForEach(Reminder.Sound.allCases, id: \.self) { Text($0.title).tag($0) }
+          }
+          .labelsHidden()
+          .accentSegmented()
+          .fixedSize()
+        }
+      } label: {
+        Text("声音")
       }
-      .accentSegmented()
       if editing.sound == .chime {
         chimePicker(binding, editing: editing)
       }
@@ -256,7 +298,7 @@ struct ReminderDetail: View {
       } else {
         nil
       }
-    return Picker(
+    let picker = Picker(
       selection: Binding {
         editing.chime
       } set: { id in
@@ -283,22 +325,48 @@ struct ReminderDetail: View {
       }
     } label: {
       Text("提示音")
+    }
+    .labelsHidden()
+    .fixedSize()
+    .id(pickerReset)
+    // 喇叭 + 试听（「设置的演示」声音一类）：真的放选的那一声
+    return LabeledContent {
+      HStack(spacing: 8) {
+        DemoAuditionButton { ReminderSound.play(editing.chime, preview: true) }
+        picker
+      }
+    } label: {
+      Text("提示音")
       if let importProblem {
         Text(importProblem).foregroundStyle(Color(nsColor: .systemOrange))
       } else if let note {
         Text(note)
       }
     }
-    .id(pickerReset)
     .task { sounds = ReminderSound.choices() }
-    .onDisappear { ReminderSound.stopPreview() }
+    .onDisappear {
+      ReminderSound.stopPreview()
+      voice?.stop()
+    }
+  }
+
+  /// 试听「声音」那一行：提示音放一声，朗读标题念一遍（再点一下停）
+  private func audition(_ reminder: Reminder) {
+    switch reminder.sound {
+    case .none: break
+    case .chime: ReminderSound.play(reminder.chime, preview: true)
+    case .speak:
+      let speaker = voice ?? Speaker()
+      voice = speaker
+      speaker.toggle(reminder.displayTitle, language: nil)
+    }
   }
 
   /// 没理会时再催：不催 / 每 1–60 分钟几档 /「自定义…」，自定义时下面一行「每隔 [N] 分钟」（输入框 + 步进器，1–120）
   @ViewBuilder
   private func nagRows(_ binding: Binding<Reminder>, editing: Reminder) -> some View {
     let isCustom = customNag || !Reminder.nagChoices.contains(editing.nagMinutes)
-    Picker(
+    let picker = Picker(
       selection: Binding {
         isCustom ? Self.customNagTag : editing.nagMinutes
       } set: { value in
@@ -316,7 +384,14 @@ struct ReminderDetail: View {
       Text("自定义…").tag(Self.customNagTag)
     } label: {
       Text("没理会时再催")
-      Text("没点「知道了」或「稍后」就再响一次，第 3 次换成全屏，之后不再催")
+    }
+    SettingRow(
+      title: "没理会时再催", subtitle: "没点「知道了」或「稍后」就再响一次，第 3 次换成全屏，之后不再催",
+      info: "隔这么久再响一次；点了「知道了」或「稍后」就不再催。"
+    ) {
+      picker
+    } demo: {
+      ReminderNagDemo(minutes: editing.nagMinutes)
     }
     if isCustom {
       let minutes = Binding {
@@ -399,15 +474,19 @@ private struct ScheduleSection: View {
   var body: some View {
     let repeats = schedule.repeats
     Section {
-      Picker(
-        "重复",
-        selection: Binding {
-          repeats
-        } set: {
-          schedule = schedule.repeating($0, now: now)
+      SettingRow(title: "重复", info: "日历上标着的日子会响；每隔一阵的那几天里一天响好几次。") {
+        Picker(
+          "重复",
+          selection: Binding {
+            repeats
+          } set: {
+            schedule = schedule.repeating($0, now: now)
+          }
+        ) {
+          ForEach(Reminder.Schedule.Repeat.allCases, id: \.self) { Text($0.title).tag($0) }
         }
-      ) {
-        ForEach(Reminder.Schedule.Repeat.allCases, id: \.self) { Text($0.title).tag($0) }
+      } demo: {
+        ReminderCalendarDemo(schedule: schedule, now: now)
       }
       switch schedule.kind {
       case .once:

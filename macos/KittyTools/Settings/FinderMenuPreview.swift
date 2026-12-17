@@ -222,7 +222,7 @@ extension FinderMenuItem.Entry {
     switch item {
     case .newFile: "kitty.finder.new.file"
     case .copyPath: "kitty.finder.copy.path"
-    case .copyName: "textformat"
+    case .copyName: "tag.fill"
     case .copyText: "text.viewfinder"
     case .transfer: "arrowshape.turn.up.right.fill"
     case .copyTo: "plus.square.fill.on.square.fill"
@@ -231,7 +231,7 @@ extension FinderMenuItem.Entry {
     case .extract: "archivebox.fill"
     case .fixNames: "wand.and.stars"
     case .showHidden: "eye.fill"
-    case .hide: index == 0 ? "eye.slash.fill" : "textformat.abc"
+    case .hide: index == 0 ? "eye.slash.fill" : "eye.slash.circle.fill"
     case .hash: "number"
     case .deskAlias: "link"
     case .erase: "trash.slash.fill"

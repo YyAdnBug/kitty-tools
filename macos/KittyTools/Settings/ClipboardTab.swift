@@ -3,6 +3,8 @@
 // 精确匹配，体检 A11）。面板位置、透镜、图片行、链接预览在第一组、页头预览的底下（2026-12-10 手测反馈：原来在「高级…」里，
 // 表单盖着预览、换了看不见；表单里自带的示意图又占了表单一半多）——预览画的就是这四样。「高级…」：面板大小、图片里的文字。
 // 片段展开的两节 2026-12-05 跟着片段挪到 设置 › 片段（SnippetsTab）。
+// 「设置的演示」第 2 批（2026-12-17，ClipboardDemos.swift）：页头那块舞台停在别的行上时换成那一行的画面（时间轴、容量条、名单、
+// 单击粘贴、纯文本、敏感文本），「高级…」的面板大小、识别文字在 ⓘ 里演。
 // 上限类设置改了立即生效（执行一次清理）；会删掉东西时先问（第四轮体检 E4，取消就不改）。控件分工（Whisker §6）：
 // > 5 项弹出菜单、3–5 项单选（选项字长、英文横排放不下的用弹出菜单）。排除的 App 跟着偏好走：同步 / 导入换了列表，开着的
 // 页面跟上，改的时候也从偏好现读（E19）。
@@ -67,6 +69,7 @@ struct ClipboardTab: View {
             position: $panelPosition
           )
           .disabled(panelStyle == "cards")
+          .previews(.clipboardPanel)
           .settingsAnchor(.clipboardPanelPosition)
           // 收藏做成看得见、点得到的按钮（2026-12-16 用户要的，又要默认不变）：卡片样式的顶栏一直有这一排
           SettingRow(
@@ -78,6 +81,8 @@ struct ClipboardTab: View {
               .toggleStyle(.accentSwitch)
           }
           .disabled(panelStyle == "cards")
+          // 停在这一行：开着演点星星、点文件夹，关着演按 Tab 轮着筛（「设置的演示」第 2 批）
+          .previews(.clipboard(.listTabs))
           .settingsAnchor(.clipboardListTabs)
           SettingRow(
             title: "选中时原地展开预览", info: "关掉就是纯列表，一屏多露出几行。"
@@ -86,6 +91,7 @@ struct ClipboardTab: View {
               .toggleStyle(.accentSwitch)
           }
           .disabled(panelStyle == "cards")
+          .previews(.clipboardPanel)
           .settingsAnchor(.clipboardLens)
           SettingRow(
             title: "列表里直接显示图片", subtitle: "图片条目显示成一张小图，选中时原地放大",
@@ -95,6 +101,7 @@ struct ClipboardTab: View {
               .toggleStyle(.accentSwitch)
           }
           .disabled(panelStyle == "cards")
+          .previews(.clipboardPanel)
           .settingsAnchor(.clipboardImageRows)
           SettingRow(
             title: "链接显示网页标题和图片", subtitle: "选中链接时联网读取", info: "本机、内网和带登录令牌的网址不读。"
@@ -102,9 +109,9 @@ struct ClipboardTab: View {
             Toggle("链接显示网页标题和图片", isOn: $linkPreview)
               .toggleStyle(.accentSwitch)
           }
+          .previews(.clipboardPanel)
           .settingsAnchor(.clipboardLinkPreview)
         }
-        .previews(.clipboardPanel)
         .gated(by: .clipboard)
       }
       Section {
@@ -117,6 +124,7 @@ struct ClipboardTab: View {
         }
         // 两个弹出菜单是同一节里挨着的兄弟：id 要各不相同，同一个值的话 SwiftUI 当成同一个视图、第二行画成第一行
         .id("days-\(limitPickers)")
+        .previews(.clipboard(.retention))
         .settingsAnchor(.clipboardRetention)
         SettingRow(title: "图片最多占用", info: "只算普通历史里的图片，收藏的不算。") {
           Picker("图片最多占用", selection: limited(.imageMB)) {
@@ -126,8 +134,10 @@ struct ClipboardTab: View {
           }
         }
         .id("imageMB-\(limitPickers)")
+        .previews(.clipboard(.images))
         .settingsAnchor(.clipboardImageBudget)
         LabeledContent("图片当前占用", value: imageUsage)
+          .previews(.clipboard(.images))
           .settingsAnchor(.clipboardImageUsage)
       } header: {
         Text("历史")
@@ -142,6 +152,7 @@ struct ClipboardTab: View {
             Toggle("单击条目直接粘贴", isOn: $pasteOnClick)
               .toggleStyle(.accentSwitch)
           }
+          .previews(.clipboard(.pasteOnClick))
           .settingsAnchor(.clipboardPasteOnClick)
           SettingRow(
             title: "默认粘贴为纯文本", subtitle: "↩ 粘贴纯文本，⌥↩ 保留格式", info: "文字的格式总是记下来。"
@@ -149,12 +160,14 @@ struct ClipboardTab: View {
             Toggle("默认粘贴为纯文本", isOn: $pastePlain)
               .toggleStyle(.accentSwitch)
           }
+          .previews(.clipboard(.pastePlain))
           .settingsAnchor(.clipboardPastePlain)
         }
         .gated(by: .clipboard)
         Section("隐私") {
           Toggle("不记录疑似密钥和银行卡号", isOn: $blockSensitive)
             .gated(by: .clipboard)
+            .previews(.clipboard(.sensitive))
             .settingsAnchor(.clipboardBlockSensitive)
           Picker(selection: autoClear) {
             ForEach(AutoClear.allCases, id: \.self) { Text(plain: $0.title).tag($0) }
@@ -162,16 +175,20 @@ struct ClipboardTab: View {
             Text("自动清空普通历史")
             Text("收藏和片段不清")
           }
+          .previews(.clipboard(.autoClear))
           .settingsAnchor(.clipboardAutoClear)
           DangerButton("立即清空普通历史…") { confirmClear = true }
+            .previews(.clipboard(.clearNow))
             .settingsAnchor(.clipboardClearNow)
         }
       }
       LaterSections(2) {
         Section {
           excludedList
+            .previews(.clipboard(.excluded))
         } header: {
           InfoHeader("不记录这些 App 里的复制", info: "密码管理器通常会自己标记「不要记录」，这里只是兜底。")
+            .previews(.clipboard(.excluded))
             .settingsAnchor(.clipboardExcludedApps)
             .listEditing {
               ListEditBar(
@@ -241,7 +258,8 @@ struct ClipboardTab: View {
       PanelSizeRow(
         detail: "拖面板的边改大小", info: "拖左右两边改宽度，拖下边改最多显示几行。",
         widthKey: Prefs.clipboardPanelWidth,
-        heightKey: Prefs.clipboardPanelRows, defaultWidth: Style.listPanelWidth
+        heightKey: Prefs.clipboardPanelRows, defaultWidth: Style.listPanelWidth,
+        demo: AnyView(PanelSizeDemo(kind: .clipboard))
       )
       // 卡片样式横跨屏幕、高度固定，不看这里（issue #88）
       .disabled(panelStyle == "cards")
@@ -249,8 +267,16 @@ struct ClipboardTab: View {
     }
     .gated(by: .clipboard)
     Section("内容") {
-      Toggle("识别图片中的文字，用于搜索", isOn: $imageOCR)
-        .settingsAnchor(.clipboardOCR)
+      // ⓘ 里演搜图里的字找到这张图（「设置的演示」第 2 批，D7）
+      SettingRow(
+        title: "识别图片中的文字，用于搜索", info: "图片进历史后在这台 Mac 上识别里面的文字，搜索时也搜它；不上传。"
+      ) {
+        Toggle("识别图片中的文字，用于搜索", isOn: $imageOCR)
+          .toggleStyle(.accentSwitch)
+      } demo: {
+        ClipboardOCRDemo(on: imageOCR)
+      }
+      .settingsAnchor(.clipboardOCR)
     }
     .gated(by: .clipboard)
   }
@@ -546,6 +572,8 @@ struct ClipboardPanelSketch: View {
   let showsLinkPreview: Bool
   /// 列表里直接显示图片：图片那一行画成一张小图（设置页钉着的预览用）
   var showsImageRow = false
+  /// 搜索框右边显示收藏和收藏夹：右边一排三个小标签，第一个亮着（设置页钉着的预览用）
+  var showsTabs = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
@@ -558,6 +586,18 @@ struct ClipboardPanelSketch: View {
         Capsule().fill(Style.brand.opacity(0.22)).frame(width: 22, height: 8)
         Capsule().fill(.primary.opacity(0.12)).frame(width: 70, height: 5)
         Spacer()
+        if showsTabs {
+          HStack(spacing: 4) {
+            ForEach(["tray.full.fill", "star.fill", "folder.fill"], id: \.self) { symbol in
+              let on = symbol == "tray.full.fill"
+              Image(systemName: symbol).font(.system(size: 8, weight: .bold))
+                .foregroundStyle(on ? AnyShapeStyle(Style.brandInk) : AnyShapeStyle(.secondary))
+                .frame(width: 22, height: 13)
+                .background(on ? Style.brand.opacity(0.24) : .primary.opacity(0.07), in: Capsule())
+            }
+          }
+          .transition(.opacity)
+        }
       }
       .padding(.horizontal, 10)
       .frame(height: 22)
@@ -597,6 +637,7 @@ struct ClipboardPanelSketch: View {
     .animation(reduceMotion ? nil : Style.Motion.settle.animation(), value: showsLens)
     .animation(reduceMotion ? nil : Style.Motion.settle.animation(), value: showsLinkPreview)
     .animation(reduceMotion ? nil : Style.Motion.settle.animation(), value: showsImageRow)
+    .animation(reduceMotion ? nil : Style.Motion.settle.animation(), value: showsTabs)
     .padding(.vertical, 6)
     .accessibilityHidden(true)
   }

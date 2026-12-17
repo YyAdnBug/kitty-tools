@@ -7,6 +7,8 @@
 // （改短保留期 / 改小占用会删掉东西时先问，第四轮体检 E24）。「高级…」：存出去的文件（JPG、Retina 1 倍）、计时（延时截图倒数、
 // 叫出晾衣绳前停多久）、识字与钉图（换行接起来 + 实时对照、钉图上的字可选、空闲时释放识字模型）。录屏、录音的设置在「录制」页。
 // 页头画在自己的 NavigationStack 里，推进子页时一起换掉。
+// 「设置的演示」第 4 批（2026-12-17，ScreenshotDemos.swift）：外面和两个子页停在哪一行页头舞台演哪一段，识字、窗口阴影是缩略图，
+// 圆角滑块旁一张跟着变的小图，「高级…」的六行在行尾 ⓘ 里演。
 
 import AppKit
 import SwiftUI
@@ -153,6 +155,7 @@ struct ScreenshotTab: View {
                 }
               }
             }
+            .previews(.screenshot(.clotheslineReveal))
             .settingsAnchor(.screenshotClotheslineReveal)
           }
         }
@@ -173,40 +176,37 @@ struct ScreenshotTab: View {
         }
         // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew）
         .onChange(of: copyAs) { WhatsNew.touch(section: "截图拷贝为", of: .screenshot) }
+        .previews(.screenshot(.copyAs))
         .settingsAnchor(.screenshotCopyAs)
         .gated(by: .screenshot)
         // 两种结果做成两项的选单（mac-native §1「让已有的功能找得到」②）；工具栏识字按钮旁的 ▾ 是同一个偏好（2026-12-16）
-        SettingRow(
-          title: "识字",
-          subtitle: "截图工具栏上的「识字」",
+        // 两张缩略图（「设置的演示」第 4 批）：整段都选上 / 只选中一句
+        ThumbnailRow(
+          title: "识字", caption: Self.picksTextCaption(picksText),
           info:
-            "拷贝全部文字：认出来就整段拷走，有二维码时拷它的内容。在图上选字：把认出的字标在截图上，拖动挑要的几句，⌘C 或 ↩ 拷贝；没选就拷全部。识字按钮右边的 ▾ 里也能切换。"
-        ) {
-          Picker("识字", selection: $picksText) {
-            Text("拷贝全部文字").tag(false)
-            Text("在图上选字").tag(true)
-          }
-          .accentSegmented()
-        }
+            "拷贝全部文字：认出来就整段拷走，有二维码时拷它的内容。在图上选字：把认出的字标在截图上，拖动挑要的几句，⌘C 或 ↩ 拷贝；没选就拷全部。识字按钮右边的 ▾ 里也能切换。",
+          options: [false, true],
+          name: { $0 ? String(localized: "在图上选字") : String(localized: "拷贝全部文字") },
+          selection: $picksText
+        ) { PicksTextThumbnail(picks: $0) }
         .settingsAnchor(.screenshotPicksText)
         .gated(by: .screenshot)
         SaveDirectoryRow(
           title: "快速保存到", subtitle: "录屏、录音也存这里",
           info: "按 ⌘S 或工具栏的「存储」存到这里，文件名是「截图 日期 时间.png」，重名自动加序号。没选过时跟随系统截屏的存储位置。"
         )
+        .previews(.screenshot(.saveFolder))
         .settingsAnchor(.screenshotSaveFolder)
         SettingRow(
           title: "截图时播放快门声",
           info: "拷贝、存储、钉图时响；还要 系统设置 › 声音 里的「播放用户界面音效」开着。截图翻译、识字不出声。"
         ) {
-          Button("试听", systemImage: "speaker.wave.2.fill") { FlyCard.playShutter() }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
-            .disabled(!shutterSound)
-            .help("试听快门声")
+          // 试听真的放快门声（关着时不能点；同系统设置 › 声音里那一行）
+          DemoAuditionButton(enabled: shutterSound, help: "试听快门声") { FlyCard.playShutter() }
           Toggle("截图时播放快门声", isOn: $shutterSound)
             .toggleStyle(.accentSwitch)
         }
+        .previews(.screenshot(.shutter))
         .settingsAnchor(.screenshotShutter)
         .gated(by: .screenshot)
       } header: {
@@ -247,6 +247,8 @@ struct ScreenshotTab: View {
           Text("框选、标注、长截图和录屏的按键")
           Text("拖动框选，数字键换标注工具，↩ 拷贝")
         }
+        // 舞台演拖动框选 → 按方框的键 → ↩ 拷贝；键照「截图里的快捷键…」改过的写（两个按钮同一段）
+        .previews(.screenshot(.keys))
         .settingsAnchor(.screenshotKeys)
       }
       .gated(by: .screenshot)
@@ -269,9 +271,11 @@ struct ScreenshotTab: View {
 
   /// 设置 › 截图 › 框选与截取（拍板 3，原来在「高级…」和外面）：框的时候看到什么、截下来的图长什么样
   private var capturePage: some View {
+    // 页头下面钉一块舞台（「设置的演示」第 4 批）：停在哪一行演哪一段，没停着时演悬停时识别
     SubpageForm(
       subpage: .screenshotCapture,
-      status: Self.captureValue(radius: cornerRadius, toolbar: toolbarAlign)
+      status: Self.captureValue(radius: cornerRadius, toolbar: toolbarAlign),
+      preview: .screenshot(.elements)
     ) {
       Section {
         ThumbnailRow(
@@ -305,6 +309,7 @@ struct ScreenshotTab: View {
         .onChange(of: ElementDetection(finds: findsElements, web: findsWebElements)) {
           WhatsNew.touch(section: "悬停时识别", of: .screenshot)
         }
+        .previews(.screenshot(.elements))
         .settingsAnchor(.screenshotElements)
         if findsElements, !trusted {
           PermissionRow(
@@ -322,6 +327,7 @@ struct ScreenshotTab: View {
         }
         // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew）
         .onChange(of: keepsColors) { WhatsNew.touch(section: "框选时保持屏幕原色", of: .screenshot) }
+        .previews(.screenshot(.keepsColors))
         .settingsAnchor(.screenshotKeepsColors)
         SettingRow(
           title: "框选时显示操作提示",
@@ -330,6 +336,7 @@ struct ScreenshotTab: View {
           Toggle("框选时显示操作提示", isOn: $showsHint)
             .toggleStyle(.accentSwitch)
         }
+        .previews(.screenshot(.hint))
         .settingsAnchor(.screenshotHint)
       } header: {
         Text("框选时")
@@ -343,6 +350,8 @@ struct ScreenshotTab: View {
           isNew: WhatsNew.marks(section: "截图圆角", of: .screenshot, in: navigation.fresh)
         ) {
           HStack(spacing: 8) {
+            // 跟着滑块变圆的小图（「设置的演示」第 4 批）
+            CornerRadiusThumbnail(radius: cornerRadius)
             Slider(value: $cornerRadius, in: Prefs.screenshotCornerRadii, step: 2) {
               Text("截图圆角")
             }
@@ -359,19 +368,21 @@ struct ScreenshotTab: View {
         // 拖过这一行，「新」就算看过了（0.10.2，WhatsNew）
         .onChange(of: cornerRadius) { WhatsNew.touch(section: "截图圆角", of: .screenshot) }
         .settingsAnchor(.screenshotCorners)
-        SettingRow(
-          title: "窗口截图带阴影",
+        // 两张缩略图（「设置的演示」第 4 批）：带透明边和阴影 / 照截图圆角直接裁下
+        ThumbnailRow(
+          title: "窗口截图带阴影", caption: Self.shadowCaption(windowShadow),
           info:
-            "画面就是框选时看到的；别的 App 的窗口挡住的地方换成这扇窗口自己的，拷贝、存储、钉图都带透明边。框选时这扇窗口的框照它自己的圆角画；选区拖动过、窗口有一部分在屏幕外、关掉这项时按「截图圆角」裁。"
-        ) {
-          Toggle("窗口截图带阴影", isOn: $windowShadow)
-            .toggleStyle(.accentSwitch)
-        }
+            "画面就是框选时看到的；别的 App 的窗口挡住的地方换成这扇窗口自己的，拷贝、存储、钉图都带透明边。框选时这扇窗口的框照它自己的圆角画；选区拖动过、窗口有一部分在屏幕外、关掉这项时按「截图圆角」裁。",
+          options: [true, false],
+          name: { $0 ? String(localized: "带阴影") : String(localized: "不带阴影") },
+          selection: $windowShadow
+        ) { WindowShadowThumbnail(shadow: $0) }
         .settingsAnchor(.screenshotWindowShadow)
         SettingRow(title: "截图带上鼠标指针", info: "带上的是按快捷键那一刻的指针；识字、截图翻译不带。") {
           Toggle("截图带上鼠标指针", isOn: $cursor)
             .toggleStyle(.accentSwitch)
         }
+        .previews(.screenshot(.cursor))
         .settingsAnchor(.screenshotCursor)
         SettingRow(
           title: "截图、录屏时隐藏桌面图标",
@@ -380,6 +391,7 @@ struct ScreenshotTab: View {
           Toggle("截图、录屏时隐藏桌面图标", isOn: $hidesDesktopIcons)
             .toggleStyle(.accentSwitch)
         }
+        .previews(.screenshot(.hideDesktop))
         .settingsAnchor(.screenshotHideDesktop)
       } header: {
         Text("截下来的图")
@@ -393,6 +405,18 @@ struct ScreenshotTab: View {
   static func cornerSubtitle(windowShadow: Bool) -> LocalizedStringResource {
     if windowShadow { return "拖出来的框和截图用它，整扇窗口按自己的" }
     return "框选的框和截出来的图都是这个圆角"
+  }
+
+  /// 「识字」那一行随选项换的那句（同 placementSubtitle 别写成三元式）
+  static func picksTextCaption(_ picks: Bool) -> LocalizedStringResource {
+    if picks { return "工具栏的「识字」在图上挑着拷" }
+    return "工具栏的「识字」认出来整段拷走"
+  }
+
+  /// 「窗口截图带阴影」随选项换的那句
+  static func shadowCaption(_ shadow: Bool) -> LocalizedStringResource {
+    if shadow { return "带透明边和阴影，四角照窗口自己的" }
+    return "照「截图圆角」直接裁下，没有阴影"
   }
 
   /// 「截完图放哪」的副标题：跟着选的那一项（别写成三元式：抽字会漏）
@@ -420,9 +444,12 @@ struct ScreenshotTab: View {
 
   /// 设置 › 截图 › 截图历史：开关、保留多久、最多占用、打开历史、现在清空（两个上限改小时先问：确认框挂在页面的栈外面）
   private var historyPage: some View {
+    // 页头下面钉一块舞台（「设置的演示」第 4 批）：记不记、保留多久、最多占用、打开和清空
     SubpageForm(
       subpage: .screenshotHistory,
-      status: Self.historyValue(keeps: keepsHistory, days: historyDays, megabytes: historyMegabytes)
+      status: Self.historyValue(
+        keeps: keepsHistory, days: historyDays, megabytes: historyMegabytes),
+      preview: .screenshot(.history)
     ) {
       Section {
         SettingRow(
@@ -432,12 +459,14 @@ struct ScreenshotTab: View {
           Toggle("保留截图历史", isOn: $keepsHistory.revealsRows)
             .toggleStyle(.accentSwitch)
         }
+        .previews(.screenshot(.history))
         .settingsAnchor(.screenshotHistory)
         if keepsHistory {
           Picker("保留", selection: limited(days: true)) {
             ForEach([7, 30, 90, 0], id: \.self) { Text(Self.daysTitle($0)).tag($0) }
           }
           .id("days \(limitPickers)")  // 两个选项的 id 不能一样：同一个 id 的兄弟视图会被当成同一个
+          .previews(.screenshot(.historyDays))
           .settingsAnchor(.screenshotHistoryDays)
           Picker("最多占用", selection: limited(days: false)) {
             ForEach(Prefs.shotHistoryMegabyteChoices, id: \.self) {
@@ -445,14 +474,17 @@ struct ScreenshotTab: View {
             }
           }
           .id("megabytes \(limitPickers)")
+          .previews(.screenshot(.historySize))
           .settingsAnchor(.screenshotHistorySize)
         }
         HStack {
           Button("打开截图历史…", action: openHistory)
+            .previews(.screenshot(.historyOpen))
             .settingsAnchor(.screenshotHistoryOpen)
           Spacer()
           DangerButton("现在清空…") { confirmClear = true }
             .disabled(shots?.items.isEmpty ?? true)
+            .previews(.screenshot(.historyClear))
             .settingsAnchor(.screenshotHistoryClear)
         }
       } footer: {
@@ -477,6 +509,9 @@ struct ScreenshotTab: View {
       ) {
         Toggle("存成 JPG", isOn: $savesJPEG.revealsRows)
           .toggleStyle(.accentSwitch)
+      } demo: {
+        // ⓘ 里并排比 PNG / JPG（「设置的演示」第 4 批，D7）
+        ShotFormatDemo(jpeg: savesJPEG)
       }
       .settingsAnchor(.screenshotJPEG)
       SettingRow(
@@ -485,6 +520,8 @@ struct ScreenshotTab: View {
       ) {
         Toggle("Retina 屏按 1 倍大小存", isOn: $savesOneX)
           .toggleStyle(.accentSwitch)
+      } demo: {
+        ShotScaleDemo(oneX: savesOneX)
       }
       .settingsAnchor(.screenshotOneX)
     } header: {
@@ -499,6 +536,8 @@ struct ScreenshotTab: View {
         Picker("延时截图倒数", selection: $delay) {
           ForEach(Prefs.screenshotDelayChoices, id: \.self) { Text("\($0) 秒").tag($0) }
         }
+      } demo: {
+        ShotDelayDemo(seconds: delay)
       }
       .settingsAnchor(.screenshotDelay)
       // 晾衣绳停多久才滑下来（2026-12-14 拍板 D2）：一年改一次，放这里；外面那行选了「不用悬停」或没用晾衣绳时变灰
@@ -511,6 +550,11 @@ struct ScreenshotTab: View {
           Text("0.6 秒").tag(0.6)
           Text("1 秒").tag(1.0)
         }
+      } demo: {
+        ClotheslineDelayDemo(
+          delay: revealDelay,
+          enabled: placement == Prefs.ShotPlacement.clothesline.rawValue
+            && reveal != Prefs.ClotheslineReveal.off.rawValue)
       }
       .disabled(
         placement != Prefs.ShotPlacement.clothesline.rawValue
@@ -537,6 +581,8 @@ struct ScreenshotTab: View {
       ) {
         Toggle("钉图上的字可以直接选", isOn: $pinSelectsText)
           .toggleStyle(.accentSwitch)
+      } demo: {
+        PinTextDemo(on: pinSelectsText)
       }
       .settingsAnchor(.screenshotPinText)
       SettingRow(
@@ -545,6 +591,8 @@ struct ScreenshotTab: View {
       ) {
         Toggle("空闲时释放识字模型", isOn: $releaseOCRWhenIdle)
           .toggleStyle(.accentSwitch)
+      } demo: {
+        ReleaseOCRDemo(on: releaseOCRWhenIdle)
       }
       .settingsAnchor(.screenshotReleaseOCR)
     } header: {

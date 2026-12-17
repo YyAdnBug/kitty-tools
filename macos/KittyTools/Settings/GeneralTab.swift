@@ -9,6 +9,8 @@
 // 同步 ›（SyncSection 原样搬进子页，行尾写上次同步）、备份与导出导入 ›（TransferSection 原样搬进子页）。
 // 「高级…」：呼出面板时挤压弹开、触控板触感、数据目录。
 // 页头画在自己的 NavigationStack 里，推进子页时一起换掉。
+// 页头下面钉着一块演示（2026-12-17「设置的演示」第 7 批，GeneralDemo）：功能、插件、语言、登录时打开、程序坞图标、「提示」那三行
+// 停在哪一行演哪一段；子页各钉自己的（GeneralSubpageDemos / GeneralDataDemos），「高级…」里的两行在 ⓘ 里演。
 
 import AVFoundation
 import ServiceManagement
@@ -54,6 +56,8 @@ struct GeneralTab: View {
   @State private var enabled = Feature.enabled
   /// 缺几项授权（「权限 ›」那一行）：页面出现、设置窗重新当 key 时重查（跨进程问系统，别放进初始值）
   @State private var missing = 0
+  /// 页头下面那块演示（「设置的演示」第 7 批，GeneralDemo）
+  @State private var demo = GeneralDemoFocus()
   /// 新功能标记读它（截图自检单独画这一页时没有）
   @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
 
@@ -69,8 +73,19 @@ struct GeneralTab: View {
   private var page: some View {
     VStack(spacing: 0) {
       PageHeader(page: .general)
+      GeneralDemo(enabled: enabled, language: language, loginOn: launchAtLogin.wrappedValue)
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
       form
     }
+    .environment(demo)
+    // 改了一行：不停在那一行上时也演一遍
+    .onChange(of: language) { demo.changed(.language) }
+    .onChange(of: loginStatus) { demo.changed(.login) }
+    .onChange(of: dockIconOnTahoe) { demo.changed(.dockIcon) }
+    .onChange(of: noticeLength) { demo.changed(.noticeLength) }
+    .onChange(of: hidesInFullScreen) { demo.changed(.hidesInFullScreen) }
+    .onChange(of: hidesFromCapture) { demo.changed(.hidesFromCapture) }
     .navigationTitle(SettingsPage.general.title)
     .navigationDestination(for: String.self) { route in
       Group {
@@ -157,6 +172,7 @@ struct GeneralTab: View {
         ) {
           navigation?.path = [FeaturesPage.route]
         }
+        .demoHover(GeneralDemoScene.features(nil))
         .settingsAnchor(.generalFeatures)
         // 插件页改版 D1：插件挪进侧栏的「插件」那一页（原名「全部插件」），这里一行带过去
         SettingsPushRow(
@@ -167,6 +183,7 @@ struct GeneralTab: View {
         ) {
           navigation?.page = .plugins
         }
+        .demoHover(GeneralDemoScene.plugins)
         .settingsAnchor(.generalPlugins)
         SettingsPushRow(
           subpage: .generalMenuBar, isNew: isNew(.generalMenuBar),
@@ -177,6 +194,7 @@ struct GeneralTab: View {
       }
       Section {
         languageRow
+          .demoHover(GeneralDemoScene.language)
           .settingsAnchor(.generalLanguage)
         LabeledContent("外观") { AppearancePicker(selection: $appearance) }
           .onChange(of: appearance) { AppAppearance.apply() }
@@ -202,6 +220,7 @@ struct GeneralTab: View {
           if let loginError { Text(loginError).foregroundStyle(.red) }
         }
         .disabled(!LaunchAtLogin.isInstalled)
+        .demoHover(GeneralDemoScene.login)
         .settingsAnchor(.generalLogin)
         if LaunchAtLogin.isInstalled, loginStatus == .requiresApproval {
           LabeledContent {
@@ -245,13 +264,16 @@ struct GeneralTab: View {
           Text("长").tag(Island.DwellLength.long.rawValue)
         }
       }
+      .demoHover(GeneralDemoScene.noticeLength)
       .settingsAnchor(.generalNoticeLength)
       SettingRow(title: "全屏时藏起来", info: "看视频、玩游戏时提示不出现；到点的提醒照常出现。") {
         Toggle("全屏时藏起来", isOn: $hidesInFullScreen)
           .toggleStyle(.accentSwitch)
       }
+      .demoHover(GeneralDemoScene.hidesInFullScreen)
       .settingsAnchor(.generalHidesInFullScreen)
       Toggle("截图、录屏时藏起来", isOn: $hidesFromCapture)
+        .demoHover(GeneralDemoScene.hidesFromCapture)
         .settingsAnchor(.generalHidesFromCapture)
       // 其他 App 发来的提示（issue #78）：推进一页，开关和来源名单在里面
       SettingsPushRow(
@@ -318,6 +340,7 @@ struct GeneralTab: View {
         Toggle("在程序坞显示图标", isOn: $dockIconOnTahoe)
           .toggleStyle(.accentSwitch)
       }
+      .demoHover(GeneralDemoScene.dockIcon)
       .settingsAnchor(.generalDockIcon)
     }
   }
@@ -341,6 +364,8 @@ struct GeneralTab: View {
       ) {
         Toggle("触控板触感", isOn: $haptics)
           .toggleStyle(.accentSwitch)
+      } demo: {
+        GeneralHapticsDemo(on: haptics)
       }
       .settingsAnchor(.generalHaptics)
     }
@@ -348,8 +373,13 @@ struct GeneralTab: View {
     Section {
       // 设置在系统的偏好设置里、日志在系统日志里，都不在这个目录：说明里不提（2026-10-29 照 Windows 的「数据目录」加）
       LabeledContent {
-        Button("在访达中显示") { NSWorkspace.shared.open(AppDelegate.supportDirectory) }
-          .accessibilityLabel("在访达中显示数据目录")
+        HStack(spacing: 8) {
+          InfoButton("剪贴板历史、便签、截图历史和每天的自动备份都存在这个文件夹里。", about: "数据目录") {
+            GeneralDataFolderDemo()
+          }
+          Button("在访达中显示") { NSWorkspace.shared.open(AppDelegate.supportDirectory) }
+            .accessibilityLabel("在访达中显示数据目录")
+        }
       } label: {
         Text("数据目录")
         Text("数据库、图片和每日备份都在这里")
@@ -454,16 +484,20 @@ private struct GeneralPermissionsPage: View {
   @State private var pasteboardBehavior = Self.currentPasteboardBehavior
   /// 页头那一句（缺几项）：出现时、设置窗重新当 key 时重查（跨进程问系统，别放进初始值：每次重建视图都会算一遍）
   @State private var missing = 0
+  /// 页头下面那块演示（「设置的演示」第 7 批，PermissionsDemo：给了 / 没给的对比）
+  @State private var demo = PermissionsDemoFocus()
 
   var body: some View {
     SubpageForm(
       subpage: .generalPermissions, status: GeneralTab.permissionsValue(missing: missing),
-      statusIsProblem: missing > 0
+      statusIsProblem: missing > 0, stage: AnyView(PermissionsDemo())
     ) {
       Section {
         PermissionRow.accessibility(granted: trusted, short: true)
+          .demoHover(PermissionsDemoScene.accessibility)
           .settingsAnchor(.generalAccessibility)
         PermissionRow.screenRecording(granted: screenRecording, short: true)
+          .demoHover(PermissionsDemoScene.screenRecording)
           .settingsAnchor(.generalScreenRecording)
         // 没问过时请求（系统弹框，回来就刷新）；拒绝过 / 受限的系统不再弹框，打开系统设置的麦克风页
         PermissionRow(
@@ -478,8 +512,11 @@ private struct GeneralPermissionsPage: View {
             microphone = Permissions.microphoneStatus
           }
         }
+        .demoHover(PermissionsDemoScene.microphone)
         .settingsAnchor(.generalMicrophone)
-        if #available(macOS 15.4, *) { pasteboardAccess }
+        if #available(macOS 15.4, *) {
+          pasteboardAccess.demoHover(PermissionsDemoScene.clipboard)
+        }
       } footer: {
         // 系统不会再弹框了、这里还是没授权：系统设置里那一项可能是旧的（显示开着却不算数）、或者第一次的框被别的软件拦了、
         // 列表里根本没有（issue #54 同一类）。说怎么从那一页重新加一遍
@@ -492,7 +529,11 @@ private struct GeneralPermissionsPage: View {
         }
       }
     }
-    .onAppear(perform: refresh)
+    .environment(demo)
+    .onAppear {
+      refresh()
+      demo.play(PermissionsDemoScene.tour)
+    }
     .onSettingsBecameKey(perform: refresh)
   }
 
@@ -539,12 +580,29 @@ private struct GeneralPermissionsPage: View {
 /// 设置 › 通用 › 同步：原来通用页上的那一节原样搬进来（SyncSection）
 private struct GeneralSyncPage: View {
   let syncer: NoteSyncer
+  /// 页头下面那块演示（「设置的演示」第 7 批，SyncDemo）
+  @State private var demo = SyncDemoFocus()
+
+  /// 勾着的那几类（演示照它飞不飞）
+  private var parts: Set<String> {
+    Set(([NoteSyncer.notesPart] + SyncRecords.Kind.allCases.map(\.rawValue)).filter(syncer.syncs))
+  }
 
   var body: some View {
     let value = GeneralTab.syncValue(status: syncer.status, lastSync: syncer.lastSync)
-    SubpageForm(subpage: .generalSync, status: value.text, statusIsProblem: value.isProblem) {
+    SubpageForm(
+      subpage: .generalSync, status: value.text, statusIsProblem: value.isProblem,
+      stage: AnyView(SyncDemo(isOn: syncer.folder != nil, parts: parts))
+    ) {
       SyncSection(syncer: syncer)
     }
+    .environment(demo)
+    .onAppear { demo.play([.sync]) }
+    // 勾了 / 取消了哪一类演哪一类；开关了同步演整个
+    .onChange(of: parts) { old, new in
+      if let part = old.symmetricDifference(new).first { demo.changed(.part(part)) }
+    }
+    .onChange(of: syncer.folder) { demo.changed(.sync) }
   }
 }
 
@@ -554,14 +612,27 @@ private struct GeneralBackupPage: View {
   let transfer: SettingsTransfer
   @AppStorage(Prefs.settingsBackupEnabled) private var backsUp = true
   @AppStorage(Prefs.settingsBackupProblem) private var backupProblem: String?
+  @AppStorage(Prefs.settingsBackupFolder) private var mirror: String?
   @State private var latest: Date?
+  /// 页头下面那块演示（「设置的演示」第 7 批，BackupDemo）
+  @State private var demo = BackupDemoFocus()
 
   var body: some View {
     let value = GeneralTab.backupValue(isOn: backsUp, failed: backupProblem != nil, latest: latest)
-    SubpageForm(subpage: .generalBackup, status: value.text, statusIsProblem: value.isProblem) {
+    SubpageForm(
+      subpage: .generalBackup, status: value.text, statusIsProblem: value.isProblem,
+      stage: AnyView(BackupDemo())
+    ) {
       TransferSection(transfer: transfer)
     }
-    .onAppear { latest = GeneralTab.latestBackup(transfer) }
+    .environment(demo)
+    // 改了一行：不停在那一行上时也演一遍
+    .onChange(of: backsUp) { demo.changed(.backup) }
+    .onChange(of: mirror) { demo.changed(.mirror) }
+    .onAppear {
+      latest = GeneralTab.latestBackup(transfer)
+      demo.play([.transfer, .backup])
+    }
     .onSettingsBecameKey { latest = GeneralTab.latestBackup(transfer) }
   }
 }
@@ -903,7 +974,8 @@ private struct FeatureGate: ViewModifier {
   /// 分组表单里系统的 .disabled 只让控件变淡、标签和说明不变（屏外实测；同通用页「图标样式」那行的注释），
   /// 一眼看不出这块用不了：整块再乘上禁用的不透明度
   func body(content: Content) -> some View {
-    content.disabled(!isOn).opacity(isOn ? 1 : Style.disabledOpacity)
+    content.disabled(!isOn).environment(\.gateDimmed, !isOn)
+      .opacity(isOn ? 1 : Style.disabledOpacity)
   }
 }
 

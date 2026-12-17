@@ -2,57 +2,97 @@
 // 左边名字 + 一句随选项换的小字（现在选的是什么样），右边一排缩略图——和别的控件一样放在行的右边（同系统设置 › 外观、
 // 通用 › 外观那排）。名字贴上沿、和缩略图的上边对齐；一行放不下（英文名字长）时整排换到下一行、仍靠右。
 // 选中的样子同通用 › 外观：外面一圈强调色（隔 1.5 pt 缝、圆角同心），名字加粗；换选中只让描边淡入，不做别的动画。
+// 2026-12-16「设置的演示」D3：每页 / 子页最要紧的一个主样式用 layout: .largeCards（整行铺开的大卡），其余多选一照旧小缩略图。
 // 缩略图照系统设置 › 通知那几张的画法：桌面渐变（同外观缩略图、悬停预览的小桌面）+ 白色圆角块，图里不写字。
 // 各个设置的缩略图画在这个文件后半（ShotPlacementThumbnail …）。
 
 import SwiftUI
 
 struct ThumbnailRow<Value: Hashable, Thumbnail: View>: View {
+  /// 小缩略图放在行右边（默认）；大卡整行铺开（每页 / 子页最多一个主样式，D3）
+  enum Layout { case compact, largeCards }
+
   let title: LocalizedStringResource
   /// 名字下面那句：现在选的这一项是什么样，跟着选项换
   let caption: LocalizedStringResource
   var info: LocalizedStringResource? = nil
+  /// 名字后面挂「新」（WhatsNew，同 SettingRow 的 isNew；第 3 批截图翻译那一行改成缩略图时加）
+  var isNew = false
+  var layout: Layout = .compact
   let options: [Value]
   /// 缩略图下面的名字（已经本地化好的字）
   let name: (Value) -> String
   @Binding var selection: Value
   @ViewBuilder let thumbnail: (Value) -> Thumbnail
+  @Environment(\.isEnabled) private var isEnabled
+  @Environment(\.gateDimmed) private var gateDimmed
 
   /// 缩略图的大小（同一排一样大）
   static var size: CGSize { ThumbnailMetrics.size }
   /// 四周给选中圈留的位置：描边 2.5 + 缝 1.5
   static var ring: CGFloat { 4 }
 
+  /// 禁用时整行（名字、小字、缩略图、选中圈）自己变淡：缩略图是自画样式的按钮，分组表单里 .disabled 不替它变淡；
+  /// 外面 gated(by:) 已经整块淡过时不再淡一遍
   var body: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack(alignment: .top, spacing: 8) {
-        label
-        Spacer(minLength: 8)
-        infoButton
-        picker
-      }
-      VStack(alignment: .leading, spacing: 6) {
-        label
+    rows.opacity(isEnabled || gateDimmed ? 1 : Style.disabledOpacity)
+  }
+
+  @ViewBuilder private var rows: some View {
+    switch layout {
+    case .compact:
+      ViewThatFits(in: .horizontal) {
         HStack(alignment: .top, spacing: 8) {
-          Spacer(minLength: 0)
+          label
+          Spacer(minLength: 8)
           infoButton
           picker
         }
+        VStack(alignment: .leading, spacing: 6) {
+          label
+          HStack(alignment: .top, spacing: 8) {
+            Spacer(minLength: 0)
+            infoButton
+            picker
+          }
+        }
+      }
+    case .largeCards:
+      VStack(alignment: .leading, spacing: 8) {
+        HStack(alignment: .top, spacing: 8) {
+          labelText
+          Spacer(minLength: 8)
+          if let info { InfoButton(info, about: title) }
+        }
+        HStack(spacing: 10) {
+          ForEach(options, id: \.self) { largeCell($0) }
+        }
+        // 左右选中圈往外露：首尾两张卡片的缩略图边线贴着行的左右边线
+        .padding(.horizontal, -Self.ring)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(plain: title))
       }
     }
   }
 
-  private var label: some View {
+  private var labelText: some View {
     VStack(alignment: .leading, spacing: 2) {
-      Text(plain: title)
+      HStack(spacing: 6) {
+        Text(plain: title)
+        if isNew { NewTag() }
+      }
       Text(plain: caption)
         .font(.subheadline)
         .foregroundStyle(.secondary)
         .contentTransition(.opacity)
         .animation(Style.Curve.fadeIn, value: selection)
     }
-    // 名字的上沿对齐缩略图的上边（缩略图外面有一圈留给选中圈的位置）
-    .padding(.top, Self.ring)
+  }
+
+  private var label: some View {
+    labelText
+      // 名字的上沿对齐缩略图的上边（缩略图外面有一圈留给选中圈的位置）
+      .padding(.top, Self.ring)
   }
 
   /// ⓘ 和别的行一样放在控件的左边（SettingRow），和缩略图上边对齐
@@ -102,6 +142,47 @@ struct ThumbnailRow<Value: Hashable, Thumbnail: View>: View {
     .accessibilityLabel(Text(name(value)))
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
+
+  /// 整行大卡的一格（D3）：等宽铺满、高 largeHeight，同心选中圈与小缩略图同一套
+  private func largeCell(_ value: Value) -> some View {
+    let selected = selection == value
+    let shape = RoundedRectangle(cornerRadius: Style.Radius.control, style: .continuous)
+    return Button {
+      selection = value
+    } label: {
+      VStack(spacing: 5) {
+        thumbnail(value)
+          .frame(maxWidth: .infinity)
+          .frame(height: ThumbnailMetrics.largeHeight)
+          .clipShape(shape)
+          .overlay(shape.hairlineBorder())
+          .padding(Self.ring)
+          .overlay {
+            if selected {
+              RoundedRectangle(cornerRadius: Style.Radius.card, style: .continuous)
+                .strokeBorder(Style.brand, lineWidth: 2.5)
+                .transition(.opacity)
+            }
+          }
+        Text(name(value))
+          .font(.system(size: 12, weight: selected ? .semibold : .regular))
+          .foregroundStyle(selected ? .primary : .secondary)
+          .lineLimit(1)
+          .minimumScaleFactor(0.85)
+      }
+      .frame(maxWidth: .infinity)
+      .contentShape(.rect)
+    }
+    .buttonStyle(ThumbnailButtonStyle())
+    .animation(Style.Curve.fadeIn, value: selected)
+    .accessibilityLabel(Text(name(value)))
+    .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+}
+
+extension EnvironmentValues {
+  /// 外面已经整块乘过 Style.disabledOpacity（功能关着的 gated(by:)）：里面禁用的 ThumbnailRow 不再自己淡一遍
+  @Entry var gateDimmed = false
 }
 
 /// 按下时略暗一点（同系统设置里的缩略图），不缩放
@@ -118,6 +199,8 @@ private struct ThumbnailButtonStyle: ButtonStyle {
 /// 缩略图的大小（各个设置的缩略图都按它画）
 enum ThumbnailMetrics {
   static let size = CGSize(width: 72, height: 46)
+  /// 整行大卡（D3）的画面高度（不含四周选中圈与下方选项名）
+  static let largeHeight: CGFloat = 74
 }
 
 /// 缩略图的底：一小块桌面（壁纸渐变 + 顶上一条菜单栏），内容摆在上面（坐标按 ThumbnailRow.size 72 × 46）
@@ -132,6 +215,24 @@ struct ThumbnailDesk<Content: View>: View {
         endPoint: .bottom)
       Color(white: colorScheme == .dark ? 0 : 1, opacity: 0.35).frame(height: 4)
       content
+    }
+  }
+}
+
+/// 整行大卡（D3）的底：壁纸渐变 + 6 pt 菜单栏，内容居中铺开（不依赖 72 × 46 的写死坐标）
+struct LargeCardDesk<Content: View>: View {
+  @Environment(\.colorScheme) private var colorScheme
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    ZStack(alignment: .top) {
+      LinearGradient(
+        colors: AppearanceThumbnail.wallpaper(dark: colorScheme == .dark), startPoint: .top,
+        endPoint: .bottom)
+      Color(white: colorScheme == .dark ? 0 : 1, opacity: 0.35).frame(height: 6)
+      content
+        .padding(.top, 6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
   }
 }

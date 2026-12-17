@@ -464,8 +464,9 @@ struct TrackpadGesturesDemo: View {
   /// 会做什么：Kitty 的功能、启动器命令一块小面板，发快捷键键帽，系统动作系统的样子；没设什么都不画
   @ViewBuilder private func result(_ target: TrackpadGestureTarget?) -> some View {
     switch target {
-    case .action(let action)?: panel(symbol: action.symbol, color: action.color)
-    case .command?: panel(symbol: HotKeyAction.launcher.symbol, color: HotKeyAction.launcher.color)
+    case .action(let action)?: HotkeysDemo.panel(symbol: action.symbol, color: action.color)
+    case .command?:
+      HotkeysDemo.panel(symbol: HotKeyAction.launcher.symbol, color: HotKeyAction.launcher.color)
     case .keys(let key?)?:
       // 同系统音量那种深色小方块，键帽照深色画（浅色外观里也一样）
       KeyCombo(key.display)
@@ -554,24 +555,6 @@ struct TrackpadGesturesDemo: View {
   }
 
   private static let hud = Color.black.opacity(0.72)
-
-  /// 一块小面板：搜索框、它的色块、两行字（ThumbnailBlock 深色外观里也是浅的，线照浅底画）
-  private func panel(symbol: String, color: Color) -> some View {
-    let line = Color.black.opacity(0.14)
-    return VStack(alignment: .leading, spacing: 7) {
-      Capsule().fill(Color.black.opacity(0.06)).frame(height: 9)
-      HStack(spacing: 7) {
-        KindTile(symbol: symbol, color: color, size: 20)
-        VStack(alignment: .leading, spacing: 4) {
-          Capsule().fill(line).frame(width: 54, height: 4)
-          Capsule().fill(line).frame(width: 38, height: 4)
-        }
-      }
-    }
-    .padding(8)
-    .frame(width: 124, alignment: .leading)
-    .background(ThumbnailBlock(radius: 7))
-  }
 
   private static func symbol(of action: TrackpadSystemAction) -> String {
     switch action {

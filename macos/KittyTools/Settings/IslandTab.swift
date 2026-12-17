@@ -7,6 +7,8 @@
 // 系统提示归它，拍板 P1b）：没添加时不在侧栏，页底「关于这个插件」（后台、同步、移除）。
 // 页头画在自己的 NavigationStack 里，推进子页时一起换掉。悬停预览的舞台钉在页头下面（停到「活动」那几行时也看得见，
 // 2026-11-20 用户反馈），正在播放 / 日程与月历 / 音量与亮度三个子页各自也有一块。
+// 「设置的演示」第 5 批（2026-12-17，IslandDemos.swift）：停在空闲时也显示、列出最近的提示、列出收起的菜单栏图标、快捷动作、
+// 专注模式、系统提示上时舞台换成那一行的画面；「显示在」是两张缩略图；「高级…」的三行在行尾 ⓘ 里演。
 
 import SwiftUI
 
@@ -109,16 +111,17 @@ struct IslandTab: View {
     Form {
       Section {
         // 显示在哪块屏（2026-12-08 拍板 A1）：没有刘海屏的 Mac、合盖只用外接屏时，选主显示器就在菜单栏正中画一个
-        SettingRow(
-          title: "显示在",
+        // 两张缩略图（「设置的演示」第 5 批）：岛挂在笔记本的刘海上 / 外接显示器的菜单栏正中
+        ThumbnailRow(
+          title: "显示在", caption: IslandDemoText.display(display),
           info:
-            "选主显示器时，它没有刘海就在菜单栏正中画一个：平时挂着东西、有提示、指针停上去时才长出来，打开「空闲时也显示」就一直画着。它全屏、菜单栏自动隐藏时，挂着的东西回到菜单栏右边。提示照旧出在指针所在的屏上。"
-        ) {
-          Picker("显示在", selection: $display) {
-            Text("有刘海的屏").tag(Island.Display.notched)
-            Text("主显示器").tag(Island.Display.main)
-          }
-        }
+            "选主显示器时，它没有刘海就在菜单栏正中画一个：平时挂着东西、有提示、指针停上去时才长出来，打开「空闲时也显示」就一直画着。它全屏、菜单栏自动隐藏时，挂着的东西回到菜单栏右边。提示照旧出在指针所在的屏上。",
+          options: [Island.Display.notched, .main],
+          name: {
+            $0 == .main ? String(localized: "主显示器") : String(localized: "有刘海的屏")
+          },
+          selection: $display
+        ) { IslandDisplayThumbnail(main: $0 == .main) }
         .settingsAnchor(.islandDisplay)
         // 画出来的刘海空闲时也画着（2026-12-14 用户：外接屏上空闲时什么都看不见）；只对主显示器有用，别的时候灰着
         SettingRow(
@@ -131,6 +134,7 @@ struct IslandTab: View {
             .toggleStyle(.accentSwitch)
         }
         .disabled(display != .main)
+        .previews(.island(.idleNotch))
         .settingsAnchor(.islandIdleNotch)
         // 没有家（Mac mini、iMac、合盖只用外接屏，又没选主显示器）：点刘海用不了，打开它就靠这个键（没有默认键）
         if let center, !hasNotch {
@@ -171,6 +175,7 @@ struct IslandTab: View {
           Toggle("列出最近的提示", isOn: $showsHistory)
             .toggleStyle(.accentSwitch)
         }
+        .previews(.island(.history))
         .settingsAnchor(.islandShowsHistory)
         // 菜单栏收纳插件添加了才有这一行（那一排就是它收起的图标）
         if Feature.menuBarTidy.isOn {
@@ -178,9 +183,11 @@ struct IslandTab: View {
             Text("列出收起的菜单栏图标")
             Text("点一个打开它的菜单")
           }
+          .previews(.island(.menuBarIcons))
           .settingsAnchor(.islandMenuBarIcons)
         }
         pushRow(.islandActions, value: IslandActionsPage.value(order: order, off: offText))
+          .previews(.island(.actions))
       } header: {
         Text("点刘海")
       }
@@ -200,11 +207,14 @@ struct IslandTab: View {
         pushRow(.islandLevels, value: levels.text, isProblem: levels.isProblem)
           .previews(.levels)
         pushRow(.islandFocus, value: IslandMediaPage.value(on: focus))
+          .previews(.island(.focus))
         pushRow(
           .islandNotices,
           value: IslandNoticesPage.value([
             noticePower, noticeBattery, noticeHeadphones, noticeNetwork, noticeLowPower,
-          ]))
+          ])
+        )
+        .previews(.island(.notice(.power)))
       }
       Section {
       } footer: {
@@ -229,12 +239,17 @@ struct IslandTab: View {
     }
   }
 
-  /// 「高级…」表单：触感、模糊、细边
+  /// 「高级…」表单：触感、模糊、细边（「设置的演示」第 5 批：三行都在行尾 ⓘ 里演，D7）
   @ViewBuilder private var advanced: some View {
     Section {
-      Toggle(isOn: $haptics) {
-        Text("触感反馈")
-        Text("切歌、展开时触控板轻轻一下")
+      SettingRow(
+        title: "触感反馈", subtitle: "切歌、展开时触控板轻轻一下",
+        info: "两指左右滑切歌、展开刘海两边的卡片、进度条拖到头时，触控板轻轻一下；用的是触控板自己的触感，鼠标上没有。"
+      ) {
+        Toggle("触感反馈", isOn: $haptics)
+          .toggleStyle(.accentSwitch)
+      } demo: {
+        IslandHapticsDemo(on: haptics)
       }
       .settingsAnchor(.islandHaptics)
     }
@@ -245,11 +260,18 @@ struct IslandTab: View {
       ) {
         Toggle("展开时模糊四周", isOn: $blur)
           .toggleStyle(.accentSwitch)
+      } demo: {
+        IslandBlurDemo(on: blur)
       }
       .settingsAnchor(.islandBlur)
-      Toggle(isOn: $outlined) {
-        Text("描一圈细边")
-        Text("深色桌面上也看得清轮廓")
+      SettingRow(
+        title: "描一圈细边", subtitle: "深色桌面上也看得清轮廓",
+        info: "刘海屏上的岛外面描一圈淡淡的细边：全屏的黑底、深色壁纸上也看得清它的轮廓。收着时藏在刘海后面，看不见。"
+      ) {
+        Toggle("描一圈细边", isOn: $outlined)
+          .toggleStyle(.accentSwitch)
+      } demo: {
+        IslandOutlineDemo(on: outlined)
       }
       .settingsAnchor(.islandOutlined)
     }

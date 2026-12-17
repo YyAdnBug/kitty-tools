@@ -103,6 +103,7 @@ struct TransferSection: View {
         Text("设置与数据")
         Text("存成一个文件，换电脑、重装后导回来")
       }
+      .demoHover(BackupDemoScene.transfer)
       .settingsAnchor(.generalTransfer)
       if transfer.backupFolder != nil { backupRows }
     } header: {
@@ -123,6 +124,7 @@ struct TransferSection: View {
         .toggleStyle(.accentSwitch)
     }
     .onChange(of: backsUp) { _, isOn in if isOn { backupNow() } }
+    .demoHover(BackupDemoScene.backup)
     .settingsAnchor(.generalBackup)
     LabeledContent {
       // 选一份走导入表单：设置、快捷键整类换回那天的样子，片段、收藏、生词只把没有的加回来
@@ -140,8 +142,13 @@ struct TransferSection: View {
         Text(backupProblem).foregroundStyle(Color(nsColor: .systemOrange))
       }
     }
+    .demoHover(BackupDemoScene.restore)
     .settingsAnchor(.generalRestore)
-    if backsUp { BackupFolderRow(chosen: backupNow).settingsAnchor(.generalMirror) }
+    if backsUp {
+      BackupFolderRow(chosen: backupNow)
+        .demoHover(BackupDemoScene.mirror)
+        .settingsAnchor(.generalMirror)
+    }
   }
 
   private func reload() {
@@ -243,6 +250,9 @@ struct ExportSheet: View {
       symbol: "square.and.arrow.up", title: "导出设置与数据", detail: "勾选要写进文件的内容。",
       action: "导出…", canAct: canExport, act: export
     ) {
+      // 勾上的几类飞进文件、带密钥时上锁（「设置的演示」第 7 批）
+      TransferPreview(
+        sections: SettingsArchive.Section.allCases, chosen: sections, sealed: sealsSecrets)
       ForEach(SettingsArchive.Section.allCases) { section in
         Toggle(isOn: isSelected(section, in: $sections)) {
           TransferLabel(title: section.titleResource, detail: detail(of: section))
@@ -438,6 +448,8 @@ struct ImportSheet: View {
       title: origin == nil ? "导入设置与数据" : "从备份恢复", detail: "\(headline)",
       action: origin == nil ? "导入" : "恢复", canAct: !sections.isEmpty, act: importSelected
     ) {
+      // 勾上的几类从文件飞进这台 Mac（「设置的演示」第 7 批）
+      TransferPreview(sections: archive.sections, chosen: sections, importing: true)
       ForEach(archive.sections) { section in
         Toggle(isOn: isSelected(section, in: $sections)) {
           TransferLabel(title: section.titleResource, detail: detail(of: section))

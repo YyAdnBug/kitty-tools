@@ -3,6 +3,7 @@
 // 偏好）。通用页只留一行「功能 ›」写开着几个、关着哪几个（summary），0.8.0 的「新」标在那一行。
 // 2026-11-13 起功能只剩核心五个（拍板 P1）。插件原来是这一页下面的一组大卡，2026-11-17 插件页改版（D1）挪进侧栏的「全部插件」
 // （Settings/PluginsPage.swift），这一页底下一行链过去；插件自己的页最后一组是「关于这个插件」（PluginAboutSection）。
+// 页头下面钉着通用页那块演示（2026-12-17「设置的演示」第 7 批，GeneralDemo）：停在哪个功能上演关掉它、入口全藏起来。
 
 import SwiftUI
 
@@ -10,15 +11,24 @@ struct FeaturesPage: View {
   static let route = "page:features"
   @Environment(\.dismiss) private var dismiss
   @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
+  /// 此刻开着的功能（演示照它画）：偏好变了跟着重算
+  @State private var enabled = Feature.enabled
+  @State private var demo = GeneralDemoFocus()
 
   var body: some View {
     VStack(spacing: 0) {
       DetailHeader(title: "功能", status: "不用的整个关掉，用的时候再打开") {
         KindTile(symbol: "square.grid.2x2.fill", color: Style.Family.general, size: 40)
       }
+      // 语言、登录项这一页用不着：给个占位
+      GeneralDemo(enabled: enabled, language: .system, loginOn: false)
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
       Form {
         Section {
-          ForEach(Feature.listed, id: \.self) { FeatureToggle(feature: $0) }
+          ForEach(Feature.listed, id: \.self) {
+            FeatureToggle(feature: $0).demoHover(GeneralDemoScene.features($0))
+          }
         } footer: {
           SectionFootnote("关掉的功能不出现在快捷键、菜单栏和启动器里，也不在后台运行；它的数据和设置都留着，打开就回来。")
         }
@@ -29,9 +39,19 @@ struct FeaturesPage: View {
           ) {
             navigation?.page = .plugins
           }
+          .demoHover(GeneralDemoScene.plugins)
         }
       }
       .formStyle(.grouped)
+    }
+    .environment(demo)
+    .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+      let now = Feature.enabled
+      guard now != enabled else { return }
+      // 拨了哪一个就演哪一个
+      let changed = now.symmetricDifference(enabled).first { !$0.isPlugin }
+      enabled = now
+      if let changed { demo.changed(.features(changed)) }
     }
     .navigationTitle("功能")
     .toolbar { SettingsBackButton { dismiss() } }

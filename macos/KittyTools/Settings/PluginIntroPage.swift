@@ -27,6 +27,20 @@ struct PluginIntroPage: View {
   @State private var gestureFocus = GestureDemoFocus()
   /// 菜单栏收纳那块舞台：同上
   @State private var tidyFocus = MenuBarTidyDemoFocus()
+  @State private var dockFocus = DockPreviewDemoFocus()
+  /// 提醒、启动台那两块舞台（「设置的演示」第 8 批）：同上
+  @State private var remindersFocus = RemindersDemoFocus()
+  @State private var launchpadFocus = LaunchpadDemoFocus()
+  /// 访达右键、保持唤醒、转文字、睡眠关蓝牙、平滑滚动、App 快捷键、键位映射（「设置的演示」第 9 批）：同上
+  @State private var finderFocus = FinderMenuDemoFocus()
+  @State private var awakeFocus = KeepAwakeDemoFocus()
+  @State private var transcribeFocus = TranscribeDemoFocus()
+  @State private var bluetoothFocus = BluetoothSnoozeDemoFocus()
+  @State private var smoothFocus = SmoothScrollDemoFocus()
+  @State private var shortcutsFocus = AppShortcutsDemoFocus()
+  @State private var remapFocus = KeyRemappingDemoFocus()
+  /// 便签（「设置的演示」最后一批）：同上
+  @State private var notesFocus = NotesDemoFocus()
 
   init(
     plugin: Feature, granted: ((Permissions.Kind) -> Bool?)? = nil, notch: Bool? = nil,
@@ -118,8 +132,13 @@ struct PluginIntroPage: View {
     .onSettingsBecameKey { checks += 1 }
   }
 
-  /// 有现成预览件的插件（触控板手势、菜单栏收纳是设置页的演示舞台）。程序坞预览、便签那一叠这些要真窗口、真便签才画得出来，没有摆出来的预览件，不放
-  static let previewed: Set<Feature> = [.island, .statusScreen, .trackpadGestures, .menuBarTidy]
+  /// 有演示的插件：都是设置页的演示舞台（2026-12-17 D8 起全部插件都有；新插件要同时加进来，
+  /// SettingsDemosTests.everyPluginIntroHasDemo 查）
+  static let previewed: Set<Feature> = [
+    .island, .statusScreen, .trackpadGestures, .menuBarTidy, .dockPreview, .reminders, .launchpad,
+    .finderMenu, .keepAwake, .transcribe, .bluetoothSnooze, .smoothScroll, .appShortcuts,
+    .keyRemapping, .notes,
+  ]
 
   /// 最上面的小预览：只用现成的——刘海岛是设置页的悬停舞台（点刘海打开那一幕），状态屏是改状态时那块缩小的告示（自带的
   /// 「马上回来」）。减弱动态效果、设置窗不在前面时两块都停在静止帧；离开这一页就跟着视图放掉（表情的帧、摆出来的岛）
@@ -152,8 +171,88 @@ struct PluginIntroPage: View {
               MenuBarTidyDemoScene.sample(capture: !MenuBarTidy.usesDividers), loops: true)
           }
         }
+    case .dockPreview:
+      // 设置页那块演示舞台：停在图标上弹出窗口、切换窗口，一直轮着
+      DockPreviewDemo()
+        .environment(dockFocus)
+        .onAppear { if !stillPreview { dockFocus.play(DockPreviewDemoScene.tour, loops: true) } }
+    case .reminders:
+      // 设置页那块演示舞台（照示例提醒）：到点从刘海弹出、「稍后」、专注模式，一直轮着
+      RemindersDemo(reminders: [], islandAdded: true)
+        .environment(remindersFocus)
+        .onAppear {
+          if !stillPreview { remindersFocus.play([.list, .snooze, .focus], loops: true) }
+        }
+    case .launchpad:
+      // 设置页那块演示舞台：捏合打开、几列几行、常用那一排、程序坞图标，一直轮着
+      LaunchpadDemo()
+        .environment(launchpadFocus)
+        .onAppear {
+          if !stillPreview { launchpadFocus.play(LaunchpadDemoScene.sample, loops: true) }
+        }
+    default:
+      pluginStage
+    }
+  }
+
+  /// 第 9 批的七块和最后一批的便签：都是设置页那块演示舞台，照一组例子一直轮着演（名单、偏好照这台 Mac 现在的）
+  @ViewBuilder private var pluginStage: some View {
+    switch plugin {
+    case .finderMenu:
+      FinderMenuDemo(
+        folders: Self.stored(Prefs.finderTransferFolders) ?? Prefs.finderTransferDefault,
+        apps: (Self.stored(Prefs.finderOpenWithApps) ?? Prefs.finderOpenWithDefault).filter {
+          NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
+        }
+      )
+      .environment(finderFocus)
+      .onAppear { if !stillPreview { finderFocus.play(FinderMenuDemoScene.sample, loops: true) } }
+    case .keepAwake:
+      // 开一段 1 小时（同设置页「开始」的默认那一档）、屏幕也不熄、按时段（当成开着）
+      KeepAwakeDemo(preset: 1, apps: [], sample: true)
+        .environment(awakeFocus)
+        .onAppear { if !stillPreview { awakeFocus.play(KeepAwakeDemoScene.sample, loops: true) } }
+    case .transcribe:
+      TranscribeDemo(sample: true)
+        .environment(transcribeFocus)
+        .onAppear {
+          if !stillPreview { transcribeFocus.play(TranscribeDemoScene.sample, loops: true) }
+        }
+    case .bluetoothSnooze:
+      BluetoothSnoozeDemo()
+        .environment(bluetoothFocus)
+        .onAppear {
+          if !stillPreview { bluetoothFocus.play(BluetoothSnoozeDemoScene.tour, loops: true) }
+        }
+    case .smoothScroll:
+      SmoothScrollDemo()
+        .environment(smoothFocus)
+        .onAppear { if !stillPreview { smoothFocus.play([.scroll], loops: true) } }
+    case .appShortcuts:
+      AppShortcutsDemo()
+        .environment(shortcutsFocus)
+        .onAppear { if !stillPreview { shortcutsFocus.play([.hold], loops: true) } }
+    case .keyRemapping:
+      // 还没设规则：演例子（Caps Lock → Esc）
+      KeyRemappingDemo(rules: [])
+        .environment(remapFocus)
+        .onAppear {
+          if !stillPreview { remapFocus.play(KeyRemappingDemoScene.scenes([]), loops: true) }
+        }
+    case .notes:
+      // 设置页那块演示舞台：快速记一条飞进屏幕边上那叠、Markdown 样式、导出，一直轮着
+      NotesDemo()
+        .environment(notesFocus)
+        .onAppear {
+          if !stillPreview { notesFocus.play([.keys, .markdown, .exportMarkdown], loops: true) }
+        }
     default:
       EmptyView()
     }
+  }
+
+  /// 偏好里的字符串数组（没存过是 nil）
+  private static func stored(_ key: String) -> [String]? {
+    UserDefaults.standard.stringArray(forKey: key)
   }
 }

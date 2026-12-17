@@ -5,6 +5,8 @@
 // 模型列表，模型框打字时按已输入的字列出来（textInputSuggestions，macOS 15）；右边 ↻ 重新读取，取的时候转圈。
 // 从「+」新建的（厂商预设，D15）光标落在 API Key。
 // 工具栏「‹ 返回」/ ⌘[ 回列表（SettingsBackButton）。
+// 「设置的演示」第 3 批（2026-12-17，TranslateDemos.swift）：「启用」「讲解外文句子」「附加要求」行尾 ⓘ 里演浮窗里多一张它的卡、
+// 卡片多出重点词和句型、译文照要求改（D7：详情页不钉大舞台）；地址、密钥、协议、区域、模型这些连接配置不配。
 
 import SwiftUI
 
@@ -70,7 +72,12 @@ struct TranslateServiceDetail: View {
   {
     Form {
       Section {
-        Toggle("启用", isOn: service.isEnabled)
+        SettingRow(title: "启用", info: "开着时翻译浮窗里多一张它的结果卡，按服务列表里的顺序排。") {
+          Toggle("启用", isOn: service.isEnabled)
+            .toggleStyle(.accentSwitch)
+        } demo: {
+          ServiceEnableDemo(service: current, on: current.isEnabled)
+        }
         options(service)
         if current.kind == .ai { modelRow(service) }
         // 系统翻译只用已经下载的语言（2026-12-13）：系统设置里「翻译语言」没有直达的锚点，打开「语言与地区」，按钮在页底
@@ -143,22 +150,35 @@ struct TranslateServiceDetail: View {
   /// 浮窗里怎么回答（issue #35）：讲解外文句子（关着存 nil）、附加要求（空着存 nil，截到上限）
   private func answerSection(_ service: Binding<TranslateService>) -> some View {
     Section {
-      Toggle(
-        isOn: Binding {
-          service.wrappedValue.explainsSentences == true
-        } set: {
-          service.wrappedValue.explainsSentences = $0 ? true : nil
-        }
+      SettingRow(
+        title: "讲解外文句子", subtitle: "查一句外文时给出译文、三到五个重点词和句型；单个词照 查词 的设置",
+        info: "只讲译成第一语言的一句外文；几句话、长段落照常只给译文。"
       ) {
-        Text("讲解外文句子")
-        Text("查一句外文时给出译文、三到五个重点词和句型；单个词照 查词 的设置")
+        Toggle(
+          "讲解外文句子",
+          isOn: Binding {
+            service.wrappedValue.explainsSentences == true
+          } set: {
+            service.wrappedValue.explainsSentences = $0 ? true : nil
+          }
+        )
+        .toggleStyle(.accentSwitch)
+      } demo: {
+        ExplainSentencesDemo(
+          service: service.wrappedValue, on: service.wrappedValue.explainsSentences == true)
       }
       // 一段话：标题和说明在上、整行宽的输入框在下（右对齐的单行框放不下几句话）
       VStack(alignment: .leading, spacing: 6) {
-        VStack(alignment: .leading, spacing: 2) {
-          Text("附加要求")
-          Text("接在内置的提示词后面，翻译、查词、讲解都用")
-            .font(.subheadline).foregroundStyle(.secondary)
+        HStack(alignment: .top, spacing: 8) {
+          VStack(alignment: .leading, spacing: 2) {
+            Text("附加要求")
+            Text("接在内置的提示词后面，翻译、查词、讲解都用")
+              .font(.subheadline).foregroundStyle(.secondary)
+          }
+          Spacer(minLength: 8)
+          InfoButton("比如写「更口语一些」「术语保留英文」，翻译、查词、讲解时都照着做。", about: "附加要求") {
+            ExtraPromptDemo(written: !(service.wrappedValue.extraPrompt ?? "").isEmpty)
+          }
         }
         TextField(
           "附加要求",

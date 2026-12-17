@@ -3,6 +3,8 @@
 //   醒来时重新打开蓝牙（默认开，只打开睡前自己关掉的），和上次关、开的时刻；页脚说接着外接显示器时不关；
 // 「权限」——蓝牙（PluginPermissionSection；没授权时这个插件什么都不做，缺的时候排到最上面）；
 // 最后「关于这个插件」（后台、同步、移除）。行为在 BluetoothSnooze/BluetoothSnooze.swift。
+// 页头下面钉着一块演示（2026-12-17「设置的演示」第 9 批，BluetoothSnoozeDemo）：打开先演一遍两段，停在哪一行演哪一段，
+// 改了演一遍。
 
 import SwiftUI
 
@@ -18,10 +20,23 @@ struct BluetoothSnoozeTab: View {
   @AppStorage(Prefs.bluetoothSnoozeHeld) private var held = false
   @AppStorage(Prefs.bluetoothSnoozeOffAt) private var offAt = 0.0
   @AppStorage(Prefs.bluetoothSnoozeOnAt) private var onAt = 0.0
+  /// 页头下面那块演示
+  @State private var demo = BluetoothSnoozeDemoFocus()
 
   var body: some View {
-    // 从系统设置授权回来，设置窗重新当 key 时刷新（同程序坞预览）
-    form.onSettingsBecameKey { accessChecks += 1 }
+    VStack(spacing: 0) {
+      BluetoothSnoozeDemo()
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+        .gatedPreview(by: .bluetoothSnooze)
+      // 从系统设置授权回来，设置窗重新当 key 时刷新（同程序坞预览）
+      form.onSettingsBecameKey { accessChecks += 1 }
+    }
+    .environment(demo)
+    .onAppear { demo.play(BluetoothSnoozeDemoScene.tour) }
+    // 改了一行：不停在那一行上时也演一遍
+    .onChange(of: lidOnly) { demo.changed(.lidOnly) }
+    .onChange(of: reopen) { demo.changed(.reopen) }
   }
 
   private var form: some View {
@@ -33,12 +48,14 @@ struct BluetoothSnoozeTab: View {
           Text(lidOnly ? "开着盖子睡着时不关，蓝牙键盘鼠标照样能叫醒电脑" : "每次睡眠都关：开着盖子时只能用电脑自己的键盘、触控板叫醒它")
         }
         .gated(by: .bluetoothSnooze)
+        .demoHover(BluetoothSnoozeDemoScene.lidOnly)
         .settingsAnchor(.bluetoothLidOnly)
         Toggle(isOn: $reopen) {
           Text("醒来时重新打开蓝牙")
           Text("只打开睡前由 Kitty Tools 关掉的；本来就关着的不会被打开")
         }
         .gated(by: .bluetoothSnooze)
+        .demoHover(BluetoothSnoozeDemoScene.reopen)
         .settingsAnchor(.bluetoothReopen)
         LabeledContent(
           "上次", value: Self.history(held: held, reopen: reopen, offAt: offAt, onAt: onAt))

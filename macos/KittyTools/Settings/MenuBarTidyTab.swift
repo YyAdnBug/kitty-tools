@@ -67,10 +67,13 @@ struct MenuBarTidyTab: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      MenuBarTidyDemo(notch: notches.map { !$0.isEmpty })
-        .padding(.horizontal, 20)
-        .padding(.top, 10)
-        .gatedPreview(by: .menuBarTidy)
+      MenuBarTidyDemo(
+        notch: notches.map { !$0.isEmpty }, presenting: tidy.isPresenting,
+        profileTrigger: tidy.profiles.firstNonNil(\.trigger), apps: demoApps
+      )
+      .padding(.horizontal, 20)
+      .padding(.top, 10)
+      .gatedPreview(by: .menuBarTidy)
       form
     }
     .environment(demo)
@@ -87,6 +90,16 @@ struct MenuBarTidyTab: View {
     .onChange(of: clickEmpty) { demo.changed(.clickEmpty) }
     .onChange(of: scroll) { demo.changed(.scroll) }
     .onChange(of: captureExpands) { demo.changed(.capture) }
+    .onChange(of: newApps) { demo.changed(.newApp) }
+    .onChange(of: alwaysHidden) { demo.changed(.alwaysHidden) }
+    .onChange(of: collapseOnSwitch) { demo.changed(.collapseOnSwitch) }
+    .onChange(of: showNewApps) { demo.changed(.showNewApps) }
+    .onChange(of: systemRelease) { demo.changed(.systemRelease) }
+    .onChange(of: remembersMenus) { demo.changed(.remembersMenus) }
+    .onChange(of: engine) { demo.changed(.engine) }
+    .onChange(of: presentAuto) { demo.changed(.presentAuto) }
+    .onChange(of: tidy.isPresenting) { demo.changed(.present) }
+    .onChange(of: tidy.profiles) { demo.changed(.profiles) }
     .advancedSheet(.menuBarTidy, inline: drawsAdvanced) { advanced }
     .onSettingsBecameKey {
       accessChecks += 1
@@ -111,17 +124,19 @@ struct MenuBarTidyTab: View {
       if !usesDividers { engineSection }
       Section {
         if !usesDividers {
-          SettingRow(
-            title: "新出现的图标",
-            info: "第一次添加这个插件时，Kitty 图标左边的 App 收起、右边的常显；以后新出现的照这里放。选「问我」时刘海岛上问一句，没答之前算常显。"
-          ) {
-            Picker("新出现的图标", selection: $newApps) {
-              Text("常显").tag(MenuBarSections.NewApps.shown.rawValue)
-              Text(plain: Self.hiddenTitle).tag(MenuBarSections.NewApps.hidden.rawValue)
-              Text("问我").tag(MenuBarSections.NewApps.ask.rawValue)
+          ThumbnailRow(
+            title: "新出现的图标", caption: Self.newAppsCaption(newApps),
+            info: "第一次添加这个插件时，Kitty 图标左边的 App 收起、右边的常显；以后新出现的照这里放。选「问我」时刘海岛上问一句，没答之前算常显。",
+            options: MenuBarSections.NewApps.allCases,
+            name: Self.newAppsName,
+            selection: Binding {
+              MenuBarSections.NewApps(rawValue: newApps) ?? .shown
+            } set: {
+              newApps = $0.rawValue
             }
-          }
+          ) { MenuBarNewAppsThumbnail(choice: $0) }
           .gated(by: .menuBarTidy)
+          .demoHover(MenuBarTidyDemoScene.newApp)
           .settingsAnchor(.menuBarTidyNewApps)
         }
         SettingRow(
@@ -131,6 +146,7 @@ struct MenuBarTidyTab: View {
           Toggle("始终隐藏", isOn: $alwaysHidden).toggleStyle(.accentSwitch)
         }
         .gated(by: .menuBarTidy)
+        .demoHover(MenuBarTidyDemoScene.alwaysHidden)
         .settingsAnchor(.menuBarTidyAlwaysHidden)
         SettingRow(
           title: "点小箭头", subtitle: "面板在菜单栏下面，不会被刘海挡住",
@@ -145,21 +161,26 @@ struct MenuBarTidyTab: View {
         .gated(by: .menuBarTidy)
         .demoHover(MenuBarTidyDemoScene.chevron)
         .settingsAnchor(.menuBarTidyClick)
-        SettingRow(title: "面板布局", subtitle: "在图标上按住 ⌥ 点右键可以换分区") {
-          Picker("面板布局", selection: $grid) {
-            Text("紧凑横条").tag(false)
-            Text("五列网格").tag(true)
-          }
-        }
+        ThumbnailRow(
+          title: "面板布局",
+          caption: grid ? "大图标带名字，一行五个" : "小图标排成一条，放不下就换行",
+          info: "在图标上按住 ⌥ 点右键可以换分区",
+          options: [false, true],
+          name: { $0 ? String(localized: "五列网格") : String(localized: "紧凑横条") },
+          selection: $grid
+        ) { MenuBarGridThumbnail(grid: $0) }
         .gated(by: .menuBarTidy)
         .settingsAnchor(.menuBarTidyGrid)
-        SettingRow(title: "快捷键打开的面板", subtitle: "快捷键、菜单和启动器打开时放在哪") {
-          Picker("快捷键打开的面板", selection: $panelPlace) {
-            Text("小箭头下面").tag(MenuBarSections.PanelPlace.chevron.rawValue)
-            Text("指针旁边").tag(MenuBarSections.PanelPlace.pointer.rawValue)
-            Text("屏幕上方").tag(MenuBarSections.PanelPlace.top.rawValue)
+        ThumbnailRow(
+          title: "快捷键打开的面板", caption: Self.panelPlaceCaption(panelPlace),
+          options: MenuBarSections.PanelPlace.allCases,
+          name: Self.panelPlaceName,
+          selection: Binding {
+            MenuBarSections.PanelPlace(rawValue: panelPlace) ?? .chevron
+          } set: {
+            panelPlace = $0.rawValue
           }
-        }
+        ) { MenuBarPanelPlaceThumbnail(place: $0) }
         .gated(by: .menuBarTidy)
         .settingsAnchor(.menuBarTidyPanelPlace)
         SettingRow(title: "展开后自动收回", subtitle: "指针在菜单栏上、有菜单开着时会等一等") {
@@ -174,12 +195,14 @@ struct MenuBarTidyTab: View {
         .settingsAnchor(.menuBarTidyRehide)
         Toggle("切换 App 时收回", isOn: $collapseOnSwitch)
           .gated(by: .menuBarTidy)
+          .demoHover(MenuBarTidyDemoScene.collapseOnSwitch)
           .settingsAnchor(.menuBarTidyCollapseOnSwitch)
         Toggle(isOn: $showNewApps) {
           Text("刚打开的 App 先露 8 秒")
           Text("收起的 App 打开时让它的图标露一下，看得见它起来了")
         }
         .gated(by: .menuBarTidy)
+        .demoHover(MenuBarTidyDemoScene.showNewApps)
         .settingsAnchor(.menuBarTidyShowNewApps)
         SettingRow(
           title: "在 Kitty 图标左边显示小箭头", subtitle: "关掉后右键 Kitty 图标 › 菜单栏收纳，或用快捷键展开",
@@ -217,6 +240,7 @@ struct MenuBarTidyTab: View {
           Toggle("记下图标菜单里的项", isOn: $remembersMenus).toggleStyle(.accentSwitch)
         }
         .gated(by: .menuBarTidy)
+        .demoHover(MenuBarTidyDemoScene.remembersMenus)
         .settingsAnchor(.menuBarTidyRemembersMenus)
       } header: {
         InfoHeader("搜索", info: "启动器里打 App 的名字或它菜单里的项；面板里按 / 搜。中文按拼音、首字母都认。")
@@ -234,6 +258,7 @@ struct MenuBarTidyTab: View {
           Text("一键还原：把这个插件改过的全部撤回；要某个图标永远不出现，去 系统设置 › 菜单栏 里关掉它")
         }
         .gated(by: .menuBarTidy)
+        .demoHover(MenuBarTidyDemoScene.reset)
         .settingsAnchor(.menuBarTidyReset)
         .confirmationDialog(
           "把菜单栏收纳改过的全部还原？", isPresented: $confirmsRestore, titleVisibility: .visible
@@ -294,18 +319,17 @@ struct MenuBarTidyTab: View {
 
   @ViewBuilder private var advanced: some View {
     Section {
-      SettingRow(
-        title: "图标间距", subtitle: "改完要各 App 重新打开才变",
+      // 别处改成了别的数（spacing 是 ""）时四张都不选，小字说一声
+      ThumbnailRow(
+        title: "图标间距", caption: Self.spacingCaption(spacing),
         info:
-          "改的是这台 Mac 的系统设置，所有 App 的菜单栏图标都跟着变，移除这个插件也不会改回来。系统只在 App 建图标的那一刻读它：要各 App 重新打开；系统自己的图标（时钟、控制中心）要重新登录。改回「标准」就回到系统默认。"
-      ) {
-        Picker("图标间距", selection: spacingBinding) {
-          ForEach(MenuBarSpacing.Level.allCases, id: \.self) {
-            Text(Self.spacingTitle($0)).tag($0.rawValue)
-          }
-          if spacing.isEmpty { Text("别处改过的").tag("") }
-        }
-      }
+          "改的是这台 Mac 的系统设置，所有 App 的菜单栏图标都跟着变，移除这个插件也不会改回来。系统只在 App 建图标的那一刻读它：要各 App 重新打开；系统自己的图标（时钟、控制中心）要重新登录。改回「标准」就回到系统默认。",
+        options: MenuBarSpacing.Level.allCases.map(\.rawValue),
+        name: {
+          MenuBarSpacing.Level(rawValue: $0).map { String(localized: Self.spacingTitle($0)) } ?? ""
+        },
+        selection: spacingBinding
+      ) { MenuBarSpacingThumbnail(level: MenuBarSpacing.Level(rawValue: $0) ?? .standard) }
       .gated(by: .menuBarTidy)
       .settingsAnchor(.menuBarTidySpacing)
       LabeledContent {
@@ -351,6 +375,17 @@ struct MenuBarTidyTab: View {
     }
   }
 
+  /// 图标间距那一行名字下面那句（跟着选的档换；改完要各 App 重新打开）
+  static func spacingCaption(_ raw: String) -> LocalizedStringResource {
+    switch MenuBarSpacing.Level(rawValue: raw) {
+    case .standard: "系统默认；改完要各 App 重新打开才变"
+    case .compact: "挨得近一点；改完要各 App 重新打开才变"
+    case .tighter: "再近一些；改完要各 App 重新打开才变"
+    case .tightest: "挨得最近；改完要各 App 重新打开才变"
+    case nil: "别处改过的间距"
+    }
+  }
+
   static func spacingTitle(_ level: MenuBarSpacing.Level) -> LocalizedStringResource {
     switch level {
     case .standard: "标准"
@@ -380,6 +415,7 @@ struct MenuBarTidyTab: View {
         }
       }
       .gated(by: .menuBarTidy)
+      .demoHover(MenuBarTidyDemoScene.engine)
       .settingsAnchor(.menuBarTidyEngine)
       if !tidy.pendingSwitchReview.isEmpty {
         VStack(alignment: .leading, spacing: 8) {
@@ -404,6 +440,57 @@ struct MenuBarTidyTab: View {
     "白名单只显示没收起的 App。为方便点按时钟、电池和 Wi‑Fi，指针移到系统图标上时会暂时展开。你可以在「展开方式」里关闭这个选项。"
   private static let engineInfo: LocalizedStringResource =
     "白名单：不要任何授权，Kitty 退出、崩了图标都自己回来；但收着时时钟、电池、Wi‑Fi 点了没反应，正在播放、专注模式、麦克风提示这些系统图标也跟着藏。系统开关：直接拨 系统设置 › 菜单栏「允许在菜单栏中显示」，没有这些副作用，Kitty 不在「应用程序」里也能收；要你选一次系统的那份偏好文件，Kitty 在收着时崩了，那几个 App 要等 Kitty 再打开才回来。只会打开 Kitty 自己关掉的，你在系统设置里关掉的不碰。"
+
+  /// 「新出现的图标」那一行名字下面那句、缩略图下面的名字
+  static func newAppsCaption(_ raw: String) -> LocalizedStringResource {
+    switch MenuBarSections.NewApps(rawValue: raw) ?? .shown {
+    case .shown: "新出现的图标放在 Kitty 图标右边，一直显示"
+    case .hidden: "新出现的图标收进小箭头后面"
+    case .ask: "刘海岛上问一句，没答之前算常显"
+    }
+  }
+
+  static func newAppsName(_ choice: MenuBarSections.NewApps) -> String {
+    switch choice {
+    case .shown: String(localized: "常显")
+    case .hidden: String(localized: hiddenTitle)
+    case .ask: String(localized: "问我")
+    }
+  }
+
+  /// 「快捷键打开的面板」那一行名字下面那句、缩略图下面的名字
+  static func panelPlaceCaption(_ raw: String) -> LocalizedStringResource {
+    switch MenuBarSections.PanelPlace(rawValue: raw) ?? .chevron {
+    case .chevron: "快捷键、菜单和启动器打开的面板在小箭头下面"
+    case .pointer: "快捷键、菜单和启动器打开的面板在指针旁边"
+    case .top: "快捷键、菜单和启动器打开的面板在屏幕上方正中"
+    }
+  }
+
+  static func panelPlaceName(_ place: MenuBarSections.PanelPlace) -> String {
+    switch place {
+    case .chevron: String(localized: "小箭头下面")
+    case .pointer: String(localized: "指针旁边")
+    case .top: String(localized: "屏幕上方")
+    }
+  }
+
+  /// 页头演示里名单那几行演的：每个 App 在哪段、第一条「收着时也露出来」、演示时藏不藏、用不用辅助功能打开。
+  /// ponytail: 在「⋯」里改了一个 App 的这几样不另外叫「演一遍」——停在那一行上时细节一变舞台自己从头演，不停着时不演；
+  /// 「放进分组」只影响面板里的分组，舞台不画。要的话照 onChange(of: tidy.conditions) 比出是哪个 App 再 changed(.app(…))
+  private var demoApps: [String: MenuBarTidyDemoApp] {
+    let bundles = Set(tidy.apps.map(\.bundleID)).union(tidy.sections.keys)
+    return Dictionary(
+      uniqueKeysWithValues: bundles.map { bundle in
+        (
+          bundle,
+          MenuBarTidyDemoApp(
+            section: MenuBarSections.section(of: bundle, in: tidy.sections),
+            condition: tidy.conditions[bundle]?.first, sensitive: tidy.sensitive.contains(bundle),
+            accessibility: tidy.activation(for: bundle) == .accessibility)
+        )
+      })
+  }
 
   /// 「收起方式」：别处的同字是别的意思，显式 key 分开；副标题两句各一个（三元式里只抽得出第一个字面量）
   static let engineTitle = LocalizedStringResource(
@@ -465,8 +552,10 @@ struct MenuBarTidyTab: View {
           }
           Text("收起 \(Self.hiddenCount(entry, active: tidy)) 个 App")
         }
+        .demoHover(MenuBarTidyDemoScene.profiles)
       }
       Button("新建配置档…") { newProfile = "" }
+        .demoHover(MenuBarTidyDemoScene.profiles)
     } header: {
       InfoHeader(
         "配置档",
@@ -569,9 +658,11 @@ struct MenuBarTidyTab: View {
         Text("要藏的 App 收起来，连面板、刘海岛、搜索里都不出，点也不出")
       }
       .gated(by: .menuBarTidy)
+      .demoHover(MenuBarTidyDemoScene.present)
       .settingsAnchor(.menuBarTidyPresent)
       Toggle("Kitty 截图、录屏和投屏时自动打开", isOn: $presentAuto)
         .gated(by: .menuBarTidy)
+        .demoHover(MenuBarTidyDemoScene.presentAuto)
         .settingsAnchor(.menuBarTidyPresentAuto)
       LabeledContent("要藏的 App") {
         if tidy.sensitive.isEmpty {
@@ -584,6 +675,7 @@ struct MenuBarTidyTab: View {
           .foregroundStyle(.secondary)
         }
       }
+      .demoHover(MenuBarTidyDemoScene.present)
     } header: {
       InfoHeader(
         "演示模式",
@@ -639,6 +731,7 @@ struct MenuBarTidyTab: View {
           Toggle("指针移到系统图标上时先放开", isOn: $systemRelease).toggleStyle(.accentSwitch)
         }
         .gated(by: .menuBarTidy)
+        .demoHover(MenuBarTidyDemoScene.systemRelease)
         .settingsAnchor(.menuBarTidySystemRelease)
       }
     } header: {
@@ -691,7 +784,7 @@ struct MenuBarTidyTab: View {
           name: Self.displayName(app), count: app.count, outside: false,
           icon: NSRunningApplication(processIdentifier: app.pid)?.icon, bundle: app.bundleID)
       }
-      .demoHover(MenuBarTidyDemoScene.collapse)
+      .demoHover(MenuBarTidyDemoScene.app(app.bundleID))
     }
     if !covered.isEmpty {
       VStack(alignment: .leading, spacing: 2) {
@@ -754,7 +847,7 @@ struct MenuBarTidyTab: View {
     } label: {
       appLabel(name: name, count: count, outside: outside, icon: icon, bundle: bundle)
     }
-    .demoHover(MenuBarTidyDemoScene.collapse)
+    .demoHover(MenuBarTidyDemoScene.app(bundle))
   }
 
   private func sectionPicker(bundle: String, name: String) -> some View {

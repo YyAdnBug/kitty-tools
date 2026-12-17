@@ -142,6 +142,8 @@ struct SubpageForm<Content: View>: View {
   var statusIsProblem = false
   /// 钉在页头下面的悬停预览（刘海岛的几个子页）：页里挂 .previews 的行停着时演它
   var preview: PreviewScene?
+  /// 钉在页头下面的演示舞台（DemoStage 那一类，「设置的演示」）：页里挂 .demoHover 的行停着时演它
+  var stage: AnyView?
   @ViewBuilder let content: Content
   @Environment(\.dismiss) private var dismiss
   @State private var previewFocus = PreviewFocus()
@@ -152,6 +154,7 @@ struct SubpageForm<Content: View>: View {
         KindTile(symbol: subpage.symbol, color: subpage.color, size: 40)
       }
       if let preview { PreviewStage(still: preview).pinned() }
+      if let stage { stage.padding(.horizontal, 20).padding(.top, 10) }
       Form {
         content
         let keys = subpage.resetKeys

@@ -9,6 +9,7 @@
 // 「角落」之后一组「边缘滑动」（2026-11-30 E1）：左边 / 右边 / 上边 / 下边四行，各一个选单（关 / 亮度 / 音量 / 切换 App / 快进快退）；有一条
 // 设了动作却没有辅助功能授权时组里一行橙字 +「去授权」，授权有、钉指针的拦截却建不起来时另一句橙字。每步距离、触感、细调一年改一次，
 // 收进页底「高级…」（按这三样分组、每组四条边各一行，那条边关着时变灰），加切换 App 一排几个（不是切换 App 的边变灰）。
+// 「高级…」里前三组的标题 ⓘ 点开是一块小舞台、一排几个每行右边一张缩略图（2026-12-17「设置的演示」第 9 批，TrackpadEdgeDemos）。
 // 最后「关于这个插件」。行为在 TrackpadGestures/。
 // 页头下面钉着一块演示舞台（2026-12-09，TrackpadGesturesDemo）：打开这一页先演一轮，停在哪一行演哪一行，改了一行的动作演一遍；
 // 每一行的选单带一句读屏提示，说这个手势怎么做。
@@ -219,8 +220,10 @@ struct TrackpadGesturesTab: View {
         EdgeStepRow(edge: edge, effect: effect(edge))
       }
     } header: {
-      InfoHeader("每步距离", info: "手指顺着边滑多远算一步，按这条边的长度算。越小越灵敏。")
-        .settingsAnchor(.trackpadEdgeStep)
+      InfoHeader("每步距离", info: "手指顺着边滑多远算一步，按这条边的长度算。越小越灵敏。") {
+        EdgeStepDemo(edge: demoEdge, effect: effect(demoEdge))
+      }
+      .settingsAnchor(.trackpadEdgeStep)
     }
     Section {
       ForEach(FingerGesture.Edge.allCases, id: \.self) { edge in
@@ -230,7 +233,9 @@ struct TrackpadGesturesTab: View {
       InfoHeader(
         "触感",
         info: "滑过一步时触控板震一下。轻柔：每一步轻轻一下；层次：每四步重一下；强劲：每一步都重重一下，触控板不支持时换成系统的触感。"
-      )
+      ) {
+        EdgeHapticsDemo(edge: demoEdge, effect: effect(demoEdge))
+      }
       .settingsAnchor(.trackpadEdgeHaptics)
     }
     Section {
@@ -238,8 +243,10 @@ struct TrackpadGesturesTab: View {
         EdgeFineRow(edge: edge, effect: effect(edge))
       }
     } header: {
-      InfoHeader("细调", info: "亮度、音量每一步只走系统的四分之一格，同按住 ⇧⌥ 再按亮度键、音量键。")
-        .settingsAnchor(.trackpadEdgeFine)
+      InfoHeader("细调", info: "亮度、音量每一步只走系统的四分之一格，同按住 ⇧⌥ 再按亮度键、音量键。") {
+        EdgeFineDemo(edge: fineEdge, effect: effect(fineEdge))
+      }
+      .settingsAnchor(.trackpadEdgeFine)
     }
     Section {
       ForEach(FingerGesture.Edge.allCases, id: \.self) { edge in
@@ -249,6 +256,16 @@ struct TrackpadGesturesTab: View {
       InfoHeader("切换 App 一排几个", info: "切换 App 的面板一排最多摆几个图标；屏幕摆不下时少摆几个。")
         .settingsAnchor(.trackpadEdgeSlots)
     }
+  }
+
+  /// 「高级…」里 ⓘ 演哪条边：第一条设了动作的，一条都没设时左边（字是灰的）
+  private var demoEdge: FingerGesture.Edge {
+    FingerGesture.Edge.allCases.first { effect($0) != .off } ?? .left
+  }
+
+  /// 细调那一组演哪条边：第一条亮度 / 音量的，没有时同上
+  private var fineEdge: FingerGesture.Edge {
+    FingerGesture.Edge.allCases.first { effect($0).hasFineAdjust } ?? demoEdge
   }
 
   private var conflicts: TrackpadSystemConflicts { fixed?.conflicts ?? system }
@@ -589,6 +606,9 @@ private struct EdgeSlotsRow: View {
     }
     LabeledContent {
       HStack(spacing: 8) {
+        // 切换 App 那一排摆几个（「设置的演示」第 9 批）
+        EdgeSlotsThumbnail(slots: value.wrappedValue)
+          .opacity(effect == .switchApps ? 1 : Style.disabledOpacity)
         Text("\(value.wrappedValue) 个")
           .monospacedDigit()
           .foregroundStyle(.secondary)
@@ -598,7 +618,8 @@ private struct EdgeSlotsRow: View {
         .labelsHidden()
       }
     } label: {
-      Text(plain: edge.title)
+      // 缩略图比一行字高：名字垫到一样高、竖着居中，不顶在上面
+      Text(plain: edge.title).frame(minHeight: ThumbnailMetrics.size.height)
     }
     .disabled(effect != .switchApps)
   }

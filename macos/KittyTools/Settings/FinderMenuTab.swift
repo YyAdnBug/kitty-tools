@@ -66,6 +66,8 @@ struct FinderMenuTab: View {
   @State private var accessChecks = 0
   /// 推进「压缩时跳过」用（截图自检单独画这一页时没有）
   @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
+  /// 页头下面那块演示（「设置的演示」第 9 批，FinderMenuDemo）
+  @State private var demo = FinderMenuDemoFocus()
 
   var body: some View {
     // 截图自检单独画这一页时没有导航状态：给一个自己的栈（同通用页）
@@ -79,11 +81,21 @@ struct FinderMenuTab: View {
   private var page: some View {
     VStack(spacing: 0) {
       PageHeader(page: .finderMenu)
+      FinderMenuDemo(folders: folders, apps: installedApps)
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+        .gatedPreview(by: .finderMenu)
       // 从系统设置打开扩展回来，设置窗重新当 key 时刷新那一行（同程序坞预览页的授权）
       form.onSettingsBecameKey { accessChecks += 1 }
         .task(id: accessChecks) { await readSystem() }
         .task(id: accessChecks) { await appMenu.refresh() }
     }
+    .environment(demo)
+    .onAppear { demo.play([.overview]) }
+    // 改了一行：不停在那一行上时也演一遍
+    .onChange(of: compressSkip) { demo.changed(.compressSkip) }
+    .onChange(of: folders) { demo.changed(.folders) }
+    .onChange(of: apps) { demo.changed(.openWith) }
     .navigationTitle(SettingsPage.finderMenu.title)
     .navigationDestination(for: String.self) { route in
       Group {
@@ -104,6 +116,7 @@ struct FinderMenuTab: View {
           button: isStalled ? "去重新打开…" : "去打开…"
         ) { Self.openExtensionSettings() }
         .gated(by: .finderMenu)
+        .demoHover(FinderMenuDemoScene.overview)
         PermissionRow(
           title: "控制访达", detail: "访达工具栏上的「Kitty Tools」按钮在 iCloud 云盘、网盘的文件夹里要它，才知道你选中了什么",
           symbol: "gearshape.2.fill", color: Style.Family.finderMenu,
@@ -111,12 +124,15 @@ struct FinderMenuTab: View {
           button: automationButton
         ) { requestFinderAutomation() }
         .gated(by: .finderMenu)
+        // 「访达右键」这一组演整个功能：右键文件、多出我们这几项
+        .demoHover(FinderMenuDemoScene.overview)
       } header: {
         InfoHeader(
           "访达右键",
           info:
             "在访达里右键文件、文件夹，或者文件夹窗口的空白处，就有下面开着的这几项；也能把「Kitty Tools」按钮放到访达的工具栏上（访达 › 显示 › 自定工具栏…，把它拖上去），点它是同样的几项。iCloud 云盘（包括同步到 iCloud 的桌面、文稿）和网盘的文件夹里，系统不在右键里显示这些项，用工具栏按钮。"
         )
+        .demoHover(FinderMenuDemoScene.overview)
         .settingsAnchor(.finderMenu)
       } footer: {
         // 橙字是状态（扩展没在跑、控制访达拒绝过、桌面在 iCloud 里、旧系统没有那一项），照旧写在页脚
@@ -171,9 +187,10 @@ struct FinderMenuTab: View {
       .gated(by: .finderMenu)
       LaterSections(4) {
         Section {
-          folderList
+          folderList.demoHover(FinderMenuDemoScene.folders)
         } header: {
           InfoHeader("「移动到」「复制到」的常用文件夹", info: "子菜单里按这个顺序列（拖动调整），后面接最近用「选择文件夹…」选过的 3 个；这次用不上的会变灰。")
+            .demoHover(FinderMenuDemoScene.folders)
             .settingsAnchor(.finderFolders)
             .listEditing {
               ListEditBar(
@@ -193,13 +210,14 @@ struct FinderMenuTab: View {
       }
       LaterSections(5) {
         Section {
-          appList
+          appList.demoHover(FinderMenuDemoScene.openWith)
         } header: {
           InfoHeader(
             "在 App 中打开",
             info:
               "文件夹原样交给 App；文件交给认得它的 App，不认得的改成打开它所在的文件夹。脚本和可执行文件只交给编辑器，交给终端的是它所在的文件夹，不会运行它。选了几样时编辑器全打开，终端只开第一个。"
           )
+          .demoHover(FinderMenuDemoScene.openWith)
           .settingsAnchor(.finderOpenWith)
           .listEditing {
             ListEditBar(
@@ -278,6 +296,7 @@ struct FinderMenuTab: View {
         }
         // 缩进到名字那一列：它是「压缩为」的一项设置（同 启动器「也搜浏览历史」）
         .padding(.leading, 24)
+        .demoHover(FinderMenuDemoScene.compressSkip)
         .settingsAnchor(.finderCompressSkip)
       }
     }
@@ -327,7 +346,12 @@ struct FinderMenuTab: View {
   @ViewBuilder private var advanced: some View {
     Section("新建文件") {
       LabeledContent {
-        Button("在访达中显示") { NewFile.showTemplates() }
+        HStack(spacing: 8) {
+          InfoButton("放进这个文件夹的文件，右键「新建文件 ▸」里就多一项，新建时照它拷一份。", about: "模板文件夹") {
+            FinderTemplateDemo()
+          }
+          Button("在访达中显示") { NewFile.showTemplates() }
+        }
       } label: {
         Text("模板文件夹")
         Text("放进去的任何文件，右键「新建文件」里就多一项")
@@ -347,6 +371,8 @@ struct FinderMenuTab: View {
       ) {
         Toggle("在访达里用 ⌘X 剪切、⌘V 移动", isOn: $keys.revealsRows)
           .toggleStyle(.accentSwitch)
+      } demo: {
+        FinderKeysDemo(on: keys)
       }
       .onChange(of: keys) { WhatsNew.touch(section: "在访达里用 ⌘X 剪切、⌘V 移动", of: .finderMenu) }
       // 表单开着时从系统设置回来，当 key 的是表单不是设置窗（onSettingsBecameKey 不来）：App 回到前台时重查授权
@@ -380,9 +406,14 @@ struct FinderMenuTab: View {
     .gated(by: .finderMenu)
     Section("压缩和解压") {
       // 解压后把压缩包移到废纸篓（2026-11-17 拍板 B2，默认关）
-      Toggle(isOn: $trashAfterExtract) {
-        Text("解压后把压缩包移到废纸篓")
-        Text("解压成功了才移；在废纸篓里能放回原处")
+      SettingRow(
+        title: "解压后把压缩包移到废纸篓", subtitle: "解压成功了才移；在废纸篓里能放回原处",
+        info: "右键「解压到这里」「解压到…」解压好了，压缩包挪进废纸篓；解压出错时留在原处。"
+      ) {
+        Toggle("解压后把压缩包移到废纸篓", isOn: $trashAfterExtract)
+          .toggleStyle(.accentSwitch)
+      } demo: {
+        FinderTrashAfterExtractDemo(on: trashAfterExtract)
       }
       .settingsAnchor(.finderTrashAfterExtract)
     }

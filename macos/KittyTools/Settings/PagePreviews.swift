@@ -104,46 +104,101 @@ struct StageCursor: View {
   }
 }
 
-/// 便签那叠：屏幕边上一列标签（样式、大小照设置），opened 时一张便签从边上滑出来
+/// 便签那叠：屏幕边上一列标签（样式、大小照设置），opened 时一张便签从边上滑出来。
+/// 「设置的演示」最后一批（NotesDemos.swift）另给：一直展开、不显示药丸（收着时画什么）、打开的便签多大、指针停在第几张、
+/// 停着时旁边的预览卡；不给时同原来的样子
 struct NoteDeckSketch: View {
   let edge: NoteDeckOptions.Edge
   let style: NoteDeckOptions.TabStyle
   let size: NoteDeckOptions.Size
   /// 0 = 只有药丸，1 = 扇出一列标签，2 = 打开最上面那张
   let step: Int
+  /// 一直展开：收着时也是一列标签
+  var alwaysFanned = false
+  /// 不显示药丸：收着时边上什么都不画
+  var hidesPill = false
+  /// 打开的便签多大
+  var noteSize = NoteDeckOptions.NoteSize.medium
+  /// 指针停在第几张标签上（描一圈强调色、往外探一点）
+  var hovered: Int? = nil
+  /// 停着的那张旁边冒出预览卡（开头几行）
+  var peek = false
 
-  private static let papers: [Color] = [
+  static let papers: [Color] = [
     Color(red: 1, green: 0.86, blue: 0.42), Color(red: 1, green: 0.72, blue: 0.78),
     Color(red: 0.66, green: 0.83, blue: 1), Color(red: 0.72, green: 0.9, blue: 0.66),
   ]
 
+  /// 大小那一档的缩放（舞台的 stageSpot 在排版时调：nonisolated）
+  nonisolated static func scale(_ size: NoteDeckOptions.Size) -> CGFloat {
+    switch size {
+    case .small: 0.85
+    case .standard: 1
+    case .large: 1.2
+    }
+  }
+
+  /// 一张标签多宽
+  nonisolated static func tabWidth(_ style: NoteDeckOptions.TabStyle, size: NoteDeckOptions.Size)
+    -> CGFloat
+  {
+    (style == .tabs ? 40 : 14) * scale(size)
+  }
+
+  /// 第几张标签的中心离那一列中心多远（纵向；一列四张，papers 的张数）
+  nonisolated static func tabOffset(_ index: Int, size: NoteDeckOptions.Size) -> CGFloat {
+    (CGFloat(index) - 1.5) * 17 * scale(size)
+  }
+
+  /// 打开的便签在舞台上多大（同真的四档的比例，缩到舞台里）
+  static func noteFrame(_ size: NoteDeckOptions.NoteSize) -> CGSize {
+    switch size {
+    case .small: CGSize(width: 78, height: 56)
+    case .medium: CGSize(width: 96, height: 70)
+    case .large: CGSize(width: 112, height: 82)
+    case .extraLarge: CGSize(width: 128, height: 94)
+    }
+  }
+
   var body: some View {
-    let scale: CGFloat =
-      switch size {
-      case .small: 0.85
-      case .standard: 1
-      case .large: 1.2
-      }
+    let scale = Self.scale(size)
     let leading = edge == .left
+    let fanned = step >= 1 || alwaysFanned
     HStack(alignment: .center, spacing: 6) {
       if !leading { Spacer(minLength: 0) }
-      if !leading, step == 2 { note }
+      if !leading { beside }
       ZStack(alignment: leading ? .leading : .trailing) {
         // 药丸
         Capsule().fill(.white.opacity(0.85)).frame(width: 4, height: 26)
-          .opacity(step == 0 ? 1 : 0)
+          .opacity(fanned || hidesPill ? 0 : 1)
         VStack(alignment: leading ? .leading : .trailing, spacing: 4 * scale) {
           ForEach(Self.papers.indices, id: \.self) { index in
             tab(Self.papers[index], scale: scale, title: index == 0 ? 0.7 : 0.45)
+              .overlay {
+                if hovered == index {
+                  RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .strokeBorder(Style.brand, lineWidth: 1.5)
+                }
+              }
+              .offset(x: hovered == index ? (leading ? 3 : -3) : 0)
           }
         }
-        .opacity(step == 0 ? 0 : 1)
-        .offset(x: step == 0 ? (leading ? -20 : 20) : 0)
+        .opacity(fanned ? 1 : 0)
+        .offset(x: fanned ? 0 : (leading ? -20 : 20))
       }
-      if leading, step == 2 { note }
+      if leading { beside }
       if leading { Spacer(minLength: 0) }
     }
     .padding(.horizontal, 4)
+  }
+
+  /// 标签旁边：打开的那张便签，或者停着那张的预览卡
+  @ViewBuilder private var beside: some View {
+    if step == 2 {
+      note
+    } else if peek, let hovered {
+      previewCard.offset(y: Self.tabOffset(hovered, size: size))
+    }
   }
 
   private func tab(_ paper: Color, scale: CGFloat, title: CGFloat) -> some View {
@@ -159,18 +214,37 @@ struct NoteDeckSketch: View {
       .shadow(color: .black.opacity(0.18), radius: 1.5, y: 1)
   }
 
-  /// 打开的那张便签：纸色、几行字
+  /// 打开的那张便签：纸色、几行字（多大照「便签大小」）
   private var note: some View {
-    VStack(alignment: .leading, spacing: 5) {
-      Capsule().fill(.black.opacity(0.4)).frame(width: 50, height: 3)
-      Capsule().fill(.black.opacity(0.22)).frame(width: 70, height: 3)
-      Capsule().fill(.black.opacity(0.22)).frame(width: 58, height: 3)
+    let frame = Self.noteFrame(noteSize)
+    let scale = frame.width / 96
+    return VStack(alignment: .leading, spacing: 5 * scale) {
+      Capsule().fill(.black.opacity(0.4)).frame(width: 50 * scale, height: 3)
+      Capsule().fill(.black.opacity(0.22)).frame(width: 70 * scale, height: 3)
+      Capsule().fill(.black.opacity(0.22)).frame(width: 58 * scale, height: 3)
     }
     .padding(8)
-    .frame(width: 96, height: 70, alignment: .topLeading)
+    .frame(width: frame.width, height: frame.height, alignment: .topLeading)
     .background(Self.papers[0], in: RoundedRectangle(cornerRadius: 5, style: .continuous))
     .shadow(color: .black.opacity(0.22), radius: 5, y: 2)
     .transition(.move(edge: edge == .left ? .leading : .trailing).combined(with: .opacity))
+  }
+
+  /// 停在标签上时旁边那张预览卡：纸色、开头三行
+  private var previewCard: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Capsule().fill(.black.opacity(0.4)).frame(width: 34, height: 2.5)
+      Capsule().fill(.black.opacity(0.22)).frame(width: 46, height: 2.5)
+      Capsule().fill(.black.opacity(0.22)).frame(width: 38, height: 2.5)
+    }
+    .padding(7)
+    .frame(width: 64, height: 36, alignment: .topLeading)
+    .background(
+      Self.papers[hovered ?? 0].opacity(0.96),
+      in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+    )
+    .shadow(color: .black.opacity(0.2), radius: 4, y: 2)
+    .transition(.scale(scale: 0.9).combined(with: .opacity))
   }
 }
 

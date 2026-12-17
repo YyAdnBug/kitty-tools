@@ -5,6 +5,8 @@
 // 「这些 App 开着时」——一张 App 名单（第七轮体检 N7，同平滑滚动「在这些 App 里停用」的样子：AppListRow、「＋ −」、⌫ 删除），
 //   任何一个开着就保持唤醒，跟着这台 Mac 不同步；
 // 最后「关于这个插件」：后台、同步，和「移除」（关掉开关，设置留着；移除后这一页就看不到了，SettingsRoot 带回插件页）。
+// 页头下面钉着一块演示（2026-12-17「设置的演示」第 9 批，KeepAwakeDemo）：打开先演一遍「现在」，停在哪一行演哪一段
+// （时段的「全天 / 从 / 到」也演时段），改了演一遍。
 
 import SwiftUI
 
@@ -18,6 +20,8 @@ struct KeepAwakeTab: View {
   @State private var preset = 1
   @State private var apps: [String]
   @State private var appSelection: String?
+  /// 页头下面那块演示
+  @State private var demo = KeepAwakeDemoFocus()
 
   init(keepAwake: KeepAwake, apps: [String]? = nil) {
     self.keepAwake = keepAwake
@@ -26,6 +30,23 @@ struct KeepAwakeTab: View {
   }
 
   var body: some View {
+    VStack(spacing: 0) {
+      KeepAwakeDemo(preset: preset, apps: apps)
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+        .gatedPreview(by: .keepAwake)
+      form
+    }
+    .environment(demo)
+    .onAppear { demo.play([.now]) }
+    // 改了一行：不停在那一行上时也演一遍
+    .onChange(of: preset) { demo.changed(.now) }
+    .onChange(of: display) { demo.changed(.display) }
+    .onChange(of: scheduleText) { demo.changed(.schedule) }
+    .onChange(of: apps) { demo.changed(.apps) }
+  }
+
+  private var form: some View {
     Form {
       Section {
         TimelineView(.everyMinute) { context in
@@ -53,10 +74,12 @@ struct KeepAwakeTab: View {
             }
           }
         }
+        .demoHover(KeepAwakeDemoScene.now)
       } header: {
         InfoHeader(
           "现在", info: "也能在菜单栏、主界面里开，或者在启动器里输入「awake 2小时」「保持唤醒 到18点」。重启电脑、退出 Kitty Tools 后不再保持。"
         )
+        .demoHover(KeepAwakeDemoScene.now)
         .settingsAnchor(.keepAwakeNow)
       }
       Section {
@@ -64,6 +87,7 @@ struct KeepAwakeTab: View {
           Text("屏幕也不熄")
           Text("关掉就只防系统睡眠，屏幕照常熄灭（后台下载、跑任务时省电）")
         }
+        .demoHover(KeepAwakeDemoScene.display)
         .settingsAnchor(.keepAwakeDisplay)
       } header: {
         Text("屏幕")
@@ -73,6 +97,7 @@ struct KeepAwakeTab: View {
           Text("按时段自动保持唤醒")
           Text("在时段里自动开始、出了时段自动停；手动开的那一段优先")
         }
+        .demoHover(KeepAwakeDemoScene.schedule)
         .settingsAnchor(.keepAwakeSchedule)
         Group {
           WeekdayRow(
@@ -89,6 +114,8 @@ struct KeepAwakeTab: View {
         }
         .disabled(!schedule.isOn)
         .opacity(schedule.isOn ? 1 : Style.disabledOpacity)
+        // 哪几天、全天、从、到：演时段（一天的时间条跟着变）
+        .demoHover(KeepAwakeDemoScene.schedule)
       } header: {
         InfoHeader(
           "定时",
@@ -115,11 +142,13 @@ struct KeepAwakeTab: View {
       .scrollContentBackground(.hidden)
       .orderedListFrame(rows: apps.count)
       .onDeleteCommand(perform: removeSelectedApp)
+      .demoHover(KeepAwakeDemoScene.apps)
     } header: {
       InfoHeader(
         "这些 App 开着时",
         info: "列表里的任何一个开着就保持唤醒，都退出了电脑照常睡；屏幕熄不熄照上面的「屏幕也不熄」。名单跟着这台 Mac，不同步。"
       )
+      .demoHover(KeepAwakeDemoScene.apps)
       .settingsAnchor(.keepAwakeApps)
       .listEditing {
         ListEditBar(

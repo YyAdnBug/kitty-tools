@@ -44,26 +44,29 @@ struct AnnotationToolTests {
 
   @Test func toolSymbolsDoNotFollowSystemLanguage() throws {
     // textformat 在中文系统上画成「格式」：工具栏图标在中文、英文下要画得一模一样
-    func png(_ name: String, _ locale: String) throws -> Data? {
-      let image = try #require(
-        NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-          .withSymbolConfiguration(.init(pointSize: 30, weight: .medium))?
-          .withLocale(Locale(identifier: locale)))
-      let rep = try #require(
-        NSBitmapImageRep(
-          bitmapDataPlanes: nil, pixelsWide: 48, pixelsHigh: 48, bitsPerSample: 8,
-          samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
-          bytesPerRow: 0, bitsPerPixel: 0))
-      NSGraphicsContext.saveGraphicsState()
-      NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-      image.draw(in: NSRect(x: 4, y: 4, width: 40, height: 40))
-      NSGraphicsContext.restoreGraphicsState()
-      return rep.representation(using: .png, properties: [:])
-    }
+    let png = Self.symbolPNG
     #expect(try png("textformat", "en") != png("textformat", "zh-Hans"), "这台机器上验证不出本地化字形")
     for tool in Annotation.Tool.allCases {
       #expect(try png(tool.symbol, "en") == png(tool.symbol, "zh-Hans"), "\(tool)")
     }
+  }
+
+  /// 按某种语言画一个 SF 符号（会本地化的符号在中文下换字形，比两种语言的图就知道；访达右键菜单的符号也用它查）
+  static func symbolPNG(_ name: String, _ locale: String) throws -> Data? {
+    let image = try #require(
+      NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+        .withSymbolConfiguration(.init(pointSize: 30, weight: .medium))?
+        .withLocale(Locale(identifier: locale)))
+    let rep = try #require(
+      NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: 48, pixelsHigh: 48, bitsPerSample: 8,
+        samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+        bytesPerRow: 0, bitsPerPixel: 0))
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    image.draw(in: NSRect(x: 4, y: 4, width: 40, height: 40))
+    NSGraphicsContext.restoreGraphicsState()
+    return rep.representation(using: .png, properties: [:])
   }
 
   // MARK: 几何

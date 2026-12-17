@@ -7,6 +7,8 @@
 // 输入框绑的是一份草稿：存进偏好的标题 / 说明去了首尾空白、截到上限，边打边收拾会吃掉正在打的空格；标题删光了重打时
 // 留着原来的标题（空标题存不下）。有问题（没标题、超长）时页头的摘要换成橙色说明，不拦着改。
 // 工具栏「‹ 返回」/ ⌘[ 回列表（SettingsBackButton）。这里没有「进入」「试一下」：进入会拦住键盘鼠标。
+// 演示（2026-12-17「设置的演示」第 8 批，画法在 StatusScreenDemo.swift）：「样式」是整行四张大卡、「电源」三张小缩略图；标题、说明、
+// 鼠标和触控板也拦、显示时间、自动结束行尾 ⓘ 里演一遍；图标那一行中间的预览一直放选中的表情（原来就有）。
 
 import SwiftUI
 
@@ -61,64 +63,92 @@ struct StatusPresetDetail: View {
     Form {
       Section {
         // 没改过的自带状态显示翻好的（「清洁屏幕」在英文界面是 Clean Screen），不动它就照存的中文留着（D6：只翻显示）
-        TextField(
-          "标题",
-          text: Binding {
-            editing.displayTitle
-          } set: { text in
-            guard text != editing.displayTitle else { return }
-            binding.wrappedValue.title = text
-          }, prompt: Text("如 马上回来"))
-        TextField(
-          "说明",
-          text: Binding {
-            editing.displayDetail ?? ""
-          } set: { text in
-            guard text != (editing.displayDetail ?? "") else { return }
-            binding.wrappedValue.detail = text
-          }, prompt: Text("可不填"))
+        SettingRow(title: "标题", info: "告示正中的大字，菜单栏、启动器里列的也是它。") {
+          TextField(
+            "标题",
+            text: Binding {
+              editing.displayTitle
+            } set: { text in
+              guard text != editing.displayTitle else { return }
+              binding.wrappedValue.title = text
+            }, prompt: Text("如 马上回来")
+          )
+          .frame(maxWidth: 260)
+        } demo: {
+          StatusTextDemo(line: .title)
+        }
+        SettingRow(title: "说明", info: "写在标题下面一行，字小一点。") {
+          TextField(
+            "说明",
+            text: Binding {
+              editing.displayDetail ?? ""
+            } set: { text in
+              guard text != (editing.displayDetail ?? "") else { return }
+              binding.wrappedValue.detail = text
+            }, prompt: Text("可不填")
+          )
+          .frame(maxWidth: 260)
+        } demo: {
+          StatusTextDemo(line: .detail)
+        }
         SymbolGrid(selection: binding.symbol)
       } footer: {
         SectionFootnote(
           "标题最多 \(StatusPreset.maxTitle) 个字，说明最多 \(StatusPreset.maxDetail) 个字。")
       }
       Section {
-        Picker(selection: binding.style) {
-          ForEach(StatusPreset.Look.allCases, id: \.self) { Text($0.title).tag($0) }
-        } label: {
-          Text("样式")
-          Text(editing.styleExplanation)
-        }
-        .accentSegmented()
+        // 「设置的演示」第 8 批：四张大卡（这一页最要紧的样子）
+        ThumbnailRow(
+          title: "样式", caption: "\(editing.styleExplanation)", layout: .largeCards,
+          options: StatusPreset.Look.allCases, name: { $0.title }, selection: binding.style
+        ) { StatusLookThumbnail(look: $0, symbol: editing.symbol) }
         // 不遮屏才分拦不拦鼠标（issue #60 B2）：键盘一直拦；关掉时鼠标能用，按住胶囊或从菜单栏退出
         if editing.style == .clear {
-          Toggle("鼠标和触控板也拦", isOn: binding.blocksPointer)
+          SettingRow(title: "鼠标和触控板也拦", info: "键盘一直拦着。关掉时鼠标照常能点，用它按住顶上的胶囊两秒就退出。") {
+            Toggle("鼠标和触控板也拦", isOn: binding.blocksPointer)
+              .toggleStyle(.accentSwitch)
+          } demo: {
+            StatusPointerDemo(blocks: editing.blocksPointer)
+          }
         }
         // 告示下面那行「几点开始 · 已经多久」（issue #61：不想让人看出离开了多久）；熄屏、不遮屏本来就没有
         if editing.style.hasClock {
-          Toggle(isOn: binding.showsTime) {
-            Text("显示时间")
-            Text("几点开始、过了多久；定了自动结束的是还剩多久")
+          SettingRow(
+            title: "显示时间", subtitle: "几点开始、过了多久；定了自动结束的是还剩多久",
+            info: "不想让人看出离开了多久，就关掉。"
+          ) {
+            Toggle("显示时间", isOn: binding.showsTime)
+              .toggleStyle(.accentSwitch)
+          } demo: {
+            StatusClockDemo(shows: editing.showsTime)
           }
         }
         StatusPreview(preset: stored, animated: true)
       }
       Section {
-        Picker("电源", selection: binding.power) {
-          ForEach(StatusPreset.Power.allCases, id: \.self) { Text($0.title).tag($0) }
-        }
-        .accentSegmented()
-        // 横排单选包进 LabeledContent：贴着右边线
-        LabeledContent("自动结束") {
-          Picker("自动结束", selection: binding.autoEndMinutes) {
-            ForEach(StatusPreset.autoEndChoices, id: \.self) {
-              Text(StatusPreset.autoEndTitle($0)).tag($0)
+        // 「设置的演示」第 8 批：三张小缩略图（月亮 / 咖啡杯 / 太阳）
+        ThumbnailRow(
+          title: "电源", caption: Self.powerCaption(editing.power),
+          options: StatusPreset.Power.allCases, name: { $0.title }, selection: binding.power
+        ) { StatusPowerThumbnail(power: $0) }
+        // 横排单选包进 LabeledContent：贴着右边线；ⓘ 里演倒数走完告示收起
+        LabeledContent {
+          HStack(spacing: 8) {
+            InfoButton("过了这么久自己退出状态屏，不用按住 Esc。", about: "自动结束") {
+              StatusAutoEndDemo(minutes: editing.autoEndMinutes)
             }
+            Picker("自动结束", selection: binding.autoEndMinutes) {
+              ForEach(StatusPreset.autoEndChoices, id: \.self) {
+                Text(StatusPreset.autoEndTitle($0)).tag($0)
+              }
+            }
+            .pickerStyle(.radioGroup)
+            .horizontalRadioGroupLayout()
+            .labelsHidden()
+            .fixedSize()
           }
-          .pickerStyle(.radioGroup)
-          .horizontalRadioGroupLayout()
-          .labelsHidden()
-          .fixedSize()
+        } label: {
+          Text("自动结束")
         }
       } footer: {
         SectionFootnote("电源只管闲置的时候：屏幕锁定后照常熄灭，合上盖子照样睡眠。屏幕常亮时电脑也不睡眠。")
@@ -133,6 +163,15 @@ struct StatusPresetDetail: View {
       }
     }
     .formStyle(.grouped)
+  }
+
+  /// 「电源」名字下面那句（跟着选项换）
+  static func powerCaption(_ power: StatusPreset.Power) -> LocalizedStringResource {
+    switch power {
+    case .normal: "闲着时照常熄屏、睡眠"
+    case .awake: "屏幕可以熄，电脑不睡眠"
+    case .displayOn: "屏幕一直亮着"
+    }
   }
 
   private func delete() {

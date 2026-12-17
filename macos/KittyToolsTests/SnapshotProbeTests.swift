@@ -15,7 +15,7 @@ import UniformTypeIdentifiers
 //   TEST_RUNNER_KITTY_SNAPSHOT_ONLY=clip-,launcher-
 // 只出文件名以这些前缀开头的图（逗号分隔；别的图跳过渲染，各种摆设照做）。
 struct SnapshotProbeTests {
-  nonisolated private static let directory =
+  nonisolated static let directory =
     ProcessInfo.processInfo.environment["KITTY_SNAPSHOT_DIR"]
   /// 只出这些前缀的图；nil = 全出
   nonisolated private static let only =
@@ -8423,6 +8423,8 @@ struct SnapshotProbeTests {
     let switcherPrefs = try #require(UserDefaults(suiteName: switcherSuite))
     switcherPrefs.removePersistentDomain(forName: switcherSuite)
     defer { switcherPrefs.removePersistentDomain(forName: switcherSuite) }
+    // 插件添加着画（没添加时整页是灰的，看不清演示和缩略图）
+    switcherPrefs.set(true, forKey: Feature.dockPreview.prefsKey)
     for dark in [false, true] {
       try snapshot(
         NavigationStack { WindowSwitcherPage(fixedExcluded: []) }.defaultAppStorage(switcherPrefs),
@@ -8457,6 +8459,87 @@ struct SnapshotProbeTests {
           },
           size: NSSize(width: 780, height: 760), dark: dark,
           to: "\(out)/settings-dock-preview\(suffix)\(dark ? "-dark" : "").png")
+      }
+    }
+  }
+
+  /// 程序坞预览页和「外观与窗口」子页的演示舞台（2026-12-17「设置的演示」第 1 批）：每一段摆一两样、设置开关两种，浅 / 深；
+  /// 还有子页的大卡和几排缩略图。几秒，图以 dock-preview-demo / switcher-demo 开头：
+  /// -only-testing:'KittyToolsTests/SnapshotProbeTests/dockPreviewDemos()'
+  @Test(.enabled(if: directory != nil)) func dockPreviewDemos() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    var suites: [String] = []
+    defer {
+      for name in suites { UserDefaults(suiteName: name)?.removePersistentDomain(forName: name) }
+    }
+    func prefs(_ values: [String: Any]) throws -> UserDefaults {
+      let name = "kitty-snapshot-dock-demo-\(UUID().uuidString)"
+      let defaults = try #require(UserDefaults(suiteName: name))
+      suites.append(name)
+      for (key, value) in values { defaults.set(value, forKey: key) }
+      return defaults
+    }
+    let usual = try prefs([:])
+    let dockOff = try prefs([Prefs.dockPreviewHover: false, Prefs.dockPreviewCmdTab: false])
+    let minimize = try prefs([
+      Prefs.dockPreviewClickHide: true, Prefs.dockPreviewClickStyle: "minimize",
+      Prefs.dockPreviewClickMultiple: "front", Prefs.dockPreviewReplaceCmdTab: true,
+    ])
+    let hide = try prefs([Prefs.dockPreviewClickHide: true])
+    let dockRows: [(DockPreviewDemoScene, DockPreviewDemoFrame, UserDefaults)] = [
+      (.hover, .still(.hover), usual),
+      (.hover, .init(pointer: 1, wait: 0.5), usual),
+      (.hover, .init(pointer: 1, wait: 1), dockOff),
+      (.cmdTab, .still(.cmdTab), usual),
+      (.cmdTab, .still(.cmdTab), dockOff),
+      (.click, .init(pointer: 0, windows: [.hidden, .hidden]), hide),
+      (.click, .init(pointer: 0, windows: [.shown, .minimized]), minimize),
+      (.click, .still(.click), usual),
+      (.switcher, .still(.switcher), usual),
+      (.switcher, .still(.switcher), minimize),
+    ]
+    let icons = try prefs([
+      Prefs.dockPreviewSwitcherLook: "icons", Prefs.dockPreviewSwitcherMerges: true,
+      Prefs.dockPreviewSwitcherPreview: true, Prefs.dockPreviewSwitcherRelease: "stay",
+      Prefs.dockPreviewSwitcherScreen: "main", Prefs.dockPreviewSwitcherOrder: "app",
+      Prefs.dockPreviewSwitcherTucked: "hide", Prefs.dockPreviewSwitcherWindowless: true,
+      Prefs.dockPreviewSwitcherDelay: 200,
+    ])
+    let titles = try prefs([
+      Prefs.dockPreviewSwitcherLook: "titles", Prefs.dockPreviewSwitcherSize: "large",
+      Prefs.dockPreviewSwitcherScreen: "front", Prefs.dockPreviewSwitcherSpaces: false,
+    ])
+    let switcherRows: [(SwitcherDemoScene, SwitcherDemoFrame, UserDefaults)] = [
+      (.look, .still(.look), usual),
+      (.look, .init(selected: 2, held: true, tab: true), icons),
+      (.look, .still(.look), titles),
+      (.preview, .init(selected: 2, held: true), icons),
+      (.release, .init(shown: false, selected: 2, front: 2), usual),
+      (.release, .still(.release), icons),
+      (.screen, .still(.screen), usual),
+      (.screen, .still(.screen), icons),
+      (.screen, .still(.screen), titles),
+      (.order, .init(selected: -1), icons),
+      (.filter(.tucked), .init(selected: -1, marked: 4), usual),
+      (.filter(.windowless), .init(selected: -1, marked: 6), icons),
+      (.filter(.spaces), .init(selected: -1, marked: 3), titles),
+      (.excluded, .init(selected: -1, blocked: 7, excludedShown: true), usual),
+      (.delay, .init(shown: false, selected: 1, held: true), icons),
+    ]
+    let dockViews = dockRows.map { scene, frame, defaults in
+      AnyView(DockPreviewDemo(staged: (scene, frame)).defaultAppStorage(defaults))
+    }
+    let switcherViews = switcherRows.map { scene, frame, defaults in
+      AnyView(SwitcherDemo(staged: (scene, frame)).defaultAppStorage(defaults))
+    }
+    for dark in [false, true] {
+      for (name, views) in [("dock-preview-demo", dockViews), ("switcher-demo", switcherViews)] {
+        try snapshot(
+          VStack(spacing: 10) { ForEach(views.indices, id: \.self) { views[$0] } }.padding(20),
+          size: NSSize(width: 640, height: CGFloat(views.count) * 130 + 30),
+          dark: dark, to: "\(out)/\(name)\(dark ? "-dark" : "").png")
       }
     }
   }
@@ -9309,7 +9392,7 @@ struct SnapshotProbeTests {
     }
   }
 
-  private func snapshot(
+  func snapshot(
     _ view: some View, size: NSSize, dark: Bool, to path: String,
     prepare: ((NSView) -> Void)? = nil
   ) throws {
@@ -9980,5 +10063,192 @@ extension SnapshotProbeTests {
     canvas.cacheDisplay(in: canvas.bounds, to: bitmap)
     try #require(bitmap.representation(using: .png, properties: [:])).write(to: URL(filePath: path))
     window.orderOut(nil)
+  }
+
+  /// 设置的演示（2026-12-16 第 0 批）：六类共用部件（权限对比、时间轴 / 容量条 / 备份叠放 / 同步、文件夹落入、名单停用、
+  /// 键帽、喇叭波纹 + 试听、效果对比、触感波纹）、整行大卡（ThumbnailRow.Layout.largeCards）、ⓘ 弹出框小舞台（InfoDemoPopover），
+  /// 浅 / 深各一份，英文跑 -testLanguage en -testRegion US：
+  /// -only-testing:'KittyToolsTests/SnapshotProbeTests/settingsDemosFoundation()'
+  @Test(.enabled(if: directory != nil)) func settingsDemosFoundation() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+
+    let gallery = VStack(spacing: 12) {
+      DemoStageShell {
+        DemoCanvas(caption: Self.key("屏幕录制")) {
+          DemoPermissionCompare {
+            DemoWindowPreviewStub(hasThumbnail: true)
+          } denied: {
+            DemoWindowPreviewStub(hasThumbnail: false)
+          }
+        }
+      }
+      DemoStageShell {
+        DemoCanvas(caption: Self.key("麦克风")) {
+          DemoPermissionCompare {
+            DemoAudioMeter(active: true, phase: 0.35)
+          } denied: {
+            DemoAudioMeter(active: false)
+          }
+        }
+      }
+      DemoStageShell {
+        DemoCanvas(caption: Self.key("辅助功能")) {
+          DemoPermissionCompare {
+            DemoPasteTransferStub(succeeds: true, progress: 1)
+          } denied: {
+            DemoPasteTransferStub(succeeds: false, progress: 1)
+          }
+        }
+      }
+      DemoStageShell {
+        DemoCanvas(caption: Self.key("保留普通历史")) {
+          DemoTimeline(shift: 1)
+        }
+      }
+      DemoStageShell {
+        DemoCanvas(caption: Self.key("图片最多占用")) {
+          DemoCapacityBar(fill: 0.82, limit: 0.8, trimming: true)
+        }
+      }
+      DemoStageShell {
+        DemoCanvas(caption: Self.key("每天自动备份")) {
+          DemoBackupStack(count: 7, advancing: true)
+        }
+      }
+      DemoStageShell {
+        DemoCanvas(caption: Self.key("同步")) {
+          DemoSyncFlow(progress: 0.62)
+        }
+      }
+      DemoStageShell {
+        DemoCanvas(caption: Self.key("快速保存到")) {
+          DemoFolderDrop(artifact: .image, progress: 0.52)
+        }
+      }
+      DemoStageShell {
+        DemoCanvas(caption: Self.key("在这些 App 里停用")) {
+          DemoAppBlocklist(blocked: true)
+        }
+      }
+      DemoKeycapStage(
+        keys: ["⌘", "K"], caption: Text(verbatim: "⌘K"), held: true, lit: true
+      ) { size in
+        RoundedRectangle(cornerRadius: 5, style: .continuous)
+          .fill(Style.brand.opacity(0.2))
+          .overlay(
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+              .strokeBorder(Style.brand, lineWidth: 1)
+          )
+          .frame(width: 70, height: 42)
+          .position(x: size.width / 2, y: size.height / 2 + 4)
+      }
+      DemoStageShell {
+        DemoCanvas(caption: Self.key("截图时播放快门声")) {
+          HStack(spacing: 16) {
+            DemoSpeakerWaves(enabled: true, wave: 3)
+            DemoSpeakerWaves(enabled: false, wave: 0)
+          }
+        }
+      }
+      DemoStageShell {
+        DemoCanvas(caption: Self.key("触控板触感")) {
+          HStack(spacing: 18) {
+            DemoHapticRipple(enabled: true, pulse: 0.72)
+            DemoToggleIndicator(isOn: true)
+          }
+        }
+      }
+      DemoStageShell {
+        DemoCanvas(caption: Self.key("清晰度")) {
+          DemoCompareFrame(selected: .left, leftMeter: 0.42, rightMeter: 0.88) {
+            ThumbnailBlock(radius: 4).frame(width: 54, height: 28)
+          } right: {
+            ThumbnailBlock(radius: 4).frame(width: 54, height: 28).opacity(0.6)
+          }
+        }
+      }
+    }
+    .padding(16)
+    .frame(width: 520)
+
+    let cards = Form {
+      Section {
+        ThumbnailRow(
+          title: Self.key("面板样式"),
+          caption: Self.key("屏幕上方的列表"),
+          info: Self.key("卡片样式固定在屏幕底部、横跨整块屏幕，「面板位置」「面板大小」只管列表。"),
+          layout: .largeCards,
+          options: ["list", "cards"],
+          name: PanelStyleRow.name,
+          selection: .constant("list")
+        ) { style in
+          LargeCardDesk {
+            if style == "cards" {
+              VStack {
+                Spacer(minLength: 0)
+                HStack(spacing: 4) {
+                  ForEach([Color.blue, .green, .orange, .purple], id: \.self) { band in
+                    VStack(spacing: 0) {
+                      band.frame(height: 5)
+                      Color(white: 0.94)
+                    }
+                    .frame(height: 22)
+                    .clipShape(RoundedRectangle(cornerRadius: 2.5, style: .continuous))
+                  }
+                }
+                .padding(4)
+                .background(ThumbnailBlock(radius: 4))
+                .padding(.horizontal, 10)
+                .padding(.bottom, 5)
+              }
+            } else {
+              VStack(alignment: .leading, spacing: 4) {
+                ForEach(0..<4, id: \.self) { index in
+                  Capsule()
+                    .fill(index == 0 ? Style.brand.opacity(0.6) : Color(white: 0.72))
+                    .frame(width: index == 0 ? 52 : 42, height: 3)
+                }
+              }
+              .padding(8)
+              .frame(width: 78, height: 46, alignment: .topLeading)
+              .background(ThumbnailBlock(radius: 5))
+            }
+          }
+        }
+        SettingRow(
+          title: Self.key("截图时播放快门声"),
+          info: Self.key("拷贝、存储、钉图时响；还要 系统设置 › 声音 里的「播放用户界面音效」开着。截图翻译、识字不出声。")
+        ) {
+          DemoAuditionButton(enabled: true) {}
+          Toggle(String(localized: "截图时播放快门声"), isOn: .constant(true))
+            .toggleStyle(.accentSwitch)
+        }
+      }
+    }
+    .formStyle(.grouped)
+    .frame(width: 520, height: 260)
+
+    let popover = InfoDemoPopover(
+      text: Self.key("收藏和片段一直留着，不算在里面。")
+    ) {
+      DemoCanvas {
+        DemoTimeline(shift: 1)
+      }
+    }
+
+    for dark in [false, true] {
+      let suffix = dark ? "-dark" : ""
+      try snapshot(
+        gallery, size: NSSize(width: 520, height: 1740), dark: dark,
+        to: "\(out)/demo-primitives-gallery\(suffix).png")
+      try snapshot(
+        cards, size: NSSize(width: 520, height: 260), dark: dark,
+        to: "\(out)/demo-large-cards\(suffix).png")
+      try snapshot(
+        popover, size: NSSize(width: 324, height: 176), dark: dark,
+        to: "\(out)/demo-info-popover\(suffix).png")
+    }
   }
 }

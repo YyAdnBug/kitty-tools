@@ -8,7 +8,8 @@
 //   私有框架加载不了时这一行灰掉写明；
 // 「排列数据」——从系统旧启动台导入（确认，导入前留一份可撤销）、恢复默认排列、撤销上一次导入或恢复默认（改行列数挤过的也算）。
 // 页头下面钉着一块演示舞台（2026-12-09，LaunchpadDemo）：打开先演一遍捏合（设了角再演角），停在「屏幕角」「触控板手势」
-// 「灵敏度」上演那一段，改了演一遍；这几行另带读屏提示说怎么做。
+// 「灵敏度」上演那一段，改了演一遍；这几行另带读屏提示说怎么做。2026-12-17「设置的演示」第 8 批起别的行也有：启动台图标、
+// 平滑翻页、按键、几列几行、常用那一排、隐藏的 App、导入、恢复默认，停在哪一行演哪一段（LaunchpadDemo）。
 // 页头由 SettingsRoot 画（家族色薄荷绿）。布局本身不在这里改，拖动、文件夹、抖动删 App 全在面板里（R4–R6）。
 
 import AppKit
@@ -104,11 +105,13 @@ struct LaunchpadTab: View {
             HotKeyRow(target: .global(.launchpad), center: center, label: HotKeyRow.pluginLabel)
           }
           LaunchpadDockRow()
+            .demoHover(LaunchpadDemoScene.dock)
           cornerRows
           Toggle(isOn: $smoothPaging) {
             Text("滚轮平滑翻页")
             Text("连续滚动时平滑过渡，仍然一格一页")
           }
+          .demoHover(LaunchpadDemoScene.smoothPaging)
           .settingsAnchor(.launchpadSmoothPaging)
         }
         .gated(by: .launchpad)
@@ -118,6 +121,7 @@ struct LaunchpadTab: View {
           Text("启动台的按键")
           Text("打开 / 收起、翻页、搜索、文件夹里按什么键")
         }
+        .demoHover(LaunchpadDemoScene.keys)
         .settingsAnchor(.launchpadKeys)
       } header: {
         InfoHeader("启动台", info: "现有的「启动器」是搜索框，和启动台是两个东西：名字、设置、快捷键都分开。")
@@ -136,6 +140,7 @@ struct LaunchpadTab: View {
             Text("一页几列")
             Text("改少了，每页挤不下的顺到下一页开头")
           }
+          .demoHover(LaunchpadDemoScene.grid)
           .settingsAnchor(.launchpadColumns)
           LabeledContent {
             HStack(spacing: 8) {
@@ -149,11 +154,13 @@ struct LaunchpadTab: View {
             Text("一页几行")
             Text("大屏可以多放几行")
           }
+          .demoHover(LaunchpadDemoScene.grid)
           .settingsAnchor(.launchpadRows)
           Toggle(isOn: $frequentRow) {
             Text("顶上一排常用的 App")
             Text("按这段时间用得多的排，网格往下让一排")
           }
+          .demoHover(LaunchpadDemoScene.frequent)
           .settingsAnchor(.launchpadFrequent)
           SettingsPushRow(
             title: "隐藏的 App", symbol: "eye.slash.fill", color: Style.Family.launchpad,
@@ -161,6 +168,7 @@ struct LaunchpadTab: View {
           ) {
             navigation.path = [LaunchpadHiddenPage.route]
           }
+          .demoHover(LaunchpadDemoScene.hidden)
           .settingsAnchor(.launchpadHidden)
           .task(id: hiddenText.isEmpty) {
             guard !hiddenText.isEmpty, installed == nil else { return }
@@ -188,6 +196,7 @@ struct LaunchpadTab: View {
           Text("从系统启动台导入")
           Text("页、文件夹、顺序照旧；卸掉的跳过")
         }
+        .demoHover(LaunchpadDemoScene.importSystem)
         .settingsAnchor(.launchpadImport)
         LabeledContent {
           Button("恢复默认排列…") { confirmsReset = true }
@@ -195,6 +204,7 @@ struct LaunchpadTab: View {
           Text("恢复默认排列")
           Text("系统 App 在前、其余按名字排")
         }
+        .demoHover(LaunchpadDemoScene.reset)
         .settingsAnchor(.launchpadReset)
         LabeledContent {
           Button(action: undo) {
@@ -225,8 +235,16 @@ struct LaunchpadTab: View {
       systemPinch = next
       pinchChanged()
     }
-    .onChange(of: columns) { old, _ in reflow(LaunchpadGrid(columns: old, rows: rows)) }
-    .onChange(of: rows) { old, _ in reflow(LaunchpadGrid(columns: columns, rows: old)) }
+    .onChange(of: columns) { old, _ in
+      reflow(LaunchpadGrid(columns: old, rows: rows))
+      demo.changed(.grid)
+    }
+    .onChange(of: rows) { old, _ in
+      reflow(LaunchpadGrid(columns: columns, rows: old))
+      demo.changed(.grid)
+    }
+    .onChange(of: smoothPaging) { demo.changed(.smoothPaging) }
+    .onChange(of: frequentRow) { demo.changed(.frequent) }
     .onChange(of: enabled) { pinchChanged() }
     .onChange(of: gesture) {
       pinchChanged()
