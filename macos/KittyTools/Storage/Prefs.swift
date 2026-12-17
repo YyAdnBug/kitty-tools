@@ -213,7 +213,9 @@ enum Prefs {
   /// 体检 D18 原来那样）/ clothesline 挂到屏幕顶上的晾衣绳上 / none 都不要（只进历史，飞行卡片落地停 0.9 s 就滑走）
   static let screenshotPlacement = "screenshotPlacement"
   /// 晾衣绳怎么叫出来（2026-12-14 用户反馈「整条菜单栏都是触发器」，拍板 D1，ClotheslineReveal 的 rawValue）：
-  /// middle 鼠标停在菜单栏正中那一段（默认，新装、升级上来的都是）/ whole 整条菜单栏 / off 不用悬停（只用快捷键、主界面）
+  /// left 刘海左边那一整段（默认；没刘海的屏是左半边）/ right 刘海右边 / whole 整条菜单栏 / off 不用悬停（只用快捷键、主界面）。
+  /// 0.11.0 的默认是 middle（正中三分之一）：刘海屏上大半是刘海、再让出岛的耳朵就只剩两条窄缝，右边那条又压着菜单栏图标，
+  /// 2026-12-17 用户「不是很好触发」「整个刘海的左侧都可以触发」，换成 left；存着 middle 的读出来认不得、按默认的 left
   static let clotheslineReveal = "clotheslineReveal"
   /// 指针在那一段上停住多久才叫出来（拍板 D2，秒：0.3 / 0.6 / 1，默认 0.3；同刘海岛的「停多久展开」）
   static let clotheslineRevealDelay = "clotheslineRevealDelay"
@@ -1041,7 +1043,7 @@ enum Prefs {
       screenshotCursor: false,
       captureHideDesktopIcons: false,
       screenshotPlacement: ShotPlacement.corner.rawValue,
-      clotheslineReveal: ClotheslineReveal.middle.rawValue,
+      clotheslineReveal: ClotheslineReveal.left.rawValue,
       clotheslineRevealDelay: 0.3,
       screenshotToolbarAlign: "right",
       screenshotCopyAs: "image",
@@ -1195,22 +1197,23 @@ enum Prefs {
     }
   }
 
-  /// 晾衣绳从菜单栏哪一段叫出来（clotheslineReveal，拍板 D1）
+  /// 晾衣绳从菜单栏哪一段叫出来（clotheslineReveal，拍板 D1；2026-12-17 正中换成左 / 右半边）
   enum ClotheslineReveal: String, CaseIterable {
-    case middle, whole, off
+    case left, right, whole, off
 
     var title: String {
       switch self {
-      case .middle: String(localized: "停在菜单栏正中")
+      case .left: String(localized: "停在菜单栏左半边")
+      case .right: String(localized: "停在菜单栏右半边")
       case .whole: String(localized: "停在菜单栏任意处")
       case .off: String(localized: "不用悬停")
       }
     }
 
-    /// 偏好里存的（导入、同步来的不信：认不出来按默认的正中）
+    /// 偏好里存的（导入、同步来的不信，0.11.0 的 middle 也认不得：都按默认的左半边）
     static func current(_ defaults: UserDefaults = .standard) -> ClotheslineReveal {
       defaults.string(forKey: Prefs.clotheslineReveal).flatMap(ClotheslineReveal.init(rawValue:))
-        ?? .middle
+        ?? .left
     }
   }
 

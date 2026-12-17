@@ -1,7 +1,7 @@
 // 晾衣绳（第十族，2026-10-26 拍板）的单测：排法（从两边往中间、中间给刘海岛留着、屏幕窄时挂得少、
 // 最多 8 张）、绳子的下垂、卡片宽、菜单栏那一条、该不该滑下来 / 收起、面板的位置和坐标换算——这些是
 // ClotheslineLayout 里的纯函数；第三轮体检另加：窄屏上卡片按下标配对、物理按时间走、挂之前等历史记好、
-// 只让截图遮罩挡住、历史里删掉的跟着取下（Clothesline 本身，不建面板）；2026-12-14 加热区只在正中、要停住、岛的耳朵归岛。
+// 只让截图遮罩挡住、历史里删掉的跟着取下（Clothesline 本身，不建面板）；2026-12-14 加要停住、岛的耳朵归岛，12-17 热区改成刘海左边 / 右边。
 // 不碰用户的偏好（读偏好的那一条用临时域）。
 
 import AppKit
@@ -260,36 +260,43 @@ struct ClotheslineTests {
     #expect(hidden == CGRect(x: 0, y: 958, width: 1512, height: 24))
   }
 
-  /// 停在菜单栏那一段上才滑下来（2026-12-14 拍板 D1）：默认只认正中三分之一，左边的菜单、右边的图标不算；
-  /// 岛占着的那一块（刘海、挂着活动时的耳朵）不算；不用悬停时哪儿都不算
-  @Test func showsOnTheMiddleOfTheMenuBarButNotOnTheIsland() {
+  /// 停在菜单栏那一段上才滑下来（2026-12-14 拍板 D1；2026-12-17 改成刘海左边 / 右边那一整段，默认左边）：
+  /// 岛占着的那一块（刘海、挂着活动时的耳朵）不算；没有刘海的屏按正中分左右；不用悬停时哪儿都不算
+  @Test func showsBesideTheNotchButNotOnTheIsland() {
     let strip = CGRect(x: 0, y: 944, width: 1512, height: 38)
+    let notch = CGRect(x: 656, y: 944, width: 200, height: 38)
     let island = CGRect(x: 600, y: 944, width: 312, height: 38)  // 刘海加两只耳朵
     func shows(
-      _ x: CGFloat, _ y: CGFloat = 960, reveal: Prefs.ClotheslineReveal = .middle,
+      _ x: CGFloat, _ y: CGFloat = 960, reveal: Prefs.ClotheslineReveal = .left,
       bare: Bool = false
     )
       -> Bool
     {
       ClotheslineLayout.wantsShow(
-        mouse: CGPoint(x: x, y: y), strip: strip, island: bare ? nil : island, reveal: reveal)
+        mouse: CGPoint(x: x, y: y), strip: strip, notch: bare ? nil : notch,
+        island: bare ? nil : island, reveal: reveal)
     }
     #expect(
-      ClotheslineLayout.zone(strip: strip, reveal: .middle)
-        == CGRect(x: 504, y: 944, width: 504, height: 38))
-    #expect(shows(550) && shows(950))
-    // 左边的菜单、右边的图标那儿不出；耳朵、刘海上不出；菜单栏下面不出
-    #expect(!shows(100) && !shows(1400))
-    #expect(!shows(620) && !shows(756) && !shows(900))
-    #expect(!shows(550, 900))
-    // 没有刘海、也没有活动的屏：正中整段都算
-    #expect(shows(756, bare: true))
-    // 整条：两头也出，岛上照旧不出
+      ClotheslineLayout.zone(strip: strip, notch: notch, reveal: .left)
+        == CGRect(x: 0, y: 944, width: 656, height: 38))
+    #expect(
+      ClotheslineLayout.zone(strip: strip, notch: notch, reveal: .right)
+        == CGRect(x: 856, y: 944, width: 656, height: 38))
+    // 左边：最左头到耳朵前面都出；耳朵、刘海、右边、菜单栏下面不出
+    #expect(shows(5) && shows(300) && shows(590))
+    #expect(!shows(620) && !shows(756) && !shows(900) && !shows(1400) && !shows(300, 900))
+    // 右边：反过来
+    #expect(shows(950, reveal: .right) && shows(1500, reveal: .right))
+    #expect(!shows(300, reveal: .right) && !shows(880, reveal: .right))
+    // 没有刘海、也没有活动的屏：按正中分
+    #expect(shows(750, bare: true) && !shows(760, bare: true))
+    #expect(shows(760, reveal: .right, bare: true))
+    // 整条：两头都出，岛上照旧不出
     #expect(
       shows(100, reveal: .whole) && shows(1400, reveal: .whole) && !shows(756, reveal: .whole))
     // 不用悬停
-    #expect(!shows(550, reveal: .off) && !shows(100, reveal: .off))
-    #expect(ClotheslineLayout.zone(strip: strip, reveal: .off) == nil)
+    #expect(!shows(300, reveal: .off) && !shows(1400, reveal: .off))
+    #expect(ClotheslineLayout.zone(strip: strip, notch: notch, reveal: .off) == nil)
   }
 
   /// 「停」是真的停住：离开始停的那一点 6 点以内算停着，挪远了重新计时（原来进来 0.3 秒还在就出，划过菜单栏也出）
@@ -300,17 +307,20 @@ struct ClotheslineTests {
     #expect(!ClotheslineLayout.isResting(at: CGPoint(x: 707, y: 970), since: anchor))
   }
 
-  /// 两个偏好是导入、同步来的，不信：认不出来的按正中、0.3 秒；停多久夹在 0.1–3 秒里
+  /// 两个偏好是导入、同步来的，不信：认不出来的按左半边、0.3 秒；停多久夹在 0.1–3 秒里
   @Test func revealPrefsFallBack() throws {
     let suite = "kitty-test-\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
-    #expect(Prefs.defaults[Prefs.clotheslineReveal] as? String == "middle")
+    #expect(Prefs.defaults[Prefs.clotheslineReveal] as? String == "left")
     #expect(Prefs.defaults[Prefs.clotheslineRevealDelay] as? Double == 0.3)
-    #expect(Prefs.ClotheslineReveal.current(defaults) == .middle)
+    #expect(Prefs.ClotheslineReveal.current(defaults) == .left)
+    // 0.11.0 存的 middle 也认不得
+    defaults.set("middle", forKey: Prefs.clotheslineReveal)
+    #expect(Prefs.ClotheslineReveal.current(defaults) == .left)
     defaults.set("sideways", forKey: Prefs.clotheslineReveal)
     defaults.set(60.0, forKey: Prefs.clotheslineRevealDelay)
-    #expect(Prefs.ClotheslineReveal.current(defaults) == .middle)
+    #expect(Prefs.ClotheslineReveal.current(defaults) == .left)
     #expect(Prefs.clotheslineRevealDelay(defaults) == .seconds(3))
     defaults.set("off", forKey: Prefs.clotheslineReveal)
     defaults.set(0.6, forKey: Prefs.clotheslineRevealDelay)
