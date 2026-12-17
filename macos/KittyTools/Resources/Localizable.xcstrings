@@ -16775,6 +16775,16 @@
         }
       }
     },
+    "保持唤醒的自动停参考了 KeepingYouAwake（MIT 许可，只借思路）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Awake’s auto stop is inspired by KeepingYouAwake (MIT License, ideas only)"
+          }
+        }
+      }
+    },
     "保持唤醒设置…" : {
       "localizations" : {
         "en" : {
@@ -31850,6 +31860,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Smooth Scrolling"
+          }
+        }
+      }
+    },
+    "平滑滚动的部分做法参考了 Mos（CC BY-NC 4.0，只借思路）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parts of Smooth Scrolling are inspired by Mos (CC BY-NC 4.0, ideas only)"
           }
         }
       }
@@ -55054,6 +55074,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Menu Bar Tidy divider: icons to the left are hidden"
+          }
+        }
+      }
+    },
+    "菜单栏收纳的部分做法参考了 Ice、Thaw（GPL-3.0，只借思路）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parts of Menu Bar Tidy are inspired by Ice and Thaw (GPL-3.0, ideas only)"
           }
         }
       }
