@@ -587,6 +587,9 @@ enum Prefs {
   nonisolated static let bluetoothSnoozeHeld = "bluetoothSnoozeHeld"
   nonisolated static let bluetoothSnoozeOffAt = "bluetoothSnoozeOffAt"
   nonisolated static let bluetoothSnoozeOnAt = "bluetoothSnoozeOnAt"
+  /// 睡眠关蓝牙：关之前连着的设备（蓝牙地址的数组，2026-12-17 全局优化 C2），醒来蓝牙打开后逐个连回、用完就删。
+  /// 同上，这台电脑自己的状态，**不注册默认值**（不导出、不同步）
+  nonisolated static let bluetoothSnoozeDevices = "bluetoothSnoozeDevices"
 
   /// 平滑滚动（插件，2026-11-17，SmoothScroll/）：平滑程度 0…100（默认 50）、滚动距离（百分比 50…300，默认 100）、
   /// 鼠标上下 / 左右反向（默认关；跟着这台 Mac 接的鼠标，不同步，SettingsSync.localKeys）、停用的 App（bundle id 的数组，
