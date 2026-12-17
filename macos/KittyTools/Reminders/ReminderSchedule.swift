@@ -3,9 +3,10 @@
 //   取它后面最近的有效时刻）。
 // - 间隔：从「锚点」起数 every 分钟，那一刻落在勾了的那天的时段里才算；落在时段外就是下一个时段开始再数 every 分钟。
 //   结束早于开始的时段跨过半夜（22:00–6:00，第五轮体检 U10）：算到第二天，归开始的那一天（周五勾了 = 周五 22:00 到周六 6:00）。
-//   锚点由 ReminderCenter 管：启动、醒来、解锁、离开电脑回来（B3）、暂停结束（E6）、点了「知道了」时设成那一刻。
+//   锚点由 ReminderCenter 管：启动、离开电脑满 5 分钟回来（锁屏、睡眠、切走用户、没碰键鼠一个标准，B3；2026-12-17 起
+//   不到 5 分钟的接着数）、暂停结束（E6）、点了「知道了」时设成那一刻；退出不到 5 分钟又打开的接着原来的数（counting）。
 // - check：此刻哪几条该响、哪几条算错过（晚了超过 lateLimit，B4）、下一次最早什么时候要再看。
-//   间隔类晚了也不补（醒来时锚点已经重设），推过的也一样；正在岛上挂着的不重复响；锁着屏、在状态屏里、暂停着（held）时一条都不响，
+//   间隔类晚了也不补（离开满 5 分钟回来时锚点已经重设），推过的也一样；正在岛上挂着的不重复响；锁着屏、在状态屏里、暂停着（held）时一条都不响，
 //   等回来再看（暂停着的间隔类同离开电脑，不攒，暂停结束从那一刻重新数，E6）。一次 / 每周 / 每月都只算「上次处理到的那一刻」之后的：刚打开、刚改过时间的从那一刻算起，所以把一次性的
 //   时间改到已经过了、打开一条过了时间的，都不会当场响或算错过（2026-11-04 评审）。
 
@@ -111,6 +112,32 @@ nonisolated struct ReminderState: Codable, Equatable {
   var snoozed: [String: Date] = [:]
   /// 菜单栏「暂停全部提醒」到几点（D6）：这之前一条都不响，之后照「错过的」规矩补
   var pausedUntil: Date?
+  /// 退出时间隔提醒数到哪儿（2026-12-17 用户：原来只在内存里，一重启就从头数）。只在退出时写、打开时读一次就清掉；
+  /// reconciled 不带它
+  var counting: Counting?
+
+  /// 退出的那一刻和每条间隔提醒从哪一刻数起（连着当时的时间规则）
+  struct Counting: Codable, Equatable {
+    var at: Date
+    var anchors: [String: Mark]
+  }
+
+  /// 重新打开时接着数（纯函数）：退出不到 gap（App 内更新、退出再打开）的给每条接着的锚点——规则没变、退出时在数的才有，
+  /// 别的从现在数；推到的时刻也都留着。关得更久（可能离开过）、没记下（闪退）、时钟往回调过的给 nil：照旧从现在数
+  func resumed(now: Date, gap: TimeInterval, list: [Reminder]) -> [String: Date]? {
+    guard let counting, counting.at <= now, now.timeIntervalSince(counting.at) < gap else {
+      return nil
+    }
+    var anchors: [String: Date] = [:]
+    for reminder in list where reminder.isOn && reminder.schedule.kind == .interval {
+      if let mark = counting.anchors[reminder.id], mark.schedule == reminder.schedule,
+        mark.at <= now
+      {
+        anchors[reminder.id] = mark.at
+      }
+    }
+    return anchors
+  }
 
   /// 系统时间变了（NSSystemClockDidChange：手动改、开关「自动设置时间」、对时）：只收明显往回调过的（纯函数，第五轮体检 E5）——
   /// 记在「将来」超过 clockSlack 的处理时刻收回到现在（不然要等真实时间追上才响；差几秒的对时不动，免得刚响过的又响一次）；
@@ -197,17 +224,17 @@ nonisolated enum ReminderCheck {
   /// 此刻的检查（纯函数）。关着的、正挂着的不算；held（锁着屏、在状态屏里）时一条都不响也不算错过，等回来再看；
   /// away（5 分钟没碰键盘鼠标）时间隔类（没推过的）不响也不等，回来重设锚点再数（B3）；间隔类晚了不算错过（推过的也是），
   /// 但过了点、此刻已经不在它的时段里的（从状态屏出来、时钟往前跳、醒得晚：17:45 该响的 18:30 才看到，时段到 18:00）
-  /// 不在时段外补响，记进 rested、从现在数（推过的照响：那是自己要的时刻）。
-  /// focus（专注模式滤镜让提醒安静着，2026-11-17 拍板 B6）：没开「专注模式时也照常提醒」的间隔类同 away，不攒，结束后重新数
+  /// 不在时段外补响，记进 rested、从现在数（推过的照响：那是自己要的时刻）。晚了 lateLimit 以内的照响：计时器
+  /// 本来就晚一点醒（容差、合并），17:59 该响的 18:00:01 才看到不算出了时段（原来这样就悄悄跳到第二天）。
+  /// 专注模式、开会不在这里管：间隔类照常往下数、到点照样给出来，压不压着由执行层按 heldBack 定（2026-12-17）
   static func check(
     _ list: [Reminder], state: ReminderState, anchors: [String: Date], showing: Set<String>,
-    now: Date, held: Bool = false, away: Bool = false, focus: Bool = false, calendar: Calendar
+    now: Date, held: Bool = false, away: Bool = false, calendar: Calendar
   ) -> Result {
     var result = Result()
     for reminder in list where reminder.isOn && !showing.contains(reminder.id) {
       let isInterval = reminder.schedule.kind == .interval
-      let resting = away || (focus && !reminder.duringFocus)
-      if isInterval, resting, state.snoozed[reminder.id] == nil { continue }
+      if isInterval, away, state.snoozed[reminder.id] == nil { continue }
       guard let due = due(reminder, state: state, anchors: anchors, calendar: calendar) else {
         continue
       }
@@ -216,6 +243,7 @@ nonisolated enum ReminderCheck {
       } else if held {
         continue
       } else if isInterval, state.snoozed[reminder.id] == nil,
+        now.timeIntervalSince(due) > lateLimit,
         reminder.schedule.window(containing: now, calendar: calendar) == nil
       {
         result.rested.append(reminder.id)
@@ -276,10 +304,35 @@ nonisolated enum ReminderCheck {
     return tomorrow
   }
 
-  /// 专注模式滤镜让提醒安静着（focus）时，到点的这几条里先压着、不弹出的（纯函数，拍板 B2 B4）：没开「专注模式时也照常提醒」的
-  static func heldBack(_ ids: [String], list: [Reminder], focus: Bool) -> [String] {
-    guard focus else { return [] }
-    return ids.filter { id in list.first { $0.id == id }?.duringFocus != true }
+  /// 专注模式、开会时，到点的这几条里先压着、不弹出的（纯函数，拍板 B2 B4）：没开「专注模式时也照常提醒」的——一次 / 每周 /
+  /// 每月看 holds（到点的先压着），间隔类看 rests（歇着）：间隔类照常往下数，期间到了点的压着、结束时补一次（2026-12-17 用户：
+  /// 原来歇着时不数、结束那一刻从头数，说一句语音输入就被当成开会，45 分钟从零开始）。不在列表里的（刚删掉）按 holds
+  static func heldBack(_ ids: [String], list: [Reminder], holds: Bool, rests: Bool) -> [String] {
+    ids.filter { id in
+      guard let reminder = list.first(where: { $0.id == id }) else { return holds }
+      guard !reminder.duringFocus else { return false }
+      return reminder.schedule.kind == .interval ? rests : holds
+    }
+  }
+
+  /// 专注模式、开会结束时压着的哪几条放出来（纯函数）：heldBack 不再压着的放出来；其中间隔类此刻出了它的时段的不补响
+  /// （rested：执行层从现在数、交给下一个时段，同 check）
+  static func released(
+    _ held: [String], list: [Reminder], holds: Bool, rests: Bool, now: Date, calendar: Calendar
+  ) -> (release: [String], rested: [String]) {
+    let stay = Set(heldBack(held, list: list, holds: holds, rests: rests))
+    var result: (release: [String], rested: [String]) = ([], [])
+    for id in held where !stay.contains(id) {
+      let schedule = list.first { $0.id == id }?.schedule
+      if let schedule, schedule.kind == .interval,
+        schedule.window(containing: now, calendar: calendar) == nil
+      {
+        result.rested.append(id)
+      } else {
+        result.release.append(id)
+      }
+    }
+    return result
   }
 
   /// 时间规则变了的（新旧列表里同一个 id、规则不一样）：正挂着的要撤下来（纯函数）

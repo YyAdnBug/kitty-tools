@@ -208,18 +208,89 @@ struct ReminderTests {
     var state = ReminderState()
     state.marks["w"] = .init(at: Self.at(2, 8), schedule: weekly.schedule)
     state.snoozed["z"] = Self.at(2, 9, 1)
-    let check = { (focus: Bool) in
-      ReminderCheck.check(
-        list, state: state, anchors: anchors, showing: [], now: Self.at(2, 9, 3), focus: focus,
-        calendar: Self.calendar)
-    }
-    #expect(check(false).fire == ["i", "u", "z", "w"])
-    #expect(check(true).fire == ["u", "z", "w"])
+    // 专注模式不在 check 里管：间隔类照常数、到点照样给出来（2026-12-17：原来歇着不数）
+    let fired = ReminderCheck.check(
+      list, state: state, anchors: anchors, showing: [], now: Self.at(2, 9, 3),
+      calendar: Self.calendar
+    ).fire
+    #expect(fired == ["i", "u", "z", "w"])
     // 先压着的：没开「照常」的；滤镜照常时一条都不压
-    #expect(ReminderCheck.heldBack(["u", "z", "w"], list: list, focus: true) == ["z", "w"])
-    #expect(ReminderCheck.heldBack(["u", "z", "w"], list: list, focus: false).isEmpty)
+    #expect(ReminderCheck.heldBack(fired, list: list, holds: true, rests: true) == ["i", "z", "w"])
+    #expect(ReminderCheck.heldBack(fired, list: list, holds: false, rests: false).isEmpty)
+    // 挂图标却没添加刘海岛（D1）：一次 / 每周的静音弹出来，间隔类照旧压着（不每 N 分钟静音弹一次）
+    #expect(ReminderCheck.heldBack(fired, list: list, holds: false, rests: true) == ["i", "z"])
     // 不在列表里的（刚删掉）也压着：不会照常弹出来
-    #expect(ReminderCheck.heldBack(["gone"], list: list, focus: true) == ["gone"])
+    #expect(ReminderCheck.heldBack(["gone"], list: list, holds: true, rests: true) == ["gone"])
+  }
+
+  /// 专注模式、开会期间间隔提醒照常往下数（2026-12-17 用户：原来歇着不数、结束那一刻从头数，说一句语音输入就被当成开会，
+  /// 45 分钟从零开始）：期间没到点的照原来的时刻响；到了点的压着，结束时补一次；结束时已经出了时段的不补、交给下一个时段
+  @Test func quietPeriodKeepsCountingAndMakesUpOnce() {
+    let walk = Reminder(
+      id: "w", title: "w",
+      schedule: Schedule(
+        kind: .interval, time: 9 * 60, until: 18 * 60, days: Schedule.workdays, every: 45))
+    let once = Reminder(
+      id: "o", title: "o", schedule: Schedule(kind: .once, date: Self.at(2, 9, 30)))
+    let list = [walk, once]
+    var state = ReminderCheck.reconciled(ReminderState(), with: list, now: Self.at(2, 9))
+    state.marks["o"]?.at = Self.at(2, 9)
+    let anchors = ["w": Self.at(2, 9)]
+    func check(_ now: Date) -> ReminderCheck.Result {
+      ReminderCheck.check(
+        list, state: state, anchors: anchors, showing: [], now: now, calendar: Self.calendar)
+    }
+    // 9:10–9:20 开了一会儿会：9:45 照旧
+    #expect(check(Self.at(2, 9, 20)).next == Self.at(2, 9, 30))
+    #expect(check(Self.at(2, 9, 31)).next == Self.at(2, 9, 45))
+    // 9:40–10:00 在开会：9:45 到点的压着
+    let due = check(Self.at(2, 9, 46))
+    #expect(due.fire == ["w"])
+    #expect(ReminderCheck.heldBack(due.fire, list: list, holds: true, rests: true) == ["w"])
+    func released(_ now: Date, holds: Bool = false, rests: Bool = false) -> [String] {
+      let result = ReminderCheck.released(
+        ["w", "o"], list: list, holds: holds, rests: rests, now: now, calendar: Self.calendar)
+      return result.release + result.rested.map { "rested:" + $0 }
+    }
+    // 还在开会：都压着
+    #expect(released(Self.at(2, 9, 50), holds: true, rests: true).isEmpty)
+    // 挂图标却没添加刘海岛：一次的放出来（静音），间隔类压着等结束
+    #expect(released(Self.at(2, 9, 50), rests: true) == ["o"])
+    // 10:00 结束：补一次
+    #expect(released(Self.at(2, 10)) == ["w", "o"])
+    // 开到 18:30 才结束：间隔类出了时段不补，一次的照放
+    #expect(released(Self.at(2, 18, 30)) == ["o", "rested:w"])
+  }
+
+  /// 退出不到 5 分钟又打开（App 内更新、退出再开）：间隔提醒接着原来的数（2026-12-17 用户：原来一重启就从头数）；
+  /// 关得更久、闪退没记下、时钟往回调过的照旧从现在数；改过规则、关掉的不接
+  @Test func resumesCountingAfterQuickRelaunch() {
+    let walk = Reminder(
+      id: "w", title: "w",
+      schedule: Schedule(
+        kind: .interval, time: 9 * 60, until: 18 * 60, days: Schedule.workdays, every: 45))
+    var state = ReminderState()
+    #expect(state.resumed(now: Self.at(2, 10), gap: 300, list: [walk]) == nil)
+    state.counting = .init(
+      at: Self.at(2, 10), anchors: ["w": .init(at: Self.at(2, 9, 30), schedule: walk.schedule)])
+    let gap = ReminderCenter.awayAfter
+    #expect(
+      state.resumed(now: Self.at(2, 10, 3), gap: gap, list: [walk]) == ["w": Self.at(2, 9, 30)])
+    #expect(state.resumed(now: Self.at(2, 10, 5), gap: gap, list: [walk]) == nil)
+    #expect(state.resumed(now: Self.at(2, 9, 58), gap: gap, list: [walk]) == nil)
+    var changed = walk
+    changed.schedule.every = 60
+    #expect(state.resumed(now: Self.at(2, 10, 3), gap: gap, list: [changed]) == [:])
+    var off = walk
+    off.isOn = false
+    #expect(state.resumed(now: Self.at(2, 10, 3), gap: gap, list: [off]) == [:])
+    // 只在退出时写、读一次就清：旧版本写的、清掉以后的编码里没有这个键，往返一致
+    let old = ReminderState.decode(Data(#"{"marks":{},"snoozed":{}}"#.utf8))
+    #expect(old == ReminderState())
+    #expect(
+      String(decoding: ReminderState().encoded ?? Data(), as: UTF8.self).contains("counting")
+        == false)
+    #expect(ReminderState.decode(state.encoded) == state)
   }
 
   @Test func reconciledFollowsList() {
@@ -786,15 +857,20 @@ struct ReminderTests {
     #expect(
       ReminderCenter.alert(
         for: ReminderCenter.audible([quiet, urgent], silent: silent), recording: false) == .full)
-    // 评审：没添加刘海岛时间隔类照旧歇着（不每 N 分钟静音弹一次），开了照常提醒的照响
+    // 评审：没添加刘海岛时间隔类照旧压着（不每 N 分钟静音弹一次），开了照常提醒的照响
     let every = Schedule(kind: .interval, time: 0, until: 1440, every: 20)
     let rest = Reminder(id: "i", title: "i", schedule: every)
     let loud = Reminder(id: "l", title: "l", schedule: every, duringFocus: true)
     let result = ReminderCheck.check(
       [rest, loud], state: ReminderState(),
       anchors: ["i": Self.at(2, 8, 30), "l": Self.at(2, 8, 30)], showing: [], now: Self.at(2, 9, 3),
-      focus: ReminderCenter.focusOutcome(.light, islandAdded: false).rests, calendar: Self.calendar)
-    #expect(result.fire == ["l"])
+      calendar: Self.calendar)
+    let outcome = ReminderCenter.focusOutcome(.light, islandAdded: false)
+    #expect(result.fire == ["i", "l"])
+    #expect(
+      ReminderCheck.heldBack(
+        result.fire, list: [rest, loud], holds: outcome.holds, rests: outcome.rests)
+        == ["i"])
   }
 
   /// 撤销「知道了」（产品体检 C3）：原样放回原来的位置，已经有同一个编号的、满 50 条之后的不放
@@ -984,6 +1060,11 @@ struct ReminderTests {
     #expect(check(Self.at(2, 17, 50)).fire == ["w"])
     let late = check(Self.at(2, 18, 30))
     #expect(late.fire.isEmpty && late.rested == ["w"] && late.next == Self.at(3, 10))
+    // 17:59 该响、计时器 18:00 过一秒才醒：晚 5 分钟以内照响，不算出了时段（原来悄悄跳到第二天）
+    let edge = ReminderCheck.check(
+      [water], state: state, anchors: ["w": Self.at(2, 16, 59)], showing: [],
+      now: Self.at(2, 18).addingTimeInterval(1), calendar: Self.calendar)
+    #expect(edge.fire == ["w"] && edge.rested.isEmpty)
     state.snoozed["w"] = Self.at(2, 18, 5)
     #expect(check(Self.at(2, 18, 30)).fire == ["w"])
   }

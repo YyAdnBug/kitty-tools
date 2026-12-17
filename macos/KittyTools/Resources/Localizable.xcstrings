@@ -22235,12 +22235,12 @@
         }
       }
     },
-    "只在勾了的日子、这一段时间里提醒。锁屏、睡眠，或者 5 分钟没碰键盘鼠标，算休息过了，回来重新数。" : {
+    "只在勾了的日子、这一段时间里提醒。离开电脑满 5 分钟（锁屏、睡眠、没碰键盘鼠标都算）算休息过了，回来重新数。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Only reminds you on the checked days, within this time range. Locking the screen, sleeping, or 5 minutes without touching the keyboard or mouse counts as a break, and the count starts over when you’re back."
+            "value" : "Only reminds you on the checked days, within this time range. Being away for 5 minutes or more (screen locked, Mac asleep, or no keyboard or mouse use) counts as a break, and the count starts over when you’re back."
           }
         }
       }
@@ -50201,12 +50201,12 @@
         }
       }
     },
-    "电脑睡着、锁着屏或者没打开 Kitty 时到点的提醒，晚 5 分钟以内的照常提醒，更晚的回来后合成一条告诉你。每隔一阵的提醒碰上锁屏、睡眠，或者 5 分钟没碰键盘鼠标，算休息过了，回来重新数。" : {
+    "电脑睡着、锁着屏或者没打开 Kitty 时到点的提醒，晚 5 分钟以内的照常提醒，更晚的回来后合成一条告诉你。每隔一阵的提醒：离开电脑满 5 分钟（锁屏、睡眠、没碰键盘鼠标都算）算休息过了，回来重新数。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reminders due while your Mac was asleep, locked or Kitty wasn’t open still go off if they’re up to 5 minutes late. Later ones are combined into one notice when you’re back. For interval reminders, locking the screen, sleeping, or 5 minutes without touching the keyboard or mouse counts as a break, and the count starts over."
+            "value" : "Reminders due while your Mac was asleep, locked or Kitty wasn’t open still go off if they’re up to 5 minutes late. Later ones are combined into one notice when you’re back. For interval reminders, being away for 5 minutes or more (screen locked, Mac asleep, or no keyboard or mouse use) counts as a break, and the count starts over."
           }
         }
       }
