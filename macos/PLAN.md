@@ -136,7 +136,7 @@
 | `StatusScreen/` | `StatusPreset.swift`（一个状态：标题、说明、图标、样式、电源、自动结束；自带的三个；偏好里的 JSON 和 `sanitized`）、`InputBlock.swift`（事件拦截，全仓库唯一碰 `CGEvent.tapCreate` 的地方；会话是不是锁着 `isSessionAway`）、`ExitHold.swift`（退出判断：按住 esc / 按住退出提示 2 秒，纯状态）、`Passcode.swift`（退出密码：4–8 位数字、钥匙串里的条目、密码框的输入状态，纯状态）、`StatusScreen.swift`（一次会话：进入、触碰、锁屏时让开、退出、退出后拦截的留守）、`StatusScreenView.swift`（每屏一张全屏面板 `StatusScreenPanel` 和画面）、`StatusEmoji.swift`（动画表情：16 个可选 + 眼睛的清单、静止画面、解帧、按帧换图层内容的播放；素材 `Resources/status-emoji-<id>.heics` 由 `macos/status-emoji.swift` 从 Microsoft Fluent Emoji Animated 转来）、`StatusPicker.swift`（按全局快捷键时先出的选状态面板：一排预览卡片、键盘选择、把选中卡片的位置交给会话让画面从它长到整屏）；规矩见 mac-overlay-panel §11、`StatusPresetSync.swift`（状态屏的状态接进全局同步：一个一条 + 顺序一条；2026-10-24） |
 | `StatusScreen/`（2026-11-05 补） | `EmojiPack.swift`（动画表情包：挑的系统表情有 Fluent 动画版时按对照表 `Resources/emoji-pack.json` 从本仓库 release `emoji-pack-<版本>` 下载、缓存在数据目录 `emoji-pack/`（上限 50 MB，删最久没用的），开关 `Prefs.emojiPackDownloads`；表情包由 `macos/emoji-pack.swift` 生成；2026-11-17 起图标格子那 28 个里除了自带默认项用的六个也从这里下，包里只带 `StatusEmoji.bundled` 和眼睛） |
 | `KeepAwake/` | （保持唤醒，第一个插件，2026-11-12；拍板和做法在 §10「插件与保持唤醒」）`KeepAwakePlan.swift`（纯函数：定时的时段、跨午夜、下一次要变的时刻、启动器「awake …」的解析、剩多久的说法）、`KeepAwake.swift`（执行层：手动的一段和定时，`ProcessInfo.beginActivity`、到点 / 醒来 / 改时间重新算、岛上说一声） |
-| `MenuBarTidy/` | （菜单栏收纳，插件，2026-12-09；拍板和做法在 §10「菜单栏收纳」）`MenuBarSections.swift`（纯函数：三段名单的存法、新出现的 App 归哪段、这一刻该放行哪些、什么时候收回）、`MenuBarAllowList.swift`（27 的考试模式白名单：私有框架 MenuBarClientCore，按名字取、取不到就没有这个插件）、`MenuBarDividers.swift`（15–26 的两条分隔线：收着时撑开把左边的图标推出屏幕，公开接口）、`MenuBarItems.swift`（辅助功能读谁在菜单栏上有图标，主线程外；读系统菜单栏画着的图标、按某个图标，主线程）、`MenuBarPanel.swift`（收起图标的面板：模型、格子、键盘）、`MenuBarMover.swift`（15–26 上从面板点开放不下的图标时照 Ice 临时 ⌘-拖过去再挪回来，第七处事件拦截）、`CaptureActivity.swift`（麦克风 / 摄像头在不在用：CoreAudio、CoreMediaIO 的监听）、`MenuBarTidy.swift`（执行层：收起 / 展开、小箭头、自动收回、跟着 App 起停和系统进程重启重新上） |
+| `MenuBarTidy/` | （菜单栏收纳，插件，2026-12-09；拍板和做法在 §10「菜单栏收纳」）`MenuBarSections.swift`（纯函数：三段名单的存法、新出现的 App 归哪段、这一刻该放行哪些、什么时候收回）、`MenuBarAllowList.swift`（27 的考试模式白名单：私有框架 MenuBarClientCore，按名字取、取不到就没有这个插件）、`MenuBarDividers.swift`（15–26 的两条分隔线：收着时撑开把左边的图标推出屏幕，公开接口）、`MenuBarItems.swift`（辅助功能读谁在菜单栏上有图标，主线程外；读系统菜单栏画着的图标、按某个图标，主线程）、`MenuBarPanel.swift`（收起图标的面板：模型、格子、键盘）、`MenuBarMover.swift`（15–26 上从面板点开放不下的图标时照 Ice 临时 ⌘-拖过去再挪回来，第七处事件拦截）、`CaptureActivity.swift`（麦克风 / 摄像头在不在用：CoreAudio、CoreMediaIO 的监听）、`MenuBarTidy.swift`（执行层：收起 / 展开、小箭头、自动收回、跟着 App 起停和系统进程重启重新上）；设置页在 `Settings/MenuBarTidyTab.swift`，第一块三排布局在 `Settings/MenuBarTidyLayout.swift`（2026-12-17 A2：拖到哪排就在哪排，点 / 右键一格出它的菜单） |
 | `Transcribe/` | （转文字，插件，2026-12-03 立项；拍板和做法在 §10「转文字」）`Transcript.swift`（纯函数：文字稿模型、清理格式、长段拆开、.md 存取（第一行看不见的标记）、SRT / VTT 字幕切法、「听起来是英文」）、`TranscriptFiles.swift`（存哪：录音旁边同名 .md，写不进落到数据目录 transcripts/；读写 `@concurrent`）、`Transcriber.swift`（识别引擎：macOS 26 起 SpeechAnalyzer + SpeechTranscriber，语言模型登记 / 下载、选音轨、进度、取消）、`TranscribeCenter.swift`（调度：各入口交到这里，一次转一个、排队、刘海岛进度、下载语言模型、存盘）、`TranscriptDocument.swift`（一个文件的文字稿：状态、播放、查找、导出、纠错前的原文、大模型那一步的状态）、`TranscriptView.swift` / `TranscriptWindow.swift`（文字稿窗口：「文字稿 / 总结」两页、工具栏、导出）、`TranscriptAI.swift`（大模型那几步：纠错、总结、翻译的提示词和纯函数，加 TranscribeCenter 的扩展发请求、对回去）、`LiveTranscriber.swift`（边录边转：样本换 16 kHz、按采样点对齐的输入、时间换算、两路识别器、回声去重、边录边改）、`LiveCaptions.swift`（一次录制的边录边转：字幕窗、录完存 .md）；设置页 `Settings/TranscribeTab.swift` |
 | `Reminders/` | `ReminderSound.swift`（提示音：系统的、个人「声音」文件夹里的、自己选的文件（拷进数据目录 `reminder-sounds/`），播放最多 30 秒、处理了就停；编号的校验，2026-11-04 用户反馈）、`ReminderPhrase.swift`（启动器一句话建提醒的解析，纯函数）、`ReminderSync.swift`（提醒列表接进全局同步）、`ReminderScreen.swift`（全屏提醒，面板 `ReminderScreenPanel`）、`ReminderGlow.swift`（边框：每屏四条贴边窄窗口）、`Reminder.swift`（一条提醒：标题、说明、表情、开关、时间规则 `Schedule`、提醒方式、全屏多久、声音、催促；三条示例；偏好里的 JSON、逐字段兜底的解码和 `sanitized`；设置页的列表纯函数和摘要）、`ReminderSchedule.swift`（纯函数：一次 / 每周 / 每月的下一次、间隔按锚点和时段、`ReminderCheck.check` 此刻哪几条响 / 算错过 / 下次几点看、`reconciled`；这台电脑的状态 `ReminderState`）、`ReminderCenter.swift`（执行层：一个睡到下一刻的计时任务、锁屏 / 解锁 / 醒来 / 改时钟的监听、间隔提醒的空闲检查、挂在刘海岛上的那一条、知道了 / 稍后；专注模式里先压着的那几条）、`ReminderFocus.swift`（专注模式滤镜 `ReminderFocusFilter` 和它现在说的 `ReminderFocus`，2026-11-17）；2026-11-04，§10「提醒」 |
 | `Notes/` | （便签，§10「便签」；2026-10-12 立项、2026-10-18 八批全部做完）**数据**：`Note.swift`（模型、标题 / 摘要、清洗和上限）、`NoteStore.swift`（单独的库、排序搜索、最近删除 30 天、落盘重试）、`NotesBackup.swift`（每日备份留 7 份、打不开时的恢复，和剪贴板的平行）、`NoteSample.swift`（空库首次放一条示例）。**入口和窗口**：`NoteCapture.swift` + `NoteCaptureView.swift`（⌥N 快速记一条）、`NotesWindow.swift` + `NotesWindowView.swift`（全部便签窗口的列表 / 搜索 / 工具栏 / 右键）、`NoteWall.swift` + `NotesWallView.swift`（便签墙的纯函数和视图）。**屏幕边缘**：`NoteEdge.swift`（开关、叫停、面板生命周期）、`NoteDeck.swift` / `NoteDeckModel.swift` / `NoteDeckState.swift` / `NoteDeckOptions.swift` / `NoteDeckLayout.swift` / `NoteDeckPill.swift` / `NoteDeckPanel.swift` / `NoteDeckView.swift`（药丸、标签列、状态机、几何、设置、面板）。**打开的便签**：`NoteSheet.swift` + `NoteSheetModel.swift` + `NotePanel.swift`（那叠和浮动共用）、`NoteFloat.swift` / `NoteFloatModel.swift` / `NoteFloatState.swift` / `NoteFloatLayout.swift` / `NoteFloatPanel.swift`（拖出来、拉大小、固定后回原位；一张一个）、`NoteFloats.swift`（同时浮几张：上限、最久没碰、几张一起记位置，2026-10-22）、`NoteFields.swift`（标题 / 正文输入框）、`NoteColorPicker.swift`（颜色菜单的「其他颜色…」：系统取色面板、最近用过，2026-10-22）。**正文**：`NoteTextView.swift` + `NoteTextView+Images.swift`（显式搭的 TextKit 1；样式只改属性；组字期间不重排不落盘）、`NoteStyles.swift`（行距、五种任务方框、代码块、文字颜色）、`NoteMarkdown.swift`（不用正则的扫描器、标记藏 / 露）、`NoteTasks.swift`（任务和列表的纯函数）、`NoteTaskBox.swift`（任务方框自己画的圆角方框：几何、五种画法、记号取色；2026-10-18）、`NotePaper.swift`（8 种纸色、6 种文字颜色）、`NoteImages.swift` + `NoteImageStore.swift` + `NoteImageAttachment.swift`（令牌、图片目录、附件字符）、`NoteImageCrop.swift`（图片的裁切层：几何纯函数 + 盖在正文滚动区上的视图，2026-10-22）、`NoteMarkdownFiles.swift`（整个 / 单条的导出导入）、`NoteRichPaste.swift`（往正文里粘网页、文稿：RTF / HTML 转成 Markdown，第四轮体检 X4）、`NoteSync.swift`（同步的合并规则：版本钟、状态后改的赢、墓碑，纯函数；2026-10-22）、`NoteSyncFolder.swift`（同步文件夹的写法、一轮该合什么、刹车、该写出去什么，纯函数；2026-10-22）、`NoteSyncDisk.swift`（读写同步文件夹：协调读写、没下载完的文件、缓存，主线程外；2026-10-23）、`NoteSyncer.swift`（同步的执行层：什么时候合、一轮怎么走、刹车、正在编辑的先不换、认出库被退回去了；2026-10-23）、`NoteSyncServer.swift`（连 WebDAV 服务器时本机镜像和服务器之间搬文件：pull / push、账、每轮请求数，主线程外；issue #18，2026-11-13）。规矩：编辑器、Markdown、任务、颜色、图片、导出导入在 mac-overlay-panel §3 §5，那叠和浮动在 §12，长相在 `mac-whisker/notes.md`，备份在 mac-clipboard §1，划词在 mac-translate §5。 |
@@ -4447,6 +4447,35 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
   按着鼠标 / ⌘、借位中不动，一分钟最多重摆一次。`watchTick` 每秒看一次，连着两秒挡着才算（线刚改宽度那一下位置还没跟上），没挡着就
   照现在的状态再套一遍（误判、重摆好了都在这里收回去）。A5（#101）0.11.1 已经做了（27.2 起只留白名单），没再改。
   真机项在 HANDTEST「菜单栏收纳 15–26 不收走自家图标」。
+
+- **设置页三排布局、第一次添加的一句、常用 / 高级**（2026-12-17 全局优化拍板页 https://claude.ai/artifact/NtvftgBS9sVzBbVpLaFrmj A2–A4，
+  「全部按推荐」；起因是用户「我发现我不会操作」：15–26 上设置页没有名单、只有一句「按住 ⌘ 拖到竖线左边」，27 上每个 App 一行下拉，
+  日常靠 ⌘ 拖真菜单栏）。对标 Ice「Menu Bar Layout」、Thaw「Layout」、Bartender：一块三排、直接拖（只看了效果和文档，没看代码）。
+  - **A2 三排布局**（`Settings/MenuBarTidyLayout.swift`，设置页第一块「菜单栏上的图标」）：「一直显示 / 收起 / 始终隐藏」三排，
+    「始终隐藏」开关（挪到这一块最后一行）关着时只有前两排。每格是 App 图标（2026-12-12 用户定的不截屏；15–26 上控制中心的几格
+    用它们的符号，同面板），格子由纯函数 `MenuBarSections.tiles` 分排（单测 `layoutTiles`）：27 一个 App 一格、按名单，名单里没在
+    运行的半透明接在各排末尾、照样能拖；15–26 一个图标一格、按扫描那一刻的位置（`MenuBarTidy.scannedSections`，面板也读它）。
+    拖动是 SwiftUI 的 `draggable` / `dropDestination`（内容是格子的 iconKey，落下时只认这一块里有的格子），落下调现成的
+    `MenuBarTidy.classify`：27 改名单（拖到「始终隐藏」顺手打开开关），15–26 由 `MenuBarMover` 在真菜单栏上替用户 ⌘ 拖（0.11.1
+    「移到…」那一套，指针会动一下，ⓘ 里写了）。原来每个 App 一行的名单、15–26 的「怎么收起」一句去掉；点一格（`NSHostingMenu`
+    弹在指针处：SwiftUI 的 `contextMenu` 叫不出来、`Menu` 会吃掉拖动）、右键一格出原来「⋯」里的全部：移到另外两排、放进分组、
+    收着时也露出来、演示时藏起来、用辅助功能打开；名字、装在「应用程序」外面（角上橙点）、几个图标一起收、没在运行、挂的条件写在
+    悬停提示和菜单头两行。读屏：每格是按钮，值是在哪排，「移到…」是自定义动作，默认动作弹菜单。15–26 上没有辅助功能授权时读不到、
+    拖不了，布局上面一行橙字说；被刘海挡住的照旧列在布局下面。
+  - **A3 第一次添加只说一句**：第一次照 Kitty 图标收起左边的那一下（27 `layOutFirstTime` 真收起了几个、15–26 第一次摆好竖线）
+    刘海岛说「Kitty 左边的图标收起来了」，详情「点 ‹ 看，在设置里拖图标换位置」，带「打开设置」（点岛也打开 设置 › 菜单栏收纳）。
+    说过记在 `Prefs.menuBarTidyIntroduced`（这台 Mac 的，不注册默认值）；0.11.1 以前已经摆过的（`menuBarTidyLaidOut` 是 true）不说。
+    不做引导卡（用户的原则：少写字、不做新手引导）。
+  - **A4 常用 / 高级**：页上只留布局 +「始终隐藏」、点小箭头、展开后自动收回、一键还原，和要处理的事（收不起来的原因、#101 留下要
+    核对的那几个——原来在「收起方式」下面，挪到页顶）；新出现的图标、面板布局、快捷键打开的面板、切换 App 时收回、刚打开先露、
+    小箭头开关、麦克风、展开方式五行、记下菜单项、收起方式、配置档、演示模式、图标间距全进「高级…」，一个不删。`SettingsIndex` 里
+    这些行的 place 改成 `.advanced`（搜到了打开表单落到那一行）；高级表单因此有了「恢复默认」，配置档、演示模式两行去掉登记的键
+    （用户自己攒的配置档、要藏的 App 不该被恢复默认清掉，`everyResetPlaceRestoresItsKeys` 锁住）。挪进表单的行不挂悬停演示（被表单盖着）。
+  - 截图自检 `menuBarTidySettings()` 多出 `menubar-tidy-settings-always`、`menubar-tidy-legacy-access`（15–26 没授权），
+    原来一张 `menubar-tidy-advanced` 换成 `menubar-tidy-advanced-{top,middle,bottom}`（表单长了，滚着拍三张）；中英各看过。
+    点格子弹的 `NSHostingMenu` 只用独立小程序核对过：建好当场就有菜单项（`Text` 是灰的标题行），没在设置窗里点过。**没验的**：真拖（屏外截图拖不了）、点格子弹出的 NSHostingMenu、15–26 上落下后
+    真菜单栏跟着挪（开发机是 27）、刘海岛那一句的时机，都在 HANDTEST「菜单栏收纳三排布局」。15–26 落下后要等那一趟 ⌘ 拖和重扫
+    完才换排，中间不先挪过去（ponytail 没写：挪不成时原地不动、岛上照旧说「挪不动」，先挪过去再弹回来更乱）。
 
 ### 截图里的图上选字和翻译方式（2026-12-16，下一版）
 

@@ -651,6 +651,8 @@ enum Prefs {
   nonisolated static let menuBarTidyHoverDelay = "menuBarTidyHoverDelay"
   /// 第一次添加时摆过了：15–26 把竖线摆到 Kitty 图标紧左边、27 把 Kitty 左边的 App 记成收起（各只做一次）。这台 Mac 自己的，不注册默认值
   nonisolated static let menuBarTidyLaidOut = "menuBarTidyLaidOut"
+  /// 第一次添加时刘海岛那一句「Kitty 左边的图标收起来了」说过了（2026-12-17 全局优化 A3）。这台 Mac 自己的，不注册默认值
+  nonisolated static let menuBarTidyIntroduced = "menuBarTidyIntroduced"
   /// 设置 › 刘海岛「列出收起的菜单栏图标」（菜单栏收纳插件添加了才有那一排，默认开；跟着导出、同步）
   nonisolated static let islandMenuBarIcons = "islandMenuBarIcons"
   /// 键位映射插件（PR #43）：每把键盘的规则（KeyRemapping.Profile 数组的 JSON，键盘按「厂商:产品:连接方式:序列号」认）。

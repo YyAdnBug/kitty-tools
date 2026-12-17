@@ -316,8 +316,15 @@ struct SettingsPlacesTests {
       SettingsReset.restore(before, in: defaults)
       #expect(Set((defaults.persistentDomain(forName: suite) ?? [:]).keys) == Set(keys), "\(place)")
     }
-    // 菜单栏收纳的高级…只有图标间距（不是偏好键）：不放按钮
-    #expect(SettingsPage.menuBarTidy.advancedResetKeys.isEmpty)
+    // 菜单栏收纳的高级…（2026-12-17 A4 起页上不常用的都挪了进去）：有恢复默认，但不碰用户自己攒的名单、分组、条件、
+    // 配置档、演示时要藏的 App
+    let tidyKeys = SettingsPage.menuBarTidy.advancedResetKeys
+    #expect(tidyKeys.contains(Prefs.menuBarTidyHover))
+    #expect(
+      Set(tidyKeys).isDisjoint(with: [
+        Prefs.menuBarTidySections, Prefs.menuBarTidyGroups, Prefs.menuBarTidyConditions,
+        Prefs.menuBarTidyProfiles, Prefs.menuBarTidyProfile, Prefs.menuBarTidySensitive,
+      ]))
     #expect(!SettingsSubpage.generalMenuBar.resetKeys.isEmpty)
   }
 
