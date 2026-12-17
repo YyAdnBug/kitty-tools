@@ -14,7 +14,7 @@ import Network
 @MainActor final class SystemNotices {
   private weak var island: Island?
   private let defaults: UserDefaults
-  private var powerSource: CFRunLoopSource?
+  private var powerSource: PowerWatch?
   /// 上一次读到的电源：接没接电源、电量（%）；第一次读到时只记下，不弹
   private var lastPower: (plugged: Bool, percent: Int)?
   /// 这一轮放电里已经提醒过的门槛（接上电源清掉）
@@ -105,24 +105,12 @@ import Network
   // MARK: 电源
 
   private func startPower() {
-    let context = Unmanaged.passUnretained(self).toOpaque()
-    guard
-      let source = IOPSNotificationCreateRunLoopSource(
-        { context in
-          // 加在主线程的 run loop 上：回调就在主线程
-          guard let context else { return }
-          MainActor.assumeIsolated {
-            Unmanaged<SystemNotices>.fromOpaque(context).takeUnretainedValue().powerChanged()
-          }
-        }, context)?.takeRetainedValue()
-    else { return }
-    CFRunLoopAddSource(CFRunLoopGetMain(), source, .defaultMode)
-    powerSource = source
+    powerSource = PowerWatch { [weak self] in self?.powerChanged() }
     lastPower = Self.readPower()
   }
 
   private func stopPower() {
-    if let powerSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), powerSource, .defaultMode) }
+    powerSource?.cancel()
     powerSource = nil
     lastPower = nil
     warned = []
@@ -372,4 +360,37 @@ import Network
       }
     }
   }
+}
+
+/// 电源一变（接上 / 拔掉电源、电量变了）就叫 changed：IOKit 的电源通知（IOPSNotificationCreateRunLoopSource）挂在主线程的
+/// run loop 上，回调就在主线程。刘海岛的电源提示和保持唤醒的「电量低时停」（2026-12-17 C1）各拿一个；cancel 之后不再叫。
+/// 回调里拿的是不持有的 self：放掉之前一定 cancel（isolated deinit 兜着）
+@MainActor final class PowerWatch {
+  private var source: CFRunLoopSource?
+  private let changed: () -> Void
+
+  init(_ changed: @escaping () -> Void) {
+    self.changed = changed
+    let context = Unmanaged.passUnretained(self).toOpaque()
+    guard
+      let source = IOPSNotificationCreateRunLoopSource(
+        { context in
+          guard let context else { return }
+          MainActor.assumeIsolated {
+            Unmanaged<PowerWatch>.fromOpaque(context).takeUnretainedValue().changed()
+          }
+        }, context)?.takeRetainedValue()
+    else { return }
+    CFRunLoopAddSource(CFRunLoopGetMain(), source, .defaultMode)
+    self.source = source
+  }
+
+  func cancel() {
+    guard let source else { return }
+    CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .defaultMode)
+    CFRunLoopSourceInvalidate(source)
+    self.source = nil
+  }
+
+  isolated deinit { cancel() }
 }

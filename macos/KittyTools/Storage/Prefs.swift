@@ -406,6 +406,12 @@ enum Prefs {
   /// 保持唤醒「这些 App 开着时」（bundle id 的数组；第七轮体检 N7，注册默认值空数组）：列表里任何一个开着就保持唤醒。
   /// 跟着设置导出，**不同步**（SettingsSync.localKeys：装了哪些 App 每台不同，同定时）
   nonisolated static let keepAwakeApps = "keepAwakeApps"
+  /// 保持唤醒：锁屏后停（2026-12-17 全局优化 C1，默认开）：手动那一段停掉，定时、App 触发的解锁后接着来
+  nonisolated static let keepAwakeStopOnLock = "keepAwakeStopOnLock"
+  /// 保持唤醒：电量低或开着低电量模式时停（C1，默认开）；阈值是下面那个（没接电源、低于它就停）
+  nonisolated static let keepAwakeStopOnLowBattery = "keepAwakeStopOnLowBattery"
+  /// 保持唤醒「电量低于」的阈值（%，KeepAwake.batteryThresholds 那几档，默认 20）
+  nonisolated static let keepAwakeBatteryThreshold = "keepAwakeBatteryThreshold"
   /// 点「稍后」推几分钟（设置 › 提醒，默认 5，C8）
   static let remindersSnoozeMinutes = "remindersSnoozeMinutes"
   /// 挑的系统表情有动画版时自动下载（EmojiPack，2026-11-05，默认开；设置 › 状态屏 / 提醒两页各一行）
@@ -1150,6 +1156,9 @@ enum Prefs {
       transcribeLiveCorrect: false,
       keepAwakeSchedule: "",
       keepAwakeApps: [String](),
+      keepAwakeStopOnLock: true,
+      keepAwakeStopOnLowBattery: true,
+      keepAwakeBatteryThreshold: 20,
     ].merging(Feature.allCases.map { ($0.prefsKey, $0.defaultOn as Any) }) { current, _ in current }
       .merging(FinderMenuItem.allCases.map { ($0.prefsKey, $0.defaultOn as Any) }) { current, _ in
         current

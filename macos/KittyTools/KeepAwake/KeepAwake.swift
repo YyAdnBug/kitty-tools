@@ -12,6 +12,12 @@
 //   不轮询。不用 App 打开 / 退出的通知：后台 App、菜单栏 App（LSUIElement）不发它们，评审 4），启动、名单变了时看一遍正开着的；
 //   名单空着时列表变了什么都不做。本 App 自己不算（它一直开着）。和手动、定时三样任何一个要开就开；状态那句手动 > 定时 > App 排（「「Xcode」
 //   开着」），开始 / 结束在岛上说一声（同进出时段：手动开着、在时段里时不说；改名单引起的不说）。不上刘海的耳朵（同定时）。
+// - 自动停（2026-12-17 全局优化 C1，照 KeepingYouAwake（MIT）的思路自己写，一行代码没拷）：锁屏（Prefs.keepAwakeStopOnLock，
+//   默认开）、开着低电量模式、没接电源且电量低于阈值（Prefs.keepAwakeStopOnLowBattery 默认开、keepAwakeBatteryThreshold 默认 20%）
+//   时停（paused，判断是纯函数 pause）：手动那一段直接停掉（不会自己回来），定时和 App 那两样这时先不保持唤醒、原因没了接着来。
+//   停的那一刻岛上说为什么；锁着屏时岛看不见，等解锁再说。新开一段时正赶上电量低 / 低电量模式就不开、岛上说为什么。
+//   电源走 IOKit 的电源通知（SystemNotices.PowerWatch，C 接口在那个文件），低电量模式听 NSProcessInfoPowerStateDidChange，
+//   锁屏听 com.apple.screenIsLocked / Unlocked（DistributedObserver，立即送达）；都是有变化才来，不轮询。
 
 import AppKit
 
@@ -23,8 +29,11 @@ import AppKit
   /// 名单里正开着的那个 App 的名字（按名单的顺序取第一个，N7）；没有是 nil
   private(set) var byApp: String?
 
-  /// 正在保持唤醒（手动的、定时的或因为某个 App 开着）
-  var isActive: Bool { sessionEnd != nil || inSchedule || byApp != nil }
+  /// 自动停着（锁屏、低电量模式、电量低，C1）：这时定时、App 那两样也不保持唤醒；nil = 没停
+  private(set) var paused: Pause?
+
+  /// 正在保持唤醒（手动的、定时的或因为某个 App 开着），而且没被自动停着
+  var isActive: Bool { (sessionEnd != nil || inSchedule || byApp != nil) && paused == nil }
   /// 手动开的是无限期
   var isIndefinite: Bool { sessionEnd == .distantFuture }
 
@@ -41,6 +50,14 @@ import AppKit
   @ObservationIgnored private var observers: [(NotificationCenter, NSObjectProtocol)] = []
   /// 盯着正在运行的 App（N7）
   @ObservationIgnored private var appsObserver: NSKeyValueObservation?
+  /// 锁着屏（锁屏 / 解锁的分布式通知；起的时候现读一次）
+  @ObservationIgnored private var locked = false
+  /// 手动那一段是因为锁屏停的：岛在锁屏时看不见，解锁时再说
+  @ObservationIgnored private var stoppedByLock = false
+  @ObservationIgnored private var lockObservers: [DistributedObserver] = []
+  @ObservationIgnored private var power: PowerWatch?
+  /// 内建电池上一次读到的（起的时候和电源通知来时读；偏好一变就重算一遍，不每次都问系统）
+  @ObservationIgnored private var lastPower: (plugged: Bool, percent: Int)?
   /// 上次算的时候定时是什么样（定时被改了引起的进出时段不在岛上说：人正看着设置页）
   @ObservationIgnored private var lastSchedule: KeepAwakePlan.Schedule?
   /// 同上，App 名单
@@ -61,6 +78,9 @@ import AppKit
 
   /// 「还剩 1 小时 12 分」「无限期」「定时 · 到 18:00」「「Xcode」开着」：菜单栏、启动器、设置页现在那一行
   func status(now: Date = .now, calendar: Calendar = .current) -> String {
+    if let paused, inSchedule || byApp != nil {
+      return String(localized: "暂停 · \(paused.reason)")
+    }
     if let end = sessionEnd {
       return KeepAwakePlan.remaining(until: isIndefinite ? nil : end, now: now)
     }
@@ -91,11 +111,61 @@ import AppKit
     return String(localized: "定时还在，\(until)")
   }
 
+  // MARK: 自动停（C1）
+
+  /// 为什么自动停
+  enum Pause: Equatable {
+    case locked
+    case lowPowerMode
+    /// 没接电源、电量低于这个百分比
+    case battery(Int)
+
+    /// 岛上、设置页、菜单里那句（「电量低于 20%」）
+    var reason: String {
+      switch self {
+      case .locked: String(localized: "锁屏了")
+      case .lowPowerMode: String(localized: "开着低电量模式")
+      case .battery(let threshold): String(localized: "电量低于 \(threshold)%")
+      }
+    }
+  }
+
+  /// 阈值能选的几档（%）
+  static let batteryThresholds = [10, 20, 30, 50]
+
+  /// 该不该停、为什么（纯函数，单测）：锁着屏（开着「锁屏后停」时）、开着低电量模式或没接电源且电量低于阈值（开着「电量低时停」时）。
+  /// power 是 nil = 没有电池（台式机）
+  nonisolated static func pause(
+    locked: Bool, lowPowerMode: Bool, power: (plugged: Bool, percent: Int)?, stopOnLock: Bool,
+    stopOnBattery: Bool, threshold: Int
+  ) -> Pause? {
+    if stopOnLock, locked { return .locked }
+    guard stopOnBattery else { return nil }
+    if lowPowerMode { return .lowPowerMode }
+    if let power, !power.plugged, power.percent < threshold { return .battery(threshold) }
+    return nil
+  }
+
+  /// 此刻该不该停（读偏好、系统的低电量模式、内建电池）
+  private func currentPause() -> Pause? {
+    // 导入的、手改的偏好不在那几档里时按默认的 20
+    let stored = defaults.object(forKey: Prefs.keepAwakeBatteryThreshold) as? Int ?? 20
+    let threshold = Self.batteryThresholds.contains(stored) ? stored : 20
+    return Self.pause(
+      locked: locked, lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,
+      power: lastPower,
+      stopOnLock: defaults.object(forKey: Prefs.keepAwakeStopOnLock) as? Bool ?? true,
+      stopOnBattery: defaults.object(forKey: Prefs.keepAwakeStopOnLowBattery) as? Bool ?? true,
+      threshold: threshold)
+  }
+
   // MARK: 起停（插件添加 / 移除）
 
   func start() {
     guard !isRunning else { return }
     isRunning = true
+    locked = InputBlock.isSessionAway
+    lastPower = SystemNotices.readPower()
     observe()
     evaluate(announcing: false)
   }
@@ -113,9 +183,14 @@ import AppKit
     observers = []
     appsObserver?.invalidate()
     appsObserver = nil
+    lockObservers = []
+    power?.cancel()
+    power = nil
+    stoppedByLock = false
     sessionEnd = nil
     inSchedule = false
     byApp = nil
+    paused = nil
     wake?.cancel()
     wake = nil
     apply(false)
@@ -160,6 +235,15 @@ import AppKit
   /// 开一段：until 是结束的时刻，nil = 无限期；已经开着的换成这一段
   func begin(until: Date?, label: String) {
     guard isRunning else { return }
+    // 电量低、开着低电量模式时不开：开了也会马上停（C1），说清为什么、去哪里改。锁没锁现读一次（通知万一漏了也不卡住）
+    locked = InputBlock.isSessionAway
+    if let pause = currentPause() {
+      Log.keepAwake.info("没开始：自动停着（\(String(describing: pause))）")
+      announce(
+        String(localized: "没有开始保持唤醒"),
+        String(localized: "\(pause.reason) · 在保持唤醒设置里能改"))
+      return
+    }
     Log.keepAwake.info(until.map { "开始：到 \(Int($0.timeIntervalSinceNow / 60)) 分钟后" } ?? "开始：无限期")
     sessionEnd = until ?? .distantFuture
     evaluate(announcing: false)
@@ -213,8 +297,29 @@ import AppKit
       sessionEnd = nil
       expired = true
     }
-    if expired {
+    // 自动停（C1）：锁屏、低电量模式、电量低。手动那段直接停掉；定时、App 那两样先不保持唤醒，原因没了接着来
+    let pause = currentPause()
+    let wasActive = (sessionEnd != nil || inSchedule || byApp != nil) && paused == nil
+    let newlyPaused = pause != nil && pause != paused
+    if pause != paused { paused = pause }
+    if stoppedByLock, !locked {
+      // 锁屏时停了手动那一段：岛在锁屏时看不见，解锁时说
+      stoppedByLock = false
+      announce(String(localized: "锁屏时停了保持唤醒"), String(localized: "要接着保持唤醒就再开一次"))
+    }
+    if let pause, newlyPaused {
+      let hadSession = sessionEnd != nil
+      sessionEnd = nil
+      Log.keepAwake.info("自动停：\(String(describing: pause))\(hadSession ? "，停掉手动那一段" : "")")
+      if pause == .locked {
+        if hadSession { stoppedByLock = true }
+      } else if announcing, wasActive || expired {
+        announce(String(localized: "已停止保持唤醒"), pause.reason)
+      }
+    } else if expired {
       announce(String(localized: "保持唤醒到点了"), afterSession(now: now))
+    } else if pause != nil {
+      // 停着：进出时段、App 开关都不说（没在保持唤醒）
     } else if announcing, enteredOrLeft, !edited, sessionEnd == nil, app == nil {
       announce(
         inside ? String(localized: "按时段保持唤醒") : String(localized: "时段结束，不再保持唤醒"),
@@ -287,6 +392,8 @@ import AppKit
     for (center, name) in [
       (workspace, NSWorkspace.didWakeNotification), (local, .NSSystemClockDidChange),
       (local, .NSSystemTimeZoneDidChange), (local, UserDefaults.didChangeNotification),
+      // 低电量模式开关（C1）：系统在哪条线程上发没说，交给主队列
+      (local, .NSProcessInfoPowerStateDidChange),
     ] {
       let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
         MainActor.assumeIsolated {
@@ -294,6 +401,23 @@ import AppKit
         }
       }
       observers.append((center, token))
+    }
+    // 锁屏 / 解锁（C1）：分布式通知要立即送达
+    lockObservers = [true, false].map { isLocked in
+      DistributedObserver(
+        .init(isLocked ? "com.apple.screenIsLocked" : "com.apple.screenIsUnlocked")
+      ) {
+        [weak self] in
+        guard let self else { return }
+        self.locked = isLocked
+        self.evaluate(announcing: true)
+      }
+    }
+    // 接上 / 拔掉电源、电量变了（C1）
+    power = PowerWatch { [weak self] in
+      guard let self else { return }
+      self.lastPower = SystemNotices.readPower()
+      self.evaluate(announcing: true)
     }
     // 正在运行的 App 变了（N7）：名单空着、也没因为 App 醒着时不算。runningApplications 只在主线程的 run loop 里变
     // （文档），KVO 的回调就在主线程

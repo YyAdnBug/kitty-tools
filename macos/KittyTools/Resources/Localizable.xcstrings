@@ -200,6 +200,16 @@
         }
       }
     },
+    "%@ · 在保持唤醒设置里能改" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · You can change this in Keep Awake settings"
+          }
+        }
+      }
+    },
     "%@ · 已暂停" : {
       "localizations" : {
         "en" : {
@@ -8639,6 +8649,23 @@
         }
       }
     },
+    "search.keepAwake.lowBattery" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "电量,电池,低电量模式,省电,自动停"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "battery,low power mode,power saving,auto stop"
+          }
+        }
+      }
+    },
     "search.keepAwake.now" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -8669,6 +8696,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "定时,时段,工作日"
+          }
+        }
+      }
+    },
+    "search.keepAwake.stopOnLock" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "锁屏,离开,自动停"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lock,screen lock,away,auto stop"
           }
         }
       }
@@ -17123,6 +17167,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Disable Shortcuts"
+          }
+        }
+      }
+    },
+    "停的时候刘海岛会说为什么。手动开的那一段停了就不再回来；定时、App 开着时的那两样只是先停着，解锁、接上电源后接着保持唤醒。合上盖子时系统照样会睡（接着电源和外接显示器时除外），保持唤醒管不了。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When it stops, the Notch tells you why. A session you started yourself doesn’t come back; Schedule and While These Apps Are Open only pause, and keep your Mac awake again after you unlock it or plug in power. Your Mac still sleeps when you close the lid (unless it’s connected to power and an external display); Keep Awake can’t change that."
           }
         }
       }
@@ -27284,6 +27338,16 @@
         }
       }
     },
+    "定时和 App 触发的，解锁后接着来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schedule and app triggers resume after you unlock"
+          }
+        }
+      }
+    },
     "定时还在，%@" : {
       "localizations" : {
         "en" : {
@@ -32200,6 +32264,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Any Focus counts (Do Not Disturb, Sleep, Work, ones you created). A Focus whose filter picks something else follows the filter: for example, choose “Remind as usual” here and add a filter set to “Only show an icon on the Notch” to Work only. Reminders held on the Notch pop up together when the Focus ends. For important reminders, turn on “Also remind during Focus” in their details."
+          }
+        }
+      }
+    },
+    "开着低电量模式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low Power Mode is on"
           }
         }
       }
@@ -41697,6 +41771,16 @@
         }
       }
     },
+    "暂停 · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paused · %@"
+          }
+        }
+      }
+    },
     "暂停全部提醒 1 小时" : {
       "localizations" : {
         "en" : {
@@ -45972,6 +46056,16 @@
         }
       }
     },
+    "没接电源时，开着低电量模式也停" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On battery power; also stops in Low Power Mode"
+          }
+        }
+      }
+    },
     "没接电源时，降到 20% 和 10% 各说一次" : {
       "localizations" : {
         "en" : {
@@ -46518,6 +46612,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No favorite folders: the submenu shows only recent folders and “Choose Folder…”"
+          }
+        }
+      }
+    },
+    "没有开始保持唤醒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Awake didn’t start"
           }
         }
       }
@@ -50341,6 +50445,16 @@
         }
       }
     },
+    "电量低时停" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop on low battery"
+          }
+        }
+      }
+    },
     "电量低，还剩 %lld%%" : {
       "localizations" : {
         "en" : {
@@ -53214,12 +53328,12 @@
         }
       }
     },
-    "结束早于开始就是跨过半夜（22:00 到 2:00 管到第二天凌晨）。定时跟着这台 Mac，不同步。合上盖子时系统照样会睡（接着电源和外接显示器时除外）。" : {
+    "结束早于开始就是跨过半夜（22:00 到 2:00 管到第二天凌晨）。定时跟着这台 Mac，不同步。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "An end earlier than the start runs past midnight (22:00 to 2:00 lasts until early the next morning). The schedule stays on this Mac and isn’t synced. Your Mac still sleeps when you close the lid (unless it’s connected to power and an external display)."
+            "value" : "An end earlier than the start runs past midnight (22:00 to 2:00 lasts until early the next morning). The schedule stays on this Mac and isn’t synced."
           }
         }
       }
@@ -54315,6 +54429,26 @@
         }
       }
     },
+    "自动停" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto Stop"
+          }
+        }
+      }
+    },
+    "自动停着 · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopped automatically · %@"
+          }
+        }
+      }
+    },
     "自动化" : {
       "localizations" : {
         "en" : {
@@ -55353,6 +55487,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Needs access"
+          }
+        }
+      }
+    },
+    "要接着保持唤醒就再开一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on Keep Awake again if you still need it"
           }
         }
       }
@@ -61522,12 +61666,42 @@
         }
       }
     },
+    "锁屏了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "screen locked"
+          }
+        }
+      }
+    },
+    "锁屏后停" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop when the screen locks"
+          }
+        }
+      }
+    },
     "锁屏时" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "When the Screen Locks"
+          }
+        }
+      }
+    },
+    "锁屏时停了保持唤醒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Awake turned off when the screen locked"
           }
         }
       }

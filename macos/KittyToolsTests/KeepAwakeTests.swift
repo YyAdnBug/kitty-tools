@@ -263,4 +263,45 @@ struct KeepAwakeTests {
     keepAwake.stop()
     #expect(hung() == nil)
   }
+
+  /// 自动停（C1）：锁屏只在开着「锁屏后停」时算；低电量模式、没接电源且低于阈值只在开着「电量低时停」时算（锁屏排最前）；
+  /// 接着电源、没有电池（台式机）、正好等于阈值都不停
+  @Test func pauseReasons() {
+    func pause(
+      locked: Bool = false, lowPower: Bool = false, power: (plugged: Bool, percent: Int)? = nil,
+      lock: Bool = true, battery: Bool = true, threshold: Int = 20
+    ) -> KeepAwake.Pause? {
+      KeepAwake.pause(
+        locked: locked, lowPowerMode: lowPower, power: power, stopOnLock: lock,
+        stopOnBattery: battery, threshold: threshold)
+    }
+    #expect(pause() == nil)
+    #expect(pause(locked: true) == .locked)
+    #expect(pause(locked: true, lock: false) == nil)
+    #expect(pause(locked: true, lowPower: true) == .locked)
+    #expect(pause(lowPower: true) == .lowPowerMode)
+    #expect(pause(lowPower: true, battery: false) == nil)
+    #expect(pause(power: (false, 19)) == .battery(20))
+    #expect(pause(power: (false, 20)) == nil)
+    #expect(pause(power: (true, 5)) == nil)
+    #expect(pause(power: (false, 40), threshold: 50) == .battery(50))
+    #expect(pause(power: (false, 5), battery: false) == nil)
+    #expect(KeepAwake.Pause.battery(20).reason == "电量低于 20%")
+    #expect(KeepAwake.batteryThresholds.contains(20))
+  }
+
+  /// 接线（C1）：开着低电量模式 / 电量低时手动开一段不开；临时偏好域里关掉「电量低时停」、「锁屏后停」后照常开。
+  /// 本机此刻的电源和低电量模式读不准，所以只验「两个开关都关掉时一定开得了」
+  @Test @MainActor func beginIgnoresPauseWhenSwitchedOff() throws {
+    let suite = "keep-awake-pause-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set(false, forKey: Prefs.keepAwakeStopOnLock)
+    defaults.set(false, forKey: Prefs.keepAwakeStopOnLowBattery)
+    let keepAwake = KeepAwake(defaults: defaults)
+    keepAwake.start()
+    defer { keepAwake.stop() }
+    keepAwake.begin(until: nil, label: "无限期")
+    #expect(keepAwake.sessionEnd != nil && keepAwake.paused == nil && keepAwake.isActive)
+  }
 }
