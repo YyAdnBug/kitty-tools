@@ -287,8 +287,9 @@ M1 起的实测结论。代码：`Shell/OverlayPanel.swift`、`HotKeyCenter.swif
 - 拍板和分批在 `macos/build/research/clothesline-2026-10-26/`（SPEC.md、decisions.html），长相在 `mac-whisker/capture.md`「晾衣绳」，手测在 `HANDTEST.md`「晾衣绳手测」。做法借自开源项目 tendedero（MIT）：**只借做法、一行代码都不拷**；它的名字和图标不在 MIT 范围内，所以中文名叫「晾衣绳」、图标自己画，**界面里不提任何别家产品**（mac-native §8）。
 - **面板**：`HoverKeyPanel`（§1，第五轮体检 A3 起；原来是普通 `NSPanel` 实例）：平时不当 key，指针在一张卡片上停够、最近没在别处打字时临时接键盘——⌘C 拷贝、⌘S 存储（截图那张）这一张，Esc 收起绳子；移开、收起前还键盘，收着 / 正在淡出时不拿。上沿按 `ClotheslineLayout.top` = `min(可见区顶边, 屏幕顶边 − 菜单栏高)`——菜单栏自动隐藏时 `visibleFrame` 顶到屏幕顶边，贴着顶边摆会把露出来的菜单栏盖住（面板比菜单栏高一层）。宽度铺满那块屏。
 - **什么时候出来 / 收起**（拍板 C1；2026-12-14 用户「整条菜单栏都是触发器」，拍板页 https://claude.ai/artifact/KKEQPSoHpkBR98FcbEaHUv「全部按推荐」收窄）：
-  **热区默认只是菜单栏正中三分之一**（`ClotheslineLayout.zone`：左边是 App 的菜单、右边是菜单栏图标，去点它们不经过正中），设置 › 截图「叫出晾衣绳」
-  （`Prefs.clotheslineReveal`，只在选了晾衣绳时露出来）可换整条 / 不用悬停；**岛占着的那一块不算**（`Clothesline.island` = `Island.occupiedZone`：刘海，
+  **热区默认是刘海左边那一整段**（`ClotheslineLayout.zone`：屏幕左边到刘海，没有刘海的屏到正中；2026-12-17 用户「不是很好触发」「整个刘海的左侧
+  都可以触发」——0.11.0 的「正中三分之一」在刘海屏上大半是刘海、再让出耳朵只剩两条窄缝，右边那条又压着常点的菜单栏图标），设置 › 截图「叫出晾衣绳」
+  （`Prefs.clotheslineReveal`，只在选了晾衣绳时露出来）可换刘海右边 / 整条 / 不用悬停；存着 0.11.0 的 `middle` 的按默认左边读；**岛占着的那一块不算**（`Clothesline.island` = `Island.occupiedZone`：刘海，
   加上挂着活动时的耳朵、提示——停在耳朵上是岛的悬停展开，原来只让出刘海，两样一起出来；排法的 `gap` 照旧只按 `notch`）。**「停」是真的停住**：离开始停的那一点超过
   `stillness`（6 点）就重新计时（原来进到那一条 0.3 秒后还在就出，划过菜单栏、去点菜单都会叫出来），停多久在「高级…」（`clotheslineRevealDelay`，0.3 / 0.6 / 1 秒）。
   **在菜单栏里按下鼠标**（左右键、任一块屏的整条）这一趟不出、直到指针离开菜单栏，绳子出着就收起（飞过来的卡片还在路上时不收）；**到点时有菜单开着**（`MenuBarItems.menuIsOpen`：

@@ -904,7 +904,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .screenshot, "叫出晾衣绳",
         LocalizedStringResource(
-          "search.screenshot.clotheslineReveal", defaultValue: "晾衣绳,菜单栏,悬停,触发范围,误触,热区,正中,快捷键"),
+          "search.screenshot.clotheslineReveal",
+          defaultValue: "晾衣绳,菜单栏,悬停,触发范围,误触,热区,左边,左半边,刘海左边,右边,快捷键"),
         keys: [Prefs.clotheslineReveal])
     case .screenshotClotheslineDelay:
       Self.row(

@@ -9686,13 +9686,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Clothesline,Menu bar,Hover,Trigger area,Accidental,Hot zone,Middle,Shortcut"
+            "value" : "Clothesline,Menu bar,Hover,Trigger area,Accidental,Hot zone,Left,Left half,Left of the notch,Right,Shortcut"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "晾衣绳,菜单栏,悬停,触发范围,误触,热区,正中,快捷键"
+            "value" : "晾衣绳,菜单栏,悬停,触发范围,误触,热区,左边,左半边,刘海左边,右边,快捷键"
           }
         }
       }
@@ -16397,12 +16397,22 @@
         }
       }
     },
-    "停在菜单栏正中" : {
+    "停在菜单栏右半边" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hover in the middle of the menu bar"
+            "value" : "Hover on the right half of the menu bar"
+          }
+        }
+      }
+    },
+    "停在菜单栏左半边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hover on the left half of the menu bar"
           }
         }
       }
@@ -18830,6 +18840,16 @@
         }
       }
     },
+    "刘海右边那一整段，菜单栏图标多在这边，容易误触" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The whole stretch right of the notch, where most menu bar icons are, so it triggers more easily"
+          }
+        }
+      }
+    },
     "刘海岛" : {
       "localizations" : {
         "en" : {
@@ -18846,6 +18866,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stays on the Notch until you click Got It or Snooze"
+          }
+        }
+      }
+    },
+    "刘海左边那一整段，没有刘海的屏是左半边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The whole stretch left of the notch, or the left half on screens without one"
           }
         }
       }
@@ -53207,16 +53237,6 @@
         }
       }
     },
-    "菜单栏正中那一段，左边的菜单、右边的图标都不算" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The middle of the menu bar, away from the menus on the left and the icons on the right"
-          }
-        }
-      }
-    },
     "菜单栏演示模式" : {
       "localizations" : {
         "en" : {
@@ -53920,12 +53940,12 @@
         }
       }
     },
-    "角落的缩略图可以拖出、钉图、存储。晾衣绳：鼠标停到菜单栏正中它就滑下来，单击拷贝、双击改标注、拖出去发一份，点右上角的叉取下；取下不删历史。" : {
+    "角落的缩略图可以拖出、钉图、存储。晾衣绳：鼠标停在菜单栏上它就滑下来（停在哪一段在下一行选），单击拷贝、双击改标注、拖出去发一份，点右上角的叉取下；取下不删历史。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You can drag out, pin, or save the corner thumbnail. Clothesline: rest the pointer in the middle of the menu bar and it slides down; click to copy, double-click to edit annotations, drag one out to share a copy, or click the × at the top right to take it down. Taking one down doesn’t delete it from history."
+            "value" : "You can drag out, pin, or save the corner thumbnail. Clothesline: rest the pointer on the menu bar and it slides down (choose which part in the next row); click to copy, double-click to edit annotations, drag one out to share a copy, or click the × at the top right to take it down. Taking one down doesn’t delete it from history."
           }
         }
       }

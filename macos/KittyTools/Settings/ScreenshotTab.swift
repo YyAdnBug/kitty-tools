@@ -40,7 +40,7 @@ struct ScreenshotTab: View {
   @AppStorage(Prefs.screenshotCornerRadius) private var cornerRadius = Prefs
     .screenshotCornerRadiusDefault
   @AppStorage(Prefs.screenshotDelay) private var delay = 5
-  @AppStorage(Prefs.clotheslineReveal) private var reveal = Prefs.ClotheslineReveal.middle.rawValue
+  @AppStorage(Prefs.clotheslineReveal) private var reveal = Prefs.ClotheslineReveal.left.rawValue
   @AppStorage(Prefs.clotheslineRevealDelay) private var revealDelay = 0.3
   /// 认元素要辅助功能授权（拍板 D2：没授权只在这里说，不弹框）；从系统设置授权回来、设置窗重新当 key 时刷新
   @State private var trusted = Permissions.isAccessibilityTrusted
@@ -116,7 +116,8 @@ struct ScreenshotTab: View {
         Group {
           ThumbnailRow(
             title: "截完图放哪", caption: Self.placementSubtitle(placement),
-            info: "角落的缩略图可以拖出、钉图、存储。晾衣绳：鼠标停到菜单栏正中它就滑下来，单击拷贝、双击改标注、拖出去发一份，点右上角的叉取下；取下不删历史。",
+            info:
+              "角落的缩略图可以拖出、钉图、存储。晾衣绳：鼠标停在菜单栏上它就滑下来（停在哪一段在下一行选），单击拷贝、双击改标注、拖出去发一份，点右上角的叉取下；取下不删历史。",
             options: Prefs.ShotPlacement.allCases, name: \.title,
             selection: Binding(
               get: { Prefs.ShotPlacement(rawValue: placement) ?? .corner },
@@ -140,17 +141,21 @@ struct ScreenshotTab: View {
                 .font(.system(size: 11))
             }
           }
-          // 怎么叫出晾衣绳（2026-12-14 拍板 D1：用户嫌整条菜单栏都是触发器）：只在选了晾衣绳时露出来，搜到时落到上一行
+          // 怎么叫出晾衣绳（2026-12-14 拍板 D1：用户嫌整条菜单栏都是触发器；12-17 正中换成刘海左边 / 右边）：只在选了晾衣绳时露出来，搜到时落到上一行
           if placement == Prefs.ShotPlacement.clothesline.rawValue {
             SettingRow(
               title: "叫出晾衣绳", subtitle: Self.revealSubtitle(reveal),
               info:
                 "指针在那一段上停住一会儿，绳子就从菜单栏后面滑下来；停多久在「高级…」里改。在菜单栏里点了菜单或图标、菜单开着时不出来，刘海和两边的活动归刘海岛。也能在快捷键页设一个快捷键，或者从主界面叫出来。"
             ) {
-              Picker("叫出晾衣绳", selection: $reveal) {
-                ForEach(Prefs.ClotheslineReveal.allCases, id: \.self) {
-                  Text($0.title).tag($0.rawValue)
-                }
+              // 认不得的（0.11.0 的「正中」）按默认的左半边显示，不让选单空着
+              Picker(
+                "叫出晾衣绳",
+                selection: Binding(
+                  get: { Prefs.ClotheslineReveal(rawValue: reveal) ?? .left },
+                  set: { reveal = $0.rawValue })
+              ) {
+                ForEach(Prefs.ClotheslineReveal.allCases, id: \.self) { Text($0.title).tag($0) }
               }
             }
             .settingsAnchor(.screenshotClotheslineReveal)
@@ -406,8 +411,9 @@ struct ScreenshotTab: View {
 
   /// 「叫出晾衣绳」的副标题：跟着选的那一项（同 placementSubtitle）
   static func revealSubtitle(_ reveal: String) -> LocalizedStringResource {
-    switch Prefs.ClotheslineReveal(rawValue: reveal) ?? .middle {
-    case .middle: return "菜单栏正中那一段，左边的菜单、右边的图标都不算"
+    switch Prefs.ClotheslineReveal(rawValue: reveal) ?? .left {
+    case .left: return "刘海左边那一整段，没有刘海的屏是左半边"
+    case .right: return "刘海右边那一整段，菜单栏图标多在这边，容易误触"
     case .whole: return "菜单栏上哪儿都行，刘海除外"
     case .off: return "只用快捷键或主界面叫出来"
     }

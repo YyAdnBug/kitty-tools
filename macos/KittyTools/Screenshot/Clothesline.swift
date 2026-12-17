@@ -4,7 +4,7 @@
 // 挂的就是截图历史里的那几条（拍板 B2：挂着的在这里记一笔，取下只是把这一笔去掉，历史不动；历史里删掉的跟着取下，forget），
 // 不另存一份数据；挂着的、固定的编号记在这台 Mac 的偏好里，重新安装、更新、重启后照旧挂着（2026-12-11 用户「全部保留」，
 // 推翻 B3 的「退出即清」；memory）。最多 8 张、屏幕窄时按宽度减，超了最旧的自动取下（还在历史里）。
-// 什么时候出来（C1 D3；2026-12-14 用户「整条菜单栏都是触发器」，拍板 D1 D2）：指针在菜单栏正中那一段上**停住** 0.3 秒
+// 什么时候出来（C1 D3；2026-12-14 用户「整条菜单栏都是触发器」，拍板 D1 D2）：指针在菜单栏刘海左边那一整段上**停住** 0.3 秒
 // （那一段、停多久在设置里能改，可以不用悬停），绳子受重力从菜单栏后面掉下来，离开 0.4 秒整块滑回去。在菜单栏里按一下鼠标
 // （去点菜单、点图标）这一趟就不出、出着的收起，菜单开着时不出，岛占着的那一块（刘海、耳朵）归岛；
 // 只在鼠标所在的那块屏上，换屏跟过去；另有一个可设的全局快捷键（HotKeyAction.clothesline，默认不占键）。收不收按鼠标位置算，
@@ -1217,8 +1217,8 @@ import SwiftUI
 
   private func wantsShow(on screen: NSScreen) -> Bool {
     ClotheslineLayout.wantsShow(
-      mouse: NSEvent.mouseLocation, strip: Self.strip(for: screen), island: island(screen),
-      reveal: reveal())
+      mouse: NSEvent.mouseLocation, strip: Self.strip(for: screen), notch: notch(screen),
+      island: island(screen), reveal: reveal())
   }
 
   private func screenForMouse() -> NSScreen? { NSScreen.underMouse }
