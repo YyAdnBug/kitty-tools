@@ -118,7 +118,11 @@ extension Island {
     let commits = Self.pullCommits(pullProgress, speed: speed)
     if pullRest != nil {
       // 往下推：够了开好；不够收回去——推了几成留着，形体从现在的样子接着缩（同往上推够了），下次打开前清
-      return commits ? settleOpen() : dismiss()
+      if commits { return settleOpen() }
+      dismiss()
+      // 下拉时到了提醒或提示，dismiss 会直接换上它。只有真的收起才保留退场进度。
+      if content != nil || isBoardOpen { resetPull() }
+      return
     }
     if commits {
       // 推了几成留着：形体从现在的样子接着缩（收起的目标不看它），内容带着现在的淡、糊退场；下次打开前清（resetPull）
