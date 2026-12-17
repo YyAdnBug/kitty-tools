@@ -67,6 +67,9 @@ struct IslandView: View {
     .modifier(Shake(count: island.shakes, enabled: !reduceMotion))
     .modifier(Press(count: island.presses, enabled: !reduceMotion))
     .modifier(Presence(island: island, capsule: shape.capsule, reduceMotion: reduceMotion))
+    // 减弱动态效果时符号也不动（mac-whisker §7；2026-12-17 照别家的坑查出来的：岛是自己的窗口，没套上设置窗、浮层那一层，
+    // 成功时打勾的弹跳、换符号的过渡原来照样动）
+    .symbolEffectsRemoved(reduceMotion)
     .environment(\.colorScheme, .dark)
   }
 

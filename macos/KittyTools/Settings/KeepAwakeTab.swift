@@ -4,6 +4,7 @@
 // 「定时」——按时段自动保持唤醒（默认关）：哪几天、从几点到几点（或全天），跟着这台 Mac 不同步；
 // 「这些 App 开着时」——一张 App 名单（第七轮体检 N7，同平滑滚动「在这些 App 里停用」的样子：AppListRow、「＋ −」、⌫ 删除），
 //   任何一个开着就保持唤醒，跟着这台 Mac 不同步；
+// 「自动停」——锁屏后停、电量低时停（阈值几档）（2026-12-17 全局优化 C1，都默认开；合上盖子系统照样睡写在组标题的 ⓘ 里）；
 // 最后「关于这个插件」：后台、同步，和「移除」（关掉开关，设置留着；移除后这一页就看不到了，SettingsRoot 带回插件页）。
 
 import SwiftUI
@@ -14,6 +15,9 @@ struct KeepAwakeTab: View {
   private let fixedApps: [String]?
   @AppStorage(Prefs.keepAwakeDisplay) private var display = true
   @AppStorage(Prefs.keepAwakeSchedule) private var scheduleText = ""
+  @AppStorage(Prefs.keepAwakeStopOnLock) private var stopOnLock = true
+  @AppStorage(Prefs.keepAwakeStopOnLowBattery) private var stopOnBattery = true
+  @AppStorage(Prefs.keepAwakeBatteryThreshold) private var threshold = 20
   /// 「开始」用哪一档（KeepAwakePlan.presets 的下标；默认 1 小时）
   @State private var preset = 1
   @State private var apps: [String]
@@ -48,6 +52,8 @@ struct KeepAwakeTab: View {
             Text(keepAwake.isActive ? "保持唤醒中" : "没在保持唤醒")
             if keepAwake.isActive {
               Text(keepAwake.status(now: context.date))
+            } else if let paused = keepAwake.paused {
+              Text(verbatim: String(localized: "自动停着 · \(paused.reason)"))
             } else {
               Text("电脑照常睡、屏幕照常熄")
             }
@@ -92,13 +98,42 @@ struct KeepAwakeTab: View {
       } header: {
         InfoHeader(
           "定时",
-          info: "结束早于开始就是跨过半夜（22:00 到 2:00 管到第二天凌晨）。定时跟着这台 Mac，不同步。合上盖子时系统照样会睡（接着电源和外接显示器时除外）。")
+          info: "结束早于开始就是跨过半夜（22:00 到 2:00 管到第二天凌晨）。定时跟着这台 Mac，不同步。")
       }
       appsSection
+      stopsSection
       PluginAboutSection(plugin: .keepAwake)
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
+  }
+
+  // MARK: 自动停（C1）
+
+  private var stopsSection: some View {
+    Section {
+      SettingRow(title: "锁屏后停", subtitle: "定时和 App 触发的，解锁后接着来") {
+        Toggle("锁屏后停", isOn: $stopOnLock).toggleStyle(.accentSwitch)
+      }
+      .settingsAnchor(.keepAwakeStopOnLock)
+      SettingRow(title: "电量低时停", subtitle: "没接电源时，开着低电量模式也停") {
+        HStack(spacing: 8) {
+          Picker("电量低于", selection: $threshold) {
+            ForEach(KeepAwake.batteryThresholds, id: \.self) { Text(verbatim: "\($0)%").tag($0) }
+          }
+          .fixedSize()
+          .disabled(!stopOnBattery)
+          Toggle("电量低时停", isOn: $stopOnBattery).toggleStyle(.accentSwitch)
+        }
+      }
+      .settingsAnchor(.keepAwakeLowBattery)
+    } header: {
+      InfoHeader(
+        "自动停",
+        info:
+          "停的时候刘海岛会说为什么。手动开的那一段停了就不再回来；定时、App 开着时的那两样只是先停着，解锁、接上电源后接着保持唤醒。合上盖子时系统照样会睡（接着电源和外接显示器时除外），保持唤醒管不了。"
+      )
+    }
   }
 
   // MARK: 这些 App 开着时（N7）

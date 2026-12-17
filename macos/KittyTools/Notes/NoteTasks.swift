@@ -555,6 +555,201 @@ nonisolated enum NoteTasks {
     }
   }
 
+  // MARK: 有序列表跟上编号（2026-12-17 全局优化 C6）
+
+  /// 把 text（改之前的正文）里的 range 换成 string 之后，有序列表要跟着改的编号：只换数字，位置相对**改之后**的正文，
+  /// 都不在换进来的字前面、也不和它重叠（光标在换进来的字后面）。没有要改的给 []。思路参考 Noty 1.10（MIT；只借思路，代码自己写）。规矩：
+  /// - 只在改动动了列表的结构时才算：跨了行（换掉的那段或换进来的字里有换行），或者碰到的那一行的序号（是不是有序项、缩进、
+  ///   数字）变了；只在一行的内容里打字、删字不算——不然一个本来就编得不连续的列表，在里面随便打个字整列都被改掉
+  /// - 一组（同右键「格式 › 有序列表」：同一缩进算一组）：同一缩进的有序项，中间夹着缩进更深的行（子列表、续写的段落）不断开；
+  ///   空行、缩进不比它深的别的行（段落、无序项、任务）断开；缩进更浅的有序项断开更深的组（下一项底下的子列表从自己的编号起）
+  /// - 改动后面、同一组里的项接着前一项往下编。改动碰到的行里，**序号是这次打的**（改动碰到了「数字. 」那一段：手打的、
+  ///   回车续出来的、粘进来的）照用；只是挪了缩进、删掉了前面几行的那几行同样接着前一项编。前面没有同组的项时，接着改之前
+  ///   碰到的行里这个缩进的第一项的编号（删掉开头的「1.」那一行，下面的「2.」变「1.」；每个缩进只用一次）
+  /// - 前后看到的这几行里有代码块的围栏就不动（块里的「1.」是字）；改在代码块里的由调用方挡掉
+  /// ponytail: 往前、往后各最多看 lookaround 行；一行只看开头 headLimit 个字（缩进超过五十几个的列表项认不出来）
+  static func renumber(_ text: NSString, replacing range: NSRange, with string: String)
+    -> [Replacement]
+  {
+    guard range.location >= 0, NSMaxRange(range) <= text.length else { return [] }
+    let inserted = Array(string.utf16)
+    let removedBreak = (range.location..<NSMaxRange(range)).contains {
+      isBreak(text.character(at: $0))
+    }
+    if !removedBreak, !inserted.contains(where: isBreak) {
+      // 只改了一行：序号没变就不算。改的地方离行首比 headLimit 还远，序号一定没变
+      guard let start = lineStart(text, before: range.location, within: headLimit) else {
+        return []
+      }
+      let old = head(text, from: start).units
+      var new =
+        (start..<range.location).map { text.character(at: $0) } + inserted
+        + head(text, from: NSMaxRange(range)).units
+      if new.count > headLimit { new.removeLast(new.count - headLimit) }
+      guard listItem(old) != listItem(new) else { return [] }
+    }
+    let touched = text.lineRange(for: range)
+    // 往前、往后看到整个断开的那一行（空行、不缩进的别的行）为止
+    var windowStart = touched.location
+    var looked = 0
+    while windowStart > 0, looked < lookaround {
+      let previous = text.lineRange(for: NSRange(location: windowStart - 1, length: 0))
+      let line = head(text, from: previous.location)
+      if isFence(line.units) { return [] }
+      if breaksAll(line) { break }
+      windowStart = previous.location
+      looked += 1
+    }
+    var windowEnd = NSMaxRange(touched)
+    looked = 0
+    while windowEnd < text.length, looked < lookaround {
+      let next = text.lineRange(for: NSRange(location: windowEnd, length: 0))
+      let line = head(text, from: next.location)
+      if isFence(line.units) { return [] }
+      if breaksAll(line) { break }
+      windowEnd = NSMaxRange(next)
+      looked += 1
+    }
+    // 改之前碰到的行里、序号被删掉 / 改掉的（序号不在改动前面）那些项，每个缩进的第一项是几：删掉开头那项时下面的接着它。
+    // 序号在改动前面的项还在，不算（在它后面插一个空行，下面那项不该变成 1）
+    var hint: [Int: Int] = [:]
+    var position = touched.location
+    while position < NSMaxRange(touched) {
+      let line = text.lineRange(for: NSRange(location: position, length: 0))
+      let units = head(text, from: line.location).units
+      if isFence(units) { return [] }
+      if let item = listItem(units), line.location + item.indent >= range.location,
+        hint[item.indent] == nil
+      {
+        hint[item.indent] = item.number
+      }
+      guard line.length > 0 else { break }
+      position = NSMaxRange(line)
+    }
+    // 改之后的这几行
+    let window = NSMutableString(
+      string: text.substring(
+        with: NSRange(location: windowStart, length: range.location - windowStart)))
+    window.append(string)
+    window.append(
+      text.substring(
+        with: NSRange(location: NSMaxRange(range), length: windowEnd - NSMaxRange(range))))
+    let edit = NSRange(location: range.location - windowStart, length: inserted.count)
+    var last: [Int: Int] = [:]
+    var result: [Replacement] = []
+    position = 0
+    while position < window.length {
+      let lineRange = window.lineRange(for: NSRange(location: position, length: 0))
+      guard lineRange.length > 0 else { break }
+      position = NSMaxRange(lineRange)
+      let line = head(window, from: lineRange.location)
+      if isFence(line.units) { return [] }
+      if isBlank(line) {
+        last.removeAll()
+        continue
+      }
+      guard let item = listItem(line.units) else {
+        let indent = line.units.prefix { $0 == space || $0 == tab }.count
+        last = last.filter { $0.key < indent }
+        continue
+      }
+      last = last.filter { $0.key <= item.indent }
+      let markerStart = lineRange.location + item.indent
+      let markerEnd = lineRange.location + item.contentStart
+      // 改动碰到了「数字. 」那一段：这次打的序号，照用
+      let typed =
+        edit.length > 0
+        ? edit.location < markerEnd && NSMaxRange(edit) > markerStart
+        : edit.location > markerStart && edit.location <= markerEnd
+      // 序号在改动开头前面的（改在这一行的内容里）不动：换的位数一变，前面的光标就错位了
+      let follows = markerStart >= edit.location && !typed
+      guard follows else {
+        last[item.indent] = item.number
+        continue
+      }
+      var expected = last[item.indent].map { $0 + 1 }
+      if expected == nil, let first = hint.removeValue(forKey: item.indent) { expected = first }
+      guard let number = expected, number <= maxNumber else {
+        last[item.indent] = item.number
+        continue
+      }
+      last[item.indent] = number
+      guard number != item.number else { continue }
+      result.append(
+        Replacement(
+          range: NSRange(location: windowStart + markerStart, length: item.digits),
+          text: String(number)))
+    }
+    return result
+  }
+
+  /// 往前、往后各最多看几行；一行只看开头几个字（缩进 + 序号都在里面）
+  static let lookaround = 2000
+  static let headLimit = 64
+  /// 序号最多九位（同 prefix）
+  private static let maxNumber = 999_999_999
+
+  /// 一行开头的有序项：缩进多长、几、数字几位、内容从哪开始（都是相对行首的 UTF-16）
+  private struct ListItem: Equatable {
+    var indent: Int
+    var number: Int
+    var digits: Int
+    var contentStart: Int
+  }
+
+  private static func listItem(_ units: [UInt16]) -> ListItem? {
+    guard let prefix = prefix(of: units), case .ordered(let number, _) = prefix.lead else {
+      return nil
+    }
+    return ListItem(
+      indent: prefix.indent, number: number, digits: prefix.markerLength - 1,
+      contentStart: prefix.contentStart)
+  }
+
+  private static func isBreak(_ unit: UInt16) -> Bool {
+    unit == 0x0A || unit == 0x0D || unit == 0x2028 || unit == 0x2029 || unit == 0x85
+  }
+
+  /// 从 location 起到行尾的开头 headLimit 个字；complete：这一行在 headLimit 以内就完了
+  private static func head(_ text: NSString, from location: Int) -> (
+    units: [UInt16], complete: Bool
+  ) {
+    var units: [UInt16] = []
+    var index = location
+    while index < text.length, units.count < headLimit {
+      let unit = text.character(at: index)
+      if isBreak(unit) { return (units, true) }
+      units.append(unit)
+      index += 1
+    }
+    return (units, index >= text.length)
+  }
+
+  /// location 往前 limit 个字以内的行首；更远（或者就在开头）给 nil / 0
+  private static func lineStart(_ text: NSString, before location: Int, within limit: Int) -> Int? {
+    var index = location
+    while index > 0 {
+      if isBreak(text.character(at: index - 1)) { return index }
+      if location - index >= limit { return nil }
+      index -= 1
+    }
+    return 0
+  }
+
+  private static func isBlank(_ line: (units: [UInt16], complete: Bool)) -> Bool {
+    line.complete && line.units.allSatisfy { $0 == space || $0 == tab }
+  }
+
+  /// 空行，或者不缩进的别的行（段落、无序项、任务）：哪一组都到这里断开
+  private static func breaksAll(_ line: (units: [UInt16], complete: Bool)) -> Bool {
+    isBlank(line)
+      || (listItem(line.units) == nil && line.units.first != space && line.units.first != tab)
+  }
+
+  private static func isFence(_ units: [UInt16]) -> Bool {
+    NoteMarkdown.fence(count: units.count, at: { units[$0] }) != nil
+  }
+
   /// 方框的 UTF-8 后两个字节（第一个都是 E2）→ 状态：☐ 98 90、◧ 97 A7、▣ 96 A3、☑ 98 91、☒ 98 92
   private static func boxState(_ second: UInt8, _ third: UInt8) -> State? {
     switch (second, third) {

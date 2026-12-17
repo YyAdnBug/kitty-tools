@@ -226,6 +226,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case keepAwakeDisplay = "keepAwake.display"
   case keepAwakeSchedule = "keepAwake.schedule"
   case keepAwakeApps = "keepAwake.apps"
+  case keepAwakeStopOnLock = "keepAwake.stopOnLock"
+  case keepAwakeLowBattery = "keepAwake.lowBattery"
   case transcribeLanguage = "transcribe.language"
   case transcribeOpen = "transcribe.open"
   case transcribeGlossary = "transcribe.glossary"
@@ -1363,6 +1365,17 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .keepAwake, "这些 App 开着时",
         LocalizedStringResource("search.keepAwake.apps", defaultValue: "App,应用,自动,开着"))
+    case .keepAwakeStopOnLock:
+      Self.row(
+        .keepAwake, "锁屏后停",
+        LocalizedStringResource("search.keepAwake.stopOnLock", defaultValue: "锁屏,离开,自动停"),
+        keys: [Prefs.keepAwakeStopOnLock])
+    case .keepAwakeLowBattery:
+      Self.row(
+        .keepAwake, "电量低时停",
+        LocalizedStringResource(
+          "search.keepAwake.lowBattery", defaultValue: "电量,电池,低电量模式,省电,自动停"),
+        keys: [Prefs.keepAwakeStopOnLowBattery, Prefs.keepAwakeBatteryThreshold])
     case .transcribeLanguage:
       Self.row(
         .transcribe, "识别语言",

@@ -6,8 +6,10 @@
 // 打不开 GitHub、没有账号的贴到哪里都行），闪退后岛上的「反馈」也走 feedbackURL（P2，另带崩溃线程的前几帧）；更新那一组多一个
 // 「抢先体验」（P1，也认预发布）。更新后第一次启动不再自动打开这一页，只由刘海岛说
 // 「已更新到 x」+ 本版摘要（AppDelegate 比较 lastSeenVersion，体检 A29），全文在这里。
-// 页面最底下三行小字是素材和参考产品的出处（状态屏的动画表情、便签参考的 Noty、触控板手势改写自的 Trackpad Edges，都是 MIT，
-// 许可要求随包带着许可全文；mac-whisker §11）。
+// 页面最底下几行小字是素材和参考产品的出处（状态屏的动画表情、便签参考的 Noty、触控板手势改写自的 Trackpad Edges，都是 MIT，
+// 许可要求随包带着许可全文；mac-whisker §11）。2026-12-17 全局优化 L1：只借了思路、一行代码没拷的也写一行（保持唤醒参考的
+// KeepingYouAwake、平滑滚动参考的 Mos、菜单栏收纳参考的 Ice 和 Thaw），没有许可全文的链接——GPL、CC BY-NC 的只借思路。
+// 以后拿了别人的代码（只拿 MIT / Apache / BSD / Unlicense 的）：许可全文放进 Resources/，这里加一行带链接。
 
 import SwiftUI
 
@@ -249,15 +251,19 @@ struct AboutTab: View {
       credit(Self.emojiCredit, license: "status-emoji-LICENSE")
       credit(Self.noteCredit, license: "notes-LICENSE")
       credit(Self.trackpadCredit, license: "trackpad-gestures-LICENSE")
+      credit(Self.keepAwakeCredit)
+      credit(Self.scrollCredit)
+      credit(Self.menuBarCredit)
     }
     .font(.caption)
     .padding(.top, 4)
   }
 
-  private func credit(_ text: LocalizedStringResource, license: String) -> some View {
+  /// license：随包的许可全文（Resources/ 里的文件名，不带 .txt）；只借思路的没有
+  private func credit(_ text: LocalizedStringResource, license: String? = nil) -> some View {
     HStack(spacing: 6) {
       Text(text).foregroundStyle(.tertiary)
-      if let url = Bundle.main.url(forResource: license, withExtension: "txt") {
+      if let license, let url = Bundle.main.url(forResource: license, withExtension: "txt") {
         Button("许可全文") { NSWorkspace.shared.open(url) }
           .buttonStyle(.plain).foregroundStyle(Style.brandInk).pointerStyle(.link)
       }
@@ -267,6 +273,9 @@ struct AboutTab: View {
   static let emojiCredit: LocalizedStringResource = "状态屏的动画表情来自 Microsoft Fluent Emoji（MIT 许可）"
   static let noteCredit: LocalizedStringResource = "便签的交互参考了 Noty（MIT 许可）"
   static let trackpadCredit: LocalizedStringResource = "触控板手势的识别改写自 Trackpad Edges（MIT 许可）"
+  static let keepAwakeCredit: LocalizedStringResource = "保持唤醒的自动停参考了 KeepingYouAwake（MIT 许可，只借思路）"
+  static let scrollCredit: LocalizedStringResource = "平滑滚动的部分做法参考了 Mos（CC BY-NC 4.0，只借思路）"
+  static let menuBarCredit: LocalizedStringResource = "菜单栏收纳的部分做法参考了 Ice、Thaw（GPL-3.0，只借思路）"
 
   /// 版本胶囊下面的更新状态。强调色只给「现在该操作的」：有新版本时的「更新并重新打开」；其余是文字链接
   private func updateRow(_ updater: Updater) -> some View {

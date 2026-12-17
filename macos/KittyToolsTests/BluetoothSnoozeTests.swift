@@ -44,9 +44,21 @@ struct BluetoothSnoozeTests {
     #expect(plugin.isAvailable == BluetoothSnooze.isSupported)
     #expect(SettingsSync.localKeys.contains(plugin.prefsKey))
     #expect(Prefs.defaults[Prefs.bluetoothSnoozeHeld] == nil)
+    #expect(Prefs.defaults[Prefs.bluetoothSnoozeDevices] == nil)
     #expect(Prefs.defaults[Prefs.bluetoothSnoozeLidOnly] as? Bool == true)
     #expect(Prefs.defaults[Prefs.bluetoothSnoozeReopen] as? Bool == true)
     let usage = Bundle.main.object(forInfoDictionaryKey: "NSBluetoothAlwaysUsageDescription")
     #expect((usage as? String)?.isEmpty == false)
+  }
+
+  /// 醒来连回哪些（C2）：睡前记下的、现在还没连着的，按记下的先后、去重，最多 maxReconnects 个
+  @Test func reconnectList() {
+    let pick = BluetoothSnooze.toReconnect
+    #expect(pick([], []) == [])
+    #expect(pick(["a", "b", "c"], ["b"]) == ["a", "c"])
+    #expect(pick(["a", "a", "b"], []) == ["a", "b"])
+    #expect(pick(["a"], ["a"]) == [])
+    let many = (0..<20).map { "d\($0)" }
+    #expect(pick(many, []) == Array(many.prefix(BluetoothSnooze.maxReconnects)))
   }
 }
