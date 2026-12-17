@@ -325,7 +325,6 @@ import SwiftUI
   /// 同一条提醒跨屏时内容不变，视图要跟着目标屏的几何重新排版。
   var geometry = Geometry.capsule(menuBar: 24)
   @ObservationIgnored var window: IslandPanel?
-  @ObservationIgnored var host: IslandHost?
   @ObservationIgnored var dwell: Task<Void, Never>?
   /// 这一条到点收起的时刻；悬停时停住，离开后接着走剩下的（至少 leaveDelay）
   @ObservationIgnored var deadline = ContinuousClock.now
@@ -1069,15 +1068,20 @@ import SwiftUI
 
   /// 挂着的那条跟着指针换屏（issue #51）：它只摆在到点那一刻指针所在的屏上，边框却亮在每块屏上——人在另一块屏上、
   /// 那块屏被拔掉了，就找不到能关边框的那张卡。指针换了屏（track）、屏幕变了（updateNotches）时，正显示着它、指针不在岛上、
-  /// 键盘不在它的按钮上，就挪到指针那块屏上重新摆（同一块屏上不动）。别的提示、那一张在上面时不挪（它们收起时换回它）
-  func followPointer() {
-    guard isShowingPinned, !isStaged, !isHovered, !holdsKeyboard, let window,
-      let target = NSScreen.underMouse, window.screen?.frame != target.frame
+  /// 键盘不在它的按钮上，就挪到指针那块屏上重新摆。屏幕配置变了（rehome）还要重排原屏，操作中只在原屏重排。
+  func followPointer(recheck: Bool = false) {
+    guard isShowingPinned, !isStaged, let window else { return }
+    let interacting = isHovered || holdsKeyboard
+    guard recheck || !interacting,
+      let target = (interacting ? window.screen : nil) ?? NSScreen.underMouse
     else { return }
+    let moving = window.screen?.frame != target.frame
+    guard moving || recheck else { return }
     // 直接挪过去，不排下去再排上来：进出全屏空间、屏幕变化的那一刻排下去，窗口会掉出所有桌面（issue #55；
     // 这里正是屏幕变化时 updateNotches 调的）。展开着的 showWindow 不重摆，自己摆
-    place(window, on: target)
-    showWindow(on: target)
+    // 窗口当场挪，形体和遮罩也当场换，别从上一块屏的高度弹过去。
+    Self.withoutAnimation { place(window, on: target) }
+    if moving { showWindow(on: target) }
   }
 
   /// 现在挂着的是谁的（没挂着是 nil）
@@ -1464,7 +1468,7 @@ import SwiftUI
   }
 
   /// 放到鼠标所在屏（耳朵给的是家）顶部正中（刘海屏、画出来的刘海贴着顶边，其它屏在菜单栏下方）。只在窗口不在屏上、
-  /// 或者要换一块屏时调（换屏：followPointer；窗口尺寸一次定死，同一块屏上挪会跳一下）
+  /// 或者要换屏、屏幕配置变了时调（followPointer）
   func place(_ window: IslandPanel, on target: NSScreen? = nil) {
     guard let screen = target ?? NSScreen.underMouse else { return }
     // 家那块屏照家的样子（主显示器没刘海时是画出来的）；别的屏照硬件：提示跟着指针弹到内建屏上照旧从真刘海长（拍板 C4）
@@ -1479,7 +1483,6 @@ import SwiftUI
     }
     window.setFrame(
       Self.frame(geometry, on: screen.frame, visible: screen.visibleFrame), display: false)
-    host?.rootView = IslandView(island: self)
   }
 
   /// 岛的窗口摆在哪（纯函数）：屏幕顶边正中，刘海（画出来的也算）贴着顶边，胶囊在菜单栏下方 8 pt
@@ -1548,7 +1551,6 @@ import SwiftUI
     host.sizingOptions = []
     host.island = self
     panel.setHostedContent(host)
-    self.host = host
     // 宿主下面垫一层：展开时四周的渐进模糊（这一版系统上用不了就不垫）
     if IslandBackdrop.isAvailable, let container = panel.contentView {
       let backdrop = IslandBackdrop(frame: container.bounds)
