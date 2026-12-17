@@ -6653,16 +6653,16 @@
     "search.clipboard.listTabs" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "收藏,收藏夹,分组,标签,按钮,切换,范围,全部,片段"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "favorites,collections,groups,tabs,buttons,switch,scope,all,snippets"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "收藏,收藏夹,分组,标签,按钮,切换,范围,全部,片段"
           }
         }
       }
@@ -9050,16 +9050,16 @@
     "search.launchpad.dock" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "添加到程序坞,独立图标,程序坞图标,Dock"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add to Dock,Separate Icon,Dock Icon,Dock"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "添加到程序坞,独立图标,程序坞图标,Dock"
           }
         }
       }
@@ -9186,16 +9186,16 @@
     "search.launchpad.smoothPaging" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "鼠标,滚轮,平滑滚动,连续翻页,一格一页"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mouse,Scroll Wheel,Smooth Scrolling,Continuous Paging,One Page per Notch"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "鼠标,滚轮,平滑滚动,连续翻页,一格一页"
           }
         }
       }
@@ -31592,6 +31592,16 @@
         }
       }
     },
+    "帮我挪" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move It Back"
+          }
+        }
+      }
+    },
     "常显" : {
       "localizations" : {
         "en" : {
@@ -36749,6 +36759,16 @@
         }
       }
     },
+    "按住 ⌘ 把竖线（|）拖到 Kitty 图标左边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold ⌘ and drag the line (|) to the left of the Kitty icon"
+          }
+        }
+      }
+    },
     "按住 ⌘ 把要收起的图标拖到 Kitty 图标左边那条竖线（|）的左边" : {
       "localizations" : {
         "en" : {
@@ -37147,6 +37167,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t move %@’s icon"
+          }
+        }
+      }
+    },
+    "挪不动竖线" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t move the line"
           }
         }
       }
@@ -39163,6 +39193,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Collapse %@"
+          }
+        }
+      }
+    },
+    "收起会把小箭头一起藏起来，先全部露着" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiding now would hide the arrow too, so everything stays shown"
           }
         }
       }
@@ -51852,6 +51892,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Adds a double line (‖) left of the line; icons past it only show when you ⌥-click"
+          }
+        }
+      }
+    },
+    "竖线跑到了小箭头右边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The line ended up right of the arrow"
           }
         }
       }

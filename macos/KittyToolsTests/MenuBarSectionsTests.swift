@@ -303,11 +303,13 @@ struct MenuBarSectionsTests {
     #expect(MenuBarSections.dropped(frames: [], boundary: 1000, current: .shown) == nil)
   }
 
-  /// 15–26：Kitty 图标的位置先用系统存的，没存过按此刻离屏幕右边多远算；都没有 nil。悬停的默认档在可选的档里
+  /// 15–26：自家图标的位置按此刻的左沿离屏幕右边多远算（存的旧值会过时，26 上竖线因此落到 Kitty 右边），量不到才用存的；
+  /// 都没有 nil。悬停的默认档在可选的档里
   @Test func anchorPositionAndHoverDefault() {
     #expect(MenuBarSections.anchorPosition(stored: 312, frame: nil, screenMaxX: 1710) == 312)
     let frame = CGRect(x: 1200, y: 0, width: 38, height: 24)
-    #expect(MenuBarSections.anchorPosition(stored: nil, frame: frame, screenMaxX: 1710) == 472)
+    #expect(MenuBarSections.anchorPosition(stored: nil, frame: frame, screenMaxX: 1710) == 510)
+    #expect(MenuBarSections.anchorPosition(stored: 312, frame: frame, screenMaxX: 1710) == 510)
     #expect(MenuBarSections.anchorPosition(stored: nil, frame: .zero, screenMaxX: 1710) == nil)
     #expect(MenuBarSections.anchorPosition(stored: nil, frame: nil, screenMaxX: 1710) == nil)
     Prefs.registerDefaults()
@@ -317,6 +319,27 @@ struct MenuBarSectionsTests {
         registered[Prefs.menuBarTidyHoverDelay] as? Double ?? -1))
     #expect(registered[Prefs.menuBarTidyAlwaysHidden] as? Bool == false)
     #expect(registered[Prefs.menuBarTidyLaidOut] == nil)
+  }
+
+  /// 15–26：自家图标落在任一条线左边就算「会被一起推走」，撑开的线（几千点宽、往左伸出屏幕）也一样；挨着、在右边、
+  /// 不在同一条菜单栏上、量不到都不算（2026-12-17 用户在 26 上：一收起 Kitty 自己的图标也没了）
+  @Test func controlBehindDividers() {
+    let kitty = CGRect(x: 1300, y: 0, width: 40, height: 24)
+    let thin = CGRect(x: 1290, y: 0, width: 7, height: 24)
+    #expect(!MenuBarSections.controlBehind(lines: [thin], control: kitty))
+    #expect(
+      !MenuBarSections.controlBehind(
+        lines: [CGRect(x: 1294, y: 0, width: 7, height: 24)], control: kitty))
+    #expect(
+      MenuBarSections.controlBehind(
+        lines: [CGRect(x: 1350, y: 0, width: 7, height: 24)], control: kitty))
+    let pushed = CGRect(x: -2000, y: 0, width: 3420, height: 24)
+    #expect(MenuBarSections.controlBehind(lines: [thin, pushed], control: kitty))
+    #expect(
+      !MenuBarSections.controlBehind(
+        lines: [CGRect(x: 1350, y: 900, width: 7, height: 24)], control: kitty))
+    #expect(!MenuBarSections.controlBehind(lines: [thin], control: nil))
+    #expect(!MenuBarSections.controlBehind(lines: [], control: kitty))
   }
 
   @Test func rivalsAndApplicationsFolder() {
