@@ -205,7 +205,7 @@ nonisolated enum ScrollOverlap {
     }
 
     var errors: [Int] = []
-    var distinctive = 0  // 两帧里至少一个不是纯白：共同白底在哪个位移都相同，不算证据
+    var distinctive = 0  // 落在笔画 / 色块边缘上的像素：平坦背景在哪个位移都相同，不算证据
     var distinctiveZero = 0
     for y in ys {
       let ay = y + dy
@@ -216,7 +216,7 @@ nonisolated enum ScrollOverlap {
         let pa = rgb(anchorPixels, x, ay, width)
         let e0 = dist(pa, pc)
         let err: Int
-        if e0 <= 9 {
+        if e0 <= 2 {
           err = e0
         } else {
           let ePrev = dist(rgb(anchorPixels, x, ayPrev, width), pc) + 3
@@ -228,7 +228,9 @@ nonisolated enum ScrollOverlap {
           err = min(min(e0, eMid), min(ePrev, eNext))
         }
         errors.append(min(255, err / 3))
-        if !Self.isWhite(pa) || !Self.isWhite(pc) {
+        if Self.isStroke(anchorPixels, x, ay, width, compared)
+          || Self.isStroke(currPixels, x, y, width, compared)
+        {
           distinctive += 1
           // 和上面的 errors 同口径：err < 3 记成零（中点的 ±1 像素容差带 +2，坏像素远不止 2）
           if err < 3 { distinctiveZero += 1 }
@@ -261,10 +263,11 @@ nonisolated enum ScrollOverlap {
       if violation <= tol { envPassed += 1 }
     }
     guard envChecked >= 3, envPassed * 3 >= envChecked * 2 else { return nil }
-    // 有区分度的像素（两帧里至少一个不是纯白）至少九成要逐字节吻合（±1px 容差算 0）：真重叠时内容
+    // 有区分度的像素（落在笔画 / 色块边缘上的）至少九成要逐字节吻合（±1px 容差算 0）：真重叠时内容
     // 逐像素相同；无重叠的帧靠周期斑马纹「像对上」，型号色块只差一两级灰度，零误差到不了九成。
-    // 只看有区分度的像素：大片共同白底在哪个位移都相同，算进分母会把吻合率抬高、把错误位移放过
-    // （窄色块 16px 时尤其明显）。证据太少（有区分度的点不足 8 个）就判不清，对不上（mac-overlay-panel §10）
+    // 只看有区分度的像素：大片平坦背景（纯白、#F9F9F9 浅灰、深色底都一样）在哪个位移都相同，
+    // 算进分母会把吻合率抬高、把错误位移放过（窄色块 16px 时尤其明显）。证据太少（有区分度的点
+    // 不足 8 个）就判不清，对不上（mac-overlay-panel §10）
     guard distinctive >= 8, distinctiveZero * 10 >= distinctive * 9 else { return nil }
     return trimmedMean(errors, keepPercent: 85)
   }
@@ -280,9 +283,17 @@ nonisolated enum ScrollOverlap {
     abs(a.0 - b.0) + abs(a.1 - b.1) + abs(a.2 - b.2)
   }
 
-  /// 接近纯白（≥250 三通道）：页面共同白底，在哪个位移都相同，不算区分记录的证据
-  @inline(__always) private static func isWhite(_ p: (Int, Int, Int)) -> Bool {
-    p.0 >= 250 && p.1 >= 250 && p.2 >= 250
+  /// 像素在不在笔画 / 色块的边缘上：横向和左右邻居差得够多（每通道约 8 级）。不看绝对颜色——
+  /// 纯白、浅灰、深色底一样：大片平坦背景在哪个位移都相同，不算区分记录的证据。
+  @inline(__always) private static func isStroke(
+    _ pixels: [UInt8], _ x: Int, _ y: Int, _ width: Int, _ compared: Int
+  ) -> Bool {
+    let p = rgb(pixels, x, y, width)
+    let l = p.0 + p.1 + p.2
+    let pl = rgb(pixels, max(0, x - 1), y, width)
+    if abs(l - (pl.0 + pl.1 + pl.2)) > 24 { return true }
+    let pr = rgb(pixels, min(compared - 1, x + 1), y, width)
+    return abs(l - (pr.0 + pr.1 + pr.2)) > 24
   }
 
   /// 丢掉最大的 (100 - keepPercent)% 再平均（吸收光标闪烁、悬浮按钮这些局部差异）
