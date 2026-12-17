@@ -4545,6 +4545,57 @@
         }
       }
     },
+    "hidKey.dictation" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "听写"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictation"
+          }
+        }
+      }
+    },
+    "hidKey.doNotDisturb" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "勿扰模式"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Do Not Disturb"
+          }
+        }
+      }
+    },
+    "hidKey.missionControl" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "调度中心"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mission Control"
+          }
+        }
+      }
+    },
     "hidKey.mute" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -4609,6 +4660,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "上一首"
+          }
+        }
+      }
+    },
+    "hidKey.spotlight" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "聚焦"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spotlight"
           }
         }
       }
@@ -52636,6 +52704,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The system stopped the recording. Check your disk space."
+          }
+        }
+      }
+    },
+    "系统功能" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Functions"
           }
         }
       }

@@ -72,10 +72,26 @@ nonisolated struct HIDKey: Identifiable {
     HIDKey(id: 0xC_0000_00EA, title: String(localized: "hidKey.volumeDown", defaultValue: "音量 −")),
   ]
 
+  /// 系统功能键（2026-12-17 全局优化 C3，只做目标键）：和 Apple 键盘 F3–F6 同一套用法——本机内建键盘的
+  /// FnFunctionUsageMap（`ioreg -l`）就是 F3 → 0xFF01/0x10、F4 → 0x0C/0x221、F5 → 0x0C/0xCF、F6 → 0x01/0x9B，
+  /// 而这张表和 UserKeyMapping 在 IOHIDKeyboardFilter::remapKey 里是同一条改写（IOHIDFamily 开源），映射成它们 Mac 收到的
+  /// 和按 Apple 键盘的那个键一样；Karabiner（Unlicense）的按键表里同样四个，对照过、没拷。
+  /// 不做启动台（0xFF01/0x04：新键盘上那一格已经换成聚焦，26 起系统的启动台也没了）
+  static let system = [
+    HIDKey(
+      id: 0xFF01_0000_0010,
+      title: String(localized: "hidKey.missionControl", defaultValue: "调度中心")),
+    HIDKey(id: 0xC_0000_0221, title: String(localized: "hidKey.spotlight", defaultValue: "聚焦")),
+    HIDKey(id: 0xC_0000_00CF, title: String(localized: "hidKey.dictation", defaultValue: "听写")),
+    HIDKey(
+      id: 0x1_0000_009B, title: String(localized: "hidKey.doNotDisturb", defaultValue: "勿扰模式")),
+  ]
+
   private static let titles = Dictionary(
-    uniqueKeysWithValues: (functionKeys + modifiers + typing + navigation + keypad + media).map {
-      ($0.id, $0.title)
-    })
+    uniqueKeysWithValues: (functionKeys + modifiers + typing + navigation + keypad + media + system)
+      .map {
+        ($0.id, $0.title)
+      })
 
   static func title(_ id: UInt64) -> String {
     titles[id] ?? "0x" + String(id, radix: 16, uppercase: true)
