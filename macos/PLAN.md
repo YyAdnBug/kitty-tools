@@ -728,7 +728,7 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
   打开靠 Carbon 热键（⌥Tab 的 Tab 不出字、⌘Tab 带 ⌘，安全输入开着时系统照样交出来，HotKey.yieldsToSecureInput 的实测），面板当 key 之后键是送到
   面板上的（本地监听，安全输入只挡全局监听和拦截、不挡送给 key 窗口的键）；修饰键松开另挂全局监听，安全输入开着时修饰键的变化照样收得到
   （HotKeyCenter.watchOption 2026-11-20 实测），面板出来后还现读一次 NSEvent.modifierFlags 补漏；也没有「Tab 按着」的状态（只认按下，连发的按下照
-  系统 ⌘Tab 的样子往后挑）。真机看一遍写在 HANDTEST「全局优化插件手测」之外的现有窗口切换器手测里，没另加。
+  系统 ⌘Tab 的样子往后挑）。真机看一眼：HANDTEST「全局优化插件手测」第 17 条。
 
 ### 刘海岛交互（0.7.0，2026-10-26 立项）
 
@@ -3335,7 +3335,7 @@ https://claude.ai/artifact/XoVR1NbXnrG1Venc4op9ZM（9 题，用户「全部按�
   四个事件分开发，忙的时候目标 App 先处理了 V、还没看到 ⌘。我们发的 ⌘V 是一对 V 的按下 / 抬起，**⌘ 直接写在这两个事件自己的 flags 上**
   （`Paster.pasteToFrontmost`：`event.flags = .maskCommand`，显式设——用户手还按着的 ⇧ / ⌥ 也不会混进来变成 ⇧⌘V），没有单独的 ⌘ 事件可以被抢先；
   退格同样显式清空 flags、带记号，拦截不把它们当成打字。只看全局修饰键状态、不看事件 flags 的 App（虚拟机、远程桌面这类）理论上还会收成 v，
-  这类 App 本来就该放进「不展开」名单。
+  这类 App 本来就该放进「不展开」名单。真机看一眼：HANDTEST「全局优化插件手测」第 18 条。
 
 ### 片段开关（2026-12-05，下一版）
 
