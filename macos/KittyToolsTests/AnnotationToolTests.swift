@@ -31,9 +31,14 @@ struct AnnotationToolTests {
     #expect(Annotation.Tool.allCases.filter { !$0.hasColor } == [.mosaic, .spotlight])
     #expect(Annotation.Tool.allCases.filter { !$0.isDragDrawn } == [.text, .counter])
     #expect(Annotation.Tool.text.optionTitles == ["无底", "描边", "底色"])
-    #expect(Annotation.Tool.mosaic.optionTitles == ["像素", "模糊"])
+    #expect(Annotation.Tool.mosaic.optionTitles == ["像素", "模糊", "涂黑"])
     #expect(
-      Annotation.Tool.mosaic.optionOrder == [1, 0] && Annotation.Tool.text.optionOrder == [0, 1, 2])
+      Annotation.Tool.mosaic.optionOrder == [1, 0, 2]
+        && Annotation.Tool.text.optionOrder == [0, 1, 2])
+    // 涂黑只认打码的选项 2（矩形的选项 1「实心」不算）
+    #expect(Annotation.Tool.mosaic.blacksOut(.init(option: 2)))
+    #expect(!Annotation.Tool.mosaic.blacksOut(.init(option: 1)))
+    #expect(!Annotation.Tool.rectangle.blacksOut(.init(option: 2)))
     #expect(
       Annotation.Tool.mosaic.title == "打码"
         && Annotation.Tool.mosaic.weightTitles == ["弱", "中", "强"])
@@ -163,6 +168,9 @@ struct AnnotationToolTests {
     #expect(style.stepped(-1, for: .text).fontSize == 12)
     #expect(Annotation.Style().stepped(1, for: .rectangle).weight == .large)
     #expect(Annotation.Style(weight: .large).stepped(3, for: .mosaic).weight == .large)
+    // 涂黑没有强弱：滚轮不换档（样式原样，不记撤销）
+    let blackOut = Annotation.Style(weight: .small, option: 2)
+    #expect(blackOut.stepped(1, for: .mosaic) == blackOut)
     #expect(Annotation.Style(weight: .small).stepped(-1, for: .spotlight).weight == .small)
     #expect(Annotation.Style().stepped(1, for: .rectangle).fontSize == nil)
     // 截图历史、记住的样式里没有 fontSize 的旧 JSON 照常读；字号跟着标注存
@@ -792,6 +800,9 @@ struct AnnotationToolTests {
     let data = try #require(defaults.data(forKey: Prefs.screenshotToolStyles))
     let saved = try JSONDecoder().decode([String: Annotation.Style].self, from: data)
     #expect(Set(saved.keys) == ["3", "7"])
+    // 打码选过涂黑，下次就是涂黑（自动打码用托盘上这个样式，跟着它）
+    Annotation.Style.remember(Annotation.Style(option: 2), for: .mosaic, in: defaults)
+    #expect(Annotation.Style.remembered(for: .mosaic, in: defaults).option == 2)
   }
 
   // MARK: 绘制
@@ -1149,6 +1160,74 @@ struct AnnotationToolTests {
     #expect(
       Annotation.Style.remembered(for: .mosaic, in: UserDefaults(suiteName: "never-written")!)
         .option == 1)
+  }
+
+  /// 涂黑（issue #105）：导出的图里那一块每个像素都是纯黑，不留一个原图的像素；小数坐标的框（自动打码的框就是）往外取整盖满，
+  /// 2x、1.5x（外接屏）都一样；框外的像素一个不动
+  @Test func blackOutCoversEveryPixelOfTheBox() throws {
+    let viewSize = CGSize(width: 80, height: 50)
+    let box = CGRect(x: 10.3, y: 7.7, width: 41.45, height: 19.2)
+    for scale in [2.0, 1.5] {
+      let base = try Self.noise(
+        width: Int(viewSize.width * scale), height: Int(viewSize.height * scale))
+      let output = try Pixels(
+        try #require(
+          Annotation.render(
+            [Annotation(shape: .mosaic(box), style: .init(weight: .small, option: 2))], over: base,
+            pixelRect: CGRect(x: 0, y: 0, width: base.width, height: base.height),
+            viewSize: viewSize)))
+      let original = try Pixels(base)
+      let covered = CGRect(
+        x: box.minX * scale, y: box.minY * scale, width: box.width * scale,
+        height: box.height * scale
+      ).integral
+      var black = 0
+      var leaks: [String] = []
+      for y in 0..<base.height {
+        for x in 0..<base.width {
+          let inside = covered.contains(CGPoint(x: Double(x) + 0.5, y: Double(y) + 0.5))
+          if inside { black += 1 }
+          if output(x, y) != (inside ? [0, 0, 0, 255] : original(x, y)) {
+            leaks.append("(\(x), \(y))")
+          }
+        }
+      }
+      #expect(black == Int(covered.width * covered.height) && black > 0)
+      #expect(leaks.isEmpty, "\(scale)x：\(leaks.prefix(8))")
+    }
+  }
+
+  /// 涂黑同样打进截图历史存下的原图、不进标注（同模糊、像素，第四轮体检 E6）：回头编辑也挪不开
+  @Test func blackOutIsBakedIntoTheStoredOriginal() throws {
+    let original = try Self.noise(width: 80, height: 80)
+    let blackOut = Annotation(
+      shape: .mosaic(CGRect(x: 5, y: 5, width: 10, height: 10)), style: .init(option: 2))
+    let box = Annotation(shape: .rectangle(CGRect(x: 20, y: 20, width: 10, height: 10)))
+    let baked = ShotHistory.bakingMosaics(original, annotations: [blackOut, box], scale: 2)
+    #expect(baked.annotations == [box])
+    let pixels = try Pixels(baked.image)
+    #expect(pixels(10, 10) == [0, 0, 0, 255] && pixels(29, 29) == [0, 0, 0, 255])
+    #expect(pixels(30, 30) == (try Pixels(original))(30, 30))
+  }
+
+  /// 没有一个纯黑像素的底图（sRGB，每个通道 40–239）：原图的像素漏出来就看得出
+  private static func noise(width: Int, height: Int) throws -> CGImage {
+    let context = try #require(
+      CGContext(
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
+          | CGBitmapInfo.byteOrder32Little.rawValue))
+    for y in 0..<height {
+      for x in 0..<width {
+        context.setFillColor(
+          red: CGFloat((x * 37 + y * 11) % 200 + 40) / 255,
+          green: CGFloat((x * 13 + y * 53) % 200 + 40) / 255,
+          blue: CGFloat((x * 7 + y * 29) % 200 + 40) / 255, alpha: 1)
+        context.fill(CGRect(x: x, y: y, width: 1, height: 1))
+      }
+    }
+    return try #require(context.makeImage())
   }
 
   @Test func highlighterLooksTheSameOnScreenAndInExport() throws {

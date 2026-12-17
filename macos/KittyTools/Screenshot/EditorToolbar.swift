@@ -962,10 +962,11 @@ final class StyleBar: HUDBar {
         style.custom == nil ? swatch.tag == style.color.rawValue : swatch.tag == -1,
         animated: animated)
     }
-    // 序号拖角改过大小时三档都不亮
+    // 序号拖角改过大小时三档都不亮；打码涂黑时三档灰掉（不藏：托盘不变宽，选项不从鼠标下面跑开）
     for swatch in weights {
       swatch.setChosen(
         style.diameter == nil && swatch.tag == style.weight.rawValue, animated: animated)
+      swatch.isEnabled = !tool.blacksOut(style)
     }
     for button in options { Self.mark(button, on: button.tag == style.option) }
   }
