@@ -238,7 +238,7 @@ import AppKit
     // 电量低、开着低电量模式时不开：开了也会马上停（C1），说清为什么、去哪里改。锁没锁现读一次（通知万一漏了也不卡住）
     locked = InputBlock.isSessionAway
     if let pause = currentPause() {
-      Log.keepAwake.info("没开始：自动停着（\(String(describing: pause))）")
+      Log.keepAwake.info("没开始：自动停着（\(Log.caseName(pause))）")
       announce(
         String(localized: "没有开始保持唤醒"),
         String(localized: "\(pause.reason) · 在保持唤醒设置里能改"))
@@ -310,7 +310,7 @@ import AppKit
     if let pause, newlyPaused {
       let hadSession = sessionEnd != nil
       sessionEnd = nil
-      Log.keepAwake.info("自动停：\(String(describing: pause))\(hadSession ? "，停掉手动那一段" : "")")
+      Log.keepAwake.info("自动停：\(Log.caseName(pause))\(hadSession ? "，停掉手动那一段" : "")")
       if pause == .locked {
         if hadSession { stoppedByLock = true }
       } else if announcing, wasActive || expired {
