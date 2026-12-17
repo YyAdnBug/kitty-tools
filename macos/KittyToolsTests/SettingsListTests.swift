@@ -881,7 +881,8 @@ struct SettingsListTests {
     try await settle()
     #expect(window.title == String(localized: "命令和别名"))
     #expect(window.toolbar?.items.count == 1)
-    #expect(window.toolbar?.items.first === item)
+    // 根页用右侧空占位（不顶开标题），进入命令表后切换为左侧「‹ 返回」按钮，高度保持不变
+    #expect(window.toolbar?.items.first !== item)
     #expect(window.contentLayoutRect.height == height)
     for _ in 0..<50 {
       if fields(in: content).contains(where: { $0.stringValue == last.keyword }) { break }
@@ -1014,9 +1015,10 @@ struct SettingsListTests {
     #expect(navigation.page == .plugins)
   }
 
-  /// 工具栏的「‹ 返回」（SettingsBackButton）：各页上都有（置灰，⌘[ 不响应），推进详情页后还在、标题栏不变高，
-  /// ⌘[ 回列表。翻译服务、网页搜索两种真的详情页各推一次（推进走 navigation.path，和点一行一样）；按 SettingsWindow
-  /// 的配法建有标题栏的窗口（工具栏桥接要它），放在屏外（OffscreenWindow）、不激活
+  /// 工具栏的「‹ 返回」（SettingsBackButton）：根页上右侧放空占位（保持工具栏高度、不把标题往右顶、⌘[ 不响应），
+  /// 推进详情页后左侧露出「‹」、标题栏不变高且标题右移让位，⌘[ 回列表后标题回到左侧原位。翻译服务、网页搜索两种真的
+  /// 详情页各推一次（推进走 navigation.path，和点一行一样）；按 SettingsWindow 的配法建有标题栏的窗口（工具栏桥接
+  /// 要它），放在屏外（OffscreenWindow）、不激活
   @Test(arguments: [SettingsPage.translate, .launcher])
   func backButtonInToolbar(page: SettingsPage) throws {
     let navigation = SettingsNavigation(defaults: nil)
@@ -1035,6 +1037,7 @@ struct SettingsListTests {
         } onboarding: {
           AnyView(EmptyView())
         }))
+    window.title = page.title
     window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
     window.toolbarStyle = .unified
     window.setContentSize(NSSize(width: 780, height: 600))
@@ -1043,6 +1046,19 @@ struct SettingsListTests {
     defer { window.orderOut(nil) }
     #expect(window.screen == nil)  // 没被挪进屏幕里（跑测试时不闪窗口）
     let settle = { for _ in 0..<5 { RunLoop.main.run(until: .now.addingTimeInterval(0.1)) } }
+    let titleX = { (expected: String) -> CGFloat? in
+      window.layoutIfNeeded()
+      guard let theme = window.contentView?.superview else { return nil }
+      func find(_ view: NSView) -> NSTextField? {
+        if let field = view as? NSTextField, field.stringValue == expected,
+          field.convert(field.bounds, to: nil).minY >= window.contentLayoutRect.height
+        {
+          return field
+        }
+        return view.subviews.firstNonNil(find)
+      }
+      return find(theme).map { $0.convert($0.bounds, to: nil).minX }
+    }
     let back = {
       window.performKeyEquivalent(
         with: try #require(
@@ -1054,17 +1070,23 @@ struct SettingsListTests {
     settle()
     #expect(window.toolbar?.items.count == 1)
     let height = window.contentLayoutRect.height
+    let rootTitleX = try #require(titleX(page.title))
     #expect(try !back())
     navigation.path = [id]
     settle()
     #expect(window.title == title)
     #expect(window.toolbar?.items.count == 1)
     #expect(window.contentLayoutRect.height == height)
+    let detailTitleX = try #require(titleX(title))
+    // 推进后左侧露出「‹」把标题向右让出按钮宽度；根页没有左侧占位，标题靠左与正文对齐
+    #expect(detailTitleX > rootTitleX + 20)
     #expect(try back())
     settle()
     #expect(navigation.path.isEmpty)
     #expect(window.title == page.title)
     #expect(window.toolbar?.items.count == 1)
+    #expect(window.contentLayoutRect.height == height)
+    #expect(titleX(page.title) == rootTitleX)
   }
 
   /// 详情页页头里这一项自己的图在页头的位置（视觉对齐 E2：左 20、上 14、边长 40；原来详情页的页头放在 Section 的 header 里，
