@@ -2767,6 +2767,25 @@ https://claude.ai/artifact/XoVR1NbXnrG1Venc4op9ZM（9 题，用户「全部按�
   远程桌面、游戏）、启动台 / 截图框选当 key 时、触控板两指、妙控鼠标照常。用的是第三处拦截（`ScrollTap`）：不加第七处，但这一处
   多吞一种（B2，用户同意；平滑程度 0 时边上那一格也吞），规矩见 mac-overlay-panel §11。没做：细调（⌥ 四分之一档）、妙控鼠标、
   边缘宽度设置。Windows 不跟（没有平滑滚动插件）。
+- **全局优化第 2 批**（2026-12-17，拍板页 https://claude.ai/artifact/NtvftgBS9sVzBbVpLaFrmj B2–B5、B7、B10「全部按推荐」；对照 Mos 4.4.1
+  的源码和 issue 区约 400 条，CC BY-NC 只借思路不拷代码）：
+  - **停用按这一格去的 App 判**（B2，推翻上面「停用按前台 App 认」）：滚动线程查目标进程（会话层加了注解的那一点有，#50 起就在读）的
+    可执行文件 → 所在的包（`ScrollSmoothing.bundlePath`，最里面那层 .app，同 `NSRunningApplication.bundleURL`）→ 读 Info.plist 的
+    bundle id 和分类，按可执行文件记下（`ScrollTap.isExcluded(path:list:)`，用户的名单变了整张清）；认不出目标的才看前台。
+    `ScrollShared.State` 拆出 `paused`（启动台、截图框选当 key）和 `excludedList`。#89 的「偶尔失效几秒」就是前台判的。
+  - **一帧多久跟屏幕**（B3）：原来只在起线程时算一次；改成每次 `push` 算（接显示器、换前台都会调），醒来后 2、4、8 秒各再 push 一次
+    （同类工具 issue 区有人实测醒来先报 60 Hz）。出帧还是运行环的定时器，ponytail 照旧。
+  - **通用控制、数位板不当成滚轮**（B4，#103 之后）：`ScrollTap.device(sender:)` 在多点触控之后、滚轮之前看 HID 属性（从这一项往上找
+    `Transport` / `VendorID` / `PrimaryUsagePage`）：Transport UniversalControl、厂商号 0xff00（接收端那台「V-UC Automouse」虚拟鼠标，
+    同类工具 issue 区的 hidutil 实录）、主用途页 0x0D（数字化仪）→ nil，照旧放过。
+  - **iPhone 镜像**（B5）：`com.apple.ScreenContinuity` 进自带的停用名单（只反向）；就地反向时把没公开的字段 175–178（加速过的 X / Y、
+    原始的 X / Y，小数）跟着本轴一起反——镜像读的是它们（同类工具实验出来的，单测只锁住读写）。
+  - **远程控制被控端注入的滚轮只反向**（B7）：发出这一格的进程（`eventSourceUnixProcessID`）的可执行文件路径里有
+    `ScrollSmoothing.remoteControlNames`（系统屏幕共享、TeamViewer、AnyDesk、ToDesk、向日葵、UU 远程、RustDesk、Parsec、Splashtop、
+    Chrome 远程桌面）就当停用；按名字认是 ponytail，有人报了再加。
+  - B10：单测锁住原来那一格带着别人的记号时帧上照样是我们的。B1（默认手感）、B6（尾插）、B8（访达分栏横向）进 0.12.0。
+  真机项在 HANDTEST「平滑滚动按指针下面的 App 停用」。
+
 ### WebDAV 同步（issue #18，2026-11-13，0.9.0）
 
 - 外部 issue #18：Mac 和 Windows 不在一个网络里，想不装网盘客户端、直接用 WebDAV（NAS、网盘的 WebDAV）同步。评估时推荐做成插件，

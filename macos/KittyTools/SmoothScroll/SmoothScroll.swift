@@ -1,5 +1,6 @@
 // 平滑滚动（插件，2026-11-17，issue #14；PLAN §10「平滑滚动」）的主线程这一半：跟着插件添没添加、授权起停那条滚动线程
-// （ScrollTap），把设置（偏好）和「前台 App 停没停用」写进它的 ScrollShared。
+// （ScrollTap），把设置（偏好）、停用名单和「前台 App 停没停用」写进它的 ScrollShared（滚动线程按每一格去的 App 判停用，
+// 认不出去哪才看前台，2026-12-17 B2）。
 // - 起停只有 apply 一个口子：启动时、偏好一变（AppDelegate 的偏好监听）都调，没变不动；插件移除 = 线程停掉、拦截撤掉
 // - 要「辅助功能」授权（会吞事件的拦截要它；只查不弹框，运行中添加时 AppDelegate 当场要一次）。没有授权不起，设置页说清楚、给「去授权」
 // - 本 App 回到前台、醒来、设置窗当 key、系统设置里辅助功能的名单变了（分布式通知，等一秒再看）时整条重建（refresh）：授权可能
@@ -39,6 +40,8 @@ import Synchronization
   @ObservationIgnored private var front: (id: String?, category: String?)
   /// 当 key 的、要一格一格滚轮的 Kitty 面板
   @ObservationIgnored private var pausingPanel: ObjectIdentifier?
+  /// 醒来后过几秒再跟一次屏幕的刷新率（woke）
+  @ObservationIgnored private var wakeChecks: Task<Void, Never>?
 
   /// observes：听前台 App、醒来、回到前台、窗口当 key、辅助功能名单这些通知（一直听着：插件没添加时 apply / refresh 什么都
   /// 不起，只多读几个偏好）。截图自检、内存探针传 false：不然测试宿主被激活时会照临时偏好真的建起拦截
@@ -52,7 +55,7 @@ import Synchronization
       self, selector: #selector(frontChanged), name: NSWorkspace.didActivateApplicationNotification,
       object: nil)
     workspace.addObserver(
-      self, selector: #selector(refresh), name: NSWorkspace.didWakeNotification, object: nil)
+      self, selector: #selector(woke), name: NSWorkspace.didWakeNotification, object: nil)
     let local = NotificationCenter.default
     local.addObserver(
       self, selector: #selector(refresh), name: NSApplication.didBecomeActiveNotification,
@@ -86,8 +89,21 @@ import Synchronization
     push()
   }
 
-  /// 接上 / 拔掉屏幕、改了分辨率和排列：屏幕边上的滚轮认的外沿跟上
+  /// 接上 / 拔掉屏幕、改了分辨率和排列：屏幕边上的滚轮认的外沿、一帧多久跟上
   @objc private func screensChanged() { push() }
+
+  /// 醒来：整条重建；屏幕刚醒时报的刷新率可能还不对（同类工具 issue 区实测醒来先报 60 Hz），2、4、8 秒各再跟一次
+  @objc private func woke() {
+    refresh()
+    wakeChecks?.cancel()
+    wakeChecks = Task { [weak self] in
+      for delay in [2, 2, 4] {
+        try? await Task.sleep(for: .seconds(delay))
+        guard !Task.isCancelled else { return }
+        self?.push()
+      }
+    }
+  }
 
   /// 系统设置里改了辅助功能的名单：这一刻读授权可能还是旧的，等一秒再重建
   @objc nonisolated private func accessibilityChanged() {
@@ -129,8 +145,6 @@ import Synchronization
       return
     }
     guard status != .failed, thread == nil else { return }
-    let rate = NSScreen.screens.map(\.maximumFramesPerSecond).max() ?? 60
-    shared.state.withLock { $0.frameInterval = 1 / Double(min(max(rate, 60), 240)) }
     generation += 1
     let current = generation
     thread = ScrollTap.start(shared: shared) { [weak self] in
@@ -195,15 +209,19 @@ import Synchronization
     let edges = Set(
       FingerGesture.Edge.allCases.filter { Self.wheelEffect($0, in: defaults) != .off })
     let displays = ScrollSmoothing.globalFrames(NSScreen.screens.map(\.frame))
-    let excluded =
-      pausingPanel != nil
-      || ScrollSmoothing.isExcluded(
-        app: front.id, category: front.category,
-        list: Set(defaults.stringArray(forKey: Prefs.smoothScrollExcluded) ?? []))
+    let list = Set(defaults.stringArray(forKey: Prefs.smoothScrollExcluded) ?? [])
+    let excluded = ScrollSmoothing.isExcluded(app: front.id, category: front.category, list: list)
+    let paused = pausingPanel != nil
     let allowed = Self.allowsEdges()
+    // 一帧多久跟最快那块屏（B3：原来只在起线程时算一次，接上高刷屏、刚醒来报的刷新率不对时一直按 60 帧出）；下一段滑开始时生效
+    let rate = NSScreen.screens.map(\.maximumFramesPerSecond).max() ?? 60
+    let interval = 1 / Double(min(max(rate, 60), 240))
     shared.state.withLock {
       if $0.settings != settings { $0.settings = settings }
       if $0.excluded != excluded { $0.excluded = excluded }
+      if $0.paused != paused { $0.paused = paused }
+      if $0.excludedList != list { $0.excludedList = list }
+      if $0.frameInterval != interval { $0.frameInterval = interval }
       if $0.edges != edges { $0.edges = edges }
       if $0.displays != displays { $0.displays = displays }
       if $0.edgesAllowed != allowed { $0.edgesAllowed = allowed }
