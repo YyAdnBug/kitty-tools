@@ -42,7 +42,8 @@
       { "type": "fix", "scope": "提醒", "text": "「每隔一阵」的提醒不再被悄悄从头数：锁屏、合盖不到 5 分钟，开一下勿扰或说一句语音输入，Kitty 更新重开以后都接着原来的数；专注模式、开会时到点的，结束后补一次", "textEn": "Interval reminders no longer quietly restart their count. Locking or closing the lid for under 5 minutes, a brief Do Not Disturb or voice input, and relaunching Kitty after an update all keep the count going. Reminders that come due during a Focus or a call go off once it ends" },
       { "type": "fix", "scope": "界面", "text": "macOS 15 上，启动器、剪贴板、翻译浮窗等面板放在非 Retina 屏上时，四个圆角不再漏出一道白边", "textEn": "On macOS 15, the Launcher, Clipboard, Translate window and other panels no longer show a white sliver at their rounded corners on non-Retina displays" },
       { "type": "fix", "scope": "平滑滚动", "text": "平滑滚动不再抢在别的鼠标工具前面：它们设的「在菜单栏上拨滚轮调音量」这类动作照常生效", "textEn": "Smooth Scrolling no longer gets ahead of other mouse tools, so their actions such as scrolling on the menu bar to change the volume keep working" },
-      { "type": "fix", "scope": "刘海岛", "text": "系统开着「减弱动态效果」时，刘海岛上的对勾等符号不再弹跳", "textEn": "With Reduce Motion on, symbols on the Notch such as the checkmark no longer bounce" }
+      { "type": "fix", "scope": "刘海岛", "text": "系统开着「减弱动态效果」时，刘海岛上的对勾等符号不再弹跳", "textEn": "With Reduce Motion on, symbols on the Notch such as the checkmark no longer bounce" },
+      { "type": "fix", "scope": "截图", "text": "长截图在稀疏的表格、重复的消息这类内容上更少对不上：原来的比对接不上时，再按每一行的明暗分布找一遍重叠，只在两帧真有重叠时才接上", "textEn": "Scrolling Capture loses its place less often on sparse tables and repeated messages: when the usual matching can’t line up two frames, it compares each row’s light-and-dark pattern to find the overlap, and only joins frames that really overlap" }
     ]
   },
   {
