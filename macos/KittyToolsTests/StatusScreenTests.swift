@@ -352,6 +352,54 @@ struct StatusScreenTests {
 
   /// 动画表情包（2026-11-05）：表情字查编号时去掉表情变体符；包里自带的那几个（含编号不同的别名）不下载；缓存超了从最久没用的
   /// 删起；下下来的要是 256 × 256、两帧以上的动画才存；打进包里的对照表盖住自带的 28 个
+  /// 缩略图包（2026-12-18 起不打进包里、第一次用到时下）：按对照表的顺序拆，拆不开、条数不对、越界、多出零头的不认；
+  /// 每张得是 96 × 96 的一张图；没下好时垫的系统表情字画得出来
+  @Test func emojiThumbsPack() throws {
+    func heic(_ side: Int) throws -> Data {
+      let context = try #require(
+        CGContext(
+          data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+          space: CGColorSpaceCreateDeviceRGB(),
+          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+      context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+      context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+      let image = try #require(context.makeImage())
+      let data = NSMutableData()
+      let destination = try #require(
+        CGImageDestinationCreateWithData(data, "public.heic" as CFString, 1, nil))
+      CGImageDestinationAddImage(destination, image, nil)
+      #expect(CGImageDestinationFinalize(destination))
+      return data as Data
+    }
+    func pack(_ parts: [Data]) -> Data {
+      parts.reduce(into: Data()) { result, part in
+        result.append(contentsOf: withUnsafeBytes(of: UInt32(part.count).bigEndian, Array.init))
+        result.append(part)
+      }
+    }
+    let (big, small) = (try heic(96), try heic(48))
+    let packed = pack([big, small])
+    let thumbs = try #require(EmojiPack.thumbsPack(packed, ids: ["dog", "rocket"]))
+    #expect(packed.subdata(in: try #require(thumbs.ranges["dog"])) == big)
+    #expect(packed.subdata(in: try #require(thumbs.ranges["rocket"])) == small)
+    #expect(EmojiPack.isThumbnail(big))
+    #expect(!EmojiPack.isThumbnail(small))
+    #expect(!EmojiPack.isThumbnail(Data("乱写".utf8)))
+    // 条数不对、尾巴多出零头、少了一截、空的一张、一张超上限都不认
+    #expect(EmojiPack.thumbsPack(packed, ids: ["dog"]) == nil)
+    #expect(EmojiPack.thumbRanges(packed + Data([0, 0]), count: 2) == nil)
+    #expect(EmojiPack.thumbRanges(packed.dropLast(), count: 2) == nil)
+    #expect(EmojiPack.thumbRanges(Data([0, 0, 0, 0]), count: 1) == nil)
+    #expect(EmojiPack.thumbRanges(Data([0, 1, 0, 1]) + Data(count: 65537), count: 1) == nil)
+    #expect(EmojiPack.thumbRanges(Data(), count: 0) == [])
+    // 没下好时垫的字：对照表里的表情画得出 96 × 96、不是空的，不在对照表里的没有
+    let glyph = try #require(EmojiPack.glyphImage("rocket"))
+    #expect(glyph.width == 96 && glyph.height == 96)
+    let pixels = try #require(glyph.dataProvider?.data as Data?)
+    #expect(pixels.contains { $0 != 0 })
+    #expect(EmojiPack.glyphImage("not-an-emoji") == nil)
+  }
+
   @Test func emojiPackLookup() throws {
     func entry(_ id: String, _ glyph: String, _ group: String, _ name: String, _ words: [String])
       -> EmojiPack.Entry
@@ -392,18 +440,19 @@ struct StatusScreenTests {
     #expect(
       StatusEmoji.ids.allSatisfy { EmojiPack.choiceID(for: EmojiPack.packID(forChoice: $0)) == $0 })
     #expect(
-      EmojiPack.remoteURL("dog", tag: "emoji-pack-1")?.absoluteString
+      EmojiPack.remoteURL("dog.heics", tag: "emoji-pack-1")?.absoluteString
         == "https://github.com/YyAdnBug/kitty-tools/releases/download/emoji-pack-1/dog.heics")
     #expect(
-      EmojiPack.remoteURL("dog", tag: "emoji-pack-1", site: .gitcode)?.absoluteString
+      EmojiPack.remoteURL("dog.heics", tag: "emoji-pack-1", site: .gitcode)?.absoluteString
         == "https://gitcode.com/yyandbug/kitty-tools/releases/download/emoji-pack-1/dog.heics")
     // 本机测试服务器：只认 http 的 127.0.0.1 / localhost，别的地址照旧走 release
     #expect(
-      EmojiPack.remoteURL("dog", tag: "emoji-pack-1", testServer: "http://127.0.0.1:8765")?
+      EmojiPack.remoteURL("dog.heics", tag: "emoji-pack-1", testServer: "http://127.0.0.1:8765")?
         .absoluteString == "http://127.0.0.1:8765/dog.heics")
     for other in ["https://127.0.0.1:8765", "http://example.com", "file:///tmp", "乱写"] {
       #expect(
-        EmojiPack.remoteURL("dog", tag: "emoji-pack-1", testServer: other)?.host() == "github.com",
+        EmojiPack.remoteURL("dog.heics", tag: "emoji-pack-1", testServer: other)?.host()
+          == "github.com",
         "\(other)")
     }
 

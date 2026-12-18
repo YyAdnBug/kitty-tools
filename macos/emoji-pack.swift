@@ -1,6 +1,8 @@
 #!/usr/bin/env swift  // 动画表情包（2026-11-05 用户「所有图标按 URL 加载、缓存在本地」，PLAN §10「功能管理」下的记录）：把 Microsoft Fluent Emoji  // Animated 的全部 746 个（默认肤色）转成应用里用的 HEICS，和包里自带的 28 个同一种转法（status-emoji.swift：HEVC 画质 0.65、
 // 帧数和每帧时长原样、不缩放），再出一张对照表 emoji-pack.json（每个一条：编号、表情字、分类、中文名、搜索用的中文 / 英文关键词）
-// 和每个一张 96 × 96 的缩略图 emoji-thumb-<编号>.heic（「动画表情」弹窗的格子、还没下好时垫着用，打进包里）。
+// 和每个一张 96 × 96 的缩略图 emoji-thumb-<编号>.heic（「动画表情」弹窗的格子、还没下好时垫着用），再把缩略图按对照表的顺序
+// 原样首尾相接成一个 emoji-thumbs.pack（每张前面 4 字节大端长度；2026-12-18 起不打进包里、同样传到 release，App 第一次用到时下，
+// 拆法见 EmojiPack.thumbRanges）。
 // 中文名和关键词来自 Unicode CLDR 的中文注释（cldr-json 的 annotations / annotationsDerived 的 zh，Unicode 许可，只在生成时用）。
 // 转好的文件传到本仓库的一个单独的 release（tag emoji-pack-<版本>，不标 latest），App 里在「动画表情」气泡挑了、第一次用到时按编号下载、
 // 缓存在数据目录（StatusScreen/EmojiPack.swift）；对照表打进包里（Resources/emoji-pack.json）。素材 MIT，许可同
@@ -10,7 +12,8 @@
 //   CLDR 目录：annotations.json（cldr-annotations-full 的 annotations/zh）和 derived.json（cldr-annotations-derived-full 的
 //   annotationsDerived/zh）。
 //   输出：<输出目录>/<编号>.heics（传到 release）、<输出目录>/emoji-pack.json（拷进 macos/KittyTools/Resources/）、
-//   <输出目录>/thumbs/emoji-thumb-<编号>.heic（拷进 macos/KittyTools/Resources/emoji-thumbs/）。
+//   <输出目录>/thumbs/emoji-thumb-<编号>.heic（中间产物）、<输出目录>/emoji-thumbs.pack（传到 release；改了对照表的顺序或条数要换
+//   一个新 tag，App 按 tag 认缓存）。
 // 编号 = 文件名去掉 _animated / _animated_default、下划线换成连字符（rocket、person-running），只许 [a-z0-9-]，撞了就报错。
 // 对照表里的表情字去掉表情变体符（U+FE0F）：搜表情字时 App 也去掉再比。
 
@@ -226,6 +229,14 @@ let sorted = entries.sorted {
 }
 try encoder.encode(Catalog(tag: tag, emoji: sorted))
   .write(to: output.appendingPathComponent("emoji-pack.json"))
+// 缩略图包：对照表的顺序，每张 4 字节大端长度 + HEIC 原样（不重编：一张一张解最快，App 拆开就是原来的文件）
+var pack = Data()
+for entry in sorted {
+  let thumb = try Data(contentsOf: thumbs.appendingPathComponent("emoji-thumb-\(entry.id).heic"))
+  pack.append(contentsOf: withUnsafeBytes(of: UInt32(thumb.count).bigEndian, Array.init))
+  pack.append(thumb)
+}
+try pack.write(to: output.appendingPathComponent("emoji-thumbs.pack"))
 print(
   "\(table.count) 个，共 \(total / 1_048_576) MB，平均 \(table.isEmpty ? 0 : total / table.count / 1024) KB"
 )

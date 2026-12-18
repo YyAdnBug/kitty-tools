@@ -168,7 +168,7 @@ struct AnimatedEmojiPicker: View {
   }
 }
 
-/// 气泡里的一格：缩略图（主线程外解，EmojiPack.loadThumbnail）；选着的一圈强调色、悬停一块中性底（同系统面板的悬停）
+/// 气泡里的一格：缩略图（主线程外解，EmojiPack.loadThumbnail；缩略图包还没下好时是系统表情的字）；选着的一圈强调色、悬停一块中性底（同系统面板的悬停）
 private struct PickerCell: View {
   let entry: EmojiPack.Entry
   let hovered: Bool
@@ -207,7 +207,10 @@ private struct PickerCell: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .task(id: entry.id) { thumbnail = await EmojiPack.loadThumbnail(entry.id) }
+    // 缩略图包下好了（generation 加一）重新取：先垫的系统表情换成缩略图
+    .task(id: "\(entry.id) \(EmojiPack.shared.generation)") {
+      thumbnail = await EmojiPack.loadThumbnail(entry.id)
+    }
     .help(EmojiPack.name(entry.id) ?? entry.name)
     .accessibilityLabel(EmojiPack.name(entry.id) ?? entry.name)
     .accessibilityAddTraits(selected ? .isSelected : [])

@@ -232,8 +232,8 @@ enum StatusEmoji {
     }
   }
 
-  /// 要下载的那些（downloadID：图标格子里包里没带的、「pack:编号」）的小缩略图（包里带的
-  /// Resources/emoji-thumbs/emoji-thumb-<编号>.heic，96 × 96；还没下好动画时垫它，选择弹窗的格子也用它）。按编号缓存，
+  /// 要下载的那些（downloadID：图标格子里包里没带的、「pack:编号」）的小缩略图（release 上的缩略图包里的，96 × 96，
+  /// EmojiPack.thumbnail；包还没下好时是系统表情的字；还没下好动画时垫它，选择弹窗的格子也用它）。按编号缓存，
   /// 包里带着动画的、系统表情是 nil
   static func thumbnail(_ symbol: String) -> CGImage? {
     downloadID(symbol).flatMap(EmojiPack.thumbnail)
