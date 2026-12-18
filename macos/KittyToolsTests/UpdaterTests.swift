@@ -709,6 +709,7 @@ struct UpdaterTests {
     let info = try #require(
       NSDictionary(contentsOf: peek.appending(path: "Kitty Tools.app/Contents/Info.plist")))
     let version = try #require(info["CFBundleShortVersionString"] as? String)
+    let build = try #require(info["CFBundleVersion"] as? String)
 
     // 版本号对不上：拒绝，原 App 还在
     try makeOldApp()
@@ -716,6 +717,14 @@ struct UpdaterTests {
       try await Updater.replace(
         target,
         with: .init(version: version + ".1", archive: zip, page: Updater.releasesPage))
+    }
+    #expect(FileManager.default.fileExists(atPath: target.appending(path: "Contents/marker").path))
+    // 清单写的构建号和包里的对不上（测试版频道）：同样拒绝
+    await #expect(throws: UpdateError.self) {
+      try await Updater.replace(
+        target,
+        with: .init(
+          version: version, archive: zip, page: Updater.releasesPage, build: build + "1"))
     }
     #expect(FileManager.default.fileExists(atPath: target.appending(path: "Contents/marker").path))
 
@@ -766,10 +775,11 @@ struct UpdaterTests {
     }
     #expect(FileManager.default.fileExists(atPath: target.appending(path: "Contents/marker").path))
 
-    // 好包：换上，签名完好；换之前的那份（.before-update）不留
+    // 好包（连构建号一起核）：换上，签名完好；换之前的那份（.before-update）不留
     try makeOldApp()
     try await Updater.replace(
-      target, with: .init(version: version, archive: zip, page: Updater.releasesPage))
+      target,
+      with: .init(version: version, archive: zip, page: Updater.releasesPage, build: build))
     #expect(!FileManager.default.fileExists(atPath: target.appending(path: "Contents/marker").path))
     let installed = try #require(
       NSDictionary(contentsOf: target.appending(path: "Contents/Info.plist")))

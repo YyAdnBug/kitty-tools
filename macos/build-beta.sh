@@ -27,9 +27,10 @@ BUILD=$(date -u +%Y%m%d.%H%M)
 
 # 改了什么：上一版测试版（或最近的正式版）以来给用户看的提交标题，去掉「type: 」
 if [[ -n "$LIVE_COMMIT" ]] && git -C "$M" cat-file -e "$LIVE_COMMIT^{commit}" 2>/dev/null; then
-  FROM="$LIVE_COMMIT"
+  FROM="$LIVE_COMMIT" && SINCE="上一版测试版以来"
 else
   FROM=$(git -C "$M" describe --tags --abbrev=0 --match 'macos-v*' 2>/dev/null || true)
+  SINCE="${FROM:+${FROM#macos-v} 以来}"
 fi
 TITLES=$(git -C "$M" log --no-merges -n 50 --format=%s ${FROM:+"$FROM..HEAD"} \
   | grep -E '^(feat|fix|ui|perf)(\([^)]*\))?: ' | sed -E 's/^[a-z]+(\([^)]*\))?: //' || true)
@@ -55,7 +56,7 @@ NOTES="$STAGE/notes.md"
   echo "测试版 $VERSION ($BUILD) · 提交 ${COMMIT:0:8}"
   echo
   if [[ -n "$TITLES" ]]; then
-    echo "这一版的改动（上一版测试版以来）："
+    echo "这一版的改动（${SINCE:-最近的提交}）："
     echo
     sed 's/^/- /' <<<"$TITLES"
   else
