@@ -5072,16 +5072,16 @@
       "comment" : "设置演示的说明（短说法）：开着低电量模式 → 保持唤醒停下",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "开着低电量模式"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Low Power Mode On"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "开着低电量模式"
           }
         }
       }
@@ -25530,6 +25530,26 @@
         }
       }
     },
+    "同点小箭头：打开面板" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same as clicking the arrow: opens the panel"
+          }
+        }
+      }
+    },
+    "同点小箭头：有刘海的屏上打开面板，别的屏露出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same as clicking the arrow: opens the panel on a display with a notch, shows icons elsewhere"
+          }
+        }
+      }
+    },
     "名单里的 App" : {
       "localizations" : {
         "en" : {
@@ -28014,12 +28034,12 @@
         }
       }
     },
-    "在菜单栏的空白处点一下就露出收起的图标，露着时再点一下收回去。" : {
+    "在菜单栏的空白处点一下，和点小箭头一样：用面板时打开面板，不然露出收起的图标，露着时再点一下收回去。要点在菜单栏那一条上，下面一点就不算。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Click an empty spot in the menu bar to show hidden icons; click again to hide them."
+            "value" : "Clicking an empty spot in the menu bar works like clicking the arrow: it opens the panel if the arrow does, otherwise it shows hidden icons, and clicking again hides them. Click on the menu bar itself; just below it doesn’t count."
           }
         }
       }

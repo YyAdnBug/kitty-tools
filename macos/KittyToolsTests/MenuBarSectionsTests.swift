@@ -253,6 +253,49 @@ struct MenuBarSectionsTests {
     #expect(MenuBarSections.emptyClicked(.expandedAll, always: true) == .collapsed)
   }
 
+  /// 连着点空白处：每一下从收着开始走（用户 2026-12-18 报「点一下不出来、点第二下才展开」：刘海屏上原地展开挤到刘海后面）。
+  /// 面板那一边，开着时那一下只是关它（面板点外面自己收），再点又开
+  private func clicks(_ count: Int, always: Bool, panel: Bool) -> [MenuBarSections.EmptyClick] {
+    var state = MenuBarSections.State.collapsed
+    var panelOpen = false
+    return (0..<count).map { _ in
+      let action = MenuBarSections.emptyClick(
+        state, always: always, panel: panel, panelOpen: panelOpen)
+      switch action {
+      case .none: panelOpen = false
+      case .panel: panelOpen = true
+      case .move(let next): state = next
+      }
+      return action
+    }
+  }
+
+  @Test func firstEmptyClickShows() {
+    #expect(
+      clicks(3, always: false, panel: false) == [
+        .move(.expanded), .move(.collapsed), .move(.expanded),
+      ])
+    #expect(
+      clicks(3, always: true, panel: false) == [
+        .move(.expanded), .move(.expandedAll), .move(.collapsed),
+      ])
+    // 刘海屏上（「点小箭头」自动）、选了「打开面板」：同点小箭头，第一下就开面板
+    #expect(clicks(3, always: false, panel: true) == [.panel, .none, .panel])
+    #expect(clicks(1, always: true, panel: true) == [.panel])
+  }
+
+  /// 用面板时，已经在菜单栏上露着（悬停、滚动、快捷键展开的）再点空白处：照常往下走、不开面板
+  @Test func emptyClickWhileShownGoesOn() {
+    #expect(
+      MenuBarSections.emptyClick(.expanded, always: false, panel: true, panelOpen: false)
+        == .move(.collapsed))
+    #expect(
+      MenuBarSections.emptyClick(.expanded, always: true, panel: true, panelOpen: false)
+        == .move(.expandedAll))
+    #expect(
+      MenuBarSections.emptyClick(.expanded, always: false, panel: false, panelOpen: true) == .none)
+  }
+
   /// 「始终隐藏」关着（默认）时名单里的始终隐藏算收起：点小箭头就露出来
   @Test func alwaysHiddenOffCountsAsHidden() {
     let map: [String: MenuBarSections.Section] = [

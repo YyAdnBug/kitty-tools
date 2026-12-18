@@ -225,9 +225,11 @@ struct MenuBarTidyDemo: View {
     }
   }
 
-  /// 面板开着（点小箭头会开，名单那一行从面板里点）；别的露出来都在菜单栏上
-  private var panelOpen: Bool { (frame.open && shown == .chevron && opensPanel) || frame.panel }
-  private var barOpen: Bool { frame.open && !(shown == .chevron && opensPanel) }
+  /// 面板开着（点小箭头、点空白处会开，名单那一行从面板里点）；别的露出来都在菜单栏上
+  private var panelOpen: Bool { (frame.open && clicksPanel) || frame.panel }
+  private var barOpen: Bool { frame.open && !clicksPanel }
+  /// 这一幕是点出来的、点了开面板（点空白处同点小箭头，MenuBarSections.emptyClick）
+  private var clicksPanel: Bool { (shown == .chevron || shown == .clickEmpty) && opensPanel }
 
   private var play: MenuBarTidyDemoFocus.Play {
     var values = [
@@ -338,7 +340,9 @@ struct MenuBarTidyDemo: View {
       .demoCaption(String(localized: "悬停在空白处"), result: hover ? Self.reveal : nil, unset: .off)
     case .clickEmpty:
       .demoCaption(
-        String(localized: "点空白处"), result: clickEmpty ? String(localized: "露出来，再点收回去") : nil,
+        String(localized: "点空白处"),
+        result: clickEmpty
+          ? (opensPanel ? String(localized: "打开面板") : String(localized: "露出来，再点收回去")) : nil,
         unset: .off)
     case .scroll:
       frame.wheel < 0

@@ -21,8 +21,8 @@ import AppKit
   var onExpand: () -> Void = {}
   /// 往上推：收起
   var onCollapse: () -> Void = {}
-  /// 点空白处：展开着就收、收着就展开
-  var onToggle: () -> Void = {}
+  /// 点空白处（点在哪、屏幕坐标；点下去的时刻 CACurrentMediaTime）：做什么由 MenuBarSections.emptyClick 定
+  var onEmptyClick: (NSPoint, CFTimeInterval) -> Void = { _, _ in }
   /// 指针进 / 出系统图标那一段（D5）
   var onSystemZone: (Bool) -> Void = { _ in }
   /// 此刻有没有收起来的（没有就不用悬停展开）
@@ -81,6 +81,7 @@ import AppKit
     if !scroll { scrollState = .init() }
     if !systemZone { setSystemZone(false) }
     if self.hover != hover || self.systemZone != systemZone { readAt = .distantPast }
+    let wasClick = self.click
     self.hover = hover
     self.click = click
     self.scroll = scroll
@@ -89,7 +90,7 @@ import AppKit
     let global = Self.eventMask(
       hover: hover, click: click, scroll: scroll, systemZone: systemZone, commandDrag: commandDrag)
     guard !global.isEmpty else { return stop() }
-    guard monitors.isEmpty || previous != global else { return }
+    guard monitors.isEmpty || previous != global || wasClick != click else { return }
     for monitor in monitors { NSEvent.removeMonitor(monitor) }
     monitors = []
     // 回调在主线程上（AppKit 文档）；事件不出闭包，只取值
@@ -102,8 +103,9 @@ import AppKit
     {
       monitors.append(monitor)
     }
-    // 发给本 App 自己窗口（15–26 撑开的分隔线）的移动和滚动
-    let local = global.intersection([.mouseMoved, .scrollWheel])
+    // 发给本 App 自己的：15–26 撑开的分隔线上的移动和滚动；Kitty 自己在前台（设置窗开着）时点菜单栏，按下只发给本 App
+    var local = global.intersection([.mouseMoved, .scrollWheel])
+    if click { local.insert(.leftMouseDown) }
     guard !local.isEmpty else { return }
     if let monitor = NSEvent.addLocalMonitorForEvents(
       matching: local,
@@ -149,6 +151,8 @@ import AppKit
   private struct Input {
     let type: NSEvent.EventType
     let synthetic: Bool
+    /// 落在本 App 自己的窗口上（本地监听才有）：状态栏图标、15–26 的分隔线、刘海岛这些自己管点击
+    let ownWindow: Bool
     let command: Bool
     let deltaY: CGFloat
     let natural: Bool
@@ -158,6 +162,7 @@ import AppKit
       synthetic =
         event.cgEvent?.getIntegerValueField(.eventSourceUserData) == MenuBarItems.eventMark
       type = event.type
+      ownWindow = event.window != nil
       command = event.modifierFlags.contains(.command)
       // 普通鼠标滚轮按「行」报，一行约 16 点（同长截图 ScrollCapture）
       deltaY =
@@ -169,7 +174,7 @@ import AppKit
   }
 
   private func handle(_ input: Input) {
-    guard !input.synthetic else { return }
+    guard !input.synthetic, !(input.type == .leftMouseDown && input.ownWindow) else { return }
     // 默认只监听 ⌘ 拖动时，鼠标移动不需要查屏幕、菜单和窗口列表。
     if input.type == .mouseMoved && !hover && !systemZone { return }
     if input.type == .scrollWheel && !scroll { return }
@@ -193,12 +198,16 @@ import AppKit
       guard click, let strip, Permissions.isAccessibilityTrusted, !MenuBarItems.menuIsOpen() else {
         return
       }
+      let location = NSEvent.mouseLocation
+      let at = CACurrentMediaTime()
       clicking?.cancel()
       clicking = Task { [weak self] in
         guard let self else { return }
         let (taken, _) = await read()
         guard !Task.isCancelled, click else { return }
-        if MenuBarSections.isEmpty(point, strip: strip, occupied: taken) { onToggle() }
+        if MenuBarSections.isEmpty(point, strip: strip, occupied: taken) {
+          onEmptyClick(location, at)
+        }
       }
     case .scrollWheel:
       guard scroll, strip != nil else { return }
@@ -296,7 +305,11 @@ import AppKit
   /// 现读一遍别的东西占着的位置和系统图标的位置（主线程外），顺手换上缓存
   private func read() async -> (occupied: [CGRect], system: [CGRect]) {
     let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
-    let menus = hover || click ? await MenuBarItems.appMenus(pid: front) : []
+    // 前台是 Kitty 自己（设置窗开着）：它的菜单标题只能在主线程读（MenuBarItems 文件头）
+    let menus =
+      !(hover || click)
+      ? []
+      : front == getpid() ? MenuBarItems.ownMenus() : await MenuBarItems.appMenus(pid: front)
     guard !Task.isCancelled else { return ([], []) }
     var items: [CGRect]
     var systemItems: [CGRect] = []

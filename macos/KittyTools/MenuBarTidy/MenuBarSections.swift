@@ -161,6 +161,25 @@ nonisolated enum MenuBarSections {
     }
   }
 
+  /// 点菜单栏空白处这一下做什么
+  enum EmptyClick: Equatable {
+    /// 不做：面板开着，这一下是去关它的（面板自己点外面就收）
+    case none
+    /// 打开收起图标的面板
+    case panel
+    /// 在菜单栏上换到这一步
+    case move(State)
+  }
+
+  /// 点空白处（照 Thaw：跟着「点小箭头」那一项，2026-12-18 用户）：该用面板（panel：有刘海的屏上、或选了「打开面板」）时收着
+  /// 就开面板——在刘海屏上原地展开，露出来的挤到刘海后面、被系统收进「«」，看着像点了没反应；露着（悬停、滚动、快捷键展开的）
+  /// 照 emptyClicked 往下走。panelOpen：点下去时面板开着或刚被这一下关掉
+  static func emptyClick(_ state: State, always: Bool, panel: Bool, panelOpen: Bool) -> EmptyClick {
+    if panelOpen { return .none }
+    if panel, state == .collapsed { return .panel }
+    return .move(emptyClicked(state, always: always))
+  }
+
   /// 「始终隐藏」那一段关着（默认，照 Ice 0.11.3）时，名单里记成始终隐藏的算收起：点小箭头就露出来
   static func effective(_ map: [String: Section], always: Bool) -> [String: Section] {
     always ? map : map.mapValues { $0 == .alwaysHidden ? .hidden : $0 }

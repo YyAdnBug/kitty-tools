@@ -32,6 +32,16 @@ struct MenuBarAllowListTests {
   @Test func ownMenusAreNotRead() async {
     #expect(await MenuBarItems.appMenus(pid: getpid()).isEmpty)
   }
+
+  /// Kitty 自己在前台时点菜单栏（2026-12-18）：主线程读自己的菜单标题，同一个进程当场答，不等辅助功能的超时（一个元素 0.25 s）
+  @Test @MainActor func ownMenusAnswerOnTheMainThread() {
+    let start = ContinuousClock.now
+    let menus = MenuBarItems.ownMenus()
+    print(
+      "own-menus trusted=\(Permissions.isAccessibilityTrusted) count=\(menus.count) \(ContinuousClock.now - start)"
+    )
+    #expect(ContinuousClock.now - start < .milliseconds(200))
+  }
 }
 
 /// 照 MBAssessmentModeAssertion 那个方法的签名：把回调存下来，finish 时才调

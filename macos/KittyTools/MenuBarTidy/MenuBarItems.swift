@@ -5,8 +5,8 @@
 // - 有没有菜单开着：窗口列表里有没有弹出菜单那一层（101）的窗口——只读层级和属主，不要授权（同 SnippetExpander 看候选窗）。
 //   自动收回前看一眼：用户正在点某个刚露出来的图标的菜单时不收。
 // - **主线程外不问本 App 自己的元素**（2026-12-11，0.11.0 测试包日志里一串 NSMenu.m:1660 断言）：同一个进程的辅助功能请求不走
-//   进程间，在调用的那条线程上直接由 AppKit 答，后台线程上就碰了 NSMenu / 视图。前台是 Kitty 自己（设置窗开着）时不读它的菜单标题
-//   （同 AppShortcuts；ponytail: 那时 Kitty 自己的菜单标题算空白处，悬停 / 点在上面也会展开，要分清就得在主线程读），
+//   进程间，在调用的那条线程上直接由 AppKit 答，后台线程上就碰了 NSMenu / 视图。前台是 Kitty 自己（设置窗开着）时 appMenus 交回空的
+//   （同 AppShortcuts），它的菜单标题由 ownMenus 在主线程读（2026-12-18：Kitty 在前台时点菜单栏也要认得出空白处）；
 //   读系统菜单栏那一路走到 Kitty 自己的图标就停（它们不是系统图标）。
 
 import AppKit
@@ -389,6 +389,14 @@ nonisolated enum MenuBarItems {
     }
     AXUIElementSetMessagingTimeout(menu, 0.25)
     AXUIElementPerformAction(menu, kAXCancelAction as CFString)
+  }
+
+  /// 本 App 自己的菜单标题的位置（前台是 Kitty 自己时用）：只能在主线程读，同一个进程里由 AppKit 当场答（文件头）
+  @MainActor static func ownMenus() -> [CGRect] {
+    guard let bar = element(AXUIElementCreateApplication(getpid()), kAXMenuBarAttribute) else {
+      return []
+    }
+    return children(bar).map(frame)
   }
 
   /// 前台 App 菜单栏上各个菜单标题（苹果菜单、文件、编辑……）的位置：算菜单栏哪里是空白处

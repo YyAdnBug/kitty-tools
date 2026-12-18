@@ -11,7 +11,7 @@
 // - 照 Ice（2026-12-12 用户「尽量保持和 ice 的操作一样」）：小箭头画在 Kitty 自己的图标左边、同一格里（StatusItem.arrow；27 上新建的
 //   状态栏项一律排在已有图标的最左，单独一项摆不到 Kitty 旁边、图标一多就被刘海挡住；Kitty 的图标藏着时退回单独一项），Kitty 图标就是界线：15–26 第一次添加时竖线
 //   摆到它紧左边，27 第一次添加时它左边的 App 记成收起；按住 ⌘ 在菜单栏上按下先全部露出来，27 上拖过 Kitty 图标就换段；「始终隐藏」
-//   默认关；点空白处露着再点连始终隐藏一起露；悬停多久能调。
+//   默认关；点空白处露着再点连始终隐藏一起露，跟着「点小箭头」有刘海时开面板（照 Thaw，2026-12-18）；悬停多久能调。
 
 import AppKit
 import os
@@ -266,11 +266,13 @@ import os
     }
     applyChevron()
     if Self.usesDividers {
-      // 收着时撑开的那条线占着菜单栏左边一大片空白：点它只在开了「点菜单栏空白处展开、收起」时算（展开着时它是一条细线，照常点）
+      // 收着时撑开的那条线占着菜单栏左边一大片空白：点它只在开了「点菜单栏空白处展开」时算、同点空白处（展开着时它是一条
+      // 细线，照常点）
       dividers.clicked = { [weak self] in
         guard let self else { return }
-        if state == .collapsed, !defaults.bool(forKey: Prefs.menuBarTidyClickEmpty) { return }
-        toggle()
+        guard state == .collapsed else { return toggle() }
+        guard defaults.bool(forKey: Prefs.menuBarTidyClickEmpty) else { return }
+        emptyClicked(at: NSEvent.mouseLocation, moment: CACurrentMediaTime())
       }
       installDividers()
     }
@@ -282,9 +284,8 @@ import os
       guard let self, isRunning, state != .collapsed else { return }
       move(to: .collapsed)
     }
-    reveal.onToggle = { [weak self] in
-      guard let self, isRunning, block == nil else { return }
-      move(to: MenuBarSections.emptyClicked(state, always: alwaysHiddenOn), announce: false)
+    reveal.onEmptyClick = { [weak self] location, moment in
+      self?.emptyClicked(at: location, moment: moment)
     }
     reveal.onCommandDown = { [weak self] point in self?.commandDragBegan(at: point) }
     reveal.onCommandUp = { [weak self] in self?.commandDragEnded() }
@@ -500,6 +501,27 @@ import os
       }
     }
     return true
+  }
+
+  /// 点了菜单栏空白处（location 屏幕坐标，moment 点下去的时刻）：跟着「点小箭头」那一项，有刘海的屏上开面板（挂在小箭头
+  /// 下面；小箭头不在点的那块屏上就开在指针那里），别的在菜单栏上露出来 / 收起
+  private func emptyClicked(at location: NSPoint, moment: CFTimeInterval) {
+    guard isRunning, block == nil else { return }
+    // 面板点外面就收（onHide 记下时刻）：这一下先关了它、监听后到，也算「面板开着」，不再开回来
+    let panelOpen = panel.panel?.isVisible == true || panelClosedAt > moment - 0.3
+    switch MenuBarSections.emptyClick(
+      state, always: alwaysHiddenOn, panel: clickShowsPanel(at: location), panelOpen: panelOpen)
+    {
+    case .none: break
+    case .panel:
+      let chevron = chevronFrame()
+      if let chevron, NSScreen.containing(location)?.frame.intersects(chevron) == true {
+        togglePanel(below: chevron)
+      } else {
+        togglePanel(anchor: location)
+      }
+    case .move(let next): move(to: next, announce: false)
+    }
   }
 
   /// 收不起来时在岛上说为什么、手上的白名单撤掉；能收 true
@@ -2481,15 +2503,16 @@ import os
     toggle(all: option)
   }
 
-  /// 点小箭头开面板还是在菜单栏上露出来（设置「点小箭头」）：自动 = 小箭头在有刘海的屏上时用面板
-  private func clickShowsPanel() -> Bool {
+  /// 点小箭头开面板还是在菜单栏上露出来（设置「点小箭头」）：自动 = 小箭头（点空白处时是点的那块屏）在有刘海的屏上时用面板
+  private func clickShowsPanel(at point: NSPoint? = nil) -> Bool {
     switch MenuBarSections.Click(rawValue: defaults.string(forKey: Prefs.menuBarTidyClick) ?? "")
       ?? .auto
     {
     case .bar: false
     case .panel: true
     case .auto:
-      (chevronFrame().flatMap { frame in NSScreen.screens.first { $0.frame.intersects(frame) } }
+      (point.flatMap(NSScreen.containing)
+        ?? chevronFrame().flatMap { frame in NSScreen.screens.first { $0.frame.intersects(frame) } }
         ?? NSScreen.main).map { Island.notchRect(of: $0) != nil } ?? false
     }
   }

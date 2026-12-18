@@ -36,9 +36,13 @@ struct MenuBarTidyTab: View {
     usesDividers
       ? "多一排，菜单栏上竖线左边再多一条双线（‖）" : "布局里多一排，⌥ 点小箭头才露出来"
   }
-  /// 「点菜单栏空白处展开」那一行的小字（同上：先给一个不可选的值）
+  /// 「点菜单栏空白处展开」那一行的小字（同上：先给一个不可选的值）。跟着「点小箭头」（MenuBarSections.emptyClick）
   private var clickEmptySubtitle: LocalizedStringResource {
-    alwaysHidden ? "露着时再点连始终隐藏的一起露，全露着再点收起" : "露着时再点一下收起"
+    switch MenuBarSections.Click(rawValue: click) ?? .auto {
+    case .panel: "同点小箭头：打开面板"
+    case .auto: "同点小箭头：有刘海的屏上打开面板，别的屏露出来"
+    case .bar: alwaysHidden ? "露着时再点连始终隐藏的一起露，全露着再点收起" : "露着时再点一下收起"
+    }
   }
   /// 设置窗重新当 key 时 +1：「权限」组重查、重新读一遍菜单栏
   @State private var accessChecks = 0
@@ -761,7 +765,7 @@ struct MenuBarTidyTab: View {
       .settingsAnchor(.menuBarTidyHoverDelay)
       SettingRow(
         title: "点菜单栏空白处展开", subtitle: clickEmptySubtitle,
-        info: "在菜单栏的空白处点一下就露出收起的图标，露着时再点一下收回去。"
+        info: "在菜单栏的空白处点一下，和点小箭头一样：用面板时打开面板，不然露出收起的图标，露着时再点一下收回去。要点在菜单栏那一条上，下面一点就不算。"
       ) {
         Toggle("点菜单栏空白处展开", isOn: $clickEmpty).toggleStyle(.accentSwitch)
       } demo: {
