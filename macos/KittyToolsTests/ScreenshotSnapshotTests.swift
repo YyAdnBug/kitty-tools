@@ -150,6 +150,8 @@ struct ScreenshotSnapshotTests {
       ("tray-rectangle", .rectangle, .init(color: .pink, weight: .medium, option: 1)),
       ("tray-text", .text, .init(color: .red, weight: .large, option: 2)),
       ("tray-mosaic", .mosaic, .init(weight: .small, option: 1)),
+      // 涂黑（issue #105）：三档灰掉、不藏，托盘和模糊时一样宽
+      ("tray-mosaic-blackout", .mosaic, .init(weight: .small, option: 2)),
       ("tray-spotlight", .spotlight, .init(weight: .large)),
       // 吸管取过色：预设色后面多一个取的颜色（亮着），最后是吸管
       ("tray-custom", .rectangle, .init(color: .pink, custom: 0x7A5CFA)),
@@ -174,6 +176,24 @@ struct ScreenshotSnapshotTests {
       h.move(CGPoint(x: 1150, y: 760))
       try shoot(h.window, name)
     }
+    // 打码三种（从上到下模糊、像素、涂黑，盖在右边表格的数字上；issue #105），选中涂黑那块：托盘跟着它、三档灰掉。深浅色
+    for dark in [false, true] {
+      let h = adjust()
+      let blackOut = Annotation(
+        shape: .mosaic(CGRect(x: 600, y: 400, width: 160, height: 28)), style: .init(option: 2))
+      h.view.annotations = [
+        Annotation(
+          shape: .mosaic(CGRect(x: 600, y: 476, width: 160, height: 28)), style: .init(option: 1)),
+        Annotation(shape: .mosaic(CGRect(x: 600, y: 438, width: 160, height: 28))),
+        blackOut,
+      ]
+      h.view.tool = .mosaic
+      h.view.selectedAnnotation = blackOut.id
+      h.move(CGPoint(x: 1150, y: 760))
+      try shoot(
+        h.window, "redact-kinds", dark: dark, crop: CGRect(x: 40, y: 150, width: 1010, height: 460))
+    }
+
     // 选中的矩形（虚线框 + 四角和边中点手柄）、选中的箭头（两端手柄，托盘显示它的颜色）
     for (name, shape, style) in [
       (
@@ -701,9 +721,9 @@ struct ScreenshotSnapshotTests {
     let bounds = CGRect(x: 0, y: 0, width: 1200, height: 800)
     let visible = bounds.insetBy(dx: 0, dy: 24).offsetBy(dx: 0, dy: -12)
     // 录制条的开关、录音待录的来源开关读临时偏好域
-    let suite = "kitty-snapshot-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-snapshot")
     let prefs = try #require(UserDefaults(suiteName: suite))
-    defer { prefs.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     // 第 4 批：声音状态（-sound 两个都开、-system 只开系统声音、-mic-lost 麦克风断开变橙）；原来那四张不录声音，和以前一样
     for (name, state, counting, armed) in [
       ("record-hud-countdown", RecordingHUD.State.countdown(3), true, false),
@@ -872,9 +892,9 @@ struct ScreenshotSnapshotTests {
     let bounds = CGRect(x: 0, y: 0, width: 1200, height: 800)
     let visible = bounds.insetBy(dx: 0, dy: 24).offsetBy(dx: 0, dy: -12)
     let speech = (0..<24).map { index -> Float in -38 + 16 * sin(Float(index) * 0.9) }
-    let suite = "kitty-snapshot-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-snapshot")
     let prefs = try #require(UserDefaults(suiteName: suite))
-    defer { prefs.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     // (图名, 麦克风, 暂停, 没听到声音, 「两者」麦克风断开)
     let cases: [(String, String?, Bool, Bool, Bool)] = [
       ("record-mic-hud", "MacBook Pro 麦克风", false, false, false),

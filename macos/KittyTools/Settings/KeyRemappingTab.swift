@@ -100,7 +100,8 @@ struct KeyRemappingTab: View {
         .demoHover(KeyRemappingDemoScene(source: rule.source, target: rule.target))
       }
       keyPicker("源键", hint: "在选的键盘上按的那个键", selection: $source, custom: $customSource)
-      keyPicker("目标键", hint: "按源键时 Mac 收到的键", selection: $target, custom: $customTarget)
+      keyPicker(
+        "目标键", hint: "按源键时 Mac 收到的键", selection: $target, custom: $customTarget, isTarget: true)
       Button(updatesExisting ? "更新映射" : "添加映射") {
         if let pending {
           remapping.save(RemapRule(source: pending.source, target: pending.target), for: keyboard)
@@ -115,7 +116,7 @@ struct KeyRemappingTab: View {
 
   @ViewBuilder private func keyPicker(
     _ title: LocalizedStringKey, hint: LocalizedStringKey, selection: Binding<UInt64?>,
-    custom: Binding<String>
+    custom: Binding<String>, isTarget: Bool = false
   ) -> some View {
     Picker(title, selection: selection) {
       Text("选择键位").tag(nil as UInt64?)
@@ -125,6 +126,8 @@ struct KeyRemappingTab: View {
       Section("导航键") { keyOptions(HIDKey.navigation) }
       Section("数字小键盘") { keyOptions(HIDKey.keypad) }
       Section("媒体键") { keyOptions(HIDKey.media) }
+      // 系统功能键（C3）只当目标键：键盘上本来没有这样的物理键
+      if isTarget { Section("系统功能") { keyOptions(HIDKey.system) } }
       Text("自定义 HID 用法").tag(UInt64(0))
     }
     .accessibilityHint(Text(hint))

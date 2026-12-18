@@ -18,7 +18,8 @@ struct ShotHistoryTests {
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     let db = try Database(path: root.appending(path: "test.sqlite").path)
     let history = try ShotHistory(db: db, directory: root.appending(path: "shots"))
-    let defaults = try #require(UserDefaults(suiteName: "shot-history-tests-\(UUID().uuidString)"))
+    // 偏好域放在这套库的临时目录里（同 TestDefaults），调用方删目录时一起删掉
+    let defaults = try #require(UserDefaults(suiteName: root.appending(path: "prefs").path))
     defaults.set(true, forKey: Prefs.shotHistory)
     history.defaults = defaults
     return (history, root)

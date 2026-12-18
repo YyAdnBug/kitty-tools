@@ -258,9 +258,9 @@ struct MouseButtonsLiveTests {
       withExtendedLifetime(probe) {}
     }
 
-    let suite = "kitty-live-mouse-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-live-mouse")
     let prefs = try #require(UserDefaults(suiteName: suite))
-    defer { prefs.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     prefs.set("9=action:home", forKey: Prefs.mouseButtonBindings)
     let mouse = MouseButtons(defaults: prefs, observes: false)
     var fired: [TrackpadGestureTarget] = []

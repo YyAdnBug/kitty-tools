@@ -10,6 +10,9 @@
 // 记下菜单里的项（开两次菜单、再搜得到）、收起方式（白名单 / 系统开关拨系统设置里的开关）、刚打开的 App 先露 8 秒（一圈走满再收）、
 // 配置档（条件满足时换一套）、演示模式和截图录屏投屏时自动打开（要藏的那个露不出来）、一键还原（全部露出来、小箭头也撤掉）；
 // 名单里每个 App 一行演它自己的：在哪段、收着时也露出来的条件、演示时藏起来、用辅助功能打开。
+// 2026-12-17 设置页换成三排拖动布局（MenuBarTidyLayout）后：停在布局上演把「这一个」从「一直显示」拖到「收起」、菜单栏上它跟着收进去
+// （小屏幕上摆一块缩小的三排）；停在布局的一格上演那个 App 自己的（原来名单那一行的）。挪进「高级…」的行在行尾 ⓘ 里演同一段：
+// MenuBarTidyDemo(alone:) 只画一小块屏幕（菜单栏放大一点、指针画在上面），只演这一段、一直轮着。
 // 打开这一页演一遍（收起、点小箭头、开着的几种展开方式、麦克风），停在哪一行演哪一段，改了一行演一遍；关着的照样演、字是灰的「· 关着」。
 // 舞台外框、小屏幕、指针和「停在哪一行」是几块演示共用的（Settings/DemoStage.swift，规矩写在那里）；图标是摆出来的符号，
 // 不读真菜单栏、不碰白名单、不写偏好。名单里那几行的细节（段、条件、要藏、辅助功能）由页面从 MenuBarTidy 读好传进来。
@@ -18,8 +21,10 @@ import SwiftUI
 
 /// 演哪一段
 enum MenuBarTidyDemoScene: Hashable {
-  /// 不常用的几个收进小箭头后面（名单那一组）
+  /// 不常用的几个收进小箭头后面（介绍页）
   case collapse
+  /// 布局：把一格从「一直显示」拖到「收起」，菜单栏上跟着收进去（「菜单栏上的图标」那一块）
+  case layout
   /// 点小箭头露出来（「点小箭头」「在菜单栏上显示小箭头」）
   case chevron
   /// 展开方式：悬停在空白处、点空白处、在菜单栏上滚动
@@ -48,18 +53,18 @@ enum MenuBarTidyDemoScene: Hashable {
   case present, presentAuto
   /// 出了问题：一键还原
   case reset
-  /// 名单里一个 App 那一行（bundle id）：它在哪段、收着时也露出来的条件、演示时藏起来、用辅助功能打开
+  /// 布局里一个 App 那一格（bundle id）：它在哪段、收着时也露出来的条件、演示时藏起来、用辅助功能打开
   case app(String)
 
-  /// 打开这一页演的：收起、点小箭头、开着的几种展开方式、麦克风（开着、不是 15–26 时）
+  /// 打开这一页演的：拖一格、点小箭头、开着的几种展开方式、麦克风（开着、不是 15–26 时）
   static func tour(hover: Bool, clickEmpty: Bool, scroll: Bool, capture: Bool) -> [Self] {
-    [.collapse, .chevron] + (hover ? [.hover] : []) + (clickEmpty ? [.clickEmpty] : [])
+    [.layout, .chevron] + (hover ? [.hover] : []) + (clickEmpty ? [.clickEmpty] : [])
       + (scroll ? [.scroll] : []) + (capture ? [.capture] : [])
   }
 
   /// 介绍页一直轮着的
   static func sample(capture: Bool) -> [Self] {
-    [.collapse, .chevron, .rehide] + (capture ? [.capture] : [])
+    [.collapse, .layout, .chevron, .rehide] + (capture ? [.capture] : [])
   }
 }
 
@@ -85,6 +90,8 @@ struct MenuBarTidyDemoFrame: Equatable {
   /// 刘海岛上问一句、右下角一个标记（条件、演示模式、还原）、截图的框
   enum Event: Equatable {
     case none, window, clockPanel, blocked, menu, search, engine, ask, capture
+    /// 缩小的三排布局（「这一个」在哪排看 dragged）
+    case layout
     case badge(String)
   }
 
@@ -120,6 +127,9 @@ struct MenuBarTidyDemoFrame: Equatable {
   var alt = false
   /// 一键还原过了：全部露出来、小箭头撤掉
   var restored = false
+  /// 布局里「这一个」拖到了「收起」那排；dragging：正按着它（拿起来、那一排描一圈）
+  var dragged = false
+  var dragging = false
   var event = Event.none
   var beat = Beat.section
 
@@ -127,6 +137,7 @@ struct MenuBarTidyDemoFrame: Equatable {
   static func still(_ scene: MenuBarTidyDemoScene) -> Self {
     switch scene {
     case .collapse: Self()
+    case .layout: Self(dragged: true, event: .layout)
     case .chevron: Self(open: true, pointer: .chevron)
     case .hover, .clickEmpty: Self(open: true, pointer: .empty)
     case .scroll: Self(open: true, pointer: .empty, wheel: 1)
@@ -153,6 +164,8 @@ struct MenuBarTidyDemoFrame: Equatable {
 struct MenuBarTidyDemo: View {
   /// 截图自检：摆一段的某一步（不演）
   let staged: (scene: MenuBarTidyDemoScene, frame: MenuBarTidyDemoFrame)?
+  /// ⓘ 弹出框里（「高级…」的行）：只演这一段、一直轮着，不跟页面的 DemoFocus；只画一小块屏幕
+  private let alone: MenuBarTidyDemoScene?
   /// 这台 Mac 有没有刘海（「有刘海时用面板」照它，小屏幕上画不画刘海）
   private let notch: Bool
   /// 演示模式此刻开没开（MenuBarTidy.isPresenting，不在偏好里）
@@ -168,6 +181,7 @@ struct MenuBarTidyDemo: View {
   @AppStorage(Prefs.menuBarTidyChevron) private var chevron = true
   @AppStorage(Prefs.menuBarTidyRehide) private var rehide = 10
   @AppStorage(Prefs.menuBarTidyHover) private var hover = false
+  @AppStorage(Prefs.menuBarTidyHoverDelay) private var hoverDelay = 0.4
   @AppStorage(Prefs.menuBarTidyClickEmpty) private var clickEmpty = false
   @AppStorage(Prefs.menuBarTidyScroll) private var scroll = false
   @AppStorage(Prefs.menuBarTidyCaptureExpands) private var captureExpands = true
@@ -186,18 +200,20 @@ struct MenuBarTidyDemo: View {
 
   /// notch：nil = 看这台 Mac 的屏（截图自检给定）
   init(
-    staged: (scene: MenuBarTidyDemoScene, frame: MenuBarTidyDemoFrame)? = nil, notch: Bool? = nil,
+    staged: (scene: MenuBarTidyDemoScene, frame: MenuBarTidyDemoFrame)? = nil,
+    alone: MenuBarTidyDemoScene? = nil, notch: Bool? = nil,
     presenting: Bool = false, profileTrigger: MenuBarSections.Condition? = nil,
     apps: [String: MenuBarTidyDemoApp] = [:]
   ) {
     self.staged = staged
+    self.alone = alone
     // 同 MenuBarTidy.clickShowsPanel 找不到小箭头时看的那块屏
     self.notch = notch ?? NSScreen.main.map { Island.notchRect(of: $0) != nil } ?? false
     self.presenting = presenting
     self.profileTrigger = profileTrigger
     self.apps = apps
-    _shown = State(initialValue: staged?.scene ?? .chevron)
-    _frame = State(initialValue: staged?.frame ?? .still(.chevron))
+    _shown = State(initialValue: staged?.scene ?? alone ?? .chevron)
+    _frame = State(initialValue: staged?.frame ?? .still(alone ?? .chevron))
   }
 
   /// 点小箭头开面板（同 MenuBarTidy.clickShowsPanel）
@@ -215,7 +231,7 @@ struct MenuBarTidyDemo: View {
 
   private var play: MenuBarTidyDemoFocus.Play {
     var values = [
-      click, "\(chevron)", "\(rehide)", "\(hover)", "\(clickEmpty)", "\(scroll)",
+      click, "\(chevron)", "\(rehide)", "\(hover)", "\(hoverDelay)", "\(clickEmpty)", "\(scroll)",
       "\(captureExpands)", newApps, "\(collapseOnSwitch)", "\(alwaysHidden)", "\(systemRelease)",
       "\(remembersMenus)", engine, "\(showNewApps)", "\(presentAuto)", "\(presenting)",
       profileTrigger?.code ?? "",
@@ -226,21 +242,17 @@ struct MenuBarTidyDemo: View {
       return .init(
         scenes: [staged.scene], loops: false, token: nil, values: values, animates: false)
     }
+    // 弹出框开着就一直演（它自己是一扇窗口，不看设置窗在不在前面）
+    if let alone {
+      return .init(
+        scenes: [alone], loops: true, token: nil, values: values, animates: !reduceMotion)
+    }
     return focus?.now(rest: .chevron, values: values, canAnimate: !reduceMotion && appearsActive)
       ?? .init(scenes: [.chevron], loops: false, token: nil, values: values, animates: false)
   }
 
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-    DemoStage(caption: caption) {
-      DemoDesk(window: 0, menuBar: Self.bar) { size in corner(size, scale: 1, pointer: true) }
-        .frame(width: 204, height: 80)
-        .clipShape(shape)
-        .overlay(shape.strokeBorder(Color(nsColor: .tertiaryLabelColor), lineWidth: 1))
-    } screen: {
-      DemoDesk(menuBar: Self.bar * Self.small) { size in screen(size) }
-    }
-    .task(id: play) {
+    stage.task(id: play) {
       await MenuBarTidyDemoFocus.run(
         play, focus: focus,
         still: { scene in
@@ -250,6 +262,29 @@ struct MenuBarTidyDemo: View {
           }
         },
         cycle: { scene in await cycle(scene) })
+    }
+  }
+
+  @ViewBuilder private var stage: some View {
+    if alone != nil {
+      // ⓘ 弹出框（InfoDemoPopover 那块 104 高）：一小块屏幕，菜单栏放大到 popover 倍、指针画在上面，下面一行说明
+      StagePlainCanvas(caption: caption) {
+        DemoDesk(window: 0, menuBar: Self.bar * Self.popover) { size in
+          screen(size, s: Self.popover)
+        }
+        .frame(width: 272, height: 66)
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+      }
+    } else {
+      let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+      DemoStage(caption: caption) {
+        DemoDesk(window: 0, menuBar: Self.bar) { size in corner(size, scale: 1, pointer: true) }
+          .frame(width: 204, height: 80)
+          .clipShape(shape)
+          .overlay(shape.strokeBorder(Color(nsColor: .tertiaryLabelColor), lineWidth: 1))
+      } screen: {
+        DemoDesk(menuBar: Self.bar * Self.small) { size in screen(size, s: Self.small) }
+      }
     }
   }
 
@@ -291,6 +326,8 @@ struct MenuBarTidyDemo: View {
     switch shown {
     case .collapse:
       .demoCaption(String(localized: "不常用的图标"), result: String(localized: "收进小箭头后面"))
+    case .layout:
+      .demoCaption(String(localized: "拖到「收起」那一排"), result: String(localized: "收进小箭头后面"))
     case .chevron:
       .demoCaption(
         String(localized: "点一下小箭头"),
@@ -425,8 +462,9 @@ struct MenuBarTidyDemo: View {
   private static let tile: CGFloat = 22
   private static let tileGap: CGFloat = 3
   private static let panelPad: CGFloat = 5
-  /// 右边小屏幕按放大那条的几分之几画
+  /// 右边小屏幕按放大那条的几分之几画；ⓘ 弹出框里只有那一小块屏幕，画大一点
   private static let small: CGFloat = 0.65
+  private static let popover: CGFloat = 0.8
   /// 自动收回那一圈、刚打开的 App 露着的那一圈走多久（真的是设的秒数、8 秒）
   private static let ringSeconds = 1.6
 
@@ -441,6 +479,7 @@ struct MenuBarTidyDemo: View {
     case .reset: return .deep
     case .remembersMenus, .showNewApps, .present, .presentAuto: return .hidden
     case .profiles: return frame.alt ? .hidden : .shown
+    case .layout: return frame.dragged ? .hidden : .shown
     case .app(let bundle):
       switch (apps[bundle] ?? MenuBarTidyDemoApp()).section {
       case .shown: return .shown
@@ -516,7 +555,7 @@ struct MenuBarTidyDemo: View {
       panel(s)
         .position(x: size.width - chevronFromRight * s, y: (Self.bar + 4 + 16) * s)
       dropdowns(size, s)
-      if pointer { pointerView(size) }
+      if pointer { pointerView(size, s) }
     }
     .frame(width: size.width, height: size.height, alignment: .topLeading)
   }
@@ -679,16 +718,17 @@ struct MenuBarTidyDemo: View {
     .animation(Style.Motion.pop.curve, value: event)
   }
 
-  /// 指针（尖在那一点上）、按下去那一圈、滚轮往哪拨的箭头、按着的 ⌥
-  private func pointerView(_ size: CGSize) -> some View {
+  /// 指针（尖在那一点上）、按下去那一圈、滚轮往哪拨的箭头、按着的 ⌥；s 同 corner（弹出框里那一小块屏幕上也画）
+  private func pointerView(_ size: CGSize, _ s: CGFloat) -> some View {
     let tip =
       switch frame.pointer {
       case .away: CGPoint(x: size.width * 0.34, y: size.height * 0.7)
-      case .empty: CGPoint(x: 14, y: Self.bar / 2)
-      case .chevron: CGPoint(x: size.width - chevronFromRight, y: Self.bar / 2)
-      case .clock: CGPoint(x: size.width - Self.pad - Self.clock / 2, y: Self.bar / 2)
-      case .star: CGPoint(x: size.width - starFromRight, y: Self.bar / 2)
-      case .panelStar: CGPoint(x: size.width - panelStarFromRight, y: Self.bar + 20)
+      // 放大的那条只有右端，最左边就是空白；整条菜单栏上空白在几个菜单和右端那一排之间
+      case .empty: CGPoint(x: alone == nil ? 14 : size.width * 0.42, y: Self.bar * s / 2)
+      case .chevron: CGPoint(x: size.width - chevronFromRight * s, y: Self.bar * s / 2)
+      case .clock: CGPoint(x: size.width - (Self.pad + Self.clock / 2) * s, y: Self.bar * s / 2)
+      case .star: CGPoint(x: size.width - starFromRight * s, y: Self.bar * s / 2)
+      case .panelStar: CGPoint(x: size.width - panelStarFromRight * s, y: (Self.bar + 20) * s)
       }
     return ZStack {
       Circle()
@@ -712,24 +752,27 @@ struct MenuBarTidyDemo: View {
       .position(x: tip.x - 14, y: tip.y + 16)
       DemoPointer().position(x: tip.x + 4, y: tip.y + 6)
     }
+    // 拖布局那一段指针在小屏幕的布局上（layoutTray 自己画）
+    .opacity(shown == .layout ? 0 : 1)
     .animation(Style.Curve.pointerTravel, value: frame.pointer)
   }
 
   // MARK: 小屏幕
 
-  /// 整条菜单栏（苹果菜单和几个菜单、刘海、右端那一排）、开会的窗口和这一段在屏幕上出的东西
-  private func screen(_ size: CGSize) -> some View {
-    let s = Self.small
+  /// 整条菜单栏（苹果菜单和几个菜单、刘海、右端那一排）、开会的窗口和这一段在屏幕上出的东西；s：菜单栏按放大那条的几分之几画。
+  /// ⓘ 弹出框里（alone）屏幕窄：只画两个菜单、不画刘海，指针画在这里
+  private func screen(_ size: CGSize, s: CGFloat) -> some View {
+    let popover = alone != nil
     return ZStack(alignment: .topLeading) {
       HStack(spacing: 7 * s) {
         Image(systemName: "apple.logo").font(.system(size: 10 * s))
-        ForEach([22.0, 30, 26, 34], id: \.self) { width in
+        ForEach(popover ? [22.0, 30] : [22.0, 30, 26, 34], id: \.self) { width in
           Capsule().fill(Color.primary.opacity(0.35)).frame(width: width * s, height: 4 * s)
         }
       }
       .frame(height: Self.bar * s)
       .padding(.leading, 9 * s)
-      if notch {
+      if notch && !popover {
         UnevenRoundedRectangle(
           bottomLeadingRadius: 5 * s, bottomTrailingRadius: 5 * s, style: .continuous
         )
@@ -743,22 +786,29 @@ struct MenuBarTidyDemo: View {
             .font(.system(size: 16, weight: .medium))
             .foregroundStyle(Color.black.opacity(0.4))
         }
-        .frame(width: 92, height: 50)
+        .frame(width: 92, height: popover ? 44 : 50)
         .scaleEffect(frame.mic ? 1 : 0.94)
         .opacity(frame.mic ? 1 : 0)
         .animation(
           frame.mic ? Style.Motion.pop.curve : Style.Motion.retract.curve, value: frame.mic
         )
-        .position(x: size.width * 0.56, y: size.height * 0.62)
-      events(size)
-      corner(size, scale: s, pointer: false)
+        .position(x: size.width * 0.56, y: popover ? eventY(size, s) : size.height * 0.62)
+      events(size, s)
+      corner(size, scale: s, pointer: popover)
     }
     .frame(width: size.width, height: size.height, alignment: .topLeading)
   }
 
+  /// 弹出框里屏幕矮：屏上出的东西一律摆在菜单栏下面那块的正中（舞台里照原来的比例摆）
+  private func eventY(_ size: CGSize, _ s: CGFloat) -> CGFloat {
+    (Self.bar * s + size.height) / 2
+  }
+
   /// 这一段在屏幕上出的东西（同一时刻只有一样）
-  private func events(_ size: CGSize) -> some View {
+  private func events(_ size: CGSize, _ s: CGFloat) -> some View {
     let event = frame.event
+    let popover = alone != nil
+    func y(_ fraction: CGFloat) -> CGFloat { popover ? eventY(size, s) : size.height * fraction }
     return ZStack(alignment: .topLeading) {
       switch event {
       case .window:
@@ -766,17 +816,21 @@ struct MenuBarTidyDemo: View {
           Style.brand.opacity(0.45).frame(height: 8)
           Spacer(minLength: 0)
         }
-        .frame(width: 110, height: 50)
+        .frame(width: 110, height: popover ? 44 : 50)
         .background(ThumbnailBlock(radius: 5))
         .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
         .transition(.opacity.combined(with: .scale(scale: 0.94)))
-        .position(x: size.width * 0.42, y: size.height * 0.6)
+        .position(x: size.width * 0.42, y: y(0.6))
       case .search:
         search.transition(.opacity.combined(with: .scale(scale: 0.94)))
-          .position(x: size.width * 0.45, y: size.height * 0.56)
+          .position(x: size.width * 0.45, y: y(0.56))
       case .engine:
         engineView.transition(.opacity.combined(with: .scale(scale: 0.94)))
-          .position(x: size.width * 0.4, y: size.height * 0.6)
+          .position(x: size.width * 0.4, y: y(0.6))
+      case .layout:
+        // 摆在那扇窗口右边，不压着它
+        layoutTray.transition(.opacity.combined(with: .scale(scale: 0.94)))
+          .position(x: size.width * 0.68, y: y(0.6))
       case .ask:
         HStack(spacing: 6) {
           Image(systemName: starSymbol).foregroundStyle(Style.brand)
@@ -789,16 +843,16 @@ struct MenuBarTidyDemo: View {
         .frame(width: 84, height: 20)
         .background(.black, in: Capsule())
         .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: .top)))
-        .position(x: size.width / 2, y: Self.bar * Self.small + 13)
+        .position(x: size.width / 2, y: Self.bar * s + 13)
       case .capture:
         ZStack(alignment: .topLeading) {
           RoundedRectangle(cornerRadius: 2, style: .continuous)
             .strokeBorder(.white, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
           Circle().fill(Color(nsColor: .systemRed)).frame(width: 6, height: 6).offset(x: 5, y: 5)
         }
-        .frame(width: 120, height: 54)
+        .frame(width: 120, height: popover ? 44 : 54)
         .transition(.opacity)
-        .position(x: size.width * 0.45, y: size.height * 0.6)
+        .position(x: size.width * 0.45, y: y(0.6))
       case .badge(let symbol):
         Image(systemName: symbol)
           .font(.system(size: 12, weight: .semibold))
@@ -813,6 +867,49 @@ struct MenuBarTidyDemo: View {
     }
     .frame(width: size.width, height: size.height, alignment: .topLeading)
     .animation(Style.Motion.pop.curve, value: event)
+  }
+
+  /// 缩小的布局（同设置页那一块：「一直显示 / 收起」两排，开着「始终隐藏」时三排；图里不写排名）：
+  /// 强调色的「这一个」从第一排拖到第二排，指针跟着、拿起来时大一点，落进去的那一排描一圈强调色
+  private var layoutTray: some View {
+    let rows = alwaysHidden ? 3 : 2
+    let counts = [2, 3, 1]
+    let row = frame.dragged ? 1 : 0
+    let tile: CGFloat = 12
+    let star = CGPoint(
+      x: 4 + tile / 2 + CGFloat(counts[row]) * (tile + 4), y: 9 + CGFloat(row) * 22)
+    return ZStack(alignment: .topLeading) {
+      VStack(alignment: .leading, spacing: 4) {
+        ForEach(0..<rows, id: \.self) { index in
+          HStack(spacing: 4) {
+            ForEach(0..<counts[index], id: \.self) { _ in
+              RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .fill(Color.black.opacity(0.3)).frame(width: tile, height: tile)
+            }
+          }
+          .padding(.horizontal, 4)
+          .frame(width: 118, height: 18, alignment: .leading)
+          .background(ThumbnailBlock(radius: 5))
+          .overlay {
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+              .strokeBorder(Style.brand, lineWidth: 1.5)
+              .opacity(frame.dragging && frame.dragged && index == 1 ? 1 : 0)
+          }
+        }
+      }
+      Image(systemName: starSymbol)
+        .font(.system(size: 7, weight: .semibold))
+        .foregroundStyle(Style.onBrand)
+        .frame(width: tile, height: tile)
+        .background(Style.brand, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
+        .scaleEffect(frame.dragging ? 1.25 : 1)
+        .shadow(color: .black.opacity(frame.dragging ? 0.25 : 0), radius: 2, y: 1)
+        .position(star)
+      DemoPointer().position(x: star.x + 4, y: star.y + 6)
+    }
+    .frame(width: 118, height: CGFloat(rows) * 22 - 4, alignment: .topLeading)
+    .animation(Style.Curve.pointerTravel, value: frame.dragged)
+    .animation(Style.Motion.pop.curve, value: frame.dragging)
   }
 
   /// 搜索：上面一条输入框，下面那一行是记下来的菜单项（关着「记下」的搜不到，空着）
@@ -862,7 +959,7 @@ struct MenuBarTidyDemo: View {
         }
       }
       .padding(8)
-      .frame(width: 100, height: 58, alignment: .top)
+      .frame(width: 100, height: alone == nil ? 58 : nil, alignment: .top)
       .background(ThumbnailBlock(radius: 5))
     } else {
       VStack(alignment: .leading, spacing: 5) {
@@ -915,6 +1012,16 @@ struct MenuBarTidyDemo: View {
     case .collapse:
       frame.open = false
       guard await pause(1600) else { return }
+    case .layout:
+      // 小屏幕上摆出布局，按住「这一个」拖到「收起」那一排、放下：菜单栏上它跟着收进小箭头后面
+      frame.event = .layout
+      guard await pause(700) else { return }
+      frame.dragging = true
+      guard await pause(350) else { return }
+      frame.dragged = true
+      guard await pause(1000) else { return }
+      frame.dragging = false
+      guard await pause(1800) else { return }
     case .chevron:
       guard await move(to: .chevron), await press({ frame.open = true }) else { return }
       guard await pause(1600) else { return }
@@ -925,8 +1032,8 @@ struct MenuBarTidyDemo: View {
         guard await hideAgain() else { return }
       }
     case .hover:
-      // 走过去、停一下才露出来；离开后照常收回
-      guard await move(to: .empty), await pause(500) else { return }
+      // 走过去、停「悬停多久展开」那么久才露出来；离开后照常收回
+      guard await move(to: .empty), await pause(Int(hoverDelay * 1000)) else { return }
       frame.open = true
       guard await pause(1300) else { return }
       frame.pointer = .away

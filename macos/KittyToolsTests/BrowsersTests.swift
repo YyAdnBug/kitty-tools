@@ -50,9 +50,9 @@ struct BrowsersTests {
       .map(\.browser.id) == [
         "safari", "chrome", "firefox", "chrome-dev",
       ])
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set("edge\nfirefox\nchrome\nsafari", forKey: Prefs.launcherBrowserBookmarks)
     defaults.set("firefox\nbrave\nsafari", forKey: Prefs.launcherBrowserHistory)
     let isInstalled = { (browser: Browsers.Browser) in installed.contains(browser.id) }
@@ -80,9 +80,9 @@ struct BrowsersTests {
     func run(_ stored: [String: Any], browser: String?) throws -> (
       after: [String: Any], asked: Bool
     ) {
-      let name = "kitty-test-\(UUID().uuidString)"
+      let name = TestDefaults.name("kitty-test")
       let defaults = try #require(UserDefaults(suiteName: name))
-      defer { defaults.removePersistentDomain(forName: name) }
+      defer { TestDefaults.remove(name) }
       defaults.setPersistentDomain(stored, forName: name)
       var asked = false
       Prefs.seedNewInstall(defaults, domainName: name) {
@@ -131,9 +131,9 @@ struct BrowsersTests {
   }
 
   @Test func migratesLegacyToggles() throws {
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     Prefs.migrate(defaults, domainName: suite)
     // 只看持久域（别的测试调过 registerDefaults 时，注册域的默认值对所有偏好域都可见）
     let stored = defaults.persistentDomain(forName: suite) ?? [:]

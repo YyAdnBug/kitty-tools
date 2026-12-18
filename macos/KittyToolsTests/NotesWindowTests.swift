@@ -816,9 +816,9 @@ struct NotesWindowTests {
     var settings = 0
     model.focusBody = { focused += 1 }
     model.showSettings = { settings += 1 }
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let window = Offscreen(
       contentViewController: .windowContent(
         NotesWindowView(model: model).defaultAppStorage(defaults)))
@@ -906,9 +906,9 @@ struct NotesWindowTests {
     let (model, store, ids) = try make(["甲的正文", "乙"])
     // 列表视图：右栏一直是选中的那条的编辑区（便签墙上要点开才有，NoteWallTests.wallInTheWindow）
     model.layout = .list
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let window = Offscreen(
       contentViewController: .windowContent(
         NotesWindowView(model: model).defaultAppStorage(defaults)))
@@ -1266,9 +1266,9 @@ extension NotesWindowTests {
   @Test func animatedSwitchingWhileResizingDoesNotCrash() async throws {
     let (model, store, _) = try make((0..<30).map { "便签 \($0)\n第二行 第二行\n☐ 任务" })
     store.delete(store.active[0].id)
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     var random = SeededRandom(seed: 20_261_018)
     let tick = { try await Task.sleep(for: .milliseconds(16)) }
     func resize(_ window: NSWindow) {

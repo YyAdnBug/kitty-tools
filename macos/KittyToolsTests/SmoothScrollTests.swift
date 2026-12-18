@@ -243,9 +243,23 @@ struct SmoothScrollTests {
       #expect(ScrollTap.device(sender: sender) == .magicMouse)
       #expect(ScrollTap.isMagicMouse(sender: sender))
     }
+    // 别的真设备是滚轮鼠标；通用控制的虚拟鼠标、数位板不认（B4）
     for sender in ids(of: "AppleUserHIDEventService") {
-      #expect(ScrollTap.device(sender: sender) == .wheelMouse)
+      let service = IOServiceGetMatchingService(
+        kIOMainPortDefault, IORegistryEntryIDMatching(UInt64(sender)))
+      defer { IOObjectRelease(service) }
+      let foreign = ScrollTap.isForeignPointer(service)
+      #expect(ScrollTap.device(sender: sender) == (foreign ? nil : .wheelMouse))
     }
+  }
+
+  /// 不是滚轮的指针设备（B4）：通用控制的虚拟鼠标（hidutil 里 Transport UniversalControl、厂商号 0xff00）、数位板（0x0D）
+  @Test func foreignPointersAreNotWheels() {
+    #expect(S.isForeignPointer(transport: "UniversalControl", vendor: 0xff00, usagePage: 1))
+    #expect(S.isForeignPointer(transport: nil, vendor: 0xff00, usagePage: nil))
+    #expect(S.isForeignPointer(transport: "USB", vendor: 0x056a, usagePage: 0x0D))
+    #expect(!S.isForeignPointer(transport: "Bluetooth Low Energy", vendor: 0x046d, usagePage: 1))
+    #expect(!S.isForeignPointer(transport: nil, vendor: nil, usagePage: nil))
   }
 
   /// 就地反向对连续的（妙控鼠标的惯性那一段，探针原值 d1=2 pt1=27 fx1=2.7）同样三个都反，App 读到的精确距离也反了、阶段不变。
@@ -469,6 +483,17 @@ struct SmoothScrollTests {
     #expect(NSEvent(cgEvent: event)?.isDirectionInvertedFromDevice == true)
     ScrollTap.toggleInverted(event)
     #expect(NSEvent(cgEvent: event)?.isDirectionInvertedFromDevice == false)
+    // iPhone 镜像读的 175–178（加速过的 X / Y、原始的 X / Y）跟着本轴反，另一轴的不动（B5）
+    let mirrored = try #require(
+      CGEvent(
+        scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 4, wheel2: 0, wheel3: 0
+      ))
+    let raw = try [175, 176, 177, 178].map { try #require(CGEventField(rawValue: $0)) }
+    for (field, value) in zip(raw, [1.5, 4.5, 0.5, 2.0]) {
+      mirrored.setDoubleValueField(field, value: value)
+    }
+    ScrollTap.negate(mirrored, axis: 1)
+    #expect(raw.map { mirrored.getDoubleValueField($0) } == [1.5, -4.5, 0.5, -2.0])
   }
 
   // MARK: 滑
@@ -591,6 +616,16 @@ struct SmoothScrollTests {
       #expect(ns.hasPreciseScrollingDeltas && ns.isDirectionInvertedFromDevice)
       #expect(abs(ns.timestamp - ProcessInfo.processInfo.systemUptime) < 1)
     }
+    // 别的工具把自己的记号写在了原来那一格上（同类工具 issue 区：远控、键鼠共享工具会这样）：帧上照样是我们的记号（B10）
+    let marked = try #require(CGEventSource(stateID: .privateState))
+    marked.userData = 0x0BAD
+    let foreign = try #require(wheel.copy())
+    foreign.setSource(marked)
+    foreign.setIntegerValueField(.eventSourceUserData, value: 0x0BAD)
+    let relabeled = try #require(
+      ScrollTap.frame(
+        from: foreign, dx: 0, dy: 7, inverted: 0, marker: ScrollTap.ownMarker, source: source))
+    #expect(CGEventSource(event: relabeled)?.userData == ScrollTap.ownMarker)
     // 没有事件源时退回新建的（位置是现在的光标）
     let bare = try #require(
       ScrollTap.frame(
@@ -656,6 +691,36 @@ struct SmoothScrollTests {
         == .pass)
   }
 
+  /// 停用按这一格去的 App 判（B2）：可执行文件所在的包是最里面那一层（App 里套的 App 是它自己的包），命令行程序没有包
+  @Test func bundleOfExecutable() {
+    #expect(
+      S.bundlePath(executable: "/Applications/Safari.app/Contents/MacOS/Safari")
+        == "/Applications/Safari.app")
+    #expect(
+      S.bundlePath(
+        executable:
+          "/Applications/Parallels Desktop.app/Contents/MacOS/Parallels VM.app/Contents/MacOS/prl_vm_app"
+      )
+        == "/Applications/Parallels Desktop.app/Contents/MacOS/Parallels VM.app")
+    #expect(S.bundlePath(executable: "/usr/bin/python3") == nil)
+    #expect(S.bundlePath(executable: "/Contents/MacOS/x") == nil)
+  }
+
+  /// 远程控制软件被控端注入的滚轮只反向（B7）；iPhone 镜像默认停用（B5）
+  @Test func remoteControlAndMirroring() {
+    #expect(
+      S.isRemoteControl(
+        executable:
+          "/System/Library/CoreServices/RemoteManagement/screensharingd.bundle/Contents/MacOS/screensharingd"
+      ))
+    #expect(S.isRemoteControl(executable: "/Applications/ToDesk.app/Contents/MacOS/ToDesk_Service"))
+    #expect(
+      S.isRemoteControl(
+        executable: "/Applications/SunloginClient.app/Contents/MacOS/SunloginClient"))
+    #expect(!S.isRemoteControl(executable: "/Applications/Safari.app/Contents/MacOS/Safari"))
+    #expect(S.isExcluded(app: "com.apple.ScreenContinuity", category: nil, list: []))
+  }
+
   @Test func excludedApps() {
     #expect(S.isGame(category: "public.app-category.games"))
     #expect(S.isGame(category: "public.app-category.role-playing-games"))
@@ -683,9 +748,9 @@ struct SmoothScrollTests {
 
   /// 偏好读成设置：没存过是默认值（临时偏好域，不碰用户的）
   @Test func settingsFromDefaults() throws {
-    let suite = "smooth-scroll-\(UUID().uuidString)"
+    let suite = TestDefaults.name("smooth-scroll")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     #expect(SmoothScroll.settings(defaults) == S.Settings())
     defaults.set(80, forKey: Prefs.smoothScrollStrength)
     defaults.set(150, forKey: Prefs.smoothScrollSpeed)
@@ -700,9 +765,9 @@ struct SmoothScrollTests {
     #expect(SmoothScrollTab.resetKeys == [Prefs.smoothScrollStrength, Prefs.smoothScrollSpeed])
     #expect(Prefs.defaults[Prefs.smoothScrollStrength] as? Int == S.Settings().strength)
     #expect(Prefs.defaults[Prefs.smoothScrollSpeed] as? Int == S.Settings().speed)
-    let suite = "smooth-scroll-\(UUID().uuidString)"
+    let suite = TestDefaults.name("smooth-scroll")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(80, forKey: Prefs.smoothScrollStrength)
     defaults.set(150, forKey: Prefs.smoothScrollSpeed)
     defaults.set(true, forKey: Prefs.smoothScrollReverseVertical)
@@ -772,9 +837,9 @@ struct SmoothScrollTests {
   @Test func edgePreferences() throws {
     #expect(FingerGesture.Edge.left.wheelEffectKey == "smoothScrollEdgeLeft")
     #expect(FingerGesture.Edge.bottom.wheelEffectKey == "smoothScrollEdgeBottom")
-    let suite = "smooth-scroll-\(UUID().uuidString)"
+    let suite = TestDefaults.name("smooth-scroll")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     for edge in FingerGesture.Edge.allCases {
       #expect(Prefs.defaults[edge.wheelEffectKey] as? String == EdgeEffect.off.rawValue)
       #expect(SettingsSync.localKeys.contains(edge.wheelEffectKey))
@@ -796,9 +861,9 @@ struct SmoothScrollTests {
   )
   func liveProbe() async throws {
     try #require(Permissions.isAccessibilityTrusted, "测试宿主没有「辅助功能」授权")
-    let suite = "smooth-scroll-live-\(UUID().uuidString)"
+    let suite = TestDefaults.name("smooth-scroll-live")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(true, forKey: Feature.smoothScroll.prefsKey)
     let scroll = SmoothScroll(defaults: defaults)
     scroll.shared.state.withLock { $0.probe = true }

@@ -40,7 +40,7 @@ struct NoteFloatTests {
   private static let farSheet = CGRect(x: -39098, y: -39700, width: 460, height: 380)
 
   private func prefs() throws -> (defaults: UserDefaults, suite: String) {
-    let suite = "NoteFloatTests-\(UUID().uuidString)"
+    let suite = TestDefaults.name("NoteFloatTests")
     return (try #require(UserDefaults(suiteName: suite)), suite)
   }
 
@@ -798,7 +798,7 @@ struct NoteFloatTests {
   /// 不靠拖浮出来 → 一律浮动层级（固定不固定都一样）、固定着才记位置 → 收回：面板的有无，都在屏外、不当 key
   @Test func presentingBuildsThePanelAndTuckingReleasesIt() async throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let (store, ids) = try library(["甲", "乙"])
     let float = try offscreenFloat(store, defaults: defaults)
     defer { float.model.send(.remove) }
@@ -863,7 +863,7 @@ struct NoteFloatTests {
   /// 一次一张：再浮一张，前一张的面板收走、换一块新的；便签被删除 / 归档，面板跟着关
   @Test func oneFloatAtATimeAndGoneNotesClose() async throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let (store, ids) = try library(["甲", "乙", "丙"])
     let float = try offscreenFloat(store, defaults: defaults)
     defer { float.model.send(.remove) }
@@ -896,7 +896,7 @@ struct NoteFloatTests {
   /// 松手落下——夹进可见区、浮动层级、焦点进正文、光标还在原来的地方
   @Test func detachDragDrop() async throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let (store, ids) = try library(["甲的正文", "乙"])
     let float = try offscreenFloat(store, defaults: defaults)
     defer { float.model.send(.remove) }
@@ -952,7 +952,7 @@ struct NoteFloatTests {
   /// 按着把手挪：面板跟着鼠标走，松手夹进可见区、固定着的把新位置记下来
   @Test func movingByTheGrip() throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let (store, ids) = try library(["甲"])
     store.setPinned(true, of: ids[0])
     let float = try offscreenFloat(store, defaults: defaults)
@@ -985,7 +985,7 @@ struct NoteFloatTests {
   /// 拉过的大小记下来，下次浮出来还是这么大；拉过了屏幕边的夹回来
   @Test func resizedSizeIsRemembered() throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let (store, ids) = try library(["甲", "乙"])
     let float = try offscreenFloat(store, defaults: defaults)
     defer { float.model.send(.remove) }
@@ -1025,7 +1025,7 @@ struct NoteFloatTests {
   /// 一块屏都没有时什么都不动；最多回来 limit 张
   @Test func restoringThePinnedFloats() async throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let (store, ids) = try library(["甲", "乙", "丙"])
     for id in ids { store.setPinned(true, of: id) }
     let frames = [
@@ -1098,7 +1098,7 @@ struct NoteFloatTests {
   /// 记着的多过上限、编号重复时，重启只回来上限那么多、同一条只回来一张
   @Test func pinnedFloatsAreRememberedAndReleased() throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let (store, ids) = try library((1...7).map { "第 \($0) 条" })
     for id in ids { store.setPinned(true, of: id) }
     let floats = try offscreenFloats(store, defaults: defaults)
@@ -1157,7 +1157,7 @@ struct NoteFloatTests {
   /// 按菜单浮出来的几张错开摆（同一块屏的正中起，往右下 24），拖出来的不错开
   @Test func floatsFromMenusAreCascaded() throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let (store, ids) = try library(["甲", "乙", "丙"])
     let floats = try offscreenFloats(store, defaults: defaults)
     defer { tuckAll(floats) }
@@ -1174,7 +1174,7 @@ struct NoteFloatTests {
   /// 收回最久没碰的那张（碰 = 当 key、被叫到前面、按把手挪）；没了的从集合里拿掉；拖出来的那张单独跟着鼠标
   @Test func severalFloatsUpToTheLimit() throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let bodies = (1...7).map { "第 \($0) 条" }
     let (store, ids) = try library(bodies)
     let floats = try offscreenFloats(store, defaults: defaults)
@@ -1221,7 +1221,7 @@ struct NoteFloatTests {
   /// 屏幕变了（设置、显示器的变化由 NoteEdge 转过来）：夹回现在的可见区；它带着的标签跟那叠的大小档和在哪条边走
   @Test func screenAndSettingChangesReachTheFloat() throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let (store, ids) = try library(["甲"])
     store.setPinned(true, of: ids[0])
     let float = try offscreenFloat(store, defaults: defaults)
@@ -1257,7 +1257,7 @@ struct NoteFloatTests {
   /// 长截图：压在选区上的先收走，结束放回来；不相交的不动。点它在那叠里的标签时也放回来
   @Test func longScreenshotMovesTheFloatAside() throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let (store, ids) = try library(["甲"])
     let float = try offscreenFloat(store, defaults: defaults)
     defer { float.model.send(.remove) }
@@ -1282,7 +1282,7 @@ struct NoteFloatTests {
   /// 层级、⌘W 收回都从面板的 performKeyEquivalent 走到底；面板放掉之后这个栈清了
   @Test func keysAndUndoGoThroughTheFloatPanel() async throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let (store, ids) = try library(["甲的正文"])
     let float = try offscreenFloat(store, defaults: defaults)
     defer { float.model.send(.remove) }
@@ -1334,7 +1334,7 @@ struct NoteFloatTests {
   /// 它自己的键都不是这四个）；仓库里那份跟着变
   @Test func formatKeysReachTheFloatingNote() async throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let (store, ids) = try library(["甲的正文"])
     let float = try offscreenFloat(store, defaults: defaults)
     defer { float.model.send(.remove) }
@@ -1378,7 +1378,7 @@ struct NoteFloatTests {
   /// **不把面板存进局部变量**（有别人拿着它，放的时候就更不会释放）
   @Test func releasingThePanelSurvivesViewTeardown() async throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let (store, ids) = try library(["甲", "乙"])
     let float = try offscreenFloat(store, defaults: defaults)
     var reads: [Bool] = []
@@ -1420,7 +1420,7 @@ struct NoteFloatTests {
   /// 放完自己收走。减弱动态效果时没有替身
   @Test func tuckingLeavesAStandInBehind() async throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let (store, ids) = try library(["甲"])
     let float = try offscreenFloat(store, defaults: defaults, animates: true)
     defer { float.model.send(.remove) }
@@ -1454,7 +1454,7 @@ struct NoteFloatTests {
   /// 那一项的名字跟着走；归档的、删掉的不能浮
   @Test func notesWindowTogglesTheFloat() throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let (store, ids) = try library(["甲", "乙"])
     let model = NotesWindowModel(store: store)
     func note(_ index: Int) -> Note? { store.note(ids[index]) }
@@ -1530,7 +1530,7 @@ struct NoteFloatTests {
     // 第四轮体检 E11 走真的交接：那叠里新建一条空白便签、拖出来浮着——它从那叠里「下来」了，但浮着，不删；
     // 收回边缘才删（isOpen 照 NoteEdge.isOpen：哪一叠开着它、哪一张浮着它）
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let (deck, float, ids) = try wired(["甲"], defaults: defaults)
     defer {
       float.model.send(.remove)
@@ -1566,7 +1566,7 @@ struct NoteFloatTests {
 
   @Test func deckHandsTheNoteOverToTheFloat() async throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let (deck, float, ids) = try wired(["甲的正文", "乙的正文"], defaults: defaults)
     defer {
       float.model.send(.remove)
@@ -1653,7 +1653,7 @@ struct NoteFloatTests {
   /// 拖着的时候那叠那边被关了（Esc、状态屏叫停）：浮动面板当成松了手、落在原地，不会卡在「拖着」
   @Test func suspendingTheDeckMidDragLandsTheFloat() async throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let (deck, float, ids) = try wired(["甲"], defaults: defaults)
     defer {
       float.model.send(.remove)
@@ -1723,7 +1723,7 @@ struct NoteFloatTests {
   /// 从它的菜单浮出来往屏幕里面（右）挪、不压着那叠；「收回边缘」朝左。没有原处的按它所在那块屏的那叠
   @Test func floatFollowsTheEdgeTheDeckIsActuallyOn() throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let (store, ids) = try library(["甲", "乙"])
     let float = try offscreenFloat(store, defaults: defaults)
     defer { float.model.send(.remove) }
@@ -1767,7 +1767,7 @@ struct NoteFloatTests {
   /// 记下的大小拿出来时夹进它要出现的那块屏：大外接屏上拉大的、偏好被写坏的，拖出来、浮出来都不伸出那块屏
   @Test func rememberedSizeFitsTheScreen() throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let (store, ids) = try library(["甲"])
     let float = try offscreenFloat(store, defaults: defaults)
     defer { float.model.send(.remove) }
@@ -1813,7 +1813,7 @@ struct NoteFloatTests {
   /// 兜底是空转。这里不发真的鼠标事件：直接调监听收到松开时调的那个入口
   @Test func strandedDragLandsOnMouseUp() async throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let (deck, float, ids) = try wired(["甲", "乙"], defaults: defaults)
     defer {
       float.model.send(.remove)

@@ -2,28 +2,32 @@
 // 列表变了时重新看一遍（ReminderCheck.check，纯函数）。到点的挂在刘海岛上直到处理（Island.pin，C2），几条同时到点合成一条
 // （B5），错过的（晚了超过 5 分钟：睡着、锁着屏、App 没开）合成一条「错过了 N 个提醒」（B4）。
 // 「知道了」（或在岛上双指上滑）：一次的从列表里删掉（D7，岛上给「撤销」），间隔的从这一刻重新数；「稍后」推 N 分钟（C8，设置 › 提醒）。
-// 间隔提醒碰上锁屏、醒来、5 分钟没碰键盘鼠标，算休息过了，回来重新数（B3）：有开着的间隔提醒时每分钟看一眼空闲了多久，
-// 没有就不看。锁着屏、会话切到了别的用户（第七轮体检 E15）时一条都不响，解锁 / 切回来后再看（晚了 5 分钟以内照常响）。
+// 间隔提醒离开电脑满 5 分钟算休息过了，回来重新数（B3）：有开着的间隔提醒时每分钟看一眼空闲了多久，没有就不看；锁屏、睡眠、
+// 切走用户从最后一次碰键鼠算起，同一个标准（2026-12-17 用户：原来不论多短都算，屏幕 2 分钟自动熄灭加锁、合一下盖子就从头数）——
+// 不到 5 分钟的接着原来的数，期间到点的回来就响，推到的时刻也留着。锁着屏、会话切到了别的用户（第七轮体检 E15）时一条都不响，
+// 解锁 / 切回来后再看（晚了 5 分钟以内照常响）。
 // 方式（C1，第 2 批）：几条一起到点时按最显眼的那条（状态屏 > 全屏 > 边框 > 轻提醒）；轻提醒挂在岛上，边框 = 四边的光 + 岛，
 // 全屏 = ReminderScreen（岛上不再挂），进入状态屏 = 到点直接进那个状态、算处理了（进不去时退成全屏，底板上说为什么，C12）。
 // 正在录屏、录音时全都降成轻提醒、也不出声（C11，不然录进去）；在状态屏里、锁着屏时一条都不响，退出 / 解锁后再看。
 // ponytail: 已经出来的边框 / 全屏，之后才开始录屏的不收（会录进去）；要的话在录屏开始时调一次 present。
 // 声音（C9）：提示音或朗读标题，只响一声（提示音可以是自己选的文件，最多 30 秒、处理了就停，ReminderSound）。催促（C10）：岛上挂着没理的，每隔 N 分钟再响一声、岛晃一下，第 3 次换成全屏，
 // 之后不再催。
-// 状态（每条处理到哪一刻、推到几点）存在 Prefs.remindersState：这台电脑自己的，不导出；间隔的锚点只在内存里（重启就是重新数）。
+// 状态（每条处理到哪一刻、推到几点）存在 Prefs.remindersState：这台电脑自己的，不导出；间隔的锚点在内存里，退出时记一份
+// （ReminderState.counting），不到 5 分钟又打开（App 内更新、退出再开）接着数，更久的从打开那一刻重新数（2026-12-17）。
 // 起停跟着功能开关（AppDelegate.applyFeatures）；关掉时岛上挂着的收掉，数据和状态不动。
 // 倒数（2026-11-13，刘海岛扩展 C2）：一小时以内要响的一次性提醒（「提醒 10分钟 喝水」）挂在刘海岛的耳朵上倒数，只挂最近的
 // 那一条；点开能「提前结束」（同「知道了」：从列表里删掉、不响）或「推后 5 分钟」。暂停全部提醒时不挂。
 // 专注模式（2026-11-17 拍板 B2–B7，ReminderFocus.swift；当晚起任何专注模式都认，SystemFocus）：专注模式开着、设置或滤镜说不照常时，
 // 到点的（没开「专注模式时也照常提醒」的）
 // 先压着（heldFired / heldMissed）：不弹出、不出声、不升方式、不催；「只在刘海上挂图标」时耳朵上挂一个——左耳闹钟、右耳几条（强调色），
-// 点开是卡片（知道了 / 稍后），「先不提醒」时什么都不挂。专注模式结束（滤镜回到照常）时压着的照轻提醒的样子弹一次、响一声，
-// 期间没数的间隔提醒从那一刻重新数（同离开电脑）。耳朵上的倒数照常挂（B7）。
+// 点开是卡片（知道了 / 稍后），「先不提醒」时什么都不挂。专注模式结束（滤镜回到照常）时压着的照轻提醒的样子弹一次、响一声。
+// 间隔提醒期间照常往下数，到了点的同样压着、结束时补一次，之后从处理的那一刻数；没到点的照原来的时刻响（2026-12-17 用户：
+// 原来期间不数、结束那一刻从头数——开会也算专注模式，说一句语音输入就被当成开会，45 分钟从零开始）。耳朵上的倒数照常挂（B7）。
 // 第五轮体检：暂停全部提醒时间隔类也不攒、暂停结束从那一刻重新数，「暂停到明天」到明天第一个时段开始（E6）；
 // 全屏倒数完自己收起时，倒数期间没人碰过键盘鼠标（或会话切走、锁着屏）不算知道了，挂到刘海岛上等处理（E7）；
 // 接上 / 拔掉显示器、合上盖子时全屏和边框按现在的屏重摆（E13）；时钟明显往回调才收回将来的时刻（E5）。
 // 产品体检（2026-11-27）：「只在刘海上挂图标」而刘海岛没添加时耳朵挂不上，不再压到专注结束——没开「专注模式时也照常提醒」的
-// 照弹轻提醒、不出声、不升方式、不催（D1，focusOutcome / audible；间隔类照旧歇着）；「知道了」拿掉的一次性提醒，岛上给
+// 照弹轻提醒、不出声、不升方式、不催（D1，focusOutcome / audible；间隔类照旧压着）；「知道了」拿掉的一次性提醒，岛上给
 // 「撤销」，原样放回原处（连推到的时刻）、原样挂回去（C3，Removal）。
 
 import AppKit
@@ -69,13 +73,13 @@ import AppKit
   private var isAbsent: Bool { isLocked || InputBlock.isSessionAway }
   /// 5 分钟以上没碰键盘鼠标：间隔提醒先不响，回来重新数
   private var isAway = false
+  /// 锁屏、睡眠、切走用户时人是从哪一刻离开的（那时最后一次碰键鼠的时刻）：回来时离开满 awayAfter 才算休息过（cameBack）
+  private var leftAt: Date?
   /// 专注模式滤镜现在说的（ReminderFocus 给；照常 = 没有专注模式在让提醒安静）
   private var focus = ReminderFocusStyle.normal
   /// 专注模式里到点、先压着的（按出现的顺序）：到点的、错过的
   private var heldFired: [String] = []
   private var heldMissed: [String] = []
-  /// 上一次看的时候专注模式让间隔提醒歇着：变成照常时，歇着的那些从那一刻重新数（B6）
-  private var focusResting = false
   private var wake: Task<Void, Never>?
   private var idlePoll: Task<Void, Never>?
   private var observers: [(NotificationCenter, NSObjectProtocol)] = []
@@ -150,7 +154,20 @@ import AppKit
         keeping: Set(list.map(\.chime) + [defaults.string(forKey: Prefs.externalSound) ?? ""]))
     }
     state = ReminderState.decode(defaults.data(forKey: Prefs.remindersState))
-    restartIntervals(at: .now)
+    // 退出不到 5 分钟又打开（App 内更新、退出再开）：间隔提醒接着原来的数，推到的时刻留着；更久的、闪退的从现在数
+    if let resumed = state.resumed(now: .now, gap: Self.awayAfter, list: list) {
+      Log.reminders.info("退出不到 5 分钟：\(resumed.count) 条间隔提醒接着数")
+      for reminder in list where reminder.isOn && reminder.schedule.kind == .interval {
+        anchors[reminder.id] = resumed[reminder.id] ?? .now
+        anchorRules[reminder.id] = reminder.schedule
+      }
+    } else {
+      restartIntervals(at: .now)
+    }
+    if state.counting != nil {
+      state.counting = nil
+      saveState()
+    }
     reconcile()
     check()
   }
@@ -170,7 +187,6 @@ import AppKit
     ReminderFocus.shared.onChange = nil
     heldFired = []
     heldMissed = []
-    focusResting = false
     ReminderSound.stop()
     hideSurfaces()
     firing = []
@@ -180,6 +196,19 @@ import AppKit
     // 再打开时当成没锁、没离开（关着的这段时间收不到解锁和空闲的变化）
     isLocked = false
     isAway = false
+    leftAt = nil
+  }
+
+  /// 退出时（AppDelegate.applicationWillTerminate）记下间隔提醒数到哪儿：不到 5 分钟又打开就接着数。人已经离开了的不记
+  /// （回来本来就要重新数）
+  func rememberCounting() {
+    guard isRunning, !isAway, leftAt == nil else { return }
+    var marks: [String: ReminderState.Mark] = [:]
+    for (id, at) in anchors {
+      if let rule = anchorRules[id] { marks[id] = .init(at: at, schedule: rule) }
+    }
+    state.counting = .init(at: .now, anchors: marks)
+    saveState()
   }
 
   /// 偏好变了（AppDelegate 看着 UserDefaults 的变化调）：只有列表变了才重新看
@@ -238,13 +267,12 @@ import AppKit
     watchIdle(intervals.isEmpty == false)
   }
 
-  /// 间隔提醒都从 date 重新数（启动、醒来、解锁、离开电脑回来），推过的也作废（算休息过了）；正挂着的、压着的不动。
-  /// quietOnly：只数专注模式里歇着的那些（没开「专注模式时也照常提醒」的，B6）
-  private func restartIntervals(at date: Date, quietOnly: Bool = false) {
+  /// 间隔提醒都从 date 重新数（启动、离开电脑满 5 分钟回来、暂停结束），推过的也作废（算休息过了）；正挂着的、压着的不动
+  private func restartIntervals(at date: Date) {
     var cleared = false
     let showing = showing
     for reminder in list where reminder.isOn && reminder.schedule.kind == .interval {
-      if showing.contains(reminder.id) || (quietOnly && reminder.duringFocus) { continue }
+      if showing.contains(reminder.id) { continue }
       anchors[reminder.id] = date
       anchorRules[reminder.id] = reminder.schedule
       if state.snoozed.removeValue(forKey: reminder.id) != nil { cleared = true }
@@ -265,18 +293,13 @@ import AppKit
     }
     let paused = pausedUntil
     let holding = isAbsent || isStatusActive() || paused != nil
-    // 压着到点的（不弹）看 holds；间隔类歇着（不攒）看 rests：没添加刘海岛、照弹轻提醒时也照旧歇着（D1 保留 B6）
+    // 压着到点的（不弹）：一次 / 每周 / 每月看 holds，间隔类看 rests——没添加刘海岛、照弹轻提醒时间隔类也照旧压着（D1）
     let outcome = Self.focusOutcome(focus, islandAdded: island?.hasExtras == true)
-    let quiet = outcome.holds
-    // 专注模式结束了：期间歇着的间隔提醒从这一刻重新数（同离开电脑，B6）
-    if focusResting, !outcome.rests { restartIntervals(at: now, quietOnly: true) }
-    focusResting = outcome.rests
-    if !holding { releaseHeld() }
+    if !holding { releaseHeld(outcome, now: now) }
     // 暂停着的间隔类同离开电脑：不响也不等，暂停结束重新数（E6）
     let result = ReminderCheck.check(
       list, state: state, anchors: anchors, showing: showing, now: now,
-      held: holding, away: isAway || paused != nil, focus: outcome.rests,
-      calendar: .current)
+      held: holding, away: isAway || paused != nil, calendar: .current)
     // 过了点、已经出了时段的间隔类：不补响，从现在数（下一个时段，ReminderCheck.check）
     for id in result.rested { anchors[id] = now }
     let fresh = result.fire + result.missed
@@ -288,8 +311,13 @@ import AppKit
         anchors[id] = nil  // 间隔的：挂着期间不再数，处理了从那一刻数
       }
       // 专注模式里先压着的（B2 B4）：不弹、不响、不升方式、不催
-      let heldNow = ReminderCheck.heldBack(result.fire, list: list, focus: quiet)
-      let heldLost = ReminderCheck.heldBack(result.missed, list: list, focus: quiet)
+      let heldNow = ReminderCheck.heldBack(
+        result.fire, list: list, holds: outcome.holds, rests: outcome.rests)
+      let heldLost = ReminderCheck.heldBack(
+        result.missed, list: list, holds: outcome.holds, rests: outcome.rests)
+      if !heldNow.isEmpty || !heldLost.isEmpty {
+        Log.reminders.info("专注模式 / 开会：先压着 \(heldNow.count + heldLost.count) 条")
+      }
       heldFired += heldNow
       heldMissed += heldLost
       let fire = result.fire.filter { !heldNow.contains($0) }
@@ -416,8 +444,9 @@ import AppKit
   }
 
   /// 专注模式这会儿怎么算（纯函数，产品体检 D1），都只管没开「专注模式时也照常提醒」的：holds = 到点的先压着（不弹、不响、
-  /// 不升方式、不催）；silent = 照弹轻提醒、不出声、不升方式、不催；rests = 间隔类歇着、不攒（B6）。「只在刘海上挂图标」而刘海岛
-  /// 插件没添加（耳朵挂不上）时不压着、改成 silent——原来一直压到专注结束；间隔类照旧歇着（不然每 N 分钟静音弹一次）
+  /// 不升方式、不催）；silent = 照弹轻提醒、不出声、不升方式、不催；rests = 间隔类到了点的先压着、结束时补一次（照常往下数，
+  /// 2026-12-17；原来是歇着不数、结束时从头数，B6）。「只在刘海上挂图标」而刘海岛插件没添加（耳朵挂不上）时不压着、改成
+  /// silent——原来一直压到专注结束；间隔类照旧压着（不然每 N 分钟静音弹一次）
   nonisolated static func focusOutcome(_ style: ReminderFocusStyle, islandAdded: Bool) -> (
     holds: Bool, silent: Bool, rests: Bool
   ) {
@@ -443,17 +472,29 @@ import AppKit
       reminders, silent: Self.focusOutcome(focus, islandAdded: island?.hasExtras == true).silent)
   }
 
-  /// 专注模式已经结束、压着的这会儿能弹了（check 里调，锁着屏、在状态屏里、暂停着时不弹，回来那一下的 check 再弹——
-  /// 2026-11-17 评审：定时的睡眠专注 7:00 结束时还锁着屏，原来当场在锁屏上响了）：照轻提醒的样子弹一次、响一声（B5）
-  private func releaseHeld() {
-    guard !focusHolds, !heldFired.isEmpty || !heldMissed.isEmpty else { return }
-    let fired = heldFired
-    firing += fired
-    missed += heldMissed
-    heldFired = []
-    heldMissed = []
-    island?.endActivity(Self.heldActivity)
-    let newly = fired.compactMap { id in list.first { $0.id == id } }
+  /// 专注模式、开会已经结束，压着的这会儿能弹了（check 里调，锁着屏、在状态屏里、暂停着时不弹，回来那一下的 check 再弹——
+  /// 2026-11-17 评审：定时的睡眠专注 7:00 结束时还锁着屏，原来当场在锁屏上响了）：照轻提醒的样子弹一次、响一声（B5）。
+  /// 放不放看 ReminderCheck.released：间隔类要等不歇着了才放，此刻出了它的时段的不补响、从现在数
+  private func releaseHeld(_ outcome: (holds: Bool, silent: Bool, rests: Bool), now: Date) {
+    guard !heldFired.isEmpty || !heldMissed.isEmpty else { return }
+    let fired = ReminderCheck.released(
+      heldFired, list: list, holds: outcome.holds, rests: outcome.rests, now: now,
+      calendar: .current)
+    let lost = ReminderCheck.released(
+      heldMissed, list: list, holds: outcome.holds, rests: outcome.rests, now: now,
+      calendar: .current)
+    let freed = Set(fired.release + fired.rested + lost.release + lost.rested)
+    guard !freed.isEmpty else { return }
+    Log.reminders.info(
+      "专注模式 / 开会结束：补 \(fired.release.count + lost.release.count) 条，出了时段的 \(fired.rested.count) 条不补")
+    for id in fired.rested + lost.rested { anchors[id] = now }
+    heldFired.removeAll(where: freed.contains)
+    heldMissed.removeAll(where: freed.contains)
+    firing += fired.release
+    missed += lost.release
+    presentHeld()
+    guard !fired.release.isEmpty || !lost.release.isEmpty else { return }
+    let newly = fired.release.compactMap { id in list.first { $0.id == id } }
     if !newly.isEmpty { nags = 0 }
     sound(for: newly)
     present()
@@ -828,33 +869,43 @@ import AppKit
     let workspace = NSWorkspace.shared.notificationCenter
     let distributed = DistributedNotificationCenter.default()
     let local = NotificationCenter.default
-    add(distributed, .init("com.apple.screenIsLocked")) { $0.isLocked = true }
-    // 解锁、醒来：间隔提醒算休息过了；锁着时到点的这会儿再看（晚了 5 分钟以内照常响）
+    add(distributed, .init("com.apple.screenIsLocked")) {
+      $0.isLocked = true
+      $0.leaving()
+    }
+    // 解锁、醒来：离开满 5 分钟的间隔提醒算休息过了；锁着时到点的这会儿再看（晚了 5 分钟以内照常响）
     add(distributed, .init("com.apple.screenIsUnlocked")) {
       $0.isLocked = false
-      $0.isAway = false
-      $0.restartIntervals(at: .now)
+      $0.cameBack()
       $0.check()
     }
-    // 快速切换用户（E15）：切走时这一轮到点的照 isAbsent 压着；切回来同解锁——间隔提醒算休息过了，压着的这会儿再看
-    add(workspace, NSWorkspace.sessionDidResignActiveNotification) { $0.check() }
+    // 快速切换用户（E15）：切走时这一轮到点的照 isAbsent 压着；切回来同解锁，压着的这会儿再看
+    add(workspace, NSWorkspace.sessionDidResignActiveNotification) {
+      $0.leaving()
+      $0.check()
+    }
     add(workspace, NSWorkspace.sessionDidBecomeActiveNotification) {
-      $0.isAway = false
-      $0.restartIntervals(at: .now)
+      $0.cameBack()
       $0.check()
     }
+    add(workspace, NSWorkspace.willSleepNotification) { $0.leaving() }
+    // 醒来还锁着屏的等解锁那一下再算（自己醒的、开了盖还没解锁的人不一定在）
     add(workspace, NSWorkspace.didWakeNotification) {
       Task { await ReminderFocus.shared.refresh() }
-      $0.isAway = false
-      $0.restartIntervals(at: .now)
+      if !$0.isAbsent { $0.cameBack() }
       $0.check()
     }
     // 系统时间往回调过：记在「将来」的时刻收回来，不然要等真实时间追上才响；只收明显往回调的，推后的最远按 65 分钟算（E5）
     add(local, .NSSystemClockDidChange) {
-      let pulled = $0.state.pulledBack(now: .now, maxSnooze: Self.farthestSnooze)
+      let now = Date.now
+      let pulled = $0.state.pulledBack(now: now, maxSnooze: Self.farthestSnooze)
       if pulled != $0.state {
         $0.state = pulled
         $0.saveState()
+      }
+      // 间隔提醒数起的那一刻同样收回：不然往回调了一小时，下一次就晚一小时
+      for (id, anchor) in $0.anchors where anchor > now + ReminderState.clockSlack {
+        $0.anchors[id] = now
       }
       $0.check()
     }
@@ -866,6 +917,25 @@ import AppKit
       $0.screen.screensChanged()
       $0.glow.screensChanged()
     }
+  }
+
+  /// 锁屏、睡眠、切走用户：记下人从哪一刻离开（最后一次碰键鼠；已经记着的不改，锁了屏再睡着算一次离开）
+  private func leaving() {
+    if leftAt == nil { leftAt = Date.now.addingTimeInterval(-Self.idleSeconds()) }
+  }
+
+  /// 解锁、切回来、醒来时没锁着：离开满 awayAfter（同不碰键鼠的标准）才算休息过、间隔提醒从现在重新数；不到的接着原来的数——
+  /// 期间到点的这会儿就响，推到的时刻也留着（2026-12-17 用户）。没看到离开（这次运行之前就锁着了）的也接着数
+  private func cameBack() {
+    guard let left = leftAt else { return }
+    leftAt = nil
+    let minutes = Int(Date.now.timeIntervalSince(left) / 60)
+    guard Date.now.timeIntervalSince(left) >= Self.awayAfter else {
+      return Log.reminders.info("回来：离开 \(minutes) 分钟，间隔提醒接着数")
+    }
+    Log.reminders.info("回来：离开 \(minutes) 分钟，算休息过，间隔提醒重新数")
+    isAway = false
+    restartIntervals(at: .now)
   }
 
   private func add(
@@ -912,9 +982,11 @@ import AppKit
     let idle = Self.idleSeconds()
     if idle >= Self.awayAfter {
       guard !isAway else { return }
+      Log.reminders.info("5 分钟没碰键鼠：间隔提醒先不响")
       isAway = true
       check()
     } else if isAway {
+      Log.reminders.info("回来：算休息过，间隔提醒重新数")
       isAway = false
       restartIntervals(at: Date.now.addingTimeInterval(-idle))
       check()

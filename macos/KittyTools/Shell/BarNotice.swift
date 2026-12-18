@@ -64,7 +64,7 @@ struct UpdateBarHint: View {
           dismiss()
           updater.openPage(release)
         } label: {
-          Label("到发布页下载 \(release.version)", systemImage: "arrow.down.circle.fill")
+          Label("到发布页下载 \(release.name)", systemImage: "arrow.down.circle.fill")
             .lineLimit(1)
             .foregroundStyle(Style.brandInk)
             .contentShape(.rect)
@@ -77,12 +77,12 @@ struct UpdateBarHint: View {
           dismiss()
           Task { await updater.install() }
         } label: {
-          Label("更新到 \(release.version)", systemImage: "arrow.down.circle.fill")
+          Label("更新到 \(release.name)", systemImage: "arrow.down.circle.fill")
             .foregroundStyle(Style.brandInk)
             .contentShape(.rect)
         }
         .pointerStyle(.link)
-        .help("有新版本：下载并安装 \(release.version)，装好自动重新打开")
+        .help("有新版本：下载并安装 \(release.name)，装好自动重新打开")
         .accessibilityHint("有新版本，下载安装后自动重新打开")
       }
     }

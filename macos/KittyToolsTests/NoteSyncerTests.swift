@@ -43,7 +43,7 @@ struct NoteSyncerTests {
       let db = try Database(path: file?.path ?? ":memory:", wal: file == nil)
       store = try NoteStore(db: db, wait: { _ in }, host: host)
       store.images = NoteImageStore(directory: root.appending(path: "图片-\(host)"))
-      suite = "kitty-notes-sync-tests-\(UUID().uuidString)"
+      suite = TestDefaults.name("kitty-notes-sync-tests")
       defaults = UserDefaults(suiteName: suite)!
       syncer = NoteSyncer(store: store, defaults: defaults)
       kitty = try Database(path: ":memory:")
@@ -97,7 +97,7 @@ struct NoteSyncerTests {
       set { WebSearch.setEngines(newValue, in: defaults) }
     }
 
-    deinit { UserDefaults().removePersistentDomain(forName: suite) }
+    deinit { TestDefaults.remove(suite) }
   }
 
   private func makeShared() throws {
@@ -951,11 +951,14 @@ struct NoteSyncerTests {
   /// 存下来、设置页说一句（停止同步不清，看过才清）；少一样都不算
   @Test func detectsMacsUpgradedFromNotesOnlySync() throws {
     let store = try NoteStore(db: Database(path: ":memory:"), wait: { _ in }, host: "a")
+    // 起的同步测完之前还会写偏好，域等整个测试完了再清
+    var names: [String] = []
+    defer { names.forEach(TestDefaults.remove) }
     /// 在一个临时偏好域里按 prepare 摆好，起一个同步；交回它和偏好里存下的勾
     func launch(_ prepare: (UserDefaults) -> Void) throws -> (NoteSyncer, [String]?) {
-      let name = "kitty-notes-sync-tests-\(UUID().uuidString)"
+      let name = TestDefaults.name("kitty-notes-sync-tests")
       let defaults = try #require(UserDefaults(suiteName: name))
-      defer { defaults.removePersistentDomain(forName: name) }
+      names.append(name)
       prepare(defaults)
       let syncer = NoteSyncer(store: store, defaults: defaults)
       return (syncer, defaults.persistentDomain(forName: name)?[Prefs.syncSkipped] as? [String])

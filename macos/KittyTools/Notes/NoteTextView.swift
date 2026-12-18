@@ -154,6 +154,13 @@ final class NoteTextView: NSTextView, NSTextStorageDelegate, NSLayoutManagerDele
   private var pending = NoteStyles.Pending()
   /// 组字期间来了要整篇重排的事（换纸色、字号、Markdown 开关）：先欠着，确认之后补
   private var owesFullRestyle = false
+  /// 有序列表跟上编号（2026-12-17 全局优化 C6，NoteTasks.renumber）：shouldChangeText 里照改之前的正文算好的那几段数字、
+  /// 它们改完之后该是什么字（落之前核对）、改完正文多长；didChangeText 里落下，和这次改字同一步撤销
+  private var renumberPlan: (replacements: [NoteTasks.Replacement], current: [String], length: Int)?
+  /// 正在落编号：那一次改字不再算
+  private var renumbering = false
+  /// 刚落下的编号（perform 按它挪自己要放的选区）
+  private var renumbered: [NoteTasks.Replacement] = []
   /// 自己是不是第一响应者、所在的窗口是不是 key：两样都是，选区碰到的行才露出 Markdown 的标记
   private var isFocused = false
   private var isInKeyWindow = false
@@ -887,7 +894,67 @@ final class NoteTextView: NSTextView, NSTextStorageDelegate, NSLayoutManagerDele
   override func didChangeText() {
     super.didChangeText()
     endTaskPop()  // 方框正在弹（手感 G3）：正文变了，位置可能不对了，当场拆
+    applyRenumber()
     settle()
+  }
+
+  /// 有序列表跟上编号（C6）：这次改字动了列表的结构时，照 NoteTasks.renumber 的规矩算后面同组的编号。不算的时候：
+  /// 落编号自己的那次、撤销 / 重做（栈里本来就有）、组字中、一次改好几段（多段选区、格式菜单自己编号）、改在代码块里
+  private func planRenumber(_ ranges: [NSValue], _ strings: [String]?) -> (
+    replacements: [NoteTasks.Replacement], current: [String], length: Int
+  )? {
+    guard !renumbering, ranges.count == 1, let strings, strings.count == 1, !hasMarkedText(),
+      undoManager?.isUndoing != true, undoManager?.isRedoing != true,
+      let text = textStorage?.mutableString
+    else { return nil }
+    let range = ranges[0].rangeValue
+    guard NSMaxRange(range) <= text.length, !touchesCodeBlock(range) else { return nil }
+    let string = strings[0]
+    let replacements = NoteTasks.renumber(text, replacing: range, with: string)
+    guard !replacements.isEmpty else { return nil }
+    // 那几段都在改动后面：改之前在 delta 之前的位置
+    let delta = (string as NSString).length - range.length
+    let current = replacements.map {
+      text.substring(with: NSRange(location: $0.range.location - delta, length: $0.range.length))
+    }
+    return (replacements, current, text.length + delta)
+  }
+
+  /// 落下 shouldChangeText 里算好的编号：同一个事件里改，撤销跟这次改字是一步；改完断开连打的合并（后面打的字并进这一步的话，
+  /// 撤销时编号那几段的位置就对不上了）。组字中、中间别处又改了（长度、那几段的字对不上）就不落
+  private func applyRenumber() {
+    guard let plan = renumberPlan else { return }
+    renumberPlan = nil
+    renumbered = []
+    guard !hasMarkedText(), let storage = textStorage, storage.length == plan.length else { return }
+    let text = storage.mutableString
+    for (replacement, current) in zip(plan.replacements, plan.current) {
+      guard NSMaxRange(replacement.range) <= text.length,
+        text.substring(with: replacement.range) == current
+      else { return }
+    }
+    renumbering = true
+    defer { renumbering = false }
+    guard
+      shouldChangeText(
+        inRanges: plan.replacements.map { NSValue(range: $0.range) },
+        replacementStrings: plan.replacements.map(\.text))
+    else { return }
+    // 选区照原样（光标正好停在要换的数字前面时，文本视图会把它挪到数字后面：删掉一整行后光标在下一行行首就是这样）
+    let selection = selectedRanges.map {
+      NSValue(range: NoteTasks.mapped($0.rangeValue, through: plan.replacements))
+    }
+    storage.beginEditing()
+    for replacement in plan.replacements.reversed() {
+      storage.replaceCharacters(
+        in: replacement.range,
+        with: NSAttributedString(string: replacement.text, attributes: baseAttributes))
+    }
+    storage.endEditing()
+    renumbered = plan.replacements
+    didChangeText()
+    setSelectedRanges(selection, affinity: selectionAffinity, stillSelecting: false)
+    breakUndoCoalescing()
   }
 
   /// 输入法组字（组着的字每变一次来一次）。**撤掉组字**（给的是空的：输入法里按 Esc、把拼音退格删光）时系统的顺序是
@@ -967,6 +1034,8 @@ final class NoteTextView: NSTextView, NSTextStorageDelegate, NSLayoutManagerDele
   override func shouldChangeText(inRanges affectedRanges: [NSValue], replacementStrings: [String]?)
     -> Bool
   {
+    renumberPlan = nil
+    renumbered = []
     if let maxBytes, let replacementStrings, !hasMarkedText() {
       let removed = affectedRanges.reduce(0) { $0 + storedByteCount(of: $1.rangeValue) }
       // 加进来的那几段里有附件字符时按 U+FFFC 的字节数算（只会少算，不会误拦）：插图、粘贴图片那几条路
@@ -977,7 +1046,13 @@ final class NoteTextView: NSTextView, NSTextStorageDelegate, NSLayoutManagerDele
         return false
       }
     }
-    return super.shouldChangeText(inRanges: affectedRanges, replacementStrings: replacementStrings)
+    // 有序列表要跟着改编号（C6）：这次改字单独起一步撤销（不和前面连打的字并在一起），编号在 didChangeText 里落进同一步
+    let plan = planRenumber(affectedRanges, replacementStrings)
+    if plan != nil { breakUndoCoalescing() }
+    guard super.shouldChangeText(inRanges: affectedRanges, replacementStrings: replacementStrings)
+    else { return false }
+    renumberPlan = plan
+    return true
   }
 
   /// range 那一段按存的字算多少字节：附件字符按它的令牌那么长，别的照 UTF-8 算
@@ -1162,8 +1237,11 @@ final class NoteTextView: NSTextView, NSTextStorageDelegate, NSLayoutManagerDele
     }
     storage.endEditing()
     didChangeText()
-    let selection = NSRange(
-      location: change.selection.location + base, length: change.selection.length)
+    // 编号跟着改了位数（9 → 10）时，后面的位置跟着挪（C6）
+    let selection = NoteTasks.mapped(
+      NSRange(location: change.selection.location + base, length: change.selection.length),
+      through: renumbered)
+    renumbered = []
     setSelectedRange(selection)
     // 屏外的正文框（单测 / 探针）不当 key：不滚。滚动要排版，排到「坏掉的图片令牌 + 落单的代理项」时
     // TextKit 1 会死循环（第 7 批复查那条 ponytail）

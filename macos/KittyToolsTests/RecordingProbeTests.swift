@@ -590,9 +590,9 @@ struct RecordingProbeTests {
   ///   -only-testing:KittyToolsTests/RecordingProbeTests/screenRecorderTake()
   @Test func screenRecorderTake() async throws {
     let env = try await Env.make()
-    let suite = "kitty-test-record-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-record")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(1, forKey: Prefs.screenRecordCountdown)
     defaults.set(30, forKey: Prefs.screenRecordFrameRate)
     defaults.set(true, forKey: Prefs.screenRecordShowsCursor)
@@ -762,9 +762,9 @@ struct RecordingProbeTests {
   ///   -only-testing:KittyToolsTests/RecordingProbeTests/pauseTake()
   @Test func pauseTake() async throws {
     let env = try await Env.make()
-    let suite = "kitty-test-record-pause-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-record-pause")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(0, forKey: Prefs.screenRecordCountdown)
     defaults.set(30, forKey: Prefs.screenRecordFrameRate)
     defaults.set(false, forKey: Prefs.screenRecordShowsCursor)
@@ -893,9 +893,9 @@ struct RecordingProbeTests {
   /// 会话计的时长和文件时长都不算暂停的 1.2 s。只跑这一个：
   ///   -only-testing:KittyToolsTests/RecordingProbeTests/audioSystemPauseTake()
   @Test func audioSystemPauseTake() async throws {
-    let suite = "kitty-test-audio-pause-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-audio-pause")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(AudioRecorder.Source.system.rawValue, forKey: Prefs.audioRecordSource)
     let folder = Self.directory.appending(path: "audio-pause")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -967,9 +967,9 @@ struct RecordingProbeTests {
     let parts = mode.split(separator: "-").map(String.init)
     let sharpness = try #require(ScreenRecorder.Sharpness(rawValue: parts[0]))
     let codec = try #require(ScreenRecorder.Codec(rawValue: parts[1]))
-    let suite = "kitty-test-format-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-format")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(0, forKey: Prefs.screenRecordCountdown)
     defaults.set(30, forKey: Prefs.screenRecordFrameRate)
     defaults.set(false, forKey: Prefs.screenRecordShowsCursor)
@@ -1021,9 +1021,9 @@ struct RecordingProbeTests {
     #expect(result.poster != nil)
     // 压缩：尺寸不变、H.264、文件在
     let target = VideoExport.compressedTarget(for: file, in: folder)
-    let zipSuite = "kitty-probe-zip-\(UUID().uuidString)"  // 「正在压」记在临时偏好域，不写用户的偏好
+    let zipSuite = TestDefaults.name("kitty-probe-zip")  // 「正在压」记在临时偏好域，不写用户的偏好
     let zipDefaults = try #require(UserDefaults(suiteName: zipSuite))
-    defer { zipDefaults.removePersistentDomain(forName: zipSuite) }
+    defer { TestDefaults.remove(zipSuite) }
     try await VideoExport.compress(file, to: target, defaults: zipDefaults) { _ in }
     let small = await inspect(target)
     #expect(small.playable && small.codec == "avc1" && small.size == media.size)
@@ -1052,9 +1052,9 @@ struct RecordingProbeTests {
   ///   -only-testing:'KittyToolsTests/RecordingProbeTests/inputOverlayTake()'
   @Test func inputOverlayTake() async throws {
     let env = try await Env.make()
-    let suite = "kitty-test-clicks-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-clicks")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(0, forKey: Prefs.screenRecordCountdown)
     defaults.set(30, forKey: Prefs.screenRecordFrameRate)
     defaults.set(false, forKey: Prefs.screenRecordShowsCursor)
@@ -1189,9 +1189,9 @@ struct RecordingProbeTests {
   ///   -only-testing:'KittyToolsTests/RecordingProbeTests/keysOverlayTake()'
   @Test func keysOverlayTake() async throws {
     let env = try await Env.make()
-    let suite = "kitty-test-keys-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-keys")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(0, forKey: Prefs.screenRecordCountdown)
     defaults.set(30, forKey: Prefs.screenRecordFrameRate)
     defaults.set(false, forKey: Prefs.screenRecordShowsCursor)
@@ -1305,9 +1305,9 @@ struct RecordingProbeTests {
     let env = try await Env.make()
     try #require(
       AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, "Dev 版没有麦克风授权")
-    let suite = "kitty-test-audio-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-audio")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let folder = Self.directory.appending(path: "audio")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     var finished: ScreenRecorder.Result?
@@ -1414,9 +1414,9 @@ struct RecordingProbeTests {
     let env = try await Env.make()
     try #require(
       AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, "Dev 版没有麦克风授权")
-    let suite = "kitty-test-audio-ready-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-audio-ready")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let folder = Self.directory.appending(path: "audio-ready-\(source.rawValue)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     var finished: ScreenRecorder.Result?
@@ -1539,9 +1539,9 @@ struct RecordingProbeTests {
     let env = try await Env.make()
     try #require(
       AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, "Dev 版没有麦克风授权")
-    let suite = "kitty-test-audio-system-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-audio-system")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(source.rawValue, forKey: Prefs.audioRecordSource)
     let folder = Self.directory.appending(path: "audio-\(source.rawValue)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -1654,9 +1654,9 @@ struct RecordingProbeTests {
   ///   -only-testing:'KittyToolsTests/RecordingProbeTests/gifTake()'
   @Test func gifTake() async throws {
     let env = try await Env.make()
-    let suite = "kitty-test-gif-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-gif")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(0, forKey: Prefs.screenRecordCountdown)
     defaults.set(30, forKey: Prefs.screenRecordFrameRate)
     defaults.set(false, forKey: Prefs.screenRecordMicrophone)

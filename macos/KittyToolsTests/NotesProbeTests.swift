@@ -378,9 +378,9 @@ struct NotesProbeTests {
     print("notes-probe   其中 NoteStyles.apply 整篇（不排版）：\(String(format: "%.2f", styled)) ms")
 
     // 全部便签窗口（同 NotesWindowTests 的屏外窗口：带标题栏、摆在屏外、不当 key）
-    let suite = "kitty-notes-probe-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-notes-probe")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let window = ProbeWindow(
       contentViewController: .windowContent(
         NotesWindowView(model: model).defaultAppStorage(defaults)))
@@ -636,9 +636,9 @@ struct NotesProbeTests {
     }
 
     // 全部便签窗口：列表视图里点着切（短 ↔ 长），便签墙上点开长的那张
-    let suite = "kitty-notes-probe-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-notes-probe")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let model = NotesWindowModel(store: store)
     model.layout = .list
     let window = ProbeWindow(
@@ -729,9 +729,9 @@ struct NotesProbeTests {
     for index in (0..<300).reversed() {
       store.create(body: Self.body(index), now: t0.addingTimeInterval(Double(300 - index)))
     }
-    let suite = "kitty-notes-probe-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-notes-probe")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let model = NotesWindowModel(store: store)
     func line(_ name: String, _ sample: (first: Double, longest: Double, cpu: Double, unlaid: Int))
     {
@@ -836,9 +836,9 @@ struct NotesProbeTests {
     let (long, short) = (ids[0], ids[1])
     try #require((store.note(long)?.body.utf8.count ?? 0) > 50_000)
     try #require((store.note(short)?.body.utf8.count ?? 0) < 1100)
-    let suite = "kitty-notes-probe-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-notes-probe")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let model = NotesWindowModel(store: store)
     #expect(model.layout == .wall)
     let window = ProbeWindow(
@@ -1003,9 +1003,9 @@ struct NotesProbeTests {
         + "\(String(format: "%.1f", storeSearch)) ms")
 
     // 全部便签窗口（列表）
-    let suite = "kitty-notes-scale-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-notes-scale")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let model = NotesWindowModel(store: store)
     model.layout = .list
     model.selection = ids[0]

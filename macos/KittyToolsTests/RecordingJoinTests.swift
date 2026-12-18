@@ -117,9 +117,9 @@ struct RecordingJoinTests {
     defer { try? FileManager.default.removeItem(at: folder) }
     let saved = folder.appending(path: "saved")
     try FileManager.default.createDirectory(at: saved, withIntermediateDirectories: true)
-    let suite = "kitty-test-recover-parts-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-recover-parts")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let parts = [
       try await Self.segment(in: folder, seconds: 0.6, videoUntil: 0.6, color: (220, 30, 30)),
       try await Self.segment(in: folder, seconds: 0.6, videoUntil: 0.3, color: (30, 30, 220)),
@@ -145,9 +145,9 @@ struct RecordingJoinTests {
     defer { try? FileManager.default.removeItem(at: folder) }
     let saved = folder.appending(path: "saved")
     try FileManager.default.createDirectory(at: saved, withIntermediateDirectories: true)
-    let suite = "kitty-test-recover-broken-part-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-recover-broken-part")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let broken = folder.appending(path: "录屏 \(UUID()).mp4")
     try Data("not a movie".utf8).write(to: broken)
     let empty = folder.appending(path: "录屏 \(UUID()).mp4")

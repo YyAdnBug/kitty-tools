@@ -109,9 +109,9 @@ struct RecordingHUDTests {
   }
 
   @Test func formsShareTheRecordBarsRightEdge() throws {
-    let suite = "kitty-test-hud-align-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-hud-align")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let bar = RecordBar(defaults: defaults)
     // 算位置用的栏宽和真的栏一样（往录制条里加减钮要跟着改 RecordBar.width）
     #expect(bar.frame.width == RecordBar.width)
@@ -196,9 +196,9 @@ struct RecordingHUDTests {
     #expect(third.screenFrame == spot)
 
     // 录音的 HUD 另记：这块屏上没拖过，还是可见区底部居中
-    let suite = "kitty-test-hud-drag-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-hud-drag")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let audio = RecordingHUD(state: .ready, stopKey: nil, medium: .audio, defaults: defaults)
     defer { audio.close() }
     arrange(audio, full: true)
@@ -243,9 +243,9 @@ struct RecordingHUDTests {
   /// 录音（2026-10-12 视觉对齐）：待录 → 录制右边线不动，条往左长出计时和电平——✕ 原地不动，■ 落在刚才 ● 的位置上；
   /// 之后出 / 收「没听到声音」同样只动左边
   @Test func readyGrowsLeftIntoRecording() throws {
-    let suite = "kitty-test-hud-grow-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-hud-grow")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let hud = RecordingHUD(state: .ready, stopKey: nil, medium: .audio, defaults: defaults)
     defer { hud.close() }
     hud.arrange(
@@ -280,9 +280,9 @@ struct RecordingHUDTests {
   /// 只有这一条把窗口摆出来：在屏幕外很远、不当 key
   @Test func rightEdgeStaysPutWhileTheWindowWidens() throws {
     guard !Style.reduceMotion else { return }  // 减弱动态效果时不走弹簧
-    let suite = "kitty-test-hud-spring-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-hud-spring")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let hud = RecordingHUD(state: .ready, stopKey: nil, medium: .audio, defaults: defaults)
     defer { hud.close() }
     let far = Self.screen.offsetBy(dx: -30000, dy: -30000)
@@ -606,9 +606,9 @@ struct RecordingHUDTests {
   /// 不上膛）；● 叫「开始录音」、提示写录音快捷键（没设不写括号）、交回 .start；旁白一组「录音控制」、值「还没开始录」。
   /// 来源开关按偏好画（开 = 强调色），点了写偏好、至少留一个、不经 onClick；别处改了偏好（设置 › 录制）跟着重画
   @Test func readyFormTogglesSourceAndStarts() throws {
-    let suite = "kitty-test-hud-ready-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-hud-ready")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     var clicks: [RecordingHUD.Item] = []
     let hud = RecordingHUD(state: .ready, stopKey: "⌃⌥V", medium: .audio, defaults: defaults)
     hud.onClick = { clicks.append($0) }
@@ -681,9 +681,9 @@ struct RecordingHUDTests {
   /// 按了开始、还没真正录起来（等授权框、流还在开）：来源开关和 ● 置灰、点了没反应，✕ 还能点；录起来后同一个 HUD 原地
   /// 换成录制态（开关和 ● 换成计时、电平、⏸、■，✕ 变成要点两下的「放弃录音」），录系统声音的 ⏸ 置灰
   @Test func readyGoesBusyThenRecordsInPlace() throws {
-    let suite = "kitty-test-hud-ready-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-hud-ready")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(AudioRecorder.Source.system.rawValue, forKey: Prefs.audioRecordSource)
     var clicks: [RecordingHUD.Item] = []
     weak var released: RecordingHUD?

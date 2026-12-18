@@ -3,8 +3,8 @@
 // 绳子两端固定在屏幕两边、中间自然下垂（一条静止的二次贝塞尔；动起来的那点起伏在 ClotheslineMotion），**正中间断开一段**给刘海岛让位（拍板 C2）；
 // 卡片一张张从两边往中间挂（第 1 张最左、第 2 张最右、第 3 张挨着第 1 张……），谁都不占中间那一段，
 // 所以岛冒出来也不用挪照片。最多 8 张，屏幕窄时按宽度减（B3）。
-// 什么时候滑下来 / 收起（C1，和程序坞预览一个脾气；2026-12-14 拍板 D1 D2 收窄）：指针在菜单栏正中那一段（可设成整条 /
-// 不用悬停）上停住才算要看它（岛占着的那一块不算——那是刘海岛的；停多久可设），离开面板和那一条满 0.4 秒才收；按鼠标位置算，不用追踪区的进出（面板改尺寸会重建追踪区、
+// 什么时候滑下来 / 收起（C1，和程序坞预览一个脾气；2026-12-14 拍板 D1 D2 收窄，12-17 改成左右半边）：指针在菜单栏
+// 刘海左边那一整段（可设成右边、整条、不用悬停）上停住才算要看它（岛占着的那一块不算——那是刘海岛的；停多久可设），离开面板和那一条满 0.4 秒才收；按鼠标位置算，不用追踪区的进出（面板改尺寸会重建追踪区、
 // 淡出时进来的事件会丢，mac-dock-preview §5）。
 // nonisolated：绳子的形状在 SwiftUI 的渲染线程上问 path(in:)（mac-native §3），这些几何都不绑主线程。
 
@@ -245,27 +245,31 @@ nonisolated enum ClotheslineLayout {
     return CGRect(x: screen.minX, y: top, width: screen.width, height: max(screen.maxY - top, 1))
   }
 
-  /// 那一条上哪一段算（2026-12-14 拍板 D1）：正中是整条宽度的三分之一——左边是 App 的菜单、右边是菜单栏图标，
-  /// 正中通常空着，去点菜单、点图标不会经过它；整条是原来的样子；不用悬停时哪儿都不算
-  static func zone(strip: CGRect, reveal: Prefs.ClotheslineReveal) -> CGRect? {
-    switch reveal {
-    case .middle:
-      CGRect(
-        x: strip.midX - strip.width / 6, y: strip.minY, width: strip.width / 3, height: strip.height
-      )
+  /// 那一条上哪一段算（2026-12-14 拍板 D1；2026-12-17 用户「整个刘海的左侧都可以触发」）：左半边是从屏幕左边到刘海
+  /// （没有刘海的屏到正中），右半边是刘海到屏幕右边——右边是菜单栏图标，常去点，默认用左边；整条是原来的样子；
+  /// 不用悬停时哪儿都不算。去点左边的 App 菜单不会叫出来：点了这一趟就不出，划过去不停也不出（Clothesline.pressed / stillness）。
+  /// 原来的「正中三分之一」在刘海屏上大半是刘海，再让出岛的耳朵就只剩两条窄缝，不好碰到
+  static func zone(strip: CGRect, notch: CGRect?, reveal: Prefs.ClotheslineReveal) -> CGRect? {
+    let left = min(max(notch?.minX ?? strip.midX, strip.minX), strip.maxX)
+    let right = min(max(notch?.maxX ?? strip.midX, strip.minX), strip.maxX)
+    return switch reveal {
+    case .left: CGRect(x: strip.minX, y: strip.minY, width: left - strip.minX, height: strip.height)
+    case .right: CGRect(x: right, y: strip.minY, width: strip.maxX - right, height: strip.height)
     case .whole: strip
     case .off: nil
     }
   }
 
   /// 该滑下来吗：鼠标在那一段上，而且不在岛占着的那一块上——刘海、挂着活动时两边的耳朵都是刘海岛的（点刘海是叫那一张
-  /// 出来，停在耳朵上是展开活动，mac-whisker §5 S2；原来只让出刘海，停在耳朵上岛和绳子一起出来）
+  /// 出来，停在耳朵上是展开活动，mac-whisker §5 S2；原来只让出刘海，停在耳朵上岛和绳子一起出来）。notch 定左右半边的
+  /// 分界，island 是此刻岛占着的（含耳朵）
   static func wantsShow(
-    mouse: CGPoint, strip: CGRect, island: CGRect?, reveal: Prefs.ClotheslineReveal
+    mouse: CGPoint, strip: CGRect, notch: CGRect?, island: CGRect?,
+    reveal: Prefs.ClotheslineReveal
   ) -> Bool {
-    guard let zone = zone(strip: strip, reveal: reveal), NSMouseInRect(mouse, zone, false) else {
-      return false
-    }
+    guard let zone = zone(strip: strip, notch: notch, reveal: reveal),
+      NSMouseInRect(mouse, zone, false)
+    else { return false }
     return !(island.map { NSMouseInRect(mouse, $0, false) } ?? false)
   }
 

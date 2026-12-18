@@ -298,12 +298,12 @@ struct ClotheslineHitchProbeTests {
     Prefs.registerDefaults()
     let root = FileManager.default.temporaryDirectory.appending(
       path: "kitty-clothesline-hitch-\(UUID().uuidString)")
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
     let board = NSPasteboard(name: .init("kitty-clothesline-hitch-\(UUID().uuidString)"))
     defer {
       try? FileManager.default.removeItem(at: root)
-      defaults.removePersistentDomain(forName: suite)
+      TestDefaults.remove(suite)
       board.releaseGlobally()
       ShotThumbnails.shared.clear()
     }

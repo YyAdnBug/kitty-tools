@@ -8,6 +8,10 @@
 // - 「醒来时重新打开蓝牙」（Prefs.bluetoothSnoozeReopen，默认开；关掉 = 醒来后蓝牙一直关着，等你自己开）。只打开**我们关掉的**：关掉前在偏好里记一笔（held，先记再关），醒来、插件启动（睡着时闪退 / 重启过）、插件移除时
 //   看这一笔；用户本来就关着的蓝牙不碰。关机不管（原版关机也关：下次开机登录界面上蓝牙键盘就打不了字）。
 // - 醒来打开后 5 秒还没开就再试一次，再 5 秒还没开，刘海岛说一声（原版 #42 #52：新系统上偶尔醒来不开）。
+// - 醒来把睡前连着的设备连回来（2026-12-17 全局优化 C2，Bluesnooze 第二热的需求：有的耳机、键盘不自己连）：关之前记下连着的
+//   设备的地址（Prefs.bluetoothSnoozeDevices，先记再关），蓝牙开起来后等 2 秒（键鼠多半自己就回来了），还没连上的用公开的
+//   IOBluetoothDevice.openConnection（异步那个，回调对象 ConnectWaiter）一个个连，每个最多等 10 秒，**连不上的不再试第二轮**。
+//   做法看的 blueutil（MIT）的 connect，只是调同一个公开接口，一行代码没拷。地址只在偏好里待到连完，日志只记几个。
 // - 开关蓝牙用私有的 IOBluetoothPreferenceGet/SetControllerPowerState（Bluesnooze、blueutil 都用它；2026-11-16 在 27.0.1 上
 //   查过还在），同锁屏的写法按名字找（dlopen / dlsym），找不到 = 这台系统上没有这个插件（isSupported）。台式机没有盖子，也没有。
 // - 要「蓝牙」授权（macOS 26 起没写用途说明的 App 一调就被系统杀掉，Bluesnooze PR #61）：Info.plist 写了
@@ -16,6 +20,7 @@
 
 import AppKit
 import CoreBluetooth
+import IOBluetooth
 import IOKit
 
 @MainActor final class BluetoothSnooze {
@@ -81,6 +86,8 @@ import IOKit
         externalDisplay: Machine.hasExternalDisplay, bluetoothOn: isOn)
     else { return }
     let defaults = UserDefaults.standard
+    // 连着的设备也先记下（C2）：醒来逐个连回
+    defaults.set(Bluetooth.connectedAddresses(), forKey: Prefs.bluetoothSnoozeDevices)
     defaults.set(true, forKey: Prefs.bluetoothSnoozeHeld)  // 先记再关：关了没记上 = 醒来不开
     defaults.set(Date.now.timeIntervalSince1970, forKey: Prefs.bluetoothSnoozeOffAt)
     Log.bluetoothSnooze.info("睡前关蓝牙")
@@ -91,20 +98,32 @@ import IOKit
     let defaults = UserDefaults.standard
     guard defaults.bool(forKey: Prefs.bluetoothSnoozeHeld), Self.isAuthorized else { return }
     defaults.removeObject(forKey: Prefs.bluetoothSnoozeHeld)
+    let devices = defaults.stringArray(forKey: Prefs.bluetoothSnoozeDevices) ?? []
+    defaults.removeObject(forKey: Prefs.bluetoothSnoozeDevices)
     // 关了「醒来时重新打开」：这一笔清掉就完了，蓝牙一直关着等你自己开
     guard defaults.bool(forKey: Prefs.bluetoothSnoozeReopen) else {
       return Log.bluetoothSnooze.info("醒来：蓝牙留着关（没开「醒来时重新打开」）")
     }
     Log.bluetoothSnooze.info("醒来：打开蓝牙")
     defaults.set(Date.now.timeIntervalSince1970, forKey: Prefs.bluetoothSnoozeOnAt)
-    // 用户在这之前自己打开了就什么都不用做
-    guard Bluetooth.isOn == false else { return }
-    Bluetooth.setOn(true)
     check?.cancel()
+    // 用户在这之前自己打开了：只把设备连回来
+    guard Bluetooth.isOn == false else {
+      check = Task { [weak self] in await self?.reconnect(devices) }
+      return
+    }
+    Bluetooth.setOn(true)
     check = Task { [weak self] in
       for attempt in 0..<2 {
-        try? await Task.sleep(for: .seconds(5))
-        guard !Task.isCancelled, Bluetooth.isOn == false else { return }
+        // 每半秒看一次开没开，最多 5 秒；开了就连设备
+        for _ in 0..<10 {
+          try? await Task.sleep(for: .milliseconds(500))
+          guard !Task.isCancelled else { return }
+          if Bluetooth.isOn == true {
+            await self?.reconnect(devices)
+            return
+          }
+        }
         if attempt == 0 {
           Bluetooth.setOn(true)
         } else {
@@ -112,6 +131,36 @@ import IOKit
         }
       }
     }
+  }
+
+  /// 睡前连着、现在还没连上的设备一个个连回去（C2）：先等 2 秒让会自己回来的回来；每个最多等 connectTimeout，连不上的不再试
+  private func reconnect(_ saved: [String]) async {
+    guard !saved.isEmpty else { return }
+    try? await Task.sleep(for: .seconds(2))
+    guard !Task.isCancelled, Bluetooth.isOn == true else { return }
+    let addresses = Self.toReconnect(saved: saved, connected: Set(Bluetooth.connectedAddresses()))
+    var failed = 0
+    for address in addresses {
+      guard !Task.isCancelled else { return }
+      // 等前一个的时候它自己连上了：跳过
+      guard let device = IOBluetoothDevice(addressString: address), !device.isConnected() else {
+        continue
+      }
+      if await !Bluetooth.connect(device, timeout: Self.connectTimeout) { failed += 1 }
+    }
+    Log.bluetoothSnooze.info("醒来：连回 \(addresses.count - failed) 个设备，\(failed) 个没连上")
+  }
+
+  /// 每个设备最多等多久（系统自己的寻呼超时约 5 秒，留一倍）
+  static let connectTimeout = Duration.seconds(10)
+  /// 最多连回几个（连着十几个蓝牙设备的少见：多了一个个等太久）
+  nonisolated static let maxReconnects = 8
+
+  /// 要连回去的（纯函数，单测）：睡前记下的、现在还没连着的，按记下的先后、去重，最多 maxReconnects 个
+  nonisolated static func toReconnect(saved: [String], connected: Set<String>) -> [String] {
+    var seen = Set<String>()
+    return Array(
+      saved.filter { !connected.contains($0) && seen.insert($0).inserted }.prefix(maxReconnects))
   }
 }
 
@@ -141,6 +190,49 @@ nonisolated enum Bluetooth {
   @MainActor static func setOn(_ on: Bool) {
     guard let pointer = symbol("IOBluetoothPreferenceSetControllerPowerState") else { return }
     unsafeBitCast(pointer, to: Setter.self)(on ? 1 : 0)
+  }
+
+  /// 此刻连着的、配对过的设备的地址（公开的 IOBluetoothDevice；要先有蓝牙授权）
+  @MainActor static func connectedAddresses() -> [String] {
+    (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? [])
+      .filter { $0.isConnected() }.compactMap(\.addressString)
+  }
+
+  /// 连一个设备（C2）：异步的 openConnection，等它的回调或 timeout，连上了返回 true
+  @MainActor static func connect(_ device: IOBluetoothDevice, timeout: Duration) async -> Bool {
+    let (stream, continuation) = AsyncStream<IOReturn>.makeStream()
+    let waiter = ConnectWaiter(continuation)
+    guard device.openConnection(waiter) == kIOReturnSuccess else { return false }
+    let timer = Task {
+      try? await Task.sleep(for: timeout)
+      continuation.yield(kIOReturnTimeout)
+    }
+    defer {
+      timer.cancel()
+      continuation.finish()
+    }
+    var connected = false
+    for await status in stream {
+      connected = status == kIOReturnSuccess
+      break
+    }
+    // 回调对象系统不一定拿着：等完之前留着它
+    withExtendedLifetime(waiter) {}
+    return connected
+  }
+}
+
+/// openConnection 的回调对象：系统在连接做完时调 connectionComplete(_:status:)，哪条线程没写，按后台算——
+/// 类型 nonisolated、不存状态，只把结果 yield 出去（mac-native §3，同录屏的委托）
+nonisolated final class ConnectWaiter: NSObject {
+  private let continuation: AsyncStream<IOReturn>.Continuation
+
+  init(_ continuation: AsyncStream<IOReturn>.Continuation) {
+    self.continuation = continuation
+  }
+
+  @objc func connectionComplete(_ device: IOBluetoothDevice, status: IOReturn) {
+    continuation.yield(status)
   }
 }
 

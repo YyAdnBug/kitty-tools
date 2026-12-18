@@ -303,11 +303,13 @@ struct MenuBarSectionsTests {
     #expect(MenuBarSections.dropped(frames: [], boundary: 1000, current: .shown) == nil)
   }
 
-  /// 15–26：Kitty 图标的位置先用系统存的，没存过按此刻离屏幕右边多远算；都没有 nil。悬停的默认档在可选的档里
+  /// 15–26：自家图标的位置按此刻的左沿离屏幕右边多远算（存的旧值会过时，26 上竖线因此落到 Kitty 右边），量不到才用存的；
+  /// 都没有 nil。悬停的默认档在可选的档里
   @Test func anchorPositionAndHoverDefault() {
     #expect(MenuBarSections.anchorPosition(stored: 312, frame: nil, screenMaxX: 1710) == 312)
     let frame = CGRect(x: 1200, y: 0, width: 38, height: 24)
-    #expect(MenuBarSections.anchorPosition(stored: nil, frame: frame, screenMaxX: 1710) == 472)
+    #expect(MenuBarSections.anchorPosition(stored: nil, frame: frame, screenMaxX: 1710) == 510)
+    #expect(MenuBarSections.anchorPosition(stored: 312, frame: frame, screenMaxX: 1710) == 510)
     #expect(MenuBarSections.anchorPosition(stored: nil, frame: .zero, screenMaxX: 1710) == nil)
     #expect(MenuBarSections.anchorPosition(stored: nil, frame: nil, screenMaxX: 1710) == nil)
     Prefs.registerDefaults()
@@ -317,6 +319,55 @@ struct MenuBarSectionsTests {
         registered[Prefs.menuBarTidyHoverDelay] as? Double ?? -1))
     #expect(registered[Prefs.menuBarTidyAlwaysHidden] as? Bool == false)
     #expect(registered[Prefs.menuBarTidyLaidOut] == nil)
+    #expect(registered[Prefs.menuBarTidyIntroduced] == nil)
+  }
+
+  /// 15–26：自家图标落在任一条线左边就算「会被一起推走」，撑开的线（几千点宽、往左伸出屏幕）也一样；挨着、在右边、
+  /// 不在同一条菜单栏上、量不到都不算（2026-12-17 用户在 26 上：一收起 Kitty 自己的图标也没了）
+  @Test func controlBehindDividers() {
+    let kitty = CGRect(x: 1300, y: 0, width: 40, height: 24)
+    let thin = CGRect(x: 1290, y: 0, width: 7, height: 24)
+    #expect(!MenuBarSections.controlBehind(lines: [thin], control: kitty))
+    #expect(
+      !MenuBarSections.controlBehind(
+        lines: [CGRect(x: 1294, y: 0, width: 7, height: 24)], control: kitty))
+    #expect(
+      MenuBarSections.controlBehind(
+        lines: [CGRect(x: 1350, y: 0, width: 7, height: 24)], control: kitty))
+    let pushed = CGRect(x: -2000, y: 0, width: 3420, height: 24)
+    #expect(MenuBarSections.controlBehind(lines: [thin, pushed], control: kitty))
+    #expect(
+      !MenuBarSections.controlBehind(
+        lines: [CGRect(x: 1350, y: 900, width: 7, height: 24)], control: kitty))
+    #expect(!MenuBarSections.controlBehind(lines: [thin], control: nil))
+    #expect(!MenuBarSections.controlBehind(lines: [], control: kitty))
+  }
+
+  /// 设置页三排（A2）：27 一个 App 一格、按名单分，名单里没在跑的接在后面；15–26 一个图标一格、按扫到的位置分，
+  /// 没读到位置的不列；「始终隐藏」关着时那一段并进收起
+  @Test func layoutTiles() {
+    let apps: [(bundle: String, count: Int)] = [("a.clash", 1), ("b.stats", 2), ("c.wechat", 1)]
+    let list: [String: MenuBarSections.Section] = [
+      "a.clash": .hidden, "c.wechat": .alwaysHidden, "z.gone": .hidden, "y.gone": .alwaysHidden,
+    ]
+    let listed = MenuBarSections.tiles(apps: apps, scanned: nil, list: list, always: true)
+    #expect(listed.map(\.id) == ["a.clash#0", "b.stats#0", "c.wechat#0", "y.gone#0", "z.gone#0"])
+    #expect(listed.map(\.section) == [.hidden, .shown, .alwaysHidden, .alwaysHidden, .hidden])
+    #expect(listed.map(\.absent) == [false, false, false, true, true])
+    let folded = MenuBarSections.tiles(apps: apps, scanned: nil, list: list, always: false)
+    #expect(!folded.contains { $0.section == .alwaysHidden })
+    #expect(folded.first { $0.bundle == "c.wechat" }?.section == .hidden)
+    let scanned: [String: MenuBarSections.Section] = [
+      "a.clash#0": .shown, "b.stats#0": .hidden, "b.stats#1": .alwaysHidden,
+    ]
+    let icons = MenuBarSections.tiles(apps: apps, scanned: scanned, list: list, always: true)
+    #expect(icons.map(\.id) == ["a.clash#0", "b.stats#0", "b.stats#1"])
+    #expect(icons.map(\.index) == [0, 0, 1])
+    #expect(icons.map(\.section) == [.shown, .hidden, .alwaysHidden])
+    #expect(icons.allSatisfy { !$0.absent })
+    #expect(
+      MenuBarSections.tiles(apps: apps, scanned: scanned, list: list, always: false).map(\.section)
+        == [.shown, .hidden, .hidden])
   }
 
   @Test func rivalsAndApplicationsFolder() {
@@ -630,7 +681,7 @@ struct MenuBarSectionsTests {
     return try PropertyListSerialization.data(fromPropertyList: items, format: .binary, options: 0)
   }
 
-  /// #101：27.2.1 上读回写入值不代表菜单栏变了。未验证的系统连试写也不做。
+  /// #101：27.2.1 上读回写入值不代表菜单栏变了。只认验过的 27.0，没验过的（27.1、27.2.0）连试写也不做。
   @Test func systemSwitchVersions() {
     func supported(_ major: Int, _ minor: Int, _ patch: Int = 0) -> Bool {
       MenuBarSystemSwitch.supports(
@@ -638,7 +689,8 @@ struct MenuBarSectionsTests {
     }
     #expect(!supported(26, 9))
     #expect(supported(27, 0, 1))
-    #expect(supported(27, 1))
+    #expect(supported(27, 0))
+    #expect(!supported(27, 1))
     #expect(!supported(27, 2))
     #expect(!supported(27, 2, 1))
     #expect(!supported(27, 3))

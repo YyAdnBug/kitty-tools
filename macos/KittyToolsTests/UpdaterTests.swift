@@ -114,6 +114,18 @@ struct UpdaterTests {
     #expect(
       Updater.release(fromManifest: manifest(sha256: String(repeating: "g", count: 64))) == nil)
     #expect(Updater.release(fromManifest: manifest(version: "0.8.1-beta")) == nil)
+    // 构建号（2026-12-17）：可选，一到三段数字的字符串才认、不对就当没有（这一版照样认）；测试版的清单必须有，读出来是测试版
+    #expect(release.build == nil && !release.prerelease)
+    let built = manifest(extra: #","build":"20261217.0630""#)
+    #expect(Updater.release(fromManifest: built)?.build == "20261217.0630")
+    #expect(Updater.release(fromManifest: built)?.name == "0.8.1", "正式版只写版本号")
+    for bad in [#""1.2.3.4""#, #""abc""#, #""""#, "20261217"] {
+      let release = Updater.release(fromManifest: manifest(extra: #","build":\#(bad)"#))
+      #expect(release != nil && release?.build == nil, "\(bad)")
+    }
+    let beta = try #require(Updater.release(fromManifest: built, beta: true))
+    #expect(beta.prerelease && beta.name == "0.8.1 (20261217.0630)")
+    #expect(Updater.release(fromManifest: manifest(), beta: true) == nil, "测试版没有构建号不认")
     #expect(Updater.release(fromManifest: manifest(version: "")) == nil)
     #expect(Updater.release(fromManifest: Data(#"{"version":"0.8.1"}"#.utf8)) == nil)
     #expect(Updater.release(fromManifest: Data("<html>404</html>".utf8)) == nil)
@@ -442,10 +454,25 @@ struct UpdaterTests {
     #expect(
       script.contains("{version: $version, url: $url, sha256: $sha256, size: $size, page: $page}"))
     // 第七轮体检 N4：这一版的摘要两个键，名字和 release(fromManifest:) 读的一样
-    #expect(script.contains("+ {summary: $entry.summary, summaryEn: $entry.summaryEn}"))
+    #expect(script.contains("{summary: $entry.summary, summaryEn: $entry.summaryEn}"))
     // 更新包的名字跟着架构走，和 Updater.archiveSuffix 的两种对得上（PR #21）
     #expect(script.contains("ARCH=\"${ARCH:-arm64}\""))
-    #expect(script.contains("ZIP=\"$OUT/${NAME}_${VERSION}_${ARCH}.zip\""))
+    #expect(script.contains("ZIP=\"$OUT/${STEM}_${ARCH}.zip\""))
+    // 测试版频道（2026-12-17）：构建号写进包和清单，测试版清单的名字、标签和 Updater 的一样
+    #expect(script.contains("CURRENT_PROJECT_VERSION=\"$BUILD\""))
+    #expect(script.contains("+ {build: $build}"))
+    #expect(
+      script.contains(
+        "TAG=\"\(Updater.betaTag)\" && MANIFEST=\"$OUT/\(Updater.betaManifestName)\""))
+    let beta = try String(
+      contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .deletingLastPathComponent().appending(path: "build-beta.sh"),
+      encoding: .utf8)
+    #expect(beta.contains("TAG=\(Updater.betaTag);"))
+    #expect(beta.contains("/\(Updater.betaManifestName)\""))
+    #expect(
+      Updater.betaManifest.absoluteString.hasSuffix(
+        "/releases/download/macos-beta/macos-beta.json"))
   }
 
   @Test func comparesVersionsNumerically() {
@@ -454,101 +481,100 @@ struct UpdaterTests {
     #expect(Updater.isNewer("1.0.0", than: "0.9.9"))
     #expect(!Updater.isNewer("0.1.0", than: "0.1.0"))
     #expect(!Updater.isNewer("0.1.0", than: "0.2.0"))
-    // 预发布的后缀（产品体检 P1）：同号的正式版比预发布新，后缀按数字比；不同号先比号
-    #expect(Updater.isNewer("0.11.0", than: "0.11.0-beta.2"))
-    #expect(!Updater.isNewer("0.11.0-beta.2", than: "0.11.0"))
-    #expect(Updater.isNewer("0.11.0-beta.10", than: "0.11.0-beta.9"))
-    #expect(!Updater.isNewer("0.11.0-beta.1", than: "0.11.0-beta.1"))
-    #expect(Updater.isNewer("0.11.0-beta.1", than: "0.10.5"))
-    #expect(!Updater.isNewer("0.10.5-beta.1", than: "0.11.0"))
-    #expect(Updater.isNewer("0.11.1", than: "0.11.0-rc.1"))
+    // 构建号（测试版频道）：先比版本号，一样才比它；哪边没有就当一样（老清单、API 那条路）
+    #expect(
+      Updater.isNewer(
+        "0.12.0", build: "20261217.0930", than: "0.12.0", currentBuild: "20261217.0630"))
+    #expect(
+      !Updater.isNewer(
+        "0.12.0", build: "20261217.0630", than: "0.12.0", currentBuild: "20261217.0630"))
+    #expect(
+      Updater.isNewer(
+        "0.12.0", build: "20261218.0005", than: "0.12.0", currentBuild: "20261217.2355"))
+    #expect(Updater.isNewer("0.12.0", build: "20261217.0630", than: "0.12.0", currentBuild: "1"))
+    #expect(!Updater.isNewer("0.11.1", build: "20261220.0000", than: "0.12.0", currentBuild: "1"))
+    #expect(Updater.isNewer("0.12.1", build: "1", than: "0.12.0", currentBuild: "20261220.0000"))
+    #expect(!Updater.isNewer("0.12.0", build: "20261217.0630", than: "0.12.0"))
+    #expect(!Updater.isNewer("0.12.0", than: "0.12.0", currentBuild: "20261217.0630"))
   }
 
-  /// 抢先体验（产品体检 P1）：开着时清单之外再读 API 的列表、连预发布一起挑，和清单那份取新的；列表没读成用清单那份，
-  /// 两边都没有才报错。关着时照旧：读到清单就不碰 API，列表里的预发布跳过
-  @MainActor @Test func earlyAccessAlsoPicksPrereleases() async throws {
+  /// 抢先体验 = 测试版频道（2026-12-17）：开着时同时问测试版的清单（固定标签 macos-beta），和正式版那份取新的（一样新取正式版：
+  /// 同号的正式版构建号更大，测试版用户自动回到正式版）；测试版清单没问到、认不出用正式版；正式版那头一个都没问到时有测试版就
+  /// 不报错。关着时一个字不变：不问测试版的清单
+  @MainActor @Test func earlyAccessAlsoReadsBetaManifest() async throws {
     let sha = String(repeating: "0", count: 64)
-    let manifest = Data(
-      #"{"version":"0.10.5","url":"https://github.com/YyAdnBug/kitty-tools/releases/download/macos-v0.10.5/K_0.10.5_arm64.zip","sha256":"\#(sha)","page":"https://github.com/YyAdnBug/kitty-tools/releases/tag/macos-v0.10.5"}"#
-        .utf8)
-    let zip = { (version: String) in
-      [("K_\(version)_arm64.zip", "https://github.com/x/y/releases/download/\(version)/b.zip")]
+    let base = "https://github.com/YyAdnBug/kitty-tools/releases/"
+    func manifest(_ version: String, build: String?, tag: String) -> Data {
+      let extra = build.map { #","build":"\#($0)""# } ?? ""
+      return Data(
+        #"{"version":"\#(version)","url":"\#(base)download/\#(tag)/K_arm64.zip","sha256":"\#(sha)","page":"\#(base)tag/\#(tag)"\#(extra)}"#
+          .utf8)
     }
-    let list = { (entries: [String]) in Data("[\(entries.joined(separator: ","))]".utf8) }
-    let withBeta = list([
-      Self.entry(tag: "macos-v0.11.0", assets: zip("0.11.0"), prerelease: true),
-      Self.entry(tag: "macos-v0.10.5", assets: zip("0.10.5")),
-    ])
+    let stable = manifest("0.12.0", build: "20261220.0100", tag: "macos-v0.12.0")
     struct Offline: Error {}
-    func latest(early: Bool, manifest: Data?, api: (Data, Int)?) async throws -> (
-      Updater.Release?, Bool
-    ) {
-      var askedAPI = false
+    /// stable / beta：两份清单怎么答（nil = 连不上）；GitCode 连不上、API 一律限流。记下问没问测试版的清单
+    func latest(early: Bool, stable: Data?, beta: Data?) async throws -> (Updater.Release?, Bool) {
+      var askedBeta = false
       let release = try await Updater.latest(earlyAccess: early) { url in
-        if url.host() == "api.github.com" {
-          askedAPI = true
-          guard let api else { throw Offline() }
-          return api
+        if url == Updater.betaManifest {
+          askedBeta = true
+          guard let beta else { throw Offline() }
+          return (beta, 200)
         }
-        guard let manifest, url.host() == "github.com" else { throw Offline() }
-        return (manifest, 200)
+        if url.host() == "api.github.com" { return (Data(), 403) }
+        guard let stable, url.host() == "github.com" else { throw Offline() }
+        return (stable, 200)
       }
-      return (release, askedAPI)
+      return (release, askedBeta)
     }
-    // 开着：预发布 0.11.0 比清单的 0.10.5 新
-    let (beta, asked) = try await latest(early: true, manifest: manifest, api: (withBeta, 200))
-    #expect(asked && beta?.version == "0.11.0" && beta?.sha256 == nil)
-    // 关着：一个字不变（读到清单就不问 API；没清单时列表里的预发布跳过）
-    let (stable, askedOff) = try await latest(
-      early: false, manifest: manifest, api: (withBeta, 200))
-    #expect(!askedOff && stable?.version == "0.10.5" && stable?.sha256 == sha)
-    #expect(
-      try await latest(early: false, manifest: nil, api: (withBeta, 200)).0?.version == "0.10.5")
-    // 开着、预发布比正式版旧（转正之后列表里还挂着的旧预发布）：用清单那份
-    let oldBeta = list([
-      Self.entry(tag: "macos-v0.10.5-beta.1", assets: zip("0.10.5-beta.1"), prerelease: true)
-    ])
-    #expect(try await latest(early: true, manifest: manifest, api: (oldBeta, 200)).0?.sha256 == sha)
-    // 开着、API 限流 / 连不上 / 解不出来：用清单那份；清单也没有才报错
-    for api in [(Data(), 403), nil, (Data("{}".utf8), 200)] as [(Data, Int)?] {
-      #expect(try await latest(early: true, manifest: manifest, api: api).0?.version == "0.10.5")
-    }
+    // 开着：测试版比正式版新（版本号大、或同号构建号大）就用测试版
+    let newer = manifest("0.12.1", build: "20261221.0300", tag: "macos-beta")
+    let (beta, asked) = try await latest(early: true, stable: stable, beta: newer)
+    #expect(asked && beta?.prerelease == true && beta?.name == "0.12.1 (20261221.0300)")
+    #expect(beta?.sha256 == sha)
+    let sameVersion = manifest("0.12.0", build: "20261221.0300", tag: "macos-beta")
+    #expect(try await latest(early: true, stable: stable, beta: sameVersion).0?.prerelease == true)
+    // 同号的正式版后打包（构建号大）：用正式版
+    let older = manifest("0.12.0", build: "20261219.2300", tag: "macos-beta")
+    let (back, _) = try await latest(early: true, stable: stable, beta: older)
+    #expect(back?.prerelease == false && back?.name == "0.12.0")
+    // 测试版清单没问到 / 认不出（没有构建号）：用正式版
+    #expect(try await latest(early: true, stable: stable, beta: nil).0?.prerelease == false)
+    let noBuild = manifest("0.13.0", build: nil, tag: "macos-beta")
+    #expect(try await latest(early: true, stable: stable, beta: noBuild).0?.version == "0.12.0")
+    // 正式版那头一个都没问到（API 限流）：有测试版就用它，没有照旧报错
+    #expect(try await latest(early: true, stable: nil, beta: newer).0?.prerelease == true)
     await #expect(throws: UpdateError.self) {
-      try await latest(early: true, manifest: nil, api: (Data(), 429))
+      try await latest(early: true, stable: nil, beta: nil)
     }
-    #expect(
-      try await latest(early: true, manifest: nil, api: (withBeta, 200)).0?.version == "0.11.0")
-    // 列表本身：prereleases 才收预发布，收进来的带着预发布的标记；清单那份是正式版
-    #expect(try Updater.release(from: withBeta)?.version == "0.10.5")
-    #expect(try Updater.release(from: withBeta, prereleases: true)?.version == "0.11.0")
-    #expect(try Updater.release(from: withBeta, prereleases: true)?.prerelease == true)
-    #expect(try Updater.release(from: withBeta)?.prerelease == false)
-    #expect(Updater.release(fromManifest: manifest)?.prerelease == false)
+    // 关着：不问测试版的清单
+    let (plain, askedOff) = try await latest(early: false, stable: stable, beta: newer)
+    #expect(!askedOff && plain?.version == "0.12.0" && plain?.prerelease == false)
+    // API 列表里的预发布（测试版那个 release 也是）一律跳过
+    let list = Data(
+      "[\(Self.entry(tag: "macos-v0.13.0", assets: [("K_arm64.zip", "https://github.com/x/y/b.zip")], prerelease: true))]"
+        .utf8)
+    #expect(try Updater.release(from: list) == nil)
 
-    // 查的这一阵开关拨了（P1 评审）：这次的结果不算，按新口径再查。开着查到一半关掉 → 正式版，API 只问了第一轮那一次
+    // 查的这一阵开关拨了（P1 评审）：这次的结果不算，按新口径再查。开着查到一半关掉 → 正式版，测试版清单只问了第一轮那一次
     var early = true
-    var apiCalls = 0
-    func settled() async throws -> (Updater.Release?, Bool) {
-      apiCalls = 0
-      return try await Updater.settledLatest(earlyAccess: { early }) { url in
-        if url.host() == "api.github.com" {
-          apiCalls += 1
-          early.toggle()
-          return (withBeta, 200)
-        }
-        guard url.host() == "github.com" else { throw Offline() }
-        return (manifest, 200)
+    var betaCalls = 0
+    let settled = try await Updater.settledLatest(earlyAccess: { early }) { url in
+      if url == Updater.betaManifest {
+        betaCalls += 1
+        early = false
+        return (newer, 200)
       }
-    }
-    let (switchedOff, endedOff) = try await settled()
-    #expect(switchedOff?.version == "0.10.5" && !endedOff && apiCalls == 1)
-    // 没拨：一轮就完（开着的那一轮会把 early 翻掉，这里换个不翻的）
-    early = false
-    let (plain, endedPlain) = try await Updater.settledLatest(earlyAccess: { false }) { url in
       guard url.host() == "github.com" else { throw Offline() }
-      return (manifest, 200)
+      return (stable, 200)
     }
-    #expect(plain?.version == "0.10.5" && !endedPlain)
+    #expect(settled?.prerelease == false && betaCalls == 1)
+  }
+
+  /// 定时检查的间隔：正式版一天一次，开着抢先体验 4 小时一次
+  @Test func checksMoreOftenWithEarlyAccess() {
+    #expect(Updater.interval(earlyAccess: false) == .seconds(86_400))
+    #expect(Updater.interval(earlyAccess: true) == .seconds(14_400))
   }
 
   /// 抢先体验关着时预发布当没有（P1 评审）：角标 / 底栏（nudge）不提、退出时不装后台下好的预发布包；关掉那一下
@@ -579,6 +605,18 @@ struct UpdaterTests {
     #expect(
       !Updater.installsPrepared(
         beta, available: stable, skipped: nil, installOnQuit: true, earlyAccess: true))
+    // 测试版按带构建号的名字认：同号的两版不是同一个包，跳过一版不连累下一版
+    let first = Updater.Release(
+      version: "0.12.0", archive: zip, page: Updater.releasesPage, prerelease: true,
+      build: "20261217.0630")
+    let second = Updater.Release(
+      version: "0.12.0", archive: zip, page: Updater.releasesPage, prerelease: true,
+      build: "20261217.0930")
+    #expect(!Updater.same(first, second) && Updater.same(first, first))
+    #expect(Updater.nudge(second, skipped: first.name) == second)
+    #expect(Updater.nudge(first, skipped: first.name) == nil)
+    #expect(!installs(first, early: true, skipped: "0.12.0 (20261217.0630)"))
+    #expect(installs(second, early: true, skipped: "0.12.0 (20261217.0630)"))
     // 关掉那一下：发现的、下好的预发布都不要了，关于页回到「检查更新」
     let updater = Updater(state: .available(beta), skipped: nil, ready: beta)
     updater.dropPrereleases()

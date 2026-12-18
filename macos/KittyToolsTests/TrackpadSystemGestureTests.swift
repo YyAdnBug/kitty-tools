@@ -7,10 +7,10 @@ import Testing
 
 struct TrackpadSystemGestureTests {
   private func withDefaults(_ body: (UserDefaults, [UserDefaults]) -> Void) throws {
-    let names = (0..<3).map { "launchpad.system-gesture.test.\(UUID().uuidString).\($0)" }
+    let names = (0..<3).map { _ in TestDefaults.name("launchpad.system-gesture.test") }
     let values = try names.map { name in try #require(UserDefaults(suiteName: name)) }
     defer {
-      for (name, defaults) in zip(names, values) { defaults.removePersistentDomain(forName: name) }
+      for name in names { TestDefaults.remove(name) }
     }
     body(values[0], Array(values.dropFirst()))
   }

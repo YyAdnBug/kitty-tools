@@ -198,7 +198,22 @@ nonisolated enum ScrollSmoothing {
     "com.microsoft.rdc.macos", "com.apple.ScreenSharing", "com.teamviewer.TeamViewer",
     "com.philandro.anydesk", "com.realvnc.vncviewer", "tv.parsec.www",
     "com.moonlight-stream.Moonlight", "com.citrix.receiver.icaviewer.mac",
+    // iPhone 镜像：一格一格的滚轮平滑过去，手机上一格滑太远（同类工具 issue 区约 11 条，B5）；只反向
+    "com.apple.ScreenContinuity",
   ]
+
+  /// 远程控制软件被控那一端的进程（可执行文件的路径里有这些名字，不分大小写）：它们把对面的滚轮注入到这台 Mac，对面已经平滑过（B7）。
+  /// ponytail: 按名字认的这几家（系统屏幕共享、TeamViewer、AnyDesk、ToDesk、向日葵、UU 远程、RustDesk、Parsec、Splashtop、
+  /// Chrome 远程桌面）；认不出的照常平滑，有人报了再加
+  static let remoteControlNames = [
+    "screensharingd", "teamviewer", "anydesk", "todesk", "sunlogin", "uuremote", "rustdesk",
+    "parsec", "splashtop", "remoting_me2me_host",
+  ]
+
+  static func isRemoteControl(executable path: String) -> Bool {
+    let lower = path.lowercased()
+    return remoteControlNames.contains { lower.contains($0) }
+  }
 
   /// App 自己在 Info.plist 里写的分类（LSApplicationCategoryType）是游戏：「游戏」和它下面的各类（…-games）
   static func isGame(category: String?) -> Bool {
@@ -206,7 +221,20 @@ nonisolated enum ScrollSmoothing {
     return category.hasSuffix("games")
   }
 
-  /// 前台 App 停没停用平滑（反向照旧）：用户的名单、自带的那几个、游戏
+  /// 可执行文件所在的那个 App 包（最里面那一层 …/X.app，同 NSRunningApplication.bundleURL：App 里套的 App 是它自己的包）；
+  /// 不在包里的 nil
+  static func bundlePath(executable path: String) -> String? {
+    guard let range = path.range(of: "/Contents/MacOS/", options: .backwards) else { return nil }
+    let bundle = String(path[..<range.lowerBound])
+    return bundle.isEmpty ? nil : bundle
+  }
+
+  /// 不是滚轮的指针设备：通用控制的虚拟鼠标（Transport UniversalControl、厂商号 0xff00）、数位板（主用途页 0x0D 数字化仪）
+  static func isForeignPointer(transport: String?, vendor: Int?, usagePage: Int?) -> Bool {
+    transport == "UniversalControl" || vendor == 0xff00 || usagePage == 0x0D
+  }
+
+  /// 这个 App 停没停用平滑（反向照旧）：用户的名单、自带的那几个、游戏
   static func isExcluded(app: String?, category: String?, list: Set<String>) -> Bool {
     if let app, list.contains(app) || builtInExcluded.contains(app) { return true }
     return isGame(category: category)

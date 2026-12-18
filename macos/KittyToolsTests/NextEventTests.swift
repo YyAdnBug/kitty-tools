@@ -75,9 +75,9 @@ struct NextEventTests {
     #expect(NextEvent.plan(soon, now: now, lead: 300).shows)
     #expect(
       NextEvent.schedule([soon], now: now, lead: 60).next == soon.start.addingTimeInterval(-60))
-    let suite = "next-event-tests-" + UUID().uuidString
+    let suite = TestDefaults.name("next-event-tests")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     #expect(NextEvent.lead(defaults) == 600)
     defaults.set(5, forKey: Prefs.islandNextEventLead)
     #expect(NextEvent.lead(defaults) == 300)

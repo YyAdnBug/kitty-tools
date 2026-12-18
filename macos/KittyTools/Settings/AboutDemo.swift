@@ -1,6 +1,6 @@
 // 设置 › 关于里更新那三个勾选框下面的演示（2026-12-17「设置的演示」第 6 批，mac-whisker/settings.md「设置的演示」）：
 // 自动检查更新（每天自己查一次，有新版本时刘海岛上说一声）、在后台下载新版本退出时安装（下载条走满、按 ⌘Q 退出，程序坞里的图标换新）、
-// 抢先体验（还没正式发布的版本也收：左边两张版本卡，预发布那张关着时划掉）。停在哪个勾选框上演哪一段，拨了演一遍；关着的照样演、字是灰的。
+// 抢先体验（测试版频道，测试版也收：左边两张版本卡，测试版那张关着时划掉）。停在哪个勾选框上演哪一段，拨了演一遍；关着的照样演、字是灰的。
 // 一切是摆出来的：不联网、不读更新状态、不写偏好。舞台外框、小屏幕见 DemoStage.swift。
 
 import SwiftUI
@@ -98,7 +98,7 @@ struct AboutDemo: View {
         unset: .off)
     case .earlyAccess:
       .demoCaption(
-        String(localized: "还没正式发布的版本"), result: isOn ? String(localized: "也先收到") : nil,
+        String(localized: "测试版"), result: isOn ? String(localized: "也先收到") : nil,
         unset: .off)
     }
   }

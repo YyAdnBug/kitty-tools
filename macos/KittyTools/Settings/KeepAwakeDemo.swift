@@ -5,6 +5,10 @@
 // - 按时段自动：左边一天的时间条，设的时段亮着（跨过半夜的分成两截、全天整条），下面七个点是周一到周日、勾了的亮；
 //   一根「现在」的竖线走过一天，进了时段屏幕亮、出了睡着；定时关着时整条灰、字是灰的；
 // - 这些 App 开着时：左边名单里的几个 App 图标，第一个打开（底下一个点）屏幕醒着，退出后熄屏、睡着；名单空着时字是灰的。
+// - 锁屏后停（2026-12-17 合进 0.11.1 的自动停 C1）：左边杯子 + 一把锁，锁上以后屏幕盖一层锁屏；开着时杯子灭、屏幕熄、睡着，
+//   关着时杯子照亮、锁屏一直亮着；
+// - 电量低时停：左边杯子 + 一节电池往下掉（阈值那一格画一道），掉到设的那一档时停、屏幕熄、睡着；再演一回开着低电量模式
+//   （电池变黄）也停；关着时一直不睡。
 // 打开这一页先演一遍「现在」，停在哪一行演哪一段（时段的「全天 / 从 / 到」也演时段），改了演一遍。
 // 一切是摆出来的：不开保持唤醒、不读系统的睡眠设置、不写偏好；「开始」选的那一档、App 名单由页面传进来。
 // 舞台外框、小屏幕和「停在哪一行」是几块演示共用的（Settings/DemoStage.swift）。
@@ -13,9 +17,11 @@ import SwiftUI
 
 enum KeepAwakeDemoScene: Hashable {
   case now, display, schedule, apps
+  /// 自动停：锁屏后停、电量低（或开着低电量模式）时停
+  case stopOnLock, lowBattery
 
   /// 介绍页一直轮着演的
-  static let sample: [Self] = [.now, .display, .schedule]
+  static let sample: [Self] = [.now, .display, .schedule, .stopOnLock]
 }
 
 typealias KeepAwakeDemoFocus = DemoFocus<KeepAwakeDemoScene>
@@ -36,6 +42,11 @@ struct KeepAwakeDemoFrame: Equatable {
   var running = false
   /// 窗口里那条进度（电脑在干活）
   var work = 0.3
+  /// 锁屏了（屏幕上盖一层锁屏）
+  var locked = false
+  /// 电池还剩多少（%；0 = 这一段不画电池）、开着低电量模式（电池变黄）
+  var battery = 0
+  var lowPower = false
 
   static func still(_ scene: KeepAwakeDemoScene) -> Self {
     switch scene {
@@ -43,6 +54,8 @@ struct KeepAwakeDemoFrame: Equatable {
     case .display: Self(ring: 1, active: true, work: 0.7)
     case .schedule: Self(active: true, marker: 0.5, work: 0.6)
     case .apps: Self(active: true, running: true, work: 0.6)
+    case .stopOnLock: Self(screen: .asleep, work: 0.6, locked: true)
+    case .lowBattery: Self(screen: .asleep, work: 0.6, battery: 20)
     }
   }
 }
@@ -61,6 +74,9 @@ struct KeepAwakeDemo: View {
   @Environment(\.appearsActive) private var appearsActive
   @AppStorage(Prefs.keepAwakeDisplay) private var display = true
   @AppStorage(Prefs.keepAwakeSchedule) private var scheduleText = ""
+  @AppStorage(Prefs.keepAwakeStopOnLock) private var stopOnLock = true
+  @AppStorage(Prefs.keepAwakeStopOnLowBattery) private var stopOnBattery = true
+  @AppStorage(Prefs.keepAwakeBatteryThreshold) private var threshold = 20
   @State private var shown: KeepAwakeDemoScene
   @State private var frame: KeepAwakeDemoFrame
 
@@ -90,6 +106,7 @@ struct KeepAwakeDemo: View {
   private var play: KeepAwakeDemoFocus.Play {
     let values = [
       "\(display)", scheduleText, "\(preset)", apps.joined(separator: "|"), "\(sample)",
+      "\(stopOnLock)", "\(stopOnBattery)", "\(threshold)",
     ]
     if let staged {
       return .init(
@@ -136,6 +153,18 @@ struct KeepAwakeDemo: View {
         frame.active = false
         frame.running = false
       }
+    case .stopOnLock:
+      // 关着：锁了照样醒着
+      if !stopOnLock {
+        frame.screen = .lit
+        frame.active = true
+      }
+    case .lowBattery:
+      frame.battery = threshold
+      if !stopOnBattery {
+        frame.screen = .lit
+        frame.active = true
+      }
     }
     return frame
   }
@@ -164,8 +193,22 @@ struct KeepAwakeDemo: View {
       return .demoCaption(
         String(localized: "「\(AppIcons.name(for: first) ?? first)」开着"),
         result: String(localized: "不睡"))
+    case .stopOnLock:
+      return .demoCaption(
+        String(localized: "锁上屏幕"),
+        result: stopOnLock ? Self.stops : String(localized: "照旧不睡"))
+    case .lowBattery:
+      return .demoCaption(
+        frame.lowPower
+          ? String(
+            localized: "keepAwake.demo.lowPower", defaultValue: "开着低电量模式",
+            comment: "设置演示的说明（短说法）：开着低电量模式 → 保持唤醒停下")
+          : String(localized: "电量掉到 \(threshold)%"),
+        result: stopOnBattery ? Self.stops : String(localized: "照旧不睡"))
     }
   }
+
+  private static var stops: String { String(localized: "停下，屏幕照常睡") }
 
   // MARK: 左边
 
@@ -174,7 +217,60 @@ struct KeepAwakeDemo: View {
     case .now, .display: ring
     case .schedule: day
     case .apps: appIcons
+    case .stopOnLock, .lowBattery: stopping
     }
+  }
+
+  /// 自动停：左边杯子（保持唤醒中亮），右边一把锁或一节电池
+  private var stopping: some View {
+    HStack(spacing: 18) {
+      Image(symbol: "kitty.keep.awake")
+        .font(.system(size: 22, weight: .medium))
+        .foregroundStyle(frame.active ? Style.brand : Color.secondary)
+        .animation(Style.Curve.fadeIn, value: frame.active)
+      if shown == .stopOnLock {
+        Image(systemName: frame.locked ? "lock.fill" : "lock.open.fill")
+          .font(.system(size: 24, weight: .medium))
+          .foregroundStyle(.primary)
+          .contentTransition(.symbolEffect(.replace))
+          .frame(width: 36)
+      } else {
+        battery
+      }
+    }
+  }
+
+  /// 一节电池：剩多少填多少（低电量模式黄、到了阈值红），阈值那一格画一道竖线，下面写百分比
+  private var battery: some View {
+    let width: CGFloat = 56
+    let level = CGFloat(min(max(frame.battery, 0), 100)) / 100
+    let fill: Color =
+      frame.lowPower
+      ? Color(nsColor: .systemYellow)
+      : (frame.battery <= threshold ? Color(nsColor: .systemRed) : Color(nsColor: .systemGreen))
+    return VStack(spacing: 5) {
+      HStack(spacing: 2) {
+        ZStack(alignment: .leading) {
+          RoundedRectangle(cornerRadius: 5, style: .continuous)
+            .strokeBorder(Color.primary.opacity(0.5), lineWidth: 1.5)
+          RoundedRectangle(cornerRadius: 3, style: .continuous)
+            .fill(fill)
+            .frame(width: max(2, (width - 6) * level))
+            .padding(3)
+          Rectangle().fill(Color.primary.opacity(0.6))
+            .frame(width: 1, height: 20)
+            .offset(x: 3 + (width - 6) * CGFloat(threshold) / 100)
+        }
+        .frame(width: width, height: 26)
+        Capsule().fill(Color.primary.opacity(0.5)).frame(width: 3, height: 9)
+      }
+      Text(verbatim: "\(frame.battery)%")
+        .font(.system(size: 10, weight: .medium))
+        .monospacedDigit()
+        .foregroundStyle(.secondary)
+    }
+    .animation(Style.Motion.settle.curve, value: frame.battery)
+    .animation(Style.Curve.fadeIn, value: frame.lowPower)
   }
 
   /// 计时那一圈：中间一只杯子；无限期的一直满着
@@ -276,6 +372,16 @@ struct KeepAwakeDemo: View {
         .foregroundStyle(frame.active ? Style.brand : Color.black.opacity(0.35))
         .position(x: size.width - 12, y: 4.5)
         .animation(Style.Curve.fadeIn, value: frame.active)
+      // 锁屏：盖一层、正中一把锁（睡着时被下面那层盖住）
+      ZStack {
+        Color.black.opacity(0.3)
+        Image(systemName: "lock.fill")
+          .font(.system(size: 12, weight: .semibold))
+          .foregroundStyle(.white.opacity(0.9))
+          .position(x: size.width / 2, y: 22)
+      }
+      .opacity(frame.locked ? 1 : 0)
+      .animation(Style.Curve.fadeIn, value: frame.locked)
       Color.black
         .opacity(frame.screen == .lit ? 0 : (frame.screen == .dark ? 0.6 : 0.86))
         .animation(Style.Motion.settle.curve, value: frame.screen)
@@ -392,7 +498,48 @@ struct KeepAwakeDemo: View {
       guard await pause(800) else { return }
       frame.screen = .asleep
       guard await pause(1200) else { return }
+    case .stopOnLock:
+      frame.active = true
+      frame.work = 0.4
+      guard await pause(800) else { return }
+      frame.locked = true
+      guard await pause(600) else { return }
+      guard await stopOrNot(stopOnLock) else { return }
+    case .lowBattery:
+      // 电量一格格往下掉到设的那一档；再演一回开着低电量模式
+      frame.active = true
+      withTransaction(.instant) { frame.battery = threshold + 20 }
+      for step in 1...2 {
+        guard await pause(600) else { return }
+        frame.battery = threshold + 20 - 10 * step
+        frame.work += 0.1
+      }
+      guard await pause(500), await stopOrNot(stopOnBattery) else { return }
+      withTransaction(.instant) {
+        frame = KeepAwakeDemoFrame(active: true, work: 0.4, battery: 60)
+      }
+      guard await pause(700) else { return }
+      frame.lowPower = true
+      guard await pause(600), await stopOrNot(stopOnBattery) else { return }
     }
     _ = await pause(400)
+  }
+
+  /// 自动停那一下：开着就停（杯子灭、熄屏、睡着），关着照旧醒着、进度照走
+  private func stopOrNot(_ stops: Bool) async -> Bool {
+    let pause = KeepAwakeDemoFocus.pause
+    guard stops else {
+      for _ in 0..<3 {
+        frame.work += 0.1
+        guard await pause(500) else { return false }
+      }
+      return await pause(600)
+    }
+    frame.active = false
+    guard await pause(700) else { return false }
+    frame.screen = .dark
+    guard await pause(800) else { return false }
+    frame.screen = .asleep
+    return await pause(1200)
   }
 }

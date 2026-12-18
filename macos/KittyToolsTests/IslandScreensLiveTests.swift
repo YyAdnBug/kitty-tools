@@ -30,6 +30,40 @@ import Testing
 }
 
 struct IslandScreensLiveTests {
+  /// 同一张卡在接着的屏幕间往返。只摆窗口，不上屏，不需要人挪指针或插拔。
+  @MainActor
+  @Test(.enabled(if: ProcessInfo.processInfo.environment["KITTY_ISLAND_PLACEMENT"] != nil))
+  func reminderPlacement() throws {
+    let screens = NSScreen.screens
+    let builtIn = try #require(screens.first { Island.notchRect(of: $0) != nil })
+    let external = try #require(screens.first { Island.notchRect(of: $0) == nil })
+    let island = Island(showing: nil)
+    island.pin(
+      "喝水", detail: nil, symbol: "alarm.fill",
+      actions: [Island.Action("知道了") {}, Island.Action("稍后 5 分钟") {}],
+      owner: ReminderCenter.pinOwner
+    ) {}
+    let panel = island.makeWindow()
+    defer { panel.close() }
+    let container = try #require(panel.contentView)
+    for screen in [builtIn, external, builtIn, external, builtIn] {
+      island.place(panel, on: screen)
+      container.layoutSubtreeIfNeeded()
+      let shape = try #require(island.shapeTarget)
+      let notch = Island.notchRect(of: screen)
+      let top = notch?.maxY ?? (screen.visibleFrame.maxY - 8)
+      print(
+        "island-placement 屏 \(screen.frame) 窗口 \(panel.frame) 胶囊 \(shape.capsule) 内容顶 \(shape.contentTop)"
+      )
+      #expect(!panel.isVisible)
+      #expect(abs(panel.frame.midX - screen.frame.midX) < 1)
+      #expect(abs(panel.frame.maxY - top) < 1)
+      #expect(shape.capsule == (notch == nil))
+      #expect(shape.contentTop == (notch?.height ?? 2))
+      #expect(shape.frame.maxY >= shape.contentTop + Island.chin)
+    }
+  }
+
   @MainActor
   @Test(.enabled(if: ProcessInfo.processInfo.environment["KITTY_LIVE_ISLAND_SCREENS"] != nil))
   func recordReconnect() async throws {

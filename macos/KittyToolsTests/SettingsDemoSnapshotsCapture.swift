@@ -58,6 +58,8 @@ extension SnapshotProbeTests {
       Prefs.screenshotFindsElements: true, Prefs.shotHistoryDays: 0,
       Prefs.shotHistoryMegabytes: 1024,
     ])
+    // 晾衣绳从刘海右边叫出来（2026-12-17 起的几档：左边（默认）/ 右边 / 整条 / 不用）
+    let rightSide = try prefs([Prefs.clotheslineReveal: Prefs.ClotheslineReveal.right.rawValue])
     func shot(_ scene: ScreenshotPreview, _ step: Int, _ defaults: UserDefaults) -> AnyView {
       AnyView(
         PreviewStage(still: .placement, staged: (.screenshot(scene), step), notch: false)
@@ -78,7 +80,7 @@ extension SnapshotProbeTests {
       shot(.keys, 0, usual), shot(.keys, 1, usual), shot(.keys, 2, usual), shot(.keys, 3, usual),
       shot(.keys, 2, other), shot(.clotheslineReveal, 0, usual),
       shot(.clotheslineReveal, 2, usual), shot(.clotheslineReveal, 2, other),
-      shot(.clotheslineReveal, 2, third),
+      shot(.clotheslineReveal, 2, third), shot(.clotheslineReveal, 2, rightSide),
     ]
     let capture: [AnyView] = [
       shot(.elements, 0, usual), shot(.elements, 1, usual), shot(.elements, 2, usual),
@@ -130,6 +132,8 @@ extension SnapshotProbeTests {
       popover(reveal, ClotheslineDelayDemo(delay: 0.6, enabled: true, staged: 2)),
       popover(reveal, ClotheslineDelayDemo(delay: 0.3, enabled: true, staged: 3)),
       popover(reveal, ClotheslineDelayDemo(delay: 0.3, enabled: false, staged: 3)),
+      popover(reveal, ClotheslineDelayDemo(delay: 0.3, enabled: true, zone: .right, staged: 2)),
+      popover(reveal, ClotheslineDelayDemo(delay: 0.3, enabled: true, zone: .whole, staged: 3)),
       popover(pin, PinTextDemo(on: true, staged: 2)),
       popover(pin, PinTextDemo(on: false, staged: 2)),
       popover(ocr, ReleaseOCRDemo(on: true, staged: 2)),

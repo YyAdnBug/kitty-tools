@@ -32,7 +32,7 @@ struct NoteDeckTests {
   }
 
   private func prefs() throws -> (defaults: UserDefaults, suite: String) {
-    let suite = "NoteDeckTests-\(UUID().uuidString)"
+    let suite = TestDefaults.name("NoteDeckTests")
     return (try #require(UserDefaults(suiteName: suite)), suite)
   }
 
@@ -63,7 +63,7 @@ struct NoteDeckTests {
   /// 没存过的都是默认值（单测的临时偏好域里没有注册默认值），和注册的默认值是同一套
   @Test func optionsDefaultToTheRegisteredValues() throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let options = NoteDeckOptions(defaults)
     #expect(options == NoteDeckOptions())
     #expect(options.isEnabled && options.edge == .right && options.display == .main)
@@ -109,7 +109,7 @@ struct NoteDeckTests {
   /// 存了的照读；不在档位里的、类型不对的按默认算（导入的文件、手改的偏好）
   @Test func optionsReadStoredAndRejectUnknownValues() throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(false, forKey: Prefs.notesDeckEnabled)
     defaults.set("left", forKey: Prefs.notesDeckEdge)
     defaults.set("all", forKey: Prefs.notesDeckDisplay)
@@ -696,7 +696,7 @@ struct NoteDeckTests {
   /// 每台电脑只说一次（记在偏好里）；左边时说左边
   @Test func hintIsTakenOnce() throws {
     let (defaults, suite) = try prefs()
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     #expect(NoteEdge.takesHint(defaults))
     #expect(!NoteEdge.takesHint(defaults) && !NoteEdge.takesHint(defaults))
     #expect(defaults.bool(forKey: Prefs.notesDeckHintShown))

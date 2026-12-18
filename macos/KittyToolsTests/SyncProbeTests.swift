@@ -58,7 +58,7 @@ struct SyncProbeTests {
       let notes = try Database(path: root.appending(path: "\(host)-notes.sqlite3").path)
       store = try NoteStore(db: notes, wait: { _ in }, host: host)
       store.images = NoteImageStore(directory: root.appending(path: "images-\(host)"))
-      suite = "kitty-sync-probe-\(UUID().uuidString)"
+      suite = TestDefaults.name("kitty-sync-probe")
       defaults = UserDefaults(suiteName: suite)!
       SyncProbeTests.fillSettings(defaults)
       syncer = NoteSyncer(store: store, defaults: defaults)
@@ -78,7 +78,7 @@ struct SyncProbeTests {
       syncer.editing = { [] }
     }
 
-    deinit { UserDefaults().removePersistentDomain(forName: suite) }
+    deinit { TestDefaults.remove(suite) }
   }
 
   /// 设置一整份：每个同步的键都存着（默认值也算存过）、每个快捷键、再加一块和同步无关的大偏好（启动台布局、窗口位置这类）
@@ -288,9 +288,9 @@ struct SyncProbeTests {
     on.defaults.set("probe", forKey: Prefs.notesSyncLibrary)
     let off = try Mac(host: "off", root: root)
     // 对照：同样一整份偏好、没有 SettingsSync 看着的域——写偏好本身的开销
-    let plainSuite = "kitty-sync-probe-plain-\(UUID().uuidString)"
+    let plainSuite = TestDefaults.name("kitty-sync-probe-plain")
     let plain = try #require(UserDefaults(suiteName: plainSuite))
-    defer { UserDefaults().removePersistentDomain(forName: plainSuite) }
+    defer { TestDefaults.remove(plainSuite) }
     Self.fillSettings(plain)
     await Task.yield()
     func measure(_ label: String, _ write: (Int) -> Void) async {

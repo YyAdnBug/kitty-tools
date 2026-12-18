@@ -64,6 +64,9 @@ import AppKit
   /// 竖线（|）的右沿（x 和辅助功能的坐标同一根轴）：临时挪出来的图标落在它右边（MenuBarTidy.lend）；线没建 nil
   var lineMaxX: CGFloat? { hidden?.button?.window?.frame.maxX }
 
+  /// 建着的线此刻在哪（屏幕坐标）：自家图标不能在它们左边（MenuBarSections.controlBehind）
+  var lineFrames: [CGRect] { [hidden, always].compactMap { $0?.button?.window?.frame } }
+
   /// 一个图标（辅助功能的坐标，x 和屏幕坐标同一根轴）在哪段：在 ‖ 左边 = 始终隐藏，在 | 左边 = 收起，别的 = 常显。
   /// 量不到线在哪（线没建、在别的屏上）nil
   func section(of frame: CGRect?) -> MenuBarSections.Section? {

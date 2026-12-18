@@ -69,7 +69,7 @@ struct ScreenshotPreviewSketch: View {
   @AppStorage(Prefs.screenshotShutterSound) private var shutter = true
   @AppStorage(ShotKey.rectangle.prefsKey) private var rectangleKey: Data?
   @AppStorage(ShotKey.save.prefsKey) private var saveKey: Data?
-  @AppStorage(Prefs.clotheslineReveal) private var reveal = Prefs.ClotheslineReveal.middle.rawValue
+  @AppStorage(Prefs.clotheslineReveal) private var reveal = Prefs.ClotheslineReveal.left.rawValue
   @AppStorage(Prefs.screenshotFindsElements) private var findsElements = false
   @AppStorage(Prefs.screenshotFindsWebElements) private var findsWeb = false
   @AppStorage(Prefs.screenshotKeepsColors) private var keepsColors = false
@@ -244,16 +244,22 @@ struct ScreenshotPreviewSketch: View {
     }
   }
 
-  /// 叫出晾衣绳：菜单栏上亮出认的那一段（正中 / 整条 / 不用），指针停上去，绳子从菜单栏后面滑下来
+  /// 叫出晾衣绳：菜单栏上亮出认的那一段（刘海左边 / 右边 / 整条除了刘海 / 不用），指针停上去，绳子从菜单栏后面滑下来
   private var revealStage: some View {
-    let choice = Prefs.ClotheslineReveal(rawValue: reveal) ?? .middle
+    let choice = Prefs.ClotheslineReveal(rawValue: reveal) ?? .left
     let caption: Text =
       switch choice {
-      case .middle:
+      case .left:
         .demoCaption(
           String(
-            localized: "screenshot.demo.hoverMiddle", defaultValue: "停在菜单栏正中",
-            comment: "设置演示的说明（短说法）：停在菜单栏正中 → 晾衣绳滑下来"),
+            localized: "screenshot.demo.hoverLeft", defaultValue: "停在刘海左边",
+            comment: "设置演示的说明（短说法）：停在菜单栏上刘海左边那一段 → 晾衣绳滑下来"),
+          result: String(localized: "晾衣绳滑下来"))
+      case .right:
+        .demoCaption(
+          String(
+            localized: "screenshot.demo.hoverRight", defaultValue: "停在刘海右边",
+            comment: "设置演示的说明（短说法）：停在菜单栏上刘海右边那一段 → 晾衣绳滑下来"),
           result: String(localized: "晾衣绳滑下来"))
       case .whole:
         .demoCaption(String(localized: "停在菜单栏上"), result: String(localized: "晾衣绳滑下来"))
@@ -270,7 +276,7 @@ struct ScreenshotPreviewSketch: View {
       }
       StageCursor().stageSpot { size in
         if step == 0 { return CGPoint(x: size.width * 0.56 + 5, y: 62 + 7) }
-        return CGPoint(x: size.width * (choice == .whole ? 0.82 : 0.53) + 5, y: 2 + 7)
+        return CGPoint(x: size.width * MenuBarZoneSketch.hover(choice) + 5, y: 2 + 7)
       }
       Self.caption(caption)
     }
@@ -698,9 +704,21 @@ private struct ChatWindowSketch: View {
   }
 }
 
-/// 菜单栏上认的那一段：左边几个菜单、右边几个图标，叫晾衣绳的那一段亮出品牌色（正中 / 整条 / 不用时不亮）
+/// 菜单栏上认的那一段：左边几个菜单、正中刘海、右边几个图标，叫晾衣绳的那一段亮出品牌色
+/// （刘海左边 / 右边 / 除了刘海的整条；不用时不亮）
 private struct MenuBarZoneSketch: View {
   let zone: Prefs.ClotheslineReveal
+
+  /// 刘海占菜单栏的哪一截（几分之几）
+  static let notch: ClosedRange<CGFloat> = 0.44...0.56
+
+  /// 指针停在哪（几分之几）：认的那一段里
+  static func hover(_ zone: Prefs.ClotheslineReveal) -> CGFloat {
+    switch zone {
+    case .left, .off: 0.3
+    case .right, .whole: 0.72
+    }
+  }
 
   var body: some View {
     HStack(spacing: 0) {
@@ -722,13 +740,19 @@ private struct MenuBarZoneSketch: View {
         let width = proxy.size.width
         let (start, end): (CGFloat, CGFloat) =
           switch zone {
-          case .middle: (width * 0.3, width * 0.7)
+          case .left: (0, width * Self.notch.lowerBound)
+          case .right: (width * Self.notch.upperBound, width)
           case .whole: (0, width)
           case .off: (width / 2, width / 2)
           }
         Rectangle().fill(Style.brand.opacity(0.5))
           .frame(width: end - start, height: 7)
           .offset(x: start)
+        // 刘海：盖在亮的那一段上（「整条」也不算它）
+        UnevenRoundedRectangle(bottomLeadingRadius: 2, bottomTrailingRadius: 2, style: .continuous)
+          .fill(.black)
+          .frame(width: width * (Self.notch.upperBound - Self.notch.lowerBound), height: 7)
+          .offset(x: width * Self.notch.lowerBound)
       }
     }
   }
@@ -1289,6 +1313,8 @@ struct ClotheslineDelayDemo: View {
   let delay: Double
   /// 选了晾衣绳、也没选「不用悬停」（不然这一行是灰的）
   let enabled: Bool
+  /// 「叫出晾衣绳」选的那一段：菜单栏上亮哪截、指针停在哪
+  var zone = Prefs.ClotheslineReveal.left
   var staged: Int? = nil
 
   /// 每一步停多久（毫秒）：指针停到菜单栏后照设置等那么久（多 0.3 s 看清那一圈走满）
@@ -1309,9 +1335,27 @@ struct ClotheslineDelayDemo: View {
         : .demoCaption(String(localized: "叫出晾衣绳"), result: nil, unset: .off)
       StagePlainCanvas(caption: caption) {
         ZStack(alignment: .top) {
-          // 菜单栏
+          // 菜单栏：亮出认的那一段，正中是刘海
           Rectangle().fill(.primary.opacity(0.08)).frame(height: 9)
-          Rectangle().fill(Style.brand.opacity(enabled ? 0.35 : 0)).frame(width: 110, height: 9)
+          GeometryReader { proxy in
+            let width = proxy.size.width
+            let notch = MenuBarZoneSketch.notch
+            let (start, end): (CGFloat, CGFloat) =
+              switch zone {
+              case .left, .off: (0, width * notch.lowerBound)
+              case .right: (width * notch.upperBound, width)
+              case .whole: (0, width)
+              }
+            Rectangle().fill(Style.brand.opacity(enabled ? 0.35 : 0))
+              .frame(width: end - start, height: 9).offset(x: start)
+            UnevenRoundedRectangle(
+              bottomLeadingRadius: 2, bottomTrailingRadius: 2, style: .continuous
+            )
+            .fill(.black)
+            .frame(width: width * (notch.upperBound - notch.lowerBound), height: 9)
+            .offset(x: width * notch.lowerBound)
+          }
+          .frame(height: 9)
           if enabled, step >= 3 {
             ClotheslineSketch(width: 200)
               .padding(.top, 10)
@@ -1327,7 +1371,11 @@ struct ClotheslineDelayDemo: View {
               .opacity(enabled && step >= 1 && step < 3 ? 1 : 0)
           }
           .offset(x: 6, y: step == 0 ? 40 : 2)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.leading, 230 * MenuBarZoneSketch.hover(zone))
         }
+        // 菜单栏贴着顶：绳子没出来时也不往中间跑
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .clipped()
       }
     }

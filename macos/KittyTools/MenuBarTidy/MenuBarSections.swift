@@ -193,11 +193,22 @@ nonisolated enum MenuBarSections {
     frames.allSatisfy { $0.maxX <= boundary + 1 }
   }
 
-  /// 15–26：Kitty 图标在系统记的位置（离屏幕右边多远，越大越靠左）。系统存过就用存的，没存过按此刻的位置算；都没有 nil
+  /// 15–26：自家图标在系统记位置那根轴上的位置（离屏幕右边多远，越大越靠左）。按此刻的左沿算，加 1 就一定在它左边；
+  /// 系统存的旧值只在建的那一刻作数，之后系统图标一多实际位置就被挤动（2026-12-17 用户在 26 上：竖线照旧值摆到了 Kitty 右边，
+  /// 一收起连 Kitty 一起推走），量不到才用存的；都没有 nil
   static func anchorPosition(stored: Double?, frame: CGRect?, screenMaxX: CGFloat) -> Double? {
-    if let stored { return stored }
-    guard let frame, frame.width > 0 else { return nil }
-    return Double(screenMaxX - frame.maxX)
+    if let frame, frame.width > 0 { return Double(screenMaxX - frame.minX) }
+    return stored
+  }
+
+  /// 15–26：自家图标（小箭头，或没画小箭头时的 Kitty 图标）落在了某条分隔线左边——这时撑开那条线会把它一起推出屏幕、再也点不开
+  /// （2026-12-17 用户在 26 上报的）。同 Ice 的 enforceControlItemOrder、Thaw 2 的 storedHiddenPositionIsOrdered：系统自己会存出
+  /// 颠倒的顺序。线和图标不在同一条菜单栏上（换屏的那一下）、量不到都算没有
+  static func controlBehind(lines: [CGRect], control: CGRect?) -> Bool {
+    guard let control, control.width > 0 else { return false }
+    return lines.contains {
+      $0.width > 0 && abs($0.midY - control.midY) < 30 && control.minX < $0.maxX - 1
+    }
   }
 
   // MARK: - 别的收纳工具
@@ -330,6 +341,51 @@ nonisolated enum MenuBarSections {
     }
     if !other.isEmpty { result.append(PanelGroup(name: nil, section: section, items: other)) }
     return result
+  }
+
+  // MARK: - 设置页的三排（2026-12-17 全局优化 A2：用户「不会操作」，照 Ice / Thaw 的布局页直接拖）
+
+  /// 设置页布局里的一格：27 上一个 App（系统只按 App 收），15–26 上一个图标（按它在哪条线左边分段，能一个个挪）
+  struct Tile: Equatable, Sendable, Identifiable {
+    /// 「bundle id#序号」（iconKey）
+    let id: String
+    let bundle: String
+    let index: Int
+    let section: Section
+    /// 名单里有、此刻没在菜单栏上（27）：排在那一排末尾、半透明，照样能拖
+    var absent = false
+  }
+
+  /// apps：此刻在菜单栏上有图标的 App（按名字排好）。scanned：15–26 扫描那一刻每个图标在哪段（iconKey → 段，没读到位置的不列）；
+  /// 27 传 nil，按名单 list 一个 App 一格，名单里没在跑的接在后面。「始终隐藏」关着时那一段并进收起（同 effective）
+  static func tiles(
+    apps: [(bundle: String, count: Int)], scanned: [String: Section]?, list: [String: Section],
+    always: Bool
+  ) -> [Tile] {
+    func fold(_ section: Section) -> Section {
+      always || section != .alwaysHidden ? section : .hidden
+    }
+    guard let scanned else {
+      let running = Set(apps.map(\.bundle))
+      let present = apps.map {
+        Tile(
+          id: iconKey($0.bundle, 0), bundle: $0.bundle, index: 0,
+          section: fold(section(of: $0.bundle, in: list)))
+      }
+      let absent = list.filter { !running.contains($0.key) }.sorted { $0.key < $1.key }.map {
+        Tile(
+          id: iconKey($0.key, 0), bundle: $0.key, index: 0, section: fold($0.value), absent: true)
+      }
+      return present + absent
+    }
+    return apps.flatMap { app in
+      (0..<app.count).compactMap { index in
+        let id = iconKey(app.bundle, index)
+        return scanned[id].map {
+          Tile(id: id, bundle: app.bundle, index: index, section: fold($0))
+        }
+      }
+    }
   }
 
   /// 条件和新启动只放行收起的。用户明确点开的始终隐藏项单独放行。

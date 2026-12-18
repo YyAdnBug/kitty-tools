@@ -379,9 +379,9 @@ import UniformTypeIdentifiers
   /// 每一项放哪：默认值（12-09 A2：常用的、按类型才出的在第一层，终端收进去，默认关的不显示）；关掉不动放哪，再打开回到原来那一层。
   /// 按套件名开的偏好也会读到宿主 App（= Dev 版）自己的域，所以读的每个键都先明写
   @Test func placementDefaultsAndStorage() throws {
-    let suite = "FinderLinkTests-\(UUID().uuidString)"
+    let suite = TestDefaults.name("FinderLinkTests")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     #expect(
       Set(FinderMenuItem.allCases.filter(\.defaultTop)) == [
         .newFile, .copyPath, .copyText, .transfer, .compress, .extract, .fixNames, .transcribe,
@@ -455,9 +455,9 @@ import UniformTypeIdentifiers
   /// 旧版本的写法换成新的：「全部收进子菜单」开着、放哪一项都没存过 → 每项收进去（旧键留着）；「移动到」关着、「复制到」没存过 →
   /// 复制到也关。新的写法（复制到明写着、调过放哪）不动；跑两遍一样
   @Test func legacyMenuSettingsMigrate() throws {
-    let suite = "FinderLinkTests-\(UUID().uuidString)"
+    let suite = TestDefaults.name("FinderLinkTests")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let stored = { defaults.persistentDomain(forName: suite) ?? [:] }
     let migrate = { FinderMenuItem.migrateLegacy(defaults, domain: stored()) }
     defaults.set(true, forKey: Prefs.finderMenuGrouped)
@@ -489,9 +489,9 @@ import UniformTypeIdentifiers
 
   /// 凭证只在没有时生成，生成后不再变
   @Test func keyIsMadeOnce() throws {
-    let suite = "FinderLinkTests-\(UUID().uuidString)"
+    let suite = TestDefaults.name("FinderLinkTests")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     FinderLink.ensureKey(defaults)
     let first = try #require(defaults.string(forKey: Prefs.finderMenuKey))
     #expect(!first.isEmpty)
@@ -513,6 +513,33 @@ import UniformTypeIdentifiers
     #expect(Prefs.finderMenuIcons == "finderMenuIcons")
     #expect(Prefs.defaults[Prefs.finderMenuIcons] as? Bool == true)
     #expect(!SettingsSync.localKeys.contains(Prefs.finderMenuIcons))
+  }
+
+  /// 「在“X”中打开」的预设（2026-12-17 全局优化 C5 核对）：系统「终端」、iTerm2、Warp、Ghostty、VS Code、Cursor 都在
+  /// 设置里「添加」时先列出来的那张表里（装了的才列），没存过时只有系统「终端」
+  @Test func openWithPresetsCoverCommonTools() {
+    let wanted = [
+      "com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable", "com.mitchellh.ghostty",
+      "com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92",
+    ]
+    #expect(wanted.allSatisfy(FinderLink.knownTools.contains))
+    #expect(Prefs.finderOpenWithDefault == ["com.apple.Terminal"])
+  }
+
+  /// 访达扩展只读 App 的偏好、自己一个都不存（C7 ④：别家的访达扩展把设置存在扩展那边，macOS 27 上重启后丢）：
+  /// 权利里只有只读的共享偏好例外、没有 App Group；扩展源码里没有写偏好的调用。设置都在 App 自己的偏好文件里
+  @Test func extensionNeverWritesPreferences() throws {
+    let macos = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .deletingLastPathComponent()
+    let source = try String(
+      contentsOf: macos.appending(path: "KittyToolsFinder/FinderMenu.swift"), encoding: .utf8)
+    for write in [".set(", "setValue(", "removeObject(", "UserDefaults.standard", "synchronize()"] {
+      #expect(!source.contains(write), "\(write)")
+    }
+    let entitlements = try String(
+      contentsOf: macos.appending(path: "Config/Finder.entitlements"), encoding: .utf8)
+    #expect(entitlements.contains("temporary-exception.shared-preference.read-only"))
+    #expect(!entitlements.contains("read-write") && !entitlements.contains("application-groups"))
   }
 
   /// 扩展的菜单图标：icons/finder/ 的源和扩展资源目录里生成的对得上，扩展里用到的名字都有

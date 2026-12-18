@@ -228,9 +228,9 @@ import Testing
 
   // 延时截图的秒数：只认 5 / 10，导入、同步来的别的数按 5
   @Test func delaySecondsAreValidated() {
-    let name = "kitty-test-delay-\(UUID().uuidString)"
+    let name = TestDefaults.name("kitty-test-delay")
     let defaults = UserDefaults(suiteName: name)!
-    defer { defaults.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     #expect(Prefs.screenshotDelaySeconds(defaults) == 5)
     defaults.set(10, forKey: Prefs.screenshotDelay)
     #expect(Prefs.screenshotDelaySeconds(defaults) == 10)

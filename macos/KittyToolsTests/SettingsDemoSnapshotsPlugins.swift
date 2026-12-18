@@ -132,6 +132,11 @@ extension SnapshotProbeTests {
       }
       return frame
     }
+    // 自动停（0.11.1 合进来的两行）：都关着、阈值 30%
+    let stopsOff = try prefs([
+      Prefs.keepAwakeStopOnLock: false, Prefs.keepAwakeStopOnLowBattery: false,
+      Prefs.keepAwakeBatteryThreshold: 30,
+    ])
     typealias AwakeRow = (KeepAwakeDemoScene, KeepAwakeDemoFrame, Int, [String], UserDefaults)
     let awakeRows: [AwakeRow] = [
       (.now, .init(ring: 0.25, active: true), 1, [], usual),
@@ -154,6 +159,13 @@ extension SnapshotProbeTests {
       (.apps, .still(.apps), 1, apps, usual),
       (.apps, .init(screen: .asleep), 1, apps, usual),
       (.apps, .init(screen: .asleep), 1, [], usual),
+      (.stopOnLock, .init(active: true, work: 0.5, locked: true), 1, [], usual),
+      (.stopOnLock, .still(.stopOnLock), 1, [], usual),
+      (.stopOnLock, .init(active: true, work: 0.7, locked: true), 1, [], stopsOff),
+      (.lowBattery, .init(active: true, work: 0.5, battery: 30), 1, [], usual),
+      (.lowBattery, .init(screen: .asleep, work: 0.6, battery: 20), 1, [], usual),
+      (.lowBattery, .init(screen: .dark, work: 0.6, battery: 60, lowPower: true), 1, [], usual),
+      (.lowBattery, .init(active: true, work: 0.7, battery: 30), 1, [], stopsOff),
     ]
     try sheet(
       "b9-keep-awake-demo",

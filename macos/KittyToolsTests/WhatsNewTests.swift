@@ -140,9 +140,9 @@ struct WhatsNewTests {
 
   /// 账写在偏好里：新装不写；升级记下开始的时刻；碰过写一次，再碰不重写
   @Test func ledgerPersistsOnlyChanges() throws {
-    let suite = "kitty-whatsnew-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-whatsnew")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     WhatsNew.adopt(upgradingFrom: nil, to: "0.8.0", defaults: defaults, now: t0)
     #expect(defaults.object(forKey: Prefs.whatsNewStarted) == nil)
     WhatsNew.adopt(upgradingFrom: "0.7.1", to: "0.8.0", defaults: defaults, now: t0)

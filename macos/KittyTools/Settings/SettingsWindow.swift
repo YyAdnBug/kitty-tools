@@ -1,7 +1,7 @@
 // 设置窗（Whisker §6 设置）：普通 NSWindow 里放 SwiftUI 的 NavigationSplitView。左边侧栏 = 家族色块 + 页名，
 // 顶上的搜索框按每页的关键词筛页；右边每页一个页头（一句说明 + 功能页的总开关；标题只在工具栏里，2026-12-16）+ 分组表单。
 // 记住上次看的页，窗口标题跟着页走；首次安装时盖一层欢迎引导（OnboardingView）。
-// 工具栏常驻「‹ 返回」（SettingsBackButton，同系统设置）：翻译服务、网页搜索、状态屏的状态的详情页里点它或 ⌘[ 回列表，根页上藏起来（位置占着）；
+// 工具栏常驻工具栏项（SettingsBackButton）：插件页及翻译服务、网页搜索、状态屏的状态等推进页在左侧放「‹ 返回」（⌘[ 同效），根页改在右侧放空占位维持标题栏高度、不把标题往右顶；
 // 主菜单「显示 › 返回 ⌘[」同效（SettingsCommands，HIG：工具栏上的操作菜单栏里也要有）。
 // 不用 SwiftUI Settings scene：LSUIElement 应用里它会被压到别的 App 后面，浮层上的齿轮也调不到 openSettings。
 // 打开：先收起浮层 → 切成 .regular（出现 Dock 图标）并激活；关闭时切回 .accessory。
@@ -1073,32 +1073,31 @@ struct NativeHighlightOff: NSViewRepresentable {
   }
 }
 
-/// 工具栏的「‹ 返回」：根页上看不见的占位（2026-12-16 前是置灰的），推进的详情页（TranslateServiceDetail、SearchEngineDetail、StatusPresetDetail）自己再声明一个
-/// 能点的（action = dismiss），⌘[ 同效。要自己放、还得两处都放（macOS 15 实测）：NavigationStack 自带的返回按钮
-/// 桥接不进 NSHostingController 的窗口工具栏；外层声明的工具栏项在内层 NavigationStack 推进后整个丢掉。常驻是因为
-/// 工具栏一出一没，标题栏高度（28 ↔ 52）和整页内容都会跳
+/// 工具栏的「‹ 返回」：有上一级时（插件页、推进的详情页和子页）在左侧 `.navigation` 放能点的「‹」（`⌘[` 同效）；
+/// 根页（`action == nil`）不在左侧占位（2026-12-16：左侧藏透明按钮会把标题顶向右约 30 pt，和下面正文左边线错开），
+/// 改在右侧 `.primaryAction` 放无界面占位维持工具栏存在——工具栏一出一没，标题栏高度（28/32 ↔ 52）和整页内容都会跳。
+/// 要自己放、还得两处都放（macOS 15 实测）：NavigationStack 自带的返回按钮桥接不进 NSHostingController 的窗口工具栏；
+/// 外层声明的工具栏项在内层 NavigationStack 推进后整个丢掉
 struct SettingsBackButton: ToolbarContent {
   var action: (() -> Void)?
 
   var body: some ToolbarContent {
-    // 根页（没有上一级）上看不见、点不到、读屏不念（2026-12-16 用户「通用页面没有返回上一级怎么也展示了返回的按钮」：原来是
-    // 置灰的）；位置照旧占着，免得推进 / 退回时标题栏 28 ↔ 52 连着内容一起跳。26 起工具栏项自带玻璃底，一起藏掉
-    let hidden = action == nil
-    if #available(macOS 26, *) {
-      item(hidden: hidden).sharedBackgroundVisibility(hidden ? .hidden : .automatic)
+    if let action {
+      ToolbarItem(placement: .navigation) {
+        Button("返回", systemImage: "chevron.backward", action: action)
+          .keyboardShortcut("[")
+          .help("返回")
+      }
+    } else if #available(macOS 26, *) {
+      // 原生 NSToolbarSpaceItem：无视图、无玻璃底、不接事件，放在右侧维持工具栏高度，不顶开左侧标题
+      ToolbarSpacer(.fixed, placement: .primaryAction)
     } else {
-      item(hidden: hidden)
-    }
-  }
-
-  private func item(hidden: Bool) -> some ToolbarContent {
-    ToolbarItem(placement: .navigation) {
-      Button("返回", systemImage: "chevron.backward") { action?() }
-        .disabled(hidden)
-        .opacity(hidden ? 0 : 1)
-        .accessibilityHidden(hidden)
-        .keyboardShortcut("[")
-        .help("返回")
+      ToolbarItem(placement: .primaryAction) {
+        Color.clear
+          .frame(width: 1, height: 1)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+      }
     }
   }
 }

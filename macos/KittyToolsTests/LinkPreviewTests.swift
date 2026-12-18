@@ -146,7 +146,7 @@ struct LinkPreviewTests {
     entry.imageData = bitmap.representation(using: .png, properties: [:])
     entry.isLoading = false
     LinkPreview.shared.store(entry, for: url)
-    let suite = "kitty-link-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-link-test")
     let prefs = try #require(UserDefaults(suiteName: suite))
     let window = NSWindow(
       contentRect: NSRect(x: -20000, y: -20000, width: 400, height: 120),
@@ -158,7 +158,7 @@ struct LinkPreviewTests {
     window.orderFront(nil)
     defer {
       window.orderOut(nil)
-      prefs.removePersistentDomain(forName: suite)
+      TestDefaults.remove(suite)
     }
     // 先让卡片挂上（这时没什么要重解的），再丢
     window.contentView?.layoutSubtreeIfNeeded()

@@ -476,9 +476,9 @@ struct SnapshotProbeTests {
       }
     }
     // 关掉透镜 = 纯列表（设置 › 剪贴板「选中时原地展开预览」）：在临时偏好域里关掉，不碰用户自己的设置
-    let lensSuite = "kitty-snapshot-\(UUID().uuidString)"
+    let lensSuite = TestDefaults.name("kitty-snapshot")
     let noLens = try #require(UserDefaults(suiteName: lensSuite))
-    defer { noLens.removePersistentDomain(forName: lensSuite) }
+    defer { TestDefaults.remove(lensSuite) }
     noLens.set(false, forKey: Prefs.clipboardShowPreview)
     model.reset()
     try snapshot(
@@ -504,9 +504,9 @@ struct SnapshotProbeTests {
     let savedAccent = Accent.shared.choice
     defer { Accent.shared.select(savedAccent, persists: false) }
     // 通用页同时摆成外观选了「深色」：最右那张缩略图的强调色描边（临时偏好域，不动用户的外观）
-    let looksSuite = "kitty-snapshot-\(UUID().uuidString)"
+    let looksSuite = TestDefaults.name("kitty-snapshot")
     let looks = try #require(UserDefaults(suiteName: looksSuite))
-    defer { looks.removePersistentDomain(forName: looksSuite) }
+    defer { TestDefaults.remove(looksSuite) }
     looks.set(AppAppearance.dark.rawValue, forKey: Prefs.appearance)
     for choice in [AccentChoice.yellow, .graphite] {
       Accent.shared.select(choice, persists: false)
@@ -740,12 +740,12 @@ struct SnapshotProbeTests {
     // 设置 › 录制（2026-10-03 从截图页拆出来）同一份偏好：「保存到」也是那个文件夹；录屏组（录屏第 2 批）60 fps、倒数 5 秒、
     // 不显示光标；录音组（录音第 6 批）来源「两者」、「按快捷键后立即开始录音」开着（手测反馈第 3 批；默认的样子在下面
     // -default 那两张）。临时偏好域和临时文件夹，不改用户的快速保存位置
-    let shotSuite = "kitty-snapshot-\(UUID().uuidString)"
+    let shotSuite = TestDefaults.name("kitty-snapshot")
     let shotPrefs = try #require(UserDefaults(suiteName: shotSuite))
     let inbox = FileManager.default.temporaryDirectory.appending(path: "kitty-snapshot/截图收件箱")
     try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
     defer {
-      shotPrefs.removePersistentDomain(forName: shotSuite)
+      TestDefaults.remove(shotSuite)
       try? FileManager.default.removeItem(at: inbox.deletingLastPathComponent())
     }
     shotPrefs.set(inbox.path, forKey: Prefs.screenshotSaveDirectory)
@@ -799,18 +799,18 @@ struct SnapshotProbeTests {
         dark: dark, to: "\(out)/settings-clipboard-advanced\(suffix).png")
     }
     // 录制页的默认样子：没选过文件夹、30 fps、倒数 3 秒，录音来源麦克风、「按快捷键后立即开始录音」关。空的临时偏好域
-    let recordSuite = "kitty-snapshot-\(UUID().uuidString)"
+    let recordSuite = TestDefaults.name("kitty-snapshot")
     let recordPrefs = try #require(UserDefaults(suiteName: recordSuite))
-    defer { recordPrefs.removePersistentDomain(forName: recordSuite) }
+    defer { TestDefaults.remove(recordSuite) }
     for dark in [false, true] {
       try snapshot(
         RecordTab().defaultAppStorage(recordPrefs), size: NSSize(width: 640, height: 760),
         dark: dark, to: "\(out)/settings-record-default\(dark ? "-dark" : "").png")
     }
     // 设置 › 刘海岛（PR #17）排过先后、关掉一个、不列提示；临时偏好域（功能关着的那几行变灰跟着本机的功能开关）
-    let islandSuite = "kitty-snapshot-\(UUID().uuidString)"
+    let islandSuite = TestDefaults.name("kitty-snapshot")
     let islandPrefs = try #require(UserDefaults(suiteName: islandSuite))
-    defer { islandPrefs.removePersistentDomain(forName: islandSuite) }
+    defer { TestDefaults.remove(islandSuite) }
     islandPrefs.set("noteCapture\nscreenshot", forKey: Prefs.islandActionOrder)
     islandPrefs.set("recognizeText", forKey: Prefs.islandActionsOff)
     islandPrefs.set(true, forKey: Prefs.islandShowsHistory)
@@ -882,9 +882,9 @@ struct SnapshotProbeTests {
     islandNavigation.path = []
     // 设置 › 通用 › 高级…「菜单栏」（第 9 批 M1；设置改版挪进「高级…」）：显示、隐藏，各出深色；
     // 临时偏好域，不动用户的菜单栏图标
-    let barSuite = "kitty-snapshot-\(UUID().uuidString)"
+    let barSuite = TestDefaults.name("kitty-snapshot")
     let barPrefs = try #require(UserDefaults(suiteName: barSuite))
-    defer { barPrefs.removePersistentDomain(forName: barSuite) }
+    defer { TestDefaults.remove(barSuite) }
     for (name, visible) in [("shown", true), ("hidden", false)] {
       barPrefs.set(visible, forKey: Prefs.statusItemVisible)
       for dark in [false, true] {
@@ -895,9 +895,9 @@ struct SnapshotProbeTests {
       }
     }
     // 设置 › 通用 › 权限 / 备份与导出导入两个子页（设置改版；权限的状态是本机真实的授权）；临时偏好域
-    let permissionSuite = "kitty-snapshot-\(UUID().uuidString)"
+    let permissionSuite = TestDefaults.name("kitty-snapshot")
     let permissionPrefs = try #require(UserDefaults(suiteName: permissionSuite))
-    defer { permissionPrefs.removePersistentDomain(forName: permissionSuite) }
+    defer { TestDefaults.remove(permissionSuite) }
     let generalNavigation = SettingsNavigation(defaults: nil)
     for dark in [false, true] {
       for subpage in [SettingsSubpage.generalPermissions, .generalBackup] {
@@ -1002,9 +1002,9 @@ struct SnapshotProbeTests {
     Accent.shared.select(savedAccent, persists: false)
     // 设置 › 翻译 / 启动器的有序列表（N12）：整页拉长看到列表和「+ −」，外加一个详情页（不改用户的偏好和钥匙串）。
     // 网页搜索用临时的偏好域摆出各种状态：兜底、重复关键词（橙色）、网址 / 路径快捷链接、刚新建还没填的
-    let suite = "kitty-snapshot-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-snapshot")
     let engines = try #require(UserDefaults(suiteName: suite))
-    defer { engines.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     engines.set(
       SearchEngineDetail.encode(
         WebSearch.defaults.prefix(3) + [
@@ -1125,9 +1125,9 @@ struct SnapshotProbeTests {
     // 设置 › 启动器「浏览器书签与历史」（第 12 批）：只列装了的五家；Safari 没授权（橙字 + 去授权 + 说明）、
     // Chrome 书签和历史都读到、Edge 关着、Arc 没有书签文件（橙字）、Firefox 书签读到（历史关着写它搜什么）。
     // 再给 Safari 授权（数据目录能读了）看「已读到 N 条」
-    let browserSuite = "kitty-snapshot-\(UUID().uuidString)"
+    let browserSuite = TestDefaults.name("kitty-snapshot")
     let browserPrefs = try #require(UserDefaults(suiteName: browserSuite))
-    defer { browserPrefs.removePersistentDomain(forName: browserSuite) }
+    defer { TestDefaults.remove(browserSuite) }
     browserPrefs.set("safari\nchrome\narc\nfirefox", forKey: Prefs.launcherBrowserBookmarks)
     browserPrefs.set("safari\nchrome", forKey: Prefs.launcherBrowserHistory)
     for dark in [false, true] {
@@ -2441,9 +2441,9 @@ struct SnapshotProbeTests {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     Prefs.registerDefaults()
-    let name = "kitty-snapshot-event-alert-\(UUID().uuidString)"
+    let name = TestDefaults.name("kitty-snapshot-event-alert")
     let prefs = try #require(UserDefaults(suiteName: name))
-    defer { prefs.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     prefs.set(true, forKey: Prefs.islandNextEvent)
     prefs.set(true, forKey: Prefs.islandEventChime)
     prefs.set(NextEvent.StartAlert.full.rawValue, forKey: Prefs.islandEventAlert)
@@ -2513,9 +2513,9 @@ struct SnapshotProbeTests {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     Prefs.registerDefaults()
-    let name = "kitty-snapshot-awake-apps-\(UUID().uuidString)"
+    let name = TestDefaults.name("kitty-snapshot-awake-apps")
     let prefs = try #require(UserDefaults(suiteName: name))
-    defer { prefs.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     prefs.set(true, forKey: Feature.keepAwake.prefsKey)
     let size = NSSize(width: 600, height: 1180)
     try snapshot(
@@ -2535,9 +2535,9 @@ struct SnapshotProbeTests {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     Prefs.registerDefaults()
-    let name = "kitty-snapshot-record-mic-\(UUID().uuidString)"
+    let name = TestDefaults.name("kitty-snapshot-record-mic")
     let prefs = try #require(UserDefaults(suiteName: name))
-    defer { prefs.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     prefs.set(true, forKey: Feature.record.prefsKey)
     let size = NSSize(width: 640, height: 400)
     for dark in [false, true] {
@@ -2649,9 +2649,9 @@ struct SnapshotProbeTests {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     let center = HotKeyCenter()
-    let suite = "kitty-snapshot-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-snapshot")
     let prefs = try #require(UserDefaults(suiteName: suite))
-    defer { prefs.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let size = NSSize(width: 640, height: 420)
     func section(_ status: MouseButtons.Status, others: [String] = []) -> some View {
       Form {
@@ -3006,9 +3006,9 @@ struct SnapshotProbeTests {
       HomeView(model: empty), size: empty.size, dark: true, to: "\(out)/home-ports-loading-dark.png"
     )
 
-    let suite = "kitty-snapshot-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-snapshot")
     let prefs = try #require(UserDefaults(suiteName: suite))
-    defer { prefs.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     prefs.set("screenshotLastRegion\ndelayedScreenshot", forKey: Prefs.homeHidden)
     prefs.set("launcher\nclipboard", forKey: Prefs.homeOrder)
     prefs.set("builtin:port\nsystem:lock", forKey: Prefs.homeCommands)
@@ -3319,9 +3319,9 @@ struct SnapshotProbeTests {
       try window("tasks\(dark ? "-dark" : "")", tasksModel, dark: dark)
     }
     for size in Prefs.notesFontSizeChoices where size != 15 {
-      let suite = "kitty-snapshot-notes-size-\(UUID().uuidString)"
+      let suite = TestDefaults.name("kitty-snapshot-notes-size")
       let sized = try #require(UserDefaults(suiteName: suite))
-      defer { sized.removePersistentDomain(forName: suite) }
+      defer { TestDefaults.remove(suite) }
       sized.set(size, forKey: Prefs.notesFontSize)
       try snapshot(
         NotesWindowView(model: tasksModel).defaultAppStorage(sized), size: windowSize,
@@ -3350,17 +3350,17 @@ struct SnapshotProbeTests {
           length: sample.range(of: "第二行引用").location - sample.range(of: "项目主页").location)))
     try window("markdown-heading-caret", markdownModel, prepare: Self.reveal(NSRange()))
     for size in Prefs.notesFontSizeChoices where size != 15 {
-      let suite = "kitty-snapshot-notes-markdown-\(UUID().uuidString)"
+      let suite = TestDefaults.name("kitty-snapshot-notes-markdown")
       let sized = try #require(UserDefaults(suiteName: suite))
-      defer { sized.removePersistentDomain(forName: suite) }
+      defer { TestDefaults.remove(suite) }
       sized.set(size, forKey: Prefs.notesFontSize)
       try snapshot(
         NotesWindowView(model: markdownModel).defaultAppStorage(sized), size: windowSize,
         dark: false, to: "\(out)/notes-window-markdown-\(size).png")
     }
-    let plainSuite = "kitty-snapshot-notes-markdown-off-\(UUID().uuidString)"
+    let plainSuite = TestDefaults.name("kitty-snapshot-notes-markdown-off")
     let plain = try #require(UserDefaults(suiteName: plainSuite))
-    defer { plain.removePersistentDomain(forName: plainSuite) }
+    defer { TestDefaults.remove(plainSuite) }
     plain.set(false, forKey: Prefs.notesMarkdown)
     try snapshot(
       NotesWindowView(model: markdownModel).defaultAppStorage(plain), size: windowSize,
@@ -3516,9 +3516,9 @@ struct SnapshotProbeTests {
     mixModel.selection = mix.id
     let mixText = Self.spacingSample as NSString
     for spacing in NoteStyles.Spacing.allCases {
-      let suite = "kitty-snapshot-notes-spacing-\(UUID().uuidString)"
+      let suite = TestDefaults.name("kitty-snapshot-notes-spacing")
       let spaced = try #require(UserDefaults(suiteName: suite))
-      defer { spaced.removePersistentDomain(forName: suite) }
+      defer { TestDefaults.remove(suite) }
       spaced.set(spacing.rawValue, forKey: Prefs.notesLineSpacing)
       try snapshot(
         NotesWindowView(model: mixModel).defaultAppStorage(spaced), size: windowSize,
@@ -4142,13 +4142,13 @@ struct SnapshotProbeTests {
     try deck("preview-markdown", written.store) { $0.setPreview(written.ids[1]) }
 
     // MARK: 设置 › 便签「屏幕边缘」
-    let onSuite = "kitty-snapshot-notes-deck-on-\(UUID().uuidString)"
-    let offSuite = "kitty-snapshot-notes-deck-off-\(UUID().uuidString)"
+    let onSuite = TestDefaults.name("kitty-snapshot-notes-deck-on")
+    let offSuite = TestDefaults.name("kitty-snapshot-notes-deck-off")
     let on = try #require(UserDefaults(suiteName: onSuite))
     let off = try #require(UserDefaults(suiteName: offSuite))
     defer {
-      on.removePersistentDomain(forName: onSuite)
-      off.removePersistentDomain(forName: offSuite)
+      TestDefaults.remove(onSuite)
+      TestDefaults.remove(offSuite)
     }
     off.set(false, forKey: Prefs.notesDeckEnabled)
     let displays = ["内建视网膜显示器", "DELL U2720Q"]
@@ -4367,9 +4367,9 @@ struct SnapshotProbeTests {
     }
 
     // MARK: 设置 › 便签「屏幕边缘」页脚多的那句话
-    let suite = "kitty-snapshot-notes-float-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-snapshot-notes-float")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let deckNavigation = SettingsNavigation(defaults: nil)
     deckNavigation.path = [SettingsSubpage.notesDeck.route]
     try snapshot(
@@ -4688,9 +4688,9 @@ struct SnapshotProbeTests {
       .init(service: zhipu, state: .done(long)),
       .init(service: gpt, state: .running(String(long.prefix(long.count * 3 / 4)))),
     ]
-    let largeName = "KittyToolsSnapshot.\(UUID().uuidString)"
+    let largeName = TestDefaults.name("KittyToolsSnapshot")
     let large = try #require(UserDefaults(suiteName: largeName))
-    defer { large.removePersistentDomain(forName: largeName) }
+    defer { TestDefaults.remove(largeName) }
     large.set(1.4, forKey: Prefs.translateFontScale)
     for dark in [false, true] {
       let suffix = dark ? "-dark" : ""
@@ -4704,9 +4704,9 @@ struct SnapshotProbeTests {
         to: "\(out)/translate-long-large\(suffix).png")
     }
     // 折叠着的服务（2026-11-15）：GPT 折叠着没翻（只剩标题行，不发请求），Claude 折叠前就翻好了；只有智谱展开
-    let foldName = "KittyToolsSnapshot.\(UUID().uuidString)"
+    let foldName = TestDefaults.name("KittyToolsSnapshot")
     let fold = try #require(UserDefaults(suiteName: foldName))
-    defer { fold.removePersistentDomain(forName: foldName) }
+    defer { TestDefaults.remove(foldName) }
     fold.set([gpt.id, claude.id].joined(separator: "\n"), forKey: Prefs.translateCollapsedServices)
     coordinator.beginInput()
     coordinator.sourceText = "Collapsed services wait until you open them."
@@ -4746,9 +4746,9 @@ struct SnapshotProbeTests {
         to: "\(out)/translate-free-fallback\(dark ? "-dark" : "").png")
     }
     // 复制即译开着（顶栏品牌粉状态胶囊）+ 固定（粉色图钉）：偏好放进临时的 suite，不碰 dev 版的真实设置
-    let suiteName = "KittyToolsSnapshot.\(UUID().uuidString)"
+    let suiteName = TestDefaults.name("KittyToolsSnapshot")
     let suite = try #require(UserDefaults(suiteName: suiteName))
-    defer { suite.removePersistentDomain(forName: suiteName) }
+    defer { TestDefaults.remove(suiteName) }
     suite.set(true, forKey: Prefs.translateCopyToTranslate)
     suite.set(true, forKey: Prefs.floatingPinned)
     coordinator.beginInput()
@@ -4942,9 +4942,9 @@ struct SnapshotProbeTests {
       ("-filter", { m in m.kind = .image }),
     ]
     for (on, names) in [(true, states.map(\.0)), (false, ["", "-open"])] {
-      let suite = "kitty-snapshot-\(UUID().uuidString)"
+      let suite = TestDefaults.name("kitty-snapshot")
       let prefs = try #require(UserDefaults(suiteName: suite))
-      defer { prefs.removePersistentDomain(forName: suite) }
+      defer { TestDefaults.remove(suite) }
       prefs.set(on, forKey: Prefs.clipboardImageRows)
       for dark in on ? [false, true] : [false] {
         for (name, configure) in states where names.contains(name) {
@@ -5499,9 +5499,9 @@ struct SnapshotProbeTests {
         CGRect(x: frame.minX + 24, y: frame.maxY - 60 - CGFloat(row) * 28, width: 280, height: 10))
     }
     let desktop = try #require(context.makeImage())
-    let suite = "kitty-snapshot-corners-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-snapshot-corners")
     let prefs = try #require(UserDefaults(suiteName: suite))
-    defer { prefs.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let region = CGRect(x: 40, y: 40, width: 300, height: 160)
     let states: [(String, Bool, (SelectionView) -> Void)] = [
       ("corner-window-hover", true, { $0.mouse = CGPoint(x: 300, y: 160) }),
@@ -5751,11 +5751,11 @@ struct SnapshotProbeTests {
       db: Database(path: ":memory:"), directory: root.appending(path: "shots"))
     defer { try? FileManager.default.removeItem(at: root) }
     let model = ShotHistoryModel(history: history)
-    let suites = ["kitty-snapshot-\(UUID().uuidString)", "kitty-snapshot-\(UUID().uuidString)"]
+    let suites = [TestDefaults.name("kitty-snapshot"), TestDefaults.name("kitty-snapshot")]
     let keeps = try #require(UserDefaults(suiteName: suites[0]))
     let off = try #require(UserDefaults(suiteName: suites[1]))
     defer {
-      for (prefs, name) in zip([keeps, off], suites) { prefs.removePersistentDomain(forName: name) }
+      for name in suites { TestDefaults.remove(name) }
     }
     for prefs in [keeps, off] { prefs.set(true, forKey: Feature.screenshot.prefsKey) }
     keeps.set(true, forKey: Prefs.shotHistory)
@@ -6012,9 +6012,9 @@ struct SnapshotProbeTests {
   /// 那两类停用）、导入（带密钥的文件，文件里的保留天数比本机短、新打开了退出时清空 → 橙字提醒）。设置、快捷键读临时偏好域，
   /// 片段、收藏、生词本在内存库里，密钥是假的，不读钥匙串
   private func renderTransfer(_ out: String) throws {
-    let suite = "kitty-snapshot-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-snapshot")
     let prefs = try #require(UserDefaults(suiteName: suite))
-    defer { prefs.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     prefs.set(AppAppearance.dark.rawValue, forKey: Prefs.appearance)
     prefs.set(1, forKey: Prefs.clipboardRetentionDays)
     prefs.set(true, forKey: Prefs.clipboardClearOnQuit)
@@ -6141,9 +6141,9 @@ struct SnapshotProbeTests {
     try SettingsBackup.store(payload, kind: .beforeImport, in: backups, creates: false)
     var backedUp = transfer
     backedUp.backupFolder = backups
-    let backupSuite = "kitty-snapshot-\(UUID().uuidString)"
+    let backupSuite = TestDefaults.name("kitty-snapshot")
     let backupPrefs = try #require(UserDefaults(suiteName: backupSuite))
-    defer { backupPrefs.removePersistentDomain(forName: backupSuite) }
+    defer { TestDefaults.remove(backupSuite) }
     let section = { (dark: Bool, name: String) in
       try self.snapshot(
         Form { TransferSection(transfer: backedUp) }.formStyle(.grouped)
@@ -6421,9 +6421,9 @@ struct SnapshotProbeTests {
         AnyView(EmptyView())
       },
       size: NSSize(width: 780, height: 1260), dark: false, to: "\(out)/launchpad-settings.png")
-    let name = "kitty-snapshot-launchpad-hidden-\(UUID().uuidString)"
+    let name = TestDefaults.name("kitty-snapshot-launchpad-hidden")
     let prefs = try #require(UserDefaults(suiteName: name))
-    defer { prefs.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     prefs.set([apps[1].id, apps[4].id].joined(separator: "\n"), forKey: Prefs.launchpadHiddenApps)
     for dark in [false, true] {
       try snapshot(
@@ -6440,9 +6440,9 @@ struct SnapshotProbeTests {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     Prefs.registerDefaults()
-    let name = "kitty-snapshot-features-\(UUID().uuidString)"
+    let name = TestDefaults.name("kitty-snapshot-features")
     let prefs = try #require(UserDefaults(suiteName: name))
-    defer { prefs.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     let images = FileManager.default.temporaryDirectory.appending(path: name)
     defer { try? FileManager.default.removeItem(at: images) }
     let store = try ClipboardStore(
@@ -6492,9 +6492,9 @@ struct SnapshotProbeTests {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     Prefs.registerDefaults()
-    let name = "kitty-snapshot-plugins-\(UUID().uuidString)"
+    let name = TestDefaults.name("kitty-snapshot-plugins")
     let prefs = try #require(UserDefaults(suiteName: name))
-    defer { prefs.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     let navigation = SettingsNavigation(defaults: nil)
     navigation.fresh = [
       "plugin-keep-awake", "plugin-bluetooth-snooze", "plugin-smooth-scroll",
@@ -6567,9 +6567,9 @@ struct SnapshotProbeTests {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     Prefs.registerDefaults()
-    let name = "kitty-snapshot-bt-\(UUID().uuidString)"
+    let name = TestDefaults.name("kitty-snapshot-bt")
     let prefs = try #require(UserDefaults(suiteName: name))
-    defer { prefs.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     prefs.set(true, forKey: Feature.bluetoothSnooze.prefsKey)
     for dark in [false, true] {
       try snapshot(
@@ -6594,9 +6594,9 @@ struct SnapshotProbeTests {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     Prefs.registerDefaults()
-    let name = "kitty-snapshot-menubar-\(UUID().uuidString)"
+    let name = TestDefaults.name("kitty-snapshot-menubar")
     let prefs = try #require(UserDefaults(suiteName: name))
-    defer { prefs.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     prefs.set(true, forKey: Feature.menuBarTidy.prefsKey)
     prefs.set(MenuBarSections.NewApps.ask.rawValue, forKey: Prefs.menuBarTidyNewApps)
     let tidy = MenuBarTidy(defaults: prefs)
@@ -6624,20 +6624,44 @@ struct SnapshotProbeTests {
       .init(
         bundleID: "com.tencent.xinWeChat", name: "微信", pid: -1, count: 1, outsideApplications: false
       ),
+      // 装着的 App：布局里画得出真图标（上面几个是假的 bundle id，画占位符号）
+      .init(
+        bundleID: "com.apple.Safari", name: "Safari", pid: -1, count: 1, outsideApplications: false),
     ]
     tidy.sections = [
-      "io.clash.verge": .hidden, "com.tencent.xinWeChat": .hidden,
+      "io.clash.verge": .hidden, "com.tencent.xinWeChat": .hidden, "com.apple.Safari": .hidden,
+      "com.apple.iCal": .hidden,
       "com.netease.uuremote": .alwaysHidden,
       "eu.exelban.Stats": .shown, "com.apple.TextInputMenuAgent": .shown,
       "dev.local.agent": .hidden,
       "example.backup.helper": .alwaysHidden, "example.cloud.drive": .hidden,
     ]
+    // 2026-12-17 A2 A4：页上是三排布局（名单里没在运行的两个半透明接在后面）+ 常用的几行，别的在「高级…」
     for dark in [false, true] {
       try snapshot(
         MenuBarTidyTab(tidy: tidy, trusted: true).defaultAppStorage(prefs),
-        size: NSSize(width: 640, height: 1900), dark: dark,
+        size: NSSize(width: 640, height: 1100), dark: dark,
         to: "\(out)/menubar-tidy-settings\(dark ? "-dark" : "").png")
     }
+    // 「始终隐藏」开着：三排
+    prefs.set(true, forKey: Prefs.menuBarTidyAlwaysHidden)
+    for dark in [false, true] {
+      try snapshot(
+        MenuBarTidyTab(tidy: tidy, trusted: true).defaultAppStorage(prefs),
+        size: NSSize(width: 640, height: 1100), dark: dark,
+        to: "\(out)/menubar-tidy-settings-always\(dark ? "-dark" : "").png")
+    }
+    // 「高级…」表单：顶上、中间、底
+    for (name, fraction) in [("top", 0.0), ("middle", 0.5), ("bottom", 1.0)] {
+      for dark in [false, true] {
+        try snapshot(
+          MenuBarTidyTab(tidy: tidy, trusted: true, drawsAdvanced: true).defaultAppStorage(prefs),
+          size: NSSize(width: 480, height: 480), dark: dark,
+          to: "\(out)/menubar-tidy-advanced-\(name)\(dark ? "-dark" : "").png"
+        ) { Self.scroll($0, to: fraction) }
+      }
+    }
+    prefs.removeObject(forKey: Prefs.menuBarTidyAlwaysHidden)
     // #101：旧版留下的开关记录只列出来供核对，不拨系统开关。
     if !MenuBarSystemSwitch.isAvailable, !MenuBarTidy.usesDividers {
       tidy.pendingSwitchReview = ["example.backup.helper", "example.cloud.drive"]
@@ -6649,9 +6673,15 @@ struct SnapshotProbeTests {
       }
       tidy.pendingSwitchReview = []
     }
-    // 15–26（两条分隔线）：没有名单，一句怎么拖；微信、Clash 落在刘海后面（摆的刘海）
+    // 15–26（两条分隔线）：一个图标一格、按扫到的位置分排（Stats 三个图标分在两排）；微信、Clash 落在刘海后面（摆的刘海）
     tidy.apps[0].frames = [CGRect(x: 800, y: 7, width: 30, height: 24)]
     tidy.apps[5].frames = [CGRect(x: 840, y: 7, width: 24, height: 24)]
+    tidy.scannedSections = [
+      "io.clash.verge#0": .shown, "com.apple.TextInputMenuAgent#0": .shown,
+      "dev.local.agent#0": .hidden, "eu.exelban.Stats#0": .shown, "eu.exelban.Stats#1": .hidden,
+      "eu.exelban.Stats#2": .hidden, "com.netease.uuremote#0": .hidden,
+      "com.tencent.xinWeChat#0": .shown, "com.apple.Safari#0": .hidden,
+    ]
     for dark in [false, true] {
       try snapshot(
         MenuBarTidyTab(
@@ -6659,9 +6689,18 @@ struct SnapshotProbeTests {
           notches: [CGRect(x: 756, y: 0, width: 200, height: 37)]
         )
         .defaultAppStorage(prefs),
-        size: NSSize(width: 640, height: 860), dark: dark,
+        size: NSSize(width: 640, height: 1000), dark: dark,
         to: "\(out)/menubar-tidy-legacy\(dark ? "-dark" : "").png")
     }
+    // 15–26 没有辅助功能授权：读不到图标、拖不了，橙字说
+    let apps = tidy.apps
+    tidy.apps = []
+    try snapshot(
+      MenuBarTidyTab(tidy: tidy, trusted: false, legacy: true).defaultAppStorage(prefs),
+      size: NSSize(width: 640, height: 900), dark: false,
+      to: "\(out)/menubar-tidy-legacy-access.png")
+    tidy.apps = apps
+    tidy.scannedSections = [:]
     // 普通面板只列收起，始终隐藏另开一页。紧凑横条、滚动和网格。
     let model = MenuBarPanelModel()
     func item(_ bundle: String, _ name: String, _ hint: Character, index: Int = 0)
@@ -6781,13 +6820,6 @@ struct SnapshotProbeTests {
     try snapshot(
       MenuBarPanelView(model: blank), size: blank.size, dark: false,
       to: "\(out)/menubar-tidy-search-wifi.png")
-    // 「高级…」（第 6 批）：图标间距、名单跟着同步
-    for dark in [false, true] {
-      try snapshot(
-        MenuBarTidyTab(tidy: tidy, trusted: true, drawsAdvanced: true).defaultAppStorage(prefs),
-        size: NSSize(width: 480, height: 480), dark: dark,
-        to: "\(out)/menubar-tidy-advanced\(dark ? "-dark" : "").png")
-    }
     for block in [MenuBarTidy.Block.outsideApplications, .rival] {
       tidy.block = block
       try snapshot(
@@ -6804,9 +6836,9 @@ struct SnapshotProbeTests {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     Prefs.registerDefaults()
-    let name = "kitty-snapshot-smooth-\(UUID().uuidString)"
+    let name = TestDefaults.name("kitty-snapshot-smooth")
     let prefs = try #require(UserDefaults(suiteName: name))
-    defer { prefs.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     prefs.set(true, forKey: Feature.smoothScroll.prefsKey)
     let scroll = SmoothScroll(defaults: prefs, observes: false)
     for dark in [false, true] {
@@ -6844,9 +6876,9 @@ struct SnapshotProbeTests {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     Prefs.registerDefaults()
-    let name = "kitty-snapshot-trackpad-\(UUID().uuidString)"
+    let name = TestDefaults.name("kitty-snapshot-trackpad")
     let prefs = try #require(UserDefaults(suiteName: name))
-    defer { prefs.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     prefs.set(true, forKey: Feature.trackpadGestures.prefsKey)
     let conflicts = TrackpadGesturesTab.Fixed(
       conflicts: .init(lookUp: true, drag: true, tapToClick: true))
@@ -6918,9 +6950,9 @@ struct SnapshotProbeTests {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     Prefs.registerDefaults()
-    let name = "kitty-snapshot-trackpad-demo-\(UUID().uuidString)"
+    let name = TestDefaults.name("kitty-snapshot-trackpad-demo")
     let prefs = try #require(UserDefaults(suiteName: name))
-    defer { prefs.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     prefs.set(true, forKey: Feature.trackpadGestures.prefsKey)
     prefs.set(
       "4.tap=action:clipboard\n3.tap=action:screenshot\n3.doubleTap=command:system:lock\n"
@@ -7014,10 +7046,10 @@ struct SnapshotProbeTests {
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     Prefs.registerDefaults()
     var suites: [(name: String, defaults: UserDefaults)] = []
-    defer { for suite in suites { suite.defaults.removePersistentDomain(forName: suite.name) } }
+    defer { for suite in suites { TestDefaults.remove(suite.name) } }
     /// 一个临时偏好域，写好这几样
     func prefs(_ values: [String: Any]) throws -> UserDefaults {
-      let name = "kitty-snapshot-demos-\(UUID().uuidString)"
+      let name = TestDefaults.name("kitty-snapshot-demos")
       let defaults = try #require(UserDefaults(suiteName: name))
       suites.append((name, defaults))
       for (key, value) in values { defaults.set(value, forKey: key) }
@@ -7138,9 +7170,9 @@ struct SnapshotProbeTests {
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     Prefs.registerDefaults()
     var suites: [(name: String, defaults: UserDefaults)] = []
-    defer { for suite in suites { suite.defaults.removePersistentDomain(forName: suite.name) } }
+    defer { for suite in suites { TestDefaults.remove(suite.name) } }
     func prefs(_ values: [String: Any]) throws -> UserDefaults {
-      let name = "kitty-snapshot-tidy-demo-\(UUID().uuidString)"
+      let name = TestDefaults.name("kitty-snapshot-tidy-demo")
       let defaults = try #require(UserDefaults(suiteName: name))
       suites.append((name, defaults))
       for (key, value) in values { defaults.set(value, forKey: key) }
@@ -7228,9 +7260,9 @@ struct SnapshotProbeTests {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     Prefs.registerDefaults()
-    let name = "kitty-snapshot-snippet-\(UUID().uuidString)"
+    let name = TestDefaults.name("kitty-snapshot-snippet")
     let prefs = try #require(UserDefaults(suiteName: name))
-    defer { prefs.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let store = try ClipboardStore(
@@ -7490,9 +7522,9 @@ struct SnapshotProbeTests {
     try shot("unresponsive", MenuReading(shortcuts: [], finished: false), app: "卡住的 App")
     try shot("unreadable", MenuReading(shortcuts: [], unreadable: true), app: "没有菜单的 App")
 
-    let name = "kitty-snapshot-app-shortcuts-\(UUID().uuidString)"
+    let name = TestDefaults.name("kitty-snapshot-app-shortcuts")
     let prefs = try #require(UserDefaults(suiteName: name))
-    defer { prefs.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     prefs.set(true, forKey: Feature.appShortcuts.prefsKey)
     for dark in [false, true] {
       try snapshot(
@@ -7520,9 +7552,9 @@ struct SnapshotProbeTests {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     Prefs.registerDefaults()
-    let name = "kitty-snapshot-finder-\(UUID().uuidString)"
+    let name = TestDefaults.name("kitty-snapshot-finder")
     let prefs = try #require(UserDefaults(suiteName: name))
-    defer { prefs.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     prefs.set(true, forKey: Feature.finderMenu.prefsKey)
     let some = "node_modules, .git, *.log, build/out, Screenshot*.png, .venv, dist, coverage"
     prefs.set(some, forKey: Prefs.finderCompressSkip)
@@ -7707,9 +7739,9 @@ struct SnapshotProbeTests {
   @Test(.enabled(if: directory != nil)) func settingsPreview() throws {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
-    let suite = "kitty-snapshot-preview-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-snapshot-preview")
     let prefs = try #require(UserDefaults(suiteName: suite))
-    defer { prefs.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let size = NSSize(width: 480, height: PreviewStage.height)
     for choice in Prefs.ShotPlacement.allCases {
       prefs.set(choice.rawValue, forKey: Prefs.screenshotPlacement)
@@ -7826,9 +7858,9 @@ struct SnapshotProbeTests {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     Prefs.registerDefaults()
-    let name = "kitty-snapshot-thumbnails-\(UUID().uuidString)"
+    let name = TestDefaults.name("kitty-snapshot-thumbnails")
     let prefs = try #require(UserDefaults(suiteName: name))
-    defer { prefs.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     prefs.set("mouse", forKey: Prefs.clipboardPanelPosition)
     prefs.set("last", forKey: Prefs.launcherPanelPosition)
     prefs.set("mouse", forKey: Prefs.translatePanelPosition)
@@ -7903,9 +7935,9 @@ struct SnapshotProbeTests {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     Prefs.registerDefaults()
-    let name = "kitty-snapshot-whatsnew-\(UUID().uuidString)"
+    let name = TestDefaults.name("kitty-snapshot-whatsnew")
     let prefs = try #require(UserDefaults(suiteName: name))
-    defer { prefs.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     let navigation = SettingsNavigation(defaults: nil)  // 换页不写用户的偏好
     navigation.page = .general
     navigation.fresh = ["reminders", "features"]
@@ -8002,9 +8034,9 @@ struct SnapshotProbeTests {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     Prefs.registerDefaults()
-    let name = "kitty-snapshot-sync-\(UUID().uuidString)"
+    let name = TestDefaults.name("kitty-snapshot-sync")
     let prefs = try #require(UserDefaults(suiteName: name))
-    defer { prefs.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
     let store = try NoteStore(db: Database(path: ":memory:"))
     let size = NSSize(width: 640, height: 1000)
     func section(_ prepare: (NoteSyncer) -> Void = { _ in }) -> some View {
@@ -8194,6 +8226,84 @@ struct SnapshotProbeTests {
         $0.status = .off
         $0.lastSync = now.addingTimeInterval(-3600)
       }, size: size, dark: false, to: "\(out)/sync-notes-off.png")
+  }
+
+  /// macOS 15 的面板底（OverlayPanel.material 的毛玻璃 + 圆角蒙版 + PanelRim 的描边），在 26 起的开发机上也画出来看
+  /// （issue #106：1x 屏上蒙版圆角大一倍、四角漏白）：1x / 2x × 浅 / 深 × 深色壁纸 / 白底，另出左上角放大 8 倍的
+  /// `-corner` 图。窗口自称 1x / 2x（ScaledWindow）。屏外画不出背后的模糊，毛玻璃是平的。几秒，图以 panel-fallback- 开头：
+  /// -only-testing:'KittyToolsTests/SnapshotProbeTests/panelFallback()'
+  @Test(.enabled(if: directory != nil)) func panelFallback() throws {
+    let out = try #require(Self.directory)
+    let backdrops = [
+      ("wall", NSColor(srgbRed: 0.12, green: 0.16, blue: 0.24, alpha: 1)), ("page", NSColor.white),
+    ]
+    for dark in [false, true] {
+      for scale in [1, 2] as [CGFloat] {
+        for (name, backdrop) in backdrops {
+          let path = "\(out)/panel-fallback-\(dark ? "dark" : "light")-\(name)-\(Int(scale))x"
+          guard Self.wants(path) else { continue }
+          let margin: CGFloat = 24
+          let panel = NSSize(width: 360, height: 146)
+          let size = NSSize(width: panel.width + margin * 2, height: panel.height + margin * 2)
+          let window = ScaledWindow(
+            contentRect: NSRect(origin: NSPoint(x: -20000, y: -20000), size: size),
+            styleMask: [.borderless], backing: .buffered, defer: false)
+          window.scale = scale
+          window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+          let container = NSView(frame: NSRect(origin: .zero, size: size))
+          container.wantsLayer = true
+          container.layer?.backgroundColor = backdrop.cgColor
+          let effect = OverlayPanel.material()
+          effect.blendingMode = .withinWindow
+          effect.frame = NSRect(origin: NSPoint(x: margin, y: margin), size: panel)
+          let host = NSHostingView(
+            rootView: VStack(spacing: 0) {
+              SearchLine(symbol: "magnifyingglass") {
+                Text("搜索 App、算式；空格开头搜文件").font(.system(size: 20)).foregroundStyle(.tertiary)
+                  .frame(maxWidth: .infinity, alignment: .leading)
+              }
+              .frame(height: LauncherPanelView.searchHeight)
+              Spacer(minLength: 0)
+            }
+            .frame(width: panel.width, height: panel.height)
+            .overlay(PanelRim().rim))
+          host.frame = effect.bounds
+          effect.addSubview(host)
+          container.addSubview(effect)
+          window.contentView = container
+          window.orderFront(nil)
+          for _ in 0..<5 { RunLoop.main.run(until: Date.now.addingTimeInterval(0.1)) }
+          let rep = try #require(
+            NSBitmapImageRep(
+              bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale),
+              pixelsHigh: Int(size.height * scale), bitsPerSample: 8, samplesPerPixel: 4,
+              hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
+              bitsPerPixel: 0))
+          rep.size = size
+          container.cacheDisplay(in: container.bounds, to: rep)
+          window.orderOut(nil)
+          try #require(rep.representation(using: .png, properties: [:]))
+            .write(to: URL(filePath: "\(path).png"))
+          // 左上角 56 × 56 pt（含背景 16 pt）放大成 448 × 448，不插值
+          let cg = try #require(rep.cgImage)
+          let crop = try #require(
+            cg.cropping(
+              to: CGRect(x: 8 * scale, y: 8 * scale, width: 56 * scale, height: 56 * scale)))
+          let zoom = try #require(
+            CGContext(
+              data: nil, width: 448, height: 448, bitsPerComponent: 8, bytesPerRow: 0,
+              space: CGColorSpaceCreateDeviceRGB(),
+              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+          zoom.interpolationQuality = .none
+          zoom.draw(crop, in: CGRect(x: 0, y: 0, width: 448, height: 448))
+          let zoomed = try #require(zoom.makeImage())
+          try #require(
+            NSBitmapImageRep(cgImage: zoomed).representation(using: .png, properties: [:])
+          )
+          .write(to: URL(filePath: "\(path)-corner.png"))
+        }
+      }
+    }
   }
 
   /// 程序坞预览（第九族第 2 批）：面板（程序坞在下面 / 左边、窗口多到要滚、没有屏幕录制授权、长标题），浅深各一份；
@@ -8844,9 +8954,9 @@ struct SnapshotProbeTests {
     }
     // 设置 › 启动器「脚本命令」「命令」两节、推进去的「命令和别名」表（改过别名的 kill → k、和网页搜索撞了的 g、关掉的端口）
     // 和「怎么写脚本」；一个读不成的脚本；偏好用临时的域（不碰宿主 App 的）
-    let suite = "kitty-snapshot-scripts-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-snapshot-scripts")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     var settings = LauncherCommands.Settings(
       aliases: ["builtin:kill": "k", LauncherCommands.scriptID(json): "g"], off: ["builtin:port"])
     settings.set(false, for: LauncherCommands.scriptID(scripts[2]))
@@ -8914,9 +9024,9 @@ struct SnapshotProbeTests {
     ]
     var text = try #require(AppAliases().setting("wx, 聊天", for: apps[0]))
     text = try #require(AppAliases(text: text).setting("code, 编辑器, work code", for: apps[1]))
-    let suite = "kitty-snapshot-app-aliases-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-snapshot-app-aliases")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(text, forKey: Prefs.launcherAppAliases)
     let model = LauncherModel(usage: try LauncherUsage(db: Database(path: ":memory:")), apps: apps)
     model.appAliasesText = { text }
@@ -8947,9 +9057,9 @@ struct SnapshotProbeTests {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     Prefs.registerDefaults()
-    let suite = "kitty-snapshot-batch8-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-snapshot-batch8")
     let prefs = try #require(UserDefaults(suiteName: suite))
-    defer { prefs.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     prefs.set(10, forKey: Prefs.screenshotDelay)
     let navigation = SettingsNavigation(defaults: nil)
     let english = InterfaceLanguage.isEnglish
@@ -9010,6 +9120,17 @@ struct SnapshotProbeTests {
   }
 
   /// 截图自检：把视图里第一个滚动区滚到底（拍页面最底下那几行）
+  /// 滚到第一个滚动视图的某处（0 顶、1 底）
+  private static func scroll(_ root: NSView, to fraction: CGFloat) {
+    func scrollView(in view: NSView) -> NSScrollView? {
+      if let scroll = view as? NSScrollView { return scroll }
+      return view.subviews.firstNonNil(scrollView(in:))
+    }
+    guard let scroll = scrollView(in: root), let document = scroll.documentView else { return }
+    let range = max(0, document.bounds.height - scroll.contentSize.height)
+    document.scroll(NSPoint(x: 0, y: range * fraction))
+  }
+
   private static func scrollToBottom(_ root: NSView) {
     func scrollView(in view: NSView) -> NSScrollView? {
       if let scroll = view as? NSScrollView { return scroll }
@@ -9196,9 +9317,9 @@ struct SnapshotProbeTests {
     _ = await ThumbnailView.load(image.id, images: store.images, maxPixel: ThumbnailView.lensPixel)
     let model = ClipboardPanelModel(store: store)
     model.cardsLayout = true
-    let suite = "kitty-snapshot-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-snapshot")
     let prefs = try #require(UserDefaults(suiteName: suite))
-    defer { prefs.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     prefs.set(false, forKey: Prefs.clipboardLinkPreview)  // 不联网
     let states: [(String, CGFloat, (ClipboardPanelModel) -> Void)] = [
       ("", 1470, { _ in }),
@@ -9786,9 +9907,9 @@ extension SnapshotProbeTests {
       try snapshot(
         IslandView(island: island), size: geometry.windowSize, dark: dark, to: "\(out)/\(name).png")
     }
-    let suite = "kitty-snapshot-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-snapshot")
     let prefs = try #require(UserDefaults(suiteName: suite))
-    defer { prefs.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     try snapshot(
       NavigationStack { ExternalNoticesPage() }.defaultAppStorage(prefs),
       size: NSSize(width: 640, height: 620), dark: false, to: "\(out)/external-settings-off.png")

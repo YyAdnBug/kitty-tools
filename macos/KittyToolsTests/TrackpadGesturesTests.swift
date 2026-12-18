@@ -351,10 +351,10 @@ struct TrackpadGesturesTests {
 
   /// 系统的三指手势（拍板 B6）：两个域里有一个是「三指轻点 = 查询」（2）/ 开着三指拖移就算；只读
   @Test func systemThreeFingerGesturesAreRead() throws {
-    let names = (0..<2).map { _ in "kitty-test-\(UUID().uuidString)" }
+    let names = (0..<2).map { _ in TestDefaults.name("kitty-test") }
     let builtIn = try #require(UserDefaults(suiteName: names[0]))
     let magic = try #require(UserDefaults(suiteName: names[1]))
-    defer { for name in names { UserDefaults.standard.removePersistentDomain(forName: name) } }
+    defer { for name in names { TestDefaults.remove(name) } }
     #expect(TrackpadSystemConflicts.read([builtIn, magic]) == TrackpadSystemConflicts())
     builtIn.set(0, forKey: TrackpadSystemConflicts.lookUpKey)
     magic.set(2, forKey: TrackpadSystemConflicts.lookUpKey)
@@ -643,9 +643,9 @@ struct TrackpadEdgeTests {
   /// 偏好：没存过全关、每步跟着动作（0.055）、触感层次、细调关；存着的每步夹进 0.01…0.2，0 / 不是有限数用默认；认不出的动作、触感当默认
   /// （存着的不动）；只有设了动作的边进 steps；注册的默认值四条边各四个键
   @Test func edgeSettingsReadFromPrefs() throws {
-    let suite = "kitty-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     #expect(EdgeSlide.defaults.count == 20)
     #expect(FingerGesture.Edge.left.effectKey == "trackpadEdgeLeft")
     #expect(FingerGesture.Edge.bottom.fineKey == "trackpadEdgeBottomFine")
@@ -768,9 +768,9 @@ struct TrackpadEdgeSwitchTests {
 
   /// 切换 App 一排几个（他的切换栏宽度）：没存过 9 个、不是正数当默认、多了夹到 20；屏幕摆不下时按屏宽少摆、至少一个
   @Test func switcherSlots() throws {
-    let suite = "TrackpadEdgeSwitchTests.\(UUID())"
+    let suite = TestDefaults.name("TrackpadEdgeSwitchTests")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.register(defaults: EdgeSlide.defaults)
     #expect(EdgeSlide(.top, in: defaults).slots == 9)
     defaults.set(12, forKey: FingerGesture.Edge.top.slotsKey)
@@ -1029,9 +1029,9 @@ struct TrackpadGestureTargetTests {
     let some = HotKeyBlock.Rule.only([.clipboard])
     #expect(!TrackpadGestureTarget.system(.mute).isBlocked(by: some))
     #expect(TrackpadGestureTarget.keys(nil).isBlocked(by: .all))
-    let suite = "TrackpadGestureTargetTests.\(UUID())"
+    let suite = TestDefaults.name("TrackpadGestureTargetTests")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set("4.tap=action:clipboard\n9.tap=action:x", forKey: Prefs.trackpadGestureBindings)
     TrackpadGestureBindings.change(
       Self.three, to: .keys(HotKey(keyCode: 0, modifiers: 0)), in: defaults)

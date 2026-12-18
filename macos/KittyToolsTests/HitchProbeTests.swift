@@ -36,9 +36,9 @@ struct HitchProbeTests {
     let trace = directory.appending(path: "hitches.trace")
     try? FileManager.default.removeItem(at: trace)
     Prefs.registerDefaults()
-    let name = "kitty-hitch-probe-\(UUID().uuidString)"
+    let name = TestDefaults.name("kitty-hitch-probe")
     let prefs = try #require(UserDefaults(suiteName: name))
-    defer { prefs.removePersistentDomain(forName: name) }
+    defer { TestDefaults.remove(name) }
 
     // 1. 挂上 xctrace，等它说开始录了。直接起 xctrace 本身（经 xcrun 起的话中断只到 xcrun、传不到 xctrace——
     // 2026-12-09 第一次跑：没停下来、测试宿主退出后那份 7.8 GB 的 trace 没存成）；--time-limit 是中断没生效时的保险

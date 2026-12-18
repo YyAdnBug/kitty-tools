@@ -808,9 +808,9 @@ struct LocalizationTests {
     let ours = ["zh-Hans", "en", "zh-Hant"]
     func run(_ stored: [String: Any], system: [String]) throws -> (kept: Bool, after: [String: Any])
     {
-      let name = "kitty-tests.language.\(UUID().uuidString)"
+      let name = TestDefaults.name("kitty-tests.language")
       let defaults = try #require(UserDefaults(suiteName: name))
-      defer { defaults.removePersistentDomain(forName: name) }
+      defer { TestDefaults.remove(name) }
       defaults.setPersistentDomain(stored, forName: name)
       let kept = InterfaceLanguage.keepChineseOnUpgrade(
         defaults, domainName: name, system: system, localizations: ours)
@@ -839,9 +839,9 @@ struct LocalizationTests {
   /// 英语时简体中文）；推出来就是注册的默认值（简体中文 / 英语）、或者一种都不支持的不写
   @Test func seedsTranslateLanguagesOnNewInstall() throws {
     func run(_ stored: [String: Any], system: [String]) throws -> [String: Any] {
-      let name = "kitty-tests.translate-lang.\(UUID().uuidString)"
+      let name = TestDefaults.name("kitty-tests.translate-lang")
       let defaults = try #require(UserDefaults(suiteName: name))
-      defer { defaults.removePersistentDomain(forName: name) }
+      defer { TestDefaults.remove(name) }
       defaults.setPersistentDomain(stored, forName: name)
       Lang.seedNewInstall(defaults, domainName: name, system: system)
       return defaults.persistentDomain(forName: name) ?? [:]

@@ -22,17 +22,21 @@ struct AdvancedButton: View {
 }
 
 extension View {
-  /// 这一页的「高级…」表单（navigation.advanced == page 时出来）。inline：截图自检直接画表单本身（sheet 画不进屏外截图）
+  /// 这一页的「高级…」表单（navigation.advanced == page 时出来）。inline：截图自检直接画表单本身（sheet 画不进屏外截图）；
+  /// inlineHeight：截图自检把表单拉高、一张图拍全（nil = 照真的 480 高，里面滚）
   func advancedSheet<Content: View>(
-    _ page: SettingsPage, inline: Bool = false, @ViewBuilder content: @escaping () -> Content
+    _ page: SettingsPage, inline: Bool = false, inlineHeight: CGFloat? = nil,
+    @ViewBuilder content: @escaping () -> Content
   ) -> some View {
-    modifier(AdvancedSheetModifier(page: page, inline: inline, sheet: content))
+    modifier(
+      AdvancedSheetModifier(page: page, inline: inline, inlineHeight: inlineHeight, sheet: content))
   }
 }
 
 private struct AdvancedSheetModifier<Sheet: View>: ViewModifier {
   let page: SettingsPage
   let inline: Bool
+  let inlineHeight: CGFloat?
   let sheet: () -> Sheet
   @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -41,7 +45,8 @@ private struct AdvancedSheetModifier<Sheet: View>: ViewModifier {
 
   @ViewBuilder func body(content: Content) -> some View {
     if inline {
-      AdvancedSheet(page: page, height: AdvancedSheet<Sheet>.height, content: sheet)
+      AdvancedSheet(
+        page: page, height: inlineHeight ?? AdvancedSheet<Sheet>.height, content: sheet)
     } else {
       presenting(content)
     }

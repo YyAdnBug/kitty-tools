@@ -146,9 +146,9 @@ struct AudioRecorderTests {
     #expect(summary(mp4, .locked) == ["已保存已录的部分", "锁屏时已自动停止 · 没能转成 m4a，存的是 mp4 · 1:05", "warning"])
     #expect(summary(nil, .cancelled) == [])
 
-    let suite = "kitty-test-audio-recover-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-audio-recover")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let folder = FileManager.default.temporaryDirectory.appending(path: "kitty-audio-\(UUID())")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -173,9 +173,9 @@ struct AudioRecorderTests {
   /// 授权（注入，不真弹框、不真录音）：拒绝过 = 不录、岛「需要麦克风授权」、收尾时打开系统设置（microphoneDenied）；
   /// 没问过、刚点了不允许 = 不录、不打开系统设置；等授权框时再按了一次（stop）= 框返回后当取消、不出岛。都不留文件和「进行中」记录
   @Test func permissionOutcomes() async throws {
-    let suite = "kitty-test-audio-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-audio")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let folder = FileManager.default.temporaryDirectory.appending(path: "kitty-audio-\(UUID())")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -241,9 +241,9 @@ struct AudioRecorderTests {
     Prefs.registerDefaults()
     let registered = UserDefaults.standard.volatileDomain(forName: UserDefaults.registrationDomain)
     #expect(registered[Prefs.audioRecordSource] as? String == "microphone")
-    let suite = "kitty-test-source-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-source")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     #expect(AudioRecorder.Source(defaults) == .microphone)
     for source in [AudioRecorder.Source.system, .both, .microphone] {
       defaults.set(source.rawValue, forKey: Prefs.audioRecordSource)
@@ -293,9 +293,9 @@ struct AudioRecorderTests {
   /// 记录、不留文件），之后 start() 不再开始；close() 当场收掉、不回调；真正开始那一刻才读来源、才问 allowsStart，不允许
   /// 同样按取消收尾、不问麦克风授权；允许了才算开始（isStarted）
   @Test func readyPhaseCancelsWithoutTraces() async throws {
-    let suite = "kitty-test-audio-ready-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-audio-ready")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let folder = FileManager.default.temporaryDirectory.appending(path: "kitty-audio-\(UUID())")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -414,9 +414,9 @@ struct AudioRecorderTests {
         atPath: broken.deletingPathExtension().appendingPathExtension("m4a").path))
     #expect(ScreenRecorder.savedURL(for: broken, in: folder, medium: .audio).pathExtension == "mp4")
 
-    let suite = "kitty-test-audio-mp4-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-audio-mp4")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(broken.path, forKey: Prefs.audioRecordingInProgress)
     let found = try #require(
       await ScreenRecorder.recover(into: folder, defaults: defaults, medium: .audio))
@@ -427,9 +427,9 @@ struct AudioRecorderTests {
   /// 「两者」（录屏管线只录声音）：麦克风授权没问过时开录前问（没有遮罩）；等框时再按一次 = 取消（不开流、不出岛、不留文件和
   /// 「进行中」记录），点了不允许的来源弹回「系统声音」、不碰录制条的麦克风开关。授权状态和系统框都是注入的
   @Test func bothStopWhileAskingCancels() async throws {
-    let suite = "kitty-test-audio-both-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-test-audio-both")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     defaults.set(AudioRecorder.Source.both.rawValue, forKey: Prefs.audioRecordSource)
     let folder = FileManager.default.temporaryDirectory.appending(path: "kitty-audio-\(UUID())")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

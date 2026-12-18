@@ -531,11 +531,11 @@ import Testing
   /// 临时名记账：用着的记进偏好、用完去掉；启动时把上次留下的删掉（权限是 000 的文件夹也删得掉），名字不是 .kitty-<UUID> 的不碰
   @Test func leftoverTemporariesAreCleaned() async throws {
     let root = try makeRoot()
-    let suite = "ArchivesTests-\(UUID())"
+    let suite = TestDefaults.name("ArchivesTests")
     let ledger = try #require(UserDefaults(suiteName: suite))
     defer {
       try? FileManager.default.removeItem(at: root)
-      UserDefaults().removePersistentDomain(forName: suite)
+      TestDefaults.remove(suite)
       FileMoves.ledger = nil
     }
     FileMoves.ledger = ledger

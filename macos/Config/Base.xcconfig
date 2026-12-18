@@ -4,7 +4,11 @@
 
 // 版本号唯一数据源；build-dmg.sh 从产物的 Info.plist 读回
 MARKETING_VERSION = 0.11.1
+// 构建号（CFBundleVersion）：build-dmg.sh 打包时在命令行上换成 UTC 时刻「年月日.时分」（只增不减，Updater 版本号一样时比它）；
+// 平时编出来的是 1
 CURRENT_PROJECT_VERSION = 1
+// 测试版的记号（Info.plist 的 KittyUpdateChannel）：build-beta.sh 打包时换成 beta，关于页、环境信息据此写「测试版」；平时空着
+KITTY_UPDATE_CHANNEL =
 APP_BUNDLE_ID = com.yy.kitty-tools.native
 // 公开网址（issue #78，Shell/PublicLinks.swift）：别的程序推提示上岛用的 kittytools://；Debug 改成 kittytools-dev。发布后不改
 PUBLIC_URL_SCHEME = kittytools

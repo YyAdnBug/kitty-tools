@@ -213,7 +213,9 @@ enum Prefs {
   /// 体检 D18 原来那样）/ clothesline 挂到屏幕顶上的晾衣绳上 / none 都不要（只进历史，飞行卡片落地停 0.9 s 就滑走）
   static let screenshotPlacement = "screenshotPlacement"
   /// 晾衣绳怎么叫出来（2026-12-14 用户反馈「整条菜单栏都是触发器」，拍板 D1，ClotheslineReveal 的 rawValue）：
-  /// middle 鼠标停在菜单栏正中那一段（默认，新装、升级上来的都是）/ whole 整条菜单栏 / off 不用悬停（只用快捷键、主界面）
+  /// left 刘海左边那一整段（默认；没刘海的屏是左半边）/ right 刘海右边 / whole 整条菜单栏 / off 不用悬停（只用快捷键、主界面）。
+  /// 0.11.0 的默认是 middle（正中三分之一）：刘海屏上大半是刘海、再让出岛的耳朵就只剩两条窄缝，右边那条又压着菜单栏图标，
+  /// 2026-12-17 用户「不是很好触发」「整个刘海的左侧都可以触发」，换成 left；存着 middle 的读出来认不得、按默认的 left
   static let clotheslineReveal = "clotheslineReveal"
   /// 指针在那一段上停住多久才叫出来（拍板 D2，秒：0.3 / 0.6 / 1，默认 0.3；同刘海岛的「停多久展开」）
   static let clotheslineRevealDelay = "clotheslineRevealDelay"
@@ -404,6 +406,12 @@ enum Prefs {
   /// 保持唤醒「这些 App 开着时」（bundle id 的数组；第七轮体检 N7，注册默认值空数组）：列表里任何一个开着就保持唤醒。
   /// 跟着设置导出，**不同步**（SettingsSync.localKeys：装了哪些 App 每台不同，同定时）
   nonisolated static let keepAwakeApps = "keepAwakeApps"
+  /// 保持唤醒：锁屏后停（2026-12-17 全局优化 C1，默认开）：手动那一段停掉，定时、App 触发的解锁后接着来
+  nonisolated static let keepAwakeStopOnLock = "keepAwakeStopOnLock"
+  /// 保持唤醒：电量低或开着低电量模式时停（C1，默认开）；阈值是下面那个（没接电源、低于它就停）
+  nonisolated static let keepAwakeStopOnLowBattery = "keepAwakeStopOnLowBattery"
+  /// 保持唤醒「电量低于」的阈值（%，KeepAwake.batteryThresholds 那几档，默认 20）
+  nonisolated static let keepAwakeBatteryThreshold = "keepAwakeBatteryThreshold"
   /// 点「稍后」推几分钟（设置 › 提醒，默认 5，C8）
   static let remindersSnoozeMinutes = "remindersSnoozeMinutes"
   /// 挑的系统表情有动画版时自动下载（EmojiPack，2026-11-05，默认开；设置 › 状态屏 / 提醒两页各一行）
@@ -579,6 +587,9 @@ enum Prefs {
   nonisolated static let bluetoothSnoozeHeld = "bluetoothSnoozeHeld"
   nonisolated static let bluetoothSnoozeOffAt = "bluetoothSnoozeOffAt"
   nonisolated static let bluetoothSnoozeOnAt = "bluetoothSnoozeOnAt"
+  /// 睡眠关蓝牙：关之前连着的设备（蓝牙地址的数组，2026-12-17 全局优化 C2），醒来蓝牙打开后逐个连回、用完就删。
+  /// 同上，这台电脑自己的状态，**不注册默认值**（不导出、不同步）
+  nonisolated static let bluetoothSnoozeDevices = "bluetoothSnoozeDevices"
 
   /// 平滑滚动（插件，2026-11-17，SmoothScroll/）：平滑程度 0…100（默认 50）、滚动距离（百分比 50…300，默认 100）、
   /// 鼠标上下 / 左右反向（默认关；跟着这台 Mac 接的鼠标，不同步，SettingsSync.localKeys）、停用的 App（bundle id 的数组，
@@ -649,6 +660,8 @@ enum Prefs {
   nonisolated static let menuBarTidyHoverDelay = "menuBarTidyHoverDelay"
   /// 第一次添加时摆过了：15–26 把竖线摆到 Kitty 图标紧左边、27 把 Kitty 左边的 App 记成收起（各只做一次）。这台 Mac 自己的，不注册默认值
   nonisolated static let menuBarTidyLaidOut = "menuBarTidyLaidOut"
+  /// 第一次添加时刘海岛那一句「Kitty 左边的图标收起来了」说过了（2026-12-17 全局优化 A3）。这台 Mac 自己的，不注册默认值
+  nonisolated static let menuBarTidyIntroduced = "menuBarTidyIntroduced"
   /// 设置 › 刘海岛「列出收起的菜单栏图标」（菜单栏收纳插件添加了才有那一排，默认开；跟着导出、同步）
   nonisolated static let islandMenuBarIcons = "islandMenuBarIcons"
   /// 键位映射插件（PR #43）：每把键盘的规则（KeyRemapping.Profile 数组的 JSON，键盘按「厂商:产品:连接方式:序列号」认）。
@@ -1041,7 +1054,7 @@ enum Prefs {
       screenshotCursor: false,
       captureHideDesktopIcons: false,
       screenshotPlacement: ShotPlacement.corner.rawValue,
-      clotheslineReveal: ClotheslineReveal.middle.rawValue,
+      clotheslineReveal: ClotheslineReveal.left.rawValue,
       clotheslineRevealDelay: 0.3,
       screenshotToolbarAlign: "right",
       screenshotCopyAs: "image",
@@ -1148,6 +1161,9 @@ enum Prefs {
       transcribeLiveCorrect: false,
       keepAwakeSchedule: "",
       keepAwakeApps: [String](),
+      keepAwakeStopOnLock: true,
+      keepAwakeStopOnLowBattery: true,
+      keepAwakeBatteryThreshold: 20,
     ].merging(Feature.allCases.map { ($0.prefsKey, $0.defaultOn as Any) }) { current, _ in current }
       .merging(FinderMenuItem.allCases.map { ($0.prefsKey, $0.defaultOn as Any) }) { current, _ in
         current
@@ -1195,22 +1211,23 @@ enum Prefs {
     }
   }
 
-  /// 晾衣绳从菜单栏哪一段叫出来（clotheslineReveal，拍板 D1）
+  /// 晾衣绳从菜单栏哪一段叫出来（clotheslineReveal，拍板 D1；2026-12-17 正中换成左 / 右半边）
   enum ClotheslineReveal: String, CaseIterable {
-    case middle, whole, off
+    case left, right, whole, off
 
     var title: String {
       switch self {
-      case .middle: String(localized: "停在菜单栏正中")
+      case .left: String(localized: "停在菜单栏左半边")
+      case .right: String(localized: "停在菜单栏右半边")
       case .whole: String(localized: "停在菜单栏任意处")
       case .off: String(localized: "不用悬停")
       }
     }
 
-    /// 偏好里存的（导入、同步来的不信：认不出来按默认的正中）
+    /// 偏好里存的（导入、同步来的不信，0.11.0 的 middle 也认不得：都按默认的左半边）
     static func current(_ defaults: UserDefaults = .standard) -> ClotheslineReveal {
       defaults.string(forKey: Prefs.clotheslineReveal).flatMap(ClotheslineReveal.init(rawValue:))
-        ?? .middle
+        ?? .left
     }
   }
 

@@ -165,9 +165,9 @@ struct LaunchpadRecheckTests {
     #expect(TrackpadSystemGesture.combined([nil, nil]) == true)
     #expect(TrackpadSystemGesture.combined([true, false]) == true)
     #expect(TrackpadSystemGesture.combined([nil, true]) == true)
-    let suite = "launchpad.recheck.\(UUID().uuidString)"
+    let suite = TestDefaults.name("launchpad.recheck")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     #expect(TrackpadSystemGesture.pinchSetting(defaults) == nil)
     defaults.set(0, forKey: TrackpadSystemGesture.fourFingerKey)
     defaults.set(0, forKey: TrackpadSystemGesture.fiveFingerKey)

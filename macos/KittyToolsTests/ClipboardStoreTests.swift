@@ -524,9 +524,9 @@ struct ClipboardStoreTests {
     let (store, db) = try makeStore()
     store.record(text("留着", ago: 2))
     store.record(text("删掉"))
-    let suite = "kitty-clipboard-idle-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-clipboard-idle")
     let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { TestDefaults.remove(suite) }
     let model = ClipboardPanelModel(store: store)
     model.defaults = defaults
     model.idleCommitDelay = .milliseconds(50)
@@ -791,7 +791,7 @@ struct ClipboardStoreTests {
     let window = NSWindow(
       contentRect: NSRect(x: -20000, y: -20000, width: ClipboardPanelView.width, height: 520),
       styleMask: [.borderless], backing: .buffered, defer: false)
-    let suite = "kitty-lens-test-\(UUID().uuidString)"
+    let suite = TestDefaults.name("kitty-lens-test")
     let prefs = try #require(UserDefaults(suiteName: suite))
     ClipRowFrames.users += 1
     window.contentView = NSHostingView(
@@ -802,7 +802,7 @@ struct ClipboardStoreTests {
       {
         window.orderOut(nil)
         ClipRowFrames.users -= 1
-        prefs.removePersistentDomain(forName: suite)
+        TestDefaults.remove(suite)
       }
     )
   }

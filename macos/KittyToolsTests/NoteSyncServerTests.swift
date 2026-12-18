@@ -37,7 +37,7 @@ struct NoteSyncServerTests {
       let db = try Database(path: ":memory:", wal: false)
       store = try NoteStore(db: db, wait: { _ in }, host: host)
       store.images = NoteImageStore(directory: root.appending(path: "图片-\(host)"))
-      suite = "kitty-webdav-tests-\(UUID().uuidString)"
+      suite = TestDefaults.name("kitty-webdav-tests")
       defaults = UserDefaults(suiteName: suite)!
       syncer = NoteSyncer(
         store: store, defaults: defaults, mirrors: root.appending(path: "镜像-\(host)"))
@@ -52,7 +52,7 @@ struct NoteSyncServerTests {
       syncer.savePassword = { [unowned self] in password = $0 }
     }
 
-    deinit { UserDefaults().removePersistentDomain(forName: suite) }
+    deinit { TestDefaults.remove(suite) }
   }
 
   private func makeServer() throws -> String {
