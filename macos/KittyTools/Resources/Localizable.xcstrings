@@ -8336,13 +8336,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "mouse,middle button,side button,mouse button,back button,forward button"
+            "value" : "mouse,middle button,side button,mouse button,back button,forward button,button mapping,mouse button mapping,remap mouse buttons,side button mapping,mouse remap"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "鼠标,中键,侧键,侧边键,鼠标键,按键,前进键,后退键"
+            "value" : "鼠标,中键,侧键,侧边键,鼠标键,按键,前进键,后退键,按键映射,鼠标按键映射,鼠标映射,侧键映射,改鼠标键,鼠标改键,鼠标侧键"
           }
         }
       }
@@ -59029,12 +59029,22 @@
         }
       }
     },
-    "给中键、侧键设一个动作，按一下就做，键盘快捷键照样能用。设了的键在所有 App 里都归 Kitty；要在某个 App 里保持原样，把它加进下面的「在这些 App 里停用」。左右键不能设。要「辅助功能」授权。" : {
+    "给中键、侧键设一个动作，按一下就做，键盘快捷键照样能用；也能发一个快捷键给前台 App（比如 ⌃→ 切到右边的桌面），或者做系统动作。设了的键在所有 App 里都归 Kitty；要在某个 App 里保持原样，把它加进下面的「在这些 App 里停用」。左右键不能设。要「辅助功能」授权。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Give the middle and side buttons an action: one press does it, and keyboard shortcuts keep working. A button you set belongs to Kitty in every app; to keep its usual behavior in an app, add the app to “Turn Off in These Apps” below. The left and right buttons can’t be set. Needs Accessibility access."
+            "value" : "Give the middle and side buttons an action: one press does it, and keyboard shortcuts keep working. A button can also send a shortcut to the frontmost app (such as ⌃→ to move to the desktop on the right) or do a system action. A button you set belongs to Kitty in every app; to keep its usual behavior in an app, add the app to “Turn Off in These Apps” below. The left and right buttons can’t be set. Needs Accessibility access."
+          }
+        }
+      }
+    },
+    "给中键、侧键设个动作；别的键按一下就录下，不用填编号" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Give the middle and side buttons an action; press any other button to record it, no codes needed"
           }
         }
       }
@@ -62130,6 +62140,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Full License"
+          }
+        }
+      }
+    },
+    "设了 %lld 颗" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld set"
           }
         }
       }

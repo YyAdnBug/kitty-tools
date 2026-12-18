@@ -1,9 +1,11 @@
 // 设置 › 快捷键「鼠标按键」一节（issue #92，2026-12-13 拍板「全部按推荐」；行为在 Shell/MouseButtons.swift）：一行一颗键，
-// 右边弹出菜单选做什么（快捷键页那几节动作 + 启动器命令，同触控板手势那份菜单、不列「系统」）。中键、侧键 4、侧键 5 三行一直在，
+// 右边弹出菜单选做什么（同触控板手势那份菜单：快捷键页那几节动作、「系统」（发送快捷键和几个系统动作，2026-12-18 加）、启动器
+// 命令）；选了「发送快捷键」菜单左边出一个录制框（KeyTarget.mouseKeys，同触控板手势）。中键、侧键 4、侧键 5 三行一直在，
 // 别的键（第 6 颗起、带 ⌘⌥⌃⇧ 的）点「添加别的键…」后在这扇窗口里按一下：按的是已经有的那一行就描一圈，键盘按键（鼠标驱动把
 // 那颗键改成了键盘组合）说一句去上面录。录的时候全局热键和鼠标键的拦截都停着（KeyTarget.mouse，同录制框）。
 // 不带修饰键的中键设了东西，那一行下面提醒一句（浏览器开新标签、按住平移）。没有「辅助功能」授权、授权有却接不住、别的改鼠标
 // 按键的工具在运行时，最上面一行橙字。设成「不设」= 删掉这一行写的（三行固定的照旧在）。
+// 文件末尾的 MouseButtonsLink：平滑滚动、键位映射两页上指到这一节的「鼠标按键 ›」（2026-12-18 可发现性）。
 
 import AppKit
 import Carbon.HIToolbox
@@ -89,7 +91,7 @@ struct MouseButtonsSection: View {
       InfoHeader(
         "鼠标按键",
         info:
-          "给中键、侧键设一个动作，按一下就做，键盘快捷键照样能用。设了的键在所有 App 里都归 Kitty；要在某个 App 里保持原样，把它加进下面的「在这些 App 里停用」。左右键不能设。要「辅助功能」授权。"
+          "给中键、侧键设一个动作，按一下就做，键盘快捷键照样能用；也能发一个快捷键给前台 App（比如 ⌃→ 切到右边的桌面），或者做系统动作。设了的键在所有 App 里都归 Kitty；要在某个 App 里保持原样，把它加进下面的「在这些 App 里停用」。左右键不能设。要「辅助功能」授权。"
       )
       .settingsAnchor(.hotkeysMouse)
     }
@@ -158,8 +160,12 @@ struct MouseButtonsSection: View {
         }
       }
       Spacer(minLength: 8)
+      if case .keys(let key) = target {
+        HotKeyRecorder(
+          target: .mouseKeys(button, key), center: center, message: .constant(nil), width: 120)
+      }
       Picker(selection: binding(button, bindings)) {
-        TargetMenuItems(current: target, commands: commands, system: false, none: "不设")
+        TargetMenuItems(current: target, commands: commands, none: "不设")
       } label: {
         Text(verbatim: button.display)
       }
@@ -169,15 +175,18 @@ struct MouseButtonsSection: View {
     .settingsHighlight(flash == button)
   }
 
-  /// 选了一项：从偏好现读再改（同触控板手势页）；刚按出来的那颗选了才写
+  /// 选了一项：从偏好现读再改（同触控板手势页）；刚按出来的那颗选了才写。「发送快捷键」在菜单里只有一项（keys(nil)）：
+  /// 录好的组合在菜单左边的录制框里，再选一次这一项不清掉它
   private func binding(_ button: MouseButton, _ bindings: MouseButtonBindings)
     -> Binding<TrackpadGestureTarget?>
   {
     Binding {
-      bindings[button]
+      if case .keys = bindings[button] { return .keys(nil) }
+      return bindings[button]
     } set: { target in
       if pending == button { pending = nil }
       var fresh = MouseButtonBindings(text: text)
+      if target == .keys(nil), case .keys = fresh[button] { return }
       fresh[button] = target
       text = fresh.text
     }
@@ -278,5 +287,24 @@ struct MouseButtonsSection: View {
     guard isCapturing else { return }
     center.recording = nil
     center.reload()
+  }
+}
+
+/// 平滑滚动、键位映射两页上的「鼠标按键 ›」（2026-12-18 可发现性，mac-native §1「让已有的功能找得到」：装了平滑滚动的人
+/// 想给侧键设动作，找到键位映射那边要填 HID 编号、卡住了）：行尾写设了几颗，点了跳到快捷键页这一节、描一圈。
+/// 设和录只在快捷键页（同 HotKeysLink）
+struct MouseButtonsLink: View {
+  @AppStorage(Prefs.mouseButtonBindings) private var text = ""
+  @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
+
+  var body: some View {
+    let count = MouseButtonBindings(text: text).buttons.count
+    let value: LocalizedStringResource = count == 0 ? "未设置" : "设了 \(count) 颗"
+    SettingsPushRow(
+      title: "鼠标按键", symbol: "computermouse.fill", color: SettingsPage.hotkeys.color,
+      detail: "给中键、侧键设个动作；别的键按一下就录下，不用填编号", value: value
+    ) {
+      navigation?.open(.hotkeysMouse)
+    }
   }
 }

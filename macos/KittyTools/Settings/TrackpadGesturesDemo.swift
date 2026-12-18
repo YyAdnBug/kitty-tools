@@ -422,8 +422,8 @@ struct TrackpadGesturesDemo: View {
     }
   }
 
-  /// 行尾那一句：发快捷键写键（还没录的算没设）
-  private static func resultName(_ target: TrackpadGestureTarget) -> String? {
+  /// 行尾那一句：发快捷键写键（还没录的算没设；快捷键页鼠标按键的舞台也用它）
+  static func resultName(_ target: TrackpadGestureTarget) -> String? {
     if case .keys(let key) = target { return key?.display }
     return TrackpadGesturesTab.name(of: target)
   }
@@ -445,7 +445,7 @@ struct TrackpadGesturesDemo: View {
       Group {
         switch shown {
         case .gesture(let gesture):
-          result(bindings[gesture])
+          Self.result(bindings[gesture])
             .position(x: size.width / 2 + 16, y: size.height / 2 + 6)
         case .edge(let edge):
           effectView(effect(edge), size: size)
@@ -461,8 +461,8 @@ struct TrackpadGesturesDemo: View {
     .animation(Style.Motion.settle.curve, value: frame.result)
   }
 
-  /// 会做什么：Kitty 的功能、启动器命令一块小面板，发快捷键键帽，系统动作系统的样子；没设什么都不画
-  @ViewBuilder private func result(_ target: TrackpadGestureTarget?) -> some View {
+  /// 会做什么：Kitty 的功能、启动器命令一块小面板，发快捷键键帽，系统动作系统的样子；没设什么都不画（快捷键页鼠标按键的舞台也用它）
+  @ViewBuilder static func result(_ target: TrackpadGestureTarget?) -> some View {
     switch target {
     case .action(let action)?: HotkeysDemo.panel(symbol: action.symbol, color: action.color)
     case .command?:

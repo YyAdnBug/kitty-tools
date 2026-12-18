@@ -13,7 +13,7 @@
 // 也录启动器「命令和别名」里每条命令的快捷键（脚本命令第三轮 D1，KeyTarget.command）：规矩同全局动作（要带修饰键、不收通用
 // 编辑键），不认连按；和全局动作、别的命令一起查重（两边都查）。
 // 也录触控板手势「发送快捷键」发出去的那个组合（2026-11-30，KeyTarget.gesture）：是发给前台 App 的、不注册，什么键都行、不查重，
-// 不认连按；清除 = 还没录（那一种仍是「发送快捷键」）。
+// 不认连按；清除 = 还没录（那一种仍是「发送快捷键」）。快捷键页「鼠标按键」一颗键发的组合同样（2026-12-18，KeyTarget.mouseKeys）。
 
 import AppKit
 import Carbon.HIToolbox
@@ -29,6 +29,8 @@ enum KeyTarget: Hashable {
   case gesture(TrackpadGesture, HotKey?)
   /// 快捷键页「鼠标按键」那一节在录一颗鼠标键（issue #92；不经这个录制框，只借「同一时刻只录一个、录的时候热键停着」）
   case mouse
+  /// 鼠标按键发的快捷键（哪一颗键、现在录的；同 gesture）
+  case mouseKeys(MouseButton, HotKey?)
 
   var title: String {
     switch self {
@@ -37,6 +39,7 @@ enum KeyTarget: Hashable {
     case .command(_, let title): title
     case .gesture(let gesture, _): String(localized: gesture.fullTitle)
     case .mouse: String(localized: "鼠标按键")
+    case .mouseKeys(let button, _): button.display
     }
   }
 
@@ -46,7 +49,7 @@ enum KeyTarget: Hashable {
     case .global(let action): action.hotKey
     case .shot(let key): key.key()
     case .command(let id, _): LauncherModel.savedCommandHotKeys()[id]
-    case .gesture(_, let key): key
+    case .gesture(_, let key), .mouseKeys(_, let key): key
     case .mouse: nil
     }
   }
@@ -55,7 +58,7 @@ enum KeyTarget: Hashable {
     switch self {
     case .global(let action): action.defaultHotKey
     case .shot(let key): key.defaultKey
-    case .command, .gesture, .mouse: nil
+    case .command, .gesture, .mouse, .mouseKeys: nil
     }
   }
 }
@@ -202,7 +205,8 @@ struct HotKeyRecorder: View {
     default:
       // 截图时的键：单个键也行，固定的键、重复的由 save 里的 ShotKey.problem 拒；触控板手势发的键什么都行
       switch target {
-      case .shot, .gesture: return save(HotKey(keyCode: event.keyCode, flags: event.modifierFlags))
+      case .shot, .gesture, .mouseKeys:
+        return save(HotKey(keyCode: event.keyCode, flags: event.modifierFlags))
       case .global, .command, .mouse: break
       }
       if let hotKey = HotKey(event: event) {
@@ -232,6 +236,13 @@ struct HotKeyRecorder: View {
     if case .command(let id, _) = target { return saveCommand(hotKey, id: id) }
     if case .gesture(let gesture, _) = target {
       TrackpadGestureBindings.change(gesture, to: .keys(hotKey))
+      current = hotKey
+      message = nil
+      if isRecording { stop() } else { center.reloadUnlessSuspended() }
+      return
+    }
+    if case .mouseKeys(let button, _) = target {
+      MouseButtonBindings.change(button, to: .keys(hotKey))
       current = hotKey
       message = nil
       if isRecording { stop() } else { center.reloadUnlessSuspended() }

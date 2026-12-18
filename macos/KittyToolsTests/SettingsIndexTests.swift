@@ -71,6 +71,10 @@ struct SettingsIndexTests {
     func hits(_ query: String) -> [SettingsItem] {
       SettingsItem.matching(query, hidden: [], limit: .max)
     }
+    // 2026-12-18 用户：装了平滑滚动想「按键映射」给侧键设动作，找到键位映射那边要填 HID 编号
+    #expect(hits("按键映射").first == .hotkeysMouse)
+    #expect(hits("鼠标侧键").first == .hotkeysMouse)
+    #expect(hits("侧键映射").first == .hotkeysMouse)
     // 2026-12-16 用户：截图里「识字」能切成在图上直接选字（用户说的是「提取文字」「选择想拷贝的文字」）
     #expect(hits("提取文字").first == .screenshotPicksText)
     #expect(hits("图上选字").first == .screenshotPicksText)

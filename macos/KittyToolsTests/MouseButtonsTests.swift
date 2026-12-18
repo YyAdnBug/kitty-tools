@@ -68,28 +68,49 @@ struct MouseButtonsTests {
     var bindings = MouseButtonBindings(text: text)
     #expect(bindings[button(4)] == .action(.clipboard))  // 同一颗写了两行只认第一行
     #expect(bindings[button(5)] == .command("system.lock"))
-    // 发送快捷键、系统动作不归鼠标键：当认不出的原样留着
-    #expect(bindings[button(3, optionKey)] == nil)
-    #expect(bindings[button(9)] == nil)
-    #expect(bindings.buttons == [button(4), button(5)])
+    // 发送快捷键、系统动作（2026-12-18 起收）
+    #expect(bindings[button(3, optionKey)] == .keys(HotKey(keyCode: 13, modifiers: 256)))
+    #expect(bindings[button(9)] == .system(.mute))
+    #expect(bindings.buttons == [button(3, optionKey), button(4), button(5), button(9)])
     // 写回：认得的按键号排，认不出的照原来的先后在后面
     #expect(
       bindings.text
         == [
-          "4=action:clipboard", "5=command:system.lock", "3.\(optionKey)=keys:13.256",
+          "3.\(optionKey)=keys:13.256", "4=action:clipboard", "5=command:system.lock",
           "9=system:mute", "77=action:clipboard", "4.\(cmdKey)=action:nothing",
         ].joined(separator: "\n"))
-    // 改一颗：它原来认不出的那行一起换掉；设成发送快捷键也不收
+    // 改一颗
     bindings[button(9)] = .action(.launcher)
     bindings[button(4)] = nil
-    bindings[button(5)] = .system(.mute)
-    #expect(bindings.buttons == [button(9)])
-    #expect(!bindings.text.contains("9=system:mute"))
+    bindings[button(5)] = .system(.missionControl)
+    #expect(bindings.buttons == [button(3, optionKey), button(5), button(9)])
+    #expect(bindings.text.contains("5=system:missionControl"))
+    #expect(bindings.text.contains("9=action:launcher"))
+    // 选了「发送快捷键」还没录：存着，但不听
+    let unrecorded = MouseButtonBindings(text: "4=keys:\n5=system:fullscreen")
+    #expect(unrecorded[button(4)] == .keys(nil))
+    #expect(unrecorded.text == "4=keys:\n5=system:fullscreen")
+    #expect(Array(unrecorded.active.keys) == [button(5)])
     #expect(MouseButtonBindings(text: "").text == "")
     // 同一颗键换个写法也只认第一行（写回时不丢第一行）
     let twice = MouseButtonBindings(text: "4.0=action:clipboard\n4=action:launcher")
     #expect(twice[button(4)] == .action(.clipboard))
     #expect(twice.text == "4=action:clipboard")
+  }
+
+  /// 录制框录好发送的快捷键：从偏好现读、只改那一颗、写回
+  @Test func changeWritesOneButton() throws {
+    let suite = TestDefaults.name("kitty-mouse-change")
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { TestDefaults.remove(suite) }
+    defaults.set("4=action:clipboard", forKey: Prefs.mouseButtonBindings)
+    let right = HotKey(keyCode: UInt32(kVK_RightArrow), modifiers: UInt32(controlKey))
+    MouseButtonBindings.change(button(5), to: .keys(right), in: defaults)
+    #expect(
+      defaults.string(forKey: Prefs.mouseButtonBindings)
+        == "4=action:clipboard\n5=keys:\(kVK_RightArrow).\(controlKey)")
+    MouseButtonBindings.change(button(5), to: nil, in: defaults)
+    #expect(defaults.string(forKey: Prefs.mouseButtonBindings) == "4=action:clipboard")
   }
 
   // MARK: 拦截线程
@@ -167,6 +188,13 @@ struct MouseButtonsTests {
     // 虚拟机、游戏：全让出
     #expect(yields[4] == [button(3), button(4), button(5)])
     #expect(yields[5] == [button(3), button(4), button(5)])
+    // 发送快捷键、系统动作同命令：只跟「全部」
+    let sent = MouseButtons.yields(
+      apps: apps,
+      active: [button(6): .keys(HotKey(keyCode: 13, modifiers: 256)), button(7): .system(.mute)],
+      blocked: blocked)
+    #expect(sent[1] == nil)
+    #expect(sent[2] == [button(6), button(7)])
     // 名单里那一条停的动作都认不出：当没停
     #expect(yields[6] == nil)
     #expect(MouseButtons.yields(apps: apps, active: [:], blocked: blocked).isEmpty)

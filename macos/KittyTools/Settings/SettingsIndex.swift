@@ -2044,7 +2044,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .hotkeys, "鼠标按键",
         LocalizedStringResource(
-          "search.hotkeys.mouse", defaultValue: "鼠标,中键,侧键,侧边键,鼠标键,按键,前进键,后退键"),
+          "search.hotkeys.mouse",
+          defaultValue: "鼠标,中键,侧键,侧边键,鼠标键,按键,前进键,后退键,按键映射,鼠标按键映射,鼠标映射,侧键映射,改鼠标键,鼠标改键,鼠标侧键"),
         keys: [Prefs.mouseButtonBindings], demo: .stage("hotkeys.mouse"))
     case .aboutAutoCheck:
       Self.row(

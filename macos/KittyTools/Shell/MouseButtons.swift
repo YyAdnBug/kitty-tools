@@ -16,7 +16,9 @@
 // - 有设了的、此刻用得上的键（动作的功能开着、命令要启动器开着）、有「辅助功能」授权才建；回到前台、醒来、辅助功能名单变了时
 //   整条重建。授权显示有却建不起来（或端口自己失效）记成 failed，设置页说一句，等下一次重建
 // 绑定存在 Prefs.mouseButtonBindings（注册了默认值 ""：跟着导出、备份；不同步，SettingsSync.localKeys），一行一颗键
-// 「4=action:clipboard」「3.2048=command:<编号>」，目标的写法同触控板手势（TrackpadGestureTarget，只认动作和命令）。
+// 「4=action:clipboard」「3.2048=command:<编号>」「5=keys:33.256」「9=system:missionControl」，目标的写法同触控板手势
+// （TrackpadGestureTarget）。2026-12-18 起也收发送快捷键（发给前台 App，同触控板手势）和系统动作（用户「鼠标按键加上发送快捷键和
+// 系统动作」，推翻 #92 拍板第 3 题；0.11.0 读到这两种当认不出的行原样留着）。
 // ponytail: 按下就做、不等松手（同键盘快捷键）；以后要长按、双击再改成松手判，那时单击要等
 
 import AppKit
@@ -86,7 +88,7 @@ struct MouseButtonBindings: Equatable {
   static let maxLines = 64
 
   private(set) var targets: [MouseButton: TrackpadGestureTarget] = [:]
-  /// 认不出的行（原样）：更新版本加的写法、这里不认的目标（发送快捷键、系统动作）
+  /// 认不出的行（原样）：更新版本加的写法
   private var unknown: [String] = []
 
   init(text: String) {
@@ -98,21 +100,12 @@ struct MouseButtonBindings: Equatable {
       // 同一颗键换个写法（「4.0」和「4」）也只认第一行
       if let button = MouseButton(key: key), targets[button] != nil { continue }
       if let button = MouseButton(key: key),
-        let target = TrackpadGestureTarget(stored: line[line.index(after: equals)...]),
-        Self.accepts(target)
+        let target = TrackpadGestureTarget(stored: line[line.index(after: equals)...])
       {
         targets[button] = target
       } else {
         unknown.append(String(line))
       }
-    }
-  }
-
-  /// 鼠标键只做动作和启动器命令（拍板第 3 题）
-  static func accepts(_ target: TrackpadGestureTarget) -> Bool {
-    switch target {
-    case .action, .command: true
-    case .keys, .system: false
     }
   }
 
@@ -131,11 +124,20 @@ struct MouseButtonBindings: Equatable {
     get { targets[button] }
     set {
       unknown.removeAll { $0.hasPrefix(button.key + "=") }
-      targets[button] = newValue.flatMap { Self.accepts($0) ? $0 : nil }
+      targets[button] = newValue
     }
   }
 
-  /// 此刻用得上的那几颗（动作的功能开着、命令要启动器开着）
+  /// 从偏好现读、改一颗、写回（录制框录好发送的快捷键时用，同 TrackpadGestureBindings.change）
+  static func change(
+    _ button: MouseButton, to target: TrackpadGestureTarget?, in defaults: UserDefaults = .standard
+  ) {
+    var fresh = MouseButtonBindings(text: defaults.string(forKey: Prefs.mouseButtonBindings) ?? "")
+    fresh[button] = target
+    defaults.set(fresh.text, forKey: Prefs.mouseButtonBindings)
+  }
+
+  /// 此刻用得上的那几颗（动作的功能开着、命令要启动器开着、发送的快捷键录好了）
   var active: [MouseButton: TrackpadGestureTarget] { targets.filter { $0.value.isActive } }
 }
 

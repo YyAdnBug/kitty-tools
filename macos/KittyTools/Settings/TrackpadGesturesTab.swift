@@ -472,12 +472,11 @@ struct TrackpadGesturesTab: View {
   }
 }
 
-/// 「做什么」弹出菜单里的项：没有设、（绑着的现在用不了时）它自己、快捷键页那几节、「系统」（system 为 false 时不列：
-/// 快捷键页的鼠标按键只做动作和命令，issue #92）、启动器命令。放在 Picker 里，项的 tag 是 TrackpadGestureTarget?
+/// 「做什么」弹出菜单里的项：没有设、（绑着的现在用不了时）它自己、快捷键页那几节、「系统」、启动器命令（触控板手势和
+/// 快捷键页的鼠标按键共用）。放在 Picker 里，项的 tag 是 TrackpadGestureTarget?
 struct TargetMenuItems: View {
   let current: TrackpadGestureTarget?
   let commands: [LauncherCommandsSection.Row]
-  var system = true
   /// 第一项的名字
   var none: LocalizedStringResource = "没有设"
 
@@ -494,12 +493,10 @@ struct TargetMenuItems: View {
         }
       }
     }
-    if system {
-      Section("系统") {
-        Text("发送快捷键").tag(Optional(TrackpadGestureTarget.keys(nil)))
-        ForEach(TrackpadSystemAction.allCases, id: \.self) { action in
-          Text(plain: action.title).tag(Optional(TrackpadGestureTarget.system(action)))
-        }
+    Section("系统") {
+      Text("发送快捷键").tag(Optional(TrackpadGestureTarget.keys(nil)))
+      ForEach(TrackpadSystemAction.allCases, id: \.self) { action in
+        Text(plain: action.title).tag(Optional(TrackpadGestureTarget.system(action)))
       }
     }
     ForEach(LauncherCommandsSection.Row.Group.allCases, id: \.self) { group in

@@ -316,7 +316,7 @@ struct HotKeyRow: View {
     case .shot(let key): key.title
     case .command(_, let title): title
     // 快捷键页不列触控板手势发的键、鼠标键（鼠标键在自己那一节）
-    case .gesture, .mouse: target.title
+    case .gesture, .mouse, .mouseKeys: target.title
     }
   }
 
@@ -325,7 +325,7 @@ struct HotKeyRow: View {
     case .global(let action): action.symbol
     case .shot(let key): key.symbol
     case .command, .gesture: "terminal.fill"
-    case .mouse: "computermouse.fill"
+    case .mouse, .mouseKeys: "computermouse.fill"
     }
   }
 
@@ -334,7 +334,7 @@ struct HotKeyRow: View {
     case .global(let action): action.color
     case .shot: Style.Family.screenshot
     case .command, .gesture: Style.Family.command
-    case .mouse: Style.Family.keyboard
+    case .mouse, .mouseKeys: Style.Family.keyboard
     }
   }
 

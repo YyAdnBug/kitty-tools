@@ -169,7 +169,7 @@ struct HotkeysDemo: View {
     case .mouse(let button):
       return .demoCaption(
         String(localized: "按\(button.display)"),
-        result: target(button).map(TrackpadGesturesTab.name(of:)))
+        result: target(button).flatMap(TrackpadGesturesDemo.resultName))
     case .blocked:
       if frame.second {
         return .demoCaption(String(localized: "按没停用的键"), result: String(localized: "照常打开"))
@@ -280,7 +280,7 @@ struct HotkeysDemo: View {
       case .panels:
         panels.position(center)
       case .mouse(let button):
-        mouseResult(target(button)).position(center)
+        TrackpadGesturesDemo.result(target(button)).position(center)
           .opacity(frame.result ? 1 : 0)
           .scaleEffect(frame.result ? 1 : 0.9)
       case .blocked:
@@ -432,16 +432,6 @@ struct HotkeysDemo: View {
       .opacity(frame.result ? 1 : 0)
       .scaleEffect(frame.result ? 1 : 0.9, anchor: .topLeading)
       .offset(y: 12)
-    }
-  }
-
-  /// 鼠标键设的动作：Kitty 的功能、启动器命令一块小面板（鼠标键只收这两种，MouseButtonBindings.accepts）
-  @ViewBuilder private func mouseResult(_ target: TrackpadGestureTarget?) -> some View {
-    switch target {
-    case .action(let action)?: Self.panel(symbol: action.symbol, color: action.color)
-    case .command?:
-      Self.panel(symbol: HotKeyAction.launcher.symbol, color: HotKeyAction.launcher.color)
-    default: EmptyView()
     }
   }
 

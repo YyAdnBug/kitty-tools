@@ -2,6 +2,7 @@
 // 页头下面钉着一块演示（2026-12-09，KeyRemappingDemo）：跟着选的键盘演它的规则（没选、没有规则时演一个例子），
 // 停在一条规则上一直演它，选好源键和目标键、添加或更新了演那一对；停在「键盘」那一行演选的那把键盘的第一条（2026-12-17
 // 「设置的演示」第 9 批）。
+// 规则下面一行「鼠标按键 ›」指到 快捷键 › 鼠标按键（鼠标键在那边按一下就录，不用填 HID 编号，2026-12-18 可发现性）。
 
 import SwiftUI
 
@@ -76,6 +77,8 @@ struct KeyRemappingTab: View {
       if let keyboard {
         rules(for: keyboard)
       }
+      // 鼠标的中键、侧键不在这里映射（要填 HID 编号）：指到快捷键页按一下就录（2026-12-18 可发现性）
+      Section { MouseButtonsLink() }
       PluginAboutSection(plugin: .keyRemapping)
     }
     .formStyle(.grouped)

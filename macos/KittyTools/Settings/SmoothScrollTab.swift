@@ -6,6 +6,7 @@
 // 页头下面钉着一块演示（2026-12-09，SmoothScrollDemo）：打开先演一遍（系统原来一格一跳 vs 平滑之后，再演设了的几条屏幕边），
 //   停在「平滑程度」「滚动距离」「鼠标上下反向」上演滚动、停在哪条边演哪条，改了演一遍；「鼠标左右反向」「在这些 App 里停用」
 //   各演一段（2026-12-17「设置的演示」第 9 批）；
+// 「鼠标按键 ›」——一行指到 快捷键 › 鼠标按键（中键、侧键设动作不归这个插件，2026-12-18 可发现性）；
 // 「屏幕边上的滚轮」——四条边各一个选单（关 / 亮度 / 音量，issue #71，带读屏提示说怎么做）；ⓘ 说一格一档、多屏只认外沿、哪些时候照常滚；
 //   页脚一句怎么挑边；
 // 「在这些 App 里停用」——同快捷键页那张停用名单的样子（AppListRow、「＋ −」、⌫ 删除）；页脚说虚拟机、远程桌面、游戏自动不平滑，停用的 App 里反向照旧（issue #89）；
@@ -164,6 +165,8 @@ struct SmoothScrollTab: View {
         InfoHeader("方向", info: "反向只管这台 Mac 接的鼠标，不跟着同步；下面停用的 App 里照样反向。")
       }
       .gated(by: .smoothScroll)
+      // 侧键、中键设动作在快捷键页（2026-12-18 可发现性）：不归这个插件，不跟着它变灰
+      Section { MouseButtonsLink() }
       edgesSection.gated(by: .smoothScroll)
       excludedSection.gated(by: .smoothScroll)
       permissions(at: .bottom)
