@@ -34,7 +34,6 @@ extension Island {
     placedAtHome = true
     let window = makeWindow()
     self.window = window
-    host?.rootView = IslandView(island: self)
     window.contentView?.layoutSubtreeIfNeeded()
   }
 
@@ -57,8 +56,6 @@ extension Island {
       )
     }
     if !fullScreenObservers.isEmpty { checkFullScreenSoon() }
-    // 挂着的提醒（边框亮着时能关它的只有这张卡）：原来那块屏拔掉了、合上了，挪到指针那块屏上（issue #51）
-    followPointer()
     // 屏幕一变，窗口可能就掉出了所有桌面（issue #55，报告人是切过外接屏之后）：没显示着的直接换一扇新的（同启动时，
     // 下一次停到刘海上用新的），显示着的查一下
     if let window, !window.isVisible, !isStaged {
@@ -202,9 +199,11 @@ extension Island {
     refreshWings()
     // 耳朵露着、没展开（放歌、录制、保持唤醒挂一整天的那种）：按现在的家重摆一次——改了「更多空间」这类缩放、接上
     // 外接屏让内建屏的坐标变了，刘海的位置和宽高都可能变，窗口不挪的话耳朵就不对着真刘海（第五轮体检 E12）；家换了
-    // 一块屏（「显示在」改了、主显示器换了）也是这里挪过去。展开着的（提示、卡片、那一张）不动：内容正在屏上，当场挪会跳
-    // 一下，收起时 dismiss 挪回家
-    if isShowingWings, !isOpen, !isStaged, let window, let home {
+    // 一块屏（「显示在」改了、主显示器换了）也是这里挪过去。展开着的只有挂着的提醒跟屏走（issue #51）：
+    // 系统可能已经挪了窗口，window.screen 已是目标屏，仍要按这块屏重排。其余提示和卡片等收起时 dismiss 挪回家。
+    if isShowingPinned {
+      followPointer(recheck: true)
+    } else if isShowingWings, !isOpen, let window, let home {
       place(window, on: home.screen)
     } else if placedAtHome, home.map({ !isPlaced(at: $0) }) ?? true {
       // 展开着的时候家换了（合盖、换了主显示器、改了缩放）：窗口还摆在旧家上，标成「不在家」，收起时 dismiss 挪回新家；

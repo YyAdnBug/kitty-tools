@@ -278,6 +278,31 @@ import Testing
     #expect(NextEvent.activity(declined, join: { _ in }, openCalendar: {}).color == nil)
   }
 
+  /// 同一条提醒跟着指针往返：窗口挪了，内容、按钮和命中范围也要当场换成目标屏的排法，不靠悬停刷新。
+  @Test func pinnedReminderChangesShapeAcrossScreens() throws {
+    let notch = Island.Geometry.notch(width: 188, height: 32)
+    let capsule = Island.Geometry.capsule(menuBar: 21)
+    let island = Island(showing: nil, geometry: notch)
+    island.pin(
+      "喝水", detail: nil, symbol: "alarm.fill",
+      actions: [Island.Action("知道了") {}, Island.Action("稍后 5 分钟") {}],
+      owner: ReminderCenter.pinOwner
+    ) {}
+    let panel = island.makeWindow()
+    defer { panel.close() }
+    let container = try #require(panel.contentView)
+    for geometry in [notch, capsule, notch, capsule, notch] {
+      island.geometry = geometry
+      panel.setFrame(CGRect(origin: .zero, size: geometry.windowSize), display: false)
+      container.layoutSubtreeIfNeeded()
+      let shape = try #require(island.shapeTarget)
+      #expect(shape.capsule == (geometry == capsule))
+      #expect(shape.contentTop == (geometry == capsule ? 2 : 32))
+      #expect(island.shapeFrame == shape.frame)
+      #expect(shape.frame.maxY >= shape.contentTop + Island.chin)
+    }
+  }
+
   /// issue #64：音量 / 亮度旁边的百分比那一格放得下最宽的「100%」，0–99% 都和它一样宽（换数不挪位置）。三处用的字体各量一遍：
   /// 刘海两边 11 semibold（原来定死 30，「100%」要 32.9，被截成「10…」）、没刘海的那一行 12 semibold、播放卡片的音量 11 regular
   @Test func percentColumnHoldsHundred() {
