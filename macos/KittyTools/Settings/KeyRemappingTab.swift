@@ -1,7 +1,7 @@
 // 设置 › 键位映射。选择键盘后编辑它的系统映射规则。
-// 页头下面钉着一块演示（2026-12-09，KeyRemappingDemo）：跟着选的键盘演它的规则（没选、没有规则时演一个例子），
-// 停在一条规则上一直演它，选好源键和目标键、添加或更新了演那一对；停在「键盘」那一行演选的那把键盘的第一条（2026-12-17
-// 「设置的演示」第 9 批）。
+// 演示（2026-12-18 改右侧窗格）：设置窗右边一栏画一把键盘，换掉的键和它换成的键（KeyRemappingPane.swift，骨架 SettingsDemoPane.swift）；
+// 停在「键盘」那一行画一个例子，停在一条规则上、选好了的那一对的「添加映射」上画那一对；窗口窄了窗格收起，页头退回一条
+// （SettingsPaneStrip）。插件介绍页也由窗格画。
 // 规则下面一行「鼠标按键 ›」指到 快捷键 › 鼠标按键（鼠标键在那边按一下就录，不用填 HID 编号，2026-12-18 可发现性）。
 
 import SwiftUI
@@ -13,35 +13,25 @@ struct KeyRemappingTab: View {
   @State private var target: UInt64?
   @State private var customSource = ""
   @State private var customTarget = ""
-  /// 页头下面那块演示
-  @State private var demo = KeyRemappingDemoFocus()
 
   private var keyboard: RemapKeyboard? { remapping.keyboards.first { $0.id == keyboardID } }
   private var saved: [RemapRule] { keyboard.map(remapping.rules(for:)) ?? [] }
   private var from: UInt64? { source == 0 ? HIDKey.customID(customSource) : source }
   private var to: UInt64? { target == 0 ? HIDKey.customID(customTarget) : target }
-  /// 选好了的一对（还没添加时舞台也照它演）
-  private var pending: KeyRemappingDemoScene? {
+  /// 选好了的一对（还没添加时窗格也照它画）
+  private var pending: RemapRule? {
     guard let from, let to, from != to else { return nil }
-    return KeyRemappingDemoScene(source: from, target: to)
+    return RemapRule(source: from, target: to)
   }
 
   var body: some View {
     VStack(spacing: 0) {
-      KeyRemappingDemo(rules: saved)
-        .padding(.horizontal, 20)
-        .padding(.top, 10)
-        .gatedPreview(by: .keyRemapping)
+      // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
+      SettingsPaneStrip(page: .keyRemapping)
       form
     }
-    .environment(demo)
-    .onAppear {
-      remapping.refresh(recheck: true)
-      demo.play(KeyRemappingDemoScene.scenes(saved))
-    }
+    .onAppear { remapping.refresh(recheck: true) }
     .onSettingsBecameKey { remapping.refresh(recheck: true) }
-    .onChange(of: keyboardID) { demo.play(KeyRemappingDemoScene.scenes(saved)) }
-    .onChange(of: pending) { if let pending { demo.play([pending]) } }
   }
 
   private var form: some View {
@@ -57,8 +47,7 @@ struct KeyRemappingTab: View {
             }
           }
         }
-        // 选的那把键盘：演它的第一条规则（没选、没有规则时演例子、灰字「· 还没设」）
-        .demoHover(KeyRemappingDemoScene.scenes(saved)[0])
+        // 窗格里画一个例子（Caps Lock → Esc）；停在下面一条规则上画那一条
         .settingsAnchor(.keyRemappingKeyboard)
 
         if let problem = remapping.configProblem {
@@ -100,18 +89,21 @@ struct KeyRemappingTab: View {
         } label: {
           Text(verbatim: "\(HIDKey.title(rule.source)) → \(HIDKey.title(rule.target))")
         }
-        .demoHover(KeyRemappingDemoScene(source: rule.source, target: rule.target))
+        .paneRow(
+          .keyRemappingKeyboard,
+          detail: KeyRemappingPane.detail(source: rule.source, target: rule.target))
       }
       keyPicker("源键", hint: "在选的键盘上按的那个键", selection: $source, custom: $customSource)
       keyPicker(
         "目标键", hint: "按源键时 Mac 收到的键", selection: $target, custom: $customTarget, isTarget: true)
       Button(updatesExisting ? "更新映射" : "添加映射") {
-        if let pending {
-          remapping.save(RemapRule(source: pending.source, target: pending.target), for: keyboard)
-          demo.play([pending])
-        }
+        if let pending { remapping.save(pending, for: keyboard) }
       }
       .disabled(pending == nil)
+      // 选好了还没添加的那一对：窗格里照它画
+      .paneRow(
+        .keyRemappingKeyboard,
+        detail: pending.map { KeyRemappingPane.detail(source: $0.source, target: $0.target) } ?? "")
     } header: {
       Text("映射规则")
     }

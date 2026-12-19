@@ -2,7 +2,8 @@
 // 「提醒方式」是整行大卡（刘海岛 / 边框 / 全屏 / 状态屏四张缩略图），别的开关和过程放进行尾 ⓘ 的弹出框：多久自己收起、进入哪个状态、
 // 专注模式时也照常提醒、没理会时再催（时间轴）、重复（一个月的日历上标出会响的日子）、标题和说明出现在哪。
 // 声音、提示音是行上的喇叭 + 试听（真的放，在 ReminderDetail 里）。
-// 刘海上那张卡是 RemindersDemo.swift 的 ReminderNotchSketch，缩小的告示、ⓘ 里的小桌面是 StatusScreenDemo.swift 的。一切是摆出来的。
+// 刘海上那张卡（ReminderNotchSketch）、专注模式时怎么出（ReminderDemoOutcome，右边演示窗格 RemindersPane 也用）在本文件末尾；
+// 缩小的告示、ⓘ 里的小桌面是 StatusScreenDemo.swift 的。一切是摆出来的。
 
 import SwiftUI
 
@@ -366,5 +367,114 @@ struct ReminderTextDemo: View {
       ReminderNotchSketch(look: .card, reminder: reminder, highlight: line)
         .frame(width: size.width, height: size.height, alignment: .top)
     }
+  }
+}
+
+/// 专注模式（或开会）时到点的提醒怎么出（同 ReminderCenter.focusOutcome 的分法）
+enum ReminderDemoOutcome: Equatable {
+  /// 照常弹出来
+  case pop
+  /// 照弹、不出声（选了「只挂在刘海上」但刘海岛没添加）
+  case popSilent
+  /// 只在刘海上挂一个图标
+  case ear
+  /// 先不响，专注结束再弹
+  case hold
+
+  init(_ style: ReminderFocusStyle, islandAdded: Bool) {
+    switch style {
+    case .light: self = islandAdded ? .ear : .popSilent
+    case .hold: self = .hold
+    default: self = .pop
+    }
+  }
+
+  /// 说明的后一半
+  var result: String {
+    switch self {
+    case .pop: String(localized: "照常弹出来")
+    case .popSilent: String(localized: "照常弹出、不出声")
+    case .ear: String(localized: "只挂在刘海上")
+    case .hold: String(localized: "等专注结束再响")
+    }
+  }
+}
+
+/// 刘海上的提醒：收着时一颗刘海（ear：右边耳朵上挂着它的图标），到点长成一张卡（左边图标、两行字、右边「稍后」「知道了」两颗）。
+/// 贴着屏幕上沿，宽高、圆角跟着岛长开的弹簧变（同真的刘海岛）。图里不写字
+struct ReminderNotchSketch: View {
+  enum Look: Equatable { case idle, ear, card }
+  enum Line { case title, detail }
+
+  var look: Look
+  var reminder: Reminder
+  /// 不出声（刘海岛没添加、专注模式时的轻提醒）：卡上一个静音的喇叭
+  var muted = false
+  /// 标题 / 说明哪一条描强调色（ⓘ「标题和说明出现在哪」）
+  var highlight: Line? = nil
+
+  static let cardSize = CGSize(width: 156, height: 38)
+
+  var body: some View {
+    let card = look == .card
+    let size =
+      card
+      ? Self.cardSize : CGSize(width: look == .ear ? 74 : 42, height: look == .ear ? 12 : 9)
+    let shape = UnevenRoundedRectangle(
+      bottomLeadingRadius: card ? 11 : 5, bottomTrailingRadius: card ? 11 : 5,
+      style: .continuous)
+    ZStack {
+      shape.fill(.black)
+      if card {
+        content.transition(.opacity)
+      } else if look == .ear {
+        DemoEmoji(
+          id: reminder.symbol, size: 10, plain: true,
+          plainSymbol: SettingsPage.reminders.symbol, plainColor: Style.Family.reminders
+        )
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.trailing, 4)
+        .transition(.opacity)
+      }
+    }
+    .frame(width: size.width, height: size.height)
+    .animation(Style.Curve.islandGrow, value: look)
+  }
+
+  private var content: some View {
+    HStack(spacing: 6) {
+      DemoEmoji(
+        id: reminder.symbol, size: 20, plain: true,
+        plainSymbol: SettingsPage.reminders.symbol, plainColor: Style.Family.reminders)
+      VStack(alignment: .leading, spacing: 4) {
+        line(.title, width: 44, height: 3.5, opacity: 0.92)
+        if reminder.detail != nil || highlight == .detail {
+          line(.detail, width: 32, height: 2.5, opacity: 0.45)
+        }
+      }
+      Spacer(minLength: 0)
+      if muted {
+        Image(systemName: "speaker.slash.fill")
+          .font(.system(size: 7, weight: .semibold))
+          .foregroundStyle(.white.opacity(0.7))
+      }
+      HStack(spacing: 3) {
+        Capsule().fill(.white.opacity(0.22)).frame(width: 20, height: 10)
+        Capsule().fill(.white.opacity(0.85)).frame(width: 22, height: 10)
+      }
+    }
+    .padding(.horizontal, 9)
+    .padding(.top, 4)
+  }
+
+  private func line(_ which: Line, width: CGFloat, height: CGFloat, opacity: Double) -> some View {
+    Capsule()
+      .fill(highlight == which ? Style.brand : .white.opacity(opacity))
+      .frame(width: width, height: height)
+      .overlay {
+        if highlight == which {
+          Capsule().strokeBorder(.white.opacity(0.9), lineWidth: 1).padding(-2)
+        }
+      }
   }
 }

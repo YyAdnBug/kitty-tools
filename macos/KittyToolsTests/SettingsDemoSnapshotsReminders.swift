@@ -1,5 +1,6 @@
-// 「设置的演示」第 8 批（提醒、状态屏、启动台三页，连详情页和介绍页）的截图自检：三块舞台一段段摆出来（开着 / 关着各一张），
-// 浅深各一张；提醒详情、状态详情的大卡、小缩略图和 ⓘ 弹出框；三页、两个详情页、两个介绍页各拍一整页。
+// 「设置的演示」第 8 批（提醒、状态屏、启动台三页，连详情页和介绍页）的截图自检：提醒详情、状态详情的大卡、小缩略图和 ⓘ 弹出框
+// （浅深各一张）；三页、两个详情页、两个介绍页各拍一整页。页头的舞台 2026-12-18 改成右边的演示窗格（截图在
+// SettingsPaneSnapshots*.swift），原来那几张舞台图删了。
 // 偏好一律放临时域（用完删），不碰 Dev 版的偏好；提醒列表、状态列表、「现在」由参数直接给。
 // 用法：TEST_RUNNER_KITTY_SNAPSHOT_DIR=<目录> xcodebuild … test -only-testing:'KittyToolsTests/SnapshotProbeTests/settingsDemosReminders()'
 // 图以 b8- 开头。
@@ -24,15 +25,6 @@ extension SnapshotProbeTests {
       for (key, value) in values { defaults.set(value, forKey: key) }
       return defaults
     }
-    func sheet(_ name: String, _ views: [AnyView], width: CGFloat = 640) throws {
-      for dark in [false, true] {
-        try snapshot(
-          VStack(spacing: 10) { ForEach(views.indices, id: \.self) { views[$0] } }.padding(20),
-          size: NSSize(width: width, height: CGFloat(views.count) * 130 + 30),
-          dark: dark, to: "\(out)/\(name)\(dark ? "-dark" : "").png")
-      }
-    }
-    let usual = try prefs([:])
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = .current
     let now = calendar.date(from: DateComponents(year: 2026, month: 11, day: 2, hour: 8))!
@@ -52,109 +44,12 @@ extension SnapshotProbeTests {
     water.isOn = true
     let reminders = [water, meeting, rent, nap] + Reminder.examples.dropFirst()
 
-    // MARK: 提醒页的舞台
-    let light = try prefs([Prefs.remindersDuringFocus: ReminderFocusStyle.light.rawValue])
-    let hold = try prefs([
-      Prefs.remindersDuringFocus: ReminderFocusStyle.hold.rawValue,
-      Prefs.remindersSnoozeMinutes: 30,
-    ])
-    let normal = try prefs([
-      Prefs.remindersDuringFocus: ReminderFocusStyle.normal.rawValue,
-      Prefs.remindersDuringCalls: false, Prefs.emojiPackDownloads: false,
-    ])
-    typealias ReminderRow = (RemindersDemoScene, RemindersDemoFrame, Bool, UserDefaults)
-    let reminderRows: [ReminderRow] = [
-      (.list, .init(beat: 1), true, usual),
-      (.list, .still(.list), true, usual),
-      (.snooze, .init(beat: 1), true, usual),
-      (.snooze, .still(.snooze), true, usual),
-      (.snooze, .init(beat: 3, elapsed: 1), true, hold),
-      (.focus, .still(.focus), true, light),
-      (.focus, .still(.focus), false, light),
-      (.focus, .still(.focus), true, hold),
-      (.focus, .init(beat: 3), true, hold),
-      (.focus, .still(.focus), true, normal),
-      (.calls, .still(.calls), true, light),
-      (.calls, .still(.calls), true, normal),
-      (.emojiDownloads, .init(beat: 1, progress: 0.5), true, usual),
-      (.emojiDownloads, .init(beat: 2, progress: 1, wiggle: 1), true, usual),
-      (.emojiDownloads, .still(.emojiDownloads), true, normal),
-    ]
-    try sheet(
-      "b8-reminders-demo",
-      reminderRows.map { scene, frame, island, defaults in
-        AnyView(
-          RemindersDemo(staged: (scene, frame), reminders: reminders, islandAdded: island)
-            .defaultAppStorage(defaults))
-      })
-
-    // MARK: 状态屏页的舞台
+    // MARK: 状态屏页的状态列表（页上的行 2026-12-18 起在右边的演示窗格里，截图在 SettingsPaneSnapshotsCapture.swift）
     var meetingStatus = StatusPreset.new(id: "meeting")
     meetingStatus.title = "开会中"
     meetingStatus.detail = "三点回来"
     meetingStatus.symbol = "busts"
     let signFirst = [meetingStatus] + StatusPreset.builtIn
-    let statusOff = try prefs([
-      Prefs.statusScreenHotKeyEntersFirst: true, Prefs.statusScreenAnimations: false,
-      Prefs.statusScreenExitHint: false, Prefs.emojiPackDownloads: false,
-    ])
-    typealias StatusRow = (StatusDemoScene, StatusDemoFrame, [StatusPreset], UserDefaults)
-    let statusRows: [StatusRow] = [
-      (.list, .init(beat: 1), StatusPreset.builtIn, usual),
-      (.list, .still(.list), StatusPreset.builtIn, usual),
-      (.list, .still(.list), signFirst, usual),
-      (.entersFirst, .init(beat: 2), signFirst, usual),
-      (.entersFirst, .init(beat: 3), signFirst, usual),
-      (.entersFirst, .still(.entersFirst), signFirst, statusOff),
-      (.animations, .init(beat: 1, wiggle: 1), signFirst, usual),
-      (.animations, .still(.animations), signFirst, statusOff),
-      (.emojiDownloads, .init(beat: 1, progress: 0.5), signFirst, usual),
-      (.emojiDownloads, .still(.emojiDownloads), signFirst, statusOff),
-      (.exit, .still(.exit), signFirst, usual),
-      (.exit, .init(beat: 2, progress: 1), signFirst, usual),
-      (.exitHint, .still(.exitHint), signFirst, usual),
-      (.exitHint, .still(.exitHint), signFirst, statusOff),
-    ]
-    try sheet(
-      "b8-status-demo",
-      statusRows.map { scene, frame, presets, defaults in
-        AnyView(
-          StatusScreenDemo(staged: (scene, frame), presets: presets).defaultAppStorage(defaults))
-      })
-
-    // MARK: 启动台页的舞台
-    let small = try prefs([Prefs.launchpadColumns: 5, Prefs.launchpadRows: 4])
-    let big = try prefs([
-      Prefs.launchpadColumns: 10, Prefs.launchpadRows: 8, Prefs.launchpadFrequentRow: true,
-    ])
-    let smooth = try prefs([
-      Prefs.launchpadSmoothPaging: true, Prefs.launchpadFrequentRow: true,
-    ])
-    typealias LaunchpadRow = (LaunchpadDemoScene, LaunchpadDemoFrame, UserDefaults)
-    let launchpadRows: [LaunchpadRow] = [
-      (.dock, .init(beat: 1), usual),
-      (.dock, .still(.dock), usual),
-      (.dock, .init(open: 1, beat: 3), usual),
-      (.smoothPaging, .init(open: 1, beat: 1, page: 0.5), smooth),
-      (.smoothPaging, .still(.smoothPaging), usual),
-      (.keys, .still(.keys), usual),
-      (.grid, .init(open: 1, beat: 0), usual),
-      (.grid, .still(.grid), small),
-      (.grid, .still(.grid), big),
-      (.frequent, .still(.frequent), smooth),
-      (.frequent, .still(.frequent), usual),
-      (.hidden, .still(.hidden), usual),
-      (.hidden, .init(open: 1, beat: 2), usual),
-      (.importSystem, .init(open: 1, beat: 0), usual),
-      (.importSystem, .still(.importSystem), usual),
-      (.reset, .init(open: 1, beat: 0), usual),
-      (.reset, .still(.reset), usual),
-    ]
-    try sheet(
-      "b8-launchpad-demo",
-      launchpadRows.map { scene, frame, defaults in
-        AnyView(LaunchpadDemo(staged: (scene, frame)).defaultAppStorage(defaults))
-      })
 
     // MARK: 提醒详情的大卡和 ⓘ
     let thumbnails = HStack(spacing: 10) {
@@ -280,14 +175,14 @@ extension SnapshotProbeTests {
         "b8-intro-reminders",
         AnyView(
           NavigationStack {
-            PluginIntroPage(plugin: .reminders, granted: { _ in true }, stillPreview: true)
+            PluginIntroPage(plugin: .reminders, granted: { _ in true })
           }), 760
       ),
       (
         "b8-intro-launchpad",
         AnyView(
           NavigationStack {
-            PluginIntroPage(plugin: .launchpad, granted: { _ in true }, stillPreview: true)
+            PluginIntroPage(plugin: .launchpad, granted: { _ in true })
           }), 760
       ),
     ]

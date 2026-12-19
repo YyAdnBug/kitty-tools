@@ -4,8 +4,8 @@
 // Codex、快捷指令和别的 App 各一段能拷贝的（2026-12-13 用户要的；网址方案跟着装的这一份走，拷过去就能用）。
 // 开关和名单是这台 Mac 自己的（Prefs.externalNotices / externalSources，不注册默认值：不导出、不同步，也不归「恢复默认」管）。
 // 以后 #59 的 run/<动作> 也进这一页。收到网址以后的事在 Shell/PublicLinks.swift。
-// 页头下面钉着一块演示（2026-12-17「设置的演示」第 7 批，ExternalNoticesDemo）：总开关、提示音、来源名单里的每一个、怎么发，
-// 停在哪一行演哪一段；提示音那一行另有试听（真的放选的那一声）。
+// 演示在右边的窗格里（2026-12-18 试点，GeneralSubpagePane）：终端里发一行网址、刘海上冒出那一条，停在名单里的哪个来源上换成它；
+// 提示音那一行另有试听（真的放选的那一声）。
 
 import SwiftUI
 
@@ -23,8 +23,6 @@ struct ExternalNoticesPage: View {
   /// 「更多例子」开没开（默认收起；截图自检摆成开着的）
   @State private var showsExamples: Bool
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  /// 页头下面那块演示（「设置的演示」第 7 批）
-  @State private var demo = ExternalNoticesDemoFocus()
 
   init(showsExamples: Bool = false) {
     _showsExamples = State(initialValue: showsExamples)
@@ -86,8 +84,7 @@ struct ExternalNoticesPage: View {
   var body: some View {
     let sources = PublicLinks.decode(sourcesData)
     SubpageForm(
-      subpage: .generalExternal, status: Self.value(isOn: isOn, sourcesData: sourcesData),
-      stage: AnyView(ExternalNoticesDemo())
+      subpage: .generalExternal, status: Self.value(isOn: isOn, sourcesData: sourcesData)
     ) {
       Section {
         SettingRow(
@@ -98,17 +95,15 @@ struct ExternalNoticesPage: View {
           Toggle("接收其他 App 发来的提示", isOn: $isOn)
             .toggleStyle(.accentSwitch)
         }
-        .demoHover(ExternalNoticesDemoScene.receive)
         .settingsAnchor(.generalExternalNotices)
         soundPicker
-          .demoHover(ExternalNoticesDemoScene.sound)
       }
       Section {
         if sources.isEmpty {
           Text("还没有程序发来过提示")
             .foregroundStyle(.secondary)
         } else {
-          ForEach(sources) { row($0).demoHover(ExternalNoticesDemoScene.source($0.key)) }
+          ForEach(sources) { row($0).paneRow(.generalExternalNotices, detail: $0.key) }
         }
       } header: {
         Text(
@@ -128,7 +123,7 @@ struct ExternalNoticesPage: View {
             "title 必填；可选 body、level（info / success / warning / error）、duration（2–30 秒）、sound（1 响上面选的声音，也可以写一个声音的名字）、openUrl（点一下打开的网页）、bundleId（点一下切到的 App）"
           )
         }
-        .demoHover(ExternalNoticesDemoScene.format)
+        .paneHover(.generalExternalFormat)
         Button {
           withAnimation(Style.Motion.settle.animation(reduced: reduceMotion)) {
             showsExamples.toggle()
@@ -174,11 +169,6 @@ struct ExternalNoticesPage: View {
           .settingsAnchor(.generalExternalFormat)
       }
     }
-    .environment(demo)
-    .onAppear { demo.play([.receive]) }
-    // 改了一行：不停在那一行上时也演一遍
-    .onChange(of: isOn) { demo.changed(.receive) }
-    .onChange(of: sound) { demo.changed(.sound) }
   }
 
   /// 提示音：不响 ｜ 系统的 ｜ 个人「声音」文件夹里的、自己选过的 ｜（这台 Mac 上没有的那个）｜ 选择文件…（同提醒详情页的选单）

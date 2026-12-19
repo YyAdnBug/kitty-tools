@@ -103,7 +103,6 @@ struct TransferSection: View {
         Text("设置与数据")
         Text("存成一个文件，换电脑、重装后导回来")
       }
-      .demoHover(BackupDemoScene.transfer)
       .settingsAnchor(.generalTransfer)
       if transfer.backupFolder != nil { backupRows }
     } header: {
@@ -124,7 +123,6 @@ struct TransferSection: View {
         .toggleStyle(.accentSwitch)
     }
     .onChange(of: backsUp) { _, isOn in if isOn { backupNow() } }
-    .demoHover(BackupDemoScene.backup)
     .settingsAnchor(.generalBackup)
     LabeledContent {
       // 选一份走导入表单：设置、快捷键整类换回那天的样子，片段、收藏、生词只把没有的加回来
@@ -142,11 +140,9 @@ struct TransferSection: View {
         Text(backupProblem).foregroundStyle(Color(nsColor: .systemOrange))
       }
     }
-    .demoHover(BackupDemoScene.restore)
     .settingsAnchor(.generalRestore)
     if backsUp {
       BackupFolderRow(chosen: backupNow)
-        .demoHover(BackupDemoScene.mirror)
         .settingsAnchor(.generalMirror)
     }
   }

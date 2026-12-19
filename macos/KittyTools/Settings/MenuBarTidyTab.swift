@@ -11,10 +11,10 @@
 // 15–26（第 2 批，分隔线）：没有按 App 的名单，一个图标一格、按它在哪条线左边分排，拖到别的排由 Kitty 在真菜单栏上替用户按住 ⌘ 拖
 // （MenuBarTidy.classify → MenuBarMover）；没有辅助功能授权时读不到、也拖不了，布局上面一行橙字说；被刘海挡住的列在布局下面。
 // 「新出现的图标」「麦克风、摄像头」不出（分隔线不藏系统的提示，图标归哪段看位置）。
-// 页头下面钉着一块演示（2026-12-11，MenuBarTidyDemo）：打开先演一遍（拖一格、点小箭头、开着的展开方式、麦克风），停在布局
-// （把一格拖到「收起」）、布局里的一格（那个 App 自己的：在哪排、条件、演示时藏、辅助功能）、「始终隐藏」「点小箭头」「展开后自动收回」
-// 「出了问题」上演那一段，改了演一遍。「高级…」里的行被表单盖着、不挂悬停演示：多选一是缩略图（MenuBarTidyThumbnails），
-// 开关和过程在行尾 ⓘ 的弹出框里演同一段（MenuBarTidyDemo(alone:)，「设置的演示」D7）。
+// 演示（2026-12-18 改右侧窗格）：设置窗右边一栏画放大的带刘海的菜单栏和小箭头下面的面板（MenuBarTidyPane.swift，骨架
+// SettingsDemoPane.swift），停在哪一行、布局里哪一格就指它；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。
+// 「高级…」里的行被表单盖着：多选一是缩略图（MenuBarTidyThumbnails），开关和过程在行尾 ⓘ 的弹出框里演（MenuBarTidyDemo，
+// 「设置的演示」D7）。
 
 import SwiftUI
 
@@ -76,35 +76,13 @@ struct MenuBarTidyTab: View {
   /// 「新建分组…」给哪个 App 起名（nil = 没在起）
   @State private var naming: String?
   @State private var newGroup = ""
-  /// 页头下面那块演示
-  @State private var demo = MenuBarTidyDemoFocus()
 
   var body: some View {
     VStack(spacing: 0) {
-      MenuBarTidyDemo(
-        notch: notches.map { !$0.isEmpty }, presenting: tidy.isPresenting,
-        profileTrigger: tidy.profiles.firstNonNil(\.trigger), apps: demoApps
-      )
-      .padding(.horizontal, 20)
-      .padding(.top, 10)
-      .gatedPreview(by: .menuBarTidy)
+      // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
+      SettingsPaneStrip(page: .menuBarTidy)
       form
     }
-    .environment(demo)
-    .onAppear {
-      demo.play(
-        MenuBarTidyDemoScene.tour(
-          hover: hover, clickEmpty: clickEmpty, scroll: scroll,
-          capture: !usesDividers && captureExpands))
-    }
-    .onChange(of: click) { demo.changed(.chevron) }
-    .onChange(of: chevron) { demo.changed(.chevron) }
-    .onChange(of: rehide) { demo.changed(.rehide) }
-    .onChange(of: hover) { demo.changed(.hover) }
-    .onChange(of: clickEmpty) { demo.changed(.clickEmpty) }
-    .onChange(of: scroll) { demo.changed(.scroll) }
-    .onChange(of: captureExpands) { demo.changed(.capture) }
-    .onChange(of: alwaysHidden) { demo.changed(.alwaysHidden) }
     .advancedSheet(.menuBarTidy, inline: drawsAdvanced, inlineHeight: advancedHeight) {
       advanced
     }
@@ -141,7 +119,6 @@ struct MenuBarTidyTab: View {
           }
         }
         .gated(by: .menuBarTidy)
-        .demoHover(MenuBarTidyDemoScene.chevron)
         .settingsAnchor(.menuBarTidyClick)
         SettingRow(title: "展开后自动收回", subtitle: "指针在菜单栏上、有菜单开着时会等一等") {
           Picker("展开后自动收回", selection: $rehide) {
@@ -151,7 +128,6 @@ struct MenuBarTidyTab: View {
           }
         }
         .gated(by: .menuBarTidy)
-        .demoHover(MenuBarTidyDemoScene.rehide)
         .settingsAnchor(.menuBarTidyRehide)
       } header: {
         InfoHeader(
@@ -171,7 +147,6 @@ struct MenuBarTidyTab: View {
           Text("一键还原：把这个插件改过的全部撤回；要某个图标永远不出现，去 系统设置 › 菜单栏 里关掉它")
         }
         .gated(by: .menuBarTidy)
-        .demoHover(MenuBarTidyDemoScene.reset)
         .settingsAnchor(.menuBarTidyReset)
         .confirmationDialog(
           "把菜单栏收纳改过的全部还原？", isPresented: $confirmsRestore, titleVisibility: .visible
@@ -505,29 +480,11 @@ struct MenuBarTidyTab: View {
     }
   }
 
-  /// 「高级…」里一行的 ⓘ 弹出框：页头那块演示的同一段，缩成一小块屏幕、只演这一段（D7）
+  /// 「高级…」里一行的 ⓘ 弹出框：一小块屏幕、只演这一段（D7）
   private func popoverDemo(_ scene: MenuBarTidyDemoScene) -> some View {
     MenuBarTidyDemo(
-      alone: scene, notch: notches.map { !$0.isEmpty }, presenting: tidy.isPresenting,
-      profileTrigger: tidy.profiles.firstNonNil(\.trigger), apps: demoApps)
-  }
-
-  /// 布局里每一格停上去演的：它在哪排、第一条「收着时也露出来」、演示时藏不藏、用不用辅助功能打开。
-  /// 在哪排照布局的格子（15–26 按位置，一个 App 几个图标时取第一格）。
-  /// ponytail: 在格子的菜单里改了一个 App 的这几样不另外叫「演一遍」——停在那一格上时细节一变舞台自己从头演，不停着时不演；
-  /// 「放进分组」只影响面板里的分组，舞台不画。要的话照 onChange(of: tidy.conditions) 比出是哪个 App 再 changed(.app(…))
-  private var demoApps: [String: MenuBarTidyDemoApp] {
-    let tiles = MenuBarSections.tiles(
-      apps: tidy.apps.map { ($0.bundleID, $0.count) },
-      scanned: usesDividers ? tidy.scannedSections : nil, list: tidy.sections, always: alwaysHidden)
-    var apps: [String: MenuBarTidyDemoApp] = [:]
-    for tile in tiles where apps[tile.bundle] == nil {
-      apps[tile.bundle] = MenuBarTidyDemoApp(
-        section: tile.section, condition: tidy.conditions[tile.bundle]?.first,
-        sensitive: tidy.sensitive.contains(tile.bundle),
-        accessibility: tidy.activation(for: tile.bundle) == .accessibility)
-    }
-    return apps
+      scene, notch: notches.map { !$0.isEmpty }, presenting: tidy.isPresenting,
+      profileTrigger: tidy.profiles.firstNonNil(\.trigger))
   }
 
   /// 「收起方式」：别处的同字是别的意思，显式 key 分开；副标题两句各一个（三元式里只抽得出第一个字面量）
@@ -819,7 +776,7 @@ struct MenuBarTidyTab: View {
           .font(.subheadline).foregroundStyle(.secondary)
       }
       MenuBarTidyLayout(items: items, always: alwaysHidden, move: move) { tileMenu($0) }
-        .demoHover(MenuBarTidyDemoScene.layout)
+        .paneHover(.menuBarTidyApps)
       if usesDividers { notchRow }
       SettingRow(
         title: "始终隐藏", subtitle: alwaysHiddenSubtitle,
@@ -828,13 +785,13 @@ struct MenuBarTidyTab: View {
         Toggle("始终隐藏", isOn: $alwaysHidden).toggleStyle(.accentSwitch)
       }
       .gated(by: .menuBarTidy)
-      .demoHover(MenuBarTidyDemoScene.alwaysHidden)
       .settingsAnchor(.menuBarTidyAlwaysHidden)
     } header: {
+      // 锚在标题上（挂在整组上会套在「始终隐藏」那一行外面，停上去两行抢着报给窗格）
       InfoHeader("菜单栏上的图标", info: usesDividers ? Self.dividerLayoutInfo : Self.listLayoutInfo)
+        .settingsAnchor(.menuBarTidyApps)
     }
     .gated(by: .menuBarTidy)
-    .settingsAnchor(.menuBarTidyApps)
   }
 
   private static let listLayoutInfo: LocalizedStringResource =

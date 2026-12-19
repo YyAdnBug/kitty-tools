@@ -7,9 +7,9 @@
 //   系统的捏合手势还开着时给一行提示：macOS 26 给「复制命令」让用户自己在终端里关，其他版本给「打开触控板设置」（只读系统设置，不改）；
 //   私有框架加载不了时这一行灰掉写明；
 // 「排列数据」——从系统旧启动台导入（确认，导入前留一份可撤销）、恢复默认排列、撤销上一次导入或恢复默认（改行列数挤过的也算）。
-// 页头下面钉着一块演示舞台（2026-12-09，LaunchpadDemo）：打开先演一遍捏合（设了角再演角），停在「屏幕角」「触控板手势」
-// 「灵敏度」上演那一段，改了演一遍；这几行另带读屏提示说怎么做。2026-12-17「设置的演示」第 8 批起别的行也有：启动台图标、
-// 平滑翻页、按键、几列几行、常用那一排、隐藏的 App、导入、恢复默认，停在哪一行演哪一段（LaunchpadDemo）。
+// 演示（2026-12-18 改右侧窗格）：设置窗右边一栏画写实的启动台（LaunchpadPane.swift，骨架 SettingsDemoPane.swift），停在哪一行
+// 就指它管的那一块，过程（捏合、屏幕角、翻页、隐藏、导入…）停在行上循环演；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。
+// 「屏幕角」「触控板手势」另带读屏提示说怎么做。插件介绍页也由窗格画。
 // 页头由 SettingsRoot 画（家族色薄荷绿）。布局本身不在这里改，拖动、文件夹、抖动删 App 全在面板里（R4–R6）。
 
 import AppKit
@@ -49,8 +49,6 @@ struct LaunchpadTab: View {
   /// 闭包不可观察），能不能撤仍以 canUndo 为准
   @AppStorage(Prefs.launchpadUndoLayout) private var undoLayout: String?
   @State private var systemPinch = false
-  /// 页头下面那块演示演哪一段
-  @State private var demo = LaunchpadDemoFocus()
   @AppStorage(Prefs.launchpadSmoothPaging) private var smoothPaging = false
   @AppStorage(Prefs.launchpadFrequentRow) private var frequentRow = false
   @AppStorage(Prefs.launchpadHiddenApps) private var hiddenText = ""
@@ -79,14 +77,10 @@ struct LaunchpadTab: View {
     NavigationStack(path: Bindable(navigation).path) {
       VStack(spacing: 0) {
         PageHeader(page: .launchpad)
-        LaunchpadDemo()
-          .padding(.horizontal, 20)
-          .padding(.top, 10)
-          .gatedPreview(by: .launchpad)
+        // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
+        SettingsPaneStrip(page: .launchpad)
         form
       }
-      .environment(demo)
-      .onAppear { demo.play(LaunchpadDemo.tour(corner: corner)) }
       .navigationTitle(SettingsPage.launchpad.title)
       .navigationDestination(for: String.self) { id in
         Group {
@@ -105,13 +99,11 @@ struct LaunchpadTab: View {
             HotKeyRow(target: .global(.launchpad), center: center, label: HotKeyRow.pluginLabel)
           }
           LaunchpadDockRow()
-            .demoHover(LaunchpadDemoScene.dock)
           cornerRows
           Toggle(isOn: $smoothPaging) {
             Text("滚轮平滑翻页")
             Text("连续滚动时平滑过渡，仍然一格一页")
           }
-          .demoHover(LaunchpadDemoScene.smoothPaging)
           .settingsAnchor(.launchpadSmoothPaging)
         }
         .gated(by: .launchpad)
@@ -121,7 +113,6 @@ struct LaunchpadTab: View {
           Text("启动台的按键")
           Text("打开 / 收起、翻页、搜索、文件夹里按什么键")
         }
-        .demoHover(LaunchpadDemoScene.keys)
         .settingsAnchor(.launchpadKeys)
       } header: {
         InfoHeader("启动台", info: "现有的「启动器」是搜索框，和启动台是两个东西：名字、设置、快捷键都分开。")
@@ -140,7 +131,6 @@ struct LaunchpadTab: View {
             Text("一页几列")
             Text("改少了，每页挤不下的顺到下一页开头")
           }
-          .demoHover(LaunchpadDemoScene.grid)
           .settingsAnchor(.launchpadColumns)
           LabeledContent {
             HStack(spacing: 8) {
@@ -154,13 +144,11 @@ struct LaunchpadTab: View {
             Text("一页几行")
             Text("大屏可以多放几行")
           }
-          .demoHover(LaunchpadDemoScene.grid)
           .settingsAnchor(.launchpadRows)
           Toggle(isOn: $frequentRow) {
             Text("顶上一排常用的 App")
             Text("按这段时间用得多的排，网格往下让一排")
           }
-          .demoHover(LaunchpadDemoScene.frequent)
           .settingsAnchor(.launchpadFrequent)
           SettingsPushRow(
             title: "隐藏的 App", symbol: "eye.slash.fill", color: Style.Family.launchpad,
@@ -168,7 +156,6 @@ struct LaunchpadTab: View {
           ) {
             navigation.path = [LaunchpadHiddenPage.route]
           }
-          .demoHover(LaunchpadDemoScene.hidden)
           .settingsAnchor(.launchpadHidden)
           .task(id: hiddenText.isEmpty) {
             guard !hiddenText.isEmpty, installed == nil else { return }
@@ -196,7 +183,6 @@ struct LaunchpadTab: View {
           Text("从系统启动台导入")
           Text("页、文件夹、顺序照旧；卸掉的跳过")
         }
-        .demoHover(LaunchpadDemoScene.importSystem)
         .settingsAnchor(.launchpadImport)
         LabeledContent {
           Button("恢复默认排列…") { confirmsReset = true }
@@ -204,7 +190,6 @@ struct LaunchpadTab: View {
           Text("恢复默认排列")
           Text("系统 App 在前、其余按名字排")
         }
-        .demoHover(LaunchpadDemoScene.reset)
         .settingsAnchor(.launchpadReset)
         LabeledContent {
           Button(action: undo) {
@@ -237,26 +222,19 @@ struct LaunchpadTab: View {
     }
     .onChange(of: columns) { old, _ in
       reflow(LaunchpadGrid(columns: old, rows: rows))
-      demo.changed(.grid)
     }
     .onChange(of: rows) { old, _ in
       reflow(LaunchpadGrid(columns: columns, rows: old))
-      demo.changed(.grid)
     }
-    .onChange(of: smoothPaging) { demo.changed(.smoothPaging) }
-    .onChange(of: frequentRow) { demo.changed(.frequent) }
     .onChange(of: enabled) { pinchChanged() }
     .onChange(of: gesture) {
       pinchChanged()
-      demo.changed(.pinch)
     }
     .onChange(of: pinchSense) {
       pinchChanged()
-      demo.changed(.pinch)
     }
     .onChange(of: corner) {
       cornerChanged()
-      demo.changed(.corner)
     }
     .confirmationDialog("恢复默认排列？", isPresented: $confirmsReset) {
       Button("恢复", role: .destructive, action: resetDefault)
@@ -283,7 +261,6 @@ struct LaunchpadTab: View {
       Text("鼠标推到角上停一下打开")
     }
     .accessibilityHint(Text("把指针推到选的那个屏幕角上停一下，打开启动台"))
-    .demoHover(LaunchpadDemoScene.corner)
     .settingsAnchor(.launchpadCorner)
     if let option = LaunchpadCornerOption(rawValue: corner),
       option != .off, LaunchpadCorner.systemCornerIsOn(option)
@@ -313,7 +290,6 @@ struct LaunchpadTab: View {
         .accentSegmented()
         .disabled(!enabled)
         .accessibilityHint(Text("拇指和另外几根手指一起在触控板上往中间捏，打开启动台；张开收起"))
-        .demoHover(LaunchpadDemoScene.pinch)
         .settingsAnchor(.launchpadPinch)
         Picker(selection: $pinchSense) {
           ForEach(PinchRecognizer.Sensitivity.allCases, id: \.rawValue) { level in
@@ -325,7 +301,8 @@ struct LaunchpadTab: View {
         }
         .accentSegmented()
         .disabled(!enabled || off)
-        .demoHover(LaunchpadDemoScene.pinch)
+        // 窗格里演捏合（同上一行）
+        .paneRow(.launchpadPinch, detail: "sense")
         if systemPinch, !off {
           if TrackpadSystemGesture.usesDockPinchSetting {
             LabeledContent {

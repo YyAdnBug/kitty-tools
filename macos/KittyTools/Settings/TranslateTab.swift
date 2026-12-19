@@ -9,8 +9,9 @@
 // 朗读速度。「翻译历史」：记不记、保留条数、导出、清空（关着翻译也能导出、清空）。
 // 「高级…」：译文字号（真卡片实时预览，和浮窗 ⌘± 是同一个值）、面板大小、段内换行。
 // 页头画在自己的 NavigationStack 里，推进时一起换掉。控件分工（Whisker §6）：2–3 项分段、3–5 项单选、> 5 项弹出菜单。
-// 「设置的演示」第 3 批（2026-12-17，TranslateDemos.swift）：页头那块舞台停在别的行上时换成那一行的画面，三个子页各钉一块；
-// 截图翻译那一行是两张缩略图；单词发音、朗读速度行里有试听；「高级…」的面板大小、接起换行在 ⓘ 里演。
+// 演示（2026-12-18 改右侧窗格，推到全部页）：设置窗右边一栏画写实的翻译浮窗（TranslatePane.swift，骨架 SettingsDemoPane.swift），
+// 停在哪一行就指它管的那一块，查词与朗读、翻译历史、翻译服务三个子页同；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。
+// 截图翻译那一行照旧是两张缩略图（「长什么样」的二选一）；单词发音、朗读速度行里有试听；「高级…」的面板大小、接起换行在 ⓘ 里演。
 
 import AppKit
 import SwiftUI
@@ -42,7 +43,6 @@ struct TranslateTab: View {
   @AppStorage(Prefs.translateHistoryEnabled) private var historyEnabled = true
   @AppStorage(Prefs.translateHistoryLimit) private var historyLimit = 5000
   @AppStorage(Prefs.translatePanelPosition) private var panelPosition = "top"
-  @State private var previewFocus = PreviewFocus()
   /// 推进的详情页在 navigation.path（主菜单「返回」也要读写它）
   @Environment(SettingsNavigation.self) private var navigation
   /// 列表里用键盘选中的服务（「−」和 ⌫ 删它；鼠标单击直接推进，不留选中）
@@ -58,11 +58,10 @@ struct TranslateTab: View {
     NavigationStack(path: Bindable(navigation).path) {
       VStack(spacing: 0) {
         PageHeader(page: .translate)
-        PreviewStage(still: .translatePopup).pinned().gatedPreview(by: .translate)
+        // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
+        SettingsPaneStrip(page: .translate)
         form
       }
-      // 舞台上「翻译服务」那一段照开着的服务画卡片（推进的服务子页另挂一次：推进去的页读不到这里的）
-      .environment(services)
       .navigationTitle(SettingsPage.translate.title)
       .navigationDestination(for: String.self) { id in
         Group {
@@ -75,7 +74,6 @@ struct TranslateTab: View {
         }
       }
       .advancedSheet(.translate, inline: drawsAdvanced) { advanced }
-      .environment(previewFocus)
     }
     .onChange(of: navigation.path) { keysRevision += 1 }
     .confirmationDialog(
@@ -106,14 +104,12 @@ struct TranslateTab: View {
       Section {
         // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
         HotKeysLink(feature: .translate).gated(by: .translate)
-        // 页头预览画的就是浮窗在哪、多大的字：放在它底下，换的时候看得见浮窗挪过去（2026-12-10 手测反馈：原来在「行为」里，
-        // 要滚到底下才看得到预览动）
+        // 窗格画的就是浮窗在哪：放在第一组，换的时候看得见浮窗挪过去（2026-12-10 手测反馈：原来在「行为」里，要滚到底下才看得到）
         PanelPositionRow(
           title: "浮窗位置",
           info: "划词、截图翻译、复制即译时出现的位置：屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边；输入翻译总在上次拖到的位置。",
           position: $panelPosition
         )
-        .previews(.translatePopup)
         .gated(by: .translate)
         .settingsAnchor(.translatePanelPosition)
       }
@@ -122,12 +118,10 @@ struct TranslateTab: View {
           Picker("第一语言", selection: $first) {
             ForEach(Lang.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
           }
-          .previews(.translate(.languages))
           .settingsAnchor(.translateFirst)
           Picker("第二语言", selection: $second) {
             ForEach(Lang.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
           }
-          .previews(.translate(.languages))
           .settingsAnchor(.translateSecond)
         } header: {
           InfoHeader(
@@ -149,7 +143,7 @@ struct TranslateTab: View {
           ) {
             navigation.path = [SettingsSubpage.translateServices.route]
           }
-          .previews(.translate(.services))
+          .paneRow(.translateServices, detail: "push")
         }
         Section("行为") {
           // 三档（产品体检 N1）：关 / 每次复制（原来的开关，菜单栏、浮窗上的勾还是它）/ 连按两下 ⌘C（另一个偏好）
@@ -160,13 +154,11 @@ struct TranslateTab: View {
               Text("连按两下 ⌘C").tag(CopyMode.twice)
             }
           }
-          .previews(.translate(.copy))
           .settingsAnchor(.translateCopyToTranslate)
           SettingRow(title: "自动复制译文", info: "复制即译弹出的翻译不会自动复制，免得覆盖你刚复制的原文。") {
             Toggle("自动复制译文", isOn: $autoCopy)
               .toggleStyle(.accentSwitch)
           }
-          .previews(.translate(.autoCopy))
           .settingsAnchor(.translateAutoCopy)
           screenshotRows
         }
@@ -178,7 +170,7 @@ struct TranslateTab: View {
           ) {
             navigation.path = [SettingsSubpage.translateLookup.route]
           }
-          .previews(.translate(.dictionary))
+          .paneRow(.translateSystemDictionary, detail: "push")
         }
       }
       .gated(by: .translate)
@@ -191,7 +183,7 @@ struct TranslateTab: View {
         ) {
           navigation.path = [SettingsSubpage.translateHistory.route]
         }
-        .previews(.translate(.history))
+        .paneRow(.translateHistory, detail: "push")
       }
       Section {
         SettingRow(
@@ -200,7 +192,6 @@ struct TranslateTab: View {
         ) {
           ShortcutsButton()
         }
-        .previews(.translate(.keys))
         .settingsAnchor(.translateKeys)
       }
       .gated(by: .translate)
@@ -228,14 +219,12 @@ struct TranslateTab: View {
   /// 设置 › 翻译 › 翻译服务（拍板 4）：整张列表、标题右边的「+」，点一行再推进一层到详情（‹ 一层一层退）
   private var servicesPage: some View {
     let value = servicesValue
-    // 页头下面钉一块舞台（「设置的演示」第 3 批）：开着的服务按列表顺序各出一张卡，拨列表里的开关、拖顺序当场变
+    // 右边窗格画开着的服务各一张卡，拨列表里的开关、拖顺序当场变
     return SubpageForm(
-      subpage: .translateServices, status: value.text, statusIsProblem: value.isProblem,
-      preview: .translate(.services)
+      subpage: .translateServices, status: value.text, statusIsProblem: value.isProblem
     ) {
       Section {
         serviceList
-          .previews(.translate(.services))
       } header: {
         InfoHeader(
           "已添加的服务",
@@ -248,7 +237,6 @@ struct TranslateTab: View {
       }
       .gated(by: .translate)
     }
-    .environment(services)
   }
 
   /// 「翻译服务 ›」行尾和子页页头那一句：开着的服务读钥匙串看缺不缺配置（同服务行的状态）
@@ -279,22 +267,19 @@ struct TranslateTab: View {
   }
 
   /// 设置 › 翻译 › 查词与朗读
-  /// 页头下面钉一块舞台（「设置的演示」第 3 批）：停在哪一行演哪一段，没停着时演查单个词的释义卡
+  /// 右边窗格停在哪一行指哪一块，没停着时画查单个词的释义卡
   private var lookupPage: some View {
     SubpageForm(
       subpage: .translateLookup,
-      status: Self.lookupValue(dictionary: systemDictionary, voice: wordVoice.wrappedValue),
-      preview: .translate(.dictionary)
+      status: Self.lookupValue(dictionary: systemDictionary, voice: wordVoice.wrappedValue)
     ) {
       Section {
         SettingRow(title: "查单个词时显示系统词典的释义", info: "查单个词时不自动复制、不给「替换原文」。") {
           Toggle("查单个词时显示系统词典的释义", isOn: $systemDictionary)
             .toggleStyle(.accentSwitch)
         }
-        .previews(.translate(.dictionary))
         .settingsAnchor(.translateSystemDictionary)
         Toggle("查单个词时大模型按词典回答（读音、词性、例句）", isOn: $wordMode)
-          .previews(.translate(.wordMode))
           .settingsAnchor(.translateWordMode)
         SettingRow(
           title: "系统词典的中文释义", subtitle: "想看中文释义，在「词典」里换词典",
@@ -302,7 +287,6 @@ struct TranslateTab: View {
         ) {
           Button("打开「词典」") { NSWorkspace.shared.open(URL(string: "dict://")!) }
         }
-        .previews(.translate(.dictionaryApp))
         .settingsAnchor(.translateDictionaryApp)
       } header: {
         Text("查词")
@@ -321,7 +305,6 @@ struct TranslateTab: View {
             }
           }
         }
-        .previews(.translate(.pronunciation))
         .settingsAnchor(.translatePronunciation)
         // 四档横排单选（3–5 项，mac-whisker-settings）；导入、同步来的怪值显示成最近的一档（Speaker.speed）
         LabeledContent {
@@ -357,7 +340,6 @@ struct TranslateTab: View {
           Text("原文、译文和单词的小喇叭都按它读，练听力可以放慢")
         }
         .onChange(of: speechSpeed) { WhatsNew.touch(section: "朗读速度", of: .translate) }
-        .previews(.translate(.speechSpeed))
         .settingsAnchor(.translateSpeechSpeed)
       } header: {
         Text("朗读")
@@ -367,17 +349,15 @@ struct TranslateTab: View {
   }
 
   /// 设置 › 翻译 › 翻译历史（关着翻译也能导出、清空，保留条数照常能改）
-  /// 页头下面钉一块舞台（「设置的演示」第 3 批）：记不记、最多保留、导出和清空
+  /// 右边窗格画 ⌘Y 的历史：记不记、最多保留、导出和清空
   private var historyPage: some View {
     SubpageForm(
       subpage: .translateHistory,
-      status: Self.historyValue(enabled: historyEnabled, limit: historyLimit),
-      preview: .translate(.history)
+      status: Self.historyValue(enabled: historyEnabled, limit: historyLimit)
     ) {
       Section {
         Toggle("记录翻译历史", isOn: $historyEnabled)
           .gated(by: .translate)
-          .previews(.translate(.history))
           .settingsAnchor(.translateHistory)
         SettingRow(title: "历史最多保留", info: "收藏的记录不算在保留条数里、永不清理。") {
           Picker("历史最多保留", selection: $historyLimit) {
@@ -389,7 +369,6 @@ struct TranslateTab: View {
           .accentSegmented()
         }
         .disabled(!historyEnabled)
-        .previews(.translate(.historyLimit))
         .settingsAnchor(.translateHistoryLimit)
         LabeledContent("导出和清空") {
           HStack(spacing: 8) {
@@ -399,7 +378,6 @@ struct TranslateTab: View {
             DangerButton("清空翻译历史…") { confirmsClear = true }
           }
         }
-        .previews(.translate(.historyExport))
         .settingsAnchor(.translateHistoryExport)
       }
     }
@@ -458,7 +436,7 @@ struct TranslateTab: View {
   /// 「行为」一组里截图翻译的两行（12-08 可发现性 L1 从「高级…」挪出来：#74 问过；两种结果的开关做成两项的选单，看一眼就知道
   /// 有另一种）。偏好键照旧
   @ViewBuilder private var screenshotRows: some View {
-    // 两张缩略图（「设置的演示」第 3 批）：截图旁边一扇浮窗 / 字换成译文；停在这一行舞台演框选之后去哪
+    // 两张缩略图（「设置的演示」第 3 批）：截图旁边一扇浮窗 / 字换成译文；停在这一行窗格画框选之后去哪
     ThumbnailRow(
       title: "截图翻译", caption: Self.overlayCaption(screenshotOverlay),
       info: "盖回原图：截图翻译和截图工具栏里的「翻译」都留在截图页里，译文按原来的位置盖回图上，可以接着标注、复制、保存。在浮窗里看：能对比几个服务、复制译文。",
@@ -467,7 +445,6 @@ struct TranslateTab: View {
       name: { $0 ? String(localized: "盖回原图") : String(localized: "在浮窗里看") },
       selection: $screenshotOverlay
     ) { TranslateOverlayThumbnail(overlay: $0) }
-    .previews(.translate(.overlay))
     // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew。0.7.2 那一条按原来的标题记，key 不改）
     .onChange(of: screenshotOverlay) {
       WhatsNew.touch(section: "截图翻译时把译文直接盖回截图上", of: .translate)
@@ -477,7 +454,6 @@ struct TranslateTab: View {
       Toggle("截图翻译时复制识别出的原文", isOn: $copyRecognized)
         .toggleStyle(.accentSwitch)
     }
-    .previews(.translate(.copyRecognized))
     .settingsAnchor(.translateCopyRecognized)
   }
 

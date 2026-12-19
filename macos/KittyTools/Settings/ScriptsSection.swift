@@ -63,8 +63,6 @@ struct ScriptsSection: View {
       }
       // 拨过开关、新建过脚本，「新」就算看过了（光点进这一页不算；WhatsNew）
       .onChange(of: scriptsOn) { touchNew() }
-      // 停在哪一行，子页头下面那块舞台演哪一段（「设置的演示」第 2 批，LauncherDemos.swift）
-      .previews(.launcher(.scripts))
       .settingsAnchor(.launcherScriptsEnabled)
       Group {
         // 子页里再推一层：path 两项（启动器 › 脚本命令 › 怎么写脚本）
@@ -74,7 +72,6 @@ struct ScriptsSection: View {
         ) {
           navigation?.path = [SettingsSubpage.launcherScripts.route, ScriptGuidePage.route]
         }
-        .previews(.launcher(.scriptsGuide))
         .settingsAnchor(.launcherScriptsGuide)
         SettingRow(
           title: "让 AI 来写", subtitle: "把写法说明给 AI，再从剪贴板新建",
@@ -83,7 +80,6 @@ struct ScriptsSection: View {
           Button("复制写法说明", action: copyGuide)
           Button("从剪贴板新建", action: newFromClipboard)
         }
-        .previews(.launcher(.scriptsAI))
         .settingsAnchor(.launcherScriptsAI)
         LabeledContent {
           HStack {
@@ -101,7 +97,6 @@ struct ScriptsSection: View {
           .lineLimit(1)
           .truncationMode(.middle)
         }
-        .previews(.launcher(.scriptsFolder))
         .settingsAnchor(.launcherScriptsFolder)
         if library?.hasNoOwnScripts == true {
           SettingRow(
@@ -133,10 +128,8 @@ struct ScriptsSection: View {
         ) {
           Button("添加文件夹…", action: addFolder)
         }
-        .previews(.launcher(.scriptsOtherFolders))
         .settingsAnchor(.launcherScriptsOtherFolders)
         dropZone
-          .previews(.launcher(.scriptsImport))
         ForEach(library?.problems ?? [], id: \.path) { problem in
           LabeledContent {
             Button("在访达中显示") {

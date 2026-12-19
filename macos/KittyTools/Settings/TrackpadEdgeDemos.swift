@@ -32,7 +32,7 @@ struct EdgeSlideSketch<Mark: View>: View {
           mark(index).position(point(marks[index], size: size))
         }
       }
-      DemoFinger(phase: .down, hot: true).position(point(progress, size: size))
+      DemoFinger(hot: true).position(point(progress, size: size))
     }
     .frame(width: size.width, height: size.height)
     .clipShape(shape)
