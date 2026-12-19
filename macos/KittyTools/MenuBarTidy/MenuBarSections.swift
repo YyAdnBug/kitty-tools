@@ -201,7 +201,20 @@ nonisolated enum MenuBarSections {
     return stored
   }
 
-  /// 15–26：自家图标（小箭头，或没画小箭头时的 Kitty 图标）落在了某条分隔线左边——这时撑开那条线会把它一起推出屏幕、再也点不开
+  /// 15–26：重摆挡着自家图标的线之后两条线各记在哪（离屏幕右边多远，越大越靠左）：只动挡着的那条，另一条照原来记的；
+  /// 竖线紧贴自家图标左边（anchor + 1），双线要在竖线左边，不在就挪到竖线紧左边。原来没记过、也不用挪的照旧 nil
+  static func reseated(
+    hidden: Double?, always: Double?, anchor: Double, hiddenBehind: Bool, alwaysBehind: Bool
+  ) -> (hidden: Double?, always: Double?) {
+    let nextHidden = hiddenBehind ? anchor + 1 : hidden
+    guard let always else {
+      return (nextHidden, alwaysBehind ? (nextHidden ?? anchor + 1) + 1 : nil)
+    }
+    let floor = (nextHidden ?? anchor + 1) + 1
+    return (nextHidden, alwaysBehind || always < floor ? floor : always)
+  }
+
+  /// 15–26：自家图标（画着的小箭头）落在了某条分隔线左边——这时撑开那条线会把它一起推出屏幕、再也点不开
   /// （2026-12-17 用户在 26 上报的）。同 Ice 的 enforceControlItemOrder、Thaw 2 的 storedHiddenPositionIsOrdered：系统自己会存出
   /// 颠倒的顺序。线和图标不在同一条菜单栏上（换屏的那一下）、量不到都算没有
   static func controlBehind(lines: [CGRect], control: CGRect?) -> Bool {

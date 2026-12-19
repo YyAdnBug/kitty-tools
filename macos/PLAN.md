@@ -2769,10 +2769,13 @@ https://claude.ai/artifact/XoVR1NbXnrG1Venc4op9ZM（9 题，用户「全部按�
   边缘宽度设置。Windows 不跟（没有平滑滚动插件）。
 - **全局优化第 2 批**（2026-12-17，拍板页 https://claude.ai/artifact/NtvftgBS9sVzBbVpLaFrmj B2–B5、B7、B10「全部按推荐」；对照 Mos 4.4.1
   的源码和 issue 区约 400 条，CC BY-NC 只借思路不拷代码）：
-  - **停用按这一格去的 App 判**（B2，推翻上面「停用按前台 App 认」）：滚动线程查目标进程（会话层加了注解的那一点有，#50 起就在读）的
-    可执行文件 → 所在的包（`ScrollSmoothing.bundlePath`，最里面那层 .app，同 `NSRunningApplication.bundleURL`）→ 读 Info.plist 的
-    bundle id 和分类，按可执行文件记下（`ScrollTap.isExcluded(path:list:)`，用户的名单变了整张清）；认不出目标的才看前台。
-    `ScrollShared.State` 拆出 `paused`（启动台、截图框选当 key）和 `excludedList`。#89 的「偶尔失效几秒」就是前台判的。
+  - **停用按这一格去的 App 判**（B2，推翻上面「停用按前台 App 认」）：滚动线程按目标进程（会话层加了注解的那一点有，#50 起就在读）
+    查 `ScrollShared.State.targets`（pid → 停用 / 不停用 / 认不出）；表里没有就投回主线程 `SmoothScroll.resolveTarget`：
+    `NSRunningApplication` 认的 bundle id + Info.plist 的分类算好写回（`ScrollSmoothing.targetExclusion`），这一格先照前台。
+    **拦截回调里不读盘**（审查：原来第一版在回调里读 Info.plist，App 在睡着的外置盘、受保护的文件夹里时能把全系统的滚轮卡住；
+    读不出时还当「没停用」缓存住）。系统认不出是哪个 App 的（没有 bundle id 也没有分类：Wine 包着的游戏、Java 游戏、命令行程序）
+    记 unknown、一直照前台判。名单变了整张清、App 退出时去掉它。ponytail：浏览器装成 App 的网页（PWA）窗口属于浏览器主进程，
+    把外壳 App 加进停用名单不生效。`ScrollShared.State` 另拆出 `paused`（启动台、截图框选当 key）。#89 的「偶尔失效几秒」就是前台判的。
   - **一帧多久跟屏幕**（B3）：原来只在起线程时算一次；改成每次 `push` 算（接显示器、换前台都会调），醒来后 2、4、8 秒各再 push 一次
     （同类工具 issue 区有人实测醒来先报 60 Hz）。出帧还是运行环的定时器，ponytail 照旧。
   - **通用控制、数位板不当成滚轮**（B4，#103 之后）：`ScrollTap.device(sender:)` 在多点触控之后、滚轮之前看 HID 属性（从这一项往上找
@@ -4422,6 +4425,14 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
   小箭头右边」带「帮我挪」（点了才发 `MenuBarMover` 的合成 ⌘ 拖：自动发会打扰正在用电脑的人）；
   按着鼠标 / ⌘、借位中不动，一分钟最多重摆一次。`watchTick` 每秒看一次，连着两秒挡着才算（线刚改宽度那一下位置还没跟上），没挡着就
   照现在的状态再套一遍（误判、重摆好了都在这里收回去）。A5（#101）0.11.1 已经做了（27.2 起只留白名单），没再改。
+  **审查后改**（2026-12-17 独立审查，同日修）：① 重摆只动挡着的那条线（`MenuBarSections.reseated`，另一条照原来记的位置建回去，
+  双线始终在竖线左边）；原来两条一起按图标重写，开着「始终隐藏」时整段收起会并进始终隐藏。单独的小箭头被挤到线左边时挪小箭头
+  （写位置 0 重建），线不动（原来会把线挪到最左、什么都收不起来）。② 自动重摆试过一次没成就不再自动重摆（`reseatFailed`，
+  原来每分钟重建一次、整排图标跳两下），用户自己 ⌘ 拖过、换屏、醒来后再给一次机会。③ 演示模式开着、全露出来会露出要藏的 App
+  时不为这个展开（隐私优先）。④ 只认 `watchTick` 连着两秒看到的「挡着」（`behindConfirmed`），`apply()` 不再当场判（线刚改宽度、
+  刚建好的那一下会误判、整排闪一下）。⑤ 只护画着的小箭头：小箭头关着时用户可以有意把 Kitty 图标拖进收起段（原来的用法）。
+  ⑥ 重摆后重读一遍分段（`scan`）。另：`MenuBarDividers.remove` 拿掉两条线前先记下系统存的位置、拿掉后写回去——系统拿掉状态栏项时
+  会把它记的位置一起删掉（同类工具的代码里写着这样处理），原来每次退出、移除插件都可能丢掉用户拖好的位置，没在 15–26 真机核过。
   真机项在 HANDTEST「菜单栏收纳 15–26 不收走自家图标」。
 
 ### 截图里的图上选字和翻译方式（2026-12-16，下一版）

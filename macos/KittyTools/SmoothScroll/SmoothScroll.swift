@@ -56,6 +56,9 @@ import Synchronization
       object: nil)
     workspace.addObserver(
       self, selector: #selector(woke), name: NSWorkspace.didWakeNotification, object: nil)
+    workspace.addObserver(
+      self, selector: #selector(appTerminated),
+      name: NSWorkspace.didTerminateApplicationNotification, object: nil)
     let local = NotificationCenter.default
     local.addObserver(
       self, selector: #selector(refresh), name: NSApplication.didBecomeActiveNotification,
@@ -71,6 +74,15 @@ import Synchronization
     DistributedNotificationCenter.default().addObserver(
       self, selector: #selector(accessibilityChanged), name: .init("com.apple.accessibility.api"),
       object: nil, suspensionBehavior: .deliverImmediately)
+  }
+
+  /// App 退出：从目标表里去掉它（编号可能被新进程用上）
+  @objc private func appTerminated(_ note: Notification) {
+    guard
+      let pid = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?
+        .processIdentifier
+    else { return }
+    shared.state.withLock { _ = $0.targets.removeValue(forKey: pid) }
   }
 
   @objc private func frontChanged(_ note: Notification) {
@@ -220,11 +232,26 @@ import Synchronization
       if $0.settings != settings { $0.settings = settings }
       if $0.excluded != excluded { $0.excluded = excluded }
       if $0.paused != paused { $0.paused = paused }
-      if $0.excludedList != list { $0.excludedList = list }
+      if $0.excludedList != list {
+        $0.excludedList = list
+        $0.targets = [:]
+      }
       if $0.frameInterval != interval { $0.frameInterval = interval }
       if $0.edges != edges { $0.edges = edges }
       if $0.displays != displays { $0.displays = displays }
       if $0.edgesAllowed != allowed { $0.edgesAllowed = allowed }
+    }
+  }
+
+  /// 滚动线程碰到一个还没认过的目标进程（ScrollTap.exclusion）：按系统认的 bundle id 和分类算它停没停用，写回共享表。
+  /// 不在拦截回调里读盘（2026-12-17 审查）。系统认不出的记 unknown，滚动线程照前台判。
+  /// ponytail: 浏览器装成 App 的网页（PWA）窗口属于浏览器主进程，把那个外壳 App 加进停用名单不生效；有人报了再按前台补
+  static func resolveTarget(_ pid: Int32, shared: ScrollShared) {
+    let app = NSRunningApplication(processIdentifier: pid)
+    let (id, category) = describe(app)
+    shared.state.withLock {
+      $0.targets[pid] = ScrollSmoothing.targetExclusion(
+        app: id, category: category, list: $0.excludedList)
     }
   }
 

@@ -342,6 +342,31 @@ struct MenuBarSectionsTests {
     #expect(!MenuBarSections.controlBehind(lines: [], control: kitty))
   }
 
+  /// 15–26 重摆（2026-12-17 审查）：只动挡着的那条，另一条照原来记的；双线始终在竖线左边。原来开着「始终隐藏」时
+  /// 两条一起重写会让双线紧贴竖线，整段「收起」并进始终隐藏
+  @Test func reseatOnlyMovesTheBlockingLine() {
+    // 竖线挡着、双线没挡：竖线贴到 Kitty 左边（510 + 1），双线留在原来的 900
+    #expect(
+      MenuBarSections.reseated(
+        hidden: 300, always: 900, anchor: 510, hiddenBehind: true, alwaysBehind: false)
+        == (511, 900))
+    // 两条都挡着：竖线 511，双线紧贴它左边
+    #expect(
+      MenuBarSections.reseated(
+        hidden: 300, always: 400, anchor: 510, hiddenBehind: true, alwaysBehind: true)
+        == (511, 512))
+    // 竖线挪了以后原来的双线落到竖线右边了：挪到竖线紧左边
+    #expect(
+      MenuBarSections.reseated(
+        hidden: 300, always: 505, anchor: 510, hiddenBehind: true, alwaysBehind: false)
+        == (511, 512))
+    // 没开始终隐藏、也没记过：双线还是 nil
+    #expect(
+      MenuBarSections.reseated(
+        hidden: 300, always: nil, anchor: 510, hiddenBehind: true, alwaysBehind: false)
+        == (511, nil))
+  }
+
   @Test func rivalsAndApplicationsFolder() {
     #expect(MenuBarSections.isRival("com.surteesstudios.Bartender-setapp"))
     #expect(MenuBarSections.isRival("com.stonerl.Thaw.beta"))
