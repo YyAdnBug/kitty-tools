@@ -603,6 +603,11 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
   「格式 › 有序列表」），缩进更深的行不断开，空行、缩进不比它深的别的行断开；这次打的序号（改动碰到了「数字. 」）照用，后面的接着它；删掉开头那项时
   下面的接着它的编号；只换改动后面的数字（光标不错位）；看到的几行里有围栏、改在代码块里、组字中、撤销重做、多段改动都不算。单测
   `NoteTasksTests.renumber*`、`NoteTextViewTests.orderedListsRenumber`；随机探针 2 万步过了。手测 HANDTEST「全局优化插件手测」第 12–13 条。
+  - **评审后（2026-12-18）**：① 删掉的项的编号（hint）碰到改动后面原样留下的更浅的有序项、不比它深的别的行就作废——不再漏到别的大项底下的
+    子列表（「1. a /    1. x / 2. b /    3. p」删掉 x，p 不变成 1）；⇧Tab 退出来的那一项不算（它底下原来的兄弟照旧从 1 起）。② 只重编这次改动碰到
+    的那几个缩进层（改之前碰到的行、改之后碰到的行里有序项的缩进；只删了几整行时，删的那一处后面那一行比删掉的还深的不算），没碰过的子列表原样
+    留着；原来带前导零的按原来的位数补零（回车续行也补：「01.」续出「02.」）。③ Tab / ⇧Tab 挪到另一层、前面没有同组的项的从 1 起。单测
+    `NoteTasksTests.renumberOnlyTouchedLevels`、`NoteTextViewTests.orderedListsRenumber`（Tab 那一段）；手测第 24–26 条。
 
 **全局同步（2026-10-23 拍板；0.6.0 只挪位置，其余进 0.7.0）**
 - 来由：用户 2026-10-23「便签这个同步功能是不是可以移动到通用里面，直接全局同步就可以了」。拍板页 https://claude.ai/artifact/HPqLM8wzRHx9eF5dpFBfQv（20 项，生成脚本在主检出 `macos/build/research/global-sync-2026-10-23/build-decisions.py`；对标 Raycast Cloud Sync、Alfred 同步偏好文件夹、Paste 的 iCloud 同步，查的官方说明），用户「全部按推荐」。
@@ -2702,6 +2707,10 @@ https://claude.ai/artifact/XoVR1NbXnrG1Venc4op9ZM（9 题，用户「全部按�
   （IOKit 电源通知，刘海岛的电源提示也改用它，C 接口仍只在那个文件），低电量模式听 `NSProcessInfoPowerStateDidChange`，锁屏听分布式通知；都不轮询。
   设置页加一组「自动停」，合上盖子系统照样睡写在这一组的 ⓘ 里（原来在「定时」的 ⓘ 里）。单测 `KeepAwakeTests.pauseReasons` /
   `beginIgnoresPauseWhenSwitchedOff`；截图自检 `SnapshotProbeTests/plugins()`、`keepAwakeApps()`；手测 HANDTEST「全局优化插件手测」第 1–6 条。
+  - **评审后（2026-12-18）**：锁屏只在「屏幕也不熄」那一档算（屏幕照常熄的那一档熄屏就可能自己锁屏，一锁就停等于白开；设置页那一行的小字写着）；
+    低电量模式只在有电池、没接电源时算（台式机不因为它停，和设置页「没接电源时」一致）；电量有 2 个百分点的回差（停在低于阈值，回到阈值 + 2 或
+    接上电源才接着来，`batteryHysteresis`）；锁没锁每次重算都现读会话（`InputBlock.isSessionAway`，锁屏 / 解锁的通知来的那一下直接给），另听会话
+    切走 / 切回——快速切换用户切回来时不一定发「解锁」。单测 `KeepAwakeTests.pauseReasons` 跟着补；手测「全局优化插件手测」第 19–22 条。
 - **借鉴开源项目的规矩**（同一张拍板页 L1）：MIT / Apache / BSD / Unlicense 的代码能拿，带上它的 LICENSE 放进 `Resources/`、设置 › 关于
   最底下的致谢加一行（`AboutTab.credits`）；GPL、AGPL、CC BY-NC 的一行代码都不拷、只借思路，致谢里写「只借思路」、不带许可全文的链接。
   这一批加了三行：保持唤醒参考的 KeepingYouAwake、平滑滚动参考的 Mos（CC BY-NC 4.0）、菜单栏收纳参考的 Ice 和 Thaw（GPL-3.0）；
@@ -3042,6 +3051,11 @@ https://claude.ai/artifact/XoVR1NbXnrG1Venc4op9ZM（9 题，用户「全部按�
   做法对照的是 blueutil（MIT）的 connect，只是调同一个公开接口，代码没拷。原来醒来后的核对从「5 秒后看一眼」改成每半秒看一次（最多 5 秒、
   照旧再试一次）。这是本 App 第一次链接 IOBluetooth（公开的那部分；私有的开关照旧按名字找）。单测 `BluetoothSnoozeTests.reconnectList`；
   真的连只在真机，手测 HANDTEST「全局优化插件手测」第 7–9 条。
+  - **评审后（2026-12-18）**：不连回音频设备（设备大类 audio 0x04；`Bluetooth.reconnects`：一开始只认外设 0x05，主会话复查时改了——低功耗的键鼠有的大类报 0，会被漏掉），耳机、音箱这类
+    音频设备交给系统自己切——合盖后在手机上用着的耳机醒来不该被 Mac 主动抢回来（插件的初衷之一；设置页组标题的 ⓘ 写着）。回调对象 `ConnectWaiter`
+    在回调到来之前由 `ConnectWaiter.alive`（Mutex 里的表）拿着，回调到了自己拿掉，一直不回调 5 分钟后放手（原来只活到我们这边等完，超时后系统再回调会
+    落在放掉的对象上）。连回到一半又合盖：记下的 = 此刻连着的 + 还没轮到的（`pending`、纯函数 `toRemember`）。单测 `rememberAndPeripheralsOnly`；
+    手测第 7、8、23 条。
 
 ### Intel 编译（PR #21，2026-11-16）
 - 用户：「#21 也做」，之前已经在本机交叉编过 0.8.1 的 x86_64 包（`build/dsym-0.8.1-x86_64`）发给用户测，没收到反馈。

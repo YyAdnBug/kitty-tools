@@ -12,6 +12,9 @@
 //   设备的地址（Prefs.bluetoothSnoozeDevices，先记再关），蓝牙开起来后等 2 秒（键鼠多半自己就回来了），还没连上的用公开的
 //   IOBluetoothDevice.openConnection（异步那个，回调对象 ConnectWaiter）一个个连，每个最多等 10 秒，**连不上的不再试第二轮**。
 //   做法看的 blueutil（MIT）的 connect，只是调同一个公开接口，一行代码没拷。地址只在偏好里待到连完，日志只记几个。
+//   12-18 评审后：**不连音频设备**（设备大类 audio：耳机、音箱交给系统自己切；别的照连，低功耗的键鼠有的大类报 0，按外设才连会漏）——
+//   合盖后在手机上用着的耳机，醒来不该被 Mac 主动抢回来（这个插件的初衷之一）。连到一半又合盖：记下的 = 已经连回的 + 还没
+//   轮到的（pending）。回调对象在回调到来之前一直有人拿着（ConnectWaiter.alive；等不到回调的话 waiterLimit 后放手）。
 // - 开关蓝牙用私有的 IOBluetoothPreferenceGet/SetControllerPowerState（Bluesnooze、blueutil 都用它；2026-11-16 在 27.0.1 上
 //   查过还在），同锁屏的写法按名字找（dlopen / dlsym），找不到 = 这台系统上没有这个插件（isSupported）。台式机没有盖子，也没有。
 // - 要「蓝牙」授权（macOS 26 起没写用途说明的 App 一调就被系统杀掉，Bluesnooze PR #61）：Info.plist 写了
@@ -22,6 +25,7 @@ import AppKit
 import CoreBluetooth
 import IOBluetooth
 import IOKit
+import Synchronization
 
 @MainActor final class BluetoothSnooze {
   /// 这台 Mac 能不能用：有盖子、私有接口在（启动时算一次；Feature.isAvailable 在别的线程也读）
@@ -42,6 +46,8 @@ import IOKit
   private var observers: [NSObjectProtocol] = []
   /// 醒来后的核对（5 秒后看开没开），再睡下去时取消
   private var check: Task<Void, Never>?
+  /// 醒来正在连回、还没轮到（或正在连）的设备：连到一半又合盖时它们也要记下
+  private var pending: [String] = []
   /// 只为弹授权框：系统在建它的时候问，问完之前得留着
   private var central: CBCentralManager?
 
@@ -86,8 +92,11 @@ import IOKit
         externalDisplay: Machine.hasExternalDisplay, bluetoothOn: isOn)
     else { return }
     let defaults = UserDefaults.standard
-    // 连着的设备也先记下（C2）：醒来逐个连回
-    defaults.set(Bluetooth.connectedAddresses(), forKey: Prefs.bluetoothSnoozeDevices)
+    // 连着的外设也先记下（C2）：醒来逐个连回。醒来连到一半又合上的，还没轮到的也算上
+    defaults.set(
+      Self.toRemember(connected: Bluetooth.connectedPeripherals(), pending: pending),
+      forKey: Prefs.bluetoothSnoozeDevices)
+    pending = []
     defaults.set(true, forKey: Prefs.bluetoothSnoozeHeld)  // 先记再关：关了没记上 = 醒来不开
     defaults.set(Date.now.timeIntervalSince1970, forKey: Prefs.bluetoothSnoozeOffAt)
     Log.bluetoothSnooze.info("睡前关蓝牙")
@@ -138,17 +147,31 @@ import IOKit
     guard !saved.isEmpty else { return }
     try? await Task.sleep(for: .seconds(2))
     guard !Task.isCancelled, Bluetooth.isOn == true else { return }
-    let addresses = Self.toReconnect(saved: saved, connected: Set(Bluetooth.connectedAddresses()))
+    let addresses = Self.toReconnect(
+      saved: saved, connected: Set(Bluetooth.connectedPeripherals()))
+    // 被取消（又睡下去了）时不碰它：willSleep 已经把还没轮到的记下了
+    pending = addresses
     var failed = 0
     for address in addresses {
       guard !Task.isCancelled else { return }
       // 等前一个的时候它自己连上了：跳过
-      guard let device = IOBluetoothDevice(addressString: address), !device.isConnected() else {
-        continue
+      if let device = IOBluetoothDevice(addressString: address), !device.isConnected(),
+        await !Bluetooth.connect(device, timeout: Self.connectTimeout)
+      {
+        failed += 1
       }
-      if await !Bluetooth.connect(device, timeout: Self.connectTimeout) { failed += 1 }
+      // 又睡下去了（willSleep 取消了这一轮、已经把 pending 记下）：别动它
+      guard !Task.isCancelled else { return }
+      if !pending.isEmpty { pending.removeFirst() }
     }
-    Log.bluetoothSnooze.info("醒来：连回 \(addresses.count - failed) 个设备，\(failed) 个没连上")
+    pending = []
+    Log.bluetoothSnooze.info("醒来：连回 \(addresses.count - failed) 个外设，\(failed) 个没连上")
+  }
+
+  /// 合盖时记下哪些（纯函数，单测）：此刻连着的，加上醒来还没轮到连回的，去重、照先后
+  nonisolated static func toRemember(connected: [String], pending: [String]) -> [String] {
+    var seen = Set<String>()
+    return (connected + pending).filter { seen.insert($0).inserted }
   }
 
   /// 每个设备最多等多久（系统自己的寻呼超时约 5 秒，留一倍）
@@ -192,17 +215,36 @@ nonisolated enum Bluetooth {
     unsafeBitCast(pointer, to: Setter.self)(on ? 1 : 0)
   }
 
-  /// 此刻连着的、配对过的设备的地址（公开的 IOBluetoothDevice；要先有蓝牙授权）
-  @MainActor static func connectedAddresses() -> [String] {
+  /// 此刻连着的、配对过的、醒来要连回的设备的地址（公开的 IOBluetoothDevice；要先有蓝牙授权）。
+  /// 耳机、音箱这类音频设备不算：交给系统自己切换
+  @MainActor static func connectedPeripherals() -> [String] {
     (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? [])
-      .filter { $0.isConnected() }.compactMap(\.addressString)
+      .filter { $0.isConnected() && reconnects(major: $0.deviceClassMajor) }
+      .compactMap(\.addressString)
+  }
+
+  /// 这个大类醒来要不要连回（纯函数，单测；蓝牙规范的大类编号：0x04 音频不连，别的连——0x05 外设是键盘、鼠标、触控板、手柄，
+  /// 低功耗的键鼠有的报 0（未分类），只认 0x05 会把它们漏掉）
+  static func reconnects(major: BluetoothDeviceClassMajor) -> Bool {
+    major != BluetoothDeviceClassMajor(kBluetoothDeviceClassMajorAudio)
   }
 
   /// 连一个设备（C2）：异步的 openConnection，等它的回调或 timeout，连上了返回 true
   @MainActor static func connect(_ device: IOBluetoothDevice, timeout: Duration) async -> Bool {
     let (stream, continuation) = AsyncStream<IOReturn>.makeStream()
     let waiter = ConnectWaiter(continuation)
-    guard device.openConnection(waiter) == kIOReturnSuccess else { return false }
+    // 回调对象系统不拿着：在回调来之前一直留着（我们这边等超时、被取消了，系统晚些照样会回调它）
+    let id = ObjectIdentifier(waiter)
+    ConnectWaiter.alive.withLock { $0[id] = waiter }
+    guard device.openConnection(waiter) == kIOReturnSuccess else {
+      ConnectWaiter.alive.withLock { $0[id] = nil }
+      return false
+    }
+    // 一直等不到回调的兜底：过一阵放手（回调要么早来了、要么不会再来）
+    Task {
+      try? await Task.sleep(for: ConnectWaiter.waiterLimit)
+      ConnectWaiter.alive.withLock { $0[id] = nil }
+    }
     let timer = Task {
       try? await Task.sleep(for: timeout)
       continuation.yield(kIOReturnTimeout)
@@ -216,15 +258,18 @@ nonisolated enum Bluetooth {
       connected = status == kIOReturnSuccess
       break
     }
-    // 回调对象系统不一定拿着：等完之前留着它
-    withExtendedLifetime(waiter) {}
     return connected
   }
 }
 
 /// openConnection 的回调对象：系统在连接做完时调 connectionComplete(_:status:)，哪条线程没写，按后台算——
-/// 类型 nonisolated、不存状态，只把结果 yield 出去（mac-native §3，同录屏的委托）
-nonisolated final class ConnectWaiter: NSObject {
+/// 类型 nonisolated、不存状态，只把结果 yield 出去（mac-native §3，同录屏的委托）。系统不持有它：在回调到来之前由 alive
+/// 拿着（我们这边早就等超时、被取消了，回调晚到也不会落在放掉的对象上），回调到了自己拿掉，waiterLimit 是一直不回调时的兜底
+nonisolated final class ConnectWaiter: NSObject, Sendable {
+  static let alive = Mutex<[ObjectIdentifier: ConnectWaiter]>([:])
+  /// 寻呼超时只有几秒，系统的回调最迟也就这么久；留得很宽
+  static let waiterLimit = Duration.seconds(300)
+
   private let continuation: AsyncStream<IOReturn>.Continuation
 
   init(_ continuation: AsyncStream<IOReturn>.Continuation) {
@@ -233,6 +278,7 @@ nonisolated final class ConnectWaiter: NSObject {
 
   @objc func connectionComplete(_ device: IOBluetoothDevice, status: IOReturn) {
     continuation.yield(status)
+    Self.alive.withLock { $0[ObjectIdentifier(self)] = nil }
   }
 }
 

@@ -15,6 +15,10 @@
 // - 自动停（2026-12-17 全局优化 C1，照 KeepingYouAwake（MIT）的思路自己写，一行代码没拷）：锁屏（Prefs.keepAwakeStopOnLock，
 //   默认开）、开着低电量模式、没接电源且电量低于阈值（Prefs.keepAwakeStopOnLowBattery 默认开、keepAwakeBatteryThreshold 默认 20%）
 //   时停（paused，判断是纯函数 pause）：手动那一段直接停掉（不会自己回来），定时和 App 那两样这时先不保持唤醒、原因没了接着来。
+//   2026-12-18 评审后：锁屏只在「屏幕也不熄」那一档算（屏幕照常熄的那一档熄屏就可能自己锁屏，一锁就停等于白开）；低电量模式
+//   只在有电池、没接电源时算（同设置页那句「没接电源时」，台式机不因为它停）；电量有 2 个百分点的回差（停在低于阈值，回到
+//   阈值 + 2 或接上电源才接着来，读数在阈值上下跳时不反复停开）；锁没锁除了锁屏 / 解锁的通知，每次重算都现读一次会话
+//   （快速切换用户切回来时不一定发「解锁」），另听会话切走 / 切回。
 //   停的那一刻岛上说为什么；锁着屏时岛看不见，等解锁再说。新开一段时正赶上电量低 / 低电量模式就不开、岛上说为什么。
 //   电源走 IOKit 的电源通知（SystemNotices.PowerWatch，C 接口在那个文件），低电量模式听 NSProcessInfoPowerStateDidChange，
 //   锁屏听 com.apple.screenIsLocked / Unlocked（DistributedObserver，立即送达）；都是有变化才来，不轮询。
@@ -132,18 +136,21 @@ import AppKit
 
   /// 阈值能选的几档（%）
   static let batteryThresholds = [10, 20, 30, 50]
+  /// 因为电量低停了以后，要回到阈值 + 这么多个百分点（或接上电源）才接着来
+  nonisolated static let batteryHysteresis = 2
 
-  /// 该不该停、为什么（纯函数，单测）：锁着屏（开着「锁屏后停」时）、开着低电量模式或没接电源且电量低于阈值（开着「电量低时停」时）。
-  /// power 是 nil = 没有电池（台式机）
+  /// 该不该停、为什么（纯函数，单测）：锁着屏（开着「锁屏后停」、而且是「屏幕也不熄」那一档时）；没接电源时开着低电量模式或
+  /// 电量低于阈值（开着「电量低时停」时；已经因为电量低停着的，要回到阈值 + batteryHysteresis 才不算）。
+  /// power 是 nil = 没有电池（台式机）：电量、低电量模式都不算
   nonisolated static func pause(
-    locked: Bool, lowPowerMode: Bool, power: (plugged: Bool, percent: Int)?, stopOnLock: Bool,
-    stopOnBattery: Bool, threshold: Int
+    locked: Bool, lowPowerMode: Bool, power: (plugged: Bool, percent: Int)?, displayOn: Bool,
+    stopOnLock: Bool, stopOnBattery: Bool, threshold: Int, pausedForBattery: Bool = false
   ) -> Pause? {
-    if stopOnLock, locked { return .locked }
-    guard stopOnBattery else { return nil }
+    if stopOnLock, displayOn, locked { return .locked }
+    guard stopOnBattery, let power, !power.plugged else { return nil }
     if lowPowerMode { return .lowPowerMode }
-    if let power, !power.plugged, power.percent < threshold { return .battery(threshold) }
-    return nil
+    let line = pausedForBattery ? threshold + batteryHysteresis : threshold
+    return power.percent < line ? .battery(threshold) : nil
   }
 
   /// 此刻该不该停（读偏好、系统的低电量模式、内建电池）
@@ -151,12 +158,14 @@ import AppKit
     // 导入的、手改的偏好不在那几档里时按默认的 20
     let stored = defaults.object(forKey: Prefs.keepAwakeBatteryThreshold) as? Int ?? 20
     let threshold = Self.batteryThresholds.contains(stored) ? stored : 20
+    var pausedForBattery = false
+    if case .battery = paused { pausedForBattery = true }
     return Self.pause(
       locked: locked, lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,
-      power: lastPower,
+      power: lastPower, displayOn: keepsDisplayOn,
       stopOnLock: defaults.object(forKey: Prefs.keepAwakeStopOnLock) as? Bool ?? true,
       stopOnBattery: defaults.object(forKey: Prefs.keepAwakeStopOnLowBattery) as? Bool ?? true,
-      threshold: threshold)
+      threshold: threshold, pausedForBattery: pausedForBattery)
   }
 
   // MARK: 起停（插件添加 / 移除）
@@ -164,7 +173,6 @@ import AppKit
   func start() {
     guard !isRunning else { return }
     isRunning = true
-    locked = InputBlock.isSessionAway
     lastPower = SystemNotices.readPower()
     observe()
     evaluate(announcing: false)
@@ -275,8 +283,10 @@ import AppKit
 
   /// 看手动那段到点了没、在不在时段里，让断言跟上；排下一次要变的时刻。announcing：这次进出时段要不要在岛上说——
   /// 定时被改了引起的不说（人正看着设置页），开始时那一下不说；手动那段到点总要说（不是人点的），和进出时段同时发生的并成一句
-  private func evaluate(announcing: Bool, now: Date = .now) {
+  /// lockedNow：锁屏 / 解锁的通知来的那一下直接给；别的时候现读会话（快速切换用户切回来时不一定发「解锁」）
+  private func evaluate(announcing: Bool, now: Date = .now, lockedNow: Bool? = nil) {
     guard isRunning else { return }
+    locked = lockedNow ?? InputBlock.isSessionAway
     let calendar = Calendar.current
     let plan = schedule
     let edited = lastSchedule.map { $0 != plan } ?? true
@@ -390,6 +400,9 @@ import AppKit
     let workspace = NSWorkspace.shared.notificationCenter
     let local = NotificationCenter.default
     for (center, name) in [
+      // 会话切走 / 切回（快速切换用户，C1 评审）：锁没锁在 evaluate 里现读
+      (workspace, NSWorkspace.sessionDidResignActiveNotification),
+      (workspace, NSWorkspace.sessionDidBecomeActiveNotification),
       (workspace, NSWorkspace.didWakeNotification), (local, .NSSystemClockDidChange),
       (local, .NSSystemTimeZoneDidChange), (local, UserDefaults.didChangeNotification),
       // 低电量模式开关（C1）：系统在哪条线程上发没说，交给主队列
@@ -408,9 +421,7 @@ import AppKit
         .init(isLocked ? "com.apple.screenIsLocked" : "com.apple.screenIsUnlocked")
       ) {
         [weak self] in
-        guard let self else { return }
-        self.locked = isLocked
-        self.evaluate(announcing: true)
+        self?.evaluate(announcing: true, lockedNow: isLocked)
       }
     }
     // 接上 / 拔掉电源、电量变了（C1）

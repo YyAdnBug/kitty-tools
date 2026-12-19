@@ -264,28 +264,40 @@ struct KeepAwakeTests {
     #expect(hung() == nil)
   }
 
-  /// 自动停（C1）：锁屏只在开着「锁屏后停」时算；低电量模式、没接电源且低于阈值只在开着「电量低时停」时算（锁屏排最前）；
-  /// 接着电源、没有电池（台式机）、正好等于阈值都不停
+  /// 自动停（C1，12-18 评审后）：锁屏只在开着「锁屏后停」、而且是「屏幕也不熄」那一档时算（屏幕照常熄时熄屏就可能锁屏）；
+  /// 低电量模式、电量低只在开着「电量低时停」、有电池又没接电源时算（台式机、接着电源都不算），锁屏排最前；
+  /// 电量低停了以后要回到阈值 + 2 才不算（读数在阈值上下跳时不反复停开）
   @Test func pauseReasons() {
     func pause(
       locked: Bool = false, lowPower: Bool = false, power: (plugged: Bool, percent: Int)? = nil,
-      lock: Bool = true, battery: Bool = true, threshold: Int = 20
+      display: Bool = true, lock: Bool = true, battery: Bool = true, threshold: Int = 20,
+      paused: Bool = false
     ) -> KeepAwake.Pause? {
       KeepAwake.pause(
-        locked: locked, lowPowerMode: lowPower, power: power, stopOnLock: lock,
-        stopOnBattery: battery, threshold: threshold)
+        locked: locked, lowPowerMode: lowPower, power: power, displayOn: display,
+        stopOnLock: lock, stopOnBattery: battery, threshold: threshold, pausedForBattery: paused)
     }
     #expect(pause() == nil)
     #expect(pause(locked: true) == .locked)
     #expect(pause(locked: true, lock: false) == nil)
-    #expect(pause(locked: true, lowPower: true) == .locked)
-    #expect(pause(lowPower: true) == .lowPowerMode)
-    #expect(pause(lowPower: true, battery: false) == nil)
+    #expect(pause(locked: true, display: false) == nil)
+    #expect(pause(locked: true, lowPower: true, power: (false, 50)) == .locked)
+    // 低电量模式：只在有电池、没接电源时
+    #expect(pause(lowPower: true, power: (false, 80)) == .lowPowerMode)
+    #expect(pause(lowPower: true, power: (true, 80)) == nil)
+    #expect(pause(lowPower: true) == nil)
+    #expect(pause(lowPower: true, power: (false, 80), battery: false) == nil)
+    // 电量低
     #expect(pause(power: (false, 19)) == .battery(20))
     #expect(pause(power: (false, 20)) == nil)
     #expect(pause(power: (true, 5)) == nil)
     #expect(pause(power: (false, 40), threshold: 50) == .battery(50))
     #expect(pause(power: (false, 5), battery: false) == nil)
+    // 回差：停着时 20、21 还算低，22 才接着来；接上电源马上接着来
+    #expect(pause(power: (false, 20), paused: true) == .battery(20))
+    #expect(pause(power: (false, 21), paused: true) == .battery(20))
+    #expect(pause(power: (false, 22), paused: true) == nil)
+    #expect(pause(power: (true, 20), paused: true) == nil)
     #expect(KeepAwake.Pause.battery(20).reason == "电量低于 20%")
     #expect(KeepAwake.batteryThresholds.contains(20))
   }

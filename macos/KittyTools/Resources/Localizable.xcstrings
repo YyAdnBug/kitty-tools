@@ -18290,12 +18290,12 @@
         }
       }
     },
-    "停的时候刘海岛会说为什么。手动开的那一段停了就不再回来；定时、App 开着时的那两样只是先停着，解锁、接上电源后接着保持唤醒。合上盖子时系统照样会睡（接着电源和外接显示器时除外），保持唤醒管不了。" : {
+    "停的时候刘海岛会说为什么。手动开的那一段停了就不再回来；定时、App 开着时的那两样只是先停着，解锁、接上电源后接着保持唤醒。屏幕照常熄时熄屏就可能自己锁屏，所以锁屏只在「屏幕也不熄」开着时才停。因为电量低停了的，电量回到比设的高 2 个百分点或接上电源才接着来。合上盖子时系统照样会睡（接着电源和外接显示器时除外），保持唤醒管不了。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When it stops, the Notch tells you why. A session you started yourself doesn’t come back; Schedule and While These Apps Are Open only pause, and keep your Mac awake again after you unlock it or plug in power. Your Mac still sleeps when you close the lid (unless it’s connected to power and an external display); Keep Awake can’t change that."
+            "value" : "When it stops, the Notch tells you why. A session you started yourself doesn’t come back; Schedule and While These Apps Are Open only pause, and keep your Mac awake again after you unlock it or plug in power. When the display is allowed to sleep, it may lock the screen on its own, so screen locking only counts while “Display stays on” is turned on. After stopping for low battery, Keep Awake resumes once the battery is 2 percentage points above the level you set or you plug in power. Your Mac still sleeps when you close the lid (unless it’s connected to power and an external display); Keep Awake can’t change that."
           }
         }
       }
@@ -24248,6 +24248,16 @@
         }
       }
     },
+    "只在「屏幕也不熄」开着时起作用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only while “Display stays on” is turned on"
+          }
+        }
+      }
+    },
     "只在主显示器上" : {
       "localizations" : {
         "en" : {
@@ -30057,16 +30067,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scheduled · %@"
-          }
-        }
-      }
-    },
-    "定时和 App 触发的，解锁后接着来" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schedule and app triggers resume after you unlock"
           }
         }
       }
@@ -55934,22 +55934,22 @@
         }
       }
     },
-    "电脑睡下去时关掉蓝牙：放进包里不会被蓝牙鼠标、键盘弄醒，睡着的 Mac 也不会抢走手机连着的耳机。接着外接显示器时不关；关机不管。开着盖子先睡着、之后才合上的那一次不关。醒来后蓝牙键盘鼠标、耳机要几秒到几十秒才重新连上。" : {
+    "电脑睡下去时关掉蓝牙：放进包里不会被蓝牙鼠标、键盘弄醒，睡着的 Mac 也不会抢走手机连着的耳机。接着外接显示器时不关；关机不管。开着盖子先睡着、之后才合上的那一次不关。醒来后，睡前连着的键盘、鼠标、触控板这类外设会被逐个连回来；耳机、音箱交给系统自己切换，不去抢手机上正用着的。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Turns Bluetooth off when your Mac goes to sleep, so Bluetooth mice and keyboards can’t wake it in a bag, and a sleeping Mac won’t take over headphones connected to your phone. Bluetooth stays on with an external display connected; shutting down isn’t affected. If your Mac falls asleep with the lid open and you close it later, Bluetooth stays on that time. After wake, Bluetooth keyboards, mice, and headphones take a few seconds to a minute to reconnect."
+            "value" : "Turns Bluetooth off when your Mac goes to sleep, so Bluetooth mice and keyboards can’t wake it in a bag, and a sleeping Mac won’t take over headphones connected to your phone. Bluetooth stays on with an external display connected; shutting down isn’t affected. If your Mac falls asleep with the lid open and you close it later, Bluetooth stays on that time. After wake, keyboards, mice, trackpads, and other peripherals that were connected before sleep are reconnected one by one; headphones and speakers are left to the system, so ones you’re using on your phone aren’t taken over."
           }
         }
       }
     },
-    "电脑睡下去时关掉蓝牙：放进包里不会被蓝牙鼠标、键盘弄醒，睡着的 Mac 也不会抢走手机连着的耳机。接着外接显示器时不关；关机不管。醒来后蓝牙键盘鼠标、耳机要几秒到几十秒才重新连上。" : {
+    "电脑睡下去时关掉蓝牙：放进包里不会被蓝牙鼠标、键盘弄醒，睡着的 Mac 也不会抢走手机连着的耳机。接着外接显示器时不关；关机不管。醒来后，睡前连着的键盘、鼠标、触控板这类外设会被逐个连回来；耳机、音箱交给系统自己切换，不去抢手机上正用着的。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Turns Bluetooth off when your Mac goes to sleep, so Bluetooth mice and keyboards can’t wake it in a bag, and a sleeping Mac won’t take over headphones connected to your phone. Bluetooth stays on with an external display connected; shutting down isn’t affected. After wake, Bluetooth keyboards, mice, and headphones take a few seconds to a minute to reconnect."
+            "value" : "Turns Bluetooth off when your Mac goes to sleep, so Bluetooth mice and keyboards can’t wake it in a bag, and a sleeping Mac won’t take over headphones connected to your phone. Bluetooth stays on with an external display connected; shutting down isn’t affected. After wake, keyboards, mice, trackpads, and other peripherals that were connected before sleep are reconnected one by one; headphones and speakers are left to the system, so ones you’re using on your phone aren’t taken over."
           }
         }
       }

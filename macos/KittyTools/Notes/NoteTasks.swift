@@ -330,7 +330,12 @@ nonisolated enum NoteTasks {
     switch prefix.lead {
     case .task: marker = "\(State.todo.character) "
     case .bullet(let bullet): marker = "\(bullet) "
-    case .ordered(let number, let delimiter): marker = "\(number + 1)\(delimiter) "
+    case .ordered(let number, let delimiter):
+      // 带前导零的（「01.」）续出来的也补零（C6 评审）
+      let digits = prefix.markerLength - 1
+      let next = String(number + 1)
+      let zeros = digits > String(number).count ? max(digits - next.count, 0) : 0
+      marker = String(repeating: "0", count: zeros) + next + "\(delimiter) "
     }
     let inserted = "\n" + String(decoding: units[..<prefix.indent], as: UTF16.self) + marker
     return Change(
@@ -563,9 +568,13 @@ nonisolated enum NoteTasks {
   ///   数字）变了；只在一行的内容里打字、删字不算——不然一个本来就编得不连续的列表，在里面随便打个字整列都被改掉
   /// - 一组（同右键「格式 › 有序列表」：同一缩进算一组）：同一缩进的有序项，中间夹着缩进更深的行（子列表、续写的段落）不断开；
   ///   空行、缩进不比它深的别的行（段落、无序项、任务）断开；缩进更浅的有序项断开更深的组（下一项底下的子列表从自己的编号起）
-  /// - 改动后面、同一组里的项接着前一项往下编。改动碰到的行里，**序号是这次打的**（改动碰到了「数字. 」那一段：手打的、
-  ///   回车续出来的、粘进来的）照用；只是挪了缩进、删掉了前面几行的那几行同样接着前一项编。前面没有同组的项时，接着改之前
-  ///   碰到的行里这个缩进的第一项的编号（删掉开头的「1.」那一行，下面的「2.」变「1.」；每个缩进只用一次）
+  /// - 改动后面、同一组里的项接着前一项往下编，**只编这次改动碰到的那几个缩进层**（改之前碰到的行、改之后碰到的行里有序项的
+  ///   缩进）：没碰过的子列表（故意从 5 起、跳着编的）原样留着。改动碰到的行里，**序号是这次打的**（改动碰到了「数字. 」
+  ///   那一段：手打的、回车续出来的、粘进来的）照用；只是挪了缩进、删掉了前面几行的那几行同样接着前一项编。前面没有同组的项时，
+  ///   接着改之前碰到的行里这个缩进的第一项的编号（删掉开头的「1.」那一行，下面的「2.」变「1.」；每个缩进只用一次；改动后面
+  ///   碰到更浅的有序项、不比它深的别的行就作废——那已经是另一个大项底下的子列表了）；Tab / ⇧Tab 挪到另一层、前面没有同组的项的，
+  ///   从 1 起（成了新子列表的第一项）
+  /// - 原来带前导零的（「01.」）换的时候按原来的位数补零
   /// - 前后看到的这几行里有代码块的围栏就不动（块里的「1.」是字）；改在代码块里的由调用方挡掉
   /// ponytail: 往前、往后各最多看 lookaround 行；一行只看开头 headLimit 个字（缩进超过五十几个的列表项认不出来）
   static func renumber(_ text: NSString, replacing range: NSRange, with string: String)
@@ -576,17 +585,21 @@ nonisolated enum NoteTasks {
     let removedBreak = (range.location..<NSMaxRange(range)).contains {
       isBreak(text.character(at: $0))
     }
+    // 只改了一行、挪了缩进（Tab / ⇧Tab）的那一项到了哪一层：前面没有同组的项时从 1 起
+    var moved: Int?
     if !removedBreak, !inserted.contains(where: isBreak) {
       // 只改了一行：序号没变就不算。改的地方离行首比 headLimit 还远，序号一定没变
       guard let start = lineStart(text, before: range.location, within: headLimit) else {
         return []
       }
-      let old = head(text, from: start).units
+      let old = listItem(head(text, from: start).units)
       var new =
         (start..<range.location).map { text.character(at: $0) } + inserted
         + head(text, from: NSMaxRange(range)).units
       if new.count > headLimit { new.removeLast(new.count - headLimit) }
-      guard listItem(old) != listItem(new) else { return [] }
+      let now = listItem(new)
+      guard old != now else { return [] }
+      if let old, let now, old.indent != now.indent { moved = now.indent }
     }
     let touched = text.lineRange(for: range)
     // 往前、往后看到整个断开的那一行（空行、不缩进的别的行）为止
@@ -612,16 +625,25 @@ nonisolated enum NoteTasks {
     }
     // 改之前碰到的行里、序号被删掉 / 改掉的（序号不在改动前面）那些项，每个缩进的第一项是几：删掉开头那项时下面的接着它。
     // 序号在改动前面的项还在，不算（在它后面插一个空行，下面那项不该变成 1）
+    // 同时记下改之前碰到的行里有序项的缩进：这几层要重编
     var hint: [Int: Int] = [:]
+    var touchedIndents = Set<Int>()
+    // 改之前碰到的行里最浅的缩进（空行不算）：只删了几整行时，删的那一处后面那一行比它深的话是没碰过的子列表
+    var shallowest = Int.max
     var position = touched.location
     while position < NSMaxRange(touched) {
       let line = text.lineRange(for: NSRange(location: position, length: 0))
-      let units = head(text, from: line.location).units
+      let lineHead = head(text, from: line.location)
+      let units = lineHead.units
       if isFence(units) { return [] }
-      if let item = listItem(units), line.location + item.indent >= range.location,
-        hint[item.indent] == nil
-      {
-        hint[item.indent] = item.number
+      if !isBlank(lineHead) {
+        shallowest = min(shallowest, units.prefix { $0 == space || $0 == tab }.count)
+      }
+      if let item = listItem(units) {
+        touchedIndents.insert(item.indent)
+        if line.location + item.indent >= range.location, hint[item.indent] == nil {
+          hint[item.indent] = item.number
+        }
       }
       guard line.length > 0 else { break }
       position = NSMaxRange(line)
@@ -635,6 +657,9 @@ nonisolated enum NoteTasks {
       text.substring(
         with: NSRange(location: NSMaxRange(range), length: windowEnd - NSMaxRange(range))))
     let edit = NSRange(location: range.location - windowStart, length: inserted.count)
+    // 改之后碰到的行（光是删掉的话是删的那一处所在的行）；改之前碰到的那几行在改之后到哪为止（这之后的行都是原样留下的）
+    let edited = window.lineRange(for: edit)
+    let untouched = NSMaxRange(touched) - NSMaxRange(range) + NSMaxRange(edit)
     var last: [Int: Int] = [:]
     var result: [Replacement] = []
     position = 0
@@ -651,24 +676,41 @@ nonisolated enum NoteTasks {
       guard let item = listItem(line.units) else {
         let indent = line.units.prefix { $0 == space || $0 == tab }.count
         last = last.filter { $0.key < indent }
+        // 改动后面原样留下的、不比它深的别的行：那几层的组断了，删掉的那项的编号不再往后带
+        if lineRange.location >= untouched { hint = hint.filter { $0.key < indent } }
         continue
       }
       last = last.filter { $0.key <= item.indent }
       let markerStart = lineRange.location + item.indent
       let markerEnd = lineRange.location + item.contentStart
+      // 改动后面原样留下的更浅的有序项：更深那几层删掉的项的编号作废（后面的子列表本来就在这一项底下，是另一组）。
+      // 这次挪了缩进的那一项不算（⇧Tab 退出来的那项底下，原来的兄弟接着从 1 起）
+      if lineRange.location >= untouched { hint = hint.filter { $0.key <= item.indent } }
+      // 改之后碰到的行也算这一层被碰过；只删了东西时删的那一处所在的行，比删掉的那几行还深的不算（删掉「2. b」，原来在它
+      // 底下、现在接到「1. a」底下的子列表没被碰过）
+      if NSIntersectionRange(lineRange, edited).length > 0
+        || NSLocationInRange(edit.location, lineRange),
+        edit.length > 0 || item.indent <= shallowest
+      {
+        touchedIndents.insert(item.indent)
+      }
       // 改动碰到了「数字. 」那一段：这次打的序号，照用
       let typed =
         edit.length > 0
         ? edit.location < markerEnd && NSMaxRange(edit) > markerStart
         : edit.location > markerStart && edit.location <= markerEnd
-      // 序号在改动开头前面的（改在这一行的内容里）不动：换的位数一变，前面的光标就错位了
-      let follows = markerStart >= edit.location && !typed
+      // 序号在改动开头前面的（改在这一行的内容里）不动：换的位数一变，前面的光标就错位了；这次没碰到的缩进层不动
+      let follows = markerStart >= edit.location && !typed && touchedIndents.contains(item.indent)
       guard follows else {
         last[item.indent] = item.number
         continue
       }
       var expected = last[item.indent].map { $0 + 1 }
       if expected == nil, let first = hint.removeValue(forKey: item.indent) { expected = first }
+      // Tab / ⇧Tab 挪到另一层、前面没有同组的项：新子列表的第一项从 1 起
+      if expected == nil, item.indent == moved, NSLocationInRange(edit.location, lineRange) {
+        expected = 1
+      }
       guard let number = expected, number <= maxNumber else {
         last[item.indent] = item.number
         continue
@@ -678,9 +720,16 @@ nonisolated enum NoteTasks {
       result.append(
         Replacement(
           range: NSRange(location: windowStart + markerStart, length: item.digits),
-          text: String(number)))
+          text: padded(number, like: item)))
     }
     return result
+  }
+
+  /// 序号写出来：原来带前导零的（「01」「007」）按原来的位数补零，别的照写
+  private static func padded(_ number: Int, like item: ListItem) -> String {
+    let text = String(number)
+    guard item.digits > String(item.number).count, item.digits > text.count else { return text }
+    return String(repeating: "0", count: item.digits - text.count) + text
   }
 
   /// 往前、往后各最多看几行；一行只看开头几个字（缩进 + 序号都在里面）
