@@ -121,6 +121,26 @@
         }
       }
     },
+    "吸附到网格并按修改日期整理" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snap to Grid and Clean Up by Date Modified"
+          }
+        }
+      }
+    },
+    "吸附到网格并整理" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snap to Grid and Clean Up"
+          }
+        }
+      }
+    },
     "在“%@”中打开" : {
       "localizations" : {
         "en" : {

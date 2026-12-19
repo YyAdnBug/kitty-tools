@@ -2732,6 +2732,28 @@
         }
       }
     },
+    "%lld 项不在了或者改了名" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item is gone or was renamed"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld items are gone or were renamed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld 项挪回了原处" : {
       "localizations" : {
         "en" : {
@@ -7717,13 +7739,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "top level,submenu,copy path,copy name,move,copy,cut,paste,compress,extract,garbled,terminal,hide,hash,alias,delete immediately"
+            "value" : "top level,submenu,copy path,copy name,move,copy,cut,paste,compress,extract,garbled,terminal,hide,hash,alias,delete immediately,snap to grid,clean up,align icons,arrange icons"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "第一层,子菜单,拷贝路径,拷贝名称,移动,复制,剪切,粘贴,压缩,解压,乱码,终端,隐藏,哈希,替身,彻底删除"
+            "value" : "第一层,子菜单,拷贝路径,拷贝名称,移动,复制,剪切,粘贴,压缩,解压,乱码,终端,隐藏,哈希,替身,彻底删除,吸附到网格,整理,对齐图标,排列图标"
           }
         }
       }
@@ -13841,6 +13863,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“open <file name>” searches files and opens one, “find <file name>” shows it in Finder. To keep a folder out of search, add it in System Settings › Spotlight › Search Privacy."
+          }
+        }
+      }
+    },
+    "「吸附到网格并整理」要它；访达工具栏上的「Kitty Tools」按钮在 iCloud 云盘、网盘的文件夹里也要它，才知道你选中了什么" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Snap to Grid and Clean Up” needs it. The Kitty Tools button in the Finder toolbar also needs it to know what you’ve selected in iCloud Drive and cloud storage folders"
           }
         }
       }
@@ -23984,6 +24016,16 @@
         }
       }
     },
+    "叠放时排不了图标：右键桌面关掉「使用叠放」再试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icons can’t be arranged while stacks are on. Right-click the desktop, turn off “Use Stacks” and try again"
+          }
+        }
+      }
+    },
     "另一个收纳菜单栏图标的 App 正在运行" : {
       "localizations" : {
         "en" : {
@@ -24634,6 +24676,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Just a strip of paper colors, takes less room"
+          }
+        }
+      }
+    },
+    "只有图标视图能整理" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clean up works only in icon view"
           }
         }
       }
@@ -26072,6 +26124,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eyedropper: pick a color from the screenshot"
+          }
+        }
+      }
+    },
+    "吸附到网格并整理" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snap to Grid and Clean Up"
+          }
+        }
+      }
+    },
+    "吸附到网格，%lld 项" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Snapped to grid, %lld item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Snapped to grid, %lld items"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "吸附到网格，%lld 项；太多了，不能撤销" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Snapped to grid, %lld item. Too many to undo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Snapped to grid, %lld items. Too many to undo"
+                }
+              }
+            }
           }
         }
       }
@@ -28272,6 +28378,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use ⌘X to cut and ⌘V to move in Finder"
+          }
+        }
+      }
+    },
+    "在访达里选 显示 › 为图标，再右键一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Finder, choose View › as Icons, then right-click again"
           }
         }
       }
@@ -33103,12 +33219,32 @@
         }
       }
     },
+    "已按修改日期整理" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cleaned up by date modified"
+          }
+        }
+      }
+    },
     "已按原来的启动台排好" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arranged like your old Launchpad"
+          }
+        }
+      }
+    },
+    "已按名称整理" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cleaned up by name"
           }
         }
       }
@@ -33261,6 +33397,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy undone"
+          }
+        }
+      }
+    },
+    "已撤销整理" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clean up undone"
           }
         }
       }
@@ -42810,6 +42956,28 @@
         }
       }
     },
+    "撤销了 %lld 项" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Put back %lld item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Put back %lld items"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "撤销了 %lld 项，%lld 项没动" : {
       "localizations" : {
         "en" : {
@@ -44376,6 +44544,16 @@
         }
       }
     },
+    "整理图标要它：在 系统设置 › %@ › 自动化 里打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cleaning up icons needs it. Turn it on in System Settings › %@ › Automation"
+          }
+        }
+      }
+    },
     "整理成一句话、要点和待办" : {
       "localizations" : {
         "en" : {
@@ -44492,6 +44670,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "If the folder doesn’t exist, it’s created when you connect. Enter the same one on each computer. The password is stored in this Mac’s keychain; some services require a separate app password generated on their website."
+          }
+        }
+      }
+    },
+    "文件夹窗口和桌面的空白处右键：图标改成吸附到网格，再按名称从角上排满；按住 ⌥ 右键是按修改日期，最新的在前。只有图标视图能整理。要「控制访达」授权，第一次用时系统会问；刘海岛上能撤销。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right-click empty space in a folder window or on the desktop: icons snap to the grid, then fill in from the corner by name. Hold ⌥ while right-clicking to sort by date modified, newest first. Works only in icon view. Needs the “Control Finder” permission; the system asks the first time. You can undo it on the Notch."
           }
         }
       }
@@ -48828,6 +49016,16 @@
         }
       }
     },
+    "桌面开着「使用叠放」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stacks are on for the desktop"
+          }
+        }
+      }
+    },
     "检查更新" : {
       "localizations" : {
         "en" : {
@@ -50775,6 +50973,16 @@
         }
       }
     },
+    "没找到这个文件夹的窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t find this folder’s window"
+          }
+        }
+      }
+    },
     "没换成系统开关" : {
       "localizations" : {
         "en" : {
@@ -52399,6 +52607,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t make an alias"
+          }
+        }
+      }
+    },
+    "没能整理" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t clean up"
           }
         }
       }
@@ -62486,16 +62704,6 @@
         }
       }
     },
-    "访达工具栏上的「Kitty Tools」按钮在 iCloud 云盘、网盘的文件夹里要它，才知道你选中了什么" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The Kitty Tools button in the Finder toolbar needs it to know what you’ve selected in iCloud Drive and cloud storage folders"
-          }
-        }
-      }
-    },
     "访达扩展" : {
       "localizations" : {
         "en" : {
@@ -62522,6 +62730,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The frontmost Finder window isn’t showing a folder"
+          }
+        }
+      }
+    },
+    "访达没有回答" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finder didn’t answer"
+          }
+        }
+      }
+    },
+    "访达没有给出结果，再右键一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finder didn’t return a result. Right-click again"
           }
         }
       }
@@ -67669,6 +67897,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A small dot under those dates"
+          }
+        }
+      }
+    },
+    "那扇窗口已经关了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That window is already closed"
           }
         }
       }

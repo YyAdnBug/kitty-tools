@@ -190,7 +190,7 @@ extension FinderMenuItem {
     case .compress, .extract: Self.rgb(162, 132, 94)
     case .fixNames: Self.rgb(175, 82, 222)
     case .hash: Self.rgb(48, 176, 199)
-    case .hide, .showHidden, .openWith: Self.greyTint
+    case .hide, .showHidden, .openWith, .cleanUp: Self.greyTint
     case .deskAlias: Self.rgb(88, 86, 214)
     case .erase: Self.rgb(255, 59, 48)
     case .transcribe: Self.rgb(255, 45, 85)
@@ -239,6 +239,7 @@ extension FinderMenuItem.Entry {
     case .openWith: "app"
     case .translateText: "translate"
     case .pin: "pin.fill"
+    case .cleanUp: "square.grid.3x3.fill"
     }
   }
 }

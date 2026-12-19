@@ -1441,7 +1441,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .finderMenu, "右键菜单",
         LocalizedStringResource(
           "search.finderMenu.items",
-          defaultValue: "第一层,子菜单,拷贝路径,拷贝名称,移动,复制,剪切,粘贴,压缩,解压,乱码,终端,隐藏,哈希,替身,彻底删除"),
+          defaultValue:
+            "第一层,子菜单,拷贝路径,拷贝名称,移动,复制,剪切,粘贴,压缩,解压,乱码,终端,隐藏,哈希,替身,彻底删除,吸附到网格,整理,对齐图标,排列图标"
+        ),
         demo: .stage("finderMenu.preview"))
     case .finderIcons:
       Self.row(

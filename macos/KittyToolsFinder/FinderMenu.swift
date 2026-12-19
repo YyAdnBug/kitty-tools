@@ -10,7 +10,9 @@
 //   用「选择文件夹…」选过的。侧边栏右键当空白处。点不成的（列表变了、一次超过上限）交给 App 在刘海岛上说原因。
 // - 文件夹空白处右键：最前面「新建文件 ▸」（自带五种、模板文件夹里放的每个文件、「自定义后缀…」、「打开模板文件夹」），
 //   「从剪贴板新建」（剪贴板里的图存成 PNG、文字存成 .txt，App 看剪贴板）；剪切过、剪贴板还没换过时多一项「粘贴 N 项」
-//   （选中的是一个文件夹时右键它也有「粘贴 N 项到这个文件夹」），然后「拷贝路径」「在“X”中打开」「切换隐藏文件」，对着的是这个文件夹。
+//   （选中的是一个文件夹时右键它也有「粘贴 N 项到这个文件夹」），然后「拷贝路径」「在“X”中打开」「切换隐藏文件」，对着的是这个文件夹；
+//   「吸附到网格并整理」（2026-12-18，按住 ⌥ 是按修改日期）：访达不告诉扩展窗口是什么视图，列表 / 分栏 / 画廊视图里也出，App 那边说；
+//   侧边栏右键不出。右键那一刻的鼠标位置一起交过去（App 认是桌面还是哪一扇窗口，见 App 的 IconCleanup）。
 // 每一项放哪由设置定（2026-12-09「访达右键下一版」A1–A4；App 的 FinderMenuItem）：第一层 / 收进最后一项「Kitty Tools ▸」/ 不显示。
 // 默认第一层是按类型才出的那一项（排最前）和新建文件、拷贝路径、移动到、压缩为，其余收进去；「Kitty Tools ▸」末尾「自定菜单…」打开设置。
 // - 访达工具栏按钮「Kitty Tools」（2026-11-17 拍板 A1；用户在 访达 › 显示 › 自定工具栏… 里拖上去，系统不让替他放）：有选中的
@@ -193,6 +195,19 @@ final class FinderMenu: FIFinderSync {
   /// 这份菜单是工具栏按钮在访达不告诉扩展的位置弹的（见文件头）：点了交过去的网址带 finder=…、不带文件。
   /// 每次搭菜单都重设，点的总是最后搭的那一份（菜单一次只开一个）
   private static var blind = false
+
+  /// 这份菜单是侧边栏右键弹的（当空白处，对着的是那一项；「吸附到网格并整理」不出：整理的是窗口里的图标）
+  private static var sidebar = false
+
+  /// 右键那一刻鼠标在哪（屏幕坐标，主屏左上角是原点、往下是正，同访达脚本里窗口的 bounds）：「吸附到网格并整理」交给 App
+  /// 认是桌面还是哪一扇窗口。点菜单项时鼠标在菜单上，所以搭菜单时记
+  private static var clickPoint: CGPoint?
+
+  /// 记下右键那一刻的鼠标位置（见 clickPoint）
+  private static func noteClickPoint() {
+    let mouse = NSEvent.mouseLocation
+    clickPoint = NSScreen.screens.first.map { CGPoint(x: mouse.x, y: $0.frame.maxY - mouse.y) }
+  }
 
   /// 一次最多交这么多个：再多 App 不认，这里先响一声
   private static let maxFiles = 2000
@@ -391,6 +406,8 @@ final class FinderMenu: FIFinderSync {
   private static func toolbarMenu() -> NSMenu {
     locale = preferredLocale
     blind = false
+    sidebar = false
+    noteClickPoint()
     guard key != nil else {
       let menu = NSMenu()
       menu.addItem(withTitle: text("访达右键在 Kitty Tools 里关着"), action: nil, keyEquivalent: "")
@@ -423,6 +440,8 @@ final class FinderMenu: FIFinderSync {
   override func menu(for menuKind: FIMenuKind) -> NSMenu? {
     if menuKind == .toolbarItemMenu { return Self.toolbarMenu() }
     Self.blind = false
+    Self.sidebar = menuKind == .contextualMenuForSidebar
+    Self.noteClickPoint()
     guard Self.key != nil else { return nil }
     // 空白处右键对着的是这个文件夹：记在每一项的 tag 里（菜单项要跨进程交给访达，只有 tag 带得回来）。
     // 不能点的时候再看「有没有选中的」：窗口里选着文件、却在空白处右键时，选中的那几样还在
@@ -675,6 +694,15 @@ final class FinderMenu: FIFinderSync {
       put(
         toggle,
         slot("finderMenuShowHidden", default: false, "finderMenuTopShowHidden", default: false))
+    }
+    // 吸附到网格并整理（2026-12-18）：空白处才有，侧边栏不出；按住 ⌥ 是按修改日期（最新的在前）
+    if (!items || blind) && !sidebar {
+      put(
+        make(
+          option ? "吸附到网格并按修改日期整理" : "吸附到网格并整理",
+          option ? #selector(cleanUpByDate(_:)) : #selector(cleanUp(_:)),
+          symbol: "square.grid.3x3.fill", color: Tint.hide),
+        slot("finderMenuCleanUp", default: true, "finderMenuTopCleanUp", default: false))
     }
     if items {
       put(
@@ -1102,6 +1130,22 @@ final class FinderMenu: FIFinderSync {
 
   @objc private func toggleHidden(_ sender: AnyObject?) {
     hand("hiddenfiles", container: true)
+  }
+
+  @objc private func cleanUp(_ sender: AnyObject?) {
+    cleanUp(by: "name")
+  }
+
+  @objc private func cleanUpByDate(_ sender: AnyObject?) {
+    cleanUp(by: "date")
+  }
+
+  /// 不激活 App：做完访达还在前面
+  private func cleanUp(by order: String) {
+    let at = Self.clickPoint.map {
+      [URLQueryItem(name: "at", value: "\(Int($0.x.rounded())),\(Int($0.y.rounded()))")]
+    }
+    hand("cleanup", extra: [URLQueryItem(name: "by", value: order)] + (at ?? []), container: true)
   }
 
   /// 打开 设置 › 访达右键（要激活 App，设置窗才到前面）
