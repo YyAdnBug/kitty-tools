@@ -247,6 +247,8 @@ extension AppDelegate {
     island.respondsToNotch = respondsToNotch
     // 那一张上的月历旁边列今天的日程（没有「日历」授权是 nil；岛自己不碰 EventKit）
     island.agendaProvider = { [unowned self] in nextEvent.agenda() }
+    // 文件暂存的架子存在偏好里（这台 Mac 自己的，不导出）；岛自己建的那一份只在内存里（单测宿主也会建一座岛）
+    island.shelf = IslandShelf(defaults: .standard)
     applyIslandFeel()
     island.start()
     systemNotices.apply()
@@ -390,6 +392,7 @@ extension AppDelegate {
     island.hoverExpands = UserDefaults.standard.bool(forKey: Prefs.islandHoverExpands)
     island.haptics = UserDefaults.standard.bool(forKey: Prefs.islandHaptics)
     island.blurs = UserDefaults.standard.bool(forKey: Prefs.islandBlur)
+    island.shelfEnabled = UserDefaults.standard.bool(forKey: Prefs.islandShelf)
     // 这两样和「提示停多久」在 设置 › 通用「提示」里，不随刘海岛插件（产品体检 D4：没添加插件的人也藏得掉提示）
     island.hidesFromCapture = UserDefaults.standard.bool(forKey: Prefs.islandHidesFromCapture)
     island.hidesInFullScreen = UserDefaults.standard.bool(forKey: Prefs.islandHidesInFullScreen)

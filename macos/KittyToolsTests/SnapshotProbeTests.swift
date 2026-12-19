@@ -7860,6 +7860,147 @@ struct SnapshotProbeTests {
     }
   }
 
+  /// 刘海岛的文件暂存（2026-12-19，Shell/IslandShelf.swift）：那一张上暂存那一块（几个文件、多到横着滚、空着、拖着文件时那一块
+  /// 变成「松手放进暂存」、连月历 / 最近的提示 / 菜单栏图标都开着时最高那一张），拖着文件靠近刘海时只有那一格的那一张（刚靠近、
+  /// 拖到岛上亮起来、架子空着），放进去之后那一排；刘海屏和没刘海的胶囊，浅 / 深各一张。几秒，图以 island-shelf- 开头：
+  /// -only-testing:'KittyToolsTests/SnapshotProbeTests/islandShelf()'。文件是摆的（不存在的路径，图标按扩展名取），不读偏好
+  @Test(.enabled(if: directory != nil)) func islandShelf() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    let notch = Island.Geometry.notch(width: 200, height: 32)
+    let capsule = Island.Geometry.capsule(menuBar: 24)
+    let quick = HotKeyAction.islandShortcuts.map {
+      Island.Action($0.titleResource, symbol: $0.symbol) {}
+    }
+    let files = [
+      "季度方案 v3 定稿.pdf", "截屏 2026-12-19 10.21.08.png", "素材.zip", "Folder/", "合同.docx",
+    ].map { URL(filePath: "/tmp/kitty-shelf-demo/\($0)") }
+    let many =
+      files
+      + ["报价.numbers", "logo.svg", "录屏.mov"].map {
+        URL(filePath: "/tmp/kitty-shelf-demo/\($0)")
+      }
+    let records = [
+      Island.Record(
+        content: .init(
+          title: "已复制", detail: "https://example.com/kitty-tools", tone: .success,
+          symbol: "checkmark.circle.fill", leading: .tone), actions: [],
+        at: .now.addingTimeInterval(-300))
+    ]
+    let day = try #require(
+      Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 19, hour: 9)))
+    var scrollViews = 0
+    let cases: [(String, Island.Geometry, () -> Island)] = [
+      (
+        "board", notch,
+        {
+          Island(
+            showing: nil, geometry: notch, board: [], quickActions: quick, showsHistory: false,
+            shelf: Array(files.prefix(3)))
+        }
+      ),
+      (
+        "board-many", notch,
+        {
+          Island(
+            showing: nil, geometry: notch, board: [], quickActions: quick, showsHistory: false,
+            shelf: many)
+        }
+      ),
+      (
+        "board-empty", notch,
+        {
+          Island(
+            showing: nil, geometry: notch, board: [], quickActions: quick, showsHistory: false,
+            shelf: [])
+        }
+      ),
+      (
+        "board-receiving", notch,
+        {
+          Island(
+            showing: nil, geometry: notch, board: [], quickActions: quick, showsHistory: false,
+            shelf: files, shelfReceiving: true, shelfTargeted: true)
+        }
+      ),
+      (
+        "board-full", notch,
+        {
+          let island = Island(
+            showing: nil, geometry: notch, board: records + records + records, quickActions: quick,
+            calendarDay: day, agenda: Island.Agenda(items: []), shelf: files)
+          island.menuBarIcons = (0..<6).map {
+            Island.MenuBarIcon(id: "\($0)", name: "", bundleID: "kitty.preview.icon\($0)") {}
+          }
+          return island
+        }
+      ),
+      (
+        "drop", notch, { Island(showing: nil, geometry: notch, shelf: files, shelfReceiving: true) }
+      ),
+      (
+        "drop-lit", notch,
+        {
+          Island(
+            showing: nil, geometry: notch, shelf: files, shelfReceiving: true, shelfTargeted: true)
+        }
+      ),
+      (
+        "drop-empty", notch,
+        { Island(showing: nil, geometry: notch, shelf: [], shelfReceiving: true) }
+      ),
+      (
+        "row", notch,
+        {
+          let island = Island(showing: nil, geometry: notch, shelf: files, shelfReceiving: true)
+          island.shelfReceiving = false
+          return island
+        }
+      ),
+      (
+        "board-capsule", capsule,
+        {
+          Island(
+            showing: nil, geometry: capsule, board: [], quickActions: quick, showsHistory: false,
+            shelf: Array(files.prefix(3)))
+        }
+      ),
+      (
+        "drop-capsule", capsule,
+        {
+          Island(
+            showing: nil, geometry: capsule, shelf: files, shelfReceiving: true, shelfTargeted: true
+          )
+        }
+      ),
+      (
+        "board-empty-capsule", capsule,
+        {
+          Island(
+            showing: nil, geometry: capsule, board: [], quickActions: quick, showsHistory: false,
+            shelf: [])
+        }
+      ),
+    ]
+    for (name, geometry, make) in cases {
+      for dark in [false, true] {
+        let island = make()
+        try snapshot(
+          IslandMenuBarStage(dark: dark) { IslandView(island: island) },
+          size: geometry.windowSize, dark: dark,
+          to: "\(out)/island-shelf-\(name)\(dark ? "-dark" : "").png"
+        ) { view in
+          // 那一排横着滚是系统的滚动视图（NSScrollView）接滚动事件，不经过岛的宿主（它吞掉触控板的滚动、不交给 super）
+          func count(_ view: NSView) -> Int {
+            (view is NSScrollView ? 1 : 0) + view.subviews.map(count).reduce(0, +)
+          }
+          scrollViews += count(view)
+        }
+      }
+    }
+    print("island-shelf: 滚动视图 \(scrollViews) 个")
+  }
+
   /// 新功能标记（Shell/WhatsNew.swift，2026-11-05）：设置窗停在通用页、提醒和「功能」那一节都标着（侧栏行尾的「新」、页里那一节
   /// 标题后的「新」；浅 / 深，外加窗口是 key、选中行是强调色的那一张），主界面里「新建提醒」名字前的小圆点和底栏「设置」前的小圆点
   /// （浅 / 深）。几秒，图以 whatsnew- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/whatsNew()'。

@@ -1,0 +1,349 @@
+// 刘海岛的文件暂存架（2026-12-19，拍板 S1–S3、E3「全部按推荐」，PLAN §10「刘海岛的文件暂存」）：拖着文件靠近刘海，岛长出
+// 一格「暂存」、松手放进去；点刘海那一张上多一排暂存的文件——点一下用默认的 App 打开，拖出去是文件本身（拖成了就从架子上
+// 拿掉，按住 ⌥ 拖是拷贝、留着），右键打开 / 在访达中显示 / 共享 / 移除；行尾共享全部（系统共享面板，隔空投送在里面）、清空。
+// 只记位置、不拷文件（S3）：存的是路径，原文件被删、被挪走就从架子上消失（打开那一张、点开 / 拖 / 共享之前核一下在不在）；
+// 存进偏好（Prefs.islandShelfItems：这台 Mac 自己的，不注册默认值、不导出不同步），重启还在，手动清空、拖走才没。
+// 归刘海岛插件（Feature.island），设置 › 刘海岛「文件暂存」能关（默认开）。怎么认「拖着文件靠近刘海」、放进来和拖出去在
+// Island+Shelf.swift；这里是架子本身（增删、去重、上限、核在不在）和画面（那一张上的那一块、拖着时那一格、一个文件的格子）。
+
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// 架子：新放的在前。真的岛由 AppDelegate 换成存进偏好的那一份；单测、截图自检、摆出来的岛只在内存里
+@Observable final class IslandShelf {
+  private(set) var items: [URL]
+  @ObservationIgnored private let defaults: UserDefaults?
+  /// 文件图标（访达的那一个；文件不在了按扩展名取）：架子上的东西不多，取过的留着，拿掉时一起丢
+  @ObservationIgnored private var icons: [String: NSImage] = [:]
+
+  /// 只在内存里的架子
+  init(items: [URL] = []) {
+    self.items = items
+    defaults = nil
+  }
+
+  /// 存在偏好里的架子：读出来时不核在不在（打开那一张时才核：单测宿主里也会建一座真的岛，别让它改 Dev 版的偏好）
+  init(defaults: UserDefaults) {
+    self.defaults = defaults
+    items = (defaults.stringArray(forKey: Prefs.islandShelfItems) ?? []).map { URL(filePath: $0) }
+  }
+
+  // ponytail: 最多 30 个，再放挤掉最旧的；那一排一次露 5 个，多的横着滚。真要放成百上千个得换成能翻页、能搜的列表
+  static let limit = 30
+
+  /// 放进来：这一批排最前（照拖进来的先后），同一个文件只留一份、挪到最前，超过上限挤掉最旧的。返回新加了几个
+  @discardableResult func add(_ urls: [URL]) -> Int {
+    let before = Set(items.map(Self.key))
+    let merged = Self.adding(urls.map(Self.key), to: items.map(Self.key), limit: Self.limit)
+    set(merged.map { URL(filePath: $0) })
+    return merged.filter { !before.contains($0) }.count
+  }
+
+  func remove(_ url: URL) {
+    let key = Self.key(url)
+    set(items.filter { Self.key($0) != key })
+  }
+
+  func clear() { set([]) }
+
+  /// 去掉已经不在原处的（被删、被挪走、扔进了废纸篓），返回还在的。显示前、打开 / 拖 / 共享前调
+  // ponytail: 在主线程上逐个看文件在不在（本机盘上一个几微秒）；架子上有卡住的网络盘上的文件时这一下会跟着卡。
+  // 真碰到再把核对挪到主线程外（要先在 mac-native §3 的 @concurrent 名单里加一类）
+  @discardableResult func prune(exists: (URL) -> Bool = IslandShelf.exists) -> [URL] {
+    let kept = items.filter(exists)
+    if kept.count != items.count { set(kept) }
+    return kept
+  }
+
+  /// 文件还在不在原处：只有系统明说「没有这个文件」才算不在。桌面、文稿、下载这些受保护的文件夹没给授权时看不了，
+  /// 读不出来的照旧留着（不然一次授权框没点允许，架子上的东西就无声没了）
+  nonisolated static func exists(_ url: URL) -> Bool {
+    do {
+      _ = try FileManager.default.attributesOfItem(atPath: key(url))
+      return true
+    } catch let error as CocoaError {
+      return error.code != .fileReadNoSuchFile && error.code != .fileNoSuchFile
+    } catch {
+      return true
+    }
+  }
+
+  /// 访达里的图标；文件不在了（摆出来的岛、刚被挪走）按扩展名取
+  func icon(for url: URL) -> NSImage {
+    let key = Self.key(url)
+    if let icon = icons[key] { return icon }
+    let icon =
+      Self.exists(url)
+      ? NSWorkspace.shared.icon(forFile: key)
+      : NSWorkspace.shared.icon(
+        for: url.hasDirectoryPath ? .folder : UTType(filenameExtension: url.pathExtension) ?? .data)
+    icons[key] = icon
+    return icon
+  }
+
+  private func set(_ next: [URL]) {
+    guard next != items else { return }
+    items = next
+    let kept = Set(next.map(Self.key))
+    icons = icons.filter { kept.contains($0.key) }
+    guard let defaults else { return }
+    if next.isEmpty {
+      defaults.removeObject(forKey: Prefs.islandShelfItems)
+    } else {
+      defaults.set(next.map(Self.key), forKey: Prefs.islandShelfItems)
+    }
+  }
+
+  /// 认文件用的路径：标准化（去掉 . 和 ..）、不带末尾的斜杠（文件夹从不同地方拖进来，有的带有的不带）
+  nonisolated static func key(_ url: URL) -> String {
+    let path = url.standardizedFileURL.path(percentEncoded: false)
+    return path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+  }
+
+  /// 放进来之后的架子（纯函数）：新的一批排最前、照原来的先后，已经在架子上的挪到最前，同一个只留一份，最多 limit 个
+  static func adding(_ new: [String], to items: [String], limit: Int) -> [String] {
+    var seen = Set<String>()
+    return Array((new + items).filter { seen.insert($0).inserted }.prefix(limit))
+  }
+
+  /// 指针算不算「靠近刘海」（纯函数）：刘海那一块往两边各放宽 nearMargin.width、往下放宽 nearMargin.height
+  /// （往上就是屏幕顶边，指针出不去）
+  static func isNear(_ point: CGPoint, zone: CGRect) -> Bool {
+    let near = CGRect(
+      x: zone.minX - nearMargin.width, y: zone.minY - nearMargin.height,
+      width: zone.width + nearMargin.width * 2, height: zone.height + nearMargin.height)
+    return NSMouseInRect(point, near, false)
+  }
+
+  /// 刘海附近放宽多少（拖着文件进了这一圈才长出那一格）：比鼓起那一圈大一点好瞄，又别大到拖进窗口顶上的工具栏也算
+  static let nearMargin = CGSize(width: 32, height: 24)
+
+  /// 没有刘海（也没画刘海）的屏上「刘海」在哪（纯函数）：菜单栏正中一块 zoneWidth 宽、菜单栏那么高的地方（拖到这里，
+  /// 岛在菜单栏下方照无刘海的样子长出那一格）。菜单栏藏着（全屏、自动隐藏）、是系统自己的灵动岛时没有
+  static func capsuleZone(screen: CGRect, menuBar: CGFloat, systemIsland: Bool)
+    -> CGRect?
+  {
+    guard !systemIsland, menuBar >= Island.drawnMinMenuBar else { return nil }
+    return CGRect(
+      x: screen.midX - zoneWidth / 2, y: screen.maxY - menuBar, width: zoneWidth, height: menuBar)
+  }
+
+  static let zoneWidth: CGFloat = 200
+
+  /// 拖出去之后还留不留在架子上（纯函数）：没放成留着；按住 ⌥ 放下（拷贝）留着；别的（挪走、拷进别的 App）拿掉
+  static func keeps(after operation: NSDragOperation, option: Bool) -> Bool {
+    operation.isEmpty || option
+  }
+}
+
+/// 那一张上暂存的那一块：拖着文件时是一格「松手放进暂存」，空着是一句怎么用，有文件是一排格子 + 共享全部、清空
+struct IslandShelfBlock: View {
+  let island: Island
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  var body: some View {
+    let items = island.shelf.items
+    Group {
+      if island.shelfReceiving {
+        target(count: items.count)
+      } else if items.isEmpty {
+        hint
+      } else {
+        row(items)
+      }
+    }
+    .animation(Style.Motion.settle.animation(), value: island.shelfReceiving)
+  }
+
+  /// 拖着文件时那一格：虚线框，拖到岛上时亮成强调色（现在该松手的地方）
+  private func target(count: Int) -> some View {
+    let lit = island.shelfTargeted
+    let shape = RoundedRectangle(cornerRadius: Style.Radius.card, style: .continuous)
+    return HStack(spacing: 10) {
+      Image(systemName: "tray.and.arrow.down.fill")
+        .font(.system(size: 18, weight: .medium))
+        .foregroundStyle(lit ? Style.brand : .white.opacity(0.85))
+        .symbolEffect(.bounce, value: lit)
+      VStack(alignment: .leading, spacing: 1) {
+        Text("松手放进暂存")
+          .font(.system(size: 13, weight: .semibold))
+          .foregroundStyle(.white.opacity(0.92))
+        if count > 0 {
+          Text("已有 \(count) 个")
+            .font(.system(size: 11).monospacedDigit())
+            .foregroundStyle(.white.opacity(0.5))
+        }
+      }
+    }
+    .frame(maxWidth: .infinity)
+    .frame(height: 60)
+    .background(shape.fill(lit ? Style.brand.opacity(0.14) : .white.opacity(0.06)))
+    .overlay(
+      shape.strokeBorder(
+        lit ? Style.brand : .white.opacity(0.28), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+    )
+    .animation(Style.Curve.hover, value: lit)
+    .accessibilityElement(children: .combine)
+  }
+
+  /// 空着：一句怎么放进来（刘海屏拖到刘海上，没刘海的屏拖到菜单栏正中）
+  private var hint: some View {
+    let notch = island.geometry.notchWidth != nil
+    return HStack(spacing: 6) {
+      Image(systemName: "tray")
+      Text(notch ? "把文件拖到刘海上暂存" : "把文件拖到菜单栏正中暂存")
+    }
+    .font(.system(size: 12))
+    .foregroundStyle(.white.opacity(0.45))
+    .frame(maxWidth: .infinity)
+    .padding(.vertical, 12)
+    .accessibilityElement(children: .combine)
+  }
+
+  /// 有文件：一排格子（放不下横着滚）+ 行尾共享全部、清空
+  private func row(_ items: [URL]) -> some View {
+    HStack(spacing: 8) {
+      ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: 4) {
+          ForEach(items, id: \.self) { url in
+            IslandShelfTile(url: url, island: island)
+              .transition(
+                reduceMotion ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
+          }
+        }
+      }
+      .frame(height: IslandShelfTile.height)
+      .animation(Style.Motion.settle.animation(), value: items)
+      HStack(spacing: 6) {
+        button("square.and.arrow.up", label: "共享全部") { island.shareShelf() }
+        button("xmark", label: "清空暂存", danger: true) { island.clearShelf() }
+      }
+    }
+    .padding(.vertical, 6)
+  }
+
+  private func button(
+    _ symbol: String, label: LocalizedStringResource, danger: Bool = false,
+    run: @escaping () -> Void
+  ) -> some View {
+    Button(action: run) {
+      Image(systemName: symbol)
+        .font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(danger ? Style.danger : .white.opacity(0.85))
+        .frame(width: 26, height: 26)
+        .background(Circle().fill(.white.opacity(0.12)))
+        .contentShape(Circle())
+    }
+    .buttonStyle(IslandButtonStyle())
+    .help(Text(label))
+    .accessibilityLabel(Text(label))
+  }
+}
+
+/// 架子上的一个文件：32 pt 图标 + 10 pt 文件名（中间截断），宽 56。鼠标交给盖在上面的 ShelfGrip（点开、拖走、右键）
+struct IslandShelfTile: View {
+  let url: URL
+  let island: Island
+  static let width: CGFloat = 56
+  static let height: CGFloat = 52
+
+  var body: some View {
+    let name = url.lastPathComponent
+    let icon = island.shelf.icon(for: url)
+    VStack(spacing: 4) {
+      Image(nsImage: icon)
+        .resizable()
+        .frame(width: 32, height: 32)
+      Text(verbatim: name)
+        .font(.system(size: 10))
+        .foregroundStyle(.white.opacity(0.75))
+        .lineLimit(1)
+        .truncationMode(.middle)
+    }
+    .frame(width: Self.width, height: Self.height)
+    .overlay { ShelfGrip(url: url, icon: icon, island: island) }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Text(verbatim: name))
+    .accessibilityAddTraits(.isButton)
+    .accessibilityAction { island.openShelfItem(url) }
+    .accessibilityAction(named: Text("在访达中显示")) { island.revealShelfItem(url) }
+    .accessibilityAction(named: Text("共享…")) { island.shareShelf([url]) }
+    .accessibilityAction(named: Text("移除")) { island.removeFromShelf(url) }
+  }
+}
+
+/// 一个格子的鼠标（SwiftUI 的格子在这块真视图下面）：点一下打开、拖过 3 点开始拖（拖的是文件本身）、右键 / ⌃ 点按菜单。
+/// SwiftUI 的 onDrag 不告诉拖完放成了没有，拖成了要从架子上拿掉，所以拖放会话自己起（同晾衣绳的卡片）
+private struct ShelfGrip: NSViewRepresentable {
+  let url: URL
+  let icon: NSImage
+  let island: Island
+
+  func makeNSView(context: Context) -> Grip { Grip() }
+
+  func updateNSView(_ view: Grip, context: Context) {
+    view.url = url
+    view.icon = icon
+    view.island = island
+  }
+
+  final class Grip: NSView, NSDraggingSource {
+    var url: URL?
+    var icon: NSImage?
+    weak var island: Island?
+    /// 按下的位置（拖过 3 点才开始拖）
+    private var pressedAt: NSPoint?
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func isAccessibilityElement() -> Bool { false }
+
+    override func mouseDown(with event: NSEvent) {
+      if event.modifierFlags.contains(.control) { return popUp(event) }
+      pressedAt = convert(event.locationInWindow, from: nil)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+      guard let pressedAt, let url else { return }
+      let point = convert(event.locationInWindow, from: nil)
+      guard abs(point.x - pressedAt.x) > 3 || abs(point.y - pressedAt.y) > 3 else { return }
+      self.pressedAt = nil
+      guard island?.shelfDragBegan(url) == true else { return }
+      let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+      item.setDraggingFrame(
+        CGRect(x: bounds.midX - 16, y: bounds.maxY - 32, width: 32, height: 32), contents: icon)
+      beginDraggingSession(with: [item], event: event, source: self)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+      guard pressedAt != nil, let url else { return }
+      pressedAt = nil
+      island?.openShelfItem(url)
+    }
+
+    override func rightMouseDown(with event: NSEvent) { popUp(event) }
+
+    /// 右键菜单：弹着的时候岛不按指针算进出（指针在菜单上，不然卡片 1.5 秒后自己收了）
+    private func popUp(_ event: NSEvent) {
+      guard let url, let island else { return }
+      island.holdPointer(true)
+      NSMenu.popUpContextMenu(island.shelfMenu(for: url), with: event, for: self)
+      island.holdPointer(false)
+    }
+
+    /// 拖出去的是文件本身：访达照它自己的规矩挪 / 拷（同一块盘上挪、按住 ⌥ 拷，别的盘拷），别的 App 拷；本 App 里只拷
+    func draggingSession(
+      _ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext
+    ) -> NSDragOperation {
+      context == .withinApplication ? .copy : [.copy, .move, .generic]
+    }
+
+    func draggingSession(
+      _ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation
+    ) {
+      guard let url else { return }
+      island?.shelfDragEnded(
+        url, operation: operation, option: NSEvent.modifierFlags.contains(.option))
+    }
+  }
+}

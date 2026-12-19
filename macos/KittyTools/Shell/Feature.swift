@@ -66,7 +66,7 @@ nonisolated enum Feature: String, CaseIterable {
     case .transcribe: "录音、录屏和音视频文件转成文字，能导出字幕"
     case .trackpadGestures: "三到五根手指轻点、双击、长按，单指点四个角，打开 Kitty 的功能和启动器命令"
     case .menuBarTidy: "把不常用的菜单栏图标收起来，点小箭头或按快捷键再露出来"
-    case .island: "点刘海叫出快捷动作，录屏计时、提醒倒数、正在播放挂在刘海两边、点开是卡片"
+    case .island: "点刘海叫出快捷动作，录屏计时、提醒倒数、正在播放挂在刘海两边、点开是卡片，文件拖到刘海上暂存"
     }
   }
 
@@ -125,7 +125,7 @@ nonisolated enum Feature: String, CaseIterable {
         "菜单栏收纳", "菜单栏", "收纳", "隐藏图标", "菜单栏图标", "menu bar", "menubar", "menu bar tidy",
         "hide icons", "hidden icons", "status bar",
       ]
-    case .island: ["刘海岛", "刘海", "灵动岛", "island", "notch", "dynamic island"]
+    case .island: ["刘海岛", "刘海", "灵动岛", "island", "notch", "dynamic island", "shelf"]
     default: []
     }
   }

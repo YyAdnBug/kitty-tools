@@ -89,7 +89,8 @@ extension Island {
     count == 0 ? nil : min(selection, count - 1)
   }
 
-  func openBoard(byKeyboard: Bool = false) {
+  /// dropping：拖着文件靠近刘海开出来的（只画暂存那一格，Island+Shelf）
+  func openBoard(byKeyboard: Bool = false, dropping: Bool = false) {
     // 键盘原来在提示的按钮上（A2，再按一次快捷键）：交给那一张；不是按键开的就还回去
     buttonSelection = nil
     if !byKeyboard { releaseKeyboard() }
@@ -116,6 +117,9 @@ extension Island {
     // 上一次是推上去收的（Island+Pull）：推了几成留到这会儿，那一张从没推过开始（同 open(with:)）
     resetPull()
     quickActions = boardActions()
+    // 文件暂存那一块：显示前核一遍文件还在不在（被删、被挪走的拿掉）
+    if !isStaged { showsShelf = shelfEnabled }
+    if showsShelf, !isStaged { shelf.prune() }
     if !isStaged {
       menuBarIcons =
         UserDefaults.standard.bool(forKey: Prefs.islandMenuBarIcons)
@@ -139,7 +143,11 @@ extension Island {
       isPeeking = false
       isHovered = false
       pinched = false
+      shelfOnly = dropping
+      shelfReceiving = dropping
+      shelfTargeted = false
     }
+    if dropping { return Self.announce("松手放进暂存") }
     let heading =
       quickActions.isEmpty && calendarDay != nil && !showsHistory
       ? String(localized: "月历")

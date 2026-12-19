@@ -783,6 +783,11 @@ enum Prefs {
   static let islandActionsOff = "islandActionsOff"
   /// 那一张上列不列最近的提示（2026-11-14 起默认不列：各家刘海 App 都不在刘海里放提示历史；这个开关是 0.9.0 加的，那一版默认列）
   static let islandShowsHistory = "islandShowsHistory"
+  /// 刘海岛的文件暂存（2026-12-19，Shell/IslandShelf.swift）：拖着文件靠近刘海时长出一格、那一张上一排暂存的文件（默认开；
+  /// 跟着导出、同步）。关着时不装拖放的监听，架子上的东西留着
+  static let islandShelf = "islandShelf"
+  /// 架子上的文件（路径数组，新放的在前；IslandShelf 存取）。这台 Mac 自己的东西：**不注册默认值**——不导出、不同步
+  static let islandShelfItems = "islandShelfItems"
   /// 那一张上显示月历（默认关；2026-11-14，Shell/IslandCalendar.swift）。日期网格不要授权，所以它照常导出、同步；
   /// 旁边今天的日程看这台 Mac 给没给「日历」授权
   static let islandCalendar = "islandCalendar"
@@ -1121,6 +1126,7 @@ enum Prefs {
       islandActionsOff: "",
       islandShowsHistory: false,
       islandCalendar: false,
+      islandShelf: true,
       islandNotchClicks: true,
       islandDisplay: Island.Display.notched.rawValue,
       islandIdleNotch: false,

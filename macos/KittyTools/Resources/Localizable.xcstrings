@@ -9042,6 +9042,23 @@
         }
       }
     },
+    "search.island.shelf" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shelf,Drag Files,File Shelf,AirDrop,Share,Temporary,Stash"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "暂存,拖文件,文件架,隔空投送,共享,临时存放,shelf"
+          }
+        }
+      }
+    },
     "search.island.showDeclined" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -19193,6 +19210,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Share…"
+          }
+        }
+      }
+    },
+    "共享全部" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share All"
           }
         }
       }
@@ -33788,6 +33815,16 @@
         }
       }
     },
+    "已有 %lld 个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld already here"
+          }
+        }
+      }
+    },
     "已有的备份" : {
       "localizations" : {
         "en" : {
@@ -39323,6 +39360,26 @@
         }
       }
     },
+    "把文件拖到刘海上暂存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag files onto the notch to keep them here"
+          }
+        }
+      }
+    },
+    "把文件拖到菜单栏正中暂存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag files to the middle of the menu bar to keep them here"
+          }
+        }
+      }
+    },
     "把现在列出来的全选上（筛选、搜索之外的不算）" : {
       "localizations" : {
         "en" : {
@@ -39833,6 +39890,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Drag the panel’s edges to resize"
+          }
+        }
+      }
+    },
+    "拖着文件到刘海" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag a File to the Notch"
+          }
+        }
+      }
+    },
+    "拖着文件靠近刘海时岛长出一格，松手就放进去；点刘海那一张上能打开、拖走、共享。只记位置、不拷贝文件：原文件被删或挪走，就从这里消失。拖到别处后从这里拿掉，按住 ⌥ 拖是拷贝、留着。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag files near the notch and a slot opens; let go to drop them in. Click the notch to open, drag out, or share them. Only the location is kept, nothing is copied: if the original is deleted or moved, it disappears from here. Dragging a file out takes it off the shelf; hold ⌥ while dragging to copy it and keep it here."
+          }
+        }
+      }
+    },
+    "拖着文件靠近刘海，先放在这里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag files to the notch to keep them for later"
           }
         }
       }
@@ -44341,6 +44428,16 @@
         }
       }
     },
+    "放进暂存了 %lld 个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added %lld to the shelf"
+          }
+        }
+      }
+    },
     "放进模板文件夹 → 新建文件里多一项" : {
       "localizations" : {
         "en" : {
@@ -44847,6 +44944,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "File search can now find files in Desktop, Documents, and Downloads"
+          }
+        }
+      }
+    },
+    "文件暂存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File shelf"
           }
         }
       }
@@ -46451,6 +46558,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pause Clipboard Recording"
+          }
+        }
+      }
+    },
+    "暂存清空了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shelf cleared"
+          }
+        }
+      }
+    },
+    "暂存里已经有了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already on the shelf"
           }
         }
       }
@@ -48399,6 +48526,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "After Releasing the Modifier"
+          }
+        }
+      }
+    },
+    "松手放进暂存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drop to add to the shelf"
           }
         }
       }
@@ -53670,6 +53807,16 @@
         }
       }
     },
+    "清空暂存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear Shelf"
+          }
+        }
+      }
+    },
     "清空最近删除…" : {
       "localizations" : {
         "en" : {
@@ -54362,12 +54509,12 @@
         }
       }
     },
-    "点刘海叫出快捷动作，录屏计时、提醒倒数、正在播放挂在刘海两边、点开是卡片" : {
+    "点刘海叫出快捷动作，录屏计时、提醒倒数、正在播放挂在刘海两边、点开是卡片，文件拖到刘海上暂存" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Click the notch for quick actions. Recording timers, reminder countdowns, and Now Playing sit beside the notch and open into cards."
+            "value" : "Click the notch for quick actions. Recording timers, reminder countdowns, and Now Playing sit beside the notch and open into cards. Drag files onto the notch to keep them for later."
           }
         }
       }
@@ -68821,6 +68968,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Long"
+          }
+        }
+      }
+    },
+    "长出一格，松手放进暂存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slot Opens, Drop to Keep"
           }
         }
       }

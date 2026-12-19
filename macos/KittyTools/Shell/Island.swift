@@ -18,6 +18,7 @@
 // 挂着直到处理（pin，2026-11-04 提醒 C2）：到点的提醒不到点收起，中间来的别的提示先显示、收起后换回它；只有它的按钮、×、
 // 双指上滑收得掉（×、上滑告诉调用方「处理了」）。一次只挂一条（几条提醒由调用方合成一条）。
 // 活动、那一张和键盘、听刘海和鼠标拆在同目录的 Island+Activity / +Board / +Notch.swift，画面在 IslandView.swift（第五轮体检 H1）。
+// 文件暂存（2026-12-19）：拖着文件靠近刘海长出一格、那一张上一排暂存的文件，在 Island+Shelf.swift / IslandShelf.swift。
 
 import AppKit
 import OSLog
@@ -179,6 +180,31 @@ import SwiftUI
   var agenda: Agenda?
   /// 今天的日程从哪来（AppDelegate 接到 NextEvent.agenda；岛自己不碰 EventKit）。没授权返回 nil
   @ObservationIgnored var agendaProvider: (() -> Agenda?)?
+  /// 文件暂存的架子（2026-12-19，IslandShelf.swift / Island+Shelf.swift）：AppDelegate 换成存在偏好里的那一份，
+  /// 别处（单测、截图自检、摆出来的岛）只在内存里
+  var shelf = IslandShelf()
+  /// 那一张上有没有暂存那一块（打开时看「文件暂存」开关；摆出来的岛给进来）
+  var showsShelf = false
+  /// 那一张只画暂存那一块：拖着文件靠近刘海时开出来的那一格；放进去之后也只有这一块（架子那一排），收起再开才是整张
+  var shelfOnly = false
+  /// 正拖着文件、岛在接：暂存那一块画成「松手放进暂存」
+  var shelfReceiving = false
+  /// 拖着的文件正在岛的窗口上（接住了拖放）：那一格亮成强调色
+  var shelfTargeted = false
+  /// 设置 › 刘海岛「文件暂存」（AppDelegate 跟着偏好给）：关着时不装拖放的监听、那一张上没有那一块，架子上的东西留着
+  @ObservationIgnored var shelfEnabled = true {
+    didSet { if shelfEnabled != oldValue { rewatchShelf() } }
+  }
+  /// 拖放的监听（只在插件添加着、「文件暂存」开着时装，Island+Shelf.rewatchShelf）
+  @ObservationIgnored var shelfMonitors: [Any] = []
+  /// 这一下按住时拖放剪贴板的 changeCount（松开清掉）；这一下拖的是不是文件（问过才有，松开清掉）、上一次问的时刻
+  @ObservationIgnored var dragBaseline: Int?
+  @ObservationIgnored var dragHasFiles: Bool?
+  @ObservationIgnored var dragCheckedAt: CFTimeInterval = 0
+  /// 松开后等一拍还没放进来就收（Island+Shelf）
+  @ObservationIgnored var shelfEnd: Task<Void, Never>?
+  /// 正从架子上往外拖一个格子：不当成拖进来的、岛不按指针算进出
+  @ObservationIgnored var shelfDraggingOut = false
   /// 一直挂着的活动（IslandActivity.swift）；耳朵上露最要紧的一个（activity）
   var activities: [Activity] = []
   /// 耳朵该露着：有活动、有刘海屏。提示、那一张开着时照旧是它们，收起后缩回耳朵（不缩进刘海、窗口不移走）
@@ -273,6 +299,8 @@ import SwiftUI
           apply(content, actions: progressing.actions)
         }
       }
+      // 文件暂存的拖放监听跟着插件装卸
+      rewatchShelf()
       // 「显示在」只在插件添加着时算数（家可能换了块屏）；要不要看主显示器全屏也跟着变。先当场看一次全屏再挑家：
       // 不然主显示器正全屏时先按「没全屏」挑出画出来的刘海，耳朵长出来、下一拍又缩回去（评审 4）
       watchFullScreen()
@@ -497,20 +525,27 @@ import SwiftUI
     quickActions: [Action] = [], peeking: Bool = false, boardSelection: Int? = nil,
     buttonSelection: Int? = nil, showsHistory: Bool = true, activities: [Activity] = [],
     calendarDay: Date? = nil, agenda: Agenda? = nil, drawnNotch: Bool = false,
-    idleNotch: Bool = false
+    idleNotch: Bool = false, shelf: [URL]? = nil, shelfReceiving: Bool = false,
+    shelfTargeted: Bool = false
   ) {
     isStaged = true
+    // 摆出来的暂存：给了就有那一块；只给 shelfReceiving 又没开那一张 = 拖着文件刚靠近、只有那一格的那一张
+    if let shelf { self.shelf = IslandShelf(items: shelf) }
+    showsShelf = shelf != nil
+    self.shelfReceiving = shelfReceiving
+    self.shelfTargeted = shelfTargeted
+    shelfOnly = shelfReceiving && records == nil
     self.drawnNotch = drawnNotch
     isShowingIdleNotch = drawnNotch && idleNotch
     placedAtHome = true
     self.calendarDay = calendarDay
     self.agenda = agenda
     self.content = content
-    isOpen = content != nil || records != nil
+    isOpen = content != nil || records != nil || shelfOnly
     self.geometry = geometry
     self.actions = actions
     isExpanded = expanded
-    isBoardOpen = records != nil
+    isBoardOpen = records != nil || shelfOnly
     history = records ?? []
     self.quickActions = quickActions
     isPeeking = peeking
@@ -1572,6 +1607,8 @@ import SwiftUI
     let host = IslandHost(rootView: IslandView(island: self))
     host.sizingOptions = []
     host.island = self
+    // 文件暂存：接拖进来的文件（窗口不接鼠标时收不到，只在拖着文件、指针在岛上时才接，Island+Shelf）
+    host.registerForDraggedTypes([.fileURL])
     panel.setHostedContent(host)
     // 宿主下面垫一层：展开时四周的渐进模糊（这一版系统上用不了就不垫）
     if IslandBackdrop.isAvailable, let container = panel.contentView {
@@ -1719,6 +1756,29 @@ final class IslandHost: NSHostingView<IslandView> {
   private var pullMonitors: [Any] = []
 
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+  // 文件暂存（Island+Shelf）：拖着文件到岛上时接住。岛不用 SwiftUI 的 onDrop，这几样整个接过来
+  override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+    island?.shelfDragOperation(sender) ?? []
+  }
+
+  override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+    island?.shelfDragOperation(sender) ?? []
+  }
+
+  override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+    island?.shelfTargeted = false
+  }
+
+  override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+    (island?.shelfDragOperation(sender) ?? []) != []
+  }
+
+  override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+    island?.dropOnShelf(sender) ?? false
+  }
+
+  override func concludeDragOperation(_ sender: (any NSDraggingInfo)?) {}
 
   override func scrollWheel(with event: NSEvent) {
     // 只认触控板的手势阶段（鼠标滚轮、惯性阶段的 phase 是空的）

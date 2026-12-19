@@ -2,7 +2,8 @@
 // 刘海岛页和它的正在播放 / 日程与月历 / 音量与亮度三个子页原来就钉着 PreviewStage（点刘海、自动展开、正在播放、日程、音量），
 // 快捷动作、专注模式、系统提示三个子页这一批也各钉一块（SubpageForm 的 preview）。停在下面这些行上时，舞台换成这一行的画面
 // （PreviewScene.island），一步步演，离开 0.3 s 回到静止帧——岛照旧用「摆出来的岛」Island(showing:…)，缩到一半只露刘海那一截：
-// - 外面：空闲时也显示（画出来的刘海指针移开后留不留着）、列出最近的提示、列出收起的菜单栏图标、快捷动作（点刘海那一张，
+// - 外面：空闲时也显示（画出来的刘海指针移开后留不留着）、列出最近的提示、列出收起的菜单栏图标、文件暂存（拖着文件到刘海
+//   长不长出那一格）、快捷动作（点刘海那一张，
 //   快捷动作子页停在某一个上时那一个描一圈，关掉的不在那一排上）
 // - 正在播放：换歌时垂下歌名、播放卡片上的收藏按钮、切到放歌的 App 时两边收起
 // - 日程与月历：提前多久开始倒数、月历、月历上的日程点、日历的颜色、已拒绝的日程、「选择日历」里的每一个日历
@@ -16,8 +17,8 @@ import SwiftUI
 
 /// 刘海岛页（含六个子页）停在哪一行时舞台换成什么（PreviewScene.island）
 enum IslandPreview: Hashable {
-  /// 外面：空闲时也显示、列出最近的提示、列出收起的菜单栏图标、快捷动作（整排 / 停在某一个上）
-  case idleNotch, history, menuBarIcons, actions
+  /// 外面：空闲时也显示、列出最近的提示、列出收起的菜单栏图标、快捷动作（整排 / 停在某一个上）、文件暂存
+  case idleNotch, history, menuBarIcons, actions, shelf
   case action(HotKeyAction)
   /// 正在播放：换歌时显示歌名、收藏按钮、正在用放歌的 App 时不显示
   case trackPeek, favorite, hidesWhenActive
@@ -85,6 +86,7 @@ struct IslandPreviewSketch: View {
   @AppStorage(Prefs.islandIdleNotch) private var idleNotch = false
   @AppStorage(Prefs.islandShowsHistory) private var showsHistory = false
   @AppStorage(Prefs.islandMenuBarIcons) private var menuBarIcons = true
+  @AppStorage(Prefs.islandShelf) private var shelf = true
   @AppStorage(Prefs.islandActionOrder) private var order = ""
   @AppStorage(Prefs.islandActionsOff) private var actionsOff = ""
   @AppStorage(Prefs.islandTrackPeek) private var trackPeek = true
@@ -134,7 +136,7 @@ struct IslandPreviewSketch: View {
       "\(monthCalendar)", "\(calendarColors)", "\(showDeclined)", hiddenCalendars, "\(levelStay)",
       "\(levelAccent)", "\(levelPercent)", "\(focus)", "\(focusPinned)", "\(sleepSound)",
       "\(focusWaveform)", "\(focusQuiet)", "\(noticePower)", "\(noticeBattery)",
-      "\(noticeHeadphones)", "\(noticeNetwork)", "\(noticeLowPower)",
+      "\(noticeHeadphones)", "\(noticeNetwork)", "\(noticeLowPower)", "\(shelf)",
     ]
   }
 
@@ -199,6 +201,11 @@ struct IslandPreviewSketch: View {
         peeking: step == 0, drawnNotch: true, idleNotch: idleNotch)
     case .history, .menuBarIcons, .actions, .action, .month:
       return board(open: step == 1, geometry: geometry, drawn: drawn)
+    case .shelf:
+      // 第 0 步拖着文件往刘海挪，第 1 步到了刘海：开着就长出那一格（亮着），关着什么都不出
+      return Island(
+        showing: nil, geometry: geometry, drawnNotch: drawn, shelf: Self.shelfFiles,
+        shelfReceiving: step == 1 && shelf, shelfTargeted: step == 1 && shelf)
     case .dots, .calendarPick:
       return board(open: step == 1, geometry: geometry, drawn: drawn, actions: false)
     case .colors, .declined:
@@ -269,6 +276,13 @@ struct IslandPreviewSketch: View {
   private func advance(_ island: Island) {
     switch scene {
     case .idleNotch: island.isPeeking = false
+    case .shelf:
+      guard shelf else { return }
+      island.shelfOnly = true
+      island.shelfReceiving = true
+      island.shelfTargeted = true
+      island.isOpen = true
+      island.isBoardOpen = true
     case .history, .menuBarIcons, .actions, .action, .month, .dots, .calendarPick, .colors,
       .declined:
       island.isOpen = true
@@ -406,6 +420,11 @@ struct IslandPreviewSketch: View {
     scene == .colors && calendarColors ? .systemTeal : nil
   }
 
+  /// 架子上已有的几个（摆的；不读用户的文件）
+  static let shelfFiles = ["Proposal.pdf", "Screenshot.png", "Assets.zip"].map {
+    URL(filePath: "/tmp/kitty-shelf-demo/\($0)")
+  }
+
   /// 两边倒数的一个日程（摆的）
   static func event(minutes: Double, color: NSColor?) -> Island.Activity {
     Island.Activity(
@@ -536,6 +555,18 @@ struct IslandPreviewSketch: View {
       StageCursor()
         .offset(x: step == 0 ? 0 : 40, y: step == 0 ? 0 : 46)
         .stageSpot { CGPoint(x: $0.width / 2 + 9, y: 9) }
+    case .shelf:
+      // 指针拖着一个文件，从右下挪到刘海边上（停在那一格的右边，不挡字）
+      ZStack(alignment: .topLeading) {
+        Image(systemName: "doc.fill")
+          .font(.system(size: 18))
+          .foregroundStyle(.white)
+          .shadow(radius: 2, y: 1)
+          .offset(x: -6, y: 4)
+        StageCursor()
+      }
+      .offset(x: step == 0 ? 150 : 70, y: step == 0 ? 70 : 6)
+      .stageSpot { CGPoint(x: $0.width / 2 + 9, y: 15) }
     case .levelStay:
       DemoKey(held: step == 1, lit: step == 1) {
         Image(systemName: "speaker.wave.2.fill").font(.system(size: 11, weight: .semibold))
@@ -576,6 +607,11 @@ struct IslandPreviewSketch: View {
       return showsHistory
         ? .demoCaption(click, result: String(localized: "下面列出最近的提示"))
         : .demoCaption(click, result: String(localized: "只有快捷动作，不列提示"))
+    case .shelf:
+      let drag = String(localized: "拖着文件到刘海")
+      return shelf
+        ? .demoCaption(drag, result: String(localized: "长出一格，松手放进暂存"))
+        : .demoCaption(drag, result: nil, unset: .off)
     case .menuBarIcons:
       return menuBarIcons
         ? .demoCaption(click, result: String(localized: "一排收起的菜单栏图标"))
