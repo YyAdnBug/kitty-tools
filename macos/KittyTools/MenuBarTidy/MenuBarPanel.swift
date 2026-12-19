@@ -479,28 +479,17 @@ private struct MenuBarPanelTile: View {
 
   var body: some View {
     VStack(spacing: 4) {
-      Group {
-        if let symbol = item.extra?.symbol {
-          Image(systemName: symbol)
-            .symbolRenderingMode(.hierarchical)
-            .font(.system(size: compact ? 17 : 22, weight: .medium))
-        } else if let icon = Self.appIcon(item.bundleID) {
-          Image(nsImage: icon).resizable()
-        } else {
-          Image(systemName: "app.dashed").font(.system(size: 22)).foregroundStyle(.secondary)
+      MenuBarItemIcon(bundleID: item.bundleID, extra: item.extra, size: compact ? 24 : 32)
+        .overlay(alignment: .topTrailing) {
+          if hints, let hint = item.hint {
+            Text(verbatim: String(hint))
+              .font(.system(size: 9, weight: .bold, design: .rounded))
+              .foregroundStyle(Color(nsColor: .windowBackgroundColor))
+              .padding(.horizontal, 3)
+              .background(Capsule().fill(.primary.opacity(0.75)))
+              .offset(x: 6, y: -5)
+          }
         }
-      }
-      .frame(width: compact ? 24 : 32, height: compact ? 24 : 32)
-      .overlay(alignment: .topTrailing) {
-        if hints, let hint = item.hint {
-          Text(verbatim: String(hint))
-            .font(.system(size: 9, weight: .bold, design: .rounded))
-            .foregroundStyle(Color(nsColor: .windowBackgroundColor))
-            .padding(.horizontal, 3)
-            .background(Capsule().fill(.primary.opacity(0.75)))
-            .offset(x: 6, y: -5)
-        }
-      }
       if !compact {
         Text(verbatim: item.name)
           .font(.system(size: 11))
@@ -536,6 +525,58 @@ private struct MenuBarPanelTile: View {
     return NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle).map {
       NSWorkspace.shared.icon(forFile: $0.path)
     }
+  }
+}
+
+/// 菜单栏上一个图标画成什么（面板的格子、搜索结果、刘海岛那一排、设置里的 App 行共用）。2026-12-19 用户：系统菜单几格
+/// 都是一样的灰网格分不清——SystemUIServer、输入法这些系统进程包里没有自己的图标，系统给的是通用 App 图标。所以：
+/// 认得的系统菜单画对应的符号（MenuBarItems.Extra）；输入法画当前输入法自己的菜单栏图标；没有自己图标的系统进程、
+/// 后台助手画菜单栏符号；其余画 App 图标；找不到 App 的画虚线占位。不截菜单栏（2026-12-12 定的）
+struct MenuBarItemIcon: View {
+  let bundleID: String
+  var extra: MenuBarItems.Extra?
+  let size: CGFloat
+
+  var body: some View {
+    Group {
+      if let symbol = extra?.symbol {
+        glyph(symbol)
+      } else if bundleID == "com.apple.TextInputMenuAgent" {
+        if let image = MenuBarItems.inputSourceIcon() {
+          Image(nsImage: image).renderingMode(.template).resizable().scaledToFit()
+            .padding(size * 0.15)
+        } else {
+          glyph("keyboard")
+        }
+      } else if let url = Self.bundleURL(bundleID) {
+        if Self.hasOwnIcon(url) {
+          Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable()
+        } else {
+          glyph("menubar.rectangle")
+        }
+      } else {
+        glyph("app.dashed").foregroundStyle(.secondary)
+      }
+    }
+    .frame(width: size, height: size)
+    .accessibilityHidden(true)  // 旁边总有名字；符号自带的读法（「键盘」）会和名字对不上
+  }
+
+  private func glyph(_ symbol: String) -> some View {
+    Image(systemName: symbol)
+      .symbolRenderingMode(.hierarchical)
+      .font(.system(size: (size * 0.7).rounded(), weight: .medium))
+  }
+
+  private static func bundleURL(_ bundle: String) -> URL? {
+    NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first?.bundleURL
+      ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle)
+  }
+
+  /// 包里写了自己的图标（Info.plist）；没写的系统给通用的网格图标
+  private static func hasOwnIcon(_ url: URL) -> Bool {
+    let info = Bundle(url: url)?.infoDictionary ?? [:]
+    return ["CFBundleIconFile", "CFBundleIconName", "CFBundleIcons"].contains { info[$0] != nil }
   }
 }
 

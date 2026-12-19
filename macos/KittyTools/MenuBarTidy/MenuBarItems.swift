@@ -10,6 +10,7 @@
 //   读系统菜单栏那一路走到 Kitty 自己的图标就停（它们不是系统图标）。
 
 import AppKit
+import Carbon.HIToolbox
 
 nonisolated enum MenuBarItems {
   /// 一个在菜单栏上有图标的 App
@@ -60,19 +61,37 @@ nonisolated enum MenuBarItems {
         return named("隔空投送", "dot.radiowaves.up.forward")
       case "controlcenter": return named("控制中心", "switch.2")
       case "spotlight": return named("聚焦", "magnifyingglass")
+      // SystemUIServer 的旧式菜单（/System/Library/CoreServices/Menu Extras）：27.3 上只给描述（「VPN」），
+      // 没有自己的 App 图标，不配符号时几格都是一样的灰网格（2026-12-19 用户；Codex 在 codex/menubar-97-98 上做的，并进测试版）
+      case "vpn": return Self(name: "VPN", symbol: "network.badge.shield.half.filled")
+      case "eject": return named("推出", "eject")
+      case "timemachine": return named("时间机器", "clock.arrow.circlepath")
       default:
-        // 旧版有的按钮只给描述，后面还可能带电量、网络名等当前状态。
+        // 旧版有的按钮只给描述，后面还可能带电量、网络名等当前状态。描述跟着系统语言（Menu Extras 里的 zh_CN 写法）
         let normalized = title.lowercased().replacingOccurrences(of: "‑", with: "-")
-        if normalized.hasPrefix("wi-fi") || normalized.hasPrefix("wifi") {
-          return Self(name: "Wi-Fi", symbol: "wifi")
-        }
-        if normalized.hasPrefix("电池") || normalized.hasPrefix("battery") {
-          return named("电池", "battery.100percent")
+        let prefixes = [
+          ("wi-fi", "wifi"), ("wifi", "wifi"), ("电池", "battery"), ("battery", "battery"),
+          ("vpn", "vpn"), ("eject", "eject"), ("推出", "eject"), ("time machine", "timemachine"),
+          ("时间机器", "timemachine"),
+        ]
+        if let match = prefixes.first(where: { normalized.hasPrefix($0.0) }) {
+          return resolve(identifier: match.1, label: nil)
         }
         guard !title.isEmpty, title.count <= 40, !title.contains("\n") else { return nil }
         return Self(name: title, symbol: nil)
       }
     }
+  }
+
+  /// 当前输入法自己的菜单栏图标（面板里输入法那一格画它）：TIS 读当前输入源的 `kTISPropertyIconImageURL`，只读，
+  /// **只能主线程调**（同 SnippetExpander）。苹果自带的键盘布局只给 IconRef、没有这个网址，交回 nil，调用方画键盘符号
+  @MainActor static func inputSourceIcon() -> NSImage? {
+    guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
+      let raw = TISGetInputSourceProperty(source, kTISPropertyIconImageURL),
+      let image = NSImage(contentsOf: Unmanaged<CFURL>.fromOpaque(raw).takeUnretainedValue() as URL)
+    else { return nil }
+    image.isTemplate = true
+    return image
   }
 
   /// 要问的一个 App（主线程上从 NSRunningApplication 取好的值）
