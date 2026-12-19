@@ -33,7 +33,8 @@ else
   FROM=$(git -C "$M" describe --tags --abbrev=0 --match 'macos-v*' 2>/dev/null || true)
   SINCE="${FROM:+${FROM#macos-v} 以来}"
 fi
-LOG=$(git -C "$M" log --no-merges -n 50 --format=%s ${FROM:+"$FROM..HEAD"})
+# 上限只防「没有起点」时把整个历史倒出来：一轮正式版之间有上百个提交（0.11.0 → 0.11.1 的第二版测试版前就有 85 个），50 条会漏掉一半
+LOG=$(git -C "$M" log --no-merges -n 300 --format=%s ${FROM:+"$FROM..HEAD"})
 TITLES=$(for TYPE in feat ui perf fix; do
   grep -E "^$TYPE(\([^)]*\))?: " <<<"$LOG" | sed -E 's/^[a-z]+(\([^)]*\))?: //' || true
 done)
