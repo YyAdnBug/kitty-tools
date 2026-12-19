@@ -570,6 +570,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
       }
     }
+    board.upload = { [unowned self] image, scale in uploadImage(image, scale: scale) }
     // 钉图上选中的字（2026-11-17）：拷贝同识字（记进剪贴板历史）；翻译同钉图的翻译（开翻译浮窗）；搜索同启动器的 ⌃↩
     board.textOutput = { [unowned self] action, text in
       switch action {
@@ -1587,6 +1588,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SharePicker.show([url], at: point)
       }
     }
+    actions.upload = { [unowned self] item in uploadHistoryItem(item) }
     actions.forget = { [unowned self] item in showShotHistory(deleting: item) }
     actions.openHistory = { [unowned self] in showShotHistory() }
     return actions

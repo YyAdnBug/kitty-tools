@@ -55,11 +55,11 @@ struct VideoCardTests {
     for (badge, menu) in [
       (
         FlyCard.Badge.copied,
-        [[ShelfCard.Command.copy, .save, .share, .edit, .pin, .history], [.close]]
+        [[ShelfCard.Command.copy, .save, .share, .upload, .edit, .pin, .history], [.close]]
       ),
       (
         .saved(URL(filePath: "/nonexistent/a.png")),
-        [[.copy, .save, .share, .edit, .pin, .reveal, .history], [.close]]
+        [[.copy, .save, .share, .upload, .edit, .pin, .reveal, .history], [.close]]
       ),
     ] {
       let shot = ShelfCard(

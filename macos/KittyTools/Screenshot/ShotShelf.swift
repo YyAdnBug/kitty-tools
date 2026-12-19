@@ -40,6 +40,8 @@ final class ShotShelf {
   var annotate: (CGImage, CGFloat, Task<UUID?, Never>?) -> Bool = { _, _, _ in false }
   /// 刘海岛（AppDelegate 给）：缩略图看起来没变的结果（再拷贝、存到同一个文件夹）、文件已不在时用它说
   var island: Island?
+  /// 「上传并拷贝链接」（2026-12-19，AppDelegate 给：ShotUpload.run）：编码好的 PNG、岛上的小图
+  var upload: (Data, CGImage?) -> Void = { _, _ in }
   /// 转出来的 GIF、压缩版也记进截图历史（AppDelegate 给，2026-10-26 拍板 B1）
   var remember: (URL, CGImage?, ShotHistory.Kind) -> Void = { _, _, _ in }
   /// 右键「在历史里看」：打开截图历史窗口（AppDelegate 给）。
@@ -252,6 +254,8 @@ final class ShotShelf {
   /// edit / unpeg / forget 是晾衣绳（第十族，2026-10-26）用的：同一个动作全 App 一个名字，不各写一份
   enum Command {
     case copy, gif, compress, save, share, pin, open, trim, reveal, history, trash, close
+    /// 上传并拷贝链接（2026-12-19，ShotUpload）：截图才有，归截图这个功能
+    case upload
     case edit, unpeg, forget
     /// 晾衣绳上固定 / 取消固定（2026-12-09 重做第 3 批）：固定的排到最左、夹子换深灰，新截图挤不掉它
     case keep, unkeep
@@ -263,6 +267,7 @@ final class ShotShelf {
       case .copy: String(localized: "拷贝")
       // 系统的共享面板（产品体检 C5，SharePicker）：同系统各 App 的「共享…」
       case .share: String(localized: "共享…")
+      case .upload: String(localized: "上传并拷贝链接")
       // 开修剪窗口剪掉首尾（第七轮体检 N5，VideoTrimWindow；原来是交给 QuickTime Player，产品体检 N2）
       case .trim: String(localized: "修剪…")
       case .gif: String(localized: "转成 GIF")
@@ -424,7 +429,7 @@ final class ShotShelf {
     return recording.medium.noun + Island.comma + ScreenRecorder.spoken(recording.seconds)
   }
 
-  /// 右键菜单（一节一组，节间分隔线）：截图「拷贝 / 存储 / 共享… / 改标注 / 钉图 /（存过的）在访达中显示 / 在历史里看 ｜ 关闭」；
+  /// 右键菜单（一节一组，节间分隔线）：截图「拷贝 / 存储 / 共享… / 上传并拷贝链接 / 改标注 / 钉图 /（存过的）在访达中显示 / 在历史里看 ｜ 关闭」；
   /// 录屏「拷贝 / 共享… / 转成 GIF / 压缩 / 打开 / 修剪… / 在访达中显示 / 在历史里看 ｜ 移到废纸篓 ｜ 关闭」
   /// （压缩出来的那张没有「压缩」），录音、GIF 同录屏但没有「转成 GIF」「压缩」「修剪」（已经存了，没有存储；不是图，没有钉图）。
   /// 截图历史关着时没有「在历史里看」
@@ -444,9 +449,11 @@ final class ShotShelf {
       ]
     }
     let saved = if case .saved = badge { true } else { false }
-    // 截图这个功能关掉之后还留在角落的：没有钉图、改标注（Feature）
-    let pin: [Command] = Feature.screenshot.isOn ? [.edit, .pin] : []
-    return [[.copy, .save, .share] + pin + (saved ? [.reveal] : []) + history, [.close]]
+    // 截图这个功能关掉之后还留在角落的：没有上传、钉图、改标注（Feature）
+    let on = Feature.screenshot.isOn
+    let upload: [Command] = on ? [.upload] : []
+    let pin: [Command] = on ? [.edit, .pin] : []
+    return [[.copy, .save, .share] + upload + pin + (saved ? [.reveal] : []) + history, [.close]]
   }
 
   func perform(_ command: Command) {
@@ -456,6 +463,7 @@ final class ShotShelf {
     case .compress: compress()
     case .save: save()
     case .share: share()
+    case .upload: upload()
     case .pin: pin()
     case .open: open()
     case .trim: trim()
@@ -610,6 +618,15 @@ final class ShotShelf {
       guard let fileURL else { return }
       if fileURL == dragFile { dragged = true }
       SharePicker.show([fileURL], at: point)
+    }
+  }
+
+  /// 上传并拷贝链接（2026-12-19）：传的是卡片手上那份 PNG（存出去的格式在 ShotUpload 里换），进度、结果走刘海岛
+  func upload() {
+    guard kind == .image, let shelf else { return }
+    Task {
+      guard let png = await encoded() else { return }
+      shelf.upload(png, shown)
     }
   }
 

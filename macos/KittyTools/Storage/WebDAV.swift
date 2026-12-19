@@ -151,15 +151,19 @@ nonisolated struct WebDAV: Sendable {
     return data
   }
 
-  /// 写一个文件（data 或本机的一个文件）；ifAbsent：已经有了就不写（.exists）。返回服务器给的 ETag（没给是 nil）
+  /// 写一个文件（data 或本机的一个文件）；ifAbsent：已经有了就不写（.exists）。返回服务器给的 ETag（没给是 nil）。
+  /// type、progress 是截图上传用的（ShotUpload，2026-12-19）：内容类型，和发了多少（已发、一共，字节；在 URLSession 的线程上调）
   @discardableResult
-  func put(_ data: Data? = nil, file: URL? = nil, to path: [String], ifAbsent: Bool = false)
-    async throws(Failure) -> String?
-  {
-    var headers = ["Content-Type": "application/octet-stream"]
+  func put(
+    _ data: Data? = nil, file: URL? = nil, to path: [String], ifAbsent: Bool = false,
+    type: String = "application/octet-stream",
+    progress: (@Sendable (Int64, Int64) -> Void)? = nil
+  ) async throws(Failure) -> String? {
+    var headers = ["Content-Type": type]
     if ifAbsent { headers["If-None-Match"] = "*" }
     let (_, response) = try await send(
-      "PUT", url(path), body: data ?? (file == nil ? Data() : nil), file: file, headers: headers)
+      "PUT", url(path), body: data ?? (file == nil ? Data() : nil), file: file, headers: headers,
+      progress: progress)
     if response.statusCode == 412 { throw .exists }
     guard (200..<300).contains(response.statusCode) else { throw Self.failure(response) }
     return response.value(forHTTPHeaderField: "ETag")
@@ -212,14 +216,15 @@ nonisolated struct WebDAV: Sendable {
 
   private func send(
     _ method: String, _ url: URL, body: Data? = nil, file: URL? = nil,
-    headers: [String: String] = [:]
+    headers: [String: String] = [:], progress: (@Sendable (Int64, Int64) -> Void)? = nil
   ) async throws(Failure) -> (Data, HTTPURLResponse) {
     var request = URLRequest(url: url)
     request.httpMethod = method
     let credential = Data("\(account.user):\(account.password)".utf8).base64EncodedString()
     request.setValue("Basic \(credential)", forHTTPHeaderField: "Authorization")
     for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
-    let delegate = Challenge(user: account.user, password: account.password, origin: account.folder)
+    let delegate = Challenge(
+      user: account.user, password: account.password, origin: account.folder, progress: progress)
     let result: (Data, URLResponse)
     do {
       if let file {
@@ -357,11 +362,24 @@ private nonisolated final class Challenge: NSObject, URLSessionTaskDelegate, Sen
   let refused = Mutex(false)
   /// 不是填的那个服务器来要密码（被跳转过去的）：它的主机名
   let foreign = Mutex<String?>(nil)
+  /// 发了多少（截图上传的进度，put 给的）
+  let progress: (@Sendable (Int64, Int64) -> Void)?
 
-  init(user: String, password: String, origin: URL) {
+  init(
+    user: String, password: String, origin: URL,
+    progress: (@Sendable (Int64, Int64) -> Void)? = nil
+  ) {
     self.user = user
     self.password = password
     self.origin = origin
+    self.progress = progress
+  }
+
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64,
+    totalBytesSent: Int64, totalBytesExpectedToSend: Int64
+  ) {
+    progress?(totalBytesSent, totalBytesExpectedToSend)
   }
 
   /// 跳到别的源：请求上不带 Authorization。用回调版——async 版（返回 URLRequest?）在 Swift 6.4 生成 ObjC 桥接时编译器崩溃

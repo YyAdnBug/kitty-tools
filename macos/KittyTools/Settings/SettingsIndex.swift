@@ -146,6 +146,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case screenshotHistorySize = "screenshot.historySize"
   case screenshotHistoryOpen = "screenshot.historyOpen"
   case screenshotHistoryClear = "screenshot.historyClear"
+  case screenshotUploadService = "screenshot.uploadService"
+  case screenshotUploadAuto = "screenshot.uploadAuto"
+  case screenshotUploadFormat = "screenshot.uploadFormat"
   case screenshotHint = "screenshot.hint"
   case screenshotLoupe = "screenshot.loupe"
   case screenshotToolbar = "screenshot.toolbar"
@@ -984,6 +987,27 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource(
           "search.screenshot.historyClear", defaultValue: "清空,删除,截图历史,清空历史,一键清空"),
         place: .subpage(.screenshotHistory), demo: .stage("screenshot.historyClear"))
+    // 上传（2026-12-19，ShotUpload）：传到哪和截完自动上传是这台电脑自己的状态（偏好不注册默认值，不登记键）
+    case .screenshotUploadService:
+      Self.row(
+        .screenshot, "传到哪",
+        LocalizedStringResource(
+          "search.screenshot.uploadService",
+          defaultValue: "上传,图床,链接,S3,R2,OSS,COS,七牛,MinIO,WebDAV,存储桶,Access Key"),
+        place: .subpage(.screenshotUpload), demo: .stage("screenshot.upload"))
+    case .screenshotUploadAuto:
+      Self.row(
+        .screenshot, "截完自动上传",
+        LocalizedStringResource(
+          "search.screenshot.uploadAuto", defaultValue: "自动上传,上传,图床,链接"),
+        place: .subpage(.screenshotUpload), demo: .stage("screenshot.uploadAuto"))
+    case .screenshotUploadFormat:
+      Self.row(
+        .screenshot, "链接拷贝成",
+        LocalizedStringResource(
+          "search.screenshot.uploadFormat", defaultValue: "链接,网址,Markdown,HTML,图片链接,上传"),
+        keys: [Prefs.shotUploadFormat], place: .subpage(.screenshotUpload),
+        demo: .stage("screenshot.uploadFormat"))
     case .screenshotHint:
       Self.row(
         .screenshot, "框选时显示操作提示",
