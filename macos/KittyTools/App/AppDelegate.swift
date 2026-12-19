@@ -198,6 +198,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }()
   /// 片段展开（剪贴板的一项，2026-11-22）：起停在 apply（启动、偏好变了、剪贴板条目变了）
   private(set) lazy var snippetExpander = SnippetExpander(store: clipboardStore)
+  /// 按住说话（转文字插件，2026-12-19）：起停在 apply（启动、偏好变了）；录的组合经 hotKeys.holdKey 注册
+  private(set) lazy var holdToTalk: HoldToTalk = {
+    let talk = HoldToTalk()
+    talk.island = island
+    talk.hotKeys = hotKeys
+    talk.translateServices = { [unowned self] in serviceStore.services }
+    // 状态屏里键盘被拦着、录快捷键时按的是要录的组合、截图框选时按着修饰键是在调选区、前台 App 停用了全部快捷键：都不响应
+    talk.isBusy = { [unowned self] in
+      statusScreen.isActive || hotKeys.recording != nil || isCapturing
+        || OverlayPanel.isSelectingRegion(in: NSApp.windows)
+        || HotKeyBlock.rule(
+          for: NSWorkspace.shared.frontmostApplication?.bundleIdentifier, in: HotKeyBlock.stored)?
+          .blocksCommands == true
+    }
+    // 录屏录音互斥那条（C9-a）：麦克风已经在录
+    talk.recording = { [unowned self] in
+      recorder != nil
+        ? String(localized: "正在录屏")
+        : audioRecorder?.isStarted == true ? String(localized: "正在录音") : nil
+    }
+    talk.releaseSecureInput = { [unowned self] in releaseSecureInput($0) }
+    return talk
+  }()
   /// 应用内更新（读本仓库的 GitHub release）
   let updater = Updater()
   /// CleanShot 式常驻缩略图（截图飞入右下角后留在那里）
@@ -344,9 +367,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// 截图框选、状态屏、启动台开着时不弹（同程序坞预览）。面板用时建、收起后放掉（AppShortcuts 里的 TransientPanel）
   lazy var appShortcuts: AppShortcuts = {
     let shortcuts = AppShortcuts()
+    // 按住说话正按着（默认也是按住 ⌘，App 快捷键不分左右）：不弹
     shortcuts.isSuppressed = { [unowned self] in
       isCapturing || statusScreen.isActive || OverlayPanel.isSelectingRegion(in: NSApp.windows)
         || (Feature.launchpad.isOn && launchpad.isOpen) || hotKeys.recording != nil
+        || holdToTalk.isHolding
     }
     shortcuts.onHide = { [unowned self] in idleReclaim.schedule() }
     shortcuts.announce = { [unowned self] text in
@@ -1325,7 +1350,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       case .finderMenu:
         AnyView(FinderMenuTab(keysFailed: { [unowned self] in finderKeys.hasFailed }))
       case .keepAwake: AnyView(KeepAwakeTab(keepAwake: keepAwake))
-      case .transcribe: AnyView(TranscribeTab(center: transcribeCenter))
+      case .transcribe: AnyView(TranscribeTab(center: transcribeCenter, hotKeys: hotKeys))
       case .bluetoothSnooze:
         AnyView(BluetoothSnoozeTab { [unowned self] in bluetoothSnooze.requestAccess() })
       case .smoothScroll: AnyView(SmoothScrollTab(smoothScroll: smoothScroll))

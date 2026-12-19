@@ -263,6 +263,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case transcribeOpen = "transcribe.open"
   case transcribeGlossary = "transcribe.glossary"
   case transcribeLive = "transcribe.live"
+  case transcribeHoldToTalk = "transcribe.holdToTalk"
+  case transcribeHoldKey = "transcribe.holdKey"
   case transcribeLiveCorrect = "transcribe.liveCorrect"
   // 睡眠关蓝牙
   case bluetoothLidOnly = "bluetoothSnooze.lidOnly"
@@ -1568,11 +1570,25 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource(
           "search.transcribe.live", defaultValue: "边录边转,实时,字幕,录屏,录音,会议,我,对方"),
         keys: [Prefs.transcribeLive], demo: .stage("transcribe.live"))
+    case .transcribeHoldToTalk:
+      Self.row(
+        .transcribe, "按住一个键说话，松开就打出字",
+        LocalizedStringResource(
+          "search.transcribe.holdToTalk",
+          defaultValue: "按住说话,语音输入,听写,口述,说话打字,麦克风,右边的 Command"),
+        keys: [Prefs.holdToTalk], demo: .stage("transcribe.holdToTalk"))
+    case .transcribeHoldKey:
+      Self.row(
+        .transcribe, "按住哪个键",
+        LocalizedStringResource(
+          "search.transcribe.holdKey", defaultValue: "按住说话,右 Command,右 Option,快捷键,语音输入"),
+        keys: [Prefs.holdToTalkKey, Prefs.holdToTalkShortcut],
+        demo: .stage("transcribe.holdToTalk"))
     case .transcribeLiveCorrect:
       Self.row(
-        .transcribe, "录着时让大模型跟着改",
+        .transcribe, "说完让大模型改错字",
         LocalizedStringResource(
-          "search.transcribe.liveCorrect", defaultValue: "边录边改,实时纠错,大模型,错字,会议"),
+          "search.transcribe.liveCorrect", defaultValue: "边录边改,实时纠错,大模型,错字,会议,按住说话"),
         keys: [Prefs.transcribeLiveCorrect], demo: .stage("transcribe.liveCorrect"))
     case .transcribeGlossary:
       Self.row(

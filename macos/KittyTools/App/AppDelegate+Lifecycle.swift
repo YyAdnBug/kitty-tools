@@ -287,6 +287,7 @@ extension AppDelegate {
     snippetExpander.onPasteLost = { [unowned self] in showPasteQueue(starting: true) }
     watcher.onChange = { [unowned self] in pasteQueueClipboardChanged($0) }
     snippetExpander.apply()
+    holdToTalk.apply()
     showWelcomeIfNeeded()
     offerCrashFeedback()
     // 有快捷键没注册上（15.0 / 15.1 上只带 ⌥ 的组合）：按了没反应又不知道为什么，启动时说一次
@@ -351,6 +352,7 @@ extension AppDelegate {
         if Feature.keyRemapping.isOn { self.keyRemapping.defaultsChanged() }
         self.finderKeys.apply()
         self.snippetExpander.apply()
+        self.holdToTalk.apply()
         // 命令的快捷键跟着「命令和别名」的开关和别名、脚本命令总开关、⌘K「关掉这条命令」走（第 4 批评审：只在那一页的
         // onChange 里跟，别处改的不注销）；没变不动
         self.hotKeys.reloadCommandsIfChanged()

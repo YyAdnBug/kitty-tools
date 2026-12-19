@@ -22,6 +22,8 @@
 // 挡着的那段时间里，每个只带 ⌥ 的出字的键临时多挂一个「加 ⌃」的（⌃⌥C，applyFallbacks；设置 › 快捷键「输密码时加按 ⌃」，
 // 默认开，2026-12-04 用户拍板）：⌃⌥ 不出字、系统放行；没挡着时撤掉，平时不占这些组合。终端、iTerm2 开着「安全键盘输入」时不挂
 // （它会一直开着，⌃⌥ 加字母就一直被占；按 App 停用让出来的组合也不占回，第七轮体检 E16）。
+// 按住说话（转文字插件，2026-12-19）录的组合也在这里注册（holdKey：固定 id，按下、松开各回调一次——只有它订 Carbon 的松开事件）；
+// 在动作和命令之后注册，撞了是它注册不上（holdFailure），跟别的快捷键一起停、一起恢复，前台 App 停用了全部快捷键时不挂。
 // 重新注册、停用都记一条日志（类别 hotkeys）。
 
 import AppKit
@@ -1102,6 +1104,8 @@ extension UserDefaults {
   private static let escapeID: UInt32 = 0xE5C
   /// 窗口切换器换掉系统 ⌘Tab 时多挂的那个 ⌘Tab：在动作的下标之上、「加 ⌃」那组之下
   private static let commandTabID: UInt32 = 0x7FF
+  /// 按住说话录的组合（holdKey）：同上
+  private static let holdID: UInt32 = 0x7FE
   /// 长截图临时挂的那组键的热键 id 从这里起（第几个加上它）：在动作的下标之上、临时 Esc 之下
   private static let sessionBase: UInt32 = 0xD00
   /// 命令的快捷键的热键 id 从这里起（第几条加上它）
@@ -1127,7 +1131,7 @@ extension UserDefaults {
   /// 鼠标按键没停着也算（停着 = 嵌在录快捷键这类别的停用里，由那一方恢复；issue #92 评审）
   var isActive: Bool {
     !bindings.isEmpty || !commandBindings.isEmpty || blockedSomething
-      || mouseButtons?.isPaused == false || commandTab != nil
+      || mouseButtons?.isPaused == false || commandTab != nil || holdKey != nil
   }
   /// 鼠标按键（issue #92，AppDelegate 接上）：热键停着时它的拦截整条放行，reload 时恢复
   @ObservationIgnored weak var mouseButtons: MouseButtons?
@@ -1175,6 +1179,24 @@ extension UserDefaults {
   /// 按下时调它。nil = 不挂。跟别的快捷键一起停、一起恢复（reload 里挂）；换了就按偏好重新注册（停着时等停的那一方结束）
   @ObservationIgnored var commandTab: (() -> Void)? {
     didSet { if (oldValue == nil) != (commandTab == nil) { reloadUnlessSuspended() } }
+  }
+
+  /// 按住说话录的那个组合（HoldToTalk.apply 给；nil = 不挂）：按下、松开各调一次，带事件的时刻（开机以来的秒数）。
+  /// 系统按住时可能重复发按下，调用方只认第一下。换了组合就重新注册（停着时等停的那一方结束）
+  struct HoldKey {
+    let hotKey: HotKey
+    let pressed: (TimeInterval) -> Void
+    let released: (TimeInterval) -> Void
+  }
+  @ObservationIgnored var holdKey: HoldKey? {
+    didSet { if oldValue?.hotKey != holdKey?.hotKey { reloadUnlessSuspended() } }
+  }
+  /// 按住说话的组合没注册上的原因（-9878：和本 App 别的快捷键重复；设置 › 转文字那一行下面写）
+  private(set) var holdFailure: OSStatus?
+
+  /// 按住说话的组合没注册上时那一行下面的字
+  var holdFailureMessage: String? {
+    holdFailure.map { Self.failureMessage($0, hotKey: holdKey?.hotKey) }
   }
 
   func setHandler(for action: HotKeyAction, _ handler: @escaping () -> Void) {
@@ -1239,6 +1261,7 @@ extension UserDefaults {
       }
     }
     registerCommands(blocked: block?.blocksCommands == true)
+    registerHoldKey(blocked: block?.blocksCommands == true)
     watchTaps()
     watchOption()
     if fallbackObservation == nil {
@@ -1600,6 +1623,26 @@ extension UserDefaults {
     }
   }
 
+  /// 按住说话的组合（在命令之后注册：撞了的是它失败）。blocked：前台 App 停用了全部快捷键，不挂（算进 blockedSomething）
+  private func registerHoldKey(blocked: Bool) {
+    guard let holdKey else { return }
+    if blocked {
+      blockedSomething = true
+      return
+    }
+    var ref: EventHotKeyRef?
+    let status = RegisterEventHotKey(
+      holdKey.hotKey.keyCode, holdKey.hotKey.modifiers,
+      EventHotKeyID(signature: Self.signature, id: Self.holdID), GetApplicationEventTarget(), 0,
+      &ref)
+    if status == noErr, let ref {
+      refs.append(ref)
+    } else {
+      holdFailure = status
+      Log.hotkeys.error("按住说话的组合没注册上：\(status)")
+    }
+  }
+
   /// 要注册的命令变了（脚本加了 / 删了、命令开了 / 关了、功能开关）：重新注册一遍；没变、正在录、热键停着的不动
   func reloadCommandsIfChanged() {
     // 停着时只记下，停的那一方结束时一并按新的注册（第七轮体检 E13 评审：原来直接丢掉）
@@ -1656,6 +1699,7 @@ extension UserDefaults {
     commandAttempts = []
     commandBindings = [:]
     commandFailures = [:]
+    holdFailure = nil
     appliedBlock = nil
     blockedSomething = false
     removeFallbacks()
@@ -1718,17 +1762,30 @@ extension UserDefaults {
     fire(UInt32(HotKeyAction.allCases.firstIndex(of: action) ?? 0), pressedAt: event.timestamp)
   }
 
-  /// 从 since（开机以来的秒数，同事件的时刻）到 now 之间没按过键盘上的键、鼠标键（App 快捷键的按住 ⌘ 另算滚轮）
+  /// 从 since（开机以来的秒数，同事件的时刻）到 now 之间没按过键盘上的键、鼠标键（App 快捷键的按住 ⌘、按住说话另算滚轮）。
+  /// ignoringOwnKeys：最后一次按下是本 App 自己发的（粘贴的 ⌘V，OwnKeys）不算（按住说话：上一段还在粘时又按住了下一段）。
+  /// ponytail: 只看「最后一次」：用户按了键、紧接着本 App 又发了一下，用户那一下就被盖住了
   static func quiet(
     since: TimeInterval, now: TimeInterval,
-    types: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]
+    types: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown],
+    ignoringOwnKeys: Bool = false
   ) -> Bool {
+    let own = now - OwnKeys.lastSent
     let latest =
-      types.map {
-        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0)
+      types.map { type -> Double in
+        let ago = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: type)
+        let mine =
+          ignoringOwnKeys && type == .keyDown && abs(ago - own) < TrackpadGestures.ownKeySlack
+        return mine ? .infinity : ago
       }.min() ?? .infinity
     return latest > now - since
   }
+
+  /// 此刻按着的修饰键（系统的修饰键状态，和 NSEvent.modifierFlags 同一个来源；位和 NSEvent.ModifierFlags 一样，可能带分左右的
+  /// 设备位）：按住说话的看门狗读它。不用授权（同 App 快捷键在后台读 NSEvent.modifierFlags）。
+  /// ponytail: 带不带分左右的设备位没实测（头文件没写）：带了看右边那一位，没带只看那一类修饰键（HoldToTalkGesture.stillHeld）。
+  /// 不用 CGEventSource.keyState 看字母键：头文件没写要不要授权，读不到的话每一段都会被看门狗当成松开
+  static var heldFlags: UInt { UInt(CGEventSource.flagsState(.combinedSessionState).rawValue) }
 
   /// 设了连按两下时盯着辅助功能授权：系统改授权列表时发一个分布式通知（不带是谁），等一下再读（立刻读可能还是旧的），
   /// 变了就重新注册一遍（录快捷键时热键停着，录完自己会重来）
@@ -1879,8 +1936,14 @@ extension UserDefaults {
     }
   }
 
-  /// pressedAt：按下的时刻（开机以来的秒数）；拿不到就当是现在
-  private func fire(_ id: UInt32, pressedAt: TimeInterval? = nil) {
+  /// pressedAt：按下（released 时是松开）的时刻（开机以来的秒数）；拿不到就当是现在。松开只有按住说话的组合要
+  private func fire(_ id: UInt32, pressedAt: TimeInterval? = nil, released: Bool = false) {
+    if id == Self.holdID {
+      let time = pressedAt ?? ProcessInfo.processInfo.systemUptime
+      if released { holdKey?.released(time) } else { holdKey?.pressed(time) }
+      return
+    }
+    guard !released else { return }
     // 输密码时临时挂的「加 ⌃」：当成原来那个按下。只认此刻挂着的——撤掉以后才派发的排队事件（本 App 的菜单开着时热键事件压在
     // 队列里）不做（取自 PR #90）。ponytail: 撤掉又按同一个号挂回去之前排着的那一下照样认，同一个组合、同一个动作，不管
     let fallback =
@@ -2026,8 +2089,13 @@ extension UserDefaults {
       tracking, selector: #selector(MenuTracking.ended(_:)),
       name: NSMenu.didEndTrackingNotification, object: nil)
     menuTracking = tracking
-    var spec = EventTypeSpec(
-      eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+    // 松开只有按住说话的组合要（fire 里别的 id 的松开直接丢掉）
+    var specs = [
+      EventTypeSpec(
+        eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
+      EventTypeSpec(
+        eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased)),
+    ]
     // Carbon 事件在主线程投递
     InstallEventHandler(
       GetApplicationEventTarget(),
@@ -2039,12 +2107,13 @@ extension UserDefaults {
         guard let userData else { return noErr }
         // 按下的那一刻（开机以来的秒数）：主线程忙、App 被系统挂起时，回调会比它晚
         let pressed = event.map(GetEventTime)
+        let released = event.map(GetEventKind) == UInt32(kEventHotKeyReleased)
         MainActor.assumeIsolated {
           Unmanaged<HotKeyCenter>.fromOpaque(userData).takeUnretainedValue()
-            .fire(hotKeyID.id, pressedAt: pressed)
+            .fire(hotKeyID.id, pressedAt: pressed, released: released)
         }
         return noErr
-      }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &handlerRef)
+      }, 2, &specs, Unmanaged.passUnretained(self).toOpaque(), &handlerRef)
   }
 }
 

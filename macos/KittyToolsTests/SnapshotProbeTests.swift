@@ -10010,8 +10010,107 @@ extension SnapshotProbeTests {
           size: LiveCaptions.panelSize, dark: true, to: "\(out)/transcribe-live\(suffix).png")
       }
       try snapshot(
-        TranscribeTab(center: center), size: NSSize(width: 620, height: 880), dark: dark,
+        TranscribeTab(center: center, hotKeys: HotKeyCenter()),
+        size: NSSize(width: 620, height: 880), dark: dark,
         to: "\(out)/transcribe-settings\(suffix).png")
+    }
+  }
+
+  /// 按住说话（转文字插件，2026-12-19，Transcribe/HoldToTalk.swift）。单独一个测试函数，图以 hold- 开头：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/holdToTalk()'
+  /// 出：设置 › 转文字整页（按住说话关着；开着按右 ⌘；开着、选了录组合（录制框显示注入的 ⌃⌥D）；开着、缺麦克风和辅助功能授权两行；
+  /// 开着、改错字也开着（开关下面橙字说先发给大模型），浅 / 深色）、刘海岛上
+  /// 「正在听…」带实时的字（刘海屏、没刘海的胶囊）、松开后「正在出字…」、安全输入挡着的那条、页头演示的几步（按着、松开出字、关着、录的组合）
+  @Test(.enabled(if: directory != nil)) func holdToTalk() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    var suites: [String] = []
+    defer { for name in suites { UserDefaults.standard.removePersistentDomain(forName: name) } }
+    func prefs(_ values: [String: Any]) throws -> UserDefaults {
+      let name = "kitty-snapshot-hold-\(UUID().uuidString)"
+      let defaults = try #require(UserDefaults(suiteName: name))
+      suites.append(name)
+      for (key, value) in values { defaults.set(value, forKey: key) }
+      return defaults
+    }
+    let combo = HotKey(keyCode: kVK_ANSI_D, modifiers: controlKey | optionKey)
+    let comboText = try #require(String(data: JSONEncoder().encode(combo), encoding: .utf8))
+    let off = try prefs([:])
+    let on = try prefs([Prefs.holdToTalk: true])
+    let shortcut = try prefs([
+      Prefs.holdToTalk: true, Prefs.holdToTalkKey: HoldToTalkKey.shortcut.rawValue,
+      Prefs.holdToTalkShortcut: comboText,
+    ])
+    let shift = try prefs([Prefs.holdToTalk: true, Prefs.holdToTalkKey: "rightShift"])
+    let correct = try prefs([Prefs.holdToTalk: true, Prefs.transcribeLiveCorrect: true])
+    let center = TranscribeCenter(
+      dataDirectory: URL.temporaryDirectory.appending(path: "kitty-snap"))
+    let pages: [(String, UserDefaults, Bool)] = [
+      ("hold-settings-off", off, true), ("hold-settings-on", on, true),
+      ("hold-settings-shortcut", shortcut, true), ("hold-settings-permissions", shift, false),
+      ("hold-settings-correct", correct, true),
+    ]
+    for dark in [false, true] {
+      let suffix = dark ? "-dark" : ""
+      for (name, defaults, granted) in pages {
+        try snapshot(
+          TranscribeTab(center: center, hotKeys: HotKeyCenter(), granted: { _ in granted })
+            .defaultAppStorage(defaults),
+          size: NSSize(width: 620, height: 1180), dark: dark, to: "\(out)/\(name)\(suffix).png")
+      }
+    }
+    // 刘海岛
+    func listening(_ title: LocalizedStringResource, _ detail: String?) -> Island.Content {
+      var content = Island.Content(
+        title: title, detail: detail.map { "\($0)" }, tone: .progress, symbol: HoldToTalk.symbol,
+        leading: .tone)
+      content.keepsOpen = true
+      return content
+    }
+    let notch = Island.Geometry.notch(width: 200, height: 32)
+    let islands: [(String, Island.Content, Island.Geometry)] = [
+      ("hold-island-start", listening(HoldToTalk.listening, nil), notch),
+      (
+        "hold-island-listening",
+        listening(HoldToTalk.listening, HoldToTalkGesture.tail("明天下午三点在三楼会议室开周会，记得带上上周的数据")),
+        notch
+      ),
+      (
+        "hold-island-capsule",
+        listening(HoldToTalk.listening, HoldToTalkGesture.tail("Let's move the review to Friday")),
+        .capsule(menuBar: 24)
+      ),
+      ("hold-island-finishing", listening(HoldToTalk.finishing, "…带上上周的数据"), notch),
+      (
+        "hold-island-secure",
+        .init(
+          title: "安全输入开着，按住说话用不了", detail: "在那个 App 的网页上点一下就会放掉", tone: .warning,
+          symbol: "lock.fill", leading: .tone), notch
+      ),
+    ]
+    for (name, content, geometry) in islands {
+      try snapshot(
+        IslandView(island: Island(showing: content, geometry: geometry)),
+        size: geometry.windowSize, dark: false, to: "\(out)/\(name).png")
+    }
+    // 页头演示
+    let demos: [(TranscribeDemoFrame, UserDefaults)] = [
+      (TranscribeDemoFrame(talk: 3, held: true), on),
+      (.still(.holdToTalk), on),
+      (TranscribeDemoFrame(held: true), off),
+      (TranscribeDemoFrame(talk: 2, held: true), shortcut),
+    ]
+    for dark in [false, true] {
+      try snapshot(
+        VStack(spacing: 10) {
+          ForEach(demos.indices, id: \.self) { index in
+            TranscribeDemo(staged: (.holdToTalk, demos[index].0))
+              .defaultAppStorage(demos[index].1)
+          }
+        }.padding(20),
+        size: NSSize(width: 640, height: CGFloat(demos.count) * 130 + 30), dark: dark,
+        to: "\(out)/hold-demo\(dark ? "-dark" : "").png")
     }
   }
 
