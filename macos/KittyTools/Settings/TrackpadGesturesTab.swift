@@ -11,8 +11,9 @@
 // 收进页底「高级…」（按这三样分组、每组四条边各一行，那条边关着时变灰），加切换 App 一排几个（不是切换 App 的边变灰）。
 // 「高级…」里前三组的标题 ⓘ 点开是一块小舞台、一排几个每行右边一张缩略图（2026-12-17「设置的演示」第 9 批，TrackpadEdgeDemos）。
 // 最后「关于这个插件」。行为在 TrackpadGestures/。
-// 页头下面钉着一块演示舞台（2026-12-09，TrackpadGesturesDemo）：打开这一页先演一轮，停在哪一行演哪一行，改了一行的动作演一遍；
-// 每一行的选单带一句读屏提示，说这个手势怎么做。
+// 演示（2026-12-18 改右侧窗格）：设置窗右边一栏上面一小块屏幕、下面一块触控板（TrackpadGesturesPane.swift，骨架 SettingsDemoPane.swift），
+// 停在哪一行就循环演那个手势和它做的事；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。插件介绍页也由窗格画。
+// 每一行的选单带一句读屏提示，说这个手势怎么做（TrackpadGesturesPane.Shown.hint）。
 
 import SwiftUI
 
@@ -53,8 +54,6 @@ struct TrackpadGesturesTab: View {
   @State private var system = TrackpadSystemConflicts()
   /// 设置窗重新当 key 时 +1：授权、拦截建没建起来跟着重查
   @State private var checks = 0
-  /// 舞台演哪一行
-  @State private var demo = GestureDemoFocus()
 
   init(
     library: ScriptLibrary? = nil, gestures: TrackpadGestures? = nil, fixed: Fixed? = nil,
@@ -75,14 +74,10 @@ struct TrackpadGesturesTab: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      TrackpadGesturesDemo()
-        .padding(.horizontal, 20)
-        .padding(.top, 10)
-        .gatedPreview(by: .trackpadGestures)
+      // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
+      SettingsPaneStrip(page: .trackpadGestures)
       form
     }
-    .environment(demo)
-    .onAppear { demo.play(GestureDemoScene.tour) }
     .advancedSheet(.trackpadGestures, inline: drawsAdvanced) { advanced }
   }
 
@@ -164,7 +159,6 @@ struct TrackpadGesturesTab: View {
       case .top: topEdge = value.rawValue
       case .bottom: bottomEdge = value.rawValue
       }
-      demo.changed(.edge(edge))
     }
   }
 
@@ -178,8 +172,8 @@ struct TrackpadGesturesTab: View {
         } label: {
           Text(plain: edge.title)
         }
-        .accessibilityHint(Text(GestureDemoScene.edge(edge).hint))
-        .demoHover(GestureDemoScene.edge(edge))
+        .accessibilityHint(Text(TrackpadGesturesPane.Shown.edge(edge).hint))
+        .paneRow(.trackpadEdges, detail: TrackpadGesturesPane.detail(edge))
       }
       // 都关着时不去查授权
       if anyOn {
@@ -377,9 +371,19 @@ struct TrackpadGesturesTab: View {
       }
       .labelsHidden()
       .fixedSize()
-      .accessibilityHint(Text(GestureDemoScene.gesture(gesture).hint))
+      .accessibilityHint(Text(TrackpadGesturesPane.Shown.gesture(gesture).hint))
     }
-    .demoHover(GestureDemoScene.gesture(gesture))
+    .paneRow(Self.item(of: gesture), detail: TrackpadGesturesPane.detail(gesture))
+  }
+
+  /// 这一行在哪一组（登记表里的那一项）
+  private static func item(of gesture: TrackpadGesture) -> SettingsItem {
+    switch gesture.fingers {
+    case 3?: .trackpadThreeFingers
+    case 4?: .trackpadFourFingers
+    case 5?: .trackpadFiveFingers
+    default: .trackpadCorners
+    }
   }
 
   /// 在哪个 App 里做（他的 AppScope）：图标是限定的那个 App，没限定是一个空的 App 轮廓
@@ -467,7 +471,6 @@ struct TrackpadGesturesTab: View {
       if target == .keys(nil), case .keys = fresh[gesture] { return }
       fresh[gesture] = target
       text = fresh.text
-      demo.changed(.gesture(gesture))
     }
   }
 }

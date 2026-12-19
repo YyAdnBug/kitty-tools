@@ -357,11 +357,9 @@ enum Style {
     static let squeezeBack = Animation.easeIn(duration: 0.15)
     /// 没开挤压弹开时的普通出现
     static let squeezeOff = Animation.easeOut(duration: 0.2)
-    /// 触控板手势的演示：点下去那一圈往外散开
-    static let tapRipple = Animation.easeOut(duration: 0.5)
     /// 触控板手势的演示：长按的环走满，和识别一样长
     static let holdRing = Animation.linear(duration: FingerGesture.holdDuration)
-    /// 触控板手势的演示：手指顺着边滑过去（5 步 × 0.28 s，同 TrackpadGesturesDemo.stepMilliseconds，刻度跟着亮）
+    /// 触控板手势的演示：手指顺着边滑过去（1.4 s）
     static let edgeSlide = Animation.linear(duration: 1.4)
     /// 启动台的演示：手指捏拢、启动台跟着浮出来（同一条，两边对得上）
     static let pinchFollow = Animation.easeInOut(duration: 0.7)

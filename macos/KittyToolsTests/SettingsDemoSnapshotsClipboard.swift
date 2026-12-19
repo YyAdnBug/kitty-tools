@@ -1,6 +1,6 @@
-// 「设置的演示」第 2 批（剪贴板、片段、启动器）的截图自检：页头舞台换成的每一段（几种设置下的关键几步）、ⓘ 弹出框里的小舞台、
-// 新建脚本表单里那一块，和三页整页（功能开着）。浅 / 深各一张，英文加 -testLanguage en -testRegion US；几十秒，图以
-// settings-demo-clipboard / settings-demo-launcher / settings-demo-popovers / settings-demo-page- 开头：
+// 「设置的演示」第 2 批（剪贴板、片段、启动器）的截图自检：ⓘ 弹出框里的小舞台、新建脚本表单里那一块，和三页整页（功能开着）
+// （剪贴板、启动器外面和脚本命令子页的行 2026-12-18 起在右边的窗格里，截图在 SettingsPaneSnapshots.swift）。浅 / 深各一张，
+// 英文加 -testLanguage en -testRegion US；几十秒，图以 settings-demo-popovers / settings-demo-script-modes / settings-demo-page- 开头：
 // -only-testing:'KittyToolsTests/SnapshotProbeTests/settingsDemosClipboard()'。偏好全在临时偏好域里，不碰 Dev 版的。
 
 import AppKit
@@ -30,7 +30,7 @@ extension SnapshotProbeTests {
       return defaults
     }
 
-    // 剪贴板：默认的、另一种（开着收藏标签、单击粘贴、纯文本、不挡敏感、永久、不限、锁屏清空）、再一种（1 天、256 MB、退出或锁屏）
+    // 剪贴板页外面的行 2026-12-18 起在右边的演示窗格里（SettingsPaneSnapshots.swift）；这里留「高级…」的 ⓘ 和整页
     let usual = try prefs([:])
     let other = try prefs([
       Prefs.clipboardListTabs: true, Prefs.clipboardPasteOnClick: true,
@@ -38,76 +38,6 @@ extension SnapshotProbeTests {
       Prefs.clipboardRetentionDays: 0, Prefs.clipboardImageBudgetMB: 0,
       Prefs.clipboardClearOnLock: true,
     ])
-    let third = try prefs([
-      Prefs.clipboardRetentionDays: 1, Prefs.clipboardImageBudgetMB: 256,
-      Prefs.clipboardClearOnQuit: true, Prefs.clipboardClearOnLock: true,
-    ])
-    func stage(_ scene: PreviewScene, _ step: Int, _ defaults: UserDefaults) -> AnyView {
-      AnyView(
-        PreviewStage(still: .clipboardPanel, staged: (scene, step), notch: false)
-          .defaultAppStorage(defaults))
-    }
-    let clipboardPanels: [AnyView] = [
-      stage(.clipboardPanel, 1, usual), stage(.clipboardPanel, 1, other),
-      stage(.clipboard(.listTabs), 0, other), stage(.clipboard(.listTabs), 1, other),
-      stage(.clipboard(.listTabs), 4, other), stage(.clipboard(.listTabs), 2, usual),
-      stage(.clipboard(.listTabs), 4, usual),
-      stage(.clipboard(.pasteOnClick), 1, usual), stage(.clipboard(.pasteOnClick), 3, usual),
-      stage(.clipboard(.pasteOnClick), 3, other),
-    ]
-    let clipboardMore: [AnyView] = [
-      stage(.clipboard(.pastePlain), 1, usual), stage(.clipboard(.pastePlain), 3, usual),
-      stage(.clipboard(.pastePlain), 3, other),
-      stage(.clipboard(.sensitive), 1, usual), stage(.clipboard(.sensitive), 2, usual),
-      stage(.clipboard(.sensitive), 2, other),
-      stage(.clipboard(.excluded), 0, usual), stage(.clipboard(.excluded), 1, usual),
-    ]
-    let clipboardData: [AnyView] = [
-      stage(.clipboard(.retention), 0, usual), stage(.clipboard(.retention), 1, usual),
-      stage(.clipboard(.retention), 1, other), stage(.clipboard(.retention), 1, third),
-      stage(.clipboard(.images), 0, usual), stage(.clipboard(.images), 1, usual),
-      stage(.clipboard(.images), 1, other), stage(.clipboard(.images), 1, third),
-      stage(.clipboard(.autoClear), 1, usual), stage(.clipboard(.autoClear), 1, other),
-      stage(.clipboard(.autoClear), 1, third), stage(.clipboard(.clearNow), 0, usual),
-      stage(.clipboard(.clearNow), 1, usual),
-    ]
-
-    // 启动器：默认的、另一种（不列常用、不搜快捷指令、书签全关、脚本关）、再一种（Chrome 也搜浏览历史）
-    let launcherOff = try prefs([
-      Prefs.launcherShowsFrequent: false, Prefs.launcherShortcuts: false,
-      Prefs.launcherBrowserBookmarks: "", Prefs.launcherScripts: false,
-    ])
-    let launcherHistory = try prefs([Prefs.launcherBrowserHistory: "chrome"])
-    func launcher(_ scene: LauncherPreview, _ step: Int, _ defaults: UserDefaults) -> AnyView {
-      AnyView(
-        PreviewStage(still: .launcherPanel, staged: (.launcher(scene), step), notch: false)
-          .defaultAppStorage(defaults))
-    }
-    let launcherSearch: [AnyView] = [
-      launcher(.frequent, 1, usual), launcher(.frequent, 1, launcherOff),
-      launcher(.shortcuts, 1, usual), launcher(.shortcuts, 2, usual),
-      launcher(.shortcuts, 2, launcherOff),
-      launcher(.browsers, 1, usual), launcher(.browsers, 1, launcherHistory),
-      launcher(.browsers, 2, usual), launcher(.browsers, 1, launcherOff),
-      launcher(.fileSearch, 1, usual),
-    ]
-    let launcherRows: [AnyView] = [
-      launcher(.aliases, 1, usual), launcher(.aliases, 2, usual),
-      launcher(.webSearch, 1, usual), launcher(.webSearch, 2, usual),
-      launcher(.scripts, 1, usual), launcher(.scripts, 2, usual),
-      launcher(.scripts, 2, launcherOff),
-      launcher(.commands, 1, usual), launcher(.commands, 2, usual),
-      launcher(.keys, 1, usual), launcher(.keys, 2, usual),
-    ]
-    let launcherScripts: [AnyView] = [
-      launcher(.scriptsGuide, 1, usual), launcher(.scriptsGuide, 2, usual),
-      launcher(.scriptsAI, 0, usual), launcher(.scriptsAI, 1, usual),
-      launcher(.scriptsAI, 2, usual),
-      launcher(.scriptsFolder, 1, usual), launcher(.scriptsOtherFolders, 0, usual),
-      launcher(.scriptsOtherFolders, 1, usual),
-      launcher(.scriptsImport, 0, usual), launcher(.scriptsImport, 1, usual),
-      launcher(.scriptsImport, 2, usual),
-    ]
 
     // ⓘ 弹出框（D7）：说明照真的写（目录里的原文当 key）
     func popover(_ text: String, _ demo: some View) -> AnyView {
@@ -152,16 +82,6 @@ extension SnapshotProbeTests {
 
     for dark in [false, true] {
       let suffix = dark ? "-dark" : ""
-      for (name, views) in [
-        ("clipboard-panel", clipboardPanels), ("clipboard-more", clipboardMore),
-        ("clipboard-data", clipboardData), ("launcher-search", launcherSearch),
-        ("launcher-rows", launcherRows), ("launcher-scripts", launcherScripts),
-      ] {
-        try snapshot(
-          VStack(spacing: 10) { ForEach(views.indices, id: \.self) { views[$0] } }.padding(20),
-          size: NSSize(width: 600, height: CGFloat(views.count) * 130 + 30),
-          dark: dark, to: "\(out)/settings-demo-\(name)\(suffix).png")
-      }
       let rows = stride(from: 0, to: popovers.count, by: 2).map {
         Array(popovers[$0..<min($0 + 2, popovers.count)])
       }

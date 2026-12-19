@@ -106,8 +106,8 @@ private struct MenuBarLayoutRow<Menu: View>: View {
       }
       .onTapGesture { popUp(item) }
       .contextMenu { menu(item) }
-      // 停在一格上：页头的演示演这个 App 自己的（在哪排、收着时也露出来、演示时藏、用辅助功能打开）
-      .demoHover(MenuBarTidyDemoScene.app(item.tile.bundle))
+      // 停在一格上：右边的窗格指菜单栏上这个 App（它在哪一排）
+      .paneRow(.menuBarTidyApps, detail: item.tile.bundle)
       .help(Text(verbatim: ([item.name] + item.notes).joined(separator: "\n")))
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(Text(verbatim: item.name))

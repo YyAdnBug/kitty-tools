@@ -1,6 +1,6 @@
-// 「设置的演示」第 7 批（通用页、它的子页和「高级…」）的截图自检：几块舞台一段段摆出来（开着 / 关着各一张），浅深各一张；
-// 「高级…」里两个 ⓘ 弹出框、导出 / 导入表单顶上那一条；通用页、功能页、菜单栏 / 提示 / 权限 / 同步 / 备份几个子页带着舞台各拍一整页。
-// 偏好一律放临时域（用完删），不碰 Dev 版的偏好；开着的功能、界面语言、登录项、同步开没开由舞台的参数直接给。
+// 「设置的演示」第 7 批（通用页、它的子页和「高级…」）的截图自检：「高级…」里两个 ⓘ 弹出框、导出 / 导入表单顶上那一条；
+// 通用页、功能页、菜单栏 / 提示 / 权限 / 同步 / 备份几个子页各拍一整页，浅深各一张（外面和子页的行 2026-12-18 起在右边的演示窗格里，
+// 截图在 SettingsPaneSnapshots.swift）。偏好一律放临时域（用完删），不碰 Dev 版的偏好。
 // 用法：TEST_RUNNER_KITTY_SNAPSHOT_DIR=<目录> xcodebuild … test -only-testing:'KittyToolsTests/SnapshotProbeTests/settingsDemosGeneral()'
 // 图以 b7- 开头。
 
@@ -32,61 +32,6 @@ extension SnapshotProbeTests {
           dark: dark, to: "\(out)/\(name)\(dark ? "-dark" : "").png")
       }
     }
-    let core = Feature.core.filter(\.isAvailable)
-    let usual = try prefs([:])
-
-    // MARK: 通用页的舞台
-    let on = try prefs([
-      Prefs.islandHidesInFullScreen: true, Prefs.islandHidesFromCapture: true,
-      Prefs.islandNoticeLength: Island.DwellLength.long.rawValue,
-      Prefs.statusItemStyle: StatusItem.IconStyle.color.rawValue,
-    ])
-    let off = try prefs([
-      Prefs.dockIconOnTahoe: false, Prefs.islandNoticeLength: Island.DwellLength.short.rawValue,
-    ])
-    typealias Row = (
-      GeneralDemoScene, GeneralDemoFrame, Set<Feature>, InterfaceLanguage, Bool, UserDefaults
-    )
-    let generalRows: [Row] = [
-      (.features(nil), .still(.features(nil)), core, .system, true, usual),
-      (.features(.clipboard), .init(beat: 1), core, .system, true, on),
-      (
-        .features(.record), .still(.features(.record)), core.subtracting([.record]), .system, true,
-        usual
-      ),
-      (.plugins, .init(beat: 0), core.union([.notes]), .system, true, usual),
-      (.plugins, .still(.plugins), core.union([.notes]), .system, true, usual),
-      (.language, .init(beat: 0), core, .chinese, true, usual),
-      (.language, .still(.language), core, .english, true, usual),
-      (.login, .init(beat: 0), core, .system, true, usual),
-      (.login, .still(.login), core, .system, true, on),
-      (.login, .still(.login), core, .system, false, usual),
-      (.dockIcon, .init(beat: 1), core, .system, true, usual),
-      (.dockIcon, .still(.dockIcon), core, .system, true, usual),
-      (.dockIcon, .still(.dockIcon), core, .system, true, off),
-    ]
-    let noticeRows: [Row] = [
-      (.noticeLength, .still(.noticeLength), core, .system, true, off),
-      (.noticeLength, .still(.noticeLength), core, .system, true, usual),
-      (.noticeLength, .still(.noticeLength), core, .system, true, on),
-      (.hidesInFullScreen, .init(beat: 1), core, .system, true, usual),
-      (.hidesInFullScreen, .still(.hidesInFullScreen), core, .system, true, on),
-      (.hidesInFullScreen, .still(.hidesInFullScreen), core, .system, true, usual),
-      (.hidesFromCapture, .init(beat: 1), core, .system, true, usual),
-      (.hidesFromCapture, .still(.hidesFromCapture), core, .system, true, on),
-      (.hidesFromCapture, .still(.hidesFromCapture), core, .system, true, usual),
-    ]
-    func general(_ rows: [Row]) -> [AnyView] {
-      rows.map { scene, frame, enabled, language, login, defaults in
-        AnyView(
-          GeneralDemo(
-            staged: (scene, frame), enabled: enabled, language: language, loginOn: login
-          ).defaultAppStorage(defaults))
-      }
-    }
-    try sheet("b7-general-demo-a", general(generalRows))
-    try sheet("b7-general-demo-b", general(noticeRows))
-
     // MARK: 「高级…」的 ⓘ 弹出框
     let popovers: [AnyView] = [
       AnyView(
@@ -122,99 +67,10 @@ extension SnapshotProbeTests {
         to: "\(out)/b7-general-popovers\(dark ? "-dark" : "").png")
     }
 
-    // MARK: 菜单栏子页的舞台
-    let colored = try prefs([Prefs.statusItemStyle: StatusItem.IconStyle.color.rawValue])
-    let hiddenIcon = try prefs([Prefs.statusItemVisible: false])
-    let ungrouped = try prefs([Prefs.homeGrouped: false])
-    let hiddenTile = try prefs([Prefs.homeHidden: "clipboard"])
-    let menuRows: [(MenuBarHomeDemoScene, MenuBarHomeDemoFrame, UserDefaults)] = [
-      (.open, .still(.open), usual),
-      (.open, .init(beat: 1), colored),
-      (.open, .still(.open), hiddenIcon),
-      (.grouped, .still(.grouped), usual),
-      (.grouped, .still(.grouped), ungrouped),
-      (.tile("clipboard"), .still(.tile("clipboard")), usual),
-      (.tile("clipboard"), .still(.tile("clipboard")), hiddenTile),
-      (.tile("clipboard"), .init(beat: 1), usual),
-    ]
-    try sheet(
-      "b7-menubar-demo",
-      menuRows.map { scene, frame, defaults in
-        AnyView(MenuBarHomeDemo(staged: (scene, frame), enabled: core).defaultAppStorage(defaults))
-      }
-        // 插件全添加了：格子缩小一档还放得下
-        + [
-          AnyView(
-            MenuBarHomeDemo(
-              staged: (.open, .still(.open)), enabled: Set(Feature.allCases.filter(\.isAvailable))
-            ).defaultAppStorage(usual))
-        ])
-
-    // MARK: 外来提示子页的舞台
     let sources = PublicLinks.encode([
       .init(key: "cli", name: nil, path: nil, allowed: true, lastSeen: .now),
       .init(key: "blocked", name: "Notes", path: nil, allowed: false, lastSeen: .now),
     ])
-    let receiving = try prefs([Prefs.externalNotices: true, Prefs.externalSources: sources])
-    let silent = try prefs([
-      Prefs.externalNotices: true, Prefs.externalSources: sources, Prefs.externalSound: "",
-    ])
-    let externalRows: [(ExternalNoticesDemoScene, ExternalNoticesDemoFrame, UserDefaults)] = [
-      (.receive, .still(.receive), receiving),
-      (.receive, .init(beat: 1), receiving),
-      (.receive, .still(.receive), usual),
-      (.sound, .still(.sound), receiving),
-      (.sound, .still(.sound), silent),
-      (.source("cli"), .still(.source("cli")), receiving),
-      (.source("blocked"), .still(.source("blocked")), receiving),
-      (.format, .init(beat: 2, level: 0), receiving),
-      (.format, .init(beat: 2, level: 2), receiving),
-      (.format, .init(beat: 2, level: 3), receiving),
-    ]
-    try sheet(
-      "b7-external-demo",
-      externalRows.map { scene, frame, defaults in
-        AnyView(ExternalNoticesDemo(staged: (scene, frame)).defaultAppStorage(defaults))
-      })
-
-    // MARK: 权限、同步、备份三个子页的舞台
-    let permissionRows: [AnyView] = PermissionsDemoScene.tour.map {
-      AnyView(PermissionsDemo(staged: ($0, .still($0))))
-    }
-    let allParts = Set([NoteSyncer.notesPart] + SyncRecords.Kind.allCases.map(\.rawValue))
-    let syncRows: [AnyView] = [
-      AnyView(SyncDemo(staged: (.sync, .still(.sync)), isOn: true, parts: allParts)),
-      AnyView(SyncDemo(staged: (.sync, .init(beat: 0)), isOn: true, parts: allParts)),
-      AnyView(SyncDemo(staged: (.sync, .still(.sync)), isOn: false, parts: allParts)),
-      AnyView(
-        SyncDemo(
-          staged: (.part(SyncRecords.Kind.clips.rawValue), .still(.sync)), isOn: true,
-          parts: allParts)),
-      AnyView(
-        SyncDemo(
-          staged: (.part(SyncRecords.Kind.reminders.rawValue), .still(.sync)), isOn: true,
-          parts: allParts.subtracting([SyncRecords.Kind.reminders.rawValue]))),
-      AnyView(SyncDemo(staged: (.peers, .still(.peers)), isOn: true, parts: allParts)),
-    ]
-    let backupOff = try prefs([Prefs.settingsBackupEnabled: false])
-    let mirrored = try prefs([Prefs.settingsBackupFolder: "/tmp/kitty-b7-mirror"])
-    let backupRows: [(BackupDemoScene, BackupDemoFrame, UserDefaults)] = [
-      (.transfer, .init(beat: 0), usual),
-      (.transfer, .still(.transfer), usual),
-      (.backup, .still(.backup), usual),
-      (.backup, .still(.backup), backupOff),
-      (.restore, .init(beat: 0), usual),
-      (.restore, .still(.restore), usual),
-      (.mirror, .still(.mirror), mirrored),
-      (.mirror, .still(.mirror), usual),
-      (.mirror, .still(.mirror), backupOff),
-    ]
-    try sheet(
-      "b7-data-demo",
-      permissionRows + syncRows
-        + backupRows.map { scene, frame, defaults in
-          AnyView(BackupDemo(staged: (scene, frame)).defaultAppStorage(defaults))
-        })
 
     // MARK: 导出 / 导入表单顶上那一条
     let previews: [AnyView] = [

@@ -5,9 +5,9 @@
 // 盖在全屏 App 上、打开的便签多大，总开关关着时下面的行停用；「数据」——Markdown 导出导入（功能关着也能用）、按键速查，
 // 页脚说便签存在哪、怎么备份、删掉的留多久、导出导入在哪。没有「高级…」。
 // 页头画在自己的 NavigationStack 里，推进子页时一起换掉。偏好的键和默认值在 Prefs，读它们的是 NoteDeckOptions。
-// 页头下面钉着一块演示（2026-12-17「设置的演示」最后一批，NotesDemo）：打开先演一遍 Markdown 样式，停在字号、行距、
-// Markdown、全部便签、便签的按键、导出导入那几行演那一段，改了演一遍；「屏幕边缘」子页的舞台停在各行上换成那一行的画面
-// （PreviewScene.notes），便签大小是一排缩略图（NotesDemos.swift）。
+// 演示（2026-12-18 改右侧窗格，推到全部页）：设置窗右边一栏画写实的便签——屏幕边上那叠、打开的那一张、浮着的一张、全部便签窗口
+// （NotesPane.swift / NotesSubpagePane.swift，骨架 SettingsDemoPane.swift），停在哪一行就指它管的那一块，「屏幕边缘」子页同；
+// 窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。位置、样式、大小、便签大小照旧是行右的缩略图（「长什么样」的多选一）。
 
 import AppKit
 import SwiftUI
@@ -42,8 +42,6 @@ struct NotesTab: View {
   @AppStorage(Prefs.notesDeckNoteSize) private var noteSize = NoteDeckOptions.NoteSize.medium
   /// 推进的子页在 navigation.path（截图自检单独画这一页时没有）
   @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
-  /// 页头下面那块演示演哪一段（「设置的演示」最后一批）
-  @State private var demo = NotesDemoFocus()
 
   private static let fontTitles: [Int: LocalizedStringResource] = [
     13: "小", 15: "标准", 17: "大", 20: "特大",
@@ -64,18 +62,10 @@ struct NotesTab: View {
   private var page: some View {
     VStack(spacing: 0) {
       PageHeader(page: .notes)
-      NotesDemo()
-        .padding(.horizontal, 20)
-        .padding(.top, 10)
-        .gatedPreview(by: .notes)
+      // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
+      SettingsPaneStrip(page: .notes)
       form
     }
-    .environment(demo)
-    .onAppear { demo.play([.markdown]) }
-    // 改了一行：不停在那一行上时也演一遍
-    .onChange(of: fontSize) { demo.changed(.fontSize) }
-    .onChange(of: lineSpacing) { demo.changed(.lineSpacing) }
-    .onChange(of: markdown) { demo.changed(.markdown) }
     .navigationTitle(SettingsPage.notes.title)
     .navigationDestination(for: String.self) { route in
       Group {
@@ -102,12 +92,10 @@ struct NotesTab: View {
               Text(Self.fontTitles[$0] ?? "\(String($0))").tag($0)
             }
           }
-          .demoHover(NotesDemoScene.fontSize)
           .settingsAnchor(.notesFontSize)
           radios("行距", "所有便签里正文的行距", selection: $lineSpacing) {
             ForEach(NoteStyles.Spacing.allCases, id: \.self) { Text($0.title).tag($0) }
           }
-          .demoHover(NotesDemoScene.lineSpacing)
           .settingsAnchor(.notesLineSpacing)
           // ⓘ 里的字照原样画（InfoButton 用 Text(plain:)，不会把 ** ` [] 当 Markdown 画掉）
           SettingRow(
@@ -117,7 +105,6 @@ struct NotesTab: View {
             Toggle("Markdown 样式", isOn: $markdown)
               .toggleStyle(.accentSwitch)
           }
-          .demoHover(NotesDemoScene.markdown)
           .settingsAnchor(.notesMarkdown)
           LabeledContent {
             Button("打开全部便签…", action: openNotes)
@@ -125,7 +112,6 @@ struct NotesTab: View {
             Text(HotKeyAction.noteAll.title)
             Text("看、改、搜索、归档便签，找回删掉的")
           }
-          .demoHover(NotesDemoScene.openAll)
           .settingsAnchor(.notesOpenAll)
         } header: {
           Text("便签")
@@ -139,6 +125,7 @@ struct NotesTab: View {
           ) {
             navigation?.path = [SettingsSubpage.notesDeck.route]
           }
+          .paneRow(.notesDeck, detail: "push")
         }
       }
       .gated(by: .notes)
@@ -150,7 +137,6 @@ struct NotesTab: View {
           Text("导出为 Markdown")
           Text("每条一个 .md 文件，图片放在旁边")
         }
-        .demoHover(NotesDemoScene.exportMarkdown)
         .settingsAnchor(.notesExport)
         SettingRow(
           title: "从 Markdown 导入", subtitle: "导回导出过的不会重复", info: "别处的 .md 文件每个变成一条新便签。"
@@ -158,7 +144,6 @@ struct NotesTab: View {
           Button("导入…") { importMarkdown() }
             .disabled(notes() == nil || isTransferring)
         }
-        .demoHover(NotesDemoScene.importMarkdown)
         .settingsAnchor(.notesImport)
         LabeledContent {
           ShortcutsButton()
@@ -167,7 +152,6 @@ struct NotesTab: View {
           Text("快速记一条和便签窗口里的按键")
         }
         .gated(by: .notes)
-        .demoHover(NotesDemoScene.keys)
         .settingsAnchor(.notesKeys)
       } header: {
         InfoHeader(
@@ -185,8 +169,7 @@ struct NotesTab: View {
   /// 设置 › 便签 › 屏幕边缘
   private var deckPage: some View {
     SubpageForm(
-      subpage: .notesDeck, status: Self.deckValue(enabled: deckEnabled, edge: deckEdge),
-      preview: .notesDeck
+      subpage: .notesDeck, status: Self.deckValue(enabled: deckEnabled, edge: deckEdge)
     ) {
       deck
         .gated(by: .notes)
@@ -327,7 +310,6 @@ struct NotesTab: View {
           name: { $0 == .left ? String(localized: "左边") : String(localized: "右边") },
           selection: $deckEdge
         ) { NoteDeckThumbnail(edge: $0, style: deckStyle, size: deckSize) }
-        .previews(.notesDeck)
         .settingsAnchor(.notesDeckEdge)
         if displays.count > 1 {
           Picker("显示器", selection: display) {
@@ -336,7 +318,6 @@ struct NotesTab: View {
             Divider()
             ForEach(displays, id: \.self) { Text($0).tag(DisplayChoice.named($0)) }
           }
-          .previews(.notes(.display))
           .settingsAnchor(.notesDeckDisplay)
         }
         ThumbnailRow(
@@ -348,14 +329,12 @@ struct NotesTab: View {
           },
           selection: $deckStyle
         ) { NoteDeckThumbnail(edge: deckEdge, style: $0, size: deckSize) }
-        .previews(.notesDeck)
         .settingsAnchor(.notesDeckStyle)
         ThumbnailRow(
           title: "大小", caption: Self.deckSizeCaption(deckSize),
           options: [NoteDeckOptions.Size.small, .standard, .large], name: Self.deckSizeName,
           selection: $deckSize
         ) { NoteDeckThumbnail(edge: deckEdge, style: deckStyle, size: $0) }
-        .previews(.notesDeck)
         .settingsAnchor(.notesDeckSize)
         radios("感应范围", "鼠标离屏幕边缘多近就展开", selection: $sense) {
           ForEach(NoteDeckOptions.senseChoices, id: \.self) {
@@ -367,41 +346,35 @@ struct NotesTab: View {
           Text("一直展开")
           Text("不缩成药丸，标签一直排在边上")
         }
-        .previews(.notes(.alwaysFanned))
         .settingsAnchor(.notesDeckAlwaysFanned)
         Toggle(isOn: $hidesPill) {
           Text("不显示药丸")
           Text("边上什么都不画，鼠标靠过去照样展开")
         }
         .disabled(alwaysFanned)
-        .previews(.notes(.hidesPill))
         .settingsAnchor(.notesDeckHidesPill)
         Toggle(isOn: $showsPreview) {
           Text("悬停预览")
           Text("停在标签上时显示开头几行")
         }
         .disabled(opensOnHover)
-        .previews(.notes(.preview))
         .settingsAnchor(.notesDeckPreview)
         Toggle(isOn: $opensOnHover) {
           Text("悬停即打开")
           Text("鼠标在标签上停一下就打开，不用点")
         }
-        .previews(.notes(.opensOnHover))
         .settingsAnchor(.notesDeckOpensOnHover)
         Toggle(isOn: $overFullScreen) {
           Text("盖在全屏 App 上")
           Text("别的 App 全屏时边缘也有便签")
         }
-        .previews(.notes(.overFullScreen))
         .settingsAnchor(.notesDeckOverFullScreen)
-        // 四张缩略图（「设置的演示」最后一批）：停在这一行上舞台演点开一张、便签照这一档打开
+        // 四张缩略图（「设置的演示」最后一批）：停在这一行上窗格画从边上打开的那一张有多大
         ThumbnailRow(
           title: "便签大小", caption: Self.noteSizeCaption(noteSize),
           options: NoteDeckOptions.NoteSize.allCases, name: Self.noteSizeName,
           selection: $noteSize
         ) { NoteSizeThumbnail(size: $0, edge: deckEdge) }
-        .previews(.notes(.noteSize))
         .settingsAnchor(.notesDeckNoteSize)
       }
       .disabled(!deckEnabled)

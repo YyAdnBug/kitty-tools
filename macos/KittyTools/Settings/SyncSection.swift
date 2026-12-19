@@ -62,7 +62,7 @@ struct SyncSection: View {
     Section {
       if let folder = syncer.folder {
         folderRow(folder)
-          .demoHover(SyncDemoScene.sync)
+          .paneHover(.generalSync)
           .confirmationDialog(
             "「\(confirming.flatMap(SyncRecords.Kind.init(rawValue:))?.title ?? "")」和已经在同步的电脑合在一起？",
             isPresented: Binding {
@@ -112,10 +112,9 @@ struct SyncSection: View {
           Text("其他电脑")
           Text(peersLine)
         }
-        .demoHover(SyncDemoScene.peers)
         .settingsAnchor(.generalSyncPeers)
       } else {
-        offRow.demoHover(SyncDemoScene.sync)
+        offRow.paneHover(.generalSync)
       }
     } header: {
       HStack(spacing: 6) {
@@ -124,7 +123,6 @@ struct SyncSection: View {
           "勾上的几类在几台电脑之间保持一样，取消一类只是不再同步它。每台电脑只往自己的那份里写、读所有电脑的，改动一般几十秒到几分钟传过去（看同步盘多快；连服务器时大约一分钟一轮）。两台都改了同一条时，后改的留下（便签的另一版放进「最近删除」）；别处删掉的片段、收藏和生词，这台 Mac 上只是不再收藏；一轮要删的太多会先停下来问。停止同步后，文件夹里的东西留着，这台 Mac 上的也不动。",
           about: "同步")
       }
-      .demoHover(SyncDemoScene.sync)
       .settingsAnchor(.generalSync)
     } footer: {
       SectionFootnote("同步文件夹（连服务器时是服务器上那个文件夹）里是不加密的文本文件和图片，能打开它的人都看得到。")
@@ -339,7 +337,8 @@ struct SyncSection: View {
       )
       .toggleStyle(.accentSwitch)
     }
-    .demoHover(SyncDemoScene.part(name))
+    // 停在哪一类，窗格里两台 Mac 屏幕上的卡换成那一类
+    .paneRow(.generalSync, detail: name)
   }
 
   /// 片段与收藏那一句：剪贴板、片段哪个开着都同步（2026-12-05），两个都关着才说先不同步（别写成三元式：抽字会漏）

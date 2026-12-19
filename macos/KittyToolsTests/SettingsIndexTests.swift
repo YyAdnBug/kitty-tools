@@ -525,8 +525,7 @@ struct SettingsDemosTests {
     var exempt: [SettingsItem] = []
     for item in SettingsItem.allCases {
       switch item.demo {
-      case .thumbnail(let name), .stage(let name), .inline(let name), .infoPopover(let name),
-        .sound(let name):
+      case .thumbnail(let name), .inline(let name), .infoPopover(let name), .pane(let name):
         #expect(!name.isEmpty, "\(item) 的演示标识是空的")
         doneCount += 1
       case .preview:
@@ -554,16 +553,64 @@ struct SettingsDemosTests {
         let wired =
           combined.contains(".previews(.\(name))")
           || combined.contains("PreviewStage(still: .\(name)")
-          || combined.contains("preview: .\(name)")
         #expect(wired, "\(item) 登记了 .preview(.\(name))，但设置视图源码里没挂这个场景")
       }
     }
   }
 
-  /// 每个插件的介绍页都要有演示（D8）：新加插件必须同时进 PluginIntroPage.previewed
+  /// 右边的演示窗格（2026-12-18，全部页）：每一页外面和子页的行都登记成窗格、标识不重复，「高级…」里的是 ⓘ；每一行在那一页的
+  /// 画面里都讲得出一句话。窗格只在页面本身和它推进的子页上出，再往里的详情页不出
+  @Test func panePagesUseThePane() {
+    #expect(SettingsPane.covers(.screenshot, path: [SettingsSubpage.screenshotHistory.route]))
+    #expect(SettingsPane.covers(.statusScreen, path: []))
+    // 状态的详情页再往里一层：没有窗格
+    #expect(!SettingsPane.covers(.statusScreen, path: [StatusPreset.builtIn[0].id]))
+    #expect(SettingsPane.covers(.dockPreview, path: [SettingsSubpage.dockPreviewSwitcher.route]))
+    #expect(!SettingsPane.covers(.launchpad, path: [LaunchpadHiddenPage.route]))
+    #expect(!SettingsPane.covers(.finderMenu, path: [CompressSkipPage.route]))
+    #expect(SettingsPane.covers(.island, path: [SettingsSubpage.islandCalendar.route]))
+    #expect(SettingsPane.covers(.smoothScroll, path: []))
+    #expect(SettingsPane.covers(.launcher, path: []))
+    #expect(SettingsPane.covers(.launcher, path: [SettingsSubpage.launcherScripts.route]))
+    #expect(SettingsPane.covers(.general, path: [FeaturesPage.route]))
+    #expect(SettingsPane.covers(.general, path: [SettingsSubpage.generalBackup.route]))
+    #expect(!SettingsPane.covers(.launcher, path: [LauncherCommandsPage.route]))
+    #expect(!SettingsPane.covers(.launcher, path: [WebSearchPage.route]))
+    #expect(
+      !SettingsPane.covers(
+        .launcher, path: [SettingsSubpage.launcherScripts.route, ScriptGuidePage.route]))
+    // 第 1 路（翻译、片段、便签、提醒、快捷键、关于）：子页有窗格，再往里的详情页（翻译服务的详情、一条提醒）没有
+    #expect(SettingsPane.covers(.translate, path: [SettingsSubpage.translateLookup.route]))
+    #expect(SettingsPane.covers(.notes, path: [SettingsSubpage.notesDeck.route]))
+    #expect(
+      !SettingsPane.covers(.translate, path: [SettingsSubpage.translateServices.route, "zhipu"]))
+    #expect(!SettingsPane.covers(.reminders, path: ["water"]))
+    #expect(SettingsPane.covers(.hotkeys, path: []))
+    #expect(SettingsPane.covers(.about, path: []))
+    var names: Set<String> = []
+    for item in SettingsItem.allCases {
+      if item.place != .advanced {
+        guard case .pane(let name) = item.demo else {
+          Issue.record("\(item) 在有窗格的页上，演示要登记成 .pane")
+          continue
+        }
+        #expect(names.insert(name).inserted, "\(item) 的窗格标识 \(name) 重复了")
+        #expect(PaneContent.point(item.page, item).note != nil, "\(item) 在窗格里没有那一句话")
+      } else {
+        #expect(!item.demo.isPane, "\(item) 在「高级…」表单里，表单盖着页面、看不到窗格")
+      }
+    }
+    #expect(!names.isEmpty)
+  }
+
+  /// 每个插件的介绍页都要有演示（D8）：2026-12-18 起是右边的窗格画它自己那一页的样子（PluginsPane）；插件页和它推进的
+  /// 介绍页出窗格，每个插件讲得出一句话
   @Test func everyPluginIntroHasDemo() {
-    let missing = Feature.plugins.subtracting(PluginIntroPage.previewed)
-    #expect(missing.isEmpty, "这些插件的介绍页没有演示：\(missing.map(\.rawValue).sorted())")
-    #expect(PluginIntroPage.previewed.isSubset(of: Feature.plugins))
+    for plugin in Feature.plugins {
+      #expect(PluginsPane.point(detail: plugin.rawValue).note != nil, "\(plugin) 在窗格里没有那一句话")
+    }
+    #expect(SettingsPane.covers(.plugins, path: []))
+    #expect(SettingsPane.covers(.plugins, path: [PluginsPage.route(.notes)]))
+    #expect(PluginsPane.point(detail: Feature.notes.rawValue).title != nil)
   }
 }

@@ -11,8 +11,9 @@
 // 和它的「收起方式」（隐藏 / 最小化，Prefs.dockPreviewClickStyle，默认隐藏）、「有多扇窗口时」全部收起 / 只收最前面的
 // （只在最小化时列出）/ 不收（Prefs.dockPreviewClickMultiple，默认全部收起），这两行开关关着时变灰；功能关着时都变灰。
 // 程序坞预览那一组的缩略图大小、列哪些窗口还是定死的（拍板 C1 C5）。页头画在自己的 NavigationStack 里（家族色青），推进子页时一起换掉。
-// 页头下面钉着一块演示（2026-12-17「设置的演示」第 1 批，DockPreviewDemo）：打开先演停在图标上和切换窗口，停在哪一行演哪一段；
-// 「收起方式」是两张缩略图（隐藏 / 最小化）。
+// 演示（2026-12-18 改右侧窗格）：设置窗右边一栏画写实的程序坞、弹出的窗口和切换器（DockPreviewPane.swift，骨架 SettingsDemoPane.swift），
+// 停在哪一行就指它管的那一块，「外观与窗口」子页同；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。
+// 「收起方式」照旧是两张缩略图（隐藏 / 最小化，DockClickStyleThumbnail，在本文件末尾）。
 
 import SwiftUI
 
@@ -36,8 +37,6 @@ struct DockPreviewTab: View {
   @AppStorage(Prefs.dockPreviewSwitcherSize) private var switcherSize = SwitcherOptions.Size.auto
   @AppStorage(Prefs.dockPreviewSwitcherLook) private var switcherLook = SwitcherOptions.Look
     .thumbnails
-  /// 页头下面那块演示（「设置的演示」第 1 批，DockPreviewDemo）
-  @State private var demo = DockPreviewDemoFocus()
 
   var body: some View {
     // 截图自检单独画这一页时没有导航状态：给一个自己的栈
@@ -51,23 +50,11 @@ struct DockPreviewTab: View {
   private var page: some View {
     VStack(spacing: 0) {
       PageHeader(page: .dockPreview)
-      DockPreviewDemo()
-        .padding(.horizontal, 20)
-        .padding(.top, 10)
-        .gatedPreview(by: .dockPreview)
+      // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
+      SettingsPaneStrip(page: .dockPreview)
       // 从系统设置授权回来，设置窗重新当 key 时重查「权限」组（同通用页；只认设置窗自己，F3）
       form.onSettingsBecameKey { accessChecks += 1 }
     }
-    .environment(demo)
-    .onAppear { demo.play(DockPreviewDemoScene.tour) }
-    // 改了一行：不停在那一行上时也演一遍
-    .onChange(of: hover) { demo.changed(.hover) }
-    .onChange(of: delay) { demo.changed(.hover) }
-    .onChange(of: cmdTab) { demo.changed(.cmdTab) }
-    .onChange(of: clickHide) { demo.changed(.click) }
-    .onChange(of: clickStyle) { demo.changed(.click) }
-    .onChange(of: clickMultiple) { demo.changed(.click) }
-    .onChange(of: replaceCmdTab) { demo.changed(.switcher) }
     .navigationTitle(SettingsPage.dockPreview.title)
     .navigationDestination(for: String.self) { route in
       Group {
@@ -85,7 +72,6 @@ struct DockPreviewTab: View {
           Text("关掉后只用下面的切换窗口")
         }
         .gated(by: .dockPreview)
-        .demoHover(DockPreviewDemoScene.hover)
         .settingsAnchor(.dockPreviewHover)
         SettingRow(
           title: "停多久再弹出",
@@ -99,7 +85,6 @@ struct DockPreviewTab: View {
         }
         .gated(by: .dockPreview)
         .disabled(!hover)
-        .demoHover(DockPreviewDemoScene.hover)
         .settingsAnchor(.dockPreviewDelay)
         if !replaceCmdTab {
           Toggle(isOn: $cmdTab) {
@@ -107,7 +92,6 @@ struct DockPreviewTab: View {
             Text("切换 App 时，在切换器上方显示选中那个 App 的窗口")
           }
           .gated(by: .dockPreview)
-          .demoHover(DockPreviewDemoScene.cmdTab)
           .settingsAnchor(.dockPreviewCmdTab)
         }
         Toggle(isOn: $clickHide) {
@@ -115,7 +99,6 @@ struct DockPreviewTab: View {
           Text("点已经在前台的 App 的图标就把它收起来，再点一下回来")
         }
         .gated(by: .dockPreview)
-        .demoHover(DockPreviewDemoScene.click)
         .settingsAnchor(.dockPreviewClickHide)
         // 导入的文件写了认不出的值时显示成隐藏（同 DockClick.style）
         ThumbnailRow(
@@ -131,7 +114,6 @@ struct DockPreviewTab: View {
         ) { DockClickStyleThumbnail(style: $0) }
         .gated(by: .dockPreview)
         .disabled(!clickHide)
-        .demoHover(DockPreviewDemoScene.click)
         .settingsAnchor(.dockPreviewClickStyle)
         // 「只收最前面的」只有最小化做得到（隐藏是整个 App 一起藏），隐藏时不列、存着它也显示成全部收起（同 DockClick.frontOnly）
         Picker(selection: multipleSelection) {
@@ -150,7 +132,6 @@ struct DockPreviewTab: View {
         }
         .gated(by: .dockPreview)
         .disabled(!clickHide)
-        .demoHover(DockPreviewDemoScene.click)
         .settingsAnchor(.dockPreviewClickMultiple)
       } header: {
         Text("程序坞预览")
@@ -159,9 +140,9 @@ struct DockPreviewTab: View {
       Section {
         if let center {
           HotKeyRow(target: .global(.windowSwitcher), center: center)
-            .demoHover(DockPreviewDemoScene.switcher)
+            .paneRow(.dockPreviewSwitcher, detail: "keys")
           HotKeyRow(target: .global(.windowSwitcherApp), center: center)
-            .demoHover(DockPreviewDemoScene.switcher)
+            .paneRow(.dockPreviewSwitcher, detail: "appKeys")
         }
         Toggle(isOn: $replaceCmdTab) {
           Text("换掉系统的 ⌘Tab")
@@ -172,7 +153,6 @@ struct DockPreviewTab: View {
           }
         }
         .disabled(!WindowServer.canReplaceCommandTab)
-        .demoHover(DockPreviewDemoScene.switcher)
         .settingsAnchor(.dockPreviewReplaceCmdTab)
         SettingsPushRow(
           subpage: .dockPreviewSwitcher,
@@ -182,15 +162,16 @@ struct DockPreviewTab: View {
         ) {
           navigation?.path = [SettingsSubpage.dockPreviewSwitcher.route]
         }
-        .demoHover(DockPreviewDemoScene.switcher)
+        .paneRow(.dockPreviewSwitcher, detail: "more")
       } header: {
+        // 锚在标题上（挂在整组上会套在「换掉系统的 ⌘Tab」那一行外面，停上去两行抢着报给窗格）
         NewTitle("切换窗口", page: .dockPreview, fresh: navigation?.fresh ?? [])
+          .settingsAnchor(.dockPreviewSwitcher)
       } footer: {
         SectionFootnote(
           "按住修饰键连按 Tab 挑一扇窗口，松开就切过去。W 关掉、M 最小化、Q 退出 App、H 隐藏 App、F 全屏、1–9 直接切到第几张、/ 搜索，Esc 不切。")
       }
       .gated(by: .dockPreview)
-      .settingsAnchor(.dockPreviewSwitcher)
       permissions(at: .bottom)
       PluginAboutSection(plugin: .dockPreview)
     }
@@ -236,5 +217,28 @@ struct DockPreviewTab: View {
     let seconds = (Double(milliseconds) / 1000).formatted(.number.precision(.fractionLength(0...1)))
     return String(
       localized: "dockPreview.seconds", defaultValue: "\(seconds) 秒", comment: "程序坞预览停多久再弹出：0.4 秒")
+  }
+}
+
+/// 收起方式的缩略图：隐藏（窗口一下子没了，只剩虚线框）/ 最小化（缩成一小块落进程序坞）
+struct DockClickStyleThumbnail: View {
+  let style: DockClick.Style
+
+  var body: some View {
+    ThumbnailDesk {
+      switch style {
+      case .hide:
+        RoundedRectangle(cornerRadius: 2, style: .continuous)
+          .strokeBorder(
+            Color.white.opacity(0.9), style: StrokeStyle(lineWidth: 0.8, dash: [2, 1.5])
+          )
+          .frame(width: 34, height: 22).offset(x: 19, y: 8)
+      case .minimize:
+        ThumbnailBlock(radius: 1).frame(width: 9, height: 6).offset(x: 31, y: 33)
+      }
+      // 程序坞
+      RoundedRectangle(cornerRadius: 2, style: .continuous).fill(Color.white.opacity(0.75))
+        .frame(width: 40, height: 5).offset(x: 16, y: 39)
+    }
   }
 }

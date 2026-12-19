@@ -29,13 +29,9 @@ struct WindowSwitcherPage: View {
   @State private var excluded: [String] = []
   @State private var selection: String?
 
-  @State private var demo = SwitcherDemoFocus()
-
   var body: some View {
-    SubpageForm(
-      subpage: .dockPreviewSwitcher, status: Self.status(look: look, size: size),
-      stage: AnyView(SwitcherDemo().gatedPreview(by: .dockPreview))
-    ) {
+    // 演示在右边的窗格里（SubpageForm 在页头下面摆窗格收着时的那一条，DockPreviewPane.swift）
+    SubpageForm(subpage: .dockPreviewSwitcher, status: Self.status(look: look, size: size)) {
       Section("外观") {
         // 主样式用整行大卡（「设置的演示」D3）
         ThumbnailRow(
@@ -44,14 +40,12 @@ struct WindowSwitcherPage: View {
           layout: .largeCards, options: SwitcherOptions.Look.allCases,
           name: { String(localized: $0.title) }, selection: $look
         ) { SwitcherLookCard(look: $0) }
-        .demoHover(SwitcherDemoScene.look)
         .settingsAnchor(.dockPreviewSwitcherLook)
         if look == .icons {
           Toggle(isOn: $merges) {
             Text("同一个 App 合成一格")
             Text("按 ` 或 ↓ 在它的窗口里挑")
           }
-          .demoHover(SwitcherDemoScene.look)
           .settingsAnchor(.dockPreviewSwitcherMerges)
         }
         ThumbnailRow(
@@ -60,19 +54,16 @@ struct WindowSwitcherPage: View {
           name: { $0 == .auto ? String(localized: "自动") : String(localized: $0.title) },
           selection: $size
         ) { SwitcherSizeThumbnail(size: $0) }
-        .demoHover(SwitcherDemoScene.look)
         .settingsAnchor(.dockPreviewSwitcherSize)
         ThumbnailRow(
           title: "显示在", caption: Self.screenCaption(screen),
           options: SwitcherOptions.Screen.allCases, name: Self.screenName, selection: $screen
         ) { SwitcherScreenThumbnail(screen: $0) }
-        .demoHover(SwitcherDemoScene.screen)
         .settingsAnchor(.dockPreviewSwitcherScreen)
         Toggle(isOn: $preview) {
           Text("预览所选窗口")
           Text("选中的那扇在原来的位置盖一层图")
         }
-        .demoHover(SwitcherDemoScene.preview)
         .settingsAnchor(.dockPreviewSwitcherPreview)
         ThumbnailRow(
           title: "松开修饰键后",
@@ -81,7 +72,6 @@ struct WindowSwitcherPage: View {
           name: { $0 == .focus ? String(localized: "切过去") : String(localized: "保持开着") },
           selection: $release
         ) { SwitcherReleaseThumbnail(release: $0) }
-        .demoHover(SwitcherDemoScene.release)
         .settingsAnchor(.dockPreviewSwitcherRelease)
         Picker(selection: $order) {
           Text("最近用过").tag(SwitcherOptions.Order.recent)
@@ -90,44 +80,37 @@ struct WindowSwitcherPage: View {
           Text("排序")
           if order == .app { Text("同一个 App 的窗口挨在一起") }
         }
-        .demoHover(SwitcherDemoScene.order)
         .settingsAnchor(.dockPreviewSwitcherOrder)
       }
       Section("列哪些窗口") {
         Toggle("别的桌面上的", isOn: $otherSpaces)
-          .demoHover(SwitcherDemoScene.filter(.spaces))
           .settingsAnchor(.dockPreviewSwitcherSpaces)
         Toggle(isOn: $otherScreens) {
           Text("别的屏幕上的")
           if !otherScreens { Text("只列切换器所在那块屏幕上的") }
         }
-        .demoHover(SwitcherDemoScene.filter(.screens))
         .settingsAnchor(.dockPreviewSwitcherScreens)
         ThumbnailRow(
           title: "最小化和隐藏的", caption: Self.tuckedCaption(tucked),
           options: SwitcherOptions.Tucked.allCases, name: Self.tuckedName, selection: $tucked
         ) { SwitcherTuckedThumbnail(tucked: $0) }
-        .demoHover(SwitcherDemoScene.filter(.tucked))
         .settingsAnchor(.dockPreviewSwitcherTucked)
         Toggle(isOn: $windowless) {
           Text("没有窗口的 App")
           Text("选中就打开它")
         }
-        .demoHover(SwitcherDemoScene.filter(.windowless))
         .settingsAnchor(.dockPreviewSwitcherWindowless)
       }
       excludedSection
       Section("更多") {
         if look == .thumbnails {
           Toggle("缩略图下面写窗口标题", isOn: $showsTitles)
-            .demoHover(SwitcherDemoScene.look)
             .settingsAnchor(.dockPreviewSwitcherTitles)
         }
         Toggle(isOn: $showsBadges) {
           Text("显示角标")
           Text("已最小化、已隐藏、在别的桌面这些")
         }
-        .demoHover(SwitcherDemoScene.filter(.tucked))
         .settingsAnchor(.dockPreviewSwitcherBadges)
         Picker(selection: $delay) {
           ForEach(SwitcherOptions.delayChoices, id: \.self) { milliseconds in
@@ -141,31 +124,11 @@ struct WindowSwitcherPage: View {
           Text("出现前等多久")
           Text("快速按一下就松开时，面板不闪出来")
         }
-        .demoHover(SwitcherDemoScene.delay)
         .settingsAnchor(.dockPreviewSwitcherDelay)
       }
     }
     .gated(by: .dockPreview)
-    .environment(demo)
-    .onAppear {
-      excluded = fixedExcluded ?? Self.storedExcluded
-      demo.play(SwitcherDemoScene.tour)
-    }
-    // 改了一行：不停在那一行上时也演一遍
-    .onChange(of: look) { demo.changed(.look) }
-    .onChange(of: merges) { demo.changed(.look) }
-    .onChange(of: size) { demo.changed(.look) }
-    .onChange(of: showsTitles) { demo.changed(.look) }
-    .onChange(of: showsBadges) { demo.changed(.filter(.tucked)) }
-    .onChange(of: screen) { demo.changed(.screen) }
-    .onChange(of: preview) { demo.changed(.preview) }
-    .onChange(of: release) { demo.changed(.release) }
-    .onChange(of: order) { demo.changed(.order) }
-    .onChange(of: otherSpaces) { demo.changed(.filter(.spaces)) }
-    .onChange(of: otherScreens) { demo.changed(.filter(.screens)) }
-    .onChange(of: tucked) { demo.changed(.filter(.tucked)) }
-    .onChange(of: windowless) { demo.changed(.filter(.windowless)) }
-    .onChange(of: delay) { demo.changed(.delay) }
+    .onAppear { excluded = fixedExcluded ?? Self.storedExcluded }
     // 恢复默认、撤销、导入、同步落下了新的名单：页面跟上（同 快捷键 ›「在这些 App 里停用」）
     .task {
       guard fixedExcluded == nil else { return }
@@ -231,7 +194,7 @@ struct WindowSwitcherPage: View {
       .scrollContentBackground(.hidden)
       .orderedListFrame(rows: excluded.count)
       .onDeleteCommand(perform: removeSelected)
-      .demoHover(SwitcherDemoScene.excluded)
+      .paneHover(.dockPreviewSwitcherExcluded)
       ListEditBar(
         removeTitle: "移除所选的 App", canRemove: selection != nil, remove: removeSelected
       ) {

@@ -5,8 +5,9 @@
 // 「有人碰键盘或鼠标时显示怎么退出」开关、退出密码（4–8 位数字，存钥匙串，Passcode.swift；2026-10-11 用户要求）、
 // 怎么退出和「它不是安全措施」的说明；「权限」（辅助功能，进入时拦住键盘鼠标要它；缺的时候排到最上面，插件页改版 C2）和最后
 // 「关于这个插件」（后台、同步、移除）。页头画在自己的 NavigationStack 里，推进时一起换掉。列表直接读写偏好里的 JSON（Prefs.statusScreenPresets）：菜单栏、启动器每次现读，改了就跟上。
-// 页头下面钉着一块演示（2026-12-17「设置的演示」第 8 批，StatusScreenDemo）：打开先演一遍「进入一个状态」，停在状态列表、
-// 「按快捷键直接进入」、动画、自动下载表情、怎么退出、退出提示那几行演那一段，改了演一遍。
+// 演示（2026-12-18 改右侧窗格）：设置窗右边一栏画真的状态屏画面盖住一小块桌面（StatusScreenPane.swift，骨架
+// SettingsDemoPane.swift），停在哪一行就指它管的那一块，停在列表里的哪个状态上换成它；窗口窄了窗格收起，页头退回一条矮的
+// （SettingsPaneStrip）。详情页（StatusPresetDetail）照旧是行右的缩略图和 ⓘ。
 // 这一页没有「进入」「试一下」这类按钮：进入会拦住键盘鼠标，只从菜单栏、启动器、全局快捷键进。
 // 界面里不写「锁」字（定位是告示加防误触，mac-overlay-panel §11）。
 
@@ -22,9 +23,6 @@ struct StatusScreenTab: View {
   @AppStorage(Prefs.statusScreenExitHint) private var exitHint = true
   @AppStorage(Prefs.statusScreenHotKeyEntersFirst) private var entersFirst = false
   @AppStorage(Prefs.statusScreenAnimations) private var animations = true
-  @AppStorage(Prefs.emojiPackDownloads) private var downloads = true
-  /// 页头下面那块演示演哪一段（「设置的演示」第 8 批）
-  @State private var demo = StatusDemoFocus()
   /// 推进的详情页在 navigation.path（主菜单「返回」也要读写它）
   @Environment(SettingsNavigation.self) private var navigation
   /// 列表里用键盘选中的一条（「−」和 ⌫ 删它；鼠标单击直接推进，不留选中）
@@ -53,19 +51,10 @@ struct StatusScreenTab: View {
     NavigationStack(path: Bindable(navigation).path) {
       VStack(spacing: 0) {
         PageHeader(page: .statusScreen)
-        StatusScreenDemo(presets: presets)
-          .padding(.horizontal, 20)
-          .padding(.top, 10)
-          .gatedPreview(by: .statusScreen)
+        // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
+        SettingsPaneStrip(page: .statusScreen)
         form
       }
-      .environment(demo)
-      .onAppear { demo.play([.list]) }
-      // 改了一行：不停在那一行上时也演一遍
-      .onChange(of: entersFirst) { demo.changed(.entersFirst) }
-      .onChange(of: animations) { demo.changed(.animations) }
-      .onChange(of: exitHint) { demo.changed(.exitHint) }
-      .onChange(of: downloads) { demo.changed(.emojiDownloads) }
       .navigationTitle(SettingsPage.statusScreen.title)
       .navigationDestination(for: String.self) { id in
         Group { StatusPresetDetail(id: id, fixed: fixed) }
@@ -102,10 +91,8 @@ struct StatusScreenTab: View {
       Group {
         Section {
           presetList(list)
-            .demoHover(StatusDemoScene.list)
         } header: {
           InfoHeader("状态", info: listInfo)
-            .demoHover(StatusDemoScene.list)
             .settingsAnchor(.statusList)
             .listEditing {
               ListEditBar {
@@ -121,7 +108,6 @@ struct StatusScreenTab: View {
             Text("按快捷键直接进入排在最前面的状态")
             Text("关着时，按快捷键先出一排预览卡片，选一个再进")
           }
-          .demoHover(StatusDemoScene.entersFirst)
           .settingsAnchor(.statusEntersFirst)
         } header: {
           InfoHeader("进入", info: "快捷键在 设置 › 快捷键 里设置，默认没有。在菜单栏、启动器里选一个状态，都是直接进入。")
@@ -134,10 +120,8 @@ struct StatusScreenTab: View {
             Toggle("告示上的动画", isOn: $animations)
               .toggleStyle(.accentSwitch)
           }
-          .demoHover(StatusDemoScene.animations)
           .settingsAnchor(.statusAnimations)
           EmojiPackToggle()
-            .demoHover(StatusDemoScene.emojiDownloads)
             .settingsAnchor(.statusEmojiDownloads)
         } header: {
           Text("动画")
@@ -151,13 +135,11 @@ struct StatusScreenTab: View {
               "按住 Esc 两秒；或者动一下鼠标，再用鼠标按住屏幕底部出现的提示两秒（不遮屏的按住顶上的胶囊，或点菜单栏图标里的「退出」）。到了自动结束的时间、解锁电脑回来时，也会结束。"
             )
           }
-          .demoHover(StatusDemoScene.exit)
           .settingsAnchor(.statusExit)
           Toggle(isOn: $exitHint) {
             Text("有人碰键盘或鼠标时显示怎么退出")
             Text("关掉后屏幕上不再提示，只能按住 Esc 两秒退出；键盘上没有 Esc 键的别关")
           }
-          .demoHover(StatusDemoScene.exitHint)
           .settingsAnchor(.statusExitHint)
           passcodeRow
         } header: {
@@ -243,6 +225,8 @@ struct StatusScreenTab: View {
           move: { presets = StatusPreset.moving(preset.id, by: $0, in: presets) }
         )
         .tag(preset.id)
+        // 停在哪个状态上，窗格里换成它盖住屏幕
+        .paneRow(.statusList, detail: preset.id)
       }
       .onMove { from, to in
         var list = presets

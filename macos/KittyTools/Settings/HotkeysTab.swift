@@ -11,8 +11,9 @@
 // （HotKeyBlockSection，2026-11-10），鼠标键也跟着它让出。
 // 功能页第一组的「快捷键 ›」（HotKeysLink，产品体检 B5）点过来时滚到那一族的那一节、节标题描一圈强调色（navigation.focusedHotKeys，
 // 同「全部插件」的 focusedPlugin）：录制框只在这一页，功能页上不另放。
-// 页头下面钉着一块演示（2026-12-17「设置的演示」第 6 批，HotkeysDemo）：停在哪一行演哪一样——全局快捷键按下去打开它、
-// 右键「在主界面显示」；截图时的两组；输密码时加按 ⌃；面板里的按键；鼠标按键；在这些 App 里停用（「全部快捷键」或只停几个）。
+// 演示（2026-12-18 改右侧窗格，推到全部页）：设置窗右边一栏画按下组合键以后出现的那块东西（HotkeysPane.swift，骨架
+// SettingsDemoPane.swift）——每个全局快捷键（挂在「面板里的按键」那一项底下，detail 是动作）、截图时的每个键（detail 是
+// ShotKey）、输密码时加按 ⌃、速查表、鼠标按键（detail 是那颗键）、在这些 App 里停用；窗口窄了退回页头那一条（SettingsPaneStrip）。
 
 import SwiftUI
 
@@ -28,19 +29,13 @@ struct HotkeysTab: View {
   /// 截图自检单独画一页时没有导航状态
   @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
   @AppStorage(Prefs.hotkeysSecureInputFallback) private var secureInputFallback = true
-  /// 页头下面那块演示（「设置的演示」第 6 批，HotkeysDemo）
-  @State private var demo = HotkeysDemoFocus()
 
   var body: some View {
+    // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
     VStack(spacing: 0) {
-      HotkeysDemo()
-        .padding(.horizontal, 20)
-        .padding(.top, 10)
+      SettingsPaneStrip(page: .hotkeys)
       list
     }
-    .environment(demo)
-    .onAppear { demo.play([.rest]) }
-    .onChange(of: secureInputFallback) { demo.changed(.secureInput) }
   }
 
   private var list: some View {
@@ -89,7 +84,7 @@ struct HotkeysTab: View {
     Section {
       ForEach(section.actions, id: \.self) { action in
         HotKeyRow(target: .global(action), center: center, withheld: withheld)
-          .demoHover(HotkeysDemoScene.global(action))
+          .paneRow(.hotkeysPanels, detail: action.rawValue)
       }
     } header: {
       Text(section.title)
@@ -105,7 +100,7 @@ struct HotkeysTab: View {
         Section {
           ForEach(ShotKey.tools, id: \.self) {
             HotKeyRow(target: .shot($0), center: center, withheld: withheld)
-              .demoHover(HotkeysDemoScene.shotTools)
+              .paneRow(.hotkeysShotTools, detail: $0.rawValue)
           }
         } header: {
           Text("截图时：标注工具")
@@ -117,7 +112,7 @@ struct HotkeysTab: View {
         Section {
           ForEach(ShotKey.others.filter(\.feature.isOn), id: \.self) {
             HotKeyRow(target: .shot($0), center: center, withheld: withheld)
-              .demoHover(HotkeysDemoScene.shotOutput)
+              .paneRow(.hotkeysShotOutput, detail: $0.rawValue)
           }
         } header: {
           Text("截图时：出图和操作")
@@ -138,7 +133,6 @@ struct HotkeysTab: View {
             .toggleStyle(.accentSwitch)
         }
         // 拨了马上按新的开关挂上或撤掉（正挡着的时候）
-        .demoHover(HotkeysDemoScene.secureInput)
         .settingsAnchor(.hotkeysSecureInput)
       }
       Section {
@@ -148,7 +142,6 @@ struct HotkeysTab: View {
           Text("面板里的按键")
           Text("剪贴板、启动器、翻译浮窗和截图里按什么键，都在速查表里")
         }
-        .demoHover(HotkeysDemoScene.panels)
         .settingsAnchor(.hotkeysPanels)
       } footer: {
         HStack(alignment: .firstTextBaseline) {

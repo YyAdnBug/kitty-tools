@@ -9,8 +9,9 @@
 // 按键不写进页里（N11）：一句话 +「查看全部快捷键…」；菜单栏、快捷键页、速查表里录屏录音仍和截图同在「截图与录制」一节。
 // 2026-11-18 设置改版 S4：帧率、编码、显示按键时、按快捷键后立即开始录音收进「高级…」（文件嫌大、录音怎么开始，一年改一次）；
 // 显示按键时 2026-12-10 挪回页上、显示光标下面（页头预览画着按键胶囊，在表单里换看不见）。
-// 「设置的演示」第 4 批（2026-12-17，RecordDemos.swift）：停在清晰度、保存到、麦克风、按键上时页头舞台换成那一行的画面；
-// 「高级…」的帧率、编码、立即开始录音在行尾 ⓘ 里演。
+// 演示（2026-12-18 改右侧窗格）：设置窗右边一栏画写实的录屏（边框、HUD、指针和点按圈、按键胶囊、视频卡）、录音控制条和
+// 保存的文件夹（RecordPane.swift，骨架 SettingsDemoPane.swift），停在哪一行就指它管的那一块；窗口窄了窗格收起，页头退回一条矮的
+// （SettingsPaneStrip）。录音来源照旧是行右的缩略图；「高级…」的帧率、编码、立即开始录音照旧在行尾 ⓘ 里演（RecordDemos.swift）。
 
 import AVFoundation
 import SwiftUI
@@ -30,15 +31,13 @@ struct RecordTab: View {
   /// 接着的麦克风：打开这一页时读一次，插拔时（系统的接上 / 拔掉通知，2026-11-23 美化与提速 P6）再读。onAppear 里读：
   /// @State 的初值每次建视图都会算一遍
   @State private var microphones: [(id: String, name: String)] = []
-  @State private var previewFocus = PreviewFocus()
 
   var body: some View {
-    // 实时预览钉在页头下面（2026-12-09 设置焕新 A2）：照倒数、光标、按键的设置画录制框和录制条
+    // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
     VStack(spacing: 0) {
-      PreviewStage(still: .recording).pinned().gatedPreview(by: .record)
+      SettingsPaneStrip(page: .record)
       form
     }
-    .environment(previewFocus)
     .advancedSheet(.record, inline: drawsAdvanced) { advanced }
   }
 
@@ -61,19 +60,16 @@ struct RecordTab: View {
             }
             .accentSegmented()
           }
-          .previews(.record(.sharpness))
           .settingsAnchor(.recordSharpness)
           Picker("开始前倒数", selection: $countdown) {
             Text("不倒数").tag(0)
             Text("3 秒").tag(3)
             Text("5 秒").tag(5)
           }
-          .previews(.recording)
           .settingsAnchor(.recordCountdown)
           Toggle("显示光标", isOn: $showsCursor)
-            .previews(.recording)
             .settingsAnchor(.recordCursor)
-          // 页头预览底下那颗按键胶囊画的就是它（2026-12-10 从「高级…」挪出来：表单盖着预览，换了看不见）
+          // 窗格里那颗按键胶囊画的就是它（2026-12-10 从「高级…」挪出来：表单盖着预览，换了看不见）
           SettingRow(title: "显示按键时", info: "只显示快捷键：带 ⌘ ⌃ ⌥ 的组合键、Esc 和 F 键才进画面，打字不显示。") {
             Picker("显示按键时", selection: $shortcutsOnly) {
               Text("全部按键").tag(false)
@@ -81,7 +77,6 @@ struct RecordTab: View {
             }
             .accentSegmented()
           }
-          .previews(.recording)
           .settingsAnchor(.recordKeysShown)
         } header: {
           Text(ScreenRecorder.Medium.screen.nounResource)
@@ -104,7 +99,6 @@ struct RecordTab: View {
           title: "保存到", subtitle: "和截图的「快速保存到」是同一个",
           info: "文件名是「录屏 日期 时间.mp4」「录音 日期 时间.m4a」。"
         )
-        .previews(.record(.saveFolder))
         .settingsAnchor(.recordSaveFolder)
         // 录屏、录音共用一个麦克风（第七轮体检 N8；原来只管录屏，在「录屏」那一节）：放在两节下面，和「保存到」一样两边都管
         SettingRow(
@@ -120,7 +114,6 @@ struct RecordTab: View {
             }
           }
         }
-        .previews(.record(.microphone))
         .settingsAnchor(.recordMicrophone)
         .gated(by: .record)
       }
@@ -131,7 +124,6 @@ struct RecordTab: View {
         ) {
           ShortcutsButton()
         }
-        .previews(.record(.keys))
         .settingsAnchor(.recordKeys)
       }
       .gated(by: .record)

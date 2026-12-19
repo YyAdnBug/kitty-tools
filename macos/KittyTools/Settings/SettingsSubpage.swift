@@ -140,21 +140,16 @@ struct SubpageForm<Content: View>: View {
   /// 页头下面那一句：现在的状态
   let status: LocalizedStringResource
   var statusIsProblem = false
-  /// 钉在页头下面的悬停预览（刘海岛的几个子页）：页里挂 .previews 的行停着时演它
-  var preview: PreviewScene?
-  /// 钉在页头下面的演示舞台（DemoStage 那一类，「设置的演示」）：页里挂 .demoHover 的行停着时演它
-  var stage: AnyView?
   @ViewBuilder let content: Content
   @Environment(\.dismiss) private var dismiss
-  @State private var previewFocus = PreviewFocus()
 
   var body: some View {
     VStack(spacing: 0) {
       DetailHeader(title: subpage.title, status: status, isProblem: statusIsProblem) {
         KindTile(symbol: subpage.symbol, color: subpage.color, size: 40)
       }
-      if let preview { PreviewStage(still: preview).pinned() }
-      if let stage { stage.padding(.horizontal, 20).padding(.top, 10) }
+      // 右边的演示窗格（SettingsDemoPane.swift）收着时页头下面那一条
+      SettingsPaneStrip(page: subpage.page)
       Form {
         content
         let keys = subpage.resetKeys
@@ -171,8 +166,9 @@ struct SubpageForm<Content: View>: View {
       .formStyle(.grouped)
       .settingsScrollTarget()
     }
-    .environment(previewFocus)
     .navigationTitle(String(localized: subpage.title))
     .toolbar { SettingsBackButton { dismiss() } }
+    // 右边的演示窗格和开关：推进以后自己挂（外面那一层的被换掉了）
+    .settingsPane()
   }
 }

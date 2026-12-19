@@ -565,6 +565,15 @@ struct LocalizationTests {
     ),
     ("KittyTools/Launcher/WebSearch.swift", ["防息屏"], false, "保持唤醒的关键词：不能再当网页搜索的关键词"),
     (
+      "KittyTools/Settings/TranslatePane.swift",
+      [
+        "设计评审改到周三上午 10 点。", "设计评审挪到了周三上午 10 点。", "设计审查移至周三上午 10 点。", "B12 登机口",
+        "10:20 开始登机", "航班延误", "英 /ˌserənˈdɪpɪti/", "美 /ˌserənˈdɪpəti/", "n. 意外发现珍奇事物的本领；机缘巧合",
+        "例：Finding this café was pure serendipity.", "意外发现珍宝的运气", "意外发现珍奇事物的本领",
+      ], false,
+      "设置演示窗格里翻译浮窗的样张：原文是英文、译文和单词卡是中文（浮窗里翻译的方向，不跟界面语言换），是内容不是界面文字"
+    ),
+    (
       "KittyTools/Settings/LauncherDemos.swift", ["拼"], false,
       "设置演示里菜单栏上拼音输入法的标记：照系统的样子画，是图标不是界面文字（第 2 批）"
     ),

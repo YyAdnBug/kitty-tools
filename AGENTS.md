@@ -116,6 +116,15 @@ xcrun swift-format format -i -r macos/KittyTools
 TEST_RUNNER_KITTY_SNAPSHOT_DIR=/tmp/kitty-shots xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
   test -only-testing:KittyToolsTests/SnapshotProbeTests
 
+# 设置窗右边的演示窗格（2026-12-18）：整扇设置窗（没停 / 停在几行 / 改之前之后 / 窗口窄了 / 子页）+ 每行卡片画廊，浅 / 深；一路一个函数，
+# 中英各几分钟，加 TEST_RUNNER_KITTY_SNAPSHOT_ONLY=<图名前缀> 只出一页（如 settings-pane-text-notes）：
+# settingsPane()（剪贴板、启动器、通用、插件页，图以 settings-pane- 开头）、settingsPaneText()（翻译、片段、便签、提醒、快捷键、关于，
+# settings-pane-text-）、settingsPaneCapture()（截图、录制、转文字、状态屏，settings-pane-capture-）、settingsPaneIsland()（刘海岛、
+# 保持唤醒、睡眠关蓝牙、平滑滚动，settings-pane-island- / -awake- / -bluetooth- / -smooth-；async：岛的形体要让出主线程才读得回来）、
+# settingsPaneDesktop()（程序坞预览、启动台、菜单栏收纳、访达右键、触控板手势、App 快捷键、键位映射，settings-pane-desk-）
+TEST_RUNNER_KITTY_SNAPSHOT_DIR=/tmp/kitty-shots xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
+  test -only-testing:'KittyToolsTests/SnapshotProbeTests/settingsPaneText()'
+
 # 状态屏的事件拦截实机自检（按需，要「辅助功能」授权；**拦截是全吞的：建着的那约半秒里真实的键盘鼠标也会被吞**，跑之前
 # 手离开键鼠，别反复跑。状态屏本身任何自动化都不许真的进入，见 mac-overlay-panel §11）
 TEST_RUNNER_KITTY_LIVE_INPUT_BLOCK=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \

@@ -1,8 +1,8 @@
-// 「设置的演示」第 5 批（刘海岛页）的截图自检：页头舞台换成的每一段（几种设置下的关键几步，有刘海 / 没刘海的胶囊）、
-// ⓘ 弹出框里的小舞台、显示在 / 跳动条的颜色 / 日程开始时的缩略图，和刘海岛页、六个子页、「高级…」整页（插件添加着）。
-// 浅 / 深各一张，英文加 -testLanguage en -testRegion US；几十秒，图以 settings-demo-island- 开头：
-// -only-testing:'KittyToolsTests/SnapshotProbeTests/settingsDemosIsland()'。偏好全在临时偏好域里，岛是摆出来的（不建窗口、
-// 不读本机的播放 / 日历 / 专注模式 / 电源），日程与月历页当作有授权、不碰 EventKit；不碰 Dev 版的偏好和钥匙串。
+// 「设置的演示」第 5 批（刘海岛页）还留在行上的那几样的截图自检：ⓘ 弹出框里的小舞台（「高级…」）、显示在 / 跳动条的颜色 /
+// 日程开始时的缩略图，和刘海岛页、六个子页、「高级…」整页（插件添加着）。停在行上的画面 2026-12-18 起在右边的演示窗格里，
+// 截图自检在 SettingsPaneSnapshotsIsland.swift。浅 / 深各一张，英文加 -testLanguage en -testRegion US；几十秒，图以
+// settings-demo-island- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/settingsDemosIsland()'。偏好全在临时偏好域里，
+// 日程与月历页当作有授权、不碰 EventKit；不碰 Dev 版的偏好和钥匙串。
 
 import AppKit
 import SwiftUI
@@ -51,60 +51,6 @@ extension SnapshotProbeTests {
       Prefs.islandNoticeLowPower: true, Prefs.islandHaptics: false, Prefs.islandBlur: false,
       Prefs.islandOutlined: true,
     ])
-    func stage(_ scene: IslandPreview, _ step: Int, _ defaults: UserDefaults, notch: Bool = true)
-      -> AnyView
-    {
-      AnyView(
-        PreviewStage(still: .notchClick, staged: (.island(scene), step), notch: notch)
-          .defaultAppStorage(defaults))
-    }
-    let pink = CalendarSwatch(id: "cal-shown", color: NSColor.systemPink.cgColor)
-    let hidden = CalendarSwatch(id: "cal-hidden", color: NSColor.systemGreen.cgColor)
-
-    let main: [AnyView] = [
-      stage(.idleNotch, 0, usual), stage(.idleNotch, 1, usual), stage(.idleNotch, 1, other),
-      stage(.history, 0, usual), stage(.history, 1, usual), stage(.history, 1, other),
-      stage(.menuBarIcons, 1, usual), stage(.menuBarIcons, 1, other),
-    ]
-    let actions: [AnyView] = [
-      stage(.actions, 1, usual), stage(.action(.screenshot), 1, usual),
-      stage(.action(.screenRecord), 1, other), stage(.action(.recognizeText), 1, other),
-      stage(.history, 1, other, notch: false), stage(.action(.screenshot), 1, usual, notch: false),
-    ]
-    let media: [AnyView] = [
-      stage(.trackPeek, 0, usual), stage(.trackPeek, 1, usual), stage(.trackPeek, 1, other),
-      stage(.favorite, 1, usual), stage(.favorite, 1, other), stage(.hidesWhenActive, 0, usual),
-      stage(.hidesWhenActive, 1, usual), stage(.hidesWhenActive, 1, other),
-      stage(.trackPeek, 1, usual, notch: false),
-    ]
-    let calendar: [AnyView] = [
-      stage(.eventLead, 0, usual), stage(.eventLead, 1, usual), stage(.eventLead, 1, other),
-      stage(.month, 1, usual), stage(.month, 1, other), stage(.dots, 1, usual),
-      stage(.dots, 1, other),
-    ]
-    let calendar2: [AnyView] = [
-      stage(.colors, 0, usual), stage(.colors, 0, other), stage(.colors, 1, usual),
-      stage(.colors, 1, other), stage(.declined, 0, other), stage(.declined, 1, usual),
-      stage(.declined, 1, other), stage(.calendarPick(pink), 1, other),
-      stage(.calendarPick(hidden), 1, other),
-    ]
-    let focus: [AnyView] = [
-      stage(.levelStay, 0, usual), stage(.levelStay, 1, usual), stage(.levelStay, 1, other),
-      stage(.focus, 1, usual), stage(.focus, 1, other), stage(.focusPinned, 0, usual),
-      stage(.focusPinned, 1, usual), stage(.focusPinned, 1, other),
-      stage(.levelStay, 1, other, notch: false),
-    ]
-    let focus2: [AnyView] = [
-      stage(.sleep, 1, usual), stage(.sleep, 1, other), stage(.focusWaveform, 1, usual),
-      stage(.focusWaveform, 1, other), stage(.focusQuiet, 0, usual), stage(.focusQuiet, 1, usual),
-      stage(.focusQuiet, 1, other), stage(.focus, 1, usual, notch: false),
-    ]
-    let notices: [AnyView] =
-      IslandPreview.Notice.allCases.map { stage(.notice($0), 1, other) } + [
-        stage(.notice(.power), 1, usual), stage(.notice(.network), 1, other, notch: false),
-        stage(.notice(.headphones), 1, other, notch: false),
-      ]
-
     // ⓘ 弹出框（D7）：说明照真的写（目录里的原文当 key）
     func popover(_ text: String, _ demo: some View) -> AnyView {
       AnyView(InfoDemoPopover(text: Self.key(text)) { demo }.defaultAppStorage(usual))
@@ -151,15 +97,6 @@ extension SnapshotProbeTests {
 
     for dark in [false, true] {
       let suffix = dark ? "-dark" : ""
-      for (name, views) in [
-        ("main", main), ("actions", actions), ("media", media), ("calendar", calendar),
-        ("calendar2", calendar2), ("focus", focus), ("focus2", focus2), ("notices", notices),
-      ] {
-        try snapshot(
-          VStack(spacing: 10) { ForEach(views.indices, id: \.self) { views[$0] } }.padding(20),
-          size: NSSize(width: 600, height: CGFloat(views.count) * 130 + 30),
-          dark: dark, to: "\(out)/settings-demo-island-\(name)\(suffix).png")
-      }
       let rows = stride(from: 0, to: popovers.count, by: 2).map {
         Array(popovers[$0..<min($0 + 2, popovers.count)])
       }

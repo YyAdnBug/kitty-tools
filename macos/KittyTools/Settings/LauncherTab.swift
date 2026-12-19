@@ -2,11 +2,12 @@
 // （第 12 批：只列本机装了的，每家一行 16 pt App 图标 + 名字 + 书签开关，写读到了几条 / 没找到书签文件 / 需要完全磁盘访问权限
 // （体检 B39）；开着时下面缩进一行「也搜浏览历史」，默认关，体检 D8）、文件搜索的文件夹授权，四个推进行：「应用别名 ›」
 // 「网页搜索与快捷链接 ›」（WebSearchPage）「脚本命令 ›」（子页，里面是 ScriptsSection；「怎么写脚本」再推一层 ScriptGuidePage）
-// 「命令和别名 ›」（LauncherCommandsPage），按键行。面板位置（屏幕上方 / 跟随鼠标 / 上次位置，同翻译浮窗）在第一组、页头预览的
-// 底下（2026-12-10 从「高级…」挪出来）。「高级…」：呼出时切英文输入法、面板大小、清空使用记录（管数据，功能关着也能点）。
+// 「命令和别名 ›」（LauncherCommandsPage），按键行。面板位置（屏幕上方 / 跟随鼠标 / 上次位置，同翻译浮窗）在第一组
+// （2026-12-10 从「高级…」挪出来）。「高级…」：呼出时切英文输入法、面板大小、清空使用记录（管数据，功能关着也能点）。
 // 命令和别名只有一层，直接和主表切换。其他子页用 NavigationStack 管多层推进。
-// 「设置的演示」第 2 批（2026-12-17，LauncherDemos.swift）：页头那块舞台停在别的行上时换成那一行的画面，脚本命令子页也钉一块；
-// 「高级…」的输入法、面板大小、清空使用记录在 ⓘ 里演。
+// 演示（2026-12-18 改右侧窗格，试点第二页）：设置窗右边一栏画写实的启动器面板（LauncherPane.swift，骨架 SettingsDemoPane.swift），
+// 停在哪一行就指它管的那一块，脚本命令子页同；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。「高级…」的输入法、
+// 面板大小、清空使用记录和网页搜索、命令和别名这些详情页照旧在 ⓘ 里演（LauncherDemos.swift）。
 // 按键说明不写在这里（N11，进快捷键速查表）；启动器没有固定，失焦就收起（N8）。
 
 import SwiftUI
@@ -38,8 +39,6 @@ struct LauncherTab: View {
   }
   @State private var mainScroll = MainScroll()
   @State private var scroll = ScrollPosition()
-  /// 停在「面板位置」上时页头下面的预览演面板弹出来
-  @State private var previewFocus = PreviewFocus()
   /// 文件搜索的文件夹授权：nil = 还没问过，否则是被拒绝的文件夹（出现、设置窗成为 key 时刷新；
   /// 不写成初始值：初始值每次重建视图都会求值，要去读受保护目录）
   @State private var deniedFolders: [String]?
@@ -73,11 +72,10 @@ struct LauncherTab: View {
         } else {
           VStack(spacing: 0) {
             PageHeader(page: .launcher)
-            PreviewStage(still: .launcherPanel).pinned().gatedPreview(by: .launcher)
+            // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
+            SettingsPaneStrip(page: .launcher)
             form
           }
-          // 停在「面板位置」上时舞台演面板弹出来：舞台和表单都要拿到它
-          .environment(previewFocus)
           .navigationTitle(SettingsPage.launcher.title)
         }
       }
@@ -106,12 +104,11 @@ struct LauncherTab: View {
       Section {
         // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
         HotKeysLink(feature: .launcher).gated(by: .launcher)
-        // 放在页头预览的底下（2026-12-10 手测反馈：原来在「高级…」里，表单盖着预览，换了看不见）
+        // 2026-12-10 手测反馈：原来在「高级…」里，表单盖着预览，换了看不见
         PanelPositionRow(
           title: "面板位置", info: "屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边，上次位置是上次拖到的地方。",
           position: $panelPosition
         )
-        .previews(.launcherPanel)
         .gated(by: .launcher)
         .settingsAnchor(.launcherPanelPosition)
       }
@@ -128,7 +125,6 @@ struct LauncherTab: View {
           }
           // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew）
           .onChange(of: showsFrequent) { WhatsNew.touch(section: "空搜索框里列出常用", of: .launcher) }
-          .previews(.launcher(.frequent))
           .settingsAnchor(.launcherFrequent)
           // 快捷指令（X10）
           SettingRow(
@@ -138,18 +134,17 @@ struct LauncherTab: View {
             Toggle("搜索快捷指令", isOn: $searchesShortcuts)
               .toggleStyle(.accentSwitch)
           }
-          .previews(.launcher(.shortcuts))
           .settingsAnchor(.launcherShortcuts)
         } header: {
           Text("搜索")
         }
         Section {
+          // 停在哪一家，窗格里书签那一行换成它的图标
           ForEach(browsers, id: \.browser.id) {
-            browserRows($0.browser, app: $0.app).previews(.launcher(.browsers))
+            browserRows($0.browser, app: $0.app).paneRow(.launcherBrowsers, detail: $0.browser.id)
           }
         } header: {
           InfoHeader("浏览器书签与历史", info: "只列这台 Mac 上装了的浏览器。")
-            .previews(.launcher(.browsers))
             .settingsAnchor(.launcherBrowsers)
         }
         Section {
@@ -165,7 +160,6 @@ struct LauncherTab: View {
               Permissions.Kind.filesAndFolders.openSettings()
             }
           }
-          .previews(.launcher(.fileSearch))
           .settingsAnchor(.launcherFileSearch)
         } header: {
           Text("文件搜索")
@@ -178,7 +172,6 @@ struct LauncherTab: View {
           ) {
             navigation.path = [AppAliasesPage.route]
           }
-          .previews(.launcher(.aliases))
           .settingsAnchor(.launcherAppAliases)
           SettingsPushRow(
             title: "网页搜索与快捷链接", symbol: "magnifyingglass", color: Style.Family.search,
@@ -186,7 +179,6 @@ struct LauncherTab: View {
           ) {
             navigation.path = [WebSearchPage.route]
           }
-          .previews(.launcher(.webSearch))
           .settingsAnchor(.launcherWebSearch)
           let scriptsState = Self.scriptsValue(
             on: scriptsOn, scripts: scripts?.scripts.count ?? 0,
@@ -198,10 +190,8 @@ struct LauncherTab: View {
           ) {
             navigation.path = [SettingsSubpage.launcherScripts.route]
           }
-          .previews(.launcher(.scripts))
           .settingsAnchor(.launcherScripts)
           LauncherCommandsRow(library: scripts)
-            .previews(.launcher(.commands))
         }
         Section {
           SettingRow(
@@ -210,7 +200,6 @@ struct LauncherTab: View {
           ) {
             ShortcutsButton()
           }
-          .previews(.launcher(.keys))
           .settingsAnchor(.launcherKeys)
         }
       }
@@ -241,10 +230,9 @@ struct LauncherTab: View {
   private var scriptsPage: some View {
     let state = Self.scriptsValue(
       on: scriptsOn, scripts: scripts?.scripts.count ?? 0, problems: scripts?.problems.count ?? 0)
-    // 页头下面钉一块舞台（「设置的演示」第 2 批）：停在哪一行演哪一段，没停着时演打关键词跑脚本
+    // 演示在右边的窗格里（SubpageForm 在页头下面摆窗格收着时的那一条）
     return SubpageForm(
-      subpage: .launcherScripts, status: state.text, statusIsProblem: state.isProblem,
-      preview: .launcher(.scripts)
+      subpage: .launcherScripts, status: state.text, statusIsProblem: state.isProblem
     ) {
       ScriptsSection(library: scripts)
         .gated(by: .launcher)
