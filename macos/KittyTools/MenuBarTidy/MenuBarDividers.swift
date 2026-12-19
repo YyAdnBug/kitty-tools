@@ -51,6 +51,16 @@ import AppKit
     set(always, pushing: lengths.always, lines: 2)
   }
 
+  /// 物理窗口编号只在这次布局有效，尚未装上时不能转换负数。
+  private func number(_ item: NSStatusItem?) -> CGWindowID? {
+    guard let n = item?.button?.window?.windowNumber, n > 0 else { return nil }
+    return CGWindowID(exactly: n)
+  }
+
+  var hiddenID: CGWindowID? { number(hidden) }
+  var alwaysID: CGWindowID? { number(always) }
+  var ids: Set<CGWindowID> { Set([hiddenID, alwaysID].compactMap(\.self)) }
+
   /// 竖线（|）的右沿（x 和辅助功能的坐标同一根轴）：临时挪出来的图标落在它右边（MenuBarTidy.lend）；线没建 nil
   var lineMaxX: CGFloat? { hidden?.button?.window?.frame.maxX }
 

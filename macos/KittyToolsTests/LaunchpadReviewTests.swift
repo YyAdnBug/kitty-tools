@@ -679,6 +679,77 @@ struct LaunchpadReviewTests {
     #expect(model.page == 0)
   }
 
+  /// 从程序坞打开时图标仍能点，常规入口仍盖满整块屏幕。
+  @Test func dockEntryLeavesDockClickable() {
+    let model = model(LaunchpadLayout(pages: [[.app(ref("a"))]]))
+    let frame = NSRect(x: -5000, y: -5000, width: 900, height: 720)
+    let grid = NSRect(x: frame.minX, y: frame.minY + 90, width: 900, height: 600)
+    let panel = LaunchpadPanel(frame: frame, model: model, visibleFrame: grid)
+    #expect(panel.frame == frame)
+    #expect(panel.level.rawValue < Int(CGWindowLevelForKey(.dockWindow)))
+    #expect(panel.canBecomeKey && !panel.canBecomeMain)
+    #expect(LaunchpadPanel(frame: frame, model: model).level == .statusBar)
+  }
+
+  /// #93：从同一页拨同一格，反向只由平滑滚动处理一次。只在屏外面板里派发，不安装事件拦截。
+  @Test(arguments: [false, true])
+  func wheelReversalInLaunchpad(smooth: Bool) throws {
+    let layout = LaunchpadLayout(pages: ["a", "b", "c"].map { [.app(ref($0))] })
+    for reverse in [false, true] {
+      let model = model(layout, startPage: 1)
+      model.smoothPaging = smooth
+      let panel = LaunchpadPanel(
+        frame: NSRect(x: -5000, y: -5000, width: 900, height: 600), model: model)
+      let event = try #require(
+        CGEvent(
+          scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -1, wheel2: 0,
+          wheel3: 0))
+      event.flags = []
+      let decision = ScrollSmoothing.decide(
+        ScrollTap.wheel(event, isMagicMouse: { _ in false }),
+        settings: .init(reverseVertical: reverse), excluded: SmoothScroll.pausesSmoothing(panel))
+      if reverse {
+        #expect(decision == .flip(vertical: true, horizontal: false))
+        ScrollTap.negate(event, axis: 1)
+        ScrollTap.toggleInverted(event)
+      } else {
+        #expect(decision == .pass)
+      }
+      panel.sendEvent(try #require(NSEvent(cgEvent: event)))
+      #expect(model.page == (reverse ? 0 : 2))
+    }
+  }
+
+  @Test(arguments: [false, true])
+  func consecutiveWheelNotchesAndTrackpad(smooth: Bool) {
+    let folder = LaunchpadFolder(name: "X", pages: [[ref("a"), ref("b")], [ref("c")], [ref("d")]])
+    let model = model(
+      LaunchpadLayout(pages: [[.folder(folder)], [.app(ref("e"))], [.app(ref("f"))]]))
+    model.smoothPaging = smooth
+    func wheel(_ delta: CGFloat) {
+      model.scroll(
+        deltaX: 0, deltaY: delta, precise: false, phase: [], momentum: [], inverted: true)
+    }
+    for inFolder in [false, true] {
+      if inFolder { model.openFolder(folder.id) }
+      func current() -> Int { inFolder ? model.folderPage : model.page }
+      wheel(-1)
+      #expect(current() == 1)
+      wheel(-7)
+      wheel(-1)
+      #expect(current() == 2)
+      wheel(1)
+      #expect(current() == 1)
+      model.scroll(deltaX: 300, deltaY: 0, precise: true, phase: .began, momentum: [], time: 1)
+      #expect(current() == 1)
+      model.scroll(deltaX: 0, deltaY: 0, precise: true, phase: .ended, momentum: [], time: 1.2)
+      #expect(current() == 0)
+      model.scroll(deltaX: -400, deltaY: 0, precise: true, phase: [], momentum: .changed)
+      #expect(current() == 0)
+      #expect(model.page == 0)
+    }
+  }
+
   // MARK: F45 搜索时 ⌥
 
   @Test func optionDoesNotJiggleWhileSearching() {

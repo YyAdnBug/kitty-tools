@@ -860,6 +860,28 @@ final class OverlayPanel: NSPanel {
     bundle?.deletingLastPathComponent().lastPathComponent == "Input Methods"
   }
 
+  /// 菜单栏收纳在横条、网格、搜索间切换时宽高一起变，继续挂在原来的图标 / 指针 / 屏幕上方。
+  func fitMenuBarPanel(_ size: NSSize) {
+    if deferredUntilLaidOut({ [weak self] in self?.fitMenuBarPanel(size) }) { return }
+    guard size != frame.size else { return }
+    stopFrameAnimation()
+    var target = NSRect(origin: frame.origin, size: size)
+    if isVisible, let visible = screen?.visibleFrame {
+      if let below {
+        target = Self.frame(below: below, size: size, in: visible)
+      } else if let anchor {
+        target = Self.frame(near: anchor, size: size, in: visible)
+      } else {
+        target = Self.frame(atTopOf: visible, size: size)
+      }
+      anchoredTop = target.maxY
+      placed = (NSPoint(x: target.minX, y: target.maxY), target.width)
+    }
+    requestedHeight = size.height
+    hasRepaired = false
+    animateOwnFrame(target, with: nil)
+  }
+
   /// 改高度时顶边不动，只往下伸缩（启动器随结果条数、翻译浮窗随内容变化）；往下出了屏幕可见区就整体往上挪。
   /// animated：变高 0.18 s、变矮 0.14 s（首次显示、拖边改宽和减弱动态效果时不动画）。
   /// 不动画时也走零时长的 animator：直接 setFrame 盖不掉正在跑的帧动画，动画结束会把旧目标写回来

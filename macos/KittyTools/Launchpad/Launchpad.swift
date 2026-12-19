@@ -108,13 +108,13 @@ final class Launchpad {
 
   // MARK: 打开 / 收起
 
-  func toggle() {
-    if isOpen { close(animated: true) } else { open() }
+  func toggle(fromDock: Bool = false) {
+    if isOpen { close(animated: true) } else { open(fromDock: fromDock) }
   }
 
   /// 打开；`interactive` = 捏合开始时建的（跟着手指走，松手才定开不开）。返回真的建了面板没有
   @discardableResult
-  func open(interactive: Bool = false) -> Bool {
+  func open(interactive: Bool = false, fromDock: Bool = false) -> Bool {
     guard !isOpen else { return false }
     guard Self.isOn else { return false }
     guard canOpen() else {
@@ -152,9 +152,11 @@ final class Launchpad {
     }
     if plan.shouldSave { save(layout) }
     mergePending = false
+    // 独立图标打开时，网格、页点和拖动坐标都给程序坞让出位置，壁纸仍铺满屏幕。
+    let visibleFrame = fromDock ? screen.visibleFrame : nil
     let model = LaunchpadModel(
       layout: layout, catalog: catalog, icons: icons, columns: Self.columns, rows: Self.rows,
-      screenSize: screen.frame.size, startPage: lastPage)
+      screenSize: (visibleFrame ?? screen.frame).size, startPage: lastPage)
     model.onClose = { [weak self] in self?.close(animated: true) }
     // 只认现在这块的：收起途中的旧面板还是 key，按 ↩ 打开 App 时别把新开的（正在捏的那块）收掉
     model.onOpenApp = { [weak self, weak model] app in
@@ -165,6 +167,7 @@ final class Launchpad {
       self?.usage?.boost(for: item, query: query) ?? (0, 0)
     }
     model.frequent = frequentApps(limit: Self.columns)
+    model.smoothPaging = UserDefaults.standard.bool(forKey: Prefs.launchpadSmoothPaging)
     model.onLayoutChange = { [weak self] layout in self?.save(layout) }
     model.appAliasesText = { UserDefaults.standard.string(forKey: Prefs.launcherAppAliases) ?? "" }
     model.onDeleteApp = { [weak self] app in self?.delete(app) }
@@ -185,20 +188,13 @@ final class Launchpad {
     self.model = model
     model.fingersOnTrackpad = { [fingers] in fingers.count }
     fingers.start()
-    let panel = LaunchpadPanel(frame: screen.frame, model: model)
+    let panel = LaunchpadPanel(frame: screen.frame, model: model, visibleFrame: visibleFrame)
     let zoom = LaunchpadZoom(host: panel.contentView)
     zoom.apply = { [weak panel, weak model] value in
       panel?.alphaValue = value
       model?.zoom = value
     }
     self.zoom = zoom
-    panel.onScroll = { [weak model] event in
-      model?.scroll(
-        deltaX: event.scrollingDeltaX, deltaY: event.scrollingDeltaY,
-        precise: event.hasPreciseScrollingDeltas, phase: event.phase,
-        momentum: event.momentumPhase, time: event.timestamp,
-        inverted: event.isDirectionInvertedFromDevice)
-    }
     panel.onNavigate = { [weak model] direction in model?.navigate(direction) }
     panel.onReturn = { [weak model] in model?.returnPressed() }
     panel.onCancel = { [weak model] in model?.cancel() }

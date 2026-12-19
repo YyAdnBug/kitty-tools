@@ -6436,6 +6436,17 @@ struct SnapshotProbeTests {
         size: NSSize(width: 640, height: 1900), dark: dark,
         to: "\(out)/menubar-tidy-settings\(dark ? "-dark" : "").png")
     }
+    // #101：旧版留下的开关记录只列出来供核对，不拨系统开关。
+    if !MenuBarSystemSwitch.isAvailable, !MenuBarTidy.usesDividers {
+      tidy.pendingSwitchReview = ["example.backup.helper", "example.cloud.drive"]
+      for dark in [false, true] {
+        try snapshot(
+          MenuBarTidyTab(tidy: tidy, trusted: true).defaultAppStorage(prefs),
+          size: NSSize(width: 560, height: 1320), dark: dark,
+          to: "\(out)/menubar-tidy-review\(dark ? "-dark" : "").png")
+      }
+      tidy.pendingSwitchReview = []
+    }
     // 15–26（两条分隔线）：没有名单，一句怎么拖；微信、Clash 落在刘海后面（摆的刘海）
     tidy.apps[0].frames = [CGRect(x: 800, y: 7, width: 30, height: 24)]
     tidy.apps[5].frames = [CGRect(x: 840, y: 7, width: 24, height: 24)]
@@ -6449,42 +6460,90 @@ struct SnapshotProbeTests {
         size: NSSize(width: 640, height: 860), dark: dark,
         to: "\(out)/menubar-tidy-legacy\(dark ? "-dark" : "").png")
     }
-    // 收起图标的面板（第 3 批）：两组自己起的分组 + 收起 + 始终隐藏，选中第二格；空的
+    // 普通面板只列收起，始终隐藏另开一页。紧凑横条、滚动和网格。
     let model = MenuBarPanelModel()
     func item(_ bundle: String, _ name: String, _ hint: Character, index: Int = 0)
       -> MenuBarPanelModel.Item
     {
       .init(id: "\(bundle)#\(index)", bundleID: bundle, index: index, name: name, hint: hint)
     }
+    // 同一个控制中心进程的四格，紧凑横条也要能分清。
+    let extras = ["battery", "wifi", "volume", "display"].enumerated().compactMap {
+      index, key -> MenuBarPanelModel.Item? in
+      guard
+        let extra = MenuBarItems.Extra.resolve(identifier: "com.apple.menuextra." + key, label: nil)
+      else { return nil }
+      var tile = item(
+        "com.apple.controlcenter", extra.name, ["D", "I", "Y", "E"][index], index: index)
+      tile.extra = extra
+      return tile
+    }
+    // 没有自己 App 图标的系统进程（2026-12-19 用户：原来几格都是一样的灰网格）：VPN 配符号，输入法画当前输入法的图标，
+    // 认不出的系统菜单画菜单栏符号
+    var vpn = item("com.apple.systemuiserver", "VPN", "V")
+    vpn.extra = MenuBarItems.Extra.resolve(identifier: nil, label: "VPN")
+    var unknown = item("com.apple.systemuiserver", "PPP", "Q", index: 1)
+    unknown.extra = MenuBarItems.Extra.resolve(identifier: nil, label: "PPP")
+    let systemTiles = [vpn, item("com.apple.TextInputMenuAgent", "输入法", "M"), unknown]
     model.groups = [
       .init(
         id: "dev", title: "开发",
-        items: [item("x.docker", "Docker", "D"), item("x.local", "本地服务", "B")]),
+        items: [item("com.apple.finder", "Finder", "F"), item("com.apple.MobileSMS", "信息", "X")]),
       .init(
         id: "hidden", title: String(localized: MenuBarTidyTab.hiddenTitle),
         items: [
-          item("io.clash.verge", "Clash Verge", "C"), item("com.tencent.xinWeChat", "微信", "W"),
+          item("com.apple.iCal", "日历", "R"), item("com.tencent.xinWeChat", "微信", "W"),
           // 一个 App 几个图标：格子上都是它的 App 图标，名字带序号（MenuBarTidy.fillPanel）
-          item("eu.exelban.Stats", "Stats 1", "S"),
-          item("eu.exelban.Stats", "Stats 2", "T", index: 1),
-          item("eu.exelban.Stats", "Stats 3", "A", index: 2),
-          item("com.netease.uuremote", "UU 远程", "U"),
-        ]),
-      .init(id: "always", title: String(localized: "始终隐藏"), items: [item("x.backup", "更新助手", "G")]),
+          item("com.apple.Safari", "Safari 1", "S"),
+          item("com.apple.Safari", "Safari 2", "T", index: 1),
+          item("com.apple.Safari", "Safari 3", "A", index: 2),
+          item("com.apple.AppStore", "App Store", "P"),
+        ] + extras + systemTiles),
     ]
-    model.selection = "com.tencent.xinWeChat#0"
-    let panelHeight = MenuBarPanelLayout.height(itemsPerGroup: model.groups.map(\.items.count))
+    model.canSwitch = true
     for dark in [false, true] {
+      let suffix = dark ? "-dark" : ""
+      model.compact = true
+      model.availableWidth = 640
+      model.selection = nil
       try snapshot(
-        MenuBarPanelView(model: model),
-        size: NSSize(width: MenuBarPanelLayout.width, height: panelHeight),
-        dark: dark, to: "\(out)/menubar-tidy-panel\(dark ? "-dark" : "").png")
+        MenuBarPanelView(model: model), size: model.size,
+        dark: dark, to: "\(out)/menubar-tidy-strip\(suffix).png")
+      model.selection = "com.tencent.xinWeChat#0"
+      model.availableWidth = 168
+      try snapshot(
+        MenuBarPanelView(model: model), size: model.size,
+        dark: dark, to: "\(out)/menubar-tidy-strip-wrap\(suffix).png")
+      model.compact = false
+      try snapshot(
+        MenuBarPanelView(model: model), size: model.size,
+        dark: dark, to: "\(out)/menubar-tidy-panel\(suffix).png")
     }
+    model.compact = true
+    model.selection = nil
+    model.scope = .alwaysHidden
+    model.groups = [
+      .init(
+        id: "always", title: String(localized: "始终隐藏"),
+        items: [item("com.apple.Safari", "Safari", "S")])
+    ]
+    try snapshot(
+      MenuBarPanelView(model: model), size: model.size, dark: false,
+      to: "\(out)/menubar-tidy-strip-always.png")
     try snapshot(
       MenuBarPanelView(model: MenuBarPanelModel()),
       size: NSSize(
         width: MenuBarPanelLayout.width, height: MenuBarPanelLayout.height(itemsPerGroup: [])),
       dark: false, to: "\(out)/menubar-tidy-panel-empty.png")
+    let empty = MenuBarPanelModel()
+    empty.emptyState = .needsAccess
+    try snapshot(
+      MenuBarPanelView(model: empty), size: empty.size, dark: false,
+      to: "\(out)/menubar-tidy-panel-access.png")
+    empty.emptyState = .loading
+    try snapshot(
+      MenuBarPanelView(model: empty), size: empty.size, dark: true,
+      to: "\(out)/menubar-tidy-panel-loading.png")
     // 面板里的搜索（第 4 批）：一个图标、两项记下来的菜单项，选中第一行
     let searching = MenuBarPanelModel()
     searching.query = "qj"
@@ -6514,6 +6573,19 @@ struct SnapshotProbeTests {
       size: NSSize(
         width: MenuBarPanelLayout.width, height: MenuBarPanelLayout.searchHeight(rows: 0)),
       dark: false, to: "\(out)/menubar-tidy-search-empty.png")
+    blank.remembersMenus = false
+    try snapshot(
+      MenuBarPanelView(model: blank), size: blank.size, dark: true,
+      to: "\(out)/menubar-tidy-search-icons.png")
+    blank.query = "wifi"
+    blank.groups = [.init(id: "hidden", title: "", items: extras)]
+    blank.results = extras.filter { $0.extra?.symbol == "wifi" }.map {
+      LauncherItem(
+        kind: .menuBarItem, target: $0.id, title: $0.name, subtitle: String(localized: "菜单栏图标"))
+    }
+    try snapshot(
+      MenuBarPanelView(model: blank), size: blank.size, dark: false,
+      to: "\(out)/menubar-tidy-search-wifi.png")
     // 「高级…」（第 6 批）：图标间距、名单跟着同步
     for dark in [false, true] {
       try snapshot(

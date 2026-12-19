@@ -169,6 +169,7 @@ import SwiftUI
     let id: String
     let name: String
     let bundleID: String
+    var extra: MenuBarItems.Extra?
     let open: () -> Void
   }
   /// 那一张上列不列最近的提示（设置 › 刘海岛，Prefs.islandShowsHistory）：打开时读一次。不列也照样记着

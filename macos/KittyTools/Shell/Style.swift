@@ -285,6 +285,8 @@ enum Style {
     static let iconSwap = Animation.smooth(duration: 0.25)
     /// 实时字幕往上推
     static let captions = Animation.smooth(duration: 0.2)
+    /// 启动台滚轮平滑翻页：连续改目标的弹簧沿用当前速度，不回弹（#93）
+    static let launchpadWheel = Animation.smooth(duration: 0.54)
     /// 表情面板换分类
     static let tab = Animation.easeOut(duration: 0.2)
     /// 状态屏底边「按住 Esc」提示露出来

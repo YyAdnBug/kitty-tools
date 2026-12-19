@@ -10,6 +10,7 @@
 //   读系统菜单栏那一路走到 Kitty 自己的图标就停（它们不是系统图标）。
 
 import AppKit
+import Carbon.HIToolbox
 
 nonisolated enum MenuBarItems {
   /// 一个在菜单栏上有图标的 App
@@ -23,8 +24,74 @@ nonisolated enum MenuBarItems {
     let outsideApplications: Bool
     /// 每个图标的位置（辅助功能的坐标，左上角为原点；收着的是旧的）：15–26 上算谁被刘海挡住
     var frames: [CGRect] = []
+    /// 控制中心托管的系统菜单，序号与 frames 共用同一次排序。
+    var extras: [Int: Extra] = [:]
 
     var id: String { bundleID }
+  }
+
+  /// 只读系统菜单的名称，第三方图标仍用 App 名，避免把动态状态当成标题。
+  struct Extra: Sendable, Equatable {
+    let name: String
+    let symbol: String?
+    var resource: LocalizedStringResource?
+
+    private static func named(_ resource: LocalizedStringResource, _ symbol: String) -> Self {
+      Self(name: String(localized: resource), symbol: symbol, resource: resource)
+    }
+
+    static func resolve(identifier: String?, label: String?) -> Self? {
+      let title = label?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+      let key = identifier?.lowercased().replacingOccurrences(of: "com.apple.menuextra.", with: "")
+      switch key {
+      case "battery": return named("电池", "battery.100percent")
+      case "wifi", "airport": return Self(name: "Wi-Fi", symbol: "wifi")
+      case "bluetooth":
+        return named("蓝牙", "antenna.radiowaves.left.and.right")
+      case "volume", "sound":
+        return named("声音", "speaker.wave.2.fill")
+      case "clock": return named("时钟", "clock")
+      case "display": return named("显示器", "display")
+      case "focusmode", "focus", "donotdisturb":
+        return named("专注模式", "moon.fill")
+      case "nowplaying": return named("正在播放", "play.circle")
+      case "screenmirroring", "airplay":
+        return named("屏幕镜像", "rectangle.on.rectangle")
+      case "airdrop":
+        return named("隔空投送", "dot.radiowaves.up.forward")
+      case "controlcenter": return named("控制中心", "switch.2")
+      case "spotlight": return named("聚焦", "magnifyingglass")
+      // SystemUIServer 的旧式菜单（/System/Library/CoreServices/Menu Extras）：27.3 上只给描述（「VPN」），
+      // 没有自己的 App 图标，不配符号时几格都是一样的灰网格（2026-12-19 用户）
+      case "vpn": return Self(name: "VPN", symbol: "network.badge.shield.half.filled")
+      case "eject": return named("推出", "eject")
+      case "timemachine": return named("时间机器", "clock.arrow.circlepath")
+      default:
+        // 旧版有的按钮只给描述，后面还可能带电量、网络名等当前状态。描述跟着系统语言（Menu Extras 里的 zh_CN 写法）
+        let normalized = title.lowercased().replacingOccurrences(of: "‑", with: "-")
+        let prefixes = [
+          ("wi-fi", "wifi"), ("wifi", "wifi"), ("电池", "battery"), ("battery", "battery"),
+          ("vpn", "vpn"), ("eject", "eject"), ("推出", "eject"), ("time machine", "timemachine"),
+          ("时间机器", "timemachine"),
+        ]
+        if let match = prefixes.first(where: { normalized.hasPrefix($0.0) }) {
+          return resolve(identifier: match.1, label: nil)
+        }
+        guard !title.isEmpty, title.count <= 40, !title.contains("\n") else { return nil }
+        return Self(name: title, symbol: nil)
+      }
+    }
+  }
+
+  /// 当前输入法自己的菜单栏图标（面板里输入法那一格画它）：TIS 读当前输入源的 `kTISPropertyIconImageURL`，只读，
+  /// **只能主线程调**（同 SnippetExpander）。苹果自带的键盘布局只给 IconRef、没有这个网址，交回 nil，调用方画键盘符号
+  @MainActor static func inputSourceIcon() -> NSImage? {
+    guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
+      let raw = TISGetInputSourceProperty(source, kTISPropertyIconImageURL),
+      let image = NSImage(contentsOf: Unmanaged<CFURL>.fromOpaque(raw).takeUnretainedValue() as URL)
+    else { return nil }
+    image.isTemplate = true
+    return image
   }
 
   /// 要问的一个 App（主线程上从 NSRunningApplication 取好的值）
@@ -33,6 +100,9 @@ nonisolated enum MenuBarItems {
     let name: String
     let pid: pid_t
     let path: String
+    var hasSystemLabels: Bool {
+      bundleID == "com.apple.controlcenter" || bundleID == "com.apple.systemuiserver"
+    }
   }
 
   /// 一个在跑的 App 可能有菜单栏图标：普通 App 和只住在菜单栏里的（accessory）；纯后台的（各种 Web Content、XPC 服务）
@@ -60,29 +130,73 @@ nonisolated enum MenuBarItems {
     }
   }
 
-  /// 哪些在菜单栏上有图标，按名字排好
+  /// 列表可能是一次完整快照，不能把收到通知时正在跑的所有进程都当成刚启动。
+  struct Processes {
+    private var bundles: [pid_t: String] = [:]
+
+    mutating func update(_ candidates: [Candidate]) -> [Candidate] {
+      let previous = bundles
+      bundles = Dictionary(
+        candidates.map { ($0.pid, $0.bundleID) }, uniquingKeysWith: { first, _ in first })
+      return candidates.filter { previous[$0.pid] != $0.bundleID }
+    }
+
+    func contains(_ app: App) -> Bool { bundles[app.pid] == app.bundleID }
+
+    /// 搜索、分组、设置都按 bundle id 寻址。同一 App 多开时优先保留已有进程，不能产生重复的格子编号。
+    func current(_ found: [App]) -> [App] {
+      var seen = Set<String>()
+      return found.filter { contains($0) && seen.insert($0.bundleID).inserted }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+  }
+
+  /// 扫描有总时限。先问控制中心，再问已有图标的进程，避免被排在前面的慢 App 挤掉。
+  static func scanOrder(_ candidates: [Candidate], known: [App]) -> [Candidate] {
+    let previous = Set(known.map(\.pid))
+    func priority(_ app: Candidate) -> Int {
+      if app.hasSystemLabels { return 0 }
+      return previous.contains(app.pid) ? 1 : 2
+    }
+    return candidates.sorted { priority($0) < priority($1) }
+  }
+
+  /// 哪些在菜单栏上有图标，保留询问顺序，由 Processes.current 在合并多开进程后按名字排序。
   @concurrent static func scan(_ candidates: [Candidate]) async -> [App] {
     guard AXIsProcessTrusted() else { return [] }
     let deadline = Date.now.addingTimeInterval(3)
     var found: [App] = []
     for candidate in candidates {
       guard Date.now < deadline, !Task.isCancelled else { break }
-      let frames = itemFrames(pid: candidate.pid)
+      guard let bar = element(AXUIElementCreateApplication(candidate.pid), "AXExtrasMenuBar")
+      else { continue }
+      let items = orderedItems(bar)
+      let frames = items.map(\.frame)
       guard !frames.isEmpty else { continue }
+      var extras: [Int: Extra] = [:]
+      if candidate.hasSystemLabels {
+        for (index, item) in items.enumerated() {
+          guard Date.now < deadline, !Task.isCancelled else { break }
+          let identifier = string(item.element, kAXIdentifierAttribute)
+          extras[index] =
+            Extra.resolve(identifier: identifier, label: nil)
+            ?? Extra.resolve(identifier: nil, label: string(item.element, kAXDescriptionAttribute))
+            ?? Extra.resolve(identifier: nil, label: string(item.element, kAXTitleAttribute))
+        }
+      }
       found.append(
         App(
           bundleID: candidate.bundleID, name: candidate.name, pid: candidate.pid,
           count: frames.count,
-          outsideApplications: !MenuBarSections.isInApplications(candidate.path), frames: frames))
+          outsideApplications: !MenuBarSections.isInApplications(candidate.path), frames: frames,
+          extras: extras))
     }
-    return found.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    return found
   }
 
-  /// 一个 App 在菜单栏上的每个图标的位置（读不到的位置记成零：照样算一个图标）；没有图标空的
-  private static func itemFrames(pid: pid_t) -> [CGRect] {
-    guard let bar = element(AXUIElementCreateApplication(pid), "AXExtrasMenuBar") else { return [] }
-    // 按从左到右（子元素常按建的先后排）：面板、截图、按下去都按这个数第几个
-    return children(bar).map(frame).sorted { $0.minX < $1.minX }
+  /// 扫描和按下都按从左到右数，始终把元素和它自己的位置放在一起。
+  private static func orderedItems(_ bar: AXUIElement) -> [(element: AXUIElement, frame: CGRect)] {
+    children(bar).map { (element: $0, frame: frame($0)) }.sorted { $0.frame.minX < $1.frame.minX }
   }
 
   /// 元素的位置和大小（辅助功能的坐标）；读不到的记成零
@@ -191,8 +305,8 @@ nonisolated enum MenuBarItems {
     guard let bar = element(AXUIElementCreateApplication(pid), "AXExtrasMenuBar") else {
       return nil
     }
-    let ordered = children(bar).map { ($0, frame($0).minX) }.sorted { $0.1 < $1.1 }.map(\.0)
-    return ordered.indices.contains(index) ? ordered[index] : nil
+    let ordered = orderedItems(bar)
+    return ordered.indices.contains(index) ? ordered[index].element : nil
   }
 
   /// 那个图标此刻开着的菜单（没开、不是菜单——弹出的是一扇窗口——nil）
@@ -256,12 +370,19 @@ nonisolated enum MenuBarItems {
     guard let item = statusItem(pid: pid, index: index), var menu = openMenu(of: item) else {
       return .notOpen
     }
+    let deadline = ContinuousClock.now + .milliseconds(500)
     for (depth, title) in path.enumerated() {
-      guard
-        let match = children(menu).first(where: {
-          MenuBarSections.menuTitle(string($0, kAXTitleAttribute) ?? "") == title
-        })
-      else { return .missing }
+      // 同级有同名命令时不能猜第一个。比如「打开」和「打开…」去掉省略号后相同。
+      var match: AXUIElement?
+      for child in children(menu) {
+        guard !Task.isCancelled, ContinuousClock.now < deadline else { return .refused }
+        guard MenuBarSections.menuTitle(string(child, kAXTitleAttribute) ?? "") == title else {
+          continue
+        }
+        guard match == nil else { return .refused }
+        match = child
+      }
+      guard let match else { return .missing }
       if depth == path.count - 1 {
         AXUIElementSetMessagingTimeout(match, 0.25)
         var enabled: CFTypeRef?
@@ -270,6 +391,7 @@ nonisolated enum MenuBarItems {
         {
           return .disabled
         }
+        guard !Task.isCancelled, ContinuousClock.now < deadline else { return .refused }
         let result = AXUIElementPerformAction(match, kAXPressAction as CFString)
         return result == .success || result == .cannotComplete ? .pressed : .refused
       }
@@ -333,11 +455,14 @@ nonisolated enum MenuBarItems {
   }
 
   /// 某一点（屏幕坐标）所在那块屏露着的菜单栏那一条（辅助功能的坐标）：面板里点开时按用户这块屏找那一格；
-  /// 那块屏没有菜单栏（「显示器具有单独的空间」关着）时给有菜单栏的那一条
+  /// 只有「显示器具有单独的空间」关着、共用一条菜单栏时才用另一块屏。全屏和拔屏时不猜。
   @MainActor static func strip(at point: NSPoint) -> CGRect? {
+    guard let screen = NSScreen.containing(point), let target = strip(of: screen) else {
+      return nil
+    }
     let shown = strips()
-    return NSScreen.containing(point).flatMap(strip(of:)).flatMap { shown.contains($0) ? $0 : nil }
-      ?? shown.first
+    if shown.contains(target) { return target }
+    return !NSScreen.screensHaveSeparateSpaces && shown.count == 1 ? shown.first : nil
   }
 
   /// 一块屏的菜单栏那一条（辅助功能的坐标：左上角为原点，以主屏的顶边为 0；刘海屏的菜单栏比别的高）
@@ -348,11 +473,6 @@ nonisolated enum MenuBarItems {
       screen.frame.maxY - screen.visibleFrame.maxY)
     return CGRect(
       x: screen.frame.minX, y: top - screen.frame.maxY, width: screen.frame.width, height: height)
-  }
-
-  /// 某个 App 的第 index 个图标此刻报的框（辅助功能的坐标）；主线程，0.25 s 超时
-  @MainActor static func itemFrame(pid: pid_t, index: Int) -> CGRect? {
-    statusItem(pid: pid, index: index).map(frame)
   }
 
   /// 某个进程此刻在屏上的窗口：按 / 点下去以后多出来的就是它开出的菜单、弹出框或窗口（Thaw 认反应的办法）。
@@ -370,20 +490,39 @@ nonisolated enum MenuBarItems {
       })
   }
 
-  /// 真的点一下（right = 右键）：先把指针挪过去再按下、抬起——有的 App 读的是指针此刻在哪、不是事件上的位置（Dimble 实测）。
-  /// 指针留在图标上，同用户自己点；发事件要辅助功能授权（插件本来就要）。主线程
-  @MainActor static func click(at point: CGPoint, right: Bool = false) {
-    let source = CGEventSource(stateID: .hidSystemState)
+  /// 让 MenuBarReveal 忽略自己投递的点击和借位拖动。
+  static let eventMark = Int64.random(in: 1...Int64.max)
+
+  /// #97 只发一对按下、抬起。先建好整组，指针在事件送出后归位。
+  @MainActor static func click(at point: CGPoint, right: Bool) async -> Bool {
+    guard let pointer = CGEvent(source: nil)?.location, NSEvent.pressedMouseButtons == 0,
+      let source = CGEventSource(stateID: .hidSystemState)
+    else { return false }
+    source.userData = eventMark
     let types: [CGEventType] =
       right
       ? [.mouseMoved, .rightMouseDown, .rightMouseUp] : [.mouseMoved, .leftMouseDown, .leftMouseUp]
-    for type in types {
-      let event = CGEvent(
+    let events = types.compactMap { type in
+      CGEvent(
         mouseEventSource: source, mouseType: type, mouseCursorPosition: point,
         mouseButton: right ? .right : .left)
-      if type != .mouseMoved { event?.setIntegerValueField(.mouseEventClickState, value: 1) }
-      event?.post(tap: .cghidEventTap)
     }
+    guard events.count == types.count else { return false }
+    let display = CGMainDisplayID()
+    let hidden = CGDisplayHideCursor(display) == .success
+    defer {
+      CGWarpMouseCursorPosition(pointer)
+      if hidden { CGDisplayShowCursor(display) }
+    }
+    for event in events {
+      event.flags = []
+      event.setIntegerValueField(.eventSourceUserData, value: eventMark)
+      if event.type != .mouseMoved { event.setIntegerValueField(.mouseEventClickState, value: 1) }
+      event.post(tap: .cghidEventTap)
+    }
+    // MenuBarAgent 转交后，App 可能再读当前指针定位弹窗。20 ms 时接收端还没收到事件，指针就已经归位了。
+    try? await Task.sleep(for: .milliseconds(80))
+    return true
   }
 
   /// 屏上的菜单栏窗口（24 层）的位置

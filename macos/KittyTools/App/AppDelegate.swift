@@ -22,6 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   var isRunning = false
   /// 网址把 App 冷启动时，系统可能在 applicationDidFinishLaunching 之前就把网址交过来：先存着，起来了再做（访达右键）
   var pendingLinks: [URL] = []
+  /// 独立程序坞图标带起 App 时，等插件和偏好就绪再打开。
+  var pendingLaunchpad = false
   /// 划词取词进行中：重复按热键直接忽略
   var isReadingSelection = false
   /// 进行中的「划词翻译并替换」：再按一次热键取消

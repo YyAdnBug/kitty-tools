@@ -13,6 +13,8 @@ import SwiftUI
 
 struct LaunchpadView: View {
   @Bindable var model: LaunchpadModel
+  /// 独立程序坞图标打开时，只有壁纸延伸到程序坞和菜单栏下面。
+  var gridInsets = EdgeInsets()
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.colorSchemeContrast) private var contrast
   /// 文件夹面板那块纸（开着、正在缩回去的时候都在；缩完了拆掉）
@@ -30,6 +32,10 @@ struct LaunchpadView: View {
       let metrics = model.metrics
       ZStack(alignment: .top) {
         background
+          .padding(
+            EdgeInsets(
+              top: -gridInsets.top, leading: -gridInsets.leading,
+              bottom: -gridInsets.bottom, trailing: -gridInsets.trailing))
         // 背景只跟着窗口淡入淡出，不缩放；上面这一层（搜索、网格、页点、文件夹、跟手的那份）打开时从 1.1 倍缩回原大、
         // 收起时往前放大到 1.08（照 macOS 15：图标像从眼前落进屏幕、收起时又冲出来）。走到哪由 model.zoom 定（捏合时跟手），
         // 缩放挂在单独的修饰器里：每帧只有它重算，不是整个界面
@@ -97,6 +103,7 @@ struct LaunchpadView: View {
         folderChanged(from: old, to: new)
       }
     }
+    .padding(gridInsets)
     .confirmationDialog(
       "删除「\(model.deleteCandidate?.name ?? "")」？",
       isPresented: Binding {

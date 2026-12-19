@@ -1,6 +1,5 @@
 // 菜单栏收纳的面板（PLAN §10「菜单栏收纳」第 3 批）：收起的图标排在菜单栏下面的一块面板里，永远不会被刘海挡住。
-// - 一组一组排：自己起的分组在前，然后「收起」「始终隐藏」（MenuBarSections.panelGroups）；一行 5 格，格子是 App 图标 + 名字 + 右上角的字母
-//   （2026-12-12 用户定：不截菜单栏上的真图标——截下来带着菜单栏后面的壁纸色，图标刚放出来时还会截到别的东西）。
+// - 默认两行以内的紧凑横条，也可选带名字的五列网格。系统菜单用对应的符号，其余用 App 图标，不截屏。始终隐藏单列一页。
 // - 点一格 = 它真的菜单（先放出那个 App、等画出来再按，MenuBarTidy.open）；右键 = 它的右键菜单；方向键挪、↩ / 空格打开、
 //   按字母直达、Esc 收起。键盘在面板里一个不可见的 NSView 上收（同主界面 Home 的 KeyView）。
 // - 面板是 Panel 皮肤的 OverlayPanel（mac-whisker），用时建、收起后放掉（TransientPanel），点外面收起。
@@ -19,6 +18,7 @@ import SwiftUI
     let index: Int
     let name: String
     var hint: Character?
+    var extra: MenuBarItems.Extra?
   }
 
   struct Group: Identifiable, Equatable {
@@ -27,8 +27,39 @@ import SwiftUI
     let items: [Item]
   }
 
+  enum EmptyState { case loading, needsAccess, noItems }
+  var emptyState = EmptyState.noItems
+  var remembersMenus = true
   var groups: [Group] = []
   var selection: String?
+  var scope = MenuBarSections.Scope.normal
+  var canSwitch = false
+  var compact = true
+  var availableWidth: CGFloat = 640
+  @ObservationIgnored var onSwitch: () -> Void = {}
+  @ObservationIgnored var onManage: (Item, NSPoint) -> Void = { _, _ in }
+
+  var strip: MenuBarPanelLayout.Strip {
+    .init(
+      count: groups.reduce(0) { $0 + $1.items.count }, switcher: canSwitch,
+      available: availableWidth)
+  }
+
+  var size: CGSize {
+    if query != nil {
+      return CGSize(
+        width: MenuBarPanelLayout.width,
+        height: MenuBarPanelLayout.searchHeight(rows: results.count))
+    }
+    if compact && !groups.isEmpty { return strip.size }
+    return CGSize(
+      width: MenuBarPanelLayout.width,
+      height: min(
+        480,
+        MenuBarPanelLayout.height(itemsPerGroup: groups.map(\.items.count))
+          + (canSwitch && groups.isEmpty ? 32 : 0)))
+  }
+
   /// 点了一格（showMenu = 右键）
   @ObservationIgnored var onOpen: (Item, Bool) -> Void = { _, _ in }
   @ObservationIgnored var onSettings: () -> Void = {}
@@ -36,12 +67,12 @@ import SwiftUI
   /// 键盘挪选中、打开都按这个先后
   var flat: [Item] { groups.flatMap(\.items) }
 
-  /// 方向键：每组从新的一行开始，上下按真的行走（同主界面）
+  /// 方向键按显示的行走，网格每组另起一行，横条各组排在一起。
   func move(_ direction: Home.Move) {
     let items = flat
-    var rows: [[Int]] = []
+    var rows: [[Int]] = compact ? strip.rows : []
     var start = 0
-    for group in groups {
+    for group in groups where !compact {
       let indices = Array(start..<start + group.items.count)
       start += group.items.count
       rows += stride(from: 0, to: indices.count, by: MenuBarPanelLayout.columns).map {
@@ -74,7 +105,18 @@ import SwiftUI
   /// 刚打过字：结果条数变了时面板高度直接到位、不做动画（同启动器 LauncherModel.isTyping；2026-12-11）
   var isTyping: Bool { LauncherModel.isTyping(typedAt, now: ProcessInfo.processInfo.systemUptime) }
 
-  func startSearch() { setQuery("") }
+  func refreshSearch() {
+    guard let query, !query.isEmpty else { return }
+    results = search(query)
+    if !results.contains(where: { $0.id == resultSelection }) {
+      resultSelection = results.first?.id
+    }
+  }
+
+  func startSearch() {
+    guard emptyState != .needsAccess else { return }
+    setQuery("")
+  }
 
   func type(_ text: String) { setQuery((query ?? "") + text) }
 
@@ -125,6 +167,25 @@ import SwiftUI
 
 /// 面板的尺寸（纯函数，单测锁住）
 enum MenuBarPanelLayout {
+  /// 列数、视口和键盘共用同一份行表。切换钮固定在末端，滚动时也能切回去。
+  struct Strip {
+    static let tile: CGFloat = 36
+    static let pitch: CGFloat = 40
+    let rows: [[Int]]
+    let size: CGSize
+
+    init(count: Int, switcher: Bool, available: CGFloat) {
+      let extra: CGFloat = switcher ? Self.pitch : 0
+      let columns = max(1, min(count, Int((min(available, 640) - 8 - extra) / Self.pitch)))
+      rows = stride(from: 0, to: count, by: columns).map {
+        Array($0..<min(count, $0 + columns))
+      }
+      size = CGSize(
+        width: CGFloat(columns) * Self.pitch + 8 + extra,
+        height: CGFloat(min(2, max(1, rows.count))) * Self.pitch + 8)
+    }
+  }
+
   static let columns = 5
   static let width: CGFloat = 420
   static let tile = CGSize(width: 74, height: 64)
@@ -156,34 +217,119 @@ struct MenuBarPanelView: View {
   let model: MenuBarPanelModel
 
   var body: some View {
+    Group {
+      if model.compact && model.query == nil && !model.groups.isEmpty {
+        compactStrip
+      } else {
+        grid
+      }
+    }
+    .frame(width: model.size.width, height: model.size.height)
+    .background(MenuBarPanelKeys(model: model))
+  }
+
+  private var switcher: some View {
+    let back = model.scope == .alwaysHidden
+    let label = back ? Text("返回收起的图标") : Text("查看始终隐藏的图标")
+    return Button(action: model.onSwitch) {
+      Image(systemName: back ? "chevron.left" : "ellipsis")
+        .font(.system(size: 13, weight: .semibold))
+        .frame(width: 32, height: 32).contentShape(Rectangle())
+    }
+    .buttonStyle(.borderless)
+    .help(label)
+    .accessibilityLabel(label)
+  }
+
+  private var compactStrip: some View {
+    let items = model.flat
+    let starts = Set(model.groups.dropFirst().compactMap { $0.items.first?.id })
+    let rows = model.strip.rows
+    return HStack(spacing: 4) {
+      scrolling(rows.count > 2) {
+        VStack(alignment: .leading, spacing: 4) {
+          ForEach(rows, id: \.self) { row in
+            HStack(spacing: 4) {
+              ForEach(row, id: \.self) { index in
+                let item = items[index]
+                tile(item)
+                  .overlay(alignment: .leading) {
+                    if starts.contains(item.id) && index != row.first {
+                      Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1, height: 20)
+                        .offset(x: -2.5).allowsHitTesting(false)
+                    }
+                  }
+                  .id(item.id)
+              }
+            }
+          }
+        }
+      }
+      if model.canSwitch { switcher.frame(width: 36) }
+    }
+    .padding(6)
+  }
+
+  @ViewBuilder private func scrolling<Content: View>(
+    _ enabled: Bool, @ViewBuilder content: @escaping () -> Content
+  ) -> some View {
+    if enabled {
+      ScrollViewReader { proxy in
+        ScrollView { content().frame(maxWidth: .infinity, alignment: .leading) }
+          .scrollIndicators(.hidden)
+          .onChange(of: model.selection) { _, id in
+            if let id { proxy.scrollTo(id) }
+          }
+      }
+    } else {
+      content()
+    }
+  }
+
+  private func tile(_ item: MenuBarPanelModel.Item) -> some View {
+    MenuBarPanelTile(
+      item: item, selected: model.selection == item.id, compact: model.compact,
+      hints: !model.compact || model.selection != nil, open: { model.onOpen(item, $0) },
+      manage: { model.onManage(item, $0) })
+  }
+
+  private var grid: some View {
     VStack(alignment: .leading, spacing: 0) {
       if let query = model.query {
         searching(query)
       } else if model.groups.isEmpty {
         empty
       } else {
-        VStack(alignment: .leading, spacing: 8) {
-          ForEach(model.groups) { group in
-            VStack(alignment: .leading, spacing: 0) {
-              Text(verbatim: group.title)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .frame(height: MenuBarPanelLayout.title, alignment: .leading)
-              LazyVGrid(
-                columns: Array(
-                  repeating: GridItem(
-                    .fixed(MenuBarPanelLayout.tile.width), spacing: MenuBarPanelLayout.gap),
-                  count: MenuBarPanelLayout.columns),
-                alignment: .leading, spacing: MenuBarPanelLayout.gap
-              ) {
-                ForEach(group.items) { item in
-                  MenuBarPanelTile(item: item, selected: model.selection == item.id) { showMenu in
-                    model.onOpen(item, showMenu)
+        scrolling(model.size.height >= 480) {
+          VStack(alignment: .leading, spacing: 8) {
+            ForEach(model.groups) { group in
+              VStack(alignment: .leading, spacing: 0) {
+                Text(verbatim: group.title)
+                  .lineLimit(1).truncationMode(.tail)
+                  .help(Text(verbatim: group.title))
+                  .font(.system(size: 12, weight: .semibold))
+                  .foregroundStyle(.secondary)
+                  .frame(height: MenuBarPanelLayout.title, alignment: .leading)
+                LazyVGrid(
+                  columns: Array(
+                    repeating: GridItem(
+                      .fixed(MenuBarPanelLayout.tile.width), spacing: MenuBarPanelLayout.gap),
+                    count: MenuBarPanelLayout.columns),
+                  alignment: .leading, spacing: MenuBarPanelLayout.gap
+                ) {
+                  ForEach(group.items) { item in
+                    tile(item).id(item.id)
                   }
                 }
               }
             }
           }
+        }
+      }
+      if model.query == nil, model.groups.isEmpty, model.canSwitch {
+        HStack {
+          Spacer()
+          switcher
         }
       }
       Spacer(minLength: 0)
@@ -193,18 +339,23 @@ struct MenuBarPanelView: View {
           .font(.system(size: 11))
           .foregroundStyle(.tertiary)
           .lineLimit(1)
+          .truncationMode(.tail)
           .frame(height: MenuBarPanelLayout.footer, alignment: .bottom)
       } else if !model.groups.isEmpty {
-        Text("点一个是它真的菜单，右键是它的右键菜单；按字母直达，/ 搜索")
-          .font(.system(size: 11))
-          .foregroundStyle(.tertiary)
-          .lineLimit(1)
-          .frame(height: MenuBarPanelLayout.footer, alignment: .bottom)
+        HStack(spacing: 4) {
+          Text("点一个是它真的菜单，右键是它的右键菜单；按字母直达，/ 搜索")
+            .font(.system(size: 11))
+            .foregroundStyle(.tertiary)
+            .lineLimit(1)
+            .truncationMode(.tail)
+          Spacer(minLength: 0)
+          if model.canSwitch { switcher }
+        }
+        .frame(height: MenuBarPanelLayout.footer)
       }
     }
     .padding(MenuBarPanelLayout.inset)
     .frame(width: MenuBarPanelLayout.width)
-    .background(MenuBarPanelKeys(model: model))
   }
 
   /// 搜索：一行搜的字，下面对上的图标和记下来的菜单项（同启动器的行：App 图标、标题、上级菜单）
@@ -213,9 +364,9 @@ struct MenuBarPanelView: View {
       HStack(spacing: 6) {
         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
         if query.isEmpty {
-          Text("搜索图标和打开过的菜单项").foregroundStyle(.tertiary)
+          Text(model.remembersMenus ? "搜索图标和打开过的菜单项" : "搜索菜单栏图标").foregroundStyle(.tertiary)
         } else {
-          Text(verbatim: query)
+          Text(verbatim: query).lineLimit(1).truncationMode(.head)
         }
         Spacer(minLength: 0)
       }
@@ -226,14 +377,16 @@ struct MenuBarPanelView: View {
         RoundedRectangle(cornerRadius: Style.Radius.control, style: .continuous)
           .fill(Style.controlFill))
       if model.results.isEmpty {
-        Text(query.isEmpty ? "拼音、首字母都认" : "没有对上的；菜单里的项要先从这里打开过一次")
+        Text(query.isEmpty ? "拼音、首字母都认" : "没有匹配的结果")
           .font(.system(size: 12))
           .foregroundStyle(.secondary)
           .frame(height: MenuBarPanelLayout.row)
       } else {
         VStack(spacing: 0) {
           ForEach(model.results, id: \.id) { row in
-            MenuBarPanelResult(row: row, selected: model.resultSelection == row.id) {
+            let key = MenuBarSearch.target(row.target)?.key
+            let item = model.flat.first { $0.id == key }
+            MenuBarPanelResult(row: row, item: item, selected: model.resultSelection == row.id) {
               model.onRun(row.target)
             }
           }
@@ -244,14 +397,21 @@ struct MenuBarPanelView: View {
 
   private var empty: some View {
     VStack(spacing: 8) {
-      Image(systemName: MenuBarTidy.symbol)
-        .font(.system(size: 22))
-        .foregroundStyle(.secondary)
-      Text("没有收起的图标")
-        .font(.system(size: 13, weight: .medium))
-      Button("在设置里挑要收起的 App…") { model.onSettings() }
-        .buttonStyle(.link)
-        .font(.system(size: 12))
+      switch model.emptyState {
+      case .loading:
+        ProgressView().controlSize(.small)
+        Text("正在读菜单栏…").font(.system(size: 13, weight: .medium))
+      case .needsAccess:
+        Image(systemName: "accessibility").font(.system(size: 22, weight: .medium)).foregroundStyle(
+          .secondary)
+        Text("授权辅助功能后再试").font(.system(size: 13, weight: .medium))
+        Button("打开辅助功能设置") { model.onSettings() }.buttonStyle(.link)
+      case .noItems:
+        Image(systemName: MenuBarTidy.symbol).font(.system(size: 22)).foregroundStyle(.secondary)
+        Text(model.scope == .alwaysHidden ? "没有始终隐藏的图标" : "没有收起的图标")
+          .font(.system(size: 13, weight: .medium))
+        Button("在设置里挑要收起的 App…") { model.onSettings() }.buttonStyle(.link)
+      }
     }
     .frame(maxWidth: .infinity)
     .frame(height: MenuBarPanelLayout.empty)
@@ -261,6 +421,7 @@ struct MenuBarPanelView: View {
 /// 搜索结果的一行：App 图标、标题、副标题（「菜单栏图标」或「App › 上级菜单」）
 private struct MenuBarPanelResult: View {
   let row: LauncherItem
+  let item: MenuBarPanelModel.Item?
   let selected: Bool
   let run: () -> Void
   @State private var hovered = false
@@ -268,7 +429,9 @@ private struct MenuBarPanelResult: View {
   var body: some View {
     Button(action: run) {
       HStack(spacing: 8) {
-        if let path = row.payload, let icon = LauncherIcons.icon(for: path) {
+        if let item {
+          MenuBarItemIcon(bundleID: item.bundleID, extra: item.extra, size: 20)
+        } else if let path = row.payload, let icon = LauncherIcons.icon(for: path) {
           Image(nsImage: icon).resizable().frame(width: 20, height: 20)
         } else {
           Image(systemName: MenuBarTidy.symbol).frame(width: 20, height: 20)
@@ -298,77 +461,147 @@ private struct MenuBarPanelResult: View {
 private struct MenuBarPanelTile: View {
   let item: MenuBarPanelModel.Item
   let selected: Bool
+  let compact: Bool
+  let hints: Bool
   let open: (Bool) -> Void
+  let manage: (NSPoint) -> Void
   @State private var hovered = false
 
   var body: some View {
     VStack(spacing: 4) {
-      Group {
-        if let icon = Self.appIcon(item.bundleID) {
-          Image(nsImage: icon).resizable()
-        } else {
-          Image(systemName: "app.dashed").font(.system(size: 22)).foregroundStyle(.secondary)
+      MenuBarItemIcon(bundleID: item.bundleID, extra: item.extra, size: compact ? 24 : 32)
+        .overlay(alignment: .topTrailing) {
+          if hints, let hint = item.hint {
+            Text(verbatim: String(hint))
+              .font(.system(size: 9, weight: .bold, design: .rounded))
+              .foregroundStyle(Color(nsColor: .windowBackgroundColor))
+              .padding(.horizontal, 3)
+              .background(Capsule().fill(.primary.opacity(0.75)))
+              .offset(x: 6, y: -5)
+          }
         }
+      if !compact {
+        Text(verbatim: item.name)
+          .font(.system(size: 11))
+          .lineLimit(1)
+          .truncationMode(.tail)
       }
-      .frame(width: 32, height: 32)
-      .overlay(alignment: .topTrailing) {
-        if let hint = item.hint {
-          Text(verbatim: String(hint))
-            .font(.system(size: 9, weight: .bold, design: .rounded))
-            .foregroundStyle(Color(nsColor: .windowBackgroundColor))
-            .padding(.horizontal, 3)
-            .background(Capsule().fill(.primary.opacity(0.75)))
-            .offset(x: 6, y: -5)
-        }
-      }
-      Text(verbatim: item.name)
-        .font(.system(size: 11))
-        .lineLimit(1)
-        .truncationMode(.tail)
     }
-    .frame(width: MenuBarPanelLayout.tile.width, height: MenuBarPanelLayout.tile.height)
+    .frame(
+      width: compact ? MenuBarPanelLayout.Strip.tile : MenuBarPanelLayout.tile.width,
+      height: compact ? MenuBarPanelLayout.Strip.tile : MenuBarPanelLayout.tile.height
+    )
     .background(
       RoundedRectangle(cornerRadius: Style.Radius.card, style: .continuous)
         .fill(selected || hovered ? Style.selectedFill : .clear)
     )
     .contentShape(Rectangle())
-    .overlay(TileClicks(open: open))
+    .overlay(TileClicks(id: item.id, name: item.name, open: open, manage: manage))
     .onHover { hovered = $0 }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(verbatim: item.name))
     .accessibilityAddTraits(.isButton)
     .accessibilityAction { open(false) }
     .accessibilityAction(named: Text("显示菜单")) { open(true) }
+    .accessibilityAction(named: Text("管理图标")) { manage(NSEvent.mouseLocation) }
+  }
+}
+
+/// 菜单栏上一个图标画成什么（面板的格子、搜索结果、刘海岛那一排、设置里的 App 行共用）。2026-12-19 用户：系统菜单几格
+/// 都是一样的灰网格分不清——SystemUIServer、输入法这些系统进程包里没有自己的图标，系统给的是通用 App 图标。所以：
+/// 认得的系统菜单画对应的符号（MenuBarItems.Extra）；输入法画当前输入法自己的菜单栏图标；没有自己图标的系统进程、
+/// 后台助手画菜单栏符号；其余画 App 图标；找不到 App 的画虚线占位。不截菜单栏（2026-12-12 定的）
+struct MenuBarItemIcon: View {
+  let bundleID: String
+  var extra: MenuBarItems.Extra?
+  let size: CGFloat
+
+  var body: some View {
+    Group {
+      if let symbol = extra?.symbol {
+        glyph(symbol)
+      } else if bundleID == "com.apple.TextInputMenuAgent" {
+        if let image = MenuBarItems.inputSourceIcon() {
+          Image(nsImage: image).renderingMode(.template).resizable().scaledToFit()
+            .padding(size * 0.15)
+        } else {
+          glyph("keyboard")
+        }
+      } else if let url = Self.bundleURL(bundleID) {
+        if Self.hasOwnIcon(url) {
+          Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable()
+        } else {
+          glyph("menubar.rectangle")
+        }
+      } else {
+        glyph("app.dashed").foregroundStyle(.secondary)
+      }
+    }
+    .frame(width: size, height: size)
+    .accessibilityHidden(true)  // 旁边总有名字；符号自带的读法（「键盘」）会和名字对不上
   }
 
-  static func appIcon(_ bundle: String) -> NSImage? {
-    if let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first?
-      .icon
-    {
-      return running
-    }
-    return NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle).map {
-      NSWorkspace.shared.icon(forFile: $0.path)
-    }
+  private func glyph(_ symbol: String) -> some View {
+    Image(systemName: symbol)
+      .symbolRenderingMode(.hierarchical)
+      .font(.system(size: (size * 0.7).rounded(), weight: .medium))
+  }
+
+  private static func bundleURL(_ bundle: String) -> URL? {
+    NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first?.bundleURL
+      ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle)
+  }
+
+  /// 包里写了自己的图标（Info.plist）；没写的系统给通用的网格图标
+  private static func hasOwnIcon(_ url: URL) -> Bool {
+    let info = Bundle(url: url)?.infoDictionary ?? [:]
+    return ["CFBundleIconFile", "CFBundleIconName", "CFBundleIcons"].contains { info[$0] != nil }
   }
 }
 
 /// 一格上的左键、右键（SwiftUI 的点按不分左右键）
 private struct TileClicks: NSViewRepresentable {
+  let id: String
+  let name: String
   let open: (Bool) -> Void
+  let manage: (NSPoint) -> Void
 
   func makeNSView(context: Context) -> ClickView { ClickView() }
-  func updateNSView(_ view: ClickView, context: Context) { view.open = open }
+  func updateNSView(_ view: ClickView, context: Context) {
+    if view.id != id || view.toolTip != name { view.start = nil }
+    view.id = id
+    view.toolTip = name
+    view.open = open
+    view.manage = manage
+  }
 
   final class ClickView: NSView {
+    var id: String?
+    var start: NSPoint?
     var open: (Bool) -> Void = { _ in }
+    var manage: (NSPoint) -> Void = { _ in }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) { start = event.locationInWindow }
+    override func rightMouseDown(with event: NSEvent) { start = event.locationInWindow }
+    override func mouseDragged(with event: NSEvent) {
+      guard let start else { return }
+      let p = event.locationInWindow
+      if hypot(start.x - p.x, start.y - p.y) > 4 { self.start = nil }
+    }
+    override func rightMouseDragged(with event: NSEvent) { mouseDragged(with: event) }
+    override func rightMouseUp(with event: NSEvent) { mouseUp(with: event) }
     override func mouseUp(with event: NSEvent) {
-      if bounds.contains(convert(event.locationInWindow, from: nil)) {
-        open(event.modifierFlags.contains(.control))
+      defer { start = nil }
+      guard start != nil, bounds.contains(convert(event.locationInWindow, from: nil)) else {
+        return
+      }
+      let right = event.type == .rightMouseUp || event.modifierFlags.contains(.control)
+      if right && event.modifierFlags.contains(.option) {
+        manage(NSEvent.mouseLocation)
+      } else {
+        open(right)
       }
     }
-    override func rightMouseUp(with event: NSEvent) { open(true) }
   }
 }
 
