@@ -292,3 +292,48 @@ enum WindowPlacement {
     return rect
   }
 }
+
+/// 「还原窗口」的记账（纯的，单测；Window 正式用辅助功能对象、单测用数字）：每扇窗口记摆之前的框和上次摆完读回来的框，
+/// 都是辅助功能坐标。左半屏再右半屏、中间没动过：还原回到两次之前；手动挪过（现在的框 ≠ 上次摆完的）就从现在重记；
+/// 还原一次就忘掉；App 退了的扔掉；最多 limit 扇，多了扔最早摆的
+struct WindowRestores<Window: Equatable> {
+  struct Entry {
+    let window: Window
+    /// 哪个进程的窗口（App 退了就扔）
+    let owner: Int32
+    let before: CGRect
+    let placed: CGRect
+  }
+
+  /// 按摆的先后，最近的在后面
+  private(set) var entries: [Entry] = []
+  static var limit: Int { 64 }
+
+  /// 这次摆之前：「还原」该回到哪（上次摆完没动过就接着用最早那一次之前的框）
+  func before(_ window: Window, current: CGRect) -> CGRect {
+    guard let entry = entries.last(where: { $0.window == window }), entry.placed == current else {
+      return current
+    }
+    return entry.before
+  }
+
+  /// 摆完：记下（挪到最后），超过上限扔最早的
+  mutating func record(_ window: Window, owner: Int32, before: CGRect, placed: CGRect) {
+    entries.removeAll { $0.window == window }
+    entries.append(Entry(window: window, owner: owner, before: before, placed: placed))
+    if entries.count > Self.limit { entries.removeFirst(entries.count - Self.limit) }
+  }
+
+  /// 还原：交回摆之前的框并忘掉这扇；没摆过是 nil
+  mutating func restore(_ window: Window) -> CGRect? {
+    guard let index = entries.lastIndex(where: { $0.window == window }) else { return nil }
+    return entries.remove(at: index).before
+  }
+
+  /// 扔掉已经退出的 App 的
+  mutating func forget(where gone: (Int32) -> Bool) {
+    entries.removeAll { gone($0.owner) }
+  }
+
+  mutating func forgetAll() { entries = [] }
+}

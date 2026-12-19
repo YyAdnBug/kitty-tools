@@ -11817,16 +11817,16 @@
     "search.windowLayout.hotKeys" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "左半屏,右半屏,上半屏,下半屏,四分之一,三分之一,三分之二,最大化,居中,还原,换屏,分屏"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "left half,right half,top half,bottom half,quarter,third,two thirds,maximize,center,restore,move to display,split"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "左半屏,右半屏,上半屏,下半屏,四分之一,三分之一,三分之二,最大化,居中,还原,换屏,分屏"
           }
         }
       }
@@ -24096,6 +24096,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Icons can’t be arranged while stacks are on. Right-click the desktop, turn off “Use Stacks” and try again"
+          }
+        }
+      }
+    },
+    "另一个摆窗口的工具也在运行，同样的快捷键两边都会响；在那边关掉或改掉这些键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another window manager is running, so the same shortcuts trigger both; turn them off or change them there"
           }
         }
       }
@@ -41226,12 +41236,12 @@
         }
       }
     },
-    "按快捷键把前台 App 当前的窗口摆到半屏、四分之一、三分之一或三分之二，最大化、居中，或挪到上一块 / 下一块屏；摆的时候避开菜单栏和程序坞。「还原窗口」回到第一次摆之前的样子。" : {
+    "按快捷键把前台 App 当前的窗口摆到半屏、四分之一、三分之一或三分之二，最大化、居中，或挪到上一块 / 下一块屏；摆的时候避开菜单栏和程序坞。「还原窗口」回到第一次摆之前的样子。旁白开着时，只带 ⌃⌥ 的键让给旁白（它的导航也用 ⌃⌥）。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Press a shortcut to move the front app’s current window to a half, a quarter, a third or two thirds of the screen, maximize or center it, or move it to the previous or next display, keeping clear of the menu bar and Dock. Restore Window puts it back the way it was before the first move."
+            "value" : "Press a shortcut to move the front app’s current window to a half, a quarter, a third or two thirds of the screen, maximize or center it, or move it to the previous or next display, keeping clear of the menu bar and Dock. Restore Window puts it back the way it was before the first move. While VoiceOver is on, keys that use only ⌃⌥ are left to VoiceOver (it navigates with ⌃⌥ too)."
           }
         }
       }
@@ -45782,6 +45792,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arrow Keys"
+          }
+        }
+      }
+    },
+    "旁白开着，这个键让给旁白（它的导航也是 ⌃⌥）；关掉旁白就回来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VoiceOver is on, so this key is left to VoiceOver (it navigates with ⌃⌥ too); it comes back when VoiceOver is off"
+          }
+        }
+      }
+    },
+    "旁白开着：只带 ⌃⌥ 的键让给旁白，带 ⌘ 的照常" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VoiceOver is on: keys with only ⌃⌥ are left to VoiceOver; ones with ⌘ still work"
           }
         }
       }

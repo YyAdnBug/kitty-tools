@@ -62,8 +62,19 @@ extension SnapshotProbeTests {
     // MARK: 整页
     let navigation = SettingsNavigation(defaults: nil)
     let pages: [(String, AnyView, CGFloat, UserDefaults)] = [
-      ("window-layout-page", AnyView(WindowLayoutTab(trusted: false)), 760, defaults),
-      ("window-layout-page-granted", AnyView(WindowLayoutTab(trusted: true)), 640, defaults),
+      (
+        "window-layout-page", AnyView(WindowLayoutTab(trusted: false, fixed: (false, false))), 760,
+        defaults
+      ),
+      (
+        "window-layout-page-granted",
+        AnyView(WindowLayoutTab(trusted: true, fixed: (false, false))), 640, defaults
+      ),
+      // 别的摆窗口工具在跑、旁白开着：「快捷键 ›」下面那两行
+      (
+        "window-layout-page-notes", AnyView(WindowLayoutTab(trusted: true, fixed: (true, true))),
+        700, defaults
+      ),
       (
         "window-layout-intro",
         AnyView(

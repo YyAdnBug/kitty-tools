@@ -270,10 +270,11 @@ struct HotKeyRecorder: View {
       message = String(localized: "这是系统切换 App 的快捷键；要让它打开切换窗口，在 设置 › 程序坞预览 里打开「换掉系统的 ⌘Tab」")
       return
     }
-    // 关着的功能的键也算（isAvailable，不是 isActive）：不然它重新打开时两个动作抢同一个组合，后注册的那个失败
+    // 关着的功能的键也算（不是 isActive）：不然它重新打开时两个动作抢同一个组合，后注册的那个失败。没添加的插件没存过的默认键
+    // 不算（checkedForDuplicates）：看不见也清不掉，添加时默认键让给这里存下的
     if let hotKey,
       let other = HotKeyAction.allCases.first(where: {
-        $0 != action && $0.isAvailable && $0.hotKey == hotKey
+        $0 != action && $0.checkedForDuplicates() && $0.hotKey == hotKey
       })
     {
       let feature = other.feature?.title ?? String(localized: "它", comment: "快捷键重复：那个动作所属的功能")
@@ -314,7 +315,9 @@ struct HotKeyRecorder: View {
       return
     }
     if let hotKey,
-      let other = HotKeyAction.allCases.first(where: { $0.isAvailable && $0.hotKey == hotKey })
+      let other = HotKeyAction.allCases.first(where: {
+        $0.checkedForDuplicates() && $0.hotKey == hotKey
+      })
     {
       message = String(localized: "和「\(other.title)」重复")
       return

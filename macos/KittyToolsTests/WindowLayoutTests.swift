@@ -2,6 +2,7 @@
 // 几块屏的先后和窗口算在哪块屏、设不进去的大小怎么对齐；十九个动作的默认键、归属，和启动器里打字找得到。
 
 import AppKit
+import Carbon.HIToolbox
 import Testing
 
 @testable import KittyTools
@@ -216,5 +217,120 @@ struct WindowLayoutTests {
     state.features = [.launcher]
     let off = LauncherItem.actions(state, caching: false)
     #expect(!off.contains { $0.target == LauncherItem.actionID(.layoutLeftHalf) })
+  }
+}
+
+/// 2026-12-19 审查的几条：输密码时替身优先、没添加时不占查重、默认键让给别处设了的、旁白开着时让路、别的摆窗口工具、还原的记账
+@MainActor
+struct WindowLayoutReviewTests {
+  private let controlOptionC = HotKey(
+    keyCode: UInt32(kVK_ANSI_C), modifiers: UInt32(controlKey | optionKey))
+
+  /// 注册着、但这段时间让出来的组合（yielding）可以挂替身；按 App 停用让给前台的（reserved）照旧不占
+  @Test func fallbackTakesYieldedKey() {
+    let optionC = HotKey(keyCode: UInt32(kVK_ANSI_C), modifiers: UInt32(optionKey))
+    let keys = [(id: 1, hotKey: optionC), (id: 2, hotKey: controlOptionC)]
+    #expect(HotKeyCenter.secureInputFallbacks(for: keys).isEmpty)
+    let yielded = HotKeyCenter.secureInputFallbacks(for: keys, yielding: [controlOptionC])
+    #expect(yielded.map(\.id) == [1] && yielded.map(\.hotKey) == [controlOptionC])
+    #expect(
+      HotKeyCenter.secureInputFallbacks(
+        for: keys, reserved: [controlOptionC], yielding: [controlOptionC]
+      ).isEmpty)
+  }
+
+  /// 回归：窗口布局添加着、全部默认键时，每个只带 ⌥ 的出字的默认键输密码时都有替身（快捷键页演示、录制提示教的就是它）
+  @Test func everyOptionDefaultKeepsItsFallback() {
+    let keys = HotKeyAction.allCases.enumerated().compactMap { index, action in
+      action.defaultHotKey.map { (id: index, hotKey: $0) }
+    }
+    let yielding = Set(HotKeyAction.windowLayoutActions.compactMap(\.defaultHotKey))
+    let plan = HotKeyCenter.secureInputFallbacks(for: keys, yielding: yielding)
+    let covered = Set(plan.map(\.id))
+    for (index, key) in keys where key.yieldsToSecureInput {
+      #expect(covered.contains(index), "\(HotKeyAction.allCases[index]) 没有替身")
+    }
+    #expect(plan.contains { $0.hotKey == controlOptionC })
+  }
+
+  /// 没添加的插件、没存过键的动作不算查重；存过的、添加着的、关着的功能照旧算
+  @Test func absentPluginDefaultsDoNotBlockRecording() {
+    let stored = HotKeyAction.stored(controlOptionC)
+    #expect(!HotKeyAction.layoutCenter.checkedForDuplicates(added: false, stored: nil))
+    #expect(HotKeyAction.layoutCenter.checkedForDuplicates(added: false, stored: stored))
+    #expect(HotKeyAction.layoutCenter.checkedForDuplicates(added: true, stored: nil))
+    // 关着的功能（不是插件）照旧算：它重新打开时别抢同一个组合
+    #expect(HotKeyAction.clipboard.checkedForDuplicates(added: false, stored: nil))
+  }
+
+  /// 添加插件时默认键让给别的动作存下的键、启动器命令设了的键；别的照常取默认
+  @Test func layoutDefaultsYieldToKeysSetElsewhere() throws {
+    let data = try JSONEncoder().encode(controlOptionC)
+    #expect(HotKeyAction.layoutCenter.resolve { $0 == .clipboard ? data : nil } == nil)
+    #expect(HotKeyAction.clipboard.resolve { $0 == .clipboard ? data : nil } == controlOptionC)
+    #expect(HotKeyAction.layoutCenter.resolve(taken: [controlOptionC]) { _ in nil } == nil)
+    #expect(
+      HotKeyAction.layoutLeftHalf.resolve(taken: [controlOptionC]) { _ in nil }
+        == HotKeyAction.layoutLeftHalf.defaultHotKey)
+    #expect(HotKeyAction.layoutCenter.resolve { _ in nil } == controlOptionC)
+  }
+
+  /// 旁白开着时让路的：窗口布局里修饰键恰好是 ⌃⌥ 的；带 ⌘ 的换屏、别的动作、加了 ⇧ 的不让
+  @Test func voiceOverKeepsItsKeys() throws {
+    let left = try #require(HotKeyAction.layoutLeftHalf.defaultHotKey)
+    let next = try #require(HotKeyAction.layoutNextDisplay.defaultHotKey)
+    #expect(HotKeyAction.layoutLeftHalf.yieldsToVoiceOver(left))
+    #expect(!HotKeyAction.layoutNextDisplay.yieldsToVoiceOver(next))
+    #expect(!HotKeyAction.clipboard.yieldsToVoiceOver(controlOptionC))
+    let shifted = HotKey(
+      keyCode: UInt32(kVK_ANSI_C), modifiers: UInt32(controlKey | optionKey | shiftKey))
+    #expect(!HotKeyAction.layoutCenter.yieldsToVoiceOver(shifted))
+    let yielding = HotKeyAction.windowLayoutActions.filter { action in
+      action.defaultHotKey.map(action.yieldsToVoiceOver) == true
+    }
+    #expect(yielding.count == 16)
+  }
+
+  @Test func otherWindowManagers() {
+    #expect(WindowLayout.otherManagerRunning(in: ["com.apple.finder", "com.knollsoft.Rectangle"]))
+    #expect(WindowLayout.otherManagerRunning(in: [nil, "com.crowdcafe.windowmagnet"]))
+    #expect(!WindowLayout.otherManagerRunning(in: ["com.apple.finder", nil]))
+  }
+
+  /// 还原的记账：没动过接着用最早那一次之前的框、手动挪过重记、还原后忘掉、App 退了扔掉、最多 64 扇
+  @Test func restoreBookkeeping() {
+    var restores = WindowRestores<Int>()
+    let original = CGRect(x: 100, y: 100, width: 600, height: 400)
+    let left = CGRect(x: 0, y: 25, width: 720, height: 800)
+    let right = CGRect(x: 720, y: 25, width: 720, height: 800)
+    // 第一次摆：之前的框就是现在的
+    #expect(restores.before(1, current: original) == original)
+    restores.record(1, owner: 10, before: original, placed: left)
+    // 没动过再摆：接着用最早那一次之前的
+    #expect(restores.before(1, current: left) == original)
+    restores.record(1, owner: 10, before: original, placed: right)
+    #expect(restores.entries.count == 1)
+    // 手动挪过：从现在重记
+    let dragged = CGRect(x: 300, y: 300, width: 720, height: 800)
+    #expect(restores.before(1, current: dragged) == dragged)
+    // 还原一次就忘
+    #expect(restores.restore(1) == original)
+    #expect(restores.restore(1) == nil)
+    // App 退了的扔掉，别的留着
+    restores.record(1, owner: 10, before: original, placed: left)
+    restores.record(2, owner: 20, before: original, placed: right)
+    restores.forget { $0 == 10 }
+    #expect(restores.entries.map(\.window) == [2])
+    // 上限：扔最早摆的；又摆一次的挪到最后
+    restores.forgetAll()
+    for window in 0..<WindowRestores<Int>.limit {
+      restores.record(window, owner: 1, before: original, placed: left)
+    }
+    restores.record(0, owner: 1, before: original, placed: right)
+    restores.record(1000, owner: 1, before: original, placed: right)
+    #expect(restores.entries.count == WindowRestores<Int>.limit)
+    #expect(restores.entries.first?.window == 2 && restores.entries.last?.window == 1000)
+    #expect(
+      restores.entries.contains { $0.window == 0 } && !restores.entries.contains { $0.window == 1 })
   }
 }

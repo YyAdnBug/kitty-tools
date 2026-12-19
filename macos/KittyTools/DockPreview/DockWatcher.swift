@@ -190,24 +190,34 @@ import ApplicationServices
   static let messagingTimeout: Float = 0.3
 
   /// 读一个属性。先给这个对象设超时：超时只管设了的那一个对象（取回来的子对象照样默认等 6 秒），所以每次读都设，
-  /// 卡住的程序坞 / App 最多把主线程拖住这么久
-  static func value(_ element: AXUIElement, _ attribute: String) -> AnyObject? {
-    AXUIElementSetMessagingTimeout(element, messagingTimeout)
+  /// 卡住的程序坞 / App 最多把主线程拖住这么久（timeout：窗口布局摆完读回来时放宽，见 WindowLayout）
+  static func value(
+    _ element: AXUIElement, _ attribute: String, timeout: Float = messagingTimeout
+  ) -> AnyObject? {
+    AXUIElementSetMessagingTimeout(element, timeout)
     var value: AnyObject?
     return AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success
       ? value : nil
   }
 
-  static func point(_ element: AXUIElement, _ attribute: String) -> CGPoint? {
-    guard let raw = value(element, attribute), CFGetTypeID(raw) == AXValueGetTypeID() else {
+  static func point(
+    _ element: AXUIElement, _ attribute: String, timeout: Float = messagingTimeout
+  ) -> CGPoint? {
+    guard let raw = value(element, attribute, timeout: timeout),
+      CFGetTypeID(raw) == AXValueGetTypeID()
+    else {
       return nil
     }
     var point = CGPoint.zero
     return AXValueGetValue(raw as! AXValue, .cgPoint, &point) ? point : nil
   }
 
-  static func size(_ element: AXUIElement, _ attribute: String) -> CGSize? {
-    guard let raw = value(element, attribute), CFGetTypeID(raw) == AXValueGetTypeID() else {
+  static func size(
+    _ element: AXUIElement, _ attribute: String, timeout: Float = messagingTimeout
+  ) -> CGSize? {
+    guard let raw = value(element, attribute, timeout: timeout),
+      CFGetTypeID(raw) == AXValueGetTypeID()
+    else {
       return nil
     }
     var size = CGSize.zero

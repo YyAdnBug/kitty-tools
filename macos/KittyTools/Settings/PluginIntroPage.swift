@@ -91,6 +91,11 @@ struct PluginIntroPage: View {
         }
         Section("怎么用") {
           if let howTo = plugin.pluginHowTo(notch: notch) { Text(plain: howTo) }
+          // 窗口布局：别的摆窗口工具也在跑时先说一声（同一个组合两边都会响；不写它的名字）
+          if plugin == .windowLayout, WindowLayout.otherManagerRunning {
+            Text("另一个摆窗口的工具也在运行，同样的快捷键两边都会响；在那边关掉或改掉这些键")
+              .foregroundStyle(.orange)
+          }
           ForEach(actions, id: \.self) { action in
             LabeledContent(action.title) {
               if let hotKey = action.hotKey {
