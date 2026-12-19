@@ -13,6 +13,7 @@ extension Island {
   func start() {
     updateNotches()
     prepareWindow()
+    rewatchShelf()
     screenObserver = NotificationCenter.default.addObserver(
       forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
     ) { [weak self] _ in
@@ -478,7 +479,7 @@ extension Island {
     return pointerX < shape.minX + wing + wingPeekGrow || notch
   }
 
-  private func shapeOnScreen(_ window: NSWindow) -> CGRect {
+  func shapeOnScreen(_ window: NSWindow) -> CGRect {
     let frame = window.frame
     return CGRect(
       x: frame.minX + shapeFrame.minX, y: frame.maxY - shapeFrame.maxY,

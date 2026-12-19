@@ -49,11 +49,11 @@
 		<true/>
 	</dict>
 	<key>NSDesktopFolderUsageDescription</key>
-	<string>用于打开、显示你在启动器和剪贴板历史里选中的桌面文件，和在访达右键里新建文件</string>
+	<string>用于打开、显示你在启动器和剪贴板历史里选中的桌面文件、放在刘海岛暂存里的桌面文件，和在访达右键里新建文件</string>
 	<key>NSDocumentsFolderUsageDescription</key>
-	<string>用于打开、显示你在启动器和剪贴板历史里选中的文稿文件，和在访达右键里新建文件</string>
+	<string>用于打开、显示你在启动器和剪贴板历史里选中的文稿文件、放在刘海岛暂存里的文稿文件，和在访达右键里新建文件</string>
 	<key>NSDownloadsFolderUsageDescription</key>
-	<string>用于打开、显示你在启动器和剪贴板历史里选中的下载文件，和在访达右键里新建文件</string>
+	<string>用于打开、显示你在启动器和剪贴板历史里选中的下载文件、放在刘海岛暂存里的下载文件，和在访达右键里新建文件</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>用于启动器的系统命令：让访达清倒废纸篓，弹出退出登录、重新启动、关机的系统确认框；刘海岛读不到正在播放时，替「音乐」「Spotify」播放、暂停、切歌，读「音乐」播到哪；访达工具栏上的「Kitty Tools」按钮在 iCloud 云盘、网盘的文件夹里问访达你选中了什么；访达右键「吸附到网格并整理」替你把图标排整齐</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>

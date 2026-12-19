@@ -7,6 +7,8 @@
 // **不列正在进行的活动**（2026-11-14，原来最上面有一行小的播放器 / 录制计时）：活动有自己的卡片，有活动时点刘海、悬停、
 // 往下滑开的就是它的卡片，再往下滑一次才轮到这一张（Island.openTop / rotate）——一个刘海只有一张面。
 // 用快捷键叫出时 ←→ 选中的快捷动作圆底换成强调色的焦点圈（第四轮体检 U9），↩ 执行它。
+// 设置里打开「文件暂存」（默认开）时快捷动作下面多一块暂存的文件（IslandShelf.swift，2026-12-19）；拖着文件靠近刘海时
+// 那一张只画这一块（shelfOnly）。
 // 宽 420，画在岛的黑底上（同 Island 的深色、字号刻度），不另开窗口。
 
 import SwiftUI
@@ -15,6 +17,23 @@ struct IslandBoard: View {
   let island: Island
 
   var body: some View {
+    if island.shelfOnly {
+      // 拖着文件靠近刘海开出来的那一格（放进去之后是架子那一排）：只有暂存这一块
+      IslandShelfBlock(island: island)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .frame(width: Island.boardWidth)
+    } else {
+      board
+    }
+  }
+
+  /// 有没有暂存之后的那几块（暂存下面要不要画一道发丝线）
+  private var hasBelowShelf: Bool {
+    !island.menuBarIcons.isEmpty || island.showsHistory || island.calendarDay != nil
+  }
+
+  private var board: some View {
     VStack(alignment: .leading, spacing: 0) {
       if !island.quickActions.isEmpty {
         // 顶对齐：英文的名字放不下时折成两行，图标照旧排成一条线
@@ -27,8 +46,16 @@ struct IslandBoard: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 10)
-        .padding(.bottom, island.showsHistory || island.calendarDay != nil ? 12 : 8)
-        if island.showsHistory || island.calendarDay != nil { divider }
+        .padding(
+          .bottom,
+          island.showsHistory || island.calendarDay != nil || island.showsShelf ? 12 : 8)
+        if island.showsHistory || island.calendarDay != nil || island.showsShelf { divider }
+      }
+      // 文件暂存（2026-12-19，IslandShelf.swift）：快捷动作下面一块，「文件暂存」关着时没有
+      if island.showsShelf {
+        IslandShelfBlock(island: island)
+          .padding(.vertical, 4)
+        if hasBelowShelf { divider }
       }
       // 收起的菜单栏图标（菜单栏收纳插件，D8）：一排，点了先收起那一张、再打开它真的菜单
       if !island.menuBarIcons.isEmpty {
@@ -64,7 +91,9 @@ struct IslandBoard: View {
         if island.showsHistory { divider }
       }
       if !island.showsHistory {
-        if island.quickActions.isEmpty, island.calendarDay == nil, island.menuBarIcons.isEmpty {
+        if island.quickActions.isEmpty, island.calendarDay == nil, island.menuBarIcons.isEmpty,
+          !island.showsShelf
+        {
           placeholder("快捷动作和最近的提示都关着")
         }
       } else if island.history.isEmpty {
@@ -72,11 +101,12 @@ struct IslandBoard: View {
       } else {
         VStack(spacing: 0) {
           // 窗口一次定高（Island.boardHeight）：月历占了一块，列表就少列几条
-          // 一排菜单栏图标占掉两行的高
+          // 一排菜单栏图标、暂存那一块各占掉两行的高
           ForEach(
             island.history.prefix(
-              (island.calendarDay == nil ? Island.historyLimit : 5)
-                - (island.menuBarIcons.isEmpty ? 0 : 2))
+              max(
+                (island.calendarDay == nil ? Island.historyLimit : 5)
+                  - (island.menuBarIcons.isEmpty ? 0 : 2) - (island.showsShelf ? 2 : 0), 0))
           ) {
             record in
             Row(record: record) { island.perform($0) }
