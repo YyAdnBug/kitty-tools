@@ -585,8 +585,8 @@ Release x64 测试档 `--ui-snapshots` 整套 375 张跑完、日志没有失败
   - 日志：每按一次 Win+V（按着 Win、V 刚按下；吞掉的自动重复不算）一行 `winv.press fire= swallow= injected= mods=`，在 UI 线程上写（回调里不碰日志的锁）。平常打字不记。
 - **怎么验的**：单测 +1（`WinVKeyTests.OwnKeysDoNotTouchTheSwallowedPress`；原来「注入的放过」那条改成「Kitty 自己发的放过」），并上 origin 的两个启动器提交后 1607 条全过；Debug x64 0 警告；Release AOT x64 零 trim / AOT 警告、PRI 齐。
   **没按过真键盘**（不发合成按键；发了也带注入标记，测不出这件事）。手测 HANDTEST 3450–3456；还弹系统的那一下日志里有没有 `winv.press` 能分出是钩子没被调到还是判断放过了。
-- **重打包**（同日用户「提交并重打包」）：`build-release.ps1` 在 `b76fec16` 上打，AOT x64 / ARM64 零 trim / AOT 警告，4 个 PRI 齐，内置智谱 key 在 x64 的 exe 里，解压后 `--smoke` 过，
-  `--update-live=0.5.0` ok（52 228 280 字节、sha256 对得上）。x64 zip `ba0a2a61df2f…` / 安装包 `479152ce0316…`；arm64 zip `1ca49e1f9af7…` / 安装包 `f8f3fde64bad…`。没发布、没打 tag。
+- **重打包**（同日用户「提交并重打包」，复查后「打包我测试」再打一次）：`build-release.ps1` 在 `85d34910` 上打，AOT x64 / ARM64 零 trim / AOT 警告，4 个 PRI 齐，内置智谱 key 在 x64 的 exe 里，解压后 `--smoke` 过，
+  `--update-live=0.5.0` ok（52 228 280 字节、sha256 对得上）。x64 zip `502a68a3b55f…` / 安装包 `610574c6b053…`；arm64 zip `f8d41bc87024…` / 安装包 `93b8bee9d64e…`（`b76fec16` 那次打的包已被它换掉）。没发布、没打 tag。
 
 ### 主会话合并时留下的拿不准（照抄，核的时候看一眼）
 
