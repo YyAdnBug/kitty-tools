@@ -27,6 +27,9 @@ enum Prefs {
   /// 放到主界面的启动器命令（issue #60 第 3 批）：一行一个命令表的编号（builtin:port、system:lock、bundled:…、script:~/…），
   /// 放的先后；拿掉就是删掉那一行。这台 Mac 上没有的（别的 Mac 上的脚本）留着、不画。跟着设置导出、同步
   static let homeCommands = "homeCommands"
+  /// 左键点菜单栏图标：true 打开主界面（默认）/ false 弹出菜单，同右键（2026-12-19 用户：「设置里面是否添加一个一键关闭的按钮」）。
+  /// 选哪个跟这台 Mac 无关：跟着设置导出、同步（同 homeGrouped）
+  static let homeOnLeftClick = "homeOnLeftClick"
   /// 剪贴板面板点外即关；底栏图钉 / ⌘P = 把它关掉（固定）。设置页不再有这个开关（体检 A9），只存图钉状态
   static let clipboardHideOnUnfocus = "clipboardHideOnUnfocus"
   /// 启动器搜哪些浏览器的书签：开着的浏览器 id（Browsers.all 里的，换行分隔；第 12 批起一个键管全部）
@@ -924,6 +927,7 @@ enum Prefs {
       homeHidden: "",
       homeGrouped: true,
       homeCommands: "",
+      homeOnLeftClick: true,
       clipboardHideOnUnfocus: true,
       launcherBrowserBookmarks: defaultBookmarkIDs,
       launcherBrowserHistory: "",

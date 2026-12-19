@@ -8073,6 +8073,23 @@
         }
       }
     },
+    "search.general.homeClick" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "主界面,左键,左键菜单,弹出菜单,菜单栏图标,点图标,关闭主界面,不要主界面,一键关闭,空面板"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home,Left Click,Left-Click Menu,Show Menu,Menu Bar Icon,Click Icon,Turn Off Home,Disable Home,Hide Home,Empty Panel"
+          }
+        }
+      }
+    },
     "search.general.homeGrouped" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -25200,6 +25217,16 @@
         }
       }
     },
+    "右键弹菜单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right-click shows the menu"
+          }
+        }
+      }
+    },
     "右键文件" : {
       "localizations" : {
         "en" : {
@@ -26424,6 +26451,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The same cut as the Cut menu item"
+          }
+        }
+      }
+    },
+    "和右键一样，主界面用快捷键打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same as right-click; open Home with a shortcut"
           }
         }
       }
@@ -31479,6 +31516,16 @@
         }
       }
     },
+    "左键点图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left-click icon"
+          }
+        }
+      }
+    },
     "左键点菜单栏图标" : {
       "localizations" : {
         "en" : {
@@ -35553,6 +35600,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Opens Actions Menu"
+          }
+        }
+      }
+    },
+    "弹出菜单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Menu"
           }
         }
       }
@@ -67037,6 +67094,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pick %@"
+          }
+        }
+      }
+    },
+    "选「弹出菜单」后，左键和右键一样弹菜单；主界面还能用快捷键「打开主界面」、在启动器里或再打开一次 Kitty Tools 打开。主界面里一格都没有时，左键也弹菜单。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With “Show Menu,” left-click shows the menu just like right-click. You can still open Home with the “Open Home” shortcut, from the Launcher, or by opening Kitty Tools again. When Home has nothing on it, left-click shows the menu too."
           }
         }
       }

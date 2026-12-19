@@ -45,6 +45,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case generalHaptics = "general.haptics"
   case generalMenuBarIcon = "general.menuBarIcon"
   case generalIconStyle = "general.iconStyle"
+  case generalHomeClick = "general.homeClick"
   case generalHomeGrouped = "general.homeGrouped"
   case generalHomeTiles = "general.homeTiles"
   case generalDockIcon = "general.dockIcon"
@@ -449,6 +450,15 @@ enum SettingsItem: String, CaseIterable, Identifiable {
           "search.general.iconStyle", defaultValue: "菜单栏图标,彩色,单色,灰色,黑白,剪影,图标颜色"),
         keys: [Prefs.statusItemStyle], place: .subpage(.generalMenuBar),
         demo: .thumbnail("statusIcon"))
+    case .generalHomeClick:
+      // 2026-12-19 用户把主界面的格子一个个全关了、左键还开出一块空面板，问「设置里面是否添加一个一键关闭的按钮」：原话补进搜索词
+      Self.row(
+        .general, "左键点图标",
+        LocalizedStringResource(
+          "search.general.homeClick",
+          defaultValue: "主界面,左键,左键菜单,弹出菜单,菜单栏图标,点图标,关闭主界面,不要主界面,一键关闭,空面板"),
+        keys: [Prefs.homeOnLeftClick], place: .subpage(.generalMenuBar),
+        demo: .thumbnail("homeClick"))
     case .generalHomeGrouped:
       Self.row(
         .general, "按功能分组",

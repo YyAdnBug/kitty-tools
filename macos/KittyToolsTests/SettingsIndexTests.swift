@@ -71,6 +71,9 @@ struct SettingsIndexTests {
     func hits(_ query: String) -> [SettingsItem] {
       SettingsItem.matching(query, hidden: [], limit: .max)
     }
+    // 2026-12-19 用户：主界面格子全关了左键还开空面板，要「一键关闭」
+    #expect(hits("一键关闭").first == .generalHomeClick)
+    #expect(hits("左键菜单").first == .generalHomeClick)
     // 2026-12-18 用户：装了平滑滚动想「按键映射」给侧键设动作，找到键位映射那边要填 HID 编号
     #expect(hits("按键映射").first == .hotkeysMouse)
     #expect(hits("鼠标侧键").first == .hotkeysMouse)
