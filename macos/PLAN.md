@@ -137,6 +137,7 @@
 | `StatusScreen/`（2026-11-05 补） | `EmojiPack.swift`（动画表情包：挑的系统表情有 Fluent 动画版时按对照表 `Resources/emoji-pack.json` 从本仓库 release `emoji-pack-<版本>` 下载、缓存在数据目录 `emoji-pack/`（上限 50 MB，删最久没用的），开关 `Prefs.emojiPackDownloads`；表情包由 `macos/emoji-pack.swift` 生成；2026-11-17 起图标格子那 28 个里除了自带默认项用的六个也从这里下，包里只带 `StatusEmoji.bundled` 和眼睛） |
 | `KeepAwake/` | （保持唤醒，第一个插件，2026-11-12；拍板和做法在 §10「插件与保持唤醒」）`KeepAwakePlan.swift`（纯函数：定时的时段、跨午夜、下一次要变的时刻、启动器「awake …」的解析、剩多久的说法）、`KeepAwake.swift`（执行层：手动的一段和定时，`ProcessInfo.beginActivity`、到点 / 醒来 / 改时间重新算、岛上说一声） |
 | `MenuBarTidy/` | （菜单栏收纳，插件，2026-12-09；拍板和做法在 §10「菜单栏收纳」）`MenuBarSections.swift`（纯函数：三段名单的存法、新出现的 App 归哪段、这一刻该放行哪些、什么时候收回）、`MenuBarAllowList.swift`（27 的考试模式白名单：私有框架 MenuBarClientCore，按名字取、取不到就没有这个插件）、`MenuBarDividers.swift`（15–26 的两条分隔线：收着时撑开把左边的图标推出屏幕，公开接口）、`MenuBarItems.swift`（辅助功能读谁在菜单栏上有图标，主线程外；读系统菜单栏画着的图标、按某个图标，主线程）、`MenuBarPanel.swift`（收起图标的面板：模型、格子、键盘）、`MenuBarMover.swift`（15–26 上从面板点开放不下的图标时照 Ice 临时 ⌘-拖过去再挪回来，第七处事件拦截）、`CaptureActivity.swift`（麦克风 / 摄像头在不在用：CoreAudio、CoreMediaIO 的监听）、`MenuBarTidy.swift`（执行层：收起 / 展开、小箭头、自动收回、跟着 App 起停和系统进程重启重新上）；设置页在 `Settings/MenuBarTidyTab.swift`，第一块三排布局在 `Settings/MenuBarTidyLayout.swift`（2026-12-17 A2：拖到哪排就在哪排，点 / 右键一格出它的菜单） |
+| `WindowLayout/` | （窗口布局，插件，2026-12-19；拍板和做法在 §10「窗口布局」）`WindowPlacement.swift`（纯函数：按动作和目标屏的可用区域算目标框——半屏、四分之一、三分之一 / 三分之二（竖屏换成上中下）、最大化、几乎最大化、居中，换屏按比例换算，辅助功能 ↔ Cocoa 坐标互换，几块屏排先后、窗口算在哪块屏，设不进去的大小照贴边对齐；改写自 Rectangle，MIT，`Resources/rectangle-LICENSE.txt`）、`WindowLayout.swift`（执行：辅助功能读前台 App 的当前窗口、大小 → 位置 → 大小地摆、临时关掉 AXEnhancedUserInterface、按窗口记摆之前的框好还原；mac-native §3 的 C 接口名单里）；设置页 `Settings/WindowLayoutTab.swift`（页头下面的演示 `Settings/WindowLayoutDemo.swift`） |
 | `Transcribe/` | （转文字，插件，2026-12-03 立项；拍板和做法在 §10「转文字」）`Transcript.swift`（纯函数：文字稿模型、清理格式、长段拆开、.md 存取（第一行看不见的标记）、SRT / VTT 字幕切法、「听起来是英文」）、`TranscriptFiles.swift`（存哪：录音旁边同名 .md，写不进落到数据目录 transcripts/；读写 `@concurrent`）、`Transcriber.swift`（识别引擎：macOS 26 起 SpeechAnalyzer + SpeechTranscriber，语言模型登记 / 下载、选音轨、进度、取消）、`TranscribeCenter.swift`（调度：各入口交到这里，一次转一个、排队、刘海岛进度、下载语言模型、存盘）、`TranscriptDocument.swift`（一个文件的文字稿：状态、播放、查找、导出、纠错前的原文、大模型那一步的状态）、`TranscriptView.swift` / `TranscriptWindow.swift`（文字稿窗口：「文字稿 / 总结」两页、工具栏、导出）、`TranscriptAI.swift`（大模型那几步：纠错、总结、翻译的提示词和纯函数，加 TranscribeCenter 的扩展发请求、对回去）、`LiveTranscriber.swift`（边录边转：样本换 16 kHz、按采样点对齐的输入、时间换算、两路识别器、回声去重、边录边改）、`LiveCaptions.swift`（一次录制的边录边转：字幕窗、录完存 .md）；设置页 `Settings/TranscribeTab.swift` |
 | `Reminders/` | `ReminderSound.swift`（提示音：系统的、个人「声音」文件夹里的、自己选的文件（拷进数据目录 `reminder-sounds/`），播放最多 30 秒、处理了就停；编号的校验，2026-11-04 用户反馈）、`ReminderPhrase.swift`（启动器一句话建提醒的解析，纯函数）、`ReminderSync.swift`（提醒列表接进全局同步）、`ReminderScreen.swift`（全屏提醒，面板 `ReminderScreenPanel`）、`ReminderGlow.swift`（边框：每屏四条贴边窄窗口）、`Reminder.swift`（一条提醒：标题、说明、表情、开关、时间规则 `Schedule`、提醒方式、全屏多久、声音、催促；三条示例；偏好里的 JSON、逐字段兜底的解码和 `sanitized`；设置页的列表纯函数和摘要）、`ReminderSchedule.swift`（纯函数：一次 / 每周 / 每月的下一次、间隔按锚点和时段、`ReminderCheck.check` 此刻哪几条响 / 算错过 / 下次几点看、`reconciled`；这台电脑的状态 `ReminderState`）、`ReminderCenter.swift`（执行层：一个睡到下一刻的计时任务、锁屏 / 解锁 / 醒来 / 改时钟的监听、间隔提醒的空闲检查、挂在刘海岛上的那一条、知道了 / 稍后；专注模式里先压着的那几条）、`ReminderFocus.swift`（专注模式滤镜 `ReminderFocusFilter` 和它现在说的 `ReminderFocus`，2026-11-17）；2026-11-04，§10「提醒」 |
 | `Notes/` | （便签，§10「便签」；2026-10-12 立项、2026-10-18 八批全部做完）**数据**：`Note.swift`（模型、标题 / 摘要、清洗和上限）、`NoteStore.swift`（单独的库、排序搜索、最近删除 30 天、落盘重试）、`NotesBackup.swift`（每日备份留 7 份、打不开时的恢复，和剪贴板的平行）、`NoteSample.swift`（空库首次放一条示例）。**入口和窗口**：`NoteCapture.swift` + `NoteCaptureView.swift`（⌥N 快速记一条）、`NotesWindow.swift` + `NotesWindowView.swift`（全部便签窗口的列表 / 搜索 / 工具栏 / 右键）、`NoteWall.swift` + `NotesWallView.swift`（便签墙的纯函数和视图）。**屏幕边缘**：`NoteEdge.swift`（开关、叫停、面板生命周期）、`NoteDeck.swift` / `NoteDeckModel.swift` / `NoteDeckState.swift` / `NoteDeckOptions.swift` / `NoteDeckLayout.swift` / `NoteDeckPill.swift` / `NoteDeckPanel.swift` / `NoteDeckView.swift`（药丸、标签列、状态机、几何、设置、面板）。**打开的便签**：`NoteSheet.swift` + `NoteSheetModel.swift` + `NotePanel.swift`（那叠和浮动共用）、`NoteFloat.swift` / `NoteFloatModel.swift` / `NoteFloatState.swift` / `NoteFloatLayout.swift` / `NoteFloatPanel.swift`（拖出来、拉大小、固定后回原位；一张一个）、`NoteFloats.swift`（同时浮几张：上限、最久没碰、几张一起记位置，2026-10-22）、`NoteFields.swift`（标题 / 正文输入框）、`NoteColorPicker.swift`（颜色菜单的「其他颜色…」：系统取色面板、最近用过，2026-10-22）。**正文**：`NoteTextView.swift` + `NoteTextView+Images.swift`（显式搭的 TextKit 1；样式只改属性；组字期间不重排不落盘）、`NoteStyles.swift`（行距、五种任务方框、代码块、文字颜色）、`NoteMarkdown.swift`（不用正则的扫描器、标记藏 / 露）、`NoteTasks.swift`（任务和列表的纯函数）、`NoteTaskBox.swift`（任务方框自己画的圆角方框：几何、五种画法、记号取色；2026-10-18）、`NotePaper.swift`（8 种纸色、6 种文字颜色）、`NoteImages.swift` + `NoteImageStore.swift` + `NoteImageAttachment.swift`（令牌、图片目录、附件字符）、`NoteImageCrop.swift`（图片的裁切层：几何纯函数 + 盖在正文滚动区上的视图，2026-10-22）、`NoteMarkdownFiles.swift`（整个 / 单条的导出导入）、`NoteRichPaste.swift`（往正文里粘网页、文稿：RTF / HTML 转成 Markdown，第四轮体检 X4）、`NoteSync.swift`（同步的合并规则：版本钟、状态后改的赢、墓碑，纯函数；2026-10-22）、`NoteSyncFolder.swift`（同步文件夹的写法、一轮该合什么、刹车、该写出去什么，纯函数；2026-10-22）、`NoteSyncDisk.swift`（读写同步文件夹：协调读写、没下载完的文件、缓存，主线程外；2026-10-23）、`NoteSyncer.swift`（同步的执行层：什么时候合、一轮怎么走、刹车、正在编辑的先不换、认出库被退回去了；2026-10-23）、`NoteSyncServer.swift`（连 WebDAV 服务器时本机镜像和服务器之间搬文件：pull / push、账、每轮请求数，主线程外；issue #18，2026-11-13）。规矩：编辑器、Markdown、任务、颜色、图片、导出导入在 mac-overlay-panel §3 §5，那叠和浮动在 §12，长相在 `mac-whisker/notes.md`，备份在 mac-clipboard §1，划词在 mac-translate §5。 |
@@ -4755,6 +4756,39 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
 **第 4 批（便签与同步、更新、导入导出、提醒、状态屏、插件）**：便签新建 / 归档 / 删 / 清空最近删除（只有条数）；同步开（文件夹 / 服务器）、停、每一轮开始（手动、文件夹还是服务器）和结果（写了几个文件、拿下几张图、删几张共用图），刹车（要删几条），停下的原因（`Problem.logLabel`：电脑名、出错原话不记）。应用内更新：每次检查（触发、最新版本、抢先体验、哪个站）、没查成、安装（现下 / 用后台下好的）、换好重开、没装成的种类和代码。设置导出（哪几类、多大、带不带密钥）、导入 / 从备份恢复（哪几类、便签跳过 / 没存上）。提醒到点 / 错过几条、推迟、压着的知道了 / 稍后、暂停 / 恢复。状态屏没授权进不去、退出（原因、盖了多久）。保持唤醒开始（多久）/ 停止；睡眠关蓝牙睡前关 / 醒来开；菜单栏收纳展开 / 收起 / 被挡着；程序坞预览弹出（哪个 App、几扇）；访达右键每一项（`Log.caseName`：只要 case 名，带的路径、App 不要）；App 快捷键列了几个；平滑滚动没授权；键位映射套用几个键盘；手势 / 鼠标键做了什么；转文字开始（语言、批量、排着几个）/ 没转成的原因。
 
 **第 5 批（查看、导出、反馈）**：`Shell/LogWindow.swift` 一扇普通窗口（同截图历史窗口）：顶上选哪一天、哪个功能（只列这一天出现过的；功能、插件用设置页的名字）、「只看问题」、搜索；一行一条（时刻、功能、话），不对劲的橙、没做成的红（报错的语义色，不是危险色）；今天那份每秒接着读新写的，没选中东西时跟着滚到底；选中几行「拷贝」/ ⌘C（经 `Paster.write`）；一天最多读后面 2 万行。`App/Diagnostics.swift` 诊断包：`logs/`（ditto 原样拷）、`environment.txt`（`AboutTab.environment` + 每块屏 + 三项授权 + 改过的设置，写法同日志的设置改动）、`crashes.txt`（`CrashReport.recent`：最近 7 天最多 5 次闪退的摘要，不带 .ips 原文），ditto 压成「Kitty Tools 诊断 日期 时分.zip」放桌面、访达里选中（桌面写不进去留在临时目录），不自动上传。入口：设置 › 关于品牌区第二排「查看日志」「导出诊断包…」；启动器「查看日志」「导出诊断包」（`MenuExtra.logs` / `.diagnostics`，不进菜单栏菜单）；「反馈问题」和闪退后岛上的「反馈」先导出诊断包再开新建问题页（正文多一句「诊断包已存到桌面…」，闪退那条不再在访达里选中 .ips——摘要已经在包里）。截图自检 `SnapshotProbeTests.logs()`（logs-*），手测 HANDTEST「日志」1–14。
+
+### 窗口布局（插件，2026-12-19 立项，0.12.0）
+
+拍板页 W1–W5、E3「全部按推荐」（对标 Rectangle；分支 `claude/n1-window-layout`）。代码在 `WindowLayout/`（§4），设置页 `Settings/WindowLayoutTab.swift`。
+
+- **W1 插件**：`Feature.windowLayout`（偏好键 `feature.windowLayout`，排在刘海岛前面），新装、升级都默认不添加，添加后才注册快捷键；归插件页「桌面」组；
+  要「辅助功能」（`pluginPermissions`，没有时按快捷键岛上说一声 + 弹系统授权框）。添加状态不同步（`syncsAddition`：一添加就占一整套 ⌃⌥、按下就要授权）。
+  设置页只有「快捷键 ›」（十九个录制框在快捷键页「窗口布局」那一节）、权限、关于；页头和介绍页一块演示（`WindowLayoutDemo`：用插件自己的算法在一块
+  虚拟屏上轮着摆居中、半屏、四分之一、三分之一、最大化、还原）。家族色自定义的陶土色（`Style.Family.windowLayout`），符号 SF 的窗格。
+- **W2 十九个动作**（`HotKeyAction.windowLayoutActions`，枚举末尾追加）：左 / 右 / 上 / 下半屏，四个四分之一，左 / 中 / 右三分之一，左 / 右三分之二，
+  最大化，几乎最大化（90%），居中，还原窗口，移到上一块 / 下一块屏幕。
+- **W3 默认键**：⌃⌥←→↑↓ 半屏、⌃⌥↩ 最大化、⌃⌥C 居中、⌃⌥U / I / J / K 四个角、⌃⌥D / F / G 三分之一、⌃⌥E / T 三分之二、⌃⌥⌫ 还原、⌃⌥⌘← / → 换屏，
+  几乎最大化不设。核过：和别的动作的默认键都不撞（单测），不是系统保留键、不是通用编辑键，⌃⌥ 不出字、别的 App 输密码时照样收得到；**撞的只有
+  「输密码时加按 ⌃」**——⌥C / ⌥D / ⌥T 在安全输入时临时挂的 ⌃⌥C / ⌃⌥D / ⌃⌥T 让给窗口布局（`secureInputFallbacks` 本来就让着设了的键），添加了
+  插件的人输密码时剪贴板、划词翻译、输入翻译要换键或改连按两下。另外照现有规矩，插件没添加时这十八个键也算查重（录制框说「和「居中」重复（窗口布局已关闭）」），
+  已经给启动器命令设了 ⌃⌥ 这些键的，添加插件后那条命令注册失败、命令表里写原因（默认键只让给别的动作存下的键，不看命令）。
+- **W4** 不做拖到屏幕边吸附（macOS 15 起系统自带）。
+- **W5 别的入口**：菜单栏右键一行「窗口布局 ›」子菜单（StatusMenuLayout 每族一行）；启动器打「左半」「最大化」「居中」、英文 left half / maximize 出对应动作
+  （`LauncherItem.aliases`）；触控板手势、鼠标按键的动作表（`TargetMenuItems` 按 `HotKeyAction.sections`）自动多一组，插件没添加时那组不列、
+  绑了的不响应（`isActive`）；速查表一组；主界面不摆格子（`Home.unlisted`：插件那一节会多出十九格）。
+- **E3 算法**：位置怎么算改写自 Rectangle（MIT，许可随包 `Resources/rectangle-LICENSE.txt`，关于页 credits 一行）的 WindowCalculation——半屏 / 四分之一
+  （HalfSplitFrameCalculation，往下取整前加 0.0001）、三分之一和三分之二（竖着的屏换成上中下）、居中（比屏大的那一边铺满，两边都大 = 最大化）、几乎最大化、
+  换屏（DisplayTransfer：贴着屏幕边的到那边照贴、没贴的按中心点比例、太长截短，四边都贴 = 铺满，横竖屏互换时贴三边的那扇改成原长居中）、屏幕先后
+  （yThenMinX：按上下分排、每排从左到右，2 块屏上一块 = 下一块）、设不进去的大小（照目标贴着的边对齐，再挪回可用区域——放不下时让左边、上边留在屏上，
+  这一处是我们自己的写法）。都在 `WindowPlacement`，纯函数、Cocoa 坐标，单测 `WindowLayoutTests`。**没搬**：它的偏好（几乎最大化的比例、分屏比例）、
+  重复按切换尺寸 / 换屏（subsequent execution）、间隙、台前调度避让、动画。
+- **执行**（`WindowLayout.perform`，主线程、按下才做）：前台 App 的焦点窗口（没有取第一扇；表单不摆），窗口算在面积最多的那块屏、用那块屏的 visibleFrame；
+  辅助功能坐标原点在主屏左上，和 Cocoa 的互换只用主屏的高（`NSScreen.screens[0]`，上下错落摆的屏也对）。摆法照 Rectangle：大小 → 位置 → 再大小；
+  App 开着 `AXEnhancedUserInterface` 时先关、摆完打开回来；换屏后大小没对上再摆一遍；读回来大小还不对就照贴边对齐、挪回屏里。读写复用
+  `DockWatcher.value / point / size`（0.3 s 超时）。**还原**按窗口记（辅助功能对象 CFEqual）：第一次摆之前的框；窗口被手动挪过（现在的框 ≠ 上次摆完读回来的）
+  就重记；还原一次就忘。App 退了的下次摆时扔掉，最多 64 扇，插件移除时全忘。ponytail：关掉的窗口那一条留到 App 退出或被挤掉；本 App 自己在前台
+  （设置窗、全部便签）时只响一声（主线程用辅助功能问自己要等到超时）。
+- 手测 HANDTEST「窗口布局」。
 
 ## 11½. Whisker 设计语言改造（2026-09-25 起）
 
