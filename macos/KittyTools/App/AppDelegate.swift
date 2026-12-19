@@ -39,6 +39,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   var shotCountdown: ShotCountdown?
   /// 录屏会话（框选之后、开录到文件挪好）：在录时录屏的入口都是停止；录制中照样能截图、识字、截图翻译（C9）
   var recorder: ScreenRecorder?
+  /// 录屏叠加的摄像头小窗（2026-12-19）：录屏框选时跟着选区出来，开录后交给 recorder，同一时间只有一个
+  lazy var recordCamera = RecordCamera()
   /// 录音会话（录音第 5 批，开录到文件挪好）：在录时录音的入口都是停止；和录屏互斥（C9-a）。手测反馈第 3 批起它可能还在
   /// 待录（控制条出来了、没开始，isStarted 为 false）：这时录音的入口是开始，不算在录（菜单标题、互斥、更新、退出都不看它）
   var audioRecorder: AudioRecorder?
@@ -169,6 +171,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   lazy var keyRemapping = KeyRemapping(rulesKey: Prefs.keyRemappingRules)
   /// 触控板手势（插件，TrackpadGestures/）：订不订触控板跟着插件添没添加、绑了什么（apply），做的那一下是 performGesture
   private(set) lazy var trackpadGestures = TrackpadGestures()
+  /// 窗口布局（插件，WindowLayout/）：按下才做，后台什么都不跑；没有辅助功能时岛上说一声、弹系统授权框
+  private(set) lazy var windowLayout: WindowLayout = {
+    let layout = WindowLayout()
+    layout.onNeedsAccess = { [unowned self] in
+      island.show(
+        "需要「辅助功能」授权", detail: "摆窗口要用", tone: .warning, actions: [.settings(for: .accessibility)])
+      Permissions.requestAccessibility()
+    }
+    return layout
+  }()
   /// 鼠标中键、侧键当快捷键（设置 › 快捷键「鼠标按键」，issue #92）：拦截跟着设了的键和辅助功能授权起停（apply），
   /// 热键停着时整条放行（HotKeyCenter.suspend / reload 经 hotKeys.mouseButtons 告诉它），做的那一下是 performTarget
   private(set) lazy var mouseButtons: MouseButtons = {
@@ -186,6 +198,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }()
   /// 片段展开（剪贴板的一项，2026-11-22）：起停在 apply（启动、偏好变了、剪贴板条目变了）
   private(set) lazy var snippetExpander = SnippetExpander(store: clipboardStore)
+  /// 按住说话（转文字插件，2026-12-19）：起停在 apply（启动、偏好变了）；录的组合经 hotKeys.holdKey 注册
+  private(set) lazy var holdToTalk: HoldToTalk = {
+    let talk = HoldToTalk()
+    talk.island = island
+    talk.hotKeys = hotKeys
+    talk.translateServices = { [unowned self] in serviceStore.services }
+    // 状态屏里键盘被拦着、录快捷键时按的是要录的组合、截图框选时按着修饰键是在调选区、前台 App 停用了全部快捷键：都不响应
+    talk.isBusy = { [unowned self] in
+      statusScreen.isActive || hotKeys.recording != nil || isCapturing
+        || OverlayPanel.isSelectingRegion(in: NSApp.windows)
+        || HotKeyBlock.rule(
+          for: NSWorkspace.shared.frontmostApplication?.bundleIdentifier, in: HotKeyBlock.stored)?
+          .blocksCommands == true
+    }
+    // 录屏录音互斥那条（C9-a）：麦克风已经在录
+    talk.recording = { [unowned self] in
+      recorder != nil
+        ? String(localized: "正在录屏")
+        : audioRecorder?.isStarted == true ? String(localized: "正在录音") : nil
+    }
+    talk.releaseSecureInput = { [unowned self] in releaseSecureInput($0) }
+    return talk
+  }()
   /// 应用内更新（读本仓库的 GitHub release）
   let updater = Updater()
   /// CleanShot 式常驻缩略图（截图飞入右下角后留在那里）
@@ -332,9 +367,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// 截图框选、状态屏、启动台开着时不弹（同程序坞预览）。面板用时建、收起后放掉（AppShortcuts 里的 TransientPanel）
   lazy var appShortcuts: AppShortcuts = {
     let shortcuts = AppShortcuts()
+    // 按住说话正按着（默认也是按住 ⌘，App 快捷键不分左右）：不弹
     shortcuts.isSuppressed = { [unowned self] in
       isCapturing || statusScreen.isActive || OverlayPanel.isSelectingRegion(in: NSApp.windows)
         || (Feature.launchpad.isOn && launchpad.isOpen) || hotKeys.recording != nil
+        || holdToTalk.isHolding
     }
     shortcuts.onHide = { [unowned self] in idleReclaim.schedule() }
     shortcuts.announce = { [unowned self] text in
@@ -560,6 +597,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
       }
     }
+    board.upload = { [unowned self] image, scale in uploadImage(image, scale: scale) }
     // 钉图上选中的字（2026-11-17）：拷贝同识字（记进剪贴板历史）；翻译同钉图的翻译（开翻译浮窗）；搜索同启动器的 ⌃↩
     board.textOutput = { [unowned self] action, text in
       switch action {
@@ -1312,12 +1350,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       case .finderMenu:
         AnyView(FinderMenuTab(keysFailed: { [unowned self] in finderKeys.hasFailed }))
       case .keepAwake: AnyView(KeepAwakeTab(keepAwake: keepAwake))
-      case .transcribe: AnyView(TranscribeTab(center: transcribeCenter))
+      case .transcribe: AnyView(TranscribeTab(center: transcribeCenter, hotKeys: hotKeys))
       case .bluetoothSnooze:
         AnyView(BluetoothSnoozeTab { [unowned self] in bluetoothSnooze.requestAccess() })
       case .smoothScroll: AnyView(SmoothScrollTab(smoothScroll: smoothScroll))
       case .appShortcuts: AnyView(AppShortcutsTab())
       case .menuBarTidy: AnyView(MenuBarTidyTab(tidy: menuBarTidy))
+      case .windowLayout: AnyView(WindowLayoutTab())
       case .keyRemapping: AnyView(KeyRemappingTab(remapping: keyRemapping))
       case .trackpadGestures:
         AnyView(
@@ -1576,6 +1615,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SharePicker.show([url], at: point)
       }
     }
+    actions.upload = { [unowned self] item in uploadHistoryItem(item) }
     actions.forget = { [unowned self] item in showShotHistory(deleting: item) }
     actions.openHistory = { [unowned self] in showShotHistory() }
     return actions

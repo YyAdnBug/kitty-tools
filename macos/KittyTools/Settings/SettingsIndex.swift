@@ -149,6 +149,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case screenshotHistorySize = "screenshot.historySize"
   case screenshotHistoryOpen = "screenshot.historyOpen"
   case screenshotHistoryClear = "screenshot.historyClear"
+  case screenshotUploadService = "screenshot.uploadService"
+  case screenshotUploadAuto = "screenshot.uploadAuto"
+  case screenshotUploadFormat = "screenshot.uploadFormat"
   case screenshotHint = "screenshot.hint"
   case screenshotLoupe = "screenshot.loupe"
   case screenshotToolbar = "screenshot.toolbar"
@@ -263,6 +266,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case transcribeOpen = "transcribe.open"
   case transcribeGlossary = "transcribe.glossary"
   case transcribeLive = "transcribe.live"
+  case transcribeHoldToTalk = "transcribe.holdToTalk"
+  case transcribeHoldKey = "transcribe.holdKey"
   case transcribeLiveCorrect = "transcribe.liveCorrect"
   // 睡眠关蓝牙
   case bluetoothLidOnly = "bluetoothSnooze.lidOnly"
@@ -301,6 +306,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case menuBarTidyPresentAuto = "menuBarTidy.presentAuto"
   case menuBarTidySpacing = "menuBarTidy.spacing"
   case menuBarTidyEngine = "menuBarTidy.engine"
+  // 窗口布局（2026-12-19）：页上只有「快捷键 ›」那一行（录制框在快捷键页）
+  case windowLayoutHotKeys = "windowLayout.hotKeys"
   case islandMenuBarIcons = "island.menuBarIcons"
   case keyRemappingKeyboard = "keyRemapping.keyboard"
   // 触控板手势（一组一项：每行是同一个偏好里的一种）
@@ -339,6 +346,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case islandFocusQuiet = "island.focusQuiet"
   case islandActions = "island.actions"
   case islandShowsHistory = "island.showsHistory"
+  case islandShelf = "island.shelf"
   case islandDisplay = "island.display"
   case islandIdleNotch = "island.idleNotch"
   case islandNotchClicks = "island.notchClicks"
@@ -985,6 +993,27 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource(
           "search.screenshot.historyClear", defaultValue: "清空,删除,截图历史,清空历史,一键清空"),
         place: .subpage(.screenshotHistory), demo: .pane("screenshot.historyClear"))
+    // 上传（2026-12-19，ShotUpload）：传到哪和截完自动上传是这台电脑自己的状态（偏好不注册默认值，不登记键）
+    case .screenshotUploadService:
+      Self.row(
+        .screenshot, "传到哪",
+        LocalizedStringResource(
+          "search.screenshot.uploadService",
+          defaultValue: "上传,图床,链接,S3,R2,OSS,COS,七牛,MinIO,WebDAV,存储桶,Access Key"),
+        place: .subpage(.screenshotUpload), demo: .pane("screenshot.upload"))
+    case .screenshotUploadAuto:
+      Self.row(
+        .screenshot, "截完自动上传",
+        LocalizedStringResource(
+          "search.screenshot.uploadAuto", defaultValue: "自动上传,上传,图床,链接"),
+        place: .subpage(.screenshotUpload), demo: .pane("screenshot.uploadAuto"))
+    case .screenshotUploadFormat:
+      Self.row(
+        .screenshot, "链接拷贝成",
+        LocalizedStringResource(
+          "search.screenshot.uploadFormat", defaultValue: "链接,网址,Markdown,HTML,图片链接,上传"),
+        keys: [Prefs.shotUploadFormat], place: .subpage(.screenshotUpload),
+        demo: .pane("screenshot.uploadFormat"))
     case .screenshotHint:
       Self.row(
         .screenshot, "框选时显示操作提示",
@@ -1545,11 +1574,25 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource(
           "search.transcribe.live", defaultValue: "边录边转,实时,字幕,录屏,录音,会议,我,对方"),
         keys: [Prefs.transcribeLive], demo: .pane("transcribe.live"))
+    case .transcribeHoldToTalk:
+      Self.row(
+        .transcribe, "按住一个键说话，松开就打出字",
+        LocalizedStringResource(
+          "search.transcribe.holdToTalk",
+          defaultValue: "按住说话,语音输入,听写,口述,说话打字,麦克风,右边的 Command"),
+        keys: [Prefs.holdToTalk], demo: .pane("transcribe.holdToTalk"))
+    case .transcribeHoldKey:
+      Self.row(
+        .transcribe, "按住哪个键",
+        LocalizedStringResource(
+          "search.transcribe.holdKey", defaultValue: "按住说话,右 Command,右 Option,快捷键,语音输入"),
+        keys: [Prefs.holdToTalkKey, Prefs.holdToTalkShortcut],
+        demo: .pane("transcribe.holdKey"))
     case .transcribeLiveCorrect:
       Self.row(
-        .transcribe, "录着时让大模型跟着改",
+        .transcribe, "说完让大模型改错字",
         LocalizedStringResource(
-          "search.transcribe.liveCorrect", defaultValue: "边录边改,实时纠错,大模型,错字,会议"),
+          "search.transcribe.liveCorrect", defaultValue: "边录边改,实时纠错,大模型,错字,会议,按住说话"),
         keys: [Prefs.transcribeLiveCorrect], demo: .pane("transcribe.liveCorrect"))
     case .transcribeGlossary:
       Self.row(
@@ -1763,6 +1806,13 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource("search.menuBarTidy.remembersMenus", defaultValue: "搜索,菜单项,记住菜单"),
         keys: [Prefs.menuBarTidyRemembersMenus], place: .advanced,
         demo: .infoPopover("menuBarTidy.remembersMenus"))
+    case .windowLayoutHotKeys:
+      Self.row(
+        .windowLayout, SettingsPage.hotkeys.titleResource,
+        LocalizedStringResource(
+          "search.windowLayout.hotKeys",
+          defaultValue: "左半屏,右半屏,上半屏,下半屏,四分之一,三分之一,三分之二,最大化,居中,还原,换屏,分屏"),
+        demo: .pane("windowLayout.tour"))
     case .menuBarTidyEngine:
       Self.row(
         .menuBarTidy, MenuBarTidyTab.engineTitle,
@@ -1967,6 +2017,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .island, "列出最近的提示",
         LocalizedStringResource("search.island.showsHistory", defaultValue: "通知"),
         keys: [Prefs.islandShowsHistory], demo: .pane("island.showsHistory"))
+    case .islandShelf:
+      Self.row(
+        .island, "文件暂存",
+        LocalizedStringResource(
+          "search.island.shelf", defaultValue: "暂存,拖文件,文件架,隔空投送,共享,临时存放,shelf"),
+        keys: [Prefs.islandShelf], demo: .pane("island.shelf"))
     case .islandDisplay:
       Self.row(
         .island, "显示在",

@@ -46,6 +46,13 @@ extension ScreenshotPane {
       PanePoint(
         spot: Spot.history, tag: "全部历史", note: "历史连同留着的原图一起删掉，不能撤销；已经存到文件夹里的文件不动。",
         beats: [900, 800, 1800])
+    case .screenshotUploadService?:
+      PanePoint(
+        spot: Spot.placed, tag: "截完的图", note: "传到 S3 兼容存储或 WebDAV，拿回一个链接；地址、密钥在「设置…」里填。")
+    case .screenshotUploadAuto?:
+      PanePoint(spot: Spot.placed, tag: "截完的图", note: "拷贝、存储完就自动传上去，链接替换剪贴板里刚拷的图。")
+    case .screenshotUploadFormat?:
+      PanePoint(note: "网址能直接打开；Markdown 和 HTML 贴进文档、网页就是一张图。")
     default: nil
     }
   }

@@ -54,7 +54,7 @@ extension SnapshotProbeTests {
         switch page {
         case .screenshot: AnyView(ScreenshotTab(shots: nil))
         case .record: AnyView(RecordTab())
-        case .transcribe: AnyView(TranscribeTab(center: center))
+        case .transcribe: AnyView(TranscribeTab(center: center, hotKeys: HotKeyCenter()))
         case .statusScreen: AnyView(StatusScreenTab(fixed: statuses))
         default: AnyView(EmptyView())
         }

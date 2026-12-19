@@ -242,6 +242,16 @@ enum Prefs {
   /// Retina 屏的截图按 1 倍大小存（产品体检 C6，默认关）：同上那几份 + 拷贝成图像都缩成点的大小（长宽各除以倍率）；
   /// 截图历史里留的原图不跟
   nonisolated static let screenshotSavesOneX = "screenshotSavesOneX"
+  /// 截图「上传并拷贝链接」（2026-12-19 拍板 U1–U3，ShotUpload）：传到哪（ShotUpload.Service 的 rawValue：s3 / webdav，
+  /// 没存过 = s3）、两种各自的配置（JSON，ShotUpload.S3 / ShotUpload.DAV；密钥、密码在钥匙串）、截完自动上传（默认关）。
+  /// 这几样决定截图发到哪、发不发：这台电脑自己的状态、**不注册默认值**——不跟着导出 / 导入、全局同步走（别人给的文件
+  /// 不该能把截图改发到他的服务器、替你打开自动上传；同截图的存储文件夹、同步的服务器）
+  nonisolated static let shotUploadService = "shotUploadService"
+  nonisolated static let shotUploadS3 = "shotUploadS3"
+  nonisolated static let shotUploadWebDAV = "shotUploadWebDAV"
+  nonisolated static let shotUploadAuto = "shotUploadAuto"
+  /// 传完拷成什么（ShotUpload.LinkFormat 的 rawValue：url 网址（默认）/ markdown / html）：只管写进剪贴板的样子，跟着导出走
+  nonisolated static let shotUploadFormat = "shotUploadFormat"
   /// 长截图自动滚动的速度（长截图面板按钮行上面那一行，记住上次；2026-11-04 用户反馈太快；ScrollSpeed 的 rawValue）：
   /// 每秒滚出 0.3 / 0.6 / 1.2 个选区高，normal 是默认
   static let scrollCaptureSpeed = "scrollCaptureSpeed"
@@ -338,6 +348,12 @@ enum Prefs {
   /// 不重复）：开着时不录声音（系统声音、麦克风、边录边出字三颗变灰，它们自己记的值不动）、录满 1 分钟自动停，停下后
   /// 自动转成 GIF（VideoJob）、只留 GIF；转不成 / 取消就存成录屏
   nonisolated static let screenRecordGIF = "screenRecordGIF"
+  /// 录制条的「摄像头」开关（2026-12-19 拍板 R1–R2，PLAN §10「录屏叠加摄像头」；默认关，记住上次，设置页不重复）：开着时屏幕上
+  /// 一个圆形的摄像头小窗（RecordCamera），录屏照常把它录进去。没问过授权时打开只记偏好，按开始、遮罩收起后才问；被拒写回关。
+  /// 跟着这台 Mac 的摄像头和授权走：不同步（SettingsSync.localKeys），照常跟着导出
+  nonisolated static let screenRecordCamera = "screenRecordCamera"
+  /// 摄像头小窗的大小：RecordCamera.Size 的 rawValue——小 / 中（默认）/ 大（小窗悬停时下面那条控件里换）
+  nonisolated static let screenRecordCameraSize = "screenRecordCameraSize"
   /// 录屏、录音用哪个麦克风（第四轮体检 X18，Windows RecordMicrophoneDevice；第七轮体检 N8 起录音也用，键名照旧）：
   /// AVCaptureDevice 的 uniqueID，没有 = 跟随系统输入。设备编号是这台 Mac 的：**不注册默认值**，不导出、不同步
   nonisolated static let screenRecordMicrophoneDevice = "screenRecordMicrophoneDevice"
@@ -401,8 +417,15 @@ enum Prefs {
   nonisolated static let transcribeGlossary = "transcribeGlossary"
   /// 录屏、录音时边录边出字（转文字第 5 批，拍板 L1：默认关；录制条上和设置 › 转文字是同一个开关）
   nonisolated static let transcribeLive = "transcribeLive"
-  /// 录着时让大模型跟着改（拍板 A1：默认关；打开那一刻说明文字会一段段发出去）
+  /// 让大模型改错字（拍板 A1：默认关；打开那一刻说明文字会发出去）：边录边出字时每说完一句改，按住说话松开后先改再粘（2026-12-19）
   nonisolated static let transcribeLiveCorrect = "transcribeLiveCorrect"
+  /// 按住说话（转文字插件，2026-12-19 拍板 V1–V4，Transcribe/HoldToTalk.swift）：默认关——按着键时开麦克风。下面三个跟着这台 Mac
+  /// （麦克风、辅助功能授权和接的键盘各台不同）：注册默认值、导出 / 导入带着，不同步（SettingsSync.localKeys）
+  nonisolated static let holdToTalk = "holdToTalk"
+  /// 按住哪个键（HoldToTalkKey 的 rawValue；默认 rightCommand，shortcut = 下面录的组合）
+  nonisolated static let holdToTalkKey = "holdToTalkKey"
+  /// 按住说话录的组合（HotKey 的 JSON；空 = 没录。HoldToTalk.storedShortcut 读时再查一遍能不能用）
+  nonisolated static let holdToTalkShortcut = "holdToTalkShortcut"
   /// 保持唤醒的定时（KeepAwakePlan.Schedule 的 JSON；注册默认值 "" = 关着、工作日 9:00–18:00）：跟着设置导出，
   /// **不同步**（SettingsSync.localKeys，拍板 B4：台式机要、笔记本不一定要）
   nonisolated static let keepAwakeSchedule = "keepAwakeSchedule"
@@ -786,6 +809,11 @@ enum Prefs {
   static let islandActionsOff = "islandActionsOff"
   /// 那一张上列不列最近的提示（2026-11-14 起默认不列：各家刘海 App 都不在刘海里放提示历史；这个开关是 0.9.0 加的，那一版默认列）
   static let islandShowsHistory = "islandShowsHistory"
+  /// 刘海岛的文件暂存（2026-12-19，Shell/IslandShelf.swift）：拖着文件靠近刘海时长出一格、那一张上一排暂存的文件（默认开；
+  /// 跟着导出、同步）。关着时不装拖放的监听，架子上的东西留着
+  static let islandShelf = "islandShelf"
+  /// 架子上的文件（路径数组，新放的在前；IslandShelf 存取）。这台 Mac 自己的东西：**不注册默认值**——不导出、不同步
+  static let islandShelfItems = "islandShelfItems"
   /// 那一张上显示月历（默认关；2026-11-14，Shell/IslandCalendar.swift）。日期网格不要授权，所以它照常导出、同步；
   /// 旁边今天的日程看这台 Mac 给没给「日历」授权
   static let islandCalendar = "islandCalendar"
@@ -1067,6 +1095,7 @@ enum Prefs {
       screenshotCopyAs: "image",
       screenshotSavesJPEG: false,
       screenshotSavesOneX: false,
+      shotUploadFormat: "url",
       scrollCaptureSpeed: ScrollSpeed.normal.rawValue,
       screenshotKeepsColors: false,
       screenshotShowsHint: true,
@@ -1092,6 +1121,8 @@ enum Prefs {
       screenRecordShowsClicks: false,
       screenRecordShowsKeys: false,
       screenRecordGIF: false,
+      screenRecordCamera: false,
+      screenRecordCameraSize: RecordCamera.Size.medium.rawValue,
       audioRecordSource: AudioRecorder.Source.microphone.rawValue,
       audioRecordStartsImmediately: false,
       statusScreenExitHint: true,
@@ -1124,6 +1155,7 @@ enum Prefs {
       islandActionsOff: "",
       islandShowsHistory: false,
       islandCalendar: false,
+      islandShelf: true,
       islandNotchClicks: true,
       islandDisplay: Island.Display.notched.rawValue,
       islandIdleNotch: false,
@@ -1166,6 +1198,9 @@ enum Prefs {
       transcribeGlossary: "",
       transcribeLive: false,
       transcribeLiveCorrect: false,
+      holdToTalk: false,
+      holdToTalkKey: HoldToTalkKey.rightCommand.rawValue,
+      holdToTalkShortcut: "",
       keepAwakeSchedule: "",
       keepAwakeApps: [String](),
       keepAwakeStopOnLock: true,

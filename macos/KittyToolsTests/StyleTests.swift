@@ -309,13 +309,17 @@ struct IslandExcerptTests {
       // 第四轮体检 U6：归档的岛
       NotesWindowModel.archivedSymbol,
       ShelfCard.gifIslandSymbol, ShelfCard.compressIslandSymbol,
+      // 截图上传（2026-12-19）
+      ShotUpload.islandSymbol,
+      // 刘海岛的文件暂存：清空了
+      "tray.circle.fill",
     ]
     let bare = [
       HotKeyAction.statusScreen.symbol, "square.and.arrow.down", "questionmark.folder",
       "clock.arrow.circlepath", "keyboard", "character.bubble", "character.bubble.fill",
-      "pin.slash",
+      "pin.slash", ShotUpload.menuSymbol, "cloud.fill", "server.rack",
       "doc.on.doc", "qrcode", "sparkles", "text.badge.star", "pin.fill", "pin",
-      "folder.badge.minus",
+      "folder.badge.minus", "externaldrive.fill",
     ]
     for symbol in plated + bare {
       #expect(NSImage.symbol(symbol) != nil, "\(symbol)")

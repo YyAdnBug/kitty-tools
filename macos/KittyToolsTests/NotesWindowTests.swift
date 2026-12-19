@@ -677,8 +677,11 @@ struct NotesWindowTests {
   /// 三个全局动作追加在末尾（注册 id 是下标；启动台、截图历史、刘海岛、晾衣绳、主界面……延时截图又接在它们后面）；
   /// 只有「快速记一条」有默认键 ⌥N；「便签」一节在「截图与录制」之后、「提醒」之前（功能管理拍板 M3），三项按这个顺序
   @Test func hotKeyActions() throws {
+    // 窗口布局的十九个（2026-12-19）接在最后
+    let layout = HotKeyAction.windowLayoutActions
+    #expect(Array(HotKeyAction.allCases.suffix(layout.count)) == layout)
     #expect(
-      Array(HotKeyAction.allCases.suffix(25)) == [
+      Array(HotKeyAction.allCases.dropLast(layout.count).suffix(25)) == [
         .noteCapture, .noteNew, .noteAll, .launchpad, .shotHistory, .island, .clothesline, .home,
         .reminderNew, .keepAwake, .appShortcuts, .noteDeck, .delayedScreenshot, .recordPause,
         .noteFromSelection, .snippets, .transcribe, .menuBarTidy, .menuBarTidyAll,
@@ -720,9 +723,13 @@ struct NotesWindowTests {
         && targets[start + 8] == "appShortcuts" && targets[start + 9] == "transcribe"
         && targets[start + 10] == "menuBarTidy" && targets[start + 11] == "menuBarTidyAll"
         && targets[start + 12] == "menuBarTidyPanel" && targets[start + 13] == "menuBarTidyProfile"
-        && targets[start + 14] == "menuBarTidyPresent"
-        && targets[start + 15] == "island" && targets[start + 16] == "home"
-        && targets[start + 17] == "settings")
+        && targets[start + 14] == "menuBarTidyPresent")
+    // 窗口布局的十九个（2026-12-19）在菜单栏收纳和刘海岛之间
+    let layout = HotKeyAction.windowLayoutActions.map(\.rawValue)
+    #expect(Array(targets[start + 15..<start + 15 + layout.count]) == layout)
+    let after = start + 15 + layout.count
+    #expect(
+      targets[after] == "island" && targets[after + 1] == "home" && targets[after + 2] == "settings")
     #expect(launcher[start..<start + 3].map(\.title) == ["快速记一条", "新建便签", "全部便签"])
     for item in launcher[start..<start + 3] {
       #expect(item.symbol == item.hotKeyAction?.symbol, "\(item.title)")

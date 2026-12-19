@@ -795,11 +795,15 @@ struct ShortcutsSheet: View {
           Entry(text: "留住时按列表里有的组合（比如 ⌘S）：执行那一项"),
           Entry("Esc", text: "先清空搜索，再按一次收起；点外面、切 App 也收起"),
         ]),
-      // 转文字（插件，2026-12-03）：文字稿窗口里的键（TranscriptView）；全局键「转文字…」默认不设
+      // 转文字（插件，2026-12-03）：文字稿窗口里的键（TranscriptView）；全局键「转文字…」默认不设。
+      // 按住说话（2026-12-19，HoldToTalk）：按哪个键现读设置（录的组合没录时写「设好的组合」）
       Group(
         title: "转文字", symbol: HotKeyAction.transcribe.symbol, color: Style.Family.screenshot,
         globals: [.transcribe],
         entries: [
+          Entry(
+            HoldToTalk.currentKeyLabel(),
+            text: "单独按住说话，松开就把字粘进光标所在的地方（在设置里打开「按住说话」、换键；按得太短、按成组合键的不算）"),
           Entry("␣", text: "文字稿窗口里播放 / 暂停（不在查找框里时）"),
           Entry("⌘F", text: "在文字稿里查找"),
           Entry("⌘W", text: "关掉文字稿窗口"),
@@ -817,6 +821,14 @@ struct ShortcutsSheet: View {
           Entry(String(localized: "右键"), text: "小箭头的菜单：收起、全部显示、设置"),
           Entry("←→", "↑↓", text: "面板里：挪选中；↩ 或空格打开它真的菜单"),
           Entry(text: "面板里：按图标右上角的字母直达；右键一个是它的右键菜单"),
+        ]),
+      // 窗口布局（插件，2026-12-19，WindowLayout/）：十九个全局键都在快捷键页「窗口布局」那一节，没有面板里的键
+      Group(
+        title: "窗口布局", symbol: SettingsPage.windowLayout.symbol,
+        color: Style.Family.windowLayout, globals: HotKeyAction.windowLayoutActions,
+        entries: [
+          Entry(text: "摆的是前台 App 当前的窗口，避开菜单栏和程序坞；「还原窗口」回到第一次摆之前的样子"),
+          Entry(text: "启动器里打「左半」「最大化」「居中」也能摆"),
         ]),
       // 刘海岛（mac-whisker S2，2026-10-26）：一直列；2026-11-13 起点刘海那一行和全局键归刘海岛插件，没添加时只剩提示那一行
       Group(

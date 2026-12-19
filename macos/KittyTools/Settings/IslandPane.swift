@@ -175,7 +175,7 @@ struct IslandPane: View {
       return .board(.outer, open: step >= 1 && notchClicks, peek: step == 0 || !notchClicks)
     case .islandHoverExpands?, .islandHoverDelay?:
       return step >= 1 && hoverExpands ? .card(.awake) : .ears(.awake, peek: true)
-    case .islandShowsHistory?, .islandMenuBarIcons?, .islandActions?, nil:
+    case .islandShowsHistory?, .islandMenuBarIcons?, .islandActions?, .islandShelf?, nil:
       return .board(.outer, open: true, peek: false)
     case .islandNowPlaying?: return nowPlaying ? .ears(wing, peek: false) : .notch(peek: false)
     case .islandTrackPeek?:
@@ -687,6 +687,9 @@ extension IslandPane {
         spot: Spot.history, tag: "最近的提示", note: "那一张下面列出这次打开以来的提示，新的在前；不列也照常弹提示。")
     case .islandMenuBarIcons?:
       return PanePoint(spot: Spot.icons, tag: "收起的菜单栏图标", note: "菜单栏收纳收起来的图标排成一排，点一个打开它的菜单。")
+    case .islandShelf?:
+      return PanePoint(
+        spot: Spot.board, tag: "点刘海那一张", note: "拖着文件靠近刘海，岛长出一格，松手就放进去；点刘海那一张上能打开、拖走、共享。")
     case .islandActions?:
       if let action = detail.flatMap(HotKeyAction.init(rawValue:)) {
         return PanePoint(

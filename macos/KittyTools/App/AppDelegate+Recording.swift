@@ -15,7 +15,7 @@ extension AppDelegate {
         NSRectFromString)
       guard
         let outcome = await frozenSelection(
-          "录屏", { await RegionSelector.record($0, lastRegion: lastRegion) })
+          "录屏", { await RegionSelector.record($0, lastRegion: lastRegion, camera: recordCamera) })
       else { return nil }
       switch outcome {
       case .color(let hex): copyColor(hex)
@@ -121,8 +121,8 @@ extension AppDelegate {
   /// barCorner：拖过的录制条的右下角（全局坐标），录制 HUD 接在那里
   func beginRecording(_ region: CGRect, barCorner: CGPoint? = nil) {
     // 截图里按 R 时已经问过（SelectionSession.recordingBlocker，停在截图里）；框选期间状态还可能变（系统睡眠停了录音、
-    // 更新开始装），这里兜底
-    guard !refusesRecording(.screen) else { return }
+    // 更新开始装），这里兜底。框选留下的摄像头小窗跟着收
+    guard !refusesRecording(.screen) else { return recordCamera.close() }
     // 倒数的那几秒便签的药丸不响应（canFanNotes），扇着的一列先收起；打开着的便签留着（它是内容，会录进去）
     noteEdge?.suspend(.keepsOpen)
     closeReadyAudio()  // 录音控制条开着、还没开始：收掉，照常录屏（录屏和录音只留一个）
@@ -140,10 +140,11 @@ extension AppDelegate {
     guard
       let recorder = ScreenRecorder(
         region: region, directory: ScreenshotOutput.saveDirectory, hotKeys: hotKeys,
-        island: island, live: liveCaptions?.hooks, barCorner: barCorner,
+        island: island, live: liveCaptions?.hooks, barCorner: barCorner, camera: recordCamera,
         onFinish: { [weak self] in self?.recorded($0, .screen) })
     else {
       liveCaptions = nil
+      recordCamera.close()
       return island.show("没能开始录屏", detail: "找不到选区所在的屏幕", tone: .warning)
     }
     self.recorder = recorder
@@ -184,10 +185,14 @@ extension AppDelegate {
     if result.reason == .denied { Permissions.Kind.screenRecording.openSettings() }
     // 开着麦克风但之前拒绝过：开录时只出了警告岛，这时才打开（开录前打开会盖住选区、录进画面）
     if result.microphoneDenied { Permissions.Kind.microphone.openSettings() }
+    // 开着摄像头但之前拒绝过（录屏叠加摄像头）：同麦克风到这时才打开；麦克风页刚打开的这次不管它（再开一页会把前一个盖掉）
+    if result.cameraDenied, !result.microphoneDenied { Permissions.Kind.camera.openSettings() }
     // 开着显示按键但没有辅助功能授权（手测反馈第 2 批）：同样到这时才去授权（Permissions.grant，第五轮体检 U11：从没问过
     // 只弹系统框——它自己带「打开系统设置」，也让本 App 进系统设置的列表；问过了才打开辅助功能页，不再两样一起来）。
     // 麦克风页刚打开的这次不管它（再弹框、再开一页会把前一个盖掉，用户只看得到后一个）：开关已经弹回，下次打开显示按键再提示
-    if result.keysDenied, !result.microphoneDenied { Permissions.grant(.accessibility) }
+    if result.keysDenied, !result.microphoneDenied, !result.cameraDenied {
+      Permissions.grant(.accessibility)
+    }
     // 录成 GIF（issue #73）：录像还没挪，先转
     if result.gif, let video = result.file { return convertRecording(video, result) }
     presentRecording(result, medium)

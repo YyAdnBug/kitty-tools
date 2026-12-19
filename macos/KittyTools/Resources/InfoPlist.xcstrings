@@ -55,6 +55,24 @@
         }
       }
     },
+    "NSCameraUsageDescription" : {
+      "comment" : "Info.plist 权限说明（中文改 Config/Info.plist）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows your camera in a small bubble while you record the screen."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于录屏时在画面上叠加摄像头小窗"
+          }
+        }
+      }
+    },
     "NSDesktopFolderUsageDescription" : {
       "comment" : "Info.plist 权限说明（中文改 Config/Info.plist）",
       "extractionState" : "manual",
@@ -62,13 +80,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lets Kitty Tools open and reveal Desktop files you pick in the Launcher or Clipboard History, and create new files from Finder Menu."
+            "value" : "Lets Kitty Tools open and reveal Desktop files you pick in the Launcher or Clipboard History or keep on the Notch shelf, and create new files from Finder Menu."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用于打开、显示你在启动器和剪贴板历史里选中的桌面文件，和在访达右键里新建文件"
+            "value" : "用于打开、显示你在启动器和剪贴板历史里选中的桌面文件、放在刘海岛暂存里的桌面文件，和在访达右键里新建文件"
           }
         }
       }
@@ -80,13 +98,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lets Kitty Tools open and reveal Documents files you pick in the Launcher or Clipboard History, and create new files from Finder Menu."
+            "value" : "Lets Kitty Tools open and reveal Documents files you pick in the Launcher or Clipboard History or keep on the Notch shelf, and create new files from Finder Menu."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用于打开、显示你在启动器和剪贴板历史里选中的文稿文件，和在访达右键里新建文件"
+            "value" : "用于打开、显示你在启动器和剪贴板历史里选中的文稿文件、放在刘海岛暂存里的文稿文件，和在访达右键里新建文件"
           }
         }
       }
@@ -98,13 +116,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lets Kitty Tools open and reveal Downloads files you pick in the Launcher or Clipboard History, and create new files from Finder Menu."
+            "value" : "Lets Kitty Tools open and reveal Downloads files you pick in the Launcher or Clipboard History or keep on the Notch shelf, and create new files from Finder Menu."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用于打开、显示你在启动器和剪贴板历史里选中的下载文件，和在访达右键里新建文件"
+            "value" : "用于打开、显示你在启动器和剪贴板历史里选中的下载文件、放在刘海岛暂存里的下载文件，和在访达右键里新建文件"
           }
         }
       }

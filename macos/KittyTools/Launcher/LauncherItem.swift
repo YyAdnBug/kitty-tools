@@ -269,6 +269,26 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
     .menuBarTidyPanel: "Open Hidden Icons Panel Menu Bar Tidy 菜单栏 面板 收纳",
     .menuBarTidyProfile: "Switch Menu Bar Profile 菜单栏 配置档 收纳",
     .menuBarTidyPresent: "Menu Bar Presentation Mode 菜单栏 演示 隐私 收纳",
+    // 窗口布局（插件，2026-12-19，拍板 W5）：打「左半」「最大化」「居中」、英文的 left half、maximize 都出这一项；都带「窗口」「窗口布局」
+    .layoutLeftHalf: "Left Half Window Snap Tile 左半 左边 左屏 窗口 分屏 窗口布局",
+    .layoutRightHalf: "Right Half Window Snap Tile 右半 右边 右屏 窗口 分屏 窗口布局",
+    .layoutTopHalf: "Top Half Window Snap 上半 上边 窗口 分屏 窗口布局",
+    .layoutBottomHalf: "Bottom Half Window Snap 下半 下边 窗口 分屏 窗口布局",
+    .layoutTopLeft: "Top Left Quarter Corner Window 左上 左上角 窗口 分屏 窗口布局",
+    .layoutTopRight: "Top Right Quarter Corner Window 右上 右上角 窗口 分屏 窗口布局",
+    .layoutBottomLeft: "Bottom Left Quarter Corner Window 左下 左下角 窗口 分屏 窗口布局",
+    .layoutBottomRight: "Bottom Right Quarter Corner Window 右下 右下角 窗口 分屏 窗口布局",
+    .layoutFirstThird: "First Left Third Window 左三分之一 三分之一 窗口 分屏 窗口布局",
+    .layoutCenterThird: "Center Middle Third Window 中间三分之一 三分之一 窗口 分屏 窗口布局",
+    .layoutLastThird: "Last Right Third Window 右三分之一 三分之一 窗口 分屏 窗口布局",
+    .layoutFirstTwoThirds: "First Left Two Thirds Window 左三分之二 三分之二 窗口 分屏 窗口布局",
+    .layoutLastTwoThirds: "Last Right Two Thirds Window 右三分之二 三分之二 窗口 分屏 窗口布局",
+    .layoutMaximize: "Maximize Window Fill Zoom 最大化 铺满 放大 全屏 窗口 窗口布局",
+    .layoutAlmostMaximize: "Almost Maximize Window 几乎最大化 接近最大化 最大化 窗口 窗口布局",
+    .layoutCenter: "Center Window Middle 居中 中间 窗口 窗口布局",
+    .layoutRestore: "Restore Window Undo Layout 还原 恢复 撤销 窗口 窗口布局",
+    .layoutPreviousDisplay: "Previous Display Screen Monitor Move Window 上一块屏幕 上一个显示器 换屏 窗口 窗口布局",
+    .layoutNextDisplay: "Next Display Screen Monitor Move Window 下一块屏幕 下一个显示器 换屏 窗口 窗口布局",
   ]
 
   /// trimsEllipsis：菜单栏那一项的标题去掉菜单的「…」（中文原文、英文同样去掉再进搜索名）

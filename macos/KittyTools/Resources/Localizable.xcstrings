@@ -268,6 +268,16 @@
         }
       }
     },
+    "%@ · 自动上传" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Auto-upload"
+          }
+        }
+      }
+    },
     "%@ · 还没设" : {
       "localizations" : {
         "en" : {
@@ -973,6 +983,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ (Unavailable)"
+          }
+        }
+      }
+    },
+    "%@（现在）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (current)"
           }
         }
       }
@@ -1770,6 +1790,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld 个文件还在原处" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld files are still where they were"
           }
         }
       }
@@ -3261,6 +3291,16 @@
         }
       }
     },
+    "AWS S3、Cloudflare R2、阿里云 OSS、腾讯云 COS、七牛、MinIO 都行。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Works with AWS S3, Cloudflare R2, Alibaba Cloud OSS, Tencent Cloud COS, Qiniu and MinIO."
+          }
+        }
+      }
+    },
     "Anthropic" : {
       "shouldTranslate" : false
     },
@@ -3946,6 +3986,46 @@
         }
       }
     },
+    "S3 兼容存储" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S3-Compatible"
+          }
+        }
+      }
+    },
+    "S3 兼容存储：AWS S3、Cloudflare R2、阿里云 OSS、腾讯云 COS、七牛、MinIO 都行，填接入地址、存储桶和一对密钥。WebDAV 用单独的一套账号和文件夹，和同步的分开。Secret、密码存在这台 Mac 的钥匙串里；这几样都不跟着导出和同步。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S3-compatible storage: AWS S3, Cloudflare R2, Alibaba Cloud OSS, Tencent Cloud COS, Qiniu and MinIO all work; enter the endpoint, bucket and a key pair. WebDAV uses its own account and folder, separate from sync. The secret and password are kept in this Mac’s keychain; none of this is exported or synced."
+          }
+        }
+      }
+    },
+    "Secret 不对，签名对不上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The secret is wrong; the signature doesn’t match"
+          }
+        }
+      }
+    },
+    "Secret 存在这台 Mac 的钥匙串里，不跟着导出和同步。填了公开访问地址（自定义域名、CDN，对着存储桶的根），链接就用它拼。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The secret is kept in this Mac’s keychain and isn’t exported or synced. If you enter a public URL (custom domain or CDN pointing at the bucket root), links are built from it."
+          }
+        }
+      }
+    },
     "Swift 6.2 新功能" : {
       "localizations" : {
         "en" : {
@@ -4042,6 +4122,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "VPN (%@)"
+          }
+        }
+      }
+    },
+    "WebDAV" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WebDAV"
           }
         }
       }
@@ -8159,16 +8249,16 @@
     "search.general.homeClick" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "主界面,左键,左键菜单,弹出菜单,菜单栏图标,点图标,关闭主界面,不要主界面,一键关闭,空面板"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Home,Left Click,Left-Click Menu,Show Menu,Menu Bar Icon,Click Icon,Turn Off Home,Disable Home,Hide Home,Empty Panel"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "主界面,左键,左键菜单,弹出菜单,菜单栏图标,点图标,关闭主界面,不要主界面,一键关闭,空面板"
           }
         }
       }
@@ -9121,6 +9211,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "细边,轮廓"
+          }
+        }
+      }
+    },
+    "search.island.shelf" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shelf,Drag Files,File Shelf,AirDrop,Share,Temporary,Stash"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "暂存,拖文件,文件架,隔空投送,共享,临时存放,shelf"
           }
         }
       }
@@ -11183,6 +11290,57 @@
         }
       }
     },
+    "search.screenshot.uploadAuto" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "auto upload,upload,image host,link"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "自动上传,上传,图床,链接"
+          }
+        }
+      }
+    },
+    "search.screenshot.uploadFormat" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "link,URL,Markdown,HTML,image link,upload"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "链接,网址,Markdown,HTML,图片链接,上传"
+          }
+        }
+      }
+    },
+    "search.screenshot.uploadService" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "upload,image host,link,S3,R2,OSS,COS,Qiniu,MinIO,WebDAV,bucket,Access Key"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "上传,图床,链接,S3,R2,OSS,COS,七牛,MinIO,WebDAV,存储桶,Access Key"
+          }
+        }
+      }
+    },
     "search.screenshot.windowShadow" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -11540,6 +11698,40 @@
         }
       }
     },
+    "search.transcribe.holdKey" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hold to talk,right Command,right Option,shortcut,voice typing"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "按住说话,右 Command,右 Option,快捷键,语音输入"
+          }
+        }
+      }
+    },
+    "search.transcribe.holdToTalk" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hold to talk,voice typing,dictation,speak to type,push to talk,microphone,right Command"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "按住说话,语音输入,听写,口述,说话打字,麦克风,右边的 Command"
+          }
+        }
+      }
+    },
     "search.transcribe.language" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -11580,13 +11772,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "live fix,real-time correction,AI,typos,meeting"
+            "value" : "live fix,real-time correction,AI,typos,meeting,hold to talk"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "边录边改,实时纠错,大模型,错字,会议"
+            "value" : "边录边改,实时纠错,大模型,错字,会议,按住说话"
           }
         }
       }
@@ -11893,6 +12085,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "查词,音标,例句"
+          }
+        }
+      }
+    },
+    "search.windowLayout.hotKeys" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "left half,right half,top half,bottom half,quarter,third,two thirds,maximize,center,restore,move to display,split"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "左半屏,右半屏,上半屏,下半屏,四分之一,三分之一,三分之二,最大化,居中,还原,换屏,分屏"
           }
         }
       }
@@ -12856,6 +13065,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "收藏"
+          }
+        }
+      }
+    },
+    "us-east-1，R2 填 auto" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "us-east-1; use auto for R2"
           }
         }
       }
@@ -14125,6 +14344,16 @@
         }
       }
     },
+    "「说完让大模型改错字」开着：说完的字先发给大模型改，再粘进去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Fix errors with AI after speaking” is on: what you say is sent to the AI model to fix before it’s pasted"
+          }
+        }
+      }
+    },
     "一个 App" : {
       "localizations" : {
         "en" : {
@@ -14413,6 +14642,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "一次最多按住 %lld 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold for up to %lld seconds at a time"
           }
         }
       }
@@ -14752,6 +14991,66 @@
         }
       }
     },
+    "上传" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload"
+          }
+        }
+      }
+    },
+    "上传失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload Failed"
+          }
+        }
+      }
+    },
+    "上传并拷贝链接" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload and Copy Link"
+          }
+        }
+      }
+    },
+    "上传的设置不全" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload settings are incomplete"
+          }
+        }
+      }
+    },
+    "上传的设置不全，到 设置 › 截图 › 上传 里填" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload settings are incomplete; fill them in at Settings › Screenshot › Upload"
+          }
+        }
+      }
+    },
+    "上半屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top Half"
+          }
+        }
+      }
+    },
     "上次" : {
       "localizations" : {
         "en" : {
@@ -15042,6 +15341,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Next"
+          }
+        }
+      }
+    },
+    "下半屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bottom Half"
           }
         }
       }
@@ -16006,6 +16315,16 @@
         }
       }
     },
+    "中号" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Medium"
+          }
+        }
+      }
+    },
     "中文输入法里单按 ⇧ 会切中英文，按住松开时可能也切" : {
       "localizations" : {
         "en" : {
@@ -16042,6 +16361,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The middle button normally opens links in new tabs in browsers and pans in some apps; add apps that should keep it to “Turn Off in These Apps” below"
+          }
+        }
+      }
+    },
+    "中间三分之一" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Center Third"
           }
         }
       }
@@ -16408,6 +16737,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Each step moves brightness or volume by a quarter of the system’s step, like pressing the brightness or volume keys while holding ⇧⌥."
+          }
+        }
+      }
+    },
+    "什么都不跑；按下快捷键时才读写那一扇窗口，记着摆之前的大小好还原" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing runs in the background. It only reads and moves that one window when you press a shortcut, and remembers the earlier frame for Restore Window"
           }
         }
       }
@@ -17102,22 +17441,32 @@
         }
       }
     },
-    "会打开录着时让大模型跟着改（录到的话一句句发给大模型）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Will turn on Fix Errors with AI While Recording (what’s recorded is sent to an AI model sentence by sentence)"
-          }
-        }
-      }
-    },
     "会打开抢先体验" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Early Access will turn on"
+          }
+        }
+      }
+    },
+    "会打开按住说话（按着那个键时开麦克风）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Will turn on Hold to Talk (the microphone turns on while you hold the key)"
+          }
+        }
+      }
+    },
+    "会打开让大模型改错字（说的话会发给大模型）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Will turn on fixing errors with AI (what you say is sent to an AI model)"
           }
         }
       }
@@ -17178,6 +17527,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Each app quits and reopens; apps with unsaved work ask you first"
+          }
+        }
+      }
+    },
+    "传到 S3 兼容存储或 WebDAV，拿回一个链接；地址、密钥在「设置…」里填。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploads to S3-compatible storage or WebDAV and gets a link back. Enter the address and keys in “Set Up…”."
+          }
+        }
+      }
+    },
+    "传到哪" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload to"
           }
         }
       }
@@ -18856,6 +19225,16 @@
         }
       }
     },
+    "先设置传到哪" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set where to upload first"
+          }
+        }
+      }
+    },
     "光圈开到最大，快门 15 到 25 秒，ISO 从 1600 试起。" : {
       "localizations" : {
         "en" : {
@@ -19196,6 +19575,26 @@
         }
       }
     },
+    "公开访问地址" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Public URL"
+          }
+        }
+      }
+    },
+    "公开访问地址要是 http 或 https 开头的网址" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The public URL must start with http or https"
+          }
+        }
+      }
+    },
     "共 %lld 扇窗口" : {
       "localizations" : {
         "en" : {
@@ -19308,6 +19707,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Share…"
+          }
+        }
+      }
+    },
+    "共享全部" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share All"
           }
         }
       }
@@ -19498,6 +19907,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Close the open note and put the tabs away; keep typing in the app you were using"
+          }
+        }
+      }
+    },
+    "关掉摄像头" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn Off Camera"
           }
         }
       }
@@ -20430,6 +20849,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reduce Interruptions"
+          }
+        }
+      }
+    },
+    "几乎最大化" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Almost Maximize"
           }
         }
       }
@@ -22868,6 +23297,16 @@
         }
       }
     },
+    "区域不对" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wrong region"
+          }
+        }
+      }
+    },
     "医护" : {
       "localizations" : {
         "en" : {
@@ -23124,6 +23563,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hold by itself for a moment: shows every shortcut in the current app’s menus; release to close (set which key and how long in Settings)"
+          }
+        }
+      }
+    },
+    "单独按住说话，松开就把字粘进光标所在的地方（在设置里打开「按住说话」、换键；按得太短、按成组合键的不算）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold it by itself and talk, let go to paste the text where the cursor is (turn on “Hold to Talk” and change the key in Settings; taps that are too short or part of a shortcut don’t count)"
+          }
+        }
+      }
+    },
+    "单独的一套账号和文件夹，和同步用的分开。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Its own account and folder, separate from the ones used for sync."
           }
         }
       }
@@ -24248,6 +24707,16 @@
         }
       }
     },
+    "另一个摆窗口的工具也在运行，同样的快捷键两边都会响；在那边关掉或改掉这些键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another window manager is running, so the same shortcuts trigger both; turn them off or change them there"
+          }
+        }
+      }
+    },
     "另一个收纳菜单栏图标的 App 正在运行" : {
       "localizations" : {
         "en" : {
@@ -24526,6 +24995,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Works only while selecting and annotating screenshots; single keys are fine."
+          }
+        }
+      }
+    },
+    "只在按着键的时候听" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It listens only while you hold the key"
           }
         }
       }
@@ -25122,6 +25601,16 @@
         }
       }
     },
+    "可不填，如 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optional, e.g. %@"
+          }
+        }
+      }
+    },
     "可以不填，如 hello" : {
       "localizations" : {
         "en" : {
@@ -25212,6 +25701,56 @@
         }
       }
     },
+    "可能被别的 App 占着，等一下再试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another app may be using it. Try again in a moment."
+          }
+        }
+      }
+    },
+    "可能被别的 App 占着，这段录屏不带摄像头" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another app may be using it. This screen recording won’t include the camera."
+          }
+        }
+      }
+    },
+    "右三分之一" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right Third"
+          }
+        }
+      }
+    },
+    "右三分之二" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right Two Thirds"
+          }
+        }
+      }
+    },
+    "右上四分之一" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top Right Quarter"
+          }
+        }
+      }
+    },
     "右上角" : {
       "localizations" : {
         "en" : {
@@ -25238,6 +25777,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Top-Right Tap"
+          }
+        }
+      }
+    },
+    "右下四分之一" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bottom Right Quarter"
           }
         }
       }
@@ -25272,6 +25821,16 @@
         }
       }
     },
+    "右半屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right Half"
+          }
+        }
+      }
+    },
     "右边" : {
       "localizations" : {
         "en" : {
@@ -25288,6 +25847,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Window scroll bars often sit along the right edge; the top (menu bar) is the hardest to hit by accident."
+          }
+        }
+      }
+    },
+    "右边的 ⇧" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right ⇧"
+          }
+        }
+      }
+    },
+    "右边的 ⌃" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right ⌃"
+          }
+        }
+      }
+    },
+    "右边的 ⌘" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right ⌘"
+          }
+        }
+      }
+    },
+    "右边的 ⌘、⌥、⌃、⇧ 选一个，或者录一个组合按住。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick the right-side ⌘, ⌥, ⌃ or ⇧, or record a shortcut to hold."
+          }
+        }
+      }
+    },
+    "右边的 ⌥" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right ⌥"
           }
         }
       }
@@ -25954,6 +26563,16 @@
         }
       }
     },
+    "后面的画面里没有摄像头小窗" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The rest of the recording won’t show the camera bubble"
+          }
+        }
+      }
+    },
     "吗？" : {
       "localizations" : {
         "en" : {
@@ -26064,6 +26683,16 @@
         }
       }
     },
+    "启动器、菜单栏、触控板手势和鼠标按键里也能摆" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Also works from the Launcher, the menu bar, Trackpad Gestures and mouse buttons"
+          }
+        }
+      }
+    },
     "启动器按用过的次数和时间排序，空搜索框里先列收藏（⌘D 加入），再列「常用」。在「常用」里选中一项按 ⌘⌫ 可以单独移除，⌘Z 撤销。关掉后排序照样按用过的学。" : {
       "localizations" : {
         "en" : {
@@ -26146,6 +26775,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "In Launcher, type the app’s name or an item from its menu; in the panel, press / to search."
+          }
+        }
+      }
+    },
+    "启动器里打「左半」「最大化」「居中」也能摆" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Or type “left half”, “maximize” or “center” in the Launcher"
+          }
+        }
+      }
+    },
+    "启动器里打「左半」「最大化」，菜单栏、触控板手势和鼠标按键里也能摆" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type “left half” or “maximize” in the Launcher; the menu bar, Trackpad Gestures and mouse buttons work too"
           }
         }
       }
@@ -26726,6 +27375,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Already used by another Kitty Tools shortcut, so it wasn’t registered"
+          }
+        }
+      }
+    },
+    "和转文字的「按住说话」重复" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same as “Hold to Talk” in Transcribe"
           }
         }
       }
@@ -28100,6 +28759,26 @@
         }
       }
     },
+    "在哪个 App 里都行：按住一个键说话，松开就把识别出的字打进光标处。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Works in any app: hold a key and talk; let go and the words are typed at the cursor."
+          }
+        }
+      }
+    },
+    "在哪个输入框里都行：按着时才开麦克风，刘海岛上跟着出字，松开粘进去、也记进剪贴板历史。按得太短、按成组合键的不算；用这个键打快捷键时，先按住它停一下再按别的键，麦克风也会开一下马上关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Works in any text field: the microphone is on only while you hold the key, the words show up in the Notch, and when you let go they’re pasted in and saved to Clipboard History. Taps that are too short or part of a shortcut don’t count; if you pause on this key before pressing another key in a shortcut, the microphone turns on briefly"
+          }
+        }
+      }
+    },
     "在图上选字" : {
       "localizations" : {
         "en" : {
@@ -28358,6 +29037,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "In empty space, creates a text, Markdown or Office file, or one from your templates, ready to rename."
+          }
+        }
+      }
+    },
+    "在系统设置里允许后再打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow it in System Settings, then turn it on again"
           }
         }
       }
@@ -28800,6 +29489,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Edit in the panel"
+          }
+        }
+      }
+    },
+    "地址里别带用户名和密码，填到下面的框里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t put a username or password in the address; use the fields below"
           }
         }
       }
@@ -29632,6 +30331,16 @@
         }
       }
     },
+    "大号" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Large"
+          }
+        }
+      }
+    },
     "大图标带名字，一行五个" : {
       "localizations" : {
         "en" : {
@@ -29678,6 +30387,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "AI Model"
+          }
+        }
+      }
+    },
+    "大模型 %lld 秒没回" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The AI model didn’t answer within %lld seconds"
           }
         }
       }
@@ -30032,6 +30751,26 @@
         }
       }
     },
+    "存储桶" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bucket"
+          }
+        }
+      }
+    },
+    "存储桶不在这个接入地址上，看看区域和路径风格" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The bucket isn’t at this endpoint; check the region and path style"
+          }
+        }
+      }
+    },
     "存储选项" : {
       "localizations" : {
         "en" : {
@@ -30219,6 +30958,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Secure Input is off"
+          }
+        }
+      }
+    },
+    "安全输入开着，按住说话用不了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Secure Input blocks Hold to Talk"
           }
         }
       }
@@ -30479,6 +31228,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wrong password. Try again."
+          }
+        }
+      }
+    },
+    "密码存在这台 Mac 的钥匙串里。文件夹没有的话上传时新建；公开访问地址对着这个文件夹，不填时链接是 WebDAV 的地址，多半要登录才看得到。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The password is kept in this Mac’s keychain. The folder is created on the first upload if it doesn’t exist. The public URL points at this folder; without it, links use the WebDAV address, which usually needs a login to view."
           }
         }
       }
@@ -31065,6 +31824,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lowercase"
+          }
+        }
+      }
+    },
+    "小号" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Small"
           }
         }
       }
@@ -31761,6 +32530,36 @@
         }
       }
     },
+    "左三分之一" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left Third"
+          }
+        }
+      }
+    },
+    "左三分之二" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left Two Thirds"
+          }
+        }
+      }
+    },
+    "左上四分之一" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top Left Quarter"
+          }
+        }
+      }
+    },
     "左上角" : {
       "localizations" : {
         "en" : {
@@ -31791,6 +32590,16 @@
         }
       }
     },
+    "左下四分之一" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bottom Left Quarter"
+          }
+        }
+      }
+    },
     "左下角" : {
       "localizations" : {
         "en" : {
@@ -31817,6 +32626,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bottom-Left Tap"
+          }
+        }
+      }
+    },
+    "左半屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left Half"
           }
         }
       }
@@ -31873,6 +32692,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld s"
+          }
+        }
+      }
+    },
+    "已上传" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploaded"
           }
         }
       }
@@ -32953,6 +33782,16 @@
         }
       }
     },
+    "已复制，回到原处按 ⌘V 粘贴" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied: go back and press ⌘V to paste"
+          }
+        }
+      }
+    },
     "已存 %lld 张" : {
       "localizations" : {
         "en" : {
@@ -33031,6 +33870,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saved as “%@”"
+          }
+        }
+      }
+    },
+    "已存，不改就留空" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved; leave empty to keep"
           }
         }
       }
@@ -34119,6 +34968,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Minimized, Hidden, On Another Desktop and so on"
+          }
+        }
+      }
+    },
+    "已有 %lld 个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld already here"
           }
         }
       }
@@ -36111,6 +36970,16 @@
         }
       }
     },
+    "录一个快捷键…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record a Shortcut…"
+          }
+        }
+      }
+    },
     "录下来的画面里有没有鼠标指针；录制条开着「显示点按」时，点一下画一个圈。" : {
       "localizations" : {
         "en" : {
@@ -36217,6 +37086,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The recording"
+          }
+        }
+      }
+    },
+    "录完再按住说话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Hold to Talk after you stop recording"
           }
         }
       }
@@ -36513,26 +37392,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Records the sound your Mac plays"
-          }
-        }
-      }
-    },
-    "录着时把文字发给大模型？" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Send Text to an AI Model While Recording?"
-          }
-        }
-      }
-    },
-    "录着时让大模型跟着改" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fix Errors with AI While Recording"
           }
         }
       }
@@ -38084,6 +38943,16 @@
         }
       }
     },
+    "截图原样传上去、不加密，拿到链接的人都看得到。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshots are uploaded as-is, unencrypted; anyone with the link can see them."
+          }
+        }
+      }
+    },
     "截图和录屏选项" : {
       "localizations" : {
         "en" : {
@@ -38110,6 +38979,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Include the pointer in screenshots"
+          }
+        }
+      }
+    },
+    "截图拷贝、存储、另存为之后自动传上去。传完时剪贴板没被别处改过，链接就替换刚拷的图（开着剪贴板历史时图还在历史里）；改过的话不动剪贴板，刘海岛上给「拷贝链接」。钉图、识字、截图翻译不传。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshots are uploaded after you copy, save or save as. If nothing else was copied in the meantime, the link replaces the copied image (with Clipboard History on, the image stays there); otherwise the clipboard is left alone and the Notch offers “Copy Link”. Pinning, text recognition and screenshot translation don’t upload."
           }
         }
       }
@@ -38328,6 +39207,16 @@
         }
       }
     },
+    "截完传到 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploads to %@ after capture"
+          }
+        }
+      }
+    },
     "截完图挂上去（设置 › 截图「截完图放哪」）" : {
       "localizations" : {
         "en" : {
@@ -38354,6 +39243,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The capture"
+          }
+        }
+      }
+    },
+    "截完自动上传" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload After Capture"
           }
         }
       }
@@ -38614,6 +39513,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Expands on the last character; save it empty to remove the keyword"
+          }
+        }
+      }
+    },
+    "打完那几个字再按 ⌘V 粘贴" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish typing those characters, then press ⌘V to paste"
           }
         }
       }
@@ -38880,6 +39789,26 @@
         }
       }
     },
+    "打开「按住说话」时听你说话，只在按着键的时候开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listens to you when “Hold to Talk” is on, only while you hold the key"
+          }
+        }
+      }
+    },
+    "打开「按住说话」时认出按住的键、把字粘进输入框" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notices the key you hold and pastes the words into the text field when “Hold to Talk” is on"
+          }
+        }
+      }
+    },
     "打开「词典」" : {
       "localizations" : {
         "en" : {
@@ -39086,6 +40015,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open Screenshot History…"
+          }
+        }
+      }
+    },
+    "打开摄像头设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Camera Settings"
           }
         }
       }
@@ -39536,6 +40475,16 @@
         }
       }
     },
+    "找不到摄像头" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No camera found"
+          }
+        }
+      }
+    },
     "找不到文件夹（没连上、被移走，或者没有访问权限）" : {
       "localizations" : {
         "en" : {
@@ -39798,6 +40747,36 @@
         }
       }
     },
+    "把文件拖到刘海上暂存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag files onto the notch to keep them here"
+          }
+        }
+      }
+    },
+    "把文件拖到菜单栏正中暂存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag files to the middle of the menu bar to keep them here"
+          }
+        }
+      }
+    },
+    "把文件拖到这里暂存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag files here to keep them"
+          }
+        }
+      }
+    },
     "把现在列出来的全选上（筛选、搜索之外的不算）" : {
       "localizations" : {
         "en" : {
@@ -39854,6 +40833,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Put the translation back on the screenshot where the text was and pin it in place"
+          }
+        }
+      }
+    },
+    "把说的话发给大模型？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send What You Say to an AI Model?"
           }
         }
       }
@@ -40362,6 +41351,36 @@
         }
       }
     },
+    "拖着文件靠近刘海时岛长出一格，松手就放进去；点刘海那一张上能打开、拖走、共享。只记位置、不拷贝文件：原文件被删或挪走，就从这里消失。拖到别处后从这里拿掉，按住 ⌥ 拖是拷贝、留着。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag files near the notch and a slot opens; let go to drop them in. Click the notch to open, drag out, or share them. Only the location is kept, nothing is copied: if the original is deleted or moved, it disappears from here. Dragging a file out takes it off the shelf; hold ⌥ while dragging to copy it and keep it here."
+          }
+        }
+      }
+    },
+    "拖着文件靠近刘海，先放在这里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag files to the notch to keep them for later"
+          }
+        }
+      }
+    },
+    "拖着文件靠近刘海，岛长出一格，松手就放进去；点刘海那一张上能打开、拖走、共享。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag files near the notch and a slot opens; drop to keep them there. Open, drag out or share them from the notch card."
+          }
+        }
+      }
+    },
     "拖进「应用程序」后可在 设置 › 通用 里开启登录时打开" : {
       "localizations" : {
         "en" : {
@@ -40530,6 +41549,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A click when you copy, save, or pin; Translate Screenshot and Capture Text stay silent."
+          }
+        }
+      }
+    },
+    "拷贝、存储完就传，链接进剪贴板" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploads after copy or save; link goes to clipboard"
+          }
+        }
+      }
+    },
+    "拷贝、存储完就自动传上去，链接替换剪贴板里刚拷的图。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploads right after you copy or save; the link replaces the image you just copied to the clipboard."
           }
         }
       }
@@ -40730,6 +41769,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy that one"
+          }
+        }
+      }
+    },
+    "拷贝链接" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Link"
           }
         }
       }
@@ -41366,6 +42415,16 @@
         }
       }
     },
+    "按住一个键说话，松开就打出字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold a key to talk, let go to type it"
+          }
+        }
+      }
+    },
     "按住一个键，看当前 App 的全部快捷键" : {
       "localizations" : {
         "en" : {
@@ -41412,6 +42471,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hold the modifier and press Tab to pick a window, then let go to switch to it; every app’s windows are here."
+          }
+        }
+      }
+    },
+    "按住哪个键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key to hold"
           }
         }
       }
@@ -41486,6 +42555,46 @@
         }
       }
     },
+    "按住说话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold to Talk"
+          }
+        }
+      }
+    },
+    "按住说话没能出字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold to Talk didn’t get any text"
+          }
+        }
+      }
+    },
+    "按住说话要麦克风授权" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold to Talk needs microphone access"
+          }
+        }
+      }
+    },
+    "按住这个组合说话，松开出字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold this shortcut to talk, let go to type"
+          }
+        }
+      }
+    },
     "按住这么久才弹出；平时按 ⌘C 这类组合时一闪而过，不会弹。" : {
       "localizations" : {
         "en" : {
@@ -41502,6 +42611,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hold down the chosen key; after a moment all shortcuts of the frontmost app appear, and they go away when you let go"
+          }
+        }
+      }
+    },
+    "按住键说话，说完再松开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold the key while you talk, then let go"
           }
         }
       }
@@ -41586,6 +42705,16 @@
         }
       }
     },
+    "按得太久，这一段没要" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Held too long, so this was discarded"
+          }
+        }
+      }
+    },
     "按快捷键之后" : {
       "localizations" : {
         "en" : {
@@ -41602,6 +42731,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Start recording immediately from the shortcut"
+          }
+        }
+      }
+    },
+    "按快捷键把前台 App 当前的窗口摆到半屏、四分之一、三分之一或三分之二，最大化、居中，或挪到上一块 / 下一块屏；摆的时候避开菜单栏和程序坞。「还原窗口」回到第一次摆之前的样子。旁白开着时，只带 ⌃⌥ 的键让给旁白（它的导航也用 ⌃⌥）。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press a shortcut to move the front app’s current window to a half, a quarter, a third or two thirds of the screen, maximize or center it, or move it to the previous or next display, keeping clear of the menu bar and Dock. Restore Window puts it back the way it was before the first move. While VoiceOver is on, keys that use only ⌃⌥ are left to VoiceOver (it navigates with ⌃⌥ too)."
+          }
+        }
+      }
+    },
+    "按快捷键把前台窗口摆到半屏、四分之一、三分之一，或者最大化、居中、换屏；「还原窗口」回到原来的样子。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press a shortcut to move the front window to a half, quarter or third of the screen, maximize, center or move it to another display. “Restore Window” puts it back."
+          }
+        }
+      }
+    },
+    "按快捷键把当前窗口摆到半屏、三分之一、最大化或另一块屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move the current window to a half, a third, the full screen or another display with a shortcut"
+          }
+        }
+      }
+    },
+    "按快捷键把当前窗口摆到左右上下半屏、四个角、三分之一或三分之二，最大化、居中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snap the current window to the left, right, top or bottom half, a corner, a third or two thirds, or maximize or center it, with a shortcut"
           }
         }
       }
@@ -41898,6 +43067,16 @@
         }
       }
     },
+    "挪到上一块 / 下一块屏时大小和位置按比例换算；摆错了一键还原" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moving to the previous or next display keeps its size and position in proportion; one key puts it back"
+          }
+        }
+      }
+    },
     "挪动了就重新计时，所以划过菜单栏不会叫出来。" : {
       "localizations" : {
         "en" : {
@@ -42076,6 +43255,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Try another word. Press Esc to clear"
+          }
+        }
+      }
+    },
+    "换了服务器或用户名，重新填" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server or username changed; enter it again"
           }
         }
       }
@@ -42524,6 +43713,26 @@
         }
       }
     },
+    "接上之后再点" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect it, then try again"
+          }
+        }
+      }
+    },
+    "接上摄像头再试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect a camera and try again"
+          }
+        }
+      }
+    },
     "接上电源时" : {
       "localizations" : {
         "en" : {
@@ -42570,6 +43779,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Catches the mouse wheel and glides it on a separate thread; leaves the trackpad alone and does nothing while you’re not scrolling"
+          }
+        }
+      }
+    },
+    "接入地址" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endpoint"
           }
         }
       }
@@ -43484,6 +44703,36 @@
         }
       }
     },
+    "摄像头" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera"
+          }
+        }
+      }
+    },
+    "摄像头小窗" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera bubble"
+          }
+        }
+      }
+    },
+    "摄像头小窗：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera bubble: %@"
+          }
+        }
+      }
+    },
     "摄像头开始用了" : {
       "localizations" : {
         "en" : {
@@ -43494,12 +44743,92 @@
         }
       }
     },
+    "摄像头断开了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera disconnected"
+          }
+        }
+      }
+    },
+    "摄像头这会儿开不了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera unavailable right now"
+          }
+        }
+      }
+    },
+    "摄像头：关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera: Off"
+          }
+        }
+      }
+    },
+    "摄像头：开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera: On"
+          }
+        }
+      }
+    },
+    "摄像头：开\n小窗能拖动，在录制区域里的部分会录进画面" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera: On\nDrag the bubble around; the part inside the recording area is recorded."
+          }
+        }
+      }
+    },
     "摄影" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Photography"
+          }
+        }
+      }
+    },
+    "摆到哪" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where it goes"
+          }
+        }
+      }
+    },
+    "摆的是前台 App 当前的窗口，避开菜单栏和程序坞；「还原窗口」回到第一次摆之前的样子" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moves the front app’s current window, keeping clear of the menu bar and Dock; Restore Window puts it back the way it was before the first move"
+          }
+        }
+      }
+    },
+    "摆窗口要用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needed to move windows"
           }
         }
       }
@@ -44922,6 +46251,16 @@
         }
       }
     },
+    "放进暂存了 %lld 个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added %lld to the shelf"
+          }
+        }
+      }
+    },
     "放进来的 App 启动台里不显示，后面的往前补；搜索也搜不到。" : {
       "localizations" : {
         "en" : {
@@ -45242,6 +46581,16 @@
         }
       }
     },
+    "文件太大，服务器不收" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file is too large for the server"
+          }
+        }
+      }
+    },
     "文件太大，选一个 20 MB 以内的短音频" : {
       "localizations" : {
         "en" : {
@@ -45382,6 +46731,16 @@
         }
       }
     },
+    "文件拖到刘海上先放着，点刘海拿出来打开、拖走或隔空投送" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drop files on the notch to keep them for later, then click the notch to open, drag out, or AirDrop them"
+          }
+        }
+      }
+    },
     "文件搜索" : {
       "localizations" : {
         "en" : {
@@ -45398,6 +46757,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "File search can now find files in Desktop, Documents, and Downloads"
+          }
+        }
+      }
+    },
+    "文件暂存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File shelf"
           }
         }
       }
@@ -46136,6 +47505,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arrow keys move the selection and turn pages at the edges, ↩ opens; type to search, Esc closes. Click the button on the right for every key."
+          }
+        }
+      }
+    },
+    "旁白开着，这个键让给旁白（它的导航也是 ⌃⌥）；关掉旁白就回来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VoiceOver is on, so this key is left to VoiceOver (it navigates with ⌃⌥ too); it comes back when VoiceOver is off"
+          }
+        }
+      }
+    },
+    "旁白开着：只带 ⌃⌥ 的键让给旁白，带 ⌘ 的照常" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VoiceOver is on: keys with only ⌃⌥ are left to VoiceOver; ones with ⌘ still work"
           }
         }
       }
@@ -47146,6 +48535,26 @@
         }
       }
     },
+    "暂存清空了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shelf cleared"
+          }
+        }
+      }
+    },
+    "暂存里已经有了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already on the shelf"
+          }
+        }
+      }
+    },
     "暂时不看的便签可以归档，要用时再取消归档" : {
       "localizations" : {
         "en" : {
@@ -47644,6 +49053,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "最大化" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maximize"
           }
         }
       }
@@ -48674,6 +50093,22 @@
         }
       }
     },
+    "服务器拒绝了（HTTP %@ · %@）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server refused (HTTP %1$@ · %2$@)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "服务器拒绝了（HTTP %1$@ · %2$@）"
+          }
+        }
+      }
+    },
     "服务器没开或者端口不对" : {
       "localizations" : {
         "en" : {
@@ -49144,6 +50579,16 @@
         }
       }
     },
+    "松开之后换了地方" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You switched somewhere else after letting go"
+          }
+        }
+      }
+    },
     "松开修饰键后" : {
       "localizations" : {
         "en" : {
@@ -49160,6 +50605,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Let go to switch to the selected window, or keep the panel open and press ↩ or click one to switch."
+          }
+        }
+      }
+    },
+    "松手放进暂存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drop to add to the shelf"
           }
         }
       }
@@ -50110,6 +51565,16 @@
         }
       }
     },
+    "正在上传…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploading…"
+          }
+        }
+      }
+    },
     "正在下载 %@ · %lld%%" : {
       "localizations" : {
         "en" : {
@@ -50176,6 +51641,16 @@
         }
       }
     },
+    "正在出字…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Getting the text…"
+          }
+        }
+      }
+    },
     "正在分别压缩 %lld 项…" : {
       "localizations" : {
         "en" : {
@@ -50222,6 +51697,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Syncing…"
+          }
+        }
+      }
+    },
+    "正在听…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listening…"
           }
         }
       }
@@ -50442,6 +51927,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Controls playback in Music and Spotify when Now Playing can’t read it"
+          }
+        }
+      }
+    },
+    "正在改错字…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fixing errors…"
           }
         }
       }
@@ -51376,32 +52871,12 @@
         }
       }
     },
-    "每说完一句就交给大模型改错字，录完的文字稿就是改过的；改过的字照样标出来、能撤回" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Each finished sentence goes to an AI model to fix misrecognized words, so the transcript is already fixed when you stop; changes are still marked and can be undone"
-          }
-        }
-      }
-    },
     "每说完一句就交给大模型改错字，改过的标出来、能撤回。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Each finished sentence goes to the AI model to fix mistakes; corrections are marked and can be undone."
-          }
-        }
-      }
-    },
-    "每说完一句，文字就发给「%@」，录到的是别人的话也一样。录音本身不上传。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "After each sentence, the text is sent to “%@”, including what other people say. The recording itself isn’t uploaded."
           }
         }
       }
@@ -51781,6 +53256,16 @@
         }
       }
     },
+    "没听清" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Didn’t catch that"
+          }
+        }
+      }
+    },
     "没在保持唤醒" : {
       "localizations" : {
         "en" : {
@@ -51791,12 +53276,12 @@
         }
       }
     },
-    "没在转的时候什么都不跑；识别在系统服务里做" : {
+    "没在转的时候什么都不跑；打开了「按住说话」时看着那个键有没有单独按住，按着时才开麦克风；识别在系统服务里做" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nothing runs unless it’s transcribing; recognition happens in a system service"
+            "value" : "Nothing runs unless it’s transcribing; with “Hold to Talk” on, it watches whether that key is held by itself and turns on the microphone only while it is; recognition happens in a system service"
           }
         }
       }
@@ -52651,6 +54136,26 @@
         }
       }
     },
+    "没有摄像头和辅助功能授权" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Camera or Accessibility permission"
+          }
+        }
+      }
+    },
+    "没有摄像头授权" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Camera permission"
+          }
+        }
+      }
+    },
     "没有收起的图标" : {
       "localizations" : {
         "en" : {
@@ -53043,6 +54548,26 @@
         }
       }
     },
+    "没有这个 Access Key ID" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No such Access Key ID"
+          }
+        }
+      }
+    },
+    "没有这个存储桶" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No such bucket"
+          }
+        }
+      }
+    },
     "没有进程在监听这个端口" : {
       "localizations" : {
         "en" : {
@@ -53089,6 +54614,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not hidden"
+          }
+        }
+      }
+    },
+    "没有麦克风、摄像头和辅助功能授权" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Microphone, Camera, or Accessibility permission"
+          }
+        }
+      }
+    },
+    "没有麦克风和摄像头授权" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Microphone or Camera permission"
           }
         }
       }
@@ -53529,6 +55074,16 @@
         }
       }
     },
+    "没能改错字，粘的是原文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t fix errors, so the original was pasted"
+          }
+        }
+      }
+    },
     "没能放到压缩包旁边" : {
       "localizations" : {
         "en" : {
@@ -53685,6 +55240,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t resume recording"
+          }
+        }
+      }
+    },
+    "没能编码这张截图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t encode this screenshot"
+          }
+        }
+      }
+    },
+    "没能自动上传" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Upload Automatically"
           }
         }
       }
@@ -54351,6 +55926,16 @@
         }
       }
     },
+    "添加后按 ⌃⌥← → ↑ ↓ 摆到半屏、⌃⌥↩ 最大化；别的键在快捷键页里看和改" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Once added, press ⌃⌥← → ↑ ↓ for halves and ⌃⌥↩ to maximize; see and change the other keys in Shortcuts"
+          }
+        }
+      }
+    },
     "添加后自己工作，没有快捷键和菜单" : {
       "localizations" : {
         "en" : {
@@ -54617,6 +56202,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clear History…"
+          }
+        }
+      }
+    },
+    "清空暂存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear Shelf"
           }
         }
       }
@@ -55303,12 +56898,12 @@
         }
       }
     },
-    "点刘海叫出快捷动作，录屏计时、提醒倒数、正在播放挂在刘海两边、点开是卡片" : {
+    "点刘海叫出快捷动作，录屏计时、提醒倒数、正在播放挂在刘海两边、点开是卡片，文件拖到刘海上暂存" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Click the notch for quick actions. Recording timers, reminder countdowns, and Now Playing sit beside the notch and open into cards."
+            "value" : "Click the notch for quick actions. Recording timers, reminder countdowns, and Now Playing sit beside the notch and open into cards. Drag files onto the notch to keep them for later."
           }
         }
       }
@@ -55369,6 +56964,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "When you click the notch, a month calendar appears below the Quick Actions; click it to open Calendar."
+          }
+        }
+      }
+    },
+    "点刘海那一张" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notch card"
           }
         }
       }
@@ -56632,22 +58237,22 @@
         }
       }
     },
-    "用快捷键叫出快捷动作和最近的提示" : {
+    "用快捷键叫出快捷动作和最近的提示；文件拖到菜单栏正中先放着，叫出来再拿走" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Use a shortcut for quick actions and recent notices"
+            "value" : "Use a shortcut for quick actions and recent notices; drop files in the middle of the menu bar to keep them, then pick them up from there"
           }
         }
       }
     },
-    "用快捷键叫出快捷动作，提醒倒数、下一个日程挂在菜单栏上、点开是卡片" : {
+    "用快捷键叫出快捷动作，提醒倒数、下一个日程挂在菜单栏上、点开是卡片，文件拖到菜单栏正中暂存" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quick actions from a shortcut; countdowns and events sit in the menu bar"
+            "value" : "Quick actions from a shortcut; countdowns and events sit in the menu bar; drop files in the middle of the menu bar to keep them"
           }
         }
       }
@@ -56738,6 +58343,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Replace the original with the first successful translation (the text selected in your note or in the original app)"
+          }
+        }
+      }
+    },
+    "用路径风格（主机/存储桶，MinIO 多半要勾）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use path style (host/bucket; MinIO usually needs it)"
           }
         }
       }
@@ -57596,12 +59211,12 @@
         }
       }
     },
-    "看着指针有没有停在刘海上；打开了系统提示才听电源、耳机、网络，打开了正在播放才起一个读播放信息的小进程，打开了下一个日程才读日历，打开了整点报时、日程的提示音或开始时的卡才看别的 App 有没有在用麦克风（不听声音），打开了音量和亮度才接那五个键。不添加时提示照常弹" : {
+    "看着指针有没有停在刘海上；开着文件暂存时看鼠标的按下、拖动、松开，按下时读一下拖放剪贴板变没变，拖到刘海附近才看里面有没有文件；打开了系统提示才听电源、耳机、网络，打开了正在播放才起一个读播放信息的小进程，打开了下一个日程才读日历，打开了整点报时、日程的提示音或开始时的卡才看别的 App 有没有在用麦克风（不听声音），打开了音量和亮度才接那五个键。不添加时提示照常弹" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Watches for the pointer resting on the notch. Listens for power, headphones, and network only with System Notices on, runs a small helper for playback info only with Now Playing on, reads your calendar only with Next Event on, checks whether another app is using the microphone (without listening) only with the hourly chime, event sound, or event start alerts on, and takes over the five volume and brightness keys only with Volume and Brightness on. Without the plugin, notices still appear."
+            "value" : "Watches for the pointer resting on the notch. With File Shelf on, watches mouse presses, drags, and releases, checks on each press whether the drag clipboard changed, and only looks for files in it when a drag nears the notch. Listens for power, headphones, and network only with System Notices on, runs a small helper for playback info only with Now Playing on, reads your calendar only with Next Event on, checks whether another app is using the microphone (without listening) only with the hourly chime, event sound, or event start alerts on, and takes over the five volume and brightness keys only with Volume and Brightness on. Without the plugin, notices still appear."
           }
         }
       }
@@ -58138,6 +59753,26 @@
         }
       }
     },
+    "移到上一块屏幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move to Previous Display"
+          }
+        }
+      }
+    },
+    "移到下一块屏幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move to Next Display"
+          }
+        }
+      }
+    },
     "移到始终隐藏" : {
       "localizations" : {
         "en" : {
@@ -58280,6 +59915,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove"
+          }
+        }
+      }
+    },
+    "移除后它的快捷键交还给系统和别的 App；改过的键留着，再添加就回来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removing it hands its shortcuts back to macOS and other apps; keys you changed are kept and come back when you add it again"
           }
         }
       }
@@ -58637,12 +60282,52 @@
         }
       }
     },
+    "窗口,分屏,半屏,左半屏,右半屏,四分之一,三分之一,三分之二,最大化,几乎最大化,居中,还原,换屏,上一块屏幕,下一块屏幕,显示器,快捷键,辅助功能,window,snap,tile,maximize" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "window,split,half,left half,right half,quarter,third,two thirds,maximize,almost maximize,center,restore,move to display,previous display,next display,display,monitor,shortcut,accessibility,snap,tile"
+          }
+        }
+      }
+    },
     "窗口多时自动变小" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gets smaller with more windows"
+          }
+        }
+      }
+    },
+    "窗口布局" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Window Layout"
+          }
+        }
+      }
+    },
+    "窗口布局现在的样子" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Window Layout right now"
+          }
+        }
+      }
+    },
+    "窗口布局的位置算法改写自 Rectangle（MIT 许可）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Window Layout’s placement math is adapted from Rectangle (MIT License)"
           }
         }
       }
@@ -60611,6 +62296,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The URL is incomplete"
+          }
+        }
+      }
+    },
+    "网址可以直接打开；Markdown 和 HTML 贴进文档、网页就是一张图。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A URL opens directly; Markdown and HTML show up as an image when pasted into a document or web page."
+          }
+        }
+      }
+    },
+    "网址能直接打开；Markdown 和 HTML 贴进文档、网页就是一张图。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A URL opens directly; Markdown and HTML show up as an image when pasted into a document or web page."
           }
         }
       }
@@ -63430,6 +65135,16 @@
         }
       }
     },
+    "设好的组合" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Shortcut"
+          }
+        }
+      }
+    },
     "设置" : {
       "localizations" : {
         "en" : {
@@ -64162,6 +65877,26 @@
         }
       }
     },
+    "说完的文字会发给「%@」，录到的是别人的话也一样。录音本身不上传。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What you say is sent to “%@” as text, including what other people say. The recording itself isn’t uploaded."
+          }
+        }
+      }
+    },
+    "说完让大模型改错字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fix errors with AI after speaking"
+          }
+        }
+      }
+    },
     "说明" : {
       "localizations" : {
         "en" : {
@@ -64532,6 +66267,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reading"
+          }
+        }
+      }
+    },
+    "读写前台窗口的位置和大小；没有它摆不了窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reads and sets the position and size of the front window; without it, windows can’t be moved"
           }
         }
       }
@@ -65049,6 +66794,16 @@
         }
       }
     },
+    "路径前缀" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Path prefix"
+          }
+        }
+      }
+    },
     "跳动条和进度条" : {
       "localizations" : {
         "en" : {
@@ -65409,6 +67164,16 @@
         }
       }
     },
+    "输入法正在打字，已复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Input method is composing, so it was copied"
+          }
+        }
+      }
+    },
     "输入监听" : {
       "localizations" : {
         "en" : {
@@ -65485,6 +67250,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Download it before using live captions (transcribing a file asks separately). macOS downloads it from Apple; progress shows in the Notch."
+          }
+        }
+      }
+    },
+    "边录边出字时每说完一句就改，改过的字在文字稿里标出来、能撤回；按住说话松开后先改再粘" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With live captions, each sentence is fixed as you finish it, and fixed words are marked in the transcript so you can undo them; with Hold to Talk, the text is fixed before it’s pasted"
           }
         }
       }
@@ -65751,6 +67526,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restore"
+          }
+        }
+      }
+    },
+    "还原窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Window"
           }
         }
       }
@@ -66299,6 +68084,26 @@
         }
       }
     },
+    "还没设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not set up"
+          }
+        }
+      }
+    },
+    "还没设置，点「设置…」填" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not set up; click “Settings…”"
+          }
+        }
+      }
+    },
     "还没设键：点右边的录制框按下新组合；右键这一行可以选在不在主界面显示。" : {
       "localizations" : {
         "en" : {
@@ -66643,6 +68448,16 @@
         }
       }
     },
+    "这个地址没加密（http），密钥签名和截图在网上都是明文的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This address isn’t encrypted (http); the signature and screenshots travel in plain text"
+          }
+        }
+      }
+    },
     "这个插件还没添加" : {
       "localizations" : {
         "en" : {
@@ -66835,6 +68650,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Every script in this folder is listed in the Launcher; new scripts are saved here too."
+          }
+        }
+      }
+    },
+    "这个文件所在的盘没接上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The disk this file is on isn’t connected"
           }
         }
       }
@@ -67259,6 +69084,16 @@
         }
       }
     },
+    "这台 Mac 的时间和服务器差太多" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac’s clock is too far off from the server"
+          }
+        }
+      }
+    },
     "这台 Mac 的系统设置里没有访达扩展的入口（macOS 15.2 起才有）：在终端里运行「%@」打开它。" : {
       "localizations" : {
         "en" : {
@@ -67295,6 +69130,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Profiles aren’t available on this macOS version"
+          }
+        }
+      }
+    },
+    "这对密钥没有写这个存储桶的权限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This key pair can’t write to this bucket"
           }
         }
       }
@@ -67499,6 +69344,26 @@
         }
       }
     },
+    "这段录屏不带摄像头" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This screen recording won’t include the camera"
+          }
+        }
+      }
+    },
+    "这段录屏不带摄像头、不显示按键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This screen recording won’t include the camera or show keystrokes"
+          }
+        }
+      }
+    },
     "这段录屏不带麦克风" : {
       "localizations" : {
         "en" : {
@@ -67515,6 +69380,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This screen recording won’t include the microphone or show keystrokes"
+          }
+        }
+      }
+    },
+    "这段录屏不带麦克风和摄像头" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This screen recording won’t include the microphone or camera"
+          }
+        }
+      }
+    },
+    "这段录屏不带麦克风和摄像头、不显示按键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This screen recording won’t include the microphone or camera, or show keystrokes"
           }
         }
       }
@@ -67785,6 +69670,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Long"
+          }
+        }
+      }
+    },
+    "连上了，能写进去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected; can write"
           }
         }
       }
@@ -69843,6 +71738,26 @@
         }
       }
     },
+    "链接已拷贝" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link Copied"
+          }
+        }
+      }
+    },
+    "链接拷贝成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy link as"
+          }
+        }
+      }
+    },
     "链接显示网页标题和图片" : {
       "localizations" : {
         "en" : {
@@ -70294,16 +72209,16 @@
     },
     "阿里云翻译出错（错误码 %@）：%@" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "阿里云翻译出错（错误码 %1$@）：%2$@"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alibaba Cloud Translate error (code %1$@): %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "阿里云翻译出错（错误码 %1$@）：%2$@"
           }
         }
       }
@@ -71305,6 +73220,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mic Starts"
+          }
+        }
+      }
+    },
+    "麦克风打不开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t open the microphone"
           }
         }
       }

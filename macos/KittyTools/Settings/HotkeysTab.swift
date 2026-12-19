@@ -308,8 +308,8 @@ struct HotKeyRow: View {
     case .global(let action): action.rowTitle
     case .shot(let key): key.title
     case .command(_, let title): title
-    // 快捷键页不列触控板手势发的键、鼠标键（鼠标键在自己那一节）
-    case .gesture, .mouse, .mouseKeys: target.title
+    // 快捷键页不列触控板手势发的键、鼠标键（鼠标键在自己那一节）、按住说话（在设置 › 转文字）
+    case .gesture, .mouse, .mouseKeys, .holdToTalk: target.title
     }
   }
 
@@ -319,6 +319,7 @@ struct HotKeyRow: View {
     case .shot(let key): key.symbol
     case .command, .gesture: "terminal.fill"
     case .mouse, .mouseKeys: "computermouse.fill"
+    case .holdToTalk: HoldToTalk.symbol
     }
   }
 
@@ -328,6 +329,7 @@ struct HotKeyRow: View {
     case .shot: Style.Family.screenshot
     case .command, .gesture: Style.Family.command
     case .mouse, .mouseKeys: Style.Family.keyboard
+    case .holdToTalk: Style.Family.screenshot
     }
   }
 

@@ -53,7 +53,7 @@ extension Feature {
   var pluginGroup: PluginGroup? {
     switch self {
     case .notes, .reminders, .transcribe: .notesAndReminders
-    case .launchpad, .dockPreview, .finderMenu, .menuBarTidy, .island: .desktop
+    case .launchpad, .dockPreview, .finderMenu, .menuBarTidy, .windowLayout, .island: .desktop
     case .smoothScroll, .appShortcuts, .keyRemapping, .trackpadGestures: .keyboardAndMouse
     case .statusScreen, .keepAwake, .bluetoothSnooze: .sleepAndScreen
     default: nil
@@ -84,6 +84,8 @@ extension Feature {
       [PluginPermission(kind: .accessibility, reason: "知道那个键有没有按住、读当前 App 的菜单；没有它用不了")]
     case .menuBarTidy:
       [PluginPermission(kind: .accessibility, reason: "看哪些 App 在菜单栏上有图标；没有它列不出来，收起照常")]
+    case .windowLayout:
+      [PluginPermission(kind: .accessibility, reason: "读写前台窗口的位置和大小；没有它摆不了窗口")]
     case .island:
       [
         PluginPermission(kind: .calendar, reason: "打开「下一个日程」时读日历", option: Prefs.islandNextEvent),
@@ -97,6 +99,14 @@ extension Feature {
         PluginPermission(
           kind: .accessibility, reason: "设了边缘滑动、发快捷键或系统动作时发按键，滑着时让指针停在原处",
           option: Prefs.trackpadEdge)
+      ]
+    // 按住说话（2026-12-19）：两项都挂在那个开关下面（设置 › 转文字）
+    case .transcribe:
+      [
+        PluginPermission(
+          kind: .microphone, reason: "打开「按住说话」时听你说话，只在按着键的时候开", option: Prefs.holdToTalk),
+        PluginPermission(
+          kind: .accessibility, reason: "打开「按住说话」时认出按住的键、把字粘进输入框", option: Prefs.holdToTalk),
       ]
     default: []
     }
@@ -114,11 +124,12 @@ extension Feature {
   /// 添加状态跟不跟同步（拍板 F2）：一添加就要这台弹授权框、去系统设置打开的（程序坞预览、访达右键、睡眠关蓝牙、平滑滚动、
   /// App 快捷键——同步
   /// 过去会在那台凭空弹框；平滑滚动还跟这台接没接鼠标有关），和跟这台的屏幕、触控板有关的（启动台，连同它整页的设置）只在这台。
-  /// 状态屏只在进入时才要辅助功能，跟着同步。触控板手势跟这台有没有触控板、系统的三指手势开没开有关，也只在这台（绑了什么照样同步）
+  /// 状态屏只在进入时才要辅助功能，跟着同步。触控板手势跟这台有没有触控板、系统的三指手势开没开有关，也只在这台（绑了什么照样同步）。
+  /// 窗口布局（2026-12-19）一添加就占一整套 ⌃⌥ 快捷键、按下就要辅助功能，只在这台
   var syncsAddition: Bool {
     ![
       .launchpad, .dockPreview, .finderMenu, .bluetoothSnooze, .smoothScroll, .appShortcuts,
-      .keyRemapping, .trackpadGestures, .menuBarTidy,
+      .keyRemapping, .trackpadGestures, .menuBarTidy, .windowLayout,
     ]
     .contains(self)
   }
@@ -179,9 +190,16 @@ extension Feature {
         "挑出不常用的 App，把它们的菜单栏图标收起来；新出现的图标能自动收起或先问你",
         "点小箭头或按快捷键露出来，过一会儿自己收回；⌥ 点查看始终隐藏的图标",
         "重启、换显示器后照样记得；麦克风、摄像头开始用时自动露出来")
+    case .windowLayout:
+      Self.points(
+        "按快捷键把当前窗口摆到左右上下半屏、四个角、三分之一或三分之二，最大化、居中",
+        "挪到上一块 / 下一块屏时大小和位置按比例换算；摆错了一键还原",
+        "启动器、菜单栏、触控板手势和鼠标按键里也能摆")
     case .island:
       // 「点刘海叫出快捷动作和最近的提示」交给介绍页顶上的小预览（产品体检 L4）
-      Self.points("录屏计时、提醒倒数、正在播放的歌挂在刘海两边", "能另外打开下一个日程、音量和亮度")
+      Self.points(
+        "录屏计时、提醒倒数、正在播放的歌挂在刘海两边", "能另外打开下一个日程、音量和亮度",
+        "文件拖到刘海上先放着，点刘海拿出来打开、拖走或隔空投送")
     default: []
     }
   }
@@ -203,6 +221,7 @@ extension Feature {
     case .trackpadGestures: "添加后四指轻点触控板打开剪贴板历史；别的手势、四个角和四条边在这个插件的设置里选"
     case .transcribe: "录音卡、视频卡上点「转文字」，或者从菜单栏打开文件、把音频视频拖进转文字窗口"
     case .menuBarTidy: "在设置里挑要收起的 App；点菜单栏上的小箭头或按快捷键露出来，过一会儿自己收回"
+    case .windowLayout: "添加后按 ⌃⌥← → ↑ ↓ 摆到半屏、⌃⌥↩ 最大化；别的键在快捷键页里看和改"
     case .island: "点刘海、指针停在刘海上，或用快捷键打开"
     default: nil
     }
@@ -232,14 +251,15 @@ extension Feature {
     case .keyRemapping: "映射交给系统做，不看你按了什么键；只在键盘连上、断开和电脑醒来时核对一遍"
     case .trackpadGestures:
       "设了手势才读触控板上的手指，只认没挪动的轻点和长按；设了角落时另看鼠标什么时候按下，碰上系统的点按就不做；设了边缘滑动时另看指针移动，只在滑着时把它留在原处；设了切换 App、快进快退时另记前台换到了哪个 App；有辅助功能授权时另看鼠标键，几根手指一起按下去的那一下算轻点、不再点到东西；一个都没设时什么都不读"
-    case .transcribe: "没在转的时候什么都不跑；识别在系统服务里做"
+    case .transcribe: "没在转的时候什么都不跑；打开了「按住说话」时看着那个键有没有单独按住，按着时才开麦克风；识别在系统服务里做"
     case .menuBarTidy:
       MenuBarTidy.usesDividers
         ? Self.tidyDividersBackground
         : UserDefaults.standard.string(forKey: Prefs.menuBarTidyEngine) == "systemSwitch"
           ? Self.tidySwitchBackground : Self.tidyAllowListBackground
+    case .windowLayout: "什么都不跑；按下快捷键时才读写那一扇窗口，记着摆之前的大小好还原"
     case .island:
-      "看着指针有没有停在刘海上；打开了系统提示才听电源、耳机、网络，打开了正在播放才起一个读播放信息的小进程，打开了下一个日程才读日历，打开了整点报时、日程的提示音或开始时的卡才看别的 App 有没有在用麦克风（不听声音），打开了音量和亮度才接那五个键。不添加时提示照常弹"
+      "看着指针有没有停在刘海上；开着文件暂存时看鼠标的按下、拖动、松开，按下时读一下拖放剪贴板变没变，拖到刘海附近才看里面有没有文件；打开了系统提示才听电源、耳机、网络，打开了正在播放才起一个读播放信息的小进程，打开了下一个日程才读日历，打开了整点报时、日程的提示音或开始时的卡才看别的 App 有没有在用麦克风（不听声音），打开了音量和亮度才接那五个键。不添加时提示照常弹"
     default: nil
     }
   }
@@ -250,14 +270,15 @@ extension Feature {
   /// 一句话（插件页那一行、介绍页页头、引导）
   func blurb(notch: Bool) -> LocalizedStringResource {
     guard self == .island, !notch else { return blurbResource }
-    return "用快捷键叫出快捷动作，提醒倒数、下一个日程挂在菜单栏上、点开是卡片"
+    return "用快捷键叫出快捷动作，提醒倒数、下一个日程挂在菜单栏上、点开是卡片，文件拖到菜单栏正中暂存"
   }
 
   /// 介绍页「能做什么」
   func pluginPoints(notch: Bool) -> [LocalizedStringResource] {
     guard self == .island, !notch else { return pluginPoints }
     return Self.points(
-      "用快捷键叫出快捷动作和最近的提示", "提醒倒数、下一个日程挂在菜单栏上，点一下展开成卡片", "能另外打开下一个日程、音量和亮度")
+      "用快捷键叫出快捷动作和最近的提示；文件拖到菜单栏正中先放着，叫出来再拿走", "提醒倒数、下一个日程挂在菜单栏上，点一下展开成卡片",
+      "能另外打开下一个日程、音量和亮度")
   }
 
   /// 介绍页「怎么用」那一句

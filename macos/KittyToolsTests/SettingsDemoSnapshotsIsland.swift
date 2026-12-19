@@ -28,7 +28,7 @@ extension SnapshotProbeTests {
       return defaults
     }
 
-    // 默认的；另一种（开关全拨到另一边：主显示器、空闲时也显示、列提示、不列菜单栏图标、识字关掉、不垂歌名、强调色、不要收藏、
+    // 默认的；另一种（开关全拨到另一边：主显示器、空闲时也显示、列提示、不列菜单栏图标、不暂存文件、识字关掉、不垂歌名、强调色、不要收藏、
     // 切到放歌的 App 时收起、提前 5 分钟、边框、月历 / 日程点 / 日历颜色 / 已拒绝都开、关掉一个日历、停 3.5 秒、强调色细条、
     // 百分比、专注模式的几样反过来、系统提示全开、高级三样反过来）
     let usual = try prefs([:])
@@ -49,7 +49,7 @@ extension SnapshotProbeTests {
       Prefs.islandNoticePower: true, Prefs.islandNoticeBattery: true,
       Prefs.islandNoticeHeadphones: true, Prefs.islandNoticeNetwork: true,
       Prefs.islandNoticeLowPower: true, Prefs.islandHaptics: false, Prefs.islandBlur: false,
-      Prefs.islandOutlined: true,
+      Prefs.islandOutlined: true, Prefs.islandShelf: false,
     ])
     // ⓘ 弹出框（D7）：说明照真的写（目录里的原文当 key）
     func popover(_ text: String, _ demo: some View) -> AnyView {

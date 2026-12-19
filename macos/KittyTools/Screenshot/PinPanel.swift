@@ -35,6 +35,8 @@ import VisionKit
   @ObservationIgnored var output: @MainActor (RegionSelector.Action, CGImage, CGFloat) -> Void = {
     _, _, _ in
   }
+  /// 右键「上传并拷贝链接」（2026-12-19，AppDelegate 接：编码好交给 ShotUpload.run）：图、像素 / 点
+  @ObservationIgnored var upload: @MainActor (CGImage, CGFloat) -> Void = { _, _ in }
   /// 钉图上选中的字拿去做什么（2026-11-17 拍板 C3）
   enum TextAction { case copy, translate, search }
   /// 选中的字的拷贝 / 翻译 / 搜索，由 AppDelegate 接（拷贝走 Paster.write(string:record: true) + 刘海岛、翻译开翻译浮窗、
@@ -830,7 +832,8 @@ private final class PinView: NSView {
     var available = true
   }
 
-  /// 选中了字时的拷贝 / 翻译「…」/ 用 X 搜索 / 查询「…」/ 全选文字 ｜ 拷贝 / 识字并拷贝 / 翻译 / 存储到「桌面」/ 另存为… / 共享… ｜
+  /// 选中了字时的拷贝 / 翻译「…」/ 用 X 搜索 / 查询「…」/ 全选文字 ｜ 拷贝 / 识字并拷贝 / 翻译 / 存储到「桌面」/ 另存为… / 共享… /
+  /// 上传并拷贝链接 ｜
   /// 放大 / 缩小 / 原始大小 ｜ 关闭（体检 B41 C9 D17：截图家族同名同键）。选中了字时 ⌘C 拷贝字，拷贝整张图改叫「拷贝图像」、不带键
   private var commands: [Command] {
     let text = selectedText ?? ""
@@ -877,6 +880,9 @@ private final class PinView: NSView {
       Command(
         title: ShelfCard.Command.share.title, key: "", keyCode: nil, modifiers: [],
         action: #selector(shareImage)),
+      Command(
+        title: ShelfCard.Command.upload.title, key: "", keyCode: nil, modifiers: [],
+        action: #selector(uploadImage), available: Feature.screenshot.isOn),
       Command(
         title: String(localized: "放大"), key: "+", keyCode: kVK_ANSI_Equal, modifiers: .command,
         action: #selector(zoomIn), group: 2),
@@ -996,6 +1002,7 @@ private final class PinView: NSView {
     }
   }
   @objc private func recognizeText() { board.output(.recognize, image, scale) }
+  @objc private func uploadImage() { board.upload(image, scale) }
   @objc private func translateImage() { board.output(.translate, image, scale) }
 
   /// 只有一行透明度滑块的菜单：右键「透明度 ▸」的子菜单、圆钮弹出的都是它

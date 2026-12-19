@@ -271,6 +271,7 @@ struct AboutTab: View {
       credit(Self.emojiCredit, license: "status-emoji-LICENSE")
       credit(Self.noteCredit, license: "notes-LICENSE")
       credit(Self.trackpadCredit, license: "trackpad-gestures-LICENSE")
+      credit(Self.windowLayoutCredit, license: "rectangle-LICENSE")
       credit(Self.keepAwakeCredit)
       credit(Self.scrollCredit)
       credit(Self.menuBarCredit)
@@ -293,6 +294,7 @@ struct AboutTab: View {
   static let emojiCredit: LocalizedStringResource = "状态屏的动画表情来自 Microsoft Fluent Emoji（MIT 许可）"
   static let noteCredit: LocalizedStringResource = "便签的交互参考了 Noty（MIT 许可）"
   static let trackpadCredit: LocalizedStringResource = "触控板手势的识别改写自 Trackpad Edges（MIT 许可）"
+  static let windowLayoutCredit: LocalizedStringResource = "窗口布局的位置算法改写自 Rectangle（MIT 许可）"
   static let keepAwakeCredit: LocalizedStringResource = "保持唤醒的自动停参考了 KeepingYouAwake（MIT 许可，只借思路）"
   static let scrollCredit: LocalizedStringResource = "平滑滚动的部分做法参考了 Mos（CC BY-NC 4.0，只借思路）"
   static let menuBarCredit: LocalizedStringResource = "菜单栏收纳的部分做法参考了 Ice、Thaw（GPL-3.0，只借思路）"

@@ -97,7 +97,7 @@ extension AppDelegate {
               $0, lastRegion: lastRegion, preselect: repeatingLastRegion,
               autoTranslate: autoTranslate,
               recordingBlocker: { [weak self] in self?.recordingBlocker(.screen) },
-              translate: translate)
+              translate: translate, camera: recordCamera)
           })
       else { return nil }
       return await handleCapture(outcome)
@@ -190,6 +190,7 @@ extension AppDelegate {
       let remembered = record(png, id)
       await copyPNG(png, offer: offer, ticket: ticket)
       land(.copied, png, remembered)
+      autoUpload(png, image)
     case .save:
       let land = captured(image, scale: scale, frame: frame, window: window, id: id)
       guard let png = await encodePNG(image, scale: scale) else { return clothesline.abandon(id) }
@@ -197,6 +198,7 @@ extension AppDelegate {
       if let saved = await savePNG(png, asking: false) {
         land(.saved(saved), png, remembered)
         markSaved(remembered, at: saved)
+        autoUpload(png, image)
       } else {
         // 存不成（另有提示）：飞到绳子上的那张不挂（同角落：失败时不留缩略图）
         clothesline.abandon(id)
@@ -207,8 +209,46 @@ extension AppDelegate {
       let remembered = record(png, id)
       if let saved = await saveImageAs(image, png: png) {
         markSaved(remembered, at: saved)
+        autoUpload(png, image)
       }
     }
+  }
+
+  /// 上传一张截图、拷贝链接（2026-12-19，ShotUpload）：右键「上传并拷贝链接」、截完自动上传都走这里。
+  /// 没配好时手动点的打开 设置 › 截图 › 上传 那一行
+  func uploadShot(_ png: Data, preview: CGImage?, auto: Bool) {
+    ShotUpload.run(png, preview: preview, island: island, auto: auto) { [unowned self] in
+      showSettings(.screenshotUploadService)
+    }
+  }
+
+  /// 钉图的「上传并拷贝链接」：钉图没有现成的 PNG，在主线程外编一份
+  func uploadImage(_ image: CGImage, scale: CGFloat) {
+    Task {
+      guard let png = await ScreenshotOutput.png(image, scale: scale) else { return }
+      uploadShot(png, preview: image, auto: false)
+    }
+  }
+
+  /// 截图历史 / 晾衣绳的「上传并拷贝链接」：没画标注时存着的原图就是成品、原样传（同拷贝），画了的合成一张再编
+  func uploadHistoryItem(_ item: ShotHistory.Item) {
+    Task {
+      if item.annotations.isEmpty, let png = await shotHistory.originalPNG(for: item.id) {
+        return uploadShot(png, preview: await shotHistory.thumbnail(for: item.id), auto: false)
+      }
+      guard let image = await shotHistory.composed(item),
+        let png = await ScreenshotOutput.png(image, scale: item.scale)
+      else { return missingShot() }
+      uploadShot(png, preview: image, auto: false)
+    }
+  }
+
+  /// 截完自动上传（设置 › 截图 › 上传，默认关）：拷贝、存储、另存为之后（框选、长截图，和刚拼好的长截图在标注遮罩里出图）；
+  /// 没配好不传（那时设置里的开关是灰的）。拷贝的那张：传完时剪贴板没被别处写过，链接替换它；写过就只出岛（ShotUpload.deliver）
+  private func autoUpload(_ png: Data, _ image: CGImage) {
+    guard UserDefaults.standard.bool(forKey: Prefs.shotUploadAuto), ShotUpload.isConfigured()
+    else { return }
+    uploadShot(png, preview: image, auto: true)
   }
 
   /// 框选时按 C：复制放大镜中心的色值（截图、录屏的框选）
@@ -408,20 +448,25 @@ extension AppDelegate {
       Task {
         switch action {
         case .copy:
-          guard let copied = await copyImage(image, scale: scale) else { return }
+          guard let (copied, png) = await copyEncoded(image, scale: scale) else { return }
           island.show(
             "\(FlyCard.Badge.copied.title)",
             detail: copied.detail.map { "\($0)" as LocalizedStringResource },
             leading: Island.thumbnail(of: image))
+          // 刚拼好的长截图在这里出图，也算「截完」；从截图历史改标注的不传（那是旧图）
+          if !fromHistory { autoUpload(png, image) }
         case .save:
           guard let saved = await saveImage(image, scale: scale, asking: false) else { return }
           markSaved(remembered, at: saved.url)
           island.show(
             "\(FlyCard.Badge.saved(saved.url).title)", detail: "\(saved.url.lastPathComponent)",
             leading: Island.thumbnail(of: image), actions: .file(saved.url))
+          if !fromHistory { autoUpload(saved.png, image) }
         case .saveAs:
-          if let saved = await saveImageAs(image, scale: scale) {
+          guard let png = await encodePNG(image, scale: scale) else { return }
+          if let saved = await saveImageAs(image, png: png) {
             markSaved(remembered, at: saved)
+            if !fromHistory { autoUpload(png, image) }
           }
         case .recognize: await copyRecognizedText(in: image)
         case .translate, .pin: break  // 长图的工具栏里没有这两样
@@ -567,6 +612,10 @@ extension AppDelegate {
     hotKeys.suspend()
     defer { hotKeys.resume(wasActive: hotKeysWereActive) }
     let previousKey = NSApp.keyWindow
+    // 录屏中截图（C9）：录屏那边的摄像头小窗浮在遮罩上面，框选期间不接鼠标（从小窗上开始的框选不该变成拖小窗）
+    let passiveCamera = recorder != nil && recordCamera.isShown
+    if passiveCamera { recordCamera.isPassive = true }
+    defer { if passiveCamera { recordCamera.isPassive = false } }
     let result = await select(shots)
     // 本 App 在前台时（设置窗是 key），遮罩 orderOut 后 AppKit 可能把 key 交给别的自家窗口（比如浮层），所以不只看 nil
     if let previousKey, previousKey.isVisible, NSApp.keyWindow !== previousKey {
@@ -588,10 +637,17 @@ extension AppDelegate {
   func copyImage(_ image: CGImage, scale: CGFloat, name: String? = nil) async
     -> ScreenshotOutput.Copied?
   {
+    await copyEncoded(image, scale: scale, name: name)?.copied
+  }
+
+  /// 同上，连编好的那份 PNG 一起交回（截完自动上传要传同一份）
+  private func copyEncoded(_ image: CGImage, scale: CGFloat, name: String? = nil) async
+    -> (copied: ScreenshotOutput.Copied, png: Data)?
+  {
     let ticket = nextCopy()
     let offer = offerShotFile(.image(image, scale: scale), name: name)
     guard let png = await encodePNG(image, scale: scale) else { return nil }
-    return await copyPNG(png, name: name, offer: offer, ticket: ticket)
+    return (await copyPNG(png, name: name, offer: offer, ticket: ticket), png)
   }
 
   private func nextCopy() -> Int {

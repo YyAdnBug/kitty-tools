@@ -253,8 +253,12 @@ struct LiveHooks {
   @ObservationIgnored private var analyzers: [SpeechAnalyzer] = []
   @ObservationIgnored private var readers: [Task<Void, Never>] = []
   @ObservationIgnored private var cancelled = false
+  /// 用完之后语言模型留不留一会儿（按住说话：一次几秒、接着又按，别每次都重新载入）
+  @ObservationIgnored private let retention: SpeechAnalyzer.Options.ModelRetention
 
-  init(sources: Set<Source>) {
+  /// lingers：用完让系统把语言模型留一会儿（按住说话）；录制一次很长，用完就放（whileInUse）
+  init(sources: Set<Source>, lingers: Bool = false) {
+    retention = lingers ? .lingering : .whileInUse
     var pipes: [Source: Pipe] = [:]
     for source in sources {
       // 分析器开起来之前（登记语言要零点几秒）来的样本先攒着；约 40 s 还没开起来就只留最新的
@@ -326,7 +330,7 @@ struct LiveHooks {
       else { throw Transcriber.Failure.failed(String(localized: "识别器要的声音格式变了")) }
       guard !cancelled else { return }
       let analyzer = SpeechAnalyzer(
-        modules: [module], options: .init(priority: .userInitiated, modelRetention: .whileInUse))
+        modules: [module], options: .init(priority: .userInitiated, modelRetention: retention))
       try await analyzer.start(inputSequence: LiveInputs(chunks: pipe.stream, origin: origin))
       // 开分析器的这一下里被 cancel 了：cancel 那时它还不在 analyzers 里，这里自己停掉
       guard !cancelled else { return await analyzer.cancelAndFinishNow() }

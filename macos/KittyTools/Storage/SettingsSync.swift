@@ -31,6 +31,7 @@ import Foundation
     Prefs.launchpadPinchSense, Prefs.launchpadCorner, Prefs.launchpadHiddenApps,
     Prefs.launchpadFrequentRow, Prefs.launchpadSmoothPaging,
     Prefs.screenRecordMicrophone, Prefs.audioRecordSource, Prefs.screenRecordShowsKeys,
+    Prefs.screenRecordCamera,
     Prefs.notesDeckDisplay,
     // 刘海岛显示在哪块屏跟着这台 Mac 接的显示器（2026-12-08 拍板 A3）
     Prefs.islandDisplay, Prefs.islandIdleNotch,
@@ -52,6 +53,8 @@ import Foundation
   ])
   // 鼠标按键（issue #92）跟着这台 Mac：要这台的辅助功能授权、各台接的鼠标不一样
   .union([Prefs.mouseButtonBindings])
+  // 按住说话（2026-12-19）跟着这台 Mac：开了就按着键开麦克风，要这台的麦克风、辅助功能授权；按哪个键跟着这台接的键盘
+  .union([Prefs.holdToTalk, Prefs.holdToTalkKey, Prefs.holdToTalkShortcut])
   // 触控板手势四条边做什么跟着这台 Mac：要这台的辅助功能授权、跟这台有没有触控板有关（同 smoothScroll 的反向；每步多远、触感、
   // 细调照常同步，绑的手势照常同步）
   .union(FingerGesture.Edge.allCases.map(\.effectKey))

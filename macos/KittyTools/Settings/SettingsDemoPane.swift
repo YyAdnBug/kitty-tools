@@ -167,6 +167,7 @@ enum PaneContent {
     case .keepAwake: KeepAwakePane.point(item)
     case .bluetoothSnooze: BluetoothSnoozePane.point(item)
     case .smoothScroll: SmoothScrollPane.point(item, detail: detail)
+    case .windowLayout: WindowLayoutPane.point(item)
     }
   }
 
@@ -199,6 +200,7 @@ enum PaneContent {
     case .keepAwake: KeepAwakePane(item: item, step: step)
     case .bluetoothSnooze: BluetoothSnoozePane(item: item, step: step)
     case .smoothScroll: SmoothScrollPane(item: item, detail: detail, step: step)
+    case .windowLayout: WindowLayoutPane(item: item, step: step)
     }
   }
 }

@@ -10,6 +10,8 @@
 // 演示（2026-12-18 改右侧窗格）：设置窗右边一栏画写实的桌面和截图的样子（ScreenshotPane.swift / ScreenshotSubpagePane.swift，
 // 骨架 SettingsDemoPane.swift），外面和两个子页停在哪一行就指它管的那一块；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。
 // 截完图放哪、识字、放大镜、工具栏位置、窗口阴影照旧是行右的缩略图；「高级…」的几行照旧在行尾 ⓘ 里演（ScreenshotDemos.swift）。
+// 「上传」子页（2026-12-19，ShotUpload）：传到哪（S3 兼容存储 / WebDAV，「设置…」开表单 ShotUploadForm）、截完自动上传、
+// 链接拷贝成；行尾写传到哪。
 
 import AppKit
 import SwiftUI
@@ -57,6 +59,14 @@ struct ScreenshotTab: View {
   @State private var limitChange: HistoryLimit?
   /// 确认框收起后让两个选项重建一次：取消时值没改，弹出菜单却可能停在点的那一项上
   @State private var limitPickers = 0
+  /// 上传（2026-12-19）：传到哪、两种的配置（JSON）、截完自动上传是这台电脑自己的（没注册默认值，初值照 ShotUpload 的默认）
+  @AppStorage(Prefs.shotUploadService) private var uploadService = ShotUpload.Service.s3.rawValue
+  @AppStorage(Prefs.shotUploadS3) private var uploadS3: Data?
+  @AppStorage(Prefs.shotUploadWebDAV) private var uploadDAV: Data?
+  @AppStorage(Prefs.shotUploadAuto) private var uploadAuto = false
+  @AppStorage(Prefs.shotUploadFormat) private var uploadFormat = ShotUpload.LinkFormat.url.rawValue
+  /// 「设置…」的表单开着
+  @State private var editingUpload = false
 
   var body: some View {
     NavigationStack(path: Bindable(navigation).path) {
@@ -72,6 +82,7 @@ struct ScreenshotTab: View {
           switch SettingsSubpage(route: route) {
           case .screenshotHistory?: historyPage
           case .screenshotCapture?: capturePage
+          case .screenshotUpload?: uploadPage
           default: EmptyView()
           }
         }
@@ -226,7 +237,14 @@ struct ScreenshotTab: View {
         ) {
           navigation.path = [SettingsSubpage.screenshotHistory.route]
         }
-
+        SettingsPushRow(
+          subpage: .screenshotUpload,
+          isNew: SettingsItem.subpageIsNew(.screenshotUpload, fresh: navigation.fresh),
+          value: Self.uploadValue(destination: uploadDestination, auto: uploadAuto)
+        ) {
+          navigation.path = [SettingsSubpage.screenshotUpload.route]
+        }
+        .gated(by: .screenshot)
       }
       Section {
         // 速查表和改键是同一件事，一行两个按钮（拍板 3）；截图时的快捷键在快捷键页改（2026-11-06 拍板 A3）
@@ -472,6 +490,87 @@ struct ScreenshotTab: View {
       } footer: {
         SectionFootnote("超过保留期或占用时先删最旧的；存到文件夹里的不动。")
       }
+    }
+  }
+
+  /// 传到哪（选的那一种填全了的话），读 @AppStorage 的值、不碰钥匙串
+  private var uploadDestination: String? {
+    ShotUpload.destination(
+      ShotUpload.Service(rawValue: uploadService) ?? .s3, s3: uploadS3, dav: uploadDAV)
+  }
+
+  /// 「上传 ›」行尾、子页页头：传到哪（开着自动上传接「· 自动上传」），没设好「还没设置」
+  static func uploadValue(destination: String?, auto: Bool) -> LocalizedStringResource {
+    guard let destination else { return "还没设置" }
+    if auto { return "\(destination) · 自动上传" }
+    return "\(destination)"
+  }
+
+  /// 「截完自动上传」的副标题：开着时说清传到哪（拍板 U2）
+  static func uploadAutoSubtitle(destination: String?, auto: Bool) -> LocalizedStringResource {
+    guard let destination else { return "先设置传到哪" }
+    if auto { return "截完传到 \(destination)" }
+    return "拷贝、存储完就传，链接进剪贴板"
+  }
+
+  /// 「链接拷贝成」的副标题：照选的样子写一个例子（代码，不翻译）
+  static func uploadFormatSubtitle(_ format: String) -> LocalizedStringResource {
+    "\((ShotUpload.LinkFormat(rawValue: format) ?? .url).sample)"
+  }
+
+  /// 设置 › 截图 › 上传（2026-12-19 拍板 U1–U3）：传到哪 + 「设置…」、截完自动上传、链接拷贝成。配置填在表单里
+  /// （ShotUploadForm：地址、密钥这类连接信息不进登记表，同同步的「连接服务器…」）
+  private var uploadPage: some View {
+    let destination = uploadDestination
+    return SubpageForm(
+      subpage: .screenshotUpload,
+      status: Self.uploadValue(destination: destination, auto: uploadAuto)
+    ) {
+      Section {
+        SettingRow(
+          title: "传到哪", subtitle: destination.map { "\($0)" } ?? "还没设置，点「设置…」填",
+          info:
+            "S3 兼容存储：AWS S3、Cloudflare R2、阿里云 OSS、腾讯云 COS、七牛、MinIO 都行，填接入地址、存储桶和一对密钥。WebDAV 用单独的一套账号和文件夹，和同步的分开。Secret、密码存在这台 Mac 的钥匙串里；这几样都不跟着导出和同步。"
+        ) {
+          Picker("传到哪", selection: $uploadService) {
+            ForEach(ShotUpload.Service.allCases, id: \.self) {
+              Text(verbatim: $0.title).tag($0.rawValue)
+            }
+          }
+          .fixedSize()
+          Button("设置…") { editingUpload = true }
+        }
+        .settingsAnchor(.screenshotUploadService)
+        SettingRow(
+          title: "截完自动上传",
+          subtitle: Self.uploadAutoSubtitle(destination: destination, auto: uploadAuto),
+          info:
+            "截图拷贝、存储、另存为之后自动传上去。传完时剪贴板没被别处改过，链接就替换刚拷的图（开着剪贴板历史时图还在历史里）；改过的话不动剪贴板，刘海岛上给「拷贝链接」。钉图、识字、截图翻译不传。"
+        ) {
+          Toggle("截完自动上传", isOn: $uploadAuto)
+            .toggleStyle(.accentSwitch)
+            .disabled(destination == nil)
+        }
+        .settingsAnchor(.screenshotUploadAuto)
+        SettingRow(
+          title: "链接拷贝成", subtitle: Self.uploadFormatSubtitle(uploadFormat),
+          info: "网址可以直接打开；Markdown 和 HTML 贴进文档、网页就是一张图。"
+        ) {
+          Picker("链接拷贝成", selection: $uploadFormat) {
+            Text("网址").tag(ShotUpload.LinkFormat.url.rawValue)
+            Text(verbatim: "Markdown").tag(ShotUpload.LinkFormat.markdown.rawValue)
+            Text(verbatim: "HTML").tag(ShotUpload.LinkFormat.html.rawValue)
+          }
+          .accentSegmented()
+        }
+        .settingsAnchor(.screenshotUploadFormat)
+      } footer: {
+        SectionFootnote("截图原样传上去、不加密，拿到链接的人都看得到。")
+      }
+      .gated(by: .screenshot)
+    }
+    .sheet(isPresented: $editingUpload) {
+      ShotUploadForm(service: ShotUpload.Service(rawValue: uploadService) ?? .s3).appAccent()
     }
   }
 

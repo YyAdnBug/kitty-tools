@@ -40,6 +40,10 @@ struct TranscribePane: View {
         spot: Spot.fix, tag: "改过的字", note: "每说完一句就交给大模型改错字，改过的标出来、能撤回。", beats: [1200, 2200])
     case .transcribeGlossary?:
       PanePoint(spot: Spot.term, tag: "词表里的写法", note: "纠错和总结时照词表的写法改人名、产品名、术语。")
+    case .transcribeHoldToTalk?:
+      PanePoint(note: "在哪个 App 里都行：按住一个键说话，松开就把识别出的字打进光标处。")
+    case .transcribeHoldKey?:
+      PanePoint(note: "右边的 ⌘、⌥、⌃、⇧ 选一个，或者录一个组合按住。")
     default:
       PanePoint(title: "转文字现在的样子", note: "停在左边任意一行上，这里就指给你看它管的是哪一块。")
     }

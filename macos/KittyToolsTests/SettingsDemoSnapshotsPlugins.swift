@@ -131,7 +131,7 @@ extension SnapshotProbeTests {
         "b9-page-keep-awake",
         AnyView(KeepAwakeTab(keepAwake: KeepAwake(defaults: page), apps: apps)), 1100
       ),
-      ("b9-page-transcribe", AnyView(TranscribeTab(center: center)), 900),
+      ("b9-page-transcribe", AnyView(TranscribeTab(center: center, hotKeys: HotKeyCenter())), 900),
       ("b9-page-bluetooth", AnyView(BluetoothSnoozeTab(requestAccess: {}, authorized: true)), 640),
       (
         "b9-page-smooth",

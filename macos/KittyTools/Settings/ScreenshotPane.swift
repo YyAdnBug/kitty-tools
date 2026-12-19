@@ -95,7 +95,8 @@ struct ScreenshotPane: View {
   var scene: Scene {
     switch item {
     case .screenshotPlacement?, .screenshotClotheslineReveal?, .screenshotCopyAs?,
-      .screenshotSaveFolder?, .screenshotShutter?:
+      .screenshotSaveFolder?, .screenshotShutter?, .screenshotUploadService?,
+      .screenshotUploadAuto?, .screenshotUploadFormat?:
       .after
     case .screenshotCorners?, .screenshotWindowShadow?, .screenshotCursor?: .shot
     case .screenshotHistory?, .screenshotHistoryDays?, .screenshotHistorySize?,

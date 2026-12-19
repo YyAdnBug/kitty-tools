@@ -341,6 +341,10 @@ struct ShotHistoryView: View {
           model.actions.saveAs(item)
         }
         row(ShelfCard.Command.share.title, "square.and.arrow.up") { model.actions.share(item) }
+        // 上传归截图这个功能（2026-12-19）：截图关着时历史窗口照样能开，这一行不出
+        if Feature.screenshot.isOn {
+          row(ShelfCard.Command.upload.title, ShotUpload.menuSymbol) { model.actions.upload(item) }
+        }
         row(String(localized: "钉到屏幕"), "pin", key: "T") { model.actions.pin(item) }
         row(String(localized: "识字并拷贝"), "text.viewfinder", key: "⌘O") {
           model.actions.recognize(item)
@@ -408,6 +412,9 @@ struct ShotHistoryView: View {
         Button(ScreenshotOutput.saveTitle) { model.actions.save(item) }
         Button("另存为…") { model.actions.saveAs(item) }
         Button(ShelfCard.Command.share.title) { model.actions.share(item) }
+        if Feature.screenshot.isOn {
+          Button(ShelfCard.Command.upload.title) { model.actions.upload(item) }
+        }
         Button("钉到屏幕") { model.actions.pin(item) }
         Button("识字并拷贝") { model.actions.recognize(item) }
       } else {

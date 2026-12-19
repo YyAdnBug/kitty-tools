@@ -22,6 +22,8 @@
 // 挡着的那段时间里，每个只带 ⌥ 的出字的键临时多挂一个「加 ⌃」的（⌃⌥C，applyFallbacks；设置 › 快捷键「输密码时加按 ⌃」，
 // 默认开，2026-12-04 用户拍板）：⌃⌥ 不出字、系统放行；没挡着时撤掉，平时不占这些组合。终端、iTerm2 开着「安全键盘输入」时不挂
 // （它会一直开着，⌃⌥ 加字母就一直被占；按 App 停用让出来的组合也不占回，第七轮体检 E16）。
+// 按住说话（转文字插件，2026-12-19）录的组合也在这里注册（holdKey：固定 id，按下、松开各回调一次——只有它订 Carbon 的松开事件）；
+// 在动作和命令之后注册，撞了是它注册不上（holdFailure），跟别的快捷键一起停、一起恢复，前台 App 停用了全部快捷键时不挂。
 // 重新注册、停用都记一条日志（类别 hotkeys）。
 
 import AppKit
@@ -420,7 +422,12 @@ enum HotKeyAction: String, CaseIterable {
     reminderNew, keepAwake, appShortcuts, noteDeck, delayedScreenshot, recordPause,
     noteFromSelection, snippets, transcribe, menuBarTidy, menuBarTidyAll,
     menuBarTidyPanel, menuBarTidyProfile, menuBarTidyPresent, pasteNext, windowSwitcher,
-    windowSwitcherApp
+    windowSwitcherApp,
+    // 窗口布局（插件，2026-12-19）：十九个动作一起追加在末尾
+    layoutLeftHalf, layoutRightHalf, layoutTopHalf, layoutBottomHalf, layoutTopLeft,
+    layoutTopRight, layoutBottomLeft, layoutBottomRight, layoutFirstThird, layoutCenterThird,
+    layoutLastThird, layoutFirstTwoThirds, layoutLastTwoThirds, layoutMaximize,
+    layoutAlmostMaximize, layoutCenter, layoutRestore, layoutPreviousDisplay, layoutNextDisplay
 
   var title: String { String(localized: titleResource) }
 
@@ -469,6 +476,25 @@ enum HotKeyAction: String, CaseIterable {
     case .menuBarTidyProfile: "切换菜单栏配置档"
     case .menuBarTidyPresent: "菜单栏演示模式"
     case .pasteNext: "粘贴下一条"
+    case .layoutLeftHalf: "左半屏"
+    case .layoutRightHalf: "右半屏"
+    case .layoutTopHalf: "上半屏"
+    case .layoutBottomHalf: "下半屏"
+    case .layoutTopLeft: "左上四分之一"
+    case .layoutTopRight: "右上四分之一"
+    case .layoutBottomLeft: "左下四分之一"
+    case .layoutBottomRight: "右下四分之一"
+    case .layoutFirstThird: "左三分之一"
+    case .layoutCenterThird: "中间三分之一"
+    case .layoutLastThird: "右三分之一"
+    case .layoutFirstTwoThirds: "左三分之二"
+    case .layoutLastTwoThirds: "右三分之二"
+    case .layoutMaximize: "最大化"
+    case .layoutAlmostMaximize: "几乎最大化"
+    case .layoutCenter: "居中"
+    case .layoutRestore: "还原窗口"
+    case .layoutPreviousDisplay: "移到上一块屏幕"
+    case .layoutNextDisplay: "移到下一块屏幕"
     }
   }
 
@@ -583,13 +609,41 @@ enum HotKeyAction: String, CaseIterable {
       nil
     // 粘贴下一条（第七轮体检 N9）不设默认键：给了辅助功能时 ⌘V 就会自动换下一条，用不着它；没给辅助功能的人自己设
     case .pasteNext: nil
+    // 窗口布局（插件，2026-12-19，拍板 W3）：添加插件就带一整套 ⌃⌥（窗口管理工具通行的那一套），只有几乎最大化不设。
+    // ⌃⌥ 不出字，别的 App 输密码时照样收得到；和别的默认键都不撞。「输密码时加按 ⌃」要挂的 ⌃⌥C / ⌃⌥D / ⌃⌥T 和它的
+    // 居中 / 左三分之一 / 右三分之二同一个组合：安全输入挡着时替身优先（secureInputFallbacks 的 yielding，按下时 fire 改派），
+    // 那段时间这三个摆窗口的键临时归剪贴板、划词翻译、输入翻译。旁白开着时只带 ⌃⌥ 的这些不注册（yieldsToVoiceOver）
+    case .layoutLeftHalf: HotKey(keyCode: kVK_LeftArrow, modifiers: controlKey | optionKey)
+    case .layoutRightHalf: HotKey(keyCode: kVK_RightArrow, modifiers: controlKey | optionKey)
+    case .layoutTopHalf: HotKey(keyCode: kVK_UpArrow, modifiers: controlKey | optionKey)
+    case .layoutBottomHalf: HotKey(keyCode: kVK_DownArrow, modifiers: controlKey | optionKey)
+    case .layoutTopLeft: HotKey(keyCode: kVK_ANSI_U, modifiers: controlKey | optionKey)
+    case .layoutTopRight: HotKey(keyCode: kVK_ANSI_I, modifiers: controlKey | optionKey)
+    case .layoutBottomLeft: HotKey(keyCode: kVK_ANSI_J, modifiers: controlKey | optionKey)
+    case .layoutBottomRight: HotKey(keyCode: kVK_ANSI_K, modifiers: controlKey | optionKey)
+    case .layoutFirstThird: HotKey(keyCode: kVK_ANSI_D, modifiers: controlKey | optionKey)
+    case .layoutCenterThird: HotKey(keyCode: kVK_ANSI_F, modifiers: controlKey | optionKey)
+    case .layoutLastThird: HotKey(keyCode: kVK_ANSI_G, modifiers: controlKey | optionKey)
+    case .layoutFirstTwoThirds: HotKey(keyCode: kVK_ANSI_E, modifiers: controlKey | optionKey)
+    case .layoutLastTwoThirds: HotKey(keyCode: kVK_ANSI_T, modifiers: controlKey | optionKey)
+    case .layoutMaximize: HotKey(keyCode: kVK_Return, modifiers: controlKey | optionKey)
+    case .layoutAlmostMaximize: nil
+    case .layoutCenter: HotKey(keyCode: kVK_ANSI_C, modifiers: controlKey | optionKey)
+    case .layoutRestore: HotKey(keyCode: kVK_Delete, modifiers: controlKey | optionKey)
+    case .layoutPreviousDisplay:
+      HotKey(keyCode: kVK_LeftArrow, modifiers: controlKey | optionKey | cmdKey)
+    case .layoutNextDisplay:
+      HotKey(keyCode: kVK_RightArrow, modifiers: controlKey | optionKey | cmdKey)
     }
   }
 
-  /// 没存过 → 默认组合（新装时替这台 Mac 空着的默认键除外，E9）；存了空数据 → 已清除（nil）
+  /// 没存过 → 默认组合（新装时替这台 Mac 空着的默认键除外，E9）；存了空数据 → 已清除（nil）。默认键也让给启动器命令设了的键
+  /// （没添加的插件不查重，命令可能先录了它的默认键）
   var hotKey: HotKey? {
     get {
-      resolve(withheld: Self.withheld()) { UserDefaults.standard.data(forKey: $0.prefsKey) }
+      resolve(
+        withheld: Self.withheld(), taken: Set(LauncherModel.savedCommandHotKeys().values)
+      ) { UserDefaults.standard.data(forKey: $0.prefsKey) }
     }
     nonmutating set { UserDefaults.standard.set(Self.stored(newValue), forKey: prefsKey) }
   }
@@ -669,11 +723,14 @@ enum HotKeyAction: String, CaseIterable {
 
   /// stored：各动作存的数据（nil = 没存过）。没存过取默认，但默认键已被别的动作自己设走时让给它、这个当没设：
   /// 改了默认键（A15 输入翻译 ⌘⇧I → ⌥T）以后，早先把 ⌥T 手动给了别的动作的人不该被新默认顶掉（抢先注册会让那个动作
-  /// 每次启动都注册失败）。只比别的动作存下的值，不递归取默认。withheld：这台 Mac 上替用户空着的默认键（E9），没存过也当没设
-  func resolve(withheld: Set<HotKeyAction> = [], stored: (HotKeyAction) -> Data?) -> HotKey? {
+  /// 每次启动都注册失败）。只比别的动作存下的值，不递归取默认。withheld：这台 Mac 上替用户空着的默认键（E9），没存过也当没设。
+  /// taken：别处（启动器命令）设了的组合，默认键同样让给它（2026-12-19：没添加的插件不查重，命令可能先录了它的默认键）
+  func resolve(
+    withheld: Set<HotKeyAction> = [], taken: Set<HotKey> = [], stored: (HotKeyAction) -> Data?
+  ) -> HotKey? {
     let decode = { (data: Data) in try? JSONDecoder().decode(HotKey.self, from: data) }
     if let data = stored(self) { return decode(data) }
-    guard !withheld.contains(self), let fallback = defaultHotKey,
+    guard !withheld.contains(self), let fallback = defaultHotKey, !taken.contains(fallback),
       !Self.allCases.contains(where: { $0 != self && stored($0).flatMap(decode) == fallback })
     else { return nil }
     return fallback
@@ -739,6 +796,12 @@ enum HotKeyAction: String, CaseIterable {
     // 「打开刘海岛」2026-11-13 起归刘海岛插件（原来 nil、一直在）；岛上的提示不归它
     case .island: .island
     case .home: nil
+    case .layoutLeftHalf, .layoutRightHalf, .layoutTopHalf, .layoutBottomHalf, .layoutTopLeft,
+      .layoutTopRight, .layoutBottomLeft, .layoutBottomRight, .layoutFirstThird, .layoutCenterThird,
+      .layoutLastThird, .layoutFirstTwoThirds, .layoutLastTwoThirds, .layoutMaximize,
+      .layoutAlmostMaximize, .layoutCenter, .layoutRestore, .layoutPreviousDisplay,
+      .layoutNextDisplay:
+      .windowLayout
     }
   }
 
@@ -760,6 +823,27 @@ enum HotKeyAction: String, CaseIterable {
   /// 现在用得上：系统有、功能也开着。关着的功能不注册热键（交还给系统和别的 App）、不出现在任何入口；
   /// 查重仍然算它（HotKeyRecorder：重新打开时不和别的动作抢同一个组合）
   var isActive: Bool { feature?.isOn ?? true }
+
+  /// 旁白（VoiceOver）开着时让给它、不注册（2026-12-19 审查）：旁白的默认修饰键就是 ⌃⌥，VO + 方向键是主导航，VO-U / I / J / K /
+  /// F / G / E / T / C / D 都有用——窗口布局里修饰键恰好是 ⌃⌥ 的那些键会把它们吃掉。带 ⌘ / ⇧ 的（换屏）照常；别的动作是用户
+  /// 自己设的，不管
+  func yieldsToVoiceOver(_ key: HotKey) -> Bool {
+    feature == .windowLayout && key.modifiers == UInt32(controlKey | optionKey)
+  }
+
+  /// 录制框查重算不算它：这台系统上有，而且不是「插件没添加、自己也没存过键」——没添加的插件带的默认键看不见也清不掉，
+  /// 不该挡住别处录同一个组合（2026-12-19 审查，起因是窗口布局的十八个 ⌃⌥）；添加插件时 resolve 会把默认键让给别处存下的键。
+  /// 关着的功能、存过键的照旧算（它重新打开时两个动作别抢同一个组合）
+  func checkedForDuplicates(_ defaults: UserDefaults = .standard) -> Bool {
+    checkedForDuplicates(added: feature?.isOn ?? true, stored: defaults.data(forKey: prefsKey))
+  }
+
+  /// 同上（纯的，单测）：added = 所属的功能 / 插件开着，stored = 偏好里存的键（nil = 没存过）
+  func checkedForDuplicates(added: Bool, stored: Data?) -> Bool {
+    guard isAvailable else { return false }
+    guard let feature, feature.isPlugin, !added else { return true }
+    return stored != nil
+  }
 
   private static let allSections: [(title: LocalizedStringResource, actions: [HotKeyAction])] = [
     // 片段（2026-12-05 从剪贴板里分出来的功能）跟剪贴板挨着；三个都开着时节名照旧（片段是剪贴板里的东西）
@@ -797,10 +881,21 @@ enum HotKeyAction: String, CaseIterable {
       "菜单栏收纳",
       [.menuBarTidy, .menuBarTidyAll, .menuBarTidyPanel, .menuBarTidyProfile, .menuBarTidyPresent]
     ),
+    // 窗口布局（插件，2026-12-19）：排在刘海岛前面（同设置侧栏）；半屏、四分之一、三分之一、整屏、换屏各挨着
+    ("窗口布局", windowLayoutActions),
     // 刘海岛（2026-10-26）：2026-11-13 起归刘海岛插件，没添加时不列
     ("刘海岛", [.island]),
     // 主界面（2026-10-29）：不属于哪个功能、一直在；菜单栏菜单里不列（菜单就是图标的另一半），主界面里也不列它自己
     ("主界面", [.home]),
+  ]
+
+  /// 窗口布局的十九个动作（快捷键页、菜单栏子菜单、速查表、演示同序）
+  static let windowLayoutActions: [HotKeyAction] = [
+    .layoutLeftHalf, .layoutRightHalf, .layoutTopHalf, .layoutBottomHalf, .layoutTopLeft,
+    .layoutTopRight, .layoutBottomLeft, .layoutBottomRight, .layoutFirstThird, .layoutCenterThird,
+    .layoutLastThird, .layoutFirstTwoThirds, .layoutLastTwoThirds, .layoutMaximize,
+    .layoutAlmostMaximize, .layoutCenter, .layoutRestore, .layoutPreviousDisplay,
+    .layoutNextDisplay,
   ]
 
   /// 刘海岛那一张上的快捷动作（2026-10-26）：截图家族在前（同截图工具栏的顺序），再录制、快速记一条
@@ -882,6 +977,26 @@ enum HotKeyAction: String, CaseIterable {
     case .menuBarTidyPresent: MenuBarTidy.presentSymbol
     // 自画的那套里没有队列：用 SF 的（同 ⌘K「排成队列」）
     case .pasteNext: PasteQueue.symbol
+    // 窗口布局：SF 的窗格符号（macOS 12 起都有）；三分之二没有现成的，借半边实心的
+    case .layoutLeftHalf: "rectangle.lefthalf.inset.filled"
+    case .layoutRightHalf: "rectangle.righthalf.inset.filled"
+    case .layoutTopHalf: "rectangle.tophalf.inset.filled"
+    case .layoutBottomHalf: "rectangle.bottomhalf.inset.filled"
+    case .layoutTopLeft: "rectangle.inset.topleft.filled"
+    case .layoutTopRight: "rectangle.inset.topright.filled"
+    case .layoutBottomLeft: "rectangle.inset.bottomleft.filled"
+    case .layoutBottomRight: "rectangle.inset.bottomright.filled"
+    case .layoutFirstThird: "rectangle.leftthird.inset.filled"
+    case .layoutCenterThird: "rectangle.split.3x1.fill"
+    case .layoutLastThird: "rectangle.rightthird.inset.filled"
+    case .layoutFirstTwoThirds: "rectangle.lefthalf.filled"
+    case .layoutLastTwoThirds: "rectangle.righthalf.filled"
+    case .layoutMaximize: "rectangle.inset.filled"
+    case .layoutAlmostMaximize: "arrow.up.left.and.arrow.down.right.rectangle"
+    case .layoutCenter: "rectangle.center.inset.filled"
+    case .layoutRestore: "arrow.uturn.backward"
+    case .layoutPreviousDisplay: "rectangle.lefthalf.inset.filled.arrow.left"
+    case .layoutNextDisplay: "rectangle.righthalf.inset.filled.arrow.right"
     }
   }
 
@@ -907,6 +1022,12 @@ enum HotKeyAction: String, CaseIterable {
       .menuBarTidyPresent:
       Style.Family.menuBarTidy
     case .island, .home: Style.Family.general
+    case .layoutLeftHalf, .layoutRightHalf, .layoutTopHalf, .layoutBottomHalf, .layoutTopLeft,
+      .layoutTopRight, .layoutBottomLeft, .layoutBottomRight, .layoutFirstThird, .layoutCenterThird,
+      .layoutLastThird, .layoutFirstTwoThirds, .layoutLastTwoThirds, .layoutMaximize,
+      .layoutAlmostMaximize, .layoutCenter, .layoutRestore, .layoutPreviousDisplay,
+      .layoutNextDisplay:
+      Style.Family.windowLayout
     }
   }
 }
@@ -983,6 +1104,8 @@ extension UserDefaults {
   private static let escapeID: UInt32 = 0xE5C
   /// 窗口切换器换掉系统 ⌘Tab 时多挂的那个 ⌘Tab：在动作的下标之上、「加 ⌃」那组之下
   private static let commandTabID: UInt32 = 0x7FF
+  /// 按住说话录的组合（holdKey）：同上
+  private static let holdID: UInt32 = 0x7FE
   /// 长截图临时挂的那组键的热键 id 从这里起（第几个加上它）：在动作的下标之上、临时 Esc 之下
   private static let sessionBase: UInt32 = 0xD00
   /// 命令的快捷键的热键 id 从这里起（第几条加上它）
@@ -1008,7 +1131,7 @@ extension UserDefaults {
   /// 鼠标按键没停着也算（停着 = 嵌在录快捷键这类别的停用里，由那一方恢复；issue #92 评审）
   var isActive: Bool {
     !bindings.isEmpty || !commandBindings.isEmpty || blockedSomething
-      || mouseButtons?.isPaused == false || commandTab != nil
+      || mouseButtons?.isPaused == false || commandTab != nil || holdKey != nil
   }
   /// 鼠标按键（issue #92，AppDelegate 接上）：热键停着时它的拦截整条放行，reload 时恢复
   @ObservationIgnored weak var mouseButtons: MouseButtons?
@@ -1045,6 +1168,9 @@ extension UserDefaults {
   @ObservationIgnored private var fallbackLive: [(id: UInt32, hotKey: HotKey)] = []
   /// 看着「输密码时加按 ⌃」：从哪儿改的（设置页、导入、同步、defaults write）都马上挂上 / 撤掉（取自 PR #90）
   @ObservationIgnored private var fallbackObservation: NSKeyValueObservation?
+  /// 看着旁白开没开（窗口布局只带 ⌃⌥ 的键让给它）；这次让出去没注册的那几个（快捷键页那一行下面写为什么）
+  @ObservationIgnored private var voiceOverObservation: NSKeyValueObservation?
+  private(set) var voiceOverYields: Set<HotKeyAction> = []
   @ObservationIgnored private var optionMonitor: Any?
   /// 前台 App 的 bundle id：开始看时取一次，之后跟着激活通知改（通知里带的那个，不在通知里再读 frontmostApplication）
   @ObservationIgnored private var frontID: String?
@@ -1053,6 +1179,24 @@ extension UserDefaults {
   /// 按下时调它。nil = 不挂。跟别的快捷键一起停、一起恢复（reload 里挂）；换了就按偏好重新注册（停着时等停的那一方结束）
   @ObservationIgnored var commandTab: (() -> Void)? {
     didSet { if (oldValue == nil) != (commandTab == nil) { reloadUnlessSuspended() } }
+  }
+
+  /// 按住说话录的那个组合（HoldToTalk.apply 给；nil = 不挂）：按下、松开各调一次，带事件的时刻（开机以来的秒数）。
+  /// 系统按住时可能重复发按下，调用方只认第一下。换了组合就重新注册（停着时等停的那一方结束）
+  struct HoldKey {
+    let hotKey: HotKey
+    let pressed: (TimeInterval) -> Void
+    let released: (TimeInterval) -> Void
+  }
+  @ObservationIgnored var holdKey: HoldKey? {
+    didSet { if oldValue?.hotKey != holdKey?.hotKey { reloadUnlessSuspended() } }
+  }
+  /// 按住说话的组合没注册上的原因（-9878：和本 App 别的快捷键重复；设置 › 转文字那一行下面写）
+  private(set) var holdFailure: OSStatus?
+
+  /// 按住说话的组合没注册上时那一行下面的字
+  var holdFailureMessage: String? {
+    holdFailure.map { Self.failureMessage($0, hotKey: holdKey?.hotKey) }
   }
 
   func setHandler(for action: HotKeyAction, _ handler: @escaping () -> Void) {
@@ -1072,10 +1216,15 @@ extension UserDefaults {
     watchFront()
     let block = HotKeyBlock.rule(for: frontID, in: HotKeyBlock.stored)
     appliedBlock = block
+    let voiceOver = NSWorkspace.shared.isVoiceOverEnabled
     for (index, action) in HotKeyAction.allCases.enumerated() {
       guard action.isActive, let hotKey = action.hotKey else { continue }
       if block?.blocks(action) == true {
         blockedSomething = true
+        continue
+      }
+      if voiceOver, action.yieldsToVoiceOver(hotKey) {
+        voiceOverYields.insert(action)
         continue
       }
       if let key = hotKey.doubleTap {
@@ -1112,12 +1261,22 @@ extension UserDefaults {
       }
     }
     registerCommands(blocked: block?.blocksCommands == true)
+    registerHoldKey(blocked: block?.blocksCommands == true)
     watchTaps()
     watchOption()
     if fallbackObservation == nil {
       fallbackObservation = UserDefaults.standard.observe(\.hotkeysSecureInputFallback) {
         @Sendable [weak self] _, _ in
         Task { @MainActor in self?.checkSecureInput() }
+      }
+    }
+    // 旁白开关（yieldsToVoiceOver）：只有窗口布局添加着时才要重新注册
+    if voiceOverObservation == nil {
+      voiceOverObservation = NSWorkspace.shared.observe(\.isVoiceOverEnabled) {
+        @Sendable [weak self] _, _ in
+        Task { @MainActor in
+          if Feature.windowLayout.isOn { self?.reloadUnlessSuspended() }
+        }
       }
     }
     checkSecureInput()
@@ -1295,11 +1454,12 @@ extension UserDefaults {
 
   /// 输密码时临时多挂哪些（纯函数，单测）：keys 是此刻注册着的全部快捷键（按先后排好），每个只带 ⌥ 的出字的键一个
   /// 「加 ⌃」的；和别的快捷键撞了的（自己设过 ⌃⌥C）、和前面已经要挂的撞了的不挂。reserved：按 App 停用、此刻让给前台 App 的
-  /// 组合，也不占回（第七轮体检 E16：在那个 App 里停用了 ⌃⌥C，它该收到这个键）
+  /// 组合，也不占回（第七轮体检 E16：在那个 App 里停用了 ⌃⌥C，它该收到这个键）。yielding：注册着、但这段时间让给替身的组合
+  /// （2026-12-19 审查：窗口布局的默认 ⌃⌥C / ⌃⌥D / ⌃⌥T 正好是剪贴板、划词翻译、输入翻译的替身；替身优先）
   static func secureInputFallbacks<ID>(
-    for keys: [(id: ID, hotKey: HotKey)], reserved: Set<HotKey> = []
+    for keys: [(id: ID, hotKey: HotKey)], reserved: Set<HotKey> = [], yielding: Set<HotKey> = []
   ) -> [(id: ID, hotKey: HotKey)] {
-    let taken = Set(keys.map(\.hotKey)).union(reserved)
+    let taken = Set(keys.map(\.hotKey)).subtracting(yielding).union(reserved)
     var planned = Set<HotKey>()
     return keys.compactMap { id, hotKey in
       guard let alternate = hotKey.secureInputFallback, !taken.contains(alternate),
@@ -1325,7 +1485,12 @@ extension UserDefaults {
         action.isActive && appliedBlock?.blocks(action) == true ? action.hotKey : nil
       })
     if appliedBlock?.blocksCommands == true { reserved.formUnion(commandAttempts.map(\.hotKey)) }
-    return Self.secureInputFallbacks(for: actions + commands, reserved: reserved)
+    // 窗口布局的键这段时间让给替身（不论持有者在前台还是被留在后台：那时只带 ⌥ 的键全收不到，剪贴板、翻译只剩替身这条路；
+    // 摆窗口还有菜单栏、启动器）
+    let yielding = Set(
+      HotKeyAction.windowLayoutActions.compactMap { bindings[$0] })
+    return Self.secureInputFallbacks(
+      for: actions + commands, reserved: reserved, yielding: yielding)
   }
 
   /// 安全输入挡着时把「加 ⌃」挂上、没挡着（或热键停着）时撤掉；要挂的变了（换了键、拨了开关）就整组重挂。每次看安全输入时都调，
@@ -1334,7 +1499,13 @@ extension UserDefaults {
     let wanted = block?.takesFallbacks != true || suspended ? [] : fallbackPlan()
     guard wanted.map(\.hotKey) != fallbackKeys else { return }
     removeFallbacks()
+    let registered = Set(bindings.values)
     for (id, hotKey) in wanted {
+      // 让出来的窗口布局键：已经以它自己的号注册着（同进程重复注册是 -9878），不再注册，按下时 fire 改派给替身
+      if registered.contains(hotKey) {
+        fallbackLive.append((id, hotKey))
+        continue
+      }
       var ref: EventHotKeyRef?
       let status = RegisterEventHotKey(
         hotKey.keyCode, hotKey.modifiers, EventHotKeyID(signature: Self.signature, id: id),
@@ -1346,7 +1517,9 @@ extension UserDefaults {
     }
     // 记要挂的（不只是挂上的）：有一个没挂上时，不该每 3 秒复查都当变了重挂一遍
     fallbackKeys = wanted.map(\.hotKey)
-    Log.hotkeys.info("输密码时加按 ⌃：挂着 \(self.fallbackRefs.count) 个（要挂 \(wanted.count) 个）")
+    Log.hotkeys.info(
+      "输密码时加按 ⌃：挂着 \(self.fallbackLive.count) 个（要挂 \(wanted.count) 个，借用 \(self.fallbackLive.count - self.fallbackRefs.count) 个）"
+    )
   }
 
   private func removeFallbacks() {
@@ -1450,6 +1623,26 @@ extension UserDefaults {
     }
   }
 
+  /// 按住说话的组合（在命令之后注册：撞了的是它失败）。blocked：前台 App 停用了全部快捷键，不挂（算进 blockedSomething）
+  private func registerHoldKey(blocked: Bool) {
+    guard let holdKey else { return }
+    if blocked {
+      blockedSomething = true
+      return
+    }
+    var ref: EventHotKeyRef?
+    let status = RegisterEventHotKey(
+      holdKey.hotKey.keyCode, holdKey.hotKey.modifiers,
+      EventHotKeyID(signature: Self.signature, id: Self.holdID), GetApplicationEventTarget(), 0,
+      &ref)
+    if status == noErr, let ref {
+      refs.append(ref)
+    } else {
+      holdFailure = status
+      Log.hotkeys.error("按住说话的组合没注册上：\(status)")
+    }
+  }
+
   /// 要注册的命令变了（脚本加了 / 删了、命令开了 / 关了、功能开关）：重新注册一遍；没变、正在录、热键停着的不动
   func reloadCommandsIfChanged() {
     // 停着时只记下，停的那一方结束时一并按新的注册（第七轮体检 E13 评审：原来直接丢掉）
@@ -1501,10 +1694,12 @@ extension UserDefaults {
     suspended = true
     bindings = [:]
     failures = [:]
+    voiceOverYields = []
     tapActions = [:]
     commandAttempts = []
     commandBindings = [:]
     commandFailures = [:]
+    holdFailure = nil
     appliedBlock = nil
     blockedSomething = false
     removeFallbacks()
@@ -1567,17 +1762,30 @@ extension UserDefaults {
     fire(UInt32(HotKeyAction.allCases.firstIndex(of: action) ?? 0), pressedAt: event.timestamp)
   }
 
-  /// 从 since（开机以来的秒数，同事件的时刻）到 now 之间没按过键盘上的键、鼠标键（App 快捷键的按住 ⌘ 另算滚轮）
+  /// 从 since（开机以来的秒数，同事件的时刻）到 now 之间没按过键盘上的键、鼠标键（App 快捷键的按住 ⌘、按住说话另算滚轮）。
+  /// ignoringOwnKeys：最后一次按下是本 App 自己发的（粘贴的 ⌘V，OwnKeys）不算（按住说话：上一段还在粘时又按住了下一段）。
+  /// ponytail: 只看「最后一次」：用户按了键、紧接着本 App 又发了一下，用户那一下就被盖住了
   static func quiet(
     since: TimeInterval, now: TimeInterval,
-    types: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]
+    types: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown],
+    ignoringOwnKeys: Bool = false
   ) -> Bool {
+    let own = now - OwnKeys.lastSent
     let latest =
-      types.map {
-        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0)
+      types.map { type -> Double in
+        let ago = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: type)
+        let mine =
+          ignoringOwnKeys && type == .keyDown && abs(ago - own) < TrackpadGestures.ownKeySlack
+        return mine ? .infinity : ago
       }.min() ?? .infinity
     return latest > now - since
   }
+
+  /// 此刻按着的修饰键（系统的修饰键状态，和 NSEvent.modifierFlags 同一个来源；位和 NSEvent.ModifierFlags 一样，可能带分左右的
+  /// 设备位）：按住说话的看门狗读它。不用授权（同 App 快捷键在后台读 NSEvent.modifierFlags）。
+  /// ponytail: 带不带分左右的设备位没实测（头文件没写）：带了看右边那一位，没带只看那一类修饰键（HoldToTalkGesture.stillHeld）。
+  /// 不用 CGEventSource.keyState 看字母键：头文件没写要不要授权，读不到的话每一段都会被看门狗当成松开
+  static var heldFlags: UInt { UInt(CGEventSource.flagsState(.combinedSessionState).rawValue) }
 
   /// 设了连按两下时盯着辅助功能授权：系统改授权列表时发一个分布式通知（不带是谁），等一下再读（立刻读可能还是旧的），
   /// 变了就重新注册一遍（录快捷键时热键停着，录完自己会重来）
@@ -1707,7 +1915,10 @@ extension UserDefaults {
 
   /// 注册失败的原因（快捷键页、引导里那一行下面的橙字）；注册成功或没设键时为 nil
   func failureMessage(for action: HotKeyAction) -> String? {
-    failures[action].map { Self.failureMessage($0, hotKey: action.hotKey) }
+    if voiceOverYields.contains(action) {
+      return String(localized: "旁白开着，这个键让给旁白（它的导航也是 ⌃⌥）；关掉旁白就回来")
+    }
+    return failures[action].map { Self.failureMessage($0, hotKey: action.hotKey) }
   }
 
   static func failureMessage(_ status: OSStatus, hotKey: HotKey?) -> String {
@@ -1725,8 +1936,14 @@ extension UserDefaults {
     }
   }
 
-  /// pressedAt：按下的时刻（开机以来的秒数）；拿不到就当是现在
-  private func fire(_ id: UInt32, pressedAt: TimeInterval? = nil) {
+  /// pressedAt：按下（released 时是松开）的时刻（开机以来的秒数）；拿不到就当是现在。松开只有按住说话的组合要
+  private func fire(_ id: UInt32, pressedAt: TimeInterval? = nil, released: Bool = false) {
+    if id == Self.holdID {
+      let time = pressedAt ?? ProcessInfo.processInfo.systemUptime
+      if released { holdKey?.released(time) } else { holdKey?.pressed(time) }
+      return
+    }
+    guard !released else { return }
     // 输密码时临时挂的「加 ⌃」：当成原来那个按下。只认此刻挂着的——撤掉以后才派发的排队事件（本 App 的菜单开着时热键事件压在
     // 队列里）不做（取自 PR #90）。ponytail: 撤掉又按同一个号挂回去之前排着的那一下照样认，同一个组合、同一个动作，不管
     let fallback =
@@ -1757,6 +1974,10 @@ extension UserDefaults {
     }
     guard Int(id) < HotKeyAction.allCases.count else { return }
     let action = HotKeyAction.allCases[Int(id)]
+    // 这个键这段时间让给了「加 ⌃」的替身（输密码时窗口布局的 ⌃⌥C 归剪贴板）：改派给替身
+    if let key = bindings[action], let stand = fallbackLive.first(where: { $0.hotKey == key }) {
+      return fire(stand.id, pressedAt: pressedAt)
+    }
     lastFired = action
     fireCount += 1
     let now = ProcessInfo.processInfo.systemUptime
@@ -1868,8 +2089,13 @@ extension UserDefaults {
       tracking, selector: #selector(MenuTracking.ended(_:)),
       name: NSMenu.didEndTrackingNotification, object: nil)
     menuTracking = tracking
-    var spec = EventTypeSpec(
-      eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+    // 松开只有按住说话的组合要（fire 里别的 id 的松开直接丢掉）
+    var specs = [
+      EventTypeSpec(
+        eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
+      EventTypeSpec(
+        eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased)),
+    ]
     // Carbon 事件在主线程投递
     InstallEventHandler(
       GetApplicationEventTarget(),
@@ -1881,12 +2107,13 @@ extension UserDefaults {
         guard let userData else { return noErr }
         // 按下的那一刻（开机以来的秒数）：主线程忙、App 被系统挂起时，回调会比它晚
         let pressed = event.map(GetEventTime)
+        let released = event.map(GetEventKind) == UInt32(kEventHotKeyReleased)
         MainActor.assumeIsolated {
           Unmanaged<HotKeyCenter>.fromOpaque(userData).takeUnretainedValue()
-            .fire(hotKeyID.id, pressedAt: pressed)
+            .fire(hotKeyID.id, pressedAt: pressed, released: released)
         }
         return noErr
-      }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &handlerRef)
+      }, 2, &specs, Unmanaged.passUnretained(self).toOpaque(), &handlerRef)
   }
 }
 

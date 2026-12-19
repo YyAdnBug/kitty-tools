@@ -123,7 +123,8 @@ struct ShotAccessibilityTests {
     #expect(
       actions.map(\.name)
         == ["拷贝", "识字并拷贝"] + (translates ? ["翻译"] : []) + [
-          ScreenshotOutput.saveTitle, "另存为…", "共享…", "放大", "缩小", "原始大小", "关闭",
+          ScreenshotOutput.saveTitle, "另存为…", "共享…", "上传并拷贝链接", "放大", "缩小", "原始大小",
+          "关闭",
         ])
     for action in actions.prefix(translates ? 5 : 4) { #expect(action.handler?() == true) }
     #expect(outputs == [.copy, .recognize] + (translates ? [.translate] : []) + [.save, .saveAs])

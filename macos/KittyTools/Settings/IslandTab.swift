@@ -1,5 +1,5 @@
 // 设置 › 刘海岛（2026-11-12，PR #17 SeyoZhou 提的，收进来时改成本 App 的写法；2026-11-18 设置改版 S3 拆成子页）。
-// 外面：点刘海（点刘海打开、停在刘海上自动展开、停多久展开、列出最近的提示），「快捷动作 ›」，活动五个推进行
+// 外面：点刘海（点刘海打开、停在刘海上自动展开、停多久展开、列出最近的提示、文件暂存），「快捷动作 ›」，活动五个推进行
 // （正在播放、日程与月历、音量与亮度、专注模式、系统提示；子页在 IslandPages.swift，行尾写开着几样 / 关），「高级…」
 // （触感反馈、模糊四周、细边）。没有刘海屏的 Mac 上最上面一组是「打开刘海岛」的快捷键（产品体检 A4：点刘海用不了，加了插件
 // 得有个入口）。「提示停多久」「全屏时藏起来」「截图录屏时不显示」2026-11-27 挪到 设置 › 通用「提示」（产品体检 D4：不随插件）。
@@ -27,6 +27,7 @@ struct IslandTab: View {
   @AppStorage(Prefs.islandActionsOff) private var offText = ""
   @AppStorage(Prefs.islandShowsHistory) private var showsHistory = false
   @AppStorage(Prefs.islandMenuBarIcons) private var menuBarIcons = true
+  @AppStorage(Prefs.islandShelf) private var shelf = true
   @AppStorage(Prefs.islandNotchClicks) private var notchClicks = true
   @AppStorage(Prefs.islandHoverExpands) private var hoverExpands = false
   @AppStorage(Prefs.islandHoverDelay) private var hoverDelay = 0.3
@@ -178,6 +179,17 @@ struct IslandTab: View {
           }
           .settingsAnchor(.islandMenuBarIcons)
         }
+        // 文件暂存（2026-12-19）：拖着文件靠近刘海长出一格、那一张上一排暂存的文件
+        SettingRow(
+          title: "文件暂存",
+          subtitle: "拖着文件靠近刘海，先放在这里",
+          info:
+            "拖着文件靠近刘海时岛长出一格，松手就放进去；点刘海那一张上能打开、拖走、共享。只记位置、不拷贝文件：原文件被删或挪走，就从这里消失。拖到别处后从这里拿掉，按住 ⌥ 拖是拷贝、留着。"
+        ) {
+          Toggle("文件暂存", isOn: $shelf)
+            .toggleStyle(.accentSwitch)
+        }
+        .settingsAnchor(.islandShelf)
         pushRow(.islandActions, value: IslandActionsPage.value(order: order, off: offText))
           .paneRow(.islandActions, detail: IslandPane.pushDetail)
       } header: {

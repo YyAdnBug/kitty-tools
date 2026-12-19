@@ -662,6 +662,8 @@ struct SnapshotProbeTests {
       case .transcribe: AnyView(EmptyView())
       // 没 start()：不放小箭头、不开白名单、不读菜单栏
       case .menuBarTidy: AnyView(MenuBarTidyTab(tidy: MenuBarTidy(), trusted: false))
+      // 授权按固定的「没给」画
+      case .windowLayout: AnyView(WindowLayoutTab(trusted: false))
       // 系统的三指手势、触控板在不在按固定的画（图不跟着机器变）
       case .trackpadGestures: AnyView(TrackpadGesturesTab(fixed: .init()))
       case .translate:
@@ -7550,6 +7552,156 @@ struct SnapshotProbeTests {
     }
   }
 
+  /// 刘海岛的文件暂存（2026-12-19，Shell/IslandShelf.swift）：那一张上暂存那一块（几个文件、外接盘推出了的画淡、多到横着滚、空着、拖着文件时那一块
+  /// 变成「松手放进暂存」、连月历 / 最近的提示 / 菜单栏图标都开着时最高那一张），拖着文件靠近刘海时只有那一格的那一张（刚靠近、
+  /// 拖到岛上亮起来、架子空着），放进去之后那一排；刘海屏和没刘海的胶囊，浅 / 深各一张。几秒，图以 island-shelf- 开头：
+  /// -only-testing:'KittyToolsTests/SnapshotProbeTests/islandShelf()'。文件是摆的（不存在的路径，图标按扩展名取），不读偏好
+  @Test(.enabled(if: directory != nil)) func islandShelf() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    let notch = Island.Geometry.notch(width: 200, height: 32)
+    let capsule = Island.Geometry.capsule(menuBar: 24)
+    let quick = HotKeyAction.islandShortcuts.map {
+      Island.Action($0.titleResource, symbol: $0.symbol) {}
+    }
+    let files = [
+      "季度方案 v3 定稿.pdf", "截屏 2026-12-19 10.21.08.png", "素材.zip", "Folder/", "合同.docx",
+    ].map { URL(filePath: "/tmp/kitty-shelf-demo/\($0)") }
+    let many =
+      files
+      + ["报价.numbers", "logo.svg", "录屏.mov"].map {
+        URL(filePath: "/tmp/kitty-shelf-demo/\($0)")
+      }
+    let records = [
+      Island.Record(
+        content: .init(
+          title: "已复制", detail: "https://example.com/kitty-tools", tone: .success,
+          symbol: "checkmark.circle.fill", leading: .tone), actions: [],
+        at: .now.addingTimeInterval(-300))
+    ]
+    let day = try #require(
+      Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 19, hour: 9)))
+    var scrollViews = 0
+    let cases: [(String, Island.Geometry, () -> Island)] = [
+      (
+        "board", notch,
+        {
+          Island(
+            showing: nil, geometry: notch, board: [], quickActions: quick, showsHistory: false,
+            shelf: Array(files.prefix(3)))
+        }
+      ),
+      (
+        "board-many", notch,
+        {
+          Island(
+            showing: nil, geometry: notch, board: [], quickActions: quick, showsHistory: false,
+            shelf: many)
+        }
+      ),
+      (
+        "board-empty", notch,
+        {
+          Island(
+            showing: nil, geometry: notch, board: [], quickActions: quick, showsHistory: false,
+            shelf: [])
+        }
+      ),
+      // 外接盘推出了：那一个画淡（暂时用不了，留着）
+      (
+        "board-offline", notch,
+        {
+          Island(
+            showing: nil, geometry: notch, board: [], quickActions: quick, showsHistory: false,
+            shelf: [URL(filePath: "/Volumes/kitty-no-such-disk/备份.zip")] + Array(files.prefix(2)))
+        }
+      ),
+      (
+        "board-receiving", notch,
+        {
+          Island(
+            showing: nil, geometry: notch, board: [], quickActions: quick, showsHistory: false,
+            shelf: files, shelfReceiving: true, shelfTargeted: true)
+        }
+      ),
+      (
+        "board-full", notch,
+        {
+          let island = Island(
+            showing: nil, geometry: notch, board: records + records + records, quickActions: quick,
+            calendarDay: day, agenda: Island.Agenda(items: []), shelf: files)
+          island.menuBarIcons = (0..<6).map {
+            Island.MenuBarIcon(id: "\($0)", name: "", bundleID: "kitty.preview.icon\($0)") {}
+          }
+          return island
+        }
+      ),
+      (
+        "drop", notch, { Island(showing: nil, geometry: notch, shelf: files, shelfReceiving: true) }
+      ),
+      (
+        "drop-lit", notch,
+        {
+          Island(
+            showing: nil, geometry: notch, shelf: files, shelfReceiving: true, shelfTargeted: true)
+        }
+      ),
+      (
+        "drop-empty", notch,
+        { Island(showing: nil, geometry: notch, shelf: [], shelfReceiving: true) }
+      ),
+      (
+        "row", notch,
+        {
+          let island = Island(showing: nil, geometry: notch, shelf: files, shelfReceiving: true)
+          island.shelfReceiving = false
+          return island
+        }
+      ),
+      (
+        "board-capsule", capsule,
+        {
+          Island(
+            showing: nil, geometry: capsule, board: [], quickActions: quick, showsHistory: false,
+            shelf: Array(files.prefix(3)))
+        }
+      ),
+      (
+        "drop-capsule", capsule,
+        {
+          Island(
+            showing: nil, geometry: capsule, shelf: files, shelfReceiving: true, shelfTargeted: true
+          )
+        }
+      ),
+      (
+        "board-empty-capsule", capsule,
+        {
+          Island(
+            showing: nil, geometry: capsule, board: [], quickActions: quick, showsHistory: false,
+            shelf: [])
+        }
+      ),
+    ]
+    for (name, geometry, make) in cases {
+      for dark in [false, true] {
+        let island = make()
+        try snapshot(
+          IslandMenuBarStage(dark: dark) { IslandView(island: island) },
+          size: geometry.windowSize, dark: dark,
+          to: "\(out)/island-shelf-\(name)\(dark ? "-dark" : "").png"
+        ) { view in
+          // 那一排横着滚是系统的滚动视图（NSScrollView）接滚动事件，不经过岛的宿主（它吞掉触控板的滚动、不交给 super）
+          func count(_ view: NSView) -> Int {
+            (view is NSScrollView ? 1 : 0) + view.subviews.map(count).reduce(0, +)
+          }
+          scrollViews += count(view)
+        }
+      }
+    }
+    print("island-shelf: 滚动视图 \(scrollViews) 个")
+  }
+
   /// 新功能标记（Shell/WhatsNew.swift，2026-11-05）：设置窗停在通用页、提醒和「功能」那一节都标着（侧栏行尾的「新」、页里那一节
   /// 标题后的「新」；浅 / 深，外加窗口是 key、选中行是强调色的那一张），主界面里「新建提醒」名字前的小圆点和底栏「设置」前的小圆点
   /// （浅 / 深）。几秒，图以 whatsnew- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/whatsNew()'。
@@ -9444,8 +9596,104 @@ extension SnapshotProbeTests {
           size: LiveCaptions.panelSize, dark: true, to: "\(out)/transcribe-live\(suffix).png")
       }
       try snapshot(
-        TranscribeTab(center: center), size: NSSize(width: 620, height: 880), dark: dark,
+        TranscribeTab(center: center, hotKeys: HotKeyCenter()),
+        size: NSSize(width: 620, height: 880), dark: dark,
         to: "\(out)/transcribe-settings\(suffix).png")
+    }
+  }
+
+  /// 按住说话（转文字插件，2026-12-19，Transcribe/HoldToTalk.swift）。单独一个测试函数，图以 hold- 开头：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/holdToTalk()'
+  /// 出：设置 › 转文字整页（按住说话关着；开着按右 ⌘；开着、选了录组合（录制框显示注入的 ⌃⌥D）；开着、缺麦克风和辅助功能授权两行；
+  /// 开着、改错字也开着（开关下面橙字说先发给大模型），浅 / 深色）、刘海岛上
+  /// 「正在听…」带实时的字（刘海屏、没刘海的胶囊）、松开后「正在出字…」、安全输入挡着的那条、页头演示的几步（按着、松开出字、关着、录的组合）
+  @Test(.enabled(if: directory != nil)) func holdToTalk() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    var suites: [String] = []
+    defer { for name in suites { UserDefaults.standard.removePersistentDomain(forName: name) } }
+    func prefs(_ values: [String: Any]) throws -> UserDefaults {
+      let name = "kitty-snapshot-hold-\(UUID().uuidString)"
+      let defaults = try #require(UserDefaults(suiteName: name))
+      suites.append(name)
+      for (key, value) in values { defaults.set(value, forKey: key) }
+      return defaults
+    }
+    let combo = HotKey(keyCode: kVK_ANSI_D, modifiers: controlKey | optionKey)
+    let comboText = try #require(String(data: JSONEncoder().encode(combo), encoding: .utf8))
+    let off = try prefs([:])
+    let on = try prefs([Prefs.holdToTalk: true])
+    let shortcut = try prefs([
+      Prefs.holdToTalk: true, Prefs.holdToTalkKey: HoldToTalkKey.shortcut.rawValue,
+      Prefs.holdToTalkShortcut: comboText,
+    ])
+    let shift = try prefs([Prefs.holdToTalk: true, Prefs.holdToTalkKey: "rightShift"])
+    let correct = try prefs([Prefs.holdToTalk: true, Prefs.transcribeLiveCorrect: true])
+    let center = TranscribeCenter(
+      dataDirectory: URL.temporaryDirectory.appending(path: "kitty-snap"))
+    let pages: [(String, UserDefaults, Bool)] = [
+      ("hold-settings-off", off, true), ("hold-settings-on", on, true),
+      ("hold-settings-shortcut", shortcut, true), ("hold-settings-permissions", shift, false),
+      ("hold-settings-correct", correct, true),
+    ]
+    for dark in [false, true] {
+      let suffix = dark ? "-dark" : ""
+      for (name, defaults, granted) in pages {
+        try snapshot(
+          TranscribeTab(center: center, hotKeys: HotKeyCenter(), granted: { _ in granted })
+            .defaultAppStorage(defaults),
+          size: NSSize(width: 620, height: 1180), dark: dark, to: "\(out)/\(name)\(suffix).png")
+      }
+    }
+    // 刘海岛
+    func listening(_ title: LocalizedStringResource, _ detail: String?) -> Island.Content {
+      var content = Island.Content(
+        title: title, detail: detail.map { "\($0)" }, tone: .progress, symbol: HoldToTalk.symbol,
+        leading: .tone)
+      content.keepsOpen = true
+      return content
+    }
+    let notch = Island.Geometry.notch(width: 200, height: 32)
+    let islands: [(String, Island.Content, Island.Geometry)] = [
+      ("hold-island-start", listening(HoldToTalk.listening, nil), notch),
+      (
+        "hold-island-listening",
+        listening(HoldToTalk.listening, HoldToTalkGesture.tail("明天下午三点在三楼会议室开周会，记得带上上周的数据")),
+        notch
+      ),
+      (
+        "hold-island-capsule",
+        listening(HoldToTalk.listening, HoldToTalkGesture.tail("Let's move the review to Friday")),
+        .capsule(menuBar: 24)
+      ),
+      ("hold-island-finishing", listening(HoldToTalk.finishing, "…带上上周的数据"), notch),
+      (
+        "hold-island-secure",
+        .init(
+          title: "安全输入开着，按住说话用不了", detail: "在那个 App 的网页上点一下就会放掉", tone: .warning,
+          symbol: "lock.fill", leading: .tone), notch
+      ),
+    ]
+    for (name, content, geometry) in islands {
+      try snapshot(
+        IslandView(island: Island(showing: content, geometry: geometry)),
+        size: geometry.windowSize, dark: false, to: "\(out)/\(name).png")
+    }
+    // 右边窗格停在「按住说话」「按住哪个键」两行上的卡（2026-12-19 并进测试版时页头演示改成窗格）
+    let cards: [AnyView] = [
+      (SettingsItem.transcribeHoldToTalk, on), (.transcribeHoldKey, shortcut),
+    ].map { item, defaults in
+      AnyView(
+        SettingsPaneCard(page: .transcribe, item: item, detail: nil).defaultAppStorage(defaults)
+          .frame(width: SettingsPaneCard.picture.width, height: 300, alignment: .top))
+    }
+    for dark in [false, true] {
+      try snapshot(
+        HStack(alignment: .top, spacing: 24) { ForEach(cards.indices, id: \.self) { cards[$0] } }
+          .padding(20),
+        size: NSSize(width: 600, height: 340), dark: dark,
+        to: "\(out)/hold-pane\(dark ? "-dark" : "").png")
     }
   }
 

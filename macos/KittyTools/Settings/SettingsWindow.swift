@@ -23,7 +23,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   case general, clipboard, snippets, launcher, translate, screenshot, record, plugins, notes,
     reminders, statusScreen, launchpad, dockPreview, finderMenu, keepAwake, bluetoothSnooze,
     smoothScroll, appShortcuts, keyRemapping, trackpadGestures, transcribe, menuBarTidy,
-    island,
+    windowLayout, island,
     hotkeys, about
 
   var id: String { rawValue }
@@ -142,6 +142,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         "trackpadGestures.title", defaultValue: "触控板手势", comment: "插件名：三到五指轻点、双击、长按")
     case .transcribe: "转文字"
     case .menuBarTidy: "菜单栏收纳"
+    case .windowLayout: "窗口布局"
     case .translate: "翻译"
     case .hotkeys: "快捷键"
     case .about: "关于"
@@ -174,6 +175,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .trackpadGestures: "hand.tap.fill"
     case .transcribe: TranscribeCenter.symbol
     case .menuBarTidy: MenuBarTidy.symbol
+    // 四格窗格（快捷键页那一节、速查表那一组也是它）
+    case .windowLayout: "rectangle.split.2x2.fill"
     case .translate: "kitty.translate"
     case .hotkeys: "kitty.hotkeys"
     case .about: "kitty.about"  // 品牌页：猫头
@@ -203,6 +206,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .smoothScroll, .trackpadGestures: Style.Family.smoothScroll
     case .appShortcuts, .keyRemapping: Style.Family.keyboard
     case .menuBarTidy: Style.Family.menuBarTidy
+    case .windowLayout: Style.Family.windowLayout
     case .translate: Style.Family.translate
     case .hotkeys: Style.Family.keyboard
     case .about: Color(nsColor: AccentPalette.brandPink)  // 关于是品牌页，不随强调色变
@@ -268,6 +272,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
       "键位映射,改键,键盘,源键,目标键,Globe,Fn,F24"
     case .transcribe:
       "转文字,转写,语音识别,语音转文字,字幕,SRT,VTT,录音,录屏,视频,语言,语言模型,下载,文字稿,transcribe,subtitles"
+    case .windowLayout:
+      "窗口,分屏,半屏,左半屏,右半屏,四分之一,三分之一,三分之二,最大化,几乎最大化,居中,还原,换屏,上一块屏幕,下一块屏幕,显示器,快捷键,辅助功能,window,snap,tile,maximize"
     case .menuBarTidy:
       "菜单栏,状态栏,图标,收纳,收起,隐藏,隐藏图标,整理,小箭头,刘海,挡住,溢出,始终隐藏,自动收回,新图标,麦克风,摄像头,menu bar,menubar,hide"
     case .trackpadGestures:

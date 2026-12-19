@@ -168,6 +168,7 @@ extension AppDelegate {
     }
     shelf.island = island
     shelf.save = { [unowned self] in await savePNG($0, asking: false) }
+    shelf.upload = { [unowned self] png, preview in uploadShot(png, preview: preview, auto: false) }
     shelf.pin = { [unowned self] in pins.pin($0, frame: $1, window: $2) }
     // 录屏 / 录音卡的「拷贝」：拷的是文件，同截图的图片自己记进剪贴板历史（C8-a：点了才进；暂停记录、剪贴板关着时不记）
     // 转出来的 GIF、压缩版也进历史；右键「在历史里看」打开历史窗口（2026-10-26 拍板 B1、D1）
@@ -247,6 +248,8 @@ extension AppDelegate {
     island.respondsToNotch = respondsToNotch
     // 那一张上的月历旁边列今天的日程（没有「日历」授权是 nil；岛自己不碰 EventKit）
     island.agendaProvider = { [unowned self] in nextEvent.agenda() }
+    // 文件暂存的架子存在偏好里（这台 Mac 自己的，不导出）；岛自己建的那一份只在内存里（单测宿主也会建一座岛）
+    island.shelf = IslandShelf(defaults: .standard)
     applyIslandFeel()
     island.start()
     systemNotices.apply()
@@ -284,6 +287,7 @@ extension AppDelegate {
     snippetExpander.onPasteLost = { [unowned self] in showPasteQueue(starting: true) }
     watcher.onChange = { [unowned self] in pasteQueueClipboardChanged($0) }
     snippetExpander.apply()
+    holdToTalk.apply()
     showWelcomeIfNeeded()
     offerCrashFeedback()
     // 有快捷键没注册上（15.0 / 15.1 上只带 ⌥ 的组合）：按了没反应又不知道为什么，启动时说一次
@@ -348,6 +352,7 @@ extension AppDelegate {
         if Feature.keyRemapping.isOn { self.keyRemapping.defaultsChanged() }
         self.finderKeys.apply()
         self.snippetExpander.apply()
+        self.holdToTalk.apply()
         // 命令的快捷键跟着「命令和别名」的开关和别名、脚本命令总开关、⌘K「关掉这条命令」走（第 4 批评审：只在那一页的
         // onChange 里跟，别处改的不注销）；没变不动
         self.hotKeys.reloadCommandsIfChanged()
@@ -390,6 +395,7 @@ extension AppDelegate {
     island.hoverExpands = UserDefaults.standard.bool(forKey: Prefs.islandHoverExpands)
     island.haptics = UserDefaults.standard.bool(forKey: Prefs.islandHaptics)
     island.blurs = UserDefaults.standard.bool(forKey: Prefs.islandBlur)
+    island.shelfEnabled = UserDefaults.standard.bool(forKey: Prefs.islandShelf)
     // 这两样和「提示停多久」在 设置 › 通用「提示」里，不随刘海岛插件（产品体检 D4：没添加插件的人也藏得掉提示）
     island.hidesFromCapture = UserDefaults.standard.bool(forKey: Prefs.islandHidesFromCapture)
     island.hidesInFullScreen = UserDefaults.standard.bool(forKey: Prefs.islandHidesInFullScreen)
@@ -663,6 +669,7 @@ extension AppDelegate {
     if turnedOff.contains(.appShortcuts) { appShortcuts.stop() }
     if turnedOff.contains(.keyRemapping) { keyRemapping.stop() }
     if turnedOff.contains(.menuBarTidy) { menuBarTidy.stop() }  // 白名单撤掉、收起的图标全部回来
+    if turnedOff.contains(.windowLayout) { windowLayout.forgetAll() }
     if turnedOff.contains(.reminders) { reminders.stop() }
     idleReclaim.schedule()  // 关掉的功能占着的缓存跟着还
   }
