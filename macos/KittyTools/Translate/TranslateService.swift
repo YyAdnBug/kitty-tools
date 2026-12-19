@@ -1,5 +1,6 @@
 // 翻译服务配置：列表里只有加进来的服务（体检 B21）——10 个内置服务（智谱、百度、有道、Google、DeepL、微软、火山、腾讯，
-// 2026-11-05 加了不用 key 的系统翻译（macOS 26 起）和有道词典（只查单词），2026-11-27 加了公开免费的哔哩哔哩 Index）
+// 2026-11-05 加了不用 key 的系统翻译（macOS 26 起）和有道词典（只查单词），2026-11-27 加了公开免费的哔哩哔哩 Index，
+// 2026-12-18 加了阿里云机器翻译）
 // 可删、在设置「+」里加回来，外加用户自建的 AI 实例（OpenAI 兼容 / Azure / Anthropic，「+」里有厂商预设，D15）。
 // 从没存过列表时默认只有智谱（启用）。列表顺序即结果卡片顺序。
 // 非密钥配置以 JSON 存 UserDefaults，密钥存钥匙串（账户名 "<服务 id>.<字段>"，字段名已定，改名会读不到已存的密钥）。
@@ -12,7 +13,7 @@ nonisolated struct TranslateService: Codable, Identifiable, Hashable, Sendable {
   enum Kind: String, Codable, CaseIterable, Sendable {
     // 新的种类只能加在 ai 前面的末尾：原值就是存下来的 id，顺序是设置「+」菜单的顺序
     case zhipu, baidu, youdao, google, deepl, microsoft, volcengine, tencent, apple, youdaoDict,
-      bilibili
+      bilibili, aliyun
     case ai
 
     /// 只查单词和短语的词典类服务：不是单词时不开卡片，不当主结果、不进静默替换（S2）
@@ -36,6 +37,7 @@ nonisolated struct TranslateService: Codable, Identifiable, Hashable, Sendable {
       case .apple: "系统翻译"
       case .youdaoDict: "有道词典"
       case .bilibili: "哔哩哔哩 Index"
+      case .aliyun: "阿里云翻译"
       case .ai: "AI 服务"
       }
     }
@@ -254,6 +256,11 @@ nonisolated struct TranslateService: Codable, Identifiable, Hashable, Sendable {
         SecretField(name: "secretId", label: "SecretId"),
         SecretField(name: "secretKey", label: "SecretKey"),
       ]
+    case .aliyun:
+      [
+        SecretField(name: "accessKeyId", label: "AccessKey ID"),
+        SecretField(name: "accessKeySecret", label: "AccessKey Secret"),
+      ]
     // 哔哩哔哩 Index 用的是公开的固定 key（BiliIndex.publicKey），不是密钥
     case .apple, .youdaoDict, .bilibili: []
     }
@@ -302,6 +309,7 @@ nonisolated struct TranslateService: Codable, Identifiable, Hashable, Sendable {
     case .apple: AppleTranslation.stream(request, service: self)
     case .youdaoDict: YoudaoDict.stream(request, service: self)
     case .bilibili: BiliIndex.stream(request, service: self)
+    case .aliyun: Aliyun.stream(request, service: self)
     }
   }
 

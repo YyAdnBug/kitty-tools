@@ -1066,6 +1066,12 @@ struct SnapshotProbeTests {
         TranslateServiceDetail(store: TranslateServiceStore(services: [system]), id: system.id),
         size: NSSize(width: 590, height: 520), dark: dark,
         to: "\(out)/settings-translate-detail-apple\(suffix).png")
+      // 阿里云翻译（2026-12-18）：去控制台开通、建 AccessKey 那一行，计费说明，两格密钥
+      let aliyun = TranslateService.builtin(.aliyun)
+      try snapshot(
+        TranslateServiceDetail(store: TranslateServiceStore(services: [aliyun]), id: aliyun.id),
+        size: NSSize(width: 590, height: 620), dark: dark,
+        to: "\(out)/settings-translate-detail-aliyun\(suffix).png")
       try snapshot(
         LauncherTab().defaultAppStorage(engines).environment(navigation),
         size: NSSize(width: 590, height: 1500),
