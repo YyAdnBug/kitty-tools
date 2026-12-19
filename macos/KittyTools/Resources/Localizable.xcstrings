@@ -947,6 +947,16 @@
         }
       }
     },
+    "%@（现在）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (current)"
+          }
+        }
+      }
+    },
     "%@（续）" : {
       "localizations" : {
         "en" : {
@@ -16256,6 +16266,16 @@
         }
       }
     },
+    "中号" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Medium"
+          }
+        }
+      }
+    },
     "中文输入法里单按 ⇧ 会切中英文，按住松开时可能也切" : {
       "localizations" : {
         "en" : {
@@ -19718,6 +19738,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Close the open note and put the tabs away; keep typing in the app you were using"
+          }
+        }
+      }
+    },
+    "关掉摄像头" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn Off Camera"
           }
         }
       }
@@ -25442,6 +25472,26 @@
         }
       }
     },
+    "可能被别的 App 占着，等一下再试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another app may be using it. Try again in a moment."
+          }
+        }
+      }
+    },
+    "可能被别的 App 占着，这段录屏不带摄像头" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another app may be using it. This screen recording won’t include the camera."
+          }
+        }
+      }
+    },
     "右三分之一" : {
       "localizations" : {
         "en" : {
@@ -26260,6 +26310,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The rest weren’t pinned"
+          }
+        }
+      }
+    },
+    "后面的画面里没有摄像头小窗" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The rest of the recording won’t show the camera bubble"
           }
         }
       }
@@ -28592,6 +28652,16 @@
         }
       }
     },
+    "在系统设置里允许后再打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow it in System Settings, then turn it on again"
+          }
+        }
+      }
+    },
     "在系统设置里打开" : {
       "localizations" : {
         "en" : {
@@ -29848,6 +29918,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Uppercase"
+          }
+        }
+      }
+    },
+    "大号" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Large"
           }
         }
       }
@@ -31245,6 +31325,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lowercase"
+          }
+        }
+      }
+    },
+    "小号" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Small"
           }
         }
       }
@@ -39250,6 +39340,16 @@
         }
       }
     },
+    "打开摄像头设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Camera Settings"
+          }
+        }
+      }
+    },
     "打开收起的 App" : {
       "localizations" : {
         "en" : {
@@ -39692,6 +39792,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Can’t find the sync folder"
+          }
+        }
+      }
+    },
+    "找不到摄像头" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No camera found"
           }
         }
       }
@@ -42742,6 +42852,16 @@
         }
       }
     },
+    "接上摄像头再试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect a camera and try again"
+          }
+        }
+      }
+    },
     "接上之后再点" : {
       "localizations" : {
         "en" : {
@@ -43702,12 +43822,92 @@
         }
       }
     },
+    "摄像头" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera"
+          }
+        }
+      }
+    },
+    "摄像头小窗" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera bubble"
+          }
+        }
+      }
+    },
+    "摄像头小窗：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera bubble: %@"
+          }
+        }
+      }
+    },
     "摄像头开始用了" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The camera is in use"
+          }
+        }
+      }
+    },
+    "摄像头断开了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera disconnected"
+          }
+        }
+      }
+    },
+    "摄像头这会儿开不了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera unavailable right now"
+          }
+        }
+      }
+    },
+    "摄像头：关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera: Off"
+          }
+        }
+      }
+    },
+    "摄像头：开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera: On"
+          }
+        }
+      }
+    },
+    "摄像头：开\n小窗能拖动，在录制区域里的部分会录进画面" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera: On\nDrag the bubble around; the part inside the recording area is recorded."
           }
         }
       }
@@ -52661,6 +52861,26 @@
         }
       }
     },
+    "没有摄像头和辅助功能授权" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Camera or Accessibility permission"
+          }
+        }
+      }
+    },
+    "没有摄像头授权" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Camera permission"
+          }
+        }
+      }
+    },
     "没有收藏按钮" : {
       "localizations" : {
         "en" : {
@@ -53139,6 +53359,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not hidden"
+          }
+        }
+      }
+    },
+    "没有麦克风、摄像头和辅助功能授权" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Microphone, Camera, or Accessibility permission"
+          }
+        }
+      }
+    },
+    "没有麦克风和摄像头授权" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Microphone or Camera permission"
           }
         }
       }
@@ -67629,6 +67869,26 @@
         }
       }
     },
+    "这段录屏不带摄像头" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This screen recording won’t include the camera"
+          }
+        }
+      }
+    },
+    "这段录屏不带摄像头、不显示按键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This screen recording won’t include the camera or show keystrokes"
+          }
+        }
+      }
+    },
     "这段录屏不带麦克风" : {
       "localizations" : {
         "en" : {
@@ -67645,6 +67905,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This screen recording won’t include the microphone or show keystrokes"
+          }
+        }
+      }
+    },
+    "这段录屏不带麦克风和摄像头" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This screen recording won’t include the microphone or camera"
+          }
+        }
+      }
+    },
+    "这段录屏不带麦克风和摄像头、不显示按键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This screen recording won’t include the microphone or camera, or show keystrokes"
           }
         }
       }

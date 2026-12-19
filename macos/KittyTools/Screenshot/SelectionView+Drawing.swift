@@ -180,6 +180,7 @@ extension SelectionView {
     updateHandles(adjusting && !pickingText ? shown : nil)
     updateAnnotationChrome()
     placeBars(showing: adjusting && !movesSelection && !barsHidden)
+    syncCamera()
     updateSizeField(for: selection ?? hovered)
     updateMagnifier()
     updateCrosshair()

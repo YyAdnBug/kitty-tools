@@ -71,9 +71,11 @@ enum RegionSelector {
     _ shots: [ScreenCapture.Shot], lastRegion: CGRect?, preselect: Bool,
     autoTranslate: Bool = false,
     recordingBlocker: @escaping () -> (title: String, detail: String)? = { nil },
-    translate: ((CGImage, CGFloat) async -> ScreenshotOverlay.Outcome)? = nil
+    translate: ((CGImage, CGFloat) async -> ScreenshotOverlay.Outcome)? = nil,
+    camera: RecordCamera? = nil
   ) async -> Outcome? {
     let session = SelectionSession(mode: .capture, lastRegion: lastRegion)
+    session.camera = camera
     // ⌥S 盖回截图的截图翻译（autoTranslate）也认元素（2026-11-16 用户：悬停框出那一块、单击就翻它，同截图）。
     // 拍板 C3「截图翻译不加」说的是没有悬停的那条（select），这条本来就有窗口悬停
     session.findsElements = SelectionSession.elementsAllowed
@@ -85,9 +87,13 @@ enum RegionSelector {
     return await run(shots, session)
   }
 
-  /// 录屏：框选同截图（lastRegion 同截图共用，D 键选中），交回 .record(选区)；C 复制色值时交回 .color，取消 nil
-  static func record(_ shots: [ScreenCapture.Shot], lastRegion: CGRect?) async -> Outcome? {
+  /// 录屏：框选同截图（lastRegion 同截图共用，D 键选中），交回 .record(选区)；C 复制色值时交回 .color，取消 nil。
+  /// camera：录制条上开着摄像头时跟着选区的小窗
+  static func record(
+    _ shots: [ScreenCapture.Shot], lastRegion: CGRect?, camera: RecordCamera? = nil
+  ) async -> Outcome? {
     let session = SelectionSession(mode: .record, lastRegion: lastRegion)
+    session.camera = camera
     session.findsElements = SelectionSession.elementsAllowed
     session.wakesWebContent = session.findsElements && SelectionSession.webElementsAllowed
     return await run(shots, session)
@@ -378,6 +384,11 @@ final class SelectionSession {
   let lastRegion: CGRect?
   /// 一开始就选中上次的区域
   var preselectsLastRegion = false
+  /// 录屏框选时录制条上开着摄像头：圆形小窗跟着选区（AppDelegate 给，截图、录屏的框选都给——截图里按 R 也能切成录屏；
+  /// 单测、截图自检是 nil）。交回 .record 时留给录屏接着用，别的结果（取消、出图）收掉——只收这次框选自己摆出来的
+  var camera: RecordCamera?
+  /// 这次框选摆出过摄像头小窗（录屏中截图的框选不碰录屏那边的小窗）
+  private var showsCamera = false
   /// 截图里按 R / 点「录屏」那一刻问现在能不能录屏（AppDelegate 给：正在录音、已经在录屏、正在装更新时返回岛的两段）：
   /// 不能就停在截图里提示，不切（C9-a，不等框完按 ● 才拒、丢掉选区）
   var recordingBlocker: () -> (title: String, detail: String)? = { nil }
@@ -547,6 +558,27 @@ final class SelectionSession {
     return true
   }
 
+  /// 摄像头小窗摆到选区（全局坐标）的右下角、跟着它走，压着 avoid（录制条）就抬上去；小窗的 ✕ 关掉时各屏的录制条开关跟上
+  /// （录制条上自己点的已经换过图，onDismiss 只在点 ✕ 时来）
+  func showCamera(region: CGRect, visible: CGRect, avoid: [CGRect] = []) {
+    guard let camera else { return }
+    if !showsCamera {
+      showsCamera = true
+      camera.onDismiss = { [weak self] in
+        for view in self?.views ?? [] { view.recordBar?.refreshCamera() }
+      }
+    }
+    camera.follow(region: region, visible: visible, avoid: avoid)
+  }
+
+  /// 没有选区了（右键重新框）：先藏起来、摄像头不停；关了摄像头（closing）就收掉
+  func hideCamera(closing: Bool) {
+    guard showsCamera, let camera else { return }
+    guard closing else { return camera.hide() }
+    showsCamera = false
+    camera.close()
+  }
+
   /// 结果立刻交回、遮罩立刻收起，键盘马上回到原 App（淡出期间还当着 key 的话，接着打的字全被吞掉）。
   /// 取消时由系统淡出（临时 .utilityWindow 再 orderOut；减弱动态效果时直接消失。浮层 OverlayPanel 原来也这么淡，
   /// 毛玻璃底会泛白、2026-10-03 改成替身淡出；遮罩的底是不透明的冻结帧，没人报过这个问题，没实测），
@@ -570,6 +602,13 @@ final class SelectionSession {
       overlay.animationBehavior = .none
     }
     continuation.resume(returning: outcome)
+    // 摄像头小窗：开录的留给录屏接着用（ScreenRecorder 接手），别的结果收掉；没摆过的不碰。放在遮罩收起、结果交回之后：
+    // 停摄像头在主线程等设备关好，先停的话这段时间遮罩还拿着键盘，按了 Esc 接着打的字会被吞
+    if case .record = outcome {
+      if showsCamera { camera?.onDismiss = {} }
+    } else {
+      hideCamera(closing: true)
+    }
   }
 }
 

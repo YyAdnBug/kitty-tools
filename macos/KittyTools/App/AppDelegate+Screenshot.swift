@@ -97,7 +97,7 @@ extension AppDelegate {
               $0, lastRegion: lastRegion, preselect: repeatingLastRegion,
               autoTranslate: autoTranslate,
               recordingBlocker: { [weak self] in self?.recordingBlocker(.screen) },
-              translate: translate)
+              translate: translate, camera: recordCamera)
           })
       else { return nil }
       return await handleCapture(outcome)
@@ -612,6 +612,10 @@ extension AppDelegate {
     hotKeys.suspend()
     defer { hotKeys.resume(wasActive: hotKeysWereActive) }
     let previousKey = NSApp.keyWindow
+    // 录屏中截图（C9）：录屏那边的摄像头小窗浮在遮罩上面，框选期间不接鼠标（从小窗上开始的框选不该变成拖小窗）
+    let passiveCamera = recorder != nil && recordCamera.isShown
+    if passiveCamera { recordCamera.isPassive = true }
+    defer { if passiveCamera { recordCamera.isPassive = false } }
     let result = await select(shots)
     // 本 App 在前台时（设置窗是 key），遮罩 orderOut 后 AppKit 可能把 key 交给别的自家窗口（比如浮层），所以不只看 nil
     if let previousKey, previousKey.isVisible, NSApp.keyWindow !== previousKey {

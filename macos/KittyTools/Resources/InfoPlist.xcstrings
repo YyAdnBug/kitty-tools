@@ -55,6 +55,24 @@
         }
       }
     },
+    "NSCameraUsageDescription" : {
+      "comment" : "Info.plist 权限说明（中文改 Config/Info.plist）",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows your camera in a small bubble while you record the screen."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于录屏时在画面上叠加摄像头小窗"
+          }
+        }
+      }
+    },
     "NSDesktopFolderUsageDescription" : {
       "comment" : "Info.plist 权限说明（中文改 Config/Info.plist）",
       "extractionState" : "manual",

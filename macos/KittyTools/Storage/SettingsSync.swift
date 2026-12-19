@@ -31,6 +31,7 @@ import Foundation
     Prefs.launchpadPinchSense, Prefs.launchpadCorner, Prefs.launchpadHiddenApps,
     Prefs.launchpadFrequentRow, Prefs.launchpadSmoothPaging,
     Prefs.screenRecordMicrophone, Prefs.audioRecordSource, Prefs.screenRecordShowsKeys,
+    Prefs.screenRecordCamera,
     Prefs.notesDeckDisplay,
     // 刘海岛显示在哪块屏跟着这台 Mac 接的显示器（2026-12-08 拍板 A3）
     Prefs.islandDisplay, Prefs.islandIdleNotch,

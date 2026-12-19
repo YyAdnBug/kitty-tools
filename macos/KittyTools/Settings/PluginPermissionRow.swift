@@ -42,6 +42,7 @@ extension Permissions.Kind {
     case .automation: "自动化"
     case .fullDiskAccess: "完全磁盘访问权限"
     case .microphone: "麦克风"
+    case .camera: "摄像头"
     case .calendar: "日历"
     case .bluetooth: "蓝牙"
     case .finderExtension: "访达扩展"
@@ -60,6 +61,7 @@ extension Permissions.Kind {
     case .automation: "gearshape.2.fill"
     case .fullDiskAccess: "internaldrive.fill"
     case .microphone: "mic.fill"
+    case .camera: "video.fill"
     case .calendar: "calendar"
     case .bluetooth: SettingsPage.bluetoothSnooze.symbol
     case .finderExtension: "puzzlepiece.extension.fill"
@@ -70,7 +72,7 @@ extension Permissions.Kind {
   var color: Color {
     switch self {
     case .accessibility: Style.Family.command
-    case .screenRecording, .microphone: Style.Family.screenshot
+    case .screenRecording, .microphone, .camera: Style.Family.screenshot
     case .filesAndFolders: Style.Family.clipboard
     case .automation, .fullDiskAccess: Style.Family.general
     case .calendar: Style.Family.reminders
