@@ -61,4 +61,16 @@ struct BluetoothSnoozeTests {
     let many = (0..<20).map { "d\($0)" }
     #expect(pick(many, []) == Array(many.prefix(BluetoothSnooze.maxReconnects)))
   }
+
+  /// 12-18 评审后：连回到一半又合盖，记下的 = 此刻连着的 + 还没轮到的（去重、照先后）；只连回外设（大类 0x05），
+  /// 耳机音箱（音频 0x04）交给系统
+  @Test func rememberAndPeripheralsOnly() {
+    let remember = BluetoothSnooze.toRemember
+    #expect(remember(["a", "b"], ["c", "a", "d"]) == ["a", "b", "c", "d"])
+    #expect(remember([], ["c"]) == ["c"])
+    #expect(remember(["a"], []) == ["a"])
+    #expect(Bluetooth.isPeripheral(major: 0x05))
+    #expect(!Bluetooth.isPeripheral(major: 0x04))
+    #expect(!Bluetooth.isPeripheral(major: 0x01))
+  }
 }

@@ -50443,22 +50443,22 @@
         }
       }
     },
-    "电脑睡下去时关掉蓝牙：放进包里不会被蓝牙鼠标、键盘弄醒，睡着的 Mac 也不会抢走手机连着的耳机。接着外接显示器时不关；关机不管。开着盖子先睡着、之后才合上的那一次不关。醒来后蓝牙键盘鼠标、耳机要几秒到几十秒才重新连上。" : {
+    "电脑睡下去时关掉蓝牙：放进包里不会被蓝牙鼠标、键盘弄醒，睡着的 Mac 也不会抢走手机连着的耳机。接着外接显示器时不关；关机不管。开着盖子先睡着、之后才合上的那一次不关。醒来后，睡前连着的键盘、鼠标、触控板这类外设会被逐个连回来；耳机、音箱交给系统自己切换，不去抢手机上正用着的。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Turns Bluetooth off when your Mac goes to sleep, so Bluetooth mice and keyboards can’t wake it in a bag, and a sleeping Mac won’t take over headphones connected to your phone. Bluetooth stays on with an external display connected; shutting down isn’t affected. If your Mac falls asleep with the lid open and you close it later, Bluetooth stays on that time. After wake, Bluetooth keyboards, mice, and headphones take a few seconds to a minute to reconnect."
+            "value" : "Turns Bluetooth off when your Mac goes to sleep, so Bluetooth mice and keyboards can’t wake it in a bag, and a sleeping Mac won’t take over headphones connected to your phone. Bluetooth stays on with an external display connected; shutting down isn’t affected. If your Mac falls asleep with the lid open and you close it later, Bluetooth stays on that time. After wake, keyboards, mice, trackpads, and other peripherals that were connected before sleep are reconnected one by one; headphones and speakers are left to the system, so ones you’re using on your phone aren’t taken over."
           }
         }
       }
     },
-    "电脑睡下去时关掉蓝牙：放进包里不会被蓝牙鼠标、键盘弄醒，睡着的 Mac 也不会抢走手机连着的耳机。接着外接显示器时不关；关机不管。醒来后蓝牙键盘鼠标、耳机要几秒到几十秒才重新连上。" : {
+    "电脑睡下去时关掉蓝牙：放进包里不会被蓝牙鼠标、键盘弄醒，睡着的 Mac 也不会抢走手机连着的耳机。接着外接显示器时不关；关机不管。醒来后，睡前连着的键盘、鼠标、触控板这类外设会被逐个连回来；耳机、音箱交给系统自己切换，不去抢手机上正用着的。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Turns Bluetooth off when your Mac goes to sleep, so Bluetooth mice and keyboards can’t wake it in a bag, and a sleeping Mac won’t take over headphones connected to your phone. Bluetooth stays on with an external display connected; shutting down isn’t affected. After wake, Bluetooth keyboards, mice, and headphones take a few seconds to a minute to reconnect."
+            "value" : "Turns Bluetooth off when your Mac goes to sleep, so Bluetooth mice and keyboards can’t wake it in a bag, and a sleeping Mac won’t take over headphones connected to your phone. Bluetooth stays on with an external display connected; shutting down isn’t affected. After wake, keyboards, mice, trackpads, and other peripherals that were connected before sleep are reconnected one by one; headphones and speakers are left to the system, so ones you’re using on your phone aren’t taken over."
           }
         }
       }
