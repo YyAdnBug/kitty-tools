@@ -225,11 +225,15 @@ struct MenuBarTidyDemo: View {
     }
   }
 
-  /// 面板开着（点小箭头、点空白处会开，名单那一行从面板里点）；别的露出来都在菜单栏上
-  private var panelOpen: Bool { (frame.open && clicksPanel) || frame.panel }
-  private var barOpen: Bool { frame.open && !clicksPanel }
-  /// 这一幕是点出来的、点了开面板（点空白处同点小箭头，MenuBarSections.emptyClick）
-  private var clicksPanel: Bool { (shown == .chevron || shown == .clickEmpty) && opensPanel }
+  /// 面板开着（点小箭头、点空白处、悬停、往下拉会开，名单那一行从面板里点）；别的露出来都在菜单栏上
+  private var panelOpen: Bool { (frame.open && showsPanel) || frame.panel }
+  private var barOpen: Bool { frame.open && !showsPanel }
+  /// 这一幕的展开方式该用面板（点空白处、悬停、滚动都同点小箭头，MenuBarSections.emptyClick、MenuBarTidy.onExpand）
+  private var showsPanel: Bool {
+    [.chevron, .clickEmpty, .hover, .scroll].contains(shown) && opensPanel
+  }
+  /// 悬停、往下拉的结果
+  private var revealResult: String { opensPanel ? String(localized: "打开面板") : Self.reveal }
 
   private var play: MenuBarTidyDemoFocus.Play {
     var values = [
@@ -337,7 +341,7 @@ struct MenuBarTidyDemo: View {
           ? (opensPanel ? String(localized: "打开面板") : String(localized: "在菜单栏上露出来")) : nil,
         unset: .off)
     case .hover:
-      .demoCaption(String(localized: "悬停在空白处"), result: hover ? Self.reveal : nil, unset: .off)
+      .demoCaption(String(localized: "悬停在空白处"), result: hover ? revealResult : nil, unset: .off)
     case .clickEmpty:
       .demoCaption(
         String(localized: "点空白处"),
@@ -349,7 +353,7 @@ struct MenuBarTidyDemo: View {
         ? Text.demoCaption(
           String(localized: "往上推"), result: scroll ? String(localized: "收回去") : nil, unset: .off)
         : Text.demoCaption(
-          String(localized: "往下拉"), result: scroll ? Self.reveal : nil, unset: .off)
+          String(localized: "往下拉"), result: scroll ? revealResult : nil, unset: .off)
     case .rehide:
       rehide == 0
         ? Text.demoCaption(String(localized: "露出来以后不收回"), result: String(localized: "再点一下小箭头"))
@@ -358,7 +362,7 @@ struct MenuBarTidyDemo: View {
           result: String(localized: "自己收回去"))
     case .capture:
       .demoCaption(
-        String(localized: "麦克风开始用"), result: captureExpands ? String(localized: "全部露出来一次") : nil,
+        String(localized: "麦克风开始用"), result: captureExpands ? String(localized: "用着时一直露着") : nil,
         unset: .off)
     default: laterCaption
     }
@@ -1041,7 +1045,13 @@ struct MenuBarTidyDemo: View {
       frame.open = true
       guard await pause(1300) else { return }
       frame.pointer = .away
-      guard await pause(500), await hideAgain() else { return }
+      // 面板：指针离开 1 秒就收（MenuBarTidy.closePanelWhenLeft）
+      if opensPanel {
+        guard await pause(1000) else { return }
+        frame.open = false
+      } else {
+        guard await pause(500), await hideAgain() else { return }
+      }
     case .clickEmpty:
       guard await move(to: .empty), await press({ frame.open = true }) else { return }
       guard await pause(1400), await press({ frame.open = false }) else { return }

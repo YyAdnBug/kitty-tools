@@ -159,6 +159,8 @@ import os
   /// 面板刚被收起的时刻：点小箭头时按下那一下先被当成点了外面收起面板、松开时又来开（27 上系统不把这一下交给我们），
   /// 刚收的不再开
   @ObservationIgnored private var panelClosedAt: CFTimeInterval = 0
+  /// 悬停 / 滚动开的面板等指针离开（closePanelWhenLeft）
+  @ObservationIgnored private var panelLeave: Task<Void, Never>?
   /// 记下来的图标菜单（第 4 批 D9）：「bundle id#第几个」→ 菜单里各条路径（Prefs.menuBarTidyMenus，这台 Mac 自己的）
   @ObservationIgnored private(set) var menus: [String: [[String]]] = [:]
   /// 只在菜单记录策略改变时作废正在读取的菜单。
@@ -278,12 +280,18 @@ import os
       }
       installDividers()
     }
+    // 悬停、往下拉：同点小箭头，该用面板时开面板（照 Ice / Thaw，2026-12-19 用户「都按推荐」）——不抢键盘，指针离开就收
     reveal.onExpand = { [weak self] in
-      guard let self, isRunning, block == nil, state == .collapsed else { return }
+      guard let self, isRunning, block == nil, state == .collapsed, panel.panel?.isVisible != true
+      else { return }
+      let location = NSEvent.mouseLocation
+      guard !clickShowsPanel(at: location) else { return openPanel(at: location, makingKey: false) }
       move(to: .expanded, announce: false)
     }
     reveal.onCollapse = { [weak self] in
-      guard let self, isRunning, state != .collapsed else { return }
+      guard let self, isRunning else { return }
+      if let open = panel.panel, open.isVisible { return open.dismiss() }
+      guard state != .collapsed else { return }
       move(to: .collapsed)
     }
     reveal.onEmptyClick = { [weak self] location, moment in
@@ -355,6 +363,7 @@ import os
     menus = [:]
     searchCache = nil
     reveal.stop()
+    panelLeave?.cancel()
     resumeTask?.cancel()
     suspended = false
     signals.stop()
@@ -480,6 +489,11 @@ import os
     revealWait?.cancel()
     revealing = []
     conditionHeld = false
+    if next == .collapsed, state != .collapsed, captureHolds {
+      island?.show(
+        "麦克风、摄像头的提示也一起藏起来了", detail: "还有 App 在用，点小箭头再露出来", tone: .info,
+        symbol: "mic.slash.fill")
+    }
     state = next
     apply()
     applyChevron()
@@ -518,15 +532,47 @@ import os
       state, always: alwaysHiddenOn, panel: clickShowsPanel(at: location), panelOpen: panelOpen)
     {
     case .none: break
-    case .panel:
-      let chevron = chevronFrame()
-      if let chevron, NSScreen.containing(location)?.frame.intersects(chevron) == true {
-        togglePanel(below: chevron)
-      } else {
-        togglePanel(anchor: location)
-      }
+    case .panel: openPanel(at: location)
     case .move(let next): move(to: next, announce: false)
     }
+  }
+
+  /// 点空白处、悬停、往下拉开的面板：挂在小箭头下面，小箭头不在指针那块屏上就开在指针那里。makingKey false（悬停、滚动）：
+  /// 不抢正在打字的 App 的键盘，指针离开菜单栏和面板就收
+  private func openPanel(at location: NSPoint, makingKey: Bool = true) {
+    let chevron = chevronFrame()
+    if let chevron, NSScreen.containing(location)?.frame.intersects(chevron) == true {
+      togglePanel(below: chevron, makingKey: makingKey)
+    } else {
+      togglePanel(anchor: location, makingKey: makingKey)
+    }
+    if !makingKey { closePanelWhenLeft() }
+  }
+
+  /// 悬停 / 滚动开的面板：指针在菜单栏和面板（外扩 15 点）外面满 1 秒、又没有菜单开着就收（照 Thaw 3）；点进面板（它当了 key）
+  /// 就不管了，照常点外面收
+  private func closePanelWhenLeft() {
+    panelLeave?.cancel()
+    panelLeave = Task { [weak self] in
+      var away = 0
+      while !Task.isCancelled {
+        try? await Task.sleep(for: .milliseconds(250))
+        guard !Task.isCancelled, let self, let open = panel.panel, open.isVisible, !open.isKeyWindow
+        else { return }
+        let inside =
+          Self.pointerInMenuBar()
+          || open.frame.insetBy(dx: -15, dy: -15).contains(NSEvent.mouseLocation)
+        away = inside || MenuBarItems.menuIsOpen() ? 0 : away + 1
+        if away >= 4 { return open.dismiss() }
+      }
+    }
+  }
+
+  /// 别的 App 正用着麦克风 / 摄像头、开着「开始用时展开」（27 白名单方式）：不自动收回，系统的隐私提示一直看得见；
+  /// 自己点收起照收，岛上说一声（2026-12-19 用户「都按推荐」）。captureWasOn 由 watchTick 每秒更新
+  private var captureHolds: Bool {
+    captureWasOn && !Self.usesDividers && !usesSystemSwitch
+      && defaults.bool(forKey: Prefs.menuBarTidyCaptureExpands)
   }
 
   /// 收不起来时在岛上说为什么、手上的白名单撤掉；能收 true
@@ -562,7 +608,9 @@ import os
       if seconds > 0 { try? await Task.sleep(for: .seconds(seconds)) }
       while !Task.isCancelled {
         guard let self, state != .collapsed else { return }
-        if !Self.pointerInMenuBar(), !MenuBarItems.menuIsOpen() { return collapse() }
+        if !Self.pointerInMenuBar(), !MenuBarItems.menuIsOpen(), !captureHolds {
+          return collapse()
+        }
         try? await Task.sleep(for: .seconds(1))
       }
     }
@@ -1584,7 +1632,7 @@ import os
 
   private func togglePanel(
     below icon: NSRect? = nil, anchor: NSPoint? = nil,
-    scope: MenuBarSections.Scope = .normal
+    scope: MenuBarSections.Scope = .normal, makingKey: Bool = true
   ) {
     if let open = panel.panel, open.isVisible { return open.dismiss() }
     guard isRunning, explainBlock() else { return }
@@ -1598,7 +1646,8 @@ import os
     fillPanel()
     let shown = panel.open()
     shown.fitMenuBarPanel(panelModel.size)
-    shown.present(makingKey: true, anchor: anchor, atTop: icon == nil && anchor == nil, below: icon)
+    shown.present(
+      makingKey: makingKey, anchor: anchor, atTop: icon == nil && anchor == nil, below: icon)
   }
 
   private func makePanel() -> OverlayPanel {

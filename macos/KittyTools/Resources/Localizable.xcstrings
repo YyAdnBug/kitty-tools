@@ -19064,16 +19064,6 @@
         }
       }
     },
-    "全部露出来一次" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show All Once"
-          }
-        }
-      }
-    },
     "共 %lld 扇窗口" : {
       "localizations" : {
         "en" : {
@@ -40244,12 +40234,12 @@
         }
       }
     },
-    "指针停在菜单栏的空白处，等下面那么久就露出收起的图标；离开菜单栏后照「展开后自动收回」收回去。" : {
+    "指针停在菜单栏的空白处，等下面那么久就露出收起的图标；离开菜单栏后照「展开后自动收回」收回去。和点小箭头一样：用面板时打开面板，指针离开菜单栏和面板一秒就收。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rest the pointer on an empty spot in the menu bar for the time below to show hidden icons; once you leave the menu bar they hide again, following “Hide again after.”"
+            "value" : "Rest the pointer on an empty spot in the menu bar for the time below to show hidden icons; once you leave the menu bar they hide again, following “Hide again after.” Like clicking the arrow, it opens the panel if the arrow does, and the panel closes a second after the pointer leaves the menu bar and the panel."
           }
         }
       }
@@ -40284,12 +40274,12 @@
         }
       }
     },
-    "指针在菜单栏上时，往下拉（滚轮或两指）露出收起的图标，往上推收回去。" : {
+    "指针在菜单栏上时，往下拉（滚轮或两指）露出收起的图标，往上推收回去。用面板时（同点小箭头）往下拉打开面板。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "With the pointer on the menu bar, scroll down (wheel or two fingers) to show hidden icons and scroll up to hide them."
+            "value" : "With the pointer on the menu bar, scroll down (wheel or two fingers) to show hidden icons and scroll up to hide them. If the arrow opens the panel, scrolling down opens it too."
           }
         }
       }
@@ -43260,12 +43250,12 @@
         }
       }
     },
-    "收着时系统会把「谁在用麦克风、摄像头」的提示也一起藏起来。开始用的那一刻全部展开一次，之后照常收回；屏幕角上的小圆点一直都在。" : {
+    "收着时系统会把「谁在用麦克风、摄像头」的提示也一起藏起来。开始用的那一刻全部展开，用着的时候不自动收回；自己点小箭头收起照收，提示也跟着藏起来。屏幕角上的小圆点一直都在。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "While icons are hidden, macOS also hides the indicator showing who is using the microphone or camera. When one starts, everything is shown once, then hides again as usual; the dot in the screen corner always stays."
+            "value" : "While icons are hidden, macOS also hides the indicator showing who is using the microphone or camera. When one starts, everything is shown and doesn’t hide on its own while it’s in use; clicking the arrow still hides icons, and the indicator with them. The dot in the screen corner always stays."
           }
         }
       }
@@ -55754,6 +55744,16 @@
         }
       }
     },
+    "用着时一直露着" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stays Shown While in Use"
+          }
+        }
+      }
+    },
     "用第一个网页搜索搜输入的文字" : {
       "localizations" : {
         "en" : {
@@ -64861,6 +64861,16 @@
         }
       }
     },
+    "还有 App 在用，点小箭头再露出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An app is still using them; click the arrow to show them again"
+          }
+        }
+      }
+    },
     "还没允许" : {
       "localizations" : {
         "en" : {
@@ -69827,6 +69837,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show icons when the mic or camera starts"
+          }
+        }
+      }
+    },
+    "麦克风、摄像头的提示也一起藏起来了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microphone and camera indicators are hidden too"
           }
         }
       }
