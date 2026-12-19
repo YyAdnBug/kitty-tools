@@ -571,7 +571,7 @@ struct ScreenshotTab: View {
           title: "截完自动上传",
           subtitle: Self.uploadAutoSubtitle(destination: destination, auto: uploadAuto),
           info:
-            "截图拷贝、存储、另存为之后自动传上去，传完链接替换剪贴板里刚拷的图（图还在剪贴板历史里）。钉图、识字、截图翻译不传。"
+            "截图拷贝、存储、另存为之后自动传上去。传完时剪贴板没被别处改过，链接就替换刚拷的图（开着剪贴板历史时图还在历史里）；改过的话不动剪贴板，刘海岛上给「拷贝链接」。钉图、识字、截图翻译不传。"
         ) {
           Toggle("截完自动上传", isOn: $uploadAuto)
             .toggleStyle(.accentSwitch)

@@ -243,8 +243,8 @@ extension AppDelegate {
     }
   }
 
-  /// 截完自动上传（设置 › 截图 › 上传，默认关）：拷贝、存储、另存为之后；没配好不传（那时设置里的开关是灰的）。
-  /// 拷贝的那张：传完链接替换剪贴板里的图（图在剪贴板历史里）
+  /// 截完自动上传（设置 › 截图 › 上传，默认关）：拷贝、存储、另存为之后（框选、长截图，和刚拼好的长截图在标注遮罩里出图）；
+  /// 没配好不传（那时设置里的开关是灰的）。拷贝的那张：传完时剪贴板没被别处写过，链接替换它；写过就只出岛（ShotUpload.deliver）
   private func autoUpload(_ png: Data, _ image: CGImage) {
     guard UserDefaults.standard.bool(forKey: Prefs.shotUploadAuto), ShotUpload.isConfigured()
     else { return }
@@ -448,20 +448,25 @@ extension AppDelegate {
       Task {
         switch action {
         case .copy:
-          guard let copied = await copyImage(image, scale: scale) else { return }
+          guard let (copied, png) = await copyEncoded(image, scale: scale) else { return }
           island.show(
             "\(FlyCard.Badge.copied.title)",
             detail: copied.detail.map { "\($0)" as LocalizedStringResource },
             leading: Island.thumbnail(of: image))
+          // 刚拼好的长截图在这里出图，也算「截完」；从截图历史改标注的不传（那是旧图）
+          if !fromHistory { autoUpload(png, image) }
         case .save:
           guard let saved = await saveImage(image, scale: scale, asking: false) else { return }
           markSaved(remembered, at: saved.url)
           island.show(
             "\(FlyCard.Badge.saved(saved.url).title)", detail: "\(saved.url.lastPathComponent)",
             leading: Island.thumbnail(of: image), actions: .file(saved.url))
+          if !fromHistory { autoUpload(saved.png, image) }
         case .saveAs:
-          if let saved = await saveImageAs(image, scale: scale) {
+          guard let png = await encodePNG(image, scale: scale) else { return }
+          if let saved = await saveImageAs(image, png: png) {
             markSaved(remembered, at: saved)
+            if !fromHistory { autoUpload(png, image) }
           }
         case .recognize: await copyRecognizedText(in: image)
         case .translate, .pin: break  // 长图的工具栏里没有这两样
@@ -628,10 +633,17 @@ extension AppDelegate {
   func copyImage(_ image: CGImage, scale: CGFloat, name: String? = nil) async
     -> ScreenshotOutput.Copied?
   {
+    await copyEncoded(image, scale: scale, name: name)?.copied
+  }
+
+  /// 同上，连编好的那份 PNG 一起交回（截完自动上传要传同一份）
+  private func copyEncoded(_ image: CGImage, scale: CGFloat, name: String? = nil) async
+    -> (copied: ScreenshotOutput.Copied, png: Data)?
+  {
     let ticket = nextCopy()
     let offer = offerShotFile(.image(image, scale: scale), name: name)
     guard let png = await encodePNG(image, scale: scale) else { return nil }
-    return await copyPNG(png, name: name, offer: offer, ticket: ticket)
+    return (await copyPNG(png, name: name, offer: offer, ticket: ticket), png)
   }
 
   private func nextCopy() -> Int {

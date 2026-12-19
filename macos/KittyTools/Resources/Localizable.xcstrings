@@ -19302,6 +19302,16 @@
         }
       }
     },
+    "公开访问地址要是 http 或 https 开头的网址" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The public URL must start with http or https"
+          }
+        }
+      }
+    },
     "共 %lld 扇窗口" : {
       "localizations" : {
         "en" : {
@@ -28810,6 +28820,16 @@
         }
       }
     },
+    "地址里别带用户名和密码，填到下面的框里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t put a username or password in the address; use the fields below"
+          }
+        }
+      }
+    },
     "垂下一条歌名" : {
       "localizations" : {
         "en" : {
@@ -31839,6 +31859,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld s"
+          }
+        }
+      }
+    },
+    "已上传" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploaded"
           }
         }
       }
@@ -37920,12 +37950,12 @@
         }
       }
     },
-    "截图拷贝、存储、另存为之后自动传上去，传完链接替换剪贴板里刚拷的图（图还在剪贴板历史里）。钉图、识字、截图翻译不传。" : {
+    "截图拷贝、存储、另存为之后自动传上去。传完时剪贴板没被别处改过，链接就替换刚拷的图（开着剪贴板历史时图还在历史里）；改过的话不动剪贴板，刘海岛上给「拷贝链接」。钉图、识字、截图翻译不传。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Screenshots are uploaded after you copy, save or save as; the link then replaces the copied image on the clipboard (the image stays in Clipboard History). Pinning, text recognition and screenshot translation don’t upload."
+            "value" : "Screenshots are uploaded after you copy, save or save as. If nothing else was copied in the meantime, the link replaces the copied image (with Clipboard History on, the image stays there); otherwise the clipboard is left alone and the Notch offers “Copy Link”. Pinning, text recognition and screenshot translation don’t upload."
           }
         }
       }
@@ -40570,6 +40600,16 @@
         }
       }
     },
+    "拷贝链接" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Link"
+          }
+        }
+      }
+    },
     "拷贝（↩）" : {
       "localizations" : {
         "en" : {
@@ -41890,6 +41930,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Try another word. Press Esc to clear"
+          }
+        }
+      }
+    },
+    "换了服务器或用户名，重新填" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server or username changed; enter it again"
           }
         }
       }

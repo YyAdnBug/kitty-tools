@@ -15,7 +15,7 @@
 // ponytail: 一次 PUT 传完、不分片（S3 单次 PUT 上限 5 GB，截图几百 KB 到几十 MB）；不做后台续传，App 退出就断了。
 // 要传录屏这种大文件时再上 multipart upload + 后台 URLSession。
 
-import CoreGraphics
+import AppKit
 import CryptoKit
 import Foundation
 import Synchronization
@@ -53,6 +53,27 @@ nonisolated enum ShotUpload {
       return region.isEmpty ? "us-east-1" : region
     }
     var isComplete: Bool { endpointURL != nil && !bucketName.isEmpty && !keyID.isEmpty }
+
+    /// 实际按路径风格拼地址：勾了，或者虚拟主机风格拼不成的时候（同 AWS SDK）——接入地址是 IP（IPv4 / IPv6 字面地址
+    /// 前面不能接存储桶名），存储桶名带点又走 https（my.bucket.s3… 对不上 *.s3… 的通配证书）
+    var usesPathStyle: Bool {
+      guard !pathStyle, let origin = endpointURL else { return true }
+      let host = origin.host(percentEncoded: false) ?? ""
+      let isIP = host.contains(":") || host.wholeMatch(of: /[0-9.]+/) != nil
+      return isIP || (bucketName.contains(".") && origin.scheme == "https")
+    }
+
+    /// 存进偏好的样子：地址只留协议、主机、端口（公开访问地址再留路径），用户名密码、查询串不进偏好；别的去掉两头空白
+    var normalized: S3 {
+      var config = self
+      config.endpoint = endpointURL?.absoluteString ?? endpoint
+      config.publicURL = ShotUpload.base(publicURL)?.absoluteString ?? ""
+      config.region = region.trimmingCharacters(in: .whitespacesAndNewlines)
+      config.bucket = bucketName
+      config.accessKeyID = keyID
+      config.prefix = ShotUpload.folders(prefix).joined(separator: "/")
+      return config
+    }
   }
 
   /// WebDAV 的配置（密码在钥匙串 davPasswordKey）
@@ -66,6 +87,45 @@ nonisolated enum ShotUpload {
     var folderURL: URL? { WebDAV.folder(address: address, path: folder) }
     var userName: String { user.trimmingCharacters(in: .whitespacesAndNewlines) }
     var isComplete: Bool { folderURL != nil && !userName.isEmpty }
+
+    /// 存进偏好的样子：地址去掉用户名密码、查询串（同 S3），别的去掉两头空白
+    var normalized: DAV {
+      var config = self
+      config.address = ShotUpload.stripped(address)
+      config.publicURL = ShotUpload.base(publicURL)?.absoluteString ?? ""
+      config.user = userName
+      config.folder = folder.trimmingCharacters(in: .whitespacesAndNewlines)
+      return config
+    }
+
+    /// 和另一份是不是同一个服务器上的同一个账号（钥匙串里存的密码能不能接着用）：主机、端口一样（http 升到 https 也算，
+    /// 同 WebDAV.sameServer），用户名一样
+    func sameAccount(as other: DAV) -> Bool {
+      guard let mine = folderURL, let theirs = other.folderURL,
+        let host = mine.host(percentEncoded: false)
+      else { return false }
+      return userName == other.userName
+        && WebDAV.sameServer(scheme: mine.scheme, host: host, port: mine.port, as: theirs)
+    }
+  }
+
+  /// 地址里写了用户名密码（https://me:pw@host）：不收，叫用户填到下面的框里（偏好里不留明文密码，mac-native §2）
+  static func hasCredentials(_ text: String) -> Bool {
+    var text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !text.contains("://") { text = "https://" + text }
+    guard let components = URLComponents(string: text) else { return false }
+    return components.user != nil || components.password != nil
+  }
+
+  /// 地址去掉用户名密码、查询串、片段（路径留着）；认不出来的原样
+  static func stripped(_ text: String) -> String {
+    let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard var components = URLComponents(string: text), components.host != nil else { return text }
+    components.user = nil
+    components.password = nil
+    components.query = nil
+    components.fragment = nil
+    return components.url?.absoluteString ?? text
   }
 
   /// 传完写进剪贴板的样子
@@ -255,16 +315,19 @@ nonisolated enum ShotUpload {
   }
 
   /// PUT 到哪：路径风格「接入地址/存储桶/对象名」，虚拟主机风格「存储桶.接入地址的主机/对象名」
+  /// （拼主机用 URLComponents 的 encodedHost：IPv6 的方括号在里面）
   static func requestURL(_ config: S3, key: [String]) -> URL? {
-    guard let origin = config.endpointURL, let host = origin.host(percentEncoded: true),
-      let scheme = origin.scheme, !config.bucketName.isEmpty
+    guard let origin = config.endpointURL, !config.bucketName.isEmpty,
+      var components = URLComponents(url: origin, resolvingAgainstBaseURL: false),
+      let host = components.encodedHost
     else { return nil }
-    let port = origin.port.map { ":\($0)" } ?? ""
-    let path = encoded(key)
-    if config.pathStyle {
-      return URL(string: "\(scheme)://\(host)\(port)/\(encoded([config.bucketName]))/\(path)")
+    if config.usesPathStyle {
+      components.percentEncodedPath = "/" + encoded([config.bucketName] + key)
+    } else {
+      components.encodedHost = config.bucketName + "." + host
+      components.percentEncodedPath = "/" + encoded(key)
     }
-    return URL(string: "\(scheme)://\(config.bucketName).\(host)\(port)/\(path)")
+    return components.url
   }
 
   /// 拷进剪贴板的链接：填了公开访问地址拼它（对着存储桶的根），不填就是请求的地址
@@ -347,8 +410,10 @@ nonisolated enum ShotUpload {
     ) -> [String: String] {
       let stamp = timestamp(date)
       let day = String(stamp.prefix(8))
-      var host = url.host(percentEncoded: true) ?? ""
-      if let port = url.port { host += ":\(port)" }
+      // Host 头照 URLSession 发的写：IPv6 带方括号，写了端口带端口
+      let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+      var host = components?.encodedHost ?? ""
+      if let port = components?.port { host += ":\(port)" }
       var headers = ["host": host, "x-amz-content-sha256": payloadHash, "x-amz-date": stamp]
       if let contentType { headers["content-type"] = contentType }
       let (request, signed) = canonicalRequest(
@@ -411,6 +476,12 @@ nonisolated enum ShotUpload {
       }
     }
 
+    /// 再试一次可能就好的 S3 错误（4xx 里也有：传得慢超时、服务器让慢点、钟差太多——这个要改 Mac 的时间，改设置没用）
+    static let retryable: Set = [
+      "RequestTimeout", "RequestTimeTooSkewed", "SlowDown", "InternalError", "ServiceUnavailable",
+      "OperationAborted",
+    ]
+
     /// 日志里的一句（只有种类和状态码，不带地址、系统给的原因）
     var logged: String {
       switch self {
@@ -434,7 +505,7 @@ nonisolated enum ShotUpload {
       case .notConfigured: true
       case .network, .cancelled, .encode: false
       case .rejected(let status, let code):
-        code != "RequestTimeTooSkewed" && (status < 500 && status != 429)
+        !Self.retryable.contains(code ?? "") && status < 500 && status != 408 && status != 429
       case .webdav(let failure):
         switch failure {
         case .unauthorized, .forbidden, .notFound, .invalid, .exists: true
@@ -591,9 +662,13 @@ extension ShotUpload {
   /// 截图历史那一列「上传并拷贝链接」的符号
   static let menuSymbol = "icloud.and.arrow.up"
 
+  /// 现在占着岛的那一次上传：后开始的接管岛，前面的不再推进度、取消也不收岛（结果照常出，照 deliver 的规矩）。
+  /// ponytail: 被接管的那次没有按钮能取消了（岛上的「取消」是最新那次的）；要分开取消得给每次上传一行自己的进度
+  @MainActor private static var owner: UUID?
+
   /// 上传一张截图、把链接拷进剪贴板（入口：右键「上传并拷贝链接」、截完自动上传）。png 是截图那条路上编好的 PNG（存出去的格式
   /// 在这里换，同存储）；preview 是岛上的小图。没配好（或钥匙串里没有密钥）：手动点的打开 设置 › 截图 › 上传，
-  /// 自动的只出警告岛、给「打开设置」（不替用户开窗口）。几张一起传各传各的，岛上是最后那张的进度
+  /// 自动的只出警告岛、给「打开设置」（不替用户开窗口）。几张一起传各传各的，岛上是最后开始的那张的进度（owner）
   @MainActor static func run(
     _ png: Data, preview: CGImage?, island: Island, auto: Bool = false,
     defaults: UserDefaults = .standard, openSettings: @escaping @MainActor () -> Void
@@ -613,7 +688,12 @@ extension ShotUpload {
     let format = ScreenshotOutput.Format.current(defaults)
     let linkFormat = LinkFormat.current(defaults)
     let leading = preview.map(Island.thumbnail(of:)) ?? .tone
+    // 开始时的剪贴板（自动上传是刚拷完图之后）：传完时变过就不写（deliver）
+    let clipboard = NSPasteboard.general.changeCount
+    let id = UUID()
+    owner = id
     let task = Task {
+      defer { if owner == id { owner = nil } }
       guard let data = await ScreenshotOutput.exporting(png, as: format) else {
         island.show("上传失败", detail: "\(Failure.encode.message)", tone: .error)
         return
@@ -627,6 +707,7 @@ extension ShotUpload {
         // 百分比变了才推（一次上传回调上百次）
         guard gate.changed(percent) else { return }
         Task { @MainActor in
+          guard owner == id else { return }
           island.progress(
             progressTitle, detail: "\(ShelfCard.progressDetail(percent, note: host))",
             fraction: Double(percent) / 100)
@@ -636,10 +717,10 @@ extension ShotUpload {
         let link = try await upload(
           data, key: key, type: contentType(ext: format.ext), to: target, progress: report)
         Log.screenshot.info("上传截图：\(data.count) 字节")
-        Paster.write(string: linkFormat.text(link), record: true)
-        island.show("链接已拷贝", detail: "\(link.absoluteString)", leading: leading)
+        deliver(
+          linkFormat.text(link), link: link, clipboard: clipboard, island: island, leading: leading)
       } catch .cancelled {
-        island.dismiss(ifShowing: progressTitle)
+        if owner == id { island.dismiss(ifShowing: progressTitle) }
       } catch {
         Log.screenshot.error("上传截图没成：\(error.logged)")
         let retry = Island.Action("重试") {
@@ -653,6 +734,23 @@ extension ShotUpload {
     island.show(
       progressTitle, detail: target.host.map { "\($0)" }, tone: .progress, symbol: islandSymbol,
       actions: [Island.Action("取消") { task.cancel() }])
+  }
+
+  /// 传完了：剪贴板从开始到现在没被写过才把链接写进去（「链接已拷贝」）；写过了（又截了一张、在别处拷了字，或者剪贴板历史
+  /// 关着时刚拷的图）不冲掉它，岛上说「已上传」、给「拷贝链接」
+  @MainActor private static func deliver(
+    _ text: String, link: URL, clipboard: Int, island: Island, leading: Island.Leading
+  ) {
+    let copy = {
+      Paster.write(string: text, record: true)
+      island.show("链接已拷贝", detail: "\(link.absoluteString)", leading: leading)
+    }
+    guard NSPasteboard.general.changeCount == clipboard else {
+      return island.show(
+        "已上传", detail: "\(link.absoluteString)", leading: leading,
+        actions: [Island.Action("拷贝链接") { copy() }])
+    }
+    copy()
   }
 }
 
@@ -675,5 +773,31 @@ nonisolated extension ShotUpload.Target {
     case .s3(let config, _): config.prefix
     case .webdav: ""
     }
+  }
+}
+
+// 读偏好里的配置：缺的键按默认（以后加字段，旧版本存的 JSON 照样读得出来，不整份丢掉）
+nonisolated extension ShotUpload.S3 {
+  init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    self.init()
+    endpoint = try container.decodeIfPresent(String.self, forKey: .endpoint) ?? ""
+    region = try container.decodeIfPresent(String.self, forKey: .region) ?? ""
+    bucket = try container.decodeIfPresent(String.self, forKey: .bucket) ?? ""
+    accessKeyID = try container.decodeIfPresent(String.self, forKey: .accessKeyID) ?? ""
+    prefix = try container.decodeIfPresent(String.self, forKey: .prefix) ?? ""
+    publicURL = try container.decodeIfPresent(String.self, forKey: .publicURL) ?? ""
+    pathStyle = try container.decodeIfPresent(Bool.self, forKey: .pathStyle) ?? false
+  }
+}
+
+nonisolated extension ShotUpload.DAV {
+  init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    self.init()
+    address = try container.decodeIfPresent(String.self, forKey: .address) ?? ""
+    user = try container.decodeIfPresent(String.self, forKey: .user) ?? ""
+    folder = try container.decodeIfPresent(String.self, forKey: .folder) ?? ""
+    publicURL = try container.decodeIfPresent(String.self, forKey: .publicURL) ?? ""
   }
 }

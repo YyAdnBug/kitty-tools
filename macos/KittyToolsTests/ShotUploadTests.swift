@@ -140,6 +140,101 @@ struct ShotUploadTests {
     #expect(ShotUpload.requestURL(ShotUpload.S3(), key: key) == nil)
   }
 
+  /// 虚拟主机风格拼不成时自动按路径风格（同 AWS SDK）：存储桶名带点又走 https（证书对不上）、接入地址是 IP；
+  /// IPv6 字面地址的方括号留着，签名的 Host 也带方括号
+  @Test func pathStyleFallbacks() throws {
+    let key = ["a.png"]
+    var dotted = ShotUpload.S3(
+      endpoint: "https://s3.example.com", bucket: "my.pics", accessKeyID: "AKID")
+    #expect(dotted.usesPathStyle)
+    #expect(
+      ShotUpload.requestURL(dotted, key: key)?.absoluteString
+        == "https://s3.example.com/my.pics/a.png")
+    dotted.endpoint = "http://s3.example.com"
+    #expect(!dotted.usesPathStyle)
+    #expect(
+      ShotUpload.requestURL(dotted, key: key)?.absoluteString
+        == "http://my.pics.s3.example.com/a.png")
+    let ipv4 = ShotUpload.S3(endpoint: "http://192.168.1.9:9000", bucket: "pics", accessKeyID: "k")
+    #expect(
+      ShotUpload.requestURL(ipv4, key: key)?.absoluteString == "http://192.168.1.9:9000/pics/a.png")
+    let ipv6 = ShotUpload.S3(endpoint: "http://[::1]:9000", bucket: "pics", accessKeyID: "k")
+    let url = try #require(ShotUpload.requestURL(ipv6, key: key))
+    #expect(url.absoluteString == "http://[::1]:9000/pics/a.png")
+    let headers = SigV4.headers(
+      method: "PUT", url: url, contentType: nil, payloadHash: "abc", accessKey: "k",
+      secret: "s", region: "us-east-1", date: Date(timeIntervalSince1970: 0))
+    let (request, _) = SigV4.canonicalRequest(
+      method: "PUT", path: "/pics/a.png",
+      headers: [
+        "host": "[::1]:9000", "x-amz-content-sha256": "abc", "x-amz-date": "19700101T000000Z",
+      ], payloadHash: "abc")
+    let signature = SigV4.signature(
+      secret: "s", day: "19700101", region: "us-east-1", service: "s3",
+      stringToSign: SigV4.stringToSign(
+        timestamp: "19700101T000000Z", scope: "19700101/us-east-1/s3/aws4_request",
+        canonicalRequest: request))
+    #expect(headers["authorization"]?.hasSuffix("Signature=\(signature)") == true)
+  }
+
+  /// 存进偏好之前：地址里的用户名密码、查询串去掉（偏好里不留明文密钥）；带用户名密码的表单不收（hasCredentials）
+  @Test func normalizedBeforeStoring() {
+    #expect(ShotUpload.hasCredentials("https://me:pw@dav.example.com/dav/"))
+    #expect(ShotUpload.hasCredentials("me@dav.example.com"))
+    #expect(!ShotUpload.hasCredentials("https://dav.example.com/dav/?a=1"))
+    let s3 = ShotUpload.S3(
+      endpoint: " https://me:pw@s3.example.com/x?token=1 ", region: " auto ", bucket: " pics ",
+      accessKeyID: " AKID ", prefix: "/shots//2026/", publicURL: "cdn.example.com/img/?token=abc"
+    ).normalized
+    #expect(s3.endpoint == "https://s3.example.com")
+    #expect(s3.publicURL == "https://cdn.example.com/img")
+    #expect(s3.region == "auto" && s3.bucket == "pics" && s3.accessKeyID == "AKID")
+    #expect(s3.prefix == "shots/2026")
+    let dav = ShotUpload.DAV(
+      address: "https://me:pw@dav.example.com/dav/?token=1#x", user: " me ", folder: " 图 ",
+      publicURL: ""
+    ).normalized
+    #expect(dav.address == "https://dav.example.com/dav/")
+    #expect(dav.user == "me" && dav.folder == "图" && dav.publicURL.isEmpty)
+  }
+
+  /// 钥匙串里的 WebDAV 密码只给同一个服务器上的同一个账号接着用：换主机、端口、用户名、https 降成 http 都要重填；
+  /// http 升到 https 算同一个（同 WebDAV.sameServer）
+  @Test func davPasswordStaysWithItsServer() {
+    let saved = ShotUpload.DAV(address: "http://dav.example.com/dav/", user: "me", folder: "a")
+    var draft = saved
+    draft.folder = "b"
+    #expect(draft.sameAccount(as: saved))
+    draft.address = "https://dav.example.com/dav/"
+    #expect(draft.sameAccount(as: saved))
+    #expect(!saved.sameAccount(as: draft))  // https 存着、改成 http：降级不算
+    draft.address = "https://evil.example.com/dav/"
+    #expect(!draft.sameAccount(as: saved))
+    draft = saved
+    draft.address = "http://dav.example.com:8080/dav/"
+    #expect(!draft.sameAccount(as: saved))
+    draft = saved
+    draft.user = "you"
+    #expect(!draft.sameAccount(as: saved))
+    #expect(!ShotUpload.DAV().sameAccount(as: ShotUpload.DAV()))
+  }
+
+  /// 偏好里存的 JSON 缺键（以后加了字段、旧版本存的）照样读得出来，缺的按默认
+  @Test func decodesMissingKeys() throws {
+    let s3 = try JSONDecoder().decode(
+      ShotUpload.S3.self, from: Data(#"{"endpoint":"https://s3.example.com","bucket":"pics"}"#.utf8)
+    )
+    #expect(s3.endpoint == "https://s3.example.com" && s3.bucket == "pics")
+    #expect(s3.accessKeyID.isEmpty && !s3.pathStyle)
+    let dav = try JSONDecoder().decode(ShotUpload.DAV.self, from: Data(#"{"user":"me"}"#.utf8))
+    #expect(dav.user == "me" && dav.address.isEmpty)
+    // 存出去再读回来一样
+    let full = ShotUpload.S3(
+      endpoint: "e", region: "r", bucket: "b", accessKeyID: "k", prefix: "p", publicURL: "u",
+      pathStyle: true)
+    #expect(try JSONDecoder().decode(ShotUpload.S3.self, from: JSONEncoder().encode(full)) == full)
+  }
+
   /// WebDAV：链接是文件在服务器上的地址；填了公开访问地址拼它（对着上传的那个文件夹）
   @Test func davLinks() {
     let key = ["2026", "12", "19", "153012-abcdef.png"]
@@ -178,6 +273,8 @@ struct ShotUploadTests {
     #expect(!signature.message.isEmpty)
     #expect(!ShotUpload.Failure.rejected(status: 503, code: "SlowDown").needsSettings)
     #expect(!ShotUpload.Failure.rejected(status: 403, code: "RequestTimeTooSkewed").needsSettings)
+    #expect(!ShotUpload.Failure.rejected(status: 400, code: "RequestTimeout").needsSettings)
+    #expect(ShotUpload.Failure.rejected(status: 400, code: "InvalidArgument").needsSettings)
     #expect(!ShotUpload.Failure.network("连不上").needsSettings)
     #expect(ShotUpload.Failure.webdav(.unauthorized).needsSettings)
     #expect(!ShotUpload.Failure.webdav(.busy(retryAfter: nil)).needsSettings)

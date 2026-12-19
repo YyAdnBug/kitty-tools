@@ -37,6 +37,12 @@ extension SnapshotProbeTests {
       Prefs.shotUploadService: ShotUpload.Service.webdav.rawValue, Prefs.shotUploadWebDAV: dav,
       Prefs.shotUploadFormat: ShotUpload.LinkFormat.markdown.rawValue,
     ])
+    // 地址里带了用户名密码（表单不收、橙字说）
+    let credentials = try prefs([
+      Prefs.shotUploadService: ShotUpload.Service.webdav.rawValue,
+      Prefs.shotUploadWebDAV: try JSONEncoder().encode(
+        ShotUpload.DAV(address: "https://me:pw@dav.example.com/dav/", user: "me")),
+    ])
     let auto = try prefs([
       Prefs.shotUploadS3: s3, Prefs.shotUploadAuto: true,
       Prefs.shotUploadFormat: ShotUpload.LinkFormat.html.rawValue,
@@ -78,6 +84,10 @@ extension SnapshotProbeTests {
         ("s3", AnyView(ShotUploadForm(service: .s3, defaults: onS3, hasSecret: true))),
         ("s3-empty", AnyView(ShotUploadForm(service: .s3, defaults: empty, hasSecret: false))),
         ("webdav", AnyView(ShotUploadForm(service: .webdav, defaults: onDAV, hasSecret: true))),
+        (
+          "webdav-credentials",
+          AnyView(ShotUploadForm(service: .webdav, defaults: credentials, hasSecret: false))
+        ),
       ] {
         try snapshot(
           form.appAccent(), size: NSSize(width: 460, height: 520), dark: dark,
