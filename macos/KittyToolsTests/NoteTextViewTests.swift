@@ -454,6 +454,14 @@ struct NoteTextViewTests {
     rig.window.notes.undo()
     #expect(rig.editor.string == "1. a\n2.\n2. b")
 
+    // Tab 缩进：成了新子列表的第一项从 1 起，后面的大项往前挪；一步撤销
+    rig.editor.setText("1. a\n2. b\n3. c")
+    rig.editor.setSelectedRange(caret(9))
+    rig.step { rig.editor.doCommand(by: #selector(NSResponder.insertTab(_:))) }
+    #expect(rig.editor.string == "1. a\n  1. b\n2. c" && rig.editor.selectedRange() == caret(11))
+    rig.window.notes.undo()
+    #expect(rig.editor.string == "1. a\n2. b\n3. c")
+
     // 组字期间不动：把一项换成组着的字，后面那项照旧
     rig.editor.setText("1. a\n2. b\n3. c")
     rig.editor.setSelectedRange(NSRange(location: 5, length: 4))

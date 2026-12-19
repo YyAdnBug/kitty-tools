@@ -603,6 +603,11 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
   「格式 › 有序列表」），缩进更深的行不断开，空行、缩进不比它深的别的行断开；这次打的序号（改动碰到了「数字. 」）照用，后面的接着它；删掉开头那项时
   下面的接着它的编号；只换改动后面的数字（光标不错位）；看到的几行里有围栏、改在代码块里、组字中、撤销重做、多段改动都不算。单测
   `NoteTasksTests.renumber*`、`NoteTextViewTests.orderedListsRenumber`；随机探针 2 万步过了。手测 HANDTEST「全局优化插件手测」第 12–13 条。
+  - **评审后（2026-12-18）**：① 删掉的项的编号（hint）碰到改动后面原样留下的更浅的有序项、不比它深的别的行就作废——不再漏到别的大项底下的
+    子列表（「1. a /    1. x / 2. b /    3. p」删掉 x，p 不变成 1）；⇧Tab 退出来的那一项不算（它底下原来的兄弟照旧从 1 起）。② 只重编这次改动碰到
+    的那几个缩进层（改之前碰到的行、改之后碰到的行里有序项的缩进；只删了几整行时，删的那一处后面那一行比删掉的还深的不算），没碰过的子列表原样
+    留着；原来带前导零的按原来的位数补零（回车续行也补：「01.」续出「02.」）。③ Tab / ⇧Tab 挪到另一层、前面没有同组的项的从 1 起。单测
+    `NoteTasksTests.renumberOnlyTouchedLevels`、`NoteTextViewTests.orderedListsRenumber`（Tab 那一段）；手测第 24–26 条。
 
 **全局同步（2026-10-23 拍板；0.6.0 只挪位置，其余进 0.7.0）**
 - 来由：用户 2026-10-23「便签这个同步功能是不是可以移动到通用里面，直接全局同步就可以了」。拍板页 https://claude.ai/artifact/HPqLM8wzRHx9eF5dpFBfQv（20 项，生成脚本在主检出 `macos/build/research/global-sync-2026-10-23/build-decisions.py`；对标 Raycast Cloud Sync、Alfred 同步偏好文件夹、Paste 的 iCloud 同步，查的官方说明），用户「全部按推荐」。

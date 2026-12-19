@@ -385,6 +385,40 @@ struct NoteTasksTests {
     #expect(renumbered("1) a\n2) b", 4, 0, "\n2) ") == "1) a\n2) \n3) b")
   }
 
+  /// 评审后（2026-12-18）：删掉的子项的编号不漏到别的大项底下；只重编这次碰到的那几层；前导零照原来的位数；
+  /// Tab 缩进成新子列表的第一项从 1 起
+  @Test func renumberOnlyTouchedLevels() {
+    // 删掉「1. a」底下的子项：「2. b」底下故意从 3 起的子列表不动
+    #expect(
+      renumbered("1. a\n   1. x\n2. b\n   3. p\n   4. q", 5, 8, "")
+        == "1. a\n2. b\n   3. p\n   4. q")
+    // 同一个子列表里删掉头一项：后面的照旧从 1 起
+    #expect(renumbered("1. a\n   1. x\n   2. y", 5, 8, "") == "1. a\n   1. y")
+    // 在大项后面回车：没碰过的子列表（5、7）不动
+    #expect(
+      renumbered("1. a\n2. b\n   5. x\n   7. y\n3. c", 4, 0, "\n2. ")
+        == "1. a\n2. \n3. b\n   5. x\n   7. y\n4. c")
+    // 删掉一个大项：它底下的子列表接到上一项底下、原样不动
+    #expect(
+      renumbered("1. a\n2. b\n   5. x\n   7. y\n3. c", 5, 5, "")
+        == "1. a\n   5. x\n   7. y\n2. c")
+    // 删掉开头的大项：它底下的子列表不动，下一个大项从 1 起
+    #expect(
+      renumbered("1. a\n   1. x\n2. b\n   3. p", 0, 5, "") == "   1. x\n1. b\n   3. p")
+    // 前导零
+    #expect(renumbered("01. a\n02. b\n03. c", 5, 0, "\n02. ") == "01. a\n02. \n03. b\n04. c")
+    #expect(renumbered("09. a\n10. b", 5, 0, "\n10. ") == "09. a\n10. \n11. b")
+    #expect(NoteTasks.newline(in: "01. a", caret: 5)?.replacements.first?.text == "\n02. ")
+    #expect(NoteTasks.newline(in: "9. a", caret: 4)?.replacements.first?.text == "\n10. ")
+    // Tab：成了新子列表的第一项从 1 起；底下原来的子项接着它
+    #expect(renumbered("1. a\n2. b\n3. c", 5, 0, "  ") == "1. a\n  1. b\n2. c")
+    #expect(renumbered("1. a\n2. b\n  1. x\n3. c", 5, 0, "  ") == "1. a\n  1. b\n  2. x\n2. c")
+    // 缩进到已有的子列表后面：接着它
+    #expect(renumbered("1. a\n  1. x\n2. b\n3. c", 12, 0, "  ") == "1. a\n  1. x\n  2. b\n2. c")
+    // 删掉夹在中间的段落：两组并成一组
+    #expect(renumbered("1. a\n段\n1. b", 5, 2, "") == "1. a\n2. b")
+  }
+
   @Test func renumberLeavesCodeBlocksAlone() {
     let code = "```\n1. a\n2. b\n```"
     #expect(NoteTasks.renumber(code as NSString, replacing: range(8, 0), with: "\n2. ") == [])
