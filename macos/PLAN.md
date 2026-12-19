@@ -137,7 +137,7 @@
 | `StatusScreen/`（2026-11-05 补） | `EmojiPack.swift`（动画表情包：挑的系统表情有 Fluent 动画版时按对照表 `Resources/emoji-pack.json` 从本仓库 release `emoji-pack-<版本>` 下载、缓存在数据目录 `emoji-pack/`（上限 50 MB，删最久没用的），开关 `Prefs.emojiPackDownloads`；表情包由 `macos/emoji-pack.swift` 生成；2026-11-17 起图标格子那 28 个里除了自带默认项用的六个也从这里下，包里只带 `StatusEmoji.bundled` 和眼睛） |
 | `KeepAwake/` | （保持唤醒，第一个插件，2026-11-12；拍板和做法在 §10「插件与保持唤醒」）`KeepAwakePlan.swift`（纯函数：定时的时段、跨午夜、下一次要变的时刻、启动器「awake …」的解析、剩多久的说法）、`KeepAwake.swift`（执行层：手动的一段和定时，`ProcessInfo.beginActivity`、到点 / 醒来 / 改时间重新算、岛上说一声） |
 | `MenuBarTidy/` | （菜单栏收纳，插件，2026-12-09；拍板和做法在 §10「菜单栏收纳」）`MenuBarSections.swift`（纯函数：三段名单的存法、新出现的 App 归哪段、这一刻该放行哪些、什么时候收回）、`MenuBarAllowList.swift`（27 的考试模式白名单：私有框架 MenuBarClientCore，按名字取、取不到就没有这个插件）、`MenuBarDividers.swift`（15–26 的两条分隔线：收着时撑开把左边的图标推出屏幕，公开接口）、`MenuBarItems.swift`（辅助功能读谁在菜单栏上有图标，主线程外；读系统菜单栏画着的图标、按某个图标，主线程）、`MenuBarPanel.swift`（收起图标的面板：模型、格子、键盘）、`MenuBarMover.swift`（15–26 上从面板点开放不下的图标时照 Ice 临时 ⌘-拖过去再挪回来，第七处事件拦截）、`CaptureActivity.swift`（麦克风 / 摄像头在不在用：CoreAudio、CoreMediaIO 的监听）、`MenuBarTidy.swift`（执行层：收起 / 展开、小箭头、自动收回、跟着 App 起停和系统进程重启重新上）；设置页在 `Settings/MenuBarTidyTab.swift`，第一块三排布局在 `Settings/MenuBarTidyLayout.swift`（2026-12-17 A2：拖到哪排就在哪排，点 / 右键一格出它的菜单） |
-| `Transcribe/` | （转文字，插件，2026-12-03 立项；拍板和做法在 §10「转文字」）`Transcript.swift`（纯函数：文字稿模型、清理格式、长段拆开、.md 存取（第一行看不见的标记）、SRT / VTT 字幕切法、「听起来是英文」）、`TranscriptFiles.swift`（存哪：录音旁边同名 .md，写不进落到数据目录 transcripts/；读写 `@concurrent`）、`Transcriber.swift`（识别引擎：macOS 26 起 SpeechAnalyzer + SpeechTranscriber，语言模型登记 / 下载、选音轨、进度、取消）、`TranscribeCenter.swift`（调度：各入口交到这里，一次转一个、排队、刘海岛进度、下载语言模型、存盘）、`TranscriptDocument.swift`（一个文件的文字稿：状态、播放、查找、导出、纠错前的原文、大模型那一步的状态）、`TranscriptView.swift` / `TranscriptWindow.swift`（文字稿窗口：「文字稿 / 总结」两页、工具栏、导出）、`TranscriptAI.swift`（大模型那几步：纠错、总结、翻译的提示词和纯函数，加 TranscribeCenter 的扩展发请求、对回去）、`LiveTranscriber.swift`（边录边转：样本换 16 kHz、按采样点对齐的输入、时间换算、两路识别器、回声去重、边录边改）、`LiveCaptions.swift`（一次录制的边录边转：字幕窗、录完存 .md）；设置页 `Settings/TranscribeTab.swift` |
+| `Transcribe/` | （转文字，插件，2026-12-03 立项；拍板和做法在 §10「转文字」）`Transcript.swift`（纯函数：文字稿模型、清理格式、长段拆开、.md 存取（第一行看不见的标记）、SRT / VTT 字幕切法、「听起来是英文」）、`TranscriptFiles.swift`（存哪：录音旁边同名 .md，写不进落到数据目录 transcripts/；读写 `@concurrent`）、`Transcriber.swift`（识别引擎：macOS 26 起 SpeechAnalyzer + SpeechTranscriber，语言模型登记 / 下载、选音轨、进度、取消）、`TranscribeCenter.swift`（调度：各入口交到这里，一次转一个、排队、刘海岛进度、下载语言模型、存盘）、`TranscriptDocument.swift`（一个文件的文字稿：状态、播放、查找、导出、纠错前的原文、大模型那一步的状态）、`TranscriptView.swift` / `TranscriptWindow.swift`（文字稿窗口：「文字稿 / 总结」两页、工具栏、导出）、`TranscriptAI.swift`（大模型那几步：纠错、总结、翻译的提示词和纯函数，加 TranscribeCenter 的扩展发请求、对回去）、`LiveTranscriber.swift`（边录边转：样本换 16 kHz、按采样点对齐的输入、时间换算、两路识别器、回声去重、边录边改）、`LiveCaptions.swift`（一次录制的边录边转：字幕窗、录完存 .md）、`HoldToTalkGesture.swift`（按住说话的纯函数：按哪个键、分左右的状态机、几段识别结果怎么拼、岛上露哪一截）、`HoldToTalk.swift`（按住说话：认键、按下开麦和识别、刘海岛「正在听…」、改错字、粘回光标处，2026-12-19）；设置页 `Settings/TranscribeTab.swift` |
 | `Reminders/` | `ReminderSound.swift`（提示音：系统的、个人「声音」文件夹里的、自己选的文件（拷进数据目录 `reminder-sounds/`），播放最多 30 秒、处理了就停；编号的校验，2026-11-04 用户反馈）、`ReminderPhrase.swift`（启动器一句话建提醒的解析，纯函数）、`ReminderSync.swift`（提醒列表接进全局同步）、`ReminderScreen.swift`（全屏提醒，面板 `ReminderScreenPanel`）、`ReminderGlow.swift`（边框：每屏四条贴边窄窗口）、`Reminder.swift`（一条提醒：标题、说明、表情、开关、时间规则 `Schedule`、提醒方式、全屏多久、声音、催促；三条示例；偏好里的 JSON、逐字段兜底的解码和 `sanitized`；设置页的列表纯函数和摘要）、`ReminderSchedule.swift`（纯函数：一次 / 每周 / 每月的下一次、间隔按锚点和时段、`ReminderCheck.check` 此刻哪几条响 / 算错过 / 下次几点看、`reconciled`；这台电脑的状态 `ReminderState`）、`ReminderCenter.swift`（执行层：一个睡到下一刻的计时任务、锁屏 / 解锁 / 醒来 / 改时钟的监听、间隔提醒的空闲检查、挂在刘海岛上的那一条、知道了 / 稍后；专注模式里先压着的那几条）、`ReminderFocus.swift`（专注模式滤镜 `ReminderFocusFilter` 和它现在说的 `ReminderFocus`，2026-11-17）；2026-11-04，§10「提醒」 |
 | `Notes/` | （便签，§10「便签」；2026-10-12 立项、2026-10-18 八批全部做完）**数据**：`Note.swift`（模型、标题 / 摘要、清洗和上限）、`NoteStore.swift`（单独的库、排序搜索、最近删除 30 天、落盘重试）、`NotesBackup.swift`（每日备份留 7 份、打不开时的恢复，和剪贴板的平行）、`NoteSample.swift`（空库首次放一条示例）。**入口和窗口**：`NoteCapture.swift` + `NoteCaptureView.swift`（⌥N 快速记一条）、`NotesWindow.swift` + `NotesWindowView.swift`（全部便签窗口的列表 / 搜索 / 工具栏 / 右键）、`NoteWall.swift` + `NotesWallView.swift`（便签墙的纯函数和视图）。**屏幕边缘**：`NoteEdge.swift`（开关、叫停、面板生命周期）、`NoteDeck.swift` / `NoteDeckModel.swift` / `NoteDeckState.swift` / `NoteDeckOptions.swift` / `NoteDeckLayout.swift` / `NoteDeckPill.swift` / `NoteDeckPanel.swift` / `NoteDeckView.swift`（药丸、标签列、状态机、几何、设置、面板）。**打开的便签**：`NoteSheet.swift` + `NoteSheetModel.swift` + `NotePanel.swift`（那叠和浮动共用）、`NoteFloat.swift` / `NoteFloatModel.swift` / `NoteFloatState.swift` / `NoteFloatLayout.swift` / `NoteFloatPanel.swift`（拖出来、拉大小、固定后回原位；一张一个）、`NoteFloats.swift`（同时浮几张：上限、最久没碰、几张一起记位置，2026-10-22）、`NoteFields.swift`（标题 / 正文输入框）、`NoteColorPicker.swift`（颜色菜单的「其他颜色…」：系统取色面板、最近用过，2026-10-22）。**正文**：`NoteTextView.swift` + `NoteTextView+Images.swift`（显式搭的 TextKit 1；样式只改属性；组字期间不重排不落盘）、`NoteStyles.swift`（行距、五种任务方框、代码块、文字颜色）、`NoteMarkdown.swift`（不用正则的扫描器、标记藏 / 露）、`NoteTasks.swift`（任务和列表的纯函数）、`NoteTaskBox.swift`（任务方框自己画的圆角方框：几何、五种画法、记号取色；2026-10-18）、`NotePaper.swift`（8 种纸色、6 种文字颜色）、`NoteImages.swift` + `NoteImageStore.swift` + `NoteImageAttachment.swift`（令牌、图片目录、附件字符）、`NoteImageCrop.swift`（图片的裁切层：几何纯函数 + 盖在正文滚动区上的视图，2026-10-22）、`NoteMarkdownFiles.swift`（整个 / 单条的导出导入）、`NoteRichPaste.swift`（往正文里粘网页、文稿：RTF / HTML 转成 Markdown，第四轮体检 X4）、`NoteSync.swift`（同步的合并规则：版本钟、状态后改的赢、墓碑，纯函数；2026-10-22）、`NoteSyncFolder.swift`（同步文件夹的写法、一轮该合什么、刹车、该写出去什么，纯函数；2026-10-22）、`NoteSyncDisk.swift`（读写同步文件夹：协调读写、没下载完的文件、缓存，主线程外；2026-10-23）、`NoteSyncer.swift`（同步的执行层：什么时候合、一轮怎么走、刹车、正在编辑的先不换、认出库被退回去了；2026-10-23）、`NoteSyncServer.swift`（连 WebDAV 服务器时本机镜像和服务器之间搬文件：pull / push、账、每轮请求数，主线程外；issue #18，2026-11-13）。规矩：编辑器、Markdown、任务、颜色、图片、导出导入在 mac-overlay-panel §3 §5，那叠和浮动在 §12，长相在 `mac-whisker/notes.md`，备份在 mac-clipboard §1，划词在 mac-translate §5。 |
 | `Resources/` | （只记图标；别的资源记在用到它的那一格）`AppIcon.icon`（App 图标，Icon Composer 文档：icon.json + `Assets/` 每层一张 1024 px PNG，2026-11-24 美化 V6 起；Xcode 编成 26 起的分层图标、另压平一份给 15，`Base.xcconfig` 的 `ASSETCATALOG_COMPILER_STANDALONE_ICON_BEHAVIOR = all` 让那份 icns 带齐各档）、`Assets.xcassets` 里的 `AppIcon.appiconset`（平面图标 10 张，App 不用——同名的 `.icon` 在时被无声忽略——留着给 `windows/tools/app-icon.swift` 出 .ico）、`ColorIcon16` / `ColorIcon20`（平面图标的主体，菜单栏彩色图标和设置侧栏「关于」那一行，固定样子、不跟系统图标风格）、`StatusIcon`（菜单栏剪影模板图）。这些都由 `swift macos/brand-icons.swift` 生成，别手改 |
@@ -4060,6 +4060,44 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
   「新插件「转文字」（macOS 26 起、Apple 芯片）：录音、录屏和任意音视频在本机转成文字，存在旁边的同名 .md；访达右键、录音卡、视频卡、
   截图历史里都能转。文字稿窗口点时间跳播、查找、导出 TXT / Markdown / SRT / VTT；大模型纠错（改过的字标出来、能撤回）、总结、
   逐段翻译和双语字幕。录屏、录音时能边录边出字，系统声音和麦克风分开标「我」「对方」，录完就是文字稿；还能让大模型跟着改。」
+
+### 按住说话（转文字插件，2026-12-19）
+
+五个新功能拍板页的 N4（2026-12-19「全部按推荐」，V1–V4），分支 `claude/n4-hold-to-talk`（从 `claude/v0111` 54ffe8f1），目标 0.12.0；
+手测在 `HANDTEST.md`「按住说话」。
+
+- **拍板**：V1 并进转文字插件（共用识别语言、改错字和词表；同样只在 macOS 26 起、Apple 芯片上有，15 上设置里这一节不出现）；
+  V2 默认单独按住**右边的 ⌘**，能换成右 ⌥ / 右 ⌃ / 右 ⇧ 或录一个组合按住，不到 0.3 秒当没按，按着时按了别的键 / 点了鼠标 =
+  组合键、作废；V3 松开后粘进光标所在的输入框（同片段展开的粘法）、记进剪贴板历史，开着改错字先改一遍，刘海岛上「正在听…」+ 实时的字；
+  V4 按下才开麦、松开 / 作废立刻关。
+- **认键**（`Transcribe/HoldToTalkGesture.swift`，纯函数，单测 `HoldToTalkTests`）：修饰键看 `NSEvent.modifierFlags` 里设备相关的
+  左右位（IOLLEvent.h 的 `NX_DEVICER…KEYMASK`），连按两下（`ModifierTaps`）、App 快捷键的按住（`ModifierHold`）不分左右、不改它们；
+  事件源同它们——全局 + 本地的 `flagsChanged` 监听，只听不拦、要辅助功能授权，不建事件拦截。录的组合走 `HotKeyCenter.holdKey`：
+  固定 id 0x7FE 的 Carbon 热键，**全 App 只有它订松开事件**（`kEventHotKeyReleased`），在动作和命令之后注册（撞了是它失败，原因
+  `holdFailureMessage` 写在设置那一行下面），跟着 `suspend` / `reload`、按 App 停用里「全部」也停它，`isActive` 算它。录制框
+  `KeyTarget.holdToTalk`：规矩同全局动作，不认连按，和动作、命令两边查重（动作、命令的录制框只在按的是录的组合时查它，
+  `HoldToTalk.claimedShortcut`）。按着时另挂一个全局监听看按键、鼠标键（作废）；松开时再用 `HotKeyCenter.quiet` 补被别的全局快捷键
+  吃掉的键（录的组合不补：按住时它自己的重复按下也算按键）；松开事件漏了由看门狗兜（每 0.25 s 看那个键还按着没有）。
+- **不响应**：Kitty 在忙（状态屏、录快捷键、截图框选）、前台 App 停用了全部快捷键——不出声；**录屏 / 录音中**（照录屏录音互斥 C9-a：
+  麦克风已经在录）、**安全输入开着**（密码框：按键不经过全局监听，分不清按没按别的键）、没有麦克风授权、语言模型没装——不开麦，
+  按够 0.3 秒、没按成组合键的才在松开时岛上说为什么（安全输入那条带「帮我关掉」，同 ⌥ 的那条）。App 快捷键默认也认按住 ⌘（不分左右）：
+  按住说话按着时它不弹（`isSuppressed` 看 `HoldToTalk.isHolding`）。
+- **开麦和识别**：`MicrophoneCapture` 加了只听不写文件的一种（`start(writingTo: nil)`：会话里只接麦克风和样本那一路，同一个样本队列，
+  stop 当场停会话），麦克风照 设置 › 录制 的选单（`ScreenRecorder.microphoneInUse`）；识别用边录边转的 `LiveTranscriber`（只开麦克风
+  一路，开起来之前的样本在它的流里攒着不丢；`lingers: true` = 语言模型用完让系统留一会儿），插件开着时先登记好语言（不下载）。
+  丢的开头没在开发机上量（不开用户的麦克风）：每次日志里记「按下到第一块声音 N ms」（ponytail 在 HoldToTalk.swift 文件头）。
+  **副作用**：按右 ⌘ 做组合键（右手 ⌘C）时麦克风也会开一下、马上关，菜单栏的橙点会闪一下——拍板选了按下才开、不常开，这是代价。
+- **出字**：岛上按够 0.3 秒才出「正在听…」（`Island.Content.keepsOpen`：进行中的这一条不缩进耳朵），详情是实时的字、只露最后 18 个字；
+  松开「正在出字…」等识别收尾；开着「说完让大模型改错字」（`Prefs.transcribeLiveCorrect`，原来只管边录边改，这次从「边录边转」挪进
+  「大模型」那一组，边录边出字、按住说话任一开着才能开）就整段交给纠错的大模型改一遍（同 `TranscriptAI` 的纠错：只认改得不多的），
+  10 秒没回、出错都粘原文、岛上说一声。粘：光标在本 App 自己的输入框里直接粘（`Paster.pasteTarget`）；不然同片段展开——存下剪贴板、
+  `Paster.write(string:record: true)`（记进历史）、⌘V、300 ms 后剪贴板没被别人动过就放回原来的；没有辅助功能授权时留在剪贴板里、岛上说。
+- **设置**：设置 › 转文字「按住说话」一节（`Prefs.holdToTalk` 默认关、`holdToTalkKey`、`holdToTalkShortcut`；三个都注册默认值、跟着
+  导出导入，**不同步**——要这台的麦克风和辅助功能授权、接的键盘各台不同）：打开时麦克风没问过当场问、不给就弹回去，拒绝过的弹回去并
+  打开系统设置那一页（照录制条的麦克风开关）；打开着缺授权时那两行授权挂在下面（插件声明里两项都带 `option: Prefs.holdToTalk`）。
+  演示加一段 `TranscribeDemoScene.holdToTalk`；速查表「转文字」一组第一行写现在按哪个键（`HoldToTalk.currentKeyLabel`）。
+  导入会打开它（或者会打开改错字且按住说话开着）时进隐私提醒（`privacyLosses`）。截图自检 `SnapshotProbeTests/holdToTalk()`（图以 hold- 开头）。
+- 没做：边说边往输入框里打（V3 没选：识别器会改前面的字）、常开麦预录（V4 没选）、按住时显示音量、Windows 版（记进 MAC-DIFF 由编排者定）。
 
 ### 第七轮体检新功能（2026-12）
 
