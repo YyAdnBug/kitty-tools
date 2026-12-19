@@ -581,8 +581,10 @@ Release x64 测试档 `--ui-snapshots` 整套 375 张跑完、日志没有失败
   - `WinVKey.Feed` 的 `injected` 换成 `own`：只放过 Kitty 自己发的（`Keyboard.KeyInput` 发的键都带 dwExtraInfo `'KTKB'`，`Keyboard.OwnMarker`），别的程序发出来的 Win+V 照样打开剪贴板。
     App 快捷键真要发 Win+V 时带着记号，照旧交给系统；粘贴时发的 Ctrl+V 带记号，碰不到「这一下吞没吞」。
   - 日志：每按一次 Win+V（按着 Win、V 刚按下；吞掉的自动重复不算）一行 `winv.press fire= swallow= injected= mods=`，在 UI 线程上写（回调里不碰日志的锁）。平常打字不记。
-- **怎么验的**：单测 +1（`WinVKeyTests.OwnKeysDoNotTouchTheSwallowedPress`；原来「注入的放过」那条改成「Kitty 自己发的放过」），1604 条全过；Debug x64 0 警告；Release AOT x64 零 trim / AOT 警告、PRI 齐。
+- **怎么验的**：单测 +1（`WinVKeyTests.OwnKeysDoNotTouchTheSwallowedPress`；原来「注入的放过」那条改成「Kitty 自己发的放过」），并上 origin 的两个启动器提交后 1607 条全过；Debug x64 0 警告；Release AOT x64 零 trim / AOT 警告、PRI 齐。
   **没按过真键盘**（不发合成按键；发了也带注入标记，测不出这件事）。手测 HANDTEST 3450–3455；还弹系统的那一下日志里有没有 `winv.press` 能分出是钩子没被调到还是判断放过了。
+- **重打包**（同日用户「提交并重打包」）：`build-release.ps1` 在 `b76fec16` 上打，AOT x64 / ARM64 零 trim / AOT 警告，4 个 PRI 齐，内置智谱 key 在 x64 的 exe 里，解压后 `--smoke` 过，
+  `--update-live=0.5.0` ok（52 228 280 字节、sha256 对得上）。x64 zip `ba0a2a61df2f…` / 安装包 `479152ce0316…`；arm64 zip `1ca49e1f9af7…` / 安装包 `f8f3fde64bad…`。没发布、没打 tag。
 
 ### 主会话合并时留下的拿不准（照抄，核的时候看一眼）
 
