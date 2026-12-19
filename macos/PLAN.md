@@ -2672,6 +2672,10 @@ https://claude.ai/artifact/XoVR1NbXnrG1Venc4op9ZM（9 题，用户「全部按�
   （IOKit 电源通知，刘海岛的电源提示也改用它，C 接口仍只在那个文件），低电量模式听 `NSProcessInfoPowerStateDidChange`，锁屏听分布式通知；都不轮询。
   设置页加一组「自动停」，合上盖子系统照样睡写在这一组的 ⓘ 里（原来在「定时」的 ⓘ 里）。单测 `KeepAwakeTests.pauseReasons` /
   `beginIgnoresPauseWhenSwitchedOff`；截图自检 `SnapshotProbeTests/plugins()`、`keepAwakeApps()`；手测 HANDTEST「全局优化插件手测」第 1–6 条。
+  - **评审后（2026-12-18）**：锁屏只在「屏幕也不熄」那一档算（屏幕照常熄的那一档熄屏就可能自己锁屏，一锁就停等于白开；设置页那一行的小字写着）；
+    低电量模式只在有电池、没接电源时算（台式机不因为它停，和设置页「没接电源时」一致）；电量有 2 个百分点的回差（停在低于阈值，回到阈值 + 2 或
+    接上电源才接着来，`batteryHysteresis`）；锁没锁每次重算都现读会话（`InputBlock.isSessionAway`，锁屏 / 解锁的通知来的那一下直接给），另听会话
+    切走 / 切回——快速切换用户切回来时不一定发「解锁」。单测 `KeepAwakeTests.pauseReasons` 跟着补；手测「全局优化插件手测」第 19–22 条。
 - **借鉴开源项目的规矩**（同一张拍板页 L1）：MIT / Apache / BSD / Unlicense 的代码能拿，带上它的 LICENSE 放进 `Resources/`、设置 › 关于
   最底下的致谢加一行（`AboutTab.credits`）；GPL、AGPL、CC BY-NC 的一行代码都不拷、只借思路，致谢里写「只借思路」、不带许可全文的链接。
   这一批加了三行：保持唤醒参考的 KeepingYouAwake、平滑滚动参考的 Mos（CC BY-NC 4.0）、菜单栏收纳参考的 Ice 和 Thaw（GPL-3.0）；

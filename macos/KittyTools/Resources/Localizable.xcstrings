@@ -4548,16 +4548,16 @@
     "hidKey.dictation" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "听写"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dictation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "听写"
           }
         }
       }
@@ -4565,16 +4565,16 @@
     "hidKey.doNotDisturb" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "勿扰模式"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Do Not Disturb"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "勿扰模式"
           }
         }
       }
@@ -4582,16 +4582,16 @@
     "hidKey.missionControl" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "调度中心"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mission Control"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "调度中心"
           }
         }
       }
@@ -4667,16 +4667,16 @@
     "hidKey.spotlight" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "聚焦"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Spotlight"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "聚焦"
           }
         }
       }
@@ -8720,16 +8720,16 @@
     "search.keepAwake.lowBattery" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "电量,电池,低电量模式,省电,自动停"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "battery,low power mode,power saving,auto stop"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "电量,电池,低电量模式,省电,自动停"
           }
         }
       }
@@ -8771,16 +8771,16 @@
     "search.keepAwake.stopOnLock" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "锁屏,离开,自动停"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "lock,screen lock,away,auto stop"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "锁屏,离开,自动停"
           }
         }
       }
@@ -17249,12 +17249,12 @@
         }
       }
     },
-    "停的时候刘海岛会说为什么。手动开的那一段停了就不再回来；定时、App 开着时的那两样只是先停着，解锁、接上电源后接着保持唤醒。合上盖子时系统照样会睡（接着电源和外接显示器时除外），保持唤醒管不了。" : {
+    "停的时候刘海岛会说为什么。手动开的那一段停了就不再回来；定时、App 开着时的那两样只是先停着，解锁、接上电源后接着保持唤醒。屏幕照常熄时熄屏就可能自己锁屏，所以锁屏只在「屏幕也不熄」开着时才停。因为电量低停了的，电量回到比设的高 2 个百分点或接上电源才接着来。合上盖子时系统照样会睡（接着电源和外接显示器时除外），保持唤醒管不了。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When it stops, the Notch tells you why. A session you started yourself doesn’t come back; Schedule and While These Apps Are Open only pause, and keep your Mac awake again after you unlock it or plug in power. Your Mac still sleeps when you close the lid (unless it’s connected to power and an external display); Keep Awake can’t change that."
+            "value" : "When it stops, the Notch tells you why. A session you started yourself doesn’t come back; Schedule and While These Apps Are Open only pause, and keep your Mac awake again after you unlock it or plug in power. When the display is allowed to sleep, it may lock the screen on its own, so screen locking only counts while “Display stays on” is turned on. After stopping for low battery, Keep Awake resumes once the battery is 2 percentage points above the level you set or you plug in power. Your Mac still sleeps when you close the lid (unless it’s connected to power and an external display); Keep Awake can’t change that."
           }
         }
       }
@@ -22377,6 +22377,16 @@
         }
       }
     },
+    "只在「屏幕也不熄」开着时起作用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only while “Display stays on” is turned on"
+          }
+        }
+      }
+    },
     "只在你右键时动；打开了「⌘X 剪切、⌘V 移动」才看着按给访达的这两个键，别的键不看、不记" : {
       "localizations" : {
         "en" : {
@@ -27412,16 +27422,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scheduled · %@"
-          }
-        }
-      }
-    },
-    "定时和 App 触发的，解锁后接着来" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schedule and app triggers resume after you unlock"
           }
         }
       }
