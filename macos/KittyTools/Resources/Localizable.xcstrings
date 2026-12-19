@@ -28332,6 +28332,16 @@
         }
       }
     },
+    "在空白处出现：图标吸附到网格、按名称排整齐；按住 ⌥ 按修改日期，刘海岛上能撤销。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appears on empty space: icons snap to the grid and line up by name; hold ⌥ to sort by date modified. You can undo it in the Notch."
+          }
+        }
+      }
+    },
     "在空白处出现：显示或藏起点开头的隐藏文件。" : {
       "localizations" : {
         "en" : {
@@ -46476,6 +46486,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Time’s Up"
+          }
+        }
+      }
+    },
+    "时间机器" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time Machine"
           }
         }
       }

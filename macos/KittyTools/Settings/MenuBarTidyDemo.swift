@@ -139,15 +139,9 @@ struct MenuBarTidyDemo: View {
     }
   }
 
-  /// 面板开着（点小箭头、点空白处、悬停、往下拉会开，名单那一行从面板里点）；别的露出来都在菜单栏上
-  private var panelOpen: Bool { (frame.open && showsPanel) || frame.panel }
-  private var barOpen: Bool { frame.open && !showsPanel }
-  /// 这一幕的展开方式该用面板（点空白处、悬停、滚动都同点小箭头，MenuBarSections.emptyClick、MenuBarTidy.onExpand）
-  private var showsPanel: Bool {
-    [.chevron, .clickEmpty, .hover, .scroll].contains(scene) && opensPanel
-  }
-  /// 悬停、往下拉的结果
-  private var revealResult: String { opensPanel ? String(localized: "打开面板") : Self.reveal }
+  /// 面板开着（点小箭头会开）；别的露出来都在菜单栏上
+  private var panelOpen: Bool { frame.open && scene == .chevron && opensPanel }
+  private var barOpen: Bool { frame.open && !(scene == .chevron && opensPanel) }
 
   /// 照哪些设置演：任何一样变了都从头来（.task(id:) 的 id）
   private var values: [String] {
@@ -214,7 +208,7 @@ struct MenuBarTidyDemo: View {
           ? (opensPanel ? String(localized: "打开面板") : String(localized: "在菜单栏上露出来")) : nil,
         unset: .off)
     case .hover:
-      .demoCaption(String(localized: "悬停在空白处"), result: hover ? revealResult : nil, unset: .off)
+      .demoCaption(String(localized: "悬停在空白处"), result: hover ? Self.reveal : nil, unset: .off)
     case .clickEmpty:
       .demoCaption(
         String(localized: "点空白处"),
@@ -226,13 +220,7 @@ struct MenuBarTidyDemo: View {
         ? Text.demoCaption(
           String(localized: "往上推"), result: scroll ? String(localized: "收回去") : nil, unset: .off)
         : Text.demoCaption(
-          String(localized: "往下拉"), result: scroll ? revealResult : nil, unset: .off)
-    case .rehide:
-      rehide == 0
-        ? Text.demoCaption(String(localized: "露出来以后不收回"), result: String(localized: "再点一下小箭头"))
-        : Text.demoCaption(
-          String(localized: "露出 \(MenuBarTidyTab.rehideTitle(rehide))后"),
-          result: String(localized: "自己收回去"))
+          String(localized: "往下拉"), result: scroll ? Self.reveal : nil, unset: .off)
     case .capture:
       .demoCaption(
         String(localized: "麦克风开始用"), result: captureExpands ? String(localized: "用着时一直露着") : nil,

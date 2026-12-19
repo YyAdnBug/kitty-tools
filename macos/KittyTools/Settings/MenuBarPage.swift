@@ -78,7 +78,6 @@ struct MenuBarPage: View {
           selection: $opensHome
         ) { LeftClickThumbnail(opensHome: $0) }
         .disabled(!statusItemVisible)
-        .demoHover(MenuBarHomeDemoScene.open)
         .settingsAnchor(.generalHomeClick)
         Toggle("按功能分组", isOn: $grouped)
           .settingsAnchor(.generalHomeGrouped)

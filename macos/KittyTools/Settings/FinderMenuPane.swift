@@ -83,6 +83,7 @@ struct FinderMenuPane: View {
     case .extract: "选中的是压缩包时出现：一样东西放在旁边，几样放进同名文件夹。"
     case .fixNames: "名字是乱码时出现：改回中文，刘海岛上能撤销。"
     case .showHidden: "在空白处出现：显示或藏起点开头的隐藏文件。"
+    case .cleanUp: "在空白处出现：图标吸附到网格、按名称排整齐；按住 ⌥ 按修改日期，刘海岛上能撤销。"
     case .hide: "隐藏选中的东西，或者藏起它的扩展名。"
     case .hash: "算 SHA-256、MD5 或 SHA-1 拷进剪贴板，顺带和剪贴板里的比一下。"
     case .erase: "不进废纸篓、删了找不回来；每次都先问。"
