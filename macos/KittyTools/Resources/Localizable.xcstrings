@@ -3744,6 +3744,16 @@
         }
       }
     },
+    "RAM 用户在 访问控制 › 用户 里建，授权 AliyunMTFullAccess。主账号的 AccessKey 能动整个账号，不建议填。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create the RAM user under Resource Access Management › Users and grant it AliyunMTFullAccess. Your main account’s AccessKey can control the whole account, so don’t use it here."
+          }
+        }
+      }
+    },
     "Retina 屏按 1 倍大小存" : {
       "localizations" : {
         "en" : {
@@ -11703,13 +11713,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Services,API Key,Zhipu,OpenAI,Anthropic,DeepL,Google,Baidu,Youdao,Microsoft,Bilibili,Index,AI,Model,System Translation,local,offline,on-device,no internet,no network"
+            "value" : "Services,API Key,Zhipu,OpenAI,Anthropic,DeepL,Google,Baidu,Youdao,Microsoft,Bilibili,Index,Alibaba Cloud,Aliyun,Machine Translation,AccessKey,AI,Model,System Translation,local,offline,on-device,no internet,no network"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "服务,密钥,智谱,OpenAI,Anthropic,DeepL,Google,百度,有道,微软,哔哩哔哩,Index,AI,模型,系统翻译,本地翻译,离线翻译,本机,没网,断网,不联网"
+            "value" : "服务,密钥,智谱,OpenAI,Anthropic,DeepL,Google,百度,有道,微软,哔哩哔哩,Index,阿里云,阿里翻译,机器翻译,AccessKey,AI,模型,系统翻译,本地翻译,离线翻译,本机,没网,断网,不联网"
           }
         }
       }
@@ -18608,6 +18618,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Two Permissions First"
+          }
+        }
+      }
+    },
+    "先开通机器翻译，再建一个只授权机器翻译的 RAM 用户、用它的 AccessKey" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activate Machine Translation, then create a RAM user with access to Machine Translation only and use its AccessKey"
           }
         }
       }
@@ -34773,6 +34793,16 @@
         }
       }
     },
+    "建 AccessKey" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create AccessKey"
+          }
+        }
+      }
+    },
     "建好后用编辑器打开，里面有一段能直接跑的示例；改好保存，%@%@" : {
       "localizations" : {
         "en" : {
@@ -35287,6 +35317,26 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "开着：%1$@；另外 %2$lld 个关着"
+          }
+        }
+      }
+    },
+    "开通" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activate"
+          }
+        }
+      }
+    },
+    "开通和密钥" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activation and Keys"
           }
         }
       }
@@ -61552,6 +61602,16 @@
         }
       }
     },
+    "要翻译的文字会发到阿里云（华东 1 杭州）的服务器。每月前 100 万字符免费，超出后按量收费、记在你的阿里云账单上。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text you translate is sent to Alibaba Cloud’s servers (China East 1, Hangzhou). The first 1 million characters each month are free; after that you’re charged per use on your Alibaba Cloud bill."
+          }
+        }
+      }
+    },
     "要翻译的文字和密钥会发到这些地址（共 %lld 个）：" : {
       "localizations" : {
         "en" : {
@@ -62994,6 +63054,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enter the Tencent Cloud SecretId and SecretKey in Settings first"
+          }
+        }
+      }
+    },
+    "请先在设置里填写阿里云的 AccessKey ID 和 AccessKey Secret" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter your Alibaba Cloud AccessKey ID and AccessKey Secret in Settings first"
           }
         }
       }
@@ -65147,6 +65217,16 @@
         }
       }
     },
+    "这个 AccessKey 没有机器翻译的权限：RAM 用户要授权 AliyunMTFullAccess" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This AccessKey can’t use Machine Translation. Grant the RAM user AliyunMTFullAccess."
+          }
+        }
+      }
+    },
     "这个 App" : {
       "localizations" : {
         "en" : {
@@ -65613,6 +65693,16 @@
         }
       }
     },
+    "这个阿里云账号还没有开通机器翻译，先到阿里云控制台开通" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Machine Translation isn’t activated for this Alibaba Cloud account. Activate it in the Alibaba Cloud console first."
+          }
+        }
+      }
+    },
     "这些 App 开着时" : {
       "localizations" : {
         "en" : {
@@ -65799,6 +65889,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This Mac can’t transcribe on device (it needs a Mac with Apple silicon and macOS 26 or later)"
+          }
+        }
+      }
+    },
+    "这台 Mac 的时间不准，校准后再试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac’s clock is off. Correct it and try again."
           }
         }
       }
@@ -68552,6 +68652,122 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arabic"
+          }
+        }
+      }
+    },
+    "阿里云的 AccessKey ID 不对或已停用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Alibaba Cloud AccessKey ID is wrong or disabled"
+          }
+        }
+      }
+    },
+    "阿里云的 AccessKey Secret 不对" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Alibaba Cloud AccessKey Secret is wrong"
+          }
+        }
+      }
+    },
+    "阿里云的地域不对：这里用的是华东 1（杭州）的接入点" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wrong Alibaba Cloud region: this uses the China East 1 (Hangzhou) endpoint"
+          }
+        }
+      }
+    },
+    "阿里云翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alibaba Cloud Translate"
+          }
+        }
+      }
+    },
+    "阿里云翻译不支持这个语言方向" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alibaba Cloud Translate doesn’t support this language pair"
+          }
+        }
+      }
+    },
+    "阿里云翻译出错（错误码 %@）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alibaba Cloud Translate error (code %@)"
+          }
+        }
+      }
+    },
+    "阿里云翻译出错（错误码 %@）：%@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "阿里云翻译出错（错误码 %1$@）：%2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alibaba Cloud Translate error (code %1$@): %2$@"
+          }
+        }
+      }
+    },
+    "阿里云翻译系统出错，请重试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alibaba Cloud Translate system error. Try again."
+          }
+        }
+      }
+    },
+    "阿里云翻译认不出原文是哪种语言" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alibaba Cloud Translate couldn’t detect the source language"
+          }
+        }
+      }
+    },
+    "阿里云翻译请求超时，请重试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alibaba Cloud Translate request timed out. Try again."
+          }
+        }
+      }
+    },
+    "阿里云账号欠费，或者还没有开通机器翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Alibaba Cloud account is overdue, or Machine Translation isn’t activated"
           }
         }
       }

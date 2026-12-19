@@ -767,9 +767,11 @@ struct HistoryListTests {
 
 struct ServiceLogoTests {
   @Test func logosExistInAssetCatalog() throws {
-    // 系统翻译没有官方 logo，用色块（2026-11-05）；哔哩哔哩 Index 用官网图标（2026-11-27，ServiceIcons）
-    var services = TranslateService.Kind.allCases.filter { ![.ai, .apple, .bilibili].contains($0) }
-      .map(TranslateService.builtin)
+    // 系统翻译没有官方 logo，用色块（2026-11-05）；哔哩哔哩 Index、阿里云用官网图标（2026-11-27 / 2026-12-18，ServiceIcons）
+    var services = TranslateService.Kind.allCases.filter {
+      ![.ai, .apple, .bilibili, .aliyun].contains($0)
+    }
+    .map(TranslateService.builtin)
     for proto in [TranslateService.AIProtocol.anthropic, .azure] {
       var ai = TranslateService.newAI()
       ai.aiProtocol = proto
@@ -786,6 +788,8 @@ struct ServiceLogoTests {
     for logo in named {
       #expect(NSImage(named: logo.name) != nil, "\(logo.name)")
     }
+    // 阿里云的官网图标从 aliyun.com 取（接口在 aliyuncs.com，那里没有网站图标）
+    #expect(ServiceIcons.site(for: .builtin(.aliyun))?.absoluteString == "https://aliyun.com/")
     // 每家厂商都有内置图（第 13 批）
     for vendor in AIVendor.allCases {
       #expect(NSImage(named: "ServiceLogo/" + vendor.rawValue) != nil, "\(vendor)")

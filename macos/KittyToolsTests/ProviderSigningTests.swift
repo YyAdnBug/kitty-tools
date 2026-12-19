@@ -1,4 +1,4 @@
-// 各家翻译接口的签名与语言码单测。期望值来自官方文档示例（百度）或独立的 Python 实现（有道、火山、腾讯），
+// 各家翻译接口的签名与语言码单测。期望值来自官方文档示例（百度、阿里云）或独立的 Python 实现（有道、火山、腾讯、阿里云），
 // 不是拿本实现自己算的结果回填。
 
 import Foundation
@@ -48,6 +48,76 @@ struct ProviderSigningTests {
     #expect(headers["X-TC-Action"] == "TextTranslate" && headers["X-TC-Timestamp"] == "1790000000")
   }
 
+  /// 阿里云 V3 签名文档「固定参数示例」（RunInstances，参数在查询串、正文为空）：Authorization 逐字对上
+  @Test func aliyunMatchesOfficialExample() {
+    let empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    let authorization = Aliyun.authorization(
+      keyID: "YourAccessKeyId", keySecret: "YourAccessKeySecret",
+      query: "ImageId=win2019_1809_x64_dtc_zh-cn_40G_alibase_20230811.vhd&RegionId=cn-shanghai",
+      signed: [
+        "host": "ecs.cn-shanghai.aliyuncs.com", "x-acs-action": "RunInstances",
+        "x-acs-content-sha256": empty, "x-acs-date": "2023-10-26T10:22:32Z",
+        "x-acs-signature-nonce": "3156853299f313e23d1673dc12e1703d", "x-acs-version": "2014-05-26",
+      ])
+    #expect(
+      authorization
+        == "ACS3-HMAC-SHA256 Credential=YourAccessKeyId,"
+        + "SignedHeaders=host;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-signature-nonce;x-acs-version,"
+        + "Signature=06563a9e1b43f5dfe96b81484da74bceab24a1d853912eee15083a6f0f3283c0")
+  }
+
+  /// 机器翻译这次真发的头（参数在表单正文、content-type 也签）：期望值是独立的 Python 实现算的
+  @Test func aliyunSignature() {
+    let body = Signing.form([
+      ("FormatType", "text"), ("Scene", "general"), ("SourceLanguage", "auto"),
+      ("TargetLanguage", "zh"), ("SourceText", "Hello"),
+    ])
+    #expect(
+      String(decoding: body, as: UTF8.self)
+        == "FormatType=text&Scene=general&SourceLanguage=auto&TargetLanguage=zh&SourceText=Hello")
+    let headers = Aliyun.headers(
+      keyID: "LTAIexample", keySecret: "aliyunSecret", body: body,
+      date: Date(timeIntervalSince1970: 1_790_000_000), nonce: "3156853299f313e23d1673dc12e1703d")
+    #expect(headers["x-acs-date"] == "2026-09-21T14:13:20Z")
+    #expect(
+      headers["x-acs-content-sha256"]
+        == "69ed466d05668a53bfc7c326a99b8facc83b8711da998335a4241b36ffe2b939")
+    #expect(
+      headers["Authorization"]
+        == "ACS3-HMAC-SHA256 Credential=LTAIexample,SignedHeaders=content-type;host;x-acs-action;"
+        + "x-acs-content-sha256;x-acs-date;x-acs-signature-nonce;x-acs-version,"
+        + "Signature=6da1f1911d9daa65eb9098207b92b2cee6a3a3a20d853979c0e0c48953c744b2")
+  }
+
+  /// 阿里云回来的 JSON：成功取 Data.Translated；网关的错（字符串 Code、HTTP 4xx）和机器翻译的错（5 位数 Code）分配置 / 服务
+  @Test func aliyunResponses() throws {
+    let ok: [String: Any] = [
+      "Code": 200, "Message": "success", "Data": ["Translated": "你好", "WordCount": "5"],
+    ]
+    #expect(try Aliyun.translation(status: 200, ok) == "你好")
+    func failure(_ status: Int, _ object: [String: Any]) -> TranslateError? {
+      do {
+        _ = try Aliyun.translation(status: status, object)
+        return nil
+      } catch { return error as? TranslateError }
+    }
+    let wrongKey = failure(
+      404, ["Code": "InvalidAccessKeyId.NotFound", "Message": "Specified access key is not found."])
+    #expect(wrongKey == .config("阿里云的 AccessKey ID 不对或已停用"))
+    #expect(failure(400, ["Code": "SignatureDoesNotMatch"])?.kind == .config)
+    #expect(failure(200, ["Code": 10010, "Message": "账号没有开通服务"])?.kind == .config)
+    #expect(failure(403, ["Code": "Forbidden.RAM"])?.kind == .config)
+    #expect(failure(400, ["Code": "InvalidRegionId"])?.kind == .config)
+    // 欠费、限流、服务出错是服务类：唯一的服务时错误卡给「换一个免费服务」
+    #expect(failure(200, ["Code": 10013])?.kind == .service)
+    #expect(failure(400, ["Code": "Throttling.User"])?.message == "请求太频繁，稍后再试")
+    #expect(failure(200, ["Code": 10005])?.message == "阿里云翻译不支持这个语言方向")
+    #expect(failure(502, [:])?.message == "阿里云翻译出错（错误码 502）")
+    #expect(
+      failure(400, ["Code": "Unknown.Thing", "Message": "boom"])?.message
+        == "阿里云翻译出错（错误码 Unknown.Thing）：boom")
+  }
+
   @Test func languageCodes() {
     #expect(Baidu.code(nil) == "auto" && Baidu.code(.zhHant) == "cht" && Baidu.code(.ja) == "jp")
     #expect(Youdao.code(.zhHans) == "zh-CHS" && Youdao.code(.en) == "en")
@@ -56,6 +126,9 @@ struct ProviderSigningTests {
     #expect(DeepL.targetCode(.zhHant) == "ZH-HANT" && DeepL.targetCode(.en) == "EN-US")
     #expect(Microsoft.code(.zhHans) == "zh-Hans" && Tencent.code(.zhHant) == "zh-TW")
     #expect(Google.code(.zhHans) == "zh-CN" && Volcengine.code(.zhHant) == "zh-Hant")
+    #expect(
+      Aliyun.code(.zhHans) == "zh" && Aliyun.code(.zhHant) == "zh-tw" && Aliyun.code(.nb) == "no")
+    #expect(Aliyun.code(.id) == "id" && Aliyun.code(.el) == "el" && Aliyun.code(.he) == "he")
     // X1 加的语言：百度用自己的三字母码，挪威语在百度 / 有道 / Google / 火山 / 腾讯叫 no、在微软 / DeepL 叫 nb
     #expect(Baidu.code(.vi) == "vie" && Baidu.code(.ar) == "ara" && Baidu.code(.nb) == "nor")
     #expect(Baidu.code(.th) == "th" && Baidu.code(.he) == "heb" && Baidu.code(.ms) == "may")
@@ -77,9 +150,9 @@ struct ProviderSigningTests {
     let ai = TranslateService.newAI()
     let store = TranslateServiceStore(services: [.builtin(.baidu), ai])
     #expect(store.services.map(\.id) == ["baidu", ai.id])  // 不再自动补齐 8 个内置
-    // 10 个没加的内置（系统翻译只在 macOS 26 起列出来，2026-11-05；2026-11-27 加了哔哩哔哩 Index）
+    // 11 个没加的内置（系统翻译只在 macOS 26 起列出来，2026-11-05；2026-11-27 加了哔哩哔哩 Index，2026-12-18 加了阿里云）
     #expect(
-      store.missingBuiltins.count == (AppleTranslation.isAvailable ? 10 : 9)
+      store.missingBuiltins.count == (AppleTranslation.isAvailable ? 11 : 10)
         && !store.missingBuiltins.contains(.baidu))
     #expect(!store.missingBuiltins.contains(.ai))
     // 传进来的列表怎么改都不写用户的偏好（详情页的输入框会把绑定写一遍，曾经这样盖掉过 Dev 版的真实列表）

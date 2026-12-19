@@ -656,10 +656,10 @@ struct ServiceTile: View {
       switch service.kind {
       case .zhipu, .baidu, .youdao, .google, .deepl, .microsoft, .volcengine, .tencent:
         service.kind.rawValue
-      // 有道词典和有道翻译是同一个牌子；系统翻译没有 logo，用色块；哔哩哔哩 Index 用官网图标（ServiceIcons，
-      // 取到之前是 B 站蓝底白字「哔」的色块）
+      // 有道词典和有道翻译是同一个牌子；系统翻译没有 logo，用色块；哔哩哔哩 Index、阿里云用官网图标（ServiceIcons，
+      // 取到之前是品牌色底白字的色块）
       case .youdaoDict: "youdao"
-      case .apple, .bilibili: nil
+      case .apple, .bilibili, .aliyun: nil
       case .ai: service.aiProtocol == .azure ? "microsoft" : AIVendor(service: service)?.rawValue
       }
     return name.map { ("ServiceLogo/" + $0, !fullBleed.contains($0)) }
@@ -685,6 +685,7 @@ struct ServiceTile: View {
       case .apple: 0x5E5CE6
       case .youdaoDict: 0xE1251B
       case .bilibili: 0x00A1D6
+      case .aliyun: 0xFF6A00
       case .ai:
         switch service.aiProtocol {
         case .anthropic: 0xD97757

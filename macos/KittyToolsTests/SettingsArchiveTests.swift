@@ -925,6 +925,28 @@ struct SettingsArchiveTests {
     #expect(try SettingsArchive.read(orphan.encoded()).secrets == nil)
   }
 
+  /// 阿里云翻译（2026-12-18）：导出带它的两格密钥（账户名 aliyun.<字段>），导入只收这两格；没加新的决定请求去向的字段
+  /// （接入点写死），routing 照旧、不升 currentFormat。同步里一个服务一条，编回去字节一样（不然整类当成更新版本写的）
+  @Test func aliyunServiceTravels() throws {
+    let aliyun = TranslateService.builtin(.aliyun)
+    #expect(!aliyun.isEnabled && aliyun.model == nil)
+    let keychain = [
+      "aliyun.accessKeyId": "LTAI-明文", "aliyun.accessKeySecret": "secret-明文", "aliyun.apiKey": "x",
+    ]
+    let secrets = SettingsArchive.secrets(of: [aliyun]) { keychain[$0] }
+    #expect(secrets == ["aliyun.accessKeyId": "LTAI-明文", "aliyun.accessKeySecret": "secret-明文"])
+    var archive = SettingsArchive(version: "1", exportedAt: Self.moment)
+    archive.translateServices = [aliyun]
+    try archive.seal(secrets, password: "correct horse 电池")
+    let back = try SettingsArchive.read(archive.encoded())
+    #expect(back.translateServices == [aliyun])
+    let opened = try back.unseal(password: "correct horse 电池")
+    #expect(back.accepted(opened.merging(["zhipu.apiKey": "z"]) { old, _ in old }) == secrets)
+    let value = String(decoding: try SyncRecords.encoder.encode(aliyun), as: UTF8.self)
+    #expect(SyncRecords.decodeExact(TranslateService.self, from: value) == aliyun)
+    #expect(!value.contains("明文"))
+  }
+
   /// 导入的整条路：密码不对时什么都不写；对了才写偏好、合并服务、存这些服务自己的密钥；不填密码只导入服务
   @Test func installWritesNothingOnWrongPassword() throws {
     let (source, sourceName) = try suite()
