@@ -1857,6 +1857,8 @@ internal sealed class ShellRuntime
                 StatusScreenHost.Unlocked();
                 ReminderCenter.Unlocked();
                 ScheduleBackup();
+                // Win+V 的钩子换一个新的（锁着时系统可能因为超时把它摘了，不通知）
+                WinVHook.Refresh();
             }
         }
         else if (msg == WmDisplayChange)
@@ -1891,6 +1893,7 @@ internal sealed class ShellRuntime
             KeepAwakeHost.Evaluate();
             ResumeClipboardIfDue();
             _ = Syncer.Instance?.RoundAsync();
+            WinVHook.Refresh();
         }
         else if (msg == WmPowerBroadcast && wParam.Value == 4)
         {

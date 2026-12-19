@@ -90,6 +90,9 @@ internal static unsafe class Paster
 
 internal static unsafe class Keyboard
 {
+    /// <summary>我们发的键带的 dwExtraInfo（'KTKB'）：Win+V 的钩子认出是自己发的、放过（App 快捷键真要发 Win+V 时不被截成剪贴板）。</summary>
+    public const nuint OwnMarker = 0x4B544B42;
+
     /// <summary>Ctrl / Alt / Shift / Win 都按着时的虚拟键码（等它们松开用）。</summary>
     private static readonly int[] ModifierVirtualKeys =
     {
@@ -272,6 +275,7 @@ internal static unsafe class Keyboard
                 wVk = key,
                 wScan = 0,
                 dwFlags = flags,
+                dwExtraInfo = OwnMarker,
             },
         },
     };

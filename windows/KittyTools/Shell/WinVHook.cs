@@ -5,7 +5,10 @@
 // 钩子跑在单独线程的消息循环上（同 EscapeKeyWatch），回调只算一下、往 UI 线程投动作，UI 线程忙时不会因为超时被系统摘掉。
 // 管理员身份运行的窗口在前台时，低级钩子收不到它的按键（UIPI），Win+V 还是系统的（设置那一行的 ⓘ 写着）。
 // 每次重注册热键（RegisterAll 先 UnregisterAll：截图结束、改快捷键、导入设置……）钩子都会关掉重装一遍，几毫秒。
-// ponytail: 系统摘掉超时的钩子不通知，这里不自检；摘了要等下一次重注册才装回来。真碰到了再加定时重装。
+// 0.6.0 真机反馈「第二下 Win+V 弹的是系统的，有时第一下就是」：低级钩子后装的先调，输入法这类后来装上的钩子排到我们前面，
+// 把 V 吞了自己处理或者再发一遍；系统摘掉超时的钩子也不通知。所以换新钩子（先装新的再摘旧的，同平滑滚动）：
+// Win 刚按下时换一个，等按到 V 我们排在最前面；前台一换、醒来、解锁也换一个，被摘掉了也能装回来。别的程序再发出来的 V 照样认（WinVKey）。
+// 每按一次 Win+V 记一行 winv.press（吞没吞、是不是注入的、还按着别的修饰键没有），只在按着 Win 时记，不记打字。
 using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -22,7 +25,11 @@ internal static unsafe class WinVHook
     private const uint WmQuit = 0x0012;
     /// <summary>投给钩子线程自己：敲 vkE8（不在钩子回调里发键）。</summary>
     private const uint WmTapMask = 0x8001; // WM_APP + 1
+    /// <summary>投给钩子线程自己：换一个新钩子（排到低级钩子最前面；被系统摘了也装回来）。</summary>
+    private const uint WmRefresh = 0x8002; // WM_APP + 2
     private const uint LlkhfInjected = 0x10;
+    private const uint VkLeftWin = 0x5B;
+    private const uint VkRightWin = 0x5C;
 
     private static IntPtr _hook;
     private static uint _threadId;
@@ -52,24 +59,39 @@ internal static unsafe class WinVHook
         }
     }
 
+    /// <summary>醒来、解锁、前台换了（UI 线程）：换一个新钩子。</summary>
+    public static void Refresh()
+    {
+        if (_running && _threadId != 0)
+        {
+            PostThreadMessageW(_threadId, WmRefresh, IntPtr.Zero, IntPtr.Zero);
+        }
+    }
+
     private static void Start()
     {
         _queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         _keys = new WinVKey();
         _running = true;
         Ready.Reset();
-        _thread = new Thread(Run) { IsBackground = true, Name = "kitty-winv-hook" };
+        // 回调在每一下按键的路上（全系统的），线程优先级拉高免得拖慢打字（同平滑滚动的钩子线程）
+        _thread = new Thread(Run) { IsBackground = true, Name = "kitty-winv-hook", Priority = ThreadPriority.Highest };
         _thread.Start();
         // 等钩子线程拿到自己的线程号：紧接着 Stop 时 WM_QUIT 才发得到。
         Ready.Wait(TimeSpan.FromSeconds(1));
         if (_running)
         {
+            HotKeyBlocker.ForegroundChanged -= OnForegroundChanged;
+            HotKeyBlocker.ForegroundChanged += OnForegroundChanged;
             Log.Info("winv.hook-on");
         }
     }
 
+    private static void OnForegroundChanged(IntPtr hwnd) => Refresh();
+
     private static void Stop()
     {
+        HotKeyBlocker.ForegroundChanged -= OnForegroundChanged;
         _running = false;
         if (_threadId != 0)
         {
@@ -105,6 +127,18 @@ internal static unsafe class WinVHook
                 continue;
             }
 
+            if (message.Hwnd == IntPtr.Zero && message.Message == WmRefresh)
+            {
+                var fresh = SetWindowsHookExW(WhKeyboardLowLevel, &KeyboardProc, IntPtr.Zero, 0);
+                if (fresh != IntPtr.Zero)
+                {
+                    UnhookWindowsHookEx(_hook);
+                    _hook = fresh;
+                }
+
+                continue;
+            }
+
             TranslateMessage(ref message);
             DispatchMessageW(ref message);
         }
@@ -121,14 +155,19 @@ internal static unsafe class WinVHook
             var info = (KbdllHookStruct*)lParam;
             var message = (int)wParam;
             var down = message is WmKeyDown or WmSysKeyDown;
-            if (code >= 0 && _running && info->VirtualKey == WinVKey.VkV && (down || message is WmKeyUp or WmSysKeyUp))
+            var key = info->VirtualKey;
+            // 回调时这一下的键的异步状态还没更新：按下时它还是「没按着」= 刚按下，不是按住的自动重复
+            if (code >= 0 && _running && down && key is VkLeftWin or VkRightWin && !IsDown((int)key))
             {
-                var (swallow, fire) = _keys.Feed(
-                    info->VirtualKey,
-                    down,
-                    (info->Flags & LlkhfInjected) != 0,
-                    IsDown(0x5B) || IsDown(0x5C), // 左 / 右 Win
-                    IsDown(0x10) || IsDown(0x11) || IsDown(0x12)); // Shift / Ctrl / Alt
+                PostThreadMessageW(_threadId, WmRefresh, IntPtr.Zero, IntPtr.Zero);
+            }
+            else if (code >= 0 && _running && key == WinVKey.VkV && (down || message is WmKeyUp or WmSysKeyUp))
+            {
+                var injected = (info->Flags & LlkhfInjected) != 0;
+                var winDown = IsDown((int)VkLeftWin) || IsDown((int)VkRightWin);
+                var others = IsDown(0x10) || IsDown(0x11) || IsDown(0x12); // Shift / Ctrl / Alt
+                var firstDown = down && !IsDown((int)key);
+                var (swallow, fire) = _keys.Feed(key, down, (nuint)info->ExtraInfo == Keyboard.OwnMarker, winDown, others);
                 if (fire)
                 {
                     PostThreadMessageW(_threadId, WmTapMask, IntPtr.Zero, IntPtr.Zero);
@@ -136,6 +175,13 @@ internal static unsafe class WinVHook
                     {
                         _queue?.TryEnqueue(() => callback());
                     }
+                }
+
+                // 吞掉的自动重复不记（吞了的键系统不更新它的异步状态，看着每下都像刚按下）
+                if (firstDown && winDown && (fire || !swallow))
+                {
+                    // 日志在 UI 线程上写（回调里不碰文件锁）
+                    _queue?.TryEnqueue(() => Log.Info($"winv.press fire={fire} swallow={swallow} injected={injected} mods={others}"));
                 }
 
                 if (swallow)
