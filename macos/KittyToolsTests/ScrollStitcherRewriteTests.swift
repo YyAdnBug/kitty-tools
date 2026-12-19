@@ -100,7 +100,6 @@ struct ScrollStitcherRewriteTests {
   private static let page = makePage(blockWidth: 80)
   private static let narrowPage = makePage(blockWidth: 16)
   private static let noisyPage = makeNoisyPage(blockWidth: 80)
-  private static let noisyNarrowPage = makeNoisyPage(blockWidth: 16)
   private static let grayNarrowPage = grayBackground(makePage(blockWidth: 16))
 
   private static func frame(at offset: Double) -> CGImage { frame(at: offset, from: page) }
@@ -141,7 +140,9 @@ struct ScrollStitcherRewriteTests {
     return image(bytes)
   }
 
-  private static func image(_ bytes: [UInt8]) -> CGImage {
+  private static func image(_ bytes: [UInt8], width: Int = ScrollStitcherRewriteTests.width)
+    -> CGImage
+  {
     CGImage(
       width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
       space: CGColorSpace(name: CGColorSpace.sRGB)!,
@@ -232,15 +233,45 @@ struct ScrollStitcherRewriteTests {
 
   /// 旧数据（每行独立噪声，5853b195）的 0 → 113.5：必须由 `sig` 接到 +113 / +114
   /// （新数据会被旧管线先接上，验证不到兜底；这个旧正例专门锁住 `sig` 还在）
-  @Test func noisyZebraTableAcrossHalfRecordUsesSignature() throws {
+  @Test func noisyZebraTableAcrossHalfRecordUsesSignature() async throws {
     var stitcher = try #require(
-      ScrollStitcher(first: Self.noisyFrame(at: 0), scrollbarWidth: Self.scrollbar, maxHeight: 100_000))
-    guard case .moved = stitcher.add(Self.noisyFrame(at: 113.5)) else {
+      ScrollStitcher(
+        first: Self.noisyFrame(at: 0), scrollbarWidth: Self.scrollbar, maxHeight: 100_000))
+    let step = await stitcher.prepare(Self.noisyFrame(at: 113.5), heading: 0)
+    #expect(stitcher.outputHeight == Self.height)
+    guard case .moved = stitcher.apply(step) else {
       Issue.record("0 → 113.5 没对上：\(stitcher.attempts)")
       return
     }
     #expect((113...114).contains(stitcher.lastShift), "dy=\(stitcher.lastShift)")
     #expect(stitcher.attempts.last?.step == "sig", "走的是 \(stitcher.attempts.last?.step ?? "-")")
+  }
+
+  /// 正文 176 行，跳过 136 行只剩约 40 行重叠，进不了签名匹配的四分之一屏。
+  /// 覆盖两个滚动方向，以及混色在前帧或后帧的四种组合。
+  @Test(arguments: [false, true], [false, true])
+  func shortHalfPixelOverlap(up: Bool, mixedFirst: Bool) throws {
+    let from = Double(up ? 136 : 0) + (mixedFirst ? 0.5 : 0)
+    let to = Double(up ? 0 : 136) + (mixedFirst ? 0 : 0.5)
+    var stitcher = try #require(
+      ScrollStitcher(
+        first: Self.noisyFrame(at: from), scrollbarWidth: Self.scrollbar, maxHeight: 5000))
+    #expect(stitcher.add(Self.noisyFrame(at: to)) == .moved(grown: 136))
+    #expect(stitcher.lastShift == (up ? -136 : 136))
+    #expect(stitcher.attempts.last?.step == "half")
+  }
+
+  /// 在重叠区的另一端只改一个像素，不允许靠大量共同背景掩盖矛盾。
+  @Test func rejectsInconsistentHalfPixelOverlap() throws {
+    let next = Self.noisyFrame(at: 136.5)
+    var bytes = Self.pixels(next)
+    bytes[((Self.header + 34) * Self.width + Self.width - Self.scrollbar - 1) * 4] ^= 128
+    var stitcher = try #require(
+      ScrollStitcher(first: Self.noisyFrame(at: 0), scrollbarWidth: Self.scrollbar, maxHeight: 5000)
+    )
+    #expect(stitcher.add(Self.image(bytes)) == .lost)
+    #expect(stitcher.outputHeight == Self.height)
+    #expect(stitcher.add(next) == .moved(grown: 136))
   }
 
   // MARK: 窄色块（16px）：大片共同白底不算证据
@@ -315,6 +346,145 @@ struct ScrollStitcherRewriteTests {
       offset += 40
     }
     #expect(falseMatches.isEmpty, "误接：\(falseMatches)")
+  }
+
+  /// 窄列斑马纹恰好错开整条记录，容差投票的第一名超过第二名两倍，笔画仍然对不上。
+  @Test(arguments: [272.5, 2544.5, 2576.5])
+  func rejectsFalseFuzzyLead(offset: Double) throws {
+    var stitcher = try #require(
+      ScrollStitcher(
+        first: Self.narrowFrame(at: 0), scrollbarWidth: Self.scrollbar, maxHeight: 5000))
+    #expect(stitcher.add(Self.narrowFrame(at: offset)) == .lost)
+    #expect(stitcher.outputHeight == Self.height)
+  }
+
+  /// Chrome 单色块表格：每条记录的文字和底色都相同，只有一个连续 10 行、宽 4 像素的色块不同。
+  /// 色块超过整行投票的重复上限，按整条记录滚动时文字还会留在原处。
+  private static func chipFrame(_ offset: Int, periodic: Bool = false) -> CGImage {
+    let colors = [
+      1, 2, 3, 4, 5, 1, 6, 7, 0, 3, 2, 3, 4, 1, 2, 2, 4, 2, 7, 0, 6, 2, 4, 5, 6, 3, 0, 4, 7, 7, 2,
+      6,
+    ]
+    var bytes = [UInt8](repeating: 255, count: width * height * 4)
+    for y in header..<height {
+      let row = y - header + offset
+      let index = periodic ? (row / 16) % 3 : colors[row / 16]
+      if row % 16 < 10 {
+        for x in 8..<12 {
+          bytes[(y * width + x) * 4] = UInt8(20 + 30 * index)
+        }
+      } else {
+        for x in 24..<140 where (x * 7 + row % 16) % 13 < 4 {
+          for c in 0..<3 { bytes[(y * width + x) * 4 + c] = 36 }
+        }
+      }
+    }
+    return image(bytes)
+  }
+
+  @Test func stitchesSingleChipRows() throws {
+    var stitcher = try #require(
+      ScrollStitcher(first: Self.chipFrame(0), scrollbarWidth: Self.scrollbar, maxHeight: 5000))
+    #expect(stitcher.add(Self.chipFrame(259)) == .lost)
+    #expect(stitcher.outputHeight == Self.height)
+    var previous = 0
+    // 0 → 80 恰好首尾各有一条记录同色，去掉后正文里只剩四块重叠。
+    for offset in [80, 0, 37, 69, 37, 0, 80] {
+      let result = stitcher.add(Self.chipFrame(offset))
+      guard case .moved = result else {
+        Issue.record("单色块表格从 \(previous) 滚到 \(offset) 没对上，\(stitcher.attempts)")
+        return
+      }
+      #expect(stitcher.lastShift == offset - previous)
+      previous = offset
+    }
+    let image = try #require(stitcher.makeImage())
+    let expected =
+      Self.pixels(Self.chipFrame(0)) + Self.pixels(Self.chipFrame(80)).suffix(80 * Self.width * 4)
+    #expect(Self.pixels(image).elementsEqual(expected))
+  }
+
+  @Test func rejectsAmbiguousChipPattern() throws {
+    var stitcher = try #require(
+      ScrollStitcher(
+        first: Self.chipFrame(0, periodic: true), scrollbarWidth: Self.scrollbar, maxHeight: 5000))
+    #expect(stitcher.add(Self.chipFrame(11, periodic: true), heading: 1) == .lost)
+    #expect(stitcher.outputHeight == Self.height)
+  }
+
+  /// 在同一 16 像素段里把笔画横移，亮度和不变。旧分段复核的六个位移全是零误差，
+  /// 会把 +9 错认成 −31。拒接后还要能从原来的锚点继续拼。
+  @Test func rejectsDifferentGlyphsWithIdenticalBrightness() throws {
+    let width = 640
+    func frame(_ offset: Int, changed: Bool) -> CGImage {
+      var pixels = [UInt8](repeating: 255, count: Self.height * width * 4)
+      let glyph = changed ? 0..<6 : 8..<14
+      for y in 0..<Self.height {
+        let row = (y + offset) % 40
+        guard row < 16 else { continue }
+        for x in 0..<width {
+          let ink = x < 24 ? glyph.contains(x) : (x * 7 + row * 3) % 41 < 12
+          guard ink else { continue }
+          for c in 0..<3 { pixels[(y * width + x) * 4 + c] = 42 }
+        }
+      }
+      return Self.image(pixels, width: width)
+    }
+    var stitcher = try #require(
+      ScrollStitcher(first: frame(0, changed: false), scrollbarWidth: 0, maxHeight: 5000))
+    #expect(stitcher.add(frame(9, changed: true)) == .lost)
+    #expect(stitcher.outputHeight == Self.height)
+    #expect(stitcher.lastShift == 0)
+    #expect(stitcher.add(frame(9, changed: false), heading: 1) == .moved(grown: 9))
+  }
+
+  /// 宽表里大部分文字完全重复，只有一列里的几个像素能区分记录。把那一列分别放在
+  /// 左边和第 800 像素以外，验证共同的笔画不能稀释差异，取样也不会漏掉最右列。
+  @Test(arguments: [32, 901])
+  func checksNarrowColumnAcrossWideTable(column: Int) throws {
+    let width = 1024
+    let height = Self.height
+    func table(_ offset: Int, changed: Bool, half: Bool) -> [UInt8] {
+      var pixels = [UInt8](repeating: 255, count: (height + 1) * width * 4)
+      for y in 0...height {
+        let row = y + offset
+        guard (4..<14).contains(row % 20) else { continue }
+        for x in 0..<width {
+          let mark = (column..<(column + 6)).contains(x)
+          let ink = mark ? changed : (x * 7 + row / 20 * 3) % 13 < 4
+          guard ink else { continue }
+          let i = (y * width + x) * 4
+          for c in 0..<3 { pixels[i + c] = 42 }
+        }
+      }
+      if half {
+        for i in 0..<(height * width * 4) {
+          pixels[i] = UInt8((Int(pixels[i]) + Int(pixels[i + width * 4])) / 2)
+        }
+      }
+      pixels.removeLast(width * 4)
+      return pixels
+    }
+    let a = table(0, changed: false, half: false)
+    let sigs = RowSignatures.build(pixels: a, width: width, height: height, compared: width)
+    for changed in [false, true] {
+      let b = table(41, changed: changed, half: true)
+      let other = RowSignatures.build(pixels: b, width: width, height: height, compared: width)
+      // 回到整像素时混色在上一帧，倒过来还得认出同一个重叠区。
+      let forward = ScrollOverlap.matchDisplacement(
+        anchorPixels: a, currPixels: b, anchor: sigs, curr: other, width: width, compared: width,
+        height: height)
+      let backward = ScrollOverlap.matchDisplacement(
+        anchorPixels: b, currPixels: a, anchor: other, curr: sigs, width: width, compared: width,
+        height: height)
+      if changed {
+        #expect(forward == nil)
+        #expect(backward == nil)
+      } else {
+        #expect((41...42).contains(forward?.dy ?? 0))
+        #expect((-42 ... -41).contains(backward?.dy ?? 0))
+      }
+    }
   }
 
   /// 造一帧签名匹配这一层能用的 Frame
