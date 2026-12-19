@@ -266,11 +266,11 @@ import os
     }
     applyChevron()
     if Self.usesDividers {
-      // 收着时撑开的那条线占着菜单栏左边一大片空白：点它只在开了「点菜单栏空白处展开」时算、同点空白处（展开着时它是一条
-      // 细线，照常点）
-      dividers.clicked = { [weak self] in
+      // 撑开的那条线（收着时是 |，展开着、开着始终隐藏时是 ‖）占着菜单栏左边一大片空白：点它只在开了「点菜单栏空白处展开」时算、
+      // 同点空白处；细的那条照常点（收起 / 展开）
+      dividers.clicked = { [weak self] always in
         guard let self else { return }
-        guard state == .collapsed else { return toggle() }
+        guard MenuBarSections.dividerIsWide(state, always: always) else { return toggle() }
         guard defaults.bool(forKey: Prefs.menuBarTidyClickEmpty) else { return }
         emptyClicked(at: NSEvent.mouseLocation, moment: CACurrentMediaTime())
       }
@@ -287,6 +287,7 @@ import os
     reveal.onEmptyClick = { [weak self] location, moment in
       self?.emptyClicked(at: location, moment: moment)
     }
+    reveal.island = { [weak self] in self?.island }
     reveal.onCommandDown = { [weak self] point in self?.commandDragBegan(at: point) }
     reveal.onCommandUp = { [weak self] in self?.commandDragEnded() }
     reveal.onSystemZone = { [weak self] inside in self?.systemZone(inside) }
@@ -1230,7 +1231,8 @@ import os
       defaults.set(true, forKey: Prefs.menuBarTidyLaidOut)
       return true
     }
-    guard let kitty = kittyFrame(), kitty.width > 0, kitty.minX > 0 else { return false }
+    // 刚建好时位置是 0（主屏左边的屏上 x 是负的，照样能排）
+    guard let kitty = kittyFrame(), kitty.width > 0, kitty.minX != 0 else { return false }
     defaults.set(true, forKey: Prefs.menuBarTidyLaidOut)
     let next = MenuBarSections.firstLayout(
       found.map { ($0.bundleID, $0.frames) }, boundary: kitty.minX, existing: sections)
@@ -2495,7 +2497,8 @@ import os
   /// 点了 Kitty 图标上的小箭头（右键、⌃点由 StatusItem 交给 showArrowMenu）
   func arrowClicked(option: Bool) {
     guard isRunning else { return }
-    if clickShowsPanel() {
+    // 用面板时，已经在菜单栏上露着（悬停、滚动、快捷键、麦克风展开的）：点它收起，同它的提示「收起菜单栏图标」
+    if clickShowsPanel(), state == .collapsed {
       if CACurrentMediaTime() - panelClosedAt < 0.4 { return }
       return togglePanel(
         below: chevronFrame(), scope: option && alwaysHiddenOn ? .alwaysHidden : .normal)

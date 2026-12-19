@@ -222,9 +222,12 @@ nonisolated enum MenuBarItems {
   }
 
   /// 有刘海的屏上刘海那一块，换成辅助功能的坐标（左上角为原点，以主屏的顶边为 0）
-  @MainActor static func notchesInAXSpace() -> [CGRect] {
+  /// 给了 island：换成它在每块屏上占着的那一块（画出来的刘海、挂着活动时的耳朵、提示，Island.occupiedZone）
+  @MainActor static func notchesInAXSpace(island: Island? = nil) -> [CGRect] {
     guard let top = NSScreen.screens.first?.frame.maxY else { return [] }
-    return NSScreen.screens.compactMap(Island.notchRect(of:)).map {
+    return NSScreen.screens.compactMap {
+      island?.occupiedZone(on: $0) ?? Island.notchRect(of: $0)
+    }.map {
       CGRect(x: $0.minX, y: top - $0.maxY, width: $0.width, height: $0.height)
     }
   }
@@ -551,7 +554,11 @@ nonisolated enum MenuBarItems {
       withBundleIdentifier: "com.apple.notificationcenterui"
     ).first?.processIdentifier
     return windows.contains { info in
-      if (info[kCGWindowLayer as String] as? Int) == popUp { return true }
+      // 几个点大的不算（看不见的锚点：Kitty 自己的分享面板没回话时挂着一个 1×1 的，能挂 10 分钟）
+      if (info[kCGWindowLayer as String] as? Int) == popUp {
+        let bounds = info[kCGWindowBounds as String] as? [String: CGFloat]
+        return (bounds?["Width"] ?? 0) >= 4 && (bounds?["Height"] ?? 0) >= 4
+      }
       guard let center, (info[kCGWindowOwnerPID as String] as? pid_t) == center,
         let bounds = info[kCGWindowBounds as String] as? [String: CGFloat]
       else { return false }

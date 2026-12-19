@@ -14,7 +14,8 @@ import AppKit
   /// 上一次设的宽（一样就不再设：在跑的 App 一变就会来一遍）
   private var applied: [CGFloat?]?
   /// 点线上任何一条：同点小箭头（MenuBarTidy 接）
-  var clicked: () -> Void = {}
+  /// 点了一条线（always：点的是「始终隐藏」那条 ‖）
+  var clicked: (_ always: Bool) -> Void = { _ in }
 
   var isInstalled: Bool { hidden != nil }
   var hasAlways: Bool { always != nil }
@@ -105,7 +106,9 @@ import AppKit
     }
   }
 
-  @objc private func dividerClicked() { clicked() }
+  @objc private func dividerClicked(_ sender: NSStatusBarButton) {
+    clicked(always?.button === sender)
+  }
 
   /// 一条或两条竖细线的模板图（跟着菜单栏深浅反色）；画图的闭包可能不在主线程调，只用传进来的数
   nonisolated private static func lineImage(count: Int) -> NSImage {
