@@ -284,6 +284,16 @@ struct MenuBarSectionsTests {
     #expect(clicks(1, always: true, panel: true) == [.panel])
   }
 
+  /// 15–26：点的是撑开的那条线才算点空白处。展开着、开着始终隐藏时撑开的是 ‖（原来点它会整个收起）
+  @Test func wideDividerIsEmptySpace() {
+    #expect(MenuBarSections.dividerIsWide(.collapsed, always: false))
+    #expect(!MenuBarSections.dividerIsWide(.collapsed, always: true))
+    #expect(!MenuBarSections.dividerIsWide(.expanded, always: false))
+    #expect(MenuBarSections.dividerIsWide(.expanded, always: true))
+    #expect(!MenuBarSections.dividerIsWide(.expandedAll, always: false))
+    #expect(!MenuBarSections.dividerIsWide(.expandedAll, always: true))
+  }
+
   /// 用面板时，已经在菜单栏上露着（悬停、滚动、快捷键展开的）再点空白处：照常往下走、不开面板
   @Test func emptyClickWhileShownGoesOn() {
     #expect(

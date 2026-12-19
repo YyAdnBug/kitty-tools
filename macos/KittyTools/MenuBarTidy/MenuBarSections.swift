@@ -277,6 +277,12 @@ nonisolated enum MenuBarSections {
     }
   }
 
+  /// 被点的那条线此刻是不是撑开的那条（占着菜单栏左边的空白：点它算点空白处）。展开着、开着始终隐藏时撑开的是 ‖
+  static func dividerIsWide(_ state: State, always: Bool) -> Bool {
+    let lengths = dividerLengths(state, widestScreen: 0)
+    return (always ? lengths.always : lengths.hidden) != nil
+  }
+
   /// 一个 App 的图标有没有被刘海挡住（15–26：放不下的图标落在刘海后面、系统不画；27 由系统的「«」管）。
   /// frames、notches 都是辅助功能的坐标（左上角为原点）；只看和刘海那一块有没有重叠，推出屏幕的（我们收起的）不算
   static func coveredByNotch(_ frames: [CGRect], notches: [CGRect]) -> Bool {

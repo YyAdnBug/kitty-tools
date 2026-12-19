@@ -30,6 +30,8 @@ import AppKit
   /// 按住 ⌘ 在菜单栏上按下（位置是辅助功能的坐标）、之后松开
   var onCommandDown: (CGPoint) -> Void = { _ in }
   var onCommandUp: () -> Void = {}
+  /// 刘海岛（画出来的刘海、两边的耳朵、提示占着的不算空白；MenuBarTidy 接）
+  var island: () -> Island? = { nil }
 
   /// 指针此刻在系统图标那一段上（MenuBarTidy.apply 补放开时看）
   private(set) var inSystemZone = false
@@ -53,6 +55,8 @@ import AppKit
   private var stripsAt = Date.distantPast
   private var dwell: Task<Void, Never>?
   private var dwellOrigin: CGPoint?
+  /// 在菜单栏上按过一下：指针离开菜单栏之前不再悬停展开（不然点空白处刚收起，手一动又展开了；照 Ice）
+  private var hoverPaused = false
   private var clicking: Task<Void, Never>?
   private var scrollState = MenuBarSections.Scroll()
 
@@ -130,6 +134,7 @@ import AppKit
     systemZone = false
     commandDrag = false
     commandHeld = false
+    hoverPaused = false
   }
 
   /// 旧屏幕上的空白处和系统图标范围不再有效，未完成的读取也不能再覆盖缓存。
@@ -179,9 +184,11 @@ import AppKit
     if input.type == .mouseMoved && !hover && !systemZone { return }
     if input.type == .scrollWheel && !scroll { return }
     if input.type == .leftMouseUp && !commandHeld { return }
-    if input.type == .leftMouseDown && !input.command && !click { return }
+    if input.type == .leftMouseDown && !input.command && !click && !hover { return }
     let point = Self.pointer()
-    let strip = currentStrips().first { $0.contains(point) }
+    // 点空白处现读菜单栏那几条：缓存的可能是菜单栏还没滑出来（自动隐藏、全屏）时读的，刚滑出来那一下会被丢掉
+    let fresh = input.type == .leftMouseDown && !input.command && click
+    let strip = (fresh ? freshStrips() : currentStrips()).first { $0.contains(point) }
     switch input.type {
     case .mouseMoved: moved(point, strip: strip)
     case .leftMouseDown where input.command:
@@ -194,6 +201,10 @@ import AppKit
       commandHeld = false
       onCommandUp()
     case .leftMouseDown:
+      if strip != nil {
+        cancelDwell()
+        hoverPaused = true
+      }
       // 点下去那一刻菜单开着：这一下是去关菜单的，不算
       guard click, let strip, Permissions.isAccessibilityTrusted, !MenuBarItems.menuIsOpen() else {
         return
@@ -226,13 +237,14 @@ import AppKit
     guard let strip else {
       cancelDwell()
       setSystemZone(false)
+      hoverPaused = false
       return
     }
     if Date.now.timeIntervalSince(readAt) > 2 { refresh() }
     if systemZone {
       updateSystemZone(point, strip: strip)
     }
-    guard hover, isCollapsed(), Permissions.isAccessibilityTrusted,
+    guard hover, !hoverPaused, isCollapsed(), Permissions.isAccessibilityTrusted,
       MenuBarSections.isEmpty(point, strip: strip, occupied: occupied)
     else { return cancelDwell() }
     // 划过一段空白后停住也要重新计时，不能等下一次鼠标移动。
@@ -286,6 +298,11 @@ import AppKit
     return strips
   }
 
+  private func freshStrips() -> [CGRect] {
+    stripsAt = .distantPast
+    return currentStrips()
+  }
+
   /// 在后台刷新缓存（mouseMoved 用；同一时刻只一次）
   private func refresh() {
     guard refreshing == nil else { return }
@@ -329,7 +346,7 @@ import AppKit
     otherIcons = others
     let taken =
       MenuBarSections.replicated(menus, across: MenuBarItems.strips()) + items
-      + MenuBarItems.notchesInAXSpace()
+      + MenuBarItems.notchesInAXSpace(island: island())
     occupied = taken
     system = systemItems
     readAt = .now
