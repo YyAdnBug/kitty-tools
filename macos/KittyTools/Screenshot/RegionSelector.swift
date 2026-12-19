@@ -558,18 +558,17 @@ final class SelectionSession {
     return true
   }
 
-  /// 摄像头小窗摆到选区（全局坐标）的右下角、跟着它走；小窗的 ✕ 关掉时各屏的录制条开关跟上
-  func showCamera(region: CGRect, visible: CGRect) {
+  /// 摄像头小窗摆到选区（全局坐标）的右下角、跟着它走，压着 avoid（录制条）就抬上去；小窗的 ✕ 关掉时各屏的录制条开关跟上
+  /// （录制条上自己点的已经换过图，onDismiss 只在点 ✕ 时来）
+  func showCamera(region: CGRect, visible: CGRect, avoid: [CGRect] = []) {
     guard let camera else { return }
     if !showsCamera {
       showsCamera = true
-      // 只有收（点了小窗的 ✕）是录制条以外改的；出来是录制条自己点的，开关已经换过了
-      camera.onChange = { [weak self] on in
-        guard !on else { return }
+      camera.onDismiss = { [weak self] in
         for view in self?.views ?? [] { view.recordBar?.refreshCamera() }
       }
     }
-    camera.follow(region: region, visible: visible)
+    camera.follow(region: region, visible: visible, avoid: avoid)
   }
 
   /// 没有选区了（右键重新框）：先藏起来、摄像头不停；关了摄像头（closing）就收掉
@@ -588,12 +587,6 @@ final class SelectionSession {
     guard let continuation else { return }
     self.continuation = nil
     Log.screenshot.info("框选结束：\(Self.outcomeLabel(outcome))")
-    // 摄像头小窗：开录的留给录屏接着用（ScreenRecorder 接手），别的结果收掉；没摆过的不碰
-    if case .record = outcome {
-      if showsCamera { camera?.onChange = { _ in } }
-    } else {
-      hideCamera(closing: true)
-    }
     // 会话收了：还在跑的翻译停掉，剩下的段不该继续往服务发请求（Esc 那条由 cancelTranslation 自己再兜一次）
     for view in views {
       view.cancelTranslation()
@@ -609,6 +602,13 @@ final class SelectionSession {
       overlay.animationBehavior = .none
     }
     continuation.resume(returning: outcome)
+    // 摄像头小窗：开录的留给录屏接着用（ScreenRecorder 接手），别的结果收掉；没摆过的不碰。放在遮罩收起、结果交回之后：
+    // 停摄像头在主线程等设备关好，先停的话这段时间遮罩还拿着键盘，按了 Esc 接着打的字会被吞
+    if case .record = outcome {
+      if showsCamera { camera?.onDismiss = {} }
+    } else {
+      hideCamera(closing: true)
+    }
   }
 }
 

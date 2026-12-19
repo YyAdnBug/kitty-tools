@@ -85,15 +85,35 @@ extension SelectionView {
     recordBar = bar
   }
 
-  /// 录屏的摄像头小窗（2026-12-19）：录制条上开着摄像头、这块屏有确定的选区时摆到选区右下角、跟着走；哪块屏都没有选区了先
-  /// 藏起来；关了摄像头就收。会话没给小窗（单测、截图自检）时什么都不做
+  /// 录制条摆在哪（视图坐标）：录制条外侧没有样式托盘，不用给它留地方；拖过就按拖到的地方（同工具栏，按 R 切过来时接着用
+  /// 工具栏拖到的位置；开录后录制 HUD 接在那里，startRecording 把位置交出去）。placeBars 摆它，syncCamera 让小窗让开它
+  /// （拖选区时录制条淡出、位置不更新，按这里现算的才跟得上）
+  func recordBarPlacement(_ bar: RecordBar, selection: CGRect) -> (
+    origin: CGPoint, edge: PopView.Edge, anchorX: CGFloat
+  ) {
+    toolbarOrigin.map {
+      Self.draggedToolbar($0, size: bar.frame.size, selection: selection, in: bounds)
+    }
+      ?? Self.toolbarPlacement(
+        size: bar.frame.size, selection: selection, in: bounds, tray: 0,
+        alignRight: Prefs.toolbarAlignsRight(styleDefaults))
+  }
+
+  /// 录屏的摄像头小窗（2026-12-19）：录制条上开着摄像头、这块屏有确定的选区时摆到选区右下角、跟着走（压着录制条就抬到它上面；
+  /// 按 H 藏起录制条时不用让）；哪块屏都没有选区了先藏起来；关了摄像头就收。会话没给小窗（单测、截图自检）时什么都不做
   func syncCamera() {
     guard mode == .record, session.camera != nil else { return }
     let on = RecordCamera.isOn(styleDefaults)
     if on, isAdjusting, let selection, let window {
+      let bar = recordBar.flatMap { bar -> CGRect? in
+        guard !barsHidden else { return nil }
+        let origin = recordBarPlacement(bar, selection: selection).origin
+        return CGRect(origin: origin, size: bar.frame.size).offsetBy(
+          dx: window.frame.minX, dy: window.frame.minY)
+      }
       session.showCamera(
         region: selection.offsetBy(dx: window.frame.minX, dy: window.frame.minY),
-        visible: window.screen?.visibleFrame ?? window.frame)
+        visible: window.screen?.visibleFrame ?? window.frame, avoid: bar.map { [$0] } ?? [])
     } else if !on || !session.views.contains(where: { $0.isAdjusting && $0.selection != nil }) {
       session.hideCamera(closing: !on)
     }
@@ -111,15 +131,7 @@ extension SelectionView {
         hudMenu?.dismiss()
         return
       }
-      // 录制条外侧没有样式托盘，不用给它留地方；拖过就按拖到的地方（同工具栏，按 R 切过来时接着用工具栏拖到的位置；
-      // 开录后录制 HUD 接在那里，startRecording 把位置交出去）
-      let (origin, edge, anchorX) =
-        toolbarOrigin.map {
-          Self.draggedToolbar($0, size: recordBar.frame.size, selection: selection, in: bounds)
-        }
-        ?? Self.toolbarPlacement(
-          size: recordBar.frame.size, selection: selection, in: bounds, tray: 0,
-          alignRight: alignRight)
+      let (origin, edge, anchorX) = recordBarPlacement(recordBar, selection: selection)
       if recordBar.frame.origin != origin { recordBar.setFrameOrigin(origin) }
       return recordBar.grow(true, from: edge, anchorX: anchorX)
     }

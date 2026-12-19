@@ -929,6 +929,24 @@ struct ScreenshotSnapshotTests {
       try shoot(offscreen(root), name, crop: crop.insetBy(dx: -24, dy: -24))
       try shootContent(bar, name)
     }
+    // 整屏框选、程序坞藏着：录制条进了屏幕底部右边，小窗抬到录制条上面（avoid）
+    do {
+      prefs.set(true, forKey: Prefs.screenRecordCamera)
+      let root = desk()
+      let bar = RecordBar(defaults: prefs)
+      bar.frame.origin =
+        SelectionView.toolbarPlacement(
+          size: bar.frame.size, selection: bounds, in: bounds, tray: 0, alignRight: true
+        ).origin
+      root.addSubview(bar)
+      let frame = RecordCamera.defaultFrame(
+        diameter: RecordCamera.Size.medium.diameter, region: bounds,
+        visible: bounds.insetBy(dx: 0, dy: 12).offsetBy(dx: 0, dy: -12), avoid: [bar.frame])
+      root.addSubview(bubble(frame))
+      try shoot(
+        offscreen(root), "record-camera-bar-fullscreen",
+        crop: frame.union(bar.frame).insetBy(dx: -24, dy: -24))
+    }
     // 三档并排（小、中、大），最右边那个下面挂着悬停控件
     do {
       let root = desk()

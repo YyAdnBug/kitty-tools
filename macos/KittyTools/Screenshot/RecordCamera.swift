@@ -15,11 +15,16 @@
 //   （SCStream.updateContentFilter，不停录）。
 // - 授权（同麦克风，mac-overlay-panel §8）：框选时遮罩会压住系统授权框，录制条上打开只记偏好；有授权就当场开摄像头，没问过的
 //   按开始、遮罩收起后由 ScreenRecorder 问，被拒照样开录、不带摄像头。
-// - 收：录完 / 放弃 / 取消录制（ScreenRecorder.hideChrome）、框选取消（SelectionSession.finish）关窗口、停摄像头（菜单栏的
-//   绿点灭）；暂停时不收（还看得到自己、继续时不用重开）。摄像头断开了（拔了外接的）自己收。
-// ponytail: AVCaptureSession.startRunning / stopRunning 在主线程等设备开 / 关（同 MicrophoneCapture 的写法），开的那一下卡多久
-// 没实测（做的时候用户在用电脑，没开摄像头量；每次开的耗时记在日志「摄像头开了」）。真卡得明显就把会话挪到它自己的串行队列上
-// 建、开、停（要在 mac-native §3 补一类后台活）
+// - 收：录完 / 放弃 / 取消录制时（ScreenRecorder.tearDown：文件写完之后——停的那一刻先收的话视频最后几帧就没有小窗）、
+//   框选取消（SelectionSession.finish，遮罩收起、结果交回之后）关窗口、停摄像头（菜单栏的绿点灭）。暂停时不收（还看得到自己、
+//   继续时不用重开），暂停中锁屏 / 睡眠才停摄像头（suspend，小窗画占位），继续或醒来再开。摄像头断开、会话出错自己收（onLost）。
+// - 让位：默认位置压着录制条（框选时）、录制 HUD 和按键胶囊（录制时）就往上抬到它们上面（defaultFrame 的 avoid）。
+// - 录屏中截图：框选期间小窗不接鼠标（isPassive，AppDelegate.frozenSelection），不然从小窗上开始的框选成了拖小窗。
+// - 旁白：换大小只能悬停、挪位置只能拖，所以小窗上挂了自定义动作（小号 / 中号 / 大号 / 关掉摄像头）。
+// ponytail: AVCaptureSession.startRunning / stopRunning 在主线程等设备开 / 关（同 MicrophoneCapture 的写法），卡多久没实测
+// （做的时候用户在用电脑，没开摄像头量；每次的耗时记在日志「摄像头开了 / 停了：N ms」）。框选时卡的是遮罩，录制中从 HUD 打开时
+// 卡住的那一下点按圈、按键胶囊会停住、录进画面。真机日志超过约 150 ms 再挪：会话放进一个以 DispatchSerialQueue 作执行器的
+// actor（要在 mac-native §3 补一类后台活，用户拍板）
 
 import AVFoundation
 import AppKit
@@ -47,7 +52,11 @@ final class RecordCamera {
     }
   }
 
-  /// 默认位置离区域右边、底边多远
+  /// 开摄像头的结果：开起来了；没授权（没问过 / 被拒，小窗画占位）；这台 Mac 没有摄像头；有摄像头、这会儿开不了（输入建不起来、
+  /// 会话不收：被别的 App 独占、设备出错——偏好不动，下次再试）
+  nonisolated enum Start: Equatable { case live, noAccess, noCamera, unavailable }
+
+  /// 默认位置离区域右边、底边（和要让开的东西）多远
   nonisolated static let margin: CGFloat = 24
   /// 悬停控件离小窗多远
   nonisolated static let controlsGap: CGFloat = 8
@@ -63,16 +72,32 @@ final class RecordCamera {
     defaults.string(forKey: Prefs.screenRecordCameraSize).flatMap(Size.init) ?? .medium
   }
 
-  /// 小窗出来了 / 收了：谁管着它谁接（框选时录制条的开关、录制时 HUD 的开关跟着变）
+  /// 小窗出来了 / 收了：录制时 HUD 的开关跟着变（ScreenRecorder 接）
   var onChange: (Bool) -> Void = { _ in }
+  /// 用户点了小窗的 ✕：框选时录制条的开关跟着变（SelectionSession 接；录制条上自己点的已经换过图，不再通知）
+  var onDismiss: () -> Void = {}
+  /// 用着的摄像头断开了 / 会话出错了（小窗已收）：录制时 ScreenRecorder 出岛
+  var onLost: () -> Void = {}
+  /// 摄像头授权此刻的状态（单测换成 .denied：start 不碰摄像头）
+  var authorization: () -> AVAuthorizationStatus = { Permissions.cameraStatus }
+  /// 录屏中截图：框选期间小窗不接鼠标、收起悬停控件（AppDelegate.frozenSelection 设、结束时放开）
+  var isPassive = false {
+    didSet {
+      panel?.ignoresMouseEvents = isPassive
+      if isPassive { hideControls() }
+    }
+  }
   private let defaults: UserDefaults
   private var panel: NSPanel?
   private var bubble: CameraBubble?
   private var controls: (panel: NSPanel, bar: CameraControls)?
   private var session: AVCaptureSession?
-  private var disconnect: NSObjectProtocol?
-  /// 跟着的区域和那块屏的可见区（全局坐标）
-  private var anchor: (region: CGRect, visible: CGRect)?
+  /// 断开、出错的通知
+  private var observers: [NSObjectProtocol] = []
+  /// 暂停中锁屏 / 睡眠时停了摄像头（resume 再开）
+  private var suspended = false
+  /// 跟着的区域、那块屏的可见区、要让开的东西（全局坐标）
+  private var anchor: (region: CGRect, visible: CGRect, avoid: [CGRect])?
   /// 用户拖过：不再跟着区域
   private var moved = false
   /// 指针离开小窗和控件后，等一下再收控件
@@ -84,6 +109,9 @@ final class RecordCamera {
 
   var isShown: Bool { panel?.isVisible == true }
 
+  /// 摄像头画面接着（会话在跑）
+  var isLive: Bool { session != nil }
+
   /// 小窗的窗口号（露着时；ScreenRecorder 把它列进过滤器的例外）
   var windowID: CGWindowID? {
     guard let panel, panel.isVisible else { return nil }
@@ -92,36 +120,48 @@ final class RecordCamera {
 
   // MARK: 出现 / 收
 
-  /// 摆到 region（选区 / 被录区域，全局坐标）的右下角，visible 是那块屏的可见区；拖过就不跟。还没出来就出来，有授权时开摄像头
-  /// （开不了画占位）
-  func follow(region: CGRect, visible: CGRect) {
-    anchor = (region, visible)
+  /// 摆到 region（选区 / 被录区域，全局坐标）的右下角，visible 是那块屏的可见区，压着 avoid 里的东西就往上抬；拖过就不跟
+  /// （换了一块屏就又跟）。还没出来就先开摄像头（开不了画占位）再露出来
+  func follow(region: CGRect, visible: CGRect, avoid: [CGRect] = []) {
+    // 换了一块屏框选：拖过的位置在原来那块屏上（录不进新选区），回到新选区的右下角
+    if let anchor, anchor.visible != visible { moved = false }
+    anchor = (region, visible, avoid)
     let panel = panel ?? makePanel()
     if !moved {
       let frame = Self.defaultFrame(
-        diameter: Self.size(defaults).diameter, region: region, visible: visible)
+        diameter: Self.size(defaults).diameter, region: region, visible: visible, avoid: avoid)
       if panel.frame != frame { panel.setFrame(frame, display: true) }
     }
     guard !panel.isVisible else { return }
-    panel.orderFrontRegardless()
     start()
+    panel.orderFrontRegardless()
     onChange(true)
   }
 
-  /// 有授权就开摄像头（开着的不再开），返回开没开起来：没授权、找不到摄像头时 false（小窗画占位）
-  @discardableResult func start() -> Bool {
-    guard let bubble else { return false }
-    if session != nil { return true }
-    guard Permissions.cameraStatus == .authorized,
-      let device = AVCaptureDevice.default(for: .video),
-      let input = try? AVCaptureDeviceInput(device: device)
-    else { return false }
+  /// 有授权就开摄像头（开着的不再开；还没有小窗就先建好、不露出来）。开不了的原因记日志
+  @discardableResult func start() -> Start {
+    if session != nil { return .live }
+    if panel == nil { _ = makePanel() }
+    guard let bubble else { return .unavailable }
+    guard authorization() == .authorized else { return .noAccess }
+    guard let device = AVCaptureDevice.default(for: .video) else {
+      Log.record.warning("摄像头开不了：这台 Mac 没有摄像头")
+      return .noCamera
+    }
+    let input: AVCaptureDeviceInput
+    do {
+      input = try AVCaptureDeviceInput(device: device)
+    } catch {
+      Log.record.error("摄像头开不了：输入建不起来：\(Log.reason(error))")
+      return .unavailable
+    }
     let session = AVCaptureSession()
     session.beginConfiguration()
     if session.canSetSessionPreset(.high) { session.sessionPreset = .high }
     guard session.canAddInput(input) else {
       session.commitConfiguration()
-      return false
+      Log.record.error("摄像头开不了：会话不收这个输入")
+      return .unavailable
     }
     session.addInput(input)
     session.commitConfiguration()
@@ -131,17 +171,39 @@ final class RecordCamera {
     session.startRunning()
     Log.record.info("摄像头开了：\(Int((ContinuousClock.now - began) / .milliseconds(1))) ms")
     self.session = session
-    disconnect = NotificationCenter.default.addObserver(
-      forName: AVCaptureDevice.wasDisconnectedNotification, object: device, queue: .main
-    ) { [weak self] _ in
-      MainActor.assumeIsolated { self?.close() }
-    }
-    return true
+    suspended = false
+    let center = NotificationCenter.default
+    observers = [
+      center.addObserver(
+        forName: AVCaptureDevice.wasDisconnectedNotification, object: device, queue: .main
+      ) { [weak self] _ in
+        MainActor.assumeIsolated { self?.lost("disconnected") }
+      },
+      center.addObserver(
+        forName: AVCaptureSession.runtimeErrorNotification, object: session, queue: .main
+      ) { [weak self] _ in
+        MainActor.assumeIsolated { self?.lost("runtime error") }
+      },
+    ]
+    return .live
+  }
+
+  /// 暂停中锁屏 / 睡眠：停摄像头（小窗画占位、菜单栏绿点灭），继续或醒来时 resume 再开
+  func suspend() {
+    guard session != nil else { return }
+    stopSession()
+    suspended = true
+  }
+
+  /// 暂停时停了的摄像头再开（小窗还在才开）
+  func resume() {
+    guard suspended, isShown else { return }
+    start()
   }
 
   /// 暂时藏起来（框选时选区没了：右键重新框）；摄像头不停，选好了接着用
   func hide() {
-    hideControls(animated: false)
+    hideControls()
     panel?.orderOut(nil)
   }
 
@@ -149,14 +211,11 @@ final class RecordCamera {
   func close() {
     let wasShown = isShown
     hiding?.cancel()
-    hideControls(animated: false)
+    hideControls()
     controls = nil
     panel?.orderOut(nil)
-    bubble?.show(nil)
-    session?.stopRunning()
-    session = nil
-    if let disconnect { NotificationCenter.default.removeObserver(disconnect) }
-    disconnect = nil
+    stopSession()
+    suspended = false
     panel = nil
     bubble = nil
     anchor = nil
@@ -164,22 +223,25 @@ final class RecordCamera {
     if wasShown { onChange(false) }
   }
 
-  /// 用户点了 ✕：关掉摄像头，偏好写回关（录制条、HUD 的开关跟着变）
+  /// 用户点了 ✕（小窗的控件、旁白的动作、录制 HUD 的开关）：关掉摄像头，偏好写回关
   func dismiss() {
     defaults.set(false, forKey: Prefs.screenRecordCamera)
     close()
+    onDismiss()
     Island.announce("摄像头：关")
   }
 
-  /// 换大小（悬停控件里点的）：记住；没拖过的按区域右下角重摆，拖过的按中心换（夹回屏里），settle 过去
+  /// 换大小（悬停控件、旁白的动作）：记住；没拖过的按区域右下角重摆，拖过的按中心换（夹回屏里），settle 过去
   func resize(to size: Size) {
     defaults.set(size.rawValue, forKey: Prefs.screenRecordCameraSize)
     controls?.bar.select(size)
-    Island.announce("\(size.title)")
+    Island.announce("摄像头小窗：\(size.title)")
     guard let panel else { return }
     let target =
       if !moved, let anchor {
-        Self.defaultFrame(diameter: size.diameter, region: anchor.region, visible: anchor.visible)
+        Self.defaultFrame(
+          diameter: size.diameter, region: anchor.region, visible: anchor.visible,
+          avoid: anchor.avoid)
       } else {
         Self.clamped(
           Self.resized(panel.frame, to: size.diameter), screens: NSScreen.screens.map(\.frame))
@@ -190,6 +252,25 @@ final class RecordCamera {
       panel.invalidateShadow()
       self?.placeControls()
     }
+  }
+
+  /// 停会话（主线程等设备关好，耗时记日志）、摘掉通知、小窗画占位
+  private func stopSession() {
+    for observer in observers { NotificationCenter.default.removeObserver(observer) }
+    observers = []
+    bubble?.show(nil)
+    guard let session else { return }
+    self.session = nil
+    let began = ContinuousClock.now
+    session.stopRunning()
+    Log.record.info("摄像头停了：\(Int((ContinuousClock.now - began) / .milliseconds(1))) ms")
+  }
+
+  /// 用着的摄像头断开 / 出错：收掉小窗，交给 onLost 说一声。what 是日志里的英文标识（在 Log 调用外面拼的词不进多语言目录）
+  private func lost(_ what: String) {
+    Log.record.warning("摄像头用不了了：\(what)")
+    close()
+    onLost()
   }
 
   // MARK: 拖
@@ -212,6 +293,7 @@ final class RecordCamera {
   // MARK: 悬停控件
 
   private func hover(_ inside: Bool) {
+    guard !isPassive else { return }
     if inside {
       hiding?.cancel()
       showControls()
@@ -250,7 +332,8 @@ final class RecordCamera {
     }
   }
 
-  private func hideControls(animated: Bool) {
+  /// 收悬停控件（停录、录屏中截图、藏小窗时直接收；指针离开时淡出）
+  func hideControls(animated: Bool = false) {
     guard let window = controls?.panel, window.parent != nil else { return }
     guard animated else {
       window.alphaValue = 0
@@ -287,11 +370,25 @@ final class RecordCamera {
     let size = Self.size(defaults).diameter
     let panel = Self.makeWindow(CGRect(x: 0, y: 0, width: size, height: size))
     panel.hasShadow = true
+    panel.ignoresMouseEvents = isPassive
     let bubble = CameraBubble(frame: CGRect(x: 0, y: 0, width: size, height: size))
     bubble.autoresizingMask = [.width, .height]
     bubble.onDrag = { [weak self] in self?.dragged(to: $0) }
     bubble.onDrop = { [weak self] in self?.dropped() }
     bubble.onHover = { [weak self] in self?.hover($0) }
+    // 旁白：换大小只能悬停、挪位置只能拖，挂几个自定义动作（系统在主线程调）
+    let resizes = Size.allCases.map { size in
+      NSAccessibilityCustomAction(name: size.title) { [weak self] in
+        MainActor.assumeIsolated { self?.resize(to: size) }
+        return true
+      }
+    }
+    let close = NSAccessibilityCustomAction(name: String(localized: "关掉摄像头")) {
+      [weak self] in
+      MainActor.assumeIsolated { self?.dismiss() }
+      return true
+    }
+    bubble.setAccessibilityCustomActions(resizes + [close])
     panel.contentView = bubble
     self.panel = panel
     self.bubble = bubble
@@ -331,15 +428,21 @@ final class RecordCamera {
   // MARK: 摆位（纯函数，配单测）
 
   /// 默认位置：区域和可见区相交的那块（整屏录制 = 可见区，躲开程序坞和菜单栏；区域录制一般就是区域）的右下角，离右边、底边
-  /// 各 margin；区域比小窗还小时右下角对齐、往左上伸出去，再整个夹进可见区。取整
-  nonisolated static func defaultFrame(diameter: CGFloat, region: CGRect, visible: CGRect)
-    -> CGRect
-  {
+  /// 各 margin；压着 avoid 里的东西（框选时的录制条，录制时的 HUD、按键胶囊）就抬到它上面 margin 处（抬了又压着别的再抬）；
+  /// 区域比小窗还小时右下角对齐、往左上伸出去。最后整个夹进可见区，取整
+  nonisolated static func defaultFrame(
+    diameter: CGFloat, region: CGRect, visible: CGRect, avoid: [CGRect] = []
+  ) -> CGRect {
     let inside = region.intersection(visible)
     let area = inside.isNull || inside.isEmpty ? region : inside
-    let frame = CGRect(
+    var frame = CGRect(
       x: (area.maxX - margin - diameter).rounded(), y: (area.minY + margin).rounded(),
       width: diameter, height: diameter)
+    for _ in avoid.indices {
+      guard let blocker = avoid.filter({ $0.intersects(frame) }).max(by: { $0.maxY < $1.maxY })
+      else { break }
+      frame.origin.y = (blocker.maxY + margin).rounded()
+    }
     return clamp(frame, into: visible)
   }
 

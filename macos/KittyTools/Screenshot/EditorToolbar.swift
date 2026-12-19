@@ -850,9 +850,9 @@ final class RecordBar: HUDBar {
       : String(localized: "显示按键：开\n按下的键会录进画面，要输密码先关掉")
   }
 
-  /// 摄像头开关的提示（纯函数）：开着时第二行说小窗会录进画面、能拖
+  /// 摄像头开关的提示（纯函数）：开着时第二行说小窗能拖、在录制区域里的部分才录得进去（拖出选区就不进画面了）
   nonisolated static func cameraTip(on: Bool) -> String {
-    on ? String(localized: "摄像头：开\n小窗会录进画面，能拖到任何地方") : String(localized: "摄像头：关")
+    on ? String(localized: "摄像头：开\n小窗能拖动，在录制区域里的部分会录进画面") : String(localized: "摄像头：关")
   }
 
   /// 麦克风开关的提示（纯函数，配单测）：开时带设备名；当前输入是蓝牙时（开关两态都）再加一句，免得打开了才发现音质变差

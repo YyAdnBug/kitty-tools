@@ -43,8 +43,9 @@
 // 摄像头（2026-12-19 拍板 R1–R2，PLAN §10「录屏叠加摄像头」）：屏幕上的圆形小窗（RecordCamera，框选时就出来了）录屏照常录进去
 // ——它的窗口号并进过滤器的例外（exceptedOwnWindows），不另外合成。授权同麦克风：遮罩收起后、倒数前问（camera 那一步，麦克风
 // 之后、显示按键之前），被拒照样开录、不带摄像头，警告岛和麦克风 / 辅助功能的并成一条（deniedNotice），拒绝过的收尾时打开
-// 系统设置（Result.cameraDenied，麦克风页优先）。录制中 HUD 上那颗开 / 关小窗，每秒比一次的换过滤器跟上；暂停时小窗留着，
-// 停的那一刻和边框、HUD 一起收（hideChrome）。
+// 系统设置（Result.cameraDenied，麦克风页优先）。录制中 HUD 上那颗开 / 关小窗，每秒比一次的换过滤器跟上；暂停时小窗留着
+// （暂停中锁屏 / 睡眠才停摄像头，继续或解锁回来再开）；停的那一刻边框、HUD 先收，小窗等文件写完（tearDown）才收——不然视频
+// 最后几帧没有它（GIF 每一圈结尾闪一下）。默认位置让开录制 HUD 和按键胶囊（cameraAvoid）。
 
 import AVFoundation
 import AppKit
@@ -708,6 +709,7 @@ final class ScreenRecorder: NSObject {
           pause(stream)
         case .paused:
           phase = .resuming
+          camera?.resume()
           do {
             stream = try await resume()
           } catch {
@@ -731,6 +733,7 @@ final class ScreenRecorder: NSObject {
         // 继续到一半锁屏、睡眠：还是暂停（新的一段一开始就停），别的原因开始了再停
         case .resuming where Self.keepsPaused(why):
           pausesWhenStarted = true
+          camera?.suspend()
         case .starting, .resuming:
           pending = pending ?? why
         case .recording:
@@ -739,7 +742,9 @@ final class ScreenRecorder: NSObject {
             halt(stream)
           }
         case .pausing, .paused:
-          // 暂停中什么都不录：锁屏、睡眠、显示器睡眠不结束，回来接着录（拍板 Q2）
+          // 暂停中什么都不录：锁屏、睡眠、显示器睡眠不结束，回来接着录（拍板 Q2）；摄像头也停（隐私：没人在看时不亮着），
+          // 小窗画占位，继续或解锁回来再开
+          if Self.keepsPaused(why) { camera?.suspend() }
           guard !Self.keepsPaused(why), reason == nil else { continue }
           reason = why
           endedAt = endedAt ?? .now
@@ -975,7 +980,7 @@ final class ScreenRecorder: NSObject {
   /// 按键提示的窗口
   /// ——它的层级在状态栏以上，recordedOwnWindows 按规矩不列（那里层级到状态栏及以上的一律不列），所以在这里并进来。
   /// 只录声音时没有例外
-  private func exceptedOwnWindows() -> Set<CGWindowID> {
+  func exceptedOwnWindows() -> Set<CGWindowID> {
     guard medium == .screen else { return [] }
     var ids = ScreenCapture.recordedOwnWindows(ScreenCapture.ownWindows())
     if let overlay = inputOverlay?.windowID { ids.insert(overlay) }
@@ -1212,7 +1217,7 @@ final class ScreenRecorder: NSObject {
   static let islandActivity = "screen-record"
 
   /// 边框、HUD、点按圈、停止项、计时立刻收掉（停的那一刻；文件还在写）；只录声音时让 AudioRecorder 收它的录音 HUD 和停止项
-  private func hideChrome() {
+  func hideChrome() {
     onHalted()
     island?.endActivity(Self.islandActivity)
     border?.orderOut(nil)
@@ -1221,8 +1226,10 @@ final class ScreenRecorder: NSObject {
     hud = nil
     inputOverlay?.close()
     inputOverlay = nil
+    // 摄像头小窗不在这里收：流还在写最后几帧，先收的话视频结尾没有它（tearDown 等文件写完再收）；HUD 没了，开关不用跟
     camera?.onChange = { _ in }
-    camera?.close()
+    camera?.onLost = {}
+    camera?.hideControls()
     if let stopItem { NSStatusBar.system.removeStatusItem(stopItem) }
     stopItem = nil
     timer?.invalidate()
@@ -1313,6 +1320,14 @@ final class ScreenRecorder: NSObject {
       self?.stop(.locked)
     }
     observers.append((DistributedNotificationCenter.default(), locked))
+    // 暂停中锁屏停了的摄像头：解锁回来再开（还在暂停才管；继续时另外开）
+    if camera != nil {
+      let unlocked = DistributedObserver(.init("com.apple.screenIsUnlocked")) { [weak self] in
+        guard let self, self.isPaused else { return }
+        self.camera?.resume()
+      }
+      observers.append((DistributedNotificationCenter.default(), unlocked))
+    }
     let token = NotificationCenter.default.addObserver(
       forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
     ) { [weak self] _ in
@@ -1424,10 +1439,11 @@ final class ScreenRecorder: NSObject {
   // MARK: 摄像头
 
   /// 这次带不带摄像头小窗（on），没带是不是因为授权没拿到（refused：并警告岛用）：录制条上关着不带（框选时出过的收掉）；
-  /// 有授权就摆到被录区域的右下角（拖过的留在原地）、开摄像头；没问过这时才问（同麦克风：遮罩开着时系统框会被压住）。没授权
-  /// （刚点了不允许、拒绝过、受限）照样开录、不带摄像头：小窗收掉、开关弹回，警告岛（麦克风也没拿到授权的话并成一条）；拒绝过的
-  /// 收尾时打开系统设置的摄像头页（cameraDenied）。找不到摄像头同样收掉、弹回，岛说找不到
-  private func cameraAllowed(withoutMicrophone: Bool) async -> (on: Bool, refused: Bool) {
+  /// 有授权就开摄像头、摆到被录区域的右下角（拖过的留在原地）；没问过这时才问（同麦克风：遮罩开着时系统框会被压住），等框时点了
+  /// 小窗的 ✕ 就不再开回来。没授权（刚点了不允许、拒绝过、受限）照样开录、不带摄像头：小窗收掉、开关弹回，警告岛（麦克风也没拿到
+  /// 授权的话并成一条）；拒绝过的收尾时打开系统设置的摄像头页（cameraDenied）。没有摄像头同样收掉、弹回；有摄像头但这会儿开不了
+  /// （被占着、出错）收掉、开关不动
+  func cameraAllowed(withoutMicrophone: Bool) async -> (on: Bool, refused: Bool) {
     guard let camera else { return (false, false) }
     guard RecordCamera.isOn(defaults) else {
       camera.close()
@@ -1440,35 +1456,83 @@ final class ScreenRecorder: NSObject {
       askingPermission = true
       allowed = await requestCamera()
       askingPermission = false
-      // 等框时已经取消了：没有「这段录屏」，小窗随收尾收掉
-      if stoppedWhileAsking { return (false, false) }
+      // 等框时已经取消了（没有「这段录屏」）、点了小窗的 ✕（不要了）：收掉，不开回来
+      guard !stoppedWhileAsking, RecordCamera.isOn(defaults) else {
+        camera.close()
+        return (false, false)
+      }
     case .denied, .unused: cameraDenied = true
     }
-    if allowed, showCamera() { return (true, false) }
-    defaults.set(false, forKey: Prefs.screenRecordCamera)
+    guard allowed else {
+      defaults.set(false, forKey: Prefs.screenRecordCamera)
+      camera.close()
+      if let notice = Self.deniedNotice(microphone: withoutMicrophone, camera: true, keys: false) {
+        island?.show(
+          "\(notice.title)", detail: "\(notice.detail)", tone: .warning,
+          actions: [.settings(for: .camera)])
+      }
+      return (false, true)
+    }
+    let started = showCamera()
+    guard started != .live else { return (true, false) }
     camera.close()
-    if allowed {
+    if started == .noCamera {
+      defaults.set(false, forKey: Prefs.screenRecordCamera)
       island?.show(
         "找不到摄像头", detail: "这段录屏不带摄像头", tone: .warning, symbol: "video.slash.fill")
-    } else if let notice = Self.deniedNotice(
-      microphone: withoutMicrophone, camera: true, keys: false)
-    {
+    } else {
       island?.show(
-        "\(notice.title)", detail: "\(notice.detail)", tone: .warning,
-        actions: [.settings(for: .camera)])
+        "摄像头这会儿开不了", detail: "可能被别的 App 占着，这段录屏不带摄像头", tone: .warning,
+        symbol: "video.slash.fill")
     }
-    return (false, !allowed)
+    return (false, false)
   }
 
-  /// 小窗摆到被录区域的右下角（框选时已经出来、拖过的不动）、开摄像头；开不起来（找不到摄像头）返回 false
-  private func showCamera() -> Bool {
-    guard let camera else { return false }
-    let visible =
-      NSScreen.screens.first { $0.displayID == displayID }?.visibleFrame ?? screenFrame
-    // 先接上 HUD（录制中途打开时 follow 一露出来就告诉它），再摆
+  /// 先开摄像头，开起来了再把小窗摆到被录区域的右下角（框选时已经出来、拖过的不动；让开 HUD 和按键胶囊）——开不起来的不露小窗、
+  /// 不闪占位。HUD 的开关、断开的提示接到这里
+  private func showCamera() -> RecordCamera.Start {
+    guard let camera else { return .unavailable }
+    let started = camera.start()
+    guard started == .live else { return started }
     camera.onChange = { [weak self] in self?.hud?.setCamera($0) }
-    camera.follow(region: region, visible: visible)
-    return camera.start()
+    camera.onLost = { [weak self] in self?.cameraLost() }
+    camera.follow(region: region, visible: displayVisible, avoid: cameraAvoid())
+    return .live
+  }
+
+  /// 被录的屏的可见区（摆小窗、按键胶囊用）
+  private var displayVisible: CGRect {
+    NSScreen.screens.first { $0.displayID == displayID }?.visibleFrame ?? screenFrame
+  }
+
+  /// 摄像头小窗的默认位置要让开的（全局坐标）：录制 HUD 待的那一块——按录制条的宽估（HUD 接在录制条的位置、右边线对齐、不比它
+  /// 宽；拖过录制条就是拖到的地方；整屏是可见区底部正中），和开着显示按键时按键胶囊最宽时的那一条（胶囊从正中往两边长）。
+  /// 显示按键这时还没看授权（在摄像头之后），按想要的算
+  /// ponytail: HUD 这次运行里被拖到别处（RecordingHUD 按屏记的位置）不算，按默认的位置让
+  private func cameraAvoid() -> [CGRect] {
+    let visible = displayVisible
+    let bar = CGSize(width: RecordBar.width, height: 40)
+    var avoid = [
+      CGRect(
+        origin: RecordingHUD.origin(
+          size: bar, region: region, screen: screenFrame, visible: visible,
+          isFullScreen: isFullScreen, dragged: barCorner,
+          alignRight: Prefs.toolbarAlignsRight(defaults)), size: bar)
+    ]
+    if options.showsKeys {
+      let bottom = InputOverlay.keysBottom(
+        region: region, screen: screenFrame, visible: visible, isFullScreen: isFullScreen)
+      avoid.append(
+        InputOverlay.keysFrame(width: .greatestFiniteMagnitude, bottom: bottom, in: region))
+    }
+    return avoid
+  }
+
+  /// 录制中摄像头断开 / 出错（小窗已收，HUD 的开关跟着变了）：录屏不停，同麦克风断开那样出岛（岛自己播报）
+  private func cameraLost() {
+    guard hud != nil else { return }
+    island?.show(
+      "摄像头断开了", detail: "后面的画面里没有摄像头小窗", tone: .warning, symbol: "video.slash.fill")
   }
 
   /// 录制中点了 HUD 上的摄像头：开着就关（同点小窗的 ✕）；关着就开——有授权直接开，没问过当场问（遮罩早收了，系统框不会被
@@ -1478,17 +1542,23 @@ final class ScreenRecorder: NSObject {
     guard let camera else { return }
     if camera.isShown { return camera.dismiss() }
     let turnOn = { [weak self] in
-      guard let self, self.endedAt == nil else { return }
-      self.defaults.set(true, forKey: Prefs.screenRecordCamera)
-      guard self.showCamera() else {
-        self.defaults.set(false, forKey: Prefs.screenRecordCamera)
+      // 授权框开着时录制已经收尾了（停了、失败了：HUD 已收）：不再开回来
+      guard let self, self.hud != nil else { return }
+      switch self.showCamera() {
+      case .live:
+        self.defaults.set(true, forKey: Prefs.screenRecordCamera)
+        Island.announce("摄像头：开")
+        self.refreshFilterIfNeeded()
+      case .noCamera:
         camera.close()
         self.island?.show(
           "找不到摄像头", detail: "接上摄像头再试", tone: .warning, symbol: "video.slash.fill")
-        return
+      case .noAccess, .unavailable:
+        camera.close()
+        self.island?.show(
+          "摄像头这会儿开不了", detail: "可能被别的 App 占着，等一下再试", tone: .warning,
+          symbol: "video.slash.fill")
       }
-      Island.announce("摄像头：开")
-      self.refreshFilterIfNeeded()
     }
     switch Self.microphoneAccess(wanted: true, status: cameraStatus()) {
     case .granted: turnOn()
@@ -1496,6 +1566,7 @@ final class ScreenRecorder: NSObject {
       let request = requestCamera
       Task { [weak self] in
         guard await request() else {
+          guard self?.hud != nil else { return }
           self?.island?.show("没有摄像头授权", detail: "这段录屏不带摄像头", tone: .warning)
           return
         }
@@ -1535,9 +1606,11 @@ final class ScreenRecorder: NSObject {
 
   // MARK: 收尾
 
-  private func tearDown() {
+  func tearDown() {
     delegate.feed.finish()
     hideChrome()
+    // 文件写完了（或没开成）：摄像头小窗这时才收、停摄像头（主线程等设备关好，不卡停的那一刻）
+    camera?.close()
     stream = nil
     output = nil
     if let activity { ProcessInfo.processInfo.endActivity(activity) }

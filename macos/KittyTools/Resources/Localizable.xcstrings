@@ -25097,6 +25097,26 @@
         }
       }
     },
+    "可能被别的 App 占着，等一下再试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another app may be using it. Try again in a moment."
+          }
+        }
+      }
+    },
+    "可能被别的 App 占着，这段录屏不带摄像头" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another app may be using it. This screen recording won’t include the camera."
+          }
+        }
+      }
+    },
     "右上角" : {
       "localizations" : {
         "en" : {
@@ -25865,6 +25885,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The rest weren’t pinned"
+          }
+        }
+      }
+    },
+    "后面的画面里没有摄像头小窗" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The rest of the recording won’t show the camera bubble"
           }
         }
       }
@@ -43007,12 +43037,42 @@
         }
       }
     },
+    "摄像头小窗：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera bubble: %@"
+          }
+        }
+      }
+    },
     "摄像头开始用了" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The camera is in use"
+          }
+        }
+      }
+    },
+    "摄像头断开了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera disconnected"
+          }
+        }
+      }
+    },
+    "摄像头这会儿开不了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera unavailable right now"
           }
         }
       }
@@ -43037,12 +43097,12 @@
         }
       }
     },
-    "摄像头：开\n小窗会录进画面，能拖到任何地方" : {
+    "摄像头：开\n小窗能拖动，在录制区域里的部分会录进画面" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Camera: On\nThe bubble is recorded. Drag it anywhere."
+            "value" : "Camera: On\nDrag the bubble around; the part inside the recording area is recorded."
           }
         }
       }
