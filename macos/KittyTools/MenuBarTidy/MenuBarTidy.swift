@@ -73,6 +73,8 @@ import os
   @ObservationIgnored private var behindTicks = 0
   /// 这次运行里「竖线跑到了小箭头右边」说过没有（重摆一分钟一次，岛上只说一次）
   @ObservationIgnored private var repairAnnounced = false
+  /// 自动重摆试过一次没成：不再自动重摆，等用户自己 ⌘ 拖过、换屏、醒来（layoutChanged / commandDragEnded 清掉）
+  @ObservationIgnored private var reseatFailed = false
   @ObservationIgnored private var rehide: Task<Void, Never>?
   @ObservationIgnored private var watch: Task<Void, Never>?
   @ObservationIgnored private var scanTask: Task<Void, Never>?
@@ -336,6 +338,7 @@ import os
     repairTask?.cancel()
     repairTask = nil
     repairAnnounced = false
+    reseatFailed = false
     behindTicks = 0
     rehide?.cancel()
     scanTask?.cancel()
@@ -422,6 +425,7 @@ import os
   /// 唤醒、接拔显示器会改变分隔线宽度、刘海和系统图标的位置。等系统排好再扫一次。
   private func layoutChanged(force: Bool) {
     guard isRunning else { return }
+    reseatFailed = false
     dragTask?.cancel()
     dragEndTask?.cancel()
     dragged = nil
@@ -820,11 +824,11 @@ import os
   /// 上次没开成的每 10 秒重试一次
   private func watchTick(_ tick: Int) {
     evaluate()
-    // 15–26：自家图标被挤到了线左边（系统挪的、别的工具挪的）：先全露出来再摆回去（A1）。连着两秒看到才算（线刚改宽度的那一下
-    // 位置还没跟上）；没挡住时照现在的状态再套一遍（宽度没变什么都不做；误判过一次、或重摆好了，就在这里收回去）
+    // 15–26：自家图标被挤到了线左边（系统挪的、别的工具挪的）：先全露出来再摆回去（A1）。只认这里连着两秒看到的（线刚改宽度、
+    // 刚建好还没摆上的那一下位置没跟上，别处当场判会闪一下）；没挡住时照现在的状态再套一遍（宽度没变什么都不做）
     if Self.usesDividers, repairTask == nil {
       behindTicks = controlBehind ? behindTicks + 1 : 0
-      if behindTicks != 1 { applyDividers() }
+      applyDividers()
     }
     if needsRetry, tick % 10 == 0 { apply() }
     // 不用系统开关了、账上还有没打开回来的（上一次读不了）：每 10 秒再试，不出声
@@ -1273,46 +1277,93 @@ import os
     "NSStatusItem Preferred Position \(autosave)"
   }
 
-  /// 自家图标：小箭头（画在 Kitty 图标上的那一块，或单独的那一项）；没画小箭头时是 Kitty 图标本身
-  private func controlFrame() -> NSRect? { chevronFrame() ?? kittyFrame() }
+  /// 自家图标：画着的小箭头（Kitty 图标上那一块，或单独的那一项）。小箭头关着时不护——用户可以有意把 Kitty 图标拖进收起那段、
+  /// 靠悬停或快捷键展开（2026-12-17 审查）
+  private func controlFrame() -> NSRect? { chevronFrame() }
+
+  /// 第一次摆线时按谁摆：小箭头，没有就 Kitty 图标
+  private func anchorFrame() -> NSRect? { chevronFrame() ?? kittyFrame() }
 
   /// 15–26：自家图标此刻在某条线左边（一撑开就被推出屏幕）
   private var controlBehind: Bool {
     MenuBarSections.controlBehind(lines: dividers.lineFrames, control: controlFrame())
   }
 
-  /// 按自家图标此刻的左沿写好两条线的位置（已经建着的先拿掉，install 时按新位置重建）；量不到 false、什么都不动
+  /// 每秒核对时连着两秒看到挡着（watchTick 记的）
+  private var behindConfirmed: Bool { behindTicks >= 2 }
+
+  /// 单独的小箭头记位置用的名字
+  static let chevronName = "kitty.menuBarTidy.chevron"
+
+  /// 第一次添加：按自家图标此刻的左沿写好两条线的位置（已经建着的先拿掉，install 时按新位置重建）；量不到 false、什么都不动
   private func seedDividers() -> Bool {
     let standard = UserDefaults.standard
-    let control = controlFrame()
+    let anchorFrame = anchorFrame()
     let stored = (chevron?.autosaveName ?? kittyAutosaveName()).flatMap {
       standard.object(forKey: Self.positionKey($0)) as? Double
     }
-    let screenMaxX = control.flatMap { frame in
+    let screenMaxX = anchorFrame.flatMap { frame in
       NSScreen.screens.first { $0.frame.intersects(frame) }?.frame.maxX
     }
     guard
       let anchor = MenuBarSections.anchorPosition(
-        stored: stored, frame: control, screenMaxX: screenMaxX ?? 0)
+        stored: stored, frame: anchorFrame, screenMaxX: screenMaxX ?? 0)
     else { return false }
-    // 拿掉状态栏项时系统会删它记的位置，先拿掉再写
     dividers.remove()
     standard.set(anchor + 1, forKey: Self.positionKey(MenuBarDividers.hiddenName))
     standard.set(anchor + 2, forKey: Self.positionKey(MenuBarDividers.alwaysName))
     return true
   }
 
-  /// 15–26 两条线该多宽。自家图标落在线左边时一条都不撑（不然一收起连它一起推出屏幕、再也点不开），先把线摆回去（A1）
+  /// 重摆挡着自家图标的那一样（2026-12-17 审查：原来两条线一起按图标重写，「始终隐藏」那段会整段并进收起、单独的小箭头在最左时
+  /// 线也被挪到最左）。单独的小箭头被挤到了线左边：把它摆回最右（位置 0 重建），线不动。不然只挪跑到右边的那条线，另一条
+  /// 照原来记的位置建回去（MenuBarSections.reseated）。做了什么 true
+  private func reseat() -> Bool {
+    guard let control = controlFrame() else { return false }
+    let standard = UserDefaults.standard
+    if let item = chevron, item.isVisible {
+      NSStatusBar.system.removeStatusItem(item)
+      chevron = nil
+      standard.set(0, forKey: Self.positionKey(Self.chevronName))
+      applyChevron()
+      return true
+    }
+    guard
+      let screenMaxX = NSScreen.screens.first(where: { $0.frame.intersects(control) })?.frame.maxX,
+      let anchor = MenuBarSections.anchorPosition(
+        stored: nil, frame: control, screenMaxX: screenMaxX)
+    else { return false }
+    let hiddenKey = Self.positionKey(MenuBarDividers.hiddenName)
+    let alwaysKey = Self.positionKey(MenuBarDividers.alwaysName)
+    let next = MenuBarSections.reseated(
+      hidden: standard.object(forKey: hiddenKey) as? Double,
+      always: standard.object(forKey: alwaysKey) as? Double, anchor: anchor,
+      hiddenBehind: MenuBarSections.controlBehind(
+        lines: [dividers.hiddenFrame].compactMap(\.self), control: control),
+      alwaysBehind: MenuBarSections.controlBehind(
+        lines: [dividers.alwaysFrame].compactMap(\.self), control: control))
+    dividers.remove()
+    if let hidden = next.hidden { standard.set(hidden, forKey: hiddenKey) }
+    if let always = next.always { standard.set(always, forKey: alwaysKey) }
+    dividers.install(always: alwaysHiddenOn)
+    return true
+  }
+
+  /// 15–26 两条线该多宽。自家图标确认落在线左边时一条都不撑（不然一收起连它一起推出屏幕、再也点不开），先把线摆回去（A1）。
+  /// 演示模式开着、全露出来会露出要藏的 App 时不撑开也不重摆（隐私优先），等它关了再说
   private func applyDividers() {
-    guard controlBehind else { return dividers.apply(block == nil ? state : .expandedAll) }
+    let wanted = block == nil ? state : .expandedAll
+    guard behindConfirmed, wanted != .expandedAll else { return dividers.apply(wanted) }
+    if isPresenting, exposesSensitive(.expandedAll) { return dividers.apply(wanted) }
     dividers.apply(.expandedAll)
     repairDividers()
   }
 
-  /// 15–26：线跑到了自家图标右边。等线缩回，按图标此刻的左沿重摆、重建两条线；还不对就保持全部露着，刘海岛说一次，带「帮我挪」
-  /// （点了才发合成的 ⌘ 拖：自己动手会打扰正在用电脑的人）。用户按着鼠标、⌘（正在拖）和自家在借位时不动；一分钟最多重摆一次
+  /// 15–26：线跑到了自家图标右边。等线缩回，重摆挡着的那一样（reseat）；还不对就保持全部露着、不再自动重摆（不然每次重建整排
+  /// 图标都跳），刘海岛说一次，带「帮我挪」（点了才发合成的 ⌘ 拖：自己动手会打扰正在用电脑的人）；用户自己 ⌘ 拖过、换屏、醒来后
+  /// 再给一次机会。用户按着鼠标、⌘（正在拖）和自家在借位时不动；一分钟最多重摆一次
   private func repairDividers() {
-    guard repairTask == nil, Date.now.timeIntervalSince(repairedAt) > 60,
+    guard repairTask == nil, !reseatFailed, Date.now.timeIntervalSince(repairedAt) > 60,
       NSEvent.pressedMouseButtons == 0, !NSEvent.modifierFlags.contains(.command),
       !movingIcon, lent == nil, returning == nil
     else { return }
@@ -1322,20 +1373,23 @@ import os
       guard let self else { return }
       defer { repairTask = nil }
       guard isRunning, Self.usesDividers else { return }
-      // 线缩回之后看不出挡着了（误判、系统自己挪回去了）：照原来的状态收回去
-      guard controlBehind else { return applyDividers() }
-      Log.menuBarTidy.info("分隔线在自家图标右边，按图标此刻的位置重摆")
-      if seedDividers() {
-        dividers.install(always: alwaysHiddenOn)
-        dividers.apply(.expandedAll)
-        try? await Task.sleep(for: .milliseconds(500))
-        guard isRunning else { return }
+      if controlBehind {
+        Log.menuBarTidy.info("分隔线在自家图标右边，重摆")
+        if reseat() {
+          dividers.apply(.expandedAll)
+          try? await Task.sleep(for: .milliseconds(500))
+          guard isRunning else { return }
+          scan()
+        }
       }
       guard controlBehind else {
+        // 重摆好了，或线缩回后看不出挡着了（系统自己挪回去了）：照原来的状态收回去
+        behindTicks = 0
         applyDividers()
         return
       }
       Log.menuBarTidy.warning("重摆后分隔线还在自家图标右边")
+      reseatFailed = true
       guard !repairAnnounced else { return }
       repairAnnounced = true
       island?.show(
@@ -1372,7 +1426,10 @@ import os
         island?.show(
           "挪不动竖线", detail: "按住 ⌘ 把竖线（|）拖到 Kitty 图标左边", tone: .warning, symbol: Self.symbol)
       } else {
+        behindTicks = 0
+        reseatFailed = false
         applyDividers()
+        scan()
       }
     }
   }
@@ -1399,6 +1456,7 @@ import os
   /// 松手：27 上那个 App 的图标落在 Kitty 图标左边 = 收起、右边 = 常显（同设置里改，岛上说一声）；15–26 图标归哪段看位置，重读一遍
   private func commandDragEnded() {
     guard isRunning else { return }
+    reseatFailed = false
     let began = dragTask
     dragEndTask?.cancel()
     dragEndTask = Task { [weak self] in
@@ -2450,13 +2508,13 @@ import os
     if chevron == nil {
       // 照 Ice / Thaw 把自家图标摆在最右（位置 0）：不写的话系统把新建的项放最左，15–26 上正好落在竖线左边、一收起就被推出屏幕（A1；
       // 27 上新建的一律排最左，写了也不碍事）
-      let key = Self.positionKey("kitty.menuBarTidy.chevron")
+      let key = Self.positionKey(Self.chevronName)
       if UserDefaults.standard.object(forKey: key) == nil {
         UserDefaults.standard.set(0, forKey: key)
       }
       let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
       chevron = item
-      item.autosaveName = "kitty.menuBarTidy.chevron"
+      item.autosaveName = Self.chevronName
       item.button?.target = self
       item.button?.action = #selector(chevronClicked)
       item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])

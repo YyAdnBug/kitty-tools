@@ -203,10 +203,11 @@ nonisolated enum ScrollSmoothing {
   ]
 
   /// 远程控制软件被控那一端的进程（可执行文件的路径里有这些名字，不分大小写）：它们把对面的滚轮注入到这台 Mac，对面已经平滑过（B7）。
-  /// ponytail: 按名字认的这几家（系统屏幕共享、TeamViewer、AnyDesk、ToDesk、向日葵、UU 远程、RustDesk、Parsec、Splashtop、
+  /// ponytail: 按名字认的这几家（系统屏幕共享（screensharingd / ScreensharingAgent，哪个发事件没在真机核过）、TeamViewer、AnyDesk、ToDesk、向日葵、UU 远程、RustDesk、Parsec、Splashtop、
   /// Chrome 远程桌面）；认不出的照常平滑，有人报了再加
   static let remoteControlNames = [
-    "screensharingd", "teamviewer", "anydesk", "todesk", "sunlogin", "uuremote", "rustdesk",
+    "screensharingd", "screensharingagent", "teamviewer", "anydesk", "todesk", "sunlogin",
+    "uuremote", "rustdesk",
     "parsec", "splashtop", "remoting_me2me_host",
   ]
 
@@ -221,12 +222,27 @@ nonisolated enum ScrollSmoothing {
     return category.hasSuffix("games")
   }
 
-  /// 可执行文件所在的那个 App 包（最里面那一层 …/X.app，同 NSRunningApplication.bundleURL：App 里套的 App 是它自己的包）；
-  /// 不在包里的 nil
-  static func bundlePath(executable path: String) -> String? {
-    guard let range = path.range(of: "/Contents/MacOS/", options: .backwards) else { return nil }
-    let bundle = String(path[..<range.lowerBound])
-    return bundle.isEmpty ? nil : bundle
+  /// 一个目标进程停没停用平滑（主线程按系统认的 bundle id 和分类算，滚动线程查表）
+  enum TargetExclusion: Sendable, Equatable {
+    case excluded, allowed
+    /// 系统认不出它是哪个 App（没有 bundle id、也读不到分类）：照前台 App 判
+    case unknown
+
+    var excluded: Bool? {
+      switch self {
+      case .excluded: true
+      case .allowed: false
+      case .unknown: nil
+      }
+    }
+  }
+
+  /// 主线程认出来的 App（bundle id、分类；都没有 = 认不出）→ 停没停用
+  static func targetExclusion(app: String?, category: String?, list: Set<String>)
+    -> TargetExclusion
+  {
+    guard app != nil || category != nil else { return .unknown }
+    return isExcluded(app: app, category: category, list: list) ? .excluded : .allowed
   }
 
   /// 不是滚轮的指针设备：通用控制的虚拟鼠标（Transport UniversalControl、厂商号 0xff00）、数位板（主用途页 0x0D 数字化仪）

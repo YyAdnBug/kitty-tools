@@ -10,8 +10,9 @@
 // - 线程上的东西（拦截、定时器、正在滑的那一段）只在这条线程上碰，回调里**不碰主线程的任何东西、不碰 AppKit**（不转 NSEvent）；
 //   主线程只经 ScrollShared 写设置、停用名单、前台 App 停没停用，用 Mutex 护着
 // - 停用按这一格去的那个 App 判（2026-12-17 B2，同类工具也这样：原来只看前台 App，前台是游戏、远程桌面时指针停在后面别的
-//   窗口上也不平滑，issue #89 的「偶尔失效几秒」）：一格一格的滚轮查目标进程的可执行文件（同下面 issue #72），按文件记下
-//   那个 App 停没停用；认不出目标进程的才看前台
+//   窗口上也不平滑，issue #89 的「偶尔失效几秒」）：一格一格的滚轮按目标进程查 ScrollShared 里的表；表里还没有就请主线程按
+//   系统认的 bundle id 和分类算好写回来（SmoothScroll.resolveTarget），这一格先照前台。拦截回调里不读盘（审查：App 在睡着的
+//   外置盘、受保护的文件夹里时读一次能把全系统的滚轮卡住）；系统认不出是哪个 App 的（Wine 包着的游戏、Java 游戏）一直照前台
 // - 归不归它管、怎么滑都是纯函数（ScrollSmoothing）。自己发出去的合成滚动带一个记号（eventSourceUserData），回到这里原样放过；
 //   Dev 版和正式版用同一个记号，两个都开着也不会平滑两遍
 // - 合成的滚动是像素单位、标成连续的（App 照触控板那样按像素滚，不再自己加一层滚轮动画），修饰键清空（滑到一半按下 ⌘ 不会
@@ -62,8 +63,12 @@ nonisolated final class ScrollShared: NSObject, Sendable {
     var excluded = false
     /// Kitty 自己要一格一格滚轮的面板当 key（启动台、截图框选）：一律当停用
     var paused = false
-    /// 用户的「在这些 App 里停用」（bundle id）：滚动线程按这一格的目标 App 判（ScrollSmoothing.isExcluded）
+    /// 用户的「在这些 App 里停用」（bundle id）：主线程按它给每个目标进程算停没停用
     var excludedList: Set<String> = []
+    /// 目标进程（pid）→ 那个 App 停没停用：主线程按系统认的 bundle id 和分类算好写进来（SmoothScroll.resolveTarget），滚动线程
+    /// 只查表——拦截回调里不读盘（2026-12-17 审查：App 在睡着的外置盘、受保护的文件夹里时读一次能把全系统的滚轮卡住）。
+    /// 名单变了整张清掉，App 退出时去掉它
+    var targets: [Int32: ScrollSmoothing.TargetExclusion] = [:]
     /// 一帧多久（秒）：最快那块屏的一帧
     var frameInterval = 1.0 / 60
     /// 屏幕边上拨滚轮调亮度 / 音量开着的边（issue #71），和各块屏的全局坐标（ScrollSmoothing.globalFrames）
@@ -123,9 +128,8 @@ nonisolated final class ScrollTap: NSObject {
   private var template: CGEvent?
   /// 帧的事件源（记号写在它上面，见文件头）
   private let source = CGEventSource(stateID: .privateState)
-  /// 目标进程的可执行文件 → 那个 App 停没停用（第一次读它的 Info.plist，之后查表；用户的名单一变整张清掉）
-  private var exclusions: [String: Bool] = [:]
-  private var exclusionsList: Set<String> = []
+  /// 问过主线程的目标进程和问的时刻（表里一直没有就隔一秒再问：App 退出后编号被新进程用了、名单变了都会清表）
+  private var asked: [Int32: TimeInterval] = [:]
   /// 发出滚轮的进程的可执行文件 → 是不是远程控制软件
   private var remoteSenders: [String: Bool] = [:]
 
@@ -216,9 +220,9 @@ nonisolated final class ScrollTap: NSObject {
     }
     let marker = event.getIntegerValueField(.eventSourceUserData)
     if marker == Self.ownMarker { return false }
-    let (settings, frontExcluded, paused, list, probe, edges, displays) = shared.state.withLock {
+    let (settings, frontExcluded, paused, targets, probe, edges, displays) = shared.state.withLock {
       (
-        $0.settings, $0.excluded, $0.paused, $0.excludedList, $0.probe,
+        $0.settings, $0.excluded, $0.paused, $0.targets, $0.probe,
         $0.edgesAllowed ? $0.edges : [], $0.displays
       )
     }
@@ -233,12 +237,13 @@ nonisolated final class ScrollTap: NSObject {
     let wheel = Self.wheel(event, device: device(_:))
     let inverted = Self.invertedField.map { event.getIntegerValueField($0) != 0 } ?? false
     let target = Self.target(event)
-    // 这一格去的那个 App（一格一格的滚轮才查：别的不看停用）；认不出就照前台 App
-    let path = !probe && wheel.isMouseWheel ? Self.executablePath(pid: target.pid) : nil
+    let checks = !probe && wheel.isMouseWheel
+    // 这一格去的那个 App 停没停用（一格一格的滚轮才查：别的不看停用）；表里还没有、认不出（不在 App 包里的进程，如 Wine 包着的
+    // 游戏、Java 游戏）就照前台 App
+    let targetExcluded = checks ? exclusion(of: target.pid, in: targets) : nil
     // 远程控制软件在这台 Mac 上注入的滚轮（被别人控制时）：对面已经平滑过一遍，这边再平滑会「一滚就飞」，只反向（B7）
-    let remote = !probe && wheel.isMouseWheel && isRemoteControl(event)
-    let excluded =
-      paused || remote || (path.map { isExcluded(path: $0, list: list) } ?? frontExcluded)
+    let remote = checks && isRemoteControl(event)
+    let excluded = paused || remote || (targetExcluded ?? frontExcluded)
     // 顶在设了动作的边上：这一格换成调一档，投回主线程发键（issue #71）
     if !probe, !edges.isEmpty,
       let step = ScrollSmoothing.edgeStep(wheel, inverted: inverted, excluded: excluded),
@@ -248,7 +253,10 @@ nonisolated final class ScrollTap: NSObject {
       return true
     }
     // 一格一页的系统界面（issue #72）：只在鼠标滚轮上查
-    let paged = path.map { ScrollSmoothing.pagedProcesses.contains($0) } ?? false
+    let paged =
+      checks
+      && Self.executablePath(pid: target.pid).map { ScrollSmoothing.pagedProcesses.contains($0) }
+        ?? false
     let decision = ScrollSmoothing.decide(
       wheel, settings: settings, excluded: excluded && !probe, paged: paged)
     if ScrollSmoothing.halts(wheel, decision: decision) { halt() }
@@ -336,22 +344,20 @@ nonisolated final class ScrollTap: NSObject {
     return remote
   }
 
-  /// 这个可执行文件所在的 App 停没停用平滑（B2）。第一次碰到时在这条线程上读它的 Info.plist（CF 的函数哪条线程都能调），
-  /// 之后查表；名单一变整张清掉。没装在 App 里的（命令行程序）只看不了名单和分类，当没停用
-  private func isExcluded(path: String, list: Set<String>) -> Bool {
-    if list != exclusionsList {
-      exclusions = [:]
-      exclusionsList = list
+  /// 这一格的目标 App 停没停用：查主线程写好的表（targets）；没有就请主线程去认、这一格先当认不出（照前台）。
+  /// 没有目标进程、认不出的 nil
+  private func exclusion(
+    of pid: Int32, in targets: [Int32: ScrollSmoothing.TargetExclusion]
+  ) -> Bool? {
+    guard pid > 0 else { return nil }
+    if let known = targets[pid] { return known.excluded }
+    let now = ProcessInfo.processInfo.systemUptime
+    if now - (asked[pid] ?? -.infinity) > 1 {
+      asked[pid] = now
+      let shared = shared
+      Task { @MainActor in SmoothScroll.resolveTarget(pid, shared: shared) }
     }
-    if let known = exclusions[path] { return known }
-    let info = ScrollSmoothing.bundlePath(executable: path).flatMap {
-      CFBundleCopyInfoDictionaryForURL(URL(filePath: $0) as CFURL) as? [String: Any]
-    }
-    let excluded = ScrollSmoothing.isExcluded(
-      app: info?["CFBundleIdentifier"] as? String,
-      category: info?["LSApplicationCategoryType"] as? String, list: list)
-    exclusions[path] = excluded
-    return excluded
+    return nil
   }
 
   /// 这个连续的滚动是哪种设备发的（按发送设备的编号记下，同一台只查一次 IOKit）

@@ -34,8 +34,17 @@ import AppKit
     applied = nil
   }
 
+  /// 拿掉两条线。系统拿掉状态栏项时会把它记的位置一起删掉（同类工具的代码里写着要先记下再写回），所以先读出来、拿掉后写回去：
+  /// 不然每次退出、移除插件都丢掉用户拖好的位置，下次启动线建在最左、什么都收不起来（2026-12-17 审查）
   func remove() {
+    let standard = UserDefaults.standard
+    let kept = [Self.hiddenName, Self.alwaysName].map {
+      ($0, standard.object(forKey: MenuBarTidy.positionKey($0)))
+    }
     for item in [hidden, always].compactMap(\.self) { NSStatusBar.system.removeStatusItem(item) }
+    for (name, value) in kept {
+      if let value { standard.set(value, forKey: MenuBarTidy.positionKey(name)) }
+    }
     hidden = nil
     always = nil
     applied = nil
@@ -65,7 +74,9 @@ import AppKit
   var lineMaxX: CGFloat? { hidden?.button?.window?.frame.maxX }
 
   /// 建着的线此刻在哪（屏幕坐标）：自家图标不能在它们左边（MenuBarSections.controlBehind）
-  var lineFrames: [CGRect] { [hidden, always].compactMap { $0?.button?.window?.frame } }
+  var lineFrames: [CGRect] { [hiddenFrame, alwaysFrame].compactMap(\.self) }
+  var hiddenFrame: CGRect? { hidden?.button?.window?.frame }
+  var alwaysFrame: CGRect? { always?.button?.window?.frame }
 
   /// 一个图标（辅助功能的坐标，x 和屏幕坐标同一根轴）在哪段：在 ‖ 左边 = 始终隐藏，在 | 左边 = 收起，别的 = 常显。
   /// 量不到线在哪（线没建、在别的屏上）nil

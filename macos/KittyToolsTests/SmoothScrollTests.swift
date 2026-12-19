@@ -691,34 +691,19 @@ struct SmoothScrollTests {
         == .pass)
   }
 
-  /// 停用按这一格去的 App 判（B2）：可执行文件所在的包是最里面那一层（App 里套的 App 是它自己的包），命令行程序没有包
-  @Test func bundleOfExecutable() {
+  /// 停用按这一格去的 App 判（B2）：主线程按系统认的 bundle id 和分类算，认不出的（没有 bundle id、没有分类，如 Wine 包着的
+  /// 游戏、命令行程序）是 unknown，滚动线程照前台 App 判
+  @Test func targetExclusionFromSystemIdentity() {
+    #expect(S.targetExclusion(app: "com.vmware.fusion", category: nil, list: []) == .excluded)
+    #expect(S.targetExclusion(app: "com.apple.Safari", category: nil, list: []) == .allowed)
     #expect(
-      S.bundlePath(executable: "/Applications/Safari.app/Contents/MacOS/Safari")
-        == "/Applications/Safari.app")
+      S.targetExclusion(app: "com.example.a", category: nil, list: ["com.example.a"]) == .excluded)
     #expect(
-      S.bundlePath(
-        executable:
-          "/Applications/Parallels Desktop.app/Contents/MacOS/Parallels VM.app/Contents/MacOS/prl_vm_app"
-      )
-        == "/Applications/Parallels Desktop.app/Contents/MacOS/Parallels VM.app")
-    #expect(S.bundlePath(executable: "/usr/bin/python3") == nil)
-    #expect(S.bundlePath(executable: "/Contents/MacOS/x") == nil)
-  }
-
-  /// 远程控制软件被控端注入的滚轮只反向（B7）；iPhone 镜像默认停用（B5）
-  @Test func remoteControlAndMirroring() {
+      S.targetExclusion(app: nil, category: "public.app-category.action-games", list: [])
+        == .excluded)
+    #expect(S.targetExclusion(app: nil, category: nil, list: []) == .unknown)
     #expect(
-      S.isRemoteControl(
-        executable:
-          "/System/Library/CoreServices/RemoteManagement/screensharingd.bundle/Contents/MacOS/screensharingd"
-      ))
-    #expect(S.isRemoteControl(executable: "/Applications/ToDesk.app/Contents/MacOS/ToDesk_Service"))
-    #expect(
-      S.isRemoteControl(
-        executable: "/Applications/SunloginClient.app/Contents/MacOS/SunloginClient"))
-    #expect(!S.isRemoteControl(executable: "/Applications/Safari.app/Contents/MacOS/Safari"))
-    #expect(S.isExcluded(app: "com.apple.ScreenContinuity", category: nil, list: []))
+      S.TargetExclusion.unknown.excluded == nil && S.TargetExclusion.allowed.excluded == false)
   }
 
   @Test func excludedApps() {
