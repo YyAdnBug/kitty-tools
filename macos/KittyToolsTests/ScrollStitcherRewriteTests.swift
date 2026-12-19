@@ -234,7 +234,8 @@ struct ScrollStitcherRewriteTests {
   /// （新数据会被旧管线先接上，验证不到兜底；这个旧正例专门锁住 `sig` 还在）
   @Test func noisyZebraTableAcrossHalfRecordUsesSignature() throws {
     var stitcher = try #require(
-      ScrollStitcher(first: Self.noisyFrame(at: 0), scrollbarWidth: Self.scrollbar, maxHeight: 100_000))
+      ScrollStitcher(
+        first: Self.noisyFrame(at: 0), scrollbarWidth: Self.scrollbar, maxHeight: 100_000))
     guard case .moved = stitcher.add(Self.noisyFrame(at: 113.5)) else {
       Issue.record("0 → 113.5 没对上：\(stitcher.attempts)")
       return
