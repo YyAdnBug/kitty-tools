@@ -103,22 +103,13 @@ struct IslandBoard: View {
   }
 }
 
-/// 那一排里的一个菜单栏图标：App 图标，直接画（同面板的格子）
+/// 那一排里的一个菜单栏图标：同面板的格子（MenuBarItemIcon），符号画成岛上的白色
 private struct MenuBarIconChip: View {
   let icon: Island.MenuBarIcon
 
   var body: some View {
-    Group {
-      if let app = NSRunningApplication.runningApplications(
-        withBundleIdentifier: icon.bundleID
-      ).first?
-      .icon {
-        Image(nsImage: app).resizable()
-      } else {
-        Image(systemName: "app.dashed").font(.system(size: 18)).foregroundStyle(.white.opacity(0.6))
-      }
-    }
-    .frame(width: 28, height: 28)
+    MenuBarItemIcon(bundleID: icon.bundleID, extra: icon.extra, size: 28)
+      .foregroundStyle(.white.opacity(0.9))
   }
 }
 

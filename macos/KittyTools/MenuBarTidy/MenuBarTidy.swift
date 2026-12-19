@@ -2226,7 +2226,7 @@ import os
     guard isRunning, block == nil, Permissions.isAccessibilityTrusted else { return [] }
     return panelGroups(icons(), scope: .normal).flatMap(\.items).map { item in
       Island.MenuBarIcon(
-        id: item.id, name: item.name, bundleID: item.bundleID
+        id: item.id, name: item.name, bundleID: item.bundleID, extra: item.extra
       ) { [weak self] in self?.open(item, showMenu: false) }
     }
   }
