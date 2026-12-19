@@ -1611,17 +1611,30 @@ extension UserDefaults {
     fire(UInt32(HotKeyAction.allCases.firstIndex(of: action) ?? 0), pressedAt: event.timestamp)
   }
 
-  /// 从 since（开机以来的秒数，同事件的时刻）到 now 之间没按过键盘上的键、鼠标键（App 快捷键的按住 ⌘ 另算滚轮）
+  /// 从 since（开机以来的秒数，同事件的时刻）到 now 之间没按过键盘上的键、鼠标键（App 快捷键的按住 ⌘、按住说话另算滚轮）。
+  /// ignoringOwnKeys：最后一次按下是本 App 自己发的（粘贴的 ⌘V，OwnKeys）不算（按住说话：上一段还在粘时又按住了下一段）。
+  /// ponytail: 只看「最后一次」：用户按了键、紧接着本 App 又发了一下，用户那一下就被盖住了
   static func quiet(
     since: TimeInterval, now: TimeInterval,
-    types: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]
+    types: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown],
+    ignoringOwnKeys: Bool = false
   ) -> Bool {
+    let own = now - OwnKeys.lastSent
     let latest =
-      types.map {
-        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0)
+      types.map { type -> Double in
+        let ago = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: type)
+        let mine =
+          ignoringOwnKeys && type == .keyDown && abs(ago - own) < TrackpadGestures.ownKeySlack
+        return mine ? .infinity : ago
       }.min() ?? .infinity
     return latest > now - since
   }
+
+  /// 此刻按着的修饰键（系统的修饰键状态，和 NSEvent.modifierFlags 同一个来源；位和 NSEvent.ModifierFlags 一样，可能带分左右的
+  /// 设备位）：按住说话的看门狗读它。不用授权（同 App 快捷键在后台读 NSEvent.modifierFlags）。
+  /// ponytail: 带不带分左右的设备位没实测（头文件没写）：带了看右边那一位，没带只看那一类修饰键（HoldToTalkGesture.stillHeld）。
+  /// 不用 CGEventSource.keyState 看字母键：头文件没写要不要授权，读不到的话每一段都会被看门狗当成松开
+  static var heldFlags: UInt { UInt(CGEventSource.flagsState(.combinedSessionState).rawValue) }
 
   /// 设了连按两下时盯着辅助功能授权：系统改授权列表时发一个分布式通知（不带是谁），等一下再读（立刻读可能还是旧的），
   /// 变了就重新注册一遍（录快捷键时热键停着，录完自己会重来）

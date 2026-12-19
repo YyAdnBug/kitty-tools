@@ -192,10 +192,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     talk.island = island
     talk.hotKeys = hotKeys
     talk.translateServices = { [unowned self] in serviceStore.services }
-    // 状态屏里键盘被拦着、录快捷键时按的是要录的组合、截图框选时按着修饰键是在调选区：都不响应
+    // 状态屏里键盘被拦着、录快捷键时按的是要录的组合、截图框选时按着修饰键是在调选区、前台 App 停用了全部快捷键：都不响应
     talk.isBusy = { [unowned self] in
       statusScreen.isActive || hotKeys.recording != nil || isCapturing
         || OverlayPanel.isSelectingRegion(in: NSApp.windows)
+        || HotKeyBlock.rule(
+          for: NSWorkspace.shared.frontmostApplication?.bundleIdentifier, in: HotKeyBlock.stored)?
+          .blocksCommands == true
     }
     // 录屏录音互斥那条（C9-a）：麦克风已经在录
     talk.recording = { [unowned self] in

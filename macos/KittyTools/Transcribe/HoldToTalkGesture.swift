@@ -129,6 +129,23 @@ nonisolated struct HoldToTalkGesture {
     return release(at: time)
   }
 
+  /// 看门狗（纯函数）：此刻按着的修饰键（raw，HotKeyCenter.heldFlags）里那个键还按没按着。修饰键：带了分左右的设备位就看右边
+  /// 那一位，没带只看那一类修饰键；录的组合（shortcutModifiers：它的 Carbon 修饰键位）：它的修饰键都还按着——字母那一下从系统的
+  /// 状态里不读（见 heldFlags），只带 F 键、没有修饰键的组合认不出，当按着
+  static func stillHeld(_ raw: UInt, key: HoldToTalkKey, shortcutModifiers: UInt32?) -> Bool {
+    let flags = NSEvent.ModifierFlags(rawValue: raw)
+    if let flag = key.flag {
+      guard flags.contains(flag) else { return false }
+      let masks = key.deviceMasks
+      return raw & (masks.right | masks.left) == 0 || raw & masks.right != 0
+    }
+    guard let modifiers = shortcutModifiers else { return true }
+    let pairs: [(Int, NSEvent.ModifierFlags)] = [
+      (cmdKey, .command), (optionKey, .option), (controlKey, .control), (shiftKey, .shift),
+    ]
+    return pairs.allSatisfy { bit, flag in modifiers & UInt32(bit) == 0 || flags.contains(flag) }
+  }
+
   private mutating func release(at time: TimeInterval) -> Event? {
     guard let since else { return nil }
     self.since = nil

@@ -32,8 +32,8 @@ enum KeyTarget: Hashable {
   case mouse
   /// 鼠标按键发的快捷键（哪一颗键、现在录的；同 gesture）
   case mouseKeys(MouseButton, HotKey?)
-  /// 转文字「按住说话」按住的组合
-  case holdToTalk
+  /// 转文字「按住说话」按住的组合（现在录的：设置页从它读的偏好域里取，截图自检给临时的域）
+  case holdToTalk(HotKey?)
 
   var title: String {
     switch self {
@@ -55,7 +55,7 @@ enum KeyTarget: Hashable {
     case .command(let id, _): LauncherModel.savedCommandHotKeys()[id]
     case .gesture(_, let key), .mouseKeys(_, let key): key
     case .mouse: nil
-    case .holdToTalk: HoldToTalk.storedShortcut()
+    case .holdToTalk(let key): key
     }
   }
 

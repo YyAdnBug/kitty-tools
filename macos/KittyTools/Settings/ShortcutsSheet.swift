@@ -802,7 +802,7 @@ struct ShortcutsSheet: View {
         globals: [.transcribe],
         entries: [
           Entry(
-            HoldToTalk.currentKeyLabel,
+            HoldToTalk.currentKeyLabel(),
             text: "单独按住说话，松开就把字粘进光标所在的地方（在设置里打开「按住说话」、换键；按得太短、按成组合键的不算）"),
           Entry("␣", text: "文字稿窗口里播放 / 暂停（不在查找框里时）"),
           Entry("⌘F", text: "在文字稿里查找"),

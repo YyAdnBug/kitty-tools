@@ -9866,7 +9866,8 @@ extension SnapshotProbeTests {
 
   /// 按住说话（转文字插件，2026-12-19，Transcribe/HoldToTalk.swift）。单独一个测试函数，图以 hold- 开头：
   ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/holdToTalk()'
-  /// 出：设置 › 转文字整页（按住说话关着；开着按右 ⌘；开着、选了录组合；开着、缺麦克风和辅助功能授权两行，浅 / 深色）、刘海岛上
+  /// 出：设置 › 转文字整页（按住说话关着；开着按右 ⌘；开着、选了录组合（录制框显示注入的 ⌃⌥D）；开着、缺麦克风和辅助功能授权两行；
+  /// 开着、改错字也开着（开关下面橙字说先发给大模型），浅 / 深色）、刘海岛上
   /// 「正在听…」带实时的字（刘海屏、没刘海的胶囊）、松开后「正在出字…」、安全输入挡着的那条、页头演示的几步（按着、松开出字、关着、录的组合）
   @Test(.enabled(if: directory != nil)) func holdToTalk() throws {
     let out = try #require(Self.directory)
@@ -9890,11 +9891,13 @@ extension SnapshotProbeTests {
       Prefs.holdToTalkShortcut: comboText,
     ])
     let shift = try prefs([Prefs.holdToTalk: true, Prefs.holdToTalkKey: "rightShift"])
+    let correct = try prefs([Prefs.holdToTalk: true, Prefs.transcribeLiveCorrect: true])
     let center = TranscribeCenter(
       dataDirectory: URL.temporaryDirectory.appending(path: "kitty-snap"))
     let pages: [(String, UserDefaults, Bool)] = [
       ("hold-settings-off", off, true), ("hold-settings-on", on, true),
       ("hold-settings-shortcut", shortcut, true), ("hold-settings-permissions", shift, false),
+      ("hold-settings-correct", correct, true),
     ]
     for dark in [false, true] {
       let suffix = dark ? "-dark" : ""

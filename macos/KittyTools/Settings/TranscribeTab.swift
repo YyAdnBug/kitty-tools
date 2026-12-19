@@ -30,6 +30,7 @@ struct TranscribeTab: View {
   @AppStorage(Prefs.transcribeLiveCorrect) private var liveCorrect = false
   @AppStorage(Prefs.holdToTalk) private var holdToTalk = false
   @AppStorage(Prefs.holdToTalkKey) private var holdKey = HoldToTalkKey.rightCommand.rawValue
+  @AppStorage(Prefs.holdToTalkShortcut) private var holdShortcut = ""
   /// 录组合时的提示（缺修饰键、重复）
   @State private var holdMessage: String?
   /// 设置窗重新当 key 时 +1：授权那两行重查（从系统设置授权回来）
@@ -197,7 +198,14 @@ struct TranscribeTab: View {
     Section {
       Toggle(isOn: Binding(get: { holdToTalk }, set: { setHoldToTalk($0) })) {
         Text("按住一个键说话，松开就打出字")
-        Text("在哪个输入框里都行：按着时才开麦克风，刘海岛上跟着出字，松开粘进去、也记进剪贴板历史。按得太短、按成组合键的不算")
+        Text(
+          "在哪个输入框里都行：按着时才开麦克风，刘海岛上跟着出字，松开粘进去、也记进剪贴板历史。按得太短、按成组合键的不算；用这个键打快捷键时，先按住它停一下再按别的键，麦克风也会开一下马上关"
+        )
+        // 改错字是先开的、当时只说了边录边出字：打开按住说话等于多一样东西发给大模型，写在这里（审查 12）
+        if liveCorrect {
+          Text("「说完让大模型改错字」开着：说完的字先发给大模型改，再粘进去")
+            .foregroundStyle(Color(nsColor: .systemOrange))
+        }
       }
       .demoHover(TranscribeDemoScene.holdToTalk)
       .settingsAnchor(.transcribeHoldToTalk)
@@ -218,7 +226,9 @@ struct TranscribeTab: View {
       .settingsAnchor(.transcribeHoldKey)
       if chosenKey == .shortcut {
         LabeledContent {
-          HotKeyRecorder(target: .holdToTalk, center: hotKeys, message: $holdMessage)
+          HotKeyRecorder(
+            target: .holdToTalk(HoldToTalk.shortcut(from: holdShortcut)), center: hotKeys,
+            message: $holdMessage)
         } label: {
           Text("快捷键")
           if let note = holdMessage ?? hotKeys.holdFailureMessage {

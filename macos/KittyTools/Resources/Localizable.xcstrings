@@ -14032,6 +14032,16 @@
         }
       }
     },
+    "「说完让大模型改错字」开着：说完的字先发给大模型改，再粘进去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Fix errors with AI after speaking” is on: what you say is sent to the AI model to fix before it’s pasted"
+          }
+        }
+      }
+    },
     "一个 App" : {
       "localizations" : {
         "en" : {
@@ -14320,6 +14330,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "一次最多按住 %lld 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold for up to %lld seconds at a time"
           }
         }
       }
@@ -28037,12 +28057,12 @@
         }
       }
     },
-    "在哪个输入框里都行：按着时才开麦克风，刘海岛上跟着出字，松开粘进去、也记进剪贴板历史。按得太短、按成组合键的不算" : {
+    "在哪个输入框里都行：按着时才开麦克风，刘海岛上跟着出字，松开粘进去、也记进剪贴板历史。按得太短、按成组合键的不算；用这个键打快捷键时，先按住它停一下再按别的键，麦克风也会开一下马上关" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Works in any text field: the microphone is on only while you hold the key, the words show up in the Notch, and when you let go they’re pasted in and saved to Clipboard History. Taps that are too short or part of a shortcut don’t count"
+            "value" : "Works in any text field: the microphone is on only while you hold the key, the words show up in the Notch, and when you let go they’re pasted in and saved to Clipboard History. Taps that are too short or part of a shortcut don’t count; if you pause on this key before pressing another key in a shortcut, the microphone turns on briefly"
           }
         }
       }
@@ -29569,12 +29589,12 @@
         }
       }
     },
-    "大模型 10 秒没回" : {
+    "大模型 %lld 秒没回" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The AI model didn’t answer within 10 seconds"
+            "value" : "The AI model didn’t answer within %lld seconds"
           }
         }
       }
@@ -32796,6 +32816,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copied pin"
+          }
+        }
+      }
+    },
+    "已复制，回到原处按 ⌘V 粘贴" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied: go back and press ⌘V to paste"
           }
         }
       }
@@ -38295,6 +38325,16 @@
         }
       }
     },
+    "打完那几个字再按 ⌘V 粘贴" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish typing those characters, then press ⌘V to paste"
+          }
+        }
+      }
+    },
     "打开" : {
       "localizations" : {
         "en" : {
@@ -41297,6 +41337,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Search by app name"
+          }
+        }
+      }
+    },
+    "按得太久，这一段没要" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Held too long, so this was discarded"
           }
         }
       }
@@ -48671,6 +48721,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Release ⌥"
+          }
+        }
+      }
+    },
+    "松开之后换了地方" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You switched somewhere else after letting go"
           }
         }
       }
@@ -64746,6 +64806,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Input Menu"
+          }
+        }
+      }
+    },
+    "输入法正在打字，已复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Input method is composing, so it was copied"
           }
         }
       }
