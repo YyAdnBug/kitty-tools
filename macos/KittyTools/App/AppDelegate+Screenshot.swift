@@ -190,6 +190,7 @@ extension AppDelegate {
       let remembered = record(png, id)
       await copyPNG(png, offer: offer, ticket: ticket)
       land(.copied, png, remembered)
+      autoUpload(png, image)
     case .save:
       let land = captured(image, scale: scale, frame: frame, window: window, id: id)
       guard let png = await encodePNG(image, scale: scale) else { return clothesline.abandon(id) }
@@ -197,6 +198,7 @@ extension AppDelegate {
       if let saved = await savePNG(png, asking: false) {
         land(.saved(saved), png, remembered)
         markSaved(remembered, at: saved)
+        autoUpload(png, image)
       } else {
         // 存不成（另有提示）：飞到绳子上的那张不挂（同角落：失败时不留缩略图）
         clothesline.abandon(id)
@@ -207,8 +209,46 @@ extension AppDelegate {
       let remembered = record(png, id)
       if let saved = await saveImageAs(image, png: png) {
         markSaved(remembered, at: saved)
+        autoUpload(png, image)
       }
     }
+  }
+
+  /// 上传一张截图、拷贝链接（2026-12-19，ShotUpload）：右键「上传并拷贝链接」、截完自动上传都走这里。
+  /// 没配好时手动点的打开 设置 › 截图 › 上传 那一行
+  func uploadShot(_ png: Data, preview: CGImage?, auto: Bool) {
+    ShotUpload.run(png, preview: preview, island: island, auto: auto) { [unowned self] in
+      showSettings(.screenshotUploadService)
+    }
+  }
+
+  /// 钉图的「上传并拷贝链接」：钉图没有现成的 PNG，在主线程外编一份
+  func uploadImage(_ image: CGImage, scale: CGFloat) {
+    Task {
+      guard let png = await ScreenshotOutput.png(image, scale: scale) else { return }
+      uploadShot(png, preview: image, auto: false)
+    }
+  }
+
+  /// 截图历史 / 晾衣绳的「上传并拷贝链接」：没画标注时存着的原图就是成品、原样传（同拷贝），画了的合成一张再编
+  func uploadHistoryItem(_ item: ShotHistory.Item) {
+    Task {
+      if item.annotations.isEmpty, let png = await shotHistory.originalPNG(for: item.id) {
+        return uploadShot(png, preview: await shotHistory.thumbnail(for: item.id), auto: false)
+      }
+      guard let image = await shotHistory.composed(item),
+        let png = await ScreenshotOutput.png(image, scale: item.scale)
+      else { return missingShot() }
+      uploadShot(png, preview: image, auto: false)
+    }
+  }
+
+  /// 截完自动上传（设置 › 截图 › 上传，默认关）：拷贝、存储、另存为之后；没配好不传（那时设置里的开关是灰的）。
+  /// 拷贝的那张：传完链接替换剪贴板里的图（图在剪贴板历史里）
+  private func autoUpload(_ png: Data, _ image: CGImage) {
+    guard UserDefaults.standard.bool(forKey: Prefs.shotUploadAuto), ShotUpload.isConfigured()
+    else { return }
+    uploadShot(png, preview: image, auto: true)
   }
 
   /// 框选时按 C：复制放大镜中心的色值（截图、录屏的框选）

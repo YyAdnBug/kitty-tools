@@ -248,6 +248,16 @@
         }
       }
     },
+    "%@ · 自动上传" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Auto-upload"
+          }
+        }
+      }
+    },
     "%@ · 还没设" : {
       "localizations" : {
         "en" : {
@@ -3151,6 +3161,16 @@
         }
       }
     },
+    "AWS S3、Cloudflare R2、阿里云 OSS、腾讯云 COS、七牛、MinIO 都行。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Works with AWS S3, Cloudflare R2, Alibaba Cloud OSS, Tencent Cloud COS, Qiniu and MinIO."
+          }
+        }
+      }
+    },
     "Anthropic" : {
       "shouldTranslate" : false
     },
@@ -3786,6 +3806,46 @@
         }
       }
     },
+    "S3 兼容存储" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S3-Compatible"
+          }
+        }
+      }
+    },
+    "S3 兼容存储：AWS S3、Cloudflare R2、阿里云 OSS、腾讯云 COS、七牛、MinIO 都行，填接入地址、存储桶和一对密钥。WebDAV 用单独的一套账号和文件夹，和同步的分开。Secret、密码存在这台 Mac 的钥匙串里；这几样都不跟着导出和同步。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S3-compatible storage: AWS S3, Cloudflare R2, Alibaba Cloud OSS, Tencent Cloud COS, Qiniu and MinIO all work; enter the endpoint, bucket and a key pair. WebDAV uses its own account and folder, separate from sync. The secret and password are kept in this Mac’s keychain; none of this is exported or synced."
+          }
+        }
+      }
+    },
+    "Secret 不对，签名对不上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The secret is wrong; the signature doesn’t match"
+          }
+        }
+      }
+    },
+    "Secret 存在这台 Mac 的钥匙串里，不跟着导出和同步。填了公开访问地址（自定义域名、CDN，对着存储桶的根），链接就用它拼。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The secret is kept in this Mac’s keychain and isn’t exported or synced. If you enter a public URL (custom domain or CDN pointing at the bucket root), links are built from it."
+          }
+        }
+      }
+    },
     "SwiftUI\n张伟" : {
       "localizations" : {
         "en" : {
@@ -3862,6 +3922,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "VPN (%@)"
+          }
+        }
+      }
+    },
+    "WebDAV" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WebDAV"
           }
         }
       }
@@ -8076,16 +8146,16 @@
     "search.general.homeClick" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "主界面,左键,左键菜单,弹出菜单,菜单栏图标,点图标,关闭主界面,不要主界面,一键关闭,空面板"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Home,Left Click,Left-Click Menu,Show Menu,Menu Bar Icon,Click Icon,Turn Off Home,Disable Home,Hide Home,Empty Panel"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "主界面,左键,左键菜单,弹出菜单,菜单栏图标,点图标,关闭主界面,不要主界面,一键关闭,空面板"
           }
         }
       }
@@ -11100,6 +11170,57 @@
         }
       }
     },
+    "search.screenshot.uploadAuto" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "auto upload,upload,image host,link"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "自动上传,上传,图床,链接"
+          }
+        }
+      }
+    },
+    "search.screenshot.uploadFormat" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "link,URL,Markdown,HTML,image link,upload"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "链接,网址,Markdown,HTML,图片链接,上传"
+          }
+        }
+      }
+    },
+    "search.screenshot.uploadService" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "upload,image host,link,S3,R2,OSS,COS,Qiniu,MinIO,WebDAV,bucket,Access Key"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "上传,图床,链接,S3,R2,OSS,COS,七牛,MinIO,WebDAV,存储桶,Access Key"
+          }
+        }
+      }
+    },
     "search.screenshot.windowShadow" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -12791,6 +12912,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "收藏"
+          }
+        }
+      }
+    },
+    "us-east-1，R2 填 auto" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "us-east-1; use auto for R2"
           }
         }
       }
@@ -14643,6 +14774,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Previous"
+          }
+        }
+      }
+    },
+    "上传" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload"
+          }
+        }
+      }
+    },
+    "上传失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload Failed"
+          }
+        }
+      }
+    },
+    "上传并拷贝链接" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload and Copy Link"
+          }
+        }
+      }
+    },
+    "上传的设置不全" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload settings are incomplete"
+          }
+        }
+      }
+    },
+    "上传的设置不全，到 设置 › 截图 › 上传 里填" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload settings are incomplete; fill them in at Settings › Screenshot › Upload"
           }
         }
       }
@@ -17137,6 +17318,26 @@
         }
       }
     },
+    "传到哪" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload to"
+          }
+        }
+      }
+    },
+    "传完" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After uploading"
+          }
+        }
+      }
+    },
     "位置" : {
       "localizations" : {
         "en" : {
@@ -18751,6 +18952,16 @@
         }
       }
     },
+    "先设置传到哪" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set where to upload first"
+          }
+        }
+      }
+    },
     "光盘映像，给虚拟机、刻录用" : {
       "localizations" : {
         "en" : {
@@ -19077,6 +19288,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quit All Applications"
+          }
+        }
+      }
+    },
+    "公开访问地址" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Public URL"
           }
         }
       }
@@ -22723,6 +22944,16 @@
         }
       }
     },
+    "区域不对" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wrong region"
+          }
+        }
+      }
+    },
     "医护" : {
       "localizations" : {
         "en" : {
@@ -22959,6 +23190,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hold by itself for a moment: shows every shortcut in the current app’s menus; release to close (set which key and how long in Settings)"
+          }
+        }
+      }
+    },
+    "单独的一套账号和文件夹，和同步用的分开。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Its own account and folder, separate from the ones used for sync."
           }
         }
       }
@@ -24973,6 +25214,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Optional"
+          }
+        }
+      }
+    },
+    "可不填，如 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optional, e.g. %@"
           }
         }
       }
@@ -29757,6 +30008,26 @@
         }
       }
     },
+    "存储桶" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bucket"
+          }
+        }
+      }
+    },
+    "存储桶不在这个接入地址上，看看区域和路径风格" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The bucket isn’t at this endpoint; check the region and path style"
+          }
+        }
+      }
+    },
     "存储选项" : {
       "localizations" : {
         "en" : {
@@ -30214,6 +30485,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wrong password. Try again."
+          }
+        }
+      }
+    },
+    "密码存在这台 Mac 的钥匙串里。文件夹没有的话上传时新建；公开访问地址对着这个文件夹，不填时链接是 WebDAV 的地址，多半要登录才看得到。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The password is kept in this Mac’s keychain. The folder is created on the first upload if it doesn’t exist. The public URL points at this folder; without it, links use the WebDAV address, which usually needs a login to view."
           }
         }
       }
@@ -32716,6 +32997,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saved as “%@”"
+          }
+        }
+      }
+    },
+    "已存，不改就留空" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved; leave empty to keep"
           }
         }
       }
@@ -37589,6 +37880,16 @@
         }
       }
     },
+    "截图原样传上去、不加密，拿到链接的人都看得到。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshots are uploaded as-is, unencrypted; anyone with the link can see them."
+          }
+        }
+      }
+    },
     "截图和录屏选项" : {
       "localizations" : {
         "en" : {
@@ -37615,6 +37916,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Include the pointer in screenshots"
+          }
+        }
+      }
+    },
+    "截图拷贝、存储、另存为之后自动传上去，传完链接替换剪贴板里刚拷的图（图还在剪贴板历史里）。钉图、识字、截图翻译不传。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshots are uploaded after you copy, save or save as; the link then replaces the copied image on the clipboard (the image stays in Clipboard History). Pinning, text recognition and screenshot translation don’t upload."
           }
         }
       }
@@ -37813,6 +38124,26 @@
         }
       }
     },
+    "截完" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After capture"
+          }
+        }
+      }
+    },
+    "截完传到 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploads to %@ after capture"
+          }
+        }
+      }
+    },
     "截完图挂上去（设置 › 截图「截完图放哪」）" : {
       "localizations" : {
         "en" : {
@@ -37829,6 +38160,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "After capture"
+          }
+        }
+      }
+    },
+    "截完自动上传" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload After Capture"
           }
         }
       }
@@ -39937,6 +40278,36 @@
         }
       }
     },
+    "拷成 HTML" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "copies HTML"
+          }
+        }
+      }
+    },
+    "拷成 Markdown" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "copies Markdown"
+          }
+        }
+      }
+    },
+    "拷成网址" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "copies the URL"
+          }
+        }
+      }
+    },
     "拷贝" : {
       "localizations" : {
         "en" : {
@@ -39995,6 +40366,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plays when you copy, save, or pin. “Play user interface sound effects” in System Settings › Sound also needs to be on. Translate Screenshot and Capture Text are silent."
+          }
+        }
+      }
+    },
+    "拷贝、存储完就传，链接进剪贴板" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploads after copy or save; link goes to clipboard"
           }
         }
       }
@@ -42003,6 +42384,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Catches the mouse wheel and glides it on a separate thread; leaves the trackpad alone and does nothing while you’re not scrolling"
+          }
+        }
+      }
+    },
+    "接入地址" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endpoint"
           }
         }
       }
@@ -44667,6 +45058,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Files and Folders"
+          }
+        }
+      }
+    },
+    "文件太大，服务器不收" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file is too large for the server"
           }
         }
       }
@@ -47933,6 +48334,22 @@
         }
       }
     },
+    "服务器拒绝了（HTTP %@ · %@）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server refused (HTTP %1$@ · %2$@)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "服务器拒绝了（HTTP %1$@ · %2$@）"
+          }
+        }
+      }
+    },
     "服务器没开或者端口不对" : {
       "localizations" : {
         "en" : {
@@ -49245,6 +49662,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Welcome to Kitty Tools"
+          }
+        }
+      }
+    },
+    "正在上传…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploading…"
           }
         }
       }
@@ -52122,6 +52549,26 @@
         }
       }
     },
+    "没有这个 Access Key ID" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No such Access Key ID"
+          }
+        }
+      }
+    },
+    "没有这个存储桶" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No such bucket"
+          }
+        }
+      }
+    },
     "没有进程在监听这个端口" : {
       "localizations" : {
         "en" : {
@@ -52764,6 +53211,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t resume recording"
+          }
+        }
+      }
+    },
+    "没能编码这张截图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t encode this screenshot"
+          }
+        }
+      }
+    },
+    "没能自动上传" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Upload Automatically"
           }
         }
       }
@@ -55837,6 +56304,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use the System Input"
+          }
+        }
+      }
+    },
+    "用路径风格（主机/存储桶，MinIO 多半要勾）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use path style (host/bucket; MinIO usually needs it)"
           }
         }
       }
@@ -59784,6 +60261,16 @@
         }
       }
     },
+    "网址可以直接打开；Markdown 和 HTML 贴进文档、网页就是一张图。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A URL opens directly; Markdown and HTML show up as an image when pasted into a document or web page."
+          }
+        }
+      }
+    },
     "网址里写标题、级别" : {
       "localizations" : {
         "en" : {
@@ -60531,6 +61018,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Auto"
+          }
+        }
+      }
+    },
+    "自动上传、拷贝链接" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "uploads and copies the link"
           }
         }
       }
@@ -64058,6 +64555,16 @@
         }
       }
     },
+    "路径前缀" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Path prefix"
+          }
+        }
+      }
+    },
     "跳动条和进度条的颜色" : {
       "localizations" : {
         "en" : {
@@ -65288,6 +65795,26 @@
         }
       }
     },
+    "还没设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not set up"
+          }
+        }
+      }
+    },
+    "还没设置，点「设置…」填" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not set up; click “Settings…”"
+          }
+        }
+      }
+    },
     "还没读到菜单栏上的图标" : {
       "localizations" : {
         "en" : {
@@ -65618,6 +66145,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This address isn’t encrypted (http), so the password and synced content travel over the network as plain text"
+          }
+        }
+      }
+    },
+    "这个地址没加密（http），密钥签名和截图在网上都是明文的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This address isn’t encrypted (http); the signature and screenshots travel in plain text"
           }
         }
       }
@@ -66198,6 +66735,16 @@
         }
       }
     },
+    "这台 Mac 的时间和服务器差太多" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac’s clock is too far off from the server"
+          }
+        }
+      }
+    },
     "这台 Mac 的系统设置里没有访达扩展的入口（macOS 15.2 起才有）：在终端里运行「%@」打开它。" : {
       "localizations" : {
         "en" : {
@@ -66244,6 +66791,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Profiles aren’t available on this macOS version"
+          }
+        }
+      }
+    },
+    "这对密钥没有写这个存储桶的权限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This key pair can’t write to this bucket"
           }
         }
       }
@@ -66724,6 +67281,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Long"
+          }
+        }
+      }
+    },
+    "连上了，能写进去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected; can write"
           }
         }
       }
@@ -68612,12 +69179,42 @@
         }
       }
     },
+    "链接已拷贝" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link Copied"
+          }
+        }
+      }
+    },
+    "链接拷贝成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy link as"
+          }
+        }
+      }
+    },
     "链接显示网页标题和图片" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show page titles and images for links"
+          }
+        }
+      }
+    },
+    "链接进剪贴板" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "link goes to the clipboard"
           }
         }
       }
@@ -69033,16 +69630,16 @@
     },
     "阿里云翻译出错（错误码 %@）：%@" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "阿里云翻译出错（错误码 %1$@）：%2$@"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alibaba Cloud Translate error (code %1$@): %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "阿里云翻译出错（错误码 %1$@）：%2$@"
           }
         }
       }

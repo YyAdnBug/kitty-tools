@@ -242,6 +242,16 @@ enum Prefs {
   /// Retina 屏的截图按 1 倍大小存（产品体检 C6，默认关）：同上那几份 + 拷贝成图像都缩成点的大小（长宽各除以倍率）；
   /// 截图历史里留的原图不跟
   nonisolated static let screenshotSavesOneX = "screenshotSavesOneX"
+  /// 截图「上传并拷贝链接」（2026-12-19 拍板 U1–U3，ShotUpload）：传到哪（ShotUpload.Service 的 rawValue：s3 / webdav，
+  /// 没存过 = s3）、两种各自的配置（JSON，ShotUpload.S3 / ShotUpload.DAV；密钥、密码在钥匙串）、截完自动上传（默认关）。
+  /// 这几样决定截图发到哪、发不发：这台电脑自己的状态、**不注册默认值**——不跟着导出 / 导入、全局同步走（别人给的文件
+  /// 不该能把截图改发到他的服务器、替你打开自动上传；同截图的存储文件夹、同步的服务器）
+  nonisolated static let shotUploadService = "shotUploadService"
+  nonisolated static let shotUploadS3 = "shotUploadS3"
+  nonisolated static let shotUploadWebDAV = "shotUploadWebDAV"
+  nonisolated static let shotUploadAuto = "shotUploadAuto"
+  /// 传完拷成什么（ShotUpload.LinkFormat 的 rawValue：url 网址（默认）/ markdown / html）：只管写进剪贴板的样子，跟着导出走
+  nonisolated static let shotUploadFormat = "shotUploadFormat"
   /// 长截图自动滚动的速度（长截图面板按钮行上面那一行，记住上次；2026-11-04 用户反馈太快；ScrollSpeed 的 rawValue）：
   /// 每秒滚出 0.3 / 0.6 / 1.2 个选区高，normal 是默认
   static let scrollCaptureSpeed = "scrollCaptureSpeed"
@@ -1064,6 +1074,7 @@ enum Prefs {
       screenshotCopyAs: "image",
       screenshotSavesJPEG: false,
       screenshotSavesOneX: false,
+      shotUploadFormat: "url",
       scrollCaptureSpeed: ScrollSpeed.normal.rawValue,
       screenshotKeepsColors: false,
       screenshotShowsHint: true,

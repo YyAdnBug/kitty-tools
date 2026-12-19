@@ -361,7 +361,7 @@ struct ClotheslineTests {
       scale: 2)
     #expect(
       ClotheslineModel.menu(for: shot, screenshotOn: true) == [
-        [.edit, .copy, .save, .share, .pin, .history], [.keep, .unpeg], [.forget],
+        [.edit, .copy, .save, .share, .upload, .pin, .history], [.keep, .unpeg], [.forget],
       ])
     var saved = shot
     saved.savedPath = "/tmp/截图.png"
@@ -370,7 +370,8 @@ struct ClotheslineTests {
       ClotheslineModel.menu(for: shot, kept: true, screenshotOn: true)[1] == [.unkeep, .unpeg])
     #expect(
       ClotheslineModel.menu(for: saved, screenshotOn: true) == [
-        [.edit, .copy, .save, .share, .pin, .reveal, .history], [.keep, .unpeg], [.forget],
+        [.edit, .copy, .save, .share, .upload, .pin, .reveal, .history], [.keep, .unpeg],
+        [.forget],
       ])
     var video = shot
     video.kind = .video
@@ -416,7 +417,8 @@ struct ClotheslineTests {
     // 名字：同一个动作全 App 一个叫法
     #expect(
       ClotheslineModel.menu(for: shot, screenshotOn: true).flatMap { $0 }.map(\.title) == [
-        "改标注", "拷贝", "存储", "共享…", "钉图", "在历史里看", "固定", "取下", "从历史里删掉",
+        "改标注", "拷贝", "存储", "共享…", "上传并拷贝链接", "钉图", "在历史里看", "固定", "取下",
+        "从历史里删掉",
       ])
   }
 

@@ -41,6 +41,8 @@ import UniformTypeIdentifiers
   var forget: @MainActor (ShotHistory.Item) -> Void = { _ in }
   /// 「共享…」（产品体检 C5）：系统的共享面板，给的是拖出去的那一份（录制的给文件本身的克隆）
   var share: @MainActor (ShotHistory.Item) -> Void = { _ in }
+  /// 「上传并拷贝链接」（2026-12-19，ShotUpload）：截图才有，传成品图（带标注合成好的那张）
+  var upload: @MainActor (ShotHistory.Item) -> Void = { _ in }
   /// 「在历史里看」：打开截图历史窗口
   var openHistory: @MainActor () -> Void = {}
   /// 说一句（接到刘海岛上，第二个参数是警告不警告）：Island.announce 只给读屏，用户看不见

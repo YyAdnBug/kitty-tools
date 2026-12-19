@@ -75,7 +75,7 @@ import SwiftUI
 
   func touch() { redraws += 1 }
 
-  /// 右键菜单和旁白动作（一节一组，节间分隔线）：截图「改标注 / 拷贝 / 存储 / 共享… / 钉图 /（存过的）在访达中显示 /
+  /// 右键菜单和旁白动作（一节一组，节间分隔线）：截图「改标注 / 拷贝 / 存储 / 共享… / 上传并拷贝链接 / 钉图 /（存过的）在访达中显示 /
   /// 在历史里看 ｜ 固定（固定着的是「取消固定」）/ 取下 ｜ 从历史里删掉」——同常驻缩略图那一整套（拍板 C3），多了「改标注」和末尾两节；
   /// 录制的那几条没有图，只有「拷贝 / 共享… / 打开 / 在访达中显示 / 在历史里看」，录屏另有「转成 GIF / 压缩」（同视频卡，
   /// 第四轮体检 U1；压缩出来的那段没有「压缩」）和「修剪…」（第七轮体检 N5）。纯函数，配单测
@@ -101,7 +101,7 @@ import SwiftUI
     }
     let saved: [ShelfCard.Command] = item.savedPath == nil ? [] : [.reveal]
     // 截图这个功能关掉时绳子整个就没了，这里仍按开关给（同常驻缩略图）
-    let pin: [ShelfCard.Command] = screenshotOn ? [.pin] : []
+    let pin: [ShelfCard.Command] = screenshotOn ? [.upload, .pin] : []
     return [[.edit, .copy, .save, .share] + pin + saved + [.history], line, [.forget]]
   }
 
@@ -359,6 +359,7 @@ import SwiftUI
     case .reveal: ShotHistory.reveal(item, notice: actions.notice)
     case .open: ShotHistory.open(item, notice: actions.notice)
     case .share: actions.share(item)
+    case .upload: actions.upload(item)
     case .trim: ShotHistory.trim(item, actions: actions)
     case .unpeg: unpeg(item.id, undoable: true)
     case .keep: keep(item.id, true)

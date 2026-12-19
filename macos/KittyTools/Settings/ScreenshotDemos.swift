@@ -21,13 +21,15 @@ enum ScreenshotPreview: Hashable {
   case saveFolder, copyAs, shutter, keys, clotheslineReveal
   case elements, keepsColors, hint, cursor, hideDesktop
   case history, historyDays, historySize, historyOpen, historyClear
+  /// 上传子页（2026-12-19）：传到哪、截完自动上传、链接拷贝成
+  case upload, uploadAuto, uploadFormat
 
   /// 一共几步（最后一步 = 静止帧）
   var last: Int {
     switch self {
     case .keys: 3
     case .saveFolder, .copyAs, .shutter, .clotheslineReveal, .elements, .hint, .cursor,
-      .historyOpen:
+      .historyOpen, .upload, .uploadAuto:
       2
     default: 1
     }
@@ -79,6 +81,11 @@ struct ScreenshotPreviewSketch: View {
   @AppStorage(Prefs.shotHistory) private var keepsHistory = true
   @AppStorage(Prefs.shotHistoryDays) private var historyDays = 30
   @AppStorage(Prefs.shotHistoryMegabytes) private var historyMegabytes = 2 * 1024
+  @AppStorage(Prefs.shotUploadService) private var uploadService = ShotUpload.Service.s3.rawValue
+  @AppStorage(Prefs.shotUploadS3) private var uploadS3: Data?
+  @AppStorage(Prefs.shotUploadWebDAV) private var uploadDAV: Data?
+  @AppStorage(Prefs.shotUploadAuto) private var uploadAuto = false
+  @AppStorage(Prefs.shotUploadFormat) private var uploadFormat = ShotUpload.LinkFormat.url.rawValue
 
   var body: some View {
     Group {
@@ -98,6 +105,7 @@ struct ScreenshotPreviewSketch: View {
       case .historySize: historySizeStage
       case .historyOpen: historyOpenStage
       case .historyClear: historyClearStage
+      case .upload, .uploadAuto, .uploadFormat: uploadStage
       }
     }
     // 改一项时从原来的样子滑到新的样子
@@ -106,7 +114,8 @@ struct ScreenshotPreviewSketch: View {
       value: [
         savedDirectory ?? "", copyAs, "\(savesJPEG)", "\(shutter)", reveal, "\(findsElements)",
         "\(findsWeb)", "\(keepsColors)", "\(showsHint)", "\(cursor)", "\(hidesIcons)",
-        "\(keepsHistory)", "\(historyDays)", "\(historyMegabytes)",
+        "\(keepsHistory)", "\(historyDays)", "\(historyMegabytes)", uploadService,
+        "\(uploadReady)", "\(uploadAuto)", uploadFormat,
       ])
   }
 
@@ -279,6 +288,73 @@ struct ScreenshotPreviewSketch: View {
         return CGPoint(x: size.width * MenuBarZoneSketch.hover(choice) + 5, y: 2 + 7)
       }
       Self.caption(caption)
+    }
+  }
+
+  // MARK: 上传
+
+  /// 选的那一种填全了没有（读 @AppStorage 的值，不碰钥匙串）
+  private var uploadReady: Bool {
+    ShotUpload.destination(
+      ShotUpload.Service(rawValue: uploadService) ?? .s3, s3: uploadS3, dav: uploadDAV) != nil
+  }
+
+  /// 上传：截下来那一张飞进云（S3）/ 服务器（WebDAV），进度条走满，冒出拷好的链接（照「链接拷贝成」的样子）；
+  /// 截完自动上传先在选区里闪一下（截下来）再飞；没设好、自动上传关着时停在第一步、说明是灰的。
+  /// 链接拷贝成那一段直接画传完的样子
+  private var uploadStage: some View {
+    let service = ShotUpload.Service(rawValue: uploadService) ?? .s3
+    let format = ShotUpload.LinkFormat(rawValue: uploadFormat) ?? .url
+    let runs = uploadReady && (scene != .uploadAuto || uploadAuto)
+    let phase = scene == .uploadFormat ? (uploadReady ? 2 : 0) : (runs ? step : 0)
+    let caption: Text =
+      switch scene {
+      case .uploadAuto:
+        if runs {
+          .demoCaption(String(localized: "截完"), result: String(localized: "自动上传、拷贝链接"))
+        } else {
+          .demoCaption(
+            String(localized: "截完自动上传"), result: nil, unset: uploadReady ? .off : .notSet)
+        }
+      case .uploadFormat:
+        .demoCaption(String(localized: "传完"), result: Self.formatResult(format))
+      default:
+        .demoCaption(
+          String(localized: "上传并拷贝链接"),
+          result: uploadReady ? String(localized: "链接进剪贴板") : nil)
+      }
+    return StagePlace {
+      UploadTargetSketch(
+        service: service, ready: uploadReady, progress: phase >= 2 ? 1 : (phase == 1 ? 0.6 : 0)
+      )
+      .stageSpot { CGPoint(x: $0.width * 0.5, y: 44) }
+      if scene == .uploadAuto, phase == 0 {
+        ShotSelectionSketch(size: CGSize(width: 72, height: 44), flash: runs && step == 0)
+          .transition(.opacity)
+          .stageSpot { CGPoint(x: $0.width * 0.22, y: 46) }
+      }
+      DemoShotFace(radius: 3, lines: true)
+        .frame(width: 60, height: 36)
+        .scaleEffect(phase >= 1 ? 0.4 : 1)
+        .opacity(phase >= 2 ? 0 : 1)
+        .stageSpot { size in
+          phase >= 1 ? CGPoint(x: size.width * 0.5, y: 38) : CGPoint(x: size.width * 0.22, y: 46)
+        }
+      if phase >= 2 {
+        UploadLinkSketch(text: format.sample)
+          .transition(.scale(scale: 0.8).combined(with: .opacity))
+          .stageSpot { CGPoint(x: min($0.width * 0.78, $0.width - 80), y: 46) }
+      }
+      Self.caption(caption)
+    }
+  }
+
+  /// 「传完 → 拷成…」的后半句（分开写，抽字不漏）
+  private static func formatResult(_ format: ShotUpload.LinkFormat) -> String {
+    switch format {
+    case .url: String(localized: "拷成网址")
+    case .markdown: String(localized: "拷成 Markdown")
+    case .html: String(localized: "拷成 HTML")
     }
   }
 
@@ -567,6 +643,55 @@ struct DemoShotFace: View {
       }
       .clipShape(shape)
       .shotCard(shape)
+  }
+}
+
+/// 传到哪：白块里一朵云（S3）/ 一台服务器（WebDAV），底下一条进度；没设好时虚线框、符号淡、没有进度条
+private struct UploadTargetSketch: View {
+  let service: ShotUpload.Service
+  let ready: Bool
+  let progress: Double
+
+  var body: some View {
+    VStack(spacing: 5) {
+      Image(systemName: service == .s3 ? "cloud.fill" : "server.rack")
+        .font(.system(size: 18, weight: .medium))
+        .foregroundStyle(.black.opacity(ready ? 0.55 : 0.22))
+        .frame(width: 56, height: 36)
+        .background(ThumbnailBlock(radius: 6))
+        .overlay {
+          if !ready {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+              .strokeBorder(.black.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+          }
+        }
+      Capsule().fill(.black.opacity(0.12)).frame(width: 44, height: 3)
+        .overlay(alignment: .leading) {
+          Capsule().fill(Style.brand).frame(width: 44 * progress, height: 3)
+        }
+        .opacity(ready ? 1 : 0)
+    }
+  }
+}
+
+/// 拷进剪贴板的链接：一颗白胶囊，链接符号 + 照「链接拷贝成」写的一小段代码
+private struct UploadLinkSketch: View {
+  let text: String
+
+  var body: some View {
+    HStack(spacing: 4) {
+      Image(systemName: "link")
+        .font(.system(size: 9, weight: .semibold))
+        .foregroundStyle(Style.brand)
+      Text(verbatim: text)
+        .font(.system(size: 10, design: .monospaced))
+        .foregroundStyle(.black.opacity(0.7))
+        .lineLimit(1)
+        .fixedSize()
+    }
+    .padding(.horizontal, 8)
+    .frame(height: 20)
+    .background(ThumbnailBlock(radius: 10))
   }
 }
 
