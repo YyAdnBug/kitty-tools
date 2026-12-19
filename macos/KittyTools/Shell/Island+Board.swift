@@ -117,9 +117,12 @@ extension Island {
     // 上一次是推上去收的（Island+Pull）：推了几成留到这会儿，那一张从没推过开始（同 open(with:)）
     resetPull()
     quickActions = boardActions()
-    // 文件暂存那一块：显示前核一遍文件还在不在（被删、被挪走的拿掉）
+    // 文件暂存那一块：显示前核一遍文件还在不在（被删、被挪走的拿掉）。还没问过文件夹授权时桌面、文稿、下载里的不碰
+    // （一碰就凭空弹授权框，同 Permissions.deniedFolders：问之前不碰），点开、拖出、共享时再核
     if !isStaged { showsShelf = shelfEnabled }
-    if showsShelf, !isStaged { shelf.prune() }
+    if showsShelf, !isStaged {
+      shelf.prune(checksProtected: UserDefaults.standard.bool(forKey: Prefs.folderAccessRequested))
+    }
     if !isStaged {
       menuBarIcons =
         UserDefaults.standard.bool(forKey: Prefs.islandMenuBarIcons)

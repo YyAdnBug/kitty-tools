@@ -142,4 +142,130 @@ import Testing
     let board = Island(showing: nil, board: [], shelf: files, shelfReceiving: true)
     #expect(board.isBoardOpen && !board.shelfOnly && board.shelfReceiving)
   }
+
+  /// 外接盘、网络盘：/Volumes/<名>/… 认出是哪块盘；盘推出了（挂载点不在）的照旧留着、算暂时用不了，不当成被删了
+  @Test func unmountedVolumesStay() {
+    #expect(IslandShelf.volume(of: "/Volumes/Backup/项目/a.pdf") == "/Volumes/Backup")
+    #expect(IslandShelf.volume(of: "/Volumes/Backup") == nil)
+    #expect(IslandShelf.volume(of: "/Users/me/Volumes/x/a.pdf") == nil)
+    #expect(IslandShelf.volume(of: "/Users/me/a.pdf") == nil)
+    let away = URL(filePath: "/Volumes/Backup/a.pdf")
+    let gone = URL(filePath: "/Users/me/gone.pdf")
+    let shelf = IslandShelf(items: [away, gone])
+    let kept = shelf.prune(exists: { _ in false }, mounted: { _ in false })
+    #expect(kept == [away] && shelf.items == [away])
+    // 盘接上了、文件确实没了：拿掉
+    #expect(shelf.prune(exists: { _ in false }, mounted: { _ in true }).isEmpty)
+    #expect(!IslandShelf(items: [away]).isAvailable(URL(filePath: "/Volumes/kitty-no-such-disk/a")))
+    #expect(IslandShelf().isAvailable(URL(filePath: "/Users/me/a.pdf")))
+  }
+
+  /// 还没问过文件夹授权时：桌面、文稿、下载、iCloud 云盘里的不碰（一碰就弹授权框），照旧留着；别处照常核
+  @Test func protectedFoldersSkippedBeforeAsking() {
+    let home = "/Users/me"
+    #expect(IslandShelf.isProtected("/Users/me/Desktop/a.png", home: home))
+    #expect(IslandShelf.isProtected("/Users/me/Documents/x/b.pdf", home: home))
+    #expect(IslandShelf.isProtected("/Users/me/Downloads/c.zip", home: home))
+    #expect(
+      IslandShelf.isProtected(
+        "/Users/me/Library/Mobile Documents/com~apple~CloudDocs/d.key", home: home))
+    #expect(!IslandShelf.isProtected("/Users/me/Desktop", home: home))
+    #expect(!IslandShelf.isProtected("/Users/me/Movies/e.mov", home: home))
+    #expect(!IslandShelf.isProtected("/Users/other/Desktop/a.png", home: home))
+    let desk = URL(filePath: "/Users/me/Desktop/a.png")
+    let movie = URL(filePath: "/Users/me/Movies/e.mov")
+    var touched: [URL] = []
+    let shelf = IslandShelf(items: [desk, movie])
+    let kept = shelf.prune(
+      checksProtected: false,
+      exists: {
+        touched.append($0)
+        return false
+      }, home: home)
+    #expect(kept == [desk] && touched == [movie])
+    // 点开 / 拖出 / 共享时照常核
+    #expect(shelf.prune(exists: { _ in false }, home: home).isEmpty)
+  }
+
+  /// 临时目录里的（一次性副本）不收：/var 和 /private/var 两种写法都认，别处不算
+  @Test func temporaryCopiesAreRefused() {
+    let temporary = "/var/folders/ab/xyz/T/"
+    #expect(
+      IslandShelf.isTemporary("/var/folders/ab/xyz/T/Kitty Tools 截图/a.png", temporary: temporary))
+    #expect(IslandShelf.isTemporary("/private/var/folders/ab/xyz/T/a.png", temporary: temporary))
+    #expect(
+      IslandShelf.isTemporary(
+        "/var/folders/ab/xyz/T/a.png", temporary: "/private/var/folders/ab/xyz/T"))
+    #expect(!IslandShelf.isTemporary("/var/folders/ab/xyz/Tother/a.png", temporary: temporary))
+    #expect(!IslandShelf.isTemporary("/Users/me/Desktop/a.png", temporary: temporary))
+    // 本 App 晾衣绳 / 截图缩略图拖出来的那一份就在临时目录里
+    #expect(
+      IslandShelf.isTemporary(
+        IslandShelf.key(ShotShelf.dragDirectory.appending(path: "x/a.png")),
+        temporary: NSTemporaryDirectory()))
+  }
+
+  /// 撤销清空：清掉的放回去，清空之后新放进来的照旧排在前面、不重复
+  @Test func restoreAfterClear() {
+    let a = URL(filePath: "/tmp/kitty-shelf/a")
+    let b = URL(filePath: "/tmp/kitty-shelf/b")
+    let c = URL(filePath: "/tmp/kitty-shelf/c")
+    let shelf = IslandShelf(items: [a, b])
+    let previous = shelf.items
+    shelf.clear()
+    shelf.add([c, a])
+    shelf.restore(previous)
+    #expect(shelf.items == [c, a, b])
+  }
+
+  /// 岛让不让那一格顶上来：框选 / 键盘 / 推着时都不；那一张开着看有没有暂存那一块；带按钮的提示、挂着的提醒、活动的卡片不顶；
+  /// 只是说一声的提示照样顶；窗口在别的屏上开着时不
+  @Test func whenTheShelfMayTakeOver() {
+    func takes(
+      suppressed: Bool = false, keyboard: Bool = false, pulling: Bool = false,
+      board: Bool = false, shelf: Bool = true, showing: (actions: Bool, pinned: Bool)? = nil,
+      card: Bool = false, elsewhere: Bool = false
+    ) -> Bool {
+      Island.takesShelfDrop(
+        suppressed: suppressed, holdsKeyboard: keyboard, pulling: pulling, boardOpen: board,
+        showsShelf: shelf, showing: showing, card: card, elsewhere: elsewhere)
+    }
+    #expect(takes())
+    #expect(!takes(suppressed: true) && !takes(keyboard: true) && !takes(pulling: true))
+    #expect(takes(board: true) && !takes(board: true, shelf: false))
+    #expect(!takes(keyboard: true, board: true))
+    #expect(takes(showing: (actions: false, pinned: false)))
+    #expect(!takes(showing: (actions: true, pinned: false)))
+    #expect(!takes(showing: (actions: false, pinned: true)))
+    #expect(!takes(showing: (actions: false, pinned: false), card: true))
+    #expect(!takes(elsewhere: true))
+  }
+
+  /// 接拖进来的文件：只记位置，先要通用的，再退到替身、拷贝；什么都不给就不收
+  @Test func dropOperationPrefersGeneric() {
+    #expect(Island.shelfDropOperation(.every) == .generic)
+    #expect(Island.shelfDropOperation([.copy, .link]) == .link)
+    #expect(Island.shelfDropOperation(.copy) == .copy)
+    #expect(Island.shelfDropOperation(.move) == [])
+    #expect(Island.shelfDropOperation([]) == [])
+  }
+
+  /// 开那一张时把暂存的几样复位：拖着文件开的是只有那一格的那一张（在接），之后点刘海 / 快捷键开的是整张、不在接
+  @Test func openBoardResetsShelfState() {
+    let island = Island(showing: nil, geometry: .notch(width: 200, height: 32), shelf: [])
+    island.openBoard(dropping: true)
+    #expect(
+      island.isBoardOpen && island.shelfOnly && island.shelfReceiving && !island.shelfTargeted)
+    island.shelfTargeted = true
+    island.dismiss()
+    island.openBoard()
+    #expect(
+      island.isBoardOpen && !island.shelfOnly && !island.shelfReceiving && !island.shelfTargeted)
+  }
+
+  /// 空着那一句说往哪拖：摆出来的岛照它的样子（刘海 / 菜单栏正中）
+  @Test func emptyHintFollowsTheSpot() {
+    #expect(Island(showing: nil, geometry: .notch(width: 200, height: 32)).shelfSpot == .notch)
+    #expect(Island(showing: nil, geometry: .capsule(menuBar: 24)).shelfSpot == .menuBar)
+  }
 }

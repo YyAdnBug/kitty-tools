@@ -7860,7 +7860,7 @@ struct SnapshotProbeTests {
     }
   }
 
-  /// 刘海岛的文件暂存（2026-12-19，Shell/IslandShelf.swift）：那一张上暂存那一块（几个文件、多到横着滚、空着、拖着文件时那一块
+  /// 刘海岛的文件暂存（2026-12-19，Shell/IslandShelf.swift）：那一张上暂存那一块（几个文件、外接盘推出了的画淡、多到横着滚、空着、拖着文件时那一块
   /// 变成「松手放进暂存」、连月历 / 最近的提示 / 菜单栏图标都开着时最高那一张），拖着文件靠近刘海时只有那一格的那一张（刚靠近、
   /// 拖到岛上亮起来、架子空着），放进去之后那一排；刘海屏和没刘海的胶囊，浅 / 深各一张。几秒，图以 island-shelf- 开头：
   /// -only-testing:'KittyToolsTests/SnapshotProbeTests/islandShelf()'。文件是摆的（不存在的路径，图标按扩展名取），不读偏好
@@ -7913,6 +7913,15 @@ struct SnapshotProbeTests {
           Island(
             showing: nil, geometry: notch, board: [], quickActions: quick, showsHistory: false,
             shelf: [])
+        }
+      ),
+      // 外接盘推出了：那一个画淡（暂时用不了，留着）
+      (
+        "board-offline", notch,
+        {
+          Island(
+            showing: nil, geometry: notch, board: [], quickActions: quick, showsHistory: false,
+            shelf: [URL(filePath: "/Volumes/kitty-no-such-disk/备份.zip")] + Array(files.prefix(2)))
         }
       ),
       (

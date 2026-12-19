@@ -205,6 +205,10 @@ import SwiftUI
   @ObservationIgnored var shelfEnd: Task<Void, Never>?
   /// 正从架子上往外拖一个格子：不当成拖进来的、岛不按指针算进出
   @ObservationIgnored var shelfDraggingOut = false
+  /// 开出来的那一格、指针离开它又不在刘海附近时的收起计时（从没进过那一格也收）
+  @ObservationIgnored var shelfAway: Task<Void, Never>?
+  /// 从那一排上点开了东西、收起那一张之后再接住一个双击间隔的点击（双击的第二下别落到下面的窗口上）
+  @ObservationIgnored var clickHold: Task<Void, Never>?
   /// 一直挂着的活动（IslandActivity.swift）；耳朵上露最要紧的一个（activity）
   var activities: [Activity] = []
   /// 耳朵该露着：有活动、有刘海屏。提示、那一张开着时照旧是它们，收起后缩回耳朵（不缩进刘海、窗口不移走）

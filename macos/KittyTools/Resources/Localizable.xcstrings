@@ -1734,6 +1734,16 @@
         }
       }
     },
+    "%lld 个文件还在原处" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld files are still where they were"
+          }
+        }
+      }
+    },
     "%lld 个有问题" : {
       "localizations" : {
         "en" : {
@@ -39380,6 +39390,16 @@
         }
       }
     },
+    "把文件拖到这里暂存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag files here to keep them"
+          }
+        }
+      }
+    },
     "把现在列出来的全选上（筛选、搜索之外的不算）" : {
       "localizations" : {
         "en" : {
@@ -42040,6 +42060,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Power connected or disconnected"
+          }
+        }
+      }
+    },
+    "接上之后再点" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect it, then try again"
           }
         }
       }
@@ -44914,6 +44944,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The file was moved or deleted"
+          }
+        }
+      }
+    },
+    "文件拖到刘海上先放着，点刘海拿出来打开、拖走或隔空投送" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drop files on the notch to keep them for later, then click the notch to open, drag out, or AirDrop them"
           }
         }
       }
@@ -55868,22 +55908,22 @@
         }
       }
     },
-    "用快捷键叫出快捷动作和最近的提示" : {
+    "用快捷键叫出快捷动作和最近的提示；文件拖到菜单栏正中先放着，叫出来再拿走" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Use a shortcut for quick actions and recent notices"
+            "value" : "Use a shortcut for quick actions and recent notices; drop files in the middle of the menu bar to keep them, then pick them up from there"
           }
         }
       }
     },
-    "用快捷键叫出快捷动作，提醒倒数、下一个日程挂在菜单栏上、点开是卡片" : {
+    "用快捷键叫出快捷动作，提醒倒数、下一个日程挂在菜单栏上、点开是卡片，文件拖到菜单栏正中暂存" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quick actions from a shortcut; countdowns and events sit in the menu bar"
+            "value" : "Quick actions from a shortcut; countdowns and events sit in the menu bar; drop files in the middle of the menu bar to keep them"
           }
         }
       }
@@ -56922,12 +56962,12 @@
         }
       }
     },
-    "看着指针有没有停在刘海上；打开了系统提示才听电源、耳机、网络，打开了正在播放才起一个读播放信息的小进程，打开了下一个日程才读日历，打开了整点报时、日程的提示音或开始时的卡才看别的 App 有没有在用麦克风（不听声音），打开了音量和亮度才接那五个键。不添加时提示照常弹" : {
+    "看着指针有没有停在刘海上；开着文件暂存时看鼠标的按下、拖动、松开，按下时读一下拖放剪贴板变没变，拖到刘海附近才看里面有没有文件；打开了系统提示才听电源、耳机、网络，打开了正在播放才起一个读播放信息的小进程，打开了下一个日程才读日历，打开了整点报时、日程的提示音或开始时的卡才看别的 App 有没有在用麦克风（不听声音），打开了音量和亮度才接那五个键。不添加时提示照常弹" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Watches for the pointer resting on the notch. Listens for power, headphones, and network only with System Notices on, runs a small helper for playback info only with Now Playing on, reads your calendar only with Next Event on, checks whether another app is using the microphone (without listening) only with the hourly chime, event sound, or event start alerts on, and takes over the five volume and brightness keys only with Volume and Brightness on. Without the plugin, notices still appear."
+            "value" : "Watches for the pointer resting on the notch. With File Shelf on, watches mouse presses, drags, and releases, checks on each press whether the drag clipboard changed, and only looks for files in it when a drag nears the notch. Listens for power, headphones, and network only with System Notices on, runs a small helper for playback info only with Now Playing on, reads your calendar only with Next Event on, checks whether another app is using the microphone (without listening) only with the hourly chime, event sound, or event start alerts on, and takes over the five volume and brightness keys only with Volume and Brightness on. Without the plugin, notices still appear."
           }
         }
       }
@@ -65951,6 +65991,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The sync records in this folder haven’t finished downloading (or can’t be read). Try again later"
+          }
+        }
+      }
+    },
+    "这个文件所在的盘没接上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The disk this file is on isn’t connected"
           }
         }
       }

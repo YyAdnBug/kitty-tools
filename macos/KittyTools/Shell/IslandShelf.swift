@@ -1,7 +1,8 @@
 // 刘海岛的文件暂存架（2026-12-19，拍板 S1–S3、E3「全部按推荐」，PLAN §10「刘海岛的文件暂存」）：拖着文件靠近刘海，岛长出
 // 一格「暂存」、松手放进去；点刘海那一张上多一排暂存的文件——点一下用默认的 App 打开，拖出去是文件本身（拖成了就从架子上
 // 拿掉，按住 ⌥ 拖是拷贝、留着），右键打开 / 在访达中显示 / 共享 / 移除；行尾共享全部（系统共享面板，隔空投送在里面）、清空。
-// 只记位置、不拷文件（S3）：存的是路径，原文件被删、被挪走就从架子上消失（打开那一张、点开 / 拖 / 共享之前核一下在不在）；
+// 只记位置、不拷文件（S3）：存的是路径，原文件被删、被挪走就从架子上消失（打开那一张、点开 / 拖 / 共享之前核一下在不在；
+// 外接盘推出了的留着、画淡；还没问过文件夹授权时开那一张不碰桌面、文稿、下载里的，免得凭空弹授权框）；
 // 存进偏好（Prefs.islandShelfItems：这台 Mac 自己的，不注册默认值、不导出不同步），重启还在，手动清空、拖走才没。
 // 归刘海岛插件（Feature.island），设置 › 刘海岛「文件暂存」能关（默认开）。怎么认「拖着文件靠近刘海」、放进来和拖出去在
 // Island+Shelf.swift；这里是架子本身（增删、去重、上限、核在不在）和画面（那一张上的那一块、拖着时那一格、一个文件的格子）。
@@ -47,13 +48,40 @@ import UniformTypeIdentifiers
 
   func clear() { set([]) }
 
-  /// 去掉已经不在原处的（被删、被挪走、扔进了废纸篓），返回还在的。显示前、打开 / 拖 / 共享前调
+  /// 撤销清空：清掉的那些放回去，清空之后新放进来的照旧排在前面
+  func restore(_ previous: [URL]) {
+    set(
+      Self.adding(items.map(Self.key), to: previous.map(Self.key), limit: Self.limit).map {
+        URL(filePath: $0)
+      })
+  }
+
+  /// 去掉已经不在原处的（被删、被挪走、扔进了废纸篓），返回留着的（包括暂时用不了的：所在的盘没接上）。
+  /// checksProtected = false：桌面、文稿、下载、iCloud 云盘里的不碰（还没问过文件夹授权时开那一张：一碰系统就弹授权框；
+  /// 点开、拖出、共享时才核）
   // ponytail: 在主线程上逐个看文件在不在（本机盘上一个几微秒）；架子上有卡住的网络盘上的文件时这一下会跟着卡。
   // 真碰到再把核对挪到主线程外（要先在 mac-native §3 的 @concurrent 名单里加一类）
-  @discardableResult func prune(exists: (URL) -> Bool = IslandShelf.exists) -> [URL] {
-    let kept = items.filter(exists)
-    if kept.count != items.count { set(kept) }
+  @discardableResult func prune(
+    checksProtected: Bool = true, exists: (URL) -> Bool = IslandShelf.exists,
+    mounted: (String) -> Bool = IslandShelf.isMounted, home: String = NSHomeDirectory()
+  ) -> [URL] {
+    let kept = items.filter { url in
+      let path = Self.key(url)
+      if let volume = Self.volume(of: path), !mounted(volume) { return true }
+      if !checksProtected, Self.isProtected(path, home: home) { return true }
+      return exists(url)
+    }
+    if kept.count != items.count {
+      // 日志可记：只有个数
+      Log.island.info("暂存：核对时拿掉 \(items.count - kept.count) 个（原文件不在了），还有 \(kept.count) 个")
+      set(kept)
+    }
     return kept
+  }
+
+  /// 现在用得了：所在的盘接着（外接盘、网络盘推出了是暂时用不了，画淡、留着）
+  func isAvailable(_ url: URL) -> Bool {
+    Self.volume(of: Self.key(url)).map(Self.isMounted) ?? true
   }
 
   /// 文件还在不在原处：只有系统明说「没有这个文件」才算不在。桌面、文稿、下载这些受保护的文件夹没给授权时看不了，
@@ -69,16 +97,51 @@ import UniformTypeIdentifiers
     }
   }
 
-  /// 访达里的图标；文件不在了（摆出来的岛、刚被挪走）按扩展名取
+  /// 外接盘、网络盘的挂载点还在不在（推出了 /Volumes 下那个文件夹就没了）
+  nonisolated static func isMounted(_ volume: String) -> Bool {
+    FileManager.default.fileExists(atPath: volume)
+  }
+
+  /// 文件在哪块外接盘 / 网络盘上（纯函数）：/Volumes/<名>/… 给 /Volumes/<名>，别处是 nil
+  nonisolated static func volume(of path: String) -> String? {
+    let parts = path.split(separator: "/", omittingEmptySubsequences: true)
+    guard parts.count >= 3, parts[0] == "Volumes" else { return nil }
+    return "/Volumes/\(parts[1])"
+  }
+
+  /// 受保护的文件夹（桌面、文稿、下载、iCloud 云盘，同 Permissions.protectedFolders）里的（纯函数）：没问过文件夹授权时
+  /// 一碰就弹授权框
+  nonisolated static func isProtected(_ path: String, home: String) -> Bool {
+    ["Desktop", "Documents", "Downloads", "Library/Mobile Documents/com~apple~CloudDocs"].contains {
+      path.hasPrefix(home + "/" + $0 + "/")
+    }
+  }
+
+  /// 临时目录里的（纯函数）：拖进来的是别的程序（包括本 App 的晾衣绳、截图缩略图）临时给的一次性副本，放进架子过一会儿就
+  /// 自己没了，不收。temporary 是临时目录（NSTemporaryDirectory，/var 和 /private/var 两种写法都认）
+  nonisolated static func isTemporary(_ path: String, temporary: String) -> Bool {
+    let root = temporary.hasSuffix("/") ? temporary : temporary + "/"
+    let other =
+      root.hasPrefix("/private/") ? String(root.dropFirst("/private".count)) : "/private" + root
+    return path.hasPrefix(root) || path.hasPrefix(other)
+  }
+
+  /// 访达里的图标；文件不在了（摆出来的岛、刚被挪走）、所在的盘没接上、在受保护的文件夹里又还没问过授权（取图标要读文件，
+  /// 会弹授权框）时按扩展名取
   func icon(for url: URL) -> NSImage {
     let key = Self.key(url)
     if let icon = icons[key] { return icon }
+    let untouchable =
+      !isAvailable(url)
+      || (!UserDefaults.standard.bool(forKey: Prefs.folderAccessRequested)
+        && Self.isProtected(key, home: NSHomeDirectory()))
     let icon =
-      Self.exists(url)
+      !untouchable && Self.exists(url)
       ? NSWorkspace.shared.icon(forFile: key)
       : NSWorkspace.shared.icon(
         for: url.hasDirectoryPath ? .folder : UTType(filenameExtension: url.pathExtension) ?? .data)
-    icons[key] = icon
+    // 碰不得的不留：盘接上、问过授权之后再取真的
+    if !untouchable { icons[key] = icon }
     return icon
   }
 
@@ -187,12 +250,16 @@ struct IslandShelfBlock: View {
     .accessibilityElement(children: .combine)
   }
 
-  /// 空着：一句怎么放进来（刘海屏拖到刘海上，没刘海的屏拖到菜单栏正中）
+  /// 空着：一句怎么放进来——家是刘海（硬件的、画出来的）时拖到刘海上，没有家时拖到主显示器菜单栏正中，那里也接不了
+  /// （菜单栏藏着、是系统的灵动岛）时只能拖到开着的这一张上
   private var hint: some View {
-    let notch = island.geometry.notchWidth != nil
-    return HStack(spacing: 6) {
+    HStack(spacing: 6) {
       Image(systemName: "tray")
-      Text(notch ? "把文件拖到刘海上暂存" : "把文件拖到菜单栏正中暂存")
+      switch island.shelfSpot {
+      case .notch: Text("把文件拖到刘海上暂存")
+      case .menuBar: Text("把文件拖到菜单栏正中暂存")
+      case .here: Text("把文件拖到这里暂存")
+      }
     }
     .font(.system(size: 12))
     .foregroundStyle(.white.opacity(0.45))
@@ -217,20 +284,20 @@ struct IslandShelfBlock: View {
       .animation(Style.Motion.settle.animation(), value: items)
       HStack(spacing: 6) {
         button("square.and.arrow.up", label: "共享全部") { island.shareShelf() }
-        button("xmark", label: "清空暂存", danger: true) { island.clearShelf() }
+        // 只是从架子上拿掉、文件不动，能撤销：不算危险（mac-whisker §3），中性色
+        button("xmark", label: "清空暂存") { island.clearShelf() }
       }
     }
     .padding(.vertical, 6)
   }
 
   private func button(
-    _ symbol: String, label: LocalizedStringResource, danger: Bool = false,
-    run: @escaping () -> Void
+    _ symbol: String, label: LocalizedStringResource, run: @escaping () -> Void
   ) -> some View {
     Button(action: run) {
       Image(systemName: symbol)
         .font(.system(size: 12, weight: .semibold))
-        .foregroundStyle(danger ? Style.danger : .white.opacity(0.85))
+        .foregroundStyle(.white.opacity(0.85))
         .frame(width: 26, height: 26)
         .background(Circle().fill(.white.opacity(0.12)))
         .contentShape(Circle())
@@ -262,6 +329,8 @@ struct IslandShelfTile: View {
         .truncationMode(.middle)
     }
     .frame(width: Self.width, height: Self.height)
+    // 所在的盘没接上：暂时用不了，画淡、留着
+    .opacity(island.shelf.isAvailable(url) ? 1 : 0.4)
     .overlay { ShelfGrip(url: url, icon: icon, island: island) }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(verbatim: name))
@@ -300,6 +369,8 @@ private struct ShelfGrip: NSViewRepresentable {
 
     override func mouseDown(with event: NSEvent) {
       if event.modifierFlags.contains(.control) { return popUp(event) }
+      // 双击的第二下：第一下已经打开了，吞掉（不再打开一次）
+      guard event.clickCount < 2 else { return }
       pressedAt = convert(event.locationInWindow, from: nil)
     }
 

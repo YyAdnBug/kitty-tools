@@ -181,7 +181,9 @@ extension Feature {
         "重启、换显示器后照样记得；麦克风、摄像头开始用时自动露出来")
     case .island:
       // 「点刘海叫出快捷动作和最近的提示」交给介绍页顶上的小预览（产品体检 L4）
-      Self.points("录屏计时、提醒倒数、正在播放的歌挂在刘海两边", "能另外打开下一个日程、音量和亮度")
+      Self.points(
+        "录屏计时、提醒倒数、正在播放的歌挂在刘海两边", "能另外打开下一个日程、音量和亮度",
+        "文件拖到刘海上先放着，点刘海拿出来打开、拖走或隔空投送")
     default: []
     }
   }
@@ -239,7 +241,7 @@ extension Feature {
         : UserDefaults.standard.string(forKey: Prefs.menuBarTidyEngine) == "systemSwitch"
           ? Self.tidySwitchBackground : Self.tidyAllowListBackground
     case .island:
-      "看着指针有没有停在刘海上；打开了系统提示才听电源、耳机、网络，打开了正在播放才起一个读播放信息的小进程，打开了下一个日程才读日历，打开了整点报时、日程的提示音或开始时的卡才看别的 App 有没有在用麦克风（不听声音），打开了音量和亮度才接那五个键。不添加时提示照常弹"
+      "看着指针有没有停在刘海上；开着文件暂存时看鼠标的按下、拖动、松开，按下时读一下拖放剪贴板变没变，拖到刘海附近才看里面有没有文件；打开了系统提示才听电源、耳机、网络，打开了正在播放才起一个读播放信息的小进程，打开了下一个日程才读日历，打开了整点报时、日程的提示音或开始时的卡才看别的 App 有没有在用麦克风（不听声音），打开了音量和亮度才接那五个键。不添加时提示照常弹"
     default: nil
     }
   }
@@ -250,14 +252,15 @@ extension Feature {
   /// 一句话（插件页那一行、介绍页页头、引导）
   func blurb(notch: Bool) -> LocalizedStringResource {
     guard self == .island, !notch else { return blurbResource }
-    return "用快捷键叫出快捷动作，提醒倒数、下一个日程挂在菜单栏上、点开是卡片"
+    return "用快捷键叫出快捷动作，提醒倒数、下一个日程挂在菜单栏上、点开是卡片，文件拖到菜单栏正中暂存"
   }
 
   /// 介绍页「能做什么」
   func pluginPoints(notch: Bool) -> [LocalizedStringResource] {
     guard self == .island, !notch else { return pluginPoints }
     return Self.points(
-      "用快捷键叫出快捷动作和最近的提示", "提醒倒数、下一个日程挂在菜单栏上，点一下展开成卡片", "能另外打开下一个日程、音量和亮度")
+      "用快捷键叫出快捷动作和最近的提示；文件拖到菜单栏正中先放着，叫出来再拿走", "提醒倒数、下一个日程挂在菜单栏上，点一下展开成卡片",
+      "能另外打开下一个日程、音量和亮度")
   }
 
   /// 介绍页「怎么用」那一句
