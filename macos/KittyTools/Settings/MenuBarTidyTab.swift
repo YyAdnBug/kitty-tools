@@ -299,7 +299,8 @@ struct MenuBarTidyTab: View {
       if !usesDividers {
         SettingRow(
           title: "麦克风、摄像头开始用时展开", subtitle: "让系统的提示露出来",
-          info: "收着时系统会把「谁在用麦克风、摄像头」的提示也一起藏起来。开始用的那一刻全部展开一次，之后照常收回；屏幕角上的小圆点一直都在。"
+          info:
+            "收着时系统会把「谁在用麦克风、摄像头」的提示也一起藏起来。开始用的那一刻全部展开，用着的时候不自动收回；自己点小箭头收起照收，提示也跟着藏起来。屏幕角上的小圆点一直都在。"
         ) {
           Toggle("麦克风、摄像头开始用时展开", isOn: $captureExpands).toggleStyle(.accentSwitch)
         } demo: {
@@ -738,7 +739,7 @@ struct MenuBarTidyTab: View {
     Section {
       SettingRow(
         title: "悬停在菜单栏空白处时展开", subtitle: "停一下就露出来，离开后照常收回",
-        info: "指针停在菜单栏的空白处，等下面那么久就露出收起的图标；离开菜单栏后照「展开后自动收回」收回去。"
+        info: "指针停在菜单栏的空白处，等下面那么久就露出收起的图标；离开菜单栏后照「展开后自动收回」收回去。和点小箭头一样：用面板时打开面板，指针离开菜单栏和面板一秒就收。"
       ) {
         Toggle("悬停在菜单栏空白处时展开", isOn: $hover).toggleStyle(.accentSwitch)
       } demo: {
@@ -775,7 +776,7 @@ struct MenuBarTidyTab: View {
       .settingsAnchor(.menuBarTidyClickEmpty)
       SettingRow(
         title: "在菜单栏上滚动", subtitle: "往下拉展开，往上推收起",
-        info: "指针在菜单栏上时，往下拉（滚轮或两指）露出收起的图标，往上推收回去。"
+        info: "指针在菜单栏上时，往下拉（滚轮或两指）露出收起的图标，往上推收回去。用面板时（同点小箭头）往下拉打开面板。"
       ) {
         Toggle("在菜单栏上滚动", isOn: $scroll).toggleStyle(.accentSwitch)
       } demo: {
