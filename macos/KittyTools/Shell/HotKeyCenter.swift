@@ -420,7 +420,12 @@ enum HotKeyAction: String, CaseIterable {
     reminderNew, keepAwake, appShortcuts, noteDeck, delayedScreenshot, recordPause,
     noteFromSelection, snippets, transcribe, menuBarTidy, menuBarTidyAll,
     menuBarTidyPanel, menuBarTidyProfile, menuBarTidyPresent, pasteNext, windowSwitcher,
-    windowSwitcherApp
+    windowSwitcherApp,
+    // 窗口布局（插件，2026-12-19）：十九个动作一起追加在末尾
+    layoutLeftHalf, layoutRightHalf, layoutTopHalf, layoutBottomHalf, layoutTopLeft,
+    layoutTopRight, layoutBottomLeft, layoutBottomRight, layoutFirstThird, layoutCenterThird,
+    layoutLastThird, layoutFirstTwoThirds, layoutLastTwoThirds, layoutMaximize,
+    layoutAlmostMaximize, layoutCenter, layoutRestore, layoutPreviousDisplay, layoutNextDisplay
 
   var title: String { String(localized: titleResource) }
 
@@ -469,6 +474,25 @@ enum HotKeyAction: String, CaseIterable {
     case .menuBarTidyProfile: "切换菜单栏配置档"
     case .menuBarTidyPresent: "菜单栏演示模式"
     case .pasteNext: "粘贴下一条"
+    case .layoutLeftHalf: "左半屏"
+    case .layoutRightHalf: "右半屏"
+    case .layoutTopHalf: "上半屏"
+    case .layoutBottomHalf: "下半屏"
+    case .layoutTopLeft: "左上四分之一"
+    case .layoutTopRight: "右上四分之一"
+    case .layoutBottomLeft: "左下四分之一"
+    case .layoutBottomRight: "右下四分之一"
+    case .layoutFirstThird: "左三分之一"
+    case .layoutCenterThird: "中间三分之一"
+    case .layoutLastThird: "右三分之一"
+    case .layoutFirstTwoThirds: "左三分之二"
+    case .layoutLastTwoThirds: "右三分之二"
+    case .layoutMaximize: "最大化"
+    case .layoutAlmostMaximize: "几乎最大化"
+    case .layoutCenter: "居中"
+    case .layoutRestore: "还原窗口"
+    case .layoutPreviousDisplay: "移到上一块屏幕"
+    case .layoutNextDisplay: "移到下一块屏幕"
     }
   }
 
@@ -583,6 +607,30 @@ enum HotKeyAction: String, CaseIterable {
       nil
     // 粘贴下一条（第七轮体检 N9）不设默认键：给了辅助功能时 ⌘V 就会自动换下一条，用不着它；没给辅助功能的人自己设
     case .pasteNext: nil
+    // 窗口布局（插件，2026-12-19，拍板 W3）：添加插件就带一整套 ⌃⌥（窗口管理工具通行的那一套），只有几乎最大化不设。
+    // ⌃⌥ 不出字，别的 App 输密码时照样收得到；和别的默认键都不撞。「输密码时加按 ⌃」要挂的 ⌃⌥C / ⌃⌥D / ⌃⌥T 撞上的不挂
+    // （HotKeyCenter.secureInputFallbacks 让着设了的键），那三个在别的 App 输密码时改按别的键或改成连按两下
+    case .layoutLeftHalf: HotKey(keyCode: kVK_LeftArrow, modifiers: controlKey | optionKey)
+    case .layoutRightHalf: HotKey(keyCode: kVK_RightArrow, modifiers: controlKey | optionKey)
+    case .layoutTopHalf: HotKey(keyCode: kVK_UpArrow, modifiers: controlKey | optionKey)
+    case .layoutBottomHalf: HotKey(keyCode: kVK_DownArrow, modifiers: controlKey | optionKey)
+    case .layoutTopLeft: HotKey(keyCode: kVK_ANSI_U, modifiers: controlKey | optionKey)
+    case .layoutTopRight: HotKey(keyCode: kVK_ANSI_I, modifiers: controlKey | optionKey)
+    case .layoutBottomLeft: HotKey(keyCode: kVK_ANSI_J, modifiers: controlKey | optionKey)
+    case .layoutBottomRight: HotKey(keyCode: kVK_ANSI_K, modifiers: controlKey | optionKey)
+    case .layoutFirstThird: HotKey(keyCode: kVK_ANSI_D, modifiers: controlKey | optionKey)
+    case .layoutCenterThird: HotKey(keyCode: kVK_ANSI_F, modifiers: controlKey | optionKey)
+    case .layoutLastThird: HotKey(keyCode: kVK_ANSI_G, modifiers: controlKey | optionKey)
+    case .layoutFirstTwoThirds: HotKey(keyCode: kVK_ANSI_E, modifiers: controlKey | optionKey)
+    case .layoutLastTwoThirds: HotKey(keyCode: kVK_ANSI_T, modifiers: controlKey | optionKey)
+    case .layoutMaximize: HotKey(keyCode: kVK_Return, modifiers: controlKey | optionKey)
+    case .layoutAlmostMaximize: nil
+    case .layoutCenter: HotKey(keyCode: kVK_ANSI_C, modifiers: controlKey | optionKey)
+    case .layoutRestore: HotKey(keyCode: kVK_Delete, modifiers: controlKey | optionKey)
+    case .layoutPreviousDisplay:
+      HotKey(keyCode: kVK_LeftArrow, modifiers: controlKey | optionKey | cmdKey)
+    case .layoutNextDisplay:
+      HotKey(keyCode: kVK_RightArrow, modifiers: controlKey | optionKey | cmdKey)
     }
   }
 
@@ -739,6 +787,12 @@ enum HotKeyAction: String, CaseIterable {
     // 「打开刘海岛」2026-11-13 起归刘海岛插件（原来 nil、一直在）；岛上的提示不归它
     case .island: .island
     case .home: nil
+    case .layoutLeftHalf, .layoutRightHalf, .layoutTopHalf, .layoutBottomHalf, .layoutTopLeft,
+      .layoutTopRight, .layoutBottomLeft, .layoutBottomRight, .layoutFirstThird, .layoutCenterThird,
+      .layoutLastThird, .layoutFirstTwoThirds, .layoutLastTwoThirds, .layoutMaximize,
+      .layoutAlmostMaximize, .layoutCenter, .layoutRestore, .layoutPreviousDisplay,
+      .layoutNextDisplay:
+      .windowLayout
     }
   }
 
@@ -797,10 +851,21 @@ enum HotKeyAction: String, CaseIterable {
       "菜单栏收纳",
       [.menuBarTidy, .menuBarTidyAll, .menuBarTidyPanel, .menuBarTidyProfile, .menuBarTidyPresent]
     ),
+    // 窗口布局（插件，2026-12-19）：排在刘海岛前面（同设置侧栏）；半屏、四分之一、三分之一、整屏、换屏各挨着
+    ("窗口布局", windowLayoutActions),
     // 刘海岛（2026-10-26）：2026-11-13 起归刘海岛插件，没添加时不列
     ("刘海岛", [.island]),
     // 主界面（2026-10-29）：不属于哪个功能、一直在；菜单栏菜单里不列（菜单就是图标的另一半），主界面里也不列它自己
     ("主界面", [.home]),
+  ]
+
+  /// 窗口布局的十九个动作（快捷键页、菜单栏子菜单、速查表、演示同序）
+  static let windowLayoutActions: [HotKeyAction] = [
+    .layoutLeftHalf, .layoutRightHalf, .layoutTopHalf, .layoutBottomHalf, .layoutTopLeft,
+    .layoutTopRight, .layoutBottomLeft, .layoutBottomRight, .layoutFirstThird, .layoutCenterThird,
+    .layoutLastThird, .layoutFirstTwoThirds, .layoutLastTwoThirds, .layoutMaximize,
+    .layoutAlmostMaximize, .layoutCenter, .layoutRestore, .layoutPreviousDisplay,
+    .layoutNextDisplay,
   ]
 
   /// 刘海岛那一张上的快捷动作（2026-10-26）：截图家族在前（同截图工具栏的顺序），再录制、快速记一条
@@ -882,6 +947,26 @@ enum HotKeyAction: String, CaseIterable {
     case .menuBarTidyPresent: MenuBarTidy.presentSymbol
     // 自画的那套里没有队列：用 SF 的（同 ⌘K「排成队列」）
     case .pasteNext: PasteQueue.symbol
+    // 窗口布局：SF 的窗格符号（macOS 12 起都有）；三分之二没有现成的，借半边实心的
+    case .layoutLeftHalf: "rectangle.lefthalf.inset.filled"
+    case .layoutRightHalf: "rectangle.righthalf.inset.filled"
+    case .layoutTopHalf: "rectangle.tophalf.inset.filled"
+    case .layoutBottomHalf: "rectangle.bottomhalf.inset.filled"
+    case .layoutTopLeft: "rectangle.inset.topleft.filled"
+    case .layoutTopRight: "rectangle.inset.topright.filled"
+    case .layoutBottomLeft: "rectangle.inset.bottomleft.filled"
+    case .layoutBottomRight: "rectangle.inset.bottomright.filled"
+    case .layoutFirstThird: "rectangle.leftthird.inset.filled"
+    case .layoutCenterThird: "rectangle.split.3x1.fill"
+    case .layoutLastThird: "rectangle.rightthird.inset.filled"
+    case .layoutFirstTwoThirds: "rectangle.lefthalf.filled"
+    case .layoutLastTwoThirds: "rectangle.righthalf.filled"
+    case .layoutMaximize: "rectangle.inset.filled"
+    case .layoutAlmostMaximize: "arrow.up.left.and.arrow.down.right.rectangle"
+    case .layoutCenter: "rectangle.center.inset.filled"
+    case .layoutRestore: "arrow.uturn.backward"
+    case .layoutPreviousDisplay: "rectangle.lefthalf.inset.filled.arrow.left"
+    case .layoutNextDisplay: "rectangle.righthalf.inset.filled.arrow.right"
     }
   }
 
@@ -907,6 +992,12 @@ enum HotKeyAction: String, CaseIterable {
       .menuBarTidyPresent:
       Style.Family.menuBarTidy
     case .island, .home: Style.Family.general
+    case .layoutLeftHalf, .layoutRightHalf, .layoutTopHalf, .layoutBottomHalf, .layoutTopLeft,
+      .layoutTopRight, .layoutBottomLeft, .layoutBottomRight, .layoutFirstThird, .layoutCenterThird,
+      .layoutLastThird, .layoutFirstTwoThirds, .layoutLastTwoThirds, .layoutMaximize,
+      .layoutAlmostMaximize, .layoutCenter, .layoutRestore, .layoutPreviousDisplay,
+      .layoutNextDisplay:
+      Style.Family.windowLayout
     }
   }
 }

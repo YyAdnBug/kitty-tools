@@ -346,6 +346,12 @@ extension AppDelegate {
     case .menuBarTidyProfile: menuBarTidy.cycleProfile()
     case .menuBarTidyPresent: menuBarTidy.togglePresenting()
     case .pasteNext: pasteNextInQueue()
+    case .layoutLeftHalf, .layoutRightHalf, .layoutTopHalf, .layoutBottomHalf, .layoutTopLeft,
+      .layoutTopRight, .layoutBottomLeft, .layoutBottomRight, .layoutFirstThird, .layoutCenterThird,
+      .layoutLastThird, .layoutFirstTwoThirds, .layoutLastTwoThirds, .layoutMaximize,
+      .layoutAlmostMaximize, .layoutCenter, .layoutRestore, .layoutPreviousDisplay,
+      .layoutNextDisplay:
+      windowLayout.perform(action)
     }
   }
 

@@ -818,6 +818,14 @@ struct ShortcutsSheet: View {
           Entry("←→", "↑↓", text: "面板里：挪选中；↩ 或空格打开它真的菜单"),
           Entry(text: "面板里：按图标右上角的字母直达；右键一个是它的右键菜单"),
         ]),
+      // 窗口布局（插件，2026-12-19，WindowLayout/）：十九个全局键都在快捷键页「窗口布局」那一节，没有面板里的键
+      Group(
+        title: "窗口布局", symbol: SettingsPage.windowLayout.symbol,
+        color: Style.Family.windowLayout, globals: HotKeyAction.windowLayoutActions,
+        entries: [
+          Entry(text: "摆的是前台 App 当前的窗口，避开菜单栏和程序坞；「还原窗口」回到第一次摆之前的样子"),
+          Entry(text: "启动器里打「左半」「最大化」「居中」也能摆"),
+        ]),
       // 刘海岛（mac-whisker S2，2026-10-26）：一直列；2026-11-13 起点刘海那一行和全局键归刘海岛插件，没添加时只剩提示那一行
       Group(
         title: "刘海岛", symbol: HotKeyAction.island.symbol, color: Style.Family.general,

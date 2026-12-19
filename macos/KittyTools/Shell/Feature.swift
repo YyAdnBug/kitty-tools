@@ -30,9 +30,9 @@ nonisolated enum Feature: String, CaseIterable {
   case launchpad, dockPreview, finderMenu
   // 2026-11-13 起便签之后这几个都是插件（isPlugin），保持唤醒、睡眠关蓝牙、平滑滚动（2026-11-17）、触控板手势（2026-11-28）新加在
   // 刘海岛前面（刘海岛那一节一直排在菜单栏、快捷键页最后）
-  // 菜单栏收纳（2026-12-09）同样排在刘海岛前面
+  // 菜单栏收纳（2026-12-09）、窗口布局（2026-12-19）同样排在刘海岛前面
   case keepAwake, bluetoothSnooze, smoothScroll, appShortcuts, keyRemapping, trackpadGestures,
-    transcribe, menuBarTidy, island
+    transcribe, menuBarTidy, windowLayout, island
 
   /// 同名的设置页（名字、符号、家族色从它取）
   @MainActor var page: SettingsPage { SettingsPage(rawValue: rawValue) ?? .general }
@@ -66,6 +66,7 @@ nonisolated enum Feature: String, CaseIterable {
     case .transcribe: "录音、录屏和音视频文件转成文字，能导出字幕"
     case .trackpadGestures: "三到五根手指轻点、双击、长按，单指点四个角，打开 Kitty 的功能和启动器命令"
     case .menuBarTidy: "把不常用的菜单栏图标收起来，点小箭头或按快捷键再露出来"
+    case .windowLayout: "按快捷键把当前窗口摆到半屏、三分之一、最大化或另一块屏"
     case .island: "点刘海叫出快捷动作，录屏计时、提醒倒数、正在播放挂在刘海两边、点开是卡片"
     }
   }
@@ -74,7 +75,7 @@ nonisolated enum Feature: String, CaseIterable {
   static let plugins: Set<Feature> = [
     .notes, .reminders, .statusScreen, .launchpad, .dockPreview, .finderMenu, .keepAwake,
     .bluetoothSnooze, .smoothScroll, .appShortcuts, .keyRemapping, .trackpadGestures, .transcribe,
-    .menuBarTidy, .island,
+    .menuBarTidy, .windowLayout, .island,
   ]
   var isPlugin: Bool { Self.plugins.contains(self) }
 
@@ -125,6 +126,11 @@ nonisolated enum Feature: String, CaseIterable {
         "菜单栏收纳", "菜单栏", "收纳", "隐藏图标", "菜单栏图标", "menu bar", "menubar", "menu bar tidy",
         "hide icons", "hidden icons", "status bar",
       ]
+    case .windowLayout:
+      [
+        "窗口布局", "窗口", "分屏", "半屏", "左半", "右半", "最大化", "居中", "三分之一", "窗口管理", "window",
+        "window layout", "window manager", "snap", "tile", "tiling", "maximize", "half",
+      ]
     case .island: ["刘海岛", "刘海", "灵动岛", "island", "notch", "dynamic island"]
     default: []
     }
@@ -140,7 +146,7 @@ nonisolated enum Feature: String, CaseIterable {
   var defaultOn: Bool {
     ![
       .dockPreview, .finderMenu, .keepAwake, .bluetoothSnooze, .smoothScroll, .appShortcuts,
-      .keyRemapping, .trackpadGestures, .transcribe, .menuBarTidy,
+      .keyRemapping, .trackpadGestures, .transcribe, .menuBarTidy, .windowLayout,
     ]
     .contains(self)
   }

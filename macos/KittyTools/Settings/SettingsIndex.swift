@@ -298,6 +298,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case menuBarTidyPresentAuto = "menuBarTidy.presentAuto"
   case menuBarTidySpacing = "menuBarTidy.spacing"
   case menuBarTidyEngine = "menuBarTidy.engine"
+  // 窗口布局（2026-12-19）：页上只有「快捷键 ›」那一行（录制框在快捷键页）
+  case windowLayoutHotKeys = "windowLayout.hotKeys"
   case islandMenuBarIcons = "island.menuBarIcons"
   case keyRemappingKeyboard = "keyRemapping.keyboard"
   // 触控板手势（一组一项：每行是同一个偏好里的一种）
@@ -1759,6 +1761,13 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource("search.menuBarTidy.remembersMenus", defaultValue: "搜索,菜单项,记住菜单"),
         keys: [Prefs.menuBarTidyRemembersMenus], place: .advanced,
         demo: .infoPopover("menuBarTidy.remembersMenus"))
+    case .windowLayoutHotKeys:
+      Self.row(
+        .windowLayout, SettingsPage.hotkeys.titleResource,
+        LocalizedStringResource(
+          "search.windowLayout.hotKeys",
+          defaultValue: "左半屏,右半屏,上半屏,下半屏,四分之一,三分之一,三分之二,最大化,居中,还原,换屏,分屏"),
+        demo: .stage("windowLayout.tour"))
     case .menuBarTidyEngine:
       Self.row(
         .menuBarTidy, MenuBarTidyTab.engineTitle,

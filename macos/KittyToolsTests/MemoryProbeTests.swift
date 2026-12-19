@@ -903,6 +903,7 @@ private final class Probe {
       case .keyRemapping: AnyView(EmptyView())
       case .transcribe: AnyView(EmptyView())
       case .menuBarTidy: AnyView(EmptyView())
+      case .windowLayout: AnyView(WindowLayoutTab(trusted: false))
       case .trackpadGestures: AnyView(TrackpadGesturesTab(fixed: .init()))
       case .translate:
         AnyView(TranslateTab(services: services, history: history, speaker: speaker))

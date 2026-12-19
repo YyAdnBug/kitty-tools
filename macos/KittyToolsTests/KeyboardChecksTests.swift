@@ -185,8 +185,10 @@ struct KeyboardChecksTests {
     defer { TestDefaults.remove(suite) }
     let mine = HotKeyAction.stored(HotKey(keyCode: kVK_ANSI_K, modifiers: cmdKey | optionKey))
     defaults.set(mine, forKey: HotKeyAction.screenshot.prefsKey)
+    // 只带 ⌥ 的才会吞字母（同 HotKey.swallowedLetter）：窗口布局的 ⌃⌥C（2026-12-19）不算
     let swallows = { (key: HotKey) in
       [kVK_ANSI_C, kVK_ANSI_A, kVK_ANSI_O].contains(Int(key.keyCode))
+        && key.modifiers == UInt32(optionKey)
     }
     HotKeyAction.seedNewInstall(defaults, domainName: suite, swallows: swallows)
     let stored = defaults.persistentDomain(forName: suite) ?? [:]

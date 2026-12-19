@@ -91,11 +91,13 @@ enum Home {
   /// 「显示收起的图标」就够了，全部的那一下在小箭头上 ⌥ 点、菜单和快捷键里
   /// 「粘贴下一条」（第七轮体检 N9）只在排着粘贴队列时有用：这时右键菜单最上面就是它，主界面的格子不跟着一会儿多一格一会儿少一格
   /// 窗口切换器的两项（2026-12-14）：按住修饰键连按、松开就切，点格子没有可松的键
-  static let unlisted: Set<HotKeyAction> = [
-    .home, .pinClipboard, .noteFromSelection, .transcribe, .menuBarTidyAll,
-    .menuBarTidyPanel, .menuBarTidyProfile, .menuBarTidyPresent, .pasteNext, .windowSwitcher,
-    .windowSwitcherApp,
-  ]
+  /// 窗口布局的十九项（2026-12-19）：插件那一节会多出一大片；它们在右键菜单的「窗口布局」子菜单、启动器、快捷键里
+  static let unlisted = Set<HotKeyAction>(
+    [
+      .home, .pinClipboard, .noteFromSelection, .transcribe, .menuBarTidyAll,
+      .menuBarTidyPanel, .menuBarTidyProfile, .menuBarTidyPresent, .pasteNext, .windowSwitcher,
+      .windowSwitcherApp,
+    ] + HotKeyAction.windowLayoutActions)
 
   /// 插件那一节的标题（同设置侧栏那一组的名字）
   static var pluginsTitle: String { String(localized: "插件") }

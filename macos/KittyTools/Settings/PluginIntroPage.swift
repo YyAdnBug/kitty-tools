@@ -41,6 +41,8 @@ struct PluginIntroPage: View {
   @State private var remapFocus = KeyRemappingDemoFocus()
   /// 便签（「设置的演示」最后一批）：同上
   @State private var notesFocus = NotesDemoFocus()
+  /// 窗口布局（2026-12-19）：同上
+  @State private var layoutFocus = WindowLayoutDemoFocus()
 
   init(
     plugin: Feature, granted: ((Permissions.Kind) -> Bool?)? = nil, notch: Bool? = nil,
@@ -137,7 +139,7 @@ struct PluginIntroPage: View {
   static let previewed: Set<Feature> = [
     .island, .statusScreen, .trackpadGestures, .menuBarTidy, .dockPreview, .reminders, .launchpad,
     .finderMenu, .keepAwake, .transcribe, .bluetoothSnooze, .smoothScroll, .appShortcuts,
-    .keyRemapping, .notes,
+    .keyRemapping, .notes, .windowLayout,
   ]
 
   /// 最上面的小预览：只用现成的——刘海岛是设置页的悬停舞台（点刘海打开那一幕），状态屏是改状态时那块缩小的告示（自带的
@@ -246,6 +248,11 @@ struct PluginIntroPage: View {
         .onAppear {
           if !stillPreview { notesFocus.play([.keys, .markdown, .exportMarkdown], loops: true) }
         }
+    case .windowLayout:
+      // 设置页那块演示舞台：居中、半屏、四分之一、三分之一、最大化、还原，一直轮着
+      WindowLayoutDemo()
+        .environment(layoutFocus)
+        .onAppear { if !stillPreview { layoutFocus.play([.tour], loops: true) } }
     default:
       EmptyView()
     }

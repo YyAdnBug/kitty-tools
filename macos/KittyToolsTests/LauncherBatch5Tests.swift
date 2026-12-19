@@ -286,8 +286,9 @@ struct LauncherBatch5Tests {
         "noteNew",
         "noteAll", "noteDeck", "noteFromSelection", "reminderNew", "launchpad", "keepAwake",
         "appShortcuts", "transcribe", "menuBarTidy", "menuBarTidyAll",
-        "menuBarTidyPanel", "menuBarTidyProfile", "menuBarTidyPresent", "island",
-        "home",
+        "menuBarTidyPanel", "menuBarTidyProfile", "menuBarTidyPresent",
+      ] + HotKeyAction.windowLayoutActions.map(\.rawValue) + [
+        "island", "home",
         "settings",
         "shortcuts",
         "about",

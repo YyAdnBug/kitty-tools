@@ -81,6 +81,7 @@ nonisolated enum Log {
   static let trackpadGestures = Channel(.trackpadGestures)
   static let transcribe = Channel(.transcribe)
   static let menuBarTidy = Channel(.menuBarTidy)
+  static let windowLayout = Channel(.windowLayout)
   /// 刘海岛：每块屏认成什么和它的几何、窗口摆错、正在播放服务
   static let island = Channel(.island)
 
