@@ -30,6 +30,11 @@ enum PreviewScene: Equatable {
   private(set) var scene: PreviewScene?
   @ObservationIgnored private var leaving: Task<Void, Never>?
 
+  func reset() {
+    leaving?.cancel()
+    scene = nil
+  }
+
   func enter(_ scene: PreviewScene) {
     leaving?.cancel()
     if self.scene != scene { self.scene = scene }
@@ -86,6 +91,7 @@ private struct PreviewGate: ViewModifier {
 
 /// 舞台：一块小桌面，演停着的那一行（没停着时画 still 这个场景的最后一帧）
 struct PreviewStage: View {
+  @Environment(SettingsPageSession.self) private var session: SettingsPageSession?
   /// 没停在任何一行上时画哪个场景
   let still: PreviewScene
   /// 截图自检摆一个场景的某一步（不演）；nil = 正常（跟着停着的那一行演）
@@ -178,6 +184,9 @@ struct PreviewStage: View {
     .allowsHitTesting(false)
     .accessibilityHidden(true)
     // 停着一行就一轮一轮地演；离开（playing 变成 nil）就取消、回到静止帧
+    .onChange(of: session?.active) {
+      if session?.active == false { focus?.reset() }
+    }
     .task(id: play) { await run() }
     .task(id: staged.map { "\($0.scene)\($0.step)" }) { settle() }
   }

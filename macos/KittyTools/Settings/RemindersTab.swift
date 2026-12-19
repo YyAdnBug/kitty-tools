@@ -2,7 +2,7 @@
 // 拖动排序，「+ −」增删，单击一行推进到 ReminderDetail 编辑——和状态屏的状态同一套 OrderedList 交互）、「稍后」推多久。
 // 下面一节「专注模式」：开着任何专注模式时到点的提醒怎么出、现在生没生效、开会时也算不算（第七轮体检 N6）、按模式另选的
 // 滤镜在系统设置哪里（2026-11-17，ReminderFocus / SystemFocus）。
-// 页头画在自己的 NavigationStack 里，推进时一起换掉。列表直接读写偏好里的 JSON（Prefs.reminders）：ReminderCenter 看着偏好变化跟上，
+// 列表和页头一起切换成详情，返回沿用窗口工具栏。列表直接读写偏好里的 JSON（Prefs.reminders）：ReminderCenter 看着偏好变化跟上，
 // 它删掉响过的一次性提醒时这一页也跟着变。「+」›「新提醒」先不存：推进详情页，第一次改动或点页头的「添加」时才加进列表
 // （Reminder.saving）；启动器一句话认出的重复提醒（产品体检 C4）也这样推进来，预填好（SettingsNavigation.freshReminder）。
 
@@ -26,18 +26,20 @@ struct RemindersTab: View {
   @State private var removing: String?
 
   var body: some View {
-    NavigationStack(path: Bindable(navigation).path) {
-      VStack(spacing: 0) {
-        PageHeader(page: .reminders)
-        form
-      }
-      .navigationTitle(SettingsPage.reminders.title)
-      .navigationDestination(for: String.self) { id in
-        Group {
-          ReminderDetail(
-            id: id, fixed: fixed, now: now, plugins: plugins,
-            fresh: navigation.freshReminder?.id == id ? navigation.freshReminder : nil)
+    // 只有一层详情。沿用窗口的 path 和工具栏，不让嵌套的栈同时测量列表和详情。
+    Group {
+      if let id = navigation.path.last {
+        ReminderDetail(
+          id: id, fixed: fixed, now: now, plugins: plugins,
+          fresh: navigation.freshReminder?.id == id ? navigation.freshReminder : nil
+        )
+        .id(id)  // 连续直达不同提醒不能带走上一条的草稿、选单和删除确认
+      } else {
+        VStack(spacing: 0) {
+          PageHeader(page: .reminders)
+          form
         }
+        .navigationTitle(SettingsPage.reminders.title)
       }
     }
     .task { await StatusEmoji.warmStills() }

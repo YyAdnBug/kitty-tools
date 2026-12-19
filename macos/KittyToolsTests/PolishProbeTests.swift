@@ -20,6 +20,9 @@ import Testing
 // settings-reminders（提醒页里推进第一条的详情页、再返回）/ settings-toggle（提醒页拨第一条的开关）/ settings-pick（侧栏来回点剪贴板、片段）/
 // translate-wait（三张卡等结果）/ translate-stream（经协调器的流一轮接一轮），
 // 只把那一件来回做 10 秒，pid 写在 <目录>/pid，这时 `sample <pid> 7`。
+// 设置 › 访达右键、启动器命令页：KITTY_POLISH_SETTINGS_QUICK=interactions。memory / pooled 用完全相同的 20 页
+// 各走两遍再关窗，重建一次。memory 模拟旧探针共用外层池，pooled 每次操作排空自动释放池（真 App 的事件边界）。
+// 设置窗所有主页面、子页、插件介绍和代表性详情页：TEST_RUNNER_KITTY_POLISH_ONLY=settings TEST_RUNNER_KITTY_POLISH_SETTINGS_QUICK=routes。
 // 设置窗只量点侧栏、两对页来回切、提醒页里点：另加 TEST_RUNNER_KITTY_POLISH_SETTINGS_QUICK=1。
 // 只量其中几块：TEST_RUNNER_KITTY_POLISH_ONLY=launcher,clip,translate,settings,files（逗号隔开）。files = 启动器文件搜索真查本机
 // Spotlight（2026-11-24「.xl」卡顿；逐字打删「␣.xlsx」「open .xlsx」「␣report」，_LOOP=files-type 给 sample）。
@@ -217,6 +220,8 @@ struct PolishProbeTests {
   private var observer: CFRunLoopObserver?
   private var woke: CFTimeInterval = 0
   private(set) var slices: [Double] = []
+  /// 只供命令表检查末批是否已经就绪，在本轮计时结束后读控件。
+  var afterSlice: (() -> Void)?
 
   func start() {
     slices = []
@@ -232,6 +237,7 @@ struct PolishProbeTests {
       MainActor.assumeIsolated {
         guard let self else { return }
         self.slices.append((CACurrentMediaTime() - self.woke) * 1000)
+        self.afterSlice?()
       }
     }
     CFRunLoopAddObserver(CFRunLoopGetMain(), early, .commonModes)
@@ -361,7 +367,22 @@ struct PolishProbeTests {
     if wants("clip") { try clipboard(prefs, count: Self.loop == nil ? 5000 : 300) }
     if Self.loop == nil, wants("clip") { try clipboard(prefs, count: 300) }
     if wants("translate") { try translate(prefs) }
-    if wants("settings") { try settings(prefs) }
+    if wants("settings") {
+      let mode = ProcessInfo.processInfo.environment["KITTY_POLISH_SETTINGS_QUICK"]
+      if mode == "memory" || mode == "pooled" {
+        // 同一组 20 个页面各切两遍。最外层的池用来区分关窗和整个测试调用结束后的占用。
+        let base = Self.footprint()
+        for round in 1...2 {
+          try autoreleasepool { try settings(prefs) }
+          spin(1)
+          Self.log("窗口已释放 \(measuredWindow == nil)，内容视图已释放 \(measuredContent == nil)")
+          #expect(measuredWindow == nil && measuredContent == nil)
+          Self.log(String(format: "第 %d 轮排空外层池后，比测试前多 %.1f MB", round, Self.footprint() - base))
+        }
+      } else {
+        try settings(prefs)
+      }
+    }
     if wants("files") { try launcherFiles(prefs) }
   }
 
@@ -452,9 +473,11 @@ struct PolishProbeTests {
     return status == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
   }
 
-  private func fmt(_ value: (sync: Double, busy: Double, longest: Double)) -> String {
+  private func fmt(_ value: (sync: Double, busy: Double, longest: Double), after: Double = 0.4)
+    -> String
+  {
     String(
-      format: "同步 %.1f ms，之后 0.4 s 主线程忙 %.1f ms（最长一下 %.1f ms）", value.sync, value.busy,
+      format: "同步 %.1f ms，之后 %.1f s 主线程忙 %.1f ms（最长一下 %.1f ms）", value.sync, after, value.busy,
       value.longest)
   }
 
@@ -1250,6 +1273,17 @@ struct PolishProbeTests {
 
   // MARK: - 设置窗
 
+  private weak var measuredWindow: NSWindow?
+  private weak var measuredContent: NSView?
+
+  // 默认长测的一次操作占一个池，避免几十次换页期间一直持有临时的 AppKit 控件和对象。
+  @discardableResult
+  private func settingsStep(_ window: NSWindow, after: Double, _ work: () -> Void) -> (
+    sync: Double, busy: Double, longest: Double
+  ) {
+    autoreleasepool { settle(window, after: after, work) }
+  }
+
   private func settings(_ prefs: UserDefaults) throws {
     Self.log("\n### 设置窗（每页第一次打开 / 再打开）")
     let store = try ClipboardStore(
@@ -1258,32 +1292,56 @@ struct PolishProbeTests {
     let history = try HistoryStore(db: Database(path: ":memory:"))
     let hotKeys = HotKeyCenter()
     let speaker = Speaker()
-    // 换页照真 App 那样写「上次的页」（临时域：真 App 写的是 standard，偏好变化的通知跟着来）
+    // 导航状态和页面用同一份临时偏好。
     let navigation = SettingsNavigation(defaults: prefs)
     prefs.set(Reminder.encoded(Reminder.restoringExamples(in: [])), forKey: Prefs.reminders)
+    let mode = ProcessInfo.processInfo.environment["KITTY_POLISH_SETTINGS_QUICK"]
+    let allRoutes = mode == "routes"
+    let interactions = mode == "interactions"
+    let notes = allRoutes ? try NoteStore(db: Database(path: ":memory:")) : nil
+    let sync = notes.map { NoteSyncer(store: $0, defaults: prefs) }
+    let transfer = notes.map { notes in
+      SettingsTransfer(services: services, clipboard: store, history: history, notes: { notes })
+    }
+    let scripts: ScriptLibrary?
+    if interactions {
+      scripts = ScriptLibrary(
+        scripts: (1...8).map { index in
+          var script = ScriptCommand(
+            path: "/tmp/demo-\(index).sh", title: "示例 \(index)", interpreter: ["/bin/sh"])
+          script.isBundled = true
+          script.keyword = "demo\(index)"
+          return script
+        })
+    } else {
+      scripts = allRoutes ? ScriptLibrary(scripts: []) : nil
+    }
+    // 详情用新生成的服务 ID，避免请求已有密钥。列表、开关和备份都在测试域内。
+    let ai = TranslateService.newAI()
+    if allRoutes { services.services = [ai] }
     func makePage(_ page: SettingsPage) -> AnyView {
       switch page {
-      case .general: AnyView(GeneralTab())
+      case .general: AnyView(GeneralTab(transfer: transfer, sync: sync, scripts: scripts))
       case .island: AnyView(IslandTab())
       case .plugins: AnyView(PluginsPage())
       case .clipboard: AnyView(ClipboardTab(store: store))
       case .snippets: AnyView(SnippetsTab(store: store))
-      case .launcher: AnyView(LauncherTab())
-      case .launchpad: AnyView(EmptyView())
+      case .launcher: AnyView(LauncherTab(scripts: scripts))
+      case .launchpad: AnyView(LaunchpadTab())
       case .screenshot: AnyView(ScreenshotTab(shots: nil))
       case .record: AnyView(RecordTab())
       case .notes: AnyView(NotesTab {})
-      case .statusScreen: AnyView(StatusScreenTab())
+      case .statusScreen: AnyView(StatusScreenTab(fixed: StatusPreset.builtIn))
       case .reminders: AnyView(RemindersTab())
       case .dockPreview: AnyView(DockPreviewTab())
-      case .finderMenu: AnyView(FinderMenuTab(extensionEnabled: false))
-      case .keepAwake: AnyView(EmptyView())
+      case .finderMenu: AnyView(FinderMenuTab())
+      case .keepAwake: AnyView(KeepAwakeTab(keepAwake: KeepAwake(defaults: prefs), apps: []))
       case .bluetoothSnooze: AnyView(BluetoothSnoozeTab(requestAccess: {}, authorized: false))
       case .smoothScroll: AnyView(SmoothScrollTab(smoothScroll: SmoothScroll(observes: false)))
       case .appShortcuts: AnyView(AppShortcutsTab(trusted: false))
-      case .keyRemapping: AnyView(EmptyView())
-      case .transcribe: AnyView(EmptyView())
-      case .menuBarTidy: AnyView(EmptyView())
+      case .keyRemapping: AnyView(KeyRemappingTab(remapping: KeyRemapping(rulesKey: "unused")))
+      case .transcribe: AnyView(TranscribeTab(center: TranscribeCenter(dataDirectory: scratch)))
+      case .menuBarTidy: AnyView(MenuBarTidyTab(tidy: MenuBarTidy(), trusted: false))
       case .trackpadGestures: AnyView(TrackpadGesturesTab(fixed: .init()))
       case .translate:
         AnyView(TranslateTab(services: services, history: history, speaker: speaker))
@@ -1291,12 +1349,61 @@ struct PolishProbeTests {
       case .about: AnyView(AboutTab(updater: Updater()))
       }
     }
-    // 每页套一层数数：右栏那页的 body 重算了几次、出现了几次（侧栏点下去那一帧里当前页有没有跟着重算 / 重建）
-    let root = SettingsRoot(navigation: navigation) { page in
-      AnyView(CountingPage(content: makePage(page)))
-    } onboarding: {
-      AnyView(EmptyView())
+    // 单独测两个真实表单的独立宿主，不带侧栏、标题和工具栏。只看回访，两页都先建完整。
+    if ProcessInfo.processInfo.environment["KITTY_POLISH_SETTINGS_QUICK"] == "hosts" {
+      let box = NSView(frame: NSRect(x: 0, y: 0, width: 590, height: 530))
+      let window = PolishParkedWindow(
+        contentRect: box.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      window.contentView = box
+      place(window)
+      window.orderFrontRegardless()
+      defer { window.close() }
+      for mode in ["新建", "隐藏", "摘下", "摘下", "隐藏", "新建"] {
+        var cache: [SettingsPage: NSView] = [:]
+        var active: NSView?
+        var samples: [Double] = []
+        let before = Self.footprint()
+        for step in 0..<12 {
+          let target: SettingsPage = step.isMultiple(of: 2) ? .clipboard : .hotkeys
+          let result = autoreleasepool {
+            settle(window, after: 0.4) {
+              if mode == "隐藏" { active?.isHidden = true } else { active?.removeFromSuperview() }
+              if let old = cache[target] {
+                active = old
+                if mode == "隐藏" { old.isHidden = false } else { box.addSubview(old) }
+              } else {
+                let host = NSHostingView(
+                  rootView: makePage(target).defaultAppStorage(prefs).environment(navigation)
+                    .environment(\.appearsActive, false))
+                host.sizingOptions = []
+                host.frame = box.bounds
+                box.addSubview(host)
+                active = host
+                if mode != "新建" { cache[target] = host }
+              }
+            }
+          }
+          if step >= 2 { samples.append(result.sync) }
+        }
+        Self.log(
+          "独立宿主 \(mode)（剪贴板 ↔ 快捷键）同步 \(Self.list(samples))，占用变化 \(Int(Self.footprint() - before)) MB"
+        )
+        for view in box.subviews { view.removeFromSuperview() }
+        active = nil
+        cache.removeAll()
+        spin(0.3)
+      }
+      return
     }
+    // 每页套一层数数：右栏那页的 body 重算了几次、出现了几次（侧栏点下去那一帧里当前页有没有跟着重算 / 重建）
+    let root = SettingsRoot(
+      navigation: navigation,
+      page: { page in
+        AnyView(CountingPage(content: makePage(page)))
+      }, hotKeys: interactions ? hotKeys : nil,
+      onboarding: { AnyView(EmptyView()) }
+    )
     // 摆成在前台的样子（appearsActive）：屏外窗口不是 key，不摆的话设置窗里跟着它的（晚一帧建的那几组）都不走真 App 的路
     let window = PolishParkedWindow(
       contentViewController: .windowContent(
@@ -1318,6 +1425,131 @@ struct PolishProbeTests {
       .bluetoothSnooze, .smoothScroll, .appShortcuts, .keyRemapping, .finderMenu,
     ]
     let opened = Self.footprint()
+    if mode == "memory" || mode == "pooled" {
+      measuredWindow = window
+      measuredContent = window.contentView
+    }
+    // QUICK=interactions：常用首屏、连续补组的各轮用时。给命令表传真实录制框和 8 条示例脚本，不注册热键。
+    if interactions {
+      defer { window.close() }
+      func measure(_ name: String, _ change: () -> Void) {
+        let result = autoreleasepool { settle(window, after: 1.2, change) }
+        let slices = meter.slices.filter { $0 >= 3 }.map { String(format: "%.1f", $0) }
+        Self.log("\(name) \(fmt(result, after: 1.2))，各轮 \(slices.joined(separator: "/"))")
+      }
+      for _ in 0..<2 {
+        settle(window, after: 0.2) { navigation.page = .snippets }
+        measure("访达") { navigation.page = .finderMenu }
+        #expect(window.title == SettingsPage.finderMenu.title)
+      }
+      settle(window, after: 0.4) { navigation.page = .launcher }
+      // 衡量补完全部行的墙钟时间，含批间等待。用实际的别名框确认每个命令都出现了，
+      // 不把停在首屏、少建控件或推迟到观察区间之外算成优化。
+      let expected = Set(
+        LauncherCommandsSection.rows(scripts: scripts?.scripts ?? []).compactMap(\.keyword))
+      let rootView = try #require(window.contentView)
+      func aliases(in view: NSView, into values: inout Set<String>) {
+        if let field = view as? NSTextField, field.isEditable {
+          values.insert(field.stringValue)
+        } else {
+          for child in view.subviews { aliases(in: child, into: &values) }
+        }
+      }
+      for _ in 0..<2 {
+        let start = CACurrentMediaTime()
+        var complete: Double?
+        meter.afterSlice = {
+          guard complete == nil else { return }
+          let now = CACurrentMediaTime()
+          var values = Set<String>()
+          aliases(in: rootView, into: &values)
+          if expected.isSubset(of: values) { complete = (now - start) * 1000 }
+        }
+        measure("命令") { navigation.path = [LauncherCommandsPage.route] }
+        meter.afterSlice = nil
+        let elapsed = try #require(complete)
+        Self.log(String(format: "命令全部 %d 行就绪 %.1f ms", expected.count, elapsed))
+        #expect(window.title == String(localized: "命令和别名"))
+        settle(window, after: 0.25) { navigation.path = [] }
+        #expect(window.title == SettingsPage.launcher.title)
+      }
+      return
+    }
+    if allRoutes {
+      defer { window.close() }
+      // 通用页打开时测过了。后面每页第一次和第二次都走完整分栏；只建设置界面，不启动插件。
+      let order = SettingsPage.visible.filter { $0 != .general } + [.general]
+      for pass in 1...2 {
+        for page in order {
+          let value = autoreleasepool { settle(window, after: 0.6) { navigation.page = page } }
+          Self.log("主页面 \(pass) \(page.rawValue) \(fmt(value, after: 0.6))")
+          #expect(navigation.page == page && navigation.path.isEmpty)
+          #expect(window.title == page.title)
+        }
+      }
+      var routes = SettingsSubpage.allCases.map { ($0.page, $0.route) }
+      routes += [
+        (.general, FeaturesPage.route), (.finderMenu, CompressSkipPage.route),
+        (.launcher, LauncherCommandsPage.route), (.launcher, AppAliasesPage.route),
+        (.launcher, ScriptGuidePage.route), (.launcher, WebSearchPage.route),
+        (.launcher, "google"), (.translate, ai.id),
+        (.statusScreen, try #require(StatusPreset.builtIn.first?.id)),
+        (.reminders, try #require(Reminder.examples.first?.id)),
+      ]
+      if SettingsPage.visible.contains(.launchpad) {
+        routes.append((.launchpad, LaunchpadHiddenPage.route))
+      }
+      routes += Feature.allCases.filter { $0.isPlugin && order.contains($0.page) }.map {
+        (SettingsPage.plugins, PluginsPage.route($0))
+      }
+      for (page, route) in routes {
+        if navigation.page != page {
+          autoreleasepool { _ = settle(window, after: 0.6) { navigation.page = page } }
+        }
+        let push = autoreleasepool { settle(window, after: 0.6) { navigation.path = [route] } }
+        #expect(navigation.path == [route])
+        #expect(window.title != page.title, "未切到详情 \(page.rawValue) \(route)")
+        if let subpage = SettingsSubpage(route: route) {
+          #expect(window.title == String(localized: subpage.title))
+        }
+        let pop = autoreleasepool { settle(window) { navigation.path = [] } }
+        #expect(window.title == page.title)
+        let name = page == .translate && route == ai.id ? "ai" : route
+        Self.log("子页 \(page.rawValue) \(name) \(fmt(push, after: 0.6))，返回 \(fmt(pop))")
+      }
+      Self.log("主页面 \(order.count) 个各两轮，子页和详情 \(routes.count) 个各一次进出")
+      return
+    }
+    // QUICK=cache：带侧栏、页头、工具栏的真窗口。两头各强制淘汰一轮，对照中间多轮命中；每次等分批建完。
+    if ProcessInfo.processInfo.environment["KITTY_POLISH_SETTINGS_QUICK"] == "cache" {
+      defer { window.close() }
+      @MainActor func evict() {
+        weak var host: NSView?
+        autoreleasepool {
+          host = navigation.pageCache?.subviews.first(where: \.isHidden)
+          #expect(host != nil)
+          navigation.pageCache?.dropHidden()
+        }
+        autoreleasepool { spin(0.2) }
+        Self.log("淘汰后宿主已释放 \(host == nil)，比打开多 \(Int(Self.footprint() - opened)) MB")
+        #expect(host == nil)
+      }
+      for turn in 0..<12 {
+        for target in [SettingsPage.clipboard, .hotkeys] {
+          if turn == 1 || turn == 11 { evict() }
+          let elapsed = autoreleasepool {
+            settle(window, after: 0.8) { navigation.page = target }
+          }
+          Self.log(
+            "回访 \(turn) \(target.rawValue)：\(fmt(elapsed, after: 0.8))，比打开多 \(Int(Self.footprint() - opened)) MB"
+          )
+        }
+      }
+      let elapsed = autoreleasepool { settle(window) { navigation.page = .snippets } }
+      Self.log("切到片段：\(fmt(elapsed))")
+      evict()
+      return
+    }
     // settings-reminders：提醒页里推进详情页、返回，来回做（给 sample 用）
     if Self.loop == "settings-reminders" {
       settle(window, after: 0.5) { navigation.page = .reminders }
@@ -1364,6 +1596,26 @@ struct PolishProbeTests {
     {
       return
     }
+    // TEST_RUNNER_KITTY_POLISH_SETTINGS_QUICK=pages：长页首帧、补建、连点和提醒详情，单独跑方便前后交替比。
+    if ProcessInfo.processInfo.environment["KITTY_POLISH_SETTINGS_QUICK"] == "pages" {
+      defer { window.close() }
+      let id = try #require(Reminder.decode(prefs.data(forKey: Prefs.reminders)).first?.id)
+      for page in [SettingsPage.finderMenu, .hotkeys, .clipboard] {
+        for _ in 0..<3 {
+          settle(window, after: 0.2) { navigation.page = .snippets }
+          let result = settle(window, after: 0.8) { navigation.page = page }
+          Self.log("\(page.rawValue)：\(fmt(result, after: 0.8))")
+        }
+      }
+      settle(window, after: 0.3) { navigation.page = .reminders }
+      for _ in 0..<3 {
+        let push = settle(window, after: 0.6) { navigation.path = [id] }
+        let pop = settle(window, after: 0.3) { navigation.path = [] }
+        Self.log("提醒详情 \(fmt(push, after: 0.6))，返回 \(fmt(pop, after: 0.3))")
+      }
+      sidebarClicks(window, navigation, longPagesOnly: true)
+      return
+    }
     // TEST_RUNNER_KITTY_POLISH_SETTINGS_QUICK=1：只点侧栏、两对页来回切、提醒页里点（前后交替对比用，几十秒）
     if ProcessInfo.processInfo.environment["KITTY_POLISH_SETTINGS_QUICK"] == "1" {
       for pair in [(SettingsPage.clipboard, SettingsPage.snippets), (.general, .hotkeys)] {
@@ -1389,9 +1641,21 @@ struct PolishProbeTests {
       window.close()
       return
     }
+    func visit(_ page: SettingsPage, after: Double) -> (sync: Double, busy: Double, longest: Double)
+    {
+      let change = { navigation.page = page }
+      let value =
+        mode == "memory"
+        ? settle(window, after: after, change)
+        : settingsStep(window, after: after, change)
+      if mode == "memory" || mode == "pooled" {
+        Self.log(String(format: "换页 %@ 后比打开多 %.1f MB", page.rawValue, Self.footprint() - opened))
+      }
+      return value
+    }
     var firsts: [String] = []
     for page in pages {
-      let value = settle(window, after: 0.5) { navigation.page = page }
+      let value = visit(page, after: 0.5)
       firsts.append(
         "\(page.rawValue) \(String(format: "%.0f", value.sync))+\(String(format: "%.0f", value.busy))"
       )
@@ -1399,20 +1663,27 @@ struct PolishProbeTests {
     Self.log("第一次换到各页（同步 + 之后 0.5 s 忙，ms）：\(firsts.joined(separator: "，"))")
     var seconds: [String] = []
     for page in pages {
-      let value = settle(window, after: 0.4) { navigation.page = page }
+      let value = visit(page, after: 0.4)
       seconds.append(
         "\(page.rawValue) \(String(format: "%.0f", value.sync))+\(String(format: "%.0f", value.busy))"
       )
     }
     Self.log("再换到各页：\(seconds.joined(separator: "，"))")
+    if mode == "memory" || mode == "pooled" {
+      window.close()
+      spin(1)
+      Self.log(String(format: "关窗后比打开多 %.1f MB", Self.footprint() - opened))
+      return
+    }
     // 来回切两页（真用的时候最常见：在两三页之间改来改去）
     for pair in [(SettingsPage.general, SettingsPage.hotkeys), (.statusScreen, .translate)] {
       var back: [Double] = []
-      settle(window, after: 0.3) { navigation.page = pair.0 }
-      settle(window, after: 0.3) { navigation.page = pair.1 }
+      settingsStep(window, after: 0.3) { navigation.page = pair.0 }
+      settingsStep(window, after: 0.3) { navigation.page = pair.1 }
       for step in 0..<10 {
         back.append(
-          settle(window, after: 0.3) { navigation.page = step % 2 == 0 ? pair.0 : pair.1 }.sync)
+          settingsStep(window, after: 0.3) { navigation.page = step % 2 == 0 ? pair.0 : pair.1 }
+            .sync)
       }
       Self.log("来回切 \(pair.0.rawValue) ↔ \(pair.1.rawValue)（10 次）：同步 \(Self.stats(back))")
     }
@@ -1420,10 +1691,10 @@ struct PolishProbeTests {
     for pair in [(SettingsPage.clipboard, SettingsPage.snippets), (.snippets, .launcher)] {
       var back: [Double] = []
       var busy: [Double] = []
-      settle(window, after: 0.3) { navigation.page = pair.0 }
-      settle(window, after: 0.3) { navigation.page = pair.1 }
+      settingsStep(window, after: 0.3) { navigation.page = pair.0 }
+      settingsStep(window, after: 0.3) { navigation.page = pair.1 }
       for step in 0..<10 {
-        let value = settle(window, after: 0.3) {
+        let value = settingsStep(window, after: 0.3) {
           navigation.page = step % 2 == 0 ? pair.0 : pair.1
         }
         back.append(value.sync)
@@ -1440,7 +1711,7 @@ struct PolishProbeTests {
     var resizes: [Double] = []
     for step in 0..<10 {
       resizes.append(
-        settle(window, after: 0) {
+        settingsStep(window, after: 0) {
           window.setContentSize(NSSize(width: 780 + CGFloat(step % 2) * 60, height: 600))
         }.sync)
       spin(0.05)
@@ -1456,33 +1727,39 @@ struct PolishProbeTests {
 
   /// 点侧栏的一行：不替它排版画图，让跑环照真 App 那样走，记「点下去 → 第一帧提交」（选中块上屏）和「→ 新页那一帧提交」。
   /// 连点：每 0.1 s 点一页（跑环照常在两下之间画），记新页一共建了几次、最后一下到最后一页上屏多久
-  private func sidebarClicks(_ window: NSWindow, _ navigation: SettingsNavigation) {
+  private func sidebarClicks(
+    _ window: NSWindow, _ navigation: SettingsNavigation, longPagesOnly: Bool = false
+  ) {
     func click(_ pages: [SettingsPage], every interval: Double = 0) -> (
       first: Double, done: Double, builds: Int
     ) {
       let clock = ClickClock(page: navigation.page)
+      let start = CACurrentMediaTime()
+      let lastClick = start + Double(pages.count - 1) * interval
       let observer = CFRunLoopObserverCreateWithHandler(
         nil, CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max
       ) { _, _ in
         MainActor.assumeIsolated {
           clock.frame(
-            navigation.page, target: pages.last, shown: Self.shown(navigation))
+            navigation.page, target: clock.clicked >= lastClick ? pages.last : nil,
+            shown: Self.shown(navigation))
         }
       }
       CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
-      clock.clicked = CACurrentMediaTime()
+      clock.clicked = start
       clock.startCounts = (PageEvents.bodies, PageEvents.appears)
       Self.pick(navigation, pages[0])
       for (index, page) in pages.enumerated().dropFirst() {
         let timer = Timer(timeInterval: Double(index) * interval, repeats: false) { _ in
           MainActor.assumeIsolated {
-            clock.clicked = CACurrentMediaTime()
+            // 从预定时刻算，主线程还在排上一页时，第二下已经在等。
+            clock.clicked = start + Double(index) * interval
             Self.pick(navigation, page)
           }
         }
         RunLoop.main.add(timer, forMode: .common)
       }
-      spin(Double(pages.count) * interval + 0.6)
+      spin(Double(pages.count) * interval + (longPagesOnly ? 1.2 : 0.6))
       CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes)
       if pages.count == 1 {
         Self.log(
@@ -1491,19 +1768,32 @@ struct PolishProbeTests {
             pages[0].rawValue, clock.highlight ?? -1, clock.done ?? -1, clock.firstCounts.bodies,
             clock.firstCounts.appears, Self.list(Array(clock.frames.prefix(8)))))
       }
-      return (clock.highlight ?? clock.first ?? 0, clock.done ?? 0, clock.builds)
+      if longPagesOnly { #expect(clock.done != nil) }
+      return (clock.highlight ?? clock.first ?? 0, clock.done ?? -1, clock.builds)
+    }
+    if longPagesOnly {
+      for page in [SettingsPage.hotkeys, .clipboard, .finderMenu] {
+        for interval in [0.1, 0.15, 0.2] {
+          let value = click([page, .snippets], every: interval)
+          Self.log(
+            String(
+              format: "%@ → 片段，间隔 %.0f ms，第二下到提交 %.0f ms（建了 %d 页）",
+              page.rawValue, interval * 1000, value.done, value.builds))
+        }
+      }
+      return
     }
     let order: [SettingsPage] = [.clipboard, .snippets, .launcher, .general, .reminders, .plugins]
     var lines: [String] = []
     for page in order + order {
-      let value = click([page])
+      let value = autoreleasepool { click([page]) }
       lines.append(String(format: "%@ %.0f / %.0f", page.rawValue, value.first, value.done))
     }
     Self.log("点侧栏（点下去到选中块上屏那一帧 / 到新页那一帧，ms）：\(lines.joined(separator: "，"))")
     // 点下去那一下主线程同步要做多少（排版、画、提交；新页另算）：没改前这一下就是整页
     var syncs: [Double] = []
     for page in order + order {
-      syncs.append(settle(window, after: 0.5) { Self.pick(navigation, page) }.sync)
+      syncs.append(settingsStep(window, after: 0.5) { Self.pick(navigation, page) }.sync)
     }
     Self.log("点侧栏那一下同步排版画图：\(Self.stats(syncs))")
     var bursts: [String] = []
@@ -1529,13 +1819,13 @@ struct PolishProbeTests {
   private func reminderClicks(
     _ window: NSWindow, _ navigation: SettingsNavigation, _ prefs: UserDefaults
   ) {
-    settle(window, after: 0.5) { navigation.page = .reminders }
+    settingsStep(window, after: 0.5) { navigation.page = .reminders }
     var toggles: [Double] = []
     var toggleBusy: [Double] = []
     for _ in 0..<10 {
       var list = Reminder.decode(prefs.data(forKey: Prefs.reminders))
       list[0].isOn.toggle()
-      let value = settle(window, after: 0.3) {
+      let value = settingsStep(window, after: 0.3) {
         prefs.set(Reminder.encoded(list), forKey: Prefs.reminders)
       }
       toggles.append(value.sync)
@@ -1546,9 +1836,9 @@ struct PolishProbeTests {
     var pushes: [String] = []
     var backs: [String] = []
     for _ in 0..<5 {
-      let push = settle(window, after: 0.5) { navigation.path = [id] }
+      let push = settingsStep(window, after: 0.5) { navigation.path = [id] }
       pushes.append(String(format: "%.0f+%.0f", push.sync, push.busy))
-      let back = settle(window, after: 0.4) { navigation.path = [] }
+      let back = settingsStep(window, after: 0.4) { navigation.path = [] }
       backs.append(String(format: "%.0f+%.0f", back.sync, back.busy))
     }
     Self.log(

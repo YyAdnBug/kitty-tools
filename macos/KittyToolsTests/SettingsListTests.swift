@@ -11,6 +11,9 @@ import Testing
 
 @testable import KittyTools
 
+// 命令别名与提醒标题都会让屏外窗口的文本框进入编辑。并行运行时 SwiftUI 可能把同一个
+// field editor 交给另一个测试，焦点断言读到对方输入的文字。等待补组期间也要串行。
+@Suite(.serialized)
 struct SettingsListTests {
   /// 设置 › 刘海岛的先后和关掉的（PR #17）：偏好从导入、同步来，不认识的、重复的、不是岛上快捷动作的丢掉，
   /// 没排过的补在最后；空着 = 原来的先后、全开
@@ -407,21 +410,31 @@ struct SettingsListTests {
     #expect(closed == 1)
   }
 
+  // 直接把 NSHostingView 当成 contentView，首次显示时会在渲染期间重入布局。
+  // 这里走设置窗的宿主和工具栏桥接，单独关 sizingOptions 仍会重入。
+  private func sidebarWindow(_ navigation: SettingsNavigation) -> NSWindow {
+    let root = SettingsRoot(
+      navigation: navigation, page: { _ in AnyView(EmptyView()) },
+      onboarding: { AnyView(EmptyView()) })
+    let window = OffscreenWindow(
+      contentRect: NSRect(x: -20000, y: -20000, width: 780, height: 600), styleMask: [.borderless],
+      backing: .buffered, defer: false)
+    window.contentViewController = .windowContent(root)
+    window.setContentSize(NSSize(width: 780, height: 600))
+    window.setFrameOrigin(NSPoint(x: -20000, y: -20000))
+    window.orderFront(nil)
+    return window
+  }
+
   /// 设置窗侧栏的选中自绘：外面那个表格不画原生高亮（换页后也不会被改回来），原生选中照旧跟着当前页走
   /// （↑↓、VoiceOver 靠它）。屏外无边框窗口，不抢键盘
   @Test func sidebarNativeHighlightIsOff() throws {
     let navigation = SettingsNavigation(defaults: nil)  // 换页不写用户的偏好
     navigation.page = .clipboard
-    let host = NSHostingView(
-      rootView: SettingsRoot(navigation: navigation, page: { _ in AnyView(EmptyView()) }) {
-        AnyView(EmptyView())
-      })
-    let window = NSWindow(
-      contentRect: NSRect(x: -20000, y: -20000, width: 780, height: 600), styleMask: [.borderless],
-      backing: .buffered, defer: false)
-    window.contentView = host
-    window.orderFront(nil)
+    let window = sidebarWindow(navigation)
     defer { window.orderOut(nil) }
+    let host = try #require(window.contentView)
+    #expect(window.screen == nil)
     let settle = { for _ in 0..<3 { RunLoop.main.run(until: .now.addingTimeInterval(0.1)) } }
     settle()
     func table(in view: NSView) -> NSTableView? {
@@ -444,16 +457,10 @@ struct SettingsListTests {
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     let navigation = SettingsNavigation(defaults: defaults)
-    let host = NSHostingView(
-      rootView: SettingsRoot(navigation: navigation, page: { _ in AnyView(EmptyView()) }) {
-        AnyView(EmptyView())
-      })
-    let window = NSWindow(
-      contentRect: NSRect(x: -20000, y: -20000, width: 780, height: 600), styleMask: [.borderless],
-      backing: .buffered, defer: false)
-    window.contentView = host
-    window.orderFront(nil)
+    let window = sidebarWindow(navigation)
     defer { window.orderOut(nil) }
+    let host = try #require(window.contentView)
+    #expect(window.screen == nil)
     func settle() async { try? await Task.sleep(for: .milliseconds(300)) }
     // 全量并行跑时别的测试会占着主线程好几百毫秒：等到条件成立（最多 5 秒）
     func wait(until done: () -> Bool) async {
@@ -486,6 +493,607 @@ struct SettingsListTests {
     await settle()
     #expect(navigation.page == .hotkeys)
     #expect(navigation.picked == nil)
+  }
+
+  /// 连点后搜到的恰好是当前页：不能被上一下尚未生效的侧栏选择带走。
+  @MainActor @Test func searchCancelsPendingPickOnCurrentPage() async throws {
+    let navigation = SettingsNavigation(defaults: nil)
+    navigation.page = .clipboard
+    navigation.pick(.hotkeys)
+    navigation.open(.clipboardExcludedApps)
+    #expect(navigation.picked == nil)
+    try await Task.sleep(for: .milliseconds(80))
+    #expect(navigation.page == .clipboard)
+    #expect(navigation.highlighted == .clipboardExcludedApps)
+    navigation.page = .hotkeys
+    #expect(navigation.highlighted == nil)
+    navigation.focusedHotKeys = .translate
+    navigation.page = .clipboard
+    #expect(navigation.focusedHotKeys == nil)
+  }
+
+  /// 真正的分组表单：只建首屏、按批追加、离开时停下、搜索 / 快捷键直达和未激活的截图一次画全。
+  @MainActor @Test func settingsBatches() async throws {
+    guard !NSWorkspace.shared.isVoiceOverEnabled, !NSWorkspace.shared.isSwitchControlEnabled else {
+      return
+    }
+    let navigation = SettingsNavigation(defaults: nil)
+    navigation.page = .hotkeys
+    let window = OffscreenWindow(
+      contentRect: NSRect(x: -20000, y: -20000, width: 600, height: 420),
+      styleMask: [.borderless], backing: .buffered, defer: false)
+    defer { window.orderOut(nil) }
+    var built: [Int] = []
+    var requested: [Int] = []
+    func group(_ value: Int) -> some View {
+      requested.append(value)
+      return Section { BatchMarker(value: value) { built.append($0) } }
+    }
+    func form(active: Bool = true) -> NSView {
+      let root = Form {
+        Section { BatchMarker(value: 0) { built.append($0) } }
+        LaterSections { group(1) }
+        LaterSections(2) { group(2) }
+      }
+      .formStyle(.grouped)
+      .buildsLaterSections(batches: 2)
+      .environment(navigation)
+      .environment(\.appearsActive, active)
+      return NSHostingView(rootView: root)
+    }
+    func install(active: Bool = true) {
+      built = []
+      window.contentView = form(active: active)
+      window.orderFront(nil)
+      window.contentView?.layoutSubtreeIfNeeded()
+      CATransaction.flush()
+    }
+
+    install()
+    #expect(built == [0])
+    #expect(requested.isEmpty)
+    func waitForLastBatch() async throws {
+      for _ in 0..<100 where !built.contains(2) { try await Task.sleep(for: .milliseconds(50)) }
+      #expect(built == [0, 1, 2])
+      #expect(Set(requested) == [1, 2])
+    }
+    try await waitForLastBatch()
+    install()
+    #expect(built == [0])
+    window.contentView = NSView()
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(built == [0])
+    // 连点回本页时不能一直卡在首屏。
+    navigation.pick(.hotkeys)
+    install()
+    #expect(built == [0])
+    try await waitForLastBatch()
+    install(active: false)
+    #expect(built.sorted() == [0, 1, 2])
+    navigation.focusedHotKeys = .translate
+    install()
+    #expect(built.sorted() == [0, 1, 2])
+    navigation.focusedHotKeys = nil
+    navigation.open(.hotkeysPanels)
+    install()
+    #expect(built.sorted() == [0, 1, 2])
+  }
+
+  /// 命令表首批就能编辑；追加后仍是同一编辑器。⌘K 指定末行时第一帧不铺开整张表。
+  @MainActor @Test func commandBatchEditors() async throws {
+    guard !NSWorkspace.shared.isVoiceOverEnabled, !NSWorkspace.shared.isSwitchControlEnabled else {
+      return
+    }
+    let suite = "kitty-command-batches-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: suite))
+    defer { prefs.removePersistentDomain(forName: suite) }
+    let navigation = SettingsNavigation(defaults: nil)
+    navigation.page = .launcher
+    let window = OffscreenWindow(
+      contentRect: NSRect(x: -20000, y: -20000, width: 620, height: 600),
+      styleMask: [.borderless], backing: .buffered, defer: false)
+    defer { window.orderOut(nil) }
+    let library = ScriptLibrary(scripts: [])
+    let rows = LauncherCommandsSection.rows(scripts: [])
+    let first = try #require(rows.first)
+    let last = try #require(rows.last)
+    let keyword = try #require(last.keyword)
+    func fields(_ view: NSView) -> [NSTextField] {
+      if let field = view as? NSTextField, field.isEditable { return [field] }
+      return view.subviews.flatMap { fields($0) }
+    }
+    func install() -> NSView {
+      let host = NSHostingView(
+        rootView: LauncherCommandsPage(library: library)
+          .environment(navigation).environment(HotKeyCenter())
+          .environment(\.appearsActive, true).defaultAppStorage(prefs))
+      window.contentView = host
+      window.orderFront(nil)
+      host.layoutSubtreeIfNeeded()
+      window.displayIfNeeded()
+      CATransaction.flush()
+      return host
+    }
+    let host = install()
+    let initial = fields(host)
+    let keywords = Set(rows.compactMap(\.keyword))
+    let visible = initial.map(\.stringValue).filter { keywords.contains($0) }
+    #expect(visible.sorted() == rows.prefix(6).compactMap(\.keyword).sorted())
+    let alias = try #require(initial.first { $0.stringValue == first.keyword })
+    #expect(window.makeFirstResponder(alias))
+    let editor = try #require(alias.currentEditor() as? NSTextView)
+    editor.insertText(
+      "custom-alias", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+    for _ in 0..<100 {
+      if fields(host).contains(where: { $0.stringValue == keyword }) { break }
+      try await Task.sleep(for: .milliseconds(50))
+    }
+    let others = fields(host).filter { $0 !== alias }.map(\.stringValue)
+    #expect(
+      others.filter { keywords.contains($0) }.sorted()
+        == rows.dropFirst().compactMap(\.keyword).sorted())
+    // 空组占着两行。按默认窗口高度验证第七条确实在滚动区域外。
+    let seventh = try #require(fields(host).first { $0.stringValue == rows[6].keyword })
+    let clip = try #require(seventh.enclosingScrollView?.contentView)
+    #expect(!clip.bounds.intersects(seventh.convert(seventh.bounds, to: clip)))
+    // 补齐后每一行都是系统的迷你开关，不能把初建时的临时宽度带到后几批。
+    func switches(_ view: NSView) -> [NSSwitch] {
+      if let control = view as? NSSwitch { return [control] }
+      return view.subviews.flatMap { switches($0) }
+    }
+    let controls = switches(host)
+    #expect(controls.count == rows.count)
+    #expect(controls.allSatisfy { abs($0.bounds.width - $0.intrinsicContentSize.width) <= 1 })
+    #expect(alias.currentEditor() === editor)
+    #expect(editor.string == "custom-alias")
+    let saved = LauncherCommands.Settings(
+      aliasesText: prefs.string(forKey: Prefs.launcherCommandAliases) ?? "", offText: "")
+    #expect(saved.aliases == [first.id: "custom-alias"])
+    // 不实际发送键盘事件。即使开了全键盘控制，下一行别名也应该在同一条按键路径上。
+    window.recalculateKeyViewLoop()
+    let second = try #require(fields(host).first { $0.stringValue == rows[1].keyword })
+    var following = alias.nextValidKeyView
+    for _ in 0..<8 where following !== second { following = following?.nextValidKeyView }
+    #expect(following === second)
+    // 原生行中间是 SwiftUI 录制按钮，不能让两边控件之间的空白挡住它。
+    let box = try #require(second.superview?.superview)
+    let fieldFrame = second.convert(second.bounds, to: box)
+    let recorderPoint = NSPoint(
+      x: fieldFrame.maxX + 10 + LauncherCommandsSection.hotKeyWidth / 2, y: fieldFrame.midY)
+    #expect(box.hitTest(box.convert(recorderPoint, to: box.superview)) == nil)
+    #expect(
+      box.hitTest(box.convert(NSPoint(x: fieldFrame.midX, y: fieldFrame.midY), to: box.superview))
+        != nil)
+    window.makeFirstResponder(nil)
+    // 脚本库晚到，表从 28 行增加到 36 行，不能停在原来的批数，导致最后几个系统命令消失。
+    let beforeRefresh = fields(host).count
+    library.refresh(folders: [], bundled: ScriptLibrary.bundledFiles)
+    await library.loading()
+    #expect(!library.scripts.isEmpty)
+    host.layoutSubtreeIfNeeded()
+    CATransaction.flush()
+    let updated = fields(host)
+    #expect(updated.count == beforeRefresh + library.scripts.count)
+    #expect(updated.contains { $0.stringValue == keyword })
+    window.contentView = nil
+    navigation.focusedCommand = last.id
+    let direct = install()
+    #expect(fields(direct).contains { $0.stringValue == keyword })
+    try await Task.sleep(for: .milliseconds(350))
+    #expect(navigation.focusedCommand == nil)
+    let target = try #require(fields(direct).first { $0.stringValue == keyword })
+    #expect(target.currentEditor() != nil)
+    // 直达只显示末行，使用真实开关走 target/action，避免把上一批行的绑定写回偏好。
+    let control = try #require(switches(direct).first)
+    // 行不向外提供对齐线。换宽度后别名框和开关仍在同一行，列间留出录制框的空间。
+    for width: CGFloat in [620, 800] {
+      window.setContentSize(NSSize(width: width, height: 600))
+      direct.layoutSubtreeIfNeeded()
+      let fieldRect = target.convert(target.bounds, to: direct)
+      let switchRect = control.convert(control.bounds, to: direct)
+      #expect(abs(fieldRect.midY - switchRect.midY) <= 1)
+      #expect(abs(switchRect.width - control.intrinsicContentSize.width) <= 1)
+      #expect(switchRect.minX - fieldRect.maxX >= LauncherCommandsSection.hotKeyWidth)
+      #expect(target.currentEditor() != nil)
+    }
+    #expect(control.controlSize == .mini)
+    #expect(control.isEnabled && control.state == .on)
+    #expect(control.accessibilityLabel() == String(localized: "启用「\(last.title)」"))
+    control.state = .off
+    control.sendAction(control.action, to: control.target)
+    #expect(prefs.string(forKey: Prefs.launcherCommandsOff) == last.id)
+    control.state = .on
+    control.sendAction(control.action, to: control.target)
+    #expect(prefs.string(forKey: Prefs.launcherCommandsOff) == "")
+    #expect(!fields(direct).contains { $0.stringValue == "custom-alias" })
+  }
+
+  // 让同一对原生控件先后服务两条命令。复用不能带出上一行的绑定、读屏标签或开关状态。
+  @MainActor @Test func commandEditorReuse() async throws {
+    let suite = "kitty-command-reuse-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: suite))
+    defer { prefs.removePersistentDomain(forName: suite) }
+    let navigation = SettingsNavigation(defaults: nil)
+    navigation.page = .launcher
+    let window = OffscreenWindow(
+      contentRect: NSRect(x: -20000, y: -20000, width: 620, height: 600),
+      styleMask: [.borderless], backing: .buffered, defer: false)
+    defer { window.orderOut(nil) }
+    let pool = CommandEditorPool()
+    let host = NSHostingView(rootView: AnyView(EmptyView()))
+    window.contentView = host
+    window.orderFront(nil)
+    func find<T: NSView>(_ view: NSView, _ type: T.Type, where matches: (T) -> Bool) -> T? {
+      if let item = view as? T, matches(item) { return item }
+      for child in view.subviews {
+        if let item = find(child, type, where: matches) { return item }
+      }
+      return nil
+    }
+    func show(_ row: LauncherCommandsSection.Row) async throws -> (NSTextField, NSSwitch) {
+      navigation.focusedCommand = row.id
+      host.rootView = AnyView(
+        LauncherCommandsPage(library: nil, editors: pool).environment(navigation)
+          .environment(HotKeyCenter()).environment(\.appearsActive, true).defaultAppStorage(prefs))
+      host.layoutSubtreeIfNeeded()
+      CATransaction.flush()
+      try await Task.sleep(for: .milliseconds(200))
+      let field = try #require(
+        find(host, NSTextField.self, where: { $0.isEditable && $0.stringValue == row.keyword }))
+      let control = try #require(find(host, NSSwitch.self, where: { _ in true }))
+      #expect(field.currentEditor() != nil)
+      #expect(field.accessibilityLabel() == String(localized: "「\(row.title)」的别名"))
+      #expect(control.accessibilityLabel() == String(localized: "启用「\(row.title)」"))
+      return (field, control)
+    }
+    let rows = LauncherCommandsSection.rows(scripts: [])
+    let first = try #require(rows.first)
+    let last = try #require(rows.last)
+    let (alias, toggle) = try await show(first)
+    toggle.state = .off
+    toggle.sendAction(toggle.action, to: toggle.target)
+    window.makeFirstResponder(nil)
+    host.rootView = AnyView(EmptyView())
+    host.layoutSubtreeIfNeeded()
+    CATransaction.flush()
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(alias.window == nil)
+    let (reused, control) = try await show(last)
+    #expect(reused === alias)
+    #expect(control === toggle)
+    #expect(control.state == .on)
+    let editor = try #require(reused.currentEditor() as? NSTextView)
+    editor.insertText(
+      "reused-alias", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+    control.state = .off
+    control.sendAction(control.action, to: control.target)
+    let saved = LauncherCommands.Settings(
+      aliasesText: prefs.string(forKey: Prefs.launcherCommandAliases) ?? "",
+      offText: prefs.string(forKey: Prefs.launcherCommandsOff) ?? "")
+    #expect(saved.aliases == [last.id: "reused-alias"])
+    #expect(!saved.isOn(first.id) && !saved.isOn(last.id))
+  }
+
+  /// 真分栏内的两张独立表单：回访不重建，隐藏不收偏好变更，直达能滚到末尾，经过普通页只留最近那一张。
+  @MainActor @Test func cachedSettingsPages() async throws {
+    let navigation = SettingsNavigation(defaults: nil)
+    navigation.page = .hotkeys
+    var builds: [SettingsPage] = []
+    var refreshes = 0
+    let root = SettingsRoot(navigation: navigation) { page in
+      builds.append(page)
+      if page == .hotkeys {
+        return AnyView(CacheTestForm { refreshes += 1 })
+      }
+      return AnyView(Text(verbatim: page.rawValue))
+    } onboarding: {
+      AnyView(EmptyView())
+    }
+    let window = OffscreenWindow(
+      contentViewController: .windowContent(root.environment(\.appearsActive, true)))
+    window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+    window.toolbarStyle = .unified
+    window.setContentSize(NSSize(width: 780, height: 600))
+    window.setFrameOrigin(NSPoint(x: -20000, y: -20000))
+    window.orderFront(nil)
+    defer { window.orderOut(nil) }
+    func settle() async throws {
+      window.contentView?.layoutSubtreeIfNeeded()
+      CATransaction.flush()
+      try await Task.sleep(for: .milliseconds(350))
+    }
+    try await settle()
+    let cache = try #require(navigation.pageCache)
+    let original = try #require(cache.subviews.first)
+    #expect(original.frame.width > 300 && original.frame.height > 300)
+    #expect(refreshes > 0)
+    navigation.page = .clipboard
+    try await settle()
+    #expect(original.isHidden)
+    #expect(cache.subviews.count == 2)
+    let paused = refreshes
+    NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil)
+    try await settle()
+    #expect(refreshes == paused)
+    navigation.open(.hotkeysMouse)
+    try await settle()
+    #expect(navigation.highlighted == .hotkeysMouse)
+    #expect(cache.subviews.contains(original) && !original.isHidden)
+    #expect(builds.filter { $0 == .hotkeys }.count == 1)
+    #expect(refreshes > paused)
+    func scrolled(_ view: NSView) -> Bool {
+      if let scroll = view as? NSScrollView, scroll.documentVisibleRect.minY > 100 { return true }
+      return view.subviews.contains(where: scrolled)
+    }
+    for _ in 0..<20 where !scrolled(original) { try await Task.sleep(for: .milliseconds(50)) }
+    #expect(scrolled(original))
+    navigation.page = .snippets
+    try await settle()
+    #expect(cache.subviews == [original] && original.isHidden)
+    cache.dropHidden()
+    #expect(cache.subviews.isEmpty)
+    navigation.page = .hotkeys
+    try await settle()
+    #expect(builds.filter { $0 == .hotkeys }.count == 2)
+  }
+
+  /// 不安装事件监听、不注册真实快捷键。用两种录制共用的退出回调，检查同步停止、已结束的不重复停止、焦点和释放。
+  @MainActor @Test func cachedSettingsFocusAndRelease() async throws {
+    let window = OffscreenWindow(
+      contentRect: NSRect(x: -20000, y: -20000, width: 780, height: 600),
+      styleMask: [.borderless], backing: .buffered, defer: false)
+    let box = try #require(window.contentView)
+    let sidebar = NSTextField(frame: .init(x: 0, y: 550, width: 150, height: 24))
+    let cache = SettingsPageCache(frame: .init(x: 150, y: 0, width: 630, height: 600))
+    box.addSubview(sidebar)
+    box.addSubview(cache)
+    window.orderFront(nil)
+    defer { window.orderOut(nil) }
+    var stopped = 0
+    weak var session: SettingsPageSession?
+    weak var host: NSView?
+    autoreleasepool {
+      let control = NSTextField()
+      let other = NSTextField()
+      cache.show(.hotkeys, appearsActive: true) { active in
+        session = active
+        let old = UUID()
+        active.trackRecording(old) { stopped += 10 }
+        active.forgetRecording(old)
+        active.trackRecording(UUID()) { stopped += 1 }
+        return AnyView(CacheTestField(field: control))
+      }
+      host = cache.subviews.first
+      box.layoutSubtreeIfNeeded()
+      #expect(window.makeFirstResponder(control))
+      #expect(control.currentEditor() != nil)
+      cache.show(.clipboard, appearsActive: true) { _ in AnyView(CacheTestField(field: other)) }
+      box.layoutSubtreeIfNeeded()
+      #expect(stopped == 1 && session?.active == false)
+      #expect(control.currentEditor() == nil)
+      #expect(control.isHiddenOrHasHiddenAncestor)
+      window.recalculateKeyViewLoop()
+      #expect(sidebar.nextValidKeyView === other)
+      #expect(window.makeFirstResponder(sidebar))
+      cache.frame.size.width = 520
+      cache.show(.hotkeys, appearsActive: true) { _ in AnyView(EmptyView()) }
+      box.layoutSubtreeIfNeeded()
+      #expect(sidebar.currentEditor() != nil)
+      #expect(sidebar.nextValidKeyView === control)
+      #expect(sidebar.previousValidKeyView === control)
+      window.selectKeyView(following: sidebar)
+      #expect(control.currentEditor() != nil && other.currentEditor() == nil)
+      #expect(host?.frame.width == 520 && session?.active == true)
+      cache.windowVisible = false
+      #expect(cache.subviews.count == 1 && session?.active == false)
+      cache.windowVisible = true
+      #expect(session?.active == true)
+      cache.show(nil, appearsActive: true) { _ in AnyView(EmptyView()) }
+      #expect(stopped == 1)
+      #expect(cache.hitTest(.init(x: 200, y: 150)) == nil)
+      cache.dropHidden()
+    }
+    for _ in 0..<20 where host != nil || session != nil {
+      try await Task.sleep(for: .milliseconds(50))
+    }
+    #expect(host == nil && session == nil)
+  }
+
+  /// 真启动器页和窗口。切换命令表、直接跳到别名、再打开脚本栈，⌘[ 始终只退一层。
+  @MainActor @Test func launcherCommandRoutes() async throws {
+    let suite = "kitty-command-routes-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: suite))
+    defer { prefs.removePersistentDomain(forName: suite) }
+    let navigation = SettingsNavigation(defaults: nil)
+    navigation.page = .launcher
+    let root = SettingsRoot(
+      navigation: navigation,
+      page: { _ in
+        AnyView(LauncherTab().defaultAppStorage(prefs))
+      }, hotKeys: HotKeyCenter(), onboarding: { AnyView(EmptyView()) })
+    let window = OffscreenWindow(
+      contentViewController: .windowContent(root.environment(\.appearsActive, true)))
+    window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+    window.toolbarStyle = .unified
+    window.setContentSize(NSSize(width: 780, height: 600))
+    window.setFrameOrigin(NSPoint(x: -20000, y: -20000))
+    window.orderFront(nil)
+    defer { window.orderOut(nil) }
+    func settle() async throws {
+      window.contentView?.layoutSubtreeIfNeeded()
+      CATransaction.flush()
+      try await Task.sleep(for: .milliseconds(350))
+    }
+    func back() throws -> Bool {
+      let event = try #require(
+        NSEvent.keyEvent(
+          with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+          windowNumber: window.windowNumber, context: nil, characters: "[",
+          charactersIgnoringModifiers: "[", isARepeat: false, keyCode: 33))
+      return window.performKeyEquivalent(with: event)
+    }
+    func fields(in view: NSView) -> [NSTextField] {
+      if let field = view as? NSTextField, field.isEditable { return [field] }
+      return view.subviews.flatMap { fields(in: $0) }
+    }
+    try await settle()
+    let item = try #require(window.toolbar?.items.first)
+    let height = window.contentLayoutRect.height
+    let content = try #require(window.contentView)
+    func form(_ view: NSView) -> NSScrollView? {
+      if let scroll = view as? NSScrollView, scroll.bounds.width > 300,
+        let document = scroll.documentView, document.bounds.height > scroll.bounds.height + 80
+      {
+        return scroll
+      }
+      for child in view.subviews {
+        if let scroll = form(child) { return scroll }
+      }
+      return nil
+    }
+    let main = try #require(form(content))
+    main.contentView.scroll(to: NSPoint(x: 0, y: 100))
+    main.reflectScrolledClipView(main.contentView)
+    try await settle()
+    let offset = main.documentVisibleRect.minY
+    #expect(offset > 50)
+    let rows = LauncherCommandsSection.rows(scripts: [])
+    let last = try #require(rows.last)
+    navigation.path = [LauncherCommandsPage.route]
+    try await settle()
+    #expect(window.title == String(localized: "命令和别名"))
+    #expect(window.toolbar?.items.count == 1)
+    #expect(window.toolbar?.items.first === item)
+    #expect(window.contentLayoutRect.height == height)
+    for _ in 0..<50 {
+      if fields(in: content).contains(where: { $0.stringValue == last.keyword }) { break }
+      try await Task.sleep(for: .milliseconds(50))
+    }
+    let values = fields(in: content).map(\.stringValue)
+    #expect(Set(rows.compactMap(\.keyword)).isSubset(of: values))
+    #expect(try back())
+    try await settle()
+    #expect(navigation.path.isEmpty && window.title == SettingsPage.launcher.title)
+    let returned = try #require(form(content))
+    #expect(abs(returned.documentVisibleRect.minY - offset) < 2)
+    navigation.focusedCommand = last.id
+    navigation.path = [LauncherCommandsPage.route]
+    try await settle()
+    #expect(navigation.focusedCommand == nil)
+    #expect(fields(in: content).contains { $0.stringValue == last.keyword })
+    #expect(try back())
+    try await settle()
+    navigation.path = [SettingsSubpage.launcherScripts.route]
+    try await settle()
+    #expect(window.title == String(localized: SettingsSubpage.launcherScripts.title))
+    navigation.path.append(ScriptGuidePage.route)
+    try await settle()
+    #expect(window.title == String(localized: "怎么写脚本"))
+    #expect(try back())
+    try await settle()
+    #expect(navigation.path == [SettingsSubpage.launcherScripts.route])
+    #expect(try back())
+    try await settle()
+    #expect(navigation.path.isEmpty && window.title == SettingsPage.launcher.title)
+  }
+
+  /// 真提醒页直接切换详情。检查标题、编辑框、工具栏身份、连续直达、未保存的新提醒和两级返回。
+  @MainActor @Test func reminderDetailRoutes() async throws {
+    let suite = "kitty-reminder-routes-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: suite))
+    defer { prefs.removePersistentDomain(forName: suite) }
+    let examples = Reminder.examples
+    let saved = Reminder.encoded(examples)
+    prefs.set(saved, forKey: Prefs.reminders)
+    let navigation = SettingsNavigation(defaults: nil)
+    navigation.page = .reminders
+    let root = SettingsRoot(navigation: navigation) { page in
+      if page == .reminders {
+        return AnyView(RemindersTab(plugins: [.reminders]).defaultAppStorage(prefs))
+      }
+      return AnyView(EmptyView())
+    } onboarding: {
+      AnyView(EmptyView())
+    }
+    let window = OffscreenWindow(
+      contentViewController: .windowContent(root.environment(\.appearsActive, true)))
+    window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+    window.toolbarStyle = .unified
+    window.setContentSize(NSSize(width: 780, height: 600))
+    window.setFrameOrigin(NSPoint(x: -20000, y: -20000))
+    window.orderFront(nil)
+    defer { window.orderOut(nil) }
+    func settle() async throws {
+      window.contentView?.layoutSubtreeIfNeeded()
+      CATransaction.flush()
+      try await Task.sleep(for: .milliseconds(350))
+    }
+    func back() throws -> Bool {
+      let event = try #require(
+        NSEvent.keyEvent(
+          with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+          windowNumber: window.windowNumber, context: nil, characters: "[",
+          charactersIgnoringModifiers: "[", isARepeat: false, keyCode: 33))
+      return window.performKeyEquivalent(with: event)
+    }
+    func fields(in view: NSView) -> [NSTextField] {
+      if let field = view as? NSTextField, field.isEditable { return [field] }
+      return view.subviews.flatMap { fields(in: $0) }
+    }
+    try await settle()
+    let item = try #require(window.toolbar?.items.first)
+    let height = window.contentLayoutRect.height
+    for reminder in examples.prefix(2) {
+      navigation.path = [reminder.id]
+      try await settle()
+      #expect(window.title == reminder.displayTitle)
+      #expect(window.toolbar?.items.count == 1)
+      #expect(window.toolbar?.items.first === item)
+      #expect(window.contentLayoutRect.height == height)
+      let editors = fields(in: try #require(window.contentView))
+      #expect(editors.contains { $0.stringValue == reminder.displayTitle })
+    }
+    #expect(try back())
+    try await settle()
+    #expect(navigation.path.isEmpty && navigation.page == .reminders)
+    #expect(window.title == SettingsPage.reminders.title)
+    var fresh = Reminder.new()
+    fresh.title = "draft"
+    navigation.freshReminder = fresh
+    navigation.path = [fresh.id]
+    try await settle()
+    #expect(window.title == fresh.title)
+    #expect(try back())
+    try await settle()
+    #expect(navigation.path.isEmpty && navigation.page == .reminders)
+    #expect(prefs.data(forKey: Prefs.reminders) == saved)
+
+    // 不发系统键盘事件。在第一帧直接编辑这扇屏外窗口自己的标题框，等补完分组再切另一条。
+    let first = try #require(examples.first)
+    navigation.path = [first.id]
+    let content = try #require(window.contentView)
+    content.layoutSubtreeIfNeeded()
+    window.displayIfNeeded()
+    CATransaction.flush()
+    let title = try #require(fields(in: content).first { $0.stringValue == first.displayTitle })
+    #expect(window.makeFirstResponder(title))
+    let editor = try #require(title.currentEditor() as? NSTextView)
+    editor.insertText(
+      "edited", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+    try await settle()
+    #expect(title.currentEditor() === editor)
+    #expect(editor.string == "edited")
+    let changed = Reminder.decode(prefs.data(forKey: Prefs.reminders))
+    #expect(changed.first?.title == "edited")
+    #expect(changed.dropFirst() == examples.dropFirst())
+    navigation.path = [examples[1].id]
+    try await settle()
+    #expect(window.title == examples[1].displayTitle)
+    #expect(!fields(in: content).contains { $0.stringValue == "edited" })
+    #expect(try back())
+    try await settle()
+    #expect(try back())
+    #expect(navigation.page == .plugins)
   }
 
   /// 工具栏的「‹ 返回」（SettingsBackButton）：各页上都有（置灰，⌘[ 不响应），推进详情页后还在、标题栏不变高，
@@ -664,5 +1272,39 @@ private struct DetailStack: View {
         }
       }
     }
+  }
+}
+
+/// 只记录实际创建的控件，不把 SwiftUI 多次求值算成多次创建。
+private struct BatchMarker: NSViewRepresentable {
+  let value: Int
+  let made: (Int) -> Void
+
+  func makeNSView(context: Context) -> NSSwitch {
+    made(value)
+    return NSSwitch()
+  }
+
+  func updateNSView(_ view: NSSwitch, context: Context) {}
+}
+
+private struct CacheTestField: NSViewRepresentable {
+  let field: NSTextField
+  func makeNSView(context: Context) -> NSTextField { field }
+  func updateNSView(_ view: NSTextField, context: Context) {}
+}
+
+private struct CacheTestForm: View {
+  let refresh: @MainActor () -> Void
+
+  var body: some View {
+    Form {
+      Section { ForEach(0..<40) { row in Text(verbatim: String(row)) } }
+      LaterSections { Section { Text(verbatim: "target").settingsAnchor(.hotkeysMouse) } }
+    }
+    .formStyle(.grouped)
+    .settingsScrollTarget()
+    .buildsLaterSections()
+    .onSettingsDefaultsChange(refresh: refresh)
   }
 }

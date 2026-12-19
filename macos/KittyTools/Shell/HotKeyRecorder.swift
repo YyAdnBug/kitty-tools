@@ -67,6 +67,8 @@ struct HotKeyRecorder: View {
   @Binding var message: String?
   /// 设好的组合（UserDefaults 不可观察：这里记一份，save 时改；同步、导入改了偏好后热键中心会 reload，跟着重读）
   @State private var current: HotKey?
+  @Environment(SettingsPageSession.self) private var session: SettingsPageSession?
+  @State private var recordingID = UUID()
   @State private var monitor: Any?
   /// 录制中按住的修饰键（例如「⌥⇧」）
   @State private var held = ""
@@ -75,6 +77,7 @@ struct HotKeyRecorder: View {
 
   /// 框的宽（「命令和别名」的表里窄一些）
   var width: CGFloat = 164
+  static let height: CGFloat = 26
 
   init(
     target: KeyTarget, center: HotKeyCenter, message: Binding<String?>, width: CGFloat = 164
@@ -125,7 +128,7 @@ struct HotKeyRecorder: View {
       }
     }
     .font(.system(size: 12))
-    .frame(width: width, height: 26)
+    .frame(width: width, height: Self.height)
     // 录制中就是拿着焦点：和其它输入框同一个焦点环（Whisker §3「输入框焦点」）
     .modifier(InputBox(isFocused: isRecording))
     .contextMenu {
@@ -147,12 +150,12 @@ struct HotKeyRecorder: View {
     // 停了会重新注册热键，框选中按别的热键会弹出浮层抢走遮罩的 key；框选完 frozenSelection 把 key 还给设置窗，接着录
     .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) {
       note in
-      guard isRecording, !(note.object is NSPanel),
+      guard monitor != nil, isRecording, !(note.object is NSPanel),
         !OverlayPanel.isSelectingRegion(in: NSApp.windows)
       else { return }
       stop()
     }
-    .onDisappear { if isRecording { stop() } }
+    .onDisappear { if monitor != nil { stop() } }
     // 录制被拒（缺修饰键、通用编辑键、重复）只在行下改橙字，VoiceOver 看不到：主动播报
     .onChange(of: message) { _, text in
       if let text { AccessibilityNotification.Announcement(text).post() }
@@ -164,6 +167,8 @@ struct HotKeyRecorder: View {
   }
 
   private func start() {
+    guard session?.active != false else { return }
+    session?.trackRecording(recordingID, stop: stop)
     message = nil
     held = ""
     taps = ModifierTaps()
@@ -209,6 +214,7 @@ struct HotKeyRecorder: View {
   }
 
   private func removeMonitor() {
+    session?.forgetRecording(recordingID)
     if let monitor { NSEvent.removeMonitor(monitor) }
     monitor = nil
     held = ""

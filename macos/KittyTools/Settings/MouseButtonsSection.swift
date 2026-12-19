@@ -28,6 +28,8 @@ struct MouseButtonsSection: View {
   @State private var pending: MouseButton?
   /// 按的是已经有的那一行：描一圈两秒
   @State private var flash: MouseButton?
+  @Environment(SettingsPageSession.self) private var session: SettingsPageSession?
+  @State private var recordingID = UUID()
   @State private var monitor: Any?
   /// 录的时候按了键盘：那一行下面说一句
   @State private var message: String?
@@ -90,6 +92,7 @@ struct MouseButtonsSection: View {
       .settingsAnchor(.hotkeysMouse)
     }
     .onAppear {
+      guard session?.active != false else { return }
       running = MouseButtons.runningOtherTools()
       // 脚本库还没读过的话菜单里没有脚本命令、绑着的显示「现在用不了」（同触控板手势页）
       if scriptsOn, library?.isLoaded == false { library?.refresh() }
@@ -99,7 +102,7 @@ struct MouseButtonsSection: View {
     // 停了会重新注册热键、框选中按热键会弹出浮层抢走遮罩的 key）
     .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) {
       note in
-      guard isCapturing, !(note.object is NSPanel),
+      guard monitor != nil, isCapturing, !(note.object is NSPanel),
         !OverlayPanel.isSelectingRegion(in: NSApp.windows)
       else { return }
       stop()
@@ -108,7 +111,7 @@ struct MouseButtonsSection: View {
       // 点了别的录制框：这里停止监听，热键由那一个录完再恢复
       if recording != .mouse, monitor != nil { removeMonitor() }
     }
-    .onDisappear { if isCapturing { stop() } }
+    .onDisappear { if monitor != nil { stop() } }
   }
 
   /// 列哪几行：固定的三行、设了的、刚按出来的，按键号排
@@ -208,6 +211,8 @@ struct MouseButtonsSection: View {
   }
 
   private func start() {
+    guard session?.active != false else { return }
+    session?.trackRecording(recordingID, stop: stop)
     message = nil
     center.recording = .mouse
     center.suspend()
@@ -261,6 +266,7 @@ struct MouseButtonsSection: View {
   }
 
   private func removeMonitor() {
+    session?.forgetRecording(recordingID)
     if let monitor { NSEvent.removeMonitor(monitor) }
     monitor = nil
   }

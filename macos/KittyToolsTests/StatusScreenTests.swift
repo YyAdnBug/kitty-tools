@@ -19,6 +19,7 @@
 
 import AppKit
 import Carbon.HIToolbox
+import ImageIO
 import SwiftUI
 import Testing
 
@@ -1329,9 +1330,13 @@ struct StatusScreenTests {
       let url = try #require(StatusEmoji.url(id), "\(id)")
       #expect(url.lastPathComponent == "status-emoji-\(id).heics")
       let frames = try #require(await StatusEmoji.decode(id), "\(id)")
+      // macOS 27.3 读取 HEICS 后续帧会记 CMPhoto -16990。按源文件核对，防止跳过坏帧仍通过。
+      let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+      #expect(frames.images.count == CGImageSourceGetCount(source), "\(id)")
       #expect(frames.images.count > 1 && frames.images.count == frames.delays.count, "\(id)")
       #expect(frames.delays.allSatisfy { $0 > 0 } && frames.duration > 1, "\(id)")
-      for image in frames.images {
+      for (index, image) in frames.images.enumerated() {
+        #expect(Self.opaquePixels(in: image) > 0, "\(id) 第 \(index + 1) 帧为空")
         #expect(image.width == 256 && image.height == 256, "\(id)")
         #expect(image.alphaInfo == .premultipliedFirst, "\(id)")
       }

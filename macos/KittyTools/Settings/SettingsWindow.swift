@@ -370,27 +370,42 @@ enum SettingsPage: String, CaseIterable, Identifiable {
       if page != oldValue {
         path = []
         advanced = nil
+        highlighted = nil
+        focusedHotKeys = nil
       }
       // 侧栏点了还没换过去的那一下作废：别处直接换了页（菜单栏、搜索、‹），以它为准
-      picked = nil
+      cancelPick()
     }
   }
   /// 侧栏选中块此刻画在哪一页：点下去这一帧就换（pick），右栏的页下一帧才跟上；nil = 就是 page
   private(set) var picked: SettingsPage?
   /// 记住上次的页写在哪；单测 / 截图自检传 nil（从通用页开始、换页不写用户的偏好）
-  private let defaults: UserDefaults?
+  let defaults: UserDefaults?
+  @ObservationIgnored weak var pageCache: SettingsPageCache?
 
   /// 侧栏点了一行（↑↓ 也走这里）：选中块当场换，新的一页等这一帧画出去再建（2026-12-14 用户：「点了没有立即响应」）。
   /// 建一页要 75–330 ms（-O、屏外，2026-12-15 量），原来选中块和新页在同一帧里出来，点下去那段时间什么都不动；
   /// 等着的时候又点了别的，只建最后点的那页
   func pick(_ next: SettingsPage) {
     picked = next
-    Task {
+    guard pendingPick == nil else { return }
+    pendingPick = Task { [weak self] in
       // ponytail: 等一帧（16 ms）：跑环处理完点击先提交这一帧（选中块）再睡，到点醒来才建页。万一建页抢在提交前面，
       // 也只是退回原来「和新页一起出来」；要严格排在提交之后得挂跑环观察者（C 接口，不在 mac-native §3 的白名单里）
-      try? await Task.sleep(for: .milliseconds(16))
-      if let picked { page = picked }
+      do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
+      guard !Task.isCancelled, let self, let picked else { return }
+      pendingPick = nil
+      page = picked
     }
+  }
+
+  @ObservationIgnored private var pendingPick: Task<Void, Never>?
+
+  /// 一轮连点共用一个等待任务，别让旧任务提前提交下一轮的选中。
+  private func cancelPick() {
+    pendingPick?.cancel()
+    pendingPick = nil
+    picked = nil
   }
 
   /// 记住当前页（下次打开设置窗从这页开始）：关窗、设置窗失去焦点、App 退出时写，不在换页时写——写一次偏好，窗口里
@@ -402,6 +417,10 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   /// 当前页推进的详情页（翻译服务 / 网页搜索 / 状态屏的状态的 id；TranslateTab、LauncherTab、StatusScreenTab 的
   /// NavigationStack 用它），换页时清空
   var path: [String] = []
+
+  /// 命令表直接占用启动器栈的根位置，窗口的「返回」负责退回主表。
+  var showsLauncherCommands: Bool { page == .launcher && path == [LauncherCommandsPage.route] }
+
   /// 推进到提醒详情页的、还没存的那一条（「+」›「新提醒」、启动器一句话认出的重复提醒，产品体检 C4）：第一次改动或点「添加」
   /// 才加进列表
   var freshReminder: Reminder?
@@ -443,7 +462,12 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   /// 过期的可用状态可能还在，所以这里再判断一次（空路径 removeLast 会崩）。先退推进的详情页，再从插件的页退回插件页
   func goBack() {
     guard canGoBack else { return }
-    if path.isEmpty { page = .plugins } else { path.removeLast() }
+    backOneLevel()
+  }
+
+  /// 窗口工具栏自身能收到点击时也能返回（启用窗口的第一次点击不必等 isKey 通知）。
+  func backOneLevel() {
+    if !path.isEmpty { path.removeLast() } else if isInPlugin { page = .plugins }
   }
 
   /// 搜索结果、别处直达的那一行（设置改版 S7 S8）：那一页滚到它、描一圈强调色，两秒后清掉
@@ -454,7 +478,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   /// 打开那一行所在的页、推进它在的子页或打开「高级…」表单，滚过去描一圈；这会儿藏着的行落到露出它的那个开关上
   func open(_ item: SettingsItem) {
     let item = item.landing()
-    if page != item.page { page = item.page }
+    if page != item.page { page = item.page } else { cancelPick() }
+    focusedHotKeys = nil
     switch item.place {
     case .page:
       path = []
@@ -554,7 +579,10 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
   }
 
-  func windowDidBecomeKey(_ notification: Notification) { navigation.isKey = true }
+  func windowDidBecomeKey(_ notification: Notification) {
+    navigation.pageCache?.windowVisible = true
+    navigation.isKey = true
+  }
   func windowDidResignKey(_ notification: Notification) {
     navigation.isKey = false
     navigation.remember()
@@ -562,7 +590,15 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     LaunchAtLogin.isFresh = false
   }
 
+  func windowDidMiniaturize(_ notification: Notification) {
+    navigation.pageCache?.windowVisible = false
+  }
+  func windowDidDeminiaturize(_ notification: Notification) {
+    navigation.pageCache?.windowVisible = true
+  }
+
   func windowWillClose(_ notification: Notification) {
+    navigation.pageCache?.windowVisible = false
     navigation.remember()
     // 引导开着时关掉设置窗也算关掉了引导（E1）
     if navigation.showsOnboarding { navigation.showsOnboarding = false }
@@ -778,9 +814,11 @@ struct SettingsRoot: View {
       SettingsDetail(page: navigation.page, content: page).equatable()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .navigationTitle(navigation.page.title)
-        // 插件的页上能点：回插件页（L1）；推进的详情页各自再声明一个
+        // 提醒详情、插件和启动器命令共用这一项。栈里推进的目的页自己声明返回项。
         .toolbar {
-          SettingsBackButton(action: navigation.isInPlugin ? { navigation.page = .plugins } : nil)
+          SettingsBackButton(
+            action: navigation.isInPlugin || navigation.showsLauncherCommands
+              ? { navigation.backOneLevel() } : nil)
         }
     }
     .toolbar(removing: .sidebarToggle)
@@ -808,12 +846,14 @@ struct SettingsRoot: View {
     .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
       let now = Self.offPages()
       if now != off {
+        navigation.pageCache?.dropHidden()
         off = now
         // 开关变了：关着的功能不标（拍板 B5），重算一遍
         navigation.visit(navigation.page)
       }
       let missing = SettingsPage.absentPlugins()
       if missing != absent {
+        navigation.pageCache?.dropHidden()
         absent = missing
         // 正看着的插件页被移除了（它自己页底的「移除」、别的 Mac 同步来的）：回到「全部插件」、描出它那一行，能再添加
         if missing.contains(navigation.page) {
@@ -880,7 +920,7 @@ private struct SettingsDetail: View, Equatable {
   var body: some View {
     VStack(spacing: 0) {
       // 关于是品牌页、没有页头；通用、截图、翻译、启动器、便签、刘海岛、启动台、状态屏、提醒、访达右键把页头画在
-      // 自己的 NavigationStack 里，推进详情页、子页时一起换掉（N12）
+      // 各自的列表页里，打开详情页、子页时一起换掉（N12）
       if ![
         .about, .general, .screenshot, .plugins, .translate, .launcher, .notes, .island,
         .launchpad,
@@ -888,7 +928,10 @@ private struct SettingsDetail: View, Equatable {
       ].contains(page) {
         PageHeader(page: page)
       }
-      content(page)
+      ZStack {
+        SettingsCachedPages(page: page, content: content)
+        if !SettingsCachedPages.accepts(page) { content(page) }
+      }
     }
   }
 }
@@ -1238,11 +1281,12 @@ extension View {
 }
 
 private struct SettingsBecameKey: ViewModifier {
+  @Environment(SettingsPageSession.self) private var session: SettingsPageSession?
   @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
   let action: () -> Void
 
   func body(content: Content) -> some View {
-    content.onChange(of: navigation?.isKey == true) { _, isKey in
+    content.onChange(of: navigation?.isKey == true && session?.active != false) { _, isKey in
       if isKey { action() }
     }
   }

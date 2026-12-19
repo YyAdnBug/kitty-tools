@@ -30,16 +30,17 @@ struct HotkeysTab: View {
   var body: some View {
     ScrollViewReader { proxy in
       form
-        .onChange(of: navigation?.focusedHotKeys, initial: true) {
+        .task(id: navigation?.focusedHotKeys) {
           guard let feature = navigation?.focusedHotKeys,
             let key = HotKeyAction.sections.first(where: { Self.holds($0, feature) })?.key
           else { return }
-          // 晚一拍再滚（同全部插件页）：页面刚换过来时表单的行还没排好，当场滚不动；描边留一会儿就收
-          Task {
-            try? await Task.sleep(for: .milliseconds(150))
-            proxy.scrollTo(key, anchor: .top)
-            try? await Task.sleep(for: .seconds(2))
-            if navigation?.focusedHotKeys == feature { navigation?.focusedHotKeys = nil }
+          // 等节标题排好再滚。切走后不要让旧任务滚动或清掉下一次直达的描边。
+          do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+          guard !Task.isCancelled, navigation?.focusedHotKeys == feature else { return }
+          proxy.scrollTo(key, anchor: .top)
+          do { try await Task.sleep(for: .seconds(2)) } catch { return }
+          if !Task.isCancelled, navigation?.focusedHotKeys == feature {
+            navigation?.focusedHotKeys = nil
           }
         }
     }
@@ -52,17 +53,17 @@ struct HotkeysTab: View {
 
   private var form: some View {
     Form {
-      // 第一屏是前两组；下面的晚一帧建（LaterSections，换到这页时先出来看得见的）
+      // 先建前两组。剩下的全局快捷键、标注工具、出图、其他设置分开补，避免一次建几十个录制框。
       ForEach(HotKeyAction.sections.prefix(Self.firstScreen), id: \.title, content: globalSection)
       LaterSections {
         ForEach(
           HotKeyAction.sections.dropFirst(Self.firstScreen), id: \.title, content: globalSection)
-        laterSections
       }
+      laterSections
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
-    .buildsLaterSections()
+    .buildsLaterSections(batches: 4)
   }
 
   /// 换到这页时先建的几组全局快捷键（默认大小的窗口里看得见的）
@@ -83,62 +84,68 @@ struct HotkeysTab: View {
   /// 全局快捷键下面的几组：截图时、输密码时加 ⌃、速查表、鼠标按键、停用的 App
   @ViewBuilder private var laterSections: some View {
     if Feature.screenshot.isOn {
-      Section {
-        ForEach(ShotKey.tools, id: \.self) {
-          HotKeyRow(target: .shot($0), center: center, withheld: withheld)
+      LaterSections(2) {
+        Section {
+          ForEach(ShotKey.tools, id: \.self) {
+            HotKeyRow(target: .shot($0), center: center, withheld: withheld)
+          }
+        } header: {
+          Text("截图时：标注工具")
+            .settingsAnchor(.hotkeysShotTools)
+          Text("只在截图框选和标注里有效，单个键也行")
         }
-      } header: {
-        Text("截图时：标注工具")
-          .settingsAnchor(.hotkeysShotTools)
-        Text("只在截图框选和标注里有效，单个键也行")
+      }
+      LaterSections(3) {
+        Section {
+          ForEach(ShotKey.others.filter(\.feature.isOn), id: \.self) {
+            HotKeyRow(target: .shot($0), center: center, withheld: withheld)
+          }
+        } header: {
+          Text("截图时：出图和操作")
+            .settingsAnchor(.hotkeysShotOutput)
+        } footer: {
+          SectionFootnote("↩ 拷贝、Esc 退出、⌫ 删除标注、方向键微调、⌘D 复制标注固定不改。")
+        }
+      }
+    }
+    LaterSections(4) {
+      Section {
+        SettingRow(
+          title: "输密码时加按 ⌃", subtitle: "别的 App 在输密码时，只带 ⌥ 的快捷键加按 ⌃ 照样能用",
+          info:
+            "别的 App 的密码框拿着键盘时（系统开着安全输入），系统不把只带 ⌥ 的字母、数字、符号快捷键交给任何 App，免得被偷看密码。打开后，那段时间里每个这样的快捷键临时多一个加 ⌃ 的组合（⌥C 那时按 ⌃⌥C），安全输入关了就撤掉，平时不占这些组合；和别的快捷键撞了的不加。终端开着「安全键盘输入」时不加：它会一直开着，加的组合就一直占着。"
+        ) {
+          Toggle("输密码时加按 ⌃", isOn: $secureInputFallback)
+            .toggleStyle(.switch)
+        }
+        // 拨了马上按新的开关挂上或撤掉（正挡着的时候）
+        .settingsAnchor(.hotkeysSecureInput)
       }
       Section {
-        ForEach(ShotKey.others.filter(\.feature.isOn), id: \.self) {
-          HotKeyRow(target: .shot($0), center: center, withheld: withheld)
+        LabeledContent {
+          ShortcutsButton()
+        } label: {
+          Text("面板里的按键")
+          Text("剪贴板、启动器、翻译浮窗和截图里按什么键，都在速查表里")
         }
-      } header: {
-        Text("截图时：出图和操作")
-          .settingsAnchor(.hotkeysShotOutput)
+        .settingsAnchor(.hotkeysPanels)
       } footer: {
-        SectionFootnote("↩ 拷贝、Esc 退出、⌫ 删除标注、方向键微调、⌘D 复制标注固定不改。")
+        HStack(alignment: .firstTextBaseline) {
+          SectionFootnote(
+            "点录制框后按下新组合，或者快速连按两下 ⌘ ⌥ ⌃ ⇧ 中的一个；Esc 取消，⌫ 清除，右键可恢复默认。连按两下要「辅助功能」授权。")
+          Spacer(minLength: 8)
+          Button("全部恢复默认", action: resetAll)
+            .buttonStyle(.plain)
+            .foregroundStyle(Style.brandInk)
+            .pointerStyle(.link)
+            .font(.subheadline)
+        }
       }
+      MouseButtonsSection(
+        center: center, library: library, mouse: mouse,
+        fixedStatus: mouse == nil ? .off : nil, fixedOthers: mouse == nil ? [] : nil)
+      HotKeyBlockSection(center: center)
     }
-    Section {
-      SettingRow(
-        title: "输密码时加按 ⌃", subtitle: "别的 App 在输密码时，只带 ⌥ 的快捷键加按 ⌃ 照样能用",
-        info:
-          "别的 App 的密码框拿着键盘时（系统开着安全输入），系统不把只带 ⌥ 的字母、数字、符号快捷键交给任何 App，免得被偷看密码。打开后，那段时间里每个这样的快捷键临时多一个加 ⌃ 的组合（⌥C 那时按 ⌃⌥C），安全输入关了就撤掉，平时不占这些组合；和别的快捷键撞了的不加。终端开着「安全键盘输入」时不加：它会一直开着，加的组合就一直占着。"
-      ) {
-        Toggle("输密码时加按 ⌃", isOn: $secureInputFallback)
-          .toggleStyle(.switch)
-      }
-      // 拨了马上按新的开关挂上或撤掉（正挡着的时候）
-      .settingsAnchor(.hotkeysSecureInput)
-    }
-    Section {
-      LabeledContent {
-        ShortcutsButton()
-      } label: {
-        Text("面板里的按键")
-        Text("剪贴板、启动器、翻译浮窗和截图里按什么键，都在速查表里")
-      }
-      .settingsAnchor(.hotkeysPanels)
-    } footer: {
-      HStack(alignment: .firstTextBaseline) {
-        SectionFootnote(
-          "点录制框后按下新组合，或者快速连按两下 ⌘ ⌥ ⌃ ⇧ 中的一个；Esc 取消，⌫ 清除，右键可恢复默认。连按两下要「辅助功能」授权。")
-        Spacer(minLength: 8)
-        Button("全部恢复默认", action: resetAll)
-          .buttonStyle(.plain)
-          .foregroundStyle(Style.brandInk)
-          .pointerStyle(.link)
-          .font(.subheadline)
-      }
-    }
-    MouseButtonsSection(
-      center: center, library: library, mouse: mouse,
-      fixedStatus: mouse == nil ? .off : nil, fixedOthers: mouse == nil ? [] : nil)
-    HotKeyBlockSection(center: center)
   }
 
   /// 这一页的键（全局的和截图时的）全部换回默认（U5；issue #67）：先存一份旧的，岛上「已恢复默认」带「撤销」，撤销时整份放回。
@@ -191,6 +198,7 @@ struct HotKeyRow: View {
   var label: LocalizedStringResource? = nil
   @State private var message: String?
   /// 刚按下这一行的键：底下亮一块强调色，1.2 s 淡掉（设置焕新 A7）
+  @Environment(SettingsPageSession.self) private var session: SettingsPageSession?
   @State private var flashed = false
   /// 主界面藏掉的格子（右键「在主界面显示」，issue #60）
   @AppStorage(Prefs.homeHidden) private var homeHidden = ""
@@ -209,7 +217,9 @@ struct HotKeyRow: View {
           .opacity(flashed ? 1 : 0)
       }
       .onChange(of: center.fireCount) {
-        guard case .global(let action) = target, center.lastFired == action else { return }
+        guard session?.active != false, case .global(let action) = target,
+          center.lastFired == action
+        else { return }
         flashed = true
         Task {
           // 等亮起来那一帧画出去再淡（只让出一下的话，亮和灭可能并进同一帧）

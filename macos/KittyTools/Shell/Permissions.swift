@@ -159,10 +159,10 @@ enum Permissions {
   static func canAutomate(_ bundleID: String) -> Bool { automation(bundleID) == .granted }
 
   /// 自动化授权的三种样子（设置页那一行按它画：允许了绿勾、没问过「授权…」、拒绝过「去打开…」）
-  enum AutomationState { case granted, notAsked, denied }
+  nonisolated enum AutomationState: Sendable { case granted, notAsked, denied }
 
   /// 给某个 App 发 Apple 事件的授权现在是哪样，**从不弹框**。它没在运行（−600）、查不了的算没问过
-  static func automation(_ bundleID: String) -> AutomationState {
+  nonisolated static func automation(_ bundleID: String) -> AutomationState {
     // aeDesc 指向 descriptor 里面（内部指针）：descriptor 得活到调用完（临时的那个可能在 guard 之后就放掉了，评审 2）
     let descriptor = NSAppleEventDescriptor(bundleIdentifier: bundleID)
     return withExtendedLifetime(descriptor) {
