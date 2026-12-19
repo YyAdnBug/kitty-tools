@@ -98,6 +98,14 @@ extension Feature {
           kind: .accessibility, reason: "设了边缘滑动、发快捷键或系统动作时发按键，滑着时让指针停在原处",
           option: Prefs.trackpadEdge)
       ]
+    // 按住说话（2026-12-19）：两项都挂在那个开关下面（设置 › 转文字）
+    case .transcribe:
+      [
+        PluginPermission(
+          kind: .microphone, reason: "打开「按住说话」时听你说话，只在按着键的时候开", option: Prefs.holdToTalk),
+        PluginPermission(
+          kind: .accessibility, reason: "打开「按住说话」时认出按住的键、把字粘进输入框", option: Prefs.holdToTalk),
+      ]
     default: []
     }
   }
@@ -232,7 +240,7 @@ extension Feature {
     case .keyRemapping: "映射交给系统做，不看你按了什么键；只在键盘连上、断开和电脑醒来时核对一遍"
     case .trackpadGestures:
       "设了手势才读触控板上的手指，只认没挪动的轻点和长按；设了角落时另看鼠标什么时候按下，碰上系统的点按就不做；设了边缘滑动时另看指针移动，只在滑着时把它留在原处；设了切换 App、快进快退时另记前台换到了哪个 App；有辅助功能授权时另看鼠标键，几根手指一起按下去的那一下算轻点、不再点到东西；一个都没设时什么都不读"
-    case .transcribe: "没在转的时候什么都不跑；识别在系统服务里做"
+    case .transcribe: "没在转的时候什么都不跑；打开了「按住说话」时看着那个键有没有单独按住，按着时才开麦克风；识别在系统服务里做"
     case .menuBarTidy:
       MenuBarTidy.usesDividers
         ? Self.tidyDividersBackground

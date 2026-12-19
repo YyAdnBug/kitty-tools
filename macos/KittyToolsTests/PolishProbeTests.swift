@@ -1340,7 +1340,9 @@ struct PolishProbeTests {
       case .smoothScroll: AnyView(SmoothScrollTab(smoothScroll: SmoothScroll(observes: false)))
       case .appShortcuts: AnyView(AppShortcutsTab(trusted: false))
       case .keyRemapping: AnyView(KeyRemappingTab(remapping: KeyRemapping(rulesKey: "unused")))
-      case .transcribe: AnyView(TranscribeTab(center: TranscribeCenter(dataDirectory: scratch)))
+      case .transcribe:
+        AnyView(
+          TranscribeTab(center: TranscribeCenter(dataDirectory: scratch), hotKeys: HotKeyCenter()))
       case .menuBarTidy: AnyView(MenuBarTidyTab(tidy: MenuBarTidy(), trusted: false))
       case .trackpadGestures: AnyView(TrackpadGesturesTab(fixed: .init()))
       case .translate:

@@ -16,6 +16,8 @@
 // 样本回调里交给 LiveHooks.listen（同录屏管线的样本）——原来另开一个 AVAudioEngine 听系统默认输入（MicrophoneTap），选了别的麦克风
 // 时听的就是另一个了。这路样本回调 SDK 要一个串行队列、不收 nil：全仓库只在这里建这一个 DispatchQueue（mac-native §3 的例外）；
 // 暂停时关掉那条连接（isEnabled），暂停的那一段不进字幕。样本的时刻按主机时钟算（同录屏管线的 ponytail，见 LiveTranscriber 文件头）。
+// 只听、不写文件（转文字的按住说话，2026-12-19，`start(writingTo: nil)`）：会话里只接麦克风和样本那一路，同一个样本队列；
+// stop 当场停会话、交「收好了」（没有文件要等）。
 
 import AVFoundation
 import OSLog
@@ -90,6 +92,8 @@ final class MicrophoneCapture {
   private var finishDeadline: Task<Void, Never>?
   private var began = false
   private var finished = false
+  /// 在写文件（只听的那种是 false）
+  private var writes = false
 
   /// listen：边录边转（LiveHooks.listen；不要是 nil）；onEvent：开始写了、文件收好了（主线程）
   init(
@@ -105,29 +109,33 @@ final class MicrophoneCapture {
     }
   }
 
-  /// 开会话、开始写 url（不能已经有这个文件）。开不起来（设备被占、没了、格式不支持）false，什么都没留下（事件流也收掉，
-  /// init 里等它的那个 Task 跟着结束）；开起来之后「开始写了」「收好了」经 onEvent 来
-  func start(writingTo url: URL) -> Bool {
+  /// 开会话、开始写 url（不能已经有这个文件；nil = 只听，样本交给 listen、不写文件，要给 listen）。开不起来（设备被占、没了、
+  /// 格式不支持）false，什么都没留下（事件流也收掉，init 里等它的那个 Task 跟着结束）；开起来之后「开始写了」「收好了」经 onEvent 来
+  /// （只听的那种只有「收好了」，stop 时当场来）
+  func start(writingTo url: URL?) -> Bool {
     if open(writingTo: url) { return true }
     events.feed.finish()
     return false
   }
 
-  private func open(writingTo url: URL) -> Bool {
+  private func open(writingTo url: URL?) -> Bool {
     guard let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else {
       Log.record.error("录音：麦克风接不进会话")
       return false
     }
     session.beginConfiguration()
     session.addInput(input)
-    guard session.canAddOutput(output) else {
-      session.commitConfiguration()
-      Log.record.error("录音：文件输出接不上")
-      return false
+    if url != nil {
+      guard session.canAddOutput(output) else {
+        session.commitConfiguration()
+        Log.record.error("录音：文件输出接不上")
+        return false
+      }
+      session.addOutput(output)
+      // 格式要在接进会话之后设：之前设的，macOS 27 上接进会话时被丢掉，录出来是默认格式（2026-12-09 N8 评审实测）
+      output.audioSettings = AudioRecorder.settings
+      writes = true
     }
-    session.addOutput(output)
-    // 格式要在接进会话之后设：之前设的，macOS 27 上接进会话时被丢掉，录出来是默认格式（2026-12-09 N8 评审实测）
-    output.audioSettings = AudioRecorder.settings
     // 边录边转那一路：接不上只是这次没有字幕，录音照录
     if events.listen != nil {
       let data = AVCaptureAudioDataOutput()
@@ -141,6 +149,12 @@ final class MicrophoneCapture {
       }
     }
     session.commitConfiguration()
+    guard let url else {
+      // 只听：样本那一路接不上就什么都没有
+      guard isListening else { return false }
+      session.startRunning()
+      return session.isRunning
+    }
     let kept = output.audioSettings
     if (kept?[AVFormatIDKey] as? NSNumber)?.uint32Value != kAudioFormatMPEG4AAC
       || (kept?[AVSampleRateKey] as? NSNumber)?.intValue != 48_000
@@ -183,6 +197,8 @@ final class MicrophoneCapture {
   /// 可能落空、之后照样开始写）；10 s 还没收好（设备卡住）就停掉会话、当收好了（文件可能打不开，recover 那边同样认）
   func stop() {
     guard !finished else { return }
+    // 只听：没有文件要等，当场停会话、交「收好了」
+    guard writes else { return received(.finished(error: nil)) }
     output.stopRecording()
     if !began { session.stopRunning() }
     finishDeadline = Task { [weak self] in

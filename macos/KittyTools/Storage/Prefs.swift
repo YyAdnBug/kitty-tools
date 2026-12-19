@@ -401,8 +401,15 @@ enum Prefs {
   nonisolated static let transcribeGlossary = "transcribeGlossary"
   /// 录屏、录音时边录边出字（转文字第 5 批，拍板 L1：默认关；录制条上和设置 › 转文字是同一个开关）
   nonisolated static let transcribeLive = "transcribeLive"
-  /// 录着时让大模型跟着改（拍板 A1：默认关；打开那一刻说明文字会一段段发出去）
+  /// 让大模型改错字（拍板 A1：默认关；打开那一刻说明文字会发出去）：边录边出字时每说完一句改，按住说话松开后先改再粘（2026-12-19）
   nonisolated static let transcribeLiveCorrect = "transcribeLiveCorrect"
+  /// 按住说话（转文字插件，2026-12-19 拍板 V1–V4，Transcribe/HoldToTalk.swift）：默认关——按着键时开麦克风。下面三个跟着这台 Mac
+  /// （麦克风、辅助功能授权和接的键盘各台不同）：注册默认值、导出 / 导入带着，不同步（SettingsSync.localKeys）
+  nonisolated static let holdToTalk = "holdToTalk"
+  /// 按住哪个键（HoldToTalkKey 的 rawValue；默认 rightCommand，shortcut = 下面录的组合）
+  nonisolated static let holdToTalkKey = "holdToTalkKey"
+  /// 按住说话录的组合（HotKey 的 JSON；空 = 没录。HoldToTalk.storedShortcut 读时再查一遍能不能用）
+  nonisolated static let holdToTalkShortcut = "holdToTalkShortcut"
   /// 保持唤醒的定时（KeepAwakePlan.Schedule 的 JSON；注册默认值 "" = 关着、工作日 9:00–18:00）：跟着设置导出，
   /// **不同步**（SettingsSync.localKeys，拍板 B4：台式机要、笔记本不一定要）
   nonisolated static let keepAwakeSchedule = "keepAwakeSchedule"
@@ -1163,6 +1170,9 @@ enum Prefs {
       transcribeGlossary: "",
       transcribeLive: false,
       transcribeLiveCorrect: false,
+      holdToTalk: false,
+      holdToTalkKey: HoldToTalkKey.rightCommand.rawValue,
+      holdToTalkShortcut: "",
       keepAwakeSchedule: "",
       keepAwakeApps: [String](),
       keepAwakeStopOnLock: true,

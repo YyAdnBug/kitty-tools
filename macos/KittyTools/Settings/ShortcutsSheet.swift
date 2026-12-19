@@ -795,11 +795,15 @@ struct ShortcutsSheet: View {
           Entry(text: "留住时按列表里有的组合（比如 ⌘S）：执行那一项"),
           Entry("Esc", text: "先清空搜索，再按一次收起；点外面、切 App 也收起"),
         ]),
-      // 转文字（插件，2026-12-03）：文字稿窗口里的键（TranscriptView）；全局键「转文字…」默认不设
+      // 转文字（插件，2026-12-03）：文字稿窗口里的键（TranscriptView）；全局键「转文字…」默认不设。
+      // 按住说话（2026-12-19，HoldToTalk）：按哪个键现读设置（录的组合没录时写「设好的组合」）
       Group(
         title: "转文字", symbol: HotKeyAction.transcribe.symbol, color: Style.Family.screenshot,
         globals: [.transcribe],
         entries: [
+          Entry(
+            HoldToTalk.currentKeyLabel,
+            text: "单独按住说话，松开就把字粘进光标所在的地方（在设置里打开「按住说话」、换键；按得太短、按成组合键的不算）"),
           Entry("␣", text: "文字稿窗口里播放 / 暂停（不在查找框里时）"),
           Entry("⌘F", text: "在文字稿里查找"),
           Entry("⌘W", text: "关掉文字稿窗口"),

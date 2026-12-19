@@ -69,6 +69,8 @@ import SwiftUI
     var dwell: Double?
     /// 别的程序推来的：谁发的（卡片最下面那一行）
     var origin: Origin?
+    /// 进行中的这一条挂满 3 秒也不缩进耳朵（按住说话的「正在听…」：按着键时实时的字要一直看得见）
+    var keepsOpen = false
 
     /// 标题、说明是能本地化的字（调用处的字面量会被抽进目录）；用户的数据（歌名、文件名）传 "\(x)"
     init(
@@ -728,7 +730,7 @@ import SwiftUI
       open(with: next, settle: settle, seats: level != nil)
     }
     if next.tone == .error, !quiet { shakes += 1 }
-    if next.tone == .progress { collapseLater(next.source) }
+    if next.tone == .progress, !next.keepsOpen { collapseLater(next.source) }
     if !quiet { onToneChange?(next.tone) }
     // VoiceOver 不会去读不当 key 的岛：主动播报（一瞥不报：一首歌念一遍太吵）；摆出来的岛（设置里的悬停预览）不报
     if announces, !isStaged {

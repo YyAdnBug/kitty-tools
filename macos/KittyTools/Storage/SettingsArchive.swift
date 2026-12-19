@@ -961,17 +961,25 @@ struct SettingsArchive: Codable, Equatable {
     if copiesAfter, !copiesNow {
       losses.append(String(localized: "会打开复制即译（复制的外语文字自动发给翻译服务）"))
     }
-    // 边录边改（转文字第 5 批 A1）：转文字插件、边录边出字、边录边改三样都开着才把录到的话发给大模型
+    // 改错字（转文字第 5 批 A1）：转文字插件、改错字开着，边录边出字或按住说话（2026-12-19）开着，才把说的话发给大模型
     let transcribe = Feature.transcribe.prefsKey
+    let transcribesNow =
+      defaults.object(forKey: transcribe) as? Bool ?? Feature.transcribe.defaultOn
+    let transcribesAfter = incoming(transcribe) as? Bool == true
     let sendsNow =
-      (defaults.object(forKey: transcribe) as? Bool ?? Feature.transcribe.defaultOn)
-      && defaults.bool(forKey: Prefs.transcribeLive)
-      && defaults.bool(forKey: Prefs.transcribeLiveCorrect)
-    let sendsAfter = [transcribe, Prefs.transcribeLive, Prefs.transcribeLiveCorrect].allSatisfy {
-      incoming($0) as? Bool == true
-    }
+      transcribesNow && defaults.bool(forKey: Prefs.transcribeLiveCorrect)
+      && (defaults.bool(forKey: Prefs.transcribeLive) || defaults.bool(forKey: Prefs.holdToTalk))
+    let sendsAfter =
+      transcribesAfter && incoming(Prefs.transcribeLiveCorrect) as? Bool == true
+      && (incoming(Prefs.transcribeLive) as? Bool == true
+        || incoming(Prefs.holdToTalk) as? Bool == true)
     if sendsAfter, !sendsNow {
-      losses.append(String(localized: "会打开录着时让大模型跟着改（录到的话一句句发给大模型）"))
+      losses.append(String(localized: "会打开让大模型改错字（说的话会发给大模型）"))
+    }
+    // 按住说话：从关变开 = 按着那个键时会开麦克风
+    let holdsNow = transcribesNow && defaults.bool(forKey: Prefs.holdToTalk)
+    if transcribesAfter, incoming(Prefs.holdToTalk) as? Bool == true, !holdsNow {
+      losses.append(String(localized: "会打开按住说话（按着那个键时开麦克风）"))
     }
     // 动画表情包（EmojiPack）：从关变开 = 挑到有动画版的表情时会联网下载
     let emoji = Prefs.emojiPackDownloads

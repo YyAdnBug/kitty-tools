@@ -14,6 +14,7 @@
 // 编辑键），不认连按；和全局动作、别的命令一起查重（两边都查）。
 // 也录触控板手势「发送快捷键」发出去的那个组合（2026-11-30，KeyTarget.gesture）：是发给前台 App 的、不注册，什么键都行、不查重，
 // 不认连按；清除 = 还没录（那一种仍是「发送快捷键」）。快捷键页「鼠标按键」一颗键发的组合同样（2026-12-18，KeyTarget.mouseKeys）。
+// 也录转文字「按住说话」按住的那个组合（2026-12-19，KeyTarget.holdToTalk）：规矩同全局动作，不认连按；和全局动作、命令两边一起查重。
 
 import AppKit
 import Carbon.HIToolbox
@@ -31,6 +32,8 @@ enum KeyTarget: Hashable {
   case mouse
   /// 鼠标按键发的快捷键（哪一颗键、现在录的；同 gesture）
   case mouseKeys(MouseButton, HotKey?)
+  /// 转文字「按住说话」按住的组合
+  case holdToTalk
 
   var title: String {
     switch self {
@@ -40,6 +43,7 @@ enum KeyTarget: Hashable {
     case .gesture(let gesture, _): String(localized: gesture.fullTitle)
     case .mouse: String(localized: "鼠标按键")
     case .mouseKeys(let button, _): button.display
+    case .holdToTalk: String(localized: "按住说话")
     }
   }
 
@@ -51,6 +55,7 @@ enum KeyTarget: Hashable {
     case .command(let id, _): LauncherModel.savedCommandHotKeys()[id]
     case .gesture(_, let key), .mouseKeys(_, let key): key
     case .mouse: nil
+    case .holdToTalk: HoldToTalk.storedShortcut()
     }
   }
 
@@ -58,7 +63,7 @@ enum KeyTarget: Hashable {
     switch self {
     case .global(let action): action.defaultHotKey
     case .shot(let key): key.defaultKey
-    case .command, .gesture, .mouse, .mouseKeys: nil
+    case .command, .gesture, .mouse, .mouseKeys, .holdToTalk: nil
     }
   }
 }
@@ -207,7 +212,7 @@ struct HotKeyRecorder: View {
       switch target {
       case .shot, .gesture, .mouseKeys:
         return save(HotKey(keyCode: event.keyCode, flags: event.modifierFlags))
-      case .global, .command, .mouse: break
+      case .global, .command, .mouse, .holdToTalk: break
       }
       if let hotKey = HotKey(event: event) {
         save(hotKey)
@@ -234,6 +239,7 @@ struct HotKeyRecorder: View {
 
   private func save(_ hotKey: HotKey?) {
     if case .command(let id, _) = target { return saveCommand(hotKey, id: id) }
+    if case .holdToTalk = target { return saveHoldToTalk(hotKey) }
     if case .gesture(let gesture, _) = target {
       TrackpadGestureBindings.change(gesture, to: .keys(hotKey))
       current = hotKey
@@ -288,6 +294,10 @@ struct HotKeyRecorder: View {
       message = String(localized: "和启动器命令「\(other)」重复")
       return
     }
+    if let hotKey, hotKey == HoldToTalk.claimedShortcut() {
+      message = String(localized: "和转文字的「按住说话」重复")
+      return
+    }
     action.hotKey = hotKey
     current = hotKey
     message = nil
@@ -323,6 +333,10 @@ struct HotKeyRecorder: View {
       message = String(localized: "和「\(other)」重复")
       return
     }
+    if let hotKey, hotKey == HoldToTalk.claimedShortcut() {
+      message = String(localized: "和转文字的「按住说话」重复")
+      return
+    }
     LauncherModel.setCommandHotKey(hotKey, for: id)
     current = hotKey
     message = nil
@@ -330,6 +344,34 @@ struct HotKeyRecorder: View {
     message =
       hotKey?.swallowHint
       ?? hotKey?.secureInputHint(fallback: HotKeyCenter.secureInputFallbackIsOn)
+  }
+
+  /// 按住说话的组合：同全局动作的规矩（要带修饰键、不收通用编辑键、不收系统切 App 的键），和全局动作、命令查重
+  private func saveHoldToTalk(_ hotKey: HotKey?) {
+    if let hotKey, hotKey.isReservedEditKey {
+      message = String(localized: "这是各 App 通用的快捷键，设成全局会让它在所有 App 里失效")
+      return
+    }
+    if let hotKey, hotKey.isSystemSwitcherKey {
+      message = String(localized: "这是系统切换 App 的快捷键；要让它打开切换窗口，在 设置 › 程序坞预览 里打开「换掉系统的 ⌘Tab」")
+      return
+    }
+    if let hotKey,
+      let other = HotKeyAction.allCases.first(where: { $0.isAvailable && $0.hotKey == hotKey })
+    {
+      message = String(localized: "和「\(other.title)」重复")
+      return
+    }
+    if let hotKey, let other = commandOwner(of: hotKey, except: nil) {
+      message = String(localized: "和启动器命令「\(other)」重复")
+      return
+    }
+    HoldToTalk.setShortcut(hotKey)
+    current = hotKey
+    message = nil
+    if isRecording { stop() } else { center.reloadUnlessSuspended() }
+    // 输密码时它本来就不响应（按住说话在安全输入开着时不工作），不说「加按 ⌃」那句
+    message = hotKey?.swallowHint
   }
 
   /// 哪条命令用了这个组合（名字）：这台 Mac 上没有的那条不算（第 4 批评审：没有那一行、清不掉，会一直挡着）

@@ -11457,6 +11457,40 @@
         }
       }
     },
+    "search.transcribe.holdKey" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hold to talk,right Command,right Option,shortcut,voice typing"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "按住说话,右 Command,右 Option,快捷键,语音输入"
+          }
+        }
+      }
+    },
+    "search.transcribe.holdToTalk" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hold to talk,voice typing,dictation,speak to type,push to talk,microphone,right Command"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "按住说话,语音输入,听写,口述,说话打字,麦克风,右边的 Command"
+          }
+        }
+      }
+    },
     "search.transcribe.language" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -11497,13 +11531,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "live fix,real-time correction,AI,typos,meeting"
+            "value" : "live fix,real-time correction,AI,typos,meeting,hold to talk"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "边录边改,实时纠错,大模型,错字,会议"
+            "value" : "边录边改,实时纠错,大模型,错字,会议,按住说话"
           }
         }
       }
@@ -12483,6 +12517,24 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "下载"
+          }
+        }
+      }
+    },
+    "transcribe.holdShortcut" : {
+      "comment" : "演示：按住说话选了录组合、还没录的时候",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold the Shortcut to Talk"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "按住快捷键说话"
           }
         }
       }
@@ -17097,22 +17149,32 @@
         }
       }
     },
-    "会打开录着时让大模型跟着改（录到的话一句句发给大模型）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Will turn on Fix Errors with AI While Recording (what’s recorded is sent to an AI model sentence by sentence)"
-          }
-        }
-      }
-    },
     "会打开抢先体验" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Early Access will turn on"
+          }
+        }
+      }
+    },
+    "会打开按住说话（按着那个键时开麦克风）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Will turn on Hold to Talk (the microphone turns on while you hold the key)"
+          }
+        }
+      }
+    },
+    "会打开让大模型改错字（说的话会发给大模型）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Will turn on fixing errors with AI (what you say is sent to an AI model)"
           }
         }
       }
@@ -22963,6 +23025,16 @@
         }
       }
     },
+    "单独按住说话，松开就把字粘进光标所在的地方（在设置里打开「按住说话」、换键；按得太短、按成组合键的不算）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold it by itself and talk, let go to paste the text where the cursor is (turn on “Hold to Talk” and change the key in Settings; taps that are too short or part of a shortcut don’t count)"
+          }
+        }
+      }
+    },
     "单色" : {
       "localizations" : {
         "en" : {
@@ -24345,6 +24417,16 @@
         }
       }
     },
+    "只在按着键的时候听" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It listens only while you hold the key"
+          }
+        }
+      }
+    },
     "只在搜索框里，离开后恢复" : {
       "localizations" : {
         "en" : {
@@ -25183,6 +25265,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Waveform Stays"
+          }
+        }
+      }
+    },
+    "右边的 ⇧" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right ⇧"
+          }
+        }
+      }
+    },
+    "右边的 ⌃" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right ⌃"
+          }
+        }
+      }
+    },
+    "右边的 ⌘" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right ⌘"
+          }
+        }
+      }
+    },
+    "右边的 ⌥" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right ⌥"
           }
         }
       }
@@ -26521,6 +26643,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Already used by another Kitty Tools shortcut, so it wasn’t registered"
+          }
+        }
+      }
+    },
+    "和转文字的「按住说话」重复" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same as “Hold to Talk” in Transcribe"
           }
         }
       }
@@ -27901,6 +28033,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Which App"
+          }
+        }
+      }
+    },
+    "在哪个输入框里都行：按着时才开麦克风，刘海岛上跟着出字，松开粘进去、也记进剪贴板历史。按得太短、按成组合键的不算" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Works in any text field: the microphone is on only while you hold the key, the words show up in the Notch, and when you let go they’re pasted in and saved to Clipboard History. Taps that are too short or part of a shortcut don’t count"
           }
         }
       }
@@ -29427,6 +29569,16 @@
         }
       }
     },
+    "大模型 10 秒没回" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The AI model didn’t answer within 10 seconds"
+          }
+        }
+      }
+    },
     "大模型改错字" : {
       "localizations" : {
         "en" : {
@@ -29984,6 +30136,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Secure Input is off"
+          }
+        }
+      }
+    },
+    "安全输入开着，按住说话用不了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Secure Input blocks Hold to Talk"
           }
         }
       }
@@ -35786,6 +35948,16 @@
         }
       }
     },
+    "录一个快捷键…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record a Shortcut…"
+          }
+        }
+      }
+    },
     "录制" : {
       "localizations" : {
         "en" : {
@@ -35852,6 +36024,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "When Done"
+          }
+        }
+      }
+    },
+    "录完再按住说话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Hold to Talk after you stop recording"
           }
         }
       }
@@ -36108,26 +36290,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Records the sound your Mac plays"
-          }
-        }
-      }
-    },
-    "录着时把文字发给大模型？" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Send Text to an AI Model While Recording?"
-          }
-        }
-      }
-    },
-    "录着时让大模型跟着改" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fix Errors with AI While Recording"
           }
         }
       }
@@ -38385,6 +38547,26 @@
         }
       }
     },
+    "打开「按住说话」时听你说话，只在按着键的时候开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listens to you when “Hold to Talk” is on, only while you hold the key"
+          }
+        }
+      }
+    },
+    "打开「按住说话」时认出按住的键、把字粘进输入框" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notices the key you hold and pastes the words into the text field when “Hold to Talk” is on"
+          }
+        }
+      }
+    },
     "打开「词典」" : {
       "localizations" : {
         "en" : {
@@ -39379,6 +39561,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Put the translation back on the screenshot where the text was and pin it in place"
+          }
+        }
+      }
+    },
+    "把说的话发给大模型？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send What You Say to an AI Model?"
           }
         }
       }
@@ -40739,6 +40931,16 @@
         }
       }
     },
+    "按住 %@ 说话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold %@ to Talk"
+          }
+        }
+      }
+    },
     "按住 Esc 两秒" : {
       "localizations" : {
         "en" : {
@@ -40819,6 +41021,16 @@
         }
       }
     },
+    "按住%@ 说话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold %@ to Talk"
+          }
+        }
+      }
+    },
     "按住,长按,⌘,Command,菜单,菜单栏,快捷键列表,快捷键提示,当前 App,多久,辅助功能" : {
       "localizations" : {
         "en" : {
@@ -40835,6 +41047,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hold a key to show"
+          }
+        }
+      }
+    },
+    "按住一个键说话，松开就打出字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold a key to talk, let go to type it"
           }
         }
       }
@@ -40865,6 +41087,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hold the modifier and press Tab to pick a window, then release to switch. W closes, M minimizes, Q quits the app, H hides the app, F toggles full screen, 1–9 jumps to that window, / searches, Esc cancels."
+          }
+        }
+      }
+    },
+    "按住哪个键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key to hold"
           }
         }
       }
@@ -40939,12 +41171,62 @@
         }
       }
     },
+    "按住说话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold to Talk"
+          }
+        }
+      }
+    },
+    "按住说话没能出字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold to Talk didn’t get any text"
+          }
+        }
+      }
+    },
+    "按住说话要麦克风授权" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold to Talk needs microphone access"
+          }
+        }
+      }
+    },
+    "按住这个组合说话，松开出字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold this shortcut to talk, let go to type"
+          }
+        }
+      }
+    },
     "按住选的那个键不放，等一会儿弹出前台 App 的全部快捷键，松手收起" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hold down the chosen key; after a moment all shortcuts of the frontmost app appear, and they go away when you let go"
+          }
+        }
+      }
+    },
+    "按住键说话，说完再松开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold the key while you talk, then let go"
           }
         }
       }
@@ -48403,6 +48685,16 @@
         }
       }
     },
+    "松开就打出字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Types on Release"
+          }
+        }
+      }
+    },
     "柠檬" : {
       "comment" : "便签纸色的名字",
       "localizations" : {
@@ -49315,6 +49607,16 @@
         }
       }
     },
+    "正在出字…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Getting the text…"
+          }
+        }
+      }
+    },
     "正在分别压缩 %lld 项…" : {
       "localizations" : {
         "en" : {
@@ -49361,6 +49663,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Syncing…"
+          }
+        }
+      }
+    },
+    "正在听…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listening…"
           }
         }
       }
@@ -49581,6 +49893,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Controls playback in Music and Spotify when Now Playing can’t read it"
+          }
+        }
+      }
+    },
+    "正在改错字…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fixing errors…"
           }
         }
       }
@@ -50455,26 +50777,6 @@
         }
       }
     },
-    "每说完一句就交给大模型改错字，录完的文字稿就是改过的；改过的字照样标出来、能撤回" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Each finished sentence goes to an AI model to fix misrecognized words, so the transcript is already fixed when you stop; changes are still marked and can be undone"
-          }
-        }
-      }
-    },
-    "每说完一句，文字就发给「%@」，录到的是别人的话也一样。录音本身不上传。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "After each sentence, the text is sent to “%@”, including what other people say. The recording itself isn’t uploaded."
-          }
-        }
-      }
-    },
     "每隔" : {
       "localizations" : {
         "en" : {
@@ -50860,6 +51162,16 @@
         }
       }
     },
+    "没听清" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Didn’t catch that"
+          }
+        }
+      }
+    },
     "没在保持唤醒" : {
       "localizations" : {
         "en" : {
@@ -50870,12 +51182,12 @@
         }
       }
     },
-    "没在转的时候什么都不跑；识别在系统服务里做" : {
+    "没在转的时候什么都不跑；打开了「按住说话」时看着那个键有没有单独按住，按着时才开麦克风；识别在系统服务里做" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nothing runs unless it’s transcribing; recognition happens in a system service"
+            "value" : "Nothing runs unless it’s transcribing; with “Hold to Talk” on, it watches whether that key is held by itself and turns on the microphone only while it is; recognition happens in a system service"
           }
         }
       }
@@ -52604,6 +52916,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t change extensions"
+          }
+        }
+      }
+    },
+    "没能改错字，粘的是原文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t fix errors, so the original was pasted"
           }
         }
       }
@@ -62549,6 +62871,16 @@
         }
       }
     },
+    "设好的组合" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Shortcut"
+          }
+        }
+      }
+    },
     "设置" : {
       "localizations" : {
         "en" : {
@@ -63217,6 +63549,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "After Each Sentence"
+          }
+        }
+      }
+    },
+    "说完的文字会发给「%@」，录到的是别人的话也一样。录音本身不上传。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What you say is sent to “%@” as text, including what other people say. The recording itself isn’t uploaded."
+          }
+        }
+      }
+    },
+    "说完让大模型改错字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fix errors with AI after speaking"
           }
         }
       }
@@ -64514,6 +64866,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Download it before using live captions (transcribing a file asks separately). macOS downloads it from Apple; progress shows in the Notch."
+          }
+        }
+      }
+    },
+    "边录边出字时每说完一句就改，改过的字在文字稿里标出来、能撤回；按住说话松开后先改再粘" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With live captions, each sentence is fixed as you finish it, and fixed words are marked in the transcript so you can undo them; with Hold to Talk, the text is fixed before it’s pasted"
           }
         }
       }
@@ -69944,6 +70306,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mic Starts"
+          }
+        }
+      }
+    },
+    "麦克风打不开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t open the microphone"
           }
         }
       }
