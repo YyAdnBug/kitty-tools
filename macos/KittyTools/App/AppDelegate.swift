@@ -169,6 +169,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   lazy var keyRemapping = KeyRemapping(rulesKey: Prefs.keyRemappingRules)
   /// 触控板手势（插件，TrackpadGestures/）：订不订触控板跟着插件添没添加、绑了什么（apply），做的那一下是 performGesture
   private(set) lazy var trackpadGestures = TrackpadGestures()
+  /// 窗口布局（插件，WindowLayout/）：按下才做，后台什么都不跑；没有辅助功能时岛上说一声、弹系统授权框
+  private(set) lazy var windowLayout: WindowLayout = {
+    let layout = WindowLayout()
+    layout.onNeedsAccess = { [unowned self] in
+      island.show(
+        "需要「辅助功能」授权", detail: "摆窗口要用", tone: .warning, actions: [.settings(for: .accessibility)])
+      Permissions.requestAccessibility()
+    }
+    return layout
+  }()
   /// 鼠标中键、侧键当快捷键（设置 › 快捷键「鼠标按键」，issue #92）：拦截跟着设了的键和辅助功能授权起停（apply），
   /// 热键停着时整条放行（HotKeyCenter.suspend / reload 经 hotKeys.mouseButtons 告诉它），做的那一下是 performTarget
   private(set) lazy var mouseButtons: MouseButtons = {
@@ -1318,6 +1328,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       case .smoothScroll: AnyView(SmoothScrollTab(smoothScroll: smoothScroll))
       case .appShortcuts: AnyView(AppShortcutsTab())
       case .menuBarTidy: AnyView(MenuBarTidyTab(tidy: menuBarTidy))
+      case .windowLayout: AnyView(WindowLayoutTab())
       case .keyRemapping: AnyView(KeyRemappingTab(remapping: keyRemapping))
       case .trackpadGestures:
         AnyView(

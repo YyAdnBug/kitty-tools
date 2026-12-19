@@ -8076,16 +8076,16 @@
     "search.general.homeClick" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "主界面,左键,左键菜单,弹出菜单,菜单栏图标,点图标,关闭主界面,不要主界面,一键关闭,空面板"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Home,Left Click,Left-Click Menu,Show Menu,Menu Bar Icon,Click Icon,Turn Off Home,Disable Home,Hide Home,Empty Panel"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "主界面,左键,左键菜单,弹出菜单,菜单栏图标,点图标,关闭主界面,不要主界面,一键关闭,空面板"
           }
         }
       }
@@ -11814,6 +11814,23 @@
         }
       }
     },
+    "search.windowLayout.hotKeys" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "left half,right half,top half,bottom half,quarter,third,two thirds,maximize,center,restore,move to display,split"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "左半屏,右半屏,上半屏,下半屏,四分之一,三分之一,三分之二,最大化,居中,还原,换屏,分屏"
+          }
+        }
+      }
+    },
     "settings.page.snippets" : {
       "comment" : "设置页名、功能名",
       "extractionState" : "extracted_with_value",
@@ -14647,6 +14664,16 @@
         }
       }
     },
+    "上半屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top Half"
+          }
+        }
+      }
+    },
     "上方列出它的窗口" : {
       "localizations" : {
         "en" : {
@@ -14937,6 +14964,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Next"
+          }
+        }
+      }
+    },
+    "下半屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bottom Half"
           }
         }
       }
@@ -16051,6 +16088,16 @@
         }
       }
     },
+    "中间三分之一" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Center Third"
+          }
+        }
+      }
+    },
     "丹麦语" : {
       "localizations" : {
         "en" : {
@@ -16413,6 +16460,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Each step moves brightness or volume by a quarter of the system’s step, like pressing the brightness or volume keys while holding ⇧⌥."
+          }
+        }
+      }
+    },
+    "什么都不跑；按下快捷键时才读写那一扇窗口，记着摆之前的大小好还原" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing runs in the background. It only reads and moves that one window when you press a shortcut, and remembers the earlier frame for Restore Window"
           }
         }
       }
@@ -20299,6 +20356,16 @@
         }
       }
     },
+    "几乎最大化" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Almost Maximize"
+          }
+        }
+      }
+    },
     "几台 Mac 共用的脚本文件夹，只读" : {
       "localizations" : {
         "en" : {
@@ -24033,6 +24100,16 @@
         }
       }
     },
+    "另一个摆窗口的工具也在运行，同样的快捷键两边都会响；在那边关掉或改掉这些键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another window manager is running, so the same shortcuts trigger both; turn them off or change them there"
+          }
+        }
+      }
+    },
     "另一个收纳菜单栏图标的 App 正在运行" : {
       "localizations" : {
         "en" : {
@@ -25067,6 +25144,36 @@
         }
       }
     },
+    "右三分之一" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right Third"
+          }
+        }
+      }
+    },
+    "右三分之二" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right Two Thirds"
+          }
+        }
+      }
+    },
+    "右上四分之一" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top Right Quarter"
+          }
+        }
+      }
+    },
     "右上角" : {
       "localizations" : {
         "en" : {
@@ -25097,6 +25204,16 @@
         }
       }
     },
+    "右下四分之一" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bottom Right Quarter"
+          }
+        }
+      }
+    },
     "右下角" : {
       "localizations" : {
         "en" : {
@@ -25123,6 +25240,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bottom-Right Tap"
+          }
+        }
+      }
+    },
+    "右半屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right Half"
           }
         }
       }
@@ -25939,6 +26066,16 @@
         }
       }
     },
+    "启动器、菜单栏、触控板手势和鼠标按键里也能摆" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Also works from the Launcher, the menu bar, Trackpad Gestures and mouse buttons"
+          }
+        }
+      }
+    },
     "启动器按用过的次数和时间排序，空搜索框里先列收藏（⌘D 加入），再列「常用」。在「常用」里选中一项按 ⌘⌫ 可以单独移除，⌘Z 撤销。关掉后排序照样按用过的学。" : {
       "localizations" : {
         "en" : {
@@ -26011,6 +26148,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "In Launcher, type the app’s name or an item from its menu; in the panel, press / to search."
+          }
+        }
+      }
+    },
+    "启动器里打「左半」「最大化」「居中」也能摆" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Or type “left half”, “maximize” or “center” in the Launcher"
+          }
+        }
+      }
+    },
+    "启动器里打「左半」「最大化」，菜单栏、触控板手势和鼠标按键里也能摆" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type “left half” or “maximize” in the Launcher; the menu bar, Trackpad Gestures and mouse buttons work too"
           }
         }
       }
@@ -31426,6 +31583,36 @@
         }
       }
     },
+    "左三分之一" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left Third"
+          }
+        }
+      }
+    },
+    "左三分之二" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left Two Thirds"
+          }
+        }
+      }
+    },
+    "左上四分之一" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top Left Quarter"
+          }
+        }
+      }
+    },
     "左上角" : {
       "localizations" : {
         "en" : {
@@ -31456,6 +31643,16 @@
         }
       }
     },
+    "左下四分之一" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bottom Left Quarter"
+          }
+        }
+      }
+    },
     "左下角" : {
       "localizations" : {
         "en" : {
@@ -31482,6 +31679,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bottom-Left Tap"
+          }
+        }
+      }
+    },
+    "左半屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left Half"
           }
         }
       }
@@ -41029,6 +41236,36 @@
         }
       }
     },
+    "按快捷键把前台 App 当前的窗口摆到半屏、四分之一、三分之一或三分之二，最大化、居中，或挪到上一块 / 下一块屏；摆的时候避开菜单栏和程序坞。「还原窗口」回到第一次摆之前的样子。旁白开着时，只带 ⌃⌥ 的键让给旁白（它的导航也用 ⌃⌥）。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press a shortcut to move the front app’s current window to a half, a quarter, a third or two thirds of the screen, maximize or center it, or move it to the previous or next display, keeping clear of the menu bar and Dock. Restore Window puts it back the way it was before the first move. While VoiceOver is on, keys that use only ⌃⌥ are left to VoiceOver (it navigates with ⌃⌥ too)."
+          }
+        }
+      }
+    },
+    "按快捷键把当前窗口摆到半屏、三分之一、最大化或另一块屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move the current window to a half, a third, the full screen or another display with a shortcut"
+          }
+        }
+      }
+    },
+    "按快捷键把当前窗口摆到左右上下半屏、四个角、三分之一或三分之二，最大化、居中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snap the current window to the left, right, top or bottom half, a corner, a third or two thirds, or maximize or center it, with a shortcut"
+          }
+        }
+      }
+    },
     "按快捷键直接进入排在最前面的状态" : {
       "localizations" : {
         "en" : {
@@ -41317,6 +41554,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t move the line"
+          }
+        }
+      }
+    },
+    "挪到上一块 / 下一块屏时大小和位置按比例换算；摆错了一键还原" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moving to the previous or next display keeps its size and position in proportion; one key puts it back"
           }
         }
       }
@@ -42913,6 +43160,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Photography"
+          }
+        }
+      }
+    },
+    "摆的是前台 App 当前的窗口，避开菜单栏和程序坞；「还原窗口」回到第一次摆之前的样子" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moves the front app’s current window, keeping clear of the menu bar and Dock; Restore Window puts it back the way it was before the first move"
+          }
+        }
+      }
+    },
+    "摆窗口要用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needed to move windows"
           }
         }
       }
@@ -45529,6 +45796,26 @@
         }
       }
     },
+    "旁白开着，这个键让给旁白（它的导航也是 ⌃⌥）；关掉旁白就回来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VoiceOver is on, so this key is left to VoiceOver (it navigates with ⌃⌥ too); it comes back when VoiceOver is off"
+          }
+        }
+      }
+    },
+    "旁白开着：只带 ⌃⌥ 的键让给旁白，带 ⌘ 的照常" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VoiceOver is on: keys with only ⌃⌥ are left to VoiceOver; ones with ⌘ still work"
+          }
+        }
+      }
+    },
     "旁边出文字稿" : {
       "localizations" : {
         "en" : {
@@ -46933,6 +47220,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "最大化" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maximize"
           }
         }
       }
@@ -53400,6 +53697,16 @@
         }
       }
     },
+    "添加后按 ⌃⌥← → ↑ ↓ 摆到半屏、⌃⌥↩ 最大化；别的键在快捷键页里看和改" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Once added, press ⌃⌥← → ↑ ↓ for halves and ⌃⌥↩ to maximize; see and change the other keys in Shortcuts"
+          }
+        }
+      }
+    },
     "添加后自己工作，没有快捷键和菜单" : {
       "localizations" : {
         "en" : {
@@ -57317,6 +57624,26 @@
         }
       }
     },
+    "移到上一块屏幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move to Previous Display"
+          }
+        }
+      }
+    },
+    "移到下一块屏幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move to Next Display"
+          }
+        }
+      }
+    },
     "移到始终隐藏" : {
       "localizations" : {
         "en" : {
@@ -57469,6 +57796,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove"
+          }
+        }
+      }
+    },
+    "移除后它的快捷键交还给系统和别的 App；改过的键留着，再添加就回来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removing it hands its shortcuts back to macOS and other apps; keys you changed are kept and come back when you add it again"
           }
         }
       }
@@ -57816,12 +58153,42 @@
         }
       }
     },
+    "窗口,分屏,半屏,左半屏,右半屏,四分之一,三分之一,三分之二,最大化,几乎最大化,居中,还原,换屏,上一块屏幕,下一块屏幕,显示器,快捷键,辅助功能,window,snap,tile,maximize" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "window,split,half,left half,right half,quarter,third,two thirds,maximize,almost maximize,center,restore,move to display,previous display,next display,display,monitor,shortcut,accessibility,snap,tile"
+          }
+        }
+      }
+    },
     "窗口多时自动变小" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gets smaller with more windows"
+          }
+        }
+      }
+    },
+    "窗口布局" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Window Layout"
+          }
+        }
+      }
+    },
+    "窗口布局的位置算法改写自 Rectangle（MIT 许可）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Window Layout’s placement math is adapted from Rectangle (MIT License)"
           }
         }
       }
@@ -63585,6 +63952,16 @@
         }
       }
     },
+    "读写前台窗口的位置和大小；没有它摆不了窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reads and sets the position and size of the front window; without it, windows can’t be moved"
+          }
+        }
+      }
+    },
     "读取「%@」上的内容前先确认一次" : {
       "localizations" : {
         "en" : {
@@ -64760,6 +65137,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restore"
+          }
+        }
+      }
+    },
+    "还原窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Window"
           }
         }
       }
@@ -69033,16 +69420,16 @@
     },
     "阿里云翻译出错（错误码 %@）：%@" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "阿里云翻译出错（错误码 %1$@）：%2$@"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alibaba Cloud Translate error (code %1$@): %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "阿里云翻译出错（错误码 %1$@）：%2$@"
           }
         }
       }

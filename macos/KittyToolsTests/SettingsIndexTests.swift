@@ -178,6 +178,8 @@ struct SettingsIndexTests {
       .launcherScripts, .translateServices,
       // 「收起方式」别处同字不同义，用显式 key（MenuBarTidyTab.engineTitle）
       .menuBarTidyEngine,
+      // 「快捷键 ›」那一行的标题在共用零件 HotKeysLink 里（页名 SettingsPage.hotkeys）
+      .windowLayoutHotKeys,
     ]
     for item in SettingsItem.allCases where !skipped.contains(item) {
       let title = "\"" + item.info.title.key + "\""

@@ -49,13 +49,16 @@ struct StatusMenuLayoutTests {
       #expect(list.contains(.action(single)))
     }
     #expect(!list.contains(.action(.home)))
+    // 窗口布局（2026-12-19）：十九项收在一个子菜单里
+    #expect(submenu(list, "窗口布局")?.actions == HotKeyAction.windowLayoutActions)
     let tail: [StatusMenuLayout.Entry] = [
       .separator, .extra(.pauseClipboard), .hotKeyBlock, .separator, .extra(.settings),
       .extra(.about), .extra(.updates), .extra(.quit),
     ]
     #expect(Array(list.suffix(tail.count)) == tail)
-    // 原来全开 32 项左右；现在外面 20 行出头（含分隔线）：每多一个插件多一行（2026-12-09 菜单栏收纳那一行 24 → 25）
-    #expect(list.count <= 25)
+    // 原来全开 32 项左右；现在外面 20 行出头（含分隔线）：每多一个插件多一行（2026-12-09 菜单栏收纳那一行 24 → 25，
+    // 2026-12-19 窗口布局那一行 25 → 26）
+    #expect(list.count <= 26)
   }
 
   /// 录着屏、有钉图：停止和暂停、两项钉图放最上面（钉图不再在截图那一节里）

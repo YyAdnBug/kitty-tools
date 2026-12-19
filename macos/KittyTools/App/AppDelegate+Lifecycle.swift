@@ -663,6 +663,7 @@ extension AppDelegate {
     if turnedOff.contains(.appShortcuts) { appShortcuts.stop() }
     if turnedOff.contains(.keyRemapping) { keyRemapping.stop() }
     if turnedOff.contains(.menuBarTidy) { menuBarTidy.stop() }  // 白名单撤掉、收起的图标全部回来
+    if turnedOff.contains(.windowLayout) { windowLayout.forgetAll() }
     if turnedOff.contains(.reminders) { reminders.stop() }
     idleReclaim.schedule()  // 关掉的功能占着的缓存跟着还
   }

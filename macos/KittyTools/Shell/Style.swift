@@ -588,6 +588,11 @@ enum Style {
       light: NSColor(srgbRed: 0.58, green: 0.30, blue: 0.60, alpha: 1),
       dark: NSColor(srgbRed: 0.78, green: 0.52, blue: 0.82, alpha: 1))
 
+    /// 窗口布局（插件，2026-12-19）：自定义的陶土色（比快捷键的系统橙偏红、偏暗，比状态屏的棕饱和；红是危险色）
+    static let windowLayout = Style.dynamic(
+      light: NSColor(srgbRed: 0.76, green: 0.38, blue: 0.26, alpha: 1),
+      dark: NSColor(srgbRed: 0.92, green: 0.56, blue: 0.43, alpha: 1))
+
     /// 种类色块上的符号色：白；便签的黄上白色只有约 1.5:1，换成 black 0.85（同强调色选黄时 onBrand 的做法）
     static func onTile(_ color: Color) -> Color { color == notes ? .black.opacity(0.85) : .white }
   }

@@ -662,6 +662,8 @@ struct SnapshotProbeTests {
       case .transcribe: AnyView(EmptyView())
       // 没 start()：不放小箭头、不开白名单、不读菜单栏
       case .menuBarTidy: AnyView(MenuBarTidyTab(tidy: MenuBarTidy(), trusted: false))
+      // 授权按固定的「没给」画
+      case .windowLayout: AnyView(WindowLayoutTab(trusted: false))
       // 系统的三指手势、触控板在不在按固定的画（图不跟着机器变）
       case .trackpadGestures: AnyView(TrackpadGesturesTab(fixed: .init()))
       case .translate:

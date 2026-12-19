@@ -162,6 +162,10 @@ enum WhatsNew {
     Entry(
       id: "window-switcher", version: "0.11.1", feature: .dockPreview,
       actions: [.windowSwitcher, .windowSwitcherApp], page: .dockPreview, section: "切换窗口"),
+    // 下一版（2026-12-19 写的 0.12.0；发版时版本号不是它就改）：新插件「窗口布局」（同菜单栏收纳在侧栏「插件」那一行标）
+    Entry(
+      id: "plugin-window-layout", version: "0.12.0", feature: nil, page: .plugins,
+      plugin: .windowLayout),
   ]
 
   /// 一版最多标几个（拍板 B1：标多了到处都是「新」，等于没标）。同一版的几个新插件算一个：都只标在「全部插件」一处

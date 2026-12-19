@@ -47,7 +47,7 @@ struct SettingsListTests {
         .notes,
         .reminders, .statusScreen, .launchpad, .dockPreview, .finderMenu, .keepAwake,
         .bluetoothSnooze, .smoothScroll, .appShortcuts, .keyRemapping, .trackpadGestures,
-        .transcribe, .menuBarTidy,
+        .transcribe, .menuBarTidy, .windowLayout,
         .island, .hotkeys, .about,
       ])
     // 分组盖住侧栏里的每一页（插件的页算「插件」那一行）、和 allCases 同序

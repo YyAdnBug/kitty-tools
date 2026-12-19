@@ -145,6 +145,7 @@ LaunchServices 按调用方 App 自己的语言给，界面定成中文时英文
 | 边缘滑动 / 每步距离 / 触感 / 细调 · 轻柔 / 层次 / 强劲 · 左边 / 右边 / 上边 / 下边 | Edge Swipes / Step Distance / Haptics / Fine Steps · Gentle / Layered / Strong · Left / Right / Top / Bottom | 触控板手势插件（2026-11-30，issue #59 E1）；句子里写 edge swipes |
 | 刘海岛 / 打开刘海岛 | Notch / Open Notch | 不用 Dynamic Island |
 | 菜单栏收纳 / 收起 · 常显 · 始终隐藏 / 小箭头 | Menu Bar Tidy / Hidden · Shown · Always Hidden / the arrow | 插件（2026-12-09）；界面不写别的收纳工具的名字，说「another menu bar organizer」 |
+| 窗口布局 / 左半屏 · 左上四分之一 · 左三分之一 · 左三分之二 / 最大化 · 几乎最大化 · 居中 / 还原窗口 / 移到上一块 · 下一块屏幕 | Window Layout / Left Half · Top Left Quarter · Left Third · Left Two Thirds / Maximize · Almost Maximize · Center / Restore Window / Move to Previous · Next Display | 插件（2026-12-19）；屏幕在句子里写 display |
 | 提示 / 活动（刘海岛上） | Notices / Activities | |
 | 主界面 | Home | |
 | 功能 / 插件 | Features / Plugins | |
