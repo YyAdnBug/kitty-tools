@@ -12,7 +12,7 @@
 //   设备的地址（Prefs.bluetoothSnoozeDevices，先记再关），蓝牙开起来后等 2 秒（键鼠多半自己就回来了），还没连上的用公开的
 //   IOBluetoothDevice.openConnection（异步那个，回调对象 ConnectWaiter）一个个连，每个最多等 10 秒，**连不上的不再试第二轮**。
 //   做法看的 blueutil（MIT）的 connect，只是调同一个公开接口，一行代码没拷。地址只在偏好里待到连完，日志只记几个。
-//   12-18 评审后：**只连外设**（设备大类 peripheral：键盘、鼠标、触控板、手柄），耳机、音箱这类音频设备交给系统自己切——
+//   12-18 评审后：**不连音频设备**（设备大类 audio：耳机、音箱交给系统自己切；别的照连，低功耗的键鼠有的大类报 0，按外设才连会漏）——
 //   合盖后在手机上用着的耳机，醒来不该被 Mac 主动抢回来（这个插件的初衷之一）。连到一半又合盖：记下的 = 已经连回的 + 还没
 //   轮到的（pending）。回调对象在回调到来之前一直有人拿着（ConnectWaiter.alive；等不到回调的话 waiterLimit 后放手）。
 // - 开关蓝牙用私有的 IOBluetoothPreferenceGet/SetControllerPowerState（Bluesnooze、blueutil 都用它；2026-11-16 在 27.0.1 上
@@ -215,17 +215,18 @@ nonisolated enum Bluetooth {
     unsafeBitCast(pointer, to: Setter.self)(on ? 1 : 0)
   }
 
-  /// 此刻连着的、配对过的外设（键盘、鼠标、触控板、手柄这类）的地址（公开的 IOBluetoothDevice；要先有蓝牙授权）。
+  /// 此刻连着的、配对过的、醒来要连回的设备的地址（公开的 IOBluetoothDevice；要先有蓝牙授权）。
   /// 耳机、音箱这类音频设备不算：交给系统自己切换
   @MainActor static func connectedPeripherals() -> [String] {
     (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? [])
-      .filter { $0.isConnected() && isPeripheral(major: $0.deviceClassMajor) }
+      .filter { $0.isConnected() && reconnects(major: $0.deviceClassMajor) }
       .compactMap(\.addressString)
   }
 
-  /// 设备大类是不是外设（纯函数，单测；蓝牙规范的大类编号：0x05 外设，0x04 音频）
-  static func isPeripheral(major: BluetoothDeviceClassMajor) -> Bool {
-    major == BluetoothDeviceClassMajor(kBluetoothDeviceClassMajorPeripheral)
+  /// 这个大类醒来要不要连回（纯函数，单测；蓝牙规范的大类编号：0x04 音频不连，别的连——0x05 外设是键盘、鼠标、触控板、手柄，
+  /// 低功耗的键鼠有的报 0（未分类），只认 0x05 会把它们漏掉）
+  static func reconnects(major: BluetoothDeviceClassMajor) -> Bool {
+    major != BluetoothDeviceClassMajor(kBluetoothDeviceClassMajorAudio)
   }
 
   /// 连一个设备（C2）：异步的 openConnection，等它的回调或 timeout，连上了返回 true

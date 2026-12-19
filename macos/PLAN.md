@@ -3012,7 +3012,7 @@ https://claude.ai/artifact/XoVR1NbXnrG1Venc4op9ZM（9 题，用户「全部按�
   做法对照的是 blueutil（MIT）的 connect，只是调同一个公开接口，代码没拷。原来醒来后的核对从「5 秒后看一眼」改成每半秒看一次（最多 5 秒、
   照旧再试一次）。这是本 App 第一次链接 IOBluetooth（公开的那部分；私有的开关照旧按名字找）。单测 `BluetoothSnoozeTests.reconnectList`；
   真的连只在真机，手测 HANDTEST「全局优化插件手测」第 7–9 条。
-  - **评审后（2026-12-18）**：只连回外设（设备大类 peripheral 0x05：键盘、鼠标、触控板、手柄；`Bluetooth.connectedPeripherals`），耳机、音箱这类
+  - **评审后（2026-12-18）**：不连回音频设备（设备大类 audio 0x04；`Bluetooth.reconnects`：一开始只认外设 0x05，主会话复查时改了——低功耗的键鼠有的大类报 0，会被漏掉），耳机、音箱这类
     音频设备交给系统自己切——合盖后在手机上用着的耳机醒来不该被 Mac 主动抢回来（插件的初衷之一；设置页组标题的 ⓘ 写着）。回调对象 `ConnectWaiter`
     在回调到来之前由 `ConnectWaiter.alive`（Mutex 里的表）拿着，回调到了自己拿掉，一直不回调 5 分钟后放手（原来只活到我们这边等完，超时后系统再回调会
     落在放掉的对象上）。连回到一半又合盖：记下的 = 此刻连着的 + 还没轮到的（`pending`、纯函数 `toRemember`）。单测 `rememberAndPeripheralsOnly`；
