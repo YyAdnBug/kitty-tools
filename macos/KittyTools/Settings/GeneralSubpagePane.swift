@@ -227,7 +227,7 @@ extension GeneralPane {
         .frame(height: 11)
         .background(Style.controlFill, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
       } else {
-        Capsule().fill(on ? Color(nsColor: .controlAccentColor) : Color.primary.opacity(0.15))
+        Capsule().fill(on ? Style.brand : Color.primary.opacity(0.15))
           .frame(width: 16, height: 9)
           .overlay(alignment: on ? .trailing : .leading) {
             Circle().fill(.white).padding(1)

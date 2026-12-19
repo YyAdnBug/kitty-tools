@@ -228,7 +228,7 @@ struct FinderMenuPane: View {
               .padding(.horizontal, 2)
               .background(
                 RoundedRectangle(cornerRadius: 2, style: .continuous).fill(
-                  file == selected ? Color.accentColor : .clear)
+                  file == selected ? Style.brand : .clear)
               )
               .frame(width: 48)
           }
