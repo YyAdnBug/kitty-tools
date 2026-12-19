@@ -173,20 +173,42 @@ final class StatusItem: NSObject, NSMenuDelegate {
     adopt(menu)
   }
 
-  /// 高亮的那一行图标换成白色模板图、离开的换回家族色（第五轮体检 A4④）
+  /// 换了高亮、图还没跟上的那几层菜单，和各层最后一次说要高亮的那一项（等 settleNow）
+  private var unsettled: [(menu: NSMenu, item: NSMenuItem?)] = []
+  /// 高亮在一行上停多久才换图。ponytail: 拍脑袋的 60 ms（快速划过时一行只停十几到几十毫秒），26 上手测再调
+  private static let settleDelay: TimeInterval = 0.06
+
+  /// 高亮的那一行图标换成白色模板图、离开的换回家族色（第五轮体检 A4④），**停稳了再换**（2026-12-09，用户报 macOS 26 上
+  /// 快速上下划时高亮跟不上）：改 item.image 会让开着的菜单把那一项重排重画，原来每过一行就改两张；现在这里只记下哪一层要高亮哪一项，
+  /// 高亮在一行上停够 settleDelay 才换，快速划过时一张图都不改。延时挂在 common 模式里，菜单跟踪时照样到点
   func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
-    // 这一层里别的都换回去（不靠 highlightedItem 在这一刻是不是旧的那项）
-    for other in menu.items where other !== item { Self.highlight(other, false) }
-    if let item { Self.highlight(item, true) }
+    unsettled.removeAll { $0.menu === menu }
+    unsettled.append((menu, item))
+    NSObject.cancelPreviousPerformRequests(
+      withTarget: self, selector: #selector(settleNow), object: nil)
+    perform(#selector(settleNow), with: nil, afterDelay: Self.settleDelay, inModes: [.common])
   }
 
-  /// 收起时这一层全换回彩色（子菜单收起时不一定先收到 willHighlight(nil)）
+  /// 到点时各层照最后一次 willHighlight 说的那一项换（不读 highlightedItem：只认系统明说的）
+  @objc private func settleNow() {
+    for (menu, item) in unsettled { Self.settle(menu, highlighted: item) }
+    unsettled = []
+  }
+
+  /// 收起时这一层全换回彩色（子菜单收起时不一定先收到 willHighlight(nil)），还没到点的也不再换（不然收起后又换上模板图）
   func menuDidClose(_ menu: NSMenu) {
-    for item in menu.items { Self.highlight(item, false) }
+    unsettled.removeAll { $0.menu === menu }
+    Self.settle(menu, highlighted: nil)
+  }
+
+  /// 这一层里高亮着的那一项换成模板图，别的都换回彩色（单测）
+  static func settle(_ menu: NSMenu, highlighted: NSMenuItem?) {
+    for item in menu.items { highlight(item, item === highlighted) }
   }
 
   /// 菜单栏菜单里家族色的图标在高亮时换成模板图（第五轮体检 A4④）：系统的高亮是强调色的底、字反白，家族色的符号在上面
-  /// 几乎看不见；模板图跟着字一起反白。NSMenuItem 没有「高亮时的图」，由菜单的代理在 willHighlight 时换。
+  /// 几乎看不见（剪贴板是系统蓝，默认的蓝色高亮上整个没了）；模板图跟着字一起反白。NSMenuItem 没有「高亮时的图」，
+  /// 由菜单的代理在高亮停稳后换（settle）。
   /// 记的是 addAction 放上去的两张图（彩色、模板），按菜单项认；每次重建菜单时清空。只换之后没被换掉的那张
   /// （状态屏的状态行换成了表情，不动）
   static var menuImages: [ObjectIdentifier: (colored: NSImage?, plain: NSImage)] = [:]

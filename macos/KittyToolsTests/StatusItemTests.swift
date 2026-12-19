@@ -174,4 +174,18 @@ struct StatusItemTests {
     StatusItem.highlight(item, true)
     #expect(item.image === colored)
   }
+
+  /// 高亮停稳后（StatusItem.settle）：这一层只有高亮着的那一项是模板图；换了高亮，旧的那项换回去；没高亮（收起、停在分隔线上）全换回
+  @Test func settledHighlightLeavesOneTemplate() throws {
+    let menu = NSMenu()
+    let shot = menu.addAction("截图", symbol: "camera", color: .systemPink) {}
+    let clip = menu.addAction("剪贴板", symbol: "doc.on.clipboard", color: .systemBlue) {}
+    let colored = try #require(shot.image)
+    StatusItem.settle(menu, highlighted: shot)
+    #expect(shot.image?.isTemplate == true && clip.image?.isTemplate == false)
+    StatusItem.settle(menu, highlighted: clip)
+    #expect(shot.image === colored && clip.image?.isTemplate == true)
+    StatusItem.settle(menu, highlighted: nil)
+    #expect(shot.image === colored && clip.image?.isTemplate == false)
+  }
 }
