@@ -884,6 +884,89 @@ struct ScreenshotSnapshotTests {
     }
   }
 
+  /// 录屏叠加摄像头（2026-12-19，RecordCamera）：框选调整时录制条（摄像头关 / 开）和跟着选区右下角的小窗（占位：不开摄像头）、
+  /// 小窗三档、悬停时下面的控件（[小][中][大] ｜ [✕]，当前中号染强调色）、录制 HUD 带摄像头开关（关 / 开）。
+  /// 只出 shot-record-camera- 开头的几张：-only-testing:'KittyToolsTests/ScreenshotSnapshotTests/renderRecordCamera()'
+  @Test(.enabled(if: directory != nil)) func renderRecordCamera() throws {
+    let desktop = try Self.desktop()
+    let bounds = CGRect(x: 0, y: 0, width: 1200, height: 800)
+    let visible = bounds.insetBy(dx: 0, dy: 24).offsetBy(dx: 0, dy: -12)
+    let region = CGRect(x: 160, y: 260, width: 640, height: 400)
+    let suite = TestDefaults.name("kitty-snapshot-camera")
+    let prefs = try #require(UserDefaults(suiteName: suite))
+    defer { TestDefaults.remove(suite) }
+    func desk() -> NSView {
+      let root = NSView(frame: bounds)
+      root.wantsLayer = true
+      root.layer?.contents = desktop
+      return root
+    }
+    func bubble(_ frame: CGRect) -> CameraBubble {
+      let view = CameraBubble(frame: frame)
+      view.layoutSubtreeIfNeeded()
+      return view
+    }
+    // 框选调整：选区边框（录制中那种静止的）+ 录制条，开着摄像头时选区右下角一个中号小窗
+    for (name, on) in [("record-camera-bar-off", false), ("record-camera-bar-on", true)] {
+      prefs.set(on, forKey: Prefs.screenRecordCamera)
+      let root = desk()
+      let border = ScrollBorderView(animates: false)
+      border.frame = region.insetBy(dx: -ScrollBorderView.margin, dy: -ScrollBorderView.margin)
+      root.addSubview(border)
+      let bar = RecordBar(defaults: prefs)
+      bar.frame.origin =
+        SelectionView.toolbarPlacement(
+          size: bar.frame.size, selection: region, in: bounds, tray: 0
+        ).origin
+      root.addSubview(bar)
+      var crop = region.union(bar.frame)
+      if on {
+        let frame = RecordCamera.defaultFrame(
+          diameter: RecordCamera.Size.medium.diameter, region: region, visible: visible)
+        root.addSubview(bubble(frame))
+        crop = crop.union(frame)
+      }
+      try shoot(offscreen(root), name, crop: crop.insetBy(dx: -24, dy: -24))
+      try shootContent(bar, name)
+    }
+    // 三档并排（小、中、大），最右边那个下面挂着悬停控件
+    do {
+      let root = desk()
+      var x: CGFloat = 120
+      var frames: [CGRect] = []
+      for size in RecordCamera.Size.allCases {
+        let frame = CGRect(x: x, y: 300, width: size.diameter, height: size.diameter)
+        root.addSubview(bubble(frame))
+        frames.append(frame)
+        x = frame.maxX + 60
+      }
+      let controls = CameraControls()
+      controls.select(.medium)
+      let large = frames[2]
+      controls.frame.origin = RecordCamera.controlsOrigin(
+        size: controls.frame.size, bubble: large, screen: bounds)
+      root.addSubview(controls)
+      frames.append(controls.frame)
+      try shoot(
+        offscreen(root), "record-camera-sizes",
+        crop: frames.dropFirst().reduce(frames[0]) { $0.union($1) }.insetBy(dx: -24, dy: -24))
+      try shootContent(controls, "record-camera-controls")
+    }
+    // 录制 HUD：⏸ 前面的摄像头开关（关 / 开），带声音图标
+    for (name, on) in [("record-camera-hud-off", false), ("record-camera-hud-on", true)] {
+      let root = desk()
+      let hud = RecordingHUD(
+        state: .recording(12), stopKey: "⌥R", systemAudio: true, microphone: true, camera: on)
+      hud.removeFromSuperview()
+      hud.frame.origin = RecordingHUD.origin(
+        size: hud.frame.size, region: region, screen: bounds, visible: visible,
+        isFullScreen: false, dragged: nil, trailing: hud.trailing)
+      root.addSubview(hud)
+      try shoot(offscreen(root), name, crop: hud.frame.insetBy(dx: -24, dy: -24))
+      try shootContent(hud, name)
+    }
+  }
+
   /// 第七轮体检 N8：录音 HUD 计时下面写这一次用的麦克风（假设备名）——录制中、名字很长（尾部截断）、暂停、没听到声音、
   /// 「两者」麦克风断开、只录系统声音（没有那一行）；-align 是待录条（名字只在麦克风钮的悬停提示里）原地换成带名字的录制态，
   /// 右边线不动。图名 shot-record-mic-…（26 起玻璃屏外画成一块白，另有一张 -content 只画内容）

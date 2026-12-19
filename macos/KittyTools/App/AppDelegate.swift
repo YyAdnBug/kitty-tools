@@ -39,6 +39,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   var shotCountdown: ShotCountdown?
   /// 录屏会话（框选之后、开录到文件挪好）：在录时录屏的入口都是停止；录制中照样能截图、识字、截图翻译（C9）
   var recorder: ScreenRecorder?
+  /// 录屏叠加的摄像头小窗（2026-12-19）：录屏框选时跟着选区出来，开录后交给 recorder，同一时间只有一个
+  lazy var recordCamera = RecordCamera()
   /// 录音会话（录音第 5 批，开录到文件挪好）：在录时录音的入口都是停止；和录屏互斥（C9-a）。手测反馈第 3 批起它可能还在
   /// 待录（控制条出来了、没开始，isStarted 为 false）：这时录音的入口是开始，不算在录（菜单标题、互斥、更新、退出都不看它）
   var audioRecorder: AudioRecorder?

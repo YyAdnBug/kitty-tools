@@ -97,7 +97,7 @@ extension AppDelegate {
               $0, lastRegion: lastRegion, preselect: repeatingLastRegion,
               autoTranslate: autoTranslate,
               recordingBlocker: { [weak self] in self?.recordingBlocker(.screen) },
-              translate: translate)
+              translate: translate, camera: recordCamera)
           })
       else { return nil }
       return await handleCapture(outcome)

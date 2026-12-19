@@ -338,6 +338,12 @@ enum Prefs {
   /// 不重复）：开着时不录声音（系统声音、麦克风、边录边出字三颗变灰，它们自己记的值不动）、录满 1 分钟自动停，停下后
   /// 自动转成 GIF（VideoJob）、只留 GIF；转不成 / 取消就存成录屏
   nonisolated static let screenRecordGIF = "screenRecordGIF"
+  /// 录制条的「摄像头」开关（2026-12-19 拍板 R1–R2，PLAN §10「录屏叠加摄像头」；默认关，记住上次，设置页不重复）：开着时屏幕上
+  /// 一个圆形的摄像头小窗（RecordCamera），录屏照常把它录进去。没问过授权时打开只记偏好，按开始、遮罩收起后才问；被拒写回关。
+  /// 跟着这台 Mac 的摄像头和授权走：不同步（SettingsSync.localKeys），照常跟着导出
+  nonisolated static let screenRecordCamera = "screenRecordCamera"
+  /// 摄像头小窗的大小：RecordCamera.Size 的 rawValue——小 / 中（默认）/ 大（小窗悬停时下面那条控件里换）
+  nonisolated static let screenRecordCameraSize = "screenRecordCameraSize"
   /// 录屏、录音用哪个麦克风（第四轮体检 X18，Windows RecordMicrophoneDevice；第七轮体检 N8 起录音也用，键名照旧）：
   /// AVCaptureDevice 的 uniqueID，没有 = 跟随系统输入。设备编号是这台 Mac 的：**不注册默认值**，不导出、不同步
   nonisolated static let screenRecordMicrophoneDevice = "screenRecordMicrophoneDevice"
@@ -1089,6 +1095,8 @@ enum Prefs {
       screenRecordShowsClicks: false,
       screenRecordShowsKeys: false,
       screenRecordGIF: false,
+      screenRecordCamera: false,
+      screenRecordCameraSize: RecordCamera.Size.medium.rawValue,
       audioRecordSource: AudioRecorder.Source.microphone.rawValue,
       audioRecordStartsImmediately: false,
       statusScreenExitHint: true,

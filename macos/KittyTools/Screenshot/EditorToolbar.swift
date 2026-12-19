@@ -6,8 +6,8 @@
 //   松手 40 ms 后从靠选区的那条边长出来（pop，bounce 0.18），拖动 / 缩放 / 平移选区时淡出让位；
 // - 样式托盘 StyleBar：高 34、圆角 10，按工具出 8 色点 ｜ 三档 ｜ 选项分段，锚在当前工具按钮下方 6 pt，换工具时位置和宽度 settle；
 // - HUDMenu：遮罩里的 HUD 弹出菜单（保存 ▾，之后尺寸胶囊的比例菜单也用它），不用 NSMenu（菜单层级低于遮罩，会被压在下面）；
-// - 录制条 RecordBar（录屏框选的调整阶段，放在主栏的位置）：一段 HUD 胶囊 [系统声音][麦克风][显示点按][显示按键] ｜
-//   [取消][● 开始录制]，长出 / 淡出同主栏；四个开关记在偏好里（录屏第 4 批；显示按键是手测反馈第 2 批加的）。
+// - 录制条 RecordBar（录屏框选的调整阶段，放在主栏的位置）：一段 HUD 胶囊 [系统声音][麦克风][显示点按][显示按键][摄像头] ｜
+//   [取消][● 开始录制]，长出 / 淡出同主栏；开关记在偏好里（录屏第 4 批；显示按键是手测反馈第 2 批加的，摄像头 2026-12-19）。
 // 永远深色（和系统 ⌘⇧5 一致）：模糊的是窗口里的冻结帧（withinWindow）；macOS 26 起材质是深色液态玻璃（HUDBar，
 // 主栏两段放进一个 NSGlassEffectContainerView，mac-whisker §2）。按钮都 acceptsFirstMouse（遮罩不是 key 的
 // 那块屏上也一点就响应）、不抢第一响应者（输入文字时点按钮不打断输入）。
@@ -637,14 +637,16 @@ final class EditorToolbar: PopView {
 /// 还暗）；换图走 .replace；点了就写偏好（记住上次，设置页不重复）并播报新状态，开录时 ScreenRecorder 读；每次长出来都按
 /// 偏好重画（多屏时每块屏各一根，别的屏上点过的这根要跟上）。
 /// 麦克风没问过授权时打开只记偏好：遮罩开着时系统授权框会被压在下面，按开始、遮罩收起后才问；显示按键要辅助功能授权，
-/// 同样只记偏好，开录时没授权就这次不显示、开关弹回
+/// 同样只记偏好，开录时没授权就这次不显示、开关弹回。摄像头（2026-12-19，录屏叠加摄像头）：点了出圆形小窗（RecordCamera，
+/// SelectionView.syncCamera 摆），授权同麦克风
 final class RecordBar: HUDBar {
   enum Item: CaseIterable {
-    case gif, systemAudio, microphone, clicks, keys, captions, cancel, start
+    case gif, systemAudio, microphone, clicks, keys, camera, captions, cancel, start
 
     /// 前面那几个开关：边录边出字（转文字第 5 批，拍板 L1）只在添加了转文字插件、这台 Mac 支持时有
     static var toggles: [Item] {
-      [.gif, .systemAudio, .microphone, .clicks, .keys] + (showsCaptions ? [.captions] : [])
+      [.gif, .systemAudio, .microphone, .clicks, .keys, .camera]
+        + (showsCaptions ? [.captions] : [])
     }
 
     /// GIF 开着时用不了的（GIF 没有声音）：变灰，自己记的值不动
@@ -664,10 +666,10 @@ final class RecordBar: HUDBar {
   /// 才查，这一次框选里记住
   private lazy var input = Self.currentInput(defaults)
 
-  /// 栏宽：按钮都是定宽的——左边 4 + GIF 32 + 分隔线 9（两边各 2）+ 四个开关 32（间距 2；有边录边出字时五个，多 34）
+  /// 栏宽：按钮都是定宽的——左边 4 + GIF 32 + 分隔线 9（两边各 2）+ 五个开关 32（间距 2；有边录边出字时六个，多 34）
   /// + 分隔线 9（两边各 2）+ ✕ 32 + 4 + ● 28 + 右边 6，再加材质的内缩。录制 HUD 接在录制条的位置、右边线对着它的右边线时用
   /// （RecordingHUD.origin：那时录制条已经随遮罩收了）；单测锁住它和真的栏一样宽——往栏里加减钮要跟着改
-  static var width: CGFloat { 266 + (Item.showsCaptions ? 34 : 0) + 2 * materialInset }
+  static var width: CGFloat { 300 + (Item.showsCaptions ? 34 : 0) + 2 * materialInset }
 
   /// 这次会用的麦克风（录制条、录音控制条待录时的麦克风开关共用；慢，见上）：设置 › 录制「麦克风」选的那个，没选、选的
   /// 不在了是系统默认的输入（第七轮体检 N8，原来一直写系统默认的）
@@ -727,6 +729,9 @@ final class RecordBar: HUDBar {
     super.grow(show, from: edge, anchorX: anchorX)
   }
 
+  /// 摄像头的偏好在别处改了（点了小窗的 ✕）：那颗开关跟上，带 .replace 过渡（只换它：没变的也放过渡会缩一下再弹回来）
+  func refreshCamera() { applyToggles(animated: true, only: .camera) }
+
   /// 开关：写偏好、换图、播报新状态（不带设备名，不在点击路径上查设备）；也交给 onClick（点栏上的钮算点在 HUD 菜单外面、
   /// 先提交尺寸输入，同截图主栏）
   @objc private func clicked(_ sender: NSButton) {
@@ -755,6 +760,7 @@ final class RecordBar: HUDBar {
     case .microphone: Prefs.screenRecordMicrophone
     case .clicks: Prefs.screenRecordShowsClicks
     case .keys: Prefs.screenRecordShowsKeys
+    case .camera: Prefs.screenRecordCamera
     case .captions: Prefs.transcribeLive
     case .cancel, .start: nil
     }
@@ -777,6 +783,7 @@ final class RecordBar: HUDBar {
         case .systemAudio: on ? "speaker.wave.2.fill" : "speaker.slash.fill"
         case .microphone: on ? "mic.fill" : "mic.slash.fill"
         case .keys: on ? "keyboard.fill" : "keyboard"
+        case .camera: on ? "video.fill" : "video.slash.fill"
         case .captions: on ? "captions.bubble.fill" : "captions.bubble"
         default: on ? "cursorarrow.click.2" : "cursorarrow"
         }
@@ -799,6 +806,7 @@ final class RecordBar: HUDBar {
     case .keys:
       return Self.keysTip(
         on: on, shortcutsOnly: defaults.bool(forKey: Prefs.screenRecordKeysShortcutsOnly))
+    case .camera: return Self.cameraTip(on: on)
     case .captions:
       return on
         ? String(localized: "边录边出字：开\n录完就是文字稿，存在录屏旁边") : String(localized: "边录边出字：关")
@@ -840,6 +848,11 @@ final class RecordBar: HUDBar {
     return shortcutsOnly
       ? String(localized: "显示按键：开\n只显示快捷键，打字不进画面")
       : String(localized: "显示按键：开\n按下的键会录进画面，要输密码先关掉")
+  }
+
+  /// 摄像头开关的提示（纯函数）：开着时第二行说小窗会录进画面、能拖
+  nonisolated static func cameraTip(on: Bool) -> String {
+    on ? String(localized: "摄像头：开\n小窗会录进画面，能拖到任何地方") : String(localized: "摄像头：关")
   }
 
   /// 麦克风开关的提示（纯函数，配单测）：开时带设备名；当前输入是蓝牙时（开关两态都）再加一句，免得打开了才发现音质变差

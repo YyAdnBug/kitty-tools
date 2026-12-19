@@ -75,12 +75,28 @@ extension SelectionView {
       switch item {
       case .cancel: session.finish(nil)
       case .start: startRecording()
+      // 摄像头：偏好录制条记好了，小窗按它出 / 收
+      case .camera: syncCamera()
       case .gif, .systemAudio, .microphone, .clicks, .keys, .captions: break  // 开关录制条自己记偏好
       }
     }
     bar.isHidden = true
     addSubview(bar)
     recordBar = bar
+  }
+
+  /// 录屏的摄像头小窗（2026-12-19）：录制条上开着摄像头、这块屏有确定的选区时摆到选区右下角、跟着走；哪块屏都没有选区了先
+  /// 藏起来；关了摄像头就收。会话没给小窗（单测、截图自检）时什么都不做
+  func syncCamera() {
+    guard mode == .record, session.camera != nil else { return }
+    let on = RecordCamera.isOn(styleDefaults)
+    if on, isAdjusting, let selection, let window {
+      session.showCamera(
+        region: selection.offsetBy(dx: window.frame.minX, dy: window.frame.minY),
+        visible: window.screen?.visibleFrame ?? window.frame)
+    } else if !on || !session.views.contains(where: { $0.isAdjusting && $0.selection != nil }) {
+      session.hideCamera(closing: !on)
+    }
   }
 
   /// 工具栏在选区下方 10 pt，水平按设置 › 截图「工具栏位置」靠右（右边线对齐选区右边线）或居中；样式托盘锚在当前工具

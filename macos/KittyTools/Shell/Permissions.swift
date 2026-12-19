@@ -3,6 +3,7 @@
 // 废纸篓、让 loginwindow 弹退出登录 / 重新启动 / 关机框；第一次用时系统自己弹框问，这里只负责被拒后打开系统设置）、
 // 完全磁盘访问（启动器读 Safari 的书签和历史；没有请求授权的 API，只能打开系统设置让用户自己加）、
 // 麦克风（录屏第 4 批：录制条打开麦克风时，按开始、遮罩收起后才问——遮罩开着时系统授权框会被压在它下面）、
+// 摄像头（录屏叠加摄像头，2026-12-19：同麦克风的顺序，录制条上打开只记偏好）、
 // 蓝牙（睡眠关蓝牙插件开关蓝牙要它；状态和弹框在 BluetoothSnooze，这里只有系统设置那一页）、
 // 访达扩展（访达右键插件：不是隐私授权，是 系统设置 › 登录项与扩展 里要用户自己打开一次；插件页改版 C1 把它也当一项授权）、
 // 控制访达（访达右键的工具栏按钮在 iCloud 云盘这类地方问访达选中了什么，2026-11-17；automation 看现在是哪样）。
@@ -17,7 +18,7 @@ enum Permissions {
   /// 提示里「去系统设置授权」按钮要打开的那一项
   enum Kind: CaseIterable {
     case accessibility, screenRecording, filesAndFolders, automation, fullDiskAccess, microphone
-    case calendar, bluetooth, finderExtension, inputMonitoring
+    case camera, calendar, bluetooth, finderExtension, inputMonitoring
 
     var settingsTitle: String { String(localized: settingsTitleResource) }
 
@@ -29,6 +30,7 @@ enum Permissions {
       case .automation: "打开自动化设置"
       case .fullDiskAccess: "打开完全磁盘访问权限设置"
       case .microphone: "打开麦克风设置"
+      case .camera: "打开摄像头设置"
       case .calendar: "打开日历设置"
       case .bluetooth: "打开蓝牙设置"
       case .finderExtension: "打开访达扩展设置"
@@ -45,6 +47,7 @@ enum Permissions {
       case .automation: anchor = "Privacy_Automation"
       case .fullDiskAccess: anchor = "Privacy_AllFiles"
       case .microphone: anchor = "Privacy_Microphone"
+      case .camera: anchor = "Privacy_Camera"
       case .calendar: anchor = "Privacy_Calendars"
       case .bluetooth: anchor = "Privacy_Bluetooth"
       case .inputMonitoring: anchor = "Privacy_ListenEvent"
@@ -62,6 +65,7 @@ enum Permissions {
       case .accessibility: Permissions.isAccessibilityTrusted
       case .screenRecording: Permissions.isScreenRecordingAllowed
       case .microphone: Permissions.microphoneStatus == .authorized
+      case .camera: Permissions.cameraStatus == .authorized
       case .calendar: NextEvent.isAuthorized
       case .bluetooth: BluetoothSnooze.isAuthorized
       case .finderExtension: FIFinderSyncController.isExtensionEnabled
@@ -131,6 +135,14 @@ enum Permissions {
 
   /// 没问过时弹系统授权框，等用户点完返回允许没有（问过的直接返回系统记住的答复，不再弹）。主线程直接 await
   static func requestMicrophone() async -> Bool { await AVCaptureDevice.requestAccess(for: .audio) }
+
+  /// 摄像头授权（录屏叠加摄像头）：同麦克风，只检查、不弹框
+  static var cameraStatus: AVAuthorizationStatus {
+    AVCaptureDevice.authorizationStatus(for: .video)
+  }
+
+  /// 没问过时弹系统授权框，等用户点完返回允许没有（同麦克风）
+  static func requestCamera() async -> Bool { await AVCaptureDevice.requestAccess(for: .video) }
 
   /// 文件搜索要读的受保护文件夹（显示名, 相对主目录的路径）。实测 Spotlight 按调用方的授权过滤结果：
   /// 没授权时文稿、下载、iCloud 云盘里的文件一条都搜不到，也不会因此弹框

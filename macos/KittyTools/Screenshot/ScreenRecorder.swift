@@ -40,6 +40,11 @@
 // 被录的屏变了、再按快捷键、放弃照常收尾。计时和时长不算暂停的时间。停止时几段由 RecordingJoin 拼成一个 mp4（只录声音的
 // 直接导出成一个 m4a），超过 1 s 出「正在存储…」岛；拼不成各段分开存、结果岛说一声。「进行中」另记所有段（partsKey），
 // 闪退后下次启动同样先拼。从没暂停过的录制只有一段，走原来的路。
+// 摄像头（2026-12-19 拍板 R1–R2，PLAN §10「录屏叠加摄像头」）：屏幕上的圆形小窗（RecordCamera，框选时就出来了）录屏照常录进去
+// ——它的窗口号并进过滤器的例外（exceptedOwnWindows），不另外合成。授权同麦克风：遮罩收起后、倒数前问（camera 那一步，麦克风
+// 之后、显示按键之前），被拒照样开录、不带摄像头，警告岛和麦克风 / 辅助功能的并成一条（deniedNotice），拒绝过的收尾时打开
+// 系统设置（Result.cameraDenied，麦克风页优先）。录制中 HUD 上那颗开 / 关小窗，每秒比一次的换过滤器跟上；暂停时小窗留着，
+// 停的那一刻和边框、HUD 一起收（hideChrome）。
 
 import AVFoundation
 import AppKit
@@ -270,8 +275,11 @@ final class ScreenRecorder: NSObject {
     var microphoneLost = false
     /// 开着麦克风、但之前就拒绝过授权（不是这次刚在系统框里点的）：AppDelegate 收尾时打开系统设置的麦克风页
     var microphoneDenied = false
-    /// 开着显示按键、但没有辅助功能授权（这段没显示按键）：AppDelegate 收尾时打开系统设置的辅助功能页
+    /// 开着摄像头、但之前就拒绝过授权（这段没有摄像头小窗）：AppDelegate 收尾时打开系统设置的摄像头页
     /// （microphoneDenied 也在时只开麦克风页）
+    var cameraDenied = false
+    /// 开着显示按键、但没有辅助功能授权（这段没显示按键）：AppDelegate 收尾时打开系统设置的辅助功能页
+    /// （microphoneDenied / cameraDenied 也在时只开那一页）
     var keysDenied = false
     /// 存成了几个文件：暂停过的几段没能拼成一个时各段分开存、有打不开的段时它单独存（file 是第一个），平常是 1
     var pieces = 1
@@ -421,12 +429,19 @@ final class ScreenRecorder: NSObject {
   private var microphoneDenied = false
   /// 选的麦克风不在的提示说过了（继续时 makeStream 会再核一遍，不每次继续都弹）
   private var warnedMicrophoneMissing = false
-  /// 正在等麦克风授权框（屏幕上还没有边框和 HUD）；这期间要停就记下，框返回后当取消
-  private var askingMicrophone = false
+  /// 正在等麦克风 / 摄像头授权框（屏幕上还没有边框和 HUD）；这期间要停就记下，框返回后当取消
+  private var askingPermission = false
   private var stoppedWhileAsking = false
   /// 麦克风授权此刻的状态、没问过时怎么问（单测换掉：不读真状态、不真弹框）
   var microphoneStatus = { Permissions.microphoneStatus }
   var requestMicrophone = Permissions.requestMicrophone
+  /// 摄像头小窗（录屏才有：框选时就跟着选区出来了，开录后归这里管；单测里是 nil）
+  private let camera: RecordCamera?
+  /// 开着摄像头、但之前就拒绝过授权：收尾时打开系统设置的摄像头页
+  private(set) var cameraDenied = false
+  /// 摄像头授权此刻的状态、没问过时怎么问（单测换掉）
+  var cameraStatus = { Permissions.cameraStatus }
+  var requestCamera = Permissions.requestCamera
   /// 开着显示按键却没有辅助功能授权（这段不显示）；授权此刻的状态（单测换掉）
   private(set) var keysDenied = false
   var accessibilityTrusted = { Permissions.isAccessibilityTrusted }
@@ -491,14 +506,16 @@ final class ScreenRecorder: NSObject {
   /// region：选区（点，AppKit 全局坐标）；directory：快速保存目录；defaults：录屏设置从这里读、「进行中」记在这里；
   /// hotKeys：倒数时临时注册 Esc；island：没有麦克风授权时的警告岛（只录声音时还有「正在存储录音…」）；audioOnly：给了就是
   /// 录音的只录声音模式（region 用 audioOnlyRegion，声音开关按它、不读录制条的偏好）；live：边录边转（转文字第 5 批）的
-  /// 口子，声音样本交给它、每段开始写和暂停时告诉它；barCorner：拖过的录制条的右下角（全局坐标），录制 HUD 接在那里。
-  /// 选区不在任何屏上时 nil
+  /// 口子，声音样本交给它、每段开始写和暂停时告诉它；barCorner：拖过的录制条的右下角（全局坐标），录制 HUD 接在那里；
+  /// camera：摄像头小窗（录屏才用，录制条上开着摄像头时开录前接手）。选区不在任何屏上时 nil
   init?(
     region: CGRect, directory: URL, defaults: UserDefaults = .standard,
     hotKeys: HotKeyCenter? = nil, island: Island? = nil, audioOnly: Options? = nil,
-    live: LiveHooks? = nil, barCorner: CGPoint? = nil, onFinish: @escaping (Result) -> Void
+    live: LiveHooks? = nil, barCorner: CGPoint? = nil, camera: RecordCamera? = nil,
+    onFinish: @escaping (Result) -> Void
   ) {
     self.barCorner = barCorner
+    self.camera = audioOnly == nil ? camera : nil
     let screens = NSScreen.screens
     guard let (index, _) = RegionSelector.placement(of: region, in: screens.map(\.frame)),
       let displayID = screens[index].displayID
@@ -562,6 +579,7 @@ final class ScreenRecorder: NSObject {
       var result = await finalize(Self.outcome(reason, abandoned: abandoned))
       result.microphoneLost = microphoneLost
       result.microphoneDenied = microphoneDenied
+      result.cameraDenied = cameraDenied
       result.keysDenied = keysDenied
       Log.record.info(
         "\(medium == .screen ? "录屏" : "录音")结束：\(result.reason.logLabel) · \(result.duration.components.seconds) 秒 · \(result.file == nil ? "没有文件" : "\(result.pieces) 个文件，\(result.moved ? "挪进了保存目录" : "留在原地")")"
@@ -579,8 +597,8 @@ final class ScreenRecorder: NSObject {
 
   /// 停止并保存（点停止项、再按快捷键、中断）。倒数中是取消；开流了还没开始时等开始了再停；已经在停了就不管
   func stop(_ reason: Reason = .user) {
-    // 在等麦克风授权框：流还没开、倒数还没开始，只记下，框返回后直接取消（不进倒数、不开流、不存几乎空的文件）
-    if askingMicrophone {
+    // 在等麦克风 / 摄像头授权框：流还没开、倒数还没开始，只记下，框返回后直接取消（不进倒数、不开流、不存几乎空的文件）
+    if askingPermission {
       stoppedWhileAsking = true
       return
     }
@@ -621,10 +639,17 @@ final class ScreenRecorder: NSObject {
     if options.microphone { watchMicrophone() }
     // 边录边转：麦克风开着但没拿到授权时没有那一路（不空开分析器、不标「我」「对方」）
     live?.lanes(options.microphone, options.systemAudio)
-    // 显示按键：没有辅助功能授权就这次不显示（警告岛、开关弹回），录屏照常；麦克风刚才也没拿到的话两件事并成一条岛
-    options.showsKeys = keysAllowed(withoutMicrophone: wantsMicrophone && !options.microphone)
+    // 摄像头：框选时小窗已经出来了（有授权的话摄像头也开着），没问过的这时才问；没授权就这次不带（警告岛、开关弹回）
+    let withoutMicrophone = wantsMicrophone && !options.microphone
+    let wantsCamera = camera != nil && RecordCamera.isOn(defaults)
+    let cameraStep = await cameraAllowed(withoutMicrophone: withoutMicrophone)
+    let cameraOn = cameraStep.on
+    if stoppedWhileAsking { return .cancelled }
+    // 显示按键：没有辅助功能授权就这次不显示（警告岛、开关弹回），录屏照常；麦克风、摄像头刚才也没拿到的话并成一条岛
+    options.showsKeys = keysAllowed(
+      withoutMicrophone: withoutMicrophone, withoutCamera: cameraStep.refused)
     Log.record.info(
-      "\(medium == .screen ? "录屏" : "录音")准备：\(Int(region.width))×\(Int(region.height)) pt · 系统声音 \(options.systemAudio ? "开" : "关") · 麦克风 \(options.microphone ? "开" : wantsMicrophone ? "没授权" : "关") · 点按 \(options.showsClicks ? "开" : "关") · 按键 \(options.showsKeys ? "开" : "关")\(options.gif ? " · GIF" : "") · 倒数 \(countdown) 秒"
+      "\(medium == .screen ? "录屏" : "录音")准备：\(Int(region.width))×\(Int(region.height)) pt · 系统声音 \(options.systemAudio ? "开" : "关") · 麦克风 \(options.microphone ? "开" : wantsMicrophone ? "没授权" : "关") · 点按 \(options.showsClicks ? "开" : "关") · 按键 \(options.showsKeys ? "开" : "关") · 摄像头 \(cameraOn ? "开" : wantsCamera ? "没开成" : "关")\(options.gif ? " · GIF" : "") · 倒数 \(countdown) 秒"
     )
     if countdown > 0 {
       guard await countDown() else { return .cancelled }
@@ -954,6 +979,8 @@ final class ScreenRecorder: NSObject {
     guard medium == .screen else { return [] }
     var ids = ScreenCapture.recordedOwnWindows(ScreenCapture.ownWindows())
     if let overlay = inputOverlay?.windowID { ids.insert(overlay) }
+    // 摄像头小窗（同点按圈：层级在状态栏以上）；它的悬停控件是另一扇窗口，不列，不进画面
+    if let bubble = camera?.windowID { ids.insert(bubble) }
     if hidesDesktopIcons { ids.formUnion(Self.finderWindows()) }
     return ids
   }
@@ -1092,7 +1119,8 @@ final class ScreenRecorder: NSObject {
     let hud = RecordingHUD(
       state: counting ? .countdown(countdown) : .recording(0),
       stopKey: HotKeyAction.screenRecord.hotKey?.display, escapes: escapes,
-      systemAudio: options.systemAudio, microphone: options.microphone, gif: options.gif)
+      systemAudio: options.systemAudio, microphone: options.microphone, gif: options.gif,
+      camera: camera.map(\.isShown))
     hud.onClick = { [weak self] in self?.clicked($0) }
     if let screen = NSScreen.screens.first(where: { $0.displayID == displayID }) {
       hud.present(region: region, on: screen, isFullScreen: isFullScreen, barCorner: barCorner)
@@ -1107,6 +1135,7 @@ final class ScreenRecorder: NSObject {
     case .discard: stop(.discarded)
     case .stop: stop()
     case .pause: togglePause()
+    case .camera: toggleCamera()
     // 待录的开始钮和来源开关只有录音的 HUD 有
     case .start, .systemAudio, .microphone: break
     }
@@ -1192,6 +1221,8 @@ final class ScreenRecorder: NSObject {
     hud = nil
     inputOverlay?.close()
     inputOverlay = nil
+    camera?.onChange = { _ in }
+    camera?.close()
     if let stopItem { NSStatusBar.system.removeStatusItem(stopItem) }
     stopItem = nil
     timer?.invalidate()
@@ -1344,9 +1375,9 @@ final class ScreenRecorder: NSObject {
     case .unused: return false
     case .granted: return true
     case .ask:
-      askingMicrophone = true
+      askingPermission = true
       let allowed = await requestMicrophone()
-      askingMicrophone = false
+      askingPermission = false
       if allowed { return true }
     case .denied: microphoneDenied = true
     }
@@ -1369,8 +1400,9 @@ final class ScreenRecorder: NSObject {
 
   /// 这次显不显示按键：开关关着不显示；有辅助功能授权才显示（全局键盘监听要它；录制条上打开时只记偏好）。没授权照样开录、
   /// 不显示按键：警告岛，开关弹回（下次录制条上是关的），收尾时打开系统设置的辅助功能页（keysDenied：开录前打开会盖住
-  /// 选区、抢走焦点、录进画面）。withoutMicrophone：这次开着麦克风却没拿到授权（microphoneAllowed 刚出过警告岛）。只录声音不管
-  func keysAllowed(withoutMicrophone: Bool) -> Bool {
+  /// 选区、抢走焦点、录进画面）。withoutMicrophone / withoutCamera：这次开着麦克风 / 摄像头却没拿到授权（前面刚出过警告岛，
+  /// 并成一条）。只录声音不管
+  func keysAllowed(withoutMicrophone: Bool, withoutCamera: Bool = false) -> Bool {
     guard medium == .screen else { return false }
     switch Self.keysAccess(wanted: options.showsKeys, trusted: accessibilityTrusted()) {
     case .unused: return false
@@ -1378,11 +1410,101 @@ final class ScreenRecorder: NSObject {
     case .denied:
       keysDenied = true
       defaults.set(false, forKey: Prefs.screenRecordShowsKeys)
-      let notice = Self.keysDeniedNotice(withoutMicrophone: withoutMicrophone)
+      if let notice = Self.deniedNotice(
+        microphone: withoutMicrophone, camera: withoutCamera, keys: true)
+      {
+        island?.show(
+          "\(notice.title)", detail: "\(notice.detail)", tone: .warning,
+          actions: [.settings(for: .accessibility)])
+      }
+      return false
+    }
+  }
+
+  // MARK: 摄像头
+
+  /// 这次带不带摄像头小窗（on），没带是不是因为授权没拿到（refused：并警告岛用）：录制条上关着不带（框选时出过的收掉）；
+  /// 有授权就摆到被录区域的右下角（拖过的留在原地）、开摄像头；没问过这时才问（同麦克风：遮罩开着时系统框会被压住）。没授权
+  /// （刚点了不允许、拒绝过、受限）照样开录、不带摄像头：小窗收掉、开关弹回，警告岛（麦克风也没拿到授权的话并成一条）；拒绝过的
+  /// 收尾时打开系统设置的摄像头页（cameraDenied）。找不到摄像头同样收掉、弹回，岛说找不到
+  private func cameraAllowed(withoutMicrophone: Bool) async -> (on: Bool, refused: Bool) {
+    guard let camera else { return (false, false) }
+    guard RecordCamera.isOn(defaults) else {
+      camera.close()
+      return (false, false)
+    }
+    var allowed = false
+    switch Self.microphoneAccess(wanted: true, status: cameraStatus()) {
+    case .granted: allowed = true
+    case .ask:
+      askingPermission = true
+      allowed = await requestCamera()
+      askingPermission = false
+      // 等框时已经取消了：没有「这段录屏」，小窗随收尾收掉
+      if stoppedWhileAsking { return (false, false) }
+    case .denied, .unused: cameraDenied = true
+    }
+    if allowed, showCamera() { return (true, false) }
+    defaults.set(false, forKey: Prefs.screenRecordCamera)
+    camera.close()
+    if allowed {
+      island?.show(
+        "找不到摄像头", detail: "这段录屏不带摄像头", tone: .warning, symbol: "video.slash.fill")
+    } else if let notice = Self.deniedNotice(
+      microphone: withoutMicrophone, camera: true, keys: false)
+    {
       island?.show(
         "\(notice.title)", detail: "\(notice.detail)", tone: .warning,
-        actions: [.settings(for: .accessibility)])
-      return false
+        actions: [.settings(for: .camera)])
+    }
+    return (false, !allowed)
+  }
+
+  /// 小窗摆到被录区域的右下角（框选时已经出来、拖过的不动）、开摄像头；开不起来（找不到摄像头）返回 false
+  private func showCamera() -> Bool {
+    guard let camera else { return false }
+    let visible =
+      NSScreen.screens.first { $0.displayID == displayID }?.visibleFrame ?? screenFrame
+    // 先接上 HUD（录制中途打开时 follow 一露出来就告诉它），再摆
+    camera.onChange = { [weak self] in self?.hud?.setCamera($0) }
+    camera.follow(region: region, visible: visible)
+    return camera.start()
+  }
+
+  /// 录制中点了 HUD 上的摄像头：开着就关（同点小窗的 ✕）；关着就开——有授权直接开，没问过当场问（遮罩早收了，系统框不会被
+  /// 压住；框会录进画面，用户自己点的，可以接受），拒绝过的岛上给「打开系统设置」（不自己打开：会录进画面）。窗口号由每秒的
+  /// 换过滤器并进例外，这里先催一次
+  private func toggleCamera() {
+    guard let camera else { return }
+    if camera.isShown { return camera.dismiss() }
+    let turnOn = { [weak self] in
+      guard let self, self.endedAt == nil else { return }
+      self.defaults.set(true, forKey: Prefs.screenRecordCamera)
+      guard self.showCamera() else {
+        self.defaults.set(false, forKey: Prefs.screenRecordCamera)
+        camera.close()
+        self.island?.show(
+          "找不到摄像头", detail: "接上摄像头再试", tone: .warning, symbol: "video.slash.fill")
+        return
+      }
+      Island.announce("摄像头：开")
+      self.refreshFilterIfNeeded()
+    }
+    switch Self.microphoneAccess(wanted: true, status: cameraStatus()) {
+    case .granted: turnOn()
+    case .ask:
+      let request = requestCamera
+      Task { [weak self] in
+        guard await request() else {
+          self?.island?.show("没有摄像头授权", detail: "这段录屏不带摄像头", tone: .warning)
+          return
+        }
+        turnOn()
+      }
+    case .denied, .unused:
+      island?.show(
+        "没有摄像头授权", detail: "在系统设置里允许后再打开", tone: .warning,
+        actions: [.settings(for: .camera)])
     }
   }
 
@@ -1883,7 +2005,8 @@ final class ScreenRecorder: NSObject {
     return outputs
   }
 
-  /// 麦克风这一步（C1-a）：开关关着不管授权；允许就录；没问过才问；拒绝过、受限（家长控制 / 描述文件）不再问
+  /// 麦克风这一步（C1-a）：开关关着不管授权；允许就录；没问过才问；拒绝过、受限（家长控制 / 描述文件）不再问。
+  /// 摄像头（2026-12-19）是同一套，也走它
   nonisolated static func microphoneAccess(wanted: Bool, status: AVAuthorizationStatus)
     -> MicrophoneAccess
   {
@@ -1902,14 +2025,29 @@ final class ScreenRecorder: NSObject {
     return trusted ? .granted : .denied
   }
 
-  /// 没有辅助功能授权时的警告岛（纯函数，配单测）。这次麦克风也没拿到授权时两件事并成一条：岛开着时再 show 是原地
-  /// 替换内容，各说各的话前一条「没有麦克风授权」一帧都看不到，用户不知道这段录屏不带麦克风
-  nonisolated static func keysDeniedNotice(withoutMicrophone: Bool) -> (
+  /// 开录前授权不够时的警告岛（纯函数，配单测）：麦克风、摄像头、辅助功能（显示按键）这次谁没拿到就并进一条——岛开着时
+  /// 再 show 是原地替换内容，各说各的话前一条一帧都看不到，用户不知道这段录屏少了什么。三样都拿到了 nil。
+  /// 麦克风单独的那条由 microphoneAllowed 自己出（录音也用，说法不同），这里也给出同样的字
+  nonisolated static func deniedNotice(microphone: Bool, camera: Bool, keys: Bool) -> (
     title: String, detail: String
-  ) {
-    withoutMicrophone
-      ? (String(localized: "没有麦克风和辅助功能授权"), String(localized: "这段录屏不带麦克风、不显示按键"))
-      : (String(localized: "没有辅助功能授权"), String(localized: "这段录屏不显示按键"))
+  )? {
+    switch (microphone, camera, keys) {
+    case (false, false, false): nil
+    case (true, false, false): (String(localized: "没有麦克风授权"), String(localized: "这段录屏不带麦克风"))
+    case (false, true, false): (String(localized: "没有摄像头授权"), String(localized: "这段录屏不带摄像头"))
+    case (false, false, true): (String(localized: "没有辅助功能授权"), String(localized: "这段录屏不显示按键"))
+    case (true, true, false):
+      (String(localized: "没有麦克风和摄像头授权"), String(localized: "这段录屏不带麦克风和摄像头"))
+    case (true, false, true):
+      (String(localized: "没有麦克风和辅助功能授权"), String(localized: "这段录屏不带麦克风、不显示按键"))
+    case (false, true, true):
+      (String(localized: "没有摄像头和辅助功能授权"), String(localized: "这段录屏不带摄像头、不显示按键"))
+    case (true, true, true):
+      (
+        String(localized: "没有麦克风、摄像头和辅助功能授权"),
+        String(localized: "这段录屏不带麦克风和摄像头、不显示按键")
+      )
+    }
   }
 
   /// 开录前倒数几秒：设置里只给 0 / 3 / 5，存的值在 0…5 之间照用（实录自检用 1 s），出了这个范围按默认 3

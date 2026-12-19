@@ -13,7 +13,8 @@
 //   录多久占多久（2026-10-11 换的）；放弃要点两下（第一下「上膛」变红，2 s 内再点才放弃）；
 //   停止是 28 pt 强调色实心圆 + ■（画法同录制条的 ●）。
 //   计时和 ✕ 之间是只读的声音状态 [系统声音][麦克风]（录屏第 4 批：录制中改不了配置；开 = 强调色、关 = 再次文字色 + 斜杠，
-//   两个都关不显示这段）；开录时的麦克风断开了，麦克风变 systemOrange + 斜杠。
+//   两个都关不显示这段）；开录时的麦克风断开了，麦克风变 systemOrange + 斜杠。⏸ 前面一颗摄像头开关（2026-12-19 录屏叠加
+//   摄像头，同录制条那颗：录制中途开 / 关圆形小窗，小窗走的是窗口、不用重新配流）。
 // 录音（第 5 批，拍板 A1-a）是它的另一种形态（medium = .audio，会话在 AudioRecorder）：鼠标所在屏可见区底部居中、离底 24，
 // 从底边长出来（pop bounce 0.18，同录制条的长出；窗口四周留 24 pt 透明边、用 HUDBar 自绘的阴影，长出时不被窗口边切掉），[● 0:42][电平] ｜ [⏸] ｜ [✕][■]：电平是最近 3 s 的竖条（每帧直接设值），
 // 超过 −1 dB 的那根 systemOrange；开头 5 s 没听到声音时计时旁边出橙色「没听到声音」；暂停时红点换成暂停符号、计时和电平变灰。
@@ -44,8 +45,8 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
   }
 
   /// start：待录时的 ●；cancel：倒数时的取消、待录时的关闭；systemAudio / microphone：待录时的来源开关（HUD 自己写偏好，
-  /// 不经 onClick，这两项只给 button(for:) 取按钮用）
-  enum Item { case startNow, cancel, discard, stop, pause, start, systemAudio, microphone }
+  /// 不经 onClick，这两项只给 button(for:) 取按钮用）；camera：录屏录制中的摄像头开关
+  enum Item { case startNow, cancel, discard, stop, pause, start, systemAudio, microphone, camera }
 
   /// 放弃要点两下（纯状态，配单测）：第一下「上膛」，window 之内再点才算放弃；过了时间恢复，下一下重新上膛
   struct Discard {
@@ -102,6 +103,9 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
   private let microphone: Bool
   /// 录成 GIF（issue #73）：声音图标的位置换成一个只读的「GIF」小标（GIF 不录声音）
   private let gif: Bool
+  /// 录屏录制中的摄像头开关（nil = 没有这颗：录音、单测）和它现在画的开 / 关
+  private var camera: Bool?
+  private lazy var cameraButton = makeCameraButton()
   private let systemIcon = SoundIcon()
   private let microphoneIcon = SoundIcon()
   private lazy var sound = makeSound()
@@ -174,14 +178,15 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
 
   /// stopKey：录屏 / 录音快捷键（停止钮、录音待录时开始钮的提示里写它；没绑定 nil）；escapes：倒数的 Esc 注册上了；
   /// systemAudio / microphone：这次录不录（录屏录制中的声音状态）；gif：录成 GIF（录制态显示「GIF」小标）；
-  /// medium：录屏还是录音（录音没有倒数，有待录）；
+  /// camera：给了就有摄像头开关（录屏），值是摄像头小窗开没开；medium：录屏还是录音（录音没有倒数，有待录）；
   /// defaults：录音待录时的来源开关读写哪个偏好域（单测 / 截图自检换成临时域）
   init(
     state: State, stopKey: String?, escapes: Bool = false, systemAudio: Bool = false,
-    microphone: Bool = false, gif: Bool = false, medium: ScreenRecorder.Medium = .screen,
-    defaults: UserDefaults = .standard
+    microphone: Bool = false, gif: Bool = false, camera: Bool? = nil,
+    medium: ScreenRecorder.Medium = .screen, defaults: UserDefaults = .standard
   ) {
     self.state = state
+    self.camera = camera
     self.medium = medium
     stopTip = stopKey.map { String(localized: "停止并保存（\($0)）") } ?? String(localized: "停止并保存")
     startTip = stopKey.map { String(localized: "开始录音（\($0)）") } ?? String(localized: "开始录音")
@@ -339,7 +344,8 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
         [clock, meter, separator, pauseButton, pauseSeparator, closeButton, stopButton]
       case (.recording, .screen):
         [clock] + (gif ? [makeGIFTag()] : systemAudio || microphone ? [sound] : [])
-          + [separator, pauseButton, pauseSeparator, closeButton, stopButton]
+          + [separator] + (camera != nil ? [cameraButton] : [])
+          + [pauseButton, pauseSeparator, closeButton, stopButton]
       }
     views.forEach(stack.addArrangedSubview)
     // 右端是强调色圆钮（● / ■）：和 ✕ 隔开一点（同录制条）。倒数没有圆钮，栏收在 ✕ 后面（右边留的 6 同圆钮那头），
@@ -471,6 +477,13 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
     applyClock()
   }
 
+  /// 摄像头小窗开了 / 收了（录制条、HUD、小窗的 ✕ 都会改）：开关换图（.replace 过渡，animated false 直接换）
+  func setCamera(_ on: Bool, animated: Bool = true) {
+    guard camera != nil, camera != on else { return }
+    camera = on
+    cameraButton.show(on ? "video.fill" : "video.slash.fill", on: on, animated: animated)
+  }
+
   /// 录音：计时下面写这一次用的麦克风（第七轮体检 N8；nil 不写）。录制态时宽度变了右边线不动
   func setMicrophone(_ name: String?) {
     guard medium == .audio else { return }
@@ -547,6 +560,7 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
     case .start: medium == .audio ? startButton : nil
     case .systemAudio: medium == .audio ? systemButton : nil
     case .microphone: medium == .audio ? microphoneButton : nil
+    case .camera: camera != nil ? cameraButton : nil
     }
   }
 
@@ -556,6 +570,7 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
     onClick(.stop)
   }
   @objc private func pauseClicked(_ sender: NSButton) { onClick(.pause) }
+  @objc private func cameraClicked(_ sender: NSButton) { onClick(.camera) }
 
   /// 这一下点 ■ 不算（刚换上来的那一小段）。只挡 HUD 上的 ■：再按快捷键、菜单栏停止项照常停
   func ignoresStop(at now: ContinuousClock.Instant) -> Bool {
@@ -808,6 +823,17 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
     button.target = self
     button.action = #selector(sourceClicked(_:))
     button.describe = describe
+    return button
+  }
+
+  /// 录屏录制中的摄像头开关（录制条的 ToggleButton：同样的符号、配色、.replace 过渡；提示和旁白同录制条那颗）
+  private func makeCameraButton() -> ToggleButton {
+    let button = ToggleButton()
+    button.target = self
+    button.action = #selector(cameraClicked(_:))
+    button.describe = { [unowned self] in RecordBar.cameraTip(on: camera == true) }
+    let on = camera == true
+    button.show(on ? "video.fill" : "video.slash.fill", on: on, animated: false)
     return button
   }
 

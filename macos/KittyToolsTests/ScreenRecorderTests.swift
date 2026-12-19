@@ -447,12 +447,27 @@ struct ScreenRecorderTests {
     #expect(!unused.keysAllowed(withoutMicrophone: false) && !unused.keysDenied)
   }
 
-  /// 没有辅助功能授权的警告岛：这次麦克风也没拿到授权时并成一条（各说各的，前一条会被后一条原地替换掉、看不到）
-  @Test func keysDeniedNoticeMergesMicrophone() {
-    let alone = ScreenRecorder.keysDeniedNotice(withoutMicrophone: false)
-    #expect(alone.title == "没有辅助功能授权" && alone.detail == "这段录屏不显示按键")
-    let both = ScreenRecorder.keysDeniedNotice(withoutMicrophone: true)
-    #expect(both.title == "没有麦克风和辅助功能授权" && both.detail == "这段录屏不带麦克风、不显示按键")
+  /// 开录前授权不够的警告岛：麦克风、摄像头、辅助功能这次谁没拿到就并成一条（各说各的，前一条会被后一条原地替换掉、看不到）
+  @Test func deniedNoticeMergesWhatWasMissing() throws {
+    let notice = ScreenRecorder.deniedNotice
+    #expect(notice(false, false, false) == nil)
+    let keys = try #require(notice(false, false, true))
+    #expect(keys.title == "没有辅助功能授权" && keys.detail == "这段录屏不显示按键")
+    let micKeys = try #require(notice(true, false, true))
+    #expect(micKeys.title == "没有麦克风和辅助功能授权" && micKeys.detail == "这段录屏不带麦克风、不显示按键")
+    let camera = try #require(notice(false, true, false))
+    #expect(camera.title == "没有摄像头授权" && camera.detail == "这段录屏不带摄像头")
+    let micCamera = try #require(notice(true, true, false))
+    #expect(micCamera.title == "没有麦克风和摄像头授权" && micCamera.detail == "这段录屏不带麦克风和摄像头")
+    let all = try #require(notice(true, true, true))
+    #expect(all.title == "没有麦克风、摄像头和辅助功能授权")
+    #expect(all.detail == "这段录屏不带麦克风和摄像头、不显示按键")
+    // 七种组合各说各的
+    let combos = [false, true].flatMap { m in
+      [false, true].flatMap { c in [false, true].map { (m, c, $0) } }
+    }
+    let titles = Set(combos.compactMap { notice($0.0, $0.1, $0.2)?.title })
+    #expect(titles.count == 7)
   }
 
   /// 只录声音（录音第 6 批）：那块屏左上角 64 × 64 点，sourceRect 是屏内 (0, 0, 64, 64)；副屏也一样
