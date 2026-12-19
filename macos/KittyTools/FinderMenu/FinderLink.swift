@@ -6,7 +6,8 @@
 // clip（从剪贴板新建，file 是右键的文件夹）、copy 带 style=shell 是按住 ⌥ 时的「拷贝路径（终端写法）」、name 带 style=stem 是「拷贝名称（不带扩展名）」，toomany（一次选了
 // 超过上限，扩展交过来让 App 说一声，不带文件）、fixnames（修复乱码文件名）、hiddenfiles（切换隐藏文件）、hide / ext（on=1 / 0：隐藏、取消隐藏、隐藏 / 显示扩展名）、
 // hash（algo=sha256 / md5 / sha1）、erase（彻底删除，先问）、settings（「Kitty Tools ▸」最后的「自定菜单…」：打开 设置 › 访达右键，不带文件；
-// 2026-12-09「访达右键下一版」A4）、translate（翻译图中文字，E1）、pin（钉到屏幕，E2）。move / copyto 的 to 也可以是插着的外接盘（D1）。
+// 2026-12-09「访达右键下一版」A4）、translate（翻译图中文字，E1）、pin（钉到屏幕，E2）、cleanup（吸附到网格并整理，2026-12-18：file 是右键的文件夹，
+// by=name / date，at=x,y 是右键那一刻的鼠标位置，交给 IconCleanup）。move / copyto 的 to 也可以是插着的外接盘（D1）。
 // 解析、拷贝的文字、交给别的 App 打开哪些都是纯函数（FinderLinkTests）；perform 做那一步：拷贝路径 / 名称走 Paster.write 并记进
 // 剪贴板历史（mac-native §5：算本 App 生成的新文字），用 App 打开交给 NSWorkspace，新建文件交给 NewFile，整理文件交给 FileMoves，
 // 压缩和解压交给 Archives，修复乱码文件名交给 NameRepair，隐藏的几样交给 FileFlags，哈希交给 FileHash。
@@ -72,6 +73,8 @@ nonisolated struct FinderLink: Equatable {
     case translateImageText
     /// 图片钉到屏幕
     case pinImages
+    /// 吸附到网格并整理 files 那一个文件夹的窗口（或桌面）；at：右键那一刻的鼠标位置（主屏左上角原点）
+    case cleanUp(byDate: Bool, at: CGPoint?)
 
     /// 对应设置里的哪一项（nil：不归哪一项管，「在“X”中打开」跟着 App 列表）
     var item: FinderMenuItem? {
@@ -83,6 +86,7 @@ nonisolated struct FinderLink: Equatable {
       case .open: .openWith
       case .translateImageText: .translateText
       case .pinImages: .pin
+      case .cleanUp: .cleanUp
       case .tooMany, .customize: nil
       case .newFile, .customSuffix, .showTemplates, .newFromClipboard: .newFile
       case .transfer(let move, _): move ? .transfer : .copyTo
@@ -219,10 +223,21 @@ nonisolated struct FinderLink: Equatable {
       action = .translateImageText
     case "pin" where !files.isEmpty:
       action = .pinImages
+    case "cleanup" where files.count == 1:
+      let by = one("by")
+      guard by == nil || by == "name" || by == "date" else { return nil }
+      action = .cleanUp(byDate: by == "date", at: one("at").flatMap(point))
     default:
       return nil
     }
     return FinderLink(action: action, files: files)
+  }
+
+  /// 「x,y」两个整数（右键那一刻的鼠标位置）；别的写法是 nil
+  static func point(_ text: String) -> CGPoint? {
+    let parts = text.split(separator: ",", omittingEmptySubsequences: false)
+    guard parts.count == 2, let x = Int(parts[0]), let y = Int(parts[1]) else { return nil }
+    return CGPoint(x: x, y: y)
   }
 
   /// 「拷贝路径」写什么：一个一行
@@ -625,6 +640,11 @@ nonisolated struct FinderLink: Equatable {
         return
       }
       pinImages?(link.files)
+    case .cleanUp(let byDate, let point):
+      Task {
+        await IconCleanup.run(
+          folder: link.files[0], at: point, order: byDate ? .date : .name, island: island)
+      }
     }
   }
 }

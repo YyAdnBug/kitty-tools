@@ -35,6 +35,8 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
   case translateText = "TranslateText"
   /// 钉到屏幕（2026-12-09 E2：选中的都是图片时出现；钉图归「截图」，截图关着时不出）
   case pin = "Pin"
+  /// 吸附到网格并整理（2026-12-18：空白处才有；IconCleanup）
+  case cleanUp = "CleanUp"
 
   /// 「钉到屏幕」一次最多钉几张
   static let maxPins = 5
@@ -79,6 +81,7 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
     case .openWith: "在 App 中打开"
     case .translateText: "翻译图中文字"
     case .pin: "钉到屏幕"
+    case .cleanUp: "吸附到网格并整理"
     }
   }
 
@@ -108,6 +111,8 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
     case .openWith: "下面「在 App 中打开」里列的每个 App 一项，比如「在“终端”中打开」。"
     case .translateText: "只在选中一张图时出现：认出图里的字，在翻译浮窗里出译文；认出的原文也记进剪贴板历史。"
     case .pin: "只在选中的都是图片时出现：钉在鼠标所在屏幕的中央，几张依次错开，一次最多 \(Self.maxPins) 张。"
+    case .cleanUp:
+      "文件夹窗口和桌面的空白处右键：图标改成吸附到网格，再按名称从角上排满；按住 ⌥ 右键是按修改日期，最新的在前。只有图标视图能整理。要「控制访达」授权，第一次用时系统会问；刘海岛上能撤销。"
     }
   }
 
@@ -141,7 +146,7 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
   func appears(in target: Target) -> Bool {
     switch self {
     case .copyPath, .openWith: true
-    case .newFile, .showHidden: target == .blank
+    case .newFile, .showHidden, .cleanUp: target == .blank
     case .copyText, .translateText, .pin: target == .image
     case .extract: target == .archive
     case .compress: target == .file || target == .image
@@ -155,7 +160,7 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
   func absence(in target: Target) -> LocalizedStringResource? {
     guard !appears(in: target) else { return nil }
     switch self {
-    case .newFile, .showHidden: return "空白处才有"
+    case .newFile, .showHidden, .cleanUp: return "空白处才有"
     case .copyText, .translateText, .pin: return "图片才有"
     case .extract: return "压缩包才有"
     case .transcribe: return "音频、视频才有"
@@ -180,7 +185,8 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
       + [Entry(item: .compress), Entry(item: .extract), Entry(item: .fixNames)] + open
       + [
         Entry(item: .hash), Entry(item: .hide), Entry(item: .hide, index: 1),
-        Entry(item: .deskAlias), Entry(item: .showHidden), Entry(item: .erase),
+        Entry(item: .deskAlias), Entry(item: .showHidden), Entry(item: .cleanUp),
+        Entry(item: .erase),
       ]
     var typed: [Entry] = []
     var top: [Entry] = []

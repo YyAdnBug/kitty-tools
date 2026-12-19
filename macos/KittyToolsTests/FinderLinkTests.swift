@@ -140,6 +140,29 @@ import UniformTypeIdentifiers
     #expect(parse(link("do=copy&key=K-123&" + many)) == nil)
   }
 
+  /// 吸附到网格并整理（2026-12-18）：只认一个文件夹；by 只认 name / date（不给是按名称）；at 是「x,y」两个整数，别的写法当没给
+  @Test func cleanUpLinks() {
+    let byName = parse(link("do=cleanup&key=K-123&by=name&at=120,-8&file=/Users/a/Desktop"))
+    #expect(
+      byName
+        == FinderLink(
+          action: .cleanUp(byDate: false, at: CGPoint(x: 120, y: -8)),
+          files: [URL(filePath: "/Users/a/Desktop")]))
+    #expect(byName?.action.item == .cleanUp)
+    #expect(
+      parse(link("do=cleanup&key=K-123&by=date&file=/a"))?.action
+        == .cleanUp(byDate: true, at: nil))
+    #expect(parse(link("do=cleanup&key=K-123&file=/a"))?.action == .cleanUp(byDate: false, at: nil))
+    for odd in ["1", "1,2,3", "a,b", "1.5,2", ""] {
+      #expect(
+        parse(link("do=cleanup&key=K-123&at=\(odd)&file=/a"))?.action
+          == .cleanUp(byDate: false, at: nil), "\(odd)")
+    }
+    #expect(parse(link("do=cleanup&key=K-123&by=size&file=/a")) == nil)
+    #expect(parse(link("do=cleanup&key=K-123&file=/a&file=/b")) == nil)
+    #expect(parse(link("do=cleanup&key=K-123")) == nil)
+  }
+
   /// 新建文件的三种：模板名只能是一个文件名、自带的要在名单里（id）；文件夹只能一个；打开模板文件夹不带文件
   @Test func newFileLinks() {
     let home = [URL(filePath: "/Users/a")]
@@ -424,7 +447,7 @@ import UniformTypeIdentifiers
     #expect(!items(archive.top + archive.group).contains(.compress))
     let blank = FinderMenuItem.layout(.blank, apps: 2, placement: defaults)
     #expect(items(blank.top) == [.newFile, .copyPath])
-    #expect(blank.group.map(\.id) == ["OpenWith.0", "OpenWith.1"])
+    #expect(blank.group.map(\.id) == ["OpenWith.0", "OpenWith.1", "CleanUp.0"])
     // 全收进去
     let grouped = FinderMenuItem.layout(.file, apps: 1) { $0.defaultOn ? .group : .off }
     #expect(grouped.top.isEmpty)
@@ -519,7 +542,8 @@ import UniformTypeIdentifiers
   /// 设置里「添加」时先列出来的那张表里（装了的才列），没存过时只有系统「终端」
   @Test func openWithPresetsCoverCommonTools() {
     let wanted = [
-      "com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable", "com.mitchellh.ghostty",
+      "com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable",
+      "com.mitchellh.ghostty",
       "com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92",
     ]
     #expect(wanted.allSatisfy(FinderLink.knownTools.contains))
@@ -592,7 +616,8 @@ import UniformTypeIdentifiers
       "finder", "auto", "items", "folder",
       "fixnames",
       "hiddenfiles", "hide", "ext", "on", "hash", "algo", "erase", "style", "shell", "stem",
-      "toomany", "stale", "clip", "settings", "translate", "pin", "feature.translate",
+      "toomany", "stale", "clip", "settings", "translate", "pin", "cleanup", "by", "date", "at",
+      "feature.translate",
       "feature.screenshot",
     ]
     let literals =

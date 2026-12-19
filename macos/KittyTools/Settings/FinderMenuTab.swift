@@ -118,7 +118,8 @@ struct FinderMenuTab: View {
         .gated(by: .finderMenu)
         .demoHover(FinderMenuDemoScene.overview)
         PermissionRow(
-          title: "控制访达", detail: "访达工具栏上的「Kitty Tools」按钮在 iCloud 云盘、网盘的文件夹里要它，才知道你选中了什么",
+          title: "控制访达",
+          detail: "「吸附到网格并整理」要它；访达工具栏上的「Kitty Tools」按钮在 iCloud 云盘、网盘的文件夹里也要它，才知道你选中了什么",
           symbol: "gearshape.2.fill", color: Style.Family.finderMenu,
           granted: (finderAutomation ?? system?.automation).map { $0 == .granted },
           button: automationButton
@@ -307,7 +308,7 @@ struct FinderMenuTab: View {
     [
       .newFile, .copyPath, .copyName, .copyText, .translateText, .pin, .transcribe, .transfer,
       .copyTo, .cut, .compress, .extract, .fixNames, .openWith, .hash, .hide, .deskAlias,
-      .showHidden, .erase,
+      .showHidden, .cleanUp, .erase,
     ].filter { featureOn($0) }
   }
 
