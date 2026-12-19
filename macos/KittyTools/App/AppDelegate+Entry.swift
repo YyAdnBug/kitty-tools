@@ -127,6 +127,13 @@ extension AppDelegate {
     }
   }
 
+  /// 主界面一格都没有（格子全藏了，或者功能全关了、插件一个没添加、也没放命令）：左键点图标改弹菜单，不开一块只剩底栏的空面板
+  /// （2026-12-19 用户：「左键菜单没有开启功能的时候……不应该打开」）。快捷键、启动器、再打开一次 App 照旧开主界面：那是专门要它
+  var homeIsEmpty: Bool {
+    Home.sections(state: menuState, keys: [:], layout: .stored(), commands: homeCommandTiles())
+      .isEmpty
+  }
+
   /// 放到主界面的启动器命令（issue #60 第 3 批）的格子：这一刻能做事的才有（启动器开着、那条开着、脚本这台 Mac 上有，
   /// LauncherModel.canRunHotKey）；名字、符号同 设置 › 启动器 › 命令和别名 那张表，色块是命令的家族色，快捷键是给它设的那个。
   /// 放了命令才建启动器的模型（同命令的快捷键）；脚本还没读过的先读，读完下次打开主界面就有

@@ -127,8 +127,16 @@ extension SnapshotProbeTests {
     let hiddenIcon = try prefs([Prefs.statusItemVisible: false])
     let ungrouped = try prefs([Prefs.homeGrouped: false])
     let hiddenTile = try prefs([Prefs.homeHidden: "clipboard"])
+    // 「左键点图标」选了弹出菜单；格子全藏光了（2026-12-19）：垂下来的都是菜单
+    let clickMenu = try prefs([Prefs.homeOnLeftClick: false])
+    let allHidden = try prefs([
+      Prefs.homeHidden: Home.catalog(available: core).flatMap(\.tiles).map(\.id).joined(
+        separator: "\n")
+    ])
     let menuRows: [(MenuBarHomeDemoScene, MenuBarHomeDemoFrame, UserDefaults)] = [
       (.open, .still(.open), usual),
+      (.open, .still(.open), clickMenu),
+      (.open, .still(.open), allHidden),
       (.open, .init(beat: 1), colored),
       (.open, .still(.open), hiddenIcon),
       (.grouped, .still(.grouped), usual),

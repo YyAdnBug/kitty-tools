@@ -1,5 +1,6 @@
 // 设置 › 通用 的三个子页钉在页头下面的演示（2026-12-17「设置的演示」第 7 批，mac-whisker/settings.md「设置的演示」）：
-// - 菜单栏（MenuBarHomeDemo）：左键点菜单栏图标 → 主界面垂下来（图标照「在菜单栏显示图标」「图标样式」画）；按功能分组（每节一条短横当
+// - 菜单栏（MenuBarHomeDemo）：左键点菜单栏图标 → 主界面垂下来（图标照「在菜单栏显示图标」「图标样式」画；「左键点图标」选了弹出菜单、
+//   主界面一格都没有时垂下来的是菜单，2026-12-19）；按功能分组（每节一条短横当
 //   标题 / 整片排在一起）；主界面里的格子（停在哪一行，那一格描一圈；关掉的是一圈虚线）。主界面的格子照偏好现排（Home.arranged）。
 // - 其他 App 发来的提示（ExternalNoticesDemo）：脚本发个网址 → 刘海上冒提示（总开关关着时不冒）；提示音（带 sound=1 的响一声）；
 //   来源名单里的一个 App（允许的弹、关掉的不再显示）；怎么发（网址里的级别换了，提示的语气跟着换）。
@@ -43,6 +44,7 @@ struct MenuBarHomeDemo: View {
   @AppStorage(Prefs.homeOrder) private var orderText = ""
   @AppStorage(Prefs.homeHidden) private var hiddenText = ""
   @AppStorage(Prefs.homeGrouped) private var grouped = true
+  @AppStorage(Prefs.homeOnLeftClick) private var opensHome = true
   @State private var shown: MenuBarHomeDemoScene
   @State private var frame: MenuBarHomeDemoFrame
 
@@ -58,7 +60,7 @@ struct MenuBarHomeDemo: View {
 
   private var play: MenuBarHomeDemoFocus.Play {
     let values = [
-      "\(visible)", iconStyle.rawValue, orderText, hiddenText, "\(grouped)",
+      "\(visible)", iconStyle.rawValue, orderText, hiddenText, "\(grouped)", "\(opensHome)",
       enabled.map(\.rawValue).sorted().joined(separator: ","),
     ]
     if let staged {
@@ -107,6 +109,15 @@ struct MenuBarHomeDemo: View {
     return hidden == flipped
   }
 
+  /// 左键点图标弹的是菜单（同 AppDelegate 的 prefersMenu：选了弹出菜单，或者主界面一格都没有）
+  private var clickShowsMenu: Bool {
+    !opensHome
+      || Home.arranged(
+        catalog,
+        layout: Home.Layout(order: orderText, hidden: hiddenText, grouped: grouped)
+      ).isEmpty
+  }
+
   /// 主界面的格子：照偏好排；focused 那一格描一圈（藏着时是一圈虚线，占着原来的位置）
   private func sections(focused: String?) -> [GeneralHomeSketch.Section] {
     var hidden = Set(Home.Layout.ids(hiddenText))
@@ -130,7 +141,9 @@ struct MenuBarHomeDemo: View {
     switch shown {
     case .open:
       return visible
-        ? .demoCaption(String(localized: "左键点菜单栏图标"), result: String(localized: "打开主界面"))
+        ? .demoCaption(
+          String(localized: "左键点菜单栏图标"),
+          result: clickShowsMenu ? String(localized: "弹出菜单") : String(localized: "打开主界面"))
         : .demoCaption(String(localized: "图标藏着时"), result: String(localized: "再打开一次 App"))
     case .grouped:
       return grouped
@@ -222,7 +235,12 @@ struct MenuBarHomeDemo: View {
       }
       .foregroundStyle(colorScheme == .dark ? Color.white : Color.black)
       .position(x: size.width - 30, y: 6)
-      if opened {
+      if opened && shown == .open && clickShowsMenu {
+        menu
+          .transition(.scale(scale: 0.6, anchor: .top).combined(with: .opacity))
+          .frame(width: size.width - 12, alignment: .topTrailing)
+          .padding(.top, 14)
+      } else if opened {
         let grid = sections(focused: focused)
         GeneralHomeSketch(
           sections: grid,
@@ -237,6 +255,23 @@ struct MenuBarHomeDemo: View {
     }
     .frame(width: size.width, height: size.height, alignment: .topLeading)
     .animation(Style.Motion.pop.curve, value: frame.beat)
+  }
+
+  /// 左键弹出的菜单：几道字、一条分隔线
+  private var menu: some View {
+    VStack(alignment: .leading, spacing: 5) {
+      ForEach(Array([34.0, 26, 38, 0, 22, 30].enumerated()), id: \.offset) { _, width in
+        if width == 0 {
+          Rectangle().fill(Color.black.opacity(0.12)).frame(height: 1)
+        } else {
+          Capsule().fill(Color.black.opacity(0.26)).frame(width: width, height: 3)
+        }
+      }
+    }
+    .padding(7)
+    .frame(width: 56, alignment: .leading)
+    .background(ThumbnailBlock(radius: 6))
+    .padding(.trailing, 12)
   }
 
   // MARK: 演

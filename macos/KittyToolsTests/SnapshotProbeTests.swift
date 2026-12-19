@@ -3031,10 +3031,16 @@ struct SnapshotProbeTests {
       NavigationStack { MenuBarPage() }.defaultAppStorage(prefs),
       size: NSSize(width: 640, height: 1400), dark: false,
       to: "\(out)/settings-menubar-ungrouped.png")
+    // 「左键点图标」选了弹出菜单（2026-12-19）
+    prefs.set(false, forKey: Prefs.homeOnLeftClick)
+    try snapshot(
+      NavigationStack { MenuBarPage() }.defaultAppStorage(prefs),
+      size: NSSize(width: 640, height: 700), dark: false,
+      to: "\(out)/settings-menubar-click-menu.png")
     prefs.set(false, forKey: Prefs.statusItemVisible)
     try snapshot(
       NavigationStack { MenuBarPage() }.defaultAppStorage(prefs),
-      size: NSSize(width: 640, height: 600), dark: true,
+      size: NSSize(width: 640, height: 700), dark: true,
       to: "\(out)/settings-menubar-icon-hidden-dark.png")
   }
 

@@ -198,8 +198,12 @@ extension AppDelegate {
     statusItem.openHome = { [unowned self] in showHome(under: $0) }
     statusItem.closeHome = { [unowned self] in builtHomePanel?.dismiss(byKeyboard: false) }
     statusItem.homeIsOpen = { [unowned self] in builtHomePanel?.isVisible == true }
-    // 在状态屏里（不遮屏、鼠标没拦着时才点得到）：左键也出菜单，最上面就是「退出「X」」（issue #60 B6）
-    statusItem.prefersMenu = { [unowned self] in statusScreen.isActive }
+    // 在状态屏里（不遮屏、鼠标没拦着时才点得到）：左键也出菜单，最上面就是「退出「X」」（issue #60 B6）；设置 › 通用 › 菜单栏
+    // 「左键点图标」选了弹出菜单、主界面一格都没有时同样（2026-12-19）
+    statusItem.prefersMenu = { [unowned self] in
+      statusScreen.isActive || !UserDefaults.standard.bool(forKey: Prefs.homeOnLeftClick)
+        || homeIsEmpty
+    }
     // 图标左边菜单栏收纳的小箭头（插件开着时才画）
     statusItem.arrowClicked = { [unowned self] in menuBarTidy.arrowClicked(option: $0) }
     statusItem.arrowMenu = { [unowned self] in menuBarTidy.showArrowMenu() }

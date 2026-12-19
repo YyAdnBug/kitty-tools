@@ -4,6 +4,7 @@
 // 功能关着、插件没添加的那几格灰着、行尾「打开…」去功能页 / 插件页，和藏分开（A8）。排法、藏法的纯函数在 Home（HomePanel.swift）。
 // 第 3 批：放进来的启动器命令单独一节「命令」（分组时在功能之后、插件之前），开关关掉 = 拿掉；最下面「添加命令…」按命令表的
 // 四组列出还没放的（同 设置 › 启动器 › 命令和别名 那张表的名字和组）。
+// 「主界面」一组最上面「左键点图标」：打开主界面 / 弹出菜单（2026-12-19，用户要的「一键关闭」）。
 // 页头下面钉着一块演示（2026-12-17「设置的演示」第 7 批，MenuBarHomeDemo）：左键点菜单栏图标打开主界面、按功能分组、停在哪一格
 // 演哪一格在不在主界面上。
 
@@ -16,6 +17,7 @@ struct MenuBarPage: View {
   @AppStorage(Prefs.homeHidden) private var hiddenText = ""
   @AppStorage(Prefs.homeGrouped) private var grouped = true
   @AppStorage(Prefs.homeCommands) private var commandsText = ""
+  @AppStorage(Prefs.homeOnLeftClick) private var opensHome = true
   /// 脚本库（「添加命令…」列脚本、放进来的脚本的名字）；截图自检、单测里没有：只列内置的
   var library: ScriptLibrary? = nil
   /// 此刻开着的功能（灰哪几格）：偏好变了跟着重算
@@ -70,6 +72,20 @@ struct MenuBarPage: View {
     ) {
       statusItemSection
       Section("主界面") {
+        // 2026-12-19 用户把格子一个个全关了、左键还开出空面板，问要「一键关闭」：两种结果做成两项的选单（mac-native §1「让已有的
+        // 功能找得到」②）；关掉的是左键这个入口，格子怎么排照旧（快捷键、启动器还开得出主界面）。图标藏着时左键无从点起
+        ThumbnailRow(
+          title: "左键点图标",
+          caption: opensHome ? "右键弹菜单" : "和右键一样，主界面用快捷键打开",
+          info:
+            "选「弹出菜单」后，左键和右键一样弹菜单；主界面还能用快捷键「打开主界面」、在启动器里或再打开一次 Kitty Tools 打开。主界面里一格都没有时，左键也弹菜单。",
+          options: [true, false],
+          name: { $0 ? String(localized: "打开主界面") : String(localized: "弹出菜单") },
+          selection: $opensHome
+        ) { LeftClickThumbnail(opensHome: $0) }
+        .disabled(!statusItemVisible)
+        .demoHover(MenuBarHomeDemoScene.open)
+        .settingsAnchor(.generalHomeClick)
         Toggle("按功能分组", isOn: $grouped)
           .demoHover(MenuBarHomeDemoScene.grouped)
           .settingsAnchor(.generalHomeGrouped)
@@ -122,7 +138,9 @@ struct MenuBarPage: View {
     }
     // 改了一行：不停在那一行上时也演一遍（藏 / 显示了哪一格演哪一格）
     .onChange(of: grouped) { demo.changed(.grouped) }
-    .onChange(of: [String(statusItemVisible), statusItemStyle.rawValue]) { demo.changed(.open) }
+    .onChange(of: [String(statusItemVisible), statusItemStyle.rawValue, String(opensHome)]) {
+      demo.changed(.open)
+    }
     .onChange(of: hiddenText) { old, new in
       let flipped = Set(Home.Layout.ids(old)).symmetricDifference(Home.Layout.ids(new))
       if let id = flipped.first { demo.changed(.tile(id)) }

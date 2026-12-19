@@ -340,6 +340,62 @@ struct StatusIconThumbnail: View {
   }
 }
 
+/// 左键点菜单栏图标（2026-12-19）：图标下面垂着主界面（一片色块格子）/ 菜单（几道字）
+struct LeftClickThumbnail: View {
+  let opensHome: Bool
+  @AppStorage(Prefs.statusItemStyle) private var iconStyle = StatusItem.IconStyle.template
+  @Environment(\.colorScheme) private var colorScheme
+
+  private static let colors = [
+    Style.Family.clipboard, Style.Family.command, Style.Family.translate, Style.Family.screenshot,
+    Style.Family.keyboard, Style.Family.url, Style.Family.search, Style.Family.notes,
+  ]
+
+  var body: some View {
+    let dark = colorScheme == .dark
+    ZStack(alignment: .topLeading) {
+      LinearGradient(
+        colors: AppearanceThumbnail.wallpaper(dark: dark), startPoint: .top, endPoint: .bottom)
+      Color(white: dark ? 0 : 1, opacity: 0.45).frame(height: 11)
+      // 图标点开着：垫一块浅底
+      Image(nsImage: iconStyle.image).resizable().scaledToFit().frame(width: 11, height: 8)
+        .padding(.horizontal, 1.5)
+        .padding(.vertical, 1)
+        .background(
+          RoundedRectangle(cornerRadius: 2, style: .continuous).fill(Color.primary.opacity(0.16))
+        )
+        .foregroundStyle(dark ? Color.white : Color.black)
+        .offset(x: 44, y: 0.5)
+      if opensHome {
+        VStack(spacing: 2) {
+          ForEach([0, 4], id: \.self) { start in
+            HStack(spacing: 2) {
+              ForEach(start..<start + 4, id: \.self) { index in
+                RoundedRectangle(cornerRadius: 1, style: .continuous).fill(Self.colors[index])
+                  .frame(width: 5, height: 5)
+              }
+            }
+          }
+        }
+        .padding(3)
+        .background(ThumbnailBlock(radius: 3))
+        .offset(x: 32, y: 14)
+      } else {
+        VStack(alignment: .leading, spacing: 3.5) {
+          ForEach([14.0, 10, 15, 9], id: \.self) { width in
+            Capsule().fill(Color.black.opacity(0.28)).frame(width: width, height: 2)
+          }
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 4)
+        .frame(width: 24, alignment: .leading)
+        .background(ThumbnailBlock(radius: 3))
+        .offset(x: 39, y: 14)
+      }
+    }
+  }
+}
+
 /// 剪贴板 / 启动器的面板、翻译浮窗出现在哪（三处同一组选项，偏好值 top / mouse / last）
 struct PanelPositionRow: View {
   let title: LocalizedStringResource

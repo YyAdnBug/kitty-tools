@@ -1,5 +1,6 @@
 // 菜单栏图标与菜单（Whisker §6 菜单栏，D 阶段）：从 SwiftUI MenuBarExtra 迁到 NSStatusItem 才能给图标做动效——
 // 左键打开主界面（Shell/HomePanel.swift，2026-10-29 拍板），右键和 ⌃点弹下面这个菜单（不挂 item.menu：挂了左右键都是菜单）。
+// 左键也弹菜单的时候（prefersMenu）：在状态屏里、设置 › 通用 › 菜单栏「左键点图标」选了弹出菜单、主界面一格都没有（2026-12-19）。
 // macOS 27 起左键走系统的展开界面接口（expandedInterfaceDelegate：系统说什么时候开、什么时候收，键盘导航、在几个菜单栏
 // 菜单之间滑着切换才对）；15–26 走按钮的动作。27.0.1 样机实测（macos/build/research/home-panel-2026-10-29/probe/）：
 // 右键照样到得了按钮的动作；菜单要从按钮上直接弹（挂 item.menu 再 performClick 会被当成左键、开出主界面）；主界面开着时
@@ -40,7 +41,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
   var openHome: (NSRect) -> Void = { _ in }
   var closeHome: () -> Void = {}
   var homeIsOpen: () -> Bool = { false }
-  /// 左键也出菜单（在状态屏里，issue #60 B6）
+  /// 左键也出菜单（在状态屏里，issue #60 B6；设置里「左键点图标」选了弹出菜单、主界面一格都没有，2026-12-19）
   var prefersMenu: () -> Bool = { false }
   /// 菜单栏收纳的小箭头（MenuBarTidy 经 AppDelegate 设）：nil = 不画；collapsed：收着画 ‹、露着画 ›
   var arrow: Arrow? {
