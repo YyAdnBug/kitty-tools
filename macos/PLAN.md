@@ -3962,7 +3962,7 @@ release 上覆盖、一条命令发、测试版用户查得勤、关掉不降级
   （`KITTY_UPDATE_CHANNEL`，`build-beta.sh` 给），关于页的版本胶囊写「版本 0.12.0 (20261217.0630)」，环境信息写 Beta；正式版照旧只写
   版本号（2026-12-11 用户要求去掉构建号）。「抢先体验」的副标题改成「先收到测试版，一天可能有好几版」。
 - **发法**：`macos/build-beta.sh`（工作区要干净；版本号用 `MARKETING_VERSION`、不写 changelog.json；构建号同一分钟只能一个；
-  「改了什么」是上一版测试版以来 feat / fix / ui / perf 提交的标题，接成一句，App 显示第一句的前 160 字；发布页列全）。只出 arm64，
+  「改了什么」是上一版测试版以来 feat / ui / perf / fix 提交的标题（按这个顺序，新功能在前），接成一句，App 显示第一句的前 160 字；发布页列全）。只出 arm64，
   不上 GitCode（ponytail：国内打不开 GitHub 的人开着也只收到正式版；要给就在 GitCode 再挂一份测试版清单、一起问）、不更新 Homebrew。
   `DRY_RUN=1` 只打包不传。
 - 不做：分阶段推送（Sparkle 的 phased rollout）、测试版自动打开抢先体验（手装测试版 DMG 的人要自己勾）、CI 自动出包（签名证书只在

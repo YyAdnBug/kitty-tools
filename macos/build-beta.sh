@@ -4,7 +4,8 @@
 #   macos-beta 的 release（预发布、不标 latest；第一次没有就建）。一天发几版都行：构建号是打包时的 UTC 时刻「年月日.时分」，
 #   开着抢先体验的 App 4 小时内收到（点「检查更新」马上收到），同一分钟里只能发一版。
 # 版本号就用 Base.xcconfig 的 MARKETING_VERSION，不用改、不用写 changelog.json；岛上、关于页那句「改了什么」是上一版测试版
-#   以来 feat / fix / ui / perf 提交的标题（拿线上清单里记的 commit 当起点，没有就从最近的 macos-v* 标签起）。
+#   以来 feat / ui / perf / fix 提交的标题，按这个顺序排（新功能在前；App 里只显示前 160 字），同类里新的在前
+#   （拿线上清单里记的 commit 当起点，没有就从最近的 macos-v* 标签起）。
 # 正式版照旧 build-dmg.sh + 手动 gh release create，和这里互不影响。测试版没有「转正」：照常发同号的正式版就行，它构建号更大，
 #   测试版用户自动回到正式版。
 # 要求：工作区干净（测试版要说得清是哪个提交）；只出 arm64（Intel 不收测试版）；GitCode 不跟（国内打不开 GitHub 的人收不到）。
@@ -25,14 +26,17 @@ BUILD=$(date -u +%Y%m%d.%H%M)
 [[ -z "$LIVE_BUILD" || "$BUILD" > "$LIVE_BUILD" ]] \
   || { echo "线上测试版的构建号是 $LIVE_BUILD，不比它新（同一分钟里发过一版？）：等一分钟再发"; exit 1; }
 
-# 改了什么：上一版测试版（或最近的正式版）以来给用户看的提交标题，去掉「type: 」
+# 改了什么：上一版测试版（或最近的正式版）以来给用户看的提交标题，去掉「type: 」，按 feat、ui、perf、fix 排
 if [[ -n "$LIVE_COMMIT" ]] && git -C "$M" cat-file -e "$LIVE_COMMIT^{commit}" 2>/dev/null; then
-  FROM="$LIVE_COMMIT"
+  FROM="$LIVE_COMMIT" && SINCE="上一版测试版以来"
 else
   FROM=$(git -C "$M" describe --tags --abbrev=0 --match 'macos-v*' 2>/dev/null || true)
+  SINCE="${FROM:+${FROM#macos-v} 以来}"
 fi
-TITLES=$(git -C "$M" log --no-merges -n 50 --format=%s ${FROM:+"$FROM..HEAD"} \
-  | grep -E '^(feat|fix|ui|perf)(\([^)]*\))?: ' | sed -E 's/^[a-z]+(\([^)]*\))?: //' || true)
+LOG=$(git -C "$M" log --no-merges -n 50 --format=%s ${FROM:+"$FROM..HEAD"})
+TITLES=$(for TYPE in feat ui perf fix; do
+  grep -E "^$TYPE(\([^)]*\))?: " <<<"$LOG" | sed -E 's/^[a-z]+(\([^)]*\))?: //' || true
+done)
 # 一句话（用「；」接起来）：App 只显示第一句、截到 160 字，全部在发布页
 SUMMARY=$(awk 'BEGIN { ORS = "" } NR > 1 { print "；" } { print }' <<<"$TITLES")
 
@@ -55,7 +59,7 @@ NOTES="$STAGE/notes.md"
   echo "测试版 $VERSION ($BUILD) · 提交 ${COMMIT:0:8}"
   echo
   if [[ -n "$TITLES" ]]; then
-    echo "这一版的改动（上一版测试版以来）："
+    echo "这一版的改动（${SINCE:-最近的提交}）："
     echo
     sed 's/^/- /' <<<"$TITLES"
   else
