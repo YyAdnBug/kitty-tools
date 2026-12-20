@@ -471,7 +471,8 @@ private final class PinView: NSView {
   /// 跟着缩放。ponytail: 按现在的设置猜，历史里按更大的圆角截的图钉出来角上会露一点透明，要准就把圆角记进历史
   private let shotRadius = CGFloat(
     UserDefaults.standard.double(forKey: Prefs.screenshotCornerRadius))
-  private unowned let board: PinBoard
+  /// 不持有：单测里 board 先放掉、钉图窗口还在时，鼠标划过（mouseEntered）不能碰野指针（2026-12-14 测试进程崩过）
+  private weak var board: PinBoard?
 
   /// 悬停后右上角的圆钮（缩小、放大、透明度、关闭）：15 就是按钮栈，macOS 26 是包着它的玻璃容器（两块相邻的玻璃共用取样）
   private let controls: NSView
@@ -570,7 +571,7 @@ private final class PinView: NSView {
 
   override func mouseEntered(with event: NSEvent) {
     hovering = true
-    board.pinch.hover(self) { [weak self] factor in self?.touchpadPinch(factor) }
+    board?.pinch.hover(self) { [weak self] factor in self?.touchpadPinch(factor) }
     Task { [weak self] in
       try? await Task.sleep(for: .seconds(0.3))
       guard let self, self.hovering else { return }
@@ -592,7 +593,7 @@ private final class PinView: NSView {
       return
     }
     hovering = false
-    board.pinch.leave(self)
+    board?.pinch.leave(self)
     fade(controls, in: false)
     Task { [weak self] in
       try? await Task.sleep(for: .seconds(Style.fadeOut))
@@ -945,21 +946,21 @@ private final class PinView: NSView {
     }
   }
 
-  @objc private func copyImage() { board.output(.copy, image, scale) }
+  @objc private func copyImage() { board?.output(.copy, image, scale) }
 
   @objc private func copySelectedText() {
     guard let text = selectedText, !text.isEmpty else { return }
-    board.textOutput(.copy, text)
+    board?.textOutput(.copy, text)
   }
 
   @objc private func translateSelectedText() {
     guard let text = selectedText, !text.isEmpty else { return }
-    board.textOutput(.translate, text)
+    board?.textOutput(.translate, text)
   }
 
   @objc private func searchSelectedText() {
     guard let text = selectedText, !text.isEmpty else { return }
-    board.textOutput(.search, text)
+    board?.textOutput(.search, text)
   }
 
   /// 系统词典的小窗，挂在右键按下的地方（读屏的自定义动作没有位置：钉图正中）
@@ -985,8 +986,8 @@ private final class PinView: NSView {
     let text = textLayer.text
     textLayer.selectedRanges = [text.startIndex..<text.endIndex]
   }
-  @objc private func saveImage() { board.output(.save, image, scale) }
-  @objc private func saveImageAs() { board.output(.saveAs, image, scale) }
+  @objc private func saveImage() { board?.output(.save, image, scale) }
+  @objc private func saveImageAs() { board?.output(.saveAs, image, scale) }
 
   /// 共享…（产品体检 C5）：钉图没有文件，先按设置的格式（C6）写一份进拖出目录，再弹系统的共享面板（在点的地方）
   @objc private func shareImage() {
@@ -1001,9 +1002,9 @@ private final class PinView: NSView {
       SharePicker.show([url], at: point)
     }
   }
-  @objc private func recognizeText() { board.output(.recognize, image, scale) }
-  @objc private func uploadImage() { board.upload(image, scale) }
-  @objc private func translateImage() { board.output(.translate, image, scale) }
+  @objc private func recognizeText() { board?.output(.recognize, image, scale) }
+  @objc private func uploadImage() { board?.upload(image, scale) }
+  @objc private func translateImage() { board?.output(.translate, image, scale) }
 
   /// 只有一行透明度滑块的菜单：右键「透明度 ▸」的子菜单、圆钮弹出的都是它
   private func opacityMenu() -> NSMenu {
@@ -1062,8 +1063,8 @@ private final class PinView: NSView {
   }
 
   @objc private func close() {
-    board.pinch.leave(self)
-    if let panel { board.close(panel) }
+    board?.pinch.leave(self)
+    if let panel { board?.close(panel) }
   }
 }
 
@@ -1096,7 +1097,7 @@ extension PinView: ImageAnalysisOverlayViewDelegate {
       return nil
     }
     // 正在关（悬停那 0.3 s 里双击 / Esc 关掉的）：不再认
-    guard let panel, board.panels.contains(where: { $0 === panel }) else { return nil }
+    guard let panel, board?.panels.contains(where: { $0 === panel }) == true else { return nil }
     if let analyzing { return analyzing }
     let image = image
     let task = Task { [weak self] in

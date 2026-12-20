@@ -24,7 +24,7 @@ struct PeekingCat: View {
   var nods = 0
 
   /// 画布 664 × 498（brand-icons.swift 的 peekBox），框沿在 460
-  static let canvas = CGSize(width: 664, height: 498)
+  nonisolated static let canvas = CGSize(width: 664, height: 498)
   static let edgeLine: CGFloat = 460
   static func height(width: CGFloat) -> CGFloat { width * canvas.height / canvas.width }
   static func edge(width: CGFloat) -> CGFloat { width * edgeLine / canvas.width }
@@ -205,20 +205,21 @@ struct PeekingCat: View {
     Image(name).resizable().interpolation(.high).frame(width: width, height: height)
   }
 
-  private static func anchor(_ x: CGFloat, _ y: CGFloat) -> UnitPoint {
+  // 下面几个锚点在关键帧动画的内容闭包（@Sendable）里读：都是常量，nonisolated
+  private nonisolated static func anchor(_ x: CGFloat, _ y: CGFloat) -> UnitPoint {
     // 画布原点在设计坐标的 (180, 170)
     UnitPoint(x: (x - 180) / canvas.width, y: (y - 170) / canvas.height)
   }
   /// 脖子：头点头、偏头绕着它转（框沿正中）
-  private static let neck = anchor(512, 630)
+  private nonisolated static let neck = anchor(512, 630)
   /// 眨眼时眼皮合到的那条线（眼睛中线）
-  private static let eyeLine = anchor(512, 505)
+  private nonisolated static let eyeLine = anchor(512, 505)
   /// 点一下时头缩下去多少、爪子搭上来之前低多少（画布单位）
   private static let duck: CGFloat = 30
   private static let reach: CGFloat = 18
   /// 耳根：耳朵绕着它抖
-  private static let leftEarBase = anchor(400, 380)
-  private static let rightEarBase = anchor(624, 380)
+  private nonisolated static let leftEarBase = anchor(400, 380)
+  private nonisolated static let rightEarBase = anchor(624, 380)
 }
 
 /// 整个列表空着：一句标题 + 一句小字 + 正中一颗淡粉按钮（action 可以是菜单）。猫不在这里画——分组框把框里的内容裁在框边以内，

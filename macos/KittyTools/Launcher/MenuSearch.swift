@@ -74,14 +74,15 @@ enum MenuSearch {
       // 先粗筛（只看包含，几百项每打一个字都完整打分太慢）：每个词都在标题的名字、缩写或路径里出现过
       guard
         pieces.allSatisfy({ piece in
-          LauncherMatch.mayMatch([piece], row) || entry.pathNames.contains { $0.contains(piece) }
+          LauncherMatch.mayMatch([piece], row)
+            || entry.pathNames.contains { LauncherMatch.contains($0, piece) }
         })
       else { return nil }
       var titled: [String] = []
       for token in tokens {
         if LauncherMatch.score(token, item: row) > 0 {
           titled.append(token)
-        } else if !entry.pathNames.contains(where: { $0.contains(token) }) {
+        } else if !entry.pathNames.contains(where: { LauncherMatch.contains($0, token) }) {
           return nil
         }
       }

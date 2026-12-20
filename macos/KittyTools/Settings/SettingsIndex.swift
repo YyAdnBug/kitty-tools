@@ -2264,9 +2264,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
 
   /// 打的字，每一项都要用的几样先算好
   private struct Query {
-    /// 去掉首尾空格的（启动器的打分自己折叠）
-    let text: String
     let folded: String
+    /// 第 3 档启动器打分用的（折叠、切好一次，别对每一项都折叠一遍）
+    let match: LauncherMatch.Query
     /// 第 3 档算不算（LauncherMatch.isLongEnough），夹在名字中间的算不算（带汉字或至少 4 个字母）
     let loose: Bool
     let looseMiddle: Bool
@@ -2274,8 +2274,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     let inOrder: [Character]?
 
     init(_ text: String) {
-      self.text = text
       folded = LauncherMatch.fold(text)
+      match = LauncherMatch.Query(text)
       loose = LauncherMatch.isLongEnough(text)
       let han = text.contains(/\p{Han}/)
       looseMiddle = han || text.filter { !$0.isWhitespace }.count >= 4
@@ -2291,8 +2291,10 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   private func rank(_ query: Query) -> Int? {
     guard let words = Self.words[self] else { return nil }
     if words.foldedTitles.contains(where: { $0.hasPrefix(query.folded) }) { return 0 }
-    if words.foldedTitles.contains(where: { $0.contains(query.folded) }) { return 1 }
-    if words.foldedKeywords.contains(where: { $0.contains(query.folded) }) { return 2 }
+    if words.foldedTitles.contains(where: { LauncherMatch.contains($0, query.folded) }) { return 1 }
+    if words.foldedKeywords.contains(where: { LauncherMatch.contains($0, query.folded) }) {
+      return 2
+    }
     if Self.loosely(query, words: words) { return 3 }
     guard let wanted = query.inOrder else { return nil }
     return Self.appearsInOrder(wanted, inFolded: words.foldedTitles) ? 4 : nil
@@ -2303,7 +2305,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   /// 拼音开头、词的开头、首字母（≥ 50 分）照算
   private static func loosely(_ query: Query, words: Words) -> Bool {
     guard query.loose else { return false }
-    let score = LauncherMatch.score(query.text, names: words.names, initials: words.initials)
+    let score = LauncherMatch.score(query.match, names: words.names, initials: words.initials)
     return score >= 50 || (score > 0 && query.looseMiddle)
   }
 

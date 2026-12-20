@@ -6,16 +6,18 @@
 //   一截图（快门声）岛上就说「一个 App」在用麦克风（2026-12-12 实测），别人只录系统声音时的 replayd 也是；本 App 自己；本 App 正在
 //   录屏 / 录音时的 replayd（ScreenCaptureKit 录麦克风时开麦克风的是它）。别的 App 用 ScreenCaptureKit 录麦克风时照样算 replayd，
 //   名字取不到就说「一个 App」。
-// - ponytail: 白名单开着时每秒问一遍（几十个进程对象，不到 1 ms），不挂 C 监听；要更省就换成 InputWatch 那样的属性监听
+// - 菜单栏收纳每秒看一次，开着输入的进程那一份由它按 InputWatch（属性监听）缓存着：原来每秒全读一遍，几十个进程对象实测约 10 ms
+//   （2026-12-20 正式版 sample，空闲时主线程最大的一块）。
 
 import AppKit
 import CoreMediaIO
 
 @MainActor enum CaptureActivity {
-  /// 此刻在用麦克风的进程（自己除外），按 pid 排好；空 = 没人在用。ownCapture：本 App 正在录屏 / 录音（replayd 那份算自己的）
-  static func microphoneUsers(ownCapture: Bool) -> [pid_t] {
+  /// 此刻在用麦克风的进程（自己除外），按 pid 排好；空 = 没人在用。users：开着输入的进程（InputDevice.users()）；
+  /// ownCapture：本 App 正在录屏 / 录音（replayd 那份算自己的）
+  static func microphoneUsers(_ users: [InputDevice.User], ownCapture: Bool) -> [pid_t] {
     InputDevice.others(
-      InputDevice.users(), ownPID: ProcessInfo.processInfo.processIdentifier,
+      users, ownPID: ProcessInfo.processInfo.processIdentifier,
       countsScreenCapture: !ownCapture
     ).map(\.pid).sorted()
   }

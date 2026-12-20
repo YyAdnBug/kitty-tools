@@ -1180,8 +1180,9 @@ import SwiftUI
   private func moved() {
     let mouse = NSEvent.mouseLocation
     if clickedMenuBar, !onMenuBar(mouse) { clickedMenuBar = false }
-    guard shown == nil, !isSuppressed(), !clickedMenuBar, let screen = screenForMouse(),
-      wantsShow(on: screen)
+    // 每次挪鼠标都来：先看几何（绝大多数时候不在菜单栏那一条上），最后才看 isSuppressed（要过一遍 NSApp.windows）
+    guard shown == nil, !clickedMenuBar, let screen = screenForMouse(), wantsShow(on: screen),
+      !isSuppressed()
     else { return cancelPending() }
     if let restingAt, ClotheslineLayout.isResting(at: mouse, since: restingAt) { return }
     pendingShow?.cancel()

@@ -358,8 +358,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       noteCapture?.panel.hide()
       builtTranslatePanel?.hide()
     }
+    builtLaunchpad = board
     return board
   }()
+  /// 建过的启动台：只想「开着就收起 / 看开没开」的地方读它（刘海岛每次挪鼠标都问、截图、划词、打开设置），不为这个把
+  /// 启动台建出来——关着时（15 上根本没有）它不该起（同 builtDockPreview）
+  private(set) weak var builtLaunchpad: Launchpad?
   /// 程序坞预览（第九族，2026-10-22，PLAN §10「程序坞预览」）：鼠标停在程序坞的 App 图标上弹出它所有窗口的缩略图。
   /// 功能开关开着才起（默认关）；启动台开着、状态屏、截图框选时不弹。设置 › 程序坞预览。
   /// 睡眠关蓝牙（插件，2026-11-17）：只有添加了才建
@@ -1442,7 +1446,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       persists: false)
     // 热键停着（录快捷键、截图框选、状态屏）时只记下，停的那一方结束时按新偏好注册（第七轮体检 E13）
     hotKeys.reloadUnlessSuspended()
-    launchpad.applySettings()
+    builtLaunchpad?.applySettings()
     if Feature.clipboard.isOn { clipboardStore.recognizePendingImages() }
     // 同步落下来的旧版本写法（访达右键「全部收进子菜单」这类）换成新的；导入时 SettingsArchive 已经跑过 Prefs.migrate，再跑一遍也一样
     FinderMenuItem.migrateLegacy(

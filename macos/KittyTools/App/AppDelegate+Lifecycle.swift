@@ -240,9 +240,10 @@ extension AppDelegate {
           }
         }
     }
-    // 框选截图 / 录屏、启动台、状态屏盖着刘海时，点它、停在它上面都不算
+    // 框选截图 / 录屏、启动台、状态屏盖着刘海时，点它、停在它上面都不算（每次挪鼠标都来：读 builtLaunchpad，不建启动台）
     island.isSuppressed = { [unowned self] in
-      isCapturing || launchpad.isOpen || statusScreen.isActive || island.hiddenForFullScreen
+      isCapturing || builtLaunchpad?.isOpen == true || statusScreen.isActive
+        || island.hiddenForFullScreen
     }
     island.hasExtras = Feature.island.isOn
     island.respondsToNotch = respondsToNotch

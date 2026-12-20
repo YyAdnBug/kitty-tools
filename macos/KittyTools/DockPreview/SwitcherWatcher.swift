@@ -34,6 +34,8 @@ import Carbon.HIToolbox
   private var observer: AXObserver?
   private var list: AXUIElement?
   private var current: Selection?
+  /// 这一次按住 ⌘ 时的程序坞（辅助功能对象、进程号）：第一次找时问一次，之后每 0.1 秒那一下不再各问两次 LaunchServices
+  private var dock: (element: AXUIElement, pid: pid_t)?
 
   static let subrole = "AXProcessSwitcherList"
   static let pollInterval: TimeInterval = 0.1
@@ -75,11 +77,10 @@ import Carbon.HIToolbox
   /// 找一次切换器；⌘ 已经松开（监听漏了那一下）就停
   private func look() {
     guard NSEvent.modifierFlags.contains(.command) else { return detach() }
-    guard let dock = DockWatcher.dockElement(), let found = Self.findList(in: dock, depth: 3),
-      let pid = NSRunningApplication.runningApplications(withBundleIdentifier: DockWatcher.bundleID)
-        .first?.processIdentifier
-    else { return }
-    attach(found, pid: pid)
+    guard let dock = dock ?? DockWatcher.dock() else { return }
+    self.dock = dock
+    guard let found = Self.findList(in: dock.element, depth: 3) else { return }
+    attach(found, pid: dock.pid)
   }
 
   /// 程序坞里那个切换器列表：只往不是列表的元素里钻
@@ -122,6 +123,7 @@ import Carbon.HIToolbox
     }
     observer = nil
     list = nil
+    dock = nil
     if current != nil {
       current = nil
       onChange?(nil)

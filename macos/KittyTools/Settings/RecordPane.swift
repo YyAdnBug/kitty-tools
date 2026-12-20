@@ -231,7 +231,7 @@ struct RecordPane: View {
     case .counting(let seconds):
       hudBar {
         Text(verbatim: "\(seconds)").font(.system(size: 9, weight: .bold, design: .rounded))
-          .contentTransition(.numericText(countsDown: true))
+          .contentTransition(.opacity)  // 不用 numericText：窗格循环演，字形缓存只涨不回（Whisker §8）
         Text("秒后开始").font(.system(size: 6))
         hudSeparator
         Image(systemName: "xmark").font(.system(size: 5.5, weight: .bold))
