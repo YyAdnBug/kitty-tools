@@ -88,6 +88,10 @@ import os
   @ObservationIgnored private var captureWasOn = false
   /// 上一次看到本 App 还在录屏 / 录音的时刻：录完了 replayd 的输入还要几百毫秒才关（收尾不等停流回来），这几秒照样算自己的
   @ObservationIgnored private var recordedAt = Date.distantPast
+  /// 开着输入的进程（CoreAudio 的进程对象）：InputWatch 报有进程开 / 关了输入、进程列表变了才重读（nil = 下次要重读）。
+  /// 原来每秒全读一遍，几十个进程对象实测约 10 ms（2026-12-20 正式版 sample）
+  @ObservationIgnored private var inputUsers: [InputDevice.User]?
+  @ObservationIgnored private var inputWatch: InputWatch?
   /// 偏好里和这个插件有关的那几样上一次的样子（别的偏好变了不动）
   @ObservationIgnored private var lastPrefs: [String] = []
   /// 这次运行里问过「收不收」的 App（不反复问）
@@ -344,6 +348,7 @@ import os
     runningObservation?.invalidate()
     runningObservation = nil
     watch?.cancel()
+    stopInputWatch()
     repairTask?.cancel()
     repairTask = nil
     repairAnnounced = false
@@ -891,7 +896,7 @@ import os
     // 系统开关方式也不藏系统的提示
     guard !Self.usesDividers, !usesSystemSwitch,
       defaults.bool(forKey: Prefs.menuBarTidyCaptureExpands)
-    else { return }
+    else { return stopInputWatch() }
     let user = captureInUse()
     defer { captureWasOn = user != nil }
     // 指针在系统图标那一段上、白名单先放开着（D5）时也算：放开结束后照样会把提示藏起来
@@ -907,6 +912,12 @@ import os
     }
   }
 
+  private func stopInputWatch() {
+    inputWatch?.stop()
+    inputWatch = nil
+    inputUsers = nil
+  }
+
   private enum CaptureUser {
     case microphone(String)
     case camera
@@ -915,7 +926,10 @@ import os
   private func captureInUse() -> CaptureUser? {
     if isRecording() { recordedAt = .now }
     let ownCapture = Date.now.timeIntervalSince(recordedAt) < 3
-    if let pid = CaptureActivity.microphoneUsers(ownCapture: ownCapture).first {
+    if inputWatch == nil { inputWatch = InputWatch { [weak self] in self?.inputUsers = nil } }
+    let users = inputUsers ?? InputDevice.users()
+    inputUsers = users
+    if let pid = CaptureActivity.microphoneUsers(users, ownCapture: ownCapture).first {
       let name =
         NSRunningApplication(processIdentifier: pid)?.localizedName ?? String(localized: "一个 App")
       return .microphone(name)
