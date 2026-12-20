@@ -25,7 +25,7 @@ struct DockPreviewTab: View {
   @AppStorage(Prefs.dockPreviewHover) private var hover = true
   @AppStorage(Prefs.dockPreviewReplaceCmdTab) private var replaceCmdTab = false
   @Environment(HotKeyCenter.self) private var center: HotKeyCenter?
-  /// 「切换窗口」那一节的「新」（0.11.1，WhatsNew）
+  /// 「切换窗口」那一节的「新」（0.12.0，WhatsNew）
   @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
   @AppStorage(Prefs.dockPreviewClickHide) private var clickHide = false
   @AppStorage(Prefs.dockPreviewClickStyle) private var clickStyle = DockClick.Style.hide.rawValue
