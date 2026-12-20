@@ -12,8 +12,11 @@
 // 骨架：
 // - SettingsPane（挂在 SettingsNavigation 上：剪贴板页是单独一个宿主视图，环境只经导航状态带过去）：指着哪一行、那一行在窗口里的框、
 //   要不要窗格（工具栏开关，这台 Mac 自己的偏好 Prefs.settingsDemoPane，不注册默认值）、窗口放不放得下（SettingsWindow 量）
-// - 行（PaneRow，settingsAnchor 在登记成 .pane 的行上接）：指针停上去报给窗格，离开表单不清（卡片停在最后那一行上）；
-//   亮一条 3 pt 强调色、淡淡一层强调色底。行的框用 .global：设置窗里套的几个宿主视图都按窗口算（2026-12-18 实测）
+// - 行（PaneRow，settingsAnchor 在登记成 .pane 的行上接）：指针在它上面动了、停 0.12 s 才报给窗格，离开表单不清（卡片停在最后那一行上）；
+//   亮一条 3 pt 强调色、淡淡一层强调色底。行的框用 .global：设置窗里套的几个宿主视图都按窗口算（2026-12-18 实测）。
+//   **滚动时不许有活**（2026-12-20 用户：滚动「非常非常卡」，尤其插件页；屏外量每滚一帧主线程：插件页窗格关着 3.8 ms、
+//   指着一行 6.5 ms、滚过一行换一张插件画面 15.8 ms——换一张约 50 ms，各行一直量 .global 的框本身就占 1.3–1.8 ms）：
+//   只有指着的那一行量框；内容从没动的指针底下滑过不算指着（SettingsPane.hover）；卡片等滚动停下 0.15 s 再跟过去（follow）
 // - 窗格（SettingsRoot 的 .inspector）：卡片挪到和那一行齐平（夹在窗格里，settle 滑过去；放不下时卡片底边和那一行底边齐平）；
 //   没停过任何一行时在顶上画这一页现在的样子。只在页面本身和它推进的子页（SettingsSubpage、通用的「功能」）上出，再往里的详情页
 //   （网页搜索、命令和别名、怎么写脚本…）不出：那里的行照旧 ⓘ
@@ -41,6 +44,15 @@ import SwiftUI
   private(set) var detail: String?
   /// 那一行在窗口里的框
   private(set) var rowFrame: CGRect?
+  /// rowFrame 还是上一行的（刚换了行、新的那一行还没量到）：量到的第一个框当场摆，不等滚动停
+  @ObservationIgnored private var fresh = true
+  /// 指针最后在哪（窗口坐标）：滚动时内容从指针底下滑过、指针本身没动，不算指着
+  @ObservationIgnored private var pointer: CGPoint?
+  /// 等着换过去的那一行（停够 dwell 才换）
+  @ObservationIgnored
+  private var pending: (item: SettingsItem, detail: String?, task: Task<Void, Never>)?
+  /// 等滚动停下再挪卡片
+  @ObservationIgnored private var settling: Task<Void, Never>?
   /// 用户要不要窗格（工具栏开关）
   var wanted: Bool {
     didSet { if wanted != oldValue { defaults?.set(wanted, forKey: Prefs.settingsDemoPane) } }
@@ -49,6 +61,8 @@ import SwiftUI
   var fits = true
   /// 把设置窗放宽到放得下窗格（SettingsWindow 接；单测、截图自检不接）
   @ObservationIgnored var widen: () -> Void = {}
+  /// 关窗格时把 widen 放宽的那一截收回去（SettingsWindow 接）
+  @ObservationIgnored var narrow: () -> Void = {}
   @ObservationIgnored private let defaults: UserDefaults?
 
   /// defaults：开关存在哪（nil = 不存，单测）
@@ -83,29 +97,73 @@ import SwiftUI
     wanted && fits && Self.covers(page, path: path)
   }
 
-  /// 指针停到一行上（frame：它在窗口里的框，还没量到是 nil）
-  func point(at item: SettingsItem, detail: String? = nil, frame: CGRect?) {
-    if self.item != item { self.item = item }
-    if self.detail != detail { self.detail = detail }
-    if rowFrame != frame { rowFrame = frame }
+  /// 指针在一行上停多久才换过去：扫过好几行时不一行行重画画面
+  static let dwell: Duration = .milliseconds(120)
+  /// 指着的那一行挪了以后停多久卡片才跟过去：滚动当中不每帧挪
+  static let settle: Duration = .milliseconds(150)
+
+  /// 指针在一行上动了（pointer：窗口坐标）。没动的不算（滚动）；停够 dwell 才换过去
+  func hover(_ item: SettingsItem, detail: String?, at pointer: CGPoint) {
+    guard pointer != self.pointer else { return }
+    self.pointer = pointer
+    if let pending, pending.item == item, pending.detail == detail { return }
+    pending?.task.cancel()
+    pending = nil
+    guard item != self.item || detail != self.detail else { return }
+    let task = Task { [weak self] in
+      try? await Task.sleep(for: Self.dwell)
+      guard !Task.isCancelled, let self else { return }
+      self.pending = nil
+      self.point(at: item, detail: detail, frame: nil)
+    }
+    pending = (item, detail, task)
   }
 
-  /// 指着的那一行挪了（滚动、排版）：卡片跟着
+  /// 指到一行上（frame：它在窗口里的框；nil = 等那一行自己量到了报上来，卡片先留在原处）
+  func point(at item: SettingsItem, detail: String? = nil, frame: CGRect?) {
+    if self.item != item || self.detail != detail {
+      fresh = true
+      settling?.cancel()
+    }
+    if self.item != item { self.item = item }
+    if self.detail != detail { self.detail = detail }
+    if let frame {
+      fresh = false
+      if rowFrame != frame { rowFrame = frame }
+    }
+  }
+
+  /// 指着的那一行量到的框（滚动、排版时一直报）：刚换过来的当场摆，之后等它停下 settle 再挪
   func follow(_ item: SettingsItem, detail: String?, frame: CGRect) {
     guard self.item == item, self.detail == detail, rowFrame != frame else { return }
-    rowFrame = frame
+    settling?.cancel()
+    if fresh {
+      fresh = false
+      rowFrame = frame
+      return
+    }
+    settling = Task { [weak self] in
+      try? await Task.sleep(for: Self.settle)
+      guard !Task.isCancelled, let self, self.item == item, self.detail == detail else { return }
+      self.rowFrame = frame
+    }
   }
 
   func reset() {
+    pending?.task.cancel()
+    pending = nil
+    settling?.cancel()
+    fresh = true
     if item != nil { item = nil }
     if detail != nil { detail = nil }
     if rowFrame != nil { rowFrame = nil }
   }
 
-  /// 工具栏开关：关掉；或者打开，窗口放不下时放宽窗口
+  /// 工具栏开关：关掉（打开时放宽过窗口就收回去）；或者打开，窗口放不下时放宽窗口
   func toggle(on page: SettingsPage, path: [String]) {
     guard !shows(page, path: path) else {
       wanted = false
+      narrow()
       return
     }
     wanted = true
@@ -270,31 +328,34 @@ private struct PaneSpotMark: ViewModifier {
   }
 }
 
-/// 设置里接到窗格上的一行：指针停上去报给窗格；框记在一个不被观察的盒子里（每次滚动都写，不该重画行），指着它时才交给窗格
+/// 设置里接到窗格上的一行：指针在上面动了报给窗格（SettingsPane.hover）；只有指着的那一行量自己的框（marks 那一块：
+/// 同一行的另一块不量，免得两块轮流报、卡片来回跳）
 private struct PaneRow: ViewModifier {
   let item: SettingsItem
   let detail: String?
   let pane: SettingsPane
   let marks: Bool
-  @State private var frame = FrameBox()
 
   func body(content: Content) -> some View {
+    let isOn = pane.item == item && pane.detail == detail
     content
       .background {
-        if marks { PaneRowMark(isOn: pane.item == item && pane.detail == detail) }
+        if marks { PaneRowMark(isOn: isOn) }
       }
-      .onHover { inside in if inside { pane.point(at: item, detail: detail, frame: frame.rect) } }
-      .onGeometryChange(for: CGRect.self) {
-        $0.frame(in: .global)
-      } action: { rect in
-        frame.rect = rect
-        pane.follow(item, detail: detail, frame: rect)
+      .background {
+        if marks && isOn {
+          Color.clear
+            .onGeometryChange(for: CGRect.self) {
+              $0.frame(in: .global)
+            } action: { rect in
+              pane.follow(item, detail: detail, frame: rect)
+            }
+        }
+      }
+      .onContinuousHover(coordinateSpace: .global) { phase in
+        if case .active(let pointer) = phase { pane.hover(item, detail: detail, at: pointer) }
       }
   }
-}
-
-private final class FrameBox {
-  var rect: CGRect?
 }
 
 private struct PaneHover: ViewModifier {
