@@ -3947,6 +3947,8 @@ P8、V8 以后。材料（追问稿、实测报告、sample、对标、图标样
 - **剪贴板的行不再是 Button**（每行一个按钮会让 SwiftUI 每次重排整条焦点链）：整行一个 `DragGesture(minimumDistance: 0)` + `allowsWindowActivationEvents`，例外和代价在 mac-clipboard §5。
 - 玻璃上系统「次要」层级色的字（启动器副标题、底栏条数）仍只有约 2.4–3.1:1，不在 V3 范围，没改。
 - **V6 已进包**（第 6 批，样稿和进包前的说明在 `build/research/polish-2026-11-23/icon/`）：`.icon` 一加，15 上也只能用 Xcode 从它压平的那份（同名 appiconset 被无声忽略，手调的 16 / 32 px 没了；Apple 文档和 actool 实测都是）；appiconset 照旧生成、留给 Windows 的 .ico；26 起 `NSApp.applicationIconImage` 跟着系统图标风格变色，所以菜单栏彩色图标、设置侧栏「关于」那一行和 `StatusItemTests.colorIconIsTheWholeAppIcon` 改读 brand-icons 出的 `ColorIcon16` / `ColorIcon20`（设置 › 关于页的大图仍是 `applicationIconImage`，跟着风格变是对的）。
+- **设置窗右栏的 NavigationStack 会把根页多建一份**（2026-12-20 屏外探针 `ZZDupProbe`，没留）：`NavigationSplitView` 的右栏里放 `NavigationStack`，根视图建两份、各自的 `@State` 和 `.task` / `.onAppear` 都跑（多的那份压成约 4 pt 高藏着）；单独的 `NavigationStack`、换成 `HSplitView` 都只有一份。实测藏着那份演示循环时几乎不吃 CPU，只是根上的一次性检查（访达右键页查扩展开没开）多跑一遍，**不值得为它改骨架**；单测在窗口里找表单时要跳过它（`SettingsListTests.launcherCommandRoutes` 的 `form` 只认高 50 以上的）。
+- **折叠过的字找子串用 `LauncherMatch.contains`**（2026-12-20）：Foundation 的 `StringProtocol.contains` 逐个字素比、走 `range(of:)`，启动器每打一个字要比几千次，占过搜索的 37%；两边都是 `LauncherMatch.fold` 过的字时按 UTF-8 字节找（`memmem`）结果一样，快 30–40 倍。没折叠的字别用它（大小写、变音符号会照字节比）。
 
 ### GitCode 国内分发（2026-11-25）
 
