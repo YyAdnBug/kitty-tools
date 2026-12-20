@@ -557,25 +557,46 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     window.contentMinSize = Self.minSize
     super.init()
     window.delegate = self
-    navigation.pane.widen = { [weak window] in
-      guard let window else { return }
-      Self.widen(window, to: SettingsPane.firstWindow.width)
-    }
+    navigation.pane.widen = { [weak self] in self?.widenForPane() }
+    navigation.pane.narrow = { [weak self] in self?.narrowAfterPane() }
     defer { fitPane() }
     guard let frameName else { return }
     if !window.setFrameUsingName(frameName) { window.center() }
     window.setFrameAutosaveName(frameName)
   }
 
-  /// 演示窗格的开关打开时窗口放不下：放宽到 width（往左挪着不出屏幕；屏幕本身放不下就不动）
-  private static func widen(_ window: NSWindow, to width: CGFloat) {
+  /// 开关打开窗格时放宽前后的窗口框（关掉时收回去用）
+  private var widened: (before: NSRect, after: NSRect)?
+
+  /// 演示窗格的开关打开时窗口放不下：放宽到放得下（往左挪着不出屏幕；屏幕本身放不下就不动）
+  private func widenForPane() {
+    let width = SettingsPane.firstWindow.width
     guard let visible = window.screen?.visibleFrame, window.frame.width < width,
       width <= visible.width
     else { return }
     var frame = window.frame
     frame.size.width = width
     frame.origin.x = min(frame.origin.x, visible.maxX - width)
+    widened = (window.frame, frame)
     window.setFrame(frame, display: true, animate: !Style.reduceMotion)
+  }
+
+  /// 开关关掉窗格：打开时是它放宽的窗口就收回原来的宽度（2026-12-20 用户：关掉后窗口一直宽着、表单被拉宽）
+  private func narrowAfterPane() {
+    guard let last = widened else { return }
+    widened = nil
+    guard let frame = Self.unwidened(window.frame, last) else { return }
+    window.setFrame(frame, display: true, animate: !Style.reduceMotion)
+  }
+
+  /// 放宽过的窗口收回去的样子：宽度还是放宽后的才收（之后拖过宽度 = 用户自己定的，nil）；放宽时往左挪了多少挪回去，
+  /// 之后整扇窗口挪过、拉过高度的照留着
+  static func unwidened(_ frame: NSRect, _ widened: (before: NSRect, after: NSRect)) -> NSRect? {
+    guard abs(frame.width - widened.after.width) < 1 else { return nil }
+    var restored = frame
+    restored.origin.x += widened.before.minX - widened.after.minX
+    restored.size.width = widened.before.width
+    return restored
   }
 
   /// page：要切到的页；nil 保持上次的页。onboarding：盖上欢迎引导（首次安装、关于页里重看）
