@@ -80,7 +80,11 @@ internal sealed class FrozenScreen
 
 internal static unsafe partial class ScreenCapture
 {
-    public static List<FrozenScreen> CaptureAll(bool withCursor = false)
+    /// <param name="pointerScreenOnly">
+    /// 设置 › 截图「只冻结鼠标所在的屏幕」（mac captureFreezesPointerScreen，2026-12-20）：只截鼠标那块屏，别的屏不截、不盖遮罩、照常显示。
+    /// 认不出鼠标在哪块屏（刚拔屏）时照旧截每块。
+    /// </param>
+    public static List<FrozenScreen> CaptureAll(bool withCursor = false, bool pointerScreenOnly = false)
     {
         // 晾衣绳的绳子那一层不进截图（卡片小窗本来就不进，绳子是分层窗口、设不了「不进截图」）：拍之前藏起来
         ClotheslineLayer.HideForCapture();
@@ -90,6 +94,16 @@ internal static unsafe partial class ScreenCapture
         var callback = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, IntPtr, RECT*, IntPtr, int>)&CollectMonitor;
         EnumDisplayMonitors(IntPtr.Zero, null, callback, IntPtr.Zero);
         _collected = null;
+        if (pointerScreenOnly && monitors.Count > 1)
+        {
+            Windows.Win32.PInvoke.GetCursorPos(out var point);
+            var pointer = (IntPtr)Windows.Win32.PInvoke.MonitorFromPoint(
+                point, Windows.Win32.Graphics.Gdi.MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONULL).Value;
+            if (monitors.Contains(pointer))
+            {
+                monitors = new List<IntPtr> { pointer };
+            }
+        }
 
         var screens = new List<FrozenScreen>();
         var index = 0;

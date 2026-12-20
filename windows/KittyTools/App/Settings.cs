@@ -399,6 +399,13 @@ internal sealed class Settings
     public bool ScreenshotKeepsColors { get; set; }
 
     /// <summary>
+    /// 只冻结鼠标所在的屏幕（2026-12-20 用户反馈：副屏在放视频，截主屏时不想它也停住；mac captureFreezesPointerScreen，跟着导出导入和同步）：
+    /// 按快捷键时只截鼠标那块屏、只在那块屏上盖遮罩，别的屏照常显示，选区跨不出这块屏；还没框选时点到别的程序就收起。默认关。
+    /// 截图、截图翻译 / 识字、录屏的框选都管；截取上次区域不开遮罩，不受它影响。
+    /// </summary>
+    public bool CaptureFreezesPointerScreen { get; set; }
+
+    /// <summary>
     /// 截图存成 JPG（PLAN-v29 S5，mac screenshotSavesJPEG，默认关；设置 › 截图 › 高级）：存储、另存为、拖出去、拷贝成文件、共享的是 JPG
     /// （质量 0.85，透明处铺白）；拷贝成图像照旧是 PNG，截图历史里留的原图不跟。读它用 ScreenshotOutput.Format。
     /// </summary>

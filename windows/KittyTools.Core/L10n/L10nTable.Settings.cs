@@ -223,6 +223,11 @@ public static partial class L10nTable
         ("不显示", "Don’t Show"),
         ("不显示色值时 C 不取色、不结束截图；标注里的吸管照常能取。", "Without the color value, C doesn’t pick a color or end the screenshot; the eyedropper in annotation still works."),
         ("框选时、选区外和悬停的窗口都是原来的颜色。", "While selecting, the area outside the selection and the hovered window keep their original colors."),
+        // 只冻结鼠标所在的屏幕（2026-12-20；mac 有了这几条后重新导入 L10nTable.Mac 也行，这里的盖过去）
+        ("只冻结鼠标所在的屏幕", "Freeze only the screen with the pointer"),
+        ("其他屏幕照常显示，视频不停", "Other screens stay live, videos keep playing"),
+        ("接了几块屏时有用：按快捷键时鼠标在哪块屏，就只在那块屏上框选，选区不跨屏；还没框选时点一下其他屏幕就收起。",
+            "For multiple displays: you select on the screen the pointer is on when you press the shortcut, and the selection stays on that screen. Click another screen before selecting to cancel."),
         ("单击截下；滚轮换一层大小，Tab 只认整扇窗口。截图翻译、识字不认。选「连网页里的也认」时，浏览器、用网页做界面的程序要被问一次才交出网页里的元素，第一次停到这种窗口上时多问一两次，那个程序会一直开着辅助功能的那一档到它退出。",
             "Click to capture; scroll to step a level larger or smaller, and Tab detects whole windows only. Not used by Translate Screenshot or Capture Text. With “Including web pages”, browsers and apps built from web pages must be asked before they hand over elements, so the first hover over such a window asks once or twice more, and that app keeps its accessibility support on until it quits."),
         ("钉图和识字", "Pinning and Text Capture"),
