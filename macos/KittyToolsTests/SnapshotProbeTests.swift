@@ -6640,6 +6640,16 @@ struct SnapshotProbeTests {
       // 装着的 App：布局里画得出真图标（上面几个是假的 bundle id，画占位符号）
       .init(
         bundleID: "com.apple.Safari", name: "Safari", pid: -1, count: 1, outsideApplications: false),
+      // 27 上控制中心托管的系统图标一个个固定在「一直显示」（2026-12-20）
+      .init(
+        bundleID: MenuBarSections.systemHost, name: "Control Center", pid: -1, count: 4,
+        outsideApplications: false,
+        extras: Dictionary(
+          uniqueKeysWithValues: ["wifi", "battery", "controlcenter", "clock"].enumerated()
+            .compactMap {
+              index, key in
+              MenuBarItems.Extra.resolve(identifier: key, label: nil).map { (index, $0) }
+            })),
     ]
     tidy.sections = [
       "io.clash.verge": .hidden, "com.tencent.xinWeChat": .hidden, "com.apple.Safari": .hidden,

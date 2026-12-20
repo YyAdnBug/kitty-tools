@@ -90,7 +90,7 @@ private struct MenuBarLayoutRow<Menu: View>: View {
     .padding(.vertical, 2)
     .dropDestination(for: String.self) { ids, _ in
       guard let id = ids.first, let item = items.first(where: { $0.id == id }),
-        item.tile.section != section
+        item.tile.section != section, !item.tile.fixed
       else { return false }
       move(item.tile, section)
       return true
@@ -99,11 +99,20 @@ private struct MenuBarLayoutRow<Menu: View>: View {
     }
   }
 
-  private func tile(_ item: MenuBarLayoutItem) -> some View {
-    MenuBarLayoutTile(item: item, size: Self.cell)
-      .draggable(item.id) {
-        MenuBarLayoutTile(item: item, size: Self.cell)
-      }
+  /// 27 的系统图标（fixed）收不了：不能拖、读屏没有「移到…」
+  @ViewBuilder private func tile(_ item: MenuBarLayoutItem) -> some View {
+    if item.tile.fixed {
+      decorated(MenuBarLayoutTile(item: item, size: Self.cell), item)
+    } else {
+      decorated(
+        MenuBarLayoutTile(item: item, size: Self.cell).draggable(item.id) {
+          MenuBarLayoutTile(item: item, size: Self.cell)
+        }, item)
+    }
+  }
+
+  private func decorated(_ content: some View, _ item: MenuBarLayoutItem) -> some View {
+    content
       .onTapGesture { popUp(item) }
       .contextMenu { menu(item) }
       // 停在一格上：右边的窗格指菜单栏上这个 App（它在哪一排）
@@ -117,7 +126,10 @@ private struct MenuBarLayoutRow<Menu: View>: View {
       .accessibilityAction { popUp(item) }
       // 读屏的「移到…」：另外两排（「始终隐藏」关着时那一项是「开启并移到始终隐藏」，同面板和菜单）
       .accessibilityActions {
-        ForEach(MenuBarSections.Section.allCases.filter { $0 != item.tile.section }, id: \.self) {
+        ForEach(
+          MenuBarSections.Section.allCases.filter { !item.tile.fixed && $0 != item.tile.section },
+          id: \.self
+        ) {
           target in
           Button {
             move(item.tile, target)

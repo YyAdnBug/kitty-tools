@@ -806,7 +806,8 @@ struct MenuBarTidyTab: View {
       scanned: usesDividers ? tidy.scannedSections : nil, list: tidy.sections, always: alwaysHidden)
     return tiles.map { tile in
       let app = tidy.apps.first { $0.bundleID == tile.bundle }
-      let extra = usesDividers ? app?.extras[tile.index] : nil
+      // 27 上一个 App 一格，系统图标（fixed）和只有一个图标的系统菜单（VPN 这类）照样用它的符号和名字
+      let extra = usesDividers || tile.fixed || app?.count == 1 ? app?.extras[tile.index] : nil
       let base = app.map(Self.displayName) ?? Self.installedName(tile.bundle)
       let numbered = usesDividers && (app?.count ?? 1) > 1
       // 白名单不认「应用程序」外面的 App 的放行（27.0.1 实测）；15–26 的分隔线不管装在哪
@@ -815,14 +816,16 @@ struct MenuBarTidyTab: View {
         && (!MenuBarSystemSwitch.isAvailable || engine != "systemSwitch")
       var notes: [String] = []
       if outside { notes.append(String(localized: "装在「应用程序」外面，收着时总是被藏")) }
-      if !usesDividers, let app, app.count > 1 {
+      if tile.fixed {
+        notes.append(String(localized: "系统图标，一直显示"))
+      } else if !usesDividers, let app, app.count > 1 {
         notes.append(String(localized: "\(app.count) 个图标，一起收"))
       }
       if tile.absent { notes.append(String(localized: "没在运行")) }
       if let summary = summary(tile.bundle) { notes.append(summary) }
       return MenuBarLayoutItem(
         tile: tile, name: extra?.name ?? (numbered ? "\(base) \(tile.index + 1)" : base),
-        symbol: extra?.symbol,
+        symbol: extra?.symbol ?? (tile.bundle == "com.apple.TextInputMenuAgent" ? "keyboard" : nil),
         image: app.flatMap { NSRunningApplication(processIdentifier: $0.pid)?.icon }
           ?? Self.installedIcon(tile.bundle),
         notes: notes, warns: outside)
@@ -858,64 +861,67 @@ struct MenuBarTidyTab: View {
     let names = Set(groups.values).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     Text(verbatim: item.name)
     ForEach(item.notes, id: \.self) { Text(verbatim: $0) }
-    Divider()
-    if !usesDividers && (tidy.apps.first { $0.bundleID == bundle }?.count ?? 1) > 1 {
-      Text("应用到这个 App 的所有图标")
-    }
-    ForEach(MenuBarSections.Section.allCases.filter { $0 != item.tile.section }, id: \.self) {
-      section in
-      Button {
-        move(item.tile, to: section)
-      } label: {
-        Text(plain: MenuBarSections.moveTitle(section, always: alwaysHidden))
+    // 27 的系统图标收不了：菜单里只有名字
+    if !item.tile.fixed {
+      Divider()
+      if !usesDividers && (tidy.apps.first { $0.bundleID == bundle }?.count ?? 1) > 1 {
+        Text("应用到这个 App 的所有图标")
       }
-    }
-    Divider()
-    Menu("放进分组") {
-      Toggle(
-        isOn: Binding {
-          current == nil
-        } set: {
-          if $0 { setGroup(nil, for: bundle) }
-        }
-      ) {
-        Text("不分组")
-      }
-      if !names.isEmpty { Divider() }
-      ForEach(names, id: \.self) { name in
-        Toggle(
-          isOn: Binding {
-            current == name
-          } set: {
-            if $0 { setGroup(name, for: bundle) }
-          }
-        ) {
-          Text(verbatim: name)
+      ForEach(MenuBarSections.Section.allCases.filter { $0 != item.tile.section }, id: \.self) {
+        section in
+        Button {
+          move(item.tile, to: section)
+        } label: {
+          Text(plain: MenuBarSections.moveTitle(section, always: alwaysHidden))
         }
       }
       Divider()
-      Button("新建分组…") {
-        newGroup = ""
-        naming = bundle
+      Menu("放进分组") {
+        Toggle(
+          isOn: Binding {
+            current == nil
+          } set: {
+            if $0 { setGroup(nil, for: bundle) }
+          }
+        ) {
+          Text("不分组")
+        }
+        if !names.isEmpty { Divider() }
+        ForEach(names, id: \.self) { name in
+          Toggle(
+            isOn: Binding {
+              current == name
+            } set: {
+              if $0 { setGroup(name, for: bundle) }
+            }
+          ) {
+            Text(verbatim: name)
+          }
+        }
+        Divider()
+        Button("新建分组…") {
+          newGroup = ""
+          naming = bundle
+        }
       }
-    }
-    Menu("收着时也露出来") {
-      conditionToggle(.frontmost, bundle: bundle)
-      Picker("电量低于", selection: batteryBinding(bundle)) {
-        Text("不看").tag(0)
-        ForEach(MenuBarSections.batteryChoices, id: \.self) { Text("\($0)%").tag($0) }
+      Menu("收着时也露出来") {
+        conditionToggle(.frontmost, bundle: bundle)
+        Picker("电量低于", selection: batteryBinding(bundle)) {
+          Text("不看").tag(0)
+          ForEach(MenuBarSections.batteryChoices, id: \.self) { Text("\($0)%").tag($0) }
+        }
+        ForEach(Self.otherConditions, id: \.code) { conditionToggle($0, bundle: bundle) }
       }
-      ForEach(Self.otherConditions, id: \.code) { conditionToggle($0, bundle: bundle) }
+      Toggle(isOn: sensitiveBinding(bundle)) { Text("演示时藏起来") }
+      Divider()
+      Toggle(
+        "用辅助功能打开图标",
+        isOn: Binding {
+          tidy.activation(for: bundle) == .accessibility
+        } set: {
+          tidy.useAccessibility($0, for: bundle)
+        })
     }
-    Toggle(isOn: sensitiveBinding(bundle)) { Text("演示时藏起来") }
-    Divider()
-    Toggle(
-      "用辅助功能打开图标",
-      isOn: Binding {
-        tidy.activation(for: bundle) == .accessibility
-      } set: {
-        tidy.useAccessibility($0, for: bundle)
-      })
   }
 
   /// 电量以外、能按 App 设的条件（菜单里的先后）
@@ -1021,6 +1027,7 @@ struct MenuBarTidyTab: View {
     case .outsideApplications:
       "把 Kitty Tools 挪进「应用程序」文件夹才能收起：放在别处时系统会把它自己的图标也一起藏掉"
     case .rival: "另一个收纳菜单栏图标的 App 正在运行：两个一起用会互相顶掉，先不收起"
+    case .refused: "这一版 macOS 拒绝了收起菜单栏图标的请求：图标先都露着，醒来或重开插件时再试"
     }
   }
 

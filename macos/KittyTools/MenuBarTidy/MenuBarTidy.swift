@@ -5,8 +5,10 @@
 //   CaptureActivity。15–26 上名单不起作用（图标归哪段看它在哪条线左边），白名单、麦克风那一套都不碰。
 // - 没什么要藏时不开白名单（开着会连带藏掉正在播放、麦克风提示这些系统图标）：展开时只要没有「始终隐藏」的，白名单就整个撤掉。
 // - 换一份名单先开新的、开成了再撤旧的（不闪）；正在开的回话之前不撤，回话了过时的当场撤掉（generation，评审 2）。
-// - 收不起的三种情况（block）：这台系统没有这套接口、Kitty 不在「应用程序」文件夹里（系统不认它的放行，会把它自己的图标和小箭头
-//   一起藏掉，D4）、另一个收纳工具在跑（两边互相顶掉，D17）。这时一律展开着，点小箭头在岛上说为什么。
+// - 收不起的四种情况（block）：这台系统没有这套接口、Kitty 不在「应用程序」文件夹里（系统不认它的放行，会把它自己的图标和小箭头
+//   一起藏掉，D4）、另一个收纳工具在跑（两边互相顶掉，D17）、系统连着几次拒了白名单（27.4 测试版起报 VisibilityRestrictionError，
+//   别家收纳工具同样全挂；原来只记日志、每 10 秒空试，小箭头还画着「收着」）。这时一律展开着，点小箭头在岛上说为什么；被拒那种
+//   第一次碰上时岛上主动说一声，醒来、换屏、插件重开时再试。
 // - 停（插件移除、退出）= 撤掉白名单、拿掉小箭头。崩溃时系统 1.5 s 内自己收回（27.0.1 实测）。
 // - 照 Ice（2026-12-12 用户「尽量保持和 ice 的操作一样」）：小箭头画在 Kitty 自己的图标左边、同一格里（StatusItem.arrow；27 上新建的
 //   状态栏项一律排在已有图标的最左，单独一项摆不到 Kitty 旁边、图标一多就被刘海挡住；Kitty 的图标藏着时退回单独一项），Kitty 图标就是界线：15–26 第一次添加时竖线
@@ -19,7 +21,7 @@ import os
 @MainActor @Observable final class MenuBarTidy {
   /// 为什么现在收不起来
   enum Block: Equatable {
-    case unavailable, outsideApplications, rival
+    case unavailable, outsideApplications, rival, refused
   }
 
   private(set) var state: MenuBarSections.State = .collapsed
@@ -53,6 +55,10 @@ import os
   @ObservationIgnored private var wanted = MenuBarSections.Plan.none
   /// 上一次没开成：下一次 apply 不按「名单一样就跳过」算，watch 每 10 秒重试一次（评审 3）
   @ObservationIgnored private var needsRetry = false
+  /// 白名单连着没开成几次：到 refusalLimit 就算系统不让收（Block.refused），不再每 10 秒空试；开成了、强制重开（醒来、换屏）、
+  /// 插件重开时清零
+  @ObservationIgnored private var refusals = 0
+  private static let refusalLimit = 3
   @ObservationIgnored private var generation = 0
   /// 开白名单时的系统菜单栏进程：它换了（重启过），白名单跟着没了，要重新开
   @ObservationIgnored private var agentPID: pid_t?
@@ -86,6 +92,10 @@ import os
   @ObservationIgnored private var runningObservation: NSKeyValueObservation?
   /// 上一次看时麦克风 / 摄像头在不在用（开始用的那一下才展开）；不管开没开白名单每秒都看，免得拿着过时的值
   @ObservationIgnored private var captureWasOn = false
+  /// 每个用麦克风的 App（摄像头一个键）最后一次被看到在用的时刻：10 分钟内用过的再开不再全部展开（2026-12-20 用户「老是自动
+  /// 出现隐藏的内容，我也没动它」：日志里三分钟展开了四次，都是同一阵子开开关关麦克风）
+  @ObservationIgnored private var captureSeen: [String: Date] = [:]
+  private static let captureQuiet: TimeInterval = 600
   /// 上一次看到本 App 还在录屏 / 录音的时刻：录完了 replayd 的输入还要几百毫秒才关（收尾不等停流回来），这几秒照样算自己的
   @ObservationIgnored private var recordedAt = Date.distantPast
   /// 开着输入的进程（CoreAudio 的进程对象）：InputWatch 报有进程开 / 关了输入、进程列表变了才重读（nil = 下次要重读）。
@@ -389,6 +399,8 @@ import os
     switchedTo = nil
     wanted = .none
     needsRetry = false
+    refusals = 0
+    captureSeen = [:]
     setArrow(nil)
     if let chevron { NSStatusBar.system.removeStatusItem(chevron) }
     chevron = nil
@@ -602,6 +614,9 @@ import os
       island?.show(
         "另一个收纳菜单栏图标的 App 正在运行", detail: "两个一起用会互相顶掉，先不收起", tone: .warning,
         symbol: Self.symbol)
+    case .refused:
+      island?.show(
+        "系统不让收起菜单栏图标", detail: "图标先都露着，醒来或重开插件时再试", tone: .warning, symbol: Self.symbol)
     }
     return false
   }
@@ -654,6 +669,8 @@ import os
   /// 按现在的名单、状态算该放行哪些，变了就换一份。force：名单没变也重开（醒来、系统菜单栏进程重启过）
   func apply(force: Bool = false) {
     guard isRunning else { return }
+    // 醒来、换屏、系统菜单栏进程重启过：被拒过的再试一轮
+    if force, refusals >= Self.refusalLimit { refusals = 0 }
     block = currentBlock()
     // 15–26：只管两条线多宽；收不起来时（别的收纳工具在跑）两条都露着
     if Self.usesDividers { return applyDividers() }
@@ -713,25 +730,23 @@ import os
     guard
       let next = MenuBarAllowList.activate(
         allowing: plan.allowed,
-        done: { [weak self] succeeded in self?.activated(succeeded, generation: current) })
+        done: { [weak self] failure in self?.activated(failure, generation: current) })
     else {
-      needsRetry = true
-      Log.menuBarTidy.error("menubar-tidy: 开不了白名单")
-      return
+      return refused(nil)
     }
     inFlight[current] = next
   }
 
-  private func activated(_ succeeded: Bool, generation current: Int) {
+  /// failure：nil = 开成了，否则是系统报的错（Log.reason）
+  private func activated(_ failure: String?, generation current: Int) {
     guard let next = inFlight.removeValue(forKey: current) else { return }
     // 过时的（后来又要了别的、或者已经停了）：开成了也撤掉
     guard current == generation, isRunning else { return MenuBarAllowList.invalidate(next) }
-    guard succeeded else {
+    guard failure == nil else {
       MenuBarAllowList.invalidate(next)
-      needsRetry = true
-      Log.menuBarTidy.error("menubar-tidy: 白名单没开成")
-      return
+      return refused(failure)
     }
+    refusals = 0
     if let assertion { MenuBarAllowList.invalidate(assertion) }
     assertion = next
     agentPID = Self.agentPID()
@@ -850,6 +865,22 @@ import os
     }
   }
 
+  /// 白名单没开成：前两次过 10 秒再试（系统菜单栏进程刚重启这类一时的），连着第三次就当系统不让收——撤掉、展开着、岛上说
+  private func refused(_ failure: String?) {
+    refusals += 1
+    if let failure {
+      Log.menuBarTidy.error("menubar-tidy: 白名单没开成：\(failure)（连着第 \(refusals) 次）")
+    } else {
+      Log.menuBarTidy.error("menubar-tidy: 开不了白名单（连着第 \(refusals) 次）")
+    }
+    guard refusals >= Self.refusalLimit else {
+      needsRetry = true
+      return
+    }
+    needsRetry = false
+    _ = explainBlock()
+  }
+
   /// 撤掉手上的白名单（全部图标回来）；还在开的那几份回话时按过时的撤（调用前 generation 已经变过）
   private func release() {
     if let assertion { MenuBarAllowList.invalidate(assertion) }
@@ -859,6 +890,7 @@ import os
 
   private func currentBlock() -> Block? {
     if !Self.usesDividers, !usesSystemSwitch, !MenuBarAllowList.isAvailable { return .unavailable }
+    if !Self.usesDividers, !usesSystemSwitch, refusals >= Self.refusalLimit { return .refused }
     // 不在「应用程序」里只碍着 27 的白名单（系统不认放行）；15–26 的分隔线不管 App 在哪
     if !Self.usesDividers, !usesSystemSwitch,
       !MenuBarSections.isInApplications(Bundle.main.bundlePath)
@@ -900,14 +932,20 @@ import os
     else { return stopInputWatch() }
     let user = captureInUse()
     defer { captureWasOn = user != nil }
+    guard let user else { return }
+    // 同一个 App 10 分钟内用过麦克风（摄像头同理）：用户已经知道了，开开关关不再每次全部展开
+    let key = user.key
+    let quiet = captureSeen[key].map { Date.now.timeIntervalSince($0) < Self.captureQuiet } ?? false
+    captureSeen[key] = .now
     // 指针在系统图标那一段上、白名单先放开着（D5）时也算：放开结束后照样会把提示藏起来
-    guard let user, !captureWasOn, assertion != nil || suspended else { return }
+    guard !captureWasOn, !quiet, assertion != nil || suspended else { return }
+    Log.menuBarTidy.info("开始用\(key == CaptureUser.cameraKey ? "摄像头" : "麦克风：\(key)")，全部展开")
     move(to: .expandedAll)
     switch user {
     case .camera:
       island?.show(
         "摄像头开始用了", detail: "收起的图标先露出来，让系统的提示看得见", tone: .info, symbol: "video.fill")
-    case .microphone(let name):
+    case .microphone(let name, _):
       island?.show(
         "「\(name)」在用麦克风", detail: "收起的图标先露出来，让系统的提示看得见", tone: .info, symbol: "mic.fill")
     }
@@ -920,8 +958,18 @@ import os
   }
 
   private enum CaptureUser {
-    case microphone(String)
+    /// 名字（岛上说）、bundle id（没有就是 pid；记「最近用过」、写日志）
+    case microphone(String, key: String)
     case camera
+
+    static let cameraKey = "camera"
+
+    var key: String {
+      switch self {
+      case .microphone(_, let key): key
+      case .camera: Self.cameraKey
+      }
+    }
   }
 
   private func captureInUse() -> CaptureUser? {
@@ -931,9 +979,9 @@ import os
     let users = inputUsers ?? InputDevice.users()
     inputUsers = users
     if let pid = CaptureActivity.microphoneUsers(users, ownCapture: ownCapture).first {
-      let name =
-        NSRunningApplication(processIdentifier: pid)?.localizedName ?? String(localized: "一个 App")
-      return .microphone(name)
+      let app = NSRunningApplication(processIdentifier: pid)
+      return .microphone(
+        app?.localizedName ?? String(localized: "一个 App"), key: app?.bundleIdentifier ?? "\(pid)")
     }
     return CaptureActivity.cameraInUse() ? .camera : nil
   }

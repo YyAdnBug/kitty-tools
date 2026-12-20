@@ -51,9 +51,10 @@ nonisolated enum MenuBarAllowList {
   static var isAvailable: Bool { classes != nil }
 
   /// 开一份白名单：只放行这些 App（和全部系统图标编号）。马上交回拿着的对象（撤的时候交回来；放掉它不会撤）；
-  /// done 在主线程报成没成——没成的那个对象调用方扔掉就行
+  /// done 在主线程报成没成：nil = 成了，否则是系统报的错（Log.reason，「域 编号」，日志里认得出 27.4 的 VisibilityRestrictionError）——
+  /// 没成的那个对象调用方扔掉就行
   static func activate(
-    allowing bundles: [String], done: @escaping @MainActor @Sendable (Bool) -> Void
+    allowing bundles: [String], done: @escaping @MainActor @Sendable (String?) -> Void
   )
     -> NSObject?
   {
@@ -72,8 +73,8 @@ nonisolated enum MenuBarAllowList {
       assertion, implementation: class_getMethodImplementation(classes.assertion, activateSelector),
       configuration: configuration
     ) { error in
-      let succeeded = error == nil
-      Task { @MainActor in done(succeeded) }
+      let failure = error.map(Log.reason)
+      Task { @MainActor in done(failure) }
     }
     return assertion
   }

@@ -423,6 +423,63 @@ struct MenuBarSectionsTests {
         == [.shown, .hidden, .hidden])
   }
 
+  /// 27 上控制中心托管的系统图标（2026-12-20 用户「27 上不展示系统的图标」）：一个图标一格、固定在「一直显示」，名单里
+  /// 记过它在别的段也不算；它没在跑时也不当成「没在运行」接在后面。别的 App 照旧一个 App 一格、能拖
+  @Test func systemIconsListedOneByOneOn27() {
+    let host = MenuBarSections.systemHost
+    let apps: [(bundle: String, count: Int)] = [("a.clash", 1), (host, 3)]
+    let list: [String: MenuBarSections.Section] = [host: .hidden, "a.clash": .hidden]
+    let tiles = MenuBarSections.tiles(apps: apps, scanned: nil, list: list, always: true)
+    #expect(tiles.map(\.id) == ["a.clash#0", "\(host)#0", "\(host)#1", "\(host)#2"])
+    #expect(tiles.map(\.index) == [0, 0, 1, 2])
+    #expect(tiles.map(\.section) == [.hidden, .shown, .shown, .shown])
+    #expect(tiles.map(\.fixed) == [false, true, true, true])
+    let gone = MenuBarSections.tiles(apps: [("a.clash", 1)], scanned: nil, list: list, always: true)
+    #expect(gone.map(\.id) == ["a.clash#0"])
+    // 15–26 照扫到的位置分，系统图标能拖
+    let scanned: [String: MenuBarSections.Section] = ["\(host)#0": .hidden]
+    let old = MenuBarSections.tiles(apps: apps, scanned: scanned, list: list, always: true)
+    #expect(old.map(\.fixed) == [false])
+    #expect(old.map(\.section) == [.hidden])
+  }
+
+  /// 通知横幅不算菜单开着（2026-12-20，本机 27.3 量的树：窗口 › 组 › 组 › 滚动区 › 横幅，旁边一个空的组）；通知中心真打开时
+  /// 有小组件、按钮这些别的东西；什么都读不到、只有空容器的不算「只有横幅」
+  @Test func notificationBannersAreNotAMenu() {
+    typealias Node = MenuBarItems.AXNode
+    func banner() -> Node { Node(role: "AXGroup", subrole: "AXNotificationCenterBanner") }
+    func window(_ content: [Node]) -> Node {
+      Node(
+        role: "AXWindow", subrole: "AXSystemDialog",
+        children: [
+          Node(
+            role: "AXGroup", subrole: "AXHostingView",
+            children: [
+              Node(
+                role: "AXGroup",
+                children: [
+                  Node(role: "AXScrollArea", children: content), Node(role: "AXGroup"),
+                ])
+            ])
+        ])
+    }
+    #expect(MenuBarItems.onlyBanners([window([banner()])]))
+    #expect(MenuBarItems.onlyBanners([window([banner(), banner()])]))
+    // 「提醒」样式按同一个前缀算
+    #expect(
+      MenuBarItems.onlyBanners([
+        window([Node(role: "AXGroup", subrole: "AXNotificationCenterAlert")])
+      ]))
+    // 通知中心打开着：横幅旁边有按钮、小组件
+    #expect(!MenuBarItems.onlyBanners([window([banner(), Node(role: "AXButton")])]))
+    #expect(
+      !MenuBarItems.onlyBanners([
+        window([Node(role: "AXGroup", children: [Node(role: "AXUnknown")])])
+      ]))
+    #expect(!MenuBarItems.onlyBanners([window([])]))
+    #expect(!MenuBarItems.onlyBanners([]))
+  }
+
   /// 15–26 重摆（2026-12-17 审查）：只动挡着的那条，另一条照原来记的；双线始终在竖线左边。原来开着「始终隐藏」时
   /// 两条一起重写会让双线紧贴竖线，整段「收起」并进始终隐藏
   @Test func reseatOnlyMovesTheBlockingLine() {

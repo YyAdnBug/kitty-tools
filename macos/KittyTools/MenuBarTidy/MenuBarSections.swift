@@ -392,7 +392,13 @@ nonisolated enum MenuBarSections {
     let section: Section
     /// 名单里有、此刻没在菜单栏上（27）：排在那一排末尾、半透明，照样能拖
     var absent = false
+    /// 27 上控制中心托管的系统图标（systemHost）：白名单一直放行、收不了，固定在「一直显示」、不能拖
+    var fixed = false
   }
+
+  /// 27 上 Wi‑Fi、电池、控制中心、时钟这些系统图标都挂在控制中心进程下面，白名单把系统图标编号全放行（MenuBarAllowList），收不了。
+  /// 布局里照 15–26 一个图标一格列出来（2026-12-20 用户「27 上不展示系统的图标，26 就可以」：原来并成一格灰网格）
+  static let systemHost = "com.apple.controlcenter"
 
   /// apps：此刻在菜单栏上有图标的 App（按名字排好）。scanned：15–26 扫描那一刻每个图标在哪段（iconKey → 段，没读到位置的不列）；
   /// 27 传 nil，按名单 list 一个 App 一格，名单里没在跑的接在后面。「始终隐藏」关着时那一段并进收起（同 effective）
@@ -405,12 +411,23 @@ nonisolated enum MenuBarSections {
     }
     guard let scanned else {
       let running = Set(apps.map(\.bundle))
-      let present = apps.map {
-        Tile(
-          id: iconKey($0.bundle, 0), bundle: $0.bundle, index: 0,
-          section: fold(section(of: $0.bundle, in: list)))
+      let present = apps.flatMap { app in
+        guard app.bundle == systemHost else {
+          return [
+            Tile(
+              id: iconKey(app.bundle, 0), bundle: app.bundle, index: 0,
+              section: fold(section(of: app.bundle, in: list)))
+          ]
+        }
+        return (0..<app.count).map {
+          Tile(
+            id: iconKey(app.bundle, $0), bundle: app.bundle, index: $0, section: .shown, fixed: true
+          )
+        }
       }
-      let absent = list.filter { !running.contains($0.key) }.sorted { $0.key < $1.key }.map {
+      let absent = list.filter { !running.contains($0.key) && $0.key != systemHost }.sorted {
+        $0.key < $1.key
+      }.map {
         Tile(
           id: iconKey($0.key, 0), bundle: $0.key, index: 0, section: fold($0.value), absent: true)
       }
