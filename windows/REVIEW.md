@@ -598,6 +598,43 @@ Release x64 测试档 `--ui-snapshots` 整套 375 张跑完、日志没有失败
 - 托盘「保持唤醒」的摘要行合成一行，放在它子菜单的最上面。
 - 更新摘要挂在托盘最上面「更新到 x…」那一项下面（一行灰字）。
 
+## 0.6.0 发布（2026-12-20，Claude 在 Windows 上；用户「再自测一遍 Windows 的 0.6.0 的功能，如果没有什么问题的话就发布吧」）
+
+- **发布前的自测**（先在 12-19 那份 `85d34910` 的包上跑；和发布的代码一样，只差下面补的更新日志）：
+  - `dotnet build windows/KittyTools.slnx -c Debug -p:Platform=x64` 0 警告；`dotnet test` 1607 全过。
+  - 解压 x64 zip，测试档（`KITTY_PROBE_PROFILE`、`--clipboard-paused`、TMP 指到临时目录）里跑：`--smoke` 过；`--ui-snapshots` 整套 390 张（浅 / 深，495 s），
+    日志 0 条 ERROR、没有崩溃记录（只有 WGC 例行的 `d3d.still-referenced`、默认键被正式版占着的 `hotkey.failed`）。看了剪贴板、启动器、翻译浮窗、设置关于页几张；
+    深色启动器那几张选中块往下偏 28 px，12-12 推上去的 `0.6.0-v38-b3/launcher-dark.png` 一样，是离屏截图抓到选中块滑动的中途，不是回归（屏上逐帧核过，REVIEW「各面板的交互动画」）。
+  - `--platform-probe` 除「真程序读菜单」（会在桌面上开记事本、画图、计算器）外各步分开跑：AOT 下的转型和签名、经典菜单、UIA 菜单、资源管理器右键写注册表又删干净、
+    正在播放、无线电、动画表情包真下载 / 连不上、回收站撤销、亮度，0 个不对。
+  - `tools/update-e2e.ps1` 四条全过；`--update-live=0.5.0` ok。
+- **补了更新日志**（`b929e578`）：12-16 之后修的两处没写进去——Win+V 第二下弹系统的（`b76fec16` / `85d34910`）、启动器「别名 空格」只剩命令（`4be7012b` / `65099389`），
+  各加一条 fix（带 `textEn`），日期改成发布这天 2026-12-20（0.5.0 也是发布那天），共 44 条。
+- **重打包**（`b929e578`，exe `0.6.0+b929e578`）：`build-release.ps1`，AOT x64 / ARM64 零 trim / AOT 警告，两个架构各 4 个 PRI、内置智谱 key 都在，脚本里的 `--smoke` 过；
+  新包 `--update-live=0.5.0` ok（52 228 280 字节、sha256 对得上），关于页截图（浅 / 深）两条新的都在，`tools/setup-e2e.ps1` 18 项全过。
+- **tag** `windows-v0.6.0` → `b929e578`（附注 tag，只推了这一个）。
+- **release**：https://github.com/YyAdnBug/kitty-tools/releases/tag/windows-v0.6.0 ，「Kitty Tools for Windows 0.6.0」。REST API 先建草稿、传 8 个文件（大小逐个对上）、再发布；
+  不是预发布、没标 latest（发布后 `releases/latest` 仍是 `macos-v0.11.0`）。说明是 `build-release.ps1` 生成的 `release-notes.md`（去掉 BOM）。
+
+| 文件 | 字节 | sha256 |
+|---|---|---|
+| KittyTools-0.6.0-windows-x64-setup.exe | 42 490 261 | `0b8ae03389d158903c4238a93b9f3d994984022a8fdcdec41d25ba230ffbf54a` |
+| KittyTools-0.6.0-windows-x64.zip | 54 173 299 | `ea049dcb0de78892ed6f7b868cd9fe8853b43009276c4a9fa3794f5ce055f8b0` |
+| KittyTools-0.6.0-windows-arm64-setup.exe | 42 019 194 | `e2b4bec5cf1abf0ee78d262c8fa7acfccbe24714d0e10cad2193ca6482f42216` |
+| KittyTools-0.6.0-windows-arm64.zip | 52 837 687 | `20b4fc635ec18193d60bae1387adae3256d66a4c8571dfaa3716046504d581f4` |
+
+- **更新清单**：预发布 `windows-update` 上的 `windows-update.json` 换成 0.6.0 的（旧的 0.5.0 那份先下回来备份，再删、再传）。传完 API 取回来就是新的，
+  固定地址 `releases/download/windows-update/windows-update.json` 的跳转在 github.com 那边缓存了约 5 分钟还给 0.5.0（带个随机参数取是新的），之后取回来和本地逐字节一样；两个 zip 的地址 200。
+- **线上真检查**：0.5.0 正式版（`2b994e37` 的包）在测试档起：
+  - 照常起（两个站一起问、谁先回听谁）：`update.check newer=False version=0.5.0 … gitcode=True`——这台电脑上 GitCode 先回，那边的清单是 0.5.0（12-13 那次是 0.4.0）。
+    **GitCode 搬过去之前，装着 0.5.0、GitCode 先回的电脑收不到 0.6.0**（12-13 查到的那个问题，0.6.0 起已改成「先回的不比这一版新，再等另一个 5 秒」）。
+  - `--update-test` + `KITTY_UPDATE_MANIFEST` 指到 GitHub 的清单（只读 GitHub 那份）：`update.check newer=True version=0.6.0 source=manifest` → `update.prepare` → `update.ready`
+    （后台从 GitHub 下完、校验过、解好待装）。没点安装，只结束了自己起的 PID，测试档删了。
+- **还没做**：GitCode 镜像要在 Mac 上跑 `macos/publish-gitcode.sh windows-v0.6.0`（`build-release.ps1` 文件头；清单要用 Mac 上的私钥签名，Windows 这边做不了），
+  **用户 / 审查方做**；做完上面那台 0.5.0 才会提示 0.6.0。
+- **知情照发的**：要真鼠标键盘的手测（HANDTEST 2800–3456）都没走；Win+V 的修复没按过真键盘（这台装着的还是 12-16 的 `08717493`）；内存这次没重量（STATUS 是 12-12 的数）；
+  英文界面整套截图这次没重跑。`setup-e2e.ps1` 第 5 步往回收站里放了一个 `KittyTools.Probe.e2e712617`（测试档的数据目录），可以清掉。
+
 ## 0.5.0 发布（2026-12-07，Claude 在 Windows 上；用户「直接把当前的功能当做0.5.0版本发布」「现在发布」）
 
 - **版本号**：原来没发过的 0.5.0（PLAN-v27 / v28）和下面核验的「0.6.0」（PLAN-v29–v37）合成一版 **0.5.0**；`changelog.json` 两条合成一条 48 项（`2b994e37`）。
