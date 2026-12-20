@@ -505,6 +505,7 @@ extension Color {
 enum AppIcons {
   private static var cache: [String: NSImage?] = [:]
   private static var colors: [String: NSColor] = [:]
+  private static var names: [String: String] = [:]
 
   /// ⌘Y 放大卡的页眉色：图标 12×12 采样，跳过透明和过亮 / 过暗的像素求平均，饱和度 ×1.25 + 0.08、亮度 ×0.85
   /// 夹在 0.35–0.75（白字才读得清）。取不到时用系统蓝
@@ -566,11 +567,16 @@ enum AppIcons {
     return icon
   }
 
-  /// App 在访达里的名字（按 bundle ID 找到 App 包；找不到是 nil）：来源标记、排除 App 列表用
+  /// App 在访达里的名字（按 bundle ID 找到 App 包；找不到是 nil）：来源标记、排除 App 列表、设置窗的演示用。
+  /// 记住查到的（同图标；没找到的不记，后装的 App 下次照样查得到）：查一次约 0.65 ms（读包里的本地化名字，-O 量的），
+  /// 演示窗格的启动台一屏三十来格、每演一步都要（2026-12-20 用户「演示动画卡卡的」：启动台每一步卡约 100 ms）
   static func name(for bundleID: String) -> String? {
-    NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map {
+    if let cached = names[bundleID] { return cached }
+    let name = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map {
       AppCatalog.systemName(path: $0.path)
     }
+    names[bundleID] = name
+    return name
   }
 }
 

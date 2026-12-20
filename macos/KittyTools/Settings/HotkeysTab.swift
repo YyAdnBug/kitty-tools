@@ -11,6 +11,9 @@
 // （HotKeyBlockSection，2026-11-10），鼠标键也跟着它让出。
 // 功能页第一组的「快捷键 ›」（HotKeysLink，产品体检 B5）点过来时滚到那一族的那一节、节标题描一圈强调色（navigation.focusedHotKeys，
 // 同「全部插件」的 focusedPlugin）：录制框只在这一页，功能页上不另放。
+// 顶上一排分段按钮分四类（2026-12-20 用户：快捷键太多、要滚到底；Kind）：文字与搜索、截图与录制（连「截图时」两组）、插件——
+// 和侧栏同一套分组，一节归它那个功能在侧栏的组；不归哪个功能的（打开主界面）和整页的设置（输密码时加 ⌃、面板里的按键和
+// 「全部恢复默认」、鼠标按键、停用的 App）在「通用」。空了的一类不出；换一类滚回顶上。搜索、「快捷键 ›」直达时先换到那一类。
 // 演示（2026-12-18 改右侧窗格，推到全部页）：设置窗右边一栏画按下组合键以后出现的那块东西（HotkeysPane.swift，骨架
 // SettingsDemoPane.swift）——每个全局快捷键（挂在「面板里的按键」那一项底下，detail 是动作）、截图时的每个键（detail 是
 // ShotKey）、输密码时加按 ⌃、速查表、鼠标按键（detail 是那颗键）、在这些 App 里停用；窗口窄了退回页头那一条（SettingsPaneStrip）。
@@ -29,12 +32,91 @@ struct HotkeysTab: View {
   /// 截图自检单独画一页时没有导航状态
   @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
   @AppStorage(Prefs.hotkeysSecureInputFallback) private var secureInputFallback = true
+  /// 先看哪一类（截图自检摆别的类）
+  var startKind: Kind = .text
+  /// 点过的那一类（nil = startKind）
+  @State private var picked: Kind?
+
+  /// 顶上那排分段按钮的一类（和侧栏的分组同名）
+  enum Kind: CaseIterable {
+    case text, capture, plugins, general
+
+    var title: LocalizedStringResource {
+      switch self {
+      case .text: SettingsPage.SidebarSection.text.title
+      case .capture: SettingsPage.SidebarSection.capture.title
+      case .plugins: SettingsPage.plugins.titleResource
+      case .general: SettingsPage.general.titleResource
+      }
+    }
+
+    /// 一个功能的快捷键归哪一类：插件、侧栏的那一组；不归哪个功能的（打开主界面）在通用
+    init(_ feature: Feature?) {
+      self =
+        if feature?.isPlugin == true {
+          .plugins
+        } else if feature?.page.section == .text {
+          .text
+        } else if feature?.page.section == .capture {
+          .capture
+        } else {
+          .general
+        }
+    }
+
+    /// 这一页的设置项在哪一类（搜索直达时先换过去）；不是这一页的 nil
+    init?(_ item: SettingsItem) {
+      switch item {
+      case .hotkeysShotTools, .hotkeysShotOutput: self = .capture
+      case .hotkeysPanels, .hotkeysBlocked, .hotkeysSecureInput, .hotkeysMouse: self = .general
+      default: return nil
+      }
+    }
+  }
+
+  /// 有东西的那几类（通用一直有；截图开着时截图与录制至少有「截图时」两组）
+  private var kinds: [Kind] {
+    let filled = Set(HotKeyAction.sections.map { Kind($0.actions.first?.feature) })
+    return Kind.allCases.filter {
+      filled.contains($0) || $0 == .general || ($0 == .capture && Feature.screenshot.isOn)
+    }
+  }
+
+  /// 此刻显示的那一类：点过的、或者起始那类没了（功能关掉了）时退到第一类
+  private var shown: Kind {
+    let wanted = picked ?? startKind
+    return kinds.contains(wanted) ? wanted : kinds[0]
+  }
 
   var body: some View {
     // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
     VStack(spacing: 0) {
       SettingsPaneStrip(page: .hotkeys)
+      Picker(
+        "分类",
+        selection: Binding {
+          shown
+        } set: {
+          picked = $0
+          // 指着的那一行可能在换走的那一类里：窗格回到这一页的样子
+          navigation?.pane.reset()
+        }
+      ) {
+        ForEach(kinds, id: \.self) { Text($0.title).tag($0) }
+      }
+      .accentSegmented()
+      .labelsHidden()
+      // 窄的时候往里缩（不出页面两边）
+      .padding(.horizontal, 20)
+      .padding(.top, 12)
       list
+    }
+    // 搜索、「快捷键 ›」直达：先换到那一行 / 那一节所在的类，表单等 0.15 s 再滚
+    .onChange(of: navigation?.highlighted, initial: true) { _, item in
+      if let kind = item.flatMap(Kind.init) { picked = kind }
+    }
+    .onChange(of: navigation?.focusedHotKeys, initial: true) { _, feature in
+      if let feature { picked = Kind(feature) }
     }
   }
 
@@ -63,18 +145,25 @@ struct HotkeysTab: View {
   }
 
   private var form: some View {
-    Form {
-      // 先建前两组。剩下的全局快捷键、标注工具、出图、其他设置分开补，避免一次建几十个录制框。
-      ForEach(HotKeyAction.sections.prefix(Self.firstScreen), id: \.title, content: globalSection)
+    let shown = shown
+    let sections = HotKeyAction.sections.filter { Kind($0.actions.first?.feature) == shown }
+    return Form {
+      // 先建前两组。剩下的全局快捷键、截图时的键、其他设置分开补，避免一次建几十个录制框。
+      ForEach(sections.prefix(Self.firstScreen), id: \.title, content: globalSection)
       LaterSections {
-        ForEach(
-          HotKeyAction.sections.dropFirst(Self.firstScreen), id: \.title, content: globalSection)
+        ForEach(sections.dropFirst(Self.firstScreen), id: \.title, content: globalSection)
       }
-      laterSections
+      switch shown {
+      case .capture: shotSections
+      case .general: generalSections
+      case .text, .plugins: EmptyView()
+      }
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
-    .buildsLaterSections(batches: 4)
+    .buildsLaterSections(batches: 3)
+    // 换一类：从顶上看起，分批重新建
+    .id(shown)
   }
 
   /// 换到这页时先建的几组全局快捷键（默认大小的窗口里看得见的）
@@ -93,8 +182,8 @@ struct HotkeysTab: View {
     }
   }
 
-  /// 全局快捷键下面的几组：截图时、输密码时加 ⌃、速查表、鼠标按键、停用的 App
-  @ViewBuilder private var laterSections: some View {
+  /// 截图与录制那一类在全局快捷键下面的两组：截图时的键
+  @ViewBuilder private var shotSections: some View {
     if Feature.screenshot.isOn {
       LaterSections(2) {
         Section {
@@ -122,7 +211,11 @@ struct HotkeysTab: View {
         }
       }
     }
-    LaterSections(4) {
+  }
+
+  /// 通用那一类在打开主界面下面的几组：输密码时加 ⌃、速查表和「全部恢复默认」、鼠标按键、停用的 App
+  private var generalSections: some View {
+    LaterSections(2) {
       Section {
         SettingRow(
           title: "输密码时加按 ⌃", subtitle: "别的 App 在输密码时，只带 ⌥ 的快捷键加按 ⌃ 照样能用",
