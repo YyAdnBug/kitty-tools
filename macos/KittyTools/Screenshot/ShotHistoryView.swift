@@ -355,7 +355,7 @@ struct ShotHistoryView: View {
         row(String(localized: "拷贝"), "doc.on.doc", key: "⌘C") { model.actions.copy(item) }
         row(ShelfCard.Command.share.title, "square.and.arrow.up") { model.actions.share(item) }
         ForEach(model.jobs(for: item), id: \.self) { job in
-          row(job.title, job.symbol) { model.actions.convert(item, job) }
+          row(job.title, job.symbol) { model.actions.convert(item, job, false) }
         }
         if ShotHistory.canTranscribe(item) {
           row(ShelfCard.Command.transcribe.title, TranscribeCenter.symbol) {
@@ -422,7 +422,7 @@ struct ShotHistoryView: View {
         Button("拷贝") { model.actions.copy(item) }
         Button(ShelfCard.Command.share.title) { model.actions.share(item) }
         ForEach(model.jobs(for: item), id: \.self) { job in
-          Button(job.title) { model.actions.convert(item, job) }
+          Button(job.title) { model.actions.convert(item, job, false) }
         }
         if ShotHistory.canTranscribe(item) {
           Button(ShelfCard.Command.transcribe.title) { model.actions.transcribe(item) }

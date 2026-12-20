@@ -1274,6 +1274,10 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
     （模型那边一样的不写），卡片停稳（`advance` 到静止）时按指针实际在哪张上重认一遍（`syncHover`），固定的那一下先把它的钮收掉；
     点图钉时按当下固没固定决定。屏外实验核过点击区：SwiftUI 把卡片的转角给了承载视图的 `frameRotation`，画出来的图钉中心
     落在点击区中心（差不到 0.01 点），点击走的路对。
+- **绳子上转出来的也挂上去**（2026-12-20 用户「mp4 可以挂到晾衣绳上，gif 咋没放上去」）：绳子上的录屏卡右键「转成 GIF」「压缩」「修剪…」
+  走的是和历史窗口共用的 `ShotActions.convert`，原来做好只记进历史，绳子上什么都没多（角落的视频卡做好会叠一张新卡）。`convert` 多一个
+  `onLine`：从绳子上点的（`Clothesline.perform`、`ShotHistory.trim(onLine:)`）记好后照录制那样 `pegger` 挂上，挂在指针所在的那块屏、
+  静止位置上摆一下出现；历史窗口里点的照旧只进历史。录制条开着「GIF」直接录的本来就挂（`landGIF`）。手测 `HANDTEST.md`「晾衣绳挂上转出来的 GIF」。
 
 ### 主界面（0.7.0，2026-10-29 立项）
 

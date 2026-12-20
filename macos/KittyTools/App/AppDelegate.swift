@@ -1593,15 +1593,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     // 录屏转成 GIF / 压缩（U1）/ 修剪（第七轮体检 N5，修剪窗口选好之后）：进度岛、取消、结果岛同常驻缩略图的视频卡
     // （VideoJob）；做好的进历史（GIF 存进快速保存目录，压缩版、修剪版在原文件旁边），压缩版的封面用这一条的缩略图
-    // （修剪版取它自己的最后一帧，取不到才用这张）
-    actions.convert = { [unowned self] item, job in
+    // （修剪版取它自己的最后一帧，取不到才用这张）。从晾衣绳上的卡点的（onLine），做好的那份记好后挂上绳子，
+    // 挂在指针所在的那块屏上（做的这几秒里绳子多半已经收了，挂上时照常滑下来亮一下）；截图关了、换成别的放法时绳子没在跑，不挂
+    actions.convert = { [unowned self] item, job, onLine in
       guard let path = item.filePath, ShotHistory.fileExists(item) else { return missingShotFile() }
       Task {
         let poster = job == .gif ? nil : await shotHistory.thumbnail(for: item.id)
         job.start(URL(filePath: path), poster: poster, island: island) { [unowned self] output in
-          Task {
+          let remembered = Task {
             await shotHistory.record(file: output.file, poster: output.poster, kind: job.kind)
           }
+          if onLine { pegger(remembered, on: nil)() }
         }
       }
     }
