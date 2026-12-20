@@ -702,7 +702,7 @@ private struct LaunchpadDemoNumber: View {
     HStack(spacing: 4) {
       Text(verbatim: "\(value)")
         .font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
-        .contentTransition(.numericText())
+        .contentTransition(.opacity)  // 不用 numericText：演示循环播，字形缓存只涨不回（Whisker §8）
       VStack(spacing: 1) {
         Image(systemName: "chevron.up")
         Image(systemName: "chevron.down")

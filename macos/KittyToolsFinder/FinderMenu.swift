@@ -246,7 +246,9 @@ final class FinderMenu: FIFinderSync {
   }
 
   /// 菜单上的一段字：按这一份菜单的语言从本 target 的目录里取
-  private static func text(_ resource: LocalizedStringResource) -> String {
+  private static func text(_ resource: LocalizedStringResource, in locale: Locale = locale)
+    -> String
+  {
     var resource = resource
     resource.locale = locale
     return String(localized: resource)
@@ -376,30 +378,31 @@ final class FinderMenu: FIFinderSync {
   // 工具栏按钮：名字、悬停时的说明、图（模板图，系统按工具栏的样子上色）
   override var toolbarItemName: String { "Kitty Tools" }
 
+  // 这两个访达在 XPC 的线程上要（-[FIFinderSyncExtension begin]，2026-12-15 崩溃报告），同时主线程可能正在 warmUp：
+  // 都不碰搭菜单用的那几个静态变量（locale、icons）——两个线程一起写同一个字典，扩展当场闪退
   override var toolbarItemToolTip: String {
-    Self.locale = Self.preferredLocale
-    return Self.text("Kitty Tools：对选中的东西，或者这个文件夹")
+    Self.text("Kitty Tools：对选中的东西，或者这个文件夹", in: Self.preferredLocale)
   }
 
-  /// 同别的交给访达的图：先画成小位图（见文件头），模板图（系统按工具栏的样子上色）
-  override var toolbarItemImage: NSImage {
-    Self.icon("toolbar") {
-      guard
-        let symbol = NSImage(systemSymbolName: "pawprint", accessibilityDescription: "Kitty Tools")?
-          .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
-      else { return nil }
-      let size = NSSize(width: 18, height: 18)
-      let art = NSImage(size: size, flipped: false) { rect in
-        let glyph = symbol.size
-        symbol.draw(
-          in: NSRect(
-            x: (rect.width - glyph.width) / 2, y: (rect.height - glyph.height) / 2,
-            width: glyph.width, height: glyph.height))
-        return true
-      }
-      return Self.bitmap(art, size: size, template: true)
-    } ?? NSImage()
-  }
+  override var toolbarItemImage: NSImage { Self.toolbarImage }
+
+  /// 同别的交给访达的图：先画成小位图（见文件头），模板图（系统按工具栏的样子上色）。静态 let 只初始化一次、线程安全
+  private static let toolbarImage: NSImage = {
+    guard
+      let symbol = NSImage(systemSymbolName: "pawprint", accessibilityDescription: "Kitty Tools")?
+        .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
+    else { return NSImage() }
+    let size = NSSize(width: 18, height: 18)
+    let art = NSImage(size: size, flipped: false) { rect in
+      let glyph = symbol.size
+      symbol.draw(
+        in: NSRect(
+          x: (rect.width - glyph.width) / 2, y: (rect.height - glyph.height) / 2,
+          width: glyph.width, height: glyph.height))
+      return true
+    }
+    return bitmap(art, size: size, template: true)
+  }()
 
   /// 工具栏按钮的菜单（见文件头）：功能关着时一行灰字说明（不然点了什么都没有）；不套「Kitty Tools ▸」（本来就在按钮里），
   /// 收进去的那几项接在后面
@@ -937,7 +940,7 @@ final class FinderMenu: FIFinderSync {
   }
 
   /// 比路径用的写法：标准化、去掉结尾的「/」、小写（APFS 默认不分大小写）
-  private static func plain(_ url: URL) -> String {
+  private nonisolated static func plain(_ url: URL) -> String {
     var path = url.standardizedFileURL.path(percentEncoded: false)
     while path.count > 1, path.hasSuffix("/") { path.removeLast() }
     return path.lowercased()

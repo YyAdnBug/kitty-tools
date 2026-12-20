@@ -837,8 +837,8 @@ private struct MenuBarZoneSketch: View {
   /// 刘海占菜单栏的哪一截（几分之几）
   static let notch: ClosedRange<CGFloat> = 0.44...0.56
 
-  /// 指针停在哪（几分之几）：认的那一段里
-  static func hover(_ zone: Prefs.ClotheslineReveal) -> CGFloat {
+  /// 指针停在哪（几分之几）：认的那一段里（舞台取位置的闭包是 @Sendable，纯函数 nonisolated）
+  nonisolated static func hover(_ zone: Prefs.ClotheslineReveal) -> CGFloat {
     switch zone {
     case .left, .off: 0.3
     case .right, .whole: 0.72
@@ -1419,7 +1419,7 @@ struct ShotDelayDemo: View {
             if remaining > 0 {
               Text(verbatim: "\(remaining)")
                 .font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
-                .contentTransition(.numericText(countsDown: true))
+                .contentTransition(.opacity)  // 不用 numericText：演示循环播，字形缓存只涨不回（Whisker §8）
             } else {
               Image(systemName: "viewfinder")
                 .font(.system(size: 14, weight: .semibold))

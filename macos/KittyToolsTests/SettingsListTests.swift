@@ -858,8 +858,10 @@ struct SettingsListTests {
     let item = try #require(window.toolbar?.items.first)
     let height = window.contentLayoutRect.height
     let content = try #require(window.contentView)
+    // 只找看得见的那张：NavigationSplitView 右栏里的 NavigationStack 会把根页多建一份、压成约 4 pt 高藏着（SwiftUI 的行为，
+    // 2026-12-20 屏外探针：去掉 NavigationStack 或换成 HSplitView 就只有一份），深度优先会先碰到它
     func form(_ view: NSView) -> NSScrollView? {
-      if let scroll = view as? NSScrollView, scroll.bounds.width > 300,
+      if let scroll = view as? NSScrollView, scroll.bounds.width > 300, scroll.bounds.height > 50,
         let document = scroll.documentView, document.bounds.height > scroll.bounds.height + 80
       {
         return scroll
