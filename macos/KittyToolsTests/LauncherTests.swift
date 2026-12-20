@@ -42,6 +42,23 @@ struct LauncherTests {
     #expect(LauncherMatch.initials("WPS Office") == "wo")
   }
 
+  /// 折叠过的字按字节找子串（LauncherMatch.contains，2026-12-20 换掉 Foundation 的 contains 提速）：和 Foundation 的结果一致，
+  /// 空串同它算没有；中文、全角、带变音符号的折叠后照样对得上
+  @Test func byteContainsMatchesFoundation() {
+    let names = ["visual studio code", "系统设置", "xitongshezhi", "cafe", "", "ａｂｃ"].map(
+      LauncherMatch.fold)
+    let parts = ["studio", "code", "设置", "系统设", "shez", "zz", "", "Café", "ＡＢ", "e"].map(
+      LauncherMatch.fold)
+    for name in names {
+      for part in parts {
+        #expect(LauncherMatch.contains(name, part) == name.contains(part), "\(name) / \(part)")
+        #expect(
+          LauncherMatch.contains(Substring(name), Substring(part)) == name.contains(part),
+          "Substring \(name) / \(part)")
+      }
+    }
+  }
+
   @Test func matchTiers() {
     let code = app("Visual Studio Code")
     let score = { LauncherMatch.score($0, item: code) }

@@ -13,6 +13,20 @@ nonisolated enum LauncherMatch {
     text.folding(options: Search.options, locale: nil)
   }
 
+  /// 折叠过的字里有没有这一段：按 UTF-8 字节找（memmem）。两边都过同一个 fold，字一样字节就一样，结果和 Foundation 的
+  /// StringProtocol.contains 相同（空串同它，算没有）；它逐个字素比、走 range(of:)，每打一个字要比几千次——2026-12-20
+  /// sample 里占启动器搜索的 37%，独立小程序 2000 次 2.3 ms → 0.08 ms。只给折叠过的字用（没折叠的大小写、变音符号照字节比）
+  static func contains(_ text: some StringProtocol, _ part: some StringProtocol) -> Bool {
+    guard !part.isEmpty else { return false }
+    let found = text.utf8.withContiguousStorageIfAvailable { haystack in
+      part.utf8.withContiguousStorageIfAvailable { needle in
+        memmem(haystack.baseAddress, haystack.count, needle.baseAddress, needle.count) != nil
+      }
+    }
+    if let found = found ?? nil { return found }
+    return text.utf8.firstRange(of: part.utf8) != nil
+  }
+
   /// 首字母缩写：按空格 / 标点 / 驼峰分词取首字母（AppCleaner → ac，Visual Studio Code → vsc）
   static func initials(_ name: String) -> String {
     var result = ""
@@ -38,7 +52,7 @@ nonisolated enum LauncherMatch {
   /// 命中时每个词也都是那个名字的子串）。不切词，比完整打分便宜得多：几千个书签 / 浏览历史先过一遍再排
   static func mayMatch(_ tokens: [Substring], _ item: LauncherItem) -> Bool {
     tokens.allSatisfy { token in
-      item.names.contains { $0.contains(token) }
+      item.names.contains { contains($0, token) }
         || (token.count >= 2 && item.initials.contains { $0.hasPrefix(token) })
     }
   }
@@ -76,12 +90,25 @@ nonisolated enum LauncherMatch {
 
   /// 同上，只给名字和缩写（文件搜索在主线程外先挑一遍时还没有 LauncherItem，FileSearch.shortlist）
   static func score(_ query: String, names: [String], initials: [String]) -> Double {
-    let whole = fold(query.trimmingCharacters(in: .whitespaces))
-    guard !whole.isEmpty else { return 0 }
-    let tokens = whole.split(whereSeparator: \.isWhitespace).map(String.init)
+    score(Query(query), names: names, initials: initials)
+  }
+
+  /// 折叠、切好的查询：对几百项各打一次分时（rank、设置项搜索）只做一次
+  struct Query {
+    let whole: String
+    let tokens: [String]
+
+    init(_ query: String) {
+      whole = LauncherMatch.fold(query.trimmingCharacters(in: .whitespaces))
+      tokens = whole.split(whereSeparator: \.isWhitespace).map(String.init)
+    }
+  }
+
+  static func score(_ query: Query, names: [String], initials: [String]) -> Double {
+    guard !query.whole.isEmpty else { return 0 }
     // 带空格的整句（「visual studio」）先整体比一次，再逐词比，取好的那个
-    let perToken = tokens.map { tier($0, names, initials) }.min() ?? 0
-    return tokens.count > 1 ? max(tier(whole, names, initials), perToken) : perToken
+    let perToken = query.tokens.map { tier($0, names, initials) }.min() ?? 0
+    return query.tokens.count > 1 ? max(tier(query.whole, names, initials), perToken) : perToken
   }
 
   private static func tier(_ token: String, _ names: [String], _ initials: [String]) -> Double {
@@ -90,7 +117,7 @@ nonisolated enum LauncherMatch {
       if name == token { return 100 }
       if name.hasPrefix(token) {
         best = max(best, 80)
-      } else if best < 60, name.contains(token) {
+      } else if best < 60, contains(name, token) {
         // 某个词以它开头 = 名字里一定有它：先看有没有再切词（每打一个字几百项、每项几个名字，原来每个都切一遍；2026-12-11
         // 用户说 0.11.0 启动器打字卡，sample 里这里占设置项搜索的大半）。已经有 60 分的不用再看
         let wordStart = name.split(whereSeparator: { !($0.isLetter || $0.isNumber) })
@@ -123,8 +150,9 @@ nonisolated enum LauncherMatch {
   static func rank(
     _ items: [LauncherItem], query: String, boost: (LauncherItem) -> (global: Double, query: Double)
   ) -> [LauncherItem] {
-    items.enumerated().compactMap { index, item -> (LauncherItem, Double, Int)? in
-      let match = score(query, item: item)
+    let prepared = Query(query)
+    return items.enumerated().compactMap { index, item -> (LauncherItem, Double, Int)? in
+      let match = score(prepared, names: item.names, initials: item.initials)
       guard match > 0 else { return nil }
       let (f, a) = boost(item)
       return (item, weighted(match, global: f, query: a), index)
