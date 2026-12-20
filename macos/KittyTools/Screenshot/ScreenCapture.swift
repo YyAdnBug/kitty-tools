@@ -6,6 +6,7 @@
 // 本 App 开着的窗口（浮层、设置窗、引导、钉图）照常截进去、能悬停选中；截图自己的装饰排除（keptOwnWindows）。
 // 设置 › 截图的两个开关（第四轮体检 X8 X9）：带上鼠标指针（只有截图这一路，cursor 参数）、截图录屏时隐藏桌面图标
 // （访达画桌面图标的那扇窗口排除在外，desktopIconWindows；录屏那边见 ScreenRecorder.makeFilter）。
+// 「只冻结鼠标所在的屏幕」（2026-12-20，默认关）开着时只截一块屏（pointerScreen），别的屏不盖遮罩、照常显示。
 
 import AppKit
 import ScreenCaptureKit
@@ -56,8 +57,11 @@ enum ScreenCapture {
 
   /// 截下所有屏幕。调用前先确认有「屏幕录制」授权（Permissions），否则每块屏幕会各弹一个系统框。
   /// 本 App 的窗口只留 keptOwnWindows 认下的，其余排除。menus：本 App 有菜单正开着（HotKeyCenter.openMenu），
-  /// 它的窗口留下；没开着时屏上的自家菜单是刚点完、正在淡出的那份，不留
-  static func freeze(cursor: Bool = false, menus: Bool = false) async throws -> [Shot] {
+  /// 它的窗口留下；没开着时屏上的自家菜单是刚点完、正在淡出的那份，不留。
+  /// only：只截这一块屏（pointerScreen 挑的）；nil = 每块屏
+  static func freeze(cursor: Bool = false, menus: Bool = false, only: CGDirectDisplayID? = nil)
+    async throws -> [Shot]
+  {
     let content = try await SCShareableContent.excludingDesktopWindows(
       false, onScreenWindowsOnly: true)
     let hidesIcons = UserDefaults.standard.bool(forKey: Prefs.captureHideDesktopIcons)
@@ -91,7 +95,11 @@ enum ScreenCapture {
       }
       + (hidesIcons ? desktopIconWindows(in: content.windows) : [])
     let jobs = content.displays.compactMap { display -> (NSScreen, SCContentFilter)? in
-      guard let screen = NSScreen.screens.first(where: { $0.displayID == display.displayID })
+      // 要的那块屏刚拔掉、不在列表里了：照旧截每块屏
+      guard
+        only == nil || display.displayID == only
+          || !content.displays.contains(where: { $0.displayID == only }),
+        let screen = NSScreen.screens.first(where: { $0.displayID == display.displayID })
       else { return nil }
       return (screen, SCContentFilter(display: display, excludingWindows: ownWindows))
     }
@@ -124,6 +132,25 @@ enum ScreenCapture {
         windows: here.map { $0.frame.offsetBy(dx: -origin.x, dy: -origin.y) },
         owners: here.map(\.pids), windowIDs: here.map(\.id))
     }
+  }
+
+  /// 设置 › 截图「只冻结鼠标所在的屏幕」开着时只冻哪块屏（freeze 的 only）；关着、只有一块屏、哪块都对不上时 nil = 每块屏。
+  /// region：一开始就选中的上次区域（截取上次区域），冻结它所在的那块屏
+  static func pointerScreen(region: CGRect?) -> CGDirectDisplayID? {
+    let screens = NSScreen.screens
+    guard screens.count > 1, UserDefaults.standard.bool(forKey: Prefs.captureFreezesPointerScreen),
+      let index = frozenScreen(
+        mouse: NSEvent.mouseLocation, region: region, in: screens.map(\.frame))
+    else { return nil }
+    return screens[index].displayID
+  }
+
+  /// 冻结哪块屏（frames 的下标）：给了上次区域就是和它相交最多的那块，否则鼠标所在的那块（含上边，同 SelectionSession.start）
+  static func frozenScreen(mouse: CGPoint, region: CGRect?, in frames: [CGRect]) -> Int? {
+    if let region, let placed = RegionSelector.placement(of: region, in: frames) {
+      return placed.index
+    }
+    return NSScreen.index(containing: mouse, in: frames)
   }
 
   /// 访达画桌面图标的那扇窗口（X9）：访达的、层级正好是桌面图标那一层（27.0.1 实测就一扇，铺满整块屏）

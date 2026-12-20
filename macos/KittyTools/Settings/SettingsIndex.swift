@@ -121,6 +121,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case screenshotLoupe = "screenshot.loupe"
   case screenshotToolbar = "screenshot.toolbar"
   case screenshotKeepsColors = "screenshot.keepsColors"
+  case screenshotPointerScreen = "screenshot.pointerScreen"
   case screenshotElements = "screenshot.elements"
   case screenshotPlacement = "screenshot.placement"
   case screenshotClotheslineReveal = "screenshot.clotheslineReveal"
@@ -889,6 +890,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .screenshot, "框选时保持屏幕原色",
         LocalizedStringResource("search.screenshot.keepsColors", defaultValue: "原色,压暗,遮罩"),
         keys: [Prefs.screenshotKeepsColors], place: .subpage(.screenshotCapture))
+    case .screenshotPointerScreen:
+      Self.row(
+        .screenshot, "只冻结鼠标所在的屏幕",
+        LocalizedStringResource(
+          "search.screenshot.pointerScreen", defaultValue: "冻结,屏幕,副屏,多屏,外接屏,显示器,视频"),
+        keys: [Prefs.captureFreezesPointerScreen], place: .subpage(.screenshotCapture))
     case .screenshotElements:
       Self.row(
         .screenshot, "悬停时识别",
