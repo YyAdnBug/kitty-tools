@@ -293,8 +293,8 @@ extension AppDelegate {
     WhatsNew.touch(action: action)
     // 启动台是全屏面板：按别的功能键时先收掉（它自己的键走 toggle）。截图家族的键不在这里收：先拍进冻结帧，冻结完由
     // closeAfterFreeze 收（2026-12-14 用户：截图要拍得到 Kitty 自己的界面）
-    if action != .launchpad, !action.freezesScreen, launchpad.isOpen {
-      launchpad.close(animated: false)
+    if action != .launchpad, !action.freezesScreen, let open = builtLaunchpad, open.isOpen {
+      open.close(animated: false)
     }
     // 主界面开着时按了别的功能（快捷键）：先收起它（从主界面点的，它已经收了）
     if action != .home { builtHomePanel?.hide() }
@@ -644,7 +644,7 @@ extension AppDelegate {
 
   /// 三块浮层、选状态的面板、快速记一条、主界面都收起，固定着的也收（打开设置、打开全部便签、进入状态屏）
   func hidePanels() {
-    launchpad.close(animated: false)
+    builtLaunchpad?.close(animated: false)
     builtHomePanel?.hide()
     builtClipboardPanel?.hide()
     builtLauncherPanel?.hide()

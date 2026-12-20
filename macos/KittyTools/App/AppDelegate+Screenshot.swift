@@ -539,7 +539,7 @@ extension AppDelegate {
   /// （HotKeyCenter.watch）。之后程序坞预览照旧被 isCapturing 压着不弹
   private func closeAfterFreeze() async {
     freezePending = false
-    launchpad.close(animated: false)
+    builtLaunchpad?.close(animated: false)
     builtDockPreview?.hide(animated: false)
     await hotKeys.closeOpenMenu()
   }

@@ -150,7 +150,7 @@ extension AppDelegate {
   func yieldKeyForSelection() {
     if builtClipboardPanel?.isKeyWindow == true { builtClipboardPanel?.hide() }
     if builtLauncherPanel?.isKeyWindow == true { builtLauncherPanel?.hide() }
-    launchpad.close(animated: false)
+    builtLaunchpad?.close(animated: false)
     if noteCapture?.panel.isKeyWindow == true { noteCapture?.panel.hide() }
     statusPicker.panel?.hide()
     if translatePanel.isKeyWindow { translatePanel.orderOut(nil) }
