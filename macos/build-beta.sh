@@ -35,6 +35,10 @@ else
 fi
 # 上限只防「没有起点」时把整个历史倒出来：一轮正式版之间有上百个提交（0.11.0 → 0.11.1 的第二版测试版前就有 85 个），50 条会漏掉一半
 LOG=$(git -C "$M" log --no-merges -n 300 --format=%s ${FROM:+"$FROM..HEAD"})
+# 起点里已经有同名提交的不算（同一个改动搬到另一条分支再合回来是新的提交号、同一个标题，2026-12-20 菜单栏系统图标）
+if [[ -n "$FROM" ]]; then
+  LOG=$(grep -vxF -f <(git -C "$M" log --no-merges -n 3000 --format=%s "$FROM") <<<"$LOG" || true)
+fi
 TITLES=$(for TYPE in feat ui perf fix; do
   grep -E "^$TYPE(\([^)]*\))?: " <<<"$LOG" | sed -E 's/^[a-z]+(\([^)]*\))?: //' || true
 done)
