@@ -50,6 +50,19 @@ struct SettingsIndexTests {
     }
   }
 
+  /// 快捷键页分四类（2026-12-20）：搜索落到这一页的每一项都认得出在哪一类（不然换不过去、滚不到）；功能照侧栏的组归类
+  @Test func hotkeysKinds() {
+    for item in SettingsItem.allCases where item.page == .hotkeys {
+      #expect(HotkeysTab.Kind(item) != nil, "\(item) 不知道在哪一类")
+    }
+    #expect(HotkeysTab.Kind(nil) == .general)
+    #expect(HotkeysTab.Kind(.snippets) == .text)
+    #expect(HotkeysTab.Kind(.translate) == .text)
+    #expect(HotkeysTab.Kind(.record) == .capture)
+    #expect(HotkeysTab.Kind(.notes) == .plugins)
+    #expect(HotkeysTab.Kind(.island) == .plugins)
+  }
+
   /// 搜索：标题打头的排最前，同一档按侧栏的页序；只靠搜索词也找得到；最多 12 条；侧栏里没有的页不列
   @Test func searchRanksAndLimits() {
     #expect(SettingsItem.matching("强调色", hidden: []).first == .generalAccent)

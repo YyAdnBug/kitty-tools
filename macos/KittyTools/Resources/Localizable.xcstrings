@@ -21010,6 +21010,16 @@
         }
       }
     },
+    "分类" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Category"
+          }
+        }
+      }
+    },
     "分组的名字" : {
       "localizations" : {
         "en" : {

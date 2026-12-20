@@ -934,7 +934,7 @@ struct SnapshotProbeTests {
     try snapshot(
       SettingsRoot(navigation: navigation, page: pages) { AnyView(EmptyView()) },
       size: NSSize(width: 700, height: 460), dark: false, to: "\(out)/settings-general-min.png")
-    // 快捷键页拉长看到底（截图时的两组、最后的速查表入口），「划词翻译」那一行摆成正在录制（只改外观，不装按键监听）
+    // 快捷键页（顶上分四类，先看文字与搜索），「划词翻译」那一行摆成正在录制（只改外观，不装按键监听）
     navigation.page = .hotkeys
     hotKeys.recording = .global(.selectionTranslate)
     for dark in [false, true] {
@@ -952,6 +952,12 @@ struct SnapshotProbeTests {
         size: NSSize(width: 780, height: 900), dark: dark,
         to: "\(out)/settings-hotkeys-focused\(dark ? "-dark" : "").png")
     }
+    // 截图页点过来：先换到「截图与录制」那一类（连截图时的两组）
+    navigation.focusedHotKeys = .screenshot
+    try snapshot(
+      SettingsRoot(navigation: navigation, page: pages) { AnyView(EmptyView()) },
+      size: NSSize(width: 780, height: 1500), dark: false,
+      to: "\(out)/settings-hotkeys-focused-capture.png")
     navigation.focusedHotKeys = nil
     // 剪贴板页拉长看到底：保留普通历史一行、默认粘贴为纯文本、排除的 App 列表（图标 + 名字，体检 A4 A5 A11）
     navigation.page = .clipboard
@@ -2703,7 +2709,8 @@ struct SnapshotProbeTests {
     func root(_ presets: [StatusPreset]) -> some View {
       SettingsRoot(navigation: navigation) { page in
         page == .hotkeys
-          ? AnyView(HotkeysTab(center: hotKeys)) : AnyView(StatusScreenTab(fixed: presets))
+          ? AnyView(HotkeysTab(center: hotKeys, startKind: .plugins))
+          : AnyView(StatusScreenTab(fixed: presets))
       } onboarding: {
         AnyView(EmptyView())
       }
@@ -2791,7 +2798,7 @@ struct SnapshotProbeTests {
         size: NSSize(width: ShortcutsSheet.width, height: sheetHeight), dark: dark,
         to: "\(out)/\(name).png")
     }
-    // 快捷键页拉长看到底：最后一节「状态屏」那一行
+    // 快捷键页插件那一类：「状态屏」那一行
     navigation.page = .hotkeys
     try snapshot(
       root(list), size: NSSize(width: 780, height: 1000), dark: false,
@@ -2799,7 +2806,8 @@ struct SnapshotProbeTests {
     // 滚到底：「面板里的按键」那组页脚右边「全部恢复默认」（issue #67 起管整页，截图那组底下不再有）
     for dark in [false, true] {
       try snapshot(
-        HotkeysTab(center: hotKeys), size: NSSize(width: 590, height: 560), dark: dark,
+        HotkeysTab(center: hotKeys, startKind: .general), size: NSSize(width: 590, height: 560),
+        dark: dark,
         to: "\(out)/settings-hotkeys-bottom\(dark ? "-dark" : "").png"
       ) { Self.scrollToBottom($0) }
     }
@@ -3810,7 +3818,7 @@ struct SnapshotProbeTests {
     let hotKeys = HotKeyCenter()
     let settings = SettingsRoot(navigation: navigation) { page in
       page == .hotkeys
-        ? AnyView(HotkeysTab(center: hotKeys))
+        ? AnyView(HotkeysTab(center: hotKeys, startKind: .plugins))
         : AnyView(NotesTab(openNotes: {}, notes: { states }))
     } onboarding: {
       AnyView(EmptyView())
