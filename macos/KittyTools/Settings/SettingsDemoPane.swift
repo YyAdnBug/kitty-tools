@@ -159,15 +159,18 @@ import SwiftUI
     if rowFrame != nil { rowFrame = nil }
   }
 
-  /// 工具栏开关：关掉（打开时放宽过窗口就收回去）；或者打开，窗口放不下时放宽窗口
+  /// 工具栏开关：关掉（打开时放宽过窗口就收回去）；或者打开，窗口放不下时放宽窗口。窗格和窗口宽度一下子变好、不动画
+  /// （2026-12-20 用户录屏：窗口边缩边把还没收的窗格往表单里推，「不能直接收起吗」）
   func toggle(on page: SettingsPage, path: [String]) {
-    guard !shows(page, path: path) else {
-      wanted = false
-      narrow()
-      return
+    withTransaction(.instant) {
+      guard !shows(page, path: path) else {
+        wanted = false
+        narrow()
+        return
+      }
+      wanted = true
+      if !fits { widen() }
     }
-    wanted = true
-    if !fits { widen() }
   }
 }
 
