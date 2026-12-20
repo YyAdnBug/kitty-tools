@@ -326,7 +326,8 @@ import os
     watch = Task { [weak self] in
       var tick = 0
       while !Task.isCancelled {
-        try? await Task.sleep(for: .seconds(1))
+        // 常驻每秒一轮：给容差，让系统能和别的唤醒合在一起（Apple 的节能建议至少 10%）
+        try? await Task.sleep(for: .seconds(1), tolerance: .milliseconds(200))
         guard !Task.isCancelled else { return }
         tick += 1
         self?.watchTick(tick)
