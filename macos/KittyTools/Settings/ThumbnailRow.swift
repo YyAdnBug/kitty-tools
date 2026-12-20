@@ -573,7 +573,8 @@ struct NoteDeckThumbnail: View {
   var style = NoteDeckOptions.TabStyle.tabs
   var size = NoteDeckOptions.Size.standard
 
-  private static let papers: [Color] = [
+  /// 几张标签的纸色（柠檬、玫瑰、天蓝；便签大小的缩略图也用）
+  static let papers: [Color] = [
     Color(red: 1, green: 0.86, blue: 0.42), Color(red: 1, green: 0.72, blue: 0.78),
     Color(red: 0.66, green: 0.83, blue: 1),
   ]
@@ -609,5 +610,60 @@ struct NoteDeckThumbnail: View {
       )
       .offset(y: 2)
     }
+  }
+}
+
+/// 便签大小：屏幕边上一列小标签，旁边打开的那张便签小 / 中 / 大 / 特大（贴在哪边照「位置」）
+struct NoteSizeThumbnail: View {
+  let size: NoteDeckOptions.NoteSize
+  var edge = NoteDeckOptions.Edge.right
+
+  var body: some View {
+    let note: CGSize =
+      switch size {
+      case .small: CGSize(width: 20, height: 15)
+      case .medium: CGSize(width: 25, height: 19)
+      case .large: CGSize(width: 31, height: 24)
+      case .extraLarge: CGSize(width: 38, height: 30)
+      }
+    ThumbnailDesk {
+      HStack(spacing: 2) {
+        if edge == .right {
+          Spacer(minLength: 0)
+          paper(note)
+          tabs
+        } else {
+          tabs
+          paper(note)
+          Spacer(minLength: 0)
+        }
+      }
+      .padding(.horizontal, 2)
+      .frame(width: ThumbnailMetrics.size.width, height: ThumbnailMetrics.size.height)
+      .offset(y: 2)
+    }
+  }
+
+  private var tabs: some View {
+    VStack(spacing: 2) {
+      ForEach(0..<3, id: \.self) { index in
+        RoundedRectangle(cornerRadius: 1, style: .continuous)
+          .fill(NoteDeckThumbnail.papers[index])
+          .frame(width: 9, height: 4)
+      }
+    }
+  }
+
+  private func paper(_ note: CGSize) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Capsule().fill(.black.opacity(0.35)).frame(width: note.width * 0.5, height: 1.2)
+      Capsule().fill(.black.opacity(0.18)).frame(width: note.width * 0.65, height: 1.2)
+    }
+    .padding(3)
+    .frame(width: note.width, height: note.height, alignment: .topLeading)
+    .background(
+      NoteDeckThumbnail.papers[0], in: RoundedRectangle(cornerRadius: 2, style: .continuous)
+    )
+    .shadow(color: .black.opacity(0.18), radius: 1, y: 0.5)
   }
 }

@@ -1,6 +1,5 @@
-// 窗口布局插件（2026-12-19）的截图自检：页头和介绍页那块演示一拍拍摆出来（静止帧、一开始、左半屏按下去描出要去的那块、到位、
-// 左上四分之一、左三分之一、最大化、还原、没设键的几乎最大化灰字），浅深各一张；设置页（辅助功能没给 / 给了）和介绍页各拍一整页。
-// 偏好放临时域（用完删），键帽上的字由帧直接给（默认键），不读 Dev 版的偏好。英文加 -testLanguage en -testRegion US。
+// 窗口布局插件（2026-12-19）的截图自检：右边窗格那张卡（没停在行上的、停在「快捷键」那一行上的每一步），浅深各一张；设置页
+// （辅助功能没给 / 给了）和介绍页各拍一整页。偏好放临时域（用完删）。键帽照测试宿主（= Dev 版）现在设的键读，没设时是问号。英文加 -testLanguage en -testRegion US。
 // 几秒，图以 window-layout- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/windowLayout()'
 
 import AppKit
@@ -26,37 +25,26 @@ extension SnapshotProbeTests {
     defaults.set(true, forKey: Feature.windowLayout.prefsKey)
     notAdded.set(false, forKey: Feature.windowLayout.prefsKey)
 
-    // MARK: 演示
-    let tour = WindowLayoutDemoFrame.tour
-    func step(
-      _ index: Int, window: CGRect? = nil, zone: CGRect? = nil, held: Bool = false
-    ) -> WindowLayoutDemoFrame {
-      let action = tour[index].action
-      return WindowLayoutDemoFrame(
-        action: action, window: window ?? tour[index].window, zone: zone, held: held,
-        keys: KeyCombo.caps(action.defaultHotKey?.display ?? ""))
-    }
-    var still = WindowLayoutDemoFrame.still
-    still.keys = KeyCombo.caps(HotKeyAction.layoutLeftHalf.defaultHotKey?.display ?? "")
-    let almost = WindowLayoutDemoFrame(
-      action: .layoutAlmostMaximize,
-      window: WindowPlacement.frame(
-        for: .layoutAlmostMaximize, in: WindowLayoutDemoFrame.screen,
-        window: WindowLayoutDemoFrame.home) ?? WindowLayoutDemoFrame.home, keys: [])
-    let frames: [WindowLayoutDemoFrame] = [
-      still,
-      step(0, window: WindowLayoutDemoFrame.home),
-      step(1, window: tour[0].window, zone: tour[1].window, held: true),
-      step(1), step(3), step(4), step(5), step(6), almost,
-    ]
+    // MARK: 右边窗格：没停在行上的那张，和停在「快捷键」那一行上每一步（2026-12-19 并进测试版时页头演示改成窗格）
+    let beats = PaneContent.point(.windowLayout, .windowLayoutHotKeys).beats.count
+    let cards: [AnyView] =
+      [AnyView(SettingsPaneCard(page: .windowLayout, item: nil, detail: nil))]
+      + (0..<beats).map {
+        AnyView(
+          SettingsPaneCard(page: .windowLayout, item: .windowLayoutHotKeys, detail: nil)
+            .environment(\.paneStaged, $0))
+      }
     for dark in [false, true] {
       try snapshot(
-        VStack(spacing: 10) {
-          ForEach(frames.indices, id: \.self) { WindowLayoutDemo(staged: frames[$0]) }
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(270)), count: 4), spacing: 16) {
+          ForEach(cards.indices, id: \.self) {
+            cards[$0].defaultAppStorage(defaults)
+              .frame(width: SettingsPaneCard.picture.width, height: 300, alignment: .top)
+          }
         }
         .padding(20),
-        size: NSSize(width: 640, height: CGFloat(frames.count) * 130 + 30),
-        dark: dark, to: "\(out)/window-layout-demo\(dark ? "-dark" : "").png")
+        size: NSSize(width: 1140, height: CGFloat((cards.count + 3) / 4) * 316 + 40),
+        dark: dark, to: "\(out)/window-layout-pane\(dark ? "-dark" : "").png")
     }
 
     // MARK: 整页
@@ -79,7 +67,7 @@ extension SnapshotProbeTests {
         "window-layout-intro",
         AnyView(
           NavigationStack {
-            PluginIntroPage(plugin: .windowLayout, granted: { _ in false }, stillPreview: true)
+            PluginIntroPage(plugin: .windowLayout, granted: { _ in false })
           }), 1500, notAdded
       ),
     ]

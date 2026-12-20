@@ -10,7 +10,8 @@
 // 许可要求随包带着许可全文；mac-whisker §11）。2026-12-17 全局优化 L1：只借了思路、一行代码没拷的也写一行（保持唤醒参考的
 // KeepingYouAwake、平滑滚动参考的 Mos、菜单栏收纳参考的 Ice 和 Thaw），没有许可全文的链接——GPL、CC BY-NC 的只借思路。
 // 以后拿了别人的代码（只拿 MIT / Apache / BSD / Unlicense 的）：许可全文放进 Resources/，这里加一行带链接。
-// 更新那三个勾选框下面一块演示（2026-12-17「设置的演示」第 6 批，AboutDemo）：停在哪个上演哪一段，拨了演一遍。
+// 演示（2026-12-18 改右侧窗格，推到全部页）：设置窗右边一栏画刘海上更新的提示（AboutPane.swift，骨架 SettingsDemoPane.swift），
+// 停在更新那三个勾选框上演那一段；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。
 
 import SwiftUI
 
@@ -60,8 +61,6 @@ struct AboutTab: View {
   @AppStorage(Prefs.updateEarlyAccess) private var earlyAccess = false
   /// 「拷贝环境信息」之后说一声（截图自检里没有）
   @Environment(Island.self) private var island: Island?
-  /// 更新那三个勾选框下面的演示（AboutDemo）
-  @State private var demo = AboutDemoFocus()
 
   static let version =
     Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
@@ -97,6 +96,14 @@ struct AboutTab: View {
   }
 
   var body: some View {
+    // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
+    VStack(spacing: 0) {
+      SettingsPaneStrip(page: .about)
+      page
+    }
+  }
+
+  private var page: some View {
     ScrollView {
       VStack(spacing: 0) {
         VStack(spacing: 12) {
@@ -160,10 +167,6 @@ struct AboutTab: View {
       }
     }
     .settingsScrollTarget()
-    .environment(demo)
-    .onChange(of: autoCheck) { demo.changed(.autoCheck) }
-    .onChange(of: installOnQuit) { demo.changed(.installOnQuit) }
-    .onChange(of: earlyAccess) { demo.changed(.earlyAccess) }
   }
 
   /// 环境信息（产品体检 P3「拷贝环境信息」；「反馈问题」和闪退后的「反馈」预填的也是它，同一个函数拼）：版本（构建号、
@@ -403,12 +406,10 @@ struct AboutTab: View {
       // 两行竖排（英文并排一行放不下）
       VStack(alignment: .leading, spacing: 6) {
         Toggle("自动检查更新", isOn: $autoCheck)
-          .demoHover(AboutDemoScene.autoCheck)
           .settingsAnchor(.aboutAutoCheck)
         // X11：查到新版本就在后台下好，退出时装上（下次打开就是新版）
         Toggle("在后台下载新版本，退出时安装", isOn: $installOnQuit)
           .onChange(of: installOnQuit) { updater.installOnQuitChanged() }
-          .demoHover(AboutDemoScene.installOnQuit)
           .settingsAnchor(.aboutInstallOnQuit)
         // 测试版频道（Updater 文件头）。拨了之后的收起、重查在 Updater.defaultsChanged（同步、导入改的也走那里）
         Toggle(isOn: $earlyAccess) {
@@ -416,16 +417,11 @@ struct AboutTab: View {
           // 勾选框不在表单里，副标题自己画成表单里那样（11 pt，比标题淡一档）
           Text("先收到测试版，一天可能有好几版").font(.system(size: 11)).foregroundStyle(.tertiary)
         }
-        .demoHover(AboutDemoScene.earlyAccess)
         .settingsAnchor(.aboutEarlyAccess)
       }
       .toggleStyle(.checkbox)
       .font(.callout)
       .foregroundStyle(.secondary)
-      AboutDemo()
-        .frame(maxWidth: 540)
-        .padding(.horizontal, 28)
-        .padding(.top, 4)
     }
   }
 

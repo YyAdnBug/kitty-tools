@@ -4,7 +4,8 @@
 //   页脚说怎么用、只列菜单里的；
 // 「权限」——辅助功能（PluginPermissionSection；没有它按住 ⌘ 听不到、菜单也读不了）；
 // 最后「关于这个插件」（后台、同步、移除）。行为在 AppShortcuts/。
-// 页头下面钉着一块演示（2026-12-09，AppShortcutsDemo）：打开先演一遍按住那个键、面板浮出来，停在那三行上一直演，改了演一遍。
+// 演示（2026-12-18 改右侧窗格）：设置窗右边一栏画按住那个键、Safari 上浮出它的快捷键面板（AppShortcutsPane.swift，骨架
+// SettingsDemoPane.swift），停在那三行上循环演；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。插件介绍页也由窗格画。
 
 import SwiftUI
 
@@ -16,22 +17,13 @@ struct AppShortcutsTab: View {
   @AppStorage(Prefs.appShortcutsHold) private var hold = true
   @AppStorage(Prefs.appShortcutsDelay) private var delay = 1000
   @AppStorage(Prefs.appShortcutsHoldKey) private var holdKey = ModifierTaps.Key.command.rawValue
-  /// 页头下面那块演示
-  @State private var demo = AppShortcutsDemoFocus()
 
   var body: some View {
     VStack(spacing: 0) {
-      AppShortcutsDemo()
-        .padding(.horizontal, 20)
-        .padding(.top, 10)
-        .gatedPreview(by: .appShortcuts)
+      // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
+      SettingsPaneStrip(page: .appShortcuts)
       form
     }
-    .environment(demo)
-    .onAppear { demo.play([.hold]) }
-    .onChange(of: hold) { demo.changed(.hold) }
-    .onChange(of: delay) { demo.changed(.hold) }
-    .onChange(of: holdKey) { demo.changed(.hold) }
     .onSettingsBecameKey { accessChecks += 1 }
   }
 
@@ -44,7 +36,6 @@ struct AppShortcutsTab: View {
           Text("只按着这一个键、不按别的键；按着时按了别的键、点了鼠标就不弹")
         }
         .accessibilityHint(Text("按住选的那个键不放，等一会儿弹出前台 App 的全部快捷键，松手收起"))
-        .demoHover(AppShortcutsDemoScene.hold)
         .gated(by: .appShortcuts)
         .settingsAnchor(.appShortcutsHold)
         // 导入的文件写了别的值时选择器显示成 ⌘（同读的地方）
@@ -66,7 +57,6 @@ struct AppShortcutsTab: View {
         }
         .gated(by: .appShortcuts)
         .disabled(!hold)
-        .demoHover(AppShortcutsDemoScene.hold)
         .settingsAnchor(.appShortcutsKey)
         // 导入的文件写了别的数时选择器显示成 1 秒（同读的地方）
         Picker(
@@ -83,7 +73,6 @@ struct AppShortcutsTab: View {
         }
         .gated(by: .appShortcuts)
         .disabled(!hold)
-        .demoHover(AppShortcutsDemoScene.hold)
         .settingsAnchor(.appShortcutsDelay)
       } header: {
         InfoHeader(

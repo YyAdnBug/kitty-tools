@@ -1334,7 +1334,8 @@ extension NotesWindowTests {
       try await tick()
     }
     #expect(settings.title == navigation.page.title)
-    #expect(settings.toolbar?.items.count == 1)  // 常驻的「‹ 返回」
+    // 常驻的「‹ 返回」；这一页有演示窗格时（coversPane）右边多一个开关窗格的按钮（2026-12-18 右侧窗格，SettingsDemoPane 的 PaneHost）
+    #expect(settings.toolbar?.items.count == (navigation.coversPane ? 2 : 1))
   }
 }
 

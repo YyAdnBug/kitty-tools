@@ -5,10 +5,10 @@
 // 得有个入口）。「提示停多久」「全屏时藏起来」「截图录屏时不显示」2026-11-27 挪到 设置 › 通用「提示」（产品体检 D4：不随插件）。
 // 岛上的提示是全 App 的轻提示，没有总开关（mac-native §1）。2026-11-13 起这一页是刘海岛插件的页（点刘海那一张、两边的活动、
 // 系统提示归它，拍板 P1b）：没添加时不在侧栏，页底「关于这个插件」（后台、同步、移除）。
-// 页头画在自己的 NavigationStack 里，推进子页时一起换掉。悬停预览的舞台钉在页头下面（停到「活动」那几行时也看得见，
-// 2026-11-20 用户反馈），正在播放 / 日程与月历 / 音量与亮度三个子页各自也有一块。
-// 「设置的演示」第 5 批（2026-12-17，IslandDemos.swift）：停在空闲时也显示、列出最近的提示、列出收起的菜单栏图标、快捷动作、
-// 专注模式、系统提示上时舞台换成那一行的画面；「显示在」是两张缩略图；「高级…」的三行在行尾 ⓘ 里演。
+// 页头画在自己的 NavigationStack 里，推进子页时一起换掉。
+// 演示（2026-12-18 右侧窗格推到全部页）：设置窗右边一栏挂一座真的岛（IslandPane.swift / IslandSubpagePane.swift，骨架
+// SettingsDemoPane.swift），停在哪一行描岛上那一块；「活动」那几个推进行停着时画子页主开关那一行；六个子页同。窗口窄了窗格收起，
+// 页头退回一条矮的（SettingsPaneStrip）。「显示在」照旧是两张缩略图；「高级…」的三行在行尾 ⓘ 里演（IslandDemos.swift）。
 
 import SwiftUI
 
@@ -52,8 +52,6 @@ struct IslandTab: View {
   @Environment(HotKeyCenter.self) private var center: HotKeyCenter?
   /// 本 App 回到前台时加一：「音量与亮度」行尾照现在的辅助功能授权重算（从系统设置授权回来）
   @State private var accessChecks = 0
-  /// 悬停预览：页面最上面那一组顶上的舞台演停着的那一行（设置改版 S10）
-  @State private var previewFocus = PreviewFocus()
 
   init(
     mediaKeys: MediaKeys? = nil, keyStatus: MediaKeys.Status? = nil, drawsAdvanced: Bool = false,
@@ -83,10 +81,10 @@ struct IslandTab: View {
   private var page: some View {
     VStack(spacing: 0) {
       PageHeader(page: .island, summary: hasNotch ? nil : Self.notchlessSummary)
-      PreviewStage(still: .notchClick).pinned()
+      // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
+      SettingsPaneStrip(page: .island)
       form
     }
-    .environment(previewFocus)
     .navigationTitle(SettingsPage.island.title)
     .navigationDestination(for: String.self) { route in
       Group {
@@ -135,7 +133,6 @@ struct IslandTab: View {
             .toggleStyle(.accentSwitch)
         }
         .disabled(display != .main)
-        .previews(.island(.idleNotch))
         .settingsAnchor(.islandIdleNotch)
         // 没有家（Mac mini、iMac、合盖只用外接屏，又没选主显示器）：点刘海用不了，打开它就靠这个键（没有默认键）
         if let center, !hasNotch {
@@ -150,7 +147,6 @@ struct IslandTab: View {
           Toggle("点刘海打开", isOn: $notchClicks)
             .toggleStyle(.accentSwitch)
         }
-        .previews(.notchClick)
         .settingsAnchor(.islandNotchClicks)
         SettingRow(
           title: "停在刘海上自动展开",
@@ -159,7 +155,6 @@ struct IslandTab: View {
           Toggle("停在刘海上自动展开", isOn: $hoverExpands)
             .toggleStyle(.accentSwitch)
         }
-        .previews(.hoverExpand)
         .settingsAnchor(.islandHoverExpands)
         Picker("停多久展开", selection: $hoverDelay) {
           Text("0.3 秒").tag(0.3)
@@ -167,7 +162,6 @@ struct IslandTab: View {
           Text("1 秒").tag(1.0)
         }
         .disabled(!hoverExpands)
-        .previews(.hoverExpand)
         .settingsAnchor(.islandHoverDelay)
         SettingRow(
           title: "列出最近的提示",
@@ -176,7 +170,6 @@ struct IslandTab: View {
           Toggle("列出最近的提示", isOn: $showsHistory)
             .toggleStyle(.accentSwitch)
         }
-        .previews(.island(.history))
         .settingsAnchor(.islandShowsHistory)
         // 菜单栏收纳插件添加了才有这一行（那一排就是它收起的图标）
         if Feature.menuBarTidy.isOn {
@@ -184,7 +177,6 @@ struct IslandTab: View {
             Text("列出收起的菜单栏图标")
             Text("点一个打开它的菜单")
           }
-          .previews(.island(.menuBarIcons))
           .settingsAnchor(.islandMenuBarIcons)
         }
         // 文件暂存（2026-12-19）：拖着文件靠近刘海长出一格、那一张上一排暂存的文件
@@ -197,37 +189,36 @@ struct IslandTab: View {
           Toggle("文件暂存", isOn: $shelf)
             .toggleStyle(.accentSwitch)
         }
-        .previews(.island(.shelf))
         .settingsAnchor(.islandShelf)
         pushRow(.islandActions, value: IslandActionsPage.value(order: order, off: offText))
-          .previews(.island(.actions))
+          .paneRow(.islandActions, detail: IslandPane.pushDetail)
       } header: {
         Text("点刘海")
       }
       Section("活动") {
         pushRow(.islandMedia, value: IslandMediaPage.value(on: nowPlaying))
-          .previews(.nowPlaying)
+          .paneRow(.islandNowPlaying, detail: IslandPane.pushDetail)
         pushRow(
           .islandCalendar,
           value: IslandCalendarPage.value(
             nextEvent: nextEvent, calendar: monthCalendar, hourly: hourlyChime)
         )
-        .previews(.calendar)
+        .paneRow(.islandNextEvent, detail: IslandPane.pushDetail)
         let _ = accessChecks  // 授权回来重画
         let levels = IslandLevelsPage.value(
           on: keyLevels,
           catches: !keyLevels || IslandLevelsPage.catches(keyStatus ?? mediaKeys?.status))
         pushRow(.islandLevels, value: levels.text, isProblem: levels.isProblem)
-          .previews(.levels)
+          .paneRow(.islandKeyLevels, detail: IslandPane.pushDetail)
         pushRow(.islandFocus, value: IslandMediaPage.value(on: focus))
-          .previews(.island(.focus))
+          .paneRow(.islandFocus, detail: IslandPane.pushDetail)
         pushRow(
           .islandNotices,
           value: IslandNoticesPage.value([
             noticePower, noticeBattery, noticeHeadphones, noticeNetwork, noticeLowPower,
           ])
         )
-        .previews(.island(.notice(.power)))
+        .paneRow(.islandNoticePower, detail: IslandPane.pushDetail)
       }
       Section {
       } footer: {

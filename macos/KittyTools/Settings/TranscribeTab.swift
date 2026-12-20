@@ -8,8 +8,9 @@
 //   打开着缺授权时那两行授权挂在下面（同刘海岛「打开开关才要」的那几项）。
 // 「大模型」——纠错、总结用哪个服务（翻译服务里第一个启用的大模型，S1；这里只显示）、让大模型改错字（边录边出字、按住说话共用，
 //   A1；2026-12-19 从「边录边转」挪过来：两样任一开着才能开）和词表（A3）。最后「关于这个插件」。
-// 页头下面钉着一块演示（2026-12-17「设置的演示」第 9 批，TranscribeDemo）：打开先演一遍「转一个文件」，停在哪一行演哪一段，
-// 改了演一遍。
+// 演示（2026-12-18 改右侧窗格）：设置窗右边一栏画录音旁边的文字稿、边录边出的字幕（TranscribePane.swift，骨架
+// SettingsDemoPane.swift），停在哪一行就指它管的那一块；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。
+// 插件介绍页也由窗格画。
 
 import AVFoundation
 import AppKit
@@ -41,26 +42,13 @@ struct TranscribeTab: View {
   @State private var installed: Set<String> = []
   /// 选的语言（解析成系统认的那种）没装模型时是它
   @State private var missing: Locale?
-  /// 页头下面那块演示
-  @State private var demo = TranscribeDemoFocus()
 
   var body: some View {
+    // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
     VStack(spacing: 0) {
-      TranscribeDemo()
-        .padding(.horizontal, 20)
-        .padding(.top, 10)
-        .gatedPreview(by: .transcribe)
+      SettingsPaneStrip(page: .transcribe)
       form
     }
-    .environment(demo)
-    .onAppear { demo.play([.open]) }
-    // 改了一行：不停在那一行上时也演一遍
-    .onChange(of: language) { demo.changed(.language) }
-    .onChange(of: glossary) { demo.changed(.glossary) }
-    .onChange(of: live) { demo.changed(.live) }
-    .onChange(of: liveCorrect) { demo.changed(.liveCorrect) }
-    .onChange(of: holdToTalk) { demo.changed(.holdToTalk) }
-    .onChange(of: holdKey) { demo.changed(.holdToTalk) }
     .onSettingsBecameKey { accessChecks += 1 }
   }
 
@@ -77,7 +65,6 @@ struct TranscribeTab: View {
           Text("识别语言")
           Text("一次只认一种语言，中文里夹几个英文词用中文就行。没装的语言第一次转时会问你要不要下载")
         }
-        .demoHover(TranscribeDemoScene.language)
         .settingsAnchor(.transcribeLanguage)
         if let missing {
           LabeledContent {
@@ -101,7 +88,6 @@ struct TranscribeTab: View {
           Text("转一个文件")
           Text("音频、视频都行，能一次选好几个。文字稿存在它旁边，同名的 .md")
         }
-        .demoHover(TranscribeDemoScene.open)
         .settingsAnchor(.transcribeOpen)
       } header: {
         Text("文字稿")
@@ -111,7 +97,6 @@ struct TranscribeTab: View {
           Text("录屏、录音时边录边出字")
           Text("屏幕底部出字，录完就是文字稿，存在录下的文件旁边。系统声音和麦克风都录时分开标「我」「对方」。录屏的录制条上也能开关")
         }
-        .demoHover(TranscribeDemoScene.live)
         .settingsAnchor(.transcribeLive)
       } header: {
         Text("边录边转")
@@ -138,7 +123,6 @@ struct TranscribeTab: View {
           Text("边录边出字时每说完一句就改，改过的字在文字稿里标出来、能撤回；按住说话松开后先改再粘")
         }
         .disabled(!live && !holdToTalk)
-        .demoHover(TranscribeDemoScene.liveCorrect)
         .settingsAnchor(.transcribeLiveCorrect)
         VStack(alignment: .leading, spacing: 6) {
           Text("词表")
@@ -150,7 +134,6 @@ struct TranscribeTab: View {
             .lineLimit(3...8)
             .textFieldStyle(.roundedBorder)
         }
-        .demoHover(TranscribeDemoScene.glossary)
         .settingsAnchor(.transcribeGlossary)
       } header: {
         Text("大模型")
@@ -207,7 +190,6 @@ struct TranscribeTab: View {
             .foregroundStyle(Color(nsColor: .systemOrange))
         }
       }
-      .demoHover(TranscribeDemoScene.holdToTalk)
       .settingsAnchor(.transcribeHoldToTalk)
       Picker(selection: Binding(get: { chosenKey }, set: { holdKey = $0.rawValue })) {
         ForEach(HoldToTalkKey.allCases.filter { $0 != .shortcut }, id: \.self) { key in
@@ -222,7 +204,6 @@ struct TranscribeTab: View {
         }
       }
       .disabled(!holdToTalk)
-      .demoHover(TranscribeDemoScene.holdToTalk)
       .settingsAnchor(.transcribeHoldKey)
       if chosenKey == .shortcut {
         LabeledContent {

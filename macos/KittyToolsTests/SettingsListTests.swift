@@ -962,14 +962,20 @@ struct SettingsListTests {
       return view.subviews.flatMap { fields(in: $0) }
     }
     try await settle()
-    let item = try #require(window.toolbar?.items.first)
+    // 列表页工具栏右边多一个演示窗格的开关（2026-12-18 右侧窗格）；详情页没有它，只剩「‹」：认详情页第一次的那一个，
+    // 连续直达另一条时还是它（不重建）
+    var item: NSToolbarItem?
     let height = window.contentLayoutRect.height
     for reminder in examples.prefix(2) {
       navigation.path = [reminder.id]
       try await settle()
       #expect(window.title == reminder.displayTitle)
       #expect(window.toolbar?.items.count == 1)
-      #expect(window.toolbar?.items.first === item)
+      if let item {
+        #expect(window.toolbar?.items.first === item)
+      } else {
+        item = try #require(window.toolbar?.items.first)
+      }
       #expect(window.contentLayoutRect.height == height)
       let editors = fields(in: try #require(window.contentView))
       #expect(editors.contains { $0.stringValue == reminder.displayTitle })
@@ -1070,7 +1076,9 @@ struct SettingsListTests {
             charactersIgnoringModifiers: "[", isARepeat: false, keyCode: 33)))
     }
     settle()
-    #expect(window.toolbar?.items.count == 1)
+    // 有右边演示窗格的页（2026-12-18 试点，SettingsDemoPane.swift）根页上多一个窗格开关；推进到详情页就没有了
+    let rootItems = SettingsPane.covers(page, path: []) ? 2 : 1
+    #expect(window.toolbar?.items.count == rootItems)
     let height = window.contentLayoutRect.height
     let rootTitleX = try #require(titleX(page.title))
     #expect(try !back())
@@ -1086,7 +1094,7 @@ struct SettingsListTests {
     settle()
     #expect(navigation.path.isEmpty)
     #expect(window.title == page.title)
-    #expect(window.toolbar?.items.count == 1)
+    #expect(window.toolbar?.items.count == rootItems)
     #expect(window.contentLayoutRect.height == height)
     #expect(titleX(page.title) == rootTitleX)
   }

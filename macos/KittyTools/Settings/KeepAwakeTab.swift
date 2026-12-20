@@ -7,8 +7,9 @@
 // 「自动停」——锁屏后停（只在「屏幕也不熄」那一档起作用）、电量低时停（阈值几档）（2026-12-17 全局优化 C1，都默认开；
 //   合上盖子系统照样睡写在组标题的 ⓘ 里）；
 // 最后「关于这个插件」：后台、同步，和「移除」（关掉开关，设置留着；移除后这一页就看不到了，SettingsRoot 带回插件页）。
-// 页头下面钉着一块演示（2026-12-17「设置的演示」第 9 批，KeepAwakeDemo）：打开先演一遍「现在」，停在哪一行演哪一段
-// （时段的「全天 / 从 / 到」也演时段；「自动停」两行演锁屏、电量掉到阈值 / 低电量模式时停下），改了演一遍。
+// 演示（2026-12-18 右侧窗格推到全部页）：设置窗右边一栏画一小块桌面（KeepAwakePane.swift，骨架 SettingsDemoPane.swift）：
+// 菜单栏的杯子、刘海上挂着的保持唤醒、时段、名单里的 App；锁屏后停、电量低时停停在行上循环演。窗口窄了窗格收起，页头退回一条矮的
+// （SettingsPaneStrip）。插件介绍页也由窗格画。
 
 import SwiftUI
 
@@ -25,8 +26,6 @@ struct KeepAwakeTab: View {
   @State private var preset = 1
   @State private var apps: [String]
   @State private var appSelection: String?
-  /// 页头下面那块演示
-  @State private var demo = KeepAwakeDemoFocus()
 
   init(keepAwake: KeepAwake, apps: [String]? = nil) {
     self.keepAwake = keepAwake
@@ -36,22 +35,10 @@ struct KeepAwakeTab: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      KeepAwakeDemo(preset: preset, apps: apps)
-        .padding(.horizontal, 20)
-        .padding(.top, 10)
-        .gatedPreview(by: .keepAwake)
+      // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
+      SettingsPaneStrip(page: .keepAwake)
       form
     }
-    .environment(demo)
-    .onAppear { demo.play([.now]) }
-    // 改了一行：不停在那一行上时也演一遍
-    .onChange(of: preset) { demo.changed(.now) }
-    .onChange(of: display) { demo.changed(.display) }
-    .onChange(of: scheduleText) { demo.changed(.schedule) }
-    .onChange(of: apps) { demo.changed(.apps) }
-    .onChange(of: stopOnLock) { demo.changed(.stopOnLock) }
-    .onChange(of: stopOnBattery) { demo.changed(.lowBattery) }
-    .onChange(of: threshold) { demo.changed(.lowBattery) }
   }
 
   private var form: some View {
@@ -84,12 +71,11 @@ struct KeepAwakeTab: View {
             }
           }
         }
-        .demoHover(KeepAwakeDemoScene.now)
+        .paneRow(.keepAwakeNow, detail: "row")
       } header: {
         InfoHeader(
           "现在", info: "也能在菜单栏、主界面里开，或者在启动器里输入「awake 2小时」「保持唤醒 到18点」。重启电脑、退出 Kitty Tools 后不再保持。"
         )
-        .demoHover(KeepAwakeDemoScene.now)
         .settingsAnchor(.keepAwakeNow)
       }
       Section {
@@ -97,7 +83,6 @@ struct KeepAwakeTab: View {
           Text("屏幕也不熄")
           Text("关掉就只防系统睡眠，屏幕照常熄灭（后台下载、跑任务时省电）")
         }
-        .demoHover(KeepAwakeDemoScene.display)
         .settingsAnchor(.keepAwakeDisplay)
       } header: {
         Text("屏幕")
@@ -107,25 +92,28 @@ struct KeepAwakeTab: View {
           Text("按时段自动保持唤醒")
           Text("在时段里自动开始、出了时段自动停；手动开的那一段优先")
         }
-        .demoHover(KeepAwakeDemoScene.schedule)
         .settingsAnchor(.keepAwakeSchedule)
+        // 哪几天、全天、从、到：窗格里指那一天的时间条（各自一行）
         Group {
           WeekdayRow(
             days: Binding {
               schedule.weekdays.sorted()
             } set: { days in
               update { $0.weekdays = Set(days) }
-            })
+            }
+          )
+          .paneRow(.keepAwakeSchedule, detail: "days")
           Toggle("全天", isOn: scheduleBinding(\.allDay))
+            .paneRow(.keepAwakeSchedule, detail: "allDay")
           if !schedule.allDay {
             DatePicker("从", selection: clock(\.start), displayedComponents: .hourAndMinute)
+              .paneRow(.keepAwakeSchedule, detail: "start")
             DatePicker("到", selection: clock(\.end), displayedComponents: .hourAndMinute)
+              .paneRow(.keepAwakeSchedule, detail: "end")
           }
         }
         .disabled(!schedule.isOn)
         .opacity(schedule.isOn ? 1 : Style.disabledOpacity)
-        // 哪几天、全天、从、到：演时段（一天的时间条跟着变）
-        .demoHover(KeepAwakeDemoScene.schedule)
       } header: {
         InfoHeader(
           "定时",
@@ -146,7 +134,6 @@ struct KeepAwakeTab: View {
       SettingRow(title: "锁屏后停", subtitle: "只在「屏幕也不熄」开着时起作用") {
         Toggle("锁屏后停", isOn: $stopOnLock).toggleStyle(.accentSwitch)
       }
-      .demoHover(KeepAwakeDemoScene.stopOnLock)
       .settingsAnchor(.keepAwakeStopOnLock)
       SettingRow(title: "电量低时停", subtitle: "没接电源时，开着低电量模式也停") {
         HStack(spacing: 8) {
@@ -158,7 +145,6 @@ struct KeepAwakeTab: View {
           Toggle("电量低时停", isOn: $stopOnBattery).toggleStyle(.accentSwitch)
         }
       }
-      .demoHover(KeepAwakeDemoScene.lowBattery)
       .settingsAnchor(.keepAwakeLowBattery)
     } header: {
       InfoHeader(
@@ -183,13 +169,12 @@ struct KeepAwakeTab: View {
       .scrollContentBackground(.hidden)
       .orderedListFrame(rows: apps.count)
       .onDeleteCommand(perform: removeSelectedApp)
-      .demoHover(KeepAwakeDemoScene.apps)
+      .paneRow(.keepAwakeApps, detail: "list")
     } header: {
       InfoHeader(
         "这些 App 开着时",
         info: "列表里的任何一个开着就保持唤醒，都退出了电脑照常睡；屏幕熄不熄照上面的「屏幕也不熄」。名单跟着这台 Mac，不同步。"
       )
-      .demoHover(KeepAwakeDemoScene.apps)
       .settingsAnchor(.keepAwakeApps)
       .listEditing {
         ListEditBar(

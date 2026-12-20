@@ -1,5 +1,6 @@
-// 「设置的演示」第 4 批（截图页、录制页）的截图自检：两页页头舞台换成的每一段（几种设置下的关键几步）、两个子页的舞台、
-// ⓘ 弹出框里的小舞台、识字 / 窗口阴影 / 截图圆角的缩略图，和截图页、两个子页、「高级…」、录制页、录制「高级…」整页（功能开着）。
+// 「设置的演示」第 4 批（截图页、录制页）的截图自检：「高级…」ⓘ 弹出框里的小舞台、识字 / 窗口阴影的缩略图，和截图页、两个子页、
+// 「高级…」、录制页、录制「高级…」整页（功能开着）。外面和子页的行 2026-12-18 起在右边的演示窗格里，截图在
+// SettingsPaneSnapshotsCapture.swift。
 // 浅 / 深各一张，英文加 -testLanguage en -testRegion US；几十秒，图以 settings-demo-capture- 开头：
 // -only-testing:'KittyToolsTests/SnapshotProbeTests/settingsDemosCapture()'。偏好全在临时偏好域里（选过的保存文件夹是一个
 // 临时文件夹的路径，只记名字、不碰它），不碰 Dev 版的偏好和钥匙串。
@@ -32,8 +33,7 @@ extension SnapshotProbeTests {
     }
 
     // 默认的；另一种（选过文件夹、拷成 JPG 文件、快门声关、方框键改成 B、整条菜单栏叫晾衣绳、连网页里的也认、保持原色、
-    // 不出提示、带指针、藏桌面图标、历史关、7 天、不限、录屏标准清晰度、选过麦克风、录屏键清除了）；
-    // 再一种（拷成 PNG 文件、不用悬停叫晾衣绳、只认窗口里的元素、一直留着、1 GB）
+    // 不出提示、带指针、藏桌面图标、历史关、7 天、不限、录屏标准清晰度、选过麦克风、录屏键清除了）
     let usual = try prefs([:])
     let other = try prefs([
       Prefs.screenshotSaveDirectory: "/tmp/kitty-snapshot/截图收件箱",
@@ -52,62 +52,6 @@ extension SnapshotProbeTests {
       Prefs.screenshotCornerRadius: 16.0, Prefs.screenshotWindowShadow: false,
       Prefs.screenshotPicksText: true,
     ])
-    let third = try prefs([
-      Prefs.screenshotCopyAs: "file",
-      Prefs.clotheslineReveal: Prefs.ClotheslineReveal.off.rawValue,
-      Prefs.screenshotFindsElements: true, Prefs.shotHistoryDays: 0,
-      Prefs.shotHistoryMegabytes: 1024,
-    ])
-    // 晾衣绳从刘海右边叫出来（2026-12-17 起的几档：左边（默认）/ 右边 / 整条 / 不用）
-    let rightSide = try prefs([Prefs.clotheslineReveal: Prefs.ClotheslineReveal.right.rawValue])
-    func shot(_ scene: ScreenshotPreview, _ step: Int, _ defaults: UserDefaults) -> AnyView {
-      AnyView(
-        PreviewStage(still: .placement, staged: (.screenshot(scene), step), notch: false)
-          .defaultAppStorage(defaults))
-    }
-    func record(_ scene: RecordPreview, _ step: Int, _ defaults: UserDefaults) -> AnyView {
-      AnyView(
-        PreviewStage(still: .recording, staged: (.record(scene), step), notch: false)
-          .defaultAppStorage(defaults))
-    }
-    let main: [AnyView] = [
-      shot(.saveFolder, 1, usual), shot(.saveFolder, 2, usual), shot(.saveFolder, 2, other),
-      shot(.copyAs, 0, usual), shot(.copyAs, 1, other), shot(.copyAs, 2, usual),
-      shot(.copyAs, 2, other), shot(.copyAs, 2, third), shot(.shutter, 1, usual),
-      shot(.shutter, 1, other),
-    ]
-    let keys: [AnyView] = [
-      shot(.keys, 0, usual), shot(.keys, 1, usual), shot(.keys, 2, usual), shot(.keys, 3, usual),
-      shot(.keys, 2, other), shot(.clotheslineReveal, 0, usual),
-      shot(.clotheslineReveal, 2, usual), shot(.clotheslineReveal, 2, other),
-      shot(.clotheslineReveal, 2, third), shot(.clotheslineReveal, 2, rightSide),
-    ]
-    let capture: [AnyView] = [
-      shot(.elements, 0, usual), shot(.elements, 1, usual), shot(.elements, 2, usual),
-      shot(.elements, 1, other), shot(.elements, 2, other), shot(.elements, 2, third),
-      shot(.keepsColors, 1, usual), shot(.keepsColors, 1, other), shot(.hint, 1, usual),
-      shot(.hint, 2, usual), shot(.hint, 1, other),
-    ]
-    let capture2: [AnyView] = [
-      shot(.cursor, 1, usual), shot(.cursor, 2, usual), shot(.cursor, 2, other),
-      shot(.hideDesktop, 0, usual), shot(.hideDesktop, 1, usual), shot(.hideDesktop, 1, other),
-    ]
-    let history: [AnyView] = [
-      shot(.history, 0, usual), shot(.history, 1, usual), shot(.history, 1, other),
-      shot(.historyDays, 0, usual), shot(.historyDays, 1, usual), shot(.historyDays, 1, other),
-      shot(.historyDays, 1, third), shot(.historySize, 1, usual), shot(.historySize, 1, other),
-      shot(.historySize, 1, third),
-    ]
-    let history2: [AnyView] = [
-      shot(.historyOpen, 0, usual), shot(.historyOpen, 1, usual), shot(.historyOpen, 2, usual),
-      shot(.historyClear, 0, usual), shot(.historyClear, 1, usual),
-    ]
-    let records: [AnyView] = [
-      record(.sharpness, 1, usual), record(.sharpness, 1, other), record(.saveFolder, 0, usual),
-      record(.saveFolder, 1, usual), record(.saveFolder, 1, other), record(.microphone, 1, usual),
-      record(.microphone, 3, other), record(.keys, 0, usual), record(.keys, 1, usual),
-      record(.keys, 2, usual), record(.keys, 2, other),
-    ]
 
     // ⓘ 弹出框（D7）：说明照真的写（目录里的原文当 key）
     func popover(_ text: String, _ demo: some View) -> AnyView {
@@ -146,7 +90,7 @@ extension SnapshotProbeTests {
       popover(immediate, StartsImmediatelyDemo(on: false, staged: 1)),
       popover(immediate, StartsImmediatelyDemo(on: false, staged: 2)),
     ]
-    // 识字、窗口阴影的两张缩略图（两种选中），截图圆角那张小图的几档
+    // 识字、窗口阴影的两张缩略图（两种选中）
     let thumbnails = AnyView(
       Form {
         ForEach([false, true], id: \.self) { picks in
@@ -163,23 +107,11 @@ extension SnapshotProbeTests {
             selection: .constant(shadow)
           ) { WindowShadowThumbnail(shadow: $0) }
         }
-        HStack(spacing: 10) {
-          ForEach([0.0, 8, 16, 24], id: \.self) { CornerRadiusThumbnail(radius: $0) }
-        }
       }
       .formStyle(.grouped))
 
     for dark in [false, true] {
       let suffix = dark ? "-dark" : ""
-      for (name, views) in [
-        ("main", main), ("keys", keys), ("capture", capture), ("capture2", capture2),
-        ("history", history), ("history2", history2), ("record", records),
-      ] {
-        try snapshot(
-          VStack(spacing: 10) { ForEach(views.indices, id: \.self) { views[$0] } }.padding(20),
-          size: NSSize(width: 600, height: CGFloat(views.count) * 130 + 30),
-          dark: dark, to: "\(out)/settings-demo-capture-\(name)\(suffix).png")
-      }
       let rows = stride(from: 0, to: popovers.count, by: 2).map {
         Array(popovers[$0..<min($0 + 2, popovers.count)])
       }

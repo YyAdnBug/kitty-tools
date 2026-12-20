@@ -28,7 +28,7 @@ struct SnapshotProbeTests {
   }
 
   /// 这张图出不出（按文件名的前缀）
-  nonisolated private static func wants(_ path: String) -> Bool {
+  nonisolated static func wants(_ path: String) -> Bool {
     guard let only else { return true }
     let name = URL(filePath: path).lastPathComponent
     return only.contains { name.hasPrefix($0) }
@@ -6530,7 +6530,7 @@ struct SnapshotProbeTests {
       to: "\(out)/plugins-list-focused.png")
     navigation.focusedPlugin = nil
     func intro(_ plugin: Feature, _ granted: @escaping (Permissions.Kind) -> Bool?) -> some View {
-      NavigationStack { PluginIntroPage(plugin: plugin, granted: granted, stillPreview: true) }
+      NavigationStack { PluginIntroPage(plugin: plugin, granted: granted) }
         .environment(navigation).defaultAppStorage(prefs)
     }
     for dark in [false, true] {
@@ -6546,7 +6546,7 @@ struct SnapshotProbeTests {
       intro(.island) { $0 == .automation ? nil : $0 == .calendar },
       size: NSSize(width: 600, height: 900), dark: false,
       to: "\(out)/plugins-intro-island.png")
-    // 看得见的插件顶上一块小预览（产品体检 L4）：状态屏是缩小的「马上回来」告示
+    // 状态屏的介绍页（它用起来的样子 2026-12-18 起画在右边的演示窗格里，这里只看表单）
     for dark in [false, true] {
       try snapshot(
         intro(.statusScreen) { _ in false }, size: NSSize(width: 600, height: 900), dark: dark,
@@ -6556,8 +6556,7 @@ struct SnapshotProbeTests {
     try snapshot(
       NavigationStack {
         PluginIntroPage(
-          plugin: .island, granted: { $0 == .automation ? nil : $0 == .calendar }, notch: false,
-          stillPreview: true)
+          plugin: .island, granted: { $0 == .automation ? nil : $0 == .calendar }, notch: false)
       }
       .environment(navigation).defaultAppStorage(prefs),
       size: NSSize(width: 600, height: 900), dark: false,
@@ -6950,286 +6949,6 @@ struct SnapshotProbeTests {
       TrackpadGesturesTab(fixed: .init(edgesFailed: true)).defaultAppStorage(prefs),
       size: NSSize(width: 640, height: 1800), dark: false,
       to: "\(out)/trackpad-gestures-edges-failed.png")
-  }
-
-  /// 设置 › 触控板手势页头下面的演示舞台（2026-12-09 拍板页 XLCHCdxqGgpdwTLaQzbaGZ）：静止帧和演到一半的几步摆成一列，浅 / 深：
-  /// 平时那一张（四指轻点 → 剪贴板历史，右下角「演示一遍」）、三指轻点刚点下去（外扩一圈、还没出结果）、三指双击 → 锁定屏幕
-  /// （静止，两圈）、五指长按环走到一半、五指长按 → 调度中心（满环）、五指轻点 → 静音、左上角轻点手指悬着（最角上那一块亮着）、
-  /// 右下角双击 → ⌘W（键帽）、四指双击没设；边缘：左边亮度滑到一半、右边音量（静止，带箭头）、上边切换 App 滑到一半、
-  /// 下边快进快退（静止）、介绍页的例子里右边关着；四指按下去（触控板沉下去）、切换 App 抬手换过去之后；右下角双击只在 Safari 里
-  /// （窗口上是 Safari 的图标、字后面写「只在「Safari」里」）。另出介绍页整页（舞台在最上面）。
-  /// 几秒，图以 trackpad-gestures-demo / trackpad-gestures-intro 开头：
-  /// -only-testing:'KittyToolsTests/SnapshotProbeTests/trackpadGesturesDemo()'。偏好读临时偏好域
-  @Test(.enabled(if: directory != nil)) func trackpadGesturesDemo() throws {
-    let out = try #require(Self.directory)
-    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
-    Prefs.registerDefaults()
-    let name = TestDefaults.name("kitty-snapshot-trackpad-demo")
-    let prefs = try #require(UserDefaults(suiteName: name))
-    defer { TestDefaults.remove(name) }
-    prefs.set(true, forKey: Feature.trackpadGestures.prefsKey)
-    prefs.set(
-      "4.tap=action:clipboard\n3.tap=action:screenshot\n3.doubleTap=command:system:lock\n"
-        + "5.tap=system:mute\n5.hold=system:missionControl\ntopLeft.tap=action:launcher\n"
-        + "bottomRight.doubleTap=app:com.apple.Safari;keys:13.256",
-      forKey: Prefs.trackpadGestureBindings)
-    prefs.set(EdgeEffect.brightness.rawValue, forKey: FingerGesture.Edge.left.effectKey)
-    prefs.set(EdgeEffect.volume.rawValue, forKey: FingerGesture.Edge.right.effectKey)
-    prefs.set(EdgeEffect.switchApps.rawValue, forKey: FingerGesture.Edge.top.effectKey)
-    prefs.set(EdgeEffect.seek.rawValue, forKey: FingerGesture.Edge.bottom.effectKey)
-    func gesture(_ gesture: TrackpadGesture) -> GestureDemoScene { .gesture(gesture) }
-    let frames: [(scene: GestureDemoScene, frame: GestureDemoFrame, sample: Bool)] = [
-      (
-        gesture(.init(fingers: 3, kind: .tap)), .init(fingers: .down, hot: true, rings: [0.25]),
-        false
-      ),
-      (
-        gesture(.init(fingers: 3, kind: .doubleTap)),
-        .still(gesture(.init(fingers: 3, kind: .doubleTap))), false
-      ),
-      (gesture(.init(fingers: 5, kind: .hold)), .init(fingers: .down, ring: 0.5), false),
-      (
-        gesture(.init(fingers: 5, kind: .hold)), .still(gesture(.init(fingers: 5, kind: .hold))),
-        false
-      ),
-      (
-        gesture(.init(fingers: 5, kind: .tap)), .still(gesture(.init(fingers: 5, kind: .tap))),
-        false
-      ),
-      (gesture(.init(corner: .topLeft, kind: .tap)), .init(fingers: .hovering, zone: true), false),
-      (
-        gesture(.init(corner: .bottomRight, kind: .doubleTap)),
-        .still(gesture(.init(corner: .bottomRight, kind: .doubleTap))), false
-      ),
-      (
-        gesture(.init(fingers: 4, kind: .doubleTap)),
-        .still(gesture(.init(fingers: 4, kind: .doubleTap))), false
-      ),
-      (.edge(.left), .init(fingers: .down, zone: true, slide: 0.4, steps: 2, result: true), false),
-      (.edge(.right), .still(.edge(.right)), false),
-      (.edge(.top), .init(fingers: .down, zone: true, slide: 0.6, steps: 3, result: true), false),
-      (.edge(.bottom), .still(.edge(.bottom)), false),
-      (.edge(.right), .still(.edge(.right)), true),
-      // 第二轮：四指按下去（触控板沉下去）、上边切换 App 抬手换过去之后
-      (
-        gesture(.init(fingers: 4, kind: .tap)),
-        .init(fingers: .down, hot: true, rings: [0.25], press: true, pressed: true), false
-      ),
-      (
-        .edge(.top),
-        .init(fingers: .lifted, zone: true, slide: 1, steps: 3, result: true, switched: true), false
-      ),
-    ]
-    for dark in [false, true] {
-      try snapshot(
-        VStack(spacing: 10) {
-          // 没在演：平时那一张，右下角「演示一遍」
-          TrackpadGesturesDemo().environment(GestureDemoFocus())
-          ForEach(frames.indices, id: \.self) {
-            TrackpadGesturesDemo(
-              staged: (frames[$0].scene, frames[$0].frame), sample: frames[$0].sample)
-          }
-        }
-        .padding(20)
-        .defaultAppStorage(prefs),
-        size: NSSize(width: 640, height: CGFloat(frames.count + 1) * 130 + 30), dark: dark,
-        to: "\(out)/trackpad-gestures-demo\(dark ? "-dark" : "").png")
-    }
-    // 介绍页（还没添加）：最上面一块同样的舞台，照例子演
-    prefs.set(false, forKey: Feature.trackpadGestures.prefsKey)
-    for dark in [false, true] {
-      try snapshot(
-        NavigationStack {
-          PluginIntroPage(plugin: .trackpadGestures, granted: { _ in false }, stillPreview: true)
-        }
-        .defaultAppStorage(prefs),
-        size: NSSize(width: 600, height: 900), dark: dark,
-        to: "\(out)/trackpad-gestures-intro\(dark ? "-dark" : "").png")
-    }
-  }
-
-  /// 启动台页头下面、平滑滚动「屏幕边上的滚轮」那一组的演示舞台（2026-12-09，触控板手势演示拍板页里推荐的「以后也做」）：
-  /// 摆成一列，浅 / 深。启动台：四指捏到一半（启动台浮出一半）、捏拢（静止帧）、张开到一半（「张开 → 收起启动台」）、五指 + 紧
-  /// （捏得更深）、手势关着（灰字）、推到右上角半路、右上角到了（角亮、启动台开着）、没设角（灰字「屏幕角 · 关着」）。
-  /// 平滑滚动：系统原来拨到第二格、平滑之后（静止帧）、平滑关着、滚动距离 300%；屏幕边上的滚轮：右边音量拨到第二格、左边亮度（静止帧）、
-  /// 上边亮度指针挪到一半、下边关着（灰字）。App 快捷键：按住 ⌘ 圈走到一半、面板出来、按住 ⌥ 2 秒、关着。片段：打到第三个字、
-  /// 刚换上（闪着）、换好了、展开关着。
-  /// 几秒，图以 gesture-demos 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/gestureDemos()'。偏好读临时偏好域
-  @Test(.enabled(if: directory != nil)) func gestureDemos() throws {
-    let out = try #require(Self.directory)
-    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
-    Prefs.registerDefaults()
-    var suites: [(name: String, defaults: UserDefaults)] = []
-    defer { for suite in suites { TestDefaults.remove(suite.name) } }
-    /// 一个临时偏好域，写好这几样
-    func prefs(_ values: [String: Any]) throws -> UserDefaults {
-      let name = TestDefaults.name("kitty-snapshot-demos")
-      let defaults = try #require(UserDefaults(suiteName: name))
-      suites.append((name, defaults))
-      for (key, value) in values { defaults.set(value, forKey: key) }
-      return defaults
-    }
-    let usual = try prefs([
-      Prefs.launchpadCorner: LaunchpadCornerOption.topRight.rawValue,
-      FingerGesture.Edge.left.wheelEffectKey: EdgeEffect.brightness.rawValue,
-      FingerGesture.Edge.right.wheelEffectKey: EdgeEffect.volume.rawValue,
-      FingerGesture.Edge.top.wheelEffectKey: EdgeEffect.brightness.rawValue,
-    ])
-    let five = try prefs([
-      Prefs.launchpadPinchGesture: PinchFingers.five.rawValue,
-      Prefs.launchpadPinchSense: PinchRecognizer.Sensitivity.tight.rawValue,
-    ])
-    let off = try prefs([Prefs.launchpadPinchGesture: PinchFingers.off.rawValue])
-    let launchpad: [(LaunchpadDemoScene, LaunchpadDemoFrame, UserDefaults)] = [
-      (.pinch, .init(fingers: .down, squeeze: 0.5, open: 0.5), usual),
-      (.pinch, .still(.pinch), usual),
-      (.pinch, .init(fingers: .down, squeeze: 0.5, open: 0.5, closing: true), usual),
-      (.pinch, .still(.pinch), five),
-      (.pinch, .still(.pinch), off),
-      (.corner, .init(fingers: .down, travel: 0.5), usual),
-      (.corner, .still(.corner), usual),
-      (.corner, .still(.corner), off),
-    ]
-    func stage(_ view: some View, _ defaults: UserDefaults) -> AnyView {
-      AnyView(view.defaultAppStorage(defaults))
-    }
-    let still = try prefs([
-      Prefs.smoothScrollStrength: 0, Prefs.appShortcutsHold: false,
-      Prefs.clipboardSnippetExpand: false,
-    ])
-    let far = try prefs([
-      Prefs.smoothScrollSpeed: 300, Prefs.appShortcutsHoldKey: ModifierTaps.Key.option.rawValue,
-      Prefs.appShortcutsDelay: 2000,
-    ])
-    var rows: [AnyView] = launchpad.map { scene, frame, defaults in
-      stage(LaunchpadDemo(staged: (scene, frame)), defaults)
-    }
-    rows += [
-      // 平滑滚动：系统原来拨到第二格、平滑之后拨完（静止帧）、平滑关着、滚动距离 300%
-      stage(SmoothScrollDemo(staged: (.scroll, .init(notches: 2))), usual),
-      stage(SmoothScrollDemo(staged: (.scroll, .still(.scroll))), usual),
-      stage(SmoothScrollDemo(staged: (.scroll, .still(.scroll))), still),
-      stage(SmoothScrollDemo(staged: (.scroll, .still(.scroll))), far),
-      // 屏幕边上的滚轮：右边音量拨到第二格、左边亮度（静止帧）、上边指针挪到一半、下边关着
-      stage(
-        SmoothScrollDemo(
-          staged: (.edge(.right), .init(notches: 2, travel: 1, glow: true, result: true))),
-        usual),
-      stage(SmoothScrollDemo(staged: (.edge(.left), .still(.edge(.left)))), usual),
-      stage(SmoothScrollDemo(staged: (.edge(.top), .init(travel: 0.5))), usual),
-      stage(SmoothScrollDemo(staged: (.edge(.bottom), .still(.edge(.bottom)))), usual),
-      // App 快捷键：按住 ⌘ 圈走到一半、面板出来（静止帧）、按住 ⌥ 2 秒、关着
-      stage(AppShortcutsDemo(staged: .init(pressed: true, ring: 0.5)), usual),
-      stage(AppShortcutsDemo(staged: .still), usual),
-      stage(AppShortcutsDemo(staged: .still), far),
-      stage(AppShortcutsDemo(staged: .still), still),
-      // 片段：打到第三个字（d 亮着）、刚换上（闪着）、换好了（静止帧）、展开关着
-      stage(SnippetExpandDemo(staged: .init(typed: 3, key: "d")), usual),
-      stage(SnippetExpandDemo(staged: .init(typed: 5, expanded: true, flash: true)), usual),
-      stage(SnippetExpandDemo(staged: .still), usual),
-      stage(SnippetExpandDemo(staged: .init(typed: 5)), still),
-    ]
-    for dark in [false, true] {
-      try snapshot(
-        VStack(spacing: 10) {
-          ForEach(rows.indices, id: \.self) { rows[$0] }
-        }
-        .padding(20),
-        size: NSSize(width: 640, height: CGFloat(rows.count) * 130 + 30),
-        dark: dark, to: "\(out)/gesture-demos\(dark ? "-dark" : "").png")
-    }
-  }
-
-  /// 设置 › 插件 › 键位映射页头下面的演示（2026-12-09）：摆成一列，浅 / 深。没有规则时的例子 Caps Lock → Esc（静止帧、灰字
-  /// 「· 还没设」）、例子按下去还没亮那一下、存着的 F24 → 🌐（静止帧）、F1 → 亮度 +（亮度条涨了一格）、F2 → 音量 −、
-  /// 长名字 Esc → Forward Delete ⌦ 和 Right Command → Esc（键帽缩字）。规则直接传进去，不碰偏好、不碰系统的键位映射。
-  /// 两边都是长名字（Right Command → Forward Delete ⌦）时浅色那张屏外截图里下面那行字整行画不出来，深色和 ImageRenderer
-  /// 都画得出来（2026-12-10 查过，是 cacheDisplay 的毛病、不是舞台的），所以不摆那一行。
-  /// 几秒，图以 key-remapping-demo 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/keyRemappingDemo()'
-  @Test(.enabled(if: directory != nil)) func keyRemappingDemo() throws {
-    let out = try #require(Self.directory)
-    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
-    let globe = RemapRule(source: 0x7_0000_0073, target: HIDKey.globe.id)
-    let brightness = RemapRule(source: 0x7_0000_003A, target: 0xC_0000_006F)
-    let volume = RemapRule(source: 0x7_0000_003B, target: 0xC_0000_00EA)
-    let longTarget = RemapRule(source: 0x7_0000_0029, target: 0x7_0000_004C)
-    let longSource = RemapRule(source: 0x7_0000_00E7, target: 0x7_0000_0029)
-    let rows: [AnyView] = [
-      AnyView(KeyRemappingDemo(rules: [], staged: .still)),
-      AnyView(KeyRemappingDemo(rules: [], staged: .init(pressed: true))),
-      AnyView(KeyRemappingDemo(rules: [globe], staged: .still)),
-      AnyView(KeyRemappingDemo(rules: [brightness, globe], staged: .still)),
-      AnyView(KeyRemappingDemo(rules: [volume], staged: .still)),
-      AnyView(KeyRemappingDemo(rules: [longTarget], staged: .still)),
-      AnyView(KeyRemappingDemo(rules: [longSource], staged: .still)),
-    ]
-    for dark in [false, true] {
-      try snapshot(
-        VStack(spacing: 10) {
-          ForEach(rows.indices, id: \.self) { rows[$0] }
-        }
-        .padding(20),
-        size: NSSize(width: 640, height: CGFloat(rows.count) * 130 + 30),
-        dark: dark, to: "\(out)/key-remapping-demo\(dark ? "-dark" : "").png")
-    }
-  }
-
-  /// 设置 › 菜单栏收纳页头下面和介绍页的演示（2026-12-11）：摆成一列，浅 / 深。收起前（全露着）、收起了；点小箭头在菜单栏上露出来
-  /// （静止帧）、打开面板、有刘海「有刘海时用面板」（画刘海、开面板）、小箭头关着（灰字）；悬停开着、关着；点空白处（开着）按下去那一下；
-  /// 往上推收回去；自动收回 10 秒圈走到六成、「不自动收回」指针在小箭头上；麦克风刚开始用（窗口出来、还收着）、全部露出来（系统的提示）。
-  /// 偏好读临时偏好域，刘海给定，不读菜单栏、不碰白名单。几秒，图以 menubar-tidy-demo 开头：
-  /// -only-testing:'KittyToolsTests/SnapshotProbeTests/menuBarTidyDemo()'
-  @Test(.enabled(if: directory != nil)) func menuBarTidyDemo() throws {
-    let out = try #require(Self.directory)
-    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
-    Prefs.registerDefaults()
-    var suites: [(name: String, defaults: UserDefaults)] = []
-    defer { for suite in suites { TestDefaults.remove(suite.name) } }
-    func prefs(_ values: [String: Any]) throws -> UserDefaults {
-      let name = TestDefaults.name("kitty-snapshot-tidy-demo")
-      let defaults = try #require(UserDefaults(suiteName: name))
-      suites.append((name, defaults))
-      for (key, value) in values { defaults.set(value, forKey: key) }
-      return defaults
-    }
-    let usual = try prefs([
-      Prefs.menuBarTidyHover: true, Prefs.menuBarTidyClickEmpty: true,
-      Prefs.menuBarTidyScroll: true,
-    ])
-    let panel = try prefs([Prefs.menuBarTidyClick: MenuBarSections.Click.panel.rawValue])
-    let off = try prefs([
-      Prefs.menuBarTidyChevron: false, Prefs.menuBarTidyRehide: 0,
-      Prefs.menuBarTidyCaptureExpands: false,
-    ])
-    let rows: [(MenuBarTidyDemoScene, MenuBarTidyDemoFrame, UserDefaults, Bool)] = [
-      (.collapse, .init(open: true), usual, false),
-      (.collapse, .still(.collapse), usual, false),
-      (.chevron, .still(.chevron), usual, false),
-      (.chevron, .still(.chevron), panel, false),
-      (.chevron, .still(.chevron), usual, true),
-      (.chevron, .still(.chevron), off, false),
-      (.hover, .still(.hover), usual, false),
-      (.hover, .still(.hover), off, false),
-      (.clickEmpty, .init(open: true, pointer: .empty, click: true), usual, false),
-      (.scroll, .init(pointer: .empty, wheel: -1), usual, false),
-      (.rehide, .still(.rehide), usual, false),
-      (.rehide, .init(open: true, pointer: .chevron), off, false),
-      (.capture, .init(mic: true), usual, false),
-      (.capture, .still(.capture), usual, false),
-    ]
-    let views = rows.map { scene, frame, defaults, notch in
-      AnyView(
-        MenuBarTidyDemo(staged: (scene, frame), notch: notch).defaultAppStorage(defaults))
-    }
-    for dark in [false, true] {
-      try snapshot(
-        VStack(spacing: 10) {
-          ForEach(views.indices, id: \.self) { views[$0] }
-        }
-        .padding(20),
-        size: NSSize(width: 640, height: CGFloat(views.count) * 130 + 30),
-        dark: dark, to: "\(out)/menubar-tidy-demo\(dark ? "-dark" : "").png")
-    }
   }
 
   /// 边缘滑动「切换 App」的面板（触控板手势，issue #59 E2）：十二个 App 选中第七个（一排摆九个、选中的在中间）、
@@ -7747,8 +7466,7 @@ struct SnapshotProbeTests {
     }
   }
 
-  /// 设置里的悬停预览（设置改版 S10）：三个场景的关键几步，图以 settings-preview- 开头。截完图放哪三种（选区 / 落定），
-  /// 挤压弹开开 / 关（落定），刘海岛五个场景（有刘海、胶囊各一份），深色出几张。几秒：
+  /// 设置 › 通用「高级…」里挤压弹开那一行的悬停预览（设置改版 S10）：开 / 关（落定），图以 settings-preview- 开头。几秒：
   /// -only-testing:'KittyToolsTests/SnapshotProbeTests/settingsPreview()'
   @Test(.enabled(if: directory != nil)) func settingsPreview() throws {
     let out = try #require(Self.directory)
@@ -7757,39 +7475,11 @@ struct SnapshotProbeTests {
     let prefs = try #require(UserDefaults(suiteName: suite))
     defer { TestDefaults.remove(suite) }
     let size = NSSize(width: 480, height: PreviewStage.height)
-    for choice in Prefs.ShotPlacement.allCases {
-      prefs.set(choice.rawValue, forKey: Prefs.screenshotPlacement)
-      for step in [0, 1] {
-        try snapshot(
-          PreviewStage(still: .placement, staged: (.placement, step)).defaultAppStorage(prefs),
-          size: size, dark: false,
-          to: "\(out)/settings-preview-placement-\(choice.rawValue)-\(step).png")
-      }
-    }
     for on in [true, false] {
       prefs.set(on, forKey: Prefs.panelSqueezeEntrance)
       try snapshot(
         PreviewStage(still: .squeeze, staged: (.squeeze, 1)).defaultAppStorage(prefs), size: size,
         dark: false, to: "\(out)/settings-preview-squeeze-\(on ? "on" : "off").png")
-    }
-    let scenes: [(String, PreviewScene, Int)] = [
-      ("click-peek", .notchClick, 1), ("click", .notchClick, 2), ("hover", .hoverExpand, 2),
-      ("media", .nowPlaying, 1), ("calendar", .calendar, 1), ("volume", .levels, 1),
-    ]
-    for notch in [true, false] {
-      for (name, scene, step) in scenes {
-        try snapshot(
-          PreviewStage(still: scene, staged: (scene, step), notch: notch).defaultAppStorage(prefs),
-          size: size, dark: false,
-          to: "\(out)/settings-preview-island-\(notch ? "notch" : "capsule")-\(name).png")
-      }
-    }
-    for (name, scene, step) in [
-      ("placement", PreviewScene.placement, 1), ("click", .notchClick, 2),
-    ] {
-      try snapshot(
-        PreviewStage(still: scene, staged: (scene, step), notch: true).defaultAppStorage(prefs),
-        size: size, dark: true, to: "\(out)/settings-preview-\(name)-dark.png")
     }
   }
 
@@ -8017,7 +7707,7 @@ struct SnapshotProbeTests {
   /// （浅 / 深）。几秒，图以 whatsnew- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/whatsNew()'。
   /// 标记直接摆在 SettingsNavigation.fresh / Home.sections 的 fresh 上，不碰偏好；开关读临时偏好域
   /// 设置焕新（2026-12-09）：第 2 批各页的缩略图选项和钉在页头下面的预览，第 3 批空列表的探头猫。「高级…」里那几行在整页截图里落在下面看不见，
-  /// 这里摆在一张表单里；预览各换一种设置（跟随鼠标、上次位置、左边、只有色块、不倒数）再画一遍
+  /// 这里摆在一张表单里；预览各换一种设置（跟随鼠标、上次位置、左边、只有色块）再画一遍
   @Test(.enabled(if: directory != nil)) func settingsRefresh() throws {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
@@ -8031,8 +7721,6 @@ struct SnapshotProbeTests {
     prefs.set(1.3, forKey: Prefs.translateFontScale)
     prefs.set(NoteDeckOptions.Edge.left.rawValue, forKey: Prefs.notesDeckEdge)
     prefs.set(NoteDeckOptions.TabStyle.chips.rawValue, forKey: Prefs.notesDeckStyle)
-    prefs.set(0, forKey: Prefs.screenRecordCountdown)
-    prefs.set(true, forKey: Prefs.screenRecordKeysShortcutsOnly)
     let rows = Form {
       Section {
         PanelPositionRow(title: "面板位置", info: "说明", position: .constant("top"))
@@ -8058,28 +7746,7 @@ struct SnapshotProbeTests {
         rows, size: NSSize(width: 640, height: 820), dark: dark,
         to: "\(out)/settings-thumbnails\(dark ? "-dark" : "").png")
     }
-    let stages = VStack(spacing: 12) {
-      PreviewStage(still: .clipboardPanel)
-      PreviewStage(still: .launcherPanel)
-      PreviewStage(still: .translatePopup)
-      PreviewStage(still: .notesDeck)
-      PreviewStage(still: .recording)
-    }
-    .padding(20)
-    .defaultAppStorage(prefs)
-    for dark in [false, true] {
-      try snapshot(
-        stages, size: NSSize(width: 520, height: 720), dark: dark,
-        to: "\(out)/settings-stages\(dark ? "-dark" : "").png")
-    }
-    // 剪贴板选了卡片样式（issue #88）：底部一排卡
-    prefs.set("cards", forKey: Prefs.clipboardStyle)
-    for dark in [false, true] {
-      try snapshot(
-        PreviewStage(still: .clipboardPanel).padding(20).defaultAppStorage(prefs),
-        size: NSSize(width: 520, height: 160), dark: dark,
-        to: "\(out)/settings-stage-clipboard-cards\(dark ? "-dark" : "").png")
-    }
+    // 页头那几块舞台 2026-12-18 起都改成右边的演示窗格（SettingsPaneSnapshots*.swift）
     // 第 3 批：整个列表空着时的探头猫（提醒、网页搜索）
     prefs.set(SearchEngineDetail.encode([]), forKey: Prefs.launcherWebSearchEngines)
     let navigation = SettingsNavigation(defaults: nil)
@@ -8733,87 +8400,6 @@ struct SnapshotProbeTests {
           },
           size: NSSize(width: 780, height: 760), dark: dark,
           to: "\(out)/settings-dock-preview\(suffix)\(dark ? "-dark" : "").png")
-      }
-    }
-  }
-
-  /// 程序坞预览页和「外观与窗口」子页的演示舞台（2026-12-17「设置的演示」第 1 批）：每一段摆一两样、设置开关两种，浅 / 深；
-  /// 还有子页的大卡和几排缩略图。几秒，图以 dock-preview-demo / switcher-demo 开头：
-  /// -only-testing:'KittyToolsTests/SnapshotProbeTests/dockPreviewDemos()'
-  @Test(.enabled(if: directory != nil)) func dockPreviewDemos() throws {
-    let out = try #require(Self.directory)
-    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
-    Prefs.registerDefaults()
-    var suites: [String] = []
-    defer {
-      for name in suites { UserDefaults(suiteName: name)?.removePersistentDomain(forName: name) }
-    }
-    func prefs(_ values: [String: Any]) throws -> UserDefaults {
-      let name = "kitty-snapshot-dock-demo-\(UUID().uuidString)"
-      let defaults = try #require(UserDefaults(suiteName: name))
-      suites.append(name)
-      for (key, value) in values { defaults.set(value, forKey: key) }
-      return defaults
-    }
-    let usual = try prefs([:])
-    let dockOff = try prefs([Prefs.dockPreviewHover: false, Prefs.dockPreviewCmdTab: false])
-    let minimize = try prefs([
-      Prefs.dockPreviewClickHide: true, Prefs.dockPreviewClickStyle: "minimize",
-      Prefs.dockPreviewClickMultiple: "front", Prefs.dockPreviewReplaceCmdTab: true,
-    ])
-    let hide = try prefs([Prefs.dockPreviewClickHide: true])
-    let dockRows: [(DockPreviewDemoScene, DockPreviewDemoFrame, UserDefaults)] = [
-      (.hover, .still(.hover), usual),
-      (.hover, .init(pointer: 1, wait: 0.5), usual),
-      (.hover, .init(pointer: 1, wait: 1), dockOff),
-      (.cmdTab, .still(.cmdTab), usual),
-      (.cmdTab, .still(.cmdTab), dockOff),
-      (.click, .init(pointer: 0, windows: [.hidden, .hidden]), hide),
-      (.click, .init(pointer: 0, windows: [.shown, .minimized]), minimize),
-      (.click, .still(.click), usual),
-      (.switcher, .still(.switcher), usual),
-      (.switcher, .still(.switcher), minimize),
-    ]
-    let icons = try prefs([
-      Prefs.dockPreviewSwitcherLook: "icons", Prefs.dockPreviewSwitcherMerges: true,
-      Prefs.dockPreviewSwitcherPreview: true, Prefs.dockPreviewSwitcherRelease: "stay",
-      Prefs.dockPreviewSwitcherScreen: "main", Prefs.dockPreviewSwitcherOrder: "app",
-      Prefs.dockPreviewSwitcherTucked: "hide", Prefs.dockPreviewSwitcherWindowless: true,
-      Prefs.dockPreviewSwitcherDelay: 200,
-    ])
-    let titles = try prefs([
-      Prefs.dockPreviewSwitcherLook: "titles", Prefs.dockPreviewSwitcherSize: "large",
-      Prefs.dockPreviewSwitcherScreen: "front", Prefs.dockPreviewSwitcherSpaces: false,
-    ])
-    let switcherRows: [(SwitcherDemoScene, SwitcherDemoFrame, UserDefaults)] = [
-      (.look, .still(.look), usual),
-      (.look, .init(selected: 2, held: true, tab: true), icons),
-      (.look, .still(.look), titles),
-      (.preview, .init(selected: 2, held: true), icons),
-      (.release, .init(shown: false, selected: 2, front: 2), usual),
-      (.release, .still(.release), icons),
-      (.screen, .still(.screen), usual),
-      (.screen, .still(.screen), icons),
-      (.screen, .still(.screen), titles),
-      (.order, .init(selected: -1), icons),
-      (.filter(.tucked), .init(selected: -1, marked: 4), usual),
-      (.filter(.windowless), .init(selected: -1, marked: 6), icons),
-      (.filter(.spaces), .init(selected: -1, marked: 3), titles),
-      (.excluded, .init(selected: -1, blocked: 7, excludedShown: true), usual),
-      (.delay, .init(shown: false, selected: 1, held: true), icons),
-    ]
-    let dockViews = dockRows.map { scene, frame, defaults in
-      AnyView(DockPreviewDemo(staged: (scene, frame)).defaultAppStorage(defaults))
-    }
-    let switcherViews = switcherRows.map { scene, frame, defaults in
-      AnyView(SwitcherDemo(staged: (scene, frame)).defaultAppStorage(defaults))
-    }
-    for dark in [false, true] {
-      for (name, views) in [("dock-preview-demo", dockViews), ("switcher-demo", switcherViews)] {
-        try snapshot(
-          VStack(spacing: 10) { ForEach(views.indices, id: \.self) { views[$0] } }.padding(20),
-          size: NSSize(width: 640, height: CGFloat(views.count) * 130 + 30),
-          dark: dark, to: "\(out)/\(name)\(dark ? "-dark" : "").png")
       }
     }
   }
@@ -10094,23 +9680,20 @@ extension SnapshotProbeTests {
         IslandView(island: Island(showing: content, geometry: geometry)),
         size: geometry.windowSize, dark: false, to: "\(out)/\(name).png")
     }
-    // 页头演示
-    let demos: [(TranscribeDemoFrame, UserDefaults)] = [
-      (TranscribeDemoFrame(talk: 3, held: true), on),
-      (.still(.holdToTalk), on),
-      (TranscribeDemoFrame(held: true), off),
-      (TranscribeDemoFrame(talk: 2, held: true), shortcut),
-    ]
+    // 右边窗格停在「按住说话」「按住哪个键」两行上的卡（2026-12-19 并进测试版时页头演示改成窗格）
+    let cards: [AnyView] = [
+      (SettingsItem.transcribeHoldToTalk, on), (.transcribeHoldKey, shortcut),
+    ].map { item, defaults in
+      AnyView(
+        SettingsPaneCard(page: .transcribe, item: item, detail: nil).defaultAppStorage(defaults)
+          .frame(width: SettingsPaneCard.picture.width, height: 300, alignment: .top))
+    }
     for dark in [false, true] {
       try snapshot(
-        VStack(spacing: 10) {
-          ForEach(demos.indices, id: \.self) { index in
-            TranscribeDemo(staged: (.holdToTalk, demos[index].0))
-              .defaultAppStorage(demos[index].1)
-          }
-        }.padding(20),
-        size: NSSize(width: 640, height: CGFloat(demos.count) * 130 + 30), dark: dark,
-        to: "\(out)/hold-demo\(dark ? "-dark" : "").png")
+        HStack(alignment: .top, spacing: 24) { ForEach(cards.indices, id: \.self) { cards[$0] } }
+          .padding(20),
+        size: NSSize(width: 600, height: 340), dark: dark,
+        to: "\(out)/hold-pane\(dark ? "-dark" : "").png")
     }
   }
 
@@ -10449,110 +10032,47 @@ extension SnapshotProbeTests {
     window.orderOut(nil)
   }
 
-  /// 设置的演示（2026-12-16 第 0 批）：六类共用部件（权限对比、时间轴 / 容量条 / 备份叠放 / 同步、文件夹落入、名单停用、
-  /// 键帽、喇叭波纹 + 试听、效果对比、触感波纹）、整行大卡（ThumbnailRow.Layout.largeCards）、ⓘ 弹出框小舞台（InfoDemoPopover），
-  /// 浅 / 深各一份，英文跑 -testLanguage en -testRegion US：
+  /// 设置的演示（2026-12-16 第 0 批）：ⓘ 弹出框小舞台共用的部件（时间轴、文件夹落入、键帽、触感波纹 + 开关、效果对比）、
+  /// 整行大卡（ThumbnailRow.Layout.largeCards）、ⓘ 弹出框小舞台（InfoDemoPopover），浅 / 深各一份，英文跑 -testLanguage en -testRegion US：
   /// -only-testing:'KittyToolsTests/SnapshotProbeTests/settingsDemosFoundation()'
   @Test(.enabled(if: directory != nil)) func settingsDemosFoundation() throws {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     Prefs.registerDefaults()
 
+    /// 摆成 ⓘ 弹出框里那块的大小（104 高、控件底色）
+    func box(_ content: some View) -> some View {
+      content
+        .frame(maxWidth: .infinity)
+        .frame(height: InfoDemoPopover<EmptyView>.stageHeight)
+        .background(Color(nsColor: .controlBackgroundColor))
+        .clipShape(RoundedRectangle(cornerRadius: Style.Radius.card, style: .continuous))
+    }
     let gallery = VStack(spacing: 12) {
-      DemoStageShell {
-        DemoCanvas(caption: Self.key("屏幕录制")) {
-          DemoPermissionCompare {
-            DemoWindowPreviewStub(hasThumbnail: true)
-          } denied: {
-            DemoWindowPreviewStub(hasThumbnail: false)
-          }
-        }
-      }
-      DemoStageShell {
-        DemoCanvas(caption: Self.key("麦克风")) {
-          DemoPermissionCompare {
-            DemoAudioMeter(active: true, phase: 0.35)
-          } denied: {
-            DemoAudioMeter(active: false)
-          }
-        }
-      }
-      DemoStageShell {
-        DemoCanvas(caption: Self.key("辅助功能")) {
-          DemoPermissionCompare {
-            DemoPasteTransferStub(succeeds: true, progress: 1)
-          } denied: {
-            DemoPasteTransferStub(succeeds: false, progress: 1)
-          }
-        }
-      }
-      DemoStageShell {
-        DemoCanvas(caption: Self.key("保留普通历史")) {
-          DemoTimeline(shift: 1)
-        }
-      }
-      DemoStageShell {
-        DemoCanvas(caption: Self.key("图片最多占用")) {
-          DemoCapacityBar(fill: 0.82, limit: 0.8, trimming: true)
-        }
-      }
-      DemoStageShell {
-        DemoCanvas(caption: Self.key("每天自动备份")) {
-          DemoBackupStack(count: 7, advancing: true)
-        }
-      }
-      DemoStageShell {
-        DemoCanvas(caption: Self.key("同步")) {
-          DemoSyncFlow(progress: 0.62)
-        }
-      }
-      DemoStageShell {
-        DemoCanvas(caption: Self.key("快速保存到")) {
-          DemoFolderDrop(artifact: .image, progress: 0.52)
-        }
-      }
-      DemoStageShell {
-        DemoCanvas(caption: Self.key("在这些 App 里停用")) {
-          DemoAppBlocklist(blocked: true)
-        }
-      }
-      DemoKeycapStage(
-        keys: ["⌘", "K"], caption: Text(verbatim: "⌘K"), held: true, lit: true
-      ) { size in
-        RoundedRectangle(cornerRadius: 5, style: .continuous)
-          .fill(Style.brand.opacity(0.2))
-          .overlay(
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-              .strokeBorder(Style.brand, lineWidth: 1)
-          )
-          .frame(width: 70, height: 42)
-          .position(x: size.width / 2, y: size.height / 2 + 4)
-      }
-      DemoStageShell {
-        DemoCanvas(caption: Self.key("截图时播放快门声")) {
-          HStack(spacing: 16) {
-            DemoSpeakerWaves(enabled: true, wave: 3)
-            DemoSpeakerWaves(enabled: false, wave: 0)
-          }
-        }
-      }
-      DemoStageShell {
+      box(
+        DemoCanvas(caption: Self.key("清空 → 常用从头学，收藏不动")) {
+          DemoTimeline(entries: ClipboardSketch.entries(dropping: 2), shift: 1)
+        })
+      box(DemoCanvas(caption: Self.key("数据库、图片、备份 → 都在这里")) { DemoFolderDrop(progress: 0.52) })
+      box(
+        DemoCanvas(caption: Self.key("⌘X 再 ⌘V → 文件挪过来")) {
+          DemoKeyCombo(keys: ["⌘", "X"], held: true, lit: true)
+        })
+      box(
         DemoCanvas(caption: Self.key("触控板触感")) {
           HStack(spacing: 18) {
             DemoHapticRipple(enabled: true, pulse: 0.72)
             DemoToggleIndicator(isOn: true)
           }
-        }
-      }
-      DemoStageShell {
+        })
+      box(
         DemoCanvas(caption: Self.key("清晰度")) {
           DemoCompareFrame(selected: .left, leftMeter: 0.42, rightMeter: 0.88) {
             ThumbnailBlock(radius: 4).frame(width: 54, height: 28)
           } right: {
             ThumbnailBlock(radius: 4).frame(width: 54, height: 28).opacity(0.6)
           }
-        }
-      }
+        })
     }
     .padding(16)
     .frame(width: 520)
@@ -10618,14 +10138,14 @@ extension SnapshotProbeTests {
       text: Self.key("收藏和片段一直留着，不算在里面。")
     ) {
       DemoCanvas {
-        DemoTimeline(shift: 1)
+        DemoTimeline(entries: ClipboardSketch.entries(dropping: 2), shift: 1)
       }
     }
 
     for dark in [false, true] {
       let suffix = dark ? "-dark" : ""
       try snapshot(
-        gallery, size: NSSize(width: 520, height: 1740), dark: dark,
+        gallery, size: NSSize(width: 520, height: 640), dark: dark,
         to: "\(out)/demo-primitives-gallery\(suffix).png")
       try snapshot(
         cards, size: NSSize(width: 520, height: 260), dark: dark,

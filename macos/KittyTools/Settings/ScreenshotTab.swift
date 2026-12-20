@@ -7,10 +7,11 @@
 // （改短保留期 / 改小占用会删掉东西时先问，第四轮体检 E24）。「高级…」：存出去的文件（JPG、Retina 1 倍）、计时（延时截图倒数、
 // 叫出晾衣绳前停多久）、识字与钉图（换行接起来 + 实时对照、钉图上的字可选、空闲时释放识字模型）。录屏、录音的设置在「录制」页。
 // 页头画在自己的 NavigationStack 里，推进子页时一起换掉。
+// 演示（2026-12-18 改右侧窗格）：设置窗右边一栏画写实的桌面和截图的样子（ScreenshotPane.swift / ScreenshotSubpagePane.swift，
+// 骨架 SettingsDemoPane.swift），外面和两个子页停在哪一行就指它管的那一块；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。
+// 截完图放哪、识字、放大镜、工具栏位置、窗口阴影照旧是行右的缩略图；「高级…」的几行照旧在行尾 ⓘ 里演（ScreenshotDemos.swift）。
 // 「上传」子页（2026-12-19，ShotUpload）：传到哪（S3 兼容存储 / WebDAV，「设置…」开表单 ShotUploadForm）、截完自动上传、
 // 链接拷贝成；行尾写传到哪。
-// 「设置的演示」第 4 批（2026-12-17，ScreenshotDemos.swift）：外面和两个子页停在哪一行页头舞台演哪一段，识字、窗口阴影是缩略图，
-// 圆角滑块旁一张跟着变的小图，「高级…」的六行在行尾 ⓘ 里演。
 
 import AppKit
 import SwiftUI
@@ -58,8 +59,6 @@ struct ScreenshotTab: View {
   @State private var limitChange: HistoryLimit?
   /// 确认框收起后让两个选项重建一次：取消时值没改，弹出菜单却可能停在点的那一项上
   @State private var limitPickers = 0
-  /// 悬停预览：「截完图放哪」那一组顶上的舞台演停着的那一行（设置改版 S10）
-  @State private var previewFocus = PreviewFocus()
   /// 上传（2026-12-19）：传到哪、两种的配置（JSON）、截完自动上传是这台电脑自己的（没注册默认值，初值照 ShotUpload 的默认）
   @AppStorage(Prefs.shotUploadService) private var uploadService = ShotUpload.Service.s3.rawValue
   @AppStorage(Prefs.shotUploadS3) private var uploadS3: Data?
@@ -73,13 +72,10 @@ struct ScreenshotTab: View {
     NavigationStack(path: Bindable(navigation).path) {
       VStack(spacing: 0) {
         PageHeader(page: .screenshot)
-        // 实时预览钉在页头下面、表单在它下面滚（2026-12-09 设置焕新 A2；刘海岛页早就这样）：平时画照现在的设置截完是什么样，
-        // 停在有演示的行上演那一段；功能关着时退灰
-        PreviewStage(still: .placement).pinned().gatedPreview(by: .screenshot)
+        // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
+        SettingsPaneStrip(page: .screenshot)
         form
       }
-      // 舞台和表单都要拿到它：只挂在表单上时钉在外面的舞台不知道停在哪一行，从来不演（2026-12-09 手测反馈）
-      .environment(previewFocus)
       .navigationTitle(SettingsPage.screenshot.title)
       .navigationDestination(for: String.self) { route in
         Group {
@@ -125,7 +121,7 @@ struct ScreenshotTab: View {
       Section {
         // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
         HotKeysLink(feature: .screenshot).gated(by: .screenshot)
-        // 页头预览画的就是截完放哪：放在它底下，换的时候看得见（2026-12-10 手测反馈：原来在第四组，默认大小的窗口里要滚下去）
+        // 窗格画的就是截完放哪：放在最上面，换的时候看得见（2026-12-10 手测反馈：原来在第四组，默认大小的窗口里要滚下去）
         Group {
           ThumbnailRow(
             title: "截完图放哪", caption: Self.placementSubtitle(placement),
@@ -138,7 +134,6 @@ struct ScreenshotTab: View {
           ) {
             ShotPlacementThumbnail(placement: $0)
           }
-          .previews(.placement)
           .settingsAnchor(.screenshotPlacement)
           // 晾衣绳挂的是截图历史里的那几条：历史关着时说一声，旁边一个文字按钮推进去打开（设置改版起历史在子页里）
           if placement == Prefs.ShotPlacement.clothesline.rawValue, !keepsHistory {
@@ -171,7 +166,6 @@ struct ScreenshotTab: View {
                 ForEach(Prefs.ClotheslineReveal.allCases, id: \.self) { Text($0.title).tag($0) }
               }
             }
-            .previews(.screenshot(.clotheslineReveal))
             .settingsAnchor(.screenshotClotheslineReveal)
           }
         }
@@ -192,7 +186,6 @@ struct ScreenshotTab: View {
         }
         // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew）
         .onChange(of: copyAs) { WhatsNew.touch(section: "截图拷贝为", of: .screenshot) }
-        .previews(.screenshot(.copyAs))
         .settingsAnchor(.screenshotCopyAs)
         .gated(by: .screenshot)
         // 两种结果做成两项的选单（mac-native §1「让已有的功能找得到」②）；工具栏识字按钮旁的 ▾ 是同一个偏好（2026-12-16）
@@ -211,7 +204,6 @@ struct ScreenshotTab: View {
           title: "快速保存到", subtitle: "录屏、录音也存这里",
           info: "按 ⌘S 或工具栏的「存储」存到这里，文件名是「截图 日期 时间.png」，重名自动加序号。没选过时跟随系统截屏的存储位置。"
         )
-        .previews(.screenshot(.saveFolder))
         .settingsAnchor(.screenshotSaveFolder)
         SettingRow(
           title: "截图时播放快门声",
@@ -222,7 +214,6 @@ struct ScreenshotTab: View {
           Toggle("截图时播放快门声", isOn: $shutterSound)
             .toggleStyle(.accentSwitch)
         }
-        .previews(.screenshot(.shutter))
         .settingsAnchor(.screenshotShutter)
         .gated(by: .screenshot)
       } header: {
@@ -270,8 +261,7 @@ struct ScreenshotTab: View {
           Text("框选、标注、长截图和录屏的按键")
           Text("拖动框选，数字键换标注工具，↩ 拷贝")
         }
-        // 舞台演拖动框选 → 按方框的键 → ↩ 拷贝；键照「截图里的快捷键…」改过的写（两个按钮同一段）
-        .previews(.screenshot(.keys))
+        // 窗格演拖动框选 → 按方框的键 → ↩ 拷贝；键照「截图里的快捷键…」改过的写（两个按钮同一段）
         .settingsAnchor(.screenshotKeys)
       }
       .gated(by: .screenshot)
@@ -294,11 +284,10 @@ struct ScreenshotTab: View {
 
   /// 设置 › 截图 › 框选与截取（拍板 3，原来在「高级…」和外面）：框的时候看到什么、截下来的图长什么样
   private var capturePage: some View {
-    // 页头下面钉一块舞台（「设置的演示」第 4 批）：停在哪一行演哪一段，没停着时演悬停时识别
+    // 演示在右边的窗格里（SubpageForm 自己挂）
     SubpageForm(
       subpage: .screenshotCapture,
-      status: Self.captureValue(radius: cornerRadius, toolbar: toolbarAlign),
-      preview: .screenshot(.elements)
+      status: Self.captureValue(radius: cornerRadius, toolbar: toolbarAlign)
     ) {
       Section {
         ThumbnailRow(
@@ -332,7 +321,6 @@ struct ScreenshotTab: View {
         .onChange(of: ElementDetection(finds: findsElements, web: findsWebElements)) {
           WhatsNew.touch(section: "悬停时识别", of: .screenshot)
         }
-        .previews(.screenshot(.elements))
         .settingsAnchor(.screenshotElements)
         if findsElements, !trusted {
           PermissionRow(
@@ -350,7 +338,6 @@ struct ScreenshotTab: View {
         }
         // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew）
         .onChange(of: keepsColors) { WhatsNew.touch(section: "框选时保持屏幕原色", of: .screenshot) }
-        .previews(.screenshot(.keepsColors))
         .settingsAnchor(.screenshotKeepsColors)
         SettingRow(
           title: "框选时显示操作提示",
@@ -359,7 +346,6 @@ struct ScreenshotTab: View {
           Toggle("框选时显示操作提示", isOn: $showsHint)
             .toggleStyle(.accentSwitch)
         }
-        .previews(.screenshot(.hint))
         .settingsAnchor(.screenshotHint)
       } header: {
         Text("框选时")
@@ -373,8 +359,6 @@ struct ScreenshotTab: View {
           isNew: WhatsNew.marks(section: "截图圆角", of: .screenshot, in: navigation.fresh)
         ) {
           HStack(spacing: 8) {
-            // 跟着滑块变圆的小图（「设置的演示」第 4 批）
-            CornerRadiusThumbnail(radius: cornerRadius)
             Slider(value: $cornerRadius, in: Prefs.screenshotCornerRadii, step: 2) {
               Text("截图圆角")
             }
@@ -405,7 +389,6 @@ struct ScreenshotTab: View {
           Toggle("截图带上鼠标指针", isOn: $cursor)
             .toggleStyle(.accentSwitch)
         }
-        .previews(.screenshot(.cursor))
         .settingsAnchor(.screenshotCursor)
         SettingRow(
           title: "截图、录屏时隐藏桌面图标",
@@ -414,7 +397,6 @@ struct ScreenshotTab: View {
           Toggle("截图、录屏时隐藏桌面图标", isOn: $hidesDesktopIcons)
             .toggleStyle(.accentSwitch)
         }
-        .previews(.screenshot(.hideDesktop))
         .settingsAnchor(.screenshotHideDesktop)
       } header: {
         Text("截下来的图")
@@ -468,12 +450,11 @@ struct ScreenshotTab: View {
 
   /// 设置 › 截图 › 截图历史：开关、保留多久、最多占用、打开历史、现在清空（两个上限改小时先问：确认框挂在页面的栈外面）
   private var historyPage: some View {
-    // 页头下面钉一块舞台（「设置的演示」第 4 批）：记不记、保留多久、最多占用、打开和清空
+    // 演示在右边的窗格里（SubpageForm 自己挂）
     SubpageForm(
       subpage: .screenshotHistory,
       status: Self.historyValue(
-        keeps: keepsHistory, days: historyDays, megabytes: historyMegabytes),
-      preview: .screenshot(.history)
+        keeps: keepsHistory, days: historyDays, megabytes: historyMegabytes)
     ) {
       Section {
         SettingRow(
@@ -483,14 +464,12 @@ struct ScreenshotTab: View {
           Toggle("保留截图历史", isOn: $keepsHistory.revealsRows)
             .toggleStyle(.accentSwitch)
         }
-        .previews(.screenshot(.history))
         .settingsAnchor(.screenshotHistory)
         if keepsHistory {
           Picker("保留", selection: limited(days: true)) {
             ForEach([7, 30, 90, 0], id: \.self) { Text(Self.daysTitle($0)).tag($0) }
           }
           .id("days \(limitPickers)")  // 两个选项的 id 不能一样：同一个 id 的兄弟视图会被当成同一个
-          .previews(.screenshot(.historyDays))
           .settingsAnchor(.screenshotHistoryDays)
           Picker("最多占用", selection: limited(days: false)) {
             ForEach(Prefs.shotHistoryMegabyteChoices, id: \.self) {
@@ -498,17 +477,14 @@ struct ScreenshotTab: View {
             }
           }
           .id("megabytes \(limitPickers)")
-          .previews(.screenshot(.historySize))
           .settingsAnchor(.screenshotHistorySize)
         }
         HStack {
           Button("打开截图历史…", action: openHistory)
-            .previews(.screenshot(.historyOpen))
             .settingsAnchor(.screenshotHistoryOpen)
           Spacer()
           DangerButton("现在清空…") { confirmClear = true }
             .disabled(shots?.items.isEmpty ?? true)
-            .previews(.screenshot(.historyClear))
             .settingsAnchor(.screenshotHistoryClear)
         }
       } footer: {
@@ -548,8 +524,7 @@ struct ScreenshotTab: View {
     let destination = uploadDestination
     return SubpageForm(
       subpage: .screenshotUpload,
-      status: Self.uploadValue(destination: destination, auto: uploadAuto),
-      preview: .screenshot(.upload)
+      status: Self.uploadValue(destination: destination, auto: uploadAuto)
     ) {
       Section {
         SettingRow(
@@ -565,7 +540,6 @@ struct ScreenshotTab: View {
           .fixedSize()
           Button("设置…") { editingUpload = true }
         }
-        .previews(.screenshot(.upload))
         .settingsAnchor(.screenshotUploadService)
         SettingRow(
           title: "截完自动上传",
@@ -577,7 +551,6 @@ struct ScreenshotTab: View {
             .toggleStyle(.accentSwitch)
             .disabled(destination == nil)
         }
-        .previews(.screenshot(.uploadAuto))
         .settingsAnchor(.screenshotUploadAuto)
         SettingRow(
           title: "链接拷贝成", subtitle: Self.uploadFormatSubtitle(uploadFormat),
@@ -590,7 +563,6 @@ struct ScreenshotTab: View {
           }
           .accentSegmented()
         }
-        .previews(.screenshot(.uploadFormat))
         .settingsAnchor(.screenshotUploadFormat)
       } footer: {
         SectionFootnote("截图原样传上去、不加密，拿到链接的人都看得到。")
