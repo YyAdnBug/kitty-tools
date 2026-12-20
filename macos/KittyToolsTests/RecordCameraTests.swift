@@ -192,6 +192,30 @@ struct RecordCameraTests {
   /// 屏幕外的一块区域和它的「可见区」：小窗摆在那里，露出来也不在用户的屏幕上
   static let offscreen = CGRect(x: -20000, y: -20000, width: 800, height: 500)
 
+  /// 1x 屏上换大小（三档、走弹簧的中间几拍）显示周期转得出来、占位图标一直在正中、占三分之一（同钉图 issue #6：
+  /// 原来在 layout() 里把占位摆到 0.34 倍边长的小数点上，1x 上被吸到整点、layout() 又摆回去，约束反复失效）
+  @Test func bubbleLaysOutOnOneXScreens() throws {
+    let bubble = CameraBubble(frame: CGRect(x: 0, y: 0, width: 120, height: 120))
+    let window = OneXWindow(
+      contentRect: CGRect(x: -20000, y: -20000, width: 120, height: 120), styleMask: .borderless,
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = bubble
+    window.orderFrontRegardless()
+    defer { window.orderOut(nil) }
+    let placeholder = try #require(bubble.subviews.first { $0 is NSImageView })
+    for diameter in [120, 141.3, 163.7, 176.9, 180, 207.1, 239.4, 255.8, 260, 233.3, 151.7, 120] {
+      window.setFrame(
+        CGRect(x: -20000, y: -20000, width: diameter, height: diameter), display: true)
+      bubble.needsLayout = true
+      RunLoop.main.run(until: .now + 0.05)
+      let frame = placeholder.frame
+      #expect(abs(frame.midX - bubble.bounds.midX) <= 0.5, "\(diameter)：横向居中")
+      #expect(abs(frame.midY - bubble.bounds.midY) <= 0.5, "\(diameter)：竖向居中")
+      #expect(abs(frame.width - diameter * 0.32) <= 1, "\(diameter)：占三分之一")
+    }
+  }
+
   /// 授权注入成 .denied 的小窗（start 不碰摄像头），偏好在临时域
   static func camera() throws -> (RecordCamera, UserDefaults, String) {
     let suite = TestDefaults.name("kitty-test-camera-life")
@@ -320,4 +344,9 @@ struct RecordCameraTests {
     let unused = await off.cameraAllowed(withoutMicrophone: false)
     #expect(!unused.on && !unused.refused && !off.cameraDenied)
   }
+}
+
+/// 假装在 1x 屏上
+private final class OneXWindow: NSWindow {
+  override var backingScaleFactor: CGFloat { 1 }
 }

@@ -508,6 +508,12 @@ final class CameraBubble: NSView {
     placeholder.symbolConfiguration = .init(pointSize: 48, weight: .medium)
     placeholder.imageScaling = .scaleProportionallyUpOrDown
     placeholder.contentTintColor = Style.HUD.tertiaryText
+    // 占三分之一、居中：在这里摆一次，之后靠 autoresizing 按比例跟着边长走（四边和宽高都可伸缩 = 按原来的比例分）。
+    // 不在 layout() 里摆：布局回调里改带 autoresizing 约束的子视图 frame 会让约束失效（issue #6，钉图在 1x 屏上闪退）
+    placeholder.frame = bounds.insetBy(dx: bounds.width * 0.34, dy: bounds.height * 0.34)
+    placeholder.autoresizingMask = [
+      .width, .height, .minXMargin, .maxXMargin, .minYMargin, .maxYMargin,
+    ]
     addSubview(placeholder)
     addTrackingArea(
       NSTrackingArea(
@@ -547,7 +553,6 @@ final class CameraBubble: NSView {
     preview?.bounds = bounds
     preview?.position = CGPoint(x: bounds.midX, y: bounds.midY)
     CATransaction.commit()
-    placeholder.frame = bounds.insetBy(dx: bounds.width * 0.34, dy: bounds.height * 0.34)
   }
 
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
