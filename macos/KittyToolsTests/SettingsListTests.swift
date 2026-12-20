@@ -817,6 +817,35 @@ struct SettingsListTests {
     #expect(host == nil && session == nil)
   }
 
+  /// 0.12.0 测试版在 macOS 27.0.1 上那次闪退（2026-12-20，「Update Constraints in Window」轮数超过视图数）：外面那一列改
+  /// 宽度时安全区一路传到缓存页的宿主，它每次都请求更新约束，27.0.1 把请求再交给 SwiftUI 重排分栏、一轮排版里转不出来
+  /// （27.3 上转得出来，复现不了，这里只锁住断开的那一环）。缓存页挪到标题栏底下、大小不变、只有安全区变：宿主不再请求；
+  /// 大小靠 autoresizing 跟着缓存页，不在 layout() 里摆（issue #6）
+  @MainActor @Test func cachedSettingsIgnoreSafeArea() throws {
+    let window = OffscreenWindow(
+      contentRect: NSRect(x: -20000, y: -20000, width: 780, height: 600),
+      styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+    window.toolbar = NSToolbar(identifier: "cachedSettingsIgnoreSafeArea")
+    window.toolbarStyle = .unified
+    let box = try #require(window.contentView)
+    let cache = SettingsPageCache(frame: .init(x: 150, y: 0, width: 630, height: 560))
+    box.addSubview(cache)
+    cache.show(.clipboard, appearsActive: true) { _ in AnyView(Form { Text("A") }) }
+    let host = try #require(cache.subviews.first as? NSHostingView<AnyView>)
+    #expect(host.safeAreaRegions.isEmpty && host.autoresizingMask == [.width, .height])
+    window.layoutIfNeeded()
+    var requests = 0
+    for step in 1...12 {
+      // 顶边在标题栏那一截里上下挪：安全区的上边距变，宿主的大小不变
+      cache.setFrameOrigin(NSPoint(x: 150, y: Double(step % 4) * 9))
+      if host.needsUpdateConstraints { requests += 1 }
+      window.layoutIfNeeded()
+    }
+    #expect(requests == 0)
+    cache.setFrameSize(NSSize(width: 517.5, height: 401))
+    #expect(host.frame == cache.bounds)
+  }
+
   /// 真启动器页和窗口。切换命令表、直接跳到别名、再打开脚本栈，⌘[ 始终只退一层。
   @MainActor @Test func launcherCommandRoutes() async throws {
     let suite = "kitty-command-routes-\(UUID().uuidString)"

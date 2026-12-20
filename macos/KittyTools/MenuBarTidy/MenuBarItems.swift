@@ -560,7 +560,9 @@ nonisolated enum MenuBarItems {
   }
 
   /// 此刻有没有弹出菜单开着（菜单栏图标的菜单、App 的菜单、控制中心的面板都在 101 层），或者通知中心开着
-  /// （它那一扇差不多和屏幕一样高、不在 101 层；同一个进程画的桌面小组件矮得多，不算）
+  /// （它那一扇差不多和屏幕一样高、不在 101 层；同一个进程画的桌面小组件矮得多，不算）。
+  /// **通知横幅不算**（2026-12-20 本机 27.3 实测：横幅弹出来时也是 notificationcenterui 一扇整屏、同名的窗口）：原来横幅一出来，
+  /// 自动收回、面板临时放出的收回、指针离开系统图标后收回（D5）、晾衣绳都跟着等，「提醒」样式的通知不点掉就一直露着
   @MainActor static func menuIsOpen() -> Bool {
     guard
       let windows = CGWindowListCopyWindowInfo(
@@ -572,16 +574,91 @@ nonisolated enum MenuBarItems {
     let center = NSRunningApplication.runningApplications(
       withBundleIdentifier: "com.apple.notificationcenterui"
     ).first?.processIdentifier
-    return windows.contains { info in
+    var centerWindows: [CGWindowID] = []
+    for info in windows {
       // 几个点大的不算（看不见的锚点：Kitty 自己的分享面板没回话时挂着一个 1×1 的，能挂 10 分钟）
       if (info[kCGWindowLayer as String] as? Int) == popUp {
         let bounds = info[kCGWindowBounds as String] as? [String: CGFloat]
-        return (bounds?["Width"] ?? 0) >= 4 && (bounds?["Height"] ?? 0) >= 4
+        if (bounds?["Width"] ?? 0) >= 4 && (bounds?["Height"] ?? 0) >= 4 { return true }
+        continue
       }
       guard let center, (info[kCGWindowOwnerPID as String] as? pid_t) == center,
-        let bounds = info[kCGWindowBounds as String] as? [String: CGFloat]
-      else { return false }
-      return (bounds["Height"] ?? 0) >= tall
+        let bounds = info[kCGWindowBounds as String] as? [String: CGFloat],
+        (bounds["Height"] ?? 0) >= tall
+      else { continue }
+      centerWindows.append(info[kCGWindowNumber as String] as? CGWindowID ?? 0)
     }
+    guard let center, !centerWindows.isEmpty else { return false }
+    return !bannersOnly(center, windows: centerWindows, tall: tall)
+  }
+
+  /// 辅助功能树上的一个元素（认通知横幅用：先读出来，再由纯函数 onlyBanners 判断）
+  struct AXNode: Equatable, Sendable {
+    var role: String
+    var subrole: String?
+    var children: [AXNode] = []
+
+    /// 横幅：通知弹出来的那一条（AXNotificationCenterBanner，27.3 实测），「提醒」样式的按同一个前缀算（没实测）
+    var isBanner: Bool { subrole?.hasPrefix("AXNotificationCenter") == true }
+  }
+
+  /// 只往里看的容器：横幅外面套着的窗口、组、滚动区（27.3 实测：窗口 › 组 › 组 › 滚动区 › 横幅，旁边一个空的组）
+  static let bannerContainers: Set<String> = [kAXWindowRole, kAXGroupRole, kAXScrollAreaRole]
+
+  /// 通知中心那几扇整屏的窗口里只有横幅（纯函数）：横幅以外只能是一层层的容器（空的也行），至少一条横幅。通知中心真打开时
+  /// 有小组件、「编辑小组件」按钮、文字这些别的东西，就不是
+  static func onlyBanners(_ windows: [AXNode]) -> Bool {
+    var banners = 0
+    func walk(_ node: AXNode) -> Bool {
+      if node.isBanner {
+        banners += 1
+        return true
+      }
+      return bannerContainers.contains(node.role) && node.children.allSatisfy(walk)
+    }
+    return !windows.isEmpty && windows.allSatisfy(walk) && banners > 0
+  }
+
+  /// 上一次认的结果（同一组窗口 1 秒内不再读：自动收回、D5 每 0.3–1 秒问一次）
+  @MainActor private static var bannerCheck: (windows: [CGWindowID], only: Bool, at: Date)?
+
+  /// 通知中心那几扇整屏的窗口里只有横幅。辅助功能读不到（没授权、读不全、超时）就当通知中心开着：宁可多等，不在用户点开
+  /// 通知中心时收起。ponytail: 在主线程读（menuIsOpen 是同步的；只在有一扇整屏的通知中心窗口时读，最多 60 个元素、0.3 s
+  /// 封顶，结果留 1 秒）；通知中心进程卡住时每秒卡主线程约半秒，碰上了改成后台读、主线程用上一次的结果
+  @MainActor private static func bannersOnly(_ pid: pid_t, windows: [CGWindowID], tall: CGFloat)
+    -> Bool
+  {
+    if let check = bannerCheck, check.windows == windows, Date.now.timeIntervalSince(check.at) < 1 {
+      return check.only
+    }
+    var only = false
+    if AXIsProcessTrusted() {
+      var budget = 60
+      let deadline = Date.now.addingTimeInterval(0.3)
+      let read = children(AXUIElementCreateApplication(pid), kAXWindowsAttribute)
+        .filter { frame($0).height >= tall }
+        .map { node($0, depth: 0, budget: &budget, deadline: deadline) }
+      only = !read.contains(nil) && onlyBanners(read.compactMap { $0 })
+    }
+    bannerCheck = (windows, only, .now)
+    return only
+  }
+
+  /// 读一个元素：容器往下读，横幅和别的元素读到自己为止；深 8 层、共 budget 个、过了 deadline 就交回 nil（= 读不全）
+  private static func node(
+    _ element: AXUIElement, depth: Int, budget: inout Int, deadline: Date
+  ) -> AXNode? {
+    budget -= 1
+    guard budget >= 0, depth < 8, Date.now < deadline,
+      let role = string(element, kAXRoleAttribute)
+    else { return nil }
+    var node = AXNode(role: role, subrole: string(element, kAXSubroleAttribute))
+    guard !node.isBanner, bannerContainers.contains(role) else { return node }
+    for child in children(element) {
+      guard let read = self.node(child, depth: depth + 1, budget: &budget, deadline: deadline)
+      else { return nil }
+      node.children.append(read)
+    }
+    return node
   }
 }

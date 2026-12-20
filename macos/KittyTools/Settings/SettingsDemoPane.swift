@@ -13,7 +13,9 @@
 // - SettingsPane（挂在 SettingsNavigation 上：剪贴板页是单独一个宿主视图，环境只经导航状态带过去）：指着哪一行、那一行在窗口里的框、
 //   要不要窗格（工具栏开关，这台 Mac 自己的偏好 Prefs.settingsDemoPane，不注册默认值）、窗口放不放得下（SettingsWindow 量）
 // - 行（PaneRow，settingsAnchor 在登记成 .pane 的行上接）：指针在它上面动了、停 0.12 s 才报给窗格，离开表单不清（卡片停在最后那一行上）；
-//   亮一条 3 pt 强调色、淡淡一层强调色底。行的框用 .global：设置窗里套的几个宿主视图都按窗口算（2026-12-18 实测）。
+//   指针在哪一行上，哪一行铺一层淡底（Style.hoverFill，同系统设置）：指针一进来就亮、离开就灭，不等窗格、不淡入淡出
+//   （2026-12-20 用户：原来左边一条 3 pt 强调色 + 强调色底，跟着窗格停 0.12 s 才换、再淡入，「迟滞感很严重」）；
+//   内容从没动的指针底下滑过不亮（同窗格）。行的框用 .global：设置窗里套的几个宿主视图都按窗口算（2026-12-18 实测）。
 //   **滚动时不许有活**（2026-12-20 用户：滚动「非常非常卡」，尤其插件页；屏外量每滚一帧主线程：插件页窗格关着 3.8 ms、
 //   指着一行 6.5 ms、滚过一行换一张插件画面 15.8 ms——换一张约 50 ms，各行一直量 .global 的框本身就占 1.3–1.8 ms）：
 //   只有指着的那一行量框；内容从没动的指针底下滑过不算指着（SettingsPane.hover）；卡片等滚动停下 0.15 s 再跟过去（follow）
@@ -102,14 +104,15 @@ import SwiftUI
   /// 指着的那一行挪了以后停多久卡片才跟过去：滚动当中不每帧挪
   static let settle: Duration = .milliseconds(150)
 
-  /// 指针在一行上动了（pointer：窗口坐标）。没动的不算（滚动）；停够 dwell 才换过去
-  func hover(_ item: SettingsItem, detail: String?, at pointer: CGPoint) {
-    guard pointer != self.pointer else { return }
+  /// 指针在一行上动了（pointer：窗口坐标）。没动的不算（滚动），返回 false；停够 dwell 才换过去
+  @discardableResult func hover(_ item: SettingsItem, detail: String?, at pointer: CGPoint) -> Bool
+  {
+    guard pointer != self.pointer else { return false }
     self.pointer = pointer
-    if let pending, pending.item == item, pending.detail == detail { return }
+    if let pending, pending.item == item, pending.detail == detail { return true }
     pending?.task.cancel()
     pending = nil
-    guard item != self.item || detail != self.detail else { return }
+    guard item != self.item || detail != self.detail else { return true }
     let task = Task { [weak self] in
       try? await Task.sleep(for: Self.dwell)
       guard !Task.isCancelled, let self else { return }
@@ -117,6 +120,7 @@ import SwiftUI
       self.point(at: item, detail: detail, frame: nil)
     }
     pending = (item, detail, task)
+    return true
   }
 
   /// 指到一行上（frame：它在窗口里的框；nil = 等那一行自己量到了报上来，卡片先留在原处）
@@ -289,19 +293,20 @@ extension View {
     modifier(PaneSpotMark(ring: AnyHashable(id), members: nil))
   }
 
-  /// 设置里的一行接到窗格上（SettingsAnchor 在登记成 .pane 的行上接）：停上去报给窗格、亮那一条
+  /// 设置里的一行接到窗格上（SettingsAnchor 在登记成 .pane 的行上接）：停上去报给窗格、铺一层淡底
   func paneRow(_ item: SettingsItem, pane: SettingsPane) -> some View {
-    modifier(PaneRow(item: item, detail: nil, pane: pane, marks: true))
+    modifier(PaneRow(item: item, detail: nil, pane: pane, marks: true, fills: true))
   }
 
-  /// 一个登记项底下的又一行（某个功能、主界面的一格、一家浏览器…）：停上去报给窗格，画面按 detail 指它那一块；亮它自己那一条
-  func paneRow(_ item: SettingsItem, detail: String) -> some View {
-    modifier(PaneHover(item: item, detail: detail, marks: true))
+  /// 一个登记项底下的又一行（某个功能、主界面的一格、一家浏览器…）：停上去报给窗格，画面按 detail 指它那一块；铺它自己的淡底
+  /// （fills: false = 不是整行、自己有悬停底的小格子，如菜单栏收纳那排图标）
+  func paneRow(_ item: SettingsItem, detail: String, fills: Bool = true) -> some View {
+    modifier(PaneHover(item: item, detail: detail, marks: true, fills: fills))
   }
 
-  /// 同一行的另一块（排除的 App 列表本身）：只报指针，不另画那一条
+  /// 同一行的另一块（排除的 App 列表本身）：只报指针，不另铺底
   func paneHover(_ item: SettingsItem) -> some View {
-    modifier(PaneHover(item: item, detail: nil, marks: false))
+    modifier(PaneHover(item: item, detail: nil, marks: false, fills: false))
   }
 }
 
@@ -331,19 +336,23 @@ private struct PaneSpotMark: ViewModifier {
   }
 }
 
-/// 设置里接到窗格上的一行：指针在上面动了报给窗格（SettingsPane.hover）；只有指着的那一行量自己的框（marks 那一块：
+/// 设置里接到窗格上的一行：指针在上面动了报给窗格（SettingsPane.hover）、铺淡底；只有指着的那一行量自己的框（marks 那一块：
 /// 同一行的另一块不量，免得两块轮流报、卡片来回跳）
 private struct PaneRow: ViewModifier {
   let item: SettingsItem
   let detail: String?
   let pane: SettingsPane
   let marks: Bool
+  /// 铺淡底（整行才铺）
+  let fills: Bool
+  /// 指针在这一行上（自己记：只重画这一行，不让整页的行都跟着窗格的状态重算）
+  @State private var hovered = false
 
   func body(content: Content) -> some View {
     let isOn = pane.item == item && pane.detail == detail
     content
       .background {
-        if marks { PaneRowMark(isOn: isOn) }
+        if fills && hovered { PaneRowMark() }
       }
       .background {
         if marks && isOn {
@@ -356,7 +365,13 @@ private struct PaneRow: ViewModifier {
         }
       }
       .onContinuousHover(coordinateSpace: .global) { phase in
-        if case .active(let pointer) = phase { pane.hover(item, detail: detail, at: pointer) }
+        switch phase {
+        case .active(let pointer):
+          // 内容从没动的指针底下滑过（滚动）不亮
+          if pane.hover(item, detail: detail, at: pointer), !hovered { hovered = true }
+        case .ended:
+          if hovered { hovered = false }
+        }
       }
   }
 }
@@ -365,34 +380,27 @@ private struct PaneHover: ViewModifier {
   let item: SettingsItem
   let detail: String?
   let marks: Bool
+  let fills: Bool
   @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
 
   func body(content: Content) -> some View {
     if let pane = navigation?.pane {
-      content.modifier(PaneRow(item: item, detail: detail, pane: pane, marks: marks))
+      content.modifier(
+        PaneRow(item: item, detail: detail, pane: pane, marks: marks, fills: fills))
     } else {
       content
     }
   }
 }
 
-/// 指着的那一行：左边一条 3 pt 强调色、淡淡一层强调色底（铺到分组的两边）
+/// 指针底下那一行的淡底：一下子出、一下子没。分组表单每行四边各留 10 pt（macOS 27 屏外量的），铺满到两边和上下的
+/// 分隔线（分隔线还看得见）；分组首尾两行由表单裁成圆角
 private struct PaneRowMark: View {
-  let isOn: Bool
-
   var body: some View {
-    ZStack(alignment: .leading) {
-      Rectangle().fill(Style.brand.opacity(0.07))
-      RoundedRectangle(cornerRadius: 1.5, style: .circular).fill(Style.brand)
-        .frame(width: 3)
-        .padding(.vertical, 3)
-    }
-    .padding(.horizontal, -10)
-    .padding(.vertical, -6)
-    .opacity(isOn ? 1 : 0)
-    .animation(Style.Curve.hover, value: isOn)
-    .allowsHitTesting(false)
-    .accessibilityHidden(true)
+    Rectangle().fill(Style.hoverFill)
+      .padding(-10)
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
   }
 }
 
@@ -411,17 +419,21 @@ struct SettingsPaneColumn: View {
     let pane = navigation.pane
     let target = pane.target(on: page, path: navigation.path)
     let top = top(row: target.item == nil ? nil : pane.rowFrame)
-    SettingsPaneCard(page: page, item: target.item, detail: target.detail)
-      .onGeometryChange(for: CGFloat.self) {
-        $0.size.height
-      } action: {
-        cardHeight = $0
+    // 卡片摆在一块不占尺寸的底上（overlay）：换一行卡片高矮一变，这一栏报给窗口的尺寸不跟着变——不然整扇窗口连左边的表单
+    // 都要重新排一遍（2026-12-20 屏上量：换一行主线程 34–50 ms、最长 155 ms，只摆一张卡时 14–20 ms）
+    Color.clear
+      .overlay(alignment: .top) {
+        SettingsPaneCard(page: page, item: target.item, detail: target.detail)
+          .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+          } action: {
+            cardHeight = $0
+          }
+          .padding(.horizontal, Self.margin)
+          .offset(y: top)
+          // 减弱动态效果：一下子到那一行旁边
+          .animation(reduceMotion ? nil : Style.Motion.settle.curve, value: top)
       }
-      .padding(.horizontal, Self.margin)
-      .offset(y: top)
-      // 减弱动态效果：一下子到那一行旁边
-      .animation(reduceMotion ? nil : Style.Motion.settle.curve, value: top)
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
       .onGeometryChange(for: CGRect.self) {
         $0.frame(in: .global)
       } action: {

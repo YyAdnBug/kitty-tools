@@ -88,11 +88,6 @@ final class SettingsPageCache: NSView {
     }
   }
 
-  override func layout() {
-    super.layout()
-    current?.host.frame = bounds
-  }
-
   override func hitTest(_ point: NSPoint) -> NSView? {
     current == nil ? nil : super.hitTest(point)
   }
@@ -127,14 +122,19 @@ final class SettingsPageCache: NSView {
       current = next
       next.session.appearsActive = appearsActive
       if windowVisible { next.session.resume() }
-      next.host.frame = bounds
       next.host.isHidden = false
     } else {
       let session = SettingsPageSession(appearsActive: appearsActive)
       if !windowVisible { session.pause() }
       let host = NSHostingView(rootView: build(session))
+      // 2026-12-20 0.12.0 测试版在 macOS 27.0.1 上闪退（「Update Constraints in Window」轮数超过视图数）：外面那一列改宽度时
+      // 安全区一路传下来，这个宿主自己盯着安全区、每次都请求更新约束，27.0.1 把分栏里的请求再交给 SwiftUI 重排分栏，
+      // 一轮排版里转不出来。这一页已经摆在外面算好安全区的地方，不再自己看；大小靠 autoresizing 铺满，不在 layout() 里摆
+      // （布局回调里改带 autoresizing 约束的子视图 frame 会让约束失效，issue #6）
       host.sizingOptions = []
+      host.safeAreaRegions = []
       host.frame = bounds
+      host.autoresizingMask = [.width, .height]
       current = Entry(page: page, session: session, host: host)
       addSubview(host)
     }

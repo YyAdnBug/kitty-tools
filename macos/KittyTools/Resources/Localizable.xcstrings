@@ -21010,6 +21010,16 @@
         }
       }
     },
+    "分类" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Category"
+          }
+        }
+      }
+    },
     "分组的名字" : {
       "localizations" : {
         "en" : {
@@ -27882,6 +27892,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The icon isn’t an image"
+          }
+        }
+      }
+    },
+    "图标先都露着，醒来或重开插件时再试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icons stay visible for now; trying again after waking or when the plugin is turned back on"
           }
         }
       }
@@ -61129,6 +61149,16 @@
         }
       }
     },
+    "系统不让收起菜单栏图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS refused to hide menu bar icons"
+          }
+        }
+      }
+    },
     "系统也用三指的时候（触控板设置里「查询与数据检测器」选了三指轻点，或者在 辅助功能 › 指针控制 › 触控板选项 里打开了三指拖移），那几行下面会写出来；照样能设，只是系统也会响应。" : {
       "localizations" : {
         "en" : {
@@ -61195,6 +61225,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "System Commands"
+          }
+        }
+      }
+    },
+    "系统图标，一直显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System icon, always shown"
           }
         }
       }
@@ -68269,6 +68309,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This one isn’t finished yet"
+          }
+        }
+      }
+    },
+    "这一版 macOS 拒绝了收起菜单栏图标的请求：图标先都露着，醒来或重开插件时再试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This version of macOS refused to hide menu bar icons: all icons stay visible for now, and Kitty Tools tries again after your Mac wakes or the plugin is turned back on"
           }
         }
       }
