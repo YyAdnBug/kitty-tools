@@ -30,8 +30,10 @@ import UniformTypeIdentifiers
   var pin: @MainActor (ShotHistory.Item) -> Void = { _ in }
   var recognize: @MainActor (ShotHistory.Item) -> Void = { _ in }
   var edit: @MainActor (ShotHistory.Item) -> Void = { _ in }
-  /// 录屏转成 GIF / 压缩（第四轮体检 U1：原来只有角落的视频卡上有，卡片滑走就找不到了；VideoJob.available 给哪几件）
-  var convert: @MainActor (ShotHistory.Item, VideoJob) -> Void = { _, _ in }
+  /// 录屏转成 GIF / 压缩（第四轮体检 U1：原来只有角落的视频卡上有，卡片滑走就找不到了；VideoJob.available 给哪几件）。
+  /// onLine：从晾衣绳上的卡点的——做好的那份也挂上绳子（同角落的视频卡做好叠一张新卡，2026-12-20：原来只进历史，
+  /// 绳子上什么都没多）；历史窗口里点的只进历史
+  var convert: @MainActor (ShotHistory.Item, VideoJob, _ onLine: Bool) -> Void = { _, _, _ in }
   /// 录屏、录音转文字（插件「转文字」第 3 批）：开文字稿窗口
   var transcribe: @MainActor (ShotHistory.Item) -> Void = { _ in }
   /// 多选时一起做（2026-10-27）：拷贝写成几个文件进剪贴板（剪贴板只装得下一张图），存储一次说一句话
@@ -619,14 +621,14 @@ import UniformTypeIdentifiers
   }
 
   /// 「修剪…」（第七轮体检 N5；历史窗口、晾衣绳共用）：只有录屏有这一项（canTrim）。开修剪窗口，选好了照转 GIF / 压缩那条路
-  /// （actions.convert → VideoJob：进度岛、结果岛，做好的修剪版记进历史）
-  static func trim(_ item: Item, actions: ShotActions) {
+  /// （actions.convert → VideoJob：进度岛、结果岛，做好的修剪版记进历史；onLine 同 convert：从绳子上点的挂上绳子）
+  static func trim(_ item: Item, actions: ShotActions, onLine: Bool = false) {
     guard let path = item.filePath, fileExists(item) else {
       return actions.notice(String(localized: "文件已经不在了"), true)
     }
     VideoTrimWindow.show(
       URL(filePath: path), notice: { actions.notice($0, true) },
-      trimmed: { actions.convert(item, .trim($0)) })
+      trimmed: { actions.convert(item, .trim($0), onLine) })
   }
 
   static func canTrim(_ item: Item) -> Bool { item.kind == .video && item.filePath != nil }

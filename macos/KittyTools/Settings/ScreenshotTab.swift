@@ -28,6 +28,7 @@ struct ScreenshotTab: View {
   @AppStorage(Prefs.screenshotShutterSound) private var shutterSound = true
   @AppStorage(Prefs.screenshotCursor) private var cursor = false
   @AppStorage(Prefs.captureHideDesktopIcons) private var hidesDesktopIcons = false
+  @AppStorage(Prefs.captureFreezesPointerScreen) private var freezesPointerScreen = false
   @AppStorage(Prefs.screenshotPlacement) private var placement = Prefs.ShotPlacement.corner
     .rawValue
   @AppStorage(Prefs.screenshotToolbarAlign) private var toolbarAlign = "right"
@@ -339,6 +340,14 @@ struct ScreenshotTab: View {
         // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew）
         .onChange(of: keepsColors) { WhatsNew.touch(section: "框选时保持屏幕原色", of: .screenshot) }
         .settingsAnchor(.screenshotKeepsColors)
+        SettingRow(
+          title: "只冻结鼠标所在的屏幕", subtitle: "其他屏幕照常显示，视频不停",
+          info: "接了几块屏时有用：按快捷键时鼠标在哪块屏，就只在那块屏上框选；截取上次区域时是上次区域所在的那块。还没框选时点一下其他屏幕就收起。"
+        ) {
+          Toggle("只冻结鼠标所在的屏幕", isOn: $freezesPointerScreen)
+            .toggleStyle(.accentSwitch)
+        }
+        .settingsAnchor(.screenshotPointerScreen)
         SettingRow(
           title: "框选时显示操作提示",
           info: "拖动框选、单击选中、双击直接拷贝这些，3 秒后自己淡出。"

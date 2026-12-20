@@ -22,6 +22,8 @@ extension ScreenshotPane {
         spot: Spot.element, tag: "认出的这一块", note: "指针停在侧栏、按钮、网页里的图上就框出那一块，单击截下；关着只认整扇窗口。")
     case .screenshotKeepsColors?:
       PanePoint(spot: Spot.dim, tag: "选区外", note: "关着时选区外压暗；开着屏幕保持原色，取色更准。")
+    case .screenshotPointerScreen?:
+      PanePoint(note: "接了几块屏时只在鼠标所在的那块屏上框选，其他屏照常显示、视频不停；还没框选时点一下其他屏就收起。")
     case .screenshotHint?:
       PanePoint(spot: Spot.hint, tag: "操作提示", note: "开始框选时屏幕顶上一行操作提示，3 秒后自己淡出。")
     case .screenshotHideDesktop?:

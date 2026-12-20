@@ -91,7 +91,7 @@ extension AppDelegate {
       let cursor = !autoTranslate && UserDefaults.standard.bool(forKey: Prefs.screenshotCursor)
       guard
         let outcome = await frozenSelection(
-          feature, cursor: cursor,
+          feature, cursor: cursor, region: repeatingLastRegion ? lastRegion : nil,
           {
             await RegionSelector.capture(
               $0, lastRegion: lastRegion, preselect: repeatingLastRegion,
@@ -580,9 +580,10 @@ extension AppDelegate {
 
   /// 查屏幕录制授权 → 冻结各屏（本 App 开着的窗口留在画面里）→ 暂停全局热键框选 → 遮罩收起后把 key 还给截图前的
   /// key 窗口（还开着的话；只 makeKey，不激活本 App）。没授权 / 截屏失败时用刘海提示，返回 nil。
-  /// 框选期间别的热键会弹出浮层抢走 key（遮罩就收不到 Esc）；设置里正在录快捷键时热键本来就停着，结束后不能替它恢复
+  /// 框选期间别的热键会弹出浮层抢走 key（遮罩就收不到 Esc）；设置里正在录快捷键时热键本来就停着，结束后不能替它恢复。
+  /// region：一开始就选中的上次区域（「只冻结鼠标所在的屏幕」开着时冻结它所在的那块屏）
   func frozenSelection<T>(
-    _ feature: LocalizedStringResource, cursor: Bool = false,
+    _ feature: LocalizedStringResource, cursor: Bool = false, region: CGRect? = nil,
     _ select: ([ScreenCapture.Shot]) async -> T?
   ) async -> T? {
     guard screenRecordingAllowed(for: feature) else {
@@ -593,10 +594,11 @@ extension AppDelegate {
     do {
       // 本 App 的菜单开着（热键在菜单开着时按的、延时截图数完时开着）：拍进去，冻结完再收（HotKeyCenter.watch）
       let menus = hotKeys.openMenu != nil
+      let only = ScreenCapture.pointerScreen(region: region)
       // 截屏的系统服务不返回时最多等 5 秒（E22）：不然 isCapturing 一直为真，截图家族的热键全被静默忽略
       let frozen = try await ScreenCapture.within(
         ScreenCapture.freezeTimeout,
-        { try await ScreenCapture.freeze(cursor: cursor, menus: menus) })
+        { try await ScreenCapture.freeze(cursor: cursor, menus: menus, only: only) })
       await closeAfterFreeze()
       guard let frozen else {
         island.show("截屏没有响应", detail: "请再试一次", tone: .warning)

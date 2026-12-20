@@ -360,12 +360,12 @@ import SwiftUI
     case .open: ShotHistory.open(item, notice: actions.notice)
     case .share: actions.share(item)
     case .upload: actions.upload(item)
-    case .trim: ShotHistory.trim(item, actions: actions)
+    case .trim: ShotHistory.trim(item, actions: actions, onLine: true)
     case .unpeg: unpeg(item.id, undoable: true)
     case .keep: keep(item.id, true)
     case .unkeep: keep(item.id, false)
-    case .gif: actions.convert(item, .gif)
-    case .compress: actions.convert(item, .compress)
+    case .gif: actions.convert(item, .gif, true)
+    case .compress: actions.convert(item, .compress, true)
     case .transcribe: actions.transcribe(item)
     // 绳子上没有这几样（menu 里不给）
     case .trash, .close: break

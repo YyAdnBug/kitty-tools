@@ -1,4 +1,5 @@
-// 框选会话：每块屏幕盖一个全屏遮罩（SelectionOverlay）画冻结帧，选区只在一块屏上。两种用法：
+// 框选会话：每块冻结了的屏幕盖一个全屏遮罩（SelectionOverlay）画冻结帧，选区只在一块屏上（「只冻结鼠标所在的屏幕」
+// 开着时只有一块，别的屏照常显示、还没框选时点它就收起）。两种用法：
 // - 截图翻译 / 识字 select：拖动框选（⇧ 正方形、⌥ 从中心、空格平移、吸附窗口边），松手确认，Esc / 右键取消；
 // - 截图 capture：悬停高亮窗口，或窗口里指针下的元素（设置 › 截图开着、有辅助功能授权时：滚轮换大小、Tab 只认窗口，
 //   ElementFinder）/ 单击截下那一块、确认后可调整选区和标注，↩ 复制、⌘S 保存、⇧⌘S 另存为、T 钉图、
@@ -472,6 +473,8 @@ final class SelectionSession {
     UserDefaults.standard.bool(forKey: Prefs.screenshotFindsWebElements)
   }
   private var overlays: [SelectionOverlay] = []
+  /// 只冻结了一块屏（设置 › 截图「只冻结鼠标所在的屏幕」）时，看没盖遮罩的屏上的点击（别的 App 收到的才进全局监听）
+  private var outsideClicks: Any?
   /// 各屏的画面（start 时填上；单测直接放几个屏外窗口里的视图进来，不弹遮罩）
   var views: [SelectionView] = []
   /// 交回结果（单测直接接上它，不走 start 弹遮罩）
@@ -509,6 +512,17 @@ final class SelectionSession {
     let view = key.selectionView
     view.mouse = view.clamped(view.convert(key.convertPoint(fromScreen: mouse), from: nil))
     if preselectsLastRegion { selectLastRegion() }
+    // 有屏没冻住：还没框选时点到那块屏就收起这次框选（那一下照常落到底下的 App 上）；选了、画了的不收，点回遮罩接着来
+    if overlays.count < NSScreen.screens.count {
+      outsideClicks = NSEvent.addGlobalMonitorForEvents(
+        matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+      ) { [weak self] _ in
+        MainActor.assumeIsolated {
+          guard let self, !self.hasSelection(besides: nil) else { return }
+          self.finish(nil)
+        }
+      }
+    }
   }
 
   /// 日志里框选交回了什么（英文标识：在 Log 调用外面拼的词不进多语言目录）
@@ -587,6 +601,8 @@ final class SelectionSession {
     guard let continuation else { return }
     self.continuation = nil
     Log.screenshot.info("框选结束：\(Self.outcomeLabel(outcome))")
+    if let outsideClicks { NSEvent.removeMonitor(outsideClicks) }
+    outsideClicks = nil
     // 会话收了：还在跑的翻译停掉，剩下的段不该继续往服务发请求（Esc 那条由 cancelTranslation 自己再兜一次）
     for view in views {
       view.cancelTranslation()

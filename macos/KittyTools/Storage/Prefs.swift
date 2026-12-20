@@ -212,6 +212,10 @@ enum Prefs {
   /// 截图、录屏时隐藏桌面图标（第四轮体检 X9，默认关；Windows CaptureHideDesktopIcons）：访达画桌面图标的那扇窗口
   /// 不进冻结帧、不进录屏画面（ScreenCapture.desktopIconWindows）。识字、截图翻译用的同一张冻结帧，也不带
   static let captureHideDesktopIcons = "captureHideDesktopIcons"
+  /// 只冻结鼠标所在的屏幕（2026-12-20 用户反馈：副屏在放视频，截主屏时不想它也停住；默认关；Windows CaptureFreezePointerScreen）：
+  /// 按快捷键时只截鼠标那块屏、只在那块屏上盖遮罩，别的屏照常显示（ScreenCapture.pointerScreen）。截图、截图翻译、识字、
+  /// 录屏的框选都管；截取上次区域冻结上次区域所在的那块屏
+  static let captureFreezesPointerScreen = "captureFreezesPointerScreen"
   /// 截完图放哪（2026-10-26 晾衣绳拍板 B1，ShotPlacement 的 rawValue）：corner 右下角的常驻缩略图（默认，
   /// 体检 D18 原来那样）/ clothesline 挂到屏幕顶上的晾衣绳上 / none 都不要（只进历史，飞行卡片落地停 0.9 s 就滑走）
   static let screenshotPlacement = "screenshotPlacement"
@@ -1088,6 +1092,7 @@ enum Prefs {
       screenshotShutterSound: true,
       screenshotCursor: false,
       captureHideDesktopIcons: false,
+      captureFreezesPointerScreen: false,
       screenshotPlacement: ShotPlacement.corner.rawValue,
       clotheslineReveal: ClotheslineReveal.left.rawValue,
       clotheslineRevealDelay: 0.3,

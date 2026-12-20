@@ -11222,6 +11222,23 @@
         }
       }
     },
+    "search.screenshot.pointerScreen" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freeze,Screen,Second Screen,Multiple Displays,External Display,Monitor,Video"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "冻结,屏幕,副屏,多屏,外接屏,显示器,视频"
+          }
+        }
+      }
+    },
     "search.screenshot.releaseOCR" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -20347,6 +20364,16 @@
         }
       }
     },
+    "其他屏幕照常显示，视频不停" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other screens stay live, videos keep playing"
+          }
+        }
+      }
+    },
     "其他文件夹" : {
       "localizations" : {
         "en" : {
@@ -24845,6 +24872,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Only the first part was written: it hit this service’s output limit"
+          }
+        }
+      }
+    },
+    "只冻结鼠标所在的屏幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freeze only the screen with the pointer"
           }
         }
       }
@@ -43759,6 +43796,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Can’t catch the keys"
+          }
+        }
+      }
+    },
+    "接了几块屏时只在鼠标所在的那块屏上框选，其他屏照常显示、视频不停；还没框选时点一下其他屏就收起。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With several screens, you select only on the screen with the pointer; other screens stay live and videos keep playing. Click another screen before selecting to dismiss."
+          }
+        }
+      }
+    },
+    "接了几块屏时有用：按快捷键时鼠标在哪块屏，就只在那块屏上框选；截取上次区域时是上次区域所在的那块。还没框选时点一下其他屏幕就收起。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For multiple displays: you select on the screen the pointer is on when you press the shortcut; Capture Previous Area uses the screen that area is on. Click another screen before selecting to cancel."
           }
         }
       }
