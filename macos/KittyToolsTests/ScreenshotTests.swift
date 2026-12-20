@@ -481,6 +481,30 @@ struct ScreenshotTests {
     )
   }
 
+  @Test func freezingOnlyThePointerScreen() {
+    // 只冻结鼠标所在的屏幕（2026-12-20）：默认关；冻鼠标那块（含上边），截取上次区域时冻上次区域那块，都对不上时 nil = 每块屏
+    #expect(Prefs.defaults[Prefs.captureFreezesPointerScreen] as? Bool == false)
+    let screens = [
+      CGRect(x: 0, y: 0, width: 1512, height: 982),
+      CGRect(x: 1512, y: 0, width: 1920, height: 1080),
+    ]
+    #expect(
+      ScreenCapture.frozenScreen(mouse: CGPoint(x: 100, y: 100), region: nil, in: screens) == 0)
+    #expect(
+      ScreenCapture.frozenScreen(mouse: CGPoint(x: 2000, y: 1080), region: nil, in: screens) == 1)
+    #expect(
+      ScreenCapture.frozenScreen(
+        mouse: CGPoint(x: 100, y: 100), region: CGRect(x: 1400, y: 100, width: 400, height: 200),
+        in: screens) == 1)
+    // 上次区域已经不在任何屏上：按鼠标
+    #expect(
+      ScreenCapture.frozenScreen(
+        mouse: CGPoint(x: 100, y: 100), region: CGRect(x: 5000, y: 0, width: 10, height: 10),
+        in: screens) == 0)
+    #expect(
+      ScreenCapture.frozenScreen(mouse: CGPoint(x: 9000, y: 0), region: nil, in: screens) == nil)
+  }
+
   @Test func magnifierSamplesSRGB() throws {
     // 上半红、下半蓝（sRGB）：按左上原点取像素，色值按 sRGB 原样读出；靠边时超出图的部分补黑、中心仍是该像素
     let image = try Self.image(size: 20) { context in
