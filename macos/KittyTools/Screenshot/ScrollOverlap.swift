@@ -71,11 +71,13 @@ nonisolated enum ScrollOverlap {
       return (wDiff / wSum) * (1.0 + Double(abs(dy)) / Double(workH * 10))
     }
 
-    // 粗扫：隔 3 行比一次，保留前 5 个彼此相隔 ≥ 8 的候选波谷
+    // 粗扫：小图隔 3 行比一次，大图把每个位移的采样控制在约 100 行，保留前 8 个彼此相隔 ≥ 8 的候选波谷
     var coarse: [(dy: Int, sc: Double)] = []
     var cDy = -maxDy
     while cDy <= maxDy {
-      let sc = score1D(at: cDy, rowStep: 3)
+      // 取奇数步长，避免只采到隔行底色或恰好每次都跳过同一段文字。
+      let step = max(3, (workH - abs(cDy)) / 96)
+      let sc = score1D(at: cDy, rowStep: step | 1)
       if sc < .greatestFiniteMagnitude { coarse.append((cDy, sc)) }
       cDy += 1
     }
@@ -83,7 +85,7 @@ nonisolated enum ScrollOverlap {
     var topCands: [(dy: Int, sc: Double)] = []
     for cand in coarse where !topCands.contains(where: { abs($0.dy - cand.dy) < 8 }) {
       topCands.append(cand)
-      if topCands.count == 5 { break }
+      if topCands.count == 8 { break }
     }
 
     // 围绕候选逐行精扫，保留误差足够小的
@@ -105,22 +107,37 @@ nonisolated enum ScrollOverlap {
     fineCands.sort { a, b in a.sc != b.sc ? a.sc < b.sc : abs(a.dy) < abs(b.dy) }
     guard !fineCands.isEmpty else { return nil }
 
-    // 逐像素核对前 4 个候选（含 ±1 像素），收集每个位移的精确误差（同一个 dy 只留最小的）
+    // 逐像素核对候选（含 ±1 像素），收集每个位移的精确误差（同一个 dy 只留最小的）
     var scored: [Int: (exact: Double, score: Double)] = [:]
-    for cand in fineCands.prefix(4) {
+    for cand in fineCands {
       for dy in max(-maxDy, cand.dy - 1)...min(maxDy, cand.dy + 1) {
         guard
-          let exact = verify2D(
-            anchorPixels: anchorPixels, currPixels: currPixels, width: width, compared: compared,
-            height: height, anchor: anchor, curr: curr, workTop: workTop, workBottom: workBottom,
-            dy: dy, activeMask: activeMask)
+          !conflicts(
+            anchorPixels, currPixels, width: width, compared: compared,
+            band: workTop..<workBottom, dy: dy)
+        else { continue }
+        // 半像素混色可能发生在任一帧。新帧是清晰的那张时，用它的相邻行去解释上一帧。
+        let forward = verify2D(
+          anchorPixels: anchorPixels, currPixels: currPixels, width: width, compared: compared,
+          height: height, anchor: anchor, curr: curr, workTop: workTop, workBottom: workBottom,
+          dy: dy, activeMask: activeMask)
+        guard
+          let exact = forward
+            ?? verify2D(
+              anchorPixels: currPixels, currPixels: anchorPixels, width: width, compared: compared,
+              height: height, anchor: curr, curr: anchor, workTop: workTop, workBottom: workBottom,
+              dy: -dy, activeMask: activeMask)
         else { continue }
         if let existing = scored[dy], existing.exact <= exact { continue }
         scored[dy] = (exact, score1D(at: dy, rowStep: 1))
       }
     }
-    guard let best = scored.min(by: { $0.value.exact < $1.value.exact }) else { return nil }
-    // 逐像素误差太大就是没对上（稀疏内容里重复的笔画在错误位移处碰巧对上时，误差会高）
+    // 相邻两个像素的截断误差可能同为零，按签名误差细分，避免字典遍历顺序影响接缝。
+    guard
+      let best = scored.min(by: {
+        ($0.value.exact, $0.value.score, $0.key) < ($1.value.exact, $1.value.score, $1.key)
+      })
+    else { return nil }
     // 逐像素误差太大就是没对上（zero-fraction 已在 verify2D 里卡过，这里再兜一道）
     guard best.value.exact <= 14 else { return nil }
     // 别的候选（隔开 ≥ 3 行）和最好的差不多 → 分不清，报对不上。不靠预测、不按 |dy| 挑：
@@ -177,17 +194,16 @@ nonisolated enum ScrollOverlap {
     let startY = max(workTop, workTop - dy)
     let endY = min(workBottom, workBottom - dy)
     guard endY - startY >= 16 else { return nil }
-
     let x0 = min(4, max(1, compared / 16))
     let span = max(16, compared - x0)
     var xs: [Int] = []
-    // 在动的分区里每 2 个像素采一个点（最多 400 个）：稀疏的笔画、行号这种很窄的区别，采样稀了会整段漏掉，
+    // 在动的分区里每 2 个像素采一个点：稀疏的笔画、行号这种很窄的区别，采样稀了会整段漏掉，
     // 错误位移也算成 0 误差（维护者反馈电子表格行号看不到）。兜底才跑，密一点也不影响平时。
     for b in 0..<RowSignatures.partitions where activeMask & (1 << b) != 0 {
       let lo = x0 + span * b / 16
       let hi = min(compared, x0 + span * (b + 1) / 16)
       var x = lo
-      while x < hi, xs.count < 400 {
+      while x < hi {
         xs.append(x)
         x += 2
       }
@@ -270,6 +286,68 @@ nonisolated enum ScrollOverlap {
     // 不足 8 个）就判不清，对不上（mac-overlay-panel §10）
     guard distinctive >= 8, distinctiveZero * 10 >= distinctive * 9 else { return nil }
     return trimmedMean(errors, keepPercent: 85)
+  }
+
+  /// 一列行号的差异会淹没在整页重复的文字里。排除原地不动的侧栏，在全宽找位移解释不了的笔画。
+  /// 跳过重叠区首尾一行（平滑会混入表头），至少两处相隔较远的冲突才否决，容许局部光标闪烁。
+  static func conflicts(
+    _ a: [UInt8], _ b: [UInt8], width: Int, compared: Int, band: Range<Int>, dy: Int
+  ) -> Bool {
+    let start = max(band.lowerBound, band.lowerBound - dy) + 1
+    let end = min(band.upperBound, band.upperBound - dy) - 1
+    guard end > start else { return false }
+    let gap = max(8, (end - start) / 5)
+    // RGB 三通道合计允许 24 级的抗锯齿差异。同一行至少两点有差异才算一次冲突。
+    // 选区可能多框进一小块桌面，浮动滚动条就落在比较区里。只在发现冲突时核对那一列，
+    // 和 fuzzyMatch 一样，原地变过的行超过二十分之一才算正文，滑块只挪几行不算。
+    var moving: [Int: Bool] = [:]
+    func moves(_ x: Int) -> Bool {
+      if let known = moving[x] { return known }
+      var changes = 0
+      for y in band where rgb(a, x, y, width) != rgb(b, x, y, width) {
+        changes += 1
+        if changes > band.count / 20 {
+          moving[x] = true
+          return true
+        }
+      }
+      moving[x] = false
+      return false
+    }
+    var first: Int?
+    for y in start..<end {
+      if let first, y - first < gap { continue }
+      let ay = y + dy
+      var different = 0
+      for x in 0..<compared {
+        let pa = rgb(a, x, ay, width)
+        let pb = rgb(b, x, y, width)
+        guard dist(pa, pb) > 24 else { continue }
+        if pa == rgb(b, x, ay, width), pb == rgb(a, x, y, width) { continue }
+        // 两帧都有可能停在半像素上。允许混入相邻行的颜色。
+        if matchesMidpoint(pb, pa, rgb(a, x, ay - 1, width))
+          || matchesMidpoint(pb, pa, rgb(a, x, ay + 1, width))
+          || matchesMidpoint(pa, pb, rgb(b, x, y - 1, width))
+          || matchesMidpoint(pa, pb, rgb(b, x, y + 1, width))
+        {
+          continue
+        }
+        guard moves(x) else { continue }
+        different += 1
+        if different >= 2 {
+          if first != nil { return true }
+          first = y
+          break
+        }
+      }
+    }
+    return false
+  }
+
+  private static func matchesMidpoint(
+    _ p: (Int, Int, Int), _ a: (Int, Int, Int), _ b: (Int, Int, Int)
+  ) -> Bool {
+    dist(p, ((a.0 + b.0) / 2, (a.1 + b.1) / 2, (a.2 + b.2) / 2)) <= 24
   }
 
   @inline(__always) private static func rgb(_ pixels: [UInt8], _ x: Int, _ y: Int, _ width: Int)
