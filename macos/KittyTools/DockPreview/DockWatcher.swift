@@ -83,21 +83,22 @@ import ApplicationServices
 
   /// 体检：还挂在同一个程序坞的同一份列表上就什么都不做（一次辅助功能调用），否则重挂
   private func examine() {
-    let pid = NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).first?
-      .processIdentifier
-    if observer != nil, pid == dockPID, let dock = Self.dockElement() {
-      let now = Self.lists(of: dock)
+    if observer != nil, let dock = Self.dock(), dock.pid == dockPID {
+      let now = Self.lists(of: dock.element)
       if now.count == lists.count, zip(now, lists).allSatisfy({ CFEqual($0, $1) }) { return }
     }
     attach()
   }
 
   /// 程序坞的辅助功能对象（探针、拿方位用）；没授权或没在跑时 nil
-  static func dockElement() -> AXUIElement? {
+  static func dockElement() -> AXUIElement? { dock()?.element }
+
+  /// 程序坞的辅助功能对象和进程号；没授权或没在跑时 nil。问一次 LaunchServices（跨进程），两样一起给，别分开各问一次
+  static func dock() -> (element: AXUIElement, pid: pid_t)? {
     guard Permissions.isAccessibilityTrusted,
       let dock = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first
     else { return nil }
-    return AXUIElementCreateApplication(dock.processIdentifier)
+    return (AXUIElementCreateApplication(dock.processIdentifier), dock.processIdentifier)
   }
 
   /// 程序坞里的图标列表（一般就一个 AXList）
@@ -108,10 +109,7 @@ import ApplicationServices
 
   @discardableResult private func attach() -> Bool {
     detach()
-    guard let dock = Self.dockElement(),
-      let pid = NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID)
-        .first?.processIdentifier
-    else { return false }
+    guard let (dock, pid) = Self.dock() else { return false }
     // 程序坞刚起来时辅助功能树可能还是空的：这次不挂，下次体检再来
     let found = Self.lists(of: dock)
     guard !found.isEmpty else { return false }
