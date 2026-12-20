@@ -584,7 +584,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     frame.size.width = width
     frame.origin.x = min(frame.origin.x, visible.maxX - width)
     widened = (window.frame, frame)
-    window.setFrame(frame, display: true, animate: !Style.reduceMotion)
+    window.setFrame(frame, display: true)
   }
 
   /// 开关关掉窗格：打开时是它放宽的窗口就收回原来的宽度（2026-12-20 用户：关掉后窗口一直宽着、表单被拉宽）
@@ -592,7 +592,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     guard let last = widened else { return }
     widened = nil
     guard let frame = Self.unwidened(window.frame, last) else { return }
-    window.setFrame(frame, display: true, animate: !Style.reduceMotion)
+    window.setFrame(frame, display: true)
   }
 
   /// 放宽过的窗口收回去的样子：宽度还是放宽后的才收（之后拖过宽度 = 用户自己定的，nil）；放宽时往左挪了多少挪回去，
