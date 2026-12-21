@@ -894,6 +894,104 @@ struct MenuBarSectionsTests {
     #expect(pairs(.alwaysHidden, .shown) == ["always-leftOf"])
   }
 
+  /// 27 上 Wi‑Fi、电池这些系统图标能单独收（2026-12-21 用户「把 Wi‑Fi、电池做成能拖进收起吧」）：按辅助功能标识认、
+  /// 名单里记成 com.apple.menuextra.<名字>，白名单少放行它的编号
+  @Test func systemItemsHideOnTheirOwn() {
+    #expect(MenuBarSections.extraKey("com.apple.menuextra.now-playing") == "nowplaying")
+    #expect(MenuBarSections.extraKey("COM.APPLE.MENUEXTRA.WiFi") == "wifi")
+    #expect(MenuBarSections.extraKey("com.apple.weather.menu") == nil)
+    #expect(MenuBarSections.systemNumber(bundle: "com.apple.menuextra.wifi") == 6)
+    #expect(MenuBarSections.systemNumber(bundle: "com.apple.menuextra.battery") == 0)
+    #expect(MenuBarSections.systemNumber(bundle: "com.apple.menuextra.nowplaying") == nil)
+    #expect(MenuBarSections.systemNumber(bundle: "com.apple.Safari") == nil)
+    #expect(MenuBarSections.isBundleID(MenuBarSections.systemBundle("controlcenter")))
+    // 收起的 Wi‑Fi 不放行 6，露着的电池照放行；App 不影响编号
+    let running = ["com.apple.menuextra.wifi", "com.apple.menuextra.battery", "com.example.app"]
+    let plan = MenuBarSections.plan(
+      running: running, sections: ["com.apple.menuextra.wifi": .hidden], state: .collapsed,
+      own: "kitty")
+    #expect(plan.holds && !plan.allowed.contains("com.apple.menuextra.wifi"))
+    #expect(
+      MenuBarSections.allowedSystemItems(running: running, allowed: plan.allowed)
+        == (0..<64).filter { $0 != 6 })
+    #expect(
+      MenuBarSections.allowedSystemItems(running: ["com.example.app"], allowed: [])
+        == Array(0..<64))
+  }
+
+  @Test func systemItemsAreSplitOut() {
+    let keys = ["wifi", "battery", "now-playing", "controlcenter", "clock"]
+    let host = MenuBarItems.App(
+      bundleID: "com.apple.MenuBarAgent", name: "MenuBarAgent", pid: 42, count: 5,
+      outsideApplications: false,
+      frames: (0..<5).map { CGRect(x: 100 + $0 * 30, y: 0, width: 30, height: 24) },
+      extras: Dictionary(
+        uniqueKeysWithValues: keys.enumerated().compactMap { index, key in
+          MenuBarItems.Extra.resolve(identifier: key, label: nil).map { (index, $0) }
+        }),
+      identifiers: Dictionary(
+        uniqueKeysWithValues: keys.enumerated().map { ($0, "com.apple.menuextra.\($1)") }))
+    let other = MenuBarItems.App(
+      bundleID: "com.example.app", name: "Example", pid: 7, count: 1, outsideApplications: false)
+    let listed = MenuBarSections.separatingSystemItems(
+      [other, host], hidden: ["com.apple.menuextra.wifi", "com.apple.menuextra.bluetooth"],
+      host: 99)
+    #expect(
+      listed.map(\.bundleID) == [
+        "com.example.app", "com.apple.MenuBarAgent", "com.apple.menuextra.wifi",
+        "com.apple.menuextra.battery", "com.apple.menuextra.controlcenter",
+        "com.apple.menuextra.clock",
+        // 收着、此刻没读到的蓝牙照样补一格，进程号用读到的那个系统菜单栏进程
+        "com.apple.menuextra.bluetooth",
+      ])
+    // 进程名下剩下正在播放一格，序号重新从 0 数；拆出来的一格带着它的位置、名字、标识
+    let rest = listed[1]
+    #expect(rest.count == 1 && rest.frames == [host.frames[2]])
+    #expect(rest.identifiers == [0: "com.apple.menuextra.now-playing"])
+    let wifi = listed[2]
+    #expect(wifi.count == 1 && wifi.pid == 42 && wifi.frames == [host.frames[0]])
+    #expect(wifi.extras[0]?.symbol == "wifi")
+    #expect(listed.last?.pid == 42 && listed.last?.extras[0] != nil)
+    // 没读到系统菜单栏进程时用传进来的；都没有就不补
+    #expect(
+      MenuBarSections.separatingSystemItems(
+        [other], hidden: ["com.apple.menuextra.wifi"], host: 99
+      ).last?.pid == 99)
+    #expect(
+      MenuBarSections.separatingSystemItems(
+        [other], hidden: ["com.apple.menuextra.wifi"], host: nil
+      ).count == 1)
+    // 设置页：拆出来的能拖（不固定），剩下的固定；露着却没读到的系统图标不列成「没在运行」
+    let tiles = MenuBarSections.tiles(
+      apps: listed.map { ($0.bundleID, $0.count) }, scanned: nil,
+      list: ["com.apple.menuextra.wifi": .hidden, "com.apple.menuextra.display": .shown],
+      always: false)
+    #expect(tiles.first { $0.bundle == "com.apple.menuextra.wifi" }?.section == .hidden)
+    #expect(tiles.first { $0.bundle == "com.apple.menuextra.wifi" }?.fixed == false)
+    #expect(tiles.first { $0.bundle == "com.apple.MenuBarAgent" }?.fixed == true)
+    #expect(!tiles.contains { $0.bundle == "com.apple.menuextra.display" })
+  }
+
+  /// 27 上按辅助功能标识在画着的格子里找系统图标：这块屏上恰好一格、没被盖住
+  @Test func systemSlotByIdentifier() {
+    let strip = CGRect(x: 0, y: 0, width: 1000, height: 24)
+    let wifi = CGRect(x: 800, y: 0, width: 30, height: 24)
+    let drawn: [(identifier: String?, frame: CGRect)] = [
+      ("com.apple.menuextra.wifi", wifi),
+      ("com.apple.menuextra.battery", CGRect(x: 830, y: 0, width: 40, height: 24)),
+      (nil, CGRect(x: 600, y: 0, width: 30, height: 24)),
+      // 另一块屏上的那份
+      ("com.apple.menuextra.wifi", CGRect(x: 1800, y: 0, width: 30, height: 24)),
+    ]
+    #expect(MenuBarSections.systemSlot("wifi", in: drawn, strip: strip, notches: []) == wifi)
+    #expect(MenuBarSections.systemSlot("clock", in: drawn, strip: strip, notches: []) == nil)
+    // 在刘海后面不算
+    #expect(
+      MenuBarSections.systemSlot(
+        "wifi", in: drawn, strip: strip, notches: [CGRect(x: 790, y: 0, width: 60, height: 24)])
+        == nil)
+  }
+
   @Test func orderIsReadStrictly() {
     #expect(MenuBarSections.decodeOrder("") == [])
     #expect(MenuBarSections.decodeOrder("{\"a\": 1}") == [])

@@ -26,6 +26,8 @@ nonisolated enum MenuBarItems {
     var frames: [CGRect] = []
     /// 控制中心托管的系统菜单，序号与 frames 共用同一次排序。
     var extras: [Int: Extra] = [:]
+    /// 系统菜单的辅助功能标识（com.apple.menuextra.…），序号同 extras：27 上能单独收的系统图标靠它拆出来、在画着的格子里找它
+    var identifiers: [Int: String] = [:]
 
     var id: String { bundleID }
   }
@@ -237,6 +239,7 @@ nonisolated enum MenuBarItems {
       let frames = items.map(\.frame)
       guard !frames.isEmpty else { continue }
       var extras: [Int: Extra] = [:]
+      var identifiers: [Int: String] = [:]
       if candidate.hasSystemLabels {
         for (index, item) in items.enumerated() {
           guard Date.now < deadline, !Task.isCancelled else { break }
@@ -246,6 +249,7 @@ nonisolated enum MenuBarItems {
               && string(item.element, kAXDescriptionAttribute) == nil
             ? children(item.element).first ?? item.element : item.element
           let identifier = string(element, kAXIdentifierAttribute)
+          identifiers[index] = identifier
           extras[index] =
             Extra.resolve(identifier: identifier, label: nil)
             ?? Extra.resolve(identifier: nil, label: string(element, kAXDescriptionAttribute))
@@ -257,7 +261,7 @@ nonisolated enum MenuBarItems {
           bundleID: candidate.bundleID, name: candidate.name, pid: candidate.pid,
           count: frames.count,
           outsideApplications: !MenuBarSections.isInApplications(candidate.path), frames: frames,
-          extras: extras))
+          extras: extras, identifiers: identifiers))
     }
     return found
   }
@@ -319,11 +323,13 @@ nonisolated enum MenuBarItems {
     }
   }
 
-  /// 系统菜单栏进程画着的一格：主人、位置（辅助功能的坐标）、是不是系统自己的（时钟、电池、Wi‑Fi……）
+  /// 系统菜单栏进程画着的一格：主人、位置（辅助功能的坐标）、是不是系统自己的（时钟、电池、Wi‑Fi……）、系统的那几格带它的
+  /// 辅助功能标识（com.apple.menuextra.…，同一个进程名下有好几格，按它认是哪一格）
   struct Drawn: Sendable, Equatable {
     let pid: pid_t
     let frame: CGRect
     let system: Bool
+    var identifier: String?
   }
 
   /// 菜单栏上此刻画着的每一格（27：系统菜单栏进程的辅助功能窗口一次读完，第一次约 0.24 s、之后约 5 ms；每块屏一扇窗口，
@@ -338,14 +344,17 @@ nonisolated enum MenuBarItems {
         // com.apple.menuextra. 开头的 AXIdentifier。走到本 App 自己的元素就停（文件头）
         var leaf = slot
         var pid = owner(of: slot)
-        var system = isSystem(slot)
+        var identifier = systemIdentifier(slot)
         for _ in 0..<4 where pid != own {
           guard let first = children(leaf).first else { break }
           leaf = first
           pid = owner(of: leaf)
-          if pid != own { system = system || isSystem(leaf) }
+          if pid != own, identifier == nil { identifier = systemIdentifier(leaf) }
         }
-        found.append(Drawn(pid: pid, frame: frame(slot), system: system || pid == agent))
+        found.append(
+          Drawn(
+            pid: pid, frame: frame(slot), system: identifier != nil || pid == agent,
+            identifier: identifier))
       }
     }
     return found
@@ -358,8 +367,11 @@ nonisolated enum MenuBarItems {
     return pid
   }
 
-  private static func isSystem(_ element: AXUIElement) -> Bool {
-    string(element, kAXIdentifierAttribute)?.hasPrefix("com.apple.menuextra.") == true
+  /// 系统项的辅助功能标识（com.apple.menuextra. 开头的），别的 nil
+  private static func systemIdentifier(_ element: AXUIElement) -> String? {
+    string(element, kAXIdentifierAttribute).flatMap {
+      $0.hasPrefix("com.apple.menuextra.") ? $0 : nil
+    }
   }
 
   private static func string(_ element: AXUIElement, _ attribute: String) -> String? {

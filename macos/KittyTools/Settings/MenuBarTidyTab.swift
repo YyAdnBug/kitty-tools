@@ -755,14 +755,16 @@ struct MenuBarTidyTab: View {
   }
 
   private static let listLayoutInfo: LocalizedStringResource =
-    "把图标拖到哪一排就放在哪一排；按住 ⌘ 在菜单栏上把图标拖到 Kitty 图标左边也是收起、拖到右边是一直显示。点图标或右键能分组、设什么时候也露出来。按 App 收：一个 App 有几个图标就一起收、一起出（系统只认 App），重启、换显示器后照样对得上；半透明的是名单里此刻没在运行的。Wi‑Fi、电池、控制中心、时钟这些系统图标一直在；收着时系统还会连带藏起正在播放、专注模式的图标。"
+    "把图标拖到哪一排就放在哪一排；按住 ⌘ 在菜单栏上把图标拖到 Kitty 图标左边也是收起、拖到右边是一直显示。点图标或右键能分组、设什么时候也露出来。按 App 收：一个 App 有几个图标就一起收、一起出（系统只认 App），重启、换显示器后照样对得上；半透明的是名单里此刻没在运行的。系统图标里 Wi‑Fi、电池、蓝牙、声音、显示器、控制中心、时钟能收（「收起方式」选系统开关时不能），别的一直在；收着时系统还会连带藏起正在播放、专注模式的图标。"
   private static let dividerLayoutInfo: LocalizedStringResource =
     "把图标拖到另一排，Kitty 就在菜单栏上替你按住 ⌘ 把它拖过去，指针会跟着动一下。也可以自己按住 ⌘ 在菜单栏上拖：Kitty 图标左边那条竖线（|）左边是收起；打开「始终隐藏」后再往左多一条双线（‖），双线左边是始终隐藏。图标在哪段系统按位置记着，重启后照样。"
 
   /// 布局里的格子：27 一个 App 一格（名单里没在运行的半透明接在后面），15–26 一个图标一格（系统菜单用它的符号）
   private var layoutItems: [MenuBarLayoutItem] {
+    // 27 用白名单收时 Wi‑Fi、电池这些能单独收的系统图标拆成了各自一格（tidy.listed）
+    let listed = tidy.listed
     let all = MenuBarSections.tiles(
-      apps: tidy.apps.map { ($0.bundleID, $0.count) },
+      apps: listed.map { ($0.bundleID, $0.count) },
       scanned: usesDividers ? tidy.scannedSections : nil, list: tidy.sections, always: alwaysHidden)
     // 收起 / 始终隐藏照排过的顺序（同面板）；一直显示那排照原来的（顺序只管面板，挪不了真菜单栏）
     let tiles =
@@ -771,7 +773,7 @@ struct MenuBarTidyTab: View {
         all.filter { $0.section != .shown }, by: MenuBarSections.decodeOrder(orderText)
       ) { ($0.bundle, $0.index) }
     return tiles.map { tile in
-      let app = tidy.apps.first { $0.bundleID == tile.bundle }
+      let app = listed.first { $0.bundleID == tile.bundle }
       // 27 上一个 App 一格，系统图标（fixed）和只有一个图标的系统菜单（VPN 这类）照样用它的符号和名字
       let extra = usesDividers || tile.fixed || app?.count == 1 ? app?.extras[tile.index] : nil
       let base = app.map(Self.displayName) ?? Self.installedName(tile.bundle)
@@ -838,6 +840,7 @@ struct MenuBarTidyTab: View {
   /// 演示时藏起来（D11）、用辅助功能打开（#97）
   @ViewBuilder private func tileMenu(_ item: MenuBarLayoutItem) -> some View {
     let bundle = item.tile.bundle
+    let system = MenuBarSections.systemNumber(bundle: bundle) != nil
     let groups = MenuBarSections.decodeGroups(groupsText)
     let current = groups[bundle]
     let names = Set(groups.values).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
@@ -846,7 +849,7 @@ struct MenuBarTidyTab: View {
     // 27 的系统图标收不了：菜单里只有名字
     if !item.tile.fixed {
       Divider()
-      if !usesDividers && (tidy.apps.first { $0.bundleID == bundle }?.count ?? 1) > 1 {
+      if !usesDividers && (tidy.listed.first { $0.bundleID == bundle }?.count ?? 1) > 1 {
         Text("应用到这个 App 的所有图标")
       }
       ForEach(MenuBarSections.Section.allCases.filter { $0 != item.tile.section }, id: \.self) {
@@ -887,7 +890,8 @@ struct MenuBarTidyTab: View {
         }
       }
       Menu("收着时也露出来") {
-        conditionToggle(.frontmost, bundle: bundle)
+        // 单独收的系统图标（Wi‑Fi、电池……）没有「在前台」这回事，菜单也不能用辅助功能按（同一个进程好几格）
+        if !system { conditionToggle(.frontmost, bundle: bundle) }
         Picker("电量低于", selection: batteryBinding(bundle)) {
           Text("不看").tag(0)
           ForEach(MenuBarSections.batteryChoices, id: \.self) { Text("\($0)%").tag($0) }
@@ -895,14 +899,16 @@ struct MenuBarTidyTab: View {
         ForEach(Self.otherConditions, id: \.code) { conditionToggle($0, bundle: bundle) }
       }
       Toggle(isOn: sensitiveBinding(bundle)) { Text("演示时藏起来") }
-      Divider()
-      Toggle(
-        "用辅助功能打开图标",
-        isOn: Binding {
-          tidy.activation(for: bundle) == .accessibility
-        } set: {
-          tidy.useAccessibility($0, for: bundle)
-        })
+      if !system {
+        Divider()
+        Toggle(
+          "用辅助功能打开图标",
+          isOn: Binding {
+            tidy.activation(for: bundle) == .accessibility
+          } set: {
+            tidy.useAccessibility($0, for: bundle)
+          })
+      }
     }
   }
 
