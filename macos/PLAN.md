@@ -4911,7 +4911,20 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
     （要弹打开面板，不替用户弹）。插件没添加着时启动按账打开（`AppDelegate`）在 27 上也重新生效；27.1 起被换回白名单的不自动换回去。
     ⑥ **面板压矮**：横条照 Ice 那一条压到和菜单栏差不多高——图标 20 pt、格子 28 pt、间距 2、四周 4，一行 36 pt（原来 24 / 36 / 48）；
     没有收起的图标（名单里都在「始终隐藏」时就是这样）、正在读、要授权也是一行横条（`compactEmpty`，340 × 36），原来是 420 × 152 的一块空状态。
-    格子的悬停底换成 control 圆角。五列网格模式不变。
+    格子的悬停底换成 control 圆角。五列网格模式不变。同日用户「往上到下的过渡动画怪怪的，空内容的时候」：面板出来时只淡入、内容不再从上方 6 pt
+    落下（`OverlayPanel.dropsIn = false`，只这一块面板；别的面板照旧淡入 + 下落）。同日用户「拖到别的图标上面再松手会卡顿一下」：设置页三排里
+    拖回自己那一排原来返回 false，系统让拖着的图滑回原处，看着像卡；改成算接住、什么都不动。一排里排顺序没做（27 上 Kitty 挪不了真菜单栏）。
+    ⑦ **系统图标全查一遍**（同日用户「有些系统图标还是不会展示，和 macOS 保持一致，缺的告诉我」）：27.3 控制中心可执行文件里的
+    `com.apple.menuextra.*` 共 23 个，写法带连字符（now-playing、screen-mirroring、keyboard-brightness…），原来只认连着写的，
+    正在播放、屏幕镜像在 27.3 上落成灰格子，辅助功能快捷键、听觉、键盘亮度、能耗模式、FaceTime、音乐识别、计时器、快速用户切换、
+    语音控制、视频与音频、天气（`com.apple.weather.menu`）、Siri 根本没写。现在去掉连字符再认、全部补上；符号照系统自己用的
+    （同一个可执行文件里的符号名：时间机器换成 2024 的 `clock.arrow.trianglehead.counterclockwise.rotate.90`、FaceTime
+    `rectangle.inset.filled.and.person.filled`、音乐识别 `shazam.logo.fill`、VPN 本来就对）。蓝牙、隔空投送、语音控制、能耗模式
+    系统用的是私有符号（CoreGlyphsPrivate，公开接口取不到），先用最像的公开符号，等用户给图。苹果自己的进程都认名字和符号
+    （`hasSystemLabels` 改成 `com.apple.` 开头：27 上聚焦、Siri、天气各有自己的进程，原来画的是它们的 App 图标）。
+    ⑧ **输入法图标跟着换**（同日用户「收起了键盘，切换键盘不会实时更新」）：`MenuBarItems.InputSourceIcon` 听系统的
+    `kTISNotifySelectedKeyboardInputSourceChanged`（分布式通知、立即送达），面板的格子和设置页三排都读它；设置页那一格原来固定画
+    键盘符号，也改成当前输入法的图标。苹果自带的键盘布局（ABC 这类）只给旧式 IconRef，转图的接口 11.0 起弃用，仍画键盘符号。
 
 ### 截图里的图上选字和翻译方式（2026-12-16，下一版）
 

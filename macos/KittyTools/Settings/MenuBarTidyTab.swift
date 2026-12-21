@@ -780,10 +780,15 @@ struct MenuBarTidyTab: View {
       }
       if tile.absent { notes.append(String(localized: "没在运行")) }
       if let summary = summary(tile.bundle) { notes.append(summary) }
+      // 输入法画当前输入法自己的图标，换输入法跟着换（同面板）；苹果自带的键盘布局取不到图，画键盘符号
+      let input =
+        tile.bundle == "com.apple.TextInputMenuAgent"
+        ? MenuBarItems.InputSourceIcon.shared.image : nil
       return MenuBarLayoutItem(
         tile: tile, name: extra?.name ?? (numbered ? "\(base) \(tile.index + 1)" : base),
-        symbol: extra?.symbol ?? (tile.bundle == "com.apple.TextInputMenuAgent" ? "keyboard" : nil),
-        image: app.flatMap { NSRunningApplication(processIdentifier: $0.pid)?.icon }
+        symbol: extra?.symbol
+          ?? (tile.bundle == "com.apple.TextInputMenuAgent" && input == nil ? "keyboard" : nil),
+        image: input ?? app.flatMap { NSRunningApplication(processIdentifier: $0.pid)?.icon }
           ?? Self.installedIcon(tile.bundle),
         notes: notes, warns: outside)
     }

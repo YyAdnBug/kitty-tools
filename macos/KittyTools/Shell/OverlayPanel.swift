@@ -111,6 +111,8 @@ final class OverlayPanel: NSPanel {
   private var showGeneration = 0
   /// 出现时用挤压入场（设置 › 通用「动效」的开关，剪贴板 / 启动器 / 翻译浮窗共用）；false 用标准的淡入 + 下落
   var squeezesIn: () -> Bool = { false }
+  /// 标准入场时内容从上方 6 pt 落下；false 只淡入（菜单栏收纳的横条：一行高，落下看着怪，2026-12-21 用户要求去掉）
+  var dropsIn = true
   /// 正在挤压入场 / 升起：起止帧、开始时刻、用哪条弹簧，逐帧驱动的显示器刷新
   private var squeeze: (start: NSRect, end: NSRect, began: CFTimeInterval, spring: Spring)?
   private var squeezeLink: CADisplayLink?
@@ -494,14 +496,14 @@ final class OverlayPanel: NSPanel {
     invalidateShadow()
   }
 
-  /// 入场：窗口淡入（fadeIn），内容从上方 6 pt 落下（弹簧）；减弱动态效果时只淡入
+  /// 入场：窗口淡入（fadeIn），内容从上方 6 pt 落下（弹簧）；减弱动态效果、dropsIn 关着时只淡入
   private func animateIn() {
     NSAnimationContext.runAnimationGroup { context in
       context.duration = Style.fadeIn
       context.timingFunction = CAMediaTimingFunction(name: .easeOut)
       animator().alphaValue = 1
     }
-    guard !Style.reduceMotion, let layer = host.layer else { return }
+    guard dropsIn, !Style.reduceMotion, let layer = host.layer else { return }
     // settle 带一点回弹（0.12）
     guard
       let drop = Style.Motion.settle.caAnimation(

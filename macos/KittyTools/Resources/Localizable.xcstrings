@@ -3362,6 +3362,16 @@
         }
       }
     },
+    "FaceTime 通话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FaceTime"
+          }
+        }
+      }
+    },
     "GIF" : {
       "shouldTranslate" : false
     },
@@ -24638,6 +24648,16 @@
         }
       }
     },
+    "听觉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hearing"
+          }
+        }
+      }
+    },
     "听起来是%@" : {
       "localizations" : {
         "en" : {
@@ -34961,6 +34981,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quick Look the selected file"
+          }
+        }
+      }
+    },
+    "快速用户切换" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fast User Switching"
           }
         }
       }
@@ -56884,6 +56914,16 @@
         }
       }
     },
+    "能耗模式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Energy Mode"
+          }
+        }
+      }
+    },
     "脚本、AI 工具跑完、出错、等你确认时，能把提示推到屏幕顶上" : {
       "localizations" : {
         "en" : {
@@ -58328,6 +58368,16 @@
         }
       }
     },
+    "视频与音频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video & Audio"
+          }
+        }
+      }
+    },
     "视频里没有画面" : {
       "localizations" : {
         "en" : {
@@ -58524,6 +58574,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Timing"
+          }
+        }
+      }
+    },
+    "计时器" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timer"
           }
         }
       }
@@ -59426,6 +59486,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Language: %@"
+          }
+        }
+      }
+    },
+    "语音控制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice Control"
           }
         }
       }
@@ -60405,6 +60475,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Accessibility"
+          }
+        }
+      }
+    },
+    "辅助功能快捷键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accessibility Shortcuts"
           }
         }
       }
@@ -64823,6 +64903,16 @@
         }
       }
     },
+    "键盘亮度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keyboard Brightness"
+          }
+        }
+      }
+    },
     "键盘鼠标的拦截没建起来" : {
       "localizations" : {
         "en" : {
@@ -65603,6 +65693,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Works with music, podcasts, and videos in browsers; open it to pause, skip, or scrub. Reading the system’s Now Playing takes a small separate process (about 3 MB, no power use when nothing plays) that quits when this is off. After 30 seconds paused, it tucks away; to resume, click the notch and swipe down with two fingers once more to find it."
+          }
+        }
+      }
+    },
+    "音乐识别" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Music Recognition"
           }
         }
       }

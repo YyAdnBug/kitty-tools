@@ -136,15 +136,22 @@ struct MenuBarSectionsTests {
     var other = icon
     other.extra = nil
     #expect(other.label == "控制中心 3")
+    // 旧的写法 + 27.3 控制中心可执行文件里的全部 com.apple.menuextra.*（带连字符的，2026-12-21 读的）+ 天气
     for key in [
       "battery", "wifi", "bluetooth", "volume", "clock", "display", "focusmode",
-      "nowplaying", "screenmirroring", "airdrop", "controlcenter", "spotlight",
+      "nowplaying", "screenmirroring", "airdrop", "controlcenter", "spotlight", "siri", "vpn",
+      "eject", "TimeMachine", "accessibility-shortcuts", "audiovideo", "energy-mode", "faceTime",
+      "hearing", "keyboard-brightness", "musicrecognition", "now-playing", "screen-mirroring",
+      "sound", "timer", "user", "voice-control",
     ] {
       let symbol = try #require(
-        MenuBarItems.Extra.resolve(identifier: "com.apple.menuextra." + key, label: nil)?.symbol)
+        MenuBarItems.Extra.resolve(identifier: "com.apple.menuextra." + key, label: nil)?.symbol,
+        "认不出 \(key)")
       #expect(
         NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil, "缺少符号 \(symbol)")
     }
+    #expect(
+      MenuBarItems.Extra.resolve(identifier: "com.apple.weather.menu", label: nil)?.symbol != nil)
   }
 
   /// 窗口服务器会把推出屏幕的窗口标成「在屏上」。这时仍能找回借位源，不能直接点它。

@@ -5,7 +5,8 @@
 // 点一格、右键一格出它的菜单（内容由 MenuBarTidyTab 给，就是原来每行「⋯」里的那些）；点一下用 NSHostingMenu 弹在指针处
 // （SwiftUI 的 contextMenu 叫不出来，Menu 又会吃掉拖动）。读屏：每格是一个按钮，名字是图标名，值是在哪排，
 // 「移到…」是自定义动作（拖不了的人也能改）、默认动作弹菜单。拖动只用 SwiftUI 的 draggable / dropDestination，内容是格子的
-// iconKey 字符串，落下时只认这一块里有的格子（从别处拖进来的字不算）。
+// iconKey 字符串，落下时只认这一块里有的格子（从别处拖进来的字不算）；拖回自己那一排不动、但算接住（不让拖着的图滑回去）。
+// 一排里不能排顺序：27 上合成的 ⌘-拖成了调度中心（MenuBarMover），Kitty 挪不了真菜单栏，格子按名字排。
 
 import SwiftUI
 
@@ -89,10 +90,10 @@ private struct MenuBarLayoutRow<Menu: View>: View {
     }
     .padding(.vertical, 2)
     .dropDestination(for: String.self) { ids, _ in
-      guard let id = ids.first, let item = items.first(where: { $0.id == id }),
-        item.tile.section != section, !item.tile.fixed
+      guard let id = ids.first, let item = items.first(where: { $0.id == id }), !item.tile.fixed
       else { return false }
-      move(item.tile, section)
+      // 拖回自己这一排也算接住、什么都不动：返回 false 的话系统让拖着的图慢慢滑回原处，松手时看着像卡了一下（2026-12-21 用户）
+      if item.tile.section != section { move(item.tile, section) }
       return true
     } isTargeted: {
       targeted = $0
@@ -158,7 +159,9 @@ private struct MenuBarLayoutTile: View {
           .symbolRenderingMode(.hierarchical)
           .font(.system(size: 15, weight: .medium))
       } else if let image = item.image {
-        Image(nsImage: image).resizable()
+        // 输入法的图标是模板图（跟着深浅色走、缩一圈和旁边的系统符号一样大），App 图标原样
+        Image(nsImage: image).renderingMode(image.isTemplate ? .template : .original).resizable()
+          .scaledToFit().padding(image.isTemplate ? 3 : 0)
       } else {
         Image(systemName: "app.dashed").font(.system(size: 18)).foregroundStyle(.secondary)
       }
