@@ -24,6 +24,7 @@ import Testing
 // 各走两遍再关窗，重建一次。memory 模拟旧探针共用外层池，pooled 每次操作排空自动释放池（真 App 的事件边界）。
 // 设置窗所有主页面、子页、插件介绍和代表性详情页：TEST_RUNNER_KITTY_POLISH_ONLY=settings TEST_RUNNER_KITTY_POLISH_SETTINGS_QUICK=routes。
 // 设置窗只量点侧栏、两对页来回切、提醒页里点：另加 TEST_RUNNER_KITTY_POLISH_SETTINGS_QUICK=1。
+// 设置页滚到底（剪贴板、插件、通用、截图四页，每步 24 pt，记每一步排完画完那一下）：QUICK=scroll（2026-12-21）。
 // 只量其中几块：TEST_RUNNER_KITTY_POLISH_ONLY=launcher,clip,translate,settings,files（逗号隔开）。files = 启动器文件搜索真查本机
 // Spotlight（2026-11-24「.xl」卡顿；逐字打删「␣.xlsx」「open .xlsx」「␣report」，_LOOP=files-type 给 sample）。
 // 翻译浮窗屏外量时另加 TEST_RUNNER_KITTY_POLISH_ANIMATE=always / lines：改高度照真 App 带动画（always：变化 8 pt 以上就带；
@@ -1523,6 +1524,36 @@ struct PolishProbeTests {
       Self.log("主页面 \(order.count) 个各两轮，子页和详情 \(routes.count) 个各一次进出")
       return
     }
+    // QUICK=scroll（2026-12-21 删演示前后对比）：窗口 1060 × 640（0.12.0 测试版第一次打开的大小），剪贴板、插件、通用、
+    // 截图四页各从顶滚到底，每步 24 pt（触控板一帧的量级），记每一步「改滚动位置 → 排完画完提交」那一下
+    if mode == "scroll" {
+      defer { window.close() }
+      window.setContentSize(NSSize(width: 1060, height: 640))
+      for page in [SettingsPage.clipboard, .plugins, .general, .screenshot] {
+        settle(window, after: 1.0) { navigation.page = page }
+        guard let scroll = Self.formScroll(in: window.contentView),
+          let document = scroll.documentView
+        else {
+          Self.log("滚到底 \(page.rawValue)：没找到表单的滚动视图")
+          continue
+        }
+        let clip = scroll.contentView
+        let travel = document.frame.height - clip.bounds.height
+        var steps: [Double] = []
+        var moved = 0.0
+        while moved < travel {
+          moved = min(moved + 24, travel)
+          let y = document.isFlipped ? moved : travel - moved
+          steps.append(
+            settle(window, after: 0) {
+              clip.scroll(to: NSPoint(x: clip.bounds.minX, y: y))
+              scroll.reflectScrolledClipView(clip)
+            }.sync)
+        }
+        Self.log("滚到底 \(page.rawValue)（\(Int(travel)) pt）：每步 \(Self.stats(steps))")
+      }
+      return
+    }
     // QUICK=cache：带侧栏、页头、工具栏的真窗口。两头各强制淘汰一轮，对照中间多轮命中；每次等分批建完。
     if ProcessInfo.processInfo.environment["KITTY_POLISH_SETTINGS_QUICK"] == "cache" {
       defer { window.close() }
@@ -1806,6 +1837,22 @@ struct PolishProbeTests {
       _ = click([.plugins])
     }
     Self.log("每 0.1 s 点一下 剪贴板 → 片段 → 启动器 → 通用：\(bursts.joined(separator: "；"))")
+  }
+
+  /// 设置页表单的滚动视图：最宽的、内容比可见区高的那一个（侧栏窄）
+  private static func formScroll(in view: NSView?) -> NSScrollView? {
+    guard let view else { return nil }
+    var found: [NSScrollView] = []
+    var stack = [view]
+    while let next = stack.popLast() {
+      if let scroll = next as? NSScrollView, let height = scroll.documentView?.frame.height,
+        height > scroll.contentView.bounds.height + 1
+      {
+        found.append(scroll)
+      }
+      stack += next.subviews
+    }
+    return found.max { $0.frame.width < $1.frame.width }
   }
 
   /// 侧栏点了一行（同 SettingsRoot 的选中）
