@@ -110,6 +110,8 @@ struct MenuBarPage: View {
                 "关掉的只是主界面上不显示，快捷键、菜单栏菜单和启动器里照旧有。拖动调整先后；不分组时整片一起排。",
                 about: "主界面里的格子")
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .revealsInfo()
             .settingsAnchor(.generalHomeTiles)
           } else {
             Text(group.title)

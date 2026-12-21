@@ -204,6 +204,7 @@ struct TranslateServiceDetail: View {
         .textFieldStyle(.roundedBorder)  // 分组表单里输入框默认没边，看着像一段字
         .lineLimit(3...6)
       }
+      .revealsInfo()
     } header: {
       Text("浮窗里的回答")
     } footer: {

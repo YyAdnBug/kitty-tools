@@ -337,6 +337,7 @@ struct FinderMenuTab: View {
         Text("模板文件夹")
         Text("放进去的任何文件，右键「新建文件」里就多一项")
       }
+      .revealsInfo()
       .settingsAnchor(.finderNewFile)
     }
     .gated(by: .finderMenu)
@@ -758,6 +759,7 @@ private struct ItemToggle: View {
         }
       }
     }
+    .revealsInfo()
   }
 }
 

@@ -340,6 +340,7 @@ struct LauncherCommandsPage: View {
           "在表里右键一行，选「在主界面显示」：点菜单栏图标打开的主界面里多一格，点它就跑这条命令。", about: "在主界面显示"
         )
       }
+      .revealsInfo()
       // 表单填满页头下方剩余空间。导航栈测量页头和占位，避免逐次探测表单的理想尺寸。
       Color.clear.overlay {
         Form { LauncherCommandsSection(library: library) }
