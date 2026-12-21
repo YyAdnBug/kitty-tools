@@ -43,7 +43,7 @@ struct SettingsListTests {
     let pages = SettingsPage.allCases
     #expect(
       pages == [
-        .general, .clipboard, .snippets, .launcher, .translate, .screenshot, .record, .plugins,
+        .general, .clipboard, .launcher, .translate, .screenshot, .record, .plugins, .snippets,
         .notes,
         .reminders, .statusScreen, .launchpad, .dockPreview, .finderMenu, .keepAwake,
         .bluetoothSnooze, .smoothScroll, .appShortcuts, .keyRemapping, .trackpadGestures,
@@ -57,7 +57,7 @@ struct SettingsListTests {
         + Feature.allCases.filter(\.isPlugin).map(\.page))
     let sidebar =
       [
-        [.general], [.clipboard, .snippets, .launcher, .translate], [.screenshot, .record],
+        [.general], [.clipboard, .launcher, .translate], [.screenshot, .record],
         [.plugins], [.hotkeys, .about],
       ] as [[SettingsPage]]
     #expect(
@@ -71,7 +71,7 @@ struct SettingsListTests {
     let closed = SettingsPage.sidebar(SettingsPage.allCases, off: [.translate, .record])
     #expect(
       closed.map(\.pages) == [
-        [.general], [.clipboard, .snippets, .launcher], [.screenshot], [.plugins],
+        [.general], [.clipboard, .launcher], [.screenshot], [.plugins],
         [.hotkeys, .about], [.translate, .record],
       ])
     let titles = { (groups: [SettingsPage.SidebarGroup]) in
@@ -366,8 +366,8 @@ struct SettingsListTests {
     #expect(OnboardingView.permissions(for: []).isEmpty)
     #expect(OnboardingView.permissions(for: [.statusScreen, .notes]) == [.accessibility])
     #expect(OnboardingView.permissions(for: [.clipboard]) == [.accessibility])
-    // 片段：认关键词、粘贴回去都要辅助功能（2026-12-05）
-    #expect(OnboardingView.permissions(for: [.snippets]) == [.accessibility])
+    // 片段：2026-12-21 起是插件，辅助功能只在「打关键词展开片段」开着时才要（带开关的授权打开时再问，同访达右键 ⌘X）
+    #expect(OnboardingView.permissions(for: [.snippets]) == [])
     #expect(
       OnboardingView.permissions(for: [.dockPreview]) == [.accessibility, .screenRecording])
     #expect(OnboardingView.permissions(for: [.finderMenu]) == [.finderExtension])

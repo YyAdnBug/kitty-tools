@@ -21174,6 +21174,16 @@
         }
       }
     },
+    "剪贴板关着、片段插件没添加，先不同步；打开剪贴板或添加片段插件就接着同步" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clipboard is off and the Snippets plugin isn’t added, so this isn’t synced; turn on Clipboard or add Snippets to sync again"
+          }
+        }
+      }
+    },
     "剪贴板历史" : {
       "localizations" : {
         "en" : {
@@ -21190,16 +21200,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clipboard History, notes, Screenshot History, and the daily automatic backups are all stored in this folder."
-          }
-        }
-      }
-    },
-    "剪贴板和片段都关着，先不同步；到 设置 › 通用 › 功能 里打开就接着同步" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Clipboard and Snippets are both off, so they aren’t synced for now; turn one on in Settings › General › Features to resume"
           }
         }
       }
@@ -26252,6 +26252,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Search Clipboard History for “%@”"
+          }
+        }
+      }
+    },
+    "在剪贴板面板的「片段」里新建和粘贴；启动器里打 sn 直接打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create and paste them under Snippets in the clipboard panel; type sn in the Launcher to jump there"
           }
         }
       }
@@ -33067,6 +33077,16 @@
         }
       }
     },
+    "常用的一段文字存成片段：地址、签名、回复模板，在剪贴板面板里一按就粘" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save text you use often as snippets — addresses, signatures, reply templates — and paste them from the clipboard panel"
+          }
+        }
+      }
+    },
     "常用的人名、产品名、术语，一行一个。纠错和总结时交给大模型，照这个写法改" : {
       "localizations" : {
         "en" : {
@@ -35984,6 +36004,16 @@
         }
       }
     },
+    "打关键词展开片段要它" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needed to expand snippets by keyword"
+          }
+        }
+      }
+    },
     "打坐" : {
       "localizations" : {
         "en" : {
@@ -36342,6 +36372,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open Home"
+          }
+        }
+      }
+    },
+    "打开了「打关键词展开片段」、又有片段设了关键词时，看你打的字认关键词，不记录打的内容；一条都没设关键词时不听键盘" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When “Expand snippets by keyword” is on and a snippet has a keyword, watches what you type to spot keywords, without recording it; listens to nothing when no snippet has a keyword"
           }
         }
       }
@@ -51593,6 +51633,16 @@
         }
       }
     },
+    "片段里能留光标停的位置，也能插入最近复制的内容或当场填的字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snippets can mark where the cursor lands and insert recent clipboard items or text you fill in on the spot"
+          }
+        }
+      }
+    },
     "版本 %@" : {
       "localizations" : {
         "en" : {
@@ -55701,6 +55751,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Give apps names you like, then type them in the Launcher to find the apps"
+          }
+        }
+      }
+    },
+    "给片段设一个关键词，在任何 App 里打出来就换成全文；输密码时、你指定的 App 里不展开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Give a snippet a keyword and typing it in any app replaces it with the full text — but not while you type a password, or in apps you exclude"
           }
         }
       }

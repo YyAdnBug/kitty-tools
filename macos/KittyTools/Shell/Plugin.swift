@@ -9,7 +9,7 @@ import Foundation
 struct PluginPermission {
   let kind: Permissions.Kind
   let reason: LocalizedStringResource
-  /// 打开这个偏好（Bool，没存过 = 关）才要；nil = 添加了就要。例外：Prefs.trackpadEdge 是「四条边里有一条设了动作，或者有手势发快捷键、系统动作」（isOn(_:in:)）
+  /// 打开这个偏好（Bool，按 bool(forKey:) 读，注册过默认值的照默认值）才要；nil = 添加了就要。例外：Prefs.trackpadEdge 是「四条边里有一条设了动作，或者有手势发快捷键、系统动作」（isOn(_:in:)）
   var option: String? = nil
 
   /// 此刻缺不缺：要它（添加了就要，或开关开着）、而且这台确定没给（查不了的不算缺）
@@ -52,7 +52,7 @@ extension Feature {
   /// 归哪一组；不是插件的 nil
   var pluginGroup: PluginGroup? {
     switch self {
-    case .notes, .reminders, .transcribe: .notesAndReminders
+    case .snippets, .notes, .reminders, .transcribe: .notesAndReminders
     case .launchpad, .dockPreview, .finderMenu, .menuBarTidy, .windowLayout, .island: .desktop
     case .smoothScroll, .appShortcuts, .keyRemapping, .trackpadGestures: .keyboardAndMouse
     case .statusScreen, .keepAwake, .bluetoothSnooze: .sleepAndScreen
@@ -63,6 +63,12 @@ extension Feature {
   /// 要的授权（拍板 C1）。只列这个插件自己要的；「打开某个开关才要」的写 option
   @MainActor var pluginPermissions: [PluginPermission] {
     switch self {
+    case .snippets:
+      [
+        PluginPermission(
+          kind: .accessibility, reason: "打关键词展开片段要它",
+          option: Prefs.clipboardSnippetExpand)
+      ]
     case .statusScreen:
       [PluginPermission(kind: .accessibility, reason: "进入时拦住键盘鼠标；没有它进不了状态屏")]
     case .dockPreview:
@@ -137,6 +143,11 @@ extension Feature {
   /// 介绍页「能做什么」：两三条
   var pluginPoints: [LocalizedStringResource] {
     switch self {
+    case .snippets:
+      Self.points(
+        "常用的一段文字存成片段：地址、签名、回复模板，在剪贴板面板里一按就粘",
+        "给片段设一个关键词，在任何 App 里打出来就换成全文；输密码时、你指定的 App 里不展开",
+        "片段里能留光标停的位置，也能插入最近复制的内容或当场填的字")
     case .notes:
       Self.points(
         "快速记一条，记完就收起来", "屏幕边缘的那一叠：鼠标靠过去就扇开，点开就能改",
@@ -208,6 +219,7 @@ extension Feature {
   /// 介绍页「怎么用」那一句（快捷键另外按动作自动列）
   var pluginHowTo: LocalizedStringResource? {
     switch self {
+    case .snippets: "在剪贴板面板的「片段」里新建和粘贴；启动器里打 sn 直接打开"
     case .notes: "屏幕边缘的那一叠一直在；菜单栏、主界面和启动器里也有"
     case .reminders: "启动器里打一句话，或在菜单栏、主界面里新建"
     case .statusScreen: "从菜单栏、主界面或启动器进入"
@@ -239,6 +251,7 @@ extension Feature {
   /// 介绍页「后台」那一行：添加着时在后台做什么
   var pluginBackground: LocalizedStringResource? {
     switch self {
+    case .snippets: "打开了「打关键词展开片段」、又有片段设了关键词时，看你打的字认关键词，不记录打的内容；一条都没设关键词时不听键盘"
     case .notes: "屏幕边缘一条细药丸；开着同步时跟着合"
     case .reminders: "等着下一条提醒；开会时算专注模式的话，有开着的提醒时另看别的 App 有没有在用麦克风（不听声音）；一条都没有时什么都不跑"
     case .statusScreen: "没进入时什么都不跑"

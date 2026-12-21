@@ -845,6 +845,12 @@ enum HotKeyAction: String, CaseIterable {
     return stored != nil
   }
 
+  /// 这一项所在那一节（没去掉关着的功能之前）打头的功能：那一节算功能的还是插件的、快捷键页归哪一类都看它，不看这会儿
+  /// 剩下的第一项——片段 2026-12-21 起是插件，它那一项在「剪贴板与启动器」节里，剪贴板关着时那一节打头的成了片段
+  var sectionLead: Feature? {
+    Self.allSections.first { $0.actions.contains(self) }?.actions.first?.feature
+  }
+
   private static let allSections: [(title: LocalizedStringResource, actions: [HotKeyAction])] = [
     // 片段（2026-12-05 从剪贴板里分出来的功能）跟剪贴板挨着；三个都开着时节名照旧（片段是剪贴板里的东西）
     // 粘贴下一条（第七轮体检 N9）紧跟剪贴板：菜单栏、启动器里只在排着粘贴队列时列（ActionState.lists）

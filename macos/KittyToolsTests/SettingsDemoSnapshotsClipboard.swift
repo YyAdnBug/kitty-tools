@@ -73,6 +73,11 @@ extension SnapshotProbeTests {
         LauncherTab(drawsAdvanced: true).defaultAppStorage(engines).environment(navigation),
         size: NSSize(width: 480, height: 480), dark: dark,
         to: "\(out)/settings-demo-page-launcher-advanced\(suffix).png")
+      // 片段页（2026-12-21 起是插件：最下面多「关于这个插件」）
+      try snapshot(
+        SnippetsTab(store: store).defaultAppStorage(usual),
+        size: NSSize(width: 590, height: 760), dark: dark,
+        to: "\(out)/settings-demo-page-snippets\(suffix).png")
       try snapshot(
         SnippetsTab(store: store, drawsAdvanced: true).defaultAppStorage(usual),
         size: NSSize(width: 480, height: 480), dark: dark,

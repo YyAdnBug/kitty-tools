@@ -12,7 +12,8 @@
 // 功能页第一组的「快捷键 ›」（HotKeysLink，产品体检 B5）点过来时滚到那一族的那一节、节标题描一圈强调色（navigation.focusedHotKeys，
 // 同「全部插件」的 focusedPlugin）：录制框只在这一页，功能页上不另放。
 // 顶上一排分段按钮分四类（2026-12-20 用户：快捷键太多、要滚到底；Kind）：文字与搜索、截图与录制（连「截图时」两组）、插件——
-// 和侧栏同一套分组，一节归它那个功能在侧栏的组；不归哪个功能的（打开主界面）和整页的设置（输密码时加 ⌃、面板里的按键和
+// 和侧栏同一套分组，一节归它原本打头那一项的功能在侧栏的组（HotKeyAction.sectionLead：片段是插件，它那一项在「剪贴板与启动器」
+// 节里，归文字与搜索）；不归哪个功能的（打开主界面）和整页的设置（输密码时加 ⌃、面板里的按键和
 // 「全部恢复默认」、鼠标按键、停用的 App）在「通用」。空了的一类不出；换一类滚回顶上。搜索、「快捷键 ›」直达时先换到那一类。
 
 import SwiftUI
@@ -49,12 +50,16 @@ struct HotkeysTab: View {
 
     /// 一个功能的快捷键归哪一类：插件、侧栏的那一组；不归哪个功能的（打开主界面）在通用
     init(_ feature: Feature?) {
+      // 按它那几项所在那一节打头的功能归（HotKeyAction.sectionLead：片段是插件，那一项在「剪贴板与启动器」节里，归文字与搜索）
+      let lead =
+        feature.flatMap { owner in HotKeyAction.allCases.first { $0.feature == owner }?.sectionLead
+        } ?? feature
       self =
-        if feature?.isPlugin == true {
+        if lead?.isPlugin == true {
           .plugins
-        } else if feature?.page.section == .text {
+        } else if lead?.page.section == .text {
           .text
-        } else if feature?.page.section == .capture {
+        } else if lead?.page.section == .capture {
           .capture
         } else {
           .general

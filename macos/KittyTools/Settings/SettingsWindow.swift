@@ -19,8 +19,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   // 便签、提醒、状态屏一组，启动台、程序坞预览一组（启动台原来在便签后面）
   // 2026-11-13 起便签之后都是插件（Feature.plugins），刘海岛（2026-11-12 PR #17 加的页）也成了插件、挪到最后。
   // 2026-11-17 插件页改版（A1）：插件组第一行固定是「全部插件」（plugins，不是哪个功能的页）
-  // 片段（2026-12-05 从剪贴板里分出来的功能）紧跟在剪贴板后面
-  case general, clipboard, snippets, launcher, translate, screenshot, record, plugins, notes,
+  // 片段（2026-12-05 从剪贴板里分出来的功能）2026-12-21 起是插件：排在「插件」后面、便签前面（插件的页按 Feature 的先后）
+  case general, clipboard, launcher, translate, screenshot, record, plugins, snippets, notes,
     reminders, statusScreen, launchpad, dockPreview, finderMenu, keepAwake, bluetoothSnooze,
     smoothScroll, appShortcuts, keyRemapping, trackpadGestures, transcribe, menuBarTidy,
     windowLayout, island,
@@ -36,7 +36,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   /// 拍板页 https://claude.ai/artifact/Rq4GQz9jMdPrVK18HmxLAY「全部按推荐」L1：全添加 13 个时侧栏 22 行、默认窗口要滚）：
   /// 各插件的页不进侧栏，从插件页推进（sidebarPage），侧栏亮「插件」那一行
   static let groups: [[SettingsPage]] = [
-    [.general], [.clipboard, .snippets, .launcher, .translate], [.screenshot, .record], [.plugins],
+    [.general], [.clipboard, .launcher, .translate], [.screenshot, .record], [.plugins],
     [.hotkeys, .about],
   ]
 
@@ -70,7 +70,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   /// 导航的分组）。通用、快捷键与关于两组没有：一头一尾，收起来也省不了地方；「插件」只剩一行（2026-11-23 L1），也不要标题
   var section: SidebarSection? {
     switch self {
-    case .clipboard, .snippets, .launcher, .translate: .text
+    case .clipboard, .launcher, .translate: .text
     case .screenshot, .record: .capture
     default: nil
     }

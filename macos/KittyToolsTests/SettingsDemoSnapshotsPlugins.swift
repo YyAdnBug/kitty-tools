@@ -83,7 +83,8 @@ extension SnapshotProbeTests {
       ),
     ]
     let intros: [Feature] = [
-      .finderMenu, .keepAwake, .transcribe, .bluetoothSnooze, .smoothScroll, .appShortcuts,
+      .snippets, .finderMenu, .keepAwake, .transcribe, .bluetoothSnooze, .smoothScroll,
+      .appShortcuts,
       .keyRemapping,
     ]
     let introPages = intros.map { plugin in
