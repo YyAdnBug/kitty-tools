@@ -2957,6 +2957,28 @@ https://claude.ai/artifact/XoVR1NbXnrG1Venc4op9ZM（9 题，用户「全部按�
   开发机只能靠真鼠标试，写进手测；真坏了就让横向只反向、不平滑。B1（默认手感）要先用普通滚轮鼠标跑 `record()` 量，等用户在场。
   真机项在 HANDTEST「平滑滚动尾插、访达分栏」。
 
+- **对标优化**（2026-12-21，用户「平滑滚动页对标 GitHub 高星热门项目全部做一次优化」，`claude/smooth-scroll-opt` 从 claude/v0120 切；
+  12-17 那一轮只对照了 Mos，这次补上 Mac Mouse Fix（约 1.1 万星）、LinearMouse（约 7 千）、SmoothScroll 的开源引擎
+  smoothscroll-for-websites、Lenis 和几个 Windows 上的小项目，只借思路不拷代码）。几家多数都有、我们没有的，做了五样：
+  ① **快速拨时滚得更远**可以关（`Prefs.smoothScrollAccelerates`，默认开 = 原来那样按系统给的加速；关掉一格一行，`ScrollSmoothing.notch`；
+  Mac Mouse Fix issue 区呼声最高的就是「让我关掉加速」，LinearMouse 的加速能调到 0）；高分辨率滚轮的像素不管它。
+  ② **⌥ / ⌃ 各选原样、滚快 4 倍、滚慢 4 倍**（`ModifierAction`，`Prefs.smoothScrollOptionAction` / `ControlAction`，默认原样 = 原来的行为；
+  Mos 的加速键、Mac Mouse Fix 的快速 / 精细、LinearMouse 按修饰键改速）：`Wheel` 里 ⌘、⌃ 拆开认，⌘ 照旧固定交给 App，⇧ 照旧换成左右；
+  两个一起按有一个是原样就原样；平滑程度 0 时按着滚快 / 滚慢的照样放大缩小、一帧放完（`Settings.tau` 在 0 时是 0）。
+  ③ **左右滚动也平滑**（`Prefs.smoothScrollHorizontal`，默认开；Mos、LinearMouse 都按轴分开）：关着时滚出来只是左右的那一下（横向滚轮、
+  ⇧ 换过来的、系统已经换好的）照原样、只反向；上下左右都有的那一下照样平滑。也是 B8（27 上访达分栏左右滚不动）给用户的退路。
+  ④ **起步软一点**（B1 不用量真鼠标的那一半）：`Motion` 改成两级低通，第一级照 τ 放、第二级 `easeIn` 12 ms（约一帧半）再发，第一帧
+  是原来的一半、两三帧内到最快，滑完九成五多约 12 ms；加起来照样一点不差（同类工具：Mos 的低通、LinearMouse 默认 easeInOut、
+  SmoothScroll 的 pulse 缓动都是软起步）。默认每格的距离（我们 40 点、Mac Mouse Fix 约 40–60、Mos 约 90、SmoothScroll 100）仍等真鼠标量。
+  ⑤ 平滑程度那一行写出**拨一格约滑几秒**（`Settings.glideSeconds` = 3τ + easeIn；LinearMouse、Mos 的滑块都有数值）。
+  查过不做的：每个 App 单独一套参数 / 只对名单里的 App 生效（Mos、LinearMouse 有；12-17 拍板 B9 不做，照旧）；按设备分（LinearMouse，
+  我们只区分滚轮鼠标和妙控鼠标）；十几个预设和曲线缩略图（LinearMouse；滑块 + 秒数够用，设置窗正要删演示）；出帧跟屏幕刷新对齐
+  （Mos、Mac Mouse Fix 用显示链接 / 对齐刷新相位；我们按最快那块屏的帧间隔、用真实 dt 算，没看到顿挫，ponytail 照旧）；
+  照顾系统「减弱动态效果」（Lenis 默认照顾，它是网站强加给访客的；插件是用户自己加的，不照顾）。
+  单测 `accelerationCanBeTurnedOff`、`horizontalSmoothingCanBeTurnedOff`、`modifierActions`、`motionStartsSoftly`、`newPreferences`；
+  四个新偏好注册了默认值（跟着导出、同步，旧版本透传）、四行进设置搜索（`smoothScroll.acceleration` / `horizontal` / `optionKey` /
+  `controlKey`）。真机项在 HANDTEST「平滑滚动对标优化」。
+
 ### WebDAV 同步（issue #18，2026-11-13，0.9.0）
 
 - 外部 issue #18：Mac 和 Windows 不在一个网络里，想不装网盘客户端、直接用 WebDAV（NAS、网盘的 WebDAV）同步。评估时推荐做成插件，

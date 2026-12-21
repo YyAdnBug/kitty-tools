@@ -629,6 +629,12 @@ enum Prefs {
   nonisolated static let smoothScrollReverseVertical = "smoothScrollReverseVertical"
   nonisolated static let smoothScrollReverseHorizontal = "smoothScrollReverseHorizontal"
   nonisolated static let smoothScrollExcluded = "smoothScrollExcluded"
+  /// 平滑滚动（2026-12-21 对标优化）：快速拨时滚得更远（默认开，关掉一格一行）、左右滚动也平滑（默认开）、按住 ⌥ / ⌃ 时做什么
+  /// （ScrollSmoothing.ModifierAction 的原始值 raw / fast / slow，默认 raw）。跟着导出、同步
+  nonisolated static let smoothScrollAccelerates = "smoothScrollAccelerates"
+  nonisolated static let smoothScrollHorizontal = "smoothScrollHorizontal"
+  nonisolated static let smoothScrollOptionAction = "smoothScrollOptionAction"
+  nonisolated static let smoothScrollControlAction = "smoothScrollControlAction"
   /// 平滑滚动：鼠标指针顶在屏幕某条边上时拨滚轮做什么（issue #71，2026-12-05）：四个键「smoothScrollEdgeLeft」…
   /// （FingerGesture.Edge.wheelEffectKey，EdgeEffect 的原始值，只认 off / brightness / volume），默认 off，下面 defaults 里一起注册。
   /// 跟着导出；留在本机不同步（SettingsSync.localKeys：跟着这台的屏幕和鼠标，右边常贴着滚动条）
@@ -1016,6 +1022,10 @@ enum Prefs {
       smoothScrollReverseVertical: false,
       smoothScrollReverseHorizontal: false,
       smoothScrollExcluded: [String](),
+      smoothScrollAccelerates: true,
+      smoothScrollHorizontal: true,
+      smoothScrollOptionAction: ScrollSmoothing.ModifierAction.raw.rawValue,
+      smoothScrollControlAction: ScrollSmoothing.ModifierAction.raw.rawValue,
       appShortcutsHold: true,
       appShortcutsDelay: 1000,
       appShortcutsHoldKey: ModifierTaps.Key.command.rawValue,

@@ -299,7 +299,7 @@ nonisolated final class ScrollTap: NSObject {
     }
   }
 
-  /// 从滚轮事件里取出 decide 要看的几样（单测锁住修饰键：⌘、⌃ 都算交给 App 缩放的那一类，issue #37）；
+  /// 从滚轮事件里取出 decide 要看的几样（单测锁住修饰键：⌘ 交给 App 缩放，⌃ 默认也是，issue #37；⌃ 设了滚快 / 滚慢时照它）；
   /// device 只在连续 / 带阶段的事件上问
   static func wheel(_ event: CGEvent, device: (CGEvent) -> Device?) -> ScrollSmoothing.Wheel {
     let flags = event.flags
@@ -320,7 +320,7 @@ nonisolated final class ScrollTap: NSObject {
       py: event.getDoubleValueField(.scrollWheelEventPointDeltaAxis1),
       px: event.getDoubleValueField(.scrollWheelEventPointDeltaAxis2),
       option: flags.contains(.maskAlternate), shift: flags.contains(.maskShift),
-      command: !flags.isDisjoint(with: [.maskCommand, .maskControl]))
+      command: flags.contains(.maskCommand), control: flags.contains(.maskControl))
   }
 
   private static let ownProcess = Int64(getpid())
