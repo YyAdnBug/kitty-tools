@@ -6,7 +6,6 @@
 //   辅助功能授权时一行「去授权」；页脚橙字说这会儿为什么不展开（授权有却听不到键盘、有关键词重复、有 App 开着安全输入）。
 //   产品体检 B4（2026-11-27）：最后一行「新建片段…」，点一行片段也能编辑——都是打开剪贴板面板、切到片段、弹出面板里现成的
 //   编辑框（AppDelegate.editSnippet），不在设置窗里另写一个编辑器。「新建片段…」不跟着展开开关藏（2026-12-05：这一页就是片段的）
-//   演示在右边的窗格里（2026-12-18 右侧窗格，SnippetsPane）：停在开关那一行上一直演打关键词展开。
 // - SnippetExcludedSection（「高级…」里）：「在这些 App 里不展开片段」——同「不记录」那张名单的样子（AppListRow、「＋ −」、⌫ 删除），
 //   默认是那几个密码管理器；改的时候从偏好现读（同 E19）
 
@@ -184,13 +183,10 @@ struct SnippetExcludedSection: View {
       .orderedListFrame(rows: excluded.count)
       .onDeleteCommand(perform: removeSelected)
     } header: {
-      // ⓘ 里演普通 App 展开、名单里的 App 关键词原样留着（「设置的演示」第 2 批，D7）
       InfoHeader(
         "在这些 App 里不展开片段",
         info: "列表里的 App 在前台时，打关键词照原样留着。密码框不用放进来：输密码时系统不让任何程序看到按键。默认放着几个密码管理器。"
-      ) {
-        SnippetExcludedDemo()
-      }
+      )
       .settingsAnchor(.snippetsExcluded)
       .listEditing {
         ListEditBar(removeTitle: "移除所选的 App", canRemove: selection != nil, remove: removeSelected) {

@@ -567,9 +567,8 @@ enum AppIcons {
     return icon
   }
 
-  /// App 在访达里的名字（按 bundle ID 找到 App 包；找不到是 nil）：来源标记、排除 App 列表、设置窗的演示用。
-  /// 记住查到的（同图标；没找到的不记，后装的 App 下次照样查得到）：查一次约 0.65 ms（读包里的本地化名字，-O 量的），
-  /// 演示窗格的启动台一屏三十来格、每演一步都要（2026-12-20 用户「演示动画卡卡的」：启动台每一步卡约 100 ms）
+  /// App 在访达里的名字（按 bundle ID 找到 App 包；找不到是 nil）：来源标记、排除 App 列表用。
+  /// 记住查到的（同图标；没找到的不记，后装的 App 下次照样查得到）：查一次约 0.65 ms（读包里的本地化名字，-O 量的）
   static func name(for bundleID: String) -> String? {
     if let cached = names[bundleID] { return cached }
     let name = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map {

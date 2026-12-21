@@ -43,7 +43,7 @@ struct SettingsListTests {
     let pages = SettingsPage.allCases
     #expect(
       pages == [
-        .general, .clipboard, .snippets, .launcher, .translate, .screenshot, .record, .plugins,
+        .general, .clipboard, .launcher, .translate, .screenshot, .record, .plugins, .snippets,
         .notes,
         .reminders, .statusScreen, .launchpad, .dockPreview, .finderMenu, .keepAwake,
         .bluetoothSnooze, .smoothScroll, .appShortcuts, .keyRemapping, .trackpadGestures,
@@ -57,7 +57,7 @@ struct SettingsListTests {
         + Feature.allCases.filter(\.isPlugin).map(\.page))
     let sidebar =
       [
-        [.general], [.clipboard, .snippets, .launcher, .translate], [.screenshot, .record],
+        [.general], [.clipboard, .launcher, .translate], [.screenshot, .record],
         [.plugins], [.hotkeys, .about],
       ] as [[SettingsPage]]
     #expect(
@@ -71,7 +71,7 @@ struct SettingsListTests {
     let closed = SettingsPage.sidebar(SettingsPage.allCases, off: [.translate, .record])
     #expect(
       closed.map(\.pages) == [
-        [.general], [.clipboard, .snippets, .launcher], [.screenshot], [.plugins],
+        [.general], [.clipboard, .launcher], [.screenshot], [.plugins],
         [.hotkeys, .about], [.translate, .record],
       ])
     let titles = { (groups: [SettingsPage.SidebarGroup]) in
@@ -366,8 +366,8 @@ struct SettingsListTests {
     #expect(OnboardingView.permissions(for: []).isEmpty)
     #expect(OnboardingView.permissions(for: [.statusScreen, .notes]) == [.accessibility])
     #expect(OnboardingView.permissions(for: [.clipboard]) == [.accessibility])
-    // 片段：认关键词、粘贴回去都要辅助功能（2026-12-05）
-    #expect(OnboardingView.permissions(for: [.snippets]) == [.accessibility])
+    // 片段：2026-12-21 起是插件，辅助功能只在「打关键词展开片段」开着时才要（带开关的授权打开时再问，同访达右键 ⌘X）
+    #expect(OnboardingView.permissions(for: [.snippets]) == [])
     #expect(
       OnboardingView.permissions(for: [.dockPreview]) == [.accessibility, .screenRecording])
     #expect(OnboardingView.permissions(for: [.finderMenu]) == [.finderExtension])
@@ -904,7 +904,12 @@ struct SettingsListTests {
     main.contentView.scroll(to: NSPoint(x: 0, y: 100))
     main.reflectScrolledClipView(main.contentView)
     try await settle()
-    let offset = main.documentVisibleRect.minY
+    // 连顶上的 inset 一起比：根页多建的那一份藏着，回来接手的那份滚动视图有时不在工具栏下面垫 inset（46 pt），
+    // 同一个位置 documentVisibleRect.minY 差一截（2026-12-21 删演示窗格后暴露的）
+    func position(_ scroll: NSScrollView) -> CGFloat {
+      scroll.documentVisibleRect.minY + scroll.contentInsets.top
+    }
+    let offset = position(main)
     #expect(offset > 50)
     let rows = LauncherCommandsSection.rows(scripts: [])
     let last = try #require(rows.last)
@@ -925,7 +930,7 @@ struct SettingsListTests {
     try await settle()
     #expect(navigation.path.isEmpty && window.title == SettingsPage.launcher.title)
     let returned = try #require(form(content))
-    #expect(abs(returned.documentVisibleRect.minY - offset) < 2)
+    #expect(abs(position(returned) - offset) < 2)
     navigation.focusedCommand = last.id
     navigation.path = [LauncherCommandsPage.route]
     try await settle()
@@ -991,8 +996,7 @@ struct SettingsListTests {
       return view.subviews.flatMap { fields(in: $0) }
     }
     try await settle()
-    // 列表页工具栏右边多一个演示窗格的开关（2026-12-18 右侧窗格）；详情页没有它，只剩「‹」：认详情页第一次的那一个，
-    // 连续直达另一条时还是它（不重建）
+    // 详情页工具栏只有「‹」：认详情页第一次的那一个，连续直达另一条时还是它（不重建）
     var item: NSToolbarItem?
     let height = window.contentLayoutRect.height
     for reminder in examples.prefix(2) {
@@ -1105,9 +1109,7 @@ struct SettingsListTests {
             charactersIgnoringModifiers: "[", isARepeat: false, keyCode: 33)))
     }
     settle()
-    // 有右边演示窗格的页（2026-12-18 试点，SettingsDemoPane.swift）根页上多一个窗格开关；推进到详情页就没有了
-    let rootItems = SettingsPane.covers(page, path: []) ? 2 : 1
-    #expect(window.toolbar?.items.count == rootItems)
+    #expect(window.toolbar?.items.count == 1)
     let height = window.contentLayoutRect.height
     let rootTitleX = try #require(titleX(page.title))
     #expect(try !back())
@@ -1123,7 +1125,7 @@ struct SettingsListTests {
     settle()
     #expect(navigation.path.isEmpty)
     #expect(window.title == page.title)
-    #expect(window.toolbar?.items.count == rootItems)
+    #expect(window.toolbar?.items.count == 1)
     #expect(window.contentLayoutRect.height == height)
     #expect(titleX(page.title) == rootTitleX)
   }

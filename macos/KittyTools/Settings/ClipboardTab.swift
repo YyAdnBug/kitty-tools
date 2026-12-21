@@ -1,11 +1,8 @@
 // 设置 › 剪贴板（2026-11-18 设置改版 S4）：外面是常用的——保留普通历史（一行按时间，体检 A4）与普通图片占用；怎么粘贴（单击直接
 // 粘贴、默认纯文本）；隐私（敏感文本、自动清空（退出 / 锁屏两个开关合成一个选单，S6）、立即清空）；不记录的 App（按 bundle ID
-// 精确匹配，体检 A11）。面板位置、透镜、图片行、链接预览在第一组（2026-12-10 手测反馈：原来在「高级…」里，表单盖着预览、
-// 换了看不见）——右边窗格画的就是它们。「高级…」：面板大小、图片里的文字。
+// 精确匹配，体检 A11）。面板位置、透镜、图片行、链接预览在第一组（2026-12-10 手测反馈：原来在「高级…」里，不好找）。
+// 「高级…」：面板大小、图片里的文字。
 // 片段展开的两节 2026-12-05 跟着片段挪到 设置 › 片段（SnippetsTab）。
-// 演示（2026-12-18 改右侧窗格，试点第一页）：设置窗右边一栏画写实的剪贴板面板（ClipboardPane.swift，骨架 SettingsDemoPane.swift），
-// 停在哪一行就指它管的那一块；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。「高级…」的面板大小、识别文字照旧在 ⓘ 里演
-// （ClipboardDemos.swift）。
 // 上限类设置改了立即生效（执行一次清理）；会删掉东西时先问（第四轮体检 E4，取消就不改）。控件分工（Whisker §6）：
 // > 5 项弹出菜单、3–5 项单选（选项字长、英文横排放不下的用弹出菜单）。排除的 App 跟着偏好走：同步 / 导入换了列表，开着的
 // 页面跟上，改的时候也从偏好现读（E19）。
@@ -42,12 +39,8 @@ struct ClipboardTab: View {
   @Environment(Island.self) private var island: Island?
 
   var body: some View {
-    // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
-    VStack(spacing: 0) {
-      SettingsPaneStrip(page: .clipboard)
-      form
-    }
-    .advancedSheet(.clipboard, inline: drawsAdvanced) { advanced }
+    form
+      .advancedSheet(.clipboard, inline: drawsAdvanced) { advanced }
   }
 
   private var form: some View {
@@ -60,7 +53,6 @@ struct ClipboardTab: View {
         PanelStyleRow(title: "面板样式", style: $panelStyle)
           .gated(by: .clipboard)
           .settingsAnchor(.clipboardStyle)
-        // 窗格画的就是这几样：停在哪一行指哪一块，换的时候看得见面板挪过去、变样子
         Group {
           PanelPositionRow(
             title: "面板位置", info: "屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边，上次位置是上次拖到的地方。",
@@ -168,8 +160,7 @@ struct ClipboardTab: View {
       }
       LaterSections(2) {
         Section {
-          // 停在名单上也算停在这一行（窗格指「名单里的 App」）
-          excludedList.paneHover(.clipboardExcludedApps)
+          excludedList
         } header: {
           InfoHeader("不记录这些 App 里的复制", info: "密码管理器通常会自己标记「不要记录」，这里只是兜底。")
             .settingsAnchor(.clipboardExcludedApps)
@@ -241,8 +232,7 @@ struct ClipboardTab: View {
       PanelSizeRow(
         detail: "拖面板的边改大小", info: "拖左右两边改宽度，拖下边改最多显示几行。",
         widthKey: Prefs.clipboardPanelWidth,
-        heightKey: Prefs.clipboardPanelRows, defaultWidth: Style.listPanelWidth,
-        demo: AnyView(PanelSizeDemo(kind: .clipboard))
+        heightKey: Prefs.clipboardPanelRows, defaultWidth: Style.listPanelWidth
       )
       // 卡片样式横跨屏幕、高度固定，不看这里（issue #88）
       .disabled(panelStyle == "cards")
@@ -250,14 +240,11 @@ struct ClipboardTab: View {
     }
     .gated(by: .clipboard)
     Section("内容") {
-      // ⓘ 里演搜图里的字找到这张图（「设置的演示」第 2 批，D7）
       SettingRow(
         title: "识别图片中的文字，用于搜索", info: "图片进历史后在这台 Mac 上识别里面的文字，搜索时也搜它；不上传。"
       ) {
         Toggle("识别图片中的文字，用于搜索", isOn: $imageOCR)
           .toggleStyle(.accentSwitch)
-      } demo: {
-        ClipboardOCRDemo(on: imageOCR)
       }
       .settingsAnchor(.clipboardOCR)
     }

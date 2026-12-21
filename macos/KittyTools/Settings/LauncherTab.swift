@@ -5,9 +5,6 @@
 // 「命令和别名 ›」（LauncherCommandsPage），按键行。面板位置（屏幕上方 / 跟随鼠标 / 上次位置，同翻译浮窗）在第一组
 // （2026-12-10 从「高级…」挪出来）。「高级…」：呼出时切英文输入法、面板大小、清空使用记录（管数据，功能关着也能点）。
 // 命令和别名只有一层，直接和主表切换。其他子页用 NavigationStack 管多层推进。
-// 演示（2026-12-18 改右侧窗格，试点第二页）：设置窗右边一栏画写实的启动器面板（LauncherPane.swift，骨架 SettingsDemoPane.swift），
-// 停在哪一行就指它管的那一块，脚本命令子页同；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。「高级…」的输入法、
-// 面板大小、清空使用记录和网页搜索、命令和别名这些详情页照旧在 ⓘ 里演（LauncherDemos.swift）。
 // 按键说明不写在这里（N11，进快捷键速查表）；启动器没有固定，失焦就收起（N8）。
 
 import SwiftUI
@@ -34,10 +31,6 @@ struct LauncherTab: View {
   @Environment(SettingsNavigation.self) private var navigation
   @State private var confirmsClear = false
   // 只在重建主表时用，滚动中写位置不用让 SwiftUI 重算整页。
-  private final class MainScroll {
-    var offset: CGFloat = 0
-  }
-  @State private var mainScroll = MainScroll()
   @State private var scroll = ScrollPosition()
   /// 文件搜索的文件夹授权：nil = 还没问过，否则是被拒绝的文件夹（出现、设置窗成为 key 时刷新；
   /// 不写成初始值：初始值每次重建视图都会求值，要去读受保护目录）
@@ -72,8 +65,6 @@ struct LauncherTab: View {
         } else {
           VStack(spacing: 0) {
             PageHeader(page: .launcher)
-            // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
-            SettingsPaneStrip(page: .launcher)
             form
           }
           .navigationTitle(SettingsPage.launcher.title)
@@ -91,6 +82,10 @@ struct LauncherTab: View {
         }
       }
       .advancedSheet(.launcher, inline: drawsAdvanced) { advanced }
+    }
+    // 离开主表那一刻记下滚到哪（回来时 .task 滚回去）
+    .onChange(of: navigation.path.isEmpty) { _, isEmpty in
+      if !isEmpty { navigation.launcherScroll.left = navigation.launcherScroll.offset }
     }
     .onAppear(perform: recheck)
     .onSettingsBecameKey(perform: recheck)
@@ -139,9 +134,8 @@ struct LauncherTab: View {
           Text("搜索")
         }
         Section {
-          // 停在哪一家，窗格里书签那一行换成它的图标
           ForEach(browsers, id: \.browser.id) {
-            browserRows($0.browser, app: $0.app).paneRow(.launcherBrowsers, detail: $0.browser.id)
+            browserRows($0.browser, app: $0.app)
           }
         } header: {
           InfoHeader("浏览器书签与历史", info: "只列这台 Mac 上装了的浏览器。")
@@ -211,8 +205,9 @@ struct LauncherTab: View {
     }
     .formStyle(.grouped)
     .scrollPosition($scroll)
-    // 新表会先报告位置 0，提前记住离开前的位置。搜索直达由 settingsScrollTarget 负责。
-    .task { [lastOffset = mainScroll.offset] in
+    // 回到主表时新表会先报告位置 0：滚回离开那一刻记下的位置（launcherScroll.left）。搜索直达由 settingsScrollTarget 负责。
+    .task {
+      let lastOffset = navigation.launcherScroll.left
       guard lastOffset > 0, navigation.highlighted == nil else { return }
       await Task.yield()
       guard !Task.isCancelled, navigation.path.isEmpty else { return }
@@ -221,7 +216,7 @@ struct LauncherTab: View {
     .onScrollGeometryChange(for: CGFloat.self) {
       $0.contentOffset.y + $0.contentInsets.top
     } action: { _, y in
-      if navigation.path.isEmpty { mainScroll.offset = y }
+      if navigation.path.isEmpty { navigation.launcherScroll.offset = y }
     }
     .settingsScrollTarget()
   }
@@ -230,7 +225,6 @@ struct LauncherTab: View {
   private var scriptsPage: some View {
     let state = Self.scriptsValue(
       on: scriptsOn, scripts: scripts?.scripts.count ?? 0, problems: scripts?.problems.count ?? 0)
-    // 演示在右边的窗格里（SubpageForm 在页头下面摆窗格收着时的那一条）
     return SubpageForm(
       subpage: .launcherScripts, status: state.text, statusIsProblem: state.isProblem
     ) {
@@ -242,25 +236,21 @@ struct LauncherTab: View {
   /// 「高级…」表单：输入法、面板大小、清空使用记录（管数据，功能关着也能点；确认框挂在表单里）
   @ViewBuilder private var advanced: some View {
     Section {
-      // ⓘ 里演菜单栏的输入法标记跟着换（「设置的演示」第 2 批，D7）
       SettingRow(title: "呼出时切到英文输入法", subtitle: "只在搜索框里，离开后恢复", info: "要搜中文时先关掉。") {
         Toggle("呼出时切到英文输入法", isOn: $romanInput)
           .toggleStyle(.accentSwitch)
-      } demo: {
-        RomanInputDemo(on: romanInput)
       }
       .settingsAnchor(.launcherRomanInput)
       PanelSizeRow(
         detail: "拖面板的边改大小", info: "拖左右两边改宽度，拖下边改最多显示几行。",
         widthKey: Prefs.launcherPanelWidth,
-        heightKey: Prefs.launcherPanelRows, defaultWidth: Style.listPanelWidth,
-        demo: AnyView(PanelSizeDemo(kind: .launcher))
+        heightKey: Prefs.launcherPanelRows, defaultWidth: Style.listPanelWidth
       )
       .settingsAnchor(.launcherPanelSize)
     }
     .gated(by: .launcher)
     Section {
-      // 确认框挂在按钮上（挂在 Section 上会分到每一行）；行尾 ⓘ 里演常用落进废纸篓、收藏留着（「设置的演示」第 2 批）
+      // 确认框挂在按钮上（挂在 Section 上会分到每一行）
       HStack {
         DangerButton("清空使用记录…") { confirmsClear = true }
           .confirmationDialog("清空启动器的使用记录？", isPresented: $confirmsClear) {
@@ -269,9 +259,7 @@ struct LauncherTab: View {
             Text("「常用」和按使用习惯的排序会从头开始学，收藏不动。")
           }
         Spacer(minLength: 8)
-        InfoButton("清掉的是每样东西用过几次、什么时候用的；收藏和别名不动。", about: "清空使用记录…") {
-          ClearUsageDemo()
-        }
+        InfoButton("清掉的是每样东西用过几次、什么时候用的；收藏和别名不动。", about: "清空使用记录…")
       }
       .settingsAnchor(.launcherClearUsage)
     } header: {

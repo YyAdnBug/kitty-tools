@@ -19,8 +19,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   // 便签、提醒、状态屏一组，启动台、程序坞预览一组（启动台原来在便签后面）
   // 2026-11-13 起便签之后都是插件（Feature.plugins），刘海岛（2026-11-12 PR #17 加的页）也成了插件、挪到最后。
   // 2026-11-17 插件页改版（A1）：插件组第一行固定是「全部插件」（plugins，不是哪个功能的页）
-  // 片段（2026-12-05 从剪贴板里分出来的功能）紧跟在剪贴板后面
-  case general, clipboard, snippets, launcher, translate, screenshot, record, plugins, notes,
+  // 片段（2026-12-05 从剪贴板里分出来的功能）2026-12-21 起是插件：排在「插件」后面、便签前面（插件的页按 Feature 的先后）
+  case general, clipboard, launcher, translate, screenshot, record, plugins, snippets, notes,
     reminders, statusScreen, launchpad, dockPreview, finderMenu, keepAwake, bluetoothSnooze,
     smoothScroll, appShortcuts, keyRemapping, trackpadGestures, transcribe, menuBarTidy,
     windowLayout, island,
@@ -36,7 +36,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   /// 拍板页 https://claude.ai/artifact/Rq4GQz9jMdPrVK18HmxLAY「全部按推荐」L1：全添加 13 个时侧栏 22 行、默认窗口要滚）：
   /// 各插件的页不进侧栏，从插件页推进（sidebarPage），侧栏亮「插件」那一行
   static let groups: [[SettingsPage]] = [
-    [.general], [.clipboard, .snippets, .launcher, .translate], [.screenshot, .record], [.plugins],
+    [.general], [.clipboard, .launcher, .translate], [.screenshot, .record], [.plugins],
     [.hotkeys, .about],
   ]
 
@@ -70,7 +70,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   /// 导航的分组）。通用、快捷键与关于两组没有：一头一尾，收起来也省不了地方；「插件」只剩一行（2026-11-23 L1），也不要标题
   var section: SidebarSection? {
     switch self {
-    case .clipboard, .snippets, .launcher, .translate: .text
+    case .clipboard, .launcher, .translate: .text
     case .screenshot, .record: .capture
     default: nil
     }
@@ -378,7 +378,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         advanced = nil
         highlighted = nil
         focusedHotKeys = nil
-        pane.reset()
       }
       // 侧栏点了还没换过去的那一下作废：别处直接换了页（菜单栏、搜索、‹），以它为准
       cancelPick()
@@ -422,12 +421,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     defaults.set(page.rawValue, forKey: Prefs.settingsPage)
   }
   /// 当前页推进的详情页（翻译服务 / 网页搜索 / 状态屏的状态的 id；TranslateTab、LauncherTab、StatusScreenTab 的
-  /// NavigationStack 用它），换页时清空。推进、退回时窗格指着的那一行跟着清（行不在了）
-  var path: [String] = [] {
-    didSet { if path != oldValue { pane.reset() } }
-  }
-  /// 右边的演示窗格（SettingsDemoPane.swift）：剪贴板页是单独一个宿主视图，窗格的状态挂在这里跟着导航状态带过去
-  let pane: SettingsPane
+  /// NavigationStack 用它），换页时清空
+  var path: [String] = []
 
   /// 命令表直接占用启动器栈的根位置，窗口的「返回」负责退回主表。
   var showsLauncherCommands: Bool { page == .launcher && path == [LauncherCommandsPage.route] }
@@ -442,6 +437,9 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   @ObservationIgnored var onboardingClosed: () -> Void = {}
   /// 启动器 ⌘K「改别名…」要的那一行（「命令和别名」页只列它、别名框拿焦点，用过就清掉）
   var focusedCommand: String?
+  /// 启动器页主表滚到哪（offset）、推进命令表 / 子页那一刻滚到哪（left，回来时滚回去）。放在这里不放 LauncherTab 的 @State：
+  /// 详情栏的 NavigationStack 会把根页多建一份藏着，离开再回来时接手的常是另一份（2026-12-21 删演示窗格后单测抓到的）
+  @ObservationIgnored var launcherScroll: (offset: CGFloat, left: CGFloat) = (0, 0)
   /// 侧栏搜索搜到的没添加的插件、刚移除的插件：「全部插件」滚到它那一行、描一圈强调色，过一会儿清掉
   var focusedPlugin: Feature?
   /// 功能页第一组「快捷键 ›」点过来的那一族（产品体检 B5）：快捷键页滚到它那一节、节标题描一圈强调色，过一会儿清掉
@@ -513,7 +511,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 
   init(defaults: UserDefaults? = .standard) {
     self.defaults = defaults
-    pane = SettingsPane(defaults: defaults)
     // 记住的是这台系统上没有的页（导入了 26 上的设置）就回通用页；已经移除的插件的页回「全部插件」（同 SettingsWindow.show）
     let saved = defaults?.string(forKey: Prefs.settingsPage).flatMap(SettingsPage.init)
     let hidden = defaults == nil ? [] : SettingsPage.absentPlugins()
@@ -558,51 +555,13 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     window.toolbarStyle = .unified
     window.isReleasedWhenClosed = false
     window.collectionBehavior = [.fullScreenAuxiliary]
-    // 第一次打开（没存过大小）放宽到放得下右边的演示窗格；存过大小的照用户的（窄了窗格自己收起）
-    window.setContentSize(SettingsPane.firstWindow)
+    window.setContentSize(NSSize(width: 780, height: 600))
     window.contentMinSize = Self.minSize
     super.init()
     window.delegate = self
-    navigation.pane.widen = { [weak self] in self?.widenForPane() }
-    navigation.pane.narrow = { [weak self] in self?.narrowAfterPane() }
-    defer { fitPane() }
     guard let frameName else { return }
     if !window.setFrameUsingName(frameName) { window.center() }
     window.setFrameAutosaveName(frameName)
-  }
-
-  /// 开关打开窗格时放宽前后的窗口框（关掉时收回去用）
-  private var widened: (before: NSRect, after: NSRect)?
-
-  /// 演示窗格的开关打开时窗口放不下：放宽到放得下（往左挪着不出屏幕；屏幕本身放不下就不动）
-  private func widenForPane() {
-    let width = SettingsPane.firstWindow.width
-    guard let visible = window.screen?.visibleFrame, window.frame.width < width,
-      width <= visible.width
-    else { return }
-    var frame = window.frame
-    frame.size.width = width
-    frame.origin.x = min(frame.origin.x, visible.maxX - width)
-    widened = (window.frame, frame)
-    window.setFrame(frame, display: true)
-  }
-
-  /// 开关关掉窗格：打开时是它放宽的窗口就收回原来的宽度（2026-12-20 用户：关掉后窗口一直宽着、表单被拉宽）
-  private func narrowAfterPane() {
-    guard let last = widened else { return }
-    widened = nil
-    guard let frame = Self.unwidened(window.frame, last) else { return }
-    window.setFrame(frame, display: true)
-  }
-
-  /// 放宽过的窗口收回去的样子：宽度还是放宽后的才收（之后拖过宽度 = 用户自己定的，nil）；放宽时往左挪了多少挪回去，
-  /// 之后整扇窗口挪过、拉过高度的照留着
-  static func unwidened(_ frame: NSRect, _ widened: (before: NSRect, after: NSRect)) -> NSRect? {
-    guard abs(frame.width - widened.after.width) < 1 else { return nil }
-    var restored = frame
-    restored.origin.x += widened.before.minX - widened.after.minX
-    restored.size.width = widened.before.width
-    return restored
   }
 
   /// page：要切到的页；nil 保持上次的页。onboarding：盖上欢迎引导（首次安装、关于页里重看）
@@ -638,15 +597,6 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     navigation.remember()
     // 离开设置窗才可能去系统设置改登录项：回来后通用页再出现时现读一遍
     LaunchAtLogin.isFresh = false
-  }
-
-  /// 窗口放不放得下右边的演示窗格：拖窄到放不下时窗格收起（SettingsPane.fits）。在这里量、不在 SwiftUI 的排版里量——
-  /// 排版当中改窗格出不出，inspector 只认第一次（2026-12-18 屏外实测：窗格停在反着的样子）
-  func windowDidResize(_ notification: Notification) { fitPane() }
-
-  private func fitPane() {
-    let fits = window.frame.width >= SettingsPane.minWindowWidth
-    if navigation.pane.fits != fits { navigation.pane.fits = fits }
   }
 
   func windowDidMiniaturize(_ notification: Notification) {
@@ -728,14 +678,6 @@ struct SettingsCommands: Commands {
       Button("返回", action: navigation.goBack)
         .keyboardShortcut("[")
         .disabled(!navigation.canGoBack)
-      // 工具栏右边那个演示开关（只在有窗格的页上）
-      Toggle(
-        "显示演示",
-        isOn: Binding(
-          get: { navigation.showsPane },
-          set: { _ in navigation.togglePane() })
-      )
-      .disabled(!navigation.isKey || !navigation.coversPane)
     }
   }
 }
@@ -887,9 +829,6 @@ struct SettingsRoot: View {
             action: navigation.isInPlugin || navigation.showsLauncherCommands
               ? { navigation.backOneLevel() } : nil)
         }
-        // 右边的演示窗格和工具栏开关（2026-12-18 试点，SettingsDemoPane.swift）：只给改好了的页，窗口窄了自己收起；
-        // 栈里推进的子页自己再挂一次（推进以后这一层的工具栏和窗格被换掉）
-        .settingsPane()
     }
     .toolbar(removing: .sidebarToggle)
     .environment(navigation)
@@ -1214,21 +1153,18 @@ struct PanelSizeRow: View {
   let widthKey: String
   let heightKey: String
   let defaultWidth: CGFloat
-  /// ⓘ 里的小舞台（「设置的演示」第 2 批 D7：剪贴板、启动器的拖边改大小）；nil = 只有说明
-  let demo: AnyView?
   @AppStorage private var width: Double
   @AppStorage private var height: Double
 
   init(
     detail: LocalizedStringResource, info: LocalizedStringResource? = nil, widthKey: String,
-    heightKey: String, defaultWidth: CGFloat, demo: AnyView? = nil
+    heightKey: String, defaultWidth: CGFloat
   ) {
     self.detail = detail
     self.info = info
     self.widthKey = widthKey
     self.heightKey = heightKey
     self.defaultWidth = defaultWidth
-    self.demo = demo
     _width = AppStorage(wrappedValue: 0, widthKey)
     _height = AppStorage(wrappedValue: 0, heightKey)
   }
@@ -1236,11 +1172,7 @@ struct PanelSizeRow: View {
   var body: some View {
     LabeledContent {
       HStack(spacing: 8) {
-        if let info, let demo {
-          InfoButton(info, about: "面板大小") { demo }
-        } else if let info {
-          InfoButton(info, about: "面板大小")
-        }
+        if let info { InfoButton(info, about: "面板大小") }
         Button("恢复默认大小") {
           width = Double(defaultWidth)
           UserDefaults.standard.removeObject(forKey: heightKey)
@@ -1254,26 +1186,17 @@ struct PanelSizeRow: View {
   }
 }
 
-/// 行尾、组标题旁的 ⓘ（设置改版 S5；2026-12-16「设置的演示」D7 扩展）：
-/// 原理、隐私、具体规则、举例收在这里，点开一块能选字的说明（callout、宽 280）；
-/// 「高级…」表单和详情页里的行还可以附一块小舞台（demo），点开上面演一遍、下面一句说明（InfoDemoPopover）。
+/// 行尾、组标题旁的 ⓘ（设置改版 S5）：原理、隐私、具体规则、举例收在这里，点开一块能选字的说明（callout、宽 280）。
 /// 读屏不点开也听得到全文（hint），不另挂 help
-struct InfoButton<Demo: View>: View {
+struct InfoButton: View {
   let text: LocalizedStringResource
   /// 是哪一行 / 哪一组的说明（读屏的名字）
   let about: LocalizedStringResource
-  let hasDemo: Bool
-  @ViewBuilder let demo: () -> Demo
   @State private var shows = false
 
-  init(
-    _ text: LocalizedStringResource, about: LocalizedStringResource,
-    @ViewBuilder demo: @escaping () -> Demo
-  ) {
+  init(_ text: LocalizedStringResource, about: LocalizedStringResource) {
     self.text = text
     self.about = about
-    self.hasDemo = true
-    self.demo = demo
   }
 
   var body: some View {
@@ -1288,98 +1211,66 @@ struct InfoButton<Demo: View>: View {
     // 功能、上一级开关关着时说明照样能看（原来副标题、页脚的字淡着也能读）：外层的 .disabled 管不到它
     .environment(\.isEnabled, true)
     .popover(isPresented: $shows, arrowEdge: .bottom) {
-      if hasDemo {
-        InfoDemoPopover(text: text, demo: demo)
-          .appAccent()
-      } else {
-        Text(plain: text)
-          .font(.callout)
-          .multilineTextAlignment(.leading)
-          .textSelection(.enabled)
-          .fixedSize(horizontal: false, vertical: true)
-          .frame(width: 280, alignment: .leading)
-          .padding(12)
-          .appAccent()
-      }
+      Text(plain: text)
+        .font(.callout)
+        .multilineTextAlignment(.leading)
+        .textSelection(.enabled)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: 280, alignment: .leading)
+        .padding(12)
+        .appAccent()
     }
     .accessibilityLabel(Text("「\(String(localized: about))」的说明"))
     .accessibilityHint(Text(plain: text))
   }
 }
 
-extension InfoButton where Demo == EmptyView {
-  init(_ text: LocalizedStringResource, about: LocalizedStringResource) {
-    self.text = text
-    self.about = about
-    self.hasDemo = false
-    self.demo = { EmptyView() }
-  }
-}
-
-/// ⓘ 弹出框里带演示舞台时的内容（D7，「高级…」表单和详情页里的行共用；截图自检也可以直接摆它）
-struct InfoDemoPopover<Demo: View>: View {
-  static var width: CGFloat { 300 }
-  static var stageHeight: CGFloat { 104 }
-
-  let text: LocalizedStringResource
-  @ViewBuilder let demo: () -> Demo
+/// 声音设置行行尾的「试听」图标钮（快门声、日程、整点、睡眠、外来提示、单词发音、朗读速度共用）：放的是真的声音。
+/// 视觉重心按 Style.opticalOffset 微调，点一下强调色闪亮并播放回调
+struct AuditionButton: View {
+  var enabled: Bool = true
+  var help: LocalizedStringResource = "试听"
+  let action: () -> Void
+  @State private var pulsing = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: Style.Radius.card, style: .continuous)
-    VStack(alignment: .leading, spacing: 10) {
-      demo()
-        .frame(maxWidth: .infinity)
-        .frame(height: Self.stageHeight)
-        .background(Color(nsColor: .controlBackgroundColor))
-        .clipShape(shape)
-        .overlay(shape.hairlineBorder())
-        .accessibilityHidden(true)
-      Text(plain: text)
-        .font(.callout)
-        .multilineTextAlignment(.leading)
-        .textSelection(.enabled)
-        .fixedSize(horizontal: false, vertical: true)
+    Button {
+      action()
+      guard !reduceMotion else { return }
+      pulsing = true
+      Task {
+        try? await Task.sleep(for: .milliseconds(350))
+        pulsing = false
+      }
+    } label: {
+      Image(systemName: "speaker.wave.2.fill")
+        .font(.system(size: 13, weight: .medium))
+        .foregroundStyle(pulsing ? Style.brand : .secondary)
+        .offset(Style.opticalOffset("speaker.wave.2.fill", size: 13))
+        .scaleEffect(pulsing ? 1.12 : 1)
+        .animation(Style.Motion.pop.curve, value: pulsing)
     }
-    .frame(width: Self.width, alignment: .leading)
-    .padding(12)
+    .buttonStyle(.borderless)
+    .disabled(!enabled)
+    .help(Text(plain: help))
+    .accessibilityLabel(Text(plain: help))
   }
 }
 
-/// 带 ⓘ 的一行（设置改版 S5；D7 可附 ⓘ 弹出框里的小舞台演示）：左边标题（可挂「新」）和一句副标题，右边 ⓘ + 控件，间距 8
-/// （同系统设置 › 通用 › 共享）。控件的标签藏起来（读屏照旧读它的标题）；开关写 .toggleStyle(.accentSwitch)。不带 ⓘ 的行不用它
-struct SettingRow<Control: View, Demo: View>: View {
+/// 带 ⓘ 的一行（设置改版 S5）：左边标题（可挂「新」）和一句副标题，右边 ⓘ + 控件，间距 8（同系统设置 › 通用 › 共享）。
+/// 控件的标签藏起来（读屏照旧读它的标题）；开关写 .toggleStyle(.accentSwitch)。不带 ⓘ 的行不用它
+struct SettingRow<Control: View>: View {
   let title: LocalizedStringResource
   var subtitle: LocalizedStringResource? = nil
   var info: LocalizedStringResource? = nil
   var isNew = false
-  let hasDemo: Bool
   @ViewBuilder let control: Control
-  @ViewBuilder let demo: () -> Demo
-
-  init(
-    title: LocalizedStringResource, subtitle: LocalizedStringResource? = nil,
-    info: LocalizedStringResource, isNew: Bool = false,
-    @ViewBuilder control: () -> Control, @ViewBuilder demo: @escaping () -> Demo
-  ) {
-    self.title = title
-    self.subtitle = subtitle
-    self.info = info
-    self.isNew = isNew
-    self.hasDemo = true
-    self.control = control()
-    self.demo = demo
-  }
 
   var body: some View {
     LabeledContent {
       HStack(spacing: 8) {
-        if let info {
-          if hasDemo {
-            InfoButton(info, about: title, demo: demo)
-          } else {
-            InfoButton(info, about: title)
-          }
-        }
+        if let info { InfoButton(info, about: title) }
         control.labelsHidden()
       }
     } label: {
@@ -1392,57 +1283,21 @@ struct SettingRow<Control: View, Demo: View>: View {
   }
 }
 
-extension SettingRow where Demo == EmptyView {
-  init(
-    title: LocalizedStringResource, subtitle: LocalizedStringResource? = nil,
-    info: LocalizedStringResource? = nil, isNew: Bool = false,
-    @ViewBuilder control: () -> Control
-  ) {
-    self.title = title
-    self.subtitle = subtitle
-    self.info = info
-    self.isNew = isNew
-    self.hasDemo = false
-    self.control = control()
-    self.demo = { EmptyView() }
-  }
-}
-
-/// 分组标题 + 右边的 ⓘ（解释一整组的，原来写在页脚里的那段）；「高级…」里的名单还可以附 ⓘ 弹出框的小舞台（D7，第 2 批）
-struct InfoHeader<Demo: View>: View {
+/// 分组标题 + 右边的 ⓘ（解释一整组的，原来写在页脚里的那段）
+struct InfoHeader: View {
   let title: LocalizedStringResource
   let info: LocalizedStringResource
-  let hasDemo: Bool
-  @ViewBuilder let demo: () -> Demo
 
-  init(
-    _ title: LocalizedStringResource, info: LocalizedStringResource,
-    @ViewBuilder demo: @escaping () -> Demo
-  ) {
+  init(_ title: LocalizedStringResource, info: LocalizedStringResource) {
     self.title = title
     self.info = info
-    self.hasDemo = true
-    self.demo = demo
   }
 
   var body: some View {
     HStack(spacing: 6) {
       Text(plain: title)
-      if hasDemo {
-        InfoButton(info, about: title, demo: demo)
-      } else {
-        InfoButton(info, about: title)
-      }
+      InfoButton(info, about: title)
     }
-  }
-}
-
-extension InfoHeader where Demo == EmptyView {
-  init(_ title: LocalizedStringResource, info: LocalizedStringResource) {
-    self.title = title
-    self.info = info
-    self.hasDemo = false
-    self.demo = { EmptyView() }
   }
 }
 

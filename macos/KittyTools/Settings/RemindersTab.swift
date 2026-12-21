@@ -5,8 +5,6 @@
 // 列表和页头一起切换成详情，返回沿用窗口工具栏。列表直接读写偏好里的 JSON（Prefs.reminders）：ReminderCenter 看着偏好变化跟上，
 // 它删掉响过的一次性提醒时这一页也跟着变。「+」›「新提醒」先不存：推进详情页，第一次改动或点页头的「添加」时才加进列表
 // （Reminder.saving）；启动器一句话认出的重复提醒（产品体检 C4）也这样推进来，预填好（SettingsNavigation.freshReminder）。
-// 演示（2026-12-18 改右侧窗格，推到全部页）：设置窗右边一栏画刘海上挂着的那条提醒（真的岛，RemindersPane.swift，骨架
-// SettingsDemoPane.swift），停在列表、「稍后」、专注模式、开会那几行演那一段；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。
 
 import SwiftUI
 
@@ -39,8 +37,6 @@ struct RemindersTab: View {
       } else {
         VStack(spacing: 0) {
           PageHeader(page: .reminders)
-          // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
-          SettingsPaneStrip(page: .reminders)
           form
         }
         .navigationTitle(SettingsPage.reminders.title)

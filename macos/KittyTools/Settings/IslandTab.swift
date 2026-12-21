@@ -6,9 +6,7 @@
 // 岛上的提示是全 App 的轻提示，没有总开关（mac-native §1）。2026-11-13 起这一页是刘海岛插件的页（点刘海那一张、两边的活动、
 // 系统提示归它，拍板 P1b）：没添加时不在侧栏，页底「关于这个插件」（后台、同步、移除）。
 // 页头画在自己的 NavigationStack 里，推进子页时一起换掉。
-// 演示（2026-12-18 右侧窗格推到全部页）：设置窗右边一栏挂一座真的岛（IslandPane.swift / IslandSubpagePane.swift，骨架
-// SettingsDemoPane.swift），停在哪一行描岛上那一块；「活动」那几个推进行停着时画子页主开关那一行；六个子页同。窗口窄了窗格收起，
-// 页头退回一条矮的（SettingsPaneStrip）。「显示在」照旧是两张缩略图；「高级…」的三行在行尾 ⓘ 里演（IslandDemos.swift）。
+// 「显示在」是两张缩略图。
 
 import SwiftUI
 
@@ -81,8 +79,6 @@ struct IslandTab: View {
   private var page: some View {
     VStack(spacing: 0) {
       PageHeader(page: .island, summary: hasNotch ? nil : Self.notchlessSummary)
-      // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
-      SettingsPaneStrip(page: .island)
       form
     }
     .navigationTitle(SettingsPage.island.title)
@@ -112,7 +108,7 @@ struct IslandTab: View {
         // 显示在哪块屏（2026-12-08 拍板 A1）：没有刘海屏的 Mac、合盖只用外接屏时，选主显示器就在菜单栏正中画一个
         // 两张缩略图（「设置的演示」第 5 批）：岛挂在笔记本的刘海上 / 外接显示器的菜单栏正中
         ThumbnailRow(
-          title: "显示在", caption: IslandDemoText.display(display),
+          title: "显示在", caption: IslandCaption.display(display),
           info:
             "选主显示器时，它没有刘海就在菜单栏正中画一个：平时挂着东西、有提示、指针停上去时才长出来，打开「空闲时也显示」就一直画着。它全屏、菜单栏自动隐藏时，挂着的东西回到菜单栏右边。提示照旧出在指针所在的屏上。",
           options: [Island.Display.notched, .main],
@@ -191,34 +187,28 @@ struct IslandTab: View {
         }
         .settingsAnchor(.islandShelf)
         pushRow(.islandActions, value: IslandActionsPage.value(order: order, off: offText))
-          .paneRow(.islandActions, detail: IslandPane.pushDetail)
       } header: {
         Text("点刘海")
       }
       Section("活动") {
         pushRow(.islandMedia, value: IslandMediaPage.value(on: nowPlaying))
-          .paneRow(.islandNowPlaying, detail: IslandPane.pushDetail)
         pushRow(
           .islandCalendar,
           value: IslandCalendarPage.value(
             nextEvent: nextEvent, calendar: monthCalendar, hourly: hourlyChime)
         )
-        .paneRow(.islandNextEvent, detail: IslandPane.pushDetail)
         let _ = accessChecks  // 授权回来重画
         let levels = IslandLevelsPage.value(
           on: keyLevels,
           catches: !keyLevels || IslandLevelsPage.catches(keyStatus ?? mediaKeys?.status))
         pushRow(.islandLevels, value: levels.text, isProblem: levels.isProblem)
-          .paneRow(.islandKeyLevels, detail: IslandPane.pushDetail)
         pushRow(.islandFocus, value: IslandMediaPage.value(on: focus))
-          .paneRow(.islandFocus, detail: IslandPane.pushDetail)
         pushRow(
           .islandNotices,
           value: IslandNoticesPage.value([
             noticePower, noticeBattery, noticeHeadphones, noticeNetwork, noticeLowPower,
           ])
         )
-        .paneRow(.islandNoticePower, detail: IslandPane.pushDetail)
       }
       Section {
       } footer: {
@@ -243,7 +233,7 @@ struct IslandTab: View {
     }
   }
 
-  /// 「高级…」表单：触感、模糊、细边（「设置的演示」第 5 批：三行都在行尾 ⓘ 里演，D7）
+  /// 「高级…」表单：触感、模糊、细边
   @ViewBuilder private var advanced: some View {
     Section {
       SettingRow(
@@ -252,8 +242,6 @@ struct IslandTab: View {
       ) {
         Toggle("触感反馈", isOn: $haptics)
           .toggleStyle(.accentSwitch)
-      } demo: {
-        IslandHapticsDemo(on: haptics)
       }
       .settingsAnchor(.islandHaptics)
     }
@@ -264,8 +252,6 @@ struct IslandTab: View {
       ) {
         Toggle("展开时模糊四周", isOn: $blur)
           .toggleStyle(.accentSwitch)
-      } demo: {
-        IslandBlurDemo(on: blur)
       }
       .settingsAnchor(.islandBlur)
       SettingRow(
@@ -274,8 +260,6 @@ struct IslandTab: View {
       ) {
         Toggle("描一圈细边", isOn: $outlined)
           .toggleStyle(.accentSwitch)
-      } demo: {
-        IslandOutlineDemo(on: outlined)
       }
       .settingsAnchor(.islandOutlined)
     }
@@ -294,4 +278,28 @@ struct IslandTab: View {
     }
   }
 
+}
+
+/// 缩略图那几行的副标题（「显示在」、子页的「跳动条和进度条的颜色」「日程开始时」），随选项换；别写成三元式：抽字会漏
+enum IslandCaption {
+  static func display(_ display: Island.Display) -> LocalizedStringResource {
+    if display == .main { return "主显示器没有刘海时，在菜单栏正中画一个" }
+    return "挂在有刘海的那块屏上"
+  }
+
+  static func mediaColor(_ color: Island.MediaColor) -> LocalizedStringResource {
+    switch color {
+    case .artwork: "封面的颜色：跟着每首歌的封面变"
+    case .accent: "跟着强调色"
+    case .white: "一律白色"
+    }
+  }
+
+  static func eventAlert(_ alert: NextEvent.StartAlert) -> LocalizedStringResource {
+    switch alert {
+    case .normal: "刘海上照常倒数，开始后挂 5 分钟"
+    case .glow: "四边亮一圈，刘海上一张卡能加入会议"
+    case .full: "每块屏一张全屏卡，能加入会议"
+    }
+  }
 }

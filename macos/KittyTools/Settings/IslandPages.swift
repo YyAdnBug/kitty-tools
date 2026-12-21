@@ -1,9 +1,7 @@
 // 设置 › 刘海岛的六个子页（2026-11-18 设置改版 S3，规格 SPEC §2.8）：快捷动作（那张有序列表）、正在播放、日程与月历、
 // 音量与亮度、专注模式、系统提示。外面（IslandTab）一页一行推进行，行尾写开着几样 / 关；推进行的状态和子页页头那一句
 // 是同一个纯函数（各页的 value）。每页自己读自己那几个偏好，「恢复默认」只管这一页登记的键（SettingsReset）。
-// 演示（2026-12-18 右侧窗格推到全部页，IslandPane.swift / IslandSubpagePane.swift）：设置窗右边一栏挂一座真的岛，停在哪一行描岛上
-// 那一块（快捷动作停在哪一个上，那一张里它描一圈；「选择日历」里停在哪个日历上，月历旁边它的日程列不列）；
-// 跳动条的颜色、日程开始时照旧是缩略图，日程开始时响一声、整点报时、睡眠模式响一声行里有试听。
+// 跳动条的颜色、日程开始时是缩略图，日程开始时响一声、整点报时、睡眠模式响一声行里有试听。
 
 import SwiftUI
 
@@ -31,8 +29,6 @@ struct IslandActionsPage: View {
               action: action, isOn: shows(action), isFirst: action == actions.first,
               isLast: action == actions.last
             ) { move(action, by: $0) }
-            // 停在这一行：那一张上它描一圈（关着的不在那一排上）
-            .paneRow(.islandActions, detail: action.rawValue)
           }
           .onMove { from, to in
             var list = actions
@@ -164,7 +160,7 @@ struct IslandMediaPage: View {
           .settingsAnchor(.islandTrackPeek)
           // 三张缩略图（「设置的演示」第 5 批）：岛上播放卡片的跳动条、进度条照选的颜色
           ThumbnailRow(
-            title: "跳动条和进度条的颜色", caption: IslandDemoText.mediaColor(color),
+            title: "跳动条和进度条的颜色", caption: IslandCaption.mediaColor(color),
             options: Island.MediaColor.allCases,
             name: {
               switch $0 {
@@ -294,7 +290,7 @@ struct IslandCalendarPage: View {
         // 三张缩略图（「设置的演示」第 5 批）：照常 / 四边亮一圈 / 全屏卡
         let alert = NextEvent.StartAlert(rawValue: eventAlert) ?? .normal
         ThumbnailRow(
-          title: "日程开始时", caption: IslandDemoText.eventAlert(alert),
+          title: "日程开始时", caption: IslandCaption.eventAlert(alert),
           info: "边框、全屏上能直接加入会议；开着专注模式、开会、录屏时照常",
           options: NextEvent.StartAlert.allCases,
           name: { String(localized: $0.titleResource) },
@@ -308,7 +304,7 @@ struct IslandCalendarPage: View {
         .settingsAnchor(.islandEventAlert)
         // 试听真的放那一声（Chime 的系统提示音；关着时不能点，同截图的快门声）
         SettingRow(title: "日程开始时响一声", subtitle: "刘海上倒数的那个日程开始的那一刻") {
-          DemoAuditionButton(enabled: eventChime, help: "试听日程开始时的那一声") {
+          AuditionButton(enabled: eventChime, help: "试听日程开始时的那一声") {
             NSSound(named: Chime.Sound.event.rawValue)?.play()
           }
           Toggle("日程开始时响一声", isOn: $eventChime)
@@ -317,7 +313,7 @@ struct IslandCalendarPage: View {
         .disabled(!nextEvent)
         .settingsAnchor(.islandEventChime)
         SettingRow(title: "整点报时", subtitle: "每到整点响一声轻的；开着专注模式、开会、录屏或录音时不响") {
-          DemoAuditionButton(enabled: hourlyChime, help: "试听整点报时") {
+          AuditionButton(enabled: hourlyChime, help: "试听整点报时") {
             NSSound(named: Chime.Sound.hourly.rawValue)?.play()
           }
           Toggle("整点报时", isOn: $hourlyChime)
@@ -361,9 +357,6 @@ struct IslandCalendarPage: View {
                   Text(verbatim: item.title)
                 }
               }
-              // 停在这个日历上：月历旁边它的日程列不列（关掉的不列、不倒数）
-              .paneRow(
-                .islandNextEvent, detail: IslandPane.calendarDetail(id: item.id, color: item.color))
             }
           }
         }
@@ -529,7 +522,7 @@ struct IslandFocusPage: View {
           .settingsAnchor(.islandFocusPinned)
           // 试听真的放那一声（Chime 的系统提示音）
           SettingRow(title: "睡眠模式打开时响一声", subtitle: "一声轻的提示音；录屏、录音时不响") {
-            DemoAuditionButton(enabled: focusSleepSound, help: "试听睡眠模式打开时的那一声") {
+            AuditionButton(enabled: focusSleepSound, help: "试听睡眠模式打开时的那一声") {
               NSSound(named: Chime.Sound.sleep.rawValue)?.play()
             }
             Toggle("睡眠模式打开时响一声", isOn: $focusSleepSound)

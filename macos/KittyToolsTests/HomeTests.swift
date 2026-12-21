@@ -83,7 +83,8 @@ struct HomeTests {
       sections.first?.title == nil && sections.first?.tiles.map(\.target) == [.action(.launcher)])
     #expect(sections.last?.title == Home.pluginsTitle)
     #expect(!sections.flatMap(\.tiles).contains { $0.target == .action(.noteCapture) })
-    // 剪贴板关、片段开（2026-12-05）：那一节剩两格，节名是两个的名字连起来
+    // 剪贴板关、片段开（2026-12-05）：那一节剩两格，节名是两个的名字连起来；片段 2026-12-21 起是插件，这一节照旧算功能的
+    // （看这一节原本打头的剪贴板，不看剩下的第一项，HotKeyAction.sectionLead），不挪进「插件」
     state.features = all.subtracting([.clipboard])
     let snippets = Home.sections(state: state, keys: [:])
     #expect(snippets.first?.title == "片段与启动器")

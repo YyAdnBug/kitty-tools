@@ -4,8 +4,6 @@
 //   页脚说怎么用、只列菜单里的；
 // 「权限」——辅助功能（PluginPermissionSection；没有它按住 ⌘ 听不到、菜单也读不了）；
 // 最后「关于这个插件」（后台、同步、移除）。行为在 AppShortcuts/。
-// 演示（2026-12-18 改右侧窗格）：设置窗右边一栏画按住那个键、Safari 上浮出它的快捷键面板（AppShortcutsPane.swift，骨架
-// SettingsDemoPane.swift），停在那三行上循环演；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。插件介绍页也由窗格画。
 
 import SwiftUI
 
@@ -19,12 +17,8 @@ struct AppShortcutsTab: View {
   @AppStorage(Prefs.appShortcutsHoldKey) private var holdKey = ModifierTaps.Key.command.rawValue
 
   var body: some View {
-    VStack(spacing: 0) {
-      // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
-      SettingsPaneStrip(page: .appShortcuts)
-      form
-    }
-    .onSettingsBecameKey { accessChecks += 1 }
+    form
+      .onSettingsBecameKey { accessChecks += 1 }
   }
 
   private var form: some View {

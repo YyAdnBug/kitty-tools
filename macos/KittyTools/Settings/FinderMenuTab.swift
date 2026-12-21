@@ -15,9 +15,7 @@
 //   加（这台 Mac 上的终端和编辑器 / 正在运行的 / 从「应用程序」里选）、移除；列表的写法同 剪贴板 › 不记录这些 App（从偏好现读再改、写回）。
 // 页底「高级…」（12-09 B2，一年改一次的）：模板文件夹、在访达里用 ⌘X 剪切 ⌘V 移动（Prefs.finderMenuKeys，默认关，FinderKeys，
 //   issue #33：开着又没有辅助功能授权时下面一行橙字 + 打开辅助功能设置的按钮）、解压后把压缩包移到废纸篓。功能关着时这些组变灰。
-// 演示（2026-12-18 改右侧窗格）：设置窗右边一栏画访达窗口和右键菜单（FinderMenuPane.swift，骨架 SettingsDemoPane.swift），停在哪一行
-// （每一项那一行也是）就指它在菜单里的那一项；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。「右键菜单」组里那块能切
-// 右键的是什么的预览照旧留着（下面每一项那一行跟着它变灰）；「高级…」照旧 ⓘ。
+// 「右键菜单」组里那块能切右键的是什么的预览（下面每一项那一行跟着它变灰）；「高级…」在 ⓘ 里说。
 
 import FinderSync
 import SwiftUI
@@ -82,8 +80,6 @@ struct FinderMenuTab: View {
   private var page: some View {
     VStack(spacing: 0) {
       PageHeader(page: .finderMenu)
-      // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
-      SettingsPaneStrip(page: .finderMenu)
       // 从系统设置打开扩展回来，设置窗重新当 key 时刷新那一行（同程序坞预览页的授权）
       form.onSettingsBecameKey { accessChecks += 1 }
         .task(id: accessChecks) { await readSystem() }
@@ -109,7 +105,6 @@ struct FinderMenuTab: View {
           button: isStalled ? "去重新打开…" : "去打开…"
         ) { Self.openExtensionSettings() }
         .gated(by: .finderMenu)
-        .paneRow(.finderMenu, detail: "extension")
         PermissionRow(
           title: "控制访达",
           detail: "「吸附到网格并整理」要它；访达工具栏上的「Kitty Tools」按钮在 iCloud 云盘、网盘的文件夹里也要它，才知道你选中了什么",
@@ -118,8 +113,6 @@ struct FinderMenuTab: View {
           button: automationButton
         ) { requestFinderAutomation() }
         .gated(by: .finderMenu)
-        // 「访达右键」这一组指整个功能：右键文件、多出我们这几项
-        .paneRow(.finderMenu, detail: "automation")
       } header: {
         InfoHeader(
           "访达右键",
@@ -180,7 +173,7 @@ struct FinderMenuTab: View {
       .gated(by: .finderMenu)
       LaterSections(4) {
         Section {
-          folderList.paneHover(.finderFolders)
+          folderList
         } header: {
           InfoHeader("「移动到」「复制到」的常用文件夹", info: "子菜单里按这个顺序列（拖动调整），后面接最近用「选择文件夹…」选过的 3 个；这次用不上的会变灰。")
             .settingsAnchor(.finderFolders)
@@ -202,7 +195,7 @@ struct FinderMenuTab: View {
       }
       LaterSections(5) {
         Section {
-          appList.paneHover(.finderOpenWith)
+          appList
         } header: {
           InfoHeader(
             "在 App 中打开",
@@ -337,9 +330,7 @@ struct FinderMenuTab: View {
     Section("新建文件") {
       LabeledContent {
         HStack(spacing: 8) {
-          InfoButton("放进这个文件夹的文件，右键「新建文件 ▸」里就多一项，新建时照它拷一份。", about: "模板文件夹") {
-            FinderTemplateDemo()
-          }
+          InfoButton("放进这个文件夹的文件，右键「新建文件 ▸」里就多一项，新建时照它拷一份。", about: "模板文件夹")
           Button("在访达中显示") { NewFile.showTemplates() }
         }
       } label: {
@@ -361,8 +352,6 @@ struct FinderMenuTab: View {
       ) {
         Toggle("在访达里用 ⌘X 剪切、⌘V 移动", isOn: $keys.revealsRows)
           .toggleStyle(.accentSwitch)
-      } demo: {
-        FinderKeysDemo(on: keys)
       }
       .onChange(of: keys) { WhatsNew.touch(section: "在访达里用 ⌘X 剪切、⌘V 移动", of: .finderMenu) }
       // 表单开着时从系统设置回来，当 key 的是表单不是设置窗（onSettingsBecameKey 不来）：App 回到前台时重查授权
@@ -402,8 +391,6 @@ struct FinderMenuTab: View {
       ) {
         Toggle("解压后把压缩包移到废纸篓", isOn: $trashAfterExtract)
           .toggleStyle(.accentSwitch)
-      } demo: {
-        FinderTrashAfterExtractDemo(on: trashAfterExtract)
       }
       .settingsAnchor(.finderTrashAfterExtract)
     }
@@ -739,7 +726,7 @@ private struct ItemToggle: View {
   /// 左边是菜单里那个图标和名字（同预览），右边 ⓘ（做法、规则）和三选一；原来那句「在哪右键」的小字不要了：上面的预览就是说明。
   /// 预览切到的那种右键里没有这一项时变灰，名字后面写它什么时候才有（切换时下面跟着变，一看就知道切的是什么）
   var body: some View {
-    row.paneRow(.finderItems, detail: item.rawValue)
+    row
   }
 
   private var row: some View {

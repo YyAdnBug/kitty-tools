@@ -62,7 +62,6 @@ struct SyncSection: View {
     Section {
       if let folder = syncer.folder {
         folderRow(folder)
-          .paneHover(.generalSync)
           .confirmationDialog(
             "「\(confirming.flatMap(SyncRecords.Kind.init(rawValue:))?.title ?? "")」和已经在同步的电脑合在一起？",
             isPresented: Binding {
@@ -114,7 +113,7 @@ struct SyncSection: View {
         }
         .settingsAnchor(.generalSyncPeers)
       } else {
-        offRow.paneHover(.generalSync)
+        offRow
       }
     } header: {
       HStack(spacing: 6) {
@@ -337,14 +336,13 @@ struct SyncSection: View {
       )
       .toggleStyle(.accentSwitch)
     }
-    // 停在哪一类，窗格里两台 Mac 屏幕上的卡换成那一类
-    .paneRow(.generalSync, detail: name)
   }
 
-  /// 片段与收藏那一句：剪贴板、片段哪个开着都同步（2026-12-05），两个都关着才说先不同步（别写成三元式：抽字会漏）
+  /// 片段与收藏那一句：剪贴板开着、片段插件添加着，哪个都同步（2026-12-05；片段 2026-12-21 起是插件），两个都不在才说先不同步
+  /// （别写成三元式：抽字会漏）
   private var clipsDetail: LocalizedStringResource {
     if clipboardOn || snippetsOn { return "文字的片段、收藏和收藏夹；图片和文件的收藏不同步" }
-    return "剪贴板和片段都关着，先不同步；到 设置 › 通用 › 功能 里打开就接着同步"
+    return "剪贴板关着、片段插件没添加，先不同步；打开剪贴板或添加片段插件就接着同步"
   }
 
   /// 一类的那一句：它跟着的功能关着（插件没添加）时说先不同步、去哪打开（别写成三元式：抽字会漏）

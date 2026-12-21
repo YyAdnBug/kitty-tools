@@ -83,10 +83,8 @@ struct MouseButtonsSection: View {
       }
       ForEach(Self.rows(bindings: bindings, pending: pending), id: \.self) { button in
         row(button, bindings, commands)
-          .paneRow(.hotkeysMouse, detail: button.key)
       }
       captureRow
-        .paneHover(.hotkeysMouse)
     } header: {
       InfoHeader(
         "鼠标按键",

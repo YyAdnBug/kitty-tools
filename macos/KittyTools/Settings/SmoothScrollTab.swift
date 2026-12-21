@@ -5,9 +5,6 @@
 //   页脚右边「恢复默认」只管这两条滑块（拖过就拖不回原来那一格，0.10.1 用户反馈；同子页页脚那一个，ResetDefaultsButton）；
 // 「修饰键」——按住 ⌥ / ⌃ 时各选原样、滚快、滚慢（2026-12-21 对标优化）；ⓘ 说 ⇧ ⌘ 固定；
 // 「方向」——鼠标上下 / 左右反向（只反鼠标；副标题写系统设置里的「自然滚动」现在开没开）；页脚说不同步；
-// 演示（2026-12-18 右侧窗格推到全部页）：设置窗右边一栏画一页滚动的文章和滚动轨迹（SmoothScrollPane.swift，骨架
-//   SettingsDemoPane.swift），滚动这几行、每一条屏幕边停在行上循环演；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。
-//   插件介绍页也由窗格画；
 // 「鼠标按键 ›」——一行指到 快捷键 › 鼠标按键（中键、侧键设动作不归这个插件，2026-12-18 可发现性）；
 // 「屏幕边上的滚轮」——四条边各一个选单（关 / 亮度 / 音量，issue #71，带读屏提示说怎么做）；ⓘ 说一格一档、多屏只认外沿、哪些时候照常滚；
 //   页脚一句怎么挑边；
@@ -64,19 +61,15 @@ struct SmoothScrollTab: View {
   }
 
   var body: some View {
-    VStack(spacing: 0) {
-      // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
-      SettingsPaneStrip(page: .smoothScroll)
-      form
-    }
-    .onAppear { running = SmoothScroll.runningOtherTools() }
-    // 从系统设置授权回来、设置窗再当 key：刷新授权、别的工具、系统的方向；授权刚给了的话这会儿接上
-    .onSettingsBecameKey {
-      accessChecks += 1
-      running = SmoothScroll.runningOtherTools()
-      systemNatural = SmoothScroll.naturalScrolling
-      smoothScroll.refresh()
-    }
+    form
+      .onAppear { running = SmoothScroll.runningOtherTools() }
+      // 从系统设置授权回来、设置窗再当 key：刷新授权、别的工具、系统的方向；授权刚给了的话这会儿接上
+      .onSettingsBecameKey {
+        accessChecks += 1
+        running = SmoothScroll.runningOtherTools()
+        systemNatural = SmoothScroll.naturalScrolling
+        smoothScroll.refresh()
+      }
   }
 
   private var form: some View {
@@ -289,7 +282,6 @@ struct SmoothScrollTab: View {
           Text(plain: edge.title)
         }
         .accessibilityHint(Text(Self.edgeHint(edge)))
-        .paneRow(.smoothEdges, detail: edge.rawValue)
       }
     } header: {
       InfoHeader(
@@ -343,7 +335,6 @@ struct SmoothScrollTab: View {
       .scrollContentBackground(.hidden)
       .orderedListFrame(rows: excluded.count)
       .onDeleteCommand(perform: removeSelected)
-      .paneRow(.smoothExcluded, detail: "list")
     } header: {
       InfoHeader(
         "在这些 App 里停用",

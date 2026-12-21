@@ -1,7 +1,9 @@
-// 设置 › 片段（2026-12-05，片段从剪贴板里分出来成了单独的功能，PLAN §10「片段开关」）：第一组「启用片段」；「关键词」一组是
+// 设置 › 片段（2026-12-05，片段从剪贴板里分出来成了单独的功能，PLAN §10「片段开关」；2026-12-21 起是插件，从 设置 › 插件 推进来，
+// PLAN §10「设置删演示、片段改插件」）：第一组「片段」的快捷键；「关键词」一组是
 // 打关键词展开片段（开关、设了关键词的片段、去授权、新建片段…，SnippetExpandSection，原来在剪贴板页）；「高级…」里是
 // 「在这些 App 里不展开片段」（SnippetExcludedSection，原来在剪贴板的「高级…」）。偏好键照旧是 clipboardSnippet…（不改名：
-// 改了会丢用户设的值，导出文件、同步里也认不得）。片段本身在剪贴板面板里管（剪贴板关着时面板里只剩片段）。
+// 改了会丢用户设的值，导出文件、同步里也认不得）。片段本身在剪贴板面板里管（剪贴板关着时面板里只剩片段）。最后「关于这个插件」
+// （后台、同步、移除）。打关键词展开要的辅助功能只在那个开关开着时才要，「去授权」照旧挂在关键词那一组里（同访达右键的 ⌘X）。
 import SwiftUI
 
 struct SnippetsTab: View {
@@ -14,15 +16,11 @@ struct SnippetsTab: View {
   var editSnippet: (UUID?) -> Void = { _ in }
 
   var body: some View {
-    // 演示在右边的窗格里（SnippetsPane.swift）；窗格收着时页头这一条（同一张卡横着摆）
-    VStack(spacing: 0) {
-      SettingsPaneStrip(page: .snippets)
-      form
-    }
-    .advancedSheet(.snippets, inline: drawsAdvanced) {
-      SnippetExcludedSection()
-        .gated(by: .snippets)
-    }
+    form
+      .advancedSheet(.snippets, inline: drawsAdvanced) {
+        SnippetExcludedSection()
+          .gated(by: .snippets)
+      }
   }
 
   private var form: some View {
@@ -38,6 +36,7 @@ struct SnippetsTab: View {
       } footer: {
         AdvancedButton(page: .snippets)
       }
+      PluginAboutSection(plugin: .snippets)
     }
     .formStyle(.grouped)
     .settingsScrollTarget()

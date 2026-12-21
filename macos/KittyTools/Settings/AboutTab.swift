@@ -10,8 +10,6 @@
 // 许可要求随包带着许可全文；mac-whisker §11）。2026-12-17 全局优化 L1：只借了思路、一行代码没拷的也写一行（保持唤醒参考的
 // KeepingYouAwake、平滑滚动参考的 Mos、菜单栏收纳参考的 Ice 和 Thaw），没有许可全文的链接——GPL、CC BY-NC 的只借思路。
 // 以后拿了别人的代码（只拿 MIT / Apache / BSD / Unlicense 的）：许可全文放进 Resources/，这里加一行带链接。
-// 演示（2026-12-18 改右侧窗格，推到全部页）：设置窗右边一栏画刘海上更新的提示（AboutPane.swift，骨架 SettingsDemoPane.swift），
-// 停在更新那三个勾选框上演那一段；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。
 
 import SwiftUI
 
@@ -96,11 +94,7 @@ struct AboutTab: View {
   }
 
   var body: some View {
-    // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
-    VStack(spacing: 0) {
-      SettingsPaneStrip(page: .about)
-      page
-    }
+    page
   }
 
   private var page: some View {
