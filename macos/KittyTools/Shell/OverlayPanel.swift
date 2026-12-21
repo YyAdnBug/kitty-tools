@@ -4,7 +4,7 @@
 // 外观是 Whisker 的 Panel 皮肤（mac-whisker §2）：无边框、16 pt 连续圆角（maskImage 裁，系统阴影跟着走；蒙版按屏幕倍率现画，
 // issue #106）+ 描边
 // （macOS 26 起换成液态玻璃 NSGlassEffectView，不画描边，玻璃里垫一层 Style.panelUnderlay）；
-// 出现时淡入 + 内容下落 6 pt，用户关掉时一块替身在原位淡出（真窗口立刻收走，键盘马上回到原 App；不用系统的窗口淡出，
+// 出现时只淡入（原来内容还从上方落下 6 pt，2026-12-21 用户嫌「很奇怪」去掉了），用户关掉时一块替身在原位淡出（真窗口立刻收走，键盘马上回到原 App；不用系统的窗口淡出，
 // 它会泛白，见 fadeOutStandIn），高度可带动画伸缩。
 // ⌘Y 放大预览用 zoom / unzoom：从检查器卡片的位置长出来、缩回去。剪贴板、启动器、翻译浮窗可选「挤压入场」（设置 › 通用「动效」，squeezesIn）。
 // 翻译浮窗、剪贴板面板、启动器（frameName）：present 带 anchor 时出现在光标右下 12 pt（放不下翻到另一侧，体检 A13），
@@ -109,10 +109,8 @@ final class OverlayPanel: NSPanel {
   private var hasRepaired = false
   /// 每次出现 / 收起加一：缩回动画的收尾发现期间又被打开（或已被别处收起）就什么都不做
   private var showGeneration = 0
-  /// 出现时用挤压入场（设置 › 通用「动效」的开关，剪贴板 / 启动器 / 翻译浮窗共用）；false 用标准的淡入 + 下落
+  /// 出现时用挤压入场（设置 › 通用「动效」的开关，剪贴板 / 启动器 / 翻译浮窗共用）；false 只淡入
   var squeezesIn: () -> Bool = { false }
-  /// 标准入场时内容从上方 6 pt 落下；false 只淡入（菜单栏收纳的横条：一行高，落下看着怪，2026-12-21 用户要求去掉）
-  var dropsIn = true
   /// 正在挤压入场 / 升起：起止帧、开始时刻、用哪条弹簧，逐帧驱动的显示器刷新
   private var squeeze: (start: NSRect, end: NSRect, began: CFTimeInterval, spring: Spring)?
   private var squeezeLink: CADisplayLink?
@@ -496,22 +494,14 @@ final class OverlayPanel: NSPanel {
     invalidateShadow()
   }
 
-  /// 入场：窗口淡入（fadeIn），内容从上方 6 pt 落下（弹簧）；减弱动态效果、dropsIn 关着时只淡入
+  /// 入场：窗口原地淡入（fadeIn），内容不动。原来内容还从上方 6 pt 带回弹落下，2026-12-21 用户嫌剪贴板、启动器
+  /// 出来时「从上往下……很奇怪」，所有面板都去掉了（当天先只去了菜单栏收纳那一块）
   private func animateIn() {
     NSAnimationContext.runAnimationGroup { context in
       context.duration = Style.fadeIn
       context.timingFunction = CAMediaTimingFunction(name: .easeOut)
       animator().alphaValue = 1
     }
-    guard dropsIn, !Style.reduceMotion, let layer = host.layer else { return }
-    // settle 带一点回弹（0.12）
-    guard
-      let drop = Style.Motion.settle.caAnimation(
-        keyPath: "transform.translation.y", reduced: false, bounce: 0.12) as? CABasicAnimation
-    else { return }
-    drop.fromValue = 6  // AppKit 图层 y 向上：正值 = 在上方
-    drop.toValue = 0
-    layer.add(drop, forKey: "enter")
   }
 
   /// 立刻收起（粘贴前、打开设置、程序切换）：没有退场动画，⌘V 发出时面板已经不在

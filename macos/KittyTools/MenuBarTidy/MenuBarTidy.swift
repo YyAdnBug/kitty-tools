@@ -1789,7 +1789,6 @@ import os
     let made = OverlayPanel(
       size: panelModel.size, firstMouse: true,
       autoHide: .clickOutside, isPinned: { false }, content: MenuBarPanelView(model: panelModel))
-    made.dropsIn = false
     made.onHide = { [unowned self] in panelClosedAt = CACurrentMediaTime() }
     return made
   }
