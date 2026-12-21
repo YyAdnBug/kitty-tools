@@ -9513,13 +9513,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hide,Hidden,Always Shown,Shown,Always Hidden,Icons,App,Drag,Layout,Arrange,How to use"
+            "value" : "Hide,Hidden,Always Shown,Shown,Always Hidden,Icons,App,Drag,Layout,Arrange,Order,Sort,How to use"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "收起,隐藏,常显,一直显示,始终隐藏,图标,App,拖,布局,排列,不会用,怎么用"
+            "value" : "收起,隐藏,常显,一直显示,始终隐藏,图标,App,拖,布局,排列,排序,顺序,不会用,怎么用"
           }
         }
       }
@@ -34669,6 +34669,26 @@
         }
       }
     },
+    "往前挪" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move Earlier"
+          }
+        }
+      }
+    },
+    "往后挪" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move Later"
+          }
+        }
+      }
+    },
     "待办" : {
       "localizations" : {
         "en" : {
@@ -37282,12 +37302,12 @@
         }
       }
     },
-    "把图标拖到另一排；点图标有更多选项" : {
+    "把图标拖到另一排，在「收起」里拖能排顺序；点图标有更多选项" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drag an icon to another row; click it for more options"
+            "value" : "Drag an icon to another row, or within Hidden to reorder; click it for more options"
           }
         }
       }

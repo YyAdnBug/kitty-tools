@@ -45,15 +45,14 @@ nonisolated enum MenuBarItems {
       // 27.3 的写法带连字符（now-playing、screen-mirroring、keyboard-brightness），旧的连着写：去掉连字符一起认
       // （原来只认连着写的，27.3 上正在播放、屏幕镜像都落成灰格子，2026-12-21 用户「有些系统图标还是不会展示」）。
       // 符号照系统自己用的（控制中心可执行文件里的符号名，2026-12-21 本机 27.3 读的）；蓝牙、隔空投送、语音控制、能耗模式
-      // 系统用的是私有符号（CoreGlyphsPrivate，公开接口取不到），先用最像的公开符号。电池、时钟、天气、专注模式、输入法
-      // 在菜单栏上是活的（电量、时间、天气、当前模式），这里是固定的一个
+      // 系统用的是私有符号，名字照写，画的时候从系统的符号包里取（systemGlyph）。电池、时钟、天气、专注模式、能耗模式、
+      // 输入法在菜单栏上是活的（电量、时间、天气、当前模式），这里是固定的一个
       let key = identifier?.lowercased().replacingOccurrences(of: "com.apple.menuextra.", with: "")
         .replacingOccurrences(of: "-", with: "")
       switch key {
       case "battery": return named("电池", "battery.100percent")
       case "wifi", "airport": return Self(name: "Wi-Fi", symbol: "wifi")
-      case "bluetooth":
-        return named("蓝牙", "antenna.radiowaves.left.and.right")
+      case "bluetooth": return named("蓝牙", "bluetooth")
       case "volume", "sound":
         return named("声音", "speaker.wave.2.fill")
       case "clock": return named("时钟", "clock")
@@ -63,8 +62,7 @@ nonisolated enum MenuBarItems {
       case "nowplaying": return named("正在播放", "playpause.fill")
       case "screenmirroring", "airplay":
         return named("屏幕镜像", "rectangle.on.rectangle")
-      case "airdrop":
-        return named("隔空投送", "dot.radiowaves.up.forward")
+      case "airdrop": return named("隔空投送", "airdrop")
       case "controlcenter": return named("控制中心", "switch.2")
       case "spotlight": return named("聚焦", "magnifyingglass")
       case "siri":
@@ -74,12 +72,13 @@ nonisolated enum MenuBarItems {
       case "accessibilityshortcuts": return named("辅助功能快捷键", "accessibility")
       case "hearing": return named("听觉", "ear")
       case "keyboardbrightness": return named("键盘亮度", "light.max")
-      case "energymode": return named("能耗模式", "bolt.fill")
+      case "energymode":
+        return named("能耗模式", "bolt.bottomhalf.filled.striped.horizontal.tophalf")
       case "facetime": return named("FaceTime 通话", "rectangle.inset.filled.and.person.filled")
       case "musicrecognition": return named("音乐识别", "shazam.logo.fill")
       case "timer": return named("计时器", "timer")
       case "user": return named("快速用户切换", "person.crop.circle")
-      case "voicecontrol": return named("语音控制", "waveform.and.mic")
+      case "voicecontrol": return named("语音控制", "voice.control")
       case "audiovideo": return named("视频与音频", "video.fill")
       case "com.apple.weather.menu", "weather": return named("天气", "cloud.sun.fill")
       // SystemUIServer 的旧式菜单（/System/Library/CoreServices/Menu Extras）：27.3 上只给描述（「VPN」），
@@ -115,6 +114,33 @@ nonisolated enum MenuBarItems {
     image.isTemplate = true
     return image
   }
+
+  /// 系统菜单栏用的私有符号 → 取不到时的公开替身。私有的按名字从系统自己的符号包（CoreGlyphsPrivate）里取：
+  /// 公开的 Bundle.image(forResource:)、取出来就是系统画菜单栏用的那个（NSSymbolImageRep、模板图），只读、不随 App 带走；
+  /// 名字是私有的，以后改名、旧系统上没有就用替身（2026-12-21 用户「缺的图标帮我找一下」，本机 27.3 四个都取得到）
+  static let privateGlyphs: [String: String] = [
+    "bluetooth": "antenna.radiowaves.left.and.right",
+    "airdrop": "dot.radiowaves.up.forward",
+    "voice.control": "waveform.and.mic",
+    "bolt.bottomhalf.filled.striped.horizontal.tophalf": "bolt.fill",
+  ]
+
+  @MainActor private static var glyphCache: [String: NSImage] = [:]
+
+  /// 私有符号按 pointSize、medium 配好的样子；不是私有的、取不到的交回 nil（调用方画公开符号 publicSymbol）
+  @MainActor static func systemGlyph(_ name: String, pointSize: CGFloat) -> NSImage? {
+    guard privateGlyphs[name] != nil else { return nil }
+    let base =
+      glyphCache[name]
+      ?? Bundle(path: "/System/Library/CoreServices/CoreGlyphsPrivate.bundle")?.image(
+        forResource: name)
+    guard let base else { return nil }
+    glyphCache[name] = base
+    return base.withSymbolConfiguration(.init(pointSize: pointSize, weight: .medium))
+  }
+
+  /// 能交给 Image(systemName:) 的名字：私有的换成替身
+  static func publicSymbol(_ name: String) -> String { privateGlyphs[name] ?? name }
 
   /// 当前输入法的菜单栏图标，换输入法时跟着换（面板的格子、设置页读它）：第一次读时开始听系统的分布式通知，之后一直听
   /// （只是一个通知，不轮询）。2026-12-21 用户「收起了键盘，切换键盘不会实时更新」：原来画格子时读一次，格子不重画就一直是旧的

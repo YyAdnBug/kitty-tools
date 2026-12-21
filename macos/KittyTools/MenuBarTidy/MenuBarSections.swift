@@ -471,6 +471,68 @@ nonisolated enum MenuBarSections {
     return String(decoding: data, as: UTF8.self)
   }
 
+  // MARK: - 收起的顺序
+
+  /// 收起 / 始终隐藏的顺序（2026-12-21 用户「做收起排序」）：设置页那两排里拖出来的，存的是格子 id（iconKey）的 JSON 数组。
+  /// 面板、搜索、刘海岛那一排都按它排；只管 Kitty 自己画的，不动真菜单栏（27 上挪不了，「一直显示」那排不排）。
+  /// 读的时候从严：不是「bundle id#序号」的、重复的丢掉，最多 maxOrder 个（导入的文件也走这里）
+  static func decodeOrder(_ text: String) -> [String] {
+    guard let data = text.data(using: .utf8),
+      let raw = try? JSONSerialization.jsonObject(with: data) as? [String]
+    else { return [] }
+    return cleanOrder(raw)
+  }
+
+  static func encodeOrder(_ order: [String]) -> String {
+    let clean = cleanOrder(order)
+    guard !clean.isEmpty, let data = try? JSONSerialization.data(withJSONObject: clean) else {
+      return ""
+    }
+    return String(decoding: data, as: UTF8.self)
+  }
+
+  private static func cleanOrder(_ raw: [String]) -> [String] {
+    var seen: Set<String> = []
+    return Array(
+      raw.filter { key in
+        guard let parts = iconKey(key), isBundleID(parts.bundle) else { return false }
+        return seen.insert(key).inserted
+      }.prefix(maxOrder))
+  }
+
+  /// ponytail: 卸掉的 App 留在顺序里不清，超过这么多从最旧的（排在后面的）丢；要清就在 App 卸掉时顺手删
+  static let maxOrder = 300
+
+  /// 按顺序排：一个图标先找自己的 id，27 上一个 App 一格（id 是 bundle#0）的再找 App 那一格，它的几个图标跟着 App 走；
+  /// 都没排过的接在后面，彼此照原来的先后（稳定）
+  static func ordered<T>(
+    _ items: [T], by order: [String], key: (T) -> (bundle: String, index: Int)
+  ) -> [T] {
+    guard !order.isEmpty else { return items }
+    let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: min)
+    func place(_ item: T) -> Int {
+      let (bundle, index) = key(item)
+      return rank[iconKey(bundle, index)] ?? rank[iconKey(bundle, 0)] ?? Int.max
+    }
+    return items.enumerated().sorted {
+      let (a, b) = (place($0.element), place($1.element))
+      return a != b ? a < b : $0.offset < $1.offset
+    }.map(\.element)
+  }
+
+  /// 把 moving 拖到这一排 target 那一格上：占它的位置——往后拖落在它后面、往前拖落在它前面，从别的排拖来的落在它前面。
+  /// row 是这一排现在的顺序；返回要存的整串（这一排在前，原来记着的别的照旧接在后面）
+  static func reordered(
+    _ row: [String], moving: String, onto target: String, previous: [String]
+  ) -> [String] {
+    var next = row
+    guard moving != target, let to = row.firstIndex(of: target) else { return previous }
+    next.removeAll { $0 == moving }
+    next.insert(moving, at: min(to, next.count))
+    let placed = Set(next)
+    return next + previous.filter { !placed.contains($0) }
+  }
+
   /// 收拾一个分组名：去首尾空白、换行，截到 40 个字；空的 nil
   static func groupName(_ text: String) -> String? {
     let trimmed = text.components(separatedBy: .newlines).joined(separator: " ")

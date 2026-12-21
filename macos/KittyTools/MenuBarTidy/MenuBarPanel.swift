@@ -490,8 +490,7 @@ private struct MenuBarPanelResult: View {
     Button(action: run) {
       HStack(spacing: 8) {
         if let symbol {
-          Image(systemName: symbol).symbolRenderingMode(.hierarchical)
-            .font(.system(size: 14, weight: .medium)).frame(width: 20, height: 20)
+          MenuBarSymbol(name: symbol, size: 14).frame(width: 20, height: 20)
         } else if let path = row.payload, let icon = LauncherIcons.icon(for: path) {
           Image(nsImage: icon).resizable().frame(width: 20, height: 20)
         } else {
@@ -620,9 +619,7 @@ struct MenuBarItemIcon: View {
   }
 
   private func glyph(_ symbol: String) -> some View {
-    Image(systemName: symbol)
-      .symbolRenderingMode(.hierarchical)
-      .font(.system(size: (size * 0.7).rounded(), weight: .medium))
+    MenuBarSymbol(name: symbol, size: (size * 0.7).rounded())
   }
 
   private static func bundleURL(_ bundle: String) -> URL? {
@@ -634,6 +631,23 @@ struct MenuBarItemIcon: View {
   private static func hasOwnIcon(_ url: URL) -> Bool {
     let info = Bundle(url: url)?.infoDictionary ?? [:]
     return ["CFBundleIconFile", "CFBundleIconName", "CFBundleIcons"].contains { info[$0] != nil }
+  }
+}
+
+/// 系统菜单的符号（面板、搜索结果、刘海岛那一排、设置页三排共用）：公开的照 Image(systemName:) 画，蓝牙这几个系统私有的
+/// 从系统的符号包里取、按同样的字号画（MenuBarItems.systemGlyph），取不到画公开的替身
+struct MenuBarSymbol: View {
+  let name: String
+  let size: CGFloat
+
+  var body: some View {
+    if let image = MenuBarItems.systemGlyph(name, pointSize: size) {
+      Image(nsImage: image).renderingMode(.template)
+    } else {
+      Image(systemName: MenuBarItems.publicSymbol(name))
+        .symbolRenderingMode(.hierarchical)
+        .font(.system(size: size, weight: .medium))
+    }
   }
 }
 

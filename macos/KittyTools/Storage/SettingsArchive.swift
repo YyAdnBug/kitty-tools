@@ -324,7 +324,7 @@ struct SettingsArchive: Codable, Equatable {
     for key in [
       Prefs.homeCommands, Prefs.homeOrder, Prefs.homeHidden, Prefs.transcribeGlossary,
       Prefs.launchpadHiddenApps, Prefs.menuBarTidySections, Prefs.menuBarTidyGroups,
-      Prefs.menuBarTidyConditions, Prefs.menuBarTidyProfiles,
+      Prefs.menuBarTidyConditions, Prefs.menuBarTidyProfiles, Prefs.menuBarTidyOrder,
     ] {
       kinds[key] = .text
     }

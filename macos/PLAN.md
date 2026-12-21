@@ -4920,11 +4920,19 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
     语音控制、视频与音频、天气（`com.apple.weather.menu`）、Siri 根本没写。现在去掉连字符再认、全部补上；符号照系统自己用的
     （同一个可执行文件里的符号名：时间机器换成 2024 的 `clock.arrow.trianglehead.counterclockwise.rotate.90`、FaceTime
     `rectangle.inset.filled.and.person.filled`、音乐识别 `shazam.logo.fill`、VPN 本来就对）。蓝牙、隔空投送、语音控制、能耗模式
-    系统用的是私有符号（CoreGlyphsPrivate，公开接口取不到），先用最像的公开符号，等用户给图。苹果自己的进程都认名字和符号
+    系统用的是私有符号：用户问「能帮我找一下吗」，本机试出来 `Bundle(path: CoreGlyphsPrivate.bundle).image(forResource:)`（公开接口、
+    名字是私有的）取出来就是系统菜单栏画的那个（NSSymbolImageRep、模板图），四个都取得到——画的时候从系统里取、不随 App 带图，取不到
+    （改名、旧系统）用最像的公开符号（`MenuBarItems.privateGlyphs` / `systemGlyph`，`MenuBarSymbol` 统一画）；能耗模式取低电量那个带条纹
+    的闪电（菜单栏上跟着当前模式变）。苹果自己的进程都认名字和符号
     （`hasSystemLabels` 改成 `com.apple.` 开头：27 上聚焦、Siri、天气各有自己的进程，原来画的是它们的 App 图标）。
     ⑧ **输入法图标跟着换**（同日用户「收起了键盘，切换键盘不会实时更新」）：`MenuBarItems.InputSourceIcon` 听系统的
     `kTISNotifySelectedKeyboardInputSourceChanged`（分布式通知、立即送达），面板的格子和设置页三排都读它；设置页那一格原来固定画
     键盘符号，也改成当前输入法的图标。苹果自带的键盘布局（ABC 这类）只给旧式 IconRef，转图的接口 11.0 起弃用，仍画键盘符号。
+    ⑨ **收起那排能排顺序**（同日用户「做收起排序」）：设置页「收起」「始终隐藏」两排里拖到一格上 = 占它的位置（往后拖落在它后面、
+    往前拖落在它前面、从别的排拖来的落在它前面），那一格描一圈强调色，其余格子 glide 让开；读屏多「往前挪」「往后挪」。顺序存
+    `Prefs.menuBarTidyOrder`（格子 id 的 JSON 数组，读的时候从严、最多 300 个，跟着导出、留在本机不同步，一键还原不动它——同分组），
+    `MenuBarTidy.icons()` 照它排，面板、搜索、刘海岛那一排都跟着。27 上一个 App 一格，它的几个图标跟着 App 走。「一直显示」那排不排
+    （顺序只管 Kitty 自己画的；27 上挪不了真菜单栏）。
 
 ### 截图里的图上选字和翻译方式（2026-12-16，下一版）
 
