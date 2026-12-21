@@ -4950,7 +4950,14 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
     ⑪ **15–26 始终隐藏 → 收起挪不动**（同日用户 26 截图：「始终隐藏的图标拖不到收起，报挪不动」，「收起」那排空着）：开发机是 27、
     又不能在用户用电脑时合成拖动，没复现；推测是「收起」空着时 ‖ 和 | 挨着，原来一律落在 | 的左沿，那一点也是 ‖ 的右沿，落到 ‖ 左边去了。
     改成按边界试（`MenuBarSections.boundaries`）：往收起挪从始终隐藏过来先试 ‖ 右边、从一直显示过来先试 | 左边，落不对再试另一条；
-    每一种没成、展开后读不到、等不到窗口稳定都记一行「挪不动 …」日志（图标和线的框），下次还挪不动看日志。**没验**，HANDTEST 6f。
+    每一种没成、展开后读不到、等不到窗口稳定都记一行「挪不动 …」日志（图标和线的框），下次还挪不动看日志。
+    **真正的原因**（同日用户发来 26.7.4 的诊断包）：三次挪（magpie、控制中心 #10、输入法）都是「展开后 1 秒内没找到稳定的图标窗口或分隔线」，
+    往前几天的七次「挪不动」也全是——26 上就没挪成过。26 起菜单栏图标的窗口在窗口列表里都记在控制中心名下（Thaw 源码的注释：
+    owningApplication「In macOS 26 and later this is always Control Center」），原来按「图标所在 App 的进程」找它的窗口、按「Kitty 自己的
+    进程」找两条线，都找不到。改成：`statusWindow` 进程对得上的一扇都没有时只按位置认（仍要恰好一扇），自家的线和 Kitty 图标先按窗口号、
+    认不出再按它在屏幕上的位置认（`MenuBarTidy.ownWindow`，`MenuBarSections.topLeft` 换坐标）；合成的 ⌘ 拖照旧发给窗口的主人
+    （26 上就是控制中心，Thaw 也是「delivered to the menu bar's owning process」）。面板点开放不下的图标（`prepareLegacy`）、
+    「帮我挪」竖线同样靠这两处，一起好。**没真机验**，HANDTEST 6f。
     ⑫ **27 上 Wi‑Fi、电池这些系统图标能单独收**（同日用户「把 Wi‑Fi、电池做成能拖进收起吧」）：白名单的 `allowedSystemItems` 是系统图标
     编号，原来 0..<64 全放行所以收不了。编号对照 `MenuBarSections.systemItemNumbers`：系统菜单栏进程的 `MenuBarSystemItemIdentifier`
     （本机 27.3 读 Swift 反射）声明顺序 battery、bluetooth、clock、displays、keyboard、volume、wifi；0 电池、2 时钟、6 Wi‑Fi、8 控制中心

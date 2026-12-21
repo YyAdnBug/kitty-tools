@@ -1456,6 +1456,26 @@ struct MenuBarSectionsTests {
     #expect(!window(3, 99, x: 1100).matches(target))
   }
 
+  /// 26 起菜单栏图标的窗口都记在控制中心名下（2026-12-21 用户 26.7.4 诊断包：挪图标全是「没找到窗口或分隔线」）：
+  /// 进程对不上时按位置认，还是恰好一扇才算；进程对得上的优先
+  @Test func windowsOwnedByControlCenter() {
+    let icon = window(1, 77, x: 100)
+    let neighbor = window(2, 77, x: 140)
+    #expect(MenuBarSections.statusWindow(of: 10, near: icon.frame, in: [icon, neighbor]) == icon)
+    #expect(MenuBarSections.statusWindow(of: 10, near: icon.frame, in: [neighbor]) == nil)
+    // 位置上两扇都对得上：不猜
+    #expect(
+      MenuBarSections.statusWindow(of: 10, near: icon.frame, in: [icon, window(3, 77, x: 102)])
+        == nil)
+    // 有进程对得上的就只看它
+    let own = window(4, 10, x: 101)
+    #expect(MenuBarSections.statusWindow(of: 10, near: icon.frame, in: [icon, own]) == own)
+    // 屏幕坐标换成左上角原点：主屏顶边 1050，菜单栏那一条 y 是 0
+    #expect(
+      MenuBarSections.topLeft(CGRect(x: 300, y: 1020, width: 20, height: 30), top: 1050)
+        == CGRect(x: 300, y: 0, width: 20, height: 30))
+  }
+
   @Test func rejectsAmbiguousOrStaleWindows() {
     let first = window(1, 10, x: 100)
     let second = window(2, 10, x: 102)

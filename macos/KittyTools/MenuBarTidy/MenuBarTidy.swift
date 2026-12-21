@@ -1167,7 +1167,8 @@ import os
       let source =
         loan.map { borrowed in all.first { $0.matches(borrowed.window) } }
         ?? MenuBarSections.statusWindow(of: app.pid, near: frame, in: all)
-      guard let source, let target = all.first(where: { $0.id == targetID && $0.pid == getpid() }),
+      let targetFrame = section == .alwaysHidden ? dividers.alwaysFrame : dividers.hiddenFrame
+      guard let source, let target = ownWindow(id: targetID, frame: targetFrame, in: all),
         target.frame.width < 80, current(id), state == .expandedAll
       else { continue }
       guard last == source else {
@@ -1179,11 +1180,11 @@ import os
       if from != section {
         var landed = false
         for (line, side) in MenuBarSections.boundaries(to: section, from: from) {
-          let lineID = line == .always ? dividers.alwaysID : dividers.hiddenID
           guard current(id), state == .expandedAll,
-            let neighbor = windows(strip, all: true).first(where: {
-              $0.id == lineID && $0.pid == getpid()
-            })
+            let neighbor = ownWindow(
+              id: line == .always ? dividers.alwaysID : dividers.hiddenID,
+              frame: line == .always ? dividers.alwaysFrame : dividers.hiddenFrame,
+              in: windows(strip, all: true))
           else { continue }
           if await MenuBarMover.move(source, to: side, of: neighbor),
             let moved = windows(strip, all: true).first(where: { $0.matches(source) }),
@@ -1593,19 +1594,22 @@ import os
       defer { repairTask = nil }
       if controlBehind, let control = controlFrame(),
         let strip = MenuBarItems.strip(at: NSPoint(x: control.midX, y: control.midY)),
-        let own = windows(strip, all: true).first(where: {
-          $0.pid == getpid() && !dividers.ids.contains($0.id) && $0.frame.minX <= control.midX
-            && control.midX <= $0.frame.maxX
-        })
+        let own = ownWindow(id: nil, frame: control, in: windows(strip, all: true))
+          ?? windows(strip, all: true).first(where: {
+            $0.pid == getpid() && !dividers.ids.contains($0.id) && $0.frame.minX <= control.midX
+              && control.midX <= $0.frame.maxX
+          })
       {
         var neighbor = own
-        for id in [dividers.hiddenID, dividers.alwaysID].compactMap(\.self) {
-          guard isRunning, let line = windows(strip, all: true).first(where: { $0.id == id })
+        for (id, frame) in [
+          (dividers.hiddenID, dividers.hiddenFrame), (dividers.alwaysID, dividers.alwaysFrame),
+        ] {
+          guard isRunning, let line = ownWindow(id: id, frame: frame, in: windows(strip, all: true))
           else { break }
           if line.frame.maxX > neighbor.frame.minX + 1 {
             guard await MenuBarMover.move(line, to: .leftOf, of: neighbor) else { break }
           }
-          neighbor = windows(strip, all: true).first { $0.id == id } ?? line
+          neighbor = windows(strip, all: true).first { $0.id == line.id } ?? line
         }
       }
       guard isRunning else { return }
@@ -2106,6 +2110,15 @@ import os
 
   private func windows(_ strip: CGRect, all: Bool = false) -> [Window] {
     MenuBarMover.statusWindows(in: strip, dividers: dividers.ids, includingOffscreen: all)
+  }
+
+  /// 自家的一扇（线、Kitty 图标）在窗口列表里是哪扇：先按窗口号认；26 起菜单栏图标的窗口都记在控制中心名下，认不出时按它在屏幕上的
+  /// 位置认（MenuBarSections.statusWindow）
+  private func ownWindow(id: CGWindowID?, frame: NSRect?, in all: [Window]) -> Window? {
+    if let id, let window = all.first(where: { $0.id == id }) { return window }
+    guard let frame, let top = NSScreen.screens.first?.frame.maxY else { return nil }
+    return MenuBarSections.statusWindow(
+      of: getpid(), near: MenuBarSections.topLeft(frame, top: top), in: all)
   }
 
   /// 15–26：先试原位，再只挪目标。借不到位置也保持分隔线不动，避免露出整段。
