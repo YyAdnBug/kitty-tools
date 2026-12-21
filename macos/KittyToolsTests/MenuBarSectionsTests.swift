@@ -882,6 +882,18 @@ struct MenuBarSectionsTests {
     #expect(MenuBarLayoutGrid.slot(at: CGPoint(x: -40, y: -40), columns: 5, count: 6) == 0)
   }
 
+  /// 15–26 换排挪到哪条线旁边：往收起挪两条边界都试，从哪边来先试哪边的线（2026-12-21 用户 26 上「始终隐藏拖不到收起」）
+  @Test func movingAcrossLines() {
+    func pairs(_ to: MenuBarSections.Section, _ from: MenuBarSections.Section?) -> [String] {
+      MenuBarSections.boundaries(to: to, from: from).map { "\($0.line)-\($0.side)" }
+    }
+    #expect(pairs(.hidden, .alwaysHidden) == ["always-rightOf", "hidden-leftOf"])
+    #expect(pairs(.hidden, .shown) == ["hidden-leftOf", "always-rightOf"])
+    #expect(pairs(.hidden, nil) == ["hidden-leftOf", "always-rightOf"])
+    #expect(pairs(.shown, .alwaysHidden) == ["hidden-rightOf"])
+    #expect(pairs(.alwaysHidden, .shown) == ["always-leftOf"])
+  }
+
   @Test func orderIsReadStrictly() {
     #expect(MenuBarSections.decodeOrder("") == [])
     #expect(MenuBarSections.decodeOrder("{\"a\": 1}") == [])

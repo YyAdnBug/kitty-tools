@@ -1136,7 +1136,10 @@ import os
       let strip = loan?.strip
         ?? MenuBarItems.strip(
           at: chevronFrame().map { NSPoint(x: $0.midX, y: $0.midY) } ?? NSEvent.mouseLocation)
-    else { return false }
+    else {
+      Log.menuBarTidy.warning("挪不动 \(key)：找不到它的进程或菜单栏")
+      return false
+    }
     guard move(to: .expandedAll) else { return false }
     rehide?.cancel()
     if section == .alwaysHidden && !alwaysHiddenOn {
@@ -1151,7 +1154,10 @@ import os
       guard let fresh = await MenuBarItems.scan([candidate]).first, fresh.count == app.count,
         loan != nil || fresh.extras[index] == app.extras[index],
         let frame = fresh.frames[safe: index]
-      else { return false }
+      else {
+        Log.menuBarTidy.warning("挪不动 \(key)：展开后它的图标个数或名字变了")
+        return false
+      }
       let all = windows(strip, all: true)
       let targetID = section == .alwaysHidden ? dividers.alwaysID : dividers.hiddenID
       let source =
@@ -1164,13 +1170,29 @@ import os
         last = source
         continue
       }
-      if dividers.section(of: source.frame) == section && loan == nil { return true }
-      if dividers.section(of: source.frame) != section {
-        let side: MenuBarSections.Side = section == .shown ? .rightOf : .leftOf
-        guard await MenuBarMover.move(source, to: side, of: target),
-          let moved = windows(strip, all: true).first(where: { $0.matches(source) }),
-          dividers.section(of: moved.frame) == section
-        else { return false }
+      let from = dividers.section(of: source.frame)
+      if from == section && loan == nil { return true }
+      if from != section {
+        var landed = false
+        for (line, side) in MenuBarSections.boundaries(to: section, from: from) {
+          let lineID = line == .always ? dividers.alwaysID : dividers.hiddenID
+          guard current(id), state == .expandedAll,
+            let neighbor = windows(strip, all: true).first(where: {
+              $0.id == lineID && $0.pid == getpid()
+            })
+          else { continue }
+          if await MenuBarMover.move(source, to: side, of: neighbor),
+            let moved = windows(strip, all: true).first(where: { $0.matches(source) }),
+            dividers.section(of: moved.frame) == section
+          {
+            landed = true
+            break
+          }
+          Log.menuBarTidy.warning(
+            "挪不动 \(key) 到 \(section)：\(line) 线的 \(side) 没落对，图标 \(MenuBarMover.frame(of: source.id) ?? .null)，线 \(MenuBarMover.frame(of: neighbor.id) ?? .null)"
+          )
+        }
+        guard landed else { return false }
       }
       success = true
       // 菜单项按从左到右的序号记。永久换序后不能让旧菜单项跑到同 App 的另一个图标下面。
@@ -1184,6 +1206,7 @@ import os
       }
       return true
     }
+    Log.menuBarTidy.warning("挪不动 \(key)：展开后 1 秒内没找到稳定的图标窗口或分隔线")
     return false
   }
 

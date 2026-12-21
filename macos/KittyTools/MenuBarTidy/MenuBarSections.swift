@@ -975,6 +975,23 @@ nonisolated enum MenuBarSections {
   /// 落在邻居的哪一边
   enum Side: Equatable, Sendable { case leftOf, rightOf }
 
+  /// 15–26 的两条线：| 是收起的线、‖ 是始终隐藏的线
+  enum Line: Equatable, Sendable { case hidden, always }
+
+  /// 15–26 换排时把图标挪到哪条线的哪边，按顺序试，落对了就停。往「收起」挪有两条边界：从始终隐藏过来（往右走）先试
+  /// ‖ 右边，从一直显示过来（往左走）先试 | 左边，不成再试另一条——「收起」是空的时两条线挨着，落在一条线的边上会落到
+  /// 另一条线外面去（2026-12-21 用户 26 上「始终隐藏的图标拖不到收起，报挪不动」）
+  static func boundaries(to section: Section, from current: Section?) -> [(line: Line, side: Side)]
+  {
+    switch section {
+    case .shown: [(.hidden, .rightOf)]
+    case .alwaysHidden: [(.always, .leftOf)]
+    case .hidden:
+      current == .alwaysHidden
+        ? [(.always, .rightOf), (.hidden, .leftOf)] : [(.hidden, .leftOf), (.always, .rightOf)]
+    }
+  }
+
   /// 辅助功能报的是按钮，窗口还含两边留白。中心要对得上，同一进程有两扇都对得上的不猜。
   static func statusWindow(of pid: Int32, near frame: CGRect, in windows: [StatusWindow])
     -> StatusWindow?
