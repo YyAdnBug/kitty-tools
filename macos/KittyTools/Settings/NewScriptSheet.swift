@@ -1,7 +1,7 @@
 // 「新建脚本」的小表单（脚本命令第三轮 D2，对标 Raycast 的 Create Script Command）：名字、关键词、结果给谁（六种）、
 // 用什么写（zsh、JavaScript、AppleScript、Python），按选的生成开头几行和一段能跑的示例（ScriptLibrary.template），
 // 存进默认文件夹、用编辑器打开。设置 › 启动器「新建脚本」和启动器里的「新建脚本」（经 SettingsNavigation.showsNewScript）
-// 都打开它，挂在设置窗上（ScriptsSection）。表单下面一小块现画的预览跟着「结果给谁」「用什么写」换（ScriptModePreview）。
+// 都打开它，挂在设置窗上（ScriptsSection）。
 
 import SwiftUI
 
@@ -54,8 +54,6 @@ struct NewScriptSheet: View {
         }
       }
       .formStyle(.columns)
-      // 选的写法、结果给谁现画一遍（「设置的演示」第 2 批）：左边脚本开头那一行，右边跑完结果去哪
-      ScriptModePreview(mode: mode, language: language)
       Text(verbatim: help)
         .foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)

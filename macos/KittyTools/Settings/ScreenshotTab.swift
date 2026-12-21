@@ -7,7 +7,7 @@
 // （改短保留期 / 改小占用会删掉东西时先问，第四轮体检 E24）。「高级…」：存出去的文件（JPG、Retina 1 倍）、计时（延时截图倒数、
 // 叫出晾衣绳前停多久）、识字与钉图（换行接起来 + 实时对照、钉图上的字可选、空闲时释放识字模型）。录屏、录音的设置在「录制」页。
 // 页头画在自己的 NavigationStack 里，推进子页时一起换掉。
-// 截完图放哪、识字、放大镜、工具栏位置、窗口阴影是行右的缩略图；「高级…」的几行照旧在行尾 ⓘ 里演（ScreenshotDemos.swift）。
+// 截完图放哪、识字、放大镜、工具栏位置、窗口阴影是行右的缩略图。
 // 「上传」子页（2026-12-19，ShotUpload）：传到哪（S3 兼容存储 / WebDAV，「设置…」开表单 ShotUploadForm）、截完自动上传、
 // 链接拷贝成；行尾写传到哪。
 
@@ -207,7 +207,7 @@ struct ScreenshotTab: View {
           info: "拷贝、存储、钉图时响；还要 系统设置 › 声音 里的「播放用户界面音效」开着。截图翻译、识字不出声。"
         ) {
           // 试听真的放快门声（关着时不能点；同系统设置 › 声音里那一行）
-          DemoAuditionButton(enabled: shutterSound, help: "试听快门声") { FlyCard.playShutter() }
+          AuditionButton(enabled: shutterSound, help: "试听快门声") { FlyCard.playShutter() }
           Toggle("截图时播放快门声", isOn: $shutterSound)
             .toggleStyle(.accentSwitch)
         }
@@ -592,9 +592,6 @@ struct ScreenshotTab: View {
       ) {
         Toggle("存成 JPG", isOn: $savesJPEG.revealsRows)
           .toggleStyle(.accentSwitch)
-      } demo: {
-        // ⓘ 里并排比 PNG / JPG（「设置的演示」第 4 批，D7）
-        ShotFormatDemo(jpeg: savesJPEG)
       }
       .settingsAnchor(.screenshotJPEG)
       SettingRow(
@@ -603,8 +600,6 @@ struct ScreenshotTab: View {
       ) {
         Toggle("Retina 屏按 1 倍大小存", isOn: $savesOneX)
           .toggleStyle(.accentSwitch)
-      } demo: {
-        ShotScaleDemo(oneX: savesOneX)
       }
       .settingsAnchor(.screenshotOneX)
     } header: {
@@ -619,8 +614,6 @@ struct ScreenshotTab: View {
         Picker("延时截图倒数", selection: $delay) {
           ForEach(Prefs.screenshotDelayChoices, id: \.self) { Text("\($0) 秒").tag($0) }
         }
-      } demo: {
-        ShotDelayDemo(seconds: delay)
       }
       .settingsAnchor(.screenshotDelay)
       // 晾衣绳停多久才滑下来（2026-12-14 拍板 D2）：一年改一次，放这里；外面那行选了「不用悬停」或没用晾衣绳时变灰
@@ -633,12 +626,6 @@ struct ScreenshotTab: View {
           Text("0.6 秒").tag(0.6)
           Text("1 秒").tag(1.0)
         }
-      } demo: {
-        ClotheslineDelayDemo(
-          delay: revealDelay,
-          enabled: placement == Prefs.ShotPlacement.clothesline.rawValue
-            && reveal != Prefs.ClotheslineReveal.off.rawValue,
-          zone: Prefs.ClotheslineReveal(rawValue: reveal) ?? .left)
       }
       .disabled(
         placement != Prefs.ShotPlacement.clothesline.rawValue
@@ -665,8 +652,6 @@ struct ScreenshotTab: View {
       ) {
         Toggle("钉图上的字可以直接选", isOn: $pinSelectsText)
           .toggleStyle(.accentSwitch)
-      } demo: {
-        PinTextDemo(on: pinSelectsText)
       }
       .settingsAnchor(.screenshotPinText)
       SettingRow(
@@ -675,8 +660,6 @@ struct ScreenshotTab: View {
       ) {
         Toggle("空闲时释放识字模型", isOn: $releaseOCRWhenIdle)
           .toggleStyle(.accentSwitch)
-      } demo: {
-        ReleaseOCRDemo(on: releaseOCRWhenIdle)
       }
       .settingsAnchor(.screenshotReleaseOCR)
     } header: {

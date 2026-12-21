@@ -3,39 +3,9 @@
 // 侧栏搜索时最上面一组「设置项」列对上的行，选一项就打开那一页、滚到那一行、描一圈强调色两秒（SettingsNavigation.open）；
 // 剪贴板面板、翻译浮窗这些地方的「设置…」也经它直达那一行（AppDelegate.showSettings(_:)）。
 // 视图上每一行挂 `.settingsAnchor(.x)`，每张分组表单外面挂 `.settingsScrollTarget()`；单测（SettingsIndexTests）读源码查每一项
-// 都挂了、只挂了一次。新加一行设置就在这里加一项、写明它的演示（demo）、在那一行挂上锚。
+// 都挂了、只挂了一次。新加一行设置就在这里加一项、在那一行挂上锚。
 
 import SwiftUI
-
-/// 一行设置的演示（2026-12-16「设置的演示」D6，mac-whisker/settings.md）：
-/// 每一行在登记表里写明它的演示方式（2026-12-17 起全部配齐，原来逐行销账的那份名单和「待补」这一种已删）。
-/// 新加一行必须同时给真实演示；单测（SettingsDemosTests）查标识非空、不配图的只许下面两类。
-enum SettingsDemo: Hashable {
-  /// 行右边的缩略图或整行大卡（ThumbnailRow / AppearancePicker / AccentPicker 等）
-  case thumbnail(String)
-  /// 行上面的悬停预览（PreviewStage，只剩通用「高级…」的挤压弹开）演哪一段
-  case preview(PreviewScene)
-  /// 行内实时预览（如翻译字号真卡片、识字接换行前后对照）
-  case inline(String)
-  /// 「高级…」表单或详情页里行尾 ⓘ 弹出框内的小舞台演示（D7）
-  case infoPopover(String)
-  /// 右边演示窗格里那张卡（2026-12-18，SettingsDemoPane.swift）：停在这一行上卡片挪过来、指它管的那一块。
-  /// 页面外面和它推进的子页上的行都是它；「高级…」表单里的用 ⓘ（表单盖着页面，看不到窗格）
-  case pane(String)
-  /// 不配图（D2 仅允许两类：连接信息填空、列表搜索框；当前登记表 301 行全配图）
-  case exempt(ExemptReason)
-
-  var isPane: Bool {
-    if case .pane = self { true } else { false }
-  }
-
-  enum ExemptReason: String, CaseIterable, Hashable {
-    /// 地址、密钥、密码、用户名、区域、HID 编号这类要填的连接信息
-    case connectionField
-    /// 列表上面的搜索框
-    case listSearch
-  }
-}
 
 enum SettingsItem: String, CaseIterable, Identifiable {
   // 通用
@@ -385,8 +355,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     let keys: [String]
     /// 在页里哪儿：外面、哪个子页、「高级…」表单
     let place: Place
-    /// 这一行的演示（D6，不给默认值：新加一行必须明写）
-    let demo: SettingsDemo
   }
 
   /// 一行在页里的位置（设置改版 S1）
@@ -399,17 +367,17 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   /// 有搜索词的一项。title、keywords 经参数传进来：switch 的每个分支都抽得进目录（TRANSLATION.md 二）
   private static func row(
     _ page: SettingsPage, _ title: LocalizedStringResource, _ keywords: LocalizedStringResource,
-    keys: [String] = [], place: Place = .page, demo: SettingsDemo
+    keys: [String] = [], place: Place = .page
   ) -> Info {
-    Info(page: page, title: title, keywords: keywords, keys: keys, place: place, demo: demo)
+    Info(page: page, title: title, keywords: keywords, keys: keys, place: place)
   }
 
   /// 只靠标题就找得到的一项
   private static func row(
     _ page: SettingsPage, _ title: LocalizedStringResource, keys: [String] = [],
-    place: Place = .page, demo: SettingsDemo
+    place: Place = .page
   ) -> Info {
-    Info(page: page, title: title, keywords: nil, keys: keys, place: place, demo: demo)
+    Info(page: page, title: title, keywords: nil, keys: keys, place: place)
   }
 
   // swift-format-ignore: 一项一行，排成表好对着页面看
@@ -418,50 +386,45 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .generalFeatures:
       Self.row(
         .general, "功能",
-        LocalizedStringResource("search.general.features", defaultValue: "模块,关闭,停用,启用"),
-        demo: .pane("general.features"))
+        LocalizedStringResource("search.general.features", defaultValue: "模块,关闭,停用,启用"))
     case .generalPlugins:
       Self.row(
-        .general, "插件", LocalizedStringResource("search.general.plugins", defaultValue: "扩展,添加"),
-        demo: .pane("general.plugins"))
+        .general, "插件", LocalizedStringResource("search.general.plugins", defaultValue: "扩展,添加"))
     case .generalLanguage:
       Self.row(
         .general, GeneralTab.languageLabel,
-        LocalizedStringResource("search.general.language", defaultValue: "英文,中文,English,界面语言"),
-        demo: .pane("general.language"))
+        LocalizedStringResource("search.general.language", defaultValue: "英文,中文,English,界面语言"))
     case .generalAppearance:
       Self.row(
         .general, "外观",
         LocalizedStringResource("search.general.appearance", defaultValue: "浅色,深色,暗黑,主题"),
-        keys: [Prefs.appearance], demo: .pane("general.appearance"))
+        keys: [Prefs.appearance])
     case .generalAccent:
       Self.row(
         .general, "强调色", LocalizedStringResource("search.general.accent", defaultValue: "主题色,颜色"),
-        keys: [Prefs.accent], demo: .pane("general.accent"))
+        keys: [Prefs.accent])
     case .generalSqueeze:
       Self.row(
         .general, "呼出面板时挤压弹开",
         LocalizedStringResource("search.general.squeeze", defaultValue: "挤压,弹开,动画,动效"),
-        keys: [Prefs.panelSqueezeEntrance], place: .advanced, demo: .preview(.squeeze))
+        keys: [Prefs.panelSqueezeEntrance], place: .advanced)
     case .generalHaptics:
       Self.row(
         .general, "触控板触感",
         LocalizedStringResource("search.general.haptics", defaultValue: "触感,震动,吸附,对齐"),
-        keys: [Prefs.haptics], place: .advanced, demo: .infoPopover("general.haptics"))
+        keys: [Prefs.haptics], place: .advanced)
     case .generalMenuBarIcon:
       Self.row(
         .general, "在菜单栏显示图标",
         LocalizedStringResource(
           "search.general.menuBarIcon", defaultValue: "菜单栏,状态栏,隐藏图标,菜单栏图标,藏起图标"),
-        keys: [Prefs.statusItemVisible], place: .subpage(.generalMenuBar),
-        demo: .pane("general.menuBar.icon"))
+        keys: [Prefs.statusItemVisible], place: .subpage(.generalMenuBar))
     case .generalIconStyle:
       Self.row(
         .general, "图标样式",
         LocalizedStringResource(
           "search.general.iconStyle", defaultValue: "菜单栏图标,彩色,单色,灰色,黑白,剪影,图标颜色"),
-        keys: [Prefs.statusItemStyle], place: .subpage(.generalMenuBar),
-        demo: .pane("general.menuBar.iconStyle"))
+        keys: [Prefs.statusItemStyle], place: .subpage(.generalMenuBar))
     case .generalHomeClick:
       // 2026-12-19 用户把主界面的格子一个个全关了、左键还开出一块空面板，问「设置里面是否添加一个一键关闭的按钮」：原话补进搜索词
       Self.row(
@@ -469,49 +432,46 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource(
           "search.general.homeClick",
           defaultValue: "主界面,左键,左键菜单,弹出菜单,菜单栏图标,点图标,关闭主界面,不要主界面,一键关闭,空面板"),
-        keys: [Prefs.homeOnLeftClick], place: .subpage(.generalMenuBar),
-        demo: .pane("general.menuBar.homeClick"))
+        keys: [Prefs.homeOnLeftClick], place: .subpage(.generalMenuBar))
     case .generalHomeGrouped:
       Self.row(
         .general, "按功能分组",
         LocalizedStringResource("search.general.homeGrouped", defaultValue: "主界面,分组,分节"),
-        keys: [Prefs.homeGrouped], place: .subpage(.generalMenuBar),
-        demo: .pane("general.menuBar.grouped"))
+        keys: [Prefs.homeGrouped], place: .subpage(.generalMenuBar))
     case .generalHomeTiles:
       Self.row(
         .general, "主界面里的格子",
         LocalizedStringResource("search.general.homeTiles", defaultValue: "主界面,隐藏,排序,顺序,左键"),
         // 放进来的启动器命令（Prefs.homeCommands）是用户攒的，恢复默认只管顺序和隐藏、不拿掉它们（第七轮体检 U2）
         keys: [Prefs.homeOrder, Prefs.homeHidden],
-        place: .subpage(.generalMenuBar), demo: .pane("general.menuBar.tiles"))
+        place: .subpage(.generalMenuBar))
     case .generalDockIcon:
       // 2026-12-10 有人在 macOS 26.6.2 上问「关闭设置窗口，dock 的图标不消失」：原话补进搜索词、挪出「高级…」
       Self.row(
         .general, "在程序坞显示图标",
         LocalizedStringResource(
           "search.general.dockIcon", defaultValue: "程序坞,Dock,Dock图标,程序坞图标,图标不消失,图标一直在,关闭设置窗口"),
-        keys: [Prefs.dockIconOnTahoe], demo: .pane("general.dockIcon"))
+        keys: [Prefs.dockIconOnTahoe])
     case .generalLogin:
       Self.row(
         .general, "登录时自动打开",
-        LocalizedStringResource("search.general.login", defaultValue: "开机,登录,自启,登录项"),
-        demo: .pane("general.login"))
+        LocalizedStringResource("search.general.login", defaultValue: "开机,登录,自启,登录项"))
     // 「提示」三行（产品体检 D4，2026-11-27 从 刘海岛 › 高级 挪来，偏好键不变）
     case .generalNoticeLength:
       Self.row(
         .general, "提示停多久",
         LocalizedStringResource("search.general.noticeLength", defaultValue: "提示,刘海岛,停留"),
-        keys: [Prefs.islandNoticeLength], demo: .pane("general.noticeLength"))
+        keys: [Prefs.islandNoticeLength])
     case .generalHidesInFullScreen:
       Self.row(
         .general, "全屏时藏起来",
         LocalizedStringResource("search.general.hidesInFullScreen", defaultValue: "全屏,提示,刘海岛"),
-        keys: [Prefs.islandHidesInFullScreen], demo: .pane("general.hidesInFullScreen"))
+        keys: [Prefs.islandHidesInFullScreen])
     case .generalHidesFromCapture:
       Self.row(
         .general, "截图、录屏时藏起来",
         LocalizedStringResource("search.general.hidesFromCapture", defaultValue: "截图,录屏,提示,刘海岛"),
-        keys: [Prefs.islandHidesFromCapture], demo: .pane("general.hidesFromCapture"))
+        keys: [Prefs.islandHidesFromCapture])
     // 其他 App 发来的提示（issue #78）：开关和名单是这台 Mac 自己的、不注册默认值，所以不登记键
     case .generalExternalNotices:
       Self.row(
@@ -519,342 +479,324 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource(
           "search.general.externalNotices",
           defaultValue: "刘海岛,通知,推送,外部,脚本,AI,钩子,hooks,网址,kittytools"),
-        place: .subpage(.generalExternal), demo: .pane("general.external.receive"))
+        place: .subpage(.generalExternal))
     case .generalExternalSound:
       Self.row(
         .general, "提示音",
         LocalizedStringResource(
           "search.general.externalSound", defaultValue: "声音,铃声,sound,外部推送"),
-        place: .subpage(.generalExternal), demo: .pane("general.external.sound"))
+        place: .subpage(.generalExternal))
     case .generalExternalFormat:
       Self.row(
         .general, "怎么发",
         LocalizedStringResource(
           "search.general.externalFormat",
           defaultValue: "网址,格式,例子,notify,url scheme,open,Claude Code,Codex,hooks,快捷指令,脚本"),
-        place: .subpage(.generalExternal), demo: .pane("general.external.format"))
+        place: .subpage(.generalExternal))
     case .generalAccessibility:
       Self.row(
         .general, "辅助功能",
         LocalizedStringResource("search.general.accessibility", defaultValue: "权限,授权"),
-        place: .subpage(.generalPermissions), demo: .pane("general.permissions.accessibility"))
+        place: .subpage(.generalPermissions))
     case .generalScreenRecording:
       Self.row(
         .general, "屏幕录制",
         LocalizedStringResource("search.general.screenRecording", defaultValue: "权限,授权"),
-        place: .subpage(.generalPermissions), demo: .pane("general.permissions.screenRecording"))
+        place: .subpage(.generalPermissions))
     case .generalMicrophone:
       Self.row(
         .general, "麦克风",
         LocalizedStringResource("search.general.microphone", defaultValue: "权限,授权"),
-        place: .subpage(.generalPermissions), demo: .pane("general.permissions.microphone"))
+        place: .subpage(.generalPermissions))
     case .generalClipboardAccess:
       Self.row(
         .general, "剪贴板访问",
         LocalizedStringResource("search.general.clipboardAccess", defaultValue: "权限,隐私,从其他 App 粘贴"),
-        place: .subpage(.generalPermissions), demo: .pane("general.permissions.clipboard"))
+        place: .subpage(.generalPermissions))
     case .generalSync:
       Self.row(
         .general, "同步",
         LocalizedStringResource("search.general.sync", defaultValue: "iCloud,云盘,WebDAV,服务器,多台,另一台"),
-        place: .subpage(.generalSync), demo: .pane("general.sync"))
+        place: .subpage(.generalSync))
     case .generalSyncPeers:
       Self.row(
         .general, "其他电脑",
         LocalizedStringResource("search.general.syncPeers", defaultValue: "同步,另一台,Mac,电脑"),
-        place: .subpage(.generalSync), demo: .pane("general.sync.peers"))
+        place: .subpage(.generalSync))
     case .generalTransfer:
       Self.row(
         .general, "设置与数据",
         LocalizedStringResource("search.general.transfer", defaultValue: "导出,导入,迁移,换电脑,配置"),
-        place: .subpage(.generalBackup), demo: .pane("general.backup.transfer"))
+        place: .subpage(.generalBackup))
     case .generalBackup:
       Self.row(
         .general, "每天自动备份", LocalizedStringResource("search.general.backup", defaultValue: "备份"),
-        place: .subpage(.generalBackup), demo: .pane("general.backup.daily"))
+        place: .subpage(.generalBackup))
     case .generalRestore:
       Self.row(
         .general, "已有的备份",
         LocalizedStringResource("search.general.restore", defaultValue: "从备份恢复,恢复"),
-        place: .subpage(.generalBackup), demo: .pane("general.backup.restore"))
+        place: .subpage(.generalBackup))
     case .generalMirror:
       Self.row(
         .general, "另存一份到",
         LocalizedStringResource("search.general.mirror", defaultValue: "备份,文件夹,云盘"),
-        place: .subpage(.generalBackup), demo: .pane("general.backup.mirror"))
+        place: .subpage(.generalBackup))
     case .generalDataFolder:
       Self.row(
         .general, "数据目录",
         LocalizedStringResource("search.general.dataFolder", defaultValue: "数据,访达,文件夹"),
-        place: .advanced, demo: .infoPopover("general.dataFolder"))
+        place: .advanced)
     case .clipboardRetention:
       Self.row(
         .clipboard, "保留普通历史",
         LocalizedStringResource("search.clipboard.retention", defaultValue: "历史,天数,保留,永久"),
-        keys: [Prefs.clipboardRetentionDays], demo: .pane("clipboard.retention"))
+        keys: [Prefs.clipboardRetentionDays])
     case .clipboardImageBudget:
       Self.row(
         .clipboard, "图片最多占用",
         LocalizedStringResource("search.clipboard.imageBudget", defaultValue: "图片,占用,空间"),
-        keys: [Prefs.clipboardImageBudgetMB], demo: .pane("clipboard.imageBudget"))
-    case .clipboardImageUsage: Self.row(.clipboard, "图片当前占用", demo: .pane("clipboard.imageUsage"))
+        keys: [Prefs.clipboardImageBudgetMB])
+    case .clipboardImageUsage: Self.row(.clipboard, "图片当前占用")
     case .clipboardLens:
       Self.row(
         .clipboard, "选中时原地展开预览",
         LocalizedStringResource("search.clipboard.lens", defaultValue: "透镜,预览"),
-        keys: [Prefs.clipboardShowPreview], demo: .pane("clipboard.lens"))
+        keys: [Prefs.clipboardShowPreview])
     case .clipboardImageRows:
       Self.row(
         .clipboard, "列表里直接显示图片",
         LocalizedStringResource("search.clipboard.imageRows", defaultValue: "图片,缩略图,预览,大图"),
-        keys: [Prefs.clipboardImageRows], demo: .pane("clipboard.imageRows"))
+        keys: [Prefs.clipboardImageRows])
     case .clipboardLinkPreview:
       Self.row(
         .clipboard, "链接显示网页标题和图片",
         LocalizedStringResource("search.clipboard.linkPreview", defaultValue: "链接,网页,标题"),
-        keys: [Prefs.clipboardLinkPreview], demo: .pane("clipboard.linkPreview"))
+        keys: [Prefs.clipboardLinkPreview])
     case .clipboardPasteOnClick:
       Self.row(
         .clipboard, "单击条目直接粘贴",
         LocalizedStringResource("search.clipboard.pasteOnClick", defaultValue: "单击,双击,点击"),
-        keys: [Prefs.clipboardPasteOnClick], demo: .pane("clipboard.pasteOnClick"))
+        keys: [Prefs.clipboardPasteOnClick])
     case .clipboardStyle:
       Self.row(
         .clipboard, "面板样式",
         LocalizedStringResource(
           "search.clipboard.style", defaultValue: "样式,卡片,横排,底部,列表,面板样式,一屏显示更多"),
-        keys: [Prefs.clipboardStyle], demo: .pane("clipboard.style"))
+        keys: [Prefs.clipboardStyle])
     case .clipboardPanelPosition:
       Self.row(
         .clipboard, "面板位置",
         LocalizedStringResource(
           "search.clipboard.panelPosition", defaultValue: "位置,跟随鼠标,上次位置,屏幕上方"),
-        keys: [Prefs.clipboardPanelPosition], demo: .pane("clipboard.panelPosition"))
+        keys: [Prefs.clipboardPanelPosition])
     case .clipboardListTabs:
       Self.row(
         .clipboard, "搜索框右边显示收藏和收藏夹",
         LocalizedStringResource(
           "search.clipboard.listTabs", defaultValue: "收藏,收藏夹,分组,标签,按钮,切换,范围,全部,片段"),
-        keys: [Prefs.clipboardListTabs], demo: .pane("clipboard.listTabs"))
+        keys: [Prefs.clipboardListTabs])
     case .clipboardPanelSize:
       Self.row(
         .clipboard, "面板大小",
         LocalizedStringResource("search.clipboard.panelSize", defaultValue: "宽度,行数"),
-        place: .advanced, demo: .infoPopover("clipboard.panelSize"))
+        place: .advanced)
     case .clipboardPastePlain:
       Self.row(
         .clipboard, "默认粘贴为纯文本",
         LocalizedStringResource("search.clipboard.pastePlain", defaultValue: "纯文本,格式"),
-        keys: [Prefs.clipboardPastePlain], demo: .pane("clipboard.pastePlain"))
+        keys: [Prefs.clipboardPastePlain])
     case .clipboardOCR:
       Self.row(
         .clipboard, "识别图片中的文字，用于搜索",
         LocalizedStringResource("search.clipboard.ocr", defaultValue: "识别,文字,OCR"),
-        keys: [Prefs.clipboardImageOCR], place: .advanced, demo: .infoPopover("clipboard.ocr"))
+        keys: [Prefs.clipboardImageOCR], place: .advanced)
     case .clipboardBlockSensitive:
       Self.row(
         .clipboard, "不记录疑似密钥和银行卡号",
         LocalizedStringResource("search.clipboard.blockSensitive", defaultValue: "密钥,银行卡,密码,敏感"),
-        keys: [Prefs.clipboardBlockSensitive], demo: .pane("clipboard.blockSensitive"))
+        keys: [Prefs.clipboardBlockSensitive])
     case .clipboardAutoClear:
       Self.row(
         .clipboard, "自动清空普通历史",
         LocalizedStringResource(
           "search.clipboard.autoClear", defaultValue: "清空,退出,锁屏,定时清空,自动删除,清空历史"),
-        keys: [Prefs.clipboardClearOnQuit, Prefs.clipboardClearOnLock],
-        demo: .pane("clipboard.autoClear"))
+        keys: [Prefs.clipboardClearOnQuit, Prefs.clipboardClearOnLock])
     case .clipboardClearNow:
       Self.row(
         .clipboard, "立即清空普通历史…",
-        LocalizedStringResource("search.clipboard.clearNow", defaultValue: "清空,清空历史,一键清空,全部删除"),
-        demo: .pane("clipboard.clearNow"))
+        LocalizedStringResource("search.clipboard.clearNow", defaultValue: "清空,清空历史,一键清空,全部删除"))
     case .clipboardExcludedApps:
       Self.row(
         .clipboard, "不记录这些 App 里的复制",
-        LocalizedStringResource("search.clipboard.excludedApps", defaultValue: "排除,不记录"),
-        demo: .pane("clipboard.excludedApps"))
+        LocalizedStringResource("search.clipboard.excludedApps", defaultValue: "排除,不记录"))
     case .snippetsExpand:
       Self.row(
         .snippets, "打关键词展开片段",
         LocalizedStringResource(
           "search.clipboard.snippetExpand", defaultValue: "片段,关键词,展开,自动展开,缩写,文本扩展,文字替换"),
-        keys: [Prefs.clipboardSnippetExpand], demo: .pane("snippets.expand"))
+        keys: [Prefs.clipboardSnippetExpand])
     case .snippetsExcluded:
       Self.row(
         .snippets, "在这些 App 里不展开片段",
         LocalizedStringResource("search.clipboard.snippetExcluded", defaultValue: "不展开,密码管理器,终端"),
-        keys: [Prefs.clipboardSnippetExcluded], place: .advanced,
-        demo: .infoPopover("snippets.excluded"))
+        keys: [Prefs.clipboardSnippetExcluded], place: .advanced)
     case .launcherRomanInput:
       Self.row(
         .launcher, "呼出时切到英文输入法",
         LocalizedStringResource("search.launcher.romanInput", defaultValue: "英文,输入法"),
-        keys: [Prefs.launcherRomanInput], place: .advanced,
-        demo: .infoPopover("launcher.romanInput"))
+        keys: [Prefs.launcherRomanInput], place: .advanced)
     case .launcherPanelPosition:
       Self.row(
         .launcher, "面板位置",
         LocalizedStringResource("search.launcher.panelPosition", defaultValue: "位置,跟随鼠标,上次位置,屏幕上方"),
-        keys: [Prefs.launcherPanelPosition], demo: .pane("launcher.panelPosition"))
+        keys: [Prefs.launcherPanelPosition])
     case .launcherPanelSize:
       Self.row(
         .launcher, "面板大小",
         LocalizedStringResource("search.launcher.panelSize", defaultValue: "宽度,行数"),
-        place: .advanced, demo: .infoPopover("launcher.panelSize"))
+        place: .advanced)
     case .launcherKeys:
       Self.row(
         .launcher, "启动器里的按键",
-        LocalizedStringResource("search.launcher.keys", defaultValue: "按键,速查"),
-        demo: .pane("launcher.keys"))
+        LocalizedStringResource("search.launcher.keys", defaultValue: "按键,速查"))
     case .launcherAppAliases:
       Self.row(
         .launcher, "应用别名",
-        LocalizedStringResource("search.launcher.appAliases", defaultValue: "别名"),
-        demo: .pane("launcher.aliases"))
+        LocalizedStringResource("search.launcher.appAliases", defaultValue: "别名"))
     case .launcherFileSearch:
       Self.row(
         .launcher, "桌面、文稿、下载、iCloud 云盘",
         LocalizedStringResource(
           "search.launcher.fileSearch",
-          defaultValue: "文件,文件搜索,搜文件,找文件,open,find,文件夹授权,默认搜文件,直接搜文件,空格开头"),
-        demo: .pane("launcher.fileSearch"))
+          defaultValue: "文件,文件搜索,搜文件,找文件,open,find,文件夹授权,默认搜文件,直接搜文件,空格开头"))
     case .launcherBrowsers:
       Self.row(
         .launcher, "浏览器书签与历史",
         LocalizedStringResource(
           "search.launcher.browsers",
           defaultValue: "书签,浏览历史,浏览器,Safari,Chrome,Edge,Arc,Brave,Firefox,完全磁盘访问"),
-        keys: [Prefs.launcherBrowserBookmarks, Prefs.launcherBrowserHistory],
-        demo: .pane("launcher.browsers"))
+        keys: [Prefs.launcherBrowserBookmarks, Prefs.launcherBrowserHistory])
     case .launcherWebSearch:
       Self.row(
         .launcher, "网页搜索与快捷链接",
-        LocalizedStringResource("search.launcher.webSearch", defaultValue: "搜索引擎,快捷链接,关键词,兜底"),
-        demo: .pane("launcher.webSearch"))
+        LocalizedStringResource("search.launcher.webSearch", defaultValue: "搜索引擎,快捷链接,关键词,兜底"))
     case .launcherScripts:
       Self.row(
         .launcher, "脚本命令",
         LocalizedStringResource(
-          "search.launcher.scripts", defaultValue: "脚本,AI,新建脚本,工作流,workflow,自动化"),
-        demo: .pane("launcher.scripts"))
+          "search.launcher.scripts", defaultValue: "脚本,AI,新建脚本,工作流,workflow,自动化"))
     case .launcherScriptsEnabled:
       Self.row(
         .launcher, "启用脚本命令",
         LocalizedStringResource("search.launcher.scriptsEnabled", defaultValue: "脚本,脚本命令"),
-        keys: [Prefs.launcherScripts], place: .subpage(.launcherScripts),
-        demo: .pane("launcher.scriptsEnabled"))
+        keys: [Prefs.launcherScripts], place: .subpage(.launcherScripts))
     case .launcherScriptsGuide:
       Self.row(
         .launcher, "怎么写脚本",
         LocalizedStringResource("search.launcher.scriptsGuide", defaultValue: "脚本,写法,例子"),
-        place: .subpage(.launcherScripts), demo: .pane("launcher.scriptsGuide"))
+        place: .subpage(.launcherScripts))
     case .launcherScriptsAI:
       Self.row(
         .launcher, "让 AI 来写",
         LocalizedStringResource("search.launcher.scriptsAI", defaultValue: "AI,脚本,剪贴板"),
-        place: .subpage(.launcherScripts), demo: .pane("launcher.scriptsAI"))
+        place: .subpage(.launcherScripts))
     case .launcherScriptsFolder:
       Self.row(
         .launcher, "脚本文件夹",
         LocalizedStringResource("search.launcher.scriptsFolder", defaultValue: "脚本,新建脚本,文件夹"),
-        place: .subpage(.launcherScripts), demo: .pane("launcher.scriptsFolder"))
+        place: .subpage(.launcherScripts))
     case .launcherScriptsOtherFolders:
       Self.row(
         .launcher, "其他文件夹",
         LocalizedStringResource(
           "search.launcher.scriptsOtherFolders", defaultValue: "脚本,iCloud,文件夹"),
-        place: .subpage(.launcherScripts), demo: .pane("launcher.scriptsOtherFolders"))
+        place: .subpage(.launcherScripts))
     case .launcherScriptsImport:
       Self.row(
         .launcher, "把脚本文件拖到这里导入",
         LocalizedStringResource("search.launcher.scriptsImport", defaultValue: "脚本,导入,拖"),
-        place: .subpage(.launcherScripts), demo: .pane("launcher.scriptsImport"))
+        place: .subpage(.launcherScripts))
     case .launcherCommands:
       Self.row(
         .launcher, "命令和别名",
-        LocalizedStringResource("search.launcher.commands", defaultValue: "命令,别名,系统命令"),
-        demo: .pane("launcher.commands"))
+        LocalizedStringResource("search.launcher.commands", defaultValue: "命令,别名,系统命令"))
     case .launcherShortcuts:
       Self.row(
         .launcher, "搜索快捷指令",
         LocalizedStringResource("search.launcher.shortcuts", defaultValue: "快捷指令,Shortcuts"),
-        keys: [Prefs.launcherShortcuts], demo: .pane("launcher.shortcuts"))
+        keys: [Prefs.launcherShortcuts])
     case .launcherFrequent:
       Self.row(
         .launcher, "空搜索框里列出常用",
         LocalizedStringResource("search.launcher.frequent", defaultValue: "常用,最近,使用记录,收藏"),
-        keys: [Prefs.launcherShowsFrequent], demo: .pane("launcher.frequent"))
+        keys: [Prefs.launcherShowsFrequent])
     case .launcherClearUsage:
       Self.row(
         .launcher, "清空使用记录…",
         LocalizedStringResource("search.launcher.clearUsage", defaultValue: "使用记录,清空"),
-        place: .advanced, demo: .infoPopover("launcher.clearUsage"))
+        place: .advanced)
     case .translateFirst:
       Self.row(
-        .translate, "第一语言", keys: [Prefs.translateFirst], demo: .pane("translate.first"))
+        .translate, "第一语言", keys: [Prefs.translateFirst])
     case .translateSecond:
       Self.row(
-        .translate, "第二语言", keys: [Prefs.translateSecond], demo: .pane("translate.second"))
+        .translate, "第二语言", keys: [Prefs.translateSecond])
     case .translateFontScale:
       Self.row(
         .translate, "译文字号",
         LocalizedStringResource("search.translate.fontScale", defaultValue: "字号,大小"),
-        keys: [Prefs.translateFontScale], place: .advanced, demo: .inline("translateFontScale"))
+        keys: [Prefs.translateFontScale], place: .advanced)
     case .translateSystemDictionary:
       Self.row(
         .translate, "查单个词时显示系统词典的释义",
         LocalizedStringResource("search.translate.systemDictionary", defaultValue: "词典,释义,查词"),
-        keys: [Prefs.translateSystemDictionary], place: .subpage(.translateLookup),
-        demo: .pane("translate.systemDictionary"))
+        keys: [Prefs.translateSystemDictionary], place: .subpage(.translateLookup))
     case .translateWordMode:
       Self.row(
         .translate, "查单个词时大模型按词典回答（读音、词性、例句）",
         LocalizedStringResource("search.translate.wordMode", defaultValue: "查词,音标,例句"),
-        keys: [Prefs.translateWordMode], place: .subpage(.translateLookup),
-        demo: .pane("translate.wordMode"))
+        keys: [Prefs.translateWordMode], place: .subpage(.translateLookup))
     case .translateDictionaryApp:
       Self.row(
         .translate, "系统词典的中文释义",
         LocalizedStringResource("search.translate.dictionaryApp", defaultValue: "词典,牛津"),
-        place: .subpage(.translateLookup), demo: .pane("translate.dictionaryApp"))
+        place: .subpage(.translateLookup))
     case .translatePronunciation:
       Self.row(
         .translate, "英文单词发音",
         LocalizedStringResource(
           "search.translate.pronunciation", defaultValue: "发音,真人,有道,美音,英音,系统声音"),
         keys: [Prefs.translateWordRecording, Prefs.translateWordAccent],
-        place: .subpage(.translateLookup), demo: .pane("translate.pronunciation"))
+        place: .subpage(.translateLookup))
     case .translateSpeechSpeed:
       Self.row(
         .translate, "朗读速度",
         LocalizedStringResource("search.translate.speechSpeed", defaultValue: "朗读,语速,慢速"),
-        keys: [Prefs.translateSpeechSpeed], place: .subpage(.translateLookup),
-        demo: .pane("translate.speechSpeed"))
+        keys: [Prefs.translateSpeechSpeed], place: .subpage(.translateLookup))
     case .translatePanelPosition:
       Self.row(
         .translate, "浮窗位置",
         LocalizedStringResource("search.translate.panelPosition", defaultValue: "位置,跟随鼠标"),
-        keys: [Prefs.translatePanelPosition], demo: .pane("translate.panelPosition"))
+        keys: [Prefs.translatePanelPosition])
     case .translatePanelSize:
       Self.row(
         .translate, "面板大小",
         LocalizedStringResource("search.translate.panelSize", defaultValue: "宽度,高度"),
-        place: .advanced, demo: .infoPopover("translate.panelSize"))
+        place: .advanced)
     case .translateRemoveNewlines:
       Self.row(
         .translate, "翻译前把同一段里的换行接起来（适合 PDF 复制的文字）",
         LocalizedStringResource("search.translate.removeNewlines", defaultValue: "换行,PDF"),
-        keys: [Prefs.translateRemoveNewlines], place: .advanced,
-        demo: .infoPopover("translate.removeNewlines"))
+        keys: [Prefs.translateRemoveNewlines], place: .advanced)
     case .translateCopyToTranslate:
       Self.row(
         .translate, "复制即译",
         LocalizedStringResource("search.translate.copyTwice", defaultValue: "连按两下,⌘C,两次复制"),
-        keys: [Prefs.translateCopyToTranslate, Prefs.translateCopyTwice],
-        demo: .pane("translate.copyToTranslate"))
+        keys: [Prefs.translateCopyToTranslate, Prefs.translateCopyTwice])
     case .translateAutoCopy:
       Self.row(
-        .translate, "自动复制译文", keys: [Prefs.translateAutoCopy], demo: .pane("translate.autoCopy"))
+        .translate, "自动复制译文", keys: [Prefs.translateAutoCopy])
     // 这两行 12-08 从「高级…」挪回外面「行为」一组（可发现性 L1：#74 问过的不放高级），盖回那一行改成两项的选单
     case .translateOverlay:
       Self.row(
@@ -863,36 +805,33 @@ enum SettingsItem: String, CaseIterable, Identifiable {
           "search.translate.overlay",
           defaultValue:
             "截图翻译,盖回,盖回原图,原图,原图翻译,覆盖,原位,原处,贴回,就地,浮窗,在浮窗里看,截图工具栏,翻译按钮"),
-        keys: [Prefs.translateScreenshotOverlay], demo: .pane("translate.overlay"))
+        keys: [Prefs.translateScreenshotOverlay])
     case .translateCopyRecognized:
       Self.row(
         .translate, "截图翻译时复制识别出的原文",
         LocalizedStringResource(
           "search.translate.copyRecognized", defaultValue: "截图翻译,原文,复制原文,识别"),
-        keys: [Prefs.translateCopyRecognized], demo: .pane("translate.copyRecognized"))
+        keys: [Prefs.translateCopyRecognized])
     case .translateHistory:
       Self.row(
         .translate, "记录翻译历史",
         LocalizedStringResource("search.translate.history", defaultValue: "历史"),
-        keys: [Prefs.translateHistoryEnabled], place: .subpage(.translateHistory),
-        demo: .pane("translate.history"))
+        keys: [Prefs.translateHistoryEnabled], place: .subpage(.translateHistory))
     case .translateHistoryLimit:
       Self.row(
         .translate, "历史最多保留",
         LocalizedStringResource("search.translate.historyLimit", defaultValue: "历史,条数"),
-        keys: [Prefs.translateHistoryLimit], place: .subpage(.translateHistory),
-        demo: .pane("translate.historyLimit"))
+        keys: [Prefs.translateHistoryLimit], place: .subpage(.translateHistory))
     case .translateHistoryExport:
       Self.row(
         .translate, "导出和清空",
         LocalizedStringResource(
           "search.translate.historyExport", defaultValue: "导出,CSV,Anki,清空,历史,清空历史"),
-        place: .subpage(.translateHistory), demo: .pane("translate.historyExport"))
+        place: .subpage(.translateHistory))
     case .translateKeys:
       Self.row(
         .translate, "翻译浮窗里的按键",
-        LocalizedStringResource("search.translate.keys", defaultValue: "按键,速查"),
-        demo: .pane("translate.keys"))
+        LocalizedStringResource("search.translate.keys", defaultValue: "按键,速查"))
     case .translateServices:
       Self.row(
         .translate, "翻译服务",
@@ -901,99 +840,91 @@ enum SettingsItem: String, CaseIterable, Identifiable {
           // 2026-12-13 用户问「能不能用本地的系统翻译、没网也能用」：系统翻译要从「+」加，原来搜不到
           defaultValue:
             "服务,密钥,智谱,OpenAI,Anthropic,DeepL,Google,百度,有道,微软,哔哩哔哩,Index,阿里云,阿里翻译,机器翻译,AccessKey,AI,模型,系统翻译,本地翻译,离线翻译,本机,没网,断网,不联网"
-        ), place: .subpage(.translateServices), demo: .pane("translate.services"))
+        ), place: .subpage(.translateServices))
     case .screenshotSaveFolder:
       Self.row(
         .screenshot, "快速保存到",
-        LocalizedStringResource("search.screenshot.saveFolder", defaultValue: "保存,存储,目录,文件夹"),
-        demo: .pane("screenshot.saveFolder"))
+        LocalizedStringResource("search.screenshot.saveFolder", defaultValue: "保存,存储,目录,文件夹"))
     case .screenshotCopyAs:
       Self.row(
         .screenshot, "截图拷贝为",
         LocalizedStringResource("search.screenshot.copyAs", defaultValue: "拷贝,复制,文件,PNG,对拷线"),
-        keys: [Prefs.screenshotCopyAs], demo: .pane("screenshot.copyAs"))
+        keys: [Prefs.screenshotCopyAs])
     case .screenshotPicksText:
       Self.row(
         .screenshot, "识字",
         LocalizedStringResource(
           "search.screenshot.picksText",
           defaultValue: "识字,选字,图上选字,提取文字,挑着拷,拷贝部分文字,OCR,识别文字,实况文本"),
-        keys: [Prefs.screenshotPicksText], demo: .pane("screenshot.picksText"))
+        keys: [Prefs.screenshotPicksText])
     case .screenshotCorners:
       Self.row(
         .screenshot, "截图圆角",
         LocalizedStringResource(
           "search.screenshot.corners", defaultValue: "圆角,直角,四角,透明,半径"),
-        keys: [Prefs.screenshotCornerRadius], place: .subpage(.screenshotCapture),
-        demo: .pane("screenshot.corners"))
+        keys: [Prefs.screenshotCornerRadius], place: .subpage(.screenshotCapture))
     case .screenshotShutter:
       Self.row(
         .screenshot, "截图时播放快门声",
         LocalizedStringResource("search.screenshot.shutter", defaultValue: "快门,声音"),
-        keys: [Prefs.screenshotShutterSound], demo: .pane("screenshot.shutter"))
+        keys: [Prefs.screenshotShutterSound])
     case .screenshotCursor:
       Self.row(
         .screenshot, "截图带上鼠标指针",
         LocalizedStringResource("search.screenshot.cursor", defaultValue: "指针,鼠标指针"),
-        keys: [Prefs.screenshotCursor], place: .subpage(.screenshotCapture),
-        demo: .pane("screenshot.cursor")
+        keys: [Prefs.screenshotCursor], place: .subpage(.screenshotCapture)
       )
     case .screenshotHideDesktop:
       Self.row(
         .screenshot, "截图、录屏时隐藏桌面图标",
         LocalizedStringResource("search.screenshot.hideDesktop", defaultValue: "桌面图标,隐藏"),
-        keys: [Prefs.captureHideDesktopIcons], place: .subpage(.screenshotCapture),
-        demo: .pane("screenshot.hideDesktop"))
+        keys: [Prefs.captureHideDesktopIcons], place: .subpage(.screenshotCapture))
     case .screenshotJPEG:
       Self.row(
         .screenshot, "存成 JPG",
         LocalizedStringResource("search.screenshot.jpeg", defaultValue: "JPG,JPEG,格式,文件大小,压缩"),
-        keys: [Prefs.screenshotSavesJPEG], place: .advanced, demo: .infoPopover("screenshot.jpeg"))
+        keys: [Prefs.screenshotSavesJPEG], place: .advanced)
     case .screenshotOneX:
       Self.row(
         .screenshot, "Retina 屏按 1 倍大小存",
         LocalizedStringResource("search.screenshot.oneX", defaultValue: "1 倍,一倍,缩小,尺寸,分辨率,文件大小"),
-        keys: [Prefs.screenshotSavesOneX], place: .advanced, demo: .infoPopover("screenshot.oneX"))
+        keys: [Prefs.screenshotSavesOneX], place: .advanced)
     case .screenshotWindowShadow:
       Self.row(
         .screenshot, "窗口截图带阴影",
         LocalizedStringResource("search.screenshot.windowShadow", defaultValue: "阴影,窗口,圆角,透明"),
-        keys: [Prefs.screenshotWindowShadow], place: .subpage(.screenshotCapture),
-        demo: .pane("screenshot.windowShadow"))
+        keys: [Prefs.screenshotWindowShadow], place: .subpage(.screenshotCapture))
     case .screenshotDelay:
       Self.row(
         .screenshot, "延时截图倒数",
         LocalizedStringResource("search.screenshot.delay", defaultValue: "延时,定时,倒数,计时器"),
-        keys: [Prefs.screenshotDelay], place: .advanced, demo: .infoPopover("screenshot.delay"))
+        keys: [Prefs.screenshotDelay], place: .advanced)
     case .screenshotHistory:
       Self.row(
         .screenshot, "保留截图历史",
         LocalizedStringResource("search.screenshot.history", defaultValue: "历史,截图历史"),
-        keys: [Prefs.shotHistory], place: .subpage(.screenshotHistory),
-        demo: .pane("screenshot.history"))
+        keys: [Prefs.shotHistory], place: .subpage(.screenshotHistory))
     case .screenshotHistoryDays:
       Self.row(
         .screenshot, "保留",
         LocalizedStringResource("search.screenshot.historyDays", defaultValue: "截图历史,天数"),
-        keys: [Prefs.shotHistoryDays], place: .subpage(.screenshotHistory),
-        demo: .pane("screenshot.historyDays"))
+        keys: [Prefs.shotHistoryDays], place: .subpage(.screenshotHistory))
     case .screenshotHistorySize:
       Self.row(
         .screenshot, "最多占用",
         LocalizedStringResource("search.screenshot.historySize", defaultValue: "截图历史,空间"),
-        keys: [Prefs.shotHistoryMegabytes], place: .subpage(.screenshotHistory),
-        demo: .pane("screenshot.historySize"))
+        keys: [Prefs.shotHistoryMegabytes], place: .subpage(.screenshotHistory))
     case .screenshotHistoryOpen:
       Self.row(
         .screenshot, "打开截图历史…",
         LocalizedStringResource("search.screenshot.historyOpen", defaultValue: "截图历史,窗口"),
-        place: .subpage(.screenshotHistory), demo: .pane("screenshot.historyOpen"))
+        place: .subpage(.screenshotHistory))
     case .screenshotHistoryClear:
       Self.row(
         .screenshot, "现在清空…",
         LocalizedStringResource(
           "search.screenshot.historyClear", defaultValue: "清空,删除,截图历史,清空历史,一键清空"),
-        place: .subpage(.screenshotHistory), demo: .pane("screenshot.historyClear"))
+        place: .subpage(.screenshotHistory))
     // 上传（2026-12-19，ShotUpload）：传到哪和截完自动上传是这台电脑自己的状态（偏好不注册默认值，不登记键）
     case .screenshotUploadService:
       Self.row(
@@ -1001,492 +932,439 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource(
           "search.screenshot.uploadService",
           defaultValue: "上传,图床,链接,S3,R2,OSS,COS,七牛,MinIO,WebDAV,存储桶,Access Key"),
-        place: .subpage(.screenshotUpload), demo: .pane("screenshot.upload"))
+        place: .subpage(.screenshotUpload))
     case .screenshotUploadAuto:
       Self.row(
         .screenshot, "截完自动上传",
         LocalizedStringResource(
           "search.screenshot.uploadAuto", defaultValue: "自动上传,上传,图床,链接"),
-        place: .subpage(.screenshotUpload), demo: .pane("screenshot.uploadAuto"))
+        place: .subpage(.screenshotUpload))
     case .screenshotUploadFormat:
       Self.row(
         .screenshot, "链接拷贝成",
         LocalizedStringResource(
           "search.screenshot.uploadFormat", defaultValue: "链接,网址,Markdown,HTML,图片链接,上传"),
-        keys: [Prefs.shotUploadFormat], place: .subpage(.screenshotUpload),
-        demo: .pane("screenshot.uploadFormat"))
+        keys: [Prefs.shotUploadFormat], place: .subpage(.screenshotUpload))
     case .screenshotHint:
       Self.row(
         .screenshot, "框选时显示操作提示",
         LocalizedStringResource("search.screenshot.hint", defaultValue: "提示"),
-        keys: [Prefs.screenshotShowsHint], place: .subpage(.screenshotCapture),
-        demo: .pane("screenshot.hint"))
+        keys: [Prefs.screenshotShowsHint], place: .subpage(.screenshotCapture))
     case .screenshotLoupe:
       Self.row(
         .screenshot, "框选时的放大镜",
         LocalizedStringResource("search.screenshot.loupe", defaultValue: "放大镜,取色,色值"),
-        keys: [Prefs.screenshotLoupe], place: .subpage(.screenshotCapture),
-        demo: .pane("screenshot.loupe"))
+        keys: [Prefs.screenshotLoupe], place: .subpage(.screenshotCapture))
     case .screenshotToolbar:
       Self.row(
         .screenshot, "工具栏位置",
         LocalizedStringResource("search.screenshot.toolbar", defaultValue: "工具栏,靠右,居中,录制条"),
-        keys: [Prefs.screenshotToolbarAlign], place: .subpage(.screenshotCapture),
-        demo: .pane("screenshot.toolbar"))
+        keys: [Prefs.screenshotToolbarAlign], place: .subpage(.screenshotCapture))
     case .screenshotKeepsColors:
       Self.row(
         .screenshot, "框选时保持屏幕原色",
         LocalizedStringResource("search.screenshot.keepsColors", defaultValue: "原色,压暗,遮罩"),
-        keys: [Prefs.screenshotKeepsColors], place: .subpage(.screenshotCapture),
-        demo: .pane("screenshot.keepsColors"))
+        keys: [Prefs.screenshotKeepsColors], place: .subpage(.screenshotCapture))
     case .screenshotPointerScreen:
       Self.row(
         .screenshot, "只冻结鼠标所在的屏幕",
         LocalizedStringResource(
           "search.screenshot.pointerScreen", defaultValue: "冻结,屏幕,副屏,多屏,外接屏,显示器,视频"),
-        keys: [Prefs.captureFreezesPointerScreen], place: .subpage(.screenshotCapture),
-        demo: .pane("screenshot.pointerScreen"))
+        keys: [Prefs.captureFreezesPointerScreen], place: .subpage(.screenshotCapture))
     case .screenshotElements:
       Self.row(
         .screenshot, "悬停时识别",
         LocalizedStringResource("search.screenshot.elements", defaultValue: "元素,识别,悬停,窗口,网页,浏览器"),
         keys: [Prefs.screenshotFindsElements, Prefs.screenshotFindsWebElements],
-        place: .subpage(.screenshotCapture), demo: .pane("screenshot.elements"))
+        place: .subpage(.screenshotCapture))
     case .screenshotPlacement:
       Self.row(
         .screenshot, "截完图放哪",
         LocalizedStringResource("search.screenshot.placement", defaultValue: "缩略图,晾衣绳,角落"),
-        keys: [Prefs.screenshotPlacement], demo: .pane("screenshot.placement"))
+        keys: [Prefs.screenshotPlacement])
     case .screenshotClotheslineReveal:
       Self.row(
         .screenshot, "叫出晾衣绳",
         LocalizedStringResource(
           "search.screenshot.clotheslineReveal",
           defaultValue: "晾衣绳,菜单栏,悬停,触发范围,误触,热区,左边,左半边,刘海左边,右边,快捷键"),
-        keys: [Prefs.clotheslineReveal],
-        demo: .pane("screenshot.clotheslineReveal"))
+        keys: [Prefs.clotheslineReveal])
     case .screenshotClotheslineDelay:
       Self.row(
         .screenshot, "叫出晾衣绳前停多久",
         LocalizedStringResource(
           "search.screenshot.clotheslineDelay", defaultValue: "晾衣绳,悬停,停留,延迟,等多久"),
-        keys: [Prefs.clotheslineRevealDelay], place: .advanced,
-        demo: .infoPopover("screenshot.clotheslineDelay"))
+        keys: [Prefs.clotheslineRevealDelay], place: .advanced)
     case .screenshotPinText:
       Self.row(
         .screenshot, "钉图上的字可以直接选",
         LocalizedStringResource("search.screenshot.pinText", defaultValue: "钉图,选字"),
-        keys: [Prefs.pinSelectsText], place: .advanced, demo: .infoPopover("screenshot.pinText"))
+        keys: [Prefs.pinSelectsText], place: .advanced)
     case .screenshotJoinLines:
       Self.row(
         .screenshot, "识字后把同一段里的换行接起来",
         LocalizedStringResource("search.screenshot.joinLines", defaultValue: "识字,换行,二维码"),
-        keys: [Prefs.ocrJoinLines], place: .advanced, demo: .inline("joinLines"))
+        keys: [Prefs.ocrJoinLines], place: .advanced)
     case .screenshotReleaseOCR:
       Self.row(
         .screenshot, "空闲时释放识字模型",
         LocalizedStringResource("search.screenshot.releaseOCR", defaultValue: "识字,OCR,模型,空闲,释放,内存"),
-        keys: [Prefs.ocrReleaseWhenIdle], place: .advanced,
-        demo: .infoPopover("screenshot.releaseOCR"))
+        keys: [Prefs.ocrReleaseWhenIdle], place: .advanced)
     case .screenshotKeys:
       Self.row(
         .screenshot, "框选、标注、长截图和录屏的按键",
-        LocalizedStringResource("search.screenshot.keys", defaultValue: "按键,速查"),
-        demo: .pane("screenshot.keys"))
+        LocalizedStringResource("search.screenshot.keys", defaultValue: "按键,速查"))
     case .screenshotEditKeys:
       Self.row(
         .screenshot, "截图里的快捷键…",
-        LocalizedStringResource("search.screenshot.editKeys", defaultValue: "快捷键,改键,改按键"),
-        demo: .pane("screenshot.editKeys"))
+        LocalizedStringResource("search.screenshot.editKeys", defaultValue: "快捷键,改键,改按键"))
     case .recordSaveFolder:
       Self.row(
-        .record, "保存到", LocalizedStringResource("search.record.saveFolder", defaultValue: "保存,文件夹"),
-        demo: .pane("record.saveFolder"))
+        .record, "保存到", LocalizedStringResource("search.record.saveFolder", defaultValue: "保存,文件夹"))
     case .recordFrameRate:
       Self.row(
         .record, "帧率", LocalizedStringResource("search.record.frameRate", defaultValue: "fps"),
-        keys: [Prefs.screenRecordFrameRate], place: .advanced,
-        demo: .infoPopover("record.frameRate"))
+        keys: [Prefs.screenRecordFrameRate], place: .advanced)
     case .recordSharpness:
       Self.row(
         .record, "清晰度",
         LocalizedStringResource("search.record.sharpness", defaultValue: "分辨率,画质,文件大小"),
-        keys: [Prefs.screenRecordSharpness], demo: .pane("record.sharpness"))
+        keys: [Prefs.screenRecordSharpness])
     case .recordCodec:
       Self.row(
         .record, "编码",
         LocalizedStringResource("search.record.codec", defaultValue: "H.264,HEVC,体积"),
-        keys: [Prefs.screenRecordCodec], place: .advanced, demo: .infoPopover("record.codec"))
+        keys: [Prefs.screenRecordCodec], place: .advanced)
     case .recordCountdown:
       Self.row(
         .record, "开始前倒数", LocalizedStringResource("search.record.countdown", defaultValue: "倒数"),
-        keys: [Prefs.screenRecordCountdown], demo: .pane("record.countdown"))
+        keys: [Prefs.screenRecordCountdown])
     case .recordCursor:
       Self.row(
         .record, "显示光标", LocalizedStringResource("search.record.cursor", defaultValue: "光标"),
-        keys: [Prefs.screenRecordShowsCursor], demo: .pane("record.cursor"))
+        keys: [Prefs.screenRecordShowsCursor])
     case .recordMicrophone:
       Self.row(
         .record, "麦克风",
-        LocalizedStringResource("search.record.microphone", defaultValue: "输入,话筒,录音"),
-        demo: .pane("record.microphone"))
+        LocalizedStringResource("search.record.microphone", defaultValue: "输入,话筒,录音"))
     case .recordKeysShown:
       Self.row(
         .record, "显示按键时",
         LocalizedStringResource("search.record.keysShown", defaultValue: "按键,只显示快捷键"),
-        keys: [Prefs.screenRecordKeysShortcutsOnly], demo: .pane("record.keysShown"))
+        keys: [Prefs.screenRecordKeysShortcutsOnly])
     case .recordAudioSource:
       Self.row(
         .record, "来源",
         LocalizedStringResource("search.record.audioSource", defaultValue: "录音,系统声音,麦克风"),
-        keys: [Prefs.audioRecordSource], demo: .pane("record.audioSource"))
+        keys: [Prefs.audioRecordSource])
     case .recordStartsImmediately:
       Self.row(
         .record, "按快捷键后立即开始录音",
         LocalizedStringResource("search.record.startsImmediately", defaultValue: "立即开始,控制条"),
-        keys: [Prefs.audioRecordStartsImmediately], place: .advanced,
-        demo: .infoPopover("record.startsImmediately"))
+        keys: [Prefs.audioRecordStartsImmediately], place: .advanced)
     case .recordKeys:
       Self.row(
-        .record, "录屏和录音的按键", LocalizedStringResource("search.record.keys", defaultValue: "按键,速查"),
-        demo: .pane("record.keys"))
+        .record, "录屏和录音的按键", LocalizedStringResource("search.record.keys", defaultValue: "按键,速查"))
     case .notesFontSize:
       Self.row(
         .notes, "正文字号", LocalizedStringResource("search.notes.fontSize", defaultValue: "字号,字体大小"),
-        keys: [Prefs.notesFontSize], demo: .pane("notes.fontSize"))
+        keys: [Prefs.notesFontSize])
     case .notesLineSpacing:
       Self.row(
         .notes, "行距", LocalizedStringResource("search.notes.lineSpacing", defaultValue: "行高,间距"),
-        keys: [Prefs.notesLineSpacing], demo: .pane("notes.lineSpacing"))
+        keys: [Prefs.notesLineSpacing])
     case .notesMarkdown:
       Self.row(
         .notes, "Markdown 样式",
         LocalizedStringResource("search.notes.markdown", defaultValue: "粗体,斜体,链接,代码块"),
-        keys: [Prefs.notesMarkdown], demo: .pane("notes.markdown"))
+        keys: [Prefs.notesMarkdown])
     case .notesDeck:
       Self.row(
         .notes, "在屏幕边缘显示便签",
         LocalizedStringResource("search.notes.deck", defaultValue: "屏幕边缘,边缘,药丸,标签"),
-        keys: [Prefs.notesDeckEnabled], place: .subpage(.notesDeck), demo: .pane("notes.deck"))
+        keys: [Prefs.notesDeckEnabled], place: .subpage(.notesDeck))
     case .notesDeckEdge:
       Self.row(
         .notes, "位置", LocalizedStringResource("search.notes.deckEdge", defaultValue: "屏幕边缘,左边,右边"),
-        keys: [Prefs.notesDeckEdge], place: .subpage(.notesDeck), demo: .pane("notes.deckEdge"))
+        keys: [Prefs.notesDeckEdge], place: .subpage(.notesDeck))
     case .notesDeckDisplay:
       Self.row(
         .notes, "显示器",
         LocalizedStringResource("search.notes.deckDisplay", defaultValue: "屏幕边缘,主显示器"),
-        keys: [Prefs.notesDeckDisplay], place: .subpage(.notesDeck),
-        demo: .pane("notes.deckDisplay"))
+        keys: [Prefs.notesDeckDisplay], place: .subpage(.notesDeck))
     case .notesDeckStyle:
       Self.row(
         .notes, "样式", LocalizedStringResource("search.notes.deckStyle", defaultValue: "标签,色块"),
-        keys: [Prefs.notesDeckStyle], place: .subpage(.notesDeck), demo: .pane("notes.deckStyle")
+        keys: [Prefs.notesDeckStyle], place: .subpage(.notesDeck)
       )
     case .notesDeckSize:
       Self.row(
         .notes, "大小", LocalizedStringResource("search.notes.deckSize", defaultValue: "屏幕边缘,标签"),
-        keys: [Prefs.notesDeckSize], place: .subpage(.notesDeck), demo: .pane("notes.deckSize"))
+        keys: [Prefs.notesDeckSize], place: .subpage(.notesDeck))
     case .notesDeckSense:
       Self.row(
-        .notes, "感应范围", keys: [Prefs.notesDeckSense], place: .subpage(.notesDeck),
-        demo: .pane("notes.deckSense"))
+        .notes, "感应范围", keys: [Prefs.notesDeckSense], place: .subpage(.notesDeck))
     case .notesDeckAlwaysFanned:
       Self.row(
-        .notes, "一直展开", keys: [Prefs.notesDeckAlwaysFanned], place: .subpage(.notesDeck),
-        demo: .pane("notes.deckAlwaysFanned"))
+        .notes, "一直展开", keys: [Prefs.notesDeckAlwaysFanned], place: .subpage(.notesDeck))
     case .notesDeckHidesPill:
       Self.row(
         .notes, "不显示药丸", LocalizedStringResource("search.notes.deckHidesPill", defaultValue: "药丸"),
-        keys: [Prefs.notesDeckHidesPill], place: .subpage(.notesDeck),
-        demo: .pane("notes.deckHidesPill"))
+        keys: [Prefs.notesDeckHidesPill], place: .subpage(.notesDeck))
     case .notesDeckPreview:
       Self.row(
-        .notes, "悬停预览", keys: [Prefs.notesDeckPreview], place: .subpage(.notesDeck),
-        demo: .pane("notes.deckPreview"))
+        .notes, "悬停预览", keys: [Prefs.notesDeckPreview], place: .subpage(.notesDeck))
     case .notesDeckOpensOnHover:
       Self.row(
-        .notes, "悬停即打开", keys: [Prefs.notesDeckOpensOnHover], place: .subpage(.notesDeck),
-        demo: .pane("notes.deckOpensOnHover"))
+        .notes, "悬停即打开", keys: [Prefs.notesDeckOpensOnHover], place: .subpage(.notesDeck))
     case .notesDeckOverFullScreen:
       Self.row(
         .notes, "盖在全屏 App 上",
         LocalizedStringResource("search.notes.deckOverFullScreen", defaultValue: "全屏"),
-        keys: [Prefs.notesDeckOverFullScreen], place: .subpage(.notesDeck),
-        demo: .pane("notes.deckOverFullScreen")
+        keys: [Prefs.notesDeckOverFullScreen], place: .subpage(.notesDeck)
       )
     case .notesDeckNoteSize:
       Self.row(
-        .notes, "便签大小", keys: [Prefs.notesDeckNoteSize], place: .subpage(.notesDeck),
-        demo: .pane("notes.deckNoteSize"))
+        .notes, "便签大小", keys: [Prefs.notesDeckNoteSize], place: .subpage(.notesDeck))
     case .notesOpenAll:
       Self.row(
         .notes, HotKeyAction.noteAll.titleResource,
-        LocalizedStringResource("search.notes.openAll", defaultValue: "归档,最近删除"),
-        demo: .pane("notes.openAll"))
+        LocalizedStringResource("search.notes.openAll", defaultValue: "归档,最近删除"))
     case .notesKeys:
       Self.row(
-        .notes, "便签的按键", LocalizedStringResource("search.notes.keys", defaultValue: "按键,速查"),
-        demo: .pane("notes.keys"))
+        .notes, "便签的按键", LocalizedStringResource("search.notes.keys", defaultValue: "按键,速查"))
     case .notesExport:
       Self.row(
         .notes, "导出为 Markdown",
-        LocalizedStringResource("search.notes.export", defaultValue: "导出,备份"),
-        demo: .pane("notes.export"))
+        LocalizedStringResource("search.notes.export", defaultValue: "导出,备份"))
     case .notesImport:
       Self.row(
-        .notes, "从 Markdown 导入", LocalizedStringResource("search.notes.import", defaultValue: "导入"),
-        demo: .pane("notes.import"))
+        .notes, "从 Markdown 导入", LocalizedStringResource("search.notes.import", defaultValue: "导入"))
     case .remindersList:
       Self.row(
         .reminders, "提醒",
-        LocalizedStringResource("search.reminders.list", defaultValue: "定时,闹钟,倒计时"),
-        demo: .pane("reminders.list"))
+        LocalizedStringResource("search.reminders.list", defaultValue: "定时,闹钟,倒计时"))
     case .remindersSnooze:
       Self.row(
         .reminders, "「稍后」推多久",
         LocalizedStringResource("search.reminders.snooze", defaultValue: "稍后,推迟"),
-        keys: [Prefs.remindersSnoozeMinutes], demo: .pane("reminders.snooze"))
+        keys: [Prefs.remindersSnoozeMinutes])
     case .remindersFocus:
       Self.row(
         .reminders, "专注模式开着时，到点的提醒",
         LocalizedStringResource("search.reminders.focus", defaultValue: "专注模式,勿扰"),
-        keys: [Prefs.remindersDuringFocus], demo: .pane("reminders.focus"))
+        keys: [Prefs.remindersDuringFocus])
     case .remindersCalls:
       Self.row(
         .reminders, "开会、通话时也算专注模式",
         LocalizedStringResource("search.reminders.calls", defaultValue: "开会,通话,会议,麦克风,勿扰"),
-        keys: [Prefs.remindersDuringCalls], demo: .pane("reminders.calls"))
+        keys: [Prefs.remindersDuringCalls])
     case .statusList:
       Self.row(
         .statusScreen, "状态",
-        LocalizedStringResource("search.statusScreen.list", defaultValue: "告示,样式"),
-        demo: .pane("statusScreen.list"))
+        LocalizedStringResource("search.statusScreen.list", defaultValue: "告示,样式"))
     case .statusEntersFirst:
       Self.row(
         .statusScreen, "按快捷键直接进入排在最前面的状态",
         LocalizedStringResource("search.statusScreen.entersFirst", defaultValue: "直接进入,预览卡片"),
-        keys: [Prefs.statusScreenHotKeyEntersFirst], demo: .pane("statusScreen.entersFirst"))
+        keys: [Prefs.statusScreenHotKeyEntersFirst])
     case .statusAnimations:
       Self.row(
         .statusScreen, "告示上的动画",
         LocalizedStringResource("search.statusScreen.animations", defaultValue: "动画,表情,出场"),
-        keys: [Prefs.statusScreenAnimations], demo: .pane("statusScreen.animations"))
+        keys: [Prefs.statusScreenAnimations])
     // 设置 › 提醒「图标」那一组也有这一行（同一个偏好）：登记在状态屏这一处，搜到了落到这里（第七轮体检 U10）
     case .statusEmojiDownloads:
       Self.row(
         .statusScreen, "自动下载动画表情",
         LocalizedStringResource(
           "search.statusScreen.emojiDownloads", defaultValue: "表情,下载,联网,动画,缩略图"),
-        keys: [Prefs.emojiPackDownloads], demo: .pane("statusScreen.emojiDownloads"))
+        keys: [Prefs.emojiPackDownloads])
     case .statusExit:
       Self.row(
         .statusScreen, "怎么退出",
-        LocalizedStringResource("search.statusScreen.exit", defaultValue: "退出,Esc"),
-        demo: .pane("statusScreen.exit"))
+        LocalizedStringResource("search.statusScreen.exit", defaultValue: "退出,Esc"))
     case .statusExitHint:
       Self.row(
         .statusScreen, "有人碰键盘或鼠标时显示怎么退出",
         LocalizedStringResource("search.statusScreen.exitHint", defaultValue: "退出,提示"),
-        keys: [Prefs.statusScreenExitHint], demo: .pane("statusScreen.exitHint"))
+        keys: [Prefs.statusScreenExitHint])
     case .launchpadDock:
       Self.row(
         .launchpad, "启动台图标",
-        LocalizedStringResource("search.launchpad.dock", defaultValue: "添加到程序坞,独立图标,程序坞图标,Dock"),
-        demo: .pane("launchpad.dock"))
+        LocalizedStringResource("search.launchpad.dock", defaultValue: "添加到程序坞,独立图标,程序坞图标,Dock"))
     case .launchpadSmoothPaging:
       Self.row(
         .launchpad, "滚轮平滑翻页",
         LocalizedStringResource(
           "search.launchpad.smoothPaging", defaultValue: "鼠标,滚轮,平滑滚动,连续翻页,一格一页"),
-        keys: [Prefs.launchpadSmoothPaging], demo: .pane("launchpad.smoothPaging"))
+        keys: [Prefs.launchpadSmoothPaging])
     case .launchpadKeys:
       Self.row(
         .launchpad, "启动台的按键",
         // 拖法在速查表里（issue #76 原话「自定义拖放位置」）
         LocalizedStringResource(
-          "search.launchpad.keys", defaultValue: "按键,速查,拖动,拖放,拖放位置,拖动位置,排列,移动,文件夹,抖动,删除"),
-        demo: .pane("launchpad.keys"))
+          "search.launchpad.keys", defaultValue: "按键,速查,拖动,拖放,拖放位置,拖动位置,排列,移动,文件夹,抖动,删除"))
     case .launchpadColumns:
       Self.row(
         .launchpad, "一页几列",
         LocalizedStringResource("search.launchpad.columns", defaultValue: "列,排列"),
-        keys: [Prefs.launchpadColumns], demo: .pane("launchpad.columns"))
+        keys: [Prefs.launchpadColumns])
     case .launchpadRows:
       Self.row(
         .launchpad, "一页几行", LocalizedStringResource("search.launchpad.rows", defaultValue: "行,排列"),
-        keys: [Prefs.launchpadRows], demo: .pane("launchpad.rows"))
+        keys: [Prefs.launchpadRows])
     case .launchpadFrequent:
       Self.row(
         .launchpad, "顶上一排常用的 App",
         LocalizedStringResource("search.launchpad.frequent", defaultValue: "常用,最近,经常,使用次数"),
-        keys: [Prefs.launchpadFrequentRow], demo: .pane("launchpad.frequent"))
+        keys: [Prefs.launchpadFrequentRow])
     case .launchpadHidden:
       Self.row(
         .launchpad, "隐藏的 App",
         LocalizedStringResource("search.launchpad.hidden", defaultValue: "隐藏,显示,不显示,去掉"),
-        keys: [Prefs.launchpadHiddenApps], demo: .pane("launchpad.hidden"))
+        keys: [Prefs.launchpadHiddenApps])
     case .launchpadCorner:
       Self.row(
         .launchpad, "屏幕角", LocalizedStringResource("search.launchpad.corner", defaultValue: "触发角"),
-        keys: [Prefs.launchpadCorner], demo: .pane("launchpad.corner"))
+        keys: [Prefs.launchpadCorner])
     case .launchpadImport:
       Self.row(
         .launchpad, "从系统启动台导入",
-        LocalizedStringResource("search.launchpad.import", defaultValue: "导入"),
-        demo: .pane("launchpad.import"))
+        LocalizedStringResource("search.launchpad.import", defaultValue: "导入"))
     case .launchpadReset:
       Self.row(
         .launchpad, "恢复默认排列",
-        LocalizedStringResource("search.launchpad.reset", defaultValue: "恢复默认,排列"),
-        demo: .pane("launchpad.reset"))
+        LocalizedStringResource("search.launchpad.reset", defaultValue: "恢复默认,排列"))
     case .launchpadPinch:
       Self.row(
         .launchpad, "触控板手势",
         LocalizedStringResource("search.launchpad.pinch", defaultValue: "捏合,四指,五指"),
-        keys: [Prefs.launchpadPinchGesture, Prefs.launchpadPinchSense],
-        demo: .pane("launchpad.pinch"))
+        keys: [Prefs.launchpadPinchGesture, Prefs.launchpadPinchSense])
     case .dockPreviewDelay:
       Self.row(
         .dockPreview, "停多久再弹出",
         LocalizedStringResource("search.dockPreview.delay", defaultValue: "延迟,多久"),
-        keys: [Prefs.dockPreviewDelay], demo: .pane("dockPreview.delay"))
+        keys: [Prefs.dockPreviewDelay])
     case .dockPreviewHover:
       Self.row(
         .dockPreview, "停在图标上时弹出",
         LocalizedStringResource("search.dockPreview.hover", defaultValue: "悬停,停留,弹出,程序坞"),
-        keys: [Prefs.dockPreviewHover], demo: .pane("dockPreview.hover"))
+        keys: [Prefs.dockPreviewHover])
     case .dockPreviewSwitcher:
       Self.row(
         .dockPreview, "切换窗口",
         LocalizedStringResource(
           "search.dockPreview.switcher",
-          defaultValue: "窗口切换,切换窗口,所有窗口,Alt Tab,Option Tab,⌥Tab,缩略图"),
-        demo: .pane("dockPreview.switcher"))
+          defaultValue: "窗口切换,切换窗口,所有窗口,Alt Tab,Option Tab,⌥Tab,缩略图"))
     case .dockPreviewReplaceCmdTab:
       Self.row(
         .dockPreview, "换掉系统的 ⌘Tab",
         LocalizedStringResource(
           "search.dockPreview.replaceCmdTab", defaultValue: "Command Tab,⌘Tab,替换,切换器,接管"),
-        keys: [Prefs.dockPreviewReplaceCmdTab], demo: .pane("dockPreview.replaceCmdTab"))
+        keys: [Prefs.dockPreviewReplaceCmdTab])
     case .dockPreviewSwitcherLook:
       Self.row(
         .dockPreview, "样式",
         LocalizedStringResource(
           "search.dockPreview.switcherLook", defaultValue: "样式,缩略图,App 图标,标题,列表"),
-        keys: [Prefs.dockPreviewSwitcherLook], place: .subpage(.dockPreviewSwitcher),
-        demo: .pane("dockPreview.switcherLook"))
+        keys: [Prefs.dockPreviewSwitcherLook], place: .subpage(.dockPreviewSwitcher))
     case .dockPreviewSwitcherMerges:
       Self.row(
         .dockPreview, "同一个 App 合成一格",
         LocalizedStringResource("search.dockPreview.switcherMerges", defaultValue: "合并,分组,一个 App"),
-        keys: [Prefs.dockPreviewSwitcherMerges], place: .subpage(.dockPreviewSwitcher),
-        demo: .pane("dockPreview.switcherMerges"))
+        keys: [Prefs.dockPreviewSwitcherMerges], place: .subpage(.dockPreviewSwitcher))
     case .dockPreviewSwitcherTitles:
       Self.row(
         .dockPreview, "缩略图下面写窗口标题",
         LocalizedStringResource("search.dockPreview.switcherTitles", defaultValue: "标题,窗口名"),
-        keys: [Prefs.dockPreviewSwitcherTitles], place: .subpage(.dockPreviewSwitcher),
-        demo: .pane("dockPreview.switcherTitles"))
+        keys: [Prefs.dockPreviewSwitcherTitles], place: .subpage(.dockPreviewSwitcher))
     case .dockPreviewSwitcherBadges:
       Self.row(
         .dockPreview, "显示角标",
         LocalizedStringResource("search.dockPreview.switcherBadges", defaultValue: "角标,最小化,隐藏"),
-        keys: [Prefs.dockPreviewSwitcherBadges], place: .subpage(.dockPreviewSwitcher),
-        demo: .pane("dockPreview.switcherBadges"))
+        keys: [Prefs.dockPreviewSwitcherBadges], place: .subpage(.dockPreviewSwitcher))
     case .dockPreviewSwitcherDelay:
       Self.row(
         .dockPreview, "出现前等多久",
         LocalizedStringResource("search.dockPreview.switcherDelay", defaultValue: "延迟,等待,闪"),
-        keys: [Prefs.dockPreviewSwitcherDelay], place: .subpage(.dockPreviewSwitcher),
-        demo: .pane("dockPreview.switcherDelay"))
+        keys: [Prefs.dockPreviewSwitcherDelay], place: .subpage(.dockPreviewSwitcher))
     case .dockPreviewSwitcherPreview:
       Self.row(
         .dockPreview, "预览所选窗口",
         LocalizedStringResource("search.dockPreview.switcherPreview", defaultValue: "预览,全尺寸,原来的位置"),
-        keys: [Prefs.dockPreviewSwitcherPreview], place: .subpage(.dockPreviewSwitcher),
-        demo: .pane("dockPreview.switcherPreview"))
+        keys: [Prefs.dockPreviewSwitcherPreview], place: .subpage(.dockPreviewSwitcher))
     case .dockPreviewSwitcherSize:
       Self.row(
         .dockPreview, "大小",
         LocalizedStringResource("search.dockPreview.switcherSize", defaultValue: "大小,缩略图,自动,小,中,大"),
-        keys: [Prefs.dockPreviewSwitcherSize], place: .subpage(.dockPreviewSwitcher),
-        demo: .pane("dockPreview.switcherSize"))
+        keys: [Prefs.dockPreviewSwitcherSize], place: .subpage(.dockPreviewSwitcher))
     case .dockPreviewSwitcherScreen:
       Self.row(
         .dockPreview, "显示在",
         LocalizedStringResource(
           "search.dockPreview.switcherScreen", defaultValue: "屏幕,显示器,多屏,主屏幕,鼠标"),
-        keys: [Prefs.dockPreviewSwitcherScreen], place: .subpage(.dockPreviewSwitcher),
-        demo: .pane("dockPreview.switcherScreen"))
+        keys: [Prefs.dockPreviewSwitcherScreen], place: .subpage(.dockPreviewSwitcher))
     case .dockPreviewSwitcherRelease:
       Self.row(
         .dockPreview, "松开修饰键后",
         LocalizedStringResource("search.dockPreview.switcherRelease", defaultValue: "松开,按住,保持开着"),
-        keys: [Prefs.dockPreviewSwitcherRelease], place: .subpage(.dockPreviewSwitcher),
-        demo: .pane("dockPreview.switcherRelease"))
+        keys: [Prefs.dockPreviewSwitcherRelease], place: .subpage(.dockPreviewSwitcher))
     case .dockPreviewSwitcherOrder:
       Self.row(
         .dockPreview, "排序",
         LocalizedStringResource("search.dockPreview.switcherOrder", defaultValue: "排序,分组,最近用过"),
-        keys: [Prefs.dockPreviewSwitcherOrder], place: .subpage(.dockPreviewSwitcher),
-        demo: .pane("dockPreview.switcherOrder"))
+        keys: [Prefs.dockPreviewSwitcherOrder], place: .subpage(.dockPreviewSwitcher))
     case .dockPreviewSwitcherSpaces:
       Self.row(
         .dockPreview, "别的桌面上的",
         LocalizedStringResource("search.dockPreview.switcherSpaces", defaultValue: "桌面,空间,调度中心"),
-        keys: [Prefs.dockPreviewSwitcherSpaces], place: .subpage(.dockPreviewSwitcher),
-        demo: .pane("dockPreview.switcherSpaces"))
+        keys: [Prefs.dockPreviewSwitcherSpaces], place: .subpage(.dockPreviewSwitcher))
     case .dockPreviewSwitcherScreens:
       Self.row(
         .dockPreview, "别的屏幕上的",
         LocalizedStringResource("search.dockPreview.switcherScreens", defaultValue: "屏幕,显示器,多屏"),
-        keys: [Prefs.dockPreviewSwitcherScreens], place: .subpage(.dockPreviewSwitcher),
-        demo: .pane("dockPreview.switcherScreens"))
+        keys: [Prefs.dockPreviewSwitcherScreens], place: .subpage(.dockPreviewSwitcher))
     case .dockPreviewSwitcherTucked:
       Self.row(
         .dockPreview, "最小化和隐藏的",
         LocalizedStringResource("search.dockPreview.switcherTucked", defaultValue: "最小化,隐藏"),
-        keys: [Prefs.dockPreviewSwitcherTucked], place: .subpage(.dockPreviewSwitcher),
-        demo: .pane("dockPreview.switcherTucked"))
+        keys: [Prefs.dockPreviewSwitcherTucked], place: .subpage(.dockPreviewSwitcher))
     case .dockPreviewSwitcherWindowless:
       Self.row(
         .dockPreview, "没有窗口的 App",
         LocalizedStringResource("search.dockPreview.switcherWindowless", defaultValue: "没有窗口,打开"),
-        keys: [Prefs.dockPreviewSwitcherWindowless], place: .subpage(.dockPreviewSwitcher),
-        demo: .pane("dockPreview.switcherWindowless"))
+        keys: [Prefs.dockPreviewSwitcherWindowless], place: .subpage(.dockPreviewSwitcher))
     case .dockPreviewSwitcherExcluded:
       Self.row(
         .dockPreview, "不列这些 App",
         LocalizedStringResource(
           "search.dockPreview.switcherExcluded", defaultValue: "排除,不列,虚拟机,远程桌面,例外"),
-        keys: [Prefs.dockPreviewSwitcherExcluded], place: .subpage(.dockPreviewSwitcher),
-        demo: .pane("dockPreview.switcherExcluded"))
+        keys: [Prefs.dockPreviewSwitcherExcluded], place: .subpage(.dockPreviewSwitcher))
     case .dockPreviewCmdTab:
       Self.row(
         .dockPreview, "按 ⌘Tab 时也显示",
         LocalizedStringResource("search.dockPreview.cmdTab", defaultValue: "Command Tab,切换器"),
-        keys: [Prefs.dockPreviewCmdTab], demo: .pane("dockPreview.cmdTab"))
+        keys: [Prefs.dockPreviewCmdTab])
     case .dockPreviewClickHide:
       Self.row(
         .dockPreview, "点图标收起前台 App",
         LocalizedStringResource("search.dockPreview.clickHide", defaultValue: "隐藏,收起,最小化,任务栏"),
-        keys: [Prefs.dockPreviewClickHide], demo: .pane("dockPreview.clickHide"))
+        keys: [Prefs.dockPreviewClickHide])
     case .dockPreviewClickStyle:
       Self.row(
         .dockPreview, "收起方式",
         LocalizedStringResource("search.dockPreview.clickStyle", defaultValue: "隐藏,最小化,动画"),
-        keys: [Prefs.dockPreviewClickStyle], demo: .pane("dockPreview.clickStyle"))
+        keys: [Prefs.dockPreviewClickStyle])
     case .dockPreviewClickMultiple:
       Self.row(
         .dockPreview, "有多扇窗口时",
         LocalizedStringResource("search.dockPreview.clickMultiple", defaultValue: "多个窗口,一扇,最前面,双击"),
-        keys: [Prefs.dockPreviewClickMultiple], demo: .pane("dockPreview.clickMultiple"))
+        keys: [Prefs.dockPreviewClickMultiple])
     case .finderMenu:
       Self.row(
         .finderMenu, "访达右键",
-        LocalizedStringResource("search.finderMenu.menu", defaultValue: "右键菜单,子菜单,扩展"),
-        demo: .pane("finderMenu.menu"))
+        LocalizedStringResource("search.finderMenu.menu", defaultValue: "右键菜单,子菜单,扩展"))
     case .finderItems:
       Self.row(
         .finderMenu, "右键菜单",
@@ -1494,662 +1372,596 @@ enum SettingsItem: String, CaseIterable, Identifiable {
           "search.finderMenu.items",
           defaultValue:
             "第一层,子菜单,拷贝路径,拷贝名称,移动,复制,剪切,粘贴,压缩,解压,乱码,终端,隐藏,哈希,替身,彻底删除,吸附到网格,整理,对齐图标,排列图标"
-        ),
-        demo: .pane("finderMenu.items"))
+        ))
     case .finderIcons:
       Self.row(
         .finderMenu, "菜单里显示图标",
         LocalizedStringResource(
           "search.finderMenu.icons", defaultValue: "图标,关闭图标,彩色,样式,统一,原生,系统菜单,对齐"),
-        keys: [Prefs.finderMenuIcons], demo: .pane("finderMenu.icons"))
+        keys: [Prefs.finderMenuIcons])
     case .finderCompressSkip:
       Self.row(
         .finderMenu, "压缩时跳过",
         LocalizedStringResource(
           "search.finderMenu.compressSkip", defaultValue: "node_modules,.git,忽略"),
-        keys: [Prefs.finderCompressSkip], demo: .pane("finderMenu.compressSkip"))
+        keys: [Prefs.finderCompressSkip])
     case .finderFolders:
       Self.row(
         .finderMenu, "「移动到」「复制到」的常用文件夹",
-        LocalizedStringResource("search.finderMenu.folders", defaultValue: "常用文件夹"),
-        demo: .pane("finderMenu.folders"))
+        LocalizedStringResource("search.finderMenu.folders", defaultValue: "常用文件夹"))
     case .finderOpenWith:
       Self.row(
         .finderMenu, "在 App 中打开",
-        LocalizedStringResource("search.finderMenu.openWith", defaultValue: "终端,编辑器,打开方式"),
-        demo: .pane("finderMenu.openWith"))
+        LocalizedStringResource("search.finderMenu.openWith", defaultValue: "终端,编辑器,打开方式"))
     case .finderNewFile:
       Self.row(
         .finderMenu, "模板文件夹",
         LocalizedStringResource("search.finderMenu.newFile", defaultValue: "新建文件,模板,后缀"),
-        place: .advanced, demo: .infoPopover("finderMenu.templates"))
+        place: .advanced)
     case .finderKeys:
       Self.row(
         .finderMenu, "在访达里用 ⌘X 剪切、⌘V 移动",
         LocalizedStringResource("search.finderMenu.keys", defaultValue: "快捷键,剪切,粘贴,移动"),
-        place: .advanced, demo: .infoPopover("finderMenu.keys"))
+        place: .advanced)
     case .finderTrashAfterExtract:
       Self.row(
         .finderMenu, "解压后把压缩包移到废纸篓",
         LocalizedStringResource("search.finderMenu.trashAfterExtract", defaultValue: "解压,废纸篓"),
-        keys: [Prefs.finderTrashAfterExtract], place: .advanced,
-        demo: .infoPopover("finderMenu.trashAfterExtract"))
+        keys: [Prefs.finderTrashAfterExtract], place: .advanced)
     case .keepAwakeNow:
       Self.row(
-        .keepAwake, "现在", LocalizedStringResource("search.keepAwake.now", defaultValue: "时长,停止"),
-        demo: .pane("keepAwake.now"))
+        .keepAwake, "现在", LocalizedStringResource("search.keepAwake.now", defaultValue: "时长,停止"))
     case .keepAwakeDisplay:
       Self.row(
         .keepAwake, "屏幕也不熄",
         LocalizedStringResource("search.keepAwake.display", defaultValue: "屏幕,熄屏"),
-        keys: [Prefs.keepAwakeDisplay], demo: .pane("keepAwake.display"))
+        keys: [Prefs.keepAwakeDisplay])
     case .keepAwakeSchedule:
       Self.row(
         .keepAwake, "按时段自动保持唤醒",
         LocalizedStringResource("search.keepAwake.schedule", defaultValue: "定时,时段,工作日"),
-        keys: [Prefs.keepAwakeSchedule], demo: .pane("keepAwake.schedule"))
+        keys: [Prefs.keepAwakeSchedule])
     case .keepAwakeApps:
       // 用户自己攒的名单：不登记键（「恢复默认」不该清掉它，同主界面里放的命令）
       Self.row(
         .keepAwake, "这些 App 开着时",
-        LocalizedStringResource("search.keepAwake.apps", defaultValue: "App,应用,自动,开着"),
-        demo: .pane("keepAwake.apps"))
+        LocalizedStringResource("search.keepAwake.apps", defaultValue: "App,应用,自动,开着"))
     case .keepAwakeStopOnLock:
       Self.row(
         .keepAwake, "锁屏后停",
         LocalizedStringResource("search.keepAwake.stopOnLock", defaultValue: "锁屏,离开,自动停"),
-        keys: [Prefs.keepAwakeStopOnLock], demo: .pane("keepAwake.stopOnLock"))
+        keys: [Prefs.keepAwakeStopOnLock])
     case .keepAwakeLowBattery:
       Self.row(
         .keepAwake, "电量低时停",
         LocalizedStringResource(
           "search.keepAwake.lowBattery", defaultValue: "电量,电池,低电量模式,省电,自动停"),
-        keys: [Prefs.keepAwakeStopOnLowBattery, Prefs.keepAwakeBatteryThreshold],
-        demo: .pane("keepAwake.lowBattery"))
+        keys: [Prefs.keepAwakeStopOnLowBattery, Prefs.keepAwakeBatteryThreshold])
     case .transcribeLanguage:
       Self.row(
         .transcribe, "识别语言",
         LocalizedStringResource("search.transcribe.language", defaultValue: "语言,中文,英文,语言模型,下载"),
-        keys: [Prefs.transcribeLanguage], demo: .pane("transcribe.language"))
+        keys: [Prefs.transcribeLanguage])
     case .transcribeOpen:
       Self.row(
         .transcribe, "转一个文件",
-        LocalizedStringResource("search.transcribe.open", defaultValue: "文件,音频,视频,打开,选择"),
-        demo: .pane("transcribe.open"))
+        LocalizedStringResource("search.transcribe.open", defaultValue: "文件,音频,视频,打开,选择"))
     case .transcribeLive:
       Self.row(
         .transcribe, "录屏、录音时边录边出字",
         LocalizedStringResource(
           "search.transcribe.live", defaultValue: "边录边转,实时,字幕,录屏,录音,会议,我,对方"),
-        keys: [Prefs.transcribeLive], demo: .pane("transcribe.live"))
+        keys: [Prefs.transcribeLive])
     case .transcribeHoldToTalk:
       Self.row(
         .transcribe, "按住一个键说话，松开就打出字",
         LocalizedStringResource(
           "search.transcribe.holdToTalk",
           defaultValue: "按住说话,语音输入,听写,口述,说话打字,麦克风,右边的 Command"),
-        keys: [Prefs.holdToTalk], demo: .pane("transcribe.holdToTalk"))
+        keys: [Prefs.holdToTalk])
     case .transcribeHoldKey:
       Self.row(
         .transcribe, "按住哪个键",
         LocalizedStringResource(
           "search.transcribe.holdKey", defaultValue: "按住说话,右 Command,右 Option,快捷键,语音输入"),
-        keys: [Prefs.holdToTalkKey, Prefs.holdToTalkShortcut],
-        demo: .pane("transcribe.holdKey"))
+        keys: [Prefs.holdToTalkKey, Prefs.holdToTalkShortcut])
     case .transcribeLiveCorrect:
       Self.row(
         .transcribe, "说完让大模型改错字",
         LocalizedStringResource(
           "search.transcribe.liveCorrect", defaultValue: "边录边改,实时纠错,大模型,错字,会议,按住说话"),
-        keys: [Prefs.transcribeLiveCorrect], demo: .pane("transcribe.liveCorrect"))
+        keys: [Prefs.transcribeLiveCorrect])
     case .transcribeGlossary:
       Self.row(
         .transcribe, "词表",
         LocalizedStringResource(
           "search.transcribe.glossary", defaultValue: "词表,人名,术语,纠错,总结,大模型,错字"),
-        keys: [Prefs.transcribeGlossary], demo: .pane("transcribe.glossary"))
+        keys: [Prefs.transcribeGlossary])
     case .bluetoothLidOnly:
       Self.row(
         .bluetoothSnooze, "只在合上盖子时关",
         LocalizedStringResource("search.bluetoothSnooze.lidOnly", defaultValue: "合盖,盖子"),
-        keys: [Prefs.bluetoothSnoozeLidOnly], demo: .pane("bluetoothSnooze.lidOnly"))
+        keys: [Prefs.bluetoothSnoozeLidOnly])
     case .bluetoothReopen:
       Self.row(
         .bluetoothSnooze, "醒来时重新打开蓝牙",
         LocalizedStringResource("search.bluetoothSnooze.reopen", defaultValue: "唤醒"),
-        keys: [Prefs.bluetoothSnoozeReopen], demo: .pane("bluetoothSnooze.reopen"))
+        keys: [Prefs.bluetoothSnoozeReopen])
     case .smoothStrength:
       Self.row(
         .smoothScroll, "平滑程度",
         LocalizedStringResource("search.smoothScroll.strength", defaultValue: "平滑,惯性"),
-        keys: [Prefs.smoothScrollStrength], demo: .pane("smoothScroll.strength"))
+        keys: [Prefs.smoothScrollStrength])
     case .smoothDistance:
       Self.row(
         .smoothScroll, "滚动距离",
         LocalizedStringResource("search.smoothScroll.distance", defaultValue: "速度,距离"),
-        keys: [Prefs.smoothScrollSpeed], demo: .pane("smoothScroll.distance"))
+        keys: [Prefs.smoothScrollSpeed])
     case .smoothReverseVertical:
       Self.row(
         .smoothScroll, "鼠标上下反向",
         LocalizedStringResource(
           "search.smoothScroll.reverseVertical", defaultValue: "反向,自然滚动,滚轮反向,启动台滚轮方向"),
-        keys: [Prefs.smoothScrollReverseVertical], demo: .pane("smoothScroll.reverseVertical"))
+        keys: [Prefs.smoothScrollReverseVertical])
     case .smoothReverseHorizontal:
       Self.row(
         .smoothScroll, "鼠标左右反向",
         LocalizedStringResource("search.smoothScroll.reverseHorizontal", defaultValue: "反向,横向"),
-        keys: [Prefs.smoothScrollReverseHorizontal], demo: .pane("smoothScroll.reverseHorizontal"))
+        keys: [Prefs.smoothScrollReverseHorizontal])
     case .smoothExcluded:
       Self.row(
         .smoothScroll, "在这些 App 里停用",
         LocalizedStringResource(
-          "search.smoothScroll.excluded", defaultValue: "停用,游戏,虚拟机,远程桌面,缩放,放大缩小"),
-        demo: .pane("smoothScroll.excluded"))
+          "search.smoothScroll.excluded", defaultValue: "停用,游戏,虚拟机,远程桌面,缩放,放大缩小"))
     case .smoothEdges:
       Self.row(
         .smoothScroll, "屏幕边上的滚轮",
         LocalizedStringResource(
           "search.smoothScroll.edges", defaultValue: "边缘,左边,右边,上边,下边,菜单栏,亮度,音量,滚轮"),
-        keys: FingerGesture.Edge.allCases.map(\.wheelEffectKey), demo: .pane("smoothScroll.edges"))
+        keys: FingerGesture.Edge.allCases.map(\.wheelEffectKey))
     case .keyRemappingKeyboard:
       Self.row(
         .keyRemapping, "键盘",
-        LocalizedStringResource("search.keyRemapping.keyboard", defaultValue: "改键,映射,源键,目标键"),
-        demo: .pane("keyRemapping.keyboard"))
+        LocalizedStringResource("search.keyRemapping.keyboard", defaultValue: "改键,映射,源键,目标键"))
     case .trackpadThreeFingers:
       Self.row(
         .trackpadGestures, "三指",
         LocalizedStringResource(
           "search.trackpadGestures.fingers",
           defaultValue: "轻点,双击,长按,手势,按下,发送快捷键,静音,系统截图,全屏,调度中心,只在App里"),
-        keys: [Prefs.trackpadGestureBindings], demo: .pane("trackpadGestures.three"))
+        keys: [Prefs.trackpadGestureBindings])
     case .trackpadFourFingers:
       Self.row(
         .trackpadGestures, "四指",
         LocalizedStringResource(
           "search.trackpadGestures.fingers",
           defaultValue: "轻点,双击,长按,手势,按下,发送快捷键,静音,系统截图,全屏,调度中心,只在App里"),
-        keys: [Prefs.trackpadGestureBindings], demo: .pane("trackpadGestures.four"))
+        keys: [Prefs.trackpadGestureBindings])
     case .trackpadFiveFingers:
       Self.row(
         .trackpadGestures, "五指",
         LocalizedStringResource(
           "search.trackpadGestures.fingers",
           defaultValue: "轻点,双击,长按,手势,按下,发送快捷键,静音,系统截图,全屏,调度中心,只在App里"),
-        keys: [Prefs.trackpadGestureBindings], demo: .pane("trackpadGestures.five"))
+        keys: [Prefs.trackpadGestureBindings])
     case .trackpadCorners:
       Self.row(
         .trackpadGestures, "角落",
         LocalizedStringResource(
           "search.trackpadGestures.corners",
           defaultValue: "左上角,右上角,左下角,右下角,单指,轻点,双击,手势,发送快捷键,静音,只在App里"),
-        keys: [Prefs.trackpadGestureBindings], demo: .pane("trackpadGestures.corners"))
+        keys: [Prefs.trackpadGestureBindings])
     case .trackpadEdges:
       Self.row(
         .trackpadGestures, "边缘滑动",
         LocalizedStringResource(
           "search.trackpadGestures.edges",
           defaultValue: "左边,右边,上边,下边,亮度,音量,切换App,快进,快退,方向键,视频,滑动,边缘,单指"),
-        keys: FingerGesture.Edge.allCases.map(\.effectKey), demo: .pane("trackpadGestures.edges"))
+        keys: FingerGesture.Edge.allCases.map(\.effectKey))
     case .trackpadEdgeStep:
       Self.row(
         .trackpadGestures, "每步距离",
         LocalizedStringResource("search.trackpadGestures.edgeStep", defaultValue: "边缘滑动,灵敏度,步长"),
-        keys: FingerGesture.Edge.allCases.map(\.stepKey), place: .advanced,
-        demo: .infoPopover("trackpad.edgeStep")
+        keys: FingerGesture.Edge.allCases.map(\.stepKey), place: .advanced
       )
     case .trackpadEdgeHaptics:
       Self.row(
         .trackpadGestures, "触感",
         LocalizedStringResource(
           "search.trackpadGestures.edgeHaptics", defaultValue: "边缘滑动,震动,反馈,强劲"),
-        keys: FingerGesture.Edge.allCases.map(\.hapticsKey), place: .advanced,
-        demo: .infoPopover("trackpad.edgeHaptics"))
+        keys: FingerGesture.Edge.allCases.map(\.hapticsKey), place: .advanced)
     case .trackpadEdgeFine:
       Self.row(
         .trackpadGestures, "细调",
         LocalizedStringResource(
           "search.trackpadGestures.edgeFine", defaultValue: "边缘滑动,亮度,音量,四分之一"),
-        keys: FingerGesture.Edge.allCases.map(\.fineKey), place: .advanced,
-        demo: .infoPopover("trackpad.edgeFine")
+        keys: FingerGesture.Edge.allCases.map(\.fineKey), place: .advanced
       )
     case .trackpadEdgeSlots:
       Self.row(
         .trackpadGestures, "切换 App 一排几个",
         LocalizedStringResource(
           "search.trackpadGestures.edgeSlots", defaultValue: "边缘滑动,切换App,图标,宽度,个数"),
-        keys: FingerGesture.Edge.allCases.map(\.slotsKey), place: .advanced,
-        demo: .thumbnail("trackpad.edgeSlots"))
+        keys: FingerGesture.Edge.allCases.map(\.slotsKey), place: .advanced)
     case .appShortcutsHold:
       Self.row(
         .appShortcuts, "按住一个键叫出来",
         LocalizedStringResource("search.appShortcuts.hold", defaultValue: "按住,长按"),
-        keys: [Prefs.appShortcutsHold], demo: .pane("appShortcuts.hold"))
+        keys: [Prefs.appShortcutsHold])
     case .appShortcutsKey:
       Self.row(
         .appShortcuts, "按哪个键",
         LocalizedStringResource("search.appShortcuts.key", defaultValue: "⌘,Command"),
-        keys: [Prefs.appShortcutsHoldKey], demo: .pane("appShortcuts.key"))
+        keys: [Prefs.appShortcutsHoldKey])
     case .appShortcutsDelay:
       Self.row(
         .appShortcuts, "按住多久",
         LocalizedStringResource("search.appShortcuts.delay", defaultValue: "多久"),
-        keys: [Prefs.appShortcutsDelay], demo: .pane("appShortcuts.delay"))
+        keys: [Prefs.appShortcutsDelay])
     case .menuBarTidyApps:
       Self.row(
         .menuBarTidy, "菜单栏上的图标",
         LocalizedStringResource(
           "search.menuBarTidy.apps", defaultValue: "收起,隐藏,常显,一直显示,始终隐藏,图标,App,拖,布局,排列,不会用,怎么用"),
-        keys: [Prefs.menuBarTidySections, Prefs.menuBarTidyGroups],
-        demo: .pane("menuBarTidy.apps"))
+        keys: [Prefs.menuBarTidySections, Prefs.menuBarTidyGroups])
     case .menuBarTidyNewApps:
       Self.row(
         .menuBarTidy, "新出现的图标",
         LocalizedStringResource("search.menuBarTidy.newApps", defaultValue: "新图标,新 App,问我"),
-        keys: [Prefs.menuBarTidyNewApps], place: .advanced,
-        demo: .thumbnail("menuBarTidyNewApps"))
+        keys: [Prefs.menuBarTidyNewApps], place: .advanced)
     case .menuBarTidyRehide:
       Self.row(
         .menuBarTidy, "展开后自动收回",
         LocalizedStringResource("search.menuBarTidy.rehide", defaultValue: "自动收回,自动隐藏,秒"),
-        keys: [Prefs.menuBarTidyRehide], demo: .pane("menuBarTidy.rehide"))
+        keys: [Prefs.menuBarTidyRehide])
     case .menuBarTidyCollapseOnSwitch:
       Self.row(
         .menuBarTidy, "切换 App 时收回",
         LocalizedStringResource("search.menuBarTidy.collapseOnSwitch", defaultValue: "切换,收回"),
-        keys: [Prefs.menuBarTidyCollapseOnSwitch], place: .advanced,
-        demo: .infoPopover("menuBarTidy.collapseOnSwitch"))
+        keys: [Prefs.menuBarTidyCollapseOnSwitch], place: .advanced)
     case .menuBarTidyChevron:
       Self.row(
         .menuBarTidy, "在 Kitty 图标左边显示小箭头",
         LocalizedStringResource(
           "search.menuBarTidy.chevron", defaultValue: "小箭头,箭头,分隔,看不到小箭头,找不到箭头"),
-        keys: [Prefs.menuBarTidyChevron], place: .advanced,
-        demo: .infoPopover("menuBarTidy.chevron"))
+        keys: [Prefs.menuBarTidyChevron], place: .advanced)
     case .menuBarTidyAlwaysHidden:
       Self.row(
         .menuBarTidy, "始终隐藏",
         LocalizedStringResource("search.menuBarTidy.alwaysHidden", defaultValue: "始终隐藏,双线,⌥ 点,永远藏"),
-        keys: [Prefs.menuBarTidyAlwaysHidden], demo: .pane("menuBarTidy.alwaysHidden"))
+        keys: [Prefs.menuBarTidyAlwaysHidden])
     case .menuBarTidyCaptureExpands:
       Self.row(
         .menuBarTidy, "麦克风、摄像头开始用时展开",
         LocalizedStringResource("search.menuBarTidy.capture", defaultValue: "麦克风,摄像头,隐私,提示"),
-        keys: [Prefs.menuBarTidyCaptureExpands], place: .advanced,
-        demo: .infoPopover("menuBarTidy.capture"))
+        keys: [Prefs.menuBarTidyCaptureExpands], place: .advanced)
     case .menuBarTidyHover:
       Self.row(
         .menuBarTidy, "悬停在菜单栏空白处时展开",
         LocalizedStringResource("search.menuBarTidy.hover", defaultValue: "悬停,鼠标停,空白处,自动展开"),
-        keys: [Prefs.menuBarTidyHover], place: .advanced,
-        demo: .infoPopover("menuBarTidy.hover"))
+        keys: [Prefs.menuBarTidyHover], place: .advanced)
     case .menuBarTidyHoverDelay:
       Self.row(
         .menuBarTidy, "悬停多久展开",
         LocalizedStringResource("search.menuBarTidy.hoverDelay", defaultValue: "悬停,延迟,多久,停多久"),
-        keys: [Prefs.menuBarTidyHoverDelay], place: .advanced,
-        demo: .infoPopover("menuBarTidy.hover"))
+        keys: [Prefs.menuBarTidyHoverDelay], place: .advanced)
     case .menuBarTidyClickEmpty:
       Self.row(
         .menuBarTidy, "点菜单栏空白处展开",
         LocalizedStringResource("search.menuBarTidy.clickEmpty", defaultValue: "点空白,点击空白处,菜单栏空白"),
-        keys: [Prefs.menuBarTidyClickEmpty], place: .advanced,
-        demo: .infoPopover("menuBarTidy.clickEmpty"))
+        keys: [Prefs.menuBarTidyClickEmpty], place: .advanced)
     case .menuBarTidyScroll:
       Self.row(
         .menuBarTidy, "在菜单栏上滚动",
         LocalizedStringResource("search.menuBarTidy.scroll", defaultValue: "滚动,滚轮,下拉,手势"),
-        keys: [Prefs.menuBarTidyScroll], place: .advanced,
-        demo: .infoPopover("menuBarTidy.scroll"))
+        keys: [Prefs.menuBarTidyScroll], place: .advanced)
     case .menuBarTidySystemRelease:
       Self.row(
         .menuBarTidy, "指针移到系统图标上时先放开",
         LocalizedStringResource(
           "search.menuBarTidy.systemRelease", defaultValue: "时钟,点不动,电池,Wi-Fi,通知中心,控制中心"),
-        keys: [Prefs.menuBarTidySystemRelease], place: .advanced,
-        demo: .infoPopover("menuBarTidy.systemRelease"))
+        keys: [Prefs.menuBarTidySystemRelease], place: .advanced)
     case .menuBarTidyRemembersMenus:
       Self.row(
         .menuBarTidy, "记下图标菜单里的项",
         LocalizedStringResource("search.menuBarTidy.remembersMenus", defaultValue: "搜索,菜单项,记住菜单"),
-        keys: [Prefs.menuBarTidyRemembersMenus], place: .advanced,
-        demo: .infoPopover("menuBarTidy.remembersMenus"))
+        keys: [Prefs.menuBarTidyRemembersMenus], place: .advanced)
     case .windowLayoutHotKeys:
       Self.row(
         .windowLayout, SettingsPage.hotkeys.titleResource,
         LocalizedStringResource(
           "search.windowLayout.hotKeys",
-          defaultValue: "左半屏,右半屏,上半屏,下半屏,四分之一,三分之一,三分之二,最大化,居中,还原,换屏,分屏"),
-        demo: .pane("windowLayout.tour"))
+          defaultValue: "左半屏,右半屏,上半屏,下半屏,四分之一,三分之一,三分之二,最大化,居中,还原,换屏,分屏"))
     case .menuBarTidyEngine:
       Self.row(
         .menuBarTidy, MenuBarTidyTab.engineTitle,
         LocalizedStringResource(
           "search.menuBarTidy.engine", defaultValue: "白名单,系统开关,允许在菜单栏中显示,时钟点不动,正在播放"),
-        place: .advanced,
-        demo: .infoPopover("menuBarTidy.engine"))
+        place: .advanced)
     case .menuBarTidySpacing:
       Self.row(
         .menuBarTidy, "图标间距",
         LocalizedStringResource("search.menuBarTidy.spacing", defaultValue: "间距,图标挤,紧凑,图标太多,刘海"),
-        place: .advanced, demo: .thumbnail("menuBarTidySpacing"))
+        place: .advanced)
     case .menuBarTidyShowNewApps:
       Self.row(
         .menuBarTidy, "刚打开的 App 先露 8 秒",
         LocalizedStringResource("search.menuBarTidy.showNewApps", defaultValue: "新打开,启动时露出,刚打开"),
-        keys: [Prefs.menuBarTidyShowNewApps], place: .advanced,
-        demo: .infoPopover("menuBarTidy.showNewApps"))
+        keys: [Prefs.menuBarTidyShowNewApps], place: .advanced)
     case .menuBarTidyProfiles:
       Self.row(
         .menuBarTidy, "配置档",
         LocalizedStringResource("search.menuBarTidy.profiles", defaultValue: "配置档,预设,外接屏,切换名单"),
-        place: .advanced,
-        demo: .infoPopover("menuBarTidy.profiles"))
+        place: .advanced)
     case .menuBarTidyPresent:
       Self.row(
         .menuBarTidy, "演示模式",
         LocalizedStringResource("search.menuBarTidy.present", defaultValue: "演示,隐私,敏感,录屏,投屏,共享屏幕"),
-        place: .advanced,
-        demo: .infoPopover("menuBarTidy.present"))
+        place: .advanced)
     case .menuBarTidyPresentAuto:
       Self.row(
         .menuBarTidy, "Kitty 截图、录屏和投屏时自动打开",
         LocalizedStringResource("search.menuBarTidy.presentAuto", defaultValue: "演示,截图,录屏,投屏,镜像"),
-        keys: [Prefs.menuBarTidyPresentAuto], place: .advanced,
-        demo: .infoPopover("menuBarTidy.presentAuto"))
+        keys: [Prefs.menuBarTidyPresentAuto], place: .advanced)
     case .menuBarTidyClick:
       Self.row(
         .menuBarTidy, "点小箭头",
         LocalizedStringResource("search.menuBarTidy.click", defaultValue: "面板,刘海,点击,第二条栏"),
-        keys: [Prefs.menuBarTidyClick], demo: .pane("menuBarTidy.click"))
+        keys: [Prefs.menuBarTidyClick])
     case .menuBarTidyGrid:
       Self.row(
         .menuBarTidy, "面板布局",
         LocalizedStringResource("search.menuBarTidy.grid", defaultValue: "紧凑横条,网格,五列,图标,横排,分区"),
-        keys: [Prefs.menuBarTidyGrid], place: .advanced,
-        demo: .thumbnail("menuBarTidyGrid"))
+        keys: [Prefs.menuBarTidyGrid], place: .advanced)
     case .menuBarTidyPanelPlace:
       Self.row(
         .menuBarTidy, "快捷键打开的面板",
         LocalizedStringResource("search.menuBarTidy.panelPlace", defaultValue: "面板,位置,指针,屏幕上方"),
-        keys: [Prefs.menuBarTidyPanelPlace], place: .advanced,
-        demo: .thumbnail("menuBarTidyPanelPlace"))
+        keys: [Prefs.menuBarTidyPanelPlace], place: .advanced)
     case .islandMenuBarIcons:
       Self.row(
         .island, "列出收起的菜单栏图标",
         LocalizedStringResource("search.island.menuBarIcons", defaultValue: "菜单栏,收纳,收起的图标"),
-        keys: [Prefs.islandMenuBarIcons], demo: .pane("island.menuBarIcons"))
+        keys: [Prefs.islandMenuBarIcons])
     case .menuBarTidyReset:
       Self.row(
         .menuBarTidy, "出了问题",
         LocalizedStringResource(
-          "search.menuBarTidy.reset", defaultValue: "一键还原,还原,恢复,改回,修复,误操作,全部显示,系统设置,永远不显示"),
-        demo: .pane("menuBarTidy.reset"))
+          "search.menuBarTidy.reset", defaultValue: "一键还原,还原,恢复,改回,修复,误操作,全部显示,系统设置,永远不显示"))
     case .islandNowPlaying:
       Self.row(
         .island, "在刘海上显示正在播放",
         LocalizedStringResource("search.island.nowPlaying", defaultValue: "正在播放,音乐,封面,切歌"),
-        keys: [Prefs.islandNowPlaying], place: .subpage(.islandMedia),
-        demo: .pane("island.nowPlaying"))
+        keys: [Prefs.islandNowPlaying], place: .subpage(.islandMedia))
     case .islandTrackPeek:
       Self.row(
         .island, "换歌时显示歌名", LocalizedStringResource("search.island.trackPeek", defaultValue: "歌名"),
-        keys: [Prefs.islandTrackPeek], place: .subpage(.islandMedia),
-        demo: .pane("island.trackPeek"))
+        keys: [Prefs.islandTrackPeek], place: .subpage(.islandMedia))
     case .islandMediaColor:
       Self.row(
         .island, "跳动条和进度条的颜色",
         LocalizedStringResource("search.island.mediaColor", defaultValue: "封面,颜色"),
-        keys: [Prefs.islandMediaColor], place: .subpage(.islandMedia),
-        demo: .pane("island.mediaColor"))
+        keys: [Prefs.islandMediaColor], place: .subpage(.islandMedia))
     case .islandMusicFavorite:
       Self.row(
         .island, "播放卡片上显示收藏按钮",
         LocalizedStringResource("search.island.musicFavorite", defaultValue: "收藏,音乐"),
-        keys: [Prefs.islandMusicFavorite], place: .subpage(.islandMedia),
-        demo: .pane("island.musicFavorite"))
+        keys: [Prefs.islandMusicFavorite], place: .subpage(.islandMedia))
     case .islandHidesWhenActive:
       Self.row(
         .island, "正在用放歌的 App 时不显示", keys: [Prefs.islandNowPlayingHidesWhenActive],
-        place: .subpage(.islandMedia), demo: .pane("island.hidesWhenActive"))
+        place: .subpage(.islandMedia))
     case .islandNextEvent:
       Self.row(
         .island, "在刘海上显示下一个日程",
         LocalizedStringResource("search.island.nextEvent", defaultValue: "日程,日历,会议"),
-        place: .subpage(.islandCalendar), demo: .pane("island.nextEvent"))
+        place: .subpage(.islandCalendar))
     case .islandNextEventLead:
       Self.row(
         .island, "提前多久显示",
         LocalizedStringResource("search.island.nextEventLead", defaultValue: "日程,日历,会议,提前,倒数"),
-        keys: [Prefs.islandNextEventLead], place: .subpage(.islandCalendar),
-        demo: .pane("island.nextEventLead"))
+        keys: [Prefs.islandNextEventLead], place: .subpage(.islandCalendar))
     case .islandEventAlert:
       Self.row(
         .island, "日程开始时",
         LocalizedStringResource("search.island.eventAlert", defaultValue: "日程,会议,边框,全屏,加入会议"),
-        keys: [Prefs.islandEventAlert], place: .subpage(.islandCalendar),
-        demo: .pane("island.eventAlert"))
+        keys: [Prefs.islandEventAlert], place: .subpage(.islandCalendar))
     case .islandEventChime:
       Self.row(
         .island, "日程开始时响一声",
         LocalizedStringResource("search.island.eventChime", defaultValue: "日程"),
-        keys: [Prefs.islandEventChime], place: .subpage(.islandCalendar),
-        demo: .pane("island.eventChime"))
+        keys: [Prefs.islandEventChime], place: .subpage(.islandCalendar))
     case .islandHourlyChime:
       Self.row(
         .island, "整点报时", LocalizedStringResource("search.island.hourlyChime", defaultValue: "报时"),
-        keys: [Prefs.islandHourlyChime], place: .subpage(.islandCalendar),
-        demo: .pane("island.hourlyChime"))
+        keys: [Prefs.islandHourlyChime], place: .subpage(.islandCalendar))
     case .islandCalendar:
       Self.row(
         .island, "点刘海打开时显示月历",
         LocalizedStringResource("search.island.calendar", defaultValue: "月历,日历"),
-        keys: [Prefs.islandCalendar], place: .subpage(.islandCalendar),
-        demo: .pane("island.calendar"))
+        keys: [Prefs.islandCalendar], place: .subpage(.islandCalendar))
     case .islandCalendarDots:
       Self.row(
         .island, "月历上标出有日程的日子",
         LocalizedStringResource("search.island.calendarDots", defaultValue: "月历"),
-        keys: [Prefs.islandCalendarDots], place: .subpage(.islandCalendar),
-        demo: .pane("island.calendarDots"))
+        keys: [Prefs.islandCalendarDots], place: .subpage(.islandCalendar))
     case .islandCalendarColors:
       Self.row(
         .island, "用日历的颜色",
         LocalizedStringResource("search.island.calendarColors", defaultValue: "日历,颜色"),
-        keys: [Prefs.islandCalendarColors], place: .subpage(.islandCalendar),
-        demo: .pane("island.calendarColors"))
+        keys: [Prefs.islandCalendarColors], place: .subpage(.islandCalendar))
     case .islandShowDeclined:
       Self.row(
         .island, "显示已拒绝的日程",
         LocalizedStringResource("search.island.showDeclined", defaultValue: "日程,拒绝"),
-        keys: [Prefs.islandShowDeclined], place: .subpage(.islandCalendar),
-        demo: .pane("island.showDeclined"))
+        keys: [Prefs.islandShowDeclined], place: .subpage(.islandCalendar))
     case .islandKeyLevels:
       Self.row(
         .island, "按音量键、亮度键时显示在刘海上",
         LocalizedStringResource("search.island.keyLevels", defaultValue: "音量,亮度,静音"),
-        place: .subpage(.islandLevels), demo: .pane("island.keyLevels"))
+        place: .subpage(.islandLevels))
     case .islandLevelStay:
       Self.row(
         .island, "停多久", LocalizedStringResource("search.island.levelStay", defaultValue: "音量,亮度"),
-        keys: [Prefs.islandLevelStay], place: .subpage(.islandLevels),
-        demo: .pane("island.levelStay"))
+        keys: [Prefs.islandLevelStay], place: .subpage(.islandLevels))
     case .islandLevelAccent:
       Self.row(
         .island, "细条用强调色",
         LocalizedStringResource("search.island.levelAccent", defaultValue: "音量,亮度"),
-        keys: [Prefs.islandLevelAccent], place: .subpage(.islandLevels),
-        demo: .pane("island.levelAccent"))
+        keys: [Prefs.islandLevelAccent], place: .subpage(.islandLevels))
     case .islandLevelPercent:
       Self.row(
         .island, "细条旁边显示百分比",
         LocalizedStringResource("search.island.levelPercent", defaultValue: "音量,亮度,百分比"),
-        keys: [Prefs.islandLevelPercent], place: .subpage(.islandLevels),
-        demo: .pane("island.levelPercent"))
+        keys: [Prefs.islandLevelPercent], place: .subpage(.islandLevels))
     case .islandFocus:
       Self.row(
         .island, "在刘海上显示专注模式",
         LocalizedStringResource("search.island.focus", defaultValue: "专注模式,勿扰,睡眠"),
-        keys: [Prefs.islandFocus], place: .subpage(.islandFocus), demo: .pane("island.focus"))
+        keys: [Prefs.islandFocus], place: .subpage(.islandFocus))
     case .islandFocusPinned:
       Self.row(
         .island, "开着时一直挂在刘海上",
         LocalizedStringResource("search.island.focusPinned", defaultValue: "专注模式"),
-        keys: [Prefs.islandFocusPinned], place: .subpage(.islandFocus),
-        demo: .pane("island.focusPinned"))
+        keys: [Prefs.islandFocusPinned], place: .subpage(.islandFocus))
     case .islandFocusSleepSound:
       Self.row(
         .island, "睡眠模式打开时响一声",
         LocalizedStringResource("search.island.focusSleepSound", defaultValue: "专注模式,睡眠"),
-        keys: [Prefs.islandFocusSleepSound], place: .subpage(.islandFocus),
-        demo: .pane("island.focusSleepSound"))
+        keys: [Prefs.islandFocusSleepSound], place: .subpage(.islandFocus))
     case .islandFocusWaveform:
       Self.row(
         .island, "跳动条换成专注模式的图标",
         LocalizedStringResource("search.island.focusWaveform", defaultValue: "专注模式"),
-        keys: [Prefs.islandFocusWaveform], place: .subpage(.islandFocus),
-        demo: .pane("island.focusWaveform"))
+        keys: [Prefs.islandFocusWaveform], place: .subpage(.islandFocus))
     case .islandFocusQuiet:
       Self.row(
         .island, "专注模式时不弹系统提示",
         LocalizedStringResource("search.island.focusQuiet", defaultValue: "专注模式"),
-        keys: [Prefs.islandFocusQuiet], place: .subpage(.islandFocus),
-        demo: .pane("island.focusQuiet"))
+        keys: [Prefs.islandFocusQuiet], place: .subpage(.islandFocus))
     case .islandActions:
       Self.row(
         .island, "快捷动作", LocalizedStringResource("search.island.actions", defaultValue: "那一张,排序"),
-        keys: [Prefs.islandActionOrder, Prefs.islandActionsOff], place: .subpage(.islandActions),
-        demo: .pane("island.actions"))
+        keys: [Prefs.islandActionOrder, Prefs.islandActionsOff], place: .subpage(.islandActions))
     case .islandShowsHistory:
       Self.row(
         .island, "列出最近的提示",
         LocalizedStringResource("search.island.showsHistory", defaultValue: "通知"),
-        keys: [Prefs.islandShowsHistory], demo: .pane("island.showsHistory"))
+        keys: [Prefs.islandShowsHistory])
     case .islandShelf:
       Self.row(
         .island, "文件暂存",
         LocalizedStringResource(
           "search.island.shelf", defaultValue: "暂存,拖文件,文件架,隔空投送,共享,临时存放,shelf"),
-        keys: [Prefs.islandShelf], demo: .pane("island.shelf"))
+        keys: [Prefs.islandShelf])
     case .islandDisplay:
       Self.row(
         .island, "显示在",
         LocalizedStringResource(
           "search.island.display", defaultValue: "主显示器,外接显示器,显示器,没有刘海,假刘海"),
-        keys: [Prefs.islandDisplay], demo: .pane("island.display"))
+        keys: [Prefs.islandDisplay])
     case .islandIdleNotch:
       Self.row(
         .island, "空闲时也显示",
         LocalizedStringResource(
           "search.island.idleNotch", defaultValue: "一直显示,常驻,假刘海,黑色刘海,外接显示器,主显示器,hover"),
-        keys: [Prefs.islandIdleNotch], demo: .pane("island.idleNotch"))
+        keys: [Prefs.islandIdleNotch])
     case .islandNotchClicks:
       Self.row(
         .island, "点刘海打开",
         LocalizedStringResource("search.island.notchClicks", defaultValue: "那一张,点刘海"),
-        keys: [Prefs.islandNotchClicks], demo: .pane("island.notchClicks"))
+        keys: [Prefs.islandNotchClicks])
     case .islandHoverExpands:
       Self.row(
         .island, "停在刘海上自动展开",
         LocalizedStringResource("search.island.hoverExpands", defaultValue: "悬停,自动展开"),
-        keys: [Prefs.islandHoverExpands], demo: .pane("island.hoverExpands"))
+        keys: [Prefs.islandHoverExpands])
     case .islandHoverDelay:
-      Self.row(.island, "停多久展开", keys: [Prefs.islandHoverDelay], demo: .pane("island.hoverDelay"))
+      Self.row(.island, "停多久展开", keys: [Prefs.islandHoverDelay])
     case .islandHaptics:
       Self.row(
         .island, "触感反馈", LocalizedStringResource("search.island.haptics", defaultValue: "触感,震动"),
-        keys: [Prefs.islandHaptics], place: .advanced, demo: .infoPopover("island.haptics"))
+        keys: [Prefs.islandHaptics], place: .advanced)
     case .islandBlur:
       Self.row(
         .island, "展开时模糊四周", LocalizedStringResource("search.island.blur", defaultValue: "模糊"),
-        keys: [Prefs.islandBlur], place: .advanced, demo: .infoPopover("island.blur"))
+        keys: [Prefs.islandBlur], place: .advanced)
     case .islandOutlined:
       Self.row(
         .island, "描一圈细边", LocalizedStringResource("search.island.outlined", defaultValue: "细边,轮廓"),
-        keys: [Prefs.islandOutlined], place: .advanced, demo: .infoPopover("island.outlined"))
+        keys: [Prefs.islandOutlined], place: .advanced)
     case .islandNoticePower:
       Self.row(
         .island, "接上、拔掉电源",
         LocalizedStringResource("search.island.noticePower", defaultValue: "电源,充电"),
-        keys: [Prefs.islandNoticePower], place: .subpage(.islandNotices),
-        demo: .pane("island.noticePower"))
+        keys: [Prefs.islandNoticePower], place: .subpage(.islandNotices))
     case .islandNoticeBattery:
       Self.row(
         .island, "电量低", LocalizedStringResource("search.island.noticeBattery", defaultValue: "电池"),
-        keys: [Prefs.islandNoticeBattery], place: .subpage(.islandNotices),
-        demo: .pane("island.noticeBattery"))
+        keys: [Prefs.islandNoticeBattery], place: .subpage(.islandNotices))
     case .islandNoticeHeadphones:
       Self.row(
         .island, "耳机连上",
         LocalizedStringResource("search.island.noticeHeadphones", defaultValue: "耳机,AirPods"),
-        keys: [Prefs.islandNoticeHeadphones], place: .subpage(.islandNotices),
-        demo: .pane("island.noticeHeadphones"))
+        keys: [Prefs.islandNoticeHeadphones], place: .subpage(.islandNotices))
     case .islandNoticeNetwork:
       Self.row(
         .island, "断网、网络恢复",
         LocalizedStringResource("search.island.noticeNetwork", defaultValue: "网络,Wi-Fi"),
-        keys: [Prefs.islandNoticeNetwork], place: .subpage(.islandNotices),
-        demo: .pane("island.noticeNetwork"))
+        keys: [Prefs.islandNoticeNetwork], place: .subpage(.islandNotices))
     case .islandNoticeLowPower:
       Self.row(
         .island, "低电量模式打开、关掉",
         LocalizedStringResource("search.island.noticeLowPower", defaultValue: "低电量模式"),
-        keys: [Prefs.islandNoticeLowPower], place: .subpage(.islandNotices),
-        demo: .pane("island.noticeLowPower"))
+        keys: [Prefs.islandNoticeLowPower], place: .subpage(.islandNotices))
     case .hotkeysShotTools:
       Self.row(
         .hotkeys, "截图时：标注工具",
-        LocalizedStringResource("search.hotkeys.shotTools", defaultValue: "截图,标注"),
-        demo: .pane("hotkeys.shotTools"))
+        LocalizedStringResource("search.hotkeys.shotTools", defaultValue: "截图,标注"))
     case .hotkeysShotOutput:
       Self.row(
         .hotkeys, "截图时：出图和操作",
-        LocalizedStringResource("search.hotkeys.shotOutput", defaultValue: "截图,钉图,长截图,识字"),
-        demo: .pane("hotkeys.shotOutput"))
+        LocalizedStringResource("search.hotkeys.shotOutput", defaultValue: "截图,钉图,长截图,识字"))
     case .hotkeysPanels:
       Self.row(
         .hotkeys, "面板里的按键",
-        LocalizedStringResource("search.hotkeys.panels", defaultValue: "速查,恢复默认,全部恢复默认,还原快捷键"),
-        demo: .pane("hotkeys.panels"))
+        LocalizedStringResource("search.hotkeys.panels", defaultValue: "速查,恢复默认,全部恢复默认,还原快捷键"))
     case .hotkeysBlocked:
       Self.row(
         .hotkeys, "在这些 App 里停用",
-        LocalizedStringResource("search.hotkeys.blocked", defaultValue: "停用,屏蔽,不响应"),
-        demo: .pane("hotkeys.blocked"))
+        LocalizedStringResource("search.hotkeys.blocked", defaultValue: "停用,屏蔽,不响应"))
     case .hotkeysSecureInput:
       Self.row(
         .hotkeys, "输密码时加按 ⌃",
         LocalizedStringResource("search.hotkeys.secureInput", defaultValue: "密码,安全输入,不响应,没反应"),
-        keys: [Prefs.hotkeysSecureInputFallback], demo: .pane("hotkeys.secureInput"))
+        keys: [Prefs.hotkeysSecureInputFallback])
     case .hotkeysMouse:
       Self.row(
         .hotkeys, "鼠标按键",
         LocalizedStringResource(
           "search.hotkeys.mouse",
           defaultValue: "鼠标,中键,侧键,侧边键,鼠标键,按键,前进键,后退键,按键映射,鼠标按键映射,鼠标映射,侧键映射,改鼠标键,鼠标改键,鼠标侧键"),
-        keys: [Prefs.mouseButtonBindings], demo: .pane("hotkeys.mouse"))
+        keys: [Prefs.mouseButtonBindings])
     case .aboutAutoCheck:
       Self.row(
         .about, "自动检查更新", LocalizedStringResource("search.about.autoCheck", defaultValue: "更新"),
-        keys: [Prefs.updateAutoCheck], demo: .pane("about.autoCheck"))
+        keys: [Prefs.updateAutoCheck])
     case .aboutInstallOnQuit:
       Self.row(
         .about, "在后台下载新版本，退出时安装",
         LocalizedStringResource("search.about.installOnQuit", defaultValue: "更新,下载"),
-        keys: [Prefs.updateInstallOnQuit], demo: .pane("about.installOnQuit"))
+        keys: [Prefs.updateInstallOnQuit])
     case .aboutEarlyAccess:
       Self.row(
         .about, "抢先体验",
         LocalizedStringResource("search.about.earlyAccess", defaultValue: "更新,预发布,测试版,beta"),
-        keys: [Prefs.updateEarlyAccess], demo: .pane("about.earlyAccess"))
+        keys: [Prefs.updateEarlyAccess])
     }
   }
 
   var page: SettingsPage { info.page }
 
   var place: Place { info.place }
-
-  var demo: SettingsDemo { info.demo }
 
   /// 侧栏结果那一行下面写的位置：页名，挪进子页、「高级…」的写成「截图 › 截图历史」「截图 · 高级」
   var location: String {

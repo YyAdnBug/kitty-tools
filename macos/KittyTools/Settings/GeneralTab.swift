@@ -9,7 +9,6 @@
 // 同步 ›（SyncSection 原样搬进子页，行尾写上次同步）、备份与导出导入 ›（TransferSection 原样搬进子页）。
 // 「高级…」：呼出面板时挤压弹开、触控板触感、数据目录。
 // 页头画在自己的 NavigationStack 里，推进子页时一起换掉。
-// 「高级…」里的挤压弹开、触感、数据目录在页头预览和 ⓘ 里演（GeneralDemo.swift）。
 
 import AVFoundation
 import ServiceManagement
@@ -43,8 +42,6 @@ struct GeneralTab: View {
     .rawValue
   @AppStorage(Prefs.islandHidesInFullScreen) private var hidesInFullScreen = false
   @AppStorage(Prefs.islandHidesFromCapture) private var hidesFromCapture = false
-  /// 悬停预览：「高级…」里「挤压弹开」那一组顶上的舞台（设置改版 S10）
-  @State private var previewFocus = PreviewFocus()
   /// 界面语言（InterfaceLanguage：本 App 自己偏好域里的 AppleLanguages，不注册默认值，@AppStorage 读不到「没存过」）
   @State private var language = InterfaceLanguage.stored
   @State private var languageNeedsRelaunch = InterfaceLanguage.needsRelaunch
@@ -326,7 +323,6 @@ struct GeneralTab: View {
   /// 「高级…」表单：动效、数据目录（菜单栏图标挪进了「菜单栏 ›」，程序坞的图标挪到了外面）
   @ViewBuilder private var advanced: some View {
     Section {
-      PreviewStage(still: .squeeze)
       SettingRow(
         title: "呼出面板时挤压弹开",
         info: "剪贴板、启动器和翻译浮窗都这样；减弱动态效果时不弹。"
@@ -334,7 +330,6 @@ struct GeneralTab: View {
         Toggle("呼出面板时挤压弹开", isOn: $squeezeEntrance)
           .toggleStyle(.accentSwitch)
       }
-      .previews(.squeeze)
       .settingsAnchor(.generalSqueeze)
       SettingRow(
         title: "触控板触感",
@@ -342,19 +337,14 @@ struct GeneralTab: View {
       ) {
         Toggle("触控板触感", isOn: $haptics)
           .toggleStyle(.accentSwitch)
-      } demo: {
-        GeneralHapticsDemo(on: haptics)
       }
       .settingsAnchor(.generalHaptics)
     }
-    .environment(previewFocus)
     Section {
       // 设置在系统的偏好设置里、日志在系统日志里，都不在这个目录：说明里不提（2026-10-29 照 Windows 的「数据目录」加）
       LabeledContent {
         HStack(spacing: 8) {
-          InfoButton("剪贴板历史、便签、截图历史和每天的自动备份都存在这个文件夹里。", about: "数据目录") {
-            GeneralDataFolderDemo()
-          }
+          InfoButton("剪贴板历史、便签、截图历史和每天的自动备份都存在这个文件夹里。", about: "数据目录")
           Button("在访达中显示") { NSWorkspace.shared.open(AppDelegate.supportDirectory) }
             .accessibilityLabel("在访达中显示数据目录")
         }

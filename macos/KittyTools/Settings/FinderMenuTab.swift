@@ -330,9 +330,7 @@ struct FinderMenuTab: View {
     Section("新建文件") {
       LabeledContent {
         HStack(spacing: 8) {
-          InfoButton("放进这个文件夹的文件，右键「新建文件 ▸」里就多一项，新建时照它拷一份。", about: "模板文件夹") {
-            FinderTemplateDemo()
-          }
+          InfoButton("放进这个文件夹的文件，右键「新建文件 ▸」里就多一项，新建时照它拷一份。", about: "模板文件夹")
           Button("在访达中显示") { NewFile.showTemplates() }
         }
       } label: {
@@ -354,8 +352,6 @@ struct FinderMenuTab: View {
       ) {
         Toggle("在访达里用 ⌘X 剪切、⌘V 移动", isOn: $keys.revealsRows)
           .toggleStyle(.accentSwitch)
-      } demo: {
-        FinderKeysDemo(on: keys)
       }
       .onChange(of: keys) { WhatsNew.touch(section: "在访达里用 ⌘X 剪切、⌘V 移动", of: .finderMenu) }
       // 表单开着时从系统设置回来，当 key 的是表单不是设置窗（onSettingsBecameKey 不来）：App 回到前台时重查授权
@@ -395,8 +391,6 @@ struct FinderMenuTab: View {
       ) {
         Toggle("解压后把压缩包移到废纸篓", isOn: $trashAfterExtract)
           .toggleStyle(.accentSwitch)
-      } demo: {
-        FinderTrashAfterExtractDemo(on: trashAfterExtract)
       }
       .settingsAnchor(.finderTrashAfterExtract)
     }

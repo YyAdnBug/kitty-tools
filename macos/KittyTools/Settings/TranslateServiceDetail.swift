@@ -5,8 +5,6 @@
 // 模型列表，模型框打字时按已输入的字列出来（textInputSuggestions，macOS 15）；右边 ↻ 重新读取，取的时候转圈。
 // 从「+」新建的（厂商预设，D15）光标落在 API Key。
 // 工具栏「‹ 返回」/ ⌘[ 回列表（SettingsBackButton）。
-// 「设置的演示」第 3 批（2026-12-17，TranslateDemos.swift）：「启用」「讲解外文句子」「附加要求」行尾 ⓘ 里演浮窗里多一张它的卡、
-// 卡片多出重点词和句型、译文照要求改（D7：详情页不钉大舞台）；地址、密钥、协议、区域、模型这些连接配置不配。
 
 import SwiftUI
 
@@ -75,8 +73,6 @@ struct TranslateServiceDetail: View {
         SettingRow(title: "启用", info: "开着时翻译浮窗里多一张它的结果卡，按服务列表里的顺序排。") {
           Toggle("启用", isOn: service.isEnabled)
             .toggleStyle(.accentSwitch)
-        } demo: {
-          ServiceEnableDemo(service: current, on: current.isEnabled)
         }
         options(service)
         if current.kind == .ai { modelRow(service) }
@@ -183,9 +179,6 @@ struct TranslateServiceDetail: View {
           }
         )
         .toggleStyle(.accentSwitch)
-      } demo: {
-        ExplainSentencesDemo(
-          service: service.wrappedValue, on: service.wrappedValue.explainsSentences == true)
       }
       // 一段话：标题和说明在上、整行宽的输入框在下（右对齐的单行框放不下几句话）
       VStack(alignment: .leading, spacing: 6) {
@@ -196,9 +189,7 @@ struct TranslateServiceDetail: View {
               .font(.subheadline).foregroundStyle(.secondary)
           }
           Spacer(minLength: 8)
-          InfoButton("比如写「更口语一些」「术语保留英文」，翻译、查词、讲解时都照着做。", about: "附加要求") {
-            ExtraPromptDemo(written: !(service.wrappedValue.extraPrompt ?? "").isEmpty)
-          }
+          InfoButton("比如写「更口语一些」「术语保留英文」，翻译、查词、讲解时都照着做。", about: "附加要求")
         }
         TextField(
           "附加要求",

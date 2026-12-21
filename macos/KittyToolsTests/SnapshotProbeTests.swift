@@ -7484,23 +7484,6 @@ struct SnapshotProbeTests {
     }
   }
 
-  /// 设置 › 通用「高级…」里挤压弹开那一行的悬停预览（设置改版 S10）：开 / 关（落定），图以 settings-preview- 开头。几秒：
-  /// -only-testing:'KittyToolsTests/SnapshotProbeTests/settingsPreview()'
-  @Test(.enabled(if: directory != nil)) func settingsPreview() throws {
-    let out = try #require(Self.directory)
-    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
-    let suite = TestDefaults.name("kitty-snapshot-preview")
-    let prefs = try #require(UserDefaults(suiteName: suite))
-    defer { TestDefaults.remove(suite) }
-    let size = NSSize(width: 480, height: PreviewStage.height)
-    for on in [true, false] {
-      prefs.set(on, forKey: Prefs.panelSqueezeEntrance)
-      try snapshot(
-        PreviewStage(still: .squeeze, staged: (.squeeze, 1)).defaultAppStorage(prefs), size: size,
-        dark: false, to: "\(out)/settings-preview-squeeze-\(on ? "on" : "off").png")
-    }
-  }
-
   /// 刘海岛显示在主显示器（2026-12-08，设置 › 刘海岛「显示在」）：没有硬件刘海的主显示器上画出来的刘海（菜单栏高 24、宽 180），
   /// 垫一块壁纸和一条假的菜单栏看它在菜单栏里的样子：空着时指针停上去鼓起、耳朵（录屏、保持唤醒）和停在耳朵上鼓起、点开的卡片、
   /// 一行提示、那一张、音量提示；「空闲时也显示」打开时空着、指针停上去（idle-）；浅 / 深两种菜单栏（岛自己一直是黑的）。
@@ -10035,50 +10018,13 @@ extension SnapshotProbeTests {
     window.orderOut(nil)
   }
 
-  /// 设置的演示（2026-12-16 第 0 批）：ⓘ 弹出框小舞台共用的部件（时间轴、文件夹落入、键帽、触感波纹 + 开关、效果对比）、
-  /// 整行大卡（ThumbnailRow.Layout.largeCards）、ⓘ 弹出框小舞台（InfoDemoPopover），浅 / 深各一份，英文跑 -testLanguage en -testRegion US：
+  /// 设置的演示（2026-12-16 第 0 批）留下的：整行大卡（ThumbnailRow.Layout.largeCards）和行尾的试听钮（ⓘ 里的小舞台、
+  /// 它们共用的部件 2026-12-21 删了），浅 / 深各一份，英文跑 -testLanguage en -testRegion US：
   /// -only-testing:'KittyToolsTests/SnapshotProbeTests/settingsDemosFoundation()'
   @Test(.enabled(if: directory != nil)) func settingsDemosFoundation() throws {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     Prefs.registerDefaults()
-
-    /// 摆成 ⓘ 弹出框里那块的大小（104 高、控件底色）
-    func box(_ content: some View) -> some View {
-      content
-        .frame(maxWidth: .infinity)
-        .frame(height: InfoDemoPopover<EmptyView>.stageHeight)
-        .background(Color(nsColor: .controlBackgroundColor))
-        .clipShape(RoundedRectangle(cornerRadius: Style.Radius.card, style: .continuous))
-    }
-    let gallery = VStack(spacing: 12) {
-      box(
-        DemoCanvas(caption: Self.key("清空 → 常用从头学，收藏不动")) {
-          DemoTimeline(entries: ClipboardSketch.entries(dropping: 2), shift: 1)
-        })
-      box(DemoCanvas(caption: Self.key("数据库、图片、备份 → 都在这里")) { DemoFolderDrop(progress: 0.52) })
-      box(
-        DemoCanvas(caption: Self.key("⌘X 再 ⌘V → 文件挪过来")) {
-          DemoKeyCombo(keys: ["⌘", "X"], held: true, lit: true)
-        })
-      box(
-        DemoCanvas(caption: Self.key("触控板触感")) {
-          HStack(spacing: 18) {
-            DemoHapticRipple(enabled: true, pulse: 0.72)
-            DemoToggleIndicator(isOn: true)
-          }
-        })
-      box(
-        DemoCanvas(caption: Self.key("清晰度")) {
-          DemoCompareFrame(selected: .left, leftMeter: 0.42, rightMeter: 0.88) {
-            ThumbnailBlock(radius: 4).frame(width: 54, height: 28)
-          } right: {
-            ThumbnailBlock(radius: 4).frame(width: 54, height: 28).opacity(0.6)
-          }
-        })
-    }
-    .padding(16)
-    .frame(width: 520)
 
     let cards = Form {
       Section {
@@ -10128,7 +10074,7 @@ extension SnapshotProbeTests {
           title: Self.key("截图时播放快门声"),
           info: Self.key("拷贝、存储、钉图时响；还要 系统设置 › 声音 里的「播放用户界面音效」开着。截图翻译、识字不出声。")
         ) {
-          DemoAuditionButton(enabled: true) {}
+          AuditionButton(enabled: true) {}
           Toggle(String(localized: "截图时播放快门声"), isOn: .constant(true))
             .toggleStyle(.accentSwitch)
         }
@@ -10137,25 +10083,11 @@ extension SnapshotProbeTests {
     .formStyle(.grouped)
     .frame(width: 520, height: 260)
 
-    let popover = InfoDemoPopover(
-      text: Self.key("收藏和片段一直留着，不算在里面。")
-    ) {
-      DemoCanvas {
-        DemoTimeline(entries: ClipboardSketch.entries(dropping: 2), shift: 1)
-      }
-    }
-
     for dark in [false, true] {
       let suffix = dark ? "-dark" : ""
       try snapshot(
-        gallery, size: NSSize(width: 520, height: 640), dark: dark,
-        to: "\(out)/demo-primitives-gallery\(suffix).png")
-      try snapshot(
         cards, size: NSSize(width: 520, height: 260), dark: dark,
         to: "\(out)/demo-large-cards\(suffix).png")
-      try snapshot(
-        popover, size: NSSize(width: 324, height: 176), dark: dark,
-        to: "\(out)/demo-info-popover\(suffix).png")
     }
   }
 }

@@ -42,12 +42,9 @@ struct SearchEngineDetail: View {
           TextField(
             "网址", text: binding.urlTemplate, prompt: Text("https://example.com/search?q={query}"))
           if !engine.isQuicklink {
-            // ⓘ 里演没有本地结果时它在不在兜底的那几行里（「设置的演示」第 2 批，D7）
             SettingRow(title: "没有本地结果时用它兜底", info: "启动器里搜不到本地的东西时，用这个网站搜你打的字。") {
               Toggle("没有本地结果时用它兜底", isOn: binding.enabled)
                 .toggleStyle(.accentSwitch)
-            } demo: {
-              FallbackDemo(mode: .engine(engine.enabled))
             }
           }
         } footer: {

@@ -564,10 +564,6 @@ struct LocalizationTests {
       "启动器「awake …」后面那截里的「无限期」「到 / 直到」这些说法、关键词：解析输入用，中英都认"
     ),
     ("KittyTools/Launcher/WebSearch.swift", ["防息屏"], false, "保持唤醒的关键词：不能再当网页搜索的关键词"),
-    (
-      "KittyTools/Settings/LauncherDemos.swift", ["拼"], false,
-      "设置演示里菜单栏上拼音输入法的标记：照系统的样子画，是图标不是界面文字（第 2 批）"
-    ),
     ("KittyTools/Launcher/SystemCommands.swift", [], true, "系统命令另外认的中文叫法：只进搜索名，不显示"),
     (
       "KittyTools/Translate/WordLookup.swift", ["美 /rʌn/", "píngguǒ"], true,

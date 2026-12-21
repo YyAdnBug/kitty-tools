@@ -904,7 +904,12 @@ struct SettingsListTests {
     main.contentView.scroll(to: NSPoint(x: 0, y: 100))
     main.reflectScrolledClipView(main.contentView)
     try await settle()
-    let offset = main.documentVisibleRect.minY
+    // 连顶上的 inset 一起比：根页多建的那一份藏着，回来接手的那份滚动视图有时不在工具栏下面垫 inset（46 pt），
+    // 同一个位置 documentVisibleRect.minY 差一截（2026-12-21 删演示窗格后暴露的）
+    func position(_ scroll: NSScrollView) -> CGFloat {
+      scroll.documentVisibleRect.minY + scroll.contentInsets.top
+    }
+    let offset = position(main)
     #expect(offset > 50)
     let rows = LauncherCommandsSection.rows(scripts: [])
     let last = try #require(rows.last)
@@ -925,7 +930,7 @@ struct SettingsListTests {
     try await settle()
     #expect(navigation.path.isEmpty && window.title == SettingsPage.launcher.title)
     let returned = try #require(form(content))
-    #expect(abs(returned.documentVisibleRect.minY - offset) < 2)
+    #expect(abs(position(returned) - offset) < 2)
     navigation.focusedCommand = last.id
     navigation.path = [LauncherCommandsPage.route]
     try await settle()

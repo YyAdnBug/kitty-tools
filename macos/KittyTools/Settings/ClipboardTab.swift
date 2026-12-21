@@ -3,7 +3,6 @@
 // 精确匹配，体检 A11）。面板位置、透镜、图片行、链接预览在第一组（2026-12-10 手测反馈：原来在「高级…」里，不好找）。
 // 「高级…」：面板大小、图片里的文字。
 // 片段展开的两节 2026-12-05 跟着片段挪到 设置 › 片段（SnippetsTab）。
-// 「高级…」的面板大小、识别文字在 ⓘ 里演（ClipboardDemos.swift）。
 // 上限类设置改了立即生效（执行一次清理）；会删掉东西时先问（第四轮体检 E4，取消就不改）。控件分工（Whisker §6）：
 // > 5 项弹出菜单、3–5 项单选（选项字长、英文横排放不下的用弹出菜单）。排除的 App 跟着偏好走：同步 / 导入换了列表，开着的
 // 页面跟上，改的时候也从偏好现读（E19）。
@@ -233,8 +232,7 @@ struct ClipboardTab: View {
       PanelSizeRow(
         detail: "拖面板的边改大小", info: "拖左右两边改宽度，拖下边改最多显示几行。",
         widthKey: Prefs.clipboardPanelWidth,
-        heightKey: Prefs.clipboardPanelRows, defaultWidth: Style.listPanelWidth,
-        demo: AnyView(PanelSizeDemo(kind: .clipboard))
+        heightKey: Prefs.clipboardPanelRows, defaultWidth: Style.listPanelWidth
       )
       // 卡片样式横跨屏幕、高度固定，不看这里（issue #88）
       .disabled(panelStyle == "cards")
@@ -242,14 +240,11 @@ struct ClipboardTab: View {
     }
     .gated(by: .clipboard)
     Section("内容") {
-      // ⓘ 里演搜图里的字找到这张图（「设置的演示」第 2 批，D7）
       SettingRow(
         title: "识别图片中的文字，用于搜索", info: "图片进历史后在这台 Mac 上识别里面的文字，搜索时也搜它；不上传。"
       ) {
         Toggle("识别图片中的文字，用于搜索", isOn: $imageOCR)
           .toggleStyle(.accentSwitch)
-      } demo: {
-        ClipboardOCRDemo(on: imageOCR)
       }
       .settingsAnchor(.clipboardOCR)
     }

@@ -9,7 +9,7 @@
 // 朗读速度。「翻译历史」：记不记、保留条数、导出、清空（关着翻译也能导出、清空）。
 // 「高级…」：译文字号（真卡片实时预览，和浮窗 ⌘± 是同一个值）、面板大小、段内换行。
 // 页头画在自己的 NavigationStack 里，推进时一起换掉。控件分工（Whisker §6）：2–3 项分段、3–5 项单选、> 5 项弹出菜单。
-// 截图翻译那一行是两张缩略图（「长什么样」的二选一）；单词发音、朗读速度行里有试听；「高级…」的面板大小、接起换行在 ⓘ 里演。
+// 截图翻译那一行是两张缩略图（「长什么样」的二选一）；单词发音、朗读速度行里有试听。
 
 import AppKit
 import SwiftUI
@@ -290,7 +290,7 @@ struct TranslateTab: View {
         ) {
           HStack(spacing: 8) {
             // 试听：照现在选的念一个词（真人发音开着时会把这个词发给有道，同浮窗里的喇叭）
-            DemoAuditionButton { speaker.toggleWord("hello") }
+            AuditionButton { speaker.toggleWord("hello") }
             Picker("英文单词发音", selection: wordVoice) {
               ForEach(WordVoice.allCases, id: \.self) { Text(plain: $0.title).tag($0) }
             }
@@ -301,7 +301,7 @@ struct TranslateTab: View {
         LabeledContent {
           HStack(spacing: 8) {
             // 试听：照现在选的速度用系统声音读一句（界面是什么语言就读什么语言的）
-            DemoAuditionButton {
+            AuditionButton {
               let sample = String(localized: "这是朗读速度的试听，原文、译文和单词都按这个速度读。")
               speaker.toggle(sample, language: Lang.detect(sample))
             }
@@ -404,19 +404,15 @@ struct TranslateTab: View {
       PanelSizeRow(
         detail: "拖浮窗的边改大小", info: "拖左右两边改宽度，拖下边改最高多高（内容少时照样变矮）。",
         widthKey: Prefs.translatePanelWidth,
-        heightKey: Prefs.translatePanelMaxHeight, defaultWidth: TranslatePanelView.defaultWidth,
-        demo: AnyView(TranslatePanelSizeDemo())
+        heightKey: Prefs.translatePanelMaxHeight, defaultWidth: TranslatePanelView.defaultWidth
       )
       .settingsAnchor(.translatePanelSize)
-      // ⓘ 里演 PDF 里断开的行接成一段再翻（「设置的演示」第 3 批，D7）
       SettingRow(
         title: "翻译前把同一段里的换行接起来（适合 PDF 复制的文字）",
         info: "PDF 里复制出来的文字常常一行一断：开着时先把同一段里的行接起来再翻，空行照样分段。"
       ) {
         Toggle("翻译前把同一段里的换行接起来（适合 PDF 复制的文字）", isOn: $removeNewlines)
           .toggleStyle(.accentSwitch)
-      } demo: {
-        RemoveNewlinesDemo(on: removeNewlines)
       }
       .settingsAnchor(.translateRemoveNewlines)
     }

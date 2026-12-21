@@ -211,7 +211,7 @@ struct ExternalNoticesPage: View {
     // 喇叭 + 试听（「设置的演示」声音一类）：真的放选的那一声；「不响」时停用
     return LabeledContent {
       HStack(spacing: 8) {
-        DemoAuditionButton(enabled: !current.isEmpty) { ReminderSound.play(current, preview: true) }
+        AuditionButton(enabled: !current.isEmpty) { ReminderSound.play(current, preview: true) }
         picker
       }
     } label: {

@@ -160,7 +160,7 @@ struct IslandMediaPage: View {
           .settingsAnchor(.islandTrackPeek)
           // 三张缩略图（「设置的演示」第 5 批）：岛上播放卡片的跳动条、进度条照选的颜色
           ThumbnailRow(
-            title: "跳动条和进度条的颜色", caption: IslandDemoText.mediaColor(color),
+            title: "跳动条和进度条的颜色", caption: IslandCaption.mediaColor(color),
             options: Island.MediaColor.allCases,
             name: {
               switch $0 {
@@ -290,7 +290,7 @@ struct IslandCalendarPage: View {
         // 三张缩略图（「设置的演示」第 5 批）：照常 / 四边亮一圈 / 全屏卡
         let alert = NextEvent.StartAlert(rawValue: eventAlert) ?? .normal
         ThumbnailRow(
-          title: "日程开始时", caption: IslandDemoText.eventAlert(alert),
+          title: "日程开始时", caption: IslandCaption.eventAlert(alert),
           info: "边框、全屏上能直接加入会议；开着专注模式、开会、录屏时照常",
           options: NextEvent.StartAlert.allCases,
           name: { String(localized: $0.titleResource) },
@@ -304,7 +304,7 @@ struct IslandCalendarPage: View {
         .settingsAnchor(.islandEventAlert)
         // 试听真的放那一声（Chime 的系统提示音；关着时不能点，同截图的快门声）
         SettingRow(title: "日程开始时响一声", subtitle: "刘海上倒数的那个日程开始的那一刻") {
-          DemoAuditionButton(enabled: eventChime, help: "试听日程开始时的那一声") {
+          AuditionButton(enabled: eventChime, help: "试听日程开始时的那一声") {
             NSSound(named: Chime.Sound.event.rawValue)?.play()
           }
           Toggle("日程开始时响一声", isOn: $eventChime)
@@ -313,7 +313,7 @@ struct IslandCalendarPage: View {
         .disabled(!nextEvent)
         .settingsAnchor(.islandEventChime)
         SettingRow(title: "整点报时", subtitle: "每到整点响一声轻的；开着专注模式、开会、录屏或录音时不响") {
-          DemoAuditionButton(enabled: hourlyChime, help: "试听整点报时") {
+          AuditionButton(enabled: hourlyChime, help: "试听整点报时") {
             NSSound(named: Chime.Sound.hourly.rawValue)?.play()
           }
           Toggle("整点报时", isOn: $hourlyChime)
@@ -522,7 +522,7 @@ struct IslandFocusPage: View {
           .settingsAnchor(.islandFocusPinned)
           // 试听真的放那一声（Chime 的系统提示音）
           SettingRow(title: "睡眠模式打开时响一声", subtitle: "一声轻的提示音；录屏、录音时不响") {
-            DemoAuditionButton(enabled: focusSleepSound, help: "试听睡眠模式打开时的那一声") {
+            AuditionButton(enabled: focusSleepSound, help: "试听睡眠模式打开时的那一声") {
               NSSound(named: Chime.Sound.sleep.rawValue)?.play()
             }
             Toggle("睡眠模式打开时响一声", isOn: $focusSleepSound)

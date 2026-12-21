@@ -5,7 +5,6 @@
 // 「命令和别名 ›」（LauncherCommandsPage），按键行。面板位置（屏幕上方 / 跟随鼠标 / 上次位置，同翻译浮窗）在第一组
 // （2026-12-10 从「高级…」挪出来）。「高级…」：呼出时切英文输入法、面板大小、清空使用记录（管数据，功能关着也能点）。
 // 命令和别名只有一层，直接和主表切换。其他子页用 NavigationStack 管多层推进。
-// 「高级…」的输入法、面板大小、清空使用记录和网页搜索、命令和别名这些详情页在 ⓘ 里演（LauncherDemos.swift）。
 // 按键说明不写在这里（N11，进快捷键速查表）；启动器没有固定，失焦就收起（N8）。
 
 import SwiftUI
@@ -237,25 +236,21 @@ struct LauncherTab: View {
   /// 「高级…」表单：输入法、面板大小、清空使用记录（管数据，功能关着也能点；确认框挂在表单里）
   @ViewBuilder private var advanced: some View {
     Section {
-      // ⓘ 里演菜单栏的输入法标记跟着换（「设置的演示」第 2 批，D7）
       SettingRow(title: "呼出时切到英文输入法", subtitle: "只在搜索框里，离开后恢复", info: "要搜中文时先关掉。") {
         Toggle("呼出时切到英文输入法", isOn: $romanInput)
           .toggleStyle(.accentSwitch)
-      } demo: {
-        RomanInputDemo(on: romanInput)
       }
       .settingsAnchor(.launcherRomanInput)
       PanelSizeRow(
         detail: "拖面板的边改大小", info: "拖左右两边改宽度，拖下边改最多显示几行。",
         widthKey: Prefs.launcherPanelWidth,
-        heightKey: Prefs.launcherPanelRows, defaultWidth: Style.listPanelWidth,
-        demo: AnyView(PanelSizeDemo(kind: .launcher))
+        heightKey: Prefs.launcherPanelRows, defaultWidth: Style.listPanelWidth
       )
       .settingsAnchor(.launcherPanelSize)
     }
     .gated(by: .launcher)
     Section {
-      // 确认框挂在按钮上（挂在 Section 上会分到每一行）；行尾 ⓘ 里演常用落进废纸篓、收藏留着（「设置的演示」第 2 批）
+      // 确认框挂在按钮上（挂在 Section 上会分到每一行）
       HStack {
         DangerButton("清空使用记录…") { confirmsClear = true }
           .confirmationDialog("清空启动器的使用记录？", isPresented: $confirmsClear) {
@@ -264,9 +259,7 @@ struct LauncherTab: View {
             Text("「常用」和按使用习惯的排序会从头开始学，收藏不动。")
           }
         Spacer(minLength: 8)
-        InfoButton("清掉的是每样东西用过几次、什么时候用的；收藏和别名不动。", about: "清空使用记录…") {
-          ClearUsageDemo()
-        }
+        InfoButton("清掉的是每样东西用过几次、什么时候用的；收藏和别名不动。", about: "清空使用记录…")
       }
       .settingsAnchor(.launcherClearUsage)
     } header: {

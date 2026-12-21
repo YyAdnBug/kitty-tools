@@ -1153,21 +1153,18 @@ struct PanelSizeRow: View {
   let widthKey: String
   let heightKey: String
   let defaultWidth: CGFloat
-  /// ⓘ 里的小舞台（「设置的演示」第 2 批 D7：剪贴板、启动器的拖边改大小）；nil = 只有说明
-  let demo: AnyView?
   @AppStorage private var width: Double
   @AppStorage private var height: Double
 
   init(
     detail: LocalizedStringResource, info: LocalizedStringResource? = nil, widthKey: String,
-    heightKey: String, defaultWidth: CGFloat, demo: AnyView? = nil
+    heightKey: String, defaultWidth: CGFloat
   ) {
     self.detail = detail
     self.info = info
     self.widthKey = widthKey
     self.heightKey = heightKey
     self.defaultWidth = defaultWidth
-    self.demo = demo
     _width = AppStorage(wrappedValue: 0, widthKey)
     _height = AppStorage(wrappedValue: 0, heightKey)
   }
@@ -1175,11 +1172,7 @@ struct PanelSizeRow: View {
   var body: some View {
     LabeledContent {
       HStack(spacing: 8) {
-        if let info, let demo {
-          InfoButton(info, about: "面板大小") { demo }
-        } else if let info {
-          InfoButton(info, about: "面板大小")
-        }
+        if let info { InfoButton(info, about: "面板大小") }
         Button("恢复默认大小") {
           width = Double(defaultWidth)
           UserDefaults.standard.removeObject(forKey: heightKey)
@@ -1193,26 +1186,17 @@ struct PanelSizeRow: View {
   }
 }
 
-/// 行尾、组标题旁的 ⓘ（设置改版 S5；2026-12-16「设置的演示」D7 扩展）：
-/// 原理、隐私、具体规则、举例收在这里，点开一块能选字的说明（callout、宽 280）；
-/// 「高级…」表单和详情页里的行还可以附一块小舞台（demo），点开上面演一遍、下面一句说明（InfoDemoPopover）。
+/// 行尾、组标题旁的 ⓘ（设置改版 S5）：原理、隐私、具体规则、举例收在这里，点开一块能选字的说明（callout、宽 280）。
 /// 读屏不点开也听得到全文（hint），不另挂 help
-struct InfoButton<Demo: View>: View {
+struct InfoButton: View {
   let text: LocalizedStringResource
   /// 是哪一行 / 哪一组的说明（读屏的名字）
   let about: LocalizedStringResource
-  let hasDemo: Bool
-  @ViewBuilder let demo: () -> Demo
   @State private var shows = false
 
-  init(
-    _ text: LocalizedStringResource, about: LocalizedStringResource,
-    @ViewBuilder demo: @escaping () -> Demo
-  ) {
+  init(_ text: LocalizedStringResource, about: LocalizedStringResource) {
     self.text = text
     self.about = about
-    self.hasDemo = true
-    self.demo = demo
   }
 
   var body: some View {
@@ -1227,98 +1211,66 @@ struct InfoButton<Demo: View>: View {
     // 功能、上一级开关关着时说明照样能看（原来副标题、页脚的字淡着也能读）：外层的 .disabled 管不到它
     .environment(\.isEnabled, true)
     .popover(isPresented: $shows, arrowEdge: .bottom) {
-      if hasDemo {
-        InfoDemoPopover(text: text, demo: demo)
-          .appAccent()
-      } else {
-        Text(plain: text)
-          .font(.callout)
-          .multilineTextAlignment(.leading)
-          .textSelection(.enabled)
-          .fixedSize(horizontal: false, vertical: true)
-          .frame(width: 280, alignment: .leading)
-          .padding(12)
-          .appAccent()
-      }
+      Text(plain: text)
+        .font(.callout)
+        .multilineTextAlignment(.leading)
+        .textSelection(.enabled)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: 280, alignment: .leading)
+        .padding(12)
+        .appAccent()
     }
     .accessibilityLabel(Text("「\(String(localized: about))」的说明"))
     .accessibilityHint(Text(plain: text))
   }
 }
 
-extension InfoButton where Demo == EmptyView {
-  init(_ text: LocalizedStringResource, about: LocalizedStringResource) {
-    self.text = text
-    self.about = about
-    self.hasDemo = false
-    self.demo = { EmptyView() }
-  }
-}
-
-/// ⓘ 弹出框里带演示舞台时的内容（D7，「高级…」表单和详情页里的行共用；截图自检也可以直接摆它）
-struct InfoDemoPopover<Demo: View>: View {
-  static var width: CGFloat { 300 }
-  static var stageHeight: CGFloat { 104 }
-
-  let text: LocalizedStringResource
-  @ViewBuilder let demo: () -> Demo
+/// 声音设置行行尾的「试听」图标钮（快门声、日程、整点、睡眠、外来提示、单词发音、朗读速度共用）：放的是真的声音。
+/// 视觉重心按 Style.opticalOffset 微调，点一下强调色闪亮并播放回调
+struct AuditionButton: View {
+  var enabled: Bool = true
+  var help: LocalizedStringResource = "试听"
+  let action: () -> Void
+  @State private var pulsing = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: Style.Radius.card, style: .continuous)
-    VStack(alignment: .leading, spacing: 10) {
-      demo()
-        .frame(maxWidth: .infinity)
-        .frame(height: Self.stageHeight)
-        .background(Color(nsColor: .controlBackgroundColor))
-        .clipShape(shape)
-        .overlay(shape.hairlineBorder())
-        .accessibilityHidden(true)
-      Text(plain: text)
-        .font(.callout)
-        .multilineTextAlignment(.leading)
-        .textSelection(.enabled)
-        .fixedSize(horizontal: false, vertical: true)
+    Button {
+      action()
+      guard !reduceMotion else { return }
+      pulsing = true
+      Task {
+        try? await Task.sleep(for: .milliseconds(350))
+        pulsing = false
+      }
+    } label: {
+      Image(systemName: "speaker.wave.2.fill")
+        .font(.system(size: 13, weight: .medium))
+        .foregroundStyle(pulsing ? Style.brand : .secondary)
+        .offset(Style.opticalOffset("speaker.wave.2.fill", size: 13))
+        .scaleEffect(pulsing ? 1.12 : 1)
+        .animation(Style.Motion.pop.curve, value: pulsing)
     }
-    .frame(width: Self.width, alignment: .leading)
-    .padding(12)
+    .buttonStyle(.borderless)
+    .disabled(!enabled)
+    .help(Text(plain: help))
+    .accessibilityLabel(Text(plain: help))
   }
 }
 
-/// 带 ⓘ 的一行（设置改版 S5；D7 可附 ⓘ 弹出框里的小舞台演示）：左边标题（可挂「新」）和一句副标题，右边 ⓘ + 控件，间距 8
-/// （同系统设置 › 通用 › 共享）。控件的标签藏起来（读屏照旧读它的标题）；开关写 .toggleStyle(.accentSwitch)。不带 ⓘ 的行不用它
-struct SettingRow<Control: View, Demo: View>: View {
+/// 带 ⓘ 的一行（设置改版 S5）：左边标题（可挂「新」）和一句副标题，右边 ⓘ + 控件，间距 8（同系统设置 › 通用 › 共享）。
+/// 控件的标签藏起来（读屏照旧读它的标题）；开关写 .toggleStyle(.accentSwitch)。不带 ⓘ 的行不用它
+struct SettingRow<Control: View>: View {
   let title: LocalizedStringResource
   var subtitle: LocalizedStringResource? = nil
   var info: LocalizedStringResource? = nil
   var isNew = false
-  let hasDemo: Bool
   @ViewBuilder let control: Control
-  @ViewBuilder let demo: () -> Demo
-
-  init(
-    title: LocalizedStringResource, subtitle: LocalizedStringResource? = nil,
-    info: LocalizedStringResource, isNew: Bool = false,
-    @ViewBuilder control: () -> Control, @ViewBuilder demo: @escaping () -> Demo
-  ) {
-    self.title = title
-    self.subtitle = subtitle
-    self.info = info
-    self.isNew = isNew
-    self.hasDemo = true
-    self.control = control()
-    self.demo = demo
-  }
 
   var body: some View {
     LabeledContent {
       HStack(spacing: 8) {
-        if let info {
-          if hasDemo {
-            InfoButton(info, about: title, demo: demo)
-          } else {
-            InfoButton(info, about: title)
-          }
-        }
+        if let info { InfoButton(info, about: title) }
         control.labelsHidden()
       }
     } label: {
@@ -1331,57 +1283,21 @@ struct SettingRow<Control: View, Demo: View>: View {
   }
 }
 
-extension SettingRow where Demo == EmptyView {
-  init(
-    title: LocalizedStringResource, subtitle: LocalizedStringResource? = nil,
-    info: LocalizedStringResource? = nil, isNew: Bool = false,
-    @ViewBuilder control: () -> Control
-  ) {
-    self.title = title
-    self.subtitle = subtitle
-    self.info = info
-    self.isNew = isNew
-    self.hasDemo = false
-    self.control = control()
-    self.demo = { EmptyView() }
-  }
-}
-
-/// 分组标题 + 右边的 ⓘ（解释一整组的，原来写在页脚里的那段）；「高级…」里的名单还可以附 ⓘ 弹出框的小舞台（D7，第 2 批）
-struct InfoHeader<Demo: View>: View {
+/// 分组标题 + 右边的 ⓘ（解释一整组的，原来写在页脚里的那段）
+struct InfoHeader: View {
   let title: LocalizedStringResource
   let info: LocalizedStringResource
-  let hasDemo: Bool
-  @ViewBuilder let demo: () -> Demo
 
-  init(
-    _ title: LocalizedStringResource, info: LocalizedStringResource,
-    @ViewBuilder demo: @escaping () -> Demo
-  ) {
+  init(_ title: LocalizedStringResource, info: LocalizedStringResource) {
     self.title = title
     self.info = info
-    self.hasDemo = true
-    self.demo = demo
   }
 
   var body: some View {
     HStack(spacing: 6) {
       Text(plain: title)
-      if hasDemo {
-        InfoButton(info, about: title, demo: demo)
-      } else {
-        InfoButton(info, about: title)
-      }
+      InfoButton(info, about: title)
     }
-  }
-}
-
-extension InfoHeader where Demo == EmptyView {
-  init(_ title: LocalizedStringResource, info: LocalizedStringResource) {
-    self.title = title
-    self.info = info
-    self.hasDemo = false
-    self.demo = { EmptyView() }
   }
 }
 

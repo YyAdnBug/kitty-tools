@@ -8,8 +8,7 @@
 // 「+」›「新提醒」推进来的（fresh）还没存：画的是它，第一次改动、或点页头的「添加」时才加进列表（Reminder.saving），没改就
 // 离开的不留；启动器一句话认出的重复提醒也这样推进来、预填好（产品体检 C4：认出来不等于对，用户看一眼再存）。
 // 「进入状态屏」那一档靠状态屏插件：没添加时分段里没有它，下面一行灰着的「进入状态屏」+「添加状态屏」（P6，不写说明）。
-// 演示（2026-12-17「设置的演示」第 8 批，画法在 ReminderDetailDemos.swift）：「提醒方式」是整行四张大卡；标题、说明、重复、
-// 多久自己收起、进入哪个状态、专注模式时也照常提醒、没理会时再催行尾 ⓘ 里演一遍；声音、提示音行上一个喇叭，点了真的放。
+// 「提醒方式」是整行四张大卡（ReminderAlertThumbnail，画在 ThumbnailRow.swift）；声音、提示音行上一个喇叭，点了真的放。
 
 import AppKit
 import SwiftUI
@@ -27,9 +26,6 @@ struct ReminderDetail: View {
   @AppStorage(Prefs.reminders) private var data: Data?
   @AppStorage(Feature.statusScreen.prefsKey) private var statusScreenOn = Feature.statusScreen
     .defaultOn
-  @AppStorage(Feature.island.prefsKey) private var islandOn = Feature.island.defaultOn
-  /// 设置 › 提醒「专注模式开着时」那一档（「专注模式时也照常提醒」关着时照它演）
-  @AppStorage(Prefs.remindersDuringFocus) private var during = ReminderFocusStyle.light.rawValue
   @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
 
   private func dismiss() {
@@ -120,8 +116,6 @@ struct ReminderDetail: View {
               }, prompt: Text("如 喝水")
             )
             .frame(maxWidth: 260)
-          } demo: {
-            ReminderTextDemo(line: .title, reminder: editing)
           }
           SettingRow(title: "说明", info: "写在标题下面一行，字小一点。") {
             TextField(
@@ -134,8 +128,6 @@ struct ReminderDetail: View {
               }, prompt: Text("可不填")
             )
             .frame(maxWidth: 260)
-          } demo: {
-            ReminderTextDemo(line: .detail, reminder: editing)
           }
           SymbolGrid(selection: binding.symbol)
         } footer: {
@@ -212,8 +204,6 @@ struct ReminderDetail: View {
               Text($0 == 0 ? String(localized: "点了才收") : Reminder.durationTitle($0)).tag($0)
             }
           }
-        } demo: {
-          ReminderFullCloseDemo(seconds: editing.fullSeconds, reminder: editing)
         }
       }
       if editing.alert == .status {
@@ -228,8 +218,6 @@ struct ReminderDetail: View {
           ) {
             ForEach(statuses) { Text($0.displayTitle).tag($0.id) }
           }
-        } demo: {
-          ReminderStatusDemo(preset: Self.status(for: editing, in: statuses), reminder: editing)
         }
       }
       // 拍板 B4：要紧的穿过专注模式（同系统通知的「时间敏感」）
@@ -239,13 +227,6 @@ struct ReminderDetail: View {
       ) {
         Toggle("专注模式时也照常提醒", isOn: binding.duringFocus)
           .toggleStyle(.accentSwitch)
-      } demo: {
-        ReminderDuringFocusDemo(
-          on: editing.duringFocus,
-          outcome: ReminderDemoOutcome(
-            ReminderFocusStyle(rawValue: during) ?? .light,
-            islandAdded: plugins.map { $0.contains(.island) } ?? islandOn),
-          reminder: editing)
       }
     } header: {
       Text(
@@ -264,7 +245,7 @@ struct ReminderDetail: View {
       // 喇叭 + 试听（「设置的演示」声音一类）：提示音真的放选的那一声，朗读标题真的念；「无」时停用
       LabeledContent {
         HStack(spacing: 8) {
-          DemoAuditionButton(enabled: editing.sound != .none) { audition(editing) }
+          AuditionButton(enabled: editing.sound != .none) { audition(editing) }
           Picker("声音", selection: binding.sound) {
             ForEach(Reminder.Sound.allCases, id: \.self) { Text($0.title).tag($0) }
           }
@@ -332,7 +313,7 @@ struct ReminderDetail: View {
     // 喇叭 + 试听（「设置的演示」声音一类）：真的放选的那一声
     return LabeledContent {
       HStack(spacing: 8) {
-        DemoAuditionButton { ReminderSound.play(editing.chime, preview: true) }
+        AuditionButton { ReminderSound.play(editing.chime, preview: true) }
         picker
       }
     } label: {
@@ -390,8 +371,6 @@ struct ReminderDetail: View {
       info: "隔这么久再响一次；点了「知道了」或「稍后」就不再催。"
     ) {
       picker
-    } demo: {
-      ReminderNagDemo(minutes: editing.nagMinutes)
     }
     if isCustom {
       let minutes = Binding {
@@ -485,8 +464,6 @@ private struct ScheduleSection: View {
         ) {
           ForEach(Reminder.Schedule.Repeat.allCases, id: \.self) { Text($0.title).tag($0) }
         }
-      } demo: {
-        ReminderCalendarDemo(schedule: schedule, now: now)
       }
       switch schedule.kind {
       case .once:

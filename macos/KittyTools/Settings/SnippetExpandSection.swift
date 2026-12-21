@@ -183,13 +183,10 @@ struct SnippetExcludedSection: View {
       .orderedListFrame(rows: excluded.count)
       .onDeleteCommand(perform: removeSelected)
     } header: {
-      // ⓘ 里演普通 App 展开、名单里的 App 关键词原样留着（「设置的演示」第 2 批，D7）
       InfoHeader(
         "在这些 App 里不展开片段",
         info: "列表里的 App 在前台时，打关键词照原样留着。密码框不用放进来：输密码时系统不让任何程序看到按键。默认放着几个密码管理器。"
-      ) {
-        SnippetExcludedDemo()
-      }
+      )
       .settingsAnchor(.snippetsExcluded)
       .listEditing {
         ListEditBar(removeTitle: "移除所选的 App", canRemove: selection != nil, remove: removeSelected) {

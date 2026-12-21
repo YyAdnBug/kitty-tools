@@ -246,9 +246,6 @@ struct ExportSheet: View {
       symbol: "square.and.arrow.up", title: "导出设置与数据", detail: "勾选要写进文件的内容。",
       action: "导出…", canAct: canExport, act: export
     ) {
-      // 勾上的几类飞进文件、带密钥时上锁（「设置的演示」第 7 批）
-      TransferPreview(
-        sections: SettingsArchive.Section.allCases, chosen: sections, sealed: sealsSecrets)
       ForEach(SettingsArchive.Section.allCases) { section in
         Toggle(isOn: isSelected(section, in: $sections)) {
           TransferLabel(title: section.titleResource, detail: detail(of: section))
@@ -444,8 +441,6 @@ struct ImportSheet: View {
       title: origin == nil ? "导入设置与数据" : "从备份恢复", detail: "\(headline)",
       action: origin == nil ? "导入" : "恢复", canAct: !sections.isEmpty, act: importSelected
     ) {
-      // 勾上的几类从文件飞进这台 Mac（「设置的演示」第 7 批）
-      TransferPreview(sections: archive.sections, chosen: sections, importing: true)
       ForEach(archive.sections) { section in
         Toggle(isOn: isSelected(section, in: $sections)) {
           TransferLabel(title: section.titleResource, detail: detail(of: section))

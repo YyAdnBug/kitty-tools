@@ -1,5 +1,5 @@
 // 「设置的演示」最后一批（便签页、「屏幕边缘」子页、便签插件的介绍页）的截图自检：便签大小的四张缩略图，两页和介绍页各拍一整页。
-// 设置页、介绍页上的演示 2026-12-18 改成右边的演示窗格（SettingsPaneSnapshotsText.swift），原来那几块舞台删了。浅 / 深各一张，英文加
+// 设置页、介绍页上的演示都删了（2026-12-18 舞台、2026-12-21 右边的演示窗格）。浅 / 深各一张，英文加
 // -testLanguage en -testRegion US；十几秒，图以 notes-demo- 开头：
 // -only-testing:'KittyToolsTests/SnapshotProbeTests/settingsDemosNotes()'。偏好全在临时偏好域里，不碰 Dev 版的。
 
