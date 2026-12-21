@@ -1,6 +1,5 @@
-// 「设置的演示」第 9 批（访达右键、保持唤醒、转文字、睡眠关蓝牙、平滑滚动、键位映射、触控板手势「高级…」，连七个介绍页）的截图自检：
-// 「高级…」里的 ⓘ 弹出框（浅深各一张）和一排几个的缩略图；几页、「高级…」表单、七个介绍页各拍一整页。
-// 页头的舞台 2026-12-18 改成右边的演示窗格（窗格的截图在 SettingsPaneSnapshots*.swift），原来那几张舞台图删了。
+// 「设置的演示」第 9 批（访达右键、保持唤醒、转文字、睡眠关蓝牙、平滑滚动、键位映射、触控板手势「高级…」，连七个介绍页）留下的截图自检：
+// 触控板手势一排几个的缩略图；几页、「高级…」表单、七个介绍页各拍一整页（「高级…」ⓘ 里的小舞台 2026-12-21 删了）。
 // 偏好一律放临时域（用完删），不碰 Dev 版的偏好；名单由参数直接给。
 // 用法：TEST_RUNNER_KITTY_SNAPSHOT_DIR=<目录> xcodebuild … test -only-testing:'KittyToolsTests/SnapshotProbeTests/settingsDemosPlugins()'
 // 图以 b9- 开头。
@@ -25,70 +24,8 @@ extension SnapshotProbeTests {
       for (key, value) in values { defaults.set(value, forKey: key) }
       return defaults
     }
-    func grid(_ name: String, _ views: [AnyView]) throws {
-      let rows = (views.count + 2) / 3
-      for dark in [false, true] {
-        try snapshot(
-          Grid(horizontalSpacing: 14, verticalSpacing: 14) {
-            ForEach(0..<rows, id: \.self) { row in
-              GridRow(alignment: .top) {
-                ForEach(row * 3..<min(views.count, row * 3 + 3), id: \.self) { views[$0] }
-              }
-            }
-          }.padding(14), size: NSSize(width: 1020, height: CGFloat(rows) * 200 + 30), dark: dark,
-          to: "\(out)/\(name)\(dark ? "-dark" : "").png")
-      }
-    }
-    func pop(_ text: LocalizedStringResource, _ demo: some View) -> AnyView {
-      AnyView(InfoDemoPopover(text: text) { demo })
-    }
-    let usual = try prefs([:])
 
-    // MARK: 访达右键「高级…」的 ⓘ
-    try grid(
-      "b9-finder-popovers",
-      [
-        pop("放进这个文件夹的文件，右键「新建文件 ▸」里就多一项。", FinderTemplateDemo(staged: 0)),
-        pop("放进这个文件夹的文件，右键「新建文件 ▸」里就多一项。", FinderTemplateDemo(staged: 2)),
-        pop("剪切之后按 ⌘V 是移动。", FinderKeysDemo(on: true, staged: 1)),
-        pop("剪切之后按 ⌘V 是移动。", FinderKeysDemo(on: true, staged: 2)),
-        pop("剪切之后按 ⌘V 是移动。", FinderKeysDemo(on: false, staged: 2)),
-        pop("解压好了，压缩包挪进废纸篓。", FinderTrashAfterExtractDemo(on: true, staged: 1)),
-        pop("解压好了，压缩包挪进废纸篓。", FinderTrashAfterExtractDemo(on: true, staged: 2)),
-        pop("解压好了，压缩包挪进废纸篓。", FinderTrashAfterExtractDemo(on: false, staged: 2)),
-      ])
-
-    // MARK: 触控板手势「高级…」
-    let edges = try prefs([
-      FingerGesture.Edge.left.effectKey: EdgeEffect.brightness.rawValue,
-      FingerGesture.Edge.right.effectKey: EdgeEffect.volume.rawValue,
-      FingerGesture.Edge.top.effectKey: EdgeEffect.switchApps.rawValue,
-      FingerGesture.Edge.left.stepKey: 0.02,
-      FingerGesture.Edge.right.stepKey: 0.2,
-      FingerGesture.Edge.left.hapticsKey: EdgeHaptics.light.rawValue,
-      FingerGesture.Edge.right.hapticsKey: EdgeHaptics.strong.rawValue,
-      FingerGesture.Edge.bottom.hapticsKey: EdgeHaptics.off.rawValue,
-      FingerGesture.Edge.left.fineKey: true,
-    ])
-    func edge(_ view: some View) -> AnyView { AnyView(view.defaultAppStorage(edges)) }
-    try grid(
-      "b9-trackpad-popovers",
-      [
-        edge(pop("手指顺着边滑多远算一步。", EdgeStepDemo(edge: .left, effect: .brightness, staged: 1))),
-        edge(pop("手指顺着边滑多远算一步。", EdgeStepDemo(edge: .left, effect: .brightness, staged: 2))),
-        edge(pop("手指顺着边滑多远算一步。", EdgeStepDemo(edge: .right, effect: .volume, staged: 2))),
-        AnyView(
-          pop("手指顺着边滑多远算一步。", EdgeStepDemo(edge: .bottom, effect: .off, staged: 2))
-            .defaultAppStorage(usual)),
-        edge(pop("滑过一步时触控板震一下。", EdgeHapticsDemo(edge: .left, effect: .brightness, staged: 2))),
-        edge(pop("滑过一步时触控板震一下。", EdgeHapticsDemo(edge: .top, effect: .switchApps, staged: 2))),
-        edge(pop("滑过一步时触控板震一下。", EdgeHapticsDemo(edge: .right, effect: .volume, staged: 2))),
-        edge(pop("滑过一步时触控板震一下。", EdgeHapticsDemo(edge: .bottom, effect: .seek, staged: 2))),
-        edge(pop("亮度、音量每一步只走四分之一格。", EdgeFineDemo(edge: .left, effect: .brightness, staged: 2))),
-        edge(pop("亮度、音量每一步只走四分之一格。", EdgeFineDemo(edge: .right, effect: .volume, staged: 2))),
-        edge(pop("亮度、音量每一步只走四分之一格。", EdgeFineDemo(edge: .top, effect: .switchApps, staged: 2))),
-        edge(pop("亮度、音量每一步只走四分之一格。", EdgeFineDemo(edge: .left, effect: .brightness, staged: 0))),
-      ])
+    // MARK: 触控板手势「高级…」一排几个的缩略图
     for dark in [false, true] {
       try snapshot(
         HStack(spacing: 10) {
@@ -146,7 +83,8 @@ extension SnapshotProbeTests {
       ),
     ]
     let intros: [Feature] = [
-      .finderMenu, .keepAwake, .transcribe, .bluetoothSnooze, .smoothScroll, .appShortcuts,
+      .snippets, .finderMenu, .keepAwake, .transcribe, .bluetoothSnooze, .smoothScroll,
+      .appShortcuts,
       .keyRemapping,
     ]
     let introPages = intros.map { plugin in

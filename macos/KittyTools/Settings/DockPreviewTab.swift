@@ -11,9 +11,7 @@
 // 和它的「收起方式」（隐藏 / 最小化，Prefs.dockPreviewClickStyle，默认隐藏）、「有多扇窗口时」全部收起 / 只收最前面的
 // （只在最小化时列出）/ 不收（Prefs.dockPreviewClickMultiple，默认全部收起），这两行开关关着时变灰；功能关着时都变灰。
 // 程序坞预览那一组的缩略图大小、列哪些窗口还是定死的（拍板 C1 C5）。页头画在自己的 NavigationStack 里（家族色青），推进子页时一起换掉。
-// 演示（2026-12-18 改右侧窗格）：设置窗右边一栏画写实的程序坞、弹出的窗口和切换器（DockPreviewPane.swift，骨架 SettingsDemoPane.swift），
-// 停在哪一行就指它管的那一块，「外观与窗口」子页同；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。
-// 「收起方式」照旧是两张缩略图（隐藏 / 最小化，DockClickStyleThumbnail，在本文件末尾）。
+// 「收起方式」是两张缩略图（隐藏 / 最小化，DockClickStyleThumbnail，在本文件末尾）。
 
 import SwiftUI
 
@@ -50,8 +48,6 @@ struct DockPreviewTab: View {
   private var page: some View {
     VStack(spacing: 0) {
       PageHeader(page: .dockPreview)
-      // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
-      SettingsPaneStrip(page: .dockPreview)
       // 从系统设置授权回来，设置窗重新当 key 时重查「权限」组（同通用页；只认设置窗自己，F3）
       form.onSettingsBecameKey { accessChecks += 1 }
     }
@@ -140,9 +136,7 @@ struct DockPreviewTab: View {
       Section {
         if let center {
           HotKeyRow(target: .global(.windowSwitcher), center: center)
-            .paneRow(.dockPreviewSwitcher, detail: "keys")
           HotKeyRow(target: .global(.windowSwitcherApp), center: center)
-            .paneRow(.dockPreviewSwitcher, detail: "appKeys")
         }
         Toggle(isOn: $replaceCmdTab) {
           Text("换掉系统的 ⌘Tab")
@@ -162,9 +156,8 @@ struct DockPreviewTab: View {
         ) {
           navigation?.path = [SettingsSubpage.dockPreviewSwitcher.route]
         }
-        .paneRow(.dockPreviewSwitcher, detail: "more")
       } header: {
-        // 锚在标题上（挂在整组上会套在「换掉系统的 ⌘Tab」那一行外面，停上去两行抢着报给窗格）
+        // 锚在标题上（挂在整组上，描圈会套在「换掉系统的 ⌘Tab」那一行外面）
         NewTitle("切换窗口", page: .dockPreview, fresh: navigation?.fresh ?? [])
           .settingsAnchor(.dockPreviewSwitcher)
       } footer: {

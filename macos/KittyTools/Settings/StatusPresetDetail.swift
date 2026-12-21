@@ -7,8 +7,8 @@
 // 输入框绑的是一份草稿：存进偏好的标题 / 说明去了首尾空白、截到上限，边打边收拾会吃掉正在打的空格；标题删光了重打时
 // 留着原来的标题（空标题存不下）。有问题（没标题、超长）时页头的摘要换成橙色说明，不拦着改。
 // 工具栏「‹ 返回」/ ⌘[ 回列表（SettingsBackButton）。这里没有「进入」「试一下」：进入会拦住键盘鼠标。
-// 演示（2026-12-17「设置的演示」第 8 批，画法在 StatusScreenDemo.swift）：「样式」是整行四张大卡、「电源」三张小缩略图；标题、说明、
-// 鼠标和触控板也拦、显示时间、自动结束行尾 ⓘ 里演一遍；图标那一行中间的预览一直放选中的表情（原来就有）。
+// 「样式」是整行四张大卡、「电源」三张小缩略图（2026-12-17「设置的演示」第 8 批，画在 ThumbnailRow.swift）；
+// 图标那一行中间的预览一直放选中的表情。
 
 import SwiftUI
 
@@ -74,8 +74,6 @@ struct StatusPresetDetail: View {
             }, prompt: Text("如 马上回来")
           )
           .frame(maxWidth: 260)
-        } demo: {
-          StatusTextDemo(line: .title)
         }
         SettingRow(title: "说明", info: "写在标题下面一行，字小一点。") {
           TextField(
@@ -88,8 +86,6 @@ struct StatusPresetDetail: View {
             }, prompt: Text("可不填")
           )
           .frame(maxWidth: 260)
-        } demo: {
-          StatusTextDemo(line: .detail)
         }
         SymbolGrid(selection: binding.symbol)
       } footer: {
@@ -107,8 +103,6 @@ struct StatusPresetDetail: View {
           SettingRow(title: "鼠标和触控板也拦", info: "键盘一直拦着。关掉时鼠标照常能点，用它按住顶上的胶囊两秒就退出。") {
             Toggle("鼠标和触控板也拦", isOn: binding.blocksPointer)
               .toggleStyle(.accentSwitch)
-          } demo: {
-            StatusPointerDemo(blocks: editing.blocksPointer)
           }
         }
         // 告示下面那行「几点开始 · 已经多久」（issue #61：不想让人看出离开了多久）；熄屏、不遮屏本来就没有
@@ -119,8 +113,6 @@ struct StatusPresetDetail: View {
           ) {
             Toggle("显示时间", isOn: binding.showsTime)
               .toggleStyle(.accentSwitch)
-          } demo: {
-            StatusClockDemo(shows: editing.showsTime)
           }
         }
         StatusPreview(preset: stored, animated: true)
@@ -131,12 +123,10 @@ struct StatusPresetDetail: View {
           title: "电源", caption: Self.powerCaption(editing.power),
           options: StatusPreset.Power.allCases, name: { $0.title }, selection: binding.power
         ) { StatusPowerThumbnail(power: $0) }
-        // 横排单选包进 LabeledContent：贴着右边线；ⓘ 里演倒数走完告示收起
+        // 横排单选包进 LabeledContent：贴着右边线
         LabeledContent {
           HStack(spacing: 8) {
-            InfoButton("过了这么久自己退出状态屏，不用按住 Esc。", about: "自动结束") {
-              StatusAutoEndDemo(minutes: editing.autoEndMinutes)
-            }
+            InfoButton("过了这么久自己退出状态屏，不用按住 Esc。", about: "自动结束")
             Picker("自动结束", selection: binding.autoEndMinutes) {
               ForEach(StatusPreset.autoEndChoices, id: \.self) {
                 Text(StatusPreset.autoEndTitle($0)).tag($0)

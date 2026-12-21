@@ -1,8 +1,6 @@
 // 设置 › 全部插件 › 一个插件的介绍（2026-11-17 插件页改版 A5，PLAN §10「插件页改版」）：没添加的插件点进来看到的那一页，
 // 启动器「添加…插件」也带到这里（G1）。页头（色块、名字、一句话）下面：「添加」那一行、能做什么（两三条）、怎么用（一句 +
 // 它的全局动作和现在的键，自动列）、要的授权（一项一行，现查这台给没给）、关于（后台、同步）。不放截图（拍板 A5）；
-// 这个插件用起来的样子画在右边的演示窗格里（2026-12-18 起，PluginsPane：就是它自己那一页窗格的那一张；原来是表单最上面一块
-// 一直演的小舞台），窗格收着时页头退回一条矮的。
 // 添加了以后这一页留着，那一行换成「已添加」+「打开设置」。声明都在 Shell/Plugin.swift；没有刘海屏的 Mac 上刘海岛换一套说法
 // （产品体检 A4，Feature.blurb(notch:) 这几个）。
 
@@ -40,7 +38,6 @@ struct PluginIntroPage: View {
       ) {
         KindTile(symbol: plugin.page.symbol, color: plugin.page.color, size: 40)
       }
-      SettingsPaneStrip(page: .plugins)
       Form {
         Section {
           LabeledContent {
@@ -111,7 +108,5 @@ struct PluginIntroPage: View {
     .navigationTitle(plugin.title)
     .toolbar { SettingsBackButton { dismiss() } }
     .onSettingsBecameKey { checks += 1 }
-    // 右边的演示窗格画这个插件用起来的样子（PluginsPane）：推进来的这一层自己挂一次
-    .settingsPane()
   }
 }

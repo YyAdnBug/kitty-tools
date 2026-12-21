@@ -1,7 +1,4 @@
 // 设置 › 键位映射。选择键盘后编辑它的系统映射规则。
-// 演示（2026-12-18 改右侧窗格）：设置窗右边一栏画一把键盘，换掉的键和它换成的键（KeyRemappingPane.swift，骨架 SettingsDemoPane.swift）；
-// 停在「键盘」那一行画一个例子，停在一条规则上、选好了的那一对的「添加映射」上画那一对；窗口窄了窗格收起，页头退回一条
-// （SettingsPaneStrip）。插件介绍页也由窗格画。
 // 规则下面一行「鼠标按键 ›」指到 快捷键 › 鼠标按键（鼠标键在那边按一下就录，不用填 HID 编号，2026-12-18 可发现性）。
 
 import SwiftUI
@@ -18,20 +15,16 @@ struct KeyRemappingTab: View {
   private var saved: [RemapRule] { keyboard.map(remapping.rules(for:)) ?? [] }
   private var from: UInt64? { source == 0 ? HIDKey.customID(customSource) : source }
   private var to: UInt64? { target == 0 ? HIDKey.customID(customTarget) : target }
-  /// 选好了的一对（还没添加时窗格也照它画）
+  /// 选好了的一对（还没添加）
   private var pending: RemapRule? {
     guard let from, let to, from != to else { return nil }
     return RemapRule(source: from, target: to)
   }
 
   var body: some View {
-    VStack(spacing: 0) {
-      // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
-      SettingsPaneStrip(page: .keyRemapping)
-      form
-    }
-    .onAppear { remapping.refresh(recheck: true) }
-    .onSettingsBecameKey { remapping.refresh(recheck: true) }
+    form
+      .onAppear { remapping.refresh(recheck: true) }
+      .onSettingsBecameKey { remapping.refresh(recheck: true) }
   }
 
   private var form: some View {
@@ -47,7 +40,6 @@ struct KeyRemappingTab: View {
             }
           }
         }
-        // 窗格里画一个例子（Caps Lock → Esc）；停在下面一条规则上画那一条
         .settingsAnchor(.keyRemappingKeyboard)
 
         if let problem = remapping.configProblem {
@@ -89,9 +81,6 @@ struct KeyRemappingTab: View {
         } label: {
           Text(verbatim: "\(HIDKey.title(rule.source)) → \(HIDKey.title(rule.target))")
         }
-        .paneRow(
-          .keyRemappingKeyboard,
-          detail: KeyRemappingPane.detail(source: rule.source, target: rule.target))
       }
       keyPicker("源键", hint: "在选的键盘上按的那个键", selection: $source, custom: $customSource)
       keyPicker(
@@ -100,10 +89,6 @@ struct KeyRemappingTab: View {
         if let pending { remapping.save(pending, for: keyboard) }
       }
       .disabled(pending == nil)
-      // 选好了还没添加的那一对：窗格里照它画
-      .paneRow(
-        .keyRemappingKeyboard,
-        detail: pending.map { KeyRemappingPane.detail(source: $0.source, target: $0.target) } ?? "")
     } header: {
       Text("映射规则")
     }

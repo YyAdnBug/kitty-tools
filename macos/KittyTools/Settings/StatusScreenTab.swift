@@ -5,9 +5,7 @@
 // 「有人碰键盘或鼠标时显示怎么退出」开关、退出密码（4–8 位数字，存钥匙串，Passcode.swift；2026-10-11 用户要求）、
 // 怎么退出和「它不是安全措施」的说明；「权限」（辅助功能，进入时拦住键盘鼠标要它；缺的时候排到最上面，插件页改版 C2）和最后
 // 「关于这个插件」（后台、同步、移除）。页头画在自己的 NavigationStack 里，推进时一起换掉。列表直接读写偏好里的 JSON（Prefs.statusScreenPresets）：菜单栏、启动器每次现读，改了就跟上。
-// 演示（2026-12-18 改右侧窗格）：设置窗右边一栏画真的状态屏画面盖住一小块桌面（StatusScreenPane.swift，骨架
-// SettingsDemoPane.swift），停在哪一行就指它管的那一块，停在列表里的哪个状态上换成它；窗口窄了窗格收起，页头退回一条矮的
-// （SettingsPaneStrip）。详情页（StatusPresetDetail）照旧是行右的缩略图和 ⓘ。
+// 详情页（StatusPresetDetail）是行右的缩略图和 ⓘ。
 // 这一页没有「进入」「试一下」这类按钮：进入会拦住键盘鼠标，只从菜单栏、启动器、全局快捷键进。
 // 界面里不写「锁」字（定位是告示加防误触，mac-overlay-panel §11）。
 
@@ -51,8 +49,6 @@ struct StatusScreenTab: View {
     NavigationStack(path: Bindable(navigation).path) {
       VStack(spacing: 0) {
         PageHeader(page: .statusScreen)
-        // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
-        SettingsPaneStrip(page: .statusScreen)
         form
       }
       .navigationTitle(SettingsPage.statusScreen.title)
@@ -225,8 +221,6 @@ struct StatusScreenTab: View {
           move: { presets = StatusPreset.moving(preset.id, by: $0, in: presets) }
         )
         .tag(preset.id)
-        // 停在哪个状态上，窗格里换成它盖住屏幕
-        .paneRow(.statusList, detail: preset.id)
       }
       .onMove { from, to in
         var list = presets

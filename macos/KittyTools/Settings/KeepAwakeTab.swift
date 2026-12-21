@@ -7,9 +7,6 @@
 // 「自动停」——锁屏后停（只在「屏幕也不熄」那一档起作用）、电量低时停（阈值几档）（2026-12-17 全局优化 C1，都默认开；
 //   合上盖子系统照样睡写在组标题的 ⓘ 里）；
 // 最后「关于这个插件」：后台、同步，和「移除」（关掉开关，设置留着；移除后这一页就看不到了，SettingsRoot 带回插件页）。
-// 演示（2026-12-18 右侧窗格推到全部页）：设置窗右边一栏画一小块桌面（KeepAwakePane.swift，骨架 SettingsDemoPane.swift）：
-// 菜单栏的杯子、刘海上挂着的保持唤醒、时段、名单里的 App；锁屏后停、电量低时停停在行上循环演。窗口窄了窗格收起，页头退回一条矮的
-// （SettingsPaneStrip）。插件介绍页也由窗格画。
 
 import SwiftUI
 
@@ -34,11 +31,7 @@ struct KeepAwakeTab: View {
   }
 
   var body: some View {
-    VStack(spacing: 0) {
-      // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
-      SettingsPaneStrip(page: .keepAwake)
-      form
-    }
+    form
   }
 
   private var form: some View {
@@ -71,7 +64,6 @@ struct KeepAwakeTab: View {
             }
           }
         }
-        .paneRow(.keepAwakeNow, detail: "row")
       } header: {
         InfoHeader(
           "现在", info: "也能在菜单栏、主界面里开，或者在启动器里输入「awake 2小时」「保持唤醒 到18点」。重启电脑、退出 Kitty Tools 后不再保持。"
@@ -93,7 +85,6 @@ struct KeepAwakeTab: View {
           Text("在时段里自动开始、出了时段自动停；手动开的那一段优先")
         }
         .settingsAnchor(.keepAwakeSchedule)
-        // 哪几天、全天、从、到：窗格里指那一天的时间条（各自一行）
         Group {
           WeekdayRow(
             days: Binding {
@@ -102,14 +93,10 @@ struct KeepAwakeTab: View {
               update { $0.weekdays = Set(days) }
             }
           )
-          .paneRow(.keepAwakeSchedule, detail: "days")
           Toggle("全天", isOn: scheduleBinding(\.allDay))
-            .paneRow(.keepAwakeSchedule, detail: "allDay")
           if !schedule.allDay {
             DatePicker("从", selection: clock(\.start), displayedComponents: .hourAndMinute)
-              .paneRow(.keepAwakeSchedule, detail: "start")
             DatePicker("到", selection: clock(\.end), displayedComponents: .hourAndMinute)
-              .paneRow(.keepAwakeSchedule, detail: "end")
           }
         }
         .disabled(!schedule.isOn)
@@ -169,7 +156,6 @@ struct KeepAwakeTab: View {
       .scrollContentBackground(.hidden)
       .orderedListFrame(rows: apps.count)
       .onDeleteCommand(perform: removeSelectedApp)
-      .paneRow(.keepAwakeApps, detail: "list")
     } header: {
       InfoHeader(
         "这些 App 开着时",

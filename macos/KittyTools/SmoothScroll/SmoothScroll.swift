@@ -136,7 +136,18 @@ import Synchronization
       strength: defaults.object(forKey: Prefs.smoothScrollStrength) as? Int ?? 50,
       speed: defaults.object(forKey: Prefs.smoothScrollSpeed) as? Int ?? 100,
       reverseVertical: defaults.bool(forKey: Prefs.smoothScrollReverseVertical),
-      reverseHorizontal: defaults.bool(forKey: Prefs.smoothScrollReverseHorizontal))
+      reverseHorizontal: defaults.bool(forKey: Prefs.smoothScrollReverseHorizontal),
+      accelerates: defaults.object(forKey: Prefs.smoothScrollAccelerates) as? Bool ?? true,
+      smoothsHorizontal: defaults.object(forKey: Prefs.smoothScrollHorizontal) as? Bool ?? true,
+      optionAction: modifierAction(Prefs.smoothScrollOptionAction, in: defaults),
+      controlAction: modifierAction(Prefs.smoothScrollControlAction, in: defaults))
+  }
+
+  /// 按住 ⌥ / ⌃ 做什么：偏好里是别的、认不出的都当原样
+  static func modifierAction(_ key: String, in defaults: UserDefaults)
+    -> ScrollSmoothing.ModifierAction
+  {
+    defaults.string(forKey: key).flatMap(ScrollSmoothing.ModifierAction.init(rawValue:)) ?? .raw
   }
 
   /// 照插件开关、授权起 / 停，设置和前台 App 跟上（启动时、偏好变了时 AppDelegate 调）：没变不动

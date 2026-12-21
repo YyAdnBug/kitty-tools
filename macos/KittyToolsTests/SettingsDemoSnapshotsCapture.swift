@@ -1,6 +1,5 @@
-// 「设置的演示」第 4 批（截图页、录制页）的截图自检：「高级…」ⓘ 弹出框里的小舞台、识字 / 窗口阴影的缩略图，和截图页、两个子页、
-// 「高级…」、录制页、录制「高级…」整页（功能开着）。外面和子页的行 2026-12-18 起在右边的演示窗格里，截图在
-// SettingsPaneSnapshotsCapture.swift。
+// 「设置的演示」第 4 批（截图页、录制页）留下的截图自检：识字 / 窗口阴影的缩略图，和截图页、两个子页、「高级…」、录制页、
+// 录制「高级…」整页（功能开着；「高级…」ⓘ 里的小舞台 2026-12-21 删了）。
 // 浅 / 深各一张，英文加 -testLanguage en -testRegion US；几十秒，图以 settings-demo-capture- 开头：
 // -only-testing:'KittyToolsTests/SnapshotProbeTests/settingsDemosCapture()'。偏好全在临时偏好域里（选过的保存文件夹是一个
 // 临时文件夹的路径，只记名字、不碰它），不碰 Dev 版的偏好和钥匙串。
@@ -53,43 +52,6 @@ extension SnapshotProbeTests {
       Prefs.screenshotPicksText: true,
     ])
 
-    // ⓘ 弹出框（D7）：说明照真的写（目录里的原文当 key）
-    func popover(_ text: String, _ demo: some View) -> AnyView {
-      AnyView(InfoDemoPopover(text: Self.key(text)) { demo }.defaultAppStorage(usual))
-    }
-    let jpeg = "存储、拖出去、拷贝成文件、共享的都是 JPG；拷贝的图像照旧是 PNG。截图历史里留的原图不变。"
-    let oneX = "存储、拖出去、拷贝、共享的都按这个大小。截图历史里留的原图不变。"
-    let delay = "数完再冻结屏幕、开始框选，工具提示、菜单这类一按键就消失的也截得到。倒数时按 Esc 或点 ✕ 取消，点数字马上截；快捷键在快捷键页设。"
-    let reveal = "挪动了就重新计时，所以划过菜单栏不会叫出来。"
-    let pin = "⌘C 拷贝。空白处照旧拖着挪，按住 ⌥ 在哪都能挪。"
-    let ocr = "面板收起两分钟后释放识字模型占用的内存，下次识字时要重新加载。关掉后模型一直留着，开着截图或翻译时启动就在后台加载好，第一次识字快一点。"
-    let fps = "60 fps 更顺，文件大约大一半；大屏上可能录不满 60。"
-    let codec = "HEVC 同样的画面小三分之一左右，部分 App 和旧设备可能放不了。"
-    let immediate = "按快捷键（或点菜单栏、启动器里的「录音」）先在屏幕底部打开录音控制条，点 ● 或再按一次才开始录。"
-    let popovers: [AnyView] = [
-      popover(jpeg, ShotFormatDemo(jpeg: false, staged: 1)),
-      popover(jpeg, ShotFormatDemo(jpeg: true, staged: 1)),
-      popover(oneX, ShotScaleDemo(oneX: false, staged: 1)),
-      popover(oneX, ShotScaleDemo(oneX: true, staged: 1)),
-      popover(delay, ShotDelayDemo(seconds: 5, staged: 0)),
-      popover(delay, ShotDelayDemo(seconds: 10, staged: 3)),
-      popover(reveal, ClotheslineDelayDemo(delay: 0.6, enabled: true, staged: 2)),
-      popover(reveal, ClotheslineDelayDemo(delay: 0.3, enabled: true, staged: 3)),
-      popover(reveal, ClotheslineDelayDemo(delay: 0.3, enabled: false, staged: 3)),
-      popover(reveal, ClotheslineDelayDemo(delay: 0.3, enabled: true, zone: .right, staged: 2)),
-      popover(reveal, ClotheslineDelayDemo(delay: 0.3, enabled: true, zone: .whole, staged: 3)),
-      popover(pin, PinTextDemo(on: true, staged: 2)),
-      popover(pin, PinTextDemo(on: false, staged: 2)),
-      popover(ocr, ReleaseOCRDemo(on: true, staged: 2)),
-      popover(ocr, ReleaseOCRDemo(on: false, staged: 2)),
-      popover(fps, FrameRateDemo(fps: 30, staged: 1)),
-      popover(fps, FrameRateDemo(fps: 60, staged: 1)),
-      popover(codec, CodecDemo(hevc: false, staged: 1)),
-      popover(codec, CodecDemo(hevc: true, staged: 1)),
-      popover(immediate, StartsImmediatelyDemo(on: true, staged: 1)),
-      popover(immediate, StartsImmediatelyDemo(on: false, staged: 1)),
-      popover(immediate, StartsImmediatelyDemo(on: false, staged: 2)),
-    ]
     // 识字、窗口阴影的两张缩略图（两种选中）
     let thumbnails = AnyView(
       Form {
@@ -112,20 +74,6 @@ extension SnapshotProbeTests {
 
     for dark in [false, true] {
       let suffix = dark ? "-dark" : ""
-      let rows = stride(from: 0, to: popovers.count, by: 2).map {
-        Array(popovers[$0..<min($0 + 2, popovers.count)])
-      }
-      try snapshot(
-        VStack(alignment: .leading, spacing: 12) {
-          ForEach(rows.indices, id: \.self) { row in
-            HStack(alignment: .top, spacing: 12) {
-              ForEach(rows[row].indices, id: \.self) { rows[row][$0] }
-            }
-          }
-        }
-        .padding(16),
-        size: NSSize(width: 700, height: CGFloat(rows.count) * 250 + 40), dark: dark,
-        to: "\(out)/settings-demo-capture-popovers\(suffix).png")
       try snapshot(
         thumbnails, size: NSSize(width: 560, height: 500), dark: dark,
         to: "\(out)/settings-demo-capture-thumbnails\(suffix).png")

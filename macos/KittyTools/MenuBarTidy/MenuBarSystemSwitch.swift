@@ -4,10 +4,12 @@
 // - 数据（2026-12-10 本机只读 + 写入探针，共享笔记 notes.md）：控制中心的偏好（组容器 group.com.apple.controlcenter）里
 //   `trackedApplications` 是一段 Data，里面是二进制 plist 的数组、键值交替（Swift 编码非字符串键的字典）：键 `{bundle: {_0: id}}`，
 //   值 `{isAllowed, location, menuItemLocations}`。只改值里的 `isAllowed`，别的一个字节不动；数组里没有的 App（系统还没记过它）拨不了。
-// - 读写走 cfprefsd 的私有函数 `_CFPreferences{Copy,Set,Synchronize}…WithContainer`（CoreFoundation，按名字现取，取不到就没有
-//   这种方式）。写完同步一下系统当场认（探针：图标当场消失，不用推菜单栏）。cfprefsd 第一次要用户在打开面板里选一次那份文件才肯读
-//   （requestAccess），之后不用再选。#101：27.2.1 上即使回读一致，菜单栏也可能没变；能用只在 27.0.1 上验过（27.1、27.2.0 没验），
-//   所以只在 27.0 上用，27.1 起不再访问这份偏好，包括恢复旧账。
+// - 读写走公开的 CFPreferences，domain 写那份文件的**绝对路径、去掉 .plist**（照 Disbar；2026-12-21 起）。原来用 cfprefsd 的私有
+//   函数 `_CFPreferences…WithContainer`：#101 里 27.2.1 上回读一致、菜单栏却没变，27.1 起整个停用了。2026-12-20 本机 27.3（26C62）
+//   写入探针：公开接口 + 路径 domain，关掉一个 App 1.5 s 内从菜单栏消失、16 s 后还藏着（白名单同时开着也照样），打开 1.5 s 内回来，
+//   不用「先开再关」、不用重启系统菜单栏进程（探针在终端里跑，用的是终端自己的授权）。Kitty 自己（Dev 版测试宿主实测）没选过
+//   那份文件时公开、私有两种读法都读不到，所以第一次仍要用户在打开面板里选一次（requestAccess，同 Thaw 的「菜单栏布局访问」）。
+// - 回读一致不代表菜单栏变了（#101）：MenuBarTidy 拨完 2 秒用辅助功能看菜单栏上还画不画着关掉的 App，还画着就换回白名单。
 // - **只拨自己关的**：Kitty 关过哪些记在账本 Prefs.menuBarTidySwitchedOff（这台 Mac 自己的，不注册默认值），先记账再写；打开只打开账上的。
 //   用户自己在系统设置里关掉的 App 不碰。停（移除插件、退出、换回白名单）= 账上的全部打开、清账；启动时插件没添加着但账上还有（上次崩了）也打开。
 // - 都是本机进程间的同步调用（读一次 1–80 ms），在主线程、只在要拨的那一刻调（MenuBarTidy 按「该关哪些」变了才来）。
@@ -17,17 +19,6 @@ import UniformTypeIdentifiers
 import os
 
 nonisolated enum MenuBarSystemSwitch {
-  private typealias CopyFn =
-    @convention(c) (CFString, CFString, CFString, CFString, CFString) ->
-    Unmanaged<CFPropertyList>?
-  private typealias SetFn =
-    @convention(c) (
-      CFString, CFPropertyList?, CFString, CFString, CFString, CFString
-    ) -> Void
-  private typealias SyncFn =
-    @convention(c) (CFString, CFString, CFString, CFString) -> DarwinBoolean
-
-  private static var domain: CFString { "group.com.apple.controlcenter" as CFString }
   private static var key: CFString { "trackedApplications" as CFString }
 
   /// 组容器的根目录（cfprefsd 认的 container）和那份偏好文件
@@ -39,27 +30,16 @@ nonisolated enum MenuBarSystemSwitch {
     containerURL.appending(path: "Library/Preferences/group.com.apple.controlcenter.plist")
   }
 
-  /// #101：文件授权、函数存在、进程内能读回都不能证明系统采用了改动。只认验过的 27.0，别的版本在验证前不试写。
+  /// CFPreferences 的 domain：那份文件的绝对路径、去掉 .plist
+  private static var domain: CFString { fileURL.deletingPathExtension().path as CFString }
+
+  /// 27 上用（15–26 用分隔线，不碰这份偏好）。公开接口验过 27.3，私有接口验过 27.0.1；28 没验，先不试
   static func supports(_ version: OperatingSystemVersion) -> Bool {
-    version.majorVersion == 27 && version.minorVersion == 0
+    version.majorVersion == 27
   }
 
-  private static let functions: (copy: CopyFn, set: SetFn, sync: SyncFn)? = {
-    guard supports(ProcessInfo.processInfo.operatingSystemVersion),
-      let handle = dlopen(
-        "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", RTLD_NOW),
-      let copy = dlsym(handle, "_CFPreferencesCopyValueWithContainer"),
-      let set = dlsym(handle, "_CFPreferencesSetValueWithContainer"),
-      let sync = dlsym(handle, "_CFPreferencesSynchronizeWithContainer")
-    else { return nil }
-    return (
-      unsafeBitCast(copy, to: CopyFn.self), unsafeBitCast(set, to: SetFn.self),
-      unsafeBitCast(sync, to: SyncFn.self)
-    )
-  }()
-
-  /// 这台系统上有这种方式（系统版本和私有函数都要满足）
-  static var isAvailable: Bool { functions != nil }
+  /// 这台系统上有这种方式
+  static let isAvailable = supports(ProcessInfo.processInfo.operatingSystemVersion)
 
   /// 升级后第一次启动插件就换回默认方式。旧账要留给用户核对，不能当成已经恢复。
   static func fallBackIfUnavailable(_ defaults: UserDefaults, available: Bool = isAvailable) -> Bool
@@ -73,14 +53,11 @@ nonisolated enum MenuBarSystemSwitch {
 
   /// 现在的 trackedApplications：先同步一下（从 cfprefsd 重新读，不拿进程里缓存的旧样子）；cfprefsd 不肯给（还没选过那份文件）nil
   static func read() -> Data? {
-    guard let functions else { return nil }
-    let container = containerURL.path as CFString
-    guard
-      functions.sync(domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost, container).boolValue
+    guard isAvailable,
+      CFPreferencesSynchronize(domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
     else { return nil }
-    return functions.copy(
-      key, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost, container)?
-      .takeRetainedValue() as? Data
+    return CFPreferencesCopyValue(key, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+      as? Data
   }
 
   enum WriteResult { case written, stale, failed }
@@ -90,15 +67,13 @@ nonisolated enum MenuBarSystemSwitch {
   static func write(
     _ data: Data, over base: Data, expecting changes: [String: Bool], willWrite: () -> Void = {}
   ) -> WriteResult {
-    guard let functions, let current = read() else { return .failed }
+    guard let current = read() else { return .failed }
     guard current == base else { return .stale }
     // 只有真的要写才记账。读不到或别人刚关掉的 App 不能算到 Kitty 头上。
     willWrite()
-    let container = containerURL.path as CFString
-    functions.set(
-      key, data as CFData, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost, container)
-    guard
-      functions.sync(domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost, container).boolValue,
+    CFPreferencesSetValue(
+      key, data as CFData, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+    guard CFPreferencesSynchronize(domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost),
       let after = read().flatMap(allowed(in:)),
       changes.allSatisfy({ after[$0.key] == $0.value })
     else { return .failed }

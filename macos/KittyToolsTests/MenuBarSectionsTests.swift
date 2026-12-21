@@ -423,10 +423,10 @@ struct MenuBarSectionsTests {
         == [.shown, .hidden, .hidden])
   }
 
-  /// 27 上控制中心托管的系统图标（2026-12-20 用户「27 上不展示系统的图标」）：一个图标一格、固定在「一直显示」，名单里
+  /// 27 上系统菜单栏进程托管的系统图标（2026-12-20 用户「27 上不展示系统的图标」）：一个图标一格、固定在「一直显示」，名单里
   /// 记过它在别的段也不算；它没在跑时也不当成「没在运行」接在后面。别的 App 照旧一个 App 一格、能拖
   @Test func systemIconsListedOneByOneOn27() {
-    let host = MenuBarSections.systemHost
+    let host = "com.apple.MenuBarAgent"
     let apps: [(bundle: String, count: Int)] = [("a.clash", 1), (host, 3)]
     let list: [String: MenuBarSections.Section] = [host: .hidden, "a.clash": .hidden]
     let tiles = MenuBarSections.tiles(apps: apps, scanned: nil, list: list, always: true)
@@ -649,7 +649,8 @@ struct MenuBarSectionsTests {
 
   @MainActor @Test func compactRowsDriveNavigationAndScrolling() {
     let model = MenuBarPanelModel()
-    model.availableWidth = 168
+    // 一格 30（28 + 间距 2），四周 4、切换钮一格：140 放得下 3 列
+    model.availableWidth = 140
     model.canSwitch = true
     let items = (0..<8).map {
       MenuBarPanelModel.Item(id: "\($0)", bundleID: "a", index: $0, name: "A", hint: nil)
@@ -659,18 +660,23 @@ struct MenuBarSectionsTests {
       .init(id: "second", title: "", items: Array(items.dropFirst(2))),
     ]
     #expect(model.strip.rows == [[0, 1, 2], [3, 4, 5], [6, 7]])
-    #expect(model.size == CGSize(width: 168, height: 88))
+    #expect(model.size == CGSize(width: 126, height: 66))
     model.selection = "2"
     model.move(.down)
     #expect(model.selection == "5")
     model.move(.down)
     #expect(model.selection == "7")
     model.availableWidth = 640
-    #expect(model.size == CGSize(width: 368, height: 48))
+    #expect(model.size == CGSize(width: 276, height: 36))
     model.startSearch()
     #expect(model.size.width == 420)
     model.cancelSearch()
-    #expect(model.size.width == 368)
+    #expect(model.size.width == 276)
+    // 没有收起的图标：横条模式下也是一行、同样高（2026-12-21 用户嫌原来那块空状态太高）
+    model.groups = []
+    #expect(model.size == CGSize(width: 340, height: 36))
+    model.compact = false
+    #expect(model.size.height > 36)
   }
 
   @MainActor @Test func cachedSearchRespectsScopeAndReclassification() throws {
@@ -816,7 +822,8 @@ struct MenuBarSectionsTests {
     return try PropertyListSerialization.data(fromPropertyList: items, format: .binary, options: 0)
   }
 
-  /// #101：27.2.1 上读回写入值不代表菜单栏变了。只认验过的 27.0，没验过的（27.1、27.2.0）连试写也不做。
+  /// 系统开关只在 27 上用（2026-12-21 换成公开接口 + 路径 domain，27.3 实测能用；#101 是私有接口那条在 27.2.1 上没生效）。
+  /// 15–26 用分隔线，28 没验过
   @Test func systemSwitchVersions() {
     func supported(_ major: Int, _ minor: Int, _ patch: Int = 0) -> Bool {
       MenuBarSystemSwitch.supports(
@@ -825,10 +832,10 @@ struct MenuBarSectionsTests {
     #expect(!supported(26, 9))
     #expect(supported(27, 0, 1))
     #expect(supported(27, 0))
-    #expect(!supported(27, 1))
-    #expect(!supported(27, 2))
-    #expect(!supported(27, 2, 1))
-    #expect(!supported(27, 3))
+    #expect(supported(27, 1))
+    #expect(supported(27, 2, 1))
+    #expect(supported(27, 3))
+    #expect(supported(27, 4))
     #expect(!supported(28, 0))
   }
 
@@ -875,6 +882,24 @@ struct MenuBarSectionsTests {
     tidy.confirmSwitchReview()
     #expect(tidy.pendingSwitchReview.isEmpty)
     #expect(MenuBarSystemSwitch.ledger(prefs).isEmpty)
+  }
+
+  /// 实机只读自检（按需，TEST_RUNNER_KITTY_LIVE_SYSTEM_SWITCH=1，27 上）：Kitty 自己（测试宿主 = Dev 版的授权身份）读不读得到系统开关
+  /// ——2026-12-21 本机 27.3：没在打开面板里选过那份文件时公开、私有两种读法都读不到（用户的终端读得到，是它自己的授权），
+  /// 所以第一次要 requestAccess；扫描时系统菜单栏进程的几格认不认得出名字（27.3 每格外面包一层组）。只读，不拨开关、不碰偏好
+  @Test(.enabled(if: ProcessInfo.processInfo.environment["KITTY_LIVE_SYSTEM_SWITCH"] != nil))
+  @MainActor func liveSystemSwitchRead() async throws {
+    let allowed = MenuBarSystemSwitch.read().flatMap(MenuBarSystemSwitch.allowed(in:))
+    print("system-switch-probe: 读得到 \(allowed != nil)，\(allowed?.count ?? 0) 个 App")
+    let hosts = MenuBarItems.candidates().filter {
+      MenuBarSections.systemHosts.contains($0.bundleID)
+    }
+    let apps = await MenuBarItems.scan(hosts)
+    for app in apps {
+      let names = app.extras.sorted { $0.key < $1.key }.map(\.value.name)
+      print("system-switch-probe: \(app.bundleID) \(app.count) 格：\(names)")
+    }
+    #expect(apps.contains { $0.count > 0 && $0.extras.count == $0.count })
   }
 
   @Test func systemSwitchData() throws {

@@ -1,6 +1,5 @@
-// 「设置的演示」第 8 批（提醒、状态屏、启动台三页，连详情页和介绍页）的截图自检：提醒详情、状态详情的大卡、小缩略图和 ⓘ 弹出框
-// （浅深各一张）；三页、两个详情页、两个介绍页各拍一整页。页头的舞台 2026-12-18 改成右边的演示窗格（截图在
-// SettingsPaneSnapshots*.swift），原来那几张舞台图删了。
+// 「设置的演示」第 8 批（提醒、状态屏、启动台三页，连详情页和介绍页）留下的截图自检：提醒详情、状态详情的大卡和小缩略图
+// （浅深各一张）；三页、两个详情页、三个介绍页各拍一整页（ⓘ 里的小舞台 2026-12-21 删了）。
 // 偏好一律放临时域（用完删），不碰 Dev 版的偏好；提醒列表、状态列表、「现在」由参数直接给。
 // 用法：TEST_RUNNER_KITTY_SNAPSHOT_DIR=<目录> xcodebuild … test -only-testing:'KittyToolsTests/SnapshotProbeTests/settingsDemosReminders()'
 // 图以 b8- 开头。
@@ -44,14 +43,14 @@ extension SnapshotProbeTests {
     water.isOn = true
     let reminders = [water, meeting, rent, nap] + Reminder.examples.dropFirst()
 
-    // MARK: 状态屏页的状态列表（页上的行 2026-12-18 起在右边的演示窗格里，截图在 SettingsPaneSnapshotsCapture.swift）
+    // MARK: 状态屏页的状态列表
     var meetingStatus = StatusPreset.new(id: "meeting")
     meetingStatus.title = "开会中"
     meetingStatus.detail = "三点回来"
     meetingStatus.symbol = "busts"
     let signFirst = [meetingStatus] + StatusPreset.builtIn
 
-    // MARK: 提醒详情的大卡和 ⓘ
+    // MARK: 提醒详情、状态详情的大卡和小缩略图
     let thumbnails = HStack(spacing: 10) {
       ForEach(Reminder.Alert.allCases, id: \.self) { alert in
         ReminderAlertThumbnail(alert: alert, reminder: meeting)
@@ -88,61 +87,6 @@ extension SnapshotProbeTests {
         }.padding(20), size: NSSize(width: 600, height: 330), dark: dark,
         to: "\(out)/b8-thumbnails\(dark ? "-dark" : "").png")
     }
-    let back = StatusPreset.builtIn.first { $0.id == "back" }
-    func pop(_ text: LocalizedStringResource, _ demo: some View) -> AnyView {
-      AnyView(InfoDemoPopover(text: text) { demo })
-    }
-    let reminderPopovers: [AnyView] = [
-      pop("全屏提醒过了这么久自己收起。", ReminderFullCloseDemo(seconds: 20, reminder: rent, staged: 0)),
-      pop("全屏提醒过了这么久自己收起。", ReminderFullCloseDemo(seconds: 0, reminder: rent, staged: 1)),
-      pop("到点直接进入这个状态。", ReminderStatusDemo(preset: back, reminder: nap, staged: 1)),
-      pop(
-        "给要紧的提醒用。",
-        ReminderDuringFocusDemo(on: true, outcome: .ear, reminder: meeting, staged: 1)),
-      pop(
-        "给要紧的提醒用。",
-        ReminderDuringFocusDemo(on: false, outcome: .hold, reminder: meeting, staged: 1)),
-      pop("隔这么久再响一次。", ReminderNagDemo(minutes: 5, staged: 3)),
-      pop("隔这么久再响一次。", ReminderNagDemo(minutes: 0, staged: 1)),
-      pop("日历上标着的日子会响。", ReminderCalendarDemo(schedule: meeting.schedule, now: now)),
-      pop(
-        "日历上标着的日子会响。",
-        ReminderCalendarDemo(
-          schedule: .init(kind: .interval, days: Reminder.Schedule.workdays), now: now)),
-      pop("日历上标着的日子会响。", ReminderCalendarDemo(schedule: rent.schedule, now: now)),
-      pop(
-        "日历上标着的日子会响。",
-        ReminderCalendarDemo(
-          schedule: .init(kind: .once, date: now.addingTimeInterval(5 * 86400)), now: now)),
-      pop("到点时刘海上那张卡写的就是这一行。", ReminderTextDemo(line: .title, reminder: meeting)),
-      pop("写在标题下面一行。", ReminderTextDemo(line: .detail, reminder: meeting)),
-    ]
-    let statusPopovers: [AnyView] = [
-      pop("键盘一直拦着。", StatusPointerDemo(blocks: true, staged: 1)),
-      pop("键盘一直拦着。", StatusPointerDemo(blocks: false, staged: 1)),
-      pop("不想让人看出离开了多久，就关掉。", StatusClockDemo(shows: true)),
-      pop("不想让人看出离开了多久，就关掉。", StatusClockDemo(shows: false)),
-      pop("过了这么久自己退出状态屏。", StatusAutoEndDemo(minutes: 15, staged: 1)),
-      pop("过了这么久自己退出状态屏。", StatusAutoEndDemo(minutes: 0, staged: 0)),
-      pop("告示正中的大字。", StatusTextDemo(line: .title)),
-      pop("写在标题下面一行。", StatusTextDemo(line: .detail)),
-    ]
-    func grid(_ name: String, _ views: [AnyView]) throws {
-      let rows = (views.count + 2) / 3
-      for dark in [false, true] {
-        try snapshot(
-          Grid(horizontalSpacing: 14, verticalSpacing: 14) {
-            ForEach(0..<rows, id: \.self) { row in
-              GridRow(alignment: .top) {
-                ForEach(row * 3..<min(views.count, row * 3 + 3), id: \.self) { views[$0] }
-              }
-            }
-          }.padding(14), size: NSSize(width: 1020, height: CGFloat(rows) * 200 + 30), dark: dark,
-          to: "\(out)/\(name)\(dark ? "-dark" : "").png")
-      }
-    }
-    try grid("b8-reminder-popovers", reminderPopovers)
-    try grid("b8-status-popovers", statusPopovers)
 
     // MARK: 整页
     let page = try prefs([
@@ -176,6 +120,13 @@ extension SnapshotProbeTests {
         AnyView(
           NavigationStack {
             PluginIntroPage(plugin: .reminders, granted: { _ in true })
+          }), 760
+      ),
+      (
+        "b8-intro-status-screen",
+        AnyView(
+          NavigationStack {
+            PluginIntroPage(plugin: .statusScreen, granted: { _ in true })
           }), 760
       ),
       (

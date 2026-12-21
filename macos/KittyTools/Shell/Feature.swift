@@ -18,15 +18,20 @@
 // 插件的分组、授权、同步、介绍页的几行在 Shell/Plugin.swift（2026-11-17 插件页改版）。
 // 2026-12-05 片段从剪贴板里分出来成了第六个功能（外部反馈：拿 Kitty 替代那类效率工具，关掉剪贴板历史片段也跟着没了；
 // 用户「全部按推荐」，PLAN §10「片段开关」）：片段的数据仍在剪贴板库里，界面仍是剪贴板面板（剪贴板关着时只剩片段）。
+// 2026-12-21 片段改成插件（拍板页 https://claude.ai/artifact/MiFXf8ANFPccoXGiAjrzL8 E1–E9「全部按推荐」，PLAN §10「设置删演示、片段改插件」）：
+// 同 11-13 便签转插件的 P2——偏好键、默认值不变（升级上来没拨过的照旧开着），新装 seedNewInstall 写成关；在 Feature 里挪到插件最前面，
+// 快捷键页、菜单栏、主界面里那一项照旧在「剪贴板与启动器」节里挨着剪贴板。
 
 import Foundation
 
 /// nonisolated：便签那叠的设置（NoteDeckOptions，不绑主线程）也要读开没开
 nonisolated enum Feature: String, CaseIterable {
-  // 顺序 = 设置侧栏、通用页「功能」、菜单栏、快捷键页、速查表的顺序（2026-11-04 功能管理拍板 M3：便签、提醒、状态屏一组，
+  // 顺序 = 设置侧栏（插件的页排在「插件」后面）、通用页「功能」、插件页的顺序；菜单栏、快捷键页、速查表按 HotKeyAction 的分节排
+  // （2026-11-04 功能管理拍板 M3：便签、提醒、状态屏一组，
   // 启动台、程序坞预览一组）。rawValue 是偏好键，不能改
-  // 片段（2026-12-05）紧跟在剪贴板后面：同一组「文字与搜索」，侧栏、快捷键页里挨着
-  case clipboard, snippets, launcher, translate, screenshot, record, notes, reminders, statusScreen
+  // 片段（2026-12-05 从剪贴板分出来）2026-12-21 起是插件，排在插件的最前面（同设置页的先后）；快捷键页、菜单栏里照旧挨着剪贴板
+  // （那边按 HotKeyAction 的分节排，不读这里）
+  case clipboard, launcher, translate, screenshot, record, snippets, notes, reminders, statusScreen
   case launchpad, dockPreview, finderMenu
   // 2026-11-13 起便签之后这几个都是插件（isPlugin），保持唤醒、睡眠关蓝牙、平滑滚动（2026-11-17）、触控板手势（2026-11-28）新加在
   // 刘海岛前面（刘海岛那一节一直排在菜单栏、快捷键页最后）
@@ -71,9 +76,9 @@ nonisolated enum Feature: String, CaseIterable {
     }
   }
 
-  /// 插件（2026-11-12 起新的大模块；2026-11-13 起除了核心五个都是，2026-12-05 片段成了第六个核心功能）
+  /// 插件（2026-11-12 起新的大模块；2026-11-13 起除了核心五个都是；2026-12-05 片段成了第六个核心功能，2026-12-21 又改成插件）
   static let plugins: Set<Feature> = [
-    .notes, .reminders, .statusScreen, .launchpad, .dockPreview, .finderMenu, .keepAwake,
+    .snippets, .notes, .reminders, .statusScreen, .launchpad, .dockPreview, .finderMenu, .keepAwake,
     .bluetoothSnooze, .smoothScroll, .appShortcuts, .keyRemapping, .trackpadGestures, .transcribe,
     .menuBarTidy, .windowLayout, .island,
   ]
@@ -83,6 +88,7 @@ nonisolated enum Feature: String, CaseIterable {
   /// 中英都认（多语言：英文界面里打中文、中文界面里打英文都找得到），这些词不翻
   var pluginWords: [String] {
     switch self {
+    case .snippets: ["片段", "文本展开", "文字片段", "关键词展开", "snippet", "snippets", "text expansion"]
     case .notes: ["便签", "笔记", "记一条", "note", "notes", "quick note", "sticky"]
     case .reminders: ["提醒", "闹钟", "remind", "reminder", "reminders", "alarm"]
     case .statusScreen: ["状态屏", "请勿触碰", "status", "status screen", "do not touch"]
@@ -151,7 +157,7 @@ nonisolated enum Feature: String, CaseIterable {
     .contains(self)
   }
 
-  /// 新装默认开着的：功能全开（功能管理拍板 M4 是前四个，产品体检 A5 并进录制，2026-12-05 加了片段），插件一个都不添加。
+  /// 新装默认开着的：功能全开（功能管理拍板 M4 是前四个，产品体检 A5 并进录制），插件一个都不添加（2026-12-21 起片段也是插件）。
   /// 片段升级上来也是开着（defaultOn，不迁移：剪贴板关着的人片段原来就用不了，打开只多一个入口，没片段设关键词时不听键盘）
   static let core = Set(allCases).subtracting(plugins)
 

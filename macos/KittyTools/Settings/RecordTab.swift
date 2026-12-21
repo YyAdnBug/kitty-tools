@@ -9,9 +9,7 @@
 // 按键不写进页里（N11）：一句话 +「查看全部快捷键…」；菜单栏、快捷键页、速查表里录屏录音仍和截图同在「截图与录制」一节。
 // 2026-11-18 设置改版 S4：帧率、编码、显示按键时、按快捷键后立即开始录音收进「高级…」（文件嫌大、录音怎么开始，一年改一次）；
 // 显示按键时 2026-12-10 挪回页上、显示光标下面（页头预览画着按键胶囊，在表单里换看不见）。
-// 演示（2026-12-18 改右侧窗格）：设置窗右边一栏画写实的录屏（边框、HUD、指针和点按圈、按键胶囊、视频卡）、录音控制条和
-// 保存的文件夹（RecordPane.swift，骨架 SettingsDemoPane.swift），停在哪一行就指它管的那一块；窗口窄了窗格收起，页头退回一条矮的
-// （SettingsPaneStrip）。录音来源照旧是行右的缩略图；「高级…」的帧率、编码、立即开始录音照旧在行尾 ⓘ 里演（RecordDemos.swift）。
+// 录音来源是行右的缩略图。
 
 import AVFoundation
 import SwiftUI
@@ -33,12 +31,8 @@ struct RecordTab: View {
   @State private var microphones: [(id: String, name: String)] = []
 
   var body: some View {
-    // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
-    VStack(spacing: 0) {
-      SettingsPaneStrip(page: .record)
-      form
-    }
-    .advancedSheet(.record, inline: drawsAdvanced) { advanced }
+    form
+      .advancedSheet(.record, inline: drawsAdvanced) { advanced }
   }
 
   private var form: some View {
@@ -69,7 +63,7 @@ struct RecordTab: View {
           .settingsAnchor(.recordCountdown)
           Toggle("显示光标", isOn: $showsCursor)
             .settingsAnchor(.recordCursor)
-          // 窗格里那颗按键胶囊画的就是它（2026-12-10 从「高级…」挪出来：表单盖着预览，换了看不见）
+          // 2026-12-10 从「高级…」挪出来
           SettingRow(title: "显示按键时", info: "只显示快捷键：带 ⌘ ⌃ ⌥ 的组合键、Esc 和 F 键才进画面，打字不显示。") {
             Picker("显示按键时", selection: $shortcutsOnly) {
               Text("全部按键").tag(false)
@@ -155,9 +149,6 @@ struct RecordTab: View {
           Text("60 fps").tag(60)
         }
         .accentSegmented()
-      } demo: {
-        // ⓘ 里并排比顺不顺、文件多大（「设置的演示」第 4 批，D7）
-        FrameRateDemo(fps: frameRate)
       }
       .settingsAnchor(.recordFrameRate)
       SettingRow(
@@ -169,8 +160,6 @@ struct RecordTab: View {
           Text("HEVC").tag(ScreenRecorder.Codec.hevc)
         }
         .accentSegmented()
-      } demo: {
-        CodecDemo(hevc: codec == .hevc)
       }
       .settingsAnchor(.recordCodec)
     } header: {
@@ -184,8 +173,6 @@ struct RecordTab: View {
       ) {
         Toggle("按快捷键后立即开始录音", isOn: $startsImmediately)
           .toggleStyle(.accentSwitch)
-      } demo: {
-        StartsImmediatelyDemo(on: startsImmediately)
       }
       .settingsAnchor(.recordStartsImmediately)
     } header: {

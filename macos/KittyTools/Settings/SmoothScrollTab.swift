@@ -1,11 +1,10 @@
 // 设置 › 平滑滚动（插件，2026-11-17，issue #14；PLAN §10「平滑滚动」）。页头由 SettingsRoot 画（家族色橄榄绿）。
 // 四组（缺辅助功能时「权限」在最上面）+「关于这个插件」：
-// 「滚动」——平滑程度（轻 ↔ 重）、滚动距离（近 ↔ 远，旁边写百分比）；ⓘ 说只管滚轮鼠标（妙控鼠标只反向）、几个修饰键、点一下停下；
+// 「滚动」——平滑程度（轻 ↔ 重，副标题写拨一格约滑几秒）、滚动距离（近 ↔ 远，旁边写百分比）、快速拨时滚得更远、左右滚动也平滑
+//   （后两个 2026-12-21 对标优化）；ⓘ 说只管滚轮鼠标（妙控鼠标只反向）、点一下停下；
 //   页脚右边「恢复默认」只管这两条滑块（拖过就拖不回原来那一格，0.10.1 用户反馈；同子页页脚那一个，ResetDefaultsButton）；
+// 「修饰键」——按住 ⌥ / ⌃ 时各选原样、滚快、滚慢（2026-12-21 对标优化）；ⓘ 说 ⇧ ⌘ 固定；
 // 「方向」——鼠标上下 / 左右反向（只反鼠标；副标题写系统设置里的「自然滚动」现在开没开）；页脚说不同步；
-// 演示（2026-12-18 右侧窗格推到全部页）：设置窗右边一栏画一页滚动的文章和滚动轨迹（SmoothScrollPane.swift，骨架
-//   SettingsDemoPane.swift），滚动这几行、每一条屏幕边停在行上循环演；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。
-//   插件介绍页也由窗格画；
 // 「鼠标按键 ›」——一行指到 快捷键 › 鼠标按键（中键、侧键设动作不归这个插件，2026-12-18 可发现性）；
 // 「屏幕边上的滚轮」——四条边各一个选单（关 / 亮度 / 音量，issue #71，带读屏提示说怎么做）；ⓘ 说一格一档、多屏只认外沿、哪些时候照常滚；
 //   页脚一句怎么挑边；
@@ -28,6 +27,12 @@ struct SmoothScrollTab: View {
   @AppStorage(Prefs.smoothScrollSpeed) private var speed = 100
   @AppStorage(Prefs.smoothScrollReverseVertical) private var reverseVertical = false
   @AppStorage(Prefs.smoothScrollReverseHorizontal) private var reverseHorizontal = false
+  @AppStorage(Prefs.smoothScrollAccelerates) private var accelerates = true
+  @AppStorage(Prefs.smoothScrollHorizontal) private var smoothsHorizontal = true
+  @AppStorage(Prefs.smoothScrollOptionAction) private var optionAction = ScrollSmoothing
+    .ModifierAction.raw.rawValue
+  @AppStorage(Prefs.smoothScrollControlAction) private var controlAction = ScrollSmoothing
+    .ModifierAction.raw.rawValue
   /// 屏幕四条边上拨滚轮做什么（EdgeEffect 的原始值，issue #71）
   @AppStorage(FingerGesture.Edge.left.wheelEffectKey) private var leftEdge = EdgeEffect.off.rawValue
   @AppStorage(FingerGesture.Edge.right.wheelEffectKey) private var rightEdge = EdgeEffect.off
@@ -56,19 +61,15 @@ struct SmoothScrollTab: View {
   }
 
   var body: some View {
-    VStack(spacing: 0) {
-      // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
-      SettingsPaneStrip(page: .smoothScroll)
-      form
-    }
-    .onAppear { running = SmoothScroll.runningOtherTools() }
-    // 从系统设置授权回来、设置窗再当 key：刷新授权、别的工具、系统的方向；授权刚给了的话这会儿接上
-    .onSettingsBecameKey {
-      accessChecks += 1
-      running = SmoothScroll.runningOtherTools()
-      systemNatural = SmoothScroll.naturalScrolling
-      smoothScroll.refresh()
-    }
+    form
+      .onAppear { running = SmoothScroll.runningOtherTools() }
+      // 从系统设置授权回来、设置窗再当 key：刷新授权、别的工具、系统的方向；授权刚给了的话这会儿接上
+      .onSettingsBecameKey {
+        accessChecks += 1
+        running = SmoothScroll.runningOtherTools()
+        systemNatural = SmoothScroll.naturalScrolling
+        smoothScroll.refresh()
+      }
   }
 
   private var form: some View {
@@ -89,7 +90,13 @@ struct SmoothScrollTab: View {
           .frame(maxWidth: 240)
         } label: {
           Text("平滑程度")
-          Text(strength > 0 ? "越往右，拨一格滑得越久" : "拉到最左：不平滑，只按下面的开关反向")
+          if strength > 0 {
+            Text(
+              "拨一格约滑 \(Self.glide(strength), format: .number.precision(.fractionLength(1))) 秒，越往右越久"
+            )
+          } else {
+            Text("拉到最左：不平滑，只按下面的开关反向")
+          }
         }
         .settingsAnchor(.smoothStrength)
         LabeledContent {
@@ -114,14 +121,24 @@ struct SmoothScrollTab: View {
           .frame(maxWidth: 288)
         } label: {
           Text("滚动距离")
-          Text("拨一格滚多远；跟着系统设置里鼠标的「滚动速度」一起变")
+          Text(accelerates ? "拨一格滚多远；跟着系统设置里鼠标的「滚动速度」一起变" : "拨一格滚多远")
         }
         .settingsAnchor(.smoothDistance)
+        Toggle(isOn: $accelerates) {
+          Text("快速拨时滚得更远")
+          Text("拨得越快一格滚得越远；关掉后每一格一样远")
+        }
+        .settingsAnchor(.smoothAcceleration)
+        Toggle(isOn: $smoothsHorizontal) {
+          Text("左右滚动也平滑")
+          Text("横着的滚轮、按住 ⇧ 拨的；关掉后左右照系统原样，反向照旧")
+        }
+        .settingsAnchor(.smoothHorizontal)
       } header: {
         InfoHeader(
           "滚动",
           info:
-            "平滑只管滚轮鼠标；妙控鼠标本来就滑着滚，这两项不管它，它只跟着下面的反向开关；触控板都照系统的。按住 ⌥ 滚动时不平滑；按住 ⇧ 改成左右滚；按着 ⌘ 或 ⌃ 时交给 App（缩放这类）。滑着的时候点一下鼠标就停下。"
+            "平滑只管滚轮鼠标；妙控鼠标本来就滑着滚，这些不管它，它只跟着下面的反向开关；触控板都照系统的。按住修饰键时做什么在「修饰键」里。滑着的时候点一下鼠标就停下。"
         )
       } footer: {
         HStack {
@@ -132,6 +149,7 @@ struct SmoothScrollTab: View {
         }
       }
       .gated(by: .smoothScroll)
+      modifiersSection.gated(by: .smoothScroll)
       Section {
         Toggle(isOn: $reverseVertical) {
           Text("鼠标上下反向")
@@ -212,6 +230,47 @@ struct SmoothScrollTab: View {
     }
   }
 
+  /// 拨一格约滑几秒（副标题；和滚动用的同一个算法）
+  static func glide(_ strength: Int) -> Double {
+    ScrollSmoothing.Settings(strength: strength).glideSeconds
+  }
+
+  // MARK: 修饰键
+
+  private var modifiersSection: some View {
+    Section {
+      modifierPicker("按住 ⌥ 时", selection: $optionAction, raw: "临时不平滑")
+        .settingsAnchor(.smoothOptionKey)
+      modifierPicker("按住 ⌃ 时", selection: $controlAction, raw: "交给 App（缩放这类）")
+        .settingsAnchor(.smoothControlKey)
+    } header: {
+      InfoHeader(
+        "修饰键",
+        info:
+          "按住修饰键拨滚轮时：⇧ 改成左右滚、照样平滑，⌘ 交给 App（缩放这类），这两个不能改。⌃ 选了滚快、滚慢之后，⌃ 加滚轮不再缩放。"
+      )
+    }
+  }
+
+  /// 一个修饰键的选单（偏好里存 ModifierAction 的原始值，认不出的当原样）
+  private func modifierPicker(
+    _ title: LocalizedStringKey, selection: Binding<String>, raw: LocalizedStringKey
+  ) -> some View {
+    Picker(
+      selection: Binding {
+        ScrollSmoothing.ModifierAction(rawValue: selection.wrappedValue) ?? .raw
+      } set: {
+        selection.wrappedValue = $0.rawValue
+      }
+    ) {
+      Text(raw).tag(ScrollSmoothing.ModifierAction.raw)
+      Text("滚快 4 倍").tag(ScrollSmoothing.ModifierAction.fast)
+      Text("滚慢 4 倍").tag(ScrollSmoothing.ModifierAction.slow)
+    } label: {
+      Text(title)
+    }
+  }
+
   // MARK: 屏幕边上的滚轮
 
   private var edgesSection: some View {
@@ -223,7 +282,6 @@ struct SmoothScrollTab: View {
           Text(plain: edge.title)
         }
         .accessibilityHint(Text(Self.edgeHint(edge)))
-        .paneRow(.smoothEdges, detail: edge.rawValue)
       }
     } header: {
       InfoHeader(
@@ -277,7 +335,6 @@ struct SmoothScrollTab: View {
       .scrollContentBackground(.hidden)
       .orderedListFrame(rows: excluded.count)
       .onDeleteCommand(perform: removeSelected)
-      .paneRow(.smoothExcluded, detail: "list")
     } header: {
       InfoHeader(
         "在这些 App 里停用",

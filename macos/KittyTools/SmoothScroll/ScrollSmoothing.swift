@@ -7,15 +7,20 @@
 //   妙控鼠标（按发送设备认，ScrollTap.device）只照两个反向开关就地反过来，同一下从开始到惯性的每个事件都反（开始那个
 //   行数是 0、像素不是 0，2026-11-18 用户的妙控鼠标实测）；触控板原样放过。Mos 按「有阶段就是触控板」认，分不出妙控鼠标。
 //   停用的 App 在前台时不平滑、照样反向（issue #89：原来连反向一起不管，远程桌面、虚拟机里反向不起作用；反向是这只鼠标的
-//   方向，哪个 App 里都一样）。修饰键：⌥ 按着时不平滑（临时关掉）；⇧ 按着时改成左右滚（照样平滑）；
-//   ⌘ / ⌃ 按着时不平滑（缩放这类交给 App 和系统）。反向不看修饰键，照样反；⇧ 按着时拨的还是上下那个滚轮，跟着「上下反向」。
-//   平滑程度拉到 0 = 不平滑、只反向。
+//   方向，哪个 App 里都一样）。修饰键：⇧ 按着时改成左右滚（照样平滑）；⌘ 按着时不平滑（缩放这类交给 App 和系统）；
+//   ⌥、⌃ 各自可选（2026-12-21 对标优化，ModifierAction）：原样（默认，⌥ 临时不平滑、⌃ 交给 App 和系统缩放）、滚快、滚慢。
+//   反向不看修饰键，照样反；⇧ 按着时拨的还是上下那个滚轮，跟着「上下反向」。
+//   平滑程度拉到 0 = 不平滑、只反向（按着设了滚快 / 滚慢的修饰键时照样放大缩小，一帧放完）。
+//   「左右滚动也平滑」关着时，滚出来是左右的那一下（横着的滚轮、⇧ 换过来的）照原样、只反向（同类工具都能按轴分开；
+//   访达分栏这类左右滚不动的地方的退路，全局优化 B8）。
 //   一格一页的系统界面（paged，issue #72：15 及以前的系统启动台，程序坞画的）同样不平滑、只反向：这类界面把一串像素滚动当成
 //   手指拖着页面走、停下时按拖了多远多快决定翻不翻，平滑后的一格只拖几十点就弹回去，要连拨好几格才翻页。
 // - 滚多远：系统给的行数（FixedPt：带着系统设置里「滚动速度」的加速，有小数；一格至少按一行算）× 每行 40 点 × 「滚动距离」。
-//   40 点一行是浏览器内核给滚轮定的换算：100% 时在网页里和不平滑时滚得差不多远。
+//   40 点一行是浏览器内核给滚轮定的换算：100% 时在网页里和不平滑时滚得差不多远。「快速拨时滚得更远」关着时不要系统的加速：
+//   一格一行（同类工具呼声最高的一条是「让我关掉加速」）；高分辨率滚轮的像素不管这一项。
 // - 怎么滑（Motion）：每格加进「还没滚完的」，按屏幕刷新一帧帧放出去，每帧放剩下的 1 - e^(-dt/τ)（先快后慢），τ 由「平滑程度」
-//   定；剩不到一个点就一次放完、停下。像素只能整数地发，零头攒着下一帧补：放出去的加起来一点不差。
+//   定；放出来的再过一道很短的低通（easeIn，约一帧半）才发，起步是软的、不是第一帧就最大的那一步（全局优化 B1 的后一半，同类工具
+//   都有：低通、easeInOut、pulse 缓动）；剩不到一个点就一次放完、停下。像素只能整数地发，零头攒着下一帧补：放出去的加起来一点不差。
 //   往回拨一格把没滚完的扔掉、马上往回走；但紧跟在一串里的单独一格反向当成滚轮抖了一下，不理（Bounce）。
 // - 屏幕边上的滚轮（issue #71，edgeStep / edge）：指针顶在设了动作的那条外沿上时，一格一格的鼠标滚轮换成调一档亮度或音量
 //   （ScrollTap 吞掉这一格、主线程发系统的音量 / 亮度键，SmoothScroll.edgeScrolled）；按着修饰键、停用的 App、触控板、妙控鼠标照常，
@@ -35,17 +40,48 @@ nonisolated enum ScrollSmoothing {
     var speed = 100
     var reverseVertical = false
     var reverseHorizontal = false
+    /// 快速拨时滚得更远（系统按拨的快慢给的加速）；关掉 = 一格一行
+    var accelerates = true
+    /// 左右滚动也平滑；关掉 = 左右的照原样（只反向）
+    var smoothsHorizontal = true
+    /// 按住 ⌥ / ⌃ 时
+    var optionAction = ModifierAction.raw
+    var controlAction = ModifierAction.raw
 
     static let strengthRange = 0...100
     static let speedRange = 50...300
 
     var smooths: Bool { strength > 0 }
-    /// 指数逼近的时间常数（秒）：1 → 约 40 ms，50 → 120 ms（约 0.36 秒滑完九成五），100 → 200 ms
-    var tau: Double { 0.04 + Double(min(max(strength, 0), 100)) / 100 * 0.16 }
+    /// 指数逼近的时间常数（秒）：1 → 约 40 ms，50 → 120 ms（约 0.36 秒滑完九成五），100 → 200 ms；平滑程度 0 是 0（一帧放完：
+    /// 只在按着设了滚快 / 滚慢的修饰键时用得上）
+    var tau: Double { smooths ? 0.04 + Double(min(strength, 100)) / 100 * 0.16 : 0 }
+    /// 拨一格大约滑多久（秒，滑完九成五：两级低通 ≈ 3τ + easeIn），设置页那一行写出来
+    var glideSeconds: Double { smooths ? 3 * tau + Motion.easeIn : 0 }
     /// 「滚动距离」的倍数（夹进 0.5…3）
     var scale: Double { Double(min(max(speed, 50), 300)) / 100 }
     /// 一行滚多少点
     var pointsPerLine: Double { 40 * scale }
+  }
+
+  /// 按住 ⌥ / ⌃ 拨滚轮时做什么（偏好里存原始值；认不出的当原样）
+  enum ModifierAction: String, CaseIterable, Sendable {
+    /// 原样：不平滑（⌥ 临时关掉；⌃ 交给 App 和系统缩放）
+    case raw
+    /// 滚快：一格滚 fastFactor 倍远（长文档一路拨下去）
+    case fast
+    /// 滚慢：一格滚 slowFactor（对齐、选到某一行）
+    case slow
+
+    static let fastFactor = 4.0
+    static let slowFactor = 0.25
+
+    var factor: Double {
+      switch self {
+      case .raw: 1
+      case .fast: Self.fastFactor
+      case .slow: Self.slowFactor
+      }
+    }
   }
 
   /// 一个滚轮事件里要看的几样（从 CGEvent 取成值，纯函数好测）
@@ -66,8 +102,10 @@ nonisolated enum ScrollSmoothing {
     var px = 0.0
     var option = false
     var shift = false
-    /// ⌘ 或 ⌃
+    /// ⌘
     var command = false
+    /// ⌃
+    var control = false
 
     /// 归平滑管的鼠标滚轮：一格一格的，或滚轮鼠标发的连续、不带阶段的（高分辨率滚轮，issue #103）
     var isMouseWheel: Bool { !phased && (!continuous || wheelMouse) }
@@ -101,13 +139,27 @@ nonisolated enum ScrollSmoothing {
     // 哪个轴要反：⇧ 按着时拨的还是上下那个滚轮（系统换没换到左右那一轴都一样），跟着「上下反向」
     let flipY = settings.reverseVertical && y != 0
     let flipX = (wheel.shift ? settings.reverseVertical : settings.reverseHorizontal) && x != 0
-    if wheel.option || wheel.command || paged || excluded || !settings.smooths {
+    // 按着的 ⌥ / ⌃ 设了什么：有一个是原样就原样（两个一起按、一快一慢的照先列的 ⌥）
+    let held = [
+      wheel.option ? settings.optionAction : nil, wheel.control ? settings.controlAction : nil,
+    ]
+    .compactMap { $0 }
+    let factor = held.first?.factor ?? 1
+    // 滚出来只是左右的那一下（横着的滚轮，或 ⇧ 把上下换过来的）
+    let horizontal = y == 0 || (wheel.shift && x == 0)
+    if wheel.command || paged || excluded || held.contains(.raw)
+      || (!settings.smooths && factor == 1) || (horizontal && !settings.smoothsHorizontal)
+    {
       return flipY || flipX ? .flip(vertical: flipY, horizontal: flipX) : .pass
     }
-    // 像素只按「滚动距离」乘；一格至少一行、一行 pointsPerLine 点
+    // 像素只按「滚动距离」乘；一格至少一行（不要加速时就是一行）、一行 pointsPerLine 点；按着滚快 / 滚慢的再乘
     func points(_ value: Double, flip: Bool) -> Double {
       let signed = flip ? -value : value
-      return wheel.continuous ? signed * settings.scale : lines(signed) * settings.pointsPerLine
+      let base =
+        wheel.continuous
+        ? signed * settings.scale
+        : (settings.accelerates ? lines(signed) : notch(signed)) * settings.pointsPerLine
+      return base * factor
     }
     var dy = points(y, flip: flipY)
     var dx = points(x, flip: flipX)
@@ -130,6 +182,11 @@ nonisolated enum ScrollSmoothing {
     value == 0 ? 0 : (value < 0 ? -1 : 1) * max(abs(value), 1)
   }
 
+  /// 不要加速：拨多快一格都是一行
+  static func notch(_ value: Double) -> Double {
+    value == 0 ? 0 : (value < 0 ? -1 : 1)
+  }
+
   // MARK: 屏幕边上的滚轮（issue #71）
 
   /// 离屏幕外沿多近算「顶在边上」（点）：指针推到边上就停在最边上那一两个点里
@@ -140,7 +197,7 @@ nonisolated enum ScrollSmoothing {
   /// 自然滚动翻过」的标记（ScrollTap.invertedField），翻过的翻回来；也不管插件里的反向开关
   static func edgeStep(_ wheel: Wheel, inverted: Bool, excluded: Bool) -> Int? {
     guard !excluded, !wheel.continuous, !wheel.phased, !wheel.option, !wheel.shift, !wheel.command,
-      wheel.dy != 0
+      !wheel.control, wheel.dy != 0
     else { return nil }
     return (inverted ? -wheel.dy : wheel.dy) > 0 ? 1 : -1
   }
@@ -290,18 +347,53 @@ nonisolated enum ScrollSmoothing {
     }
   }
 
-  /// 正在滑的那一段：还没放出去的距离、整数像素的零头、投给谁
+  /// 正在滑的那一段：还没放出去的距离、整数像素的零头、投给谁。两级：拨下去的先进 pending，每帧按 τ 放一份进 staged，staged 再按
+  /// easeIn 放出去发掉——两级低通，起步是软的（第一帧不是最大的那一步），之后照 τ 先快后慢
   struct Motion: Equatable, Sendable {
-    private(set) var remainingX = 0.0
-    private(set) var remainingY = 0.0
-    private var carryX = 0.0
-    private var carryY = 0.0
+    /// 一个轴：还在第一级的、第二级里的、整数像素的零头
+    private struct Axis: Equatable, Sendable {
+      var pending = 0.0
+      var staged = 0.0
+      var carry = 0.0
+
+      var remaining: Double { pending + staged }
+
+      /// 放一帧：第一级放 share 进第二级，第二级放 ease 出去；剩不到一个点就一次放完。返回这一帧发出去的整数像素
+      mutating func step(share: Double, ease: Double) -> Int {
+        guard remaining != 0 else { return 0 }
+        if abs(pending) < 1 {
+          staged += pending
+          pending = 0
+        } else {
+          let part = pending * share
+          pending -= part
+          staged += part
+        }
+        let out: Double
+        if pending == 0, abs(staged) < 1 {
+          out = staged
+          staged = 0
+        } else {
+          out = staged * ease
+          staged -= out
+        }
+        return Motion.whole(out, carry: &carry, last: remaining == 0)
+      }
+    }
+
+    private var x = Axis()
+    private var y = Axis()
     /// 这一段投给谁（issue #50）：帧照最近那一格投过去，滑着时鼠标挪到别的窗口不跟着走
     private(set) var target = Target()
 
     /// 两帧之间最多按多久算（线程被耽搁了一阵，不一下子跳过去）
     static let maxStep = 0.05
+    /// 第二级的时间常数（秒）：约一帧半，起步多大约一帧的延迟（不超过 τ：平滑程度很轻时不拖）
+    static let easeIn = 0.012
 
+    /// 还没发出去的（两级加起来）
+    var remainingX: Double { x.remaining }
+    var remainingY: Double { y.remaining }
     var isIdle: Bool { remainingX == 0 && remainingY == 0 }
 
     /// 再滚了一格：换了地方（Target.isSamePlace）先把没滚完的扔掉——原来那截不跟着鼠标过去、新地方只滚新拨的这一格；
@@ -310,38 +402,22 @@ nonisolated enum ScrollSmoothing {
     mutating func add(dx: Double, dy: Double, to target: Target = .init()) {
       if !target.isSamePlace(as: self.target) { self = Motion() }
       self.target = target
-      if dy != 0, remainingY != 0, (dy > 0) != (remainingY > 0) { (remainingY, carryY) = (0, 0) }
-      if dx != 0, remainingX != 0, (dx > 0) != (remainingX > 0) { (remainingX, carryX) = (0, 0) }
-      remainingX += dx
-      remainingY += dy
+      if dy != 0, y.remaining != 0, (dy > 0) != (y.remaining > 0) { y = Axis() }
+      if dx != 0, x.remaining != 0, (dx > 0) != (x.remaining > 0) { x = Axis() }
+      x.pending += dx
+      y.pending += dy
     }
 
-    /// 放一帧：dt 是离上一帧多久（秒），返回这一帧发出去的整数像素（左右、上下）；都是 0 时这一帧不用发
+    /// 放一帧：dt 是离上一帧多久（秒），返回这一帧发出去的整数像素（左右、上下）；都是 0 时这一帧不用发。τ 是 0 时一帧放完
     mutating func step(dt: Double, tau: Double) -> (dx: Int, dy: Int) {
       let elapsed = min(max(dt, 0), Self.maxStep)
       let share = tau > 0 ? 1 - exp(-elapsed / tau) : 1
-      let x = Self.take(&remainingX, share: share)
-      let y = Self.take(&remainingY, share: share)
-      return (
-        Self.whole(x, carry: &carryX, last: remainingX == 0),
-        Self.whole(y, carry: &carryY, last: remainingY == 0)
-      )
-    }
-
-    /// 从剩下的里取一份；剩得不到一个点就整个取走
-    private static func take(_ remaining: inout Double, share: Double) -> Double {
-      guard remaining != 0 else { return 0 }
-      if abs(remaining) < 1 {
-        defer { remaining = 0 }
-        return remaining
-      }
-      let part = remaining * share
-      remaining -= part
-      return part
+      let ease = min(Self.easeIn, tau) > 0 ? 1 - exp(-elapsed / min(Self.easeIn, tau)) : 1
+      return (x.step(share: share, ease: ease), y.step(share: share, ease: ease))
     }
 
     /// 小数像素攒着：发整数的那部分，零头记下（下一帧补）；这一段放完了（last）就把零头四舍五入一起发掉
-    private static func whole(_ value: Double, carry: inout Double, last: Bool) -> Int {
+    fileprivate static func whole(_ value: Double, carry: inout Double, last: Bool) -> Int {
       let total = value + carry
       let rounded = last ? total.rounded() : total.rounded(.towardZero)
       carry = last ? 0 : total - rounded

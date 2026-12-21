@@ -3,7 +3,6 @@
 // 偏好）。通用页只留一行「功能 ›」写开着几个、关着哪几个（summary），0.8.0 的「新」标在那一行。
 // 2026-11-13 起功能只剩核心五个（拍板 P1）。插件原来是这一页下面的一组大卡，2026-11-17 插件页改版（D1）挪进侧栏的「全部插件」
 // （Settings/PluginsPage.swift），这一页底下一行链过去；插件自己的页最后一组是「关于这个插件」（PluginAboutSection）。
-// 演示在右边的窗格里（2026-12-18 试点，GeneralPane）：停在哪个功能上，主界面里描它的那几格（关着的画成虚线）。
 
 import SwiftUI
 
@@ -17,12 +16,10 @@ struct FeaturesPage: View {
       DetailHeader(title: "功能", status: "不用的整个关掉，用的时候再打开") {
         KindTile(symbol: "square.grid.2x2.fill", color: Style.Family.general, size: 40)
       }
-      // 窗格收着时页头下面那一条
-      SettingsPaneStrip(page: .general)
       Form {
         Section {
           ForEach(Feature.listed, id: \.self) {
-            FeatureToggle(feature: $0).paneRow(.generalFeatures, detail: $0.rawValue)
+            FeatureToggle(feature: $0)
           }
         } footer: {
           SectionFootnote("关掉的功能不出现在快捷键、菜单栏和启动器里，也不在后台运行；它的数据和设置都留着，打开就回来。")
@@ -34,15 +31,12 @@ struct FeaturesPage: View {
           ) {
             navigation?.page = .plugins
           }
-          .paneRow(.generalPlugins, detail: "features")
         }
       }
       .formStyle(.grouped)
     }
     .navigationTitle("功能")
     .toolbar { SettingsBackButton { dismiss() } }
-    // 推进以后外面那一层的演示窗格和开关被换掉了：自己挂一次
-    .settingsPane()
   }
 
   /// 通用页那一行的小字：开着的少就列开着的，关着的少就列关着的（纯函数，配单测）

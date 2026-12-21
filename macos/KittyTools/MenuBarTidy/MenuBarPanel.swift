@@ -1,5 +1,7 @@
 // 菜单栏收纳的面板（PLAN §10「菜单栏收纳」第 3 批）：收起的图标排在菜单栏下面的一块面板里，永远不会被刘海挡住。
 // - 默认两行以内的紧凑横条，也可选带名字的五列网格。系统菜单用对应的符号，其余用 App 图标，不截屏。始终隐藏单列一页。
+//   横条照 Ice 的那一条压到和菜单栏差不多高（2026-12-21 用户「高度太高了，ice 就是和 icon 的大小差不多」）：图标 20 pt、
+//   格子 28 pt、一行 36 pt（原来 24 / 36 / 48）；没有收起的图标时也是一行横条（原来是 420 × 152 的一大块空状态）。
 // - 点一格 = 它真的菜单（先放出那个 App、等画出来再按，MenuBarTidy.open）；右键 = 它的右键菜单；方向键挪、↩ / 空格打开、
 //   按字母直达、Esc 收起。键盘在面板里一个不可见的 NSView 上收（同主界面 Home 的 KeyView）。
 // - 面板是 Panel 皮肤的 OverlayPanel（mac-whisker），用时建、收起后放掉（TransientPanel），点外面收起。
@@ -52,6 +54,7 @@ import SwiftUI
         height: MenuBarPanelLayout.searchHeight(rows: results.count))
     }
     if compact && !groups.isEmpty { return strip.size }
+    if compact { return MenuBarPanelLayout.Strip.emptySize }
     return CGSize(
       width: MenuBarPanelLayout.width,
       height: min(
@@ -169,20 +172,27 @@ import SwiftUI
 enum MenuBarPanelLayout {
   /// 列数、视口和键盘共用同一份行表。切换钮固定在末端，滚动时也能切回去。
   struct Strip {
-    static let tile: CGFloat = 36
-    static let pitch: CGFloat = 40
+    /// 格子（悬停、选中的底）、图标、格子之间、四周
+    static let tile: CGFloat = 28
+    static let icon: CGFloat = 20
+    static let spacing: CGFloat = 2
+    static let padding: CGFloat = 4
+    static var pitch: CGFloat { tile + spacing }
+    /// 没有收起的图标时那一行：一句话 + 去设置 + 切到始终隐藏，同一行高（英文最长那句放得下）
+    static let emptySize = CGSize(width: 340, height: tile + 2 * padding)
     let rows: [[Int]]
     let size: CGSize
 
     init(count: Int, switcher: Bool, available: CGFloat) {
+      let edge = 2 * Self.padding - Self.spacing
       let extra: CGFloat = switcher ? Self.pitch : 0
-      let columns = max(1, min(count, Int((min(available, 640) - 8 - extra) / Self.pitch)))
+      let columns = max(1, min(count, Int((min(available, 640) - edge - extra) / Self.pitch)))
       rows = stride(from: 0, to: count, by: columns).map {
         Array($0..<min(count, $0 + columns))
       }
       size = CGSize(
-        width: CGFloat(columns) * Self.pitch + 8 + extra,
-        height: CGFloat(min(2, max(1, rows.count))) * Self.pitch + 8)
+        width: CGFloat(columns) * Self.pitch + edge + extra,
+        height: CGFloat(min(2, max(1, rows.count))) * Self.pitch + edge)
     }
   }
 
@@ -220,6 +230,8 @@ struct MenuBarPanelView: View {
     Group {
       if model.compact && model.query == nil && !model.groups.isEmpty {
         compactStrip
+      } else if model.compact && model.query == nil {
+        compactEmpty
       } else {
         grid
       }
@@ -234,7 +246,7 @@ struct MenuBarPanelView: View {
     return Button(action: model.onSwitch) {
       Image(systemName: back ? "chevron.left" : "ellipsis")
         .font(.system(size: 13, weight: .semibold))
-        .frame(width: 32, height: 32).contentShape(Rectangle())
+        .frame(width: 28, height: 28).contentShape(Rectangle())
     }
     .buttonStyle(.borderless)
     .help(label)
@@ -245,18 +257,19 @@ struct MenuBarPanelView: View {
     let items = model.flat
     let starts = Set(model.groups.dropFirst().compactMap { $0.items.first?.id })
     let rows = model.strip.rows
-    return HStack(spacing: 4) {
+    let spacing = MenuBarPanelLayout.Strip.spacing
+    return HStack(spacing: spacing) {
       scrolling(rows.count > 2) {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: spacing) {
           ForEach(rows, id: \.self) { row in
-            HStack(spacing: 4) {
+            HStack(spacing: spacing) {
               ForEach(row, id: \.self) { index in
                 let item = items[index]
                 tile(item)
                   .overlay(alignment: .leading) {
                     if starts.contains(item.id) && index != row.first {
-                      Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1, height: 20)
-                        .offset(x: -2.5).allowsHitTesting(false)
+                      Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1, height: 16)
+                        .offset(x: -1.5).allowsHitTesting(false)
                     }
                   }
                   .id(item.id)
@@ -265,9 +278,46 @@ struct MenuBarPanelView: View {
           }
         }
       }
-      if model.canSwitch { switcher.frame(width: 36) }
+      if model.canSwitch { switcher.frame(width: MenuBarPanelLayout.Strip.tile) }
     }
-    .padding(6)
+    .padding(MenuBarPanelLayout.Strip.padding)
+  }
+
+  /// 横条模式下什么都没有：一行，和有图标时一样高（正在读、要授权、没有收起的图标三种）
+  private var compactEmpty: some View {
+    HStack(spacing: 8) {
+      switch model.emptyState {
+      case .loading:
+        ProgressView().controlSize(.mini)
+        Text("正在读菜单栏…").foregroundStyle(.secondary)
+      case .needsAccess:
+        Text("授权辅助功能后再试").foregroundStyle(.secondary)
+        link("打开辅助功能设置")
+      case .noItems:
+        Text(model.scope == .alwaysHidden ? "没有始终隐藏的图标" : "没有收起的图标")
+          .foregroundStyle(.secondary)
+        link("在设置里挑要收起的 App…")
+      }
+      Spacer(minLength: 0)
+      if model.canSwitch { switcher }
+    }
+    .font(.system(size: 12))
+    .lineLimit(1)
+    .truncationMode(.tail)
+    .padding(.leading, 10)
+    .padding(.trailing, MenuBarPanelLayout.Strip.padding)
+  }
+
+  /// 文字按钮：不用 .buttonStyle(.link)（系统链接蓝、不跟强调色），mac-whisker §3「颜色」
+  private func link(_ title: LocalizedStringResource) -> some View {
+    Button {
+      model.onSettings()
+    } label: {
+      Text(title)
+    }
+    .buttonStyle(.plain)
+    .foregroundStyle(Style.brandInk)
+    .pointerStyle(.link)
   }
 
   @ViewBuilder private func scrolling<Content: View>(
@@ -479,17 +529,21 @@ private struct MenuBarPanelTile: View {
 
   var body: some View {
     VStack(spacing: 4) {
-      MenuBarItemIcon(bundleID: item.bundleID, extra: item.extra, size: compact ? 24 : 32)
-        .overlay(alignment: .topTrailing) {
-          if hints, let hint = item.hint {
-            Text(verbatim: String(hint))
-              .font(.system(size: 9, weight: .bold, design: .rounded))
-              .foregroundStyle(Color(nsColor: .windowBackgroundColor))
-              .padding(.horizontal, 3)
-              .background(Capsule().fill(.primary.opacity(0.75)))
-              .offset(x: 6, y: -5)
-          }
+      MenuBarItemIcon(
+        bundleID: item.bundleID, extra: item.extra,
+        size: compact ? MenuBarPanelLayout.Strip.icon : 32
+      )
+      .overlay(alignment: .topTrailing) {
+        if hints, let hint = item.hint {
+          // 横条的格子挨得近（间距 2）：角标小一号、往里收，不压到旁边那格
+          Text(verbatim: String(hint))
+            .font(.system(size: compact ? 8 : 9, weight: .bold, design: .rounded))
+            .foregroundStyle(Color(nsColor: .windowBackgroundColor))
+            .padding(.horizontal, compact ? 2 : 3)
+            .background(Capsule().fill(.primary.opacity(0.75)))
+            .offset(x: compact ? 3 : 6, y: compact ? -3 : -5)
         }
+      }
       if !compact {
         Text(verbatim: item.name)
           .font(.system(size: 11))
@@ -502,8 +556,10 @@ private struct MenuBarPanelTile: View {
       height: compact ? MenuBarPanelLayout.Strip.tile : MenuBarPanelLayout.tile.height
     )
     .background(
-      RoundedRectangle(cornerRadius: Style.Radius.card, style: .continuous)
-        .fill(selected || hovered ? Style.selectedFill : .clear)
+      RoundedRectangle(
+        cornerRadius: compact ? Style.Radius.control : Style.Radius.card, style: .continuous
+      )
+      .fill(selected || hovered ? Style.selectedFill : .clear)
     )
     .contentShape(Rectangle())
     .overlay(TileClicks(id: item.id, name: item.name, open: open, manage: manage))

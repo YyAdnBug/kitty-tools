@@ -11,10 +11,7 @@
 // 15–26（第 2 批，分隔线）：没有按 App 的名单，一个图标一格、按它在哪条线左边分排，拖到别的排由 Kitty 在真菜单栏上替用户按住 ⌘ 拖
 // （MenuBarTidy.classify → MenuBarMover）；没有辅助功能授权时读不到、也拖不了，布局上面一行橙字说；被刘海挡住的列在布局下面。
 // 「新出现的图标」「麦克风、摄像头」不出（分隔线不藏系统的提示，图标归哪段看位置）。
-// 演示（2026-12-18 改右侧窗格）：设置窗右边一栏画放大的带刘海的菜单栏和小箭头下面的面板（MenuBarTidyPane.swift，骨架
-// SettingsDemoPane.swift），停在哪一行、布局里哪一格就指它；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。
-// 「高级…」里的行被表单盖着：多选一是缩略图（MenuBarTidyThumbnails），开关和过程在行尾 ⓘ 的弹出框里演（MenuBarTidyDemo，
-// 「设置的演示」D7）。
+// 「高级…」里的多选一是缩略图（MenuBarTidyThumbnails），开关的说明在行尾 ⓘ。
 
 import SwiftUI
 
@@ -78,18 +75,14 @@ struct MenuBarTidyTab: View {
   @State private var newGroup = ""
 
   var body: some View {
-    VStack(spacing: 0) {
-      // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
-      SettingsPaneStrip(page: .menuBarTidy)
-      form
-    }
-    .advancedSheet(.menuBarTidy, inline: drawsAdvanced, inlineHeight: advancedHeight) {
-      advanced
-    }
-    .onSettingsBecameKey {
-      accessChecks += 1
-      if tidy.isRunning { tidy.scan() }
-    }
+    form
+      .advancedSheet(.menuBarTidy, inline: drawsAdvanced, inlineHeight: advancedHeight) {
+        advanced
+      }
+      .onSettingsBecameKey {
+        accessChecks += 1
+        if tidy.isRunning { tidy.scan() }
+      }
   }
 
   private var form: some View {
@@ -246,8 +239,6 @@ struct MenuBarTidyTab: View {
         title: "切换 App 时收回", info: "切到别的 App 时，露出来的图标马上收回去，不等「展开后自动收回」。"
       ) {
         Toggle("切换 App 时收回", isOn: $collapseOnSwitch).toggleStyle(.accentSwitch)
-      } demo: {
-        popoverDemo(.collapseOnSwitch)
       }
       .gated(by: .menuBarTidy)
       .settingsAnchor(.menuBarTidyCollapseOnSwitch)
@@ -256,8 +247,6 @@ struct MenuBarTidyTab: View {
         info: "收起的 App 刚打开时，它的图标在菜单栏上露 8 秒再收回去；一直显示的那些不受影响。"
       ) {
         Toggle("刚打开的 App 先露 8 秒", isOn: $showNewApps).toggleStyle(.accentSwitch)
-      } demo: {
-        popoverDemo(.showNewApps)
       }
       .gated(by: .menuBarTidy)
       .settingsAnchor(.menuBarTidyShowNewApps)
@@ -266,8 +255,6 @@ struct MenuBarTidyTab: View {
         info: "小箭头和 Kitty 图标在同一格里，拖到哪都跟着。菜单栏上的 Kitty 图标藏着时，小箭头单独排在菜单栏上，图标多时可能被挤到刘海后面。"
       ) {
         Toggle("在 Kitty 图标左边显示小箭头", isOn: $chevron).toggleStyle(.accentSwitch)
-      } demo: {
-        popoverDemo(.chevron)
       }
       .gated(by: .menuBarTidy)
       .settingsAnchor(.menuBarTidyChevron)
@@ -278,8 +265,6 @@ struct MenuBarTidyTab: View {
             "收着时系统会把「谁在用麦克风、摄像头」的提示也一起藏起来。开始用的那一刻全部展开，用着的时候不自动收回；自己点小箭头收起照收，提示也跟着藏起来。屏幕角上的小圆点一直都在。"
         ) {
           Toggle("麦克风、摄像头开始用时展开", isOn: $captureExpands).toggleStyle(.accentSwitch)
-        } demo: {
-          popoverDemo(.capture)
         }
         .gated(by: .menuBarTidy)
         .settingsAnchor(.menuBarTidyCaptureExpands)
@@ -294,8 +279,6 @@ struct MenuBarTidyTab: View {
         info: "图标的菜单是点开时才有的，所以只认打开过的。只记菜单项的标题，太长的（剪贴板内容这类）不记；只存在这台 Mac 上，不导出、不同步。关掉就全部忘掉。"
       ) {
         Toggle("记下图标菜单里的项", isOn: $remembersMenus).toggleStyle(.accentSwitch)
-      } demo: {
-        popoverDemo(.remembersMenus)
       }
       .gated(by: .menuBarTidy)
       .settingsAnchor(.menuBarTidyRemembersMenus)
@@ -407,8 +390,6 @@ struct MenuBarTidyTab: View {
         } else {
           Text("白名单")
         }
-      } demo: {
-        popoverDemo(.engine)
       }
       .gated(by: .menuBarTidy)
       .settingsAnchor(.menuBarTidyEngine)
@@ -444,7 +425,7 @@ struct MenuBarTidyTab: View {
   private static let allowListInfo: LocalizedStringResource =
     "白名单只显示没收起的 App。为方便点按时钟、电池和 Wi‑Fi，指针移到系统图标上时会暂时展开。你可以在「展开方式」里关闭这个选项。"
   private static let engineInfo: LocalizedStringResource =
-    "白名单：不要任何授权，Kitty 退出、崩了图标都自己回来；但收着时时钟、电池、Wi‑Fi 点了没反应，正在播放、专注模式、麦克风提示这些系统图标也跟着藏。系统开关：直接拨 系统设置 › 菜单栏「允许在菜单栏中显示」，没有这些副作用，Kitty 不在「应用程序」里也能收；要你选一次系统的那份偏好文件，Kitty 在收着时崩了，那几个 App 要等 Kitty 再打开才回来。只会打开 Kitty 自己关掉的，你在系统设置里关掉的不碰。"
+    "白名单：不要任何授权，Kitty 退出、崩了图标都自己回来；但收着时时钟、电池、Wi‑Fi 点了没反应，正在播放、专注模式、麦克风提示这些系统图标也跟着藏。系统开关：直接拨 系统设置 › 菜单栏「允许在菜单栏中显示」，没有这些副作用，Kitty 不在「应用程序」里也能收；第一次要你选一次系统的那份偏好文件，Kitty 在收着时崩了，那几个 App 要等 Kitty 再打开才回来。只会打开 Kitty 自己关掉的，你在系统设置里关掉的不碰。白名单被系统拒绝时，选过那份文件就自动换成系统开关；系统开关拨了菜单栏却没变时换回白名单。"
 
   /// 「新出现的图标」那一行名字下面那句、缩略图下面的名字
   static func newAppsCaption(_ raw: String) -> LocalizedStringResource {
@@ -478,13 +459,6 @@ struct MenuBarTidyTab: View {
     case .pointer: String(localized: "指针旁边")
     case .top: String(localized: "屏幕上方")
     }
-  }
-
-  /// 「高级…」里一行的 ⓘ 弹出框：一小块屏幕、只演这一段（D7）
-  private func popoverDemo(_ scene: MenuBarTidyDemoScene) -> some View {
-    MenuBarTidyDemo(
-      scene, notch: notches.map { !$0.isEmpty }, presenting: tidy.isPresenting,
-      profileTrigger: tidy.profiles.firstNonNil(\.trigger))
   }
 
   /// 「收起方式」：别处的同字是别的意思，显式 key 分开；副标题两句各一个（三元式里只抽得出第一个字面量）
@@ -554,9 +528,7 @@ struct MenuBarTidyTab: View {
         "配置档",
         info:
           "几套不同的「收起哪些」。新建的照现在的名单抄一份；换到哪一套，上面的名单改的就是那一套。快捷键「切换菜单栏配置档」按顺序换；设了条件的，条件满足时自动换过去，不满足了换回默认。"
-      ) {
-        popoverDemo(.profiles)
-      }
+      )
     }
     .gated(by: .menuBarTidy)
     .settingsAnchor(.menuBarTidyProfiles)
@@ -655,8 +627,6 @@ struct MenuBarTidyTab: View {
           }
         )
         .toggleStyle(.accentSwitch)
-      } demo: {
-        popoverDemo(.present)
       }
       .gated(by: .menuBarTidy)
       .settingsAnchor(.menuBarTidyPresent)
@@ -665,8 +635,6 @@ struct MenuBarTidyTab: View {
         info: "用 Kitty 截图、录屏，或者有屏幕在镜像时，先自动打开演示模式，拍完、停了再关上。"
       ) {
         Toggle("Kitty 截图、录屏和投屏时自动打开", isOn: $presentAuto).toggleStyle(.accentSwitch)
-      } demo: {
-        popoverDemo(.presentAuto)
       }
       .gated(by: .menuBarTidy)
       .settingsAnchor(.menuBarTidyPresentAuto)
@@ -699,8 +667,6 @@ struct MenuBarTidyTab: View {
         info: "指针停在菜单栏的空白处，等下面那么久就露出收起的图标；离开菜单栏后照「展开后自动收回」收回去。和点小箭头一样：用面板时打开面板，指针离开菜单栏和面板一秒就收。"
       ) {
         Toggle("悬停在菜单栏空白处时展开", isOn: $hover).toggleStyle(.accentSwitch)
-      } demo: {
-        popoverDemo(.hover)
       }
       .gated(by: .menuBarTidy)
       .settingsAnchor(.menuBarTidyHover)
@@ -716,8 +682,6 @@ struct MenuBarTidyTab: View {
           Text("1.5 秒").tag(1.5)
         }
         .disabled(!hover)
-      } demo: {
-        popoverDemo(.hover)
       }
       .gated(by: .menuBarTidy)
       .settingsAnchor(.menuBarTidyHoverDelay)
@@ -726,8 +690,6 @@ struct MenuBarTidyTab: View {
         info: "在菜单栏的空白处点一下，和点小箭头一样：用面板时打开面板，不然露出收起的图标，露着时再点一下收回去。要点在菜单栏那一条上，下面一点就不算。"
       ) {
         Toggle("点菜单栏空白处展开", isOn: $clickEmpty).toggleStyle(.accentSwitch)
-      } demo: {
-        popoverDemo(.clickEmpty)
       }
       .gated(by: .menuBarTidy)
       .settingsAnchor(.menuBarTidyClickEmpty)
@@ -736,8 +698,6 @@ struct MenuBarTidyTab: View {
         info: "指针在菜单栏上时，往下拉（滚轮或两指）露出收起的图标，往上推收回去。用面板时（同点小箭头）往下拉打开面板。"
       ) {
         Toggle("在菜单栏上滚动", isOn: $scroll).toggleStyle(.accentSwitch)
-      } demo: {
-        popoverDemo(.scroll)
       }
       .gated(by: .menuBarTidy)
       .settingsAnchor(.menuBarTidyScroll)
@@ -748,8 +708,6 @@ struct MenuBarTidyTab: View {
             "收着时系统不理时钟、电池、Wi‑Fi 这些图标的点击。指针移过去时先全部放开（收起的图标会露一下），移开、它们的面板关了再收回。按 🌐 N 打开通知中心这个办法帮不上，收着时还是打不开。"
         ) {
           Toggle("指针移到系统图标上时先放开", isOn: $systemRelease).toggleStyle(.accentSwitch)
-        } demo: {
-          popoverDemo(.systemRelease)
         }
         .gated(by: .menuBarTidy)
         .settingsAnchor(.menuBarTidySystemRelease)
@@ -776,7 +734,6 @@ struct MenuBarTidyTab: View {
           .font(.subheadline).foregroundStyle(.secondary)
       }
       MenuBarTidyLayout(items: items, always: alwaysHidden, move: move) { tileMenu($0) }
-        .paneHover(.menuBarTidyApps)
       if usesDividers { notchRow }
       SettingRow(
         title: "始终隐藏", subtitle: alwaysHiddenSubtitle,
@@ -787,7 +744,7 @@ struct MenuBarTidyTab: View {
       .gated(by: .menuBarTidy)
       .settingsAnchor(.menuBarTidyAlwaysHidden)
     } header: {
-      // 锚在标题上（挂在整组上会套在「始终隐藏」那一行外面，停上去两行抢着报给窗格）
+      // 锚在标题上（挂在整组上，描圈会套在「始终隐藏」那一行外面）
       InfoHeader("菜单栏上的图标", info: usesDividers ? Self.dividerLayoutInfo : Self.listLayoutInfo)
         .settingsAnchor(.menuBarTidyApps)
     }

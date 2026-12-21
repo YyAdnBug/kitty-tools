@@ -6648,9 +6648,9 @@ struct SnapshotProbeTests {
       // 装着的 App：布局里画得出真图标（上面几个是假的 bundle id，画占位符号）
       .init(
         bundleID: "com.apple.Safari", name: "Safari", pid: -1, count: 1, outsideApplications: false),
-      // 27 上控制中心托管的系统图标一个个固定在「一直显示」（2026-12-20）
+      // 27 上系统菜单栏进程托管的系统图标一个个固定在「一直显示」（2026-12-20）
       .init(
-        bundleID: MenuBarSections.systemHost, name: "Control Center", pid: -1, count: 4,
+        bundleID: "com.apple.MenuBarAgent", name: "MenuBarAgent", pid: -1, count: 4,
         outsideApplications: false,
         extras: Dictionary(
           uniqueKeysWithValues: ["wifi", "battery", "controlcenter", "clock"].enumerated()
@@ -6795,11 +6795,18 @@ struct SnapshotProbeTests {
     try snapshot(
       MenuBarPanelView(model: model), size: model.size, dark: false,
       to: "\(out)/menubar-tidy-strip-always.png")
+    // 没有收起的图标：横条模式下也是一行（2026-12-21）；网格模式还是一块
+    let nothing = MenuBarPanelModel()
+    nothing.canSwitch = true
+    for dark in [false, true] {
+      try snapshot(
+        MenuBarPanelView(model: nothing), size: nothing.size, dark: dark,
+        to: "\(out)/menubar-tidy-panel-empty\(dark ? "-dark" : "").png")
+    }
+    nothing.compact = false
     try snapshot(
-      MenuBarPanelView(model: MenuBarPanelModel()),
-      size: NSSize(
-        width: MenuBarPanelLayout.width, height: MenuBarPanelLayout.height(itemsPerGroup: [])),
-      dark: false, to: "\(out)/menubar-tidy-panel-empty.png")
+      MenuBarPanelView(model: nothing), size: nothing.size, dark: false,
+      to: "\(out)/menubar-tidy-panel-empty-grid.png")
     let empty = MenuBarPanelModel()
     empty.emptyState = .needsAccess
     try snapshot(
@@ -6860,7 +6867,8 @@ struct SnapshotProbeTests {
     }
   }
 
-  /// 设置 › 平滑滚动整页：没授权、默认值（浅 / 深），授权了、调过两条滑块、上下反向、屏幕边上的滚轮左边亮度 / 右边音量（issue #71）、
+  /// 设置 › 平滑滚动整页：没授权、默认值（浅 / 深），授权了、调过两条滑块、关了加速和左右平滑、⌥ 滚快 / ⌃ 滚慢（2026-12-21）、
+  /// 上下反向、屏幕边上的滚轮左边亮度 / 右边音量（issue #71）、
   /// 停用了两个 App、系统关着「自然滚动」、有别的改滚轮的工具开着（橙字）。几秒，图以 smooth- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/smoothScrollSettings()'。
   /// 偏好读临时偏好域；授权、别的工具、系统方向、停用名单都传固定的
   @Test(.enabled(if: directory != nil)) func smoothScrollSettings() throws {
@@ -6877,12 +6885,16 @@ struct SnapshotProbeTests {
         SmoothScrollTab(
           smoothScroll: scroll, authorized: false, others: [], natural: true, excluded: []
         ).defaultAppStorage(prefs),
-        size: NSSize(width: 640, height: 1420), dark: dark,
+        size: NSSize(width: 640, height: 1640), dark: dark,
         to: "\(out)/smooth-settings\(dark ? "-dark" : "").png")
     }
     prefs.set(80, forKey: Prefs.smoothScrollStrength)
     prefs.set(150, forKey: Prefs.smoothScrollSpeed)
     prefs.set(true, forKey: Prefs.smoothScrollReverseVertical)
+    prefs.set(false, forKey: Prefs.smoothScrollAccelerates)
+    prefs.set(false, forKey: Prefs.smoothScrollHorizontal)
+    prefs.set(ScrollSmoothing.ModifierAction.fast.rawValue, forKey: Prefs.smoothScrollOptionAction)
+    prefs.set(ScrollSmoothing.ModifierAction.slow.rawValue, forKey: Prefs.smoothScrollControlAction)
     prefs.set(EdgeEffect.brightness.rawValue, forKey: FingerGesture.Edge.left.wheelEffectKey)
     prefs.set(EdgeEffect.volume.rawValue, forKey: FingerGesture.Edge.right.wheelEffectKey)
     for dark in [false, true] {
@@ -6891,7 +6903,7 @@ struct SnapshotProbeTests {
           smoothScroll: scroll, authorized: true, others: ["另一个滚轮工具"], natural: false,
           excluded: ["com.apple.TextEdit", "com.apple.Preview"]
         ).defaultAppStorage(prefs),
-        size: NSSize(width: 640, height: 1520), dark: dark,
+        size: NSSize(width: 640, height: 1740), dark: dark,
         to: "\(out)/smooth-settings-any\(dark ? "-dark" : "").png")
     }
   }
@@ -7481,23 +7493,6 @@ struct SnapshotProbeTests {
           to: URL(filePath: path))
         withExtendedLifetime(panel.keep) {}
       }
-    }
-  }
-
-  /// 设置 › 通用「高级…」里挤压弹开那一行的悬停预览（设置改版 S10）：开 / 关（落定），图以 settings-preview- 开头。几秒：
-  /// -only-testing:'KittyToolsTests/SnapshotProbeTests/settingsPreview()'
-  @Test(.enabled(if: directory != nil)) func settingsPreview() throws {
-    let out = try #require(Self.directory)
-    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
-    let suite = TestDefaults.name("kitty-snapshot-preview")
-    let prefs = try #require(UserDefaults(suiteName: suite))
-    defer { TestDefaults.remove(suite) }
-    let size = NSSize(width: 480, height: PreviewStage.height)
-    for on in [true, false] {
-      prefs.set(on, forKey: Prefs.panelSqueezeEntrance)
-      try snapshot(
-        PreviewStage(still: .squeeze, staged: (.squeeze, 1)).defaultAppStorage(prefs), size: size,
-        dark: false, to: "\(out)/settings-preview-squeeze-\(on ? "on" : "off").png")
     }
   }
 
@@ -9698,21 +9693,6 @@ extension SnapshotProbeTests {
         IslandView(island: Island(showing: content, geometry: geometry)),
         size: geometry.windowSize, dark: false, to: "\(out)/\(name).png")
     }
-    // 右边窗格停在「按住说话」「按住哪个键」两行上的卡（2026-12-19 并进测试版时页头演示改成窗格）
-    let cards: [AnyView] = [
-      (SettingsItem.transcribeHoldToTalk, on), (.transcribeHoldKey, shortcut),
-    ].map { item, defaults in
-      AnyView(
-        SettingsPaneCard(page: .transcribe, item: item, detail: nil).defaultAppStorage(defaults)
-          .frame(width: SettingsPaneCard.picture.width, height: 300, alignment: .top))
-    }
-    for dark in [false, true] {
-      try snapshot(
-        HStack(alignment: .top, spacing: 24) { ForEach(cards.indices, id: \.self) { cards[$0] } }
-          .padding(20),
-        size: NSSize(width: 600, height: 340), dark: dark,
-        to: "\(out)/hold-pane\(dark ? "-dark" : "").png")
-    }
   }
 
   /// 别的程序推上岛的提示（issue #78，Shell/PublicLinks.swift）。单独一个测试函数，几秒，图以 external- 开头：
@@ -10050,50 +10030,13 @@ extension SnapshotProbeTests {
     window.orderOut(nil)
   }
 
-  /// 设置的演示（2026-12-16 第 0 批）：ⓘ 弹出框小舞台共用的部件（时间轴、文件夹落入、键帽、触感波纹 + 开关、效果对比）、
-  /// 整行大卡（ThumbnailRow.Layout.largeCards）、ⓘ 弹出框小舞台（InfoDemoPopover），浅 / 深各一份，英文跑 -testLanguage en -testRegion US：
+  /// 设置的演示（2026-12-16 第 0 批）留下的：整行大卡（ThumbnailRow.Layout.largeCards）和行尾的试听钮（ⓘ 里的小舞台、
+  /// 它们共用的部件 2026-12-21 删了），浅 / 深各一份，英文跑 -testLanguage en -testRegion US：
   /// -only-testing:'KittyToolsTests/SnapshotProbeTests/settingsDemosFoundation()'
   @Test(.enabled(if: directory != nil)) func settingsDemosFoundation() throws {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     Prefs.registerDefaults()
-
-    /// 摆成 ⓘ 弹出框里那块的大小（104 高、控件底色）
-    func box(_ content: some View) -> some View {
-      content
-        .frame(maxWidth: .infinity)
-        .frame(height: InfoDemoPopover<EmptyView>.stageHeight)
-        .background(Color(nsColor: .controlBackgroundColor))
-        .clipShape(RoundedRectangle(cornerRadius: Style.Radius.card, style: .continuous))
-    }
-    let gallery = VStack(spacing: 12) {
-      box(
-        DemoCanvas(caption: Self.key("清空 → 常用从头学，收藏不动")) {
-          DemoTimeline(entries: ClipboardSketch.entries(dropping: 2), shift: 1)
-        })
-      box(DemoCanvas(caption: Self.key("数据库、图片、备份 → 都在这里")) { DemoFolderDrop(progress: 0.52) })
-      box(
-        DemoCanvas(caption: Self.key("⌘X 再 ⌘V → 文件挪过来")) {
-          DemoKeyCombo(keys: ["⌘", "X"], held: true, lit: true)
-        })
-      box(
-        DemoCanvas(caption: Self.key("触控板触感")) {
-          HStack(spacing: 18) {
-            DemoHapticRipple(enabled: true, pulse: 0.72)
-            DemoToggleIndicator(isOn: true)
-          }
-        })
-      box(
-        DemoCanvas(caption: Self.key("清晰度")) {
-          DemoCompareFrame(selected: .left, leftMeter: 0.42, rightMeter: 0.88) {
-            ThumbnailBlock(radius: 4).frame(width: 54, height: 28)
-          } right: {
-            ThumbnailBlock(radius: 4).frame(width: 54, height: 28).opacity(0.6)
-          }
-        })
-    }
-    .padding(16)
-    .frame(width: 520)
 
     let cards = Form {
       Section {
@@ -10143,7 +10086,7 @@ extension SnapshotProbeTests {
           title: Self.key("截图时播放快门声"),
           info: Self.key("拷贝、存储、钉图时响；还要 系统设置 › 声音 里的「播放用户界面音效」开着。截图翻译、识字不出声。")
         ) {
-          DemoAuditionButton(enabled: true) {}
+          AuditionButton(enabled: true) {}
           Toggle(String(localized: "截图时播放快门声"), isOn: .constant(true))
             .toggleStyle(.accentSwitch)
         }
@@ -10152,25 +10095,11 @@ extension SnapshotProbeTests {
     .formStyle(.grouped)
     .frame(width: 520, height: 260)
 
-    let popover = InfoDemoPopover(
-      text: Self.key("收藏和片段一直留着，不算在里面。")
-    ) {
-      DemoCanvas {
-        DemoTimeline(entries: ClipboardSketch.entries(dropping: 2), shift: 1)
-      }
-    }
-
     for dark in [false, true] {
       let suffix = dark ? "-dark" : ""
       try snapshot(
-        gallery, size: NSSize(width: 520, height: 640), dark: dark,
-        to: "\(out)/demo-primitives-gallery\(suffix).png")
-      try snapshot(
         cards, size: NSSize(width: 520, height: 260), dark: dark,
         to: "\(out)/demo-large-cards\(suffix).png")
-      try snapshot(
-        popover, size: NSSize(width: 324, height: 176), dark: dark,
-        to: "\(out)/demo-info-popover\(suffix).png")
     }
   }
 }

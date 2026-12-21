@@ -1,6 +1,5 @@
-// 「设置的演示」第 5 批（刘海岛页）还留在行上的那几样的截图自检：ⓘ 弹出框里的小舞台（「高级…」）、显示在 / 跳动条的颜色 /
-// 日程开始时的缩略图，和刘海岛页、六个子页、「高级…」整页（插件添加着）。停在行上的画面 2026-12-18 起在右边的演示窗格里，
-// 截图自检在 SettingsPaneSnapshotsIsland.swift。浅 / 深各一张，英文加 -testLanguage en -testRegion US；几十秒，图以
+// 「设置的演示」第 5 批（刘海岛页）留下的截图自检：显示在 / 跳动条的颜色 / 日程开始时的缩略图，和刘海岛页、六个子页、
+// 「高级…」整页（插件添加着；「高级…」ⓘ 里的小舞台 2026-12-21 删了）。浅 / 深各一张，英文加 -testLanguage en -testRegion US；几十秒，图以
 // settings-demo-island- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/settingsDemosIsland()'。偏好全在临时偏好域里，
 // 日程与月历页当作有授权、不碰 EventKit；不碰 Dev 版的偏好和钥匙串。
 
@@ -51,43 +50,26 @@ extension SnapshotProbeTests {
       Prefs.islandNoticeLowPower: true, Prefs.islandHaptics: false, Prefs.islandBlur: false,
       Prefs.islandOutlined: true, Prefs.islandShelf: false,
     ])
-    // ⓘ 弹出框（D7）：说明照真的写（目录里的原文当 key）
-    func popover(_ text: String, _ demo: some View) -> AnyView {
-      AnyView(InfoDemoPopover(text: Self.key(text)) { demo }.defaultAppStorage(usual))
-    }
-    let haptics = "两指左右滑切歌、展开刘海两边的卡片、进度条拖到头时，触控板轻轻一下；用的是触控板自己的触感，鼠标上没有。"
-    let blur = "系统设置里开着「降低透明度」时不模糊。"
-    let outline = "刘海屏上的岛外面描一圈淡淡的细边：全屏的黑底、深色壁纸上也看得清它的轮廓。收着时藏在刘海后面，看不见。"
-    let popovers: [AnyView] = [
-      popover(haptics, IslandHapticsDemo(on: true, staged: 0)),
-      popover(haptics, IslandHapticsDemo(on: true, staged: 1)),
-      popover(haptics, IslandHapticsDemo(on: false, staged: 1)),
-      popover(blur, IslandBlurDemo(on: true, staged: 0)),
-      popover(blur, IslandBlurDemo(on: true, staged: 1)),
-      popover(blur, IslandBlurDemo(on: false, staged: 1)),
-      popover(outline, IslandOutlineDemo(on: true, staged: 1)),
-      popover(outline, IslandOutlineDemo(on: false, staged: 1)),
-    ]
     // 三排缩略图（每一项各选中一次）
     let thumbnails = AnyView(
       Form {
         ForEach([Island.Display.notched, .main], id: \.self) { display in
           ThumbnailRow(
-            title: "显示在", caption: IslandDemoText.display(display), options: [.notched, .main],
+            title: "显示在", caption: IslandCaption.display(display), options: [.notched, .main],
             name: { $0 == .main ? String(localized: "主显示器") : String(localized: "有刘海的屏") },
             selection: .constant(display)
           ) { IslandDisplayThumbnail(main: $0 == .main) }
         }
         ForEach(Island.MediaColor.allCases, id: \.self) { color in
           ThumbnailRow(
-            title: "跳动条和进度条的颜色", caption: IslandDemoText.mediaColor(color),
+            title: "跳动条和进度条的颜色", caption: IslandCaption.mediaColor(color),
             options: Island.MediaColor.allCases, name: { $0.rawValue },
             selection: .constant(color)
           ) { MediaColorThumbnail(color: $0) }
         }
         ForEach(NextEvent.StartAlert.allCases, id: \.self) { alert in
           ThumbnailRow(
-            title: "日程开始时", caption: IslandDemoText.eventAlert(alert),
+            title: "日程开始时", caption: IslandCaption.eventAlert(alert),
             options: NextEvent.StartAlert.allCases, name: { String(localized: $0.titleResource) },
             selection: .constant(alert)
           ) { EventAlertThumbnail(alert: $0) }
@@ -97,20 +79,6 @@ extension SnapshotProbeTests {
 
     for dark in [false, true] {
       let suffix = dark ? "-dark" : ""
-      let rows = stride(from: 0, to: popovers.count, by: 2).map {
-        Array(popovers[$0..<min($0 + 2, popovers.count)])
-      }
-      try snapshot(
-        VStack(alignment: .leading, spacing: 12) {
-          ForEach(rows.indices, id: \.self) { row in
-            HStack(alignment: .top, spacing: 12) {
-              ForEach(rows[row].indices, id: \.self) { rows[row][$0] }
-            }
-          }
-        }
-        .padding(16),
-        size: NSSize(width: 700, height: CGFloat(rows.count) * 250 + 40), dark: dark,
-        to: "\(out)/settings-demo-island-popovers\(suffix).png")
       try snapshot(
         thumbnails, size: NSSize(width: 600, height: 860), dark: dark,
         to: "\(out)/settings-demo-island-thumbnails\(suffix).png")

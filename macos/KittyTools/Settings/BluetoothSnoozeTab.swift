@@ -4,8 +4,6 @@
 //   外设（耳机交给系统，2026-12-18 C2 评审）；
 // 「权限」——蓝牙（PluginPermissionSection；没授权时这个插件什么都不做，缺的时候排到最上面）；
 // 最后「关于这个插件」（后台、同步、移除）。行为在 BluetoothSnooze/BluetoothSnooze.swift。
-// 演示（2026-12-18 右侧窗格推到全部页）：设置窗右边一栏画合盖、睡着和蓝牙连着的几样（BluetoothSnoozePane.swift，骨架
-// SettingsDemoPane.swift），两行都停在行上循环演；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。插件介绍页也由窗格画。
 
 import SwiftUI
 
@@ -24,8 +22,6 @@ struct BluetoothSnoozeTab: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
-      SettingsPaneStrip(page: .bluetoothSnooze)
       // 从系统设置授权回来，设置窗重新当 key 时刷新（同程序坞预览）
       form.onSettingsBecameKey { accessChecks += 1 }
     }

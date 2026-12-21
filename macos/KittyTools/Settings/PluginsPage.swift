@@ -8,7 +8,6 @@
 // 在最上面，启动台、没有刘海时的刘海岛第一组是怎么打开它（快捷键、触发角）；能当场弹系统框的授权由 AppDelegate.applyFeatures 去问。
 // 侧栏搜索搜到没添加的插件、启动器「添加…插件」带过来时描一圈强调色两秒（A4）。
 // 页底两行链到 通用 › 功能（核心五个的开关，D1）和 启动器 › 脚本命令（D2）。页头画在自己的 NavigationStack 里，推进介绍页时一起换掉。
-// 右边的演示窗格（2026-12-18）：停在一个插件那一行，画它自己那一页现在的样子（PluginsPane）；介绍页同一张。
 
 import SwiftUI
 
@@ -86,7 +85,6 @@ struct PluginsPage: View {
       ) {
         KindTile(symbol: SettingsPage.plugins.symbol, color: SettingsPage.plugins.color, size: 40)
       }
-      SettingsPaneStrip(page: .plugins)
       ScrollViewReader { proxy in
         Form {
           ForEach(Self.groups(added: arranged ?? added), id: \.title.key) { group in
@@ -222,7 +220,5 @@ private struct PluginRow: View {
         .accessibilityHidden(true)
     }
     .settingsHighlight(isFocused)
-    // 右边的窗格画这个插件用起来的样子（PluginsPane）
-    .paneRow(.generalPlugins, detail: plugin.rawValue)
   }
 }

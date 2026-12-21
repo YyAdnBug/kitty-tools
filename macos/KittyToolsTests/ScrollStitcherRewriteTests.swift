@@ -140,7 +140,10 @@ struct ScrollStitcherRewriteTests {
     return image(bytes)
   }
 
-  private static func image(_ bytes: [UInt8], width: Int = ScrollStitcherRewriteTests.width)
+  private static func image(
+    _ bytes: [UInt8], width: Int = ScrollStitcherRewriteTests.width,
+    height: Int = ScrollStitcherRewriteTests.height
+  )
     -> CGImage
   {
     CGImage(
@@ -259,6 +262,45 @@ struct ScrollStitcherRewriteTests {
     #expect(stitcher.add(Self.noisyFrame(at: to)) == .moved(grown: 136))
     #expect(stitcher.lastShift == (up ? -136 : 136))
     #expect(stitcher.attempts.last?.step == "half")
+  }
+
+  /// Chrome 实测：前一帧停在 5688.5，最后一帧到底是 5856。正文还重叠约 632 行，
+  /// 分段和签名都认不出重复的笔画，半像素核对也不能把重叠长的候选排除。
+  @Test func halfPixelAtBottomOfTable() throws {
+    let width = Self.width
+    let height = 880
+    func table(_ offset: Int, mixed: Bool) -> CGImage {
+      let stride = width * 4
+      var bytes = [UInt8](repeating: 255, count: (height + 1) * stride)
+      for y in 80...height {
+        let row = offset + y - 80
+        let line = row % 64
+        guard (16..<48).contains(line) else { continue }
+        for x in 0..<width {
+          // 只有左边的行号随记录变化。
+          let number = x < 32 ? row / 64 : 0
+          let ink = (x * 11 + line * 3 + number * 7) % 23 < 9
+          let value = UInt8(ink ? 30 + line % 16 : 250)
+          for c in 0..<3 { bytes[y * stride + x * 4 + c] = value }
+        }
+      }
+      if mixed {
+        for i in (80 * stride)..<(height * stride) {
+          bytes[i] = UInt8((Int(bytes[i]) + Int(bytes[i + stride])) / 2)
+        }
+      }
+      return Self.image(bytes, height: height)
+    }
+
+    let upper = table(5688, mixed: true)
+    let lower = table(5856, mixed: false)
+    for (first, next, shift) in [(upper, lower, 168), (lower, upper, -168)] {
+      var stitcher = try #require(
+        ScrollStitcher(first: first, scrollbarWidth: Self.scrollbar, maxHeight: 5000))
+      #expect(stitcher.add(next) == .moved(grown: 168))
+      #expect(stitcher.lastShift == shift)
+      #expect(stitcher.attempts.last?.step == "half")
+    }
   }
 
   /// 在重叠区的另一端只改一个像素，不允许靠大量共同背景掩盖矛盾。

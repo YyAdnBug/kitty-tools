@@ -361,7 +361,7 @@ struct ShotChromeTests {
     let segment = try #require(tray.stack.arrangedSubviews.last as? NSStackView)
     #expect(segment.frame.height == 26 && segment.layer?.cornerRadius == Style.Radius.control)
     let options = segment.arrangedSubviews.compactMap { $0 as? NSButton }
-    #expect(options.count == 2)
+    #expect(options.count == 3)
     for option in options {
       #expect(option.frame.height == 22 && option.layer?.cornerRadius == Style.Radius.mini)
       let font = option.attributedTitle.attribute(.font, at: 0, effectiveRange: nil) as? NSFont

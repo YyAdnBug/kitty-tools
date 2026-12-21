@@ -216,7 +216,7 @@ enum Home {
             symbol: extra.symbol, color: extra.color, key: nil))
       }
       guard !tiles.isEmpty else { continue }
-      if section.actions.first?.feature?.isPlugin == true {
+      if section.actions.first?.sectionLead?.isPlugin == true {
         plugins += tiles
       } else {
         groups.append(Group(title: section.title, tiles: tiles))
@@ -303,7 +303,7 @@ enum Home {
           color: action.color, key: nil)
       }
       guard !tiles.isEmpty else { continue }
-      if section.actions.first?.feature?.isPlugin == true {
+      if section.actions.first?.sectionLead?.isPlugin == true {
         plugins += tiles
       } else {
         groups.append(Group(title: section.title, tiles: tiles))
