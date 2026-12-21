@@ -83,6 +83,7 @@ enum ScreenCapture {
     let known = Set(own.map(\.id))
     if menus {
       let named = own.filter { menuWindows.contains($0.id) }.map { "\($0.className)@\($0.level)" }
+      // 日志可记：本 App 自己窗口的类名和层级
       Log.screenshot.info(
         "冻结：本 App 的菜单开着，留下弹出菜单层级的窗口 \(menuWindows.count) 扇（NSApp.windows 里的：\(named.joined(separator: ", "))）"
       )
