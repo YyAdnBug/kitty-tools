@@ -33,7 +33,7 @@
 // 符号字体、App 的位置这些第一次要几十毫秒的先备好。我们自己的每一项都是彩色方块里一个白色符号（tile，
 // 2026-11-08 用户在三种样子里选的；颜色按类分，见 Tint），「在“X”中打开」、常用文件夹、新建文件的类型用它们自己的图标。
 // 拷贝路径、新建文件的符号是自己画的（icons/finder/，swift icons/build-icons.swift finder 生成到本 target 的 Assets.xcassets）。
-// 看所有位置（directoryURLs 是根目录加上每个挂着的卷，挂上 / 推出时跟着换）；拿不到对着什么、废纸篓的空白处不出菜单；iCloud 云盘、网盘这类文件提供程序管的文件夹里系统不给扩展菜单。
+// 看所有位置（directoryURLs 是根目录和 /Volumes，见 watchVolumes）；拿不到对着什么、废纸篓的空白处不出菜单；iCloud 云盘、网盘这类文件提供程序管的文件夹里系统不给扩展菜单。
 // 要用户在 系统设置 › 通用 › 登录项与扩展 里打开它（App 设置 › 访达右键 有「去打开…」）。
 // 菜单文字（多语言第 8b 批）：本 target 自己一份 String Catalog（Localizable.xcstrings），跟 App 的界面语言——App 在
 // 设置 › 通用「语言」里选了的就用它（读 App 偏好里的 AppleLanguages，只读），没选跟系统；只有简体中文和英文两份字（text）。
@@ -313,14 +313,17 @@ final class FinderMenu: FIFinderSync {
 
   private static var watching = false
 
-  /// 看的位置：根目录和每个挂着的卷（只给根目录的话，U 盘、磁盘映像、网络盘上可能没有菜单，开源的访达扩展都另外补上卷）；
-  /// 挂上、推出时跟着换
+  /// 看的位置：根目录和 /Volumes（只给根目录的话，U 盘、磁盘映像、网络盘上可能没有菜单）。不把每个卷的根放进去：
+  /// 访达把扩展看着的根文件夹在侧边栏里画成扩展所属 App 的图标，挂着的 DMG、U 盘在侧边栏全成了 Kitty 的图标
+  /// （2026-12-21 用户截图；被看着的文件夹里面的子文件夹不换，所以看 /Volumes）。外接盘列表挂上、推出时跟着换
   private static func watchVolumes() {
+    FIFinderSyncController.default().directoryURLs = [
+      URL(filePath: "/"), URL(filePath: "/Volumes"),
+    ]
     let update = {
       let volumes =
         FileManager.default.mountedVolumeURLs(
           includingResourceValuesForKeys: nil, options: [.skipHiddenVolumes]) ?? []
-      FIFinderSyncController.default().directoryURLs = Set([URL(filePath: "/")] + volumes)
       // 外接盘：只问本地的卷（网络盘服务器卡住时去问它会一直等，扩展跟着起不来、右键出不来），条件同 App 的
       // FileMoves.isExternalVolume：不是启动盘、能推出、本地、写得了、访达里看得见，而且答得上来是不是内置的（磁盘映像答不上来）
       let local = localMountPoints()
