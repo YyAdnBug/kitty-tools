@@ -133,6 +133,7 @@ struct GeneralTab: View {
       NewTitle(Self.languageLabel, page: .general, fresh: navigation?.fresh ?? [])
       if languageNeedsRelaunch { Text("重新打开 Kitty Tools 后换成新的语言") }
     }
+    .revealsInfo()
     .onChange(of: language) {
       // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew）
       WhatsNew.touch(section: Self.languageLabel, of: .general)
@@ -194,6 +195,7 @@ struct GeneralTab: View {
             Text("菜单高亮和焦点环仍跟系统")
           }
         }
+        .revealsInfo()
         .settingsAnchor(.generalAccent)
         Toggle(isOn: launchAtLogin) {
           Text("登录时自动打开")
@@ -352,6 +354,7 @@ struct GeneralTab: View {
         Text("数据目录")
         Text("数据库、图片和每日备份都在这里")
       }
+      .revealsInfo()
       .settingsAnchor(.generalDataFolder)
     }
   }
@@ -597,6 +600,7 @@ struct PermissionRow: View {
         ProgressView().controlSize(.small).accessibilityLabel(Text(plain: title))
       }
     }
+    .revealsInfo()
     // 整行合成一个元素时 ⓘ 点不开：全文挂在整行的提示上，读屏不点也听得到
     .accessibilityHint(info.map { String(localized: $0) } ?? "")
     .accessibilityElement(children: .combine)

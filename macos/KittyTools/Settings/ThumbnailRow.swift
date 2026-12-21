@@ -36,7 +36,7 @@ struct ThumbnailRow<Value: Hashable, Thumbnail: View>: View {
   /// 禁用时整行（名字、小字、缩略图、选中圈）自己变淡：缩略图是自画样式的按钮，分组表单里 .disabled 不替它变淡；
   /// 外面 gated(by:) 已经整块淡过时不再淡一遍
   var body: some View {
-    rows.opacity(isEnabled || gateDimmed ? 1 : Style.disabledOpacity)
+    rows.revealsInfo().opacity(isEnabled || gateDimmed ? 1 : Style.disabledOpacity)
   }
 
   @ViewBuilder private var rows: some View {

@@ -103,6 +103,7 @@ struct TransferSection: View {
         Text("设置与数据")
         Text("存成一个文件，换电脑、重装后导回来")
       }
+      .revealsInfo()
       .settingsAnchor(.generalTransfer)
       if transfer.backupFolder != nil { backupRows }
     } header: {
@@ -676,6 +677,7 @@ private struct BackupFolderRow: View {
         Text("今天那份没存过去：\(problem)").foregroundStyle(Color(nsColor: .systemOrange))
       }
     }
+    .revealsInfo()
   }
 
   /// 说明：没选时说为什么要选；选了说存过去的文件长什么样。两种都说清文件不加密（多半是云盘，会同步上去）

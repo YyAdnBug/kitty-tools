@@ -261,6 +261,7 @@ struct LauncherTab: View {
         Spacer(minLength: 8)
         InfoButton("清掉的是每样东西用过几次、什么时候用的；收藏和别名不动。", about: "清空使用记录…")
       }
+      .revealsInfo()
       .settingsAnchor(.launcherClearUsage)
     } header: {
       Text("使用记录")
