@@ -282,10 +282,30 @@ final class StatusItem: NSObject, NSMenuDelegate {
 
   /// 菜单栏收纳的右键菜单从小箭头下面弹
   func popArrowMenu(_ menu: NSMenu) {
-    guard let button = item.button, let width = button.image?.size.width else { return }
-    let below = button.isFlipped ? button.bounds.maxY + 5 : button.bounds.minY - 5
-    menu.popUp(
-      positioning: nil, at: NSPoint(x: button.bounds.midX - width / 2, y: below), in: button)
+    guard let button = item.button, let width = button.image?.size.width,
+      let origin = menuOrigin(x: button.bounds.midX - width / 2)
+    else { return }
+    menu.popUp(positioning: nil, at: origin, in: button)
+  }
+
+  /// 菜单的左上角（按钮坐标）：按钮里横坐标 x 那一点，竖着在菜单栏下沿往下 5 pt（menuTop）
+  private func menuOrigin(x: CGFloat) -> NSPoint? {
+    guard let button = item.button, let window = button.window,
+      let screen = window.screen ?? NSScreen.main
+    else { return nil }
+    let left = window.convertPoint(toScreen: button.convert(NSPoint(x: x, y: 0), to: nil)).x
+    let top = Self.menuTop(
+      icon: window.frame, screen: screen.frame, visible: screen.visibleFrame,
+      safeTop: screen.safeAreaInsets.top)
+    return button.convert(window.convertPoint(fromScreen: NSPoint(x: left, y: top)), from: nil)
+  }
+
+  /// 菜单顶（屏幕坐标，纯函数配单测）：图标下沿、菜单栏可见区的上沿、刘海的安全区下沿取最低的，再往下 5 pt。
+  /// 只按图标下沿不够（2026-12-21 用户截图：菜单顶上一个「^」、第一项「剪贴板历史」藏在里面，指针移上去菜单才往下挪）：
+  /// macOS 27.3 的图标窗口只有 24 高、在 38 高的刘海屏菜单栏里上下居中（辅助功能读到离屏幕顶 7），下沿往下 5 还在菜单栏里，
+  /// 系统不让菜单盖住菜单栏，就把插进去的那截收进滚动箭头。菜单栏自动隐藏时可见区一直到屏幕顶，刘海屏靠安全区兜
+  static func menuTop(icon: NSRect, screen: NSRect, visible: NSRect, safeTop: CGFloat) -> CGFloat {
+    min(icon.minY, visible.maxY, screen.maxY - safeTop) - 5
   }
 
   /// 系统给这个图标记位置用的名字（没设过时系统自己起的，如 Item-0；15–26 上菜单栏收纳按它读 Kitty 图标的位置）
@@ -482,11 +502,10 @@ final class StatusItem: NSObject, NSMenuDelegate {
 
   /// 菜单从按钮上直接弹（菜单项打开前在 menuNeedsUpdate 里现建）；主界面开着就先收起
   private func showMenu() {
-    guard let button = item.button else { return }
+    guard let button = item.button, let origin = menuOrigin(x: 0) else { return }
     closeHome()
     button.highlight(true)
-    let below = button.isFlipped ? button.bounds.maxY + 5 : button.bounds.minY - 5
-    menu.popUp(positioning: nil, at: NSPoint(x: 0, y: below), in: button)
+    menu.popUp(positioning: nil, at: origin, in: button)
     button.highlight(false)
   }
 

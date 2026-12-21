@@ -34,6 +34,22 @@ struct StatusItemTests {
     #expect(Set(color.representations.map(\.pixelsWide)) == [16, 32])
   }
 
+  /// 右键菜单顶落在菜单栏下面（2026-12-21）：27.3 刘海屏上图标窗口 24 高、上下居中（数是本机辅助功能量的），
+  /// 不能按图标下沿算；15–26 刘海屏图标铺满菜单栏、普通屏菜单栏 24 高时还是图标下沿往下 5；自动隐藏时靠安全区兜
+  @Test func menuTopClearsTheMenuBar() {
+    let top = StatusItem.menuTop(icon:screen:visible:safeTop:)
+    let notch = NSRect(x: 0, y: 0, width: 1710, height: 1112)
+    let visible = NSRect(x: 0, y: 86, width: 1710, height: 988)
+    let icon27 = NSRect(x: 1258, y: 1081, width: 48, height: 24)
+    #expect(top(icon27, notch, visible, 37.5) == 1069)
+    #expect(top(icon27, notch, notch, 37.5) == 1069.5)
+    let icon26 = NSRect(x: 1258, y: 1075, width: 48, height: 37)
+    #expect(top(icon26, notch, visible, 37.5) == 1069)
+    let plain = NSRect(x: 0, y: 0, width: 1920, height: 1080)
+    let plainIcon = NSRect(x: 1600, y: 1056, width: 40, height: 24)
+    #expect(top(plainIcon, plain, NSRect(x: 0, y: 0, width: 1920, height: 1056), 0) == 1051)
+  }
+
   /// 菜单栏收纳的小箭头画在猫左边、同一张图里（2026-12-12 照 Ice）：单色时整张是模板图、彩色时不是；宽 = 箭头一格 + 间隔 + 猫
   @Test func arrowImageSitsLeftOfIcon() {
     for style in StatusItem.IconStyle.allCases {
