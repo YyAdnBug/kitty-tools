@@ -16022,6 +16022,16 @@
         }
       }
     },
+    "不透明" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opaque"
+          }
+        }
+      }
+    },
     "不遮屏" : {
       "localizations" : {
         "en" : {

@@ -145,9 +145,10 @@ struct ScreenshotSnapshotTests {
         h.window, "toolbar-grip", dark: dark, crop: CGRect(x: 200, y: 500, width: 260, height: 80))
     }
 
-    // 样式托盘：矩形（色点 + 三档 + 空心 / 实心）、文字（三个选项）、马赛克（没有色点）、聚光灯（浅 / 中 / 深）
+    // 样式托盘：矩形（色点 + 三档 + 空心 / 实心 / 不透明）、文字（三个选项）、马赛克（没有色点）、聚光灯（浅 / 中 / 深）
     let trays: [(String, Annotation.Tool, Annotation.Style)] = [
       ("tray-rectangle", .rectangle, .init(color: .pink, weight: .medium, option: 1)),
+      ("tray-rectangle-opaque", .rectangle, .init(color: .pink, weight: .medium, option: 2)),
       ("tray-text", .text, .init(color: .red, weight: .large, option: 2)),
       ("tray-mosaic", .mosaic, .init(weight: .small, option: 1)),
       // 涂黑（issue #105）：三档灰掉、不藏，托盘和模糊时一样宽

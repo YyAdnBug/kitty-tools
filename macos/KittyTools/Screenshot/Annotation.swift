@@ -54,7 +54,9 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
     /// 样式托盘的选项分段（Style.option 是下标，存进了磁盘，不能换顺序）；空 = 没有选项
     var optionTitles: [String] {
       switch self {
-      case .rectangle, .ellipse: [String(localized: "空心"), String(localized: "实心")]
+      // 不透明（2026-12-21 用户「加一档不透明」）：同色不透明的底 + 描边，当色块用；它是能挪开的标注，盖不住原图（要盖住用打码的涂黑）
+      case .rectangle, .ellipse:
+        [String(localized: "空心"), String(localized: "实心"), String(localized: "不透明")]
       case .arrow: [String(localized: "单头"), String(localized: "双头")]  // 2026-11-12 拍板 O4
       case .text: [String(localized: "无底"), String(localized: "描边"), String(localized: "底色")]
       // 涂黑（issue #105，2026-12-17 拍板）：不透明纯黑，导出、历史里那一块不留原图的像素
@@ -396,7 +398,7 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
   /// 线类认线（箭头连箭头），实心形状、文字、序号、马赛克认整块
   func contains(_ point: CGPoint, tolerance: CGFloat = 4) -> Bool {
     let width = style.weight.lineWidth
-    let filled = style.option == 1
+    let filled = style.option != 0  // 只有矩形、椭圆用：实心、不透明都认整块
     switch shape {
     case .rectangle(let rect) where filled:
       return rect.insetBy(dx: -width / 2 - tolerance, dy: -width / 2 - tolerance).contains(point)
@@ -778,9 +780,9 @@ struct Annotation: Identifiable, Equatable, Codable, Sendable {
   }
 
   private func draw(in context: CGContext, image: CGImage, viewSize: CGSize, shadowScale: CGFloat) {
-    // 实心矩形 / 椭圆：先铺 0.28 的底（不带阴影，免得底下透出一片灰；铺满整块，不切条），再描带阴影的边
-    if style.option == 1, let path = boxPath {
-      context.setFillColor(style.paint.withAlphaComponent(0.28).cgColor)
+    // 实心矩形 / 椭圆：先铺 0.28 的底（不透明那档铺满色；不带阴影，免得底下透出一片灰；铺满整块，不切条），再描带阴影的边
+    if style.option != 0, let path = boxPath {
+      context.setFillColor(style.paint.withAlphaComponent(style.option == 2 ? 1 : 0.28).cgColor)
       context.addPath(path)
       context.fillPath()
     }

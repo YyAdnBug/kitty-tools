@@ -33,6 +33,9 @@ struct AnnotationToolTests {
     #expect(Annotation.Tool.text.optionTitles == ["无底", "描边", "底色"])
     #expect(Annotation.Tool.mosaic.optionTitles == ["像素", "模糊", "涂黑"])
     #expect(
+      Annotation.Tool.rectangle.optionTitles == ["空心", "实心", "不透明"]
+        && Annotation.Tool.ellipse.optionTitles == Annotation.Tool.rectangle.optionTitles)
+    #expect(
       Annotation.Tool.mosaic.optionOrder == [1, 0, 2]
         && Annotation.Tool.text.optionOrder == [0, 1, 2])
     // 涂黑只认打码的选项 2（矩形的选项 1「实心」不算）
@@ -134,6 +137,10 @@ struct AnnotationToolTests {
     #expect(!hollowEllipse.contains(CGPoint(x: 200, y: 150)))
     #expect(!hollowEllipse.contains(CGPoint(x: 104, y: 196)))  // 外接矩形的角上不算
     #expect(Annotation(shape: .ellipse(rect), style: filled).contains(CGPoint(x: 200, y: 150)))
+    // 不透明同实心，认整块
+    let opaque = Annotation.Style(option: 2)
+    #expect(Annotation(shape: .rectangle(rect), style: opaque).contains(CGPoint(x: 200, y: 150)))
+    #expect(Annotation(shape: .ellipse(rect), style: opaque).contains(CGPoint(x: 200, y: 150)))
     // 聚光灯只认边（里面还要接着画别的标注），马赛克认整块
     let spotlight = Annotation(shape: .spotlight(rect))
     #expect(
@@ -1163,6 +1170,32 @@ struct AnnotationToolTests {
     #expect(
       Annotation.Style.remembered(for: .mosaic, in: UserDefaults(suiteName: "never-written")!)
         .option == 1)
+  }
+
+  /// 矩形 / 椭圆的「不透明」（2026-12-21）：里面一点也透不出底下的图——黑底、白底上画出来逐像素一样；「实心」照旧透
+  @Test func opaqueBoxesHideWhatIsUnder() throws {
+    let box = CGRect(x: 20, y: 30, width: 60, height: 40)
+    let inner = CGRect(x: 40, y: 45, width: 20, height: 10)  // 椭圆里面、离描边远的一块
+    let bases = [try Self.solid(gray: 0), try Self.solid(gray: 1)]
+    for shape in [Annotation.Shape.rectangle(box), .ellipse(box)] {
+      for option in [1, 2] {
+        let outputs = try bases.map { base in
+          try Pixels(
+            try #require(
+              Annotation.render(
+                [Annotation(shape: shape, style: .init(color: .blue, option: option))], over: base,
+                pixelRect: CGRect(x: 0, y: 0, width: 100, height: 100),
+                viewSize: CGSize(width: 100, height: 100))))
+        }
+        var same = true
+        for y in Int(inner.minY)..<Int(inner.maxY) {
+          for x in Int(inner.minX)..<Int(inner.maxX) where outputs[0](x, y) != outputs[1](x, y) {
+            same = false
+          }
+        }
+        #expect(same == (option == 2), "\(shape) option \(option)")
+      }
+    }
   }
 
   /// 涂黑（issue #105）：导出的图里那一块每个像素都是纯黑，不留一个原图的像素；小数坐标的框（自动打码的框就是）往外取整盖满，
