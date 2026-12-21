@@ -261,18 +261,45 @@ struct ScreenshotTests {
         level: NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 1)),
       window(14, "ScrollCapturePanel"),  // 长截图面板（浮动层级，只能按类名认）
       window(15, "NSMenuWindowManagerWindow", level: .popUpMenu),  // 正在淡出的菜单
-      window(16, "NSToolTipPanel", level: .normal),
+      window(16, "NSToolTipPanel", level: .normal),  // 设置窗上的工具提示：看得见就留（2026-12-21）
+      window(17, "NSToolTipPanel", level: NSWindow.Level(rawValue: 26)),  // 挂在状态栏层级装饰上的
       window(18, "NSPanel", level: .screenSaver),
+      window(22, "_NSGlassEffectWindow", level: .popUpMenu),  // 27.3 的菜单：没开着时是淡出的那份
+      window(23, "OverlayPanel", level: OverlayPanel.windowLevel),  // 抬到程序坞之上的浮层
     ]
-    #expect(ScreenCapture.keptOwnWindows(windows) == [1, 2, 3, 4, 5, 6])
-    // 本 App 的菜单正开着（热键在菜单开着时按的，2026-12-11）：菜单的窗口留下，看不见的、别的层级的照旧不留
+    #expect(ScreenCapture.keptOwnWindows(windows) == [1, 2, 3, 4, 5, 6, 16, 23])
+    // 本 App 的菜单正开着（热键在菜单开着时按的，2026-12-11）：菜单的窗口留下，看不见的、别的层级的照旧不留；
+    // 27.3 起菜单画在玻璃窗口里，类名不带 Menu，照样留（2026-12-21）
     let menus =
       windows + [
         window(19, "NSPopupMenuWindow", level: .popUpMenu),  // 子菜单
         window(20, "NSPopupMenuWindow", level: .popUpMenu, visible: false),
         window(21, "NSMenuWindowManagerWindow", level: .normal),
       ]
-    #expect(ScreenCapture.keptOwnWindows(menus, menus: true) == [1, 2, 3, 4, 5, 6, 15, 19])
+    #expect(
+      ScreenCapture.keptOwnWindows(menus, menus: true) == [1, 2, 3, 4, 5, 6, 15, 16, 19, 22, 23])
+  }
+
+  /// 悬停列表里不看层级也收的自家窗口（2026-12-21）：留下的、状态栏以下的（抬到程序坞之上的浮层）和打了记号的启动台、
+  /// 程序坞预览；刘海岛、菜单栏图标、没留下的不收
+  @Test func raisedOwnWindowsAreKeptPanelsAndMarkedOnes() {
+    func window(
+      _ id: CGWindowID, _ className: String, level: NSWindow.Level, marked: Bool = false
+    ) -> ScreenCapture.OwnWindow {
+      ScreenCapture.OwnWindow(
+        id: id, className: className, level: level.rawValue, isVisible: true, alpha: 1,
+        inCaptures: marked)
+    }
+    let windows = [
+      window(1, "OverlayPanel", level: OverlayPanel.windowLevel),
+      window(2, "NSWindow", level: .normal),
+      window(3, "LaunchpadPanel", level: .statusBar, marked: true),
+      window(4, "IslandPanel", level: .statusBar, marked: true),
+      window(5, "NSStatusBarWindow", level: .statusBar),
+      window(6, "OverlayPanel", level: OverlayPanel.windowLevel),  // 收起着、没留下
+    ]
+    #expect(
+      ScreenCapture.raisedOwnWindows(windows, kept: [1, 2, 3, 4, 5]) == [1, 2, 3])
   }
 
   /// macOS 27 上菜单栏图标窗口的 windowNumber 是 2³²：转窗口号不能崩（0.4.0 截图、录屏一开始就闪退）
@@ -326,8 +353,10 @@ struct ScreenshotTests {
       window(31, "_NSAlertPanel", level: .statusBar, parent: 5),
       window(32, "NSToolTipPanel", level: .normal, parent: 5),
       window(33, "NSMenuWindowManagerWindow", level: .normal, parent: 5),
+      window(34, "_NSGlassEffectWindow", level: .popUpMenu),  // 27.3 的菜单（2026-12-21）
+      window(35, "OverlayPanel", level: OverlayPanel.windowLevel),  // 抬到程序坞之上的浮层
     ])
-    #expect(recorded == [1, 2, 3, 4, 5, 6, 14, 20, 21, 22, 23, 24, 25, 26])
+    #expect(recorded == [1, 2, 3, 4, 5, 6, 14, 20, 21, 22, 23, 24, 25, 26, 34, 35])
   }
 
   /// 长截图照拍的自家窗口（2026-11-20：以前整个本 App 都滤掉，长截图拍不到设置窗）：设置窗、全部便签、截图历史这类普通窗口、
@@ -659,7 +688,8 @@ struct ScreenshotTests {
     // 收拢：0.40 → 0.36
     var pinch = PinPinchRecognizer()
     #expect(pinch.feed(frame([(1, 0.3, 0.5), (2, 0.7, 0.5)])) == nil)
-    #expect(pinch.feed(frame([(1, 0.32, 0.5), (2, 0.68, 0.5)])).map { abs($0 - 0.9) < 0.0001 } == true)
+    #expect(
+      pinch.feed(frame([(1, 0.32, 0.5), (2, 0.68, 0.5)])).map { abs($0 - 0.9) < 0.0001 } == true)
     // 换了手指：从头认
     #expect(pinch.feed(frame([(3, 0.32, 0.5), (4, 0.68, 0.5)])) == nil)
     // 两指一起往上滑，间距在 0.20 / 0.21 之间抖（变了 5%，但中点挪得更远）：不缩放
@@ -673,7 +703,8 @@ struct ScreenshotTests {
     var three = PinPinchRecognizer()
     for step in 0...5 {
       let half = (0.20 + Double(step) * 0.02) / 2
-      #expect(three.feed(frame([(1, 0.5 - half, 0.5), (2, 0.5 + half, 0.5), (3, 0.5, 0.7)])) == nil)
+      #expect(
+        three.feed(frame([(1, 0.5 - half, 0.5), (2, 0.5 + half, 0.5), (3, 0.5, 0.7)])) == nil)
     }
 
     let posts = Mutex(0)
