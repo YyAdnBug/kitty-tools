@@ -3776,6 +3776,16 @@
         }
       }
     },
+    "Kitty 只拨自己关掉的，退出时打开回来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kitty only flips the switches it turned off and turns them back on when it quits"
+          }
+        }
+      }
+    },
     "Kitty 图标左边的收起来，点小箭头才露出来；右边的一直显示。" : {
       "localizations" : {
         "en" : {
@@ -45910,6 +45920,16 @@
         }
       }
     },
+    "改用系统开关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use System Switch"
+          }
+        }
+      }
+    },
     "改的是这台 Mac 的系统设置，所有 App 的菜单栏图标都跟着变，移除这个插件也不会改回来。系统只在 App 建图标的那一刻读它：要各 App 重新打开；系统自己的图标（时钟、控制中心）要重新登录。改回「标准」就回到系统默认。" : {
       "localizations" : {
         "en" : {
@@ -58928,12 +58948,12 @@
         }
       }
     },
-    "白名单：不要任何授权，Kitty 退出、崩了图标都自己回来；但收着时时钟、电池、Wi‑Fi 点了没反应，正在播放、专注模式、麦克风提示这些系统图标也跟着藏。系统开关：直接拨 系统设置 › 菜单栏「允许在菜单栏中显示」，没有这些副作用，Kitty 不在「应用程序」里也能收；要你选一次系统的那份偏好文件，Kitty 在收着时崩了，那几个 App 要等 Kitty 再打开才回来。只会打开 Kitty 自己关掉的，你在系统设置里关掉的不碰。" : {
+    "白名单：不要任何授权，Kitty 退出、崩了图标都自己回来；但收着时时钟、电池、Wi‑Fi 点了没反应，正在播放、专注模式、麦克风提示这些系统图标也跟着藏。系统开关：直接拨 系统设置 › 菜单栏「允许在菜单栏中显示」，没有这些副作用，Kitty 不在「应用程序」里也能收；第一次要你选一次系统的那份偏好文件，Kitty 在收着时崩了，那几个 App 要等 Kitty 再打开才回来。只会打开 Kitty 自己关掉的，你在系统设置里关掉的不碰。白名单被系统拒绝时，选过那份文件就自动换成系统开关；系统开关拨了菜单栏却没变时换回白名单。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Allow List needs no permission, and icons come back on their own if Kitty quits or crashes; but while hidden, the clock, battery and Wi‑Fi ignore clicks, and system icons like Now Playing, Focus and the microphone indicator hide too. System Switch flips “Allow in the Menu Bar” in System Settings › Menu Bar directly, without those side effects, and works even when Kitty isn’t in Applications; you pick a system preferences file once, and if Kitty crashes while icons are hidden, those apps come back when Kitty opens again. Kitty only turns back on what it turned off; apps you switched off yourself stay off."
+            "value" : "Allow List needs no permission, and icons come back on their own if Kitty quits or crashes; but while hidden, the clock, battery and Wi‑Fi ignore clicks, and system icons like Now Playing, Focus and the microphone indicator hide too. System Switch flips “Allow in the Menu Bar” in System Settings › Menu Bar directly, without those side effects, and works even when Kitty isn’t in Applications; you pick a system preferences file once, and if Kitty crashes while icons are hidden, those apps come back when Kitty opens again. Kitty only turns back on what it turned off; apps you switched off yourself stay off. If macOS refuses Allow List and you have picked that file, Kitty switches to System Switch automatically, and if a switch is flipped but the menu bar doesn’t change, it goes back to Allow List."
           }
         }
       }
@@ -61165,6 +61185,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "macOS refused to hide menu bar icons"
+          }
+        }
+      }
+    },
+    "系统不让用白名单，改用系统开关收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS refused Allow List, so icons are hidden with System Switch"
           }
         }
       }

@@ -444,7 +444,7 @@ struct MenuBarTidyTab: View {
   private static let allowListInfo: LocalizedStringResource =
     "白名单只显示没收起的 App。为方便点按时钟、电池和 Wi‑Fi，指针移到系统图标上时会暂时展开。你可以在「展开方式」里关闭这个选项。"
   private static let engineInfo: LocalizedStringResource =
-    "白名单：不要任何授权，Kitty 退出、崩了图标都自己回来；但收着时时钟、电池、Wi‑Fi 点了没反应，正在播放、专注模式、麦克风提示这些系统图标也跟着藏。系统开关：直接拨 系统设置 › 菜单栏「允许在菜单栏中显示」，没有这些副作用，Kitty 不在「应用程序」里也能收；要你选一次系统的那份偏好文件，Kitty 在收着时崩了，那几个 App 要等 Kitty 再打开才回来。只会打开 Kitty 自己关掉的，你在系统设置里关掉的不碰。"
+    "白名单：不要任何授权，Kitty 退出、崩了图标都自己回来；但收着时时钟、电池、Wi‑Fi 点了没反应，正在播放、专注模式、麦克风提示这些系统图标也跟着藏。系统开关：直接拨 系统设置 › 菜单栏「允许在菜单栏中显示」，没有这些副作用，Kitty 不在「应用程序」里也能收；第一次要你选一次系统的那份偏好文件，Kitty 在收着时崩了，那几个 App 要等 Kitty 再打开才回来。只会打开 Kitty 自己关掉的，你在系统设置里关掉的不碰。白名单被系统拒绝时，选过那份文件就自动换成系统开关；系统开关拨了菜单栏却没变时换回白名单。"
 
   /// 「新出现的图标」那一行名字下面那句、缩略图下面的名字
   static func newAppsCaption(_ raw: String) -> LocalizedStringResource {

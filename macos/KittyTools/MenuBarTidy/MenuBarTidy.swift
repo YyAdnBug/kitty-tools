@@ -59,6 +59,8 @@ import os
   /// 插件重开时清零
   @ObservationIgnored private var refusals = 0
   private static let refusalLimit = 3
+  /// 这次运行里系统开关拨了没生效、换回过白名单：白名单再被拒也不再自动换过去（不然两边来回换）
+  @ObservationIgnored private var switchFailed = false
   @ObservationIgnored private var generation = 0
   /// 开白名单时的系统菜单栏进程：它换了（重启过），白名单跟着没了，要重新开
   @ObservationIgnored private var agentPID: pid_t?
@@ -400,6 +402,7 @@ import os
     wanted = .none
     needsRetry = false
     refusals = 0
+    switchFailed = false
     captureSeen = [:]
     setArrow(nil)
     if let chevron { NSStatusBar.system.removeStatusItem(chevron) }
@@ -615,8 +618,12 @@ import os
         "另一个收纳菜单栏图标的 App 正在运行", detail: "两个一起用会互相顶掉，先不收起", tone: .warning,
         symbol: Self.symbol)
     case .refused:
+      // 系统开关能用（27）就给一个按钮换过去：读不到那份偏好时要用户在打开面板里选一次，不替用户弹
       island?.show(
-        "系统不让收起菜单栏图标", detail: "图标先都露着，醒来或重开插件时再试", tone: .warning, symbol: Self.symbol)
+        "系统不让收起菜单栏图标", detail: "图标先都露着，醒来或重开插件时再试", tone: .warning, symbol: Self.symbol,
+        actions: MenuBarSystemSwitch.isAvailable && !switchFailed
+          ? [Island.Action("改用系统开关", opens: true) { [weak self] in self?.useSystemSwitch() }]
+          : [])
     }
     return false
   }
@@ -784,7 +791,8 @@ import os
         Log.menuBarTidy.error("menubar-tidy: 系统开关没写成")
         return fallBackToAllowList()
       }
-      scheduleRecheck(after: .seconds(2))
+      scheduleRecheck(
+        after: .seconds(2), verifying: Set(plan.changes.filter { !$0.value }.keys))
     } else if plan.switchedOff != before {
       // 这一轮没有要拨的：账上已经确认开着的去掉
       MenuBarSystemSwitch.saveLedger(plan.switchedOff, defaults)
@@ -793,11 +801,31 @@ import os
     switchedTo = hide.allSatisfy { allowed[$0] != nil } ? hide : nil
   }
 
-  private func scheduleRecheck(after delay: Duration) {
+  /// verifying：刚关掉的那几个。到点先用辅助功能看菜单栏上还画不画着它们（#101：回读一致、菜单栏却没变）——系统里还记着「关」
+  /// 却还画着，就是系统没认，换回白名单、岛上说。没辅助功能授权时读不到菜单栏，当成认了
+  private func scheduleRecheck(after delay: Duration, verifying: Set<String> = []) {
     recheck?.cancel()
     recheck = Task { [weak self] in
       try? await Task.sleep(for: delay)
       guard let self, !Task.isCancelled, isRunning, usesSystemSwitch else { return }
+      // 系统菜单栏进程忙时慢一点：还画着的再等 2 秒看一次，两次都在才算没认
+      var ignored = verifying
+      for attempt in 0..<2 where !ignored.isEmpty {
+        if attempt > 0 { try? await Task.sleep(for: .seconds(2)) }
+        let drawn = Set(await MenuBarItems.drawnItems(agent: Self.agentPID()).map(\.pid))
+        guard !Task.isCancelled, isRunning, usesSystemSwitch else { return }
+        let off = MenuBarSystemSwitch.read().flatMap(MenuBarSystemSwitch.allowed(in:)) ?? [:]
+        ignored = ignored.filter { bundle in
+          off[bundle] == false
+            && NSRunningApplication.runningApplications(withBundleIdentifier: bundle).contains {
+              drawn.contains($0.processIdentifier)
+            }
+        }
+      }
+      if !ignored.isEmpty {
+        Log.menuBarTidy.error("menubar-tidy: 系统开关拨了、菜单栏没变：\(ignored.sorted())")
+        return fallBackToAllowList()
+      }
       switchedTo = nil
       apply()
     }
@@ -839,6 +867,7 @@ import os
 
   private func fallBackToAllowList() {
     Log.menuBarTidy.error("menubar-tidy: 系统开关读写失败，换回白名单")
+    switchFailed = true
     recheck?.cancel()
     switchedTo = nil
     defaults.removeObject(forKey: Prefs.menuBarTidyEngine)
@@ -878,6 +907,23 @@ import os
       return
     }
     needsRetry = false
+    // 白名单被拒、系统开关能用又读得到（不用用户选文件）：自动换过去（2026-12-21 用户「改吧」）。可能正在 prefsChanged 里
+    // （防重入挡着偏好通知），等这一轮走完再按新方式挂监听、应用名单，同 fallBackToAllowList
+    if MenuBarSystemSwitch.isAvailable, !switchFailed,
+      MenuBarSystemSwitch.read().flatMap(MenuBarSystemSwitch.allowed(in:)) != nil
+    {
+      Log.menuBarTidy.warning("menubar-tidy: 白名单被拒，改用系统开关")
+      refusals = 0
+      defaults.set("systemSwitch", forKey: Prefs.menuBarTidyEngine)
+      island?.show(
+        "系统不让用白名单，改用系统开关收起", detail: "Kitty 只拨自己关掉的，退出时打开回来", tone: .info,
+        symbol: Self.symbol)
+      Task { [weak self] in
+        guard let self, isRunning, usesSystemSwitch else { return }
+        prefsChanged()
+      }
+      return
+    }
     _ = explainBlock()
   }
 

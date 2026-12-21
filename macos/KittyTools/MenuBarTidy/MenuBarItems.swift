@@ -101,7 +101,7 @@ nonisolated enum MenuBarItems {
     let pid: pid_t
     let path: String
     var hasSystemLabels: Bool {
-      bundleID == "com.apple.controlcenter" || bundleID == "com.apple.systemuiserver"
+      MenuBarSections.systemHosts.contains(bundleID) || bundleID == "com.apple.systemuiserver"
     }
   }
 
@@ -177,11 +177,16 @@ nonisolated enum MenuBarItems {
       if candidate.hasSystemLabels {
         for (index, item) in items.enumerated() {
           guard Date.now < deadline, !Task.isCancelled else { break }
-          let identifier = string(item.element, kAXIdentifierAttribute)
+          // 27.3 的系统菜单栏进程每一格外面包着一层组，名字在里面那个 AXMenuBarItem 上（本机辅助功能实测）
+          let element =
+            string(item.element, kAXIdentifierAttribute) == nil
+              && string(item.element, kAXDescriptionAttribute) == nil
+            ? children(item.element).first ?? item.element : item.element
+          let identifier = string(element, kAXIdentifierAttribute)
           extras[index] =
             Extra.resolve(identifier: identifier, label: nil)
-            ?? Extra.resolve(identifier: nil, label: string(item.element, kAXDescriptionAttribute))
-            ?? Extra.resolve(identifier: nil, label: string(item.element, kAXTitleAttribute))
+            ?? Extra.resolve(identifier: nil, label: string(element, kAXDescriptionAttribute))
+            ?? Extra.resolve(identifier: nil, label: string(element, kAXTitleAttribute))
         }
       }
       found.append(

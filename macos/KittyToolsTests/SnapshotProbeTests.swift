@@ -6648,9 +6648,9 @@ struct SnapshotProbeTests {
       // 装着的 App：布局里画得出真图标（上面几个是假的 bundle id，画占位符号）
       .init(
         bundleID: "com.apple.Safari", name: "Safari", pid: -1, count: 1, outsideApplications: false),
-      // 27 上控制中心托管的系统图标一个个固定在「一直显示」（2026-12-20）
+      // 27 上系统菜单栏进程托管的系统图标一个个固定在「一直显示」（2026-12-20）
       .init(
-        bundleID: MenuBarSections.systemHost, name: "Control Center", pid: -1, count: 4,
+        bundleID: "com.apple.MenuBarAgent", name: "MenuBarAgent", pid: -1, count: 4,
         outsideApplications: false,
         extras: Dictionary(
           uniqueKeysWithValues: ["wifi", "battery", "controlcenter", "clock"].enumerated()
@@ -6795,11 +6795,18 @@ struct SnapshotProbeTests {
     try snapshot(
       MenuBarPanelView(model: model), size: model.size, dark: false,
       to: "\(out)/menubar-tidy-strip-always.png")
+    // 没有收起的图标：横条模式下也是一行（2026-12-21）；网格模式还是一块
+    let nothing = MenuBarPanelModel()
+    nothing.canSwitch = true
+    for dark in [false, true] {
+      try snapshot(
+        MenuBarPanelView(model: nothing), size: nothing.size, dark: dark,
+        to: "\(out)/menubar-tidy-panel-empty\(dark ? "-dark" : "").png")
+    }
+    nothing.compact = false
     try snapshot(
-      MenuBarPanelView(model: MenuBarPanelModel()),
-      size: NSSize(
-        width: MenuBarPanelLayout.width, height: MenuBarPanelLayout.height(itemsPerGroup: [])),
-      dark: false, to: "\(out)/menubar-tidy-panel-empty.png")
+      MenuBarPanelView(model: nothing), size: nothing.size, dark: false,
+      to: "\(out)/menubar-tidy-panel-empty-grid.png")
     let empty = MenuBarPanelModel()
     empty.emptyState = .needsAccess
     try snapshot(
