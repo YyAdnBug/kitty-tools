@@ -808,14 +808,15 @@ struct MenuBarTidyTab: View {
     tidy.classify(section, bundle: tile.bundle, index: tile.index)
   }
 
-  /// 拖到收起 / 始终隐藏那排的一格上（或读屏的「往前挪」「往后挪」）：从别的排来的先换排，再占那一格的位置
+  /// 落在收起 / 始终隐藏那排的第 index 格（或读屏的「往前挪」「往后挪」）：从别的排来的先换排，再排进那一格
   private func reorder(
-    _ tile: MenuBarSections.Tile, onto target: MenuBarSections.Tile, row: [String]
+    _ tile: MenuBarSections.Tile, into section: MenuBarSections.Section, row: [String],
+    at index: Int
   ) {
-    if tile.section != target.section { move(tile, to: target.section) }
+    if tile.section != section { move(tile, to: section) }
     orderText = MenuBarSections.encodeOrder(
       MenuBarSections.reordered(
-        row, moving: tile.id, onto: target.id, previous: MenuBarSections.decodeOrder(orderText)))
+        row, moving: tile.id, at: index, previous: MenuBarSections.decodeOrder(orderText)))
   }
 
   /// 15–26：被刘海挡住的（有刘海、图标挤到它后面时）

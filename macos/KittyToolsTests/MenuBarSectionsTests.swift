@@ -837,25 +837,49 @@ struct MenuBarSectionsTests {
 
   /// 系统开关只在 27 上用（2026-12-21 换成公开接口 + 路径 domain，27.3 实测能用；#101 是私有接口那条在 27.2.1 上没生效）。
   /// 15–26 用分隔线，28 没验过
-  /// 收起那排的顺序（2026-12-21 用户「做收起排序」）：拖到一格上占它的位置，往后拖落在它后面、往前拖落在它前面
+  /// 收起那排的顺序（2026-12-21 用户「做收起排序」）：拖到第几格就排在第几格（那排去掉拖的那格之后数）
   @Test func reorderingTheHiddenRow() {
     let row = ["a#0", "b#0", "c#0", "d#0"]
-    // a 拖到 c 上：落在 c 后面
+    // a 往后拖到 c 后面那格
     #expect(
-      MenuBarSections.reordered(row, moving: "a#0", onto: "c#0", previous: [])
+      MenuBarSections.reordered(row, moving: "a#0", at: 2, previous: [])
         == ["b#0", "c#0", "a#0", "d#0"])
-    // d 拖到 b 上：落在 b 前面
+    // d 往前拖到第 1 格
     #expect(
-      MenuBarSections.reordered(row, moving: "d#0", onto: "b#0", previous: [])
+      MenuBarSections.reordered(row, moving: "d#0", at: 1, previous: [])
         == ["a#0", "d#0", "b#0", "c#0"])
-    // 从别的排拖来的落在它前面；原来记着的别的（别的排、没在运行的）照旧接在后面、不重复
+    // 从别的排拖来的插进去；原来记着的别的（别的排、没在运行的）照旧接在后面、不重复
     #expect(
-      MenuBarSections.reordered(row, moving: "x#0", onto: "a#0", previous: ["z#0", "b#0"])
+      MenuBarSections.reordered(row, moving: "x#0", at: 0, previous: ["z#0", "b#0"])
         == ["x#0", "a#0", "b#0", "c#0", "d#0", "z#0"])
-    // 拖到自己上、落点不在这一排：不变
+    // 放回原处不变；越界的夹到两头
+    #expect(MenuBarSections.reordered(row, moving: "b#0", at: 1, previous: []) == row)
     #expect(
-      MenuBarSections.reordered(row, moving: "a#0", onto: "a#0", previous: ["q#0"]) == ["q#0"])
-    #expect(MenuBarSections.reordered(row, moving: "a#0", onto: "y#0", previous: []) == [])
+      MenuBarSections.reordered(row, moving: "a#0", at: 99, previous: [])
+        == ["b#0", "c#0", "d#0", "a#0"])
+    #expect(
+      MenuBarSections.reordered(row, moving: "c#0", at: -3, previous: [])
+        == ["c#0", "a#0", "b#0", "d#0"])
+  }
+
+  /// 设置页布局的格子：拖着那格的中心离哪条格缝近就落在哪；只看位置，空格挪过去以后不来回跳（2026-12-21 自己画的拖动）
+  @Test func layoutGridSlots() {
+    let step = MenuBarLayoutGrid.step
+    // 30 pt 一格、4 pt 间隔：128 宽放 3 格（3 × 34 − 4 = 98），132 宽放 3 格、133 宽也是，166 宽 5 格
+    #expect(MenuBarLayoutGrid.columns(width: 98) == 3)
+    #expect(MenuBarLayoutGrid.columns(width: 97) == 2)
+    #expect(MenuBarLayoutGrid.columns(width: 166) == 5)
+    #expect(MenuBarLayoutGrid.columns(width: 0) == 1)
+    #expect(MenuBarLayoutGrid.origin(4, columns: 3) == CGPoint(x: step, y: step))
+    #expect(MenuBarLayoutGrid.height(0, columns: 3) == 30)
+    #expect(MenuBarLayoutGrid.height(4, columns: 3) == 64)
+    // 中心在第 2 格中间：落在第 2 格；过了它的右半边：第 3 格
+    #expect(MenuBarLayoutGrid.slot(at: CGPoint(x: 2 * step + 15, y: 10), columns: 5, count: 6) == 2)
+    #expect(MenuBarLayoutGrid.slot(at: CGPoint(x: 2 * step + 20, y: 10), columns: 5, count: 6) == 3)
+    // 第二行开头；拖到最右、最下面夹到末尾；拖到左边外面是第 0 格
+    #expect(MenuBarLayoutGrid.slot(at: CGPoint(x: 5, y: step + 10), columns: 5, count: 9) == 5)
+    #expect(MenuBarLayoutGrid.slot(at: CGPoint(x: 900, y: 900), columns: 5, count: 6) == 6)
+    #expect(MenuBarLayoutGrid.slot(at: CGPoint(x: -40, y: -40), columns: 5, count: 6) == 0)
   }
 
   @Test func orderIsReadStrictly() {

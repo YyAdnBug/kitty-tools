@@ -520,15 +520,13 @@ nonisolated enum MenuBarSections {
     }.map(\.element)
   }
 
-  /// 把 moving 拖到这一排 target 那一格上：占它的位置——往后拖落在它后面、往前拖落在它前面，从别的排拖来的落在它前面。
-  /// row 是这一排现在的顺序；返回要存的整串（这一排在前，原来记着的别的照旧接在后面）
-  static func reordered(
-    _ row: [String], moving: String, onto target: String, previous: [String]
-  ) -> [String] {
-    var next = row
-    guard moving != target, let to = row.firstIndex(of: target) else { return previous }
-    next.removeAll { $0 == moving }
-    next.insert(moving, at: min(to, next.count))
+  /// 把 moving 排进这一排的第 index 格（这一排去掉 moving 之后数，越界的夹到两头）；row 是这一排现在的顺序，从别的排
+  /// 拖来的不在里面。返回要存的整串（这一排在前，原来记着的别的照旧接在后面）
+  static func reordered(_ row: [String], moving: String, at index: Int, previous: [String])
+    -> [String]
+  {
+    var next = row.filter { $0 != moving }
+    next.insert(moving, at: min(max(index, 0), next.count))
     let placed = Set(next)
     return next + previous.filter { !placed.contains($0) }
   }

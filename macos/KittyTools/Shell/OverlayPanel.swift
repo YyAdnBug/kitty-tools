@@ -149,7 +149,7 @@ final class OverlayPanel: NSPanel {
       styleMask: [.nonactivatingPanel, .borderless],
       backing: .buffered, defer: true)
     isFloatingPanel = true
-    level = .floating
+    level = Self.windowLevel
     hidesOnDeactivate = false
     becomesKeyOnlyIfNeeded = false
     isReleasedWhenClosed = false
@@ -183,6 +183,13 @@ final class OverlayPanel: NSPanel {
       }
     }
   }
+
+  /// 浮层的层级（2026-12-21 用户：卡片样式的剪贴板面板被别的 App 的「另存为」盖住）。原来是 .floating（3），别的 App 的模态
+  /// 对话框（.modalPanel，8）、同在浮动层的面板都会压在上面。现在放在程序坞（20）之上、菜单栏（24）之下一层：呼出来就在最上面；
+  /// 菜单和截图遮罩（弹出菜单层级起）、输入法候选窗（本机微信输入法在最高的几层）、工具提示（系统按它挂的窗口往上摆）、
+  /// 刘海岛和状态栏层级的装饰照旧在它上面；不到菜单栏那一层，系统照旧把伸进菜单栏的面板压回菜单栏下沿。
+  /// 从浮层里开的存储 / 打开面板要比它高（FilePanel）
+  static let windowLevel = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue - 2)
 
   /// 材质底：返回窗口的 contentView 和放内容的那一层（面板和退场淡出的替身用同一份；程序坞预览的面板也用它，2026-10-22）
   static func makeBackground() -> (root: NSView, background: NSView) {
