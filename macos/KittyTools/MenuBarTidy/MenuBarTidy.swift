@@ -1277,6 +1277,7 @@ import os
       "\(alwaysHiddenOn)",
       "\(defaults.bool(forKey: Prefs.menuBarTidyGrid))",
       defaults.string(forKey: Prefs.menuBarTidyGroups) ?? "",
+      defaults.string(forKey: Prefs.menuBarTidyOrder) ?? "",
       "\(defaults.double(forKey: Prefs.menuBarTidyHoverDelay))",
       // Kitty 的图标藏起来 / 露出来：小箭头在它上面和单独一项之间换
       "\(defaults.bool(forKey: Prefs.statusItemVisible))",
@@ -1848,7 +1849,10 @@ import os
             count: app.count, extra: app.extras[index]))
       }
     }
-    return icons
+    // 设置页里排过的顺序（收起 / 始终隐藏那两排）：面板、搜索、刘海岛那一排都照它
+    return MenuBarSections.ordered(
+      icons, by: MenuBarSections.decodeOrder(defaults.string(forKey: Prefs.menuBarTidyOrder) ?? "")
+    ) { ($0.bundle, $0.index) }
   }
 
   private func fillPanel() {

@@ -53,6 +53,7 @@ struct MenuBarTidyTab: View {
     .chevron.rawValue
   @AppStorage(Prefs.menuBarTidyGrid) private var grid = false
   @AppStorage(Prefs.menuBarTidyGroups) private var groupsText = ""
+  @AppStorage(Prefs.menuBarTidyOrder) private var orderText = ""
   @AppStorage(Prefs.menuBarTidyHover) private var hover = false
   @AppStorage(Prefs.menuBarTidyHoverDelay) private var hoverDelay = 0.4
   @AppStorage(Prefs.menuBarTidyAlwaysHidden) private var alwaysHidden = false
@@ -730,10 +731,12 @@ struct MenuBarTidyTab: View {
         Text(tidy.isScanning ? "正在读菜单栏…" : "还没读到菜单栏上的图标")
           .foregroundStyle(.secondary)
       } else {
-        Text("把图标拖到另一排；点图标有更多选项")
+        Text("把图标拖到另一排，在「收起」里拖能排顺序；点图标有更多选项")
           .font(.subheadline).foregroundStyle(.secondary)
       }
-      MenuBarTidyLayout(items: items, always: alwaysHidden, move: move) { tileMenu($0) }
+      MenuBarTidyLayout(items: items, always: alwaysHidden, move: move, reorder: reorder) {
+        tileMenu($0)
+      }
       if usesDividers { notchRow }
       SettingRow(
         title: "始终隐藏", subtitle: alwaysHiddenSubtitle,
@@ -758,9 +761,15 @@ struct MenuBarTidyTab: View {
 
   /// 布局里的格子：27 一个 App 一格（名单里没在运行的半透明接在后面），15–26 一个图标一格（系统菜单用它的符号）
   private var layoutItems: [MenuBarLayoutItem] {
-    let tiles = MenuBarSections.tiles(
+    let all = MenuBarSections.tiles(
       apps: tidy.apps.map { ($0.bundleID, $0.count) },
       scanned: usesDividers ? tidy.scannedSections : nil, list: tidy.sections, always: alwaysHidden)
+    // 收起 / 始终隐藏照排过的顺序（同面板）；一直显示那排照原来的（顺序只管面板，挪不了真菜单栏）
+    let tiles =
+      all.filter { $0.section == .shown }
+      + MenuBarSections.ordered(
+        all.filter { $0.section != .shown }, by: MenuBarSections.decodeOrder(orderText)
+      ) { ($0.bundle, $0.index) }
     return tiles.map { tile in
       let app = tidy.apps.first { $0.bundleID == tile.bundle }
       // 27 上一个 App 一格，系统图标（fixed）和只有一个图标的系统菜单（VPN 这类）照样用它的符号和名字
@@ -780,10 +789,15 @@ struct MenuBarTidyTab: View {
       }
       if tile.absent { notes.append(String(localized: "没在运行")) }
       if let summary = summary(tile.bundle) { notes.append(summary) }
+      // 输入法画当前输入法自己的图标，换输入法跟着换（同面板）；苹果自带的键盘布局取不到图，画键盘符号
+      let input =
+        tile.bundle == "com.apple.TextInputMenuAgent"
+        ? MenuBarItems.InputSourceIcon.shared.image : nil
       return MenuBarLayoutItem(
         tile: tile, name: extra?.name ?? (numbered ? "\(base) \(tile.index + 1)" : base),
-        symbol: extra?.symbol ?? (tile.bundle == "com.apple.TextInputMenuAgent" ? "keyboard" : nil),
-        image: app.flatMap { NSRunningApplication(processIdentifier: $0.pid)?.icon }
+        symbol: extra?.symbol
+          ?? (tile.bundle == "com.apple.TextInputMenuAgent" && input == nil ? "keyboard" : nil),
+        image: input ?? app.flatMap { NSRunningApplication(processIdentifier: $0.pid)?.icon }
           ?? Self.installedIcon(tile.bundle),
         notes: notes, warns: outside)
     }
@@ -792,6 +806,16 @@ struct MenuBarTidyTab: View {
   /// 拖到另一排、菜单里「移到…」、读屏的自定义动作都走这里：27 改名单，15–26 在真菜单栏上替用户 ⌘ 拖（0.11.1 的「移到…」）
   private func move(_ tile: MenuBarSections.Tile, to section: MenuBarSections.Section) {
     tidy.classify(section, bundle: tile.bundle, index: tile.index)
+  }
+
+  /// 拖到收起 / 始终隐藏那排的一格上（或读屏的「往前挪」「往后挪」）：从别的排来的先换排，再占那一格的位置
+  private func reorder(
+    _ tile: MenuBarSections.Tile, onto target: MenuBarSections.Tile, row: [String]
+  ) {
+    if tile.section != target.section { move(tile, to: target.section) }
+    orderText = MenuBarSections.encodeOrder(
+      MenuBarSections.reordered(
+        row, moving: tile.id, onto: target.id, previous: MenuBarSections.decodeOrder(orderText)))
   }
 
   /// 15–26：被刘海挡住的（有刘海、图标挤到它后面时）

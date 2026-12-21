@@ -140,6 +140,7 @@ struct StatusPresetDetail: View {
         } label: {
           Text("自动结束")
         }
+        .revealsInfo()
       } footer: {
         SectionFootnote("电源只管闲置的时候：屏幕锁定后照常熄灭，合上盖子照样睡眠。屏幕常亮时电脑也不睡眠。")
       }

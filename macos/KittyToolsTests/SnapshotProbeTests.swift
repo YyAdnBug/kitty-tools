@@ -6740,7 +6740,7 @@ struct SnapshotProbeTests {
       .init(id: "\(bundle)#\(index)", bundleID: bundle, index: index, name: name, hint: hint)
     }
     // 同一个控制中心进程的四格，紧凑横条也要能分清。
-    let extras = ["battery", "wifi", "volume", "display"].enumerated().compactMap {
+    let extras = ["battery", "wifi", "bluetooth", "airdrop"].enumerated().compactMap {
       index, key -> MenuBarPanelModel.Item? in
       guard
         let extra = MenuBarItems.Extra.resolve(identifier: "com.apple.menuextra." + key, label: nil)

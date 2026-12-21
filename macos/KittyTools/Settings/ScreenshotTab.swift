@@ -817,6 +817,7 @@ struct SaveDirectoryRow: View {
       Text(plain: title)
       if let subtitle { Text(plain: subtitle) }
     }
+    .revealsInfo()
     .onAppear {
       if savedDirectory == nil, systemFolder == nil { systemFolder = Self.readSystemFolder() }
     }

@@ -136,15 +136,28 @@ struct MenuBarSectionsTests {
     var other = icon
     other.extra = nil
     #expect(other.label == "控制中心 3")
+    // 旧的写法 + 27.3 控制中心可执行文件里的全部 com.apple.menuextra.*（带连字符的，2026-12-21 读的）+ 天气
     for key in [
       "battery", "wifi", "bluetooth", "volume", "clock", "display", "focusmode",
-      "nowplaying", "screenmirroring", "airdrop", "controlcenter", "spotlight",
+      "nowplaying", "screenmirroring", "airdrop", "controlcenter", "spotlight", "siri", "vpn",
+      "eject", "TimeMachine", "accessibility-shortcuts", "audiovideo", "energy-mode", "faceTime",
+      "hearing", "keyboard-brightness", "musicrecognition", "now-playing", "screen-mirroring",
+      "sound", "timer", "user", "voice-control",
     ] {
       let symbol = try #require(
-        MenuBarItems.Extra.resolve(identifier: "com.apple.menuextra." + key, label: nil)?.symbol)
+        MenuBarItems.Extra.resolve(identifier: "com.apple.menuextra." + key, label: nil)?.symbol,
+        "认不出 \(key)")
       #expect(
-        NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil, "缺少符号 \(symbol)")
+        NSImage(
+          systemSymbolName: MenuBarItems.publicSymbol(symbol), accessibilityDescription: nil)
+          != nil, "缺少符号 \(symbol)")
     }
+    // 蓝牙这几个系统私有的符号本机（27.3）都取得到；哪天取不到了 = 系统改了名字，查一下控制中心现在用什么
+    for name in MenuBarItems.privateGlyphs.keys {
+      #expect(MenuBarItems.systemGlyph(name, pointSize: 15) != nil, "系统符号包里没有 \(name)")
+    }
+    #expect(
+      MenuBarItems.Extra.resolve(identifier: "com.apple.weather.menu", label: nil)?.symbol != nil)
   }
 
   /// 窗口服务器会把推出屏幕的窗口标成「在屏上」。这时仍能找回借位源，不能直接点它。
@@ -824,6 +837,60 @@ struct MenuBarSectionsTests {
 
   /// 系统开关只在 27 上用（2026-12-21 换成公开接口 + 路径 domain，27.3 实测能用；#101 是私有接口那条在 27.2.1 上没生效）。
   /// 15–26 用分隔线，28 没验过
+  /// 收起那排的顺序（2026-12-21 用户「做收起排序」）：拖到一格上占它的位置，往后拖落在它后面、往前拖落在它前面
+  @Test func reorderingTheHiddenRow() {
+    let row = ["a#0", "b#0", "c#0", "d#0"]
+    // a 拖到 c 上：落在 c 后面
+    #expect(
+      MenuBarSections.reordered(row, moving: "a#0", onto: "c#0", previous: [])
+        == ["b#0", "c#0", "a#0", "d#0"])
+    // d 拖到 b 上：落在 b 前面
+    #expect(
+      MenuBarSections.reordered(row, moving: "d#0", onto: "b#0", previous: [])
+        == ["a#0", "d#0", "b#0", "c#0"])
+    // 从别的排拖来的落在它前面；原来记着的别的（别的排、没在运行的）照旧接在后面、不重复
+    #expect(
+      MenuBarSections.reordered(row, moving: "x#0", onto: "a#0", previous: ["z#0", "b#0"])
+        == ["x#0", "a#0", "b#0", "c#0", "d#0", "z#0"])
+    // 拖到自己上、落点不在这一排：不变
+    #expect(
+      MenuBarSections.reordered(row, moving: "a#0", onto: "a#0", previous: ["q#0"]) == ["q#0"])
+    #expect(MenuBarSections.reordered(row, moving: "a#0", onto: "y#0", previous: []) == [])
+  }
+
+  @Test func orderIsReadStrictly() {
+    #expect(MenuBarSections.decodeOrder("") == [])
+    #expect(MenuBarSections.decodeOrder("{\"a\": 1}") == [])
+    // 不是「bundle id#序号」的、bundle id 不合规的、重复的都丢
+    #expect(
+      MenuBarSections.decodeOrder(#"["com.a#0","com.a#0","bad","x y#1","com.b#-1","com.b#2"]"#)
+        == ["com.a#0", "com.b#2"])
+    let many = (0..<500).map { "com.app\($0)#0" }
+    #expect(
+      MenuBarSections.decodeOrder(MenuBarSections.encodeOrder(many)).count
+        == MenuBarSections.maxOrder)
+    #expect(MenuBarSections.encodeOrder([]) == "")
+    #expect(
+      MenuBarSections.decodeOrder(MenuBarSections.encodeOrder(["com.a#1", "com.b#0"])) == [
+        "com.a#1", "com.b#0",
+      ])
+  }
+
+  @Test func iconsFollowTheOrder() {
+    let icons = [("com.a", 0), ("com.b", 0), ("com.b", 1), ("com.c", 0), ("com.d", 0)]
+    // 27 上一个 App 一格（bundle#0）：它的几个图标跟着 App 走、App 里照原来的先后；没排过的接在后面、照原来的先后
+    let sorted = MenuBarSections.ordered(icons, by: ["com.c#0", "com.b#0"]) { ($0.0, $0.1) }
+    #expect(
+      sorted.map { "\($0.0)#\($0.1)" } == ["com.c#0", "com.b#0", "com.b#1", "com.a#0", "com.d#0"])
+    // 15–26 一个图标一格：各排各的
+    let split = MenuBarSections.ordered(icons, by: ["com.b#1", "com.a#0", "com.b#0"]) {
+      ($0.0, $0.1)
+    }
+    #expect(
+      split.map { "\($0.0)#\($0.1)" } == ["com.b#1", "com.a#0", "com.b#0", "com.c#0", "com.d#0"])
+    #expect(MenuBarSections.ordered(icons, by: []) { ($0.0, $0.1) }.map(\.0) == icons.map(\.0))
+  }
+
   @Test func systemSwitchVersions() {
     func supported(_ major: Int, _ minor: Int, _ patch: Int = 0) -> Bool {
       MenuBarSystemSwitch.supports(

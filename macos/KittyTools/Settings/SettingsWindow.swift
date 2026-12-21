@@ -1183,16 +1183,21 @@ struct PanelSizeRow: View {
       Text("面板大小")
       Text(plain: detail)
     }
+    .revealsInfo()
   }
 }
 
 /// 行尾、组标题旁的 ⓘ（设置改版 S5）：原理、隐私、具体规则、举例收在这里，点开一块能选字的说明（callout、宽 280）。
-/// 读屏不点开也听得到全文（hint），不另挂 help
+/// 读屏不点开也听得到全文（hint），不另挂 help。
+/// **平时藏着，指针停在它那一行（或那条组标题）上才露出来**（2026-12-21 用户：一页七八个 ⓘ「很干扰视觉」）：行挂
+/// `revealsInfo()`；藏着时位置照旧占着，露出来控件不挪，不淡入。说明开着、开着旁白或键盘导航（Tab 能走到按钮上）时一直露着
 struct InfoButton: View {
   let text: LocalizedStringResource
   /// 是哪一行 / 哪一组的说明（读屏的名字）
   let about: LocalizedStringResource
   @State private var shows = false
+  @Environment(\.infoRevealed) private var revealed
+  @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
   init(_ text: LocalizedStringResource, about: LocalizedStringResource) {
     self.text = text
@@ -1206,6 +1211,7 @@ struct InfoButton: View {
       Image(systemName: "info.circle")
         .font(.system(size: 13))
         .foregroundStyle(.secondary)
+        .opacity(revealed || shows || voiceOver || NSApp.isFullKeyboardAccessEnabled ? 1 : 0)
     }
     .buttonStyle(.borderless)
     // 功能、上一级开关关着时说明照样能看（原来副标题、页脚的字淡着也能读）：外层的 .disabled 管不到它
@@ -1222,6 +1228,27 @@ struct InfoButton: View {
     }
     .accessibilityLabel(Text("「\(String(localized: about))」的说明"))
     .accessibilityHint(Text(plain: text))
+  }
+}
+
+extension EnvironmentValues {
+  /// 这一行的 ⓘ 露不露：`revealsInfo()` 按指针在不在行上写；没挂它的地方一直露着
+  @Entry var infoRevealed = true
+}
+
+extension View {
+  /// 这一行（或组标题）里的 ⓘ 平时藏着，指针停在行上才露出来（InfoButton）。挂在整行上：行里的空白处也算
+  func revealsInfo() -> some View { modifier(InfoReveal()) }
+}
+
+private struct InfoReveal: ViewModifier {
+  @State private var hovering = false
+
+  func body(content: Content) -> some View {
+    content
+      .contentShape(Rectangle())
+      .onHover { hovering = $0 }
+      .environment(\.infoRevealed, hovering)
   }
 }
 
@@ -1280,6 +1307,7 @@ struct SettingRow<Control: View>: View {
       }
       if let subtitle { Text(plain: subtitle) }
     }
+    .revealsInfo()
   }
 }
 
@@ -1298,6 +1326,9 @@ struct InfoHeader: View {
       Text(plain: title)
       InfoButton(info, about: title)
     }
+    // 整条组标题都算：指针停在标题那一行的空白处也露出来
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .revealsInfo()
   }
 }
 

@@ -445,7 +445,7 @@ import SwiftUI
     return (plan, NSRect(origin: origin, size: plan.panel))
   }
 
-  /// 入场：窗口已经直接不透明（不淡入，见 present），内容从图标那边错开 6 点弹回（弹簧 0.24 / 0.12，同 OverlayPanel.animateIn），
+  /// 入场：窗口已经直接不透明（不淡入，见 present），内容从图标那边错开 6 点弹回（弹簧 0.24 / 0.12；剪贴板、启动器那些面板 2026-12-21 起已经不下落，这里是从程序坞那边出来，留着），
   /// 材质本身不动；减弱动态效果时直接出现、不动
   private func animateIn(edge: DockPreviewLayout.Edge, reduced: Bool) {
     guard !reduced, let layer = host?.layer else { return }

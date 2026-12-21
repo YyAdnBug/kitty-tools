@@ -1628,8 +1628,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .menuBarTidy, "菜单栏上的图标",
         LocalizedStringResource(
-          "search.menuBarTidy.apps", defaultValue: "收起,隐藏,常显,一直显示,始终隐藏,图标,App,拖,布局,排列,不会用,怎么用"),
-        keys: [Prefs.menuBarTidySections, Prefs.menuBarTidyGroups])
+          "search.menuBarTidy.apps", defaultValue: "收起,隐藏,常显,一直显示,始终隐藏,图标,App,拖,布局,排列,排序,顺序,不会用,怎么用"
+        ),
+        keys: [Prefs.menuBarTidySections, Prefs.menuBarTidyGroups, Prefs.menuBarTidyOrder])
     case .menuBarTidyNewApps:
       Self.row(
         .menuBarTidy, "新出现的图标",

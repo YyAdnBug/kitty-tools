@@ -663,6 +663,9 @@ enum Prefs {
   nonisolated static let menuBarTidyClick = "menuBarTidyClick"
   nonisolated static let menuBarTidyPanelPlace = "menuBarTidyPanelPlace"
   nonisolated static let menuBarTidyGroups = "menuBarTidyGroups"
+  /// 收起 / 始终隐藏在面板里的顺序（2026-12-21，设置页那两排里拖出来的；格子 id 的 JSON 数组，MenuBarSections.decodeOrder）。
+  /// 跟着导出；同名单留在本机（SettingsSync.localKeys）
+  nonisolated static let menuBarTidyOrder = "menuBarTidyOrder"
   /// 菜单栏收纳第 4 批：悬停在菜单栏空白处展开、点空白处展开 / 收起、在菜单栏上滚动（往下拉展开、往上推收起），默认都关；
   /// 27 上指针移到系统图标那一段时白名单先放开（D5，默认开）；记下图标菜单里的项（D9，默认开）。都跟着导出
   nonisolated static let menuBarTidyHover = "menuBarTidyHover"
@@ -1036,6 +1039,7 @@ enum Prefs {
       menuBarTidyPanelPlace: MenuBarSections.PanelPlace.chevron.rawValue,
       menuBarTidyGrid: false,
       menuBarTidyGroups: "",
+      menuBarTidyOrder: "",
       islandMenuBarIcons: true,
       menuBarTidyHover: false,
       menuBarTidyClickEmpty: false,

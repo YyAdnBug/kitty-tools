@@ -4,7 +4,7 @@
 //   格子 28 pt、一行 36 pt（原来 24 / 36 / 48）；没有收起的图标时也是一行横条（原来是 420 × 152 的一大块空状态）。
 // - 点一格 = 它真的菜单（先放出那个 App、等画出来再按，MenuBarTidy.open）；右键 = 它的右键菜单；方向键挪、↩ / 空格打开、
 //   按字母直达、Esc 收起。键盘在面板里一个不可见的 NSView 上收（同主界面 Home 的 KeyView）。
-// - 面板是 Panel 皮肤的 OverlayPanel（mac-whisker），用时建、收起后放掉（TransientPanel），点外面收起。
+// - 面板是 Panel 皮肤的 OverlayPanel（mac-whisker），用时建、收起后放掉（TransientPanel），点外面收起。出来时只淡入（同别的面板）。
 
 import AppKit
 import Carbon.HIToolbox
@@ -489,8 +489,7 @@ private struct MenuBarPanelResult: View {
     Button(action: run) {
       HStack(spacing: 8) {
         if let symbol {
-          Image(systemName: symbol).symbolRenderingMode(.hierarchical)
-            .font(.system(size: 14, weight: .medium)).frame(width: 20, height: 20)
+          MenuBarSymbol(name: symbol, size: 14).frame(width: 20, height: 20)
         } else if let path = row.payload, let icon = LauncherIcons.icon(for: path) {
           Image(nsImage: icon).resizable().frame(width: 20, height: 20)
         } else {
@@ -598,7 +597,7 @@ struct MenuBarItemIcon: View {
       if let symbol = extra?.symbol {
         glyph(symbol)
       } else if bundleID == "com.apple.TextInputMenuAgent" {
-        if let image = MenuBarItems.inputSourceIcon() {
+        if let image = MenuBarItems.InputSourceIcon.shared.image {
           Image(nsImage: image).renderingMode(.template).resizable().scaledToFit()
             .padding(size * 0.15)
         } else {
@@ -619,9 +618,7 @@ struct MenuBarItemIcon: View {
   }
 
   private func glyph(_ symbol: String) -> some View {
-    Image(systemName: symbol)
-      .symbolRenderingMode(.hierarchical)
-      .font(.system(size: (size * 0.7).rounded(), weight: .medium))
+    MenuBarSymbol(name: symbol, size: (size * 0.7).rounded())
   }
 
   private static func bundleURL(_ bundle: String) -> URL? {
@@ -633,6 +630,23 @@ struct MenuBarItemIcon: View {
   private static func hasOwnIcon(_ url: URL) -> Bool {
     let info = Bundle(url: url)?.infoDictionary ?? [:]
     return ["CFBundleIconFile", "CFBundleIconName", "CFBundleIcons"].contains { info[$0] != nil }
+  }
+}
+
+/// 系统菜单的符号（面板、搜索结果、刘海岛那一排、设置页三排共用）：公开的照 Image(systemName:) 画，蓝牙这几个系统私有的
+/// 从系统的符号包里取、按同样的字号画（MenuBarItems.systemGlyph），取不到画公开的替身
+struct MenuBarSymbol: View {
+  let name: String
+  let size: CGFloat
+
+  var body: some View {
+    if let image = MenuBarItems.systemGlyph(name, pointSize: size) {
+      Image(nsImage: image).renderingMode(.template)
+    } else {
+      Image(systemName: MenuBarItems.publicSymbol(name))
+        .symbolRenderingMode(.hierarchical)
+        .font(.system(size: size, weight: .medium))
+    }
   }
 }
 
