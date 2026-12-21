@@ -1110,15 +1110,24 @@ nonisolated enum MenuBarSections {
   }
 
   /// 辅助功能报的是按钮，窗口还含两边留白。中心要对得上，同一进程有两扇都对得上的不猜。
+  /// 26 起菜单栏图标的窗口都记在控制中心名下（Thaw 的注释；2026-12-21 用户 26.7.4 的诊断包里挪图标全是「没找到窗口或分隔线」）：
+  /// 进程对得上的一扇都没有时只按位置认，同样恰好一扇才算
   static func statusWindow(of pid: Int32, near frame: CGRect, in windows: [StatusWindow])
     -> StatusWindow?
   {
     guard !frame.isEmpty else { return nil }
-    let matches = windows.filter {
-      $0.pid == pid && abs($0.frame.midX - frame.midX) <= 4
-        && abs($0.frame.midY - frame.midY) <= 4 && abs($0.frame.width - frame.width) <= 32
+    let near = windows.filter {
+      abs($0.frame.midX - frame.midX) <= 4 && abs($0.frame.midY - frame.midY) <= 4
+        && abs($0.frame.width - frame.width) <= 32
     }
+    let mine = near.filter { $0.pid == pid }
+    let matches = mine.isEmpty ? near : mine
     return matches.count == 1 ? matches.first : nil
+  }
+
+  /// 屏幕坐标（左下角为原点）换成窗口列表、辅助功能的坐标（左上角为原点，以主屏的顶边为 0）；top 是主屏的 maxY
+  static func topLeft(_ rect: CGRect, top: CGFloat) -> CGRect {
+    CGRect(x: rect.minX, y: top - rect.maxY, width: rect.width, height: rect.height)
   }
 
   /// 点击前只看屏上的窗口，目标必须是这里唯一的一扇。试借位时也用这一份判断是否已经可见。
