@@ -729,7 +729,8 @@ struct NotesWindowTests {
     #expect(Array(targets[start + 15..<start + 15 + layout.count]) == layout)
     let after = start + 15 + layout.count
     #expect(
-      targets[after] == "island" && targets[after + 1] == "home" && targets[after + 2] == "settings")
+      targets[after] == "island" && targets[after + 1] == "home" && targets[after + 2] == "settings"
+    )
     #expect(launcher[start..<start + 3].map(\.title) == ["快速记一条", "新建便签", "全部便签"])
     for item in launcher[start..<start + 3] {
       #expect(item.symbol == item.hotKeyAction?.symbol, "\(item.title)")
@@ -1334,8 +1335,8 @@ extension NotesWindowTests {
       try await tick()
     }
     #expect(settings.title == navigation.page.title)
-    // 常驻的「‹ 返回」；这一页有演示窗格时（coversPane）右边多一个开关窗格的按钮（2026-12-18 右侧窗格，SettingsDemoPane 的 PaneHost）
-    #expect(settings.toolbar?.items.count == (navigation.coversPane ? 2 : 1))
+    // 常驻的「‹ 返回」
+    #expect(settings.toolbar?.items.count == 1)
   }
 }
 

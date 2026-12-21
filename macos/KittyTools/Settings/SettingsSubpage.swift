@@ -151,8 +151,6 @@ struct SubpageForm<Content: View>: View {
       DetailHeader(title: subpage.title, status: status, isProblem: statusIsProblem) {
         KindTile(symbol: subpage.symbol, color: subpage.color, size: 40)
       }
-      // 右边的演示窗格（SettingsDemoPane.swift）收着时页头下面那一条
-      SettingsPaneStrip(page: subpage.page)
       Form {
         content
         let keys = subpage.resetKeys
@@ -171,7 +169,5 @@ struct SubpageForm<Content: View>: View {
     }
     .navigationTitle(String(localized: subpage.title))
     .toolbar { SettingsBackButton { dismiss() } }
-    // 右边的演示窗格和开关：推进以后自己挂（外面那一层的被换掉了）
-    .settingsPane()
   }
 }

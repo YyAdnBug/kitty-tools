@@ -803,9 +803,6 @@ enum Prefs {
   static let settingsCollapsedGroups = "settingsCollapsedGroups"
   /// 设置侧栏底下「已关闭」那组展开着没有（默认收起；SettingsRoot）。这台电脑自己的界面状态：不注册默认值、不导出不同步
   static let settingsShowsOffFeatures = "settingsShowsOffFeatures"
-  /// 设置窗右边的演示窗格开着没有（工具栏开关，2026-12-18；SettingsPane）。没有 = 开着。这台电脑自己的界面状态：不注册默认值、
-  /// 不导出不同步
-  static let settingsDemoPane = "settingsDemoPane"
   /// 刘海岛那一张（点刘海、快捷键「打开刘海岛」叫出来的）上快捷动作的先后、关掉的几个（设置 › 刘海岛，2026-11-12 PR #17）：
   /// 一行一个 HotKeyAction 的 rawValue，读的时候过 HotKeyAction.islandOrder / islandOff；空着 = 照原来的先后、全开。
   /// 跟着设置导出、同步

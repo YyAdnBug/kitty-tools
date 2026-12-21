@@ -1,9 +1,7 @@
 // 设置 › 刘海岛的六个子页（2026-11-18 设置改版 S3，规格 SPEC §2.8）：快捷动作（那张有序列表）、正在播放、日程与月历、
 // 音量与亮度、专注模式、系统提示。外面（IslandTab）一页一行推进行，行尾写开着几样 / 关；推进行的状态和子页页头那一句
 // 是同一个纯函数（各页的 value）。每页自己读自己那几个偏好，「恢复默认」只管这一页登记的键（SettingsReset）。
-// 演示（2026-12-18 右侧窗格推到全部页，IslandPane.swift / IslandSubpagePane.swift）：设置窗右边一栏挂一座真的岛，停在哪一行描岛上
-// 那一块（快捷动作停在哪一个上，那一张里它描一圈；「选择日历」里停在哪个日历上，月历旁边它的日程列不列）；
-// 跳动条的颜色、日程开始时照旧是缩略图，日程开始时响一声、整点报时、睡眠模式响一声行里有试听。
+// 跳动条的颜色、日程开始时是缩略图，日程开始时响一声、整点报时、睡眠模式响一声行里有试听。
 
 import SwiftUI
 
@@ -31,8 +29,6 @@ struct IslandActionsPage: View {
               action: action, isOn: shows(action), isFirst: action == actions.first,
               isLast: action == actions.last
             ) { move(action, by: $0) }
-            // 停在这一行：那一张上它描一圈（关着的不在那一排上）
-            .paneRow(.islandActions, detail: action.rawValue)
           }
           .onMove { from, to in
             var list = actions
@@ -361,9 +357,6 @@ struct IslandCalendarPage: View {
                   Text(verbatim: item.title)
                 }
               }
-              // 停在这个日历上：月历旁边它的日程列不列（关掉的不列、不倒数）
-              .paneRow(
-                .islandNextEvent, detail: IslandPane.calendarDetail(id: item.id, color: item.color))
             }
           }
         }

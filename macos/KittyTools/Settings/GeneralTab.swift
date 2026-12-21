@@ -9,9 +9,7 @@
 // 同步 ›（SyncSection 原样搬进子页，行尾写上次同步）、备份与导出导入 ›（TransferSection 原样搬进子页）。
 // 「高级…」：呼出面板时挤压弹开、触控板触感、数据目录。
 // 页头画在自己的 NavigationStack 里，推进子页时一起换掉。
-// 演示（2026-12-18 改右侧窗格，试点第三页）：设置窗右边一栏按行画写实的小场景（GeneralPane.swift / GeneralSubpagePane.swift，
-// 骨架 SettingsDemoPane.swift）：主界面、设置窗口、刘海上的提示、权限、同步、备份；子页同。窗口窄了窗格收起，页头退回一条矮的
-// （SettingsPaneStrip）。「高级…」里的挤压弹开、触感、数据目录照旧在页头预览和 ⓘ 里演（GeneralDemo.swift）。
+// 「高级…」里的挤压弹开、触感、数据目录在页头预览和 ⓘ 里演（GeneralDemo.swift）。
 
 import AVFoundation
 import ServiceManagement
@@ -72,8 +70,6 @@ struct GeneralTab: View {
   private var page: some View {
     VStack(spacing: 0) {
       PageHeader(page: .general)
-      // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
-      SettingsPaneStrip(page: .general)
       form
     }
     .navigationTitle(SettingsPage.general.title)

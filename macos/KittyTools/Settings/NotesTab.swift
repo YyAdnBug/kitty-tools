@@ -5,9 +5,7 @@
 // 盖在全屏 App 上、打开的便签多大，总开关关着时下面的行停用；「数据」——Markdown 导出导入（功能关着也能用）、按键速查，
 // 页脚说便签存在哪、怎么备份、删掉的留多久、导出导入在哪。没有「高级…」。
 // 页头画在自己的 NavigationStack 里，推进子页时一起换掉。偏好的键和默认值在 Prefs，读它们的是 NoteDeckOptions。
-// 演示（2026-12-18 改右侧窗格，推到全部页）：设置窗右边一栏画写实的便签——屏幕边上那叠、打开的那一张、浮着的一张、全部便签窗口
-// （NotesPane.swift / NotesSubpagePane.swift，骨架 SettingsDemoPane.swift），停在哪一行就指它管的那一块，「屏幕边缘」子页同；
-// 窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。位置、样式、大小、便签大小照旧是行右的缩略图（「长什么样」的多选一）。
+// 位置、样式、大小、便签大小是行右的缩略图（「长什么样」的多选一）。
 
 import AppKit
 import SwiftUI
@@ -62,8 +60,6 @@ struct NotesTab: View {
   private var page: some View {
     VStack(spacing: 0) {
       PageHeader(page: .notes)
-      // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
-      SettingsPaneStrip(page: .notes)
       form
     }
     .navigationTitle(SettingsPage.notes.title)
@@ -125,7 +121,6 @@ struct NotesTab: View {
           ) {
             navigation?.path = [SettingsSubpage.notesDeck.route]
           }
-          .paneRow(.notesDeck, detail: "push")
         }
       }
       .gated(by: .notes)
@@ -369,7 +364,7 @@ struct NotesTab: View {
           Text("别的 App 全屏时边缘也有便签")
         }
         .settingsAnchor(.notesDeckOverFullScreen)
-        // 四张缩略图（「设置的演示」最后一批）：停在这一行上窗格画从边上打开的那一张有多大
+        // 四张缩略图（「设置的演示」最后一批）
         ThumbnailRow(
           title: "便签大小", caption: Self.noteSizeCaption(noteSize),
           options: NoteDeckOptions.NoteSize.allCases, name: Self.noteSizeName,

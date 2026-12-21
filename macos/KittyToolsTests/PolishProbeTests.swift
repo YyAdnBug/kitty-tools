@@ -24,7 +24,7 @@ import Testing
 // 各走两遍再关窗，重建一次。memory 模拟旧探针共用外层池，pooled 每次操作排空自动释放池（真 App 的事件边界）。
 // 设置窗所有主页面、子页、插件介绍和代表性详情页：TEST_RUNNER_KITTY_POLISH_ONLY=settings TEST_RUNNER_KITTY_POLISH_SETTINGS_QUICK=routes。
 // 设置窗只量点侧栏、两对页来回切、提醒页里点：另加 TEST_RUNNER_KITTY_POLISH_SETTINGS_QUICK=1。
-// 设置页滚到底（剪贴板、插件、通用、截图四页，每步 24 pt，记每一步排完画完那一下）：QUICK=scroll（2026-12-21）。
+// 设置页滚到底（剪贴板、插件、通用、截图四页，每步 24 pt，记每一步排完画完那一下 + 之后一帧的忙）：QUICK=scroll（2026-12-21）。
 // 只量其中几块：TEST_RUNNER_KITTY_POLISH_ONLY=launcher,clip,translate,settings,files（逗号隔开）。files = 启动器文件搜索真查本机
 // Spotlight（2026-11-24「.xl」卡顿；逐字打删「␣.xlsx」「open .xlsx」「␣report」，_LOOP=files-type 给 sample）。
 // 翻译浮窗屏外量时另加 TEST_RUNNER_KITTY_POLISH_ANIMATE=always / lines：改高度照真 App 带动画（always：变化 8 pt 以上就带；
@@ -1525,7 +1525,7 @@ struct PolishProbeTests {
       return
     }
     // QUICK=scroll（2026-12-21 删演示前后对比）：窗口 1060 × 640（0.12.0 测试版第一次打开的大小），剪贴板、插件、通用、
-    // 截图四页各从顶滚到底，每步 24 pt（触控板一帧的量级），记每一步「改滚动位置 → 排完画完提交」那一下
+    // 截图四页各从顶滚到底，每步 24 pt（触控板一帧的量级），记每一步「改滚动位置 → 排完画完提交」那一下加上之后一帧里主线程的忙
     if mode == "scroll" {
       defer { window.close() }
       window.setContentSize(NSSize(width: 1060, height: 640))
@@ -1544,11 +1544,12 @@ struct PolishProbeTests {
         while moved < travel {
           moved = min(moved + 24, travel)
           let y = document.isFlipped ? moved : travel - moved
-          steps.append(
-            settle(window, after: 0) {
-              clip.scroll(to: NSPoint(x: clip.bounds.minX, y: y))
-              scroll.reflectScrolledClipView(clip)
-            }.sync)
+          // 同步那一下 + 之后一帧里主线程的忙（SwiftUI 有的活推到下一拍）
+          let step = settle(window, after: 1.0 / 60) {
+            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: y))
+            scroll.reflectScrolledClipView(clip)
+          }
+          steps.append(step.sync + step.busy)
         }
         Self.log("滚到底 \(page.rawValue)（\(Int(travel)) pt）：每步 \(Self.stats(steps))")
       }

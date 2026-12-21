@@ -14,15 +14,11 @@ struct SnippetsTab: View {
   var editSnippet: (UUID?) -> Void = { _ in }
 
   var body: some View {
-    // 演示在右边的窗格里（SnippetsPane.swift）；窗格收着时页头这一条（同一张卡横着摆）
-    VStack(spacing: 0) {
-      SettingsPaneStrip(page: .snippets)
-      form
-    }
-    .advancedSheet(.snippets, inline: drawsAdvanced) {
-      SnippetExcludedSection()
-        .gated(by: .snippets)
-    }
+    form
+      .advancedSheet(.snippets, inline: drawsAdvanced) {
+        SnippetExcludedSection()
+          .gated(by: .snippets)
+      }
   }
 
   private var form: some View {

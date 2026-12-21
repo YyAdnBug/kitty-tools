@@ -7,9 +7,7 @@
 // （改短保留期 / 改小占用会删掉东西时先问，第四轮体检 E24）。「高级…」：存出去的文件（JPG、Retina 1 倍）、计时（延时截图倒数、
 // 叫出晾衣绳前停多久）、识字与钉图（换行接起来 + 实时对照、钉图上的字可选、空闲时释放识字模型）。录屏、录音的设置在「录制」页。
 // 页头画在自己的 NavigationStack 里，推进子页时一起换掉。
-// 演示（2026-12-18 改右侧窗格）：设置窗右边一栏画写实的桌面和截图的样子（ScreenshotPane.swift / ScreenshotSubpagePane.swift，
-// 骨架 SettingsDemoPane.swift），外面和两个子页停在哪一行就指它管的那一块；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。
-// 截完图放哪、识字、放大镜、工具栏位置、窗口阴影照旧是行右的缩略图；「高级…」的几行照旧在行尾 ⓘ 里演（ScreenshotDemos.swift）。
+// 截完图放哪、识字、放大镜、工具栏位置、窗口阴影是行右的缩略图；「高级…」的几行照旧在行尾 ⓘ 里演（ScreenshotDemos.swift）。
 // 「上传」子页（2026-12-19，ShotUpload）：传到哪（S3 兼容存储 / WebDAV，「设置…」开表单 ShotUploadForm）、截完自动上传、
 // 链接拷贝成；行尾写传到哪。
 
@@ -73,8 +71,6 @@ struct ScreenshotTab: View {
     NavigationStack(path: Bindable(navigation).path) {
       VStack(spacing: 0) {
         PageHeader(page: .screenshot)
-        // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
-        SettingsPaneStrip(page: .screenshot)
         form
       }
       .navigationTitle(SettingsPage.screenshot.title)
@@ -122,7 +118,7 @@ struct ScreenshotTab: View {
       Section {
         // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
         HotKeysLink(feature: .screenshot).gated(by: .screenshot)
-        // 窗格画的就是截完放哪：放在最上面，换的时候看得见（2026-12-10 手测反馈：原来在第四组，默认大小的窗口里要滚下去）
+        // 放在最上面（2026-12-10 手测反馈：原来在第四组，默认大小的窗口里要滚下去）
         Group {
           ThumbnailRow(
             title: "截完图放哪", caption: Self.placementSubtitle(placement),
@@ -262,7 +258,6 @@ struct ScreenshotTab: View {
           Text("框选、标注、长截图和录屏的按键")
           Text("拖动框选，数字键换标注工具，↩ 拷贝")
         }
-        // 窗格演拖动框选 → 按方框的键 → ↩ 拷贝；键照「截图里的快捷键…」改过的写（两个按钮同一段）
         .settingsAnchor(.screenshotKeys)
       }
       .gated(by: .screenshot)
@@ -285,7 +280,6 @@ struct ScreenshotTab: View {
 
   /// 设置 › 截图 › 框选与截取（拍板 3，原来在「高级…」和外面）：框的时候看到什么、截下来的图长什么样
   private var capturePage: some View {
-    // 演示在右边的窗格里（SubpageForm 自己挂）
     SubpageForm(
       subpage: .screenshotCapture,
       status: Self.captureValue(radius: cornerRadius, toolbar: toolbarAlign)
@@ -459,7 +453,6 @@ struct ScreenshotTab: View {
 
   /// 设置 › 截图 › 截图历史：开关、保留多久、最多占用、打开历史、现在清空（两个上限改小时先问：确认框挂在页面的栈外面）
   private var historyPage: some View {
-    // 演示在右边的窗格里（SubpageForm 自己挂）
     SubpageForm(
       subpage: .screenshotHistory,
       status: Self.historyValue(

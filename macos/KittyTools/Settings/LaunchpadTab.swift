@@ -7,9 +7,7 @@
 //   系统的捏合手势还开着时给一行提示：macOS 26 给「复制命令」让用户自己在终端里关，其他版本给「打开触控板设置」（只读系统设置，不改）；
 //   私有框架加载不了时这一行灰掉写明；
 // 「排列数据」——从系统旧启动台导入（确认，导入前留一份可撤销）、恢复默认排列、撤销上一次导入或恢复默认（改行列数挤过的也算）。
-// 演示（2026-12-18 改右侧窗格）：设置窗右边一栏画写实的启动台（LaunchpadPane.swift，骨架 SettingsDemoPane.swift），停在哪一行
-// 就指它管的那一块，过程（捏合、屏幕角、翻页、隐藏、导入…）停在行上循环演；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。
-// 「屏幕角」「触控板手势」另带读屏提示说怎么做。插件介绍页也由窗格画。
+// 「屏幕角」「触控板手势」另带读屏提示说怎么做。
 // 页头由 SettingsRoot 画（家族色薄荷绿）。布局本身不在这里改，拖动、文件夹、抖动删 App 全在面板里（R4–R6）。
 
 import AppKit
@@ -77,8 +75,6 @@ struct LaunchpadTab: View {
     NavigationStack(path: Bindable(navigation).path) {
       VStack(spacing: 0) {
         PageHeader(page: .launchpad)
-        // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
-        SettingsPaneStrip(page: .launchpad)
         form
       }
       .navigationTitle(SettingsPage.launchpad.title)
@@ -301,8 +297,6 @@ struct LaunchpadTab: View {
         }
         .accentSegmented()
         .disabled(!enabled || off)
-        // 窗格里演捏合（同上一行）
-        .paneRow(.launchpadPinch, detail: "sense")
         if systemPinch, !off {
           if TrackpadSystemGesture.usesDockPinchSetting {
             LabeledContent {

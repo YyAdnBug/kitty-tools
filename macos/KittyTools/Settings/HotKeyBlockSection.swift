@@ -36,7 +36,6 @@ struct HotKeyBlockSection: View {
       .scrollContentBackground(.hidden)
       .orderedListFrame(rows: blocks.count)
       .onDeleteCommand(perform: removeSelected)
-      .paneHover(.hotkeysBlocked)
     } header: {
       NewTitle("在这些 App 里停用", page: .hotkeys, fresh: navigation?.fresh ?? [])
         .settingsAnchor(.hotkeysBlocked)

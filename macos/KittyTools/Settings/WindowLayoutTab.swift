@@ -1,6 +1,5 @@
 // 设置 › 窗口布局（插件，2026-12-19，拍板 W1–W5，PLAN §10「窗口布局」）。页头由 SettingsRoot 画（家族色陶土）。
-// 演示在设置窗右边的窗格里（WindowLayoutPane，骨架 SettingsDemoPane.swift）：停在「快捷键」那一行一直演；窗口窄了窗格收起，
-// 页头退回一条矮的（SettingsPaneStrip）。三组（缺辅助功能时「权限」在最上面）：
+// 三组（缺辅助功能时「权限」在最上面）：
 // 「窗口布局」——「快捷键 ›」（十九个动作的录制框只在快捷键页那一节，这里不另放，同各功能页的 HotKeysLink）+ 页脚说还能从哪儿摆；
 // 「权限」——辅助功能（PluginPermissionSection；没有它摆不了）；最后「关于这个插件」（后台、同步、移除）。行为在 WindowLayout/。
 // 没有别的设置：拍板只要动作和默认键，比例、间隙、重复按切换这些不做。
@@ -20,22 +19,19 @@ struct WindowLayoutTab: View {
   @State private var voiceOver = false
 
   var body: some View {
-    VStack(spacing: 0) {
-      SettingsPaneStrip(page: .windowLayout)
-      form
-    }
-    .onAppear { look() }
-    .onSettingsBecameKey {
-      accessChecks += 1
-      look()
-    }
+    form
+      .onAppear { look() }
+      .onSettingsBecameKey {
+        accessChecks += 1
+        look()
+      }
   }
 
   private var form: some View {
     Form {
       permissions(at: .top)
       Section {
-        // 改键：跳到快捷键页「窗口布局」那一节；停在这一行时右边窗格一直轮着演
+        // 改键：跳到快捷键页「窗口布局」那一节
         HotKeysLink(feature: .windowLayout)
           .gated(by: .windowLayout)
           .settingsAnchor(.windowLayoutHotKeys)

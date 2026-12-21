@@ -4,7 +4,6 @@
 // Codex、快捷指令和别的 App 各一段能拷贝的（2026-12-13 用户要的；网址方案跟着装的这一份走，拷过去就能用）。
 // 开关和名单是这台 Mac 自己的（Prefs.externalNotices / externalSources，不注册默认值：不导出、不同步，也不归「恢复默认」管）。
 // 以后 #59 的 run/<动作> 也进这一页。收到网址以后的事在 Shell/PublicLinks.swift。
-// 演示在右边的窗格里（2026-12-18 试点，GeneralSubpagePane）：终端里发一行网址、刘海上冒出那一条，停在名单里的哪个来源上换成它；
 // 提示音那一行另有试听（真的放选的那一声）。
 
 import SwiftUI
@@ -103,7 +102,7 @@ struct ExternalNoticesPage: View {
           Text("还没有程序发来过提示")
             .foregroundStyle(.secondary)
         } else {
-          ForEach(sources) { row($0).paneRow(.generalExternalNotices, detail: $0.key) }
+          ForEach(sources) { row($0) }
         }
       } header: {
         Text(
@@ -123,7 +122,6 @@ struct ExternalNoticesPage: View {
             "title 必填；可选 body、level（info / success / warning / error）、duration（2–30 秒）、sound（1 响上面选的声音，也可以写一个声音的名字）、openUrl（点一下打开的网页）、bundleId（点一下切到的 App）"
           )
         }
-        .paneHover(.generalExternalFormat)
         Button {
           withAnimation(Style.Motion.settle.animation(reduced: reduceMotion)) {
             showsExamples.toggle()

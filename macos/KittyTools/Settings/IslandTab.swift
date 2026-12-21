@@ -6,9 +6,7 @@
 // 岛上的提示是全 App 的轻提示，没有总开关（mac-native §1）。2026-11-13 起这一页是刘海岛插件的页（点刘海那一张、两边的活动、
 // 系统提示归它，拍板 P1b）：没添加时不在侧栏，页底「关于这个插件」（后台、同步、移除）。
 // 页头画在自己的 NavigationStack 里，推进子页时一起换掉。
-// 演示（2026-12-18 右侧窗格推到全部页）：设置窗右边一栏挂一座真的岛（IslandPane.swift / IslandSubpagePane.swift，骨架
-// SettingsDemoPane.swift），停在哪一行描岛上那一块；「活动」那几个推进行停着时画子页主开关那一行；六个子页同。窗口窄了窗格收起，
-// 页头退回一条矮的（SettingsPaneStrip）。「显示在」照旧是两张缩略图；「高级…」的三行在行尾 ⓘ 里演（IslandDemos.swift）。
+// 「显示在」是两张缩略图；「高级…」的三行在行尾 ⓘ 里演（IslandDemos.swift）。
 
 import SwiftUI
 
@@ -81,8 +79,6 @@ struct IslandTab: View {
   private var page: some View {
     VStack(spacing: 0) {
       PageHeader(page: .island, summary: hasNotch ? nil : Self.notchlessSummary)
-      // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
-      SettingsPaneStrip(page: .island)
       form
     }
     .navigationTitle(SettingsPage.island.title)
@@ -191,34 +187,28 @@ struct IslandTab: View {
         }
         .settingsAnchor(.islandShelf)
         pushRow(.islandActions, value: IslandActionsPage.value(order: order, off: offText))
-          .paneRow(.islandActions, detail: IslandPane.pushDetail)
       } header: {
         Text("点刘海")
       }
       Section("活动") {
         pushRow(.islandMedia, value: IslandMediaPage.value(on: nowPlaying))
-          .paneRow(.islandNowPlaying, detail: IslandPane.pushDetail)
         pushRow(
           .islandCalendar,
           value: IslandCalendarPage.value(
             nextEvent: nextEvent, calendar: monthCalendar, hourly: hourlyChime)
         )
-        .paneRow(.islandNextEvent, detail: IslandPane.pushDetail)
         let _ = accessChecks  // 授权回来重画
         let levels = IslandLevelsPage.value(
           on: keyLevels,
           catches: !keyLevels || IslandLevelsPage.catches(keyStatus ?? mediaKeys?.status))
         pushRow(.islandLevels, value: levels.text, isProblem: levels.isProblem)
-          .paneRow(.islandKeyLevels, detail: IslandPane.pushDetail)
         pushRow(.islandFocus, value: IslandMediaPage.value(on: focus))
-          .paneRow(.islandFocus, detail: IslandPane.pushDetail)
         pushRow(
           .islandNotices,
           value: IslandNoticesPage.value([
             noticePower, noticeBattery, noticeHeadphones, noticeNetwork, noticeLowPower,
           ])
         )
-        .paneRow(.islandNoticePower, detail: IslandPane.pushDetail)
       }
       Section {
       } footer: {

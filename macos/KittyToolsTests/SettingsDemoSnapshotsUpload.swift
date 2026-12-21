@@ -1,5 +1,5 @@
 // 截图上传（2026-12-19，ShotUpload）的截图自检：设置 › 截图 › 上传子页（没设、S3、WebDAV、开着自动上传）、主页面那一行
-// 「上传 ›」、「设置…」的两张表单、右边窗格的三张卡（传到哪 / 截完自动上传 / 链接拷贝成）。浅 / 深各一张，英文加
+// 「上传 ›」、「设置…」的两张表单。浅 / 深各一张，英文加
 // -testLanguage en -testRegion US；十几秒，图以 settings-upload- 开头：
 // -only-testing:'KittyToolsTests/SnapshotProbeTests/shotUpload()'。配置全在临时偏好域里，表单的「已存密钥」直接给，
 // 不碰钥匙串和 Dev 版的偏好。
@@ -48,25 +48,9 @@ extension SnapshotProbeTests {
       Prefs.shotUploadFormat: ShotUpload.LinkFormat.html.rawValue,
     ])
 
-    // 右边窗格的三张卡（上传子页的三行），各照几种设置
-    func card(_ item: SettingsItem, _ defaults: UserDefaults) -> AnyView {
-      AnyView(
-        SettingsPaneCard(page: .screenshot, item: item, detail: nil).defaultAppStorage(defaults)
-          .frame(width: SettingsPaneCard.picture.width, height: 300, alignment: .top))
-    }
-    let stages: [AnyView] = [
-      card(.screenshotUploadService, empty), card(.screenshotUploadService, onDAV),
-      card(.screenshotUploadAuto, auto), card(.screenshotUploadFormat, onS3),
-    ]
-
     let navigation = SettingsNavigation(defaults: nil)  // 换页不写用户的偏好
     for dark in [false, true] {
       let suffix = dark ? "-dark" : ""
-      try snapshot(
-        HStack(alignment: .top, spacing: 24) { ForEach(stages.indices, id: \.self) { stages[$0] } }
-          .padding(20),
-        size: NSSize(width: CGFloat(stages.count) * 280 + 20, height: 340), dark: dark,
-        to: "\(out)/settings-upload-pane\(suffix).png")
       for (name, defaults) in [("empty", empty), ("s3", onS3), ("webdav", onDAV), ("auto", auto)] {
         navigation.path = [SettingsSubpage.screenshotUpload.route]
         try snapshot(

@@ -8,9 +8,6 @@
 //   打开着缺授权时那两行授权挂在下面（同刘海岛「打开开关才要」的那几项）。
 // 「大模型」——纠错、总结用哪个服务（翻译服务里第一个启用的大模型，S1；这里只显示）、让大模型改错字（边录边出字、按住说话共用，
 //   A1；2026-12-19 从「边录边转」挪过来：两样任一开着才能开）和词表（A3）。最后「关于这个插件」。
-// 演示（2026-12-18 改右侧窗格）：设置窗右边一栏画录音旁边的文字稿、边录边出的字幕（TranscribePane.swift，骨架
-// SettingsDemoPane.swift），停在哪一行就指它管的那一块；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。
-// 插件介绍页也由窗格画。
 
 import AVFoundation
 import AppKit
@@ -44,12 +41,8 @@ struct TranscribeTab: View {
   @State private var missing: Locale?
 
   var body: some View {
-    // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
-    VStack(spacing: 0) {
-      SettingsPaneStrip(page: .transcribe)
-      form
-    }
-    .onSettingsBecameKey { accessChecks += 1 }
+    form
+      .onSettingsBecameKey { accessChecks += 1 }
   }
 
   private var form: some View {

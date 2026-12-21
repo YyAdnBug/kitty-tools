@@ -357,16 +357,8 @@ enum Style {
     static let squeezeBack = Animation.easeIn(duration: 0.15)
     /// 没开挤压弹开时的普通出现
     static let squeezeOff = Animation.easeOut(duration: 0.2)
-    /// 触控板手势的演示：长按的环走满，和识别一样长
-    static let holdRing = Animation.linear(duration: FingerGesture.holdDuration)
-    /// 触控板手势的演示：手指顺着边滑过去（1.4 s）
-    static let edgeSlide = Animation.linear(duration: 1.4)
-    /// 启动台的演示：手指捏拢、启动台跟着浮出来（同一条，两边对得上）
-    static let pinchFollow = Animation.easeInOut(duration: 0.7)
     /// 几块演示里指针（和带它的那根手指）挪到屏幕角、屏幕边上
     static let pointerTravel = Animation.easeInOut(duration: 0.8)
-    /// 平滑滚动的演示：拨一格滑出去、先快后慢，3τ 滑完九成五（τ 同 ScrollSmoothing.Settings.tau）
-    static func wheelGlide(tau: Double) -> Animation { .easeOut(duration: tau * 3) }
     /// App 快捷键的演示：按住的键外面那一圈走满「按住多久」
     static func keyHold(seconds: Double) -> Animation { .linear(duration: seconds) }
   }

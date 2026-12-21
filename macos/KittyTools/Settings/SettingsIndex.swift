@@ -2384,12 +2384,7 @@ private struct SettingsAnchor: ViewModifier {
   @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
 
   func body(content: Content) -> some View {
-    // 登记成窗格的行：停上去报给右边的演示窗格（SettingsDemoPane.swift）
-    if item.demo.isPane, let pane = navigation?.pane {
-      content.id(item).settingsHighlight(navigation?.highlighted == item).paneRow(item, pane: pane)
-    } else {
-      content.id(item).settingsHighlight(navigation?.highlighted == item)
-    }
+    content.id(item).settingsHighlight(navigation?.highlighted == item)
   }
 }
 

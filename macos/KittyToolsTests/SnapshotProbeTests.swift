@@ -9698,21 +9698,6 @@ extension SnapshotProbeTests {
         IslandView(island: Island(showing: content, geometry: geometry)),
         size: geometry.windowSize, dark: false, to: "\(out)/\(name).png")
     }
-    // 右边窗格停在「按住说话」「按住哪个键」两行上的卡（2026-12-19 并进测试版时页头演示改成窗格）
-    let cards: [AnyView] = [
-      (SettingsItem.transcribeHoldToTalk, on), (.transcribeHoldKey, shortcut),
-    ].map { item, defaults in
-      AnyView(
-        SettingsPaneCard(page: .transcribe, item: item, detail: nil).defaultAppStorage(defaults)
-          .frame(width: SettingsPaneCard.picture.width, height: 300, alignment: .top))
-    }
-    for dark in [false, true] {
-      try snapshot(
-        HStack(alignment: .top, spacing: 24) { ForEach(cards.indices, id: \.self) { cards[$0] } }
-          .padding(20),
-        size: NSSize(width: 600, height: 340), dark: dark,
-        to: "\(out)/hold-pane\(dark ? "-dark" : "").png")
-    }
   }
 
   /// 别的程序推上岛的提示（issue #78，Shell/PublicLinks.swift）。单独一个测试函数，几秒，图以 external- 开头：

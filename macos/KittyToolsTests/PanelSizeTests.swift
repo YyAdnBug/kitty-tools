@@ -1,5 +1,4 @@
-// 面板拖边改大小（2026-11-05 W1 W2）：拖到多高换成最多几行（按半行吸附、夹在范围里），翻译浮窗的最高多高；
-// 设置窗开关演示窗格时放宽的那一截关掉时收回去（2026-12-20）
+// 面板拖边改大小（2026-11-05 W1 W2）：拖到多高换成最多几行（按半行吸附、夹在范围里），翻译浮窗的最高多高
 import AppKit
 import Testing
 
@@ -48,22 +47,5 @@ struct PanelSizeTests {
     #expect(TranslatePanelView.panelHeight(300, mustFit: 0, visible: visible, cap: 400) == 300)
     #expect(TranslatePanelView.panelHeight(2000, mustFit: 0, visible: visible, cap: 100) == 220)
     #expect(TranslatePanelView.panelHeight(2000, mustFit: 0, visible: visible, cap: 5000) == 976)
-  }
-
-  @Test func settingsWindowNarrowsBackAfterThePane() {
-    // 靠屏幕右边的 760 宽窗口，放宽到 1060 时往左挪了 200
-    let widened = (
-      before: NSRect(x: 1000, y: 100, width: 760, height: 600),
-      after: NSRect(x: 800, y: 100, width: 1060, height: 600)
-    )
-    // 没动过：原样退回
-    #expect(SettingsWindow.unwidened(widened.after, widened) == widened.before)
-    // 之后整扇挪过、拉过高度：宽度和放宽时的挪动退回去，别的照留
-    let moved = NSRect(x: 500, y: 50, width: 1060, height: 700)
-    #expect(
-      SettingsWindow.unwidened(moved, widened) == NSRect(x: 700, y: 50, width: 760, height: 700))
-    // 拖过宽度：用户自己定的，不收
-    #expect(
-      SettingsWindow.unwidened(NSRect(x: 800, y: 100, width: 1200, height: 600), widened) == nil)
   }
 }

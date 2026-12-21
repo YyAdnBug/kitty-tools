@@ -11,8 +11,6 @@
 // 15–26（第 2 批，分隔线）：没有按 App 的名单，一个图标一格、按它在哪条线左边分排，拖到别的排由 Kitty 在真菜单栏上替用户按住 ⌘ 拖
 // （MenuBarTidy.classify → MenuBarMover）；没有辅助功能授权时读不到、也拖不了，布局上面一行橙字说；被刘海挡住的列在布局下面。
 // 「新出现的图标」「麦克风、摄像头」不出（分隔线不藏系统的提示，图标归哪段看位置）。
-// 演示（2026-12-18 改右侧窗格）：设置窗右边一栏画放大的带刘海的菜单栏和小箭头下面的面板（MenuBarTidyPane.swift，骨架
-// SettingsDemoPane.swift），停在哪一行、布局里哪一格就指它；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。
 // 「高级…」里的行被表单盖着：多选一是缩略图（MenuBarTidyThumbnails），开关和过程在行尾 ⓘ 的弹出框里演（MenuBarTidyDemo，
 // 「设置的演示」D7）。
 
@@ -78,18 +76,14 @@ struct MenuBarTidyTab: View {
   @State private var newGroup = ""
 
   var body: some View {
-    VStack(spacing: 0) {
-      // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
-      SettingsPaneStrip(page: .menuBarTidy)
-      form
-    }
-    .advancedSheet(.menuBarTidy, inline: drawsAdvanced, inlineHeight: advancedHeight) {
-      advanced
-    }
-    .onSettingsBecameKey {
-      accessChecks += 1
-      if tidy.isRunning { tidy.scan() }
-    }
+    form
+      .advancedSheet(.menuBarTidy, inline: drawsAdvanced, inlineHeight: advancedHeight) {
+        advanced
+      }
+      .onSettingsBecameKey {
+        accessChecks += 1
+        if tidy.isRunning { tidy.scan() }
+      }
   }
 
   private var form: some View {
@@ -776,7 +770,6 @@ struct MenuBarTidyTab: View {
           .font(.subheadline).foregroundStyle(.secondary)
       }
       MenuBarTidyLayout(items: items, always: alwaysHidden, move: move) { tileMenu($0) }
-        .paneHover(.menuBarTidyApps)
       if usesDividers { notchRow }
       SettingRow(
         title: "始终隐藏", subtitle: alwaysHiddenSubtitle,
@@ -787,7 +780,7 @@ struct MenuBarTidyTab: View {
       .gated(by: .menuBarTidy)
       .settingsAnchor(.menuBarTidyAlwaysHidden)
     } header: {
-      // 锚在标题上（挂在整组上会套在「始终隐藏」那一行外面，停上去两行抢着报给窗格）
+      // 锚在标题上（挂在整组上，描圈会套在「始终隐藏」那一行外面）
       InfoHeader("菜单栏上的图标", info: usesDividers ? Self.dividerLayoutInfo : Self.listLayoutInfo)
         .settingsAnchor(.menuBarTidyApps)
     }

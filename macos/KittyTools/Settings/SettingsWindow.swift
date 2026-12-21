@@ -378,7 +378,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         advanced = nil
         highlighted = nil
         focusedHotKeys = nil
-        pane.reset()
       }
       // 侧栏点了还没换过去的那一下作废：别处直接换了页（菜单栏、搜索、‹），以它为准
       cancelPick()
@@ -422,12 +421,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     defaults.set(page.rawValue, forKey: Prefs.settingsPage)
   }
   /// 当前页推进的详情页（翻译服务 / 网页搜索 / 状态屏的状态的 id；TranslateTab、LauncherTab、StatusScreenTab 的
-  /// NavigationStack 用它），换页时清空。推进、退回时窗格指着的那一行跟着清（行不在了）
-  var path: [String] = [] {
-    didSet { if path != oldValue { pane.reset() } }
-  }
-  /// 右边的演示窗格（SettingsDemoPane.swift）：剪贴板页是单独一个宿主视图，窗格的状态挂在这里跟着导航状态带过去
-  let pane: SettingsPane
+  /// NavigationStack 用它），换页时清空
+  var path: [String] = []
 
   /// 命令表直接占用启动器栈的根位置，窗口的「返回」负责退回主表。
   var showsLauncherCommands: Bool { page == .launcher && path == [LauncherCommandsPage.route] }
@@ -442,6 +437,9 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   @ObservationIgnored var onboardingClosed: () -> Void = {}
   /// 启动器 ⌘K「改别名…」要的那一行（「命令和别名」页只列它、别名框拿焦点，用过就清掉）
   var focusedCommand: String?
+  /// 启动器页主表滚到哪（offset）、推进命令表 / 子页那一刻滚到哪（left，回来时滚回去）。放在这里不放 LauncherTab 的 @State：
+  /// 详情栏的 NavigationStack 会把根页多建一份藏着，离开再回来时接手的常是另一份（2026-12-21 删演示窗格后单测抓到的）
+  @ObservationIgnored var launcherScroll: (offset: CGFloat, left: CGFloat) = (0, 0)
   /// 侧栏搜索搜到的没添加的插件、刚移除的插件：「全部插件」滚到它那一行、描一圈强调色，过一会儿清掉
   var focusedPlugin: Feature?
   /// 功能页第一组「快捷键 ›」点过来的那一族（产品体检 B5）：快捷键页滚到它那一节、节标题描一圈强调色，过一会儿清掉
@@ -513,7 +511,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 
   init(defaults: UserDefaults? = .standard) {
     self.defaults = defaults
-    pane = SettingsPane(defaults: defaults)
     // 记住的是这台系统上没有的页（导入了 26 上的设置）就回通用页；已经移除的插件的页回「全部插件」（同 SettingsWindow.show）
     let saved = defaults?.string(forKey: Prefs.settingsPage).flatMap(SettingsPage.init)
     let hidden = defaults == nil ? [] : SettingsPage.absentPlugins()
@@ -558,51 +555,13 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     window.toolbarStyle = .unified
     window.isReleasedWhenClosed = false
     window.collectionBehavior = [.fullScreenAuxiliary]
-    // 第一次打开（没存过大小）放宽到放得下右边的演示窗格；存过大小的照用户的（窄了窗格自己收起）
-    window.setContentSize(SettingsPane.firstWindow)
+    window.setContentSize(NSSize(width: 780, height: 600))
     window.contentMinSize = Self.minSize
     super.init()
     window.delegate = self
-    navigation.pane.widen = { [weak self] in self?.widenForPane() }
-    navigation.pane.narrow = { [weak self] in self?.narrowAfterPane() }
-    defer { fitPane() }
     guard let frameName else { return }
     if !window.setFrameUsingName(frameName) { window.center() }
     window.setFrameAutosaveName(frameName)
-  }
-
-  /// 开关打开窗格时放宽前后的窗口框（关掉时收回去用）
-  private var widened: (before: NSRect, after: NSRect)?
-
-  /// 演示窗格的开关打开时窗口放不下：放宽到放得下（往左挪着不出屏幕；屏幕本身放不下就不动）
-  private func widenForPane() {
-    let width = SettingsPane.firstWindow.width
-    guard let visible = window.screen?.visibleFrame, window.frame.width < width,
-      width <= visible.width
-    else { return }
-    var frame = window.frame
-    frame.size.width = width
-    frame.origin.x = min(frame.origin.x, visible.maxX - width)
-    widened = (window.frame, frame)
-    window.setFrame(frame, display: true)
-  }
-
-  /// 开关关掉窗格：打开时是它放宽的窗口就收回原来的宽度（2026-12-20 用户：关掉后窗口一直宽着、表单被拉宽）
-  private func narrowAfterPane() {
-    guard let last = widened else { return }
-    widened = nil
-    guard let frame = Self.unwidened(window.frame, last) else { return }
-    window.setFrame(frame, display: true)
-  }
-
-  /// 放宽过的窗口收回去的样子：宽度还是放宽后的才收（之后拖过宽度 = 用户自己定的，nil）；放宽时往左挪了多少挪回去，
-  /// 之后整扇窗口挪过、拉过高度的照留着
-  static func unwidened(_ frame: NSRect, _ widened: (before: NSRect, after: NSRect)) -> NSRect? {
-    guard abs(frame.width - widened.after.width) < 1 else { return nil }
-    var restored = frame
-    restored.origin.x += widened.before.minX - widened.after.minX
-    restored.size.width = widened.before.width
-    return restored
   }
 
   /// page：要切到的页；nil 保持上次的页。onboarding：盖上欢迎引导（首次安装、关于页里重看）
@@ -638,15 +597,6 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     navigation.remember()
     // 离开设置窗才可能去系统设置改登录项：回来后通用页再出现时现读一遍
     LaunchAtLogin.isFresh = false
-  }
-
-  /// 窗口放不放得下右边的演示窗格：拖窄到放不下时窗格收起（SettingsPane.fits）。在这里量、不在 SwiftUI 的排版里量——
-  /// 排版当中改窗格出不出，inspector 只认第一次（2026-12-18 屏外实测：窗格停在反着的样子）
-  func windowDidResize(_ notification: Notification) { fitPane() }
-
-  private func fitPane() {
-    let fits = window.frame.width >= SettingsPane.minWindowWidth
-    if navigation.pane.fits != fits { navigation.pane.fits = fits }
   }
 
   func windowDidMiniaturize(_ notification: Notification) {
@@ -728,14 +678,6 @@ struct SettingsCommands: Commands {
       Button("返回", action: navigation.goBack)
         .keyboardShortcut("[")
         .disabled(!navigation.canGoBack)
-      // 工具栏右边那个演示开关（只在有窗格的页上）
-      Toggle(
-        "显示演示",
-        isOn: Binding(
-          get: { navigation.showsPane },
-          set: { _ in navigation.togglePane() })
-      )
-      .disabled(!navigation.isKey || !navigation.coversPane)
     }
   }
 }
@@ -887,9 +829,6 @@ struct SettingsRoot: View {
             action: navigation.isInPlugin || navigation.showsLauncherCommands
               ? { navigation.backOneLevel() } : nil)
         }
-        // 右边的演示窗格和工具栏开关（2026-12-18 试点，SettingsDemoPane.swift）：只给改好了的页，窗口窄了自己收起；
-        // 栈里推进的子页自己再挂一次（推进以后这一层的工具栏和窗格被换掉）
-        .settingsPane()
     }
     .toolbar(removing: .sidebarToggle)
     .environment(navigation)

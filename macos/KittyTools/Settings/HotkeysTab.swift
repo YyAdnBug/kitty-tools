@@ -14,9 +14,6 @@
 // 顶上一排分段按钮分四类（2026-12-20 用户：快捷键太多、要滚到底；Kind）：文字与搜索、截图与录制（连「截图时」两组）、插件——
 // 和侧栏同一套分组，一节归它那个功能在侧栏的组；不归哪个功能的（打开主界面）和整页的设置（输密码时加 ⌃、面板里的按键和
 // 「全部恢复默认」、鼠标按键、停用的 App）在「通用」。空了的一类不出；换一类滚回顶上。搜索、「快捷键 ›」直达时先换到那一类。
-// 演示（2026-12-18 改右侧窗格，推到全部页）：设置窗右边一栏画按下组合键以后出现的那块东西（HotkeysPane.swift，骨架
-// SettingsDemoPane.swift）——每个全局快捷键（挂在「面板里的按键」那一项底下，detail 是动作）、截图时的每个键（detail 是
-// ShotKey）、输密码时加按 ⌃、速查表、鼠标按键（detail 是那颗键）、在这些 App 里停用；窗口窄了退回页头那一条（SettingsPaneStrip）。
 
 import SwiftUI
 
@@ -89,17 +86,13 @@ struct HotkeysTab: View {
   }
 
   var body: some View {
-    // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
     VStack(spacing: 0) {
-      SettingsPaneStrip(page: .hotkeys)
       Picker(
         "分类",
         selection: Binding {
           shown
         } set: {
           picked = $0
-          // 指着的那一行可能在换走的那一类里：窗格回到这一页的样子
-          navigation?.pane.reset()
         }
       ) {
         ForEach(kinds, id: \.self) { Text($0.title).tag($0) }
@@ -173,7 +166,6 @@ struct HotkeysTab: View {
     Section {
       ForEach(section.actions, id: \.self) { action in
         HotKeyRow(target: .global(action), center: center, withheld: withheld)
-          .paneRow(.hotkeysPanels, detail: action.rawValue)
       }
     } header: {
       Text(section.title)
@@ -189,7 +181,6 @@ struct HotkeysTab: View {
         Section {
           ForEach(ShotKey.tools, id: \.self) {
             HotKeyRow(target: .shot($0), center: center, withheld: withheld)
-              .paneRow(.hotkeysShotTools, detail: $0.rawValue)
           }
         } header: {
           Text("截图时：标注工具")
@@ -201,7 +192,6 @@ struct HotkeysTab: View {
         Section {
           ForEach(ShotKey.others.filter(\.feature.isOn), id: \.self) {
             HotKeyRow(target: .shot($0), center: center, withheld: withheld)
-              .paneRow(.hotkeysShotOutput, detail: $0.rawValue)
           }
         } header: {
           Text("截图时：出图和操作")

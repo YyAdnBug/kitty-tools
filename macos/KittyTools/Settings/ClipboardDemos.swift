@@ -128,7 +128,7 @@ struct SnippetExcludedDemo: View {
           .padding(2)
           .background(Style.brand.opacity(0.22), in: RoundedRectangle(cornerRadius: 2))
       } else {
-        Text(verbatim: SnippetsPane.keyword)
+        Text(verbatim: ";addr")
           .font(.system(size: 10, design: .monospaced))
           .foregroundStyle(.black.opacity(0.85))
       }

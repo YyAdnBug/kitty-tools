@@ -5,7 +5,6 @@
 // 第 3 批：放进来的启动器命令单独一节「命令」（分组时在功能之后、插件之前），开关关掉 = 拿掉；最下面「添加命令…」按命令表的
 // 四组列出还没放的（同 设置 › 启动器 › 命令和别名 那张表的名字和组）。
 // 「主界面」一组最上面「左键点图标」：打开主界面 / 弹出菜单（2026-12-19，用户要的「一键关闭」）。
-// 演示在右边的窗格里（2026-12-18 试点，GeneralPane）：菜单栏上的图标和点开的主界面，停在哪一格描哪一格（藏掉的画成虚线
 
 import SwiftUI
 
@@ -92,8 +91,6 @@ struct MenuBarPage: View {
                 isLast: tile.id == group.tiles.last?.id,
                 open: { open(tile) }
               ) { move(tile.id, in: groups, by: $0) }
-              // 停在哪一格，窗格里主界面描哪一格
-              .paneRow(.generalHomeTiles, detail: tile.id)
             }
             .onMove { from, to in
               var all = groups

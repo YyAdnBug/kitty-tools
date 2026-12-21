@@ -144,3 +144,10 @@ struct DemoLevel: View {
     .background(.black, in: Capsule())
   }
 }
+
+/// 舞台上的指针（截图、录制的 ⓘ 演示用）
+struct StageCursor: View {
+  var body: some View {
+    ThumbnailCursor().scaleEffect(1.6, anchor: .topLeading).frame(width: 10, height: 14)
+  }
+}

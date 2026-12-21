@@ -9,9 +9,7 @@
 // 朗读速度。「翻译历史」：记不记、保留条数、导出、清空（关着翻译也能导出、清空）。
 // 「高级…」：译文字号（真卡片实时预览，和浮窗 ⌘± 是同一个值）、面板大小、段内换行。
 // 页头画在自己的 NavigationStack 里，推进时一起换掉。控件分工（Whisker §6）：2–3 项分段、3–5 项单选、> 5 项弹出菜单。
-// 演示（2026-12-18 改右侧窗格，推到全部页）：设置窗右边一栏画写实的翻译浮窗（TranslatePane.swift，骨架 SettingsDemoPane.swift），
-// 停在哪一行就指它管的那一块，查词与朗读、翻译历史、翻译服务三个子页同；窗口窄了窗格收起，页头退回一条矮的（SettingsPaneStrip）。
-// 截图翻译那一行照旧是两张缩略图（「长什么样」的二选一）；单词发音、朗读速度行里有试听；「高级…」的面板大小、接起换行在 ⓘ 里演。
+// 截图翻译那一行是两张缩略图（「长什么样」的二选一）；单词发音、朗读速度行里有试听；「高级…」的面板大小、接起换行在 ⓘ 里演。
 
 import AppKit
 import SwiftUI
@@ -58,8 +56,6 @@ struct TranslateTab: View {
     NavigationStack(path: Bindable(navigation).path) {
       VStack(spacing: 0) {
         PageHeader(page: .translate)
-        // 演示在右边的窗格里；窗格收着时页头这一条（同一张卡横着摆）
-        SettingsPaneStrip(page: .translate)
         form
       }
       .navigationTitle(SettingsPage.translate.title)
@@ -104,7 +100,7 @@ struct TranslateTab: View {
       Section {
         // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
         HotKeysLink(feature: .translate).gated(by: .translate)
-        // 窗格画的就是浮窗在哪：放在第一组，换的时候看得见浮窗挪过去（2026-12-10 手测反馈：原来在「行为」里，要滚到底下才看得到）
+        // 放在第一组（2026-12-10 手测反馈：原来在「行为」里，要滚到底下才看得到）
         PanelPositionRow(
           title: "浮窗位置",
           info: "划词、截图翻译、复制即译时出现的位置：屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边；输入翻译总在上次拖到的位置。",
@@ -143,7 +139,6 @@ struct TranslateTab: View {
           ) {
             navigation.path = [SettingsSubpage.translateServices.route]
           }
-          .paneRow(.translateServices, detail: "push")
         }
         Section("行为") {
           // 三档（产品体检 N1）：关 / 每次复制（原来的开关，菜单栏、浮窗上的勾还是它）/ 连按两下 ⌘C（另一个偏好）
@@ -170,7 +165,6 @@ struct TranslateTab: View {
           ) {
             navigation.path = [SettingsSubpage.translateLookup.route]
           }
-          .paneRow(.translateSystemDictionary, detail: "push")
         }
       }
       .gated(by: .translate)
@@ -183,7 +177,6 @@ struct TranslateTab: View {
         ) {
           navigation.path = [SettingsSubpage.translateHistory.route]
         }
-        .paneRow(.translateHistory, detail: "push")
       }
       Section {
         SettingRow(
@@ -219,7 +212,6 @@ struct TranslateTab: View {
   /// 设置 › 翻译 › 翻译服务（拍板 4）：整张列表、标题右边的「+」，点一行再推进一层到详情（‹ 一层一层退）
   private var servicesPage: some View {
     let value = servicesValue
-    // 右边窗格画开着的服务各一张卡，拨列表里的开关、拖顺序当场变
     return SubpageForm(
       subpage: .translateServices, status: value.text, statusIsProblem: value.isProblem
     ) {
@@ -267,7 +259,6 @@ struct TranslateTab: View {
   }
 
   /// 设置 › 翻译 › 查词与朗读
-  /// 右边窗格停在哪一行指哪一块，没停着时画查单个词的释义卡
   private var lookupPage: some View {
     SubpageForm(
       subpage: .translateLookup,
@@ -349,7 +340,6 @@ struct TranslateTab: View {
   }
 
   /// 设置 › 翻译 › 翻译历史（关着翻译也能导出、清空，保留条数照常能改）
-  /// 右边窗格画 ⌘Y 的历史：记不记、最多保留、导出和清空
   private var historyPage: some View {
     SubpageForm(
       subpage: .translateHistory,
@@ -436,7 +426,7 @@ struct TranslateTab: View {
   /// 「行为」一组里截图翻译的两行（12-08 可发现性 L1 从「高级…」挪出来：#74 问过；两种结果的开关做成两项的选单，看一眼就知道
   /// 有另一种）。偏好键照旧
   @ViewBuilder private var screenshotRows: some View {
-    // 两张缩略图（「设置的演示」第 3 批）：截图旁边一扇浮窗 / 字换成译文；停在这一行窗格画框选之后去哪
+    // 两张缩略图（「设置的演示」第 3 批）：截图旁边一扇浮窗 / 字换成译文
     ThumbnailRow(
       title: "截图翻译", caption: Self.overlayCaption(screenshotOverlay),
       info: "盖回原图：截图翻译和截图工具栏里的「翻译」都留在截图页里，译文按原来的位置盖回图上，可以接着标注、复制、保存。在浮窗里看：能对比几个服务、复制译文。",

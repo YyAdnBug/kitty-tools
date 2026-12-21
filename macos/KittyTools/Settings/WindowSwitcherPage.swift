@@ -30,7 +30,6 @@ struct WindowSwitcherPage: View {
   @State private var selection: String?
 
   var body: some View {
-    // 演示在右边的窗格里（SubpageForm 在页头下面摆窗格收着时的那一条，DockPreviewPane.swift）
     SubpageForm(subpage: .dockPreviewSwitcher, status: Self.status(look: look, size: size)) {
       Section("外观") {
         // 主样式用整行大卡（「设置的演示」D3）
@@ -194,7 +193,6 @@ struct WindowSwitcherPage: View {
       .scrollContentBackground(.hidden)
       .orderedListFrame(rows: excluded.count)
       .onDeleteCommand(perform: removeSelected)
-      .paneHover(.dockPreviewSwitcherExcluded)
       ListEditBar(
         removeTitle: "移除所选的 App", canRemove: selection != nil, remove: removeSelected
       ) {
