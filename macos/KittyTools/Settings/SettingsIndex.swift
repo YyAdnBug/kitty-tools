@@ -276,6 +276,10 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   // 平滑滚动
   case smoothStrength = "smoothScroll.strength"
   case smoothDistance = "smoothScroll.distance"
+  case smoothAcceleration = "smoothScroll.acceleration"
+  case smoothHorizontal = "smoothScroll.horizontal"
+  case smoothOptionKey = "smoothScroll.optionKey"
+  case smoothControlKey = "smoothScroll.controlKey"
   case smoothReverseVertical = "smoothScroll.reverseVertical"
   case smoothReverseHorizontal = "smoothScroll.reverseHorizontal"
   case smoothExcluded = "smoothScroll.excluded"
@@ -1628,6 +1632,28 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .smoothScroll, "滚动距离",
         LocalizedStringResource("search.smoothScroll.distance", defaultValue: "速度,距离"),
         keys: [Prefs.smoothScrollSpeed], demo: .pane("smoothScroll.distance"))
+    case .smoothAcceleration:
+      Self.row(
+        .smoothScroll, "快速拨时滚得更远",
+        LocalizedStringResource("search.smoothScroll.acceleration", defaultValue: "加速,滚轮加速,快速滚动"),
+        keys: [Prefs.smoothScrollAccelerates], demo: .pane("smoothScroll.acceleration"))
+    case .smoothHorizontal:
+      Self.row(
+        .smoothScroll, "左右滚动也平滑",
+        LocalizedStringResource("search.smoothScroll.horizontal", defaultValue: "横向,左右,水平滚动"),
+        keys: [Prefs.smoothScrollHorizontal], demo: .pane("smoothScroll.horizontal"))
+    case .smoothOptionKey:
+      Self.row(
+        .smoothScroll, "按住 ⌥ 时",
+        LocalizedStringResource(
+          "search.smoothScroll.optionKey", defaultValue: "修饰键,Option,快速滚动,精细滚动,滚慢"),
+        keys: [Prefs.smoothScrollOptionAction], demo: .pane("smoothScroll.optionKey"))
+    case .smoothControlKey:
+      Self.row(
+        .smoothScroll, "按住 ⌃ 时",
+        LocalizedStringResource(
+          "search.smoothScroll.controlKey", defaultValue: "修饰键,Control,快速滚动,精细滚动,滚慢,缩放"),
+        keys: [Prefs.smoothScrollControlAction], demo: .pane("smoothScroll.controlKey"))
     case .smoothReverseVertical:
       Self.row(
         .smoothScroll, "鼠标上下反向",

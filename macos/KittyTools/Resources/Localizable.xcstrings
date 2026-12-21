@@ -11385,6 +11385,40 @@
         }
       }
     },
+    "search.smoothScroll.acceleration" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "加速,滚轮加速,快速滚动"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acceleration,Wheel acceleration,Fast scrolling"
+          }
+        }
+      }
+    },
+    "search.smoothScroll.controlKey" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "修饰键,Control,快速滚动,精细滚动,滚慢,缩放"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifier,Control,Fast scrolling,Precise scrolling,Slow,Zoom"
+          }
+        }
+      }
+    },
     "search.smoothScroll.distance" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -11432,6 +11466,40 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "停用,游戏,虚拟机,远程桌面,缩放,放大缩小"
+          }
+        }
+      }
+    },
+    "search.smoothScroll.horizontal" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "横向,左右,水平滚动"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horizontal,Sideways,Horizontal scrolling"
+          }
+        }
+      }
+    },
+    "search.smoothScroll.optionKey" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "修饰键,Option,快速滚动,精细滚动,滚慢"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifier,Option,Fast scrolling,Precise scrolling,Slow"
           }
         }
       }
@@ -16412,6 +16480,16 @@
         }
       }
     },
+    "临时不平滑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No smoothing"
+          }
+        }
+      }
+    },
     "丹麦语" : {
       "localizations" : {
         "en" : {
@@ -16724,6 +16802,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Swap Languages"
+          }
+        }
+      }
+    },
+    "交给 App（缩放这类）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let the app handle it (zooming and the like)"
           }
         }
       }
@@ -32717,6 +32805,26 @@
         }
       }
     },
+    "左右" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sideways"
+          }
+        }
+      }
+    },
+    "左右滚动也平滑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smooth horizontal scrolling too"
+          }
+        }
+      }
+    },
     "左边" : {
       "localizations" : {
         "en" : {
@@ -36037,12 +36145,12 @@
         }
       }
     },
-    "平滑只管滚轮鼠标；妙控鼠标本来就滑着滚，这两项不管它，它只跟着下面的反向开关；触控板都照系统的。按住 ⌥ 滚动时不平滑；按住 ⇧ 改成左右滚；按着 ⌘ 或 ⌃ 时交给 App（缩放这类）。滑着的时候点一下鼠标就停下。" : {
+    "平滑只管滚轮鼠标；妙控鼠标本来就滑着滚，这些不管它，它只跟着下面的反向开关；触控板都照系统的。按住修饰键时做什么在「修饰键」里。滑着的时候点一下鼠标就停下。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Smoothing only affects wheel mice. Magic Mouse already scrolls smoothly, so these two settings don’t apply to it; only the direction switches below do. Trackpads work the way the system does. Hold ⌥ while scrolling to skip smoothing, hold ⇧ to scroll sideways, and with ⌘ or ⌃ held the app handles it (zooming and the like). Click the mouse to stop a glide."
+            "value" : "Smoothing only affects wheel mice. Magic Mouse already scrolls smoothly, so these settings don’t apply to it; only the direction switches below do. Trackpads work the way the system does. What holding a modifier key does is under “Modifier Keys”. Click the mouse to stop a glide."
           }
         }
       }
@@ -38103,6 +38211,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quick save to"
+          }
+        }
+      }
+    },
+    "快速拨时滚得更远" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll farther when spinning fast"
           }
         }
       }
@@ -41528,6 +41646,16 @@
         }
       }
     },
+    "拨一格滚多远" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How far each notch scrolls"
+          }
+        }
+      }
+    },
     "拨一格滚多远；跟着系统设置里鼠标的「滚动速度」一起变" : {
       "localizations" : {
         "en" : {
@@ -41544,6 +41672,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "How far one notch scrolls; it also follows the mouse “Scrolling speed” in System Settings."
+          }
+        }
+      }
+    },
+    "拨一格约滑 %@ 秒，越往右越久" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each notch glides for about %@ s; longer to the right"
+          }
+        }
+      }
+    },
+    "拨得快" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spinning fast"
+          }
+        }
+      }
+    },
+    "拨得越快一格滚得越远；关掉后每一格一样远" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The faster you spin, the farther each notch goes; turn off to make every notch the same"
+          }
+        }
+      }
+    },
+    "拨得越快一格滚得越远；关掉后每一格一样远。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The faster you spin, the farther each notch goes; turn off to make every notch the same."
           }
         }
       }
@@ -42442,6 +42610,16 @@
         }
       }
     },
+    "按住 ⌃ 时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While Holding ⌃"
+          }
+        }
+      }
+    },
     "按住 ⌘ 把它拖到目标分隔线旁边" : {
       "localizations" : {
         "en" : {
@@ -42468,6 +42646,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hold ⌘ and drag the line (|) to the left of the Kitty icon"
+          }
+        }
+      }
+    },
+    "按住 ⌥ 时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While Holding ⌥"
           }
         }
       }
@@ -42508,6 +42696,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hold a key to see the current app’s shortcuts"
+          }
+        }
+      }
+    },
+    "按住修饰键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifier held"
+          }
+        }
+      }
+    },
+    "按住修饰键拨滚轮时：⇧ 改成左右滚、照样平滑，⌘ 交给 App（缩放这类），这两个不能改。⌃ 选了滚快、滚慢之后，⌃ 加滚轮不再缩放。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When you scroll with a modifier held: ⇧ scrolls sideways and still glides, and ⌘ lets the app handle it (zooming and the like); these two can’t be changed. Once ⌃ is set to faster or slower, ⌃ with the wheel no longer zooms."
           }
         }
       }
@@ -42668,6 +42876,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hold this shortcut to talk, let go to type"
+          }
+        }
+      }
+    },
+    "按住这个键拨滚轮：原样、滚快 4 倍，或者滚慢 4 倍。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll with this key held: as usual, 4× faster, or 4× slower."
           }
         }
       }
@@ -48452,12 +48670,12 @@
         }
       }
     },
-    "普通鼠标的滚轮像触控板那样滑着滚；滑多久、一格滚多远都能调" : {
+    "普通鼠标的滚轮像触控板那样滑着滚；滑多久、一格滚多远都能调，按住 ⌥ 或 ⌃ 能滚快、滚慢" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "An ordinary mouse wheel glides like a trackpad; adjust how long it glides and how far each notch goes"
+            "value" : "An ordinary mouse wheel glides like a trackpad; adjust how long it glides and how far each notch goes, and hold ⌥ or ⌃ to scroll faster or slower"
           }
         }
       }
@@ -51628,6 +51846,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The horizontal wheel and sideways swipes on Magic Mouse; scrolling with ⇧ held still uses the vertical wheel, so it follows the option above"
+          }
+        }
+      }
+    },
+    "横着的滚轮、按住 ⇧ 拨的也滑着走；关掉后左右照系统原样。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The horizontal wheel and scrolling with ⇧ held glide too; turn off to scroll sideways the way the system does."
+          }
+        }
+      }
+    },
+    "横着的滚轮、按住 ⇧ 拨的；关掉后左右照系统原样，反向照旧" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The horizontal wheel and scrolling with ⇧ held; turn off to scroll sideways the way the system does, still reversed if set"
           }
         }
       }
@@ -56561,6 +56799,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scroll path"
+          }
+        }
+      }
+    },
+    "滚快 4 倍" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "4× Faster"
+          }
+        }
+      }
+    },
+    "滚慢 4 倍" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "4× Slower"
           }
         }
       }
@@ -66787,16 +67045,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vietnamese"
-          }
-        }
-      }
-    },
-    "越往右，拨一格滑得越久" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Further right, each notch glides longer"
           }
         }
       }

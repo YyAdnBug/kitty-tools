@@ -45,6 +45,15 @@ struct SmoothScrollPane: View {
     case .smoothDistance?:
       return PanePoint(
         spot: Spot.ruler, tag: "一格多远", note: "拨一格滚多远；跟着系统设置里鼠标的「滚动速度」一起变。", beats: roll)
+    case .smoothAcceleration?:
+      return PanePoint(
+        spot: Spot.ruler, tag: "拨得快", note: "拨得越快一格滚得越远；关掉后每一格一样远。", beats: roll)
+    case .smoothHorizontal?:
+      return PanePoint(
+        spot: Spot.curve, tag: "左右", note: "横着的滚轮、按住 ⇧ 拨的也滑着走；关掉后左右照系统原样。", beats: roll)
+    case .smoothOptionKey?, .smoothControlKey?:
+      return PanePoint(
+        spot: Spot.ruler, tag: "按住修饰键", note: "按住这个键拨滚轮：原样、滚快 4 倍，或者滚慢 4 倍。", beats: roll)
     case .smoothReverseVertical?:
       return PanePoint(
         spot: Spot.mouse, tag: "往哪边翻", note: "鼠标往下拨时页面往哪边翻；只管鼠标，触控板照系统的「自然滚动」。", beats: roll)

@@ -174,6 +174,8 @@ struct SmoothScrollTests {
           wheel1: pixels, wheel2: 0, wheel3: 0))
       #expect(event.getIntegerValueField(.eventSourceUnixProcessID) == Int64(getpid()))
       if !own { event.setIntegerValueField(.eventSourceUnixProcessID, value: 0) }
+      // 不带事件源建的事件抄会话里此刻按着的修饰键（别的进程发的合成按键没松开时是 ⌥）：清掉，只看这里给的
+      event.flags = []
       return event
     }
     let settings = S.Settings()
@@ -375,6 +377,15 @@ struct SmoothScrollTests {
       #expect(decision == .pass)
       #expect(S.halts(zoom, decision: decision))
     }
+    // ⌘、⌃ 分开认：⌃ 设了滚快时照它，⌘ 照旧交给 App
+    #expect(try wheel(.maskControl).control && !wheel(.maskControl).command)
+    #expect(try wheel(.maskCommand).command && !wheel(.maskCommand).control)
+    var fast = settings
+    fast.controlAction = .fast
+    #expect(
+      S.decide(try wheel(.maskControl), settings: fast, excluded: false)
+        == .smooth(dx: 0, dy: -160, flipped: false))
+    #expect(S.decide(try wheel(.maskCommand), settings: fast, excluded: false) == .pass)
     // 不按修饰键的照样平滑、不停；按着 ⇧ 的换成左右、照样平滑
     let plain = try wheel([])
     let smooth = S.decide(plain, settings: settings, excluded: false)
@@ -441,8 +452,11 @@ struct SmoothScrollTests {
   @Test func strengthMapsToTau() {
     var settings = S.Settings()
     #expect(abs(settings.tau - 0.12) < 1e-9)
+    // 平滑程度 0 不平滑：τ 是 0（按着滚快 / 滚慢的修饰键时一帧放完）
     settings.strength = 0
-    #expect(abs(settings.tau - 0.04) < 1e-9)
+    #expect(settings.tau == 0 && settings.glideSeconds == 0)
+    settings.strength = 1
+    #expect(abs(settings.tau - 0.0416) < 1e-9)
     settings.strength = 100
     #expect(abs(settings.tau - 0.2) < 1e-9)
     settings.strength = 500
@@ -494,6 +508,146 @@ struct SmoothScrollTests {
     }
     ScrollTap.negate(mirrored, axis: 1)
     #expect(raw.map { mirrored.getDoubleValueField($0) } == [1.5, -4.5, 0.5, -2.0])
+  }
+
+  // MARK: 2026-12-21 对标优化
+
+  /// 「快速拨时滚得更远」关着：不要系统的加速，拨多快一格都是一行；慢拨不到一行的照旧按一行。高分辨率滚轮的像素不管它
+  @Test func accelerationCanBeTurnedOff() {
+    var settings = S.Settings()
+    #expect(
+      S.decide(.init(dy: 2.5), settings: settings, excluded: false)
+        == .smooth(dx: 0, dy: 100, flipped: false))
+    settings.accelerates = false
+    #expect(
+      S.decide(.init(dy: 2.5), settings: settings, excluded: false)
+        == .smooth(dx: 0, dy: 40, flipped: false))
+    #expect(
+      S.decide(.init(dy: -0.3), settings: settings, excluded: false)
+        == .smooth(dx: 0, dy: -40, flipped: false))
+    #expect(
+      S.decide(.init(dx: -6), settings: settings, excluded: false)
+        == .smooth(dx: -40, dy: 0, flipped: false))
+    #expect(S.notch(0) == 0 && S.notch(-7) == -1 && S.notch(0.2) == 1)
+    #expect(
+      S.decide(
+        .init(continuous: true, wheelMouse: true, py: -9), settings: settings, excluded: false)
+        == .smooth(dx: 0, dy: -9, flipped: false))
+  }
+
+  /// 「左右滚动也平滑」关着：滚出来是左右的那一下（横着的滚轮、⇧ 换过来的、系统已经换好的）照原样，开着的反向照旧；上下的照样平滑
+  @Test func horizontalSmoothingCanBeTurnedOff() {
+    var settings = S.Settings(smoothsHorizontal: false)
+    #expect(S.decide(.init(dx: 1), settings: settings, excluded: false) == .pass)
+    #expect(S.decide(.init(dy: -1, shift: true), settings: settings, excluded: false) == .pass)
+    #expect(S.decide(.init(dx: 1, shift: true), settings: settings, excluded: false) == .pass)
+    #expect(
+      S.decide(.init(dy: -1), settings: settings, excluded: false)
+        == .smooth(dx: 0, dy: -40, flipped: false))
+    // 上下、左右一起有的那一下（少见）照样平滑
+    #expect(
+      S.decide(.init(dy: 1, dx: 1), settings: settings, excluded: false)
+        == .smooth(dx: 40, dy: 40, flipped: false))
+    settings.reverseVertical = true
+    settings.reverseHorizontal = true
+    #expect(
+      S.decide(.init(dx: 1), settings: settings, excluded: false)
+        == .flip(vertical: false, horizontal: true))
+    #expect(
+      S.decide(.init(dy: -1, shift: true), settings: settings, excluded: false)
+        == .flip(vertical: true, horizontal: false))
+    // 不平滑的那一下是不归平滑管的一下：滑着的那一段停下
+    #expect(S.halts(.init(dx: 1), decision: .pass))
+  }
+
+  /// 按住 ⌥ / ⌃：原样（默认，⌥ 不平滑、⌃ 交给 App）、滚快 4 倍、滚慢 4 倍；⌘ 照旧原样；两个一起按有一个是原样就原样；
+  /// 平滑程度 0 时滚快 / 滚慢照样放大缩小（τ 是 0，一帧放完）；滚快 / 滚慢的一格不停正在滑的那一段
+  @Test func modifierActions() {
+    var settings = S.Settings()
+    #expect(S.ModifierAction.fastFactor == 4 && S.ModifierAction.slowFactor == 0.25, "选单上写的是 4 倍")
+    #expect(S.decide(.init(dy: -1, option: true), settings: settings, excluded: false) == .pass)
+    #expect(S.decide(.init(dy: -1, control: true), settings: settings, excluded: false) == .pass)
+    settings.optionAction = .fast
+    settings.controlAction = .slow
+    let fast = S.decide(.init(dy: -1, option: true), settings: settings, excluded: false)
+    #expect(fast == .smooth(dx: 0, dy: -160, flipped: false))
+    #expect(!S.halts(.init(dy: -1, option: true), decision: fast))
+    #expect(
+      S.decide(.init(dy: 2, control: true), settings: settings, excluded: false)
+        == .smooth(dx: 0, dy: 20, flipped: false))
+    #expect(
+      S.decide(.init(dy: -1, option: true, shift: true), settings: settings, excluded: false)
+        == .smooth(dx: -160, dy: 0, flipped: false))
+    #expect(
+      S.decide(.init(dy: -1, option: true, command: true), settings: settings, excluded: false)
+        == .pass)
+    // 停用的 App、一格一页的界面里照旧只反向
+    #expect(S.decide(.init(dy: -1, option: true), settings: settings, excluded: true) == .pass)
+    #expect(
+      S.decide(.init(dy: -1, option: true), settings: settings, excluded: false, paged: true)
+        == .pass)
+    settings.controlAction = .raw
+    #expect(
+      S.decide(.init(dy: -1, option: true, control: true), settings: settings, excluded: false)
+        == .pass)
+    // 平滑程度 0：不按修饰键的照原样，按着滚快的照样放大
+    settings.strength = 0
+    #expect(S.decide(.init(dy: -1), settings: settings, excluded: false) == .pass)
+    #expect(
+      S.decide(.init(dy: -1, option: true), settings: settings, excluded: false)
+        == .smooth(dx: 0, dy: -160, flipped: false))
+    var motion = S.Motion()
+    motion.add(dx: 0, dy: -160)
+    #expect(motion.step(dt: 1.0 / 120, tau: settings.tau).dy == -160 && motion.isIdle)
+  }
+
+  /// 起步是软的（两级低通）：第一帧不是最大的一步，几帧之内到最快，之后越来越慢；加起来照样一点不差
+  @Test func motionStartsSoftly() {
+    var motion = S.Motion()
+    motion.add(dx: 0, dy: 400)
+    var frames: [Int] = []
+    while !motion.isIdle, frames.count < 1000 {
+      frames.append(motion.step(dt: 1.0 / 120, tau: S.Settings().tau).dy)
+    }
+    #expect(frames.reduce(0, +) == 400)
+    let peak = frames.firstIndex(of: frames.max() ?? 0) ?? 0
+    #expect(frames[0] > 0 && frames[0] < frames[1], "\(frames.prefix(6))")
+    #expect(peak >= 1 && peak <= 4, "最快的那一帧在第 \(peak) 帧")
+    // 过了最快那一帧就只慢不快（整数像素，允许差 1）
+    let tail = Array(frames.dropFirst(peak + 1))
+    #expect(zip(tail, tail.dropFirst()).allSatisfy { $1 <= $0 + 1 })
+    // 拨一格约滑几秒（设置页写的）和真的滑完九成五差不多
+    let glide = S.Settings().glideSeconds
+    var sent = 0
+    for (index, frame) in frames.enumerated() where Double(index + 1) / 120 <= glide {
+      sent += frame
+    }
+    #expect(sent >= 370 && sent <= 392, "\(glide) 秒滑了 \(sent)")
+  }
+
+  /// 新加的四个偏好：默认值和滚动用的一致；从偏好读（认不出的修饰键动作当原样）
+  @Test func newPreferences() throws {
+    #expect(Prefs.defaults[Prefs.smoothScrollAccelerates] as? Bool == S.Settings().accelerates)
+    #expect(Prefs.defaults[Prefs.smoothScrollHorizontal] as? Bool == S.Settings().smoothsHorizontal)
+    #expect(
+      Prefs.defaults[Prefs.smoothScrollOptionAction] as? String
+        == S.Settings().optionAction.rawValue)
+    #expect(
+      Prefs.defaults[Prefs.smoothScrollControlAction] as? String
+        == S.Settings().controlAction.rawValue)
+    let suite = TestDefaults.name("smooth-scroll")
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { TestDefaults.remove(suite) }
+    defaults.set(false, forKey: Prefs.smoothScrollAccelerates)
+    defaults.set(false, forKey: Prefs.smoothScrollHorizontal)
+    defaults.set("fast", forKey: Prefs.smoothScrollOptionAction)
+    defaults.set("zoom", forKey: Prefs.smoothScrollControlAction)
+    #expect(
+      SmoothScroll.settings(defaults)
+        == S.Settings(accelerates: false, smoothsHorizontal: false, optionAction: .fast))
+    // 设置页「拨一格约滑几秒」
+    #expect(abs(SmoothScrollTab.glide(50) - 0.372) < 1e-9)
+    #expect(SmoothScrollTab.glide(0) == 0)
   }
 
   // MARK: 滑
@@ -552,7 +706,8 @@ struct SmoothScrollTests {
     let left = motion.remainingY
     let jitter = S.Target(pid: 100, location: CGPoint(x: 920, y: 430))
     motion.add(dx: 0, dy: 40, to: jitter)
-    #expect(motion.remainingY == left + 40 && motion.target == jitter)
+    // 两级加起来是浮点和：差在最后几位
+    #expect(abs(motion.remainingY - (left + 40)) < 1e-9 && motion.target == jitter)
     let other = S.Target(pid: 200, location: CGPoint(x: 925, y: 430))
     motion.add(dx: 0, dy: 40, to: other)
     #expect(motion.remainingY == 40 && motion.target == other)
@@ -813,6 +968,7 @@ struct SmoothScrollTests {
     #expect(S.edgeStep(S.Wheel(phased: true, dy: 1), inverted: false, excluded: false) == nil)
     for wheel in [
       S.Wheel(dy: 1, option: true), S.Wheel(dy: 1, shift: true), S.Wheel(dy: 1, command: true),
+      S.Wheel(dy: 1, control: true),
     ] {
       #expect(S.edgeStep(wheel, inverted: false, excluded: false) == nil)
     }
