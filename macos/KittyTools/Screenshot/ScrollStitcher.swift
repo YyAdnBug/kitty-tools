@@ -284,7 +284,7 @@ nonisolated struct ScrollStitcher: Sendable {
       // 旧管线（逐行哈希、竖条、画布找回、容差投票）都报对不上时，再用行签名 + 逐像素误差兜底。
       found =
         signatureMatch(from: reference, to: frame, attempts: &attempts)
-        ?? shortHalfMatch(from: reference, to: frame, attempts: &attempts)
+        ?? halfPixelMatch(from: reference, to: frame, attempts: &attempts)
     }
     return found.map(Alignment.moved) ?? .lost
   }
@@ -880,20 +880,29 @@ nonisolated struct ScrollStitcher: Sendable {
     return Match(dy: m.dy, overlap: m.overlap, first: m.first, last: m.last)
   }
 
-  /// 签名匹配只搜重叠至少四分之一屏的位移。重叠在六分之一到四分之一屏之间时，
-  /// 要能逐字节验证半像素混色，且两帧里都只出现一次的笔画至少横跨一半重叠区。
-  /// Chrome 表格的 440 行视口有 40 行表头，跳 316 行后，能比的正文只有 84 行。
-  private func shortHalfMatch(from a: Frame, to b: Frame, attempts: inout [Attempt]) -> Match? {
+  /// 半像素混色必须逐字节对上，且两帧里都只出现一次的笔画至少横跨一半重叠区。
+  /// 重叠至少六分之一屏，不设上限。Chrome 滚到底时最后一步常比前面短，重叠反而大，
+  /// 例如 880 行的视口最后只滚了 167.5 像素，仍有约 632 行正文能验证。
+  private func halfPixelMatch(from a: Frame, to b: Frame, attempts: inout [Attempt]) -> Match? {
     let minimum = max(20, height / 6)
-    let limit = height / 4
-    guard minimum < limit,
-      let head = a.hashes.indices.first(where: { a.hashes[$0] != b.hashes[$0] }),
+    guard let head = a.hashes.indices.first(where: { a.hashes[$0] != b.hashes[$0] }),
       let last = a.hashes.indices.last(where: { a.hashes[$0] != b.hashes[$0] }),
-      last - head + 1 > limit
+      last - head + 1 > minimum
     else { return nil }
 
     func unique(_ frame: Frame, _ y: Int) -> Bool {
       frame.ink[y] && frame.lookup[frame.hashes[y]]?.count == 1
+    }
+    // 先拿一行的分段亮度和排除错位，避免对每个候选从左侧留白开始扫像素。
+    // B + 2G + R 每个通道两倍均值的取整误差最多为 1，每段最多差 4 × bin。
+    func profilesAgree(_ sharp: Frame, _ i: Int, _ mixed: Frame, _ j: Int) -> Bool {
+      let bins = sharp.bins
+      for k in 0..<bins {
+        let index = i * bins + k
+        let sum = sharp.profile[index] + sharp.profile[index + bins]
+        if abs(sum - 2 * mixed.profile[j * bins + k]) > Int32(4 * Self.bin) { return false }
+      }
+      return true
     }
     func midpoint(_ sharp: Frame, _ i: Int, _ mixed: Frame, _ j: Int) -> Bool {
       let source = i * rowBytes
@@ -908,18 +917,25 @@ nonisolated struct ScrollStitcher: Sendable {
 
     var found: Match?
     // 两个方向都化成上一截的末尾对下一截的开头。混色发生在哪一帧，整个重叠区必须一致。
+    let bandHeight = last - head + 1
     for (upper, lower, sign) in [(a, b, 1), (b, a, -1)] {
-      guard let probe = (head..<(head + minimum - 1)).first(where: { unique(lower, $0) })
+      guard let probe = (head..<last).first(where: { unique(lower, $0) })
       else { continue }
-      for length in minimum..<limit {
-        let shift = last + 1 - head - length
+      // 探针和它的下一行都要在重叠区内。最多只比到位移一行，排除原地重绘。
+      for length in max(minimum, probe - head + 2)..<bandHeight {
+        let shift = bandHeight - length
         for mixedBelow in [true, false] {
+          guard
+            mixedBelow
+              ? profilesAgree(upper, probe + shift, lower, probe)
+              : profilesAgree(lower, probe, upper, probe + shift)
+          else { continue }
           func matches(_ y: Int) -> Bool {
             mixedBelow ? midpoint(upper, y + shift, lower, y) : midpoint(lower, y, upper, y + shift)
           }
-          // 最后一行可能缺少下一行，不能用它验混色。先看有字的一行，错位时不必逐行比空白。
+          // 最后一行可能缺少下一行，不能用它验混色。
           let rows = head..<(head + length - 1)
-          guard matches(probe), rows.allSatisfy(matches) else { continue }
+          guard rows.allSatisfy(matches) else { continue }
           let evidence = rows.filter {
             unique(lower, $0) && unique(upper, $0 + shift)
               && lower.hashes[$0] != upper.hashes[$0 + shift]
