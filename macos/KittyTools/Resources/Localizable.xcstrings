@@ -37312,12 +37312,12 @@
         }
       }
     },
-    "把图标拖到哪一排就放在哪一排；按住 ⌘ 在菜单栏上把图标拖到 Kitty 图标左边也是收起、拖到右边是一直显示。点图标或右键能分组、设什么时候也露出来。按 App 收：一个 App 有几个图标就一起收、一起出（系统只认 App），重启、换显示器后照样对得上；半透明的是名单里此刻没在运行的。Wi‑Fi、电池、控制中心、时钟这些系统图标一直在；收着时系统还会连带藏起正在播放、专注模式的图标。" : {
+    "把图标拖到哪一排就放在哪一排；按住 ⌘ 在菜单栏上把图标拖到 Kitty 图标左边也是收起、拖到右边是一直显示。点图标或右键能分组、设什么时候也露出来。按 App 收：一个 App 有几个图标就一起收、一起出（系统只认 App），重启、换显示器后照样对得上；半透明的是名单里此刻没在运行的。系统图标里 Wi‑Fi、电池、蓝牙、声音、显示器、控制中心、时钟能收（「收起方式」选系统开关时不能），别的一直在；收着时系统还会连带藏起正在播放、专注模式的图标。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drag an icon to a row to put it there. Holding ⌘ and dragging an icon left of the Kitty icon in the menu bar also hides it, and dragging it to the right keeps it shown. Click or right-click an icon to group it or choose when it also appears. Icons are hidden per app: an app’s icons hide and show together (macOS only works per app), so it still holds after a restart or a display change; faded icons are apps in the list that aren’t running. System icons such as Wi‑Fi, battery, Control Center and the clock always stay; while icons are hidden, macOS also hides the Now Playing and Focus icons."
+            "value" : "Drag an icon to a row to put it there. Holding ⌘ and dragging an icon left of the Kitty icon in the menu bar also hides it, and dragging it to the right keeps it shown. Click or right-click an icon to group it or choose when it also appears. Icons are hidden per app: an app’s icons hide and show together (macOS only works per app), so it still holds after a restart or a display change; faded icons are apps in the list that aren’t running. Of the system icons, Wi‑Fi, battery, Bluetooth, sound, display, Control Center and the clock can be hidden (not when How to Hide is set to System Switch), and the others always stay; while icons are hidden, macOS also hides the Now Playing and Focus icons."
           }
         }
       }

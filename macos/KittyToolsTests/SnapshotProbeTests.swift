@@ -6611,6 +6611,9 @@ struct SnapshotProbeTests {
   /// 浅 / 深；收不起来时页顶的橙字（不在「应用程序」里、另一个收纳工具在跑）。几秒，图以 menubar-tidy- 开头：
   /// -only-testing:'KittyToolsTests/SnapshotProbeTests/menuBarTidySettings()'。偏好读临时偏好域，名单和读到的 App 直接摆（不 start：
   /// 不放小箭头、不开白名单、不读菜单栏），授权按固定的「给了」画
+  /// 设置页截图里系统菜单栏进程名下的几格（从左到右）
+  static let systemSample = ["wifi", "battery", "now-playing", "controlcenter", "clock"]
+
   @Test(.enabled(if: directory != nil)) func menuBarTidySettings() throws {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
@@ -6648,18 +6651,22 @@ struct SnapshotProbeTests {
       // 装着的 App：布局里画得出真图标（上面几个是假的 bundle id，画占位符号）
       .init(
         bundleID: "com.apple.Safari", name: "Safari", pid: -1, count: 1, outsideApplications: false),
-      // 27 上系统菜单栏进程托管的系统图标一个个固定在「一直显示」（2026-12-20）
+      // 27 上系统菜单栏进程托管的系统图标一个个列出来（2026-12-20）；Wi‑Fi、电池这些能单独收（2026-12-21，电池放在收起），
+      // 正在播放这类固定在「一直显示」
       .init(
-        bundleID: "com.apple.MenuBarAgent", name: "MenuBarAgent", pid: -1, count: 4,
+        bundleID: "com.apple.MenuBarAgent", name: "MenuBarAgent", pid: -1, count: 5,
         outsideApplications: false,
         extras: Dictionary(
-          uniqueKeysWithValues: ["wifi", "battery", "controlcenter", "clock"].enumerated()
-            .compactMap {
-              index, key in
-              MenuBarItems.Extra.resolve(identifier: key, label: nil).map { (index, $0) }
-            })),
+          uniqueKeysWithValues: Self.systemSample.enumerated().compactMap { index, key in
+            MenuBarItems.Extra.resolve(identifier: key, label: nil).map { (index, $0) }
+          }),
+        identifiers: Dictionary(
+          uniqueKeysWithValues: Self.systemSample.enumerated().map {
+            ($0, "com.apple.menuextra.\($1)")
+          })),
     ]
     tidy.sections = [
+      "com.apple.menuextra.battery": .hidden,
       "io.clash.verge": .hidden, "com.tencent.xinWeChat": .hidden, "com.apple.Safari": .hidden,
       "com.apple.iCal": .hidden,
       "com.netease.uuremote": .alwaysHidden,

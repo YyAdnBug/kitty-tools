@@ -705,11 +705,14 @@ import os
         : []
       return switchSystem(hide, force: force)
     }
+    // 单独收的系统图标（Wi‑Fi、电池……）也当一个在跑的 App 算：收着时白名单不放行它的编号
+    let present =
+      running + listed.map(\.bundleID).filter { MenuBarSections.systemNumber(bundle: $0) != nil }
     // D5 放开着时只藏演示模式要藏的那几个（不然指针一挪到时钟上，录屏里就有它们，评审）
     let presentingOnly =
       isPresenting
       ? MenuBarSections.plan(
-        running: running, sections: [:], state: .expandedAll, own: ownBundle, hiding: sensitive)
+        running: present, sections: [:], state: .expandedAll, own: ownBundle, hiding: sensitive)
       : .none
     var plan =
       block != nil
@@ -717,7 +720,7 @@ import os
       : suspended
         ? presentingOnly
         : MenuBarSections.plan(
-          running: running, sections: effectiveSections, state: state, own: ownBundle,
+          running: present, sections: effectiveSections, state: state, own: ownBundle,
           revealing: revealing.union(
             MenuBarSections.automatic(conditional.union(briefly.keys), in: effectiveSections)),
           hiding: isPresenting ? sensitive : [])
@@ -736,7 +739,8 @@ import os
     let current = generation
     guard
       let next = MenuBarAllowList.activate(
-        allowing: plan.allowed,
+        allowing: plan.allowed.filter { MenuBarSections.systemNumber(bundle: $0) == nil },
+        systemItems: MenuBarSections.allowedSystemItems(running: present, allowed: plan.allowed),
         done: { [weak self] failure in self?.activated(failure, generation: current) })
     else {
       return refused(nil)
@@ -1136,7 +1140,10 @@ import os
       let strip = loan?.strip
         ?? MenuBarItems.strip(
           at: chevronFrame().map { NSPoint(x: $0.midX, y: $0.midY) } ?? NSEvent.mouseLocation)
-    else { return false }
+    else {
+      Log.menuBarTidy.warning("挪不动 \(key)：找不到它的进程或菜单栏")
+      return false
+    }
     guard move(to: .expandedAll) else { return false }
     rehide?.cancel()
     if section == .alwaysHidden && !alwaysHiddenOn {
@@ -1151,7 +1158,10 @@ import os
       guard let fresh = await MenuBarItems.scan([candidate]).first, fresh.count == app.count,
         loan != nil || fresh.extras[index] == app.extras[index],
         let frame = fresh.frames[safe: index]
-      else { return false }
+      else {
+        Log.menuBarTidy.warning("挪不动 \(key)：展开后它的图标个数或名字变了")
+        return false
+      }
       let all = windows(strip, all: true)
       let targetID = section == .alwaysHidden ? dividers.alwaysID : dividers.hiddenID
       let source =
@@ -1164,13 +1174,29 @@ import os
         last = source
         continue
       }
-      if dividers.section(of: source.frame) == section && loan == nil { return true }
-      if dividers.section(of: source.frame) != section {
-        let side: MenuBarSections.Side = section == .shown ? .rightOf : .leftOf
-        guard await MenuBarMover.move(source, to: side, of: target),
-          let moved = windows(strip, all: true).first(where: { $0.matches(source) }),
-          dividers.section(of: moved.frame) == section
-        else { return false }
+      let from = dividers.section(of: source.frame)
+      if from == section && loan == nil { return true }
+      if from != section {
+        var landed = false
+        for (line, side) in MenuBarSections.boundaries(to: section, from: from) {
+          let lineID = line == .always ? dividers.alwaysID : dividers.hiddenID
+          guard current(id), state == .expandedAll,
+            let neighbor = windows(strip, all: true).first(where: {
+              $0.id == lineID && $0.pid == getpid()
+            })
+          else { continue }
+          if await MenuBarMover.move(source, to: side, of: neighbor),
+            let moved = windows(strip, all: true).first(where: { $0.matches(source) }),
+            dividers.section(of: moved.frame) == section
+          {
+            landed = true
+            break
+          }
+          Log.menuBarTidy.warning(
+            "挪不动 \(key) 到 \(section)：\(line) 线的 \(side) 没落对，图标 \(MenuBarMover.frame(of: source.id) ?? .null)，线 \(MenuBarMover.frame(of: neighbor.id) ?? .null)"
+          )
+        }
+        guard landed else { return false }
       }
       success = true
       // 菜单项按从左到右的序号记。永久换序后不能让旧菜单项跑到同 App 的另一个图标下面。
@@ -1184,6 +1210,7 @@ import os
       }
       return true
     }
+    Log.menuBarTidy.warning("挪不动 \(key)：展开后 1 秒内没找到稳定的图标窗口或分隔线")
     return false
   }
 
@@ -1811,7 +1838,11 @@ import os
     let notched: Bool
     let count: Int
     var extra: MenuBarItems.Extra?
+    /// 系统菜单的辅助功能标识：27 上按它在画着的格子里找（系统菜单栏进程名下好几格，序号对不上）
+    var identifier: String?
     var label: String { extra?.name ?? (count > 1 ? "\(name) \(index + 1)" : name) }
+    /// 单独收的系统图标（Wi‑Fi、电池……），名单里记成 com.apple.menuextra.…
+    var isSystemItem: Bool { MenuBarSections.systemNumber(bundle: bundle) != nil }
   }
 
   /// 15–26：扫描那一刻每个图标在哪段（iconKey → 段）。设置页的三排也读它（截图自检直接摆）
@@ -1826,11 +1857,23 @@ import os
     }
   }
 
+  /// 设置页、面板、搜索看的那份 apps：27 用白名单收时，系统菜单栏进程名下能单独收的系统图标（Wi‑Fi、电池……）拆成各自一格
+  /// （MenuBarSections.separatingSystemItems，2026-12-21 用户「把 Wi‑Fi、电池做成能拖进收起吧」）；系统开关只认 App，用它时
+  /// 不拆、照旧固定。15–26 一个图标一格，本来就能挪
+  var listed: [MenuBarItems.App] {
+    guard !Self.usesDividers, !usesSystemSwitch else { return apps }
+    let hidden = sections.filter {
+      $0.value != .shown && MenuBarSections.systemNumber(bundle: $0.key) != nil
+    }
+    return MenuBarSections.separatingSystemItems(
+      apps, hidden: hidden.keys.sorted(), host: Self.agentPID())
+  }
+
   private func icons() -> [Icon] {
     let effective = effectiveSections
     let notches = Self.usesDividers ? MenuBarItems.notchesInAXSpace() : []
     var icons: [Icon] = []
-    for app in apps
+    for app in listed
     where app.bundleID != ownBundle && !(isPresenting && sensitive.contains(app.bundleID)) {
       for index in 0..<app.count {
         let id = MenuBarSections.iconKey(app.bundleID, index)
@@ -1846,7 +1889,7 @@ import os
           Icon(
             id: id, bundle: app.bundleID, index: index, pid: app.pid,
             name: MenuBarTidyTab.displayName(app), section: section, notched: notched,
-            count: app.count, extra: app.extras[index]))
+            count: app.count, extra: app.extras[index], identifier: app.identifiers[index]))
       }
     }
     // 设置页里排过的顺序（收起 / 始终隐藏那两排）：面板、搜索、刘海岛那一排都照它
@@ -1937,7 +1980,8 @@ import os
       live.pid == icon.pid,
       live.count == icon.count, live.extra == icon.extra,
       scope.includes(live.section, notched: live.notched),
-      NSRunningApplication(processIdentifier: live.pid)?.bundleIdentifier == live.bundle
+      let owner = NSRunningApplication(processIdentifier: live.pid)?.bundleIdentifier,
+      owner == live.bundle || (live.isSystemItem && MenuBarSections.systemHosts.contains(owner))
     else { return false }
     return true
   }
@@ -1974,8 +2018,13 @@ import os
       } else {
         let drawn = await drawnItems()
         guard current(id), permits(icon, scope) else { return }
+        // 系统菜单按辅助功能标识认（几个系统图标同一个进程）；单独收的系统图标没画着时同样先放出来
+        let key = MenuBarSections.extraKey(icon.identifier)
+        let isDrawn =
+          key.map { key in drawn.contains { MenuBarSections.extraKey($0.identifier) == key } }
+          ?? drawn.contains(where: { $0.pid == pid })
         // 上一次放开还没收回，或刚从系统图标移到面板时，不能把整排留到菜单关掉。
-        if suspended || !revealing.isEmpty || !drawn.contains(where: { $0.pid == pid }) {
+        if suspended || !revealing.isEmpty || !isDrawn {
           resumeTask?.cancel()
           suspended = false
           revealWait?.cancel()
@@ -1987,10 +2036,16 @@ import os
         var last: CGRect?
         for _ in 0..<(usesSystemSwitch ? 40 : 20) {
           guard current(id), let strip = MenuBarItems.strip(at: pointer) else { break }
-          let slots = await drawnItems().map { (pid: $0.pid, frame: $0.frame) }
-          let slot = MenuBarSections.visibleSlot(
-            index: index, of: pid, in: slots, strip: strip,
-            notches: MenuBarItems.notchesInAXSpace(), expectedCount: icon.count)
+          let drawn = await drawnItems()
+          let slot =
+            key.map {
+              MenuBarSections.systemSlot(
+                $0, in: drawn.map { (identifier: $0.identifier, frame: $0.frame) }, strip: strip,
+                notches: MenuBarItems.notchesInAXSpace())
+            }
+            ?? MenuBarSections.visibleSlot(
+              index: index, of: pid, in: drawn.map { (pid: $0.pid, frame: $0.frame) },
+              strip: strip, notches: MenuBarItems.notchesInAXSpace(), expectedCount: icon.count)
           if MenuBarSections.settled(last, slot), MenuBarItems.strip(at: pointer) == strip {
             spot = slot
             break
@@ -2020,7 +2075,8 @@ import os
       // 借出来的图标自己也在 25 层列表里。只在借位完成后拍基线，不把它算成新弹窗。
       if lent != nil { lent?.before = Set(MenuBarItems.windows(of: pid).keys) }
       let pressed: Bool
-      if !showMenu && activation(for: icon.bundle) == .accessibility {
+      // 单独收的系统图标在系统菜单栏进程里的序号和这里的对不上：一律点它画着的那一格
+      if !showMenu && !icon.isSystemItem && activation(for: icon.bundle) == .accessibility {
         pressed = MenuBarItems.press(pid: pid, index: index, showMenu: false)
       } else {
         pressed = await MenuBarItems.click(at: CGPoint(x: spot.midX, y: spot.midY), right: showMenu)
@@ -2322,7 +2378,7 @@ import os
   func open(target: String, scope: MenuBarSections.Scope = .launcher) {
     guard let (key, path) = MenuBarSearch.target(target),
       let (bundle, index) = MenuBarSections.iconKey(key),
-      let app = apps.first(where: { $0.bundleID == bundle }),
+      let app = listed.first(where: { $0.bundleID == bundle }),
       path.map({ canRemember(bundle) && menus[key]?.contains($0) == true }) ?? true
     else { return NSSound.beep() }
     // 收不起来时（block）图标本来就都露着，照样按

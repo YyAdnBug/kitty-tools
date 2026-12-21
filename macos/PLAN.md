@@ -4947,6 +4947,21 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
     手势被系统取消（视图没了、窗口被切走）靠 `@GestureState` 收掉拷贝。三排得在一个坐标系里：整块从表单里的三行合成一行，排与排之间
     自己画分隔线。「一直显示」拖进来飞到末尾（换排后照名字排，不在末尾的跳过去：换排是两个 ForEach，滑不过去），在这排里拖松手回原处、不描圈。15–26 换排要在真菜单栏上
     ⌘-拖，松手后格子先回原排、重读后才过去（同原来）。
+    ⑪ **15–26 始终隐藏 → 收起挪不动**（同日用户 26 截图：「始终隐藏的图标拖不到收起，报挪不动」，「收起」那排空着）：开发机是 27、
+    又不能在用户用电脑时合成拖动，没复现；推测是「收起」空着时 ‖ 和 | 挨着，原来一律落在 | 的左沿，那一点也是 ‖ 的右沿，落到 ‖ 左边去了。
+    改成按边界试（`MenuBarSections.boundaries`）：往收起挪从始终隐藏过来先试 ‖ 右边、从一直显示过来先试 | 左边，落不对再试另一条；
+    每一种没成、展开后读不到、等不到窗口稳定都记一行「挪不动 …」日志（图标和线的框），下次还挪不动看日志。**没验**，HANDTEST 6f。
+    ⑫ **27 上 Wi‑Fi、电池这些系统图标能单独收**（同日用户「把 Wi‑Fi、电池做成能拖进收起吧」）：白名单的 `allowedSystemItems` 是系统图标
+    编号，原来 0..<64 全放行所以收不了。编号对照 `MenuBarSections.systemItemNumbers`：系统菜单栏进程的 `MenuBarSystemItemIdentifier`
+    （本机 27.3 读 Swift 反射）声明顺序 battery、bluetooth、clock、displays、keyboard、volume、wifi；0 电池、2 时钟、6 Wi‑Fi、8 控制中心
+    holzBar（GPL，只看）、OnlySwitch、ellipsis 在 27.0–27.2 实测过，1 蓝牙、3 显示器、5 声音照 ellipsis 量的「0–6 和 AEMenuBarItem 一样」；
+    4 和屏幕镜像不收。**本机没量**：几份白名单是并集（holzBar 实测），开着的 Kitty 放行全部时探针藏不掉任何东西。做法：扫描时记下系统菜单的
+    辅助功能标识（`App.identifiers`），27、用白名单收时 `MenuBarTidy.listed` 把系统菜单栏进程名下能收的拆成各自一个「App」
+    （`separatingSystemItems`，bundle 记成 `com.apple.menuextra.<名字>`、一格；收着的没读到也照样补一格——收着时系统菜单栏还列不列它没量过），
+    名单、排序、分组、条件、演示模式都照 App 走；`apply` 把它们当在跑的 App 算，`allowedSystemItems` 去掉收着的那几个编号再开白名单。
+    面板 / 搜索点它：放行它的编号，再在画着的格子里按标识找（`Drawn.identifier`、`systemSlot`；几格同一个进程，序号对不上），一律点那一格，
+    菜单不记（`privateMenuApps` 加 `com.apple.menuextra.`）；`permits` 认它的进程是系统菜单栏进程。菜单里去掉「在前台时」「用辅助功能打开」。
+    系统开关只认 App：用它收时不拆、照旧固定。**没验**，HANDTEST 6g。
 
 ### 截图里的图上选字和翻译方式（2026-12-16，下一版）
 

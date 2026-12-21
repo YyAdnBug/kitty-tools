@@ -392,11 +392,12 @@ nonisolated enum MenuBarSections {
     let section: Section
     /// 名单里有、此刻没在菜单栏上（27）：排在那一排末尾、半透明，照样能拖
     var absent = false
-    /// 27 上系统菜单栏进程托管的系统图标（systemHosts）：白名单一直放行、收不了，固定在「一直显示」、不能拖
+    /// 27 上系统菜单栏进程托管、不能单独收的系统图标（systemHosts 名下剩下的那些：正在播放、专注模式……；用系统开关收时全部）：
+    /// 白名单一直放行，固定在「一直显示」、不能拖
     var fixed = false
   }
 
-  /// 27 上 Wi‑Fi、电池、控制中心、时钟这些系统图标挂在哪个进程下面：27.3 是系统菜单栏进程 MenuBarAgent（2026-12-21 本机辅助功能
+  /// 27 上 Wi‑Fi、电池、控制中心、时钟这些系统图标挂在哪个进程下面（能单独收的那几个由 separatingSystemItems 拆出去）：27.3 是系统菜单栏进程 MenuBarAgent（2026-12-21 本机辅助功能
   /// 实测，设置页原来列成「MenuBarAgent，4 个图标，一起收」一格灰网格），更早的 27 是控制中心。白名单把系统图标编号全放行
   /// （MenuBarAllowList），收不了。布局里照 15–26 一个图标一格列出来（2026-12-20 用户「27 上不展示系统的图标，26 就可以」）
   static let systemHosts: Set<String> = ["com.apple.MenuBarAgent", "com.apple.controlcenter"]
@@ -426,8 +427,11 @@ nonisolated enum MenuBarSections {
           )
         }
       }
-      let absent = list.filter { !running.contains($0.key) && !systemHosts.contains($0.key) }.sorted
-      {
+      // 系统图标不列成「没在运行」：收着的由 separatingSystemItems 补上，露着却没读到的是用户在系统设置里关掉了
+      let absent = list.filter {
+        !running.contains($0.key) && !systemHosts.contains($0.key)
+          && systemNumber(bundle: $0.key) == nil
+      }.sorted {
         $0.key < $1.key
       }.map {
         Tile(
@@ -443,6 +447,117 @@ nonisolated enum MenuBarSections {
         }
       }
     }
+  }
+
+  // MARK: - 27 上能单独收的系统图标（2026-12-21 用户「把 Wi‑Fi、电池做成能拖进收起吧」）
+
+  /// 系统菜单的辅助功能标识（com.apple.menuextra.…）去掉前缀、连字符，转小写；不是系统菜单 nil
+  static func extraKey(_ identifier: String?) -> String? {
+    let prefix = "com.apple.menuextra."
+    guard let identifier, identifier.lowercased().hasPrefix(prefix) else { return nil }
+    return identifier.dropFirst(prefix.count).lowercased().replacingOccurrences(of: "-", with: "")
+  }
+
+  /// 白名单里系统图标的编号（allowedSystemItems；别的编号照旧全放行）。系统菜单栏进程里 MenuBarSystemItemIdentifier 的声明
+  /// 顺序是 battery、bluetooth、clock、displays、keyboard、volume、wifi（27.3 本机读它的 Swift 反射）；0 电池、2 时钟、6 Wi‑Fi、
+  /// 8 控制中心 holzBar、OnlySwitch、ellipsis 在 27.0–27.2 实测过，1 蓝牙、3 显示器、5 声音照 ellipsis 量的「0–6 和公开的
+  /// AEMenuBarItem 顺序一样」，本机没量（白名单是并集，开着的 Kitty 放行全部时量不了）。4（keyboard）不知道是键盘亮度还是
+  /// 输入法、屏幕镜像各家说法不一，都不收
+  static let systemItemNumbers: [String: Int] = [
+    "battery": 0, "bluetooth": 1, "clock": 2, "display": 3, "sound": 5, "wifi": 6,
+    "controlcenter": 8,
+  ]
+
+  /// 能单独收的系统图标在名单里记成的「bundle id」：com.apple.menuextra.<名字>（同它的辅助功能标识，撞不上真的 App）
+  static func systemBundle(_ key: String) -> String { "com.apple.menuextra." + key }
+
+  /// 名单里这一项是能单独收的系统图标：它在白名单里的编号
+  static func systemNumber(bundle: String) -> Int? {
+    extraKey(bundle).flatMap { systemItemNumbers[$0] }
+  }
+
+  /// 白名单放行的系统图标编号：0..<64 全放行（Hidden Bar 实测 27.0 上够了），去掉 running 里有、allowed 里没有的系统图标
+  static func allowedSystemItems(running: some Sequence<String>, allowed: [String]) -> [Int] {
+    let allowed = Set(allowed)
+    let hidden = Set(running.filter { !allowed.contains($0) }.compactMap(systemNumber(bundle:)))
+    return (0..<64).filter { !hidden.contains($0) }
+  }
+
+  /// 27、用白名单收时设置页、面板、搜索看的那份：系统菜单栏进程（systemHosts）名下能单独收的系统图标拆成各自一个「App」
+  /// （bundle 是 systemBundle、一格），进程名下剩下的照旧、一个不剩就不要了。hidden：名单里不在一直显示的系统图标——收着时
+  /// 系统菜单栏可能不再列出它（没量过），照样补一格（进程号用读到的系统菜单栏进程，没读到用 host），设置页和面板里才不会没了它
+  static func separatingSystemItems(
+    _ apps: [MenuBarItems.App], hidden: [String], host: pid_t?
+  ) -> [MenuBarItems.App] {
+    var result: [MenuBarItems.App] = []
+    var seen = Set<String>()
+    var owner = host
+    for app in apps {
+      guard systemHosts.contains(app.bundleID) else {
+        result.append(app)
+        continue
+      }
+      owner = app.pid
+      var kept: [Int] = []
+      var split: [MenuBarItems.App] = []
+      for index in 0..<app.count {
+        guard let key = extraKey(app.identifiers[index]), systemItemNumbers[key] != nil,
+          seen.insert(key).inserted
+        else {
+          kept.append(index)
+          continue
+        }
+        split.append(
+          MenuBarItems.App(
+            bundleID: systemBundle(key), name: app.extras[index]?.name ?? key, pid: app.pid,
+            count: 1, outsideApplications: false,
+            frames: app.frames.indices.contains(index) ? [app.frames[index]] : [],
+            extras: app.extras[index].map { [0: $0] } ?? [:],
+            identifiers: app.identifiers[index].map { [0: $0] } ?? [:]))
+      }
+      if !kept.isEmpty {
+        result.append(
+          MenuBarItems.App(
+            bundleID: app.bundleID, name: app.name, pid: app.pid, count: kept.count,
+            outsideApplications: app.outsideApplications,
+            frames: kept.filter { app.frames.indices.contains($0) }.map { app.frames[$0] },
+            extras: Dictionary(
+              uniqueKeysWithValues: kept.enumerated().compactMap { new, old in
+                app.extras[old].map { (new, $0) }
+              }),
+            identifiers: Dictionary(
+              uniqueKeysWithValues: kept.enumerated().compactMap { new, old in
+                app.identifiers[old].map { (new, $0) }
+              })))
+      }
+      result += split
+    }
+    guard let owner else { return result }
+    for bundle in hidden {
+      guard let key = extraKey(bundle), systemItemNumbers[key] != nil, seen.insert(key).inserted
+      else { continue }
+      let extra = MenuBarItems.Extra.resolve(identifier: bundle, label: nil)
+      result.append(
+        MenuBarItems.App(
+          bundleID: systemBundle(key), name: extra?.name ?? key, pid: owner, count: 1,
+          outsideApplications: false, extras: extra.map { [0: $0] } ?? [:],
+          identifiers: [0: bundle]))
+    }
+    return result
+  }
+
+  /// 27 上画着的某个系统图标（按辅助功能标识认，同一个进程名下好几格分不出序号）：这块屏菜单栏上恰好一格、没被别的盖住、没在刘海后面
+  static func systemSlot(
+    _ key: String, in drawn: [(identifier: String?, frame: CGRect)], strip: CGRect,
+    notches: [CGRect]
+  ) -> CGRect? {
+    let mine = drawn.filter {
+      extraKey($0.identifier) == key && strip.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY))
+    }
+    guard mine.count == 1 else { return nil }
+    let slot = mine[0].frame
+    let hits = drawn.filter { $0.frame.intersection(slot).width > slot.width / 2 }
+    return hits.count == 1 && isShown(slot, strips: [strip], notches: notches) ? slot : nil
   }
 
   /// 条件和新启动只放行收起的。用户明确点开的始终隐藏项单独放行。
@@ -786,6 +901,8 @@ nonisolated enum MenuBarSections {
     "com.agilebits.", "com.1password.", "com.bitwarden.", "com.apple.Passwords", "org.p0deje.Maccy",
     "com.wiheads.paste", "com.fiplab.", "com.flexibits.", "com.mowglii.", "com.tapbots.pastebot",
     "com.tencent.xinWeChat", "ru.keepcoder.Telegram", "com.apple.controlcenter",
+    // 单独收的系统图标：菜单按进程里的序号读，几个系统图标同一个进程，读不准
+    "com.apple.menuextra.",
   ]
 
   static func remembersMenu(of bundle: String, excluded: Set<String>) -> Bool {
@@ -974,6 +1091,23 @@ nonisolated enum MenuBarSections {
 
   /// 落在邻居的哪一边
   enum Side: Equatable, Sendable { case leftOf, rightOf }
+
+  /// 15–26 的两条线：| 是收起的线、‖ 是始终隐藏的线
+  enum Line: Equatable, Sendable { case hidden, always }
+
+  /// 15–26 换排时把图标挪到哪条线的哪边，按顺序试，落对了就停。往「收起」挪有两条边界：从始终隐藏过来（往右走）先试
+  /// ‖ 右边，从一直显示过来（往左走）先试 | 左边，不成再试另一条——「收起」是空的时两条线挨着，落在一条线的边上会落到
+  /// 另一条线外面去（2026-12-21 用户 26 上「始终隐藏的图标拖不到收起，报挪不动」）
+  static func boundaries(to section: Section, from current: Section?) -> [(line: Line, side: Side)]
+  {
+    switch section {
+    case .shown: [(.hidden, .rightOf)]
+    case .alwaysHidden: [(.always, .leftOf)]
+    case .hidden:
+      current == .alwaysHidden
+        ? [(.always, .rightOf), (.hidden, .leftOf)] : [(.hidden, .leftOf), (.always, .rightOf)]
+    }
+  }
 
   /// 辅助功能报的是按钮，窗口还含两边留白。中心要对得上，同一进程有两扇都对得上的不猜。
   static func statusWindow(of pid: Int32, near frame: CGRect, in windows: [StatusWindow])
