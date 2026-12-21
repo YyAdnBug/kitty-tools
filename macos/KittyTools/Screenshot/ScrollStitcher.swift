@@ -31,7 +31,7 @@
 import CoreGraphics
 import Foundation
 
-struct ScrollStitcher {
+nonisolated struct ScrollStitcher: Sendable {
   enum Outcome: Equatable {
     /// 画面没动，或者只有光标闪烁、小动画这类小变化
     case unchanged
@@ -109,7 +109,7 @@ struct ScrollStitcher {
   private(set) var lastShift = 0
 
   /// 最近一帧每一步投票的最高票（诊断日志用，只有数、没有画面内容）：哪一步、位移、票数、第二名、参与投票的
-  /// （整行 / 分段是行或段的个数）。步骤名：rows 整行、stripes 分段、canvas 在画布里找、fuzzy 容差
+  /// （整行 / 分段是行或段的个数）。步骤名：rows 整行、stripes 分段、runs 连续段、canvas 在画布里找、fuzzy 容差、sig 签名、half 半像素
   struct Attempt: CustomStringConvertible {
     let step: String
     let dy: Int
@@ -205,9 +205,37 @@ struct ScrollStitcher {
     Frame(image, layout: layout)
   }
 
+  /// 只读匹配的结果。会话同一时刻只准备一帧，等待期间即使结束截图也不会改动画布。
+  struct Prepared: Sendable {
+    let frame: Frame?
+    fileprivate let alignment: Alignment
+    fileprivate let attempts: [Attempt]
+  }
+
+  fileprivate enum Alignment: Sendable {
+    case unchanged
+    case lost
+    case moved(Match)
+  }
+
+  /// 行哈希、画布查找和逐像素匹配一起在主线程外算。只读共享数组，结果不持有画布，
+  /// 回到主线程按顺序接时不必为了写入复制整张长图。
+  @concurrent func prepare(_ image: CGImage, heading: Int) async -> Prepared {
+    prepare(Frame(image, layout: layout), heading: heading)
+  }
+
+  private func prepare(_ frame: Frame?, heading: Int) -> Prepared {
+    var attempts: [Attempt] = []
+    let alignment = align(frame, heading: heading, attempts: &attempts)
+    return Prepared(frame: frame, alignment: alignment, attempts: attempts)
+  }
+
   /// 接一帧算好的（nil：尺寸不对、画不进位图）。heading：自动滚动时往哪边滚（见 Hint）
   mutating func add(_ frame: Frame?, heading: Int = 0) -> Outcome {
-    attempts = []
+    apply(prepare(frame, heading: heading))
+  }
+
+  private func align(_ frame: Frame?, heading: Int, attempts: inout [Attempt]) -> Alignment {
     guard let frame else { return .lost }
     let a = reference.hashes
     let b = frame.hashes
@@ -226,6 +254,8 @@ struct ScrollStitcher {
       ?? Self.stripeMatch(
         from: reference, to: frame, hint: hint, attempts: &attempts)
     if found == nil {
+      let runs = Self.runAlignment(from: reference, to: frame, attempts: &attempts)
+      if case .moved(let match) = runs { return .moved(match) }
       let ink = (0..<height).count { reference.ink[$0] }
       let still = (0..<height).count { reference.ink[$0] && a[$0] == b[$0] }
       if Double(changed) < Self.quietShare * Double(height)
@@ -233,21 +263,40 @@ struct ScrollStitcher {
       {
         return .unchanged
       }
-      found =
-        relocate(frame, attempts: &attempts)
-        ?? Self.fuzzyMatch(
-          from: reference, to: frame, hint: hint, attempts: &attempts
-        )
+      found = relocate(frame, attempts: &attempts)
+      if found == nil {
+        if case .lost = runs { return .lost }
+        found = Self.fuzzyMatch(
+          from: reference, to: frame, hint: hint, attempts: &attempts)
+      }
       // 位置没变：原地变回了画布上更早的样子（.moved 的位移不会是 0，自动滚动拿它当除数）
       if found?.dy == 0 { return .unchanged }
     }
+    // 表格里几种位移的票数接近时，共同的列会盖过仅有的行号差异。复核选出的位移也得和行号对得上。
+    if let match = found, match.needsPixelCheck,
+      ScrollOverlap.conflicts(
+        reference.pixels, frame.pixels, width: width, compared: compared, band: hint.band,
+        dy: match.dy)
+    {
+      found = nil
+    }
     if found == nil {
       // 旧管线（逐行哈希、竖条、画布找回、容差投票）都报对不上时，再用行签名 + 逐像素误差兜底。
-      // 只把「对不上」变成「接上」，不动上面已经接对的帧；候选分不清就照旧报对不上（宁可对不上，不误接）。
-      found = signatureMatch(from: reference, to: frame, attempts: &attempts)
-      if found?.dy == 0 { return .unchanged }
+      found =
+        signatureMatch(from: reference, to: frame, attempts: &attempts)
+        ?? halfPixelMatch(from: reference, to: frame, attempts: &attempts)
     }
-    guard let match = found else { return .lost }
+    return found.map(Alignment.moved) ?? .lost
+  }
+
+  mutating func apply(_ prepared: Prepared) -> Outcome {
+    attempts = prepared.attempts
+    if case .unchanged = prepared.alignment { return .unchanged }
+    guard case .moved(let match) = prepared.alignment, let frame = prepared.frame else {
+      return .lost
+    }
+    let a = reference.hashes
+    let b = frame.hashes
     let dy = match.dy
     let position = referenceTop + dy
     guard max(bottom, position + height) - min(top, position) <= maxHeight else { return .full }
@@ -390,11 +439,12 @@ struct ScrollStitcher {
 
   /// 对上的结果：dy 是位移，b 的第 i 行 = a 的第 i + dy 行（> 0 是内容往上走，即往下滚）；
   /// overlap 是 b 里和对照的那边（上一帧，或 relocate 时的画布）有对应行的那段，first / last 是其中对上的第一行、最后一行
-  private struct Match {
+  fileprivate struct Match {
     let dy: Int
     let overlap: Range<Int>
     let first: Int
     let last: Int
+    var needsPixelCheck = false
   }
 
   /// 票数最高的那个位移（同票取靠前的），和离它 exclude 以外的位移里票最多的。逐字节比时两行以内的位移也不算第二名
@@ -514,12 +564,9 @@ struct ScrollStitcher {
     var attempt = Attempt(step: "rows", dy: dy, votes: votes, second: second, voters: voters.count)
     defer { attempts.append(attempt) }
     guard votes >= minVotes else { return nil }
-    var shift = dy
-    if let checked = verify(a, b, tally: tally, hint: hint, attempt: &attempt) {
-      shift = checked
-    } else if votes < minLead * second {
-      return nil
-    }
+    let checked = verify(a, b, tally: tally, hint: hint, attempt: &attempt)
+    guard checked != nil || votes >= minLead * second else { return nil }
+    let shift = checked ?? dy
     // 重叠部分里能对上的：落到上一帧原地没动的行上的（吸顶栏、页脚）本来就对不上，不算进比例（一下滚过大半屏时
     // 重叠部分有一大截压在页脚上，算进去的话对的位移也凑不够比例）
     let overlap = voters.filter {
@@ -531,7 +578,80 @@ struct ScrollStitcher {
     let matched = overlap.filter { b.hashes[$0] == a.hashes[$0 + shift] }
     return Match(
       dy: shift, overlap: max(0, -shift)..<min(height, height - shift),
-      first: matched.first ?? 0, last: matched.last ?? height - 1)
+      first: matched.first ?? 0, last: matched.last ?? height - 1, needsPixelCheck: checked != nil)
+  }
+
+  /// 每条记录只有一个小色块时，块内各行都一样，超过 maxRepeat 就整块丢了。按连续段的
+  /// 起点投票，让每块只投一次。整条记录滚过去时可能只有这些块变了，要在判断静止前比。
+  /// nil 表示不适用，.lost 表示有足够的色块但顺序对不上或有歧义，不能再用容差猜。
+  private static func runAlignment(from a: Frame, to b: Frame, attempts: inout [Attempt])
+    -> Alignment?
+  {
+    let height = a.hashes.count
+    guard let head = a.hashes.indices.first(where: { a.hashes[$0] != b.hashes[$0] }),
+      let last = a.hashes.indices.last(where: { a.hashes[$0] != b.hashes[$0] })
+    else { return nil }
+    let band = head..<(last + 1)
+    guard band.count >= max(20, height / 3) else { return nil }
+
+    func starts(_ frame: Frame) -> [Int: [Int]] {
+      var result: [Int: [Int]] = [:]
+      var y = head
+      while y <= last {
+        let start = y
+        let hash = frame.hashes[y]
+        repeat { y += 1 } while y <= last && frame.hashes[y] == hash
+        if !frame.solid[start], y - start > maxRepeat {
+          result[hash, default: []].append(start)
+        }
+      }
+      return result.filter { $0.value.count <= maxRepeat }
+    }
+    let left = starts(a)
+    guard left.count >= 3 else { return nil }
+    let right = starts(b)
+    guard right.count >= 3 else { return nil }
+
+    // 正文除首尾可能被截断的块外几乎全是重复行时，色块顺序是区分记录的线索。
+    // 签名容差会抹掉它，让完全不重叠的两屏也能对上。普通页面继续走原来的匹配。
+    let interior = band.dropFirst(maxRepeat).dropLast(maxRepeat)
+    func repetitive(_ frame: Frame) -> Bool {
+      interior.count { frame.lookup[frame.hashes[$0]] != nil } < minVotes
+    }
+    guard repetitive(a), repetitive(b) else { return nil }
+
+    // 整条滚动时，首尾相同的记录会和固定栏一起被裁掉。按剩下的正文算重叠，
+    // 仍要求至少三分之一，且每一行都对得上。
+    let minOverlap = max(20, band.count / 3)
+    var votes = [Int: [Int]]()
+    for (hash, rows) in right {
+      guard let other = left[hash] else { continue }
+      for i in rows {
+        for j in other where i != j && band.count - abs(j - i) >= minOverlap {
+          votes[j - i, default: []].append(hash)
+        }
+      }
+    }
+    // 至少四块、三种不同内容。重复图案可能给出多个完整匹配，不能靠票多或滚动方向挑。
+    var found: Match?
+    for (dy, hashes) in votes where hashes.count >= 4 && Set(hashes).count >= 3 {
+      let first = head + max(0, -dy)
+      let stop = last + 1 - max(0, dy)
+      guard b.hashes[first..<stop].elementsEqual(a.hashes[(first + dy)..<(stop + dy)]) else {
+        continue
+      }
+      guard found == nil else { return .lost }
+      found = Match(
+        dy: dy, overlap: max(0, -dy)..<min(height, height - dy), first: first, last: stop - 1)
+    }
+    guard let found else { return .lost }
+    let voters = right.values.reduce(0) { $0 + $1.count }
+    let second = votes.compactMap { $0.key == found.dy ? nil : $0.value.count }.max() ?? 0
+    attempts.append(
+      Attempt(
+        step: "runs", dy: found.dy, votes: votes[found.dy]?.count ?? 0, second: second,
+        voters: voters))
+    return .moved(found)
   }
 
   /// 整行对不上时按段比（规矩同 match，一行里的每一段各算一个投票的）：不动的竖条（会话列表、导航窗格、冻结的列、
@@ -566,12 +686,9 @@ struct ScrollStitcher {
         && b.stripeHashes[key] == a.stripeHashes[key + shift * stripes]
     }
     guard votes >= minVotes else { return nil }
-    var shift = dy
-    if let checked = verify(a, b, tally: tally, hint: hint, attempt: &attempt) {
-      shift = checked
-    } else if votes < minLead * second {
-      return nil
-    }
+    let checked = verify(a, b, tally: tally, hint: hint, attempt: &attempt)
+    guard checked != nil || votes >= minLead * second else { return nil }
+    let shift = checked ?? dy
     let overlap = voters.filter {
       (0..<height).contains($0 / stripes + shift)
         && a.stripeHashes[$0 + shift * stripes] != b.stripeHashes[$0 + shift * stripes]
@@ -586,7 +703,7 @@ struct ScrollStitcher {
     return Match(
       dy: shift, overlap: max(0, -shift)..<min(height, height - shift),
       first: matched.first.map { $0 / stripes } ?? 0,
-      last: matched.last.map { $0 / stripes } ?? height - 1)
+      last: matched.last.map { $0 / stripes } ?? height - 1, needsPixelCheck: checked != nil)
   }
 
   /// 和上一帧对不上时，在整张画布里找 b 的位置（按段投票，规矩同 stripeMatch；原地没变的段是吸顶栏、页脚、不动的竖条，
@@ -727,12 +844,9 @@ struct ScrollStitcher {
       step: "fuzzy", dy: dy, votes: votes, second: second, voters: voters.count)
     defer { attempts.append(attempt) }
     guard votes >= minVotes else { return nil }
-    var shift = dy
-    if let checked = verify(a, b, tally: tally, hint: hint, attempt: &attempt) {
-      shift = checked
-    } else if votes < minLead * second {
-      return nil
-    }
+    let checked = verify(a, b, tally: tally, hint: hint, attempt: &attempt)
+    guard checked != nil || votes >= minLead * second else { return nil }
+    let shift = checked ?? dy
     let overlap = voters.filter { (0..<height).contains($0 + shift) }
     let support = tally[shift + height]
     guard shift != 0, support >= minVotes, Double(support) >= fuzzyShare * Double(overlap.count)
@@ -740,7 +854,9 @@ struct ScrollStitcher {
     let matched = overlap.filter { close($0, $0 + shift) }
     return Match(
       dy: shift, overlap: max(0, -shift)..<min(height, height - shift),
-      first: matched.first ?? 0, last: matched.last ?? height - 1)
+      first: matched.first ?? 0, last: matched.last ?? height - 1,
+      // 容差投票允许相邻行混色，重复表格的错位也会拿到两倍票。第二名有三分之一就核对笔画。
+      needsPixelCheck: checked != nil || second * 3 >= votes)
   }
 
   /// 画布第 row 行第 stripe 段的哈希
@@ -762,6 +878,84 @@ struct ScrollStitcher {
     attempts.append(Attempt(step: "sig", dy: m.dy, votes: 0, second: 0, voters: 0))
     guard m.dy != 0 else { return nil }
     return Match(dy: m.dy, overlap: m.overlap, first: m.first, last: m.last)
+  }
+
+  /// 半像素混色必须逐字节对上，且两帧里都只出现一次的笔画至少横跨一半重叠区。
+  /// 重叠至少六分之一屏，不设上限。Chrome 滚到底时最后一步常比前面短，重叠反而大，
+  /// 例如 880 行的视口最后只滚了 167.5 像素，仍有约 632 行正文能验证。
+  private func halfPixelMatch(from a: Frame, to b: Frame, attempts: inout [Attempt]) -> Match? {
+    let minimum = max(20, height / 6)
+    guard let head = a.hashes.indices.first(where: { a.hashes[$0] != b.hashes[$0] }),
+      let last = a.hashes.indices.last(where: { a.hashes[$0] != b.hashes[$0] }),
+      last - head + 1 > minimum
+    else { return nil }
+
+    func unique(_ frame: Frame, _ y: Int) -> Bool {
+      frame.ink[y] && frame.lookup[frame.hashes[y]]?.count == 1
+    }
+    // 先拿一行的分段亮度和排除错位，避免对每个候选从左侧留白开始扫像素。
+    // B + 2G + R 每个通道两倍均值的取整误差最多为 1，每段最多差 4 × bin。
+    func profilesAgree(_ sharp: Frame, _ i: Int, _ mixed: Frame, _ j: Int) -> Bool {
+      let bins = sharp.bins
+      for k in 0..<bins {
+        let index = i * bins + k
+        let sum = sharp.profile[index] + sharp.profile[index + bins]
+        if abs(sum - 2 * mixed.profile[j * bins + k]) > Int32(4 * Self.bin) { return false }
+      }
+      return true
+    }
+    func midpoint(_ sharp: Frame, _ i: Int, _ mixed: Frame, _ j: Int) -> Bool {
+      let source = i * rowBytes
+      let target = j * rowBytes
+      for x in 0..<(compared * 4) {
+        let sum = Int(sharp.pixels[source + x]) + Int(sharp.pixels[source + rowBytes + x])
+        // 和为奇数时向上或向下取整都行，偶数必须完全相等。
+        if abs(sum - 2 * Int(mixed.pixels[target + x])) > 1 { return false }
+      }
+      return true
+    }
+
+    var found: Match?
+    // 两个方向都化成上一截的末尾对下一截的开头。混色发生在哪一帧，整个重叠区必须一致。
+    let bandHeight = last - head + 1
+    for (upper, lower, sign) in [(a, b, 1), (b, a, -1)] {
+      guard let probe = (head..<last).first(where: { unique(lower, $0) })
+      else { continue }
+      // 探针和它的下一行都要在重叠区内。最多只比到位移一行，排除原地重绘。
+      for length in max(minimum, probe - head + 2)..<bandHeight {
+        let shift = bandHeight - length
+        for mixedBelow in [true, false] {
+          guard
+            mixedBelow
+              ? profilesAgree(upper, probe + shift, lower, probe)
+              : profilesAgree(lower, probe, upper, probe + shift)
+          else { continue }
+          func matches(_ y: Int) -> Bool {
+            mixedBelow ? midpoint(upper, y + shift, lower, y) : midpoint(lower, y, upper, y + shift)
+          }
+          // 最后一行可能缺少下一行，不能用它验混色。
+          let rows = head..<(head + length - 1)
+          guard rows.allSatisfy(matches) else { continue }
+          let evidence = rows.filter {
+            unique(lower, $0) && unique(upper, $0 + shift)
+              && lower.hashes[$0] != upper.hashes[$0 + shift]
+          }
+          guard evidence.count >= Self.minVotes, let first = evidence.first,
+            let end = evidence.last,
+            end - first >= length / 2
+          else { continue }
+          let dy = shift * sign
+          guard found == nil || found?.dy == dy else { return nil }
+          found = Match(
+            dy: dy, overlap: max(0, -dy)..<min(height, height - dy), first: head + max(0, -dy),
+            last: last - max(0, dy))
+        }
+      }
+    }
+    if let found {
+      attempts.append(Attempt(step: "half", dy: found.dy, votes: 0, second: 0, voters: 0))
+    }
+    return found
   }
 
   // MARK: 画布

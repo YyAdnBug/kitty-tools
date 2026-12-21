@@ -246,11 +246,12 @@ final class ScrollCapture {
         if !isAutoScrolling, quietFrames == 0 { next = capture() }
         postedAtPreviousCapture = postedAtCapture
         postedAtCapture = shot.posted
-        let frame = await ScrollStitcher.frame(shot.image, layout: stitcher.layout)
+        let prepared = await stitcher.prepare(
+          shot.image, heading: isAutoScrolling ? Int(direction) : 0)
         guard continuation != nil else { return }
-        var outcome = stitcher.add(frame, heading: isAutoScrolling ? Int(direction) : 0)
+        var outcome = stitcher.apply(prepared)
         if Self.restarts(outcome, hasScrolled: hasScrolled, stitched: counts.moved > 0) {
-          stitcher.restart(from: frame)
+          stitcher.restart(from: prepared.frame)
           outcome = .unchanged
           counts.restarts += 1
           previewIsStale = true
