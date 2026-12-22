@@ -23,4 +23,7 @@ internal sealed partial class Settings
     /// 这台电脑自己的：不导出、不同步。
     /// </summary>
     public bool ClotheslineHintShown { get; set; }
+
+    /// <summary>截图历史窗口上次的位置和大小：物理像素的 x、y、宽、高（同 mac setFrameAutosaveName；这台电脑自己的）。</summary>
+    public List<int>? ShotHistoryWindowBounds { get; set; }
 }

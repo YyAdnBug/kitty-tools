@@ -630,7 +630,7 @@ internal static class ShortcutsSheet
             new("Ctrl+C", "拷贝（选着几张时拷成几个文件）"),
             new("Ctrl+S", "存储到截图文件夹"),
             new("Ctrl+Shift+S", "另存为…"),
-            new("Ctrl+P", "钉到屏幕"),
+            new("P", "钉到屏幕"),
             new("Ctrl+O", "识字并拷贝"),
             new("Ctrl+Shift+R", "在资源管理器中显示"),
             new("Ctrl+F", "跳到搜索框"),

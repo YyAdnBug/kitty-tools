@@ -72,6 +72,9 @@ internal static class Glyphs
     public const string Stop = "\uE71A";
     public const string Record = "\uE7C8";
 
+    /// <summary>筛选到空（截图历史的空状态）。</summary>
+    public const string Filter = "\uE71C";
+
     /// <summary>长截图（截图工具栏，ScrollUpDown）。</summary>
     public const string LongScreenshot = "\uEC8F";
 

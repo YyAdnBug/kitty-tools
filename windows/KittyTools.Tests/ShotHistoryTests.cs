@@ -126,8 +126,10 @@ public sealed class ShotHistoryTests
         var today = new DateTime(2026, 10, 26, 23, 0, 0);
         Assert.AreEqual("今天", ShotHistoryRules.DayTitle(new DateTime(2026, 10, 26, 1, 0, 0), today));
         Assert.AreEqual("昨天", ShotHistoryRules.DayTitle(new DateTime(2026, 10, 25, 23, 59, 0), today));
-        Assert.AreEqual("10 月 24 日", ShotHistoryRules.DayTitle(new DateTime(2026, 10, 24), today));
-        Assert.AreEqual("2025 年 12 月 31 日", ShotHistoryRules.DayTitle(new DateTime(2025, 12, 31), today));
+        Assert.AreEqual("10/24", ShotHistoryRules.DayTitle(new DateTime(2026, 10, 24), today));
+        Assert.AreEqual("2025/12/31", ShotHistoryRules.DayTitle(new DateTime(2025, 12, 31), today));
+        // 英文区域是日在月前的（en-GB）
+        Assert.AreEqual("{0:d/M/yyyy}", L10n.DayFirstDates("{0:M/d/yyyy}"));
     }
 
     // PLAN-v42 R216（期望值照 mac searchesTextInImages）：不分大小写、全半角；按空白切词，每个词都要命中、可以落在不同的地方；

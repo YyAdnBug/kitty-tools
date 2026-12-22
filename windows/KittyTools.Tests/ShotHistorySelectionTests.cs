@@ -80,11 +80,14 @@ public sealed class ShotHistorySelectionTests
     {
         var summary = ShotHistoryRules.Summary(new[]
         {
-            (ShotKind.Shot, 3L * 1024 * 1024),
-            (ShotKind.Shot, 2L * 1024 * 1024),
-            (ShotKind.Video, 7L * 1024 * 1024),
+            (ShotKind.Shot, 3_000_000L),
+            (ShotKind.Shot, 2_000_000L),
+            (ShotKind.Video, 7_300_000L),
             (ShotKind.Gif, 0L),
         });
-        Assert.AreEqual("2 张截图 · 1 段录屏 · 1 张 GIF · 共 12 MB", summary);
+        Assert.AreEqual("截图 × 2 · 录屏 × 1 · GIF × 1 · 12.3 MB", summary);
+        // 大小一条都问不到就不写（mac summary）
+        Assert.AreEqual("录音 × 1", ShotHistoryRules.Summary(new[] { (ShotKind.Audio, 0L) }));
+        Assert.AreEqual(string.Empty, ShotHistoryRules.Summary(Array.Empty<(ShotKind, long)>()));
     }
 }
