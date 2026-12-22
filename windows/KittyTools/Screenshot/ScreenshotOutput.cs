@@ -236,6 +236,34 @@ internal static partial class ScreenshotOutput
         ? DefaultFolder()
         : SettingsService.Current.ScreenshotSaveFolder!;
 
+    private static (string Folder, string Name) _saveFolderName;
+
+    /// <summary>
+    /// 那个文件夹在资源管理器里的名字（「桌面」不是「Desktop」）。工具栏一出来就要用：网络盘上的不去问系统（盘连不上时会卡住截图），写路径
+    /// 最后一段；问过的记着。
+    /// </summary>
+    public static string SaveFolderName
+    {
+        get
+        {
+            var folder = SaveFolder;
+            if (_saveFolderName.Folder != folder)
+            {
+                var last = Path.GetFileName(folder.TrimEnd('\\', '/'));
+                _saveFolderName = (folder, OnNetwork(folder) ? last.Length > 0 ? last : folder : ShellIcons.DisplayName(folder));
+            }
+
+            return _saveFolderName.Name;
+        }
+    }
+
+    /// <summary>快速存储叫「存储到「桌面」」（mac saveTitle：写「存储到…」像会弹框，其实直接存）。工具栏、菜单、钉图、截图历史都用它。</summary>
+    public static string SaveTitle => T("存储到「{0}」", SaveFolderName);
+
+    private static bool OnNetwork(string folder)
+        => Path.GetPathRoot(folder) is not { Length: > 0 } root || root.StartsWith(@"\\", StringComparison.Ordinal) ||
+           new DriveInfo(root).DriveType == DriveType.Network; // 只问 GetDriveType，不碰盘本身
+
     /// <summary>
     /// quiet：存成了不出提示（截图历史一起存好几张时最后只说一句；刚截完的由卡片的角标说，ShotFeedback）；出错照样提示。
     /// 存的是 Format 那样的（PLAN-v29 S5：存成 JPG、按 100% 存，scale 是截的那块屏的显示缩放）。

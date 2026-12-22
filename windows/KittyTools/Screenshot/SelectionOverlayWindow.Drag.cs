@@ -155,9 +155,9 @@ internal sealed partial class SelectionOverlayWindow
         return true;
     }
 
-    /// <summary>工具栏 / 录制条接上拖（BuildToolbar 调）。</summary>
+    /// <summary>工具栏 / 录制条接上拖（BuildToolbar 调）。开着菜单时按在空白处只收菜单（SelectionOverlayWindow.Menu.cs）。</summary>
     private void DragToolbar(Border toolbar)
-        => DragBy(toolbar, () => true,
+        => DragBy(toolbar, () => _menu is null,
             at =>
             {
                 _toolbarOrigin = at;
@@ -183,6 +183,7 @@ internal sealed partial class SelectionOverlayWindow
         => DragBy(capsule, () => _sizeInteractive && !_sizeEditing,
             at =>
             {
+                DismissMenu(); // 比例菜单挂在胶囊上，不跟着走
                 _sizeOrigin = at;
                 UpdateSizeCapsule();
             },
@@ -200,7 +201,7 @@ internal sealed partial class SelectionOverlayWindow
 
     /// <summary>译文卡片接上拖（ShowTranslationCard 调）。</summary>
     private void DragCard(Border card)
-        => DragBy(card, () => ReferenceEquals(_card, card),
+        => DragBy(card, () => ReferenceEquals(_card, card) && _menu is null,
             at =>
             {
                 var selection = ToDip(_session.Selection);

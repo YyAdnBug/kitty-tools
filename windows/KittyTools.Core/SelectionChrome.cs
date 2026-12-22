@@ -108,6 +108,31 @@ public static class SelectionChrome
     }
 
     /// <summary>
+    /// 截图里的 HUD 弹出菜单放哪（PLAN-v50，mac HUDMenu.present）：锚点（按钮）下方 6、和它左边对齐，下面离屏幕底不到 6 就翻到上方 6，
+    /// 横着夹在屏内 6。Below 说从哪条边长出来。
+    /// </summary>
+    public static (double X, double Y, bool Below) Menu(RectD anchor, double width, double height, double screenWidth, double screenHeight)
+    {
+        var below = anchor.Bottom + 6 + height <= screenHeight - 6;
+        return (Math.Max(6, Math.Min(anchor.X, screenWidth - width - 6)), below ? anchor.Bottom + 6 : anchor.Y - 6 - height, below);
+    }
+
+    /// <summary>
+    /// 改截图时的键的那枚小胶囊放哪（PLAN-v50，mac showRebindTip）：横着对准那颗钮、夹在屏内 8；工具栏在选区中线下面就挂在它下面 8，不然
+    /// 挂在上面，那一侧离屏幕边不到 8 换另一侧。样式托盘露着（tray）时连它一起让开——mac 的会被托盘盖住。
+    /// </summary>
+    public static (double X, double Y) KeyTip(
+        RectD button, RectD bar, RectD? tray, double selectionMidY, double width, double height, double screenWidth, double screenHeight)
+    {
+        var under = Math.Max(bar.Bottom, tray?.Bottom ?? bar.Bottom) + 8;
+        var over = Math.Min(bar.Y, tray?.Y ?? bar.Y) - 8 - height;
+        var y = bar.MidY > selectionMidY
+            ? under + height <= screenHeight - 8 ? under : over
+            : over >= 8 ? over : under;
+        return (Math.Round(Math.Clamp(button.MidX - width / 2, 8, Math.Max(8, screenWidth - 8 - width))), Math.Round(y));
+    }
+
+    /// <summary>
     /// 尺寸胶囊放哪（PLAN-v50，mac b40d8215 sizeFieldOrigin）：一律贴着选区左边那条线——左上角外 8 → 左下角外 8 → 选区里离左、上各 8
     /// （选区四周都留得出 8 才放：不盖角手柄和能拖的边）→ 左侧外 8 → 右侧外 8（又高又窄、里面也放不下时才去：和上边对齐，比胶囊矮的
     /// 选区竖直居中，夹在屏内）。用户「先下面再里面」：原来上面放不下就先去右侧，看着像乱跑。

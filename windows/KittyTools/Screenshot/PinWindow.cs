@@ -1154,9 +1154,7 @@ internal sealed partial class PinWindow : Window
             Add(menu, T("翻译"), () => _ = TranslateAsync());
         }
 
-        // 资源管理器里的名字（「桌面」不是「Desktop」，复查 A20，同 mac ScreenshotOutput.saveTitle）
-        var folder = ShellIcons.DisplayName(ScreenshotOutput.SaveFolder);
-        Add(menu, T("存储到「{0}」", folder), () => _ = ScreenshotOutput.QuickSavePngAsync(_png, scale: DisplayScale), "Ctrl+S");
+        Add(menu, ScreenshotOutput.SaveTitle, () => _ = ScreenshotOutput.QuickSavePngAsync(_png, scale: DisplayScale), "Ctrl+S");
         Add(menu, T("另存为…"), () => _ = ScreenshotOutput.SavePngAsAsync(AppWindow, _png, DisplayScale), "Ctrl+Shift+S");
         Add(menu, T("共享…"), () => _ = ShareAsync());
         menu.Items.Add(new MenuFlyoutSeparator());

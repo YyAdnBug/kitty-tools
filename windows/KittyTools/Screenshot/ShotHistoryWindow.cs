@@ -1296,7 +1296,7 @@ internal sealed partial class ShotHistoryWindow : Window
         {
             (Glyphs.Edit, T("改标注"), "Enter", () => Open(item), true, false),
             (Glyphs.Copy, T("拷贝"), "Ctrl+C", () => _ = CopyAsync(item), true, false),
-            (Glyphs.Save, SaveTitle, "Ctrl+S", () => _ = SaveAsync(item, saveAs: false), true, false),
+            (Glyphs.Save, ScreenshotOutput.SaveTitle, "Ctrl+S", () => _ = SaveAsync(item, saveAs: false), true, false),
             (Glyphs.SaveAs, T("另存为…"), "Ctrl+Shift+S", () => _ = SaveAsync(item, saveAs: true), true, false),
             (Glyphs.Share, T("共享…"), null, () => _ = ShareAsync(item), true, false),
             (Glyphs.Pin, T("钉到屏幕"), "P", () => Pin(item), true, false),
@@ -1305,9 +1305,6 @@ internal sealed partial class ShotHistoryWindow : Window
             delete,
         };
     }
-
-    /// <summary>快速保存叫「存储到「桌面」」（同截图工具栏、钉图，mac saveTitle：写「存储到…」像会弹框，其实直接存）。</summary>
-    private static string SaveTitle => T("存储到「{0}」", ShellIcons.DisplayName(ScreenshotOutput.SaveFolder));
 
     /// <summary>有没有文件可以在资源管理器里选中（录制的那个文件、存过的那份；mac hasFile 只看有没有记着，不在了点了再说）。</summary>
     private static bool HasFile(ShotItem item) => (item.FilePath ?? item.SavedPath) is { Length: > 0 };
@@ -1322,7 +1319,7 @@ internal sealed partial class ShotHistoryWindow : Window
         return new()
         {
             (Glyphs.Copy, menu ? T("拷贝 {0} 项", count) : T("拷贝"), "Ctrl+C", () => _ = CopyManyAsync(items), true, false),
-            (Glyphs.Save, menu ? T("存储 {0} 项到「{1}」", count, ShellIcons.DisplayName(ScreenshotOutput.SaveFolder)) : SaveTitle,
+            (Glyphs.Save, menu ? T("存储 {0} 项到「{1}」", count, ScreenshotOutput.SaveFolderName) : ScreenshotOutput.SaveTitle,
                 "Ctrl+S", () => _ = SaveManyAsync(items), items.Any(item => !ShotHistoryRules.IsRecording(item.Kind)), false),
             (Glyphs.Folder, T("在资源管理器中显示"), "Ctrl+Shift+R", () => RevealMany(items), true, false),
             (Glyphs.Delete, menu ? T("删除 {0} 项", count) : T("删除"), "Delete", () => _ = ForgetManyAsync(items), true, true),

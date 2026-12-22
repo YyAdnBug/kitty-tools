@@ -15,7 +15,6 @@ using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 
 namespace KittyTools;
@@ -77,10 +76,10 @@ internal sealed partial class SelectionOverlayWindow
     }
 
     /// <summary>
-    /// 一颗钮和它右边的 ▾，两颗贴着（存储、识字、翻译；mac EditorToolbar：本体 30、▾ 14，箭头 9 号半粗次要色）。菜单开在这一对下面、
-    /// 左边对齐。
+    /// 一颗钮和它右边的 ▾，两颗贴着（存储、识字、翻译；mac EditorToolbar：本体 30、▾ 14，箭头 9 号半粗次要色）。▾ 的菜单开在这一对下面、
+    /// 左边对齐，再按一下 ▾ 收起；label 是菜单的名字，entries 开的那一刻现取。
     /// </summary>
-    private static StackPanel CaretPair(Button body, Button caret, Action<FrameworkElement> open)
+    private StackPanel CaretPair(Button body, Button caret, string label, Func<IReadOnlyList<HudMenu.Entry>> entries)
     {
         body.Width = 30;
         caret.Width = 14;
@@ -94,17 +93,38 @@ internal sealed partial class SelectionOverlayWindow
         var pair = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 0 };
         pair.Children.Add(body);
         pair.Children.Add(caret);
-        caret.Click += (_, _) => open(pair);
+        caret.Click += (_, _) =>
+        {
+            EndSizeEditing(commit: true);
+            if (!ClosesMenu(label))
+            {
+                PresentMenu(label, entries(), FrameOf(pair), FrameOf(caret));
+            }
+        };
         return pair;
     }
 
+    /// <summary>截图时的一个键现在的写法，清除了是空的。</summary>
+    private static string KeyOf(string shotId)
+        => ShotKeys.Current(shotId, SettingsService.Current.ScreenshotKeys)?.Display ?? string.Empty;
+
+    /// <summary>存储 ▾：存到设置里那个文件夹 / 另存为…（mac toggleSaveMenu）。</summary>
+    private IReadOnlyList<HudMenu.Entry> SaveEntries() => new HudMenu.Entry[]
+    {
+        new(ScreenshotOutput.SaveTitle, () => _ = _session.SaveSelectionAsync(saveAs: false), KeyOf("save")),
+        new(T("另存为…"), () => _ = _session.SaveSelectionAsync(saveAs: true), KeyOf("saveAs")),
+    };
+
     /// <summary>识字 ▾：「拷贝全部文字 / 在图上选字」，勾着现在的那种、它后面写识字的键。</summary>
-    private void ShowRecognizeMenu(FrameworkElement anchor)
+    private IReadOnlyList<HudMenu.Entry> RecognizeEntries()
     {
         var picks = PicksText;
-        var key = ShotKeys.Current("recognize", SettingsService.Current.ScreenshotKeys)?.Display ?? string.Empty;
-        ShowModeMenu(anchor, (T("拷贝全部文字"), !picks, picks ? string.Empty : key, () => ChooseRecognize(picksText: false)),
-            (T("在图上选字"), picks, picks ? key : string.Empty, () => ChooseRecognize(picksText: true)));
+        var key = KeyOf("recognize");
+        return new HudMenu.Entry[]
+        {
+            new(T("拷贝全部文字"), () => ChooseRecognize(picksText: false), picks ? string.Empty : key, !picks),
+            new(T("在图上选字"), () => ChooseRecognize(picksText: true), picks ? key : string.Empty, picks),
+        };
     }
 
     private void ChooseRecognize(bool picksText)
@@ -123,17 +143,16 @@ internal sealed partial class SelectionOverlayWindow
     }
 
     /// <summary>翻译 ▾：「在浮窗里看 / 盖回原图」。跨屏的选区不能盖回，只有第一项。</summary>
-    private void ShowTranslateMenu(FrameworkElement anchor)
+    private IReadOnlyList<HudMenu.Entry> TranslateEntries()
     {
         var overlays = SettingsService.Current.TranslateScreenshotOverlay && !_session.Spans;
-        var panel = (T("在浮窗里看"), !overlays, string.Empty, (Action)(() => ChooseTranslate(overlays: false)));
-        if (_session.Spans)
+        var entries = new List<HudMenu.Entry> { new(T("在浮窗里看"), () => ChooseTranslate(overlays: false), Checked: !overlays) };
+        if (!_session.Spans)
         {
-            ShowModeMenu(anchor, panel);
-            return;
+            entries.Add(new(T("盖回原图"), () => ChooseTranslate(overlays: true), Checked: overlays));
         }
 
-        ShowModeMenu(anchor, panel, (T("盖回原图"), overlays, string.Empty, () => ChooseTranslate(overlays: true)));
+        return entries;
     }
 
     private void ChooseTranslate(bool overlays)
@@ -142,19 +161,6 @@ internal sealed partial class SelectionOverlayWindow
         SettingsService.Save();
         RefreshModes();
         _ = _session.TranslateSelectionAsync();
-    }
-
-    private static void ShowModeMenu(FrameworkElement anchor, params (string Title, bool Checked, string Key, Action Run)[] entries)
-    {
-        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
-        foreach (var (title, isChecked, key, run) in entries)
-        {
-            var item = new ToggleMenuFlyoutItem { Text = title, IsChecked = isChecked, KeyboardAcceleratorTextOverride = key };
-            item.Click += (_, _) => run();
-            menu.Items.Add(item);
-        }
-
-        menu.ShowAt(anchor);
     }
 
     /// <summary>
@@ -433,18 +439,15 @@ internal sealed partial class SelectionOverlayWindow
             return true;
         }
 
-        var menu = new MenuFlyout();
-        void Add(string title, string key, Action run)
-        {
-            var item = new MenuFlyoutItem { Text = title, KeyboardAcceleratorTextOverride = key };
-            item.Click += (_, _) => run();
-            menu.Items.Add(item);
-        }
-
-        Add(_picker.HasSelection ? T("拷贝选中的文字") : T("拷贝全部文字"), "Ctrl+C", CopyPickedText);
-        Add(T("全选"), "Ctrl+A", SelectAllText);
-        Add(T("退出选字"), "Esc", TogglePickingText);
-        menu.ShowAt(_canvas, new FlyoutShowOptions { Position = new Windows.Foundation.Point(point.X / _scale, point.Y / _scale) });
+        PresentMenu(
+            T("选字"),
+            new HudMenu.Entry[]
+            {
+                new(_picker.HasSelection ? T("拷贝选中的文字") : T("拷贝全部文字"), CopyPickedText, "Ctrl+C"),
+                new(T("全选"), SelectAllText, "Ctrl+A"),
+                new(T("退出选字"), TogglePickingText, "Esc"),
+            },
+            new RectD(point.X / _scale, point.Y / _scale, 0, 0));
         return true;
     }
 

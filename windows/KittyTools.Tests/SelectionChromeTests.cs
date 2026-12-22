@@ -72,6 +72,39 @@ public sealed class SelectionChromeTests
         Assert.AreEqual((8.0, 8.0, false), Place(Box(0, 0, 1200, 800), false, Box(0, 0, 1200, 800)));
     }
 
+    // PLAN-v50：截图里的 HUD 菜单（mac HUDMenu.present）：屏 1000 × 800，菜单 150 × 64，锚点 44 × 32
+    [TestMethod]
+    public void MenuHangsUnderItsButton()
+    {
+        (double, double, bool) Place(double x, double y) => SelectionChrome.Menu(new RectD(x, y, 44, 32), 150, 64, 1000, 800);
+
+        Assert.AreEqual((300.0, 538.0, true), Place(300, 500));
+        // 下面正好剩 6 还算放得下，再少一点就翻到按钮上面
+        Assert.AreEqual((300.0, 730.0, true), Place(300, 692));
+        Assert.AreEqual((300.0, 623.0, false), Place(300, 693));
+        // 靠着屏幕两边：夹在屏内 6
+        Assert.AreEqual((844.0, 538.0, true), Place(900, 500));
+        Assert.AreEqual((6.0, 538.0, true), Place(0, 500));
+    }
+
+    // PLAN-v50：改截图时的键的小胶囊（mac showRebindTip）：屏 1000 × 800，胶囊 200 × 32，选区中线 350
+    [TestMethod]
+    public void KeyTipHangsBesideTheToolbar()
+    {
+        (double, double) Place(RectD bar, RectD? tray = null, double button = 400) => SelectionChrome.KeyTip(
+            new RectD(button, bar.Y + 4, 32, 32), bar, tray, 350, 200, 32, 1000, 800);
+
+        // 栏在选区下面：挂在栏下面 8；样式托盘露着再往下让；下面放不下换到上面
+        Assert.AreEqual((316.0, 558.0), Place(new RectD(300, 510, 400, 40)));
+        Assert.AreEqual((316.0, 598.0), Place(new RectD(300, 510, 400, 40), new RectD(400, 556, 200, 34)));
+        Assert.AreEqual((316.0, 710.0), Place(new RectD(300, 750, 400, 40)));
+        // 栏在选区上面：挂在栏上面 8，放不下换到下面
+        Assert.AreEqual((316.0, 20.0), Place(new RectD(300, 60, 400, 40)));
+        Assert.AreEqual((316.0, 78.0), Place(new RectD(300, 30, 400, 40)));
+        // 横着夹在屏内 8
+        Assert.AreEqual((8.0, 558.0), Place(new RectD(0, 510, 400, 40), button: 4));
+    }
+
     [TestMethod]
     public void PushAndPullEdgesKeepAMinimumAndStayOnScreen()
     {

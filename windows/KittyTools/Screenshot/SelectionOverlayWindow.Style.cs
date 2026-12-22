@@ -104,22 +104,20 @@ internal sealed partial class SelectionOverlayWindow
             Background = new SolidColorBrush(Theme.Shot.ChipFill),
             AllowFocusOnInteraction = false,
         };
-        AutomationProperties.SetName(number, "字号");
+        AutomationProperties.SetName(number, T("字号"));
+        ToolTipService.SetToolTip(number, T("选择字号"));
         number.Click += (_, _) =>
         {
-            var menu = new MenuFlyout();
-            foreach (var value in AnnotationStyle.FontSizes)
+            if (!ClosesMenu(T("字号")))
             {
-                var item = new ToggleMenuFlyoutItem
-                {
-                    Text = value.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    IsChecked = Math.Abs(ShownStyle.FontSize - value) < 0.01,
-                };
-                item.Click += (_, _) => Restyle(style => style with { TextSize = value });
-                menu.Items.Add(item);
+                PresentMenu(
+                    T("字号"),
+                    AnnotationStyle.FontSizes.Select(value => new HudMenu.Entry(
+                        value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " pt",
+                        () => Restyle(style => style with { TextSize = value }),
+                        Checked: Math.Abs(ShownStyle.FontSize - value) < 0.01)).ToList(),
+                    FrameOf(number));
             }
-
-            menu.ShowAt(number);
         };
         _trayRow.Children.Add(number);
         _trayRow.Children.Add(TrayTextButton("A+", T("字号大一档（Ctrl+=）"), () => StepStyle(1)));

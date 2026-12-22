@@ -283,7 +283,7 @@ internal sealed partial class SelectionOverlayWindow
             return _handle.Facing(_cursor, area);
         }
 
-        if (_drag != DragKind.None || !CursorOnScreen || _textEditor is not null || _sizeEditing || _draggingChrome ||
+        if (_drag != DragKind.None || !CursorOnScreen || _textEditor is not null || _sizeEditing || _draggingChrome || _menu is not null ||
             OverBars(_cursor, controls: true) ||
             (_session.Mode == ScreenshotMode.Capture && _session.SelectionScreen == _screen && AnnotationHandleAt(_cursor) is not null))
         {
@@ -445,12 +445,22 @@ internal sealed partial class SelectionOverlayWindow
     private const string HintDot = " · ";
 
     /// <summary>排好的一条提示：几行之间是换行；Dots 是每个「 · 」在字里从哪开始（画淡一点）；Frame 是 DIP。</summary>
-    private sealed record HintPill(string Text, IReadOnlyList<int> Dots, RectD Frame, double Radius);
+    private sealed record HintPill(string Text, IReadOnlyList<int> Dots, CanvasTextFormat Font, RectD Frame, double Radius);
 
     private static readonly CanvasTextFormat HintFont = new()
     {
         FontFamily = WindowsVersions.FontFor("Segoe UI Variable Text"),
         FontSize = 13,
+        HorizontalAlignment = CanvasHorizontalAlignment.Center,
+        WordWrapping = CanvasWordWrapping.NoWrap,
+    };
+
+    /// <summary>改键的小胶囊用的字（ShotKeys.cs）：同一号、medium。</summary>
+    private static readonly CanvasTextFormat KeyTipFont = new()
+    {
+        FontFamily = WindowsVersions.FontFor("Segoe UI Variable Text"),
+        FontSize = 13,
+        FontWeight = Microsoft.UI.Text.FontWeights.Medium,
         HorizontalAlignment = CanvasHorizontalAlignment.Center,
         WordWrapping = CanvasWordWrapping.NoWrap,
     };
@@ -493,9 +503,14 @@ internal sealed partial class SelectionOverlayWindow
         _canvas.Invalidate();
     }
 
-    /// <summary>到点开始淡出（PollCursor 每 20 毫秒看一次）。</summary>
+    /// <summary>到点开始淡出（PollCursor 每 20 毫秒看一次）；改键的小胶囊到点直接收。</summary>
     private void FadeHint()
     {
+        if (_rebindTip is { } tip && Stopwatch.GetTimestamp() >= tip.Until)
+        {
+            StopRebind();
+        }
+
         if (_hint is null || _hintLeftAt != 0 || Stopwatch.GetTimestamp() < _hintUntil)
         {
             return;
@@ -506,22 +521,30 @@ internal sealed partial class SelectionOverlayWindow
         UpdateSizeCapsule();
     }
 
-    /// <summary>排版（mac HintPill.layOut）：放不下就在段与段之间折行，几行各自居中；离屏顶 64，横向居中。</summary>
+    /// <summary>顶部提示：左右内边距 14，最宽 HintWidthLimit，离屏顶 64，横向居中。</summary>
     private HintPill LayOutHint(IReadOnlyList<string> parts)
+    {
+        var screen = _screen.Width / _scale;
+        var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea.Width / _scale;
+        var pill = LayOutPill(parts, HintFont, 14, SelectionChrome.HintWidthLimit(screen, work));
+        return pill with { Frame = pill.Frame.Offset(Math.Round((screen - pill.Frame.Width) / 2), 64) };
+    }
+
+    /// <summary>
+    /// 排版（mac HintPill.layOut）：宽过 limit（连左右内边距 side）就在段与段之间折行，几行各自居中；上下内边距 7。摆在 (0, 0)，放哪由调用方挪。
+    /// </summary>
+    private static HintPill LayOutPill(IReadOnlyList<string> parts, CanvasTextFormat font, double side, double limit)
     {
         var device = CanvasDevice.GetSharedDevice();
         (double Width, double Height) Measure(string text)
         {
-            using var layout = new CanvasTextLayout(device, text, HintFont, 0, 0);
+            using var layout = new CanvasTextLayout(device, text, font, 0, 0);
             var bounds = layout.LayoutBoundsIncludingTrailingWhitespace;
             return (bounds.Width, bounds.Height);
         }
 
-        var screen = _screen.Width / _scale;
-        var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea.Width / _scale;
         var rows = SelectionChrome.HintRows(
-            parts.Select(part => Math.Ceiling(Measure(part).Width)).ToList(), Measure(HintDot).Width,
-            SelectionChrome.HintWidthLimit(screen, work) - 28);
+            parts.Select(part => Math.Ceiling(Measure(part).Width)).ToList(), Measure(HintDot).Width, limit - side * 2);
         var text = new StringBuilder();
         var dots = new List<int>();
         var next = 0;
@@ -550,8 +573,20 @@ internal sealed partial class SelectionOverlayWindow
         var (width, height) = (Math.Ceiling(size.Width), Math.Ceiling(size.Height));
         // 折成几行时圆角照一行时的半径，不鼓成一团
         return new HintPill(
-            text.ToString(), dots, new RectD(Math.Round((screen - width) / 2 - 14), 64, width + 28, height + 14),
+            text.ToString(), dots, font, new RectD(0, 0, width + side * 2, height + 14),
             (Math.Ceiling(height / Math.Max(1, rows.Count)) + 14) / 2);
+    }
+
+    private static void DrawPill(CanvasDrawingSession ds, HintPill pill, RectD frame, double opacity)
+    {
+        DrawHud(ds, frame, pill.Radius, opacity);
+        using var layout = new CanvasTextLayout(ds, pill.Text, pill.Font, (float)frame.Width, (float)frame.Height);
+        foreach (var dot in pill.Dots)
+        {
+            layout.SetColor(dot, HintDot.Length, Faded(Theme.Shot.HudTertiaryLabel, opacity));
+        }
+
+        ds.DrawTextLayout(layout, (float)frame.X, (float)frame.Y + 7, Faded(Theme.Shot.HudLabel, opacity));
     }
 
     /// <summary>从下面 8 浮上来（settle）+ 0.12 秒淡入，走的时候 0.10 秒淡出（mac showHint / dismissHint）。</summary>
@@ -576,15 +611,7 @@ internal sealed partial class SelectionOverlayWindow
             return;
         }
 
-        var frame = hint.Frame.Offset(0, Motion.Reduced ? 0 : 8 * (1 - MotionCurves.SpringProgress(SettleSpring, since)));
-        DrawHud(ds, frame, hint.Radius, opacity);
-        using var layout = new CanvasTextLayout(ds, hint.Text, HintFont, (float)frame.Width, (float)frame.Height);
-        foreach (var dot in hint.Dots)
-        {
-            layout.SetColor(dot, HintDot.Length, Faded(Theme.Shot.HudTertiaryLabel, opacity));
-        }
-
-        ds.DrawTextLayout(layout, (float)frame.X, (float)frame.Y + 7, Faded(Theme.Shot.HudLabel, opacity));
+        DrawPill(ds, hint, hint.Frame.Offset(0, Motion.Reduced ? 0 : 8 * (1 - MotionCurves.SpringProgress(SettleSpring, since))), opacity);
     }
 
     /// <summary>
@@ -669,7 +696,7 @@ internal sealed partial class SelectionOverlayWindow
     private (double X, double Y, long Start) _loupeSlide;
 
     /// <summary>
-    /// 指针（这块屏的像素）在露着的栏上（mac isOverBars）：工具栏 / 录制条、样式托盘、译文卡片；controls 时能点的尺寸胶囊也算
+    /// 指针（这块屏的像素）在露着的栏上（mac isOverBars）：工具栏 / 录制条、样式托盘、译文卡片、开着的菜单；controls 时能点的尺寸胶囊也算
     /// （mac isOverControls）。栏在让位、还没长出来时不算。
     /// </summary>
     private bool OverBars(PointD cursor, bool controls = false)
@@ -679,7 +706,7 @@ internal sealed partial class SelectionOverlayWindow
             new RectD(Canvas.GetLeft(bar), Canvas.GetTop(bar), bar.DesiredSize.Width, bar.DesiredSize.Height).Contains(point);
         return (!_toolbarYielding && !_toolbarPending &&
                 (Over(_toolbar) || (_styleTray.Visibility == Visibility.Visible && _trayFrame.Contains(point)))) ||
-               (_card is not null && _cardFrame.Contains(point)) ||
+               (_card is not null && _cardFrame.Contains(point)) || _menu?.Frame.Contains(point) == true ||
                (controls && _sizeInteractive && Over(_sizeCapsule));
     }
 

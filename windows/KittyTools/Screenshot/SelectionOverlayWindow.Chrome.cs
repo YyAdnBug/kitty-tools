@@ -287,33 +287,41 @@ internal sealed partial class SelectionOverlayWindow
         _canvas.Focus(FocusState.Programmatic);
     }
 
-    /// <summary>比例菜单：选了立刻套用（宽不变、高按比例，顶边和水平中心不动）并锁住，之后框选、拖手柄都按它；「自由」解锁。</summary>
+    /// <summary>比例菜单，勾着锁住的那个；开着时再点一下收起（mac toggleRatioMenu）。</summary>
     private void ShowRatioMenu()
     {
         EndSizeEditing(commit: true);
-        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.Bottom };
-        foreach (var (title, value) in SelectionChrome.Ratios)
+        if (ClosesMenu(T("比例")))
         {
-            var item = new ToggleMenuFlyoutItem { Text = T(title), IsChecked = _session.LockedRatio == value };
-            var ratio = value;
-            item.Click += (_, _) =>
-            {
-                _session.LockedRatio = ratio;
-                if (ratio is { } locked && _session.HasSelection && _session.SelectionScreen == _screen)
-                {
-                    _session.SetSelection(_screen, RegionMath.ApplyingRatio(locked, _session.Selection, DragBounds()));
-                }
-                else
-                {
-                    _session.InvalidateAll();
-                }
-
-                Announce(ratio is null ? T("比例自由") : T("比例锁定 {0}", title));
-            };
-            menu.Items.Add(item);
+            return;
         }
 
-        menu.ShowAt(_ratioButton);
+        CommitText();
+        var chip = FrameOf(_ratioButton);
+        var capsule = FrameOf(_sizeCapsule);
+        PresentMenu(
+            T("比例"),
+            SelectionChrome.Ratios.Select(ratio => new HudMenu.Entry(
+                T(ratio.Title), () => LockRatio(ratio.Title, ratio.Value), Checked: _session.LockedRatio == ratio.Value)).ToList(),
+            chip,
+            // 点得中比例钮的是它左边外扩 3 到胶囊右边、整个胶囊高（Drag.cs）
+            RectD.FromLtrb(chip.X - 3, capsule.Y, capsule.Right, capsule.Bottom));
+    }
+
+    /// <summary>选了比例：立刻套用（宽不变、高按比例，顶边和水平中心不动）并锁住，之后框选、拖手柄都按它；「自由」解锁。</summary>
+    private void LockRatio(string title, double? ratio)
+    {
+        _session.LockedRatio = ratio;
+        if (ratio is { } locked && _session.HasSelection && _session.SelectionScreen == _screen)
+        {
+            _session.SetSelection(_screen, RegionMath.ApplyingRatio(locked, _session.Selection, DragBounds()));
+        }
+        else
+        {
+            _session.InvalidateAll();
+        }
+
+        Announce(ratio is null ? T("已解锁比例") : T("已锁定比例 {0}", title));
     }
 
     /// <summary>尺寸胶囊跟上选区：数字、比例按钮（锁着时粉底）、位置（SelectionChrome.SizeCapsule 避开工具栏和顶部提示）。</summary>
@@ -377,10 +385,15 @@ internal sealed partial class SelectionOverlayWindow
             }
         }
 
-        // 译文卡片（PLAN-v18 S9）挂在选区外，常和尺寸胶囊在同一边：胶囊让开
+        // 译文卡片（PLAN-v18 S9）挂在选区外，常和尺寸胶囊在同一边：胶囊让开；开着的菜单同样（比例菜单挂在胶囊下面，挨不着）
         if (_card is not null)
         {
             avoid.Add(_cardFrame);
+        }
+
+        if (_menu is not null)
+        {
+            avoid.Add(_menu.Frame);
         }
 
         // 数字写整个选区的物理像素（X5），位置围着落在这块屏上的那一段（PLAN-v30 §4）
@@ -420,6 +433,11 @@ internal sealed partial class SelectionOverlayWindow
     /// </summary>
     private void PositionToolbar()
     {
+        if (_menu is not null && (!_session.HasSelection || BarsHidden || _session.Selection != _menuSelection))
+        {
+            DismissMenu();
+        }
+
         if (_session.Mode is not (ScreenshotMode.Capture or ScreenshotMode.Record) || _session.SelectionScreen != _screen ||
             !_session.HasSelection)
         {
@@ -602,7 +620,8 @@ internal sealed partial class SelectionOverlayWindow
         _singleScreenButtons.Clear();
         _spanTips.Clear();
         _spanChrome = false;
-        EndRebind();
+        StopRebind();
+        DismissMenu();
         _shotButtons.Clear();
         _undoButton = null;
         _redoButton = null;
@@ -758,6 +777,7 @@ internal sealed partial class SelectionOverlayWindow
     private void ToggleBars()
     {
         EndSizeEditing(commit: true);
+        DismissMenu();
         _session.BarsHidden = !_session.BarsHidden;
         _session.InvalidateAll();
         if (!_session.BarsHidden)
