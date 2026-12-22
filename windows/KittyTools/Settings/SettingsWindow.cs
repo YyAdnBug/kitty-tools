@@ -6614,14 +6614,6 @@ internal sealed partial class SettingsWindow : Window
         return card;
     }
 
-    private static Border Card(UIElement child) => new()
-    {
-        CornerRadius = new CornerRadius(8),
-        Padding = new Thickness(18),
-        Background = Theme.CardBackground(),
-        Child = child,
-    };
-
     /// <summary>把 PNG 字节变成一个 ImageSource（应用图标用）。</summary>
     private static ImageSource IconSource(byte[] bytes)
     {

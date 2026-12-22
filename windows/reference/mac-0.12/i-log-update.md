@@ -157,7 +157,10 @@
   - 搜索词加 Claude Code、Codex、hooks、快捷指令、脚本。
   - 单测：每条里的网址都拆得开、标题不空，一共 5 个；Claude Code 那段是合法的 JSON、有 `hooks`。
 - **Windows 现在**：「怎么发」只有一条 `start "" "kittytools://…"`（`Settings/SettingsWindow.ExternalNotices.cs`）。
-- **怎么做**：照做，换成 Windows 的写法四条：PowerShell、命令提示符（批处理文件里 `%` 要写两个）、Claude Code、Codex。Claude Code 的 hooks 在 Windows 上默认交给 Git Bash 跑、没有时是 PowerShell，也没有自带的 jq：两边都能跑的写法是直接调 `powershell -NoProfile -Command …`，用 `ConvertFrom-Json` 读标准输入。
+- **怎么做**：照做，换成 Windows 的写法四条：PowerShell（`Start-Process`）、命令提示符（`start ""`；写进批处理文件时 `%` 要写两个）、Claude Code、Codex。
+  - Claude Code 的钩子在 Windows 上默认交给 Git Bash 跑、没有时才是 PowerShell，写上 `"shell": "powershell"`（官方文档的写法）就一定是 PowerShell。没有自带的 jq；钩子收到的那行 JSON 从 `$input` 读，用正则取 `message`、不用 `ConvertFrom-Json`：Windows PowerShell 按系统代码页读标准输入，路径里有三个字的中文名时整段 JSON 会解不开（拿 GBK 试过），正则不受影响。
+  - Codex 把一段 JSON 接在 `notify` 的最后一个参数后面，`powershell -Command` 会把它也当成命令：命令结尾写一个 ` #`，后面的就成了注释（JSON 里的换行是转义过的）。不能用 `cmd /c start`：JSON 里有 AI 回的话，引号和 `&` 会让它变成要跑的命令。
+  - mac 的第四条「快捷指令和别的 App」不要：Windows 没有快捷指令；别的程序里填的网址上面那条已经有了。
 - **要碰的共用文件**：`Core/SettingsIndex.cs`（搜索词）。
 
 ### I10 动画表情的缩略图

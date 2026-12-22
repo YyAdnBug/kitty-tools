@@ -1,6 +1,7 @@
 // 设置 › 通用 › 其他 App 发来的提示（PLAN-v45 R241，照 mac Settings/ExternalNoticesPage.swift）：从「提示」一组最下面推进来。
 // 开关（默认关，开着才登记 kittytools:// 网址）、提示音（选单同提醒：不响 / 系统的 / 自己选过的文件 / 选择文件…，选了就试听）、
-// 来源（问过的程序和命令行，各一个开关、移除；关掉的不再显示，移除的下次发来时再问）、怎么发（例子能拷贝、字段说明）。
+// 来源（问过的程序和命令行，各一个开关、移除；关掉的不再显示，移除的下次发来时再问）、怎么发（例子能拷贝、字段说明，下面默认收起的
+// 「更多例子」：PowerShell、命令提示符、Claude Code、Codex 各一段，PLAN-v58；文字在 Core NotifyExamples）。
 // 开关、名单、提示音是这台电脑自己的（不导出、不同步，同 mac 不注册默认值）。行为在 Shell/PublicLinks.cs。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -27,7 +28,7 @@ internal sealed partial class SettingsWindow
         return allowed == 0 ? T("开") : T("允许了 {0} 个", allowed);
     }
 
-    /// <summary>例子（cmd 里能直接跑；PowerShell 是 Start-Process 同一个网址）。</summary>
+    /// <summary>一直露着的那条例子（命令提示符里能直接跑）。</summary>
     private static string ExternalExample
         => $"start \"\" \"{PublicLinks.Scheme}://notify?title=Build%20done&level=success&sound=1\"";
 
@@ -102,31 +103,114 @@ internal sealed partial class SettingsWindow
         }
 
         _content.Children.Add(Anchor("general.externalFormat", (FrameworkElement)SettingsUi.Section(T("怎么发"))));
-        var copy = new Button { Content = T("拷贝") };
-        copy.Click += (_, _) =>
-        {
-            if (ClipboardWriter.WriteText(ExternalExample))
-            {
-                ClipboardService.Instance?.MarkOwnWrite();
-                ClipboardService.Instance?.Store.RecordOwnText(ExternalExample);
-            }
-        };
-        var example = new TextBlock
+        // 第一条：网址下面写有哪些字段，行尾「拷贝」（同 mac，都在这一行里）
+        var format = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        format.Children.Add(new TextBlock
         {
             Text = ExternalExample,
             FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono, Consolas"),
+            FontSize = Theme.Size.Code,
             TextWrapping = TextWrapping.Wrap,
             IsTextSelectionEnabled = true,
-            VerticalAlignment = VerticalAlignment.Center,
+        });
+        format.Children.Add(new TextBlock
+        {
+            Text = T("title 必填；可选 body、level（info / success / warning / error）、duration（2–30 秒）、sound（1 响上面选的声音，也可以写一个声音的名字）、openUrl（点一下打开的网页）"),
+            FontSize = Theme.Size.Caption,
+            Foreground = Theme.SecondaryText(),
+            TextWrapping = TextWrapping.Wrap,
+        });
+        _content.Children.Add(SettingsUi.Row(WithCopy(format, ExternalExample)));
+        AddMoreExamples();
+    }
+
+    /// <summary>「更多例子」（mac 57896472，默认收起）：整行能点，行尾 › 展开时转 90°；下面一段一行：标题、说明、「拷贝」，再下面是代码。</summary>
+    private void AddMoreExamples()
+    {
+        var turn = new Microsoft.UI.Xaml.Media.RotateTransform();
+        var chevron = new FontIcon
+        {
+            Glyph = Glyphs.ChevronRight,
+            FontSize = Theme.Size.Body,
+            Foreground = Theme.SecondaryText(),
+            RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5),
+            RenderTransform = turn,
+        };
+        var label = new Grid { ColumnSpacing = 12 };
+        label.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        label.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        label.Children.Add(new TextBlock { Text = T("更多例子") });
+        Grid.SetColumn(chevron, 1);
+        label.Children.Add(chevron);
+        // 按钮伸到行的内边距外面（Row 是 12 × 10）：整行都能点
+        var head = new Button
+        {
+            Content = label,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Margin = new Thickness(-12, -10, -12, -10),
+            Padding = new Thickness(12, 10, 12, 10),
+            BorderThickness = new Thickness(0),
+        };
+        SettingsUi.Plain(head);
+        AutomationProperties.SetName(head, T("更多例子"));
+        _content.Children.Add(SettingsUi.Row(head));
+
+        var rows = NotifyExamples.All(PublicLinks.Scheme).Select(ExampleRow).ToArray();
+        foreach (var row in rows)
+        {
+            row.Visibility = Visibility.Collapsed;
+            _content.Children.Add(row);
+        }
+
+        head.Click += (_, _) =>
+        {
+            var open = rows[0].Visibility != Visibility.Visible;
+            turn.Angle = open ? 90 : 0;
+            AutomationProperties.SetItemStatus(head, open ? T("已展开") : string.Empty);
+            foreach (var row in rows)
+            {
+                row.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            }
+
+            Reveal(rows);
+        };
+    }
+
+    private static Border ExampleRow(NotifyExample example)
+    {
+        var text = new StackPanel { Spacing = 2 };
+        text.Children.Add(new TextBlock { Text = example.Title, TextWrapping = TextWrapping.Wrap });
+        text.Children.Add(new TextBlock { Text = example.Note, TextWrapping = TextWrapping.Wrap, Foreground = Theme.SecondaryText() });
+        var code = GuideCode(example.Code);
+        code.Padding = new Thickness(8);
+        return SettingsUi.Row(new StackPanel { Spacing = 6, Margin = new Thickness(0, 4, 0, 4), Children = { WithCopy(text, example.Code, example.Title), code } });
+    }
+
+    /// <summary>左边是字、行尾「拷贝」：也记进剪贴板历史（mac Paster.write(record:)）。of：哪一段，几颗「拷贝」读屏分得开。</summary>
+    private static Grid WithCopy(StackPanel text, string code, string? of = null)
+    {
+        var copy = new Button { Content = T("拷贝"), VerticalAlignment = VerticalAlignment.Center };
+        if (of is not null)
+        {
+            AutomationProperties.SetHelpText(copy, of);
+        }
+
+        copy.Click += (_, _) =>
+        {
+            if (ClipboardWriter.WriteText(code))
+            {
+                ClipboardService.Instance?.MarkOwnWrite();
+                ClipboardService.Instance?.Store.RecordOwnText(code);
+            }
         };
         var row = new Grid { ColumnSpacing = 12 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.Children.Add(example);
+        row.Children.Add(text);
         Grid.SetColumn(copy, 1);
         row.Children.Add(copy);
-        _content.Children.Add(Card(row));
-        _content.Children.Add(SettingsUi.Footnote(T("title 必填；可选 body、level（info / success / warning / error）、duration（2–30 秒）、sound（1 响上面选的声音，也可以写一个声音的名字）、openUrl（点一下打开的网页）。PowerShell 里写 Start-Process 加同一个网址。")));
+        return row;
     }
 
     /// <summary>
