@@ -8,7 +8,7 @@ using Microsoft.UI.Dispatching;
 
 namespace KittyTools.Infrastructure;
 
-internal sealed class Settings
+internal sealed partial class Settings
 {
     public int Version { get; set; } = 5;
 

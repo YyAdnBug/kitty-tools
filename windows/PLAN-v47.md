@@ -36,7 +36,8 @@
 
 ### 1.2 mac 0.11.0 在 `2f411010` 之后补的 9 条
 
-外部推送「更多例子」→ log；晾衣绳的图钉、钉图放大缩小两颗钮能连点、停在钉图上就能捏合不漂、尺寸贴选区左边、尺寸 / 译文卡片能拖开 → shot；录制条能拖开、控制条接在拖过处 → camera（和 shot 用同一套拖动件，shot 写）；
+外部推送「更多例子」→ log；晾衣绳的图钉、钉图放大缩小两颗钮能连点、停在钉图上就能捏合不漂、尺寸贴选区左边、尺寸 / 译文卡片 / 录制条能拖开 → shot
+（开录后控制条接在录制条那里是现成的：`RecordingHud.Anchor` 读 `RecordBarBounds()`，拖过以后它给的就是拖到的位置，shot 核一下）；
 鼠标中键侧键设快捷键 → input；恢复默认只恢复真改过的、撤销不盖之后改的 → settings。
 
 ### 1.3 `MAC-DIFF.md` 里 Windows 自己「还没对齐」的旧账（这次顺手清掉）
@@ -76,7 +77,10 @@
 - `Settings/` 的外壳、共用件和每一页的排法归 **settings**。别的块要加设置：新行、新页写在自己的分部文件 `Settings/SettingsWindow.<名>.cs` 里，在原来那一页插一行调用；不重排页、不改共用件。`settings` 最后并，由它把各块的新行摆进新的结构里。
 - `Shell/HomePanel*`、`Onboarding*`、插件页 / 介绍页、`TrayMenu.cs` 的排法归 **calm**；别的块只在表里加自己的一项。
 - `Notice*.cs`（顶部胶囊）归 **island**；`Log.cs`、`App/Update*` 归 **log**；鼠标低级钩子归 **input**，谁要鼠标的全局动静先看能不能用轮询或自己的窗口，别再装一个。
-- `SelectionOverlayWindow.*`、`ScreenshotCard`、`PinWindow`、`Clothesline*`、`ShotHistoryWindow` 归 **shot**；upload 往右键菜单里各加一项、camera 只动录制条和录屏管线。
+- `SelectionOverlayWindow.*`、`ScreenshotCard`、`PinWindow`、`Clothesline*`、`ShotHistoryWindow` 归 **shot**；upload 往右键菜单里各加一项、camera 只在 `BuildRecordBar()` 加一颗钮、动录屏管线。
+- `LauncherModel*`、`LauncherPanel*`、`Translate/` 归 **launch**；windows 的「搜开着的窗口」写成 `LauncherModel.Windows.cs`，`LauncherActions.cs` 谁要加内置动作就加一行。
+- 插件介绍页的图归 **calm**，按插件的键（字符串）画，新插件 `windowLayout`、`windowSwitcher` 和改成插件的 `snippets` 也由它画；介绍页的字（`PluginCatalog` 那一条）由做那个插件的块写。
+- 截图自检（`App/UiSnapshotProbe.cs`）：自己的新画面写在 `UiSnapshotProbe.<块名>.cs` 分部文件里（已经改成 partial），主文件只加一行调用。
 
 ## 3. 各块共同的约定
 
@@ -91,6 +95,7 @@
    新的纯逻辑放 `KittyTools.Core` 并配单测，期望值照 mac 的单测、注明「期望值照 mac」。§5 的坑先看一遍。
 5. **设置项**：新键名照 mac `Storage/Prefs.swift`；两边意思一样的进 `Core/Sync/SettingsSyncMap.cs` 的 `Shared`，Windows 独有的进 C 组；每一行在 `Core/SettingsIndex.cs` 登记并挂锚点。
    `SettingsSyncTests` 的两个条数（现在 Shared 137、C 组 26）照自己加的改，交接里写「Shared +N、C 组 +N」。默认值照 mac，已有的键不改名。
+   新属性写在自己的分部文件 `App/Settings.<块名>.cs`（`Settings` 已经改成 partial），同一处不要都往 `Settings.cs` 末尾加。
    **要迁移的**：`Settings.Version`（现在 5）和 `Schema.Steps`（剪贴板库、便签库）各写一步**幂等**的、自己占下一个号，方案 §3 写明；主会话并的时候按先后重新排号。
 6. **英文表**：自己那一区的 `L10nTable.<区>.cs`，新开一个文件也行（登记进 `Parts()`）。`L10nTable.Kept.cs` 里是 mac 删了、Windows 还在用的句子：自己写的键和它重了就把 Kept 那条删掉。
    写完跑 `python3 windows/tools/l10n-mac.py --leaks`，要没有输出。

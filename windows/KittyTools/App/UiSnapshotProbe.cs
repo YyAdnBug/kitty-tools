@@ -21,7 +21,7 @@ using Windows.Storage.Streams;
 
 namespace KittyTools;
 
-internal static class UiSnapshotProbe
+internal static partial class UiSnapshotProbe
 {
     public const string ArgumentPrefix = "--ui-snapshots";
 
