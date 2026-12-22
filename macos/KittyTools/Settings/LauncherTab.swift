@@ -1,6 +1,7 @@
 // 设置 › 启动器（2026-11-18 设置改版 S4）：外面是搜索（空搜索框里列出常用，issue #2；搜索快捷指令，X10）、浏览器书签与历史
 // （第 12 批：只列本机装了的，每家一行 16 pt App 图标 + 名字 + 书签开关，写读到了几条 / 没找到书签文件 / 需要完全磁盘访问权限
-// （体检 B39）；开着时下面缩进一行「也搜浏览历史」，默认关，体检 D8）、文件搜索的文件夹授权，四个推进行：「应用别名 ›」
+// （体检 B39）；开着时下面缩进一行「也搜浏览历史」，默认关，体检 D8）、文件搜索的文件夹授权和「搜索范围 ›」（子页 FileScopePage，
+// issue #107），四个推进行：「应用别名 ›」
 // 「网页搜索与快捷链接 ›」（WebSearchPage）「脚本命令 ›」（子页，里面是 ScriptsSection；「怎么写脚本」再推一层 ScriptGuidePage）
 // 「命令和别名 ›」（LauncherCommandsPage），按键行。面板位置（屏幕上方 / 跟随鼠标 / 上次位置，同翻译浮窗）在第一组
 // （2026-12-10 从「高级…」挪出来）。「高级…」：呼出时切英文输入法、面板大小、清空使用记录（管数据，功能关着也能点）。
@@ -74,6 +75,7 @@ struct LauncherTab: View {
         Group {
           switch id {
           case SettingsSubpage.launcherScripts.route: scriptsPage
+          case SettingsSubpage.launcherFileScope.route: FileScopePage()
           case AppAliasesPage.route: AppAliasesPage()
           case ScriptGuidePage.route: ScriptGuidePage(library: scripts)
           case WebSearchPage.route: WebSearchPage()
@@ -121,15 +123,17 @@ struct LauncherTab: View {
           // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew）
           .onChange(of: showsFrequent) { WhatsNew.touch(section: "空搜索框里列出常用", of: .launcher) }
           .settingsAnchor(.launcherFrequent)
-          // 快捷指令（X10）
-          SettingRow(
-            title: "搜索快捷指令", subtitle: "打快捷指令的名字就能运行",
-            info: "不带输入；改了快捷指令，下次打开启动器时跟上。"
-          ) {
-            Toggle("搜索快捷指令", isOn: $searchesShortcuts)
-              .toggleStyle(.accentSwitch)
+          RetiredRows([.launcherShortcuts]) {
+            // 快捷指令（X10）
+            SettingRow(
+              title: "搜索快捷指令", subtitle: "打快捷指令的名字就能运行",
+              info: "不带输入；改了快捷指令，下次打开启动器时跟上。"
+            ) {
+              Toggle("搜索快捷指令", isOn: $searchesShortcuts)
+                .toggleStyle(.accentSwitch)
+            }
+            .settingsAnchor(.launcherShortcuts)
           }
-          .settingsAnchor(.launcherShortcuts)
         } header: {
           Text("搜索")
         }
@@ -144,7 +148,7 @@ struct LauncherTab: View {
         Section {
           PermissionRow(
             title: "桌面、文稿、下载、iCloud 云盘", detail: "\(folderDetail)", symbol: "folder.fill",
-            color: Style.Family.general, granted: deniedFolders == [],
+            granted: deniedFolders == [],
             info:
               "「open 文件名」搜文件并打开，「find 文件名」在访达中显示；不想被搜到的文件夹加到 系统设置 › Spotlight › 搜索隐私。"
           ) {
@@ -155,12 +159,20 @@ struct LauncherTab: View {
             }
           }
           .settingsAnchor(.launcherFileSearch)
+          // 另外搜哪些文件夹（issue #107）：名单在推进去的那一页，这里只写几个
+          SettingsPushRow(
+            subpage: .launcherFileScope,
+            value: FileScopePage.status(count: FileSearch.folders.count)
+          ) {
+            navigation.path = [SettingsSubpage.launcherFileScope.route]
+          }
+          .settingsAnchor(.launcherFileScope)
         } header: {
           Text("文件搜索")
         }
         Section {
           SettingsPushRow(
-            title: "应用别名", symbol: "app.badge", color: Style.Family.command,
+            title: "应用别名", symbol: "app.badge", color: Style.Family.text,
             detail: aliasesDetail,
             isNew: WhatsNew.marks(section: "应用别名", of: .launcher, in: navigation.fresh)
           ) {
@@ -168,7 +180,7 @@ struct LauncherTab: View {
           }
           .settingsAnchor(.launcherAppAliases)
           SettingsPushRow(
-            title: "网页搜索与快捷链接", symbol: "magnifyingglass", color: Style.Family.search,
+            title: "网页搜索与快捷链接", symbol: "magnifyingglass", color: Style.Family.text,
             detail: "\(WebSearchPage.summary(SearchEngineDetail.decode(enginesData)))"
           ) {
             navigation.path = [WebSearchPage.route]

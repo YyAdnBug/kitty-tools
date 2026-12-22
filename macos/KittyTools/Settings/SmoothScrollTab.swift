@@ -1,4 +1,4 @@
-// 设置 › 平滑滚动（插件，2026-11-17，issue #14；PLAN §10「平滑滚动」）。页头由 SettingsRoot 画（家族色橄榄绿）。
+// 设置 › 平滑滚动（插件，2026-11-17，issue #14；PLAN §10「平滑滚动」）。页头由 SettingsRoot 画（家族色）。
 // 四组（缺辅助功能时「权限」在最上面）+「关于这个插件」：
 // 「滚动」——平滑程度（轻 ↔ 重，副标题写拨一格约滑几秒）、滚动距离（近 ↔ 远，旁边写百分比）、快速拨时滚得更远、左右滚动也平滑
 //   （后两个 2026-12-21 对标优化）；ⓘ 说只管滚轮鼠标（妙控鼠标只反向）、点一下停下；
@@ -189,7 +189,7 @@ struct SmoothScrollTab: View {
         failed: authorized == nil && smoothScroll.status == .failed, others: others ?? running)
       {
         Text(verbatim: warning)
-          .font(.caption)
+          .font(.subheadline)
           .foregroundStyle(Color(nsColor: .systemOrange))
           .frame(maxWidth: .infinity, alignment: .leading)
           .padding(.horizontal, 10)

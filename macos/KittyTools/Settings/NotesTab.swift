@@ -348,12 +348,14 @@ struct NotesTab: View {
         }
         .disabled(alwaysFanned)
         .settingsAnchor(.notesDeckHidesPill)
-        Toggle(isOn: $showsPreview) {
-          Text("悬停预览")
-          Text("停在标签上时显示开头几行")
+        RetiredRows([.notesDeckPreview]) {
+          Toggle(isOn: $showsPreview) {
+            Text("悬停预览")
+            Text("停在标签上时显示开头几行")
+          }
+          .disabled(opensOnHover)
+          .settingsAnchor(.notesDeckPreview)
         }
-        .disabled(opensOnHover)
-        .settingsAnchor(.notesDeckPreview)
         Toggle(isOn: $opensOnHover) {
           Text("悬停即打开")
           Text("鼠标在标签上停一下就打开，不用点")

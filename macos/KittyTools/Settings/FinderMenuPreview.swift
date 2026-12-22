@@ -193,8 +193,7 @@ extension FinderMenuItem {
     case .hide, .showHidden, .openWith, .cleanUp: Self.greyTint
     case .deskAlias: Self.rgb(88, 86, 214)
     case .erase: Self.rgb(255, 59, 48)
-    case .transcribe: Self.rgb(255, 45, 85)
-    case .translateText: Self.rgb(0, 122, 255)
+    case .transcribe, .translateText: Self.rgb(0, 122, 255)
     case .pin: Self.rgb(88, 86, 214)
     }
   }

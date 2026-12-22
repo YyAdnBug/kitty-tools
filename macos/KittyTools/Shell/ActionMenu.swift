@@ -116,7 +116,7 @@ struct ActionMenu: View {
           VStack(alignment: .leading, spacing: 0) {
             if items.isEmpty {
               Text(emptyText)
-                .font(.system(size: 12))
+                .font(.system(size: Style.FontSize.body))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: Self.rowHeight)
             }
@@ -219,7 +219,7 @@ struct ActionMenu: View {
         Text(title).lineLimit(1)
         Spacer(minLength: 0)
       }
-      .font(.system(size: 12, weight: .semibold))
+      .font(.system(size: Style.FontSize.caption, weight: .semibold))
       .foregroundStyle(.secondary)
       .padding(.horizontal, 8)
       .frame(height: Self.rowHeight)
@@ -257,7 +257,7 @@ struct ActionMenu: View {
         Spacer(minLength: 8)
         if let detail = item.detail {
           Text(detail)
-            .font(.system(size: 11))
+            .font(.system(size: Style.FontSize.caption))
             .foregroundStyle(.tertiary)
             .lineLimit(1)
         }
@@ -267,11 +267,11 @@ struct ActionMenu: View {
             .foregroundStyle(.secondary)
         } else if let shortcut = item.shortcut {
           Text(shortcut)
-            .font(.system(size: 11, weight: .medium, design: .rounded))
+            .font(.system(size: Style.FontSize.caption, weight: .medium, design: .rounded))
             .foregroundStyle(.secondary)
         }
       }
-      .font(.system(size: 13))
+      .font(.system(size: Style.FontSize.body))
       .padding(.horizontal, 8)
       .frame(height: Self.rowHeight)
       // 和列表一样是中性高亮（面板内缩 5，圆角 10 − 5 同心 ≈ control）

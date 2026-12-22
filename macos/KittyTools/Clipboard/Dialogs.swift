@@ -303,12 +303,12 @@ private struct KeywordCheckLines: View {
   var body: some View {
     if let problem = check.problem {
       Text(verbatim: SnippetKeyword.message(problem))
-        .font(.system(size: 11))
+        .font(.system(size: Style.FontSize.caption))
         .foregroundStyle(Color(nsColor: .systemRed))
     }
     ForEach(check.warnings, id: \.self) { warning in
       Text(verbatim: SnippetKeyword.message(warning))
-        .font(.system(size: 11))
+        .font(.system(size: Style.FontSize.caption))
         .foregroundStyle(Color(nsColor: .systemOrange))
     }
   }
@@ -400,7 +400,8 @@ private struct FillDialog: View {
         Spacer()
         if labels.count > 1 {
           Text(verbatim: "\(step + 1)/\(labels.count)")
-            .font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
+            .font(.system(size: Style.FontSize.caption)).monospacedDigit().foregroundStyle(
+              .secondary)
         }
       }
       CommandTextField(
@@ -523,7 +524,7 @@ private struct ManageGroupsDialog: View {
       Text("管理收藏夹").dialogTitle()
       if groups.isEmpty {
         Text("还没有收藏夹。放进收藏夹的条目都算收藏，不会被清理")
-          .font(.system(size: 12))
+          .font(.system(size: Style.FontSize.caption))
           .foregroundStyle(.secondary)
       } else {
         ScrollViewReader { proxy in
@@ -570,7 +571,7 @@ private struct ManageGroupsDialog: View {
     let motion: Animation? = isDragged ? nil : Style.Motion.snap.animation(reduced: reduceMotion)
     return rowContent(group, index: index, count: count)
       .buttonStyle(.plain)
-      .font(.system(size: 13))
+      .font(.system(size: Style.FontSize.body))
       .padding(.horizontal, 8)
       .frame(height: Self.rowHeight)
       .background(fill, in: shape)
@@ -613,13 +614,13 @@ private struct ManageGroupsDialog: View {
       Text(group.name).lineLimit(1)
       Spacer(minLength: 8)
       Text("\(count)")
-        .font(.system(size: 11))
+        .font(.system(size: Style.FontSize.caption))
         .monospacedDigit()
         .foregroundStyle(.tertiary)
       Button("删除「\(group.name)」", systemImage: "minus") { delete(group) }
         .buttonStyle(.plain)  // 按钮的标签里不继承外面的 .plain，会画成带底的按钮
         .labelStyle(.iconOnly)
-        .font(.system(size: 11, weight: .semibold))
+        .font(.system(size: Style.FontSize.caption, weight: .semibold))
         .foregroundStyle(Style.danger)
         .frame(width: 16, height: 16)
         .contentShape(.rect)
@@ -785,7 +786,7 @@ private struct GroupNameField: View {
   var body: some View {
     let field = CommandTextField(
       text: $text, placeholder: String(localized: placeholder), isDialogField: true,
-      fontSize: compact ? 13 : 14,
+      fontSize: Style.FontSize.body,
       maxLength: ClipGroup.maxName, onCommand: onCommand)
     HStack(spacing: 6) {
       if compact {
@@ -803,7 +804,7 @@ private struct GroupNameField: View {
       }
       if text.count >= ClipGroup.maxName {
         Text("\(ClipGroup.maxName)/\(ClipGroup.maxName)")
-          .font(.system(size: 11))
+          .font(.system(size: Style.FontSize.caption))
           .monospacedDigit()
           .foregroundStyle(.secondary)
           .accessibilityLabel("已到 \(ClipGroup.maxName) 字上限")
@@ -841,17 +842,20 @@ private struct DialogError: View {
   let text: String
 
   var body: some View {
-    Text(text).font(.system(size: 11)).foregroundStyle(Color(nsColor: .systemRed))
+    Text(text).font(.system(size: Style.FontSize.caption)).foregroundStyle(
+      Color(nsColor: .systemRed))
   }
 }
 
 extension View {
   /// 对话框标题：13 semibold
-  fileprivate func dialogTitle() -> some View { font(.system(size: 13, weight: .semibold)) }
+  fileprivate func dialogTitle() -> some View {
+    font(.system(size: Style.FontSize.body, weight: .semibold))
+  }
 
   /// 对话框里的提示（键位、说明）：11 pt secondary
   fileprivate func dialogHint() -> some View {
-    font(.system(size: 11)).foregroundStyle(.secondary)
+    font(.system(size: Style.FontSize.caption)).foregroundStyle(.secondary)
   }
 
   /// 对话框里的输入框（Whisker §3）：InputBox（Style.inputFill 底，焦点环 1 pt 品牌粉 0.55 + 粉 0.18 外发光）加内边距。

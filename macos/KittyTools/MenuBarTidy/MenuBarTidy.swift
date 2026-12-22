@@ -79,6 +79,8 @@ import os
   @ObservationIgnored private var repairedAt = Date.distantPast
   /// 连着几秒看到自家图标在线左边（watchTick）
   @ObservationIgnored private var behindTicks = 0
+  /// 连着几秒看到两条线左右反了（watchTick）
+  @ObservationIgnored private var crossedTicks = 0
   /// 这次运行里「竖线跑到了小箭头右边」说过没有（重摆一分钟一次，岛上只说一次）
   @ObservationIgnored private var repairAnnounced = false
   /// 自动重摆试过一次没成：不再自动重摆，等用户自己 ⌘ 拖过、换屏、醒来（layoutChanged / commandDragEnded 清掉）
@@ -374,6 +376,7 @@ import os
     repairAnnounced = false
     reseatFailed = false
     behindTicks = 0
+    crossedTicks = 0
     rehide?.cancel()
     scanTask?.cancel()
     layoutTask?.cancel()
@@ -971,6 +974,13 @@ import os
     // 15–26：自家图标被挤到了线左边（系统挪的、别的工具挪的）：先全露出来再摆回去（A1）。只认这里连着两秒看到的（线刚改宽度、
     // 刚建好还没摆上的那一下位置没跟上，别处当场判会闪一下）；没挡住时照现在的状态再套一遍（宽度没变什么都不做）
     if Self.usesDividers, repairTask == nil {
+      // 两条线左右反了：同样连着两秒看到才算，用户正拖着、自家正在挪时不动
+      crossedTicks = dividers.isCrossed ? crossedTicks + 1 : 0
+      if crossedTicks >= 2, !movingIcon, lent == nil, returning == nil,
+        NSEvent.pressedMouseButtons == 0
+      {
+        settleDividers()
+      }
       behindTicks = controlBehind ? behindTicks + 1 : 0
       applyDividers()
     }
@@ -1159,6 +1169,7 @@ import os
     }
     // 先让两条线缩回，再核对窗口和序号。借位后序号可能变，只认原来那一扇。
     var last: Window?
+    var crossed = false
     for _ in 0..<20 {
       try? await Task.sleep(for: .milliseconds(50))
       guard current(id), state == .expandedAll, block == nil else { return false }
@@ -1169,6 +1180,14 @@ import os
         Log.menuBarTidy.warning("挪不动 \(key)：展开后它的图标个数或名字变了")
         return false
       }
+      // 两条线反着时没有「收起」那一段，挪到哪都不对：先对调再读。刚缩回的那一下位置没跟上，连着两轮看到才算
+      if dividers.isCrossed {
+        if crossed { settleDividers() }
+        crossed.toggle()
+        last = nil
+        continue
+      }
+      crossed = false
       let all = windows(strip, all: true)
       let targetID = section == .alwaysHidden ? dividers.alwaysID : dividers.hiddenID
       let source =
@@ -1193,15 +1212,15 @@ import os
               frame: line == .always ? dividers.alwaysFrame : dividers.hiddenFrame,
               in: windows(strip, all: true))
           else { continue }
-          if await MenuBarMover.move(source, to: side, of: neighbor),
-            let moved = windows(strip, all: true).first(where: { $0.matches(source) }),
-            dividers.section(of: moved.frame) == section
-          {
+          let moved = await MenuBarMover.move(source, to: side, of: neighbor, ours: true)
+          // 算不算成看它落在哪一段，不看贴没贴着线
+          let frame = MenuBarMover.frame(of: source.id)
+          if dividers.section(of: frame) == section {
             landed = true
             break
           }
           Log.menuBarTidy.warning(
-            "挪不动 \(key) 到 \(section)：\(line) 线的 \(side) 没落对，图标 \(MenuBarMover.frame(of: source.id) ?? .null)，线 \(MenuBarMover.frame(of: neighbor.id) ?? .null)"
+            "挪不动 \(key) 到 \(section)：\(line) 线的 \(side) 没落对（\(moved ? "贴着线" : "没贴着线")），图标 \(frame ?? .null)，线 \(MenuBarMover.frame(of: neighbor.id) ?? .null)，两条线 \(dividers.lineFrames)"
           )
         }
         guard landed else { return false }
@@ -1530,18 +1549,32 @@ import os
     else { return false }
     let hiddenKey = Self.positionKey(MenuBarDividers.hiddenName)
     let alwaysKey = Self.positionKey(MenuBarDividers.alwaysName)
+    let hiddenBehind = MenuBarSections.controlBehind(
+      lines: [dividers.hiddenFrame].compactMap(\.self), control: control)
+    let alwaysBehind = MenuBarSections.controlBehind(
+      lines: [dividers.alwaysFrame].compactMap(\.self), control: control)
+    // 先拿掉再读：拿掉时才按角色把位置写回各自的名下
+    dividers.remove()
     let next = MenuBarSections.reseated(
       hidden: standard.object(forKey: hiddenKey) as? Double,
       always: standard.object(forKey: alwaysKey) as? Double, anchor: anchor,
-      hiddenBehind: MenuBarSections.controlBehind(
-        lines: [dividers.hiddenFrame].compactMap(\.self), control: control),
-      alwaysBehind: MenuBarSections.controlBehind(
-        lines: [dividers.alwaysFrame].compactMap(\.self), control: control))
-    dividers.remove()
+      hiddenBehind: hiddenBehind, alwaysBehind: alwaysBehind)
     if let hidden = next.hidden { standard.set(hidden, forKey: hiddenKey) }
     if let always = next.always { standard.set(always, forKey: alwaysKey) }
     dividers.install(always: alwaysHiddenOn)
     return true
+  }
+
+  /// 15–26：两条线左右反了就对调角色（MenuBarDividers.settleOrder），按现在的状态重画、重撑，等图标滑到位再重读谁在哪段
+  private func settleDividers() {
+    crossedTicks = 0
+    guard dividers.settleOrder() else { return }
+    Log.menuBarTidy.info("两条分隔线左右反了，对调")
+    applyDividers()
+    Task { [weak self] in
+      try? await Task.sleep(for: .milliseconds(600))
+      self?.scan()
+    }
   }
 
   /// 15–26 两条线该多宽。自家图标确认落在线左边时一条都不撑（不然一收起连它一起推出屏幕、再也点不开），先把线摆回去（A1）。
@@ -1614,7 +1647,8 @@ import os
           guard isRunning, let line = ownWindow(id: id, frame: frame, in: windows(strip, all: true))
           else { break }
           if line.frame.maxX > neighbor.frame.minX + 1 {
-            guard await MenuBarMover.move(line, to: .leftOf, of: neighbor) else { break }
+            guard await MenuBarMover.move(line, to: .leftOf, of: neighbor, ours: true)
+            else { break }
           }
           neighbor = windows(strip, all: true).first { $0.id == line.id } ?? line
         }
@@ -1662,7 +1696,11 @@ import os
       // 等系统菜单栏放好
       try? await Task.sleep(for: .milliseconds(500))
       guard !Task.isCancelled, let self, isRunning else { return }
-      if Self.usesDividers { return scan() }
+      if Self.usesDividers {
+        // 拖的可能就是线：拖过了另一条就换角色
+        if !movingIcon { settleDividers() }
+        return scan()
+      }
       guard let bundle = dragged else { return }
       dragged = nil
       guard let kitty = kittyFrame(), kitty.width > 0,
@@ -2123,6 +2161,13 @@ import os
       includingOffscreen: all)
   }
 
+  private func isLine(_ window: Window) -> Bool {
+    let top = NSScreen.screens.first?.frame.maxY ?? 0
+    return dividers.ids.contains(window.id)
+      || MenuBarSections.isLine(
+        window.frame, lines: dividers.lineFrames.map { MenuBarSections.topLeft($0, top: top) })
+  }
+
   /// 自家的一扇（线、Kitty 图标）在窗口列表里是哪扇：先按窗口号认；26 起菜单栏图标的窗口都记在控制中心名下，认不出时按它在屏幕上的
   /// 位置认（MenuBarSections.statusWindow）
   private func ownWindow(id: CGWindowID?, frame: NSRect?, in all: [Window]) -> Window? {
@@ -2247,12 +2292,13 @@ import os
     let borrowed = Lent(
       key: icon.id, pid: icon.pid, window: source, neighbor: neighbor, strip: strip,
       before: [], side: spot.side, name: icon.label)
-    let moved = await MenuBarMover.move(source, to: .leftOf, of: target)
+    let moved = await MenuBarMover.move(source, to: .leftOf, of: target, ours: false)
     guard moved || MenuBarMover.frame(of: source.id) != source.frame else {
       return fail("drag ignored")
     }
     lent = borrowed
-    if moved, current(id),
+    // 没贴着邻居也看一眼：在菜单栏上看得见、点得到就行
+    if current(id),
       let result = await landing(
         candidate, icon, window: source, strip: strip, blocked: blocked, operation: id)
     {
@@ -2346,7 +2392,7 @@ import os
     let all = windows(borrowed.strip, all: true)
     if let window = all.first(where: { $0.matches(borrowed.window) }),
       let neighbor = all.first(where: { $0.matches(previous) }),
-      await MenuBarMover.move(window, to: borrowed.side, of: neighbor)
+      await MenuBarMover.move(window, to: borrowed.side, of: neighbor, ours: isLine(neighbor))
     {
       return true
     }

@@ -27,20 +27,20 @@ extension SnapshotProbeTests {
       return defaults
     }
 
-    // 默认的；另一种（开关全拨到另一边：主显示器、空闲时也显示、列提示、不列菜单栏图标、不暂存文件、识字关掉、不垂歌名、强调色、不要收藏、
-    // 切到放歌的 App 时收起、提前 5 分钟、边框、月历 / 日程点 / 日历颜色 / 已拒绝都开、关掉一个日历、停 3.5 秒、强调色细条、
+    // 默认的（删掉了的那几行不列，SettingsItem.retired）；另一种（开关全拨到另一边：主显示器、空闲时也显示、列提示、不列菜单栏图标、不暂存文件、识字关掉、不垂歌名、强调色、不要收藏、
+    // 切到放歌的 App 时收起、提前 5 分钟、边框、月历、已拒绝都开、日程点和日历颜色关掉、关掉一个日历、停 3.5 秒、强调色细条、
     // 百分比、专注模式的几样反过来、系统提示全开、高级三样反过来）
     let usual = try prefs([:])
     let other = try prefs([
       Prefs.islandDisplay: Island.Display.main.rawValue, Prefs.islandIdleNotch: true,
       Prefs.islandShowsHistory: true, Prefs.islandMenuBarIcons: false,
-      Prefs.islandActionsOff: "recognizeText", Prefs.islandTrackPeek: false,
+      Prefs.islandShowsActions: false, Prefs.islandTrackPeek: false,
       Prefs.islandMediaColor: Island.MediaColor.accent.rawValue, Prefs.islandMusicFavorite: false,
       Prefs.islandNowPlayingHidesWhenActive: true, Prefs.islandNowPlaying: true,
       Prefs.islandNextEvent: true, Prefs.islandNextEventLead: 5,
       Prefs.islandEventAlert: NextEvent.StartAlert.glow.rawValue, Prefs.islandEventChime: true,
-      Prefs.islandHourlyChime: true, Prefs.islandCalendar: true, Prefs.islandCalendarDots: true,
-      Prefs.islandCalendarColors: true, Prefs.islandShowDeclined: true,
+      Prefs.islandHourlyChime: true, Prefs.islandCalendar: true, Prefs.islandCalendarDots: false,
+      Prefs.islandCalendarColors: false, Prefs.islandShowDeclined: true,
       Prefs.islandHiddenCalendars: "cal-hidden", Prefs.islandKeyLevels: true,
       Prefs.islandLevelStay: 3.5, Prefs.islandLevelAccent: true, Prefs.islandLevelPercent: true,
       Prefs.islandFocus: false, Prefs.islandFocusPinned: false, Prefs.islandFocusSleepSound: true,
@@ -91,7 +91,7 @@ extension SnapshotProbeTests {
       for (name, defaults) in [("", usual), ("-other", other)] {
         navigation.path = []
         try snapshot(
-          IslandTab(notch: true).defaultAppStorage(defaults).environment(navigation),
+          IslandTab(notch: true).settingsDefaults(defaults).environment(navigation),
           size: NSSize(width: 590, height: 900), dark: dark,
           to: "\(out)/settings-demo-island-page\(name)\(suffix).png")
         for subpage in SettingsSubpage.allCases where subpage.page == .island {
@@ -99,11 +99,11 @@ extension SnapshotProbeTests {
           if subpage == .islandCalendar {
             page = AnyView(
               NavigationStack { IslandCalendarPage(calendarAccess: true) }
-                .defaultAppStorage(defaults))
+                .settingsDefaults(defaults))
           } else {
             navigation.path = [subpage.route]
             page = AnyView(
-              IslandTab(keyStatus: .running, notch: true).defaultAppStorage(defaults)
+              IslandTab(keyStatus: .running, notch: true).settingsDefaults(defaults)
                 .environment(navigation))
           }
           try snapshot(
@@ -115,7 +115,7 @@ extension SnapshotProbeTests {
       }
       navigation.path = []
       try snapshot(
-        IslandTab(drawsAdvanced: true).defaultAppStorage(usual),
+        IslandTab(drawsAdvanced: true).settingsDefaults(other),
         size: NSSize(width: 480, height: 480),
         dark: dark, to: "\(out)/settings-demo-island-advanced\(suffix).png")
     }

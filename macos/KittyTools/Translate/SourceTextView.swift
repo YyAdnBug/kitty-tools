@@ -20,7 +20,7 @@ struct SourceTextView: NSViewRepresentable {
   @Binding var text: String
   /// true：Enter 提交、Shift+Enter / ⌘Enter 换行；false：Enter 换行（编辑正文）
   var submitsOnEnter = true
-  var fontSize: CGFloat = 14
+  var fontSize: CGFloat = Style.FontSize.body
   /// 文字离滚动区左右边的距离（NSTextView 的 textContainerInset.width，另有 lineFragmentPadding 5）：
   /// 外面框的左右内边距挪到这里，滚动条才贴框边
   var horizontalInset: CGFloat = 2

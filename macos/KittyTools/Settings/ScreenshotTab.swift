@@ -136,14 +136,14 @@ struct ScreenshotTab: View {
           if placement == Prefs.ShotPlacement.clothesline.rawValue, !keepsHistory {
             HStack(spacing: 8) {
               Text("晾衣绳挂的是截图历史，先打开截图历史")
-                .font(.system(size: 11))
+                .font(.system(size: Style.FontSize.caption))
                 .foregroundStyle(Color(nsColor: .systemOrange))
               Spacer(minLength: 0)
               Button("去打开") { navigation.open(.screenshotHistory) }
                 .buttonStyle(.plain)
                 .foregroundStyle(Style.brandInk)
                 .pointerStyle(.link)
-                .font(.system(size: 11))
+                .font(.system(size: Style.FontSize.caption))
             }
           }
           // 怎么叫出晾衣绳（2026-12-14 拍板 D1：用户嫌整条菜单栏都是触发器；12-17 正中换成刘海左边 / 右边）：只在选了晾衣绳时露出来，搜到时落到上一行
@@ -320,7 +320,7 @@ struct ScreenshotTab: View {
         if findsElements, !trusted {
           PermissionRow(
             title: "辅助功能", detail: "识别窗口里的元素要它；没授权时只认窗口",
-            symbol: "hand.raised.fill", color: Style.Family.command, granted: trusted
+            symbol: "hand.raised.fill", granted: trusted
           ) { Permissions.grant(.accessibility) }
         }
         SettingRow(
@@ -863,7 +863,7 @@ private struct JoinLinesPreview: View {
   var body: some View {
     let text = OCR.text(Self.sample, joined: joins)
     Text(text)
-      .font(.system(size: 12, design: .monospaced))
+      .font(.system(size: Style.FontSize.code, design: .monospaced))
       .foregroundStyle(.secondary)
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(8)

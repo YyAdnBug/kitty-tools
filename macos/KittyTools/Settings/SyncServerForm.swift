@@ -89,7 +89,7 @@ struct SyncServerForm: View {
             .foregroundStyle(Color(nsColor: .systemOrange))
         }
       }
-      .font(.caption)
+      .font(.subheadline)
       .fixedSize(horizontal: false, vertical: true)
     }
     .onDisappear { task?.cancel() }

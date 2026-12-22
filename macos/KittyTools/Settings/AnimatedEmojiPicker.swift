@@ -85,7 +85,7 @@ struct AnimatedEmojiPicker: View {
         } else {
           let found = EmojiPack.search(trimmed, in: all)
           if found.isEmpty {
-            Text("没有对上的动画表情").font(.callout).foregroundStyle(.secondary).padding(.top, 40)
+            Text("没有对上的动画表情").font(.body).foregroundStyle(.secondary).padding(.top, 40)
           }
           grid(found).padding(.horizontal, 12).padding(.bottom, 8)
         }

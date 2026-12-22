@@ -82,24 +82,21 @@ extension SnapshotProbeTests {
         AnyView(TrackpadGesturesTab(fixed: .init(), drawsAdvanced: true)), 900
       ),
     ]
-    let intros: [Feature] = [
-      .snippets, .finderMenu, .keepAwake, .transcribe, .bluetoothSnooze, .smoothScroll,
-      .appShortcuts,
-      .keyRemapping,
-    ]
+    let intros = Feature.plugins.sorted { $0.rawValue < $1.rawValue }
     let introPages = intros.map { plugin in
       (
         "b9-intro-\(plugin.rawValue)",
         AnyView(
           NavigationStack {
-            PluginIntroPage(plugin: plugin, granted: { _ in true })
+            PluginIntroPage(
+              plugin: plugin, granted: { _ in true }, showsMore: plugin == .transcribe)
           }), CGFloat(760)
       )
     }
     for (name, view, height) in pages + introPages {
       for dark in [false, true] {
         try snapshot(
-          view.defaultAppStorage(page).environment(navigation),
+          view.settingsDefaults(page).environment(navigation),
           size: NSSize(width: 640, height: height), dark: dark,
           to: "\(out)/\(name)\(dark ? "-dark" : "").png")
       }

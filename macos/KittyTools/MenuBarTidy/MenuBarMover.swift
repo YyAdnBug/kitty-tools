@@ -9,7 +9,9 @@
 //   只认自己发的那一下（mac-overlay-panel §11）。
 // - **26 起按下的位置要紧**（2026-12-22 用户 26 上点开一直说放不下；只读了 Thaw 2.x 的源码：26 起它按在落点、指针先挪过去，
 //   26 之前才按在屏幕外）：窗口归控制中心，隔着一个进程。两种按法轮着来，单数次按落点、双数次照旧按屏幕外；15 只用屏幕外。
-// - 按下、抬起各等它的窗口挪一下（最多 250 ms，26 上隔着控制中心，50 ms 不够；动了就走）；不成重来，最多 5 次、1.5 秒
+// - 按下、抬起各等它的窗口挪一下（最多 250 ms，26 上隔着控制中心，50 ms 不够；动了就走），松手后等邻居滑完再认落没落对
+//   （MenuBarSections.Landing）：26 上让位要滑约半秒，原来 200 ms 就认，放对了也当没成、又拖走，来回五趟最后报「挪不动」
+//   （2026-12-22 用户 26.7.4 的录屏逐帧量的）。不成重来，最多 5 次、2.5 秒
 //   （这期间指针藏着），中间对它 ⌘-点一下叫醒（照 Ice）。挪之前等修饰键、鼠标键松开，
 //   挪的时候藏指针、挪完放回原处。要辅助功能授权（插件本来就要）。
 
@@ -92,10 +94,10 @@ import AppKit
     return rect
   }
 
-  /// 把 item 挪到 neighbor 的左边 / 右边；挪成了 true（落在了那一边）
+  /// 把 item 挪到 neighbor 的左边 / 右边；挪成了 true（落在了那一边）。ours：邻居是自家的线、小箭头，落点要让开它的边（dropX）
   static func move(
     _ item: MenuBarSections.StatusWindow, to side: MenuBarSections.Side,
-    of neighbor: MenuBarSections.StatusWindow
+    of neighbor: MenuBarSections.StatusWindow, ours: Bool
   ) async -> Bool {
     // 用户还按着修饰键、鼠标键时不动（会混进这一拖），最多等 1 秒
     for _ in 0..<20 {
@@ -109,25 +111,39 @@ import AppKit
       if let pointer { CGWarpMouseCursorPosition(pointer) }
       CGDisplayShowCursor(CGMainDisplayID())
     }
-    let deadline = ContinuousClock.now + .milliseconds(1500)
+    let deadline = ContinuousClock.now + .milliseconds(2500)
     for attempt in 0..<5 where attempt == 0 || ContinuousClock.now < deadline {
       guard inputReleased, !Task.isCancelled, current(item) != nil else { return false }
       if attempt > 0 { await wake(item) }
       guard inputReleased, !Task.isCancelled, let current = current(neighbor) else { return false }
       let target = MenuBarSections.StatusWindow(id: neighbor.id, pid: neighbor.pid, frame: current)
-      if await moveOnce(item, to: side, of: target, pressAtTarget: pressesAtTarget(attempt)) {
-        // 落下以后邻居还要让位，等它排好再认（最多 200 ms）
-        for _ in 0..<10 {
-          if let moved = frame(of: item.id), let now = frame(of: neighbor.id),
-            MenuBarSections.landed(moved, side, of: now)
-          {
-            return true
-          }
-          try? await Task.sleep(for: .milliseconds(20))
-        }
-      }
+      await moveOnce(
+        item, to: side, of: target, inset: ours ? inset : 0, pressAtTarget: pressesAtTarget(attempt)
+      )
+      // 不管看没看到它动都认一次落点：已经放对了的再拖一次反而拖走
+      if await landed(item, side, of: neighbor) { return true }
     }
     return false
+  }
+
+  private static func landed(
+    _ item: MenuBarSections.StatusWindow, _ side: MenuBarSections.Side,
+    of neighbor: MenuBarSections.StatusWindow
+  ) async -> Bool {
+    var landing = MenuBarSections.Landing()
+    // 最多约 1 秒
+    for _ in 0..<50 {
+      if let result = landing.read(frame(of: item.id), side, of: frame(of: neighbor.id)) {
+        return result
+      }
+      try? await Task.sleep(for: .milliseconds(20))
+    }
+    return false
+  }
+
+  /// 落点让开自家的线的边（MenuBarSections.dropX）：只在 26 起；15 上正好按边一直是对的
+  private static var inset: CGFloat {
+    if #available(macOS 26, *) { 1 } else { 0 }
   }
 
   /// 第几次按在落点（文件头「26 起按下的位置要紧」）
@@ -138,13 +154,13 @@ import AppKit
   /// 按下（带 ⌘）、抬起在落点，各等它的窗口挪一下
   private static func moveOnce(
     _ item: MenuBarSections.StatusWindow, to side: MenuBarSections.Side,
-    of neighbor: MenuBarSections.StatusWindow, pressAtTarget: Bool
-  ) async -> Bool {
+    of neighbor: MenuBarSections.StatusWindow, inset: CGFloat, pressAtTarget: Bool
+  ) async {
     guard let source = CGEventSource(stateID: .hidSystemState), let start = frame(of: item.id)
-    else { return false }
+    else { return }
     permitRealInput()
     func edge(_ frame: CGRect) -> CGPoint {
-      CGPoint(x: side == .leftOf ? frame.minX : frame.maxX, y: frame.midY)
+      CGPoint(x: MenuBarSections.dropX(side, of: frame, inset: inset), y: frame.midY)
     }
     let press = pressAtTarget ? edge(neighbor.frame) : CGPoint(x: 20_000, y: 20_000)
     // 落点在屏幕外（挪回收着的那一段）时不挪指针：系统会把它夹到苹果菜单下面
@@ -156,7 +172,7 @@ import AppKit
     guard
       let down = event(
         .leftMouseDown, at: press, window: item.id, pid: item.pid, command: true, source: source)
-    else { return false }
+    else { return }
     // 按下以后邻居可能让了位，抬起按它这时候的边
     if await deliver(down, to: item.pid), await moved(item.id, from: start),
       let lifted = frame(of: item.id),
@@ -166,7 +182,7 @@ import AppKit
       await deliver(up, to: item.pid),
       await moved(item.id, from: lifted)
     {
-      return true
+      return
     }
     // 没成：在它自己那儿抬起，别让一次拖挂着
     if let here = frame(of: item.id),
@@ -176,7 +192,6 @@ import AppKit
     {
       release.post(tap: .cgSessionEventTap)
     }
-    return false
   }
 
   /// 挪不动时对它 ⌘-点一下（按下、抬起都在它自己那儿，不挪），有的 App 这样才接后面的拖（Ice 的 wakeUpItem）

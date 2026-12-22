@@ -9,6 +9,8 @@
 // 只读 Spotlight 给的属性（路径、名字、类型、日期），不 stat、不读文件，图标按类型取：桌面 / 文稿 / 下载里的
 // 文件搜到、显示都不碰文件本身；打开交给 NSWorkspace。
 // 查询在自己的串行队列上跑（文件末尾的 Spotlight，2026-11-24 用户反馈打「.xl」、删字都卡）：主线程只收拼好的 [Hit]。
+// 范围（issue #107，2026-12-22）：主目录，加上 设置 › 启动器 › 搜索范围 里另加的文件夹（外接盘、主目录外的资料夹；
+// `Prefs.launcherFileFolders`，默认一个都没有）。另加的盘没连着就不放进查询；另加的文件夹里只滤 `excludedFolders`。
 
 import AppKit
 import Synchronization
@@ -99,16 +101,58 @@ final class FileSearch {
     return (conditions + [notSystem]).joined(separator: " && ")
   }
 
-  /// 主目录外的、~/Library 里的（iCloud 云盘、第三方云盘除外）、路径上有 `excludedFolders` 的都不要
-  nonisolated static func isExcluded(_ path: String, home: String = NSHomeDirectory()) -> Bool {
-    guard path.hasPrefix(home + "/") else { return true }
-    let components = path.dropFirst(home.count + 1).split(separator: "/")
-    if components.first == "Library",
+  /// 不在搜索范围里的（主目录和另加的文件夹 folders 以外）、~/Library 里的（iCloud 云盘、第三方云盘除外）、路径上有
+  /// `excludedFolders` 的都不要。落在哪个范围里按最深的那个算：另加的文件夹在 ~/Library 里也照搜，它里面只滤 `excludedFolders`
+  nonisolated static func isExcluded(
+    _ path: String, home: String = NSHomeDirectory(), folders: [String] = []
+  ) -> Bool {
+    guard
+      let root = ([home] + folders).filter({ contains($0, path) }).max(by: { $0.count < $1.count }),
+      root != path
+    else { return true }
+    let components = path.dropFirst(root == "/" ? 1 : root.count + 1).split(separator: "/")
+    if root == home, components.first == "Library",
       !(components.count > 1 && ["Mobile Documents", "CloudStorage"].contains(components[1]))
     {
       return true
     }
     return components.dropLast().contains { excludedFolders.contains(String($0)) }
+  }
+
+  /// path 是 folder 本身或在它里面
+  nonisolated static func contains(_ folder: String, _ path: String) -> Bool {
+    path == folder || path.hasPrefix(folder == "/" ? "/" : folder + "/")
+  }
+
+  /// 另加的文件夹（设置 › 启动器 › 搜索范围，issue #107）：绝对路径，加的先后
+  static var folders: [String] {
+    UserDefaults.standard.stringArray(forKey: Prefs.launcherFileFolders) ?? []
+  }
+
+  /// 查询的范围：主目录，加上另加的文件夹里眼下连着的（/Volumes 下那块盘没挂着的跳过），已经在别的范围里的不重复加。
+  /// 至少有主目录：空数组是不限范围
+  nonisolated static func scopes(home: String, folders: [String], mounted: Set<String>) -> [String]
+  {
+    folders.reduce(into: [home]) { scopes, folder in
+      guard isConnected(folder, mounted: mounted), !scopes.contains(where: { contains($0, folder) })
+      else { return }
+      scopes.removeAll { contains(folder, $0) }
+      scopes.append(folder)
+    }
+  }
+
+  /// /Volumes 下的盘挂着没有（按挂载点比，不碰盘）；别的位置都算连着
+  nonisolated static func isConnected(_ folder: String, mounted: Set<String>) -> Bool {
+    let parts = folder.split(separator: "/", maxSplits: 2)
+    guard parts.count >= 2, parts[0] == "Volumes" else { return true }
+    return mounted.contains("/Volumes/" + parts[1])
+  }
+
+  /// 挂着的卷的挂载点（「/」「/Volumes/X」）。只列挂载表，不碰盘
+  nonisolated static func mountedVolumes() -> Set<String> {
+    Set(
+      (FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: [], options: []) ?? [])
+        .map(FileMoves.plainPath))
   }
 
   static func isFolder(_ contentType: String?) -> Bool {
@@ -252,14 +296,14 @@ final class FileSearch {
   }
 
   /// 「打开 Spotlight 设置」那一行（产品体检 B2）：文件搜索一个都没找到时接在后面，副标题写搜了哪些地方（照查询的范围和
-  /// isExcluded 写），↩ 打开 系统设置 › Spotlight；不另写一段说明
+  /// isExcluded 写；外接盘要另加，issue #107），↩ 打开 系统设置 › Spotlight；不另写一段说明
   static let spotlightTarget = "spotlight-settings"
   static let spotlightSettings = URL(
     string: AppCatalog.settingsScheme + "com.apple.Spotlight-Settings.extension")!
   static var spotlightItem: LauncherItem {
     LauncherItem(
       kind: .prompt, target: spotlightTarget, title: String(localized: "打开 Spotlight 设置"),
-      subtitle: String(localized: "搜的是主目录里 Spotlight 收录的文件，不含外接盘和 build、dist 这类目录"))
+      subtitle: String(localized: "搜的是主目录和设置里另加的文件夹，不含 build、dist 这类目录"))
   }
 
   /// 文件结果的几行（产品体检 B2）：还没问过授权时授权那一行排第一（接在最多 50 条后面看不见），问过、有被拒的照旧排最后；
@@ -348,7 +392,8 @@ final class FileSearch {
     let id = generation
     self.onResults = onResults
     let text = request.terms.isEmpty ? Self.recentQuery : Self.queryString(request.terms)
-    spotlight.start(text, terms: request.terms, used: used, id: id) { [weak self] hits in
+    spotlight.start(text, terms: request.terms, used: used, folders: Self.folders, id: id) {
+      [weak self] hits in
       Task { @MainActor in
         guard let self, self.generation == id else { return }
         self.onResults(hits)
@@ -393,21 +438,26 @@ nonisolated private final class Spotlight: Sendable {
   private static let lastUsedDateKey = "kMDItemLastUsedDate"
   private static let dateAddedKey = "kMDItemDateAdded"
 
-  /// terms、used：读完一批先在队列上挑一遍（FileSearch.shortlist），只把挑出来的交出去
+  /// terms、used：读完一批先在队列上挑一遍（FileSearch.shortlist），只把挑出来的交出去；folders：另加的文件夹
+  /// （连没连着在队列上看，FileSearch.scopes）
   func start(
-    _ text: String, terms: [String], used: Set<String>, id: Int,
+    _ text: String, terms: [String], used: Set<String>, folders: [String], id: Int,
     deliver: @escaping @Sendable ([FileSearch.Hit]) -> Void
   ) {
     latest.withLock { $0 = id }
     queue.addOperation { [self] in
       tearDown()
       guard latest.withLock({ $0 }) == id else { return }
+      let home = NSHomeDirectory()
+      let scopes = FileSearch.scopes(
+        home: home, folders: folders, mounted: folders.isEmpty ? [] : FileSearch.mountedVolumes()
+      ).map { $0 == home ? NSMetadataQueryUserHomeScope : $0 }
       // 查询整个在锁里建、起：NSMetadataQuery 不是 Sendable，在外面建好再放进来编译器不让（region 检查）
       let started = running.withLock { running in
         guard let predicate = NSPredicate(fromMetadataQueryString: text) else { return false }
         let query = NSMetadataQuery()
         query.predicate = predicate
-        query.searchScopes = [NSMetadataQueryUserHomeScope]
+        query.searchScopes = scopes
         query.sortDescriptors = [
           NSSortDescriptor(key: NSMetadataItemFSContentChangeDateKey, ascending: false)
         ]
@@ -427,7 +477,9 @@ nonisolated private final class Spotlight: Sendable {
             let finished = note.name == .NSMetadataQueryDidFinishGathering
             // 再排一次队：就算通知是在锁里（start / enableUpdates 时）同步发出来的，也只是排进队列，不会在锁里再进 collect
             self?.queue.addOperation { [weak self] in
-              self?.collect(id: id, finished: finished, terms: terms, used: used, deliver: deliver)
+              self?.collect(
+                id: id, finished: finished, terms: terms, used: used, folders: folders,
+                deliver: deliver)
             }
           }
         }
@@ -461,7 +513,7 @@ nonisolated private final class Spotlight: Sendable {
 
   /// 进度 / 收完：读到目前为止的全部（最多 processLimit 条）；收完或够数就停
   private func collect(
-    id: Int, finished: Bool, terms: [String], used: Set<String>,
+    id: Int, finished: Bool, terms: [String], used: Set<String>, folders: [String],
     deliver: @Sendable ([FileSearch.Hit]) -> Void
   ) {
     let hits: [FileSearch.Hit]? = running.withLock { running in
@@ -484,7 +536,7 @@ nonisolated private final class Spotlight: Sendable {
         }
         guard let item = query.result(at: index) as? NSMetadataItem,
           let path = item.value(forAttribute: NSMetadataItemPathKey) as? String,
-          !FileSearch.isExcluded(path)
+          !FileSearch.isExcluded(path, folders: folders)
         else { continue }
         let value = { query.value(ofAttribute: $0, forResultAt: index) }
         let dates = [NSMetadataItemFSContentChangeDateKey, Self.lastUsedDateKey, Self.dateAddedKey]

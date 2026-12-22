@@ -4,7 +4,7 @@
 // 文本（总是附带格式）→ 图片。在自家浮层里 ⌘C（翻译原文 / 译文、剪贴板备注等，走 NSText.copy 不经 Paster，
 // 复制那一刻记下 Paster.panelCopyChangeCount）来源记成本 App（没有来源）、不触发复制即译（体检 B20）；
 // 通用剪贴板过来的照常记、也不触发复制即译（第四轮体检 E17）。
-// 启动时直接对齐当前 changeCount，不把启动前就在剪贴板里的内容记一遍。
+// 启动时直接对齐当前 changeCount，不把启动前就在剪贴板里的内容记一遍（只有新装第一次打开引导时例外，recordCurrent）。
 // 两种暂停互不相干：pause() / resume() 给划词取词用；isUserPaused 是菜单栏「暂停记录剪贴板」（不存盘，重启自动恢复）。
 // 剪贴板这个功能关着（Feature）时 records 是 false：还在跑只为复制即译——过滤照旧（隐私标记、排除的 App、疑似密钥），
 // 只把新文字交给 onText、不入库；复制即译也用不上时 AppDelegate 直接 stop()。
@@ -133,7 +133,7 @@ final class ClipboardWatcher {
   var onChange: ((Int) -> Void)?
   private let store: ClipboardStore
   private var timer: Timer?
-  private var lastChangeCount = NSPasteboard.general.changeCount
+  private(set) var lastChangeCount = NSPasteboard.general.changeCount
   private var isPaused = false
 
   init(store: ClipboardStore) {
@@ -149,6 +149,19 @@ final class ClipboardWatcher {
       MainActor.assumeIsolated { self?.poll() }
     }
     timer?.tolerance = 0.1
+  }
+
+  /// 剪贴板里现有的那一条也记下（只在新装第一次打开引导时，AppDelegate.showWelcomeIfNeeded）：下一轮轮询照平时那条路走，
+  /// 隐私标记、疑似密钥这些过滤都在。先 start：它会对齐计数，晚于这里才起的话（启动时 applyFeatures 在引导之后）减的这一下
+  /// 就被冲掉了。系统设成每次读剪贴板都问的不读：不能一启动就弹框
+  func recordCurrent() {
+    if #available(macOS 15.4, *),
+      [.ask, .alwaysDeny].contains(NSPasteboard.general.accessBehavior)
+    {
+      return
+    }
+    start()
+    lastChangeCount -= 1
   }
 
   /// 剪贴板和复制即译都用不上时停掉轮询（AppDelegate.applyFeatures）

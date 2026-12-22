@@ -422,7 +422,7 @@ struct ReminderScreenView: View {
       .accessibilityHint("回车或 Esc 也是知道了")
     }
     .controlSize(.large)
-    .font(.system(size: 14, weight: .medium))
+    .font(.system(size: Style.FontSize.title, weight: .medium))
   }
 }
 

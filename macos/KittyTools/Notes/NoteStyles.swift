@@ -461,7 +461,7 @@ nonisolated enum NoteStyles {
 
   /// 套用时要的字体和颜色（一条便签的纸色、字号、Markdown 开关定下来的）
   struct Theme {
-    var font = NSFont.systemFont(ofSize: 15)
+    var font = NSFont.systemFont(ofSize: Style.FontSize.title)
     /// 墨
     var ink = NSColor.textColor
     /// 做完的任务、无序列表的符号

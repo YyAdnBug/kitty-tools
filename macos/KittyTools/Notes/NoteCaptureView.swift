@@ -55,14 +55,14 @@ struct NoteCaptureView: View {
       .accessibilityElement(children: .contain)
       .accessibilityLabel("记到哪")
     }
-    .font(.system(size: 13))
+    .font(.system(size: Style.FontSize.body))
   }
 
   /// 新便签的标题框（可不填）。不是面板呼出时聚焦的那个（焦点在正文），正文里按 Tab 才过来；这里 Tab / ↩ / ↓ 回正文
   /// （↩ 不保存），Esc 同正文里的 Esc。字的左边线和记到已有的便签时那行标题是同一条（截图自检量过，不用再让）
   private var titleField: some View {
     CommandTextField(
-      text: $model.title, placeholder: String(localized: "标题（可不填）"), fontSize: 13,
+      text: $model.title, placeholder: String(localized: "标题（可不填）"), fontSize: Style.FontSize.body,
       maxLength: Note.maxTitleLength, focusRequest: model.titleFocus,
       onCommand: { selector in
         switch selector {
@@ -196,7 +196,7 @@ struct NoteCaptureView: View {
       .accessibilityLabel("记下")
     }
     .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: model.notice)
-    .font(.system(size: 12))
+    .font(.system(size: Style.FontSize.caption))
     .lineLimit(1)
     .buttonStyle(.plain)
     .padding(.horizontal, Layout.margin)

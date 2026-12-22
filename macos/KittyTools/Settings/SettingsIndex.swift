@@ -68,6 +68,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case launcherKeys = "launcher.keys"
   case launcherAppAliases = "launcher.appAliases"
   case launcherFileSearch = "launcher.fileSearch"
+  case launcherFileScope = "launcher.fileScope"
+  case launcherFileFolders = "launcher.fileFolders"
   case launcherBrowsers = "launcher.browsers"
   case launcherWebSearch = "launcher.webSearch"
   case launcherScripts = "launcher.scripts"
@@ -444,10 +446,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         keys: [Prefs.homeGrouped], place: .subpage(.generalMenuBar))
     case .generalHomeTiles:
       Self.row(
-        .general, "主界面里的格子",
-        LocalizedStringResource("search.general.homeTiles", defaultValue: "主界面,隐藏,排序,顺序,左键"),
+        .general, Home.favoritesTitle,
+        LocalizedStringResource(
+          "search.general.homeTiles", defaultValue: "主界面,格子,图钉,快捷动作,右键菜单,刘海岛,隐藏,排序,顺序,左键"),
         // 放进来的启动器命令（Prefs.homeCommands）是用户攒的，恢复默认只管顺序和隐藏、不拿掉它们（第七轮体检 U2）
-        keys: [Prefs.homeOrder, Prefs.homeHidden],
+        keys: [Prefs.homeFavorites, Prefs.homeOrder, Prefs.homeHidden],
         place: .subpage(.generalMenuBar))
     case .generalDockIcon:
       // 2026-12-10 有人在 macOS 26.6.2 上问「关闭设置窗口，dock 的图标不消失」：原话补进搜索词、挪出「高级…」
@@ -674,6 +677,19 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource(
           "search.launcher.fileSearch",
           defaultValue: "文件,文件搜索,搜文件,找文件,open,find,文件夹授权,默认搜文件,直接搜文件,空格开头"))
+    case .launcherFileScope:
+      Self.row(
+        .launcher, "搜索范围",
+        LocalizedStringResource("search.launcher.fileScope", defaultValue: "文件搜索,搜文件,范围"))
+    case .launcherFileFolders:
+      // issue #107 的原话：外接盘、/Volumes、自定义目录
+      Self.row(
+        .launcher, "另外搜这些文件夹",
+        LocalizedStringResource(
+          "search.launcher.fileFolders",
+          defaultValue:
+            "外接盘,移动硬盘,外置硬盘,固态硬盘,U 盘,/Volumes,自定义目录,搜索目录,搜索范围,文件搜索,搜文件"),
+        place: .subpage(.launcherFileScope))
     case .launcherBrowsers:
       Self.row(
         .launcher, "浏览器书签与历史",
@@ -1147,7 +1163,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .remindersList:
       Self.row(
         .reminders, "提醒",
-        LocalizedStringResource("search.reminders.list", defaultValue: "定时,闹钟,倒计时"))
+        LocalizedStringResource("search.reminders.list", defaultValue: "定时,闹钟,倒计时,整点报时"))
     case .remindersSnooze:
       Self.row(
         .reminders, "「稍后」推多久",
@@ -1868,8 +1884,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         keys: [Prefs.islandFocusQuiet], place: .subpage(.islandFocus))
     case .islandActions:
       Self.row(
-        .island, "快捷动作", LocalizedStringResource("search.island.actions", defaultValue: "那一张,排序"),
-        keys: [Prefs.islandActionOrder, Prefs.islandActionsOff], place: .subpage(.islandActions))
+        .island, "快捷动作",
+        LocalizedStringResource("search.island.actions", defaultValue: "那一张,常用,按钮"),
+        keys: [Prefs.islandShowsActions])
     case .islandShowsHistory:
       Self.row(
         .island, "列出最近的提示",
@@ -2016,10 +2033,29 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       }
   }
 
+  /// 删掉了的选项（2026-12-22 界面做减法 D1，清单页 https://claude.ai/artifact/Qn5wd7QkQHoLnzH7ZLzeRk 「全部按建议删」）：
+  /// 没改过的人页面上、搜索里都没有这一行，效果就是默认值；改过的人照旧看得到、改得了（RetiredRows），改回默认后才没有。
+  /// 偏好键、导出、同步都照常。以后再删选项加在这里、那一行包一层 RetiredRows，别直接删键（改过的人会被悄悄改掉）
+  static let retired: Set<SettingsItem> = [
+    .islandLevelAccent, .islandLevelStay, .islandMediaColor, .islandTrackPeek,
+    .islandFocusWaveform, .islandFocusSleepSound, .islandHourlyChime, .islandCalendarDots,
+    .islandCalendarColors, .islandShowDeclined, .islandHoverDelay, .islandHaptics, .islandBlur,
+    .islandOutlined, .menuBarTidyHoverDelay, .menuBarTidyCollapseOnSwitch,
+    .menuBarTidyShowNewApps, .menuBarTidyPanelPlace, .dockPreviewSwitcherTitles,
+    .dockPreviewSwitcherBadges, .dockPreviewSwitcherDelay, .notesDeckPreview, .statusAnimations,
+    .statusExitHint, .translateHistoryLimit, .launcherShortcuts,
+  ]
+
+  /// 列不列这一行：删掉了的只在改过时列
+  func isListed(_ defaults: UserDefaults = .standard) -> Bool {
+    !Self.retired.contains(self) || SettingsReset.differs(info.keys, in: defaults)
+  }
+
   /// 这台 Mac 上、这会儿页面上有没有这一行（只在 macOS 26 上的、15.4 起才有的、多块屏才有的、截图功能开着才有的）：
   /// 没有的不列进搜索结果——点了只会换到一页、找不到那一行。跟着一个开关才露出来的另见 landing
   var isShown: Bool {
-    switch self {
+    guard isListed() else { return false }
+    return switch self {
     case .generalDockIcon: ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26
     case .generalClipboardAccess:
       if #available(macOS 15.4, *) { true } else { false }
@@ -2215,6 +2251,37 @@ extension View {
 
   /// 分组表单外面挂一个：要描的那一行在这张表单里时滚过去（不在的话 scrollTo 什么都不做）
   func settingsScrollTarget() -> some View { modifier(SettingsScrollTarget()) }
+}
+
+extension EnvironmentValues {
+  /// RetiredRows 看哪个偏好域（截图自检传临时的，同页面的 defaultAppStorage）
+  @Entry var settingsDefaults: UserDefaults = .standard
+}
+
+/// 删掉了的选项那几行（SettingsItem.retired）：改过才列。列出来以后就一直在，改回默认的那一下不从手底下消失，
+/// 换页回来、关掉设置窗再打开才没有。整组都是删掉了的，外面再包一层、把组标题也收掉
+struct RetiredRows<Content: View>: View {
+  let items: [SettingsItem]
+  @ViewBuilder let content: Content
+  @Environment(\.settingsDefaults) private var defaults
+  /// 截图自检单独画一页时没有导航状态
+  @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
+  @State private var wasListed = false
+
+  init(_ items: [SettingsItem], @ViewBuilder content: () -> Content) {
+    self.items = items
+    self.content = content()
+  }
+
+  var body: some View {
+    if wasListed || isListed {
+      content
+        .onAppear { wasListed = true }
+        .onChange(of: navigation?.closings) { wasListed = isListed }
+    }
+  }
+
+  private var isListed: Bool { items.contains { $0.isListed(defaults) } }
 }
 
 private struct SettingsAnchor: ViewModifier {

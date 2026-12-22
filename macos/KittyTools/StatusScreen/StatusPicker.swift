@@ -230,7 +230,7 @@ struct StatusPickerView: View {
       }
       .accessibilityLabel("进入选中的状态")
     }
-    .font(.system(size: 12))
+    .font(.system(size: Style.FontSize.caption))
     .lineLimit(1)
     .buttonStyle(.plain)
     .padding(.horizontal, StatusPicker.inset + StatusPicker.ring)
@@ -326,7 +326,7 @@ private struct PickerCard: View {
         HStack(spacing: 6) {
           if index < 9 { KeyCap("\(index + 1)") }
           Text(preset.displayTitle)
-            .font(.system(size: 13))
+            .font(.system(size: Style.FontSize.body))
             .foregroundStyle(selected ? .primary : .secondary)
             .lineLimit(1)
             .truncationMode(.tail)

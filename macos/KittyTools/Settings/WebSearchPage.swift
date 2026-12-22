@@ -28,7 +28,7 @@ struct WebSearchPage: View {
         title: "网页搜索与快捷链接",
         status: engines.isEmpty ? "还没有" : "\(Self.summary(engines))"
       ) {
-        KindTile(symbol: "globe", color: Style.Family.search, size: 40)
+        KindTile(symbol: "globe", color: Style.Family.text, size: 40)
       } trailing: {
         // 列表就是这一页：「+」挂在页头右边（拍板 5；点一行就推进去，不要「−」：删除在详情页、右键、⌫）
         ListEditBar { addMenu }.gated(by: .launcher)
@@ -242,11 +242,11 @@ private struct EngineListRow: View {
       SearchEngineDetail.tile(engine, size: 24)
       VStack(alignment: .leading, spacing: 1) {
         Text(title)
-          .font(.system(size: 13))
+          .font(.system(size: Style.FontSize.body))
           .foregroundStyle(
             engine.name.trimmingCharacters(in: .whitespaces).isEmpty ? .secondary : .primary)
         Text(problem ?? SearchEngineDetail.kindTitle(engine))
-          .font(.system(size: 11))
+          .font(.system(size: Style.FontSize.caption))
           .foregroundStyle(OrderedList.statusStyle(isProblem: problem != nil))
       }
       .lineLimit(1)

@@ -148,10 +148,10 @@ struct PasteQueueTests {
   @Test func statusMenuWhileQueued() {
     var state = LauncherItem.ActionState()
     state.features = Set(Feature.allCases)
-    let idle = StatusMenuLayout.entries(state)
+    let idle = StatusMenuLayout.entries(state, top: Home.defaultFavorites)
     #expect(!idle.contains(.action(.pasteNext)) && !idle.contains(.extra(.stopPasteQueue)))
     state.pasteQueue = "1 / 3"
-    let list = StatusMenuLayout.entries(state)
+    let list = StatusMenuLayout.entries(state, top: Home.defaultFavorites)
     #expect(Array(list.prefix(3)) == [.action(.pasteNext), .extra(.stopPasteQueue), .separator])
     #expect(list.filter { $0 == .action(.pasteNext) }.count == 1)
     #expect(list.contains(.action(.snippets)))

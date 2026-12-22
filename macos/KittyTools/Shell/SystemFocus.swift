@@ -385,7 +385,7 @@ import os
   /// extra：名字之外左边还占多少（专注模式的图标 41；电量低那种只有一句话的 21；音量、亮度、耳机的符号框宽 47）——
   /// 各种提示用哪个在 Island.Level.wing
   static func wing(for name: String, extra: CGFloat = 41) -> CGFloat {
-    let font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+    let font = NSFont.systemFont(ofSize: Style.FontSize.body, weight: .semibold)
     let width = (name as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
     return min(max(width + extra, Island.levelWing), 160)
   }

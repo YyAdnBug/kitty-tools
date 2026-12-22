@@ -115,7 +115,7 @@ struct SnippetExpandSection: View {
           failed: isTrusted && expander?.status == .failed)
       {
         Text(verbatim: warning)
-          .font(.caption)
+          .font(.subheadline)
           .foregroundStyle(Color(nsColor: .systemOrange))
           .frame(maxWidth: .infinity, alignment: .leading)
           .padding(.horizontal, 10)

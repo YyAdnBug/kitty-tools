@@ -152,7 +152,7 @@ struct LensView: View {
         CodeLens(text: model.displayText(of: item), json: form == .json, query: model.query)
       } else if Lens.isShort(item.text ?? "") {
         Text(highlighted(item.text ?? ""))
-          .font(.system(size: 13))
+          .font(.system(size: Style.FontSize.body))
           .lineSpacing(3)
           .lineLimit(2)
           // 给具体的颜色，同下面的长文本：层级色的字贴着裁切区的边时在截图自检里画成白的（clip-lens-wrapped），见 Lens.ink
@@ -163,7 +163,7 @@ struct LensView: View {
           Search.excerpt(of: text, query: model.query, before: 40, after: 600)
           ?? String(text.prefix(640))
         Text(highlighted(shown))
-          .font(.system(size: 13))
+          .font(.system(size: Style.FontSize.body))
           .lineSpacing(3)
           .foregroundStyle(Lens.ink)  // 渐隐遮罩里不能用层级色，见 fading
           .fixedSize(horizontal: false, vertical: true)
@@ -200,7 +200,7 @@ struct LensView: View {
           .help(model.prettyJSON ? "显示原文（这次呼出里一直有效）" : "美化 JSON")
       }
     }
-    .font(.system(size: 11))
+    .font(.system(size: Style.FontSize.caption))
     .foregroundStyle(.secondary)
   }
 
@@ -277,7 +277,7 @@ private struct CodeLens: View {
       ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
         HStack(alignment: .firstTextBaseline, spacing: 10) {
           Text("\(first + index + 1)")
-            .font(.system(size: 11, design: .monospaced))
+            .font(.system(size: Style.FontSize.caption, design: .monospaced))
             .foregroundStyle(Color(nsColor: .tertiaryLabelColor))  // 在渐隐遮罩里，见 fading
             .frame(width: digits * 7 + 2, alignment: .trailing)
           Text(line).fixedSize(horizontal: false, vertical: true)
@@ -298,7 +298,7 @@ private struct CodeLens: View {
     let shown = lines[first..<min(first + 10, lines.count)].map { String($0.prefix(300)) }
     let colored = SyntaxHighlight.attributed(
       shown.joined(separator: "\n"), language: json ? .json : .code,
-      font: .monospacedSystemFont(ofSize: 12, weight: .regular))
+      font: .monospacedSystemFont(ofSize: Style.FontSize.code, weight: .regular))
     var location = 0
     return (
       first,
@@ -328,7 +328,7 @@ private struct ColorLens: View {
         .overlay(shape.strokeBorder(Style.swatchRim, lineWidth: 1))
         .overlay {
           Text(values[0])
-            .font(.system(size: 22, weight: .semibold, design: .rounded))
+            .font(.system(size: Style.FontSize.heading, weight: .semibold, design: .rounded))
             .minimumScaleFactor(0.6)
             .lineLimit(1)
             .padding(.horizontal, 6)
@@ -362,7 +362,7 @@ private struct ColorLens: View {
     } label: {
       HStack(spacing: 6) {
         Text(values[index])
-          .font(.system(size: 11, design: .monospaced))
+          .font(.system(size: Style.FontSize.caption, design: .monospaced))
           .lineLimit(1)
           .truncationMode(.middle)
         Spacer(minLength: 4)
@@ -417,7 +417,7 @@ private struct FileStrip: View {
         VStack(alignment: .leading, spacing: 4) {
           FileThumbnail(path: path, side: 48).frame(width: 48, height: 48, alignment: .leading)
           Text(URL(filePath: path).lastPathComponent)
-            .font(.system(size: 11))
+            .font(.system(size: Style.FontSize.caption))
             .foregroundStyle(Lens.ink)  // 靠左后贴着正文区的边，见 Lens.ink
             .lineLimit(1)
             .truncationMode(.middle)
@@ -427,7 +427,7 @@ private struct FileStrip: View {
       }
       if paths.count > 6 {
         Text("+\(paths.count - 6)")
-          .font(.system(size: 12, weight: .medium))
+          .font(.system(size: Style.FontSize.caption, weight: .medium))
           .foregroundStyle(.secondary)
           .frame(height: 48)
       }

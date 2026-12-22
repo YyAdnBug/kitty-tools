@@ -1,14 +1,13 @@
 // AppDelegate 的启动辅助（第五轮体检 H1 从 AppDelegate.swift 拆出）：欢迎引导、单实例让位、每日备份的时机、打开数据库和便签库（打不开时问用户）。
 
 import AppKit
-import FinderSync
 import OSLog
 import SwiftUI
 
 extension AppDelegate {
   // MARK: 启动辅助
 
-  /// 首次安装打开欢迎引导（授权、快捷键；引导下面是通用页）。更新后第一次启动不开设置窗、不抢前台：
+  /// 首次安装打开欢迎引导（按一次 ⌥C、再试几个快捷键；引导下面是通用页）。更新后第一次启动不开设置窗、不抢前台：
   /// 刘海岛说「已更新到 x」+ 本版摘要（菜单栏图标照常弹一下），全文在菜单「关于 Kitty Tools」。
   /// 首次安装时「看过这一版」等引导走完才记（E1，settingsNavigation.onboardingClosed）：没走完就退出（授权屏幕录制后系统
   /// 要求重开）的，下次启动接着开引导、从做到的那一屏起；「登录时自动打开」按默认（开）注册，引导走完之前每次启动都补一次
@@ -26,9 +25,9 @@ extension AppDelegate {
       if LaunchAtLogin.isInstalled, LaunchAtLogin.isNotRegistered { try? LaunchAtLogin.set(true) }
       settingsNavigation.onboardingClosed = { [unowned self] in finishOnboarding() }
       firstInstall = true
-      onboardingStart = OnboardingView.resume(
-        reached: reached,
-        granted: OnboardingView.granted(OnboardingView.permissions(for: Feature.enabled)))
+      onboardingStart = reached ?? .welcome
+      // 引导请他按 ⌥C「看看你复制过什么」：剪贴板里现有的那一条先进历史，别让第一次打开就是空的
+      if reached == nil { watcher.recordCurrent() }
       showSettings(page: .general, onboarding: true)
       return
     }
@@ -109,12 +108,6 @@ extension AppDelegate {
     settingsNavigation.onboardingClosed = {}
     UserDefaults.standard.set(AboutTab.version, forKey: Prefs.lastSeenVersion)
     UserDefaults.standard.removeObject(forKey: Prefs.onboardingScreen)
-    // 引导里勾上了访达右键：引导的授权屏不管系统里的扩展（applyFeatures 那时也不弹），走完了说一声、带「去打开」
-    if Feature.finderMenu.isOn, !FIFinderSyncController.isExtensionEnabled {
-      island.show(
-        "访达右键还要在系统设置里打开一次", detail: "打开后在访达里右键就能看到", tone: .warning,
-        actions: [.init("去打开", opens: true) { FinderMenuTab.openExtensionSettings() }])
-    }
   }
 
   /// LaunchServices 不保证同一 bundle id 只跑一份（例如 DMG 里一份、/Applications 里又一份）：
