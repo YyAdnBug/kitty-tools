@@ -1295,7 +1295,7 @@ internal sealed partial class SelectionOverlayWindow : Window
 
     /// <summary>
     /// 样式托盘（mac StyleBar，PLAN-v9-annotate §4）：高 34、圆角 10，内容跟着工具换——有颜色的工具出 8 个色点 ｜ 三档
-    /// （细 / 中 / 粗，文字小 / 中 / 大，聚光灯浅 / 中 / 深）｜ 选项分段（空心 / 实心、无底 / 描边 / 底色、像素 / 模糊）。
+    /// （细 / 中 / 粗，文字小 / 中 / 大，聚光灯浅 / 中 / 深）｜ 选项分段（空心 / 实心 / 不透明、无底 / 描边 / 底色、模糊 / 像素 / 涂黑）。
     /// 选了工具或选中了标注时锚在那个工具按钮下方 6（栏在选区上方时在栏上方）。
     /// 换工具时位置和宽度 settle 滑过去、色点 / 粗细点选中时 pop 一下（PLAN-v11 C4，mac StyleBar）；减弱动态效果时直接换。
     /// </summary>
@@ -1324,7 +1324,7 @@ internal sealed partial class SelectionOverlayWindow : Window
     };
 
     private readonly List<(Border Ring, Border Dot, int Index)> _trayColors = new();
-    private readonly List<(Border Ring, Border Dot, int Index)> _trayWeights = new();
+    private readonly List<(Button Button, Border Ring, Border Dot, int Index)> _trayWeights = new();
     private readonly List<(Button Button, int Index)> _trayOptions = new();
     private AnnotationKind? _trayKind;
 
@@ -1369,7 +1369,9 @@ internal sealed partial class SelectionOverlayWindow : Window
                 var (button, ring, dot) = Swatch(new[] { 4.0, 7, 10 }[index], Theme.Shot.HudText, outlined: false, weightTitles[index]);
                 // 点三档清掉拖角改过的序号直径（S19）
                 button.Click += (_, _) => Restyle(style => style with { Weight = index, Diameter = null });
-                _trayWeights.Add((ring, dot, index));
+                button.Resources["ButtonBackgroundDisabled"] = new SolidColorBrush(Colors.Transparent);
+                button.IsEnabledChanged += (_, _) => button.Opacity = button.IsEnabled ? 1 : 0.35;
+                _trayWeights.Add((button, ring, dot, index));
                 _trayRow.Children.Add(button);
             }
         }
@@ -1535,10 +1537,12 @@ internal sealed partial class SelectionOverlayWindow : Window
             MarkSwatch(ring, dot, index == style.Color && style.Custom is null, animate: !rebuilt);
         }
 
-        foreach (var (ring, dot, index) in _trayWeights)
+        foreach (var (button, ring, dot, index) in _trayWeights)
         {
             // 拖角改过大小的序号三档都不亮（S19）
             MarkSwatch(ring, dot, index == style.Weight && !(owner == AnnotationKind.Counter && style.Diameter is not null), animate: !rebuilt);
+            // 打码涂黑没有强弱：三档灰掉，不藏（托盘不变宽，选项不从鼠标下面跑开；mac 80a58550）
+            button.IsEnabled = !AnnotationKinds.BlacksOut(owner, style);
         }
 
         UpdateTrayExtras(style, owner);

@@ -31,7 +31,13 @@ public sealed class AnnotationGeometryTests
             new[] { AnnotationKind.Text, AnnotationKind.Counter },
             AnnotationKinds.All.Where(kind => !AnnotationKinds.IsDragDrawn(kind)).ToArray());
         CollectionAssert.AreEqual(new[] { "无底", "描边", "底色" }, AnnotationKinds.OptionTitles(AnnotationKind.Text));
-        CollectionAssert.AreEqual(new[] { "像素", "模糊" }, AnnotationKinds.OptionTitles(AnnotationKind.Mosaic));
+        // PLAN-v50（mac 80a58550、02e7fa01）：打码多了「涂黑」，矩形、椭圆多了「不透明」；存盘的下标接着往后排，原来的不动
+        CollectionAssert.AreEqual(new[] { "像素", "模糊", "涂黑" }, AnnotationKinds.OptionTitles(AnnotationKind.Mosaic));
+        CollectionAssert.AreEqual(new[] { "空心", "实心", "不透明" }, AnnotationKinds.OptionTitles(AnnotationKind.Rectangle));
+        CollectionAssert.AreEqual(new[] { "空心", "实心", "不透明" }, AnnotationKinds.OptionTitles(AnnotationKind.Ellipse));
+        Assert.IsTrue(AnnotationKinds.BlacksOut(AnnotationKind.Mosaic, AnnotationStyle.Default with { Option = 2 }));
+        Assert.IsFalse(AnnotationKinds.BlacksOut(AnnotationKind.Mosaic, AnnotationStyle.Default with { Option = 1 }));
+        Assert.IsFalse(AnnotationKinds.BlacksOut(AnnotationKind.Rectangle, AnnotationStyle.Default with { Option = 2 }), "只有打码的才算");
         // PLAN-v18 S18（mac 43b0248e）：箭头多了「单头 · 双头」（以前没有选项，用户要的新功能）
         CollectionAssert.AreEqual(new[] { "单头", "双头" }, AnnotationKinds.OptionTitles(AnnotationKind.Arrow));
         Assert.AreEqual(8, AnnotationPalette.Argb.Length);
@@ -96,11 +102,14 @@ public sealed class AnnotationGeometryTests
         Assert.IsFalse(hollowEllipse.Contains(new PointD(200, 150), 1));
         Assert.IsFalse(hollowEllipse.Contains(new PointD(104, 196), 1)); // 外接矩形的角上不算
         Assert.IsTrue(Box(AnnotationKind.Ellipse, rect, option: 1).Contains(new PointD(200, 150), 1));
+        Assert.IsTrue(Box(AnnotationKind.Rectangle, rect, option: 2).Contains(new PointD(200, 150), 1), "不透明同实心");
+        Assert.IsTrue(Box(AnnotationKind.Ellipse, rect, option: 2).Contains(new PointD(200, 150), 1));
         // 聚光灯只认边（里面还要接着画别的标注），马赛克认整块
         var spotlight = Box(AnnotationKind.Spotlight, rect);
         Assert.IsTrue(spotlight.Contains(new PointD(299, 150), 1));
         Assert.IsFalse(spotlight.Contains(new PointD(200, 150), 1));
         Assert.IsTrue(Box(AnnotationKind.Mosaic, rect).Contains(new PointD(200, 150), 1));
+        Assert.IsTrue(Box(AnnotationKind.Mosaic, rect, option: 2).Contains(new PointD(200, 150), 1));
         // 线类
         var line = Segment(AnnotationKind.Line, new PointD(0, 0), new PointD(100, 0));
         Assert.IsTrue(line.Contains(new PointD(50, 5), 1));
@@ -195,6 +204,11 @@ public sealed class AnnotationGeometryTests
         Assert.AreEqual(12, (style with { TextSize = 12 }).Stepped(-1, AnnotationKind.Text).TextSize);
         Assert.AreEqual(2, style.Stepped(5, AnnotationKind.Rectangle).Weight);
         Assert.AreEqual(0, (style with { Weight = 0 }).Stepped(-1, AnnotationKind.Rectangle).Weight);
+        // 涂黑没有强弱：滚轮、A± 都不动它（不记撤销）
+        var black = style with { Option = 2 };
+        Assert.AreEqual(black, black.Stepped(1, AnnotationKind.Mosaic));
+        Assert.AreEqual(black, black.Stepped(-1, AnnotationKind.Mosaic));
+        Assert.AreEqual(2, (style with { Option = 1 }).Stepped(1, AnnotationKind.Mosaic).Weight);
         // S18（mac 43b0248e）：取的颜色画出来就是它，压在上面的字按亮度选黑白；没取过照预设色
         Assert.AreEqual(0xFF123456u, (style with { Custom = 0x123456 }).PaintArgb);
         Assert.AreEqual(0xFFFFFFFFu, (style with { Custom = 0x123456 }).InkArgb);
@@ -639,11 +653,15 @@ public sealed class AnnotationGeometryTests
         CollectionAssert.AreEquivalent(new[] { "text", "arrow" }, saved.Keys.ToArray());
         Assert.AreEqual("5,2,2", saved["text"]);
         saved["arrow"] = "9,1,0";
-        saved["rectangle"] = "1,1,5"; // 矩形只有两个选项
+        saved["rectangle"] = "1,1,5"; // 矩形只有三个选项
         saved["pen"] = "乱码";
         Assert.AreEqual(AnnotationStyle.Default, AnnotationStyle.Remembered(saved, AnnotationKind.Arrow));
         Assert.AreEqual(AnnotationStyle.Default, AnnotationStyle.Remembered(saved, AnnotationKind.Rectangle));
         Assert.AreEqual(AnnotationStyle.Default, AnnotationStyle.Remembered(saved, AnnotationKind.Pen));
+        // 打码第一次是模糊；选过涂黑，下次还是涂黑（PLAN-v50）
+        Assert.AreEqual(1, AnnotationStyle.Remembered(saved, AnnotationKind.Mosaic).Option);
+        AnnotationStyle.Remember(saved, AnnotationKind.Mosaic, AnnotationStyle.Default with { Option = 2 });
+        Assert.AreEqual(2, AnnotationStyle.Remembered(saved, AnnotationKind.Mosaic).Option);
     }
 
     [TestMethod]

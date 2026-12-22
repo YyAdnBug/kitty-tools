@@ -123,11 +123,11 @@ public readonly record struct AnnotationStyle(int Color, int Weight, int Option)
 
     /// <summary>
     /// 往大（step &gt; 0）/ 往小换一档（S15，mac stepped）：文字换字号（不在档位上的先落到相邻的那档），拖角改过大小的序号按 1.25 倍一档，
-    /// 别的换三档（到头不动）。A− / A+、Ctrl+= / Ctrl+-、滚轮都走这里。
+    /// 别的换三档（到头不动）；打码的「涂黑」没有强弱，原样返回。A− / A+、Ctrl+= / Ctrl+-、滚轮都走这里。
     /// </summary>
     public AnnotationStyle Stepped(int step, AnnotationKind kind)
     {
-        if (step == 0)
+        if (step == 0 || AnnotationKinds.BlacksOut(kind, this))
         {
             return this;
         }
@@ -278,16 +278,21 @@ public static class AnnotationKinds
     /// <summary>样式托盘的选项分段（Style.Option 是下标）；空 = 没有选项。</summary>
     public static string[] OptionTitles(AnnotationKind kind) => kind switch
     {
-        AnnotationKind.Rectangle or AnnotationKind.Ellipse => new[] { "空心", "实心" },
+        // 不透明（PLAN-v50，mac 02e7fa01）：同色不透明的底 + 描边，当色块用；它是能挪开的标注，不算打码。旧版本读到它画成空心
+        AnnotationKind.Rectangle or AnnotationKind.Ellipse => new[] { "空心", "实心", "不透明" },
         AnnotationKind.Text => new[] { "无底", "描边", "底色" },
-        AnnotationKind.Mosaic => new[] { "像素", "模糊" },
+        // 涂黑（PLAN-v50，mac 80a58550）：纯黑块，导出、历史里那一块不留原图的像素
+        AnnotationKind.Mosaic => new[] { "像素", "模糊", "涂黑" },
         AnnotationKind.Arrow => new[] { "单头", "双头" }, // PLAN-v18 S18（mac 43b0248e）
         _ => Array.Empty<string>(),
     };
 
-    /// <summary>托盘上选项从左到右的顺序（OptionTitles 的下标，下标存进了磁盘不能换）：打码把模糊排前面（mac optionOrder）。</summary>
+    /// <summary>托盘上选项从左到右的顺序（OptionTitles 的下标，下标存进了磁盘不能换）：打码把模糊排前面、涂黑在最后（mac optionOrder）。</summary>
     public static int[] OptionOrder(AnnotationKind kind)
-        => kind == AnnotationKind.Mosaic ? new[] { 1, 0 } : Enumerable.Range(0, OptionTitles(kind).Length).ToArray();
+        => kind == AnnotationKind.Mosaic ? new[] { 1, 0, 2 } : Enumerable.Range(0, OptionTitles(kind).Length).ToArray();
+
+    /// <summary>打码的「涂黑」（选项 2）：纯黑块，没有强弱——托盘上三档灰掉，滚轮不换档（mac blacksOut）。</summary>
+    public static bool BlacksOut(AnnotationKind kind, AnnotationStyle style) => kind == AnnotationKind.Mosaic && style.Option == 2;
 
     public static string[] WeightTitles(AnnotationKind kind) => kind switch
     {
@@ -352,7 +357,8 @@ public sealed record Annotation
 
     private bool IsSegment => Kind is AnnotationKind.Arrow or AnnotationKind.Line or AnnotationKind.Highlighter;
 
-    private bool Filled => Style.Option == 1;
+    /// <summary>只有矩形、椭圆用：实心、不透明都认整块。</summary>
+    private bool Filled => Style.Option != 0;
 
     // MARK: 几何
 

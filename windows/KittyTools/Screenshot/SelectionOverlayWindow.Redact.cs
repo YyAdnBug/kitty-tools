@@ -1,5 +1,6 @@
 // 截图遮罩里的一键打码（PLAN-v18 S17，mac ee303f55）：打码工具托盘最后的「自动」。识出选区里的字（OcrService，看的是屏幕上现在的样子），
-// 手机号、邮箱、银行卡号、身份证号各加一块普通打码标注（当前打码的样式），一起记一步撤销；找哪几段、换成哪几块在 Core Redaction。
+// 手机号、邮箱、银行卡号、身份证号各加一块普通打码标注（托盘上打码现在的样式：选着涂黑就是涂黑），一起记一步撤销；
+// 找哪几段、换成哪几块在 Core Redaction。
 // 识字途中：选区变了这次作废；拖着标注就等松手再落；复制、保存、钉图等它做完再出图（ScreenshotSession.SelectionPngAsync 等
 // RedactionDone），不让号码跟着图出去。
 using KittyTools.Core;
@@ -27,6 +28,7 @@ internal sealed partial class SelectionOverlayWindow
     private async Task RedactAsync()
     {
         CommitText();
+        var style = ShownStyle;
         var selection = _session.Selection;
         var rect = ScreenshotOutput.SelectionPixels(_screen, selection);
         var width = rect.Right - rect.Left;
@@ -63,9 +65,9 @@ internal sealed partial class SelectionOverlayWindow
             }
             else
             {
-                var style = _tool == AnnotationKind.Mosaic ? _style : AnnotationStyle.DefaultFor(AnnotationKind.Mosaic);
                 var added = areas.Select(box => new Annotation { Kind = AnnotationKind.Mosaic, Rect = box, Style = style }).ToList();
                 _document.Commit(_document.Items.Concat(added));
+                _document.SelectedId = null;
                 UpdateToolbarChrome();
                 _canvas.Invalidate();
                 message = T("打码了 {0} 处", added.Count);

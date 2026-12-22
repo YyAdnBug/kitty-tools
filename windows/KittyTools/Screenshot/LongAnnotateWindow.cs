@@ -1096,6 +1096,8 @@ internal sealed class LongAnnotateWindow
                 {
                     Content = titles[index],
                     FontWeight = shown.Weight == index ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
+                    // 打码涂黑没有强弱（同截图遮罩的托盘）
+                    IsEnabled = !AnnotationKinds.BlacksOut(kind, shown),
                 };
                 button.Click += (_, _) =>
                 {
@@ -1140,7 +1142,7 @@ internal sealed class LongAnnotateWindow
             panel.Children.Add(numbers);
         }
 
-        // 选项（C1，同截图遮罩的样式托盘）：空心 / 实心、无底 / 描边 / 底色、像素 / 模糊……没有的工具不出这一排
+        // 选项（C1，同截图遮罩的样式托盘）：空心 / 实心 / 不透明、无底 / 描边 / 底色、模糊 / 像素 / 涂黑……没有的工具不出这一排
         var optionTitles = AnnotationKinds.OptionTitles(kind).Select(title => T(title)).ToArray();
         if (optionTitles.Length > 0)
         {
@@ -1230,6 +1232,7 @@ internal sealed class LongAnnotateWindow
     private async Task RedactAsync()
     {
         CommitText();
+        var style = _document.Selected?.Style ?? _style;
         var bgra = _bgra;
         var width = _width;
         var height = _height;
@@ -1273,9 +1276,9 @@ internal sealed class LongAnnotateWindow
                 }
                 else
                 {
-                    var style = _tool == AnnotationKind.Mosaic ? _style : AnnotationStyle.DefaultFor(AnnotationKind.Mosaic);
                     var added = areas.Select(box => new Annotation { Kind = AnnotationKind.Mosaic, Rect = box, Style = style }).ToList();
                     _document.Commit(_document.Items.Concat(added));
+                    _document.SelectedId = null;
                     UpdateToolbar();
                     _view.Invalidate();
                     message = T("打码了 {0} 处", added.Count);

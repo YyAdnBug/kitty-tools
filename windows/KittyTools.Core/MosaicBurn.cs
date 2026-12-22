@@ -4,6 +4,7 @@
 // 「模糊」那一档（PLAN-v18 S16，mac e378bbe6）：缩到每格「半径 / 2」取平均成小图，在小图上做 σ = 1 格的高斯（边上按最近的格子往外延），
 // 再平滑放大——看着就是高斯模糊，格子比高斯能留住的最细笔画还粗，信息在缩小时已经丢了（直接对原图高斯，反锐化能认回字）。
 // 屏幕上画的和打进原图的用同一张模糊过的小图（BlurredGrid），屏幕上三次插值放大、打进原图双线性放大，看着一样。
+// 「涂黑」那一档（PLAN-v50，mac 80a58550）不看原图：框的四边往外取整，那一块填纯黑，边上不留半透的原图像素。
 namespace KittyTools.Core;
 
 public static class MosaicBurn
@@ -27,6 +28,26 @@ public static class MosaicBurn
         }
 
         return count == 0 ? ((byte)0, (byte)0, (byte)0) : ((byte)(r / count), (byte)(g / count), (byte)(b / count));
+    }
+
+    /// <summary>「涂黑」盖住哪些像素：rect 的四边往外取整，夹在 width × height 里（屏幕上画的和打进原图的同一块）。</summary>
+    public static (int Left, int Top, int Right, int Bottom) Cover(RectD rect, int width, int height)
+        => ((int)Math.Clamp(Math.Floor(rect.X), 0, width), (int)Math.Clamp(Math.Floor(rect.Y), 0, height),
+            (int)Math.Clamp(Math.Ceiling(rect.Right), 0, width), (int)Math.Clamp(Math.Ceiling(rect.Bottom), 0, height));
+
+    /// <summary>把 rect 这一块涂成纯黑，写进 target——参数同 Apply（不取原图的颜色，只要它多大）。透明度不动。</summary>
+    public static void BlackOut(
+        int sourceWidth, int sourceHeight, RectD rect,
+        byte[] target, int targetWidth, int targetHeight, int offsetX, int offsetY)
+    {
+        var (left, top, right, bottom) = Cover(rect, sourceWidth, sourceHeight);
+        for (var y = Math.Max(top, offsetY); y < Math.Min(bottom, offsetY + targetHeight); y++)
+        {
+            for (var x = Math.Max(left, offsetX); x < Math.Min(right, offsetX + targetWidth); x++)
+            {
+                target.AsSpan(((y - offsetY) * targetWidth + (x - offsetX)) * 4, 3).Clear();
+            }
+        }
     }
 
     /// <summary>高斯核（σ = 1 格，取到 ±3 格），加起来是 1。</summary>
