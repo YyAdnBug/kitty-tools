@@ -5392,7 +5392,7 @@ internal sealed partial class SettingsWindow : Window
         var releases = new HyperlinkButton { Content = T("打开发布页") };
         releases.Click += (_, _) => LauncherOpeners.Start(ReleasesPage);
         links.Children.Add(releases);
-        // PLAN-v9 G4：重看欢迎引导（三屏的那个对话框，「登录时自动打开」跟着现在的状态）。
+        // PLAN-v9 G4：重看欢迎引导（从第一屏开始，「登录时自动打开」跟着现在的状态）。
         var welcome = new HyperlinkButton { Content = T("重看欢迎引导") };
         welcome.Click += (_, _) => _ = ShowOnboardingAsync(firstRun: false);
         links.Children.Add(welcome);
