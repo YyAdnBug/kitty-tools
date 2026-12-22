@@ -1097,6 +1097,21 @@ struct SnapshotProbeTests {
         size: NSSize(width: 590, height: 900), dark: dark,
         to: "\(out)/settings-launcher-scripts-page\(suffix).png")
       navigation.path = []
+      // 搜索范围子页（issue #107）：另加了三个文件夹、其中一块盘没连着；一个都没加的样子
+      try snapshot(
+        NavigationStack {
+          FileScopePage(
+            fixed: (
+              ["/Volumes/资料盘", "/Volumes/Work Disk/Projects", "/Users/Shared/素材"],
+              ["/", "/Volumes/资料盘"]
+            ))
+        }.environment(navigation),
+        size: NSSize(width: 590, height: 420), dark: dark,
+        to: "\(out)/settings-launcher-file-scope\(suffix).png")
+      try snapshot(
+        NavigationStack { FileScopePage(fixed: ([], ["/"])) }.environment(navigation),
+        size: NSSize(width: 590, height: 320), dark: dark,
+        to: "\(out)/settings-launcher-file-scope-empty\(suffix).png")
       try snapshot(
         LauncherTab(drawsAdvanced: true).settingsDefaults(engines).environment(navigation),
         size: NSSize(width: 480, height: 480), dark: dark,

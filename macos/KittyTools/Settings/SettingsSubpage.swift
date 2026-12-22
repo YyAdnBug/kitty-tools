@@ -18,6 +18,7 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
   case translateLookup = "translate.lookup"
   case translateHistory = "translate.history"
   case launcherScripts = "launcher.scripts"
+  case launcherFileScope = "launcher.fileScope"
   case notesDeck = "notes.deck"
   case dockPreviewSwitcher = "dockPreview.switcher"
   case islandMedia = "island.media"
@@ -34,7 +35,7 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
       .general
     case .screenshotCapture, .screenshotHistory, .screenshotUpload: .screenshot
     case .translateServices, .translateLookup, .translateHistory: .translate
-    case .launcherScripts: .launcher
+    case .launcherScripts, .launcherFileScope: .launcher
     case .notesDeck: .notes
     case .dockPreviewSwitcher: .dockPreview
     case .islandMedia, .islandCalendar, .islandLevels, .islandFocus, .islandNotices:
@@ -56,6 +57,7 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
     case .translateLookup: "查词与朗读"
     case .translateHistory: "翻译历史"
     case .launcherScripts: "脚本命令"
+    case .launcherFileScope: "搜索范围"
     case .notesDeck: "屏幕边缘"
     case .dockPreviewSwitcher: "外观与窗口"
     case .islandMedia: "正在播放"
@@ -82,6 +84,7 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
     case .translateLookup: "character.book.closed.fill"
     case .translateHistory: "clock.fill"
     case .launcherScripts: "terminal.fill"
+    case .launcherFileScope: "externaldrive.fill"
     case .notesDeck: "sidebar.right"
     case .dockPreviewSwitcher: "rectangle.on.rectangle"
     case .islandMedia: "music.note"

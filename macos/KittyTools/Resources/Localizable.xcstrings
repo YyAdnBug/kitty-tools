@@ -9047,6 +9047,40 @@
         }
       }
     },
+    "search.launcher.fileFolders" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "外接盘,移动硬盘,外置硬盘,固态硬盘,U 盘,/Volumes,自定义目录,搜索目录,搜索范围,文件搜索,搜文件"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "external drive,external disk,portable drive,SSD,USB drive,/Volumes,custom folders,search folders,search scope,file search,find files"
+          }
+        }
+      }
+    },
+    "search.launcher.fileScope" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "文件搜索,搜文件,范围"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "file search,find files,scope"
+          }
+        }
+      }
+    },
     "search.launcher.fileSearch" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -13760,6 +13794,16 @@
         }
       }
     },
+    "「open」「find」和空格开头的文件搜索也搜这些文件夹和它们的子文件夹。node_modules、build 这类目录照旧不搜。盘没连接时跳过。外接盘要被 Spotlight 建了索引才搜得到。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File search (“open”, “find”, or a leading space) also looks in these folders and their subfolders. Folders like node_modules and build are still skipped. Drives that aren’t connected are skipped. External drives must be indexed by Spotlight to show results."
+          }
+        }
+      }
+    },
     "「吸附到网格并整理」要它；访达工具栏上的「Kitty Tools」按钮在 iCloud 云盘、网盘的文件夹里也要它，才知道你选中了什么" : {
       "localizations" : {
         "en" : {
@@ -15703,6 +15747,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Home"
+          }
+        }
+      }
+    },
+    "主目录和另加的 %lld 个文件夹" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Home and %lld added folder"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Home and %lld added folders"
+                }
+              }
+            }
           }
         }
       }
@@ -22937,6 +23003,16 @@
         }
       }
     },
+    "另外搜这些文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Also Search These Folders"
+          }
+        }
+      }
+    },
     "另外跳过的" : {
       "localizations" : {
         "en" : {
@@ -23407,6 +23483,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Only the password saved in this Mac’s keychain changes. Synced data stays, and syncing resumes right away."
+          }
+        }
+      }
+    },
+    "只搜主目录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home folder only"
           }
         }
       }
@@ -40303,12 +40389,12 @@
         }
       }
     },
-    "搜的是主目录里 Spotlight 收录的文件，不含外接盘和 build、dist 这类目录" : {
+    "搜的是主目录和设置里另加的文件夹，不含 build、dist 这类目录" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Home folder only, not external drives or build/dist folders"
+            "value" : "Home and folders added in Settings, not build/dist folders"
           }
         }
       }
@@ -40579,6 +40665,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Search Results"
+          }
+        }
+      }
+    },
+    "搜索范围" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Scope"
           }
         }
       }
@@ -48706,6 +48802,16 @@
         }
       }
     },
+    "没有另加的文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No added folders"
+          }
+        }
+      }
+    },
     "没有可导出的记录" : {
       "localizations" : {
         "en" : {
@@ -50752,6 +50858,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add Command…"
+          }
+        }
+      }
+    },
+    "添加外接盘上的文件夹时，系统可能会问一次能不能访问。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When you add a folder on an external drive, macOS may ask once for access."
           }
         }
       }
@@ -63470,6 +63586,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The selected items no longer exist, or the desktop can’t be written to"
+          }
+        }
+      }
+    },
+    "选中的文件夹连同子文件夹都会被搜到" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files in the selected folders and their subfolders will show up in search"
           }
         }
       }

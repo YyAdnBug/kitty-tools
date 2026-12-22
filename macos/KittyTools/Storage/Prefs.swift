@@ -66,6 +66,9 @@ enum Prefs {
   /// 启动器路径模式里点过「允许读取」外接盘、网络盘（2026-11-18，PathBrowser）：之后才去读 /Volumes 下的盘（系统可能弹框）。
   /// 这台电脑自己的，**不注册默认值**（不导出、不同步）
   static let launcherVolumesAllowed = "launcherVolumesAllowed"
+  /// 启动器文件搜索另外搜的文件夹（issue #107，2026-12-22，设置 › 启动器 › 搜索范围）：绝对路径的数组，加的先后。
+  /// 跟着这台 Mac 插的盘走，**不注册默认值**（不导出、不同步）
+  static let launcherFileFolders = "launcherFileFolders"
   /// 计算器汇率换算用的那一天的汇率表（ExchangeRates.Table 的 JSON）：取来的缓存，**不注册默认值**（不导出、不同步）
   static let launcherExchangeRates = "launcherExchangeRates"
   /// 计算器汇率换算用过的货币（代码，最近的在前，最多 8 种）：货币候选排前面；这台电脑自己的，**不注册默认值**
