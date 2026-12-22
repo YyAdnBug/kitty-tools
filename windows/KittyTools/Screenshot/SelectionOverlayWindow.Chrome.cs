@@ -1,11 +1,10 @@
 // 截图遮罩里贴着选区的控件（PLAN-v9-annotate §7、PLAN-v9 S4 / S5，第 5e 批；主体在 SelectionOverlayWindow.cs）：
 // - 尺寸胶囊（U7，mac SizeField）：像素宽高，调整选区时点数字就地变成两个输入框（Tab 切、Enter 生效、Esc 放弃、点别处提交），
-//   右边「自由 ▾」比例菜单（自由 / 1:1 / 4:3 / 3:2 / 16:9 / 9:16），选了立刻套用并锁住；
+//   右边「自由 ▾」比例菜单（自由 / 1:1 / 4:3 / 3:2 / 16:9 / 9:16），选了立刻套用并锁住；按住拖开在 Drag.cs；
 // - 工具栏放哪（U5）、松手 40 ms 后长出来 / 拖动选区时淡出让位（U4）；当前工具的底块在工具间滑动（U3）；
 // - 读屏播报（U10）、切到录屏（S5）。
-// - 工具栏拖开、按 H 藏起（PLAN-v29 S2，mac c507bb96 issue #65）：最左头一个把手，把手、按钮之间、两头按住拖（拖开 3 DIP 才算），
-//   拖到的位置只管这个选区（选区没了、选区外拖开重新框、D 选上次区域时作废），双击回到贴着选区；H 藏起工具栏、样式托盘和调整阶段的
-//   尺寸胶囊（框选、悬停时照常），快捷键照常，再按一次从选区那条边长回来。录屏的录制条不能拖、H 不管。
+// - 工具栏拖开（最左头一个把手；录制条、译文卡片、尺寸胶囊也能拖，见 Drag.cs）、按 H 藏起（PLAN-v29 S2，mac c507bb96 issue #65）：H 藏起
+//   工具栏、样式托盘和调整阶段的尺寸胶囊（框选、悬停时照常），快捷键照常，再按一次从选区那条边长回来。录屏的录制条 H 不管。
 // Windows 版全 App 不做「从小放大」（Motion.cs 文件头）：mac 的 pop 在这里是淡入 + 6 px 位移，底块收起是淡出。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -33,7 +32,10 @@ internal sealed partial class SelectionOverlayWindow
     private TextBox _widthBox = null!;
     private TextBox _heightBox = null!;
     private Button _ratioButton = null!;
-    private readonly TextBlock _ratioText = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _ratioText = new() { FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center };
+    private readonly FontIcon _ratioChevron = new() { Glyph = Glyphs.ChevronDown, FontSize = 8, VerticalAlignment = VerticalAlignment.Center };
+    /// <summary>胶囊里面那一层（底、内圈描边）：右边留多少跟着有没有比例钮换。</summary>
+    private Border _sizeInner = null!;
     private bool _sizeEditing;
     private bool _sizeInteractive;
 
@@ -43,15 +45,6 @@ internal sealed partial class SelectionOverlayWindow
     /// <summary>松手后等那 40 ms 的工具栏：藏着的就先别露出来（不然整亮一下再淡入）。</summary>
     private bool _toolbarPending;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _toolbarTimer;
-
-    /// <summary>拖开的工具栏左上角（DIP，PLAN-v29 S2）：这个选区里一直按它摆（SelectionChrome.DraggedToolbar 夹在屏内）；null = 贴着选区。</summary>
-    private PointD? _toolbarOrigin;
-
-    /// <summary>按在工具栏空白处时：按下的点、栏当时的左上角；拖开了没有；上一下没拖开的单击是什么时候按的（认双击）。</summary>
-    private (Windows.Foundation.Point Start, PointD Origin)? _barPress;
-    private bool _barDragging;
-    private long _barPressedAt;
-    private long _barClickedAt;
 
     /// <summary>藏着工具栏（会话上记的，H 键）：只在截图里算。</summary>
     private bool BarsHidden => _session.BarsHidden && _session.Mode == ScreenshotMode.Capture;
@@ -72,11 +65,14 @@ internal sealed partial class SelectionOverlayWindow
         FontFamily = SizeFont,
         FontSize = 12,
         FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-        Foreground = new SolidColorBrush(Theme.Shot.HudText),
+        Foreground = new SolidColorBrush(Theme.Shot.HudLabel),
         VerticalAlignment = VerticalAlignment.Center,
     };
 
-    /// <summary>尺寸胶囊：HUD 底、圆角 6、高 26；[宽] × [高] | 比例 ▾。</summary>
+    /// <summary>
+    /// 尺寸胶囊（mac SizeField）：HUD 底、内外两圈描边、圆角 6、高 26；左边 8 ｜ 宽 × 高（件间 2）｜ 6 ｜ 比例钮（高 18、圆角 4、左右 5）｜ 4，
+    /// 没有比例钮时右边 8。数字和比例钮自己不接指针：整块按住能拖，没拖开的松手才按位置算点了哪个（Drag.cs）；读屏、键盘照常按得动它们。
+    /// </summary>
     private Border BuildSizeCapsule()
     {
         _widthLabel = SizeLabel(_widthText, T("宽度（像素），点一下输入"), height: false);
@@ -94,38 +90,30 @@ internal sealed partial class SelectionOverlayWindow
             Text = "×",
             FontFamily = SizeFont,
             FontSize = 12,
-            Foreground = new SolidColorBrush(Theme.Argb(153, 255, 255, 255)),
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = new SolidColorBrush(Theme.Shot.HudSecondaryLabel),
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(2, 0, 2, 0),
         };
         AutomationProperties.SetAccessibilityView(times, AccessibilityView.Raw);
 
-        _ratioText.Foreground = new SolidColorBrush(Theme.Shot.HudText);
         var ratioContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3 };
         ratioContent.Children.Add(_ratioText);
-        ratioContent.Children.Add(new FontIcon
-        {
-            Glyph = Glyphs.ChevronDown,
-            FontSize = 8,
-            Foreground = new SolidColorBrush(Theme.Shot.HudTextMuted),
-            VerticalAlignment = VerticalAlignment.Center,
-        });
+        ratioContent.Children.Add(_ratioChevron);
         _ratioButton = new Button
         {
             Content = ratioContent,
-            Height = 20,
+            Height = 18,
             MinWidth = 0,
             MinHeight = 0,
-            Padding = new Thickness(6, 0, 6, 0),
+            Padding = new Thickness(5, 0, 5, 0),
             CornerRadius = new CornerRadius(4),
             BorderThickness = new Thickness(0),
-            Background = new SolidColorBrush(Colors.Transparent),
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(4, 0, 0, 0),
+            Margin = new Thickness(6, 0, 0, 0),
             AllowFocusOnInteraction = false,
+            IsHitTestVisible = false,
         };
-        AutomationProperties.SetName(_ratioButton, T("选区比例"));
-        ToolTipService.SetToolTip(_ratioButton, T("锁住选区比例"));
         _ratioButton.Click += (_, _) => ShowRatioMenu();
 
         var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -133,18 +121,25 @@ internal sealed partial class SelectionOverlayWindow
         row.Children.Add(times);
         row.Children.Add(heightCell);
         row.Children.Add(_ratioButton);
+        _sizeInner = new Border
+        {
+            CornerRadius = new CornerRadius(5.5),
+            Background = new SolidColorBrush(Theme.Shot.HudFill),
+            BorderBrush = new SolidColorBrush(Theme.Shot.HudStroke),
+            BorderThickness = new Thickness(Theme.Shot.HudStrokeWidth),
+            Child = row,
+        };
         var capsule = new Border
         {
             Height = 26,
             CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(4, 0, 3, 0),
-            Background = new SolidColorBrush(Theme.Shot.LabelBackground),
-            BorderBrush = new SolidColorBrush(Theme.Shot.HudStroke),
-            BorderThickness = new Thickness(Theme.Shot.HudStrokeWidth),
-            Child = row,
+            BorderBrush = new SolidColorBrush(Theme.Shot.HudOutline),
+            BorderThickness = new Thickness(0.5),
+            Child = _sizeInner,
             Visibility = Visibility.Collapsed,
         };
         Canvas.SetZIndex(capsule, 10);
+        DragSizeCapsule(capsule, times);
         return capsule;
     }
 
@@ -156,23 +151,23 @@ internal sealed partial class SelectionOverlayWindow
             Height = 20,
             MinWidth = 0,
             MinHeight = 0,
-            Padding = new Thickness(3, 0, 3, 0),
-            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(0),
             BorderThickness = new Thickness(0),
             Background = new SolidColorBrush(Colors.Transparent),
             AllowFocusOnInteraction = false,
+            IsHitTestVisible = false,
         };
         AutomationProperties.SetName(button, name);
         button.Click += (_, _) => BeginSizeEditing(height);
         return button;
     }
 
-    /// <summary>就地输入的框：等宽 12、白 0.10 底，有焦点时 1 DIP 粉 0.75 的边（mac 焦点环）。</summary>
+    /// <summary>就地输入的框：等宽 12、没有底色、放得下 5 位数，有焦点时 1 DIP 强调色 0.75 的边（mac 焦点环，外面那圈淡光没画）。</summary>
     private TextBox SizeBox(string name)
     {
         var box = new TextBox
         {
-            Width = 54,
+            Width = 48,
             Height = 20,
             MinWidth = 0,
             MinHeight = 0,
@@ -188,8 +183,8 @@ internal sealed partial class SelectionOverlayWindow
             MaxLength = 5,
             SelectionHighlightColor = new SolidColorBrush(Theme.Argb(102, Accent.R, Accent.G, Accent.B)),
         };
-        var fill = new SolidColorBrush(Theme.Argb(26, 255, 255, 255));
-        var white = new SolidColorBrush(Theme.Shot.HudText);
+        var fill = new SolidColorBrush(Colors.Transparent);
+        var white = new SolidColorBrush(Theme.Shot.HudLabel);
         foreach (var key in new[] { "TextControlBackground", "TextControlBackgroundPointerOver", "TextControlBackgroundFocused" })
         {
             box.Resources[key] = fill;
@@ -335,8 +330,10 @@ internal sealed partial class SelectionOverlayWindow
             return;
         }
 
-        // 藏着工具栏（H）：调整阶段的尺寸胶囊也藏，框选 / 拖边 / 平移时、悬停窗口时照常（PLAN-v29 S2）
-        if (BarsHidden && hovered is null && !_sizeEditing && _drag is not (DragKind.Draw or DragKind.Resize or DragKind.Move))
+        // 调整选区时（正框着的不算）：数字能点、整块能拖、出比例钮
+        var adjusting = hovered is null && _drag != DragKind.Draw && _session.Mode is ScreenshotMode.Capture or ScreenshotMode.Record;
+        // 藏着工具栏（H）：调整时尺寸胶囊也藏，框选、悬停窗口时照常（PLAN-v29 S2）
+        if (BarsHidden && adjusting && !_sizeEditing)
         {
             _sizeCapsule.Visibility = Visibility.Collapsed;
             return;
@@ -345,15 +342,23 @@ internal sealed partial class SelectionOverlayWindow
         var selection = hovered ?? _session.Selection;
         _widthText.Text = Math.Round(selection.Width).ToString(System.Globalization.CultureInfo.InvariantCulture);
         _heightText.Text = Math.Round(selection.Height).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        _ratioText.Text = SelectionChrome.RatioTitle(_session.LockedRatio);
+        // 比例钮：没锁时一块淡底，锁着是强调色 0.9 + 压在上面的字色（mac SizeField.show）
+        var ratio = SelectionChrome.RatioTitle(_session.LockedRatio);
         var locked = _session.LockedRatio is not null;
-        _ratioButton.Background = new SolidColorBrush(locked ? Accent : Colors.Transparent);
-        _ratioButton.Visibility = hovered is not null || _session.Mode is ScreenshotMode.Ocr or ScreenshotMode.Translate
-            ? Visibility.Collapsed
-            : Visibility.Visible;
+        _ratioText.Text = ratio;
+        _ratioText.Foreground = _ratioChevron.Foreground = new SolidColorBrush(locked ? OnShotAccent : Theme.Shot.HudLabel);
+        _ratioButton.Background = new SolidColorBrush(locked ? Theme.Argb(230, Accent.R, Accent.G, Accent.B) : Theme.Shot.ChipFill);
+        AutomationProperties.SetName(_ratioButton, T("比例：{0}", ratio));
+        Windows.Foundation.Size Fit(bool chip)
+        {
+            _ratioButton.Visibility = chip ? Visibility.Visible : Visibility.Collapsed;
+            _sizeInner.Padding = new Thickness(7, 0, chip ? 3 : 7, 0);
+            _sizeCapsule.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            return _sizeCapsule.DesiredSize;
+        }
+
         _sizeCapsule.Visibility = Visibility.Visible;
-        _sizeCapsule.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-        var size = _sizeCapsule.DesiredSize;
+        var size = Fit(adjusting && !_sizeEditing);
         var screenWidth = _screen.Width / _scale;
         var screenHeight = _screen.Height / _scale;
         var avoid = new List<RectD>();
@@ -363,9 +368,14 @@ internal sealed partial class SelectionOverlayWindow
             avoid.Add(new RectD((screenWidth - hintWidth) / 2, 10, hintWidth, 34));
         }
 
-        if (_toolbar.Visibility == Visibility.Visible)
+        // 拖选区时淡出让位的栏不占地方（mac 只算露着的）
+        if (_toolbar.Visibility == Visibility.Visible && !_toolbarYielding)
         {
             avoid.Add(new RectD(Canvas.GetLeft(_toolbar), Canvas.GetTop(_toolbar), _toolbar.DesiredSize.Width, _toolbar.DesiredSize.Height));
+            if (_styleTray.Visibility == Visibility.Visible)
+            {
+                avoid.Add(_trayFrame);
+            }
         }
 
         // 译文卡片（PLAN-v18 S9）挂在选区外，常和尺寸胶囊在同一边：胶囊让开
@@ -376,12 +386,29 @@ internal sealed partial class SelectionOverlayWindow
 
         // 数字写整个选区的物理像素（X5），位置围着落在这块屏上的那一段（PLAN-v30 §4）
         var dip = ToDip(hovered is null ? VisiblePart(selection) : selection);
-        var (x, y, interactive) = SelectionChrome.SizeCapsule(
-            new RectD(dip.X, dip.Y, dip.Width, dip.Height), size.Width, size.Height, screenWidth, screenHeight, avoid);
+        var area = new RectD(dip.X, dip.Y, dip.Width, dip.Height);
+        double x, y;
+        var interactive = true;
+        if (adjusting && _sizeOrigin is { } dragged)
+        {
+            // 拖过：这个选区里一直按拖到的地方（夹在屏内 10，同拖过的工具栏）
+            (x, y, _) = SelectionChrome.DraggedToolbar(dragged.X, dragged.Y, size.Width, size.Height, area, screenWidth, screenHeight);
+        }
+        else
+        {
+            (x, y, interactive) = SelectionChrome.SizeCapsule(
+                area, size.Width, size.Height, screenWidth, screenHeight, avoid, sidesFirst: _card is not null);
+            if (!interactive && !_sizeEditing)
+            {
+                // 哪儿都放不下、压在选区里：只读，不出比例钮
+                Fit(chip: false);
+            }
+        }
+
         Canvas.SetLeft(_sizeCapsule, x);
         Canvas.SetTop(_sizeCapsule, y);
         // 框选、拖边时只读、不接点（不挡拖动）；放不下只能压在选区里时也只读
-        _sizeInteractive = interactive && _drag == DragKind.None && hovered is null;
+        _sizeInteractive = interactive && adjusting && _drag == DragKind.None;
         _sizeCapsule.IsHitTestVisible = _sizeInteractive || _sizeEditing;
     }
 
@@ -401,7 +428,7 @@ internal sealed partial class SelectionOverlayWindow
             _toolbarYielding = false;
             _toolbarPending = false;
             // 选区没了（右键清掉、换到别的屏）：拖开的位置作废
-            _toolbarOrigin = null;
+            ForgetDragged();
             UpdateSizeCapsule();
             return;
         }
@@ -428,7 +455,7 @@ internal sealed partial class SelectionOverlayWindow
         var dip = ToDip(VisiblePart(_session.Selection));
         var tray = _session.Mode == ScreenshotMode.Capture ? 6 + 34 : 0;
         var selection = new RectD(dip.X, dip.Y, dip.Width, dip.Height);
-        var (x, y, side) = _toolbarOrigin is { } dragged && _session.Mode == ScreenshotMode.Capture
+        var (x, y, side) = _toolbarOrigin is { } dragged
             ? SelectionChrome.DraggedToolbar(dragged.X, dragged.Y, size.Width, size.Height, selection, _screen.Width / _scale, _screen.Height / _scale)
             : SelectionChrome.Toolbar(
                 selection, size.Width, size.Height, tray, _screen.Width / _scale, _screen.Height / _scale,
@@ -621,8 +648,8 @@ internal sealed partial class SelectionOverlayWindow
                 RefuseWipe(T("有标注时不跳到别的屏"));
                 break;
             default:
-                // 选上次区域：拖开的工具栏回到贴着选区（PLAN-v29 S2）
-                _toolbarOrigin = null;
+                // 选上次区域：拖开的工具栏、尺寸胶囊回到贴着选区（PLAN-v29 S2）
+                ForgetDragged();
                 Invalidate();
                 Announce(T("已选中上次的区域"));
                 break;
@@ -721,74 +748,6 @@ internal sealed partial class SelectionOverlayWindow
         ToolTipService.SetToolTip(grip, key is null ? T("拖动挪开，双击回到原位") : T("拖动挪开，双击回到原位（{0} 隐藏）", key));
         AutomationProperties.SetAccessibilityView(grip, AccessibilityView.Raw);
         return grip;
-    }
-
-    /// <summary>按在工具栏空白处（把手、按钮之间、两头）：记下来，拖开 3 DIP 才算拖（PLAN-v29 S2）。</summary>
-    private void OnBarPressed(object sender, PointerRoutedEventArgs e)
-    {
-        var point = e.GetCurrentPoint(_root);
-        if (!point.Properties.IsLeftButtonPressed || _drag != DragKind.None)
-        {
-            return;
-        }
-
-        _barPress = (point.Position, new PointD(Canvas.GetLeft(_toolbar), Canvas.GetTop(_toolbar)));
-        _barDragging = false;
-        _barPressedAt = Environment.TickCount64;
-        _toolbar.CapturePointer(e.Pointer);
-        e.Handled = true;
-    }
-
-    private void OnBarMoved(object sender, PointerRoutedEventArgs e)
-    {
-        if (_barPress is not { } press)
-        {
-            return;
-        }
-
-        var point = e.GetCurrentPoint(_root).Position;
-        var (dx, dy) = (point.X - press.Start.X, point.Y - press.Start.Y);
-        if (!_barDragging && Math.Abs(dx) + Math.Abs(dy) < 3)
-        {
-            return;
-        }
-
-        _barDragging = true;
-        _toolbarOrigin = new PointD(press.Origin.X + dx, press.Origin.Y + dy);
-        PositionToolbar();
-        UpdateStyleTray();
-        e.Handled = true;
-    }
-
-    /// <summary>松手：拖过的就留在那儿；没拖开的单击和上一下没拖开的单击在系统双击间隔里 = 双击，回到贴着选区。</summary>
-    private void OnBarReleased(object sender, PointerRoutedEventArgs e)
-    {
-        if (_barPress is null)
-        {
-            return;
-        }
-
-        _barPress = null;
-        _toolbar.ReleasePointerCaptures();
-        e.Handled = true;
-        if (_barDragging)
-        {
-            _barClickedAt = 0;
-            Announce(T("已挪开工具栏"));
-            return;
-        }
-
-        if (_toolbarOrigin is not null && _barPressedAt - _barClickedAt <= GetDoubleClickTime())
-        {
-            _barClickedAt = 0;
-            _toolbarOrigin = null;
-            PositionToolbar();
-            UpdateStyleTray();
-            Announce(T("工具栏回到选区旁"));
-            return;
-        }
-
-        _barClickedAt = _barPressedAt;
     }
 
     /// <summary>

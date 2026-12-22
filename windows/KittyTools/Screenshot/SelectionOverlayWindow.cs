@@ -1026,8 +1026,8 @@ internal sealed partial class SelectionOverlayWindow : Window
     /// <summary>
     /// 工具栏（mac EditorToolbar，PLAN-v9-annotate U1 / U2）：左段把手 ｜ 10 个工具 ｜ 撤销、重做；右段识字、翻译、长截图、录屏、钉图 ｜
     /// 存储 + ▾ ｜（从历史打开时「完成」）取消、拷贝（粉色实心圆钮）。翻译、录屏功能关着时没有它们的按钮。当前工具是一块在工具间滑动的底块（U3）。
-    /// 把手、按钮之间、两头按住能拖开工具栏（PLAN-v29 S2，Chrome.cs 的 OnBarPressed）；按钮自己接点按。
-    /// 录屏模式只有录制条：四个开关 ｜ 取消、开始（粉色实心圆钮 + 圆点），不能拖。
+    /// 把手、按钮之间、两头按住能拖开工具栏，双击回去（Drag.cs）；按钮自己接点按。
+    /// 录屏模式只有录制条：四个开关 ｜ 取消、开始（粉色实心圆钮 + 圆点），没有把手，同样能拖（PLAN-v50）。
     /// </summary>
     private Border BuildToolbar()
     {
@@ -1217,19 +1217,11 @@ internal sealed partial class SelectionOverlayWindow : Window
         {
             Padding = new Thickness(0),
             Background = new SolidColorBrush(Colors.Transparent),
-            Child = row,
+            Child = DragSurface(row),
             Visibility = Visibility.Collapsed,
         };
         Canvas.SetZIndex(toolbar, 10);
-        if (_session.Mode != ScreenshotMode.Record)
-        {
-            // 按钮把按下标成 Handled、冒不上来：只有把手、按钮之间、两头会拖（PLAN-v29 S2）
-            toolbar.PointerPressed += OnBarPressed;
-            toolbar.PointerMoved += OnBarMoved;
-            toolbar.PointerReleased += OnBarReleased;
-            toolbar.PointerCaptureLost += (_, _) => _barPress = null;
-        }
-
+        DragToolbar(toolbar);
         return toolbar;
     }
 
@@ -1327,6 +1319,9 @@ internal sealed partial class SelectionOverlayWindow : Window
     private readonly List<(Button Button, Border Ring, Border Dot, int Index)> _trayWeights = new();
     private readonly List<(Button Button, int Index)> _trayOptions = new();
     private AnnotationKind? _trayKind;
+
+    /// <summary>托盘摆在哪（DIP，露着时才算数）。</summary>
+    private RectD _trayFrame;
 
     /// <summary>换了工具就重排托盘的内容（mac StyleBar.rebuild）。</summary>
     private void RebuildTray(AnnotationKind kind)
@@ -1517,6 +1512,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         if (kind is not { } owner || _toolbar.Visibility != Visibility.Visible || _session.Mode != ScreenshotMode.Capture)
         {
             _styleTray.Visibility = Visibility.Collapsed;
+            UpdateSizeCapsule();
             return;
         }
 
@@ -1581,7 +1577,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             y = above ? toolbarTop + barHeight + 6 : toolbarTop - size.Height - 6;
         }
 
-        // 栏在选区旁边：托盘夹在那一侧、不伸进选区（SelectionChrome.TrayLane）；否则夹在屏内 10（mac 10，PLAN-v42）
+        // 栏在选区旁边：托盘夹在那一侧、不伸进选区；栏在选区里：夹在选区里离边 8（SelectionChrome.TrayLane）；否则夹在屏内 10（mac 10，PLAN-v42）
         var (laneMin, laneMax) = (10.0, _screen.Width / _scale - 10);
         var selectionDip = ToDip(VisiblePart(_session.Selection));
         if (_session.SelectionScreen == _screen &&
@@ -1595,6 +1591,9 @@ internal sealed partial class SelectionOverlayWindow : Window
         var trayTop = Math.Clamp(y, 0, Math.Max(0, _screen.Height / _scale - size.Height));
         Canvas.SetLeft(_styleTray, x);
         Canvas.SetTop(_styleTray, trayTop);
+        // 尺寸胶囊让着托盘（mac barFrames 算上它）
+        _trayFrame = new RectD(x, trayTop, size.Width, size.Height);
+        UpdateSizeCapsule();
         if (rebuilt && wasShown && !double.IsNaN(oldLeft) && !double.IsNaN(oldTop))
         {
             Motion.SlideFrom(_styleTray, oldLeft - x, oldTop - trayTop, MotionCurve.Settle);
@@ -2819,8 +2818,8 @@ internal sealed partial class SelectionOverlayWindow : Window
             _restore = _session.SelectionScreen == _screen ? _session.Selection : null;
             _document.SelectedId = null;
             _drag = DragKind.Draw;
-            // 选区外拖开重新框：拖开的工具栏回到贴着选区（PLAN-v29 S2，mac isAdjusting = false）
-            _toolbarOrigin = null;
+            // 选区外拖开重新框：拖开的工具栏、尺寸胶囊回到贴着选区（PLAN-v29 S2，mac isAdjusting = false）
+            ForgetDragged();
         }
 
         if (_drag == DragKind.PickText)
@@ -3175,10 +3174,10 @@ internal sealed partial class SelectionOverlayWindow : Window
     }
 
     /// <summary>
-    /// 录制条现在在屏幕上的哪（物理像素）：录制 HUD 接在它原来的位置、右边线对齐（PLAN-v43，mac RecordingHUD 用录制条的摆法）；
+    /// 录制条现在在屏幕上的哪（物理像素）、是不是人拖开的：录制 HUD 接在它原来的位置、右边线对齐（PLAN-v43，mac RecordingHUD 用录制条的摆法）；
     /// 不是录屏、录制条没露着是 null。
     /// </summary>
-    internal PixelBounds? RecordBarBounds()
+    internal (PixelBounds Bar, bool Dragged)? RecordBarBounds()
     {
         if (_session.Mode != ScreenshotMode.Record || _toolbar.Visibility != Visibility.Visible || _toolbar.ActualWidth <= 0)
         {
@@ -3187,8 +3186,8 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         var left = _screen.Bounds.Left + (int)Math.Round(Canvas.GetLeft(_toolbar) * _scale);
         var top = _screen.Bounds.Top + (int)Math.Round(Canvas.GetTop(_toolbar) * _scale);
-        return new PixelBounds(left, top,
-            left + (int)Math.Round(_toolbar.ActualWidth * _scale), top + (int)Math.Round(_toolbar.ActualHeight * _scale));
+        return (new PixelBounds(left, top,
+            left + (int)Math.Round(_toolbar.ActualWidth * _scale), top + (int)Math.Round(_toolbar.ActualHeight * _scale)), _toolbarOrigin is not null);
     }
 
     /// <summary>

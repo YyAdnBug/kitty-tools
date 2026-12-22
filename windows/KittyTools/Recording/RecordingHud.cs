@@ -41,8 +41,10 @@ internal sealed partial class RecordingHud
     /// <summary>
     /// 录制条在屏幕上的位置（遮罩关之前 ScreenshotSession 记下来的，物理像素）：HUD 接在这里、右边线对着它（PLAN-v43，mac 用录制条的摆法，
     /// 靠右、居中都对得上）。用一次就清掉；没有（录制条没露着）时按 HudPlacement 摆。
+    /// Dragged：录制条是人拖开的（PLAN-v50，mac barCorner）——接在它那里，压过这块屏记着的 HUD 拖到的位置，但不记成这块屏的位置
+    /// （录制条拖开只管那一个选区）。
     /// </summary>
-    internal static PixelBounds? Anchor { get; set; }
+    internal static (PixelBounds Bar, bool Dragged)? Anchor { get; set; }
 
     /// <summary>HUD 高 40（同录制条和 mac）。</summary>
     private const double HeightDip = 40;
@@ -246,13 +248,13 @@ internal sealed partial class RecordingHud
         var pixels = Math.Max(1, (int)Math.Ceiling(HudFrame.ContentWidth(_root) * display.Scale));
         int x;
         int y;
-        if (Dragged.TryGetValue(work.ToString(), out var at))
+        if (anchor?.Dragged != true && Dragged.TryGetValue(work.ToString(), out var at))
         {
             // 这块屏上拖过：放回拖到的地方（右边线、底边），夹在工作区里
             x = HudPlacement.RightAnchoredX(at.X - reservePixels, pixels, work.Left, work.Right);
             y = Math.Clamp(at.Y - height, work.Top, Math.Max(work.Top, work.Bottom - height));
         }
-        else if (anchor is { } bar)
+        else if (anchor?.Bar is { } bar)
         {
             // 接在录制条的位置：右边线对着它（倒数时再往左让一个 ■），竖着对齐它的中线
             x = HudPlacement.RightAnchoredX(bar.Right - reservePixels, pixels, work.Left, work.Right);

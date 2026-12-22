@@ -89,8 +89,8 @@ public static class SelectionChrome
 
     /// <summary>
     /// 样式托盘横着夹在哪（PLAN-v29 S2，mac placeBars 的 lane）：栏在选区旁边（栏的底边落在选区上下之间、整条在选区左边或右边）
-    /// 就夹在那一侧、离选区和屏幕边各 10，不伸进选区；那一侧放不下托盘、或栏不在旁边给 null（照旧夹在屏内）。
-    /// ponytail: mac 栏进了选区底部时托盘也夹在选区里，Windows 原来就夹在屏内，没跟。
+    /// 就夹在那一侧、离选区和屏幕边各 10，不伸进选区；栏在选区里就夹在选区里、离左右两边 8，不压能拖的边（PLAN-v50）；
+    /// 那一块放不下托盘、或栏在选区外面的上下给 null（夹在屏内）。
     /// </summary>
     public static (double Min, double Max)? TrayLane(RectD bar, RectD selection, double trayWidth, double screenWidth)
     {
@@ -99,70 +99,46 @@ public static class SelectionChrome
             return null;
         }
 
-        (double Min, double Max) lane;
-        if (bar.Right <= selection.X)
-        {
-            lane = (ToolbarGap, selection.X - ToolbarGap);
-        }
-        else if (bar.X >= selection.Right)
-        {
-            lane = (selection.Right + ToolbarGap, screenWidth - ToolbarGap);
-        }
-        else
-        {
-            return null;
-        }
-
+        var lane = bar.Right <= selection.X
+            ? (Min: ToolbarGap, Max: selection.X - ToolbarGap)
+            : bar.X >= selection.Right
+                ? (Min: selection.Right + ToolbarGap, Max: screenWidth - ToolbarGap)
+                : (Min: selection.X + 8, Max: selection.Right - 8);
         return lane.Max - lane.Min >= trayWidth ? lane : null;
     }
 
     /// <summary>
-    /// 尺寸胶囊（mac-whisker §6，PLAN-v18 S5 / mac d5f7c388）：先放选区外面——左上角外 8 → 右侧外 8 → 左侧外 8（和上边对齐，比胶囊矮的选区
-    /// 竖直居中）→ 左下角外 8；外面都放不下或压到 avoid（工具栏、顶部提示）才放进选区（离左、上各 8，选区四周都留得出 8 才放）；
-    /// 再不行放进选区、只读（Interactive = false：不挡拖边和平移）。以前进选区排在左右两侧前面，上面被占着时它挡住要截的字。
+    /// 尺寸胶囊放哪（PLAN-v50，mac b40d8215 sizeFieldOrigin）：一律贴着选区左边那条线——左上角外 8 → 左下角外 8 → 选区里离左、上各 8
+    /// （选区四周都留得出 8 才放：不盖角手柄和能拖的边）→ 左侧外 8 → 右侧外 8（又高又窄、里面也放不下时才去：和上边对齐，比胶囊矮的
+    /// 选区竖直居中，夹在屏内）。用户「先下面再里面」：原来上面放不下就先去右侧，看着像乱跑。
+    /// 挂着译文卡片时（sidesFirst）两侧排在选区里前面：上面被卡片占着时它进了选区、挡住译文。出屏、左右各放宽 6 以后挡到 avoid（工具栏、
+    /// 样式托盘、译文卡片、顶部提示）的不要；都不行放进选区、只读（Interactive = false：不挡拖边和平移）。
     /// </summary>
     public static (double X, double Y, bool Interactive) SizeCapsule(
-        RectD selection, double width, double height, double screenWidth, double screenHeight, IReadOnlyList<RectD> avoid)
+        RectD selection, double width, double height, double screenWidth, double screenHeight, IReadOnlyList<RectD> avoid,
+        bool sidesFirst = false)
     {
-        bool Fits(double x, double y)
+        var left = Math.Max(0, Math.Min(selection.X, screenWidth - width));
+        var side = Math.Max(0, Math.Min(Math.Min(selection.Y, selection.MidY - height / 2), screenHeight - height));
+        var sides = new[] { (selection.X - SizeGap - width, side), (selection.Right + SizeGap, side) };
+        var inside = selection.Width >= width + SizeGap * 2 && selection.Height >= height + SizeGap * 2
+            ? new[] { (selection.X + SizeGap, selection.Y + SizeGap) }
+            : Array.Empty<(double, double)>();
+        var candidates = new List<(double X, double Y)>
         {
-            if (x < 0 || y < 0 || x + width > screenWidth || y + height > screenHeight)
+            (left, selection.Y - SizeGap - height),
+            (left, selection.Bottom + SizeGap),
+        };
+        candidates.AddRange(sidesFirst ? sides : inside);
+        candidates.AddRange(sidesFirst ? inside : sides);
+        foreach (var candidate in candidates)
+        {
+            var (x, y) = (Math.Round(candidate.X), Math.Round(candidate.Y));
+            var padded = new RectD(x - 6, y, width + 12, height);
+            if (x >= 0 && y >= 0 && x + width <= screenWidth && y + height <= screenHeight && !avoid.Any(other => Overlaps(padded, other)))
             {
-                return false;
+                return (x, y, true);
             }
-
-            var box = new RectD(x, y, width, height);
-            return !avoid.Any(other => Overlaps(box, other));
-        }
-
-        var aboveY = selection.Y - SizeGap - height;
-        var left = Math.Min(selection.X, Math.Max(0, screenWidth - width));
-        if (Fits(left, aboveY))
-        {
-            return (Math.Round(left), Math.Round(aboveY), true);
-        }
-
-        var sideY = selection.Height < height ? selection.MidY - height / 2 : selection.Y;
-        if (Fits(selection.Right + SizeGap, sideY))
-        {
-            return (Math.Round(selection.Right + SizeGap), Math.Round(sideY), true);
-        }
-
-        if (Fits(selection.X - SizeGap - width, sideY))
-        {
-            return (Math.Round(selection.X - SizeGap - width), Math.Round(sideY), true);
-        }
-
-        var belowY = selection.Bottom + SizeGap;
-        if (Fits(left, belowY))
-        {
-            return (Math.Round(left), Math.Round(belowY), true);
-        }
-
-        if (selection.Width >= width + SizeGap * 2 && selection.Height >= height + SizeGap * 2 &&
-            Fits(selection.X + SizeGap, selection.Y + SizeGap))
-        {
-            return (Math.Round(selection.X + SizeGap), Math.Round(selection.Y + SizeGap), true);
         }
 
         return (Math.Round(Math.Clamp(selection.X + SizeGap, 0, Math.Max(0, screenWidth - width))),

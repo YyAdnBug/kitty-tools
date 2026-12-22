@@ -2,7 +2,8 @@
 // 翻完总挂着：全部排得下时只是一条窄栏——「译文」｜看原文（点一下图上换回原文、再点换回译文，不重新请求）｜拷贝全部译文｜✕；
 // 有到字号下限也放不下的段时，标题换成「放不下的 N 段译文」，下面每段一行原文（次要色、一行、末尾省略）+ 译文全文（13，能选中），
 // 最高到屏幕高度的四成，再多在卡片里滚动。只在截图页上，不进出图（出的是当时看到的那张图）。
-// 放哪：SelectionChrome.TranslationCard（工具栏另一侧、放不下挂栏外面、都放不下进选区左下角）。
+// 放哪：SelectionChrome.TranslationCard（工具栏另一侧、放不下挂栏外面、都放不下进选区左下角）；边距、标题、原文那行按住能拖开，
+// 双击回到贴着选区（Drag.cs，PLAN-v50）。
 // 收起：选区一变（和换回原文同时）、✕、Esc（列着放不下的段时 Esc 先收卡片，只有窄栏时照常退出截图）、切到录屏。
 // 焦点在卡片的字上时：方向键、Home / End、翻页、Ctrl+C / Ctrl+A 归字，别的键交还遮罩；点进字之前先收下输入中的标注和尺寸。
 using KittyTools.Core;
@@ -137,21 +138,16 @@ internal sealed partial class SelectionOverlayWindow
         {
             Width = width,
             CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(pad),
             Background = new SolidColorBrush(Theme.Shot.HudBackgroundStrong),
             BorderBrush = new SolidColorBrush(Theme.Shot.HudStroke),
             BorderThickness = new Thickness(Theme.Shot.HudStrokeWidth),
-            Child = content,
+            Child = DragSurface(content, new Thickness(pad)),
         };
         AutomationProperties.SetName(card, title);
         Canvas.SetZIndex(card, 12);
+        DragCard(card);
         card.Measure(new Windows.Foundation.Size(width, double.PositiveInfinity));
-        RectD? toolbar = _toolbar.Visibility == Visibility.Visible
-            ? new RectD(Canvas.GetLeft(_toolbar), Canvas.GetTop(_toolbar), _toolbar.DesiredSize.Width, _toolbar.DesiredSize.Height)
-            : null;
-        var (x, y, growsDown) = SelectionChrome.TranslationCard(
-            width, card.DesiredSize.Height, new RectD(dip.X, dip.Y, dip.Width, dip.Height), toolbar,
-            _session.Mode == ScreenshotMode.Capture ? 6 + 34 : 0, screenWidth, screenHeight);
+        var (x, y, growsDown) = CardHome(width, card.DesiredSize.Height);
         Canvas.SetLeft(card, x);
         Canvas.SetTop(card, y);
         _cardFrame = new RectD(x, y, width, card.DesiredSize.Height);
@@ -162,6 +158,18 @@ internal sealed partial class SelectionOverlayWindow
         _cardTranslation = text;
         Motion.Entrance(card, MotionCurve.Pop, rise: growsDown ? -6 : 6);
         UpdateSizeCapsule();
+    }
+
+    /// <summary>卡片贴着选区时放哪（刚挂上、双击回去，mac cardHome）。</summary>
+    private (double X, double Y, bool GrowsDown) CardHome(double width, double height)
+    {
+        var dip = ToDip(_session.Selection);
+        RectD? toolbar = _toolbar.Visibility == Visibility.Visible
+            ? new RectD(Canvas.GetLeft(_toolbar), Canvas.GetTop(_toolbar), _toolbar.DesiredSize.Width, _toolbar.DesiredSize.Height)
+            : null;
+        return SelectionChrome.TranslationCard(
+            width, height, new RectD(dip.X, dip.Y, dip.Width, dip.Height), toolbar,
+            _session.Mode == ScreenshotMode.Capture ? 6 + 34 : 0, _screen.Width / _scale, _screen.Height / _scale);
     }
 
     /// <summary>收起译文卡片：正换回原文在看时图换回译文（开关跟着卡片走了）；焦点在卡片的字上就还给遮罩（不然按键没人接）。</summary>

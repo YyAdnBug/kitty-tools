@@ -66,8 +66,6 @@ public static partial class L10nTable
         ("高度（像素），点一下输入", "Height in pixels; click to type"),
         ("宽度（像素）", "Width in pixels"),
         ("高度（像素）", "Height in pixels"),
-        ("选区比例", "Selection aspect ratio"),
-        ("锁住选区比例", "Lock the selection’s aspect ratio"),
         ("选区 {0} × {1}", "Selection {0} × {1}"),
         ("比例自由", "Ratio unlocked"),
         ("比例锁定 {0}", "Ratio locked to {0}"),
