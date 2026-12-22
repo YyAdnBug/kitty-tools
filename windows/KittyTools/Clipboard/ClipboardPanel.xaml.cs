@@ -2591,9 +2591,17 @@ public sealed partial class ClipboardPanel : UserControl
         FocusSearch();
     }
 
-    /// <summary>菜单开着时搜索框的占位和线头的符号（mac placeholder / searchSymbol）：三种菜单、「移到收藏夹 ›」「转换 ›」两个子列表各一句。</summary>
+    /// <summary>
+    /// 菜单开着时搜索框的占位和线头的符号（mac placeholder / searchSymbol）：三种菜单、「移到收藏夹 ›」「转换 ›」两个子列表各一句。
+    /// 卡片样式里都不换（mac ClipShelfView.searchField 的放大镜和占位是定的）。
+    /// </summary>
     private void UpdatePalettePlaceholder()
     {
+        if (_cards)
+        {
+            return;
+        }
+
         SearchBox.PlaceholderText = _palette.Kind switch
         {
             "filter" => _mode.ShowsHistory ? T("筛选范围、收藏夹、类型、来源") : T("筛选形态、来源"),
