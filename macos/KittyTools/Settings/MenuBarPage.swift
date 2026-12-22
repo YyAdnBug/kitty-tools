@@ -47,7 +47,7 @@ struct MenuBarPage: View {
     return Home.Layout.ids(commandsText).compactMap { id in
       rows[id].map {
         Home.Tile(
-          target: .command(id), title: $0.title, symbol: $0.symbol, color: Style.Family.command,
+          target: .command(id), title: $0.title, symbol: $0.symbol, color: Style.Family.text,
           key: nil)
       }
     }
@@ -262,10 +262,10 @@ private struct TileRow: View {
       KindTile(symbol: tile.symbol, color: tile.color)
         .opacity(active ? 1 : Style.disabledOpacity)
       VStack(alignment: .leading, spacing: 1) {
-        Text(tile.title).font(.system(size: 13))
+        Text(tile.title).font(.system(size: Style.FontSize.body))
         if !active, case .action(let action) = tile.target, let feature = action.feature {
           Text(feature.isPlugin ? "「\(feature.title)」插件没添加" : "「\(feature.title)」功能关着")
-            .font(.system(size: 11))
+            .font(.system(size: Style.FontSize.caption))
             .foregroundStyle(.secondary)
         }
       }
@@ -285,7 +285,7 @@ private struct TileRow: View {
           .buttonStyle(.plain)
           .foregroundStyle(Style.brandInk)
           .pointerStyle(.link)
-          .font(.system(size: 12))
+          .font(.system(size: Style.FontSize.body))
       }
     }
     .frame(height: OrderedList.rowHeight - 8)

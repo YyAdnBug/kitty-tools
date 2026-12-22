@@ -224,9 +224,9 @@ private struct Heading: View {
 
   var body: some View {
     VStack(spacing: 4) {
-      Text(plain: title).font(.system(size: 26, weight: .bold, design: .rounded))
+      Text(plain: title).font(.system(size: Style.FontSize.figure, weight: .bold, design: .rounded))
       Text(plain: subtitle)
-        .font(.callout)
+        .font(.body)
         .foregroundStyle(.secondary)
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
@@ -408,8 +408,8 @@ private struct PermissionScreen: View {
     case .screenRecording: PermissionRow.screenRecording(granted: isGranted)
     default:
       PermissionRow(
-        title: kind.name, detail: Self.detail(kind), symbol: kind.symbol, color: kind.color,
-        granted: isGranted, button: kind.grantTitle
+        title: kind.name, detail: Self.detail(kind), symbol: kind.symbol, granted: isGranted,
+        button: kind.grantTitle
       ) { grant(kind) }
     }
   }
@@ -473,10 +473,10 @@ private struct TryScreen: View {
         if LaunchAtLogin.isInstalled {
           Toggle("登录时自动打开，开机后快捷键就能用", isOn: $launchAtLogin)
             .toggleStyle(.checkbox)
-            .font(.callout)
+            .font(.body)
         } else {
           Text("拖进「应用程序」后可在 设置 › 通用 里开启登录时打开")
-            .font(.caption)
+            .font(.subheadline)
             .foregroundStyle(.secondary)
         }
       }

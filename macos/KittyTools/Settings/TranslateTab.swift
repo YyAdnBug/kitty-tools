@@ -381,7 +381,7 @@ struct TranslateTab: View {
           Slider(value: $fontScale, in: TranslateCoordinator.fontScales, step: 0.1)
             .tint(Style.brand)  // 根视图的 .accentColor 管不到滑块（实测），单独给
           Text(fontScale.formatted(.percent.precision(.fractionLength(0))))
-            .font(.system(size: 12, weight: .medium)).monospacedDigit()
+            .font(.system(size: Style.FontSize.caption, weight: .medium)).monospacedDigit()
             .contentTransition(.opacity)  // 不用 numericText：见 ClipboardPanelView 底栏的条数
             .frame(width: 40, alignment: .trailing)
         }
@@ -701,11 +701,11 @@ private struct ServiceListRow: View {
       VStack(alignment: .leading, spacing: 1) {
         HStack(spacing: 6) {
           Text(isFree ? service.shortName : service.displayName)
-            .font(.system(size: 13))
+            .font(.system(size: Style.FontSize.body))
           if isFree { FreeTag() }
         }
         Text(status.text)
-          .font(.system(size: 11))
+          .font(.system(size: Style.FontSize.caption))
           .foregroundStyle(OrderedList.statusStyle(isProblem: status.isProblem))
       }
       .lineLimit(1)
@@ -731,7 +731,7 @@ private struct ServiceListRow: View {
 private struct FreeTag: View {
   var body: some View {
     Text("免费")
-      .font(.system(size: 10, weight: .semibold))
+      .font(.system(size: Style.FontSize.caption, weight: .semibold))
       .foregroundStyle(Style.brandInk)
       .padding(.horizontal, 4)
       .padding(.vertical, 1)

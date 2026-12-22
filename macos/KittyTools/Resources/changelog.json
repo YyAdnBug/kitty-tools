@@ -89,7 +89,9 @@
       { "type": "ui", "scope": "剪贴板", "text": "剪贴板每一行右边只写时间，而且写得更短（刚刚、30秒、14:02、昨天），标题多出一截宽度；来源 App 看左边的图标，名字在选中展开后写一次；左边不是图标的（颜色、图片缩略图）照旧写名字", "textEn": "Each clipboard row now shows just a short time on the right (just now, 30s, 2:02 PM, Yesterday), leaving more room for the title; the source app is the icon on the left, with its name shown once when you select the row (colors and image thumbnails still show the name)" },
       { "type": "ui", "scope": "启动器", "text": "启动器里的 App 不再逐行写「应用」，底栏左边也不再重复种类，只有命令、网址、文件这些才标类型", "textEn": "The launcher no longer labels every app row “App” or repeats the type in the bottom bar; only commands, links, files and the like are labeled" },
       { "type": "ui", "scope": "翻译", "text": "翻译浮窗的原文框跟着字数长：一行起步，最多四行，查一个词时释义能多露出两行；底下那排按钮有了文字才出现", "textEn": "The source box in the translation panel grows with your text, from one line up to four, so looking up a word shows more of the definition; the buttons below appear once there is text" },
-      { "type": "ui", "scope": "全局", "text": "剪贴板、翻译、截图历史、便签还没有东西时，探头猫趴在窗口底边", "textEn": "When the clipboard, translation panel, screenshot history or notes are still empty, Peek the cat rests at the bottom of the window" }
+      { "type": "ui", "scope": "全局", "text": "剪贴板、翻译、截图历史、便签还没有东西时，探头猫趴在窗口底边", "textEn": "When the clipboard, translation panel, screenshot history or notes are still empty, Peek the cat rests at the bottom of the window" },
+      { "type": "ui", "scope": "全局", "text": "功能的颜色收成一组一种：文字与搜索蓝、截图与录制橙、记录与提醒黄、桌面青、键盘与鼠标灰蓝、睡眠与屏幕靛，在设置、启动器、主界面和菜单里都一样；功能图标不再用红色和粉色", "textEn": "Features now share one color per group — text and search blue, capture and recording orange, notes and reminders yellow, desktop teal, keyboard and mouse slate, sleep and screen indigo — the same in Settings, the launcher, the home panel and menus; feature icons no longer use red or pink" },
+      { "type": "ui", "scope": "全局", "text": "界面里的字号从二十多种收成六种，标题和说明一眼分得开，面板底栏的灰字小了一号", "textEn": "Text across the app now uses six sizes instead of more than twenty, so titles stand out from details, and the gray text in panel bottom bars is slightly smaller" }
     ]
   },
   {

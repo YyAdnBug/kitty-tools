@@ -348,8 +348,8 @@ struct LeftClickThumbnail: View {
   @Environment(\.colorScheme) private var colorScheme
 
   private static let colors = [
-    Style.Family.clipboard, Style.Family.command, Style.Family.translate, Style.Family.screenshot,
-    Style.Family.keyboard, Style.Family.url, Style.Family.search, Style.Family.notes,
+    Style.Family.text, Style.Family.text, Style.Family.capture, Style.Family.text,
+    Style.Family.notes, Style.Family.desktop, Style.Family.input, Style.Family.display,
   ]
 
   var body: some View {
@@ -931,7 +931,7 @@ struct EmojiSketch: View {
   var plain = false
   /// 家族色块里的符号和颜色（提醒用闹钟）
   var plainSymbol = StatusPreset.plainSymbol
-  var plainColor = Style.Family.statusScreen
+  var plainColor = Style.Family.display
 
   var body: some View {
     let symbol = StatusEmoji.canonical(id)
@@ -1122,7 +1122,7 @@ private struct ReminderFullCard: View {
     VStack(spacing: 5) {
       EmojiSketch(
         id: reminder.symbol, size: 16, plain: true, plainSymbol: SettingsPage.reminders.symbol,
-        plainColor: Style.Family.reminders)
+        plainColor: Style.Family.notes)
       Capsule().fill(.white.opacity(0.92)).frame(width: 40, height: 3.5)
       Capsule().fill(.white.opacity(0.45)).frame(width: 28, height: 2.5)
       HStack(spacing: 3) {
@@ -1151,7 +1151,7 @@ private struct ReminderNotchCard: View {
       HStack(spacing: 6) {
         EmojiSketch(
           id: reminder.symbol, size: 20, plain: true,
-          plainSymbol: SettingsPage.reminders.symbol, plainColor: Style.Family.reminders)
+          plainSymbol: SettingsPage.reminders.symbol, plainColor: Style.Family.notes)
         VStack(alignment: .leading, spacing: 4) {
           Capsule().fill(.white.opacity(0.92)).frame(width: 44, height: 3.5)
           if reminder.detail != nil {

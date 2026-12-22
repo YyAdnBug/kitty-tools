@@ -79,8 +79,10 @@ private struct NoteFlyView: View {
     let shape = RoundedRectangle(
       cornerRadius: flying ? min(end.width, end.height) / 2 : Style.Radius.card, style: .continuous)
     VStack(alignment: .leading, spacing: 4) {
-      Text(verbatim: title).font(.system(size: 15, weight: .semibold)).foregroundStyle(paper.ink)
-      Text(verbatim: excerpt).font(.system(size: 13)).foregroundStyle(paper.secondaryInk)
+      Text(verbatim: title).font(.system(size: Style.FontSize.title, weight: .semibold))
+        .foregroundStyle(paper.ink)
+      Text(verbatim: excerpt).font(.system(size: Style.FontSize.body)).foregroundStyle(
+        paper.secondaryInk)
     }
     .lineLimit(1)
     .padding(.horizontal, NoteCaptureModel.Layout.margin)

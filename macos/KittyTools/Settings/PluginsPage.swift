@@ -105,7 +105,7 @@ struct PluginsPage: View {
               navigation?.path = [FeaturesPage.route]
             }
             SettingsPushRow(
-              title: "脚本命令", symbol: "terminal.fill", color: Style.Family.command,
+              title: "脚本命令", symbol: "terminal.fill", color: Style.Family.text,
               detail: "想自己写个小命令，在启动器里跑"
             ) {
               navigation?.page = .launcher

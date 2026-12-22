@@ -406,7 +406,7 @@ struct HomeTests {
   @Test func commandsSection() {
     let port = Home.Tile(
       target: .command("builtin:port"), title: "查看端口占用", symbol: "network",
-      color: Style.Family.command, key: nil)
+      color: Style.Family.text, key: nil)
     let sections = Home.sections(state: allOn, keys: [:], commands: [port])
     #expect(sections.map(\.title) == ["剪贴板与启动器", "翻译", "截图与录制", "命令", "插件"])
     #expect(ids(sections[3]) == ["builtin:port"])

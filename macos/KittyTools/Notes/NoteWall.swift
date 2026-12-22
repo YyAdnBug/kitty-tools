@@ -33,12 +33,12 @@ nonisolated enum NoteWall {
   static let footerHeight: CGFloat = 14
   static let bottomInset: CGFloat = 10
   /// 标题：字号、行高（定死）、最多几行；固定的给右上角的图钉让出多少
-  static let titleSize: CGFloat = 14
+  static let titleSize = Style.FontSize.title
   static let titleLine: CGFloat = 19
   static let titleLines = 2
   static let pinRoom: CGFloat = 16
   /// 正文的字号（行距是正文编辑器「标准」那一档）
-  static let bodySize: CGFloat = 12
+  static let bodySize = Style.FontSize.body
   /// 正文超出时底下渐隐的那一截
   static let fadeHeight: CGFloat = 28
   /// 卡片上带正文开头多少：最多几行、最多多少字（UTF-16）；认代码块时看正文开头多少

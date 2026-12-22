@@ -1,4 +1,4 @@
-// 设置 › 转文字（插件，2026-12-03 拍板页「全部按推荐」，PLAN §10「转文字」）。页头由 SettingsRoot 画（录制的家族色）。
+// 设置 › 转文字（插件，2026-12-03 拍板页「全部按推荐」，PLAN §10「转文字」）。页头由 SettingsRoot 画（家族色）。
 // 「语言」——识别用哪种语言：默认跟翻译的第一语言（T3），能选别的；没装的语言第一次转时问一句再下载（R2）。选的语言没装时
 //   下面多一行「下载」（第七轮体检 U8：边录边出字不会问，原来没地方下），进度在刘海岛上；它跟着「识别语言」那一行，不另登记。
 // 「文字稿」——转一个文件（音频、视频都行），文字稿存在它旁边的同名 .md（T7）。
@@ -120,7 +120,7 @@ struct TranscribeTab: View {
         VStack(alignment: .leading, spacing: 6) {
           Text("词表")
           Text("常用的人名、产品名、术语，一行一个。纠错和总结时交给大模型，照这个写法改")
-            .font(.callout)
+            .font(.body)
             .foregroundStyle(.secondary)
           TextField("词表", text: $glossary, prompt: Text("SwiftUI\n张伟"), axis: .vertical)
             .labelsHidden()

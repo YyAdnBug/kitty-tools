@@ -92,12 +92,12 @@ private struct ActionRow: View {
       KindTile(symbol: action.symbol, color: action.color)
         .opacity(active ? 1 : Style.disabledOpacity)
       VStack(alignment: .leading, spacing: 1) {
-        Text(action.title).font(.system(size: 13))
+        Text(action.title).font(.system(size: Style.FontSize.body))
         if !active, let feature = action.feature {
           Text(
             feature.isPlugin ? "「\(feature.title)」插件没添加，这一排上不出现" : "「\(feature.title)」功能关着，这一排上不出现"
           )
-          .font(.system(size: 11))
+          .font(.system(size: Style.FontSize.caption))
           .foregroundStyle(.secondary)
         }
       }

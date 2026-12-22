@@ -20,7 +20,7 @@ struct CommandTextField: NSViewRepresentable {
   var placeholder: String
   /// 面板里的对话框输入框：出现时抢焦点，消失时把焦点还给它之前的输入框（还在窗口里的话；否则是面板的主输入框）
   var isDialogField = false
-  var fontSize: CGFloat = 14
+  var fontSize: CGFloat = Style.FontSize.body
   var weight: NSFont.Weight = .regular
   /// 字的颜色；nil = 系统的文字色（便签的标题框给纸上的墨色）
   var textColor: NSColor?

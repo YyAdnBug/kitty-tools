@@ -165,7 +165,7 @@ struct ShotHistoryView: View {
               }
             } header: {
               Text(group.title)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: Style.FontSize.caption, weight: .semibold))
                 .foregroundStyle(.tertiary)
                 .padding(.leading, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -201,7 +201,7 @@ struct ShotHistoryView: View {
       Hairline()
       HStack(spacing: 8) {
         Text(Self.countLine(count: model.history.items.count, days: historyDays))
-          .font(.system(size: 11))
+          .font(.system(size: Style.FontSize.caption))
           .foregroundStyle(.secondary)
           .lineLimit(1)
         Spacer(minLength: 4)
@@ -287,10 +287,10 @@ struct ShotHistoryView: View {
       }
       .frame(height: 180)
       .onDrag { model.dragProvider(for: item) }
-      Text(ShotHistoryModel.caption(item)).font(.system(size: 12))
+      Text(ShotHistoryModel.caption(item)).font(.system(size: Style.FontSize.body))
       let details = ShotHistoryModel.details(item)
       if !details.isEmpty {
-        Text(details).font(.system(size: 11)).foregroundStyle(.secondary)
+        Text(details).font(.system(size: Style.FontSize.caption)).foregroundStyle(.secondary)
       }
       Divider()
       actions(item)
@@ -308,11 +308,12 @@ struct ShotHistoryView: View {
           .fill(.quaternary.opacity(0.4))
         VStack(spacing: 8) {
           Image(systemName: "square.on.square").font(.system(size: 26)).foregroundStyle(.secondary)
-          Text("已选 \(items.count) 项").font(.system(size: 13, weight: .medium))
+          Text("已选 \(items.count) 项").font(.system(size: Style.FontSize.body, weight: .medium))
         }
       }
       .frame(height: 180)
-      Text(ShotHistoryModel.summary(items)).font(.system(size: 12)).foregroundStyle(.secondary)
+      Text(ShotHistoryModel.summary(items)).font(.system(size: Style.FontSize.caption))
+        .foregroundStyle(.secondary)
       Divider()
       VStack(alignment: .leading, spacing: 8) {
         row(String(localized: "拷贝"), "doc.on.doc", key: "⌘C") { model.copySelection() }
@@ -389,7 +390,7 @@ struct ShotHistoryView: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .font(.system(size: 13))
+    .font(.system(size: Style.FontSize.body))
     .accessibilityLabel(title)
   }
 
@@ -487,7 +488,7 @@ private struct ShotCard: View {
         }
         if item.kind != .shot {
           Text(item.kind.title)
-            .font(.system(size: 10, weight: .semibold))
+            .font(.system(size: Style.FontSize.caption, weight: .semibold))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(.black.opacity(0.55), in: Capsule())
@@ -502,11 +503,11 @@ private struct ShotCard: View {
           .strokeBorder(chosen ? Style.brand : .clear, lineWidth: 2)
       }
       Text(item.createdAt.formatted(date: .omitted, time: .shortened))
-        .font(.system(size: 11))
+        .font(.system(size: Style.FontSize.caption))
         .foregroundStyle(.secondary)
       if let excerpt {
         Text(highlighted(excerpt))
-          .font(.system(size: 11))
+          .font(.system(size: Style.FontSize.caption))
           .foregroundStyle(.secondary)
           .lineLimit(1)
           .truncationMode(.tail)

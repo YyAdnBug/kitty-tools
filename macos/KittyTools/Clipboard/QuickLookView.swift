@@ -18,7 +18,7 @@ struct QuickLookView: View {
       if model.showsQuickLookContent, let item = model.selectedItem {
         PreviewView(item: item, model: model)
       } else if model.showsQuickLookContent {
-        Text("没有可预览的条目").font(.system(size: 13)).foregroundStyle(.secondary)
+        Text("没有可预览的条目").font(.system(size: Style.FontSize.body)).foregroundStyle(.secondary)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
     }

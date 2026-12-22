@@ -152,7 +152,7 @@ extension AppDelegate {
       var symbol = row.symbol
       if case .symbol(let name)? = row.icon, NSImage.symbol(name) != nil { symbol = name }
       return Home.Tile(
-        target: .command(id), title: row.title, symbol: symbol, color: Style.Family.command,
+        target: .command(id), title: row.title, symbol: symbol, color: Style.Family.text,
         key: hotKeys.commandBindings[id]?.display)
     }
   }

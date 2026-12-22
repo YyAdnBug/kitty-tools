@@ -2969,7 +2969,7 @@ struct SnapshotProbeTests {
       ("builtin:ip", "IP 地址", "network"), ("system:lock", "锁定屏幕", "lock.fill"),
     ].map {
       Home.Tile(
-        target: .command($0.0), title: $0.1, symbol: $0.2, color: Style.Family.command, key: nil)
+        target: .command($0.0), title: $0.1, symbol: $0.2, color: Style.Family.text, key: nil)
     }
     for dark in [false, true] {
       let sections = Home.sections(state: state, keys: keys, commands: commands)

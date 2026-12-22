@@ -146,7 +146,7 @@ struct TranslateServiceDetail: View {
               Image(systemName: result.ok ? "checkmark.circle.fill" : "xmark.octagon.fill")
                 .foregroundStyle(Color(nsColor: result.ok ? .systemGreen : .systemRed))
             }
-            .font(.caption)
+            .font(.subheadline)
           }
           Spacer(minLength: 0)
         }
@@ -290,7 +290,7 @@ struct TranslateServiceDetail: View {
         }
       }
       .buttonStyle(.borderless)
-      .font(.system(size: 13, weight: .medium))
+      .font(.system(size: Style.FontSize.body, weight: .medium))
       .frame(width: 20)
       .disabled(isFetching || !canFetch(service.wrappedValue))
       .help("重新读取服务端的模型列表")

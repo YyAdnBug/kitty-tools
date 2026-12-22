@@ -136,15 +136,15 @@ struct SearchEngineDetail: View {
   }
 
   /// 图标：网址的网站图标（和启动器同一份 SiteIcons：本机 Chromium 系浏览器的 / 剪贴板链接预览取到的，不联网，体检 D6），
-  /// 没有就是种类色块（和启动器里同一套家族色）：搜索 = 网页搜索靛蓝，网址快捷链接 = 网址青，路径 = 通用灰
+  /// 没有就是种类色块（和启动器里同一套家族色）：搜索、网址快捷链接 = 文字与搜索蓝，路径 = 通用灰
   @ViewBuilder static func tile(_ engine: SearchEngine, size: CGFloat) -> some View {
     let target = engine.urlTemplate.trimmingCharacters(in: .whitespaces)
     let fallback =
       !engine.isQuicklink
-      ? KindTile(symbol: "magnifyingglass", color: Style.Family.search, size: size)
+      ? KindTile(symbol: "magnifyingglass", color: Style.Family.text, size: size)
       : target.hasPrefix("/") || target.hasPrefix("~")
         ? KindTile(symbol: "folder.fill", color: Style.Family.general, size: size)
-        : KindTile(symbol: "link", color: Style.Family.url, size: size)
+        : KindTile(symbol: "link", color: Style.Family.text, size: size)
     if let host = SiteIcons.host(of: target.replacing("{query}", with: "q")) {
       SiteIcon(host: host, fallback: fallback)
     } else {

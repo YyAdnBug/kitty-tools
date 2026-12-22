@@ -169,7 +169,7 @@ struct LauncherCommandsSection: View {
         }
         Text("启用").frame(width: Self.toggleWidth, alignment: .trailing)
       }
-      .font(.system(size: 11, weight: .semibold))
+      .font(.system(size: Style.FontSize.caption, weight: .semibold))
       .foregroundStyle(.secondary)
       .accessibilityHidden(true)
       let emptyMine =
@@ -179,7 +179,7 @@ struct LauncherCommandsSection: View {
         let rows = shown.filter { $0.group == group }
         if group == .mine, emptyMine {
           Text(group.title)
-            .font(.system(size: 11, weight: .semibold))
+            .font(.system(size: Style.FontSize.caption, weight: .semibold))
             .foregroundStyle(.tertiary)
             .accessibilityAddTraits(.isHeader)
           HStack {
@@ -295,7 +295,7 @@ private struct CommandGroup<Content: View>: View {
       - start
     if count > 0, let group = rows.first?.group {
       Text(group.title)
-        .font(.system(size: 11, weight: .semibold))
+        .font(.system(size: Style.FontSize.caption, weight: .semibold))
         .foregroundStyle(.tertiary)
         .accessibilityAddTraits(.isHeader)
       ForEach(rows.prefix(count), content: content)
@@ -333,7 +333,7 @@ struct LauncherCommandsPage: View {
   var body: some View {
     VStack(spacing: 0) {
       DetailHeader(title: "命令和别名", status: "改在启动器里要打的词，关掉用不上的") {
-        KindTile(symbol: "command", color: Style.Family.command, size: 40)
+        KindTile(symbol: "command", color: Style.Family.text, size: 40)
       } trailing: {
         // 表里右键的「在主界面显示」看不见：页头行尾 ⓘ 里说一句
         InfoButton(
@@ -433,7 +433,7 @@ private struct CommandAliasField: NSViewRepresentable {
   func makeNSView(context: Context) -> NSTextField {
     let field = NSTextField()
     field.bezelStyle = .roundedBezel
-    field.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+    field.font = .monospacedSystemFont(ofSize: Style.FontSize.code, weight: .regular)
     field.placeholderString = String(localized: "无")
     field.usesSingleLineMode = true
     field.cell?.isScrollable = true
@@ -491,7 +491,7 @@ private struct CommandRow: View {
       }
       if let problem {
         Text(problem)
-          .font(.system(size: 11))
+          .font(.system(size: Style.FontSize.caption))
           .foregroundStyle(Color(nsColor: .systemOrange))
           .fixedSize(horizontal: false, vertical: true)
           .frame(maxWidth: .infinity, alignment: .trailing)
@@ -521,7 +521,7 @@ private struct CommandRow: View {
             Text(row.title).lineLimit(1).truncationMode(.tail)
             if let detail = row.detail {
               Text(detail)
-                .font(.system(size: 11))
+                .font(.system(size: Style.FontSize.caption))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -529,7 +529,7 @@ private struct CommandRow: View {
           }
           if let iconProblem {
             Text(iconProblem)
-              .font(.system(size: 11))
+              .font(.system(size: Style.FontSize.caption))
               .foregroundStyle(Color(nsColor: .systemOrange))
               .lineLimit(1)
               .truncationMode(.tail)
@@ -620,7 +620,7 @@ private struct CommandRow: View {
   }
 
   @ViewBuilder private var icon: some View {
-    let fallback = KindTile(symbol: row.symbol, color: Style.Family.command, size: 20)
+    let fallback = KindTile(symbol: row.symbol, color: Style.Family.text, size: 20)
     if let icon = row.icon {
       ScriptIconView(icon: icon, dark: row.iconDark, size: 20, fallback: fallback)
     } else {

@@ -222,7 +222,7 @@ private struct WallBoard: View, Equatable {
       ZStack(alignment: .topLeading) {
         ForEach(layout.headers, id: \.title) { header in
           Text(header.title)
-            .font(.system(size: 11, weight: .semibold))
+            .font(.system(size: Style.FontSize.caption, weight: .semibold))
             .foregroundStyle(.tertiary)
             .frame(width: header.frame.width, height: header.frame.height, alignment: .leading)
             .offset(x: header.frame.minX, y: header.frame.minY)
@@ -702,7 +702,7 @@ struct WallCard: View {
   private func footer(_ paper: NotePaper) -> some View {
     HStack(spacing: 6) {
       Text(NotesWindowModel.ago(note))
-        .font(.system(size: 11))
+        .font(.system(size: Style.FontSize.caption))
         .foregroundStyle(paper.secondaryInk)
         .lineLimit(1)
       Spacer(minLength: 4)
