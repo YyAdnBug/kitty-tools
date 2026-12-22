@@ -13,7 +13,7 @@ namespace KittyTools;
 internal sealed partial class SelectionOverlayWindow
 {
     /// <summary>录制条多大（DIP）：量到过一次就用量到的，第一次框选时它还没露出来，先按这个估。</summary>
-    private static Windows.Foundation.Size _recordBarSize = new(304, 40);
+    private static Windows.Foundation.Size _recordBarSize = new(303, 40);
 
     /// <summary>录制条上各颗开关按设置重画一遍。</summary>
     private List<Action>? _recordToggles;
@@ -82,7 +82,7 @@ internal sealed partial class SelectionOverlayWindow
         {
             Glyph = Glyphs.VideoFilled,
             FontSize = 16,
-            Foreground = new SolidColorBrush(on ? Accent : Theme.Shot.HudTextMuted),
+            Foreground = new SolidColorBrush(on ? Accent : Theme.Shot.HudLabel),
         };
         if (on)
         {
@@ -105,7 +105,7 @@ internal sealed partial class SelectionOverlayWindow
         {
             Width = 16,
             Height = 16,
-            Children = { camera, Slash(Theme.Shot.HudBackground, 3.6), Slash(Theme.Shot.HudTextMuted, 1.3) },
+            Children = { camera, Slash(Theme.Shot.HudBackground, 3.6), Slash(Theme.Shot.HudLabel, 1.3) },
         };
     }
 }

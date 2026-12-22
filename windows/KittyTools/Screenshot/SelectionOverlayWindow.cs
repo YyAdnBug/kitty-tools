@@ -1167,9 +1167,9 @@ internal sealed partial class SelectionOverlayWindow : Window
             // 录屏时不需要标注工具，只留录制条。
             toolLayer.Visibility = Visibility.Collapsed;
             extras.Visibility = Visibility.Collapsed;
-            // mac RecordBar：一段胶囊 [GIF] ｜ [四个开关] ｜ [取消][● 开始]
-            // 右边 6（胶囊的 4 + 2，同 mac 录制条：右端是圆钮，多留一点）
-            var record = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Margin = new Thickness(0, 0, 2, 0) };
+            // mac RecordBar：一段胶囊 [GIF] ｜ [五个开关] ｜ [取消][● 开始]
+            // 右边 6.5 由胶囊留（right: 5.5）；原来这里另加 2，● 比录制控制条的 ■ 靠左 2.5，开录那一下 ■ 落不到 ● 上（PLAN-v52）
+            var record = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
             record.Children.Add(BuildRecordBar());
             record.Children.Add(Separator());
             record.Children.Add(actions);

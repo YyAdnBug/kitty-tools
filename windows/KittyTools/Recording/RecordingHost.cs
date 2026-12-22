@@ -307,7 +307,7 @@ internal static class RecordingHost
 
         WatchForInterruptions(recorder);
         // 开录不另出提示（同 mac：录制条上已经在走，读屏念「开始录屏」）；有问题的声音照上面出警告
-        Log.Info($"record.begin gif={gif}");
+        Log.Info($"record.begin gif={gif} camera={RecordCamera.IsShown}");
         Changed?.Invoke();
     }
 

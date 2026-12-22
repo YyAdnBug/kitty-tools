@@ -114,7 +114,7 @@ internal static class HudParts
         AutomationProperties.SetName(element, name);
     }
 
-    /// <summary>■ 停止：28 的强调色实心圆 + 白色圆角方块（mac stop.fill）。</summary>
+    /// <summary>■ 停止：28 的强调色实心圆 + 圆角方块（mac stop.fill；颜色是 Shot.onAccent：黄、橙、绿的强调色上是黑的）。</summary>
     public static Button Stop(string tooltip, string name)
         => Skinned(SelectionOverlayWindow.AccentCircleButton(
             new Border
@@ -122,7 +122,7 @@ internal static class HudParts
                 Width = 10,
                 Height = 10,
                 CornerRadius = new CornerRadius(2),
-                Background = new SolidColorBrush(Colors.White),
+                Background = new SolidColorBrush(Theme.Shot.OnAccent),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             },
@@ -135,7 +135,7 @@ internal static class HudParts
             {
                 Width = 10,
                 Height = 10,
-                Fill = new SolidColorBrush(Colors.White),
+                Fill = new SolidColorBrush(Theme.Shot.OnAccent),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             },

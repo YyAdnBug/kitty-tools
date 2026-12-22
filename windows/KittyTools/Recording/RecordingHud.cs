@@ -48,8 +48,8 @@ internal sealed partial class RecordingHud
     /// <summary>录制条是拖到那里的（ScreenshotSession 和 Anchor 一起记）：控制条一定接在它那里，压过这块屏记着的位置，也不记成这块屏的。</summary>
     internal static bool AnchorDragged { get; set; }
 
-    /// <summary>录制条的宽（DIP）不知道时（自检、调试直接开录）按它估控制条占多宽。</summary>
-    private const double EstimatedWidthDip = 304;
+    /// <summary>录制条的宽（DIP）不知道时（自检、调试直接开录）按它估控制条占多宽（录制条现在 303）。</summary>
+    private const double EstimatedWidthDip = 303;
 
     /// <summary>HUD 高 40（同录制条和 mac）。</summary>
     private const double HeightDip = 40;
@@ -147,7 +147,7 @@ internal sealed partial class RecordingHud
             Children = { _countdownButton, HudParts.Separator(), cancel },
         };
 
-        // ---- 录制态：[● 0:12][声音图标 / GIF] ｜ [⏸] ｜ [✕][■]
+        // ---- 录制态：[● 0:12][声音图标 / GIF] ｜ [摄像头][⏸] ｜ [✕][■]
         _timer = new TickerText(13, new SolidColorBrush(HudParts.Text), animated: !Motion.Reduced, direction: 1, fontWeight: Microsoft.UI.Text.FontWeights.SemiBold)
         {
             VerticalAlignment = VerticalAlignment.Center,
