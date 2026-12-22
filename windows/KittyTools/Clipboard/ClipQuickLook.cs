@@ -93,12 +93,13 @@ internal sealed partial class ClipQuickLook : Window
         if (abovePanel)
         {
             PInvoke.GetWindowRect(panel, out var shelf);
-            var gap = (int)Math.Round(8 * scale);
-            work = work with { Bottom = Math.Max(work.Top + 1, shelf.Y - gap) };
+            work = work with { Bottom = Math.Max(work.Top + 1, shelf.Y) };
         }
 
+        // 最大：列表样式是可见区的 90%；卡片样式的高是面板上面那块上下各留 12、至少 160（mac OverlayPanel.cardLimit）
         var limitWidth = (work.Right - work.Left) / scale * 0.9;
-        var limitHeight = (work.Bottom - work.Top) / scale * 0.9;
+        var room = (work.Bottom - work.Top) / scale;
+        var limitHeight = abovePanel ? Math.Max(room - 24, 160) : room * 0.9;
         var (width, height) = ClipPreviewRules.QuickLookSize(
             entry.Kind, entry.Form, entry.Text, entry.Width, entry.Height, !string.IsNullOrWhiteSpace(entry.OcrText),
             entry.Files.Length, limitWidth, limitHeight, scale);
