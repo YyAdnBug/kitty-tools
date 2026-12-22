@@ -2003,6 +2003,8 @@ struct NoteDeckTests {
   /// 没崩就是这个原因）
   @Test func releasingThePanelSurvivesViewCallbacks() async throws {
     let deck = try offscreenDeck(["一", "二"], lingering: .milliseconds(40))
+    // 满载时主线程排队超过 4 秒，扇着的那叠会先自己收回
+    deck.idleAfter = .seconds(600)
     // 收起时报一声（AppDelegate 排空闲回收，调优 T2）
     var hidden = 0
     deck.onHide = { hidden += 1 }
