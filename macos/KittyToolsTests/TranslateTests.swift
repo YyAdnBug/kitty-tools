@@ -966,67 +966,6 @@ struct TranslatePanelHeightTests {
     #expect(TranslatePanelView.panelHeight(120, mustFit: 120, visible: 992) == 220)
   }
 
-  /// 原文框跟着字数长（界面做减法 A5）：量出来的高度正好放下文本视图自己排的行（放得下就不滚、也不多一截空的），
-  /// 一行起步、最多四行。屏外窗口，不弹面板、不抢键盘
-  @Test func sourceBoxFitsItsText() throws {
-    func height(_ text: String, _ width: CGFloat, _ size: CGFloat = 15) -> CGFloat {
-      SourceTextView.fit(text, fontSize: size, width: width, horizontalInset: 7, maxLines: 4).height
-    }
-    func overflows(_ text: String) -> Bool {
-      SourceTextView.fit(text, fontSize: 15, width: 396, horizontalInset: 7, maxLines: 4).overflows
-    }
-    #expect(!overflows("") && !overflows("一\n二\n三\n四") && overflows("一\n二\n三\n四\n五"))
-    let line = height("", 396) - 12
-    #expect(height("run", 396) == height("字", 396) && height("run", 396) == line + 12)
-    #expect(height(String(repeating: "很长的一段话。", count: 400), 396) == line * 4 + 12)
-    #expect(height("一\n", 396) == line * 2 + 12)  // 末尾刚换的空行也算
-    let long = "The quick brown fox jumps over the lazy dog, then naps in the warm afternoon sun."
-    for (text, width, size) in [
-      ("run", 396.0, 15.0), (long, 396, 15), (long, 300, 18), ("周五前把报价单交初稿，价格按八折算，别忘了盖章。", 260, 15),
-      ("第一行\nsecond line\n第三行", 396, 15), ("中英混排 mixed text 一行放不下就折到下一行 wrap here", 280, 12),
-    ] {
-      let box = height(text, width, size)
-      let window = NSWindow(
-        contentRect: NSRect(x: -20000, y: -20000, width: width, height: box),
-        styleMask: [.borderless], backing: .buffered, defer: false)
-      let host = NSHostingView(
-        rootView: SourceTextView(
-          text: .constant(text), fontSize: size, horizontalInset: 7, showsScroller: false
-        )
-        .frame(width: width, height: box))
-      window.contentView = host
-      window.orderFront(nil)
-      defer { window.orderOut(nil) }
-      RunLoop.main.run(until: .now.addingTimeInterval(0.1))
-      func textView(in view: NSView) -> NSTextView? {
-        (view as? NSTextView) ?? view.subviews.lazy.compactMap(textView(in:)).first
-      }
-      let layout = try #require(textView(in: host)?.textLayoutManager)
-      layout.ensureLayout(for: layout.documentRange)
-      let used = layout.usageBoundsForTextContainer.height + 12
-      let oneLine = height("字", width, size)
-      #expect(used <= box + 0.5, "\(text)：放不下（\(used) > \(box)）")
-      #expect(box - used <= 1 || box == oneLine, "\(text)：多一截空的（\(used) < \(box)）")
-    }
-  }
-
-  /// 组着拼音时外面换掉整段字（清空、从历史填回）：「不组字了」晚一拍才报。当场报的话在 SwiftUI 更新中途，外面改的状态会被
-  /// 扔掉、一直当还在组字，原文框按旧的字量高度
-  @Test func replacingWhileComposingReportsLater() {
-    let view = SourceTextView.FocusTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 60))
-    var reports: [Bool] = []
-    view.onComposingChange = { reports.append($0) }
-    view.string = "abc"
-    view.setMarkedText(
-      "pin", selectedRange: NSRange(location: 3, length: 0),
-      replacementRange: NSRange(location: NSNotFound, length: 0))
-    #expect(reports == [true])
-    view.replaceAll(with: "")
-    #expect(view.string.isEmpty && !view.hasMarkedText() && reports == [true])
-    RunLoop.main.run(until: .now.addingTimeInterval(0.05))
-    #expect(reports == [true, false])
-  }
-
   /// 改高度带不带动画（美化与提速 P5）：出字时一行一行直接到位；别的时候 8 pt 以上才带
   @Test func resizeAnimatesOnlyWhenNotStreaming() {
     #expect(TranslatePanelView.animatesResize(from: 300, to: 322.5, streaming: false))

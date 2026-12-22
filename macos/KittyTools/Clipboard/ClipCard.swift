@@ -108,9 +108,8 @@ struct ClipCard: View, Equatable {
     return HStack(alignment: .top, spacing: 8) {
       VStack(alignment: .leading, spacing: 2) {
         Text(Lens.typeTitle(item, form: form)).font(.system(size: 15, weight: .semibold))
-        Text(ClipRowView.shortTime(item.copiedAt))
+        Text(item.copiedAt.formatted(.relative(presentation: .named)))
           .font(.system(size: 11)).opacity(0.85)
-          .accessibilityLabel(item.copiedAt.formatted(.relative(presentation: .named)))
       }
       .lineLimit(1)
       .padding(.leading, isChecked == nil ? 0 : 24)
