@@ -1,6 +1,7 @@
 // 遮罩里跟录屏摄像头有关的几样（PLAN-v52，照 mac SelectionView.syncCamera / recordBarPlacement 和 RecordBar 的摄像头开关）：
 // 录制条上「摄像头」那颗的图、点小窗的 ✕ 时它跟着变回关、录制条此刻该在的位置（小窗让开它）。小窗什么时候出来、跟着选区走在 ScreenshotSession.Camera.cs。
 using KittyTools.Core;
+using KittyTools.Infrastructure;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;

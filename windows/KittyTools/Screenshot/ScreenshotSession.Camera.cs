@@ -3,6 +3,7 @@
 // 哪块屏都没有选区了先藏起来（摄像头不停，选好了接着用）；关了就收。框选结束：开录的留给录屏接着用，别的收掉——只收这次框选自己摆出来的。
 // 录屏中截图：小窗浮在遮罩上面、不接鼠标（从它上面开始的框选不该变成拖小窗），截完放开。
 using KittyTools.Core;
+using KittyTools.Infrastructure;
 
 namespace KittyTools;
 

@@ -2,6 +2,7 @@
 // 把小窗真的摆出来，拍录制条开着摄像头、小窗（左蓝右粉 = 已经左右翻转）、悬停控件、录制控制条开 / 关。图都以 camera- 开头，
 // 只跑这几张：KITTY_SNAPSHOT_ONLY=camera。
 using KittyTools.Core;
+using KittyTools.Infrastructure;
 using Microsoft.Graphics.Canvas;
 
 namespace KittyTools;
