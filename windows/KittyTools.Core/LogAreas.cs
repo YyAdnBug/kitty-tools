@@ -1,7 +1,7 @@
 // 一条日志归哪个功能（PLAN-v58，PLAN-v46 L2 A）：mac 在调用处写 Log.screenshot.info(…)，Windows 有一千多处 Log.Info("scroll.begin …")，
 // 一处都不改写，按话的前缀（第一个点或空格之前）查这张表。功能的名字用 mac Log.swift 的 Channel.area（= Feature 的 rawValue 加外壳那几个），
 // 两边的日志、诊断包看着是一样的；mac 没有的只有 probe（自检开关下的，平时不出现）。
-// 新起一个前缀要在这里登记（单测 LogAreasTests 扫源码：没登记的报出来）；没登记的运行时算 app，不丢。
+// 新起一个前缀要在这里登记（单测 LogContentTests 扫源码：没登记的报出来）；没登记的运行时算 app，不丢。
 namespace KittyTools.Core;
 
 public static class LogAreas
@@ -15,19 +15,19 @@ public static class LogAreas
     [
         (App, "app settings tray overlay home notice notice-buttons theme motion acrylic transparent-backdrop footer ticker hidden wndproc xaml l10n " +
               "crash instance autostart shortcut setup uninstall idle foreground elev escape keys screen-reader onboarding whats-new changelog demo " +
-              "peekcat dpi comet cred history shell ports clip window panel features log screens system diagnostics"),
-        ("hotkeys", "hotkey hotkeys"),
+              "peekcat dpi comet cred history shell ports clip window windows panel shadow features log screens system diagnostics"),
+        ("hotkeys", "hotkey hotkeys mouse-buttons"),
         ("storage", "backup archive recovery db"),
         ("sync", "sync settings-sync"),
         ("update", "update"),
         ("links", "links"),
-        ("island", "nowplaying"),
+        ("island", "nowplaying island capsule shelf"),
         ("clipboard", "clipboard paste paste-queue palette linkpreview winv"),
         ("snippets", "snippet-typing"),
         ("launcher", "launcher files everything script"),
         ("translate", "translate selection lang speech serviceicon"),
-        ("screenshot", "screenshot shots shot pin scroll clothesline long-annotate share desktop-icons ocr shot-toss"),
-        ("record", "record audio wgc d3d mp4 video video-frames"),
+        ("screenshot", "screenshot shots shot pin scroll clothesline long-annotate share desktop-icons ocr shot-toss upload"),
+        ("record", "record audio wgc d3d mp4 video video-frames camera"),
         ("notes", "notes"),
         ("reminders", "reminder"),
         ("statusScreen", "status"),
@@ -36,6 +36,8 @@ public static class LogAreas
         ("bluetoothSnooze", "bluetooth-snooze"),
         ("smoothScroll", "smooth-scroll brightness"),
         ("appShortcuts", "app-shortcuts"),
+        ("windowLayout", "window-layout"),
+        ("windowSwitcher", "switcher"),
         (Probe, "probe ui-snapshots snapshot memprobe recmem a11y test-pattern translate-live update-e2e smoke icon-outline screen-strip height-anim " +
                 "hud-close notice-anim notice-screen toolbar-anim clothesline-screen avsync media motion-screen overlay-screen"),
     ];
