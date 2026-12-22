@@ -1102,31 +1102,34 @@ internal sealed partial class ShotHistoryWindow : Window
         return row;
     }
 
+    /// <summary>
+    /// 历史里的录屏转 GIF / 压缩（同角落卡、托盘那两项；进度和结果在轻提示里）。onLine：从晾衣绳上点的，做好的那份也挂上绳子；
+    /// 历史窗口里点的只进历史（mac fc2d046f）。
+    /// </summary>
+    internal static void ConvertRecording(ShotItem item, bool gif, bool onLine = false)
+    {
+        if (!ShotHistory.FileExists(item) || item.FilePath is not { } file)
+        {
+            NoticeHost.Show(T("文件已经不在了"), Path.GetFileName(item.FilePath ?? string.Empty), NoticeTone.Warning);
+            return;
+        }
+
+        _ = gif ? GifService.ConvertAsync(file, showCard: onLine) : CompressionService.CompressAsync(file, showCard: onLine);
+    }
+
+    /// <summary>历史里的录屏「修剪…」（同角落卡、晾衣绳）：开修剪窗口，选好了另存「… 修剪版」。onLine 同 ConvertRecording。</summary>
+    internal static void TrimRecording(ShotItem item, bool onLine = false)
+    {
+        if (!ShotHistory.FileExists(item) || item.FilePath is not { } file)
+        {
+            NoticeHost.Show(T("文件已经不在了"), Path.GetFileName(item.FilePath ?? string.Empty), NoticeTone.Warning);
+            return;
+        }
+
+        _ = VideoTrimWindow.ShowAsync(file, showCard: onLine);
+    }
+
     /// <summary>双击：截图的改标注（截图遮罩里接着改，改完回写这一条）；录制的用默认程序打开。</summary>
-    /// <summary>历史里的录屏转 GIF / 压缩（同角落卡、托盘那两项；进度和结果在轻提示里）。</summary>
-    internal static void ConvertRecording(ShotItem item, bool gif)
-    {
-        if (!ShotHistory.FileExists(item) || item.FilePath is not { } file)
-        {
-            NoticeHost.Show(T("文件已经不在了"), Path.GetFileName(item.FilePath ?? string.Empty), NoticeTone.Warning);
-            return;
-        }
-
-        _ = gif ? GifService.ConvertAsync(file) : CompressionService.CompressAsync(file);
-    }
-
-    /// <summary>历史里的录屏「修剪…」（同角落卡、晾衣绳）：开修剪窗口，选好了另存「… 修剪版」。</summary>
-    internal static void TrimRecording(ShotItem item)
-    {
-        if (!ShotHistory.FileExists(item) || item.FilePath is not { } file)
-        {
-            NoticeHost.Show(T("文件已经不在了"), Path.GetFileName(item.FilePath ?? string.Empty), NoticeTone.Warning);
-            return;
-        }
-
-        _ = VideoTrimWindow.ShowAsync(file);
-    }
-
     internal static void Open(ShotItem item)
     {
         if (!ShotHistoryRules.IsRecording(item.Kind))

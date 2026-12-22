@@ -759,6 +759,24 @@ internal sealed unsafe partial class NoticeHost
         return cursor.X >= origin.X + left && cursor.X < origin.X + right && cursor.Y >= origin.Y + top && cursor.Y < origin.Y + bottom;
     }
 
+    /// <summary>
+    /// 顶部胶囊（提示、活动）现在占着的左右（物理像素，全局坐标）；没露着、提示显示在屏幕底部时是 null。晾衣绳的触发条让着它（PLAN-v50）。
+    /// </summary>
+    internal static (int Left, int Right)? TopSpan
+    {
+        get
+        {
+            if (_current is not { _top: true, _onScreen: true } host)
+            {
+                return null;
+            }
+
+            var (left, _, right, _) = host.CardPixels();
+            var origin = host._window.AppWindow.Position.X;
+            return (origin + left, origin + right);
+        }
+    }
+
     /// <summary>舞台里卡片那一块的物理像素（窗口坐标，向外取整）。</summary>
     private (int Left, int Top, int Right, int Bottom) CardPixels()
     {

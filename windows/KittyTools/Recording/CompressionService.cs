@@ -31,7 +31,8 @@ internal static class CompressionService
         return await CompressAsync(path);
     }
 
-    public static async Task<string?> CompressAsync(string source)
+    /// <summary>showCard：同 GifService.ConvertAsync（从截图历史窗口压缩的只进历史）。</summary>
+    public static async Task<string?> CompressAsync(string source, bool showCard = true)
     {
         if (IsRunning)
         {
@@ -128,7 +129,11 @@ internal static class CompressionService
             var percent = original == 0 ? 0 : size * 100 / original;
             Log.Info($"video.compressed from={original} to={size} percent={percent}");
             _ = ShotHistory.RecordFileAsync(final, ShotKind.Video);
-            ScreenshotCard.ShowFile(final, ShotKind.Video);
+            if (showCard)
+            {
+                ScreenshotCard.ShowFile(final, ShotKind.Video);
+            }
+
             NoticeHost.Show(
                 T("已压缩"),
                 $"{Sizes.Text(original)} → {Sizes.Text(size)}",

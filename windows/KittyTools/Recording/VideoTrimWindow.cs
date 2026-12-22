@@ -217,7 +217,7 @@ internal sealed class VideoTrimWindow : Window
 
     /// <summary>
     /// 打开一段录屏的修剪窗口（已经开着就拿到前面）；读不出来的不开、说一声；正在转 GIF / 压缩 / 修剪的那一段说「这一段还没做完」、不开（同 mac）。
-    /// showCard：从角落的视频卡打开的（修剪好了在角落叠一张修剪版的卡）。
+    /// showCard：从角落的视频卡、晾衣绳上打开的（修剪好了照「截完图放哪」多一张修剪版的卡）。
     /// </summary>
     public static async Task ShowAsync(string source, bool showCard = false)
     {

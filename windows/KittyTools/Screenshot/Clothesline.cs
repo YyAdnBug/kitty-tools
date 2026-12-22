@@ -7,7 +7,8 @@
 // 最多 8 张、屏幕窄时按宽度减，超了最旧的没固定的自动取下（还在历史里）；固定的排最前、挂最左、挤不掉，只剩固定的挂不下时新截图不往上挂。
 // 排法在 Core 的 ClotheslineLayout（每张挂哪一边第一次定下、按编号错落、挂在绳子的弧线下面），动作在 Core 的 ClotheslineMotion（滑、摆、
 // 绳子起伏的那几根弹簧）。绳子、弹簧夹、正在摆 / 正在取下的卡画在盖在卡片上面的分层窗口里（ClotheslineLayer，块 4 复查 C1 C2）。
-// 什么时候出来：挂上一张时出来亮 2.5 秒；鼠标停在屏幕最上沿 0.3 秒；全局快捷键「晾衣绳」（默认不设键）出来 / 收起。出来是从屏幕顶边上面
+// 什么时候出来：挂上一张时出来亮 2.5 秒；鼠标在屏幕最上沿停住一会儿——哪一段、停多久在 设置 › 截图 里改（PLAN-v50，默认左半边、0.3 秒），
+// 停住 = 挪不到 6 DIP，在最上沿按过鼠标的这一趟不出、出着的也收，菜单开着不出；全局快捷键「晾衣绳」（默认不设键）出来 / 收起。出来是从屏幕顶边上面
 // 受重力掉下来、到位一沉一弹、挂着的左右交替晃一下，收起是往上滑回去（0.2 s 缓入，mac D5）；系统关了动画效果时直接出现 / 消失。
 // 屏幕上面接着别的屏、顶上有任务栏时照样掉 / 滑，卡片小窗裁到工作区里（块 4 复查 C11）。挂上来那张摆一下、拷贝时轻晃、补位滑过去被带着晃（C2）。
 // 鼠标离开这一排满 0.4 秒收起；只在鼠标所在的那块屏上，换屏跟过去；截图遮罩、长截图、状态屏开着，或者别的程序全屏占着那块屏时不出来。
@@ -103,8 +104,12 @@ internal static partial class Clothesline
     /// <summary>刚挂上 / 刚叫出来：先亮着不收（看得见它落在哪），共享面板开着时也靠它撑 60 秒（同角落缩略图）。</summary>
     private static long _holdUntil;
 
-    /// <summary>指针进了屏幕最上沿那一刻（收着时算停够没有）。</summary>
+    /// <summary>指针在设的那一段上开始停的那一刻和那一点（收着时算停够没有；挪远了换成新的一点、重新计时）。</summary>
     private static long? _edgeSince;
+    private static (int X, int Y) _edgeAt;
+
+    /// <summary>在屏幕最上沿按过鼠标（去点标签页、关闭按钮、拖窗口）：指针离开那一条之前不出（mac clickedMenuBar）。</summary>
+    private static bool _pressedOnEdge;
 
     private static ClotheslineLinger _linger;
     private static ClotheslineCard? _hovered;
@@ -667,6 +672,12 @@ internal static partial class Clothesline
         if (Cards.TryGetValue(id, out var card))
         {
             card.SetKept(kept);
+            // 它要从指针下面挪走了：钮跟着它走一路不对，先收掉，停下来再按指针认（mac keep → syncHover）
+            if (_shown && _hovered == card)
+            {
+                card.SetHover(false);
+                Hovered(card, false);
+            }
         }
 
         if (_shown)
@@ -1088,6 +1099,7 @@ internal static partial class Clothesline
         if (!hiding && Leaving.Count == 0 && (!_shown || Springs.IsAtRest))
         {
             StopTicking();
+            SyncHover();
             // 停下来了：摆完的换回小窗（最后一帧 Apply 已经按停了画过；这里把快照扔掉）。飞着的那张先拍好的留着，落到了就用
             foreach (var card in Faces.Keys.Where(card => !Incoming.ContainsKey(card.Item.Id)).ToList())
             {
@@ -1474,6 +1486,7 @@ internal static partial class Clothesline
 
         PInvoke.GetCursorPos(out var cursor);
         var now = Environment.TickCount64;
+        var pressed = MousePressed();
         if (Pegged.Count == 0)
         {
             // 最后一张刚取下、还能撤销：指针离开这一排再收
@@ -1490,17 +1503,27 @@ internal static partial class Clothesline
         if (!_shown)
         {
             var under = Displays.MonitorBoundsAt(cursor.X, cursor.Y);
-            if (!ClotheslineLayout.WantsShow(cursor.X, cursor.Y, under))
+            var onStrip = ClotheslineLayout.OnStrip(cursor.X, cursor.Y, under);
+            _pressedOnEdge = onStrip && (_pressedOnEdge || pressed);
+            if (!onStrip || _pressedOnEdge || !WantsShow(cursor.X, cursor.Y, under))
             {
                 _edgeSince = null;
                 return;
             }
 
-            _edgeSince ??= now;
-            if (now - _edgeSince.Value >= ClotheslineLayout.ShowDelayMs)
+            // 停住才算：挪出 6 DIP 换成新的一点、重新计时，沿着上沿划过去不会叫出来
+            var display = Displays.AtPoint(cursor.X, cursor.Y);
+            if (_edgeSince is not { } since || !ClotheslineLayout.IsResting(cursor.X, cursor.Y, _edgeAt.X, _edgeAt.Y, display.Scale))
+            {
+                _edgeSince = now;
+                _edgeAt = (cursor.X, cursor.Y);
+                return;
+            }
+
+            if (now - since >= ClotheslineLayout.RevealDelayMs(SettingsService.Current.ClotheslineRevealDelay) && !MenuIsOpen())
             {
                 _edgeSince = null;
-                Present(Displays.AtPoint(cursor.X, cursor.Y), arriving: null);
+                Present(display, arriving: null);
             }
 
             return;
@@ -1512,9 +1535,17 @@ internal static partial class Clothesline
             return;
         }
 
-        // 换屏跟过去：指针停到另一块屏的最上沿
         var monitor = Displays.MonitorBoundsAt(cursor.X, cursor.Y);
-        if (monitor != _monitor && ClotheslineLayout.WantsShow(cursor.X, cursor.Y, monitor))
+        // 出着时在最上沿按了鼠标：人要点的是那里的东西，收起；正有卡片飞过来的不收（它落下来要接住，mac pressed）
+        if (pressed && Incoming.Count == 0 && ClotheslineLayout.OnStrip(cursor.X, cursor.Y, monitor))
+        {
+            _pressedOnEdge = true;
+            Hide();
+            return;
+        }
+
+        // 换屏跟过去：指针到了另一块屏最上沿设的那一段
+        if (monitor != _monitor && WantsShow(cursor.X, cursor.Y, monitor))
         {
             Hide(animated: false);
             Present(Displays.AtPoint(cursor.X, cursor.Y), arriving: null, falls: false);
@@ -1539,6 +1570,81 @@ internal static partial class Clothesline
         if (_linger.Update(inside, now))
         {
             Hide();
+        }
+    }
+
+    /// <summary>指针在设的那一段上（顶部胶囊占着的那一块不算）。</summary>
+    private static bool WantsShow(int x, int y, WorkArea monitor)
+        => ClotheslineLayout.WantsShow(x, y, monitor, ClotheslineLayout.Reveal(SettingsService.Current.ClotheslineReveal), NoticeHost.TopSpan);
+
+    /// <summary>
+    /// 左右键正按着，或者上一次看以来按过。每一拍都要问（低位「按过」问一次就清掉，不问的话很久以前的一下会算到现在）。
+    /// ponytail: 低位别的程序也能清掉，按得比一拍（150 毫秒）还快的那种偶尔漏一下；input 块的低级鼠标钩子起着时可以换成听它。
+    /// </summary>
+    private static bool MousePressed()
+    {
+        var left = PInvoke.GetAsyncKeyState(0x01);
+        var right = PInvoke.GetAsyncKeyState(0x02);
+        return left != 0 || right != 0;
+    }
+
+    /// <summary>前台程序的菜单开着（菜单栏、右键、系统菜单）：不出来，免得盖在菜单上（mac menuIsOpen）。自己画菜单的程序（浏览器）看不出来。</summary>
+    private static unsafe bool MenuIsOpen()
+    {
+        var info = new GuiThreadInfo { Size = (uint)sizeof(GuiThreadInfo) };
+        // GUI_INMENUMODE | GUI_SYSTEMMENUMODE | GUI_POPUPMENUMODE
+        return GetGUIThreadInfo(0, ref info) && (info.Flags & 0x1C) != 0;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct GuiThreadInfo
+    {
+        public uint Size;
+        public uint Flags;
+        public IntPtr Active;
+        public IntPtr Focus;
+        public IntPtr Capture;
+        public IntPtr MenuOwner;
+        public IntPtr MoveSize;
+        public IntPtr Caret;
+        public int CaretLeft;
+        public int CaretTop;
+        public int CaretRight;
+        public int CaretBottom;
+    }
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetGUIThreadInfo(uint thread, ref GuiThreadInfo info);
+
+    /// <summary>
+    /// 卡片都停下来了：按指针实际压着哪张重认悬停（mac syncHover）——卡片在不动的指针底下滑走、滑过来时不报进出：固定的那张挪到最前以后
+    /// ✕ 和图钉还挂在它身上、补位过来的那张不出。
+    /// </summary>
+    private static void SyncHover()
+    {
+        if (!_shown)
+        {
+            return;
+        }
+
+        var under = Cards.Values.FirstOrDefault(card =>
+            card.AppWindow.IsVisible && !Incoming.ContainsKey(card.Item.Id) && KeyActivity.IsUnderPointer(card.Hwnd));
+        if (under == _hovered)
+        {
+            return;
+        }
+
+        if (_hovered is { } left)
+        {
+            left.SetHover(false);
+            Hovered(left, false);
+        }
+
+        if (under is not null)
+        {
+            under.SetHover(true);
+            Hovered(under, true);
         }
     }
 
@@ -1613,12 +1719,13 @@ internal static partial class Clothesline
                 break;
             case ShelfCommand.Gif:
             case ShelfCommand.Compress:
-                ShotHistoryWindow.ConvertRecording(item, gif: command == ShelfCommand.Gif);
+                // 做好的那份记进历史后也挂上绳子（mac fc2d046f，用户「mp4 可以挂上，gif 咋没放上去」）
+                ShotHistoryWindow.ConvertRecording(item, gif: command == ShelfCommand.Gif, onLine: true);
                 break;
             case ShelfCommand.Trim:
                 // 修剪窗口是普通窗口：先收起绳子，免得盖在上面（PLAN-v43 R225）
                 Hide();
-                ShotHistoryWindow.TrimRecording(item);
+                ShotHistoryWindow.TrimRecording(item, onLine: true);
                 break;
             case ShelfCommand.SaveAll:
                 _ = ShotHistoryWindow.SaveManyAsync(PeggedShots());

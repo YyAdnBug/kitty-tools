@@ -91,12 +91,62 @@ public sealed class ClotheslineTests
     public void ShowsOnTheTopEdgeOnly()
     {
         var monitor = new WorkArea(0, 0, 1920, 1080);
-        Assert.IsTrue(ClotheslineLayout.WantsShow(100, 0, monitor));
-        Assert.IsTrue(ClotheslineLayout.WantsShow(1919, 1, monitor));
-        Assert.IsFalse(ClotheslineLayout.WantsShow(100, 2, monitor), "离上沿两个像素就不算");
-        Assert.IsFalse(ClotheslineLayout.WantsShow(1920, 0, monitor), "别的屏");
+        const ClotheslineReveal whole = ClotheslineReveal.Whole;
+        Assert.IsTrue(ClotheslineLayout.WantsShow(100, 0, monitor, whole));
+        Assert.IsTrue(ClotheslineLayout.WantsShow(1919, 1, monitor, whole));
+        Assert.IsFalse(ClotheslineLayout.WantsShow(100, 2, monitor, whole), "离上沿两个像素就不算");
+        Assert.IsFalse(ClotheslineLayout.WantsShow(1920, 0, monitor, whole), "别的屏");
         // 副屏在主屏上面（负坐标）
-        Assert.IsTrue(ClotheslineLayout.WantsShow(-500, -1080, new WorkArea(-1920, -1080, 0, 0)));
+        Assert.IsTrue(ClotheslineLayout.WantsShow(-500, -1080, new WorkArea(-1920, -1080, 0, 0), whole));
+    }
+
+    [TestMethod]
+    public void ShowsOnTheChosenPartButNotUnderTheCapsule()
+    {
+        // 期望值照 mac ClotheslineTests.showsBesideTheNotchButNotOnTheIsland 里「没有刘海、没有活动」那几条：1512 宽，正中 756
+        var monitor = new WorkArea(0, 0, 1512, 982);
+        bool Shows(int x, ClotheslineReveal reveal, (int, int)? taken = null) => ClotheslineLayout.WantsShow(x, 0, monitor, reveal, taken);
+        Assert.IsTrue(Shows(750, ClotheslineReveal.Left));
+        Assert.IsFalse(Shows(760, ClotheslineReveal.Left));
+        Assert.IsTrue(Shows(760, ClotheslineReveal.Right));
+        Assert.IsFalse(Shows(750, ClotheslineReveal.Right));
+        Assert.IsTrue(Shows(100, ClotheslineReveal.Whole) && Shows(1400, ClotheslineReveal.Whole));
+        // 顶部胶囊占着 600–912：那一块归胶囊
+        Assert.IsTrue(Shows(590, ClotheslineReveal.Left, (600, 912)));
+        Assert.IsFalse(Shows(620, ClotheslineReveal.Left, (600, 912)));
+        Assert.IsTrue(Shows(950, ClotheslineReveal.Right, (600, 912)));
+        Assert.IsFalse(Shows(880, ClotheslineReveal.Right, (600, 912)));
+        Assert.IsFalse(Shows(756, ClotheslineReveal.Whole, (600, 912)));
+        foreach (var x in new[] { 5, 700, 756, 1500 })
+        {
+            Assert.IsFalse(Shows(x, ClotheslineReveal.Off), "不用悬停：哪儿都不出");
+        }
+    }
+
+    [TestMethod]
+    public void OnlyRestingCounts()
+    {
+        // 期望值照 mac：(704, 974) 离 (700, 970) 算停着，(707, 970) 不算
+        Assert.IsTrue(ClotheslineLayout.IsResting(704, 974, 700, 970, 1));
+        Assert.IsFalse(ClotheslineLayout.IsResting(707, 970, 700, 970, 1));
+        Assert.IsTrue(ClotheslineLayout.IsResting(707, 970, 700, 970, 1.5), "6 是 DIP：150% 的屏上是 9 个像素");
+    }
+
+    [TestMethod]
+    public void RevealSettingsAreNotTrusted()
+    {
+        Assert.AreEqual(ClotheslineReveal.Right, ClotheslineLayout.Reveal("right"));
+        Assert.AreEqual(ClotheslineReveal.Whole, ClotheslineLayout.Reveal("whole"));
+        Assert.AreEqual(ClotheslineReveal.Off, ClotheslineLayout.Reveal("off"));
+        foreach (var other in new[] { "left", "middle", "乱写的", null })
+        {
+            Assert.AreEqual(ClotheslineReveal.Left, ClotheslineLayout.Reveal(other), "认不得的按默认的左半边");
+        }
+
+        Assert.AreEqual(300, ClotheslineLayout.RevealDelayMs(0.3));
+        Assert.AreEqual(100, ClotheslineLayout.RevealDelayMs(0));
+        Assert.AreEqual(3000, ClotheslineLayout.RevealDelayMs(99));
+        Assert.AreEqual(300, ClotheslineLayout.RevealDelayMs(double.NaN));
     }
 
     [TestMethod]
