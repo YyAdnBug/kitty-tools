@@ -208,9 +208,9 @@ public static class AppShortcutsLayout
         return Math.Min(Math.Max(Math.Ceiling(widest) + 10, MinColumnWidth), MaxColumnWidth);
     }
 
-    /// <summary>估一段字多宽（13 号 Segoe UI）：中日韩全角字按 13，别的按 7（主键 7.5）。单测和量不了字时用。</summary>
+    /// <summary>估一段字多宽（正文 14 号 Segoe UI）：中日韩全角字按 14，别的按 7.5（主键 8）。单测和量不了字时用。</summary>
     public static double Estimate(string text, bool strong)
-        => text.Sum(character => character >= 0x2E80 ? 13.0 : strong ? 7.5 : 7.0);
+        => text.Sum(character => character >= 0x2E80 ? 14.0 : strong ? 8.0 : 7.5);
 
     /// <summary>内容最高多高：屏幕可见区高的 80% 减去四周和顶上一行。</summary>
     public static double MaxBody(double availableHeight) => Math.Max(RowHeight * 6, availableHeight * 0.8 - Header - Padding * 2);

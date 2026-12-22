@@ -313,11 +313,13 @@ internal sealed class StatusPicker : Window
             line.ColumnSpacing = 0;
         }
 
-        // 13 号（mac 13；PLAN-v7 的 13 → 14 在这里不换：这一行只有 18 高）
+        // 正文号（mac 13 → 14）；这一行只有 18 高、14 号自己要 19，行高定死成 18，不然底边被裁掉一点
         var label = new TextBlock
         {
             Text = StatusPresets.DisplayTitle(preset),
-            FontSize = 13,
+            FontSize = Theme.Size.Body,
+            LineHeight = StatusScreenRules.PickerLabelHeight,
+            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
             Foreground = Theme.SecondaryText(),
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,

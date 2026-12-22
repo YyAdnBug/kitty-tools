@@ -376,7 +376,7 @@ public static class StatusScreenRules
     /// <summary>退出之后拦截最多再留多久（毫秒）。</summary>
     public const long LingerLimitMs = 2000;
 
-    /// <summary>退出提示胶囊的大小、离屏幕底边多远（DIP）；鼠标按住的命中按它外扩 8。</summary>
+    /// <summary>退出提示胶囊的大小（宽是中文的；别的语言见 StatusScreenView.HintWidth）、离屏幕底边多远（DIP）；鼠标按住的命中按它外扩 8。</summary>
     public const double HintWidth = 148;
 
     public const double HintHeight = 40;
@@ -481,9 +481,9 @@ public static class StatusScreenRules
     }
 
     /// <summary>鼠标按住退出提示的命中范围：提示外扩 8 DIP。</summary>
-    public static PixelRect HintHitRect(PixelRect screen, double scale)
+    public static PixelRect HintHitRect(PixelRect screen, double scale, double widthDip = HintWidth)
     {
-        var hint = HintRect(screen, scale);
+        var hint = HintRect(screen, scale, widthDip);
         var slop = MonitorLayout.Pixels(HintSlop, scale);
         return new PixelRect(hint.X - slop, hint.Y - slop, hint.Width + 2 * slop, hint.Height + 2 * slop);
     }

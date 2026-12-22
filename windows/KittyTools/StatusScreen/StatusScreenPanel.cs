@@ -69,6 +69,7 @@ internal sealed unsafe partial class StatusScreenPanel
 
     private StatusScreenView.Column? _column;
     private Border? _hint;
+    private readonly double _hintWidth;
     private ProgressRing? _ring;
     private Storyboard? _ringStory;
     private bool _ringHeld;
@@ -95,6 +96,7 @@ internal sealed unsafe partial class StatusScreenPanel
         _width = bounds.Width / Scale;
         _height = bounds.Height / Scale;
         _title = StatusScreenRules.TitleSize(_height);
+        _hintWidth = StatusScreenView.HintWidth();
     }
 
     public PixelBounds Bounds { get; }
@@ -103,7 +105,7 @@ internal sealed unsafe partial class StatusScreenPanel
 
     /// <summary>鼠标按住退出提示的命中范围（物理像素）：提示外扩 8 DIP；不遮屏是胶囊这一刻的矩形（收着时只有表情那一块，mac clearHit）。</summary>
     public PixelRect HintHit
-        => _clear is not null ? _clearRect : StatusScreenRules.HintHitRect(new PixelRect(Bounds.Left, Bounds.Top, Bounds.Width, Bounds.Height), Scale);
+        => _clear is not null ? _clearRect : StatusScreenRules.HintHitRect(new PixelRect(Bounds.Left, Bounds.Top, Bounds.Width, Bounds.Height), Scale, _hintWidth);
 
     /// <summary>不遮屏、鼠标没拦着时胶囊窗自己收到的按下 / 松开（会话的 OnInput；拦着鼠标时钩子吞掉了，不会来）。</summary>
     public Action<StatusInput>? OnPointer { get; set; }
@@ -437,13 +439,13 @@ internal sealed unsafe partial class StatusScreenPanel
             {
                 var (content, ring) = StatusScreenView.HintContent();
                 _ring = ring;
-                _hint = HostCapsule(content, StatusScreenRules.HintWidth);
+                _hint = HostCapsule(content, _hintWidth);
             }
 
             if (_hint is not null && shown != _hintShown)
             {
                 _hintShown = shown;
-                ShowCapsule(_hint, shown, StatusScreenRules.HintWidth);
+                ShowCapsule(_hint, shown, _hintWidth);
             }
         }
 

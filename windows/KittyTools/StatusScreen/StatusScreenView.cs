@@ -537,7 +537,7 @@ internal static class StatusScreenView
         var title = new TextBlock
         {
             Text = preset.Title,
-            FontSize = 13,
+            FontSize = Theme.Size.Body,
             FontWeight = FontWeights.SemiBold,
             Foreground = new SolidColorBrush(HudText),
             TextWrapping = TextWrapping.NoWrap,
@@ -585,7 +585,7 @@ internal static class StatusScreenView
     /// <summary>透出样式垫在那一列下面的 HUD 底板内边距：横 标题 × 0.7、纵 × 0.55（不垫的话说明和后面窗口里的字叠在一起）。</summary>
     public static Thickness PlatePadding(double title) => new(title * 0.7, title * 0.55, title * 0.7, title * 0.55);
 
-    /// <summary>退出提示胶囊里的东西：进度环（20、线宽 2.5、强调色）+「按住」+ Esc 键帽 +「退出」，13 medium。</summary>
+    /// <summary>退出提示胶囊里的东西：进度环（20、线宽 2.5、强调色）+「按住」+ Esc 键帽 +「退出」，正文号 medium。</summary>
     public static (StackPanel Content, ProgressRing Ring) HintContent()
     {
         var ring = new ProgressRing
@@ -652,8 +652,25 @@ internal static class StatusScreenView
         label.Text = passcode.Missed ? T("密码不对") : T("输入密码");
     }
 
-    /// <summary>密码框的宽（DIP）：字、圆点、左右各 16。</summary>
-    public static double PasscodeWidth(int length) => 16 + 56 + 10 + length * 9 + Math.Max(0, length - 1) * 6 + 16;
+    /// <summary>
+    /// 退出提示胶囊的宽（DIP）：148 是按中文「按住 Esc 退出」（四个字）定的，别的语言的两段字比中文宽多少就宽多少（mac StatusScreen.hintSize；
+    /// 英文 Hold Esc to exit 放不下）。
+    /// </summary>
+    public static double HintWidth()
+        => StatusScreenRules.HintWidth + Math.Max(0, Math.Ceiling(
+            TextWidth(T("按住")) + TextWidth(L10n.Id("statusScreen.hintExit", "退出")) - 4 * Theme.Size.Body));
+
+    /// <summary>密码框的宽（DIP）：字（两句里宽的那句，中文都是四个字）、圆点、左右各 16。</summary>
+    public static double PasscodeWidth(int length)
+        => 16 + Math.Max(4 * Theme.Size.Body, Math.Ceiling(Math.Max(TextWidth(T("输入密码")), TextWidth(T("密码不对")))))
+            + 10 + length * 9 + Math.Max(0, length - 1) * 6 + 16;
+
+    private static double TextWidth(string text)
+    {
+        var label = Label(text);
+        label.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        return label.DesiredSize.Width;
+    }
 
     /// <summary>胶囊的外壳（熄屏 / 告示整屏窗口里用；透出样式里胶囊是一扇单独的小窗，外壳由 DWM 画）。</summary>
     public static Border Capsule(UIElement content, double width) => new()
@@ -789,7 +806,7 @@ internal static class StatusScreenView
     private static TextBlock Label(string text, Color? color = null) => new()
     {
         Text = text,
-        FontSize = 13,
+        FontSize = Theme.Size.Body,
         FontWeight = FontWeights.Medium,
         Foreground = new SolidColorBrush(color ?? HudText),
         VerticalAlignment = VerticalAlignment.Center,
