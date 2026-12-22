@@ -8,7 +8,7 @@
 //   私有框架加载不了时这一行灰掉写明；
 // 「排列数据」——从系统旧启动台导入（确认，导入前留一份可撤销）、恢复默认排列、撤销上一次导入或恢复默认（改行列数挤过的也算）。
 // 「屏幕角」「触控板手势」另带读屏提示说怎么做。
-// 页头由 SettingsRoot 画（家族色）。布局本身不在这里改，拖动、文件夹、抖动删 App 全在面板里（R4–R6）。
+// 页头由 SettingsRoot 画（家族色薄荷绿）。布局本身不在这里改，拖动、文件夹、抖动删 App 全在面板里（R4–R6）。
 
 import AppKit
 import SwiftUI
@@ -147,7 +147,7 @@ struct LaunchpadTab: View {
           }
           .settingsAnchor(.launchpadFrequent)
           SettingsPushRow(
-            title: "隐藏的 App", symbol: "eye.slash.fill", color: Style.Family.desktop,
+            title: "隐藏的 App", symbol: "eye.slash.fill", color: Style.Family.launchpad,
             value: hiddenValue
           ) {
             navigation.path = [LaunchpadHiddenPage.route]
@@ -309,7 +309,7 @@ struct LaunchpadTab: View {
               )
             }
             Text(TrackpadSystemGesture.disableSpotlightCommand)
-              .font(.system(size: Style.FontSize.code, design: .monospaced))
+              .font(.system(.caption, design: .monospaced))
               .foregroundStyle(.secondary)
               .textSelection(.enabled)
           } else {

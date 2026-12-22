@@ -263,7 +263,7 @@ struct ClipboardPanelView: View {
       // 筛选面板 / ⌘K 开着时，搜索框改成过滤它们的条目
       CommandTextField(
         text: model.palette != nil ? $model.actionQuery : $model.query,
-        placeholder: placeholder, fontSize: Style.FontSize.heading, onCommand: model.handleCommand,
+        placeholder: placeholder, fontSize: 20, onCommand: model.handleCommand,
         onSpace: model.handleSpace
       )
       .frame(maxWidth: .infinity)
@@ -321,7 +321,7 @@ struct ClipboardPanelView: View {
         .foregroundStyle(Style.brandInk)
         .pointerStyle(.link)
     }
-    .font(.system(size: Style.FontSize.caption))
+    .font(.system(size: 12))
     .lineLimit(1)
     .padding(.horizontal, 16)
     .frame(height: Self.bannerHeight)
@@ -400,7 +400,7 @@ struct ClipboardPanelView: View {
       ClipBarControls(model: model, count: count)
     }
     .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: state)
-    .font(.system(size: Style.FontSize.caption))
+    .font(.system(size: 12))
     // 整条默认 secondary（条数、「已选 N 条」、「⌘1–9 直接粘贴」这些状态和键位提示）；能点的动词在 hint 里单独给 primary
     // （mac-whisker §3「面板里共用的几件」）
     .foregroundStyle(.secondary)
@@ -634,10 +634,9 @@ private struct ClipList: View, Equatable {
         Image(systemName: "plus")
           .font(.system(size: 12, weight: .semibold))
           .frame(width: 24, height: 24)
-        Text("新建片段").font(.system(size: Style.FontSize.body))
-        Text("支持 {date} {time} {clipboard} {cursor} 等").font(.system(size: Style.FontSize.caption))
-          .foregroundStyle(
-            .tertiary)
+        Text("新建片段").font(.system(size: 13))
+        Text("支持 {date} {time} {clipboard} {cursor} 等").font(.system(size: 11)).foregroundStyle(
+          .tertiary)
         Spacer(minLength: 8)
         KeyCap("⌘N")
       }
@@ -1007,7 +1006,7 @@ private struct SectionHeader: View {
   var body: some View {
     HStack(spacing: 8) {
       Text("\(section.title) · \(section.rows.count)")
-        .font(.system(size: Style.FontSize.caption, weight: .semibold))
+        .font(.system(size: 11, weight: .semibold))
         .foregroundStyle(Style.metaText)
       Hairline()
     }
@@ -1155,7 +1154,7 @@ private struct LensKey: Equatable {
   let isOpen: Bool
 }
 
-/// 搜索框里的粉色筛选标签：高 22、13 medium、品牌粉 0.12 底 + brandInk 字（⌫ 待删时 0.30 底），尾部 8 pt ×（字到 × 6）。
+/// 搜索框里的粉色筛选标签：高 22、12 medium、品牌粉 0.12 底 + brandInk 字（⌫ 待删时 0.30 底），尾部 8 pt ×（字到 × 6）。
 /// 点标签打开筛选面板，点 × 移除
 struct TokenChip: View {
   let token: ClipboardPanelModel.Token
@@ -1182,7 +1181,7 @@ struct TokenChip: View {
       }
     }
     .buttonStyle(.plain)
-    .font(.system(size: Style.FontSize.body, weight: .medium))
+    .font(.system(size: 12, weight: .medium))
     .foregroundStyle(Style.brandInk)
     .background(Style.brand.opacity(armed ? 0.30 : 0.12), in: .capsule)
     .fixedSize()

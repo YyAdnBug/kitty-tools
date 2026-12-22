@@ -107,7 +107,7 @@ import Observation
   /// 退出提示胶囊的大小、离屏幕底边多远（画面按它摆，鼠标按住的命中也按它算）。宽 148 是按中文「按住 Esc 退出」定的；
   /// 别的语言的两段字比中文宽多少，胶囊就宽多少（英文「Hold Esc to exit」放不下，中文照旧 148）
   static let hintSize: CGSize = {
-    let font = NSFont.systemFont(ofSize: Style.FontSize.body, weight: .medium)
+    let font = NSFont.systemFont(ofSize: 13, weight: .medium)
     func width(_ text: String) -> CGFloat {
       (text as NSString).size(withAttributes: [.font: font]).width
     }

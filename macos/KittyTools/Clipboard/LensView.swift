@@ -152,7 +152,7 @@ struct LensView: View {
         CodeLens(text: model.displayText(of: item), json: form == .json, query: model.query)
       } else if Lens.isShort(item.text ?? "") {
         Text(highlighted(item.text ?? ""))
-          .font(.system(size: Style.FontSize.body))
+          .font(.system(size: 13))
           .lineSpacing(3)
           .lineLimit(2)
           // 给具体的颜色，同下面的长文本：层级色的字贴着裁切区的边时在截图自检里画成白的（clip-lens-wrapped），见 Lens.ink
@@ -163,7 +163,7 @@ struct LensView: View {
           Search.excerpt(of: text, query: model.query, before: 40, after: 600)
           ?? String(text.prefix(640))
         Text(highlighted(shown))
-          .font(.system(size: Style.FontSize.body))
+          .font(.system(size: 13))
           .lineSpacing(3)
           .foregroundStyle(Lens.ink)  // 渐隐遮罩里不能用层级色，见 fading
           .fixedSize(horizontal: false, vertical: true)
@@ -186,11 +186,21 @@ struct LensView: View {
     return attributed
   }
 
-  /// 「代码 · 70 字 · 14:02 · Xcode」，JSON 右边多一个「原文 / 美化」（默认美化，按钮写「原文」，体检 A10）。
-  /// 来源在这里只写名字：图标在行首；行右侧已经写了名字的（左边看不到来源的图标，ClipRowView.namesSource）这里不再写
+  /// 「代码 · 70 字 · 14:02 · [图标] Xcode」，JSON 右边多一个「原文 / 美化」（默认美化，按钮写「原文」，体检 A10）。
+  /// 来源前面那个「·」和前面几个是同一种写法（空格 · 空格，并在同一段字里）：单独放一个 Text 再靠 HStack 的间距隔开的话，
+  /// 它两边比前面的宽一倍
   private var meta: some View {
-    HStack(spacing: 0) {
-      Text(metaText).lineLimit(1)
+    let icon = AppIcons.icon(for: item.sourceBundleID)
+    let hasSource = icon != nil || item.sourceName != nil
+    return HStack(spacing: 0) {
+      Text(hasSource ? metaText + " · " : metaText).lineLimit(1)
+      if let icon {
+        Image(nsImage: icon).resizable().frame(width: 16, height: 16).accessibilityHidden(true)
+          .padding(.trailing, 6)
+      }
+      if let name = item.sourceTitle {
+        Text(name).lineLimit(1)
+      }
       Spacer(minLength: 8)
       if form == .json {
         Button(model.prettyJSON ? "原文" : "美化") { model.prettyJSON.toggle() }
@@ -200,7 +210,7 @@ struct LensView: View {
           .help(model.prettyJSON ? "显示原文（这次呼出里一直有效）" : "美化 JSON")
       }
     }
-    .font(.system(size: Style.FontSize.caption))
+    .font(.system(size: 11))
     .foregroundStyle(.secondary)
   }
 
@@ -217,12 +227,8 @@ struct LensView: View {
           localized: "clipboard.lens.fileCount", defaultValue: "\(item.filePaths?.count ?? 0) 个",
           comment: "透镜元信息里文件条目有几个文件")
       }
-    return [
-      Lens.typeTitle(item, form: form), detail, Self.exactTime(item.copiedAt),
-      ClipRowView.namesSource(item, form: form, picture: imageRows && item.kind == .image)
-        ? nil : item.sourceTitle,
-    ]
-    .compactMap { $0 }.joined(separator: " · ")
+    return [Lens.typeTitle(item, form: form), detail, Self.exactTime(item.copiedAt)]
+      .compactMap { $0 }.joined(separator: " · ")
   }
 
   /// 「70 字」（透镜、⌘Y 大卡的元信息同一个）
@@ -235,14 +241,11 @@ struct LensView: View {
   static func exactTime(_ date: Date) -> String {
     let time = date.formatted(.dateTime.hour().minute())
     if Calendar.current.isDateInToday(date) { return time }
-    return "\(exactDay(date)) \(time)"
-  }
-
-  /// 9月25日（跨年带年份）
-  static func exactDay(_ date: Date, now: Date = .now) -> String {
-    Calendar.current.isDate(date, equalTo: now, toGranularity: .year)
+    let day =
+      Calendar.current.isDate(date, equalTo: .now, toGranularity: .year)
       ? date.formatted(.dateTime.month().day())
       : date.formatted(.dateTime.year().month().day())
+    return "\(day) \(time)"
   }
 }
 
@@ -277,7 +280,7 @@ private struct CodeLens: View {
       ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
         HStack(alignment: .firstTextBaseline, spacing: 10) {
           Text("\(first + index + 1)")
-            .font(.system(size: Style.FontSize.caption, design: .monospaced))
+            .font(.system(size: 11, design: .monospaced))
             .foregroundStyle(Color(nsColor: .tertiaryLabelColor))  // 在渐隐遮罩里，见 fading
             .frame(width: digits * 7 + 2, alignment: .trailing)
           Text(line).fixedSize(horizontal: false, vertical: true)
@@ -298,7 +301,7 @@ private struct CodeLens: View {
     let shown = lines[first..<min(first + 10, lines.count)].map { String($0.prefix(300)) }
     let colored = SyntaxHighlight.attributed(
       shown.joined(separator: "\n"), language: json ? .json : .code,
-      font: .monospacedSystemFont(ofSize: Style.FontSize.code, weight: .regular))
+      font: .monospacedSystemFont(ofSize: 12, weight: .regular))
     var location = 0
     return (
       first,
@@ -328,7 +331,7 @@ private struct ColorLens: View {
         .overlay(shape.strokeBorder(Style.swatchRim, lineWidth: 1))
         .overlay {
           Text(values[0])
-            .font(.system(size: Style.FontSize.heading, weight: .semibold, design: .rounded))
+            .font(.system(size: 22, weight: .semibold, design: .rounded))
             .minimumScaleFactor(0.6)
             .lineLimit(1)
             .padding(.horizontal, 6)
@@ -362,7 +365,7 @@ private struct ColorLens: View {
     } label: {
       HStack(spacing: 6) {
         Text(values[index])
-          .font(.system(size: Style.FontSize.caption, design: .monospaced))
+          .font(.system(size: 11, design: .monospaced))
           .lineLimit(1)
           .truncationMode(.middle)
         Spacer(minLength: 4)
@@ -417,7 +420,7 @@ private struct FileStrip: View {
         VStack(alignment: .leading, spacing: 4) {
           FileThumbnail(path: path, side: 48).frame(width: 48, height: 48, alignment: .leading)
           Text(URL(filePath: path).lastPathComponent)
-            .font(.system(size: Style.FontSize.caption))
+            .font(.system(size: 11))
             .foregroundStyle(Lens.ink)  // 靠左后贴着正文区的边，见 Lens.ink
             .lineLimit(1)
             .truncationMode(.middle)
@@ -427,7 +430,7 @@ private struct FileStrip: View {
       }
       if paths.count > 6 {
         Text("+\(paths.count - 6)")
-          .font(.system(size: Style.FontSize.caption, weight: .medium))
+          .font(.system(size: 12, weight: .medium))
           .foregroundStyle(.secondary)
           .frame(height: 48)
       }

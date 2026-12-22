@@ -34,7 +34,7 @@ struct NotesWindowView: View {
         NotesWall(model: model) {
           wallHeader
         } empty: {
-          empty.padding([.horizontal, .top], 20)
+          empty.padding(20)
         } footer: {
           if model.scope == .trash, !model.list(.trash).isEmpty { trashBar(inset: NoteWall.margin) }
         }
@@ -137,7 +137,7 @@ struct NotesWindowView: View {
       Hairline()
       HStack(spacing: 8) {
         Text("留 \(NoteStore.trashDays) 天后自动删除")
-          .font(.system(size: Style.FontSize.caption))
+          .font(.system(size: 11))
           .foregroundStyle(.secondary)
           .lineLimit(1)
         Spacer(minLength: 4)
@@ -158,7 +158,7 @@ struct NotesWindowView: View {
         .accessibilityHidden(true)
       TextField("搜索便签", text: $model.query)
         .textFieldStyle(.plain)
-        .font(.system(size: Style.FontSize.body))
+        .font(.system(size: 13))
         .focused($searchFocused)
         .onExitCommand { model.query = "" }
       if !model.query.isEmpty {
@@ -179,7 +179,7 @@ struct NotesWindowView: View {
     let notes = model.notes
     let (selection, store) = (model.selection, model.store)
     if notes.isEmpty {
-      empty.padding([.horizontal, .top], 20).transition(.opacity)
+      empty.padding(20).transition(.opacity)
     } else {
       // 系统的多选：⌘点按 / ⇧点按 / ⌘A（X6，NotesWindowModel.setListSelection）
       let marked = model.isMarking ? Set(model.markedVisible) : []
@@ -225,7 +225,7 @@ struct NotesWindowView: View {
     } else {
       switch model.scope {
       case .all:
-        EmptyState(title: "还没有便签") {
+        EmptyState(symbol: HotKeyAction.noteAll.symbol, title: "还没有便签") {
           VStack(spacing: 6) {
             keyHint("在这里新建一条", "⌘N")
             if let hotKey = HotKeyAction.noteCapture.hotKey {
@@ -234,12 +234,12 @@ struct NotesWindowView: View {
           }
         }
       case .archive:
-        EmptyState(title: "归档是空的") {
+        EmptyState(symbol: "archivebox", title: "归档是空的") {
           Text("暂时不看的便签可以归档，要用时再取消归档").foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
         }
       case .trash:
-        EmptyState(title: "最近删除是空的") {
+        EmptyState(symbol: "trash", title: "最近删除是空的") {
           Text("删掉的便签在这里留 \(NoteStore.trashDays) 天").foregroundStyle(.secondary)
         }
       }
@@ -259,13 +259,13 @@ struct NotesWindowView: View {
   @ViewBuilder private var detail: some View {
     if model.isMarking {
       // 多选（X6）：右边只说勾了几条，操作在下面那条
-      Text("已选 \(model.markedVisible.count) 条便签").font(.body).foregroundStyle(.secondary)
+      Text("已选 \(model.markedVisible.count) 条便签").font(.callout).foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     } else if let note = model.current {
       // 一条便签一块编辑区（.id）：换一条时滚动位置、光标、撤销栈都从头来
       NoteEditor(model: model, note: note, fontSize: Prefs.notesFontSize(fontSize)).id(note.id)
     } else if !model.notes.isEmpty {
-      Text("没有选中的便签").font(.body).foregroundStyle(.secondary)
+      Text("没有选中的便签").font(.callout).foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     } else {
       // 列表是空的：左边的空状态已经说了，这边不再重复
@@ -433,7 +433,7 @@ private struct NoteRow: View {
       VStack(alignment: .leading, spacing: 2) {
         HStack(spacing: 6) {
           Text(summary.title)
-            .font(.system(size: Style.FontSize.body, weight: .medium))
+            .font(.system(size: 13, weight: .medium))
             .lineLimit(1)
             .truncationMode(.tail)
           Spacer(minLength: 4)
@@ -443,12 +443,11 @@ private struct NoteRow: View {
               .foregroundStyle(.secondary)
               .accessibilityHidden(true)
           }
-          Text(NotesWindowModel.ago(note)).font(.system(size: Style.FontSize.caption))
-            .foregroundStyle(.tertiary)
+          Text(NotesWindowModel.ago(note)).font(.system(size: 11)).foregroundStyle(.tertiary)
         }
         HStack(spacing: 6) {
           Text(preview.isEmpty ? String(localized: "没有更多内容") : preview)
-            .font(.system(size: Style.FontSize.caption))
+            .font(.system(size: 12))
             .foregroundStyle(preview.isEmpty ? .tertiary : .secondary)
             .lineLimit(1)
             .truncationMode(.tail)
@@ -549,9 +548,7 @@ struct NoteEditor: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 10) {
         // 没起标题的不另写一行（列表里的标题取的就是正文第一行）
-        if !note.title.isEmpty {
-          Text(note.title).font(.system(size: Style.FontSize.heading, weight: .semibold))
-        }
+        if !note.title.isEmpty { Text(note.title).font(.system(size: 20, weight: .semibold)) }
         if !note.body.isEmpty { Text(note.readOnlyBody).font(.system(size: fontSize)) }
       }
       .foregroundStyle(paper.ink)
@@ -573,8 +570,7 @@ private struct NotesBatchBar: View {
   var body: some View {
     let count = model.markedVisible.count
     HStack(spacing: 14) {
-      Text("已选 \(count) 条").font(.system(size: Style.FontSize.body, weight: .medium))
-        .monospacedDigit()
+      Text("已选 \(count) 条").font(.system(size: 13, weight: .medium)).monospacedDigit()
       Divider().frame(height: 16)
       if model.scope == .trash {
         Button(Model.restoreTitle, systemImage: "arrow.uturn.backward") { model.restoreTargets() }
@@ -599,7 +595,7 @@ private struct NotesBatchBar: View {
         .keyboardShortcut(.cancelAction)
     }
     .buttonStyle(.borderless)
-    .font(.system(size: Style.FontSize.body))
+    .font(.system(size: 13))
     .padding(.horizontal, 16)
     .frame(height: 40)
     .background {

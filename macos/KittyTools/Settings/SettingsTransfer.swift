@@ -265,7 +265,7 @@ struct ExportSheet: View {
             prompt: Text("密码（至少 \(SettingsArchive.minPasswordLength) 位）"))
           SecureField("再输一次", text: $confirmation, prompt: Text("再输一次"))
           Text(passwordProblem ?? String(localized: "密码不会存在任何地方；忘了的话，重新导出一份就行。"))
-            .font(.subheadline)
+            .font(.caption)
             .foregroundStyle(
               passwordProblem == nil
                 ? Color(nsColor: .secondaryLabelColor) : Color(nsColor: .systemOrange))
@@ -457,7 +457,7 @@ struct ImportSheet: View {
             .textFieldStyle(.roundedBorder)
             .onChange(of: password) { problem = nil }
           Text(problem ?? String(localized: "不填就只导入服务，不导入密钥。"))
-            .font(.subheadline)
+            .font(.caption)
             .foregroundStyle(
               problem == nil
                 ? Color(nsColor: .secondaryLabelColor) : Color(nsColor: .systemOrange))
@@ -469,14 +469,14 @@ struct ImportSheet: View {
             ? "导入后历史会保留得比现在少（保留时间、图片上限、翻译历史条数变小，或者退出、锁屏时清空），超出的普通历史会被清理；收藏和片段不动。"
             : "恢复后历史会保留得比现在少（保留时间、图片上限、翻译历史条数变小，或者退出、锁屏时清空），超出的普通历史会被清理；收藏和片段不动。"
         )
-        .font(.subheadline)
+        .font(.caption)
         .foregroundStyle(Color(nsColor: .systemOrange))
         .fixedSize(horizontal: false, vertical: true)
       }
       if sections.contains(.preferences), !privacyLosses.isEmpty {
         let losses = privacyLosses.joinedAsClauses()
         Text(origin == nil ? "导入后隐私保护会比现在弱：\(losses)。" : "恢复后隐私保护会比现在弱：\(losses)。")
-          .font(.subheadline)
+          .font(.caption)
           .foregroundStyle(Color(nsColor: .systemOrange))
           .fixedSize(horizontal: false, vertical: true)
       }
@@ -493,7 +493,7 @@ struct ImportSheet: View {
               : "恢复后会添加插件：\(names)。其中有的这台 Mac 还没给授权，恢复后到它自己的设置页里打开。")
             : (origin == nil ? "导入后会添加插件：\(names)。" : "恢复后会添加插件：\(names)。")
         )
-        .font(.subheadline)
+        .font(.caption)
         .foregroundStyle(
           needsAccess ? Color(nsColor: .systemOrange) : Color(nsColor: .secondaryLabelColor)
         )
@@ -502,13 +502,13 @@ struct ImportSheet: View {
       // 自己的备份不用提醒「信不信得过」
       if origin == nil {
         Text("只导入自己导出的、或信得过的人给的文件：设置会照文件改；翻译服务和网页搜索的地址也照文件里的，要翻译的文字、密钥和搜索的内容会发到那里；快捷链接能打开任意网址和文件。")
-          .font(.subheadline)
+          .font(.caption)
           .foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)
       }
       if let failure {
         Text(failure)
-          .font(.subheadline)
+          .font(.caption)
           .foregroundStyle(Color(nsColor: .systemOrange))
           .fixedSize(horizontal: false, vertical: true)
       }
@@ -535,7 +535,7 @@ struct ImportSheet: View {
           lines
         }
       }
-      .font(.subheadline)
+      .font(.caption)
       .foregroundStyle(.secondary)
       .padding(.leading, TransferLabel.indent)
     }
@@ -737,8 +737,8 @@ struct TransferForm<Content: View>: View {
       HStack(spacing: 12) {
         KindTile(symbol: symbol, color: Style.Family.general, size: 40)
         VStack(alignment: .leading, spacing: 2) {
-          Text(plain: title).font(.title3.weight(.semibold))
-          Text(plain: detail).font(.body).foregroundStyle(.secondary)
+          Text(plain: title).font(.title2.weight(.semibold))
+          Text(plain: detail).font(.callout).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
         }
         Spacer(minLength: 0)
@@ -795,7 +795,7 @@ private struct TransferLabel: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 1) {
       Text(plain: title)
-      Text(detail).font(.subheadline).foregroundStyle(.secondary)
+      Text(detail).font(.caption).foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)
     }
   }

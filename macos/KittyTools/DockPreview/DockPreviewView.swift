@@ -53,7 +53,7 @@ struct DockPreviewView: View {
             Text("允许屏幕录制后显示缩略图")
             Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
           }
-          .font(.system(size: Style.FontSize.caption))
+          .font(.system(size: 11))
           .foregroundStyle(Style.brandInk)
           .frame(height: DockPreviewLayout.noteHeight)
           .frame(maxWidth: .infinity)
@@ -81,7 +81,7 @@ struct DockPreviewView: View {
         Image(nsImage: icon).resizable().frame(width: 16, height: 16).accessibilityHidden(true)
       }
       Text(model.appName)
-        .font(.system(size: Style.FontSize.body, weight: .semibold))
+        .font(.system(size: 13, weight: .semibold))
         .lineLimit(1)
         .truncationMode(.tail)
     }
@@ -204,7 +204,7 @@ struct PreviewCard: View {
               .accessibilityHidden(true)
           }
           Text(title)
-            .font(.system(size: Style.FontSize.caption))
+            .font(.system(size: 12))
             .lineLimit(1)
             .truncationMode(.tail)
         }
@@ -288,7 +288,7 @@ struct PreviewCard: View {
   @ViewBuilder private var badge: some View {
     if showsBadge, let stateName {
       Text(stateName)
-        .font(.system(size: Style.FontSize.caption, weight: .medium))
+        .font(.system(size: 10, weight: .medium))
         .padding(.horizontal, 6)
         .frame(height: 16)
         .hudMark(Capsule())

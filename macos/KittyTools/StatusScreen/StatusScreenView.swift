@@ -314,7 +314,7 @@ struct StatusScreenView: View {
             .fixedSize()
           }
         }
-        .font(.system(size: Style.FontSize.body, weight: .medium))
+        .font(.system(size: 13, weight: .medium))
         .lineLimit(1)
         .padding(.horizontal, expanded ? 12 : 5)
         .frame(height: StatusScreen.clearSize.height)
@@ -459,7 +459,7 @@ struct StatusScreenView: View {
       KeyCap("Esc")
       Text(StatusScreen.hintExit)
     }
-    .font(.system(size: Style.FontSize.body, weight: .medium))
+    .font(.system(size: 13, weight: .medium))
     .lineLimit(1)
     .frame(width: StatusScreen.hintSize.width, height: StatusScreen.hintSize.height)
     .hudSkin(Capsule())
@@ -490,7 +490,7 @@ struct StatusScreenView: View {
       }
       .modifier(Shake(count: passcode.misses, enabled: !reduceMotion))
     }
-    .font(.system(size: Style.FontSize.body, weight: .medium))
+    .font(.system(size: 13, weight: .medium))
     .lineLimit(1)
     .padding(.horizontal, 16)
     .frame(height: StatusScreen.hintSize.height)

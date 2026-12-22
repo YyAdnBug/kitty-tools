@@ -130,8 +130,7 @@ struct NoteSheet: View {
       .accessibilityLabel("\(NotesWindowModel.colorTitle)：\(paper.name)")
       // NSTextField 自己左右各有 2 pt：标题的字离圆点 8
       NoteTitleField(
-        note: note, fontSize: Style.FontSize.title, height: 20,
-        setTitle: { model.setTitle($0, of: note.id) },
+        note: note, fontSize: 14, height: 20, setTitle: { model.setTitle($0, of: note.id) },
         onCommand: titleCommand
       )
       .padding(.leading, 4)

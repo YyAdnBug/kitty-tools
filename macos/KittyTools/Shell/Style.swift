@@ -434,7 +434,7 @@ enum Style {
     light: NSColor(white: 0.98, alpha: 0.85), dark: NSColor(white: 0.25, alpha: 0.85),
     solid: panelSolid)
 
-  /// 行尾元信息（剪贴板的时间、启动器的类型、翻译历史的时间）和分组标题这类次要文字（2026-11-23 美化 V3）：
+  /// 行尾元信息（剪贴板的「来源 · 多久前」、启动器的类型、翻译历史的时间）和分组标题这类次要文字（2026-11-23 美化 V3）：
   /// 15 照旧 tertiary；macOS 26 起玻璃面板上 tertiary 只有 1.6–2.3:1，换成 secondary 也只到 2.4–2.9（玻璃上的层级色
   /// 走鲜亮混合，比标称的浅），用定死的 black 0.6 / white 0.62（≥ 3:1，屏上实抓 PolishProbeTests.glass()）
   static let metaText: AnyShapeStyle = {
@@ -446,7 +446,7 @@ enum Style {
     }
     return AnyShapeStyle(.tertiary)
   }()
-  /// 剪贴板行尾的备注（用户自己写的，比时间深一档）、翻译语言胶囊里的「自动」（11 pt 的小字，2026-11-24
+  /// 剪贴板行尾的备注（用户自己写的，比「来源 · 多久前」深一档）、翻译语言胶囊里的「自动」（10 pt 的小字，2026-11-24
   /// 美化 V7 起不再是强调色）：15 照旧 secondary；26 起同 metaText 的原因换成定死的
   /// black 0.72 / white 0.75（secondary 在玻璃上比 metaText 还浅，层级就倒过来了）
   static let noteText: AnyShapeStyle = {
@@ -524,52 +524,58 @@ enum Style {
       width: (x * 2).rounded() / 2, height: symbol == "square.and.arrow.down" ? -0.5 : 0)
   }
 
-  /// 功能的颜色：一个分组一种，组内靠图形区分（界面做减法 A1 A2，2026-12-22；原来 19 种，一个功能一种，多到认不出谁是谁）。
-  /// 启动器种类色块、设置页头、菜单图标、主界面同一份。**新功能进哪组就用哪组的，不再调新色**；分组就是设置侧栏的两组和
-  /// 「全部插件」页的四组（SettingsPage.color）。红只留给危险操作、粉是强调色，这里都不用
+  /// 功能家族色：启动器种类色块、设置页头、菜单图标全 App 统一
   enum Family {
-    /// 文字与搜索：剪贴板、启动器（命令、网址、搜索、计算）、翻译
-    static let text = Color(nsColor: .systemBlue)
-    /// 截图与录制
-    static let capture = Color(nsColor: .systemOrange)
-    /// 记录与提醒：片段、便签、提醒、转文字
-    static let notes = Color(nsColor: .systemYellow)
-    /// 桌面：启动台、程序坞预览、访达右键、菜单栏收纳、窗口布局、刘海岛。系统的 teal 偏蓝，和文字那组分不开，自定义偏绿的；
-    /// 深色下也压到白色符号 3:1 以上
-    static let desktop = Style.dynamic(
-      light: NSColor(srgbRed: 0.09, green: 0.64, blue: 0.61, alpha: 1),
-      dark: NSColor(srgbRed: 0.13, green: 0.62, blue: 0.585, alpha: 1))
-    /// 键盘与鼠标：快捷键、App 快捷键、键位映射、手势、平滑滚动。石板蓝，比通用的灰看得出偏蓝
-    static let input = Style.dynamic(
-      light: NSColor(srgbRed: 0.38, green: 0.47, blue: 0.60, alpha: 1),
-      dark: NSColor(srgbRed: 0.46, green: 0.55, blue: 0.69, alpha: 1))
-    /// 睡眠与屏幕：状态屏、保持唤醒、睡眠关蓝牙
-    static let display = Color(nsColor: .systemIndigo)
-    /// 不归哪一组的：通用、插件页、授权、App、文件
+    static let clipboard = Color(nsColor: .systemBlue)
+    static let command = Color(nsColor: .systemPurple)
+    static let screenshot = Color(nsColor: .systemPink)
+    static let translate = Color(nsColor: .systemGreen)
+    static let keyboard = Color(nsColor: .systemOrange)
     static let general = Color(nsColor: .systemGray)
+    static let url = Color(nsColor: .systemTeal)
+    static let search = Color(nsColor: .systemIndigo)
+    /// 状态屏（告示牌的木色；现有家族没用过，不和网址的 teal 撞）
+    static let statusScreen = Color(nsColor: .systemBrown)
+    /// 便签（便利贴的黄，PLAN §10「便签」C③）。黄太亮：色块上的符号不用白（onTile）
+    static let notes = Color(nsColor: .systemYellow)
+    /// 启动台（第八族，2026-10-18；薄荷绿，和现有家族都没撞）：设置页头、快捷键页、速查表、菜单栏
+    static let launchpad = Color(nsColor: .systemMint)
+    /// 程序坞预览（第九族，2026-10-22）：系统色里最后一个没用过的
+    static let dockPreview = Color(nsColor: .systemCyan)
+    /// 提醒（2026-11-04，拍板 A5）：系统色用完了、红是危险色，自定义的琥珀色（铃铛的金），浅深各一套
+    static let reminders = Style.dynamic(
+      light: NSColor(srgbRed: 0.90, green: 0.60, blue: 0.08, alpha: 1),
+      dark: NSColor(srgbRed: 0.96, green: 0.68, blue: 0.22, alpha: 1))
 
-    /// 种类色块上的符号色：白；黄、橙上白色只有约 1.5:1 / 2.2:1，换成 black 0.85（同强调色选黄、选橙时 onBrand 的做法）
-    static func onTile(_ color: Color) -> Color {
-      color == notes || color == capture ? .black.opacity(0.85) : .white
-    }
-  }
+    /// 保持唤醒（第一个插件，2026-11-12）：系统色用完了，自定义的靛紫（夜里也醒着），比系统靛蓝偏紫、比启动器的紫偏蓝
+    static let keepAwake = Style.dynamic(
+      light: NSColor(srgbRed: 0.42, green: 0.36, blue: 0.86, alpha: 1),
+      dark: NSColor(srgbRed: 0.60, green: 0.55, blue: 1.0, alpha: 1))
+    /// 访达右键（2026-11-08）：系统色用完了，自定义的石板蓝（访达文件夹的蓝压暗、去饱和），和剪贴板的系统蓝、通用的灰分得开
+    static let finderMenu = Style.dynamic(
+      light: NSColor(srgbRed: 0.33, green: 0.47, blue: 0.62, alpha: 1),
+      dark: NSColor(srgbRed: 0.47, green: 0.61, blue: 0.76, alpha: 1))
+    /// 睡眠关蓝牙（2026-11-17）：自定义的午夜蓝（蓝牙的蓝压暗，夜里睡着），比系统靛蓝暗、比访达右键的石板蓝饱和
+    static let bluetoothSnooze = Style.dynamic(
+      light: NSColor(srgbRed: 0.15, green: 0.30, blue: 0.68, alpha: 1),
+      dark: NSColor(srgbRed: 0.43, green: 0.57, blue: 0.96, alpha: 1))
+    /// 平滑滚动（插件，2026-11-17）：系统色用完了，自定义的橄榄绿（和翻译的系统绿、启动台的薄荷分得开：偏黄、偏暗）
+    static let smoothScroll = Style.dynamic(
+      light: NSColor(srgbRed: 0.42, green: 0.58, blue: 0.16, alpha: 1),
+      dark: NSColor(srgbRed: 0.60, green: 0.78, blue: 0.32, alpha: 1))
 
-  /// 字号只有六档（界面做减法 A6，2026-12-22；原来写死的有 22 种，差 1 点分不出主次）。**界面里的字不写数字，从这里取**
-  /// （单测 `fontSizesComeFromTheScale` 拦着）。不归它管的：符号（按各自的格子定）、键帽和缩略图这类画出来的小件、
-  /// 刘海岛、截图工具栏和 HUD、启动台（照系统的样子）、用户自己能选字号的便签正文
-  nonisolated enum FontSize {
-    /// 说明、底栏、计数、小标签
-    static let caption: CGFloat = 11
-    /// 正文、按钮
-    static let body: CGFloat = 13
-    /// 行标题、搜索框，和要读的长文字（译文、文字稿）
-    static let title: CGFloat = 15
-    /// 小标题
-    static let heading: CGFloat = 20
-    /// 大数字、整页的标题
-    static let figure: CGFloat = 28
-    /// 代码、路径（等宽，同一个字号看着比正文大，所以小一点）
-    static let code: CGFloat = 12
+    /// 菜单栏收纳（插件，2026-12-09）：自定义的梅子紫（比启动器的系统紫偏红、偏暗；系统色早用完了，红是危险色）
+    static let menuBarTidy = Style.dynamic(
+      light: NSColor(srgbRed: 0.58, green: 0.30, blue: 0.60, alpha: 1),
+      dark: NSColor(srgbRed: 0.78, green: 0.52, blue: 0.82, alpha: 1))
+
+    /// 窗口布局（插件，2026-12-19）：自定义的陶土色（比快捷键的系统橙偏红、偏暗，比状态屏的棕饱和；红是危险色）
+    static let windowLayout = Style.dynamic(
+      light: NSColor(srgbRed: 0.76, green: 0.38, blue: 0.26, alpha: 1),
+      dark: NSColor(srgbRed: 0.92, green: 0.56, blue: 0.43, alpha: 1))
+
+    /// 种类色块上的符号色：白；便签的黄上白色只有约 1.5:1，换成 black 0.85（同强调色选黄时 onBrand 的做法）
+    static func onTile(_ color: Color) -> Color { color == notes ? .black.opacity(0.85) : .white }
   }
 
   // MARK: 无障碍开关（AppKit 侧）
@@ -637,7 +643,7 @@ enum Style {
     static var swatchStroke: NSColor { .white.withAlphaComponent(increaseContrast ? 0.60 : 0.35) }
     /// HUD 里的键帽（HUD 菜单的键位、放大镜信息卡的「C」）：11 pt medium 圆体（mac-whisker §3「字体」的键帽）
     static let keyFont: NSFont = {
-      let font = NSFont.systemFont(ofSize: Style.FontSize.caption, weight: .medium)
+      let font = NSFont.systemFont(ofSize: 11, weight: .medium)
       return font.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 11) }
         ?? font
     }()
@@ -1026,8 +1032,8 @@ extension View {
   }
 }
 
-/// 空状态（剪贴板面板、翻译浮窗、翻译历史共用，2026-10-12 由两处各写一份合成）：28 pt 符号 + 15 semibold 标题 +
-/// 下面的说明 / 文字按钮（13 pt）/ 键帽，间距 8，在给它的地方里居中。四周留白由用的地方加（翻译浮窗 20：标题长了
+/// 空状态（剪贴板面板、翻译浮窗、翻译历史共用，2026-10-12 由两处各写一份合成）：28 pt 符号 + 14 semibold 标题 +
+/// 下面的说明 / 文字按钮 / 键帽（12 pt），间距 8，在给它的地方里居中。四周留白由用的地方加（翻译浮窗 20：标题长了
 /// 折行时别贴边）。启动器的空结果是一行 13 secondary（有意的紧凑写法），不用它
 extension Style {
   /// 一行字（系统字体 size 号）在 width 宽里放不放得下（多语言：英文长，固定宽的格子里放不下的才折成两行，放得下的照旧一行、
@@ -1039,41 +1045,23 @@ extension Style {
 }
 
 struct EmptyState<Detail: View>: View {
-  /// 不给 = 「这里还没有东西」：不画符号，探头猫静静趴在这块地方的底边（界面做减法 C2，2026-12-22）。
-  /// 搜不到、出错、关着、没授权的照旧给符号：那时猫是添乱
-  var symbol: String?
+  let symbol: String
   /// 能本地化的字（调用处的字面量会被抽进目录）
   let title: LocalizedStringResource
   @ViewBuilder var detail: Detail
 
-  private static var catWidth: CGFloat { 72 }
-
   var body: some View {
     VStack(spacing: 8) {
-      if let symbol {
-        Image(symbol: symbol)
-          .font(.system(size: 28))
-          .symbolRenderingMode(.hierarchical)
-          .foregroundStyle(.tertiary)
-      }
+      Image(symbol: symbol)
+        .font(.system(size: 28))
+        .symbolRenderingMode(.hierarchical)
+        .foregroundStyle(.tertiary)
       Text(plain: title)
-        .font(.system(size: Style.FontSize.title, weight: .semibold))
+        .font(.system(size: 14, weight: .semibold))
         .multilineTextAlignment(.center)
-      detail.font(.system(size: Style.FontSize.body))
+      detail.font(.system(size: 12))
     }
-    // 字在猫上面剩下的地方里居中
-    .padding(.bottom, symbol == nil ? PeekingCat.edge(width: Self.catWidth) : 0)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .overlay(alignment: .bottom) {
-      if symbol == nil {
-        PeekingCat(width: Self.catWidth, still: true)
-          // 框沿对着底边（底栏的发丝线），爪子搭到线下面
-          .offset(
-            y: PeekingCat.height(width: Self.catWidth) - PeekingCat.edge(width: Self.catWidth)
-          )
-          .allowsHitTesting(false)
-      }
-    }
   }
 }
 

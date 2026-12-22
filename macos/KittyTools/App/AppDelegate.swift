@@ -526,10 +526,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
       refreshHome(appearing: false)
     }
-    model.setFavorite = { [unowned self] action, isOn in
-      Home.setFavorite(action, isOn)
-      refreshHome(appearing: false)
-    }
     // 端口那一页（issue #60 第 4 批）：读端口占用、结束进程（程序坞里的 App 正常退出 / 强制退出，别的发信号）、换页时面板跟着变高
     model.loadPorts = { await Processes.portSnapshot() }
     model.endProcess = { [unowned self] entry, force in
@@ -1399,7 +1395,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ) { [unowned self] in
       AnyView(
         OnboardingView(
-          center: hotKeys, firstRun: firstInstall, screen: onboardingStart
+          center: hotKeys, firstRun: firstInstall, screen: onboardingStart,
+          // 蓝牙没问过时要先弹系统框（系统设置里还没有本 App 那一项），框由这个实例弹（同 设置 › 睡眠关蓝牙）
+          grant: { [unowned self] kind in
+            if kind == .bluetooth {
+              bluetoothSnooze.requestAccess()
+            } else {
+              Permissions.grant(kind)
+            }
+          }
         ) { [unowned self] screen in
           // 首次安装：记做到了第几屏（引导只往前翻），没走完就退出、下次接着开（E1）
           if firstInstall {

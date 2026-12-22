@@ -148,7 +148,7 @@ struct LauncherTab: View {
         Section {
           PermissionRow(
             title: "桌面、文稿、下载、iCloud 云盘", detail: "\(folderDetail)", symbol: "folder.fill",
-            granted: deniedFolders == [],
+            color: Style.Family.general, granted: deniedFolders == [],
             info:
               "「open 文件名」搜文件并打开，「find 文件名」在访达中显示；不想被搜到的文件夹加到 系统设置 › Spotlight › 搜索隐私。"
           ) {
@@ -172,7 +172,7 @@ struct LauncherTab: View {
         }
         Section {
           SettingsPushRow(
-            title: "应用别名", symbol: "app.badge", color: Style.Family.text,
+            title: "应用别名", symbol: "app.badge", color: Style.Family.command,
             detail: aliasesDetail,
             isNew: WhatsNew.marks(section: "应用别名", of: .launcher, in: navigation.fresh)
           ) {
@@ -180,7 +180,7 @@ struct LauncherTab: View {
           }
           .settingsAnchor(.launcherAppAliases)
           SettingsPushRow(
-            title: "网页搜索与快捷链接", symbol: "magnifyingglass", color: Style.Family.text,
+            title: "网页搜索与快捷链接", symbol: "magnifyingglass", color: Style.Family.search,
             detail: "\(WebSearchPage.summary(SearchEngineDetail.decode(enginesData)))"
           ) {
             navigation.path = [WebSearchPage.route]

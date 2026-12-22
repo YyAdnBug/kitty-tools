@@ -384,18 +384,6 @@ extension AppDelegate {
     window.show()
   }
 
-  /// 连着截了几张、角落叠满了：在原处介绍一次晾衣绳（界面做减法 B2：引导不列功能了，用得上时才提）
-  private func suggestClothesline() {
-    guard shotHistory.isOn, shelf.isFull,
-      Clothesline.takesHint(.standard, domain: Bundle.main.bundleIdentifier)
-    else { return }
-    island.show(
-      "连着截图可以先挂起来", detail: "挂到晾衣绳上，截完一起拿", tone: .info, symbol: HotKeyAction.clothesline.symbol,
-      actions: [
-        .init("看看", opens: true) { [unowned self] in showSettings(.screenshotPlacement) }
-      ])
-  }
-
   /// 晾衣绳的全局快捷键（第十族拍板 C1）：绳子出来 / 收起。上面空着时说一声——不然按了没反应
   func toggleClothesline() {
     guard !clothesline.isEmpty else {
@@ -573,7 +561,7 @@ extension AppDelegate {
     noteEdge?.suspend(.unlessPinned)  // 屏幕边缘打开着的便签同理：没固定的收（先落盘）
   }
 
-  /// 有「屏幕录制」授权（截图家族、录系统声音开始前查）；没有就同设置 › 通用的授权按钮（Permissions.grant：没问过
+  /// 有「屏幕录制」授权（截图家族、录系统声音开始前查）；没有就同设置 › 通用、引导里的授权按钮（Permissions.grant：没问过
   /// 只弹系统框，问过了才打开系统设置的「屏幕录制」；第五轮体检 U11，原来两样一起来，第一次截图就是两个窗叠着）+ 警告岛说
   /// feature 要用，返回 false。
   /// 问过了的（产品体检 D5）：多半是在系统设置里打开了、系统让重开时点了「稍后」——开关开着、本 App 这边照旧当没授权。
@@ -812,7 +800,6 @@ extension AppDelegate {
         shelf.add(
           image, png: png, scale: scale, source: frame, at: rect, badge: badge, history: history,
           window: window)
-        suggestClothesline()
       case .clothesline: peg()
       case .none: break
       }

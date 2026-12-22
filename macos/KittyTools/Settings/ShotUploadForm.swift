@@ -83,7 +83,7 @@ struct ShotUploadForm: View {
             .foregroundStyle(Color(nsColor: .systemOrange))
         }
       }
-      .font(.subheadline)
+      .font(.caption)
       .fixedSize(horizontal: false, vertical: true)
     }
     // 钥匙串里有没有只在打开时读一次（body 重算不再读）

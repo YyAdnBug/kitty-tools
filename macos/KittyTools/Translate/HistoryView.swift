@@ -409,7 +409,7 @@ struct HistoryView: View {
             placeholder: list.showsActions
               ? String(localized: "搜索操作") : String(localized: "搜索原文或译文"),
             isDialogField: true,
-            fontSize: Style.FontSize.body, onCommand: { coordinator.handleHistoryCommand($0) },
+            fontSize: 13, onCommand: { coordinator.handleHistoryCommand($0) },
             onFocusChange: { searchFocused = $0 })
         }
         .padding(.horizontal, 8)
@@ -495,7 +495,7 @@ struct HistoryView: View {
   /// 分组标题：缩进 10（行内边距）、贴底留 2，同启动器的分组标题（LauncherPanelView.groupHeader）
   private func header(_ title: String) -> some View {
     Text(title)
-      .font(.system(size: Style.FontSize.caption, weight: .semibold))
+      .font(.system(size: 11, weight: .semibold))
       .foregroundStyle(Style.metaText)
       .padding(.leading, 10)
       .padding(.bottom, 2)
@@ -572,22 +572,22 @@ struct HistoryView: View {
         removal: .opacity.combined(with: .scale(scale: 0.96, anchor: .leading)))
   }
 
-  /// 共用的空状态（Shell/Style 的 EmptyState：说明 13 pt 是它给的），四周留白同浮窗的结果区
+  /// 共用的空状态（Shell/Style 的 EmptyState：说明 12 pt 是它给的），四周留白同浮窗的结果区
   private func emptyState(_ list: HistoryList) -> some View {
     Group {
       if !list.query.isEmpty {
         EmptyState(symbol: "magnifyingglass", title: "没有匹配的记录") { EmptyView() }
       } else if list.favoritesOnly {
-        EmptyState(title: "还没有收藏") {
+        EmptyState(symbol: "star", title: "还没有收藏") {
           Text("翻译完按 ⌘D 收藏，收藏就是生词本").foregroundStyle(.secondary)
         }
       } else {
-        EmptyState(title: "还没有翻译历史") {
+        EmptyState(symbol: "clock", title: "还没有翻译历史") {
           Text("翻译过的原文和译文会记在这里").foregroundStyle(.secondary)
         }
       }
     }
-    .padding([.horizontal, .top], TranslatePanelView.emptyStateInset)
+    .padding(TranslatePanelView.emptyStateInset)
   }
 
   // MARK: 纯函数（配单测）
@@ -802,9 +802,8 @@ private struct HistoryRow: View {
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 8) {
       VStack(alignment: .leading, spacing: 2) {
-        Text(Self.oneLine(entry.source)).font(.system(size: Style.FontSize.body))
-        Text(Self.oneLine(entry.result)).font(.system(size: Style.FontSize.caption))
-          .foregroundStyle(.secondary)
+        Text(Self.oneLine(entry.source)).font(.system(size: 13))
+        Text(Self.oneLine(entry.result)).font(.system(size: 12)).foregroundStyle(.secondary)
       }
       .lineLimit(1)
       .truncationMode(.tail)
@@ -817,7 +816,7 @@ private struct HistoryRow: View {
             Text(HistoryView.rowTime(entry.createdAt))
           }
         }
-        .font(.system(size: Style.FontSize.caption))
+        .font(.system(size: 11))
         .monospacedDigit()
         .foregroundStyle(Style.metaText)
         .contentTransition(.opacity)
@@ -851,7 +850,7 @@ private struct ScopeCapsule: View {
   var body: some View {
     Button(action: action) {
       Text(plain: title)
-        .font(.system(size: Style.FontSize.caption, weight: .medium))
+        .font(.system(size: 12, weight: .medium))
         .padding(.horizontal, 10)
         .frame(height: 22)
         .foregroundStyle(isOn ? Style.brandInk : .secondary)

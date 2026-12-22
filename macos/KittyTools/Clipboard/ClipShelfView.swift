@@ -210,7 +210,7 @@ struct ClipShelfView: View {
           }
       }
       .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: state)
-      .font(.system(size: Style.FontSize.caption))
+      .font(.system(size: 12))
       .foregroundStyle(.secondary)
       .buttonStyle(.plain)
       .padding(.horizontal, 20)
@@ -278,7 +278,7 @@ struct ClipShelfView: View {
   /// 一个标签多宽：图标 13 + 间距 5 + 字（13 semibold，收藏夹名最多 120）+ 左右各 11
   static func tabWidth(_ title: String, symbol: String) -> CGFloat {
     let text = (title as NSString).size(
-      withAttributes: [.font: NSFont.systemFont(ofSize: Style.FontSize.body, weight: .semibold)]
+      withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold)]
     ).width
     return 13 + 5 + min(ceil(text), 120) + 22
   }
@@ -317,7 +317,7 @@ struct ClipShelfView: View {
       CommandTextField(
         text: model.palette != nil ? $model.actionQuery : $model.query,
         placeholder: String(localized: tokens.isEmpty ? "搜索剪贴板，Tab 筛选" : "搜索"),
-        fontSize: Style.FontSize.title, onCommand: model.handleCommand, onSpace: model.handleSpace
+        fontSize: 15, onCommand: model.handleCommand, onSpace: model.handleSpace
       )
       .frame(maxWidth: .infinity)
     }

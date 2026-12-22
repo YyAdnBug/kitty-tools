@@ -117,7 +117,7 @@ extension AppDelegate {
       // 不是功能全关着、而是格子全藏光了（不藏的话有格子）：中间给一颗「编辑主界面…」
       emptied: sections.isEmpty
         && !Home.sections(
-          state: menuState, keys: [:], layout: Home.Layout(), commands: commands
+          state: menuState, keys: [:], layout: Home.Layout(order: layout.order), commands: commands
         ).isEmpty,
       appearing: appearing)
     if appearing {
@@ -152,7 +152,7 @@ extension AppDelegate {
       var symbol = row.symbol
       if case .symbol(let name)? = row.icon, NSImage.symbol(name) != nil { symbol = name }
       return Home.Tile(
-        target: .command(id), title: row.title, symbol: symbol, color: Style.Family.text,
+        target: .command(id), title: row.title, symbol: symbol, color: Style.Family.command,
         key: hotKeys.commandBindings[id]?.display)
     }
   }

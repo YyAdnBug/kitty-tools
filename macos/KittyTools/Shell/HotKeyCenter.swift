@@ -1,7 +1,7 @@
 // 全局热键（Carbon RegisterEventHotKey，唯一能「按下即消费」的公开 API）。
 // 每个动作的组合存在 UserDefaults；清除后为 nil、不注册。默认非独占注册：别的 App 注册了同一组合也会成功，
 // 按一次两边都响应，且检测不到这种跨进程冲突（M1 实测，见 mac-overlay-panel 技能）。
-// 另外给界面用：动作的分组 / 色块（快捷键页、速查表、引导、菜单栏共用）、注册失败的原因、最近一次触发（引导里按过的打勾）。
+// 另外给界面用：动作的分组 / 色块（快捷键页、速查表、引导、菜单栏共用）、注册失败的原因、最近一次触发（引导「按一下试试」）。
 // 本 App 自己的菜单开着时热键事件会压在队列里、关了才派发，所以看到热键就先关菜单（watch(_:)）；截图家族先冻结（拍进菜单）
 // 再关（freezesScreen、closeOpenMenu）。
 // 录屏倒数期间临时注册一个不带修饰键的 Esc（registerEscape，录制 HUD 不当 key、收不到按键；和各动作的热键分开记）。
@@ -904,6 +904,31 @@ enum HotKeyAction: String, CaseIterable {
     .layoutNextDisplay,
   ]
 
+  /// 刘海岛那一张上的快捷动作（2026-10-26）：截图家族在前（同截图工具栏的顺序），再录制、快速记一条
+  static let islandShortcuts: [HotKeyAction] = [
+    .screenshot, .recognizeText, .screenshotTranslate, .screenRecord, .audioRecord, .noteCapture,
+  ]
+
+  /// 设置 › 刘海岛排的先后（Prefs.islandActionOrder，一行一个 rawValue）：不认识的、重复的丢掉，没排过的（以后新加的）
+  /// 照 islandShortcuts 的先后补在最后。偏好是从导入、同步来的，不信它
+  static func islandOrder(_ stored: String) -> [HotKeyAction] {
+    var list: [HotKeyAction] = []
+    for id in stored.split(separator: "\n") {
+      if let action = HotKeyAction(rawValue: String(id)), islandShortcuts.contains(action),
+        !list.contains(action)
+      {
+        list.append(action)
+      }
+    }
+    return list + islandShortcuts.filter { !list.contains($0) }
+  }
+
+  /// 那一张上关掉的快捷动作（Prefs.islandActionsOff，一行一个 rawValue）
+  static func islandOff(_ stored: String) -> Set<HotKeyAction> {
+    Set(stored.split(separator: "\n").compactMap { HotKeyAction(rawValue: String($0)) })
+      .intersection(islandShortcuts)
+  }
+
   /// 种类色块里的符号：自画的功能图标（2026-10-30 拍板，mac 和 Windows 共用一套，见 SymbolImage）。
   /// 色块、菜单栏菜单、主界面、刘海岛、速查表都用它；截图工具栏、⌘K 里的同名按钮照旧是 SF Symbols（拍板 D2）
   var symbol: String {
@@ -981,8 +1006,36 @@ enum HotKeyAction: String, CaseIterable {
     }
   }
 
-  /// 归哪个功能就用它那一组的颜色（截图翻译算翻译）；不归哪个功能的（打开主界面）是通用灰
-  var color: Color { feature?.page.color ?? Style.Family.general }
+  /// 功能家族色（截图翻译算翻译，和菜单栏一致）
+  var color: Color {
+    switch self {
+    case .clipboard, .snippets, .pasteNext: Style.Family.clipboard
+    case .launcher: Style.Family.command
+    case .selectionTranslate, .inputTranslate, .translateReplace, .screenshotTranslate:
+      Style.Family.translate
+    case .screenshot, .screenshotLastRegion, .delayedScreenshot, .recognizeText, .screenRecord,
+      .audioRecord, .recordPause, .pinClipboard, .shotHistory, .clothesline:
+      Style.Family.screenshot
+    case .statusScreen: Style.Family.statusScreen
+    case .noteCapture, .noteNew, .noteAll, .noteDeck, .noteFromSelection: Style.Family.notes
+    case .launchpad: Style.Family.launchpad
+    case .windowSwitcher, .windowSwitcherApp: Style.Family.dockPreview
+    case .reminderNew: Style.Family.reminders
+    case .keepAwake: Style.Family.keepAwake
+    case .transcribe: Style.Family.screenshot
+    case .appShortcuts: Style.Family.keyboard
+    case .menuBarTidy, .menuBarTidyAll, .menuBarTidyPanel, .menuBarTidyProfile,
+      .menuBarTidyPresent:
+      Style.Family.menuBarTidy
+    case .island, .home: Style.Family.general
+    case .layoutLeftHalf, .layoutRightHalf, .layoutTopHalf, .layoutBottomHalf, .layoutTopLeft,
+      .layoutTopRight, .layoutBottomLeft, .layoutBottomRight, .layoutFirstThird, .layoutCenterThird,
+      .layoutLastThird, .layoutFirstTwoThirds, .layoutLastTwoThirds, .layoutMaximize,
+      .layoutAlmostMaximize, .layoutCenter, .layoutRestore, .layoutPreviousDisplay,
+      .layoutNextDisplay:
+      Style.Family.windowLayout
+    }
+  }
 }
 
 /// 几方停着热键（纯的，单测）：截图框选、状态屏、录快捷键各 suspend 一次，可能叠在一起（不遮屏的状态屏开着时延时截图倒数完
@@ -1020,7 +1073,7 @@ extension UserDefaults {
   /// 注册失败的动作及 OSStatus（-9868：15.0/15.1 上只带 ⌥ 的组合；-9878：本进程重复）。
   /// 只由 reload / suspend 写；不是 private(set) 只为截图自检直接摆出失败态（自检不能真注册热键，会吞用户的按键）
   var failures: [HotKeyAction: OSStatus] = [:]
-  /// 最近一次触发的动作和累计触发次数（引导看次数变化打勾：同一个键再按一次也要算）
+  /// 最近一次触发的动作和累计触发次数（引导「按一下试试」看次数变化打勾：同一个键再按一次也要算）
   private(set) var lastFired: HotKeyAction?
   private(set) var fireCount = 0
   /// 一次全局快捷键的两个时刻（开机以来的秒数，同 ProcessInfo.systemUptime）：按下（Carbon 事件自己带的时刻；连按两下是

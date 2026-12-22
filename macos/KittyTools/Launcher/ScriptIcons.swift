@@ -232,7 +232,7 @@ struct ScriptIconView<Fallback: View>: View {
         .accessibilityHidden(true)
     case .symbol(let name)
     where NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil:
-      KindTile(symbol: name, color: Style.Family.text, size: size)
+      KindTile(symbol: name, color: Style.Family.command, size: size)
     case let shown:
       if let image = ScriptIcons.shared.image(for: shown) {
         Image(nsImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fit)

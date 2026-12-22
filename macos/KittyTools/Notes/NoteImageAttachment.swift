@@ -279,8 +279,7 @@ final class NoteImageAttachmentCell: NSTextAttachmentCell {
     path.stroke()
     let text = String(localized: "图片找不到了")
     let attributes: [NSAttributedString.Key: Any] = [
-      .font: NSFont.systemFont(ofSize: Style.FontSize.caption),
-      .foregroundColor: ink.withAlphaComponent(0.6),
+      .font: NSFont.systemFont(ofSize: 11), .foregroundColor: ink.withAlphaComponent(0.6),
     ]
     let size = (text as NSString).size(withAttributes: attributes)
     let icon =

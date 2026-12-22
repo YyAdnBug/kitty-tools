@@ -436,12 +436,12 @@ struct StatusPresetIcon: View {
   var size: CGFloat = 24
   /// 没选表情时家族色块里的符号和颜色（提醒用自己的，ReminderIcon）
   var plainSymbol = StatusPreset.plainSymbol
-  var plainColor = Style.Family.display
+  var plainColor = Style.Family.statusScreen
   @Environment(\.colorScheme) private var scheme
 
   init(
     symbol: String, size: CGFloat = 24, plainSymbol: String = StatusPreset.plainSymbol,
-    plainColor: Color = Style.Family.display
+    plainColor: Color = Style.Family.statusScreen
   ) {
     stored = symbol
     self.size = size

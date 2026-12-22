@@ -183,20 +183,33 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     }
   }
 
-  /// 分组的颜色（mac-whisker §3）：侧栏的两组和「全部插件」页的四组各一种（Style.Family）
+  /// 功能家族色（mac-whisker §3）
   var color: Color {
-    if self == .about { return Color(nsColor: AccentPalette.brandPink) }  // 关于是品牌页，不随强调色变
-    switch feature?.pluginGroup {
-    case .notesAndReminders: return Style.Family.notes
-    case .desktop: return Style.Family.desktop
-    case .keyboardAndMouse: return Style.Family.input
-    case .sleepAndScreen: return Style.Family.display
-    case nil: break
-    }
-    switch section {
-    case .text: return Style.Family.text
-    case .capture: return Style.Family.capture
-    case nil: return self == .hotkeys ? Style.Family.input : Style.Family.general
+    switch self {
+    case .general: Style.Family.general
+    case .plugins: Style.Family.general
+    case .island: Style.Family.general
+    // 片段是剪贴板库里的东西：用剪贴板的家族色
+    case .clipboard, .snippets: Style.Family.clipboard
+    case .launcher: Style.Family.command
+    case .launchpad: Style.Family.launchpad
+    // 转文字接着录制：同一个家族色
+    case .screenshot, .record, .transcribe: Style.Family.screenshot
+    case .notes: Style.Family.notes
+    case .statusScreen: Style.Family.statusScreen
+    case .reminders: Style.Family.reminders
+    case .dockPreview: Style.Family.dockPreview
+    case .finderMenu: Style.Family.finderMenu
+    case .keepAwake: Style.Family.keepAwake
+    case .bluetoothSnooze: Style.Family.bluetoothSnooze
+    // 触控板手势和平滑滚动同是指点设备
+    case .smoothScroll, .trackpadGestures: Style.Family.smoothScroll
+    case .appShortcuts, .keyRemapping: Style.Family.keyboard
+    case .menuBarTidy: Style.Family.menuBarTidy
+    case .windowLayout: Style.Family.windowLayout
+    case .translate: Style.Family.translate
+    case .hotkeys: Style.Family.keyboard
+    case .about: Color(nsColor: AccentPalette.brandPink)  // 关于是品牌页，不随强调色变
     }
   }
 
@@ -224,7 +237,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
       "插件,添加,移除,扩展,更多功能,全部插件,新插件"
     case .island:
       // 不放快捷动作的名字（截图、录屏…）：搜它们要停在那个功能的页，这一页排在前面会先被选中
-      "刘海,灵动岛,那一张,快捷动作,最近的提示,通知,正在播放,音乐,封面,切歌,日程,日历,月历,会议,自动展开,音量,亮度,静音,关闭刘海,关掉刘海"
+      "刘海,灵动岛,那一张,快捷动作,排序,最近的提示,通知,正在播放,音乐,封面,切歌,日程,日历,月历,会议,自动展开,音量,亮度,静音,关闭刘海,关掉刘海"
     case .clipboard:
       "历史,天数,保留,永久,图片,占用,预览,链接,网页,格式,纯文本,识别,文字,OCR,隐私,密钥,银行卡,清空,退出,锁屏,排除,App,收藏,收藏夹,密码,敏感,网站,标题,透镜,单击,双击,点击,粘贴,位置,面板位置,鼠标,跟随鼠标,上次位置"
     case .snippets:
@@ -833,7 +846,7 @@ struct SettingsRoot: View {
       }
       .overlay {
         if matches.isEmpty && results.isEmpty {
-          Text("没有匹配的设置").font(.body).foregroundStyle(.secondary)
+          Text("没有匹配的设置").font(.callout).foregroundStyle(.secondary)
         }
       }
       .searchable(text: $query, placement: .sidebar, prompt: "搜索设置")
@@ -979,7 +992,7 @@ private struct SearchResultRow: View {
     Label {
       VStack(alignment: .leading, spacing: 1) {
         Text(plain: item.info.title).lineLimit(1).truncationMode(.tail)
-        Text(item.location).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+        Text(item.location).font(.caption).foregroundStyle(.secondary).lineLimit(1)
       }
     } icon: {
       KindTile(symbol: item.page.symbol, color: item.page.color, size: 20)
@@ -1131,7 +1144,7 @@ struct SettingsBackButton: ToolbarContent {
   }
 }
 
-/// 页头：一句说明（body secondary）+ 功能页（不是插件的那几个）右边这个功能的总开关，那一句就是功能的说明（2026-12-09
+/// 页头：一句说明（callout secondary）+ 功能页（不是插件的那几个）右边这个功能的总开关，那一句就是功能的说明（2026-12-09
 /// 设置焕新 A3：原来是每页第一行的「启用 X」）。**不画标题和色块**（2026-12-16 用户「每个页面的 title 好像都重复了，只保留顶部的」：
 /// 标题在工具栏里，色块侧栏那一行已经有）；两样都没有的页不画，表单从第一组开始
 struct PageHeader: View {
@@ -1146,7 +1159,7 @@ struct PageHeader: View {
     let line = summary ?? page.summary ?? master?.blurbResource
     if line != nil || master != nil {
       HStack(spacing: 12) {
-        if let line { Text(plain: line).font(.body).foregroundStyle(.secondary) }
+        if let line { Text(plain: line).font(.callout).foregroundStyle(.secondary) }
         Spacer(minLength: 0)
         if let master { FeatureSwitch(feature: master) }
       }
@@ -1207,7 +1220,7 @@ struct PanelSizeRow: View {
   }
 }
 
-/// 行尾、组标题旁的 ⓘ（设置改版 S5）：原理、隐私、具体规则、举例收在这里，点开一块能选字的说明（body、宽 280）。
+/// 行尾、组标题旁的 ⓘ（设置改版 S5）：原理、隐私、具体规则、举例收在这里，点开一块能选字的说明（callout、宽 280）。
 /// 读屏不点开也听得到全文（hint），不另挂 help。
 /// **平时藏着，指针停在它那一行（或那条组标题）上才露出来**（2026-12-21 用户：一页七八个 ⓘ「很干扰视觉」）：行挂
 /// `revealsInfo()`；藏着时位置照旧占着，露出来控件不挪，不淡入。说明开着、开着旁白或键盘导航（Tab 能走到按钮上）时一直露着
@@ -1229,7 +1242,7 @@ struct InfoButton: View {
       shows.toggle()
     } label: {
       Image(systemName: "info.circle")
-        .font(.system(size: Style.FontSize.body))
+        .font(.system(size: 13))
         .foregroundStyle(.secondary)
         .opacity(revealed || shows || voiceOver || NSApp.isFullKeyboardAccessEnabled ? 1 : 0)
     }
@@ -1238,7 +1251,7 @@ struct InfoButton: View {
     .environment(\.isEnabled, true)
     .popover(isPresented: $shows, arrowEdge: .bottom) {
       Text(plain: text)
-        .font(.body)
+        .font(.callout)
         .multilineTextAlignment(.leading)
         .textSelection(.enabled)
         .fixedSize(horizontal: false, vertical: true)
@@ -1292,7 +1305,7 @@ struct AuditionButton: View {
       }
     } label: {
       Image(systemName: "speaker.wave.2.fill")
-        .font(.system(size: Style.FontSize.body, weight: .medium))
+        .font(.system(size: 13, weight: .medium))
         .foregroundStyle(pulsing ? Style.brand : .secondary)
         .offset(Style.opticalOffset("speaker.wave.2.fill", size: 13))
         .scaleEffect(pulsing ? 1.12 : 1)
@@ -1364,7 +1377,7 @@ struct SectionFootnote: View {
 
   var body: some View {
     Text(plain: text)
-      .font(.subheadline)
+      .font(.caption)
       .foregroundStyle(.secondary)
       .multilineTextAlignment(.leading)
       .frame(maxWidth: .infinity, alignment: .leading)

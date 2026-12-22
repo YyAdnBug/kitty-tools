@@ -43,7 +43,7 @@ import os
     static let barHeight: CGFloat = 36
     /// 文字、底栏的左右边线（同搜索线的左右内边距）
     static let margin: CGFloat = 18
-    static let fontSize: CGFloat = Style.FontSize.title
+    static let fontSize: CGFloat = 15
     /// 贴的图那一排（缩略图 56 高 + 上下空隙）
     static let imageRow: CGFloat = 68
     static let thumbnail: CGFloat = 56

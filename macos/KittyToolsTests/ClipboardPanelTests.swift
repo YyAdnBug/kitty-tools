@@ -808,23 +808,15 @@ struct ClipboardPanelTests {
       return try #require(
         NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
     }
-    // 只写时间的（没有来源、左边有图标）：用最长的写法（往年、两位的月和日）
-    let longest = try #require(
-      Calendar.current.date(from: DateComponents(year: 2020, month: 12, day: 28, hour: 12)))
-    var plain = ClipItem(kind: .text)
-    plain.copiedAt = longest
+    let plain = ClipItem(kind: .text)
     var favorite = ClipItem(kind: .text, sourceName: "Google Chrome")
     favorite.favorite = true
     var marked = favorite
     marked.note = String(repeating: "备注", count: 20)
     marked.richType = .rtf
     marked.isSnippet = true
-    var timed = ClipItem(kind: .text, sourceName: "访达", sourceBundleID: "com.apple.finder")
-    timed.copiedAt = longest
     let rowWidth = ClipboardPanelView.width - 2 * ClipboardPanelView.inset - 16
-    for (name, base) in [
-      ("没有来源", plain), ("有图标", timed), ("收藏", favorite), ("备注 + 全部标记", marked),
-    ] {
+    for (name, base) in [("没有来源", plain), ("收藏", favorite), ("备注 + 全部标记", marked)] {
       // 先用汉字、再用最窄的字母把标题撑到 showsWholeText 认可的最宽
       var item = base
       var text = ""

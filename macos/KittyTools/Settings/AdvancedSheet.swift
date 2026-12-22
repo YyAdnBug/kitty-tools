@@ -91,7 +91,7 @@ private struct AdvancedSheet<Content: View>: View {
     VStack(spacing: 0) {
       HStack(spacing: 12) {
         KindTile(symbol: page.symbol, color: page.color, size: 40)
-        Text(page.advancedTitle).font(.title3.weight(.semibold))
+        Text(page.advancedTitle).font(.title2.weight(.semibold))
         Spacer(minLength: 0)
       }
       .accessibilityElement(children: .combine)

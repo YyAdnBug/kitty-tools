@@ -662,14 +662,10 @@ struct NotesWindowTests {
     #expect(papers[2].swatch().size == NSSize(width: 12, height: 12))
   }
 
-  /// 黄和橙太亮：种类色块上的符号用深色，别的照旧是白的
+  /// 便签的家族黄太亮：种类色块上的符号用深色，别的家族照旧是白的
   @Test func tileInkOnYellow() {
     #expect(Style.Family.onTile(Style.Family.notes) != .white)
-    #expect(Style.Family.onTile(Style.Family.capture) != .white)
-    for color in [
-      Style.Family.text, Style.Family.desktop, Style.Family.input, Style.Family.display,
-      Style.Family.general,
-    ] {
+    for color in [Style.Family.clipboard, Style.Family.keyboard, Style.Family.statusScreen] {
       #expect(Style.Family.onTile(color) == .white)
     }
     #expect(AccentPalette.contrast(.white, .systemYellow) < 3)

@@ -1,7 +1,7 @@
 // 剪贴板面板的状态栏两半：列表样式的底栏（ClipboardPanelView.bottomBar）和卡片样式的顶栏（ClipShelfView）同一份，
 // 2026-12-10（issue #88）从 ClipboardPanelView 原样挪出来。
 // 左边 ClipBarStatus：（已暂停记录）条数 / 就地提示 / 多选动词 / 按住 ⌥、⌘ 的替代动作；右边 ClipBarControls：
-// 粘贴 ↩ · 操作 ⌘K ｜ 齿轮 图钉。字号、颜色、按钮样式由外面那一条给（11 pt、secondary、.plain）。
+// 粘贴 ↩ · 操作 ⌘K ｜ 齿轮 图钉。字号、颜色、按钮样式由外面那一条给（12 pt、secondary、.plain）。
 
 import SwiftUI
 
@@ -182,13 +182,13 @@ struct ClipBarControls: View {
   }
 }
 
-/// 没有条目时的样子（列表和卡片两种样式同一份，Shell/Style 的 EmptyState）：28 pt 符号（还没有东西时是趴在底边的猫）+ 14 semibold 标题 + 说明 / 品牌粉文字按钮
+/// 没有条目时的样子（列表和卡片两种样式同一份，Shell/Style 的 EmptyState）：28 pt 符号 + 14 semibold 标题 + 说明 / 品牌粉文字按钮
 struct ClipEmptyState: View {
   let model: ClipboardPanelModel
 
   var body: some View {
     if model.isEmptyGroup {
-      EmptyState(title: "这个收藏夹还是空的") {
+      EmptyState(symbol: "folder", title: "这个收藏夹还是空的") {
         Text("在别的条目上按 ⌘K，选「移到收藏夹」放进来").foregroundStyle(.secondary)
       }
     } else if model.isFiltered {
@@ -199,11 +199,11 @@ struct ClipEmptyState: View {
           .pointerStyle(.link)
       }
     } else if model.scope == .favorites {
-      EmptyState(title: "还没有收藏") {
+      EmptyState(symbol: "star", title: "还没有收藏") {
         Text("选中条目按 ⌘D 收藏；收藏不受保留天数影响").foregroundStyle(.secondary)
       }
     } else {
-      EmptyState(title: "还没有剪贴板历史") {
+      EmptyState(symbol: "doc.on.clipboard", title: "还没有剪贴板历史") {
         Text("复制的文本、图片和文件会出现在这里").foregroundStyle(.secondary)
       }
     }

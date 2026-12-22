@@ -67,7 +67,7 @@ struct ScriptsSection: View {
       Group {
         // 子页里再推一层：path 两项（启动器 › 脚本命令 › 怎么写脚本）
         SettingsPushRow(
-          title: "怎么写脚本", symbol: "book.fill", color: Style.Family.text,
+          title: "怎么写脚本", symbol: "book.fill", color: Style.Family.command,
           detail: "三步上手、开头几行怎么写、结果给谁，带一个能直接用的例子"
         ) {
           navigation?.path = [SettingsSubpage.launcherScripts.route, ScriptGuidePage.route]
@@ -208,7 +208,7 @@ struct ScriptsSection: View {
         .foregroundStyle(.primary)
     }
     .padding(.horizontal, 10)
-    .font(.system(size: Style.FontSize.caption))
+    .font(.system(size: 12))
     .foregroundStyle(isTargeted ? AnyShapeStyle(Style.brandInk) : AnyShapeStyle(.secondary))
     .frame(maxWidth: .infinity, minHeight: 34)
     .background {
@@ -393,7 +393,7 @@ private struct ScriptImportSheet: View {
       }
       ScrollView {
         (reading.text.isEmpty ? Text("（空的）") : Text(verbatim: reading.text))
-          .font(.system(size: Style.FontSize.code, design: .monospaced))
+          .font(.system(size: 12, design: .monospaced))
           .lineSpacing(2)
           .textSelection(.enabled)
           .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -424,7 +424,7 @@ struct LauncherCommandsRow: View {
 
   var body: some View {
     SettingsPushRow(
-      title: "命令和别名", symbol: "command", color: Style.Family.text,
+      title: "命令和别名", symbol: "command", color: Style.Family.command,
       detail: "\(summary)"
     ) {
       navigation?.path = [LauncherCommandsPage.route]

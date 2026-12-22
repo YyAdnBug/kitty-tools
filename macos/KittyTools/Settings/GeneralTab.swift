@@ -386,25 +386,12 @@ struct GeneralTab: View {
     }
   }
 
-  /// 缺几项授权：开着的功能用得着、却没给的辅助功能和屏幕录制，加上剪贴板开着、剪贴板访问被拒绝或
+  /// 缺几项授权：开着的功能用得着、却没给的辅助功能和屏幕录制（同欢迎引导的口径），加上剪贴板开着、剪贴板访问被拒绝或
   /// 要问；麦克风用到时才问，不算（不然新装的人一直挂着「缺 1 项」）
   static func missingPermissions(
     needs: [Permissions.Kind], granted: (Permissions.Kind) -> Bool, clipboardBlocked: Bool
   ) -> Int {
     needs.filter { !granted($0) }.count + (clipboardBlocked ? 1 : 0)
-  }
-
-  /// 开着的功能用得着的授权（纯函数；原来在欢迎引导里，2026-12-22 起引导不要授权了，只有这一页数）：辅助功能管粘贴回原 App
-  /// （剪贴板、启动器）、划词、长截图自动滚动、录屏显示按键；屏幕录制管截图（截图翻译、识字也是）、录屏。插件的读
-  /// Shell/Plugin.swift 的声明：添加了就要的才算，只在打开某个开关时才要的不算
-  static func permissions(for features: Set<Feature>) -> Set<Permissions.Kind> {
-    var needed = Set(
-      features.flatMap(\.pluginPermissions).filter { $0.option == nil }.map(\.kind))
-    if !features.isDisjoint(with: Feature.core) { needed.insert(.accessibility) }
-    if !features.isDisjoint(with: [.translate, .screenshot, .record]) {
-      needed.insert(.screenRecording)
-    }
-    return needed
   }
 
   static func missingPermissions() -> Int {
@@ -416,8 +403,9 @@ struct GeneralTab: View {
       blocked = behavior == .ask || behavior == .alwaysDeny
     }
     // 只数权限页里有的两项：访达扩展、蓝牙这些在插件自己的页里
-    let needs = Array(
-      permissions(for: features).intersection([.accessibility, .screenRecording]))
+    let needs = OnboardingView.permissions(for: features).filter {
+      $0 == .accessibility || $0 == .screenRecording
+    }
     return missingPermissions(
       needs: needs, granted: { $0.isGranted ?? true }, clipboardBlocked: blocked)
   }
@@ -474,14 +462,14 @@ private struct GeneralPermissionsPage: View {
       statusIsProblem: missing > 0
     ) {
       Section {
-        PermissionRow.accessibility(granted: trusted)
+        PermissionRow.accessibility(granted: trusted, short: true)
           .settingsAnchor(.generalAccessibility)
-        PermissionRow.screenRecording(granted: screenRecording)
+        PermissionRow.screenRecording(granted: screenRecording, short: true)
           .settingsAnchor(.generalScreenRecording)
         // 没问过时请求（系统弹框，回来就刷新）；拒绝过 / 受限的系统不再弹框，打开系统设置的麦克风页
         PermissionRow(
           title: "麦克风", detail: "录屏、录音时录下你的声音", symbol: "mic.fill",
-          granted: microphone == .authorized
+          color: Style.Family.screenshot, granted: microphone == .authorized
         ) {
           guard microphone == .notDetermined else {
             return Permissions.Kind.microphone.openSettings()
@@ -529,8 +517,8 @@ private struct GeneralPermissionsPage: View {
     let behavior = pasteboardBehavior.flatMap(NSPasteboard.AccessBehavior.init(rawValue:))
     return PermissionRow(
       title: "剪贴板访问", detail: Self.pasteboardDetail(denied: behavior == .alwaysDeny),
-      symbol: HotKeyAction.clipboard.symbol, granted: behavior != .ask && behavior != .alwaysDeny,
-      button: "打开设置",
+      symbol: HotKeyAction.clipboard.symbol, color: Style.Family.clipboard,
+      granted: behavior != .ask && behavior != .alwaysDeny, button: "打开设置",
       info: "到 系统设置 › \(Permissions.privacyPane) › 从其他 App 粘贴 里改成「始终允许」。"
     ) {
       // ponytail: 打开隐私那一栏的总页；「从其他 App 粘贴」的专用锚点真机查到再换
@@ -582,23 +570,23 @@ private struct GeneralBackupPage: View {
 }
 
 /// 一行权限：家族色块 + 名字 + 用途，右边是状态（未授权时带「去授权」）。从未授权变已授权时符号替换 + 弹一下
-/// （Whisker §6 设置）
+/// （Whisker §6 设置）；通用页和欢迎引导共用
 struct PermissionRow: View {
   let title: LocalizedStringResource
   let detail: LocalizedStringResource
   let symbol: String
+  let color: Color
   /// nil 表示还在查询，不能先显示成未授权。
   let granted: Bool?
   /// 未授权时的按钮文字
   var button: LocalizedStringResource = "去授权"
-  /// 行尾 ⓘ（设置改版 S5）
+  /// 行尾 ⓘ（设置改版 S5；引导里不用）
   var info: LocalizedStringResource? = nil
   let grant: () -> Void
 
   var body: some View {
     HStack(spacing: 10) {
-      // 授权不归哪一组功能：都是通用灰（A1）
-      KindTile(symbol: symbol, color: Style.Family.general, size: 24)
+      KindTile(symbol: symbol, color: color, size: 24)
       VStack(alignment: .leading, spacing: 1) {
         Text(plain: title)
         // 11 pt：和系统画的行副标题同一个字号
@@ -620,29 +608,35 @@ struct PermissionRow: View {
 }
 
 extension PermissionRow {
-  /// 辅助功能、屏幕录制这两行（通用 › 权限）：一句 + 行尾 ⓘ 里的完整清单（设置改版 S5）。
+  /// 辅助功能、屏幕录制这两行：通用 › 权限和欢迎引导的「授权」一屏共用，用途只写这一处。
   /// 「去授权」只弹一个窗（U10）：没请求过弹系统授权框，请求过了才打开系统设置
-  static func accessibility(granted: Bool) -> PermissionRow {
-    PermissionRow(
-      title: "辅助功能", detail: "粘贴回原 App、划词翻译这些要它",
-      symbol: "hand.raised.fill", granted: granted,
-      info:
-        "粘贴回原 App、划词翻译、截图识别窗口里的元素、长截图自动滚动、录屏显示按键、状态屏拦住键鼠、程序坞预览、平滑滚动都要它。"
+  /// short：设置 › 通用 › 权限 里的写法（一句 + 行尾 ⓘ 里的完整清单，设置改版 S5）；引导里照旧写全
+  static func accessibility(granted: Bool, short: Bool = false) -> PermissionRow {
+    let full: LocalizedStringResource =
+      "粘贴回原 App、划词翻译、截图识别窗口里的元素、长截图自动滚动、录屏显示按键、状态屏拦住键鼠、程序坞预览、平滑滚动"
+    return PermissionRow(
+      title: "辅助功能", detail: short ? "粘贴回原 App、划词翻译这些要它" : full,
+      symbol: "hand.raised.fill", color: Style.Family.command, granted: granted,
+      info: short
+        ? "粘贴回原 App、划词翻译、截图识别窗口里的元素、长截图自动滚动、录屏显示按键、状态屏拦住键鼠、程序坞预览、平滑滚动都要它。"
+        : nil
     ) { Permissions.grant(.accessibility) }
   }
 
-  static func screenRecording(granted: Bool) -> PermissionRow {
-    PermissionRow(
-      title: "屏幕录制", detail: "截图、录屏、识字要它",
-      symbol: HotKeyAction.screenRecord.symbol, granted: granted,
-      info:
-        "截图、截图翻译、识字、录屏、录系统声音、程序坞预览的缩略图都要它；授权后可能要重新打开本 App 才生效。"
+  static func screenRecording(granted: Bool, short: Bool = false) -> PermissionRow {
+    let full: LocalizedStringResource = "截图、截图翻译、识字、录屏、录系统声音、程序坞预览的缩略图；授权后可能要重新打开本 App 才生效"
+    return PermissionRow(
+      title: "屏幕录制", detail: short ? "截图、录屏、识字要它" : full,
+      symbol: HotKeyAction.screenRecord.symbol, color: Style.Family.screenshot, granted: granted,
+      info: short
+        ? "截图、截图翻译、识字、录屏、录系统声音、程序坞预览的缩略图都要它；授权后可能要重新打开本 App 才生效。"
+        : nil
     ) { Permissions.grant(.screenRecording) }
   }
 }
 
 /// 授权状态：未授权时一个授权按钮 + 橙色 !，已授权是绿色 ✓（从未授权变已授权时符号替换 + 弹一下）。
-/// PermissionRow 和插件的授权行共用；button 是按钮文字
+/// PermissionRow 和欢迎引导的功能行共用；button 是按钮文字（引导里写明授权哪一项）
 struct PermissionStatus: View {
   let granted: Bool
   var button: LocalizedStringResource = "去授权"
@@ -694,7 +688,7 @@ private struct AppearancePicker: View {
             }
           }
         Text(appearance.title)
-          .font(.system(size: Style.FontSize.caption, weight: selected ? .semibold : .regular))
+          .font(.system(size: 12, weight: selected ? .semibold : .regular))
           .foregroundStyle(selected ? .primary : .secondary)
       }
       .contentShape(.rect)
@@ -800,7 +794,7 @@ private struct AccentPicker: View {
     .buttonStyle(.plain)
     .overlay(alignment: .bottom) {
       if selected {
-        Text(choice.title).font(.subheadline).foregroundStyle(.secondary).fixedSize().offset(y: 17)
+        Text(choice.title).font(.caption).foregroundStyle(.secondary).fixedSize().offset(y: 17)
       }
     }
     .help(choice.title)

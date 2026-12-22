@@ -795,7 +795,7 @@ final class FinderMenu: FIFinderSync {
     static let hide = rgb(142, 142, 147)  // 隐藏、扩展名、选择文件夹：灰
     static let alias = rgb(88, 86, 214)  // 替身：靛
     static let erase = rgb(255, 59, 48)  // 彻底删除：红
-    static let media = copy  // 转文字：同拷贝文字、翻译图里的字
+    static let media = rgb(255, 45, 85)  // 转文字：录制的粉红
     static let pin = rgb(88, 86, 214)  // 钉到屏幕：靛（同替身，两样很少一起出）
 
     static func rgb(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat) -> NSColor {

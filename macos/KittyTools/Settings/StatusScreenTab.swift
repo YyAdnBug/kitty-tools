@@ -314,9 +314,9 @@ private struct PresetListRow: View {
     HStack(spacing: 10) {
       StatusPresetIcon(symbol: preset.symbol)
       VStack(alignment: .leading, spacing: 1) {
-        Text(preset.displayTitle).font(.system(size: Style.FontSize.body))
+        Text(preset.displayTitle).font(.system(size: 13))
         Text(preset.summary)
-          .font(.system(size: Style.FontSize.caption))
+          .font(.system(size: 11))
           .foregroundStyle(.secondary)
       }
       .lineLimit(1)

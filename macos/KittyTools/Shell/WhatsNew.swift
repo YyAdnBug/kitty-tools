@@ -361,10 +361,10 @@ struct NewTag: View {
 
   var body: some View {
     Text(WhatsNew.label)
-      .font(.system(size: Style.FontSize.caption, weight: .semibold))
+      .font(.system(size: 10, weight: .semibold))
       .foregroundStyle(Style.brandInk)
       .padding(.horizontal, 5)
-      .frame(height: 16)
+      .frame(height: 15)
       .overlay(Capsule().strokeBorder(Style.brand, lineWidth: contrast == .increased ? 1.5 : 1))
       .fixedSize()
       .accessibilityLabel(WhatsNew.spoken)

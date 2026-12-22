@@ -161,7 +161,7 @@ extension AppDelegate {
   // MARK: 菜单栏菜单
 
   /// 每次打开菜单前重建（N15）。排法是 StatusMenuLayout.entries（2026-11-28 issue #60 第 2 批：右键改短、固定）：最上面有新版本时
-  /// 「更新到 x…」，再是正在进行的、常用（主界面最上面那一排）、每一族一行（多于一项的是二级菜单 = 快捷键页那一节）、两个开关、设置那一组。
+  /// 「更新到 x…」，再是正在进行的、四个常用、每一族一行（多于一项的是二级菜单 = 快捷键页那一节）、两个开关、设置那一组。
   /// 标题、符号、家族色取自 HotKeyAction / MenuExtra；右边是当前生效的快捷键，没设 / 注册失败的留空。
   /// 状态屏的子菜单：最上面「选择状态…」带全局快捷键（按它就是打开选状态的面板），分隔线下面每个状态一行、点了直接进入；
   /// 设置里打开「按快捷键直接进入排在最前面的状态」时没有「选择状态…」，键位写在第一个状态右边（它进的就是那个）。
@@ -246,7 +246,7 @@ extension AppDelegate {
       }
       menu.addItem(.separator())
     }
-    for entry in StatusMenuLayout.entries(state, top: Home.Layout.stored().favorites) {
+    for entry in StatusMenuLayout.entries(state) {
       switch entry {
       case .action(let action): addAction(action, to: menu)
       case .extra(let extra): addExtra(extra, to: menu)

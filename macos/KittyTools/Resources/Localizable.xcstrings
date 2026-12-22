@@ -4826,23 +4826,6 @@
         }
       }
     },
-    "home.favorites" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pinned"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "常用"
-          }
-        }
-      }
-    },
     "home.translateReplace" : {
       "comment" : "短说法：主界面格子里「划词翻译并替换」的名字（英文全称两行也放不下）",
       "extractionState" : "extracted_with_value",
@@ -7863,13 +7846,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Home,Tiles,Pin,Quick Actions,Right-Click Menu,Notch,Hide,Reorder,Order,Left Click,Favorites"
+            "value" : "Home,Hide,Reorder,Order,Left Click"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "主界面,格子,图钉,快捷动作,右键菜单,刘海岛,隐藏,排序,顺序,左键"
+            "value" : "主界面,隐藏,排序,顺序,左键"
           }
         }
       }
@@ -8220,13 +8203,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Card,Pinned,Buttons"
+            "value" : "Card,Order"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "那一张,常用,按钮"
+            "value" : "那一张,排序"
           }
         }
       }
@@ -13278,6 +13261,16 @@
         }
       }
     },
+    "「%@」功能关着，这一排上不出现" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is off, so it won’t appear in this row"
+          }
+        }
+      }
+    },
     "「%@」发得太频繁，先停 1 分钟" : {
       "localizations" : {
         "en" : {
@@ -13446,6 +13439,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The %@ plugin isn’t added"
+          }
+        }
+      }
+    },
+    "「%@」插件没添加，这一排上不出现" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The %@ plugin isn’t added, so it won’t appear in this row"
           }
         }
       }
@@ -15747,6 +15750,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Home"
+          }
+        }
+      }
+    },
+    "主界面里的格子" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Items on Home"
           }
         }
       }
@@ -18071,6 +18084,48 @@
         }
       }
     },
+    "先开 %lld 项授权" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Permission First"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Permissions First"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "先开一项授权" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One Permission First"
+          }
+        }
+      }
+    },
+    "先开两项授权" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Two Permissions First"
+          }
+        }
+      }
+    },
     "先开通机器翻译，再建一个只授权机器翻译的 RAM 用户、用它的 AccessKey" : {
       "localizations" : {
         "en" : {
@@ -18807,6 +18862,16 @@
         }
       }
     },
+    "关掉的只是主界面上不显示，快捷键、菜单栏菜单和启动器里照旧有。拖动调整先后；不分组时整片一起排。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turning one off only hides it from Home; its shortcut, the menu bar menu, and the Launcher still have it. Drag to reorder; without grouping, all items are ordered together."
+          }
+        }
+      }
+    },
     "关掉这条命令" : {
       "localizations" : {
         "en" : {
@@ -19099,16 +19164,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Close (even when pinned; an open dialog closes first)"
-          }
-        }
-      }
-    },
-    "其他" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Other"
           }
         }
       }
@@ -20269,12 +20324,12 @@
         }
       }
     },
-    "刘海,灵动岛,那一张,快捷动作,最近的提示,通知,正在播放,音乐,封面,切歌,日程,日历,月历,会议,自动展开,音量,亮度,静音,关闭刘海,关掉刘海" : {
+    "刘海,灵动岛,那一张,快捷动作,排序,最近的提示,通知,正在播放,音乐,封面,切歌,日程,日历,月历,会议,自动展开,音量,亮度,静音,关闭刘海,关掉刘海" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Notch,Dynamic Island,Card,Quick Actions,Recent Notices,Notifications,Now Playing,Music,Artwork,Skip Track,Events,Calendar,Month Calendar,Meeting,Expand Automatically,Volume,Brightness,Mute,Turn Off Notch,Hide Notch"
+            "value" : "Notch,Dynamic Island,Card,Quick Actions,Order,Recent Notices,Notifications,Now Playing,Music,Artwork,Skip Track,Events,Calendar,Month Calendar,Meeting,Expand Automatically,Volume,Brightness,Mute,Turn Off Notch,Hide Notch"
           }
         }
       }
@@ -26937,6 +26992,16 @@
         }
       }
     },
+    "在设置里挑要收起的 App；点菜单栏上的小箭头或按快捷键露出来，过一会儿自己收回" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick the apps to hide in Settings; click the arrow in the menu bar or press the shortcut to show them, and they hide again after a moment"
+          }
+        }
+      }
+    },
     "在设置里确认" : {
       "localizations" : {
         "en" : {
@@ -29360,26 +29425,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Select fewer and try again"
-          }
-        }
-      }
-    },
-    "就是这样。以后选一条按回车，就粘贴到正在打字的地方" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "That’s it. Pick an item and press Return to paste it"
-          }
-        }
-      }
-    },
-    "就是这样，在任何 App 里都能按" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "That’s it. It works in any app"
           }
         }
       }
@@ -33256,26 +33301,6 @@
         }
       }
     },
-    "常用是主界面最上面的一排，最多 5 个，刘海岛和右键菜单里也是它们。拖动调整先后，点图钉放进来或移出去。开关关掉的只是主界面上不显示，快捷键、菜单栏菜单和启动器里照旧有。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pinned items are the top row of Home, up to 5; the Notch and the right-click menu show the same ones. Drag to reorder, and click the pin to add or remove one. Turning a switch off only hides the item from Home; its shortcut, the menu bar menu, and the Launcher still have it."
-          }
-        }
-      }
-    },
-    "常用最多 5 个，先移出一个" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Up to 5 can be pinned; unpin one first"
-          }
-        }
-      }
-    },
     "常用的一段文字存成片段：地址、签名、回复模板，在剪贴板面板里一按就粘" : {
       "localizations" : {
         "en" : {
@@ -33768,6 +33793,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "On"
+          }
+        }
+      }
+    },
+    "开着 %lld 个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld on"
           }
         }
       }
@@ -35196,6 +35231,16 @@
         }
       }
     },
+    "怎么用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How to Use It"
+          }
+        }
+      }
+    },
     "怎么退出" : {
       "localizations" : {
         "en" : {
@@ -35663,6 +35708,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Screenshots, Translate Screenshot, Capture Text, screen and system audio recording, and Dock Preview thumbnails all need it; you may need to reopen the app after granting."
+          }
+        }
+      }
+    },
+    "截图、截图翻译、识字、录屏、录系统声音、程序坞预览的缩略图；授权后可能要重新打开本 App 才生效" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshots, Translate Screenshot, Capture Text, screen and system audio recording, Dock Preview thumbnails; you may need to reopen the app after granting"
           }
         }
       }
@@ -36665,6 +36720,16 @@
         }
       }
     },
+    "打开后在访达里右键就能看到" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Once it’s on, right-click in Finder to see it"
+          }
+        }
+      }
+    },
     "打开子列表" : {
       "localizations" : {
         "en" : {
@@ -37229,26 +37294,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Move Kitty Tools to Applications to hide icons. Otherwise, macOS hides the Kitty Tools icon too."
-          }
-        }
-      }
-    },
-    "把「%@」放进常用" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pin %@"
-          }
-        }
-      }
-    },
-    "把「%@」移出常用" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unpin %@"
           }
         }
       }
@@ -38341,16 +38386,6 @@
         }
       }
     },
-    "挂到晾衣绳上，截完一起拿" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hang them on the Clothesline and grab them all when you’re done"
-          }
-        }
-      }
-    },
     "挂在有刘海的那块屏上" : {
       "localizations" : {
         "en" : {
@@ -38541,22 +38576,12 @@
         }
       }
     },
-    "按一下试试：%@" : {
+    "按一下试试" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Give it a try: %@"
-          }
-        }
-      }
-    },
-    "按一下，看看你复制过什么" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Press it to see what you’ve copied"
+            "value" : "Give It a Try"
           }
         }
       }
@@ -40285,6 +40310,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plugins"
+          }
+        }
+      }
+    },
+    "插件 · 用得上再勾，以后也能在 设置 › 插件 里添加" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plugins · optional; you can add them later in Settings › Plugins"
           }
         }
       }
@@ -42097,16 +42132,6 @@
         }
       }
     },
-    "放进常用" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pin"
-          }
-        }
-      }
-    },
     "放进新收藏夹…" : {
       "localizations" : {
         "en" : {
@@ -43681,6 +43706,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show App Shortcuts"
+          }
+        }
+      }
+    },
+    "显示「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show “%@”"
           }
         }
       }
@@ -50802,16 +50837,6 @@
         }
       }
     },
-    "添加后在它的设置页把图标拖到「收起」那一排" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "After adding it, drag icons to the Hidden row on its settings page"
-          }
-        }
-      }
-    },
     "添加后在访达里右键；第一次要在系统设置里打开访达扩展" : {
       "localizations" : {
         "en" : {
@@ -51482,6 +51507,16 @@
         }
       }
     },
+    "点「去授权」，在系统设置里打开开关后回到这里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click Grant Access, turn on the switch in System Settings, then come back here"
+          }
+        }
+      }
+    },
     "点「输入密码」再解压" : {
       "localizations" : {
         "en" : {
@@ -51612,12 +51647,12 @@
         }
       }
     },
-    "点刘海、两指往下滑或者按「打开刘海岛」的快捷键（到 设置 › 快捷键 里设）叫出来的那一排，就是主界面最上面的常用，到 通用 › 菜单栏 里挑。刘海两边挂着东西（在放歌、在录制）时，点刘海先展开它，再往下滑一次才是这一排。" : {
+    "点刘海、两指往下滑或者按「打开刘海岛」的快捷键（到 设置 › 快捷键 里设）叫出来的就是这一排。刘海两边挂着东西（在放歌、在录制）时，点刘海先展开它，再往下滑一次才是这一排。拖动调整先后。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This row comes up when you click the notch, swipe down with two fingers, or press the Open Notch shortcut (set it in Settings › Shortcuts). It shows the pinned items at the top of Home; choose them in General › Menu Bar. When something hangs beside the notch (music playing, a recording), clicking the notch expands that first; swipe down once more for this row."
+            "value" : "This row comes up when you click the notch, swipe down with two fingers, or press the Open Notch shortcut (set it in Settings › Shortcuts). When something hangs beside the notch (music playing, a recording), clicking the notch expands that first; swipe down once more for this row. Drag to reorder."
           }
         }
       }
@@ -53585,16 +53620,6 @@
         }
       }
     },
-    "看看" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Take a Look"
-          }
-        }
-      }
-    },
     "看看 6 米外的地方，20 秒" : {
       "localizations" : {
         "en" : {
@@ -53781,6 +53806,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bluetooth Sleep"
+          }
+        }
+      }
+    },
+    "睡眠关蓝牙：合上盖子时开关蓝牙" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth Sleep: turns Bluetooth off and on when you close the lid"
           }
         }
       }
@@ -54103,16 +54138,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "In seconds; 60 if left out, 0 for no limit"
-          }
-        }
-      }
-    },
-    "移出常用" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unpin"
           }
         }
       }
@@ -55182,6 +55207,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Paste into the current app (↩)"
+          }
+        }
+      }
+    },
+    "粘贴回原 App、划词翻译、截图识别窗口里的元素、长截图自动滚动、录屏显示按键、状态屏拦住键鼠、程序坞预览、平滑滚动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasting back into apps, Translate Selection, detecting elements in windows for screenshots, auto-scrolling Scrolling Capture, showing keys in screen recordings, Status Screen input blocking, Dock Preview, Smooth Scrolling"
           }
         }
       }
@@ -56965,6 +57000,16 @@
         }
       }
     },
+    "能做什么" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What It Does"
+          }
+        }
+      }
+    },
     "能另外打开下一个日程、音量和亮度" : {
       "localizations" : {
         "en" : {
@@ -57917,7 +57962,7 @@
         }
       }
     },
-    "藏了 %lld 个" : {
+    "藏了 %lld 格" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -58639,6 +58684,16 @@
         }
       }
     },
+    "触控板捏合或触发角打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens with a trackpad pinch or a hot corner"
+          }
+        }
+      }
+    },
     "触控板触感" : {
       "localizations" : {
         "en" : {
@@ -59157,6 +59212,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Finder Menu"
+          }
+        }
+      }
+    },
+    "访达右键还要在系统设置里打开一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finder Menu needs to be turned on once in System Settings"
+          }
+        }
+      }
+    },
+    "访达右键：打开后，右键里才会出现那几项" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finder Menu: turn it on to see its items when you right-click"
           }
         }
       }
@@ -61178,16 +61253,6 @@
         }
       }
     },
-    "还有这几个" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A Few More"
-          }
-        }
-      }
-    },
     "还没允许" : {
       "localizations" : {
         "en" : {
@@ -62278,6 +62343,16 @@
         }
       }
     },
+    "这些小工具都住在菜单栏里，用快捷键随叫随到" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These little tools live in the menu bar, a shortcut away"
+          }
+        }
+      }
+    },
     "这些服务还没有存密钥" : {
       "localizations" : {
         "en" : {
@@ -63134,16 +63209,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connect to Server…"
-          }
-        }
-      }
-    },
-    "连着截图可以先挂起来" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Taking several screenshots?"
           }
         }
       }
@@ -65878,16 +65943,6 @@
         }
       }
     },
-    "顶上能多放一排常用的 App；也能放进程序坞，点图标就打开" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show an extra row of apps you use often at the top, or keep it in the Dock and open it with a click"
-          }
-        }
-      }
-    },
     "项目文件夹里的" : {
       "localizations" : {
         "en" : {
@@ -66244,6 +66299,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rest the pointer on an app in the Dock to see thumbnails of all its windows"
+          }
+        }
+      }
+    },
+    "鼠标停在程序坞的图标上；按 ⌥Tab 切换窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hover over a Dock icon; press ⌥Tab to switch windows"
           }
         }
       }
