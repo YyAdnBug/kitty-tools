@@ -211,6 +211,93 @@ struct SettingsIndexTests {
     }
   }
 
+  /// 删掉了的选项（界面做减法 D1）：没改过的不列；存着、但和默认值一样的也不列；改过的列。每一项都有键、默认值都注册了
+  @Test func retiredRowsShowOnlyWhenChanged() throws {
+    let suite = TestDefaults.name("kitty-test")
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { TestDefaults.remove(suite) }
+    #expect(SettingsItem.retired.count == 26)
+    for item in SettingsItem.retired {
+      let key = try #require(item.info.keys.first, "\(item) 没登记偏好键")
+      #expect(!item.isListed(defaults), "\(item)")
+      #expect(Prefs.defaults[key] != nil, "\(item) 没注册默认值")
+      defaults.set(Prefs.defaults[key], forKey: key)
+      #expect(!item.isListed(defaults), "\(item)")
+      defaults.set(SettingsPlacesTests.changedValue(for: key), forKey: key)
+      #expect(item.isListed(defaults), "\(item)")
+    }
+    #expect(SettingsItem.islandLevelPercent.isListed(defaults))
+    // 日历那两项从关变成开：以前关着没动过的跟着新默认，打开过的（= 新默认）不再列
+    #expect(Prefs.defaults[Prefs.islandCalendarDots] as? Bool == true)
+    #expect(Prefs.defaults[Prefs.islandCalendarColors] as? Bool == true)
+  }
+
+  /// 页面上每一行删掉了的都包着 RetiredRows（漏了的话页面照旧列、搜索里却没有）
+  @Test func retiredRowsAreWrapped() throws {
+    let sources = try FileManager.default.contentsOfDirectory(
+      at: Self.settings, includingPropertiesForKeys: nil
+    ).filter { $0.pathExtension == "swift" }.map { try String(contentsOf: $0, encoding: .utf8) }
+      .joined()
+    for item in SettingsItem.retired {
+      #expect(sources.contains("RetiredRows([.\(item)]) {"), "\(item) 没包")
+    }
+  }
+
+  /// 页面上那一行：改过才列，改回默认当场不消失，关掉设置窗再打开才没有（窗口关掉只是藏起来，视图还是那一份）
+  @Test func retiredRowsLeaveWhenTheWindowCloses() throws {
+    let suite = TestDefaults.name("kitty-test")
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { TestDefaults.remove(suite) }
+    let navigation = SettingsNavigation(defaults: nil)
+    var pass = 0.0
+    func rows() -> some View {
+      VStack(spacing: 0) {
+        RetiredRows([.islandHourlyChime]) {
+          // 内容每次都不一样，SwiftUI 才会重算（页面上是开关的值变了）
+          Color.red.opacity(pass / 100).frame(width: 40, height: 30)
+        }
+      }
+      .frame(width: 40).environment(navigation).environment(\.settingsDefaults, defaults)
+    }
+    let host = NSHostingView(rootView: rows())
+    let window = NSWindow(
+      contentRect: NSRect(x: -20000, y: -20000, width: 40, height: 30), styleMask: [.borderless],
+      backing: .buffered, defer: false)
+    window.contentView = host
+    window.orderFront(nil)
+    defer { window.orderOut(nil) }
+    /// 重算一遍（设置里别的行一动、偏好一变，整页都会重算），量那一行占多高
+    func height() -> CGFloat {
+      pass += 1
+      host.rootView = rows()
+      for _ in 0..<5 { RunLoop.main.run(until: .now.addingTimeInterval(0.02)) }
+      return host.fittingSize.height
+    }
+    #expect(height() == 0)
+    defaults.set(true, forKey: Prefs.islandHourlyChime)
+    #expect(height() == 30)
+    navigation.windowClosed()
+    #expect(height() == 30, "还是改过的，关窗再开照旧在")
+    defaults.set(false, forKey: Prefs.islandHourlyChime)
+    #expect(height() == 30, "改回默认的那一下不从手底下消失")
+    navigation.windowClosed()
+    #expect(height() == 0)
+    // 再改、再改回去：同样当场不消失
+    defaults.set(true, forKey: Prefs.islandHourlyChime)
+    #expect(height() == 30)
+    defaults.set(false, forKey: Prefs.islandHourlyChime)
+    #expect(height() == 30)
+  }
+
+  /// 页的搜索词里也不留删掉的行的叫法：没改过的人搜它们不会被带到一个找不到那一行的页
+  @Test func pageKeywordsDropRetiredRows() {
+    for (query, page) in [
+      ("模糊", SettingsPage.island), ("触感", .island), ("快捷指令", .launcher), ("出场", .statusScreen),
+    ] {
+      #expect(!SettingsPage.listed(query, hidden: []).contains(page), "搜「\(query)」还列着 \(page)")
+    }
+  }
+
   /// 跟着开关才露出来的行，开关关着时落到那个开关上
   @Test func hiddenRowsLandOnTheirSwitch() throws {
     let suite = TestDefaults.name("kitty-test")
@@ -352,7 +439,7 @@ struct SettingsPlacesTests {
   }
 
   /// 和注册的默认值不一样、类型一样的一个值
-  private static func changedValue(for key: String) -> Any? {
+  static func changedValue(for key: String) -> Any? {
     switch Prefs.defaults[key] {
     case let number as NSNumber where CFGetTypeID(number) == CFBooleanGetTypeID():
       return !number.boolValue

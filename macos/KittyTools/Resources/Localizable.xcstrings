@@ -10363,13 +10363,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Timer,Alarm,Countdown"
+            "value" : "Timer,Alarm,Countdown,Hourly chime"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "定时,闹钟,倒计时"
+            "value" : "定时,闹钟,倒计时,整点报时"
           }
         }
       }
@@ -20203,12 +20203,12 @@
         }
       }
     },
-    "刘海,灵动岛,那一张,快捷动作,最近的提示,通知,正在播放,音乐,封面,切歌,日程,日历,月历,会议,模糊,触感,自动展开,音量,亮度,静音,关闭刘海,关掉刘海" : {
+    "刘海,灵动岛,那一张,快捷动作,最近的提示,通知,正在播放,音乐,封面,切歌,日程,日历,月历,会议,自动展开,音量,亮度,静音,关闭刘海,关掉刘海" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Notch,Dynamic Island,Card,Quick Actions,Recent Notices,Notifications,Now Playing,Music,Artwork,Skip Track,Events,Calendar,Month Calendar,Meeting,Blur,Haptics,Expand Automatically,Volume,Brightness,Mute,Turn Off Notch,Hide Notch"
+            "value" : "Notch,Dynamic Island,Card,Quick Actions,Recent Notices,Notifications,Now Playing,Music,Artwork,Skip Track,Events,Calendar,Month Calendar,Meeting,Expand Automatically,Volume,Brightness,Mute,Turn Off Notch,Hide Notch"
           }
         }
       }
@@ -35763,12 +35763,12 @@
         }
       }
     },
-    "截图框选时吸到窗口边、屏幕边，触控板轻轻一下。刘海岛的触感在刘海岛那一页另外开关。" : {
+    "截图框选时吸到窗口边、屏幕边，刘海岛切歌、展开时，触控板轻轻一下。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A light tap on the trackpad when a screenshot selection snaps to a window or screen edge. The Notch has its own haptics switch on its page."
+            "value" : "A light tap on the trackpad when a screenshot selection snaps to a window or screen edge, and when the Notch switches songs or expands."
           }
         }
       }
@@ -38275,16 +38275,6 @@
         }
       }
     },
-    "指针停在菜单栏的空白处，等下面那么久就露出收起的图标；离开菜单栏后照「展开后自动收回」收回去。和点小箭头一样：用面板时打开面板，指针离开菜单栏和面板一秒就收。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rest the pointer on an empty spot in the menu bar for the time below to show hidden icons; once you leave the menu bar they hide again, following “Hide again after.” Like clicking the arrow, it opens the panel if the arrow does, and the panel closes a second after the pointer leaves the menu bar and the panel."
-          }
-        }
-      }
-    },
     "指针在空白处停这么久才展开；太短的话，从菜单栏上划过去也会展开。" : {
       "localizations" : {
         "en" : {
@@ -38321,6 +38311,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "With the pointer on the menu bar, scroll down (wheel or two fingers) to show hidden icons and scroll up to hide them. If the arrow opens the panel, scrolling down opens it too."
+          }
+        }
+      }
+    },
+    "指针在菜单栏的空白处停一下，就露出收起的图标；离开菜单栏后照「展开后自动收回」收回去。和点小箭头一样：用面板时打开面板，指针离开菜单栏和面板一秒就收。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rest the pointer on an empty spot in the menu bar for a moment to show hidden icons; once you leave the menu bar they hide again, following “Hide again after.” Like clicking the arrow, it opens the panel if the arrow does, and the panel closes a second after the pointer leaves the menu bar and the panel."
           }
         }
       }
@@ -50886,12 +50886,12 @@
         }
       }
     },
-    "清洁,擦屏幕,请勿触碰,马上回来,告示,防误触,退出,Esc,提示,熄屏,透出,样式,图标,电源,不睡眠,屏幕常亮,自动结束,键盘,鼠标,拦截,预览卡片,直接进入,选择状态,动画,表情,出场" : {
+    "清洁,擦屏幕,请勿触碰,马上回来,告示,防误触,退出,Esc,提示,熄屏,透出,样式,图标,电源,不睡眠,屏幕常亮,自动结束,键盘,鼠标,拦截,预览卡片,直接进入,选择状态,动画,表情" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Clean,Wipe Screen,Do Not Touch,Be Right Back,Notice,Accidental Touches,Exit,Esc,Hint,Screen Off,Show Through,Style,Icon,Power,Stay Awake,Keep Screen On,End Automatically,Keyboard,Mouse,Block Input,Preview Cards,Enter Directly,Choose Status,Animation,Emoji,Entrance"
+            "value" : "Clean,Wipe Screen,Do Not Touch,Be Right Back,Notice,Accidental Touches,Exit,Esc,Hint,Screen Off,Show Through,Style,Icon,Power,Stay Awake,Keep Screen On,End Automatically,Keyboard,Mouse,Block Input,Preview Cards,Enter Directly,Choose Status,Animation,Emoji"
           }
         }
       }
@@ -57460,12 +57460,12 @@
         }
       }
     },
-    "英文,输入法,书签,浏览历史,历史,浏览器,Safari,Chrome,Edge,Arc,Brave,Firefox,完全磁盘访问,搜索,引擎,快捷链接,关键词,兜底,使用记录,常用,最近,收藏,文件,open,find,Spotlight,位置,面板位置,鼠标,跟随鼠标,上次位置,脚本,脚本命令,命令,别名,写法,AI,新建脚本,导入,快捷指令,Shortcuts" : {
+    "英文,输入法,书签,浏览历史,历史,浏览器,Safari,Chrome,Edge,Arc,Brave,Firefox,完全磁盘访问,搜索,引擎,快捷链接,关键词,兜底,使用记录,常用,最近,收藏,文件,open,find,Spotlight,位置,面板位置,鼠标,跟随鼠标,上次位置,脚本,脚本命令,命令,别名,写法,AI,新建脚本,导入" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "English,Input Method,Bookmarks,Browsing History,History,Browser,Safari,Chrome,Edge,Arc,Brave,Firefox,Full Disk Access,Search,Search Engine,Quicklinks,Keyword,Fallback,Usage,Frequent,Recent,Favorites,Files,open,find,Spotlight,Position,Panel Position,Mouse,Follow Mouse,Last Position,Scripts,Script Commands,Commands,Alias,How to Write,AI,New Script,Import,Shortcuts"
+            "value" : "English,Input Method,Bookmarks,Browsing History,History,Browser,Safari,Chrome,Edge,Arc,Brave,Firefox,Full Disk Access,Search,Search Engine,Quicklinks,Keyword,Fallback,Usage,Frequent,Recent,Favorites,Files,open,find,Spotlight,Position,Panel Position,Mouse,Follow Mouse,Last Position,Scripts,Script Commands,Commands,Alias,How to Write,AI,New Script,Import"
           }
         }
       }

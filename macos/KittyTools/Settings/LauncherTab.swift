@@ -121,15 +121,17 @@ struct LauncherTab: View {
           // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew）
           .onChange(of: showsFrequent) { WhatsNew.touch(section: "空搜索框里列出常用", of: .launcher) }
           .settingsAnchor(.launcherFrequent)
-          // 快捷指令（X10）
-          SettingRow(
-            title: "搜索快捷指令", subtitle: "打快捷指令的名字就能运行",
-            info: "不带输入；改了快捷指令，下次打开启动器时跟上。"
-          ) {
-            Toggle("搜索快捷指令", isOn: $searchesShortcuts)
-              .toggleStyle(.accentSwitch)
+          RetiredRows([.launcherShortcuts]) {
+            // 快捷指令（X10）
+            SettingRow(
+              title: "搜索快捷指令", subtitle: "打快捷指令的名字就能运行",
+              info: "不带输入；改了快捷指令，下次打开启动器时跟上。"
+            ) {
+              Toggle("搜索快捷指令", isOn: $searchesShortcuts)
+                .toggleStyle(.accentSwitch)
+            }
+            .settingsAnchor(.launcherShortcuts)
           }
-          .settingsAnchor(.launcherShortcuts)
         } header: {
           Text("搜索")
         }

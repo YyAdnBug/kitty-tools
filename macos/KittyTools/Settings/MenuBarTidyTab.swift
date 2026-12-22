@@ -224,33 +224,39 @@ struct MenuBarTidyTab: View {
       ) { MenuBarGridThumbnail(grid: $0) }
       .gated(by: .menuBarTidy)
       .settingsAnchor(.menuBarTidyGrid)
-      ThumbnailRow(
-        title: "快捷键打开的面板", caption: Self.panelPlaceCaption(panelPlace),
-        options: MenuBarSections.PanelPlace.allCases,
-        name: Self.panelPlaceName,
-        selection: Binding {
-          MenuBarSections.PanelPlace(rawValue: panelPlace) ?? .chevron
-        } set: {
-          panelPlace = $0.rawValue
+      RetiredRows([.menuBarTidyPanelPlace]) {
+        ThumbnailRow(
+          title: "快捷键打开的面板", caption: Self.panelPlaceCaption(panelPlace),
+          options: MenuBarSections.PanelPlace.allCases,
+          name: Self.panelPlaceName,
+          selection: Binding {
+            MenuBarSections.PanelPlace(rawValue: panelPlace) ?? .chevron
+          } set: {
+            panelPlace = $0.rawValue
+          }
+        ) { MenuBarPanelPlaceThumbnail(place: $0) }
+        .gated(by: .menuBarTidy)
+        .settingsAnchor(.menuBarTidyPanelPlace)
+      }
+      RetiredRows([.menuBarTidyCollapseOnSwitch]) {
+        SettingRow(
+          title: "切换 App 时收回", info: "切到别的 App 时，露出来的图标马上收回去，不等「展开后自动收回」。"
+        ) {
+          Toggle("切换 App 时收回", isOn: $collapseOnSwitch).toggleStyle(.accentSwitch)
         }
-      ) { MenuBarPanelPlaceThumbnail(place: $0) }
-      .gated(by: .menuBarTidy)
-      .settingsAnchor(.menuBarTidyPanelPlace)
-      SettingRow(
-        title: "切换 App 时收回", info: "切到别的 App 时，露出来的图标马上收回去，不等「展开后自动收回」。"
-      ) {
-        Toggle("切换 App 时收回", isOn: $collapseOnSwitch).toggleStyle(.accentSwitch)
+        .gated(by: .menuBarTidy)
+        .settingsAnchor(.menuBarTidyCollapseOnSwitch)
       }
-      .gated(by: .menuBarTidy)
-      .settingsAnchor(.menuBarTidyCollapseOnSwitch)
-      SettingRow(
-        title: "刚打开的 App 先露 8 秒", subtitle: "收起的 App 打开时让它的图标露一下，看得见它起来了",
-        info: "收起的 App 刚打开时，它的图标在菜单栏上露 8 秒再收回去；一直显示的那些不受影响。"
-      ) {
-        Toggle("刚打开的 App 先露 8 秒", isOn: $showNewApps).toggleStyle(.accentSwitch)
+      RetiredRows([.menuBarTidyShowNewApps]) {
+        SettingRow(
+          title: "刚打开的 App 先露 8 秒", subtitle: "收起的 App 打开时让它的图标露一下，看得见它起来了",
+          info: "收起的 App 刚打开时，它的图标在菜单栏上露 8 秒再收回去；一直显示的那些不受影响。"
+        ) {
+          Toggle("刚打开的 App 先露 8 秒", isOn: $showNewApps).toggleStyle(.accentSwitch)
+        }
+        .gated(by: .menuBarTidy)
+        .settingsAnchor(.menuBarTidyShowNewApps)
       }
-      .gated(by: .menuBarTidy)
-      .settingsAnchor(.menuBarTidyShowNewApps)
       SettingRow(
         title: "在 Kitty 图标左边显示小箭头", subtitle: "关掉后右键 Kitty 图标 › 菜单栏收纳，或用快捷键展开",
         info: "小箭头和 Kitty 图标在同一格里，拖到哪都跟着。菜单栏上的 Kitty 图标藏着时，小箭头单独排在菜单栏上，图标多时可能被挤到刘海后面。"
@@ -665,27 +671,29 @@ struct MenuBarTidyTab: View {
     Section {
       SettingRow(
         title: "悬停在菜单栏空白处时展开", subtitle: "停一下就露出来，离开后照常收回",
-        info: "指针停在菜单栏的空白处，等下面那么久就露出收起的图标；离开菜单栏后照「展开后自动收回」收回去。和点小箭头一样：用面板时打开面板，指针离开菜单栏和面板一秒就收。"
+        info: "指针在菜单栏的空白处停一下，就露出收起的图标；离开菜单栏后照「展开后自动收回」收回去。和点小箭头一样：用面板时打开面板，指针离开菜单栏和面板一秒就收。"
       ) {
         Toggle("悬停在菜单栏空白处时展开", isOn: $hover).toggleStyle(.accentSwitch)
       }
       .gated(by: .menuBarTidy)
       .settingsAnchor(.menuBarTidyHover)
-      // 档位同 MenuBarSections.hoverChoices
-      SettingRow(
-        title: "悬停多久展开", info: "指针在空白处停这么久才展开；太短的话，从菜单栏上划过去也会展开。"
-      ) {
-        Picker("悬停多久展开", selection: $hoverDelay) {
-          Text("0.2 秒").tag(0.2)
-          Text("0.4 秒").tag(0.4)
-          Text("0.7 秒").tag(0.7)
-          Text("1 秒").tag(1.0)
-          Text("1.5 秒").tag(1.5)
+      RetiredRows([.menuBarTidyHoverDelay]) {
+        // 档位同 MenuBarSections.hoverChoices
+        SettingRow(
+          title: "悬停多久展开", info: "指针在空白处停这么久才展开；太短的话，从菜单栏上划过去也会展开。"
+        ) {
+          Picker("悬停多久展开", selection: $hoverDelay) {
+            Text("0.2 秒").tag(0.2)
+            Text("0.4 秒").tag(0.4)
+            Text("0.7 秒").tag(0.7)
+            Text("1 秒").tag(1.0)
+            Text("1.5 秒").tag(1.5)
+          }
+          .disabled(!hover)
         }
-        .disabled(!hover)
+        .gated(by: .menuBarTidy)
+        .settingsAnchor(.menuBarTidyHoverDelay)
       }
-      .gated(by: .menuBarTidy)
-      .settingsAnchor(.menuBarTidyHoverDelay)
       SettingRow(
         title: "点菜单栏空白处展开", subtitle: clickEmptySubtitle,
         info: "在菜单栏的空白处点一下，和点小箭头一样：用面板时打开面板，不然露出收起的图标，露着时再点一下收回去。要点在菜单栏那一条上，下面一点就不算。"

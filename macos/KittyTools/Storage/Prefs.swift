@@ -102,7 +102,7 @@ enum Prefs {
   /// 挪到通用页；2026-10-03 转正，去掉「实验」）
   static let panelSqueezeEntrance = "panelSqueezeEntrance"
   /// 触控板触感（设置 › 通用 › 高级「动效」，默认开；2026-12-09 手感 F1）：截图框选吸到窗口边 / 屏幕边时轻轻一下。
-  /// 以后新加的触感都归它；刘海岛的触感另有自己的开关（islandHaptics）
+  /// 触感都归它，刘海岛的也是（2026-12-22 D1；以前在刘海岛页单独关过的 islandHaptics 照旧算数）
   static let haptics = "haptics"
   /// 旧键：只管启动器时的开关，migrate 里搬到 panelSqueezeEntrance
   static let launcherSqueezeEntranceLegacy = "launcherSqueezeEntrance"
@@ -870,7 +870,7 @@ enum Prefs {
   static let islandLevelAccent = "islandLevelAccent"
   static let islandLevelPercent = "islandLevelPercent"
   static let islandNowPlayingHidesWhenActive = "islandNowPlayingHidesWhenActive"
-  /// 2026-11-17 第 5 批，日历（照 Alcove，默认关）：日程用它所在日历的颜色、拒绝 / 取消的也列、月历上标出有日程的日子
+  /// 2026-11-17 第 5 批，日历：日程用它所在日历的颜色、月历上标出有日程的日子（2026-12-22 D1 起默认开），拒绝 / 取消的也列（默认关）
   static let islandCalendarColors = "islandCalendarColors"
   static let islandShowDeclined = "islandShowDeclined"
   static let islandCalendarDots = "islandCalendarDots"
@@ -1199,9 +1199,9 @@ enum Prefs {
       islandLevelAccent: false,
       islandLevelPercent: false,
       islandNowPlayingHidesWhenActive: false,
-      islandCalendarColors: false,
+      islandCalendarColors: true,
       islandShowDeclined: false,
-      islandCalendarDots: false,
+      islandCalendarDots: true,
       islandOutlined: false,
       islandHidesInFullScreen: false,
       islandMediaColor: Island.MediaColor.artwork.rawValue,

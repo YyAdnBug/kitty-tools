@@ -86,13 +86,13 @@ extension SnapshotProbeTests {
       for (name, defaults) in [("", usual), ("-other", other)] {
         navigation.path = []
         try snapshot(
-          ScreenshotTab(shots: nil).defaultAppStorage(defaults).environment(navigation),
+          ScreenshotTab(shots: nil).settingsDefaults(defaults).environment(navigation),
           size: NSSize(width: 590, height: 900), dark: dark,
           to: "\(out)/settings-demo-capture-page\(name)\(suffix).png")
         for subpage in [SettingsSubpage.screenshotCapture, .screenshotHistory] {
           navigation.path = [subpage.route]
           try snapshot(
-            ScreenshotTab(shots: nil).defaultAppStorage(defaults).environment(navigation),
+            ScreenshotTab(shots: nil).settingsDefaults(defaults).environment(navigation),
             size: NSSize(width: 590, height: 860), dark: dark,
             to:
               "\(out)/settings-demo-capture-\(subpage.rawValue.replacing(".", with: "-"))\(name)\(suffix).png"
@@ -101,15 +101,15 @@ extension SnapshotProbeTests {
       }
       navigation.path = []
       try snapshot(
-        ScreenshotTab(shots: nil, drawsAdvanced: true).defaultAppStorage(usual)
+        ScreenshotTab(shots: nil, drawsAdvanced: true).settingsDefaults(usual)
           .environment(navigation),
         size: NSSize(width: 480, height: 560), dark: dark,
         to: "\(out)/settings-demo-capture-advanced\(suffix).png")
       try snapshot(
-        RecordTab().defaultAppStorage(usual), size: NSSize(width: 590, height: 760), dark: dark,
+        RecordTab().settingsDefaults(usual), size: NSSize(width: 590, height: 760), dark: dark,
         to: "\(out)/settings-demo-capture-recordpage\(suffix).png")
       try snapshot(
-        RecordTab(drawsAdvanced: true).defaultAppStorage(usual),
+        RecordTab(drawsAdvanced: true).settingsDefaults(usual),
         size: NSSize(width: 480, height: 420),
         dark: dark, to: "\(out)/settings-demo-capture-recordadvanced\(suffix).png")
     }

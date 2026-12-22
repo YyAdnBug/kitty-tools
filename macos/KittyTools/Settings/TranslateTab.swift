@@ -349,17 +349,19 @@ struct TranslateTab: View {
         Toggle("记录翻译历史", isOn: $historyEnabled)
           .gated(by: .translate)
           .settingsAnchor(.translateHistory)
-        SettingRow(title: "历史最多保留", info: "收藏的记录不算在保留条数里、永不清理。") {
-          Picker("历史最多保留", selection: $historyLimit) {
-            // 档位和 Prefs.migrate 读同一张表：旧档位迁过来，不会显示成空白
-            ForEach(Prefs.translateHistoryLimitChoices, id: \.self) {
-              Text($0 == 0 ? "不限" : "\($0) 条").tag($0)
+        RetiredRows([.translateHistoryLimit]) {
+          SettingRow(title: "历史最多保留", info: "收藏的记录不算在保留条数里、永不清理。") {
+            Picker("历史最多保留", selection: $historyLimit) {
+              // 档位和 Prefs.migrate 读同一张表：旧档位迁过来，不会显示成空白
+              ForEach(Prefs.translateHistoryLimitChoices, id: \.self) {
+                Text($0 == 0 ? "不限" : "\($0) 条").tag($0)
+              }
             }
+            .accentSegmented()
           }
-          .accentSegmented()
+          .disabled(!historyEnabled)
+          .settingsAnchor(.translateHistoryLimit)
         }
-        .disabled(!historyEnabled)
-        .settingsAnchor(.translateHistoryLimit)
         LabeledContent("导出和清空") {
           HStack(spacing: 8) {
             Menu("导出…") { HistoryExportItems(history: history, island: island) }

@@ -335,7 +335,7 @@ struct GeneralTab: View {
       .settingsAnchor(.generalSqueeze)
       SettingRow(
         title: "触控板触感",
-        info: "截图框选时吸到窗口边、屏幕边，触控板轻轻一下。刘海岛的触感在刘海岛那一页另外开关。"
+        info: "截图框选时吸到窗口边、屏幕边，刘海岛切歌、展开时，触控板轻轻一下。"
       ) {
         Toggle("触控板触感", isOn: $haptics)
           .toggleStyle(.accentSwitch)

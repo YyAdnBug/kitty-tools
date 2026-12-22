@@ -14,6 +14,13 @@ import UniformTypeIdentifiers
 // 只改了一族界面时不用等整套（renderPanels 一个函数要七八分钟）：再加
 //   TEST_RUNNER_KITTY_SNAPSHOT_ONLY=clip-,launcher-
 // 只出文件名以这些前缀开头的图（逗号分隔；别的图跳过渲染，各种摆设照做）。
+extension View {
+  /// 设置页的截图读临时偏好域：页面上的 @AppStorage，和「删掉了的选项改过才列」（RetiredRows）看的都是它
+  func settingsDefaults(_ defaults: UserDefaults) -> some View {
+    defaultAppStorage(defaults).environment(\.settingsDefaults, defaults)
+  }
+}
+
 struct SnapshotProbeTests {
   nonisolated static let directory =
     ProcessInfo.processInfo.environment["KITTY_SNAPSHOT_DIR"]
@@ -482,7 +489,7 @@ struct SnapshotProbeTests {
     noLens.set(false, forKey: Prefs.clipboardShowPreview)
     model.reset()
     try snapshot(
-      ClipboardPanelView(model: model).defaultAppStorage(noLens),
+      ClipboardPanelView(model: model).settingsDefaults(noLens),
       size: NSSize(
         width: ClipboardPanelView.width,
         height: ClipboardPanelView.height(for: model, showsLens: false)),
@@ -520,7 +527,7 @@ struct SnapshotProbeTests {
             width: ClipboardPanelView.width, height: ClipboardPanelView.height(for: model)),
           dark: dark, to: "\(out)/clip-accent-\(choice.rawValue)\(dark ? "-dark" : "").png")
         try snapshot(
-          GeneralTab().defaultAppStorage(looks), size: NSSize(width: 640, height: 560), dark: dark,
+          GeneralTab().settingsDefaults(looks), size: NSSize(width: 640, height: 560), dark: dark,
           to: "\(out)/settings-general-accent-\(choice.rawValue)\(dark ? "-dark" : "").png")
         // 主按钮的文字色（体检 B54）：关于页「更新并重新打开」、引导「开始使用」、速查表「完成」在亮强调色上要看得清
         let suffix = "\(choice.rawValue)\(dark ? "-dark" : "")"
@@ -770,33 +777,33 @@ struct SnapshotProbeTests {
       let suffix = dark ? "-dark" : ""
       navigation.path = []
       try snapshot(
-        ScreenshotTab(shots: nil).defaultAppStorage(shotPrefs).environment(navigation),
+        ScreenshotTab(shots: nil).settingsDefaults(shotPrefs).environment(navigation),
         size: NSSize(width: 640, height: 900),
         dark: dark, to: "\(out)/settings-screenshot-custom\(suffix).png")
       navigation.path = [SettingsSubpage.screenshotHistory.route]
       try snapshot(
-        ScreenshotTab(shots: nil).defaultAppStorage(shotPrefs).environment(navigation),
+        ScreenshotTab(shots: nil).settingsDefaults(shotPrefs).environment(navigation),
         size: NSSize(width: 640, height: 600),
         dark: dark, to: "\(out)/settings-screenshot-history\(suffix).png")
       // 2026-12-16 拍板 3：框选与截取子页（没授权辅助功能时「悬停时识别」下面出授权那一行）
       navigation.path = [SettingsSubpage.screenshotCapture.route]
       try snapshot(
-        ScreenshotTab(shots: nil).defaultAppStorage(shotPrefs).environment(navigation),
+        ScreenshotTab(shots: nil).settingsDefaults(shotPrefs).environment(navigation),
         size: NSSize(width: 640, height: 900),
         dark: dark, to: "\(out)/settings-screenshot-capture\(suffix).png")
       navigation.path = []
       try snapshot(
-        ScreenshotTab(shots: nil, drawsAdvanced: true).defaultAppStorage(shotPrefs)
+        ScreenshotTab(shots: nil, drawsAdvanced: true).settingsDefaults(shotPrefs)
           .environment(navigation),
         size: advanced, dark: dark, to: "\(out)/settings-screenshot-advanced\(suffix).png")
       try snapshot(
-        RecordTab().defaultAppStorage(shotPrefs), size: NSSize(width: 640, height: 760),
+        RecordTab().settingsDefaults(shotPrefs), size: NSSize(width: 640, height: 760),
         dark: dark, to: "\(out)/settings-record-custom\(suffix).png")
       try snapshot(
-        RecordTab(drawsAdvanced: true).defaultAppStorage(shotPrefs), size: advanced, dark: dark,
+        RecordTab(drawsAdvanced: true).settingsDefaults(shotPrefs), size: advanced, dark: dark,
         to: "\(out)/settings-record-advanced\(suffix).png")
       try snapshot(
-        ClipboardTab(store: store, drawsAdvanced: true).defaultAppStorage(shotPrefs),
+        ClipboardTab(store: store, drawsAdvanced: true).settingsDefaults(shotPrefs),
         size: advanced,
         dark: dark, to: "\(out)/settings-clipboard-advanced\(suffix).png")
     }
@@ -806,7 +813,7 @@ struct SnapshotProbeTests {
     defer { TestDefaults.remove(recordSuite) }
     for dark in [false, true] {
       try snapshot(
-        RecordTab().defaultAppStorage(recordPrefs), size: NSSize(width: 640, height: 760),
+        RecordTab().settingsDefaults(recordPrefs), size: NSSize(width: 640, height: 760),
         dark: dark, to: "\(out)/settings-record-default\(dark ? "-dark" : "").png")
     }
     // 设置 › 刘海岛（PR #17）关掉快捷动作、列提示；临时偏好域（功能关着的那几行变灰跟着本机的功能开关）
@@ -821,35 +828,35 @@ struct SnapshotProbeTests {
       let suffix = dark ? "-dark" : ""
       islandNavigation.path = []
       try snapshot(
-        IslandTab().defaultAppStorage(islandPrefs).environment(islandNavigation),
+        IslandTab().settingsDefaults(islandPrefs).environment(islandNavigation),
         size: NSSize(width: 640, height: 900), dark: dark,
         to: "\(out)/settings-island-custom\(suffix).png")
       for subpage in SettingsSubpage.allCases where subpage.page == .island {
         islandNavigation.path = [subpage.route]
         try snapshot(
-          IslandTab().defaultAppStorage(islandPrefs).environment(islandNavigation),
+          IslandTab().settingsDefaults(islandPrefs).environment(islandNavigation),
           size: NSSize(width: 640, height: 820), dark: dark,
           to: "\(out)/settings-\(subpage.rawValue.replacing(".", with: "-"))\(suffix).png")
       }
       islandNavigation.path = []
       // 滚到底（「活动」那几行）、窗口最矮时（设置窗最矮 460，去掉工具栏约 410）：预览还看不看得见
       try snapshot(
-        IslandTab().defaultAppStorage(islandPrefs).environment(islandNavigation),
+        IslandTab().settingsDefaults(islandPrefs).environment(islandNavigation),
         size: NSSize(width: 640, height: 600), dark: dark,
         to: "\(out)/settings-island-scrolled\(suffix).png"
       ) { Self.scrollToBottom($0) }
       try snapshot(
-        IslandTab().defaultAppStorage(islandPrefs).environment(islandNavigation),
+        IslandTab().settingsDefaults(islandPrefs).environment(islandNavigation),
         size: NSSize(width: 640, height: 410), dark: dark,
         to: "\(out)/settings-island-short\(suffix).png"
       ) { Self.scrollToBottom($0) }
       try snapshot(
-        IslandTab(drawsAdvanced: true).defaultAppStorage(islandPrefs),
+        IslandTab(drawsAdvanced: true).settingsDefaults(islandPrefs),
         size: NSSize(width: 480, height: 480), dark: dark,
         to: "\(out)/settings-island-advanced\(suffix).png")
       // 没有刘海屏：最上面一组是「打开刘海岛」的快捷键（产品体检 A4；键读宿主的设置，没有默认键）
       try snapshot(
-        IslandTab(notch: false).defaultAppStorage(islandPrefs).environment(islandNavigation)
+        IslandTab(notch: false).settingsDefaults(islandPrefs).environment(islandNavigation)
           .environment(HotKeyCenter()),
         size: NSSize(width: 640, height: 900), dark: dark,
         to: "\(out)/settings-island-nonotch\(suffix).png")
@@ -863,7 +870,7 @@ struct SnapshotProbeTests {
     islandNavigation.path = []
     for dark in [false, true] {
       try snapshot(
-        IslandTab().defaultAppStorage(mainPrefs).environment(islandNavigation),
+        IslandTab().settingsDefaults(mainPrefs).environment(islandNavigation),
         size: NSSize(width: 640, height: 900), dark: dark,
         to: "\(out)/settings-island-main\(dark ? "-dark" : "").png")
     }
@@ -876,7 +883,7 @@ struct SnapshotProbeTests {
       ("unreadable", .unreadable, false),
     ] {
       try snapshot(
-        IslandTab(keyStatus: status).defaultAppStorage(islandPrefs).environment(islandNavigation),
+        IslandTab(keyStatus: status).settingsDefaults(islandPrefs).environment(islandNavigation),
         size: NSSize(width: 640, height: 640), dark: dark,
         to: "\(out)/settings-island-keys-\(name).png")
     }
@@ -890,7 +897,7 @@ struct SnapshotProbeTests {
       barPrefs.set(visible, forKey: Prefs.statusItemVisible)
       for dark in [false, true] {
         try snapshot(
-          GeneralTab(drawsAdvanced: true).defaultAppStorage(barPrefs),
+          GeneralTab(drawsAdvanced: true).settingsDefaults(barPrefs),
           size: NSSize(width: 480, height: 480), dark: dark,
           to: "\(out)/settings-general-advanced-\(name)\(dark ? "-dark" : "").png")
       }
@@ -907,7 +914,7 @@ struct SnapshotProbeTests {
           GeneralTab(
             transfer: SettingsTransfer(services: services, clipboard: store, history: history)
           )
-          .defaultAppStorage(permissionPrefs).environment(generalNavigation),
+          .settingsDefaults(permissionPrefs).environment(generalNavigation),
           size: NSSize(width: 640, height: 640), dark: dark,
           to:
             "\(out)/settings-\(subpage.rawValue.replacing(".", with: "-"))\(dark ? "-dark" : "").png"
@@ -1080,30 +1087,30 @@ struct SnapshotProbeTests {
         size: NSSize(width: 590, height: 620), dark: dark,
         to: "\(out)/settings-translate-detail-aliyun\(suffix).png")
       try snapshot(
-        LauncherTab().defaultAppStorage(engines).environment(navigation),
+        LauncherTab().settingsDefaults(engines).environment(navigation),
         size: NSSize(width: 590, height: 1500),
         dark: dark, to: "\(out)/settings-launcher-list\(suffix).png")
       // 设置改版：脚本命令子页（没有脚本库：读不成的那几行不出）、「高级…」表单
       navigation.path = [SettingsSubpage.launcherScripts.route]
       try snapshot(
-        LauncherTab().defaultAppStorage(engines).environment(navigation),
+        LauncherTab().settingsDefaults(engines).environment(navigation),
         size: NSSize(width: 590, height: 900), dark: dark,
         to: "\(out)/settings-launcher-scripts-page\(suffix).png")
       navigation.path = []
       try snapshot(
-        LauncherTab(drawsAdvanced: true).defaultAppStorage(engines).environment(navigation),
+        LauncherTab(drawsAdvanced: true).settingsDefaults(engines).environment(navigation),
         size: NSSize(width: 480, height: 480), dark: dark,
         to: "\(out)/settings-launcher-advanced\(suffix).png")
       // 推进去的那一页（2026-11-07 从启动器页挪进来）
       try snapshot(
-        NavigationStack { WebSearchPage() }.defaultAppStorage(engines).environment(navigation),
+        NavigationStack { WebSearchPage() }.settingsDefaults(engines).environment(navigation),
         size: NSSize(width: 590, height: 760), dark: dark,
         to: "\(out)/settings-launcher-websearch\(suffix).png")
       try snapshot(
         NavigationStack { FeaturesPage() }, size: NSSize(width: 590, height: 900), dark: dark,
         to: "\(out)/settings-general-features\(suffix).png")
       try snapshot(
-        SearchEngineDetail(id: "scholar").defaultAppStorage(engines),
+        SearchEngineDetail(id: "scholar").settingsDefaults(engines),
         size: NSSize(width: 590, height: 400), dark: dark,
         to: "\(out)/settings-launcher-detail\(suffix).png")
     }
@@ -1145,7 +1152,7 @@ struct SnapshotProbeTests {
     browserPrefs.set("safari\nchrome", forKey: Prefs.launcherBrowserHistory)
     for dark in [false, true] {
       try snapshot(
-        LauncherTab().defaultAppStorage(browserPrefs).environment(navigation),
+        LauncherTab().settingsDefaults(browserPrefs).environment(navigation),
         size: NSSize(width: 590, height: 900), dark: dark,
         to: "\(out)/settings-launcher-browsers\(dark ? "-dark" : "").png")
     }
@@ -1153,7 +1160,7 @@ struct SnapshotProbeTests {
       [.posixPermissions: 0o755], ofItemAtPath: fakeHome.appending(path: "Library/Safari").path)
     await BrowserHistory.shared.refresh()
     try snapshot(
-      LauncherTab().defaultAppStorage(browserPrefs).environment(navigation),
+      LauncherTab().settingsDefaults(browserPrefs).environment(navigation),
       size: NSSize(width: 590, height: 900), dark: false,
       to: "\(out)/settings-launcher-browsers-granted.png")
     // 快捷键速查表（N11）：默认大小的设置窗里 sheet 的尺寸（停在第一类、深色）；左栏每一类各出一张拉长的看全，
@@ -1902,7 +1909,7 @@ struct SnapshotProbeTests {
         let pages: [(String, AnyView, NSSize)] = [
           ("accent-controls", AnyView(AccentGallery()), NSSize(width: 520, height: 340)),
           (
-            "accent-settings-general", AnyView(GeneralTab().defaultAppStorage(prefs)),
+            "accent-settings-general", AnyView(GeneralTab().settingsDefaults(prefs)),
             NSSize(width: 640, height: 760)
           ),
           ("accent-settings-record", AnyView(RecordTab()), NSSize(width: 640, height: 700)),
@@ -2456,7 +2463,7 @@ struct SnapshotProbeTests {
     for dark in [false, true] {
       try snapshot(
         NavigationStack { IslandCalendarPage(calendarAccess: true) }
-          .environment(navigation).defaultAppStorage(prefs),
+          .environment(navigation).settingsDefaults(prefs),
         size: NSSize(width: 640, height: 900), dark: dark,
         to: "\(out)/event-alert-settings-island\(dark ? "-dark" : "").png")
     }
@@ -2524,12 +2531,12 @@ struct SnapshotProbeTests {
     prefs.set(true, forKey: Feature.keepAwake.prefsKey)
     let size = NSSize(width: 600, height: 1180)
     try snapshot(
-      KeepAwakeTab(keepAwake: KeepAwake(defaults: prefs), apps: []).defaultAppStorage(prefs),
+      KeepAwakeTab(keepAwake: KeepAwake(defaults: prefs), apps: []).settingsDefaults(prefs),
       size: size, dark: false, to: "\(out)/keep-awake-apps-empty.png")
     let apps = ["com.apple.dt.Xcode", "com.apple.Safari", "com.example.not-installed"]
     for dark in [false, true] {
       try snapshot(
-        KeepAwakeTab(keepAwake: KeepAwake(defaults: prefs), apps: apps).defaultAppStorage(prefs),
+        KeepAwakeTab(keepAwake: KeepAwake(defaults: prefs), apps: apps).settingsDefaults(prefs),
         size: size, dark: dark, to: "\(out)/keep-awake-apps\(dark ? "-dark" : "").png")
     }
   }
@@ -2547,12 +2554,12 @@ struct SnapshotProbeTests {
     let size = NSSize(width: 640, height: 400)
     for dark in [false, true] {
       try snapshot(
-        RecordTab().defaultAppStorage(prefs), size: size, dark: dark,
+        RecordTab().settingsDefaults(prefs), size: size, dark: dark,
         to: "\(out)/record-mic-settings\(dark ? "-dark" : "").png")
     }
     prefs.set("kitty-snapshot-unplugged-mic", forKey: Prefs.screenRecordMicrophoneDevice)
     try snapshot(
-      RecordTab().defaultAppStorage(prefs), size: size, dark: false,
+      RecordTab().settingsDefaults(prefs), size: size, dark: false,
       to: "\(out)/record-mic-settings-missing.png")
   }
 
@@ -2664,7 +2671,7 @@ struct SnapshotProbeTests {
           center: center, library: nil, mouse: nil, fixedStatus: status, fixedOthers: others)
       }
       .formStyle(.grouped)
-      .defaultAppStorage(prefs)
+      .settingsDefaults(prefs)
     }
     try snapshot(section(.off), size: size, dark: false, to: "\(out)/mouse-buttons-empty.png")
     prefs.set(
@@ -3022,7 +3029,7 @@ struct SnapshotProbeTests {
     prefs.set("builtin:port\nsystem:lock", forKey: Prefs.homeCommands)
     for dark in [false, true] {
       try snapshot(
-        NavigationStack { MenuBarPage() }.defaultAppStorage(prefs),
+        NavigationStack { MenuBarPage() }.settingsDefaults(prefs),
         size: NSSize(width: 640, height: 1400), dark: dark,
         to: "\(out)/settings-menubar\(dark ? "-dark" : "").png")
     }
@@ -3030,18 +3037,18 @@ struct SnapshotProbeTests {
     prefs.set(false, forKey: Prefs.homeGrouped)
     prefs.set(StatusItem.IconStyle.color.rawValue, forKey: Prefs.statusItemStyle)
     try snapshot(
-      NavigationStack { MenuBarPage() }.defaultAppStorage(prefs),
+      NavigationStack { MenuBarPage() }.settingsDefaults(prefs),
       size: NSSize(width: 640, height: 1400), dark: false,
       to: "\(out)/settings-menubar-ungrouped.png")
     // 「左键点图标」选了弹出菜单（2026-12-19）
     prefs.set(false, forKey: Prefs.homeOnLeftClick)
     try snapshot(
-      NavigationStack { MenuBarPage() }.defaultAppStorage(prefs),
+      NavigationStack { MenuBarPage() }.settingsDefaults(prefs),
       size: NSSize(width: 640, height: 700), dark: false,
       to: "\(out)/settings-menubar-click-menu.png")
     prefs.set(false, forKey: Prefs.statusItemVisible)
     try snapshot(
-      NavigationStack { MenuBarPage() }.defaultAppStorage(prefs),
+      NavigationStack { MenuBarPage() }.settingsDefaults(prefs),
       size: NSSize(width: 640, height: 700), dark: true,
       to: "\(out)/settings-menubar-icon-hidden-dark.png")
   }
@@ -3338,7 +3345,7 @@ struct SnapshotProbeTests {
       defer { TestDefaults.remove(suite) }
       sized.set(size, forKey: Prefs.notesFontSize)
       try snapshot(
-        NotesWindowView(model: tasksModel).defaultAppStorage(sized), size: windowSize,
+        NotesWindowView(model: tasksModel).settingsDefaults(sized), size: windowSize,
         dark: false, to: "\(out)/notes-window-tasks-\(size).png")
     }
 
@@ -3369,7 +3376,7 @@ struct SnapshotProbeTests {
       defer { TestDefaults.remove(suite) }
       sized.set(size, forKey: Prefs.notesFontSize)
       try snapshot(
-        NotesWindowView(model: markdownModel).defaultAppStorage(sized), size: windowSize,
+        NotesWindowView(model: markdownModel).settingsDefaults(sized), size: windowSize,
         dark: false, to: "\(out)/notes-window-markdown-\(size).png")
     }
     let plainSuite = TestDefaults.name("kitty-snapshot-notes-markdown-off")
@@ -3377,7 +3384,7 @@ struct SnapshotProbeTests {
     defer { TestDefaults.remove(plainSuite) }
     plain.set(false, forKey: Prefs.notesMarkdown)
     try snapshot(
-      NotesWindowView(model: markdownModel).defaultAppStorage(plain), size: windowSize,
+      NotesWindowView(model: markdownModel).settingsDefaults(plain), size: windowSize,
       dark: false, to: "\(out)/notes-window-markdown-off.png")
     // 8 种预设之后是 4 种自定义的（便签未来计划 B2：浅蓝原样当纸、深蓝提亮、纯红、灰），文件名 custom-0…3
     let customs = [0xC2DFF8, 0x203040, 0xFF0000, 0x808080].map(Note.custom(rgb:))
@@ -3535,7 +3542,7 @@ struct SnapshotProbeTests {
       defer { TestDefaults.remove(suite) }
       spaced.set(spacing.rawValue, forKey: Prefs.notesLineSpacing)
       try snapshot(
-        NotesWindowView(model: mixModel).defaultAppStorage(spaced), size: windowSize,
+        NotesWindowView(model: mixModel).settingsDefaults(spaced), size: windowSize,
         dark: false, to: "\(out)/notes-window-spacing-\(spacing.rawValue).png")
     }
     for dark in [false, true] {
@@ -4171,19 +4178,19 @@ struct SnapshotProbeTests {
     let deckNavigation = SettingsNavigation(defaults: nil)
     for dark in [false, true] {
       try snapshot(
-        NotesTab(openNotes: {}, displays: displays).defaultAppStorage(on)
+        NotesTab(openNotes: {}, displays: displays).settingsDefaults(on)
           .environment(deckNavigation), size: NSSize(width: 640, height: 900),
         dark: dark, to: "\(out)/notes-settings\(dark ? "-dark" : "").png")
     }
     deckNavigation.path = [SettingsSubpage.notesDeck.route]
     for dark in [false, true] {
       try snapshot(
-        NotesTab(openNotes: {}, displays: displays).defaultAppStorage(on)
+        NotesTab(openNotes: {}, displays: displays).settingsDefaults(on)
           .environment(deckNavigation), size: tabSize,
         dark: dark, to: "\(out)/notes-deck-settings\(dark ? "-dark" : "").png")
     }
     try snapshot(
-      NotesTab(openNotes: {}, displays: displays).defaultAppStorage(off)
+      NotesTab(openNotes: {}, displays: displays).settingsDefaults(off)
         .environment(deckNavigation), size: tabSize,
       dark: false, to: "\(out)/notes-deck-settings-off.png")
     on.set(true, forKey: Prefs.notesDeckAlwaysFanned)
@@ -4191,11 +4198,11 @@ struct SnapshotProbeTests {
     on.set("chosen", forKey: Prefs.notesDeckDisplay)
     on.set(displays[1], forKey: Prefs.notesDeckChosenDisplay)
     try snapshot(
-      NotesTab(openNotes: {}, displays: displays).defaultAppStorage(on)
+      NotesTab(openNotes: {}, displays: displays).settingsDefaults(on)
         .environment(deckNavigation), size: tabSize,
       dark: false, to: "\(out)/notes-deck-settings-always.png")
     try snapshot(
-      NotesTab(openNotes: {}, displays: ["内建视网膜显示器"]).defaultAppStorage(off)
+      NotesTab(openNotes: {}, displays: ["内建视网膜显示器"]).settingsDefaults(off)
         .environment(deckNavigation),
       size: tabSize, dark: false, to: "\(out)/notes-deck-settings-one-display.png")
 
@@ -4387,7 +4394,7 @@ struct SnapshotProbeTests {
     let deckNavigation = SettingsNavigation(defaults: nil)
     deckNavigation.path = [SettingsSubpage.notesDeck.route]
     try snapshot(
-      NotesTab(openNotes: {}, displays: ["内建视网膜显示器"]).defaultAppStorage(defaults)
+      NotesTab(openNotes: {}, displays: ["内建视网膜显示器"]).settingsDefaults(defaults)
         .environment(deckNavigation),
       size: NSSize(width: 640, height: 1100), dark: false, to: "\(out)/notes-float-settings.png")
   }
@@ -4718,7 +4725,7 @@ struct SnapshotProbeTests {
         size: NSSize(width: 420, height: 640), dark: dark,
         to: "\(out)/translate-long\(suffix).png")
       try snapshot(
-        TranslatePanelView(coordinator: coordinator, speaker: speaker).defaultAppStorage(large),
+        TranslatePanelView(coordinator: coordinator, speaker: speaker).settingsDefaults(large),
         size: NSSize(width: 420, height: 760), dark: dark,
         to: "\(out)/translate-long-large\(suffix).png")
     }
@@ -4739,7 +4746,7 @@ struct SnapshotProbeTests {
     ]
     for dark in [false, true] {
       try snapshot(
-        TranslatePanelView(coordinator: coordinator, speaker: speaker).defaultAppStorage(fold),
+        TranslatePanelView(coordinator: coordinator, speaker: speaker).settingsDefaults(fold),
         size: NSSize(width: 420, height: 360), dark: dark,
         to: "\(out)/translate-collapsed\(dark ? "-dark" : "").png")
     }
@@ -4783,12 +4790,12 @@ struct SnapshotProbeTests {
     for dark in [false, true] {
       let suffix = dark ? "-dark" : ""
       try snapshot(
-        TranslatePanelView(coordinator: coordinator, speaker: speaker).defaultAppStorage(suite),
+        TranslatePanelView(coordinator: coordinator, speaker: speaker).settingsDefaults(suite),
         size: NSSize(width: 420, height: 360), dark: dark,
         to: "\(out)/translate-copy-to-translate\(suffix).png")
       // 拖到最窄 360：两个胶囊一起收掉「自动」标签
       try snapshot(
-        TranslatePanelView(coordinator: coordinator, speaker: speaker).defaultAppStorage(suite),
+        TranslatePanelView(coordinator: coordinator, speaker: speaker).settingsDefaults(suite),
         size: NSSize(width: 360, height: 200), dark: dark,
         to: "\(out)/translate-copy-to-translate-narrow\(suffix).png")
       try snapshot(
@@ -4970,7 +4977,7 @@ struct SnapshotProbeTests {
           model.reset()
           configure(model)
           try snapshot(
-            ClipboardPanelView(model: model).defaultAppStorage(prefs),
+            ClipboardPanelView(model: model).settingsDefaults(prefs),
             size: NSSize(
               width: ClipboardPanelView.width,
               height: ClipboardPanelView.height(
@@ -5782,11 +5789,11 @@ struct SnapshotProbeTests {
     off.set(false, forKey: Prefs.shotHistory)
     for dark in [false, true] {
       try snapshot(
-        ShotHistoryView(model: model).defaultAppStorage(keeps),
+        ShotHistoryView(model: model).settingsDefaults(keeps),
         size: NSSize(width: 900, height: 560),
         dark: dark, to: "\(out)/shot-history-empty\(dark ? "-dark" : "").png")
       try snapshot(
-        ShotHistoryView(model: model).defaultAppStorage(off), size: NSSize(width: 900, height: 560),
+        ShotHistoryView(model: model).settingsDefaults(off), size: NSSize(width: 900, height: 560),
         dark: dark, to: "\(out)/shot-history-off\(dark ? "-dark" : "").png")
     }
     // 摆几条（图不写盘：缩略图读不到就画种类符号，网格的排法一样看得出来）
@@ -6166,7 +6173,7 @@ struct SnapshotProbeTests {
     let section = { (dark: Bool, name: String) in
       try self.snapshot(
         Form { TransferSection(transfer: backedUp) }.formStyle(.grouped)
-          .defaultAppStorage(backupPrefs),
+          .settingsDefaults(backupPrefs),
         size: NSSize(width: 640, height: 460), dark: dark,
         to: "\(out)/settings-transfer-\(name)\(dark ? "-dark" : "").png")
     }
@@ -6195,7 +6202,7 @@ struct SnapshotProbeTests {
           archive: try SettingsArchive.read(contentsOf: copy.url), transfer: backedUp,
           island: nil, origin: SettingsBackup.source(of: copy)
         )
-        .defaultAppStorage(backupPrefs),
+        .settingsDefaults(backupPrefs),
         size: NSSize(width: 460, height: 670), dark: dark,
         to: "\(out)/settings-transfer-restore\(dark ? "-dark" : "").png")
     }
@@ -6446,7 +6453,7 @@ struct SnapshotProbeTests {
     prefs.set([apps[1].id, apps[4].id].joined(separator: "\n"), forKey: Prefs.launchpadHiddenApps)
     for dark in [false, true] {
       try snapshot(
-        NavigationStack { LaunchpadHiddenPage(apps: Array(apps)) }.defaultAppStorage(prefs),
+        NavigationStack { LaunchpadHiddenPage(apps: Array(apps)) }.settingsDefaults(prefs),
         size: NSSize(width: 590, height: 720), dark: dark,
         to: "\(out)/launchpad-hidden\(dark ? "-dark" : "").png")
     }
@@ -6470,10 +6477,10 @@ struct SnapshotProbeTests {
     func root() -> some View {
       SettingsRoot(navigation: navigation) { page in
         switch page {
-        case .clipboard: AnyView(ClipboardTab(store: store).defaultAppStorage(prefs))
-        case .island: AnyView(IslandTab().defaultAppStorage(prefs))
-        case .launchpad: AnyView(LaunchpadTab().defaultAppStorage(prefs))
-        default: AnyView(GeneralTab().defaultAppStorage(prefs))
+        case .clipboard: AnyView(ClipboardTab(store: store).settingsDefaults(prefs))
+        case .island: AnyView(IslandTab().settingsDefaults(prefs))
+        case .launchpad: AnyView(LaunchpadTab().settingsDefaults(prefs))
+        default: AnyView(GeneralTab().settingsDefaults(prefs))
         }
       } onboarding: {
         AnyView(EmptyView())
@@ -6522,7 +6529,7 @@ struct SnapshotProbeTests {
     let fixed = PluginsPage.Fixed(
       added: [.notes, .reminders, .dockPreview, .island], lacking: [.dockPreview])
     func list() -> some View {
-      PluginsPage(fixed: fixed).environment(navigation).defaultAppStorage(prefs)
+      PluginsPage(fixed: fixed).environment(navigation).settingsDefaults(prefs)
     }
     for dark in [false, true] {
       try snapshot(
@@ -6536,7 +6543,7 @@ struct SnapshotProbeTests {
     navigation.focusedPlugin = nil
     func intro(_ plugin: Feature, _ granted: @escaping (Permissions.Kind) -> Bool?) -> some View {
       NavigationStack { PluginIntroPage(plugin: plugin, granted: granted) }
-        .environment(navigation).defaultAppStorage(prefs)
+        .environment(navigation).settingsDefaults(prefs)
     }
     for dark in [false, true] {
       try snapshot(
@@ -6563,7 +6570,7 @@ struct SnapshotProbeTests {
         PluginIntroPage(
           plugin: .island, granted: { $0 == .automation ? nil : $0 == .calendar }, notch: false)
       }
-      .environment(navigation).defaultAppStorage(prefs),
+      .environment(navigation).settingsDefaults(prefs),
       size: NSSize(width: 600, height: 900), dark: false,
       to: "\(out)/plugins-intro-island-nonotch.png")
     prefs.set(true, forKey: Feature.keepAwake.prefsKey)
@@ -6573,7 +6580,7 @@ struct SnapshotProbeTests {
     prefs.set(KeepAwakePlan.Schedule(isOn: true).encoded, forKey: Prefs.keepAwakeSchedule)
     for dark in [false, true] {
       try snapshot(
-        KeepAwakeTab(keepAwake: KeepAwake(defaults: prefs)).defaultAppStorage(prefs),
+        KeepAwakeTab(keepAwake: KeepAwake(defaults: prefs)).settingsDefaults(prefs),
         size: NSSize(width: 600, height: 760), dark: dark,
         to: "\(out)/plugins-keep-awake\(dark ? "-dark" : "").png")
     }
@@ -6591,7 +6598,7 @@ struct SnapshotProbeTests {
     prefs.set(true, forKey: Feature.bluetoothSnooze.prefsKey)
     for dark in [false, true] {
       try snapshot(
-        BluetoothSnoozeTab(requestAccess: {}, authorized: false).defaultAppStorage(prefs),
+        BluetoothSnoozeTab(requestAccess: {}, authorized: false).settingsDefaults(prefs),
         size: NSSize(width: 640, height: 640), dark: dark,
         to: "\(out)/bt-settings\(dark ? "-dark" : "").png")
     }
@@ -6600,7 +6607,7 @@ struct SnapshotProbeTests {
     prefs.set(off, forKey: Prefs.bluetoothSnoozeOffAt)
     prefs.set(off + 1500, forKey: Prefs.bluetoothSnoozeOnAt)
     try snapshot(
-      BluetoothSnoozeTab(requestAccess: {}, authorized: true).defaultAppStorage(prefs),
+      BluetoothSnoozeTab(requestAccess: {}, authorized: true).settingsDefaults(prefs),
       size: NSSize(width: 640, height: 640), dark: false, to: "\(out)/bt-settings-any.png")
   }
 
@@ -6674,7 +6681,7 @@ struct SnapshotProbeTests {
     // 2026-12-17 A2 A4：页上是三排布局（名单里没在运行的两个半透明接在后面）+ 常用的几行，别的在「高级…」
     for dark in [false, true] {
       try snapshot(
-        MenuBarTidyTab(tidy: tidy, trusted: true).defaultAppStorage(prefs),
+        MenuBarTidyTab(tidy: tidy, trusted: true).settingsDefaults(prefs),
         size: NSSize(width: 640, height: 1100), dark: dark,
         to: "\(out)/menubar-tidy-settings\(dark ? "-dark" : "").png")
     }
@@ -6682,7 +6689,7 @@ struct SnapshotProbeTests {
     prefs.set(true, forKey: Prefs.menuBarTidyAlwaysHidden)
     for dark in [false, true] {
       try snapshot(
-        MenuBarTidyTab(tidy: tidy, trusted: true).defaultAppStorage(prefs),
+        MenuBarTidyTab(tidy: tidy, trusted: true).settingsDefaults(prefs),
         size: NSSize(width: 640, height: 1100), dark: dark,
         to: "\(out)/menubar-tidy-settings-always\(dark ? "-dark" : "").png")
     }
@@ -6690,7 +6697,7 @@ struct SnapshotProbeTests {
     for (name, fraction) in [("top", 0.0), ("middle", 0.5), ("bottom", 1.0)] {
       for dark in [false, true] {
         try snapshot(
-          MenuBarTidyTab(tidy: tidy, trusted: true, drawsAdvanced: true).defaultAppStorage(prefs),
+          MenuBarTidyTab(tidy: tidy, trusted: true, drawsAdvanced: true).settingsDefaults(prefs),
           size: NSSize(width: 480, height: 480), dark: dark,
           to: "\(out)/menubar-tidy-advanced-\(name)\(dark ? "-dark" : "").png"
         ) { Self.scroll($0, to: fraction) }
@@ -6702,7 +6709,7 @@ struct SnapshotProbeTests {
       tidy.pendingSwitchReview = ["example.backup.helper", "example.cloud.drive"]
       for dark in [false, true] {
         try snapshot(
-          MenuBarTidyTab(tidy: tidy, trusted: true).defaultAppStorage(prefs),
+          MenuBarTidyTab(tidy: tidy, trusted: true).settingsDefaults(prefs),
           size: NSSize(width: 560, height: 1320), dark: dark,
           to: "\(out)/menubar-tidy-review\(dark ? "-dark" : "").png")
       }
@@ -6723,7 +6730,7 @@ struct SnapshotProbeTests {
           tidy: tidy, trusted: true, legacy: true,
           notches: [CGRect(x: 756, y: 0, width: 200, height: 37)]
         )
-        .defaultAppStorage(prefs),
+        .settingsDefaults(prefs),
         size: NSSize(width: 640, height: 1000), dark: dark,
         to: "\(out)/menubar-tidy-legacy\(dark ? "-dark" : "").png")
     }
@@ -6731,7 +6738,7 @@ struct SnapshotProbeTests {
     let apps = tidy.apps
     tidy.apps = []
     try snapshot(
-      MenuBarTidyTab(tidy: tidy, trusted: false, legacy: true).defaultAppStorage(prefs),
+      MenuBarTidyTab(tidy: tidy, trusted: false, legacy: true).settingsDefaults(prefs),
       size: NSSize(width: 640, height: 900), dark: false,
       to: "\(out)/menubar-tidy-legacy-access.png")
     tidy.apps = apps
@@ -6865,7 +6872,7 @@ struct SnapshotProbeTests {
     for block in [MenuBarTidy.Block.outsideApplications, .rival] {
       tidy.block = block
       try snapshot(
-        MenuBarTidyTab(tidy: tidy, trusted: false).defaultAppStorage(prefs),
+        MenuBarTidyTab(tidy: tidy, trusted: false).settingsDefaults(prefs),
         size: NSSize(width: 640, height: 560), dark: false,
         to: "\(out)/menubar-tidy-blocked-\(block == .rival ? "rival" : "outside").png")
     }
@@ -6888,7 +6895,7 @@ struct SnapshotProbeTests {
       try snapshot(
         SmoothScrollTab(
           smoothScroll: scroll, authorized: false, others: [], natural: true, excluded: []
-        ).defaultAppStorage(prefs),
+        ).settingsDefaults(prefs),
         size: NSSize(width: 640, height: 1640), dark: dark,
         to: "\(out)/smooth-settings\(dark ? "-dark" : "").png")
     }
@@ -6906,7 +6913,7 @@ struct SnapshotProbeTests {
         SmoothScrollTab(
           smoothScroll: scroll, authorized: true, others: ["另一个滚轮工具"], natural: false,
           excluded: ["com.apple.TextEdit", "com.apple.Preview"]
-        ).defaultAppStorage(prefs),
+        ).settingsDefaults(prefs),
         size: NSSize(width: 640, height: 1740), dark: dark,
         to: "\(out)/smooth-settings-any\(dark ? "-dark" : "").png")
     }
@@ -6931,7 +6938,7 @@ struct SnapshotProbeTests {
       conflicts: .init(lookUp: true, drag: true, tapToClick: true))
     for dark in [false, true] {
       try snapshot(
-        TrackpadGesturesTab(fixed: conflicts).defaultAppStorage(prefs),
+        TrackpadGesturesTab(fixed: conflicts).settingsDefaults(prefs),
         size: NSSize(width: 640, height: 1480), dark: dark,
         to: "\(out)/trackpad-gestures\(dark ? "-dark" : "").png")
     }
@@ -6941,7 +6948,7 @@ struct SnapshotProbeTests {
       forKey: Prefs.trackpadGestureBindings)
     for dark in [false, true] {
       try snapshot(
-        TrackpadGesturesTab(fixed: .init(status: .noTrackpad)).defaultAppStorage(prefs),
+        TrackpadGesturesTab(fixed: .init(status: .noTrackpad)).settingsDefaults(prefs),
         size: NSSize(width: 640, height: 1480), dark: dark,
         to: "\(out)/trackpad-gestures-any\(dark ? "-dark" : "").png")
     }
@@ -6952,7 +6959,7 @@ struct SnapshotProbeTests {
         + "4.hold=app:com.apple.finder;action:clipboard", forKey: Prefs.trackpadGestureBindings)
     for dark in [false, true] {
       try snapshot(
-        TrackpadGesturesTab(fixed: .init()).defaultAppStorage(prefs),
+        TrackpadGesturesTab(fixed: .init()).settingsDefaults(prefs),
         size: NSSize(width: 640, height: 760), dark: dark,
         to: "\(out)/trackpad-gestures-keys\(dark ? "-dark" : "").png")
     }
@@ -6966,21 +6973,21 @@ struct SnapshotProbeTests {
     prefs.set(true, forKey: FingerGesture.Edge.left.fineKey)
     for dark in [false, true] {
       try snapshot(
-        TrackpadGesturesTab(fixed: .init(trusted: false)).defaultAppStorage(prefs),
+        TrackpadGesturesTab(fixed: .init(trusted: false)).settingsDefaults(prefs),
         size: NSSize(width: 640, height: 1800), dark: dark,
         to: "\(out)/trackpad-gestures-edges\(dark ? "-dark" : "").png")
       try snapshot(
-        TrackpadGesturesTab(fixed: .init(), drawsAdvanced: true).defaultAppStorage(prefs),
+        TrackpadGesturesTab(fixed: .init(), drawsAdvanced: true).settingsDefaults(prefs),
         size: NSSize(width: 480, height: 480), dark: dark,
         to: "\(out)/trackpad-gestures-advanced\(dark ? "-dark" : "").png")
       try snapshot(
-        TrackpadGesturesTab(fixed: .init(), drawsAdvanced: true).defaultAppStorage(prefs),
+        TrackpadGesturesTab(fixed: .init(), drawsAdvanced: true).settingsDefaults(prefs),
         size: NSSize(width: 480, height: 480), dark: dark,
         to: "\(out)/trackpad-gestures-advanced-end\(dark ? "-dark" : "").png"
       ) { Self.scrollToBottom($0) }
     }
     try snapshot(
-      TrackpadGesturesTab(fixed: .init(edgesFailed: true)).defaultAppStorage(prefs),
+      TrackpadGesturesTab(fixed: .init(edgesFailed: true)).settingsDefaults(prefs),
       size: NSSize(width: 640, height: 1800), dark: false,
       to: "\(out)/trackpad-gestures-edges-failed.png")
   }
@@ -7037,7 +7044,7 @@ struct SnapshotProbeTests {
     func section(trusted: Bool, secure: HotKeyCenter.SecureInputBlock?) -> some View {
       Form { SnippetExpandSection(store: store, trusted: trusted, secure: .some(secure)) }
         .formStyle(.grouped)
-        .defaultAppStorage(prefs)
+        .settingsDefaults(prefs)
     }
     for dark in [false, true] {
       try snapshot(
@@ -7065,16 +7072,16 @@ struct SnapshotProbeTests {
     // 设置 › 片段整页（2026-12-05 片段成了单独的功能）：开着、关着（变灰）、「高级…」表单
     for dark in [false, true] {
       try snapshot(
-        SnippetsTab(store: store).defaultAppStorage(prefs), size: NSSize(width: 640, height: 660),
+        SnippetsTab(store: store).settingsDefaults(prefs), size: NSSize(width: 640, height: 660),
         dark: dark, to: "\(out)/snippet-settings-page\(dark ? "-dark" : "").png")
     }
     try snapshot(
-      SnippetsTab(store: store, drawsAdvanced: true).defaultAppStorage(prefs),
+      SnippetsTab(store: store, drawsAdvanced: true).settingsDefaults(prefs),
       size: NSSize(width: 480, height: 480), dark: false,
       to: "\(out)/snippet-settings-advanced.png")
     prefs.set(false, forKey: Feature.snippets.prefsKey)
     try snapshot(
-      SnippetsTab(store: store).defaultAppStorage(prefs), size: NSSize(width: 640, height: 660),
+      SnippetsTab(store: store).settingsDefaults(prefs), size: NSSize(width: 640, height: 660),
       dark: false, to: "\(out)/snippet-settings-page-feature-off.png")
     prefs.removeObject(forKey: Feature.snippets.prefsKey)
     prefs.set(false, forKey: Prefs.clipboardSnippetExpand)
@@ -7082,7 +7089,7 @@ struct SnapshotProbeTests {
       section(trusted: true, secure: nil), size: NSSize(width: 640, height: 440), dark: false,
       to: "\(out)/snippet-settings-off.png")
     try snapshot(
-      Form { SnippetExcludedSection() }.formStyle(.grouped).defaultAppStorage(prefs),
+      Form { SnippetExcludedSection() }.formStyle(.grouped).settingsDefaults(prefs),
       size: NSSize(width: 640, height: 500), dark: false, to: "\(out)/snippet-settings-excluded.png"
     )
   }
@@ -7295,19 +7302,19 @@ struct SnapshotProbeTests {
     prefs.set(true, forKey: Feature.appShortcuts.prefsKey)
     for dark in [false, true] {
       try snapshot(
-        AppShortcutsTab(trusted: false).defaultAppStorage(prefs),
+        AppShortcutsTab(trusted: false).settingsDefaults(prefs),
         size: NSSize(width: 640, height: 780),
         dark: dark, to: "\(out)/app-shortcuts-settings\(dark ? "-dark" : "").png")
     }
     // 换成按住 ⇧（那一行下面多一句输入法的提醒）
     prefs.set(ModifierTaps.Key.shift.rawValue, forKey: Prefs.appShortcutsHoldKey)
     try snapshot(
-      AppShortcutsTab(trusted: true).defaultAppStorage(prefs),
+      AppShortcutsTab(trusted: true).settingsDefaults(prefs),
       size: NSSize(width: 640, height: 780),
       dark: false, to: "\(out)/app-shortcuts-settings-shift.png")
     prefs.set(false, forKey: Prefs.appShortcutsHold)
     try snapshot(
-      AppShortcutsTab(trusted: true).defaultAppStorage(prefs),
+      AppShortcutsTab(trusted: true).settingsDefaults(prefs),
       size: NSSize(width: 640, height: 780),
       dark: false, to: "\(out)/app-shortcuts-settings-off.png")
   }
@@ -7331,7 +7338,7 @@ struct SnapshotProbeTests {
           extensionEnabled: true, finderAutomation: .granted, desktopInICloud: false,
           defaults: prefs
         )
-        .defaultAppStorage(prefs),
+        .settingsDefaults(prefs),
         size: NSSize(width: 640, height: 2400), dark: dark,
         to: "\(out)/finder-settings\(dark ? "-dark" : "").png")
     }
@@ -7357,7 +7364,7 @@ struct SnapshotProbeTests {
           extensionEnabled: true, finderAutomation: .granted, desktopInICloud: false,
           defaults: prefs, startTarget: target
         )
-        .defaultAppStorage(prefs),
+        .settingsDefaults(prefs),
         size: NSSize(width: 640, height: 2400), dark: false,
         to: "\(out)/finder-settings-\(target).png")
     }
@@ -7369,7 +7376,7 @@ struct SnapshotProbeTests {
           extensionEnabled: true, finderAutomation: .granted, desktopInICloud: false,
           defaults: prefs, startTarget: .blank
         )
-        .defaultAppStorage(prefs),
+        .settingsDefaults(prefs),
         size: NSSize(width: 640, height: 900), dark: dark,
         to: "\(out)/finder-settings-noicons\(dark ? "-dark" : "").png")
     }
@@ -7380,7 +7387,7 @@ struct SnapshotProbeTests {
         extensionEnabled: true, finderAutomation: .granted, desktopInICloud: false,
         defaults: prefs
       )
-      .defaultAppStorage(prefs),
+      .settingsDefaults(prefs),
       size: NSSize(width: 640, height: 900), dark: false, to: "\(out)/finder-settings-grouped.png")
     for item in FinderMenuItem.allCases { prefs.removeObject(forKey: item.topKey) }
     for dark in [false, true] {
@@ -7389,7 +7396,7 @@ struct SnapshotProbeTests {
           extensionEnabled: true, finderAutomation: .granted, desktopInICloud: false,
           accessibilityTrusted: false, drawsAdvanced: true, defaults: prefs
         )
-        .defaultAppStorage(prefs),
+        .settingsDefaults(prefs),
         size: NSSize(width: 480, height: 480), dark: dark,
         to: "\(out)/finder-advanced\(dark ? "-dark" : "").png")
     }
@@ -7398,7 +7405,7 @@ struct SnapshotProbeTests {
       FinderMenuTab(
         extensionEnabled: true, finderAutomation: .denied, desktopInICloud: true, defaults: prefs
       )
-      .defaultAppStorage(prefs),
+      .settingsDefaults(prefs),
       size: NSSize(width: 640, height: 560), dark: false, to: "\(out)/finder-settings-icloud.png")
     // 打开了、访达却没把扩展跑起来（issue #54：那一行橙色 !、「去重新打开…」，页脚说怎么放行、能拷贝位置）+ 控制访达拒绝过
     for dark in [false, true] {
@@ -7407,7 +7414,7 @@ struct SnapshotProbeTests {
           extensionEnabled: true, extensionStalled: true, finderAutomation: .denied,
           desktopInICloud: false, defaults: prefs
         )
-        .defaultAppStorage(prefs),
+        .settingsDefaults(prefs),
         size: NSSize(width: 640, height: 640), dark: dark,
         to: "\(out)/finder-settings-stalled\(dark ? "-dark" : "").png")
     }
@@ -7418,7 +7425,7 @@ struct SnapshotProbeTests {
         extensionEnabled: true, finderAutomation: .granted, desktopInICloud: false,
         accessibilityTrusted: false, drawsAdvanced: true, defaults: prefs
       )
-      .defaultAppStorage(prefs),
+      .settingsDefaults(prefs),
       size: NSSize(width: 480, height: 480), dark: false, to: "\(out)/finder-settings-keys.png")
     // 授权显示有、拦截却没建起来（橙字换成「关掉再打开」那句）
     try snapshot(
@@ -7426,11 +7433,11 @@ struct SnapshotProbeTests {
         extensionEnabled: true, finderAutomation: .granted, desktopInICloud: false,
         accessibilityTrusted: true, keysFailed: { true }, drawsAdvanced: true, defaults: prefs
       )
-      .defaultAppStorage(prefs),
+      .settingsDefaults(prefs),
       size: NSSize(width: 480, height: 480), dark: false,
       to: "\(out)/finder-settings-keys-failed.png")
     prefs.removeObject(forKey: Prefs.finderMenuKeys)
-    func page() -> some View { NavigationStack { CompressSkipPage() }.defaultAppStorage(prefs) }
+    func page() -> some View { NavigationStack { CompressSkipPage() }.settingsDefaults(prefs) }
     prefs.removeObject(forKey: Prefs.finderCompressSkip)
     for dark in [false, true] {
       try snapshot(
@@ -7773,7 +7780,7 @@ struct SnapshotProbeTests {
         RemindersTab(fixed: []).environment(navigation), size: NSSize(width: 590, height: 620),
         dark: dark, to: "\(out)/settings-empty-reminders\(suffix).png")
       try snapshot(
-        NavigationStack { WebSearchPage() }.defaultAppStorage(prefs).environment(navigation),
+        NavigationStack { WebSearchPage() }.settingsDefaults(prefs).environment(navigation),
         size: NSSize(width: 590, height: 560), dark: dark,
         to: "\(out)/settings-empty-websearch\(suffix).png")
     }
@@ -7791,7 +7798,7 @@ struct SnapshotProbeTests {
     navigation.fresh = ["reminders", "features"]
     func root() -> some View {
       SettingsRoot(navigation: navigation) { _ in
-        AnyView(GeneralTab().defaultAppStorage(prefs))
+        AnyView(GeneralTab().settingsDefaults(prefs))
       } onboarding: {
         AnyView(EmptyView())
       }
@@ -7890,7 +7897,7 @@ struct SnapshotProbeTests {
     func section(_ prepare: (NoteSyncer) -> Void = { _ in }) -> some View {
       let syncer = NoteSyncer(store: store, defaults: prefs)
       prepare(syncer)
-      return Form { SyncSection(syncer: syncer) }.formStyle(.grouped).defaultAppStorage(prefs)
+      return Form { SyncSection(syncer: syncer) }.formStyle(.grouped).settingsDefaults(prefs)
     }
     try snapshot(section(), size: size, dark: false, to: "\(out)/sync-off.png")
     prefs.set(
@@ -8066,7 +8073,7 @@ struct SnapshotProbeTests {
     let generalNavigation = SettingsNavigation(defaults: nil)
     generalNavigation.path = [SettingsSubpage.generalSync.route]
     try snapshot(
-      GeneralTab(sync: general).defaultAppStorage(prefs).environment(generalNavigation),
+      GeneralTab(sync: general).settingsDefaults(prefs).environment(generalNavigation),
       size: NSSize(width: 640, height: 900), dark: false, to: "\(out)/sync-general.png")
     prefs.set(false, forKey: Feature.notes.prefsKey)
     try snapshot(
@@ -8385,7 +8392,7 @@ struct SnapshotProbeTests {
     switcherPrefs.set(true, forKey: Feature.dockPreview.prefsKey)
     for dark in [false, true] {
       try snapshot(
-        NavigationStack { WindowSwitcherPage(fixedExcluded: []) }.defaultAppStorage(switcherPrefs),
+        NavigationStack { WindowSwitcherPage(fixedExcluded: []) }.settingsDefaults(switcherPrefs),
         size: NSSize(width: 640, height: 1180), dark: dark,
         to: "\(out)/settings-dock-preview-switcher\(dark ? "-dark" : "").png")
     }
@@ -8399,7 +8406,7 @@ struct SnapshotProbeTests {
     try snapshot(
       NavigationStack {
         WindowSwitcherPage(fixedExcluded: ["com.apple.Safari", "com.apple.finder"])
-      }.defaultAppStorage(switcherPrefs),
+      }.settingsDefaults(switcherPrefs),
       size: NSSize(width: 640, height: 1240), dark: false,
       to: "\(out)/settings-dock-preview-switcher-custom.png")
 
@@ -8740,35 +8747,35 @@ struct SnapshotProbeTests {
     for dark in [false, true] {
       let suffix = dark ? "-dark" : ""
       try snapshot(
-        Form { ScriptsSection(library: library) }.formStyle(.grouped).defaultAppStorage(defaults),
+        Form { ScriptsSection(library: library) }.formStyle(.grouped).settingsDefaults(defaults),
         size: NSSize(width: 590, height: 720), dark: dark,
         to: "\(out)/settings-launcher-scripts\(suffix).png")
       // 快捷键那一列（第三轮 D1）：给一个没注册过的热键中心，录制框画出来、不碰真热键
       try snapshot(
-        NavigationStack { LauncherCommandsPage(library: library) }.defaultAppStorage(defaults)
+        NavigationStack { LauncherCommandsPage(library: library) }.settingsDefaults(defaults)
           .environment(HotKeyCenter()),
         size: NSSize(width: 590, height: 2420), dark: dark,
         to: "\(out)/settings-launcher-commands\(suffix).png")
       // 一个自己的脚本都没有：两处的空状态
       let empty = ScriptLibrary(scripts: [bundled])
       try snapshot(
-        Form { ScriptsSection(library: empty) }.formStyle(.grouped).defaultAppStorage(defaults),
+        Form { ScriptsSection(library: empty) }.formStyle(.grouped).settingsDefaults(defaults),
         size: NSSize(width: 590, height: 720), dark: dark,
         to: "\(out)/settings-launcher-scripts-empty\(suffix).png")
       try snapshot(
-        NavigationStack { LauncherCommandsPage(library: empty) }.defaultAppStorage(defaults),
+        NavigationStack { LauncherCommandsPage(library: empty) }.settingsDefaults(defaults),
         size: NSSize(width: 590, height: 560), dark: dark,
         to: "\(out)/settings-launcher-commands-empty\(suffix).png")
       // 启动器 ⌘K「改别名…」推进来：只列那一条
       let navigation = SettingsNavigation(defaults: nil)
       navigation.focusedCommand = LauncherCommands.scriptID(weather)
       try snapshot(
-        NavigationStack { LauncherCommandsPage(library: library) }.defaultAppStorage(defaults)
+        NavigationStack { LauncherCommandsPage(library: library) }.settingsDefaults(defaults)
           .environment(navigation),
         size: NSSize(width: 590, height: 420), dark: dark,
         to: "\(out)/settings-launcher-commands-focused\(suffix).png")
       try snapshot(
-        NavigationStack { ScriptGuidePage(library: library) }.defaultAppStorage(defaults),
+        NavigationStack { ScriptGuidePage(library: library) }.settingsDefaults(defaults),
         size: NSSize(width: 590, height: 2050), dark: dark,
         to: "\(out)/settings-launcher-script-guide\(suffix).png")
     }
@@ -8803,11 +8810,11 @@ struct SnapshotProbeTests {
     for dark in [false, true] {
       let suffix = dark ? "-dark" : ""
       try snapshot(
-        NavigationStack { AppAliasesPage(apps: apps) }.defaultAppStorage(defaults),
+        NavigationStack { AppAliasesPage(apps: apps) }.settingsDefaults(defaults),
         size: NSSize(width: 590, height: 580), dark: dark,
         to: "\(out)/settings-app-aliases\(suffix).png")
       try snapshot(
-        NavigationStack { AppAliasesPage(apps: []) }.defaultAppStorage(defaults),
+        NavigationStack { AppAliasesPage(apps: []) }.settingsDefaults(defaults),
         size: NSSize(width: 590, height: 420), dark: dark,
         to: "\(out)/settings-app-aliases-empty\(suffix).png")
       try snapshot(
@@ -8869,7 +8876,7 @@ struct SnapshotProbeTests {
       let suffix = dark ? "-dark" : ""
       navigation.path = []
       try snapshot(
-        ScreenshotTab(shots: nil, drawsAdvanced: true).defaultAppStorage(prefs)
+        ScreenshotTab(shots: nil, drawsAdvanced: true).settingsDefaults(prefs)
           .environment(navigation),
         size: NSSize(width: 480, height: 560), dark: dark,
         to: "\(out)/settings-screenshot-batch8\(suffix).png")
@@ -9136,7 +9143,7 @@ struct SnapshotProbeTests {
         model.shelfHeightLimit = .infinity
         configure(model)
         try snapshot(
-          ClipShelfView(model: model).defaultAppStorage(prefs),
+          ClipShelfView(model: model).settingsDefaults(prefs),
           size: NSSize(
             width: width - 16,
             height: min(
@@ -9665,7 +9672,7 @@ extension SnapshotProbeTests {
       for (name, defaults, granted) in pages {
         try snapshot(
           TranscribeTab(center: center, hotKeys: HotKeyCenter(), granted: { _ in granted })
-            .defaultAppStorage(defaults),
+            .settingsDefaults(defaults),
           size: NSSize(width: 620, height: 1180), dark: dark, to: "\(out)/\(name)\(suffix).png")
       }
     }
@@ -9765,7 +9772,7 @@ extension SnapshotProbeTests {
     let prefs = try #require(UserDefaults(suiteName: suite))
     defer { TestDefaults.remove(suite) }
     try snapshot(
-      NavigationStack { ExternalNoticesPage() }.defaultAppStorage(prefs),
+      NavigationStack { ExternalNoticesPage() }.settingsDefaults(prefs),
       size: NSSize(width: 640, height: 620), dark: false, to: "\(out)/external-settings-off.png")
     prefs.set(true, forKey: Prefs.externalNotices)
     prefs.set(
@@ -9783,18 +9790,18 @@ extension SnapshotProbeTests {
       ]), forKey: Prefs.externalSources)
     for dark in [false, true] {
       try snapshot(
-        NavigationStack { ExternalNoticesPage() }.defaultAppStorage(prefs),
+        NavigationStack { ExternalNoticesPage() }.settingsDefaults(prefs),
         size: NSSize(width: 640, height: 720), dark: dark,
         to: "\(out)/external-settings\(dark ? "-dark" : "").png")
     }
     for dark in [false, true] {
       try snapshot(
-        NavigationStack { ExternalNoticesPage(showsExamples: true) }.defaultAppStorage(prefs),
+        NavigationStack { ExternalNoticesPage(showsExamples: true) }.settingsDefaults(prefs),
         size: NSSize(width: 640, height: 1280), dark: dark,
         to: "\(out)/external-settings-examples\(dark ? "-dark" : "").png")
     }
     try snapshot(
-      GeneralTab().defaultAppStorage(prefs), size: NSSize(width: 640, height: 900), dark: false,
+      GeneralTab().settingsDefaults(prefs), size: NSSize(width: 640, height: 900), dark: false,
       to: "\(out)/external-general.png")
   }
 }

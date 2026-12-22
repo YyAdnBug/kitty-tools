@@ -392,7 +392,10 @@ extension AppDelegate {
   /// 设置 › 刘海岛的「停在刘海上自动展开」「触感反馈」这些、设置 › 通用「提示」的三项跟上（启动时、偏好变了时）
   private func applyIslandFeel() {
     island.hoverExpands = UserDefaults.standard.bool(forKey: Prefs.islandHoverExpands)
-    island.haptics = UserDefaults.standard.bool(forKey: Prefs.islandHaptics)
+    // 触感跟着 通用 › 高级「触控板触感」；以前在刘海岛页单独关过的照旧关着（那一行改过才列，SettingsItem.retired）
+    island.haptics =
+      UserDefaults.standard.bool(forKey: Prefs.haptics)
+      && UserDefaults.standard.bool(forKey: Prefs.islandHaptics)
     island.blurs = UserDefaults.standard.bool(forKey: Prefs.islandBlur)
     island.shelfEnabled = UserDefaults.standard.bool(forKey: Prefs.islandShelf)
     // 这两样和「提示停多久」在 设置 › 通用「提示」里，不随刘海岛插件（产品体检 D4：没添加插件的人也藏得掉提示）
