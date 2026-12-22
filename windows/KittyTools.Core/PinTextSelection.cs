@@ -1,6 +1,7 @@
-// PLAN-v26 S8：钉图上的字能直接拖选（同 mac 0.10.0 b85c6d4e、19180341）。识字给的词框按读的顺序排成一串（行从上到下、
-// 行里从左到右），选区是这串里从 anchor 到 focus 的一段：指针点在哪个词、拖到哪个词，选中的字怎么接（行内中文不加空格、
-// 西文加空格，换行接 \n），每行选中的那几块框并成一块高亮。坐标都是钉图原图的像素。
+// PLAN-v26 S8：钉图上的字能直接拖选（同 mac 0.10.0 b85c6d4e、19180341）；PLAN-v50 起截图框选里的「在图上选字」也用它
+// （选的是哪一段在 TextPicker）。识字给的词框按读的顺序排成一串（行从上到下、行里从左到右），选中的是这串里的一段：
+// 指针点在哪个词、拖到哪个词，选中的字怎么接（行内中文不加空格、西文加空格，换行接 \n），每行选中的那几块框并成一块高亮。
+// 坐标都是认字那张图的像素。
 namespace KittyTools.Core;
 
 public static class PinTextSelection
@@ -24,7 +25,7 @@ public static class PinTextSelection
         return words;
     }
 
-    /// <summary>指针正点在字上（词框外扩 slack 像素也算）：哪个词；不在字上是 null（那里按下就是挪钉图）。</summary>
+    /// <summary>指针正点在字上（词框外扩 slack 像素也算）：哪个词；不在字上是 null。</summary>
     public static int? Hit(IReadOnlyList<(int Line, OcrWord Word)> words, double x, double y, double slack)
     {
         for (var index = 0; index < words.Count; index++)

@@ -11,6 +11,9 @@
 // 圆钮缩放以右上角，宽高都不小于 24 DIP，大小按 DIP 算（拖到缩放不同的屏上不跳，复查 B4）；认出了字时右键有「全选文字」。
 // 键盘（复查 A4，mac 2d657f50）：钉上时不抢前台；指针停 0.3 s、最近 1 秒没打字、键盘不在本程序别的窗口里时临时挂上钉图的键
 // （RegisterHotKey，同晾衣绳），移开、点了钉图（它到前台、KeyDown 接）、按了别的键、划词发合成 Ctrl+C 之前撤。
+// PLAN-v50（mac 0.11.0 补的 d33f60f4 → c4345255）：连续缩放从没取整的框接着算、不往一边漂（PinFrame.Zoomed）；换大小之前先按新的宽高把
+// 圆钮摆好，不晚一帧跳；在指针底下变大小时系统误报的「离开」不当真（真的光标还压在这张上就不算）；字上双击选词、空白处双击才关；
+// 选字的状态和截图框选共用 Core 的 TextPicker。
 // 开多大照 mac restoredFrame（Core PinFrame）：图的比例和选区不同（长截图、带阴影的窗口截图）时按图的比例开，不压扁；
 // 带阴影的窗口截图只显示中间的窗口本体（复查 B5：钉图窗口不透明，画好的阴影透不出底下，换成系统的阴影和圆角），拷贝、存储照旧是整张。
 using KitTools = KittyTools;
@@ -50,11 +53,12 @@ internal sealed partial class PinWindow : Window
     private readonly Image _image;
     /// <summary>选中的字的高亮（一行一块，PinTextSelection.Boxes）。</summary>
     private readonly Canvas _marks = new() { IsHitTestVisible = false };
-    /// <summary>识字给的词（原图像素）；null = 还没认（或认不了）。</summary>
-    private List<(int Line, OcrWord Word)>? _words;
+    /// <summary>认出来的字和选中的哪一段（原图像素；和截图框选共用，PLAN-v50）。</summary>
+    private readonly TextPicker _picker = new();
+    /// <summary>认过没有（认不了的下次进来再试）、正在认。</summary>
+    private bool _read;
     private bool _reading;
-    private int? _anchor;
-    private int? _focus;
+    /// <summary>左键按在字上还没松。</summary>
     private bool _selecting;
     private bool _onText;
     private readonly StackPanel _hover;
@@ -65,6 +69,8 @@ internal sealed partial class PinWindow : Window
     private FrameworkElement[] _zoomButtons = Array.Empty<FrameworkElement>();
     /// <summary>指针在钉图上（拿键盘的条件之一）。</summary>
     private bool _hovering;
+    /// <summary>系统报了「离开」、真的光标却还压在这张上：隔一会儿看一眼，真走了再收（MovedAway）。</summary>
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _leaveTimer;
     private bool _closed;
     /// <summary>停在上面没拿成键盘（正在别处打字）时隔一会儿再看（mac 每隔 dwell 0.4 s）。</summary>
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _keyTimer;
@@ -148,16 +154,8 @@ internal sealed partial class PinWindow : Window
             _hovering = true;
             _ = ReadWordsAsync();
         };
-        _root.PointerExited += (_, e) =>
-        {
-            // 圆钮上的「离开」也冒泡到这里：还在钉图里就不算离开
-            if (!IsInside(e))
-            {
-                _hovering = false;
-                ReleaseKeys();
-            }
-        };
-        _root.DoubleTapped += (_, _) => Close();
+        _root.PointerExited += (_, e) => MovedAway(e);
+        _root.DoubleTapped += OnDoubleTapped;
         _root.KeyDown += OnKeyDown;
         _root.RightTapped += OnRightTapped;
         KeyActivity.Watch(this, true);
@@ -167,6 +165,7 @@ internal sealed partial class PinWindow : Window
             // 内容拆掉之前当场藏起来、不走系统收窗口的动画：不然那 130 ms 缩下去的是一块空窗口（浅色白、深色先黑一帧再灰，WindowReveal）
             WindowReveal.HideNow(this);
             _closed = true;
+            _leaveTimer?.Stop();
             ReleaseKeys();
             KeyActivity.Released -= ReleaseKeys;
             KeyActivity.Watch(this, false);
@@ -228,6 +227,54 @@ internal sealed partial class PinWindow : Window
     {
         var point = e.GetCurrentPoint(_root).Position;
         return point.X >= 0 && point.Y >= 0 && point.X < _root.ActualWidth && point.Y < _root.ActualHeight;
+    }
+
+    /// <summary>
+    /// 指针离开了没有。圆钮上的「离开」会冒泡到这里（还在钉图里不算）；点放大、捏合时窗口在指针底下变大小，系统偶尔报一下离开、
+    /// 指针其实还压在这张上（mac c4345255：圆钮点两下就没了）——真的光标下面最上层还是这扇窗口就不算，
+    /// 但之后真走了系统不一定再报，隔 0.2 s 看一眼。
+    /// </summary>
+    private void MovedAway(PointerRoutedEventArgs e)
+    {
+        if (IsInside(e))
+        {
+            return;
+        }
+
+        if (!KeyActivity.IsUnderPointer(_hwnd))
+        {
+            Left();
+            return;
+        }
+
+        if (_leaveTimer is null)
+        {
+            _leaveTimer = _root.DispatcherQueue.CreateTimer();
+            _leaveTimer.Interval = TimeSpan.FromMilliseconds(200);
+            _leaveTimer.Tick += (_, _) =>
+            {
+                if (_closed || KeyActivity.IsUnderPointer(_hwnd))
+                {
+                    return;
+                }
+
+                Left();
+            };
+        }
+
+        _leaveTimer.Start();
+    }
+
+    /// <summary>真的离开了：还键盘、圆钮淡出。</summary>
+    private void Left()
+    {
+        _leaveTimer?.Stop();
+        _hovering = false;
+        ReleaseKeys();
+        _hoverTimer.Stop();
+        _hoverFade.Duration = TimeSpan.FromSeconds(MotionCurves.FadeOutSeconds);
+        _hover.Opacity = 0;
+        _hover.IsHitTestVisible = false;
     }
 
     private async Task LoadImageAsync()
@@ -370,22 +417,11 @@ internal sealed partial class PinWindow : Window
         };
         _root.PointerEntered += (_, _) =>
         {
+            _leaveTimer?.Stop();
             if (!_hoverTimer.IsRunning && bar.Opacity == 0)
             {
                 _hoverTimer.Start();
             }
-        };
-        _root.PointerExited += (_, e) =>
-        {
-            if (IsInside(e))
-            {
-                return;
-            }
-
-            _hoverTimer.Stop();
-            _hoverFade.Duration = TimeSpan.FromSeconds(MotionCurves.FadeOutSeconds);
-            bar.Opacity = 0;
-            bar.IsHitTestVisible = false;
         };
         return bar;
     }
@@ -568,7 +604,7 @@ internal sealed partial class PinWindow : Window
     /// </summary>
     private async Task ReadWordsAsync()
     {
-        if (_words is not null || _reading || !SettingsService.Current.PinSelectsText || !OcrService.HasEngine)
+        if (_read || _reading || !SettingsService.Current.PinSelectsText || !OcrService.HasEngine)
         {
             return;
         }
@@ -587,8 +623,9 @@ internal sealed partial class PinWindow : Window
             var (_, lines) = await OcrService.RecognizeAsync(image.Bgra, image.Width, image.Height, joined: false);
             _imageWidth = image.Width;
             _imageHeight = image.Height;
-            _words = PinTextSelection.Flatten(lines);
-            Log.Info($"pin.words count={_words.Count}");
+            _picker.Load(lines);
+            _read = true;
+            Log.Info($"pin.words count={_picker.WordCount}");
         }
         catch (Exception ex)
         {
@@ -615,30 +652,22 @@ internal sealed partial class PinWindow : Window
     /// <summary>词框外扩多少原图像素也算点在字上（屏幕上约 3 DIP）。</summary>
     private double Slack => 3 * _imageWidth / Math.Max(1, _root.ActualWidth);
 
-    private bool HasSelection => _words is { Count: > 0 } && _anchor is not null && _focus is not null;
-
-    private string SelectedText => HasSelection ? PinTextSelection.Text(_words!, _anchor!.Value, _focus!.Value) : string.Empty;
-
     private void ClearSelection()
     {
-        _anchor = _focus = null;
+        _picker.Clear();
         DrawSelection();
     }
 
     private void SelectAll()
     {
-        if (_words is { Count: > 0 } words)
-        {
-            _anchor = 0;
-            _focus = words.Count - 1;
-            DrawSelection();
-        }
+        _picker.SelectAll();
+        DrawSelection();
     }
 
     private void DrawSelection()
     {
         _marks.Children.Clear();
-        if (!HasSelection)
+        if (!_picker.HasSelection)
         {
             return;
         }
@@ -646,7 +675,7 @@ internal sealed partial class PinWindow : Window
         var scaleX = _root.ActualWidth / _imageWidth;
         var scaleY = _root.ActualHeight / _imageHeight;
         var brush = new SolidColorBrush(Theme.AccentColor) { Opacity = 0.35 };
-        foreach (var box in PinTextSelection.Boxes(_words!, _anchor!.Value, _focus!.Value))
+        foreach (var box in _picker.SelectedBoxes)
         {
             var mark = new Microsoft.UI.Xaml.Shapes.Rectangle
             {
@@ -675,19 +704,18 @@ internal sealed partial class PinWindow : Window
             return;
         }
 
-        // 字上按下：开始选（按住 Alt 照旧挪）；空白处按下：清掉选区、挪钉图
+        // 字上按下：开始选（按住 Alt 照旧挪）；空白处按下：清掉选中的、挪钉图
         var (x, y) = ImagePoint(e);
-        if (!AltDown() && _words is { } words && PinTextSelection.Hit(words, x, y, Slack) is { } hit)
+        if (!AltDown() && _picker.Press(x, y, Slack))
         {
             _selecting = true;
-            _anchor = _focus = hit;
             _root.CapturePointer(e.Pointer);
             DrawSelection();
             e.Handled = true;
             return;
         }
 
-        if (HasSelection)
+        if (_picker.HasSelection)
         {
             ClearSelection();
         }
@@ -705,12 +733,12 @@ internal sealed partial class PinWindow : Window
 
     private void OnMoved(object sender, PointerRoutedEventArgs e)
     {
-        if (_selecting && _words is { } selecting)
+        if (_selecting)
         {
+            // 拖开 3 DIP（同 Slack 换成的原图像素）才开始选：单击一下不留一个字选着（mac 实况文本）
             var (x, y) = ImagePoint(e);
-            if (PinTextSelection.Nearest(selecting, x, y) is { } focus && focus != _focus)
+            if (_picker.Drag(x, y, Slack))
             {
-                _focus = focus;
                 DrawSelection();
             }
 
@@ -722,7 +750,7 @@ internal sealed partial class PinWindow : Window
         {
             // 停在字上是 I 形光标、按住 Alt 或在空白处是箭头（按下就挪）
             var (x, y) = ImagePoint(e);
-            var onText = !AltDown() && _words is { } words && PinTextSelection.Hit(words, x, y, Slack) is not null;
+            var onText = !AltDown() && _picker.OnText(x, y, Slack);
             if (onText != _onText)
             {
                 _onText = onText;
@@ -745,6 +773,7 @@ internal sealed partial class PinWindow : Window
         if (_selecting)
         {
             _selecting = false;
+            _picker.Release();
             _root.ReleasePointerCaptures();
             e.Handled = true;
             return;
@@ -756,6 +785,35 @@ internal sealed partial class PinWindow : Window
             _root.ReleasePointerCaptures();
             e.Handled = true;
         }
+    }
+
+    /// <summary>双击：字上选那个词（接着拖按词扩），空白处关掉钉图（同 mac）。</summary>
+    private void OnDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        var at = e.GetPosition(_root);
+        // 连着点放大 / 缩小也会冒上来一个双击：圆钮那一条上不算（不然点两下加号钉图就关了）
+        if (_hover.IsHitTestVisible && _hover.TransformToVisual(_root)
+                .TransformBounds(new Windows.Foundation.Rect(0, 0, _hover.ActualWidth, _hover.ActualHeight)).Contains(at))
+        {
+            return;
+        }
+
+        var x = at.X * _imageWidth / Math.Max(1, _root.ActualWidth);
+        var y = at.Y * _imageHeight / Math.Max(1, _root.ActualHeight);
+        if (AltDown() || !_picker.Press(x, y, Slack, doubled: true, OcrService.WordAt))
+        {
+            Close();
+            return;
+        }
+
+        if (!_selecting)
+        {
+            // 这一下已经松手了：选好就停，别跟着指针走
+            _picker.Release();
+        }
+
+        DrawSelection();
+        e.Handled = true;
     }
 
     /// <summary>
@@ -828,17 +886,56 @@ internal sealed partial class PinWindow : Window
             Math.Min(1, Math.Max(0.1, 24 / Math.Max(1, _baseDip.Width))),
             Math.Min(1, 24 / Math.Max(1, _baseDip.Height)));
         _scale = Math.Clamp(_scale * factor, minimum, 5);
-        var width = Math.Max(1, (int)Math.Round(_baseDip.Width * _scale * dip)) + _inset.Width;
-        var height = Math.Max(1, (int)Math.Round(_baseDip.Height * _scale * dip)) + _inset.Height;
-        var position = AppWindow.Position;
-        var size = AppWindow.Size;
-        var (anchorX, anchorY) = anchor ?? (position.X + size.Width / 2.0, position.Y + size.Height / 2.0);
-        var left = anchorX - (anchorX - position.X) * width / Math.Max(1, size.Width);
-        var top = anchorY - (anchorY - position.Y) * height / Math.Max(1, size.Height);
-        AppWindow.MoveAndResize(new RectInt32((int)Math.Round(left), (int)Math.Round(top), width, height));
+        // 从没取整的框接着算（mac exactFrame）：窗口只落在整像素上，每一步都从落下的框算会一路往一边漂
+        var from = ExactFrame();
+        var (anchorX, anchorY) = anchor ?? (from.MidX, from.MidY);
+        var exact = PinFrame.Zoomed(from, _baseDip.Width * _scale * dip, _baseDip.Height * _scale * dip, anchorX, anchorY);
+        var (left, top, width, height) = PinFrame.Landed(exact);
         UpdateZoomButtons(_baseDip.Width * _scale);
+        SettleLayout(width / dip, height / dip);
+        var landed = (left - _inset.Left, top - _inset.Top, width + _inset.Width, height + _inset.Height);
+        AppWindow.MoveAndResize(new RectInt32(landed.Item1, landed.Item2, landed.Item3, landed.Item4));
+        _zoomed = (exact, landed);
         UpdateAutomation();
         ShowBadge($"{Math.Round(_scale * 100)}%");
+    }
+
+    /// <summary>上一次缩放算出来的框（客户区，没取整）和窗口落下的框（左上、宽高，整像素）。</summary>
+    private (RectD Exact, (int X, int Y, int Width, int Height) Landed)? _zoomed;
+
+    /// <summary>图（客户区）现在的框，物理像素：窗口还是上一次缩放落下的那个，就给没取整的那一份；拖动过、换了屏就照窗口重新算。</summary>
+    private RectD ExactFrame()
+    {
+        var position = AppWindow.Position;
+        var size = AppWindow.Size;
+        if (_zoomed is { } zoomed && zoomed.Landed == (position.X, position.Y, size.Width, size.Height))
+        {
+            return zoomed.Exact;
+        }
+
+        return new RectD(position.X + _inset.Left, position.Y + _inset.Top,
+            Math.Max(1, size.Width - _inset.Width), Math.Max(1, size.Height - _inset.Height));
+    }
+
+    /// <summary>
+    /// 换大小之前先按新的宽高（DIP）把里面排好：窗口一下子就变，XAML 晚一帧才重排，圆钮贴着右边，那一帧会停在旧位置再跳过去
+    /// （连点放大看着在抖）。窗口到了新大小以后放开，照常跟着窗口走。
+    /// </summary>
+    private void SettleLayout(double width, double height)
+    {
+        // 定了宽高的元素默认居中：窗口还是旧大小的那一下会往两边溢出，先贴着左上
+        _root.HorizontalAlignment = HorizontalAlignment.Left;
+        _root.VerticalAlignment = VerticalAlignment.Top;
+        _root.Width = width;
+        _root.Height = height;
+        _root.UpdateLayout();
+        _root.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            _root.Width = double.NaN;
+            _root.Height = double.NaN;
+            _root.HorizontalAlignment = HorizontalAlignment.Stretch;
+            _root.VerticalAlignment = VerticalAlignment.Stretch;
+        });
     }
 
     /// <summary>客户区和 _scale 算出来的差两个像素以上（换了缩放不同的屏）：按现在的客户区把 _scale 对回来。</summary>
@@ -854,8 +951,8 @@ internal sealed partial class PinWindow : Window
     /// <summary>圆钮上的缩小 / 放大：以钉图右上角为锚（mac zoomAroundCorner）。</summary>
     private void ZoomFromCorner(double factor)
     {
-        var position = AppWindow.Position;
-        Zoom(factor, (position.X + AppWindow.Size.Width, position.Y));
+        var frame = ExactFrame();
+        Zoom(factor, (frame.Right, frame.Y));
     }
 
     /// <summary>回到钉上时的大小，左上角不动（mac actualSize）。</summary>
@@ -863,8 +960,8 @@ internal sealed partial class PinWindow : Window
     {
         var dip = DisplayScale;
         Resync(dip <= 0 ? 1 : dip);
-        var position = AppWindow.Position;
-        Zoom(1 / _scale, (position.X, position.Y));
+        var frame = ExactFrame();
+        Zoom(1 / _scale, (frame.X, frame.Y));
     }
 
     private Border? _badge;
@@ -945,7 +1042,7 @@ internal sealed partial class PinWindow : Window
         switch (key)
         {
             case VirtualKey.Escape:
-                if (HasSelection)
+                if (_picker.HasSelection)
                 {
                     ClearSelection();
                 }
@@ -956,7 +1053,7 @@ internal sealed partial class PinWindow : Window
 
                 return true;
             case VirtualKey.C when control:
-                if (HasSelection)
+                if (_picker.HasSelection)
                 {
                     CopySelected();
                 }
@@ -1016,8 +1113,8 @@ internal sealed partial class PinWindow : Window
         var menu = new MenuFlyout();
         var point = e.GetPosition(_root);
         // 认出了字、没选中时也有「全选文字」（复查 A25，mac 只看认没认出字）
-        var canSelectAll = SettingsService.Current.PinSelectsText && _words is { Count: > 0 };
-        if (HasSelection && SelectedText is { Length: > 0 } selected)
+        var canSelectAll = SettingsService.Current.PinSelectsText && _picker.HasWords;
+        if (_picker.SelectedText is { Length: > 0 } selected)
         {
             // 选着字：先是对这段字的几样（S8，同 mac 19180341；PLAN-v42 照 mac 的叫法和先后：拷贝 / 翻译「…」/ 用 X 搜索 / 查询「…」/ 全选文字）
             var excerpt = selected.Replace('\n', ' ');
@@ -1050,7 +1147,7 @@ internal sealed partial class PinWindow : Window
             menu.Items.Add(new MenuFlyoutSeparator());
         }
 
-        Add(menu, HasSelection ? T("拷贝图像") : T("拷贝"), () => _ = CopyAsync(), HasSelection ? null : "Ctrl+C");
+        Add(menu, _picker.HasSelection ? T("拷贝图像") : T("拷贝"), () => _ = CopyAsync(), _picker.HasSelection ? null : "Ctrl+C");
         Add(menu, T("识字并拷贝"), () => _ = RecognizeAsync(), "O");
         if (Features.IsOn(Feature.Translate))
         {
@@ -1126,35 +1223,26 @@ internal sealed partial class PinWindow : Window
     }
 
     /// <summary>自检用（PinTextProbe）：认过的词有几个。</summary>
-    public int ProbeWordCount => _words?.Count ?? -1;
+    public int ProbeWordCount => _read ? _picker.WordCount : -1;
 
     /// <summary>自检用：认字后全选（line 为 null）或只选那一行，返回选中的字。</summary>
     public async Task<string> ProbeSelectAsync(int? line)
     {
         await ReadWordsAsync();
-        if (_words is not { Count: > 0 } words)
+        SelectAll();
+        if (line is { } only)
         {
-            return string.Empty;
-        }
-
-        if (line is { } only && words.FindIndex(word => word.Line == only) is var first and >= 0)
-        {
-            _anchor = first;
-            _focus = words.FindLastIndex(word => word.Line == only);
+            _picker.SelectLine(only);
             DrawSelection();
         }
-        else
-        {
-            SelectAll();
-        }
 
-        return SelectedText;
+        return _picker.SelectedText;
     }
 
     /// <summary>拷贝选中的字（识出来的新文字，记进剪贴板历史）。</summary>
     private void CopySelected()
     {
-        var text = SelectedText;
+        var text = _picker.SelectedText;
         if (text.Length == 0 || !ClipboardWriter.WriteText(text))
         {
             return;

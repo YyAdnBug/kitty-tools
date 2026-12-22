@@ -200,6 +200,24 @@ internal static class OcrService
         return await engine.RecognizeAsync(bitmap);
     }
 
+    /// <summary>
+    /// 一串中日韩文字里第 index 个字属于哪个词（双击选词，TextPicker.Press 的 segment）：识字一个字给一个框，断词用系统的
+    /// WordsSegmenter；断不了就只认那一个字。
+    /// </summary>
+    public static (int Start, int Length) WordAt(string text, int index)
+    {
+        try
+        {
+            var token = new Windows.Data.Text.WordsSegmenter("zh-Hans").GetTokenAt(text, (uint)index).SourceTextSegment;
+            return ((int)token.StartPosition, (int)token.Length);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"ocr.segment-failed {ex.GetType().Name}");
+            return (index, 1);
+        }
+    }
+
     /// <summary>认出来的字的平均高度（像素）；一个都没有时 0。中日韩文字一个字就是一个 word。</summary>
     private static double AverageWordHeight(OcrResult result)
     {
