@@ -182,6 +182,45 @@ struct WindowSwitcherTests {
         + WindowSwitcher.iconFooter)
   }
 
+  /// 本 App 自己开着的普通窗口也列（2026-12-22 用户报：换掉 ⌘Tab 后切不回设置窗）：关掉的、面板不列；按编号找得回那扇、关得掉
+  @Test func listsOwnOrdinaryWindows() throws {
+    // 全透明、摆在屏外，不激活、不当 key
+    func shown(_ window: NSWindow, _ title: String) -> NSWindow {
+      window.isReleasedWhenClosed = false
+      window.title = title
+      window.alphaValue = 0
+      window.setFrameOrigin(NSPoint(x: -20000, y: -20000))
+      window.orderFrontRegardless()
+      return window
+    }
+    let rect = NSRect(x: 0, y: 0, width: 300, height: 200)
+    func titled() -> NSWindow {
+      NSWindow(
+        contentRect: rect, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    }
+    let settings = shown(titled(), "通用")
+    let closed = shown(titled(), "日志")
+    let panel = shown(
+      NSPanel(
+        contentRect: rect, styleMask: [.titled, .nonactivatingPanel], backing: .buffered,
+        defer: false), "面板")
+    defer { for window in [settings, closed, panel] { window.close() } }
+    closed.close()
+    let all = [panel, closed, settings]
+    let listed = DockWindows.own(all, appHidden: false)
+    #expect(listed.map(\.title) == ["通用"])
+    let window = try #require(listed.first)
+    #expect(Int(window.id) == settings.windowNumber && window.state == .shown)
+    #expect(window.size == settings.frame.size)
+    #expect(window.frame == WindowSwitcher.serverRect(settings.frame))
+    #expect(DockWindows.own(all, appHidden: true).map(\.state) == [.hidden])
+
+    let lister = DockWindows()
+    #expect(lister.canClose(window) && !lister.toggleFullScreen(window))
+    #expect(lister.close(window) && !settings.isVisible)
+    #expect(DockWindows.own(all, appHidden: false).isEmpty)
+  }
+
   /// 标题列表：一列排满了另起一列，宽按档位；排满这块屏的不列
   @Test func titlePlanColumns() {
     let plan = WindowSwitcher.titlePlan(count: 30, size: .auto, along: 1300, across: 700)

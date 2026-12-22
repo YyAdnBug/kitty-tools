@@ -478,10 +478,7 @@ import SwiftUI
 
   /// 显示并激活（同设置窗、全部便签窗口）
   func show() {
-    NSApp.setActivationPolicy(.regular)
-    window.makeKeyAndOrderFront(nil)
-    NSApp.activate()
-    if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
+    NSApp.bringForward(window)
   }
 
   func windowWillClose(_ notification: Notification) {

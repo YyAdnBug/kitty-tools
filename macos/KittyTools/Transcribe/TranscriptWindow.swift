@@ -32,10 +32,7 @@ import SwiftUI
   }
 
   func show() {
-    NSApp.setActivationPolicy(.regular)
-    window.makeKeyAndOrderFront(nil)
-    NSApp.activate()
-    if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
+    NSApp.bringForward(window)
   }
 
   func windowWillClose(_ notification: Notification) {
