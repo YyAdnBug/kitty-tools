@@ -6,7 +6,6 @@
 // 清空普通历史的确认卡（PLAN-v29 C2）没有输入框：焦点留在搜索框，Enter / Esc / Ctrl+W 由面板接（IsConfirmingClear）。
 using KittyTools.Core;
 using KittyTools.Ui;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -28,7 +27,7 @@ internal sealed partial class ClipDialogHost : Grid
     private readonly FloatingShadow _shadow = new();
     private readonly StackPanel _card;
     private bool _open;
-    private DispatcherQueueTimer? _hideTimer;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _hideTimer;
 
     /// <summary>保存：返回 false = 留着对话框（比如名字不能用，原因已经显示出来）。</summary>
     private Func<bool>? _save;
@@ -141,7 +140,7 @@ internal sealed partial class ClipDialogHost : Grid
         Closed?.Invoke();
     }
 
-    private DispatcherQueueTimer CreateHideTimer()
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer CreateHideTimer()
     {
         var timer = DispatcherQueue.CreateTimer();
         timer.Interval = TimeSpan.FromSeconds(MotionCurves.FadeOutSeconds);

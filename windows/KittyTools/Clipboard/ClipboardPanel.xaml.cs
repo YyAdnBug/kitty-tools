@@ -1012,9 +1012,9 @@ public sealed partial class ClipboardPanel : UserControl
             case "clip-tabs-group":
                 ApplyListTabs(true);
                 Refresh(animated: false);
-                if (_tabs.FirstOrDefault(tab => tab.GroupId is not null) is { GroupId: not null } group)
+                if (_tabs.FirstOrDefault(tab => tab.GroupId is not null) is { GroupId: not null } folder)
                 {
-                    SelectTab(group);
+                    SelectTab(folder);
                 }
 
                 break;

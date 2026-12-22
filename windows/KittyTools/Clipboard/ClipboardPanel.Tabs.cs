@@ -4,6 +4,7 @@
 // 点一下、Ctrl+← Ctrl+→、Shift+Tab 换；放不下的（从后往前的收藏夹，再放不下整组）收进「更多 ▾」（Core ClipShelfLayout.Middle）；
 // 右键一个标签是「管理收藏夹…」（这一排不放「+」）。摆着这一排时（TabsShown）范围和收藏夹不出粉色标签，Tab 筛选里也不列。
 using KittyTools.Core;
+using KittyTools.Infrastructure;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
