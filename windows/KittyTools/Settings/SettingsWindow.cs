@@ -309,6 +309,9 @@ internal sealed partial class SettingsWindow : Window
         // 从轻提示 / 托盘点了「更新」、或者下载结束：开着的关于页那一行跟着换（以前停在「更新并重新打开」，PLAN-v11 825 手测）。
         // 设置窗全进程只建一次（关 = 隐藏），不用退订。
         UpdateService.Changed += RefreshUpdateRow;
+        // 录着时「更新并重新打开」是灰的（mac blocker），开始、录完都要跟上
+        RecordingHost.Changed += () => DispatcherQueue.TryEnqueue(RefreshUpdateRow);
+        AudioHost.Changed += () => DispatcherQueue.TryEnqueue(RefreshUpdateRow);
         // 探头猫只在设置窗在前台、显示着、没锁屏时动（mac appearsActive、ScreenWake）
         PeekingCat.Active = () => _active && AppWindow.IsVisible && SessionLock.IsLocked() != true;
         // 快捷键页：按下哪个全局快捷键，那一行亮一下（设置焕新 A7）。同上，不用退订
@@ -5590,11 +5593,13 @@ internal sealed partial class SettingsWindow : Window
             // 原地换不了（装在 Program Files 这种写不进的地方，mac obstacle）：只给「到发布页下载」，原因写在下面一行
             var ready = AutoUpdater.Ready?.Found.Name == version;
             var obstacle = AutoUpdater.Obstacle;
+            var blocked = obstacle is null && AutoUpdater.Blocked;
             row.Children.Add(Text(ready ? T("新版本 {0} 已下载好", version) : T("有新版本 {0}", version), Theme.PrimaryText()));
             var install = new Button
             {
                 Content = obstacle is null ? T("更新并重新打开") : T("到发布页下载"),
                 Style = Theme.Style("AccentButtonStyle"),
+                IsEnabled = !blocked,
             };
             install.Click += (_, _) =>
             {
@@ -5608,7 +5613,11 @@ internal sealed partial class SettingsWindow : Window
                 RefreshUpdateRow();
             };
             row.Children.Add(install);
-            if (obstacle is null)
+            if (blocked)
+            {
+                row.Children.Add(Text(T("录制结束后再更新")));
+            }
+            else if (obstacle is null)
             {
                 row.Children.Add(Link(T("更新内容"), UpdateService.OpenAvailable));
             }
@@ -5690,7 +5699,7 @@ internal sealed partial class SettingsWindow : Window
 
     private void RefreshUpdateRow()
     {
-        if (_currentPage == "about" && _updateRow is not null)
+        if (!IsClosed && _currentPage == "about" && _updateRow is not null)
         {
             _updateRow.Child = UpdateRow();
         }

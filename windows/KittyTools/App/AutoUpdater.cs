@@ -70,8 +70,17 @@ internal static class AutoUpdater
     public static string? ProgressMenuText
         => _busy ? _progressPercent < 0 ? T("正在下载…") : T("正在下载 {0}%", _progressPercent) : null;
 
+    /// <summary>录着（含倒数）时不更新（mac Updater.blocker）：装好要重新打开，录到一半会被收掉。录音待录不算在录。</summary>
+    public static bool Blocked => RecordingHost.IsRecording || RecordingCountdown.Active || (AudioHost.IsRecording && !AudioHost.IsArmed);
+
     public static async Task StartAsync()
     {
+        if (Blocked)
+        {
+            NoticeHost.Show(T("录制结束后再更新"), string.Empty, NoticeTone.Warning);
+            return;
+        }
+
         if (_busy)
         {
             // 后台正在下：下好就直接装上重开，这会儿把进度亮出来。
