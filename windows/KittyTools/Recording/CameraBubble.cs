@@ -63,8 +63,12 @@ internal static unsafe partial class CameraBubble
     /// <summary>给录制线程的那一份（只在拷的时候占着，录制线程不用等一整帧画完）。</summary>
     private static readonly object PublishGate = new();
 
+    /// <summary>GUID_CONSOLE_DISPLAY_STATE：这个会话的显示器开 / 关 / 变暗（数据是一个 DWORD：0 关、1 开、2 变暗；同 ReminderCenter）。</summary>
+    private static readonly Guid ConsoleDisplayState = new("6FE69556-704A-47A0-8F24-C28D936FDA47");
+
     private static bool _registered;
     private static IntPtr _hwnd;
+    private static IntPtr _displayNotification;
     private static volatile bool _visible;
     private static PixelRect _frame;
     private static double _scale = 1;
@@ -106,6 +110,9 @@ internal static unsafe partial class CameraBubble
     public static Action<bool>? Hovered { get; set; }
 
     public static Action? DisplaysChanged { get; set; }
+
+    /// <summary>显示器亮着（true）/ 熄了（false）；小窗刚建好时系统先报一次现在的。UI 线程上。</summary>
+    public static Action<bool>? DisplayPower { get; set; }
 
     public static bool IsVisible => _visible;
 
@@ -256,6 +263,12 @@ internal static unsafe partial class CameraBubble
         _uncover?.Dispose();
         _uncover = null;
         _passive = false;
+        if (_displayNotification != IntPtr.Zero)
+        {
+            UnregisterPowerSettingNotification(_displayNotification);
+            _displayNotification = IntPtr.Zero;
+        }
+
         if (_hwnd != IntPtr.Zero)
         {
             DestroyWindow(_hwnd);
@@ -739,6 +752,8 @@ internal static unsafe partial class CameraBubble
             return false;
         }
 
+        var guid = ConsoleDisplayState;
+        _displayNotification = RegisterPowerSettingNotification(_hwnd, &guid, 0 /* DEVICE_NOTIFY_WINDOW_HANDLE */);
         return true;
     }
 
@@ -747,7 +762,7 @@ internal static unsafe partial class CameraBubble
     {
         try
         {
-            if (OnMessage(msg, lParam.Value) is { } result)
+            if (OnMessage(msg, wParam.Value, lParam.Value) is { } result)
             {
                 return new LRESULT(result);
             }
@@ -761,7 +776,7 @@ internal static unsafe partial class CameraBubble
     }
 
     /// <summary>自己处理了的交回结果，别的交回 null（照系统默认的来）。</summary>
-    private static int? OnMessage(uint msg, nint point)
+    private static int? OnMessage(uint msg, nuint kind, nint point)
     {
         PInvoke.GetCursorPos(out var cursor);
         switch (msg)
@@ -814,6 +829,14 @@ internal static unsafe partial class CameraBubble
                 return 0;
             case 0x007E: // WM_DISPLAYCHANGE
                 DisplaysChanged?.Invoke();
+                return null;
+            case 0x0218 when kind == 0x8013: // WM_POWERBROADCAST / PBT_POWERSETTINGCHANGE：POWERBROADCAST_SETTING { Guid; uint DataLength; byte Data[] }
+                var setting = (byte*)point;
+                if (setting != null && *(Guid*)setting == ConsoleDisplayState && *(uint*)(setting + 16) >= 4)
+                {
+                    DisplayPower?.Invoke(*(uint*)(setting + 20) != 0); // 变暗（2）还算开着：人可能就在跟前
+                }
+
                 return null;
             default:
                 return null;
@@ -947,4 +970,10 @@ internal static unsafe partial class CameraBubble
 
     [LibraryImport("dwmapi.dll")]
     private static partial int DwmFlush();
+
+    [LibraryImport("user32.dll")]
+    private static partial IntPtr RegisterPowerSettingNotification(IntPtr recipient, Guid* setting, uint flags);
+
+    [LibraryImport("user32.dll")]
+    private static partial int UnregisterPowerSettingNotification(IntPtr handle);
 }

@@ -1,6 +1,6 @@
 // 录屏叠加摄像头的两项设置（PLAN-v52，mac Prefs.screenRecordCamera / screenRecordCameraSize）。设置窗里没有它们的行（同 mac）：
 // 开关在录制条和录制控制条上，大小在小窗的悬停控件里。
-namespace KittyTools;
+namespace KittyTools.Infrastructure;
 
 internal sealed partial class Settings
 {

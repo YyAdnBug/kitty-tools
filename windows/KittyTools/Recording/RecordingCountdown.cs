@@ -2,6 +2,7 @@
 // 倒数就在录制条上（R6，同 mac：[3 秒后开始] ｜ [✕ 取消]，点数字马上开始），期间 Esc 也能取消；不倒数时直接开录。
 // Esc 是临时挂的（Shell/EscapeKey，只挂这几秒；和延时截图、录音待录条叠成一摞，PLAN-v43 R229），倒数结束 / 取消立刻拿掉。
 // 选区边框（RecordingFrame）从倒数开始就出。倒数前先看麦克风、摄像头让不让用，等摄像头开起来（PLAN-v52，RecordCamera.PrepareAsync）。
+using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Dispatching;
 
@@ -14,6 +15,9 @@ internal static class RecordingCountdown
     private static IntPtr _window;
     private static int _remaining;
     private static int? _escape;
+
+    /// <summary>选区中心那块屏的范围（倒数中变了就取消）。</summary>
+    private static WorkArea _screen;
 
     /// <summary>第几次：等摄像头的时候取消了又重新来过，前一次醒来不接着走。</summary>
     private static int _attempt;
@@ -32,6 +36,7 @@ internal static class RecordingCountdown
 
         _region = region;
         _window = window;
+        _screen = ScreenOf(region);
         _remaining = SettingsService.Current.RecordCountdown is var seconds and (0 or 5) ? seconds : 3;
         var attempt = ++_attempt;
         Active = true;
@@ -106,6 +111,19 @@ internal static class RecordingCountdown
         }
     }
 
+    private static WorkArea ScreenOf(PixelBounds region)
+        => Displays.MonitorBoundsAt(region.Left + region.Width / 2, region.Top + region.Height / 2);
+
+    /// <summary>倒数中被录的那块屏拔了、改了分辨率：取消，不带着旧的坐标开录（同 mac）；别的屏变了不管。</summary>
+    public static void DisplaysChanged()
+    {
+        if (Active && ScreenOf(_region) != _screen)
+        {
+            Cancel();
+        }
+    }
+
+    /// <summary>✕、Esc、再按录屏快捷键，和倒数中锁屏、睡眠（ShellRuntime，不在锁屏界面上开录）。</summary>
     public static void Cancel()
     {
         if (!Active)

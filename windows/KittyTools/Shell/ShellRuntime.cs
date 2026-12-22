@@ -1873,6 +1873,7 @@ internal sealed class ShellRuntime
             ReminderGlow.DisplaysChanged();
             NoteDeck.Refresh();
             ScreenshotSession.DisplaysChanged();
+            RecordingCountdown.DisplaysChanged();
             // 提示、顶部胶囊：系统挪这扇工具窗不一定挪对，1 秒、3 秒后各按现在的屏重摆（PLAN-v45 R246，mac issue #84）
             NoticeHost.DisplaysChanged();
         }
@@ -1916,10 +1917,11 @@ internal sealed class ShellRuntime
     /// 锁屏 / 睡眠：录屏停止并保存（第四版）。录音照 mac（PLAN-v9 R11）：睡眠一律停；锁屏时只录麦克风的照录
     /// （会议录音常常录到锁屏），录了系统声音的停（mac 录系统声音走录屏管线，锁屏就断）。
     /// 暂停着的不停（PLAN-v52，mac keepsPaused，拍板 Q2）：什么都没在录，回来接着录；录屏的摄像头停掉（没人在看时灯不亮着），
-    /// 小窗画占位，继续、解锁、醒来时再开。
+    /// 小窗画占位，继续、解锁、醒来时再开。倒数中就是取消（同 mac：不在锁屏界面上开录）。
     /// </summary>
     private static void StopRecordingForSession(bool locking)
     {
+        RecordingCountdown.Cancel();
         // 原因同 mac（「锁屏时已自动停止」「睡眠前已自动停止」），提示是「已保存已录的部分」
         var reason = locking ? T("锁屏时已自动停止") : T("睡眠前已自动停止");
         if (RecordingHost.IsPaused)

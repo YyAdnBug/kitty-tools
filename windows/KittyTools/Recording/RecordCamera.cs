@@ -8,7 +8,7 @@
 // - 大小：小 / 中 / 大（120 / 180 / 260 DIP，默认中，设置 RecordCameraSize）；没拖过的按右下角换，拖过的按中心换。
 // - 开摄像头要半秒到一秒多：框选时一出来就在后台开，先是深色圆；开录前最多再等 3 秒（PrepareAsync），录制中从控制条打开时开起来了才露小窗。
 // - 收：录完 / 放弃在文件写完之后（停的那一刻先收的话视频最后几帧就没有它），框选取消、倒数取消、没开成当场收。
-//   暂停时不收；暂停中锁屏 / 睡眠停摄像头、小窗画占位，继续或解锁再开（Suspend / Resume）。用着的断开了、出错了自己收。
+//   暂停时不收；暂停中锁屏 / 睡眠 / 熄屏停摄像头、小窗画占位，继续、解锁、亮屏再开（Suspend / Resume）。用着的断开了、出错了自己收。
 // - 录屏中截图：框选期间小窗不接鼠标（SetPassive），截图拍不到它（CameraBubble.HideForCapture）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -99,6 +99,7 @@ internal static class RecordCamera
         CameraBubble.Dropped = OnDropped;
         CameraBubble.Hovered = OnHover;
         CameraBubble.DisplaysChanged = OnDropped;
+        CameraBubble.DisplayPower = OnDisplayPower;
         CameraBubble.Show(_moved ? CameraBubble.Frame : DefaultFrame(), scale);
         _ = OpenAsync();
         Changed?.Invoke();
@@ -179,9 +180,8 @@ internal static class RecordCamera
 
     private static async Task<CameraStart> OpenCoreAsync(int generation)
     {
-        _suspended = false;
         CameraBubble.ShowPlaceholder(symbol: false);
-        // 刚收掉的那一路先放开（独占着的话马上再开会被自己挡住）；驱动卡住了不陪它等
+        // 刚收掉的那一路、开到一半不要了的那一次先放开（独占着的话马上再开会被自己挡住）；驱动卡住了不陪它等
         await Task.WhenAny(_closing, Task.Delay(2000));
         var queue = DispatcherQueue.GetForCurrentThread();
         var (start, feed) = generation == _generation
@@ -189,10 +189,10 @@ internal static class RecordCamera
             : (CameraStart.Unavailable, null);
         if (generation != _generation)
         {
-            // 开到一半已经收掉了：这一路不要了
+            // 开到一半已经收掉了：这一路不要了，放开了才算完（下一次等的就是它，StopFeed）
             if (feed is not null)
             {
-                _closing = feed.StopAsync();
+                await feed.StopAsync();
             }
 
             return CameraStart.Unavailable;
@@ -200,7 +200,11 @@ internal static class RecordCamera
 
         _opening = null;
         _feed = feed;
-        if (start != CameraStart.Live)
+        if (start == CameraStart.Live)
+        {
+            _suspended = false;
+        }
+        else
         {
             CameraBubble.ShowPlaceholder(symbol: true);
         }
@@ -214,19 +218,32 @@ internal static class RecordCamera
         {
             _closing = feed.StopAsync();
         }
+        else if (_opening is { } opening)
+        {
+            _closing = opening;
+        }
 
         _feed = null;
         _opening = null;
     }
 
-    /// <summary>用着的摄像头断开 / 出错：收掉小窗；录着（含倒数）时说一声，录屏不停。</summary>
-    private static void OnLost(CameraFeed feed)
+    /// <summary>用着的摄像头断开 / 出错。第一帧刚到就断开的，这边还没记上是哪一路：等开的那一步走完再认。</summary>
+    private static async void OnLost(CameraFeed feed)
     {
-        if (!ReferenceEquals(feed, _feed))
+        if (_opening is { } opening)
         {
-            return;
+            await opening;
         }
 
+        if (ReferenceEquals(feed, _feed))
+        {
+            Drop();
+        }
+    }
+
+    /// <summary>摄像头用不了了：收掉小窗；录着（含倒数）时说一声，录屏不停。</summary>
+    private static void Drop()
+    {
         Close();
         if (RecordingHost.IsRecording || RecordingCountdown.Active)
         {
@@ -234,7 +251,7 @@ internal static class RecordCamera
         }
     }
 
-    /// <summary>暂停中锁屏 / 睡眠：停摄像头（没人在看时灯不亮着），小窗画占位；继续或解锁时 Resume 再开。</summary>
+    /// <summary>暂停中锁屏 / 睡眠 / 熄屏：停摄像头（没人在看时灯不亮着），小窗画占位；继续、解锁、醒来、亮屏时 Resume 再开。</summary>
     public static void Suspend()
     {
         if (_feed is null && _opening is null)
@@ -255,11 +272,34 @@ internal static class RecordCamera
         CameraBubble.ShowPlaceholder(symbol: true);
     }
 
-    public static void Resume()
+    /// <summary>
+    /// 解锁、醒来、继续录：停掉的摄像头再开。开不回来（刚醒来时外接的常常还没认回来）而录制还暂停着：留着占位，继续的时候再试一次（同 mac）；
+    /// 已经接着录了就当断开：收掉、说一声，不把一个灰圆一直录进去。
+    /// </summary>
+    public static async void Resume()
     {
-        if (_suspended && CameraBubble.IsVisible)
+        if (!_suspended || !CameraBubble.IsVisible)
         {
-            _ = OpenAsync();
+            return;
+        }
+
+        var generation = _generation;
+        if (await OpenAsync() != CameraStart.Live && generation == _generation && !RecordingHost.IsPaused)
+        {
+            Drop();
+        }
+    }
+
+    /// <summary>暂停着熄屏（没锁）也停，亮屏再开（mac keepsPaused 的 displaySleep）；锁着的等解锁。正录着时系统不熄屏，不用管。</summary>
+    private static void OnDisplayPower(bool on)
+    {
+        if (!on && RecordingHost.IsPaused)
+        {
+            Suspend();
+        }
+        else if (on && SessionLock.IsLocked() != true)
+        {
+            Resume();
         }
     }
 
@@ -367,9 +407,7 @@ internal static class RecordCamera
         var access = RecordingAccess.Camera();
         if (access != CameraAccess.Allowed)
         {
-            NoticeHost.Show(
-                T("没有摄像头授权"), RecordCameraRules.AllowHint(access), NoticeTone.Warning,
-                NoticeActions.SystemSettings(RecordingAccess.CameraPage));
+            ShowDenied(access);
             return;
         }
 
@@ -398,7 +436,12 @@ internal static class RecordCamera
             return;
         }
 
-        if (start == CameraStart.NoCamera)
+        if (start == CameraStart.NoAccess)
+        {
+            // 几个开关看着都开、打开设备还是「拒绝访问」（公司的策略关掉的）
+            ShowDenied(CameraAccess.Denied);
+        }
+        else if (start == CameraStart.NoCamera)
         {
             NoticeHost.Show(T("找不到摄像头"), T("接上摄像头再试"), NoticeTone.Warning);
         }
@@ -407,6 +450,10 @@ internal static class RecordCamera
             NoticeHost.Show(T("摄像头这会儿开不了"), T("可能被别的 App 占着，等一下再试"), NoticeTone.Warning);
         }
     }
+
+    private static void ShowDenied(CameraAccess access) => NoticeHost.Show(
+        T("没有摄像头授权"), RecordCameraRules.AllowHint(access), NoticeTone.Warning,
+        NoticeActions.SystemSettings(RecordingAccess.CameraPage));
 
     /// <summary>
     /// 自检：--record-test（录一扇窗口）、--record-region（录一块屏幕）带 --record-camera 时，开录后像点了控制条那颗一样打开；

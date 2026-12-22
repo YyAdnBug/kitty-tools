@@ -288,7 +288,7 @@ internal sealed class CameraFeed
         }
     }
 
-    /// <summary>停下、放开摄像头（线程池上，灯跟着灭）；调几次都行。</summary>
+    /// <summary>停下、放开摄像头（线程池上，灯跟着灭）；调几次都行，出了错只记日志、不往外抛。</summary>
     public Task StopAsync() => Task.Run(StopCoreAsync);
 
     private async Task StopCoreAsync()
@@ -308,19 +308,19 @@ internal sealed class CameraFeed
 
         try
         {
-            _reader.FrameArrived -= OnFrame;
-            _capture.Failed -= OnFailed;
-            await _reader.StopAsync();
+            using (_capture)
+            using (_reader)
+            {
+                _reader.FrameArrived -= OnFrame;
+                _capture.Failed -= OnFailed;
+                await _reader.StopAsync();
+            }
         }
         catch (Exception ex)
         {
             Log.Warn($"record.camera-stop-failed {ex.GetType().Name} 0x{ex.HResult:X8}");
         }
-        finally
-        {
-            _reader.Dispose();
-            _capture.Dispose();
-            Log.Info($"record.camera-stopped ms={Environment.TickCount64 - began}");
-        }
+
+        Log.Info($"record.camera-stopped ms={Environment.TickCount64 - began}");
     }
 }

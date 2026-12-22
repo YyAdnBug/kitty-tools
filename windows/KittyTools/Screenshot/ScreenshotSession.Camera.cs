@@ -31,6 +31,7 @@ internal sealed partial class ScreenshotSession
             if (_showsCamera)
             {
                 _showsCamera = false;
+                RecordCamera.OnDismiss = null;
                 RecordCamera.Close();
             }
 
