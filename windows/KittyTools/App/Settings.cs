@@ -30,8 +30,8 @@ internal sealed partial class Settings
     public bool UpdateInstallOnQuit { get; set; } = true;
 
     /// <summary>
-    /// 抢先体验（PLAN-v35 D5，mac updateEarlyAccess，默认关）：更新检查也认 GitHub 上 windows-v* 的预发布。用户的选择，跟着同步和导出走
-    /// （同「自动检查更新」）；关掉时手上发现的、后台下好的预发布都不要了（UpdateService.EarlyAccessChanged）。
+    /// 抢先体验（PLAN-v58 测试版频道，mac updateEarlyAccess，默认关）：更新检查也问测试版的清单（windows-beta），4 小时一次。用户的选择，
+    /// 跟着同步和导出走（同「自动检查更新」）；关掉时手上发现的、后台下好的测试版都不要了（UpdateService.EarlyAccessChanged）。
     /// </summary>
     public bool UpdateEarlyAccess { get; set; }
 

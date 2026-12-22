@@ -8,7 +8,6 @@ public static partial class L10nTable
     [
         ("主界面里的格子", "Items on Home"),
         ("从边缘打开的便签多大", "How big a note opened from the edge is"),
-        ("先收到还没正式发布的版本", "Get new versions before their official release"),
         ("删除所选的一条", "Delete Selected"),
         ("删除所选的提醒", "Delete Selected Reminder"),
         ("删除所选的服务", "Delete Selected Service"),

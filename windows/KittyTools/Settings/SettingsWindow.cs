@@ -680,6 +680,7 @@ internal sealed partial class SettingsWindow : Window
                 break;
             case "about":
                 BuildAbout();
+                BuildIdeaCredits();
                 break;
             default:
                 BuildGeneral();
@@ -5321,7 +5322,7 @@ internal sealed partial class SettingsWindow : Window
             HorizontalAlignment = HorizontalAlignment.Center,
             Child = new TextBlock
             {
-                // 预发布带着「-beta.1」（PLAN-v35 D5；更新日志那条时间线照旧按三段的版本号认「这一版」）
+                // 测试版带着构建号（PLAN-v58；更新日志那条时间线照旧按三段的版本号认「这一版」）
                 Text = T("版本 {0}", UpdateService.CurrentVersion()),
                 FontSize = 12,
                 FontWeight = Microsoft.UI.Text.FontWeights.Medium,
@@ -5363,14 +5364,14 @@ internal sealed partial class SettingsWindow : Window
         hero.Children.Add(checksColumn);
         checksColumn.Children.Add(Anchor("about.autoCheck", autoCheck));
         checksColumn.Children.Add(Anchor("about.installOnQuit", installOnQuit));
-        // 抢先体验（PLAN-v35 D5，mac e772f475 产品体检 P1）：也认预发布。拨了之后的收起、重查在 UpdateService.EarlyAccessChanged
+        // 抢先体验 = 测试版频道（PLAN-v58，mac 4c62bfb9）：也收测试版。拨了之后的收起、重查在 UpdateService.EarlyAccessChanged
         // （ShellRuntime 存设置后看到它变了才调，同步、导入改的也走那里）。副标题同 mac：标题下面一行小一档、淡一档的字
         var earlyLabel = new StackPanel();
         earlyLabel.Children.Add(new TextBlock { Text = T("抢先体验") });
         earlyLabel.Children.Add(new TextBlock
         {
-            Text = T("先收到还没正式发布的版本"),
-            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
+            Text = T("先收到测试版，一天可能有好几版"),
+            FontSize = Theme.Size.Caption,
             Foreground = Theme.TertiaryText(),
         });
         var earlyAccess = new CheckBox
@@ -5379,7 +5380,8 @@ internal sealed partial class SettingsWindow : Window
             IsChecked = SettingsService.Current.UpdateEarlyAccess,
             Foreground = Theme.SecondaryText(),
         };
-        AutomationProperties.SetName(earlyAccess, T("抢先体验：先收到还没正式发布的版本"));
+        AutomationProperties.SetName(earlyAccess, T("抢先体验"));
+        AutomationProperties.SetHelpText(earlyAccess, T("先收到测试版，一天可能有好几版"));
         earlyAccess.Click += (_, _) =>
         {
             SettingsService.Current.UpdateEarlyAccess = earlyAccess.IsChecked == true;
@@ -5586,7 +5588,7 @@ internal sealed partial class SettingsWindow : Window
         {
             // 后台已经下好（PLAN-v11 F7）写「新版本 x 已下载好」，按钮照 mac 都是「更新并重新打开」（下好的不再下，直接装上重开）。
             // 原地换不了（装在 Program Files 这种写不进的地方，mac obstacle）：只给「到发布页下载」，原因写在下面一行
-            var ready = AutoUpdater.Ready?.Version == version;
+            var ready = AutoUpdater.Ready?.Found.Name == version;
             var obstacle = AutoUpdater.Obstacle;
             row.Children.Add(Text(ready ? T("新版本 {0} 已下载好", version) : T("有新版本 {0}", version), Theme.PrimaryText()));
             var install = new Button
@@ -5699,7 +5701,7 @@ internal sealed partial class SettingsWindow : Window
         _updateState = "checking";
         RefreshUpdateRow();
         // 不弹「已是最新」那类提示：结果写在页上（同 mac 关于页）。
-        await UpdateService.CheckAsync(userInitiated: false);
+        await UpdateService.CheckAsync(userInitiated: false, fromPage: true);
         // 结果可能是排到 UI 线程上才落地的（UpdateService.ApplyResult）：排在它后面再读。
         DispatcherQueue.TryEnqueue(() =>
         {

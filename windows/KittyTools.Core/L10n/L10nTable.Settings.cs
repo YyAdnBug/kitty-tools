@@ -774,7 +774,6 @@ public static partial class L10nTable
         ("剪贴板的普通历史会改成只留 {0} 天，更早的会清掉", "Clipboard history will be kept for only {0|{0} day|{0} days}, and older items will be cleared"),
         ("会关掉「不记录疑似密钥和银行卡号」", "“Don’t record likely keys and card numbers” will be turned off"),
         ("「不记录这些应用里的复制」会少掉 {0} 个应用", "{0|{0} app|{0} apps} will be dropped from “Don’t record copies from these apps”"),
-        ("会打开抢先体验（收到还没正式发布的版本）", "Early Access will be turned on (you’ll get versions that aren’t officially released yet)"),
         ("导入前 · {0} {1:HH:mm}", "Before Import · {0} {1:t}"),
         ("{0:M 月 d 日}（{1}）", "{0:MMM d} ({1})"),
         ("没有按键", "No key"),

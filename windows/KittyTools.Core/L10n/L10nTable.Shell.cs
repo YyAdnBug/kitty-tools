@@ -133,7 +133,6 @@ public static partial class L10nTable
         ("网络不通或 GitHub 暂时打不开", "No network connection, or GitHub can’t be reached right now"),
         ("有新版本", "Update available"),
         ("Kitty Tools {0} 已发布", "Kitty Tools {0} is available"),
-        ("Kitty Tools {0} 已发布（抢先体验）", "Kitty Tools {0} is available (Early Access)"),
         // 闪退后、更新走 GitCode 时（mac 5e563b04 U5）
         ("拷贝崩溃信息", "Copy Crash Info"),
         ("已拷贝崩溃信息", "Crash info copied"),

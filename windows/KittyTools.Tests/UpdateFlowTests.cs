@@ -81,7 +81,7 @@ public sealed class UpdateFlowTests
 
     private UpdatePlan Plan() => new("0.2.0", "file:///unused.zip", "file:///unused.sha256", AssetName);
 
-    private Task<UpdateFlowResult> RunAsync(Func<string, Version?>? readVersion = null, string? hashOverride = null)
+    private Task<UpdateFlowResult> RunAsync(Func<string, AppVersion?>? readVersion = null, string? hashOverride = null)
     {
         if (hashOverride is not null)
         {
@@ -95,7 +95,7 @@ public sealed class UpdateFlowTests
             _install,
             DownloadAsync,
             ReadHashAsync,
-            readVersion ?? (_ => new Version(0, 2, 0)));
+            readVersion ?? (_ => new AppVersion("0.2.0")));
     }
 
     [TestMethod]
@@ -106,7 +106,7 @@ public sealed class UpdateFlowTests
         Place("KittyTools.exe", "old-exe");
 
         var prepared = await UpdateFlow.PrepareAsync(
-            Plan(), _downloads, _staging, DownloadAsync, ReadHashAsync, _ => new Version(0, 2, 0));
+            Plan(), _downloads, _staging, DownloadAsync, ReadHashAsync, _ => new AppVersion("0.2.0"));
 
         Assert.IsTrue(prepared.Ok, prepared.Error);
         Assert.AreEqual(UpdateStep.Version, prepared.Step);
@@ -146,11 +146,11 @@ public sealed class UpdateFlowTests
         BuildPackage(("KittyTools.exe", "new-exe"));
         Task<string> NoHashFile(string url, CancellationToken token) => throw new AssertFailedException("不该再取 .sha256");
         var good = Plan() with { Sha256 = UpdateHash.ComputeFile(_zip).ToUpperInvariant() };
-        var prepared = await UpdateFlow.PrepareAsync(good, _downloads, _staging, DownloadAsync, NoHashFile, _ => new Version(0, 2, 0));
+        var prepared = await UpdateFlow.PrepareAsync(good, _downloads, _staging, DownloadAsync, NoHashFile, _ => new AppVersion("0.2.0"));
         Assert.IsTrue(prepared.Ok, prepared.Error);
 
         var bad = Plan() with { Sha256 = new string('0', 64) };
-        var rejected = await UpdateFlow.PrepareAsync(bad, _downloads, _staging, DownloadAsync, NoHashFile, _ => new Version(0, 2, 0));
+        var rejected = await UpdateFlow.PrepareAsync(bad, _downloads, _staging, DownloadAsync, NoHashFile, _ => new AppVersion("0.2.0"));
         Assert.IsFalse(rejected.Ok);
         Assert.AreEqual(UpdateStep.Hash, rejected.Step);
     }
@@ -203,12 +203,31 @@ public sealed class UpdateFlowTests
         BuildPackage(("KittyTools.exe", "new-exe"), ("KittyTools.Core.dll", "new-dll"));
         Place("KittyTools.exe", "old-exe");
 
-        var result = await RunAsync(_ => new Version(9, 9, 9));
+        var result = await RunAsync(_ => new AppVersion("9.9.9"));
 
         Assert.IsFalse(result.Ok);
         Assert.AreEqual(UpdateStep.Version, result.Step);
         Assert.AreEqual("old-exe", File.ReadAllText(Path.Combine(_install, "KittyTools.exe")));
         Assert.IsFalse(File.Exists(Path.Combine(_install, "KittyTools.exe" + UpdateInstaller.OldSuffix)));
+    }
+
+    [TestMethod]
+    public async Task StagedBuildMustMatchThePlan()
+    {
+        // PLAN-v58：测试版的包每版同一个地址、同一个版本号，构建号对不上的不装；清单没写构建号的只核版本号
+        BuildPackage(("KittyTools.exe", "new-exe"));
+        async Task<bool> Accepts(string? build, AppVersion staged)
+        {
+            var result = await UpdateFlow.PrepareAsync(
+                Plan() with { Build = build }, _downloads, _staging, DownloadAsync, ReadHashAsync, _ => staged);
+            Assert.AreEqual(UpdateStep.Version, result.Step);
+            return result.Ok;
+        }
+
+        Assert.IsTrue(await Accepts("20261217.0630", new AppVersion("0.2.0", "20261217.0630", Beta: true)));
+        Assert.IsFalse(await Accepts("20261217.0630", new AppVersion("0.2.0", "20261217.0930", Beta: true)));
+        Assert.IsFalse(await Accepts("20261217.0630", new AppVersion("0.2.0")));
+        Assert.IsTrue(await Accepts(null, new AppVersion("0.2.0", "20261217.0630")));
     }
 
     [TestMethod]
@@ -221,7 +240,7 @@ public sealed class UpdateFlowTests
             _install,
             (_, _, _, _) => throw new IOException("network down"),
             ReadHashAsync,
-            _ => new Version(0, 2, 0));
+            _ => new AppVersion("0.2.0"));
 
         Assert.IsFalse(result.Ok);
         Assert.AreEqual(UpdateStep.Download, result.Step);

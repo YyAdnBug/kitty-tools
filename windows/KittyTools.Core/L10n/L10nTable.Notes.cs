@@ -456,7 +456,6 @@ public static partial class L10nTable
         ("点任务栏右下角的「^」找到它，能拖到任务栏上常驻", "Click “^” at the right end of the taskbar to find it; you can drag it onto the taskbar to keep it there"),
         ("在任何程序里按下这些键，对应的功能就会出来", "Press these keys in any app to bring up the feature"),
         ("点托盘图标就能用；快捷键到 设置 › 快捷键 里设", "Click the tray icon to use it; set shortcuts in Settings › Shortcuts"),
-        ("抢先体验：先收到还没正式发布的版本", "Early Access: get new versions before their official release"),
         ("许可", "License"),
         ("便签参考的 Noty 的许可全文", "Full license of Noty, which Notes is based on"),
         ("{0} 已下好，退出时安装", "{0} is downloaded and installs when you quit"),

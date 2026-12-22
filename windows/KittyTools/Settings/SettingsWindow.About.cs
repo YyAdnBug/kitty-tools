@@ -1,4 +1,5 @@
-// 设置 › 关于 里 PLAN-v58 加的几块（照 mac AboutTab.swift，日志方案 C1）：链接第二排「查看日志」「导出诊断包…」。页的主体在 SettingsWindow.cs 的 BuildAbout。
+// 设置 › 关于 里 PLAN-v58 加的几块（照 mac AboutTab.swift）：链接第二排「查看日志」「导出诊断包…」（日志方案 C1）、最底下只借思路的两条出处。
+// 页的主体在 SettingsWindow.cs 的 BuildAbout。
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -19,5 +20,27 @@ internal sealed partial class SettingsWindow
         export.Click += (_, _) => _ = Diagnostics.ExportAsync();
         links.Children.Add(export);
         return links;
+    }
+
+    /// <summary>
+    /// 出处的最后两条（mac keepAwakeCredit、scrollCredit）：只借了思路、没抄代码，不用随包带许可全文，所以没有「许可全文」那个链接。
+    /// 单独一个函数、在 BuildAbout 之后调：前面几条（带许可的）还会加，这两条一直在它们后面，顺序同 mac。
+    /// </summary>
+    private void BuildIdeaCredits()
+    {
+        foreach (var text in new[]
+                 {
+                     T("保持唤醒的自动停参考了 KeepingYouAwake（MIT 许可，只借思路）"),
+                     T("平滑滚动的部分做法参考了 Mos（CC BY-NC 4.0，只借思路）"),
+                 })
+        {
+            _content.Children.Add(new TextBlock
+            {
+                Text = text,
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = Theme.Size.Caption,
+                Foreground = Theme.SecondaryText(),
+            });
+        }
     }
 }

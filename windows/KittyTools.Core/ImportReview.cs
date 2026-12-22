@@ -1,6 +1,6 @@
 // 导入 / 从备份恢复之前要先说的（PLAN-v9 G2 G3，照 mac Settings/SettingsTransfer.swift 的 ImportSheet 和 SettingsBackup.title）：
 // - Warnings：会让剪贴板历史留得更少、隐私保护变弱的，各一句（只看 Windows 导出的「设置」，mac 的那一类本来就不导）；
-//   会打开抢先体验的也说一句（PLAN-v35 D5，mac e772f475 privacyLosses「会打开抢先体验」：从关变开 = 会收到、装上还没正式发布的版本）；
+//   会打开抢先体验的也说一句（mac privacyLosses「会打开抢先体验」：从关变开 = 会收到、装上测试版）；
 // - Addresses：文件里的翻译服务会把要翻的字发到的自己填的地址（去重，不省略）；
 // - BackupTitle：备份清单里一份的名字（「10 月 7 日（昨天）」「导入前 · 10 月 8 日（今天） 15:30」；PLAN-v37 B：整句带参数，日期是格式项）。
 // 给人看的字都包了 T（PLAN-v37 B）；文件名前缀 DailyPrefix / BeforeImportPrefix 是认文件用的，永远不翻。
@@ -55,7 +55,7 @@ public static class ImportReview
         if (!earlyAccess && preferences.TryGetValue("pref:updateEarlyAccess", out var early) &&
             early.ValueKind == JsonValueKind.String && early.GetString() == "true")
         {
-            warnings.Add(T("会打开抢先体验（收到还没正式发布的版本）"));
+            warnings.Add(T("会打开抢先体验"));
         }
 
         return warnings;

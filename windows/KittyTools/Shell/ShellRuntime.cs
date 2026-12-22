@@ -1899,6 +1899,7 @@ internal sealed class ShellRuntime
             ResumeClipboardIfDue();
             _ = Syncer.Instance?.RoundAsync();
             WinVHook.Refresh();
+            UpdateService.Resumed();
         }
         else if (msg == WmPowerBroadcast && wParam.Value == 4)
         {
@@ -2109,7 +2110,7 @@ internal sealed class ShellRuntime
             UpdateService.Configure(SettingsService.Current.AutoCheckUpdates);
         }
 
-        // 抢先体验拨了（设置页、同步、导入，PLAN-v35 D5）：手上的预发布按新口径收起、再查一次
+        // 抢先体验拨了（设置页、同步、导入）：手上的测试版按新口径收起、再查一次
         if (_earlyAccess != SettingsService.Current.UpdateEarlyAccess)
         {
             _earlyAccess = SettingsService.Current.UpdateEarlyAccess;

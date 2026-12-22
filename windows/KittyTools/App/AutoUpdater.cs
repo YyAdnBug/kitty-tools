@@ -12,9 +12,9 @@
 // PLAN-v11 F7（mac X11）：开着「后台下好、退出时安装」时，发现新版本就在后台下好、校验、解压（PrepareInBackgroundAsync，
 // 不弹进度、不动安装目录），托盘退出时装上（InstallReadyOnExit），下次打开就是新版本、提示一次「已更新到 x」；
 // 下好以后点「更新」不用再下，直接装上重开。关机 / 注销时不装：装到一半被系统结束会留下半新半旧的文件。
-// 抢先体验（PLAN-v35 D5）：下好的那一版记着是不是预发布（ReadyPrerelease）；抢先体验关着时预发布不装、关掉那一刻扔掉（DropPrerelease）。
+// 抢先体验（PLAN-v58 测试版频道）：下好的那一版记着是不是测试版；抢先体验关着时测试版不装、关掉那一刻扔掉（DropPrerelease）。同号的测试版
+// 一天好几版，「是哪一版」一律按带构建号的 UpdateFound.Name 认，解压出来的 exe 连构建号一起核（Core UpdateFlow）。
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 
@@ -39,13 +39,10 @@ internal static class AutoUpdater
     /// <summary>下载进度 0–100，-1 表示还不知道总大小：关于页那条进度条用。</summary>
     public static int ProgressPercent => _progressPercent;
 
-    /// <summary>后台下好、等着装的那一版：版本号和解压出来的「Kitty Tools」文件夹（PLAN-v11 F7）。</summary>
-    public static (string Version, string Entry)? Ready { get; private set; }
+    /// <summary>后台下好、等着装的那一版和解压出来的「Kitty Tools」文件夹（PLAN-v11 F7）。</summary>
+    public static (UpdateFound Found, string Entry)? Ready { get; private set; }
 
-    /// <summary>Ready 那一版是 GitHub 上的预发布（PLAN-v35 D5）：抢先体验关着时退出不装它。</summary>
-    private static bool ReadyPrerelease { get; set; }
-
-    /// <summary>后台正在下的那一版是预发布（关掉抢先体验时取消它）。</summary>
+    /// <summary>后台正在下的那一版是测试版（关掉抢先体验时取消它）。</summary>
     private static bool _preparingPrerelease;
 
     /// <summary>这一次下载是后台的（不弹进度提示）。</summary>
@@ -88,16 +85,13 @@ internal static class AutoUpdater
             return;
         }
 
-        // 抢先体验关着时预发布当没有（PLAN-v35 D5，mac install 那道拦：入口按 OfferedVersion 已经收了，这里再拦一道）
-        if (!UpdateReleases.Counts(UpdateService.AvailablePrerelease, SettingsService.Current.UpdateEarlyAccess))
+        // 抢先体验关着时测试版当没有（mac install 那道拦：入口按 OfferedVersion 已经收了，这里再拦一道）
+        if (UpdateService.Available is { Prerelease: true } && !SettingsService.Current.UpdateEarlyAccess)
         {
             return;
         }
 
-        var version = UpdateService.AvailableVersion;
-        var zipUrl = UpdateService.AvailableZipUrl;
-        var hashUrl = UpdateService.AvailableHashUrl;
-        if (version is null || zipUrl is null)
+        if (UpdateService.Available is not { Plan: { } plan } found)
         {
             NoticeHost.Show(T("没有可用的更新包"), T("打开发布页手动下载"), NoticeTone.Warning);
             UpdateService.OpenAvailable();
@@ -113,8 +107,9 @@ internal static class AutoUpdater
             return;
         }
 
+        var version = found.Name;
         // 后台已经下好这一版（F7）：不用再下，直接装上、重新打开。
-        if (Ready is { } ready && ready.Version == version)
+        if (Ready is { } ready && ready.Found.Name == version)
         {
             Ready = null;
             _busy = true;
@@ -127,7 +122,7 @@ internal static class AutoUpdater
                     return;
                 }
 
-                Relaunch(installDir, version, installed.Installed.Count);
+                Relaunch(installDir, found, installed.Installed.Count);
             }
             finally
             {
@@ -149,12 +144,10 @@ internal static class AutoUpdater
             Directory.CreateDirectory(downloadDir);
             UpdateHttp.CleanupPartialFiles(downloadDir);
             Directory.CreateDirectory(staging);
-            var assetName = UpdateService.AvailableAssetName ?? $"KittyTools-{version}-{ArchitectureLabel()}.zip";
 
             _queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
             _cancel = new CancellationTokenSource();
             NoticeHost.ShowProgress(T("正在下载更新"), $"Kitty Tools {version}", 0, CancelAction);
-            var plan = new UpdatePlan(version, zipUrl, hashUrl, assetName, UpdateService.AvailableSha256);
             UpdateFlowResult result;
             try
             {
@@ -179,10 +172,16 @@ internal static class AutoUpdater
             if (!result.Ok)
             {
                 ReportFailure(version, result);
+                if (found.Prerelease && result.Step == UpdateStep.Hash)
+                {
+                    // 多半是读清单之后又发了一版测试版（同一个地址覆盖上传）：马上重查一次，再点就是新的那版
+                    _ = UpdateService.CheckAsync(userInitiated: false);
+                }
+
                 return;
             }
 
-            Relaunch(installDir, version, result.Installed.Count);
+            Relaunch(installDir, found, result.Installed.Count);
         }
         catch (Exception ex)
         {
@@ -208,11 +207,12 @@ internal static class AutoUpdater
     }
 
     /// <summary>装好了：改「设置 › 应用」里的登记、带 --updated 拉起新版本、走正常的退出流程。</summary>
-    private static void Relaunch(string installDir, string version, int count)
+    private static void Relaunch(string installDir, UpdateFound found, int count)
     {
-        Log.Info($"update.installed files={count} version={version}");
-        // R38 / PLAN-setup-inno I12：安装程序装的，把「设置 › 应用」里的登记跟上新版本。
-        SetupRecord.AfterUpdate(installDir, version);
+        // 日志可记 Name：哪一版（版本号，测试版带构建号）
+        Log.Info($"update.installed files={count} version={found.Name}");
+        // R38 / PLAN-setup-inno I12：安装程序装的，把「设置 › 应用」里的登记跟上新版本（只写版本号，安装程序拿它比新旧）。
+        SetupRecord.AfterUpdate(installDir, found.Version);
         var exe = Path.Combine(installDir, "KittyTools.exe");
         // 先把互斥量和转发服务让出来，不然新进程会以为自己才是第二个实例、转发完就退出。
         SingleInstance.Release();
@@ -230,8 +230,8 @@ internal static class AutoUpdater
     public static async Task PrepareInBackgroundAsync()
     {
         if (_busy || !SettingsService.Current.UpdateInstallOnQuit || !SettingsService.Current.AutoCheckUpdates ||
-            UpdateService.OfferedVersion is not { } version || Ready?.Version == version ||
-            UpdateService.AvailableZipUrl is not { } zipUrl)
+            UpdateService.OfferedVersion is not { } version || Ready?.Found.Name == version ||
+            UpdateService.Available is not { Plan: { } plan } found)
         {
             return;
         }
@@ -242,9 +242,15 @@ internal static class AutoUpdater
             return;
         }
 
+        // 上次下好的那一版已经不是最新的了：退出时不会装它，先删掉再下新的
+        if (Ready is { } stale)
+        {
+            DiscardReady(stale.Found.Name);
+        }
+
         _busy = true;
         _background = true;
-        _preparingPrerelease = UpdateService.AvailablePrerelease;
+        _preparingPrerelease = found.Prerelease;
         _progressPercent = -1;
         _queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         _cancel = new CancellationTokenSource();
@@ -255,10 +261,9 @@ internal static class AutoUpdater
             Directory.CreateDirectory(Paths.UpdatesDirectory);
             UpdateHttp.CleanupPartialFiles(Paths.UpdatesDirectory);
             TryDeleteDirectory(staging);
-            var assetName = UpdateService.AvailableAssetName ?? $"KittyTools-{version}-{ArchitectureLabel()}.zip";
             Log.Info($"update.prepare version={version}");
             var result = await UpdateFlow.PrepareAsync(
-                new UpdatePlan(version, zipUrl, UpdateService.AvailableHashUrl, assetName, UpdateService.AvailableSha256),
+                plan,
                 Paths.UpdatesDirectory,
                 staging,
                 UpdateHttp.DownloadWithMirrorAsync,
@@ -268,8 +273,7 @@ internal static class AutoUpdater
                 _cancel.Token);
             if (result.Ok && result.EntryDirectory is { } entry)
             {
-                Ready = (version, entry);
-                ReadyPrerelease = _preparingPrerelease;
+                Ready = (found, entry);
                 Log.Info($"update.ready version={version}");
             }
             else
@@ -288,6 +292,7 @@ internal static class AutoUpdater
             }
 
             _installWhenReady = false;
+            return;
         }
         catch (Exception ex)
         {
@@ -311,22 +316,26 @@ internal static class AutoUpdater
             _installWhenReady = false;
             _ = StartAsync();
         }
+        else if (UpdateService.OfferedVersion is { } latest && latest != version)
+        {
+            // 下载这一阵又查到了更新的一版（那时这边正忙着，没起它）：接着下那一版（mac prepare）
+            _ = PrepareInBackgroundAsync();
+        }
     }
 
     /// <summary>跳过了后台下好的那一版：不再等着装，删掉 updates\ready-x（正在下的照样能取消）。</summary>
     public static void DiscardReady(string version)
     {
-        if (Ready is { } ready && ready.Version == version)
+        if (Ready is { } ready && ready.Found.Name == version)
         {
             Ready = null;
-            ReadyPrerelease = false;
             TryDeleteDirectory(ReadyDirectory(version));
             Log.Info($"update.ready-discarded version={version}");
         }
     }
 
     /// <summary>
-    /// 抢先体验关掉了（UpdateService.EarlyAccessChanged，PLAN-v35 D5，mac dropPrereleases）：后台正在下的预发布取消、下好的预发布扔掉；
+    /// 抢先体验关掉了（UpdateService.EarlyAccessChanged，mac dropPrereleases）：后台正在下的测试版取消、下好的测试版扔掉；
     /// 正式版不动，正在前台装的不管（用户自己点的）。
     /// </summary>
     public static void DropPrerelease()
@@ -336,9 +345,9 @@ internal static class AutoUpdater
             Cancel();
         }
 
-        if (Ready is { } ready && ReadyPrerelease)
+        if (Ready is { } ready && ready.Found.Prerelease)
         {
-            DiscardReady(ready.Version);
+            DiscardReady(ready.Found.Name);
         }
     }
 
@@ -348,10 +357,10 @@ internal static class AutoUpdater
     /// </summary>
     public static void InstallReadyOnExit()
     {
-        // 是预发布的话抢先体验还得开着（PLAN-v35 D5，Core UpdateReleases.InstallsPrepared）
+        // 是测试版的话抢先体验还得开着（Core UpdateReleases.InstallsPrepared）
         if (Ready is not { } ready || _busy || InstallDirectory() is not { } installDir ||
             !UpdateReleases.InstallsPrepared(
-                ready.Version, ReadyPrerelease, UpdateService.AvailableVersion ?? ready.Version,
+                ready.Found, UpdateService.AvailableVersion ?? ready.Found.Name,
                 SettingsService.Current.UpdateSkippedVersion, SettingsService.Current.UpdateInstallOnQuit,
                 SettingsService.Current.UpdateEarlyAccess))
         {
@@ -359,6 +368,13 @@ internal static class AutoUpdater
         }
 
         Ready = null;
+        // 开着的这一阵用户自己用安装包装过：盘上那份已经一样新或者更新，别换回去（mac installPrepared）
+        if (UpdateFlow.ReadVersion(Path.Combine(installDir, "KittyTools.exe")) is { } onDisk && !UpdateReleases.IsNewer(ready.Found, onDisk))
+        {
+            Log.Info($"update.quit-install-skipped on-disk={onDisk.Name}");
+            return;
+        }
+
         var result = UpdateFlow.Install(ready.Entry, installDir);
         if (!result.Ok)
         {
@@ -366,17 +382,17 @@ internal static class AutoUpdater
             return;
         }
 
-        SetupRecord.AfterUpdate(installDir, ready.Version);
+        SetupRecord.AfterUpdate(installDir, ready.Found.Version);
         try
         {
-            File.WriteAllText(Path.Combine(Paths.UpdatesDirectory, InstalledMarker), ready.Version);
+            File.WriteAllText(Path.Combine(Paths.UpdatesDirectory, InstalledMarker), ready.Found.Name);
         }
         catch (Exception ex)
         {
             Log.Warn($"update.marker-failed {ex.GetType().Name}");
         }
 
-        Log.Info($"update.installed-on-quit files={result.Installed.Count} version={ready.Version}");
+        Log.Info($"update.installed-on-quit files={result.Installed.Count} version={ready.Found.Name}");
     }
 
     /// <summary>
@@ -437,14 +453,12 @@ internal static class AutoUpdater
 
         var removed = UpdateInstaller.RemoveOldFiles(installDir);
         SetupRecord.RefreshSize(installDir);
-        // 预发布带着后缀（PLAN-v35）
-        var version = UpdateService.CurrentVersion();
-        Log.Info($"update.relaunched version={version} removed-old={removed}");
+        Log.Info($"update.relaunched version={UpdateService.CurrentVersion()} removed-old={removed}");
         // 升级时替用户保持了中文（PLAN-v37 A，mac AppDelegate+Startup「已更新到」那座岛）：说一声能换成英文
         var detail = SettingsService.KeptChinese
             ? L10n.Clauses(new[] { T("旧版本的文件已清理"), T("现在也有英文界面了，在 设置 › 通用「语言」里换") })
             : T("旧版本的文件已清理");
-        NoticeHost.Show(T("已更新到 {0}", version), detail, NoticeTone.Normal,
+        NoticeHost.Show(T("已更新到 {0}", FeedbackInfo.Version), detail, NoticeTone.Normal,
             NoticeActions.AppSettings("about", T("看更新了什么")));
     }
 
@@ -486,12 +500,6 @@ internal static class AutoUpdater
         var exe = Paths.ExecutablePath;
         return string.IsNullOrEmpty(exe) ? null : Path.GetDirectoryName(exe);
     }
-
-    private static string ArchitectureLabel() => RuntimeInformation.ProcessArchitecture switch
-    {
-        Architecture.Arm64 => "arm64",
-        _ => "x64",
-    };
 
     /// <summary>
     /// 把 UpdateFlow 的失败步映射成用户提示；日志里保留原始错误。

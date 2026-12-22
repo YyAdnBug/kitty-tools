@@ -1,5 +1,6 @@
 // 更新清单 windows-update.json（PLAN-v18 L12，照 mac UpdaterTests 里清单那几条）：解析出这个架构的 zip、坏清单当读不到、
-// 地址过不了白名单不认、403 / 429 认成限流；build-release.ps1 写的文件名、键和 App 读的一样。
+// 地址过不了白名单不认、403 / 429 认成限流；build-release.ps1、build-beta.ps1 写的文件名、键和 App 读的一样。
+// PLAN-v58：构建号可选、测试版的清单（windows-beta.json）必须有。
 using System.Runtime.CompilerServices;
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -12,11 +13,11 @@ public sealed class UpdateManifestTests
     private const string Hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     private const string Base = "https://github.com/YyAdnBug/kitty-tools/releases";
 
-    private static string Manifest(string version = "0.2.0", string? x64Url = null, string sha = Hash, string page = Base + "/tag/windows-v0.2.0", long size = 1000)
+    private static string Manifest(string version = "0.2.0", string? x64Url = null, string sha = Hash, string page = Base + "/tag/windows-v0.2.0", long size = 1000, string extra = "")
         => $$"""
             {
               "version": "{{version}}",
-              "page": "{{page}}",
+              "page": "{{page}}",{{extra}}
               "x64": { "url": "{{x64Url ?? $"{Base}/download/windows-v{version}/KittyTools-{version}-windows-x64.zip"}}", "sha256": "{{sha}}", "size": {{size}} },
               "arm64": { "url": "{{Base}}/download/windows-v{{version}}/KittyTools-{{version}}-windows-arm64.zip", "sha256": "{{Hash}}", "size": 900 }
             }
@@ -58,10 +59,43 @@ public sealed class UpdateManifestTests
     }
 
     [TestMethod]
+    public void BuildNumberIsOptionalButBetaNeedsIt()
+    {
+        // 期望值照 mac parsesManifest 里构建号那几条：可选，一到三段数字的字符串才认、不对就当没有（这一版照样认）；测试版的清单必须有
+        static UpdateOffer? Parse(string json, bool early = false)
+            => UpdateManifest.Parse(json, "x64", UpdateTrust.IsAllowedDownloadUrl, beta: early);
+        const string build = " \"build\": \"20261217.0630\",";
+        var plain = Parse(Manifest())!;
+        Assert.IsNull(plain.Build);
+        Assert.IsFalse(plain.Beta);
+        var built = Parse(Manifest(extra: build))!;
+        Assert.AreEqual("20261217.0630", built.Build);
+        Assert.AreEqual("0.2.0", UpdateFound.From(built).Name, "正式版只写版本号");
+        foreach (var bad in new[] { "\"1.2.3.4\"", "\"abc\"", "\"\"", "20261217" })
+        {
+            var offer = Parse(Manifest(extra: $" \"build\": {bad},"));
+            Assert.IsNotNull(offer, bad);
+            Assert.IsNull(offer.Build, bad);
+        }
+
+        const string zip = Base + "/download/" + UpdateManifest.BetaTag + "/KittyTools-beta-windows-x64.zip";
+        var beta = Parse(Manifest(x64Url: zip, extra: build), early: true)!;
+        Assert.IsTrue(beta.Beta);
+        Assert.AreEqual("0.2.0 (20261217.0630)", UpdateFound.From(beta).Name);
+        Assert.AreEqual("KittyTools-beta-windows-x64.zip", beta.AssetName);
+        Assert.IsNull(Parse(Manifest(x64Url: zip), early: true), "测试版没有构建号不认");
+        // 两份清单的包名不一样，放错了文件的都不认
+        Assert.IsNull(Parse(Manifest(extra: build), early: true));
+        Assert.IsNull(Parse(Manifest(x64Url: zip, extra: build)));
+    }
+
+    [TestMethod]
     public void ManifestUrlIsAnAllowedDownload()
     {
         Assert.IsTrue(UpdateTrust.IsAllowedDownloadUrl(UpdateManifest.Url), "白名单本来就认 releases/download 下的地址");
         StringAssert.EndsWith(UpdateManifest.Url, "/releases/download/windows-update/windows-update.json");
+        Assert.IsTrue(UpdateTrust.IsAllowedDownloadUrl(UpdateManifest.BetaUrl));
+        StringAssert.EndsWith(UpdateManifest.BetaUrl, "/releases/download/windows-beta/windows-beta.json");
     }
 
     // GitCode 那份清单的签名（PLAN-gitcode）：mac 的 sign-manifest.swift selftest 用一把临时钥匙（CryptoKit P-256）签的测试向量，
@@ -131,6 +165,21 @@ public sealed class UpdateManifestTests
         // PLAN-v45 R243：这一版的摘要两个键，名字和 Parse 读的一样（同 mac manifestCarriesSummary 那一条）
         StringAssert.Contains(script, "$manifest['summary'] = [string]$entry.summary");
         StringAssert.Contains(script, "$manifest['summaryEn'] = [string]$entry.summaryEn");
+
+        // 测试版频道（PLAN-v58，同 mac）：构建号写进包和清单，测试版的清单名、标签、包名两个脚本和 App 一样
+        StringAssert.Contains(script, "$informational = \"$version+$BuildNumber\"");
+        StringAssert.Contains(script, "$informational += '.beta'");
+        StringAssert.Contains(script, "build = $BuildNumber");
+        StringAssert.Contains(script, "\"$stem-windows-$($target.Label).zip\"");
+        StringAssert.Contains(script, "$stem = 'KittyTools-beta'");
+        Assert.AreEqual("KittyTools-beta-windows-arm64.zip", UpdateManifest.BetaAssetName("arm64"));
+        var beta = File.ReadAllText(Path.Combine(WindowsRoot(), "build-beta.ps1"));
+        StringAssert.Contains(beta, "\"KittyTools-beta-windows-$arch\"");
+        foreach (var text in new[] { script, beta })
+        {
+            StringAssert.Contains(text, "$tag = '" + UpdateManifest.BetaTag + "'");
+            StringAssert.Contains(text, "$manifestName = '" + UpdateManifest.BetaFileName + "'");
+        }
     }
 
     [TestMethod]

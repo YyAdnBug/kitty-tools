@@ -14,9 +14,9 @@ namespace KittyTools.Core;
 
 /// <summary>
 /// Sha256：清单里写的（PLAN-gitcode）。有它就只核它、不取 .sha256——GitCode 那份清单签过名、sha256 跟着可信，GitCode 上的 .sha256 没签名；
-/// 没有（API 那条路）才取 HashUrl。
+/// 没有（API 那条路）才取 HashUrl。Build：清单里写的构建号（PLAN-v58），有它就连它一起核（测试版的包每版同一个地址、同一个版本号）。
 /// </summary>
-public sealed record UpdatePlan(string Version, string ZipUrl, string? HashUrl, string AssetName, string? Sha256 = null);
+public sealed record UpdatePlan(string Version, string ZipUrl, string? HashUrl, string AssetName, string? Sha256 = null, string? Build = null);
 
 public enum UpdateStep
 {
@@ -43,7 +43,7 @@ public static class UpdateFlow
 {
     /// <summary>
     /// 跑完整条流水线。传输用调用方给的两个函数（正常是 UpdateHttp，测试可以给假的），
-    /// 版本号从 exe 的 FileVersionInfo 读，读不到就返回 <paramref name="readVersion"/> 的结果。
+    /// 版本号和构建号由 <paramref name="readVersion"/> 从解压出来的 exe 读（正常是 ReadVersion，读不到给 null）。
     /// 等于 PrepareAsync + Install（后台下好、退出时再装的那条路两步分开调，PLAN-v11 F7）。
     /// </summary>
     public static async Task<UpdateFlowResult> RunAsync(
@@ -53,7 +53,7 @@ public static class UpdateFlow
         string installDirectory,
         Func<string, string, Action<long, long?>?, CancellationToken, Task> downloadAsync,
         Func<string, CancellationToken, Task<string>> getTextAsync,
-        Func<string, Version?> readVersion,
+        Func<string, AppVersion?> readVersion,
         Action<long, long?>? progress = null,
         CancellationToken cancellationToken = default)
     {
@@ -77,7 +77,7 @@ public static class UpdateFlow
         string stagingDirectory,
         Func<string, string, Action<long, long?>?, CancellationToken, Task> downloadAsync,
         Func<string, CancellationToken, Task<string>> getTextAsync,
-        Func<string, Version?> readVersion,
+        Func<string, AppVersion?> readVersion,
         Action<long, long?>? progress = null,
         CancellationToken cancellationToken = default)
     {
@@ -122,14 +122,13 @@ public static class UpdateFlow
             }
 
             step = UpdateStep.Version;
-            var stagedVersion = readVersion(Path.Combine(entry, "KittyTools.exe"));
-            // 预发布（PLAN-v35 D5，0.7.0-beta.1）的程序集版本只有「-」前面那一段，按它核
-            // ponytail: 同一个核心号的两个预发布（beta.1 / beta.2）这里分不出来；包和 release 的对应靠 sha256，要分就读 ProductVersion 整串比
-            if (stagedVersion is null || stagedVersion.ToString(3) != UpdateReleases.CoreOf(plan.Version))
+            // 版本号对得上，清单写了构建号的连构建号一起（mac isGenuine）
+            var staged = readVersion(Path.Combine(entry, "KittyTools.exe"));
+            if (staged is null || staged.Version != plan.Version || (plan.Build is not null && staged.Build != plan.Build))
             {
                 return UpdateFlowResult.Failed(
                     UpdateStep.Version,
-                    $"更新包的版本对不上（期望 {plan.Version}，实际 {stagedVersion?.ToString(3) ?? "?"}）");
+                    $"更新包的版本对不上（期望 {plan.Version}+{plan.Build}，实际 {staged?.Version ?? "?"}+{staged?.Build}）");
             }
 
             return new UpdateFlowResult(true, UpdateStep.Version, null, Array.Empty<string>(), entry);
@@ -170,20 +169,13 @@ public static class UpdateFlow
         }
     }
 
-    /// <summary>从 exe 的版本资源读版本号（ProductVersion 常带 +hash，取前面能解析的部分）。</summary>
-    public static Version? ReadVersion(string exePath)
+    /// <summary>从 exe 的版本资源读是哪一版（ProductVersion，同正在跑的那一版的读法 UpdateReleases.Running）；读不出、不像版本号是 null。</summary>
+    public static AppVersion? ReadVersion(string exePath)
     {
         try
         {
-            var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(exePath);
-            var text = info.ProductVersion ?? info.FileVersion;
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                return null;
-            }
-
-            var cut = text.IndexOfAny(new[] { '+', '-', ' ' });
-            return Version.TryParse(cut < 0 ? text : text[..cut], out var version) ? version : null;
+            var version = UpdateReleases.Running(System.Diagnostics.FileVersionInfo.GetVersionInfo(exePath).ProductVersion, string.Empty);
+            return version.Version.Length == 0 ? null : version;
         }
         catch
         {
