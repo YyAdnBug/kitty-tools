@@ -153,17 +153,24 @@ import os
     defaults.set(overrides.sorted(), forKey: Prefs.menuBarTidyAXApps)
   }
 
-  /// 15–26：从面板点开时临时挪出来的图标，菜单关了挪回它原来的邻居旁边，一次只有一个
+  /// 15–26：从面板点开时临时挪出来的图标，菜单关了挪回它原来的邻居旁边，一次只有一个。借不出来、改成露出它那一段在原处点的
+  /// 也记在这里（neighbor 是 nil，不用挪回去）
   private struct Lent {
     let key: String
+    /// 图标自己的 App：26 上窗口归控制中心，弹窗要按它认
+    let pid: pid_t
     let window: MenuBarSections.StatusWindow
-    let neighbor: MenuBarSections.StatusWindow
+    let neighbor: MenuBarSections.StatusWindow?
     let strip: CGRect
     var before: Set<CGWindowID>
     let side: MenuBarSections.Side
     let name: String
+    /// 为了点它从 to 展开成了 from：还回去以后收回 to（中间用户自己换过就不管）
+    var undo: (from: MenuBarSections.State, to: MenuBarSections.State)?
   }
   @ObservationIgnored private var lent: Lent?
+  /// 这次运行里只借一个没借成、露出那一段才点开的：以后直接露出来点，不再先白等一两秒
+  @ObservationIgnored private var borrowFails = false
   @ObservationIgnored private var lentWait: Task<Void, Never>?
   /// 正在挪回去的那一趟（另起的 Task：叫它的那个被取消了也照样挪完；同时又要挪回去的等它）
   @ObservationIgnored private var returning: Task<Bool, Never>?
@@ -636,7 +643,7 @@ import os
       if seconds > 0 { try? await Task.sleep(for: .seconds(seconds)) }
       while !Task.isCancelled {
         guard let self, state != .collapsed else { return }
-        if !Self.pointerInMenuBar(), !MenuBarItems.menuIsOpen(), !captureHolds {
+        if !Self.pointerInMenuBar(), !MenuBarItems.menuIsOpen(), !captureHolds, lent == nil {
           return collapse()
         }
         try? await Task.sleep(for: .seconds(1))
@@ -1116,7 +1123,7 @@ import os
       loan = nil
     }
     movingIcon = true
-    let original = state
+    let original = loan?.undo?.to ?? state
     var success = false
     defer {
       movingIcon = false
@@ -2109,7 +2116,11 @@ import os
   private typealias Landing = (frame: CGRect, index: Int)
 
   private func windows(_ strip: CGRect, all: Bool = false) -> [Window] {
-    MenuBarMover.statusWindows(in: strip, dividers: dividers.ids, includingOffscreen: all)
+    let top = NSScreen.screens.first?.frame.maxY ?? 0
+    return MenuBarMover.statusWindows(
+      in: strip, dividers: dividers.ids,
+      lines: dividers.lineFrames.map { MenuBarSections.topLeft($0, top: top) },
+      includingOffscreen: all)
   }
 
   /// 自家的一扇（线、Kitty 图标）在窗口列表里是哪扇：先按窗口号认；26 起菜单栏图标的窗口都记在控制中心名下，认不出时按它在屏幕上的
@@ -2121,62 +2132,135 @@ import os
       of: getpid(), near: MenuBarSections.topLeft(frame, top: top), in: all)
   }
 
-  /// 15–26：先试原位，再只挪目标。借不到位置也保持分隔线不动，避免露出整段。
+  /// 15–26 点开一个图标：先只借它一个（borrow，整排不动）；借不成就把它那一段露出来、在原处点，露出来还在刘海或菜单后面的
+  /// 这时候再借一次；都不行收回原样，岛上说放不下。
+  /// 只借一个在 26 上靠不住（窗口归控制中心，推出屏幕的那扇认不认得出、拖不拖得动都看系统），原来借不成就直接说「放不下」，
+  /// 菜单栏明明空着（2026-12-22 用户截图）。演示模式要藏的在那一段里时不露（move 拦着）
   private func prepareLegacy(
     _ icon: Icon, at pointer: NSPoint, scope: MenuBarSections.Scope,
     operation id: Int
   ) async -> Landing? {
     guard let strip = MenuBarItems.strip(at: pointer),
       let candidate = MenuBarItems.candidates().first(where: { $0.pid == icon.pid }),
-      let fresh = await MenuBarItems.scan([candidate]).first, fresh.count == icon.count,
-      fresh.extras[icon.index] == icon.extra,
-      let frame = fresh.frames[safe: icon.index], !frame.isEmpty,
-      let section = dividers.section(of: frame),
+      let frame = await frame(of: icon, candidate), let section = dividers.section(of: frame),
       scope.includes(
         section,
         notched: MenuBarSections.coveredByNotch([frame], notches: MenuBarItems.notchesInAXSpace()))
-    else { return nil }
+    else {
+      Log.menuBarTidy.warning("点不开 \(icon.id)：读不到它的位置，或它已经不在这一段")
+      return nil
+    }
     let menus = await MenuBarItems.appMenus(
       pid: NSWorkspace.shared.frontmostApplication?.processIdentifier)
     let blocked =
       MenuBarItems.notchesInAXSpace()
       + MenuBarSections.replicated(menus, across: MenuBarItems.strips())
     guard current(id), permits(icon, scope) else { return nil }
-    let all = windows(strip, all: true)
-    let source = MenuBarSections.statusWindow(of: icon.pid, near: frame, in: all)
-    if let source {
-      if MenuBarSections.clickable(source, in: windows(strip), strip: strip, blocked: blocked),
-        let result = await landing(
-          candidate, icon, window: source, strip: strip, blocked: blocked, operation: id)
-      {
-        return result
-      }
-      let limit = blocked.filter { $0.intersects(strip) }.map(\.maxX).max() ?? strip.minX
-      if current(id), permits(icon, scope), block == nil,
-        let spot = MenuBarSections.returnSpot(for: source.id, in: all),
-        let neighbor = all.first(where: { $0.id == spot.neighbor }),
-        let line = dividers.lineMaxX,
-        let target = MenuBarSections.dropTarget(
-          width: source.frame.width, in: windows(strip),
-          rightOf: line, clearOf: max(strip.minX, limit), excluding: source.id)
-      {
-        let borrowed = Lent(
-          key: icon.id, window: source, neighbor: neighbor, strip: strip,
-          before: [], side: spot.side, name: icon.label)
-        let moved = await MenuBarMover.move(source, to: .leftOf, of: target)
-        if moved || MenuBarMover.frame(of: source.id) != source.frame {
-          lent = borrowed
-          if moved, current(id),
-            let result = await landing(
-              candidate, icon, window: source, strip: strip, blocked: blocked, operation: id)
-          {
-            return result
-          }
-          guard await returnLent() else { return nil }
-        }
-      }
+    let shown = MenuBarSections.revealing(section, from: state)
+    if !borrowFails || shown == state,
+      let result = await borrow(
+        icon, candidate, at: frame, in: section, strip: strip, blocked: blocked, scope: scope,
+        operation: id)
+    {
+      return result
     }
+    guard current(id), permits(icon, scope), lent == nil, block == nil else { return nil }
+    let undo = shown == state ? nil : (from: shown, to: state)
+    if undo != nil {
+      guard move(to: shown, announce: false) else { return nil }
+      rehide?.cancel()
+    }
+    var last: CGRect?
+    for _ in 0..<20 {
+      try? await Task.sleep(for: .milliseconds(50))
+      guard current(id), state == shown else { break }
+      guard let now = await self.frame(of: icon, candidate) else { continue }
+      if now == last, MenuBarSections.isShown(now, strips: [strip], notches: blocked) {
+        borrowFails = borrowFails || undo != nil
+        lent = Lent(
+          key: icon.id, pid: icon.pid, window: Window(id: 0, pid: icon.pid, frame: now),
+          neighbor: nil, strip: strip, before: [], side: .leftOf, name: icon.label, undo: undo)
+        Log.menuBarTidy.info("露出 \(section) 点开 \(icon.id)")
+        return (now, icon.index)
+      }
+      last = now
+    }
+    if undo != nil, state == shown, let last,
+      let result = await borrow(
+        icon, candidate, at: last, in: section, strip: strip, blocked: blocked, scope: scope,
+        operation: id)
+    {
+      lent?.undo = undo
+      return result
+    }
+    if let undo, isRunning, state == undo.from { move(to: undo.to, announce: false) }
     return nil
+  }
+
+  /// 这个图标此刻在哪（辅助功能的坐标）；个数、名字和面板上那一格对不上时 nil
+  private func frame(of icon: Icon, _ candidate: MenuBarItems.Candidate) async -> CGRect? {
+    guard let fresh = await MenuBarItems.scan([candidate]).first, fresh.count == icon.count,
+      fresh.extras[icon.index] == icon.extra, let frame = fresh.frames[safe: icon.index],
+      !frame.isEmpty
+    else { return nil }
+    return frame
+  }
+
+  /// 只借这一个：在屏上就直接点它，不在就发合成的 ⌘-拖挪到竖线右边放得下的地方。没成的原因和当时菜单栏上的窗口都进日志
+  /// （开发机是 27，26 上哪一步不行只能靠诊断包）：no window 认不出它的窗口、no return spot 找不到挪回去的位置、no room 竖线右边
+  /// 放不下、drag ignored ⌘-拖没拖动、moved … not confirmed 落点核对不上、moved … missed 没落在邻居左边；off = 不在屏上
+  private func borrow(
+    _ icon: Icon, _ candidate: MenuBarItems.Candidate, at frame: CGRect,
+    in section: MenuBarSections.Section, strip: CGRect, blocked: [CGRect],
+    scope: MenuBarSections.Scope, operation id: Int
+  ) async -> Landing? {
+    let all = windows(strip, all: true)
+    func fail(_ reason: String) -> Landing? {
+      let list = all.map { "\($0.id)/\($0.pid)\($0.onScreen ? "" : "off") \($0.frame)" }
+      Log.menuBarTidy.warning(
+        "借不出 \(icon.id)（进程 \(icon.pid)，\(section)，\(state)）：\(reason)；图标 \(frame)，菜单栏 \(strip)，线 \(dividers.ids) \(dividers.lineFrames)，挡着的 \(blocked)，窗口 \(list.joined(separator: "、"))"
+      )
+      return nil
+    }
+    guard let source = MenuBarSections.statusWindow(of: icon.pid, near: frame, in: all) else {
+      return fail("no window")
+    }
+    if MenuBarSections.clickable(source, in: windows(strip), strip: strip, blocked: blocked),
+      let result = await landing(
+        candidate, icon, window: source, strip: strip, blocked: blocked, operation: id)
+    {
+      return result
+    }
+    guard current(id), permits(icon, scope), block == nil else { return nil }
+    let limit = blocked.filter { $0.intersects(strip) }.map(\.maxX).max() ?? strip.minX
+    // 藏着的图标，右边的邻居也得在线的左边（最多就是线自己）：认漏了线的话，会挪回线右边、从此一直露着
+    guard let line = dividers.lineMaxX,
+      let spot = MenuBarSections.returnSpot(for: source.id, in: all),
+      let neighbor = all.first(where: { $0.id == spot.neighbor }),
+      section == .shown || neighbor.frame.minX < line
+    else { return fail("no return spot") }
+    guard
+      let target = MenuBarSections.dropTarget(
+        width: source.frame.width, in: windows(strip),
+        rightOf: line, clearOf: max(strip.minX, limit), excluding: source.id)
+    else { return fail("no room") }
+    let borrowed = Lent(
+      key: icon.id, pid: icon.pid, window: source, neighbor: neighbor, strip: strip,
+      before: [], side: spot.side, name: icon.label)
+    let moved = await MenuBarMover.move(source, to: .leftOf, of: target)
+    guard moved || MenuBarMover.frame(of: source.id) != source.frame else {
+      return fail("drag ignored")
+    }
+    lent = borrowed
+    if moved, current(id),
+      let result = await landing(
+        candidate, icon, window: source, strip: strip, blocked: blocked, operation: id)
+    {
+      return result
+    }
+    let now = MenuBarMover.frame(of: source.id) ?? .null
+    await returnLent()
+    return fail("moved \(now), \(moved ? "not confirmed" : "missed \(target.frame)")")
   }
 
   /// 目标窗口挪动后同一 App 内的序号也可能变。按窗口编号找回唯一的 AX 按钮，再读屏上窗口核验落点。
@@ -2208,7 +2292,7 @@ import os
     return nil
   }
 
-  /// 15–26：那个图标露不出来、也挪不出地方时岛上说一声
+  /// 那个图标露不出来、也挪不出地方时岛上说一声
   private func sayNoRoom() {
     island?.show(
       "它的图标没出来，菜单栏可能放不下了", detail: "把不常用的拖到双线（‖）左边，给它腾出地方", tone: .warning,
@@ -2219,7 +2303,7 @@ import os
   private func popupOpen(_ borrowed: Lent) -> Bool {
     if MenuBarItems.menuIsOpen() { return true }
     let icon = MenuBarMover.frame(of: borrowed.window.id) ?? borrowed.window.frame
-    return MenuBarItems.windows(of: borrowed.window.pid).contains { id, frame in
+    return MenuBarItems.windows(of: borrowed.pid).contains { id, frame in
       !borrowed.before.contains(id)
         && MenuBarSections.isPopup(frame, icon: icon, strip: borrowed.strip)
     }
@@ -2246,14 +2330,22 @@ import os
     returning = task
     let back = await task.value
     returning = nil
-    if isRunning { scan() }
+    if isRunning {
+      // 换状态自己会重读一遍（等线摆好）
+      if let undo = borrowed.undo, state == undo.from {
+        move(to: undo.to, announce: false)
+      } else {
+        scan()
+      }
+    }
     return back
   }
 
   private func moveBack(_ borrowed: Lent) async -> Bool {
+    guard let previous = borrowed.neighbor else { return true }
     let all = windows(borrowed.strip, all: true)
     if let window = all.first(where: { $0.matches(borrowed.window) }),
-      let neighbor = all.first(where: { $0.matches(borrowed.neighbor) }),
+      let neighbor = all.first(where: { $0.matches(previous) }),
       await MenuBarMover.move(window, to: borrowed.side, of: neighbor)
     {
       return true
