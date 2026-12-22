@@ -580,12 +580,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     // 新功能标记：打开设置窗也算打开了那一页（换了页时 SettingsRoot 的 onChange 也会来一次，重复的不写偏好）
     navigation.visit(navigation.page)
     if onboarding { navigation.showsOnboarding = true }
-    NSApp.setActivationPolicy(.regular)
-    window.makeKeyAndOrderFront(nil)
-    NSApp.activate()
-    // macOS 14 起 activate() 是协作式的，前台 App 不让出时可能到不了最前：退回旧 API
-    // （M3 验收实测三个入口，结论记进 mac-overlay-panel 技能）
-    if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
+    NSApp.bringForward(window)
   }
 
   func windowDidBecomeKey(_ notification: Notification) {
@@ -652,6 +647,18 @@ extension NSApplication {
       osMajor: ProcessInfo.processInfo.operatingSystemVersion.majorVersion, defaults: .standard)
   }
 
+  /// 普通窗口打开、切回来时共用（和下面的 leaveDockIfNoWindows 一对）：进程序坞和 ⌘Tab、还原最小化、放到最前当 key、激活本 App
+  func bringForward(_ window: NSWindow) {
+    setActivationPolicy(.regular)
+    if isHidden { unhideWithoutActivation() }
+    if window.isMiniaturized { window.deminiaturize(nil) }
+    window.makeKeyAndOrderFront(nil)
+    activate()
+    // macOS 14 起 activate() 是协作式的，前台 App 不让出时可能到不了最前：退回旧 API
+    // （M3 验收实测三个入口，结论记进 mac-overlay-panel 技能）
+    if !isActive { activate(ignoringOtherApps: true) }
+  }
+
   /// 普通窗口关闭时共用：macOS 26 从启动起保持 .regular 到退出，避免切换策略后浮层丢键盘；
   /// 其他系统等最后一扇普通窗口关闭后切回 .accessory，收起程序坞图标。
   func leaveDockIfNoWindows(closing: NSWindow) {
@@ -660,10 +667,31 @@ extension NSApplication {
     if !Self.hasOrdinaryWindow(in: windows, besides: closing) { setActivationPolicy(.accessory) }
   }
 
-  /// 除了正在关的那个，还有没有开着的普通窗口（纯函数）：看得见、能当主窗口的（带标题栏的）；浮层、岛、遮罩、钉图都是
-  /// 面板或无边框窗口，当不了主窗口；挂着的表单（sheet）不算
-  static func hasOrdinaryWindow(in windows: [NSWindow], besides closing: NSWindow) -> Bool {
-    windows.contains { $0 !== closing && $0.isVisible && $0.canBecomeMain && !$0.isSheet }
+  /// 除了正在关的那个，还有没有开着的普通窗口：有就留在程序坞和 ⌘Tab 里
+  static func hasOrdinaryWindow(in windows: [NSWindow], besides closing: NSWindow? = nil) -> Bool {
+    windows.contains { $0 !== closing && $0.isOpenOrdinary }
+  }
+}
+
+extension NSWindow {
+  /// 开着的普通窗口（设置窗、全部便签、截图历史、修剪录屏、日志、文字稿）：要不要进程序坞和 ⌘Tab、窗口切换器列不列自己的，都看它。
+  /// 浮层、岛、遮罩、钉图都是面板或无边框窗口，挂着的表单（sheet）也不算
+  var isOpenOrdinary: Bool {
+    guard styleMask.contains(.titled), !(self is NSPanel), !isSheet else { return false }
+    return Self.isOpen(
+      visible: isVisible, miniaturized: isMiniaturized, appHidden: NSApp.isHidden,
+      place: WindowServer.place(of: CGWindowID(clamping: windowNumber)))
+  }
+
+  /// 开着没有（纯函数）：最小化的、⌘H 藏起来的 isVisible 都是 false，照样算开着。藏着时关掉却还留着的窗口 isVisible 也是
+  /// false，靠窗口服务器分：关掉的哪个桌面都不在，藏起来的还在原来的桌面上（2026-12-22 macOS 27.3 实测）
+  static func isOpen(
+    visible: Bool, miniaturized: Bool, appHidden: Bool,
+    place: @autoclosure () -> WindowServer.Place?
+  ) -> Bool {
+    if visible || miniaturized { return true }
+    guard appHidden, let place = place() else { return false }
+    return place != .nowhere
   }
 }
 

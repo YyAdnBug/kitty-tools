@@ -21,4 +21,21 @@ struct DockIconTests {
     #expect(!NSApplication.keepsDockIcon(osMajor: 27, defaults: defaults))
     #expect(Prefs.defaults[Prefs.dockIconOnTahoe] as? Bool == true)
   }
+
+  /// 普通窗口开着没有：最小化的、⌘H 藏起来的 isVisible 是 false 也算开着；藏着时关掉却还留着的（哪个桌面都不在）、
+  /// 问不到桌面的不算；没藏着时不问桌面
+  @Test func minimizedAndHiddenWindowsCountAsOpen() {
+    func isOpen(
+      _ visible: Bool = false, miniaturized: Bool = false, hidden: Bool = false,
+      place: WindowServer.Place? = .current
+    ) -> Bool {
+      NSWindow.isOpen(
+        visible: visible, miniaturized: miniaturized, appHidden: hidden, place: place)
+    }
+    #expect(isOpen(true))
+    #expect(isOpen(miniaturized: true, place: nil))
+    #expect(isOpen(hidden: true) && isOpen(hidden: true, place: .other))
+    #expect(!isOpen(hidden: true, place: .nowhere) && !isOpen(hidden: true, place: nil))
+    #expect(!isOpen())
+  }
 }
