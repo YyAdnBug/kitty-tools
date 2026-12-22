@@ -50,6 +50,9 @@ internal static class RecordCamera
 
     public static bool IsShown => CameraBubble.IsVisible;
 
+    /// <summary>截图自检：悬停控件的窗口（没建过是 0）。</summary>
+    internal static IntPtr ControlsHandle => _controls?.Handle ?? IntPtr.Zero;
+
     /// <summary>录制中从控制条打开、还没开起来（小窗还没露）。</summary>
     public static bool IsOpening => !CameraBubble.IsVisible && _opening is not null;
 
@@ -393,6 +396,18 @@ internal static class RecordCamera
         else
         {
             NoticeHost.Show(T("摄像头这会儿开不了"), T("可能被别的 App 占着，等一下再试"), NoticeTone.Warning);
+        }
+    }
+
+    /// <summary>
+    /// 自检：--record-test（录一扇窗口）、--record-region（录一块屏幕）带 --record-camera 时，开录后像点了控制条那颗一样打开；
+    /// 配 KITTY_FAKE_CAMERA=pattern 不用真的摄像头，看录出来的视频里有没有小窗、左蓝右粉（已经翻转）。
+    /// </summary>
+    internal static void ToggleForProbe()
+    {
+        if (RecordingHost.IsRecording && !IsShown && Environment.GetCommandLineArgs().Contains("--record-camera", StringComparer.OrdinalIgnoreCase))
+        {
+            _ = ToggleAsync();
         }
     }
 

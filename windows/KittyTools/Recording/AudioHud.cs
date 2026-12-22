@@ -126,9 +126,10 @@ internal sealed partial class AudioHud
         };
 
         // ---- 录着：[● 0:42][没听到声音][电平] ｜ [⏸] ｜ [✕][■]
-        _timer = new TickerText(13, new SolidColorBrush(Theme.Shot.HudText), animated: !Motion.Reduced, direction: 1, fontWeight: Microsoft.UI.Text.FontWeights.SemiBold)
+        _timer = new TickerText(13, new SolidColorBrush(HudParts.Text), animated: !Motion.Reduced, direction: 1, fontWeight: Microsoft.UI.Text.FontWeights.SemiBold)
         {
             HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
             Text = "0:00",
         };
         _microphoneName = new TextBlock
@@ -137,29 +138,34 @@ internal sealed partial class AudioHud
             LineHeight = 13,
             LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
             Foreground = new SolidColorBrush(HudParts.Secondary),
+            // 和计时的字左边对齐（红点那一格 10 + 间距 5）
+            Margin = new Thickness(15, 0, 0, 0),
             MaxWidth = 160,
             TextTrimming = TextTrimming.CharacterEllipsis,
             Visibility = Visibility.Collapsed,
-        };
-        var clock = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 6,
-            VerticalAlignment = VerticalAlignment.Center,
-            Children =
-            {
-                _dot.View,
-                new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { _timer, _microphoneName } },
-            },
         };
         _hint = new TextBlock
         {
             Foreground = new SolidColorBrush(HudParts.Caution),
             FontSize = 11,
+            FontWeight = Microsoft.UI.Text.FontWeights.Medium,
+            // 和计时隔 6（同 mac）
+            Margin = new Thickness(1, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
             MaxWidth = 120,
             TextTrimming = TextTrimming.CharacterEllipsis,
             Visibility = Visibility.Collapsed,
+        };
+        // 上面一行 [红点][计时][橙字]、下面一行麦克风的名字（mac makeClock）：红点对着计时那一行，不是两行的中间；边距同录屏的控制条
+        var clock = new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(7, 0, 6, 0),
+            Children =
+            {
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children = { _dot.View, _timer, _hint } },
+                _microphoneName,
+            },
         };
         var meter = new StackPanel
         {
@@ -167,7 +173,8 @@ internal sealed partial class AudioHud
             Spacing = 2,
             Height = 20,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(4, 0, 4, 0),
+            // mac 的电平视图 96 宽、第一根从 2 开始、最后一根贴着右边
+            Margin = new Thickness(2, 0, 0, 0),
         };
         for (var index = 0; index < MeterBars; index++)
         {
@@ -219,7 +226,7 @@ internal sealed partial class AudioHud
             VerticalAlignment = VerticalAlignment.Center,
             Children =
             {
-                clock, _hint, meter, HudParts.Separator(), _pause, HudParts.Separator(), _discard, stop,
+                clock, meter, HudParts.Separator(), _pause, HudParts.Separator(), _discard, stop,
             },
         };
 
@@ -231,8 +238,8 @@ internal sealed partial class AudioHud
         {
             RequestedTheme = ElementTheme.Dark,
             Background = new SolidColorBrush(Theme.Shot.HudBackground),
-            // 左 8、右 6（mac 栏的 edgeInsets：右端是圆钮，多留一点）
-            Padding = new Thickness(8, 4, 6, 4),
+            // 左 4、右 6（mac 栏的 edgeInsets：右端是圆钮，多留一点）
+            Padding = new Thickness(4, 4, 6, 4),
             Child = _content,
         };
         // 读屏：整条是「录音控制」，读数「已录 0:42」（mac）
@@ -451,11 +458,11 @@ internal sealed partial class AudioHud
         }
     }
 
-    /// <summary>从左（最旧，HUD 的第三级字色）到右（最新，白）。</summary>
+    /// <summary>从左（最旧，HUD 的第三级字色）到右（最新，主字色）。</summary>
     private static Windows.UI.Color Fade(double fraction)
     {
         var faint = HudParts.Faint;
-        var alpha = (byte)Math.Round(faint.A + (255 - faint.A) * Math.Clamp(fraction, 0, 1));
+        var alpha = (byte)Math.Round(faint.A + (HudParts.Text.A - faint.A) * Math.Clamp(fraction, 0, 1));
         return Windows.UI.Color.FromArgb(alpha, 255, 255, 255);
     }
 
@@ -480,11 +487,11 @@ internal sealed partial class AudioHud
                 : null);
         var paused = AudioHost.IsPaused;
         var title = paused ? T("继续录音") : T("暂停录音");
-        HudParts.SetIcon(_pause, paused ? Glyphs.Play : Glyphs.Pause, Theme.Shot.HudText);
+        HudParts.SetIcon(_pause, paused ? Glyphs.Play : Glyphs.Pause, HudParts.Text);
         HudParts.Describe(_pause, title, title);
         _dot.Show(paused);
-        _timer.Opacity = paused ? 0.7 : 1;
-        HudParts.SetIcon(_discard, Glyphs.Close, _armed ? Theme.Shot.Danger : Theme.Shot.HudText);
+        _timer.Opacity = paused ? HudParts.PausedOpacity : 1;
+        HudParts.SetIcon(_discard, Glyphs.Close, _armed ? HudParts.Danger : HudParts.Text);
         HudParts.Describe(_discard, _armed ? T("再点一次放弃，不会保存") : T("放弃录音（不保存）"),
             _armed ? T("再点一次放弃") : T("放弃录音"));
         HudParts.Describe(_close, AudioHost.HoldsEscape ? T("关闭（Esc）") : T("关闭"), T("关闭"));
@@ -511,7 +518,7 @@ internal sealed partial class AudioHud
 
     private static void ShowSource(Button button, bool on, string glyph, string offGlyph, string name, string? onState = null)
     {
-        HudParts.SetIcon(button, on ? glyph : offGlyph, on ? Theme.Shot.Accent : Theme.Shot.HudText);
+        HudParts.SetIcon(button, on ? glyph : offGlyph, on ? Theme.Shot.Accent : HudParts.Text);
         var state = on ? onState ?? T("{0}：开", name) : T("{0}：关", name);
         HudParts.Describe(button, state, state);
     }

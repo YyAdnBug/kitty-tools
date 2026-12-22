@@ -105,7 +105,7 @@ internal sealed partial class RecordingHud
         // ---- 倒数态：[3 秒后开始] ｜ [✕]
         _countdownNumber = new TextBlock
         {
-            Foreground = new SolidColorBrush(Theme.Shot.HudText),
+            Foreground = new SolidColorBrush(HudParts.Text),
             FontSize = 22,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center,
@@ -127,7 +127,7 @@ internal sealed partial class RecordingHud
             },
             Height = 32,
             MinHeight = 0,
-            Padding = new Thickness(6, 0, 6, 0),
+            Padding = new Thickness(8, 0, 8, 0),
             CornerRadius = new CornerRadius(12),
             Background = new SolidColorBrush(Colors.Transparent),
             BorderThickness = new Thickness(0),
@@ -148,28 +148,34 @@ internal sealed partial class RecordingHud
         };
 
         // ---- 录制态：[● 0:12][声音图标 / GIF] ｜ [⏸] ｜ [✕][■]
-        _timer = new TickerText(13, new SolidColorBrush(Theme.Shot.HudText), animated: !Motion.Reduced, direction: 1, fontWeight: Microsoft.UI.Text.FontWeights.SemiBold)
+        _timer = new TickerText(13, new SolidColorBrush(HudParts.Text), animated: !Motion.Reduced, direction: 1, fontWeight: Microsoft.UI.Text.FontWeights.SemiBold)
         {
             VerticalAlignment = VerticalAlignment.Center,
             Text = "0:00",
         };
+        // 红点离栏边 12、和计时隔 6、计时右边留 6（mac makeClock）；红点那一格 10 宽、点 8，两边各多出来的 1 从边距里扣掉
         var clock = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 6,
+            Spacing = 5,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 4, 0),
+            Margin = new Thickness(7, 0, 6, 0),
             Children = { _dot.View, _timer },
         };
-        _systemIcon = new FontIcon { FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
-        _microphoneIcon = new FontIcon { FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+        _systemIcon = SourceIcon();
+        _microphoneIcon = SourceIcon();
+        // 两个声音图标各占 20、隔 2，右边留 4（mac makeSound）
         _sources = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 6,
+            Spacing = 2,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(2, 0, 4, 0),
-            Children = { _systemIcon, _microphoneIcon },
+            Margin = new Thickness(0, 0, 4, 0),
+            Children =
+            {
+                new Grid { Width = 20, Children = { _systemIcon } },
+                new Grid { Width = 20, Children = { _microphoneIcon } },
+            },
         };
         // 录成 GIF 的只读小标（mac makeGIFTag：28 × 32 + 右边 4，强调色实心）
         _gifTag = new Grid
@@ -221,8 +227,8 @@ internal sealed partial class RecordingHud
         {
             RequestedTheme = ElementTheme.Dark,
             Background = new SolidColorBrush(Theme.Shot.HudBackground),
-            // 左 8、右 6（mac 栏的 edgeInsets：右端是圆钮，多留一点）
-            Padding = new Thickness(8, 4, 6, 4),
+            // 左 4、右 6（mac 栏的 edgeInsets：右端是圆钮，多留一点）；计时、倒数的字各自再留 8
+            Padding = new Thickness(4, 4, 6, 4),
             Child = _content,
         };
         // 读屏：整条是「录屏控制」，读数「已录 0:12」（mac RecordingHUD 的组名和值）
@@ -463,15 +469,22 @@ internal sealed partial class RecordingHud
 
         var paused = RecordingHost.IsPaused;
         var title = paused ? T("继续录屏") : T("暂停录屏");
-        HudParts.SetIcon(hud._pause, paused ? Glyphs.Play : Glyphs.Pause, Theme.Shot.HudText);
+        HudParts.SetIcon(hud._pause, paused ? Glyphs.Play : Glyphs.Pause, HudParts.Text);
         HudParts.Describe(hud._pause, title, title);
         hud._dot.Show(paused);
-        hud._timer.Opacity = paused ? 0.7 : 1;
+        hud._timer.Opacity = paused ? HudParts.PausedOpacity : 1;
         hud._timer.Text = RecordingHost.Elapsed;
         hud.Speak();
         HudParts.Announce(hud._root, paused ? T("已暂停") : T("已继续"));
         hud.Fit();
     }
+
+    private static FontIcon SourceIcon() => new()
+    {
+        FontSize = 13,
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Center,
+    };
 
     /// <summary>两个只读的声音图标（R7）：录不录跟着开录时的设置，备注里说哪一路断了就把那个图标换成橙色带斜杠的。</summary>
     private void Refresh(double growRightDip = 0)
@@ -565,7 +578,7 @@ internal sealed partial class RecordingHud
 
         _armed = true;
         _armedAt = now;
-        HudParts.SetIcon(_abandon, Glyphs.Close, Theme.Shot.Danger);
+        HudParts.SetIcon(_abandon, Glyphs.Close, HudParts.Danger);
         HudParts.Describe(_abandon, T("再点一次放弃，不会保存"), T("再点一次放弃"));
         HudParts.Announce(_root, T("再点一次放弃，不会保存"));
     }
@@ -573,7 +586,7 @@ internal sealed partial class RecordingHud
     private void Disarm()
     {
         _armed = false;
-        HudParts.SetIcon(_abandon, Glyphs.Close, Theme.Shot.HudText);
+        HudParts.SetIcon(_abandon, Glyphs.Close, HudParts.Text);
         HudParts.Describe(_abandon, T("放弃录制（不保存）"), T("放弃录制"));
     }
 

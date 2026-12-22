@@ -52,9 +52,6 @@ internal static unsafe partial class CameraBubble
     /// <summary>露回来之后这一小会儿仍算「让开着」：录屏抓到的画面比屏幕慢一两帧，这几帧里还没有它。</summary>
     private const int UncoverLagMs = 100;
 
-    /// <summary>没有画面时看见的底（mac Style.HUD.solidFill：不透明的 HUD 深色）。</summary>
-    private static readonly Color Fill = Color.FromArgb(255, 28, 28, 28);
-
     /// <summary>边上那一圈（mac white 0.25、0.5 点 = 视网膜屏上一个像素）。</summary>
     private static readonly Color Rim = Color.FromArgb(64, 255, 255, 255);
 
@@ -486,7 +483,8 @@ internal static unsafe partial class CameraBubble
             ds.DrawImage(shadow, 0, (float)(ShadowDrop * scale));
         }
 
-        ds.FillCircle(center, radius, Fill);
+        // 没有画面时看见的底
+        ds.FillCircle(center, radius, HudParts.Solid);
         var box = new Windows.Foundation.Rect(center.X - radius, center.Y - radius, diameter, diameter);
         if (image is not null)
         {

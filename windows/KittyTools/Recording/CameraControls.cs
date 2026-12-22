@@ -80,7 +80,7 @@ internal sealed partial class CameraControls
         {
             var title = RecordCameraRules.Title(size);
             var on = size == current;
-            dot.Fill = new SolidColorBrush(on ? Theme.Shot.Accent : Theme.Shot.HudLabel);
+            dot.Fill = new SolidColorBrush(on ? Theme.Shot.Accent : HudParts.Text);
             var described = on ? T("{0}（现在）", title) : title;
             HudParts.Describe(button, described, described);
         }

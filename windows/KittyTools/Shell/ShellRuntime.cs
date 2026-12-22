@@ -336,6 +336,7 @@ internal sealed class ShellRuntime
                     RecordingHost.StartRegion(TestPatternWindow.PrimaryBounds());
                 }
 
+                RecordCamera.ToggleForProbe();
                 var effects = Environment.GetCommandLineArgs()
                     .Contains("--record-effects", StringComparer.OrdinalIgnoreCase);
                 var resizeTest = Environment.GetCommandLineArgs()
@@ -925,6 +926,7 @@ internal sealed class ShellRuntime
             DispatcherQueue.GetForCurrentThread()?.TryEnqueue(async () =>
             {
                 RecordingHost.StartRegion(new PixelBounds(100, 100, 900, 700));
+                RecordCamera.ToggleForProbe();
                 await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(regionSeconds, 1, 60)));
                 RecordingHost.Stop();
             });
