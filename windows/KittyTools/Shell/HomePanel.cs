@@ -229,7 +229,10 @@ internal sealed partial class HomePanel : Window
         Log.Info($"home.show tray={tray is not null} keyboard={keyboard} tiles={_tiles.Count} off={_offCount}");
     }
 
-    /// <summary>入场：从托盘打开时从任务栏那边滑进来；快捷键打开同剪贴板面板（往下落，开了「挤压弹开」就挤压弹开）。</summary>
+    /// <summary>
+    /// 入场：原地淡入（mac 2026-12-21 起面板都不再往下落，同 OverlayWindow.Enter；从托盘打开原来从任务栏那边滑进来，PLAN-v47 一起去掉）；
+    /// 快捷键打开、开了「挤压弹开」时挤压弹开。
+    /// </summary>
     private void Enter(TaskbarEdge? edge)
     {
         if (!_visible)
@@ -237,31 +240,13 @@ internal sealed partial class HomePanel : Window
             return;
         }
 
-        switch (edge)
+        if (edge is null && SettingsService.Current.PanelSqueezeEntrance)
         {
-            case TaskbarEdge.Bottom:
-                Motion.Entrance(_content, rise: 16);
-                break;
-            case TaskbarEdge.Top:
-                Motion.Entrance(_content, rise: -16);
-                break;
-            case TaskbarEdge.Left:
-                Motion.Entrance(_content, rise: 0, slide: -16);
-                break;
-            case TaskbarEdge.Right:
-                Motion.Entrance(_content, rise: 0, slide: 16);
-                break;
-            default:
-                if (SettingsService.Current.PanelSqueezeEntrance)
-                {
-                    Motion.SqueezeIn(_content);
-                }
-                else
-                {
-                    Motion.Entrance(_content);
-                }
-
-                break;
+            Motion.SqueezeIn(_content);
+        }
+        else
+        {
+            Motion.Appear(_content);
         }
     }
 

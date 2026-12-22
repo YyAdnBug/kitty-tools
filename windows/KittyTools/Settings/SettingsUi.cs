@@ -1157,16 +1157,16 @@ internal static class SettingsUi
     }
 
     /// <summary>
-    /// 更新日志条目前的种类标签（同 mac 关于页的 ChangeRow）：新增绿、修复橙、性能紫、界面蓝，字是种类色、底是同色 12%。
+    /// 更新日志条目前的种类标签（同 mac 关于页的 ChangeRow）：新增绿、修复橙、性能紫、界面蓝（系统色，不是功能的颜色），字是种类色、底是同色 12%。
     /// </summary>
     public static Border TypeTag(string? type)
     {
         var (label, color) = type switch
         {
-            "feat" => (T("新增"), Theme.Family.Translate),
-            "fix" => (T("修复"), Theme.Family.Shortcut),
-            "perf" => (T("性能"), Theme.Family.Launcher),
-            "ui" => (T("界面"), Theme.Family.Clipboard),
+            "feat" => (T("新增"), Theme.Value(0x34C759, 0x30D158)),
+            "fix" => (T("修复"), Theme.Value(0xFF9500, 0xFF9F0A)),
+            "perf" => (T("性能"), Theme.Value(0xAF52DE, 0xBF5AF2)),
+            "ui" => (T("界面"), Theme.Value(0x007AFF, 0x0A84FF)),
             _ => (type ?? string.Empty, Theme.Family.General),
         };
         return new Border

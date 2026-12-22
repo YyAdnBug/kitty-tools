@@ -108,60 +108,51 @@ internal static class Theme
     }
 
     /// <summary>
-    /// 功能家族色（PLAN-v7 §2.1）：只用在图标块上。颜色取苹果系统色，浅 / 深各一档。
-    /// 启动器里每种行再细分一档浅色块（不透明度的衬底），也在这一处。
+    /// 功能的颜色（PLAN-v47，照 mac 界面做减法 A1 A2，2026-12-22）：一个分组一种、组内靠图形区分，原来一个功能一种、多到认不出谁是谁。
+    /// 分组就是设置侧栏的两组和插件页的四组。**新功能进哪组就用哪组的，不再调新色**；红只留给危险操作和「正在录」，粉是强调色，这里都不用。
+    /// 只用在图标块上；颜色取苹果系统色，浅 / 深各一档。
     /// </summary>
     public static class Family
     {
-        public static Color Clipboard => Value(0x007AFF, 0x0A84FF);
-        public static Color Launcher => Value(0xAF52DE, 0xBF5AF2);
-        public static Color Capture => Value(0xFF2D55, 0xFF375F);
-        public static Color Translate => Value(0x34C759, 0x30D158);
-        public static Color Shortcut => Value(0xFF9500, 0xFF9F0A);
-        public static Color General => Value(0x8E8E93, 0x98989D);
-        public static Color Url => Value(0x30B0C7, 0x40C8E0);
-        public static Color Search => Value(0x5856D6, 0x5E5CE6);
+        /// <summary>文字与搜索：剪贴板、启动器（命令、网址、搜索、计算）、翻译（systemBlue）。</summary>
+        public static Color Text => Value(0x007AFF, 0x0A84FF);
 
-        /// <summary>状态屏：告示牌的木色（mac systemBrown）。</summary>
-        public static Color StatusScreen => Value(0xA2845E, 0xAC8E68);
+        /// <summary>截图与录制（systemOrange）；色块上的符号用黑（<see cref="OnTile"/>）。</summary>
+        public static Color Capture => Value(0xFF9500, 0xFF9F0A);
 
-        /// <summary>提醒：自定义的琥珀色（mac 系统色用完了、红是危险色）。</summary>
-        public static Color Reminders => Value(0xE69914, 0xF5AD38);
-
-        /// <summary>便签：系统黄（mac Style.Family.notes = systemYellow）；色块上的符号用黑（mac onTile）。</summary>
+        /// <summary>记录与提醒：片段、便签、提醒（systemYellow）；色块上的符号用黑。</summary>
         public static Color Notes => Value(0xFFCC00, 0xFFD60A);
 
-        /// <summary>保持唤醒：自定义的靛紫（mac Style.Family.keepAwake，夜里也醒着；比系统靛蓝偏紫、比启动器的紫偏蓝）。</summary>
-        public static Color KeepAwake => Value(0x6B5CDB, 0x998CFF);
+        /// <summary>桌面：资源管理器右键、窗口布局、窗口切换器、顶部胶囊。偏绿的青（mac Style.Family.desktop：系统的 teal 偏蓝，和文字那组分不开）。</summary>
+        public static Color Desktop => Value(0x17A39C, 0x219E95);
 
-        /// <summary>睡眠关蓝牙：自定义的午夜蓝（mac Style.Family.bluetoothSnooze，蓝牙的蓝压暗，夜里睡着）。</summary>
-        public static Color BluetoothSnooze => Value(0x264DAD, 0x6E91F5);
+        /// <summary>键盘与鼠标：快捷键、App 快捷键、鼠标按键、平滑滚动。石板蓝（mac Style.Family.input），比通用的灰看得出偏蓝。</summary>
+        public static Color Input => Value(0x617899, 0x758CB0);
 
-        /// <summary>平滑滚动：自定义的橄榄绿（mac Style.Family.smoothScroll，和翻译的系统绿分得开：偏黄、偏暗）。</summary>
-        public static Color SmoothScroll => Value(0x6B9429, 0x99C752);
+        /// <summary>睡眠与屏幕：状态屏、保持唤醒、睡眠关蓝牙（systemIndigo）。</summary>
+        public static Color Display => Value(0x5856D6, 0x5E5CE6);
 
-        /// <summary>资源管理器右键：石板蓝（mac Style.Family.finderMenu 0.33/0.47/0.62、深色 0.47/0.61/0.76）。</summary>
-        public static Color FinderMenu => Value(0x54789E, 0x789CC2);
+        /// <summary>不归哪一组的：通用、插件页、授权、应用、文件（systemGray）。</summary>
+        public static Color General => Value(0x8E8E93, 0x98989D);
 
+        /// <summary>种类 / 功能 / 插件的键（启动器的种类、设置页的 tag、Features.Key）→ 那一组的颜色。新键在这里归组，别另写颜色。</summary>
         public static Color For(string key) => key switch
         {
-            "clipboard" => Clipboard,
-            "launcher" or "command" => Launcher,
-            "capture" or "screenshot" or "recording" => Capture,
-            "translate" => Translate,
-            // App 快捷键（插件，PLAN-v32）：键盘的橙（mac Style.Family.keyboard 就是快捷键页那一色）；插件的键也当家族名用（「添加…插件」那一行）
-            "shortcut" or "hotkey" or "calculator" or "appShortcuts" => Shortcut,
-            "url" => Url,
-            "search" or "web" => Search,
-            "statusScreen" => StatusScreen,
-            "reminders" => Reminders,
-            "notes" => Notes,
-            "keepAwake" => KeepAwake,
-            "bluetoothSnooze" => BluetoothSnooze,
-            "smoothScroll" => SmoothScroll,
-            "finderMenu" => FinderMenu,
+            "text" or "clipboard" or "launcher" or "command" or "translate" or "calculator" or "url" or "search" or "web" => Text,
+            "capture" or "screenshot" or "recording" or "record" => Capture,
+            "notes" or "reminders" or "snippets" => Notes,
+            "desktop" or "finderMenu" or "windowLayout" or "windowSwitcher" or "island" => Desktop,
+            "input" or "shortcut" or "hotkey" or "hotkeys" or "appShortcuts" or "smoothScroll" or "mouseButtons" => Input,
+            "display" or "statusScreen" or "keepAwake" or "bluetoothSnooze" => Display,
             _ => General,
         };
+
+        /// <summary>种类色块上的符号色（mac Style.Family.onTile）：白；黄、橙上白色只有约 1.5:1 / 2.2:1，换成黑 85%。</summary>
+        public static Color OnTile(string key)
+        {
+            var color = For(key);
+            return color.Equals(Notes) || color.Equals(Capture) ? Color.FromArgb(217, 0, 0, 0) : Color.FromArgb(255, 255, 255, 255);
+        }
 
         /// <summary>图标块的衬底色：家族色压到 12% 左右（旧的淡底画法，过渡期保留）。</summary>
         public static Brush Tint(Color color, byte alpha = 28)
@@ -383,6 +374,34 @@ internal static class Theme
         return new SolidColorBrush(fallback);
     }
 
+    /// <summary>
+    /// 字号只有六档（PLAN-v47，照 mac Style.FontSize，界面做减法 A6，2026-12-22：原来写死的有二十多种，差 1 点分不出主次）。
+    /// **界面里的字不写数字，从这里取**。换算照 PLAN-v7 §2.1：Segoe UI 同号的字比 SF 小一圈，20 以下各加 1（11 / 13 / 15 → 12 / 14 / 16），
+    /// 20、28 和等宽 12 不动——正好也是 Windows 自己的 Caption / Body / Subtitle / Title。选中不换字重；主次先靠颜色和字重分，不再加一档字号。
+    /// 不归它管的：符号（按各自的格子定）、键帽（10.5）、角标、缩略图和预览里画的小件、顶部胶囊、截图工具栏和 HUD、长截图面板、
+    /// 状态屏的告示大字、用户自己能选字号的便签正文。
+    /// </summary>
+    public static class Size
+    {
+        /// <summary>说明、元信息、底栏、计数、分组标题、小标签（mac caption 11）。</summary>
+        public const double Caption = 12;
+
+        /// <summary>正文、按钮、控件、剪贴板行标题（mac body 13）。</summary>
+        public const double Body = 14;
+
+        /// <summary>启动器行标题、空状态标题、搜索框，和要读的长文字（译文）（mac title 15）。</summary>
+        public const double Title = 16;
+
+        /// <summary>小标题、搜索线、词头、颜色 HEX、便签标题框（mac heading 20）。</summary>
+        public const double Heading = 20;
+
+        /// <summary>大数字（计算结果）、整页的标题（关于页、引导）（mac figure 28）。</summary>
+        public const double Figure = 28;
+
+        /// <summary>代码、路径（等宽，同一个字号看着比正文大，所以小一点）（mac code 12）。</summary>
+        public const double Code = 12;
+    }
+
     /// <summary>PLAN-v7 §2.1：从 Styles.xaml 取字号；取不到给 14。</summary>
     public static double FontSize(string key)
         => Application.Current?.Resources.TryGetValue(key, out var value) == true && value is double size
@@ -552,7 +571,7 @@ internal static class Theme
             "ai:azure" => Color.FromArgb(255, 0, 120, 212),
             "ai:anthropic" => Color.FromArgb(255, 209, 128, 69),
             "ai:openai" => Color.FromArgb(255, 16, 163, 127),
-            _ => Family.Launcher,
+            _ => Family.Text,
         };
         return new SolidColorBrush(color);
     }

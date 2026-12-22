@@ -191,7 +191,7 @@ internal sealed class StatusPicker : Window
         _scrollTarget = initial;
         Select(selection, MotionCurve.Instant);
         DispatcherQueue.TryEnqueue(() => _keys.Focus(FocusState.Programmatic));
-        Motion.Entrance(_scroll);
+        Motion.Appear(_scroll);
         Log.Info($"status.picker-show count={_presets.Count}");
     }
 

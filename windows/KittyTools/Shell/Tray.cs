@@ -221,7 +221,7 @@ internal static unsafe partial class Tray
         if (state == TrayState.Queue && LoadPlain(path, size) is { } plain && plain != default)
         {
             // 剩几条的角标（PLAN-v40 C2）：画不出来就照旧用应用图标
-            var badged = MenuBitmaps.Badge((IntPtr)plain.Value, PasteQueueHost.Remaining, size, Theme.Family.Clipboard);
+            var badged = MenuBitmaps.Badge((IntPtr)plain.Value, PasteQueueHost.Remaining, size, Theme.Family.Text);
             if (badged == IntPtr.Zero)
             {
                 return plain;

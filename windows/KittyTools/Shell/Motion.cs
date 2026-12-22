@@ -5,8 +5,8 @@
 // 2026-11-17 用户要求对齐 mac）：选中的卡片放大到 1.04、卡片长成整屏、标题每个字从放大一点收回来；便签（PLAN-v45 复查用户定，照 mac）：
 // 屏幕边缘那叠打开的便签从 0.97 放回原大、便签墙上停着 / 拖着的卡片放大到 1.02（都在 Notes/ 里，不经过这里）。
 // 各界面只用下面三个现成的用法，不要自己拼 Composition：
-//   Entrance  入场：透明度 0→1 + 下落 6 px
-//   Appear    小东西出现：只淡入
+//   Appear    出现：只淡入。**面板入场都用它**（剪贴板、启动器、翻译浮窗、主界面、快速记一条、App 快捷键、选状态；mac 2026-12-21 起不再下落）
+//   Entrance  从它来的那一边出来：透明度 0→1 + 位移（卡片样式从底边升起、工具栏从选区边上长出来、对话框从搜索线落下）
 //   SlideTo   选中高亮滑动（把一块高亮挪到目标位置）
 // 另有 FadeIn / Fade 两个淡变（底栏就地提示），状态屏专用的 Emerge（标题逐字）、Zoom（选状态的卡片放大），轻提示收起的 Exit。
 using System.Globalization;
@@ -211,7 +211,7 @@ internal static class Motion
             visual.StartAnimation("Translation", move);
         });
 
-    /// <summary>小东西出现：只淡入（不再从 0.85 放大，0.1.0 用户反馈）。</summary>
+    /// <summary>出现：只淡入（面板入场、小东西；不再从 0.85 放大，0.1.0 用户反馈）。</summary>
     public static void Appear(FrameworkElement element)
         => WhenReady(element, visual =>
         {

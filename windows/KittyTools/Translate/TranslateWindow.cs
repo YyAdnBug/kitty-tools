@@ -722,7 +722,8 @@ internal sealed partial class TranslateWindow : Window
         }
         else
         {
-            Motion.Entrance(_root, MotionCurve.Settle, spring: new SpringSpec(0.24, 0.12));
+            // 原地淡入（同 OverlayWindow.Enter）
+            Motion.Appear(_root);
         }
     }
 

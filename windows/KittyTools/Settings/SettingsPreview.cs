@@ -556,13 +556,13 @@ internal sealed class SettingsPreview
     {
         var rows = new StackPanel { Spacing = 3 };
         rows.Children.Add(SearchBar(tag: true));
-        rows.Children.Add(Row(Theme.Family.Clipboard, 0.55, selected: true));
+        rows.Children.Add(Row(Theme.Family.Text, 0.55, selected: true));
         if (lens)
         {
             var body = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(14, 0, 0, 2) };
             if (linkPreview)
             {
-                body.Children.Add(new Border { Width = 18, Height = 11, CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(Theme.Family.Url), Opacity = 0.7 });
+                body.Children.Add(new Border { Width = 18, Height = 11, CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(Theme.Family.Desktop), Opacity = 0.7 });
             }
 
             var lines = new StackPanel { Spacing = 3 };
@@ -588,17 +588,17 @@ internal sealed class SettingsPreview
                     GradientStops =
                     {
                         new GradientStop { Color = Theme.Family.Capture, Offset = 0 },
-                        new GradientStop { Color = Theme.Family.Shortcut, Offset = 1 },
+                        new GradientStop { Color = Theme.Family.Notes, Offset = 1 },
                     },
                 },
             });
         }
 
-        rows.Children.Add(Row(Theme.Family.Clipboard, 0.4));
+        rows.Children.Add(Row(Theme.Family.Text, 0.4));
         if (!lens)
         {
             // 关着透镜一屏多露出一行（mac ClipboardPanelSketch）
-            rows.Children.Add(Row(Theme.Family.Clipboard, 0.48));
+            rows.Children.Add(Row(Theme.Family.Text, 0.48));
         }
 
         rows.Children.Add(Footer());
@@ -630,7 +630,7 @@ internal sealed class SettingsPreview
         var width = W - 8;
         var cards = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, Height = 18, Margin = new Thickness(0, 3, 0, 0) };
         // 色带同「面板样式」那张缩略图（Thumbnails.PanelStyle）；纸是窗口底色（深色里是深的，同真的卡）
-        var bands = new[] { Theme.Family.Clipboard, Theme.Family.Translate, Theme.Family.Shortcut, Theme.Family.Launcher };
+        var bands = new[] { Theme.Family.Text, Theme.Family.Desktop, Theme.Family.Notes, Theme.Family.Display };
         var paper = Theme.EffectiveTheme == ElementTheme.Dark ? Color.FromArgb(255, 30, 30, 30) : Colors.White;
         var count = Math.Max(1, (int)((width - 12) / 21));
         for (var index = 0; index < count; index++)
@@ -672,9 +672,9 @@ internal sealed class SettingsPreview
     {
         var rows = new StackPanel { Spacing = 3 };
         rows.Children.Add(SearchBar());
-        rows.Children.Add(Row(Theme.Family.Launcher, 0.55, selected: true));
-        rows.Children.Add(Row(Theme.Family.Clipboard, 0.4));
-        rows.Children.Add(Row(Theme.Family.Translate, 0.48));
+        rows.Children.Add(Row(Theme.Family.Display, 0.55, selected: true));
+        rows.Children.Add(Row(Theme.Family.Text, 0.4));
+        rows.Children.Add(Row(Theme.Family.Desktop, 0.48));
         return Panel(rows, 140, 72);
     }
 

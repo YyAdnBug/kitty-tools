@@ -260,7 +260,8 @@ internal static class LauncherActions
     /// <summary>行里色块的家族色（mac：跟着菜单里所在那一节）。</summary>
     public static string FamilyOf(string target) => target switch
     {
-        Clipboard or PauseClipboard or SkipNextCopy or PasteNext or StopPasteQueue or Snippets => "clipboard",
+        Clipboard or PauseClipboard or SkipNextCopy or PasteNext or StopPasteQueue => "clipboard",
+        Snippets => "snippets",
         Translate or CopyTranslate => "translate",
         Screenshot or ScreenshotTranslate or ScreenshotLast or Ocr or ShotHistory or Shelf or PinClipboard or PinsToggle or PinsClose
             or Record or Audio => "capture",

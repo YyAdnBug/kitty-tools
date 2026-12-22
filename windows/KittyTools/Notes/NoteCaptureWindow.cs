@@ -283,7 +283,7 @@ internal sealed class NoteCaptureWindow : Window
         }
         else
         {
-            Motion.Entrance(_root);
+            Motion.Appear(_root);
         }
 
         Log.Info("notes.capture-show");

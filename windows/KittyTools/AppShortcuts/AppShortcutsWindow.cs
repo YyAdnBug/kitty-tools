@@ -7,7 +7,7 @@
 //   点别处（多半是搜索框）= 留住：去掉不激活、拿到前台和键盘，焦点进搜索框。按住别的修饰键时只亮带它们的行（SetHeldModifiers）。
 // - 留住时：打字就搜（标题、子菜单、菜单名，中文也认拼音全拼和首字母），搜到的字黄底；↑↓ 换选中、Enter 执行、Esc 先清空再收起；
 //   按列表里有的 Ctrl / Alt 组合 = 执行那一项，编辑搜索框的照常给搜索框（Ctrl+W 收起），别的只收起；失去激活就收起。面板大小不跟着搜索变。
-// - 整块一起出来（同 mac OverlayPanel：整块淡入 + 内容下落 6，顶上那一行也跟着），各栏不依次浮现（PLAN-v45 R247，mac 52c83d2e：
+// - 整块一起出来（同 mac OverlayPanel：整块原地淡入，顶上那一行也跟着），各栏不依次浮现（PLAN-v45 R247，mac 52c83d2e：
 //   2026-12-09 用户拍板去掉 F1 的逐栏浮现——上百行时挤着淡入、机器忙时面板停在半透明；同类和系统菜单也都是整块出现。
 //   以后也别给这块面板加逐栏 / 逐行的入场动画）。
 // - 尺寸照 mac AppShortcutsLayout（行 22、顶上 46、主键格 18、空的 380 × 210、最窄 440，PLAN-v45 对齐）；栏最宽 320（mac 300）见 Core 那一行。
@@ -280,13 +280,13 @@ internal sealed partial class AppShortcutsWindow : Window
         _prepared = true;
     }
 
-    /// <summary>把排好的露出来（按住到点时只做这一步）：整块淡入、内容下落 6，读屏说一声。</summary>
+    /// <summary>把排好的露出来（按住到点时只做这一步）：整块原地淡入，读屏说一声。</summary>
     public void Present(bool staying)
     {
         _prepared = false;
         var count = _groups.Sum(group => group.Items.Count);
-        // 整块淡入、内容下落 6（mac OverlayPanel 的入场；搜索、换内容时的重排不动画）
-        Motion.Entrance(_root);
+        // 整块原地淡入（mac OverlayPanel 的入场，2026-12-21 起不下落；搜索、换内容时的重排不动画）
+        Motion.Appear(_root);
         _staying = false;
         _shown = true;
         if (staying)

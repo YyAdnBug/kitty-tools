@@ -578,8 +578,9 @@ internal sealed partial class ClipLinkLens : Grid
             ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         }
 
-        var url = Theme.Family.Url;
-        var search = Theme.Family.Search;
+        // 没头图时文字那一组的蓝从浓到淡（mac LinkHero：0.45 → 0.25）
+        var url = Theme.Family.Text;
+        var search = Theme.Family.Text;
         _hero = new Grid
         {
             Width = shelf ? double.NaN : 160,

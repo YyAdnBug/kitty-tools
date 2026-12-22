@@ -293,7 +293,7 @@ internal sealed unsafe class OverlayWindow : Window
         Log.Info($"overlay.show kind={kind} height={_heightDip:F0}");
     }
 
-    /// <summary>入场：透明度 0→1 + 内容下落 6 px（减弱动画时只淡入）；开了「呼出面板时挤压弹开」时挤压弹开。</summary>
+    /// <summary>入场：原地淡入，内容不动（mac 2026-12-21 起所有面板都不再往下落 6）；开了「呼出面板时挤压弹开」时挤压弹开。</summary>
     private void Enter(FrameworkElement panel)
     {
         if (Cards)
@@ -307,8 +307,7 @@ internal sealed unsafe class OverlayWindow : Window
         }
         else
         {
-            // 内容从上方 6 落下：settle 带 0.12 的回弹（PLAN-v41 样式对齐，mac OverlayPanel.animateIn）
-            Motion.Entrance(panel, MotionCurve.Settle, spring: new SpringSpec(0.24, 0.12));
+            Motion.Appear(panel);
         }
     }
 

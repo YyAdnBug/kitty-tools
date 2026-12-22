@@ -6193,8 +6193,9 @@ internal sealed partial class SettingsWindow : Window
     internal static string FamilyForPage(string tag) => tag switch
     {
         "hotkeys" or "shortcuts" => "shortcut",
-        // 片段是剪贴板库里的东西：用剪贴板的家族色（同 mac）
-        "clipboard" or "snippets" => "clipboard",
+        "clipboard" => "clipboard",
+        // 片段是插件（mac 0.12.0），归「记录与提醒」那一组
+        "snippets" => "snippets",
         "translate" => "translate",
         "launcher" => "launcher",
         "screenshot" or "record" => "capture",
@@ -6204,8 +6205,7 @@ internal sealed partial class SettingsWindow : Window
         "keepAwake" => "keepAwake",
         "bluetoothSnooze" => "bluetoothSnooze",
         "smoothScroll" => "smoothScroll",
-        // App 快捷键：键盘的橙（mac Style.Family.keyboard，同快捷键页）
-        "appShortcuts" => "shortcut",
+        "appShortcuts" => "appShortcuts",
         "finderMenu" => "finderMenu",
         "about" => "general",
         _ => "general",

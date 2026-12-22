@@ -440,7 +440,7 @@ internal static class Thumbnails
         if (style == "cards")
         {
             Place(desk, ShadowBlock(64, 15, 2.5), 4, 24);
-            var bands = new[] { Theme.Family.Clipboard, Theme.Family.Translate, Theme.Family.Shortcut, Theme.Family.Launcher };
+            var bands = new[] { Theme.Family.Text, Theme.Family.Desktop, Theme.Family.Capture, Theme.Family.Display };
             for (var index = 0; index < bands.Length; index++)
             {
                 var tab = new Grid { Width = 13, Height = 10, CornerRadius = new CornerRadius(1) };
