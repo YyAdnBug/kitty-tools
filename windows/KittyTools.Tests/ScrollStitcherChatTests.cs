@@ -4,7 +4,11 @@
 // （整像素、越滚越慢的惯性、半像素）往下、往上滚，每一帧都要接上；整像素的长图逐像素核对对话那一栏。另有一条条一模一样的消息（00b7b6c2）、
 // 失焦整扇压暗后重取第一帧（fd2dcd42），和 mac ScrollStitcherTests.swift 里 Windows 也适用的几条（吸顶栏 + 闪烁的页脚往下、往上翻、
 // 滚太快对不上后往回滚接着拼、悬停高亮不算对不上、整页重复时取重叠最多的）。
-// mac 的 relocatesAfterScrollingTooFast 没搬：Windows 不在已拼的图里重新找位置（一轮只往一个方向接，MAC-DIFF）。
+// PLAN-v51 C1 补上 ScrollStitcherTests.swift 剩下的几条：行哈希认得出每一位、整屏高的选区一步半屏、先算好再接和当场接一样、没动和反方向不接、
+// 小数像素滚动、电脑上的移动端网页（两边留白、旁边开着不动的面板）。0.12.0 那几步的单测在 ScrollStitcherRewriteTests。
+// mac 的 relocatesAfterScrollingTooFast、relocatesInsideTheCanvas 没搬：Windows 不在已拼的图里重新找位置（一轮只往一个方向接，MAC-DIFF）；
+// trimsOverscrollAfterBounce、trimsMultiFrameBounceWithFooter、keepsInkWhenScrollingBackALittle 是往回滚时去掉长图末尾，同一个原因没有；
+// stopsAtMaxHeight 是超长那一帧整帧不接，Windows 到 30000 行截断（ScrollCanvasTests 有）。
 // 样本照 mac 逐行生成（SplitMix64；Swift 的 rounded() = MidpointRounding.AwayFromZero），BGRA 字节按小端拷成 int（同 ScrollingCapture）。
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -544,11 +548,11 @@ public sealed class ScrollStitcherChatTests
         return bytes;
     }
 
-    /// <summary>滚到 offset 的一帧（BGRA）：盖上吸顶栏和页脚（caret：页脚里的光标亮着），右边画滚动条。</summary>
-    private static byte[] TextBytes(int offset, bool caret = false)
+    /// <summary>滚到 offset 的一帧（BGRA，rows 行高）：盖上吸顶栏和页脚（caret：页脚里的光标亮着），右边画滚动条。</summary>
+    private static byte[] TextBytes(int offset, bool caret = false, int rows = PageHeight)
     {
         const int rowBytes = PageWidth * 4;
-        var bytes = TextPage.AsSpan(offset * rowBytes, PageHeight * rowBytes).ToArray();
+        var bytes = TextPage.AsSpan(offset * rowBytes, rows * rowBytes).ToArray();
         void Fill(int y0, int y1, int x0, int x1, byte value)
         {
             for (var y = y0; y < y1; y++)
@@ -563,14 +567,14 @@ public sealed class ScrollStitcherChatTests
 
         Fill(0, Header, 0, PageWidth, 60);
         Fill(8, 14, 10, 50, 230);
-        Fill(PageHeight - Footer, PageHeight, 0, PageWidth, 235);
-        Fill(PageHeight - Footer + 6, PageHeight - 6, 10, 100, 255);
+        Fill(rows - Footer, rows, 0, PageWidth, 235);
+        Fill(rows - Footer + 6, rows - 6, 10, 100, 255);
         if (caret)
         {
-            Fill(PageHeight - Footer + 9, PageHeight - 9, 14, 16, 0);
+            Fill(rows - Footer + 9, rows - 9, 14, 16, 0);
         }
 
-        var knob = offset * (PageHeight - 40) / 2800;
+        var knob = offset * (rows - 40) / 2800;
         Fill(knob, knob + 40, PageWidth - 6, PageWidth - 2, 120);
         return bytes;
     }
@@ -584,7 +588,7 @@ public sealed class ScrollStitcherChatTests
         var want = new byte[result.Height * rowBytes];
         topFrame.AsSpan(0, Header * rowBytes).CopyTo(want);
         TextPage.AsSpan((top + Header) * rowBytes, (bottom - Footer - top - Header) * rowBytes).CopyTo(want.AsSpan(Header * rowBytes));
-        bottomFrame.AsSpan((PageHeight - Footer) * rowBytes, Footer * rowBytes).CopyTo(want.AsSpan((result.Height - Footer) * rowBytes));
+        bottomFrame.AsSpan(bottomFrame.Length - Footer * rowBytes).CopyTo(want.AsSpan((result.Height - Footer) * rowBytes));
         var wanted = new int[want.Length / 4];
         Buffer.BlockCopy(want, 0, wanted, 0, want.Length);
         for (var y = 0; y < result.Height; y++)
@@ -615,6 +619,24 @@ public sealed class ScrollStitcherChatTests
         }
 
         ExpectText(canvas, 100, 470 + PageHeight, first, last);
+    }
+
+    [TestMethod]
+    public void StitchesLargeRegionAtMaxLead()
+    {
+        // 整屏那么高的选区，每步滚出自动滚动允许的最大领先（半个选区高）或差一点：吸顶栏、闪烁的页脚照样一步步接上、逐像素对得上。
+        const int rows = 1400;
+        const int lead = (int)(rows * ScrollPacer.MaxLead);
+        var first = TextBytes(0, rows: rows);
+        var canvas = new ScrollCanvas(Frame(first, PageWidth));
+        var last = first;
+        foreach (var (offset, index) in new[] { lead, lead + lead - 37, 1600 }.Select((value, at) => (value, at)))
+        {
+            last = TextBytes(offset, caret: index % 2 == 0, rows);
+            Assert.IsTrue(canvas.Append(Frame(last, PageWidth), ScrollDirection.Down), $"滚到 {offset} 没对上：{string.Join(", ", canvas.LastAttempts)}");
+        }
+
+        ExpectText(canvas, 0, 1600 + rows, first, last);
     }
 
     [TestMethod]
@@ -689,6 +711,173 @@ public sealed class ScrollStitcherChatTests
         Assert.IsFalse(canvas.Append(Frame(TextBytes(900), PageWidth), ScrollDirection.Down));
         Assert.IsFalse(canvas.Quiet, "滚出一整屏是对不上");
     }
+
+    [TestMethod]
+    public void IgnoresStillFramesAndTheOtherDirection()
+    {
+        // mac ignoresStillFramesAndSmallChanges：原样、只有光标闪都算没动。往回滚 mac 只挪位置，Windows 一轮只往一个方向接：算对不上，图不变。
+        var first = TextBytes(300);
+        var canvas = new ScrollCanvas(Frame(first, PageWidth));
+        Assert.IsFalse(canvas.Append(Frame(first, PageWidth), ScrollDirection.Down));
+        Assert.IsTrue(canvas.Quiet);
+        Assert.IsFalse(canvas.Append(Frame(TextBytes(300, caret: true), PageWidth), ScrollDirection.Down));
+        Assert.IsTrue(canvas.Quiet);
+        Assert.IsFalse(canvas.Append(Frame(TextBytes(250), PageWidth), ScrollDirection.Down));
+        Assert.IsFalse(canvas.Quiet);
+        Assert.AreEqual(PageHeight, canvas.Height);
+        Assert.IsTrue(canvas.Append(Frame(TextBytes(340), PageWidth), ScrollDirection.Down));
+        Assert.AreEqual(PageHeight + 40, canvas.Height);
+    }
+
+    [TestMethod]
+    public void FramesPreparedOffMainStitchTheSame()
+    {
+        // 会话在线程池上算帧、找位移，回到 UI 线程再接：每一帧的结果和拼出来的长图，和当场算的一模一样；准备时不动画布。
+        var first = Frame(TextBytes(100), PageWidth);
+        var (direct, prepared) = (new ScrollCanvas(first), new ScrollCanvas(first));
+        foreach (var (offset, index) in new[] { 103, 140, 140, 230, 90, 330, 470, 1200 }.Select((value, at) => (value, at)))
+        {
+            var bytes = TextBytes(offset, caret: index % 2 == 0);
+            var before = prepared.Height;
+            var step = Task.Run(() => prepared.Prepare(Frame(bytes, PageWidth), ScrollDirection.Down)).GetAwaiter().GetResult();
+            Assert.AreEqual(before, prepared.Height, $"滚到 {offset}：准备时不动画布");
+            Assert.AreEqual(direct.Append(Frame(bytes, PageWidth), ScrollDirection.Down), prepared.Apply(step), $"滚到 {offset}");
+            Assert.AreEqual(direct.Quiet, prepared.Quiet, $"滚到 {offset}");
+            Assert.AreEqual(direct.Height, prepared.Height, $"滚到 {offset}");
+        }
+
+        CollectionAssert.AreEqual(direct.Compose().Pixels, prepared.Compose().Pixels);
+        // 大小不对的帧：算对不上，图不变。
+        var height = prepared.Height;
+        var wrong = prepared.Prepare(Frame(new byte[PageWidth / 2 * 4 * PageHeight], PageWidth / 2), ScrollDirection.Down);
+        Assert.IsFalse(prepared.Apply(wrong));
+        Assert.IsFalse(prepared.Quiet);
+        Assert.AreEqual(height, prepared.Height);
+    }
+
+    [TestMethod]
+    public void RowHashSeesEveryByte()
+    {
+        // 一行 37 个像素里任何一个字节、最高或最低那一位变了，行哈希都不一样；同样的一行在帧里哪个位置都一样。
+        const int width = 37;
+        var bytes = new byte[width * 4];
+        for (var index = 0; index < bytes.Length; index++)
+        {
+            bytes[index] = unchecked((byte)(index * 73 + 11));
+        }
+
+        // 不留滚动条那几列，整行都算。
+        static uint[] Hashes(byte[] rows)
+        {
+            var pixels = new int[rows.Length / 4];
+            Buffer.BlockCopy(rows, 0, pixels, 0, rows.Length);
+            return new ScrollFrame(width, pixels.Length / width, pixels).Hashes;
+        }
+
+        var seen = new HashSet<uint> { Hashes(bytes)[0] };
+        Assert.AreEqual(Hashes(bytes)[0], Hashes([.. bytes, .. bytes])[1]);
+        for (var index = 0; index < bytes.Length; index++)
+        {
+            foreach (var bit in new[] { 1, 128 })
+            {
+                bytes[index] ^= (byte)bit;
+                seen.Add(Hashes(bytes)[0]);
+                bytes[index] ^= (byte)bit;
+            }
+        }
+
+        Assert.AreEqual(1 + bytes.Length * 2, seen.Count);
+    }
+
+    /// <summary>像文字的页面：每 20 行一行字，每列随机有一笔竖画（起止行、深浅随机），上下相邻的行大多一样。一个像素一个灰度。</summary>
+    private static readonly byte[] Strokes = BuildStrokes();
+
+    private static byte[] BuildStrokes()
+    {
+        var rng = new Rng(7);
+        var gray = new byte[PageWidth * 1000];
+        Array.Fill(gray, (byte)255);
+        for (var line = 0; line < 50; line++)
+        {
+            for (var x = 4; x < PageWidth - Scrollbar - 4; x++)
+            {
+                if (rng.Next() % 3 != 0)
+                {
+                    continue;
+                }
+
+                var start = (int)(rng.Next() % 6);
+                var length = 3 + (int)(rng.Next() % 4);
+                var value = (byte)(rng.Next() % 120);
+                for (var y = line * 20 + start; y < line * 20 + start + length; y++)
+                {
+                    gray[y * PageWidth + x] = value;
+                }
+            }
+        }
+
+        return gray;
+    }
+
+    /// <summary>
+    /// 滚到 offset 的一帧（可以带半像素：每行是相邻两行的平均，像网页按小数位置重画的字）。mobile：电脑上的移动端网页，中间一栏是这一页、
+    /// 两边灰底留白；panel：右边再盖一块原地不动、有字的面板（开着的开发者工具）。
+    /// </summary>
+    private static ScrollFrame StrokesFrame(double offset, bool mobile = false, bool panel = false)
+    {
+        var top = (int)offset;
+        var mixed = offset != top;
+        var width = mobile ? 360 : PageWidth;
+        var column = mobile ? 100 : 0;
+        var pixels = new int[width * PageHeight];
+        for (var y = 0; y < PageHeight; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var value = 236;
+                if (x >= column && x < column + PageWidth)
+                {
+                    var index = (top + y) * PageWidth + x - column;
+                    value = mixed ? (Strokes[index] + Strokes[index + PageWidth]) / 2 : Strokes[index];
+                }
+                else if (panel && x is >= 260 and < 350 && (x * 7 + y / 9 * 13) % 5 == 0 && y % 9 < 6)
+                {
+                    value = 90;
+                }
+
+                pixels[y * width + x] = unchecked((int)0xFF000000) | value * 0x010101;
+            }
+        }
+
+        return new ScrollFrame(width, PageHeight, pixels, Scrollbar);
+    }
+
+    /// <summary>整像素、半像素交替着滚：每一帧都要接上，长度差不出一两行；一下滚出一整屏照样对不上，不误接。</summary>
+    private static void StitchStrokes(bool mobile, bool panel)
+    {
+        var canvas = new ScrollCanvas(StrokesFrame(100, mobile, panel));
+        foreach (var offset in new[] { 130.5, 161, 191.5, 236, 270.5 })
+        {
+            var before = canvas.Height;
+            Assert.IsTrue(
+                canvas.Append(StrokesFrame(offset, mobile, panel), ScrollDirection.Down), $"滚到 {offset} 没对上：{string.Join(", ", canvas.LastAttempts)}");
+            Assert.IsTrue(canvas.Height > before, $"滚到 {offset} 没长");
+        }
+
+        var height = canvas.Height;
+        Assert.IsTrue(Math.Abs(height - (270 + PageHeight - 100)) <= 2, $"长图 {height} 行");
+        Assert.IsFalse(canvas.Append(StrokesFrame(600.5, mobile, panel), ScrollDirection.Down), string.Join(", ", canvas.LastAttempts));
+        Assert.IsFalse(canvas.Quiet);
+        Assert.AreEqual(height, canvas.Height);
+    }
+
+    [TestMethod]
+    public void StitchesFractionalScrolling() => StitchStrokes(mobile: false, panel: false);
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void StitchesMobileLayoutBesideStillColumns(bool panel) => StitchStrokes(mobile: true, panel);
 
     [TestMethod]
     public void RepeatingContentTakesTheLargestOverlap()

@@ -16,6 +16,8 @@
 // 光标落点（AimAtBand：开始、接着滚、对不上时光标不在那一块上就挪进去）都按它算；还没量出来时按整个选区。
 // REVIEW R43：每拍只 BitBlt 选区那一块（以前抓全部屏再裁），转像素、算行哈希、找重叠在线程池上做（一次只拼一拍，
 // 上一拍没拼完这一拍就跳过），拼接按条带存（ScrollCanvas）；「完成」等正在拼的那一拍拼完再合成。
+// PLAN-v51 C1（mac 0.12.0 prepare / apply）：线程池上只算这一帧滚了多少（ScrollCanvas.Prepare，只读画布），接上画布在 UI 线程上按先后来
+// （Land），只拷新露出来的那几行；预览随时能从画布取样，不用等「没有正在拼的那一拍」。
 // PLAN-v29 S1（mac issue #57，273253f0 / 00b7b6c2 / fd2dcd42）：帧的右边 16 DIP 不比（浮动滚动条）；拼接说「画面没动」（悬停高亮、光标闪）的
 // 算没动、不报对不上；还没开始滚（滚轮、按下左键、开自动滚动都算开始）也没拼上过时，对不上的那一帧重新当第一帧（被截的程序刚拿回焦点、
 // 失焦压暗、悬停）；对不上时日志记每一步投票的最高票（scroll.lost，只有数，一轮最多 40 条）。
@@ -67,13 +69,10 @@ internal static class ScrollingCapture
     /// <summary>拼到一半的那张（条带，REVIEW R43）：每拍只拿找重叠要看的那几行比，完成时才合成一张。</summary>
     private static ScrollCanvas? _canvas;
 
-    /// <summary>正在线程池上拼的那一拍（拼完回 UI 线程换上）；没有在拼时是 null。</summary>
+    /// <summary>正在线程池上准备的那一拍（算完回 UI 线程接上）；没有时是 null。</summary>
     private static Task<Tick>? _work;
 
-    /// <summary>上一次拼上的那帧（行哈希判断这一拍是没动还是对不上，ScrollPacer.Classify；像素给 ScrollBand 比列）。</summary>
-    private static ScrollFrame? _reference;
-
-    /// <summary>在动的那一块（第一帧拼上时建）。只在拼的那一拍里改（线程池上，一次只拼一拍），UI 线程在拼完之后读。</summary>
+    /// <summary>在动的那一块（第一帧时建）。</summary>
     private static ScrollBand? _band;
 
     /// <summary>手动滚、画面在动时先截好的下一帧（拼这一帧的同时截）：拼完马上拿它接着拼；没有时是 null。</summary>
@@ -110,9 +109,6 @@ internal static class ScrollingCapture
 
     public static int PrefetchCountForProbe { get; private set; }
 
-    /// <summary>没有正在拼的那一拍：这时 UI 线程可以从 _canvas 取预览（拼的时候条带在线程池上改）。</summary>
-    public static bool Idle => _work is null;
-
     public static void Start(
         FrozenScreen screen, PixelBounds rect, ScrollDirection direction, bool autoScroll,
         Action<ScrollFrame, ScrollOutput> onComplete, Action onCancel, string? note = null)
@@ -128,7 +124,6 @@ internal static class ScrollingCapture
         _rect = rect;
         _canvas = null;
         _work = null;
-        _reference = null;
         _band = null;
         _prefetched = null;
         var speed = ScrollPacer.Parse(SettingsService.Current.ScrollCaptureSpeed);
@@ -243,12 +238,18 @@ internal static class ScrollingCapture
         }
 
         _completing = true;
-        var canvas = _canvas;
         if (_work is { } work)
         {
             try
             {
-                canvas = (await work).Canvas;
+                var tick = await work;
+                if (!ReferenceEquals(_work, work))
+                {
+                    // 等的这一会儿按了 Esc：照放弃算。
+                    return;
+                }
+
+                Land(tick);
             }
             catch (Exception ex)
             {
@@ -256,13 +257,12 @@ internal static class ScrollingCapture
             }
         }
 
-        // 等的这一会儿按了 Esc：照放弃算。
         if (!Active)
         {
             return;
         }
 
-        if (canvas is null)
+        if (_canvas is not { } canvas)
         {
             Cancel();
             return;
@@ -337,7 +337,6 @@ internal static class ScrollingCapture
         _screen = null;
         _canvas = null;
         _work = null;
-        _reference = null;
         _band = null;
         _prefetched = null;
         _pacer = null;
@@ -381,52 +380,18 @@ internal static class ScrollingCapture
             }
 
             var canvas = _canvas;
-            var reference = _reference;
-            var band = _band;
             var direction = _direction;
             var scrollbar = _scrollbar;
             var hasScrolled = _hasScrolled;
-            var stitched = _stitched;
-            // 一开始就自动滚动的那一轮也要算列（BeginAutoScroll 时 _band 还没建）。
-            var tracksColumns = _autoScroll;
+            // 只读画布；接上去在 Land（UI 线程）。
             var work = Task.Run(() =>
             {
                 var pixels = new int[rect.Width * rect.Height];
                 Buffer.BlockCopy(bgra, 0, pixels, 0, Math.Min(bgra.Length, pixels.Length * 4));
                 var frame = new ScrollFrame(rect.Width, rect.Height, pixels, scrollbar);
-                if (canvas is null || reference is null)
-                {
-                    return new Tick(new ScrollCanvas(frame), frame, new ScrollBand(rect.Width, rect.Height) { TracksColumns = tracksColumns },
-                        ScrollStep.Moved, frame.Height);
-                }
-
                 // 和上次拼上的一样：不拿去拼（整片纯色时随便哪个重叠都对得上，会凭空长出空白）。
-                if (ScrollPacer.Same(reference.Hashes, frame.Hashes))
-                {
-                    return new Tick(canvas, reference, band, ScrollStep.Unchanged, 0);
-                }
-
-                var before = canvas.Height;
-                var appended = canvas.Append(frame, direction);
-                var grown = canvas.Height - before;
-                // 拼接说画面没动（悬停高亮、光标闪、工具提示）：算没动，不报对不上。
-                var step = !appended && canvas.Quiet
-                    ? ScrollStep.Unchanged
-                    : ScrollPacer.Classify(reference.Hashes, frame.Hashes, appended, grown);
-                if (ScrollPacer.Restarts(step, hasScrolled, stitched))
-                {
-                    // 还没开始滚、也没拼上过：这一帧重新当第一帧（同 mac restart(from:)），画布、在动的那一块都从它重来。
-                    return new Tick(new ScrollCanvas(frame), frame, new ScrollBand(rect.Width, rect.Height) { TracksColumns = tracksColumns },
-                        ScrollStep.Unchanged, 0, Restarted: true);
-                }
-
-                if (step == ScrollStep.Moved)
-                {
-                    // 真滚过了：变过的行 / 列记进「在动的那一块」（换参照帧之前比；没滚时原地变的不算）。
-                    band?.NoteMoved(reference, frame);
-                }
-
-                return new Tick(canvas, appended ? frame : reference, band, step, grown, Attempts: canvas.LastAttempts);
+                return new Tick(
+                    frame, ScrollPacer.Same(canvas?.Reference.Hashes, frame.Hashes) ? null : canvas?.Prepare(frame, direction), hasScrolled);
             });
             _work = work;
             if (!_autoScroll && _quietFrames == 0 && _frames > 0)
@@ -435,51 +400,28 @@ internal static class ScrollingCapture
                 DispatcherQueue.GetForCurrentThread()?.TryEnqueue(DispatcherQueuePriority.Low, Prefetch);
             }
 
-            var result = await work;
-            if (!ReferenceEquals(_work, work))
+            var tick = await work;
+            if (!ReferenceEquals(_work, work) || _completing)
             {
-                // 拼的时候长截图已经结束（放弃了、换了一轮）：这一拍不要了。
+                // 算的时候长截图已经结束（放弃了、换了一轮）：这一拍不要了；「完成」正等着它：那边接。
                 return;
             }
 
             _work = null;
-            if (!Active || _completing)
-            {
-                return;
-            }
-
-            _canvas = result.Canvas;
-            _reference = result.Reference;
-            _band = result.Band;
-            if (result.Restarted)
-            {
-                _restarts++;
-                Log.Info($"scroll.restart frames={_frames}");
-            }
-            else if (result.Step == ScrollStep.Moved && _frames > 0)
-            {
-                _stitched = true;
-            }
-            else if (result.Step == ScrollStep.Lost && ++_lostCount <= 40)
-            {
-                // 诊断（mac issue #57）：各步投票的最高票，用户报「对不上」时拿日志看是哪一步、差多少。只有数和步骤名。
-                Log.Info($"scroll.lost auto={_autoScroll} {string.Join(", ", result.Attempts ?? [])}");
-            }
-
-            _frames++;
+            var (picture, step, grown) = Land(tick);
             if (_pacer is { } tracked && _band is { } measured)
             {
                 tracked.Band = measured.MovingRows.Count;
             }
 
-            ScrollPreviewPanel.Update(result.Canvas, direction == ScrollDirection.Up, result.Grown);
+            ScrollPreviewPanel.Update(picture, direction == ScrollDirection.Up, grown);
             // 对不上时边框变橙，接上了换回粉色（REVIEW G2，mac ScrollBorderView.update(lost:)）；没动的那一拍不改
-            if (result.Step is ScrollStep.Lost or ScrollStep.Moved)
+            if (step is ScrollStep.Lost or ScrollStep.Moved)
             {
-                RecordingFrame.SetScrollingLost(result.Step == ScrollStep.Lost);
+                RecordingFrame.SetScrollingLost(step == ScrollStep.Lost);
             }
 
-            if (_canvas.Height >= ScrollStitcher.MaxOutputHeight)
+            if (picture.Height >= ScrollStitcher.MaxOutputHeight)
             {
                 Complete();
                 return;
@@ -487,7 +429,7 @@ internal static class ScrollingCapture
 
             if (!_autoScroll)
             {
-                ScheduleManual(result.Step);
+                ScheduleManual(step);
                 return;
             }
 
@@ -495,8 +437,8 @@ internal static class ScrollingCapture
             PInvoke.GetCursorPos(out var cursor);
             if (_autoScroll && _pacer is { } pacer && !ScrollPreviewPanel.Contains(cursor.X, cursor.Y, 16))
             {
-                var back = pacer.After(result.Step, result.Grown);
-                if (result.Step == ScrollStep.Lost && pacer.Stopped == ScrollStopReason.None)
+                var back = pacer.After(step, grown);
+                if (step == ScrollStep.Lost && pacer.Stopped == ScrollStopReason.None)
                 {
                     // 也许是滚轮根本没落在在动的那一块上（光标停在选区里的外层页面上）：先把它挪进去。
                     AimAtBand();
@@ -518,6 +460,62 @@ internal static class ScrollingCapture
             _work = null;
             Log.Warn($"scroll.frame-failed {ex.GetType().Name}");
         }
+    }
+
+    /// <summary>
+    /// 把算好的一帧接上画布（只在 UI 线程上；「完成」等到的最后一拍也走这里）：返回画布、这一帧算哪种、长了几行。
+    /// </summary>
+    private static (ScrollCanvas Canvas, ScrollStep Step, int Grown) Land(Tick tick)
+    {
+        _frames++;
+        var frame = tick.Frame;
+        if (_canvas is not { } canvas)
+        {
+            return (StartFrom(frame), ScrollStep.Moved, frame.Height);
+        }
+
+        if (tick.Prepared is not { } prepared)
+        {
+            return (canvas, ScrollStep.Unchanged, 0);
+        }
+
+        var reference = canvas.Reference;
+        var before = canvas.Height;
+        var appended = canvas.Apply(prepared);
+        var grown = canvas.Height - before;
+        // 拼接说画面没动（悬停高亮、光标闪、工具提示）：算没动，不报对不上。
+        var step = !appended && canvas.Quiet
+            ? ScrollStep.Unchanged
+            : ScrollPacer.Classify(reference.Hashes, frame.Hashes, appended, grown);
+        if (ScrollPacer.Restarts(step, tick.HasScrolled, _stitched))
+        {
+            // 还没开始滚、也没拼上过：这一帧重新当第一帧（同 mac restart(from:)）。
+            _restarts++;
+            Log.Info($"scroll.restart frames={_frames}");
+            return (StartFrom(frame), ScrollStep.Unchanged, 0);
+        }
+
+        if (step == ScrollStep.Moved)
+        {
+            // 真滚过了：变过的行 / 列记进「在动的那一块」（没滚时原地变的不算）。
+            _stitched = true;
+            _band?.NoteMoved(reference, frame);
+        }
+        else if (step == ScrollStep.Lost && ++_lostCount <= 40)
+        {
+            // 诊断（mac issue #57）：各步投票的最高票，用户报「对不上」时拿日志看是哪一步、差多少。只有数和步骤名。
+            Log.Info($"scroll.lost auto={_autoScroll} {string.Join(", ", canvas.LastAttempts)}");
+        }
+
+        return (canvas, step, grown);
+    }
+
+    /// <summary>从这一帧开始拼（第一帧，或者还没开始滚时重取）：画布、在动的那一块都从它重来。</summary>
+    private static ScrollCanvas StartFrom(ScrollFrame frame)
+    {
+        // 一开始就自动滚动的那一轮也要算列（BeginAutoScroll 时 _band 还没建）。
+        _band = new ScrollBand(frame.Width, frame.Height) { TracksColumns = _autoScroll };
+        return _canvas = new ScrollCanvas(frame);
     }
 
     /// <summary>
@@ -783,7 +781,7 @@ internal static class ScrollingCapture
         Log.Info("scroll.resumed");
     }
 
-    /// <summary>自动滚动停了 / 暂停：不再算列（拼的那一拍在线程池上读它，下一拍起生效）；之后就是手动滚，听滚轮叫醒。</summary>
+    /// <summary>自动滚动停了 / 暂停：不再算列；之后就是手动滚，听滚轮叫醒。</summary>
     private static void StopTrackingColumns()
     {
         if (_band is { } band)
@@ -801,12 +799,9 @@ internal static class ScrollingCapture
     private static extern bool SetCursorPos(int x, int y);
 
     /// <summary>
-    /// 拼完的一拍：画布、上一次拼上的那帧（这次拼上了就是这一帧）、在动的那一块、算哪种、长了几行；
-    /// 这一帧重新当了第一帧；这一帧每一步投票的最高票（对不上时记日志）。
+    /// 线程池上算好的一拍：这一帧、它滚了多少（和上次拼上的一样、或者是第一帧时是 null）、截它的时候用户开始滚了没有。
     /// </summary>
-    private readonly record struct Tick(
-        ScrollCanvas Canvas, ScrollFrame Reference, ScrollBand? Band, ScrollStep Step, int Grown,
-        bool Restarted = false, IReadOnlyList<ScrollAttempt>? Attempts = null);
+    private readonly record struct Tick(ScrollFrame Frame, ScrollPrepared? Prepared, bool HasScrolled);
 }
 
 /// <summary>长截图拼完拿它做什么（面板上的 ✓ 拷贝、标注、存储、另存为；REVIEW G2）。</summary>

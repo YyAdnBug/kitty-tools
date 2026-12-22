@@ -7,13 +7,20 @@
 //   算比例时去掉在这个位移下整条几乎没票的段（Living）。
 // - Verify（mac verify）：票数接近时（一条条长得一样的聊天消息，错开整数条的位移票差不多）挑出候选，逐段比亮度和实际差多少；
 //   几个候选一模一样时（一屏同一个字）取票数最多的，只在这一轮的方向里取。
+// - Runs（mac runAlignment，0.12.0）：每条记录只有一个小色块不同的表格，色块里各行都一样、超过 8 次不投票；改按「连着一样的行」的起点投。
+//   认了直接算数；够格却对不上、有歧义的不往下走（容差会抹掉仅有的那点区别）。整条整条地滚时可能只有色块变了，要排在下面这一步前面。
 // - 都对不上时：变了的行不到一成、或上一帧有字的行一半以上原地没动（悬停高亮、工具提示）= 画面没动（ScrollCanvas.Quiet）；
 //   否则 Fuzzy（mac fuzzyMatch）：每行 16 像素一段的亮度和容差投票，只比两帧之间在动的段、只让有字的行投票，「落在两行之间」两个方向都认
 //   （网页内核的界面滚动停在小数像素上，字每帧重画得不一样；移动端版式两边的留白、固定侧栏原地不动，不比）。
+// - 0.12.0（PLAN-v51 C1，mac e40b78d6…fe598bec）：靠复核挑出来的、容差投票第二名有三分之一票的位移，再逐像素找它解释不了的笔画
+//   （ScrollOverlap.Conflicts：整页重复的字里只有一列行号不同），有就作废；作废了、或前面都没有的，再按行签名找一遍（Signature，
+//   ScrollOverlap.MatchDisplacement）、按「整帧是相邻两行混了一半」逐字节找一遍（HalfPixel）。都要两帧真有重叠才认，宁可对不上也不误接。
 // 接的时候（ScrollCanvas）往下先去掉长图末尾的页脚（首尾原地不变的行、对上的最后一行以下，取大的）再接新内容连同新页脚；往上同理去掉顶上的
 // 吸顶栏。长图始终是「最上面那帧的吸顶栏 + 内容 + 最下面那帧的页脚」，输出高度上限 30000。
+// 找位移（ScrollCanvas.Prepare，线程池上，只读画布）和接上画布（Apply，UI 线程）分开，同 mac 的 prepare / apply。
 // 没搬的：relocate（对不上后在已拼的图里重新找位置）、回弹修整、超长不接这一帧（mac .full）——Windows 一轮只往一个方向接，反方向的位移不接（MAC-DIFF）。
-// 行哈希是 32 位 FNV-1a、整行和分段各算（mac 64 位 FxHash、整行由分段合成）：只在一帧里比相等，同样的帧逐对比过结论一样（PLAN-v29 第 5 批）。
+// 行哈希是 FNV-1a（按 64 位算、折成 32 位存）、整行和分段各算（mac 64 位 FxHash、整行由分段合成）：只在一帧里比相等，同样的帧逐对比过结论一样
+// （PLAN-v29 第 5 批）。
 namespace KittyTools.Core;
 
 /// <summary>
@@ -23,6 +30,7 @@ namespace KittyTools.Core;
 public sealed class ScrollFrame
 {
     private ScrollStitcher.Analysis? _analysis;
+    private ScrollRowSignatures? _signatures;
 
     public ScrollFrame(int width, int height, int[] pixels, int scrollbar = 0)
     {
@@ -50,6 +58,9 @@ public sealed class ScrollFrame
 
     /// <summary>找位移要的东西，第一次用到才算（合成出来的长图用不到）。同一帧只在一个线程上用（ScrollingCapture 一次只拼一拍）。</summary>
     internal ScrollStitcher.Analysis Analysis => _analysis ??= new ScrollStitcher.Analysis(this);
+
+    /// <summary>逐行签名（ScrollOverlap 兜底找位移用），走到那一步才算；同上，只在拼的那一拍里用。</summary>
+    internal ScrollRowSignatures Signatures => _signatures ??= new ScrollRowSignatures(Pixels, Width, Height, Compared);
 }
 
 public enum ScrollDirection
@@ -59,8 +70,8 @@ public enum ScrollDirection
 }
 
 /// <summary>
-/// 找位移时一步投票的最高票（同 mac ScrollStitcher.Attempt；诊断日志用，只有数、没有画面内容）：哪一步（rows 整行、stripes 分段、fuzzy 容差）、
-/// 位移、票数、第二名、参与投票的（行或段的个数）；逐段复核比过的位移和每行差多少（Checks）、认下的那个（Checked）。
+/// 找位移时一步投票的最高票（同 mac ScrollStitcher.Attempt；诊断日志用，只有数、没有画面内容）：哪一步（rows 整行、stripes 分段、runs 连续段、
+/// fuzzy 容差、sig 签名、half 半像素；后两步不投票，票数写 0）、位移、票数、第二名、参与投票的（行或段的个数）；逐段复核比过的位移和每行差多少（Checks）、认下的那个（Checked）。
 /// </summary>
 public sealed class ScrollAttempt(string step, int dy, int votes, int second, int voters)
 {
@@ -189,19 +200,23 @@ public static class ScrollStitcher
         return Find(previous, next, heading, null, out _) is { } match && Math.Sign(match.Dy) == heading ? match.Dy : null;
     }
 
+    /// <summary>
+    /// 一段像素的 FNV-1a，一次吃一个像素。按 64 位乘、最后折成 32 位（PLAN-v51 C1）：只按 32 位乘的话，红色那 8 位的差别只留在高 16 位里，
+    /// 几处不一样能互相抵消（mac 的单测 rowHashSeesEveryByte 就过不了）。
+    /// </summary>
     internal static uint Fnv(int[] pixels, int from, int count)
     {
-        var hash = 2166136261u;
+        var hash = 14695981039346656037UL;
         for (var index = from; index < from + count; index++)
         {
-            hash = (hash ^ (uint)pixels[index]) * 16777619u;
+            hash = (hash ^ (uint)pixels[index]) * 1099511628211UL;
         }
 
-        return hash;
+        return (uint)(hash ^ (hash >> 32));
     }
 
     /// <summary>
-    /// b 相对 a（上一帧，一样大）滚了多少（同 mac add() 判断的那一半）：b 的第 i 行 = a 的第 i + Dy 行（> 0 是往下滚）。
+    /// b 相对 a（上一帧，一样大）滚了多少（同 mac align()）：b 的第 i 行 = a 的第 i + Dy 行（> 0 是往下滚）。
     /// 对不上返回 null，quiet = 是因为画面没动（没变、只有光标闪、悬停高亮）。heading：这一轮往哪边滚（复核取候选时只在这个方向里取）。
     /// attempts 收每一步投票的最高票（诊断日志）。
     /// </summary>
@@ -250,6 +265,13 @@ public static class ScrollStitcher
         var found = Rows(a, b, hint, attempts) ?? Stripes(a, b, hint, attempts);
         if (found is null)
         {
+            var (run, lost) = Runs(a, b, attempts);
+            if (run is not null)
+            {
+                quiet = false;
+                return run;
+            }
+
             int ink = 0, still = 0;
             for (var y = 0; y < height; y++)
             {
@@ -265,11 +287,39 @@ public static class ScrollStitcher
                 return null;
             }
 
+            if (lost)
+            {
+                quiet = false;
+                return null;
+            }
+
             found = Fuzzy(a, b, hint, attempts);
         }
 
         quiet = false;
-        return found;
+        // 表格里几种位移的票数接近时，共同的列会盖过仅有的行号差别：复核选出的位移也得和每一笔对得上。
+        if (found is { NeedsPixelCheck: true } match && ScrollOverlap.Conflicts(a, b, hint.Start, hint.End, match.Dy))
+        {
+            found = null;
+        }
+
+        return found ?? Signature(a, b, attempts) ?? HalfPixel(a, b, attempts);
+    }
+
+    /// <summary>两帧之间变了的第一行、最后一行（整行哈希）；没有变的是 (-1, -1)。</summary>
+    private static (int First, int Last) Changed(uint[] ha, uint[] hb)
+    {
+        int first = -1, last = -1;
+        for (var y = 0; y < ha.Length; y++)
+        {
+            if (ha[y] != hb[y])
+            {
+                first = first < 0 ? y : first;
+                last = y;
+            }
+        }
+
+        return (first, last);
     }
 
     /// <summary>整行比（mac match）。</summary>
@@ -315,7 +365,137 @@ public static class ScrollStitcher
             return null;
         }
 
-        return Matched(shift, height, overlap.Where(i => hb[i] == ha[i + shift]).ToList());
+        return Matched(shift, height, overlap.Where(i => hb[i] == ha[i + shift]).ToList()) with { NeedsPixelCheck = attempt.Checked is not null };
+    }
+
+    /// <summary>
+    /// 连续段（mac runAlignment）：每条记录只有一个小色块时，块内各行都一样，超过 MaxRepeat 就整块不投票了——改成每块只投一次（用它的起点）。
+    /// Found = 认下的；Lost = 有足够的色块，但顺序对不上或有歧义，不能再用容差猜；都没有 = 不适用，照旧往下走。
+    /// </summary>
+    private static (Match? Found, bool Lost) Runs(ScrollFrame a, ScrollFrame b, List<ScrollAttempt>? attempts)
+    {
+        var height = a.Height;
+        var (ha, hb) = (a.Hashes, b.Hashes);
+        var (head, last) = Changed(ha, hb);
+        var band = last - head + 1;
+        if (head < 0 || band < Math.Max(20, height / 3))
+        {
+            return (null, false);
+        }
+
+        // 变了的那一段里每一块（连着 MaxRepeat 行以上一样、不是纯色）从哪一行起；同样的块多于 MaxRepeat 个的不要。
+        Dictionary<uint, List<int>> Starts(ScrollFrame frame)
+        {
+            var result = new Dictionary<uint, List<int>>();
+            var y = head;
+            while (y <= last)
+            {
+                var start = y;
+                var hash = frame.Hashes[y];
+                while (y <= last && frame.Hashes[y] == hash)
+                {
+                    y++;
+                }
+
+                if (frame.Analysis.Solid[start] || y - start <= MaxRepeat)
+                {
+                    continue;
+                }
+
+                if (!result.TryGetValue(hash, out var rows))
+                {
+                    rows = [];
+                    result[hash] = rows;
+                }
+
+                rows.Add(start);
+            }
+
+            foreach (var hash in result.Where(entry => entry.Value.Count > MaxRepeat).Select(entry => entry.Key).ToList())
+            {
+                result.Remove(hash);
+            }
+
+            return result;
+        }
+
+        var left = Starts(a);
+        var right = Starts(b);
+        if (left.Count < 3 || right.Count < 3)
+        {
+            return (null, false);
+        }
+
+        // 正文（去掉首尾可能被截断的块）几乎全是重复行时，色块的顺序才是分得出记录的线索；普通页面照旧走原来的几步。
+        bool Repetitive(ScrollFrame frame)
+        {
+            var distinct = 0;
+            for (var y = head + MaxRepeat; y <= last - MaxRepeat; y++)
+            {
+                distinct += frame.Analysis.Lookup.ContainsKey(frame.Hashes[y]) ? 1 : 0;
+            }
+
+            return distinct < MinVotes;
+        }
+
+        if (!Repetitive(a) || !Repetitive(b))
+        {
+            return (null, false);
+        }
+
+        // 整条滚动时，首尾相同的记录会和固定栏一起被裁掉：按剩下的正文算重叠，至少三分之一。
+        var minimum = Math.Max(20, band / 3);
+        var votes = new Dictionary<int, List<uint>>();
+        foreach (var (hash, rows) in right)
+        {
+            foreach (var i in rows)
+            {
+                foreach (var j in left.GetValueOrDefault(hash) ?? [])
+                {
+                    if (i == j || band - Math.Abs(j - i) < minimum)
+                    {
+                        continue;
+                    }
+
+                    if (!votes.TryGetValue(j - i, out var hashes))
+                    {
+                        hashes = [];
+                        votes[j - i] = hashes;
+                    }
+
+                    hashes.Add(hash);
+                }
+            }
+        }
+
+        // 至少四块、三种不同的，而且重叠的每一行都对得上。重复图案会有几个位移都成立：不能靠票多、也不能靠滚动方向挑。
+        Match? found = null;
+        foreach (var (dy, hashes) in votes)
+        {
+            var first = head + Math.Max(0, -dy);
+            var stop = last + 1 - Math.Max(0, dy);
+            if (hashes.Count < 4 || hashes.Distinct().Count() < 3 ||
+                !hb.AsSpan(first, stop - first).SequenceEqual(ha.AsSpan(first + dy, stop - first)))
+            {
+                continue;
+            }
+
+            if (found is not null)
+            {
+                return (null, true);
+            }
+
+            found = new Match(dy, Math.Max(0, -dy), Math.Min(height, height - dy), first, stop - 1);
+        }
+
+        if (found is { } match)
+        {
+            attempts?.Add(new ScrollAttempt("runs", match.Dy, votes[match.Dy].Count,
+                votes.Where(entry => entry.Key != match.Dy).Select(entry => entry.Value.Count).DefaultIfEmpty().Max(),
+                right.Values.Sum(rows => rows.Count)));
+        }
+
+        return (found, found is null);
     }
 
     /// <summary>整行对不上时按段比（mac stripeMatch，规矩同 Rows，一行里的每一段各算一个投票的；键 = 行号 × 段数 + 段号）。</summary>
@@ -377,7 +557,7 @@ public static class ScrollStitcher
             return null;
         }
 
-        return Matched(shift, height, overlap.Where(Hit).ToList(), stripes);
+        return Matched(shift, height, overlap.Where(Hit).ToList(), stripes) with { NeedsPixelCheck = attempt.Checked is not null };
     }
 
     /// <summary>
@@ -527,7 +707,135 @@ public static class ScrollStitcher
             return null;
         }
 
-        return Matched(shift, height, overlap.Where(i => Close(i, i + shift)).ToList());
+        // 容差投票允许相邻行混色，重复表格的错位也会拿到两倍票：第二名有三分之一就核对笔画。
+        return Matched(shift, height, overlap.Where(i => Close(i, i + shift)).ToList()) with
+        {
+            NeedsPixelCheck = attempt.Checked is not null || second * 3 >= votes,
+        };
+    }
+
+    /// <summary>行签名粗筛 + 逐像素核对（mac signatureMatch）：前面几步都对不上时才走。</summary>
+    private static Match? Signature(ScrollFrame a, ScrollFrame b, List<ScrollAttempt>? attempts)
+    {
+        if (ScrollOverlap.MatchDisplacement(a, b) is not { } result)
+        {
+            return null;
+        }
+
+        attempts?.Add(new ScrollAttempt("sig", result.Dy, 0, 0, 0));
+        return result.Dy == 0 ? null : new Match(result.Dy, result.OverlapStart, result.OverlapEnd, result.First, result.Last);
+    }
+
+    /// <summary>
+    /// 半像素核对（mac halfPixelMatch）：网页停在半个像素上时整帧是相邻两行的平均。重叠不到四分之一屏、或内容太重复时签名认不出来，
+    /// 但混色是逐字节的，可以整段核对——重叠里每一行都要是另一帧相邻两行的平均（差 1 以内，和为奇数时往上往下取整都行），
+    /// 两帧里都只出现一次的字行至少 6 行、横跨一半重叠。重叠至少六分之一屏，不设上限（滚到底的最后一步常比前面短，重叠反而大）。
+    /// </summary>
+    private static Match? HalfPixel(ScrollFrame a, ScrollFrame b, List<ScrollAttempt>? attempts)
+    {
+        var (width, height, compared) = (a.Width, a.Height, a.Compared);
+        var minimum = Math.Max(20, height / 6);
+        var (head, last) = Changed(a.Hashes, b.Hashes);
+        var band = last - head + 1;
+        if (head < 0 || band <= minimum)
+        {
+            return null;
+        }
+
+        static bool Unique(ScrollFrame frame, int y)
+            => frame.Analysis.Ink[y] && frame.Analysis.Lookup.TryGetValue(frame.Hashes[y], out var rows) && rows.Count == 1;
+
+        // sharp 的第 i 行和下一行混一半是不是 mixed 的第 j 行：先拿分段亮度和排除（每个通道两倍均值的取整误差最多 1，一段最多差 4 × Bin），
+        // 免得对每个候选都从左边的留白扫起。
+        static bool Plausible(ScrollFrame sharp, int i, ScrollFrame mixed, int j)
+        {
+            var (bins, ps, pm) = (sharp.Analysis.Bins, sharp.Analysis.Profile, mixed.Analysis.Profile);
+            for (var k = 0; k < bins; k++)
+            {
+                if (Math.Abs(ps[i * bins + k] + ps[(i + 1) * bins + k] - 2 * pm[j * bins + k]) > 4 * Bin)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        bool Midpoint(ScrollFrame sharp, int i, ScrollFrame mixed, int j)
+        {
+            for (var x = 0; x < compared; x++)
+            {
+                var (above, below, middle) = (sharp.Pixels[i * width + x], sharp.Pixels[(i + 1) * width + x], mixed.Pixels[j * width + x]);
+                for (var shift = 0; shift < 24; shift += 8)
+                {
+                    if (Math.Abs(((above >> shift) & 0xFF) + ((below >> shift) & 0xFF) - 2 * ((middle >> shift) & 0xFF)) > 1)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        // 两个方向都化成「上一截的末尾对下一截的开头」；混色在哪一帧也各试一遍，整个重叠区必须一致。
+        Match? found = null;
+        foreach (var (upper, lower, sign) in new[] { (a, b, 1), (b, a, -1) })
+        {
+            var probe = head;
+            while (probe < last && !Unique(lower, probe))
+            {
+                probe++;
+            }
+
+            if (probe == last)
+            {
+                continue;
+            }
+
+            // 探针和它的下一行都要在重叠区里；最多比到只滚了一行，不算原地重绘。
+            for (var length = Math.Max(minimum, probe - head + 2); length < band; length++)
+            {
+                var shift = band - length;
+                foreach (var mixedBelow in new[] { true, false })
+                {
+                    // 下一截的第 y 行对上一截的第 y + shift 行：清晰的那帧拿这一行和它下一行去解释混色的那帧。
+                    var (sharp, mixed) = mixedBelow ? (upper, lower) : (lower, upper);
+                    var (sharpShift, mixedShift) = mixedBelow ? (shift, 0) : (0, shift);
+
+                    // 重叠的最后一行可能缺少下一行，不拿它验混色。
+                    var rows = Enumerable.Range(head, length - 1);
+                    if (!Plausible(sharp, probe + sharpShift, mixed, probe + mixedShift) ||
+                        !rows.All(y => Midpoint(sharp, y + sharpShift, mixed, y + mixedShift)))
+                    {
+                        continue;
+                    }
+
+                    var evidence = rows
+                        .Where(y => Unique(lower, y) && Unique(upper, y + shift) && lower.Hashes[y] != upper.Hashes[y + shift])
+                        .ToList();
+                    if (evidence.Count < MinVotes || evidence[^1] - evidence[0] < length / 2)
+                    {
+                        continue;
+                    }
+
+                    var dy = shift * sign;
+                    if (found is { } other && other.Dy != dy)
+                    {
+                        return null;
+                    }
+
+                    found = new Match(dy, Math.Max(0, -dy), Math.Min(height, height - dy), head + Math.Max(0, -dy), last - Math.Max(0, dy));
+                }
+            }
+        }
+
+        if (found is { } match)
+        {
+            attempts?.Add(new ScrollAttempt("half", match.Dy, 0, 0, 0));
+        }
+
+        return found;
     }
 
     /// <summary>每个值和它往后数 next 个（next = Bins：下一行同一段；−Bins：上一行）取小、取大。</summary>
@@ -716,9 +1024,9 @@ public static class ScrollStitcher
 
     /// <summary>
     /// 对上的结果（mac Match）：b 的第 i 行 = a 的第 i + Dy 行；[OverlapStart, OverlapEnd) 是 b 里和 a 有对应行的那段，
-    /// First / Last 是其中对上的第一行、最后一行（估吸顶栏、页脚用）。
+    /// First / Last 是其中对上的第一行、最后一行（估吸顶栏、页脚用）。NeedsPixelCheck：票数接近，还要逐像素找对不上的笔画。
     /// </summary>
-    internal readonly record struct Match(int Dy, int OverlapStart, int OverlapEnd, int First, int Last);
+    internal readonly record struct Match(int Dy, int OverlapStart, int OverlapEnd, int First, int Last, bool NeedsPixelCheck = false);
 
     /// <summary>复核只比的行 [Start, End)（两帧之间至少两段变了的那一块）；这一轮往哪边滚（1 / −1）。</summary>
     private readonly record struct Hint(int Start, int End, int Heading);
@@ -856,9 +1164,35 @@ public static class ScrollStitcher
 }
 
 /// <summary>
+/// 准备好的一帧（mac ScrollStitcher.Prepared）：帧和找到的位移，还没接上画布。ScrollCanvas.Prepare 在线程池上算，交给 Apply 接。
+/// Quiet：没对上是因为画面没动（光标闪、悬停高亮、工具提示；同 mac 的 .unchanged）。Attempts：每一步投票的最高票（诊断日志，只有数）。
+/// </summary>
+public sealed class ScrollPrepared
+{
+    internal ScrollPrepared(ScrollFrame frame, ScrollStitcher.Match? match, bool quiet, IReadOnlyList<ScrollAttempt> attempts)
+    {
+        Frame = frame;
+        Match = match;
+        Quiet = quiet;
+        Attempts = attempts;
+    }
+
+    public ScrollFrame Frame { get; }
+
+    /// <summary>找到的位移（方向也对）；没对上是 null。</summary>
+    internal ScrollStitcher.Match? Match { get; }
+
+    public bool Quiet { get; }
+
+    public IReadOnlyList<ScrollAttempt> Attempts { get; }
+}
+
+/// <summary>
 /// 拍到一半的长截图（REVIEW R43）：拼好的部分存成一串条带，Compose 时才合成一张。每拍只拿上一次拼上的那一帧和新帧比（ScrollStitcher.Find，
 /// 同 mac 的 reference）：长图的末尾（往下）/ 开头（往上）就是它。往下接先去掉长图末尾的页脚、再接新内容连同新帧的页脚；
-/// 往上接先去掉顶上的吸顶栏、再接新帧的吸顶栏和新内容（同 mac add()）。反方向的位移不接（一轮只往一个方向接）。到 30000 行截掉。
+/// 往上接先去掉顶上的吸顶栏、再接新帧的吸顶栏和新内容（同 mac apply()）。反方向的位移不接（一轮只往一个方向接）。到 30000 行截掉。
+/// 一拍分两步（PLAN-v51 C1，mac prepare / apply）：Prepare 找位移，只读上一帧，在线程池上跑；Apply 接上，只在 UI 线程上按截的先后来，
+/// 只拷新露出来的那几行（不拷整张长图）。所以条带、高度只在 UI 线程上变，预览随时能取样。
 /// </summary>
 public sealed class ScrollCanvas
 {
@@ -879,38 +1213,48 @@ public sealed class ScrollCanvas
 
     public int Height { get; private set; }
 
-    /// <summary>上一次 Append 没接上是因为画面没动（光标闪、悬停高亮、工具提示；同 mac 的 .unchanged），不是对不上。</summary>
+    /// <summary>上一次拼上的那一整帧（下一帧和它比）。</summary>
+    public ScrollFrame Reference => _last;
+
+    /// <summary>上一次接的那帧没接上是因为画面没动，不是对不上（ScrollPrepared.Quiet）。</summary>
     public bool Quiet { get; private set; }
 
-    /// <summary>上一次 Append 每一步投票的最高票（诊断日志，只有数）。</summary>
+    /// <summary>上一次接的那帧每一步投票的最高票（ScrollPrepared.Attempts）。</summary>
     public IReadOnlyList<ScrollAttempt> LastAttempts { get; private set; } = [];
 
     /// <summary>接上一帧；接不上（大小不一样、找不到位移、位移和方向反了）返回 false，图不变（Quiet 说是不是画面没动）。</summary>
-    public bool Append(ScrollFrame next, ScrollDirection direction)
+    public bool Append(ScrollFrame next, ScrollDirection direction) => Apply(Prepare(next, direction));
+
+    /// <summary>
+    /// 找这一帧滚了多少（mac prepare）：只读上一帧，不动画布，能在线程池上跑。大小不一样、找不到位移、位移和方向反了都算没对上。
+    /// </summary>
+    public ScrollPrepared Prepare(ScrollFrame next, ScrollDirection direction)
     {
-        Quiet = false;
         var attempts = new List<ScrollAttempt>();
-        LastAttempts = attempts;
         var last = _last;
         if (next.Width != Width || next.Height != last.Height || next.Compared != last.Compared)
         {
-            return false;
+            return new ScrollPrepared(next, null, false, attempts);
         }
 
         var heading = ScrollStitcher.Heading(direction);
-        if (ScrollStitcher.Find(last, next, heading, attempts, out var quiet) is not { } match)
+        var match = ScrollStitcher.Find(last, next, heading, attempts, out var quiet);
+        return new ScrollPrepared(next, match is { } found && Math.Sign(found.Dy) == heading ? match : null, quiet, attempts);
+    }
+
+    /// <summary>把准备好的一帧接上画布（mac apply）；准备之后画布不能换过参照帧（ScrollingCapture 一次只准备一帧）。</summary>
+    public bool Apply(ScrollPrepared prepared)
+    {
+        Quiet = prepared.Quiet;
+        LastAttempts = prepared.Attempts;
+        if (prepared.Match is not { } match)
         {
-            Quiet = quiet;
             return false;
         }
 
+        var (last, next) = (_last, prepared.Frame);
         var dy = match.Dy;
         var height = next.Height;
-        if (Math.Sign(dy) != heading)
-        {
-            return false;
-        }
-
         var head = 0;
         while (head < height && last.Hashes[head] == next.Hashes[head])
         {
@@ -924,7 +1268,7 @@ public sealed class ScrollCanvas
         }
 
         _last = next;
-        if (direction == ScrollDirection.Down)
+        if (dy > 0)
         {
             // 页脚取「首尾原地不变的行」和「对上的最后一行以下」中大的：页脚里有闪烁的光标时前者会估小，估小会在长图中间留下页脚碎片；
             // 估大没关系（多去掉的内容由新帧补回）。
@@ -981,7 +1325,7 @@ public sealed class ScrollCanvas
     /// 每个输出像素取它在长图里盖住的那一块（宽 Width / width、高 count / height）里均匀撒开的 n × m 个点求平均
     /// （n、m = 那一块的宽、高向上取整，最多 MaxTaps；盖不满一个像素时就是取那一块中心的那个点），B、G、R 各自平均，透明度一律 255
     /// （屏幕 DC 拷出来的 alpha 不可靠，画的时候也不看）。只管缩：比长图宽的 width 会把列重复取，放大交给画的那头（Win2D 线性插值）。
-    /// 不加锁：调用方保证这时没有 Append 在跑（ScrollingCapture 只在没有正在拼的那一拍时取）。
+    /// 不加锁：接上画布（Apply）和它都在 UI 线程上。
     /// ponytail: 撒点平均不是严格的面积平均，一块比 4 像素宽时中间有的列 / 行没取到；预览里看不出来，要更清楚再换成按面积加权。
     /// </summary>
     public int[] Sample(int start, int count, int width, int height)

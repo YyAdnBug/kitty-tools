@@ -4,7 +4,7 @@
 // ▶ / ⏸ 自动滚动 · 标注 ｜ 存储 ▾（存储到「X」/ 另存为…）｜ 取消 · ✓ 拷贝（标注 = 拼完不拷贝，开长图标注窗口，S12）。
 // 面板不拿键盘（焦点留在被滚的程序上），mac 面板上的空格 / A / ⌘S 这里没有，Enter、Esc 照旧是全局临时键。
 // 预览上滚轮 = 往回看长图前面的内容，右边一条细指示条说在整张图的哪里；双击预览或滚回最新那头回到跟随（ScrollPreview 的纯函数）。
-// 预览直接从 ScrollCanvas 的条带取样（不另外拷整张图），只在没有正在拼的那一拍时取（ScrollingCapture.Idle），没赶上的下一拍补上。
+// 预览直接从 ScrollCanvas 的条带取样（不另外拷整张图），画布只在 UI 线程上变，随时能取（PLAN-v51 C1）。
 // R106 起照 mac（mac-whisker §6 长截图）：取样是按块平均的平滑取样（Core ScrollCanvas.Sample，只缩不放，长图比预览窄时由 Win2D 线性放大）；
 // 预览上下 18 DIP 渐隐；每拼上一段，预览撑满了的话像纸带一样把新的一截从长的那头推进来（0.2 s easeOut），长的那头闪一下品牌粉
 // （0.25 → 0、0.4 s，从那条边往里 24 DIP 渐隐，跟着纸带一起走）；高度数字变了的那几位滚过去（ScrollHeightReading）。
@@ -278,7 +278,7 @@ internal sealed partial class ScrollPreviewPanel
         SetStatus(status);
     }
 
-    /// <summary>拼上一拍以后（这时没有正在拼的）：换预览。grown = 这一拍长了几行，往上长时往回看的位置跟着往下挪，看的内容不动。</summary>
+    /// <summary>拼上一拍以后：换预览。grown = 这一拍长了几行，往上长时往回看的位置跟着往下挪，看的内容不动。</summary>
     public static void Update(ScrollCanvas canvas, bool growingUp, int grown)
     {
         if (_instance is not { } panel)
@@ -514,14 +514,14 @@ internal sealed partial class ScrollPreviewPanel
     }
 
     /// <summary>
-    /// 按现在看的位置重取预览；正在拼的那一拍没完就先不取（拼完 Update 会再来）。
+    /// 按现在看的位置重取预览；面板还没排好时先不取（下一次 Update 会再来）。
     /// grown：这次比上次预览新拼上了多少行（Update 里给，别的时候 0）：大于 0 时纸带滑、接缝闪（StartMotion）。
     /// </summary>
     private void Render(int grown = 0)
     {
         var width = (int)Math.Round(_preview.ActualWidth * _scale);
         var box = (int)Math.Round(_preview.ActualHeight * _scale);
-        if (_canvas is not { } canvas || !ScrollingCapture.Idle || width <= 0 || box <= 0 || canvas.Width <= 0)
+        if (_canvas is not { } canvas || width <= 0 || box <= 0 || canvas.Width <= 0)
         {
             _stale = _canvas is not null;
             return;
