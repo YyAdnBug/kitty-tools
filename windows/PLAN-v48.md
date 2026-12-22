@@ -3,8 +3,10 @@
 2026-12-22。`PLAN-v47.md` 的「clip」块：mac 更新日志 0.12.0 第 14 条（范围标签）、第 37 条（片段挪进插件）、第 87 条（行右边只写时间），和第 90 91 92 条里剪贴板那一半；
 再把剪贴板面板（列表、卡片两种样式）、放大预览、三个菜单、所有对话框对着 `f50c5fbe` 整个过了一遍。
 
-**状态：审查方在 Mac 上写的，一行没编译、没跑单测、没上机。** 分支 `claude/win-v47-clip`（从 `claude/win-v47` `d20f762e` 切），代码五个提交：
-`20137518` 范围标签、`eee98e1b` 片段挪进插件、`3232b5eb` 行右边只写时间和整个面板的对齐、`52a97f4e` 卡片样式的搜索框不跟着菜单换字、「卡片样式里放大预览的高照 mac」；规格和本页另几个提交。
+**状态：审查方在 Mac 上写的，一行没编译、没跑单测、没上机。** 分支 `claude/win-v47-clip`（从 `claude/win-v47` `d20f762e` 切），代码六个提交：
+`20137518` 范围标签、`eee98e1b` 片段挪进插件、`3232b5eb` 行右边只写时间和整个面板的对齐、`52a97f4e` 卡片样式的搜索框不跟着菜单换字、`2a3d8c4e` 卡片样式里放大预览的高照 mac、`c4b8cedf` 三处编不过的；规格和本页另几个提交。
+没有 .NET，另写小脚本查过这一版改的 `.cs`：同名变量、缺 `using`、两个命名空间都有的类型名、参数个数和具名参数、类型上有没有这个成员、静态方法里用实例成员、
+没人读的私有字段、`async` 里没有 `await`（查出的三处就是 `c4b8cedf`）。类型转换、可空、XAML 运行时的问题这样查不出来，**照旧先编译**。
 新的纯函数单测在 `KittyTools.Tests/PlanV48Tests.cs`（标「照 mac」的期望值别改，对不上改代码）。REVIEW 号 R249–R256，手测 3470–3529。
 
 - **对照的 mac**：`ca632af1` `3c77e725`（范围标签）、`d10dcf0d`（片段挪进插件）、`19290123`（界面做减法第一批，剪贴板那半）、`d46bb93a`（六种颜色、字号六档，剪贴板那半），
@@ -61,6 +63,7 @@
 20. **按钮和菜单里的符号 12**（mac 11 semibold）：Segoe 的字形比 SF 小一圈、没有粗细，12 看着一样大；行尾的带格式、片段、★ 照旧 11。
 21. **卡片样式里打开菜单，搜索框的字和符号不换**（照 mac）。只剩片段时占位照旧是「搜索片段，Tab 筛选」（mac 卡片样式那里写死了「搜索剪贴板」，是疏忽，不跟）。
 22. **「从小放大」没动**：三个菜单照旧从角上 0.92 放大（PLAN-v39），对话框、放大预览照旧淡入落下，等 calm 块一起定。
+23. **标签和片段插件不挂「新」**：mac 0.12.0 的「新」只标在程序坞预览的「切换窗口」和窗口布局插件上。0.7.0 挂哪几个由主会话定；`Core/WhatsNew.cs`、`Core/HomeLayout.cs` 没有要改的。
 
 ## 3. 交接（REVIEW「PLAN-v48」，审查方在 Mac 上写的，没编译）
 
@@ -122,6 +125,7 @@
 ### 并的时候（主会话）
 
 2026-12-22 晚上拿各块当时的分支头试并过（`git merge-tree`，没真并）。log、launch、upload、island、input、settings 和本块**没有文本冲突**；另写脚本查了「文本合得上、编不过」的（同一个类里重名的常量 / 方法、重名的类型、英文表重复的键），只有下面第 1 条。
+calm 那几处（第 2–6 条）照下面的拼法在临时克隆里真拼过一遍，上面那几样脚本没报出新的。
 
 1. **shot × `Shell/Glyphs.cs`：文本合得上，编不过**——两边都加了 `public const string Filter = "\uE71C";`（同一个字形）。留一个。
 2. **shot、camera、calm × `SettingsSyncTests.cs`**：只是条数，**各块加的加起来**：Shared 137 + clip 1 + calm 2 + shot 3 + camera 1 = 144，C 组 26 + calm 1 = 27（别的块再加就接着加），说明那句把几段都接上。
@@ -135,7 +139,7 @@
    `Group`：`snippets` `notes` `reminders` 归「记录与提醒」，`finderMenu` `windowSwitcher` `windowLayout` 归「桌面」；`SyncsAddition` 的注释两段接上。
 8. **windows × `Shell/Feature.cs`、`L10nTests.cs`**：并集。**windows × `SettingsDiscoverabilityTests.cs`**：`snippets` 在 `record` 后面、`windowLayout` 在 `finderMenu` 后面。
 9. **字形表**（`UiSnapshotProbe.GlyphSheetView`）我没往里加，好几块都在改那张表：合完把 E71C、E751、E8D9 加上。
-10. calm 块的 `Settings/SettingsWindow.Onboarding.cs` 第 5 行注释还说引导第一屏「上面一组」有片段，合的时候顺手改掉（现在它在下面插件那一组）。
+10. **calm × 引导**：calm 照 mac 0.12.0 把引导重做成两屏、不再列功能和插件，整个取它的就行；本分支里还是三屏那版，片段跟着 `IsPlugin` 自己挪进了下面插件那一组。
 
 ## 4. 手测（`HANDTEST.md` 新一节「PLAN-v48：剪贴板跟上 mac 0.12.0，片段改成插件」，3470–3529）
 
@@ -158,7 +162,7 @@
 
 3480. 用着片段的 0.6.0 升级上来 → 片段照旧能用、键照旧；设置侧栏里没有「片段」这一页了，设置 › 插件「已添加」里第一个是它。
 3481. 0.6.0 里关掉过片段的升级上来 → 设置 › 插件「记录与提醒」那一组第一行是「片段」、没有添加；侧栏最底下「已关闭」里也没有它。
-3482. 全新安装 → 引导第一屏上面那组功能里没有片段，下面插件那一组第一个是它、没勾；一路下一步进来：剪贴板面板里没有「片段」范围和「新建片段」，托盘、主界面、快捷键页、速查表里都没有它。
+3482. 全新安装，走完引导 → 片段没添加着：剪贴板面板里没有「片段」范围和「新建片段」，托盘、主界面、快捷键页、速查表里都没有它（还是三屏的引导时，它在第一屏下面插件那一组、没勾）。
 3483. 接着在启动器里打「片段」或「snippet」→ 有一行「添加「片段」插件」，回车打开的是它的介绍页（没有直接添加）；点「添加」→ 换到它的设置页，托盘、主界面、面板里都出来了。
 3484. 设置 › 插件 › 片段：顶上没有「启用」，页底「关于这个插件」写后台做什么、同步、「移除」。移除 → 回到插件页；再添加 → 原来的片段、关键词都在。
 3485. 关掉剪贴板、留着片段 → 面板里只有片段，占位「搜索片段，Tab 筛选」；速查表那一组的名字是「片段」，里面没有收藏、范围、管理收藏夹。两个都关 → 剪贴板的键不开面板；设置 › 通用 › 同步 里那一类写「剪贴板关着、片段插件没添加，先不同步……」。
@@ -268,4 +272,237 @@
 
 ## 7. 细节核对表
 
-（下一个提交补）
+规格 `reference/mac-0.12/a1-clipboard.md` 里每一条 → 代码在哪。`KittyTools/Clipboard/` 省掉，`Core/` = `KittyTools.Core/`，`Tests/` = `KittyTools.Tests/`，别的从 `KittyTools/` 起。
+状态：已做（这一版做的）/ 补（原来漏的、这次补上）/ 已有 / 换做法 / 归别的块 / 不跟。
+
+### 范围标签（日志 14；`ca632af1` `3c77e725`，`Clipboard/ClipTabs.swift`）
+
+| # | mac | Windows | 状态 |
+|---|---|---|---|
+| 1 | 开关 `clipboardListTabs`，默认关，跟着导出、导入、同步 | `App/Settings.Clip.cs:12`；`Storage/ArchiveService.cs:607` `Storage/ArchiveService.cs:858`；`Storage/SettingsSyncFields.cs:140` `Core/Sync/SettingsSyncMap.cs:157` | 已做 |
+| 2 | 每次呼出前按设置读一次 | `ClipboardPanel.xaml.cs:263` `ClipboardPanel.Tabs.cs:65` | 已做 |
+| 3 | 关着一个字不变：粉色标签、Tab 筛选里的范围和收藏夹、⇧Tab 三个范围、⌘← ⌘→ 挪光标 | 都看同一个 `ClipboardPanel.Tabs.cs:40`：`ClipboardPanel.xaml.cs:3226` `ClipboardPanel.xaml.cs:2649` `ClipboardPanel.xaml.cs:1919` `ClipboardPanel.xaml.cs:1496` | 已做 |
+| 4 | 设置第一组，面板位置下面、「选中时原地展开预览」上面；卡片样式时变灰 | `Settings/SettingsWindow.cs:2674` `Settings/SettingsWindow.ClipTabs.cs:10` | 已做 |
+| 5 | 行名、副标题、ⓘ、英文 | `Settings/SettingsWindow.ClipTabs.cs:13`；`Core/L10n/L10nTable.Mac.cs:3442` `Core/L10n/L10nTable.Clip.cs:29`（ⓘ 里的键换成 Windows 的） | 已做 |
+| 6 | 搜索词中英两份，登记在外面（不在「高级…」） | `Core/SettingsIndex.cs:460` `Core/L10n/L10nTable.Mac.cs:287` | 已做 |
+| 7 | 标签：全部 · 收藏 · 各个收藏夹（拖动顺序）· 片段；片段没添加时没有它，只剩片段时一个都不摆 | `Core/ClipShelfLayout.cs:169` `ClipboardPanel.Tabs.cs:74` | 已有（PLAN-v39） |
+| 8 | 停在哪个：筛着的收藏夹，否则范围；收藏夹被删了回到「全部」 | `Core/ClipShelfLayout.cs:187`；`ClipboardPanel.xaml.cs:470` | 补 |
+| 9 | 点一个：先关菜单；范围 = 清掉收藏夹筛选换范围，收藏夹 = 按它筛 | `ClipboardPanel.Tabs.cs:224`（收藏夹筛选挂在「收藏」范围上，PLAN-v39 P3，看到的一样） | 已有 |
+| 10 | 一个标签：高 26、左右 11、图标 12、间距 5、字 body、名字最宽 120 | `ClipboardPanel.Tabs.cs:127` `ClipboardPanel.Tabs.cs:134` `ClipboardPanel.Tabs.cs:172` | 已有 |
+| 11 | 停着的：semibold、`brandInk`、`brand` 0.14 的胶囊底；悬停、按下不变样 | `ClipboardPanel.Tabs.cs:133` `ClipboardPanel.Tabs.cs:163` `ClipboardPanel.Tabs.cs:195` | 已有 |
+| 12 | 标签之间 2、整组外面 3、胶囊底 `inputFill` | `Core/ClipShelfLayout.cs:100` `ClipboardPanel.Tabs.cs:51` `ClipboardPanel.Tabs.cs:101` | 已有 |
+| 13 | 换标签时底色 `snap`，减弱动态效果时不动 | `ClipboardPanel.Tabs.cs:183`：只有新的那格淡入 | 换做法（§2 第 3 条） |
+| 14 | 符号 tray.full / star / folder / text.badge.star | `ClipboardPanel.Tabs.cs:214`：「全部」是剪贴板 | 换做法（没有托盘字形） |
+| 15 | 放不下：不到 260 从后往前收收藏夹，再不够整组收成当前标签的名字 | `Core/ClipShelfLayout.cs:108` `ClipboardPanel.Tabs.cs:306` | 已有 |
+| 16 | 列表那一次的可用宽 = 搜索线 − 36 − 32 | `Core/ClipShelfLayout.cs:144` `ClipboardPanel.Tabs.cs:284` | 已做 |
+| 17 | 「更多 ▾」：左右 9、高 26、最宽 140，停着的在里面时粉底；菜单里停着的打勾 | `ClipboardPanel.Tabs.cs:341` `ClipboardPanel.Tabs.cs:349` `ClipboardPanel.Tabs.cs:359` | 已有 |
+| 18 | 右键一个标签 →「管理收藏夹…」；这一排不放「+」、不放数字角标 | `ClipboardPanel.Tabs.cs:144` | 已做 |
+| 19 | 对话框开着时点不动、变淡 | `ClipboardPanel.Tabs.cs:116` `ClipboardPanel.xaml.cs:3470` | 已做 |
+| 20 | 读屏：整组叫「范围」、停着的「已选中」；键盘换时说出新标签，点的不说 | `ClipboardPanel.Tabs.cs:55` `ClipboardPanel.Tabs.cs:141` `ClipboardPanel.Tabs.cs:254` | 已做 |
+| 21 | 摆着时：搜索框里不出范围、收藏夹的粉色标签，类型 / 形态、来源照出 | `ClipboardPanel.xaml.cs:3226` `ClipboardPanel.xaml.cs:3234` | 已做 |
+| 22 | 摆着时：Tab 筛选不列收藏、收藏夹、片段；「管理收藏夹…」照列 | `ClipboardPanel.xaml.cs:2649` `ClipboardPanel.xaml.cs:2723` | 已做 |
+| 23 | ⇧Tab、⌘← ⌘→ 换标签，到头绕回，少于两个不动；菜单开着时 ⇧Tab 也换 | `ClipboardPanel.Tabs.cs:261` `Core/ClipShelfLayout.cs:191` `ClipboardPanel.xaml.cs:1882` | 已做（Ctrl+← Ctrl+→） |
+| 24 | 列表样式里别的键一个不变 | 隧道阶段只接这几个：`ClipboardPanel.xaml.cs:1496` | 已做 |
+| 25 | 单测的分法期望值 | `Tests/PlanV39ClipboardTests.cs:116` `Tests/PlanV48Tests.cs:19` | 已做 |
+
+### 片段挪进插件（日志 37；`d10dcf0d`，`Shell/Feature.swift` `Plugin.swift`）
+
+| # | mac | Windows | 状态 |
+|---|---|---|---|
+| 26 | 键 `feature.snippets`、默认开、数据、快捷键、同步都不动 | `Shell/Feature.cs:53` `Shell/Feature.cs:77` `Core/Sync/SettingsSyncMap.cs:297` | 已做 |
+| 27 | 新装第一次启动写成关 | `App/Settings.cs:959` `Core/SettingsSidebar.cs:82`（只开 `CoreFeatures`，片段不在里面） | 已有的那一步 |
+| 28 | 先后：录制后面、便签前面；插件里排最前 | `Shell/Feature.cs:28` `Core/PluginCatalog.cs:16` | 已做 |
+| 29 | 归「记录与提醒」；没添加时是那一组第一行，添加着是「已添加」第一行 | `Core/PluginCatalog.cs:28` | 已做 |
+| 30 | 设置侧栏「文字与搜索」只剩三页；片段的页从插件页推进去，侧栏亮「插件」 | `Core/SettingsSidebar.cs:74` `Settings/SettingsWindow.Snippets.cs:27` | 已做 |
+| 31 | 快捷键页、菜单栏、速查表里照旧挨着剪贴板 | `Core/ActionSections.cs:18` | 已有 |
+| 32 | 主界面里归「记录与提醒」那一行小字 | — | 归 calm（主界面整个是它的） |
+| 33 | 一节归哪一类看原本打头的那一项（`sectionLead`） | `Core/ActionSections.cs:69` `Shell/HomeTiles.cs:63` | 已做（calm 换主界面后见 §3「并的时候」第 5 条） |
+| 34 | 一句话、三条能做什么、怎么用、后台 | `Shell/Feature.cs:142` `Core/PluginCatalog.cs:49` `Core/PluginCatalog.cs:97` `Core/PluginCatalog.cs:112` | 已做 |
+| 35 | 授权：打关键词展开要辅助功能 | — | 不跟：Windows 不要授权 |
+| # | 添加状态跟着同步 | `Core/PluginCatalog.cs:130` `Core/Sync/SettingsSyncMap.cs:297` | 已做 |
+| 36 | 启动器打「片段」「snippet」这些词出「添加「片段」插件」，↩ 只打开介绍页 | `Shell/Feature.cs:100` `Core/KeepAwakePlan.cs:484` | 已做 |
+| 37 | 设置页没有顶上的「启用」，页底「关于这个插件」 | `Settings/SettingsWindow.Snippets.cs:30`（插件只出「快捷键 ›」） `Settings/SettingsWindow.Snippets.cs:177` | 已做 |
+| 38 | 演示舞台删掉（`57c840bc`） | — | 归 settings |
+| 39 | 没添加：面板里没有片段的范围、⌘N、「＋ 新建片段」、存为 / 移出片段、关键词… | `ClipboardPanel.xaml.cs:259` `ClipboardPanel.xaml.cs:239` `ClipboardPanel.xaml.cs:2859` | 已有 |
+| 40 | 没添加：菜单栏、主界面、启动器、快捷键页没有它，全局键不注册 | `Shell/Feature.cs:205` `Shell/TrayMenu.cs:464` `Launcher/LauncherActions.cs:104` `Launcher/LauncherModel.cs:445` | 已有 |
+| 41 | 没添加：打关键词不展开、不听键盘 | `SnippetTyping.cs:38` | 已有 |
+| 42 | 速查表只列开着的功能；剪贴板、片段哪个开着那一组都在 | `Settings/ShortcutsSheet.cs:429` `Settings/ShortcutsSheet.cs:487` | 已做 |
+| 43 | 只剩片段：组名、图标换成片段的，收藏 / 范围 / 管理收藏夹去掉，Tab、⌘, 两行换说法 | `Settings/ShortcutsSheet.cs:444` | 已做 |
+| 44 | 片段没添加：去掉 ⌘N、`sn` | `Settings/ShortcutsSheet.cs:478` `Settings/ShortcutsSheet.cs:524` | 已做 |
+| 45 | 剪贴板关着、片段添加着：面板里只剩片段 | `Shell/ShellRuntime.cs:217` `ClipboardPanel.xaml.cs:182` | 已有 |
+| 46 | 两个都不在：不开面板；同步那一类写「剪贴板关着、片段插件没添加，先不同步…」 | `Shell/OverlayWindow.cs:791` `Settings/SettingsWindow.cs:2262` `Storage/SyncFolder.cs:643` | 已做 |
+| 47 | 引导里不把片段当功能列（mac 0.12.0 的引导功能、插件都不列了） | `Settings/SettingsWindow.Onboarding.cs:311` `Settings/SettingsWindow.Onboarding.cs:323` | 已有（三屏那版里跟着 `IsPlugin` 进插件那一组）；两屏的引导归 calm |
+| 48 | 单测：新装只写五个功能、侧栏的组、剪贴板关着时打头的还是剪贴板 | `Tests/PlanV48Tests.cs:192` `Tests/PlanV48Tests.cs:181` `Tests/SettingsSidebarTests.cs:66` | 已做 |
+
+### 行右边只写时间（日志 87；`19290123` A3，`Clipboard/ClipRowView.swift`）
+
+| # | mac | Windows | 状态 |
+|---|---|---|---|
+| 49 | 刚刚 / 30秒 / 5分钟 / 14:02 / 昨天 / 9月25日 / 带年份，先看秒数再看日子 | `Core/ClipTime.cs:12` `ClipRowView.cs:491` | 已做 |
+| 50 | 英文 just now / 30s / 5m / 2:02 PM / Yesterday / Sep 25 | `Core/L10n/L10nTable.Mac.cs:1525` `Core/L10n/L10nTable.Clip.cs:33` `Core/L10n/L10nTable.Clip.cs:34`（几点按当地 12 / 24 小时：`Core/ClipTime.cs:32`） | 已做 |
+| 51 | 有备注只写备注 | `ClipRowView.cs:137` | 已有 |
+| 52 | 没备注只写时间，caption、三级色 | `ClipRowView.cs:138` `ClipRowView.cs:139` | 已做 |
+| 53 | 颜色、画成缩略图的图片、图标取不到时写「名字 · 时间」 | `Core/ClipLens.cs:67` `ClipRowView.cs:202` | 已做 |
+| 54 | 图标取不到（程序删了、别的电脑来的） | `ClipIcons.cs:36` `ClipIcons.cs:30` `ClipboardPanel.xaml.cs:371` | 换做法（§2 第 7 条：不在界面线程查文件） |
+| 55 | 读屏念「来源 · 多久前」（长写法） | `ClipRowView.cs:495` `ClipRowView.cs:501` | 已有 |
+| 56 | 只有时间的那一格按字宽放，写名字 / 备注的最宽 220 | `ClipRowView.cs:140` | 已做 |
+| 57 | 「标题已经显示全」：只有时间按 92 算，标题列最窄 480 | `Core/ClipLens.cs:53` `Core/ClipLens.cs:59` `ClipRowView.cs:454` | 已做 |
+| 58 | 透镜的元信息行是一整段字，末尾是来源名字，不画小图标；行右侧写过的不再写 | `ClipLensView.cs:498` `ClipLensView.cs:530` | 已做 |
+| 59 | 精确时间不变（今天 14:02，更早 9月25日 14:02，跨年带年份） | `ClipLensView.cs:553` | 已有 |
+| 60 | 卡片色带同一种短写法，读屏念长的 | `ClipCardView.cs:102` `ClipCardView.cs:247` | 已做 |
+| 61 | 放大预览页眉写来源名字（认不出「未知来源」）+ 精确时间 | `ClipQuickLook.cs:226` `ClipQuickLook.cs:276` | 已做 |
+| 62 | 单测期望值 | `Tests/PlanV48Tests.cs:43` `Tests/PlanV48Tests.cs:65` `Tests/PlanV48Tests.cs:78` | 已做 |
+
+### 空状态的猫（日志 90；`19290123` C2，`ClipEmptyState`）
+
+| # | mac | Windows | 状态 |
+|---|---|---|---|
+| 63 | 空收藏夹 / 没有收藏 / 没有历史：不画符号，72 宽的猫趴在底边，字在上面居中 | `ClipboardPanel.xaml.cs:1220` `ClipboardPanel.xaml.cs:1241` `ClipboardPanel.xaml.cs:1242` `Shell/Ui/EmptyState.cs:57` | 已做 |
+| 64 | 搜不到照旧：放大镜 +「清除搜索和筛选」 | `ClipboardPanel.xaml.cs:1224` `ClipboardPanel.xaml.cs:1227` | 已有 |
+| 65 | 三句说明 | 同上三行（⌘K、⌘D 换成 Ctrl+K、Ctrl+D） | 已有 |
+| 66 | 卡片样式同一份，猫趴在那排卡的底边 | `ClipboardPanel.xaml.cs:1206`（两种样式同一个 `EmptyHost`） | 已做 |
+
+### 字号六档和颜色（日志 91 92；`d46bb93a`）
+
+| # | mac | Windows | 状态 |
+|---|---|---|---|
+| 67 | 底栏、顶栏的字和动词 caption | `Shell/Ui/PanelFooter.cs:52` `Shell/Ui/PanelFooter.cs:234`（也是 12；换成 `Theme.Size` 的写法归 launch） | 已有 |
+| 68 | 搜索框里的粉色标签 body medium | `Shell/Ui/SearchLine.cs:197` | 已做 |
+| 69 | 卡片样式的搜索框 title | `Shell/Ui/SearchLine.cs:170` | 已做 |
+| 70 | 透镜、放大预览里颜色的 HEX heading | `ClipLensView.cs:234` `ClipQuickLook.cs:440` | 已做 |
+| 71 | 链接卡：站名 caption、标题 title（卡片上 body）、网址等宽 caption | `ClipLensView.cs:660` `ClipLensView.cs:681` `ClipLensView.cs:693` | 已做 |
+| 72 | 透镜文件的「+N」caption medium | `ClipLensView.cs:426` | 已做 |
+| 73 | 放大预览页脚的胶囊 caption medium | `ClipQuickLook.cs:757` | 已做 |
+| 74 | 卡片上文件的名字 body | `ClipCardView.cs:532` | 已做 |
+| 75 | 管理收藏夹「还没有收藏夹…」caption；新建 / 改名的输入框 body | `ClipGroupList.cs:63` `ClipGroupList.cs:341` `ClipDialogs.cs:609` | 已做 |
+| 76 | ⌘K 搜不到那句 body；子列表顶上「‹ 标题」caption semibold | `ClipPalette.cs:462` `ClipPalette.cs:538` | 已做 |
+| 77 | 没变的：行标题 body、代码 code、右侧文字和分组标题 caption、对话框标题 body semibold、提示和报错 caption | `ClipRowView.cs:414` `ClipRowView.cs:749` `ClipDialogs.cs:657` `ClipDialogs.cs:665` | 已做 |
+| 78 | 功能六种颜色：片段黄、剪贴板蓝 | `Shell/Theme.cs:143` `Settings/SettingsWindow.cs:6151` | 已做 |
+| 79 | 链接没有头图时两头都是文字那一组的蓝，0.45 → 0.25；取到网站图标换成它的主色 | `ClipLensView.cs:620` `ClipLensView.cs:797` | 已做 |
+| 80 | ⌘K「保留格式粘贴」的符号 = 行尾「带格式」的标记 | `ClipboardPanel.xaml.cs:2763` `ClipRowView.cs:163` | 已做 |
+| 81 | 「更新到 x」的 x、日志、第一次打开先记下现有的那条 | — | 归 log / calm |
+
+### 一行（规格 6.1，`ClipRowView`）
+
+| # | mac | Windows | 状态 |
+|---|---|---|---|
+| 82 | 高 40、左右 10、隔 10，标题和右侧之间另空 8 | `Core/ClipLens.cs:9` `Core/ClipLens.cs:46` `Core/ClipLens.cs:48` `ClipRowView.cs:101` | 已有 |
+| 83 | 高亮、悬停底、勾中底圆角 10 | `Core/ClipListLayout.cs:25` `ClipRowView.cs:66` `ClipListView.cs:66` | 补（旧账，原来 4） |
+| 84 | 多选的勾选圈 15，勾中的行强调色 0.14 | `ClipRowView.cs:79` `ClipRowView.cs:254` | 已有 |
+| 85 | 图标块 24、圆角 0.225；色块 → 缩略图 → 来源图标（角标 11、偏出去 2）→ 网站图标 → 类型符号 | `ClipRowView.cs:555` `ClipRowView.cs:644` `ClipRowView.cs:652` | 已有；中性底、网站图标是补的（原来是家族色的底） |
+| 86 | 标题 body，代码 / JSON 等宽 code | `ClipRowView.cs:414` | 已做 |
+| 87 | 收藏夹胶囊：caption medium、左右 6、`controlFill`；按着收藏夹筛时不出 | `ClipRowView.cs:148` `ClipRowView.cs:156` | 已有；字是补的（原来 11、二级色） |
+| 88 | 带格式（三级色）、片段（二级色）悬停有字，★ 11 系统黄 | `ClipRowView.cs:163` `ClipRowView.cs:168` `ClipRowView.cs:173` | 补（悬停的字；片段那个原来是三级色） |
+| 89 | 数字键帽：按住才出、前 9 行、多选时不出 | `ClipRowView.cs:239` | 已有；淡入和错开归 calm |
+| 90 | 图片行：高 64、图 48 高、宽是高的 0.75–5 倍、从顶上裁 | `Core/ClipLens.cs:19` `Core/ClipLens.cs:31` `ClipRowView.cs:344` | 已有 |
+| 91 | 图片行选中：原地长到 108 高、宽 60–360、棋盘格底、整张放进去，行高 116 | `Core/ClipLens.cs:40` `ClipRowView.cs:271` `ClipRowView.cs:297` `ClipListView.cs:547` `Core/PanelMetrics.cs:38` | 补 |
+| 92 | 「宽×高」展开后藏掉，靠图里的字搜到的照旧留着 | `ClipRowView.cs:106` `ClipRowView.cs:319` | 补 |
+| 93 | 「标题已经显示全」：不超过 400 字节、各标记另减 34 / 26 / 26 | `Core/ClipLens.cs:131` `Core/ClipLens.cs:124` | 已有 |
+| 94 | 棋盘格：底 0.04、隔一格加 0.08，行首图标 4 一格、别处 8 | `ClipRowView.cs:700` | 补（一行一条渐变，换画法） |
+| 95 | 列表的高亮、吸顶标题、滚到看得见 | `ClipListView.cs:645` `ClipListView.cs:661` `ClipListView.cs:312` | 已有 |
+
+### 透镜（规格 6.2，`LensView`）
+
+| # | mac | Windows | 状态 |
+|---|---|---|---|
+| 96 | 正文左 44、右 10；元信息行 22、下面 8；面板给透镜预留 158 | `ClipLensView.cs:29` `Core/ClipLens.cs:11` `Core/ClipLens.cs:13` `Core/ClipLens.cs:43` | 已有 |
+| 97 | 正文高：图片 108（图片行 0）、文件 76、颜色 72、代码 128、链接 90、文字 0 / 36 / 90 | `Core/ClipLens.cs:72` | 已有；图片行 0 是补的 |
+| 98 | 长文字、代码下边缘淡 12，别的不淡 | `ClipLensView.cs:31` `ClipLensView.cs:43` | 已有 |
+| 99 | 代码：行号 caption 等宽三级色、隔 10、最多 10 行、每行 300 字、从命中的上一行开始 | `ClipLensView.cs:89` `ClipLensView.cs:103` `ClipLensView.cs:99` | 已有；行号的字号是补的（原来 11） |
+| 100 | 颜色：120 × 72 + HEX heading；四种写法 2 × 2、隔 8、最宽 440、高 32、左右 10 | `ClipLensView.cs:214` `ClipLensView.cs:212` `ClipLensView.cs:242` `ClipLensView.cs:267` | 已有；放不下从末尾截（mac 从中间） |
+| 101 | 点一个拷贝：符号换绿勾 1.2 秒，底栏不提示 | `ClipLensView.cs:299` `ClipboardPanel.xaml.cs:1472` | 补（原来 1.5 秒、底栏也说一句） |
+| 102 | 文件：最多 6 个、缩略图 48、一格 72、隔 12、多的「+N」 | `ClipLensView.cs:396` `ClipLensView.cs:399` | 已有；名字从末尾截（mac 从中间） |
+| 103 | 链接：160 × 90 的图、44 的网站图标、标题最多两行、取的时候扫一道光 1.3 秒 | `ClipLensView.cs:626` `ClipLensView.cs:642` `ClipLensView.cs:755` | 扫光是补的（原来整块淡白来回淡），别的已有 |
+| 104 | 元信息行 caption 二级色；JSON 右边「原文 / 美化」`brandInk`、悬停有说明 | `ClipLensView.cs:502` `ClipLensView.cs:513` `ClipLensView.cs:520` | 已有 |
+
+### 底栏（规格 6.3，`ClipBar`）
+
+| # | mac | Windows | 状态 |
+|---|---|---|---|
+| 105 | 字 caption 二级色、动词主文字色，动词和键帽隔 6、一组和一组隔 12 | `Shell/Ui/PanelFooter.cs:205` `Shell/Ui/PanelFooter.cs:222` | 归底子（不改） |
+| 106 | 条数「12 条」「3 / 12 条」，暂停记录时前面「⏸ 已暂停记录 ·」 | `ClipboardPanel.xaml.cs:746` | 已有 |
+| 107 | 按住 ⌥「粘贴为纯文本」、按住 ⌘「仅复制 · ⌘1–9 直接粘贴」 | `ClipboardPanel.xaml.cs:754` `ClipboardPanel.xaml.cs:759` | 已有（键是 Shift、Ctrl） |
+| 108 | 多选「已选 N 条」+ 粘贴、收藏、收藏夹…、删除（危险色）、取消 | `ClipboardPanel.xaml.cs:716` `ClipboardPanel.xaml.cs:726` | 已有 |
+| 109 | 几种之间模糊着换，同一种里只换数字时只淡 | `ClipboardPanel.xaml.cs:785` | 补，换做法（只淡、不模糊，数字直接换；§2 第 18 条） |
+| 110 | 右边 粘贴 ↩ ｜ 操作 ⌘K ｜ 竖线 ｜ 齿轮 ｜ 图钉（固定着 `brandInk`） | `ClipboardPanel.xaml.cs:771` `ClipboardPanel.xaml.cs:836` | 已有 |
+| 111 | 对话框开着时动词、齿轮、图钉点不动、变淡 | `Shell/Ui/PanelFooter.cs:163` `ClipboardPanel.xaml.cs:3465` | 已有 |
+| 112 | 菜单开着时再点「操作」「收藏夹…」是收起 | `ClipboardPanel.xaml.cs:2530` | 补（原来又打开一遍） |
+
+### 卡片样式（规格 6.4，`ClipShelfView` `ClipCard`）
+
+| # | mac | Windows | 状态 |
+|---|---|---|---|
+| 113 | 顶栏高 52、左右 20；搜索框 260–440（最窄 160）；「更多」占 70；中间那组两边各留 16 | `Core/ClipShelfLayout.cs:21` `Core/ClipShelfLayout.cs:90` `Core/ClipShelfLayout.cs:98` `Core/ClipShelfLayout.cs:96` `ClipboardPanel.Cards.cs:282` | 已有 |
+| 114 | 搜索框：胶囊高 32、左右 12、隔 8、放大镜 14、字 title | `Shell/Ui/SearchLine.cs:158` `Shell/Ui/SearchLine.cs:166` `Shell/Ui/SearchLine.cs:170` | 已有；字、标签之间的 8 是补的（原来 15、6） |
+| 115 | 菜单从顶栏往下落（52 − 6），⌘K 菜单右边对着键帽 | `ClipboardPanel.Cards.cs:321` `ClipboardPanel.Cards.cs:342` | 已有 |
+| 116 | 筛选标签高 22、左 10、× 前 6 后 8、底 0.12，⌫ 待删 0.30 | `Shell/Ui/SearchLine.cs:181` `ClipboardPanel.xaml.cs:3299` | 已有；字是补的（原来 12 semibold） |
+| 117 | 左右 18、隔 12、一张占 248；置顶后面 16 宽的竖线；上下各 9 | `Core/ClipShelfLayout.cs:28` `Core/ClipShelfLayout.cs:29` `Core/ClipShelfLayout.cs:31` `Core/ClipShelfLayout.cs:23` | 已有 |
+| 118 | 卡 236 × 248，色带 54：类型 title semibold、时间 caption 0.85、★ 12、来源图标 40 带阴影；没有来源是灰底 | `ClipCardView.cs:94` `ClipCardView.cs:102` `ClipCardView.cs:116` `ClipCardView.cs:368` | 已有；时间的写法是补的 |
+| 119 | 色带的颜色：图标主色压低饱和度，白字不够 4.5 : 1 压暗 | `ClipCardView.cs:350` `Core/ClipPreviewRules.cs:227` | 补（取色照 mac，§2 第 13 条） |
+| 120 | 文字 400 字、代码 600 字着色、内边距 12，最下面 18% 淡出去 | `ClipCardView.cs:447` `ClipCardView.cs:479` `ClipCardView.cs:198` | 已有；淡的高是补的（原来 28） |
+| 121 | 颜色整块铺满、HEX heading；图片整张放棋盘格上、内边距 8 | `ClipCardView.cs:424` `ClipCardView.cs:497` | 已有 |
+| 122 | 文件：72 的缩略图叠着（−18），下面名字，一个文件最多三行 | `ClipCardView.cs:517` `ClipCardView.cs:536` | 补（三行；名字原来 12） |
+| 123 | 底行 26 caption；按住 ⌘ 时左边键帽离边 8、字让到 44 | `ClipCardView.cs:323` | 换做法（让到 60，§2 第 19 条） |
+| 124 | 选中圈 3 粗、外沿在卡外 5；勾中铺 0.14；悬停铺悬停底 | `ClipCardView.cs:52` `ClipCardView.cs:277` `ClipCardView.cs:330` | 已有 |
+| 125 | 菜单开着时搜索框不换字、不换符号 | `ClipboardPanel.xaml.cs:2600` | 补 |
+
+### 放大预览（规格 6.5，`QuickLookView` `PreviewView`）
+
+| # | mac | Windows | 状态 |
+|---|---|---|---|
+| 126 | 列表样式以面板为中心、最大是可见区的 90%；卡片样式摆在面板上面那块的正中，高到上下各留 12、至少 160 | `ClipQuickLook.cs:100` `ClipQuickLook.cs:102` `ClipQuickLook.cs:123` | 补（卡片样式的高，`2a3d8c4e`） |
+| 127 | 窗口里内缩 6 一张圆角 card 的卡 | `ClipQuickLook.cs:37` `ClipQuickLook.cs:185` | 补 |
+| 128 | 大小：图片按像素 ÷ 倍率加 52 × 134、有字再加 170；文件、颜色、链接、文字各一套 | `Core/ClipPreviewRules.cs:132`；单测 `Tests/PlanV48Tests.cs:109` | 已有；有字时的 170 是补的（原来 150） |
+| 129 | 页眉 40：图标 18、名字 body semibold、右边「类型 · 字数 / 大小 / 几个文件 · 时间」caption、隔 8 | `ClipQuickLook.cs:214` `ClipQuickLook.cs:276` | 补（原来图标 20，右边是透镜那一行） |
+| 130 | 页眉的底：图标主色、往下暗 8%；够亮写黑字，否则压暗到 4.5 : 1；取不到用系统蓝 | `ClipQuickLook.cs:300` `ClipQuickLook.cs:288` `Core/ClipPreviewRules.cs:182` `Core/ClipPreviewRules.cs:220`；单测 `Tests/PlanV48Tests.cs:133` | 补（§2 第 13 条） |
+| 131 | 文字放大 1.2 倍、能选、命中处黄底，代码着色 | `ClipQuickLook.cs:406` `ClipQuickLook.cs:407` `ClipQuickLook.cs:495` | 已有 |
+| 132 | 颜色：一整块色（最矮 72）+ 四行写法、各 26 高、点一行拷贝 | `ClipQuickLook.cs:420` `ClipQuickLook.cs:468` | 补（原来借透镜的样子） |
+| 133 | 链接：头图 300、标题、站名、网址能选中 | `ClipQuickLook.cs:393` `ClipLensView.cs:698` | 补（原来是透镜那张 120 高的卡） |
+| 134 | 图片：整张放在棋盘格上、内边距 8，右上角尺寸胶囊（磨砂） | `ClipQuickLook.cs:527` `ClipQuickLook.cs:540` | 已有；棋盘格的画法、胶囊是补的（胶囊是 0.8 的卡面色，不是磨砂，§6） |
+| 135 | 「识别到的文字」caption semibold 三级色，文字最高 140、能选 | `ClipQuickLook.cs:562` `Core/ClipPreviewRules.cs:176` | 补（原来二级色、最高 120） |
+| 136 | 页脚：上面发丝线，左右 12、上下 8、隔 6；胶囊高 26、左右 10（带键帽右 6）、按下缩到 0.97 | `ClipQuickLook.cs:726` `ClipQuickLook.cs:753` | 补（线、间距、底色、按下） |
+| 137 | 粘贴、复制只管卡上这一条；第三个看类型；最右边 操作 ⌘K | `ClipboardPanel.xaml.cs:3409` | 补（§2 第 12 条） |
+| 138 | 一个文件用系统的预览 | `ClipQuickLook.cs:596` | 做不到：256 的系统缩略图 + 名字 + 路径（§6） |
+| 139 | 2–6 个是 64 的缩略图网格、名字最多两行；更多是列表，最多 120 个，「还有 N 个」 | `ClipQuickLook.cs:605` `ClipQuickLook.cs:670` | 补（原来不管几个都是 72 的网格） |
+| 140 | ↑↓ 换条目：内容淡入、上移 4，页眉的颜色跟着变；按住连发时直接换 | `ClipQuickLook.cs:115` `ClipboardPanel.xaml.cs:605` | 补 |
+| 141 | 一条都没有时「没有可预览的条目」 | `ClipQuickLook.cs:149` | 补 |
+| 142 | 空格也能开，按住不放不算 | `ClipboardPanel.xaml.cs:1746` | 已有 |
+| 143 | 从透镜的位置长出来 | — | 做不到（`MAC-DIFF.md` 456）；怎么出现归 calm |
+
+### ⌘K、筛选、收藏夹菜单（规格 6.6，`ActionMenu`）
+
+| # | mac | Windows | 状态 |
+|---|---|---|---|
+| 144 | 宽 260、行 28、上下 5、左右 5（在滚动区里面）、圆角 card | `ClipPalette.cs:48` `ClipPalette.cs:69` `ClipPalette.cs:76` | 已有 |
+| 145 | 一节一节之间一道线（左右 8、上下 4），过滤时也在 | `ClipPalette.cs:522` `ClipPalette.cs:429` | 补（原来过滤时没有） |
+| 146 | 一行：勾占 12、符号占 16、字 body、说明 caption 三级色、键位 caption medium 二级色、› 10，隔 8 | `ClipPalette.cs:567` | 已有；字号归档是补的 |
+| 147 | 子列表顶上「‹ 标题」+ 一道线，不跟着滚 | `ClipPalette.cs:530` `ClipPalette.cs:416` | 已有 |
+| 148 | 搜不到一行 body 二级色居中，按是哪种菜单说 | `ClipPalette.cs:472` | 已有；字号是补的 |
+| 149 | 放不下时最后露半行 | `ClipPalette.cs:51` | 已有 |
+| 150 | 危险的只有符号和字是红的；指上去就选中 | `ClipPalette.cs:593` `ClipPalette.cs:437` | 已有 |
+| 151 | 列表样式开着时搜索线换样子（字 + 符号） | `ClipboardPanel.xaml.cs:2598` `ClipboardPanel.xaml.cs:2612` `ClipboardPanel.xaml.cs:2615` | 补（原来符号不换） |
+| 152 | 筛选里每一行右边写是哪一种，来源那几行是程序图标 | `ClipboardPanel.xaml.cs:2645` `ClipPalette.cs:38` `ClipPalette.cs:615` | 补 |
+| 153 | 浮起的阴影：黑 0.25、模糊 18、下 8 | `Shell/Ui/FloatingShadow.cs:21` | 已有（从启动器的菜单抽出来，对话框也用） |
+
+### 对话框（规格 6.7，`ClipDialogs`）
+
+| # | mac | Windows | 状态 |
+|---|---|---|---|
+| 154 | 后面压黑 0.2，点一下 = 取消 | `ClipDialogs.cs:83` `ClipDialogs.cs:68` | 已有；0.2 是补的（原来 0.18） |
+| 155 | 卡内边距 14、外边距 6、隔 10，磨砂 + 发丝线 + 阴影，圆角 card | `ClipDialogs.cs:46` `ClipDialogs.cs:548` `ClipDialogs.cs:58` | 补（§2 第 15 条） |
+| 156 | 从 −8（卡片样式从 +8）settle 着出来，收起 0.10 s 淡出 | `ClipDialogs.cs:556` `ClipDialogs.cs:134` | 已有；收起的淡出是补的，卡片样式不淡（§2 第 16 条） |
+| 157 | 标题 body semibold；提示 caption 二级色、隔 12、动词和键帽隔 6；报错系统红、提醒系统橙 | `ClipDialogs.cs:654` `ClipDialogs.cs:702` `ClipDialogs.cs:736` `ClipDialogs.cs:672` `ClipDialogs.cs:363` | 补 |
+| 158 | 输入框内边距 6，拿焦点时 1 的 0.55 描边 + 2 的 0.18 光 | `Shell/Ui/InputBox.cs:22` `ClipDialogs.cs:605`（左边 8 = mac 的 6 + 它文字框自带的 2） | 补 |
+| 159 | 备注：单行，没有提示行 | `ClipDialogs.cs:173` | 已有 |
+| 160 | 编辑：正文 200 高，没改时「保存」点不动 | `ClipDialogs.cs:187` `ClipDialogs.cs:615` `Core/ClipEdit.cs:15` | 已有；正文的高是补的（原来连内边距才 200） |
+| 161 | 填写片段：「填写「X」」、「2/3」、下一个 / 粘贴 / 复制，⇧⇥ 上一个 | `ClipDialogs.cs:206` | 已有 |
+| 162 | 清空：「清空所有普通历史？」+「N 条会删掉…」，↩ 是危险色键帽 | `ClipDialogs.cs:398` `ClipDialogs.cs:404` | 已有 |
+| 163 | 管理收藏夹：行 28、最多露 6.5 行，文件夹 12 占 16、条数 caption 三级色、「−」16 × 16 危险色 | `Core/SnippetRules.cs:376` `Core/SnippetRules.cs:379` `ClipGroupList.cs:246` `ClipGroupList.cs:280` | 已有；符号、字号、「−」的大小是补的 |
+| 164 | 改名在原地（框高 22、左右 4、圆角 mini = 4），名字最多 24 字、满了写「24/24」 | `ClipGroupList.cs:335` `ClipDialogs.cs:635` | 已有；框的样子是补的 |
+| 165 | 拖着换位置（最少拖 4），别的行让位 | `ClipGroupList.cs:418` `ClipGroupList.cs:430` `ClipGroupList.cs:450` `ClipGroupList.cs:496` `Core/SnippetRules.cs:382`；单测 `Tests/PlanV48Tests.cs:162` | 补（让位；原来别的行不动） |
+| 166 | 提示「选择 · 改名 · 删除 · 拖动排序」和「完成」同一行 | `ClipDialogs.cs:463` `ClipDialogs.cs:470` | 补 |
+| 167 | 右键一行：改名 ｜ 上移 ｜ 下移 ｜ 删除 | `ClipGroupList.cs:388` | 补 |
+| 168 | 没有收藏夹时那句；名字空的或者重了那句 | `ClipGroupList.cs:62` `ClipboardPanel.xaml.cs:3606` | 已有 |
+| 169 | 新建收藏夹：「创建」一直能按，原因写在下面 | `ClipDialogs.cs:410` `ClipDialogs.cs:682` | 补（原来没字时点不动、写的是「新建」） |
+| 170 | 卡片样式里对话框宽同列表面板（708），从顶栏往上长 | `ClipDialogs.cs:91` `ClipDialogs.cs:101` | 已有 |
+| 171 | ⌘W 先关对话框；多行文字的换行照原样存 | `ClipboardPanel.xaml.cs:1495` `ClipboardPanel.xaml.cs:1560` `Core/ClipEdit.cs:8`；单测 `Tests/PlanV48Tests.cs:148` | 补（Windows 自己的旧毛病） |
