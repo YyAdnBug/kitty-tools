@@ -208,9 +208,11 @@ internal sealed class ShellRuntime
 
         HiddenWindow.Message += OnHiddenMessage;
         Tray.Add();
-        // 托盘图标跟着录制 / 暂停记录换（PLAN-v11 F9）。
+        // 托盘图标跟着录制 / 暂停记录换（PLAN-v11 F9），跟着图标样式、有新版本换（PLAN-v54）
         RecordingHost.Changed += Tray.Refresh;
         AudioHost.Changed += Tray.Refresh;
+        SettingsService.Changed += Tray.Refresh;
+        UpdateService.Changed += Tray.Refresh;
         // 顶部胶囊的活动（PLAN-v34）：听录屏录音、设置的变化，按设置起正在播放
         NoticeHost.StartActivities();
         HotKeys.Pressed += OnHotKey;
@@ -1873,11 +1875,16 @@ internal sealed class ShellRuntime
             // 提示、顶部胶囊：系统挪这扇工具窗不一定挪对，1 秒、3 秒后各按现在的屏重摆（PLAN-v45 R246，mac issue #84）
             NoticeHost.DisplaysChanged();
         }
-        else if (msg == 0x001A /* WM_SETTINGCHANGE */ && wParam.Value == 0x002F /* SPI_SETWORKAREA */)
+        else if (msg == 0x001A /* WM_SETTINGCHANGE */)
         {
-            // 任务栏挪了、自动隐藏开关了：工作区变了，那叠贴着它的边重摆；提示、顶部胶囊同样重摆（PLAN-v45 R246）
-            NoteDeck.Refresh();
-            NoticeHost.DisplaysChanged();
+            // 任务栏换了深浅（ImmersiveColorSet）、开关了高对比度：单色的托盘图标重画（没变什么都不做，PLAN-v54）
+            Tray.Refresh();
+            if (wParam.Value == 0x002F /* SPI_SETWORKAREA */)
+            {
+                // 任务栏挪了、自动隐藏开关了：工作区变了，那叠贴着它的边重摆；提示、顶部胶囊同样重摆（PLAN-v45 R246）
+                NoteDeck.Refresh();
+                NoticeHost.DisplaysChanged();
+            }
         }
         else if (msg == WmTimeChange)
         {

@@ -176,6 +176,17 @@ public sealed class SettingsIndexTests
         }
     }
 
+    /// <summary>用户照自己的话搜得到（mac usersWordsFindTheRow，PLAN-v54）：格子全关了、左键还开空面板的那位要的是「一键关闭」。</summary>
+    [TestMethod]
+    public void UsersWordsFindTheTrayRows()
+    {
+        Assert.AreEqual("general.homeClick", SettingsIndex.Matching("一键关闭", SidebarPages)[0].Id);
+        Assert.AreEqual("general.homeClick", SettingsIndex.Matching("左键菜单", SidebarPages)[0].Id);
+        Assert.AreEqual("general.iconStyle", SettingsIndex.Matching("剪影", SidebarPages)[0].Id);
+        Assert.IsTrue(SettingsIndex.Matching("主界面", SidebarPages).Any(item => item.Id == "general.homeTiles"));
+        Assert.AreEqual("通用 › 托盘", SettingsIndex.Location(SettingsIndex.Find("general.homeTiles")!));
+    }
+
     [TestMethod]
     public void SubpageAndAdvancedNamesFindTheirFirstRow()
     {

@@ -52,6 +52,9 @@ internal sealed partial class HomePanel
     /// <summary>上一次画的高亮在哪一行（整页重画时高亮从那里滑到新选中的那一行）；没选中是 null。</summary>
     private int? _highlightedRow;
 
+    /// <summary>「再点一次…」已经弹过的那个进程：每 2 秒整页重画，不能每次都弹。</summary>
+    private int? _poppedPid;
+
     /// <summary>底栏左边的就地提示（「已复制」）。</summary>
     private string? _detailNotice;
 
@@ -86,6 +89,8 @@ internal sealed partial class HomePanel
 
         Render();
         Resize();
+        // 格子 ↔ 这一页：新的一面淡入（mac 交叉淡变 settle；这里旧的一面当场拿掉）
+        Motion.Appear(_content);
         _keys.Focus(FocusState.Programmatic);
     }
 
@@ -100,6 +105,7 @@ internal sealed partial class HomePanel
         StopDetail();
         Render();
         Resize();
+        Motion.Appear(_content);
         RefocusSelection();
     }
 
@@ -113,6 +119,7 @@ internal sealed partial class HomePanel
         _noticeTimer?.Stop();
         _detail = null;
         _highlightedRow = null;
+        _poppedPid = null;
         _detailNotice = null;
         _listeners = new List<PortListener>();
         _addresses = new List<LauncherItem>();
@@ -169,12 +176,19 @@ internal sealed partial class HomePanel
     /// <summary>读回来一遍：「结束」的状态跟上（PortEnding.Apply）；选中跟着那个进程走（按 PID），它不在了就不选；行数变了面板跟着改高。</summary>
     private void ApplyPorts(List<PortListener> rows, DateTime started)
     {
-        var resizes = _loading || rows.Count != _listeners.Count;
+        var first = _loading;
+        var resizes = first || rows.Count != _listeners.Count;
         _ending.Apply(rows, started);
         _detailSelection = HomeDetail.Follow(_detailSelection, _listeners.Select(row => row.Pid).ToList(), rows.Select(row => row.Pid).ToList());
         _listeners = rows;
         _loading = false;
         Render();
+        // 「正在读取…」→ 行：第一次读到时淡入，之后每 2 秒刷新照旧瞬时（mac hasRows）。_content 里依次是页头、行、底栏
+        if (first && _content.Children.Count > 1 && _content.Children[1] is FrameworkElement list)
+        {
+            Motion.Appear(list);
+        }
+
         if (resizes)
         {
             Resize();
@@ -365,7 +379,7 @@ internal sealed partial class HomePanel
                     new TextBlock
                     {
                         Text = _loading ? HomeDetail.LoadingText : HomeDetail.EmptyText(kind),
-                        FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+                        FontSize = Theme.Size.Body,
                         Foreground = Theme.SecondaryText(),
                         HorizontalAlignment = HorizontalAlignment.Center,
                         VerticalAlignment = VerticalAlignment.Center,
@@ -478,7 +492,7 @@ internal sealed partial class HomePanel
         var title = new TextBlock
         {
             Text = HomeDetail.Title(kind),
-            FontSize = Theme.FontSize("Kitty.FontSize.Body"),
+            FontSize = Theme.Size.Body,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -525,7 +539,7 @@ internal sealed partial class HomePanel
         name.Children.Add(new TextBlock
         {
             Text = owner.Label,
-            FontSize = 13,
+            FontSize = Theme.Size.Body,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             MaxWidth = 300,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -533,7 +547,7 @@ internal sealed partial class HomePanel
         name.Children.Add(new TextBlock
         {
             Text = owner.MemoryBytes > 0 ? $"PID {owner.Pid} · {LauncherText.Memory(owner.MemoryBytes)}" : $"PID {owner.Pid}",
-            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+            FontSize = Theme.Size.Caption,
             Foreground = Theme.SecondaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         });
@@ -544,7 +558,7 @@ internal sealed partial class HomePanel
             var folder = new TextBlock
             {
                 Text = LauncherText.MiddleEllipsis(directory, 56),
-                FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+                FontSize = Theme.Size.Caption,
                 Foreground = Theme.SecondaryText(),
                 TextTrimming = TextTrimming.CharacterEllipsis,
             };
@@ -565,7 +579,7 @@ internal sealed partial class HomePanel
             ? new TextBlock
             {
                 Text = T("系统服务"),
-                FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+                FontSize = Theme.Size.Caption,
                 Foreground = Theme.TertiaryText(),
                 VerticalAlignment = VerticalAlignment.Center,
             }
@@ -594,7 +608,7 @@ internal sealed partial class HomePanel
             {
                 Text = ":" + port,
                 FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-                FontSize = Theme.FontSize("Kitty.FontSize.Code"),
+                FontSize = Theme.Size.Code,
             },
             Padding = new Thickness(6, 0, 6, 1),
             MinWidth = 0,
@@ -626,7 +640,7 @@ internal sealed partial class HomePanel
             Content = new TextBlock
             {
                 Text = title,
-                FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+                FontSize = Theme.Size.Caption,
                 FontWeight = armed ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
                 Foreground = armed
                     ? Theme.Brush("Kitty.OnDanger", Theme.Argb(255, 255, 255, 255))
@@ -653,6 +667,17 @@ internal sealed partial class HomePanel
             }
 
             button.Background = danger;
+            // 刚上膛的那一下弹出来（mac EndButton 的 .scale(0.8) + pop）；之后每 2 秒重画不再弹
+            if (_poppedPid != pid)
+            {
+                Motion.Grow(button, 0.8f);
+            }
+
+            _poppedPid = pid;
+        }
+        else if (_poppedPid == pid)
+        {
+            _poppedPid = null;
         }
 
         button.Click += (_, _) => End(listener);
@@ -678,7 +703,7 @@ internal sealed partial class HomePanel
         var title = new TextBlock
         {
             Text = address.Title,
-            FontSize = 13,
+            FontSize = Theme.Size.Body,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
@@ -691,7 +716,7 @@ internal sealed partial class HomePanel
         text.Children.Add(new TextBlock
         {
             Text = address.Subtitle,
-            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+            FontSize = Theme.Size.Caption,
             Foreground = Theme.SecondaryText(),
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
@@ -741,7 +766,7 @@ internal sealed partial class HomePanel
         {
             var copied = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
             copied.Children.Add(new FontIcon { Glyph = Glyphs.Check, FontSize = 12, Foreground = Theme.Success() });
-            copied.Children.Add(new TextBlock { Text = notice, FontSize = Theme.FontSize("Kitty.FontSize.Meta"), Foreground = Theme.SecondaryText() });
+            copied.Children.Add(new TextBlock { Text = notice, FontSize = Theme.Size.Caption, Foreground = Theme.SecondaryText() });
             bar.Children.Add(copied);
         }
 
@@ -770,7 +795,7 @@ internal sealed partial class HomePanel
         var text = new TextBlock
         {
             Text = title,
-            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+            FontSize = Theme.Size.Caption,
             VerticalAlignment = VerticalAlignment.Center,
         };
         if (danger)

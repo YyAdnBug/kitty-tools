@@ -1,12 +1,13 @@
 // 动效：mac 的七条弹簧在 Windows 上的做法（参数和规则的纯数据在 Core 的 MotionCurves）。
 // 位移走 CurveTo：把 Core 的 SpringEase 曲线采样成 Composition 关键帧（合成器里跑，不占主线程）。
 // 读 UISettings.AnimationsEnabled，系统关了动画效果时只留淡入淡出（snap / glide 的入场直接出现，同 mac）。
-// 不做「从小放到大」的缩放（0.1.0 用户定：Windows 版全 App 不要这种效果，截图卡片、钉图、轻提示原来都有）；例外是状态屏（R107，
-// 2026-11-17 用户要求对齐 mac）：选中的卡片放大到 1.04、卡片长成整屏、标题每个字从放大一点收回来；便签（PLAN-v45 复查用户定，照 mac）：
-// 屏幕边缘那叠打开的便签从 0.97 放回原大、便签墙上停着 / 拖着的卡片放大到 1.02（都在 Notes/ 里，不经过这里）。
-// 各界面只用下面三个现成的用法，不要自己拼 Composition：
+// 「从小放大」照 mac 逐处定（PLAN-v54，用户 2026-12-22「整个样式和布局都要对齐 macOS」；推翻 0.1.0 的「Windows 版全 App 不要这种效果」）：
+// 面板整块照旧只淡入（mac 2026-12-21 起也是）；浮在面板上的小东西——菜单、标签、徽章、键帽、勾——从小放大弹出来，锚在它来的那一边。
+// 哪一处从多小、锚在哪、哪条曲线在 reference/mac-0.12/e-calm-ui.md 的 E13，都走 Grow 这一处。便签的在 Notes/NoteMotion（PopFrom）。
+// 各界面只用下面四个现成的用法，不要自己拼 Composition：
 //   Appear    出现：只淡入。**面板入场都用它**（剪贴板、启动器、翻译浮窗、主界面、快速记一条、App 快捷键、选状态；mac 2026-12-21 起不再下落）
-//   Entrance  从它来的那一边出来：透明度 0→1 + 位移（卡片样式从底边升起、工具栏从选区边上长出来、对话框从搜索线落下）
+//   Entrance  从它来的那一边出来：透明度 0→1 + 位移（卡片样式从底边升起、对话框从搜索线落下）
+//   Grow      小东西从小放大着出来（拿掉时 ShrinkOut）
 //   SlideTo   选中高亮滑动（把一块高亮挪到目标位置）
 // 另有 FadeIn / Fade 两个淡变（底栏就地提示），状态屏专用的 Emerge（标题逐字）、Zoom（选状态的卡片放大），轻提示收起的 Exit。
 using System.Globalization;
@@ -211,7 +212,83 @@ internal static class Motion
             visual.StartAnimation("Translation", move);
         });
 
-    /// <summary>出现：只淡入（面板入场、小东西；不再从 0.85 放大，0.1.0 用户反馈）。</summary>
+    /// <summary>
+    /// 从小放大着出来（PLAN-v54，mac 各处的 .scale(x).combined(with: .opacity)）：从 from 倍沿 curve 到原大，锚在 (anchorX, anchorY)
+    /// （元素自己的比例，0–1），给了 slide / rise 时另从那么远滑回来；同时淡入 0.12 s（fades 是 false 时不碰透明度：自己在淡的，如呼吸的红点）。
+    /// 晚 delayMs 开始，这之前停在起点。spring：不用七条里现成的那条时自己给。系统关了动画效果时只淡入 0.2 s，一起出来的不错开。
+    /// </summary>
+    public static void Grow(
+        FrameworkElement element, float from, MotionCurve curve = MotionCurve.Pop, double anchorX = 0.5, double anchorY = 0.5,
+        float slide = 0, float rise = 0, int delayMs = 0, bool fades = true, SpringSpec? spring = null)
+    {
+        if (fades)
+        {
+            // 刚放进可视树的先压成透明，免得按原大闪一帧
+            try
+            {
+                ElementCompositionPreview.GetElementVisual(element).Opacity = 0f;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"motion.failed {ex.GetType().Name}");
+                return;
+            }
+        }
+
+        WhenReady(element, visual =>
+        {
+            visual.StopAnimation("Scale");
+            if ((spring ?? MotionCurves.Of(curve)) is not { } effective || Reduced)
+            {
+                visual.Scale = Vector3.One;
+                if (fades)
+                {
+                    StartFade(visual, 1f, MotionCurves.ReducedFadeSeconds);
+                }
+
+                return;
+            }
+
+            var compositor = visual.Compositor;
+            var delay = TimeSpan.FromMilliseconds(delayMs);
+            if (element.ActualWidth > 0)
+            {
+                visual.CenterPoint = new Vector3((float)(element.ActualWidth * anchorX), (float)(element.ActualHeight * anchorY), 0);
+            }
+            else
+            {
+                // 还没排过版：中心跟着元素的大小走
+                var center = compositor.CreateExpressionAnimation("Vector3(this.Target.Size.X * x, this.Target.Size.Y * y, 0)");
+                center.SetScalarParameter("x", (float)anchorX);
+                center.SetScalarParameter("y", (float)anchorY);
+                visual.StartAnimation("CenterPoint", center);
+            }
+
+            visual.Scale = new Vector3(from, from, 1);
+            var grow = CurveTo(compositor, Vector3.One, effective);
+            grow.DelayTime = delay;
+            visual.StartAnimation("Scale", grow);
+            if (slide != 0 || rise != 0)
+            {
+                EnableTranslation(element);
+                visual.Properties.InsertVector3("Translation", new Vector3(slide, rise, 0));
+                var move = CurveTo(compositor, Vector3.Zero, effective);
+                move.DelayTime = delay;
+                visual.StartAnimation("Translation", move);
+            }
+
+            if (fades)
+            {
+                var fade = compositor.CreateScalarKeyFrameAnimation();
+                fade.InsertKeyFrame(1f, 1f);
+                fade.Duration = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds);
+                fade.DelayTime = delay;
+                visual.StartAnimation("Opacity", fade);
+            }
+        });
+    }
+
+    /// <summary>出现：只淡入（面板入场；小东西从小放大是 Grow）。</summary>
     public static void Appear(FrameworkElement element)
         => WhenReady(element, visual =>
         {
@@ -825,10 +902,11 @@ internal static class Motion
     }
 
     /// <summary>
-    /// 一行被拿掉（mac 翻译历史 rowTransition 的 removal：.opacity + .scale(0.96, anchor: .leading)，settle）：淡出、同时以左边中点为心
-    /// 缩到 scale，走完调 done（调用方这时再从树上拿掉）。关了动画效果时只淡出 0.2 s；没进可视树、出了错时直接调 done。
+    /// 一行 / 一颗胶囊被拿掉（mac 翻译历史 rowTransition 的 removal：.opacity + .scale(0.96, anchor: .leading)，settle）：淡出、同时
+    /// 缩到 scale（锚在竖直正中、横向 anchorX，默认左边），走完调 done（调用方这时再从树上拿掉 / 收起）。关了动画效果时只淡出 0.2 s；
+    /// 没进可视树、出了错时直接调 done。
     /// </summary>
-    public static void ShrinkOut(FrameworkElement element, float scale, Action done)
+    public static void ShrinkOut(FrameworkElement element, float scale, Action done, double anchorX = 0)
     {
         try
         {
@@ -843,7 +921,7 @@ internal static class Motion
             var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
             if (MotionCurves.Effective(MotionCurve.Settle, Reduced) is { } settle)
             {
-                visual.CenterPoint = new Vector3(0, (float)(element.ActualHeight / 2), 0);
+                visual.CenterPoint = new Vector3((float)(element.ActualWidth * anchorX), (float)(element.ActualHeight / 2), 0);
                 visual.StartAnimation("Opacity", CurveTo(compositor, 0f, settle));
                 visual.StartAnimation("Scale", CurveTo(compositor, new Vector3(scale, scale, 1), settle));
             }

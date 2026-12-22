@@ -134,6 +134,9 @@ public static class SettingsSyncMap
         Choice("islandMediaColor", "CapsuleMediaColor", MediaRules.Colors);
         // 停在胶囊上自动展开、停多久（PLAN-v45 复查 C §7.5，mac 刘海岛的「停在刘海上自动展开」，键照 mac；读进来的夹进 0.1–3 秒，同 mac）
         Flag("islandHoverExpands", "IslandHoverExpands");
+        // 左键点托盘图标做什么、图标单色还是彩色（PLAN-v54，mac 设置 › 通用 › 菜单栏；「在菜单栏显示图标」mac 留在本机、Windows 没有）
+        Flag("homeOnLeftClick", "HomeOnLeftClick");
+        Choice("statusItemStyle", "StatusItemStyle", "template", "color");
         keys.Add(new(PrefPrefix + "islandHoverDelay", "IslandHoverDelay", SettingType.Double, true, Same,
             value => double.IsFinite(value.Real) ? SettingValue.Of(Math.Clamp(value.Real, 0.1, 3)) : null));
 
@@ -336,6 +339,8 @@ public static class SettingsSyncMap
         // 主界面（PLAN-v29 M1 M2，mac homeOrder 那四个，存法同 mac：一行一个编号）：格子的编号两边不一样（mac 有启动台、刘海岛那些格子，
         // 录屏叫 screenRecord），只在 Windows 之间同步；编号照 C 组的规矩用 Windows 的设置名，不和 mac 透传过来的 pref:homeOrder 撞。
         // HomeIconStyle（单色图标）同 mac d59f21eb 删了：旧版本发来的 pref:HomeIconStyle 当不认识的键原样透传
+        // 常用 HomeFavorites（PLAN-v54，mac homeFavorites）也是一行一个动作名，同样只在 Windows 之间
+        keys.Add(new(PrefPrefix + "HomeFavorites", "HomeFavorites", SettingType.Text, false, Same, Same));
         keys.Add(new(PrefPrefix + "HomeOrder", "HomeOrder", SettingType.Text, false, Same, Same));
         keys.Add(new(PrefPrefix + "HomeHidden", "HomeHidden", SettingType.Text, false, Same, Same));
         Flag("HomeGrouped");

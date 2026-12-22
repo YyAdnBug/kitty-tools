@@ -3,7 +3,7 @@
 // SetForegroundWindow(托盘的隐藏窗口) → TrackPopupMenuEx（按 SM_MENUDROPALIGNMENT 左 / 右对齐）→ PostMessage(WM_NULL)。
 // 位置、翻转、多屏、DPI、键盘、读屏、Windows 11 的圆角都由系统管；快捷键用「\t」右对齐。
 // 排法照 mac 0.10.5 改短了的右键菜单（PLAN-v29 M4，Core 的 TrayMenuLayout）：有新版本时最上面「更新到 x…」｜正在进行的（停止录屏 / 录音、暂停、
-// 钉图两项、粘贴队列两项）｜四个常用 ｜每一族一行（多于一项的是子菜单，提醒、状态屏、保持唤醒照旧自己的子菜单）｜暂停记录剪贴板 ▸、在「X」中停用快捷键 ｜
+// 钉图两项、粘贴队列两项）｜常用（PLAN-v54：和主界面最上面一排同一份）｜每一族一行（多于一项的是子菜单，提醒、状态屏、保持唤醒照旧自己的子菜单）｜暂停记录剪贴板 ▸、在「X」中停用快捷键 ｜
 // 设置…、关于、检查更新…、退出（PLAN-v40 R204 又对了一遍 mac 0.11.0 的 StatusMenuLayout / buildStatusMenu）。
 // 每一项前面家族色的符号（PLAN-v40 C3，mac 菜单项的 SF 符号）：Win32 菜单只认位图，Shell/MenuBitmaps 按系统小图标的大小、当下的深浅色画成
 // 预乘 alpha 的位图挂上去（MIIM_BITMAP），菜单收起后删掉；打勾的项不挂（挂了系统就不画勾）。「设置…」「退出」右边写 Ctrl+, / Ctrl+Q，
@@ -37,6 +37,9 @@ internal static partial class TrayMenu
     private static IntPtr _menu;
 
     public static bool IsOpen => _menu != IntPtr.Zero;
+
+    /// <summary>上一次收起是什么时候：左键弹菜单时（PLAN-v54）再点一下图标，菜单先因为点了外面收起，紧接着来的 NIN_SELECT 不能又把它弹出来。</summary>
+    public static long ClosedAt { get; private set; }
 
     /// <summary>菜单收起之后接着做的（截图家族冻结完要出遮罩）。</summary>
     private static Action? _afterClose;
@@ -139,6 +142,7 @@ internal static partial class TrayMenu
 
             DestroyMenu(_menu);
             _menu = IntPtr.Zero;
+            ClosedAt = Environment.TickCount64;
             // 菜单不管位图的死活：销毁菜单之后再删
             foreach (var bitmap in bitmaps)
             {
@@ -378,17 +382,26 @@ internal static partial class TrayMenu
         }
         else if (UpdateService.OfferedVersion is { } available)
         {
-            menu.Add(new Item(T("更新到 {0}…", available), null, () => _ = AutoUpdater.StartAsync(), Glyph: Glyphs.Update, Tint: Theme.AccentColor));
-            // 下面一行灰字：这一版改了什么（PLAN-v45 复查，mac 这一项的 subtitle）
-            if (UpdateNotesItem() is { } notes)
+            if (AutoUpdater.Obstacle is { } obstacle)
             {
-                menu.Add(notes);
+                // 原地换不了（装在写不进去的地方）：改成去发布页，下面一行灰字写原因（PLAN-v54，mac updater.obstacle）
+                menu.Add(new Item(T("到发布页下载 {0}", available), null, UpdateService.OpenAvailable, Glyph: Glyphs.Update, Tint: Theme.AccentColor));
+                menu.Add(new Item(obstacle, null, static () => { }, Enabled: false));
+            }
+            else
+            {
+                menu.Add(new Item(T("更新到 {0}…", available), null, () => _ = AutoUpdater.StartAsync(), Glyph: Glyphs.Update, Tint: Theme.AccentColor));
+                // 下面一行灰字：这一版改了什么（PLAN-v45 复查，mac 这一项的 subtitle）
+                if (UpdateNotesItem() is { } notes)
+                {
+                    menu.Add(notes);
+                }
             }
 
             menu.Add(new Item(null, null, static () => { }));
         }
 
-        foreach (var entry in Core.TrayMenuLayout.Entries(state))
+        foreach (var entry in Core.TrayMenuLayout.Entries(state, HomeTiles.Arrangement().Favorites))
         {
             switch (entry.Kind)
             {
@@ -438,7 +451,6 @@ internal static partial class TrayMenu
     /// <summary>
     /// 一行动作：名字同快捷键页（录着时「停止录屏 00:12」「暂停录屏」这些跟着变），右边是它的快捷键。剪贴板历史走 OpenClipboard（库打不开时灰着）；
     /// 别的同按它的全局快捷键（ShellRuntime.RunAction）；截图、识字、截图翻译、开始录屏等菜单淡完再开始（Capture）。
-    /// 划词翻译、划词翻译并替换不在托盘里（TrayMenuLayout.Unlisted）。
     /// </summary>
     private static Item ActionItem(string action)
     {
@@ -460,6 +472,8 @@ internal static partial class TrayMenu
                 await Task.Delay(180);
                 runtime?.RunAction(action);
             }),
+            // 保持唤醒放进了常用（PLAN-v54）：名字跟着开没开（同主界面；快捷键页那句「再按一次停止」不写在这里）
+            HotKeyActions.KeepAwake => Make(KeepAwakeHost.HasSession ? T("停止保持唤醒") : T("保持唤醒"), action, () => runtime?.RunAction(action)),
             // 片段（PLAN-v29 C1）：剪贴板关着照样在；剪贴板库打不开时灰着
             HotKeyActions.Snippets => Make(Core.L10n.Id("settings.page.snippets", "片段"), action, () => OverlayHost.ShowSnippets(null), enabled: runtime?.Clipboard is not null),
             // 记下选中的字（PLAN-v29 N1）：点托盘时前台是任务栏，先把前台还给最上面那扇应用窗口、等它接住再取字（同主界面 HomePanel 的做法）
@@ -720,7 +734,7 @@ internal static partial class TrayMenu
         children.Add(Sym(new Item(T("保持唤醒设置…"), null, () => runtime?.ShowSettings(welcome: false, "keepAwake")), Glyphs.Settings, "general"));
         // 开着时项名后面写还剩多久（mac「保持唤醒 · 还剩 1 小时」）
         var name = KeepAwakeHost.IsActive ? T("保持唤醒 · {0}", KeepAwakeHost.Status()) : T("保持唤醒");
-        return Sym(new Item(name, null, static () => { }, Children: children), FeatureIcons.KeepAwake, "keepAwake");
+        return Sym(new Item(name, null, static () => { }, Children: children, IsNew: IsNew(HotKeyActions.KeepAwake)), FeatureIcons.KeepAwake, "keepAwake");
     }
 
     /// <summary>按应用停用快捷键（PLAN-v17 H6）：点托盘时前台已经是任务栏，用最后一个外部应用；资源管理器、我们自己、关掉了的不出。</summary>

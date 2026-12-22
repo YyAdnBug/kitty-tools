@@ -104,10 +104,15 @@ internal static class SettingsSyncFields
         // 没有这一条 = 默认（顶部，PLAN-v45 复查起；原来默认底部）
         Text("NoticePosition", s => s.NoticePosition, (s, v) => s.NoticePosition = v is "bottom" ? "bottom" : "top");
         // 主界面（PLAN-v29 M1 M2）：一行一个编号的字照存，读的时候 HomeLayout.Ids 再过一遍
+        // 没有这一条 = 默认的五个常用；空的一条 = 一个都没有（mac 同）
+        Text("HomeFavorites", s => s.HomeFavorites, (s, v) => s.HomeFavorites = v ?? Core.HomeLayout.DefaultFavorites);
         Text("HomeOrder", s => s.HomeOrder, (s, v) => s.HomeOrder = v ?? string.Empty);
         Text("HomeHidden", s => s.HomeHidden, (s, v) => s.HomeHidden = v ?? string.Empty);
         Flag("HomeGrouped", s => s.HomeGrouped, (s, v) => s.HomeGrouped = v);
         Text("HomeCommands", s => s.HomeCommands, (s, v) => s.HomeCommands = v ?? string.Empty);
+        // 左键点托盘图标、图标样式（PLAN-v54，键照 mac）：认不出的样式按单色
+        Flag("HomeOnLeftClick", s => s.HomeOnLeftClick, (s, v) => s.HomeOnLeftClick = v);
+        Text("StatusItemStyle", s => s.StatusItemStyle, (s, v) => s.StatusItemStyle = v is "color" ? v : "template");
         // 提示（PLAN-v29 G1，键照 mac）：停多久认不出的按标准
         Text("NoticeLength", s => s.NoticeLength, (s, v) => s.NoticeLength = v is "short" or "long" ? v : "standard");
         Flag("NoticeHidesInFullScreen", s => s.NoticeHidesInFullScreen, (s, v) => s.NoticeHidesInFullScreen = v);

@@ -1,15 +1,26 @@
-// 托盘菜单项前面的家族色符号、托盘图标右下角剩几条的数字角标（PLAN-v40 C2 C3；mac 菜单项的 SF 符号、StatusItem 的 BadgeDot .queue）。
+// 托盘菜单项前面的家族色符号（PLAN-v40 C3，mac 菜单项的 SF 符号）、托盘图标（PLAN-v54：单色剪影 / 彩色应用图标，加上录制、状态屏、粘贴队列、
+// 暂停记录的角标和有新版本的小圆点，mac StatusItem；原来录制、暂停是两张现成的 .ico）。
 // Win32 的菜单和托盘图标只认位图：功能图标的路径数据（FeatureIcons，"F1 …"）、圆点由 Core 的 IconRaster 算覆盖度（抗锯齿），
 // Segoe 字形和数字用 GDI 画在黑底上取亮度当覆盖度（ANTIALIASED_QUALITY 是灰度抗锯齿），再按覆盖度把颜色叠上去。
 // - 菜单项的位图是 32 位预乘 alpha（themed 菜单按 AC_SRC_ALPHA 贴），调用方在菜单销毁后 DeleteObject。
-// - 托盘图标：从现成的图标取出直通 alpha 的 BGRA（GetIconInfo + GetDIBits），叠上圆点和数字，CreateIconIndirect 生成新的 HICON，调用方 DestroyIcon。
-// 出错（GDI 句柄用光、取不出像素）一律返回 0，调用方照旧用没有符号 / 没有角标的样子。
+// - 托盘图标：剪影直接画；彩色的从应用图标取出直通 alpha 的 BGRA（GetIconInfo + GetDIBits），叠上角标，CreateIconIndirect 生成新的 HICON，调用方 DestroyIcon。
+// 出错（GDI 句柄用光、取不出像素）一律返回 0，调用方照旧用没有符号 / 应用图标的样子。
 using System.Globalization;
 using System.Runtime.InteropServices;
 using KittyTools.Core;
 using Windows.UI;
 
 namespace KittyTools;
+
+/// <summary>托盘图标右下角的角标：同时只露一个，录制 > 状态屏 > 粘贴队列 > 暂停记录剪贴板（mac StatusItem.corner，录制 mac 是另一项）。</summary>
+internal enum TrayBadge
+{
+    None,
+    Recording,
+    StatusScreen,
+    Queue,
+    Paused,
+}
 
 internal static unsafe partial class MenuBitmaps
 {
@@ -38,14 +49,8 @@ internal static unsafe partial class MenuBitmaps
         byte[] coverage;
         if (glyph.StartsWith("F1 ", StringComparison.Ordinal) || glyph.StartsWith("F0 ", StringComparison.Ordinal))
         {
-            if (!Parsed.TryGetValue(glyph, out var path))
-            {
-                path = PathData.Parse(glyph);
-                Parsed[glyph] = path;
-            }
-
             // 功能图标 24 格：四边各留一成（同色块里的 0.6 太小，菜单里直接是符号）
-            coverage = IconRaster.Path(path, size, 24, size * 0.08);
+            coverage = IconRaster.Path(PathOf(glyph), size, 24, size * 0.08);
         }
         else
         {
@@ -58,25 +63,89 @@ internal static unsafe partial class MenuBitmaps
     }
 
     /// <summary>
-    /// 托盘图标右下角的数字角标（mac：剪贴板蓝底白字，一位数 0.8、两位数 0.62 的字号，超过 99 写 99）：在 baseIcon 上叠好的新 HICON；
-    /// 取不到像素是 0（调用方照旧用 baseIcon）。
+    /// 托盘图标（PLAN-v54）：底是彩色的应用图标（app），没给就是单色剪影（ink）；右下角一个角标（mac StatusItem 的 BadgeDot：家族色圆底 + 白色的
+    /// 数字 / 两竖 / 举手，录制是一颗红点），右上角一颗强调色小圆点（有新版本，update）。角标、圆点周围挖一圈缝，16 像素时也分得清。
+    /// 取不到像素、建不出图标是 0（调用方退回应用图标），返回的 HICON 由调用方 DestroyIcon。
     /// </summary>
-    public static IntPtr Badge(IntPtr baseIcon, int count, int size, Color color)
+    public static IntPtr TrayIcon(IntPtr app, Color ink, int size, TrayBadge badge, int count, Color? update)
     {
-        if (IconPixels(baseIcon, size) is not { } pixels)
+        byte[] pixels;
+        if (app == IntPtr.Zero)
+        {
+            pixels = new byte[size * size * 4];
+            IconRaster.Over(pixels, IconRaster.Path(PathOf(TrayGlyph.Data), size, TrayGlyph.Grid), ink.R, ink.G, ink.B, premultiplied: false);
+        }
+        else if (IconPixels(app, size) is { } read)
+        {
+            pixels = read;
+        }
+        else
         {
             return IntPtr.Zero;
         }
 
-        var diameter = Math.Max(7, (int)Math.Round(size * 0.6));
-        var left = size - diameter;
-        var radius = diameter / 2.0;
-        IconRaster.Over(pixels, IconRaster.Disc(size, left + radius, left + radius, radius), color.R, color.G, color.B, premultiplied: false);
-        var digits = count > 99 ? "99" : Math.Max(0, count).ToString(CultureInfo.InvariantCulture);
-        var height = Math.Max(5, (int)Math.Round(diameter * (digits.Length > 1 ? 0.62 : 0.8)));
-        var text = TextCoverage(digits, "Segoe UI", size, height, 700, left, left, size, size);
-        IconRaster.Over(pixels, text, 255, 255, 255, premultiplied: false);
+        if (badge != TrayBadge.None)
+        {
+            // mac 是图标高的 9 / 16；要写数字的大一点
+            var diameter = Math.Max(7, (int)Math.Round(size * (badge == TrayBadge.Queue ? 0.6 : 0.5)));
+            var left = size - diameter;
+            Dot(pixels, size, left, left, diameter, badge switch
+            {
+                TrayBadge.Recording => Theme.Argb(255, 0xFF, 0x3B, 0x30),
+                TrayBadge.StatusScreen => Theme.Family.Display,
+                TrayBadge.Queue => Theme.Family.Text,
+                _ => Theme.Argb(255, 0x8E, 0x8E, 0x93),
+            });
+            switch (badge)
+            {
+                case TrayBadge.Queue:
+                    // 一位数 0.8、两位数 0.62 的字号，超过 99 写 99（mac 同）
+                    var digits = count > 99 ? "99" : Math.Max(0, count).ToString(CultureInfo.InvariantCulture);
+                    var height = Math.Max(5, (int)Math.Round(diameter * (digits.Length > 1 ? 0.62 : 0.8)));
+                    IconRaster.Over(pixels, TextCoverage(digits, "Segoe UI", size, height, 700, left, left, size, size), 255, 255, 255, premultiplied: false);
+                    break;
+                case TrayBadge.Paused:
+                    IconRaster.Over(pixels, IconRaster.Placed(PathOf(PauseBars), size, left, left, diameter / 100.0), 255, 255, 255, premultiplied: false);
+                    break;
+                case TrayBadge.StatusScreen:
+                    // 举手占圆底的七成多，摆在正中
+                    var hand = diameter * 0.76;
+                    var inset = left + (diameter - hand) / 2;
+                    IconRaster.Over(pixels, IconRaster.Placed(PathOf(StatusScreenView.RaisedHand), size, inset, inset, hand / 24), 255, 255, 255, premultiplied: false);
+                    break;
+            }
+        }
+
+        if (update is { } accent)
+        {
+            // mac 直径 6 / 16
+            var diameter = Math.Max(5, (int)Math.Round(size * 0.375));
+            Dot(pixels, size, size - diameter, 0, diameter, accent);
+        }
+
         return Icon(pixels, size);
+    }
+
+    /// <summary>暂停的两竖（圆底的直径算 100 格；宽 16、高 46、左右各偏 13，mac BadgeDot.drawPause）。</summary>
+    private const string PauseBars = "F1 M29,27L45,27L45,73L29,73Z M55,27L71,27L71,73L55,73Z";
+
+    /// <summary>一颗圆点：先把底下的挖掉大一圈（每 16 像素 1 像素的缝），再画上。</summary>
+    private static void Dot(byte[] pixels, int size, double left, double top, double diameter, Color color)
+    {
+        var radius = diameter / 2;
+        IconRaster.Erase(pixels, IconRaster.Disc(size, left + radius, top + radius, radius + size / 16.0));
+        IconRaster.Over(pixels, IconRaster.Disc(size, left + radius, top + radius, radius), color.R, color.G, color.B, premultiplied: false);
+    }
+
+    private static PathDataResult PathOf(string data)
+    {
+        if (!Parsed.TryGetValue(data, out var path))
+        {
+            path = PathData.Parse(data);
+            Parsed[data] = path;
+        }
+
+        return path;
     }
 
     /// <summary>在 size×size 的黑底上用白字画 text（放进那一块的正中），取每个像素的亮度当覆盖度。</summary>
