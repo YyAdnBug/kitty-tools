@@ -100,6 +100,8 @@
     <Content Include="Resources\StatusEmoji\emoji-pack.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- 便签参考了 Noty（MIT）：许可要求随包带全文（REVIEW R95，同 mac Resources/notes-LICENSE.txt） -->
     <Content Include="Resources\notes-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 窗口布局的公式改写自 Rectangle（MIT，PLAN-v55）：同上，和 mac 同一份 -->
+    <Content Include="Resources\rectangle-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="NativeMethods.txt" />
     <None Include="NativeMethods.json" />
   </ItemGroup>

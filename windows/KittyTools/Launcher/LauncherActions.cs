@@ -72,6 +72,9 @@ internal static class LauncherActions
 
     public const string ScriptGuide = "action:scripts-ai-guide";
 
+    /// <summary>窗口布局的一个动作（插件，PLAN-v55）：后面接动作名（WindowLayoutActions）。</summary>
+    private const string WindowLayoutPrefix = "action:window:";
+
     /// <summary>状态屏的一个状态：后面接 StatusPreset.Id。</summary>
     public const string StatusPrefix = "statusScreen:";
 
@@ -237,6 +240,14 @@ internal static class LauncherActions
                 "shortcut", HotKeyActions.AppShortcuts, new[] { "快捷键列表", "菜单快捷键", "cheatsheet" })));
         }
 
+        // 窗口布局（插件，PLAN-v55）：摆的是启动器收起后回到前台的那扇窗口
+        if (Features.IsOn(Feature.WindowLayout))
+        {
+            items.AddRange(WindowLayoutActions.All.Select(layout => Item(new(
+                WindowLayoutPrefix + layout.Action, layout.Title, layout.English, WindowLayoutGlyphs.For(layout.Action), "windowLayout", layout.Action,
+                layout.Aliases.ToArray()))));
+        }
+
         // 脚本命令的两条（mac LauncherItem.scriptActions）：脚本命令关着时不列
         if (Features.IsOn(Feature.Launcher) && SettingsService.Current.LauncherScripts)
         {
@@ -275,6 +286,7 @@ internal static class LauncherActions
         // 「添加…插件」那一行：那个插件的家族色（插件的键就是家族名，PLAN-v31）
         _ when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => target[PluginOffers.Prefix.Length..],
         _ when IsStatusPreset(target) => "statusScreen",
+        _ when target.StartsWith(WindowLayoutPrefix, StringComparison.Ordinal) => "windowLayout",
         _ when ReminderLauncher.IsReminder(target) => "reminders",
         _ => "general",
     };
@@ -322,12 +334,15 @@ internal static class LauncherActions
             "smoothScroll" => FeatureIcons.SmoothScroll,
             "appShortcuts" => FeatureIcons.AppShortcuts,
             "finderMenu" => FeatureIcons.FinderMenu,
+            "windowSwitcher" => FeatureIcons.DockPreview,
+            "windowLayout" => WindowLayoutGlyphs.Plugin,
             _ => FeatureIcons.KeepAwake,
         },
         About => Glyphs.Info,
         Update => Glyphs.Update,
         Quit => Glyphs.Close,
         _ when IsStatusPreset(target) => FeatureIcons.StatusScreen,
+        _ when target.StartsWith(WindowLayoutPrefix, StringComparison.Ordinal) => WindowLayoutGlyphs.For(target[WindowLayoutPrefix.Length..]),
         _ when ReminderLauncher.IsReminder(target) => FeatureIcons.Reminders,
         _ => Glyphs.Settings,
     };
@@ -471,6 +486,11 @@ internal static class LauncherActions
                 {
                     // 启动器先收起、键盘还回去，再盖上来。
                     StartLater(() => StatusScreenHost.Enter(target[StatusPrefix.Length..]));
+                }
+                else if (target.StartsWith(WindowLayoutPrefix, StringComparison.Ordinal))
+                {
+                    // 先收起启动器、把前台还给原来那扇窗口，再摆它
+                    StartLater(() => WindowLayoutHost.Perform(target[WindowLayoutPrefix.Length..]));
                 }
 
                 break;

@@ -23,6 +23,8 @@ public static partial class L10nTable
         ("Notes", Notes()),
         // PLAN-v40（块 2，剪贴板的转换、粘贴队列、暂停记录 ▸）
         ("Clip", Clip()),
+        // PLAN-v55（窗口布局、窗口切换器、启动器搜窗口）
+        ("WindowTools", WindowTools()),
     ];
 
     internal static Dictionary<string, string> Build()

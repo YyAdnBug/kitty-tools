@@ -217,6 +217,14 @@ internal sealed partial class SettingsWindow
             _content.Children.Add(SettingsUi.Card(SettingsDefaults.RowTitleShown(hotKey.Action), string.Empty, (FrameworkElement)keys));
         }
 
+        // 别的摆窗口工具也在跑（PLAN-v55，mac PluginIntroPage）：添加之前就说，同它的设置页那一句
+        if (plugin == Feature.WindowLayout && WindowLayoutHost.OtherManagerRunning())
+        {
+            var note = (TextBlock)SettingsUi.Footnote(OtherManagerNote);
+            note.Foreground = Theme.Caution();
+            _content.Children.Add(note);
+        }
+
         if (Features.PluginPermission(plugin) is { } permission)
         {
             _content.Children.Add(SettingsUi.Section(T("要的授权")));

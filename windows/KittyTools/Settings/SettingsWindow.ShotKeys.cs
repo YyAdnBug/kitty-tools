@@ -210,7 +210,7 @@ internal sealed partial class SettingsWindow
     internal static IEnumerable<(string Title, ShotKeyBinding Binding)> GlobalBindings()
         => SettingsDefaults.DefaultHotKeys
             .Where(definition => Features.IsOnFor(definition.Action))
-            .Select(definition => (definition.Action, SettingsDefaults.BindingFor(SettingsService.Current, definition.Action)))
+            .Select(definition => (definition.Action, SettingsDefaults.EffectiveBinding(SettingsService.Current, definition.Action)))
             .Where(item => item.Item2.VirtualKey != 0)
             .Select(item => (SettingsDefaults.RowTitleShown(item.Action), new ShotKeyBinding(item.Item2.VirtualKey, item.Item2.Modifiers)));
 

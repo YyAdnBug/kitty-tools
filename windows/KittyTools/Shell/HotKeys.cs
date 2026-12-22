@@ -94,6 +94,12 @@ internal sealed class HotKeyManager
 
         _suspended = false;
         var started = Stopwatch.GetTimestamp();
+        // 窗口布局的 Ctrl+Alt 一套要不要让给放大镜、AltGr（PLAN-v55）：注册之前看一眼
+        if (Features.IsOn(Feature.WindowLayout))
+        {
+            WindowLayoutHost.RefreshYields();
+        }
+
         var id = 1;
         foreach (var definition in SettingsDefaults.DefaultHotKeys)
         {
@@ -107,6 +113,15 @@ internal sealed class HotKeyManager
 
         SyncListeners();
         LastApplyMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+    }
+
+    /// <summary>让路的条件变了（放大镜开关、换了键盘布局，WindowLayoutHost）：重新注册；停着时（截图、录快捷键）不动，恢复时按那时的算。</summary>
+    public void Reregister()
+    {
+        if (!_suspended)
+        {
+            RegisterAll(SettingsService.Current);
+        }
     }
 
     /// <summary>停掉全部热键（截图框选、状态屏、录快捷键时）；之后 RegisterAll 按那时的前台规则注册回来。</summary>
@@ -204,9 +219,16 @@ internal sealed class HotKeyManager
             return;
         }
 
-        var binding = SettingsDefaults.BindingFor(settings, action);
+        var binding = SettingsDefaults.EffectiveBinding(settings, action);
         if (binding.VirtualKey == 0)
         {
+            return;
+        }
+
+        // 窗口布局的 Ctrl+Alt 一套：让给放大镜、AltGr 打字的不注册，原因写在那一行下面（PLAN-v55，同 mac 让给旁白）
+        if (WindowLayoutActions.Contains(action) && WindowLayoutHost.YieldReason(binding) is { } reason)
+        {
+            _failures[action] = reason;
             return;
         }
 
@@ -344,7 +366,7 @@ internal sealed class HotKeyManager
             return null;
         }
 
-        var binding = SettingsDefaults.BindingFor(SettingsService.Current, action);
+        var binding = SettingsDefaults.EffectiveBinding(SettingsService.Current, action);
         return HotKeyRules.Format(binding.VirtualKey, binding.Modifiers);
     }
 
@@ -356,7 +378,7 @@ internal sealed class HotKeyManager
     /// </summary>
     public static string FormatFor(string action)
     {
-        var binding = SettingsDefaults.BindingFor(SettingsService.Current, action);
+        var binding = SettingsDefaults.EffectiveBinding(SettingsService.Current, action);
         return binding.VirtualKey == 0
             ? "未设置"
             : HotKeyRules.Format(binding.VirtualKey, binding.Modifiers);

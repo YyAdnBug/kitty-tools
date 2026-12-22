@@ -27,6 +27,8 @@ public sealed class SettingsIndexTests
         "appShortcuts",
         // PLAN-v33
         "finderMenu",
+        // PLAN-v55
+        "windowLayout",
     };
 
     [TestMethod]

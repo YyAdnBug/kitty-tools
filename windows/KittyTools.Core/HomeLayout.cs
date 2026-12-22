@@ -103,11 +103,12 @@ public static class HomeLayout
     /// 主界面里不放的动作（mac Home.unlisted）：「打开主界面」自己；「钉住剪贴板内容」（剪贴板历史面板里就能钉）；「记下选中的字」（第 8 批，mac 同）。
     /// 「暂停 / 继续录制」「屏幕边缘的便签」原来也不放，PLAN-v45 照 mac 放回来（暂停 / 继续只在录着时列，Lists）。
     /// 「粘贴下一条」（PLAN-v40 R201，mac b6e5cc9a）只在排着粘贴队列时有用：这时托盘菜单最上面就是它，主界面的格子不跟着一会儿多一格一会儿少一格。
+    /// 切换窗口的两项（要按住修饰键）、窗口布局的十九项（mac 同，PLAN-v55）也不摆。
     /// </summary>
     public static readonly IReadOnlySet<string> Unlisted = new HashSet<string>(StringComparer.Ordinal)
     {
-        "home", "pinClipboard", "noteFromSelection", "pasteNext",
-    };
+        "home", "pinClipboard", "noteFromSelection", "pasteNext", "windowSwitcher", "windowSwitcherApp",
+    }.Concat(WindowLayoutActions.Ids).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>这一刻列不列这一格（mac LauncherItem.ActionState.lists）：「暂停 / 继续录制」只在录屏、录音录着时列，别的一直列。</summary>
     public static bool Lists(string action, bool recording) => action != "recordPause" || recording;

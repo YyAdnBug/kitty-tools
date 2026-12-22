@@ -199,6 +199,8 @@ internal sealed class ShellRuntime
         ExplorerMenuHost.Apply();
         // 其他 App 发来的提示（PLAN-v45）：开着时登记 kittytools:// 网址，关着删掉上次留下的
         PublicLinks.Apply();
+        // 窗口布局（插件，PLAN-v55）：添加了才看放大镜和键盘布局；快捷键注册不注册在 HotKeyManager
+        WindowLayoutHost.Apply();
 
         // App 快捷键（插件，PLAN-v32）：添加了才听键盘；起停跟着 ApplyFeatures
         if (Features.IsOn(Feature.AppShortcuts))
@@ -1552,6 +1554,8 @@ internal sealed class ShellRuntime
         }
         // 资源管理器右键（插件，PLAN-v33）：添加了写菜单，移除了删干净
         ExplorerMenuHost.Apply();
+        // 窗口布局（插件，PLAN-v55）：移除了忘掉记的账
+        WindowLayoutHost.Apply();
 
         NotesHost.ApplyFeature();
 
@@ -2031,6 +2035,10 @@ internal sealed class ShellRuntime
             case HotKeyActions.NoteFromSelection:
                 // 记下选中的字（PLAN-v29 N1）：取字同划词翻译，记成一条便签
                 NotesHost.NoteFromSelection();
+                break;
+            case var layout when WindowLayoutActions.Contains(layout):
+                // 窗口布局的十九个动作（插件，PLAN-v55）：摆前台那扇窗口
+                WindowLayoutHost.Perform(layout);
                 break;
         }
     }

@@ -49,6 +49,8 @@ public static class SettingsIndex
         ["smoothScroll"] = "平滑滚动",
         // PLAN-v33 插件
         ["finderMenu"] = "资源管理器右键",
+        // PLAN-v55 插件
+        ["windowLayout"] = "窗口布局",
     };
 
     /// <summary>
@@ -628,6 +630,8 @@ public static class SettingsIndex
         Row("appShortcuts.hold", null, "按住一个键叫出来", "按住,长按", "AppShortcutsHold");
         Row("appShortcuts.key", null, "按哪个键", "Ctrl,Alt,Shift,Win", "AppShortcutsHoldKey");
         Row("appShortcuts.delay", null, "按住多久", "多久", "AppShortcutsDelay");
+        // 窗口布局（插件，PLAN-v55，id 同 mac SettingsIndex windowLayout.hotKeys）
+        Row("windowLayout.hotKeys", null, "快捷键", "左半屏,右半屏,上半屏,下半屏,四分之一,三分之一,三分之二,最大化,居中,还原,换屏,分屏");
         // PLAN-v33 插件；PLAN-v45 照 mac 2026-12-09「访达右键下一版」改成这几行（id 同 mac SettingsIndex：finderMenu.menu / items / icons /
         // compressSkip / trashAfterExtract；Windows 没有 folders、openWith、newFile 模板、keys）
         Row("finderMenu.menu", null, "资源管理器右键", "右键菜单,经典菜单,显示更多选项,子菜单,tar");

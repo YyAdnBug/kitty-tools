@@ -323,8 +323,14 @@ public static class WindowPlacement
         => !maximized && !hasCaption && frame.X <= screen.X && frame.Y <= screen.Y && MaxX(frame) >= MaxX(screen) && MaxY(frame) >= MaxY(screen);
 }
 
-/// <summary>一扇窗口摆成什么样：看得见的框（屏幕坐标），和是不是最大化着（最大化着的框就是工作区，还原时要重新最大化）。</summary>
-public readonly record struct WindowFrame(RectD Rect, bool Maximized = false);
+/// <summary>
+/// 一扇窗口摆成什么样：看得见的框；最大化着的，框就是那块屏的工作区，Restored 是它取消最大化后的框（原样给系统的那个，带四周看不见的边），
+/// 还原时先放回去再重新最大化，不然以后取消最大化会变成摆过的那个大小。不是最大化的 Restored 是 null。
+/// </summary>
+public readonly record struct WindowFrame(RectD Rect, RectD? Restored = null)
+{
+    public bool Maximized => Restored is not null;
+}
 
 /// <summary>
 /// 「还原窗口」的记账（纯的，单测；Window 正式用窗口句柄、单测用数字；照 mac WindowRestores）：每扇窗口记摆之前的样子和上次摆完读回来的样子。

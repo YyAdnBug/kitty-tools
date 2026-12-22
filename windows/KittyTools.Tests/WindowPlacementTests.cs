@@ -206,7 +206,9 @@ public sealed class WindowPlacementTests
         var dragged = new WindowFrame(new RectD(300, 300, 720, 800));
         Assert.AreEqual(dragged, restores.Before(1, dragged));
         // 框一样、但自己最大化了：也算动过（Windows 自己的：最大化是单独一种状态）
-        Assert.AreEqual(right with { Maximized = true }, restores.Before(1, right with { Maximized = true }));
+        var zoomed = right with { Restored = original.Rect };
+        Assert.IsTrue(zoomed.Maximized);
+        Assert.AreEqual(zoomed, restores.Before(1, zoomed));
         // 还原一次就忘
         Assert.AreEqual(original, restores.Restore(1));
         Assert.IsNull(restores.Restore(1));
@@ -240,6 +242,7 @@ public sealed class WindowPlacementTests
     {
         Assert.AreEqual(19, WindowLayoutActions.All.Count);
         Assert.AreEqual(19, WindowLayoutActions.Ids.Distinct().Count());
+        Assert.IsTrue(WindowLayoutActions.All.All(item => L10n.Has(item.Title)), "动作名要有英文");
         CollectionAssert.AreEqual(new[] { WindowLayoutActions.AlmostMaximize },
             WindowLayoutActions.All.Where(item => item.VirtualKey == 0).Select(item => item.Action).ToArray());
         var keys = WindowLayoutActions.All.Where(item => item.VirtualKey != 0).ToList();
@@ -261,6 +264,26 @@ public sealed class WindowPlacementTests
         Assert.IsFalse(WindowLayoutActions.YieldsCtrlAlt(HotKeyModifiers.Control | HotKeyModifiers.Alt | HotKeyModifiers.Shift));
         Assert.IsTrue(WindowLayoutActions.Contains("layoutCenter"));
         Assert.IsFalse(WindowLayoutActions.Contains("clipboard"));
+    }
+
+    /// <summary>十九个动作的符号两两不同（期望照 mac hotKeySymbols）；画的那些解析得了、都在 24 格里。</summary>
+    [TestMethod]
+    public void GlyphsAreDistinct()
+    {
+        var glyphs = WindowLayoutActions.Ids.Select(WindowLayoutGlyphs.For).Append(WindowLayoutGlyphs.Plugin).ToList();
+        Assert.AreEqual(20, glyphs.Distinct().Count());
+        foreach (var glyph in glyphs.Where(glyph => glyph.StartsWith("F1 ", StringComparison.Ordinal)))
+        {
+            var parsed = PathData.Parse(glyph);
+            Assert.IsTrue(parsed.NonZero);
+            foreach (var figure in parsed.Figures)
+            {
+                Assert.IsTrue(figure.Closed);
+                Assert.IsTrue(figure.StartX is >= 0 and <= 24 && figure.StartY is >= 0 and <= 24, glyph);
+                Assert.IsTrue(figure.Segments.All(segment => segment.X1 is >= 0 and <= 24 && segment.Y1 is >= 0 and <= 24 &&
+                    segment.X2 is >= 0 and <= 24 && segment.Y2 is >= 0 and <= 24), glyph);
+            }
+        }
     }
 
     [TestMethod]

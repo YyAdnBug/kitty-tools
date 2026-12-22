@@ -54,8 +54,10 @@ internal static class ShortcutsSheet
         ("notes", "便签", FeatureIcons.Notes),
         ("reminders", "提醒", FeatureIcons.Reminders),
         ("statusScreen", "状态屏", FeatureIcons.StatusScreen),
+        ("windowSwitcher", "窗口切换器", FeatureIcons.DockPreview),
         ("keepAwake", "保持唤醒", FeatureIcons.KeepAwake),
         ("appShortcuts", "App 快捷键", FeatureIcons.AppShortcuts),
+        ("windowLayout", "窗口布局", WindowLayoutGlyphs.Plugin),
         ("general", "通用", FeatureIcons.General),
     };
 
@@ -364,7 +366,7 @@ internal static class ShortcutsSheet
     /// <summary>这个全局动作现在设的组合（「Alt+C」），没设返回空。</summary>
     private static string GlobalKeys(string action)
     {
-        var binding = SettingsDefaults.BindingFor(SettingsService.Current, action);
+        var binding = SettingsDefaults.EffectiveBinding(SettingsService.Current, action);
         return binding.VirtualKey == 0 ? string.Empty : HotKeyRules.Format(binding.VirtualKey, binding.Modifiers);
     }
 
@@ -377,6 +379,8 @@ internal static class ShortcutsSheet
         "notes" => "notes",
         "statusScreen" => "statusScreen",
         "reminders" => "reminders",
+        "windowSwitcher" => "windowSwitcher",
+        "windowLayout" => "windowLayout",
         _ => "general",
     };
 
@@ -747,6 +751,13 @@ internal static class ShortcutsSheet
             new("Enter", "留住时：执行选中的那一行"),
             new(Array.Empty<string>(), "留住时按列表里有的组合（比如 Ctrl+S）：执行那一项"),
             new("Esc", "先清空搜索，再按一次收起；点外面、切走也收起"),
+        }),
+
+        // WindowLayout/（插件，PLAN-v55，mac ShortcutsSheet 的 windowLayout 那一组）：十九个全局键和两句说明。
+        new("windowLayout", "窗口布局", "windowLayout", WindowLayoutGlyphs.Plugin, WindowLayoutActions.Ids, new ShortcutEntry[]
+        {
+            new(Array.Empty<string>(), "摆的是前台程序当前的窗口，避开任务栏；「还原窗口」回到第一次摆之前的样子"),
+            new(Array.Empty<string>(), "启动器里打「左半」「最大化」「居中」也能摆"),
         }),
 
         // Shell/HomePanel.cs（PLAN-v10 §5）：托盘左键打开；全局的「打开主界面」不设默认键。

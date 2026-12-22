@@ -13,7 +13,8 @@ public static class PluginCatalog
     /// <summary>全部插件（App 里这台电脑用得了的另外筛，Features.IsAvailable）。</summary>
     public static readonly IReadOnlyList<string> Keys = new[]
     {
-        "notes", "reminders", "statusScreen", "finderMenu", "keepAwake", "bluetoothSnooze", "smoothScroll", "appShortcuts",
+        "notes", "reminders", "statusScreen", "windowSwitcher", "finderMenu", "keepAwake", "bluetoothSnooze", "smoothScroll", "appShortcuts",
+        "windowLayout",
     };
 
     /// <summary>插件页没添加的那几组（mac Feature.PluginGroup：按用途，这个先后；组内按 Keys 的先后，空的组不画）。</summary>
@@ -26,7 +27,7 @@ public static class PluginCatalog
     public static string Group(string key) => key switch
     {
         "notes" or "reminders" => "记录与提醒",
-        "finderMenu" => "桌面",
+        "finderMenu" or "windowSwitcher" or "windowLayout" => "桌面",
         "smoothScroll" or "appShortcuts" => "键盘与鼠标",
         "statusScreen" or "keepAwake" or "bluetoothSnooze" => "睡眠与屏幕",
         _ => string.Empty,
@@ -81,6 +82,18 @@ public static class PluginCatalog
             T("按着那个键再按别的键，这一下照常给程序；点一行直接执行"),
             T("点一下搜索框能留住，打字搜菜单里的名字；启动器里打字也搜得到当前程序的菜单项，没有快捷键的也算"),
         },
+        // PLAN-v55：mac 归程序坞预览，这三条是 Windows 自己写的
+        "windowSwitcher" => new[]
+        {
+            T("所有窗口的活缩略图一次排开，按最近用过的先后；快按一下回上一扇"),
+            T("在上面就能关掉、最小化、退出程序，打字搜标题和程序名；启动器里也搜得到开着的窗口"),
+            T("缩略图、程序图标、标题列表三种样式，几块屏、几个桌面的都能列"),
+        },
+        "windowLayout" => new[]
+        {
+            T("按快捷键把当前窗口摆到左右上下半屏、四个角、三分之一或三分之二，最大化、居中"),
+            T("挪到上一块 / 下一块屏时大小和位置按比例换算；摆错了一键还原"), T("启动器、托盘菜单和鼠标按键里也能摆"),
+        },
         _ => Array.Empty<string>(),
     };
 
@@ -95,6 +108,8 @@ public static class PluginCatalog
         "bluetoothSnooze" => T("添加后自己工作，没有快捷键和菜单"),
         "smoothScroll" => T("添加后拨鼠标滚轮就是；按住 Alt 滚动临时不平滑，按住 Shift 左右滚"),
         "appShortcuts" => T("单独按住 Ctrl 约 1 秒（按哪个键、多久都能改）；不想长按的话在快捷键页另设一个组合"),
+        "windowSwitcher" => T("按住 Alt 连按 `（数字 1 左边那颗）挑一扇，松开就切过去；键能改，也能换掉系统的 Alt+Tab"),
+        "windowLayout" => T("添加后按 Ctrl+Alt+← → ↑ ↓ 摆到半屏、Ctrl+Alt+Enter 最大化；别的键在快捷键页里看和改"),
         _ => string.Empty,
     };
 
@@ -111,14 +126,18 @@ public static class PluginCatalog
         "bluetoothSnooze" => T("等着电脑睡下去；醒来时只打开睡前自己关掉的蓝牙"),
         "smoothScroll" => T("接住鼠标滚轮，在单独一条线程上滑出去；不碰触控板，没在滚时什么都不做"),
         "appShortcuts" => T("看着设的那个键有没有单独按住；按够了、或者在启动器里打字时才读一次前台程序的菜单，启动器收起半分钟后丢掉"),
+        "windowSwitcher" => T("记着窗口用过的先后；切换器开着时才接管键盘，打开了「换掉系统的 Alt+Tab」才一直看着这一对键"),
+        "windowLayout" => T("只在换窗口时看一眼放大镜开没开（要不要让键）；按下快捷键时才读写那一扇窗口，记着摆之前的大小好还原"),
         _ => string.Empty,
     };
 
     /// <summary>
     /// 添加状态跟不跟同步（mac syncsAddition；看 Sync/SettingsSyncMap 里有没有 feature.&lt;键&gt;）：便签、提醒、状态屏和 mac 互通，
-    /// 保持唤醒、App 快捷键只在 Windows 之间；资源管理器右键、睡眠关蓝牙、平滑滚动跟着这台电脑（注册表、盖子、鼠标）。
+    /// 保持唤醒、App 快捷键只在 Windows 之间；资源管理器右键、睡眠关蓝牙、平滑滚动跟着这台电脑（注册表、盖子、鼠标）；窗口切换器、窗口布局
+    /// 同 mac 不跟（一添加就占一整套键）。
     /// </summary>
-    public static bool SyncsAddition(string key) => key is not ("finderMenu" or "bluetoothSnooze" or "smoothScroll");
+    public static bool SyncsAddition(string key)
+        => key is not ("finderMenu" or "bluetoothSnooze" or "smoothScroll" or "windowSwitcher" or "windowLayout");
 
     /// <summary>「同步」那一行。</summary>
     public static string SyncText(string key)
@@ -132,6 +151,8 @@ public static class PluginCatalog
         "appShortcuts" => T("移除后按住那个键不再弹出，快捷键页里也没有它；设置留着，再添加就回来"),
         // Windows 自己的：右键菜单写在注册表里，移除就删干净（mac 访达右键用默认那句）
         "finderMenu" => T("移除后资源管理器右键里的「Kitty Tools」整项删掉；设置留着，再添加就回来"),
+        "windowSwitcher" => T("移除后它的快捷键不再响应，Alt+Tab 还给系统；设置留着，再添加就回来"),
+        "windowLayout" => T("移除后它的快捷键交还给系统和别的程序；改过的键留着，再添加就回来"),
         _ => T("移除后托盘、主界面、启动器、快捷键里都没有它，设置和数据留着，再添加就回来"),
     };
 }
