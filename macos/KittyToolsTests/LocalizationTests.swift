@@ -563,7 +563,6 @@ struct LocalizationTests {
       "KittyTools/KeepAwake/KeepAwakePlan.swift", [], true,
       "启动器「awake …」后面那截里的「无限期」「到 / 直到」这些说法、关键词：解析输入用，中英都认"
     ),
-    ("KittyTools/Translate/SourceTextView.swift", ["字"], false, "量一行中文多高用的样字，不显示"),
     ("KittyTools/Launcher/WebSearch.swift", ["防息屏"], false, "保持唤醒的关键词：不能再当网页搜索的关键词"),
     ("KittyTools/Launcher/SystemCommands.swift", [], true, "系统命令另外认的中文叫法：只进搜索名，不显示"),
     (

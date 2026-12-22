@@ -16,7 +16,7 @@ struct ResultText: View {
   let text: String
   /// 还在生成：显示光标
   let isStreaming: Bool
-  var fontSize: CGFloat = Style.FontSize.title
+  var fontSize: CGFloat = 15
 
   /// 光标的位置：贴着最后一段字（run 的排版框）右边 1.5 pt，宽 2、高 0.82 行高、上面留 0.1 行高
   static func cursorRect(after run: CGRect) -> CGRect {

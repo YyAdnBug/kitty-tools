@@ -816,13 +816,14 @@ struct SnapshotProbeTests {
         RecordTab().settingsDefaults(recordPrefs), size: NSSize(width: 640, height: 760),
         dark: dark, to: "\(out)/settings-record-default\(dark ? "-dark" : "").png")
     }
-    // 设置 › 刘海岛（PR #17）关掉快捷动作、列提示；临时偏好域（功能关着的那几行变灰跟着本机的功能开关）
+    // 设置 › 刘海岛（PR #17）排过先后、关掉一个、不列提示；临时偏好域（功能关着的那几行变灰跟着本机的功能开关）
     let islandSuite = TestDefaults.name("kitty-snapshot")
     let islandPrefs = try #require(UserDefaults(suiteName: islandSuite))
     defer { TestDefaults.remove(islandSuite) }
-    islandPrefs.set(false, forKey: Prefs.islandShowsActions)
+    islandPrefs.set("noteCapture\nscreenshot", forKey: Prefs.islandActionOrder)
+    islandPrefs.set("recognizeText", forKey: Prefs.islandActionsOff)
     islandPrefs.set(true, forKey: Prefs.islandShowsHistory)
-    // 设置改版（S3）：外面一页、五个子页、「高级…」表单
+    // 设置改版（S3）：外面一页、六个子页、「高级…」表单
     let islandNavigation = SettingsNavigation(defaults: nil)
     for dark in [false, true] {
       let suffix = dark ? "-dark" : ""
@@ -1209,14 +1210,22 @@ struct SnapshotProbeTests {
         GeneralTab(), size: NSSize(width: 640, height: 900), dark: dark,
         to: "\(out)/settings-general-notices\(dark ? "-dark" : "").png")
     }
-    // 欢迎引导（N14，界面做减法 B2 起两屏）：第一屏请他按 ⌥C（没按 / 按过）、第二屏「还有这几个」（两行已按过），各出深色
-    for (name, screen, tried) in [
-      ("welcome", OnboardingView.Screen.welcome, Set<HotKeyAction>()),
-      ("welcome-done", .welcome, [.clipboard]), ("try", .tryIt, [.clipboard, .screenshot]),
+    // 欢迎引导（N14）：第一屏（全部功能）、第二屏「授权」（新装那两项；勾了访达右键、睡眠关蓝牙时四项，产品体检 A3）、
+    // 第三屏「按一下试试」（两行已按过），各出深色
+    for (name, screen, permissions) in [
+      ("welcome", OnboardingView.Screen.welcome, [Permissions.Kind]?.none),
+      ("permissions", .permissions, [.accessibility, .screenRecording]),
+      (
+        "permissions-plugins", .permissions,
+        [.accessibility, .screenRecording, .bluetooth, .finderExtension]
+      ),
+      ("try", .tryIt, nil),
     ] {
       for dark in [false, true] {
         // 高至少 520、放不下时跟着内容长（第五轮体检 U3④）：按内容量
-        let view = OnboardingView(center: hotKeys, firstRun: true, screen: screen, tried: tried)
+        let view = OnboardingView(
+          center: hotKeys, firstRun: true, screen: screen, tried: [.clipboard, .screenshot],
+          permissions: permissions)
         let height = max(
           OnboardingView.size.height, NSHostingView(rootView: view).fittingSize.height)
         try snapshot(
@@ -1428,7 +1437,7 @@ struct SnapshotProbeTests {
     }
     // 那一张（点刘海 / 快捷键叫出来，2026-10-26）：一排快捷动作 + 最近的提示（带打开类按钮的、截图缩略图前导、错误）；
     // 无刘海屏上是圆角卡片、还没有提示时的空样子；指针停在刘海上时鼓起一点
-    let quick = Home.defaultFavorites.map {
+    let quick = HotKeyAction.islandShortcuts.map {
       Island.Action($0.titleResource, symbol: $0.symbol) {}
     }
     let records = [
@@ -2867,8 +2876,9 @@ struct SnapshotProbeTests {
 
   /// 主界面（Shell/HomePanel.swift，2026-10-29 拍板）。单独一个测试函数，几秒：
   ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/home()'
-  /// 面板的大小取模型算出来的（和真面板一样）。出：全开浅 / 深色（键盘选中小字里的一项、鼠标停在「启动器」上）、新装默认的五个功能（常用四格 + 两组小字）、只添加了一个插件、
-  /// 在录屏、有钉图（深色；两个开关开着也不列）、没添加便签、关掉录制、增强对比度（选中描边、发丝线）、
+  /// 面板的大小取模型算出来的（和真面板一样）。出：全开浅 / 深色（键盘选中「截图」、鼠标停在「启动器」上；插件收在最后
+  /// 一节）、新装默认的五个功能（没有「插件」一节；产品体检 A5 之前少录制、多一行「1 个功能关着 · 管理…」）、只添加了一个插件（「插件」一节里一格）、
+  /// 在录屏、有钉图（深色；两个开关开着也不占格子）、没添加便签、关掉录制、增强对比度（选中描边、发丝线）、
   /// 有新版本（底栏左边「更新到 x」，Updater 从环境给）、别的 App 开着安全输入（issue #27，浅：知道是谁 + 关着的功能；深：不知道是谁）
   @Test(.enabled(if: directory != nil)) func home() throws {
     let out = try #require(Self.directory)
@@ -2966,8 +2976,7 @@ struct SnapshotProbeTests {
       try snapshot(HomeView(model: model), size: model.size, dark: dark, to: "\(out)/\(name).png")
     }
     let custom = Home.Layout(
-      favorites: [.launcher, .screenRecord, .shotHistory],
-      order: ["clipboard", "screenshot", "recognizeText"],
+      order: ["clipboard", "screenshot", "recognizeText", "launcher"],
       hidden: ["screenshotLastRegion", "delayedScreenshot", "translateReplace", "noteNew"],
       grouped: false)
     try shot("home-custom", custom)
@@ -2982,7 +2991,7 @@ struct SnapshotProbeTests {
       ("builtin:ip", "IP 地址", "network"), ("system:lock", "锁定屏幕", "lock.fill"),
     ].map {
       Home.Tile(
-        target: .command($0.0), title: $0.1, symbol: $0.2, color: Style.Family.text, key: nil)
+        target: .command($0.0), title: $0.1, symbol: $0.2, color: Style.Family.command, key: nil)
     }
     for dark in [false, true] {
       let sections = Home.sections(state: state, keys: keys, commands: commands)
@@ -3039,8 +3048,7 @@ struct SnapshotProbeTests {
     let prefs = try #require(UserDefaults(suiteName: suite))
     defer { TestDefaults.remove(suite) }
     prefs.set("screenshotLastRegion\ndelayedScreenshot", forKey: Prefs.homeHidden)
-    prefs.set("launcher\nclipboard\nnoteCapture", forKey: Prefs.homeFavorites)
-    prefs.set("shotHistory\nrecognizeText", forKey: Prefs.homeOrder)
+    prefs.set("launcher\nclipboard", forKey: Prefs.homeOrder)
     prefs.set("builtin:port\nsystem:lock", forKey: Prefs.homeCommands)
     for dark in [false, true] {
       try snapshot(
@@ -4688,11 +4696,6 @@ struct SnapshotProbeTests {
           to: "\(out)/\(name)\(dark ? "-dark" : "").png")
       }
     }
-    // 还没翻译时浮窗真有多高（内容要的高度：顶栏 28 + 原文框一行 + 空状态 200）
-    coordinator.beginInput()
-    try snapshot(
-      TranslatePanelView(coordinator: coordinator, speaker: speaker),
-      size: NSSize(width: 420, height: 308), dark: false, to: "\(out)/translate-idle.png")
     // 卡片表面（体检 B17）：降低透明度时卡片底 windowBackground 0.9、错误卡仍是红底；增强对比度时描边 1 pt
     let cardsState = try #require(states.first { $0.0 == "translate-cards" }).1
     for dark in [false, true] {
@@ -7536,7 +7539,7 @@ struct SnapshotProbeTests {
       trailing: .elapsed(since: .now.addingTimeInterval(-42)),
       actions: [Island.Action("停止") {}, Island.Action("暂停") {}])
     let awake = KeepAwake.activity(until: .now.addingTimeInterval(42 * 60), display: true) {}
-    let quick = Home.defaultFavorites.map {
+    let quick = HotKeyAction.islandShortcuts.map {
       Island.Action($0.titleResource, symbol: $0.symbol) {}
     }
     let card = Island(showing: nil, geometry: drawn, activities: [recording], drawnNotch: true)
@@ -7600,7 +7603,7 @@ struct SnapshotProbeTests {
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     let notch = Island.Geometry.notch(width: 200, height: 32)
     let capsule = Island.Geometry.capsule(menuBar: 24)
-    let quick = Home.defaultFavorites.map {
+    let quick = HotKeyAction.islandShortcuts.map {
       Island.Action($0.titleResource, symbol: $0.symbol) {}
     }
     let files = [
@@ -9245,12 +9248,6 @@ struct SnapshotProbeTests {
         pixelSize: CGSize(width: 1600, height: 1000), scale: 2, source: "Safari",
         savedPath: "/tmp/kitty.mov", filePath: "/tmp/kitty.mov"))
     defer { for item in items { ShotThumbnails.shared.forget(item.id) } }
-    // 一张都没有：猫趴在底下那一行的线上（界面做减法 C2）
-    for dark in [false, true] {
-      try snapshot(
-        ShotHistoryView(model: model), size: NSSize(width: 900, height: 560), dark: dark,
-        to: "\(out)/shot-history-empty\(dark ? "-dark" : "").png")
-    }
     history.seed(items)
     for dark in [false, true] {
       for (name, search) in [("hit", english ? "invoice" : "发票"), ("source", "Safari")] {

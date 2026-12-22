@@ -228,9 +228,9 @@ private struct ReminderListRow: View {
     HStack(spacing: 10) {
       ReminderIcon(symbol: reminder.symbol)
       VStack(alignment: .leading, spacing: 1) {
-        Text(reminder.displayTitle).font(.system(size: Style.FontSize.body))
+        Text(reminder.displayTitle).font(.system(size: 13))
         Text(summary)
-          .font(.system(size: Style.FontSize.caption))
+          .font(.system(size: 11))
           .foregroundStyle(.secondary)
       }
       .lineLimit(1)
@@ -260,7 +260,7 @@ struct ReminderIcon: View {
   var body: some View {
     StatusPresetIcon(
       symbol: symbol, size: size, plainSymbol: SettingsPage.reminders.symbol,
-      plainColor: Style.Family.notes)
+      plainColor: Style.Family.reminders)
   }
 }
 

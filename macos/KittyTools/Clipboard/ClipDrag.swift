@@ -57,8 +57,7 @@ enum ClipDrag {
         Text(item.title)
           .font(
             form == .code || form == .json
-              ? .system(size: Style.FontSize.code, design: .monospaced)
-              : .system(size: Style.FontSize.body)
+              ? .system(size: 12, design: .monospaced) : .system(size: 13)
           )
           .lineLimit(1)
           .truncationMode(.tail)

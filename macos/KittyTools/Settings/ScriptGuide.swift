@@ -41,7 +41,7 @@ struct ScriptGuidePage: View {
   var body: some View {
     VStack(spacing: 0) {
       DetailHeader(title: "怎么写脚本", status: "一个脚本文件就是启动器里的一条命令") {
-        KindTile(symbol: "terminal.fill", color: Style.Family.text, size: 40)
+        KindTile(symbol: "terminal.fill", color: Style.Family.command, size: 40)
       }
       Form {
         Section {
@@ -92,15 +92,14 @@ struct ScriptGuidePage: View {
           ForEach(Self.fields, id: \.name) { field in
             VStack(alignment: .leading, spacing: 3) {
               HStack(spacing: 8) {
-                Text(field.name).font(.system(size: Style.FontSize.code, design: .monospaced))
-                  .foregroundStyle(
-                    Style.brandInk)
-                Text(field.title).font(.system(size: Style.FontSize.body, weight: .medium))
+                Text(field.name).font(.system(size: 12, design: .monospaced)).foregroundStyle(
+                  Style.brandInk)
+                Text(field.title).font(.system(size: 13, weight: .medium))
               }
               // 反引号里的（JSON、取值）是等宽字，和左边的字段名一样
               let detail = String(localized: field.detail)
               Text((try? AttributedString(markdown: detail)) ?? AttributedString(detail))
-                .font(.system(size: Style.FontSize.caption))
+                .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             }
@@ -181,13 +180,13 @@ struct ScriptGuidePage: View {
   ) -> some View {
     HStack(alignment: .top, spacing: 10) {
       Text("\(number)")
-        .font(.system(size: Style.FontSize.caption, weight: .semibold, design: .rounded))
+        .font(.system(size: 12, weight: .semibold, design: .rounded))
         .foregroundStyle(Style.onBrand)
         .frame(width: 20, height: 20)
         .background(Style.brand, in: .circle)
       VStack(alignment: .leading, spacing: 2) {
         Text(title)
-        Text(plain: detail).font(.system(size: Style.FontSize.caption)).foregroundStyle(.secondary)
+        Text(plain: detail).font(.system(size: 12)).foregroundStyle(.secondary)
       }
     }
     .accessibilityElement(children: .combine)
@@ -195,7 +194,7 @@ struct ScriptGuidePage: View {
 
   private func code(_ text: String) -> some View {
     Text(text)
-      .font(.system(size: Style.FontSize.code, design: .monospaced))
+      .font(.system(size: 12, design: .monospaced))
       .lineSpacing(2)
       .textSelection(.enabled)
       .frame(maxWidth: .infinity, alignment: .leading)

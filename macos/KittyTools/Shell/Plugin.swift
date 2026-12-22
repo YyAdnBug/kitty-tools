@@ -161,10 +161,11 @@ extension Feature {
         "离开电脑时盖住所有屏幕，显示「马上回来」这类告示", "拦住键盘鼠标，擦屏幕、孩子乱按都不怕；按住 Esc 退出",
         "有哪些状态、各是什么样子都能自己改")
     case .launchpad:
-      Self.points("全屏的 App 图标网格：翻页、搜索、拖成文件夹", "顶上能多放一排常用的 App；也能放进程序坞，点图标就打开")
+      Self.points("全屏的 App 图标网格：翻页、搜索、拖成文件夹", "触控板捏合或触发角打开")
     case .dockPreview:
       Self.points(
-        "鼠标停在程序坞的 App 图标上，弹出它所有窗口的缩略图", "点一张切过去，悬停点 ✕ 关掉；按 ⌘Tab 时也能显示")
+        "鼠标停在程序坞的 App 图标上，弹出它所有窗口的缩略图", "点一张切过去，悬停点 ✕ 关掉；按 ⌘Tab 时也能显示",
+        "按 ⌥Tab 一次看所有窗口的缩略图，按住挑、松开就切过去")
     case .finderMenu:
       Self.points(
         "在访达里右键：新建文件、拷贝路径、用指定的 App 打开", "移动、复制到常用的位置，压缩和解压",
@@ -223,7 +224,7 @@ extension Feature {
     case .reminders: "启动器里打一句话，或在菜单栏、主界面里新建"
     case .statusScreen: "从菜单栏、主界面或启动器进入"
     case .launchpad: "触控板捏合、触发角，或从菜单栏、启动器打开"
-    case .dockPreview: "按 ⌥Tab 一次看所有窗口的缩略图，按住挑、松开就切过去"
+    case .dockPreview: "鼠标停在程序坞的图标上；按 ⌥Tab 切换窗口"
     case .finderMenu: "添加后在访达里右键；第一次要在系统设置里打开访达扩展"
     case .keepAwake: "菜单栏、主界面，或在启动器里打「awake 2小时」"
     case .bluetoothSnooze: "添加后自己工作，没有快捷键和菜单"
@@ -232,7 +233,7 @@ extension Feature {
     case .keyRemapping: "选中键盘，再添加一条映射规则"
     case .trackpadGestures: "添加后四指轻点触控板打开剪贴板历史；别的手势、四个角和四条边在这个插件的设置里选"
     case .transcribe: "录音卡、视频卡上点「转文字」，或者从菜单栏打开文件、把音频视频拖进转文字窗口"
-    case .menuBarTidy: "添加后在它的设置页把图标拖到「收起」那一排"
+    case .menuBarTidy: "在设置里挑要收起的 App；点菜单栏上的小箭头或按快捷键露出来，过一会儿自己收回"
     case .windowLayout: "添加后按 ⌃⌥← → ↑ ↓ 摆到半屏、⌃⌥↩ 最大化；别的键在快捷键页里看和改"
     case .island: "点刘海、指针停在刘海上，或用快捷键打开"
     default: nil
@@ -277,10 +278,10 @@ extension Feature {
     }
   }
 
-  // 没有刘海屏的 Mac 上刘海岛换一套说法（产品体检 A4，2026-11-27）：点刘海用不了，介绍页、插件页那一行不说「点刘海」。
+  // 没有刘海屏的 Mac 上刘海岛换一套说法（产品体检 A4，2026-11-27）：点刘海用不了，介绍页、插件页那一行、欢迎引导里不说「点刘海」。
   // notch 由界面传（Island.hasHome：有刘海的屏，或者「显示在」选了主显示器；截图自检摆），别的插件照旧
 
-  /// 一句话（插件页那一行、介绍页页头）
+  /// 一句话（插件页那一行、介绍页页头、引导）
   func blurb(notch: Bool) -> LocalizedStringResource {
     guard self == .island, !notch else { return blurbResource }
     return "用快捷键叫出快捷动作，提醒倒数、下一个日程挂在菜单栏上、点开是卡片，文件拖到菜单栏正中暂存"

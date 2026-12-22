@@ -1,5 +1,5 @@
 // 启动器根视图（Whisker 设计语言，mac-whisker §6 启动器）：56 pt 大搜索框；单行 40 pt 结果（24 pt 图标 / 种类色块，
-// 标题 15 medium 后面紧跟灰色副标题，右侧写类型（App 不写）；文件搜索的结果按 Spotlight 类型取图标、右侧写扩展名；网址 / 书签 /
+// 标题 14 medium 后面紧跟灰色副标题，右侧写类型；文件搜索的结果按 Spotlight 类型取图标、右侧写扩展名；网址 / 书签 /
 // 历史 / 网页搜索行是网站图标（SiteIcons，没有才用家族色块，体检 D6），系统设置面板是系统设置的 App 图标），
 // 空查询时带「收藏」「常用」、文件搜索只输关键词时带「最近打开和下载的文件」分组标题；计算结果是 64 pt 的大数字卡；
 // 一块中性高亮在行间滑动（键盘 snap、连发不动画、点选 glide）；没选中的行悬停铺 fill.hover（HoverTracker，体检 B37）；
@@ -7,9 +7,9 @@
 // 换成 ⌘1–9 键帽（从第一条看得见的行起编，第五轮体检 U9）；系统命令上了膛（清倒废纸篓、全部退出、强制退出的第一下）时
 // 选中行副标题换成 systemRed 的「再按 ↩ …」。
 // 行上右键是和 ⌘K 同一份动作（ActionContextMenu，体检 C8），VoiceOver 另有主动作、⌘↩、复制、收藏、移除几个动作。
-// 底栏 36（N8，对标 Raycast）：左边平时空着（收藏、移除常用时是就地提示，移除带「撤销 ⌘Z」；多选时是勾了几个），
-// 右边「主动作 ↩」（品牌粉实心键帽）·「操作 ⌘K」，都能点；⌘K 动作菜单（共用 ActionMenu）锚在右下，
-// 开着时面板至少高到放得下它。没有图钉、齿轮（⌘, 照样开设置）。有新版本时左边常驻「更新到 x」（UpdateBarHint）。
+// 底栏 36（N8，对标 Raycast）：左边选中项的种类（16 pt 家族色块 + 种类名；收藏、移除常用时换成就地提示，移除带
+// 「撤销 ⌘Z」），右边「主动作 ↩」（品牌粉实心键帽）·「操作 ⌘K」，都能点；⌘K 动作菜单（共用 ActionMenu）锚在右下，
+// 开着时面板至少高到放得下它。没有图钉、齿轮（⌘, 照样开设置）。有新版本时左边种类后面常驻「更新到 x」（UpdateBarHint）。
 // 面板高度随行数伸缩（带动画），顶边不动。空搜索框里一行都没有时（没收藏、没用过、系统也没记过用哪些 App，或关了「列出常用」）只剩搜索框（isBare）。
 // 状态和操作都在 LauncherModel。⌘Y 快速查看的预览卡（LauncherQuickLookView）也在这里。
 // 脚本命令（2026-11-07）：行图标是头部写的 emoji / SF 符号 / 图片，没写是命令家族紫的 terminal 色块，右侧「脚本」；
@@ -61,7 +61,7 @@ struct LauncherPanelView: View {
       if !bare { Hairline() }
       if let error = model.error {
         Label(error, systemImage: "exclamationmark.triangle.fill")
-          .font(.system(size: Style.FontSize.body))
+          .font(.system(size: 12))
           .foregroundStyle(Color(nsColor: .systemRed))
           .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
           .padding(.horizontal, 16)
@@ -96,7 +96,7 @@ struct LauncherPanelView: View {
         .frame(height: Self.reviewHeight)
       } else if showsNoResults {
         Text(model.emptyText)
-          .font(.system(size: Style.FontSize.body))
+          .font(.system(size: 13))
           .foregroundStyle(.secondary)
           .frame(maxWidth: .infinity, minHeight: Self.rowHeight + 12)
       } else if !model.results.isEmpty {
@@ -240,8 +240,7 @@ struct LauncherPanelView: View {
       CommandTextField(
         text: model.showsActions ? $model.actionQuery : $model.query,
         placeholder: model.showsActions
-          ? String(localized: "搜索操作") : String(localized: "搜索 App、算式；空格开头搜文件"),
-        fontSize: Style.FontSize.heading,
+          ? String(localized: "搜索操作") : String(localized: "搜索 App、算式；空格开头搜文件"), fontSize: 20,
         romanOnly: romanInput, onCommand: model.handleCommand)
     }
   }
@@ -306,7 +305,7 @@ struct LauncherPanelView: View {
   /// 贴底留 2；翻译历史的分组标题同样的摆法（HistoryView.header）
   private func groupHeader(_ group: LauncherModel.Group) -> some View {
     Text(group.title)
-      .font(.system(size: Style.FontSize.caption, weight: .semibold))
+      .font(.system(size: 11, weight: .semibold))
       .foregroundStyle(Style.metaText)
       .padding(.leading, 10)
       .padding(.bottom, 2)
@@ -384,8 +383,9 @@ struct LauncherPanelView: View {
       value: model.showsActions)
   }
 
-  /// 底栏（N8）：左边平时空着（有就地提示、多选、新版本时才有东西），右边主动作 ↩ 和「操作 ⌘K」，都能点（字用 primary：
-  /// mac-whisker §3「面板里共用的几件」），两个按钮之间不画竖线（同剪贴板）
+  /// 底栏（N8）：左边选中项的种类（有就地提示时换成提示），右边主动作 ↩ 和「操作 ⌘K」，都能点（字用 primary；种类名是
+  /// 状态，secondary：mac-whisker §3「面板里共用的几件」），两个按钮之间不画竖线（同剪贴板）。没有选中项时空着
+  /// （有新版本时只剩「更新到 x」）
   private var bar: some View {
     HStack(spacing: 12) {
       if model.review != nil {
@@ -397,7 +397,7 @@ struct LauncherPanelView: View {
       }
     }
     .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: model.notice)
-    .font(.system(size: Style.FontSize.caption))
+    .font(.system(size: 12))
     .lineLimit(1)
     .buttonStyle(.plain)
     // 左右 16 = 列表四周内缩 6 + 行内边距 10：和行图标、行右缘共用左右边线
@@ -440,7 +440,7 @@ struct LauncherPanelView: View {
   /// 全文输出那一页的底栏：跑完是「粘贴 ↩」「复制 ⌘C」「返回 Esc」，还在跑时只有「停止 Esc」
   @ViewBuilder private func outputBar(_ output: LauncherModel.ScriptOutput) -> some View {
     HStack(spacing: 10) {
-      KindTile(symbol: "terminal.fill", color: Style.Family.text, size: 16)
+      KindTile(symbol: "terminal.fill", color: Style.Family.command, size: 16)
         .frame(width: 24)
       Text("脚本输出").foregroundStyle(.secondary)
     }
@@ -513,8 +513,17 @@ struct LauncherPanelView: View {
         .accessibilityLabel("取消多选")
       }
       .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
+    } else if let selected = model.selectedItem, model.notice == nil {
+      // 色块放进和行图标一样宽的格子、间距同行：中心对上结果行的图标那一列，字对上行的标题（产品体检 V7）
+      HStack(spacing: 10) {
+        KindTile(symbol: selected.familySymbol, color: selected.familyColor, size: 16)
+          .frame(width: 24)
+        Text(selected.kindTitle).foregroundStyle(.secondary)
+      }
+      .accessibilityElement(children: .combine)
+      .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
     }
-    // 左边平时空着（种类只在行右侧说一次，界面做减法 A4）。有新版本时常驻「更新到 x」；就地提示出来时让开
+    // 有新版本：种类后面常驻「更新到 x」（没有选中项时也在）；就地提示出来时让开
     if model.notice == nil { UpdateBarHint { model.hidePanel() } }
     Spacer(minLength: 8)
     if checkedCount > 0 {
@@ -594,7 +603,7 @@ private struct ScriptPageView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       VStack(alignment: .leading, spacing: 2) {
-        Text(title).font(.system(size: Style.FontSize.title, weight: .medium)).lineLimit(1)
+        Text(title).font(.system(size: 14, weight: .medium)).lineLimit(1)
         Group {
           if let since {
             // 一秒换一次的普通文字（不做数字滚动的过渡，开销很小）；面板收起、被挡住时停
@@ -606,21 +615,21 @@ private struct ScriptPageView: View {
             Text(subtitle)
           }
         }
-        .font(.system(size: Style.FontSize.caption))
+        .font(.system(size: 12))
         .foregroundStyle(.secondary)
         .lineLimit(1)
         .truncationMode(.middle)
       }
       if let note {
         Text(note)
-          .font(.system(size: Style.FontSize.caption))
+          .font(.system(size: 12))
           .foregroundStyle(noteColor)
           .fixedSize(horizontal: false, vertical: true)
       }
       // 限制（没看全、藏着字符）不是错误、也不是危险操作：同设置页的提醒用橙色（mac-whisker §3）
       if let warning {
         Text(warning)
-          .font(.system(size: Style.FontSize.caption))
+          .font(.system(size: 12))
           .foregroundStyle(Color(nsColor: .systemOrange))
           .fixedSize(horizontal: false, vertical: true)
       }
@@ -628,7 +637,7 @@ private struct ScriptPageView: View {
         Group {
           if let styled { Text(styled) } else { Text(text ?? placeholder) }
         }
-        .font(.system(size: Style.FontSize.code, design: .monospaced))
+        .font(.system(size: 12, design: .monospaced))
         .lineSpacing(2)
         .foregroundStyle(text == nil && styled == nil ? .secondary : .primary)
         .textSelection(.enabled)
@@ -686,7 +695,7 @@ struct LauncherQuickLookView: View {
         .padding(6)
     } else if model.showsQuickLookContent {
       Text("没有可预览的文件")
-        .font(.system(size: Style.FontSize.body))
+        .font(.system(size: 13))
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -730,10 +739,10 @@ private struct LauncherRow: View {
       icon
       if item.kind == .calculation {
         if let alternate {
-          Text(alternate).font(.system(size: Style.FontSize.body)).lineLimit(1)
+          Text(alternate).font(.system(size: 13)).lineLimit(1)
         } else {
           Text(item.target)
-            .font(.system(size: Style.FontSize.body, design: .monospaced))
+            .font(.system(size: 13, design: .monospaced))
             .foregroundStyle(.secondary)
             .lineLimit(1)
         }
@@ -744,7 +753,7 @@ private struct LauncherRow: View {
         // 换字只淡入淡出、不用 numericText / interpolate：那两种每变一次都逐帧重画变形、带模糊的字，画出来的字形位图
         // 留在系统的字形缓存里不还，用得越多常驻内存越高（2026-12-09 泄漏探针，mac-whisker §8）
         Text(item.title)
-          .font(.system(size: Style.FontSize.figure, weight: .semibold, design: .rounded))
+          .font(.system(size: 28, weight: .semibold, design: .rounded))
           .monospacedDigit()
           .contentTransition(.opacity)
           .lineLimit(1)
@@ -753,15 +762,12 @@ private struct LauncherRow: View {
       } else {
         // port 的标题是端口号、ip 的是地址：等宽数字，后面的副标题才成一列
         (item.isPort || item.kind == .ip ? Text(item.title).monospacedDigit() : Text(item.title))
-          .font(.system(size: Style.FontSize.title, weight: .medium))
+          .font(.system(size: 14, weight: .medium))
           .lineLimit(1)
           .layoutPriority(1)
-          // App 的行不写类型（见 kind），旁白照旧念
-          .accessibilityLabel(
-            Text(verbatim: item.kind == .app ? "\(item.title), \(item.kindTitle)" : item.title))
         if let subtitle = alternate ?? (item.subtitle.isEmpty ? nil : item.subtitle) {
           Text(subtitle)
-            .font(.system(size: Style.FontSize.body))
+            .font(.system(size: 13))
             .foregroundStyle(
               isArmed
                 ? AnyShapeStyle(Style.danger)
@@ -837,12 +843,11 @@ private struct LauncherRow: View {
     }
   }
 
-  /// 右侧：类型标签（App 是默认情况，不写：整列都是 App 时一行一个「应用」等于没说，界面做减法 A4）；
-  /// 按住 ⌘ 时依次换成 ⌘1–9 键帽（每行错开 15 ms）
+  /// 右侧：类型标签；按住 ⌘ 时依次换成 ⌘1–9 键帽（每行错开 15 ms）
   private var kind: some View {
     ZStack(alignment: .trailing) {
-      Text(item.kind == .app ? "" : item.kindTitle)
-        .font(.system(size: Style.FontSize.caption))
+      Text(item.kindTitle)
+        .font(.system(size: 12))
         .foregroundStyle(Style.metaText)
         .opacity(showsShortcut ? 0 : 1)
       KeyCap("⌘\(number + 1)")
@@ -901,45 +906,59 @@ extension LauncherItem {
     }
   }
 
-  /// 功能家族色（mac-whisker §3）：行里的种类色块
+  /// 底栏左边 16 pt 小色块的符号：只看种类，不看具体哪一项
+  fileprivate var familySymbol: String {
+    switch kind {
+    case .app: "square.grid.2x2.fill"
+    case .path where contentType?.conforms(to: .volume) == true: "externaldrive.fill"
+    case .path: contentType?.conforms(to: .folder) == true ? "folder.fill" : "doc.fill"
+    case .action: isStatusPreset ? HotKeyAction.statusScreen.symbol : "command"
+    case .system: "power"
+    case .translate: SettingsPage.translate.symbol
+    case .url where isSettingsPane: "gearshape.fill"
+    default: tileSymbol
+    }
+  }
+
+  /// 功能家族色（mac-whisker §3）：行里的种类色块、底栏左边的小色块
   fileprivate var familyColor: Color {
     switch kind {
     // 内置动作按菜单栏的家族色（体检 A26）：对得上全局热键的用它的，其余用 MenuExtra 的（跟着菜单里所在那一节）
-    case .action where isStatusPreset: Style.Family.display
-    case .action where target.hasPrefix("scripts-"): Style.Family.text
+    case .action where isStatusPreset: Style.Family.statusScreen
+    case .action where target.hasPrefix("scripts-"): Style.Family.command
     case .action:
       hotKeyAction?.color ?? MenuExtra(rawValue: target)?.color ?? Style.Family.general
-    case .translate: Style.Family.text
-    case .prompt where target == "translate-fy": Style.Family.text
-    case .prompt where target == ExchangeRates.promptTarget: Style.Family.text
-    case .prompt where target.hasPrefix(ExchangeRates.suggestionPrefix): Style.Family.text
-    case .reminder: Style.Family.notes
-    case .prompt where target.hasPrefix("reminder-"): Style.Family.notes
+    case .translate: Style.Family.translate
+    case .prompt where target == "translate-fy": Style.Family.translate
+    case .prompt where target == ExchangeRates.promptTarget: Style.Family.keyboard
+    case .prompt where target.hasPrefix(ExchangeRates.suggestionPrefix): Style.Family.keyboard
+    case .reminder: Style.Family.reminders
+    case .prompt where target.hasPrefix("reminder-"): Style.Family.reminders
     case .prompt where target.hasPrefix(LauncherModel.pluginPrefix):
       pluginPage?.color ?? Style.Family.general
     case .prompt where target.hasPrefix(LauncherModel.settingPrefix):
       settingPage?.color ?? Style.Family.general
-    case .prompt where target.hasPrefix(LauncherModel.awakePrefix): Style.Family.display
-    case .system, .process, .ip, .script, .scriptResult: Style.Family.text
-    case .prompt where target.hasPrefix("system-"): Style.Family.text
+    case .prompt where target.hasPrefix(LauncherModel.awakePrefix): Style.Family.keepAwake
+    case .system, .process, .ip, .script, .scriptResult: Style.Family.command
+    case .prompt where target.hasPrefix("system-"): Style.Family.command
     case .url where isSettingsPane: Style.Family.general
-    case .url: Style.Family.text
+    case .url: Style.Family.url
     // 配置 / 授权问题用橙色（Whisker §3 语义色）
     case .prompt where LauncherModel.accessTargets.contains(target): Color(nsColor: .systemOrange)
     case .prompt where target.hasPrefix("file-") || target == FileSearch.spotlightTarget:
       Style.Family.general
-    case .search, .prompt: hotKeyAction?.color ?? Style.Family.text
-    case .calculation: Style.Family.text
-    case .clip: Style.Family.text
+    case .search, .prompt: Style.Family.search
+    case .calculation: Style.Family.keyboard
+    case .clip: Style.Family.clipboard
     case .app, .path: Style.Family.general
     // 菜单项归 App 快捷键插件：它的家族色
-    case .menuItem: Style.Family.input
-    case .menuBarItem: Style.Family.desktop
-    case .window: Style.Family.desktop
+    case .menuItem: Style.Family.keyboard
+    case .menuBarItem: Style.Family.menuBarTidy
+    case .window: Style.Family.dockPreview
     }
   }
 
-  /// 行右侧的类型（App 不写）、键盘换选中时的播报（显式 key：「提醒」「翻译」「设置」这些短词在别处是页名，
+  /// 行右侧的类型、底栏左边的种类名、键盘换选中时的播报（显式 key：「提醒」「翻译」「设置」这些短词在别处是页名，
   /// 英文是复数 / 别的说法）
   var kindTitle: String {
     switch kind {

@@ -150,13 +150,6 @@ final class ShotShelf {
     }
   }
 
-  /// 哪块屏的角落叠满了
-  var isFull: Bool {
-    cards.contains { card in
-      cards.count { !$0.isLeaving && $0.screen == card.screen } >= Self.maxPerScreen
-    }
-  }
-
   /// 同一块屏上已有的往上挪给新的让位；超过 3 张的最早那张滑走（截图、录屏混着叠）
   private func insert(
     at rect: CGRect, fadesIn: Bool = Style.reduceMotion, popsIn: Bool = false,

@@ -142,6 +142,9 @@ struct ShotHistoryView: View {
     let groups = model.groups
     return ScrollViewReader { proxy in
       ScrollView {
+        if groups.isEmpty {
+          emptyState.padding(.top, 80)
+        }
         LazyVStack(alignment: .leading, spacing: 18, pinnedViews: [.sectionHeaders]) {
           ForEach(groups) { group in
             Section {
@@ -165,7 +168,7 @@ struct ShotHistoryView: View {
               }
             } header: {
               Text(group.title)
-                .font(.system(size: Style.FontSize.caption, weight: .semibold))
+                .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.tertiary)
                 .padding(.leading, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -176,8 +179,6 @@ struct ShotHistoryView: View {
         .padding(16)
       }
       .frame(minWidth: 420)
-      // 铺满整块、在里面居中（放在滚动区里的话只有字那么高，猫趴不到底边）
-      .overlay { if groups.isEmpty { emptyState.padding(.horizontal, 16) } }
       // 量出一行几张：方向键的 ↑↓ 跳一行
       .onGeometryChange(for: CGFloat.self) {
         $0.size.width
@@ -201,7 +202,7 @@ struct ShotHistoryView: View {
       Hairline()
       HStack(spacing: 8) {
         Text(Self.countLine(count: model.history.items.count, days: historyDays))
-          .font(.system(size: Style.FontSize.caption))
+          .font(.system(size: 11))
           .foregroundStyle(.secondary)
           .lineLimit(1)
         Spacer(minLength: 4)
@@ -239,11 +240,8 @@ struct ShotHistoryView: View {
         }
         .frame(maxWidth: 360)
       }
-    } else if model.filter != .all, !model.history.items.isEmpty {
-      // 只是这一类没有，历史里有别的：不算「还没有」，猫不出来
-      EmptyState(symbol: "line.3.horizontal.decrease", title: "没有匹配的截图") { EmptyView() }
     } else {
-      EmptyState(title: "还没有截图") {
+      EmptyState(symbol: "clock.arrow.circlepath", title: "还没有截图") {
         Text(Self.keepLine(days: historyDays)).foregroundStyle(.secondary)
       }
     }
@@ -287,10 +285,10 @@ struct ShotHistoryView: View {
       }
       .frame(height: 180)
       .onDrag { model.dragProvider(for: item) }
-      Text(ShotHistoryModel.caption(item)).font(.system(size: Style.FontSize.body))
+      Text(ShotHistoryModel.caption(item)).font(.system(size: 12))
       let details = ShotHistoryModel.details(item)
       if !details.isEmpty {
-        Text(details).font(.system(size: Style.FontSize.caption)).foregroundStyle(.secondary)
+        Text(details).font(.system(size: 11)).foregroundStyle(.secondary)
       }
       Divider()
       actions(item)
@@ -308,12 +306,11 @@ struct ShotHistoryView: View {
           .fill(.quaternary.opacity(0.4))
         VStack(spacing: 8) {
           Image(systemName: "square.on.square").font(.system(size: 26)).foregroundStyle(.secondary)
-          Text("已选 \(items.count) 项").font(.system(size: Style.FontSize.body, weight: .medium))
+          Text("已选 \(items.count) 项").font(.system(size: 13, weight: .medium))
         }
       }
       .frame(height: 180)
-      Text(ShotHistoryModel.summary(items)).font(.system(size: Style.FontSize.caption))
-        .foregroundStyle(.secondary)
+      Text(ShotHistoryModel.summary(items)).font(.system(size: 12)).foregroundStyle(.secondary)
       Divider()
       VStack(alignment: .leading, spacing: 8) {
         row(String(localized: "拷贝"), "doc.on.doc", key: "⌘C") { model.copySelection() }
@@ -390,7 +387,7 @@ struct ShotHistoryView: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .font(.system(size: Style.FontSize.body))
+    .font(.system(size: 13))
     .accessibilityLabel(title)
   }
 
@@ -488,7 +485,7 @@ private struct ShotCard: View {
         }
         if item.kind != .shot {
           Text(item.kind.title)
-            .font(.system(size: Style.FontSize.caption, weight: .semibold))
+            .font(.system(size: 10, weight: .semibold))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(.black.opacity(0.55), in: Capsule())
@@ -503,11 +500,11 @@ private struct ShotCard: View {
           .strokeBorder(chosen ? Style.brand : .clear, lineWidth: 2)
       }
       Text(item.createdAt.formatted(date: .omitted, time: .shortened))
-        .font(.system(size: Style.FontSize.caption))
+        .font(.system(size: 11))
         .foregroundStyle(.secondary)
       if let excerpt {
         Text(highlighted(excerpt))
-          .font(.system(size: Style.FontSize.caption))
+          .font(.system(size: 11))
           .foregroundStyle(.secondary)
           .lineLimit(1)
           .truncationMode(.tail)

@@ -22,11 +22,6 @@ enum Prefs {
   /// 读的时候过 Home.Layout；这一版不认识的编号留着）、按功能分组（默认开）。
   /// 空着 = 照原来的先后、全显示。跟着设置导出、同步
   static let homeOrder = "homeOrder"
-  /// 常用（2026-12-22 界面做减法 B1）：主界面最上面一排、刘海岛那一张、菜单栏图标右键菜单最上面都是它，一行一个
-  /// HotKeyAction 的 rawValue，读的时候过 Home.favorites。跟着设置导出、同步
-  static let homeFavorites = "homeFavorites"
-  /// 旧版主界面的排法换成常用这件事做过了（migrate 只做一次）。这台电脑自己的状态，不注册默认值：不导出、不同步
-  static let homeFavoritesMigrated = "homeFavoritesMigrated"
   static let homeHidden = "homeHidden"
   static let homeGrouped = "homeGrouped"
   /// 放到主界面的启动器命令（issue #60 第 3 批）：一行一个命令表的编号（builtin:port、system:lock、bundled:…、script:~/…），
@@ -239,8 +234,6 @@ enum Prefs {
   /// 编号只对这台的截图历史有意义）；关掉截图、「截完图放哪」换成别的时清掉（Clothesline.stop）
   static let clotheslinePegged = "clotheslinePegged"
   static let clotheslineKept = "clotheslineKept"
-  /// 角落叠满缩略图时提过一次晾衣绳（界面做减法 B2，Clothesline.takesHint）。这台电脑自己的状态、**不注册默认值**
-  static let clotheslineHintShown = "clotheslineHintShown"
   /// 截图工具栏（和录屏的录制条、开录后的录制 HUD）贴选区哪边（2026-11-05 拍板，设置 › 截图「工具栏位置」）：
   /// right 栏的右边线对齐选区右边线（默认：从左上往右下拖完，✓ 就在鼠标旁边）/ center 选区下方居中（0.7.1 及之前）。
   /// 读它用 toolbarAlignsRight
@@ -822,12 +815,13 @@ enum Prefs {
   static let settingsCollapsedGroups = "settingsCollapsedGroups"
   /// 设置侧栏底下「已关闭」那组展开着没有（默认收起；SettingsRoot）。这台电脑自己的界面状态：不注册默认值、不导出不同步
   static let settingsShowsOffFeatures = "settingsShowsOffFeatures"
-  /// 刘海岛那一张（点刘海、快捷键「打开刘海岛」叫出来的）上列不列快捷动作（默认列；列的就是主界面的常用 homeFavorites）
-  static let islandShowsActions = "islandShowsActions"
-  /// 旧键：0.11 及以前那一张上的快捷动作自己另排一份（先后、关掉的几个）。先后不要了（以主界面的为准），
-  /// 六个全关着的迁移成 islandShowsActions 关
-  private static let islandActionOrderLegacy = "islandActionOrder"
-  private static let islandActionsOffLegacy = "islandActionsOff"
+  /// 刘海岛那一张（点刘海、快捷键「打开刘海岛」叫出来的）上快捷动作的先后、关掉的几个（设置 › 刘海岛，2026-11-12 PR #17）：
+  /// 一行一个 HotKeyAction 的 rawValue，读的时候过 HotKeyAction.islandOrder / islandOff；空着 = 照原来的先后、全开。
+  /// 跟着设置导出、同步
+  static let islandActionOrder = "islandActionOrder"
+  static let islandActionsOff = "islandActionsOff"
+  /// 2026-12-22 的测试版里那一张的快捷动作有过一个总开关（界面做减法第三批，同日撤回）；只在 migrate 里认它
+  private static let islandShowsActionsRetired = "islandShowsActions"
   /// 那一张上列不列最近的提示（2026-11-14 起默认不列：各家刘海 App 都不在刘海里放提示历史；这个开关是 0.9.0 加的，那一版默认列）
   static let islandShowsHistory = "islandShowsHistory"
   /// 刘海岛的文件暂存（2026-12-19，Shell/IslandShelf.swift）：拖着文件靠近刘海时长出一格、那一张上一排暂存的文件（默认开；
@@ -975,7 +969,6 @@ enum Prefs {
       statusItemVisible: true,
       dockIconOnTahoe: true,
       statusItemStyle: StatusItem.IconStyle.template.rawValue,
-      homeFavorites: Home.Layout.text(favorites: Home.defaultFavorites),
       homeOrder: "",
       homeHidden: "",
       homeGrouped: true,
@@ -1179,7 +1172,8 @@ enum Prefs {
       finderMenuIcons: true,
       finderCompressSkip: "",
       finderTrashAfterExtract: false,
-      islandShowsActions: true,
+      islandActionOrder: "",
+      islandActionsOff: "",
       islandShowsHistory: false,
       islandCalendar: false,
       islandShelf: true,
@@ -1356,7 +1350,7 @@ enum Prefs {
     }
   }
 
-  /// 旧偏好升级（启动时在 registerDefaults 之后跑，导入设置后也跑；每条都只在新键没存过时做，再跑不变）：
+  /// 旧偏好升级（启动时在 registerDefaults 之后跑，幂等）：
   /// 排除 App 从关键词换成 bundle ID 列表（只在新键没存过、旧键改过时跑一次，体检 A11）；
   /// 保留天数不在新档位里的（旧的 3 / 14 天）挪到下一档，免得弹出菜单显示空白（体检 A4）；
   /// 翻译历史保留条数同理（旧的 100–2000 挪到 1000 / 5000，体检 A18）；
@@ -1365,8 +1359,7 @@ enum Prefs {
   /// 启动台原来的总开关 launchpadEnabled 挪进功能开关 feature.launchpad（只在新键没存过时，删掉旧键）；
   /// 常驻缩略图的布尔开关 screenshotShelf 升成「截完图放哪」三选一（晾衣绳拍板 B1，只在新键没存过、旧键关着时）；
   /// 截图历史的上限从旧键（字节）换进新键（MB，只在新键没存过时；0 照旧是不限），删掉旧键；
-  /// 主界面不分组、排过的，最前面五个换成常用（用标记 homeFavoritesMigrated 只做一次）；刘海岛的快捷动作六个全关过的，
-  /// 换成「快捷动作」关着，删掉那两个旧键
+  /// 2026-12-22 测试版里刘海岛快捷动作的总开关（已撤回）关着的，换回「六个都关」
   static func migrate(
     _ defaults: UserDefaults = .standard, domainName: String? = Bundle.main.bundleIdentifier
   ) {
@@ -1396,41 +1389,11 @@ enum Prefs {
     defaults.removeObject(forKey: shotHistoryBytesLegacy)
     defaults.removeObject(forKey: notesDeckTiltLegacy)
     defaults.removeObject(forKey: ocrPreparedSystemLegacy)
-    if domain[islandShowsActions] == nil, let off = domain[islandActionsOffLegacy] as? String,
-      Set(Home.Layout.ids(off)).isSuperset(of: [
-        "screenshot", "recognizeText", "screenshotTranslate", "screenRecord", "audioRecord",
-        "noteCapture",
-      ])
-    {
-      defaults.set(false, forKey: islandShowsActions)
-    }
-    defaults.removeObject(forKey: islandActionOrderLegacy)
-    defaults.removeObject(forKey: islandActionsOffLegacy)
     let launchpad = Feature.launchpad.prefsKey
     if domain[launchpad] == nil, let old = domain[launchpadEnabledLegacy] as? Bool {
       defaults.set(old, forKey: launchpad)
     }
     defaults.removeObject(forKey: launchpadEnabledLegacy)
-    // 常用只存一份（界面做减法 B1）：主界面不分组、整片排过的，最前面看得见的五个就是他的常用（关着的功能、没添加的插件
-    // 不占位子）。只在升级后第一次启动做：新版里关掉分组、拖过「其他」也是同样几个键，再跑就把常用换成别的了
-    if domain[homeFavoritesMigrated] == nil {
-      if domain[homeFavorites] == nil, domain[homeGrouped] as? Bool == false,
-        let order = domain[homeOrder] as? String
-      {
-        let seen = Home.Layout.ids(order).filter {
-          guard let feature = HotKeyAction(rawValue: $0)?.feature else { return true }
-          return feature.isAvailable
-            && (defaults.object(forKey: feature.prefsKey) as? Bool ?? feature.defaultOn)
-        }
-        let first = Home.favorites(
-          seen.joined(separator: "\n"),
-          hidden: Set(Home.Layout.ids(domain[homeHidden] as? String ?? "")))
-        if !first.isEmpty {
-          defaults.set(Home.Layout.text(favorites: first), forKey: homeFavorites)
-        }
-      }
-      defaults.set(true, forKey: homeFavoritesMigrated)
-    }
     if domain[launcherBrowserBookmarks] == nil,
       launcherBookmarksLegacy.contains(where: { domain[$0.1] != nil })
     {
@@ -1443,6 +1406,14 @@ enum Prefs {
     for key in launcherBookmarksLegacy.map({ $0.1 }) + [launcherHistoryChromeLegacy] {
       defaults.removeObject(forKey: key)
     }
+    // 2026-12-22 的测试版把「六个快捷动作全关着」换成了一个总开关、删了旧键（界面做减法第三批，同日撤回）：关着它的人
+    // 换回原来的写法——六个都关。排过的先后那一版已经删了，回不来
+    if domain[islandShowsActionsRetired] as? Bool == false, domain[islandActionsOff] == nil {
+      defaults.set(
+        HotKeyAction.islandShortcuts.map(\.rawValue).joined(separator: "\n"),
+        forKey: islandActionsOff)
+    }
+    defaults.removeObject(forKey: islandShowsActionsRetired)
     let days = defaults.integer(forKey: clipboardRetentionDays)
     if !clipboardRetentionChoices.contains(days) {
       defaults.set(

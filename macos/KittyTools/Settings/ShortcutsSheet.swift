@@ -79,7 +79,7 @@ struct ShortcutsSheet: View {
         .id(searching ? "搜索" : selection.rawValue)
         .overlay {
           if shown.isEmpty {
-            Text("没有匹配的快捷键").font(.body).foregroundStyle(.secondary)
+            Text("没有匹配的快捷键").font(.callout).foregroundStyle(.secondary)
           }
         }
       }
@@ -108,11 +108,11 @@ struct ShortcutsSheet: View {
   /// 页头：40 pt 色块 + 标题 + 说明
   private var header: some View {
     HStack(spacing: 12) {
-      KindTile(symbol: SettingsPage.hotkeys.symbol, color: Style.Family.input, size: 40)
+      KindTile(symbol: SettingsPage.hotkeys.symbol, color: Style.Family.keyboard, size: 40)
       VStack(alignment: .leading, spacing: 2) {
-        Text("快捷键速查").font(.title3.weight(.semibold))
+        Text("快捷键速查").font(.title2.weight(.semibold))
         Text("标着「全局」的在任何 App 里都能按，可到 设置 › 快捷键 里改；其余是面板和设置窗里的按键。")
-          .font(.body).foregroundStyle(.secondary)
+          .font(.callout).foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)
       }
       Spacer(minLength: 0)
@@ -134,8 +134,7 @@ struct ShortcutsSheet: View {
           .foregroundStyle(.tertiary)
         // 对话框式输入框：一打开就拿焦点，直接打字就是搜
         CommandTextField(
-          text: $query, placeholder: String(localized: "搜索快捷键"), isDialogField: true,
-          fontSize: Style.FontSize.body,
+          text: $query, placeholder: String(localized: "搜索快捷键"), isDialogField: true, fontSize: 13,
           onCommand: { command($0, sections: sections, searching: searching) },
           onFocusChange: { searchFocused = $0 })
       }
@@ -307,8 +306,7 @@ struct ShortcutsSheet: View {
         }
         group = Group(
           title: SettingsPage.snippets.titleResource, symbol: SettingsPage.snippets.symbol,
-          color: SettingsPage.snippets.color, features: [.snippets], globals: group.globals,
-          entries: entries)
+          color: group.color, features: [.snippets], globals: group.globals, entries: entries)
       }
       group.globals = group.globals.filter { $0.feature.map(enabled.contains) ?? true }
       group.entries = group.entries.filter { $0.needs.map(enabled.contains) ?? true }
@@ -341,7 +339,7 @@ struct ShortcutsSheet: View {
       // mac-clipboard §4 面板交互表（Lens Bar，N1–N4）；代码在 ClipboardPanelModel。片段（2026-12-05 单独的功能）用同一块面板：
       // 剪贴板、片段哪个开着都列；只剩片段时组名换成「片段」、收藏和范围那几行不列（groups(enabled:)）
       Group(
-        title: "剪贴板", symbol: HotKeyAction.clipboard.symbol, color: Style.Family.text,
+        title: "剪贴板", symbol: HotKeyAction.clipboard.symbol, color: Style.Family.clipboard,
         features: [.clipboard, .snippets], globals: [.clipboard, .pasteNext, .snippets],
         entries: [
           Entry("↩", text: "粘贴选中的条目（双击同样，设置里可改成点一下就粘贴；多选时全是文本合并、全是文件一起粘贴，其余依次粘贴）"),
@@ -375,7 +373,7 @@ struct ShortcutsSheet: View {
         ]),
       // mac-whisker §6 启动器（N8–N10，体检第 5 批）；代码在 LauncherModel.handleCommand / handleKeyEquivalent
       Group(
-        title: "启动器", symbol: HotKeyAction.launcher.symbol, color: Style.Family.text,
+        title: "启动器", symbol: HotKeyAction.launcher.symbol, color: Style.Family.command,
         globals: [.launcher],
         entries: [
           Entry("↩", text: "打开选中项（计算结果是粘贴；双击同样）"),
@@ -410,7 +408,7 @@ struct ShortcutsSheet: View {
         ]),
       // mac-whisker §6 启动器「系统命令」；代码在 SystemCommands / SystemControl。在启动器里输入关键词（中文名、拼音也行）
       Group(
-        title: "系统命令", symbol: "power", color: Style.Family.text,
+        title: "系统命令", symbol: "power", color: Style.Family.command,
         features: [.launcher],
         entries: SystemCommand.allCases.map { command in
           let title = command.title.replacing("…", with: "")
@@ -431,7 +429,7 @@ struct ShortcutsSheet: View {
         ]),
       // mac-translate「浮窗快捷键」「翻译浮窗」（N5–N6）；代码在 TranslateCoordinator.handleKeyEquivalent、SourceTextView
       Group(
-        title: "翻译", symbol: SettingsPage.translate.symbol, color: Style.Family.text,
+        title: "翻译", symbol: SettingsPage.translate.symbol, color: Style.Family.translate,
         globals: [.selectionTranslate, .inputTranslate, .translateReplace, .screenshotTranslate],
         entries: [
           Entry("↩", text: "翻译"),
@@ -447,7 +445,7 @@ struct ShortcutsSheet: View {
         ]),
       // mac-translate「翻译历史」（N7，体检 C6）；代码在 TranslateCoordinator.handleHistoryCommand、HistoryList.handleKeyEquivalent
       Group(
-        title: "翻译 · 历史", symbol: "clock.arrow.circlepath", color: Style.Family.text,
+        title: "翻译 · 历史", symbol: "clock.arrow.circlepath", color: Style.Family.translate,
         features: [.translate],
         entries: [
           Entry("↑↓", text: "移动选中"),
@@ -465,7 +463,7 @@ struct ShortcutsSheet: View {
         ]),
       // mac-whisker §6 截图「待选」「框选 / 拖边」「键盘调整」；代码在 SelectionView.keyDown
       Group(
-        title: "截图 · 框选", symbol: HotKeyAction.screenshot.symbol, color: Style.Family.capture,
+        title: "截图 · 框选", symbol: HotKeyAction.screenshot.symbol, color: Style.Family.screenshot,
         features: [.screenshot, .translate, .record],
         globals: [.screenshot, .screenshotLastRegion, .delayedScreenshot, .recognizeText],
         entries: [
@@ -486,7 +484,7 @@ struct ShortcutsSheet: View {
         ]),
       // mac-whisker §6 截图「工具」「标注编辑」
       Group(
-        title: "截图 · 标注", symbol: "pencil.tip.crop.circle", color: Style.Family.capture,
+        title: "截图 · 标注", symbol: "pencil.tip.crop.circle", color: Style.Family.screenshot,
         features: [.screenshot],
         entries: toolEntries + [
           Entry("⇧", text: "画正方形、正圆、45° 线；拖角时保持比例"),
@@ -500,7 +498,7 @@ struct ShortcutsSheet: View {
         ]),
       // mac-whisker §6 截图「出图」
       Group(
-        title: "截图 · 出图", symbol: "square.and.arrow.down.fill", color: Style.Family.capture,
+        title: "截图 · 出图", symbol: "square.and.arrow.down.fill", color: Style.Family.screenshot,
         features: [.screenshot],
         entries: [
           Entry("↩", key(.copy), text: "拷贝（双击选区同样）"),
@@ -513,7 +511,7 @@ struct ShortcutsSheet: View {
         ]),
       // mac-overlay-panel §10 长截图；键表在 ScrollCaptureHUD.sessionKeys（长截图期间临时挂的快捷键，面板不当 key）
       Group(
-        title: "长截图", symbol: "arrow.up.and.down.text.horizontal", color: Style.Family.capture,
+        title: "长截图", symbol: "arrow.up.and.down.text.horizontal", color: Style.Family.screenshot,
         features: [.screenshot],
         entries: [
           Entry(String(localized: "空格"), text: "自动滚动 / 停下（要辅助功能授权）"),
@@ -526,7 +524,7 @@ struct ShortcutsSheet: View {
       // 截图历史（2026-10-26 拍板 C1）：全局的「截图历史」不设默认键，没设时那一行写「未设置」。
       // 窗口里的键在 ShotHistoryView
       Group(
-        title: "截图历史", symbol: HotKeyAction.shotHistory.symbol, color: Style.Family.capture,
+        title: "截图历史", symbol: HotKeyAction.shotHistory.symbol, color: Style.Family.screenshot,
         features: [.screenshot], globals: [.shotHistory],
         entries: [
           Entry("↑↓", "←→", text: "在卡片之间挑（←→ 前一张 / 后一张，↑↓ 上下一行；搜索框里打字时让给它）"),
@@ -548,7 +546,7 @@ struct ShortcutsSheet: View {
       // 晾衣绳（第十族，2026-10-26 拍板 C1 C3）：全局的「晾衣绳」不设默认键，没设时那一行写「未设置」。
       // 绳子上的动作在 ClotheslineView 的 CardMouse（面板永不当 key，没有按键）
       Group(
-        title: "晾衣绳", symbol: HotKeyAction.clothesline.symbol, color: Style.Family.capture,
+        title: "晾衣绳", symbol: HotKeyAction.clothesline.symbol, color: Style.Family.screenshot,
         features: [.screenshot], globals: [.clothesline],
         entries: [
           Entry(String(localized: "停在菜单栏"), text: "绳子滑下来（移开收起；截完图挂上去时也会自己滑下来）"),
@@ -560,7 +558,7 @@ struct ShortcutsSheet: View {
       // 标注遮罩（2026-10-26：长截图按 A、截图历史里双击都用它）；代码在 ScrollCanvas.keyDown
       // 和 AnnotateOverlay.key
       Group(
-        title: "标注", symbol: "pencil.tip.crop.circle", color: Style.Family.capture,
+        title: "标注", symbol: "pencil.tip.crop.circle", color: Style.Family.screenshot,
         features: [.screenshot],
         entries: [
           ShotKey.toolsAreDefault()
@@ -581,7 +579,7 @@ struct ShortcutsSheet: View {
       // mac-whisker §6 截图「录屏」（录屏第 1、2 批）；框选、拖边、方向键同「截图 · 框选」，代码在 SelectionView.keyDown，
       // 倒数的 Esc 是 ScreenRecorder 临时注册的热键
       Group(
-        title: "录屏", symbol: HotKeyAction.screenRecord.symbol, color: Style.Family.capture,
+        title: "录屏", symbol: HotKeyAction.screenRecord.symbol, color: Style.Family.screenshot,
         globals: [.screenRecord, .recordPause],
         entries: [
           Entry("↩", text: "开始录制（双击选区同样）"),
@@ -593,7 +591,7 @@ struct ShortcutsSheet: View {
       // mac-whisker §6 截图「录音」（录音第 5 批，AudioRecorder；手测反馈第 3 批：第一下先出控制条，设置 › 录制可改成
       // 按下立即开始）；录音不设默认键，没设时这两行的键帽是空的
       Group(
-        title: "录音", symbol: HotKeyAction.audioRecord.symbol, color: Style.Family.capture,
+        title: "录音", symbol: HotKeyAction.audioRecord.symbol, color: Style.Family.screenshot,
         globals: [.audioRecord],
         entries: [
           Entry(
@@ -606,7 +604,7 @@ struct ShortcutsSheet: View {
       // mac-overlay-panel §9 钉图；代码在 PinView.keyDown / performKeyEquivalent。全局的「钉住剪贴板内容」（第二轮体检 F1；文字也能钉，issue #4）
       // 不设默认键，没设时那一行写「未设置」
       Group(
-        title: "钉图", symbol: HotKeyAction.pinClipboard.symbol, color: Style.Family.capture,
+        title: "钉图", symbol: HotKeyAction.pinClipboard.symbol, color: Style.Family.screenshot,
         globals: [.pinClipboard],
         entries: [
           Entry("⌘C", text: "拷贝"),
@@ -707,7 +705,7 @@ struct ShortcutsSheet: View {
       // 提醒（PLAN §10「提醒」）：全局键不设默认，按了打开启动器、填好「提醒 」；全屏提醒上的按键在 ReminderScreenPanel。
       // 便签、提醒、状态屏、启动台这个顺序和设置侧栏一样（功能管理拍板 M3）
       Group(
-        title: "提醒", symbol: HotKeyAction.reminderNew.symbol, color: Style.Family.notes,
+        title: "提醒", symbol: HotKeyAction.reminderNew.symbol, color: Style.Family.reminders,
         globals: [.reminderNew],
         entries: [
           Entry(text: "在启动器里输入「提醒 10分钟 喝水」「提醒 明天9点 交周报」：↩ 建好（tx、remind 也行）"),
@@ -718,7 +716,7 @@ struct ShortcutsSheet: View {
       // 进排在最前面的状态，那一行的名字跟着变，HotKeyAction.rowTitle）。面板里的按键在 StatusPicker.key；
       // 退出判断在 ExitHold（只按着 esc、或左键按在退出提示上满 2 秒）；设了退出密码时按住满了还要输密码（Passcode）
       Group(
-        title: "状态屏", symbol: HotKeyAction.statusScreen.symbol, color: Style.Family.display,
+        title: "状态屏", symbol: HotKeyAction.statusScreen.symbol, color: Style.Family.statusScreen,
         globals: [.statusScreen],
         entries: [
           Entry("←→", "↑↓", text: "选状态时：换一张（Tab、⇧Tab，或再按一次全局快捷键也行）"),
@@ -734,7 +732,7 @@ struct ShortcutsSheet: View {
       // 面板里的按键入口在 LaunchpadPanel（⌘← / ⌘→ / ⌘W）和 LaunchpadView 的搜索框（doCommandBy）
       Group(
         title: "启动台", symbol: HotKeyAction.launchpad.symbol,
-        color: Style.Family.desktop, globals: [.launchpad],
+        color: Style.Family.launchpad, globals: [.launchpad],
         entries: [
           Entry("←→", "↑↓", text: "在图标之间挪选中（鼠标指着不高亮），到页边接着翻页"),
           Entry("↩", text: "打开选中的 App（鼠标单击同样；打开后启动台自己收起）"),
@@ -756,7 +754,7 @@ struct ShortcutsSheet: View {
       // 窗口切换器（程序坞预览这一族，2026-12-14）：面板里的按键在 WindowSwitcher.handle
       Group(
         title: "切换窗口", symbol: HotKeyAction.windowSwitcher.symbol,
-        color: Style.Family.desktop, globals: [.windowSwitcher, .windowSwitcherApp],
+        color: Style.Family.dockPreview, globals: [.windowSwitcher, .windowSwitcherApp],
         entries: [
           Entry(text: "按住修饰键连按 Tab 往后挑，加按 ⇧ 往前；松开就切到选中的那扇（按一下马上松开 = 切回上一扇；设置里能改成松开后保持开着）"),
           Entry("←→", "↑↓", text: "挪选中；鼠标停在一张上也选中它，点一下切过去"),
@@ -774,7 +772,7 @@ struct ShortcutsSheet: View {
         ]),
       // 保持唤醒（第一个插件，2026-11-12）：插件排在功能后面；没添加时这一组不列（按全局键的功能算）
       Group(
-        title: "保持唤醒", symbol: HotKeyAction.keepAwake.symbol, color: Style.Family.display,
+        title: "保持唤醒", symbol: HotKeyAction.keepAwake.symbol, color: Style.Family.keepAwake,
         globals: [.keepAwake],
         entries: [
           Entry(text: "按一下开始（无限期），再按一下停止；菜单栏「保持唤醒」里能选 30 分钟到 5 小时"),
@@ -783,7 +781,7 @@ struct ShortcutsSheet: View {
       // App 快捷键（插件，2026-11-17，AppShortcuts/）：按住的那个键在 AppShortcuts（设置里能换，第一行写现在设的），
       // 留住后的按键在 AppShortcutsModel.command 和 AppShortcuts.keyEquivalent；全局键默认不设
       Group(
-        title: "App 快捷键", symbol: HotKeyAction.appShortcuts.symbol, color: Style.Family.input,
+        title: "App 快捷键", symbol: HotKeyAction.appShortcuts.symbol, color: Style.Family.keyboard,
         globals: [.appShortcuts],
         entries: [
           Entry(
@@ -800,7 +798,7 @@ struct ShortcutsSheet: View {
       // 转文字（插件，2026-12-03）：文字稿窗口里的键（TranscriptView）；全局键「转文字…」默认不设。
       // 按住说话（2026-12-19，HoldToTalk）：按哪个键现读设置（录的组合没录时写「设好的组合」）
       Group(
-        title: "转文字", symbol: HotKeyAction.transcribe.symbol, color: Style.Family.notes,
+        title: "转文字", symbol: HotKeyAction.transcribe.symbol, color: Style.Family.screenshot,
         globals: [.transcribe],
         entries: [
           Entry(
@@ -812,7 +810,7 @@ struct ShortcutsSheet: View {
         ]),
       // 菜单栏收纳（插件，2026-12-09，MenuBarTidy/）：小箭头的点法在 MenuBarTidy.chevronClicked；两个全局键默认不设
       Group(
-        title: "菜单栏收纳", symbol: HotKeyAction.menuBarTidy.symbol, color: Style.Family.desktop,
+        title: "菜单栏收纳", symbol: HotKeyAction.menuBarTidy.symbol, color: Style.Family.menuBarTidy,
         globals: [
           .menuBarTidy, .menuBarTidyAll, .menuBarTidyPanel, .menuBarTidyProfile,
           .menuBarTidyPresent,
@@ -827,14 +825,14 @@ struct ShortcutsSheet: View {
       // 窗口布局（插件，2026-12-19，WindowLayout/）：十九个全局键都在快捷键页「窗口布局」那一节，没有面板里的键
       Group(
         title: "窗口布局", symbol: SettingsPage.windowLayout.symbol,
-        color: Style.Family.desktop, globals: HotKeyAction.windowLayoutActions,
+        color: Style.Family.windowLayout, globals: HotKeyAction.windowLayoutActions,
         entries: [
           Entry(text: "摆的是前台 App 当前的窗口，避开菜单栏和程序坞；「还原窗口」回到第一次摆之前的样子"),
           Entry(text: "启动器里打「左半」「最大化」「居中」也能摆"),
         ]),
       // 刘海岛（mac-whisker S2，2026-10-26）：一直列；2026-11-13 起点刘海那一行和全局键归刘海岛插件，没添加时只剩提示那一行
       Group(
-        title: "刘海岛", symbol: HotKeyAction.island.symbol, color: Style.Family.desktop,
+        title: "刘海岛", symbol: HotKeyAction.island.symbol, color: Style.Family.general,
         globals: [.island], always: true,
         entries: [
           Entry(
@@ -872,7 +870,7 @@ private struct GroupCard: View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
         KindTile(symbol: group.symbol, color: group.color, size: 20)
-        Text(plain: group.title).font(.system(size: Style.FontSize.body, weight: .semibold))
+        Text(plain: group.title).font(.system(size: 13, weight: .semibold))
       }
       .accessibilityElement(children: .combine)
       .accessibilityAddTraits(.isHeader)
@@ -882,7 +880,7 @@ private struct GroupCard: View {
             HStack(spacing: 6) {
               Text(action.rowTitle)
               Text("全局")
-                .font(.system(size: Style.FontSize.caption, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 5)
                 .padding(.vertical, 1)

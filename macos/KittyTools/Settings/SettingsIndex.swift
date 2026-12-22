@@ -446,11 +446,10 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         keys: [Prefs.homeGrouped], place: .subpage(.generalMenuBar))
     case .generalHomeTiles:
       Self.row(
-        .general, Home.favoritesTitle,
-        LocalizedStringResource(
-          "search.general.homeTiles", defaultValue: "主界面,格子,图钉,快捷动作,右键菜单,刘海岛,隐藏,排序,顺序,左键"),
+        .general, "主界面里的格子",
+        LocalizedStringResource("search.general.homeTiles", defaultValue: "主界面,隐藏,排序,顺序,左键"),
         // 放进来的启动器命令（Prefs.homeCommands）是用户攒的，恢复默认只管顺序和隐藏、不拿掉它们（第七轮体检 U2）
-        keys: [Prefs.homeFavorites, Prefs.homeOrder, Prefs.homeHidden],
+        keys: [Prefs.homeOrder, Prefs.homeHidden],
         place: .subpage(.generalMenuBar))
     case .generalDockIcon:
       // 2026-12-10 有人在 macOS 26.6.2 上问「关闭设置窗口，dock 的图标不消失」：原话补进搜索词、挪出「高级…」
@@ -1884,9 +1883,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         keys: [Prefs.islandFocusQuiet], place: .subpage(.islandFocus))
     case .islandActions:
       Self.row(
-        .island, "快捷动作",
-        LocalizedStringResource("search.island.actions", defaultValue: "那一张,常用,按钮"),
-        keys: [Prefs.islandShowsActions])
+        .island, "快捷动作", LocalizedStringResource("search.island.actions", defaultValue: "那一张,排序"),
+        keys: [Prefs.islandActionOrder, Prefs.islandActionsOff], place: .subpage(.islandActions))
     case .islandShowsHistory:
       Self.row(
         .island, "列出最近的提示",

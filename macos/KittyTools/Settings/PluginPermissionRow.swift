@@ -13,7 +13,7 @@ struct PluginPermissionRow: View {
 
   var body: some View {
     HStack(spacing: 10) {
-      KindTile(symbol: permission.kind.symbol, color: Style.Family.general, size: 24)
+      KindTile(symbol: permission.kind.symbol, color: permission.kind.color, size: 24)
       VStack(alignment: .leading, spacing: 1) {
         Text(plain: permission.kind.name)
         // 11 pt：和系统画的行副标题同一个字号
@@ -69,4 +69,16 @@ extension Permissions.Kind {
     }
   }
 
+  var color: Color {
+    switch self {
+    case .accessibility: Style.Family.command
+    case .screenRecording, .microphone, .camera: Style.Family.screenshot
+    case .filesAndFolders: Style.Family.clipboard
+    case .automation, .fullDiskAccess: Style.Family.general
+    case .calendar: Style.Family.reminders
+    case .bluetooth: Style.Family.bluetoothSnooze
+    case .finderExtension: Style.Family.finderMenu
+    case .inputMonitoring: Style.Family.keyboard
+    }
+  }
 }

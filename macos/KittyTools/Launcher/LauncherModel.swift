@@ -100,7 +100,7 @@ import UniformTypeIdentifiers
   var emptyText = String(localized: "没有匹配的结果")
   /// 空查询时前几行是收藏（其余是常用）
   var favoriteCount = 0
-  /// 底栏左边的就地提示（平时那里空着）：收藏、移除常用（带撤销「已从常用中移除 · 撤销 ⌘Z」）
+  /// 底栏左边的就地提示（换掉种类色块和种类名）：收藏、移除常用（带撤销「已从常用中移除 · 撤销 ⌘Z」）
   var notice: BarNotice?
   /// ⌘Y 快速查看开着（体检 C7）：预览浮层跟着选中项走
   var isQuickLooking = false

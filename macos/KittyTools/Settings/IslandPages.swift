@@ -1,9 +1,125 @@
-// 设置 › 刘海岛的五个子页（2026-11-18 设置改版 S3，规格 SPEC §2.8；快捷动作那一页 2026-12-22 界面做减法 B1 去掉了，
-// 那一排就是主界面的常用）：正在播放、日程与月历、音量与亮度、专注模式、系统提示。外面（IslandTab）一页一行推进行，行尾写开着几样 / 关；推进行的状态和子页页头那一句
+// 设置 › 刘海岛的六个子页（2026-11-18 设置改版 S3，规格 SPEC §2.8）：快捷动作（那张有序列表）、正在播放、日程与月历、
+// 音量与亮度、专注模式、系统提示。外面（IslandTab）一页一行推进行，行尾写开着几样 / 关；推进行的状态和子页页头那一句
 // 是同一个纯函数（各页的 value）。每页自己读自己那几个偏好，「恢复默认」只管这一页登记的键（SettingsReset）。
 // 跳动条的颜色、日程开始时是缩略图，日程开始时响一声、整点报时、睡眠模式响一声行里有试听。
 
 import SwiftUI
+
+/// 设置 › 刘海岛 › 快捷动作：点刘海、快捷键「打开刘海岛」叫出来的那一张上，开哪几个、什么先后（拖动排序；右键和读屏有
+/// 上移 / 下移，同翻译服务的列表）。功能关着的动作照样列、开关变灰（那一张上本来就不出），重新打开后照原来的选择回来
+struct IslandActionsPage: View {
+  @AppStorage(Prefs.islandActionOrder) private var order = ""
+  @AppStorage(Prefs.islandActionsOff) private var offText = ""
+
+  /// 推进行行尾：开着几个（功能关着的不算）
+  static func value(order: String, off: String) -> LocalizedStringResource {
+    let shown = HotKeyAction.islandOrder(order).filter {
+      $0.isActive && !HotKeyAction.islandOff(off).contains($0)
+    }
+    return "开着 \(shown.count) 个"
+  }
+
+  var body: some View {
+    let actions = HotKeyAction.islandOrder(order)
+    SubpageForm(subpage: .islandActions, status: Self.value(order: order, off: offText)) {
+      Section {
+        List {
+          ForEach(actions, id: \.self) { action in
+            ActionRow(
+              action: action, isOn: shows(action), isFirst: action == actions.first,
+              isLast: action == actions.last
+            ) { move(action, by: $0) }
+          }
+          .onMove { from, to in
+            var list = actions
+            list.move(fromOffsets: from, toOffset: to)
+            save(list)
+          }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .orderedListFrame(rows: actions.count)
+      } header: {
+        InfoHeader(
+          "快捷动作",
+          info:
+            "点刘海、两指往下滑或者按「打开刘海岛」的快捷键（到 设置 › 快捷键 里设）叫出来的就是这一排。刘海两边挂着东西（在放歌、在录制）时，点刘海先展开它，再往下滑一次才是这一排。拖动调整先后。"
+        )
+        .settingsAnchor(.islandActions)
+      }
+    }
+  }
+
+  /// 那一张上出不出这一个：关掉的存成一行一个，按 islandShortcuts 的先后写（同步按字节比，别每次换个排法）
+  private func shows(_ action: HotKeyAction) -> Binding<Bool> {
+    Binding {
+      !HotKeyAction.islandOff(offText).contains(action)
+    } set: { isOn in
+      var off = HotKeyAction.islandOff(offText)
+      if isOn { off.remove(action) } else { off.insert(action) }
+      offText = HotKeyAction.islandShortcuts.filter(off.contains).map(\.rawValue)
+        .joined(separator: "\n")
+    }
+  }
+
+  /// 右键菜单和读屏的上移（-1）/ 下移（+1）；到头了什么都不做
+  private func move(_ action: HotKeyAction, by offset: Int) {
+    var list = HotKeyAction.islandOrder(order)
+    guard let index = list.firstIndex(of: action), list.indices.contains(index + offset) else {
+      return
+    }
+    list.swapAt(index, index + offset)
+    save(list)
+  }
+
+  private func save(_ list: [HotKeyAction]) {
+    order = list.map(\.rawValue).joined(separator: "\n")
+  }
+}
+
+/// 一行：家族色块、名字（功能关着时下面一行说明）、开关；右键和读屏能上移 / 下移
+private struct ActionRow: View {
+  let action: HotKeyAction
+  @Binding var isOn: Bool
+  let isFirst: Bool
+  let isLast: Bool
+  /// 上移（-1）/ 下移（+1）
+  let move: (Int) -> Void
+
+  var body: some View {
+    let active = action.isActive
+    HStack(spacing: 10) {
+      KindTile(symbol: action.symbol, color: action.color)
+        .opacity(active ? 1 : Style.disabledOpacity)
+      VStack(alignment: .leading, spacing: 1) {
+        Text(action.title).font(.system(size: 13))
+        if !active, let feature = action.feature {
+          Text(
+            feature.isPlugin ? "「\(feature.title)」插件没添加，这一排上不出现" : "「\(feature.title)」功能关着，这一排上不出现"
+          )
+          .font(.system(size: 11))
+          .foregroundStyle(.secondary)
+        }
+      }
+      .lineLimit(1)
+      .truncationMode(.tail)
+      .accessibilityElement(children: .combine)
+      Spacer(minLength: 8)
+      Toggle("显示「\(action.title)」", isOn: $isOn)
+        .labelsHidden()
+        .toggleStyle(.accentSwitch)
+        .controlSize(.mini)
+        .disabled(!active)
+    }
+    .frame(height: OrderedList.rowHeight - 8)
+    .contextMenu {
+      Button("上移") { move(-1) }.disabled(isFirst)
+      Button("下移") { move(1) }.disabled(isLast)
+    }
+    .accessibilityAction(named: "上移") { move(-1) }
+    .accessibilityAction(named: "下移") { move(1) }
+  }
+}
 
 /// 设置 › 刘海岛 › 正在播放（刘海岛扩展第 2 期，默认关）
 struct IslandMediaPage: View {

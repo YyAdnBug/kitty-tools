@@ -286,7 +286,7 @@ struct HomeDetailView: View {
       .foregroundStyle(.secondary)
       .help("返回（Esc）")
       .accessibilityLabel("返回")
-      Text(kind.title).font(.system(size: Style.FontSize.body, weight: .semibold))
+      Text(kind.title).font(.system(size: 13, weight: .semibold))
       Spacer(minLength: 0)
     }
     .padding(.horizontal, 10)
@@ -300,7 +300,7 @@ struct HomeDetailView: View {
       * HomeDetail.rowHeight(kind)
     if model.detailRowCount == 0 {
       Text(model.loading ? Self.loadingText : Self.emptyText(kind))
-        .font(.system(size: Style.FontSize.body))
+        .font(.system(size: 12))
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, minHeight: height)
     } else {
@@ -382,7 +382,7 @@ struct HomeDetailView: View {
       }
       barButton("返回", key: "Esc") { model.closeDetail() }
     }
-    .font(.system(size: Style.FontSize.caption))
+    .font(.system(size: 12))
     .lineLimit(1)
     .buttonStyle(.plain)
     .padding(.horizontal, 16)
@@ -416,13 +416,13 @@ private struct PortRow: View {
     HStack(alignment: .center, spacing: 10) {
       VStack(alignment: .leading, spacing: 3) {
         HStack(spacing: 6) {
-          Text(entry.label).font(.system(size: Style.FontSize.body, weight: .semibold))
+          Text(entry.label).font(.system(size: 12, weight: .semibold))
           Text(verbatim: "PID \(entry.pid) · \(entry.memory.formatted(.byteCount(style: .memory)))")
-            .font(.system(size: Style.FontSize.caption)).foregroundStyle(.secondary)
+            .font(.system(size: 10)).foregroundStyle(.secondary)
         }
         .lineLimit(1)
         if let directory = listener.directory {
-          Text(directory).font(.system(size: Style.FontSize.caption)).foregroundStyle(.secondary)
+          Text(directory).font(.system(size: 10)).foregroundStyle(.secondary)
             .lineLimit(1).truncationMode(.middle)
         }
         HStack(spacing: 4) {
@@ -431,7 +431,7 @@ private struct PortRow: View {
               model.copy(HomeDetail.address(port))
             } label: {
               Text(verbatim: ":\(port)")
-                .font(.system(size: Style.FontSize.caption, weight: .medium, design: .monospaced))
+                .font(.system(size: 10, weight: .medium, design: .monospaced))
                 .padding(.horizontal, 6)
                 .padding(.vertical, 1)
                 .background(Capsule().fill(Style.hoverFill))
@@ -444,7 +444,7 @@ private struct PortRow: View {
       }
       Spacer(minLength: 8)
       if entry.isService {
-        Text("系统服务").font(.system(size: Style.FontSize.caption)).foregroundStyle(.tertiary)
+        Text("系统服务").font(.system(size: 11)).foregroundStyle(.tertiary)
       } else {
         endButton
       }
@@ -470,7 +470,7 @@ private struct PortRow: View {
         Self.endTitle(
           app: listener.entry.app != nil, force: model.stubborn.contains(pid), armed: armed)
       )
-      .font(.system(size: Style.FontSize.caption, weight: armed ? .semibold : .regular))
+      .font(.system(size: 11, weight: armed ? .semibold : .regular))
       .foregroundStyle(armed ? Style.onDanger : force ? Style.danger : Color.secondary)
       .padding(.horizontal, armed ? 8 : 0)
       .padding(.vertical, 3)
@@ -518,10 +518,8 @@ private struct AddressRow: View {
         Text(verbatim: address.title)
           .font(
             .system(
-              size: Style.FontSize.code, weight: .semibold,
-              design: address.payload == nil ? .default : .monospaced))
-        Text(verbatim: address.subtitle).font(.system(size: Style.FontSize.caption))
-          .foregroundStyle(.secondary)
+              size: 12, weight: .semibold, design: address.payload == nil ? .default : .monospaced))
+        Text(verbatim: address.subtitle).font(.system(size: 10)).foregroundStyle(.secondary)
       }
       .lineLimit(1)
       Spacer(minLength: 8)

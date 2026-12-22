@@ -15,6 +15,41 @@ import Testing
 // field editor 交给另一个测试，焦点断言读到对方输入的文字。等待补组期间也要串行。
 @Suite(.serialized)
 struct SettingsListTests {
+  /// 设置 › 刘海岛的先后和关掉的（PR #17）：偏好从导入、同步来，不认识的、重复的、不是岛上快捷动作的丢掉，
+  /// 没排过的补在最后；空着 = 原来的先后、全开
+  /// 2026-12-22 的测试版把「六个全关」换成过一个总开关（已撤回）：关着它的人撤回后还是六个都关，开着的、没碰过的不动
+  @Test func retiredIslandSwitchTurnsBackIntoSixOff() throws {
+    let suite = TestDefaults.name("kitty-test")
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { TestDefaults.remove(suite) }
+    defaults.set(false, forKey: "islandShowsActions")
+    Prefs.migrate(defaults, domainName: suite)
+    // 只看持久域：注册域的默认值对所有偏好域都可见
+    var stored = defaults.persistentDomain(forName: suite) ?? [:]
+    #expect(
+      HotKeyAction.islandOff(stored[Prefs.islandActionsOff] as? String ?? "")
+        == Set(HotKeyAction.islandShortcuts))
+    #expect(stored["islandShowsActions"] == nil)
+    defaults.removeObject(forKey: Prefs.islandActionsOff)
+    defaults.set(true, forKey: "islandShowsActions")
+    Prefs.migrate(defaults, domainName: suite)
+    stored = defaults.persistentDomain(forName: suite) ?? [:]
+    #expect(stored[Prefs.islandActionsOff] == nil && stored["islandShowsActions"] == nil)
+  }
+
+  @Test func islandActionPreferencesSanitize() {
+    #expect(HotKeyAction.islandOrder("") == HotKeyAction.islandShortcuts)
+    #expect(
+      HotKeyAction.islandOrder("noteCapture\nunknown\nscreenshot\nnoteCapture\nlauncher\n") == [
+        .noteCapture, .screenshot, .recognizeText, .screenshotTranslate, .screenRecord,
+        .audioRecord,
+      ])
+    #expect(HotKeyAction.islandOff("").isEmpty)
+    #expect(
+      HotKeyAction.islandOff("audioRecord\nunknown\naudioRecord\nscreenshot\nclipboard")
+        == [.audioRecord, .screenshot])
+  }
+
   /// 侧栏顺序和菜单栏、快捷键页、引导同序：翻译在截图前面（体检 B51），录制紧跟截图（2026-10-03 拆出来），
   /// 便签、状态屏排在录制后面（状态屏 Z11，便签 2026-10-12；两页的先后同快捷键页的分节）；
   /// 启动台（第八族，2026-10-18）排在便签后面、状态屏前面（F38；和菜单栏、快捷键页同序）；
@@ -326,26 +361,40 @@ struct SettingsListTests {
     #expect(AppAppearance.name(for: "sepia") == nil)
   }
 
-  /// 引导的两屏（界面做减法 B2）：偏好里存的是 rawValue，以前「授权」那一屏的 1 认不出来（从头来）；第一屏请他按剪贴板，
-  /// 它用不了时换启动器、截图，都用不了就没有第一屏
-  @Test func onboardingAsksForOneKey() {
+  /// 引导没走完就退出、下次接着开（E1）：做到第三屏的回第三屏；停在授权那一屏的，两项都授权了直接第三屏、还缺的回第二屏；
+  /// 只看过第一屏 / 没记录的从头来
+  @Test func onboardingResumesWhereItStopped() {
     typealias Screen = OnboardingView.Screen
-    #expect(Screen(rawValue: Screen.tryIt.rawValue) == .tryIt && Screen(rawValue: 1) == nil)
-    #expect(OnboardingView.first { _ in true } == .clipboard)
-    #expect(OnboardingView.first { $0 != .clipboard } == .launcher)
-    #expect(OnboardingView.first { $0 == .screenshot } == .screenshot)
-    #expect(OnboardingView.first { _ in false } == nil)
+    #expect(OnboardingView.resume(reached: nil, granted: true) == .welcome)
+    #expect(OnboardingView.resume(reached: .welcome, granted: true) == .welcome)
+    #expect(OnboardingView.resume(reached: .permissions, granted: true) == .tryIt)
+    #expect(OnboardingView.resume(reached: .permissions, granted: false) == .permissions)
+    #expect(OnboardingView.resume(reached: .tryIt, granted: false) == .tryIt)
+    #expect(Screen.welcome < .permissions && Screen.permissions < .tryIt)
+    // 偏好里存的就是 rawValue：认得出来
+    #expect(Screen(rawValue: Screen.tryIt.rawValue) == .tryIt && Screen(rawValue: 9) == nil)
+    // 停在授权那一屏、现在勾的功能一项授权都用不着：也直接第三屏
+    #expect(OnboardingView.granted([]))
   }
 
-  /// 通用 › 权限 只数开着的功能用得着的：新装那五个功能两项都要；只有便签、提醒、启动台一项都不要。插件的读 Plugin.swift 的声明，
-  /// 只在打开某个开关时才要的（刘海岛的日历、访达右键的 ⌘X、片段的打关键词展开）不算
-  @MainActor @Test func permissionsFollowFeatures() {
-    #expect(GeneralTab.permissions(for: Feature.core) == [.accessibility, .screenRecording])
-    #expect(GeneralTab.permissions(for: [.notes, .reminders, .launchpad, .snippets]).isEmpty)
-    #expect(GeneralTab.permissions(for: []).isEmpty)
-    #expect(GeneralTab.permissions(for: [.clipboard]) == [.accessibility])
-    #expect(GeneralTab.permissions(for: [.dockPreview]) == [.accessibility, .screenRecording])
-    #expect(GeneralTab.permissions(for: [.finderMenu, .island]) == [.finderExtension])
+  /// 引导第二屏只讲勾上的功能用得着的授权（功能管理 M6）：新装那五个功能两项都要；只勾便签、提醒、启动台一项都不要（跳过这一屏）；
+  /// 状态屏只要辅助功能；顺序固定。插件的读 Plugin.swift 的声明（产品体检 A3）：访达右键要访达扩展、睡眠关蓝牙要蓝牙；
+  /// 只在打开某个开关时才要的（刘海岛的日历、访达右键的 ⌘X 要的辅助功能）不算
+  @MainActor @Test func onboardingAsksOnlyNeededPermissions() {
+    #expect(OnboardingView.permissions(for: Feature.core) == [.accessibility, .screenRecording])
+    #expect(OnboardingView.permissions(for: [.notes, .reminders, .launchpad]).isEmpty)
+    #expect(OnboardingView.permissions(for: []).isEmpty)
+    #expect(OnboardingView.permissions(for: [.statusScreen, .notes]) == [.accessibility])
+    #expect(OnboardingView.permissions(for: [.clipboard]) == [.accessibility])
+    // 片段：2026-12-21 起是插件，辅助功能只在「打关键词展开片段」开着时才要（带开关的授权打开时再问，同访达右键 ⌘X）
+    #expect(OnboardingView.permissions(for: [.snippets]) == [])
+    #expect(
+      OnboardingView.permissions(for: [.dockPreview]) == [.accessibility, .screenRecording])
+    #expect(OnboardingView.permissions(for: [.finderMenu]) == [.finderExtension])
+    #expect(OnboardingView.permissions(for: [.island]).isEmpty)
+    #expect(
+      OnboardingView.permissions(for: [.screenshot, .finderMenu, .bluetoothSnooze, .smoothScroll])
+        == [.accessibility, .screenRecording, .bluetooth, .finderExtension])
   }
 
   /// 点「开始使用」时登录项怎么改（E1）：动过勾选框才照它来（重看时状态是「要批准」、勾选框显示没勾，没动它不取消注册）；
