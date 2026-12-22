@@ -81,7 +81,7 @@
 - L4.1 mac 现在每个字（`LauncherPanelView.swift`）：搜索框 heading 20；行标题 title 15 medium；副标题 body 13；种类 caption 11；分组标题 caption 11 semibold；底栏 caption 11；
   计算结果 figure 28 semibold rounded、算式 body 13 等宽、按住修饰键时的说明 body 13；出错那一行 body 13；空结果 body 13；脚本页标题 title 15 medium、小字和说明 caption 11、正文 code 12 等宽；⌘Y 预览没东西时 body 13。
 - L4.2 行里的箭头 11 semibold、勾选圆 15、种类色块 24：是符号，不归六档管。
-- L4.3 分组标题、种类的灰是 `metaText`（比 tertiary 深一档，`e6c8f8e2` 那批；Windows 的 `TertiaryText` 当时已经按它对过）。
+- L4.3 分组标题、种类的灰是 `metaText`（`Shell/Style.swift:440`：macOS 15 就是 tertiary，26 起玻璃上换成定死的黑 0.6 / 白 0.62）。Windows 的底不是玻璃，照旧用 `Theme.TertiaryText()`。
 - L4.4 种类色块的颜色按家族走六种（`Theme.Family.For`，主会话接好了）；计算、货币 = 蓝，设置项 = 那一页的颜色，提醒 = 黄，状态屏 = 靛，文件搜索的提示 = 灰，权限类提示 = 橙（语义色）。
 - **Windows 现在**：字号从 `Styles.xaml` 的键取，值已经落在六档上，但行标题是 14（mac 15 → 16）、副标题 14、种类 / 分组 12。**怎么做**：换成 `Theme.Size.*`，行标题 16；出错行、空结果 14。
 
@@ -93,3 +93,104 @@
 ### L6 日志（`8598600b`）
 
 - L6.1 每次执行一行：哪一类、第几条 / 共几条、搜了几个字、带不带命令前缀；不记标题、目标、搜的词。
+
+---
+
+## 二、翻译
+
+### T1 阿里云翻译（更新日志 27，`dede4f33`）
+
+- **服务**（`Translate/TranslateService.swift`、`Providers/CloudProviders.swift`、`Translate/Signing.swift`）
+  - T1.1 种类 `aliyun`，在内置服务表里排在 `bilibili` 后面、`ai` 前面；默认名「阿里云翻译」（Alibaba Cloud Translate）；设置「+」菜单在「要填密钥」那一节；加进来是关着的。
+  - T1.2 密钥两格：`accessKeyId`「AccessKey ID」、`accessKeySecret`「AccessKey Secret」，只进钥匙串；没填齐 → 配置类错误「请先在设置里填写阿里云的 AccessKey ID 和 AccessKey Secret」（只给「打开设置」）。
+  - T1.3 请求：`POST https://mt.cn-hangzhou.aliyuncs.com/`，正文 `FormatType=text&Scene=general&SourceLanguage=<auto 或码>&TargetLanguage=<码>&SourceText=…`（表单编码），超时 30 s；一次最多 5000 字，长的照别的服务切段。
+  - T1.4 头（都小写、全部进签名）：`host`、`content-type: application/x-www-form-urlencoded`、`x-acs-action: TranslateGeneral`、`x-acs-version: 2018-10-12`、`x-acs-date`（UTC，`yyyy-MM-ddTHH:mm:ssZ`）、`x-acs-signature-nonce`（UUID 去横线、小写）、`x-acs-content-sha256`（正文哈希）。
+  - T1.5 签名 ACS3-HMAC-SHA256：规范请求 = `POST\n/\n<query>\n` + 每个头 `<名>:<去头尾空白的值>\n`（按名排序）+ `\n` + `<名用 ; 连>` + `\n` + `<正文哈希>`；
+    待签 = `ACS3-HMAC-SHA256\n` + sha256hex(规范请求)；签名 = hex(HMAC-SHA256(Secret, 待签))；`Authorization: ACS3-HMAC-SHA256 Credential=<id>,SignedHeaders=<…>,Signature=<…>`。
+  - T1.6 语言码：简体 `zh`、繁体 `zh-tw`、挪威语 `no`、源语言没定 `auto`，其余原样（印尼 id、希腊 el、希伯来 he、乌克兰 uk 照发，官方表里没有乌克兰，发了由它报「不支持这个语言方向」）。
+  - T1.7 回包：`Code` 是字符串或数字；`200` → `Data.Translated`；4xx 也读正文里的 `Code`、`Message`，没有 `Code` 用 HTTP 状态码。不是流式、一次出整段。
+  - T1.8 错误（配置类只给「打开设置」，服务类给「重试」、只有它一家启用时另给「换一个免费服务」）：
+    - 配置：`InvalidAccessKeyId`（`.NotFound` `.Inactive`）「阿里云的 AccessKey ID 不对或已停用」；`SignatureDoesNotMatch` `IncompleteSignature`「阿里云的 AccessKey Secret 不对」；`10010`「这个阿里云账号还没有开通机器翻译，先到阿里云控制台开通」；
+      `10009` `Forbidden.RAM` `Forbidden.NoPermission` `NoPermission` `Forbidden`「这个 AccessKey 没有机器翻译的权限：RAM 用户要授权 AliyunMTFullAccess」；码里有 `Region`「阿里云的地域不对：这里用的是华东 1（杭州）的接入点」。
+    - 服务：`10013`「阿里云账号欠费，或者还没有开通机器翻译」；`10005`「阿里云翻译不支持这个语言方向」；`10006`「阿里云翻译认不出原文是哪种语言」；`10008`「原文超过这个服务的长度上限（5000 字）」；`10001`「阿里云翻译请求超时，请重试」；
+      `10002` `10007` `10011` `10012` `19999`「阿里云翻译系统出错，请重试」；`InvalidTimeStamp.Expired` `InvalidTimeStamp.Format`「这台 Mac 的时间不准，校准后再试」；`Throttling*`「请求太频繁，稍后再试」；
+      别的「阿里云翻译出错（错误码 X）」，有原话再接「：原话」（最多 160 字）。
+  - T1.9 测试向量（照抄）：
+    - 官方示例：id `YourAccessKeyId`、secret `YourAccessKeySecret`、query `ImageId=win2019_1809_x64_dtc_zh-cn_40G_alibase_20230811.vhd&RegionId=cn-shanghai`、空正文，头 host `ecs.cn-shanghai.aliyuncs.com`、action `RunInstances`、date `2023-10-26T10:22:32Z`、nonce `3156853299f313e23d1673dc12e1703d`、version `2014-05-26`
+      → 签名 `06563a9e1b43f5dfe96b81484da74bceab24a1d853912eee15083a6f0f3283c0`。
+    - 我们发的那种：正文 `FormatType=text&Scene=general&SourceLanguage=auto&TargetLanguage=zh&SourceText=Hello`、id `LTAIexample`、secret `aliyunSecret`、时刻 unix 1790000000（`2026-09-21T14:13:20Z`）、nonce 同上
+      → 正文哈希 `69ed466d05668a53bfc7c326a99b8facc83b8711da998335a4241b36ffe2b939`，签名 `6da1f1911d9daa65eb9098207b92b2cee6a3a3a20d853979c0e0c48953c744b2`。
+  - T1.10 单测里的错误映射：404 InvalidAccessKeyId.NotFound → 配置；400 SignatureDoesNotMatch、200 Code 10010、403 Forbidden.RAM、400 InvalidRegionId → 配置；200 10013 → 服务；400 Throttling.User → 「请求太频繁…」；502 空 JSON → 「…（错误码 502）」；400 Unknown.Thing + boom → 「…（错误码 Unknown.Thing）：boom」。
+- **界面**（`Settings/TranslateServiceDetail.swift`、`ProviderCardView.swift`）
+  - T1.11 详情页第一组多一行「开通和密钥」，副标题「先开通机器翻译，再建一个只授权机器翻译的 RAM 用户、用它的 AccessKey」，ⓘ「RAM 用户在 访问控制 › 用户 里建，授权 AliyunMTFullAccess。主账号的 AccessKey 能动整个账号，不建议填。」；行尾两颗按钮：「开通」→ `https://mt.console.aliyun.com/basic`、「建 AccessKey」→ `https://ram.console.aliyun.com/users`。
+  - T1.12 这一组的脚注：「要翻译的文字会发到阿里云（华东 1 杭州）的服务器。每月前 100 万字符免费，超出后按量收费、记在你的阿里云账单上。」
+  - T1.13 图标：没有内置标志，用官网图标（`https://aliyun.com/`），取到之前橙 `#FF6A00` 底、白字「阿」；品牌色同样。
+  - T1.14 设置搜索词加「阿里云,阿里翻译,机器翻译,AccessKey」（在「翻译服务」那一行；英文 `search.translate.services` 已经带 Alibaba Cloud、Aliyun、Machine Translation、AccessKey）。
+- **导出、同步**：T1.15 没有新加「请求发到哪」的字段，`routing` 不变、文件格式不升；导出（勾了密钥）只带那两格，导入只收那两格（文件里多出来的 `apiKey` 不要）；同步里编解码一字节不差、不带明文密钥。
+
+### T2 盖回原图：一键改在浮窗里看、单词走浮窗、新装默认（更新日志 13，`f1cd7768`）
+
+- T2.1 译文卡片（截图页里盖回以后挂着的那条窄栏 / 卡片）右上角，从右往左：关闭、拷贝、**在浮窗里看**（窗口图标）、看原文；每颗 24 × 24、间隔 2、图标 12 medium。
+- T2.2 点「在浮窗里看」：卡片收起、图换回没贴译文的那张，然后走「在浮窗里看」的那条路（识字、浮窗翻译；画的标注照旧叠上）；**只这一次，不改设置**。
+- T2.3 就地盖回时，认出来的只有**一个词**、或 2–3 个词且系统词典有这个词组（ice cream、give up）→ 不盖回，直接出翻译浮窗、带查词；图上的扫光先收掉。
+- T2.4 只有截图页就地翻时这么判断；翻译浮窗上点的「盖回原图」照盖（用户明说要盖）。
+- T2.5 两样查词（系统词典、大模型按词典回答）都关着时不改道，照旧盖回。
+- T2.6 新装第一次启动把 `translateScreenshotOverlay` 写成 true（盖回原图）；**注册的默认值仍是 false**，已经存过的不换，升级上来的不碰（同「新装把功能开关写进偏好」那一套）。
+- T2.7 单测：`serendipity`、`翻译` → 走浮窗；「Open the settings to choose a service.」→ 不走；两样查词都关 → 不走。
+
+### T3 原文框跟着字数长（更新日志 89，`19290123` A5）
+
+- T3.1 高度：一行起步、最多四行，再多在框里滚。一行的高按中文字「字」量；内容只量前 2000 字，末尾是换行时补一个空格（空的那一行也算）；`高 = min(max(内容, 一行), 4 行) + 2 × 6`；超过四行才给滚动条。
+- T3.2 量的宽 = 浮窗宽 − 24（框左右各 12）；字号变了（⌘+ / ⌘-）、浮窗拖宽了都重新量。
+- T3.3 输入法组字时按框里整段（含拼音）量：拼音打到折行框也长高。
+- T3.4 框底下那排按钮（朗读、复制、记成便签、清空 ｜ 收藏、替换原文、盖回原图、「翻译 ↩」）：**有字、正在组字、或者还有主结果时才在**，淡入；字删光了、译文还在时留着（收藏、替换原文、盖回原图说的是译文）；点「清空」一起收。定高 24，「翻译 ↩」弹出收回时框不跟着变。
+- T3.5 占位「输入或粘贴文字，↩ 翻译，⇧↩ 换行」（划词没取到字时「没取到选中的文字，可以直接输入或粘贴」）：一打字当场没、不淡出；回来时淡入。位置就是第一个字的位置。
+- T3.6 折行、有字没字、按钮出现：框和下面的卡片都按 settle 平滑让开；浮窗的高度跟着（变化 8 以上带动画，正在出字时直接到位）。
+- T3.7 划一大段字呼出：一出来就是四行高，不是先一行再跳。
+- T3.8 一行高的框里系统「始终显示滚动条」也不出滚动条（放得下就不给）。
+- T3.9 方向说明（「原文已是 X，改译成 Y」「检测到 X，仍按 Y 翻译」）在框和按钮之间，caption、次要色、左右 12；淡入、展开。
+- T3.10 内边距：框的上下各 8，三样之间 6；按钮排左 10、右 12。
+- T3.11 浮窗最矮 220 不变；空的浮窗因此只有顶栏 + 一行原文框 + 空状态 200。
+
+### T4 盖回的字号按像素量（更新日志 43，`c8e486a1`）
+
+- T4.1 来由：macOS 27.3 起 Vision 给每行的行框忽高忽低（同一段 14–20.8），多行段原来不量墨迹、字号按「行框 × 0.95」还原，于是大一号、段与段不一样。
+- T4.2 改法：切行时一并交回每行有字的排数；**多行段每行都量到时，取最高的一行当字的墨迹高**（没有降部的行矮一截：`customers.` 9、满行 16），中文译文按它还原字号；行距紧、上下行连在一起、行数对不上时照旧退回行框 × 0.95。
+- T4.3 单行段照旧用单行那套；正文判定、非中日韩译文的基准（行高 × 0.9）、去字范围不动。
+- T4.4 单测（`ScreenshotOverlayTests.inkMetricsReadTheText` 那一组）：基线照旧对得上，行高（有字的排数）也对。
+
+### T5 空状态换成猫（更新日志 90，`19290123` C2）
+
+- T5.1 翻译浮窗还没翻译时「划词、截图或输入后开始翻译」：标题下面三行（划词翻译、截图翻译、输入翻译，各宽 200：名字次要色 body，右边键帽 / 灰字「未设置」），猫趴在浮窗底边；四周只留左右和上 20，底下不留。
+- T5.2 翻译历史「还没有收藏」「翻译完按 ⌘D 收藏，收藏就是生词本」、「还没有翻译历史」「翻译过的原文和译文会记在这里」：同样是猫。
+- T5.3 历史「没有匹配的记录」、浮窗的出错 / 没服务 / 只能查单词：照旧符号，四周 20。
+
+### T6 服务方块的颜色和首字母（旧账）
+
+- T6.1 品牌色（`ServiceTile.color`）：智谱 `3D5AFE`、百度 `2932E1`、有道翻译 / 有道词典 `E1251B`、Google `4285F4`、DeepL `0F2B46`、微软 `0078D4`、火山 `1664FF`、腾讯 `0052D9`、哔哩哔哩 `00A1D6`、阿里云 `FF6A00`；
+  自己加的 AI：Anthropic 协议 `D97757`、Azure 协议 `0078D4`、OpenAI 协议名字里有 gemini `4F7DF3`；名字里有 gpt 或 openai `10A37F`；其余按名字算色相：`h = (h × 31 + 码位) & 0xFFFF` 逐个 Unicode 标量、`h % 360` 度，饱和 0.55、亮度 0.85。
+- T6.2 首字母（`monogram`）：名字（去掉括号说明、头尾空白）第一个字不是 ASCII 就用它（智谱 → 智），否则取第一个字母、大写；一个字母都没有就用第一个字符，空的写「?」。
+- T6.3 色块：上面是品牌色、下面混 15% 黑的竖向渐变；字是边长 × 0.55、特粗、圆体、白。
+
+### T7 字号六档（更新日志 92，`d46bb93a`）
+
+- T7.1 原文 title 15 × 字号倍数；占位同；译文 title 15 × 倍数，读音行同。
+- T7.2 语言胶囊的语言名 body 13 medium、「自动」caption 11 semibold；复制即译胶囊 caption 11 medium；顶栏图标、原文那一排图标和字 body 13 medium；「翻译 ↩」body 13 semibold。
+- T7.3 卡片：服务名 body 13 semibold（原 12）、模型 caption 11、思考中 caption 11 medium、截断 / 没翻说明 caption 11、错误行和它的按钮 body 13。
+- T7.4 历史：搜索框 body 13、范围胶囊 caption 11 medium、分组标题 caption 11 semibold、原文 body 13、译文 caption 11、时间 caption 11。
+- T7.5 空状态：标题 title 15 semibold、说明 body 13、三行快捷键 body 13。
+
+### T8 日志（`8598600b`）
+
+- T8.1 每次翻译一行：字数、检测到的语言 → 目标语言、几个服务（折叠几个）、查词、不用缓存。
+- T8.2 每个服务一行：用缓存；好了 = 多少毫秒、多少字；没成 = 种类 + 状态码 + 截断。不记原文、译文、网址、服务起的名字。
+
+---
+
+## 三、不在这一块 / 不适用
+
+- N1 `4de580a6` 启动器搜开着的窗口（更新日志 16）→ windows 块。
+- N2 `55c4f8d8` 设置里翻译服务列表收成一行「翻译服务 ›」→ settings 块。
+- N3 `9f27f97a` 系统翻译写明离线、搜「本地翻译」「离线」找得到：Windows 没有系统自带的翻译接口，没有这个服务。
+- N4 `dba10978`（翻译浮窗、便签墙静止时不重画）、`cc797303`（启动器行的身份）是 SwiftUI 的重画机制，Windows 的列表和卡片是自己建的元素，没有那一层。
+- N5 macOS 的「可移除的宗卷」授权（L2.9 后半、L2.10）、玻璃材质上换深的灰字（L4.3）。
