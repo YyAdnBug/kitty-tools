@@ -4,6 +4,7 @@
 // - 第一次添加时竖线摆到 Kitty 图标紧左边（MenuBarTidy.installDividers 建之前写好系统记位置的那个键；照 Ice 它的图标和「隐藏」线挨着）。
 // - 公开接口、不要授权，10.13 用到 26 没坏过（Hidden Bar、Ice、Dozer 同一招，宽度照 Hidden Bar：屏宽两倍、500–10,000 点）。
 //   27 上撑宽的图标会被系统整个踢出菜单栏（27.0.1 实测 600 点的都不出现），27 用白名单（MenuBarAllowList）。
+// - 哪条当 |、哪条当 ‖ 看它们此刻谁在左边，不看建的时候叫什么（settleOrder）：系统会把两条线摆成反的，反了就没有「收起」那一段。
 // - 这台开发机是 27，这条路只能靠单测和 15 / 26 的真机手测（HANDTEST 菜单栏收纳第 2 批）。
 
 import AppKit
@@ -26,24 +27,46 @@ import AppKit
 
   /// 建缺的线；双线跟着「始终隐藏」开关建 / 拿掉（竖线不动：拿掉再建会丢掉用户拖过的位置）
   func install(always alwaysOn: Bool) {
+    if !alwaysOn, let item = always {
+      if hidden?.autosaveName == Self.hiddenName {
+        NSStatusBar.system.removeStatusItem(item)
+        always = nil
+      } else {
+        // 对调过角色（settleOrder）：留下的那条记在双线的名下，按 remove 排好的位置用回自己的名字重建
+        remove()
+      }
+      // 留着的话，下次打开「始终隐藏」双线会摆回旧地方，不在竖线旁边
+      UserDefaults.standard.removeObject(forKey: MenuBarTidy.positionKey(Self.alwaysName))
+    }
     if hidden == nil { hidden = make(autosave: Self.hiddenName, lines: 1) }
     if alwaysOn, always == nil { always = make(autosave: Self.alwaysName, lines: 2) }
-    if !alwaysOn, let item = always {
-      NSStatusBar.system.removeStatusItem(item)
-      always = nil
-    }
     applied = nil
   }
 
+  /// 两条线左右反了就对调角色：谁在左边谁当 ‖，不去挪、不重建（在菜单栏上看就是两条线换了个画法）。换过 true，之后要再 apply 一遍。
+  /// 名字（系统记位置用的）不跟着换，拿掉时按先后写回（remove）
+  func settleOrder() -> Bool {
+    guard isCrossed else { return false }
+    swap(&hidden, &always)
+    applied = nil
+    return true
+  }
+
+  var isCrossed: Bool {
+    MenuBarSections.linesCrossed(hidden: hiddenFrame, always: alwaysFrame)
+  }
+
   /// 拿掉两条线。系统拿掉状态栏项时会把它记的位置一起删掉（同类工具的代码里写着要先记下再写回），所以先读出来、拿掉后写回去：
-  /// 不然每次退出、移除插件都丢掉用户拖好的位置，下次启动线建在最左、什么都收不起来（2026-12-17 审查）
+  /// 不然每次退出、移除插件都丢掉用户拖好的位置，下次启动线建在最左、什么都收不起来（2026-12-17 审查）。写回时按角色、排好先后
   func remove() {
     let standard = UserDefaults.standard
-    let kept = [Self.hiddenName, Self.alwaysName].map {
-      ($0, standard.object(forKey: MenuBarTidy.positionKey($0)))
+    func stored(_ item: NSStatusItem?, _ name: String) -> Double? {
+      standard.object(forKey: MenuBarTidy.positionKey(item?.autosaveName ?? name)) as? Double
     }
+    let kept = MenuBarSections.orderedPositions(
+      hidden: stored(hidden, Self.hiddenName), always: stored(always, Self.alwaysName))
     for item in [hidden, always].compactMap(\.self) { NSStatusBar.system.removeStatusItem(item) }
-    for (name, value) in kept {
+    for (name, value) in [(Self.hiddenName, kept.hidden), (Self.alwaysName, kept.always)] {
       if let value { standard.set(value, forKey: MenuBarTidy.positionKey(name)) }
     }
     hidden = nil
@@ -95,10 +118,6 @@ import AppKit
     item.autosaveName = autosave
     item.button?.target = self
     item.button?.action = #selector(dividerClicked)
-    item.button?.setAccessibilityLabel(
-      lines == 1
-        ? String(localized: "菜单栏收纳的分隔线：左边的图标收起")
-        : String(localized: "菜单栏收纳的分隔线：左边的图标始终隐藏"))
     set(item, pushing: nil, lines: lines)
     return item
   }
@@ -106,6 +125,10 @@ import AppKit
   /// 撑开（push 点宽、不画线）或者露着（画一条 / 两条细线，按内容宽）
   private func set(_ item: NSStatusItem?, pushing push: CGFloat?, lines: Int) {
     guard let item else { return }
+    item.button?.setAccessibilityLabel(
+      lines == 1
+        ? String(localized: "菜单栏收纳的分隔线：左边的图标收起")
+        : String(localized: "菜单栏收纳的分隔线：左边的图标始终隐藏"))
     if let push {
       item.button?.image = nil
       item.length = push
