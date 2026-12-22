@@ -5,26 +5,27 @@
 // 插件（PLAN-v20 K2，mac Feature.plugins / isPlugin，f48c5d2e）：也是一个 Feature，开关就是「添加 / 移除」；和功能的区别只在露不露面——
 // 新做的插件没存过 = 没添加（新装、升级都不添加）；没添加的不进设置侧栏（也不进「已关闭」）、设置搜索、「功能」列表、主界面的「N 个功能关着」；
 // 添加了进 设置 › 插件「已添加」、托盘、主界面、快捷键页、速查表、启动器。Windows 有保持唤醒、睡眠关蓝牙、平滑滚动（PLAN-v31）、App 快捷键（PLAN-v32）、
-// 资源管理器右键（PLAN-v33），PLAN-v44 复查起便签、提醒、状态屏也照 mac 改成插件（推翻 PLAN-v20 P8）：照旧用原来的键和「没存过 = 添加着」
+// 资源管理器右键（PLAN-v33），PLAN-v44 复查起便签、提醒、状态屏、PLAN-v48 起片段也照 mac 改成插件（推翻 PLAN-v20 P8）：照旧用原来的键和「没存过 = 添加着」
 // （DefaultOn：导出、同步里「没有这一项 = 默认值」，改了会把没拨过的悄悄关掉），新装照旧写成关（SettingsSidebar.SeedNewInstall）。
 // 这台电脑上没有的插件（IsAvailable：睡眠关蓝牙要有盖子）哪儿都不出现、读成关。插件的分组、介绍页的几行在 Core PluginCatalog。
-// 片段（PLAN-v29 C1，mac 0.10.6 6d16abd9）：从剪贴板里分出来的功能，紧跟剪贴板。片段的数据仍在剪贴板库里、界面仍是剪贴板面板
-// （剪贴板关着时面板里只剩片段）；没存过 = 开（升级上来也开着，不迁移：没片段设关键词时不听键盘）。
+// 片段（PLAN-v29 C1，mac 0.10.6 6d16abd9；PLAN-v48 起是插件，mac d10dcf0d）：从剪贴板里分出来的。片段的数据仍在剪贴板库里、界面仍是剪贴板面板
+// （剪贴板关着时面板里只剩片段）；没存过 = 添加着（升级上来照旧，不迁移：没片段设关键词时不听键盘）。快捷键页、托盘、主界面里照旧挨着剪贴板
+// （ActionSections 那一节算功能的，看它原本打头的剪贴板）。
 using KittyTools.Infrastructure;
 
 namespace KittyTools;
 
-// 顺序 = 设置侧栏、通用页「功能」、引导、快捷键页的顺序（PLAN-v16 G2，同 mac M3）；存的是 Key，不是序号。
+// 顺序 = 设置侧栏、通用页「功能」、引导、插件页的顺序（PLAN-v16 G2，同 mac M3）；存的是 Key，不是序号。
 internal enum Feature
 {
     Clipboard,
-
-    /// <summary>片段（PLAN-v29 C1）：紧跟剪贴板（侧栏、快捷键页挨着）。</summary>
-    Snippets,
     Launcher,
     Translate,
     Screenshot,
     Recording,
+
+    /// <summary>片段（插件，PLAN-v48，同 mac 排在插件最前面；PLAN-v29 C1 从剪贴板里分出来）。</summary>
+    Snippets,
     Notes,
     Reminders,
     StatusScreen,
@@ -66,14 +67,15 @@ internal static class Features
 
     /// <summary>插件（mac Feature.plugins）；别的是功能。</summary>
     public static bool IsPlugin(Feature feature)
-        => feature is Feature.Notes or Feature.Reminders or Feature.StatusScreen or Feature.KeepAwake or Feature.BluetoothSnooze
+        => feature is Feature.Snippets or Feature.Notes or Feature.Reminders or Feature.StatusScreen or Feature.KeepAwake or Feature.BluetoothSnooze
             or Feature.SmoothScroll or Feature.AppShortcuts or Feature.FinderMenu;
 
     /// <summary>
-    /// 没存过时开不开（mac Feature.defaultOn）：功能开；从功能转过来的便签、提醒、状态屏照旧开（升级上来什么都不变）；新做的插件不添加。
+    /// 没存过时开不开（mac Feature.defaultOn）：功能开；从功能转过来的片段、便签、提醒、状态屏照旧开（升级上来什么都不变）；新做的插件不添加。
     /// 全 App 只有这一套：新装插件都不添加靠的是第一次启动把开关明写进设置（AllKeys → SeedNewInstall），不是改它。
     /// </summary>
-    public static bool DefaultOn(Feature feature) => !IsPlugin(feature) || feature is Feature.Notes or Feature.Reminders or Feature.StatusScreen;
+    public static bool DefaultOn(Feature feature)
+        => !IsPlugin(feature) || feature is Feature.Snippets or Feature.Notes or Feature.Reminders or Feature.StatusScreen;
 
     /// <summary>这台电脑上有没有这个插件（mac Feature.isAvailable）：睡眠关蓝牙只在有盖子的电脑上有。没有的不进全部插件、启动器，开关读成关。</summary>
     public static bool IsAvailable(Feature feature) => feature != Feature.BluetoothSnooze || BluetoothSnoozeHost.HasLid;
@@ -94,7 +96,8 @@ internal static class Features
     /// <summary>启动器里打这些词（或名字）时，没添加的插件出「添加…插件」那一行（mac pluginWords）。</summary>
     public static IReadOnlyList<string> PluginWords(Feature feature) => feature switch
     {
-        // PLAN-v44 复查：便签、提醒、状态屏改成插件，词同 mac Feature.pluginWords
+        // PLAN-v44 复查：便签、提醒、状态屏改成插件，PLAN-v48 片段也是，词同 mac Feature.pluginWords
+        Feature.Snippets => new[] { "片段", "文本展开", "文字片段", "关键词展开", "snippet", "snippets", "text expansion" },
         Feature.Notes => new[] { "便签", "笔记", "记一条", "note", "notes", "quick note", "sticky" },
         Feature.Reminders => new[] { "提醒", "闹钟", "remind", "reminder", "reminders", "alarm" },
         Feature.StatusScreen => new[] { "状态屏", "请勿触碰", "status", "status screen", "do not touch" },
@@ -152,7 +155,7 @@ internal static class Features
     };
 
     /// <summary>
-    /// 新装时明写成开 / 关的那些键（SettingsSidebar.SeedNewInstall）：没存过时开着的（功能，和便签、提醒、状态屏）；
+    /// 新装时明写成开 / 关的那些键（SettingsSidebar.SeedNewInstall）：没存过时开着的（功能，和片段、便签、提醒、状态屏）；
     /// 别的插件新装也是没添加，靠「没存过」就够了。
     /// </summary>
     public static IEnumerable<string> AllKeys => Enum.GetValues<Feature>().Where(DefaultOn).Select(Key);

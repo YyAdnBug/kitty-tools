@@ -171,7 +171,8 @@ public sealed class PlanV29GeneralTests
     public void NewInstallTurnsRecordingOn()
     {
         var seeded = SettingsSidebar.SeedNewInstall(new[] { "clipboard", "snippets", "launcher", "translate", "screenshot", "recording", "notes", "reminders", "statusScreen" }, null);
-        CollectionAssert.AreEquivalent(new[] { "clipboard", "snippets", "launcher", "translate", "screenshot", "recording" },
+        // 片段 PLAN-v48 起是插件（mac 0.12.0 d10dcf0d）：新装明写成关
+        CollectionAssert.AreEquivalent(new[] { "clipboard", "launcher", "translate", "screenshot", "recording" },
             seeded.Where(pair => pair.Value).Select(pair => pair.Key).ToArray());
     }
 

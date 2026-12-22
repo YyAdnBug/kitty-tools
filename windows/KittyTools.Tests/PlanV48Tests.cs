@@ -1,6 +1,7 @@
 // PLAN-v48（剪贴板面板跟上 mac 0.12.0、片段改成插件）的纯函数。期望值照 mac：ClipShelfTests（3c77e725 开着范围标签时的断言）、
 // ClipRowTests / StyleTests 里行尾时间那几条（19290123）、HomeTests 和 SettingsListTests（d10dcf0d）。审查方在 Mac 上写的，没跑过。
 using KittyTools.Core;
+using KittyTools.Core.Sync;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace KittyTools.Tests;
@@ -33,6 +34,32 @@ public sealed class PlanV48Tests
         var narrow = ClipShelfLayout.Middle(ClipShelfLayout.ListRoom(600), widths, groups, current: 1);
         Assert.AreEqual(0, narrow.Shown.Count);
         Assert.IsTrue(narrow.More);
+    }
+
+    // ---- 片段改成插件
+
+    /// <summary>
+    /// 一节算功能的还是插件的看它原本打头的那一项（mac HotKeyAction.sectionLead、HomeTests）：剪贴板关着时「片段与启动器」打头的是片段（插件），
+    /// 照旧算「剪贴板与启动器」那一节，不挪进「插件」；便签、保持唤醒各自打头的就是自己的功能。
+    /// </summary>
+    [TestMethod]
+    public void SectionsAreJudgedByTheirLead()
+    {
+        Assert.AreEqual("clipboard", ActionSections.Lead("snippets"));
+        Assert.AreEqual("clipboard", ActionSections.Lead("launcher"));
+        Assert.AreEqual("noteCapture", ActionSections.Lead("noteAll"));
+        Assert.AreEqual("keepAwake", ActionSections.Lead("keepAwake"));
+        Assert.AreEqual("新动作", ActionSections.Lead("新动作"));
+    }
+
+    /// <summary>片段是插件里最前面的一个、归「记录与提醒」；三条「能做什么」照 mac（Windows 说「程序」）。</summary>
+    [TestMethod]
+    public void SnippetsLeadThePlugins()
+    {
+        Assert.AreEqual("snippets", PluginCatalog.Keys[0]);
+        Assert.AreEqual("记录与提醒", PluginCatalog.Group("snippets"));
+        Assert.AreEqual(3, PluginCatalog.Points("snippets").Count);
+        Assert.IsTrue(PluginCatalog.SyncsAddition("snippets"));
     }
 
     /// <summary>设置里那一行：默认关，和 mac 同一个键，跟着导出和同步。</summary>

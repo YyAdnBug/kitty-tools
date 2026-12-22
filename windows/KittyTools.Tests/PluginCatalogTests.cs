@@ -31,7 +31,8 @@ public sealed class PluginCatalogTests
         var sections = PluginCatalog.Sections(PluginCatalog.Keys, new HashSet<string> { "keepAwake", "notes" });
         CollectionAssert.AreEqual(new[] { "已添加", "记录与提醒", "桌面", "键盘与鼠标", "睡眠与屏幕" }, sections.Select(section => section.Title).ToArray());
         CollectionAssert.AreEqual(new[] { "notes", "keepAwake" }, sections[0].Plugins.ToArray());
-        CollectionAssert.AreEqual(new[] { "reminders" }, sections[1].Plugins.ToArray());
+        // 片段排在插件最前面（PLAN-v48，mac Feature.plugins）
+        CollectionAssert.AreEqual(new[] { "snippets", "reminders" }, sections[1].Plugins.ToArray());
         CollectionAssert.AreEqual(new[] { "statusScreen", "bluetoothSnooze" }, sections[4].Plugins.ToArray());
         // 一个都没添加：没有「已添加」；这台电脑上没有的（睡眠关蓝牙要有盖子）不列
         var none = PluginCatalog.Sections(PluginCatalog.Keys.Where(key => key != "bluetoothSnooze").ToList(), new HashSet<string>());
@@ -44,7 +45,7 @@ public sealed class PluginCatalogTests
     [TestMethod]
     public void SyncLineMatchesTheSyncTable()
     {
-        // 「同步」那一行说的和同步表一致：便签、提醒、状态屏和 mac 互通，保持唤醒、App 快捷键只在 Windows 之间，别的不同步
+        // 「同步」那一行说的和同步表一致：片段、便签、提醒、状态屏和 mac 互通，保持唤醒、App 快捷键只在 Windows 之间，别的不同步
         foreach (var key in PluginCatalog.Keys)
         {
             var synced = SettingsSyncMap.FindShared(SettingsSyncMap.PrefPrefix + "feature." + key) is not null ||

@@ -58,8 +58,9 @@ internal static class HomeTiles
                 tiles.Add(new HomeTile(StopPasteQueue, T("停止粘贴队列"), Glyphs.Stop, "clipboard"));
             }
 
-            // 插件（保持唤醒）收进最后一节「插件」（REVIEW R88）
-            groups.Add(new HomeSection(section.Title, tiles, Plugin: Features.IsPlugin(Features.ForHotKey(section.Actions[0]))));
+            // 插件（便签、保持唤醒这些）收进最后一节「插件」（REVIEW R88）。看这一节原本打头的那一项（ActionSections.Lead）：
+            // 剪贴板关着时「片段与启动器」打头的是片段（插件），整节照旧在功能那一半
+            groups.Add(new HomeSection(section.Title, tiles, Plugin: Features.IsPlugin(Features.ForHotKey(ActionSections.Lead(section.Actions[0])))));
         }
 
         if (commands.Count > 0)

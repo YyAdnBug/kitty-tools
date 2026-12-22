@@ -74,21 +74,21 @@ internal sealed partial class SettingsWindow : Window
     private bool _stale;
     private bool _active;
 
-    // 侧栏顺序同 mac：通用 ｜ 剪贴板 / 片段 / 启动器 / 翻译 ｜ 截图 / 录制 ｜ 插件 ｜ 快捷键 / 关于（mac 独有的几页没有；分组见 Core SettingsSidebar）。
-    // 插件的页（便签、提醒、状态屏、保持唤醒……）不进侧栏，从「插件」推进去（PLAN-v44 复查，同 mac SettingsPage 的先后：插件页在便签前面）。
+    // 侧栏顺序同 mac：通用 ｜ 剪贴板 / 启动器 / 翻译 ｜ 截图 / 录制 ｜ 插件 ｜ 快捷键 / 关于（mac 独有的几页没有；分组见 Core SettingsSidebar）。
+    // 插件的页（片段、便签、提醒、状态屏、保持唤醒……）不进侧栏，从「插件」推进去（PLAN-v44 复查，同 mac SettingsPage 的先后：插件页在片段前面）。
     // 色块是和 mac 共用的功能图标（FeatureIcons，PLAN-v10 §6）。
     private static readonly (string Tag, string Title, string Glyph)[] Pages =
     {
         ("general", "通用", FeatureIcons.General),
         ("clipboard", "剪贴板", FeatureIcons.Clipboard),
-        // 片段（PLAN-v29 C1，mac SnippetsTab）：紧跟剪贴板
-        ("snippets", "片段", FeatureIcons.Snippets),
         ("launcher", "启动器", FeatureIcons.Launcher),
         ("translate", "翻译", FeatureIcons.Translate),
         ("screenshot", "截图", FeatureIcons.Screenshot),
         ("record", "录制", FeatureIcons.Record),
         // 插件（PLAN-v28 D2，同 mac 0.10.3）：侧栏只留一行「插件」，点进去是全部插件；便签、提醒、状态屏、保持唤醒这些插件的页从那里推进去
         ("plugins", "插件", "\uEA86"),
+        // 片段（PLAN-v29 C1，mac SnippetsTab；PLAN-v48 起是插件，同 mac 排在插件最前面）
+        ("snippets", "片段", FeatureIcons.Snippets),
         ("notes", "便签", FeatureIcons.Notes),
         ("reminders", "提醒", FeatureIcons.Reminders),
         ("statusScreen", "状态屏", FeatureIcons.StatusScreen),
@@ -149,11 +149,11 @@ internal sealed partial class SettingsWindow : Window
             "密钥", "银行卡", "清空", "退出", "锁屏", "排除", "应用", "收藏", "收藏夹", "密码", "敏感", "标题", "透镜", "单击",
             "双击", "点击", "粘贴", "位置", "面板位置", "鼠标", "跟随鼠标", "上次位置", "面板大小", "恢复默认大小", "宽度", "行数",
         },
-        // 片段（PLAN-v29 C1，mac SettingsPage.snippets 的词；「片段」从剪贴板的词里挪过来）
+        // 片段（PLAN-v29 C1，mac SettingsPage.snippets 的词；「片段」从剪贴板的词里挪过来；PLAN-v48 起是插件）
         ["snippets"] = new[]
         {
             "片段", "模板", "常用语", "关键词", "展开", "自动展开", "替换", "缩写", "文本扩展", "文字替换", "邮箱", "签名", "占位符", "填空",
-            "光标", "不展开", "输入法",
+            "光标", "不展开", "密码管理器", "输入法", "插件", "移除",
         },
         ["launcher"] = new[]
         {
@@ -2186,7 +2186,7 @@ internal sealed partial class SettingsWindow : Window
             // 便签（PLAN-v13）：没有账本，第一次合在选文件夹时已经问过，勾上不再问
             AddSyncPart(Core.Notes.NoteSyncFolder.NotesPart, T("便签"), T("连同正文里的图片"), Feature.Notes,
                 settings.SyncNotes, value => settings.SyncNotes = value, 0);
-            // 剪贴板、片段哪个开着都同步（PLAN-v29 C1，mac clipsDetail）
+            // 剪贴板开着、片段插件添加着，哪个都同步（PLAN-v29 C1、PLAN-v48，mac clipsDetail）
             AddSyncPart(Core.Sync.ClipSync.Kind, T("片段和收藏"), T("文字的片段、收藏和收藏夹；图片和文件的收藏不同步"), Feature.Clipboard,
                 settings.SyncClips, value => settings.SyncClips = value, others, also: Feature.Snippets);
             AddSyncPart(Core.Sync.VocabularySync.Kind, T("生词本"), T("翻译里收藏的词句"), Feature.Translate,
@@ -2257,8 +2257,9 @@ internal sealed partial class SettingsWindow : Window
             return detail;
         }
 
-        return also is { } second
-            ? T("{0}和{1}都关着，先不同步；到 设置 › 通用 › 功能 里打开就接着同步", Features.Title(feature), Features.Title(second))
+        return also is not null
+            // 跟着两个的只有「片段和收藏」：剪贴板是功能、片段是插件（PLAN-v48，mac clipsDetail）
+            ? T("剪贴板关着、片段插件没添加，先不同步；打开剪贴板或添加片段插件就接着同步")
             : Features.IsPlugin(feature)
                 // 便签、提醒、状态屏是插件（PLAN-v44 复查，mac partDetail 插件那句）
                 ? T("{0}插件没添加，先不同步；到 设置 › 插件 里添加就接着同步", Features.Title(feature))
@@ -6145,7 +6146,9 @@ internal sealed partial class SettingsWindow : Window
         ? "general"
         : Features.ForHotKey(action) switch
         {
-            Feature.Clipboard or Feature.Snippets => "clipboard",
+            Feature.Clipboard => "clipboard",
+            // 片段是插件（PLAN-v48）：归「记录与提醒」那一组的颜色（mac HotKeyAction.color = 功能那一页的颜色）
+            Feature.Snippets => "snippets",
             Feature.Launcher => "launcher",
             Feature.Translate => "translate",
             Feature.StatusScreen => "statusScreen",

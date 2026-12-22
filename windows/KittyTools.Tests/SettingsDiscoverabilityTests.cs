@@ -11,7 +11,7 @@ public sealed class SettingsDiscoverabilityTests
 {
     private static readonly string[] Pages =
     {
-        "general", "clipboard", "snippets", "launcher", "translate", "screenshot", "record", "notes", "reminders", "statusScreen", "keepAwake",
+        "general", "clipboard", "launcher", "translate", "screenshot", "record", "snippets", "notes", "reminders", "statusScreen", "keepAwake",
         "bluetoothSnooze", "smoothScroll", "appShortcuts", "finderMenu", "hotkeys", "about",
     };
 
