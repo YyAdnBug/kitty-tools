@@ -2,8 +2,8 @@
 // 顶栏（N6，对标 Bob）：两个 28 pt 语言胶囊（显示实际语言，自动时带「自动」标签）+ 圆形互换钮（转半圈，两个胶囊
 // 按 glide 交换位置，体检 B26），右边只有复制即译开着时的品牌粉状态胶囊（点一下关掉）、图钉、「⋯」菜单
 // （翻译历史 ⌘Y、条数、清空与导出、复制即译、截图翻译盖回原图、设置 ⌘,）；
-// 原文卡片（15 pt，↩ 就是翻译，⇧↩ / ⌘↩ 换行；只在出乎所选时写一行方向说明；平时中性，点进去改字才亮焦点环，美化 V7）
-// + 原文操作（朗读、复制、记成便签（产品体检 C7，便签开着时）、清空、收藏、划词来的可「替换原文」、截图翻译来的可「盖回原图」），
+// 原文卡片（15 pt，一行起步、跟着字数长到四行，再多在里面滚；↩ 就是翻译，⇧↩ / ⌘↩ 换行；只在出乎所选时写一行方向说明；平时中性，点进去改字才亮焦点环，美化 V7）
+// + 有字才出来的原文操作（朗读、复制、记成便签（产品体检 C7，便签开着时）、清空、收藏、划词来的可「替换原文」、截图翻译来的可「盖回原图」），
 // 没有常驻「翻译」按钮（N5）：原文改过还没重译时右下角才弹出品牌粉「翻译 ↩」胶囊（pop），开始翻译就收回（settle）；
 // 下方是各服务结果卡片（折叠状态记住；折叠着的不自动翻译，点开才翻；查单个词时最上面多一张系统词典卡）。翻译历史（N7，HistoryView）整块替换结果区，
 // 开 / 关时只有这块 settle 交叉淡变、原文区不动。高度随内容伸缩（Bob 的做法：只让人拖宽度），结果卡不超过三张时
@@ -48,6 +48,14 @@ struct TranslatePanelView: View {
   @State private var sourceFocused = false
   /// 原文框里输入法正在组字（组着的字还没进 sourceText）：占位先藏起来（issue #16）
   @State private var sourceComposing = false
+  /// 组字时原文框里的整段字（含拼音）：拼音打到折行了框也跟着长
+  @State private var sourceDraft = ""
+  /// 原文输入区多高：跟着字数，一行到四行（界面做减法 A5）
+  @State private var sourceHeight: CGFloat = 0
+  /// 超过四行、要在框里滚
+  @State private var sourceOverflows = false
+  /// 三层里前两层的宽（= 浮窗宽）：量原文折几行用
+  @State private var chromeWidth = Self.defaultWidth
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(Island.self) private var island: Island?
 
@@ -59,10 +67,11 @@ struct TranslatePanelView: View {
       }
       .padding(.horizontal, 12)
       .padding(.top, 12)
-      .onGeometryChange(for: CGFloat.self) {
-        $0.size.height
+      .onGeometryChange(for: CGSize.self) {
+        $0.size
       } action: {
-        chromeHeight = $0
+        chromeHeight = $0.height
+        chromeWidth = $0.width
       }
       // 历史打开时整块替换结果区（材质半透明，叠在上面会透出下面的内容）；开 / 关只让这块 settle 交叉淡变
       ZStack {
@@ -324,13 +333,28 @@ struct TranslatePanelView: View {
 
   // MARK: 原文区
 
+  /// 原文输入区的左右缩进：7 + NSTextView 自己的 lineFragmentPadding 5 = 12，文字左缘和下面卡片里的字同一条线
+  private static let sourceInset: CGFloat = 7
+
+  /// 决定原文输入区多高的几样：变了才重新量（出字时 body 每来一段字算一次，不在里面量）
+  private struct SourceMeasure: Equatable {
+    let text: String
+    let fontSize: CGFloat
+    let width: CGFloat
+  }
+
+  /// 原文框里有字（组着字也算）：占位藏起来
+  private var hasSource: Bool { !coordinator.sourceText.isEmpty || sourceComposing }
+  /// 原文框底下那排按钮：有字才出来（界面做减法 A5）。字删光了、译文还在时也留着（收藏、替换原文、盖回原图说的是译文）
+  private var showsSourceBar: Bool { hasSource || coordinator.primaryResult != nil }
+
   private var sourceArea: some View {
     VStack(alignment: .leading, spacing: 6) {
       // 历史开着时焦点在原文框里按 Esc：先关历史（不然会直接关掉浮窗）
-      // 左右不加内边距，文字缩进在 horizontalInset 里（7 + NSTextView 自己的 lineFragmentPadding 5 = 12，
-      // 文字左缘和下面卡片里的字同一条线）：滚动条贴原文框右边
+      // 左右不加内边距，文字缩进在 horizontalInset 里：滚动条贴原文框右边
       SourceTextView(
-        text: $coordinator.sourceText, fontSize: 15 * fontScale, horizontalInset: 7,
+        text: $coordinator.sourceText, fontSize: 15 * fontScale, horizontalInset: Self.sourceInset,
+        showsScroller: sourceOverflows,
         onCancel: coordinator.showsHistory ? { coordinator.showsHistory = false } : nil
       ) {
         coordinator.start()
@@ -342,18 +366,31 @@ struct TranslatePanelView: View {
         sourceComposing = $0
       } onUserEdit: {
         if !coordinator.sourceTouched { coordinator.sourceTouched = true }
+      } onDraft: {
+        sourceDraft = $0
       }
-      .frame(height: 76)
+      .frame(height: sourceHeight)
+      .onChange(
+        of: SourceMeasure(
+          text: sourceComposing ? sourceDraft : coordinator.sourceText, fontSize: 15 * fontScale,
+          width: chromeWidth - 24), initial: true
+      ) { _, measure in
+        (sourceHeight, sourceOverflows) = SourceTextView.fit(
+          measure.text, fontSize: measure.fontSize, width: measure.width,
+          horizontalInset: Self.sourceInset, maxLines: 4)
+      }
       .overlay(alignment: .topLeading) {
         // 划词没取到文字时换一句说明（体检 A16，同一句也播报给 VoiceOver），开始输入就换回平时的。
         // 位置就是输入的第一个字的位置（左 12 = 上面的 7 + 5，上 6 = SourceTextView 的 textContainerInset）：一打字不跳
-        if coordinator.sourceText.isEmpty && !sourceComposing {
+        if !hasSource {
           Text(coordinator.missedSelection ? "没取到选中的文字，可以直接输入或粘贴" : "输入或粘贴文字，↩ 翻译，⇧↩ 换行")
             .font(.system(size: 15 * fontScale))
             .foregroundStyle(.tertiary)
             .padding(.leading, 12)
             .padding(.top, 6)
             .allowsHitTesting(false)
+            // 一打字当场没（跟着下面那条动画淡出的话，会和第一个字、拼音叠在一起半秒，issue #16）
+            .transition(.asymmetric(insertion: .opacity, removal: .identity))
         }
       }
       if let note = directionNote {
@@ -361,100 +398,109 @@ struct TranslatePanelView: View {
           .padding(.horizontal, 12)
           .transition(.opacity)
       }
-      HStack(spacing: 12) {
-        Group {
-          // 原文是一个英文词时放真人发音（设置里的口音，R3），别的用系统声音
-          let word = englishWord(coordinator.sourceText)
-          let key =
-            word.map { Speaker.key(word: $0, accent: Speaker.preferredAccent) }
-            ?? coordinator.sourceText
-          Button {
-            if let word {
-              speaker.toggleWord(word)
-            } else {
-              speaker.toggle(
-                coordinator.sourceText,
-                language: coordinator.fixedSource ?? coordinator.detected)
+      if showsSourceBar {
+        HStack(spacing: 12) {
+          Group {
+            // 原文是一个英文词时放真人发音（设置里的口音，R3），别的用系统声音
+            let word = englishWord(coordinator.sourceText)
+            let key =
+              word.map { Speaker.key(word: $0, accent: Speaker.preferredAccent) }
+              ?? coordinator.sourceText
+            Button {
+              if let word {
+                speaker.toggleWord(word)
+              } else {
+                speaker.toggle(
+                  coordinator.sourceText,
+                  language: coordinator.fixedSource ?? coordinator.detected)
+              }
+            } label: {
+              SpeakerLabel(title: "朗读原文", isSpeaking: speaker.speaking == key)
             }
-          } label: {
-            SpeakerLabel(title: "朗读原文", isSpeaking: speaker.speaking == key)
-          }
-          .symbolEffect(
-            .variableColor.iterative.reversing,
-            isActive: speaker.speaking == key && !coordinator.sourceText.isEmpty)
-          Button("复制原文", systemImage: "doc.on.doc") {
-            Paster.write(string: coordinator.sourceText, record: true)
-            island?.show("已复制原文", detail: "\(Island.excerpt(coordinator.sourceText))")
-          }
-          if notesOn {
-            Button("记成便签", systemImage: HotKeyAction.noteFromSelection.symbol) {
-              coordinator.recordNote(coordinator.sourceText)
+            .symbolEffect(
+              .variableColor.iterative.reversing,
+              isActive: speaker.speaking == key && !coordinator.sourceText.isEmpty)
+            Button("复制原文", systemImage: "doc.on.doc") {
+              Paster.write(string: coordinator.sourceText, record: true)
+              island?.show("已复制原文", detail: "\(Island.excerpt(coordinator.sourceText))")
             }
+            if notesOn {
+              Button("记成便签", systemImage: HotKeyAction.noteFromSelection.symbol) {
+                coordinator.recordNote(coordinator.sourceText)
+              }
+            }
+            Button("清空", systemImage: "xmark.circle") { coordinator.beginInput() }
           }
-          Button("清空", systemImage: "xmark.circle") { coordinator.beginInput() }
-        }
-        .foregroundStyle(.secondary)
-        .disabled(coordinator.sourceText.isEmpty)
-        Spacer()
-        Button(
-          coordinator.isFavorite ? "取消收藏" : "收藏",
-          systemImage: coordinator.isFavorite ? "star.fill" : "star"
-        ) {
-          coordinator.toggleFavorite()
-        }
-        .foregroundStyle(coordinator.isFavorite ? Color(nsColor: .systemYellow) : .secondary)
-        .contentTransition(.symbolEffect(.replace))
-        .symbolEffect(.bounce, value: coordinator.isFavorite)
-        .disabled(coordinator.primaryResult == nil)
-        .help("收藏这次翻译（⌘D），在历史里可以只看收藏")
-        // 查单个词时结果是一段释义、讲解卡是一段讲解（issue #35），都不能拿去替换
-        if coordinator.replaceSource != nil, !coordinator.isWordLookup, !coordinator.primaryExplains
-        {
-          Button("替换原文", systemImage: "arrow.uturn.backward", action: replaceOriginal)
-            .labelStyle(.titleAndIcon)
-            .disabled(coordinator.primaryResult == nil)
-            .help("用第一个翻译成功的服务的译文替换原文（便签里选中的那一段，或原 App 里选中的文字）")
-        }
-        // 截图翻译来的（可发现性 H1）：另一种看法就在手边，不用去设置里找
-        if let shot = coordinator.overlayShot {
-          // 显式 key：设置里的选单项也叫「盖回原图」，英文那边是选项（On the Image），这里是动作
+          .foregroundStyle(.secondary)
+          .disabled(coordinator.sourceText.isEmpty)
+          Spacer()
           Button(
-            String(localized: "translate.overlayButton", defaultValue: "盖回原图"),
-            systemImage: "photo.on.rectangle.angled"
+            coordinator.isFavorite ? "取消收藏" : "收藏",
+            systemImage: coordinator.isFavorite ? "star.fill" : "star"
           ) {
-            coordinator.overlayOnShot(shot)
+            coordinator.toggleFavorite()
           }
-          .labelStyle(.titleAndIcon)
-          .help("把译文按原来的位置盖回刚才截的图上，钉在框选的原处")
+          .foregroundStyle(coordinator.isFavorite ? Color(nsColor: .systemYellow) : .secondary)
+          .contentTransition(.symbolEffect(.replace))
+          .symbolEffect(.bounce, value: coordinator.isFavorite)
+          .disabled(coordinator.primaryResult == nil)
+          .help("收藏这次翻译（⌘D），在历史里可以只看收藏")
+          // 查单个词时结果是一段释义、讲解卡是一段讲解（issue #35），都不能拿去替换
+          if coordinator.replaceSource != nil, !coordinator.isWordLookup,
+            !coordinator.primaryExplains
+          {
+            Button("替换原文", systemImage: "arrow.uturn.backward", action: replaceOriginal)
+              .labelStyle(.titleAndIcon)
+              .disabled(coordinator.primaryResult == nil)
+              .help("用第一个翻译成功的服务的译文替换原文（便签里选中的那一段，或原 App 里选中的文字）")
+          }
+          // 截图翻译来的（可发现性 H1）：另一种看法就在手边，不用去设置里找
+          if let shot = coordinator.overlayShot {
+            // 显式 key：设置里的选单项也叫「盖回原图」，英文那边是选项（On the Image），这里是动作
+            Button(
+              String(localized: "translate.overlayButton", defaultValue: "盖回原图"),
+              systemImage: "photo.on.rectangle.angled"
+            ) {
+              coordinator.overlayOnShot(shot)
+            }
+            .labelStyle(.titleAndIcon)
+            .help("把译文按原来的位置盖回刚才截的图上，钉在框选的原处")
+          }
+          // 没有常驻「翻译」按钮（N5）：↩ 就是翻译，原文改过、还没重译时才从右下角弹出来
+          if coordinator.needsTranslate {
+            // 实心胶囊按形状对角：离原文框右、下各 8（比图标那条线往外 4）
+            TranslateCapsule { coordinator.start() }
+              .padding(.trailing, -4)
+              .transition(
+                reduceMotion
+                  ? .opacity : .scale(scale: 0.6, anchor: .trailing).combined(with: .opacity))
+          }
         }
-        // 没有常驻「翻译」按钮（N5）：↩ 就是翻译，原文改过、还没重译时才从右下角弹出来
-        if coordinator.needsTranslate {
-          // 实心胶囊按形状对角：离原文框右、下各 8（比图标那条线往外 4）
-          TranslateCapsule { coordinator.start() }
-            .padding(.trailing, -4)
-            .transition(
-              reduceMotion
-                ? .opacity : .scale(scale: 0.6, anchor: .trailing).combined(with: .opacity))
-        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+        .font(.system(size: 13, weight: .medium))
+        .symbolRenderingMode(.hierarchical)
+        // 定高：胶囊弹出、收回时原文框不跟着变高
+        .frame(height: 24)
+        .animation(
+          (coordinator.needsTranslate ? Style.Motion.pop : .settle).animation(
+            reduced: reduceMotion),
+          value: coordinator.needsTranslate
+        )
+        // 左 10：朗读图标的字形在它的框里左边空 2，左缘正好落在 12（和原文同一条线）；右 12：星标和卡片右上角的按钮同一条线
+        .padding(.leading, 10)
+        .padding(.trailing, 12)
+        .transition(.opacity)
       }
-      .labelStyle(.iconOnly)
-      .buttonStyle(.borderless)
-      .font(.system(size: 13, weight: .medium))
-      .symbolRenderingMode(.hierarchical)
-      // 定高：胶囊弹出、收回时原文框不跟着变高
-      .frame(height: 24)
-      .animation(
-        (coordinator.needsTranslate ? Style.Motion.pop : .settle).animation(reduced: reduceMotion),
-        value: coordinator.needsTranslate
-      )
-      // 左 10：朗读图标的字形在它的框里左边空 2，左缘正好落在 12（和原文同一条线）；右 12：星标和卡片右上角的按钮同一条线
-      .padding(.leading, 10)
-      .padding(.trailing, 12)
     }
     .padding(.top, 8)
     .padding(.bottom, 8)
     // 「检测到 X，仍按 Y 翻译」检测完才来：展开出来，不一下子把卡片往下推（5b C8）
     .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: directionNote)
+    // 折行、有字没字：框跟着长高，下面的卡片让开，不一跳一跳（A5）
+    .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: sourceHeight)
+    .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: hasSource)
+    .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: showsSourceBar)
     .modifier(
       InputBox(
         isFocused: Self.showsSourceFocus(
@@ -517,7 +563,7 @@ struct TranslatePanelView: View {
       }
       .padding(Self.emptyStateInset)
     } else if coordinator.cards.isEmpty {
-      EmptyState(symbol: "character.bubble", title: "划词、截图或输入后开始翻译") {
+      EmptyState(title: "划词、截图或输入后开始翻译") {
         VStack(spacing: 6) {
           ForEach(
             [HotKeyAction.selectionTranslate, .screenshotTranslate, .inputTranslate], id: \.self
@@ -537,7 +583,7 @@ struct TranslatePanelView: View {
           }
         }
       }
-      .padding(Self.emptyStateInset)
+      .padding([.horizontal, .top], Self.emptyStateInset)
     } else {
       ScrollView {
         VStack(spacing: 10) {

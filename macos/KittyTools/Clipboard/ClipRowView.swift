@@ -1,6 +1,7 @@
 // 剪贴板列表的一行（Lens Bar，mac-whisker §6 剪贴板）：40 pt，24 pt 图标块（色块 > 缩略图 > 来源 App 图标 + 代码角标
 // > 网站图标 / 种类图标），标题 13 regular 单行（代码 / JSON 用 SF Mono 12；有搜索词时从第一个命中处摘录、命中词黄底），
-// 右侧 11 pt「来源 · 多久前」（有备注时换成备注），再右是收藏夹 / 带格式 / 片段 / 收藏标记；
+// 右侧 11 pt 只写时间（shortTime：30秒、14:02、昨天；来源看左边的图标，名字在透镜里，取不到图标的才写在这里；有备注时换成备注），
+// 再右是收藏夹 / 带格式 / 片段 / 收藏标记；
 // 标题已经把整条文本原样显示全的（showsWholeText），透镜不再画第二遍、有搜索词也不摘录；
 // ⌘1–9 键帽只在按住 ⌘ 时出现。选中是列表背后一块滑动的中性高亮（透镜的底），行本身不填色、文字不反白；
 // 多选时最左边多一个品牌粉勾选圆，勾中的行品牌粉 0.14 底。选中行在它下面展开透镜（LensView）。
@@ -57,10 +58,11 @@ struct ClipRowView: View {
       width: min(max(pictureHeight * ratio, pictureHeight * 0.75), pictureHeight * 5),
       height: pictureHeight)
   }
-  /// 行内间距、左右内边距、右侧文字最宽：布局和 showsWholeText 的宽度预算共用
+  /// 行内间距、左右内边距、右侧文字最宽（带名字或备注的 / 只有时间的）：布局和 showsWholeText 的宽度预算共用
   private static let spacing: CGFloat = 10
   private static let padding: CGFloat = 10
   private static let trailingMax: CGFloat = 220
+  private static let timeMax: CGFloat = 92
 
   var body: some View {
     // 每一格都放在 40 高的一条里：普通行就是这一行；图片行平时居中（在 64 的正中），展开时顶对齐——图标块、右侧文字、
@@ -107,7 +109,11 @@ struct ClipRowView: View {
             .font(.system(size: 11))
             .lineLimit(1)
             .truncationMode(.tail)
-            .frame(maxWidth: Self.trailingMax, alignment: .trailing)
+            // 只有时间时按字宽（带 maxWidth 的有多少占多少，短短一个「30秒」也占满 220），省下的给标题
+            .frame(
+              maxWidth: Self.showsOnlyTime(item, form: form, picture: picture)
+                ? nil : Self.trailingMax, alignment: .trailing
+            )
             .layoutPriority(1)
           if let groupName {
             Text(groupName)
@@ -211,7 +217,8 @@ struct ClipRowView: View {
   /// 标题已经把整条文本原样显示出来了：去掉首尾空白后和标题一字不差（一行，没有被压成一个空格的连续空白），
   /// 而且标题列最窄时也放得下。这时透镜不再把同一句话画第二遍（Lens.bodyHeight 给 0，只剩元信息行），
   /// 有搜索词时标题也不摘录。透镜的高度进前缀和，所以只看条目自己的数据（纯函数，不读时间、修饰键、系统设置）：
-  /// ⌘数字键帽和常显的滚动条都当它在——真的标题列只会比这里算的宽（352 – 406 pt 减去标记；
+  /// ⌘数字键帽和常显的滚动条都当它在，时间按最长的写法算——真的标题列只会比这里算的宽（右侧带名字或备注时 352 – 406 pt、
+  /// 只有时间时多 128，再减去标记；
   /// ClipboardPanelTests.wholeTitleIsNotTruncated 把行画出来对过）。
   /// ponytail: 收藏夹筛选为「全部」时行尾多一个收藏夹胶囊，没算进来：收藏夹名超过三个字、标题又贴着上限时
   /// 会被截掉几个字（⌘Y 看全文）；真碰到再把收藏夹名的宽度传进来
@@ -219,7 +226,8 @@ struct ClipRowView: View {
     // 标题列再宽也放不下 400 字节（最窄的字母也有 3 pt 多）；长文本不在这里整段去空白
     guard item.kind == .text, let text = item.text, text.utf8.count <= 400 else { return false }
     let key = WholeTextKey(
-      text: text, rich: item.richType != nil, snippet: item.isSnippet, favorite: item.favorite)
+      text: text, rich: item.richType != nil, snippet: item.isSnippet, favorite: item.favorite,
+      onlyTime: showsOnlyTime(item, form: nil))
     if let cached = wholeTexts[item.id], cached.key == key { return cached.shows }
     let shows = measureWholeText(item, text: text)
     wholeTexts[item.id] = (key, shows)
@@ -232,6 +240,7 @@ struct ClipRowView: View {
     let rich: Bool
     let snippet: Bool
     let favorite: Bool
+    let onlyTime: Bool
   }
 
   /// showsWholeText、行标题按条目缓存（美化与提速 P3）：有搜索词时每一行的标题都要问一次、透镜高度也要，
@@ -257,12 +266,14 @@ struct ClipRowView: View {
   private static func measureWholeText(_ item: ClipItem, text: String) -> Bool {
     let title = title(of: item)
     guard title == text.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }
+    // 颜色的左边是色块、右边写名字（只看正文就知道，缓存的钥匙里不用另记）
+    let onlyTime = showsOnlyTime(item, form: ContentForm.color(in: text) == nil ? nil : .color)
     // 标题列最窄时：行宽 − 常显的滚动条 16 − 左右内边距 − 图标块 − 三处固定间距（图标后、Spacer 两边）
-    // − Spacer 最窄 8 − 右侧文字那一格（带 maxWidth 的 frame 有多少占多少，字再短也占满 220）
+    // − Spacer 最窄 8 − 右侧文字那一格（名字、备注的字再短也占满 220；只有时间的按最长的写法算）
     // − ⌘数字键帽（⌘9 约 27.4）连它前面的间距
     var room =
       ClipboardPanelView.width - 2 * ClipboardPanelView.inset - 16 - 2 * padding - IconTile.side
-      - 3 * spacing - 8 - trailingMax - (spacing + 28)
+      - 3 * spacing - 8 - (onlyTime ? timeMax : trailingMax) - (spacing + 28)
     // 标记各连它前面的间距（星标没收藏时连间距都不占）；宽度是 SF Symbols 实测后取整：带格式 23、片段 14、星标 15
     if item.richType != nil { room -= spacing + 24 }
     if item.isSnippet { room -= spacing + 16 }
@@ -273,16 +284,60 @@ struct ClipRowView: View {
     return ceil(width) <= room
   }
 
-  /// 右侧：有备注时是备注（Style.noteText，所有条目都能写，体检 A3），否则「来源 · 多久前」（Style.metaText）
+  /// 右侧：有备注时是备注（Style.noteText，所有条目都能写，体检 A3），否则是时间（Style.metaText）。来源只说一次
+  /// （界面做减法 A3，2026-12-22）：图标已经在左边，名字留给透镜；左边不是来源图标的才在时间前面写名字。旁白照旧念全
   @ViewBuilder private var trailing: some View {
     if let note = item.note, !note.isEmpty {
       Text(note).foregroundStyle(Style.noteText)
     } else {
-      // 跟着界面语言（Locale.current）：「31秒钟前」/「31 seconds ago」
-      let ago = item.copiedAt.formatted(.relative(presentation: .named))
-      Text([item.sourceTitle, ago].compactMap { $0 }.joined(separator: " · "))
+      let name = Self.namesSource(item, form: form, picture: picture) ? item.sourceTitle : nil
+      Text([name, Self.shortTime(item.copiedAt)].compactMap { $0 }.joined(separator: " · "))
         .foregroundStyle(Style.metaText)
+        .accessibilityLabel(
+          [item.sourceTitle, item.copiedAt.formatted(.relative(presentation: .named))]
+            .compactMap { $0 }.joined(separator: " · "))
     }
+  }
+
+  /// 行右侧写了来源的名字（透镜里就不再写）：没有备注、有名字、左边又看不到来源的图标——取不到（别的设备上复制的、App 已经
+  /// 删了），或者那一格画的是别的（IconTile：颜色是色块，图没有另占一格（picture）时是缩略图）
+  static func namesSource(_ item: ClipItem, form: ContentForm?, picture: Bool = false) -> Bool {
+    (item.note ?? "").isEmpty && item.sourceTitle != nil
+      && (form == .color || (item.kind == .image && !picture)
+        || AppIcons.icon(for: item.sourceBundleID) == nil)
+  }
+
+  /// 行右侧只有时间
+  private static func showsOnlyTime(
+    _ item: ClipItem, form: ContentForm?, picture: Bool = false
+  ) -> Bool {
+    (item.note ?? "").isEmpty && !namesSource(item, form: form, picture: picture)
+  }
+
+  /// 行、卡片上的时间，越短越好：刚刚、30秒、5分钟，今天更早的写几点（14:02），再早写昨天、9月25日（跨年带年份）。
+  /// 跟着界面语言（Locale.current）：英文是 30s、5m、2:02 PM、Yesterday、Sep 25
+  static func shortTime(_ date: Date, now: Date = .now) -> String {
+    let seconds = Int(max(0, now.timeIntervalSince(date)))
+    let calendar = Calendar.current
+    switch seconds {
+    case ..<10: return String(localized: "刚刚")
+    case ..<60:
+      return Duration.seconds(seconds).formatted(.units(allowed: [.seconds], width: .narrow))
+    case ..<3600:
+      // 先去掉零头：units 会四舍五入，59 分 40 秒写成 60 分钟
+      return Duration.seconds(seconds / 60 * 60)
+        .formatted(.units(allowed: [.minutes], width: .narrow))
+    default: break
+    }
+    if calendar.isDate(date, inSameDayAs: now) {
+      return date.formatted(.dateTime.hour().minute())
+    }
+    if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+      calendar.isDate(date, inSameDayAs: yesterday)
+    {
+      return String(localized: "昨天")
+    }
+    return LensView.exactDay(date, now: now)
   }
 }
 

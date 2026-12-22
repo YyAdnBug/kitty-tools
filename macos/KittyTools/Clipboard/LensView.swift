@@ -186,21 +186,11 @@ struct LensView: View {
     return attributed
   }
 
-  /// 「代码 · 70 字 · 14:02 · [图标] Xcode」，JSON 右边多一个「原文 / 美化」（默认美化，按钮写「原文」，体检 A10）。
-  /// 来源前面那个「·」和前面几个是同一种写法（空格 · 空格，并在同一段字里）：单独放一个 Text 再靠 HStack 的间距隔开的话，
-  /// 它两边比前面的宽一倍
+  /// 「代码 · 70 字 · 14:02 · Xcode」，JSON 右边多一个「原文 / 美化」（默认美化，按钮写「原文」，体检 A10）。
+  /// 来源在这里只写名字：图标在行首；行右侧已经写了名字的（左边看不到来源的图标，ClipRowView.namesSource）这里不再写
   private var meta: some View {
-    let icon = AppIcons.icon(for: item.sourceBundleID)
-    let hasSource = icon != nil || item.sourceName != nil
-    return HStack(spacing: 0) {
-      Text(hasSource ? metaText + " · " : metaText).lineLimit(1)
-      if let icon {
-        Image(nsImage: icon).resizable().frame(width: 16, height: 16).accessibilityHidden(true)
-          .padding(.trailing, 6)
-      }
-      if let name = item.sourceTitle {
-        Text(name).lineLimit(1)
-      }
+    HStack(spacing: 0) {
+      Text(metaText).lineLimit(1)
       Spacer(minLength: 8)
       if form == .json {
         Button(model.prettyJSON ? "原文" : "美化") { model.prettyJSON.toggle() }
@@ -227,8 +217,12 @@ struct LensView: View {
           localized: "clipboard.lens.fileCount", defaultValue: "\(item.filePaths?.count ?? 0) 个",
           comment: "透镜元信息里文件条目有几个文件")
       }
-    return [Lens.typeTitle(item, form: form), detail, Self.exactTime(item.copiedAt)]
-      .compactMap { $0 }.joined(separator: " · ")
+    return [
+      Lens.typeTitle(item, form: form), detail, Self.exactTime(item.copiedAt),
+      ClipRowView.namesSource(item, form: form, picture: imageRows && item.kind == .image)
+        ? nil : item.sourceTitle,
+    ]
+    .compactMap { $0 }.joined(separator: " · ")
   }
 
   /// 「70 字」（透镜、⌘Y 大卡的元信息同一个）
@@ -241,11 +235,14 @@ struct LensView: View {
   static func exactTime(_ date: Date) -> String {
     let time = date.formatted(.dateTime.hour().minute())
     if Calendar.current.isDateInToday(date) { return time }
-    let day =
-      Calendar.current.isDate(date, equalTo: .now, toGranularity: .year)
+    return "\(exactDay(date)) \(time)"
+  }
+
+  /// 9月25日（跨年带年份）
+  static func exactDay(_ date: Date, now: Date = .now) -> String {
+    Calendar.current.isDate(date, equalTo: now, toGranularity: .year)
       ? date.formatted(.dateTime.month().day())
       : date.formatted(.dateTime.year().month().day())
-    return "\(day) \(time)"
   }
 }
 

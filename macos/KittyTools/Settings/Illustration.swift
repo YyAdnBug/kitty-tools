@@ -1,6 +1,6 @@
 // 设置里的探头猫（2026-12-09 设置焕新 A6）：和 App 图标是同一只，趴在界面上的东西的上沿往下看——空列表时趴在那块分组框上、
 // 引导最后一屏趴在快捷键那张卡片的右上角（用户在对比页 cat-v3 选的；之前带圆底、不带底的整幅插图都像贴上去的一张图，作废）。
-// 关于页放 App 图标本身，不放它。矢量资源由 macos/brand-icons.swift 分层出（KittyPeek…，同一块画布，叠起来正好对齐）。
+// 面板里「这里还没有东西」的空状态也是它，静静趴在底边（EmptyState，still：不冒头、不眨眼）。关于页放 App 图标本身，不放它。矢量资源由 macos/brand-icons.swift 分层出（KittyPeek…，同一块画布，叠起来正好对齐）。
 // 会动（用户「要丝滑、主流的做法、看起来真实」）：弹簧 + 预备动作 + 跟随动作——
 //   探头：出现时头从框沿后面冒上来（先沉一下再起），爪子晚一拍搭上框沿、落下时轻轻压一下；耳朵比头晚一拍晃一下再停
 //   眨眼：闭得快（0.06 s）、睁得慢（0.12 s），间隔 2.8–5.5 s 随机，偶尔连眨两下、偶尔顺带抖一下耳朵
@@ -22,6 +22,8 @@ struct PeekingCat: View {
   var gaze: CGPoint? = nil
   /// 每变一次点一下头（引导里打上一个勾）
   var nods = 0
+  /// 只静静趴着，什么都不动（面板的空状态：干活的地方不抢眼）
+  var still = false
 
   /// 画布 664 × 498（brand-icons.swift 的 peekBox），框沿在 460
   nonisolated static let canvas = CGSize(width: 664, height: 498)
@@ -45,7 +47,7 @@ struct PeekingCat: View {
   private var scale: CGFloat { width / Self.canvas.width }
   private var height: CGFloat { Self.height(width: width) }
   /// 会动吗：减弱动态效果、截图自检（窗口不在前台）时停在静止的样子
-  private var animates: Bool { !reduceMotion && appearsActive }
+  private var animates: Bool { !still && !reduceMotion && appearsActive }
 
   var body: some View {
     ZStack(alignment: .topLeading) {
