@@ -217,6 +217,33 @@ public static class SwitcherRules
             .ToList();
     }
 
+    // ---- 启动器里的那几行
+
+    /// <summary>启动器里最多列几扇（mac windowLimit）。</summary>
+    public const int LauncherLimit = 6;
+
+    /// <summary>启动器搜到的窗口（rows 是 ToLauncher 建好的、按最近用过排）：对得好的在前，一样好的保持原来的先后。</summary>
+    public static List<(LauncherItem Item, double Score)> LauncherMatches(IReadOnlyList<LauncherItem> rows, string query)
+        => rows.Select(row => (Item: row, Score: LauncherMatch.Score(query, row)))
+            .Where(row => row.Score > 0)
+            .OrderByDescending(row => row.Score)
+            .Take(LauncherLimit)
+            .ToList();
+
+    /// <summary>
+    /// 窗口和菜单项排进启动器的结果：head 是本地结果那一段，tail 是浏览历史、补全提示、兜底搜索那一段。有本地结果时窗口接在它们后面、
+    /// 菜单项前面；没有时，对得好的（词首以上，60 分起）排第一行——Enter 就切过去，切窗口不会误按什么——只是中间对上的排在兜底后面
+    /// （浏览器的标题长，要拿去网上搜的词常被它接住）。
+    /// </summary>
+    public static List<LauncherItem> PlaceInLauncher(
+        IReadOnlyList<LauncherItem> head, IReadOnlyList<(LauncherItem Item, double Score)> windows,
+        IReadOnlyList<LauncherItem> menus, IReadOnlyList<LauncherItem> tail)
+    {
+        var strong = windows.Where(window => head.Count == 0 && window.Score >= 60).Select(window => window.Item).ToList();
+        var others = windows.Skip(strong.Count).Select(window => window.Item).Concat(menus).ToList();
+        return strong.Concat(MenuSearch.Place(head, others, tail)).ToList();
+    }
+
     // ---- 按键
 
     /// <summary>

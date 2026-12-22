@@ -189,7 +189,8 @@ internal static class KindTile
         LauncherKind.Ip => Glyphs.Port,
         LauncherKind.Script => Glyphs.Code,
         LauncherKind.MenuItem => FeatureIcons.AppShortcuts,
-        LauncherKind.Window => FeatureIcons.DockPreview,
+        // 字体图标（mac macwindow）：Ctrl+K 的动作表也画它，那里画不了功能图标的路径
+        LauncherKind.Window => Glyphs.WindowStack,
         _ => Glyphs.App,
     };
 

@@ -179,6 +179,7 @@ internal sealed partial class LauncherModel
         _executedFile = false;
         UserMovedSelection = false;
         PrepareMenus();
+        ForgetWindows();
         LauncherOpeners.ForgetBrowsers();
         ResetIp();
         var keeps = _keptAt != 0 && Environment.TickCount64 - _keptAt <= KeepQueryMs && _keptQuery.Trim().Length > 0;
@@ -291,6 +292,7 @@ internal sealed partial class LauncherModel
         _forgotten = null;
         _bareHome = false;
         ForgetMenusLater();
+        ForgetWindows();
         _targetsCts?.Cancel();
         _filesCts?.Cancel();
         _targets = null;
@@ -620,12 +622,16 @@ internal sealed partial class LauncherModel
         var settingRows = SettingsIndex.LauncherRows(trimmed, SettingsWindow.SearchablePages(), SettingsWindow.Shown);
         // 前台程序的菜单项（PLAN-v32，mac N3）：同书签至少 2 个字才搜；排在本地结果后面、浏览历史前面，本地结果一条都没有时排到兜底后面
         var menus = longEnough ? MenuMatches(trimmed) : new List<LauncherItem>();
+        // 开着的窗口（PLAN-v55，归窗口切换器插件）：同上至少 2 个字；排在哪在 SwitcherRules.PlaceInLauncher
+        var windows = longEnough ? WindowMatches(trimmed) : new List<(LauncherItem Item, double Score)>();
         // 脚本的那几行：排在普通结果前面，下载来没看过的接在后面；列表没跑成、下面又有别的结果时那行错误不留
         // （mac startList 看别的全部、自己过滤的看本地结果；兜底的网页搜索不算，所以这里不带它）
         var (leading, trailing) = invocation is null
             ? (Array.Empty<LauncherItem>(), Array.Empty<LauncherItem>())
             : ScriptText.InvocationPlacement(scriptRows, trusted: !invocation.Script.IsDownloaded, scriptFailed,
-                invocation.Script.Filters ? ordered : ordered.Concat(menus).Concat(beforeFallback).Concat(settingRows));
+                invocation.Script.Filters
+                    ? ordered
+                    : ordered.Concat(windows.Select(window => window.Item)).Concat(menus).Concat(beforeFallback).Concat(settingRows));
         // 兜底那一组最后一行「在文件里搜「词」」（PLAN-v25 F15；PLAN-v41 照 mac 挪到网页兜底后面：没有本地结果时 Enter 照旧是网页搜索）：
         // Enter 换成「空格 + 词」进文件搜索；open 命令关掉了就不出；脚本的行也算结果（mac head.isEmpty）
         if (keywordItem is null && wantsFallback && !isExplicit && !secret && leading.Count + trailing.Count == 0 &&
@@ -635,7 +641,7 @@ internal sealed partial class LauncherModel
         }
 
         var tail = beforeFallback.Concat(fallback).Concat(settingRows).ToList();
-        return MenuSearch.Place(leading.Concat(ordered).Concat(trailing).ToList(), menus, tail)
+        return SwitcherRules.PlaceInLauncher(leading.Concat(ordered).Concat(trailing).ToList(), windows, menus, tail)
             .Where(item => !Hidden(item) && seen.Add(item.Id))
             .ToList();
     }
@@ -1733,6 +1739,9 @@ internal sealed partial class LauncherModel
                 break;
             case LauncherKind.MenuItem:
                 RunMenuItem(item);
+                break;
+            case LauncherKind.Window:
+                RunWindow(item);
                 break;
             case LauncherKind.Prompt:
                 if (item.Completion is { } completion)

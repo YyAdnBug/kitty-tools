@@ -875,7 +875,7 @@ public sealed partial class LauncherPanel : UserControl
                 }
 
                 break;
-            case LauncherKind.App when item.IconData is { Length: > 0 } data:
+            case LauncherKind.App or LauncherKind.Window when item.IconData is { Length: > 0 } data:
                 key = "app:" + item.Target;
                 bytes = data;
                 break;
@@ -892,8 +892,8 @@ public sealed partial class LauncherPanel : UserControl
                 key = "path:" + exe;
                 bytes = PathIcon(exe);
                 break;
-            case LauncherKind.MenuItem when item.IconPath is { } menuApp:
-                // 前台程序的菜单项（PLAN-v32）：那个程序的图标
+            case LauncherKind.MenuItem or LauncherKind.Window when item.IconPath is { } menuApp:
+                // 前台程序的菜单项（PLAN-v32）、开着的窗口（PLAN-v55）：那个程序的图标
                 key = "path:" + menuApp;
                 bytes = PathIcon(menuApp);
                 break;

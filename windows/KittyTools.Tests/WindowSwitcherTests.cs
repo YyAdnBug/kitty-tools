@@ -1,6 +1,6 @@
 // PLAN-v55 插件「窗口切换器」的纯函数（期望值照 mac WindowSwitcherTests，f50c5fbe；没有「没有窗口的 App」那一格，mac 的「已隐藏」当已最小化）：
 // 先后、筛选、合成一格、一开始选哪张、几种样式的排法、上下挪、搜索、哪几个键要按着、数字键。Windows 自己加的：前台换过来的先后怎么
-// 排成名次、面板里的键认成什么、低级钩子哪一下吞哪一下放、每一格在面板里的位置。启动器搜窗口用的副标题也在这里。
+// 排成名次、面板里的键认成什么、低级钩子哪一下吞哪一下放、每一格在面板里的位置。启动器搜窗口的副标题、挑哪几扇、排在哪也在这里。
 // 列窗口、活缩略图、切过去、钩子本身不测，见 HANDTEST。
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -271,6 +271,28 @@ public sealed class WindowSwitcherTests
         var item = SwitcherRules.ToLauncher(Window(1, 10));
         Assert.AreEqual((LauncherKind.Window, "1", "窗口 1"), (item.Kind, item.Target, item.Title));
         Assert.IsFalse(item.Kind.IsRecorded(), "不记使用、不能收藏");
+    }
+
+    /// <summary>启动器里排在哪（mac launcherListsWindows）：开头对上的是第一行，只是中间对上的排在兜底搜索后面；有本地结果时都接在后面。</summary>
+    [TestMethod]
+    public void LauncherPlacesWindows()
+    {
+        var rows = new[] { Named(43, "我的周报草稿", "Microsoft Word", 30), Named(42, "周报.docx", "Microsoft Word", 30), Named(44, "下载", "访达", 20) }
+            .Select(SwitcherRules.ToLauncher).ToList();
+        var windows = SwitcherRules.LauncherMatches(rows, "周报");
+        Assert.AreEqual("42 43", string.Join(" ", windows.Select(window => window.Item.Target)), "对得好的在前，不管谁刚用过");
+        Assert.AreEqual(0, SwitcherRules.LauncherMatches(rows, "xyzzy").Count);
+
+        LauncherItem Row(LauncherKind kind, string target) => new() { Kind = kind, Target = target };
+        string Placed(params LauncherItem[] head) => string.Join(" ", SwitcherRules
+            .PlaceInLauncher(head, windows, new[] { Row(LauncherKind.MenuItem, "菜单") }, new[] { Row(LauncherKind.Search, "搜") })
+            .Select(item => item.Target));
+        Assert.AreEqual("42 搜 43 菜单", Placed());
+        Assert.AreEqual("应用 42 43 菜单 搜", Placed(Row(LauncherKind.App, "应用")));
+
+        // 一样好的按最近用过（给来的先后），最多六扇
+        var many = Enumerable.Range(1, 8).Select(id => SwitcherRules.ToLauncher(Window(id, 10))).ToList();
+        Assert.AreEqual("1 2 3 4 5 6", string.Join(" ", SwitcherRules.LauncherMatches(many, "窗口").Select(window => window.Item.Target)));
     }
 
     // ---- 按键

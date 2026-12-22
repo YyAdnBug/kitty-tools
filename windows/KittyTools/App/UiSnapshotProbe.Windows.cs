@@ -3,6 +3,7 @@
 // 另外几扇小窗，这样拍不到，编的窗口也没有：卡片里画的是图标位；真的缩略图、角标、悬停的钮看手测。
 // 不装钩子、不注册快捷键、不动别的窗口。
 using KittyTools.Core;
+using KittyTools.Infrastructure;
 using Windows.Graphics;
 
 namespace KittyTools;

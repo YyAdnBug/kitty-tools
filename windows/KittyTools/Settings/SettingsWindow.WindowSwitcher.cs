@@ -4,6 +4,7 @@
 // 最小化的）、不列这些程序。mac 已经删掉界面的「更多」三项（卡片标题、角标、出现前等多久）和「没有窗口的 App」不做。
 // 切换器每次打开读一次设置，改了不用通知谁；换掉 Alt+Tab 存盘后 ShellRuntime 当场装上 / 摘掉键盘钩子。
 using KittyTools.Core;
+using KittyTools.Infrastructure;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
