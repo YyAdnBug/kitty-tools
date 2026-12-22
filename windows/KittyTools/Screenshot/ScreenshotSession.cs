@@ -107,6 +107,9 @@ internal sealed partial class ScreenshotSession
 
     public bool HasSelection => SelectionScreen is not null && Selection.Width >= 1 && Selection.Height >= 1;
 
+    /// <summary>只冻结了鼠标那块屏、别的屏照常显示（设置 › 截图「只冻结鼠标所在的屏幕」）：还没框选时点到别的程序就收起（遮罩 OnActivated）。</summary>
+    public bool LeavesScreensLive { get; private init; }
+
     public static void Start(ScreenshotMode mode)
     {
         if (_current is not null || TranslateHost.IsSelectionBusy)
@@ -142,7 +145,9 @@ internal sealed partial class ScreenshotSession
             NoticeHost.HideForCapture();
             using (DesktopIcons.HideIfEnabled())
             {
-                screens = ScreenCapture.CaptureAll(SettingsService.Current.ScreenshotCursor);
+                // 「只冻结鼠标所在的屏幕」开着时只有一块屏：别的屏照常显示，选区也跨不出这块屏（ScreenSpan 只认这一块）
+                screens = ScreenCapture.CaptureAll(
+                    SettingsService.Current.ScreenshotCursor, SettingsService.Current.CaptureFreezesPointerScreen);
             }
         }
         catch (Exception ex)
@@ -171,6 +176,7 @@ internal sealed partial class ScreenshotSession
             _sourceName = source,
             AutoTranslate = overlays,
             BeganAt = began,
+            LeavesScreensLive = SettingsService.Current.CaptureFreezesPointerScreen && screens.Count < ScreenCapture.Monitors().Count,
         };
         _current = session;
         // issue #80：抓屏、列窗口各用了多久；每块屏的大小和缩放（露出来用了多久见 screenshot.overlay-shown）

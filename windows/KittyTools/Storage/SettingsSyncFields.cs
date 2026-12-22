@@ -188,6 +188,7 @@ internal static class SettingsSyncFields
         Text("ScreenshotCopyAs", s => s.ScreenshotCopyAs, (s, v) => s.ScreenshotCopyAs = v ?? "image");
         Text("ScrollCaptureSpeed", s => s.ScrollCaptureSpeed, (s, v) => s.ScrollCaptureSpeed = v ?? "normal");
         Flag("ScreenshotKeepsColors", s => s.ScreenshotKeepsColors, (s, v) => s.ScreenshotKeepsColors = v);
+        Flag("CaptureFreezesPointerScreen", s => s.CaptureFreezesPointerScreen, (s, v) => s.CaptureFreezesPointerScreen = v);
         Flag("ScreenshotShowsHint", s => s.ScreenshotShowsHint, (s, v) => s.ScreenshotShowsHint = v);
         Flag("ScreenshotFindsWebElements", s => s.ScreenshotFindsWebElements, (s, v) => s.ScreenshotFindsWebElements = v);
         Flag("PinSelectsText", s => s.PinSelectsText, (s, v) => s.PinSelectsText = v);

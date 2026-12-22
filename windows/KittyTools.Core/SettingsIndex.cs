@@ -549,6 +549,7 @@ public static class SettingsIndex
         Row("screenshot.loupe", A, "框选时的放大镜", "放大镜,取色,色值", "ScreenshotLoupe");
         Row("screenshot.toolbar", A, "工具栏位置", "工具栏,靠右,居中,录制条", "ScreenshotToolbarAlign");
         Row("screenshot.keepsColors", A, "框选时保持屏幕原色", "原色,压暗,遮罩,取色", "ScreenshotKeepsColors");
+        Row("screenshot.pointerScreen", A, "只冻结鼠标所在的屏幕", "冻结,屏幕,副屏,多屏,外接屏,显示器,视频", "CaptureFreezesPointerScreen");
         Row("screenshot.elements", A, "悬停时识别", "元素,识别,悬停,窗口,网页,浏览器", "ScreenshotFindsElements", "ScreenshotFindsWebElements");
         Row("screenshot.pinText", A, "钉图上的字可以直接选", "钉图,选字", "PinSelectsText");
         Row("screenshot.joinLines", A, "识字后把同一段里的换行接起来", "识字,换行,二维码,条码", "OcrJoinLines");

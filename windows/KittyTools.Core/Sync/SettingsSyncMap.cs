@@ -204,6 +204,7 @@ public static class SettingsSyncMap
         Choice("screenshotCopyAs", "ScreenshotCopyAs", "image", "file");
         Choice("scrollCaptureSpeed", "ScrollCaptureSpeed", "slow", "normal", "fast");
         Flag("screenshotKeepsColors", "ScreenshotKeepsColors");
+        Flag("captureFreezesPointerScreen", "CaptureFreezesPointerScreen"); // 2026-12-20，两边同名同义
         // PLAN-v26 S1–S3（mac 0.10.x）；截图圆角两边默认不一样（D5），不同步
         Flag("screenshotShowsHint", "ScreenshotShowsHint");
         Flag("screenshotFindsWebElements", "ScreenshotFindsWebElements");

@@ -8,6 +8,34 @@
 
 条目编号不复用。行号按条目里写的那个提交。
 
+## 只冻结鼠标所在的屏幕（2026-12-20，审查方，0.6.0 发布之后）
+
+用户转来的反馈：副屏在放视频，在主屏上截图时副屏也被冻住、视频停了。用户同日「两边都加」：设置里一个开关，默认关。mac 同日做在 `origin/claude/freeze-one-screen`（还没并进 `macos`），
+键名 `captureFreezesPointerScreen`，两边同名同义、互相同步。代码在 `origin/claude/win-freeze-one-screen`（从 `windows` 8595ac5f 切的，一个提交）。
+
+### R248（P2）设置 › 截图 › 高级「只冻结鼠标所在的屏幕」 → 待核验（审查方写的、没编译，要两块屏）
+
+- **做了什么**：
+  - `Settings.CaptureFreezesPointerScreen`（默认关）；`ScreenCapture.CaptureAll(withCursor, pointerScreenOnly)`：开着、而且不止一块屏时，`GetCursorPos` + `MonitorFromPoint(MONITOR_DEFAULTTONULL)`
+    认出鼠标那块屏，只截它（认不出来就照旧截每块）。`ScreenshotSession.Start` 传进去，于是只有那块屏有遮罩，别的屏照常显示；`ScreenSpan` 只认这一块屏，选区自然跨不出去。
+    「截取上次区域」不开遮罩，没改。
+  - `ScreenshotSession.LeavesScreensLive`（开着、截到的屏比 `ScreenCapture.Monitors()` 少）：遮罩 `OnActivated` 收到 Deactivated 时，下一拍看前台——**还没选区**、前台不是自己的窗口（`ElementFinder.IsOwn`）就 `Finish()`，
+    同 mac「还没框选时点到别的屏就收起」；有选区、画了标注的不收，点回遮罩接着来。
+  - 设置页一行（`SettingsWindow.cs`，「框选时保持屏幕原色」下面，锚 `screenshot.pointerScreen`）、`SettingsIndex` 一行、同步对照表 `Flag("captureFreezesPointerScreen", "CaptureFreezesPointerScreen")` 和 `SettingsSyncFields`、
+    导出导入（`ArchiveService`，键名同 mac）、`SettingsSyncTests`（MacKeys 加一个、**Shared 136 → 137**）、英文三条写在 `L10nTable.Settings.cs`（mac 的英文导进来以后这里的盖过去）。
+  - **更新日志没写**（0.6.0 已经发了）：下一版的条目里加一条——「设置 › 截图 › 高级 能「只冻结鼠标所在的屏幕」：截图时只在那块屏上框选，其他屏幕照常显示、视频不停」/
+    “Settings › Screenshot › Advanced can “Freeze only the screen with the pointer”: you select on that screen while other screens stay live and videos keep playing”。
+  - `python3 windows/tools/l10n-mac.py --leaks` 在 Mac 上没有输出（在 0.6.0 之前的代码上跑的；并到 8595ac5f 后合并冲突只在 `SettingsIndex`、`ScreenshotSession` 的对象初始化、`SettingsSyncTests` 的条数）。
+- **Windows 那边要先核对的**：
+  - 编译：`MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONULL`（CsWin32，`NativeMethods.txt` 里早有 `MonitorFromPoint`、`GetCursorPos`、`GetForegroundWindow`）；`LeavesScreensLive` 是 `private init`、在 `Start` 的对象初始化里赋值（和 `BeganAt` 并排）。
+  - Deactivated 会不会在不该收的时候来：工具栏的弹层 / 下拉、文字标注的输入框、「另存为」对话框、翻译卡片——这些时候要么已经有选区，要么前台是自己的窗口，都不该收；真机上点一遍。
+  - 单测：`SettingsSyncTests`、`SettingsIndexTests`（锚只挂一次、键认得）、`L10nTests` 照旧过。
+- **要你们做**：走 HANDTEST 3460–3465（要两块屏）；截设置页这一行（中英各一张）。
+- **替用户定的**：
+  1. 挑屏按**鼠标**、不按「主屏」：主屏写死的话想截副屏就没法框；按鼠标两种都顾得到。
+  2. 开着时选区不跨屏（跨屏框选要几块屏都冻住，和这个开关的意思相反），设置的说明里写了。
+  3. 只有一块屏时这个开关什么都不变，不藏、不灰（同 mac）。
+
 ## PLAN-v38（跟上 mac 0.11.0，样式布局整体对齐 mac）核验总顺序（2026-12-11，审查方）
 
 用户 2026-12-11：「windows 的功能也要开始对齐 macos……直至全部完成，完成我会让 windows 验证」；开工后又说「注意整个样式和布局都要对齐 macOS。如果实在有不能对齐的就标注出来。

@@ -4303,6 +4303,13 @@ internal sealed partial class SettingsWindow : Window
                 settings.ScreenshotKeepsColors = value;
                 SettingsService.Save();
             }, T("框选时、选区外和悬停的窗口都是原来的颜色。")));
+        // 只冻结鼠标所在的屏幕（mac captureFreezesPointerScreen，2026-12-20）
+        Anchor("screenshot.pointerScreen", AddToggle(T("只冻结鼠标所在的屏幕"), T("其他屏幕照常显示，视频不停"),
+            settings.CaptureFreezesPointerScreen, value =>
+            {
+                settings.CaptureFreezesPointerScreen = value;
+                SettingsService.Save();
+            }, T("接了几块屏时有用：按快捷键时鼠标在哪块屏，就只在那块屏上框选，选区不跨屏；还没框选时点一下其他屏幕就收起。")));
         // 悬停时识别（PLAN-v28 X7：窗口里的元素、也认网页里的元素两个开关合成一个下拉，键不变、只写变了的那个）
         Anchor("screenshot.elements", AddCombo(T("悬停时识别"), T("停在侧栏、按钮上就框出那一块"), ElementChoice.Titles,
             ElementChoice.Index(settings.ScreenshotFindsElements, settings.ScreenshotFindsWebElements),
