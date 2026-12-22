@@ -518,6 +518,33 @@ struct MenuBarSectionsTests {
         == (511, nil))
   }
 
+  /// 15–26 两条线左右反了（2026-12-22 用户 26.7.4 的录屏：展开是 | magpie ‖ UU，收着时 ‖ 露在外面，往「收起」拖一律报挪不动）
+  @Test func crossedLines() {
+    func line(_ x: CGFloat, _ width: CGFloat = 24, y: CGFloat = 1000) -> CGRect {
+      CGRect(x: x, y: y, width: width, height: 24)
+    }
+    // 全部露着：| 在左、‖ 在右是反的；挨着也认得出；正着的不算
+    #expect(MenuBarSections.linesCrossed(hidden: line(900), always: line(960)))
+    #expect(MenuBarSections.linesCrossed(hidden: line(900), always: line(924)))
+    #expect(!MenuBarSections.linesCrossed(hidden: line(924), always: line(900)))
+    #expect(!MenuBarSections.linesCrossed(hidden: line(960), always: line(900)))
+    // 收着（| 撑开）：反的时 ‖ 露在它右边，正的时 ‖ 被推到屏幕外
+    #expect(MenuBarSections.linesCrossed(hidden: line(-2100, 3024), always: line(924)))
+    #expect(!MenuBarSections.linesCrossed(hidden: line(-2100, 3024), always: line(-2124)))
+    // 展开（‖ 撑开）：反的时 | 被推出去；正的时 | 在它右边
+    #expect(MenuBarSections.linesCrossed(hidden: line(-2124), always: line(-2100, 3024)))
+    #expect(!MenuBarSections.linesCrossed(hidden: line(924), always: line(-2100, 3024)))
+    // 没建、还没大小、不在同一条菜单栏上
+    #expect(!MenuBarSections.linesCrossed(hidden: line(900), always: nil))
+    #expect(!MenuBarSections.linesCrossed(hidden: line(900), always: line(960, 0)))
+    #expect(!MenuBarSections.linesCrossed(hidden: line(900), always: line(960, y: 0)))
+    // 位置写回时双线的一定更大（更靠左）；缺一个的照旧
+    #expect(MenuBarSections.orderedPositions(hidden: 500, always: 450) == (450, 500))
+    #expect(MenuBarSections.orderedPositions(hidden: 450, always: 500) == (450, 500))
+    #expect(MenuBarSections.orderedPositions(hidden: 450, always: nil) == (450, nil))
+    #expect(MenuBarSections.orderedPositions(hidden: nil, always: 500) == (nil, 500))
+  }
+
   @Test func rivalsAndApplicationsFolder() {
     #expect(MenuBarSections.isRival("com.surteesstudios.Bartender-setapp"))
     #expect(MenuBarSections.isRival("com.stonerl.Thaw.beta"))
@@ -1369,6 +1396,41 @@ struct MenuBarSectionsTests {
       MenuBarSections.landed(CGRect(x: 224, y: 0, width: 24, height: 37), .rightOf, of: neighbor))
     #expect(
       !MenuBarSections.landed(CGRect(x: 120, y: 0, width: 24, height: 37), .leftOf, of: neighbor))
+  }
+
+  /// 26 上松手后邻居滑着让位约半秒（2026-12-22 用户录屏）：滑的时候不下结论，贴上当场算成，停在别处才算没成
+  @Test func landingWaitsForTheNeighborToSlide() {
+    let icon = CGRect(x: 100, y: 0, width: 38, height: 24)
+    func line(_ x: CGFloat) -> CGRect { CGRect(x: x, y: 0, width: 24, height: 24) }
+    // 录屏里 | 从图标原来的位置一路滑到图标右边：中间每一次都是「再等」，不能在 200 ms 时当成没成
+    var sliding = MenuBarSections.Landing()
+    // 只取到差 2 点以外：再近就算挨上了
+    let steps = stride(from: CGFloat(100), to: 136, by: 1.5).map {
+      sliding.read(icon, .leftOf, of: line($0))
+    }
+    #expect(steps.count > 20)
+    #expect(steps.allSatisfy { $0 == nil })
+    #expect(sliding.read(icon, .leftOf, of: line(138)) == true)
+    // 停在图标左边 = 落到另一边去了：停够了才说没成
+    var wrong = MenuBarSections.Landing()
+    let reads = (0...MenuBarSections.Landing.stillReads).map { _ in
+      wrong.read(icon, .leftOf, of: line(76))
+    }
+    #expect(reads.dropLast().allSatisfy { $0 == nil })
+    #expect(reads.last == false)
+    // 停住了还差几点（塞不下别的图标）算挨着；窗口没了算没成
+    var near = MenuBarSections.Landing()
+    #expect((0...10).map { _ in near.read(icon, .leftOf, of: line(144)) }.last == true)
+    var gone = MenuBarSections.Landing()
+    #expect((0...10).map { _ in gone.read(nil, .leftOf, of: line(138)) }.last == false)
+  }
+
+  /// 落在自家的线旁边时往那一侧让 1 点，别的邻居正好按边
+  @Test func dropPointClearsOurLines() {
+    let line = CGRect(x: 200, y: 0, width: 24, height: 24)
+    #expect(MenuBarSections.dropX(.leftOf, of: line, inset: 1) == 199)
+    #expect(MenuBarSections.dropX(.rightOf, of: line, inset: 1) == 225)
+    #expect(MenuBarSections.dropX(.leftOf, of: line, inset: 0) == 200)
   }
 
   @Test func visibleSlotIsOnTheUsersScreenOnly() {

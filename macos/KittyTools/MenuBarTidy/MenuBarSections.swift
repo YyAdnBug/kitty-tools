@@ -243,6 +243,22 @@ nonisolated enum MenuBarSections {
     }
   }
 
+  /// 15–26：两条线左右反了（‖ 整条在 | 右边）。系统自己会恢复出颠倒的顺序，竖线撑开着时新建双线也可能落到它右边；这时「收起」那一段
+  /// 不存在，往里挪什么都报「挪不动」，收起时「始终隐藏」的反而露着（2026-12-22 用户 26.7.4 的录屏）。撑开的那条照样比得出
+  /// （它的右沿不动）；量不到、不在同一条菜单栏上都不算
+  static func linesCrossed(hidden: CGRect?, always: CGRect?) -> Bool {
+    guard let hidden, let always, hidden.width > 0, always.width > 0 else { return false }
+    return abs(hidden.midY - always.midY) < 30 && always.minX >= hidden.maxX - 1
+  }
+
+  /// 两条线记下的位置（离屏幕右边多远，越大越靠左）按先后排好再写回：双线的一定更大；缺一个的照旧
+  static func orderedPositions(hidden: Double?, always: Double?) -> (
+    hidden: Double?, always: Double?
+  ) {
+    guard let hidden, let always, hidden > always else { return (hidden, always) }
+    return (always, hidden)
+  }
+
   // MARK: - 别的收纳工具
 
   /// 认得出的别的菜单栏收纳工具（bundle id 开头）：它们在跑时不收，两边的白名单 / 分隔线会互相顶掉。
@@ -1191,12 +1207,37 @@ nonisolated enum MenuBarSections {
     return nil
   }
 
-  /// 挪到了：落在左边 = 它的右沿贴着邻居的左沿，右边反过来（差 2 点以内也算）
-  static func landed(_ frame: CGRect, _ side: Side, of neighbor: CGRect) -> Bool {
+  /// 挪到了：落在左边 = 它的右沿贴着邻居的左沿，右边反过来（差 slack 点以内也算）
+  static func landed(_ frame: CGRect, _ side: Side, of neighbor: CGRect, slack: CGFloat = 2) -> Bool
+  {
     guard abs(frame.midY - neighbor.midY) <= 4 else { return false }
     return switch side {
-    case .leftOf: abs(frame.maxX - neighbor.minX) <= 2
-    case .rightOf: abs(frame.minX - neighbor.maxX) <= 2
+    case .leftOf: abs(frame.maxX - neighbor.minX) <= slack
+    case .rightOf: abs(frame.minX - neighbor.maxX) <= slack
     }
+  }
+
+  /// 松手以后一次次读到的两个框（图标、邻居），这一趟落没落对；nil = 还在滑，再等。26 上控制中心让邻居滑着让位，约半秒（用户录屏
+  /// 逐帧量的，Thaw 的注释也这么写）：贴上了当场算成；没贴上的要等两个都停住（连着 stillReads 次没变）再下结论
+  struct Landing {
+    private var last: [CGRect?] = []
+    private var still = 0
+    static let stillReads = 10
+
+    mutating func read(_ frame: CGRect?, _ side: Side, of neighbor: CGRect?) -> Bool? {
+      if let frame, let neighbor, landed(frame, side, of: neighbor) { return true }
+      still = last == [frame, neighbor] ? still + 1 : 0
+      last = [frame, neighbor]
+      guard still >= Self.stillReads else { return nil }
+      guard let frame, let neighbor else { return false }
+      // 停住了还差一点：两扇之间塞不下别的图标就是挨着
+      return landed(frame, side, of: neighbor, slack: 8)
+    }
+  }
+
+  /// 松手的那一点：邻居的左沿 / 右沿。inset：邻居是自家的线、小箭头时往要落的那一侧让 1 点——26 上正好落在它们的边上，
+  /// 系统两边都可能挑（录屏里同一个落点两种结果都有；Thaw #923 同样让 1 点）
+  static func dropX(_ side: Side, of neighbor: CGRect, inset: CGFloat) -> CGFloat {
+    side == .leftOf ? neighbor.minX - inset : neighbor.maxX + inset
   }
 }
