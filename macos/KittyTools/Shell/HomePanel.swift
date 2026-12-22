@@ -1,51 +1,61 @@
-// 主界面（2026-10-29 拍板「全部按推荐」，拍板页 macos/build/research/home-panel-2026-10-29/decisions.html）：一眼看到全部功能、
-// 点一下就用的那块面板。分节和快捷键页同一份——HotKeyAction.sections 分节、同名同序（关着的功能不出现），每节末尾接上那一节
-// 的 MenuExtra 里是动作的（有钉图时的两项）；有关着的功能时最下面一行「N 个功能关着 · 管理…」；别的 App 开着安全输入、
+// 主界面（2026-10-29 拍板；2026-12-22 界面做减法 B1 分出主次）：看到全部功能、点一下就用的那块面板。最上面一排是「常用」
+// （最多 5 个：40 pt 家族色块 + 名字 + 快捷键），刘海岛那一张、菜单栏图标的右键菜单读的是同一份（Home.Layout.favorites）；
+// 其余的一组一行小字，前面一个这一组颜色的小方块，组 = 颜色那几组（Home.familyTitles：侧栏的两组、放进来的启动器命令、
+// 插件的四组），放不下折行，快捷键在悬停提示里。有关着的功能时最下面一行「N 个功能关着 · 管理…」；别的 App 开着安全输入、
 // 只带 ⌥ 的快捷键收不到时（issue #27，HotKeyCenter.secureInputBlock）再上面一行橙字说是哪个 App；底栏左边有新版本
-// 时是「更新到 x」（UpdateBarHint），右边「设置 ⌘,」「退出 ⌘Q」。一格 = 30 pt 家族色块 + 名字 + 一行小字快捷键，一行 5 格；
-// 功能各一节（只剩一格的不画标题、连着的并成一行），添加了的插件全收进最后一节「插件」（同设置侧栏的分组，2026-11-13）。
+// 时是「更新到 x」（UpdateBarHint），右边「设置 ⌘,」「退出 ⌘Q」。
 // **只放点一下就做的动作**（2026-11-13 拍板，对标托盘快捷面板的通行做法：面板放动作，开关放菜单里打勾）：开关
-// （暂停记录剪贴板、复制即译）不占格子，在右键菜单、启动器里；「打开主界面」自己不在里面；「钉住剪贴板内容」也不列
-// （剪贴板历史面板里就能钉，Home.unlisted），菜单栏菜单、启动器、快捷键照旧有它。格子点了面板先收起再做（同启动器的内置动作）。
+// （暂停记录剪贴板、复制即译）不列，在右键菜单、启动器里；「打开主界面」自己不在里面；「钉住剪贴板内容」也不列
+// （剪贴板历史面板里就能钉，Home.unlisted），菜单栏菜单、启动器、快捷键照旧有它。点了面板先收起再做（同启动器的内置动作）。
 // 面板是一个 OverlayPanel 实例（AppDelegate.homePanel：Panel 皮肤、不激活本 App、点外面收）。键盘：←→ ↑↓ Tab 选（一块中性
 // 高亮滑过去），↩ / 空格执行，Esc 收起，⌘, 设置，⌘Q 退出；直接打字（字母、数字、标点）就收起主界面、在启动器里搜它（第四轮体检 X12）。
 // 按键由一块当第一响应者的 NSView 收（同选状态的面板）。
-// 自己挑、自己排（2026-11-28 issue #60，拍板页 https://claude.ai/artifact/FvRu14zBBJzBvuATUdknG4 A1–A8）：每一格能藏
+// 自己挑、自己排（2026-11-28 issue #60，拍板页 https://claude.ai/artifact/FvRu14zBBJzBvuATUdknG4 A1–A8）：每一个都能藏
 // （只藏入口：快捷键、菜单、启动器照旧）、能排（设置 › 通用 › 菜单栏 里拖）、「按功能分组」能关（Home.Layout）。
-// 格子右键「从主界面隐藏」「编辑主界面…」。一行里一格快捷键都没有时这一行不留快捷键那行小字的高（产品体检 V4）。
-// 分节、排版、选中怎么移动、按键对应什么都是纯函数（enum Home），单测锁住。
+// 右键「放进常用 / 移出常用」「从主界面隐藏」「编辑主界面…」。
+// 分组、排版、选中怎么移动、按键对应什么都是纯函数（enum Home），单测锁住。
 
 import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 
 enum Home {
-  /// 一行几格
-  static let columns = 5
-  /// 一格：最长的名字（「划词翻译并替换」这类七八个字）11 pt 一行放得下
-  static let tile = CGSize(width: 92, height: 76)
+  /// 常用最多几个（一排放得下的）
+  static let maxFavorites = 5
+  /// 常用的一格：最长的名字（「划词翻译并替换」这类七八个字）11 pt 一行放得下
+  static let tile = CGSize(width: 92, height: 86)
   /// 名字的第二行（多语言，2026-11-15：英文的名字长，一行放不下就折成两行）：11 pt 的一行
   static let secondLine: CGFloat = 13
-  /// 格子之间（横竖一样）
+  /// 常用的格子之间
   static let gap: CGFloat = 2
   /// 面板左右内缩（同列表型面板的选中高亮离边 6 再加 4：格子的高亮是 card 圆角，和面板 16 同心要内缩 6 以上）
   static let inset: CGFloat = 10
-  /// 格子那一块的上下内缩
-  static let top: CGFloat = 4
-  static let bottom: CGFloat = 6
-  /// 节标题（11 semibold tertiary，贴底留 2，同启动器的分组标题）
-  static let titleHeight: CGFloat = 24
-  /// 没标题的那一行和上一节之间
-  static let untitledGap: CGFloat = 6
-  /// 快捷键那一行小字占的高（字 13 + 上面 1）：一行里一格都没有快捷键时这一行不留它
+  /// 内容那一块的上下内缩
+  static let top: CGFloat = 8
+  static let bottom: CGFloat = 8
+  /// 快捷键那一行小字占的高（字 13 + 上面 1）：常用里一个快捷键都没有时不留它
   static let keyLine: CGFloat = 14
-  /// 格子全藏光了时中间那一块（只有一颗「编辑主界面…」）
+  /// 小字那几行：一行的高（字 13）、常用和第一组之间、组和组之间
+  static let itemHeight: CGFloat = 28
+  static let favoritesGap: CGFloat = 6
+  static let groupGap: CGFloat = 2
+  /// 小字的一项左右各留多少（高亮比字宽出来的）；「新」的小圆点再占 6 + 间距 3
+  static let itemPadding: CGFloat = 8
+  static let dotWidth: CGFloat = 9
+  /// 每组前面那一列：离边 6（+ 内缩 10 = 16，和底栏一条线）、小方块 10、到第一项的高亮 2（+ 高亮内缩 8，离字 10）
+  static let markerSide: CGFloat = 10
+  static let markerWidth: CGFloat = 6 + markerSide + 2
+  /// 小字那一节左边让出多少：不分组时没有小方块，顶到左边
+  static func leading(_ section: Section) -> CGFloat { section.title.isEmpty ? 0 : markerWidth }
+  /// 全藏光了时中间那一块（只有一颗「编辑主界面…」）
   static let emptyHeight: CGFloat = 64
   /// 「N 个功能关着 · 管理…」那一行（安全输入挡着快捷键那一行同高）
   static let noteHeight: CGFloat = 26
   /// 底栏（同启动器、剪贴板面板）
   static let barHeight: CGFloat = 36
-  static let width = inset * 2 + CGFloat(columns) * tile.width + CGFloat(columns - 1) * gap
+  static let width = contentWidth + inset * 2
+  static let contentWidth =
+    CGFloat(maxFavorites) * tile.width + CGFloat(maxFavorites - 1) * gap
 
   struct Tile: Equatable, Identifiable {
     enum Target: Equatable {
@@ -78,20 +88,20 @@ enum Home {
     }
   }
 
+  /// 面板里的一节：最上面的常用（大格子），或者一组小字
   struct Section: Equatable {
-    /// nil = 不画标题（只剩一格的功能并成的那一行）
-    let title: String?
-    let tiles: [Tile]
+    /// 这一组的名字（面板里不写出来：读屏、设置里的列表用）；不分组时、常用是空的
+    let title: String
+    var tiles: [Tile]
+    var isFavorites = false
   }
 
   /// 主界面里不列的动作：「打开主界面」自己；「钉住剪贴板内容」（剪贴板历史面板里就能钉，这里不再摆一格）；
-  /// 「记下选中的字」（产品体检 C7）先不摆：插件那一节会多出只有一格的一行，等主界面自定义（#60）并进来再定
-  /// 「转文字…」（2026-12-03）是选文件，主入口在录音卡、视频卡和访达右键；摆进来插件那一节也会多出只有一格的一行
-  /// 「显示全部菜单栏图标」（2026-12-09）：菜单栏收纳摆一格
-  /// 「显示收起的图标」就够了，全部的那一下在小箭头上 ⌥ 点、菜单和快捷键里
-  /// 「粘贴下一条」（第七轮体检 N9）只在排着粘贴队列时有用：这时右键菜单最上面就是它，主界面的格子不跟着一会儿多一格一会儿少一格
+  /// 「记下选中的字」（产品体检 C7）、「转文字…」（2026-12-03，选文件，主入口在录音卡、视频卡和访达右键）先不列；
+  /// 「显示全部菜单栏图标」（2026-12-09）：菜单栏收纳列一项「显示收起的图标」就够了，全部的那一下在小箭头上 ⌥ 点、菜单和快捷键里
+  /// 「粘贴下一条」（第七轮体检 N9）只在排着粘贴队列时有用：这时右键菜单最上面就是它，主界面不跟着一会儿多一项一会儿少一项
   /// 窗口切换器的两项（2026-12-14）：按住修饰键连按、松开就切，点格子没有可松的键
-  /// 窗口布局的十九项（2026-12-19）：插件那一节会多出一大片；它们在右键菜单的「窗口布局」子菜单、启动器、快捷键里
+  /// 窗口布局的十九项（2026-12-19）：会多出一大片；它们在右键菜单的「窗口布局」子菜单、启动器、快捷键里
   static let unlisted = Set<HotKeyAction>(
     [
       .home, .pinClipboard, .noteFromSelection, .transcribe, .menuBarTidyAll,
@@ -99,11 +109,71 @@ enum Home {
       .windowSwitcherApp,
     ] + HotKeyAction.windowLayoutActions)
 
-  /// 插件那一节的标题（同设置侧栏那一组的名字）
-  static var pluginsTitle: String { String(localized: "插件") }
-
-  /// 放进来的启动器命令那一节（在功能之后、插件之前）
+  /// 放进来的启动器命令那一组
   static var commandsTitle: String { String(localized: "命令") }
+
+  /// 小字那几组的先后和名字：和颜色同一套分法（侧栏的两组、命令、「插件」页的四组）
+  static var familyTitles: [String] {
+    [SettingsPage.SidebarSection.text, .capture].map { String(localized: $0.title) }
+      + [commandsTitle] + Feature.PluginGroup.allCases.map { String(localized: $0.title) }
+  }
+
+  /// 一个动作归哪一组（插件归插件页那一组，功能归侧栏那一组）
+  static func familyTitle(_ action: HotKeyAction) -> String {
+    guard let feature = action.feature else { return commandsTitle }
+    let title = feature.pluginGroup?.title ?? feature.page.section?.title
+    return title.map { String(localized: $0) } ?? commandsTitle
+  }
+
+  // MARK: 常用（界面做减法 B1）
+
+  /// 没动过时的常用：四个核心功能各一个、快速记一条（便签插件没添加时不出现）
+  static let defaultFavorites: [HotKeyAction] = [
+    .clipboard, .launcher, .screenshot, .selectionTranslate, .noteCapture,
+  ]
+
+  /// 能不能放进常用：主界面里不列的不能；暂停 / 继续录制只在录着时才有，不占一个位子
+  static func canFavorite(_ action: HotKeyAction) -> Bool {
+    action != .recordPause && !unlisted.contains(action)
+  }
+
+  /// 「常用」（英文不和启动器的「常用」同一个词）
+  static let favoritesTitle = LocalizedStringResource("home.favorites", defaultValue: "常用")
+
+  /// 常用（纯函数；主界面最上面一排、刘海岛那一张、右键菜单最上面读的都是它）：偏好是导入、同步来的，不信它——不认识的、
+  /// 放不进来的丢掉，藏掉的不算，最多 maxFavorites 个。功能关着的留在里面、各处自己不画
+  static func favorites(_ stored: String, hidden: Set<String> = []) -> [HotKeyAction] {
+    Array(
+      Layout.ids(stored).compactMap(HotKeyAction.init(rawValue:))
+        .filter { canFavorite($0) && !hidden.contains($0.rawValue) }.prefix(maxFavorites))
+  }
+
+  /// 放进 / 移出之后的常用（纯函数）；放不下时 nil。看不见的（功能关着的）占着位子时先挤掉最后一个，不会「明明只有四个却说满了」
+  static func favoriting(
+    _ action: HotKeyAction, _ on: Bool, in list: [HotKeyAction],
+    isActive: (HotKeyAction) -> Bool = { $0.isActive }
+  ) -> [HotKeyAction]? {
+    var list = list.filter { $0 != action }
+    guard on else { return list }
+    if list.count >= maxFavorites {
+      guard let unseen = list.lastIndex(where: { !isActive($0) }) else { return nil }
+      list.remove(at: unseen)
+    }
+    return list + [action]
+  }
+
+  /// 放进 / 移出常用（主界面右键、设置里的图钉）：放进去的顺带不再藏着
+  static func setFavorite(
+    _ action: HotKeyAction, _ on: Bool, _ defaults: UserDefaults = .standard
+  ) {
+    let layout = Layout.stored(defaults)
+    guard let list = favoriting(action, on, in: layout.favorites) else { return }
+    defaults.set(Layout.text(favorites: list), forKey: Prefs.homeFavorites)
+    if layout.hidden.contains(action.rawValue) {
+      defaults.set(
+        Layout.text(hidden: layout.hiding(action.rawValue, false)), forKey: Prefs.homeHidden)
+    }
+  }
 
   /// 放到主界面的命令（Prefs.homeCommands，一行一个命令表的编号；读的时候同 Layout.ids 不信它）
   static func pinnedCommands(_ defaults: UserDefaults = .standard) -> [String] {
@@ -123,29 +193,38 @@ enum Home {
   /// rawValue）。偏好是导入、同步来的：解析时不信它（去空行、去重、限条数）；这一版不认识的编号留着、不画（新版本加的格子、
   /// 别的 Mac 上才有的），设置里拖完写回去时也接在后面留着（text(order:keeping:)）
   struct Layout: Equatable {
+    /// 常用（藏掉的已经去掉）
+    var favorites: [HotKeyAction] = Home.defaultFavorites
     var order: [String] = []
     var hidden: Set<String> = []
     var grouped = true
 
-    /// 一份偏好最多认这么多个编号（主界面全开不到 40 格；文件、同步来的再多也不读）
+    /// 一份偏好最多认这么多个编号（主界面全开不到 40 个；文件、同步来的再多也不读）
     static let maxIDs = 400
 
-    init(order: [String] = [], hidden: Set<String> = [], grouped: Bool = true) {
+    init(
+      favorites: [HotKeyAction] = Home.defaultFavorites, order: [String] = [],
+      hidden: Set<String> = [], grouped: Bool = true
+    ) {
+      self.favorites = favorites.filter { !hidden.contains($0.rawValue) }
       self.order = order
       self.hidden = hidden
       self.grouped = grouped
     }
 
-    /// 偏好里存的样子：先后、藏掉的都是一行一个编号
-    init(order: String, hidden: String, grouped: Bool) {
+    /// 偏好里存的样子：常用、先后、藏掉的都是一行一个编号
+    init(favorites: String, order: String, hidden: String, grouped: Bool) {
       self.order = Self.ids(order)
       self.hidden = Set(Self.ids(hidden))
+      self.favorites = Home.favorites(favorites, hidden: self.hidden)
       self.grouped = grouped
     }
 
     /// 读偏好（主界面每次呼出前、设置页）
     static func stored(_ defaults: UserDefaults = .standard) -> Layout {
       Layout(
+        favorites: defaults.string(forKey: Prefs.homeFavorites)
+          ?? text(favorites: Home.defaultFavorites),
         order: defaults.string(forKey: Prefs.homeOrder) ?? "",
         hidden: defaults.string(forKey: Prefs.homeHidden) ?? "",
         grouped: defaults.object(forKey: Prefs.homeGrouped) as? Bool ?? true)
@@ -164,6 +243,10 @@ enum Home {
       return result
     }
 
+    static func text(favorites: [HotKeyAction]) -> String {
+      favorites.map(\.rawValue).joined(separator: "\n")
+    }
+
     /// 藏掉的写回去的字：按编号排好（同步按字节比，别每次换个排法）
     static func text(hidden: Set<String>) -> String { hidden.sorted().joined(separator: "\n") }
 
@@ -179,92 +262,68 @@ enum Home {
     }
   }
 
-  /// 排之前的一节：功能一节一个，插件全收在最后一节
-  struct Group: Equatable {
-    let title: String
-    var tiles: [Tile]
-    var isPlugins = false
-    /// 放进来的启动器命令那一节：同插件那一节，一直带标题
-    var isCommands = false
-  }
-
-  /// 分节（纯函数）：和快捷键页同一份（HotKeyAction.sections；右键菜单 2026-11-28 起改短了，见 StatusMenuLayout），关着的功能不出现，unlisted 的不列；
-  /// 每节末尾接那一节的 MenuExtra 里是动作的（开关不列：isOn 不是 nil 的）。插件的格子不分节，按原来的先后全收进最后一节
-  /// 「插件」。再照 layout 藏、排、分不分组（arranged）。
-  /// keys：各动作当前生效的快捷键（HotKeyCenter.bindings 的 display）；fresh：这一版新加、还没碰过的动作（WhatsNew），格子标小圆点
+  /// 面板里的几节（纯函数）：全部动作照快捷键页的先后（HotKeyAction.visibleSections），关着的功能不出现，unlisted 的不列，
+  /// 钉图那两项（MenuExtra 里是动作的，有钉图时才有）接在后面、归截图那一组；开关不列。再照 layout 挑出常用、藏、排、分组。
+  /// keys：各动作当前生效的快捷键（HotKeyCenter.bindings 的 display）；fresh：这一版新加、还没碰过的动作（WhatsNew），标小圆点
   static func sections(
     state: LauncherItem.ActionState, keys: [HotKeyAction: String], fresh: Set<HotKeyAction> = [],
     layout: Layout = Layout(), commands: [Tile] = []
   ) -> [Section] {
-    let extras = MenuExtra.allCases.filter {
-      $0.section != nil && $0.isAvailable(state) && $0.isOn(state) == nil
+    let actions = HotKeyAction.visibleSections(enabled: state.features).flatMap(\.actions)
+    let tiles = actions.filter { !unlisted.contains($0) && state.lists($0) }.map { action in
+      Tile(
+        target: .action(action), title: action.title(recording: state.isRunning(action)),
+        symbol: action.symbol, color: action.color, key: keys[action],
+        isNew: fresh.contains(action), shortTitle: shortTitle(action))
     }
-    var groups: [Group] = []
-    var plugins: [Tile] = []
-    for section in HotKeyAction.visibleSections(enabled: state.features) {
-      var tiles = section.actions.filter { !unlisted.contains($0) && state.lists($0) }.map {
-        action in
-        Tile(
-          target: .action(action), title: action.title(recording: state.isRunning(action)),
-          symbol: action.symbol, color: action.color, key: keys[action],
-          isNew: fresh.contains(action), shortTitle: shortTitle(action))
-      }
-      for extra in extras where section.actions.contains(where: { $0 == extra.section }) {
-        tiles.append(
-          Tile(
-            target: .extra(extra), title: extra.title(pinsHidden: state.pinsHidden == true),
-            symbol: extra.symbol, color: extra.color, key: nil))
-      }
-      guard !tiles.isEmpty else { continue }
-      if section.actions.first?.sectionLead?.isPlugin == true {
-        plugins += tiles
-      } else {
-        groups.append(Group(title: section.title, tiles: tiles))
-      }
+    let extras = MenuExtra.allCases.filter { extra in
+      extra.isAvailable(state) && extra.isOn(state) == nil
+        && actions.contains { $0 == extra.section }
+    }.map { extra in
+      Tile(
+        target: .extra(extra), title: extra.title(pinsHidden: state.pinsHidden == true),
+        symbol: extra.symbol, color: extra.color, key: nil)
     }
-    if !commands.isEmpty {
-      groups.append(Group(title: commandsTitle, tiles: commands, isCommands: true))
-    }
-    if !plugins.isEmpty {
-      groups.append(Group(title: pluginsTitle, tiles: plugins, isPlugins: true))
-    }
-    return arranged(groups, layout: layout)
+    return arranged(tiles + extras + commands, layout: layout)
   }
 
-  /// 照 layout 排（纯函数）：藏掉的去掉；照挪过的先后排，没挪过的跟在挪过的后面、照原来的先后（新加的功能、刚添加的插件
-  /// 就落在那一节最后）。不分组时一整片、没有节标题。分组时功能只剩一格的节不画标题、和前面同样是一格的并成一行；
-  /// 插件那一节一直带标题（只添加了一个也带，不会掉出孤零零的一格）
-  static func arranged(_ groups: [Group], layout: Layout) -> [Section] {
-    let kept = groups.map { group in
-      Group(
-        title: group.title, tiles: group.tiles.filter { !layout.hidden.contains($0.id) },
-        isPlugins: group.isPlugins, isCommands: group.isCommands)
+  /// 照 layout 排（纯函数，面板和设置里的列表共用；藏掉的由调用方留不留）：常用在最前面自己一节（照常用的先后），其余的分组、
+  /// 照挪过的先后排（ordered）。空的节不留
+  static func arranged(_ tiles: [Tile], layout: Layout, keepsHidden: Bool = false) -> [Section] {
+    let favorites = layout.favorites.compactMap { action in
+      tiles.first { $0.target == .action(action) }
     }
-    let ordered = ordered(kept, order: layout.order, grouped: layout.grouped)
-    guard layout.grouped else {
-      return ordered.filter { !$0.tiles.isEmpty }.map { Section(title: nil, tiles: $0.tiles) }
+    let ids = Set(favorites.map(\.id))
+    let rest = tiles.filter {
+      !ids.contains($0.id) && (keepsHidden || !layout.hidden.contains($0.id))
     }
-    var result: [Section] = []
-    for group in ordered where !group.tiles.isEmpty {
-      if group.isPlugins || group.isCommands || group.tiles.count > 1 {
-        result.append(Section(title: group.title, tiles: group.tiles))
-      } else if let last = result.last, last.title == nil {
-        result[result.count - 1] = Section(title: nil, tiles: last.tiles + group.tiles)
-      } else {
-        result.append(Section(title: nil, tiles: group.tiles))
-      }
-    }
-    return result
+    let groups = ordered(families(rest), order: layout.order, grouped: layout.grouped)
+    return ([Section(title: "", tiles: favorites, isFavorites: true)] + groups)
+      .filter { !$0.tiles.isEmpty }
   }
 
-  /// 照挪过的先后排（纯函数；面板和设置里的列表共用）：每节里挪过的在前、按挪过的先后，没挪过的跟在后面、照原来的先后。
-  /// 不分组时并成一节（标题空着）、整片一起排；没挪过的（以后新加的功能、钉图那两项）跟在它原来那一节里挪过的最后一格后面，
-  /// 不掉到整片最后（那一节一格都没挪过的才排到最后）
-  static func ordered(_ groups: [Group], order: [String], grouped: Bool) -> [Group] {
+  /// 按颜色那几组分开（纯函数）：组内照传进来的先后；钉图那两项归截图与录制，命令自己一组
+  static func families(_ tiles: [Tile]) -> [Section] {
+    let grouped = Dictionary(grouping: tiles) { tile in
+      switch tile.target {
+      case .action(let action): familyTitle(action)
+      case .extra: familyTitle(.screenshot)
+      case .command: commandsTitle
+      }
+    }
+    return familyTitles.compactMap { title in
+      grouped[title].map { Section(title: title, tiles: $0) }
+    }
+  }
+
+  /// 照挪过的先后排（纯函数）：每节里挪过的在前、按挪过的先后，没挪过的跟在后面、照原来的先后（新加的功能、刚添加的插件
+  /// 就落在那一组最后）。不分组时并成一节（名字空着）、整片一起排；没挪过的（以后新加的功能、钉图那两项）跟在它那一组里
+  /// 挪过的最后一个后面，不掉到整片最后（那一组一个都没挪过的才排到最后）
+  static func ordered(_ groups: [Section], order: [String], grouped: Bool) -> [Section] {
     let rank = Dictionary(
       order.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
-    // 排序键：挪过的位置（没挪过的取这一节挪过的最后一格的位置，排在它后面）、原来的先后
-    func sorted(_ groups: [Group]) -> [Tile] {
+    // 排序键：挪过的位置（没挪过的取这一节挪过的最后一个的位置，排在它后面）、原来的先后
+    func sorted(_ groups: [Section]) -> [Tile] {
       var keyed: [(tile: Tile, key: Int, unranked: Int, offset: Int)] = []
       for group in groups {
         let last = group.tiles.compactMap { rank[$0.id] }.max() ?? .max
@@ -276,46 +335,27 @@ enum Home {
       return keyed.sorted { ($0.key, $0.unranked, $0.offset) < ($1.key, $1.unranked, $1.offset) }
         .map(\.tile)
     }
-    guard grouped else { return [Group(title: "", tiles: sorted(groups))] }
-    return groups.map {
-      Group(
-        title: $0.title, tiles: sorted([$0]), isPlugins: $0.isPlugins, isCommands: $0.isCommands)
-    }
+    guard grouped else { return [Section(title: "", tiles: sorted(groups))] }
+    return groups.map { Section(title: $0.title, tiles: sorted([$0])) }
   }
 
-  /// 分组时在一节里挪完之后的全部先后（纯函数）：flat 是不分组时的整片先后，只把这一节的几格按新先后填回它们原来占的位置，
-  /// 别的格子位置不动——分组时挪一下，不会冲掉不分组时排好的跨节先后
+  /// 分组时在一组里挪完之后的全部先后（纯函数）：flat 是不分组时的整片先后，只把这一组的几个按新先后填回它们原来占的位置，
+  /// 别的位置不动——分组时挪一下，不会冲掉不分组时排好的跨节先后
   static func merged(_ flat: [String], section: [String]) -> [String] {
     let ids = Set(section)
     var next = section.makeIterator()
     return flat.map { ids.contains($0) ? next.next() ?? $0 : $0 }
   }
 
-  /// 设置 › 通用 › 菜单栏 列的格子（纯函数）：这台系统上有的功能的全部动作（关着的也列，设置里灰着），分节同面板；
+  /// 设置 › 通用 › 菜单栏 列的（纯函数，还没分组）：这台系统上有的功能的全部动作（关着的也列，设置里灰着）和放进来的命令；
   /// 钉图那两项（有钉图时才有、不让藏）、unlisted 的不列。暂停 / 继续录制只在录着时出现，这里照样列（能先藏掉）
-  static func catalog(available: Set<Feature>, commands: [Tile] = []) -> [Group] {
-    var groups: [Group] = []
-    var plugins: [Tile] = []
-    for section in HotKeyAction.visibleSections(enabled: available) {
-      let tiles = section.actions.filter { !unlisted.contains($0) }.map { action in
+  static func catalog(available: Set<Feature>, commands: [Tile] = []) -> [Tile] {
+    HotKeyAction.visibleSections(enabled: available).flatMap(\.actions)
+      .filter { !unlisted.contains($0) }.map { action in
         Tile(
           target: .action(action), title: action.title, symbol: action.symbol,
           color: action.color, key: nil)
-      }
-      guard !tiles.isEmpty else { continue }
-      if section.actions.first?.sectionLead?.isPlugin == true {
-        plugins += tiles
-      } else {
-        groups.append(Group(title: section.title, tiles: tiles))
-      }
-    }
-    if !commands.isEmpty {
-      groups.append(Group(title: commandsTitle, tiles: commands, isCommands: true))
-    }
-    if !plugins.isEmpty {
-      groups.append(Group(title: pluginsTitle, tiles: plugins, isPlugins: true))
-    }
-    return groups
+      } + commands
   }
 
   /// 关着的功能有几个（纯函数）：只算这台系统上有、而且有入口（全局动作）的；没添加的插件不算（插件默认就不添加，
@@ -326,18 +366,57 @@ enum Home {
     }.count
   }
 
-  /// 每一行有哪几格（全部格子按顺序从 0 编号；每节自己折行）
-  static func rows(_ sections: [Section]) -> [[Int]] {
-    var rows: [[Int]] = []
-    var next = 0
-    for section in sections {
-      for start in stride(from: 0, to: section.tiles.count, by: columns) {
-        let count = min(columns, section.tiles.count - start)
-        rows.append(Array(next + start..<next + start + count))
+  // MARK: 排版
+
+  /// 小字的一项有多宽（纯函数，视图照它定宽）：字 + 左右内缩 +「新」的小圆点；最宽一整行
+  static func itemWidth(_ tile: Tile, in width: CGFloat) -> CGFloat {
+    let text = (tile.label as NSString).size(
+      withAttributes: [.font: NSFont.systemFont(ofSize: Style.FontSize.body)]
+    ).width.rounded(.up)
+    return min(text + 1 + itemPadding * 2 + (tile.isNew ? dotWidth : 0), width)
+  }
+
+  /// 小字那一节折成几行（每行是这一节里的第几个到第几个）：挨个往后放，放不下换行
+  static func wrapped(_ section: Section) -> [Range<Int>] {
+    let width = contentWidth - leading(section)
+    var lines: [Range<Int>] = []
+    var used: CGFloat = 0
+    for (index, tile) in section.tiles.enumerated() {
+      let item = itemWidth(tile, in: width)
+      if let last = lines.last, used + item <= width {
+        lines[lines.count - 1] = last.lowerBound..<index + 1
+        used += item
+      } else {
+        lines.append(index..<index + 1)
+        used = item
       }
-      next += section.tiles.count
     }
-    return rows
+    return lines
+  }
+
+  /// 每一行有哪几个（全部按顺序从 0 编号）、每一个的横向中点（↑↓ 按它落在最近的那个上）
+  static func rows(_ sections: [Section]) -> (rows: [[Int]], centers: [CGFloat]) {
+    var rows: [[Int]] = []
+    var centers: [CGFloat] = []
+    for section in sections {
+      let start = centers.count
+      if section.isFavorites {
+        let slot = contentWidth / CGFloat(section.tiles.count)
+        rows.append(section.tiles.indices.map { start + $0 })
+        centers += section.tiles.indices.map { (CGFloat($0) + 0.5) * slot }
+        continue
+      }
+      for line in wrapped(section) {
+        rows.append(line.map { start + $0 })
+        var x = leading(section)
+        for tile in section.tiles[line] {
+          let width = itemWidth(tile, in: contentWidth - leading(section))
+          centers.append(x + width / 2)
+          x += width
+        }
+      }
+    }
+    return (rows, centers)
   }
 
   /// 格子里用短说法的动作（TRANSLATION.md 五）：「划词翻译并替换」英文全称折两行也放不下（会缩字），格子里写 Translate & Replace。
@@ -355,59 +434,57 @@ enum Home {
       tile.label, size: Style.FontSize.caption, width: Self.tile.width - 6 - (tile.isNew ? 9 : 0))
   }
 
-  /// 格子的高（纯函数）：有一格的名字一行放不下（英文），整块面板的格子都高一行，排得齐；都放得下（中文）就是 tile.height
-  static func tileHeight(_ sections: [Section]) -> CGFloat {
-    let wraps = sections.contains { $0.tiles.contains { !fitsOneLine($0) } }
-    return tile.height + (wraps ? secondLine : 0)
+  /// 常用那一排的高（纯函数）：有一个的名字一行放不下（英文），整排都高一行、排得齐；一个快捷键都没有时不留快捷键那行小字
+  static func favoritesHeight(_ tiles: [Tile]) -> CGFloat {
+    tile.height + (tiles.allSatisfy(fitsOneLine) ? 0 : secondLine)
+      - (tiles.contains { $0.key != nil } ? 0 : keyLine)
   }
 
-  /// 一行的高（纯函数）：整块面板的格子一样高（tileHeight）；一行里一格快捷键都没有时不留快捷键那行小字（产品体检 V4：
-  /// 原来「录音 / 截图历史 / 晾衣绳」那一行下面空出一截，「插件」和上一节隔得比别的节远）
-  static func rowHeight(_ tiles: ArraySlice<Tile>, base: CGFloat) -> CGFloat {
-    tiles.contains { $0.key != nil } ? base : base - keyLine
-  }
-
-  /// 一节分成的几行（每行最多 columns 格）
-  static func chunks(_ tiles: [Tile]) -> [ArraySlice<Tile>] {
-    stride(from: 0, to: tiles.count, by: columns).map {
-      tiles[$0..<min($0 + columns, tiles.count)]
-    }
-  }
-
-  /// 面板的高（纯函数）：格子那一块（全藏光了是「编辑主界面…」那一块）+ 安全输入那一行、关着的功能那一行（有才有）+ 底栏
+  /// 面板的高（纯函数）：常用一排 + 小字几组（全藏光了是「编辑主界面…」那一块）+ 安全输入那一行、关着的功能那一行（有才有）+ 底栏
   static func height(
     _ sections: [Section], offCount: Int, secureInput: Bool = false, emptied: Bool = false
   ) -> CGFloat {
     var height = top + bottom
-    let tileHeight = tileHeight(sections)
     for (index, section) in sections.enumerated() {
-      height += section.title != nil ? titleHeight : (index == 0 ? 0 : untitledGap)
-      let rows = chunks(section.tiles).map { rowHeight($0, base: tileHeight) }
-      height += rows.reduce(0, +) + CGFloat(rows.count - 1) * gap
+      if section.isFavorites {
+        height += favoritesHeight(section.tiles)
+      } else {
+        height += CGFloat(wrapped(section).count) * itemHeight + spacing(above: index, in: sections)
+      }
     }
     if sections.isEmpty && emptied { height += emptyHeight }
     return height + (offCount > 0 ? noteHeight : 0) + (secureInput ? noteHeight : 0) + barHeight
   }
 
+  /// 第 index 节上面空多少
+  static func spacing(above index: Int, in sections: [Section]) -> CGFloat {
+    index == 0 ? 0 : sections[index - 1].isFavorites ? favoritesGap : groupGap
+  }
+
   enum Move { case left, right, up, down }
 
-  /// 选中怎么移动（纯函数）：←→ 按顺序挨个走、到头回绕（Tab / ⇧Tab 同）；↑↓ 换行，列不变，那一行短就落在它最后一格，
-  /// 第一行 / 最后一行不动。还没选中时按什么都是第一格
-  static func moved(_ selection: Int?, _ move: Move, rows: [[Int]]) -> Int? {
+  /// 选中怎么移动（纯函数）：←→ 按顺序挨个走、到头回绕（Tab / ⇧Tab 同）；↑↓ 换行，落在横向离得最近的那个上（centers 是每一个的
+  /// 横向中点），没给 centers 就是列不变（菜单栏收纳那块网格）、那一行短就落在它最后一格；第一行 / 最后一行不动。
+  /// 还没选中时按什么都是第一个
+  static func moved(
+    _ selection: Int?, _ move: Move, rows: [[Int]], centers: [CGFloat] = []
+  ) -> Int? {
     let count = rows.reduce(0) { $0 + $1.count }
     guard count > 0 else { return nil }
     guard let selection, let row = rows.firstIndex(where: { $0.contains(selection) }),
       let column = rows[row].firstIndex(of: selection)
     else { return 0 }
+    func landing(_ target: [Int]) -> Int {
+      guard centers.count == count else { return target[min(column, target.count - 1)] }
+      return target.min {
+        abs(centers[$0] - centers[selection]) < abs(centers[$1] - centers[selection])
+      } ?? selection
+    }
     switch move {
     case .left: return (selection - 1 + count) % count
     case .right: return (selection + 1) % count
-    case .up:
-      guard row > 0 else { return selection }
-      return rows[row - 1][min(column, rows[row - 1].count - 1)]
-    case .down:
-      guard row < rows.count - 1 else { return selection }
-      return rows[row + 1][min(column, rows[row + 1].count - 1)]
+    case .up: return row > 0 ? landing(rows[row - 1]) : selection
+    case .down: return row < rows.count - 1 ? landing(rows[row + 1]) : selection
     }
   }
 
@@ -489,6 +566,8 @@ enum Home {
   @ObservationIgnored var openFeatures: () -> Void = {}
   /// 格子右键「从主界面隐藏」（AppDelegate 接：写偏好、重排；面板开着）
   @ObservationIgnored var hideTile: (String) -> Void = { _ in }
+  /// 右键「放进常用 / 移出常用」（AppDelegate 接：写偏好、重排；面板开着）
+  @ObservationIgnored var setFavorite: (HotKeyAction, Bool) -> Void = { _, _ in }
   /// 「编辑主界面…」：设置 › 通用 › 菜单栏
   @ObservationIgnored var editLayout: () -> Void = {}
 
@@ -545,7 +624,10 @@ enum Home {
   }
 
   var tiles: [Home.Tile] { sections.flatMap(\.tiles) }
-  var tileHeight: CGFloat { Home.tileHeight(sections) }
+  /// 常用满了（右键「放进常用」灰着）
+  var favoritesFull: Bool {
+    sections.first { $0.isFavorites }.map { $0.tiles.count >= Home.maxFavorites } ?? false
+  }
   var size: CGSize {
     if let detail {
       return CGSize(width: Home.width, height: HomeDetail.height(detail, rows: detailRowCount))
@@ -585,7 +667,8 @@ enum Home {
     switch key {
     case .move(let move):
       motion = Style.isKeyRepeat ? .instant : .snap
-      selection = Home.moved(selection, move, rows: Home.rows(sections))
+      let lines = Home.rows(sections)
+      selection = Home.moved(selection, move, rows: lines.rows, centers: lines.centers)
     case .run:
       if let selection { activate(selection) }
     case .cancel: break
@@ -638,39 +721,70 @@ struct HomeView: View {
     let starts = model.sections.indices.map { index in
       model.sections[..<index].reduce(0) { $0 + $1.tiles.count }
     }
-    let tileHeight = model.tileHeight
     return VStack(alignment: .leading, spacing: 0) {
       ForEach(Array(model.sections.enumerated()), id: \.offset) { index, section in
-        if let title = section.title {
-          // 左边 6 + 面板内缩 10 = 16，和底栏、别的面板的分组标题一条线（产品体检 V4，原来是 20）
-          Text(title)
-            .font(.system(size: Style.FontSize.caption, weight: .semibold))
-            .foregroundStyle(Style.metaText)
-            .padding(.leading, 6)
-            .padding(.bottom, 2)
-            .frame(height: Home.titleHeight, alignment: .bottomLeading)
-            .accessibilityAddTraits(.isHeader)
-        } else if index > 0 {
-          Color.clear.frame(height: Home.untitledGap)
-        }
-        VStack(alignment: .leading, spacing: Home.gap) {
-          ForEach(Array(Home.chunks(section.tiles).enumerated()), id: \.offset) { _, row in
-            let rowHeight = Home.rowHeight(row, base: tileHeight)
-            HStack(spacing: Home.gap) {
-              ForEach(row.indices, id: \.self) { offset in
-                HomeTile(
-                  model: model, tile: section.tiles[offset], index: starts[index] + offset,
-                  height: rowHeight, showsKey: rowHeight == tileHeight, namespace: selection)
-              }
-            }
+        Group {
+          if section.isFavorites {
+            favorites(section.tiles)
+          } else {
+            group(section, start: starts[index])
           }
         }
+        .padding(.top, Home.spacing(above: index, in: model.sections))
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.horizontal, Home.inset)
     .padding(.top, Home.top)
     .padding(.bottom, Home.bottom)
+  }
+
+  /// 常用：一排大格子，不足 5 个时平均铺开
+  private func favorites(_ tiles: [Home.Tile]) -> some View {
+    let height = Home.favoritesHeight(tiles)
+    return HStack(spacing: 0) {
+      ForEach(Array(tiles.enumerated()), id: \.element.id) { index, tile in
+        HomeTile(
+          model: model, tile: tile, index: index, height: height,
+          wraps: !tiles.allSatisfy(Home.fitsOneLine),
+          showsKey: tiles.contains { $0.key != nil }, namespace: selection
+        )
+        .frame(maxWidth: .infinity)
+      }
+    }
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(Text(Home.favoritesTitle))
+  }
+
+  /// 一组小字：前面一个这一组颜色的小方块（不分组时没有），放不下折行、对齐第一行。组名不写出来，读屏念
+  private func group(_ section: Home.Section, start: Int) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      ForEach(Home.wrapped(section), id: \.lowerBound) { line in
+        HStack(spacing: 0) {
+          ForEach(line, id: \.self) { offset in
+            HomeItem(
+              model: model, tile: section.tiles[offset], index: start + offset,
+              width: Home.itemWidth(
+                section.tiles[offset], in: Home.contentWidth - Home.leading(section)),
+              namespace: selection)
+          }
+        }
+        .frame(height: Home.itemHeight)
+      }
+    }
+    .padding(.leading, Home.leading(section))
+    .overlay(alignment: .topLeading) {
+      if !section.title.isEmpty, let color = section.tiles.first?.color {
+        RoundedRectangle(cornerRadius: Style.Radius.tile(Home.markerSide), style: .continuous)
+          .fill(color)
+          .frame(width: Home.markerSide, height: Home.markerSide)
+          .padding(.leading, 6)
+          .frame(height: Home.itemHeight)
+          .accessibilityHidden(true)
+      }
+    }
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(section.title)
   }
 
   /// 格子全藏光了：中间一颗「编辑主界面…」（强调色文字按钮），不另写说明
@@ -695,7 +809,7 @@ struct HomeView: View {
         .accessibilityHint("打开 设置 › 通用 › 功能，打开或关掉功能")
     }
     .font(.system(size: Style.FontSize.caption))
-    .padding(.leading, Home.inset + 10)
+    .padding(.leading, Home.inset + 6)
     .frame(maxWidth: .infinity, minHeight: Home.noteHeight, alignment: .leading)
   }
 
@@ -710,7 +824,7 @@ struct HomeView: View {
       .lineLimit(1)
       .truncationMode(.middle)
       .help(block.explanation)
-      .padding(.leading, Home.inset + 10)
+      .padding(.leading, Home.inset + 6)
       .padding(.trailing, Home.inset)
       .frame(maxWidth: .infinity, minHeight: Home.noteHeight, alignment: .leading)
   }
@@ -770,34 +884,30 @@ struct HomeView: View {
   }
 }
 
-/// 一格：色块 + 名字 + 快捷键。键盘选中的那格垫一块中性高亮（matchedGeometryEffect
-/// 在格子间滑过去：格子是固定的、不会被回收，不同于长列表的 offset 写法）；没选中的悬停铺 fill.hover
+/// 常用的一格：色块 + 名字 + 快捷键
 private struct HomeTile: View {
   let model: HomeModel
   let tile: Home.Tile
   let index: Int
-  /// 这一行的高（Home.rowHeight）：一块面板里的格子一样高，只有一行里都没有快捷键时矮一行小字
+  /// 这一排的高（Home.favoritesHeight）
   let height: CGFloat
-  /// 这一行留不留快捷键那行小字
+  /// 有一个的名字一行放不下（英文）：整排的名字都占两行高
+  let wraps: Bool
+  /// 留不留快捷键那行小字（一个都没有时不留）
   let showsKey: Bool
   let namespace: Namespace.ID
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    let selected = model.selection == index
-    // 名字折不折行看整块面板的格子高（Home.tileHeight），这一行不留快捷键时先加回那一行小字再比
-    let wraps = height + (showsKey ? 0 : Home.keyLine) > Home.tile.height
-    let shape = RoundedRectangle(cornerRadius: Style.Radius.card, style: .continuous)
-    Button {
-      model.activate(index)
-    } label: {
+    HomeButton(
+      model: model, tile: tile, index: index, radius: Style.Radius.card, isFavorite: true,
+      namespace: namespace
+    ) {
       VStack(spacing: 0) {
-        KindTile(symbol: tile.symbol, color: tile.color, size: 30)
+        KindTile(symbol: tile.symbol, color: tile.color, size: 40)
           .padding(.top, 9)
         // 新功能：名字前面一个小圆点（iOS 主屏新装 App 的那种，拍板 A1）
-        // 英文的名字长：一行放不下时整块面板的格子高一行（Home.tileHeight），名字折成两行、居中；这时每格的名字都占两行高、
-        // 顶对齐，一行的和两行的格子里快捷键在同一高度（第五轮体检 U3②：原来两行的那格快捷键往下掉一行）。
-        // 不折的时候（中文）照旧一行，和以前一个像素都不差
+        // 英文的名字长：一行放不下时折成两行、居中；这时每格的名字都占两行高、顶对齐，一行的和两行的格子里快捷键在同一高度
+        // （第五轮体检 U3②）。不折的时候（中文）照旧一行
         ZStack(alignment: .top) {
           if wraps {
             Text(verbatim: "A\nA").font(.system(size: Style.FontSize.caption)).lineLimit(2).hidden()
@@ -826,21 +936,78 @@ private struct HomeTile: View {
         Spacer(minLength: 0)
       }
       .frame(width: Home.tile.width, height: height)
-      .background {
-        if selected {
-          shape.fill(Style.selectedFill)
-            .overlay(shape.contrastSelectionBorder())
-            .matchedGeometryEffect(id: "selection", in: namespace)
-        } else if model.hovered == index {
-          shape.fill(Style.hoverFill)
-        }
+    }
+  }
+}
+
+/// 小字的一项：只有名字（宽按 Home.itemWidth 定死，和 ↑↓ 用的是同一份）
+private struct HomeItem: View {
+  let model: HomeModel
+  let tile: Home.Tile
+  let index: Int
+  let width: CGFloat
+  let namespace: Namespace.ID
+
+  var body: some View {
+    HomeButton(
+      model: model, tile: tile, index: index, radius: Style.Radius.control, isFavorite: false,
+      namespace: namespace
+    ) {
+      HStack(spacing: 3) {
+        if tile.isNew { NewDot() }
+        Text(tile.label)
+          .font(.system(size: Style.FontSize.body))
+          .lineLimit(1)
+          .truncationMode(.tail)
       }
-      .contentShape(shape)
+      .padding(.horizontal, Home.itemPadding)
+      .frame(width: width, height: Home.itemHeight - 4)
+    }
+  }
+}
+
+/// 两种样子共用的按钮：点了做、选中和悬停的底、右键、读屏。键盘选中的那个垫一块中性高亮（matchedGeometryEffect
+/// 在它们之间滑过去：都是固定的、不会被回收，不同于长列表的 offset 写法）；没选中的悬停铺 fill.hover
+private struct HomeButton<Label: View>: View {
+  let model: HomeModel
+  let tile: Home.Tile
+  let index: Int
+  let radius: CGFloat
+  let isFavorite: Bool
+  let namespace: Namespace.ID
+  @ViewBuilder let label: Label
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  var body: some View {
+    let selected = model.selection == index
+    let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+    Button {
+      model.activate(index)
+    } label: {
+      label
+        .background {
+          if selected {
+            shape.fill(Style.selectedFill)
+              .overlay(shape.contrastSelectionBorder())
+              .matchedGeometryEffect(id: "selection", in: namespace)
+          } else if model.hovered == index {
+            shape.fill(Style.hoverFill)
+          }
+        }
+        .contentShape(shape)
     }
     .buttonStyle(PressStyle())
-    // 右键（拍板 A1 A2 A8）：只放藏这一格和去设置排，不放「关掉这个功能」——藏 = 少一个入口，关 = 快捷键也停，两件事不挨着。
-    // 钉图那两项（有钉图时才出现）不让藏
+    // 右键：放进 / 移出常用（B1）、藏掉、去设置排（拍板 A1 A2 A8）。不放「关掉这个功能」——藏 = 少一个入口，关 = 快捷键也停，
+    // 两件事不挨着。钉图那两项（有钉图时才出现）不让藏；常用只收动作，命令留在自己那一组
     .contextMenu {
+      if case .action(let action) = tile.target, Home.canFavorite(action) {
+        if isFavorite {
+          Button("移出常用") { model.setFavorite(action, false) }
+        } else {
+          Button("放进常用") { model.setFavorite(action, true) }
+            .disabled(model.favoritesFull)
+        }
+      }
       switch tile.target {
       case .action, .command:
         Button("从主界面隐藏") { model.hideTile(tile.id) }

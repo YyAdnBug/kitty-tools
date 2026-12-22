@@ -225,15 +225,13 @@ extension AppDelegate {
           ? [Island.Action("帮我关掉") { [unowned self] in releaseSecureInput(block) }] : [])
     }
     updater.start()
-    // 刘海岛：点刘海、快捷键「打开刘海岛」叫出那一张。快捷动作每次打开时现取（照 设置 › 刘海岛 的先后和开关，
-    // 关着的功能不出，录着时写「停止录屏」）
+    // 刘海岛：点刘海、快捷键「打开刘海岛」叫出那一张。快捷动作每次打开时现取：就是主界面的常用
+    // （Home.Layout.favorites，界面做减法 B1；关着的功能、「打开刘海岛」自己不出，录着时写「停止录屏」）
     island.boardActions = { [unowned self] in
       let recording: HotKeyAction? =
         recorder != nil ? .screenRecord : audioRecorder?.isStarted == true ? .audioRecord : nil
-      let defaults = UserDefaults.standard
-      let off = HotKeyAction.islandOff(defaults.string(forKey: Prefs.islandActionsOff) ?? "")
-      return HotKeyAction.islandOrder(defaults.string(forKey: Prefs.islandActionOrder) ?? "")
-        .filter { $0.isActive && !off.contains($0) }
+      guard UserDefaults.standard.bool(forKey: Prefs.islandShowsActions) else { return [] }
+      return Home.Layout.stored().favorites.filter { $0.isActive && $0 != .island }
         .map { action in
           Island.Action("\(action.title(recording: recording == action))", symbol: action.symbol) {
             [unowned self] in run(action)
@@ -527,9 +525,9 @@ extension AppDelegate {
     // 刘海岛插件刚添加：没添加时岛不收活动，开着的那段保持唤醒补挂上去
     if turnedOn.contains(.island), now.contains(.keepAwake) { keepAwake.syncIsland(force: true) }
 
-    // 访达右键（拍板 D3）：运行中打开、系统里扩展还没打开时直接带去 系统设置 › 登录项与扩展；启动时、欢迎引导里勾上的不当场弹
+    // 访达右键（拍板 D3）：运行中打开、系统里扩展还没打开时直接带去 系统设置 › 登录项与扩展；启动时不弹
     // （同程序坞预览要授权）。扩展自己读开关，这边没有后台活要起停
-    if turnedOn.contains(.finderMenu), !launching, !settingsNavigation.showsOnboarding,
+    if turnedOn.contains(.finderMenu), !launching,
       !FIFinderSyncController.isExtensionEnabled
     {
       FinderMenuTab.openExtensionSettings()
@@ -538,7 +536,7 @@ extension AppDelegate {
     // App 快捷键：运行中添加、还没有辅助功能授权时当场带去授权（同程序坞预览；没有它按住 ⌘ 听不到、菜单也读不了）
     if turnedOn.contains(.appShortcuts) {
       appShortcuts.start()
-      if !launching, !settingsNavigation.showsOnboarding, !Permissions.isAccessibilityTrusted {
+      if !launching, !Permissions.isAccessibilityTrusted {
         Permissions.requestAccessibility()
       }
     }
@@ -560,15 +558,15 @@ extension AppDelegate {
     }
     if turnedOn.contains(.menuBarTidy) {
       menuBarTidy.start()
-      if !launching, !settingsNavigation.showsOnboarding, !Permissions.isAccessibilityTrusted {
+      if !launching, !Permissions.isAccessibilityTrusted {
         Permissions.requestAccessibility()
       }
     }
 
-    // 睡眠关蓝牙：运行中添加、还没问过蓝牙授权时当场问（同程序坞预览：启动时、欢迎引导里勾上的不当场弹）
+    // 睡眠关蓝牙：运行中添加、还没问过蓝牙授权时当场问（同程序坞预览：启动时不弹）
     if turnedOn.contains(.bluetoothSnooze) {
       bluetoothSnooze.start()
-      if !launching, !settingsNavigation.showsOnboarding, !BluetoothSnooze.isAuthorized {
+      if !launching, !BluetoothSnooze.isAuthorized {
         bluetoothSnooze.requestAccess()
       }
     }
@@ -577,9 +575,8 @@ extension AppDelegate {
       dockPreview.start()
       windowSwitcher.start()
       // 运行中打开时缺授权就带去授权（拍板 A3）：先要辅助功能（没有它用不了），有了再要屏幕录制（没有只列标题）；
-      // 启动时不问（关着的人、早就给过的人都不打扰）；在欢迎引导第一屏勾上的也不当场问，交给引导的授权那一屏（功能管理 M6：
-      // 当场弹会盖住引导，还把「请求过」用掉，授权屏的「去授权」就只能开系统设置了）
-      if !launching, !settingsNavigation.showsOnboarding {
+      // 启动时不问（关着的人、早就给过的人都不打扰）
+      if !launching {
         if !Permissions.isAccessibilityTrusted {
           Permissions.requestAccessibility()
         } else if !Permissions.isScreenRecordingAllowed {
@@ -596,9 +593,9 @@ extension AppDelegate {
       liveCaptions?.stop()  // 录着时移除：字幕窗收起、不再听、不再发给大模型（录制照常）
     }
 
-    // 平滑滚动：起停在 smoothScroll.apply（偏好监听里调）。运行中添加时缺授权就当场要（同程序坞预览；启动时、欢迎引导里不问）；
+    // 平滑滚动：起停在 smoothScroll.apply（偏好监听里调）。运行中添加时缺授权就当场要（同程序坞预览；启动时不问）；
     // 别的改滚轮的工具开着时说一声（两层平滑会叠在一起、两层反向会反回去）
-    if turnedOn.contains(.smoothScroll), !launching, !settingsNavigation.showsOnboarding {
+    if turnedOn.contains(.smoothScroll), !launching {
       if !Permissions.isAccessibilityTrusted { Permissions.requestAccessibility() }
       if let other = SmoothScroll.runningOtherTools().first {
         island.show(

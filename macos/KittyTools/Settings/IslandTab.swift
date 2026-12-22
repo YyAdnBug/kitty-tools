@@ -1,5 +1,5 @@
 // 设置 › 刘海岛（2026-11-12，PR #17 SeyoZhou 提的，收进来时改成本 App 的写法；2026-11-18 设置改版 S3 拆成子页）。
-// 外面：点刘海（点刘海打开、停在刘海上自动展开、停多久展开、列出最近的提示、文件暂存），「快捷动作 ›」，活动五个推进行
+// 外面：点刘海（点刘海打开、停在刘海上自动展开、停多久展开、快捷动作、列出最近的提示、文件暂存），活动五个推进行
 // （正在播放、日程与月历、音量与亮度、专注模式、系统提示；子页在 IslandPages.swift，行尾写开着几样 / 关），「高级…」
 // （触感反馈、模糊四周、细边）。没有刘海屏的 Mac 上最上面一组是「打开刘海岛」的快捷键（产品体检 A4：点刘海用不了，加了插件
 // 得有个入口）。「提示停多久」「全屏时藏起来」「截图录屏时不显示」2026-11-27 挪到 设置 › 通用「提示」（产品体检 D4：不随插件）。
@@ -21,8 +21,7 @@ struct IslandTab: View {
   private let notch: Bool?
   @AppStorage(Prefs.islandDisplay) private var display = Island.Display.notched
   @AppStorage(Prefs.islandIdleNotch) private var idleNotch = false
-  @AppStorage(Prefs.islandActionOrder) private var order = ""
-  @AppStorage(Prefs.islandActionsOff) private var offText = ""
+  @AppStorage(Prefs.islandShowsActions) private var showsActions = true
   @AppStorage(Prefs.islandShowsHistory) private var showsHistory = false
   @AppStorage(Prefs.islandMenuBarIcons) private var menuBarIcons = true
   @AppStorage(Prefs.islandShelf) private var shelf = true
@@ -85,7 +84,6 @@ struct IslandTab: View {
     .navigationDestination(for: String.self) { route in
       Group {
         switch SettingsSubpage(route: route) {
-        case .islandActions?: IslandActionsPage()
         case .islandMedia?: IslandMediaPage()
         case .islandCalendar?: IslandCalendarPage()
         case .islandLevels?: IslandLevelsPage(mediaKeys: mediaKeys, keyStatus: keyStatus)
@@ -101,7 +99,7 @@ struct IslandTab: View {
     ) { _ in accessChecks += 1 }
   }
 
-  /// 外面：显示在、（没有刘海时）快捷键、点刘海、快捷动作、活动、高级…、关于这个插件
+  /// 外面：显示在、（没有刘海时）快捷键、点刘海、活动、高级…、关于这个插件
   private var form: some View {
     Form {
       Section {
@@ -160,6 +158,15 @@ struct IslandTab: View {
         .disabled(!hoverExpands)
         .settingsAnchor(.islandHoverDelay)
         SettingRow(
+          title: "快捷动作",
+          info:
+            "点刘海、两指往下滑或者按「打开刘海岛」的快捷键（到 设置 › 快捷键 里设）叫出来的那一排，就是主界面最上面的常用，到 通用 › 菜单栏 里挑。刘海两边挂着东西（在放歌、在录制）时，点刘海先展开它，再往下滑一次才是这一排。"
+        ) {
+          Toggle("快捷动作", isOn: $showsActions)
+            .toggleStyle(.accentSwitch)
+        }
+        .settingsAnchor(.islandActions)
+        SettingRow(
           title: "列出最近的提示",
           info: "本次启动以来的，新的在前；不列也不影响提示照常弹出。"
         ) {
@@ -186,7 +193,6 @@ struct IslandTab: View {
             .toggleStyle(.accentSwitch)
         }
         .settingsAnchor(.islandShelf)
-        pushRow(.islandActions, value: IslandActionsPage.value(order: order, off: offText))
       } header: {
         Text("点刘海")
       }

@@ -34,7 +34,7 @@ extension SnapshotProbeTests {
     let other = try prefs([
       Prefs.islandDisplay: Island.Display.main.rawValue, Prefs.islandIdleNotch: true,
       Prefs.islandShowsHistory: true, Prefs.islandMenuBarIcons: false,
-      Prefs.islandActionsOff: "recognizeText", Prefs.islandTrackPeek: false,
+      Prefs.islandShowsActions: false, Prefs.islandTrackPeek: false,
       Prefs.islandMediaColor: Island.MediaColor.accent.rawValue, Prefs.islandMusicFavorite: false,
       Prefs.islandNowPlayingHidesWhenActive: true, Prefs.islandNowPlaying: true,
       Prefs.islandNextEvent: true, Prefs.islandNextEventLead: 5,

@@ -20,7 +20,6 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
   case launcherScripts = "launcher.scripts"
   case notesDeck = "notes.deck"
   case dockPreviewSwitcher = "dockPreview.switcher"
-  case islandActions = "island.actions"
   case islandMedia = "island.media"
   case islandCalendar = "island.calendar"
   case islandLevels = "island.levels"
@@ -38,7 +37,7 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
     case .launcherScripts: .launcher
     case .notesDeck: .notes
     case .dockPreviewSwitcher: .dockPreview
-    case .islandActions, .islandMedia, .islandCalendar, .islandLevels, .islandFocus, .islandNotices:
+    case .islandMedia, .islandCalendar, .islandLevels, .islandFocus, .islandNotices:
       .island
     }
   }
@@ -59,7 +58,6 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
     case .launcherScripts: "脚本命令"
     case .notesDeck: "屏幕边缘"
     case .dockPreviewSwitcher: "外观与窗口"
-    case .islandActions: "快捷动作"
     case .islandMedia: "正在播放"
     case .islandCalendar: "日程与月历"
     case .islandLevels: "音量与亮度"
@@ -86,7 +84,6 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
     case .launcherScripts: "terminal.fill"
     case .notesDeck: "sidebar.right"
     case .dockPreviewSwitcher: "rectangle.on.rectangle"
-    case .islandActions: "bolt.fill"
     case .islandMedia: "music.note"
     case .islandCalendar: "calendar"
     case .islandLevels: "speaker.wave.2.fill"

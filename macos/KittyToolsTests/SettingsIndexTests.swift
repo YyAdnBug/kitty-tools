@@ -169,7 +169,7 @@ struct SettingsIndexTests {
     #expect(!SettingsItem.appearsInOrder("mbi", in: ["menu bar icon"]))
   }
 
-  /// 每一项的标题就是那一行（或那一节标题）的字面量：锚点前 25 行里能找到它。不查的：标题不是字面量的（语言那一行用显式
+  /// 每一项的标题就是那一行（或那一节标题）的字面量：锚点前 25 行里能找到它。不查的：标题不是字面量的（语言、主界面的「常用」用显式
   /// key、打开全部便签那一行用动作名），和标题写在共用零件里的（权限行、面板大小那一行、另存一份到那一行、自动下载动画表情）
   @Test func titlesMatchTheirRows() throws {
     let files = try FileManager.default.contentsOfDirectory(
@@ -184,7 +184,8 @@ struct SettingsIndexTests {
       }
     }
     let skipped: Set<SettingsItem> = [
-      .generalLanguage, .notesOpenAll, .generalAccessibility, .generalScreenRecording,
+      .generalLanguage, .generalHomeTiles, .notesOpenAll, .generalAccessibility,
+      .generalScreenRecording,
       .generalMirror, .clipboardPanelSize, .launcherPanelSize, .translatePanelSize,
       .statusEmojiDownloads,
       // 推进行的标题是子页名（SettingsSubpage.title）；翻译服务的锚点在子页里那张列表的组标题「已添加的服务」上

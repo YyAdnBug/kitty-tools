@@ -5,7 +5,8 @@
 // ① 正在进行的放最上面（R5）：录着时「停止录屏 / 录音」「暂停 / 继续录制」，有钉图时「隐藏 / 关闭全部钉图」，
 //   排着粘贴队列时「粘贴下一条」「停止粘贴队列」（第七轮体检 N9）（有新版本时的「更新到 x…」由 AppDelegate.buildStatusMenu
 //   放在更上面）；
-// ② 四个常用（R1）：剪贴板历史、启动器、截图、划词翻译（功能关着的不列）；
+// ② 常用（R1；2026-12-22 界面做减法 B1 起和主界面最上面一排、刘海岛那一张是同一份 Home.Layout.favorites，原来写死四个；
+//   功能关着的、已经在①里的不列）；
 // ③ 每一族一行（R2 R3）：多于一项的是二级菜单（= 快捷键页那一节，同名同序，最上面有的也在里面），只有一项的直接一行；
 //   提醒、状态屏、保持唤醒照旧是自己的子菜单；一节里的动作都已经在最上面、又没有别的的（剪贴板与启动器）不另列；
 //   「复制即译」在「翻译 ›」里打勾（R4）；
@@ -32,10 +33,8 @@ enum StatusMenuLayout {
     case separator
   }
 
-  /// 最上面的四个（R1）：新装默认开的四个功能各一项，都有默认快捷键
-  static let top: [HotKeyAction] = [.clipboard, .launcher, .screenshot, .selectionTranslate]
-
-  static func entries(_ state: LauncherItem.ActionState) -> [Entry] {
+  /// top：常用（Home.Layout.favorites）
+  static func entries(_ state: LauncherItem.ActionState, top: [HotKeyAction]) -> [Entry] {
     var result: [Entry] = []
     func group(_ entries: [Entry]) {
       guard !entries.isEmpty else { return }
@@ -55,12 +54,14 @@ enum StatusMenuLayout {
       live += [.action(.pasteNext), .extra(.stopPasteQueue)]
     }
     group(live)
-    // ② 四个常用
+    // ② 常用
     let sections = HotKeyAction.visibleSections(enabled: state.features).filter {
       $0.actions != [.home]
     }
     let visible = Set(sections.flatMap(\.actions))
-    group(top.filter(visible.contains).map(Entry.action))
+    group(
+      top.filter { visible.contains($0) && state.lists($0) }.map(Entry.action)
+        .filter { !live.contains($0) })
     // ③ 每一族一行
     var families: [Entry] = []
     for section in sections {
