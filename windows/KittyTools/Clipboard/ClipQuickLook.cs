@@ -1,7 +1,10 @@
 // Ctrl+Y 放大预览（照 mac QuickLookView / PreviewView enlarged、mac-whisker-clipboard「⌘Y 放大卡」，PLAN-v9-clipboard D3）：
 // 单独一扇置顶、不激活的窗口（WS_EX_NOACTIVATE + SW_SHOWNOACTIVATE），归剪贴板面板所有（点面板也压不到它），键盘一直归剪贴板面板：↑↓ 照样换条目、它跟着换；
 // Ctrl+Y / Esc 收起。以剪贴板面板为中心、夹在可见区、最大屏幕 90%；出现只淡入 + 落 8（Windows 版不做从小放大）。
-// 内容：来源程序彩色页眉 40（图标平均色，白字不够 4.5:1 时压暗或改黑字）+ 按类型的大预览（字号 ×1.2、文字能选中）+ 页脚胶囊。
+// 内容（PLAN-v48 照 mac PreviewView 重排）：窗口里内缩 6 的一张卡，卡里只有一条左右边线 = 12。来源程序彩色页眉 40（图标的主色，白字不够 4.5:1 时压暗或
+// 改黑字；认不出来源的是系统蓝，**只在这里**，主界面保持中性）写程序名和「类型 · 大小 · 精确时间」；主体按类型出大预览（字号 ×1.2、文字能选中）：
+// 颜色 = 大色块 + 四种写法点一下复制，代码 / JSON 着色、自动换行，链接 = 头图 300 的链接卡，图片 = 棋盘格上整张 + 右上角宽×高 + 识别文字，
+// 单个文件是系统缩略图 + 名字和路径（Windows 没有「快速查看」控件），6 个以内是缩略图网格、更多是列表；页脚左边粘贴、复制、按类型的第 3 个，最右边操作 Ctrl+K。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -29,13 +32,15 @@ internal sealed record QuickLookActions(Action Paste, Action<ClipEntry> Copy, Ac
 
 internal sealed partial class ClipQuickLook : Window
 {
-    /// <summary>卡里只有一条左右边线 = 12（mac PreviewView.edge）。</summary>
+    /// <summary>卡里只有一条左右边线 = 12（mac PreviewView.edge）；卡四周往窗口里缩 6。Core QuickLookSize 的常数跟着它们。</summary>
     private const double Edge = 12;
+    private const double Inset = 6;
 
     private readonly Grid _root;
     private readonly HWND _hwnd;
     private TextBlock? _selectable;
     private bool _shown;
+    private long _entryId = -1;
     private HWND _owner;
 
     public ClipQuickLook()
@@ -66,14 +71,20 @@ internal sealed partial class ClipQuickLook : Window
 
     public bool IsOpen => _shown;
 
+    /// <summary>正看着哪一条（面板的列表换了，选中的不是它了才重画，不然会清掉选中的字）。</summary>
+    public long EntryId => _entryId;
+
     /// <summary>卡里正文被选中的那段（Ctrl+C 只拷选中的纯文本，mac 体检 B11）；没选中时 null。</summary>
     public string? SelectedText => _selectable is { SelectedText.Length: > 0 } block ? block.SelectedText : null;
 
+    /// <summary>正看着的链接卡（面板取到预览后交给它，和透镜共用一次请求）；看的不是链接、没开着时 null。</summary>
+    public ClipLinkLens? Link { get; private set; }
+
     /// <summary>
     /// 打开或换成另一条：按内容算大小，以剪贴板面板为中心摆好。abovePanel：卡片样式（PLAN-v39，mac bb05dc9b「⌘Y 大卡的上限和位置是面板上面那块」）——
-    /// 面板横跨在屏幕底部，大卡摆在它上面那块里、以那块为中心，不盖住卡。
+    /// 面板横跨在屏幕底部，大卡摆在它上面那块里、以那块为中心，不盖住卡。animated：开着时换成另一条，内容淡入（按住 ↑↓ 连发时不）。
     /// </summary>
-    public void Show(ClipEntry entry, string query, string displayText, QuickLookActions actions, HWND panel, bool abovePanel = false)
+    public void Show(ClipEntry entry, string query, string displayText, QuickLookActions actions, HWND panel, bool abovePanel = false, bool animated = true)
     {
         _root.RequestedTheme = Theme.ElementTheme;
         var display = Displays.AtWindow(panel);
@@ -92,8 +103,16 @@ internal sealed partial class ClipQuickLook : Window
             entry.Kind, entry.Form, entry.Text, entry.Width, entry.Height, !string.IsNullOrWhiteSpace(entry.OcrText),
             entry.Files.Length, limitWidth, limitHeight, scale);
 
+        var other = _shown && _entryId != entry.Id;
+        _entryId = entry.Id;
         _root.Children.Clear();
-        _root.Children.Add(Build(entry, query, displayText, actions, scale, width));
+        var (card, content) = Build(entry, query, displayText, actions, scale);
+        _root.Children.Add(card);
+        if (other && animated)
+        {
+            // 开着时换条目：内容淡入、上浮 4（mac .transition(.opacity + offset y 4)）；连发、关了动画效果时直接换
+            Motion.Entrance(content, MotionCurve.Snap, rise: 4);
+        }
 
         // 以剪贴板面板为中心，夹在可见区里。
         PInvoke.GetWindowRect(panel, out var anchor);
@@ -125,6 +144,23 @@ internal sealed partial class ClipQuickLook : Window
         Log.Info($"clipboard.quicklook kind={entry.Kind}");
     }
 
+    /// <summary>开着时选中的没了（搜索没结果、删光了）：正中一句「没有可预览的条目」，窗口大小不动（mac）。</summary>
+    public void ShowEmpty()
+    {
+        _entryId = -1;
+        _selectable = null;
+        Link = null;
+        _root.Children.Clear();
+        _root.Children.Add(new TextBlock
+        {
+            Text = T("没有可预览的条目"),
+            FontSize = Theme.Size.Body,
+            Foreground = Theme.SecondaryText(),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+    }
+
     public void Hide()
     {
         if (!_shown)
@@ -134,20 +170,30 @@ internal sealed partial class ClipQuickLook : Window
 
         _shown = false;
         _selectable = null;
+        Link = null;
         AppWindow.Hide();
         _root.Children.Clear();
     }
 
-    private FrameworkElement Build(ClipEntry entry, string query, string displayText, QuickLookActions actions, double scale, double width)
+    /// <summary>整张卡，和里面换条目时要淡入的那块内容。</summary>
+    private (Grid Card, FrameworkElement Content) Build(ClipEntry entry, string query, string displayText, QuickLookActions actions, double scale)
     {
-        var grid = new Grid();
+        var corner = Theme.Corner("Kitty.Corner.Card");
+        var grid = new Grid
+        {
+            Margin = new Thickness(Inset),
+            CornerRadius = corner,
+            Background = Theme.Brush("Kitty.Card", Color.FromArgb(140, 255, 255, 255)),
+            BorderBrush = Theme.Brush("Kitty.Hairline", Color.FromArgb(20, 0, 0, 0)),
+            BorderThickness = new Thickness(1),
+        };
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(40) });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.Children.Add(Header(entry, scale));
+        grid.Children.Add(Header(entry, scale, corner));
 
-        var body = Body(entry, query, displayText, scale, width);
-        var bodyHost = new Border { Padding = new Thickness(Edge, Edge, Edge, 0), Child = body };
+        var body = Body(entry, query, displayText, scale);
+        var bodyHost = new Border { Padding = new Thickness(Edge, Edge, Edge, body is ScrollViewer ? 0 : Edge), Child = body };
         if (body is ScrollViewer bodyScroll)
         {
             EdgeScroll.ToRightEdge(bodyScroll, Edge);
@@ -160,54 +206,64 @@ internal sealed partial class ClipQuickLook : Window
         Grid.SetRow(footer, 2);
         grid.Children.Add(footer);
         AutomationProperties.SetName(grid, T("放大预览：{0}", ClipRowView.TitleText(entry)));
-        return grid;
+        return (grid, bodyHost);
     }
 
-    /// <summary>来源程序彩色页眉 40：图标 + 程序名 + 「类型 · 时间」；没有来源时中性。</summary>
-    private static Grid Header(ClipEntry entry, double scale)
+    /// <summary>来源程序彩色页眉 40：图标 18（取不到就没有）+ 程序名（认不出来源写「未知来源」）+ 右边「类型 · 大小 · 精确时间」。</summary>
+    private static Grid Header(ClipEntry entry, double scale, CornerRadius corner)
     {
         var header = new Grid
         {
             Padding = new Thickness(Edge, 0, Edge, 0),
-            ColumnSpacing = 8,
-            Background = Theme.Brush("Kitty.Fill.Control", Color.FromArgb(20, 128, 128, 128)),
+            CornerRadius = new CornerRadius(corner.TopLeft, corner.TopRight, 0, 0),
         };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var icon = new Border { Width = 20, Height = 20, VerticalAlignment = VerticalAlignment.Center };
         var title = new TextBlock
         {
-            Text = string.IsNullOrEmpty(entry.SourceTitle) ? ClipLensView.TypeTitle(entry, entry.Form) : entry.SourceTitle,
-            FontSize = 13,
+            Text = string.IsNullOrEmpty(entry.SourceTitle) ? T("未知来源") : entry.SourceTitle,
+            FontSize = Theme.Size.Body,
             FontWeight = FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxLines = 1,
         };
         var meta = new TextBlock
         {
-            Text = ClipLensView.MetaText(entry, entry.Form),
-            FontSize = 12,
-            Opacity = 0.8,
+            Text = MetaText(entry),
+            FontSize = Theme.Size.Caption,
             VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(8, 0, 0, 0),
         };
-        if (!string.IsNullOrEmpty(entry.SourceExe) && Path.IsPathRooted(entry.SourceExe))
+        Paint(header, title, meta, SystemBlue);
+        if (ClipIcons.HasAppIcon(entry.SourceExe))
         {
-            void ShowIcon(ImageSource image) => icon.Background = new ImageBrush { ImageSource = image, Stretch = Stretch.Uniform };
+            // 间距挂在图标自己身上：取不到图标时名字贴着左边线
+            var icon = new Image
+            {
+                Width = 18,
+                Height = 18,
+                Stretch = Stretch.Uniform,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 8, 0),
+                Visibility = Visibility.Collapsed,
+            };
+            void ShowIcon(ImageSource image)
+            {
+                icon.Source = image;
+                icon.Visibility = Visibility.Visible;
+            }
+
             if (ClipIcons.AppIcon(entry.SourceExe, scale, ShowIcon) is { } cached)
             {
                 ShowIcon(cached);
             }
 
+            header.Children.Add(icon);
             _ = TintAsync(header, title, meta, entry.SourceExe, scale);
         }
-        else
-        {
-            var (family, glyph) = ClipRowView.KindOf(entry, entry.Form);
-            icon.Child = KindTile.Create(family, glyph, 20);
-        }
 
-        header.Children.Add(icon);
         Grid.SetColumn(title, 1);
         header.Children.Add(title);
         Grid.SetColumn(meta, 2);
@@ -215,35 +271,56 @@ internal sealed partial class ClipQuickLook : Window
         return header;
     }
 
-    /// <summary>页眉取来源程序图标的平均色，按 Core 的 HeaderStyle 定底色和字色；只在这里和卡片样式的色带（PLAN-v39），主界面保持中性。</summary>
+    /// <summary>「JSON · 57 字 · 14:02」「图片 · 120 KB · 14:02」「2 个文件 · 14:02」（mac PreviewView.meta：图片的宽×高写在图右上角）。</summary>
+    private static string MetaText(ClipEntry entry)
+    {
+        var detail = entry.Kind switch
+        {
+            ClipKind.Image => entry.ImageBytes > 0 ? T("图片") + " · " + ClipLensView.Size(entry.ImageBytes) : T("图片"),
+            ClipKind.Files => T("{0} 个文件", entry.Files.Length),
+            _ => (entry.Form is { } form ? ContentForms.Title(form) : T("文本")) + " · " + ClipLensView.CharacterCount(entry.Text),
+        };
+        return detail + " · " + ClipLensView.ExactTime(entry.CopiedAt);
+    }
+
+    /// <summary>系统蓝（mac systemBlue）：认不出来源、图标取不出颜色时页眉和卡片色带的底子。</summary>
+    internal static Color SystemBlue => Theme.Value(0x007AFF, 0x0A84FF);
+
+    /// <summary>页眉取来源程序图标的主色；只在这里和卡片样式的色带（PLAN-v39），主界面保持中性。</summary>
     private static async Task TintAsync(Grid header, TextBlock title, TextBlock meta, string exe, double scale)
     {
-        if (await IconColorAsync(exe, scale) is not { } average)
+        if (await IconAccentAsync(exe, scale) is { } accent)
         {
-            return;
+            Paint(header, title, meta, Color.FromArgb(255, accent.R, accent.G, accent.B));
         }
+    }
 
-        var style = ClipPreviewRules.HeaderStyle(average.R, average.G, average.B);
-        var top = Color.FromArgb(255, style.R, style.G, style.B);
-        var bottom = Color.FromArgb(255, (byte)(style.R * 0.92), (byte)(style.G * 0.92), (byte)(style.B * 0.92));
+    /// <summary>按 Core 的 HeaderStyle 定底色和字色；底往下深 8%。</summary>
+    private static void Paint(Grid header, TextBlock title, TextBlock meta, Color accent)
+    {
+        var style = ClipPreviewRules.HeaderStyle(accent.R, accent.G, accent.B);
         header.Background = new LinearGradientBrush
         {
             StartPoint = new Windows.Foundation.Point(0, 0),
             EndPoint = new Windows.Foundation.Point(0, 1),
-            GradientStops = { new GradientStop { Color = top, Offset = 0 }, new GradientStop { Color = bottom, Offset = 1 } },
+            GradientStops =
+            {
+                new GradientStop { Color = Color.FromArgb(255, style.R, style.G, style.B), Offset = 0 },
+                new GradientStop { Color = Color.FromArgb(255, (byte)(style.R * 0.92), (byte)(style.G * 0.92), (byte)(style.B * 0.92)), Offset = 1 },
+            },
         };
         var ink = new SolidColorBrush(style.DarkText ? Color.FromArgb(217, 0, 0, 0) : Colors.White);
         title.Foreground = ink;
         meta.Foreground = ink;
     }
 
-    /// <summary>程序算过的平均色（卡片样式一排里同一个程序的卡很多，只算一次；取不到的记成 null）。</summary>
-    private static readonly Dictionary<string, (byte R, byte G, byte B)?> IconColors = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>程序算过的主色（卡片样式一排里同一个程序的卡很多，只算一次；取不到的记成 null）。</summary>
+    private static readonly Dictionary<string, (byte R, byte G, byte B)?> IconAccents = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>来源程序图标的平均色（12 × 12 采样，按不透明度加权）；取不到返回 null。</summary>
-    internal static async Task<(byte R, byte G, byte B)?> IconColorAsync(string exe, double scale)
+    /// <summary>来源程序图标的主色（Core IconAccent）；图标取不到、挑不出颜色时 null（页眉、色带用系统蓝）。</summary>
+    internal static async Task<(byte R, byte G, byte B)?> IconAccentAsync(string exe, double scale)
     {
-        if (IconColors.TryGetValue(exe, out var known))
+        if (IconAccents.TryGetValue(exe, out var known))
         {
             return known;
         }
@@ -251,36 +328,9 @@ internal sealed partial class ClipQuickLook : Window
         (byte R, byte G, byte B)? result = null;
         try
         {
-            var png = await Task.Run(() => ShellIcons.LoadPng(exe, scale, 24));
-            if (png is not null)
+            if (await Task.Run(() => ShellIcons.LoadPng(exe, scale, 24)) is { } png)
             {
-                using var stream = new InMemoryRandomAccessStream();
-                using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
-                {
-                    writer.WriteBytes(png);
-                    await writer.StoreAsync();
-                }
-
-                var decoder = await BitmapDecoder.CreateAsync(stream);
-                var data = await decoder.GetPixelDataAsync(
-                    BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight,
-                    new BitmapTransform { ScaledWidth = 12, ScaledHeight = 12 },
-                    ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
-                var pixels = data.DetachPixelData();
-                double r = 0, g = 0, b = 0, weight = 0;
-                for (var index = 0; index + 3 < pixels.Length; index += 4)
-                {
-                    var alpha = pixels[index + 3] / 255.0;
-                    b += pixels[index] * alpha;
-                    g += pixels[index + 1] * alpha;
-                    r += pixels[index + 2] * alpha;
-                    weight += alpha;
-                }
-
-                if (weight >= 1)
-                {
-                    result = ((byte)(r / weight), (byte)(g / weight), (byte)(b / weight));
-                }
+                result = await AccentAsync(png);
             }
         }
         catch (Exception ex)
@@ -289,17 +339,44 @@ internal sealed partial class ClipQuickLook : Window
         }
 
         // ponytail: 只增不减，几十个程序几百字节；真多了再换 LRU
-        IconColors[exe] = result;
+        IconAccents[exe] = result;
         return result;
     }
 
-    private FrameworkElement Body(ClipEntry entry, string query, string displayText, double scale, double width)
+    /// <summary>一张图标（PNG / ICO…的字节）的主色：缩到 12 × 12 采样，规则在 Core IconAccent；解不开返回 null。</summary>
+    internal static async Task<(byte R, byte G, byte B)?> AccentAsync(byte[] image)
+    {
+        try
+        {
+            using var stream = new InMemoryRandomAccessStream();
+            using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
+            {
+                writer.WriteBytes(image);
+                await writer.StoreAsync();
+            }
+
+            var decoder = await BitmapDecoder.CreateAsync(stream);
+            var data = await decoder.GetPixelDataAsync(
+                BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight,
+                new BitmapTransform { ScaledWidth = 12, ScaledHeight = 12, InterpolationMode = BitmapInterpolationMode.Fant },
+                ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
+            return ClipPreviewRules.IconAccent(data.DetachPixelData());
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"clipboard.icon-color-failed {ex.GetType().Name}");
+            return null;
+        }
+    }
+
+    private FrameworkElement Body(ClipEntry entry, string query, string displayText, double scale)
     {
         _selectable = null;
+        Link = null;
         switch (entry.Kind)
         {
             case ClipKind.Image:
-                return ImageBody(entry, scale);
+                return ImageBody(entry, query, scale);
             case ClipKind.Files:
                 return FilesBody(entry, scale);
         }
@@ -307,44 +384,112 @@ internal sealed partial class ClipQuickLook : Window
         var text = entry.Text ?? string.Empty;
         if (entry.Form == ContentForm.Color && ContentForms.Color(text) is { } color)
         {
-            var swatch = ClipLensView.ColorSwatch(color, value =>
-            {
-                if (ClipboardWriter.WriteText(value))
-                {
-                    ClipboardService.Instance?.MarkOwnWrite();
-                    NoticeHost.Show(T("已复制"), value, NoticeTone.Normal);
-                }
-            });
-            return new ScrollViewer { Content = swatch, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
+            return ColorBody(color);
         }
 
         if (entry.Form == ContentForm.Link && LinkPreviewRules.SingleUrl(text) is { } uri)
         {
-            var link = new ClipLinkLens(uri) { Height = 120 };
+            Link = new ClipLinkLens(uri, LinkCardStyle.Large);
             if (LinkPreviewService.Enabled && LinkPreviewService.Peek(uri) is { } cached)
             {
-                link.Update(cached, animate: false);
+                Link.Update(cached, animate: false);
             }
 
-            var stack = new StackPanel { Spacing = 12 };
-            stack.Children.Add(link);
-            stack.Children.Add(Selectable(uri.ToString(), query, 13, mono: true));
-            return stack;
+            _selectable = Link.Address;
+            return Link;
         }
 
+        // 字号 ×1.2：正文 14 → 17，代码 12 → 14
+        var shown = displayText.Length > 200_000 ? displayText[..200_000] : displayText;
+        var block = entry.Form is ContentForm.Code or ContentForm.Json
+            ? Selectable(shown, query, 14, mono: true)
+            : Selectable(shown, query, 17, mono: false);
         if (entry.Form is ContentForm.Code or ContentForm.Json)
         {
-            var code = ClipLensView.Code(displayText, entry.Form == ContentForm.Json, query, height: 0, maxLines: 2000, fontSize: 14, selectable: true);
-            _selectable = FindCode(code);
-            return new ScrollViewer { Content = code, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            ClipLensView.Colorize(block, shown, entry.Form == ContentForm.Json);
         }
 
-        var block = Selectable(text.Length > 200_000 ? text[..200_000] : text, query, 17, mono: false);
-        return new ScrollViewer { Content = block, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        return new ScrollViewer { Content = block, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, 0, Edge) };
     }
 
-    private static TextBlock? FindCode(FrameworkElement code)
-        => code is Grid grid ? grid.Children.OfType<TextBlock>().LastOrDefault() : null;
+    /// <summary>
+    /// 颜色（mac ColorCard）：满宽的大色块（正中写 HEX，按亮度选黑白字）+ 四种写法一行一个，点一下复制、右边的图标换对勾。
+    /// 这几行没有底：字和复制图标直接贴着色块的左右边线。复制的色值不记进历史（记新条目会把选中跳走）。
+    /// </summary>
+    private static Grid ColorBody(Rgba color)
+    {
+        var values = ClipPreviewRules.ColorValues(color);
+        var grid = new Grid { RowSpacing = 8 };
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 72 });
+        var swatch = new Grid { CornerRadius = Theme.Corner("Kitty.Corner.Card") };
+        if (color.Alpha < 1)
+        {
+            swatch.Children.Add(ClipRowView.Checker(4000, 1000, 8));
+        }
+
+        swatch.Children.Add(new Border
+        {
+            CornerRadius = Theme.Corner("Kitty.Corner.Card"),
+            Background = new SolidColorBrush(ClipLensView.ToColor(color)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(51, 255, 255, 255)),
+            BorderThickness = new Thickness(1),
+            Child = new TextBlock
+            {
+                Text = values[0],
+                FontSize = Theme.Size.Heading,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(ClipPreviewRules.IsLight(color) ? Color.FromArgb(204, 0, 0, 0) : Colors.White),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        });
+        grid.Children.Add(swatch);
+        for (var index = 0; index < values.Length; index++)
+        {
+            var value = values[index];
+            var icon = new FontIcon { Glyph = Glyphs.Copy, FontSize = 12, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center };
+            var line = new Grid();
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            line.Children.Add(new TextBlock
+            {
+                Text = value,
+                FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+                FontSize = Theme.Size.Code,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            Grid.SetColumn(icon, 1);
+            line.Children.Add(icon);
+            var row = new Button
+            {
+                Content = line,
+                Height = 26,
+                Padding = new Thickness(0),
+                BorderThickness = new Thickness(0),
+                Background = new SolidColorBrush(Colors.Transparent),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                IsTabStop = false,
+            };
+            SettingsUi.Plain(row);
+            Motion.PressScale(row);
+            AutomationProperties.SetName(row, T("复制 {0}", value));
+            row.Click += (_, _) =>
+            {
+                if (ClipboardWriter.WriteText(value))
+                {
+                    ClipboardService.Instance?.MarkOwnWrite();
+                    ClipLensView.FlashCopied(row, icon, value);
+                }
+            };
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Grid.SetRow(row, index + 1);
+            grid.Children.Add(row);
+        }
+
+        return grid;
+    }
 
     private TextBlock Selectable(string text, string query, double size, bool mono)
     {
@@ -377,34 +522,33 @@ internal sealed partial class ClipQuickLook : Window
         return block;
     }
 
-    /// <summary>图片：在棋盘格里居中、按窗口能给的最大尺寸等比显示，右上角「宽×高」胶囊；下面是识别到的文字（能选中）。</summary>
-    private FrameworkElement ImageBody(ClipEntry entry, double scale)
+    /// <summary>图片：在棋盘格里居中、等比显示整张，右上角「宽×高」胶囊（大小在页眉里）；下面是识别到的文字（能选中，搜索词黄底）。</summary>
+    private FrameworkElement ImageBody(ClipEntry entry, string query, double scale)
     {
-        var grid = new Grid { RowSpacing = 10 };
+        var grid = new Grid { RowSpacing = 8 };
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var area = new Grid { CornerRadius = Theme.Corner("Kitty.Corner.Card") };
         area.Children.Add(ClipRowView.Checker(4000, 3000, 8));
         var image = new Image { Stretch = Stretch.Uniform, Margin = new Thickness(8) };
         area.Children.Add(image);
-        area.Children.Add(new Border
+        if (entry.Width > 0)
         {
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, 8, 8, 0),
-            Height = 18,
-            Padding = new Thickness(6, 0, 6, 0),
-            CornerRadius = new CornerRadius(9),
-            Background = new SolidColorBrush(Color.FromArgb(160, 0, 0, 0)),
-            Child = new TextBlock
+            // mac .ultraThinMaterial 的胶囊：这里是卡面色 0.8，浅深各跟着外观
+            var plate = Theme.Value(0xFBFBFB, 0x2B2B2B);
+            area.Children.Add(new Border
             {
-                Text = $"{entry.Width}×{entry.Height}",
-                FontSize = 11,
-                FontWeight = FontWeights.Medium,
-                Foreground = new SolidColorBrush(Colors.White),
-                VerticalAlignment = VerticalAlignment.Center,
-            },
-        });
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 8, 8, 0),
+                Padding = new Thickness(8, 2, 8, 2),
+                CornerRadius = new CornerRadius(10),
+                Background = new SolidColorBrush(Color.FromArgb(204, plate.R, plate.G, plate.B)),
+                Child = new TextBlock { Text = $"{entry.Width}×{entry.Height}", FontSize = Theme.Size.Caption, FontWeight = FontWeights.Medium },
+            });
+        }
+
         grid.Children.Add(area);
         var path = Paths.ImagesFile(entry.Id);
         if (File.Exists(path))
@@ -414,11 +558,13 @@ internal sealed partial class ClipQuickLook : Window
 
         if (!string.IsNullOrWhiteSpace(entry.OcrText))
         {
-            var ocr = new StackPanel { Spacing = 4 };
-            ocr.Children.Add(new TextBlock { Text = T("识别到的文字"), FontSize = 12, Foreground = Theme.SecondaryText() });
-            ocr.Children.Add(new ScrollViewer { Content = Selectable(entry.OcrText!, string.Empty, 14, mono: false), MaxHeight = 120 });
-            Grid.SetRow(ocr, 1);
-            grid.Children.Add(ocr);
+            var heading = new TextBlock { Text = T("识别到的文字"), FontSize = Theme.Size.Caption, FontWeight = FontWeights.SemiBold, Foreground = Theme.TertiaryText() };
+            Grid.SetRow(heading, 1);
+            grid.Children.Add(heading);
+            var words = new ScrollViewer { Content = Selectable(entry.OcrText!, query, Theme.Size.Body, mono: false), MaxHeight = ClipPreviewRules.OcrHeight };
+            EdgeScroll.ToRightEdge(words, Edge);
+            Grid.SetRow(words, 2);
+            grid.Children.Add(words);
         }
 
         return grid;
@@ -439,46 +585,101 @@ internal sealed partial class ClipQuickLook : Window
         }
     }
 
-    /// <summary>文件：一个文件是 256 的系统缩略图 + 名字 + 路径（能选中）；多个是缩略图网格。</summary>
+    /// <summary>文件：一个文件是 256 的系统缩略图 + 名字 + 路径（能选中）；6 个以内是缩略图网格，更多是列表。</summary>
     private FrameworkElement FilesBody(ClipEntry entry, double scale)
     {
         var files = entry.Files;
         if (files.Length == 1)
         {
-            var stack = new StackPanel { Spacing = 10 };
-            var thumb = new Grid { Width = 256, Height = 256, HorizontalAlignment = HorizontalAlignment.Left };
-            // 先按名字给个图标（PLAN-v40 R203，mac E8：界面线程上不碰路径），真的缩略图在后台取
-            thumb.Children.Add(new FontIcon { Glyph = ClipPreviewRules.LooksLikeFolder(files[0]) ? Glyphs.Folder : Glyphs.File, FontSize = 96, Foreground = Theme.SecondaryText() });
-            stack.Children.Add(thumb);
-            _ = LoadThumbnailAsync(thumb, files[0], (uint)Math.Round(256 * scale));
-            stack.Children.Add(new TextBlock { Text = Path.GetFileName(files[0]), FontSize = 16, FontWeight = FontWeights.SemiBold });
-            stack.Children.Add(Selectable(files[0], string.Empty, 13, mono: true));
+            var stack = new StackPanel { Spacing = 10, Padding = new Thickness(0, 0, 0, Edge) };
+            stack.Children.Add(Thumbnail(files[0], 256, scale, HorizontalAlignment.Left));
+            stack.Children.Add(new TextBlock { Text = Path.GetFileName(files[0]), FontSize = Theme.Size.Title, FontWeight = FontWeights.SemiBold });
+            stack.Children.Add(Selectable(files[0], string.Empty, Theme.Size.Code, mono: true));
             return new ScrollViewer { Content = stack };
         }
 
-        var wrap = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 120, ItemHeight = 120 };
-        foreach (var file in files.Take(200))
+        // 6 个以内：64 的缩略图网格 + 居中的文件名（mac FileGrid：一格至少 84、间距 10 / 12）
+        if (files.Length <= 6)
         {
-            var cell = new StackPanel { Spacing = 4, Width = 112 };
-            var thumb = new Grid { Width = 72, Height = 72, HorizontalAlignment = HorizontalAlignment.Center };
-            thumb.Children.Add(new FontIcon { Glyph = ClipPreviewRules.LooksLikeFolder(file) ? Glyphs.Folder : Glyphs.File, FontSize = 40, Foreground = Theme.SecondaryText() });
-            cell.Children.Add(thumb);
-            cell.Children.Add(new TextBlock
+            var wrap = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 108, ItemHeight = 114 };
+            foreach (var file in files)
             {
-                Text = Path.GetFileName(file),
-                FontSize = 12,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                MaxLines = 2,
-                TextWrapping = TextWrapping.Wrap,
-                TextAlignment = TextAlignment.Center,
-            });
-            ToolTipService.SetToolTip(cell, file);
-            _ = LoadThumbnailAsync(thumb, file, (uint)Math.Round(72 * scale));
-            wrap.Children.Add(cell);
+                var cell = new StackPanel { Spacing = 6, Width = 98 };
+                cell.Children.Add(Thumbnail(file, 64, scale, HorizontalAlignment.Center));
+                cell.Children.Add(new TextBlock
+                {
+                    Text = Path.GetFileName(file.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : file,
+                    FontSize = Theme.Size.Caption,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    MaxLines = 2,
+                    TextWrapping = TextWrapping.Wrap,
+                    TextAlignment = TextAlignment.Center,
+                });
+                ToolTipService.SetToolTip(cell, file);
+                wrap.Children.Add(cell);
+            }
+
+            return new ScrollViewer { Content = wrap };
         }
 
-        return new ScrollViewer { Content = wrap };
+        // 更多是列表：18 的图标 + 名字 + 路径；最多列 120 个（每行都要在后台取一次图标），多的在末尾说一声（同 mac）
+        var list = new StackPanel { Spacing = 8, Padding = new Thickness(0, 0, 0, Edge) };
+        foreach (var file in files.Take(FileListLimit))
+        {
+            var line = new Grid { ColumnSpacing = 8 };
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(18) });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            line.Children.Add(Thumbnail(file, 18, scale, HorizontalAlignment.Left));
+            var texts = new StackPanel();
+            texts.Children.Add(new TextBlock
+            {
+                Text = Path.GetFileName(file.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : file,
+                FontSize = Theme.Size.Body,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxLines = 1,
+            });
+            texts.Children.Add(new TextBlock
+            {
+                Text = file,
+                FontSize = Theme.Size.Caption,
+                Foreground = Theme.SecondaryText(),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxLines = 1,
+            });
+            Grid.SetColumn(texts, 1);
+            line.Children.Add(texts);
+            list.Children.Add(line);
+        }
+
+        if (files.Length > FileListLimit)
+        {
+            list.Children.Add(new TextBlock
+            {
+                Text = T("还有 {0} 个", files.Length - FileListLimit),
+                FontSize = Theme.Size.Caption,
+                Foreground = Theme.SecondaryText(),
+            });
+        }
+
+        return new ScrollViewer { Content = list };
+    }
+
+    /// <summary>文件列表最多列这么多个（mac FileGrid.listLimit）。</summary>
+    private const int FileListLimit = 120;
+
+    /// <summary>一个文件的系统缩略图：先按名字给个符号（PLAN-v40 R203，mac E8：界面线程上不碰路径），真的在后台取。</summary>
+    private static Grid Thumbnail(string file, double side, double scale, HorizontalAlignment alignment)
+    {
+        var thumb = new Grid { Width = side, Height = side, HorizontalAlignment = alignment, VerticalAlignment = VerticalAlignment.Center };
+        thumb.Children.Add(new FontIcon
+        {
+            Glyph = ClipPreviewRules.LooksLikeFolder(file) ? Glyphs.Folder : Glyphs.File,
+            FontSize = Math.Max(14, side * 0.6),
+            Foreground = Theme.SecondaryText(),
+        });
+        _ = LoadThumbnailAsync(thumb, file, (uint)Math.Round(side * scale));
+        return thumb;
     }
 
     private static async Task LoadThumbnailAsync(Grid host, string path, uint size)
@@ -520,33 +721,45 @@ internal sealed partial class ClipQuickLook : Window
         }
     }
 
-    /// <summary>页脚无边框胶囊（高 26、图标到字 6、最多 4 个）：粘贴、复制（这一条，不管勾选）、按类型的第 3 个、操作 Ctrl+K。</summary>
-    private static StackPanel Footer(ClipEntry entry, QuickLookActions actions)
+    /// <summary>页脚（顶上一条发丝线）：左边粘贴、复制（这一条，不管勾选）、按类型的第 3 个，最右边操作 Ctrl+K；胶囊之间 6、上下 8、左右 12。</summary>
+    private static Border Footer(ClipEntry entry, QuickLookActions actions)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Padding = new Thickness(Edge - 6, 8, Edge, 10) };
-        row.Children.Add(Pill(T("粘贴"), Glyphs.Paste, null, actions.Paste));
-        row.Children.Add(Pill(T("复制"), Glyphs.Copy, null, () => actions.Copy(entry)));
+        var row = new Grid { ColumnSpacing = 6 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        left.Children.Add(Pill(T("粘贴"), Glyphs.Return, null, actions.Paste));
+        left.Children.Add(Pill(T("复制"), Glyphs.Copy, null, () => actions.Copy(entry)));
         if (actions.Third is { } third && actions.ThirdTitle is { } title)
         {
-            row.Children.Add(Pill(title, actions.ThirdGlyph ?? Glyphs.More, null, () => third(entry)));
+            left.Children.Add(Pill(title, actions.ThirdGlyph ?? Glyphs.More, null, () => third(entry)));
         }
 
-        row.Children.Add(Pill(T("操作"), Glyphs.More, "Ctrl+K", actions.Actions));
-        return row;
+        row.Children.Add(left);
+        var more = Pill(T("操作"), Glyphs.More, "Ctrl+K", actions.Actions);
+        Grid.SetColumn(more, 1);
+        row.Children.Add(more);
+        return new Border
+        {
+            Child = row,
+            Padding = new Thickness(Edge, 8, Edge, 8),
+            BorderBrush = Theme.Brush("Kitty.Hairline", Color.FromArgb(20, 0, 0, 0)),
+            BorderThickness = new Thickness(0, 1, 0, 0),
+        };
     }
 
+    /// <summary>胶囊按钮（mac Pill）：高 26、浅底、图标到字 6、12 号 medium，左右 10（带键帽的右边 6），按下缩到 0.97。</summary>
     private static Button Pill(string text, string glyph, string? key, Action action)
     {
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         content.Children.Add(new FontIcon { Glyph = glyph, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
-        content.Children.Add(new TextBlock { Text = text, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+        content.Children.Add(new TextBlock { Text = text, FontSize = Theme.Size.Caption, FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center });
         if (key is not null)
         {
-            var cap = KeyCap.Create(key);
-            cap.VerticalAlignment = VerticalAlignment.Center;
-            content.Children.Add(cap);
+            content.Children.Add(KeyCap.Create(key));
         }
 
+        var fill = Theme.Brush("Kitty.Fill.Control", Color.FromArgb(20, 128, 128, 128));
         var button = new Button
         {
             Content = content,
@@ -554,9 +767,13 @@ internal sealed partial class ClipQuickLook : Window
             Padding = new Thickness(10, 0, key is null ? 10 : 6, 0),
             CornerRadius = new CornerRadius(13),
             BorderThickness = new Thickness(0),
-            Background = new SolidColorBrush(Colors.Transparent),
+            Background = fill,
             IsTabStop = false,
         };
+        // 悬停、按下底不变（mac 只有按下缩一点）
+        button.Resources["ButtonBackgroundPointerOver"] = fill;
+        button.Resources["ButtonBackgroundPressed"] = fill;
+        Motion.PressScale(button);
         button.Click += (_, _) => action();
         AutomationProperties.SetName(button, text);
         return button;

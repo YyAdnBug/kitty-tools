@@ -46,8 +46,8 @@ public sealed partial class SearchLine : Grid
             Spacing = 6,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        // 有标签时标签和字之间空 6（mac 同一排 spacing 6）；没有标签时不留，字照旧从 50 起
-        Chips.SizeChanged += (_, args) => Chips.Margin = new Thickness(0, 0, args.NewSize.Width > 0 ? 6 : 0, 0);
+        // 有标签时标签和字之间也空这么多（mac 同一排 spacing 6，卡片样式的胶囊里 8）；没有标签时不留，字照旧从 50 起
+        Chips.SizeChanged += (_, args) => Chips.Margin = new Thickness(0, 0, args.NewSize.Width > 0 ? Chips.Spacing : 0, 0);
         SetColumn(Chips, 1);
         Children.Add(Chips);
 
@@ -103,7 +103,6 @@ public sealed partial class SearchLine : Grid
     /// <summary>底下那条发丝线通栏（剪贴板照 mac：抵掉左右 18 的内边距）。</summary>
     public void ExtendHairline() => _hairline.Margin = new Thickness(-18, 0, -18, 0);
 
-    /// <summary>输入框去掉自己的底色和描边（悬停、拿焦点时也不画）：底和焦点环由外面那一层画（翻译的原文框、历史搜索框也用）。</summary>
     /// <summary>不要输入框自带的清除钮（×）：便签的标题框旁边就是关闭钮，两个 × 挨着（Windows 核验 PLAN-v13 第 5 批）。
     /// 它的显隐是模板里的视觉状态用动画设的 Visibility，盖不住；把它压成 0 宽、透明、点不着。</summary>
     public static void HideClearButton(TextBox box)
@@ -138,6 +137,7 @@ public sealed partial class SearchLine : Grid
         }
     }
 
+    /// <summary>输入框去掉自己的底色和描边（悬停、拿焦点时也不画）：底和焦点环由外面那一层画（InputBox、翻译的原文框、历史搜索框也用）。</summary>
     public static void MakePlain(TextBox box)
     {
         foreach (var key in new[]
@@ -152,8 +152,8 @@ public sealed partial class SearchLine : Grid
     }
 
     /// <summary>
-    /// 剪贴板卡片样式顶栏正中的那个搜索框（PLAN-v39，mac ClipShelfView.searchField）：高 32 的胶囊底、左右 12，14 号放大镜、15 号字，
-    /// 没有发丝线；false 换回平时的搜索线（56 高、左右 18、17 / 20 号、底下发丝线）。
+    /// 剪贴板卡片样式顶栏正中的那个搜索框（PLAN-v39，mac ClipShelfView.searchField）：高 32 的胶囊底、左右 12，14 号放大镜、标题档的字，
+    /// 几样东西隔 8，没有发丝线；false 换回平时的搜索线（56 高、左右 18、17 / 20 号、底下发丝线）。
     /// </summary>
     public void SetCapsule(bool capsule)
     {
@@ -162,10 +162,13 @@ public sealed partial class SearchLine : Grid
         CornerRadius = capsule ? new CornerRadius(16) : new CornerRadius(0);
         // mac Style.inputFill（0.045 / 0.07）= Kitty.Input
         Background = capsule ? Theme.Brush("Kitty.Input", Color.FromArgb(11, 0, 0, 0)) : null;
-        _icon.FontSize = capsule ? 14 : 17;
+        // 放大镜按自己的格子定，不在六档里
+        double symbol = capsule ? 14 : 17;
+        _icon.FontSize = symbol;
         _icon.Margin = new Thickness(0, 0, capsule ? 8 : 12, 0);
         _icon.Width = capsule ? 16 : 20;
-        Box.FontSize = capsule ? 15 : Theme.FontSize("Kitty.FontSize.Search");
+        Box.FontSize = capsule ? Theme.Size.Title : Theme.FontSize("Kitty.FontSize.Search");
+        Chips.Spacing = capsule ? 8 : 6;
         _hairline.Visibility = capsule ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -174,7 +177,7 @@ public sealed partial class SearchLine : Grid
 
     public StackPanel Chips { get; }
 
-    /// <summary>U2 的筛选标签：高 22、12 semibold、强调色 0.12 底 + AccentText 字，带 ×。</summary>
+    /// <summary>U2 的筛选标签（mac TokenChip）：高 22、正文档 medium、强调色 0.12 底 + AccentText 字，带 ×。</summary>
     public Border AddChip(string text, Action? onRemove = null)
     {
         var accent = Theme.AccentColor;
@@ -191,8 +194,8 @@ public sealed partial class SearchLine : Grid
         row.Children.Add(new TextBlock
         {
             Text = text,
-            FontSize = 12,
-            FontWeight = FontWeights.SemiBold,
+            FontSize = Theme.Size.Body,
+            FontWeight = FontWeights.Medium,
             Foreground = new SolidColorBrush(Theme.AccentTextColor),
             VerticalAlignment = VerticalAlignment.Center,
         });

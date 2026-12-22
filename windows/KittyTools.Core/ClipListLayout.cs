@@ -21,6 +21,9 @@ public sealed class ClipListLayout
 
     public const double RowHeight = ClipLens.Head;
 
+    /// <summary>选中高亮、悬停底、「新建片段」虚线框的圆角（mac Style.Radius.card，同启动器）。</summary>
+    public const double HighlightRadius = 10;
+
     /// <summary>片段范围第一行「＋ 新建片段」的高度。</summary>
     public const double NewSnippetHeight = RowHeight;
 

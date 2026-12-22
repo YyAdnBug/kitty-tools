@@ -10,7 +10,8 @@ public static class PanelMetrics
     /// <summary>
     /// 剪贴板透镜指令条（照 mac ClipboardPanelView.height）：搜索线 56（含发丝线）+ 列表区 + 底栏 36。
     /// 列表区 = min(上下内缩 12 + 24 × 分组数 + 40 × 行数 + 透镜预留 158, 428)，空列表 140；透镜预留是常数，
-    /// 按 ↑↓ 改选中行时窗口不动，只有条数 / 分组数变了才改高度。关掉透镜时预留为 0。
+    /// 按 ↑↓ 改选中行时窗口不动，只有条数 / 分组数变了才改高度。关掉透镜时预留为 0。图片行 64（比普通行多 24，taller 是一共多出来的），
+    /// 透镜预留也盖得住图片行展开多出的 82。
     /// </summary>
     public const double ClipboardPanelChrome = 56 + 36;
 
@@ -34,14 +35,14 @@ public static class PanelMetrics
     public static double ClipboardListMaxFor(double? rows)
         => rows is > 0 ? ClipboardListMax + (rows.Value - DefaultRows) * ClipListLayout.RowHeight : ClipboardListMax;
 
-    public static double ClipboardHeightFor(int rows, int groups, bool reservesLens = true, double? maxRows = null)
+    public static double ClipboardHeightFor(int rows, int groups, bool reservesLens = true, double? maxRows = null, double taller = 0)
     {
         if (rows <= 0)
         {
             return ClipboardPanelChrome + 140;
         }
 
-        var list = 2 * ClipListLayout.Inset + ClipListLayout.HeaderHeight * groups + ClipListLayout.RowHeight * rows +
+        var list = 2 * ClipListLayout.Inset + ClipListLayout.HeaderHeight * groups + ClipListLayout.RowHeight * rows + taller +
                    (reservesLens ? ClipLens.Reserve : 0);
         return ClipboardPanelChrome + Math.Min(list, ClipboardListMaxFor(maxRows));
     }

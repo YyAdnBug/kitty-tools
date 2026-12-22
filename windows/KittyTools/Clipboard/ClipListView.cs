@@ -4,6 +4,7 @@
 // 焦点一直在面板的搜索框：这里的东西都不进 Tab 顺序，点击、拖动、右键都转成事件交给面板。
 // 换选中（2026-12-12 逐帧对 mac 补）：高亮的位置和高、旧行收起、新行展开、下面的行让位、越界时跟着滚，全在同一条曲线上逐帧走
 // （mac：同一个 transaction、同一条曲线；键盘 snap、点选 glide、连发和换列表直接到位）。原来只有高亮的位置在动，行和高亮的高一帧跳到位。
+// 图片行（设置「列表里直接显示图片」）展开时行头不是 40：里面的图跟着同一条曲线从 48 长到 108 高（ClipRowView.StepExpansion），透镜接在它下面。
 using System.Diagnostics;
 using KittyTools.Core;
 using Microsoft.UI.Input;
@@ -62,7 +63,7 @@ internal sealed partial class ClipListView : Grid
         };
         _highlight = new Border
         {
-            CornerRadius = Theme.Corner("Kitty.Corner.Control"),
+            CornerRadius = new CornerRadius(ClipListLayout.HighlightRadius),
             Background = Theme.Brush("Kitty.Fill.Selected", Windows.UI.Color.FromArgb(0x12, 0, 0, 0)),
             IsHitTestVisible = false,
             Visibility = Visibility.Collapsed,
@@ -163,7 +164,7 @@ internal sealed partial class ClipListView : Grid
         // 拷一份：面板传进来的是它自己的列表，下一次刷新会原地清空重填，不拷的话下次换列表时「换之前」读到的已经是新的条目
         _items = items.ToArray();
         _days = days;
-        // 列表里直接显示图片（PLAN-v26 C2）：图片行没选中时 64 高
+        // 列表里直接显示图片（PLAN-v26 C2）：图片行没展开时 64 高
         _rowHeights = context.ImageRows && items.Any(item => item.Kind == ClipKind.Image)
             ? items.Select(item => item.Kind == ClipKind.Image ? ClipLens.ImageRow : ClipListLayout.RowHeight).ToArray()
             : null;
@@ -235,7 +236,7 @@ internal sealed partial class ClipListView : Grid
         var spring = MotionCurves.Effective(curve, Motion.Reduced);
         double[]? tops = null;
         var (highlightTop, highlightHeight) = DisplayedHighlight();
-        if (spring is not null && _highlight.Visibility == Visibility.Visible)
+        if (spring is not null && _selected >= 0 && _selected < _items.Count)
         {
             tops = new double[_layout.Entries.Count + 1];
             for (var index = 0; index < tops.Length; index++)
@@ -258,6 +259,12 @@ internal sealed partial class ClipListView : Grid
         if (_selected >= 0 && _realized.TryGetValue(_layoutEntry(_selected), out var current) && current is ClipRowView currentRow)
         {
             currentRow.SetSelected(true);
+        }
+
+        // 图片行：选中的那张长大、原来的那张（连同还在缩回去的）从此刻的大小往回收
+        foreach (var element in _realized.Values)
+        {
+            (element as ClipRowView)?.SetExpanded(IsLensRow(element), animated: _slide is not null);
         }
 
         Realize(force: true);
@@ -440,8 +447,10 @@ internal sealed partial class ClipListView : Grid
         }
 
         var entry = _layout.EntryOfItem(_layout.LensItem);
-        var height = _layout.LensHeight - ClipLens.Head;
-        var top = Displayed(entry) + ClipLens.Head;
+        // 行头 40；图片行是上面 8 + 长到 108 高的图，还在长的那十来帧透镜跟着图的下沿走
+        var head = ClipLens.HeadOf(_items[_layout.LensItem].Kind, _context.ImageRows);
+        var height = _layout.LensHeight - head;
+        var top = Displayed(entry) + (_realized.TryGetValue(entry, out var element) ? element.Height : head);
         _lens.Width = RowWidth;
         _lens.Height = height;
         Canvas.SetLeft(_lens, Inset);
@@ -531,9 +540,11 @@ internal sealed partial class ClipListView : Grid
         busy |= _slide is not null;
         // 新露出来的行建出来；已经建好的只挪位置（不重设选中、背景）
         Realize(offset: offset);
+        var progress = _slide is { } moving ? SlideProgress(moving.Spring, moving.Start) : 1;
         foreach (var (index, element) in _realized)
         {
             Canvas.SetTop(element, Inset + Displayed(index));
+            (element as ClipRowView)?.StepExpansion(progress);
         }
 
         PlaceLens();
@@ -576,6 +587,7 @@ internal sealed partial class ClipListView : Grid
                 };
                 row.SetChecked(_checked is null ? null : _checked.Contains(_items[item].Id));
                 row.SetSelected(item == _selected);
+                row.SetExpanded(item == _layout.LensItem, animated: false);
                 row.PointerEntered += (_, _) => row.SetHovered(true);
                 row.PointerExited += (_, _) => row.SetHovered(false);
                 row.PointerCanceled += (_, _) => row.SetHovered(false);
@@ -607,6 +619,12 @@ internal sealed partial class ClipListView : Grid
         }
     }
 
+    /// <summary>这一行下面展开着透镜（选中、没在多选、没关「选中时原地展开预览」）。</summary>
+    private bool IsLensRow(FrameworkElement element) => element is ClipRowView row && row.Index == _layout.LensItem;
+
+    /// <summary>选中行的链接预览取到了：行首图标块换上网站图标（没建好的行下次建时就有）。</summary>
+    public void RefreshIcon(int item) => (RowElement(item) as ClipRowView)?.RefreshIcon();
+
     private int FirstItemOf(int section)
     {
         for (var index = 0; index < _layout.Entries.Count; index++)
@@ -622,11 +640,11 @@ internal sealed partial class ClipListView : Grid
     }
 
     /// <summary>
-    /// 高亮 = 透镜的底：选中行的顶、行头 + 透镜的高；多选时（透镜收起）只盖行头。换选中那一段在走时摆在半路上（OnRendering 逐帧跟）。
+    /// 高亮 = 透镜的底：选中行的顶、行头 + 透镜的高；多选时不画（mac：勾中的行自己铺品牌粉）。换选中那一段在走时摆在半路上（OnRendering 逐帧跟）。
     /// </summary>
     private void PlaceHighlight()
     {
-        if (_selected < 0 || _selected >= _items.Count)
+        if (_selected < 0 || _selected >= _items.Count || _checked is not null)
         {
             _highlight.Visibility = Visibility.Collapsed;
             return;

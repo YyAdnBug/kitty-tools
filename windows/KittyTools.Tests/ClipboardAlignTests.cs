@@ -16,7 +16,7 @@ public sealed class ClipboardAlignTests
             ClipKind.Text,
             ContentForms.Detect(text),
             text,
-            ClipLens.ShowsWholeText(text, rich, snippet, favorite, Measure));
+            ClipLens.ShowsWholeText(text, rich, snippet, favorite, onlyTime: false, Measure));
 
     [TestMethod]
     public void ColorsParseLikeMac()
@@ -75,8 +75,8 @@ public sealed class ClipboardAlignTests
         // 标记占地方：带格式 + 片段 + 收藏一共 34 + 26 + 26。
         Assert.AreEqual(86, ClipLens.MarkersWidth(rich: true, snippet: true, favorite: true));
         var tight = new string('字', 25); // 350，标题列最窄 352
-        Assert.IsTrue(ClipLens.ShowsWholeText(tight, false, false, false, Measure));
-        Assert.IsFalse(ClipLens.ShowsWholeText(tight, false, false, favorite: true, Measure));
+        Assert.IsTrue(ClipLens.ShowsWholeText(tight, false, false, favorite: false, onlyTime: false, Measure));
+        Assert.IsFalse(ClipLens.ShowsWholeText(tight, false, false, favorite: true, onlyTime: false, Measure));
         Assert.AreEqual("a b c", ClipLens.TextTitle("  a \n\t b   c "));
     }
 

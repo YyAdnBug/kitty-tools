@@ -16,6 +16,12 @@ internal static class Glyphs
     public const string Unpin = "\uE77A";
     public const string Settings = "\uE713";
     public const string Search = "\uE721";
+
+    /// <summary>筛选（剪贴板 Tab 筛选面板开着时搜索线的线头，mac line.3.horizontal.decrease）。</summary>
+    public const string Filter = "\uE71C";
+
+    /// <summary>取消收藏（划掉的星，mac star.slash）。</summary>
+    public const string Unfavorite = "\uE8D9";
     public const string Close = "\uE711";
     /// <summary>眼睛（截图翻译卡片的「看原文」，PLAN-v18 S9）。</summary>
     public const string View = "\uE890";
@@ -139,6 +145,9 @@ internal static class Glyphs
     public const string Up = "\uE74A";
     public const string Down = "\uE74B";
     public const string Refresh = "\uE72C";
+
+    /// <summary>回车键（放大预览的「粘贴」胶囊，mac arrow.turn.down.left）。</summary>
+    public const string Return = "\uE751";
     public const string Update = "\uE895";
     public const string Shutdown = "\uE7E8";
     public const string Lock = "\uE72E";

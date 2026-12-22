@@ -8,12 +8,16 @@ namespace KittyTools.Tests;
 public sealed class PlanV26ClipboardTests
 {
     [TestMethod]
-    public void StripWidthKeepsTheRatioWithinLimits()
+    public void PictureKeepsTheRatioWithinLimits()
     {
-        Assert.AreEqual(96, ClipLens.StripWidth(1600, 800), 1e-9);
-        Assert.AreEqual(36, ClipLens.StripWidth(1170, 2532), 1e-9, "手机截图：窄到 0.75 倍为止，从顶上裁");
-        Assert.AreEqual(240, ClipLens.StripWidth(4000, 300), 1e-9, "长横条：宽到 5 倍为止");
-        Assert.AreEqual(48, ClipLens.StripWidth(0, 0), 1e-9);
+        Assert.AreEqual((96.0, 48.0), ClipLens.PictureSize(1600, 800, expanded: false));
+        Assert.AreEqual((36.0, 48.0), ClipLens.PictureSize(1170, 2532, expanded: false), "手机截图：窄到 0.75 倍为止，从顶上裁");
+        Assert.AreEqual((240.0, 48.0), ClipLens.PictureSize(4000, 300, expanded: false), "长横条：宽到 5 倍为止");
+        Assert.AreEqual((72.0, 48.0), ClipLens.PictureSize(0, 0, expanded: false), "宽高不知道时按 1.5（mac pictureSize）");
+        // 选中展开（PLAN-v48，mac expanded）：高 108、宽 60–360，整张放进去
+        Assert.AreEqual((216.0, 108.0), ClipLens.PictureSize(1600, 800, expanded: true));
+        Assert.AreEqual((60.0, 108.0), ClipLens.PictureSize(1170, 2532, expanded: true));
+        Assert.AreEqual((360.0, 108.0), ClipLens.PictureSize(4000, 300, expanded: true));
     }
 
     [TestMethod]

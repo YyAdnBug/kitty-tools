@@ -19,7 +19,8 @@
 
         <ui:SearchLine x:Name="SearchLineControl" Grid.Row="0" />
 
-        <!-- 空状态（mac ClipEmptyState：符号 28 + 标题 + 说明 / 「清除搜索和筛选」），内容由代码按情形建 -->
+        <!-- 空状态（mac ClipEmptyState：还没有东西时是趴在底边的猫 + 标题 + 说明；搜不到时是放大镜 +「清除搜索和筛选」），内容由代码按情形建。
+             这一格铺满、底边对着底栏的发丝线，别加内边距、别裁（猫的爪子搭到线下面一点） -->
         <Grid x:Name="ListHost" Grid.Row="1">
             <Grid x:Name="EmptyHost" Visibility="Collapsed" />
         </Grid>

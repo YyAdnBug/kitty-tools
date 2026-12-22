@@ -29,6 +29,10 @@ public static partial class L10nTable
         ("一排是全部、收藏、各个收藏夹和片段，放不下的收进「更多」；Shift+Tab、Ctrl+← Ctrl+→ 也能换。关着时收藏和收藏夹照旧按 Tab 筛选，Shift+Tab 在全部、收藏、片段之间换。卡片样式的顶栏一直有这一排。",
             "A row of All, Favorites, each collection and Snippets; what doesn’t fit goes under “More”. Shift+Tab and Ctrl+← Ctrl+→ switch too. When off, filter favorites and collections with Tab as before, and Shift+Tab cycles All, Favorites and Snippets. The card style’s top bar always has this row."),
 
+        // ---- 行、卡片上的短时间（PLAN-v48，Core ClipTime）：mac 用系统的窄写法，英文是 30s、5m；别的几种（刚刚、昨天、日期）表里本来就有
+        ("{0}秒", "{0}s"),
+        ("{0}分钟", "{0}m"),
+
         // ---- 片段改成插件（PLAN-v48）：mac 说的「App」换成「程序」，别的几句在 mac 导入的表里
         ("给片段设一个关键词，在任何程序里打出来就换成全文；输密码时、你指定的程序里不展开",
             "Give a snippet a keyword and typing it in any app replaces it with the full text — but not while you type a password, or in apps you exclude"),
@@ -40,6 +44,9 @@ public static partial class L10nTable
             "Delete the selected items (in Manage Collections it’s Ctrl+Delete; items stay in Favorites)"),
         ("管理收藏夹里：选择 / 给选中的改名（双击同样；输入框里有字时 Enter 是新建）",
             "In Manage Collections: choose / rename the selected one (or double-click; with text in the field, Enter creates a new one)"),
+
+        // ---- 管理收藏夹（PLAN-v48）
+        ("删除（Ctrl+Delete）", "Delete (Ctrl+Delete)"),
 
         // ---- 粘贴队列（R201）
         ("排成队列", "Queue for Pasting"),

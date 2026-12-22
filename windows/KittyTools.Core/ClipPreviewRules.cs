@@ -127,6 +127,7 @@ public static partial class ClipPreviewRules
     /// Ctrl+Y 放大卡的大小（DIP，照 mac QuickLookView.idealSize）：图片按原尺寸（像素 ÷ 缩放），放不下时等比缩小、窗口跟着
     /// 图片的比例走，最小 560 × 420；多个文件 720 × 520、单个 900 × 680；颜色 520 × 600；链接 760 × 620；
     /// 文本 / 代码宽 820、高按估出来的行数（一行约 21、一个字约 9 宽、正文约 760 宽）夹在 420–720。最后都夹进 limit。
+    /// 图片四周的 52 × 134：卡内缩 6、图片区离卡边 12、图片四周再让 8，页眉 40、页脚 42；识别文字另加标题和间距约 30 + 文字区 OcrHeight。
     /// </summary>
     public static (double Width, double Height) QuickLookSize(
         ClipKind kind, ContentForm? form, string? text, int imageWidth, int imageHeight, bool hasOcr, int fileCount,
@@ -140,7 +141,7 @@ public static partial class ClipPreviewRules
                 var width = (imageWidth > 0 ? imageWidth : 1600) / scale;
                 var height = (imageHeight > 0 ? imageHeight : 1000) / scale;
                 var chromeWidth = 52.0;
-                var chromeHeight = 134.0 + (hasOcr ? 150 : 0);
+                var chromeHeight = 134.0 + (hasOcr ? OcrHeight + 30 : 0);
                 var fit = Math.Max(0, Math.Min(1, Math.Min((limitWidth - chromeWidth) / width, (limitHeight - chromeHeight) / height)));
                 size = (Math.Max(width * fit + chromeWidth, 560), Math.Max(height * fit + chromeHeight, 420));
                 break;
@@ -171,9 +172,50 @@ public static partial class ClipPreviewRules
         return (Math.Min(size.Width, limitWidth), Math.Min(size.Height, limitHeight));
     }
 
+    /// <summary>放大卡里图片下面识别文字区的最高高度（mac QuickLookView.ocrHeight）。</summary>
+    public const double OcrHeight = 140;
+
     /// <summary>
-    /// 放大卡页眉的底色（照 mac AppIcons.accentColor + PreviewView.headerStyle）：图标的平均色饱和度 ×1.25 + 0.08、亮度夹在 0.35–0.75；
-    /// 偏亮的（相对亮度 ≥ 0.3）用黑字，其余白字，白字不到 4.5:1 时每次压暗 8% 直到够（最多 12 次）。
+    /// 图标的主色（照 mac AppIcons.average：来源程序图标、链接的网站图标）：bgra 是缩到 12 × 12 的采样（没预乘），跳过透明的和过亮、过暗的像素求平均，
+    /// 饱和度 ×1.25 + 0.08、亮度 ×0.85 夹在 0.35–0.75（白字才读得清）。一个能用的像素都没有（纯黑、纯白的图标）时是 null，调用方用系统蓝。
+    /// </summary>
+    public static (byte R, byte G, byte B)? IconAccent(ReadOnlySpan<byte> bgra)
+    {
+        double red = 0, green = 0, blue = 0;
+        var count = 0;
+        for (var index = 0; index + 3 < bgra.Length; index += 4)
+        {
+            if (bgra[index + 3] <= 127)
+            {
+                continue;
+            }
+
+            double r = bgra[index + 2] / 255.0, g = bgra[index + 1] / 255.0, b = bgra[index] / 255.0;
+            var luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+            if (luminance is <= 0.08 or >= 0.92)
+            {
+                continue;
+            }
+
+            red += r;
+            green += g;
+            blue += b;
+            count++;
+        }
+
+        if (count == 0)
+        {
+            return null;
+        }
+
+        var (hue, saturation, brightness) = Hsb(red / count, green / count, blue / count);
+        var (accentRed, accentGreen, accentBlue) = FromHsb(hue, Math.Min(1, saturation * 1.25 + 0.08), Math.Clamp(brightness * 0.85, 0.35, 0.75));
+        return (ToByte(accentRed), ToByte(accentGreen), ToByte(accentBlue));
+    }
+
+    /// <summary>
+    /// 放大卡页眉的底色（照 mac PreviewView.headerStyle；传进来的是 IconAccent 或系统蓝）：偏亮的（相对亮度 ≥ 0.3）用黑字，
+    /// 其余白字，白字不到 4.5:1 时每次压暗 8% 直到够（最多 12 次）。
     /// </summary>
     public static (byte R, byte G, byte B, bool DarkText) HeaderStyle(byte red, byte green, byte blue)
         => Readable(red, green, blue, softness: 1);
@@ -188,9 +230,7 @@ public static partial class ClipPreviewRules
     private static (byte R, byte G, byte B, bool DarkText) Readable(byte red, byte green, byte blue, double softness)
     {
         var (hue, saturation, brightness) = Hsb(red / 255.0, green / 255.0, blue / 255.0);
-        saturation = Math.Min(1, saturation * 1.25 + 0.08) * softness;
-        brightness = Math.Clamp(brightness, 0.35, 0.75);
-        var (r, g, b) = FromHsb(hue, saturation, brightness);
+        var (r, g, b) = FromHsb(hue, saturation * softness, brightness);
         if (Luminance(r, g, b) >= 0.3)
         {
             return (ToByte(r), ToByte(g), ToByte(b), true);

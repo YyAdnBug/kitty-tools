@@ -1,4 +1,4 @@
-// 剪贴板行首图标块用的两样图（PLAN-v9-clipboard D5）：来源程序的图标（按 exe 路径）、图片条目的缩略图（按条目 id）。
+// 剪贴板行首图标块用的几样图（PLAN-v9-clipboard D5）：来源程序的图标（按 exe 路径）、图片条目的缩略图（按条目 id）、链接的网站图标（按网址）。
 // 都在后台取 / 解码到 24 DIP 的像素数，回 UI 线程再交给调用方；按最近用过的留 300 张（同 mac 行图标缓存 iconCount），
 // 一张 24 DIP 的图几 KB，留满也就一两 MB。空闲回收不清它们（一屏十来张一起重做太贵，同 mac）。
 using System.Runtime.InteropServices.WindowsRuntime;
@@ -21,9 +21,25 @@ internal static class ClipIcons
     private static readonly LinkedList<(string Key, ImageSource? Image)> Recent = new();
     private static readonly Dictionary<string, List<Action<ImageSource>>> Pending = new(StringComparer.OrdinalIgnoreCase);
 
+    private const string AppPrefix = "app:";
+
+    /// <summary>
+    /// 有一个来源程序的图标刚知道取不到（程序删了，每个程序一次）：行右侧要改成写它的名字、标题列跟着变窄（ClipRowView.NamesSource），
+    /// 开着的面板按新的情况重画一遍。
+    /// </summary>
+    public static event Action? AppIconMissing;
+
+    /// <summary>
+    /// 左边画不画得出来源程序的图标（mac AppIcons.icon != nil）：没有路径的（别的电脑上复制的）不行；有路径的先当取得到，取过了没有的（程序删了）不行。
+    /// 只看记着的，不碰磁盘。
+    /// </summary>
+    public static bool HasAppIcon([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? exePath)
+        => !string.IsNullOrEmpty(exePath) && Path.IsPathRooted(exePath) &&
+           !(Cache.TryGetValue(AppPrefix + exePath, out var node) && node.Value.Image is null);
+
     /// <summary>来源程序的图标；已经有就直接返回，没有就后台取、取到了回调（取不到的记成 null，不再取）。</summary>
     public static ImageSource? AppIcon(string exePath, double scale, Action<ImageSource> ready)
-        => Get("app:" + exePath, ready, () =>
+        => Get(AppPrefix + exePath, ready, () =>
         {
             var png = ShellIcons.LoadPng(exePath, scale, TileDip);
             return Task.FromResult(png);
@@ -49,6 +65,10 @@ internal static class ClipIcons
     public static ImageSource? Strip(long id, string path, int pixelWidth, Action<ImageSource> ready)
         => Get($"strip:{id}:{pixelWidth}", ready, async () => File.Exists(path) ? await File.ReadAllBytesAsync(path) : null,
             decodePixels: Math.Clamp(pixelWidth, 16, 640));
+
+    /// <summary>链接的网站图标（取过预览的，bytes 是 LinkPreviewService 记着的那份）：行首的角标 / 图标块用。</summary>
+    public static ImageSource? Favicon(Uri link, byte[] bytes, Action<ImageSource> ready)
+        => Get("site:" + link, ready, () => Task.FromResult<byte[]?>(bytes), decodePixels: 48);
 
     private static ImageSource? Get(string key, Action<ImageSource> ready, Func<Task<byte[]?>> load, int decodePixels = 0)
     {
@@ -117,6 +137,11 @@ internal static class ClipIcons
             {
                 callback(image);
             }
+        }
+
+        if (image is null && key.StartsWith(AppPrefix, StringComparison.Ordinal))
+        {
+            AppIconMissing?.Invoke();
         }
     }
 

@@ -11,7 +11,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.System;
-using Windows.UI;
 
 namespace KittyTools;
 
@@ -76,7 +75,7 @@ public sealed partial class ClipboardPanel
             };
             _shelfScrim = new Border
             {
-                Background = new SolidColorBrush(Color.FromArgb(46, 0, 0, 0)),
+                Background = ClipDialogHost.Dim(),
                 Visibility = Visibility.Collapsed,
             };
             _shelfScrim.Tapped += (_, args) =>
@@ -270,6 +269,7 @@ public sealed partial class ClipboardPanel
         if (_shelfScrim is { } scrim)
         {
             scrim.Visibility = shows && _cards ? Visibility.Visible : Visibility.Collapsed;
+            Motion.FadeIn(scrim, MotionCurves.FadeInSeconds);
         }
     }
 
