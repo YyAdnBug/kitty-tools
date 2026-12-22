@@ -16,6 +16,17 @@ public static class RecordingOverlay
 
     public const int KeycapHeight = 34;
 
+    /// <summary>胶囊离画面底边多远（像素）。</summary>
+    public const int KeycapBottom = 16;
+
+    /// <summary>
+    /// 写 characters 个字的胶囊多宽（像素），最宽是画面宽减 16。最长的一串是「Ctrl + Alt + Shift + Win + Backspace」
+    /// （<see cref="LongestKeycap"/> 个字）：摄像头小窗按它最宽时的那一条让开（RecordCameraRules.KeycapBand）。
+    /// </summary>
+    public static int KeycapWidth(int characters, int width) => Math.Min(width - 16, characters * 14 + 28);
+
+    public const int LongestKeycap = 36;
+
     /// <summary>
     /// 按下一个键时胶囊上写什么；null = 不显示。name 是键名（修饰键本身、认不得的键是 null）；function 是 F1–F24；escape 是 Esc。
     /// 全部按键（默认，同 mac）：每一下都显示，带着修饰键连着写；只显示快捷键：带 Ctrl / Alt / Win 的组合、Esc 和 F 键才显示，

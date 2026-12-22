@@ -98,9 +98,9 @@ internal sealed class WgcEffects : IDisposable
                     HorizontalAlignment = CanvasHorizontalAlignment.Center,
                     VerticalAlignment = CanvasVerticalAlignment.Center,
                 };
-                var textWidth = (float)Math.Min(width - 16, cap.Text.Length * 14 + 28);
+                var textWidth = (float)RecordingOverlay.KeycapWidth(cap.Text.Length, width);
                 var left = (width - textWidth) / 2;
-                var top = height - RecordingOverlay.KeycapHeight - 16;
+                var top = height - RecordingOverlay.KeycapHeight - RecordingOverlay.KeycapBottom;
                 session.FillRoundedRectangle(
                     new Windows.Foundation.Rect(left, top, textWidth, RecordingOverlay.KeycapHeight),
                     10, 10, Theme.Argb(alpha, 32, 32, 36));

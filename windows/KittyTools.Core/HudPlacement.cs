@@ -5,6 +5,19 @@
 // 工作区坐标是物理像素（Windows 的 GetMonitorInfo）。
 namespace KittyTools.Core;
 
+/// <summary>录制控制条接在哪（<see cref="HudPlacement.Anchor"/>）。</summary>
+public enum HudAnchor
+{
+    /// <summary>录制条原来的位置：右边线对着它的右边线。</summary>
+    RecordBar,
+    /// <summary>这块屏上这次运行里拖到的地方。</summary>
+    Dragged,
+    /// <summary>工作区底部居中、离底 24。</summary>
+    BottomCenter,
+    /// <summary>选区旁边（没有录制条可接：自检、调试直接开录）。</summary>
+    Region,
+}
+
 public static class HudPlacement
 {
     public const int WidthDip = 268;
@@ -59,6 +72,16 @@ public static class HudPlacement
         y = Math.Clamp(y, workTop, Math.Max(workTop, workBottom - height));
         return new Rect(x, y, width, height);
     }
+
+    /// <summary>
+    /// 控制条接在哪（mac RecordingHUD.arrange / origin 的先后，d15b4933）：这一次拖过录制条就接在录制条那里（压过这块屏记着的位置，
+    /// 不记成这块屏的）→ 这块屏上拖过控制条就放回拖到的地方 → 整屏录制在底部居中（不跟录制条）→ 接在录制条原来的位置。
+    /// </summary>
+    public static HudAnchor Anchor(bool hasBar, bool barDragged, bool remembered, bool fullScreen)
+        => hasBar && barDragged ? HudAnchor.RecordBar
+            : remembered ? HudAnchor.Dragged
+            : fullScreen ? HudAnchor.BottomCenter
+            : hasBar ? HudAnchor.RecordBar : HudAnchor.Region;
 
     /// <summary>
     /// 控制条换了宽（宽度跟着内容走：倒数 → 录制、多了一行备注、「再点一次放弃」）时左边摆在哪：右边线 <paramref name="right"/> 不动，
