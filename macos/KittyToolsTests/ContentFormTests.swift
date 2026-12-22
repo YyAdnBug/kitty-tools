@@ -193,6 +193,25 @@ struct ContentFormTests {
     }
     #expect(ClipRowView.showsWholeText(marked(20)))
     #expect(!ClipRowView.showsWholeText(marked(21)))
+    // 左边有来源的图标：右侧只写时间，标题多出 128（界面做减法 A3）；写了备注就和别的一样
+    #expect(ClipRowView.showsWholeText(text(36) { $0.sourceBundleID = "com.apple.finder" }))
+    #expect(!ClipRowView.showsWholeText(text(38) { $0.sourceBundleID = "com.apple.finder" }))
+    #expect(
+      !ClipRowView.showsWholeText(
+        text(28) {
+          $0.sourceBundleID = "com.apple.finder"
+          $0.note = "备注"
+        }))
+    // 颜色左边是色块、图片左边是缩略图：来源的名字还得写；图另占一格时左边是图标，不写
+    let finder = { (item: inout ClipItem) in item.sourceBundleID = "com.apple.finder" }
+    let color = text("#3478F6", finder)
+    #expect(ClipRowView.namesSource(color, form: .color))
+    #expect(!ClipRowView.namesSource(text("一句话", finder), form: nil))
+    #expect(ClipRowView.showsWholeText(color))
+    var picture = ClipItem(kind: .image, sourceName: "访达")
+    finder(&picture)
+    #expect(ClipRowView.namesSource(picture, form: nil))
+    #expect(!ClipRowView.namesSource(picture, form: nil, picture: true))
     // 不是一行、标题不是原样、不是文本
     #expect(!ClipRowView.showsWholeText(text("两行\n文本")))
     #expect(!ClipRowView.showsWholeText(text("a  b")))
@@ -201,6 +220,31 @@ struct ContentFormTests {
     var file = ClipItem(kind: .file)
     file.filePaths = ["/tmp/a.txt"]
     #expect(!ClipRowView.showsWholeText(file))
+  }
+
+  /// 行、卡片上的时间：越短越好，跨过 10 秒、1 分钟、1 小时、午夜、年底各换一种写法
+  @Test func shortTime() throws {
+    let calendar = Calendar.current
+    func at(_ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ minute: Int) throws -> Date {
+      try #require(
+        calendar.date(
+          from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute)))
+    }
+    let now = try at(2026, 9, 25, 14, 30)
+    func ago(_ seconds: Double) -> String {
+      ClipRowView.shortTime(now.addingTimeInterval(-seconds), now: now)
+    }
+    #expect(ago(3) == "刚刚")
+    #expect(ago(-100) == "刚刚")  // 别的电脑的钟快
+    #expect(ago(30) == "30秒")
+    #expect(ago(59 * 60 + 40) == "59分钟")  // 不写成 60分钟
+    #expect(try ClipRowView.shortTime(at(2026, 9, 25, 9, 5), now: now) == "09:05")
+    #expect(try ClipRowView.shortTime(at(2026, 9, 24, 23, 0), now: now) == "昨天")
+    #expect(try ClipRowView.shortTime(at(2026, 9, 23, 9, 0), now: now) == "9月23日")
+    #expect(try ClipRowView.shortTime(at(2025, 12, 31, 9, 0), now: now) == "2025年12月31日")
+    // 刚过午夜：几分钟前的照旧写分钟
+    let midnight = try at(2026, 9, 25, 0, 5)
+    #expect(try ClipRowView.shortTime(at(2026, 9, 24, 23, 50), now: midnight) == "15分钟")
   }
 
   @Test func syntaxHighlight() {

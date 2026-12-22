@@ -578,16 +578,16 @@ struct HistoryView: View {
       if !list.query.isEmpty {
         EmptyState(symbol: "magnifyingglass", title: "没有匹配的记录") { EmptyView() }
       } else if list.favoritesOnly {
-        EmptyState(symbol: "star", title: "还没有收藏") {
+        EmptyState(title: "还没有收藏") {
           Text("翻译完按 ⌘D 收藏，收藏就是生词本").foregroundStyle(.secondary)
         }
       } else {
-        EmptyState(symbol: "clock", title: "还没有翻译历史") {
+        EmptyState(title: "还没有翻译历史") {
           Text("翻译过的原文和译文会记在这里").foregroundStyle(.secondary)
         }
       }
     }
-    .padding(TranslatePanelView.emptyStateInset)
+    .padding([.horizontal, .top], TranslatePanelView.emptyStateInset)
   }
 
   // MARK: 纯函数（配单测）

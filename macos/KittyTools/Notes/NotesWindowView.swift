@@ -34,7 +34,7 @@ struct NotesWindowView: View {
         NotesWall(model: model) {
           wallHeader
         } empty: {
-          empty.padding(20)
+          empty.padding([.horizontal, .top], 20)
         } footer: {
           if model.scope == .trash, !model.list(.trash).isEmpty { trashBar(inset: NoteWall.margin) }
         }
@@ -179,7 +179,7 @@ struct NotesWindowView: View {
     let notes = model.notes
     let (selection, store) = (model.selection, model.store)
     if notes.isEmpty {
-      empty.padding(20).transition(.opacity)
+      empty.padding([.horizontal, .top], 20).transition(.opacity)
     } else {
       // 系统的多选：⌘点按 / ⇧点按 / ⌘A（X6，NotesWindowModel.setListSelection）
       let marked = model.isMarking ? Set(model.markedVisible) : []
@@ -225,7 +225,7 @@ struct NotesWindowView: View {
     } else {
       switch model.scope {
       case .all:
-        EmptyState(symbol: HotKeyAction.noteAll.symbol, title: "还没有便签") {
+        EmptyState(title: "还没有便签") {
           VStack(spacing: 6) {
             keyHint("在这里新建一条", "⌘N")
             if let hotKey = HotKeyAction.noteCapture.hotKey {
@@ -234,12 +234,12 @@ struct NotesWindowView: View {
           }
         }
       case .archive:
-        EmptyState(symbol: "archivebox", title: "归档是空的") {
+        EmptyState(title: "归档是空的") {
           Text("暂时不看的便签可以归档，要用时再取消归档").foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
         }
       case .trash:
-        EmptyState(symbol: "trash", title: "最近删除是空的") {
+        EmptyState(title: "最近删除是空的") {
           Text("删掉的便签在这里留 \(NoteStore.trashDays) 天").foregroundStyle(.secondary)
         }
       }
