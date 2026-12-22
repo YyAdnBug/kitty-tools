@@ -4,10 +4,15 @@
 // 存成 JPG / 高缩放的屏按 100% 存（PLAN-v29 S5，mac 10921d2b，Core ShotFileFormat）：截图那条路上照旧先编一份原样的 PNG（历史、钉图、
 // 改标注要它），落到盘上的那一刻（存储、另存为、拷贝成文件、拖出去、共享）才按 Format 换（ExportAsync）；拷贝成图像只跟 100%、照旧 PNG。
 // scale 是截的那块屏的显示缩放（框选那块屏、历史条目记的、长截图时那块屏、角落卡和钉图所在那块屏）。
+// 结果的提示左边带一张小图（PLAN-v50，mac Island.thumbnail）：拷贝、存储、另存为都从这里出（ShowCopied / ShowSaved）；刚截完、有卡片飞过去
+// 在角标上说了结果的不再出（ShotFeedback）。
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.WindowsRuntime;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Windows.Storage.Pickers;
+using Windows.Storage.Streams;
 
 namespace KittyTools;
 
@@ -30,13 +35,26 @@ internal static partial class ScreenshotOutput
     /// title / source / showSize：提示的标题、剪贴板历史的来源、提示里写不写尺寸（拷成文件时写文件名）。
     /// existingFile：已经有的成品文件（截图历史那条存过的、拖出去的那份），拷成文件时直接用它，不另写临时文件。
     /// scale：截的那块屏的显示缩放（按 100% 存时拷成的文件、图像都缩回去；剪贴板历史里记的照旧是原图）。
+    /// preview：提示左边的小图（截图历史给现成的缩略图；没给就从 png 解）。
     /// </summary>
     public static async Task<bool> CopyPngAsync(
         byte[] png, int width, int height, string? title = null, string? source = null,
-        bool showSize = true, string? existingFile = null, double scale = 1)
+        bool showSize = true, string? existingFile = null, double scale = 1, BitmapImage? preview = null)
     {
-        // 默认值只能是常量（PLAN-v37 §3）：没给就是「已复制截图」、来源「截图」，按现在的界面语言（剪贴板历史里记的来源是记下那一刻的语言）
-        title ??= T("已复制截图");
+        if (await CopyQuietlyAsync(png, width, height, source, showSize, existingFile, scale) is not { } detail)
+        {
+            return false;
+        }
+
+        ShowCopied(png, detail, title, preview);
+        return true;
+    }
+
+    /// <summary>同 CopyPngAsync，成了不出提示：交回提示里该写的那一段（尺寸 / 文件名）；没拷成给 null（出错的提示照出）。</summary>
+    public static async Task<string?> CopyQuietlyAsync(
+        byte[] png, int width, int height, string? source = null, bool showSize = true, string? existingFile = null, double scale = 1)
+    {
+        // 默认值只能是常量（PLAN-v37 §3）：没给就是来源「截图」，按现在的界面语言（剪贴板历史里记的来源是记下那一刻的语言）
         source ??= T("截图");
         string? file = null;
         if (SettingsService.Current.ScreenshotCopyAs == "file")
@@ -63,7 +81,7 @@ internal static partial class ScreenshotOutput
             // REVIEW R63：剪贴板被别的程序占着时以前什么都不显示。
             NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
             Log.Warn("screenshot.copy-failed");
-            return false;
+            return null;
         }
 
         var service = ClipboardService.Instance;
@@ -73,12 +91,47 @@ internal static partial class ScreenshotOutput
             _ = service.Store.RecordImageAsync(png, width, height, null, source);
         }
 
-        var shown = clipboard.Size(width, height, scale);
-        var detail = file is not null ? Path.GetFileName(file) : showSize ? $"{shown.Width} × {shown.Height}" : string.Empty;
-        NoticeHost.Show(title, detail, NoticeTone.Normal);
         Log.Info($"screenshot.copy ok=true {width}x{height} file={file is not null}");
-        return true;
+        var shown = clipboard.Size(width, height, scale);
+        return file is not null ? Path.GetFileName(file) : showSize ? $"{shown.Width} × {shown.Height}" : string.Empty;
     }
+
+    /// <summary>「已复制截图」+ 尺寸 / 文件名，左边是那张图。</summary>
+    internal static void ShowCopied(byte[] png, string detail, string? title = null, BitmapImage? preview = null)
+        => NoticeHost.ShowWithImage(title ?? T("已复制截图"), detail, NoticeTone.Normal, preview ?? NoticeImage(png));
+
+    /// <summary>「已保存到「桌面」」+ 文件名，左边是那张图（mac FlyCard.Badge.saved 的字；文件夹写资源管理器里的名字）。</summary>
+    internal static void ShowSaved(byte[] png, string path, string? title = null)
+        => NoticeHost.ShowWithImage(
+            title ?? T("已保存到「{0}」", ShellIcons.DisplayName(Path.GetDirectoryName(path) ?? path)), Path.GetFileName(path), NoticeTone.Normal,
+            NoticeImage(png), NoticeActions.Reveal(path), NoticeActions.Open(path));
+
+    /// <summary>提示左边的小图：先交回、解好了自己显出来，不为它多等（长截图解一遍要几百毫秒）；解不出就是空着的一格。</summary>
+    internal static BitmapImage NoticeImage(byte[] png)
+    {
+        var image = new BitmapImage { DecodePixelWidth = 64 };
+        _ = FillAsync();
+        return image;
+
+        async Task FillAsync()
+        {
+            try
+            {
+                using var stream = new InMemoryRandomAccessStream();
+                await stream.WriteAsync(png.AsBuffer());
+                stream.Seek(0);
+                await image.SetSourceAsync(stream);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"screenshot.notice-image-failed {ex.GetType().Name}");
+            }
+        }
+    }
+
+    /// <summary>提示左边的小图，从现成的缩略图文件读；文件不在给 null。</summary>
+    internal static BitmapImage? NoticeImage(string path)
+        => File.Exists(path) ? new BitmapImage { DecodePixelWidth = 64, UriSource = new Uri(path) } : null;
 
     /// <summary>拖出去、拷成文件用的临时文件夹（启动时清空，ShellRuntime；每日维护时删一天以前的，PurgeStaleTemp）。</summary>
     internal static string TempFolder => Path.Combine(Path.GetTempPath(), "kitty-shots");
@@ -184,7 +237,7 @@ internal static partial class ScreenshotOutput
         : SettingsService.Current.ScreenshotSaveFolder!;
 
     /// <summary>
-    /// quiet：存成了不弹「已保存截图」（截图历史一起存好几张时最后只说一句）；出错照样提示。
+    /// quiet：存成了不出提示（截图历史一起存好几张时最后只说一句；刚截完的由卡片的角标说，ShotFeedback）；出错照样提示。
     /// 存的是 Format 那样的（PLAN-v29 S5：存成 JPG、按 100% 存，scale 是截的那块屏的显示缩放）。
     /// </summary>
     public static async Task<string?> QuickSavePngAsync(byte[] png, bool quiet = false, double scale = 1)
@@ -215,8 +268,7 @@ internal static partial class ScreenshotOutput
             await File.WriteAllBytesAsync(path, data);
             if (!quiet)
             {
-                NoticeHost.Show(T("已保存截图"), Path.GetFileName(path), NoticeTone.Normal,
-                    NoticeActions.Reveal(path), NoticeActions.Open(path));
+                ShowSaved(png, path);
             }
 
             return path;
@@ -260,8 +312,7 @@ internal static partial class ScreenshotOutput
             }
 
             await File.WriteAllBytesAsync(result.Path, data);
-            NoticeHost.Show(T("已保存图片"), Path.GetFileName(result.Path), NoticeTone.Normal,
-                NoticeActions.Reveal(result.Path), NoticeActions.Open(result.Path));
+            ShowSaved(png, result.Path, T("已保存"));
             return result.Path;
         }
         catch (Exception ex)

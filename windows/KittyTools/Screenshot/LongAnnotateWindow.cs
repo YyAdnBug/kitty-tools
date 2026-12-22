@@ -71,7 +71,6 @@ internal sealed class LongAnnotateWindow
 
     /// <summary>马赛克取色用：整张长图当一块「冻结帧」。</summary>
     private FrozenScreen _source;
-    private readonly PixelBounds _origin;
     private readonly AnnotationDocument _document = new();
     private readonly ScrollViewer _scroller;
     private readonly Grid _page;
@@ -344,7 +343,6 @@ internal sealed class LongAnnotateWindow
         _window.Content = shell;
         _window.Closed += (_, _) => Release();
 
-        _origin = new PixelBounds(work.Left, work.Top, work.Left + Math.Min(width, work.Right - work.Left), work.Top + Math.Min(height, work.Bottom - work.Top));
         _window.AppWindow.MoveAndResize(new RectInt32(work.Left, work.Top, work.Right - work.Left, work.Bottom - work.Top));
         UpdateToolbar();
     }
@@ -1654,7 +1652,6 @@ internal sealed class LongAnnotateWindow
         {
             WriteBack(png, null);
             _window.Close();
-            ShotFeedback.Delivered(png, _origin);
             return;
         }
 
@@ -1776,7 +1773,6 @@ internal sealed class LongAnnotateWindow
         {
             WriteBack(png, path);
             _window.Close();
-            ShotFeedback.Delivered(png, _origin, path);
             return;
         }
 

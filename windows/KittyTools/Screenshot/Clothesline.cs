@@ -230,6 +230,10 @@ internal static partial class Clothesline
         return true;
     }
 
+    /// <summary>截图所在那块屏上绳子这会儿露不出来（别的程序全屏占着）：挂上了也看不见，结果要另外说一声。</summary>
+    public static bool CoveredAt(PixelBounds origin)
+        => Suppressed(Displays.MonitorBoundsAt((origin.Left + origin.Right) / 2, (origin.Top + origin.Bottom) / 2));
+
     /// <summary>
     /// 从选区飞上来（用户 2026-12-15 拍板 PLAN-v42 Q1「照 mac 飞过去」，mac shotLanding + expect + FlyCard toss）：起飞这一刻就把这张算进挂着的
     /// （占着位置、不画），绳子先掉下来等着、别的卡让开，飞行卡片（ShotToss）沿弹道落到给它留的位置，落到那一帧交给绳子（TryHandOff）。

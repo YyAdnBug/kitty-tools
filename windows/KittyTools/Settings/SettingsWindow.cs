@@ -1298,7 +1298,7 @@ internal sealed partial class SettingsWindow : Window
         {
             settings.NoticeHidesFromCapture = isOn;
             SettingsService.Save();
-        }, T("开着时别的程序截图、录屏、共享屏幕也拍不到提示。Kitty Tools 自己截图、录屏时一直不拍进去。")));
+        }, T("开着时截图、录屏、共享屏幕都拍不到提示和顶部胶囊，别的程序也一样。长截图时一直不拍。")));
         // 其他 App 发来的提示（PLAN-v45 R241，mac 通用「提示」最下面那一行）：推进去一页
         AddSubpageRow(T("其他 App 发来的提示"), T("脚本、AI 工具推来的提示"), () => OpenSubpage("general", "external"),
             new SettingsSummary.RowValue(ExternalSummary(), false));

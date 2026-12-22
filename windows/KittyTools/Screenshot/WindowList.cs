@@ -1,5 +1,8 @@
-// 冻结那一刻的顶层窗口（Z 序从上到下），给吸附用：看得见、没最小化、没被隐藏、尺寸不为零的窗口；
+// 冻结那一刻的顶层窗口（Z 序从上到下），给悬停、吸附用：看得见、没最小化、没被隐藏的窗口；
 // 边界取 DWMWA_EXTENDED_FRAME_BOUNDS（不含看不见的拉伸边）。
+// 冻结帧上没有的、指针碰不到的不算（PLAN-v50，mac keptOwnWindows / raisedOwnWindows）：设了「不进截图」的（自家的角落缩略图、晾衣绳卡片、
+// 录制条，别的程序的同样拍不到）、点穿的（盖在屏幕上的边框、浮层）、提示的舞台（比形状大得多，框选就行）、不到 20 见方的——
+// 不然悬停、单击落在一块看不见的窗口上。
 using System.Runtime.InteropServices;
 
 namespace KittyTools;
@@ -49,7 +52,10 @@ internal static unsafe partial class WindowList
                 return 1;
             }
 
-            if (bounds.Width <= 0 || bounds.Height <= 0)
+            if (bounds.Width < 20 || bounds.Height < 20 ||
+                (GetWindowDisplayAffinity(hwnd, out var affinity) && affinity == 0x11 /* WDA_EXCLUDEFROMCAPTURE */) ||
+                (GetWindowLong(hwnd, -20 /* GWL_EXSTYLE */) & 0x20 /* WS_EX_TRANSPARENT */) != 0 ||
+                NoticeHost.IsStage(hwnd))
             {
                 return 1;
             }
@@ -87,6 +93,13 @@ internal static unsafe partial class WindowList
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetWindowRect(IntPtr hwnd, out RECT rect);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetWindowDisplayAffinity(IntPtr hwnd, out uint affinity);
+
+    [LibraryImport("user32.dll", EntryPoint = "GetWindowLongW")]
+    private static partial int GetWindowLong(IntPtr hwnd, int index);
 
     [LibraryImport("dwmapi.dll")]
     private static partial int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);

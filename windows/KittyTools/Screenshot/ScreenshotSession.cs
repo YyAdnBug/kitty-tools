@@ -141,8 +141,7 @@ internal sealed partial class ScreenshotSession
         try
         {
             // 设置开着时藏起桌面图标、带上鼠标指针（PLAN-v11 F5、F6）：只在截冻结帧的这一下。
-            // 正露着、会被拍进去的提示先收起（PLAN-v29 G1：「截图、录屏时藏起来」关着时提示进得了截屏）
-            NoticeHost.HideForCapture();
+            // 露着的提示、活动照样拍进去（PLAN-v50，mac 57c22b2d；「截图、录屏时藏起来」开着的不进）
             using (DesktopIcons.HideIfEnabled())
             {
                 // 「只冻结鼠标所在的屏幕」开着时只有一块屏：别的屏照常显示，选区也跨不出这块屏（ScreenSpan 只认这一块）
@@ -716,14 +715,14 @@ internal sealed partial class ScreenshotSession
 
         var selection = Selection;
         var png = await SelectionPngAsync();
-        var copied = false;
+        string? copied = null;
         if (png is not null)
         {
             var rect = OutputPixels(screen, selection);
-            copied = await ScreenshotOutput.CopyPngAsync(png, rect.Width, rect.Height, scale: OutputScale(screen));
+            copied = await ScreenshotOutput.CopyQuietlyAsync(png, rect.Width, rect.Height, scale: OutputScale(screen));
         }
 
-        if (copied && png is not null)
+        if (copied is not null && png is not null)
         {
             RecordHistory(screen, selection, png);
         }
@@ -735,10 +734,17 @@ internal sealed partial class ScreenshotSession
             SaveLast(origin);
         }
         Finish();
-        // 飞入 + 角落缩略图（PLAN-v2 §3.8 / D5）。
-        if (copied && png is not null)
+        // 飞入 + 角落缩略图（PLAN-v2 §3.8 / D5）；从历史里改标注的只出提示，不当新截的一张（mac 标注遮罩，PLAN-v50）
+        if (copied is not null && png is not null)
         {
-            ShotFeedback.Delivered(png, origin);
+            if (_editingId is null)
+            {
+                ShotFeedback.Copied(png, origin, copied);
+            }
+            else
+            {
+                ScreenshotOutput.ShowCopied(png, copied);
+            }
         }
     }
 
@@ -765,7 +771,7 @@ internal sealed partial class ScreenshotSession
         }
         else
         {
-            saved = await ScreenshotOutput.QuickSavePngAsync(png, scale: OutputScale(screen));
+            saved = await ScreenshotOutput.QuickSavePngAsync(png, quiet: _editingId is null, scale: OutputScale(screen));
         }
 
         if ((saved ?? savedAs) is { } path)
@@ -782,7 +788,10 @@ internal sealed partial class ScreenshotSession
         Finish();
         if (saved is not null)
         {
-            ShotFeedback.Delivered(png, origin, saved);
+            if (_editingId is null)
+            {
+                ShotFeedback.Saved(png, origin, saved);
+            }
         }
         else if (savedAs is not null)
         {
@@ -845,8 +854,7 @@ internal sealed partial class ScreenshotSession
         try
         {
             // 设置开着时藏起桌面图标、带上鼠标指针（PLAN-v11 F5、F6）：只在截冻结帧的这一下。
-            // 正露着、会被拍进去的提示先收起（PLAN-v29 G1：「截图、录屏时藏起来」关着时提示进得了截屏）
-            NoticeHost.HideForCapture();
+            // 露着的提示、活动照样拍进去（PLAN-v50，mac 57c22b2d；「截图、录屏时藏起来」开着的不进）
             using (DesktopIcons.HideIfEnabled())
             {
                 screens = ScreenCapture.CaptureAll(SettingsService.Current.ScreenshotCursor);
@@ -896,11 +904,11 @@ internal sealed partial class ScreenshotSession
         {
             var bgra = screen.Crop(pixels);
             var png = await ImageCodec.BgraToPngAsync(global.Width, global.Height, bgra);
-            if (png is not null && await ScreenshotOutput.CopyPngAsync(png, global.Width, global.Height, scale: screen.Scale))
+            if (png is not null && await ScreenshotOutput.CopyQuietlyAsync(png, global.Width, global.Height, scale: screen.Scale) is { } copied)
             {
                 _ = ShotHistory.RecordAsync(png, global.Width, global.Height, screen.Scale, ShotKind.Shot, frame: global,
                     source: source);
-                ShotFeedback.Delivered(png, global);
+                ShotFeedback.Copied(png, global, copied);
             }
         }
         catch (Exception ex)
@@ -922,10 +930,10 @@ internal sealed partial class ScreenshotSession
         try
         {
             var png = await ImageCodec.BgraToPngAsync(global.Width, global.Height, ComposeSpan(screens, global));
-            if (png is not null && await ScreenshotOutput.CopyPngAsync(png, global.Width, global.Height, scale: scale))
+            if (png is not null && await ScreenshotOutput.CopyQuietlyAsync(png, global.Width, global.Height, scale: scale) is { } copied)
             {
                 _ = ShotHistory.RecordAsync(png, global.Width, global.Height, scale, ShotKind.Shot, frame: global, source: source);
-                ShotFeedback.Delivered(png, global);
+                ShotFeedback.Copied(png, global, copied);
             }
         }
         catch (Exception ex)
@@ -1020,7 +1028,11 @@ internal sealed partial class ScreenshotSession
             if (path is not null)
             {
                 _ = ShotHistory.RecordAsync(png, frame.Width, frame.Height, screen?.Scale ?? 1, ShotKind.Scroll, savedPath: path, source: _sourceName);
-                ShotFeedback.Delivered(png, global, path);
+                // 另存为的提示 SavePngAsAsync 自己出了，不再出卡片（mac saveImageAs）
+                if (output == ScrollOutput.Save)
+                {
+                    ShotFeedback.Saved(png, global, path);
+                }
             }
 
             return;
@@ -1049,27 +1061,27 @@ internal sealed partial class ScreenshotSession
                 }
                 else if (await ScreenshotOutput.QuickSavePngAsync(png, quiet: true, scale: scale) is { } saved)
                 {
-                    NoticeHost.Show(T("先完成或放弃正在标的那张"), T("这张图已存为「{0}」", Path.GetFileName(saved)), NoticeTone.Warning,
-                        NoticeActions.Open(saved), NoticeActions.Reveal(saved));
+                    NoticeHost.ShowWithImage(T("先完成或放弃正在标的那张"), T("这张图已存为「{0}」", Path.GetFileName(saved)), NoticeTone.Warning,
+                        ScreenshotOutput.NoticeImage(png), NoticeActions.Open(saved), NoticeActions.Reveal(saved));
                 }
             }
 
             return;
         }
 
-        var copied = false;
+        string? copied = null;
         if (png is not null && screen is not null)
         {
             // REVIEW R62：宽高用拼好的那张长图的，不是选区那块（1440 × 12000 的长图
             // 以前在剪贴板历史、预览角标、「已复制截图」里都写着选区的大小）。
-            copied = await ScreenshotOutput.CopyPngAsync(png, frame.Width, frame.Height, scale: screen.Scale);
+            copied = await ScreenshotOutput.CopyQuietlyAsync(png, frame.Width, frame.Height, scale: screen.Scale);
         }
 
         Finish();
-        if (copied && png is not null)
+        if (copied is not null && png is not null)
         {
             _ = ShotHistory.RecordAsync(png, frame.Width, frame.Height, screen?.Scale ?? 1, ShotKind.Scroll, source: _sourceName);
-            ShotFeedback.Delivered(png, global);
+            ShotFeedback.Copied(png, global, copied);
         }
     }
 
@@ -1302,10 +1314,18 @@ internal sealed partial class ScreenshotSession
         {
             ClipboardService.Instance?.MarkOwnWrite();
             ClipboardService.Instance?.Store.RecordOwnText(hex);
-            NoticeHost.Show(T("已复制颜色"), hex, NoticeTone.Normal);
+            ShowColor(hex);
         }
 
         Finish();
+    }
+
+    /// <summary>「已复制色值 #RRGGBB」，左边是这个颜色（mac Leading.color）。</summary>
+    private static async void ShowColor(string hex)
+    {
+        var rgb = Convert.FromHexString(hex.TrimStart('#'));
+        var swatch = await ImageCodec.BgraToPngAsync(1, 1, new byte[] { rgb[2], rgb[1], rgb[0], 255 });
+        NoticeHost.ShowWithImage(T("已复制色值"), hex, NoticeTone.Normal, swatch is null ? null : ScreenshotOutput.NoticeImage(swatch));
     }
 
     public void Finish()

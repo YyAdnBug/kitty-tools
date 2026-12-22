@@ -1102,9 +1102,15 @@ internal sealed partial class ScreenshotCard : Window
 
         try
         {
-            var path = await ScreenshotOutput.QuickSavePngAsync(_png, scale: _scale);
+            var path = await ScreenshotOutput.QuickSavePngAsync(_png, quiet: true, scale: _scale);
             if (path is not null)
             {
+                // 结果看角标（文件夹 + 名字）；已经存过同一个文件夹时角标不变、看不出又存了一份，用提示说（mac）
+                if (string.Equals(Path.GetDirectoryName(_savedPath), Path.GetDirectoryName(path), StringComparison.OrdinalIgnoreCase))
+                {
+                    ScreenshotOutput.ShowSaved(_png, path, T("已保存"));
+                }
+
                 Saved(path);
             }
         }
@@ -1282,7 +1288,9 @@ internal sealed partial class ScreenshotCard : Window
         if (ClipboardWriter.WriteFiles(new[] { _file }))
         {
             ClipboardService.Instance?.MarkOwnWrite();
-            NoticeHost.Show(T("已拷贝"), Path.GetFileName(_file), NoticeTone.Normal);
+            NoticeHost.ShowWithImage(
+                _kind switch { ShotKind.Audio => T("已复制录音"), ShotKind.Gif => T("已复制 GIF"), _ => T("已复制录屏") },
+                string.Empty, NoticeTone.Normal, _png is null ? null : ScreenshotOutput.NoticeImage(_png));
         }
         else
         {

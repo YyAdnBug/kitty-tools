@@ -19,23 +19,45 @@ internal static partial class ShotFeedback
     /// <summary>QUNS_ACCEPTS_NOTIFICATIONS：没有全屏、演示、安静时段。</summary>
     private const int AcceptsNotifications = 5;
 
-    /// <summary>拷贝 / 存储完的截图：快门声 + 角落缩略图 / 挂到晾衣绳上（「都不要」时只进历史）。</summary>
-    public static void Delivered(byte[] png, PixelBounds origin, string? savedPath = null)
+    /// <summary>刚截完拷好的：快门声 + 卡片；没有卡片在角标上说结果时出提示（mac：卡片飞过去就不再说一遍，见 Delivered）。</summary>
+    public static void Copied(byte[] png, PixelBounds origin, string detail)
+    {
+        if (!Delivered(png, origin))
+        {
+            ScreenshotOutput.ShowCopied(png, detail);
+        }
+    }
+
+    /// <summary>刚截完存好的，同 Copied。</summary>
+    public static void Saved(byte[] png, PixelBounds origin, string path)
+    {
+        if (!Delivered(png, origin, path))
+        {
+            ScreenshotOutput.ShowSaved(png, path);
+        }
+    }
+
+    /// <summary>
+    /// 快门声 + 角落缩略图 / 挂到晾衣绳上（「都不要」时只进历史）。交回结果在不在卡片的角标上：「都不要」只闪一下、绳子这会儿露不出来
+    /// （别的程序全屏占着）、系统关了动画效果时不在，由调用方出提示。
+    /// </summary>
+    private static bool Delivered(byte[] png, PixelBounds origin, string? savedPath = null)
     {
         PlayShutter();
         var placement = SettingsService.Current.ShotPlacement;
         if (placement == "clothesline" && Clothesline.Peg(png, origin, savedPath))
         {
-            return;
+            return !Motion.Reduced && !Clothesline.CoveredAt(origin);
         }
 
         if (placement is "none" or "clothesline")
         {
             ShotFlash.Show(origin);
-            return;
+            return false;
         }
 
         ScreenshotCard.Show(png, origin, savedPath);
+        return !Motion.Reduced;
     }
 
     /// <summary>快门声：设置里关着、正在全屏 / 演示时不响；设置页的「试听」传 force。</summary>
