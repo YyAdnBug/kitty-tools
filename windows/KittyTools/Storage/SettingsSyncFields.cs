@@ -237,6 +237,20 @@ internal static class SettingsSyncFields
         Flag("BluetoothSnoozeLidOnly", s => s.BluetoothSnoozeLidOnly, (s, v) => s.BluetoothSnoozeLidOnly = v);
         Flag("BluetoothSnoozeReopen", s => s.BluetoothSnoozeReopen, (s, v) => s.BluetoothSnoozeReopen = v);
 
+        // 窗口切换器（插件，PLAN-v55）：认不出的字读的时候按默认（Core SwitcherOptions.Parse），这里照存
+        Text("SwitcherLook", s => s.SwitcherLook, (s, v) => s.SwitcherLook = v ?? Defaults.SwitcherLook);
+        Text("SwitcherSize", s => s.SwitcherSize, (s, v) => s.SwitcherSize = v ?? Defaults.SwitcherSize);
+        Flag("SwitcherMerges", s => s.SwitcherMerges, (s, v) => s.SwitcherMerges = v);
+        Flag("SwitcherPreview", s => s.SwitcherPreview, (s, v) => s.SwitcherPreview = v);
+        Text("SwitcherRelease", s => s.SwitcherRelease, (s, v) => s.SwitcherRelease = v ?? Defaults.SwitcherRelease);
+        Text("SwitcherScreen", s => s.SwitcherScreen, (s, v) => s.SwitcherScreen = v ?? Defaults.SwitcherScreen);
+        Text("SwitcherTucked", s => s.SwitcherTucked, (s, v) => s.SwitcherTucked = v ?? Defaults.SwitcherTucked);
+        Text("SwitcherOrder", s => s.SwitcherOrder, (s, v) => s.SwitcherOrder = v ?? Defaults.SwitcherOrder);
+        Flag("SwitcherSpaces", s => s.SwitcherSpaces, (s, v) => s.SwitcherSpaces = v);
+        Flag("SwitcherScreens", s => s.SwitcherScreens, (s, v) => s.SwitcherScreens = v);
+        List("SwitcherExcludedApps", s => s.SwitcherExcludedApps, (s, v) => s.SwitcherExcludedApps = v ?? new List<string>());
+        Flag("SwitcherReplacesAltTab", s => s.SwitcherReplacesAltTab, (s, v) => s.SwitcherReplacesAltTab = v);
+
         // 资源管理器右键（插件，PLAN-v33）
         Flag("FinderMenuNewFile", s => s.FinderMenuNewFile, (s, v) => s.FinderMenuNewFile = v);
         Flag("FinderMenuCopyPath", s => s.FinderMenuCopyPath, (s, v) => s.FinderMenuCopyPath = v);

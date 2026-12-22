@@ -12,7 +12,7 @@ public sealed class SettingsDiscoverabilityTests
     private static readonly string[] Pages =
     {
         "general", "clipboard", "snippets", "launcher", "translate", "screenshot", "record", "notes", "reminders", "statusScreen", "keepAwake",
-        "bluetoothSnooze", "smoothScroll", "appShortcuts", "finderMenu", "windowLayout", "hotkeys", "about",
+        "bluetoothSnooze", "smoothScroll", "appShortcuts", "finderMenu", "windowSwitcher", "windowLayout", "hotkeys", "about",
     };
 
     private static List<string> Hits(string query)

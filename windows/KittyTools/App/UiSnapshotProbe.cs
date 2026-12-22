@@ -393,6 +393,8 @@ internal static partial class UiSnapshotProbe
                 SettingsService.Current.Theme = panelTheme;
             }
 
+            await ShootSwitcherAsync(directory);
+
             // PLAN-v10 §5：主界面（快捷键那条路：鼠标所在屏的上方正中；浅 / 深跟着外观设置，高对比度和贴任务栏的位置靠手测）。
             // 0.1.1 功能图标：浅、深各一张（主界面每次打开按当时的外观设置取色）。
             var theme = SettingsService.Current.Theme;
@@ -1497,6 +1499,8 @@ internal static partial class UiSnapshotProbe
                 settings.ShowPage(welcome: false, "about");
                 await RenderWindowAsync(settings, "settings-about-full", dark, directory);
             }
+
+            await ShootWindowPagesAsync(settings, dark, directory);
 
             // PLAN-v44 核验：剪贴板「高级…」表单（搜索落到高级里的一行时它自己开）、提醒全删掉时的探头猫、平滑滚动页的演示舞台、
             // 欢迎引导。表单、猫、舞台在合成器上，只拍真窗口。只在测试档改提醒，拍完换回去

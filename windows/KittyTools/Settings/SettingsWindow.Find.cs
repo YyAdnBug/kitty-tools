@@ -46,6 +46,8 @@ internal sealed partial class SettingsWindow
             "general.mirror" when !settings.DailyBackup => "general.backup",
             "general.syncPeers" or "general.syncSettings" when !settings.SyncEnabled || string.IsNullOrEmpty(settings.SyncFolder) => "general.sync",
             "screenshot.historyDays" or "screenshot.historySize" when !settings.ShotHistory => "screenshot.history",
+            // 「合成一格」只在图标样式时有（同 mac）
+            "windowSwitcher.merges" when settings.SwitcherChoices().Look != SwitcherLook.Icons => "windowSwitcher.look",
             _ => id,
         };
     }

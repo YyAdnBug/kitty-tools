@@ -102,6 +102,8 @@ internal sealed partial class SettingsWindow
         ("launcher", "commands") => ("launcher", Glyphs.Keyboard),
         ("notes", "deck") => ("notes", "\uE90D"),
         ("finderMenu", "skip") => ("finderMenu", "\uF012"),
+        // 外观与窗口（mac rectangle.on.rectangle）：Segoe 的一叠窗口
+        ("windowSwitcher", "windows") => ("windowSwitcher", Glyphs.WindowStack),
         _ => (FamilyForPage(page), Pages.FirstOrDefault(entry => entry.Tag == page).Glyph ?? FeatureIcons.General),
     };
 

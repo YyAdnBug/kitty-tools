@@ -347,6 +347,14 @@ internal static unsafe partial class OpenWindows
         Apps[key] = new App(name, exe ?? before?.Exe, logo ?? before?.Logo);
     }
 
+    /// <summary>截图自检：编的窗口也要有真的图标和名字；给出 SwitcherEntry.App 用的键。</summary>
+    internal static string RememberForProbe(string exe)
+    {
+        var key = exe.ToLowerInvariant();
+        Remember(key, exe, null);
+        return key;
+    }
+
     /// <summary>商店应用的框上写着的应用编号；没写、读不到是 null。</summary>
     private static string? WindowAppId(IntPtr window)
     {

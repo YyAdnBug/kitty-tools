@@ -79,7 +79,7 @@ internal static unsafe class SwitcherHook
         }
     }
 
-    public static bool IsCapturing => _capturing;
+    public static bool IsRunning => _running;
 
     /// <summary>醒来、解锁、前台换了（界面线程）：换一个新钩子。状态屏开着时不换（同 WinVHook：全 App 只该它的拦截吞键盘）。</summary>
     public static void Refresh()

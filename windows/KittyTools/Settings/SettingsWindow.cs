@@ -142,6 +142,11 @@ internal sealed partial class SettingsWindow : Window
             "右键", "右键菜单", "资源管理器", "访达", "拷贝路径", "复制路径", "名称", "新建", "文本文件", "移动", "复制", "压缩", "解压", "zip", "7z",
             "tar", "识字", "图中文字", "跳过", "插件", "移除",
         },
+        // PLAN-v55：切换器的词照 mac 程序坞预览那一页里说切换窗口的
+        ["windowSwitcher"] = new[]
+        {
+            "切换窗口", "窗口切换", "任务切换", "窗口", "缩略图", "预览", "最小化", "桌面", "Alt Tab", "Alt+Tab", "switcher", "windows", "插件", "移除",
+        },
         // PLAN-v55，同 mac SettingsPage.keywords（辅助功能去掉：Windows 不用授权）
         ["windowLayout"] = new[]
         {
@@ -683,6 +688,9 @@ internal sealed partial class SettingsWindow : Window
                 break;
             case "finderMenu":
                 BuildExplorerMenu();
+                break;
+            case "windowSwitcher":
+                BuildWindowSwitcher();
                 break;
             case "windowLayout":
                 BuildWindowLayout();
