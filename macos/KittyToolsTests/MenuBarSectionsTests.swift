@@ -1476,6 +1476,29 @@ struct MenuBarSectionsTests {
         == CGRect(x: 300, y: 0, width: 20, height: 30))
   }
 
+  /// 26 上自家线的窗口号对不上时按位置认：认漏了，撑开的线因为太宽被筛掉，挪回去的邻居会错成线右边的 Kitty 图标
+  @Test func wideLineIsRecognizedByPlace() {
+    let strip = CGRect(x: 0, y: 0, width: 1512, height: 37)
+    let line = window(5, 77, x: -1800, width: 3024)
+    let lines = [line.frame.insetBy(dx: 2, dy: 0)]
+    #expect(MenuBarSections.isLine(line.frame, lines: lines))
+    #expect(!MenuBarSections.isLine(window(6, 77, x: 1224).frame, lines: lines))
+    #expect(!MenuBarSections.isLine(line.frame, lines: []))
+    #expect(!line.belongs(to: strip, divider: false))
+    #expect(line.belongs(to: strip, divider: true))
+    let icon = window(1, 77, x: -1824)
+    let kitty = window(6, 77, x: 1224)
+    #expect(MenuBarSections.returnSpot(for: 1, in: [icon, line, kitty])! == (5, .leftOf))
+  }
+
+  /// 借不出来时要先露出哪一段：只露它在的那一段，已经露着的不动
+  @Test func revealsOnlyTheIconsSection() {
+    #expect(MenuBarSections.revealing(.hidden, from: .collapsed) == .expanded)
+    #expect(MenuBarSections.revealing(.hidden, from: .expandedAll) == .expandedAll)
+    #expect(MenuBarSections.revealing(.alwaysHidden, from: .expanded) == .expandedAll)
+    #expect(MenuBarSections.revealing(.shown, from: .collapsed) == .collapsed)
+  }
+
   @Test func rejectsAmbiguousOrStaleWindows() {
     let first = window(1, 10, x: 100)
     let second = window(2, 10, x: 102)

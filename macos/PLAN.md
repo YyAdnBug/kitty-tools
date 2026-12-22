@@ -4958,6 +4958,17 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
     认不出再按它在屏幕上的位置认（`MenuBarTidy.ownWindow`，`MenuBarSections.topLeft` 换坐标）；合成的 ⌘ 拖照旧发给窗口的主人
     （26 上就是控制中心，Thaw 也是「delivered to the menu bar's owning process」）。面板点开放不下的图标（`prepareLegacy`）、
     「帮我挪」竖线同样靠这两处，一起好。**没真机验**，HANDTEST 6f。
+    ⑪′ **26 上点开收起的图标一直说「放不下」**（2026-12-22 用户 26 截图：图标能挪进「收起」了，点它岛上说「它的图标没出来，菜单栏可能
+    放不下了」，菜单栏明明空着）：点开走「只借一个」，它对着推出屏幕的窗口做，26 上哪一步不成没有日志；原来借不成就直接说放不下。**没复现**
+    （开发机是 27，15–26 的分隔线在 27 上不生效），照 Thaw 2.x（26 上能用，GPL，只看）对出来的不同逐处改，再加一条不靠它的退路：
+    - 退路（`prepareLegacy`）：借不成就露出它那一段（`MenuBarSections.revealing`；始终隐藏的要全部露出来），辅助功能报的位置连着两次一样、
+      在菜单栏上、没被刘海和菜单挡着就在原处点；还挡着的露着时再借一次。菜单和弹窗都关了再收回（`Lent.undo`）。露成过一次，这次运行里
+      以后直接露（`borrowFails`）。**推翻 2026-12-15「借不到时提示，保持分隔线不动」**：那一条只在演示模式要藏的在那一段里时还成立。
+    - 合成 ⌘-拖（`MenuBarMover`）：26 起按下的位置要在落点、指针先挪过去（两种按法轮着来）；等窗口动的时间 50 → 250 ms；抬起前重读邻居的边；
+      落下后等它排好再认；整趟最多 1.5 秒。设置页拖图标换排也用它。
+    - 自家的线按位置也认（`MenuBarSections.isLine`）：窗口号对不上时，撑开的线会因为太宽被筛掉，点开以后图标会被挪回线右边、一直露着。
+    - 弹窗按图标自己的 App 认（`Lent.pid`）：原来按窗口的主人，26 上是控制中心，弹出框还开着图标就挪走了。
+    - 借不出来的每一种原因连同当时菜单栏上的窗口记一行「借不出 …」。**没真机验**，HANDTEST 6g′。
     ⑫ **27 上 Wi‑Fi、电池这些系统图标能单独收**（同日用户「把 Wi‑Fi、电池做成能拖进收起吧」）：白名单的 `allowedSystemItems` 是系统图标
     编号，原来 0..<64 全放行所以收不了。编号对照 `MenuBarSections.systemItemNumbers`：系统菜单栏进程的 `MenuBarSystemItemIdentifier`
     （本机 27.3 读 Swift 反射）声明顺序 battery、bluetooth、clock、displays、keyboard、volume、wifi；0 电池、2 时钟、6 Wi‑Fi、8 控制中心

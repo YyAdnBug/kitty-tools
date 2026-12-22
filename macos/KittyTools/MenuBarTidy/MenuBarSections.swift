@@ -1125,6 +1125,24 @@ nonisolated enum MenuBarSections {
     return matches.count == 1 ? matches.first : nil
   }
 
+  /// 这一扇是不是自家的一条线。26 上窗口号可能对不上（窗口归控制中心），按它在屏幕上的框再认一次；认漏了，撑开的线会因为太宽被
+  /// belongs 筛掉，挪回去的邻居就错成线右边的那个
+  static func isLine(_ frame: CGRect, lines: [CGRect]) -> Bool {
+    lines.contains {
+      abs($0.midX - frame.midX) <= 4 && abs($0.midY - frame.midY) <= 4
+        && abs($0.width - frame.width) <= 32
+    }
+  }
+
+  /// 点开一个图标要先露出哪一段（借不出来、改在原处点时用）
+  static func revealing(_ section: Section, from state: State) -> State {
+    switch section {
+    case .shown: state
+    case .hidden: state == .collapsed ? .expanded : state
+    case .alwaysHidden: .expandedAll
+    }
+  }
+
   /// 屏幕坐标（左下角为原点）换成窗口列表、辅助功能的坐标（左上角为原点，以主屏的顶边为 0）；top 是主屏的 maxY
   static func topLeft(_ rect: CGRect, top: CGFloat) -> CGRect {
     CGRect(x: rect.minX, y: top - rect.maxY, width: rect.width, height: rect.height)
