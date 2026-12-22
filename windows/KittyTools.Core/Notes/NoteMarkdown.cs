@@ -1159,6 +1159,36 @@ public static class NoteMarkdown
         return new NoteTasks.Change(replacements, new NoteRange(mappedStart, mappedEnd - mappedStart));
     }
 
+    /// <summary>选中的字是不是同一种颜色（右键「文字颜色」打哪个勾，mac selectionColor）：标记、空白、行首的块标记不算。
+    /// Mixed = 混着好几种；都一样时 Color 是那一种，null = 都没上色。</summary>
+    public static (bool Mixed, NoteColor? Color) ColorIn(string block, NoteRange selection)
+    {
+        var seen = false;
+        NoteColor? found = null;
+        foreach (var row in Rows(block))
+        {
+            var content = ContentStart(row.Units);
+            var spans = Inline(row.Units, content, row.Units.Length);
+            var colors = ColorsAt(row.Units, spans);
+            foreach (var index in Visible(row.Units, spans).Indices)
+            {
+                if (index < content || !selection.Contains(row.Start + index) || IsBlank(row.Units[index]))
+                {
+                    continue;
+                }
+
+                if (seen && colors[index] != found)
+                {
+                    return (true, null);
+                }
+
+                (seen, found) = (true, colors[index]);
+            }
+        }
+
+        return (false, found);
+    }
+
     // ---- 格式合并（粗体、斜体、删除线整段一种）----
 
     /// <summary>一行扫一遍的结果（重建强调、上色、清除格式共用）。Flags：每个字除颜色以外的样子（见 Shapes）；Links：每个字的链接地址；

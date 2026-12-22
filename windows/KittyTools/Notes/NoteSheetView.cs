@@ -592,7 +592,7 @@ internal sealed class NoteSheetView
         var menu = new MenuFlyout { ShouldConstrainToRootBounds = false };
         Item(menu.Items, NotesWindowRules.PinTitle(note), note.IsPinned ? Glyphs.Unpin : Glyphs.Pin, "Ctrl+P", TogglePin);
         var colors = new MenuFlyoutSubItem { Text = NotesWindowRules.ColorTitle, Icon = new FontIcon { Glyph = "\uE790" } };
-        FillColors(colors.Items, note, _dot);
+        FillColors(colors.Items, note, _dot, glyphs: true);
         menu.Items.Add(colors);
         Item(menu.Items, NotesWindowRules.TaskTitle, "\uE9D5", "Ctrl+T", () => Editor.ToggleTask(), note.DeletedAt is null);
         menu.Items.Add(new MenuFlyoutSeparator());
@@ -641,7 +641,7 @@ internal sealed class NoteSheetView
     }
 
     /// <summary>颜色那份表（全 App 选颜色的地方共用，mac NotePaper.colorItems）：8 种｜自定义的｜其他颜色…</summary>
-    public static void FillColors(IList<MenuFlyoutItemBase> items, Note note, FrameworkElement? anchor = null)
+    public static void FillColors(IList<MenuFlyoutItemBase> items, Note note, FrameworkElement? anchor = null, bool glyphs = false)
     {
         var dark = Theme.EffectiveTheme == ElementTheme.Dark;
         var recent = NotePaper.RecentColors(SettingsService.Current.NotesRecentColors);
@@ -667,7 +667,7 @@ internal sealed class NoteSheetView
             }
             else
             {
-                item.Icon = new FontIcon { Glyph = "\uEF3C" };
+                item.Icon = glyphs ? new FontIcon { Glyph = "\uEF3C" } : null;
                 item.Click += (_, _) => NoteColorFlyout.Show(note.Id, anchor);
             }
 

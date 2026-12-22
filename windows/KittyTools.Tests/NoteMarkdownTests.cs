@@ -724,6 +724,20 @@ public sealed class NoteMarkdownTests
         Assert.IsNull(NoteMarkdown.ApplyColor(NoteColor.Purple, "**粗** *斜* ~~删~~ `码` [链](https://a.b)", R(0)));
     }
 
+    /// <summary>右键「文字颜色」打哪个勾：标记、空白、行首的方框不算，混着好几种就一个都不打。</summary>
+    [TestMethod]
+    public void ColorOfSelection()
+    {
+        const string text = "☐ [ab]{red} [c]{red}d";
+        var all = R(0, text.Length);
+        Assert.AreEqual((true, (NoteColor?)null), NoteMarkdown.ColorIn(text, all));
+        Assert.AreEqual((false, (NoteColor?)NoteColor.Red), NoteMarkdown.ColorIn(text, R(0, text.Length - 1)));
+        Assert.AreEqual((false, (NoteColor?)NoteColor.Red), NoteMarkdown.ColorIn(text, R(4, 1)));
+        Assert.AreEqual((false, (NoteColor?)null), NoteMarkdown.ColorIn(text, R(text.Length - 1, 1)));
+        Assert.AreEqual((true, (NoteColor?)null), NoteMarkdown.ColorIn("[a]{red}\n[b]{blue}", R(0, 17)));
+        Assert.AreEqual((false, (NoteColor?)null), NoteMarkdown.ColorIn(text, R(4)));
+    }
+
     /// <summary>一行两万字全选上色：结果对，而且时间是线性的。0.5 秒的上限是在防平方回来，不是卡性能。</summary>
     [TestMethod]
     public void ColoringAVeryLongLineStaysLinear()

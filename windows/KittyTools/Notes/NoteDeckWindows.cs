@@ -22,6 +22,7 @@ using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Core.Notes;
 using KittyTools.Infrastructure;
+using KittyTools.Ui;
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
@@ -123,15 +124,23 @@ internal static partial class NoteDeckUi
         return stack;
     }
 
-    /// <summary>右键药丸、标签列的空白处、「+」（三处同一份）：新建便签（就在这一叠里打开）、全部便签、设置…</summary>
+    /// <summary>右键药丸、标签列的空白处、「+」（三处同一份）：新建便签（就在这一叠里打开）、全部便签｜设置…。全 App 的右键菜单只有它带符号
+    /// （mac edgeItems：和托盘菜单一样，前面是家族色的符号）。</summary>
     public static void ShowEdgeMenu(NoteDeckBay bay, FrameworkElement anchor, Windows.Foundation.Point? at)
     {
         var menu = new MenuFlyout { ShouldConstrainToRootBounds = false };
-        Add(menu.Items, NotesWindowRules.NewTitle, Glyphs.Add, bay.Create);
-        Add(menu.Items, T("全部便签"), "\uE8A5", NotesWindow.ShowWindow);
+        Add(menu.Items, NotesWindowRules.NewTitle, bay.Create).Icon = Symbol(FeatureIcons.NotesNew);
+        Add(menu.Items, T("全部便签"), NotesWindow.ShowWindow).Icon = Symbol(FeatureIcons.Notes);
         menu.Items.Add(new MenuFlyoutSeparator());
-        Add(menu.Items, T("设置…"), Glyphs.Settings, () => ShellRuntime.Instance?.ShowSettingsSubpage("notes", "deck"));
+        Add(menu.Items, T("设置…"), () => ShellRuntime.Instance?.ShowSettingsSubpage("notes", "deck")).Icon =
+            new FontIcon { Glyph = Glyphs.Settings, Foreground = new SolidColorBrush(Theme.Family.For("general")) };
         Show(bay, menu, anchor, at);
+
+        // 图标是 24 见方的路径，菜单把它缩到 16
+        static PathIcon Symbol(string path) => new()
+        {
+            Data = KindTile.Geometry(path), Width = 24, Height = 24, Foreground = new SolidColorBrush(Theme.Family.For("notes")),
+        };
     }
 
     /// <summary>右键一张标签：这条的操作，不用先打开它（mac tabItems）：固定、颜色 ›、浮在屏幕上 / 收回边缘｜归档、删除。</summary>
@@ -140,11 +149,11 @@ internal static partial class NoteDeckUi
         var store = NoteStore.Instance;
         var id = note.Id;
         var menu = new MenuFlyout { ShouldConstrainToRootBounds = false };
-        Add(menu.Items, NotesWindowRules.PinTitle(note), note.IsPinned ? Glyphs.Unpin : Glyphs.Pin, () => store?.SetPinned(id, !note.IsPinned));
-        var colors = new MenuFlyoutSubItem { Text = NotesWindowRules.ColorTitle, Icon = new FontIcon { Glyph = "\uE790" } };
+        Add(menu.Items, NotesWindowRules.PinTitle(note), () => store?.SetPinned(id, !note.IsPinned));
+        var colors = new MenuFlyoutSubItem { Text = NotesWindowRules.ColorTitle };
         NoteSheetView.FillColors(colors.Items, note, anchor);
         menu.Items.Add(colors);
-        Add(menu.Items, NotesWindowRules.FloatTitle(NoteFloats.IsFloating(id)), "\uE8A7", () =>
+        Add(menu.Items, NotesWindowRules.FloatTitle(NoteFloats.IsFloating(id)), () =>
         {
             if (id == bay.OpenId)
             {
@@ -156,12 +165,12 @@ internal static partial class NoteDeckUi
             }
         });
         menu.Items.Add(new MenuFlyoutSeparator());
-        Add(menu.Items, NotesWindowRules.ArchiveTitle(note), "\uE7B8", () =>
+        Add(menu.Items, NotesWindowRules.ArchiveTitle(note), () =>
         {
             store?.SetArchived(id, true);
             NoteNotices.ShowArchived(id, note.DisplayTitle);
         });
-        var delete = Add(menu.Items, NotesWindowRules.DeleteTitle, Glyphs.Delete, () =>
+        var delete = Add(menu.Items, NotesWindowRules.DeleteTitle, () =>
         {
             store?.Delete(id);
             NoteNotices.ShowDeleted(id, undoKey: false);
@@ -189,9 +198,9 @@ internal static partial class NoteDeckUi
         }
     }
 
-    private static MenuFlyoutItem Add(IList<MenuFlyoutItemBase> items, string text, string glyph, Action action)
+    private static MenuFlyoutItem Add(IList<MenuFlyoutItemBase> items, string text, Action action)
     {
-        var item = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };
+        var item = new MenuFlyoutItem { Text = text };
         item.Click += (_, _) => action();
         items.Add(item);
         return item;

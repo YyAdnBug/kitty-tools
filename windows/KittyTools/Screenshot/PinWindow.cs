@@ -1067,7 +1067,7 @@ internal sealed partial class PinWindow : Window
         Add(menu, T("共享…"), () => _ = ShareAsync());
         menu.Items.Add(new MenuFlyoutSeparator());
         // 滑块挂在右键点的地方（复查 A25：原来挂在钉图下边沿，大钉图上离点的地方很远）
-        Add(menu, T("透明度 {0}%…", Math.Round(_opacity * 100)), () => ShowOpacityFlyout(_root, point), T("Alt+滚轮"));
+        Add(menu, T("透明度 {0}%…", Math.Round(_opacity * 100)), () => ShowOpacityFlyout(_root, point));
         Add(menu, T("放大"), () => Zoom(ZoomStep), "Ctrl+=");
         Add(menu, T("缩小"), () => Zoom(1 / ZoomStep), "Ctrl+-");
         Add(menu, T("原始大小"), ActualSize, "Ctrl+0");

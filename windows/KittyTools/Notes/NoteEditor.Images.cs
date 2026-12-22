@@ -3,8 +3,8 @@
 //   不超过这一行的可用宽）；读不到的留着空位（同 mac 的占位框）。
 // - 插图：粘贴、拖进来、菜单「插入图片…」：先存进图片目录（线程池上），再插进正文——每张图独占一行，插完光标落到图下一行的行首
 //   （NoteImages.InsertionPlan）；一步撤销。
-// - 第 7 批：右键选区里的图——宽度五档（小 / 中 / 大 / 铺满 / 原始大小，令牌里的宽度，一步撤销）、裁切…（一个对话框里拖出要留下的那块，
-//   另存一张新图换上去，令牌的宽度按裁下来的比例换算；原图没人用 30 天后清掉）、拷贝图片（转成 PNG 写剪贴板）。
+// - 第 7 批：右键点一张图是它自己的小菜单——宽度五档（小 / 中 / 大 / 铺满 / 原始大小，令牌里的宽度，一步撤销）、裁切…（一个对话框里拖出要留下的
+//   那块，另存一张新图换上去，令牌的宽度按裁下来的比例换算；原图没人用 30 天后清掉）、拷贝（转成 PNG 写剪贴板）。
 //   拖图片右下角的把手改宽（叠在正文框上面画的，NoteEditor.Decor.cs）；mac 在原地盖一层裁，Windows 的裁切是对话框（MAC-DIFF）。
 using System.Runtime.InteropServices.WindowsRuntime;
 using KittyTools.Core.Notes;
@@ -324,34 +324,47 @@ internal sealed partial class NoteEditor
         return picked;
     }
 
-    /// <summary>右键菜单最前面的图片那几项（选区里没有图就不加）。</summary>
-    private void AddImageItems(IList<MenuFlyoutItemBase> items)
+    /// <summary>
+    /// 右键 at 那张图的小菜单（mac imageMenu）：「宽度」一节五档（现在是哪档打勾，几张不是同一档时都不勾）｜裁切…、拷贝。它在选区里就作用于
+    /// 选区里的每一张，不在就把选区换成它——作用在哪张看得见（选中的描边）。没加出东西（图片表里还没有它）给 false。
+    /// </summary>
+    private bool AddImageItems(IList<MenuFlyoutItemBase> items, int at)
     {
+        if (!Selection.Contains(at))
+        {
+            SetSelection(new NoteRange(at, 1));
+        }
+
         var picked = SelectedImages();
         if (picked.Count == 0 || NoteId is null)
         {
-            return;
+            return false;
         }
 
         var widths = picked.Select(item => _images[item.Index].Width).Distinct().ToList();
         var current = widths.Count == 1 ? NoteImages.PresetOf(widths[0]) : null;
-        var width = new MenuFlyoutSubItem { Text = T("图片宽度"), Icon = new FontIcon { Glyph = "\uE740" } };
+        // 这一节的名字：MenuFlyout 没有小标题，用一行点不了的灰字
+        Add(items, T("宽度"), () => { }, enabled: false);
         foreach (var preset in NoteImages.Presets)
         {
-            var item = new ToggleMenuFlyoutItem { Text = NoteImages.Title(preset), IsChecked = current == preset };
-            item.Click += (_, _) => SetImageWidth(NoteImages.WidthOf(preset), picked);
-            width.Items.Add(item);
-        }
-
-        items.Add(width);
-        if (picked.Count == 1)
-        {
-            var one = picked[0];
-            Add(items, T("裁切…"), "\uE7A8", () => _ = CropImageAsync(one), _images[one.Index].Ext != "gif");
-            Add(items, T("拷贝图片"), Glyphs.Copy, () => _ = CopyImageAsync(_images[one.Index]), true);
+            Add(items, NoteImages.Title(preset), () => SetImageWidth(NoteImages.WidthOf(preset), picked), isChecked: current == preset);
         }
 
         items.Add(new MenuFlyoutSeparator());
+        var (one, image) = (picked[0], _images[picked[0].Index]);
+        Add(items, T("裁切…"), () => _ = CropImageAsync(one), picked.Count == 1 && image.Ext != "gif");
+        Add(items, T("拷贝"), () =>
+        {
+            if (picked.Count == 1)
+            {
+                _ = CopyImageAsync(image);
+            }
+            else
+            {
+                CopySelection(cut: false);
+            }
+        });
+        return true;
     }
 
     /// <summary>改几张图的宽度（令牌里的宽度；字还是那几个 U+FFFC），一步撤销。</summary>
@@ -381,7 +394,7 @@ internal sealed partial class NoteEditor
         Publish();
     }
 
-    /// <summary>拷贝图片：转成 PNG 写剪贴板（同截图、钉图那一路）。</summary>
+    /// <summary>拷贝一张图：转成 PNG 写剪贴板（同截图、钉图那一路）。</summary>
     private async Task CopyImageAsync(NoteImages.Image image)
     {
         if (Images is not { } store || await NoteImageStore.PngOfAsync(store.PathFor(image)) is not { } png)

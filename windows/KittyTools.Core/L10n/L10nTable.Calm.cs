@@ -22,5 +22,8 @@ public static partial class L10nTable
         ("用到时系统会问", "Windows asks when it’s needed"),
         ("合上盖子睡下去时关掉蓝牙，放进包里不会被蓝牙鼠标、键盘弄醒",
             "Turns Bluetooth off when you close the lid, so Bluetooth mice and keyboards can’t wake your PC in a bag"),
+
+        // 右键菜单不写键位了，这个键只在速查表里说
+        ("粘贴为纯文本：网页、文稿里的格式也不转成 Markdown", "Paste as plain text: formatting from web pages and documents isn’t turned into Markdown either"),
     ];
 }

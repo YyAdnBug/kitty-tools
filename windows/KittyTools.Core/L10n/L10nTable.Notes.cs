@@ -31,7 +31,6 @@ public static partial class L10nTable
         ("剪切", "Cut"),
         ("在这条便签里查找", "Find in This Note"),
         ("图片宽度", "Image Width"),
-        ("拷贝图片", "Copy Image"),
         ("裁切", "Crop"),
         ("拖四个角改大小，按住框里挪，框外拖重新拉一个。原图留着，撤销能换回来。",
             "Drag the corners to resize, drag inside the frame to move it, or drag outside to draw a new one. The original is kept, so you can undo to get it back."),

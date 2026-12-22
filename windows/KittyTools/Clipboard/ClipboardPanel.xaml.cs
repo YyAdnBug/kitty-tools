@@ -2963,7 +2963,7 @@ public sealed partial class ClipboardPanel : UserControl
         }
     }
 
-    /// <summary>右键菜单：和 Ctrl+K 同一份条目；分节是分隔线、子列表是子菜单、不写键位（Windows 右键菜单的习惯）、删除是危险色。</summary>
+    /// <summary>右键菜单：和 Ctrl+K 同一份条目；分节是分隔线、子列表是子菜单、能勾选的打勾、删除是危险色；不带图标、不写键位（同 mac ActionContextMenu）。</summary>
     private MenuFlyout ContextMenu(List<ClipEntry> targets)
     {
         var menu = new MenuFlyout();
@@ -2980,21 +2980,18 @@ public sealed partial class ClipboardPanel : UserControl
                 section = item.Section;
                 if (item.HasSubmenu)
                 {
-                    var sub = new MenuFlyoutSubItem { Text = item.Title, Icon = new FontIcon { Glyph = item.Glyph } };
+                    var sub = new MenuFlyoutSubItem { Text = item.Title };
                     Fill(sub.Items, item.SubmenuItems());
                     into.Add(sub);
                     continue;
                 }
 
-                var entry = new MenuFlyoutItem
-                {
-                    Text = item.Title,
-                    Icon = new FontIcon { Glyph = item.Checked ? Glyphs.Check : item.Glyph },
-                    IsEnabled = item.Run is not null,
-                };
+                var entry = item.Checked ? new ToggleMenuFlyoutItem { IsChecked = true } : new MenuFlyoutItem();
+                entry.Text = item.Title;
+                entry.IsEnabled = item.Run is not null;
                 if (item.Danger)
                 {
-                    entry.Foreground = new SolidColorBrush(Theme.Value(0xFF3B30, 0xFF453A));
+                    entry.Foreground = Theme.Brush("Kitty.Danger", Windows.UI.Color.FromArgb(255, 196, 43, 28));
                 }
 
                 var run = item.Run;
