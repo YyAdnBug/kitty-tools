@@ -160,7 +160,7 @@ internal sealed partial class HudMenu : Grid
         }
 
         var clear = new SolidColorBrush(Colors.Transparent);
-        var hover = new SolidColorBrush(Theme.Argb(26, 255, 255, 255));
+        var hover = new SolidColorBrush(SelectionOverlayWindow.HoverFill);
         var button = new Button
         {
             Content = content,

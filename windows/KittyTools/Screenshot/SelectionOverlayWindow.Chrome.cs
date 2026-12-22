@@ -630,7 +630,6 @@ internal sealed partial class SelectionOverlayWindow
         _modes = null;
         _paintedPicking = null;
         _toolChip = null;
-        _trayKind = null;
         _toolPainted = false;
         _styleTray.Visibility = Visibility.Collapsed;
         _toolbar = BuildToolbar();

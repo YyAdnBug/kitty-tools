@@ -57,9 +57,6 @@ public static partial class L10nTable
         ("Shift+{0} 向上", "Shift+{0} up"),
         ("{0} 自动滚", "{0} auto-scroll"),
         ("取的颜色", "Picked color"),
-        ("从截图里取色", "Pick a color from the screenshot"),
-        ("字号小一档（Ctrl+-）", "Smaller text (Ctrl+-)"),
-        ("字号大一档（Ctrl+=）", "Larger text (Ctrl+=)"),
         ("取了颜色 {0}", "Picked {0}"),
         ("拷贝失败", "Couldn’t copy"),
 

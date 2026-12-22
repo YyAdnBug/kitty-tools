@@ -45,7 +45,7 @@ internal sealed partial class SelectionOverlayWindow : Window
     private readonly CursorHost _cursorHost = new();
     private InputSystemCursorShape? _cursorShape;
     private Border _toolbar;
-    private readonly Border _styleTray;
+    private readonly StyleTray _styleTray;
     private readonly List<(AnnotationKind? Tool, Button Button)> _toolButtons = new();
     /// <summary>跨屏时不能用的钮（PLAN-v30 §4，X2：裁剪、长截图、录屏、开着盖回截图时的翻译；十种工具另在 _toolButtons），和它们原来的悬停提示。</summary>
     private readonly List<Button> _singleScreenButtons = new();
@@ -148,7 +148,8 @@ internal sealed partial class SelectionOverlayWindow : Window
         _root.Children.Add(_cursorHost);
         _toolbar = BuildToolbar();
         _root.Children.Add(_toolbar);
-        _styleTray = BuildStyleTray();
+        _styleTray = new StyleTray(new StyleTray.Actions(Restyle, StepStyle, ShowFontMenu, Renumber, AutoRedact, BeginPicking));
+        Canvas.SetZIndex(_styleTray, 11);
         _root.Children.Add(_styleTray);
         RightTapsThrough(_styleTray);
         _sizeCapsule = BuildSizeCapsule();
@@ -1167,6 +1168,7 @@ internal sealed partial class SelectionOverlayWindow : Window
                 },
                 T("拷贝（Enter）"), T("拷贝"));
             done.Click += Act(CopySelection);
+            Motion.PressScale(done, 0.90f, MotionCurves.FadeInSeconds);
             AttachRebind(done, "copy", T("拷贝"));
             // ✕ 和拷贝之间 4（mac setCustomSpacing(4, after: cancel)；栈的间距是 2）
             done.Margin = new Thickness(2, 0, 0, 0);
@@ -1182,6 +1184,7 @@ internal sealed partial class SelectionOverlayWindow : Window
                 },
                 L10n.Id("shot.keyTip", "{0}（{1}）", T("开始录制"), "Enter"), T("开始录制"));
             start.Click += Act(() => _session.BeginRecordingSelection());
+            Motion.PressScale(start, 0.90f, MotionCurves.FadeInSeconds);
             // ✕ 和 ● 隔 4（间距 2 + 2，同 mac 录制条；录制 HUD 的 ✕ ■ 照这个对齐，PLAN-v43）
             start.Margin = new Thickness(2, 0, 0, 0);
             actions.Children.Add(start);
@@ -1265,7 +1268,7 @@ internal sealed partial class SelectionOverlayWindow : Window
     };
 
     /// <summary>分隔线（mac 1 × 18、white 0.14、两边各 4）。</summary>
-    private static Border Separator() => new()
+    internal static Border Separator() => new()
     {
         Width = 1,
         Height = 18,
@@ -1274,225 +1277,8 @@ internal sealed partial class SelectionOverlayWindow : Window
         Margin = new Thickness(4, 0, 4, 0),
     };
 
-    /// <summary>
-    /// 样式托盘（mac StyleBar，PLAN-v9-annotate §4）：高 34、圆角 10，内容跟着工具换——有颜色的工具出 8 个色点 ｜ 三档
-    /// （细 / 中 / 粗，文字小 / 中 / 大，聚光灯浅 / 中 / 深）｜ 选项分段（空心 / 实心 / 不透明、无底 / 描边 / 底色、模糊 / 像素 / 涂黑）。
-    /// 选了工具或选中了标注时锚在那个工具按钮下方 6（栏在选区上方时在栏上方）。
-    /// 换工具时位置和宽度 settle 滑过去、色点 / 粗细点选中时 pop 一下（PLAN-v11 C4，mac StyleBar）；减弱动态效果时直接换。
-    /// </summary>
-    private Border BuildStyleTray()
-    {
-        var tray = new Border
-        {
-            Height = 34,
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(6, 0, 6, 0),
-            Background = new SolidColorBrush(Theme.Shot.HudBackgroundStrong),
-            BorderBrush = new SolidColorBrush(Theme.Shot.HudStroke),
-            BorderThickness = new Thickness(Theme.Shot.HudStrokeWidth),
-            Child = _trayRow,
-            Visibility = Visibility.Collapsed,
-        };
-        Canvas.SetZIndex(tray, 11);
-        return tray;
-    }
-
-    private readonly StackPanel _trayRow = new()
-    {
-        Orientation = Orientation.Horizontal,
-        Spacing = 2,
-        VerticalAlignment = VerticalAlignment.Center,
-    };
-
-    private readonly List<(Border Ring, Border Dot, int Index)> _trayColors = new();
-    private readonly List<(Button Button, Border Ring, Border Dot, int Index)> _trayWeights = new();
-    private readonly List<(Button Button, int Index)> _trayOptions = new();
-    private AnnotationKind? _trayKind;
-
-    /// <summary>托盘摆在哪（DIP，露着时才算数）。</summary>
+    /// <summary>样式托盘摆在哪（DIP，露着时才算数）。</summary>
     private RectD _trayFrame;
-
-    /// <summary>换了工具就重排托盘的内容（mac StyleBar.rebuild）。</summary>
-    private void RebuildTray(AnnotationKind kind)
-    {
-        _trayKind = kind;
-        _trayRow.Children.Clear();
-        _trayCustom = null;
-        _trayColors.Clear();
-        _trayWeights.Clear();
-        _trayOptions.Clear();
-        if (AnnotationKinds.HasColor(kind))
-        {
-            for (var palette = 0; palette < AnnotationPalette.Argb.Length; palette++)
-            {
-                var index = palette;
-                var title = T("{0}色", T(AnnotationPalette.Titles[index]));
-                var (button, ring, dot) = Swatch(14, AnnotationRenderer.ColorOf(index), outlined: true, title);
-                button.Click += (_, _) => Restyle(style => style with { Color = index, Custom = null });
-                _trayColors.Add((ring, dot, index));
-                _trayRow.Children.Add(button);
-            }
-
-            AddColorExtras();
-            _trayRow.Children.Add(Separator());
-        }
-
-        _traySize = null;
-        _trayNumberPanel = null;
-        if (kind == AnnotationKind.Text)
-        {
-            // 文字：A− 字号 A+（PLAN-v18 S15）
-            AddTextSize();
-        }
-        else
-        {
-            var weightTitles = AnnotationKinds.WeightTitles(kind).Select(title => T(title)).ToArray();
-            for (var weight = 0; weight < 3; weight++)
-            {
-                var index = weight;
-                var (button, ring, dot) = Swatch(new[] { 4.0, 7, 10 }[index], Theme.Shot.HudText, outlined: false, weightTitles[index]);
-                // 点三档清掉拖角改过的序号直径（S19）
-                button.Click += (_, _) => Restyle(style => style with { Weight = index, Diameter = null });
-                button.Resources["ButtonBackgroundDisabled"] = new SolidColorBrush(Colors.Transparent);
-                button.IsEnabledChanged += (_, _) => button.Opacity = button.IsEnabled ? 1 : 0.35;
-                _trayWeights.Add((button, ring, dot, index));
-                _trayRow.Children.Add(button);
-            }
-        }
-
-        if (kind == AnnotationKind.Counter)
-        {
-            AddCounterNumber();
-        }
-
-        var options = AnnotationKinds.OptionTitles(kind).Select(title => T(title)).ToArray();
-        if (options.Length == 0)
-        {
-            return;
-        }
-
-        _trayRow.Children.Add(Separator());
-        var segment = new StackPanel { Orientation = Orientation.Horizontal };
-        // 打码把模糊排前面（AnnotationKinds.OptionOrder，下标照旧）
-        foreach (var index in AnnotationKinds.OptionOrder(kind))
-        {
-            var button = new Button
-            {
-                Content = new TextBlock { Text = options[index], FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.Medium },
-                Height = 22,
-                MinWidth = 0,
-                MinHeight = 0,
-                Padding = new Thickness(8, 0, 8, 0),
-                CornerRadius = new CornerRadius(4),
-                BorderThickness = new Thickness(0),
-                Background = new SolidColorBrush(Colors.Transparent),
-                AllowFocusOnInteraction = false,
-            };
-            AutomationProperties.SetName(button, options[index]);
-            button.Click += (_, _) => Restyle(style => style with { Option = index });
-            _trayOptions.Add((button, index));
-            segment.Children.Add(button);
-        }
-
-        _trayRow.Children.Add(new Border
-        {
-            Background = new SolidColorBrush(Theme.Shot.ChipFill),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(2),
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = segment,
-        });
-
-        // 打码最后一个「自动」（PLAN-v18 S17）：识字找手机号、邮箱、卡号、身份证号盖上
-        if (kind == AnnotationKind.Mosaic)
-        {
-            _trayRow.Children.Add(Separator());
-            var auto = new Button
-            {
-                Content = new TextBlock { Text = T("自动"), FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.Medium, Foreground = new SolidColorBrush(Theme.Shot.HudText) },
-                Height = 22,
-                MinWidth = 0,
-                MinHeight = 0,
-                Padding = new Thickness(8, 0, 8, 0),
-                CornerRadius = new CornerRadius(4),
-                BorderThickness = new Thickness(0),
-                Background = new SolidColorBrush(Theme.Shot.ChipFill),
-                AllowFocusOnInteraction = false,
-            };
-            AutomationProperties.SetName(auto, T("自动打码：手机号、邮箱、卡号、身份证号"));
-            ToolTipService.SetToolTip(auto, T("自动打码：手机号、邮箱、卡号、身份证号"));
-            auto.Click += (_, _) => AutoRedact();
-            _trayRow.Children.Add(auto);
-        }
-    }
-
-    /// <summary>托盘里的色点 / 粗细点：选中时外圈 2 的品牌粉环（离点 2）、整体放大 1.1（mac Swatch）。</summary>
-    private static (Button Button, Border Ring, Border Dot) Swatch(double diameter, Color fill, bool outlined, string name)
-    {
-        var dot = new Border
-        {
-            Width = diameter,
-            Height = diameter,
-            CornerRadius = new CornerRadius(diameter / 2),
-            Background = new SolidColorBrush(fill),
-            // 色点描边 0.5 white 0.35（mac swatchStroke，PLAN-v42）
-            BorderBrush = new SolidColorBrush(Theme.Argb(89, 255, 255, 255)),
-            BorderThickness = new Thickness(outlined ? 0.5 : 0),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5),
-        };
-        var ring = new Border
-        {
-            Width = diameter + 8,
-            Height = diameter + 8,
-            CornerRadius = new CornerRadius(diameter / 2 + 4),
-            BorderBrush = new SolidColorBrush(Accent),
-            BorderThickness = new Thickness(2),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Visibility = Visibility.Collapsed,
-        };
-        var grid = new Grid { Width = 26, Height = 26 };
-        grid.Children.Add(ring);
-        grid.Children.Add(dot);
-        var button = new Button
-        {
-            Content = grid,
-            Width = 26,
-            Height = 26,
-            MinWidth = 0,
-            MinHeight = 0,
-            Padding = new Thickness(0),
-            Background = new SolidColorBrush(Colors.Transparent),
-            BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(13),
-            // 不抢焦点：打着字时点托盘改样式，输入框接着打（点了就失焦会把字收下）
-            AllowFocusOnInteraction = false,
-        };
-        AutomationProperties.SetName(button, name);
-        ToolTipService.SetToolTip(button, name);
-        return (button, ring, dot);
-    }
-
-    /// <summary>选中 / 取消一个点；animate 时从没选中变成选中的那个 pop 一下（C4；托盘刚排出来时不 pop）。</summary>
-    private static void MarkSwatch(Border ring, Border dot, bool chosen, bool animate)
-    {
-        var was = ring.Visibility == Visibility.Visible;
-        ring.Visibility = chosen ? Visibility.Visible : Visibility.Collapsed;
-        if (!chosen)
-        {
-            dot.RenderTransform = null;
-        }
-        else if (animate && !was)
-        {
-            Motion.PopScale(dot, 1.1);
-        }
-        else if (!was)
-        {
-            dot.RenderTransform = new ScaleTransform { ScaleX = 1.1, ScaleY = 1.1 };
-        }
-    }
 
     /// <summary>托盘跟上：该给谁看（打着的字 → 选中的标注 → 当前工具）、选中状态、位置。</summary>
     private void UpdateStyleTray()
@@ -1510,41 +1296,11 @@ internal sealed partial class SelectionOverlayWindow : Window
         var oldLeft = Canvas.GetLeft(_styleTray);
         var oldTop = Canvas.GetTop(_styleTray);
         var oldWidth = _styleTray.ActualWidth;
-        var rebuilt = owner != _trayKind;
-        if (rebuilt)
-        {
-            RebuildTray(owner);
-        }
-
-        var style = ShownStyle;
-        foreach (var (ring, dot, index) in _trayColors)
-        {
-            MarkSwatch(ring, dot, index == style.Color && style.Custom is null, animate: !rebuilt);
-        }
-
-        foreach (var (button, ring, dot, index) in _trayWeights)
-        {
-            // 拖角改过大小的序号三档都不亮（S19）
-            MarkSwatch(ring, dot, index == style.Weight && !(owner == AnnotationKind.Counter && style.Diameter is not null), animate: !rebuilt);
-            // 打码涂黑没有强弱：三档灰掉，不藏（托盘不变宽，选项不从鼠标下面跑开；mac 80a58550）
-            button.IsEnabled = !AnnotationKinds.BlacksOut(owner, style);
-        }
-
-        UpdateTrayExtras(style, owner);
-
-        foreach (var (button, index) in _trayOptions)
-        {
-            var on = index == style.Option;
-            button.Background = new SolidColorBrush(on ? Theme.Shot.SelectedFill : Colors.Transparent);
-            if (button.Content is TextBlock text)
-            {
-                text.Foreground = new SolidColorBrush(on ? Theme.Shot.HudText : Theme.Shot.HudTextMuted);
-            }
-        }
-
+        var rebuilt = _styleTray.Update(
+            owner, ShownStyle,
+            _textEditor is null && _document.Selected is { Kind: AnnotationKind.Counter } counter ? counter.Number : null);
         _styleTray.Visibility = Visibility.Visible;
         _toolbar.UpdateLayout();
-        _styleTray.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
         var anchor = _toolButtons.FirstOrDefault(entry => entry.Tool == owner).Button;
         var toolbarLeft = Canvas.GetLeft(_toolbar) is var left && double.IsNaN(left) ? 0 : left;
         var toolbarTop = Canvas.GetTop(_toolbar) is var top && double.IsNaN(top) ? 0 : top;
@@ -1555,8 +1311,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             center = toolbarLeft + at.X + anchor.ActualWidth / 2;
         }
 
-        // 宽按里面那一排量（C4：宽度正在动画时托盘自己的 DesiredSize 是动画里的宽）：左右内边距 6 + 描边
-        var size = new Windows.Foundation.Size(_trayRow.DesiredSize.Width + 13, _styleTray.DesiredSize.Height);
+        var size = _styleTray.PreferredSize;
         // 托盘在栏外侧（选区下方的栏往下、上方的栏往上）；栏放进了选区、在选区旁边时翻到栏上方；叠不下换另一边（PLAN-v29 S2，同 mac）
         var above = _toolbarSide != ToolbarSide.Below;
         var barHeight = _toolbar.DesiredSize.Height;
@@ -1650,17 +1405,48 @@ internal sealed partial class SelectionOverlayWindow : Window
             number.Margin = new Thickness(0, 0, 0, 4);
         }
 
-        var hover = new SolidColorBrush(Theme.Argb(26, 255, 255, 255));
-        button.Resources["ButtonBackgroundPointerOver"] = hover;
-        button.Resources["ButtonBackgroundPressed"] = hover;
-        button.Resources["ButtonBackgroundDisabled"] = new SolidColorBrush(Colors.Transparent);
-        button.Resources["ButtonBorderBrushPointerOver"] = new SolidColorBrush(Colors.Transparent);
-        button.Resources["ButtonBorderBrushPressed"] = new SolidColorBrush(Colors.Transparent);
-        button.IsEnabledChanged += (_, _) => button.Opacity = button.IsEnabled ? 1 : 0.35;
+        Dress(button);
         ToolTipService.SetToolTip(button, tooltip);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, automationName);
         return button;
     }
+
+    /// <summary>
+    /// 深色栏上的钮共用的反应（mac BarButton）：悬停垫一块浅底，按下不换色、缩到 0.90，灰着整颗 0.35。hovers：色点、选项段、
+    /// 当前工具那颗悬停不出底（以后变了用 SetHovers）。
+    /// </summary>
+    internal static void Dress(Button button, bool hovers = true)
+    {
+        var hover = new SolidColorBrush(hovers ? HoverFill : Colors.Transparent);
+        var clear = new SolidColorBrush(Colors.Transparent);
+        button.Resources["ButtonBackgroundPointerOver"] = hover;
+        button.Resources["ButtonBackgroundPressed"] = hover;
+        button.Resources["ButtonBackgroundDisabled"] = new SolidColorBrush(Colors.Transparent);
+        button.Resources["ButtonBorderBrushPointerOver"] = clear;
+        button.Resources["ButtonBorderBrushPressed"] = clear;
+        button.IsEnabledChanged += (_, _) => button.Opacity = button.IsEnabled ? 1 : 0.35;
+        Motion.PressScale(button, 0.90f, MotionCurves.FadeInSeconds);
+    }
+
+    internal static void SetHovers(Button button, bool on)
+    {
+        if (button.Resources["ButtonBackgroundPointerOver"] is SolidColorBrush hover)
+        {
+            hover.Color = on ? HoverFill : Colors.Transparent;
+        }
+    }
+
+    /// <summary>开着的方式（裁剪、在图上选字、看原文）只把图标染成强调色，不加底（mac contentTintColor）。</summary>
+    internal static void Tint(Button? button, bool on)
+    {
+        if (button?.Content is FontIcon icon)
+        {
+            icon.Foreground = new SolidColorBrush(on ? Accent : Theme.Shot.HudLabel);
+        }
+    }
+
+    /// <summary>悬停的底（mac HUD.hoverFill：white 0.10，增强对比度 0.20）。</summary>
+    internal static Color HoverFill => Theme.Argb((byte)(Theme.IncreaseContrast ? 51 : 26), 255, 255, 255);
 
     /// <summary>截图强调色上的符号色（mac Shot.onAccent，Theme 里按 onFill 的规矩算）。</summary>
     internal static Color OnShotAccent => Theme.Shot.OnAccent;
@@ -1759,10 +1545,10 @@ internal sealed partial class SelectionOverlayWindow : Window
         StopPickingIfAnnotationsChanged();
         RefreshModes();
         // 正在图上选字：识字钮染强调色（mac update(picking:)）
-        if (_paintedPicking != _pickingText && _recognizeButton?.Content is FontIcon recognize)
+        if (_paintedPicking != _pickingText)
         {
             _paintedPicking = _pickingText;
-            recognize.Foreground = new SolidColorBrush(_pickingText ? Accent : Theme.Shot.HudLabel);
+            Tint(_recognizeButton, _pickingText);
         }
 
         // 拖框时每挪一下都会来：工具没换就不换前景（每次 new 画刷会让整个工具栏重新合成一遍，issue #80）
@@ -1783,6 +1569,8 @@ internal sealed partial class SelectionOverlayWindow : Window
                 {
                     icon.Foreground = foreground;
                 }
+
+                SetHovers(button, !selected);
             }
         }
 
@@ -2041,13 +1829,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             HideHint();
         }
 
-        if (_cropButton is not null)
-        {
-            _cropButton.Background = new SolidColorBrush(on
-                ? Theme.Argb(64, Theme.BrandPink.R, Theme.BrandPink.G, Theme.BrandPink.B)
-                : Colors.Transparent);
-        }
-
+        Tint(_cropButton, on);
         UpdateToolbarChrome();
         _canvas.Invalidate();
     }

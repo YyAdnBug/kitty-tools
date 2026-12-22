@@ -339,45 +339,6 @@ internal static class Motion
     }
 
     /// <summary>
-    /// 小圆点被选中时 pop 一下（截图样式托盘的色点 / 粗细点，C4，mac Swatch）：1 → 1.28 → rest，时长用 Pop 那条曲线的；
-    /// 减弱动画时直接停在 rest。RenderTransform 换成新的 ScaleTransform。
-    /// </summary>
-    public static void PopScale(FrameworkElement element, double rest)
-    {
-        var scale = new ScaleTransform { ScaleX = rest, ScaleY = rest };
-        element.RenderTransform = scale;
-        if (MotionCurves.Effective(MotionCurve.Pop, Reduced) is not { } spring)
-        {
-            return;
-        }
-
-        scale.ScaleX = scale.ScaleY = 1;
-        var total = spring.Period.TotalMilliseconds;
-        var storyboard = new Storyboard();
-        foreach (var property in new[] { "ScaleX", "ScaleY" })
-        {
-            var frames = new DoubleAnimationUsingKeyFrames();
-            frames.KeyFrames.Add(new EasingDoubleKeyFrame
-            {
-                KeyTime = TimeSpan.FromMilliseconds(total * 0.4),
-                Value = 1.28,
-                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
-            });
-            frames.KeyFrames.Add(new EasingDoubleKeyFrame
-            {
-                KeyTime = TimeSpan.FromMilliseconds(total),
-                Value = rest,
-                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut },
-            });
-            Storyboard.SetTarget(frames, scale);
-            Storyboard.SetTargetProperty(frames, property);
-            storyboard.Children.Add(frames);
-        }
-
-        storyboard.Begin();
-    }
-
-    /// <summary>
     /// 被挡下的反馈（状态屏的标题、密码框的圆点，mac Style.swift 的 Shake）：左右晃一下，位移 0, −7, 6, −4, 2, 0，共 0.4 s。
     /// 系统关了动画效果时不晃。
     /// </summary>
@@ -635,10 +596,10 @@ internal static class Motion
 
     /// <summary>
     /// 按下缩到 0.97、松开 / 拖出去回到 1（mac PressScale、BrandButtonStyle：Style.Curve.hover = easeOut 0.10 s）：翻译浮窗的互换钮、
-    /// 复制即译胶囊、「翻译 ↩」、空状态的主按钮。绕元素中心、合成器上动；系统关了动画效果时不缩（Whisker §7：减弱时不位移不缩放）。
-    /// 按钮自己把按下标成已处理，所以用 handledEventsToo 挂。
+    /// 复制即译胶囊、「翻译 ↩」、空状态的主按钮；截图栏上的钮缩到 0.90、0.12 秒（mac BarButton）。绕元素中心、合成器上动；系统关了
+    /// 动画效果时不缩（Whisker §7：减弱时不位移不缩放）。按钮自己把按下标成已处理，所以用 handledEventsToo 挂。
     /// </summary>
-    public static void PressScale(FrameworkElement element)
+    public static void PressScale(FrameworkElement element, float pressed = 0.97f, double seconds = MotionCurves.FadeOutSeconds)
     {
         void To(float scale)
         {
@@ -655,7 +616,7 @@ internal static class Motion
                 var animation = compositor.CreateVector3KeyFrameAnimation();
                 animation.InsertKeyFrame(
                     1f, new Vector3(scale, scale, 1), compositor.CreateCubicBezierEasingFunction(new Vector2(0f, 0f), new Vector2(0.58f, 1f)));
-                animation.Duration = TimeSpan.FromSeconds(MotionCurves.FadeOutSeconds);
+                animation.Duration = TimeSpan.FromSeconds(seconds);
                 visual.StartAnimation("Scale", animation);
             }
             catch (Exception ex)
@@ -664,7 +625,7 @@ internal static class Motion
             }
         }
 
-        var press = new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => To(0.97f));
+        var press = new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => To(pressed));
         var release = new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => To(1f));
         element.AddHandler(UIElement.PointerPressedEvent, press, handledEventsToo: true);
         element.AddHandler(UIElement.PointerReleasedEvent, release, handledEventsToo: true);
