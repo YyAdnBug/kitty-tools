@@ -177,8 +177,27 @@ internal static class RecordingHost
             return;
         }
 
+        // 录屏和录音同时只录一个（mac recordingBlocker）：正在录音就说一声、不开。录音待录不算在录，真开录屏时收掉它（Start）
+        if (AudioHost.IsRecording)
+        {
+            NoticeHost.Show(T("正在录音"), T("先停止这一段再录"), NoticeTone.Warning);
+            return;
+        }
+
         // 没在录：先开截图遮罩选区域（和截图同一套），Enter 后倒数 3 秒开始。
         ScreenshotSession.Start(ScreenshotMode.Record);
+    }
+
+    /// <summary>要录音时先问一声：正在录屏（含倒数）就说「正在录屏 · 先停止这一段再录」、交回 true（mac recordingBlocker）。</summary>
+    public static bool RefusesAudio()
+    {
+        if (!IsRecording && !RecordingCountdown.Active)
+        {
+            return false;
+        }
+
+        NoticeHost.Show(T("正在录屏"), T("先停止这一段再录"), NoticeTone.Warning);
+        return true;
     }
 
     /// <summary>选区确认、倒数结束后真正开始录。</summary>

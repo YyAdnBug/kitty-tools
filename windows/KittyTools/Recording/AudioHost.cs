@@ -77,6 +77,11 @@ internal static class AudioHost
             return;
         }
 
+        if (RecordingHost.RefusesAudio())
+        {
+            return;
+        }
+
         if (IsArmed)
         {
             // 待录时再按一次（快捷键、托盘、启动器）= 开始录（同 mac「点 ● 或再按一次才开始」）；不录就点控制条上的 ✕ 关闭。
@@ -159,6 +164,12 @@ internal static class AudioHost
     /// <summary>控制条上的 ●：从待录开始真正采。</summary>
     public static void BeginFromHud()
     {
+        // 待录条开着时开始了录屏的倒数：先不录，条留着（真开录屏时收掉）
+        if (RecordingHost.RefusesAudio())
+        {
+            return;
+        }
+
         IsArmed = false;
         DropEscape();
         AudioHud.MarkStarted();

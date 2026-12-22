@@ -645,7 +645,7 @@ internal sealed partial class ScreenshotSession
             return T("从截图历史打开的不能录屏");
         }
 
-        if (RecordingHost.IsRecording || AudioHost.IsRecording)
+        if (RecordingHost.IsRecording || RecordingCountdown.Active || AudioHost.IsRecording)
         {
             return T("正在录制，先停掉再录");
         }

@@ -144,9 +144,9 @@ public sealed class RecordCameraTests
     public void DeniedNoticeMergesWhatWasMissing()
     {
         Assert.IsNull(RecordCameraRules.DeniedNotice(false, false));
-        Assert.AreEqual(("没有麦克风授权", "这段录屏不带麦克风"), RecordCameraRules.DeniedNotice(true, false));
-        Assert.AreEqual(("没有摄像头授权", "这段录屏不带摄像头"), RecordCameraRules.DeniedNotice(false, true));
-        Assert.AreEqual(("没有麦克风和摄像头授权", "这段录屏不带麦克风和摄像头"), RecordCameraRules.DeniedNotice(true, true));
+        Assert.AreEqual(("没有麦克风授权", "这段录屏不带麦克风"), RecordCameraRules.DeniedNotice(true, false)!.Value);
+        Assert.AreEqual(("没有摄像头授权", "这段录屏不带摄像头"), RecordCameraRules.DeniedNotice(false, true)!.Value);
+        Assert.AreEqual(("没有麦克风和摄像头授权", "这段录屏不带麦克风和摄像头"), RecordCameraRules.DeniedNotice(true, true)!.Value);
     }
 
     [TestMethod]
@@ -181,11 +181,11 @@ public sealed class RecordCameraTests
         var external = new CameraSource(2, 0, Color: true, Preview: true, Front: false, Back: false);
         var record = new CameraSource(3, 0, Color: true, Preview: false, Front: true, Back: false);
         var front = new CameraSource(3, 1, Color: true, Preview: true, Front: true, Back: false);
-        Assert.AreEqual(front, RecordCameraRules.Pick(new[] { infrared, back, external, record, front }));
+        Assert.AreEqual(front, RecordCameraRules.Pick(new[] { infrared, back, external, record, front })!.Value);
         // 只有录像流也行；外接的排在背面的前面；一样的按先后
-        Assert.AreEqual(record, RecordCameraRules.Pick(new[] { external, record }));
-        Assert.AreEqual(external, RecordCameraRules.Pick(new[] { back, external, external with { Group = 5 } }));
-        Assert.AreEqual(back, RecordCameraRules.Pick(new[] { infrared, back }));
+        Assert.AreEqual(record, RecordCameraRules.Pick(new[] { external, record })!.Value);
+        Assert.AreEqual(external, RecordCameraRules.Pick(new[] { back, external, external with { Group = 5 } })!.Value);
+        Assert.AreEqual(back, RecordCameraRules.Pick(new[] { infrared, back })!.Value);
         Assert.IsNull(RecordCameraRules.Pick(new[] { infrared }), "只有红外的：当没有摄像头");
         Assert.IsNull(RecordCameraRules.Pick(Array.Empty<CameraSource>()));
     }

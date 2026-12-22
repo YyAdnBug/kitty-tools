@@ -3,7 +3,7 @@
 2026-12-22。PLAN-v47 §2 的 camera 一块：mac 0.12.0 更新日志第 4 条「录屏能叠加摄像头」、录制条接控制条（`d15b4933`），旧账「角落视频卡里压缩过的不再出压缩」，
 再把录制条、倒数、录制控制条、录音控制条、视频卡、录音卡、修剪窗口对着 mac `f50c5fbe` 整个过一遍。
 
-**状态：在 Mac 上写的，一行没编译、没跑单测、没上机。** 分支 `claude/win-v47-camera`（从 `claude/win-v47` 的 `d20f762e` 切），交接 R281–R288，手测 3710–3753。
+**状态：在 Mac 上写的，一行没编译、没跑单测、没上机。** 分支 `claude/win-v47-camera`（从 `claude/win-v47` 的 `d20f762e` 切），交接 R281–R288，手测 3710–3754。
 规格 `reference/mac-0.12/c2-camera.md`（先写的规格后写的代码；第五节是「Windows 怎么对上」）。
 `REVIEW.md`、`HANDTEST.md`、`MAC-DIFF.md`、`STATUS.md`、`AGENTS.md`、`changelog.json`、`Directory.Build.props` 没碰。
 
@@ -32,6 +32,7 @@
 - 点在录不进画面的自家窗口（控制条、角落卡、小窗）上不画圈，照 mac `InputOverlay.showsClick(onOwnWindow:)`。
 - **倒数中再按录屏快捷键 = 取消**（mac `screenRecord`）；原来会再开一层框选。
 - **暂停中锁屏 / 睡眠不结束录制**（mac `keepsPaused`，拍板 Q2），录屏、录音都是；原来一律停掉存下。
+- **录屏和录音同时只录一个**（mac `recordingBlocker`）：正在录音时按录屏快捷键说「正在录音 · 先停止这一段再录」，反过来「正在录屏 · …」；原来两样会叠着录。录音待录不算在录。
 
 不跟：没有。做不到的几处写在 §6。
 
@@ -75,7 +76,7 @@
 
 新单测 `RecordCameraTests`（16 条，期望值照 mac `RecordCameraTests` / `ScreenRecorderTests.deniedNoticeMergesWhatWasMissing` / `RecordingHUDTests`，换成左上原点；没有 .NET，用 Python 按同一套算法把每个数重算过一遍）。
 
-## 4. 手测（3710–3753，写法照 `HANDTEST.md`）
+## 4. 手测（3710–3754，写法照 `HANDTEST.md`）
 
 要一台有摄像头的电脑（内建或 USB）。没有的话在测试档里设 `KITTY_FAKE_CAMERA=pattern`，除 3724、3736、3737 外都能走。
 
@@ -143,6 +144,7 @@
 3751. 讲述人：点录制条、控制条那颗念「摄像头：开 / 关」；换大小念「摄像头小窗：大号」；移到圆上念「摄像头小窗」。
 3752. 录音（只录声音）的控制条上没有摄像头；功能里关掉「录制」→ 截图工具栏没有录屏。
 3753. Windows 10（2004 起）上 3711、3714、3726 各走一遍。
+3754. 正在录音时按录屏快捷键 → 不出遮罩，提示「正在录音 · 先停止这一段再录」；正在录屏（和倒数中）按录音快捷键 → 「正在录屏 · 先停止这一段再录」。录音条待录着（没按 ●）时录屏照常，开录那一刻待录条收掉。
 
 ## 5. 更新日志建议
 
@@ -152,8 +154,8 @@
   / Show Clicks: when recording a region or a window, rings now appear where you click (they were only right for full-screen recordings), and clicking the recording controls no longer leaves a ring in the video
 - fix · 录屏：录屏、录音暂停着的时候锁屏或睡眠不再结束录制，回来接着录
   / Locking the PC or letting it sleep while a recording is paused no longer ends it; carry on when you’re back
-- feat · 录屏：倒数的时候再按一次录屏快捷键就取消；麦克风没授权在倒数前就说，和摄像头的并成一条
-  / Press the screen recording shortcut again during the countdown to cancel; missing microphone access is reported before the countdown, together with the camera’s
+- feat · 录屏：倒数的时候再按一次录屏快捷键就取消；麦克风没授权在倒数前就说，和摄像头的并成一条；正在录音时不会再叠着录屏（反过来也是），会提示先停掉那一段
+  / Press the screen recording shortcut again during the countdown to cancel; missing microphone access is reported before the countdown, together with the camera’s; and screen and audio recordings no longer overlap: you’re asked to stop the current one first
 - ui · 录屏：录制条换成控制条时按钮留在原位，整屏录制的控制条固定在底部居中；录制、录音控制条的字色和间距更清楚
   / Buttons stay put when the recording bar turns into the controls, full-screen recordings always put the controls at the bottom center, and the recording controls have clearer text and spacing
 
@@ -179,4 +181,146 @@
 
 行号是本分支最后一个提交的。`CB` = `Recording/CameraBubble.cs`，`RC` = `Recording/RecordCamera.cs`，`CC` = `Recording/CameraControls.cs`，`CF` = `Recording/CameraFeed.cs`，`Rules` = `KittyTools.Core/RecordCameraRules.cs`。
 
-@@TABLE@@
+### C2-1 样子
+
+| 规格 | 代码 | 对没对上 |
+|---|---|---|
+| 正圆、底是 HUD 不透明深色 | `CB:487`、`HudParts.cs:42`（28, 28, 28） | 同 |
+| 0.5 点 white 0.25 的边 | `CB:517`、`CB:56`（1 物理像素） | 同（视网膜屏上 0.5 点就是一个像素） |
+| 系统阴影 | `CB:477`（black 0.28、模糊 8、往下 6，和晾衣绳卡片同一套） | 自己画，§6 |
+| 铺满、裁正中、左右翻转 | `CB:496`、`Rules:225` | 同 |
+| 占位：video.fill、再次色、约三分之一、居中 | `CB:503`（EA0C、直径 × 0.34） | 同；还在开的时候只有深色圆，开不起来才画（mac 同步开，没有「还在开」） |
+| 三档 120 / 180 / 260、默认中、认不出的按中 | `Rules:62`、`Rules:70` | 同（单测 `SizesAndSavedValue`） |
+| 「小号」「中号」「大号」 | `Rules:84` | 同 |
+| 读屏名「摄像头小窗」 | `CB:729`（窗口标题） | 同；四个自定义动作做不到，§6 |
+| 换大小播报「摄像头小窗：中号」 | `RC:459` | 同 |
+| `a0f0c4d5` 换大小途中占位也居中、占三分之一 | 每一帧按当时的直径画（`CB:464`） | 同 |
+
+### C2-2 摆在哪
+
+| 规格 | 代码 | 对没对上 |
+|---|---|---|
+| 区域 ∩ 可见区的右下角，离边 24，取整 | `Rules:98` | 同（单测 `DefaultFrameSitsInTheRegionsBottomRightCorner`） |
+| 区域比小窗小：右下对齐、往左上伸 | 同上 | 同（`TinyRegionsStillKeepTheBubbleOnScreen`） |
+| 压着要让开的就抬到上面 24，再压着再抬 | 同上 | 同（`DefaultFrameLiftsOverWhatItWouldCover`） |
+| 最后夹进可见区 | 同上（`MonitorLayout.Clamp`） | 同 |
+| 框选时让开录制条，现算它的位置 | `ScreenshotSession.Camera.cs:57`、`SelectionOverlayWindow.Camera.cs:54` | 同 |
+| 录制时让开控制条（按录制条的宽估）和按键胶囊 | `RC:415`、`RecordingHud.cs:322`、`Rules:184` | 同；控制条已经出来时用它真的位置。胶囊的几何是 Windows 自己的（离底 16、高 34） |
+
+### C2-3 跟着选区走、拖
+
+| 规格 | 代码 | 对没对上 |
+|---|---|---|
+| 没拖过跟着选区；换大小按右下角重摆 | `ScreenshotSession.Camera.cs:21`、`RC:67`、`RC:454` | 同 |
+| 拖过留在原地，换大小按中心、夹回屏里 | `RC:475`、`RC:490` | 同（`ResizingKeepsTheCenter`） |
+| 换到另一块屏框选：拖过的作废 | `RC:78` | 同 |
+| 只管这一次，不记位置 | `RC:113`（`_moved` 清掉） | 同 |
+| 按住哪儿都能拖，按下的那一点不变 | `CB:769`、`CB:775` | 同 |
+| 松手夹回：中心所在的屏，不在任何屏上挑最近的 | `CB:798`、`Rules:135` | 同（`DroppingOutsideAScreenClampsBack`）；挪到缩放不同的屏另换直径 |
+| 夹回、换大小走 settle，减弱动态效果直接到 | `CB:173` | 同 |
+
+### C2-4 悬停控件
+
+| 规格 | 代码 | 对没对上 |
+|---|---|---|
+| 正下方居中、隔 8；放不下放上面；左右夹进屏 | `CC:90`、`Rules:163` | 同（`ControlsGoBelowOrAbove`） |
+| 高 40、按钮 32、三颗 6 / 9 / 12 ｜ ✕，当前那档强调色 | `CC:33`、`CC:83` | 同；圆角 DWM 的 8 |
+| 提示「中号（现在）」「关掉摄像头」，读屏名「摄像头小窗」 | `CC:84`、`CC:49` | 同 |
+| 淡入 0.12 秒 | `CC:107` | 同 |
+| 离开等 0.4 秒再收 | `RC:501` | 同；收起当场消失，§6 |
+| 不进录屏 | `CC:67` | 同 |
+| 跟着小窗挪 | `RC:548` | 同 |
+| ✕ = 关掉、偏好写回关、播报 | `RC:132` | 同 |
+| 停录、截图、藏起时直接收 | `RC:141` | 同 |
+
+### C2-5 窗口的性质
+
+| 规格 | 代码 | 对没对上 |
+|---|---|---|
+| 不激活、当不了键盘窗口 | `CB:35`、`CB:767` | 同 |
+| 比遮罩高、比控制条高 | `ScreenshotSession.Camera.cs:68`、`CB:278` | 遮罩拿前台后提回来；控制条不会和它重叠（让开了），按住小窗时提到最前 |
+| 截图、长截图拍不到；悬停窗口选不到 | `CB:389`、`ScreenCapture.cs:95`、`WindowList.cs:29` | 同，做法不同（§2 第 10 条） |
+| 录屏录得到 | 录屏幕：不设「不进录屏」；录窗口：`WgcRecorder.cs:1021`、`WgcEffects.cs:115`；GDI：`GdiMp4Recorder.cs:110` | 同 |
+| 录屏中截图：不接鼠标、收控件 | `RC:148`、`CB:287` | 同 |
+
+### C2-6 录制条上的开关
+
+| 规格 | 代码 | 对没对上 |
+|---|---|---|
+| 在 [显示按键] 后面，宽 34 | `SelectionOverlayWindow.cs:3087` | 同 |
+| 开 video.fill 强调色、关带斜杠单色 | `SelectionOverlayWindow.Camera.cs:79` | 同（斜线自己画） |
+| GIF 开着照常能点 | 没传 `needsSound` | 同 |
+| 提示两行、播报 | `BuildRecordBar` 的 `Toggle` | 同 |
+| 点 ✕ 时各屏的开关跟着变 | `ScreenshotSession.Camera.cs:45`、`SelectionOverlayWindow.Camera.cs:38` | 同 |
+| 不同步、大小同步、都导出；设置里没有行 | `Settings.Camera.cs:8`、`SettingsSyncMap.cs:234`、`ArchiveService.cs:617` | 同 |
+
+### C2-7 框选时
+
+| 规格 | 代码 | 对没对上 |
+|---|---|---|
+| 选区定了才出（正在拖新的一框不算） | `SelectionOverlayWindow.Camera.cs:22`、`ScreenshotSession.Camera.cs:21` | 同 |
+| 没有选区了先藏、摄像头不停 | `ScreenshotSession.Camera.cs:61` | 同 |
+| 关了就收 | `ScreenshotSession.Camera.cs:32` | 同 |
+| 截图里按 R 同样有 | `BecomeRecorder` 重建录制条时 `HookCamera` 接上（`SelectionOverlayWindow.Camera.cs:28`） | 同 |
+| 开录的留着，别的收；只收自己摆出来的；收在最后 | `ScreenshotSession.Camera.cs:85`、`ScreenshotSession.cs:1318` | 同 |
+| 没授权画占位、不弹框 | `RC:178` | 同 |
+
+### C2-8 开录前
+
+| 规格 | 代码 | 对没对上 |
+|---|---|---|
+| 关着：不带，出过的收掉 | `RC:264` | 同 |
+| 开起来了：摆右下角、拖过的留在原地 | `RC:295` | 同；最多等 3 秒 |
+| 没授权：照样录、开关写回关、录完打开设置页 | `RC:326`、`RecordingAccess.cs:80` | 同（取消、没开成时也打开，同 mac） |
+| 麦克风也没授权：并成一条、只打开麦克风页 | `RecordingAccess.cs:56`、`Rules:277` | 同（`DeniedNoticeMergesWhatWasMissing`） |
+| 没有摄像头：写回关 | `RC:317` | 同 |
+| 开不了：开关不动 | `RC:320` | 同 |
+
+### C2-9 录制中
+
+| 规格 | 代码 | 对没对上 |
+|---|---|---|
+| 摄像头在 ⏸ 前面；倒数、录音没有 | `RecordingHud.cs:218` | 同 |
+| 开着就关；关着就开，开起来才写回开、播报 | `RC:350` | 同；等的时候那颗淡一半，再点一下就不开了 |
+| 三种开不起来各说各的 | 同上 | 同；没授权时写明是哪个开关 |
+| 收尾了不开回来 | 同上（`_generation`、`IsRecording`） | 同 |
+| 拔掉 / 出错：自己收、开关变、录屏不停 | `RC:221`、`CF:277` | 同 |
+| 暂停不收；暂停中锁屏 / 睡眠停、画占位，回来再开 | `RC:236`、`RC:249`、`ShellRuntime.cs:1927` | 同 |
+| 文件写完才收；失败、倒数取消跟着收 | `RecordingHost.cs:451`、`RecordingCountdown.cs:121` | 同 |
+| GIF、整屏 | 走同一条 | 同 |
+| 日志 | `record.camera-opened ms=`、`-stopped ms=`、`-failed`、`-lost`、`record.begin … camera=` | 同（不记设备名） |
+
+### C2-10 四种结果
+
+| 规格 | 代码 | 对没对上 |
+|---|---|---|
+| live / noAccess / noCamera / unavailable | `Rules:17`、`Rules:266` | 同（`FailuresFallIntoThreeKinds`） |
+
+### 三、控制条的位置
+
+| 规格 | 代码 | 对没对上 |
+|---|---|---|
+| 四种先后 | `HudPlacement.cs:80`、`RecordingHud.cs:282` | 同（`HudFollowsTheMacOrder`） |
+| 拖过的录制条不记成这块屏的 | `Dragged` 只在拖控制条松手时写（`RecordingHud.cs:241`） | 同 |
+| 倒数的栏短一个圆钮、✕ 不动 | `RecordingHud.cs:38` | 同 |
+| 加了摄像头之后宽度、右边线 | 录制条 301、控制条最宽约 274（DIP），右边线不动、往左长（`HudFrame.FitWidth`） | 同；● 和 ■ 原来差 2.5，去掉了录制条右端多留的 2 |
+
+### C2-11–C2-14 录制界面
+
+| 规格 | 代码 | 对没对上 |
+|---|---|---|
+| 字色 0.95 / 0.60 / 0.40、危险 systemRed | `HudParts.cs:27`、`HudParts.cs:39` | 改成同 mac（原来 1 / 0.7 / 0.35） |
+| 悬停底 0.10（高对比度 0.20）、按下 0.90 | `HudParts.cs:74` | 改成同 mac（原来 0.14）；悬停底的淡入是系统按钮自带的那一小段 |
+| 分隔线两边各 4、white 0.14 | `HudParts.cs:151` | 改成同 mac（原来 2、0.24） |
+| ■ ● 的记号 onAccent | `HudParts.cs:125` | 改成同 mac（原来写死白） |
+| 倒数：22 + 12、间距 4、左右各留 8 | `RecordingHud.cs:130` | 改成同 mac（原来 6） |
+| 红点离栏边 12、和计时隔 6、计时右边 6 | `RecordingHud.cs:162` | 改成同 mac |
+| 声音图标各占 20、隔 2、右边 4 | `RecordingHud.cs:176` | 改成同 mac |
+| 暂停：计时换次色 | `HudParts.cs:36` | 同（整行变淡到一样的颜色） |
+| 录音条两行、红点对着上面那行 | `AudioHud.cs:166` | 改成同 mac |
+| 电平第一根离计时 10、主色渐到再次色 | `AudioHud.cs:462` | 改成同 mac |
+| 波形图底和竖条的颜色 | `Waveform.cs:30` | 改成同 mac |
+| 视频卡 / 录音卡的小标记 | `Screenshot/ScreenshotCard.cs`（shot 块） | 没动，差的几处写在 R288 |
+| 修剪窗口 | `VideoTrimWindow.cs:61`（时间用次色）；别的同 PLAN-v43 | 同 |
+| 点按圈在点的地方、自家窗口上不画 | `WgcRecorder.cs:986`、`RecordingHost.cs:338` | 修好了 |
+| 字号 | 控制条不归六档管（PLAN-v47 §3）；修剪窗口用系统默认的正文 14 | 同 |
