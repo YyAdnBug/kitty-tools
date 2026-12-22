@@ -362,10 +362,9 @@ internal sealed partial class SelectionOverlayWindow
         var screenWidth = _screen.Width / _scale;
         var screenHeight = _screen.Height / _scale;
         var avoid = new List<RectD>();
-        if (_key)
+        if (HintShows)
         {
-            var hintWidth = Math.Min(screenWidth - 32, 640);
-            avoid.Add(new RectD((screenWidth - hintWidth) / 2, 10, hintWidth, 34));
+            avoid.Add(_hint!.Frame);
         }
 
         // 拖选区时淡出让位的栏不占地方（mac 只算露着的）
@@ -407,9 +406,9 @@ internal sealed partial class SelectionOverlayWindow
 
         Canvas.SetLeft(_sizeCapsule, x);
         Canvas.SetTop(_sizeCapsule, y);
-        // 框选、拖边时只读、不接点（不挡拖动）；放不下只能压在选区里时也只读
+        // 框选、拖边时只读、不接点（不挡拖动）；放不下只能压在选区里时也只读；单击选中之后等着第二下时也不接点
         _sizeInteractive = interactive && adjusting && _drag == DragKind.None;
-        _sizeCapsule.IsHitTestVisible = _sizeInteractive || _sizeEditing;
+        _sizeCapsule.IsHitTestVisible = (_sizeInteractive && !AwaitsSecondClick) || _sizeEditing;
     }
 
     /// <summary>
@@ -506,8 +505,10 @@ internal sealed partial class SelectionOverlayWindow
             return;
         }
 
-        _toolbar.IsHitTestVisible = true;
-        _styleTray.IsHitTestVisible = true;
+        // 单击选中、栏正好长在鼠标底下：双击间隔里先不接点，第二下归遮罩（过了由 PollCursor 放开）
+        var open = !(AwaitsSecondClick && OverBars(_pressed));
+        _toolbar.IsHitTestVisible = open;
+        _styleTray.IsHitTestVisible = open;
         Motion.Entrance(_toolbar, MotionCurve.Pop, rise: _toolbarSide == ToolbarSide.Below ? -6 : 6);
         Motion.FadeIn(_styleTray, MotionCurves.FadeInSeconds);
     }
@@ -665,24 +666,26 @@ internal sealed partial class SelectionOverlayWindow
         _canvas.Invalidate();
     }
 
-    /// <summary>键盘换到了别的屏：这块屏不再画提示、放大镜、十字准线。</summary>
+    /// <summary>键盘换到了别的屏：这块屏不再画悬停框、放大镜、十字准线。</summary>
     internal void DropKeyboard()
     {
         if (_key)
         {
             _key = false;
+            _hover = null;
+            UpdateSizeCapsule();
             _canvas.Invalidate();
         }
     }
 
     internal bool IsDragging => _drag != DragKind.None;
 
-    /// <summary>光标在不在这块屏上（_cursor 是这块屏里的物理像素，在别的屏上时是负数或超出宽高）。</summary>
-    private bool CursorOnScreen => _cursor.X >= 0 && _cursor.Y >= 0 && _cursor.X < _screen.Width && _cursor.Y < _screen.Height;
+    internal bool IsDrawing => _drag == DragKind.Draw;
 
-    /// <summary>光标在 cursor 时这块屏画不画跟着光标的东西（放大镜、十字准线：拿着键盘、光标在这块屏上或正拖着，同 OnDraw）。</summary>
-    private bool DrawsCursorAt(PointD cursor)
-        => _key && (_drag != DragKind.None || (cursor.X >= 0 && cursor.Y >= 0 && cursor.X < _screen.Width && cursor.Y < _screen.Height));
+    /// <summary>光标在不在这块屏上（是这块屏里的物理像素，在别的屏上时是负数或超出宽高）。</summary>
+    private bool CursorOnScreen => OnScreen(_cursor);
+
+    private bool OnScreen(PointD cursor) => cursor.X >= 0 && cursor.Y >= 0 && cursor.X < _screen.Width && cursor.Y < _screen.Height;
 
     /// <summary>Ctrl + 方向键把那条边往外推、Alt + 方向键往里收（Shift 10 DIP，短边不小于 8 DIP；mac ⌘ / ⌥ + 方向键）。</summary>
     private void PushEdge(Windows.System.VirtualKey key, bool outward)
@@ -704,10 +707,8 @@ internal sealed partial class SelectionOverlayWindow
             _session.Selection, edge, outward ? step : -step, DragBounds(), RegionMath.MinimumSide * _scale));
     }
 
-    /// <summary>十字准线：按着 Ctrl、在拿键盘的这块屏上，待选 / 框选 / 拖边时（跟放大镜同时出现，mac updateCrosshair）。</summary>
-    private bool ShowsCrosshair
-        => _key && IsDown(Windows.System.VirtualKey.Control) &&
-           (!_session.HasSelection || _drag is DragKind.Draw or DragKind.Resize or DragKind.Pending);
+    /// <summary>十字准线：按着 Ctrl，放大镜该在的时候（mac updateCrosshair；设置里关了放大镜也有）。</summary>
+    private bool ShowsCrosshair => IsDown(Windows.System.VirtualKey.Control) && MagnifierMoment(_cursor);
 
     /// <summary>横竖两条贯穿整屏的线，对齐到整 DIP：白线压在光标那一点上，旁边一条深色的（白底上也看得见）。</summary>
     private void DrawCrosshair(Microsoft.Graphics.Canvas.CanvasDrawingSession ds, float width, float height)
@@ -778,7 +779,7 @@ internal sealed partial class SelectionOverlayWindow
 
         var key = ShotKeys.Current("hideBars", SettingsService.Current.ScreenshotKeys)?.Display;
         var back = key is null ? T("工具栏已隐藏") : T("按 {0} 显示工具栏", key);
-        Flash(back, 2000);
+        Flash(back, 1500);
         Announce(back);
     }
 

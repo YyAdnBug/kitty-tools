@@ -210,12 +210,12 @@ internal sealed partial class SelectionOverlayWindow
         {
             ClipboardService.Instance?.MarkOwnWrite();
             ClipboardService.Instance?.Store.RecordOwnText(_cardTranslation);
-            Flash(T("已拷贝译文"), 2000);
+            Flash(T("已拷贝译文"), 1500);
             Announce(T("已拷贝译文"));
         }
         else
         {
-            Flash(T("拷贝失败"), 2000);
+            Flash(T("拷贝失败"), 1500);
         }
     }
 
@@ -245,7 +245,7 @@ internal sealed partial class SelectionOverlayWindow
 
         if (_card is not null)
         {
-            Flash(_showingOriginal ? T("正在看原文") : T("已换回译文"), 2000);
+            Flash(_showingOriginal ? T("正在看原文") : T("已换回译文"), 1500);
         }
     }
 

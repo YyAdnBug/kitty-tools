@@ -55,6 +55,32 @@ public sealed class RegionMathTests
         Assert.IsNull(RegionMath.HandleAt(new PointD(800, 500), rect));
     }
 
+    /// <summary>很小的选区边内带按短边的 1/4 缩（mac SelectionView.handle 的 min(8, max(3, 短边 / 4))），给回像素。</summary>
+    [TestMethod]
+    public void EdgeInnerShrinksWithSmallSelections()
+    {
+        Assert.AreEqual(8, RegionMath.EdgeInner(new RectD(0, 0, 400, 200), 1));
+        Assert.AreEqual(5, RegionMath.EdgeInner(new RectD(0, 0, 400, 20), 1));
+        Assert.AreEqual(3, RegionMath.EdgeInner(new RectD(0, 0, 8, 8), 1));
+        // 200 % 缩放：40 像素高是 20 DIP
+        Assert.AreEqual(10, RegionMath.EdgeInner(new RectD(0, 0, 400, 40), 2));
+        // 20 见方的选区中间还能拖着平移
+        var small = new RectD(100, 100, 20, 20);
+        Assert.IsNull(RegionMath.HandleAt(new PointD(110, 110), small, 8, RegionMath.EdgeInner(small, 1)));
+    }
+
+    /// <summary>mac handleFacingFlipsAcrossOppositeEdge（y 换成左上原点）：拖过对边后在动的是另一侧，角两个方向各自翻。</summary>
+    [TestMethod]
+    public void HandleFacingFlipsAcrossTheOppositeEdge()
+    {
+        var rect = new RectD(700, 200, 100, 300);
+        Assert.AreEqual(SelectionHandle.Right, SelectionHandle.Left.Facing(new PointD(800, 350), rect));
+        Assert.AreEqual(SelectionHandle.Left, SelectionHandle.Left.Facing(new PointD(700, 350), rect));
+        Assert.AreEqual(SelectionHandle.Bottom, SelectionHandle.Top.Facing(new PointD(900, 500), rect));
+        Assert.AreEqual(SelectionHandle.TopRight, SelectionHandle.TopLeft.Facing(new PointD(800, 200), rect));
+        Assert.AreEqual(SelectionHandle.BottomRight, SelectionHandle.TopLeft.Facing(new PointD(800, 500), rect));
+    }
+
     [TestMethod]
     public void ResizedMovesEdges()
     {

@@ -1,5 +1,6 @@
-// 每块显示器一个全屏遮罩：画冻结帧、窗口高亮、框选、8 个手柄、尺寸胶囊和放大镜。
+// 每块显示器一个全屏遮罩：冻结帧、框选、标注、工具栏和样式托盘。
 // 只让鼠标所在屏那个窗口拿键盘焦点；其它屏只负责显示同一份选区。
+// 分在旁边几个文件里的：画面（压暗、框、手柄、提示、放大镜）和单击选中在 Frame.cs，尺寸胶囊和工具栏放哪在 Chrome.cs，按住拖开在 Drag.cs。
 using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -27,15 +28,13 @@ namespace KittyTools;
 internal sealed partial class SelectionOverlayWindow : Window
 {
     private static Color Accent => Theme.Shot.Accent;
-    private static readonly Color Dim = Theme.Shot.Dim;
 
     /// <summary>
-    /// 框选时保持屏幕原色（设置 › 截图，PLAN-v16 S2）：每次建遮罩时读一次，开着时整屏和洞外都不压暗（悬停的窗口照旧只描边，
-    /// 放大镜本来就只描中间那一格）。截图、截图翻译 / 识字、录屏的框选都走这里。
+    /// 框选时保持屏幕原色（设置 › 截图，PLAN-v16 S2）：每次建遮罩时读一次，开着时整屏和洞外都不压暗，悬停的窗口、放大镜的十字带只描边
+    /// （mac keepsColors）。截图、截图翻译 / 识字、录屏的框选都走这里。
     /// </summary>
     private readonly bool _keepsColors = SettingsService.Current.ScreenshotKeepsColors;
 
-    private Color Shade => _keepsColors ? Microsoft.UI.Colors.Transparent : Dim;
     private static readonly Color HandleFill = Theme.Shot.HandleFill;
 
     private readonly FrozenScreen _screen;
@@ -58,18 +57,15 @@ internal sealed partial class SelectionOverlayWindow : Window
     private readonly List<IntPtr> _windowHandles = new();
 
     /// <summary>
-    /// 悬停识别元素（PLAN-v20 E1，mac ElementFinder）：开着（设置、不是截图翻译 / 识字）、这次框选按了 Tab 只认窗口、指针下面的各层、
-    /// 选的是第几层（0 = 最小）、是不是滚轮换过（换过的那层还包着指针就留着，不跟着最小的跑）、提示说过没有。
+    /// 悬停识别元素（PLAN-v20 E1，mac ElementFinder）：开着（设置、不是截图翻译 / 识字；这次框选按了 Tab 只认窗口记在会话上）、指针下面的
+    /// 各层、选的是第几层（0 = 最小）、是不是滚轮换过（换过的那层还包着指针就留着，不跟着最小的跑）。
     /// </summary>
     private bool _elementsOn;
-    private bool _windowsOnly;
     private List<(int Left, int Top, int Right, int Bottom)>? _layers;
     private int _elementLayer;
     private bool _layerPinned;
     private (IntPtr Window, PixelBounds Rect)? _layerChosen;
-    private bool _layerHinted;
     private readonly AnnotationDocument _document = new();
-    private readonly CanvasTextFormat _small = new() { FontFamily = "Segoe UI", FontSize = 11 };
 
     private CanvasBitmap? _bitmap;
     /// <summary>画好的标注缓存（DrawAnnotations）和它是按哪份标注、哪个选区画的。</summary>
@@ -98,11 +94,8 @@ internal sealed partial class SelectionOverlayWindow : Window
     /// <summary>拖着挪的那条按下时的样子，和按下前整份标注（松手时记一步撤销，B1）。</summary>
     private Annotation? _dragOriginal;
     private IReadOnlyList<Annotation> _dragBefore = Array.Empty<Annotation>();
-    /// <summary>调整中在选区外拖开重新框：太小作废时退回原来的选区（mac draw(restore:)）。</summary>
-    private RectD? _restore;
-    /// <summary>挡下会清掉标注的操作时，顶部提示临时换成这几句（mac refuseWipe / flashHint）。</summary>
-    private string? _flash;
-    private long _flashUntil;
+    /// <summary>有选区时在外面拖开重新框：太小作废时退回原来的（mac draw(restore:)；在别的屏上的也退得回去，单击选中的窗口还记着）。</summary>
+    private (FrozenScreen Screen, RectD Rect, IntPtr Window)? _restore;
     private TextBox? _textEditor;
     private PointD _textPoint;
     /// <summary>裁剪（PLAN-v11 F11）：开着时在选区里拖一个框，松手选区就换成它；_cropDraft 是正在拖的那个框。</summary>
@@ -140,6 +133,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         _canvas.PointerExited += (_, _) =>
         {
             _hover = null;
+            UpdateSizeCapsule();
             _canvas.Invalidate();
         };
         _canvas.PointerWheelChanged += OnPointerWheel;
@@ -221,6 +215,7 @@ internal sealed partial class SelectionOverlayWindow : Window
     public void Release()
     {
         CompositionTarget.Rendering -= OnRenderingWhileCloaked;
+        StopAnimating();
         CancelTranslation();
         _pickingText = false;
         _pickGeneration++;
@@ -408,9 +403,9 @@ internal sealed partial class SelectionOverlayWindow : Window
             return await _session.SpanningPngAsync();
         }
 
-        // 单击整扇窗口、没画标注、开着「窗口截图带阴影」：单独抓那一扇窗口（PLAN-v26 S3）；抓不到照旧裁
-        if (SettingsService.Current.ScreenshotWindowShadow && _session.PickedWindow != IntPtr.Zero && _document.Items.Count == 0 &&
-            await WindowShadowShot.CaptureAsync(_session.PickedWindow, _scale) is { } windowPng)
+        // 单击整扇窗口、没画标注、没贴译文、开着「窗口截图带阴影」：单独抓那一扇窗口（PLAN-v26 S3）；抓不到照旧裁
+        if (SettingsService.Current.ScreenshotWindowShadow && ShotWindow != IntPtr.Zero &&
+            await WindowShadowShot.CaptureAsync(ShotWindow, _scale) is { } windowPng)
         {
             Log.Info("screenshot.window-shadow ok");
             _exportedShadowMargin = WindowShadowShot.MarginPixels(_scale);
@@ -553,6 +548,12 @@ internal sealed partial class SelectionOverlayWindow : Window
                 StepStyle(e.Key is (Windows.System.VirtualKey)187 or Windows.System.VirtualKey.Add ? 1 : -1);
             }
         };
+        // 指针在打着的字上滚滚轮也换字号（mac wheelRestyle；输入框里的滚动框会先把它标成处理过）
+        editor.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler((_, e) =>
+        {
+            e.Handled = true;
+            StepStyle(WheelStep(e));
+        }), handledEventsToo: true);
         editor.TextChanged += (_, _) => LayoutEditor();
         editor.Loaded += (_, _) => LayoutEditor(); // 套上模板、排好之后才量得到输入框的行距
         editor.TextCompositionStarted += (_, _) => _composing = true;
@@ -937,13 +938,11 @@ internal sealed partial class SelectionOverlayWindow : Window
         _canvas.Invalidate();
     }
 
-    /// <summary>挡下会清掉标注的操作：提示音 + 顶部提示 2 秒说怎么退出（mac refuseWipe）。</summary>
+    /// <summary>挡下会清掉标注的操作：提示音 + 顶部提示说怎么退出（mac refuseWipe）。</summary>
     private void RefuseWipe(string what)
     {
         Beep();
-        _flash = what + " · " + T("Esc 退出");
-        _flashUntil = Environment.TickCount64 + 2000;
-        _canvas.Invalidate();
+        Flash(what + " · " + T("Esc 退出"), 1500);
     }
 
     private static void Beep() => MessageBeep(0xFFFFFFFF);
@@ -1804,7 +1803,8 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         if (_redoButton is not null)
         {
-            _redoButton.IsEnabled = _document.CanRedo;
+            // 打着字时灰掉：点它会先收下文字（记一步、清空重做），什么也重做不了
+            _redoButton.IsEnabled = _document.CanRedo && _textEditor is null;
         }
 
         UpdateStyleTray();
@@ -1848,94 +1848,53 @@ internal sealed partial class SelectionOverlayWindow : Window
                      $"xaml={_canvas.XamlRoot?.RasterizationScale:0.##} scale={_scale:0.##}");
         }
 
-        // 跨屏的选区（PLAN-v30 §4 = PLAN-v24 C3）：别的屏也画落在自己身上那一段（压暗、描边、落在这块屏上的手柄），标注、参考线只在选区那块屏
-        var owns = _session.SelectionScreen == _screen;
-        var spans = _session.Spans;
-        var selection = owns || spans ? _session.LocalTo(_screen) : (RectD?)null;
-        var hoverHole = _hover is { } h ? new RectD(h.Left, h.Top, h.Width, h.Height) : (RectD?)null;
-        var hole = selection ?? hoverHole;
-        if (hole is { } area)
-        {
-            var top = Math.Max(0, area.Y) / _scale;
-            var bottom = Math.Min(_screen.Height, area.Bottom) / _scale;
-            var left = Math.Max(0, area.X) / _scale;
-            var right = Math.Min(_screen.Width, area.Right) / _scale;
-            ds.FillRectangle(0, 0, width, (float)top, Shade);
-            ds.FillRectangle(0, (float)bottom, width, height - (float)bottom, Shade);
-            ds.FillRectangle(0, (float)top, (float)left, (float)(bottom - top), Shade);
-            ds.FillRectangle((float)right, (float)top, width - (float)right, (float)(bottom - top), Shade);
-            var outline = new Windows.Foundation.Rect(
-                left, top, Math.Max(0, right - left), Math.Max(0, bottom - top));
-            // 洞、悬停框、选区框同一个圆角（块 4 复查 A9，mac cornerRadius(of:) / selectionRadius）：框的形状就是出图的形状；
-            // 跨屏的图不切圆角（PLAN-v30 §4），这里也不压
-            var radius = selection is null
-                ? _hover is { } hovered ? RadiusFor(HoverWindow(hovered)) : 0
-                : spans ? 0 : SelectionRadius;
-            if (radius > 0)
-            {
-                // 截图圆角（PLAN-v26 S4）：四个角外面那一小块也压暗，看到的就是截出来的样子
-                using var square = Microsoft.Graphics.Canvas.Geometry.CanvasGeometry.CreateRectangle(ds, outline);
-                using var round = Microsoft.Graphics.Canvas.Geometry.CanvasGeometry.CreateRoundedRectangle(ds, outline, radius, radius);
-                using var corners = square.CombineWith(round, System.Numerics.Matrix3x2.Identity,
-                    Microsoft.Graphics.Canvas.Geometry.CanvasGeometryCombine.Exclude);
-                ds.FillGeometry(corners, Shade);
-            }
-
-            if (selection is null)
-            {
-                if (radius > 0)
-                {
-                    ds.DrawRoundedRectangle(outline, radius, radius, Theme.Shot.Outline, 1.5f);
-                }
-                else
-                {
-                    ds.DrawRectangle(outline, Theme.Shot.Outline, 1.5f);
-                }
-            }
-        }
-        else
-        {
-            // 没有洞（还没框、没停在窗口上）时只压 0.18（mac SelectionView：有洞 0.45、没洞 0.18，PLAN-v42 样式对齐）
-            ds.FillRectangle(0, 0, width, height, _keepsColors ? Microsoft.UI.Colors.Transparent : Theme.Argb(46, 0, 0, 0));
-        }
-
+        // 谁压着谁照 mac 的图层：标注、翻译的扫光 → 压暗（标注伸出选区的那段也压着）→ 框、参考线、指着的边 → 十字准线 → 手柄 →
+        // 选中标注的框 → 顶部提示 → 放大镜。跨屏的选区（PLAN-v30 §4 = PLAN-v24 C3）：别的屏也画落在自己身上那一段（压暗、描边、手柄），
+        // 标注、参考线只在选区那块屏
+        var selection = SelectionHere ? _session.LocalTo(_screen) : (RectD?)null;
+        var owns = selection is not null && _session.SelectionScreen == _screen;
         if (selection is { } own && owns)
         {
-            DrawTranslating(ds, own);
             DrawAnnotations(sender, ds, own, width, height);
-            DrawPickedText(ds);
-            DrawTextEditor(ds);
-            DrawSelection(ds, own);
-            DrawGuides(ds, own, width, height);
-            DrawAnnotationSelection(ds);
-            DrawCrop(ds, own);
-        }
-        else if (selection is { } part)
-        {
-            DrawSelection(ds, part);
+            DrawTranslating(ds, own);
         }
 
-        // 不拿键盘的屏也要看得见挡下操作的那句（RefuseWipe：别的屏有标注时在这块屏拖框）；
-        // 设置里关了「框选时显示操作提示」（PLAN-v26 S1）只关平时那一条，挡下操作的那句照出
-        var flashing = _flash is not null && Environment.TickCount64 < _flashUntil;
-        if (flashing || (_key && SettingsService.Current.ScreenshotShowsHint))
+        DrawShade(ds, selection, width, height);
+        TrackHandles();
+        if (selection is { } part)
         {
-            DrawHint(ds, width, height);
-        }
-
-        // 放大镜、十字准线只在光标所在的屏上（以前光标到了别的屏，它们还卡在这块屏的边上）；拖着时照旧画
-        if (_key && (CursorOnScreen || _drag != DragKind.None))
-        {
-            if (ShowsCrosshair)
+            if (owns)
             {
-                DrawCrosshair(ds, width, height);
+                DrawPickedText(ds);
+                DrawTextEditor(ds);
             }
 
-            if (SettingsService.Current.ScreenshotLoupe != "off")
+            DrawFrame(ds, part);
+            if (owns)
             {
-                DrawMagnifier(ds, width, height);
+                DrawGuides(ds, part, width, height);
+            }
+
+            DrawHotEdge(ds, part);
+        }
+
+        if (ShowsCrosshair)
+        {
+            DrawCrosshair(ds, width, height);
+        }
+
+        if (selection is { } area)
+        {
+            DrawHandles(ds, area, width, height);
+            if (owns)
+            {
+                DrawAnnotationSelection(ds);
+                DrawCrop(ds, area);
             }
         }
+
+        DrawHint(ds);
+        DrawMagnifier(ds, width, height);
     }
 
     /// <summary>
@@ -2064,6 +2023,7 @@ internal sealed partial class SelectionOverlayWindow : Window
 
     private void SetCropping(bool on)
     {
+        var was = _cropping;
         _cropping = on;
         _cropDraft = null;
         if (on)
@@ -2075,12 +2035,12 @@ internal sealed partial class SelectionOverlayWindow : Window
             }
 
             _document.SelectedId = null;
-            _flash = T("在选区里拖出要留下的部分，松手就裁；Esc 取消");
-            _flashUntil = Environment.TickCount64 + 4000;
+            // mac 的截图遮罩没有裁剪（长图标注才有），这句比别的多留一会儿
+            Flash(T("在选区里拖出要留下的部分，松手就裁；Esc 取消"), 4000);
         }
-        else
+        else if (was)
         {
-            _flashUntil = 0;
+            HideHint();
         }
 
         if (_cropButton is not null)
@@ -2103,7 +2063,8 @@ internal sealed partial class SelectionOverlayWindow : Window
         if (IsChanged && !_session.DiscardArmed)
         {
             _session.ArmDiscard();
-            Flash(T("再按一次放弃这些标注"), 2000);
+            Flash(T("再按一次放弃这些标注"), 1500);
+            Announce(T("再按一次放弃这些标注"));
             return;
         }
 
@@ -2143,10 +2104,13 @@ internal sealed partial class SelectionOverlayWindow : Window
     }
 
     /// <summary>
-    /// 选区的圆角（mac selectionRadius）：单击选中的整扇窗口、选区没再动过、没画标注（同出图换成单独抓窗口的条件，ExportPngAsync）
-    /// 按窗口的；拖出来的、改过的按「截图圆角」；录屏直角。
+    /// 出图时能单独抓的那扇窗口（mac windowShot 的条件）：单击选中的整扇窗口、选区没再动过、没画标注、没贴译文（贴了译文还去抓窗口，
+    /// 出的图上就没有译文了）；别的是 0。
     /// </summary>
-    private float SelectionRadius => RadiusFor(_document.Items.Count == 0 ? _session.PickedWindow : IntPtr.Zero);
+    private IntPtr ShotWindow => _document.Items.Count == 0 && !_untranslated.HasTranslation ? _session.PickedWindow : IntPtr.Zero;
+
+    /// <summary>选区的圆角（mac selectionRadius）：出图会单独抓窗口的按窗口的；拖出来的、改过的按「截图圆角」；录屏直角。</summary>
+    private float SelectionRadius => RadiusFor(ShotWindow);
 
     /// <summary>悬停的这一块是整扇窗口时它的句柄，元素那一层、桌面是 0。</summary>
     private IntPtr HoverWindow(PixelBounds hover)
@@ -2155,193 +2119,15 @@ internal sealed partial class SelectionOverlayWindow : Window
         return index >= 0 ? _windowHandles[index] : IntPtr.Zero;
     }
 
-    private void DrawSelection(Microsoft.Graphics.Canvas.CanvasDrawingSession ds, RectD selection)
-    {
-        var rect = ToDip(selection);
-        // 跨屏的图不切圆角（PLAN-v30 §4），框也画直角
-        var radius = _session.Spans ? 0 : SelectionRadius;
-        if (radius > 0)
-        {
-            ds.DrawRoundedRectangle(rect, radius, radius, Accent, 2);
-        }
-        else
-        {
-            ds.DrawRectangle(rect, Accent, 2);
-        }
-        foreach (SelectionHandle handle in Enum.GetValues<SelectionHandle>())
-        {
-            var point = handle.PointIn(selection);
-            var dip = new Windows.Foundation.Point(point.X / _scale, point.Y / _scale);
-            ds.FillRectangle(
-                new Windows.Foundation.Rect(dip.X - 4, dip.Y - 4, 8, 8), HandleFill);
-            ds.DrawRectangle(
-                new Windows.Foundation.Rect(dip.X - 4, dip.Y - 4, 8, 8), Accent, 1);
-        }
-    }
-
-    private void DrawHint(Microsoft.Graphics.Canvas.CanvasDrawingSession ds, float width, float height)
-    {
-        var flashing = _flash is not null && Environment.TickCount64 < _flashUntil;
-        // 键读截图时的键；没有上次区域时不写 D；认元素时写「滚轮 换大小 · Tab 只认窗口」（同 mac hintParts，REVIEW R97）
-        var keys = SettingsService.Current.ScreenshotKeys;
-        string Key(string id) => ShotKeys.Current(id, keys)?.Display ?? string.Empty;
-        // 英文界面（PLAN-v37 D）：一段一段查表再用「 · 」连起来（mac hintParts 同样分段），带键的那几段整段带参数
-        var last = SettingsService.Current.ScreenshotLastWidth >= 8 && Key("lastRegion").Length > 0 ? " · " + T("{0} 上次区域", Key("lastRegion")) : string.Empty;
-        var layers = !_elementsOn ? string.Empty : _windowsOnly ? " · " + T("Tab 认元素") : " · " + T("滚轮 换大小") + " · " + T("Tab 只认窗口");
-        var cancel = " · " + T("Esc 取消");
-        string Part(string id, Func<string, string> text) => Key(id) is { Length: > 0 } key ? " · " + text(key) : string.Empty;
-        var hint = flashing ? _flash! : _session.Mode switch
-        {
-            ScreenshotMode.Ocr => T("拖动框选要识别的文字或二维码 · Esc 取消"),
-            ScreenshotMode.Translate => T("拖动框选要翻译的区域") + cancel,
-            _ when _session.AutoTranslate && !_session.HasSelection =>
-                T("拖动框选要翻译的文字") + " · " + (_elementsOn && !_windowsOnly ? T("单击翻这一块") : T("单击翻整扇窗口")) + layers + cancel,
-            ScreenshotMode.Record when _session.HasSelection => T("Enter / 双击选区开始录制") + last + cancel,
-            ScreenshotMode.Record => T("拖动框选要录的区域") + " · " + (_elementsOn && !_windowsOnly ? T("单击选中") : T("单击窗口录这个窗口")) + layers + last + cancel,
-            // 跨屏的选区只能出图（PLAN-v30 §4，X2）
-            _ when _session.Spans => T("Enter 拷贝") + Part("save", key => T("{0} 存储", key)) + " · " + T("选区跨了两块屏：标注、长截图、录屏缩回一块屏里才能用") + cancel,
-            _ when _session.HasSelection =>
-                T("Enter 拷贝") + Part("save", key => T("{0} 存储", key)) + " · " + T("1–0 标注") + Part("scroll", key => T("{0} 长截图", key)) +
-                (Features.IsOn(Feature.Recording) ? Part("record", key => T("{0} 录屏", key)) : string.Empty) + cancel,
-            _ => T("拖动框选（按住空格平移）") + " · " + (_elementsOn && !_windowsOnly ? T("单击选中") : T("单击窗口截整窗")) + layers + " · " + T("双击直接拷贝") + last + cancel,
-        };
-        var textWidth = Math.Min(width - 32, 640);
-        // 窄屏上按屏宽折行（PLAN-v26 S5，同 mac U3①）：「Esc 取消」那段不被裁掉
-        using var layout = new Microsoft.Graphics.Canvas.Text.CanvasTextLayout(ds, hint, _small, textWidth - 20, 400)
-        {
-            WordWrapping = CanvasWordWrapping.Wrap,
-        };
-        var textHeight = (float)Math.Max(16, layout.LayoutBounds.Height);
-        ds.FillRoundedRectangle(
-            new Windows.Foundation.Rect((width - textWidth) / 2, 14, textWidth, textHeight + 10),
-            6, 6, Theme.Shot.LabelBackground);
-        ds.DrawTextLayout(layout, (width - textWidth) / 2 + 10, 19, Theme.Shot.HudText);
-    }
-
-    /// <summary>放大镜信息卡的两种字：色值（等宽 13 半粗）、坐标（等宽 10）。</summary>
-    private readonly CanvasTextFormat _loupeHex = new()
-    {
-        FontFamily = "Consolas", FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, WordWrapping = CanvasWordWrapping.NoWrap,
-    };
-
-    private readonly CanvasTextFormat _loupeSmall = new() { FontFamily = "Consolas", FontSize = 10, WordWrapping = CanvasWordWrapping.NoWrap };
-
-    private readonly CanvasTextFormat _loupeKey = new()
-    {
-        FontFamily = "Segoe UI", FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-        HorizontalAlignment = CanvasHorizontalAlignment.Center, VerticalAlignment = CanvasVerticalAlignment.Center,
-    };
-
-    /// <summary>
-    /// 放大镜（REVIEW G6，mac SelectionView.setUpMagnifier / updateMagnifier，规格 mac-whisker capture）：15 × 15 像素、每格 9 DIP（135），
-    /// 圆角 10、2 DIP 白环 + 阴影，0.5 的像素网格，中间一行一列粉色条带（保持原色时只描边），中心格按亮度描黑或白；
-    /// 截图、录屏下面隔 6 贴一张 40 高的信息卡（色块 + HEX + 坐标 + 取色的键），截图翻译和识字不出那张卡。放在光标右下，靠边翻到另一侧。
-    /// </summary>
-    private void DrawMagnifier(Microsoft.Graphics.Canvas.CanvasDrawingSession ds, float width, float height)
-    {
-        const int pixels = 15;
-        const int radius = pixels / 2;
-        const float cell = 9;
-        const float side = pixels * cell;
-        const float corner = 10;
-        const float infoHeight = 40;
-        // 设置里选了「只显示放大镜」（PLAN-v26 S1）也不出色值卡
-        var info = _session.Mode is not (ScreenshotMode.Ocr or ScreenshotMode.Translate) && SettingsService.Current.ScreenshotLoupe == "full";
-        var total = side + (info ? 6 + infoHeight : 0);
-        var cursorX = (float)(_cursor.X / _scale);
-        var cursorY = (float)(_cursor.Y / _scale);
-        var x = cursorX + 20 + side > width ? cursorX - 20 - side : cursorX + 20;
-        var y = cursorY + 20 + total > height ? cursorY - 20 - total : cursorY + 20;
-        // 对齐到屏幕像素：落在半像素上网格和字会糊
-        x = (float)(Math.Round(x * _scale) / _scale);
-        y = (float)(Math.Round(y * _scale) / _scale);
-
-        var loupe = new Windows.Foundation.Rect(x, y, side, side);
-        // 阴影（mac 0.45 黑、半径 6、往下 2）：Win2D 不起效果链，叠三层半透明圆角矩形近似
-        for (var spread = 3; spread >= 1; spread--)
-        {
-            ds.FillRoundedRectangle(
-                new Windows.Foundation.Rect(x - spread, y - spread + 2, side + spread * 2, side + spread * 2),
-                corner + spread, corner + spread, Theme.Argb((byte)(30 + (3 - spread) * 15), 0, 0, 0));
-        }
-
-        using (var clip = Microsoft.Graphics.Canvas.Geometry.CanvasGeometry.CreateRoundedRectangle(ds, loupe, corner, corner))
-        using (ds.CreateLayer(1, clip))
-        {
-            ds.FillRectangle(loupe, Colors.Black);
-            for (var row = -radius; row <= radius; row++)
-            {
-                for (var column = -radius; column <= radius; column++)
-                {
-                    var pixelX = (int)_cursor.X + column;
-                    var pixelY = (int)_cursor.Y + row;
-                    if (pixelX < 0 || pixelY < 0 || pixelX >= _screen.Width || pixelY >= _screen.Height)
-                    {
-                        continue;
-                    }
-
-                    var index = (pixelY * _screen.Width + pixelX) * 4;
-                    ds.FillRectangle(
-                        x + (column + radius) * cell, y + (row + radius) * cell, cell, cell,
-                        Theme.Argb(255, _screen.Bgra[index + 2], _screen.Bgra[index + 1], _screen.Bgra[index]));
-                }
-            }
-
-            var grid = Theme.Argb(36, 0, 0, 0);
-            for (var line = 1; line < pixels; line++)
-            {
-                ds.DrawLine(x + line * cell, y, x + line * cell, y + side, grid, 0.5f);
-                ds.DrawLine(x, y + line * cell, x + side, y + line * cell, grid, 0.5f);
-            }
-
-            var middle = radius * cell;
-            var row1 = new Windows.Foundation.Rect(x, y + middle, side, cell);
-            var column1 = new Windows.Foundation.Rect(x + middle, y, cell, side);
-            if (_keepsColors)
-            {
-                // 保持原色时十字带只描边：填上粉色，正中那个要取的像素也被染了
-                ds.DrawRectangle(row1, Accent, 1);
-                ds.DrawRectangle(column1, Accent, 1);
-            }
-            else
-            {
-                var band = Theme.Argb(46, Accent.R, Accent.G, Accent.B);
-                ds.FillRectangle(row1, band);
-                ds.FillRectangle(column1, band);
-            }
-
-            var center = _screen.ColorAt((int)_cursor.X, (int)_cursor.Y);
-            var luminance = 0.299 * center.R + 0.587 * center.G + 0.114 * center.B;
-            ds.DrawRectangle(new Windows.Foundation.Rect(x + middle, y + middle, cell, cell), luminance > 153 ? Colors.Black : Colors.White, 1);
-        }
-
-        ds.DrawRoundedRectangle(new Windows.Foundation.Rect(x + 1, y + 1, side - 2, side - 2), corner - 1, corner - 1, Colors.White, 2);
-        if (!info)
-        {
-            return;
-        }
-
-        var card = new Windows.Foundation.Rect(x, y + side + 6, side, infoHeight);
-        ds.FillRoundedRectangle(new Windows.Foundation.Rect(card.X, card.Y + 2, card.Width, card.Height), corner, corner, Theme.Argb(70, 0, 0, 0));
-        ds.FillRoundedRectangle(card, corner, corner, Theme.Shot.HudBackground);
-        ds.DrawRoundedRectangle(card, corner, corner, Theme.Shot.HudStroke, 1);
-        var color = _screen.ColorAt((int)_cursor.X, (int)_cursor.Y);
-        var swatch = new Windows.Foundation.Rect(card.X + 10, card.Y + 12, 16, 16);
-        ds.FillRoundedRectangle(swatch, 4, 4, Theme.Argb(255, color.R, color.G, color.B));
-        ds.DrawRoundedRectangle(swatch, 4, 4, Theme.Argb(64, 255, 255, 255), 0.5f);
-        ds.DrawText(_screen.HexAt((int)_cursor.X, (int)_cursor.Y), (float)card.X + 34, (float)card.Y + 4, Theme.Shot.HudText, _loupeHex);
-        ds.DrawText($"{(int)(_screen.Bounds.Left + _cursor.X)}, {(int)(_screen.Bounds.Top + _cursor.Y)}",
-            (float)card.X + 34, (float)card.Y + 22, Theme.Shot.HudTextMuted, _loupeSmall);
-        // 取色的键（截图时的键里改得了，默认 C）
-        var key = ShotKeys.Current("pickColor", SettingsService.Current.ScreenshotKeys)?.Display ?? "C";
-        var keyWidth = Math.Max(20f, key.Length * 7f + 8);
-        var keyRect = new Windows.Foundation.Rect(card.X + side - 10 - keyWidth, card.Y + 11, keyWidth, 18);
-        ds.FillRoundedRectangle(keyRect, 4, 4, Theme.Argb(40, 255, 255, 255));
-        ds.DrawText(key, keyRect, Theme.Shot.HudText, _loupeKey);
-    }
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
         ForgetInterruptedTranslation();
+        if (_rebinding is not null)
+        {
+            // 等着新键时点一下鼠标就不改了，这一下照常（mac mouseDown 先 stopRebind）
+            EndRebind();
+        }
+
         // 打着字点了输入框外面：这一下只把字收下，不做别的（mac mouseDown；以前会接着开一个新输入框或开始画）
         if (_textEditor is not null)
         {
@@ -2350,8 +2136,14 @@ internal sealed partial class SelectionOverlayWindow : Window
             return;
         }
 
-        // 输着宽高点了别处：按输入的提交（mac：点别处提交），这一下照常处理
-        EndSizeEditing(commit: true);
+        if (_sizeEditing)
+        {
+            // 输着宽高点了别处：按输入的提交，这一下不做别的（mac；按在栏上时在 Drag.cs 里也这样）
+            EndSizeEditing(commit: true);
+            e.Handled = true;
+            return;
+        }
+
         _canvas.Focus(FocusState.Pointer);
         ReadCursor();
         var point = _cursor;
@@ -2419,7 +2211,8 @@ internal sealed partial class SelectionOverlayWindow : Window
             return;
         }
 
-        // 按下时谁优先（mac mouseDown）：选中标注的手柄 → 选区的边 / 角 → 标注本体 → 工具作画 → 平移选区 → 选区外。
+        // 按下时谁优先（mac mouseDown）：双击弯曲手柄 → 双击文字 → 没选工具时双击选区空白 → 选中标注的手柄 → 选区的边 / 角 → 标注本体 →
+        // 工具作画 → 平移选区 → 选区外。
         var handle = annotates ? AnnotationHandleAt(point) : null;
         if (handle is { } bend && bend.Handle == AnnotationHandle.Bend && doubleClick && bend.Annotation.Id == pressedBend)
         {
@@ -2430,6 +2223,34 @@ internal sealed partial class SelectionOverlayWindow : Window
             UpdateToolbarChrome();
             _canvas.Invalidate();
             e.Handled = true;
+            return;
+        }
+
+        var inside = own && area.Contains(point);
+        var hit = annotates && inside ? HitAnnotation(point) : null;
+        if (doubleClick && hit is { Kind: AnnotationKind.Text } text)
+        {
+            // 双击文字：重新编辑（E12）
+            _canvas.ReleasePointerCaptures();
+            _ = ShowTextAsync(point, text);
+            e.Handled = true;
+            return;
+        }
+
+        // U11：没选工具时双击选区里的空白 = 拷贝（录屏是开始录制）。排在边和手柄前面：单击选中一扇窗口再点第二下，点在边上也算
+        if (inside && doubleClick && _tool is null && hit is null && _session.Mode is ScreenshotMode.Capture or ScreenshotMode.Record)
+        {
+            _canvas.ReleasePointerCaptures();
+            e.Handled = true;
+            if (_session.Mode == ScreenshotMode.Record)
+            {
+                _session.BeginRecordingSelection();
+            }
+            else
+            {
+                _ = _session.CopySelectionAsync();
+            }
+
             return;
         }
 
@@ -2451,7 +2272,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             return;
         }
 
-        if (own && RegionMath.HandleAt(point, area, 8 * _scale, 8 * _scale) is { } edge)
+        if (own && EdgeAt(point, area) is { } edge)
         {
             _drag = DragKind.Resize;
             _handle = edge;
@@ -2460,19 +2281,8 @@ internal sealed partial class SelectionOverlayWindow : Window
             return;
         }
 
-        var inside = own && area.Contains(point);
         if (annotates && inside)
         {
-            var hit = HitAnnotation(point);
-            if (doubleClick && hit is { Kind: AnnotationKind.Text } text)
-            {
-                // 双击文字：重新编辑（E12）
-                _canvas.ReleasePointerCaptures();
-                _ = ShowTextAsync(point, text);
-                e.Handled = true;
-                return;
-            }
-
             // 点中已画好的标注 → 选中、拖动，选着工具时也是（D1，不再有单独的「选择」工具）。撤销在松手时按按下前的样子记（B1）。
             // Alt：先复制一份（序号换下一个号）放在最上面，拖的是副本（E8）
             if (hit is not null)
@@ -2527,23 +2337,6 @@ internal sealed partial class SelectionOverlayWindow : Window
             }
         }
 
-        // U11：没选工具时双击选区里的空白 = 拷贝（录屏是开始录制）
-        if (inside && doubleClick && _tool is null && _session.Mode is ScreenshotMode.Capture or ScreenshotMode.Record)
-        {
-            _canvas.ReleasePointerCaptures();
-            e.Handled = true;
-            if (_session.Mode == ScreenshotMode.Record)
-            {
-                _session.BeginRecordingSelection();
-            }
-            else
-            {
-                _ = _session.CopySelectionAsync();
-            }
-
-            return;
-        }
-
         if (inside)
         {
             _document.SelectedId = null;
@@ -2555,10 +2348,12 @@ internal sealed partial class SelectionOverlayWindow : Window
             return;
         }
 
-        // B3：已经有选区（这块屏或别的屏）时，在选区外按下先记着，拖开 3 DIP 才算重新框；单击什么都不做
-        // （以前按一下就清掉了全部标注和选区）。
-        if (_session.HasSelection)
+        // 先记着，拖开 3 DIP 才算框（mac .pending）：已经有选区时单击选区外什么都不做（B3：以前按一下就清掉了全部标注和选区），
+        // 没有选区时单击选中按下那一刻指着的那一块（PickHovered）。识字、截图翻译没有单击，按下就开始框
+        if (_session.HasSelection || _session.Mode is ScreenshotMode.Capture or ScreenshotMode.Record)
         {
+            UpdateHover();
+            _pressedHover = _hover;
             _drag = DragKind.Pending;
             e.Handled = true;
             return;
@@ -2618,12 +2413,12 @@ internal sealed partial class SelectionOverlayWindow : Window
     /// <summary>指针挪了一下（PointerMoved 和自检共用）；返回 true = 拖着，事件算处理了。</summary>
     private bool PointerMoved()
     {
+        var previous = _cursor;
         ReadCursor();
         if (_drag == DragKind.None)
         {
-            UpdateHover();
+            FollowCursor(previous);
             UpdateCursor();
-            _canvas.Invalidate();
             return false;
         }
 
@@ -2634,8 +2429,7 @@ internal sealed partial class SelectionOverlayWindow : Window
 
     private void PollCursor()
     {
-        var previousCursor = _cursor;
-        var previousHover = _hover;
+        var previous = _cursor;
         ReadCursor();
         // 多屏：鼠标挪到这块屏，这块屏拿键盘（提示、放大镜、Esc / D / 数字键跟过来，mac mouseMoved 里 makeKey）。
         // 别的屏有选区、哪块屏正拖着时不换：单击不抢走那边的选区，拖开了才算在这块屏开始（拖开后选区在这块屏，下一轮就换过来）
@@ -2645,42 +2439,43 @@ internal sealed partial class SelectionOverlayWindow : Window
             _session.GiveKeyboard(this);
         }
 
-        var crosshair = ShowsCrosshair;
-        var crosshairChanged = crosshair != _crosshair;
-        _crosshair = crosshair;
-        if (_flash is not null && Environment.TickCount64 >= _flashUntil)
+        FadeHint();
+        if (_pickedAt != 0 && !AwaitsSecondClick)
         {
-            _flash = null;
-            _canvas.Invalidate();
+            // 单击选中之后没有第二下：栏接点了
+            _pickedAt = 0;
+            if (!_toolbarYielding && !_toolbarPending)
+            {
+                _toolbar.IsHitTestVisible = true;
+                _styleTray.IsHitTestVisible = true;
+            }
+
+            UpdateSizeCapsule();
         }
 
         // 松手、按键换了状态（选中、换工具）光标也要跟上；形状没变时什么都不做
         UpdateCursor();
-
         if (_drag == DragKind.None)
         {
-            UpdateHover();
-            if (!Nullable.Equals(previousHover, _hover))
-            {
-                // 悬停的窗口换了：尺寸胶囊跟着写它的大小（REVIEW G6）
-                UpdateSizeCapsule();
-            }
-
             // 鼠标、悬停目标都没变就不重画：不动鼠标也按 50 帧 / 秒整屏重画是白烧 CPU（第二版 §2 第 6 条）。
             // 光标在别的屏上挪也不重画这块屏：放大镜、十字准线只画在光标所在、拿着键盘的那块屏上，这块屏画出来一模一样
             // （以前几块屏每块都跟着光标 50 帧 / 秒整屏重画，屏越多越卡，issue #80）。
-            if (Nullable.Equals(previousHover, _hover) && !crosshairChanged &&
-                (previousCursor == _cursor || (!DrawsCursorAt(previousCursor) && !DrawsCursorAt(_cursor))))
-            {
-                return;
-            }
-        }
-        else
-        {
-            UpdateDrag();
+            FollowCursor(previous);
+            return;
         }
 
+        UpdateDrag();
         _canvas.Invalidate();
+    }
+
+    /// <summary>触控板攒着的滚动量（ElementLayers.Wheel）。</summary>
+    private int _wheelPending;
+
+    /// <summary>这一下滚轮算几步：1 往上、-1 往下、0 还没攒够。</summary>
+    private int WheelStep(PointerRoutedEventArgs e)
+    {
+        (var step, _wheelPending) = ElementLayers.Wheel(e.GetCurrentPoint(_canvas).Properties.MouseWheelDelta, _wheelPending);
+        return step;
     }
 
     /// <summary>选中的标注上滚轮换一档（PLAN-v18 S15，mac：文字换字号，别的换粗细 / 格子 / 深浅，拖角改过的序号按 1.25 倍）。</summary>
@@ -2692,13 +2487,17 @@ internal sealed partial class SelectionOverlayWindow : Window
         if (!_session.HasSelection && _drag == DragKind.None && _document.Selected is null && _layers is { Count: > 1 } layers &&
             _layerChosen is { } current)
         {
-            var delta = e.GetCurrentPoint(_canvas).Properties.MouseWheelDelta;
-            if (delta != 0)
+            var step = WheelStep(e);
+            if (step != 0)
             {
-                _elementLayer = ElementLayers.Step(_elementLayer, Math.Sign(delta), layers.Count);
+                _elementLayer = ElementLayers.Step(_elementLayer, step, layers.Count);
                 _layerPinned = _elementLayer > 0;
                 ShowLayer(layers, current.Window);
+                UpdateSizeCapsule();
                 _canvas.Invalidate();
+                // 换到的那一层多大（mac 前面带那一层的种类名，这里没有取，只有最大的那层说「窗口」）
+                var size = $"{_hover!.Value.Width} × {_hover!.Value.Height}";
+                Announce(_elementLayer == layers.Count - 1 ? T("窗口") + " " + size : size);
             }
 
             return;
@@ -2706,11 +2505,7 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         if (_document.Selected is { } selected && !IsDraggingAnnotation && _textEditor is null && selected.Contains(_cursor, _scale))
         {
-            var delta = e.GetCurrentPoint(_canvas).Properties.MouseWheelDelta;
-            if (delta != 0)
-            {
-                StepStyle(Math.Sign(delta));
-            }
+            StepStyle(WheelStep(e));
         }
     }
 
@@ -2721,6 +2516,7 @@ internal sealed partial class SelectionOverlayWindow : Window
     internal void ProbeMagnifier(PointD? point)
     {
         _key = point is not null;
+        _probeLoupe = point is not null;
         _probeCursor = point;
         ReadCursor();
         _canvas.Invalidate();
@@ -2814,12 +2610,25 @@ internal sealed partial class SelectionOverlayWindow : Window
                 return;
             }
 
-            // 这块屏上重新框：标注存的是整屏坐标，换个选区照样在；太小作废时退回原来的选区
-            _restore = _session.SelectionScreen == _screen ? _session.Selection : null;
+            // 重新框：标注存的是整屏坐标，换个选区照样在；太小作废时退回原来的选区（在别的屏上的也退回去，mac 等新框够大了才清掉那边）
+            _restore = _session.HasSelection && _session.SelectionScreen is { } owner
+                ? (owner, _session.Selection, _session.PickedWindow)
+                : null;
+            if (_restore is null)
+            {
+                ResetAnnotations();
+            }
+
             _document.SelectedId = null;
             _drag = DragKind.Draw;
             // 选区外拖开重新框：拖开的工具栏、尺寸胶囊回到贴着选区（PLAN-v29 S2，mac isAdjusting = false）
             ForgetDragged();
+        }
+
+        if (_drag is DragKind.Move or DragKind.Resize && point == _pressed && _session.LocalTo(_screen) == _original)
+        {
+            // 按下还没拖开：不动选区。PollCursor 每 20 毫秒走到这里，原来单击一下栏就闪一次、边跳到光标上，单击选中的窗口也不认了
+            return;
         }
 
         if (_drag == DragKind.PickText)
@@ -2885,8 +2694,9 @@ internal sealed partial class SelectionOverlayWindow : Window
         }
 
         _lastDrag = point;
-        // 尺寸胶囊锁了比例就按它，否则 Shift 正方形
-        var ratio = _session.LockedRatio ?? (shift ? 1 : (double?)null);
+        // 尺寸胶囊锁了比例就按它；否则按着 Shift：框选是正方形，拖边、拖角保持原来的比例（mac extend / resize）
+        var ratio = _session.LockedRatio ??
+                    (!shift ? (double?)null : _drag == DragKind.Resize && _original.Height > 0 ? _original.Width / _original.Height : 1);
         var rect = _drag switch
         {
             DragKind.Draw => RegionMath.Drawn(
@@ -2917,10 +2727,15 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         if (_drag == DragKind.Pending)
         {
-            // 单击选区外：什么都不做，免得误点丢掉选区和标注（mac mouseUp .pending）
             _drag = DragKind.None;
             _canvas.ReleasePointerCaptures();
             e.Handled = true;
+            // 没拖开 = 单击：还没有选区就选中指着的那一块；已经有了（这块屏或别的屏）什么都不做，免得误点丢掉选区和标注（mac mouseUp .pending）
+            if (!_session.HasSelection)
+            {
+                PickHovered();
+            }
+
             return;
         }
 
@@ -2995,8 +2810,6 @@ internal sealed partial class SelectionOverlayWindow : Window
         var wasDraw = _drag == DragKind.Draw;
         var restore = _restore;
         _restore = null;
-        ReadCursor();
-        var moved = Math.Abs(_cursor.X - _pressed.X) + Math.Abs(_cursor.Y - _pressed.Y);
         _canvas.ReleasePointerCaptures();
         _drag = DragKind.None;
         // 松手：工具栏从选区那条边长回来、尺寸胶囊能点了（下面改了选区的话 SetSelection 也会排一次）
@@ -3006,32 +2819,26 @@ internal sealed partial class SelectionOverlayWindow : Window
         {
             _session.KeyboardToOwner();
         }
-        if (wasDraw && moved < 3 && restore is null && _hover is { } hover)
-        {
-            ResetAnnotations();
-            // 悬停的就是整扇窗口（不是元素那一层）：记下句柄，出图时能单独抓它（PLAN-v26 S3）
-            var whole = _windows.FindIndex(window => window == hover);
-            var rect = new RectD(hover.Left, hover.Top, hover.Width, hover.Height);
-            if (whole >= 0 && _windowHandles[whole] != IntPtr.Zero)
-            {
-                _session.SetWindowSelection(_screen, rect, _windowHandles[whole]);
-            }
-            else
-            {
-                _session.SetSelection(_screen, rect);
-            }
-        }
-        else if (wasDraw &&
-                 (!_session.HasSelection ||
-                  _session.Selection.Width < RegionMath.MinimumSide * _scale ||
-                  _session.Selection.Height < RegionMath.MinimumSide * _scale))
+
+        if (wasDraw &&
+            (!_session.HasSelection ||
+             _session.Selection.Width < RegionMath.MinimumSide * _scale ||
+             _session.Selection.Height < RegionMath.MinimumSide * _scale))
         {
             // 太小算误触：调整时退回原来的选区（想拖边差了几点不该把选区弄丢），否则回到待选
             if (restore is { } previous)
             {
-                _session.SetSelection(_screen, previous);
-                // 误拖打断了正在翻的那次、又退回翻的那个选区：截图翻译时接着翻（PLAN-v42 R220，mac E6 评审）
-                ResumeInterruptedTranslation(previous);
+                _session.SetWindowSelection(previous.Screen, previous.Rect, previous.Window);
+                if (previous.Screen == _screen)
+                {
+                    // 误拖打断了正在翻的那次、又退回翻的那个选区：截图翻译时接着翻（PLAN-v42 R220，mac E6 评审）
+                    ResumeInterruptedTranslation(previous.Rect);
+                }
+                else
+                {
+                    // ponytail: 在别的屏上误拖打断了那边正在翻的，不接着翻（再按一次翻译）；要接就让会话去叫那块屏的遮罩
+                    _session.KeyboardToOwner();
+                }
             }
             else
             {
@@ -3265,10 +3072,8 @@ internal sealed partial class SelectionOverlayWindow : Window
             case Windows.System.VirtualKey.Tab when _elementsOn && !_session.HasSelection && _drag == DragKind.None:
                 // 这一次框选只认窗口 / 再按认元素（PLAN-v20 E1，mac Tab）
                 e.Handled = true;
-                _windowsOnly = !_windowsOnly;
-                Flash(_windowsOnly ? T("只认窗口（再按 Tab 认元素）") : T("认窗口里的元素"), 1500);
-                UpdateHover();
-                _canvas.Invalidate();
+                _session.ToggleWindowsOnly();
+                Announce(_session.WindowsOnly ? T("只认窗口") : T("认窗口里的元素"));
                 break;
             case Windows.System.VirtualKey.Space:
                 // 拖动框选途中按着空格整块平移；按住不放的自动重复不算新按下
@@ -3409,16 +3214,25 @@ internal sealed partial class SelectionOverlayWindow : Window
     /// </summary>
     private void UpdateHover()
     {
-        var index = _windows.FindIndex(window => window.Contains((int)_cursor.X, (int)_cursor.Y));
-        _hover = index >= 0 ? _windows[index] : null;
+        _hover = null;
         _layers = null;
-        if (_hover is { Width: > 0, Height: > 0 } && _session.HasSelection)
+        // 有选区了、识字和截图翻译（只有拖着框）时没有悬停的窗口（mac hoverRect 的 guard）
+        if (_session.HasSelection || _session.Mode is ScreenshotMode.Ocr or ScreenshotMode.Translate)
         {
-            _hover = null;
             return;
         }
 
-        if (_hover is not { } window || !_elementsOn || _windowsOnly || _windowHandles[index] == IntPtr.Zero ||
+        var index = _windows.FindIndex(window => window.Contains((int)_cursor.X, (int)_cursor.Y));
+        if (index < 0)
+        {
+            // 停在桌面上没有洞；再回来从最小那层认起（mac hoverRect）
+            _layerPinned = false;
+            return;
+        }
+
+        var window = _windows[index];
+        _hover = window;
+        if (!_elementsOn || _session.WindowsOnly || _windowHandles[index] == IntPtr.Zero ||
             ElementFinder.Elements(_windowHandles[index], static () => { }) is not { } elements)
         {
             return;
@@ -3434,11 +3248,6 @@ internal sealed partial class SelectionOverlayWindow : Window
         _layerPinned = kept >= 0;
         _elementLayer = kept >= 0 ? kept : 0;
         ShowLayer(layers, _windowHandles[index]);
-        if (!_layerHinted && layers.Count > 1)
-        {
-            _layerHinted = true;
-            Flash(T("滚轮：大一层 / 小一层 · Tab：只认窗口"), 2500);
-        }
     }
 
     /// <summary>悬停框换成第 _elementLayer 层。</summary>
@@ -3627,6 +3436,16 @@ internal sealed partial class SelectionOverlayWindow : Window
             };
             fallback.Start();
         }
+        else if (_timer is not null)
+        {
+            // 露出来了（没被收起）：压暗淡入、顶上说 3 秒能怎么按（每块屏都说，同 mac viewDidMoveToWindow）
+            _uncloakedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+            Animate(0.15);
+            if (SettingsService.Current.ScreenshotShowsHint)
+            {
+                ShowHint(HintParts(), 3, flashing: false);
+            }
+        }
     }
 
     private unsafe void DisableRoundCorners()
@@ -3692,7 +3511,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         }
 
         var area = _session.LocalTo(_screen);
-        if (RegionMath.HandleAt(point, area, 8 * _scale, 8 * _scale) is { } edge)
+        if (EdgeAt(point, area) is { } edge)
         {
             return EdgeCursor(edge);
         }

@@ -301,7 +301,7 @@ internal sealed partial class SelectionOverlayWindow
 
         _textReady = true;
         var parts = new[] { T("拖动选字"), T("Ctrl+C 拷贝"), T("没选就拷全部"), T("Esc 退出选字") };
-        Flash(string.Join(" · ", parts), 2000);
+        Flash(string.Join(HintDot, parts), 1500);
         Announce(string.Join(T("，"), parts));
         UpdateCursor();
     }

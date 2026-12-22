@@ -146,6 +146,61 @@ public static class SelectionChrome
     }
 
     /// <summary>
+    /// 遮罩压多暗（黑的不透明度，mac shadeAlpha）：待选整屏 0.18，有洞（选区、悬停的窗口）时洞外 0.45；框选时保持屏幕原色时不压。
+    /// </summary>
+    public static double ShadeAlpha(bool hasHole, bool keepsColors) => keepsColors ? 0 : hasHole ? 0.45 : 0.18;
+
+    /// <summary>顶部提示最宽多宽（DIP，mac hintWidthLimit）：这块屏能用的宽（任务栏在侧边时比屏窄）减两边各 32，不窄于 240。</summary>
+    public static double HintWidthLimit(double screen, double? visible)
+        => Math.Max(Math.Min(screen, visible ?? screen) - 64, 240);
+
+    /// <summary>
+    /// 顶部提示排成几行（mac hintRows）：一段不拆开，放不下 limit 就在段与段之间折行（一段本身就超的自己占一行）；行数定了再把各行
+    /// 排得差不多宽，不剩一段孤零零挂在最后。widths 是各段的宽、separator 是「 · 」的宽；返回每行几段。
+    /// </summary>
+    public static List<int> HintRows(IReadOnlyList<double> widths, double separator, double limit)
+    {
+        List<int> Pack(double most)
+        {
+            var rows = new List<int>();
+            var width = 0.0;
+            foreach (var part in widths)
+            {
+                if (rows.Count > 0 && width + separator + part <= most)
+                {
+                    rows[^1]++;
+                    width += separator + part;
+                }
+                else
+                {
+                    rows.Add(1);
+                    width = part;
+                }
+            }
+
+            return rows;
+        }
+
+        var count = Pack(limit).Count;
+        // 行数不变，把上限往下压到刚好还是这么多行
+        var (low, high) = (widths.Count == 0 ? 0 : widths.Max(), limit);
+        while (high - low > 0.5)
+        {
+            var middle = (low + high) / 2;
+            if (Pack(middle).Count <= count)
+            {
+                high = middle;
+            }
+            else
+            {
+                low = middle;
+            }
+        }
+
+        return Pack(Math.Max(high, low));
+    }
+
+    /// <summary>
     /// Ctrl / Alt + 方向键：把 edge 那条边往外推 delta（负数往里收）；短边不小于 minimumSide（本来就更小的不再收），夹在 bounds 里。
     /// 只认四条边，角原样返回。
     /// </summary>

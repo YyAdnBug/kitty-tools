@@ -66,4 +66,16 @@ public sealed class ElementLayersTests
         Assert.AreEqual(0, ElementLayers.Step(0, -1, 3), "最小到最里面那层");
         Assert.AreEqual(0, ElementLayers.Step(5, 1, 0));
     }
+
+    [TestMethod]
+    public void WheelNotchIsOneStepAndTouchpadAddsUp()
+    {
+        Assert.AreEqual((1, 0), ElementLayers.Wheel(120, 0));
+        Assert.AreEqual((-1, 0), ElementLayers.Wheel(-240, 20), "滚得快也只算一步，攒着的不算了");
+        Assert.AreEqual((0, 10), ElementLayers.Wheel(10, 0));
+        Assert.AreEqual((0, 28), ElementLayers.Wheel(18, 10));
+        Assert.AreEqual((1, 0), ElementLayers.Wheel(1, 28), "触控板攒够一步");
+        Assert.AreEqual((0, 5), ElementLayers.Wheel(-15, 20), "往回滚先抵掉");
+        Assert.AreEqual((-1, 0), ElementLayers.Wheel(-31, 0));
+    }
 }

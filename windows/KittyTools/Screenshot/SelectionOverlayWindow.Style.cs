@@ -76,11 +76,7 @@ internal sealed partial class SelectionOverlayWindow
         };
         AutomationProperties.SetName(picker, T("从截图里取色"));
         ToolTipService.SetToolTip(picker, T("从截图里取色"));
-        picker.Click += (_, _) =>
-        {
-            _picking = true;
-            Flash(T("单击截图上一点取它的颜色，Esc 不取"), 30_000);
-        };
+        picker.Click += (_, _) => BeginPicking();
         _trayRow.Children.Add(picker);
     }
 
@@ -184,7 +180,7 @@ internal sealed partial class SelectionOverlayWindow
     private void StepStyle(int step)
     {
         AnnotationKind? kind = _textEditor is not null ? AnnotationKind.Text : _document.Selected?.Kind ?? _tool;
-        if (kind is not { } owner || IsDraggingAnnotation)
+        if (step == 0 || kind is not { } owner || IsDraggingAnnotation)
         {
             return;
         }
@@ -209,6 +205,22 @@ internal sealed partial class SelectionOverlayWindow
         _document.Commit(_document.Items.Select(item => item.Id == counter.Id ? item with { Number = next } : item));
         UpdateToolbarChrome();
         _canvas.Invalidate();
+        Announce(T("编号 {0}", next));
+    }
+
+    /// <summary>吸管：先收下打着的字，放大镜跟着鼠标出来（中心像素的色值在信息卡上），单击取色（mac beginPickingColor）。</summary>
+    private void BeginPicking()
+    {
+        if (!_session.HasSelection || IsDraggingAnnotation)
+        {
+            return;
+        }
+
+        CommitText();
+        _picking = true;
+        Flash(T("单击取色") + HintDot + T("Esc 取消"), 1500);
+        Announce(T("单击取色"));
+        UpdateCursor();
     }
 
     /// <summary>吸管：取截图上 point（这块屏的像素）的颜色给样式（取的是冻结帧本身，不含标注）。</summary>
@@ -219,8 +231,9 @@ internal sealed partial class SelectionOverlayWindow
         var y = Math.Clamp((int)point.Y, 0, _screen.Height - 1);
         var index = (y * _screen.Width + x) * 4;
         var rgb = (_screen.Bgra[index + 2] << 16) | (_screen.Bgra[index + 1] << 8) | _screen.Bgra[index];
-        Flash(T("取了颜色 {0}", $"#{rgb:X6}"), 1500);
         Restyle(style => style with { Custom = rgb });
+        Announce(T("已取色 {0}", $"#{rgb:X6}"));
+        _canvas.Invalidate();
     }
 
     /// <summary>不取色了（Esc、换工具）。</summary>
@@ -232,7 +245,7 @@ internal sealed partial class SelectionOverlayWindow
         }
 
         _picking = false;
-        Flash(string.Empty, 0);
+        _canvas.Invalidate();
         return true;
     }
 }

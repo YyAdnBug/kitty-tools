@@ -119,6 +119,32 @@ public sealed class SelectionChromeTests
         Assert.AreEqual(6, SelectionChrome.Ratios.Length);
     }
 
+    /// <summary>mac keepingColorsDropsTheShade：待选 0.18、有洞 0.45，保持原色时不压。</summary>
+    [TestMethod]
+    public void ShadeIsLightUntilThereIsAHole()
+    {
+        Assert.AreEqual(0.18, SelectionChrome.ShadeAlpha(hasHole: false, keepsColors: false));
+        Assert.AreEqual(0.45, SelectionChrome.ShadeAlpha(hasHole: true, keepsColors: false));
+        Assert.AreEqual(0, SelectionChrome.ShadeAlpha(hasHole: false, keepsColors: true));
+        Assert.AreEqual(0, SelectionChrome.ShadeAlpha(hasHole: true, keepsColors: true));
+    }
+
+    /// <summary>顶部提示折行（期望值照 mac SelectionInteractionTests）：一段不拆、放不下才折、折了各行差不多宽。</summary>
+    [TestMethod]
+    public void HintRowsBreakBetweenParts()
+    {
+        CollectionAssert.AreEqual(new[] { 3 }, SelectionChrome.HintRows(new double[] { 100, 100, 100 }, 20, 400));
+        CollectionAssert.AreEqual(new[] { 2, 1 }, SelectionChrome.HintRows(new double[] { 100, 100, 100 }, 20, 300));
+        CollectionAssert.AreEqual(new[] { 1, 1, 1 }, SelectionChrome.HintRows(new double[] { 100, 100, 100 }, 20, 219));
+        CollectionAssert.AreEqual(new[] { 1, 2 }, SelectionChrome.HintRows(new double[] { 500, 50, 50 }, 20, 300));
+        Assert.AreEqual(0, SelectionChrome.HintRows(Array.Empty<double>(), 20, 300).Count);
+        // 不把最后一段孤零零挂着：两行各三段，不是五段加一段
+        CollectionAssert.AreEqual(new[] { 3, 3 }, SelectionChrome.HintRows(new double[] { 80, 80, 80, 80, 80, 60 }, 10, 470));
+        Assert.AreEqual(1448, SelectionChrome.HintWidthLimit(1512, null));
+        Assert.AreEqual(1366, SelectionChrome.HintWidthLimit(1512, 1430));
+        Assert.AreEqual(240, SelectionChrome.HintWidthLimit(200, null));
+    }
+
     // PLAN-v18 S7 S9：译文卡片放哪（mac SelectionInteractionTests cardPlacement 那几条，y 换成左上原点：屏 1000 × 800，卡片 400 × 80，托盘 6 + 34）
     [TestMethod]
     public void TranslationCardSitsOnTheOtherSideOfTheToolbar()

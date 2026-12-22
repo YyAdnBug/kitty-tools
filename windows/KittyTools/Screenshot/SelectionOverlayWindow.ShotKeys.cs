@@ -148,8 +148,7 @@ internal sealed partial class SelectionOverlayWindow
         if (shotId is null)
         {
             EndRebind();
-            _flash = null;
-            _canvas.Invalidate();
+            HideHint();
         }
         else if (ShotKeys.Find(shotId) is { } entry && _shotButtons.TryGetValue(shotId, out var target))
         {
@@ -212,7 +211,14 @@ internal sealed partial class SelectionOverlayWindow
                 SelectLastRegion();
                 return true;
             case "pickColor":
-                // 不显示色值时 C 不取色、不结束截图（PLAN-v26 S1，同 mac）；标注里的吸管不走这里
+                // 吸管取色时 C 也是取色（放大镜的信息卡上亮着 C），不能结束截图把选区和标注丢掉（mac perform）
+                if (_picking)
+                {
+                    PickColor(_cursor);
+                    return true;
+                }
+
+                // 不显示色值时 C 不取色、不结束截图（PLAN-v26 S1，同 mac）
                 if (SettingsService.Current.ScreenshotLoupe != "full")
                 {
                     return false;

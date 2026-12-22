@@ -620,6 +620,21 @@ internal sealed partial class ScreenshotSession
     /// <summary>哪块屏正按着鼠标拖（拖框、拖边、画标注、还没拖开的按下）：这时键盘不换屏。</summary>
     public bool IsDragging => _overlays.Any(overlay => overlay.IsDragging);
 
+    /// <summary>哪块屏正在拖一个新框：选区还没定下来，几块屏上都不画手柄。</summary>
+    public bool IsDrawing => _overlays.Any(overlay => overlay.IsDrawing);
+
+    /// <summary>Tab：只认窗口、不认窗口里的元素（mac session.windowOnly：这次框选里几块屏一起换，下次截图又回来）。</summary>
+    public bool WindowsOnly { get; private set; }
+
+    public void ToggleWindowsOnly()
+    {
+        WindowsOnly = !WindowsOnly;
+        foreach (var overlay in _overlays)
+        {
+            overlay.ElementModeChanged();
+        }
+    }
+
     /// <summary>
     /// 截图调整时按 R / 点工具栏「录屏」（mac switchToRecording）：会话切成录屏，每块屏的工具栏原地换成录制条，选区不变。
     /// 切不了时返回原因（调用方提示音 + 顶部提示）：录屏功能关着、正在录、画了标注（录屏不带标注）、从截图历史打开的。
