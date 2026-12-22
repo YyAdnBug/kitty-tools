@@ -288,10 +288,9 @@ internal static class RecordingHost
         {
             InputHooks.ShortcutsOnly = SettingsService.Current.RecordKeysShortcutsOnly;
             InputHooks.Start(
-                region,
                 (x, y, down, right) =>
                 {
-                    if (SettingsService.Current.RecordClicks && !IsPaused)
+                    if (SettingsService.Current.RecordClicks && !IsPaused && (!down || ShowsClick(x, y)))
                     {
                         RecordingEffects.Click(x, y, down, right);
                     }
@@ -309,6 +308,18 @@ internal static class RecordingHost
         // 开录不另出提示（同 mac：录制条上已经在走，读屏念「开始录屏」）；有问题的声音照上面出警告
         Log.Info($"record.begin gif={gif} camera={RecordCamera.IsShown}");
         Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// 点在自己的窗口上画不画圈（mac InputOverlay.showsClick(onOwnWindow:)）：录不进画面的（录制控制条、角落卡、小窗的悬停控件）和摄像头小窗上
+    /// 不画——画面里那个位置没有它们，凭空多一个圈，点 ■ 时还会留在最后一帧里。别的程序的窗口、自己录得进去的窗口照画。
+    /// </summary>
+    private static unsafe bool ShowsClick(int x, int y)
+    {
+        var handle = (IntPtr)PInvoke.GetAncestor(
+            PInvoke.WindowFromPoint(new System.Drawing.Point(x, y)), Windows.Win32.UI.WindowsAndMessaging.GET_ANCESTOR_FLAGS.GA_ROOT).Value;
+        return handle == IntPtr.Zero || !ElementFinder.IsOwn(handle) ||
+               (handle != CameraBubble.Handle && GetWindowDisplayAffinity(handle, out var affinity) && affinity == 0);
     }
 
     public static void Stop() => StopCore(null, gifLimit: false);
@@ -583,6 +594,10 @@ internal static class RecordingHost
     private const uint EsContinuous = 0x80000000;
     private const uint EsSystemRequired = 0x00000001;
     private const uint EsDisplayRequired = 0x00000002;
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetWindowDisplayAffinity(IntPtr hwnd, out uint affinity);
 
     [DllImport("kernel32.dll", EntryPoint = "SetThreadExecutionState")]
     private static extern uint SetThreadExecutionStateNative(uint flags);

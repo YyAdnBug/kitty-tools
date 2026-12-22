@@ -179,8 +179,8 @@ internal static class RecordCamera
     {
         _suspended = false;
         CameraBubble.ShowPlaceholder(symbol: false);
-        // 刚收掉的那一路先放开（独占着的话马上再开会被自己挡住）
-        await _closing;
+        // 刚收掉的那一路先放开（独占着的话马上再开会被自己挡住）；驱动卡住了不陪它等
+        await Task.WhenAny(_closing, Task.Delay(2000));
         var queue = DispatcherQueue.GetForCurrentThread();
         var (start, feed) = generation == _generation
             ? await CameraFeed.OpenAsync(lost => queue.TryEnqueue(() => OnLost(lost)))

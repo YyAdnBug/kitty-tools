@@ -13,7 +13,7 @@ namespace KittyTools;
 internal sealed partial class SelectionOverlayWindow
 {
     /// <summary>录制条多大（DIP）：量到过一次就用量到的，第一次框选时它还没露出来，先按这个估。</summary>
-    private static Windows.Foundation.Size _recordBarSize = new(303, 40);
+    private static Windows.Foundation.Size _recordBarSize = new(301, 40);
 
     /// <summary>录制条上各颗开关按设置重画一遍。</summary>
     private List<Action>? _recordToggles;

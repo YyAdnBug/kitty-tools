@@ -216,6 +216,10 @@ public sealed class RecordCameraTests
         // 挪到窗口外面：画到画面外面（看不见），不夹回来
         Assert.IsTrue(RecordCameraRules.InVideo(new PixelRect(0, 0, 180, 180), window, 800, 600, 800, 600).Right < 0);
         Assert.AreEqual(default, RecordCameraRules.InVideo(bubble, window, 0, 0, 800, 600));
+        // 点按圈走同一条：录 (100, 100) 起的一块，点在屏幕 (150, 160) 就是画面里的 (50, 60)
+        Assert.AreEqual(
+            new RectD(50, 60, 1, 1),
+            RecordCameraRules.InVideo(new PixelRect(150, 160, 1, 1), new PixelRect(100, 100, 800, 600), 800, 600, 800, 600));
     }
 
     [TestMethod]

@@ -1,6 +1,6 @@
 // 录屏的点按圈 / 按键胶囊（第四版第 3 批）：WH_MOUSE_LL + WH_KEYBOARD_LL 低级钩子，
 // 只看按下；注入的按键（我们的粘贴 / 片段 / 取词）跳过。钩子跑在单独线程 + 消息循环上，
-// 回调只把坐标 / 按键丢给 UI 线程，画圈和胶囊由 InputOverlay 做。
+// 回调只把坐标 / 按键丢给 UI 线程，圈和胶囊由录制线程画进画面（WgcEffects）。
 using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -26,7 +26,6 @@ internal static unsafe class InputHooks
     private static uint _threadId;
     private static Thread? _thread;
     private static bool _running;
-    private static PixelBounds _region;
     private static Action<int, int, bool, bool>? _click;
     private static Action<string>? _key;
 
@@ -35,7 +34,8 @@ internal static unsafe class InputHooks
     /// <summary>「显示按键时」选了「只显示快捷键」（PLAN-v9 R4；开始前在 UI 线程上设好，钩子线程只读）。</summary>
     public static bool ShortcutsOnly { get; set; }
 
-    public static void Start(PixelBounds region, Action<int, int, bool, bool> click, Action<string> key)
+    /// <summary>click 交出去的是屏幕坐标（物理像素）、按下还是松开、是不是右键。</summary>
+    public static void Start(Action<int, int, bool, bool> click, Action<string> key)
     {
         if (_running)
         {
@@ -43,7 +43,6 @@ internal static unsafe class InputHooks
         }
 
         UIQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-        _region = region;
         _click = click;
         _key = key;
         _running = true;
@@ -113,19 +112,14 @@ internal static unsafe class InputHooks
                 if ((info->Flags & LlmhfInjected) == 0 &&
                     message is WmLButtonDown or WmLButtonUp or WmRButtonDown or WmRButtonUp)
                 {
-                    var x = info->Point.X;
-                    var y = info->Point.Y;
-                    if (x >= _region.Left && x < _region.Right && y >= _region.Top && y < _region.Bottom)
+                    // 屏幕坐标原样交出去，换成画面里的位置由录制线程做（WgcRecorder.ApplyEffects）；画面外面的照记，画的时候自己裁掉（同 mac）。
+                    // 以前这里减一次选区的原点、画的时候又减一次：选区不从屏幕左上角开始时圈画歪了（PLAN-v52）
+                    if (_click is { } callback)
                     {
-                        var down = message is WmLButtonDown or WmRButtonDown;
-                        var right = message is WmRButtonDown or WmRButtonUp;
-                        var callback = _click;
-                        var relativeX = x - _region.Left;
-                        var relativeY = y - _region.Top;
-                        if (callback is not null)
-                        {
-                            DispatcherQueueFor(callback, relativeX, relativeY, down, right);
-                        }                    }
+                        DispatcherQueueFor(
+                            callback, info->Point.X, info->Point.Y,
+                            down: message is WmLButtonDown or WmRButtonDown, right: message is WmRButtonDown or WmRButtonUp);
+                    }
                 }
             }
         }

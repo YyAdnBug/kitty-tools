@@ -76,6 +76,8 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
     private WgcEffects? _effects;
     private WgcScaler? _scaler;
     private bool _effectsTried;
+
+    /// <summary>录一块屏幕时那一块的左上角（屏幕物理像素）。</summary>
     private int _originX;
     private int _originY;
     private string? _startupError;
@@ -92,8 +94,6 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
     /// <summary>设置 › 录制「清晰度」选了标准：长边封顶 1920（开录时读一次）。</summary>
     private readonly bool _standard = SettingsService.Current.RecordSharpness == "standard";
 
-    /// <summary>输出比录的那一块小多少（点按圈的坐标跟着乘）。</summary>
-    private double _effectScale = 1;
     private int _sourceWidth;
     private int _sourceHeight;
     private TimeSpan _startCpu;
@@ -314,13 +314,6 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
                 var size = RecordingPipeline.OutputSize(_sourceWidth, _sourceHeight, _standard);
                 _outputWidth = size.Width;
                 _outputHeight = size.Height;
-                _effectScale = (double)_outputWidth / Math.Max(1, _sourceWidth);
-                RECT windowRect;
-                if (PInvoke.GetWindowRect(new HWND(_window), &windowRect))
-                {
-                    _originX = windowRect.left;
-                    _originY = windowRect.top;
-                }
             }
             else
             {
@@ -345,7 +338,6 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
                 var output = RecordingPipeline.OutputSize(size.Width, size.Height, _standard);
                 _outputWidth = output.Width;
                 _outputHeight = output.Height;
-                _effectScale = (double)_outputWidth / Math.Max(1, _cropWidth);
             }
 
             // 纹理池：每帧先拷到一张自己的纹理上，编码线程慢慢写，不占着 WGC 的帧。
@@ -999,9 +991,17 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
             return;
         }
 
-        Effects()?.Draw(
-            texture, _outputWidth, _outputHeight, _originX, _originY, rings, keycap,
-            Environment.TickCount64, _effectScale);
+        // 点按记的是屏幕坐标：换成这一帧里的位置（同摄像头小窗；录着的窗口挪了、拉大缩小了照样对得上）
+        var placed = new List<ClickRing>(rings.Count);
+        foreach (var ring in rings)
+        {
+            if (InVideo(new PixelRect(ring.X, ring.Y, 1, 1)) is { } at)
+            {
+                placed.Add(ring with { X = (int)Math.Round(at.X), Y = (int)Math.Round(at.Y) });
+            }
+        }
+
+        Effects()?.Draw(texture, _outputWidth, _outputHeight, placed, keycap, Environment.TickCount64);
     }
 
     private WgcEffects? Effects()
@@ -1030,7 +1030,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
             }
         }
 
-        if (draws && _cameraPixels is { } pixels && CameraPlace(at) is { } place)
+        if (draws && _cameraPixels is { } pixels && InVideo(at) is { } place)
         {
             Effects()?.DrawCamera(texture, pixels, side, _cameraVersion, place);
         }
@@ -1096,8 +1096,8 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         return true;
     }
 
-    /// <summary>小窗（屏幕上的框 at）落在视频的哪；录的窗口没了交回 null。</summary>
-    private RectD? CameraPlace(PixelRect at)
+    /// <summary>屏幕上的框 at（摄像头小窗、一次点按）落在视频的哪；录的窗口没了交回 null。</summary>
+    private RectD? InVideo(PixelRect at)
     {
         if (_window == IntPtr.Zero)
         {
