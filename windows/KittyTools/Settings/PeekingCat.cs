@@ -390,13 +390,19 @@ internal sealed class PeekingCat
     private Vector3 Anchor(double x, double y)
         => new((float)((x - 180) / CanvasWidth * _width), (float)((y - 170) / CanvasHeight * _height), 0);
 
-    private Image Layer(string name) => new()
+    /// <summary>一层图。读屏跳过：外面那块标了 Raw 不往下传，图自己有读屏对象，不标的话会一张张念「图像」。</summary>
+    private Image Layer(string name)
     {
-        Source = new BitmapImage(new Uri($"ms-appx:///Resources/PeekCat/{name}.png")),
-        Width = _width,
-        Height = _height,
-        Stretch = Stretch.Fill,
-    };
+        var layer = new Image
+        {
+            Source = new BitmapImage(new Uri($"ms-appx:///Resources/PeekCat/{name}.png")),
+            Width = _width,
+            Height = _height,
+            Stretch = Stretch.Fill,
+        };
+        AutomationProperties.SetAccessibilityView(layer, AccessibilityView.Raw);
+        return layer;
+    }
 
     /// <summary>和画布一样大的一层，里面的东西叠在一起</summary>
     private Grid Box(params UIElement[] children)

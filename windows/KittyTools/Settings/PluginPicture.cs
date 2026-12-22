@@ -7,8 +7,6 @@ using KittyTools.Core;
 using Microsoft.UI;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
@@ -60,7 +58,7 @@ internal static class PluginPicture
         desk.Children.Add(scene);
         // 圆角 6，挂到边上的（便签的标签、右键菜单的指针）跟着裁掉
         Thumbnails.ClipRounded(desk, 6);
-        Silence(desk);
+        SpokenGroup.Silence(desk);
         return desk;
     }
 
@@ -533,27 +531,5 @@ internal static class PluginPicture
         }
 
         return column;
-    }
-
-    /// <summary>整张图读屏跳过：Raw 不往下传，每个元素各自标。</summary>
-    private static void Silence(UIElement element)
-    {
-        AutomationProperties.SetAccessibilityView(element, AccessibilityView.Raw);
-        switch (element)
-        {
-            case Panel panel:
-                foreach (var child in panel.Children)
-                {
-                    Silence(child);
-                }
-
-                break;
-            case Border { Child: { } inner }:
-                Silence(inner);
-                break;
-            case Viewbox { Child: { } scaled }:
-                Silence(scaled);
-                break;
-        }
     }
 }

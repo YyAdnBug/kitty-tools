@@ -258,7 +258,11 @@ internal sealed partial class SettingsWindow
         FrameworkElement state;
         if (access == RadioAccessStatus.Allowed)
         {
-            state = new FontIcon { Glyph = Glyphs.Check, FontSize = 16, Foreground = Theme.Success(), VerticalAlignment = VerticalAlignment.Center };
+            state = new SpokenGroup
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                Children = { new FontIcon { Glyph = Glyphs.Check, FontSize = 16, Foreground = Theme.Success() } },
+            };
             AutomationProperties.SetName(state, T("已授权"));
         }
         else

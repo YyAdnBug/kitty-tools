@@ -454,7 +454,7 @@ internal sealed partial class HomePanel : Window
     /// <summary>常用：一排大格子，不足 5 个时平均铺开（mac HomeView.favorites）。组名「常用」只给读屏。</summary>
     private Grid FavoritesView(HomeSection section)
     {
-        var row = new Grid { Width = HomeLayout.ContentWidth, HorizontalAlignment = HorizontalAlignment.Left };
+        var row = new SpokenGroup { Width = HomeLayout.ContentWidth, HorizontalAlignment = HorizontalAlignment.Left };
         AutomationProperties.SetName(row, L10n.Id("home.favorites", "常用"));
         var height = HomeLayout.FavoritesHeight(section.Tiles, _wraps);
         // 一个快捷键都没有：不留快捷键那行小字
@@ -475,7 +475,7 @@ internal sealed partial class HomePanel : Window
     /// </summary>
     private Grid GroupView(HomeSection section)
     {
-        var view = new Grid();
+        var view = new SpokenGroup();
         if (section.Title.Length > 0)
         {
             AutomationProperties.SetName(view, section.Title);

@@ -398,7 +398,7 @@ internal sealed partial class SettingsWindow
         cat.View.VerticalAlignment = VerticalAlignment.Top;
         var keys = BigKey.Row(shortcut);
         keys.Margin = new Thickness(0, PeekingCat.EdgeFor(catWidth), 0, 0);
-        var stage = new Grid { HorizontalAlignment = HorizontalAlignment.Center, Children = { keys, cat.View } };
+        var stage = new SpokenGroup { HorizontalAlignment = HorizontalAlignment.Center, Children = { keys, cat.View } };
         AutomationProperties.SetName(stage, shortcut);
 
         var check = OnboardingCheck(new Thickness(0, 0, 6, 0));
@@ -524,7 +524,7 @@ internal sealed partial class SettingsWindow
     private static (FrameworkElement Row, Action Tick) OnboardingRow(string action, bool done)
     {
         var title = SettingsDefaults.RowTitleShown(action);
-        var row = new Grid { ColumnSpacing = 10, MinHeight = 40, Padding = new Thickness(12, 8, 12, 8) };
+        var row = new SpokenGroup { ColumnSpacing = 10, MinHeight = 40, Padding = new Thickness(12, 8, 12, 8) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -533,7 +533,8 @@ internal sealed partial class SettingsWindow
 
         var name = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
         name.Children.Add(new TextBlock { Text = title, FontWeight = Microsoft.UI.Text.FontWeights.Medium });
-        if (ShellRuntime.Instance?.HotKeys is { } manager && !manager.IsRegistered(action) && manager.FailureFor(action) is { } problem)
+        var problem = ShellRuntime.Instance?.HotKeys is { } manager && !manager.IsRegistered(action) ? manager.FailureFor(action) : null;
+        if (problem is not null)
         {
             name.Children.Add(new TextBlock
             {
@@ -554,7 +555,8 @@ internal sealed partial class SettingsWindow
         Grid.SetColumn((FrameworkElement)keys, 3);
         row.Children.Add(keys);
 
-        AutomationProperties.SetName(row, $"{title} {shortcut}");
+        row.Combine();
+        AutomationProperties.SetName(row, problem is null ? $"{title} {shortcut}" : T("{0}，{1}", $"{title} {shortcut}", problem));
         AutomationProperties.SetItemStatus(row, done ? T("已试过") : T("还没按过"));
         if (done)
         {
