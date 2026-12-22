@@ -78,10 +78,7 @@ import AppKit
 
   /// 显示并激活（同截图历史窗口）
   func present() {
-    NSApp.setActivationPolicy(.regular)
-    window.makeKeyAndOrderFront(nil)
-    NSApp.activate()
-    if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
+    NSApp.bringForward(window)
   }
 
   /// 等播放项准备好（canBeginTrimming：本地文件一般几十毫秒）再进修剪条。返回 false = 5 秒还进不了（读得了却剪不了）；

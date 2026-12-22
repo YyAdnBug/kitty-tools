@@ -9,7 +9,8 @@
 // 全局监听（面板当上 key 之前、或者 W 关窗口时别的 App 弹出表单抢走键盘，那一下变化发给了别的 App）；不建拦截。
 // 选中开头是第二张；鼠标真挪过才认悬停（面板出在鼠标所在屏正中，鼠标多半就停在某张上，一出来就把选中顶掉了）。
 // 列窗口复用 DockWindows（全表只读一次，各 App 的辅助功能在主线程读）、缩略图复用 WindowShots（先摆上次截的，再一扇扇重截）、
-// 切过去、关、最小化复用 DockWindows。本 App 自己的窗口不列（在主线程读自己的辅助功能会卡到超时）。
+// 切过去、关、最小化复用 DockWindows。本 App 开着的普通窗口（设置、全部便签……）也列（2026-12-22 用户报：换掉系统的 ⌘Tab
+// 之后切走就切不回来）。
 // 2026-12-15 加强（拍板页 https://claude.ai/artifact/CH6mvPSgZDrQa9mTbeXpFz 全部按推荐，第 1 批）：大小四档、松开后切过去 / 一直开着、
 // 出在哪块屏、列哪些（别的桌面 / 别的屏幕 / 最小化和隐藏的 / 没有窗口的 App / 不列的 App）、排法（最近用过 / 按 App 分组），
 // 都在 SwitcherOptions（每次打开读一次）；面板里多 Q 退出 App、H 隐藏 App、F 进出全屏、1–9 直接切到第几张。
@@ -218,7 +219,7 @@ import SwiftUI
     let now = CACurrentMediaTime()
     let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
     let candidates = NSWorkspace.shared.runningApplications.filter {
-      $0.activationPolicy == .regular && !$0.isTerminated && $0.processIdentifier != getpid()
+      $0.activationPolicy == .regular && !$0.isTerminated
         && (scope == .all || $0.processIdentifier == front)
         && (slow[$0.processIdentifier] ?? 0) <= now
         && !options.excluded.contains($0.bundleIdentifier ?? "")
@@ -489,7 +490,7 @@ import SwiftUI
   private var launcherList:
     (entries: [WindowSwitcherModel.Entry], apps: [pid_t: NSRunningApplication])?
 
-  /// 启动器的「窗口」一组：所有 App 的普通窗口（本 App、「不列这些 App」里的不列），按最近用过排，一扇一行、带好搜索词（同 / 搜索：
+  /// 启动器的「窗口」一组：所有 App 的普通窗口（「不列这些 App」里的不列），按最近用过排，一扇一行、带好搜索词（同 / 搜索：
   /// 中文认拼音和首字母）；配哪几行由启动器自己做（LauncherModel.windowMatches）。没有辅助功能授权时空（不弹授权框）；切换器开着时
   /// 不列（两边共用一份辅助功能对象）。启动器每次呼出第一次要用时调一次（在主线程，冷启动第一遍约 160 ms、之后 15–18 ms）。
   /// ponytail: 要更快得常驻听各 App 的窗口变化、呼出时直接拿
@@ -519,7 +520,7 @@ import SwiftUI
   private func listForLauncher(at now: TimeInterval) {
     let excluded = SwitcherOptions.current.excluded
     let candidates = NSWorkspace.shared.runningApplications.filter {
-      $0.activationPolicy == .regular && !$0.isTerminated && $0.processIdentifier != getpid()
+      $0.activationPolicy == .regular && !$0.isTerminated
         && (slow[$0.processIdentifier] ?? 0) <= now && !excluded.contains($0.bundleIdentifier ?? "")
     }
     let listing = lister.list(candidates, slowAfter: Self.slowRead)
@@ -693,6 +694,8 @@ import SwiftUI
       return NSSound.beep()
     }
     let hiding = !app.isHidden
+    // 藏本 App 会连这块面板一起藏掉
+    if hiding, pid == getpid() { return NSSound.beep() }
     if hiding { DockWindows.hide(app) } else { app.unhide() }
     func flipped(_ entry: WindowSwitcherModel.Entry) -> WindowSwitcherModel.Entry {
       let window = entry.window

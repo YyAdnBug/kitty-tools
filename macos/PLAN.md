@@ -741,6 +741,10 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
   合成一格（` / ↓ 挑它的窗口）、更多（缩略图下面写标题、角标、出现前等多久）、悬停全屏钮、滚轮翻排。第 3 批 = 预览所选窗口
   （`WindowPreviewOverlay`，默认关）、按 / 打字搜索（拼音同启动器）、缩略图样式下选中那张每 0.5 秒重截。第 4 批 = 启动器里
   搜窗口（结果多一组「窗口」，`LauncherItem.Kind.window`，↩ 切过去）。四批都在 `switcher-plus-wip`，待手测 HANDTEST「窗口切换器」18–31。
+  **2026-12-22 用户「command+tab 切换的时候，别的软件都能显示，但 kitty tools 打开了页面反而没有」**（分支 `cmd-tab-wip`）：开着「换掉系统的
+  ⌘Tab」时按出来的是我们的切换器，它不列本 App 自己的窗口。改成列（⌥Tab、⌥`、启动器搜窗口、停在自己的程序坞图标上同一处）；顺带把
+  普通窗口的打开收成 `NSApp.bringForward` 一处、「开着没有」收成 `NSWindow.isOpenOrdinary` 一处（最小化的、⌘H 藏起来的也算）。浮层面板照旧不进。
+  手测 HANDTEST「⌘Tab 里切回 Kitty Tools」。
 - **照别家的坑查一遍（2026-12-17 全局优化 C7 ①，没问题、没改代码）**：AltTab 点赞最多的那个 bug（安全输入开着时像 Tab 一直按着、松开修饰键
   关不掉）在我们这里不会有：它是靠事件拦截收 Tab 的按下 / 抬起和修饰键松开，安全输入开着时拦截收不到键盘事件、漏了松开。我们的窗口切换器不建拦截——
   打开靠 Carbon 热键（⌥Tab 的 Tab 不出字、⌘Tab 带 ⌘，安全输入开着时系统照样交出来，HotKey.yieldsToSecureInput 的实测），面板当 key 之后键是送到

@@ -8,6 +8,7 @@
 // 点图标收起（issue #75，DockClick）：此刻在屏上有几扇普通窗口、最前面那扇露没露着（窗口服务器的在屏列表）、当前窗口全不全屏、隐藏整个 App、
 // 最小化当前桌面上看得见的那几扇和还原它们、收完把前台交给下一扇。
 // 程序坞右边最小化的那一格是哪扇窗口：按格子的标题在全表里找（minimizedCandidates，2026-12-09）。
+// 本 App 自己的窗口不走辅助功能（主线程读自己的会卡到超时）：开着的普通窗口直接问 NSApp（own），切、关、最小化也是。
 // 读别的 App 的辅助功能：每个对象读之前先设 0.3 秒超时（卡住的 App 默认要等 6 秒；DockWatcher.value 里统一设），在主线程读。
 // ponytail: 在主线程列，实测中位约 20 ms、最长约 50 ms（PLAN §10）；碰上卡住的 App 每个属性最多等 0.3 秒，几扇窗口就是一两秒——
 // 真碰到了再改成第一次超时（.cannotComplete）就不往下读，或者整个挪出主线程（要先把 AXUIElement 的读法收进 @concurrent 的一类）。
@@ -112,6 +113,7 @@ struct DockWindow: Identifiable, Equatable {
   /// 一个 App 的窗口：辅助功能的表 + 全表里它的那几扇（server 只含这个 App 的）；辅助功能对象记进 elements
   private func windows(of app: NSRunningApplication, server: [ServerEntry]) -> [DockWindow] {
     let pid = app.processIdentifier
+    if pid == getpid() { return Self.own(NSApp.windows, appHidden: NSApp.isHidden) }
     let appElement = AXUIElementCreateApplication(pid)
     let windows = DockWatcher.value(appElement, kAXWindowsAttribute) as? [AXUIElement] ?? []
     var axEntries: [AXEntry] = []
@@ -134,8 +136,28 @@ struct DockWindow: Identifiable, Equatable {
     return Self.merge(ax: axEntries, server: server, appHidden: app.isHidden)
   }
 
+  /// 本 App 开着的普通窗口（设置、全部便签、截图历史……，NSWindow.isOpenOrdinary）
+  static func own(_ windows: [NSWindow], appHidden: Bool) -> [DockWindow] {
+    sorted(
+      windows.filter(\.isOpenOrdinary).compactMap { window in
+        guard let id = CGWindowID(exactly: window.windowNumber) else { return nil }
+        let state: DockWindow.State =
+          window.isMiniaturized
+          ? .minimized : appHidden ? .hidden : window.isOnActiveSpace ? .shown : .elsewhere
+        return DockWindow(
+          id: id, title: window.title, state: state, size: window.frame.size,
+          frame: WindowSwitcher.serverRect(window.frame))
+      })
+  }
+
+  /// 是本 App 自己的窗口就给出来，别的 App 的是 nil
+  private static func own(_ window: DockWindow) -> NSWindow? {
+    NSApp.window(withWindowNumber: Int(window.id))
+  }
+
   /// 切到那扇窗口
   func focus(_ window: DockWindow, of app: NSRunningApplication) {
+    if let own = Self.own(window) { return NSApp.bringForward(own) }
     let element = elements[window.id]
     if app.isHidden { app.unhide() }
     if window.state == .minimized, let element {
@@ -152,12 +174,17 @@ struct DockWindow: Identifiable, Equatable {
 
   /// 能不能关（拿得到它的关闭钮）
   func canClose(_ window: DockWindow) -> Bool {
+    if let own = Self.own(window) { return own.styleMask.contains(.closable) }
     guard let element = elements[window.id] else { return false }
     return DockWatcher.value(element, kAXCloseButtonAttribute) != nil
   }
 
   /// 最小化那扇窗口（第四轮体检 X15）：设 AXMinimized；设不了时 false
   @discardableResult func minimize(_ window: DockWindow) -> Bool {
+    if let own = Self.own(window) {
+      own.miniaturize(nil)
+      return true
+    }
     guard let element = elements[window.id] else { return false }
     AXUIElementSetMessagingTimeout(element, DockWatcher.messagingTimeout)
     return AXUIElementSetAttributeValue(
@@ -167,6 +194,12 @@ struct DockWindow: Identifiable, Equatable {
   /// 进出全屏（窗口切换器的 F，2026-12-15）：设辅助功能的 AXFullScreen 为它现在的反面；拿不到辅助功能对象（别的桌面上的）、
   /// 设不了时 false
   @discardableResult func toggleFullScreen(_ window: DockWindow) -> Bool {
+    if let own = Self.own(window) {
+      // 只有全部便签窗口能全屏
+      guard own.collectionBehavior.contains(.fullScreenPrimary) else { return false }
+      own.toggleFullScreen(nil)
+      return true
+    }
     guard let element = elements[window.id] else { return false }
     let now = DockWatcher.value(element, "AXFullScreen") as? Bool ?? false
     return AXUIElementSetAttributeValue(
@@ -175,6 +208,12 @@ struct DockWindow: Identifiable, Equatable {
 
   /// 按那扇窗口的关闭钮；按不了时 false
   @discardableResult func close(_ window: DockWindow) -> Bool {
+    if let own = Self.own(window) {
+      // 挂着确认框、表单的不关（同它自己的红色关闭钮）
+      guard own.attachedSheet == nil else { return false }
+      own.close()
+      return true
+    }
     guard let element = elements[window.id],
       let button = DockWatcher.value(element, kAXCloseButtonAttribute),
       CFGetTypeID(button) == AXUIElementGetTypeID()
@@ -422,7 +461,12 @@ struct DockWindow: Identifiable, Equatable {
           id: entry.id, title: entry.title, state: .elsewhere, size: entry.frame.size,
           frame: entry.frame))
     }
-    return result.sorted {
+    return sorted(result)
+  }
+
+  /// 按打开先后（编号），最小化的放最后
+  private static func sorted(_ windows: [DockWindow]) -> [DockWindow] {
+    windows.sorted {
       let left = $0.state == .minimized
       let right = $1.state == .minimized
       return left != right ? right : $0.id < $1.id
