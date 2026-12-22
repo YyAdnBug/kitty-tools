@@ -781,17 +781,17 @@ internal static partial class UiSnapshotProbe
     }
 
     /// <summary>
-    /// PLAN-v27 W-2：用到的全部 Segoe 图标码点排成一张（102 个，带十六进制号）。Win11 上是 Segoe Fluent Icons，Win10 上 WinUI 退到 Segoe MDL2 Assets，
+    /// PLAN-v27 W-2：用到的全部 Segoe 图标码点排成一张（106 个，带十六进制号）。Win11 上是 Segoe Fluent Icons，Win10 上 WinUI 退到 Segoe MDL2 Assets，
     /// 缺的字形是空白——Win10 虚拟机、Win11 各出一张对着看（2026-11-26 对过微软的 MDL2 图标表：这些码点 2019 年起都在，最低 2004 应该一个不缺）。
     /// ponytail: 码点是写方案时 grep 出来的表，新加的图标不会自己进来；加了新码点顺手补一个。
     /// </summary>
     private static FrameworkElement GlyphSheetView()
     {
         const string codes =
-            "E706 E708 E70B E70D E70E E70F E710 E711 E712 E713 E718 E71A E71B E71D E720 E721 E722 E72C E72E E734 E735 E738 E73E E740 E74A E74B " +
+            "E706 E708 E70B E70D E70E E70F E710 E711 E712 E713 E718 E71A E71B E71D E720 E721 E722 E72A E72C E72E E734 E735 E738 E73E E740 E74A E74B " +
             "E74D E74E E74F E756 E765 E767 E768 E769 E76B E76C E76E E774 E77A E77B E77F E790 E792 E7A6 E7A7 E7A8 E7B3 E7B8 E7BA E7C3 E7C8 E7C9 " +
-            "E7E6 E7E8 E7F4 E7FB E80A E80F E81C E823 E840 E890 E894 E895 E8A5 E8A7 E8AB E8AD E8B7 E8BD E8C1 E8C6 E8C8 E8CB E8CE E8D2 E8D3 E8D7 " +
-            "E8E4 E8EF E8FD E921 E924 E92E E943 E946 E962 E968 E97E E993 E995 E9D5 E9F5 EA39 EA3A EB9F EC54 EC8F EF3C F0E2 F463 F714";
+            "E7E6 E7E8 E7F4 E7F6 E7FB E80A E80F E81C E823 E840 E890 E894 E895 E8A5 E8A7 E8AB E8AD E8B7 E8BB E8BD E8C1 E8C6 E8C8 E8CB E8CE E8D2 E8D3 E8D7 " +
+            "E8E4 E8EF E8FD E921 E922 E924 E92E E943 E946 E962 E968 E97E E993 E995 E9D5 E9F5 EA39 EA3A EB9F EC54 EC8F EF3C F0E2 F463 F714";
         var grid = new VariableSizedWrapGrid
         {
             Orientation = Orientation.Horizontal,

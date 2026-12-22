@@ -1,5 +1,5 @@
-// 插件的声明（PLAN-v44 复查，照 mac Shell/Plugin.swift，纯数据配单测 PluginCatalogTests）：每个插件归插件页的哪一组、介绍页的「能做什么」
-// 「怎么用」、「后台」那一句、添加状态跟不跟同步、「关于这个插件」里移除那一行的一句。插件页（SettingsWindow.Plugins.cs）、介绍页、
+// 插件的声明（PLAN-v44 复查，照 mac Shell/Plugin.swift，纯数据配单测 PluginCatalogTests）：每个插件归插件页的哪一组、介绍页上能做什么、
+// 怎么用、「后台」那几句、添加状态跟不跟同步、「关于这个插件」里移除那一行的一句。插件页（SettingsWindow.Plugins.cs）、介绍页、
 // 各插件页底「关于这个插件」都读这里；新加插件在这里补齐，单测查每个插件都写了。
 // 键同 App 的 Features.Key；Keys 的顺序 = App Feature 的先后（便签、提醒、状态屏 2026-12-11 起也是插件，照 mac）。
 // 字照 mac 换成 Windows 的说法（菜单栏 → 托盘、App → 程序、访达 → 资源管理器、⌘ → Ctrl）；Windows 没有的（刘海岛、访达扩展、⌘X / ⌘V）不写。
@@ -42,7 +42,7 @@ public static class PluginCatalog
             .Where(section => section.Plugins.Count > 0)
             .ToList();
 
-    /// <summary>介绍页「能做什么」：两三条（mac pluginPoints）。</summary>
+    /// <summary>介绍页上能做什么：两三条（mac pluginPoints），前两条写在外面、第三条收在「更多」里——要紧的写在前面。</summary>
     public static IReadOnlyList<string> Points(string key) => key switch
     {
         "notes" => new[]
@@ -54,8 +54,11 @@ public static class PluginCatalog
         {
             T("一次、每天、每周、每月，或每隔一阵提醒一次"), T("到点用提示、屏幕边框或全屏提醒你，能稍后再响"), T("启动器里打一句话就能建一条"),
         },
-        // mac 的「盖住所有屏幕，显示告示」交给介绍页顶上的小预览；Windows 没有那块预览，页头那一句（Blurb）就是它
-        "statusScreen" => new[] { T("拦住键盘鼠标，擦屏幕、孩子乱按都不怕；按住 Esc 退出"), T("有哪些状态、各是什么样子都能自己改") },
+        "statusScreen" => new[]
+        {
+            T("离开电脑时盖住所有屏幕，显示「马上回来」这类告示"), T("拦住键盘鼠标，擦屏幕、孩子乱按都不怕；按住 Esc 退出"),
+            T("有哪些状态、各是什么样子都能自己改"),
+        },
         "finderMenu" => new[]
         {
             T("在资源管理器里右键：新建文本文件、拷贝路径和名称"), T("移动、复制到选的文件夹，压缩和解压"), T("右键图片能拷贝图里的文字"),
@@ -84,7 +87,7 @@ public static class PluginCatalog
         _ => Array.Empty<string>(),
     };
 
-    /// <summary>介绍页「怎么用」那一句（mac pluginHowTo；快捷键另外按动作列）。</summary>
+    /// <summary>介绍页上怎么用那一句（mac pluginHowTo；快捷键另外按动作列）。</summary>
     public static string HowTo(string key) => key switch
     {
         "notes" => T("屏幕边缘的那一叠一直在；托盘、主界面和启动器里也有"),

@@ -17,5 +17,10 @@ public static partial class L10nTable
         // 第一次打开（mac 的英文说的是 Return；Windows 说「程序」）
         ("就是这样。以后选一条按回车，就粘贴到正在打字的地方", "That’s it. Pick an item and press Enter to paste it"),
         ("就是这样，在任何程序里都能按", "That’s it. It works in any app"),
+
+        // 插件介绍页（mac 的英文说的是 macOS、Mac）
+        ("用到时系统会问", "Windows asks when it’s needed"),
+        ("合上盖子睡下去时关掉蓝牙，放进包里不会被蓝牙鼠标、键盘弄醒",
+            "Turns Bluetooth off when you close the lid, so Bluetooth mice and keyboards can’t wake your PC in a bag"),
     ];
 }

@@ -2,8 +2,9 @@
 // - 插件页：「已添加」一节在最上面，没添加的按用途分组（Core PluginCatalog.Sections，空节不画）。一行 = 28 色块 + 名字（+「新」、缺授权时橙字
 //   「要授权」）+ 一句（一行截断）+ 没添加的品牌粉「添加」+ ›；点没添加的推进介绍页、点添加了的换到它的设置页（侧栏亮「插件」，‹ 回这一页）。
 //   行上不再有「移除」（在各插件页底「关于这个插件」里）。页底两行推进行「功能」「脚本命令」，最后一句页脚。
-// - 介绍页（详情页 _detail = ("plugins", 键)，‹ / Alt + ← 回插件页）：添加那一行、能做什么、怎么用 + 归它的全局动作和现在的键、要的授权、关于（后台、同步）。
-//   启动器「添加…插件」带到这里（mac showPlugin：不直接添加，先看清能做什么）。mac 状态屏、刘海岛介绍页顶上的小预览 Windows 没有。
+// - 介绍页（详情页 _detail = ("plugins", 键)，‹ / Alt + ← 回插件页；PLAN-v54 照 mac 0.12.0 重排，看图就懂的不用读）：一张图（PluginPicture）+ 添加那一行、
+//   最多三句话（能做什么两条、怎么用一句）+ 设了键的全局动作（最多 4 个）、要的授权、折着的「更多」（剩下的一条、剩下的动作、后台、同步）。
+//   启动器「添加…插件」带到这里（mac showPlugin：不直接添加，先看清能做什么）。
 // - 各插件页底「关于这个插件」（AddPluginAbout）：后台、同步、「X插件」+「移除」。移除了回插件页、描出那一行两秒。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -172,8 +173,8 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>
-    /// 一个插件的介绍页（mac PluginIntroPage）：页头是色块、名字、一句话；下面添加那一行、能做什么、怎么用（一句 + 归它的全局动作和现在的键）、
-    /// 要的授权（只有睡眠关蓝牙）、关于（后台、同步）。添加了以后这一页留着，那一行换成「已添加」+「打开设置」。
+    /// 一个插件的介绍页（mac PluginIntroPage）：页头是色块、名字、一句话；下面一张图和添加那一行、三句以内的说明和设了键的动作、
+    /// 要的授权（只有睡眠关蓝牙）、折着的「更多」。添加了以后这一页留着，那一行换成「已添加」+「打开设置」。
     /// </summary>
     private void BuildPluginIntro(Feature plugin)
     {
@@ -197,42 +198,134 @@ internal sealed partial class SettingsWindow
             action.Click += (_, _) => AddPlugin(plugin);
         }
 
+        if (PluginPicture.Create(key) is { } picture)
+        {
+            _content.Children.Add(SettingsUi.Row(picture));
+        }
+
         _content.Children.Add(SettingsUi.Card(
             added ? T("已添加") : T("这个插件还没添加"),
             added ? T("移除在它自己那一页的最下面；移除了设置和数据都留着") : T("添加了才出现在托盘、主界面、快捷键和启动器里"),
             action));
 
-        _content.Children.Add(SettingsUi.Section(T("能做什么")));
-        foreach (var point in PluginCatalog.Points(key))
+        // 它的全局动作（快捷键页里归它的那几行）：外面只列设了键的前几个（窗口布局有 18 个），剩下的在「更多」里
+        var actions = SettingsDefaults.DefaultHotKeys.Select(entry => entry.Action)
+            .Where(id => id != HotKeyActions.Home && Features.ForHotKey(id) == plugin)
+            .ToList();
+        var main = actions.Where(id => SettingsDefaults.BindingFor(SettingsService.Current, id).VirtualKey != 0).Take(4).ToList();
+        var points = PluginCatalog.Points(key);
+        AddDetailGap();
+        foreach (var sentence in points.Take(2).Append(PluginCatalog.HowTo(key)))
         {
-            _content.Children.Add(SettingsUi.Card(point, string.Empty));
+            _content.Children.Add(SettingsUi.Card(sentence, string.Empty));
         }
 
-        _content.Children.Add(SettingsUi.Section(T("怎么用")));
-        _content.Children.Add(SettingsUi.Card(PluginCatalog.HowTo(key), string.Empty));
-        // 归它的全局动作和现在的键（快捷键页里这个插件那几行；没设的写「未设置」）
-        foreach (var hotKey in SettingsDefaults.DefaultHotKeys.Where(entry => entry.Action != HotKeyActions.Home && Features.ForHotKey(entry.Action) == plugin))
+        foreach (var id in main)
         {
-            var keys = SettingsUi.KeyCaps(HotKeyManager.FormatFor(hotKey.Action));
-            _content.Children.Add(SettingsUi.Card(SettingsDefaults.RowTitleShown(hotKey.Action), string.Empty, (FrameworkElement)keys));
+            _content.Children.Add(PluginActionRow(id));
         }
 
         if (Features.PluginPermission(plugin) is { } permission)
         {
             _content.Children.Add(SettingsUi.Section(T("要的授权")));
-            _content.Children.Add(SettingsUi.Card(permission.Title, permission.Reason));
+            _content.Children.Add(PluginPermissionRow(permission.Title, permission.Reason));
         }
 
-        _content.Children.Add(SettingsUi.Section(T("关于")));
-        AddPluginFacts(key);
+        AddDetailGap();
+        AddMore(points.Skip(2).Select(point => SettingsUi.Card(point, string.Empty))
+            .Concat(actions.Except(main).Select(PluginActionRow))
+            .Concat(PluginFacts(key))
+            .ToList());
     }
 
-    /// <summary>「后台」「同步」两行（介绍页「关于」、插件页底「关于这个插件」共用；长句写成那一行的副标题，同 mac）。</summary>
-    private void AddPluginFacts(string key)
+    /// <summary>介绍页里一个全局动作：名字，右边是现在的键（没设的写「未设置」）。</summary>
+    private static Border PluginActionRow(string action)
     {
-        _content.Children.Add(SettingsUi.Card(T("后台"), PluginCatalog.Background(key)));
-        _content.Children.Add(SettingsUi.Card(T("同步"), PluginCatalog.SyncText(key)));
+        var set = SettingsDefaults.BindingFor(SettingsService.Current, action).VirtualKey != 0;
+        FrameworkElement keys = set
+            ? (FrameworkElement)SettingsUi.KeyCaps(HotKeyManager.FormatFor(action))
+            : new TextBlock { Text = T("未设置"), Foreground = Theme.TertiaryText(), VerticalAlignment = VerticalAlignment.Center };
+        return SettingsUi.Card(SettingsDefaults.RowTitleShown(action), string.Empty, keys);
     }
+
+    /// <summary>
+    /// 「要的授权」那一行（mac PluginPermissionRow 不带「去授权」的样子）：24 的灰色块、名字、为什么要，右边只写状态：允许了一个绿勾、
+    /// 没允许「还没允许」、还没问过「用到时系统会问」（添加之前不去问）。
+    /// </summary>
+    private static Border PluginPermissionRow(string title, string reason)
+    {
+        var access = BluetoothSnoozeHost.Access;
+        FrameworkElement state;
+        if (access == RadioAccessStatus.Allowed)
+        {
+            state = new FontIcon { Glyph = Glyphs.Check, FontSize = 16, Foreground = Theme.Success(), VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(state, T("已授权"));
+        }
+        else
+        {
+            state = new TextBlock
+            {
+                Text = access is null ? T("用到时系统会问") : T("还没允许"),
+                Foreground = Theme.SecondaryText(),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+        }
+
+        var row = SettingsUi.Card(title, reason, state, leading: KindTile.Create("general", Pages.First(entry => entry.Tag == "bluetoothSnooze").Glyph, 24));
+        if (row.Child is Grid grid)
+        {
+            // 色块和字之间 10（同推进行）
+            grid.ColumnSpacing = 10;
+        }
+
+        return row;
+    }
+
+    /// <summary>
+    /// 介绍页最下面折着的「更多」（mac PluginIntroPage 的 showsMore）：整行是一颗按钮，点了箭头朝下、下面露出 rows，再点收起；
+    /// 不带动画（同 mac）。rows 一次建好藏着：GroupCards 盯着显隐，露出来时接进同一个框。
+    /// </summary>
+    private void AddMore(IReadOnlyList<Border> rows)
+    {
+        var chevron = new FontIcon { Glyph = Glyphs.ChevronRight, FontSize = Theme.Size.Caption, Foreground = Theme.TertiaryText(), VerticalAlignment = VerticalAlignment.Center };
+        var button = new Button
+        {
+            Content = SettingsUi.Card(T("更多"), string.Empty, chevron),
+            Padding = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(0),
+        };
+        SettingsUi.Plain(button);
+        AutomationProperties.SetName(button, T("更多"));
+        AutomationProperties.SetItemStatus(button, T("已折叠"));
+        var open = false;
+        button.Click += (_, _) =>
+        {
+            open = !open;
+            chevron.Glyph = open ? Glyphs.ChevronDown : Glyphs.ChevronRight;
+            AutomationProperties.SetItemStatus(button, open ? T("已展开") : T("已折叠"));
+            foreach (var row in rows)
+            {
+                row.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            }
+        };
+        _content.Children.Add(button);
+        foreach (var row in rows)
+        {
+            row.Visibility = Visibility.Collapsed;
+            _content.Children.Add(row);
+        }
+    }
+
+    /// <summary>「后台」「同步」两行（介绍页的「更多」、插件页底「关于这个插件」共用；长句写成那一行的副标题，同 mac）。</summary>
+    private static Border[] PluginFacts(string key) => new[]
+    {
+        SettingsUi.Card(T("后台"), PluginCatalog.Background(key)),
+        SettingsUi.Card(T("同步"), PluginCatalog.SyncText(key)),
+    };
 
     /// <summary>
     /// 插件页最后一组「关于这个插件」（mac PluginAboutSection）：后台、同步，最后一行「X插件」+「移除」。移除 = 关掉，设置和数据留着；
@@ -243,7 +336,11 @@ internal sealed partial class SettingsWindow
         var key = Features.Key(plugin);
         var title = Features.Title(plugin);
         _content.Children.Add(SettingsUi.Section(T("关于这个插件")));
-        AddPluginFacts(key);
+        foreach (var fact in PluginFacts(key))
+        {
+            _content.Children.Add(fact);
+        }
+
         var remove = new Button { Content = T("移除") };
         AutomationProperties.SetName(remove, T("移除「{0}」插件", title));
         remove.Click += (_, _) =>

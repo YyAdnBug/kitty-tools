@@ -221,4 +221,10 @@ internal static class Glyphs
 
     /// <summary>书（mac character.book.closed：翻译浮窗「启用的服务只能查单词」）：Segoe 的 Dictionary。</summary>
     public const string Dictionary = "\uE82D";
+
+    /// <summary>插件介绍页的图（PluginPicture）：往右的箭头、耳机，和窗口右上角的最大化、关闭（最小化是 Minimize）。</summary>
+    public const string Forward = "\uE72A";
+    public const string Headphones = "\uE7F6";
+    public const string Maximize = "\uE922";
+    public const string CloseWindow = "\uE8BB";
 }
