@@ -43,6 +43,8 @@ internal static class SettingsProbe
     public static async Task RunAsync(string directory)
     {
         Directory.CreateDirectory(directory);
+        // 建完马上读页面上的东西：一次建全
+        SettingsWindow.BuildsAtOnce = true;
         var role = Environment.GetEnvironmentVariable("KITTY_SETTINGS_PROBE_ROLE") is { Length: > 0 } value ? value : "a";
         var report = new StringBuilder($"# 设置窗交互（PLAN-v23，角色 {role}）\n\n");
         var failures = 0;
@@ -108,9 +110,8 @@ internal static class SettingsProbe
     {
         var settings = SettingsService.Current;
         var window = await ShowAsync(shell, "record");
-        check(window.CurrentPageForProbe == "record" && settings.SettingsLastPage == "record" &&
-              SavedText().Contains("\"settingsLastPage\": \"record\"", StringComparison.Ordinal),
-            "W1 换到录制页：settings.json 记下 settingsLastPage = record");
+        // 换页不写（PLAN-v53，mac 2026-12-15）：关窗、失去前台、退出时才记
+        check(window.CurrentPageForProbe == "record" && settings.SettingsLastPage != "record", "W1 换到录制页：换页时不写 settingsLastPage");
 
         // W2：挪、拉大小，关窗时记下；再打开留在原处
         var scale = Windows.Win32.PInvoke.GetDpiForWindow((Windows.Win32.Foundation.HWND)WinRT.Interop.WindowNative.GetWindowHandle(window)) / 96.0;
@@ -120,6 +121,8 @@ internal static class SettingsProbe
         await Task.Delay(300);
         window.CloseForProbe();
         await Task.Delay(300);
+        check(settings.SettingsLastPage == "record" && SavedText().Contains("\"settingsLastPage\": \"record\"", StringComparison.Ordinal),
+            "W1 关窗：settings.json 记下 settingsLastPage = record");
         var bounds = settings.SettingsWindowBounds;
         check(bounds is [var x, var y, var w, var h] && x == wanted.X && y == wanted.Y && w == wanted.Width && h == wanted.Height &&
               SavedText().Contains("settingsWindowBounds", StringComparison.Ordinal),
@@ -442,20 +445,27 @@ internal static class SettingsProbe
         settings.NotesDeckEnabled = true;
         settings.NotesDeckAlwaysFanned = true;
         settings.NotesDeckOpensOnHover = false;
+        // 「悬停预览」是删掉了的选项：没改过的人页面上没有它（PLAN-v53）
+        settings.NotesDeckPreview = true;
         SettingsService.Save();
         window = await ShowAsync(shell, "notes");
         window.RebuildPageForProbe();
         await Task.Delay(300);
-        check(Find<Border>(window.ContentForProbe, "不显示药丸") is { IsHitTestVisible: false } &&
-              Find<Border>(window.ContentForProbe, "悬停预览") is { IsHitTestVisible: true },
-            "L5 「一直展开」开着：「不显示药丸」灰、「悬停预览」能拨");
+        check(Find<Border>(window.ContentForProbe, "悬停预览") is null, "D1 「悬停预览」没改过：页面上没有这一行");
+        settings.NotesDeckPreview = false;
+        SettingsService.Save();
+        window.RebuildPageForProbe();
+        await Task.Delay(300);
+        check(Find<Border>(window.ContentForProbe, "不显示药丸") is { } pill && SettingsUi.IsOff(pill) &&
+              Find<Border>(window.ContentForProbe, "悬停预览") is { } preview && !SettingsUi.IsOff(preview),
+            "L5 「一直展开」开着：「不显示药丸」灰、改过的「悬停预览」列出来、能拨");
         settings.NotesDeckAlwaysFanned = false;
         settings.NotesDeckOpensOnHover = true;
         SettingsService.Save();
         window.RebuildPageForProbe();
         await Task.Delay(300);
-        check(Find<Border>(window.ContentForProbe, "不显示药丸") is { IsHitTestVisible: true } &&
-              Find<Border>(window.ContentForProbe, "悬停预览") is { IsHitTestVisible: false },
+        check(Find<Border>(window.ContentForProbe, "不显示药丸") is { } shownPill && !SettingsUi.IsOff(shownPill) &&
+              Find<Border>(window.ContentForProbe, "悬停预览") is { } offPreview && SettingsUi.IsOff(offPreview),
             "L5 「悬停即打开」开着：「悬停预览」灰、「不显示药丸」能拨");
 
         // REVIEW R100：建好了能从外面直接打开那一条的编辑框；满 50 条不加

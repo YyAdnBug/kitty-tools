@@ -989,6 +989,8 @@ internal static partial class UiSnapshotProbe
         SettingsWindow? settings = null;
         try
         {
+            // 建完马上拍、马上滚：一次建全、切走的页不留
+            SettingsWindow.BuildsAtOnce = true;
             settings = new SettingsWindow();
             settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 720));
             settings.ShowPage(welcome: false, "general");
@@ -1498,8 +1500,8 @@ internal static partial class UiSnapshotProbe
                 await RenderWindowAsync(settings, "settings-about-full", dark, directory);
             }
 
-            // PLAN-v44 核验：剪贴板「高级…」表单（搜索落到高级里的一行时它自己开）、提醒全删掉时的探头猫、平滑滚动页的演示舞台、
-            // 欢迎引导。表单、猫、舞台在合成器上，只拍真窗口。只在测试档改提醒，拍完换回去
+            // PLAN-v44 核验：剪贴板「高级…」表单（搜索落到高级里的一行时它自己开）、提醒全删掉时的探头猫、两个插件页、
+            // 欢迎引导。表单、猫在合成器上，只拍真窗口。只在测试档改提醒，拍完换回去
             if (Paths.IsTestProfile && Wanted("settings-v44"))
             {
                 settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 760));
@@ -1517,9 +1519,9 @@ internal static partial class UiSnapshotProbe
                 await ShootSettingsWindowAsync(settings, "settings-v44-reminders-empty", dark, directory);
                 SettingsService.Current.Reminders = reminders;
 
-                // 插件页的演示舞台（平滑滚动、App 快捷键；没添加的插件页进不来）：只在内存里把两个插件标成已添加、拍完马上还原。
+                // 两个插件页（平滑滚动、App 快捷键；没添加的插件页进不来）：只在内存里把两个插件标成已添加、拍完马上还原。
                 // 中间不能存设置：存了外壳会 ApplyFeatures、真的装上鼠标钩子和键盘监听（2026-12-12 第一版这样跑过，各起了约 7 秒）。
-                // 换页会存「上次停的页」，所以先把它设成要去的那页；还原之前记一行钩子在不在
+                // 设置窗失去前台、关窗时会存「上次停的页」，所以先把它设成要去的那页；还原之前记一行钩子在不在
                 var features = SettingsService.Current.Features;
                 var lastPage = SettingsService.Current.SettingsLastPage;
                 SettingsService.Current.Features = new Dictionary<string, bool>(features ?? new Dictionary<string, bool>())
@@ -1531,21 +1533,13 @@ internal static partial class UiSnapshotProbe
                 {
                     SettingsService.Current.SettingsLastPage = page;
                     settings.ShowPage(welcome: false, page);
-                    await Task.Delay(2500);
+                    await Task.Delay(800);
                     await ShootSettingsWindowAsync(settings, "settings-v44-" + page, dark, directory);
                 }
 
                 Log.Info($"ui-snapshots v44 plugin pages smooth-hook={ScrollHook.IsRunning}");
                 SettingsService.Current.Features = features;
                 SettingsService.Current.SettingsLastPage = lastPage;
-                // 片段页「关键词」那一组最上面的舞台
-                settings.ShowPage(welcome: false, "snippets");
-                await Task.Delay(600);
-                settings.ScrollToSectionForProbe("关键词");
-                await Task.Delay(2500);
-                await ShootSettingsWindowAsync(settings, "settings-v44-snippets-demo", dark, directory);
-                Log.Info($"ui-snapshots v44 smooth-hook={ScrollHook.IsRunning}");
-
                 settings.ShowPage(welcome: true);
                 await Task.Delay(1500);
                 await ShootSettingsWindowAsync(settings, "settings-v44-onboarding", dark, directory);

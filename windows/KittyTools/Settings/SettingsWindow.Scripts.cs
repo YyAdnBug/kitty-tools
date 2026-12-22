@@ -86,10 +86,9 @@ internal sealed partial class SettingsWindow
 
         var settings = SettingsService.Current;
         var on = settings.LauncherScripts;
-        SetBack(T("启动器"), T("返回启动器设置"), () => OpenLauncherSubpage(null));
         // 页头一句是现在的状态（PLAN-v28 X2，和推进行行尾同一个函数）
         var status = SettingsSummary.Scripts(on, ScriptLibrary.Scripts.Count(script => !script.IsBundled), on ? ScriptLibrary.Problems.Count : 0);
-        AddSubpageTitle(T("脚本命令"), status.Text, "launcher", "scripts", status.Problem, gated: true);
+        AddSubpageHeader("launcher", "scripts", status.Text, status.Problem);
         // 一整组（mac ScriptsSection 一个 Section）：启用、怎么写脚本 ›、让 AI 来写、脚本文件夹、（还没有自己的脚本）、另加的文件夹、其他文件夹、
         // 拖进来导入、读不成的，连在一个框里；开关关着时下面几行整行变淡、停用（复查启动器 3、L951–L956）
         Anchor("launcher.scriptsEnabled", AddToggle(T("启用脚本命令"), T("每个脚本是启动器里的一条命令"),
@@ -367,8 +366,7 @@ internal sealed partial class SettingsWindow
     /// </summary>
     private void BuildScriptGuide()
     {
-        SetBack(T("脚本命令"), T("返回脚本命令"), () => OpenLauncherSubpage("scripts"));
-        AddSubpageTitle(T("怎么写脚本"), T("一个脚本文件就是启动器里的一条命令"), "launcher", "script-guide");
+        AddSubpageHeader("launcher", "script-guide", T("一个脚本文件就是启动器里的一条命令"), gated: false);
         void Line(UIElement content) => _content.Children.Add(SettingsUi.Row(content));
 
         // 让 AI 来写

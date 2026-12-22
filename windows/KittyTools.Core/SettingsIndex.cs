@@ -96,6 +96,23 @@ public static class SettingsIndex
     };
 
     /// <summary>
+    /// 删掉了的选项（PLAN-v53，mac 界面做减法 D1 的 SettingsItem.retired，用户「全部按建议删」）：没改过的人页面上、搜索里都没有这一行，效果就是默认值；
+    /// 改过的人照旧看得到、改得了，改回默认以后换页回来、关掉设置窗再打开才没有（App 的 SettingsWindow.RetiredRow）。设置的键、导出、同步、恢复默认都照常。
+    /// 名单只有这一份：页面、侧栏搜索、启动器搜设置都看它。以后再删选项加在这里、那一行改用 RetiredRow 建，别直接删键（改过的人会被悄悄改掉）。
+    /// mac 的 26 项里 Windows 有的是这几项（别的是刘海、菜单栏收纳、快捷指令的，Windows 没有那几样）。
+    /// </summary>
+    public static readonly IReadOnlySet<string> Retired = new HashSet<string>(StringComparer.Ordinal)
+    {
+        // 顶部胶囊（mac islandMediaColor、islandHoverDelay）
+        "general.capsuleMediaColor", "general.capsuleHoverDelay",
+        "translate.historyLimit", "notes.deckPreview", "statusScreen.animations", "statusScreen.exitHint",
+    };
+
+    /// <summary>列不列这一行：删掉了的只在改过时列。changed：这一项设置和默认值不一样（App 那边读）。</summary>
+    public static bool IsListed(SettingsItem item, Func<string, bool> changed)
+        => !Retired.Contains(item.Id) || item.Keys.Any(changed);
+
+    /// <summary>
     /// 标题用显式键的行（同一个中文、英文不一样，mac 的显式键）：设置项 id → 字串 id。「语言」这一行是 Language，翻译页那一组「语言」是 Languages。
     /// </summary>
     private static readonly Dictionary<string, string> TitleIds = new(StringComparer.Ordinal)
@@ -128,7 +145,9 @@ public static class SettingsIndex
     /// <summary>每项的英文搜索词（mac search.&lt;id&gt; 那一串，逗号隔开）：不经 SearchForms 再查一遍表。</summary>
     private static readonly Dictionary<string, List<string>> EnglishById = Items.ToDictionary(item => item.Id, item => ComputeEnglish(item).ToList(), StringComparer.Ordinal);
 
+    // 删掉了的选项不进页的词：没改过的人搜它的叫法，不会被带到一个找不到那一行的页（改过的由 Matching 列出来，那一页照样在侧栏里）
     private static readonly Dictionary<string, List<string>> PageWordsById = Items
+        .Where(item => !Retired.Contains(item.Id))
         .GroupBy(item => item.Page)
         .ToDictionary(group => group.Key, group => group.SelectMany(item => WordsById[item.Id].Prepend(item.Title).Concat(EnglishById[item.Id])).Distinct().ToList(), StringComparer.Ordinal);
 

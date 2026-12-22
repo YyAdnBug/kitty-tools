@@ -1,8 +1,9 @@
 // 设置窗的外壳（PLAN-v44，2026-12-11 推翻 PLAN-v7 U6：照 mac 的 Settings/SettingsWindow.swift）：
 // - 左边一整条侧栏（内容通到标题栏，顶上 48 留给拖动），搜索框在上，下面一行一页：20 的家族色块 + 页名；分组（中间两组带小标题、点了收起），
 //   关着的功能挪进最底下默认收起的「已关闭（N）」，插件只有一行「插件」。选中块自己画：窗口在前台时强调色填充 + 强调色上的字，
-//   不在前台时退成中性的浅灰（同 mac，在后台不喊人）；换页瞬时，不滑。↑↓ 在页之间走（同 mac List 的选中）。
-// - 右边一栏：顶上 48 的工具栏（‹ 回上一层 + 页名，mac 窗口工具栏的样子；系统的三个钮在右上角），下面页头（钉住），再下面分组表单（滚）。
+//   不在前台时退成中性的浅灰（同 mac，在后台不喊人）；点下去选中块当场挪、右边的页下一拍才换（SettingsWindow.Pages.cs）。↑↓ 在页之间走（同 mac List 的选中）。
+// - 右边一栏：顶上 48 的工具栏（页名；有上一级时左边一个 ‹，根页不放、页名和下面正文同一条左边线，PLAN-v53；系统的三个钮在右上角），
+//   下面页头（一句说明 + 总开关，钉住；没有就不画），再下面分组表单（滚）。
 // - 「高级…」是盖在窗口上的表单（mac 的 sheet：宽 480、高 480，窗口矮时跟着矮；页头 + 表单 + 底栏左「恢复默认」右「完成」，Esc 关）。
 //   表单（还有欢迎引导）挂在工具栏下沿、从工具栏底下滑出来 / 收回去（合成器裁在工具栏以下），背后不变暗、只挡住点击和焦点（PLAN-v44 复查）。
 // - 侧栏右沿 4 宽的拖条能拖宽窄（mac 170–240，字大一号 +10：180–250）。
@@ -51,8 +52,11 @@ internal sealed partial class SettingsWindow
     /// <summary>推进去的子页、详情页的名字：工具栏和窗口标题写它（mac 推进后 navigationTitle 是子页的）；null = 页名。</summary>
     private string? _titleOverride;
 
-    /// <summary>‹ 点了做什么（这一页 SetBack 给的；null = 灰着）。</summary>
+    /// <summary>‹ 点了做什么（这一页 SetBack 给的；null = 没有上一级，不显示 ‹）。</summary>
     private Action? _backAction;
+
+    /// <summary>工具栏里 ‹ 和页名那一排。</summary>
+    private StackPanel _toolbar = null!;
 
     /// <summary>表单那一层（盖在整扇窗口上，挡住点击；不变暗）。</summary>
     private Grid _sheetLayer = null!;
@@ -89,7 +93,7 @@ internal sealed partial class SettingsWindow
             Padding = new Thickness(0),
             CornerRadius = new CornerRadius(6),
             BorderThickness = new Thickness(0),
-            IsEnabled = false,
+            Visibility = Visibility.Collapsed,
             VerticalAlignment = VerticalAlignment.Center,
         };
         SettingsUi.Plain(_back, Theme.Brush("Kitty.Fill.Hover", Theme.Argb(10, 0, 0, 0)), Theme.Brush("Kitty.Fill.Selected", Theme.Argb(18, 0, 0, 0)));
@@ -99,22 +103,22 @@ internal sealed partial class SettingsWindow
         _back.SizeChanged += (_, _) => UpdateTitleBarPassthrough();
         _toolbarTitle = new TextBlock
         {
-            FontSize = 14,
+            FontSize = Theme.Size.Body,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
             IsHitTestVisible = false,
         };
-        var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        toolbar.Children.Add(_back);
-        toolbar.Children.Add(_toolbarTitle);
+        _toolbar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        _toolbar.Children.Add(_back);
+        _toolbar.Children.Add(_toolbarTitle);
 
         _form = new Grid { Background = SettingsUi.FormBackground() };
         _form.RowDefinitions.Add(new RowDefinition { Height = new GridLength(ToolbarHeight) });
         _form.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _form.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        _form.Children.Add(toolbar);
+        _form.Children.Add(_toolbar);
         Grid.SetRow(_pinned, 1);
         _form.Children.Add(_pinned);
         Grid.SetRow(_scroll, 2);
@@ -181,7 +185,7 @@ internal sealed partial class SettingsWindow
         _noMatch = new TextBlock
         {
             Text = T("没有匹配的设置"),
-            FontSize = 13,
+            FontSize = Theme.Size.Body,
             Foreground = Theme.SecondaryText(),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -195,7 +199,7 @@ internal sealed partial class SettingsWindow
         _sheetHost = new Grid { Margin = new Thickness(0, ToolbarHeight, 0, 0) };
         _sheetHost.SizeChanged += (_, args) =>
         {
-            // 表单从工具栏底下滑出来：工具栏那一截裁掉（Grid 不裁子元素，合成层按大小裁，同 DemoStage）
+            // 表单从工具栏底下滑出来：工具栏那一截裁掉（Grid 不裁子元素，合成层按大小裁）
             try
             {
                 var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(_sheetHost);
@@ -375,6 +379,21 @@ internal sealed partial class SettingsWindow
 
     private void UpdateTitleBarPassthrough()
     {
+        // 根页没有 ‹：清掉原来挖出来的那一块，不然标题栏那一截仍然拖不动窗口
+        if (_back.Visibility != Visibility.Visible)
+        {
+            try
+            {
+                InputNonClientPointerSource.GetForWindowId(AppWindow.Id).ClearRegionRects(NonClientRegionKind.Passthrough);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"settings.titlebar-passthrough {ex.GetType().Name}");
+            }
+
+            return;
+        }
+
         if (_back.XamlRoot is not { } root || _back.ActualWidth <= 0)
         {
             return;
@@ -395,13 +414,28 @@ internal sealed partial class SettingsWindow
         }
     }
 
-    /// <summary>这一页左上角的 ‹ 点了回哪（mac 工具栏常驻的「‹」：各页上灰着，子页、详情页里能点；Alt + ← / 后退键另走 GoBack）。</summary>
+    /// <summary>这一页左上角的 ‹ 点了回哪（子页、详情页、插件的页才有；Alt + ← / 后退键另走 GoBack）。</summary>
     private void SetBack(string previousTitle, string automationName, Action click)
     {
         _backAction = click;
-        _back.IsEnabled = true;
         AutomationProperties.SetName(_back, automationName);
         ToolTipService.SetToolTip(_back, T("返回{0}（Alt + ←）", previousTitle));
+    }
+
+    /// <summary>
+    /// 页建好之后摆工具栏左边（mac SettingsBackButton，PLAN-v53）：有上一级时「‹」占左边、页名跟在后面；根页什么都不放，
+    /// 页名的左边和下面正文的左边（20）对齐。工具栏一直是 48 高，换来换去下面不跳。
+    /// </summary>
+    private void UpdateBack()
+    {
+        var shown = _backAction is not null;
+        _toolbar.Margin = new Thickness(shown ? 12 : 20, 0, 0, 0);
+        if (_back.Visibility == Visibility.Visible != shown)
+        {
+            _back.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+            // 排好版才量得到它在哪
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, UpdateTitleBarPassthrough);
+        }
     }
 
     /// <summary>侧栏的一页（建一次，重排时挪来挪去）。</summary>
@@ -413,7 +447,7 @@ internal sealed partial class SettingsWindow
         var label = new TextBlock
         {
             Text = title,
-            FontSize = 14,
+            FontSize = Theme.Size.Body,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
@@ -422,7 +456,7 @@ internal sealed partial class SettingsWindow
         var dot = new TextBlock
         {
             Text = WhatsNew.Label,
-            FontSize = 12,
+            FontSize = Theme.Size.Caption,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             Foreground = new SolidColorBrush(Theme.AccentTextColor),
             VerticalAlignment = VerticalAlignment.Center,
@@ -456,8 +490,8 @@ internal sealed partial class SettingsWindow
         return row;
     }
 
-    /// <summary>侧栏里此刻选中的那一页（插件的页从「插件」推进去：选中停在「插件」上）。</summary>
-    private string SelectedSidebarPage => SettingsSidebar.SidebarPage(_currentPage);
+    /// <summary>侧栏里此刻选中的那一页：点了还没换过去时是点的那一页（SettingsPick）；插件的页从「插件」推进去，选中停在「插件」上。</summary>
+    private string SelectedSidebarPage => SettingsSidebar.SidebarPage(_pick.Shown);
 
     /// <summary>
     /// 一行的底和字：选中 + 窗口在前台 = 强调色填充 + 强调色上的字；选中 + 在后台 = 中性浅灰；指上去不铺底（同 mac 侧栏，PLAN-v44 复查外壳 2）。
@@ -487,22 +521,6 @@ internal sealed partial class SettingsWindow
     /// <summary>强调色上的字：高对比度时是系统的高亮字色。</summary>
     internal static Brush OnAccentInk()
         => Theme.IsHighContrast ? Theme.Brush("Kitty.OnAccent", Theme.OnAccentColor) : new SolidColorBrush(Theme.OnAccentColor);
-
-    /// <summary>点了侧栏的一页（同 mac 侧栏的选中）：从子页、详情回到那一页的列表。</summary>
-    private void SelectPage(string tag)
-    {
-        if (_recordingAction is not null && tag != _currentPage)
-        {
-            return;
-        }
-
-        _serviceDetail = null;
-        _launcherSubpage = null;
-        _featuresPage = false;
-        FlushDetail();
-        _detail = null;
-        BuildPage(tag);
-    }
 
     /// <summary>
     /// 侧栏按此刻的样子重排（PLAN-v16 G2 / G3，同 mac SettingsRoot）：分组（中间两组带小标题、点标题收起 / 展开，收起了哪几组记在这台电脑），
@@ -587,7 +605,7 @@ internal sealed partial class SettingsWindow
         title.Children.Add(new TextBlock
         {
             Text = shown,
-            FontSize = 12,
+            FontSize = Theme.Size.Caption,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             Foreground = Theme.TertiaryText(),
             VerticalAlignment = VerticalAlignment.Center,
@@ -657,10 +675,19 @@ internal sealed partial class SettingsWindow
             PaintRow(row);
         }
 
-        var title = _titleOverride ?? PageTitle(_currentPage);
-        _toolbarTitle.Text = title;
-        Title = title;
+        UpdateTitle();
         UpdateSidebarTabStops(null);
+    }
+
+    /// <summary>工具栏的页名、窗口标题：推进去的子页、详情页写它自己的名字（详情页里改名时跟着改）。</summary>
+    private void UpdateTitle()
+    {
+        var title = _titleOverride ?? PageTitle(_currentPage);
+        if (_toolbarTitle.Text != title)
+        {
+            _toolbarTitle.Text = title;
+            Title = title;
+        }
     }
 
     /// <summary>

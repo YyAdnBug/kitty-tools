@@ -289,7 +289,7 @@ internal sealed partial class SettingsWindow
             addButton.Click += (_, _) => AddPendingReminder();
         }
 
-        var (headerTitle, hint) = AddDetailHeader(T("提醒"), Reminders.DisplayTitle(stored), headerIcon, addButton);
+        var (rename, hint) = AddDetailHeader(T("提醒"), Reminders.DisplayTitle(stored), headerIcon, addButton);
 
         // 没改过的示例提醒显示翻好的，不动它就照存的中文留着（同状态屏的详情、mac：只翻显示）
         var shownTitle = Reminders.DisplayTitle(draft);
@@ -787,7 +787,7 @@ internal sealed partial class SettingsWindow
 
             var problem = named ? Reminders.Problem(saving, DateTime.UtcNow) : T("标题空着：先留着原来的「{0}」", Reminders.DisplayTitle(saving));
             var statusTitle = saving.Alert == Reminder.Status ? presets.FirstOrDefault(preset => preset.Id == saving.StatusID) is { } chosen ? StatusPresets.DisplayTitle(chosen) : null : null;
-            headerTitle.Text = Reminders.DisplayTitle(saving);
+            rename(Reminders.DisplayTitle(saving));
             hint.Text = problem ?? Reminders.Summary(saving, DateTime.UtcNow, zone, statusTitle);
             hint.Foreground = problem is null ? Theme.SecondaryText() : Theme.Caution();
             if (addButton is not null)

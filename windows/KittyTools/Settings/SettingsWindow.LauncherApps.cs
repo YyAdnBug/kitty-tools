@@ -45,9 +45,8 @@ internal sealed partial class SettingsWindow
     private void BuildLauncherApps()
     {
         var settings = SettingsService.Current;
-        SetBack(T("启动器"), T("返回启动器设置"), () => OpenLauncherSubpage(null));
-        // 页头的色块用子页自己的（设置焕新 A4，和推进行同一个）；那一句照 mac AppAliasesPage（这一页最先是别名）
-        AddSubpageTitle(SettingsIndex.SubpageTitle("launcher", "apps"), T("给应用起个顺手的名字，在启动器里输入就能找到"), "launcher", "apps");
+        // 页头那一句照 mac AppAliasesPage（这一页最先是别名）
+        AddSubpageHeader("launcher", "apps", T("给应用起个顺手的名字，在启动器里输入就能找到"), gated: false);
         var apps = AppCatalog.Instance?.Apps ?? Array.Empty<LauncherItem>();
 
         // ---- 应用别名（PLAN-v27 B6，照 mac AppAliasesPage）：列出装着的应用，每行一个别名框；上面的框按名字或别名筛。

@@ -203,7 +203,7 @@ internal sealed partial class SettingsWindow
         var lastTitle = stored.Title;
         var dark = Theme.EffectiveTheme == ElementTheme.Dark;
         var headerIcon = new ContentControl { Width = 40, Height = 40, VerticalAlignment = VerticalAlignment.Center };
-        var (headerTitle, hint) = AddDetailHeader(T("状态屏"), StatusPresets.DisplayTitle(stored), headerIcon);
+        var (rename, hint) = AddDetailHeader(T("状态屏"), StatusPresets.DisplayTitle(stored), headerIcon);
         // 没改过的自带状态显示翻好的（英文界面里「马上回来」是 Be Right Back），不动它就照存的中文留着（同 mac：只翻显示）
         var shownTitle = StatusPresets.DisplayTitle(draft);
         var shownDetail = StatusPresets.DisplayDetail(draft) ?? string.Empty;
@@ -332,7 +332,7 @@ internal sealed partial class SettingsWindow
             }
 
             var problem = named ? StatusPresets.Problem(saving) : T("标题空着：先留着原来的「{0}」", StatusPresets.DisplayTitle(saving));
-            headerTitle.Text = StatusPresets.DisplayTitle(saving);
+            rename(StatusPresets.DisplayTitle(saving));
             hint.Text = problem ?? StatusPresets.Summary(saving);
             hint.Foreground = problem is null ? Theme.SecondaryText() : Theme.Caution();
             if (!ready)

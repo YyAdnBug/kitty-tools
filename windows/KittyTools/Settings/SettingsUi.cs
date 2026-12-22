@@ -1,6 +1,7 @@
 // 设置页的「行」和几个小零件（PLAN-v2 §3.4 / D4）：自己写，几十行，不引 CommunityToolkit。
 // 2026-12-11 起（PLAN-v44，推翻 PLAN-v7 U6）照 mac 的分组表单画：一行 = 标题（常规字重）+ 一句说明，右边是控件（开关 / 下拉 / 按钮）
-// 或一个箭头；相邻的行连成一个圆角框（GroupCards），行和行之间一条从文字那一列画起的细线；组标题在框上面、组的说明在框下面。
+// 或一个箭头；相邻的行连成一个圆角框（GroupCards），行和行之间一条从文字那一列画起的细线；组标题在框上面（列表的「+ −」贴在它右边）、组的说明在框下面。
+// 行尾、组标题旁的 ⓘ 平时藏着，指针停在那一行才出来（RevealsInfo，PLAN-v53）。页名只在窗口工具栏里，页头只有一句（PageLine）。
 // 卡上不放装饰图标；只有标明「这一项是谁」的才在最左边：推进行的 24 色块（设置焕新 A4）、功能开关的家族色块、翻译服务的 logo（leading）。
 // 全部颜色走主题资源，深浅色和高对比度自动跟着变。
 using System.Runtime.CompilerServices;
@@ -64,7 +65,7 @@ internal static class SettingsUi
             text.Children.Add(new TextBlock
             {
                 Text = description,
-                FontSize = Theme.FontSize("Kitty.FontSize.Label"),
+                FontSize = Theme.Size.Caption,
                 Foreground = problem ? Theme.Caution() : Theme.SecondaryText(),
                 TextWrapping = TextWrapping.Wrap,
             });
@@ -86,11 +87,13 @@ internal static class SettingsUi
         row.Children.Add(text);
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
+        Button? about = null;
         if (info is not null)
         {
             // ⓘ 在控件左边、间距 8（同 mac SettingRow：行尾、控件左边）
             var trailing = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = top ? VerticalAlignment.Top : VerticalAlignment.Center };
-            trailing.Children.Add(InfoButton(title, info));
+            about = InfoButton(title, info);
+            trailing.Children.Add(about);
             if (control is not null)
             {
                 trailing.Children.Add(control);
@@ -110,7 +113,7 @@ internal static class SettingsUi
             var chevron = new FontIcon
             {
                 Glyph = Glyphs.ChevronRight,
-                FontSize = Theme.FontSize("Kitty.FontSize.Body"),
+                FontSize = Theme.Size.Body,
                 Foreground = Theme.SecondaryText(),
             };
             Grid.SetColumn(chevron, column);
@@ -122,17 +125,26 @@ internal static class SettingsUi
         {
             Style = Theme.Style("Kitty.CardStyle"),
             Child = row,
-            IsHitTestVisible = enabled,
             Padding = new Thickness(12, 8, 12, 8),
             MinHeight = 38,
             Background = BoxBackground(),
         };
+        if (about is not null)
+        {
+            RevealsInfo(card, about);
+        }
+
         if (onClick is not null)
         {
             // Tapped（按下再松开、中间没拖动）：拖动排序的列表里按住卡拖走时不算点（以前用 PointerPressed，一按就打开了）；
             // 右键是卡上的菜单（RightTapped，不触发这里）。点在卡上的开关、按钮上时（Tapped 会冒泡上来）也不算点卡。
             card.Tapped += (_, e) =>
             {
+                if (IsOff(card))
+                {
+                    return;
+                }
+
                 for (var node = e.OriginalSource as DependencyObject;
                      node is not null && !ReferenceEquals(node, card);
                      node = VisualTreeHelper.GetParent(node))
@@ -153,7 +165,7 @@ internal static class SettingsUi
         Keep(card);
         if (!enabled)
         {
-            Dim(card, true);
+            SetEnabled(card, false);
         }
 
         return card;
@@ -458,7 +470,7 @@ internal static class SettingsUi
     /// <summary>点这张卡（同鼠标点它；不可点的返回 false）。</summary>
     public static bool Open(Border card)
     {
-        if (!Clicks.TryGetValue(card, out var action) || !card.IsHitTestVisible)
+        if (!Clicks.TryGetValue(card, out var action) || IsOff(card))
         {
             return false;
         }
@@ -510,7 +522,7 @@ internal static class SettingsUi
         {
             label = new TextBlock
             {
-                FontSize = Theme.FontSize("Kitty.FontSize.Label"),
+                FontSize = Theme.Size.Caption,
                 TextWrapping = TextWrapping.Wrap,
             };
             text.Children.Add(label);
@@ -535,45 +547,67 @@ internal static class SettingsUi
             ? label.Text
             : string.Empty;
 
-    /// <summary>原地改一张 <see cref="Card"/> 能不能点（和 Card 的 enabled 参数同一套：DisabledOpacity、不接点击）。</summary>
-    public static void SetEnabled(Border card, bool enabled)
+    /// <summary>
+    /// 原地改一行能不能用（和 Card 的 enabled 参数同一套：淡到 DisabledOpacity、不接点击）。带 ⓘ 的行照样收指针：说明变灰了也点得开
+    /// （mac InfoButton 不跟着 .disabled；控件由调用方用 SettingsWindow.SetControlsEnabled 停用，它跳过 ⓘ）。
+    /// </summary>
+    public static void SetEnabled(UIElement element, bool enabled)
     {
-        card.IsHitTestVisible = enabled;
-        Dim(card, !enabled);
+        element.IsHitTestVisible = enabled || HasInfo(element);
+        if (RowCard(element) is { } card)
+        {
+            if (enabled)
+            {
+                Off.Remove(card);
+            }
+            else
+            {
+                Off.AddOrUpdate(card, OffMark);
+            }
+        }
+
+        Dim(element, !enabled);
     }
 
-    /// <summary>标题后面的小标签（翻译服务行的「免费」）：和翻译浮窗目标语言上的「自动」同一个样子（强调色 0.16 底、强调色字、10 号半粗）。</summary>
+    /// <summary>这一行此刻停用着没有（功能关着、上一级开关关着）。</summary>
+    public static bool IsOff(Border card) => Off.TryGetValue(card, out _);
+
+    private static readonly object OffMark = new();
+
+    private static readonly ConditionalWeakTable<Border, object> Off = new();
+
+    /// <summary>标题后面的小标签（翻译服务行的「免费」）：和翻译浮窗目标语言上的「自动」同一个样子（强调色 0.16 底、强调色字、小号半粗）。</summary>
     public static Border Tag(string text)
     {
         var accent = Theme.AccentColor;
         return new Border
         {
-            Padding = new Thickness(4, 1, 4, 1),
-            CornerRadius = new CornerRadius(7),
+            Padding = new Thickness(5, 0, 5, 1),
+            CornerRadius = new CornerRadius(8),
             Background = new SolidColorBrush(Theme.Argb(41, accent.R, accent.G, accent.B)),
             VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock
             {
                 Text = text,
-                FontSize = 10,
+                FontSize = Theme.Size.Caption,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = new SolidColorBrush(Theme.AccentTextColor),
             },
         };
     }
 
-    /// <summary>新功能的「新」（mac NewTag）：强调色细描边的小胶囊、强调色的字（10 号半粗），不铺底。读屏跟着标题读。</summary>
+    /// <summary>新功能的「新」（mac NewTag）：强调色细描边的小胶囊、强调色的字（小号半粗、左右 5），不铺底。读屏跟着标题读。</summary>
     public static Border NewTag() => new()
     {
-        Padding = new Thickness(4, 0, 4, 1),
-        CornerRadius = new CornerRadius(7),
+        Padding = new Thickness(5, 0, 5, 1),
+        CornerRadius = new CornerRadius(8),
         BorderBrush = new SolidColorBrush(Theme.AccentColor),
         BorderThickness = new Thickness(1),
         VerticalAlignment = VerticalAlignment.Center,
         Child = new TextBlock
         {
             Text = Core.WhatsNew.Label,
-            FontSize = 10,
+            FontSize = Theme.Size.Caption,
             FontWeight = FontWeights.SemiBold,
             Foreground = new SolidColorBrush(Theme.AccentTextColor),
         },
@@ -618,8 +652,8 @@ internal static class SettingsUi
     }
 
     /// <summary>
-    /// 卡片右侧的分段按钮（mac .pickerStyle(.segmented)：2–3 个短选项，2026-11-17 用户「mac 上是按钮选择」）。
-    /// WinUI 没有分段控件：一排 ToggleButton 放在浅底圆角槽里，选中那个是强调色底（ToggleButton 自己的选中态），
+    /// 卡片右侧的分段按钮（mac .accentSegmented()：2–3 个短选项，2026-11-17 用户「mac 上是按钮选择」）。
+    /// WinUI 没有分段控件：一排 ToggleButton 放在浅底圆角槽里，选中那段是强调色填充 + 强调色上的字（macOS 26 起的样子，换强调色跟着变，PLAN-v53），
     /// 点已选中的不取消；←→ 换选项。读屏按「名字：选项」读每一个，选没选中读开关状态。
     /// </summary>
     public static FrameworkElement Segmented(string[] items, int selected, Action<int> changed, string automationName)
@@ -647,14 +681,13 @@ internal static class SettingsUi
         for (var index = 0; index < items.Length; index++)
         {
             var at = index;
-            // mac 的分段（PLAN-v44）：选中那一段是一块浮起来的中性色（浅色白、深色白 18%）、字是正文色，不是强调色底；
-            // 高 24、字 13。WinUI 没有分段控件，ToggleButton 用轻量样式的键换掉选中 / 指上去的底色。
+            // WinUI 没有分段控件，ToggleButton 用轻量样式的键换掉选中 / 指上去的底色
             var button = new ToggleButton
             {
                 Content = items[index],
                 MinWidth = 48,
                 MinHeight = 24,
-                FontSize = 13,
+                FontSize = Theme.Size.Body,
                 Padding = new Thickness(10, 2, 10, 3),
                 BorderThickness = new Thickness(0),
                 Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
@@ -698,12 +731,12 @@ internal static class SettingsUi
         return slot;
     }
 
-    /// <summary>分段里一段的样子（mac 分段：选中是浮起的中性色块、字是正文色；没选中透明、指上去淡淡一层）。</summary>
+    /// <summary>分段里一段的样子（macOS 26 起：选中是强调色填充、字是强调色上的字；没选中透明、指上去淡淡一层）。高对比度时是系统的高亮色。</summary>
     private static void SegmentLook(ToggleButton button)
     {
-        var dark = Theme.EffectiveTheme == ElementTheme.Dark;
         var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        var chosen = Theme.Brush("Kitty.Settings.Segment", dark ? Theme.Argb(46, 255, 255, 255) : Theme.Argb(255, 255, 255, 255));
+        var chosen = SettingsWindow.AccentFill();
+        var onChosen = SettingsWindow.OnAccentInk();
         var ink = Theme.PrimaryText();
         var hover = Theme.Brush("Kitty.Fill.Hover", Theme.Argb(10, 0, 0, 0));
         foreach (var key in new[] { "ToggleButtonBackground", "ToggleButtonBackgroundDisabled", "ToggleButtonBorderBrush", "ToggleButtonBorderBrushPointerOver",
@@ -722,7 +755,13 @@ internal static class SettingsUi
         }
 
         foreach (var key in new[] { "ToggleButtonForegroundChecked", "ToggleButtonForegroundCheckedPointerOver", "ToggleButtonForegroundCheckedPressed",
-                     "ToggleButtonForeground", "ToggleButtonForegroundPointerOver", "ToggleButtonForegroundPressed" })
+                     "ToggleButtonForegroundCheckedDisabled" })
+        {
+            button.Resources[key] = onChosen;
+        }
+
+        foreach (var key in new[] { "ToggleButtonForeground", "ToggleButtonForegroundPointerOver", "ToggleButtonForegroundPressed",
+                     "ToggleButtonForegroundDisabled" })
         {
             button.Resources[key] = ink;
         }
@@ -797,31 +836,46 @@ internal static class SettingsUi
     }
 
     /// <summary>
-    /// 分组标题（一组行上面那行，mac 分组表单的 Section header：13 半粗 → Windows 14，和框里的文字同一条左边线）；
-    /// info：解释一整组的话放在标题右边的 ⓘ 里（PLAN-v28 X6，原来的页脚）。
+    /// 分组标题（一组行上面那行，mac 分组表单的 Section header：正文字号半粗，和框里的文字同一条左边线）；
+    /// info：解释一整组的话放在标题右边的 ⓘ 里（PLAN-v28 X6，原来的页脚），指针停在这一整条的任何地方才露出来；
+    /// trailing：贴在右边的东西——列表的「+ −」（mac .listEditing，PLAN-v53：原来在列表下面单独一条），先加标题后加列表，Tab 先到「+」再进列表。
     /// </summary>
-    public static UIElement Section(string title, string? subtitle = null, string? info = null)
+    public static UIElement Section(string title, string? subtitle = null, string? info = null, FrameworkElement? trailing = null)
     {
-        var panel = new StackPanel { Spacing = 2, Margin = new Thickness(12, 12, 12, 0) };
-        var heading = new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
+        // 透明底：整条宽都收指针（ⓘ 停上去才露）
+        var panel = new StackPanel { Spacing = 2, Margin = new Thickness(12, 12, 12, 0), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+        var heading = new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, FontSize = Theme.Size.Body, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetHeadingLevel(heading, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
-        if (info is null)
+        FrameworkElement line = heading;
+        if (info is not null)
         {
-            panel.Children.Add(heading);
+            var about = InfoButton(title, info);
+            line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { heading, about } };
+            RevealsInfo(panel, about);
         }
-        else
+
+        if (trailing is not null)
         {
-            var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            line.Children.Add(heading);
-            line.Children.Add(InfoButton(title, info));
-            panel.Children.Add(line);
+            // 标题靠左、按钮贴右边（mac HStack + Spacer(minLength: 8)）
+            trailing.HorizontalAlignment = HorizontalAlignment.Right;
+            trailing.VerticalAlignment = VerticalAlignment.Center;
+            line.VerticalAlignment = VerticalAlignment.Center;
+            var row = new Grid { ColumnSpacing = 8 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(line);
+            Grid.SetColumn(trailing, 1);
+            row.Children.Add(trailing);
+            line = row;
         }
+
+        panel.Children.Add(line);
         if (!string.IsNullOrEmpty(subtitle))
         {
             panel.Children.Add(new TextBlock
             {
                 Text = subtitle,
-                FontSize = 12,
+                FontSize = Theme.Size.Caption,
                 Foreground = Theme.SecondaryText(),
                 TextWrapping = TextWrapping.Wrap,
             });
@@ -830,9 +884,23 @@ internal static class SettingsUi
         return panel;
     }
 
+    /// <summary>ⓘ 的记号（SetControlsEnabled 认出它就跳过：功能关着时说明照样点得开）。</summary>
+    private const string InfoTag = "KittyInfo";
+
+    public static bool IsInfo(UIElement element) => element is Button { Tag: InfoTag };
+
+    /// <summary>这一块里有没有 ⓘ（页是代码建的，Panel / Border 往下找就够）。</summary>
+    public static bool HasInfo(UIElement? element) => element switch
+    {
+        Button button => IsInfo(button),
+        Panel panel => panel.Children.Any(HasInfo),
+        Border border => HasInfo(border.Child),
+        _ => false,
+    };
+
     /// <summary>
-    /// 行尾、组标题旁边的 ⓘ（PLAN-v28 X6，mac InfoButton）：Segoe 的信息符号、次要字色、没有底；点开一个浮层，里面的字能选（宽 280、内边距 12）。
-    /// 读屏名「「行名」的说明」，HelpText 是全文：不点开也听得到。
+    /// 行尾、组标题旁边的 ⓘ（PLAN-v28 X6，mac InfoButton）：Segoe 的信息符号、次要字色、没有底；点开一个浮层，里面的字能选（宽 280、内边距 12），只有一句说明，
+    /// 不演什么。读屏名「「行名」的说明」，HelpText 是全文：不点开也听得到。平时藏着、位置照占，由 RevealsInfo 露出来；没挂它的地方一直露着。
     /// </summary>
     public static Button InfoButton(string rowTitle, string text)
     {
@@ -842,12 +910,13 @@ internal static class SettingsUi
             TextWrapping = TextWrapping.Wrap,
             IsTextSelectionEnabled = true,
             MaxWidth = 280,
-            FontSize = 13,
+            FontSize = Theme.Size.Body,
         };
         var flyout = new Flyout { Content = body, Placement = FlyoutPlacementMode.Bottom };
         var button = new Button
         {
-            Content = new FontIcon { Glyph = Glyphs.Info, FontSize = 13 },
+            Tag = InfoTag,
+            Content = new FontIcon { Glyph = Glyphs.Info, FontSize = 14 },
             Padding = new Thickness(5),
             MinWidth = 0,
             MinHeight = 0,
@@ -860,6 +929,58 @@ internal static class SettingsUi
         AutomationProperties.SetName(button, T("「{0}」的说明", rowTitle));
         AutomationProperties.SetHelpText(button, text);
         return button;
+    }
+
+    /// <summary>
+    /// 这一行（或组标题那一整条）里的 ⓘ 平时藏着，指针停在行里的任何地方才露出来（mac revealsInfo，用户：一页七八个 ⓘ「很干扰视觉」）：
+    /// 藏着时位置照占，露出来控件不挪、不淡入。说明正开着、键盘焦点落在它上面、开着读屏时一直露着
+    /// （mac 是开着「键盘导航」时全露；Windows 没有那个总开关，Tab 本来就走得到按钮，换成走到哪个露哪个）。
+    /// </summary>
+    public static void RevealsInfo(FrameworkElement row, Button info)
+    {
+        var hovering = false;
+        var open = false;
+        var focused = false;
+        void Update() => info.Opacity = hovering || open || focused || ScreenReader.IsOn ? 1 : 0;
+        void Hover(bool on)
+        {
+            if (hovering != on)
+            {
+                hovering = on;
+                Update();
+            }
+        }
+
+        row.PointerEntered += (_, _) => Hover(true);
+        // 说明收起来时指针可能还在行上，那一下没有 PointerEntered
+        row.PointerMoved += (_, _) => Hover(true);
+        row.PointerExited += (_, _) => Hover(false);
+        row.PointerCanceled += (_, _) => Hover(false);
+        info.GotFocus += (_, _) =>
+        {
+            focused = info.FocusState == FocusState.Keyboard;
+            Update();
+        };
+        info.LostFocus += (_, _) =>
+        {
+            focused = false;
+            Update();
+        };
+        if (info.Flyout is { } flyout)
+        {
+            flyout.Opened += (_, _) =>
+            {
+                open = true;
+                Update();
+            };
+            flyout.Closed += (_, _) =>
+            {
+                open = false;
+                Update();
+            };
+        }
+
+        Update();
     }
 
     /// <summary>
@@ -891,7 +1012,7 @@ internal static class SettingsUi
         }
 
         // › 和正文一样大（mac chevron.forward 跟着正文字号）
-        trailing.Children.Add(new FontIcon { Glyph = Glyphs.ChevronRight, FontSize = Theme.FontSize("Kitty.FontSize.Body"), Foreground = Theme.TertiaryText(),
+        trailing.Children.Add(new FontIcon { Glyph = Glyphs.ChevronRight, FontSize = Theme.Size.Body, Foreground = Theme.TertiaryText(),
             VerticalAlignment = VerticalAlignment.Center });
         var card = Card(title, detail, trailing, tag: tag, leading: leading);
         // 色块和字之间 10（mac HStack(spacing: 10)；别的行没有色块，照旧 14）
@@ -949,7 +1070,7 @@ internal static class SettingsUi
         var button = new Button
         {
             Content = text,
-            FontSize = 13,
+            FontSize = Theme.Size.Body,
             Padding = new Thickness(14, 4, 14, 5),
             MinHeight = 26,
             FontWeight = FontWeights.Medium,
@@ -982,11 +1103,11 @@ internal static class SettingsUi
         var edge = PeekingCat.EdgeFor(catWidth);
         var paws = PeekingCat.HeightFor(catWidth) - edge;
         var body = new StackPanel { Spacing = 6, Padding = new Thickness(16, paws + 6, 16, 14) };
-        body.Children.Add(new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
+        body.Children.Add(new TextBlock { Text = title, FontSize = Theme.Size.Title, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
         body.Children.Add(new TextBlock
         {
             Text = detail,
-            FontSize = 12,
+            FontSize = Theme.Size.Body,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
             TextAlignment = TextAlignment.Center,
@@ -1055,27 +1176,98 @@ internal static class SettingsUi
     public static UIElement Footnote(string text) => new TextBlock
     {
         Text = text,
-        // 比行的副标题（12）小一号（mac 页脚 10、副标题 11）
-        FontSize = 11,
+        FontSize = Theme.Size.Caption,
         Foreground = Theme.SecondaryText(),
         TextWrapping = TextWrapping.Wrap,
         Margin = new Thickness(12, 0, 12, 4),
     };
 
     /// <summary>
-    /// 页头（mac PageHeader / DetailHeader，PLAN-v44）：40 的家族色块 + 标题（mac title2 17 → 18 半粗，PLAN-v7 §2 的换算）+ 一句说明（callout → 13 次要字色，放不下折行）、
-    /// 竖向居中；trailing 放在最右边（功能页的总开关，设置焕新 A3）。glyph 是这一页自己的符号（和侧栏同一个）。
+    /// 页头（PLAN-v53，mac 0.12.0 PageHeader / DetailHeader；用户：「每个页面的 title 好像都重复了，只保留顶部的」）：一句说明或现在的状态
+    /// （正文字号、次要字色，problem 时橙字）+ 行尾的控件（功能的总开关、整页是列表时的「+」、还没存的提醒的「添加」），之间 12。
+    /// **页名不画**（在窗口工具栏里），只给读屏：整块是一级标题，名字 = 页名、值 = 那一句。
+    /// icon：只有这一项自己的图才画（翻译服务的标志、提醒和状态的表情、网站图标、插件的色块，40 见方）；子页那种家族色块不画（推进行上已经有）。
+    /// maxLines：列表页的说明不限行（0）；推进去的页最多两行、尾部截断。
     /// </summary>
-    /// <remarks>family：色块的家族色（子页用它那一页的，不按标题认）；problem：那句说明是问题（子页页头的状态，橙字）。</remarks>
-    /// <remarks>title、subtitle 是翻过的字；不给 family 时按中文页名认（FamilyOfPage），英文界面里认不出就是灰的——调用方给 family（PLAN-v37）。</remarks>
-    public static UIElement Header(string title, string subtitle, string? glyph = null, string? family = null, bool problem = false,
-        FrameworkElement? trailing = null, FrameworkElement? tile = null)
+    public static PageLineView PageLine(string name, string? line, bool problem = false, FrameworkElement? icon = null, FrameworkElement? trailing = null, int maxLines = 0)
+    {
+        var text = new TextBlock
+        {
+            Text = line ?? string.Empty,
+            FontSize = Theme.Size.Body,
+            Foreground = problem ? Theme.Caution() : Theme.SecondaryText(),
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        if (maxLines > 0)
+        {
+            text.MaxLines = maxLines;
+            text.TextTrimming = TextTrimming.CharacterEllipsis;
+        }
+
+        var row = new Grid { ColumnSpacing = 12 };
+        // 没有图标时不建那一列：空列也会吃一份 ColumnSpacing，那一句就缩进去了
+        if (icon is not null)
+        {
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            icon.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(icon);
+        }
+
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(text, row.ColumnDefinitions.Count - 1);
+        row.Children.Add(text);
+        if (trailing is not null)
+        {
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            trailing.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(trailing, row.ColumnDefinitions.Count - 1);
+            row.Children.Add(trailing);
+        }
+
+        AutomationProperties.SetHeadingLevel(text, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
+        return new PageLineView(row, text, name);
+    }
+
+    /// <summary>页头那一行：View 放进页头，Text 是那一句（详情页边打字边换）；读屏念「名字，那一句」，名字、那一句哪个换了都跟着。</summary>
+    public sealed class PageLineView
+    {
+        private string _name;
+
+        internal PageLineView(Grid view, TextBlock text, string name)
+        {
+            View = view;
+            Text = text;
+            _name = name;
+            text.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) => Speak());
+            Speak();
+        }
+
+        public Grid View { get; }
+
+        public TextBlock Text { get; }
+
+        /// <summary>改名：页头不画名字（在工具栏里），只换读屏念的。</summary>
+        public void Rename(string name)
+        {
+            _name = name;
+            Speak();
+        }
+
+        private void Speak() => AutomationProperties.SetName(Text, Text.Text.Length > 0 ? T("{0}，{1}", _name, Text.Text) : _name);
+    }
+
+    /// <summary>
+    /// 表单的页头（「高级…」、导出、导入：盖在页面上的那几张没有工具栏，标题自己画；mac 的 sheet 页头：40 的家族色块 + 15 半粗的标题）+ 一句说明，竖向居中。
+    /// </summary>
+    /// <remarks>title、subtitle 是翻过的字，family 是色块的家族（Theme.Family.For 认的键）。</remarks>
+    public static UIElement Header(string title, string subtitle, string? glyph = null, string? family = null)
     {
         var texts = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         var heading = new TextBlock
         {
             Text = title,
-            FontSize = 18,
+            FontSize = Theme.Size.Title,
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
@@ -1084,12 +1276,11 @@ internal static class SettingsUi
         texts.Children.Add(heading);
         if (!string.IsNullOrEmpty(subtitle))
         {
-            // 一句、放不下折行（mac PageHeader 那一句不限行）
             texts.Children.Add(new TextBlock
             {
                 Text = subtitle,
-                FontSize = 13,
-                Foreground = problem ? Theme.Caution() : Theme.SecondaryText(),
+                FontSize = Theme.Size.Caption,
+                Foreground = Theme.SecondaryText(),
                 TextWrapping = TextWrapping.Wrap,
             });
         }
@@ -1097,40 +1288,13 @@ internal static class SettingsUi
         var row = new Grid { ColumnSpacing = 12, MinHeight = 40 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var block = tile ?? KindTile.Create(family ?? FamilyOfPage(title), glyph ?? FeatureIcons.General, 40);
+        var block = KindTile.Create(family ?? "general", glyph ?? FeatureIcons.General, 40);
         block.VerticalAlignment = VerticalAlignment.Center;
         row.Children.Add(block);
         Grid.SetColumn(texts, 1);
         row.Children.Add(texts);
-        if (trailing is not null)
-        {
-            trailing.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(trailing, 2);
-            row.Children.Add(trailing);
-        }
-
         return row;
     }
-
-    private static string FamilyOfPage(string title) => title switch
-    {
-        "快捷键" => "shortcut",
-        "剪贴板" or "片段" => "clipboard",
-        "翻译" => "translate",
-        "启动器" => "launcher",
-        "截图" or "录制" => "capture",
-        // PLAN-v20：后加的几页照侧栏的家族色（以前漏了，页头是灰的）
-        "便签" => "notes",
-        "提醒" => "reminders",
-        "状态屏" => "statusScreen",
-        "保持唤醒" => "keepAwake",
-        "睡眠关蓝牙" => "bluetoothSnooze",
-        "平滑滚动" => "smoothScroll",
-        "App 快捷键" => "shortcut",
-        "资源管理器右键" => "finderMenu",
-        _ => "general",
-    };
 
     /// <summary>一个键一个键帽（快捷键页用）：强调色底的小方块。</summary>
     public static UIElement KeyCaps(string shortcut)

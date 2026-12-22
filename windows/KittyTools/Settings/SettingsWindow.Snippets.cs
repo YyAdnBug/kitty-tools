@@ -40,24 +40,6 @@ internal sealed partial class SettingsWindow
         var expands = settings.ClipboardSnippetExpand;
         // 「关键词」在输入框上是单数（Keyword）：节标题用 mac 的显式键（Keywords）
         _content.Children.Add(SettingsUi.Section(L10n.Id("snippets.keywords", "关键词")));
-        // 演示舞台（mac 0.11.0 SnippetExpandDemo）：「关键词」这一组的第一行（和开关在同一个框里，中间一道细线，不钉在页头）；
-        // 滚到看得见时演一遍（滚出去再滚回来再演），停在开关上一直演，拨了演一遍
-        var demo = SettingsDemo.SnippetExpand();
-        _content.Children.Add(SettingsUi.Row(demo.View));
-        _pageStops.Add(demo.Stop);
-        var inView = false;
-        demo.View.EffectiveViewportChanged += (_, args) =>
-        {
-            var viewport = args.EffectiveViewport;
-            var visible = !viewport.IsEmpty && viewport.Width > 0 && viewport.Height > 0 && viewport.Y < demo.View.ActualHeight && viewport.Y + viewport.Height > 0;
-            if (visible && !inView)
-            {
-                demo.PlayTour();
-            }
-
-            inView = visible;
-        };
-
         // 设了关键词的片段：按关键词排；同一个关键词有几条（同步合进来的）写「重复」，打出来时用最近用过的那条
         var keyed = store.Items
             .Where(item => item is { Kind: ClipKind.Text, Snippet: true, Keyword: not null })
@@ -67,7 +49,7 @@ internal sealed partial class SettingsWindow
             .Where(group => group.Count() > 1)
             .Select(group => group.Key)
             .ToHashSet(StringComparer.Ordinal);
-        // 跟着开关出没的几行（mac $expands.revealsRows）：开关一拨原地露出 / 收起，不整页重建（舞台接着演）
+        // 跟着开关出没的几行（mac $expands.revealsRows）：开关一拨原地露出 / 收起，不整页重建
         var keyRows = new List<UIElement>();
         TextBlock? emptyHint = null;
         UIElement? duplicates = null;
@@ -89,7 +71,7 @@ internal sealed partial class SettingsWindow
             }
         }
 
-        DemoHover(Anchor("snippets.expand", AddToggle(T("打关键词展开片段"), T("在任何程序里打出片段的关键词，换成片段的内容"),
+        Anchor("snippets.expand", AddToggle(T("打关键词展开片段"), T("在任何程序里打出片段的关键词，换成片段的内容"),
             expands,
             isOn =>
             {
@@ -100,10 +82,8 @@ internal sealed partial class SettingsWindow
                 {
                     Reveal(keyRows.ToArray());
                 }
-
-                demo.Changed("expand");
             },
-            T("关键词在面板里设：新建片段时填上，已有的片段在 Ctrl+K 里选「关键词…」。打完关键词的最后一个字就展开，前面紧挨着字母或数字时不展开；密码框里、输入法正在打拼音时不展开。只在内存里留最近打的十几个字用来比对，不存盘、不上传、不写进日志；没有片段设关键词时完全不听键盘。"))), demo, "expand");
+            T("关键词在面板里设：新建片段时填上，已有的片段在 Ctrl+K 里选「关键词…」。打完关键词的最后一个字就展开，前面紧挨着字母或数字时不展开；密码框里、输入法正在打拼音时不展开。只在内存里留最近打的十几个字用来比对，不存盘、不上传、不写进日志；没有片段设关键词时完全不听键盘。")));
 
         foreach (var item in keyed)
         {
@@ -181,9 +161,9 @@ internal sealed partial class SettingsWindow
         AddAdvancedHeader("snippets");
         var settings = SettingsService.Current;
         settings.ClipboardSnippetExcluded ??= settings.ClipboardExcludedApps.ToList();
-        _content.Children.Add(Anchor("snippets.excluded", (FrameworkElement)SettingsUi.Section(T("在这些应用里不展开片段"), null,
-            T("列表里的程序在前台时，打关键词照原样留着。密码框不用放进来：焦点在密码框里时本来就不展开。默认放着几个密码管理器。"))));
-        BuildExcludedApps(settings.ClipboardSnippetExcluded, "snippets", T("在所有程序里都展开"));
+        AddAppList("snippets.excluded", T("在这些应用里不展开片段"),
+            T("列表里的程序在前台时，打关键词照原样留着。密码框不用放进来：焦点在密码框里时本来就不展开。默认放着几个密码管理器。"),
+            settings.ClipboardSnippetExcluded, "snippets", T("在所有程序里都展开"));
     }
 
     /// <summary>新建（id 是 null）/ 编辑一条片段：打开剪贴板面板里现成的编辑框；回到设置窗时这一页按改过的重建。</summary>

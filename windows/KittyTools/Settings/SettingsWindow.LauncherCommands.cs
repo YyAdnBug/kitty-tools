@@ -123,7 +123,6 @@ internal sealed partial class SettingsWindow
         _commandFilter = string.Empty;
         _commandOnly = onlyCommand;
         BuildPage("launcher");
-        _scroll.ChangeView(null, 0, null, disableAnimation: true);
     }
 
     /// <summary>
@@ -133,8 +132,7 @@ internal sealed partial class SettingsWindow
     /// </summary>
     private void BuildLauncherCommands()
     {
-        SetBack(T("启动器"), T("返回启动器设置"), () => OpenLauncherSubpage(null));
-        AddSubpageTitle(T("命令和别名"), T("改在启动器里要打的词，关掉用不上的"), "launcher", "commands");
+        AddSubpageHeader("launcher", "commands", T("改在启动器里要打的词，关掉用不上的"), gated: false);
 
         var search = new TextBox { PlaceholderText = T("按名字或别名找"), Text = _commandFilter };
         AutomationProperties.SetName(search, T("搜索命令"));

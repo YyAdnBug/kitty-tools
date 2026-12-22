@@ -66,7 +66,6 @@ internal sealed partial class SettingsWindow
         Log.Info("settings.translate.build-start");
         var settings = SettingsService.Current;
         AddHeader(PageHeader("translate"));
-        AddPreview(SettingsPreview.Scene.Translate, Feature.Translate);
         // 总开关在页头（设置焕新 A3）；历史的保留、导出清空和按键那几行功能关着也能用。
         AddFeatureToggle(Feature.Translate);
         // 浮窗位置（PLAN-v44，同 mac 44d44fe1：从「行为」挪到第一组、页头预览底下；三张缩略图）
@@ -414,7 +413,6 @@ internal sealed partial class SettingsWindow
         _serviceDetail = id;
         _focusServiceKey = focusKey;
         BuildPage("translate");
-        _scroll.ChangeView(null, 0, null, disableAnimation: true);
     }
 
     private void CloseServiceDetail()

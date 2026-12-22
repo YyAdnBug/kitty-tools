@@ -29,7 +29,6 @@ internal sealed partial class SettingsWindow
     {
         _detail = (page, id);
         BuildDetailPage(page);
-        _scroll.ChangeView(null, 0, null, disableAnimation: true);
     }
 
     /// <summary>
@@ -87,46 +86,24 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>
-    /// 详情页的页头：工具栏的 ‹ 回上一页、标题（跟着改）、一行状态（有问题时橙字），钉在表单上面（同页头）。
-    /// trailing：行尾的东西（还没存的提醒那颗「添加」，mac DetailHeader 的 trailing）。
+    /// 详情页的页头（mac DetailHeader，PLAN-v53）：工具栏的 ‹ 回上一页和这一项的名字（跟着改），页头是这一项自己的图（表情、网站图标、插件的色块）+ 一句状态
+    /// （有问题时橙字），钉在表单上面。trailing：行尾的东西（还没存的提醒那颗「添加」）。
+    /// Rename：名字改了调它——工具栏、窗口标题、读屏念的一起换（名字空着时照旧写原来的，由调用方给）。
     /// </summary>
-    private (TextBlock Title, TextBlock Status) AddDetailHeader(string backTitle, string title, UIElement? icon = null, FrameworkElement? trailing = null)
+    private (Action<string> Rename, TextBlock Status) AddDetailHeader(string backTitle, string title, FrameworkElement? icon = null, FrameworkElement? trailing = null)
     {
         SetBack(backTitle, T("返回{0}", backTitle), () => CloseDetail());
-        var titleText = new TextBlock
-        {
-            Text = title,
-            FontSize = 20,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-        };
-        AutomationProperties.SetHeadingLevel(titleText, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
-        var status = new TextBlock { FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = Theme.SecondaryText() };
-        AutomationProperties.SetLiveSetting(status, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
-        var texts = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { titleText, status } };
-        // 同页头的位置和大小（mac DetailHeader 和 PageHeader 共用一套边距：推进时图标和标题原地换，不跳）
-        var row = new Grid { ColumnSpacing = 12, MinHeight = 40 };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        if (icon is not null)
-        {
-            row.Children.Add(icon);
-        }
-
-        Grid.SetColumn(texts, 1);
-        row.Children.Add(texts);
-        if (trailing is not null)
-        {
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            trailing.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(trailing, 2);
-            row.Children.Add(trailing);
-        }
-
-        AddHeader(row);
+        var line = SettingsUi.PageLine(title, string.Empty, icon: icon, trailing: trailing, maxLines: 2);
+        AutomationProperties.SetLiveSetting(line.Text, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        AddHeader(line.View);
         _titleOverride = title;
-        _detailStatusForProbe = status;
-        return (titleText, status);
+        _detailStatusForProbe = line.Text;
+        return (name =>
+        {
+            line.Rename(name);
+            _titleOverride = name;
+            UpdateTitle();
+        }, line.Text);
     }
 
     /// <summary>

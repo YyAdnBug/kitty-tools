@@ -22,7 +22,7 @@ internal sealed partial class SettingsWindow
     private string? _subpageOwner;
 
     /// <summary>这一页上登记过的行（SettingsIndex 的 id → 那一行），搜索、别处直达时滚到它、描一圈。</summary>
-    private readonly Dictionary<string, FrameworkElement> _anchors = new(StringComparer.Ordinal);
+    private Dictionary<string, FrameworkElement> _anchors => _page.Anchors;
 
     private void SetSubpage(string page, string? sub)
     {
@@ -30,18 +30,18 @@ internal sealed partial class SettingsWindow
         _subpageOwner = page;
     }
 
-    /// <summary>推进 / 退出一个子页（sub = null 回到页本身），滚回顶上。</summary>
+    /// <summary>
+    /// 推进 / 退出一个子页（sub = null 回到页本身）：推进去从顶上开始，返回时停在原来滚到的地方（ScrollTarget）；「高级…」是盖在页面上的表单，
+    /// 开、关它时底下的页面不动。
+    /// </summary>
     private void OpenSubpage(string page, string? sub)
     {
-        // 「高级…」是盖在页面上的表单：开、关它时底下的页面不滚回顶上
-        var sheet = sub == SettingsIndex.Advanced || _subpage == SettingsIndex.Advanced;
         SetSubpage(page, sub);
         _commandFilter = string.Empty;
+        _commandOnly = null;
+        // 删掉了的选项改回默认以后，换一层回来就没有了（mac RetiredRows 跟着视图重建）
+        _retiredShown.Clear();
         BuildPage(page);
-        if (!sheet)
-        {
-            _scroll.ChangeView(null, 0, null, disableAnimation: true);
-        }
     }
 
     /// <summary>登记一行（SettingsIndex 的 id）：返回原样，好直接包在 Children.Add 里。</summary>
@@ -52,11 +52,13 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>
-    /// 子页的页头（mac SubpageForm 的 DetailHeader）：工具栏的 ‹ 回上一层（Alt + ← 也行）、子页自己的色块（设置焕新 A4，SubpageLook）+ 子页名 +
-    /// 一句现在的状态，钉在表单上面。功能关着时下面变灰，同页面（管数据的那几行各自 Ungated）。
+    /// 子页的页头（mac SubpageForm 的 DetailHeader，PLAN-v53）：工具栏的 ‹ 回上一层（Alt + ← 也行）和子页名，页头只剩一句现在的状态，钉在表单上面；
+    /// 子页的色块在推进行上，这里不画。功能关着时下面变灰，同页面（管数据的那几行各自 Ungated）。
     /// 建「高级…」表单的时候不画（表单自己有页头），只记从哪一行起跟着功能变灰。
+    /// gated = false：功能关着也不灰的子页（mac 只有网页搜索、脚本命令两页 .gated(by: .launcher)；应用别名、命令和别名、怎么写脚本不灰）。
     /// </summary>
-    private void AddSubpageHeader(string page, string sub, string status, bool problem = false)
+    /// <remarks>trailing：页头行尾的东西（整页就是一张列表的，它的「+」放这里）。</remarks>
+    private void AddSubpageHeader(string page, string sub, string status, bool problem = false, FrameworkElement? trailing = null, bool gated = true)
     {
         if (!_buildingSheet)
         {
@@ -65,12 +67,11 @@ internal sealed partial class SettingsWindow
             var back = parent is null ? SettingsIndex.PageTitle(page) : SettingsIndex.SubpageTitle(page, parent);
             SetBack(back, T("返回{0}设置", back), () => OpenSubpage(page, parent));
             var title = SettingsIndex.SubpageTitle(page, sub);
-            var (family, glyph) = SubpageLook(page, sub);
-            AddHeader(SettingsUi.Header(title, status, glyph, family, problem));
+            AddHeader(SettingsUi.PageLine(title, status, problem, trailing: trailing, maxLines: 2).View);
             _titleOverride = title;
         }
 
-        if (Features.ForPage(page) is { } feature)
+        if (gated && Features.ForPage(page) is { } feature)
         {
             _gateFeature = feature;
             _gateFrom = _content.Children.Count;
@@ -81,46 +82,35 @@ internal sealed partial class SettingsWindow
     private void AddAdvancedHeader(string page) => AddSubpageHeader(page, SettingsIndex.Advanced, string.Empty);
 
     /// <summary>
-    /// 推进行、子页页头的色块（设置焕新 A4，mac SettingsSubpage.symbol / color：页内的子页用这一页的家族色、各自换符号；
-    /// 通用的子页颜色照 mac 挑）。符号是 Segoe 里意思对得上的那个（mac 的 SF 符号在 Windows 上不能用）。
+    /// 推进行行首的色块（mac SettingsSubpage.symbol / color：颜色就是这一页的，各自换符号；2026-12-22 界面做减法 A1 起通用的子页也不再一行一个颜色）。
+    /// 符号是 Segoe 里意思对得上的那个（mac 的 SF 符号在 Windows 上不能用）。
     /// </summary>
-    private static (string Family, string Glyph) SubpageLook(string page, string sub) => (page, sub) switch
+    private static (string Family, string Glyph) SubpageLook(string page, string sub) => (FamilyForPage(page), (page, sub) switch
     {
-        ("general", "features") => ("general", "\uE80A"),
-        // 权限（mac hand.raised.fill、剪贴板的家族色）：Segoe 的 Permissions
-        ("general", "permissions") => ("clipboard", "\uE8D7"),
-        ("general", "sync") => ("url", Glyphs.Update),
-        ("general", "backup") => ("translate", Glyphs.History),
-        ("general", "home") => ("search", Glyphs.Home),
-        ("screenshot", "history") => ("capture", FeatureIcons.ScreenshotHistory),
-        ("translate", "lookup") => ("translate", "\uE82D"),
-        ("translate", "history") => ("translate", Glyphs.Clock),
-        ("launcher", "apps") => ("launcher", Glyphs.App),
-        ("launcher", "web") => ("search", Glyphs.Search),
-        ("launcher", "scripts") => ("launcher", Glyphs.CommandPrompt),
-        ("launcher", "script-guide") => ("launcher", "\uE736"),
-        ("launcher", "commands") => ("launcher", Glyphs.Keyboard),
-        ("notes", "deck") => ("notes", "\uE90D"),
-        ("finderMenu", "skip") => ("finderMenu", "\uF012"),
-        _ => (FamilyForPage(page), Pages.FirstOrDefault(entry => entry.Tag == page).Glyph ?? FeatureIcons.General),
-    };
-
-    /// <summary>
-    /// 原来就有的推进页（功能、应用、网页搜索、脚本命令、怎么写脚本、命令和别名）的页头：色块用子页自己的（SubpageLook，和推进行同一个），
-    /// 工具栏和窗口标题换成子页名（mac 推进后 navigationTitle 是子页的）。
-    /// gated：功能关着时整页变灰——mac 只有网页搜索、脚本命令两页 .gated(by: .launcher)；应用别名、命令和别名、怎么写脚本不灰（复查启动器 16）。
-    /// </summary>
-    private void AddSubpageTitle(string title, string status, string page, string sub, bool problem = false, bool gated = false)
-    {
-        var (family, glyph) = SubpageLook(page, sub);
-        AddHeader(SettingsUi.Header(title, status, glyph, family, problem));
-        _titleOverride = title;
-        if (gated && Features.ForPage(page) is { } feature)
-        {
-            _gateFeature = feature;
-            _gateFrom = _content.Children.Count;
-        }
-    }
+        ("general", "features") => "\uE80A",
+        // 权限（mac hand.raised.fill）：Segoe 的 Permissions
+        ("general", "permissions") => "\uE8D7",
+        ("general", "sync") => Glyphs.Update,
+        ("general", "backup") => Glyphs.History,
+        ("general", "home") => Glyphs.Home,
+        // 其他 App 发来的提示（mac app.badge.fill）：Segoe 的 Ringer（铃铛）
+        ("general", "external") => "\uEA8F",
+        // 框选与截取（mac viewfinder）：Segoe 的 FullScreen（四个角）
+        ("screenshot", "capture") => "\uE740",
+        ("screenshot", "history") => FeatureIcons.ScreenshotHistory,
+        // 翻译服务（mac square.stack.3d.up.fill，叠着的几层）：Segoe 的 MapLayers
+        ("translate", "services") => "\uE81E",
+        ("translate", "lookup") => "\uE82D",
+        ("translate", "history") => Glyphs.Clock,
+        ("launcher", "apps") => Glyphs.App,
+        ("launcher", "web") => Glyphs.Search,
+        ("launcher", "scripts") => Glyphs.CommandPrompt,
+        ("launcher", "script-guide") => "\uE736",
+        ("launcher", "commands") => Glyphs.Keyboard,
+        ("notes", "deck") => "\uE90D",
+        ("finderMenu", "skip") => "\uF012",
+        _ => Pages.FirstOrDefault(entry => entry.Tag == page).Glyph ?? FeatureIcons.General,
+    });
 
     /// <summary>推进行行首的 24 色块。</summary>
     private static Border PushTile(string family, string glyph) => KindTile.Create(family, glyph, 24);
@@ -196,10 +186,10 @@ internal sealed partial class SettingsWindow
         return button;
     }
 
-    /// <summary>页头（色块 + 标题 + 一句）钉在表单上面（PLAN-v44：mac 的页头在表单外面，表单在它下面滚）。建「高级…」表单时不画。</summary>
-    private void AddHeader(UIElement header)
+    /// <summary>页头（一句 + 行尾的控件，SettingsUi.PageLine）钉在表单上面（mac 的页头在表单外面，表单在它下面滚）。null = 这一页没有页头；建「高级…」表单时不画。</summary>
+    private void AddHeader(UIElement? header)
     {
-        if (!_buildingSheet)
+        if (header is not null && !_buildingSheet)
         {
             _pinned.Children.Add(header);
         }

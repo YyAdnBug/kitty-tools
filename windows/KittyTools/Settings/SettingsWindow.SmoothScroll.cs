@@ -22,9 +22,6 @@ internal sealed partial class SettingsWindow
     {
         SetPluginBack();
         AddHeader(PageHeader("smoothScroll"));
-        // 演示舞台（mac 0.11.0 SmoothScrollDemo）：钉在页头下面，打开先演一遍（滚动，再演设了的几条边），
-        // 停在相关的行上一直演那一段，改了演一遍
-        var demo = AddDemo(SettingsDemo.SmoothScroll());
         var settings = SettingsService.Current;
         if (!_smoothScrollHooked)
         {
@@ -48,7 +45,6 @@ internal sealed partial class SettingsWindow
         {
             settings.SmoothScrollStrength = value;
             SettingsService.Save();
-            demo.Changed("scroll");
             Recheck();
             if (strengthCard is not null)
             {
@@ -57,22 +53,19 @@ internal sealed partial class SettingsWindow
         });
         strengthCard = SettingsUi.Card(T("平滑程度"), StrengthHint(settings.SmoothScrollStrength), strengthRow);
         _content.Children.Add(Anchor("smoothScroll.strength", strengthCard));
-        DemoHover(strengthCard, demo, "scroll");
         var speedRow = SmoothSlider(T("滚动距离"), ScrollSettings.MinSpeed, ScrollSettings.MaxSpeed, 10,
             Math.Clamp(settings.SmoothScrollSpeed, ScrollSettings.MinSpeed, ScrollSettings.MaxSpeed), T("近"), T("远"), value => value + "%", value =>
             {
                 settings.SmoothScrollSpeed = value;
                 SettingsService.Save();
-                demo.Changed("scroll");
                 Recheck();
             });
         var speedCard = SettingsUi.Card(T("滚动距离"), T("拨一格滚多远；跟着 设置 › 蓝牙和其他设备 › 鼠标 里「一次滚动多少行」一起变"), speedRow);
         _content.Children.Add(Anchor("smoothScroll.distance", speedCard));
-        DemoHover(speedCard, demo, "scroll");
         var strengthSlider = strengthRow.Children.OfType<Slider>().First();
         var speedSlider = speedRow.Children.OfType<Slider>().First();
 
-        // 写进设置；这一页还开着时滑块跟上（滑块自己的 ValueChanged 照常存、改说明、演一遍「滚动」那段——不整页重建再从头演）
+        // 写进设置；这一页还开着时滑块跟上（滑块自己的 ValueChanged 照常存、改说明，不整页重建）
         void Put(int strength, int speed)
         {
             settings.SmoothScrollStrength = strength;
@@ -116,13 +109,12 @@ internal sealed partial class SettingsWindow
 
         // 方向
         _content.Children.Add(SettingsUi.Section(T("方向"), null, T("反向只管这台电脑接的鼠标，不跟着同步；下面停用的程序里照样反向。")));
-        DemoHover(Anchor("smoothScroll.reverseVertical", AddToggle(T("鼠标上下反向"), T("打开后鼠标往下拨，页面往下翻的方向反过来；触控板不变"),
+        Anchor("smoothScroll.reverseVertical", AddToggle(T("鼠标上下反向"), T("打开后鼠标往下拨，页面往下翻的方向反过来；触控板不变"),
             settings.SmoothScrollReverseVertical, isOn =>
             {
                 settings.SmoothScrollReverseVertical = isOn;
                 SettingsService.Save();
-                demo.Changed("scroll");
-            })), demo, "scroll");
+            }));
         Anchor("smoothScroll.reverseHorizontal", AddToggle(T("鼠标左右反向"), T("横向的滚轮（左右拨）；按住 Shift 拨的还是上下那个滚轮，跟着上面那一项"),
             settings.SmoothScrollReverseHorizontal, isOn =>
             {
@@ -150,20 +142,11 @@ internal sealed partial class SettingsWindow
         {
             var current = SmoothScrollHost.Effect(edge);
             var side = edge;
-            var scene = "edge:" + side switch
-            {
-                ScreenEdge.Left => "left",
-                ScreenEdge.Right => "right",
-                ScreenEdge.Top => "top",
-                _ => "bottom",
-            };
             var edgeCard = AddCombo(title, string.Empty, names, Math.Max(0, effects.IndexOf(current)), index =>
             {
                 SmoothScrollHost.SetEdge(settings, side, effects[Math.Clamp(index, 0, effects.Count - 1)]);
                 SettingsService.Save();
-                demo.Changed(scene);
             });
-            DemoHover(edgeCard, demo, scene);
             // 读屏提示：这条边怎么用（mac 1c5fb453 edgeHint）
             SettingsUi.Hint(edgeCard, side switch
             {
@@ -179,9 +162,9 @@ internal sealed partial class SettingsWindow
             : T("右边常贴着窗口的滚动条；下边（任务栏）最不容易碰到。")));
 
         // 在这些程序里停用
-        _content.Children.Add(Anchor("smoothScroll.excluded", (FrameworkElement)SettingsUi.Section(T("在这些程序里停用"), null,
-            T("列表里的程序在前台时不平滑，上面的反向照旧。常见的虚拟机、远程桌面、远程控制和全屏的游戏、放映自动不平滑，不用放进来；别的游戏、自己管滚轮的程序放进来。以管理员身份运行的程序在前台时照系统原样（也不反向）：系统不让普通程序碰它们的输入。"))));
-        BuildExcludedApps(settings.SmoothScrollExcludedApps, "smoothScroll", T("没有停用平滑滚动的程序"));
+        AddAppList("smoothScroll.excluded", T("在这些程序里停用"),
+            T("列表里的程序在前台时不平滑，上面的反向照旧。常见的虚拟机、远程桌面、远程控制和全屏的游戏、放映自动不平滑，不用放进来；别的游戏、自己管滚轮的程序放进来。以管理员身份运行的程序在前台时照系统原样（也不反向）：系统不让普通程序碰它们的输入。"),
+            settings.SmoothScrollExcludedApps, "smoothScroll", T("没有停用平滑滚动的程序"));
         // 接不住滚轮、别的改滚轮的工具开着：橙字放在页底（mac 是「权限」组的页脚，Windows 没有那一组：低级鼠标钩子不要授权）
         if (ScrollSmoothing.Warning(SmoothScrollHost.Status == SmoothScrollHost.HookStatus.Failed, SmoothScrollHost.RunningOtherTools()) is { } warning)
         {

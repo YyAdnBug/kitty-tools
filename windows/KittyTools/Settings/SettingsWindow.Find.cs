@@ -27,8 +27,11 @@ internal sealed partial class SettingsWindow
         return Pages.Select(page => page.Tag).Where(tag => !hidden.Contains(tag)).ToList();
     }
 
-    /// <summary>这台电脑上、这会儿页面上有没有这一行（只在多块屏时才有的那种）：没有的不列进结果，点了只会换到一页、找不到那一行。</summary>
-    internal static bool Shown(SettingsItem item) => item.Id switch
+    /// <summary>
+    /// 这台电脑上、这会儿页面上有没有这一行（只在多块屏时才有的那种、删掉了又没改过的）：没有的不列进结果，点了只会换到一页、找不到那一行。
+    /// 侧栏搜索和启动器搜设置看的是同一条。
+    /// </summary>
+    internal static bool Shown(SettingsItem item) => SettingsIndex.IsListed(item, IsChanged) && item.Id switch
     {
         "notes.deckDisplay" => Displays.All().Count > 1,
         "hotkeys.shotTools" or "hotkeys.shotOutput" => Features.IsOn(Feature.Screenshot),
@@ -61,7 +64,7 @@ internal sealed partial class SettingsWindow
         yield return new TextBlock
         {
             Text = T("设置项（{0}）", results.Count),
-            FontSize = 12,
+            FontSize = Theme.Size.Caption,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             Foreground = Theme.TertiaryText(),
             Margin = new Thickness(18, 4, 18, 2),
@@ -79,11 +82,11 @@ internal sealed partial class SettingsWindow
             tile.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(tile);
             var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            texts.Children.Add(new TextBlock { Text = title, FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 });
+            texts.Children.Add(new TextBlock { Text = title, FontSize = Theme.Size.Body, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 });
             texts.Children.Add(new TextBlock
             {
                 Text = location,
-                FontSize = 12,
+                FontSize = Theme.Size.Caption,
                 Foreground = Theme.SecondaryText(),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxLines = 1,
@@ -145,14 +148,14 @@ internal sealed partial class SettingsWindow
         _detail = null;
         SetSubpage(item.Page, item.Sub);
         _commandFilter = string.Empty;
-        BuildPage(item.Page);
+        // 马上要滚到那一行：一次建全
+        BuildPage(item.Page, whole: true);
         if (!_anchors.ContainsKey(item.Id) && item.Sub is not null && _currentPage == item.Page)
         {
             SetSubpage(item.Page, null);
-            BuildPage(item.Page);
+            BuildPage(item.Page, whole: true);
         }
 
-        _scroll.ChangeView(null, 0, null, disableAnimation: true);
         Log.Info($"settings.open-item {item.Id} found={_anchors.ContainsKey(item.Id)}");
         if (_anchors.TryGetValue(item.Id, out var target))
         {

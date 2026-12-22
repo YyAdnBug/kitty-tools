@@ -43,7 +43,7 @@ internal sealed partial class SettingsWindow
 
     internal void OpenItemForProbe(string id) => OpenItem(id);
 
-    /// <summary>点开那一行的 ⓘ（浮层关在窗口里画，WGC 只拍得到窗口自己）；CloseInfoForProbe 收起。</summary>
+    /// <summary>点开那一行的 ⓘ（平时藏着，说明开着时露出来；浮层关在窗口里画，WGC 只拍得到窗口自己）；CloseInfoForProbe 收起。</summary>
     internal void OpenInfoForProbe(string id)
     {
         _scroll.UpdateLayout();
@@ -161,7 +161,7 @@ internal sealed partial class SettingsWindow
         => ListForProbe(name) is { } list && list.Items[index] is ListViewItem { Content: Microsoft.UI.Xaml.Controls.Border row } &&
            ListKey(key, alt, row, name, index);
 
-    // ---- 屏上逐帧自检（MotionScreenProbe）：都走真的那条路，换页淡入、推进滑入、总开关重画、预览过渡照常动
+    // ---- 屏上逐帧自检（MotionScreenProbe）：都走真的那条路——点侧栏先挪选中块、下一拍换页，换页和推进都没有中间帧
 
     /// <summary>点侧栏的一行。</summary>
     internal void SelectPageForMotion(string tag) => SelectPage(tag);
@@ -176,25 +176,5 @@ internal sealed partial class SettingsWindow
         {
             toggle.IsOn = !toggle.IsOn;
         }
-    }
-
-    /// <summary>指针停到 / 离开一行带预览的（预览一轮一轮地演 / 回到静止帧）。</summary>
-    internal void HoverPreviewForMotion(bool hovering)
-    {
-        if (hovering)
-        {
-            _preview?.Hover();
-        }
-        else
-        {
-            _preview?.Leave();
-        }
-    }
-
-    /// <summary>剪贴板面板位置换一档、预览跟着过渡（同缩略图行点了以后那条路）。</summary>
-    internal void SetClipboardPositionForMotion(string value)
-    {
-        KittyTools.Infrastructure.SettingsService.Current.ClipboardPanelPosition = value;
-        RefreshPreview();
     }
 }
