@@ -82,14 +82,17 @@ extension SnapshotProbeTests {
         AnyView(TrackpadGesturesTab(fixed: .init(), drawsAdvanced: true)), 900
       ),
     ]
-    let intros = Feature.plugins.sorted { $0.rawValue < $1.rawValue }
+    let intros: [Feature] = [
+      .snippets, .finderMenu, .keepAwake, .transcribe, .bluetoothSnooze, .smoothScroll,
+      .appShortcuts,
+      .keyRemapping,
+    ]
     let introPages = intros.map { plugin in
       (
         "b9-intro-\(plugin.rawValue)",
         AnyView(
           NavigationStack {
-            PluginIntroPage(
-              plugin: plugin, granted: { _ in true }, showsMore: plugin == .transcribe)
+            PluginIntroPage(plugin: plugin, granted: { _ in true })
           }), CGFloat(760)
       )
     }

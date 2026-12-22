@@ -347,11 +347,10 @@ struct LeftClickThumbnail: View {
   @AppStorage(Prefs.statusItemStyle) private var iconStyle = StatusItem.IconStyle.template
   @Environment(\.colorScheme) private var colorScheme
 
-  /// 一排常用、下面两组小字（主界面的样子）
-  private static let favorites = [
-    Style.Family.text, Style.Family.text, Style.Family.capture, Style.Family.notes,
+  private static let colors = [
+    Style.Family.text, Style.Family.text, Style.Family.capture, Style.Family.text,
+    Style.Family.notes, Style.Family.desktop, Style.Family.input, Style.Family.display,
   ]
-  private static let groups = [(Style.Family.text, 16.0), (Style.Family.capture, 20.0)]
 
   var body: some View {
     let dark = colorScheme == .dark
@@ -369,19 +368,13 @@ struct LeftClickThumbnail: View {
         .foregroundStyle(dark ? Color.white : Color.black)
         .offset(x: 44, y: 0.5)
       if opensHome {
-        VStack(alignment: .leading, spacing: 2.5) {
-          HStack(spacing: 2) {
-            ForEach(Self.favorites.indices, id: \.self) { index in
-              RoundedRectangle(cornerRadius: 1, style: .continuous).fill(Self.favorites[index])
-                .frame(width: 5, height: 5)
-            }
-          }
-          ForEach(Self.groups.indices, id: \.self) { index in
+        VStack(spacing: 2) {
+          ForEach([0, 4], id: \.self) { start in
             HStack(spacing: 2) {
-              RoundedRectangle(cornerRadius: 0.5, style: .continuous).fill(Self.groups[index].0)
-                .frame(width: 2, height: 2)
-              Capsule().fill(Color.black.opacity(0.28))
-                .frame(width: Self.groups[index].1, height: 2)
+              ForEach(start..<start + 4, id: \.self) { index in
+                RoundedRectangle(cornerRadius: 1, style: .continuous).fill(Self.colors[index])
+                  .frame(width: 5, height: 5)
+              }
             }
           }
         }
