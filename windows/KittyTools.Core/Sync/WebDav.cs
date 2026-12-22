@@ -9,6 +9,7 @@
 // - 出错分几种（WebDavFailure），界面上的话在 Message、照 mac 原文；里面不带网址、主机名（系统给的异常文字可能带，不用它）。
 // - multistatus 用 XmlReader 解（不认 DTD；命名空间按 DAV: 认、不按前缀；根不是 multistatus 的不认），只认状态 200 那组 propstat
 //   里的属性；href 有的是整个网址、有的是绝对路径，解码后按路径认出「自己」那一项，名字取最后一段。
+// - 截图上传（PLAN-v51，ShotUpload.cs）也用它：自己的一套账号，client 换成不按整个请求掐时间的（CreateForUpload），能取消、能报进度。
 // 全是 async，不碰 UI 线程。
 using System.Globalization;
 using System.Net;
@@ -100,6 +101,7 @@ public sealed class WebDavTransport(HttpMessageInvoker basic, Func<WebDavAccount
     public const int MaxResponseBytes = 48 << 20;
 
     private static readonly Lazy<HttpClient> Shared = new(() => Client(null));
+    private static readonly Lazy<HttpClient> Patient = new(() => Client(null, upload: true));
 
     private readonly object _gate = new();
     private WebDavAccount? _digestAccount;
@@ -107,6 +109,12 @@ public sealed class WebDavTransport(HttpMessageInvoker basic, Func<WebDavAccount
 
     /// <summary>App 用的那个：共用的 client + Digest 的退路。</summary>
     public static WebDavTransport CreateDefault() => new(Shared.Value, account => Client(account));
+
+    /// <summary>
+    /// 上传截图用的（PLAN-v51）：规矩一样（不跟跳转、不存 Cookie），只是不按「整个请求 30 秒」掐——几十 MB 的长截图、慢的网传不完，
+    /// 时限由 ShotUpload 按「多久没动静」管；几张一起传时各占一条连接，不排队。
+    /// </summary>
+    public static WebDavTransport CreateForUpload() => new(Patient.Value, account => Client(account, upload: true));
 
     public HttpMessageInvoker Basic => basic;
 
@@ -141,13 +149,13 @@ public sealed class WebDavTransport(HttpMessageInvoker basic, Func<WebDavAccount
         }
     }
 
-    private static HttpClient Client(WebDavAccount? digestFor)
+    private static HttpClient Client(WebDavAccount? digestFor, bool upload = false)
     {
         var handler = new SocketsHttpHandler
         {
             UseCookies = false,
             AllowAutoRedirect = false,
-            MaxConnectionsPerServer = 2,
+            MaxConnectionsPerServer = upload ? 6 : 2,
             PooledConnectionLifetime = TimeSpan.FromMinutes(2),
             ConnectTimeout = TimeSpan.FromSeconds(10),
         };
@@ -162,13 +170,13 @@ public sealed class WebDavTransport(HttpMessageInvoker basic, Func<WebDavAccount
 
         return new HttpClient(handler)
         {
-            Timeout = TimeSpan.FromSeconds(30),
+            Timeout = upload ? System.Threading.Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(30),
             MaxResponseContentBufferSize = MaxResponseBytes,
         };
     }
 }
 
-public sealed class WebDav(WebDavAccount account, WebDavTransport transport)
+public sealed class WebDav(WebDavAccount account, WebDavTransport transport, CancellationToken cancel = default)
 {
     private const string Dav = "DAV:";
 
@@ -231,6 +239,14 @@ public sealed class WebDav(WebDavAccount account, WebDavTransport transport)
         return Uri.TryCreate(text, UriKind.Absolute, out var folder) ? folder : null;
     }
 
+    /// <summary>
+    /// mine 和存着密码的那个 saved 是不是同一个服务器（密码能不能接着给它，照 mac WebDAV.sameServer）：主机一样；协议一样时端口也要一样；
+    /// 存的是 http、现在改成 https 算同一个，反过来（降成不加密）不算。
+    /// </summary>
+    public static bool SameServer(Uri mine, Uri saved)
+        => string.Equals(mine.IdnHost, saved.IdnHost, StringComparison.OrdinalIgnoreCase) &&
+           (mine.Scheme == saved.Scheme ? mine.Port == saved.Port : saved.Scheme == Uri.UriSchemeHttp && mine.Scheme == Uri.UriSchemeHttps);
+
     /// <summary>文件夹里一个东西的网址：path 是一段一段的名字（文件夹最后带 /）。</summary>
     public Uri Url(IReadOnlyList<string> path, bool folder = false)
     {
@@ -287,17 +303,13 @@ public sealed class WebDav(WebDavAccount account, WebDavTransport transport)
             : throw new WebDavException(WebDavFailure.FromStatus(reply.Status, reply.RetryAfter));
     }
 
-    /// <summary>写一个文件；ifAbsent：已经有了就不写（抛 Exists）。</summary>
-    public async Task PutAsync(IReadOnlyList<string> path, byte[] data, bool ifAbsent = false)
+    /// <summary>写一个文件；ifAbsent：已经有了就不写（抛 Exists）；sent：发了多少字节（在发请求的线程上调）。</summary>
+    public async Task PutAsync(
+        IReadOnlyList<string> path, byte[] data, bool ifAbsent = false, string type = "application/octet-stream", Action<long>? sent = null)
     {
         var headers = ifAbsent ? new[] { ("If-None-Match", "*") } : Array.Empty<(string, string)>();
         var reply = await SendAsync(
-            HttpMethod.Put, Url(path),
-            () => new ByteArrayContent(data)
-            {
-                Headers = { ContentType = new MediaTypeHeaderValue("application/octet-stream") },
-            },
-            headers);
+            HttpMethod.Put, Url(path), () => new UploadContent(data, type, sent), headers);
         if (reply.Status is < 200 or >= 300)
         {
             throw new WebDavException(WebDavFailure.FromStatus(reply.Status, reply.RetryAfter));
@@ -400,8 +412,8 @@ public sealed class WebDav(WebDavAccount account, WebDavTransport transport)
         }
         catch (OperationCanceledException)
         {
-            // HttpClient 的超时是 TaskCanceledException
-            throw new WebDavException(new WebDavFailure(WebDavError.Offline, T("服务器很久没回应")));
+            // HttpClient 的超时是 TaskCanceledException；调用方取消的也到这里，它自己看 cancel
+            throw new WebDavException(NoReply());
         }
     }
 
@@ -426,8 +438,8 @@ public sealed class WebDav(WebDavAccount account, WebDavTransport transport)
             request.Headers.TryAddWithoutValidation(name, value);
         }
 
-        using var response = await invoker.SendAsync(request, CancellationToken.None);
-        var body = await response.Content.ReadAsByteArrayAsync();
+        using var response = await invoker.SendAsync(request, cancel);
+        var body = await response.Content.ReadAsByteArrayAsync(cancel);
         TimeSpan? retryAfter = null;
         if (response.Headers.RetryAfter is { } retry)
         {
@@ -443,8 +455,11 @@ public sealed class WebDav(WebDavAccount account, WebDavTransport transport)
         return new Reply((int)response.StatusCode, body, retryAfter, wantsDigest);
     }
 
+    /// <summary>等太久没回应。</summary>
+    internal static WebDavFailure NoReply() => new(WebDavError.Offline, T("服务器很久没回应"));
+
     /// <summary>连不上：分几种原因（不用系统给的文字：可能带主机名）。</summary>
-    private static WebDavFailure Offline(HttpRequestException ex)
+    internal static WebDavFailure Offline(HttpRequestException ex)
     {
         if (!NetworkInterface.GetIsNetworkAvailable())
         {
