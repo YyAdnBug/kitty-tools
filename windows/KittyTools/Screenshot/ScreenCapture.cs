@@ -84,10 +84,17 @@ internal static unsafe partial class ScreenCapture
     /// 设置 › 截图「只冻结鼠标所在的屏幕」（mac captureFreezesPointerScreen，2026-12-20）：只截鼠标那块屏，别的屏不截、不盖遮罩、照常显示。
     /// 认不出鼠标在哪块屏（刚拔屏）时照旧截每块。
     /// </param>
-    public static List<FrozenScreen> CaptureAll(bool withCursor = false, bool pointerScreenOnly = false)
+    /// <param name="recording">GDI 那条退路的录屏一帧帧来拿：摄像头小窗要录进去，不让开（PLAN-v52）。</param>
+    public static List<FrozenScreen> CaptureAll(bool withCursor = false, bool pointerScreenOnly = false, bool recording = false)
     {
         // 晾衣绳的绳子那一层不进截图（卡片小窗本来就不进，绳子是分层窗口、设不了「不进截图」）：拍之前藏起来
         ClotheslineLayer.HideForCapture();
+        if (!recording)
+        {
+            // 录屏的摄像头小窗也不进截图（同 mac）：拍的这一下让开，拍完马上露回来
+            CameraBubble.HideForCapture();
+        }
+
         var cursor = withCursor ? CurrentCursor() : null;
         var monitors = new List<IntPtr>();
         _collected = monitors;
@@ -133,6 +140,11 @@ internal static unsafe partial class ScreenCapture
                 Scale = Math.Max(1.0, dpiX / 96.0),
                 Bgra = bgra,
             });
+        }
+
+        if (!recording)
+        {
+            CameraBubble.ShowAfterCapture();
         }
 
         return screens.OrderBy(screen => screen.Bounds.Left).ThenBy(screen => screen.Bounds.Top).ToList();
@@ -271,6 +283,8 @@ internal static unsafe partial class ScreenCapture
     internal static byte[]? CaptureRegion(PixelBounds bounds)
     {
         ClotheslineLayer.HideForCapture();
+        // 长截图一帧接一帧地拍：摄像头小窗一直让开，停拍一会儿自己露回来
+        CameraBubble.HideForCapture();
         return Capture(bounds);
     }
 

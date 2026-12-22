@@ -372,5 +372,10 @@ public static partial class L10nTable
         ("修剪条：拖两头选留下的一段", "Trim bar: drag either end to choose what to keep"),
         ("录的窗口关了，已自动停止", "Stopped automatically because the recorded window closed"),
         ("按下的键会录进画面，要输密码先关掉", "Keys you press are recorded. Turn this off before typing a password."),
+
+        // 录屏叠加摄像头（PLAN-v52；别的几句 mac 表里都有）
+        ("小窗能拖动，在录制区域里的部分会录进画面", "Drag the bubble around; the part inside the recording area is recorded."),
+        ("在 设置 › 隐私和安全性 › 相机 里允许后再打开", "Allow it in Settings › Privacy & security › Camera, then turn it on again"),
+        ("在 设置 › 隐私和安全性 › 相机 里打开「允许桌面应用访问你的相机」", "Turn on “Let desktop apps access your camera” in Settings › Privacy & security › Camera"),
     ];
 }

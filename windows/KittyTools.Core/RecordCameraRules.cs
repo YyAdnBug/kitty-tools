@@ -50,8 +50,11 @@ public static class RecordCameraRules
     /// <summary>指针离开小窗和控件后等多久再收控件（从小窗挪到控件要经过中间的空隙）。</summary>
     public const int HideControlsMs = 400;
 
-    /// <summary>读画面时短边最多多少像素：大号在 250% 缩放的屏上直径 650，够一比一。</summary>
-    public const int ReadShortSide = 720;
+    /// <summary>
+    /// 读画面时短边最多多少像素：大号在 200% 缩放的屏上直径 520，够一比一（再高的缩放放大一点点，摄像头的画面看不出来）；
+    /// 再大就是白拷——每秒 30 帧，1280 × 720 要搬 110 MB，960 × 540 是 62 MB。
+    /// </summary>
+    public const int ReadShortSide = 540;
 
     /// <summary>开着却这么久没有新画面就当断开了（有的驱动拔掉时不报错；暗处最慢也有每秒几帧）。</summary>
     public const int StalledMs = 5000;

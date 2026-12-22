@@ -18,7 +18,6 @@ internal static class RecordingHost
     private static Microsoft.UI.Dispatching.DispatcherQueueTimer? _diskTimer;
     private static Microsoft.UI.Dispatching.DispatcherQueueTimer? _gifTimer;
     private static long _startedAt;
-    private static bool _microphoneSettingsPending;
 
     public static bool IsRecording => _recorder is not null;
 
@@ -114,6 +113,8 @@ internal static class RecordingHost
             recorder.Paused = false;
             _pausedTotal += Environment.TickCount64 - _pausedAt;
             SetThreadExecutionState(EsContinuous | EsSystemRequired | EsDisplayRequired);
+            // 暂停中锁过屏、睡过：摄像头那时停了，再开
+            RecordCamera.Resume();
             Log.Info("record.resumed");
         }
         else
@@ -169,6 +170,13 @@ internal static class RecordingHost
             return;
         }
 
+        // 倒数中（含等摄像头）再按一次：取消（同 mac screenRecord）
+        if (RecordingCountdown.Active)
+        {
+            RecordingCountdown.Cancel();
+            return;
+        }
+
         // 没在录：先开截图遮罩选区域（和截图同一套），Enter 后倒数 3 秒开始。
         ScreenshotSession.Start(ScreenshotMode.Record);
     }
@@ -187,6 +195,7 @@ internal static class RecordingHost
         if (!PInvoke.GetWindowRect(new HWND(hwnd), out var rect))
         {
             RecordingFrame.Hide();
+            RecordCamera.Close();
             NoticeHost.Show(T("没能开始录屏"), T("拿不到这个窗口的位置"), NoticeTone.Error);
             return;
         }
@@ -233,6 +242,7 @@ internal static class RecordingHost
             icons?.Dispose();
             RecordingFrame.Hide();
             RecordingHud.Hide();
+            RecordCamera.Close();
             NoticeHost.Show(T("没能开始录屏"), error ?? T("未知原因"), NoticeTone.Error);
             return;
         }
@@ -251,16 +261,18 @@ internal static class RecordingHost
         WithMicrophone = microphone && !microphoneDenied;
         AsGif = gif;
 
-        if (note is not null)
-        {
-            NoticeHost.Show(T("这段录屏没有完整声音"), note, NoticeTone.Warning);
-        }
-
         if (microphoneDenied)
         {
-            settings.RecordMicrophone = false;
-            SettingsService.Save();
-            _microphoneSettingsPending = true;
+            // 开录前看过系统的开关（RecordingAccess.RefusesMicrophone），设备还是报「拒绝访问」：同一句话、同样录完打开设置页
+            RecordingAccess.TurnMicrophoneOff();
+            if (RecordCameraRules.DeniedNotice(microphone: true, camera: false) is { } denied)
+            {
+                NoticeHost.Show(denied.Title, denied.Detail, NoticeTone.Warning, NoticeActions.SystemSettings(RecordingAccess.MicrophonePage));
+            }
+        }
+        else if (note is not null)
+        {
+            NoticeHost.Show(T("这段录屏没有完整声音"), note, NoticeTone.Warning);
         }
 
         _recorder = recorder;
@@ -270,6 +282,7 @@ internal static class RecordingHost
         SettingsService.Save();
         SetThreadExecutionState(EsContinuous | EsSystemRequired | EsDisplayRequired);
         RecordingFrame.Show(region, window);
+        RecordCamera.Recording(region, window);
         RecordingHud.Show(region);
         if (SettingsService.Current.RecordClicks || SettingsService.Current.RecordKeys)
         {
@@ -398,10 +411,13 @@ internal static class RecordingHost
         StopWatching();
         RecordingHud.Hide();
         RecordingFrame.Hide();
+        RecordCamera.HideControls();
         InputHooks.Stop();
         RecordingEffects.Clear();
         var path = recorder.Stop();
         recorder.Dispose();
+        // 文件写完了才收小窗：停的那一刻先收的话视频最后几帧没有它（GIF 每一圈结尾闪一下）
+        RecordCamera.Close();
         _desktopIcons?.Dispose();
         _desktopIcons = null;
         // 录成 GIF 要转的那段：「进行中」一直记着这个 MP4，转完 / 存完才划掉——转到一半退出的，下次启动按「上次录屏没有正常结束」找回（同 mac）
@@ -421,6 +437,8 @@ internal static class RecordingHost
         // 录成 GIF：正常停或录满了才转（中断的照常存成录屏，角落卡上还能「转成 GIF」，同 mac holdsForGIF）
         if (converting)
         {
+            // 没授权的设置页不等转完（mac recorded：录完就打开，再转）
+            RecordingAccess.OpenPendingPage();
             _ = FinishAsGifAsync(path, gifLimit, clock);
             return;
         }
@@ -474,7 +492,7 @@ internal static class RecordingHost
         var (title, detail, warning) = RecorderRules.ResultText(true, Path.GetFileName(path), reason, microphoneLost, clock);
         NoticeHost.Show(title, detail, warning ? NoticeTone.Warning : NoticeTone.Normal,
             NoticeActions.Reveal(path), NoticeActions.Open(path));
-        OpenMicrophoneSettingsIfPending();
+        RecordingAccess.OpenPendingPage();
     }
 
     /// <summary>放弃这段录屏：停止、删掉文件。</summary>
@@ -489,10 +507,12 @@ internal static class RecordingHost
         StopWatching();
         RecordingHud.Hide();
         RecordingFrame.Hide();
+        RecordCamera.HideControls();
         InputHooks.Stop();
         RecordingEffects.Clear();
         var path = recorder.Stop();
         recorder.Dispose();
+        RecordCamera.Close();
         _desktopIcons?.Dispose();
         _desktopIcons = null;
         SettingsService.Current.RecordingTempPath = null;
@@ -514,30 +534,7 @@ internal static class RecordingHost
 
         Log.Info("record.abandoned");
         NoticeHost.Show(T("已放弃录屏"), T("没有保存"), NoticeTone.Normal);
-        OpenMicrophoneSettingsIfPending();
-    }
-
-    /// <summary>麦克风权限被拒绝时，录完再打开系统设置，免得起录那一刻挡住画面 / 被录进去。</summary>
-    private static void OpenMicrophoneSettingsIfPending()
-    {
-        if (!_microphoneSettingsPending)
-        {
-            return;
-        }
-
-        _microphoneSettingsPending = false;
-        try
-        {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-            {
-                FileName = "ms-settings:privacy-microphone",
-                UseShellExecute = true,
-            });
-        }
-        catch (Exception ex)
-        {
-            Log.Warn($"record.mic-settings {ex.GetType().Name}");
-        }
+        RecordingAccess.OpenPendingPage();
     }
 
     /// <summary>上次录到一半的文件（闪退恢复）。重封装在线程池上做（REVIEW R51：以前在启动路径的 UI 线程上同步等），做完回 UI 线程提示。</summary>

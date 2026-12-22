@@ -193,9 +193,9 @@ public sealed class RecordCameraTests
     [TestMethod]
     public void ReadsNoLargerThanItNeeds()
     {
-        Assert.AreEqual((1280, 720), RecordCameraRules.ReadSize(1920, 1080));
-        Assert.AreEqual((960, 720), RecordCameraRules.ReadSize(1600, 1200));
-        Assert.AreEqual((720, 1280), RecordCameraRules.ReadSize(1080, 1920), "竖着的画面");
+        Assert.AreEqual((960, 540), RecordCameraRules.ReadSize(1920, 1080));
+        Assert.AreEqual((720, 540), RecordCameraRules.ReadSize(1600, 1200));
+        Assert.AreEqual((540, 960), RecordCameraRules.ReadSize(1080, 1920), "竖着的画面");
         Assert.AreEqual((640, 480), RecordCameraRules.ReadSize(640, 480), "本来就小的原样");
         Assert.AreEqual(new RectD(280, 0, 720, 720), RecordCameraRules.SquareCrop(1280, 720));
         Assert.AreEqual(new RectD(0, 80, 480, 480), RecordCameraRules.SquareCrop(480, 640));

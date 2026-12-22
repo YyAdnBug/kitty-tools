@@ -359,6 +359,8 @@ internal sealed partial class ScreenshotSession
             {
                 overlay.ShowOverlay(overlay == key);
             }
+
+            CameraOverlaysShown();
         }
         catch (Exception ex)
         {
@@ -685,6 +687,8 @@ internal sealed partial class ScreenshotSession
             Math.Abs(item.Bounds.Bottom - global.Bottom) <= 2);
         // 录制 HUD 接在录制条的位置（PLAN-v43）：遮罩关之前记下它在屏幕上的哪
         RecordingHud.Anchor = _overlays.Select(overlay => overlay.RecordBarBounds()).FirstOrDefault(bounds => bounds is not null);
+        RecordingHud.AnchorDragged = _overlays.Any(overlay => overlay.RecordBarDragged);
+        _handsCameraOver = true;
         Finish();
         RecordingCountdown.Start(global, window.Hwnd);
     }
@@ -1310,6 +1314,8 @@ internal sealed partial class ScreenshotSession
         ReleaseCapturedMemory();
         // 两分钟后空闲回收：放掉遮罩的 Win2D 设备等（REVIEW R27，之前截图之后从不回收）。
         IdleReclaimer.Schedule();
+        // 摄像头小窗最后收（mac：遮罩收起、结果交回之后）
+        FinishCamera();
     }
 
     private static void ReleaseCapturedMemory()

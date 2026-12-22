@@ -216,7 +216,7 @@ internal static unsafe partial class RecordingFrame
     }
 
     /// <summary>窗口看得见的边界（DWMWA_EXTENDED_FRAME_BOUNDS，不含看不见的拉伸边，同 WindowList）；窗口没了返回 null。</summary>
-    private static PixelBounds? WindowBounds(IntPtr window)
+    internal static PixelBounds? WindowBounds(IntPtr window)
         => DwmGetWindowAttribute(window, 9, out RECT frame, sizeof(RECT)) == 0 && frame.right > frame.left
             ? new PixelBounds(frame.left, frame.top, frame.right, frame.bottom)
             : null;

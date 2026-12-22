@@ -614,6 +614,7 @@ internal static class ArchiveService
             writer.WriteBoolean("screenshotKeepsColors", settings.ScreenshotKeepsColors);
             writer.WriteBoolean("captureFreezesPointerScreen", settings.CaptureFreezesPointerScreen); // 2026-12-20，键名同 mac
             writer.WriteBoolean("screenshotFindsElements", settings.ScreenshotFindsElements); // PLAN-v20 E1，键名同 mac
+            writer.WriteBoolean("screenRecordCamera", settings.RecordCamera); // PLAN-v52，键名同 mac（不同步、跟着导出；大小在同步表里）
             // PLAN-v12 N5 状态屏：同 mac Prefs（状态列表是一组对象，导入时按 id 并进本机的、不删本机独有的）。
             writer.WriteBoolean("statusScreenExitHint", settings.StatusScreenExitHint);
             writer.WriteBoolean("statusScreenHotKeyEntersFirst", settings.StatusScreenHotKeyEntersFirst);
@@ -880,6 +881,9 @@ internal static class ArchiveService
                     break;
                 case "screenshotFindsElements" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
                     settings.ScreenshotFindsElements = value.GetBoolean();
+                    break;
+                case "screenRecordCamera" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    settings.RecordCamera = value.GetBoolean();
                     break;
                 case "statusScreenExitHint" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
                     settings.StatusScreenExitHint = value.GetBoolean();

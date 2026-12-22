@@ -80,6 +80,12 @@ internal static class Glyphs
     public const string Mouse = "\uE962";
     public const string KeyboardOutline = "\uE92E";
     public const string Microphone = "\uE720";
+
+    /// <summary>
+    /// 摄像头（mac video.fill：摄像机；PLAN-v52）。带斜杠的「关」两套图标字体里都没有，录制条、控制条上自己画一道斜线
+    /// （SelectionOverlayWindow.CameraMark）。
+    /// </summary>
+    public const string VideoFilled = "\uEA0C";
     public const string Volume = "\uE767";
     public const string Folder = "\uE8B7";
 

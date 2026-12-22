@@ -1,10 +1,11 @@
 // 录屏的点按圈 / 按键胶囊画在 GPU 纹理上（PLAN-v6 第 1 批）：Win2D 的 CanvasRenderTarget 包住
 // SinkWriter 要编码的那张 D3D11 纹理，直接在上面画；颜色 / 时长照 RecordingOverlay 的旧实现。
-// 只在有点按或按键要显示时才画，平时不碰这张纹理。
+// 只在有点按或按键要显示时才画，平时不碰这张纹理。录单个窗口时摄像头小窗也画在这里（DrawCamera，PLAN-v52）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Text;
+using Windows.Graphics.DirectX;
 using Windows.Graphics.DirectX.Direct3D11;
 using Windows.UI;
 using Windows.Win32.Graphics.Direct3D11;
@@ -15,6 +16,8 @@ internal sealed class WgcEffects : IDisposable
 {
     private readonly CanvasDevice _device;
     private readonly Dictionary<IntPtr, CanvasRenderTarget> _targets = new();
+    private CanvasBitmap? _camera;
+    private long _cameraVersion;
 
     private WgcEffects(CanvasDevice device)
     {
@@ -48,19 +51,9 @@ internal sealed class WgcEffects : IDisposable
             return false;
         }
 
-        CanvasRenderTarget? target = null;
         try
         {
-            var key = (IntPtr)texture;
-            if (!_targets.TryGetValue(key, out target))
-            {
-                // 包装用完就关（REVIEW R27）：CanvasRenderTarget 自己拿着这张纹理，包装不关要等 GC 才放设备。
-                using var surface = WgcInterop.SurfaceOf(texture);
-                target = CanvasRenderTarget.CreateFromDirect3D11Surface(_device, surface);
-                _targets[key] = target;
-            }
-
-            using var session = target.CreateDrawingSession();
+            using var session = TargetOf(texture).CreateDrawingSession();
             foreach (var ring in rings)
             {
                 var start = ring.DownAt;
@@ -119,8 +112,57 @@ internal sealed class WgcEffects : IDisposable
         }
     }
 
+    /// <summary>
+    /// 摄像头小窗画上去（PLAN-v52，录单个窗口时它不在抓到的画面里）：pixels 是连投影那一圈的 side × side、预乘 BGRA（CameraBubble.Copy），
+    /// version 没变就不重新传；place 是落在这一帧的哪（RecordCameraRules.InVideo），伸出画面的自己裁掉。
+    /// </summary>
+    public unsafe bool DrawCamera(ID3D11Texture2D* texture, byte[] pixels, int side, long version, RectD place)
+    {
+        try
+        {
+            if (_camera is null || _camera.SizeInPixels.Width != (uint)side)
+            {
+                _camera?.Dispose();
+                _camera = CanvasBitmap.CreateFromBytes(
+                    _device, pixels, side, side, DirectXPixelFormat.B8G8R8A8UIntNormalized, 96, CanvasAlphaMode.Premultiplied);
+            }
+            else if (_cameraVersion != version)
+            {
+                _camera.SetPixelBytes(pixels);
+            }
+
+            _cameraVersion = version;
+            using var session = TargetOf(texture).CreateDrawingSession();
+            session.DrawImage(
+                _camera, new Windows.Foundation.Rect(place.X, place.Y, place.Width, place.Height), _camera.Bounds, 1,
+                CanvasImageInterpolation.HighQualityCubic);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"wgc.camera-draw 0x{ex.HResult:X8}");
+            return false;
+        }
+    }
+
+    private unsafe CanvasRenderTarget TargetOf(ID3D11Texture2D* texture)
+    {
+        var key = (IntPtr)texture;
+        if (!_targets.TryGetValue(key, out var target))
+        {
+            // 包装用完就关（REVIEW R27）：CanvasRenderTarget 自己拿着这张纹理，包装不关要等 GC 才放设备。
+            using var surface = WgcInterop.SurfaceOf(texture);
+            target = CanvasRenderTarget.CreateFromDirect3D11Surface(_device, surface);
+            _targets[key] = target;
+        }
+
+        return target;
+    }
+
     public void Dispose()
     {
+        _camera?.Dispose();
+        _camera = null;
         foreach (var target in _targets.Values)
         {
             target.Dispose();

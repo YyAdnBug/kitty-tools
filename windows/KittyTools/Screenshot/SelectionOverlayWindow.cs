@@ -2978,7 +2978,7 @@ internal sealed partial class SelectionOverlayWindow : Window
     }
 
     /// <summary>
-    /// 录制条的开关（mac RecordBar，顺序同 mac）：[GIF] ｜ 系统声音、麦克风、显示点按、显示按键。图标钮 32 × 32：开 = 品牌粉，
+    /// 录制条的开关（mac RecordBar，顺序同 mac）：[GIF] ｜ 系统声音、麦克风、显示点按、显示按键、摄像头。图标钮 32 × 32：开 = 品牌粉，
     /// 关 = 白色且换成关着的图形（声音 / 麦克风带斜杠、点按是普通鼠标、按键是线框键盘、GIF 是空心框），不只靠颜色分开；悬停提示和读屏
     /// 名字带当前状态，点了播报新状态。记在设置里，开录那一刻才读。
     /// GIF（PLAN-v43 R224，mac 0.11.0 issue #73）开着时系统声音、麦克风禁用、变淡（0.35），提示只说「GIF 没有声音」（挂在外面一层上），
@@ -3082,6 +3082,15 @@ internal sealed partial class SelectionOverlayWindow : Window
             T("显示按键"), () => settings.RecordKeys, value => settings.RecordKeys = value,
             on => Icon(on, Glyphs.Keyboard, Glyphs.KeyboardOutline),
             () => settings.RecordKeysShortcutsOnly ? T("只显示快捷键，打字不进画面") : T("按下的键会录进画面，要输密码先关掉")));
+        // 摄像头小窗（PLAN-v52）：GIF 开着时照常能开（GIF 只是没有声音）；开、关之后重画一次，小窗跟着出来、收掉
+        bar.Children.Add(Toggle(
+            T("摄像头"), () => settings.RecordCamera, value =>
+            {
+                settings.RecordCamera = value;
+                _canvas.Invalidate();
+            },
+            CameraMark, () => T("小窗能拖动，在录制区域里的部分会录进画面")));
+        HookCamera(applies);
         _ = FillMicrophoneAsync();
         return bar;
 

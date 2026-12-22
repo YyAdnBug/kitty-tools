@@ -1,7 +1,7 @@
 // 录屏倒数（第四版）：选区确认后按 设置 › 录制「开始前倒数」（0 / 3 / 5 秒，默认 3，PLAN-v9 R2）开始；
 // 倒数就在录制条上（R6，同 mac：[3 秒后开始] ｜ [✕ 取消]，点数字马上开始），期间 Esc 也能取消；不倒数时直接开录。
 // Esc 是临时挂的（Shell/EscapeKey，只挂这几秒；和延时截图、录音待录条叠成一摞，PLAN-v43 R229），倒数结束 / 取消立刻拿掉。
-// 选区边框（RecordingFrame）从倒数开始就出。
+// 选区边框（RecordingFrame）从倒数开始就出。倒数前先看麦克风、摄像头让不让用，等摄像头开起来（PLAN-v52，RecordCamera.PrepareAsync）。
 using KittyTools.Infrastructure;
 using Microsoft.UI.Dispatching;
 
@@ -15,12 +15,15 @@ internal static class RecordingCountdown
     private static int _remaining;
     private static int? _escape;
 
+    /// <summary>第几次：等摄像头的时候取消了又重新来过，前一次醒来不接着走。</summary>
+    private static int _attempt;
+
     /// <summary>临时 Esc 挂上了（倒数条的 ✕ 提示写不写「（Esc）」、开始时念不念「按 Esc 取消」，同 mac）。</summary>
     public static bool HoldsEscape => _escape is not null;
 
     public static bool Active { get; private set; }
 
-    public static void Start(PixelBounds region, IntPtr window = default)
+    public static async void Start(PixelBounds region, IntPtr window = default)
     {
         if (Active)
         {
@@ -30,16 +33,34 @@ internal static class RecordingCountdown
         _region = region;
         _window = window;
         _remaining = SettingsService.Current.RecordCountdown is var seconds and (0 or 5) ? seconds : 3;
+        var attempt = ++_attempt;
+        Active = true;
+        _escape = EscapeKey.Push(Cancel);
         // 倒数时就把选区框出来（mac 倒数时边框已经在了），录屏开始后接着用这一份。
         RecordingFrame.Show(region, window);
+        try
+        {
+            await RecordCamera.PrepareAsync(region, window, RecordingAccess.RefusesMicrophone());
+        }
+        catch (Exception ex)
+        {
+            // 摄像头这一步出什么错都照样录
+            Log.Warn($"record.camera-prepare-failed {ex.GetType().Name} 0x{ex.HResult:X8}");
+        }
+
+        if (!Active || attempt != _attempt)
+        {
+            // 等摄像头的时候取消了
+            return;
+        }
+
         if (_remaining == 0)
         {
+            Finish();
             Begin();
             return;
         }
 
-        Active = true;
-        _escape = EscapeKey.Push(Cancel);
         RecordingHud.ShowCountdown(region, _remaining);
         _timer = DispatcherQueue.GetForCurrentThread()!.CreateTimer();
         _timer.Interval = TimeSpan.FromSeconds(1);
@@ -97,6 +118,7 @@ internal static class RecordingCountdown
         RecordingHud.Say(T("已取消"));
         RecordingFrame.Hide();
         RecordingHud.Hide();
+        RecordCamera.Close();
     }
 
     private static void Finish()

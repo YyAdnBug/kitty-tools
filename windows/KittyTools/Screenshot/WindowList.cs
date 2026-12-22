@@ -25,7 +25,8 @@ internal static unsafe partial class WindowList
     {
         try
         {
-            if (_result is null || !IsWindowVisible(hwnd) || IsIconic(hwnd))
+            // 录屏的摄像头小窗不算（PLAN-v52，mac 悬停窗口也选不到它）：它不在冻结帧里
+            if (_result is null || !IsWindowVisible(hwnd) || IsIconic(hwnd) || hwnd == CameraBubble.Handle)
             {
                 return 1;
             }

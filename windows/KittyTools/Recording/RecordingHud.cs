@@ -1,10 +1,11 @@
 // 录屏的控制条（第四版第 2 批；PLAN-v9 R6 R7；PLAN-v43 R230 照 mac RecordingHUD 整体对齐）：深色 HUD，高 40、按钮 32 × 32、分隔线，
-// 放在选区下方（整屏贴屏幕底部），可以拖动。
+// 可以拖动。摆在哪的先后同 mac（PLAN-v52，HudPlacement.Anchor）：这一次拖过的录制条那里 → 这块屏上拖过控制条的地方 → 整屏录制在底部居中 →
+// 录制条原来的位置（右边线对着它的右边线）。
 // 倒数态：[3 秒后开始] ｜ [✕]：数字 22 号半粗、每跳一个数 pop，「秒后开始」12 号次要色；点数字马上开始，✕ / Esc 取消。
 //   栏收在 ✕ 后面、右边线比录制态短一个 ■（mac 00d6e777「不留空位」）：数到 0 换成录制态时往右长出 ■，✕ 不动、■ 落在录制条的 ● 上。
-// 录制态：[● 0:12][声音图标 / GIF] ｜ [⏸] ｜ [✕][■]：红点 8 呼吸（暂停时换成暂停记号）；计时 13 号半粗等宽数字，每秒变了的那几位往上滚
+// 录制态：[● 0:12][声音图标 / GIF] ｜ [摄像头][⏸] ｜ [✕][■]：红点 8 呼吸（暂停时换成暂停记号）；计时 13 号半粗等宽数字，每秒变了的那几位往上滚
 //   （TickerText，暂停时变灰停住）；两个只读的声音图标（录 = 强调色，不录 = 灰的带斜杠，中途断了 = 橙色带斜杠）、录成 GIF 时换成只读的
-//   「GIF」小标（PLAN-v43 R224）；⏸ / ▶ 暂停继续；✕ 放弃点两下（第一下变危险色，2 s 不点恢复）；■ 停止 = 28 的强调色实心圆。
+//   「GIF」小标（PLAN-v43 R224）；摄像头 = 录制条那颗同样的图，录制中途开 / 关小窗（PLAN-v52，RecordCamera.ToggleAsync）；⏸ / ▶ 暂停继续；✕ 放弃点两下（第一下变危险色，2 s 不点恢复）；■ 停止 = 28 的强调色实心圆。
 //   没有文字按钮、没有橙字备注（mac 没有）：断了的那一路图标变橙、读屏念一句；选的麦克风没连着开录时出一条提示。
 // 宽度跟着内容走（同 mac）：第一次按那一态的宽摆位置，之后换态、计时多一位时右边线不动（HudFrame.FitWidth）。
 // 设 WDA_EXCLUDEFROMCAPTURE，尽量不录进画面（GDI 抓屏对它不一定生效，报告里会说明）。
@@ -44,6 +45,12 @@ internal sealed partial class RecordingHud
     /// </summary>
     internal static PixelBounds? Anchor { get; set; }
 
+    /// <summary>录制条是拖到那里的（ScreenshotSession 和 Anchor 一起记）：控制条一定接在它那里，压过这块屏记着的位置，也不记成这块屏的。</summary>
+    internal static bool AnchorDragged { get; set; }
+
+    /// <summary>录制条的宽（DIP）不知道时（自检、调试直接开录）按它估控制条占多宽。</summary>
+    private const double EstimatedWidthDip = 304;
+
     /// <summary>HUD 高 40（同录制条和 mac）。</summary>
     private const double HeightDip = 40;
 
@@ -77,7 +84,11 @@ internal sealed partial class RecordingHud
     private readonly FontIcon _microphoneIcon;
     private readonly FrameworkElement _gifTag;
     private readonly Button _abandon;
+    private readonly Button _camera;
     private readonly Button _pause;
+
+    /// <summary>摄像头那颗上一次画的是开还是关（换了才换图、淡入）。</summary>
+    private bool? _cameraOn;
     private DispatcherQueueTimer? _tick;
     private bool _armed;
     private long _armedAt;
@@ -170,6 +181,10 @@ internal sealed partial class RecordingHud
             Children = { SelectionOverlayWindow.GifBadge(true) },
         };
         HudParts.Describe(_gifTag, T("录成 GIF：不带声音，最长 1 分钟"), T("录成 GIF"));
+        _camera = HudParts.Icon(string.Empty, string.Empty, string.Empty);
+        _camera.Click += (_, _) => _ = RecordCamera.ToggleAsync();
+        RefreshCamera();
+        RecordCamera.Changed += RefreshCamera;
         _pause = HudParts.Icon(Glyphs.Pause, T("暂停录屏"), T("暂停录屏"));
         _pause.Click += (_, _) => RecordingHost.TogglePause();
         _abandon = HudParts.Icon(Glyphs.Close, T("放弃录制（不保存）"), T("放弃录制"));
@@ -194,7 +209,7 @@ internal sealed partial class RecordingHud
             Visibility = Visibility.Collapsed,
             Children =
             {
-                clock, _sources, _gifTag, HudParts.Separator(), _pause, HudParts.Separator(), _abandon, stop,
+                clock, _sources, _gifTag, HudParts.Separator(), _camera, _pause, HudParts.Separator(), _abandon, stop,
             },
         };
 
@@ -235,47 +250,12 @@ internal sealed partial class RecordingHud
         }
 
         _region = null;
-        var anchor = Anchor;
-        Anchor = null;
         var display = Displays.AtPoint(
             region.Left + region.Width / 2, region.Top + region.Height / 2);
-        var work = display.Work;
-        var reserve = _counting ? StopSlot : 0;
-        var reservePixels = (int)Math.Round(reserve * display.Scale);
-        var height = (int)Math.Round(HeightDip * display.Scale);
-        var pixels = Math.Max(1, (int)Math.Ceiling(HudFrame.ContentWidth(_root) * display.Scale));
-        int x;
-        int y;
-        if (Dragged.TryGetValue(work.ToString(), out var at))
-        {
-            // 这块屏上拖过：放回拖到的地方（右边线、底边），夹在工作区里
-            x = HudPlacement.RightAnchoredX(at.X - reservePixels, pixels, work.Left, work.Right);
-            y = Math.Clamp(at.Y - height, work.Top, Math.Max(work.Top, work.Bottom - height));
-        }
-        else if (anchor is { } bar)
-        {
-            // 接在录制条的位置：右边线对着它（倒数时再往左让一个 ■），竖着对齐它的中线
-            x = HudPlacement.RightAnchoredX(bar.Right - reservePixels, pixels, work.Left, work.Right);
-            y = Math.Clamp(bar.Top + (bar.Height - height) / 2, work.Top, Math.Max(work.Top, work.Bottom - height));
-        }
-        else if (region.Width >= work.Width && region.Height >= work.Height)
-        {
-            // 整屏录制：那块屏可见区底部居中、离底 24（mac）；倒数时按录制态的宽居中、再让出 ■
-            var full = pixels + reservePixels;
-            x = work.Left + (work.Width - full) / 2;
-            y = work.Bottom - height - (int)Math.Round(BottomDip * display.Scale);
-        }
-        else
-        {
-            var placement = HudPlacement.Compute(
-                region.Left, region.Top, region.Right, region.Bottom,
-                work.Left, work.Top, work.Right, work.Bottom,
-                display.Scale, pixels / display.Scale + reserve, alignRight: SettingsService.Current.ScreenshotToolbarAlign != "center");
-            x = placement.X;
-            y = placement.Y + (placement.Height - height) / 2;
-        }
-
-        _window.AppWindow.MoveAndResize(HudFrame.WithFrame(_window, new RectInt32(x, y, pixels, height)));
+        var client = Place(region, display, HudFrame.ContentWidth(_root), _counting ? StopSlot : 0);
+        Anchor = null;
+        AnchorDragged = false;
+        _window.AppWindow.MoveAndResize(HudFrame.WithFrame(_window, client));
         var hwnd = (IntPtr)WinRT.Interop.WindowNative.GetWindowHandle(_window);
         if (Environment.GetEnvironmentVariable("KITTY_HUD_CAPTURE") != "1")
         {
@@ -287,6 +267,87 @@ internal sealed partial class RecordingHud
         HudParts.Hide(_content);
         WindowReveal.WhenDrawn(_window, () => _window.AppWindow.Show(false), () => HudParts.Appear(_window, _content, rise: 0));
         Log.Info("record.hud-shown");
+    }
+
+    /// <summary>
+    /// 第一次摆在哪（客户区，物理像素；先后在 HudPlacement.Anchor）。widthDip 是内容的宽；reserveDip：倒数态比录制态短的那个 ■，
+    /// 右边线往左让这么多，换成录制态时往右长回来。
+    /// </summary>
+    private static RectInt32 Place(PixelBounds region, Displays.Display display, double widthDip, double reserveDip)
+    {
+        var work = display.Work;
+        var reserve = (int)Math.Round(reserveDip * display.Scale);
+        var height = (int)Math.Round(HeightDip * display.Scale);
+        var width = Math.Max(1, (int)Math.Ceiling(widthDip * display.Scale));
+        var lowest = Math.Max(work.Top, work.Bottom - height);
+        var remembered = Dragged.TryGetValue(work.ToString(), out var at);
+        var fullScreen = region.Width >= work.Width && region.Height >= work.Height;
+        switch (HudPlacement.Anchor(Anchor is not null, AnchorDragged, remembered, fullScreen))
+        {
+            case HudAnchor.RecordBar:
+                // 右边线对着录制条的，竖着对齐它的中线
+                var bar = Anchor!.Value;
+                return new RectInt32(
+                    HudPlacement.RightAnchoredX(bar.Right - reserve, width, work.Left, work.Right),
+                    Math.Clamp(bar.Top + (bar.Height - height) / 2, work.Top, lowest), width, height);
+            case HudAnchor.Dragged:
+                // 放回拖到的地方（记的是录制态的右边线、底边），夹在工作区里
+                return new RectInt32(
+                    HudPlacement.RightAnchoredX(at.X - reserve, width, work.Left, work.Right),
+                    Math.Clamp(at.Y - height, work.Top, lowest), width, height);
+            case HudAnchor.BottomCenter:
+                // 按录制态的宽居中、再让出 ■
+                return new RectInt32(
+                    work.Left + (work.Width - width - reserve) / 2,
+                    work.Bottom - height - (int)Math.Round(BottomDip * display.Scale), width, height);
+            default:
+                var placement = HudPlacement.Compute(
+                    region.Left, region.Top, region.Right, region.Bottom,
+                    work.Left, work.Top, work.Right, work.Bottom,
+                    display.Scale, widthDip + reserveDip, alignRight: SettingsService.Current.ScreenshotToolbarAlign != "center");
+                return new RectInt32(placement.X, placement.Y + (placement.Height - height) / 2, width, height);
+        }
+    }
+
+    /// <summary>
+    /// 控制条占的那一块（屏幕物理像素），摄像头小窗让开它：出来了就是此刻的位置；还没出来（倒数前）按录制条那么宽估——
+    /// 控制条接在录制条那里、不比它宽（mac cameraAvoid）。
+    /// </summary>
+    internal static PixelRect Occupies(PixelBounds region)
+    {
+        if (_instance is { _region: null } hud)
+        {
+            var (position, size) = (hud._window.AppWindow.Position, hud._window.AppWindow.Size);
+            return new PixelRect(position.X, position.Y, size.Width, size.Height);
+        }
+
+        var display = Displays.AtPoint(region.Left + region.Width / 2, region.Top + region.Height / 2);
+        var place = Place(region, display, Anchor is { } bar ? bar.Width / display.Scale : EstimatedWidthDip, 0);
+        return new PixelRect(place.X, place.Y, place.Width, place.Height);
+    }
+
+    /// <summary>
+    /// 摄像头那颗跟着小窗走（mac RecordingHUD.setCamera）：图、提示同录制条那颗；正在开（还没画面、小窗没露）时按开着画、淡一半。
+    /// </summary>
+    private void RefreshCamera()
+    {
+        var on = RecordCamera.IsShown || RecordCamera.IsOpening;
+        _camera.Opacity = RecordCamera.IsOpening ? 0.5 : 1;
+        if (_cameraOn == on)
+        {
+            return;
+        }
+
+        var mark = SelectionOverlayWindow.CameraMark(on);
+        _camera.Content = mark;
+        if (_cameraOn is not null)
+        {
+            Motion.FadeIn(mark, MotionCurves.FadeInSeconds);
+        }
+
+        _cameraOn = on;
+        var state = on ? T("摄像头：开") : T("摄像头：关");
+        HudParts.Describe(_camera, on ? state + "\n" + T("小窗能拖动，在录制区域里的部分会录进画面") : state, state);
     }
 
     /// <summary>倒数开始时就出控制条（R6，同 mac：倒数时录制条已经在了）。</summary>
@@ -478,6 +539,7 @@ internal sealed partial class RecordingHud
         }
 
         _instance = null;
+        RecordCamera.Changed -= hud.RefreshCamera;
         hud._tick?.Stop();
         try
         {

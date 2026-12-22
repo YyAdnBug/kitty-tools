@@ -113,6 +113,18 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
     private long _start100;
     private volatile bool _closed;
 
+    /// <summary>
+    /// 摄像头小窗（PLAN-v52）：录屏幕时系统自己录得到它；录单个窗口时抓到的只有那扇窗口，每一帧自己画上去——窗口的画面没变、小窗还在动时，
+    /// 从没画过东西的那一帧（_clean）重新画一张。录屏幕时只有截图让开的那一小会儿要补画。
+    /// </summary>
+    private ID3D11Texture2D* _clean;
+    private bool _hasClean;
+    private byte[]? _cameraPixels;
+    private long _cameraVersion;
+
+    /// <summary>上一帧画的是小窗的哪一版（0 = 没画）。</summary>
+    private long _cameraDrawn;
+
     private WgcRecorder(
         PixelBounds region, IntPtr window, int fps, bool systemAudio, bool microphone,
         string temporary, string final)
@@ -500,7 +512,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
                         // R24：帧自己的抓取时间（SystemRelativeTime，QPC）对齐到格子，不再一格一格往后排。
                         var time = RecordingPipeline.FrameTime(latest.Time - _start100 - pausedTotal, nextWrite, interval);
                         var writeStart = Stopwatch.GetTimestamp();
-                        ApplyEffects(ring);
+                        Decorate(ring, fresh: true);
                         var written = WriteFrame(writer, ring, time, interval);
                         _writeTicks += Stopwatch.GetTimestamp() - writeStart;
                         if (!written)
@@ -519,6 +531,13 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
                 {
                     // 屏幕没变 / 新帧还没到：按 30 fps 的节拍补上一帧，时长才准。
                     var time = nextWrite;
+                    var redrawn = RedrawCamera(lastTexture);
+                    if (redrawn is not null)
+                    {
+                        ReturnTexture(lastTexture);
+                        lastTexture = redrawn;
+                    }
+
                     if (!WriteFrame(writer, lastTexture, time, interval))
                     {
                         _note = T("编码器停止接收画面");
@@ -614,6 +633,12 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
             }
 
             _renderTargets.Clear();
+            if (_clean is not null)
+            {
+                _clean->Release();
+                _clean = null;
+            }
+
             lock (_gate)
             {
                 if (_latest is not null)
@@ -974,15 +999,116 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
             return;
         }
 
+        Effects()?.Draw(
+            texture, _outputWidth, _outputHeight, _originX, _originY, rings, keycap,
+            Environment.TickCount64, _effectScale);
+    }
+
+    private WgcEffects? Effects()
+    {
         if (_effects is null && !_effectsTried)
         {
             _effectsTried = true;
             _effects = _context is null ? null : WgcEffects.TryCreate(_context);
         }
 
-        _effects?.Draw(
-            texture, _outputWidth, _outputHeight, _originX, _originY, rings, keycap,
-            Environment.TickCount64, _effectScale);
+        return _effects;
+    }
+
+    /// <summary>
+    /// 摄像头小窗、点按圈、按键胶囊画到这一帧上（小窗在最下面，同录屏幕时）。fresh：刚抓到的、什么都没画过的一帧，要画小窗就先留一份干净的。
+    /// </summary>
+    private void Decorate(ID3D11Texture2D* texture, bool fresh)
+    {
+        var draws = TakesCamera(out var side, out var at);
+        if (fresh)
+        {
+            _hasClean = false;
+            if (draws)
+            {
+                KeepClean(texture);
+            }
+        }
+
+        if (draws && _cameraPixels is { } pixels && CameraPlace(at) is { } place)
+        {
+            Effects()?.DrawCamera(texture, pixels, side, _cameraVersion, place);
+        }
+
+        _cameraDrawn = draws ? _cameraVersion : 0;
+        ApplyEffects(texture);
+    }
+
+    /// <summary>抓到的画面没变、小窗动了（换了一帧、挪了、收了）：从干净的那一帧重新画一张；没有要重画的交回 null。</summary>
+    private ID3D11Texture2D* RedrawCamera(ID3D11Texture2D* last)
+    {
+        var draws = TakesCamera(out _, out _);
+        if ((draws ? _cameraVersion : 0) == _cameraDrawn)
+        {
+            return null;
+        }
+
+        // 小窗是这时才出来的：上一帧没画过小窗，它就是干净的
+        if (!_hasClean && !KeepClean(last))
+        {
+            return null;
+        }
+
+        ID3D11Texture2D* target;
+        lock (_gate)
+        {
+            if (_free.Count == 0)
+            {
+                return null;
+            }
+
+            target = (ID3D11Texture2D*)_free[^1];
+            _free.RemoveAt(_free.Count - 1);
+        }
+
+        _context!.Context->CopyResource((ID3D11Resource*)target, (ID3D11Resource*)_clean);
+        Decorate(target, fresh: false);
+        return target;
+    }
+
+    /// <summary>这一帧要不要自己画小窗；要的话把最新的画面拿过来。</summary>
+    private bool TakesCamera(out int side, out PixelRect at)
+    {
+        side = 0;
+        at = default;
+        return (_window != IntPtr.Zero || CameraBubble.IsCovered) &&
+               CameraBubble.Copy(ref _cameraPixels, ref _cameraVersion, out side, out at);
+    }
+
+    private bool KeepClean(ID3D11Texture2D* texture)
+    {
+        if (_clean is null)
+        {
+            _clean = _context!.CreateTexture(_outputWidth, _outputHeight, renderTarget: false);
+            if (_clean is null)
+            {
+                return false;
+            }
+        }
+
+        _context!.Context->CopyResource((ID3D11Resource*)_clean, (ID3D11Resource*)texture);
+        _hasClean = true;
+        return true;
+    }
+
+    /// <summary>小窗（屏幕上的框 at）落在视频的哪；录的窗口没了交回 null。</summary>
+    private RectD? CameraPlace(PixelRect at)
+    {
+        if (_window == IntPtr.Zero)
+        {
+            return RecordCameraRules.InVideo(
+                at, new PixelRect(_originX, _originY, _cropWidth, _cropHeight), _cropWidth, _cropHeight, _outputWidth, _outputHeight);
+        }
+
+        return RecordingFrame.WindowBounds(_window) is { } window
+            ? RecordCameraRules.InVideo(
+                at, new PixelRect(window.Left, window.Top, window.Width, window.Height), _sourceWidth, _sourceHeight, _outputWidth, _outputHeight)
+            : null;
     }
 
     private bool AddAudioStream(IntPtr writer, uint* audioStream, out string? error)

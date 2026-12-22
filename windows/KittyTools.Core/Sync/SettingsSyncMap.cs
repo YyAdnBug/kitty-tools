@@ -221,7 +221,7 @@ public static class SettingsSyncMap
         Flag("screenshotSavesJPEG", "ScreenshotSavesJpeg");
         Flag("screenshotSavesOneX", "ScreenshotSavesOneX");
 
-        // 录制（要不要录麦克风、录音的来源、显示按键跟着这台电脑的授权走，留在本机，同 mac localKeys）
+        // 录制（要不要录麦克风、录音的来源、显示按键、叠加摄像头跟着这台电脑的授权走，留在本机，同 mac localKeys）
         Number("screenRecordFrameRate", "RecordFps");
         Number("screenRecordCountdown", "RecordCountdown");
         Flag("screenRecordShowsCursor", "RecordCursor");
@@ -230,6 +230,8 @@ public static class SettingsSyncMap
         Flag("screenRecordSystemAudio", "RecordSystemSound");
         // PLAN-v43 R224（mac 0.11.0 834b2e99，issue #73）：录制条上的「GIF」开关，mac 注册了默认值、跟着同步
         Flag("screenRecordGIF", "RecordGif");
+        // PLAN-v52（mac 0.12.0 128effc9）：摄像头小窗的大小（开不开是 screenRecordCamera，留在本机）
+        Choice("screenRecordCameraSize", "RecordCameraSize", "small", "medium", "large");
         Flag("screenRecordShowsClicks", "RecordClicks");
         Flag("audioRecordStartsImmediately", "RecordInstantStart");
 
