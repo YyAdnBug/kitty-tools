@@ -4674,6 +4674,11 @@ struct SnapshotProbeTests {
           to: "\(out)/\(name)\(dark ? "-dark" : "").png")
       }
     }
+    // 还没翻译时浮窗真有多高（内容要的高度：顶栏 28 + 原文框一行 + 空状态 200）
+    coordinator.beginInput()
+    try snapshot(
+      TranslatePanelView(coordinator: coordinator, speaker: speaker),
+      size: NSSize(width: 420, height: 308), dark: false, to: "\(out)/translate-idle.png")
     // 卡片表面（体检 B17）：降低透明度时卡片底 windowBackground 0.9、错误卡仍是红底；增强对比度时描边 1 pt
     let cardsState = try #require(states.first { $0.0 == "translate-cards" }).1
     for dark in [false, true] {
@@ -9226,6 +9231,12 @@ struct SnapshotProbeTests {
         pixelSize: CGSize(width: 1600, height: 1000), scale: 2, source: "Safari",
         savedPath: "/tmp/kitty.mov", filePath: "/tmp/kitty.mov"))
     defer { for item in items { ShotThumbnails.shared.forget(item.id) } }
+    // 一张都没有：猫趴在底下那一行的线上（界面做减法 C2）
+    for dark in [false, true] {
+      try snapshot(
+        ShotHistoryView(model: model), size: NSSize(width: 900, height: 560), dark: dark,
+        to: "\(out)/shot-history-empty\(dark ? "-dark" : "").png")
+    }
     history.seed(items)
     for dark in [false, true] {
       for (name, search) in [("hit", english ? "invoice" : "发票"), ("source", "Safari")] {

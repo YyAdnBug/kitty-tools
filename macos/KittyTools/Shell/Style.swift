@@ -434,7 +434,7 @@ enum Style {
     light: NSColor(white: 0.98, alpha: 0.85), dark: NSColor(white: 0.25, alpha: 0.85),
     solid: panelSolid)
 
-  /// 行尾元信息（剪贴板的「来源 · 多久前」、启动器的类型、翻译历史的时间）和分组标题这类次要文字（2026-11-23 美化 V3）：
+  /// 行尾元信息（剪贴板的时间、启动器的类型、翻译历史的时间）和分组标题这类次要文字（2026-11-23 美化 V3）：
   /// 15 照旧 tertiary；macOS 26 起玻璃面板上 tertiary 只有 1.6–2.3:1，换成 secondary 也只到 2.4–2.9（玻璃上的层级色
   /// 走鲜亮混合，比标称的浅），用定死的 black 0.6 / white 0.62（≥ 3:1，屏上实抓 PolishProbeTests.glass()）
   static let metaText: AnyShapeStyle = {
@@ -446,7 +446,7 @@ enum Style {
     }
     return AnyShapeStyle(.tertiary)
   }()
-  /// 剪贴板行尾的备注（用户自己写的，比「来源 · 多久前」深一档）、翻译语言胶囊里的「自动」（10 pt 的小字，2026-11-24
+  /// 剪贴板行尾的备注（用户自己写的，比时间深一档）、翻译语言胶囊里的「自动」（10 pt 的小字，2026-11-24
   /// 美化 V7 起不再是强调色）：15 照旧 secondary；26 起同 metaText 的原因换成定死的
   /// black 0.72 / white 0.75（secondary 在玻璃上比 metaText 还浅，层级就倒过来了）
   static let noteText: AnyShapeStyle = {
@@ -1045,23 +1045,41 @@ extension Style {
 }
 
 struct EmptyState<Detail: View>: View {
-  let symbol: String
+  /// 不给 = 「这里还没有东西」：不画符号，探头猫静静趴在这块地方的底边（界面做减法 C2，2026-12-22）。
+  /// 搜不到、出错、关着、没授权的照旧给符号：那时猫是添乱
+  var symbol: String?
   /// 能本地化的字（调用处的字面量会被抽进目录）
   let title: LocalizedStringResource
   @ViewBuilder var detail: Detail
 
+  private static var catWidth: CGFloat { 72 }
+
   var body: some View {
     VStack(spacing: 8) {
-      Image(symbol: symbol)
-        .font(.system(size: 28))
-        .symbolRenderingMode(.hierarchical)
-        .foregroundStyle(.tertiary)
+      if let symbol {
+        Image(symbol: symbol)
+          .font(.system(size: 28))
+          .symbolRenderingMode(.hierarchical)
+          .foregroundStyle(.tertiary)
+      }
       Text(plain: title)
         .font(.system(size: 14, weight: .semibold))
         .multilineTextAlignment(.center)
       detail.font(.system(size: 12))
     }
+    // 字在猫上面剩下的地方里居中
+    .padding(.bottom, symbol == nil ? PeekingCat.edge(width: Self.catWidth) : 0)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .overlay(alignment: .bottom) {
+      if symbol == nil {
+        PeekingCat(width: Self.catWidth, still: true)
+          // 框沿对着底边（底栏的发丝线），爪子搭到线下面
+          .offset(
+            y: PeekingCat.height(width: Self.catWidth) - PeekingCat.edge(width: Self.catWidth)
+          )
+          .allowsHitTesting(false)
+      }
+    }
   }
 }
 

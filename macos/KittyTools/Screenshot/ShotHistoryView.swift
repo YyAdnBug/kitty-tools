@@ -142,9 +142,6 @@ struct ShotHistoryView: View {
     let groups = model.groups
     return ScrollViewReader { proxy in
       ScrollView {
-        if groups.isEmpty {
-          emptyState.padding(.top, 80)
-        }
         LazyVStack(alignment: .leading, spacing: 18, pinnedViews: [.sectionHeaders]) {
           ForEach(groups) { group in
             Section {
@@ -179,6 +176,8 @@ struct ShotHistoryView: View {
         .padding(16)
       }
       .frame(minWidth: 420)
+      // 铺满整块、在里面居中（放在滚动区里的话只有字那么高，猫趴不到底边）
+      .overlay { if groups.isEmpty { emptyState.padding(.horizontal, 16) } }
       // 量出一行几张：方向键的 ↑↓ 跳一行
       .onGeometryChange(for: CGFloat.self) {
         $0.size.width
@@ -240,8 +239,11 @@ struct ShotHistoryView: View {
         }
         .frame(maxWidth: 360)
       }
+    } else if model.filter != .all, !model.history.items.isEmpty {
+      // 只是这一类没有，历史里有别的：不算「还没有」，猫不出来
+      EmptyState(symbol: "line.3.horizontal.decrease", title: "没有匹配的截图") { EmptyView() }
     } else {
-      EmptyState(symbol: "clock.arrow.circlepath", title: "还没有截图") {
+      EmptyState(title: "还没有截图") {
         Text(Self.keepLine(days: historyDays)).foregroundStyle(.secondary)
       }
     }

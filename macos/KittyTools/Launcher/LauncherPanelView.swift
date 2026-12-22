@@ -1,5 +1,5 @@
 // 启动器根视图（Whisker 设计语言，mac-whisker §6 启动器）：56 pt 大搜索框；单行 40 pt 结果（24 pt 图标 / 种类色块，
-// 标题 14 medium 后面紧跟灰色副标题，右侧写类型；文件搜索的结果按 Spotlight 类型取图标、右侧写扩展名；网址 / 书签 /
+// 标题 14 medium 后面紧跟灰色副标题，右侧写类型（App 不写）；文件搜索的结果按 Spotlight 类型取图标、右侧写扩展名；网址 / 书签 /
 // 历史 / 网页搜索行是网站图标（SiteIcons，没有才用家族色块，体检 D6），系统设置面板是系统设置的 App 图标），
 // 空查询时带「收藏」「常用」、文件搜索只输关键词时带「最近打开和下载的文件」分组标题；计算结果是 64 pt 的大数字卡；
 // 一块中性高亮在行间滑动（键盘 snap、连发不动画、点选 glide）；没选中的行悬停铺 fill.hover（HoverTracker，体检 B37）；
@@ -7,9 +7,9 @@
 // 换成 ⌘1–9 键帽（从第一条看得见的行起编，第五轮体检 U9）；系统命令上了膛（清倒废纸篓、全部退出、强制退出的第一下）时
 // 选中行副标题换成 systemRed 的「再按 ↩ …」。
 // 行上右键是和 ⌘K 同一份动作（ActionContextMenu，体检 C8），VoiceOver 另有主动作、⌘↩、复制、收藏、移除几个动作。
-// 底栏 36（N8，对标 Raycast）：左边选中项的种类（16 pt 家族色块 + 种类名；收藏、移除常用时换成就地提示，移除带
-// 「撤销 ⌘Z」），右边「主动作 ↩」（品牌粉实心键帽）·「操作 ⌘K」，都能点；⌘K 动作菜单（共用 ActionMenu）锚在右下，
-// 开着时面板至少高到放得下它。没有图钉、齿轮（⌘, 照样开设置）。有新版本时左边种类后面常驻「更新到 x」（UpdateBarHint）。
+// 底栏 36（N8，对标 Raycast）：左边平时空着（收藏、移除常用时是就地提示，移除带「撤销 ⌘Z」；多选时是勾了几个），
+// 右边「主动作 ↩」（品牌粉实心键帽）·「操作 ⌘K」，都能点；⌘K 动作菜单（共用 ActionMenu）锚在右下，
+// 开着时面板至少高到放得下它。没有图钉、齿轮（⌘, 照样开设置）。有新版本时左边常驻「更新到 x」（UpdateBarHint）。
 // 面板高度随行数伸缩（带动画），顶边不动。空搜索框里一行都没有时（没收藏、没用过、系统也没记过用哪些 App，或关了「列出常用」）只剩搜索框（isBare）。
 // 状态和操作都在 LauncherModel。⌘Y 快速查看的预览卡（LauncherQuickLookView）也在这里。
 // 脚本命令（2026-11-07）：行图标是头部写的 emoji / SF 符号 / 图片，没写是命令家族紫的 terminal 色块，右侧「脚本」；
@@ -383,9 +383,8 @@ struct LauncherPanelView: View {
       value: model.showsActions)
   }
 
-  /// 底栏（N8）：左边选中项的种类（有就地提示时换成提示），右边主动作 ↩ 和「操作 ⌘K」，都能点（字用 primary；种类名是
-  /// 状态，secondary：mac-whisker §3「面板里共用的几件」），两个按钮之间不画竖线（同剪贴板）。没有选中项时空着
-  /// （有新版本时只剩「更新到 x」）
+  /// 底栏（N8）：左边平时空着（有就地提示、多选、新版本时才有东西），右边主动作 ↩ 和「操作 ⌘K」，都能点（字用 primary：
+  /// mac-whisker §3「面板里共用的几件」），两个按钮之间不画竖线（同剪贴板）
   private var bar: some View {
     HStack(spacing: 12) {
       if model.review != nil {
@@ -513,17 +512,8 @@ struct LauncherPanelView: View {
         .accessibilityLabel("取消多选")
       }
       .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
-    } else if let selected = model.selectedItem, model.notice == nil {
-      // 色块放进和行图标一样宽的格子、间距同行：中心对上结果行的图标那一列，字对上行的标题（产品体检 V7）
-      HStack(spacing: 10) {
-        KindTile(symbol: selected.familySymbol, color: selected.familyColor, size: 16)
-          .frame(width: 24)
-        Text(selected.kindTitle).foregroundStyle(.secondary)
-      }
-      .accessibilityElement(children: .combine)
-      .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
     }
-    // 有新版本：种类后面常驻「更新到 x」（没有选中项时也在）；就地提示出来时让开
+    // 左边平时空着（种类只在行右侧说一次，界面做减法 A4）。有新版本时常驻「更新到 x」；就地提示出来时让开
     if model.notice == nil { UpdateBarHint { model.hidePanel() } }
     Spacer(minLength: 8)
     if checkedCount > 0 {
@@ -765,6 +755,9 @@ private struct LauncherRow: View {
           .font(.system(size: 14, weight: .medium))
           .lineLimit(1)
           .layoutPriority(1)
+          // App 的行不写类型（见 kind），旁白照旧念
+          .accessibilityLabel(
+            Text(verbatim: item.kind == .app ? "\(item.title), \(item.kindTitle)" : item.title))
         if let subtitle = alternate ?? (item.subtitle.isEmpty ? nil : item.subtitle) {
           Text(subtitle)
             .font(.system(size: 13))
@@ -843,10 +836,11 @@ private struct LauncherRow: View {
     }
   }
 
-  /// 右侧：类型标签；按住 ⌘ 时依次换成 ⌘1–9 键帽（每行错开 15 ms）
+  /// 右侧：类型标签（App 是默认情况，不写：整列都是 App 时一行一个「应用」等于没说，界面做减法 A4）；
+  /// 按住 ⌘ 时依次换成 ⌘1–9 键帽（每行错开 15 ms）
   private var kind: some View {
     ZStack(alignment: .trailing) {
-      Text(item.kindTitle)
+      Text(item.kind == .app ? "" : item.kindTitle)
         .font(.system(size: 12))
         .foregroundStyle(Style.metaText)
         .opacity(showsShortcut ? 0 : 1)
@@ -906,21 +900,7 @@ extension LauncherItem {
     }
   }
 
-  /// 底栏左边 16 pt 小色块的符号：只看种类，不看具体哪一项
-  fileprivate var familySymbol: String {
-    switch kind {
-    case .app: "square.grid.2x2.fill"
-    case .path where contentType?.conforms(to: .volume) == true: "externaldrive.fill"
-    case .path: contentType?.conforms(to: .folder) == true ? "folder.fill" : "doc.fill"
-    case .action: isStatusPreset ? HotKeyAction.statusScreen.symbol : "command"
-    case .system: "power"
-    case .translate: SettingsPage.translate.symbol
-    case .url where isSettingsPane: "gearshape.fill"
-    default: tileSymbol
-    }
-  }
-
-  /// 功能家族色（mac-whisker §3）：行里的种类色块、底栏左边的小色块
+  /// 功能家族色（mac-whisker §3）：行里的种类色块
   fileprivate var familyColor: Color {
     switch kind {
     // 内置动作按菜单栏的家族色（体检 A26）：对得上全局热键的用它的，其余用 MenuExtra 的（跟着菜单里所在那一节）
@@ -958,7 +938,7 @@ extension LauncherItem {
     }
   }
 
-  /// 行右侧的类型、底栏左边的种类名、键盘换选中时的播报（显式 key：「提醒」「翻译」「设置」这些短词在别处是页名，
+  /// 行右侧的类型（App 不写）、键盘换选中时的播报（显式 key：「提醒」「翻译」「设置」这些短词在别处是页名，
   /// 英文是复数 / 别的说法）
   var kindTitle: String {
     switch kind {

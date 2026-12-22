@@ -6,6 +6,8 @@
 // onComposingChange：输入法开始 / 结束组字时回调——组着的字确认前不进 text（textDidChange 要确认了才来），外面自己画的
 // 占位要据此藏起来，不然和拼音叠在一起（issue #16）。onUserEdit：用户在框里按下鼠标、或者改了字（程序写进去的不算）——
 // 翻译原文框据此才亮焦点环（美化 V7）。
+// fit(…) + showsScroller：翻译原文框跟着字数长（一行起步、最多四行，界面做减法 A5），多高、要不要滚动条由外面按同样的字号和
+// 宽度量好给它。
 // 外面的输入框底不给它左右内边距、改由 horizontalInset 缩进文字：滚动区铺满框宽，滚动条贴框的右边（同翻译结果卡）。
 // 便签的快速记一条（Notes/NoteCaptureView）也用它（提交模式；记成新便签时 Tab 去标题框，onTab）。便签的正文不用它：
 // 全部便签窗口和屏幕边缘那叠的正文是便签专用的编辑器（Notes/NoteTextView.swift，2026-10-13 第 5 批起）。
@@ -22,6 +24,9 @@ struct SourceTextView: NSViewRepresentable {
   /// 文字离滚动区左右边的距离（NSTextView 的 textContainerInset.width，另有 lineFragmentPadding 5）：
   /// 外面框的左右内边距挪到这里，滚动条才贴框边
   var horizontalInset: CGFloat = 2
+  /// 框高由外面跟着字数给的（fit）：放得下就给 false。「总是显示滚动条」时它占宽度、折行和量的不一样；也不能交给系统的自动
+  /// 隐藏——字从很多删到「没有滚动条正好放下、有就多折一行」时，那条留着不走，最后一行就看不见了
+  var showsScroller = true
   var isDialogField = false
   /// 对话框里第二个输入框：出现时不抢焦点，这个数变大一次就拿一次焦点（nil = 照常出现就抢）。
   /// 建出来时带着的那个数不算一次（只认之后的变化）
@@ -38,17 +43,45 @@ struct SourceTextView: NSViewRepresentable {
   /// 用户在框里按下鼠标（滚动区把文本视图撑满整个框，点在字下面的空白处也落在它上面）、或者改了字（textDidChange：打字、粘贴、删字、撤销；updateNSView 写 string 不报）。
   /// 翻译原文框「点进去改字才亮焦点环」用（美化 V7）。同样放在最后
   var onUserEdit: (() -> Void)?
+  /// 组字中框里现在的整段字（含还没确认的拼音，text 里没有）：量高度用。同样放在最后
+  var onDraft: ((String) -> Void)?
+
+  /// 文本容器上下各留多少；左右除了 horizontalInset 还有 NSTextView 自己的 lineFragmentPadding
+  private static let verticalInset: CGFloat = 6
+  private static let linePadding: CGFloat = 5
+
+  /// 放下这段字要多高、是不是超了：一行起步，最多 maxLines 行（再多在框里滚）。width 是滚动区的宽。
+  /// 一行按中文字的行高算（系统字体 15 是 18，苹方是 21）：空框的占位、第一个字打中文还是英文，都不跳
+  static func fit(
+    _ text: String, fontSize: CGFloat, width: CGFloat, horizontalInset: CGFloat, maxLines: Int
+  ) -> (height: CGFloat, overflows: Bool) {
+    let room = CGSize(
+      width: max(width - 2 * (horizontalInset + linePadding), 1), height: .greatestFiniteMagnitude)
+    func measured(_ text: String) -> CGFloat {
+      (text as NSString).boundingRect(
+        with: room, options: [.usesLineFragmentOrigin, .usesFontLeading],
+        attributes: [.font: NSFont.systemFont(ofSize: fontSize)]
+      ).height.rounded(.up)
+    }
+    // 只量开头这些：再宽的浮窗四行也放不下 2000 个字。末尾的换行后面补一个空格，不然那一空行不算
+    let start = String(text.prefix(2000))
+    let line = measured("字")
+    let content = measured(start.hasSuffix("\n") ? start + " " : start)
+    let limit = line * CGFloat(maxLines)
+    return (min(max(content, line), limit) + 2 * verticalInset, content > limit)
+  }
 
   func makeNSView(context: Context) -> FocusScrollView {
     let textView = FocusTextView(frame: .zero)
     textView.onFocusChange = onFocusChange
     textView.onComposingChange = onComposingChange
     textView.onUserEdit = onUserEdit
+    textView.onDraft = onDraft
     textView.isRichText = false
     textView.allowsUndo = true
     textView.font = .systemFont(ofSize: fontSize)
     textView.drawsBackground = false
-    textView.textContainerInset = NSSize(width: horizontalInset, height: 6)
+    textView.textContainerInset = NSSize(width: horizontalInset, height: Self.verticalInset)
     textView.isAutomaticQuoteSubstitutionEnabled = false
     textView.isAutomaticDashSubstitutionEnabled = false
     textView.isVerticallyResizable = true
@@ -60,7 +93,7 @@ struct SourceTextView: NSViewRepresentable {
     scroll.isDialogField = isDialogField
     scroll.grabsFocusOnAppear = focusRequest == nil
     scroll.drawsBackground = false
-    scroll.hasVerticalScroller = true
+    scroll.hasVerticalScroller = showsScroller
     scroll.documentView = textView
     return scroll
   }
@@ -71,6 +104,8 @@ struct SourceTextView: NSViewRepresentable {
     textView.onFocusChange = onFocusChange
     textView.onComposingChange = onComposingChange
     textView.onUserEdit = onUserEdit
+    textView.onDraft = onDraft
+    if scroll.hasVerticalScroller != showsScroller { scroll.hasVerticalScroller = showsScroller }
     if let request = focusRequest, request != context.coordinator.focusRequest {
       context.coordinator.focusRequest = request
       textView.window?.makeFirstResponder(textView)
@@ -79,7 +114,7 @@ struct SourceTextView: NSViewRepresentable {
     // 不然组字一开始外面藏占位的那次重画就把拼音冲掉，打 zhe 只剩 he（issue #30，同 NoteTextView.setText 认 reported）
     let coordinator = context.coordinator
     if textView.string != text, !textView.hasMarkedText() || text != coordinator.text {
-      textView.string = text
+      textView.replaceAll(with: text)
     }
     coordinator.text = text
     if textView.font?.pointSize != fontSize { textView.font = .systemFont(ofSize: fontSize) }
@@ -145,6 +180,7 @@ struct SourceTextView: NSViewRepresentable {
     var onFocusChange: ((Bool) -> Void)?
     var onComposingChange: ((Bool) -> Void)?
     var onUserEdit: (() -> Void)?
+    var onDraft: ((String) -> Void)?
     private var composing = false
 
     override func mouseDown(with event: NSEvent) {
@@ -156,6 +192,7 @@ struct SourceTextView: NSViewRepresentable {
     // （unmarkText）：每次之后看一眼，变了才报
     override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
       super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+      onDraft?(self.string)
       reportComposing()
     }
 
@@ -174,6 +211,19 @@ struct SourceTextView: NSViewRepresentable {
       composing.toggle()
       onComposingChange?(composing)
     }
+
+    /// 外面换掉整段字（清空、从历史填回）。组着的字因此当场作废，但这时在 SwiftUI 更新中途，当场报的话外面改的状态会被
+    /// 扔掉、一直当还在组字（占位不回来、原文框按旧的字量高度）：晚一拍再报，同 reportFocus
+    func replaceAll(with text: String) {
+      let (report, was) = (onComposingChange, composing)
+      onComposingChange = nil
+      string = text
+      reportComposing()
+      onComposingChange = report
+      if composing != was { perform(#selector(reportComposingNow), with: nil, afterDelay: 0) }
+    }
+
+    @objc private func reportComposingNow() { onComposingChange?(composing) }
 
     /// 鼠标底下不是这个输入框（被浮在上面的菜单、卡片盖住了）：别把光标设成 I 形。文本视图不知道自己被盖住，
     /// 鼠标在它的范围里一动它就设 I 形——盖在便签正文上的「⋯」菜单上因此是输入框的光标（2026-10-13 用户报）
