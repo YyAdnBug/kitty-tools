@@ -9,8 +9,24 @@ public readonly record struct HotKeyOwner(string Action, string Title, uint Virt
 /// <summary>一条启动器命令此刻的键。</summary>
 public readonly record struct CommandKeyOwner(string Id, string Title, uint VirtualKey, HotKeyModifiers Modifiers);
 
+/// <summary>一个组合（没设键是 VirtualKey 0）。</summary>
+public readonly record struct HotKeyChord(uint VirtualKey, HotKeyModifiers Modifiers);
+
 public static class HotKeyConflicts
 {
+    /// <summary>
+    /// 录快捷键查重算不算这个动作（PLAN-v55，mac HotKeyAction.checkedForDuplicates，97bc73f8）：没添加的插件还带着默认键的不算——看不见也清不掉，
+    /// 不该挡住别处录同一个组合（窗口布局一套十八个 Ctrl+Alt）；添加时它的默认键让给别处设了的（DefaultYields）。关着的功能、自己改过键的照旧算。
+    /// </summary>
+    public static bool Counts(bool isPlugin, bool added, bool isDefault) => !isPlugin || added || !isDefault;
+
+    /// <summary>
+    /// 插件动作的默认键让不让（mac HotKeyAction.resolve 的 taken）：current 还是默认键、别的动作自己设了 / 启动器命令设了同一个组合（others），
+    /// 就让给它、这个当没设——不然没添加时录给别处的键，添加后两边抢，后注册的那个失败。
+    /// </summary>
+    public static bool DefaultYields(HotKeyChord current, HotKeyChord definition, IEnumerable<HotKeyChord> others)
+        => current.VirtualKey != 0 && current == definition && others.Contains(current);
+
     /// <summary>给全局动作 action 录 (virtualKey, modifiers)：撞了返回那一行下面的橙字，没撞 null。</summary>
     public static string? ForGlobal(
         string action, uint virtualKey, HotKeyModifiers modifiers, IEnumerable<HotKeyOwner> globals, IEnumerable<CommandKeyOwner> commands)
