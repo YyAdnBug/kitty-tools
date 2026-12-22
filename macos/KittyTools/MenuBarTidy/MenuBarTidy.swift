@@ -140,6 +140,8 @@ import os
 
   /// 15–26 的两条分隔线（27 上不建）
   @ObservationIgnored private let dividers = MenuBarDividers()
+  /// 换排时盖住菜单栏的静止图（只在 15–26；installDividers 里先建好，录屏才认得它）
+  @ObservationIgnored private lazy var curtain = MenuBarCurtain()
   /// 收起图标的面板（用时建、收起后放掉）
   @ObservationIgnored private lazy var panel = TransientPanel { [unowned self] in makePanel() }
   @ObservationIgnored private let panelModel = MenuBarPanelModel()
@@ -1107,7 +1109,10 @@ import os
     panel.panel?.hide()
     enqueue { [weak self] id in
       guard let self else { return }
+      // 收着时换排要先整段露出来、挪完再收回：盖住菜单栏，只看得见挪好的样子。已经全露着的只有旁边的让位，不用盖
+      if state != .expandedAll { await curtain.cover { [island] in island?.occupiedZone(on: $0) } }
       let success = await moveIcon(app, index: index, to: section, operation: id)
+      await curtain.uncover()
       if !success && current(id) {
         let name = MenuBarTidyTab.displayName(app)
         island?.show(
@@ -1483,6 +1488,7 @@ import os
       standard.set(hidden + 1, forKey: Self.positionKey(MenuBarDividers.alwaysName))
     }
     dividers.install(always: alwaysHiddenOn)
+    _ = curtain
     applyDividers()
   }
 

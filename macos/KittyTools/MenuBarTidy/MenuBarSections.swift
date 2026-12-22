@@ -259,6 +259,15 @@ nonisolated enum MenuBarSections {
     return (always, hidden)
   }
 
+  /// 15–26 换排时盖在菜单栏上那张静止图盖哪儿（MenuBarCurtain；屏幕坐标，原点左下）：菜单栏那一条，从刘海 / 刘海岛的右沿到屏幕右边
+  /// （岛自己会动，盖住就只剩半截；没有岛就整条）。菜单栏自动隐藏时可用区到顶，没有这一条，nil
+  static func curtain(screen: CGRect, visible: CGRect, island: CGRect?) -> CGRect? {
+    let height = screen.maxY - visible.maxY
+    let left = max(screen.minX, island?.maxX.rounded(.up) ?? screen.minX)
+    guard height >= 20, screen.maxX - left >= 40 else { return nil }
+    return CGRect(x: left, y: visible.maxY, width: screen.maxX - left, height: height)
+  }
+
   // MARK: - 别的收纳工具
 
   /// 认得出的别的菜单栏收纳工具（bundle id 开头）：它们在跑时不收，两边的白名单 / 分隔线会互相顶掉。
