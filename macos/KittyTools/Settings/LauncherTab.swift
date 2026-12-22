@@ -1,6 +1,7 @@
 // 设置 › 启动器（2026-11-18 设置改版 S4）：外面是搜索（空搜索框里列出常用，issue #2；搜索快捷指令，X10）、浏览器书签与历史
 // （第 12 批：只列本机装了的，每家一行 16 pt App 图标 + 名字 + 书签开关，写读到了几条 / 没找到书签文件 / 需要完全磁盘访问权限
-// （体检 B39）；开着时下面缩进一行「也搜浏览历史」，默认关，体检 D8）、文件搜索的文件夹授权，四个推进行：「应用别名 ›」
+// （体检 B39）；开着时下面缩进一行「也搜浏览历史」，默认关，体检 D8）、文件搜索的文件夹授权和「搜索范围 ›」（子页 FileScopePage，
+// issue #107），四个推进行：「应用别名 ›」
 // 「网页搜索与快捷链接 ›」（WebSearchPage）「脚本命令 ›」（子页，里面是 ScriptsSection；「怎么写脚本」再推一层 ScriptGuidePage）
 // 「命令和别名 ›」（LauncherCommandsPage），按键行。面板位置（屏幕上方 / 跟随鼠标 / 上次位置，同翻译浮窗）在第一组、页头预览的
 // 底下（2026-12-10 从「高级…」挪出来）。「高级…」：呼出时切英文输入法、面板大小、清空使用记录（管数据，功能关着也能点）。
@@ -60,6 +61,7 @@ struct LauncherTab: View {
         Group {
           switch id {
           case SettingsSubpage.launcherScripts.route: scriptsPage
+          case SettingsSubpage.launcherFileScope.route: FileScopePage()
           case LauncherCommandsPage.route: LauncherCommandsPage(library: scripts)
           case AppAliasesPage.route: AppAliasesPage()
           case ScriptGuidePage.route: ScriptGuidePage(library: scripts)
@@ -137,6 +139,14 @@ struct LauncherTab: View {
             }
           }
           .settingsAnchor(.launcherFileSearch)
+          // 另外搜哪些文件夹（issue #107）：名单在推进去的那一页，这里只写几个
+          SettingsPushRow(
+            subpage: .launcherFileScope,
+            value: FileScopePage.status(count: FileSearch.folders.count)
+          ) {
+            navigation.path = [SettingsSubpage.launcherFileScope.route]
+          }
+          .settingsAnchor(.launcherFileScope)
         } header: {
           Text("文件搜索")
         }

@@ -71,6 +71,10 @@ struct SettingsIndexTests {
     func hits(_ query: String) -> [SettingsItem] {
       SettingsItem.matching(query, hidden: [], limit: .max)
     }
+    // #107：资料在外接盘上，open / find 搜不到（用户说的是「外接盘」「/Volumes」「自定义目录」）
+    #expect(hits("外接盘").first == .launcherFileFolders)
+    #expect(hits("/Volumes").first == .launcherFileFolders)
+    #expect(hits("自定义目录").first == .launcherFileFolders)
     // 2026-12-16 用户：截图里「识字」能切成在图上直接选字（用户说的是「提取文字」「选择想拷贝的文字」）
     #expect(hits("提取文字").first == .screenshotPicksText)
     #expect(hits("图上选字").first == .screenshotPicksText)
@@ -164,7 +168,7 @@ struct SettingsIndexTests {
       .generalMirror, .clipboardPanelSize, .launcherPanelSize, .translatePanelSize,
       .statusEmojiDownloads,
       // 推进行的标题是子页名（SettingsSubpage.title）；翻译服务的锚点在子页里那张列表的组标题「已添加的服务」上
-      .launcherScripts, .translateServices,
+      .launcherScripts, .launcherFileScope, .translateServices,
       // 「收起方式」别处同字不同义，用显式 key（MenuBarTidyTab.engineTitle）
       .menuBarTidyEngine,
     ]

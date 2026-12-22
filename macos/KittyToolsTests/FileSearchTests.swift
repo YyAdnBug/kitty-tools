@@ -110,6 +110,48 @@ struct FileSearchTests {
     for path in kept { #expect(!FileSearch.isExcluded(path), "\(path)") }
   }
 
+  /// issue #107：另加的文件夹里只滤 excludedFolders（~/Library 里另加的也搜），文件夹本身不算结果；没加的照旧不要
+  @Test func extraFoldersWidenScope() {
+    let folders = ["/Volumes/SSD", "/Volumes/Work Disk/Projects", home + "/Library/Notes"]
+    let kept = [
+      "/Volumes/SSD/a.pdf", "/Volumes/SSD/deep/er/b.md", "/Volumes/Work Disk/Projects/x/build",
+      home + "/Library/Notes/n.txt", home + "/Downloads/a.dmg",
+    ]
+    for path in kept {
+      #expect(!FileSearch.isExcluded(path, home: home, folders: folders), "\(path)")
+    }
+    let excluded = [
+      "/Volumes/SSD", "/Volumes/SSD/app/node_modules/x.js", "/Volumes/Work Disk/other.txt",
+      "/Volumes/SSD2/a.pdf", home + "/Library/Caches/x.db", "/Applications/Safari.app",
+      home + "/Library/Notes/build/x.o",
+    ]
+    for path in excluded {
+      #expect(FileSearch.isExcluded(path, home: home, folders: folders), "\(path)")
+    }
+    // 加的是整个根：主目录里照旧按主目录的规矩（最深的那个范围说了算）
+    #expect(!FileSearch.isExcluded("/Users/Shared/a.txt", home: home, folders: ["/"]))
+    #expect(FileSearch.isExcluded(home + "/Library/Caches/x.db", home: home, folders: ["/"]))
+  }
+
+  /// 查询的范围：主目录打头；盘没挂着的跳过；在主目录、别的范围里的不重复加，盖住别的范围的换掉它们
+  @Test func scopesSkipUnmountedAndNested() {
+    let mounted: Set = ["/", "/Volumes/SSD"]
+    #expect(FileSearch.scopes(home: home, folders: [], mounted: mounted) == [home])
+    #expect(
+      FileSearch.scopes(
+        home: home,
+        folders: ["/Volumes/SSD/Work", "/Volumes/Gone/x", home + "/Code", "/Users/Shared"],
+        mounted: mounted) == [home, "/Volumes/SSD/Work", "/Users/Shared"])
+    #expect(
+      FileSearch.scopes(
+        home: home, folders: ["/Volumes/SSD/Work", "/Volumes/SSD"], mounted: mounted)
+        == [home, "/Volumes/SSD"])
+    #expect(FileSearch.scopes(home: home, folders: ["/Users"], mounted: mounted) == ["/Users"])
+    #expect(FileSearch.isConnected("/Volumes", mounted: []))
+    #expect(!FileSearch.isConnected("/Volumes/SSD", mounted: []))
+    #expect(FileSearch.mountedVolumes().contains("/"))
+  }
+
   @Test func kindTitleAndItem() {
     #expect(
       FileSearch.kindTitle(path: "/x/a.dmg", contentType: "com.apple.disk-image-udif") == "DMG")

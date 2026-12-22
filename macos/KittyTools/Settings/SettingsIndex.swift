@@ -66,6 +66,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case launcherKeys = "launcher.keys"
   case launcherAppAliases = "launcher.appAliases"
   case launcherFileSearch = "launcher.fileSearch"
+  case launcherFileScope = "launcher.fileScope"
+  case launcherFileFolders = "launcher.fileFolders"
   case launcherBrowsers = "launcher.browsers"
   case launcherWebSearch = "launcher.webSearch"
   case launcherScripts = "launcher.scripts"
@@ -621,6 +623,19 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource(
           "search.launcher.fileSearch",
           defaultValue: "文件,文件搜索,搜文件,找文件,open,find,文件夹授权,默认搜文件,直接搜文件,空格开头"))
+    case .launcherFileScope:
+      Self.row(
+        .launcher, "搜索范围",
+        LocalizedStringResource("search.launcher.fileScope", defaultValue: "文件搜索,搜文件,范围"))
+    case .launcherFileFolders:
+      // issue #107 的原话：外接盘、/Volumes、自定义目录
+      Self.row(
+        .launcher, "另外搜这些文件夹",
+        LocalizedStringResource(
+          "search.launcher.fileFolders",
+          defaultValue:
+            "外接盘,移动硬盘,外置硬盘,固态硬盘,U 盘,/Volumes,自定义目录,搜索目录,搜索范围,文件搜索,搜文件"),
+        place: .subpage(.launcherFileScope))
     case .launcherBrowsers:
       Self.row(
         .launcher, "浏览器书签与历史",
