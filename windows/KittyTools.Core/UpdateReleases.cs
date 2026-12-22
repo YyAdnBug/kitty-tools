@@ -22,6 +22,15 @@ public sealed record UpdateFound(
         => new(offer.Version, offer.Page, offer.ZipUrl, offer.HashUrl, offer.AssetName, offer.Sha256, false, true, offer.Notes);
 }
 
+/// <summary>
+/// 一版的编号（PLAN-v58，照 mac AboutTab.version / build / versionName）：三段的版本号，加上打包时的 UTC 时刻「年月日.时分」（构建号，只增不减）。
+/// </summary>
+public sealed record AppVersion(string Version, string? Build = null, bool Beta = false)
+{
+    /// <summary>界面上写的、跳过和提示过记的那个名字：正式版只有版本号，测试版带上构建号（同号的测试版一天好几版）。</summary>
+    public string Name => Beta && Build is not null ? $"{Version} ({Build})" : Version;
+}
+
 public static partial class UpdateReleases
 {
     public const string TagPrefix = "windows-v";
@@ -72,20 +81,19 @@ public static partial class UpdateReleases
         }
     }
 
-    /// <summary>
-    /// 正在跑的这一版的完整版本号：exe 的 ProductVersion（= InformationalVersion，SDK 会在后面加「+提交号」，去掉；预发布的「-beta.1」留着）。
-    /// 读不出、不像版本号时用 fallback（程序集版本的三段）。
-    /// </summary>
-    public static string Running(string? productVersion, string fallback)
-    {
-        var text = productVersion?.Trim() ?? string.Empty;
-        var plus = text.IndexOf('+');
-        if (plus >= 0)
-        {
-            text = text[..plus];
-        }
+    [GeneratedRegex(@"^([0-9]+(?:\.[0-9]+)*)(?:\+(?:([0-9]{8}\.[0-9]{4})(?![0-9])(\.beta)?)?.*)?$")]
+    private static partial Regex ProductVersionPattern();
 
-        return IsVersion(text) ? text : fallback;
+    /// <summary>
+    /// 正在跑的是哪一版：exe 的 ProductVersion（= InformationalVersion）。打包脚本写成「0.7.0+20261217.0630」，测试版后面再带「.beta」
+    /// （build-release.ps1、build-beta.ps1）；0.6.0 及以前、自己编的是「+提交号」，当没有构建号。读不出、不像版本号时用 fallback（程序集版本的三段）。
+    /// </summary>
+    public static AppVersion Running(string? productVersion, string fallback)
+    {
+        var match = ProductVersionPattern().Match(productVersion?.Trim() ?? string.Empty);
+        return match.Success
+            ? new AppVersion(match.Groups[1].Value, match.Groups[2].Success ? match.Groups[2].Value : null, match.Groups[3].Success)
+            : new AppVersion(fallback);
     }
 
     /// <summary>

@@ -99,6 +99,7 @@ internal static unsafe partial class ClotheslinePreview
 
         _showing = item.Id;
         InstallHook();
+        // 日志可记 StorageName：图片、视频、GIF 这几种
         Log.Info($"clothesline.preview kind={ShotHistoryRules.StorageName(item.Kind)}");
     }
 

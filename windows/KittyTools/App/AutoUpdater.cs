@@ -208,9 +208,9 @@ internal static class AutoUpdater
     }
 
     /// <summary>装好了：改「设置 › 应用」里的登记、带 --updated 拉起新版本、走正常的退出流程。</summary>
-    private static void Relaunch(string installDir, string version, int files)
+    private static void Relaunch(string installDir, string version, int count)
     {
-        Log.Info($"update.installed files={files} version={version}");
+        Log.Info($"update.installed files={count} version={version}");
         // R38 / PLAN-setup-inno I12：安装程序装的，把「设置 › 应用」里的登记跟上新版本。
         SetupRecord.AfterUpdate(installDir, version);
         var exe = Path.Combine(installDir, "KittyTools.exe");
@@ -499,6 +499,7 @@ internal static class AutoUpdater
     /// </summary>
     private static void ReportFailure(string version, UpdateFlowResult result)
     {
+        // 日志可记 Error：UpdateFlow 写好的原因（异常类型和错误码、对不上的版本号、几个文件），不带路径
         switch (result.Step)
         {
             case UpdateStep.Hash:

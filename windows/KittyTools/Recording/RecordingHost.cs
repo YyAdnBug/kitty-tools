@@ -222,7 +222,7 @@ internal static class RecordingHost
                 systemSound, microphone, out error, out note);
         if (recorder is null)
         {
-            Log.Warn($"record.wgc-fallback {error}");
+            Log.Warn($"record.wgc-fallback {L10n.SourceOf(error)}");
             recorder = GdiMp4Recorder.StartRegion(
                 region, settings.RecordFps, Folder,
                 systemSound, microphone, out error, out note);
@@ -467,7 +467,7 @@ internal static class RecordingHost
     /// <summary>存成录屏之后：记进截图历史、出角落卡、提示（RecorderRules.ResultText，同 mac）。</summary>
     private static void Saved(string path, string? reason, bool microphoneLost, string clock)
     {
-        Log.Info($"record.saved {Path.GetFileName(path)}");
+        Log.Info($"record.saved clock={clock} interrupted={reason is not null} microphone-lost={microphoneLost}");
         _ = ShotHistory.RecordFileAsync(path, Core.ShotKind.Video);
         ScreenshotCard.ShowFile(path, Core.ShotKind.Video);
         // 不再自己弹资源管理器（mac 也不弹，PLAN-v8 H14）：提示上给「在资源管理器中显示」「打开」。

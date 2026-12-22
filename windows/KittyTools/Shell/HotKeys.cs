@@ -35,6 +35,9 @@ internal sealed class HotKeyManager
 
     public const string CommandPrefix = "cmd:";
 
+    /// <summary>动作写进日志的名字：自己的脚本的编号里是路径（「cmd:script:C:\…」），只写 script。</summary>
+    public static string LogName(string action) => action.Contains("script:", StringComparison.Ordinal) ? "script" : action;
+
     /// <summary>每条命令的热键号（这次运行里固定、不复用：注销后再注册还是这个号）。</summary>
     private readonly Dictionary<string, int> _commandIds = new();
     private int _nextCommandId = 1000;
@@ -107,6 +110,7 @@ internal sealed class HotKeyManager
 
         SyncListeners();
         LastApplyMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        Log.Info($"hotkeys.registered count={_registered.Count} failed={_failures.Count} blocked={_blocked.Count} ms={LastApplyMilliseconds:F2}");
     }
 
     /// <summary>停掉全部热键（截图框选、状态屏、录快捷键时）；之后 RegisterAll 按那时的前台规则注册回来。</summary>
@@ -261,7 +265,8 @@ internal sealed class HotKeyManager
         {
             var error = Marshal.GetLastWin32Error();
             _failures[action] = error == 1409 ? T("被占用") : T("注册失败（{0}）", error);
-            Log.Warn($"hotkey.failed {action} {error}");
+            // 日志可记 error：Win32 的错误码
+            Log.Warn($"hotkey.failed {LogName(action)} {error}");
         }
     }
 

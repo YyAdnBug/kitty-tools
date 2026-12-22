@@ -580,6 +580,7 @@ internal sealed class ShotHistory
             statement.Step();
         }
 
+        // 日志可记 StorageName：图片、视频、GIF 这几种
         Log.Info($"shots.recorded kind={ShotHistoryRules.StorageName(item.Kind)} bytes={item.Bytes}");
         Prune();
         Changed?.Invoke();

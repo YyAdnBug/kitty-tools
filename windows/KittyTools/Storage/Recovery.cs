@@ -252,6 +252,7 @@ internal static class Recovery
             }
             catch (Exception ex)
             {
+                // 日志可记 name：挪走的都是数据目录里自己的文件（kitty.sqlite3、backups……）
                 Log.Warn($"recovery.aside-failed {name} {ex.GetType().Name}");
             }
         }
@@ -268,7 +269,7 @@ internal static class Recovery
             }
         }
 
-        Log.Info($"recovery.set-aside {Path.GetFileName(folder)}");
+        Log.Info("recovery.set-aside");
     }
 
     private static void CopyDirectory(string from, string to)

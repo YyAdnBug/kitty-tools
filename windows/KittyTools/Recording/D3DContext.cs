@@ -75,13 +75,14 @@ internal sealed unsafe class D3DContext : IDisposable
             }
             catch (Exception ex)
             {
-                error = ex.HResult == 0 ? ex.Message : $"0x{ex.HResult:X8}";
+                error = $"0x{ex.HResult:X8}";
                 Log.Warn($"d3d.winrt-device-failed hr=0x{ex.HResult:X8}");
                 context->Release();
                 device->Release();
             }
         }
 
+        // 日志可记 error：上面拼的错误码（0x…）
         Log.Warn($"d3d.create-failed {error}");
         return null;
     }

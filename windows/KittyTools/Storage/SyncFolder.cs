@@ -440,6 +440,7 @@ internal sealed partial class Syncer
             _quiet = null;
         }
 
+        // 日志可记 Error：WebDAV 出错的种类（枚举）
         Log.Info($"sync.server-round down={round.Downloading} up={round.Uploading} failure={round.Failure?.Error.ToString() ?? "-"}");
         if (round.Failure is { } failure)
         {
@@ -530,6 +531,7 @@ internal sealed partial class Syncer
         }
 
         var allowance = _confirmed;
+        // 日志可记 message：SyncRunner 写好的那几行（sync.brake 这些，单测 LogContentTests 一起扫）
         var runner = new SyncRunner(_device, sources, Environment.MachineName, message => Log.Warn(message), notes);
         var started = Environment.TickCount64;
         var result = await runner.RunAsync(folder, allowance, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), incomplete);

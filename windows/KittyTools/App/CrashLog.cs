@@ -7,6 +7,7 @@
 // mac 5e563b04 U5：提示正露着带按钮的（自家的、外来的都算，NoticeHost.HoldsAny）时等它走了再出，每秒看一次、最多等 30 秒；
 // 上一次更新清单是 GitCode 先回来的（UpdateService.FromGitCode，多半打不开 GitHub）按钮换成「拷贝崩溃信息」：同一段标题和正文
 // （帧不砍，FeedbackInfo.CrashText）写进剪贴板、记进剪贴板历史，照样在资源管理器里选中那份记录。
+using System.Globalization;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Dispatching;
@@ -21,13 +22,14 @@ internal static class CrashLog
     /// <summary>启动后晚一点再问（拿着它：局部的计时器没到点就可能被回收）。</summary>
     private static DispatcherQueueTimer? _offerTimer;
 
-    public static void Record(string stage, Exception? exception)
+    /// <summary>message：异常自己的说明不顶用时换成它（XAML 抛上来的）；只进崩溃记录，不进日志、反馈页和诊断包。</summary>
+    public static void Record(string stage, Exception? exception, string? message = null)
     {
         try
         {
             Directory.CreateDirectory(Paths.LogsDirectory);
             var path = Path.Combine(
-                Paths.LogsDirectory, $"crash-{DateTime.Now:yyyyMMdd-HHmmss}.log");
+                Paths.LogsDirectory, "crash-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".log");
             // 后台任务没人接的异常包在 AggregateException 里、它自己没有调用栈：记里面那一个（PLAN-v29 G6，反馈页要看得到前几帧）
             var shown = exception is AggregateException aggregate && aggregate.Flatten().InnerExceptions.FirstOrDefault() is { } inner
                 ? inner
@@ -41,7 +43,7 @@ internal static class CrashLog
                 exception: {shown?.GetType().FullName ?? "(null)"}
                 stack:
                 {shown?.StackTrace}
-                message: {shown?.Message}
+                message: {message ?? shown?.Message}
                 """;
             lock (Gate)
             {

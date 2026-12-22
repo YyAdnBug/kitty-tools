@@ -90,6 +90,7 @@ internal static unsafe partial class RecordingFrame
                 _strips[i] = hwnd;
                 if (hwnd == IntPtr.Zero)
                 {
+                    // 日志可记 _name：哪一圈边框（Border(…) 传进来的那几个词）
                     Log.Warn($"record.frame-create-failed {_name} {Marshal.GetLastWin32Error()}");
                     continue;
                 }

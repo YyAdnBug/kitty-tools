@@ -54,6 +54,21 @@ public sealed class L10nTests
         StringAssert.Contains(T("网址里有 {query}：搜索，输入「关键词 空格 内容」时内容替换进 {query}。"), "{query}");
     }
 
+    /// <summary>写日志用的「这句话是哪一句」（PLAN-v58 L5）：给模板，填进去的字不带出来；别人写的字认不出。</summary>
+    [TestMethod]
+    public void SourceOfGivesTheTemplateNotTheText()
+    {
+        foreach (var language in new[] { L10n.Chinese, L10n.English })
+        {
+            L10n.Start(language, Array.Empty<string>());
+            Assert.AreEqual("已拷贝 {0} 条", L10n.SourceOf(T("已拷贝 {0} 条", 3)));
+            Assert.AreEqual("截图", L10n.SourceOf(L10n.Id("action.screenshot", "截图")));
+            Assert.AreEqual("<other>", L10n.SourceOf("别人写的字"));
+            Assert.AreEqual("-", L10n.SourceOf(string.Empty));
+            Assert.AreEqual("-", L10n.SourceOf(null));
+        }
+    }
+
     [TestMethod]
     public void EnglishPluralsFollowTheCount()
     {
@@ -704,7 +719,7 @@ public sealed class L10nTests
     }
 
     /// <summary>跳过插值的洞（里面的字符串、字符、括号），返回收尾「}」之后的位置（l10n-mac.py skip_hole）。</summary>
-    private static int SkipHole(string source, int i)
+    internal static int SkipHole(string source, int i)
     {
         var depth = 0;
         while (i < source.Length)
@@ -749,7 +764,7 @@ public sealed class L10nTests
     }
 
     /// <summary>字符字面量 'x' / '\'' 之后的位置。</summary>
-    private static int SkipChar(string source, int i)
+    internal static int SkipChar(string source, int i)
     {
         var j = i + 1;
         while (j < source.Length && source[j] != '\'')
@@ -772,6 +787,6 @@ public sealed class L10nTests
         public override string ToString() => "x";
     }
 
-    private static string WindowsRoot([CallerFilePath] string path = "")
+    internal static string WindowsRoot([CallerFilePath] string path = "")
         => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, ".."));
 }

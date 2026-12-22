@@ -88,7 +88,7 @@ public static class UpdateInstaller
         catch (Exception ex)
         {
             Rollback(renamed, copied);
-            return InstallResult.Failed($"{ex.GetType().Name}: {ex.Message}");
+            return InstallResult.Failed($"{ex.GetType().Name} 0x{ex.HResult:X8}");
         }
     }
 

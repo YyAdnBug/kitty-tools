@@ -416,7 +416,7 @@ internal static class AudioHost
             return;
         }
 
-        Log.Info($"audio.saved {Path.GetFileName(path)} size={new FileInfo(path).Length}");
+        Log.Info($"audio.saved clock={clock} interrupted={reason is not null} size={new FileInfo(path).Length}");
         _ = ShotHistory.RecordFileAsync(path, Core.ShotKind.Audio);
         _ = ShowCardAsync(path, envelope);
         // 不再自己弹资源管理器（PLAN-v8 H14）：提示上给「在资源管理器中显示」「打开」。

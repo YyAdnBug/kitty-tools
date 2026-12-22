@@ -54,10 +54,11 @@ public sealed class UpdateEarlyAccessTests
     [TestMethod]
     public void RunningVersionKeepsTheSuffixButNotTheCommit()
     {
-        Assert.AreEqual("0.7.0-beta.1", UpdateReleases.Running("0.7.0-beta.1+3f9a2c1", "0.7.0"));
-        Assert.AreEqual("0.6.0", UpdateReleases.Running("0.6.0+3f9a2c1", "0.0.0"));
-        Assert.AreEqual("0.6.0", UpdateReleases.Running(null, "0.6.0"));
-        Assert.AreEqual("0.6.0", UpdateReleases.Running("not a version", "0.6.0"));
+        Assert.AreEqual(new AppVersion("0.7.0", "20261217.0630"), UpdateReleases.Running("0.7.0+20261217.0630", "0.0.0"));
+        Assert.AreEqual(new AppVersion("0.7.0", "20261217.0630", Beta: true), UpdateReleases.Running("0.7.0+20261217.0630.beta", "0.0.0"));
+        Assert.AreEqual(new AppVersion("0.6.0"), UpdateReleases.Running("0.6.0+3f9a2c1", "0.0.0"));
+        Assert.AreEqual(new AppVersion("0.6.0"), UpdateReleases.Running(null, "0.6.0"));
+        Assert.AreEqual(new AppVersion("0.6.0"), UpdateReleases.Running("not a version", "0.6.0"));
         Assert.AreEqual("0.7.0", UpdateReleases.CoreOf("0.7.0-beta.1"));
         Assert.AreEqual("0.7.0", UpdateReleases.CoreOf("0.7.0"));
     }

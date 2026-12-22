@@ -1068,6 +1068,24 @@ internal sealed unsafe partial class NoticeHost
             return false;
         }
 
+        // 每条提示记一行它的原句（PLAN-v58 L5，mac Island.show）：填进去的名字、数字不记，进度只记第一次；外来的 PublicLinks 自己记来源
+        if (!quiet && !outside)
+        {
+            var what = $"tone={tone} buttons={actions.Length} key={L10n.SourceOf(title)}";
+            if (tone == NoticeTone.Error)
+            {
+                Log.Error($"notice.show {what}");
+            }
+            else if (tone == NoticeTone.Warning)
+            {
+                Log.Warn($"notice.show {what}");
+            }
+            else
+            {
+                Log.Info($"notice.show {what}");
+            }
+        }
+
         _generation++;
         _pending = null;
         _progress = fraction is not null;

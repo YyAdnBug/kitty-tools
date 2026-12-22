@@ -206,6 +206,7 @@ public sealed class SyncRunner(
 
         if (rolledBack || device.Id != oldId)
         {
+            // 日志可记 folderEpoch：文件夹里记的第几轮（数字）
             log?.Invoke($"sync.epoch-rollback folder={folderEpoch} local={device.Epoch}");
             device.SetLibrary(library);
             folderEpoch = snapshot.Epoch(device.Id);

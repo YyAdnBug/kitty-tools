@@ -481,6 +481,7 @@ internal static class ArchiveService
             }
 
             part.Drop();
+            // 日志可记 Name：哪一类（notes、clips、vocabulary）
             Log.Warn($"archive.backup-dropped kind={part.Name}");
             if (Encoding.UTF8.GetByteCount(Encode(archive)) <= SettingsArchive.MaxFileBytes)
             {

@@ -140,7 +140,7 @@ public static class UpdateFlow
         }
         catch (Exception ex)
         {
-            return UpdateFlowResult.Failed(step, $"{ex.GetType().Name}: {ex.Message}");
+            return UpdateFlowResult.Failed(step, $"{ex.GetType().Name} 0x{ex.HResult:X8}");
         }
         finally
         {
@@ -166,7 +166,7 @@ public static class UpdateFlow
         }
         catch (Exception ex)
         {
-            return UpdateFlowResult.Failed(UpdateStep.Install, $"{ex.GetType().Name}: {ex.Message}");
+            return UpdateFlowResult.Failed(UpdateStep.Install, $"{ex.GetType().Name} 0x{ex.HResult:X8}");
         }
     }
 

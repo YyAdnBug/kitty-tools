@@ -387,24 +387,8 @@ internal static class UpdateService
         return false;
     }
 
-    /// <summary>
-    /// 正在跑的这一版（PLAN-v35）：exe 的 ProductVersion 去掉「+提交号」，预发布带着「-beta.1」；读不出来用程序集版本的三段。
-    /// </summary>
-    internal static string CurrentVersion()
-    {
-        var fallback = typeof(UpdateService).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
-        try
-        {
-            return Environment.ProcessPath is { } path
-                ? UpdateReleases.Running(System.Diagnostics.FileVersionInfo.GetVersionInfo(path).ProductVersion, fallback)
-                : fallback;
-        }
-        catch (Exception ex)
-        {
-            Log.Warn($"update.version-unreadable {ex.GetType().Name}");
-            return fallback;
-        }
-    }
+    /// <summary>正在跑的这一版（三段）。</summary>
+    internal static string CurrentVersion() => FeedbackInfo.App.Version;
 
     /// <summary>
     /// 抢先体验拨了（ShellRuntime 存设置后看到它变了才调：设置页、同步、导入改的都走这里；mac Updater.defaultsChanged）：
