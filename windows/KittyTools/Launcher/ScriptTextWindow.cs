@@ -27,7 +27,7 @@ internal sealed class ScriptTextWindow : Window
             AcceptsReturn = true,
             TextWrapping = TextWrapping.NoWrap,
             FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono, Consolas"),
-            FontSize = 13,
+            FontSize = Theme.Size.Code,
         };
         ScrollViewer.SetVerticalScrollBarVisibility(_text, ScrollBarVisibility.Auto);
         ScrollViewer.SetHorizontalScrollBarVisibility(_text, ScrollBarVisibility.Auto);

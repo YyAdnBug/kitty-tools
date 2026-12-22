@@ -141,6 +141,7 @@ internal static class ScriptLibrary
     public static void Refresh()
     {
         _dispatcher ??= DispatcherQueue.GetForCurrentThread();
+        CheckedImages.Clear();
         if (!SettingsService.Current.LauncherScripts)
         {
             return;
@@ -267,17 +268,26 @@ internal static class ScriptLibrary
 
     private static readonly Dictionary<string, (DateTime Modified, byte[]? Bytes)> Images = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>这次呼出里已经看过修改时间的图片（Refresh 时清）：脚本文件夹可能在网络盘上，打字时不一遍遍碰它（PLAN-v49 L3）。</summary>
+    private static readonly HashSet<string> CheckedImages = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// 头部 icon 写的图片（png / jpg / ico / bmp…）读成字节给启动器那一行（PLAN-v20 L1）：按路径和修改时间记着，脚本库每次呼出都重读、图片不跟着重读；
-    /// 超过 1 MB、读不了的不要（行上照旧画脚本图标）。
+    /// 超过 1 MB、读不了的不要（行上照旧画脚本图标）。界面线程上调。
     /// </summary>
     public static byte[]? ImageBytes(string path)
     {
+        if (!CheckedImages.Add(path) && Images.TryGetValue(path, out var known))
+        {
+            return known.Bytes;
+        }
+
         try
         {
             var info = new FileInfo(path);
             if (!info.Exists || info.Length > 1024 * 1024)
             {
+                Images[path] = default;
                 return null;
             }
 
@@ -292,6 +302,7 @@ internal static class ScriptLibrary
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            Images[path] = default;
             return null;
         }
     }

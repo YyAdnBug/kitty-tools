@@ -285,6 +285,11 @@ internal sealed class ShellRuntime
                 OverlayHost.Prewarm();
             }
 
+            if (Features.IsOn(Feature.Launcher))
+            {
+                LauncherModel.Instance?.Prewarm();
+            }
+
             if (Features.IsOn(Feature.Translate))
             {
                 TranslateHost.Prewarm();

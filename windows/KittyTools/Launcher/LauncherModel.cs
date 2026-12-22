@@ -190,11 +190,45 @@ internal sealed partial class LauncherModel
         }
 
         Search(keeps ? _keptQuery : string.Empty);
+        CheckPaths();
         var settings = SettingsService.Current;
         _ = BrowserIndex.RefreshAsync(Browsers.BookmarkIds(settings), Browsers.HistoryIds(settings));
         AppCatalog.Instance?.RefreshIfStale();
         // 脚本命令（PLAN-v18 L1）：每次呼出在后台重读一遍，读完换上、开着就重搜
         ScriptLibrary.Refresh();
+    }
+
+    /// <summary>
+    /// 开机闲下来先算好（PLAN-v49 L3，mac prewarmPanels）：内置动作和设置项的搜索名（折叠、拼音、中英两份）、收藏和用过的路径还在不在——
+    /// 第一次在启动器里打字不等它们。
+    /// </summary>
+    public void Prewarm()
+    {
+        LauncherActions.Items();
+        CheckPaths();
+        _ = Task.Run(SettingsIndex.Prepare);
+    }
+
+    /// <summary>收藏的、用过的路径在后台看一遍还在不在（PathFacts）；有变的，开着、没在挪选中时重排一次。</summary>
+    private void CheckPaths()
+    {
+        var favorites = LauncherFavorites.Instance?.Load() ?? new List<LauncherFavorite>();
+        var paths = favorites
+            .Where(favorite => favorite.Kind == nameof(LauncherKind.Path))
+            .Select(favorite => favorite.Target)
+            .Concat((LauncherUsageStore.Instance?.UsedLocations() ?? Enumerable.Empty<LauncherUsageRow>())
+                .Where(row => LauncherUsageStore.KindFromText(row.Kind) == LauncherKind.Path)
+                .Select(row => row.Target))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        PathFacts.Refresh(paths, () =>
+        {
+            if (_shown && !UserMovedSelection && _armed is null && Mode == LauncherMode.Normal)
+            {
+                Search(Query);
+                ResultsChanged(KeptRow);
+            }
+        });
     }
 
     /// <summary>脚本库读完换上了：启动器开着、没在挪选中时按新的重搜。</summary>
@@ -626,16 +660,17 @@ internal sealed partial class LauncherModel
             ? (Array.Empty<LauncherItem>(), Array.Empty<LauncherItem>())
             : ScriptText.InvocationPlacement(scriptRows, trusted: !invocation.Script.IsDownloaded, scriptFailed,
                 invocation.Script.Filters ? ordered : ordered.Concat(menus).Concat(beforeFallback).Concat(settingRows));
+        // 上面这一段：脚本的行、固定行（cb、fy、ip、网址 / 路径、计算、关键词）、本地结果
+        var head = leading.Concat(ordered).Concat(trailing).Where(item => !Hidden(item)).ToList();
         // 兜底那一组最后一行「在文件里搜「词」」（PLAN-v25 F15；PLAN-v41 照 mac 挪到网页兜底后面：没有本地结果时 Enter 照旧是网页搜索）：
-        // Enter 换成「空格 + 词」进文件搜索；open 命令关掉了就不出；脚本的行也算结果（mac head.isEmpty）
-        if (keywordItem is null && wantsFallback && !isExplicit && !secret && leading.Count + trailing.Count == 0 &&
-            CommandOn("builtin:open") && !LauncherCommands.IsTooShort(trimmed))
+        // Enter 换成「空格 + 词」进文件搜索；上面一行都没有时才出（PLAN-v49 L5.2，mac head.isEmpty），open 命令关掉了、只有一个字母的不出
+        if (head.Count == 0 && !isExplicit && !secret && CommandOn("builtin:open") && !LauncherCommands.IsTooShort(trimmed))
         {
             fallback.Add(FileSearchHints.FallbackItem(trimmed));
         }
 
         var tail = beforeFallback.Concat(fallback).Concat(settingRows).ToList();
-        return MenuSearch.Place(leading.Concat(ordered).Concat(trailing).ToList(), menus, tail)
+        return MenuSearch.Place(head, menus, tail)
             .Where(item => !Hidden(item) && seen.Add(item.Id))
             .ToList();
     }
@@ -916,7 +951,8 @@ internal sealed partial class LauncherModel
         Title = title,
         Subtitle = LauncherText.MiddleEllipsis(target),
         Names = new List<string> { LauncherMatch.Fold(title), LauncherMatch.Fold(target) }.Distinct().ToList(),
-        IsFolder = kind == LauncherKind.Path && Directory.Exists(target),
+        // 不在这里碰盘：每打一个字对每个用过的路径都要来一遍（PathFacts，PLAN-v49 L3）
+        IsFolder = kind == LauncherKind.Path && PathFacts.IsFolder(target),
     };
 
     /// <summary>
@@ -978,7 +1014,7 @@ internal sealed partial class LauncherModel
             : null,
         LauncherKind.Action => LauncherActions.Find(target),
         LauncherKind.Url => Location(kind, target, title),
-        LauncherKind.Path => File.Exists(target) || Directory.Exists(target) ? Location(kind, target, title) : null,
+        LauncherKind.Path => PathFacts.IsMissing(target) ? null : Location(kind, target, title),
         _ => null,
     };
 
@@ -1669,6 +1705,8 @@ internal sealed partial class LauncherModel
     /// <summary>Enter。</summary>
     public void Execute(LauncherItem item)
     {
+        // 只记哪一类、第几条、打了几个字、带不带命令（mac 8598600b）：不记标题、目标、搜的词
+        Log.Info($"launcher.execute kind={item.Kind} row={Results.FindIndex(row => row.Id == item.Id) + 1}/{Results.Count} chars={Query.Length} mode={Mode}");
         // 打开了文件搜索 / 路径模式里的一行：收起后 90 秒内再呼出回到原来的搜索和那一行（L4）
         _executedFile = item.IsFileResult;
         if (InTargetMode(item))
@@ -2488,7 +2526,7 @@ internal sealed partial class LauncherModel
                 return (T("补全关键词"), Glyphs.Edit, false);
             }
 
-            if ((item.Payload ?? string.Empty).Split('\u001F', StringSplitOptions.RemoveEmptyEntries).Length < script.RequiredCount)
+            if (IsMissingArguments(item))
             {
                 return (T("先填参数"), Glyphs.Edit, false);
             }
@@ -2496,6 +2534,22 @@ internal sealed partial class LauncherModel
 
         var verb = PanelFooterText.LauncherVerb(item.Kind, item.Target, confirming, item.Title);
         return (verb.Text, Ui.KindTile.GlyphOf(item.Kind, item.Target), verb.Danger);
+    }
+
+    /// <summary>
+    /// 带参数的脚本必填的还没填够、或者填的不在选项里（mac isMissingArguments）：Enter 只响一声，底栏的主动作不画成该按的按钮。
+    /// 只打了名字的不算（那是「补全关键词」）。
+    /// </summary>
+    public bool IsMissingArguments(LauncherItem item)
+    {
+        if (item.Kind != LauncherKind.Script || item.Payload is not { } payload ||
+            Scripts.FirstOrDefault(script => string.Equals(script.Path, item.Target, StringComparison.OrdinalIgnoreCase)) is not { } script)
+        {
+            return false;
+        }
+
+        var arguments = payload.Split('\u001F', StringSplitOptions.RemoveEmptyEntries);
+        return arguments.Length < script.RequiredCount || script.InvalidChoice(arguments) is not null;
     }
 
     /// <summary>Ctrl+Enter 做什么；没有就是 null（网址没有第二个浏览器时也是 null：副标题不写，按了只响一声）。</summary>

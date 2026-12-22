@@ -19,7 +19,7 @@
 
         <ui:SearchLine x:Name="SearchLineControl" Grid.Row="0" />
 
-        <!-- 打不开时搜索线下面一行（mac model.error）：28 高、12 号危险色字带三角，左右 16 -->
+        <!-- 打不开时搜索线下面一行（mac model.error）：28 高、正文字号的危险色字带三角，左右 16 -->
         <StackPanel
             x:Name="ErrorRow"
             Grid.Row="1"
@@ -28,15 +28,19 @@
             MinHeight="28"
             Padding="16,0,16,0"
             Visibility="Collapsed">
-            <FontIcon x:Name="ErrorIcon" Glyph="&#xE7BA;" FontSize="12" VerticalAlignment="Center" />
-            <TextBlock x:Name="ErrorText" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <FontIcon x:Name="ErrorIcon" Glyph="&#xE7BA;" FontSize="13" VerticalAlignment="Center" />
+            <TextBlock
+                x:Name="ErrorText"
+                FontSize="{StaticResource Kitty.FontSize.Body}"
+                VerticalAlignment="Center"
+                TextTrimming="CharacterEllipsis" />
         </StackPanel>
 
         <Grid x:Name="ListHost" Grid.Row="2">
             <TextBlock
                 x:Name="EmptyText"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                FontSize="{StaticResource Kitty.FontSize.Subtitle}"
+                FontSize="{StaticResource Kitty.FontSize.Body}"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
                 TextAlignment="Center"
@@ -44,7 +48,7 @@
                 IsHitTestVisible="False" />
         </Grid>
 
-        <!-- 底栏：左边选中项的种类（16 色块 + 种类名），右边「主动作 ↩」「操作 Ctrl+K」；没有齿轮（Ctrl+, 直达设置）。
+        <!-- 底栏：左边平时空着（种类只在行右边说一次），右边「主动作 ↩」「操作 Ctrl+K」；没有齿轮（Ctrl+, 直达设置）。
              空首页（第一次用、没有收藏和常用）整条收起，面板只剩搜索线（ShowsBar） -->
         <ui:PanelFooter x:Name="Footer" Grid.Row="3" />
     </Grid>

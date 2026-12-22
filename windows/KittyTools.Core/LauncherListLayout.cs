@@ -28,6 +28,15 @@ public sealed class LauncherListLayout
     /// <summary>脚本全文 / 全部输出那一页（mac reviewHeight，不含搜索线和底栏；PLAN-v41 复查 MD:74）。</summary>
     public const double PageHeight = 320;
 
+    /// <summary>离上一次改搜索框不到这么久（毫秒）就算打字引起的（mac LauncherModel.typingGap 0.2 s）。</summary>
+    public const long TypingGapMs = 200;
+
+    /// <summary>
+    /// 这一下的结果是打字引起的：面板高度直接到位、不做动画（mac isTyping，c0771178）。原来「连着打」（两个字隔得近）才直接到位，停一下再打的
+    /// 第一个字、慢慢打、输入法上字的每一个字都起一段高度动画，动画的每一帧把整块面板重排一遍，后面打的字要等它。后来才到的结果照常动画。
+    /// </summary>
+    public static bool IsTyping(long typedAt, long now) => now - typedAt < TypingGapMs;
+
     private readonly double[] _heights;
     private readonly double[] _tops;
     private readonly HashSet<int> _groupStarts;

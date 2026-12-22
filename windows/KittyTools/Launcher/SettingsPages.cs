@@ -37,7 +37,12 @@ internal static class SettingsPages
         ("about", "关于", "About"),
     };
 
-    public static List<LauncherItem> Items()
+    // 第一次用到时建一次（标题按界面语言翻：别在 L10n.Start 之前建；同 SystemCommands）：收藏、常用还原每一条都来这里找
+    private static List<LauncherItem>? _cached;
+
+    public static List<LauncherItem> Items() => _cached ??= Build();
+
+    private static List<LauncherItem> Build()
     {
         var items = new List<LauncherItem>(Table.Length);
         foreach (var (uri, title, english) in Table)

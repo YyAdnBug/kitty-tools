@@ -2,7 +2,8 @@
 // 焦点一直在搜索框，方向键、Enter、Ctrl 组合键都在这里分给模型（状态和动作全在 LauncherModel）。高度随内容（Core 的
 // LauncherListLayout.PanelHeight），顶边不动。按住 Ctrl 150 ms 后前九行的种类换成「Ctrl+N」键帽；按住 Ctrl / Alt / Shift 时
 // 选中行的副标题换成替代动作。Ctrl+K（或光标在末尾时 →）开面板里的操作菜单（剪贴板的 ClipPalette），开着时搜索框用来过滤；
-// 右键是同一份动作的系统菜单。底栏左边是种类，右边「主动作 ↩」「操作 Ctrl+K」，有新版本时多一枚「更新到 x」。
+// 右键是同一份动作的系统菜单。底栏左边平时空着（就地提示、多选、有新版本时的「更新到 x」、脚本那一页才有东西；种类只在行右边说一次，
+// PLAN-v49 L1），右边「主动作 ↩」「操作 Ctrl+K」。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -52,7 +53,7 @@ public sealed partial class LauncherPanel : UserControl
     {
         InitializeComponent();
         SearchLineControl.ExtendHairline();
-        // 底栏左边：色块（自己包在 24 宽的格子里）和种类名间距 10（PLAN-v41 复查 B1，mac resultBar 只在启动器这么摆）
+        // 底栏左边：脚本那一页的色块（自己包在 24 宽的格子里）和字间距 10（PLAN-v41 复查 B1，mac reviewBar / outputBar）
         Footer.Left.Spacing = 10;
         SearchBox.PlaceholderText = Placeholder;
         AutomationProperties.SetName(SearchBox, Placeholder);
@@ -610,20 +611,20 @@ public sealed partial class LauncherPanel : UserControl
         model.CancelReview();
         model.UserMovedSelection = false;
         ClearMarks();
-        _typedAt = (Environment.TickCount64, _typedAt.Last);
+        _typedAt = Environment.TickCount64;
         model.Search(SearchBox.Text);
         Render(null, resetScroll: true);
     }
 
-    /// <summary>最近两次改搜索框的时刻（TickCount64 的毫秒）。</summary>
-    private (long Last, long Previous) _typedAt;
+    /// <summary>上一次改搜索框的时刻（TickCount64 的毫秒）。</summary>
+    private long _typedAt;
 
     /// <summary>
-    /// 面板改高度带不带动画（PLAN-v41，mac model.resize：!showsActions && !isTyping）：连着打字（这一下离上一下、离现在都不到 0.2 s）
-    /// 和 Ctrl+K 菜单开着时直接到位；停下来之后的改动（后到的文件、菜单项、外网地址、汇率）和停了一会儿再打的第一个字照常动画。
+    /// 面板改高度带不带动画（mac model.resize：!showsActions && !isTyping）：打字引起的（连第一个字、慢慢打、输入法上字，PLAN-v49 L3.6）
+    /// 和 Ctrl+K 菜单开着时直接到位；停下来之后才到的（文件、菜单项、外网地址、汇率）照常动画。
     /// </summary>
     private bool AnimatesHeight
-        => !_palette.IsOpen && !(_typedAt.Last - _typedAt.Previous < 200 && Environment.TickCount64 - _typedAt.Last < 200);
+        => !_palette.IsOpen && !LauncherListLayout.IsTyping(_typedAt, Environment.TickCount64);
 
     /// <summary>改搜索框里的字但不触发搜索（呼出、开关菜单时）。</summary>
     private void SetSearchQuietly(string text)
@@ -1034,10 +1035,6 @@ public sealed partial class LauncherPanel : UserControl
 
     // ---- 底栏
 
-    /// <summary>
-    /// 底栏（mac bar）：左边是选中项的种类（16 色块 + 种类名），右边「主动作 ↩」（上膛 / 强制的字和键帽是危险色）·「操作 Ctrl+K」；
-    /// 有新版本时左边种类名后面多一枚「更新到 x」（下载图标 + 强调色字，没有键帽；PLAN-v41 照 mac 挪过来，就地提示出来时让开）。
-    /// </summary>
     /// <summary>底栏的「更新到 x」（mac BarNotice 的更新那一枚：arrow.down.circle.fill + brandInk 字，plain 按钮）。</summary>
     private Button UpdateLink(string version)
     {
@@ -1046,7 +1043,7 @@ public sealed partial class LauncherPanel : UserControl
         content.Children.Add(new TextBlock
         {
             Text = T("更新到 {0}", version),
-            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+            FontSize = Theme.Size.Caption,
             VerticalAlignment = VerticalAlignment.Center,
         });
         var accent = new SolidColorBrush(Theme.AccentTextColor);
@@ -1079,23 +1076,33 @@ public sealed partial class LauncherPanel : UserControl
         return button;
     }
 
+    /// <summary>
+    /// 底栏（mac resultBar）：左边平时空着（种类只在行右边说一次，PLAN-v49 L1）；有新版本时「更新到 x」（下载图标 + 强调色字，没有键帽）贴着左边线，
+    /// 多选时是「已选 N 个」「取消 Esc」，就地提示出来时都让开。右边「主动作 ↩」（上膛 / 强制的字和键帽是危险色，参数没填够时不画成该按的主按钮）·「操作 Ctrl+K」。
+    /// </summary>
     private void UpdateFooter()
     {
         var item = SelectedItem;
         var update = UpdateService.OfferedVersion;
-        var primary = item is null || Model is not { } model ? default : model.PrimaryAction(item);
-        if (Model?.Page is { } page)
+        if (Model is not { } model)
         {
-            UpdatePageFooter(page, update);
             return;
         }
 
+        if (model.Page is { } page)
+        {
+            UpdatePageFooter(page);
+            return;
+        }
+
+        var primary = item is null ? default : model.PrimaryAction(item);
+        var inert = item is not null && model.IsMissingArguments(item);
         var checkedCount = MarkedItems.Count;
         var key = checkedCount > 0
             ? $"checked|{checkedCount}|{update}"
             : item is null
                 ? "|" + update
-                : $"{item.Kind}|{item.Target}|{item.IsFolder}|{primary.Title}|{primary.Danger}|{update}";
+                : $"{primary.Title}|{primary.Danger}|{inert}|{update}";
         if (key == _footerKey)
         {
             return;
@@ -1103,11 +1110,11 @@ public sealed partial class LauncherPanel : UserControl
 
         _footerKey = key;
         Footer.ClearActions();
+        Footer.SetLeading(null);
 
         if (checkedCount > 0)
         {
             // 多选（PLAN-v41 复查 L18，mac resultBar）：左边「已选 N 个」「取消 Esc」，右边「打开 N 个 ↩」「操作 Ctrl+K」；没有色块
-            Footer.SetLeading(null);
             Footer.Status = T("已选 {0} 个", checkedCount);
             var cancel = PanelFooter.Verb(T("取消"), "Esc", primary: false, () =>
             {
@@ -1125,23 +1132,20 @@ public sealed partial class LauncherPanel : UserControl
             return;
         }
 
+        Footer.Status = string.Empty;
         Footer.SetExtra(Extra(null, update));
-
         if (item is null)
         {
-            Footer.SetLeading(null);
-            Footer.Status = string.Empty;
             return;
         }
 
-        // 16 的色块放进和行图标一样宽（24）的格子：中心对上结果行的图标那一列（mac `.frame(width: 24)`）
-        Footer.SetLeading(new Border
+        var enter = Footer.AddVerb(primary.Title, "↩", primary: !inert, ExecuteSelected, primary.Danger);
+        if (inert && enter.Content is StackPanel { Children.Count: > 0 } content && content.Children[0] is TextBlock verb)
         {
-            Width = 24,
-            Child = KindTile.Create(KindTile.FamilyOf(item.Kind, item.Target), FooterGlyph(item), 16),
-        });
-        Footer.Status = KindName(item);
-        Footer.AddVerb(primary.Title, "↩", primary: true, ExecuteSelected, primary.Danger);
+            // 参数没填够：Enter 只响一声，字也是次要色（mac inert）
+            verb.Foreground = Theme.SecondaryText();
+        }
+
         Footer.AddVerb(T("操作"), "Ctrl+K", primary: false, ToggleActions);
     }
 
@@ -1149,10 +1153,10 @@ public sealed partial class LauncherPanel : UserControl
     /// 脚本那一页的底栏（mac reviewBar / outputBar）：看全文是橙色盾牌「从网上下载的脚本」+「运行 ↩」（没看够 1 秒、看不全时灰着）「返回 Esc」；
     /// 输出是脚本色块「脚本输出」+ 跑着时「停止 Esc」，跑完「粘贴 ↩」「复制 Ctrl+C」「重跑 Ctrl+R」「返回 Esc」。
     /// </summary>
-    private void UpdatePageFooter(ScriptPage page, string? update)
+    private void UpdatePageFooter(ScriptPage page)
     {
         var model = Model!;
-        var key = $"page|{page.IsReview}|{page.IsRunning}|{page.IsRunnable}|{page.Raw.Length > 0}|{model.CanRerunOutput}|{update}";
+        var key = $"page|{page.IsReview}|{page.IsRunning}|{page.IsRunnable}|{page.Raw.Length > 0}|{model.CanRerunOutput}";
         if (key == _footerKey)
         {
             return;
@@ -1160,7 +1164,7 @@ public sealed partial class LauncherPanel : UserControl
 
         _footerKey = key;
         Footer.ClearActions();
-        Footer.SetExtra(Extra(null, update));
+        Footer.SetExtra(null);
         Footer.SetLeading(new Border
         {
             Width = 24,
@@ -1202,8 +1206,8 @@ public sealed partial class LauncherPanel : UserControl
     }
 
     /// <summary>
-    /// 状态字后面那一格：多选时的「取消 Esc」、有新版本时的「更新到 x」；和状态字隔 12（mac 底栏 HStack(spacing: 12)，
-    /// 左边一排的间距是 10，再补 2）。两样都没有是 null。
+    /// 状态字后面那一格：多选时的「取消 Esc」（和「已选 N 个」隔 12，mac 底栏 HStack(spacing: 12)）、有新版本时的「更新到 x」
+    /// （平时前面没有字，贴着左边线）。两样都没有是 null。
     /// </summary>
     private FrameworkElement? Extra(Button? cancel, string? update)
     {
@@ -1212,12 +1216,12 @@ public sealed partial class LauncherPanel : UserControl
             return null;
         }
 
-        // 「取消」按钮自带左右 4 的内边距（同右边的动词）：外边距 −2、间距 8，看上去都是 12
+        // 「取消」按钮自带左右 4 的内边距（同右边的动词）、左边一排的间距是 10：外边距 −2、间距 8，看上去都是 12
         var panel = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Spacing = 8,
-            Margin = new Thickness(cancel is null ? 2 : -2, 0, 0, 0),
+            Margin = new Thickness(cancel is null ? 0 : -2, 0, 0, 0),
         };
         if (cancel is not null)
         {
@@ -1231,19 +1235,6 @@ public sealed partial class LauncherPanel : UserControl
 
         return panel;
     }
-
-    /// <summary>底栏左边 16 色块的符号：只看种类（mac familySymbol）。</summary>
-    private static string FooterGlyph(LauncherItem item) => item.Kind switch
-    {
-        LauncherKind.App => Glyphs.App,
-        LauncherKind.Path => item.IsFolder ? Glyphs.Folder : Glyphs.File,
-        LauncherKind.Action => Glyphs.Command,
-        LauncherKind.Command => Glyphs.Shutdown,
-        LauncherKind.Setting => Glyphs.Settings,
-        // sn 那一行（PLAN-v29 C1）
-        LauncherKind.Clip when LauncherCommands.IsSnippetsClip(item) => FeatureIcons.Snippets,
-        _ => KindTile.GlyphOf(item.Kind, item.Target),
-    };
 
     // ---- 按键
 

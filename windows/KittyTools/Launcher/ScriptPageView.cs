@@ -1,5 +1,5 @@
 // 启动器里脚本的一整页（PLAN-v41 复查 MD:74，照 mac LauncherPanelView 的 ScriptPageView）：列表原地换成它，高 320（不含搜索线和底栏）。
-// 左右 16、上下 12，一列间距 10：标题 14 medium + 一行 12 号次要小字（看全文：脚本的路径；输出：「正在运行… 已 12 秒」「运行完了」「没有跑成」）、
+// 左右 16、上下 12，一列间距 10：标题 16 medium + 一行 12 号次要小字（看全文：脚本的路径；输出：「正在运行… 已 12 秒」「运行完了」「没有跑成」）、
 // 可选的一句提示（看全文：橙色「从网上下载的…」；输出：没跑成的那一句红字）、可选的一句橙色限制（看不见的字、只显示了前 10 万字），
 // 下面是等宽 12 号的正文（行距 +2、能选、能滚，底是悬停色、圆角 10、内边距 10）；输出认终端颜色，原来在底部就跟着新的底部走。
 // 焦点一直在搜索框：↑↓ 一小段（48）、PageUp / PageDown 一屏（留 24 接上），由面板转进来。
@@ -41,14 +41,14 @@ internal sealed partial class ScriptPageView : Grid
 
         _title = new TextBlock
         {
-            FontSize = Theme.FontSize("Kitty.FontSize.RowTitle"),
+            FontSize = Theme.Size.Title,
             FontWeight = FontWeights.Medium,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
         };
         _subtitle = new TextBlock
         {
-            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+            FontSize = Theme.Size.Caption,
             Foreground = Theme.SecondaryText(),
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
@@ -70,7 +70,7 @@ internal sealed partial class ScriptPageView : Grid
         {
             IsTextSelectionEnabled = true,
             FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-            FontSize = 12,
+            FontSize = Theme.Size.Code,
             LineHeight = 16,
             LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
             TextWrapping = TextWrapping.Wrap,
@@ -233,7 +233,7 @@ internal sealed partial class ScriptPageView : Grid
 
     private static TextBlock Line() => new()
     {
-        FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+        FontSize = Theme.Size.Caption,
         TextWrapping = TextWrapping.Wrap,
         Visibility = Visibility.Collapsed,
     };

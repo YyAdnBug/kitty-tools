@@ -26,6 +26,9 @@ internal sealed class LauncherUsageStore
     /// <summary>这次输入是哪些记录的查询的开头（不含一字不差的那条），按「类型 + 目标」分组；每敲一个字给几百个应用各算一次，先挑出来，记录一变就作废。</summary>
     private (string Query, Dictionary<string, List<LauncherUsageRow>> Rows)? _longer;
 
+    /// <summary>上一次折过的查询：每敲一个字给几百项各算一次加成，查询只折一遍（PLAN-v49 L3.4）。</summary>
+    private (string Raw, string Normalized) _normalized = (string.Empty, string.Empty);
+
     private LauncherUsageStore(Database database)
     {
         _database = database;
@@ -47,7 +50,7 @@ internal sealed class LauncherUsageStore
         var global = _entries.TryGetValue(Key(string.Empty, kind, item.Target), out var g)
             ? LauncherUsageMath.Decayed(g.Score, g.UsedAt, now, LauncherUsageMath.GlobalTimeConstantDays)
             : 0;
-        var normalized = LauncherUsageMath.NormalizeQuery(query);
+        var normalized = Normalize(query);
         if (normalized.Length == 0)
         {
             return new LauncherBoost(global, 0);
@@ -65,8 +68,18 @@ internal sealed class LauncherUsageStore
     /// <summary>在一字不差的这个输入下选过它（第四轮体检 E8：这种才排到固定行前面；开头对上的不算）。</summary>
     public bool Chose(LauncherItem item, string query)
     {
-        var normalized = LauncherUsageMath.NormalizeQuery(query);
+        var normalized = Normalize(query);
         return normalized.Length > 0 && _entries.ContainsKey(Key(normalized, KindText(item.Kind), item.Target));
+    }
+
+    private string Normalize(string query)
+    {
+        if (!string.Equals(_normalized.Raw, query, StringComparison.Ordinal))
+        {
+            _normalized = (query, LauncherUsageMath.NormalizeQuery(query));
+        }
+
+        return _normalized.Normalized;
     }
 
     private Dictionary<string, List<LauncherUsageRow>> Longer(string normalized)

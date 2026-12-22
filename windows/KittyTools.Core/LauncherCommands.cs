@@ -396,10 +396,11 @@ public static partial class LauncherCommands
 
     /// <summary>
     /// port 的行（mac Processes.portItems）：一个在监听的端口一行、按端口号排（一个进程监听几个就有几行，目标「PID:端口」）；
-    /// 父进程也在监听同一个端口的只列父进程。标题「:3000」，副标题「node · PID 4321」。
-    /// ponytail: mac 副标题最后还有进程的工作目录（分清几个 node）；Windows 读别的进程的工作目录要读它的 PEB，先不做。
+    /// 父进程也在监听同一个端口的只列父进程。标题「:3000」，副标题「node · PID 4321 · ~\code\site」。
+    /// directories：PID → 项目目录（HomeDetail.ProjectDirectory 收拾过；分清几个 node，也搜得到）；有窗口的应用、读不出来的不在里面，不写。
     /// </summary>
-    public static List<LauncherItem> PortItems(IReadOnlyList<LauncherProcess> processes, IReadOnlyDictionary<int, int> parents)
+    public static List<LauncherItem> PortItems(
+        IReadOnlyList<LauncherProcess> processes, IReadOnlyDictionary<int, int> parents, IReadOnlyDictionary<int, string>? directories = null)
     {
         var byPid = processes.ToDictionary(process => process.Pid);
         var rows = new List<(int Port, LauncherProcess Process)>();
@@ -425,13 +426,16 @@ public static partial class LauncherCommands
                 Kind = LauncherKind.Process,
                 Target = $"{row.Process.Pid}:{row.Port}",
                 Title = ":" + row.Port,
-                Subtitle = $"{row.Process.Label} · PID {row.Process.Pid}",
-                Names = new List<string>
+                Subtitle = string.Join(" · ", new[] { row.Process.Label, $"PID {row.Process.Pid}", directories?.GetValueOrDefault(row.Process.Pid) }
+                    .Where(part => !string.IsNullOrEmpty(part))),
+                Names = new[]
                     {
                         row.Port.ToString(),
                         LauncherMatch.Fold(row.Process.Label),
                         LauncherMatch.Fold(row.Process.Name),
+                        LauncherMatch.Fold(directories?.GetValueOrDefault(row.Process.Pid) ?? string.Empty),
                     }
+                    .Where(name => name.Length > 0)
                     .Distinct()
                     .ToList(),
                 Completion = "port " + row.Port,

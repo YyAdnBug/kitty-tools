@@ -201,22 +201,14 @@ internal static class LauncherActions
             // 设置里开了「直接进入」时，第一个状态右边写状态屏的快捷键（按它进的就是这个）。
             var entersFirst = SettingsService.Current.StatusScreenHotKeyEntersFirst;
             var presets = StatusScreenHost.Presets;
-            var family = Pinyin.For("状态屏");
             for (var index = 0; index < presets.Count; index++)
             {
-                // 自带的状态没改过名的按界面语言显示（E 的 StatusPresets.DisplayTitle）；存的那份（中文）和它的全拼也进搜索名，中英都能搜到
+                // 自带的状态没改过名的按界面语言显示（E 的 StatusPresets.DisplayTitle）；存的那份（中文）、「状态屏」和它们的拼音也进搜索名，中英都能搜到
                 var stored = presets[index].Title;
                 var item = Item(
                     new(StatusPrefix + presets[index].Id, StatusPresets.DisplayTitle(presets[index]), "Status Screen", FeatureIcons.StatusScreen,
-                        "statusScreen", entersFirst && index == 0 ? HotKeyActions.StatusScreen : null, new[] { stored }),
+                        "statusScreen", entersFirst && index == 0 ? HotKeyActions.StatusScreen : null, new[] { stored, "状态屏" }),
                     priority: 1, user: true);
-                item.Names.Add(LauncherMatch.Fold("状态屏"));
-                if (family is { } spelled)
-                {
-                    item.Names.Add(spelled.Full);
-                    item.Initials.Add(spelled.Initials);
-                }
-
                 var symbol = presets[index].Symbol;
                 items.Add(item with { Note = T("状态屏"), Emoji = symbol.Length > 0 ? symbol : null });
             }
@@ -488,38 +480,38 @@ internal static class LauncherActions
     }
 
     /// <summary>
+    /// 每条动作的标题和搜索名（PLAN-v49 L3）：每打一个字这张五十来行的表都要按此刻的状态重列一遍，而折叠、转拼音、查英文都不便宜，
+    /// 所以一条只算一次、之后共用（列表别就地改，要加就另拷一份）。界面语言要重新打开才换，不用跟着作废。
+    /// </summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Title, List<string> Names, List<string> Initials)> Terms =
+        new(StringComparer.Ordinal);
+
+    /// <summary>
     /// 搜索中英都认（PLAN-v37 C，mac LauncherItem.action + searchTerms）：标题按界面语言（display 给了就用它，「更新到 x」），
     /// 中文原文和全拼、表里的英文、英文别名、中文别名（连全拼）都进搜索名。状态屏的状态是用户写的标题：不翻（user = true）。
     /// </summary>
     private static LauncherItem Item(
         Definition definition, string subtitle = "Kitty Tools", int priority = 0, string? display = null, bool user = false)
     {
-        var aliases = new[] { definition.English }.Concat(definition.Aliases ?? System.Array.Empty<string>());
-        string title;
-        List<string> names;
-        List<string> initials;
-        if (user)
+        // 同一条动作的字不变就不重算：键是 id + 标题（录屏 / 停止录屏、用户改了名的状态各算各的）
+        var (title, names, initials) = Terms.GetOrAdd(definition.Target + "\n" + definition.Title, _ =>
         {
-            title = definition.Title;
-            (names, initials) = LauncherMatch.SearchTerms(title, null, null, aliases);
-        }
-        else
-        {
-            (title, names, initials) = LauncherMatch.Localized(definition.Title, aliases, definition.Id);
-        }
+            var aliases = new[] { definition.English }.Concat(definition.Aliases ?? System.Array.Empty<string>());
+            if (!user)
+            {
+                return LauncherMatch.Localized(definition.Title, aliases, definition.Id);
+            }
 
-        if (display is not null)
-        {
-            names.Insert(0, LauncherMatch.Fold(display));
-        }
-
+            var own = LauncherMatch.SearchTerms(definition.Title, null, null, aliases);
+            return (definition.Title, own.Names, own.Initials);
+        });
         return new LauncherItem
         {
             Kind = LauncherKind.Action,
             Target = definition.Target,
             Title = display ?? title,
             Subtitle = subtitle,
-            Names = names.Distinct().ToList(),
+            Names = display is null ? names : names.Prepend(LauncherMatch.Fold(display)).Distinct().ToList(),
             Initials = initials,
             Priority = priority,
             HotKeyAction = definition.HotKey,
