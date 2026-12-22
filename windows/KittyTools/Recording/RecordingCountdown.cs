@@ -119,6 +119,8 @@ internal static class RecordingCountdown
         RecordingFrame.Hide();
         RecordingHud.Hide();
         RecordCamera.Close();
+        // 开录前发现麦克风、摄像头没授权：没录成也打开设置页（同 mac，别留到下一次录完才跳出来）
+        RecordingAccess.OpenPendingPage();
     }
 
     private static void Finish()

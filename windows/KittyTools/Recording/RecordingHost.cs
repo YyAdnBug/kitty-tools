@@ -197,6 +197,7 @@ internal static class RecordingHost
             RecordingFrame.Hide();
             RecordCamera.Close();
             NoticeHost.Show(T("没能开始录屏"), T("拿不到这个窗口的位置"), NoticeTone.Error);
+            RecordingAccess.OpenPendingPage();
             return;
         }
 
@@ -244,6 +245,7 @@ internal static class RecordingHost
             RecordingHud.Hide();
             RecordCamera.Close();
             NoticeHost.Show(T("没能开始录屏"), error ?? T("未知原因"), NoticeTone.Error);
+            RecordingAccess.OpenPendingPage();
             return;
         }
 

@@ -76,7 +76,7 @@ internal static class RecordingAccess
     /// <summary>录完打开摄像头那一页；麦克风那一页也要开时只开麦克风的（再开一页会把前一个盖掉）。</summary>
     public static void OpenCameraPageLater() => _pendingPage ??= CameraPage;
 
-    /// <summary>录完、放弃之后：该打开的那一页现在打开。</summary>
+    /// <summary>录完、放弃、取消、没开成之后：该打开的那一页现在打开。</summary>
     public static void OpenPendingPage()
     {
         if (_pendingPage is not { } page)
