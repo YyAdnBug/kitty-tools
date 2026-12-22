@@ -349,17 +349,19 @@ struct TranslateTab: View {
         Toggle("记录翻译历史", isOn: $historyEnabled)
           .gated(by: .translate)
           .settingsAnchor(.translateHistory)
-        SettingRow(title: "历史最多保留", info: "收藏的记录不算在保留条数里、永不清理。") {
-          Picker("历史最多保留", selection: $historyLimit) {
-            // 档位和 Prefs.migrate 读同一张表：旧档位迁过来，不会显示成空白
-            ForEach(Prefs.translateHistoryLimitChoices, id: \.self) {
-              Text($0 == 0 ? "不限" : "\($0) 条").tag($0)
+        RetiredRows([.translateHistoryLimit]) {
+          SettingRow(title: "历史最多保留", info: "收藏的记录不算在保留条数里、永不清理。") {
+            Picker("历史最多保留", selection: $historyLimit) {
+              // 档位和 Prefs.migrate 读同一张表：旧档位迁过来，不会显示成空白
+              ForEach(Prefs.translateHistoryLimitChoices, id: \.self) {
+                Text($0 == 0 ? "不限" : "\($0) 条").tag($0)
+              }
             }
+            .accentSegmented()
           }
-          .accentSegmented()
+          .disabled(!historyEnabled)
+          .settingsAnchor(.translateHistoryLimit)
         }
-        .disabled(!historyEnabled)
-        .settingsAnchor(.translateHistoryLimit)
         LabeledContent("导出和清空") {
           HStack(spacing: 8) {
             Menu("导出…") { HistoryExportItems(history: history, island: island) }
@@ -381,7 +383,7 @@ struct TranslateTab: View {
           Slider(value: $fontScale, in: TranslateCoordinator.fontScales, step: 0.1)
             .tint(Style.brand)  // 根视图的 .accentColor 管不到滑块（实测），单独给
           Text(fontScale.formatted(.percent.precision(.fractionLength(0))))
-            .font(.system(size: 12, weight: .medium)).monospacedDigit()
+            .font(.system(size: Style.FontSize.caption, weight: .medium)).monospacedDigit()
             .contentTransition(.opacity)  // 不用 numericText：见 ClipboardPanelView 底栏的条数
             .frame(width: 40, alignment: .trailing)
         }
@@ -701,11 +703,11 @@ private struct ServiceListRow: View {
       VStack(alignment: .leading, spacing: 1) {
         HStack(spacing: 6) {
           Text(isFree ? service.shortName : service.displayName)
-            .font(.system(size: 13))
+            .font(.system(size: Style.FontSize.body))
           if isFree { FreeTag() }
         }
         Text(status.text)
-          .font(.system(size: 11))
+          .font(.system(size: Style.FontSize.caption))
           .foregroundStyle(OrderedList.statusStyle(isProblem: status.isProblem))
       }
       .lineLimit(1)
@@ -731,7 +733,7 @@ private struct ServiceListRow: View {
 private struct FreeTag: View {
   var body: some View {
     Text("免费")
-      .font(.system(size: 10, weight: .semibold))
+      .font(.system(size: Style.FontSize.caption, weight: .semibold))
       .foregroundStyle(Style.brandInk)
       .padding(.horizontal, 4)
       .padding(.vertical, 1)

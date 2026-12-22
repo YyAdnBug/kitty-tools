@@ -233,7 +233,8 @@ struct SymbolGrid: View {
             .frame(width: Self.cell - 6, height: Self.cell - 6)
         } else {
           // 英文「None」比格子宽：缩到放得下（中文「无」放得下，不缩）
-          Text("无").font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
+          Text("无").font(.system(size: Style.FontSize.caption, weight: .medium)).lineLimit(1)
+            .minimumScaleFactor(0.7)
         }
       }
       .foregroundStyle(selected ? .primary : .secondary)
@@ -374,7 +375,7 @@ struct EmojiPreview: View {
         StatusEmojiView(id: symbol, frames: frames)
           .frame(width: 120, height: 120)
         Text(StatusEmoji.caption(symbol))
-          .font(.callout)
+          .font(.body)
           .foregroundStyle(.secondary)
           .lineLimit(1)
           .truncationMode(.tail)

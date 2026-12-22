@@ -387,8 +387,8 @@ struct AppShortcutsLayout: Equatable {
   /// 栏宽：量最长的一行（标题 + 快捷键），夹在 minColumnWidth…maxColumnWidth（拍板 B2）。量字用 AppKit 的字体尺寸，
   /// 不量 SwiftUI；🌐 🎤 按 15 估、画出来和量的差一两 pt，多留 10
   static func baseWidth(for items: [MenuShortcut]) -> CGFloat {
-    let regular = NSFont.systemFont(ofSize: 13)
-    let medium = NSFont.systemFont(ofSize: 13, weight: .medium)
+    let regular = NSFont.systemFont(ofSize: Style.FontSize.body)
+    let medium = NSFont.systemFont(ofSize: Style.FontSize.body, weight: .medium)
     func width(_ text: String, _ font: NSFont) -> CGFloat {
       MenuKeys.symbols[text] != nil
         ? 15 : (text as NSString).size(withAttributes: [.font: font]).width
@@ -595,18 +595,20 @@ struct AppShortcutsView: View {
         Image(nsImage: icon).resizable().frame(width: 28, height: 28).accessibilityHidden(true)
       }
       Text(model.appName)
-        .font(.system(size: 17, weight: .semibold))
+        .font(.system(size: Style.FontSize.title, weight: .semibold))
         .lineLimit(1)
         .truncationMode(.tail)
       if !model.groups.isEmpty {
-        Text("\(model.count) 个快捷键").font(.system(size: 13)).foregroundStyle(.secondary)
-          .lineLimit(1)
-          .truncationMode(.tail)
+        Text("\(model.count) 个快捷键").font(.system(size: Style.FontSize.body)).foregroundStyle(
+          .secondary
+        )
+        .lineLimit(1)
+        .truncationMode(.tail)
       }
       Spacer(minLength: 8)
       if !model.finished, !model.groups.isEmpty {
         Text("没读完：这个 App 没响应")
-          .font(.system(size: 12))
+          .font(.system(size: Style.FontSize.caption))
           .foregroundStyle(Color(nsColor: .systemOrange))
           .lineLimit(1)
           .truncationMode(.tail)
@@ -630,7 +632,7 @@ struct AppShortcutsView: View {
           model.search($0)
         },
         placeholder: model.isStaying
-          ? String(localized: "搜索快捷键") : String(localized: "点这里搜索"), fontSize: 13,
+          ? String(localized: "搜索快捷键") : String(localized: "点这里搜索"), fontSize: Style.FontSize.body,
         onCommand: model.command)
     }
     .padding(.horizontal, 8)
@@ -726,7 +728,7 @@ private struct MenuHeading: View {
 
   var body: some View {
     (continued ? Text("\(title)（续）") : Text(verbatim: title))
-      .font(.system(size: 11, weight: .semibold))
+      .font(.system(size: Style.FontSize.caption, weight: .semibold))
       .foregroundStyle(.tertiary)
       .lineLimit(1)
       .truncationMode(.tail)
@@ -735,7 +737,7 @@ private struct MenuHeading: View {
   }
 }
 
-/// 子菜单的小标题（拍板 C1）：小箭头 + 子菜单名（多级用 › 连起来），12 medium secondary
+/// 子菜单的小标题（拍板 C1）：小箭头 + 子菜单名（多级用 › 连起来），11 medium secondary
 private struct SubmenuHeading: View {
   let path: [String]
 
@@ -746,7 +748,7 @@ private struct SubmenuHeading: View {
         .foregroundStyle(.tertiary)
         .accessibilityHidden(true)
       Text(verbatim: path.joined(separator: " › "))
-        .font(.system(size: 12, weight: .medium))
+        .font(.system(size: Style.FontSize.caption, weight: .medium))
         .foregroundStyle(.secondary)
         .lineLimit(1)
         .truncationMode(.tail)
@@ -774,7 +776,7 @@ private struct ShortcutRow: View {
     // 标题和快捷键之间至少 titleGap：间距放在 Spacer 上（HStack 的 spacing 会在 Spacer 两边各算一次，就成了 24）
     HStack(spacing: 0) {
       Text(title)
-        .font(.system(size: 13))
+        .font(.system(size: Style.FontSize.body))
         .lineLimit(1)
         .truncationMode(.tail)
       Spacer(minLength: AppShortcutsLayout.titleGap)
@@ -831,13 +833,13 @@ private struct FoldedRow: View {
         .font(.system(size: 8, weight: .bold))
         .foregroundStyle(.tertiary)
       Text(verbatim: name)
-        .font(.system(size: 12, weight: .medium))
+        .font(.system(size: Style.FontSize.caption, weight: .medium))
         .foregroundStyle(.secondary)
         .lineLimit(1)
         .truncationMode(.tail)
       Spacer(minLength: AppShortcutsLayout.titleGap)
       Text("\(count) 个")
-        .font(.system(size: 12))
+        .font(.system(size: Style.FontSize.caption))
         .foregroundStyle(.tertiary)
         .fixedSize()
     }
@@ -899,7 +901,7 @@ struct MenuKeys: View {
         }
       }
     }
-    .font(.system(size: 13))
+    .font(.system(size: Style.FontSize.body))
     .lineLimit(1)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(keys)

@@ -1,4 +1,4 @@
-// 设置 › 访达右键（第十一族，2026-11-08 拍板，PLAN §10「访达右键」；页头由 SettingsRoot 画，家族色石板蓝）。2026-12-09「访达右键下一版」
+// 设置 › 访达右键（第十一族，2026-11-08 拍板，PLAN §10「访达右键」；页头由 SettingsRoot 画，家族色）。2026-12-09「访达右键下一版」
 // B1 B2 起是这几组：
 // 「访达右键」——系统里扩展开没开（FIFinderSyncController.isExtensionEnabled）和「去打开…」（拍板 D3：直接到 系统设置 › 通用 ›
 //   登录项与扩展；15.0、15.1 的系统设置里没有入口，给一条终端命令和「拷贝命令」，不替用户跑）；开着却没在跑（安全软件拦下了，
@@ -100,7 +100,7 @@ struct FinderMenuTab: View {
           title: "在系统设置里打开",
           detail: isStalled
             ? "打开了，但访达没有把它跑起来，右键里没有这几项" : "系统要你自己打开一次访达扩展，右键里才会出现这几项",
-          symbol: "puzzlepiece.extension.fill", color: Style.Family.finderMenu,
+          symbol: "puzzlepiece.extension.fill",
           granted: (extensionEnabled ?? system?.enabled).map { $0 && !isStalled },
           button: isStalled ? "去重新打开…" : "去打开…"
         ) { Self.openExtensionSettings() }
@@ -108,7 +108,7 @@ struct FinderMenuTab: View {
         PermissionRow(
           title: "控制访达",
           detail: "「吸附到网格并整理」要它；访达工具栏上的「Kitty Tools」按钮在 iCloud 云盘、网盘的文件夹里也要它，才知道你选中了什么",
-          symbol: "gearshape.2.fill", color: Style.Family.finderMenu,
+          symbol: "gearshape.2.fill",
           granted: (finderAutomation ?? system?.automation).map { $0 == .granted },
           button: automationButton
         ) { requestFinderAutomation() }
@@ -273,7 +273,7 @@ struct FinderMenuTab: View {
       // 压缩时跳过的名字（2026-11-13 拍板 Z1 Z2）：跟在「压缩为」下面，开关和列表在推进去的那一页
       if item == .compress {
         SettingsPushRow(
-          title: "压缩时跳过", symbol: "doc.zipper", color: Style.Family.finderMenu,
+          title: "压缩时跳过", symbol: "doc.zipper", color: Style.Family.desktop,
           detail: "\(CompressSkipPage.summary(compressSkip))"
         ) {
           navigation?.path = [CompressSkipPage.route]
@@ -574,7 +574,7 @@ struct FinderMenuTab: View {
 
   private var iCloudHint: some View {
     Text("你的桌面、文稿同步在 iCloud 里：那里右键没有这些项，把「Kitty Tools」按钮放到访达工具栏上用。")
-      .font(.caption)
+      .font(.subheadline)
       .foregroundStyle(Color(nsColor: .systemOrange))
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.horizontal, 10)
@@ -630,7 +630,7 @@ struct FinderMenuTab: View {
   ) -> some View {
     HStack(alignment: .firstTextBaseline, spacing: 8) {
       text()
-        .font(.caption)
+        .font(.subheadline)
         .foregroundStyle(Color(nsColor: .systemOrange))
         .textSelection(.enabled)
         // 外面再套一层 VStack 时（扩展没在跑那一段）不让它截成一行

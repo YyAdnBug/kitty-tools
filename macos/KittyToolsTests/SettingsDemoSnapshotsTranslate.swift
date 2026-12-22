@@ -72,14 +72,14 @@ extension SnapshotProbeTests {
       navigation.path = []
       try snapshot(
         TranslateTab(services: services, history: historyStore, speaker: speaker)
-          .defaultAppStorage(usual).environment(navigation),
+          .settingsDefaults(usual).environment(navigation),
         size: NSSize(width: 590, height: 1300), dark: dark,
         to: "\(out)/settings-demo-translate-page\(suffix).png")
       for subpage in [SettingsSubpage.translateServices, .translateLookup, .translateHistory] {
         navigation.path = [subpage.route]
         try snapshot(
           TranslateTab(services: services, history: historyStore, speaker: speaker)
-            .defaultAppStorage(usual).environment(navigation),
+            .settingsDefaults(usual).environment(navigation),
           size: NSSize(width: 590, height: 760), dark: dark,
           to:
             "\(out)/settings-demo-translate-\(subpage.rawValue.replacing(".", with: "-"))\(suffix).png"
@@ -90,11 +90,11 @@ extension SnapshotProbeTests {
         TranslateTab(
           services: services, history: historyStore, speaker: speaker, drawsAdvanced: true
         )
-        .defaultAppStorage(usual).environment(navigation),
+        .settingsDefaults(usual).environment(navigation),
         size: NSSize(width: 480, height: 520), dark: dark,
         to: "\(out)/settings-demo-translate-advanced\(suffix).png")
       try snapshot(
-        TranslateServiceDetail(store: detailStore, id: explaining.id).defaultAppStorage(usual),
+        TranslateServiceDetail(store: detailStore, id: explaining.id).settingsDefaults(usual),
         size: NSSize(width: 590, height: 720), dark: dark,
         to: "\(out)/settings-demo-translate-detail\(suffix).png")
     }

@@ -29,6 +29,18 @@ struct ClipboardStoreTests {
     return item
   }
 
+  /// 新装第一次打开：启动时先 recordCurrent、后面 applyFeatures 才 start，start 不能把「现有的那条还没看过」冲掉
+  /// （不等轮询跑：这里读的是真的系统剪贴板）
+  @Test func startKeepsRecordCurrent() throws {
+    let watcher = ClipboardWatcher(store: try makeStore().0)
+    defer { watcher.stop() }
+    let count = NSPasteboard.general.changeCount
+    watcher.recordCurrent()
+    guard watcher.isRunning else { return }  // 系统设成每次读剪贴板都问的 Mac 上不读
+    watcher.start()
+    #expect(watcher.lastChangeCount == count - 1)
+  }
+
   @Test func duplicateMovesExistingToTop() throws {
     let (store, _) = try makeStore()
     var first = text("a")

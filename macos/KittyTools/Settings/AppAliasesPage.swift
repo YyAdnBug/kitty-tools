@@ -27,7 +27,7 @@ struct AppAliasesPage: View {
     }
     VStack(spacing: 0) {
       DetailHeader(title: "应用别名", status: "给应用起个顺手的名字，在启动器里输入就能找到") {
-        KindTile(symbol: "app.badge", color: Style.Family.command, size: 40)
+        KindTile(symbol: "app.badge", color: Style.Family.text, size: 40)
       }
       Form {
         Section {
@@ -56,7 +56,7 @@ struct AppAliasesPage: View {
               Spacer()
               Text("别名").frame(width: 220, alignment: .leading)
             }
-            .font(.system(size: 11, weight: .semibold))
+            .font(.system(size: Style.FontSize.caption, weight: .semibold))
             .foregroundStyle(.secondary)
             .accessibilityHidden(true)
             ForEach(shown) { item in

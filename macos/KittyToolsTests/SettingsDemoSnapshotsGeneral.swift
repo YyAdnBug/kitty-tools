@@ -50,7 +50,7 @@ extension SnapshotProbeTests {
     let navigation = SettingsNavigation(defaults: nil)
     func tab(_ path: [String], advanced: Bool = false) -> some View {
       GeneralTab(transfer: transfer, sync: syncer, drawsAdvanced: advanced)
-        .defaultAppStorage(page)
+        .settingsDefaults(page)
         .environment(navigation)
     }
     let pages: [(String, [String], CGFloat)] = [

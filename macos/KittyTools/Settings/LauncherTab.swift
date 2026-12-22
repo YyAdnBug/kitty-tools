@@ -121,15 +121,17 @@ struct LauncherTab: View {
           // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew）
           .onChange(of: showsFrequent) { WhatsNew.touch(section: "空搜索框里列出常用", of: .launcher) }
           .settingsAnchor(.launcherFrequent)
-          // 快捷指令（X10）
-          SettingRow(
-            title: "搜索快捷指令", subtitle: "打快捷指令的名字就能运行",
-            info: "不带输入；改了快捷指令，下次打开启动器时跟上。"
-          ) {
-            Toggle("搜索快捷指令", isOn: $searchesShortcuts)
-              .toggleStyle(.accentSwitch)
+          RetiredRows([.launcherShortcuts]) {
+            // 快捷指令（X10）
+            SettingRow(
+              title: "搜索快捷指令", subtitle: "打快捷指令的名字就能运行",
+              info: "不带输入；改了快捷指令，下次打开启动器时跟上。"
+            ) {
+              Toggle("搜索快捷指令", isOn: $searchesShortcuts)
+                .toggleStyle(.accentSwitch)
+            }
+            .settingsAnchor(.launcherShortcuts)
           }
-          .settingsAnchor(.launcherShortcuts)
         } header: {
           Text("搜索")
         }
@@ -144,7 +146,7 @@ struct LauncherTab: View {
         Section {
           PermissionRow(
             title: "桌面、文稿、下载、iCloud 云盘", detail: "\(folderDetail)", symbol: "folder.fill",
-            color: Style.Family.general, granted: deniedFolders == [],
+            granted: deniedFolders == [],
             info:
               "「open 文件名」搜文件并打开，「find 文件名」在访达中显示；不想被搜到的文件夹加到 系统设置 › Spotlight › 搜索隐私。"
           ) {
@@ -160,7 +162,7 @@ struct LauncherTab: View {
         }
         Section {
           SettingsPushRow(
-            title: "应用别名", symbol: "app.badge", color: Style.Family.command,
+            title: "应用别名", symbol: "app.badge", color: Style.Family.text,
             detail: aliasesDetail,
             isNew: WhatsNew.marks(section: "应用别名", of: .launcher, in: navigation.fresh)
           ) {
@@ -168,7 +170,7 @@ struct LauncherTab: View {
           }
           .settingsAnchor(.launcherAppAliases)
           SettingsPushRow(
-            title: "网页搜索与快捷链接", symbol: "magnifyingglass", color: Style.Family.search,
+            title: "网页搜索与快捷链接", symbol: "magnifyingglass", color: Style.Family.text,
             detail: "\(WebSearchPage.summary(SearchEngineDetail.decode(enginesData)))"
           ) {
             navigation.path = [WebSearchPage.route]

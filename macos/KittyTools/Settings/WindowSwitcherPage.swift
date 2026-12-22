@@ -101,30 +101,44 @@ struct WindowSwitcherPage: View {
         .settingsAnchor(.dockPreviewSwitcherWindowless)
       }
       excludedSection
-      Section("更多") {
-        if look == .thumbnails {
-          Toggle("缩略图下面写窗口标题", isOn: $showsTitles)
-            .settingsAnchor(.dockPreviewSwitcherTitles)
-        }
-        Toggle(isOn: $showsBadges) {
-          Text("显示角标")
-          Text("已最小化、已隐藏、在别的桌面这些")
-        }
-        .settingsAnchor(.dockPreviewSwitcherBadges)
-        Picker(selection: $delay) {
-          ForEach(SwitcherOptions.delayChoices, id: \.self) { milliseconds in
-            if milliseconds == 0 {
-              Text("立刻").tag(milliseconds)
-            } else {
-              Text(DockPreviewTab.title(milliseconds)).tag(milliseconds)
+      RetiredRows(
+        look == .thumbnails
+          ? [.dockPreviewSwitcherTitles, .dockPreviewSwitcherBadges, .dockPreviewSwitcherDelay]
+          : [.dockPreviewSwitcherBadges, .dockPreviewSwitcherDelay]
+      ) {
+        Section("更多") {
+          if look == .thumbnails {
+            RetiredRows([.dockPreviewSwitcherTitles]) {
+              Toggle("缩略图下面写窗口标题", isOn: $showsTitles)
+                .settingsAnchor(.dockPreviewSwitcherTitles)
             }
           }
-        } label: {
-          Text("出现前等多久")
-          Text("快速按一下就松开时，面板不闪出来")
+          RetiredRows([.dockPreviewSwitcherBadges]) {
+            Toggle(isOn: $showsBadges) {
+              Text("显示角标")
+              Text("已最小化、已隐藏、在别的桌面这些")
+            }
+            .settingsAnchor(.dockPreviewSwitcherBadges)
+          }
+          RetiredRows([.dockPreviewSwitcherDelay]) {
+            Picker(selection: $delay) {
+              ForEach(SwitcherOptions.delayChoices, id: \.self) { milliseconds in
+                if milliseconds == 0 {
+                  Text("立刻").tag(milliseconds)
+                } else {
+                  Text(DockPreviewTab.title(milliseconds)).tag(milliseconds)
+                }
+              }
+            } label: {
+              Text("出现前等多久")
+              Text("快速按一下就松开时，面板不闪出来")
+            }
+            .settingsAnchor(.dockPreviewSwitcherDelay)
+          }
         }
-        .settingsAnchor(.dockPreviewSwitcherDelay)
       }
+      // 换样式就重新看：只改过标题那一行时，换成图标样式不剩一个空标题
+      .id(look)
     }
     .gated(by: .dockPreview)
     .onAppear { excluded = fixedExcluded ?? Self.storedExcluded }

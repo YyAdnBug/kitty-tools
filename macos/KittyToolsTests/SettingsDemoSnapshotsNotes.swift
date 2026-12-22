@@ -73,7 +73,7 @@ extension SnapshotProbeTests {
     for (name, view, height) in pages {
       for dark in [false, true] {
         try snapshot(
-          view.defaultAppStorage(usual), size: NSSize(width: 640, height: height), dark: dark,
+          view.settingsDefaults(usual), size: NSSize(width: 640, height: height), dark: dark,
           to: "\(out)/\(name)\(dark ? "-dark" : "").png")
       }
     }

@@ -13,7 +13,7 @@ import SwiftUI
 /// 标题框。↩ / ↓ / Tab / Esc 这些键转给 onCommand（返回 true = 处理了）
 struct NoteTitleField: View {
   let note: Note
-  var fontSize: CGFloat = 20
+  var fontSize: CGFloat = Style.FontSize.heading
   var height: CGFloat = 26
   let setTitle: (String) -> Void
   let onCommand: (Selector) -> Bool
@@ -120,7 +120,7 @@ struct NoteFootnote: View {
       }
       Spacer(minLength: 0)
     }
-    .font(.system(size: 11))
+    .font(.system(size: Style.FontSize.caption))
     .lineLimit(1)
   }
 }
@@ -153,7 +153,8 @@ struct NoteProgress: View {
         systemName: progress.done == progress.total ? "checkmark.square.fill" : "checkmark.square"
       )
       .font(.system(size: 10, weight: .medium))
-      Text(verbatim: Note.progressText(progress)).font(.system(size: 11)).monospacedDigit()
+      Text(verbatim: Note.progressText(progress)).font(.system(size: Style.FontSize.caption))
+        .monospacedDigit()
     }
     .lineLimit(1)
     .fixedSize()

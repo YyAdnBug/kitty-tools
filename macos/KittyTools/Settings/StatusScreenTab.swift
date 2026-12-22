@@ -109,14 +109,16 @@ struct StatusScreenTab: View {
           InfoHeader("进入", info: "快捷键在 设置 › 快捷键 里设置，默认没有。在菜单栏、启动器里选一个状态，都是直接进入。")
         }
         Section {
-          SettingRow(
-            title: "告示上的动画", subtitle: "关掉后表情不动、不做出场",
-            info: "屏幕边上也不冒眼睛；标题照样晃一下。系统设置里打开了「减弱动态效果」时，这些动画都不做，标题也不晃。"
-          ) {
-            Toggle("告示上的动画", isOn: $animations)
-              .toggleStyle(.accentSwitch)
+          RetiredRows([.statusAnimations]) {
+            SettingRow(
+              title: "告示上的动画", subtitle: "关掉后表情不动、不做出场",
+              info: "屏幕边上也不冒眼睛；标题照样晃一下。系统设置里打开了「减弱动态效果」时，这些动画都不做，标题也不晃。"
+            ) {
+              Toggle("告示上的动画", isOn: $animations)
+                .toggleStyle(.accentSwitch)
+            }
+            .settingsAnchor(.statusAnimations)
           }
-          .settingsAnchor(.statusAnimations)
           EmojiPackToggle()
             .settingsAnchor(.statusEmojiDownloads)
         } header: {
@@ -132,11 +134,13 @@ struct StatusScreenTab: View {
             )
           }
           .settingsAnchor(.statusExit)
-          Toggle(isOn: $exitHint) {
-            Text("有人碰键盘或鼠标时显示怎么退出")
-            Text("关掉后屏幕上不再提示，只能按住 Esc 两秒退出；键盘上没有 Esc 键的别关")
+          RetiredRows([.statusExitHint]) {
+            Toggle(isOn: $exitHint) {
+              Text("有人碰键盘或鼠标时显示怎么退出")
+              Text("关掉后屏幕上不再提示，只能按住 Esc 两秒退出；键盘上没有 Esc 键的别关")
+            }
+            .settingsAnchor(.statusExitHint)
           }
-          .settingsAnchor(.statusExitHint)
           passcodeRow
         } header: {
           InfoHeader(
@@ -310,9 +314,9 @@ private struct PresetListRow: View {
     HStack(spacing: 10) {
       StatusPresetIcon(symbol: preset.symbol)
       VStack(alignment: .leading, spacing: 1) {
-        Text(preset.displayTitle).font(.system(size: 13))
+        Text(preset.displayTitle).font(.system(size: Style.FontSize.body))
         Text(preset.summary)
-          .font(.system(size: 11))
+          .font(.system(size: Style.FontSize.caption))
           .foregroundStyle(.secondary)
       }
       .lineLimit(1)

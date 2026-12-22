@@ -589,9 +589,9 @@ struct LauncherSettingRowsTests {
     #expect(LauncherModel.settingRows(for: "盖", features: all).isEmpty)
     #expect(LauncherModel.settingRows(for: "  ", features: all).isEmpty)
     // 刘海岛插件没添加：它的设置不列（它有「添加…插件」那一行）；添加了就列
-    #expect(LauncherModel.settingRows(for: "整点报时", features: []).isEmpty)
+    #expect(LauncherModel.settingRows(for: "文件暂存", features: []).isEmpty)
     #expect(
-      LauncherModel.settingRows(for: "整点报时", features: [.island]).first?.target
-        == LauncherModel.settingPrefix + SettingsItem.islandHourlyChime.rawValue)
+      LauncherModel.settingRows(for: "文件暂存", features: [.island]).first?.target
+        == LauncherModel.settingPrefix + SettingsItem.islandShelf.rawValue)
   }
 }

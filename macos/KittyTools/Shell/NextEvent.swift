@@ -394,12 +394,16 @@ import EventKit
   }
 
   private static func entry(_ event: EKEvent) -> Entry {
-    let mine = event.attendees?.first(where: \.isCurrentUser)
-    return Entry(
+    Entry(
       id: event.eventIdentifier ?? UUID().uuidString, title: event.title ?? "",
       start: event.startDate, end: event.endDate, isAllDay: event.isAllDay,
-      declined: mine?.participantStatus == .declined || event.status == .canceled,
+      declined: isDeclined(event),
       location: event.location, url: event.url, notes: event.notes, color: event.calendar?.cgColor)
+  }
+
+  private static func isDeclined(_ event: EKEvent) -> Bool {
+    event.status == .canceled
+      || event.attendees?.first(where: \.isCurrentUser)?.participantStatus == .declined
   }
 
   /// 今天的日程（那一张的月历旁边列；Island.agendaProvider 接到这里）。没有「日历」授权是 nil——只查不弹框。
@@ -422,15 +426,20 @@ import EventKit
     var agenda = Self.today(
       events.map(Self.entry), now: now, declined: defaults.bool(forKey: Prefs.islandShowDeclined),
       colored: defaults.bool(forKey: Prefs.islandCalendarColors))
-    // 月历上标出有日程的日子（设置 › 刘海岛，默认关）：读这一整个月
+    // 月历上标出有日程的日子（默认标）：读这一整个月
     if defaults.bool(forKey: Prefs.islandCalendarDots),
       let month = calendar.dateInterval(of: .month, for: now)
     {
       let all = store.events(
         matching: store.predicateForEvents(
           withStart: month.start, end: month.end, calendars: chosen))
+      // 只用得上起止和拒没拒绝：标题、备注这些不取（EventKit 用到才去读，一个月的条数多）
       agenda.busy = Self.busyDays(
-        all.map(Self.entry), month: month,
+        all.map {
+          Entry(
+            id: "", title: "", start: $0.startDate, end: $0.endDate, isAllDay: $0.isAllDay,
+            declined: Self.isDeclined($0))
+        }, month: month,
         declined: defaults.bool(forKey: Prefs.islandShowDeclined), calendar: calendar)
     }
     return agenda

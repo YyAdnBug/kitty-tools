@@ -57,11 +57,11 @@ struct PreviewView: View {
         Image(nsImage: icon).resizable().frame(width: 18, height: 18)
       }
       Text(item.sourceTitle ?? String(localized: "未知来源"))
-        .font(.system(size: 13, weight: .semibold))
+        .font(.system(size: Style.FontSize.body, weight: .semibold))
         .lineLimit(1)
       Spacer(minLength: 8)
       Text(meta)
-        .font(.system(size: 11))
+        .font(.system(size: Style.FontSize.caption))
         .lineLimit(1)
     }
     .foregroundStyle(ink)
@@ -140,7 +140,7 @@ struct PreviewView: View {
           // 大小已在页眉，这里只写宽×高
           if let image = item.image {
             Text(verbatim: "\(image.width)×\(image.height)")
-              .font(.system(size: 11, weight: .medium))
+              .font(.system(size: Style.FontSize.caption, weight: .medium))
               .padding(.horizontal, 8)
               .padding(.vertical, 2)
               .background(.ultraThinMaterial, in: .capsule)
@@ -152,7 +152,8 @@ struct PreviewView: View {
         .frame(maxHeight: .infinity)
         // 完整检查器：大图下面也给识别到的文字（可选中，⌘C 同正文只拷纯文本）
         if let ocr = item.ocrText, !ocr.isEmpty {
-          Text("识别到的文字").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
+          Text("识别到的文字").font(.system(size: Style.FontSize.caption, weight: .semibold))
+            .foregroundStyle(.tertiary)
           ReadOnlyTextView(
             text: ocr, style: .plain, highlights: Search.tokens(model.query), inset: .zero,
             onCopy: model.copySelectedText, onSpace: model.toggleQuickLook
@@ -208,7 +209,7 @@ struct PreviewView: View {
   }
 }
 
-/// 无边框胶囊按钮：高 26，12 medium，图标加文字，按下缩到 0.97。键位（「操作 ⌘K」）是键帽，和面板底栏一个写法；
+/// 无边框胶囊按钮：高 26，11 medium，图标加文字，按下缩到 0.97。键位（「操作 ⌘K」）是键帽，和面板底栏一个写法；
 /// 带键帽的那一枚右内边距收到 6：键帽高 18、上下各留 4，右边照 10 留的话它在胶囊里偏左
 private struct Pill: View {
   let title: LocalizedStringResource
@@ -223,7 +224,7 @@ private struct Pill: View {
         Text(plain: title).lineLimit(1)
         if let shortcut { KeyCap(shortcut) }
       }
-      .font(.system(size: 12, weight: .medium))
+      .font(.system(size: Style.FontSize.caption, weight: .medium))
       .padding(.leading, 10)
       .padding(.trailing, shortcut == nil ? 10 : 6)
       .frame(height: 26)
@@ -259,7 +260,7 @@ struct ColorCard: View {
         .overlay(swatch.strokeBorder(Style.swatchRim, lineWidth: 1))
         .overlay {
           Text(values[0])
-            .font(.system(size: 22, weight: .semibold, design: .rounded))
+            .font(.system(size: Style.FontSize.heading, weight: .semibold, design: .rounded))
             .foregroundStyle(Self.isLight(color) ? .black.opacity(0.8) : .white)
         }
         .frame(minHeight: 72, maxHeight: .infinity)
@@ -275,7 +276,7 @@ struct ColorCard: View {
           }
         } label: {
           HStack {
-            Text(value).font(.system(size: 12, design: .monospaced)).lineLimit(1)
+            Text(value).font(.system(size: Style.FontSize.code, design: .monospaced)).lineLimit(1)
             Spacer()
             Image(systemName: copied == index ? "checkmark" : "doc.on.doc")
               .font(.system(size: 11, weight: .medium))
@@ -385,7 +386,7 @@ struct LinkCard: View {
     let host = url.host() ?? url.absoluteString
     return VStack(alignment: .leading, spacing: compact || shelf ? 6 : 8) {
       Text(entry?.metadata.title ?? host)
-        .font(.system(size: shelf ? 13 : 15, weight: .semibold))
+        .font(.system(size: shelf ? Style.FontSize.body : Style.FontSize.title, weight: .semibold))
         .lineLimit(2)
         .contentTransition(.opacity)
         .padding(.top, compact || shelf ? 0 : 2)
@@ -403,7 +404,7 @@ struct LinkCard: View {
           .lineLimit(1)
           .truncationMode(.tail)
       }
-      .font(.system(size: 12))
+      .font(.system(size: Style.FontSize.caption))
       .foregroundStyle(.secondary)
       Group {
         if selectable {
@@ -412,7 +413,7 @@ struct LinkCard: View {
           Text(url.absoluteString).lineLimit(1)
         }
       }
-      .font(.system(size: 11, design: .monospaced))
+      .font(.system(size: Style.FontSize.caption, design: .monospaced))
       .foregroundStyle(.tertiary)
       .truncationMode(.middle)
     }
@@ -432,7 +433,7 @@ private struct LinkHero: View {
     ZStack {
       LinearGradient(
         colors: [
-          (tint ?? Style.Family.url).opacity(0.45), (tint ?? Style.Family.search).opacity(0.25),
+          (tint ?? Style.Family.text).opacity(0.45), (tint ?? Style.Family.text).opacity(0.25),
         ],
         startPoint: .topLeading, endPoint: .bottomTrailing)
       if let icon = entry?.icon {
@@ -441,7 +442,7 @@ private struct LinkHero: View {
           .clipShape(.rect(cornerRadius: Style.Radius.tile(44), style: .continuous))
           .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
       } else {
-        KindTile(symbol: "globe", color: Style.Family.url, size: 44)
+        KindTile(symbol: "globe", color: Style.Family.text, size: 44)
       }
       if let image = entry?.image {
         // 放在 overlay 里铺满：scaledToFill 的图不参与布局，不会把卡片撑宽；裁掉的部分也不接点击
@@ -505,7 +506,7 @@ private struct FileGrid: View {
             VStack(spacing: 6) {
               FileThumbnail(path: path).frame(width: 64, height: 64)
               Text(URL(filePath: path).lastPathComponent)
-                .font(.system(size: 11))
+                .font(.system(size: Style.FontSize.caption))
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .truncationMode(.middle)
@@ -523,14 +524,15 @@ private struct FileGrid: View {
             FileThumbnail(path: path, side: 18).frame(width: 18, height: 18)
             VStack(alignment: .leading, spacing: 0) {
               Text(URL(filePath: path).lastPathComponent).lineLimit(1).truncationMode(.middle)
-              Text(path).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+              Text(path).font(.system(size: Style.FontSize.caption)).foregroundStyle(.secondary)
+                .lineLimit(1)
                 .truncationMode(.middle)
             }
           }
         }
         if paths.count > Self.listLimit {
           Text("还有 \(paths.count - Self.listLimit) 个")
-            .font(.system(size: 11)).foregroundStyle(.secondary)
+            .font(.system(size: Style.FontSize.caption)).foregroundStyle(.secondary)
         }
       }
       .listStyle(.plain)
@@ -690,8 +692,8 @@ private struct ReadOnlyTextView: NSViewRepresentable {
     context.coordinator.rendered = rendered
     let font: NSFont =
       style == .plain
-      ? .systemFont(ofSize: 13 * fontScale)
-      : .monospacedSystemFont(ofSize: 12 * fontScale, weight: .regular)
+      ? .systemFont(ofSize: Style.FontSize.body * fontScale)
+      : .monospacedSystemFont(ofSize: Style.FontSize.code * fontScale, weight: .regular)
     let attributed = NSMutableAttributedString(
       attributedString: SyntaxHighlight.attributed(text, language: style, font: font))
     let paragraph = NSMutableParagraphStyle()

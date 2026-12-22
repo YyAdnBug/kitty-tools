@@ -587,7 +587,7 @@ final class BadgeDot: NSView {
     case paused
     /// 安全输入挡着快捷键：橙底白色小锁（警示色，同主界面那行橙字）
     case lock
-    /// 在状态屏里：状态屏家族色（棕）底白色举手
+    /// 在状态屏里：状态屏家族色底白色举手
     case statusScreen
     /// 排着粘贴队列：剪贴板家族色（蓝）底白色数字，剩几条（第七轮体检 N9）
     case queue
@@ -613,7 +613,7 @@ final class BadgeDot: NSView {
       NSColor(Style.brand).setFill()
       NSBezierPath(ovalIn: bounds).fill()
     case .lock, .statusScreen:
-      (kind == .lock ? NSColor.systemOrange : NSColor(Style.Family.statusScreen)).setFill()
+      (kind == .lock ? NSColor.systemOrange : NSColor(Style.Family.display)).setFill()
       NSBezierPath(ovalIn: bounds).fill()
       let config = NSImage.SymbolConfiguration(pointSize: bounds.height * 0.55, weight: .bold)
         .applying(.init(paletteColors: [.white]))
@@ -637,7 +637,7 @@ final class BadgeDot: NSView {
 
   /// 剩几条：一位数 7 pt 粗体，两位数缩小到放得进 9 pt 的圆；超过 99 写 99（几乎不会排这么多）
   private func drawCount() {
-    NSColor(Style.Family.clipboard).setFill()
+    NSColor(Style.Family.text).setFill()
     NSBezierPath(ovalIn: bounds).fill()
     let digits = text.count > 2 ? "99" : text
     let size = bounds.height * (digits.count > 1 ? 0.62 : 0.8)

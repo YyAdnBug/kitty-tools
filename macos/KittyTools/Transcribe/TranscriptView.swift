@@ -94,12 +94,12 @@ struct TranscriptView: View {
       Text(
         "\(Transcript.stamp(document.now)) / \(Transcript.stamp(max(document.duration, document.now)))"
       )
-      .font(.system(size: 12).monospacedDigit())
+      .font(.system(size: Style.FontSize.caption).monospacedDigit())
       .foregroundStyle(.secondary)
       Spacer(minLength: 0)
       if let locale = document.locale {
         Text(TranscribeCenter.languageName(locale))
-          .font(.system(size: 12))
+          .font(.system(size: Style.FontSize.caption))
           .foregroundStyle(.secondary)
           .lineLimit(1)
           .truncationMode(.tail)
@@ -115,7 +115,7 @@ struct TranscriptView: View {
     let name = TranscribeCenter.languageName(locale)
     return HStack(spacing: 10) {
       Image(systemName: "character.bubble").foregroundStyle(Style.brandInk)
-      Text("听起来是\(name)").font(.system(size: 12.5))
+      Text("听起来是\(name)").font(.system(size: Style.FontSize.body))
       Spacer(minLength: 0)
       Button("用\(name)重新转") { center.confirmRetranscribe(document, locale: locale) }
         .buttonStyle(.borderedProminent)
@@ -158,7 +158,7 @@ struct TranscriptView: View {
         HStack(spacing: 10) {
           ProgressView(value: fraction).frame(maxWidth: 240)
           Text("正在转文字 \(Int((fraction * 100).rounded()))%")
-            .font(.system(size: 12).monospacedDigit())
+            .font(.system(size: Style.FontSize.caption).monospacedDigit())
             .foregroundStyle(.secondary)
           Spacer(minLength: 0)
           Button("停止") { center.cancelCurrent() }.controlSize(.small)
@@ -194,25 +194,25 @@ struct TranscriptView: View {
         case .correcting(let done, let total) where total > 0:
           ProgressView(value: Double(done), total: Double(total)).frame(maxWidth: 200)
           Text("正在纠错 \(done) / \(total)")
-            .font(.system(size: 12).monospacedDigit())
+            .font(.system(size: Style.FontSize.caption).monospacedDigit())
             .foregroundStyle(.secondary)
         case .correcting:
           ProgressView().controlSize(.small)
-          Text("正在纠错…").font(.system(size: 12)).foregroundStyle(.secondary)
+          Text("正在纠错…").font(.system(size: Style.FontSize.caption)).foregroundStyle(.secondary)
         case .summarizing:
           ProgressView().controlSize(.small)
-          Text("正在总结…").font(.system(size: 12)).foregroundStyle(.secondary)
+          Text("正在总结…").font(.system(size: Style.FontSize.caption)).foregroundStyle(.secondary)
         case .translating(let done, let total) where total > 0:
           ProgressView(value: Double(done), total: Double(total)).frame(maxWidth: 200)
           Text("正在翻译 \(done) / \(total)")
-            .font(.system(size: 12).monospacedDigit())
+            .font(.system(size: Style.FontSize.caption).monospacedDigit())
             .foregroundStyle(.secondary)
         case .translating:
           ProgressView().controlSize(.small)
-          Text("正在翻译…").font(.system(size: 12)).foregroundStyle(.secondary)
+          Text("正在翻译…").font(.system(size: Style.FontSize.caption)).foregroundStyle(.secondary)
         case .saving:
           ProgressView().controlSize(.small)
-          Text("正在存…").font(.system(size: 12)).foregroundStyle(.secondary)
+          Text("正在存…").font(.system(size: Style.FontSize.caption)).foregroundStyle(.secondary)
         }
         Spacer(minLength: 0)
         if work != .saving {
@@ -227,7 +227,7 @@ struct TranscriptView: View {
         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(
           Color(nsColor: .systemOrange))
         Text(failure.message)
-          .font(.system(size: 12.5))
+          .font(.system(size: Style.FontSize.body))
           .lineLimit(2)
           .truncationMode(.tail)
         Spacer(minLength: 0)
@@ -248,7 +248,7 @@ struct TranscriptView: View {
       HStack(spacing: 10) {
         Image(systemName: "text.badge.checkmark").foregroundStyle(Style.brandInk)
         Text("改了 \(document.originals.count) 段，改过的字画了线，指着能看原来的")
-          .font(.system(size: 12.5))
+          .font(.system(size: Style.FontSize.body))
           .lineLimit(1)
           .truncationMode(.tail)
         Spacer(minLength: 0)
@@ -282,9 +282,9 @@ struct TranscriptView: View {
           Image(systemName: "list.bullet.rectangle")
             .font(.system(size: 28, weight: .light))
             .foregroundStyle(.secondary)
-          Text("整理成一句话、要点和待办").font(.system(size: 14, weight: .medium))
+          Text("整理成一句话、要点和待办").font(.system(size: Style.FontSize.title, weight: .medium))
           Text("文字稿会发给「\(center.aiService(for: document).displayName)」，录音不上传")
-            .font(.system(size: 12))
+            .font(.system(size: Style.FontSize.body))
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
           Button("总结") { center.summarize(document) }
@@ -298,7 +298,7 @@ struct TranscriptView: View {
         ScrollView {
           VStack(alignment: .leading, spacing: 12) {
             Text(ProviderCardView.markdown(text))
-              .font(.system(size: 14))
+              .font(.system(size: Style.FontSize.title))
               .lineSpacing(4)
               .textSelection(.enabled)
               .frame(maxWidth: .infinity, alignment: .leading)
@@ -314,7 +314,7 @@ struct TranscriptView: View {
         Divider()
         HStack(spacing: 8) {
           Text("由「\(center.aiService(for: document).displayName)」生成，可能有错")
-            .font(.system(size: 11))
+            .font(.system(size: Style.FontSize.caption))
             .foregroundStyle(.tertiary)
             .lineLimit(1)
             .truncationMode(.tail)
@@ -339,7 +339,7 @@ struct TranscriptView: View {
   }
 
   private func note(_ text: LocalizedStringResource) -> some View {
-    Text(text).font(.system(size: 11.5)).foregroundStyle(.secondary)
+    Text(text).font(.system(size: Style.FontSize.caption)).foregroundStyle(.secondary)
   }
 
   private var segmentList: some View {
@@ -386,9 +386,9 @@ struct TranscriptView: View {
     return VStack(spacing: 12) {
       Image(systemName: "arrow.down.circle").font(.system(size: 28, weight: .light))
         .foregroundStyle(.secondary)
-      Text("要从 Apple 下载「\(name)」的语言模型").font(.system(size: 14, weight: .medium))
+      Text("要从 Apple 下载「\(name)」的语言模型").font(.system(size: Style.FontSize.title, weight: .medium))
       Text("模型由系统下载和更新，不占这个 App 的空间；识别在这台 Mac 上做，录音不上传。")
-        .font(.system(size: 12))
+        .font(.system(size: Style.FontSize.body))
         .foregroundStyle(.secondary)
         .multilineTextAlignment(.center)
         .frame(maxWidth: 340)
@@ -428,7 +428,7 @@ struct TranscriptView: View {
     HStack(spacing: 8) {
       Image(systemName: "lock").font(.system(size: 10)).foregroundStyle(.tertiary)
       Text("本机识别，录音不上传")
-        .font(.system(size: 11))
+        .font(.system(size: Style.FontSize.caption))
         .foregroundStyle(.tertiary)
       Spacer(minLength: 0)
       if let saved = document.saved {
@@ -436,7 +436,7 @@ struct TranscriptView: View {
           NSWorkspace.shared.activateFileViewerSelecting([saved])
         } label: {
           Label(saved.lastPathComponent, systemImage: "doc.text")
-            .font(.system(size: 11))
+            .font(.system(size: Style.FontSize.caption))
             .lineLimit(1)
             .truncationMode(.middle)
         }
@@ -619,7 +619,7 @@ private struct SegmentRow: View {
     HStack(alignment: .firstTextBaseline, spacing: 10) {
       Button(action: play) {
         Text(Transcript.stamp(segment.start))
-          .font(.system(size: 12, design: .monospaced))
+          .font(.system(size: Style.FontSize.code, design: .monospaced))
           .foregroundStyle(isCurrent ? AnyShapeStyle(Style.brandInk) : AnyShapeStyle(.secondary))
           .frame(width: 52, alignment: .leading)
       }
@@ -628,20 +628,20 @@ private struct SegmentRow: View {
       .accessibilityLabel("从 \(Transcript.stamp(segment.start)) 播放")
       if let speaker = segment.speaker {
         Text(verbatim: speaker)
-          .font(.system(size: 12, weight: .medium))
+          .font(.system(size: Style.FontSize.caption, weight: .medium))
           .foregroundStyle(.secondary)
           .lineLimit(1)
           .frame(minWidth: 28, alignment: .leading)
       }
       VStack(alignment: .leading, spacing: 4) {
         Text(highlighted)
-          .font(.system(size: 14))
+          .font(.system(size: Style.FontSize.title))
           .lineSpacing(3)
           .textSelection(.enabled)
           .help(original.map { String(localized: "纠错前：\($0)") } ?? "")
         if let translation = segment.translation {
           Text(verbatim: translation)
-            .font(.system(size: 13))
+            .font(.system(size: Style.FontSize.body))
             .lineSpacing(2)
             .foregroundStyle(.secondary)
             .textSelection(.enabled)

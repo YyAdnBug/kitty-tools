@@ -810,8 +810,8 @@ struct BundledScriptTests {
     #expect(SettingsArchive.kinds[Prefs.launcherCommandsOff] == .text)
     // 第七轮体检 E2：主界面的命令和它的顺序 / 隐藏、转文字的词表、启动台隐藏的 App 同样会写长
     for key in [
-      Prefs.homeCommands, Prefs.homeOrder, Prefs.homeHidden, Prefs.transcribeGlossary,
-      Prefs.launchpadHiddenApps,
+      Prefs.homeCommands, Prefs.homeFavorites, Prefs.homeOrder, Prefs.homeHidden,
+      Prefs.transcribeGlossary, Prefs.launchpadHiddenApps,
     ] {
       #expect(SettingsArchive.kinds[key] == .text)
     }

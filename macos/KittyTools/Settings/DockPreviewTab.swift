@@ -10,7 +10,7 @@
 // （2026-11-06 拍板 C2，Prefs.dockPreviewCmdTab，默认开）、「点图标收起前台 App」（issue #75，Prefs.dockPreviewClickHide，默认关）
 // 和它的「收起方式」（隐藏 / 最小化，Prefs.dockPreviewClickStyle，默认隐藏）、「有多扇窗口时」全部收起 / 只收最前面的
 // （只在最小化时列出）/ 不收（Prefs.dockPreviewClickMultiple，默认全部收起），这两行开关关着时变灰；功能关着时都变灰。
-// 程序坞预览那一组的缩略图大小、列哪些窗口还是定死的（拍板 C1 C5）。页头画在自己的 NavigationStack 里（家族色青），推进子页时一起换掉。
+// 程序坞预览那一组的缩略图大小、列哪些窗口还是定死的（拍板 C1 C5）。页头画在自己的 NavigationStack 里（家族色），推进子页时一起换掉。
 // 「收起方式」是两张缩略图（隐藏 / 最小化，DockClickStyleThumbnail，在本文件末尾）。
 
 import SwiftUI
@@ -196,7 +196,7 @@ struct DockPreviewTab: View {
       if !missing.isEmpty {
         // 接口名普通人看不懂：说后果，名字放在悬停提示里
         Text("这台 Mac 上有的系统接口用不了：\(WindowServer.consequences(of: missing).joinedAsClauses())。")
-          .font(.caption)
+          .font(.subheadline)
           .foregroundStyle(Color(nsColor: .systemOrange))
           .frame(maxWidth: .infinity, alignment: .leading)
           .padding(.horizontal, 10)

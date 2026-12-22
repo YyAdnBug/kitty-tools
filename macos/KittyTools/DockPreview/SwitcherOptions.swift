@@ -52,9 +52,9 @@ nonisolated struct SwitcherOptions: Equatable, Sendable {
     }
     var titleFont: CGFloat {
       switch self {
-      case .small: 12
-      case .auto, .medium: 13
-      case .large: 15
+      case .small: Style.FontSize.caption
+      case .auto, .medium: Style.FontSize.body
+      case .large: Style.FontSize.title
       }
     }
   }

@@ -307,6 +307,18 @@ struct ClotheslineTests {
     #expect(!ClotheslineLayout.isResting(at: CGPoint(x: 707, y: 970), since: anchor))
   }
 
+  /// 晾衣绳只在原处介绍一次（界面做减法 B2）；自己选过「截完图放哪」的不介绍
+  @Test func hintShowsOnce() throws {
+    for (chosen, expected) in [(false, true), (true, false)] {
+      let suite = "kitty-test-\(UUID().uuidString)"
+      let defaults = try #require(UserDefaults(suiteName: suite))
+      defer { defaults.removePersistentDomain(forName: suite) }
+      if chosen { defaults.set("corner", forKey: Prefs.screenshotPlacement) }
+      #expect(Clothesline.takesHint(defaults, domain: suite) == expected)
+      #expect(!Clothesline.takesHint(defaults, domain: suite))
+    }
+  }
+
   /// 两个偏好是导入、同步来的，不信：认不出来的按左半边、0.3 秒；停多久夹在 0.1–3 秒里
   @Test func revealPrefsFallBack() throws {
     let suite = "kitty-test-\(UUID().uuidString)"

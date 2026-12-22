@@ -116,7 +116,7 @@ struct ExternalNoticesPage: View {
           Button("拷贝") { Paster.write(string: Self.example, record: true) }
         } label: {
           Text(verbatim: Self.example)
-            .font(.system(.callout, design: .monospaced))
+            .font(.system(size: Style.FontSize.code, design: .monospaced))
             .textSelection(.enabled)
           Text(
             "title 必填；可选 body、level（info / success / warning / error）、duration（2–30 秒）、sound（1 响上面选的声音，也可以写一个声音的名字）、openUrl（点一下打开的网页）、bundleId（点一下切到的 App）"
@@ -144,7 +144,7 @@ struct ExternalNoticesPage: View {
                 VStack(alignment: .leading, spacing: 2) {
                   Text(example.title)
                   Text(example.note)
-                    .font(.callout)
+                    .font(.body)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 }
@@ -152,7 +152,7 @@ struct ExternalNoticesPage: View {
                 Button("拷贝") { Paster.write(string: example.code, record: true) }
               }
               Text(verbatim: example.code)
-                .font(.system(size: 11, design: .monospaced))
+                .font(.system(size: Style.FontSize.caption, design: .monospaced))
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)
@@ -287,7 +287,7 @@ struct ExternalNoticesPage: View {
           // 没有认得出的团队签名的（名字、图标谁都能起）：把它在哪也写出来
           if source.isUnsigned, let path = source.path {
             Text(verbatim: (path as NSString).abbreviatingWithTildeInPath)
-              .font(.caption)
+              .font(.subheadline)
               .foregroundStyle(.tertiary)
               .lineLimit(1)
               .truncationMode(.middle)

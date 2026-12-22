@@ -322,7 +322,8 @@ struct SettingsArchive: Codable, Equatable {
     // 就超）。按 string 收时超长的整项丢掉：导入 / 从备份恢复清空本机的；同步的那几项本机不发、账本当成删了，把别的 Mac
     // 上的也清空（第七轮体检 E2；启动台隐藏的 App 本来就不同步）。菜单栏收纳的名单同理（配置档里每套带完整名单，2026-12-10 评审）
     for key in [
-      Prefs.homeCommands, Prefs.homeOrder, Prefs.homeHidden, Prefs.transcribeGlossary,
+      Prefs.homeCommands, Prefs.homeFavorites, Prefs.homeOrder, Prefs.homeHidden,
+      Prefs.transcribeGlossary,
       Prefs.launchpadHiddenApps, Prefs.menuBarTidySections, Prefs.menuBarTidyGroups,
       Prefs.menuBarTidyConditions, Prefs.menuBarTidyProfiles, Prefs.menuBarTidyOrder,
     ] {

@@ -131,7 +131,7 @@ struct ThumbnailRow<Value: Hashable, Thumbnail: View>: View {
             }
           }
         Text(name(value))
-          .font(.system(size: 12, weight: selected ? .semibold : .regular))
+          .font(.system(size: Style.FontSize.caption, weight: selected ? .semibold : .regular))
           .foregroundStyle(selected ? .primary : .secondary)
           .lineLimit(1)
           .fixedSize()
@@ -166,7 +166,7 @@ struct ThumbnailRow<Value: Hashable, Thumbnail: View>: View {
             }
           }
         Text(name(value))
-          .font(.system(size: 12, weight: selected ? .semibold : .regular))
+          .font(.system(size: Style.FontSize.caption, weight: selected ? .semibold : .regular))
           .foregroundStyle(selected ? .primary : .secondary)
           .lineLimit(1)
           .minimumScaleFactor(0.85)
@@ -347,10 +347,11 @@ struct LeftClickThumbnail: View {
   @AppStorage(Prefs.statusItemStyle) private var iconStyle = StatusItem.IconStyle.template
   @Environment(\.colorScheme) private var colorScheme
 
-  private static let colors = [
-    Style.Family.clipboard, Style.Family.command, Style.Family.translate, Style.Family.screenshot,
-    Style.Family.keyboard, Style.Family.url, Style.Family.search, Style.Family.notes,
+  /// 一排常用、下面两组小字（主界面的样子）
+  private static let favorites = [
+    Style.Family.text, Style.Family.text, Style.Family.capture, Style.Family.notes,
   ]
+  private static let groups = [(Style.Family.text, 16.0), (Style.Family.capture, 20.0)]
 
   var body: some View {
     let dark = colorScheme == .dark
@@ -368,13 +369,19 @@ struct LeftClickThumbnail: View {
         .foregroundStyle(dark ? Color.white : Color.black)
         .offset(x: 44, y: 0.5)
       if opensHome {
-        VStack(spacing: 2) {
-          ForEach([0, 4], id: \.self) { start in
+        VStack(alignment: .leading, spacing: 2.5) {
+          HStack(spacing: 2) {
+            ForEach(Self.favorites.indices, id: \.self) { index in
+              RoundedRectangle(cornerRadius: 1, style: .continuous).fill(Self.favorites[index])
+                .frame(width: 5, height: 5)
+            }
+          }
+          ForEach(Self.groups.indices, id: \.self) { index in
             HStack(spacing: 2) {
-              ForEach(start..<start + 4, id: \.self) { index in
-                RoundedRectangle(cornerRadius: 1, style: .continuous).fill(Self.colors[index])
-                  .frame(width: 5, height: 5)
-              }
+              RoundedRectangle(cornerRadius: 0.5, style: .continuous).fill(Self.groups[index].0)
+                .frame(width: 2, height: 2)
+              Capsule().fill(Color.black.opacity(0.28))
+                .frame(width: Self.groups[index].1, height: 2)
             }
           }
         }
@@ -931,7 +938,7 @@ struct EmojiSketch: View {
   var plain = false
   /// 家族色块里的符号和颜色（提醒用闹钟）
   var plainSymbol = StatusPreset.plainSymbol
-  var plainColor = Style.Family.statusScreen
+  var plainColor = Style.Family.display
 
   var body: some View {
     let symbol = StatusEmoji.canonical(id)
@@ -1122,7 +1129,7 @@ private struct ReminderFullCard: View {
     VStack(spacing: 5) {
       EmojiSketch(
         id: reminder.symbol, size: 16, plain: true, plainSymbol: SettingsPage.reminders.symbol,
-        plainColor: Style.Family.reminders)
+        plainColor: Style.Family.notes)
       Capsule().fill(.white.opacity(0.92)).frame(width: 40, height: 3.5)
       Capsule().fill(.white.opacity(0.45)).frame(width: 28, height: 2.5)
       HStack(spacing: 3) {
@@ -1151,7 +1158,7 @@ private struct ReminderNotchCard: View {
       HStack(spacing: 6) {
         EmojiSketch(
           id: reminder.symbol, size: 20, plain: true,
-          plainSymbol: SettingsPage.reminders.symbol, plainColor: Style.Family.reminders)
+          plainSymbol: SettingsPage.reminders.symbol, plainColor: Style.Family.notes)
         VStack(alignment: .leading, spacing: 4) {
           Capsule().fill(.white.opacity(0.92)).frame(width: 44, height: 3.5)
           if reminder.detail != nil {

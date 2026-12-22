@@ -52,46 +52,46 @@ extension SnapshotProbeTests {
     for dark in [false, true] {
       let suffix = dark ? "-dark" : ""
       try snapshot(
-        ClipboardTab(store: store).defaultAppStorage(other), size: NSSize(width: 640, height: 1300),
+        ClipboardTab(store: store).settingsDefaults(other), size: NSSize(width: 640, height: 1300),
         dark: dark, to: "\(out)/settings-demo-page-clipboard\(suffix).png")
       try snapshot(
-        ClipboardTab(store: store, drawsAdvanced: true).defaultAppStorage(usual),
+        ClipboardTab(store: store, drawsAdvanced: true).settingsDefaults(usual),
         size: NSSize(width: 480, height: 480), dark: dark,
         to: "\(out)/settings-demo-page-clipboard-advanced\(suffix).png")
       navigation.path = []
       try snapshot(
-        LauncherTab().defaultAppStorage(engines).environment(navigation),
+        LauncherTab().settingsDefaults(engines).environment(navigation),
         size: NSSize(width: 590, height: 1300), dark: dark,
         to: "\(out)/settings-demo-page-launcher\(suffix).png")
       navigation.path = [SettingsSubpage.launcherScripts.route]
       try snapshot(
-        LauncherTab().defaultAppStorage(engines).environment(navigation),
+        LauncherTab().settingsDefaults(engines).environment(navigation),
         size: NSSize(width: 590, height: 900), dark: dark,
         to: "\(out)/settings-demo-page-launcher-scripts\(suffix).png")
       navigation.path = []
       try snapshot(
-        LauncherTab(drawsAdvanced: true).defaultAppStorage(engines).environment(navigation),
+        LauncherTab(drawsAdvanced: true).settingsDefaults(engines).environment(navigation),
         size: NSSize(width: 480, height: 480), dark: dark,
         to: "\(out)/settings-demo-page-launcher-advanced\(suffix).png")
       // 片段页（2026-12-21 起是插件：最下面多「关于这个插件」）
       try snapshot(
-        SnippetsTab(store: store).defaultAppStorage(usual),
+        SnippetsTab(store: store).settingsDefaults(usual),
         size: NSSize(width: 590, height: 760), dark: dark,
         to: "\(out)/settings-demo-page-snippets\(suffix).png")
       try snapshot(
-        SnippetsTab(store: store, drawsAdvanced: true).defaultAppStorage(usual),
+        SnippetsTab(store: store, drawsAdvanced: true).settingsDefaults(usual),
         size: NSSize(width: 480, height: 480), dark: dark,
         to: "\(out)/settings-demo-page-snippets-advanced\(suffix).png")
       try snapshot(
-        NavigationStack { WebSearchPage() }.defaultAppStorage(engines).environment(navigation),
+        NavigationStack { WebSearchPage() }.settingsDefaults(engines).environment(navigation),
         size: NSSize(width: 590, height: 760), dark: dark,
         to: "\(out)/settings-demo-page-websearch\(suffix).png")
       try snapshot(
-        SearchEngineDetail(id: "bing").defaultAppStorage(engines),
+        SearchEngineDetail(id: "bing").settingsDefaults(engines),
         size: NSSize(width: 590, height: 400), dark: dark,
         to: "\(out)/settings-demo-page-websearch-detail\(suffix).png")
       try snapshot(
-        NavigationStack { LauncherCommandsPage(library: nil) }.defaultAppStorage(engines),
+        NavigationStack { LauncherCommandsPage(library: nil) }.settingsDefaults(engines),
         size: NSSize(width: 590, height: 600), dark: dark,
         to: "\(out)/settings-demo-page-commands\(suffix).png")
       try snapshot(

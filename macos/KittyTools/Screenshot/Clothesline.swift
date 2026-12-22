@@ -460,6 +460,16 @@ import SwiftUI
     }
   }
 
+  /// 这台电脑上提过晾衣绳没有：没提过就记成提过、返回 true（只这一次）。自己选过「截完图放哪」的人知道有它，不提
+  static func takesHint(_ defaults: UserDefaults, domain: String?) -> Bool {
+    let stored = domain.flatMap(defaults.persistentDomain(forName:)) ?? [:]
+    guard stored[Prefs.screenshotPlacement] == nil, stored[Prefs.clotheslineHintShown] == nil else {
+      return false
+    }
+    defaults.set(true, forKey: Prefs.clotheslineHintShown)
+    return true
+  }
+
   /// 落到绳子上要历史那一条的编号，它在出图之后才并行记（R6：记历史不挡出图）。返回落地时调的那一下：
   /// 记好了当场挂、没记好就等记完再挂；没记上（历史关着、写盘失败）就不挂。
   /// 飞过来的那一路（2026-12-09）卡片落到时已经先挂了占位，这里的 peg 只是把占位换成历史里那条。

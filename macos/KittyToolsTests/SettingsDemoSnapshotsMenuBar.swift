@@ -48,12 +48,12 @@ extension SnapshotProbeTests {
     tidy.sections = ["io.clash.verge": .hidden, "com.example.weather": .hidden]
     for dark in [false, true] {
       try snapshot(
-        MenuBarTidyTab(tidy: tidy, trusted: true).defaultAppStorage(page),
+        MenuBarTidyTab(tidy: tidy, trusted: true).settingsDefaults(page),
         size: NSSize(width: 640, height: 1100), dark: dark,
         to: "\(out)/b6-menubar-page\(dark ? "-dark" : "").png")
       try snapshot(
         MenuBarTidyTab(tidy: tidy, trusted: true, drawsAdvanced: true, advancedHeight: 2900)
-          .defaultAppStorage(page),
+          .settingsDefaults(page),
         size: NSSize(width: 640, height: 2900), dark: dark,
         to: "\(out)/b6-menubar-advanced\(dark ? "-dark" : "").png")
     }
@@ -61,14 +61,14 @@ extension SnapshotProbeTests {
     // MARK: 快捷键页、关于页（整页）
     for dark in [false, true] {
       try snapshot(
-        HotkeysTab(center: HotKeyCenter()).defaultAppStorage(usual),
+        HotkeysTab(center: HotKeyCenter()).settingsDefaults(usual),
         size: NSSize(width: 640, height: 900), dark: dark,
         to: "\(out)/b6-hotkeys-page\(dark ? "-dark" : "").png")
     }
 
     for dark in [false, true] {
       try snapshot(
-        AboutTab(updater: Updater()).defaultAppStorage(usual),
+        AboutTab(updater: Updater()).settingsDefaults(usual),
         size: NSSize(width: 640, height: 620), dark: dark,
         to: "\(out)/b6-about-page\(dark ? "-dark" : "").png")
     }

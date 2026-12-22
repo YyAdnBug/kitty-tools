@@ -54,14 +54,14 @@ extension SnapshotProbeTests {
       for (name, defaults) in [("empty", empty), ("s3", onS3), ("webdav", onDAV), ("auto", auto)] {
         navigation.path = [SettingsSubpage.screenshotUpload.route]
         try snapshot(
-          ScreenshotTab(shots: nil).defaultAppStorage(defaults).environment(navigation),
+          ScreenshotTab(shots: nil).settingsDefaults(defaults).environment(navigation),
           size: NSSize(width: 590, height: 560), dark: dark,
           to: "\(out)/settings-upload-page-\(name)\(suffix).png")
       }
       // 主页面上的「上传 ›」那一行（第三组，和框选与截取、截图历史一起）
       navigation.path = []
       try snapshot(
-        ScreenshotTab(shots: nil).defaultAppStorage(auto).environment(navigation),
+        ScreenshotTab(shots: nil).settingsDefaults(auto).environment(navigation),
         size: NSSize(width: 590, height: 900), dark: dark,
         to: "\(out)/settings-upload-main\(suffix).png")
       for (name, form) in [

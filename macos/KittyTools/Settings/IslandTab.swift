@@ -1,8 +1,9 @@
 // 设置 › 刘海岛（2026-11-12，PR #17 SeyoZhou 提的，收进来时改成本 App 的写法；2026-11-18 设置改版 S3 拆成子页）。
-// 外面：点刘海（点刘海打开、停在刘海上自动展开、停多久展开、列出最近的提示、文件暂存），「快捷动作 ›」，活动五个推进行
+// 外面：点刘海（点刘海打开、停在刘海上自动展开、停多久展开、快捷动作、列出最近的提示、文件暂存），活动五个推进行
 // （正在播放、日程与月历、音量与亮度、专注模式、系统提示；子页在 IslandPages.swift，行尾写开着几样 / 关），「高级…」
 // （触感反馈、模糊四周、细边）。没有刘海屏的 Mac 上最上面一组是「打开刘海岛」的快捷键（产品体检 A4：点刘海用不了，加了插件
 // 得有个入口）。「提示停多久」「全屏时藏起来」「截图录屏时不显示」2026-11-27 挪到 设置 › 通用「提示」（产品体检 D4：不随插件）。
+// 停多久展开、整个「高级…」和子页里的几行改过才列（SettingsItem.retired，2026-12-22）。
 // 岛上的提示是全 App 的轻提示，没有总开关（mac-native §1）。2026-11-13 起这一页是刘海岛插件的页（点刘海那一张、两边的活动、
 // 系统提示归它，拍板 P1b）：没添加时不在侧栏，页底「关于这个插件」（后台、同步、移除）。
 // 页头画在自己的 NavigationStack 里，推进子页时一起换掉。
@@ -21,8 +22,7 @@ struct IslandTab: View {
   private let notch: Bool?
   @AppStorage(Prefs.islandDisplay) private var display = Island.Display.notched
   @AppStorage(Prefs.islandIdleNotch) private var idleNotch = false
-  @AppStorage(Prefs.islandActionOrder) private var order = ""
-  @AppStorage(Prefs.islandActionsOff) private var offText = ""
+  @AppStorage(Prefs.islandShowsActions) private var showsActions = true
   @AppStorage(Prefs.islandShowsHistory) private var showsHistory = false
   @AppStorage(Prefs.islandMenuBarIcons) private var menuBarIcons = true
   @AppStorage(Prefs.islandShelf) private var shelf = true
@@ -85,7 +85,6 @@ struct IslandTab: View {
     .navigationDestination(for: String.self) { route in
       Group {
         switch SettingsSubpage(route: route) {
-        case .islandActions?: IslandActionsPage()
         case .islandMedia?: IslandMediaPage()
         case .islandCalendar?: IslandCalendarPage()
         case .islandLevels?: IslandLevelsPage(mediaKeys: mediaKeys, keyStatus: keyStatus)
@@ -101,7 +100,7 @@ struct IslandTab: View {
     ) { _ in accessChecks += 1 }
   }
 
-  /// 外面：显示在、（没有刘海时）快捷键、点刘海、快捷动作、活动、高级…、关于这个插件
+  /// 外面：显示在、（没有刘海时）快捷键、点刘海、活动、高级…、关于这个插件
   private var form: some View {
     Form {
       Section {
@@ -152,13 +151,24 @@ struct IslandTab: View {
             .toggleStyle(.accentSwitch)
         }
         .settingsAnchor(.islandHoverExpands)
-        Picker("停多久展开", selection: $hoverDelay) {
-          Text("0.3 秒").tag(0.3)
-          Text("0.6 秒").tag(0.6)
-          Text("1 秒").tag(1.0)
+        RetiredRows([.islandHoverDelay]) {
+          Picker("停多久展开", selection: $hoverDelay) {
+            Text("0.3 秒").tag(0.3)
+            Text("0.6 秒").tag(0.6)
+            Text("1 秒").tag(1.0)
+          }
+          .disabled(!hoverExpands)
+          .settingsAnchor(.islandHoverDelay)
         }
-        .disabled(!hoverExpands)
-        .settingsAnchor(.islandHoverDelay)
+        SettingRow(
+          title: "快捷动作",
+          info:
+            "点刘海、两指往下滑或者按「打开刘海岛」的快捷键（到 设置 › 快捷键 里设）叫出来的那一排，就是主界面最上面的常用，到 通用 › 菜单栏 里挑。刘海两边挂着东西（在放歌、在录制）时，点刘海先展开它，再往下滑一次才是这一排。"
+        ) {
+          Toggle("快捷动作", isOn: $showsActions)
+            .toggleStyle(.accentSwitch)
+        }
+        .settingsAnchor(.islandActions)
         SettingRow(
           title: "列出最近的提示",
           info: "本次启动以来的，新的在前；不列也不影响提示照常弹出。"
@@ -186,7 +196,6 @@ struct IslandTab: View {
             .toggleStyle(.accentSwitch)
         }
         .settingsAnchor(.islandShelf)
-        pushRow(.islandActions, value: IslandActionsPage.value(order: order, off: offText))
       } header: {
         Text("点刘海")
       }
@@ -210,9 +219,13 @@ struct IslandTab: View {
           ])
         )
       }
-      Section {
-      } footer: {
-        AdvancedButton(page: .island)
+      // 里面三项都是删掉了的（SettingsItem.retired）：一项都没改过时连按钮也不放。按现在的值看，不用 RetiredRows：
+      // 它会一直留着，在表单里全改回默认后再点开就是空的
+      if !haptics || !blur || outlined {
+        Section {
+        } footer: {
+          AdvancedButton(page: .island)
+        }
       }
       PluginAboutSection(plugin: .island)
     }
@@ -236,32 +249,36 @@ struct IslandTab: View {
   /// 「高级…」表单：触感、模糊、细边
   @ViewBuilder private var advanced: some View {
     Section {
-      SettingRow(
-        title: "触感反馈", subtitle: "切歌、展开时触控板轻轻一下",
-        info: "两指左右滑切歌、展开刘海两边的卡片、进度条拖到头时，触控板轻轻一下；用的是触控板自己的触感，鼠标上没有。"
-      ) {
-        Toggle("触感反馈", isOn: $haptics)
-          .toggleStyle(.accentSwitch)
+      RetiredRows([.islandHaptics]) {
+        SettingRow(
+          title: "触感反馈", subtitle: "切歌、展开时触控板轻轻一下",
+          info: "两指左右滑切歌、展开刘海两边的卡片、进度条拖到头时，触控板轻轻一下；用的是触控板自己的触感，鼠标上没有。"
+        ) {
+          Toggle("触感反馈", isOn: $haptics)
+            .toggleStyle(.accentSwitch)
+        }
+        .settingsAnchor(.islandHaptics)
       }
-      .settingsAnchor(.islandHaptics)
-    }
-    Section {
-      SettingRow(
-        title: "展开时模糊四周",
-        info: "系统设置里开着「降低透明度」时不模糊。"
-      ) {
-        Toggle("展开时模糊四周", isOn: $blur)
-          .toggleStyle(.accentSwitch)
+      RetiredRows([.islandBlur]) {
+        SettingRow(
+          title: "展开时模糊四周",
+          info: "系统设置里开着「降低透明度」时不模糊。"
+        ) {
+          Toggle("展开时模糊四周", isOn: $blur)
+            .toggleStyle(.accentSwitch)
+        }
+        .settingsAnchor(.islandBlur)
       }
-      .settingsAnchor(.islandBlur)
-      SettingRow(
-        title: "描一圈细边", subtitle: "深色桌面上也看得清轮廓",
-        info: "刘海屏上的岛外面描一圈淡淡的细边：全屏的黑底、深色壁纸上也看得清它的轮廓。收着时藏在刘海后面，看不见。"
-      ) {
-        Toggle("描一圈细边", isOn: $outlined)
-          .toggleStyle(.accentSwitch)
+      RetiredRows([.islandOutlined]) {
+        SettingRow(
+          title: "描一圈细边", subtitle: "深色桌面上也看得清轮廓",
+          info: "刘海屏上的岛外面描一圈淡淡的细边：全屏的黑底、深色壁纸上也看得清它的轮廓。收着时藏在刘海后面，看不见。"
+        ) {
+          Toggle("描一圈细边", isOn: $outlined)
+            .toggleStyle(.accentSwitch)
+        }
+        .settingsAnchor(.islandOutlined)
       }
-      .settingsAnchor(.islandOutlined)
     }
   }
 
