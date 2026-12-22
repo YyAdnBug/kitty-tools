@@ -455,18 +455,7 @@ internal sealed partial class ClotheslineCard : Window
         _resultHeld = hold;
         if (!hold)
         {
-            if (!Motion.Reduced)
-            {
-                pop.Loaded += (_, _) =>
-                {
-                    var visual = ElementCompositionPreview.GetElementVisual(pop);
-                    visual.CenterPoint = new Vector3((float)(pop.ActualWidth / 2), (float)(pop.ActualHeight / 2), 0);
-                    visual.Scale = new Vector3(0.4f, 0.4f, 1);
-                    Motion.Zoom(pop, 1f, MotionCurve.Pop);
-                };
-            }
-
-            Motion.Appear(pop);
+            Motion.Grow(pop, 0.4f);
         }
 
         _resultTimer ??= CreateResultTimer();

@@ -14,7 +14,7 @@
 // 设置里开了「按快捷键直接进入排在最前面的状态」时不出面板（ToggleOrEnterFirst）。
 // 和剪贴板面板、启动器、主界面互斥：打开它收起那几块。
 // 进入：面板当场收起，选中那张卡片里缩小的画面从它在屏幕上的位置长到整屏（StatusScreenHost.Enter 的 growFrom，R107 同 mac Z14a）；
-// 快捷键直接进入、托盘 / 启动器进入照旧整屏直接出来。MAC-DIFF 里「Windows 版全 App 不做从小放到大」在这里不适用（用户 2026-11-17 要求对齐）。
+// 快捷键直接进入、托盘 / 启动器进入照旧整屏直接出来。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;

@@ -1573,6 +1573,12 @@ internal sealed partial class SelectionOverlayWindow : Window
             Motion.SlideFrom(_styleTray, oldLeft - x, oldTop - trayTop, MotionCurve.Settle);
             Motion.WidthFrom(_styleTray, oldWidth, size.Width, MotionCurve.Settle);
         }
+
+        _trayRoot = (Math.Clamp((center - x) / size.Width, 0, 1), trayTop > toolbarTop);
+        if (!wasShown)
+        {
+            GrowTray(BarDelayMs);
+        }
     }
 
     /// <summary>工具栏上的图标：Fluent 字形；序号没有合适的，写带圈的 1。</summary>

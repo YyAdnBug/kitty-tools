@@ -984,20 +984,7 @@ internal sealed partial class ScreenshotCard : Window
         AddShadow(shape);
         _resultBadge = holder;
         _root.Children.Add(holder);
-        if (Motion.Reduced)
-        {
-            Motion.Appear(holder);
-            return;
-        }
-
-        holder.Loaded += (_, _) =>
-        {
-            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(holder);
-            visual.CenterPoint = new System.Numerics.Vector3((float)(holder.ActualWidth / 2), (float)(holder.ActualHeight / 2), 0);
-            visual.Scale = new System.Numerics.Vector3(0.4f, 0.4f, 1);
-            Motion.Zoom(holder, 1f, MotionCurve.Pop);
-            Motion.Appear(holder);
-        };
+        Motion.Grow(holder, 0.4f);
     }
 
     /// <summary>角标的投影（mac black 0.25、半径 3、往下 1）：形状取垫着的那块圆角矩形的 alpha，跟着它的大小走。</summary>
@@ -1035,7 +1022,7 @@ internal sealed partial class ScreenshotCard : Window
         {
             // 按卡片大小解码（REVIEW R52）：一张 4K 截图整张解码约 23 MB，卡片上只露两三百像素宽；
             // 三张 4K 卡实测 +69.5 MB → +5.6 MB。UniformToFill 裁掉一边，所以按「高度也铺满」时要的宽来解。
-            // 卡片不放大、也没有飞入了（0.1.0 起直接淡入），按卡片像素解码不会糊。
+            // 卡片自己不放大（飞过来的那张图是 ShotToss 另画的），按卡片像素解码不会糊。
             var (cardWidth, cardHeight) = CardSize(_pixelSize.Width, _pixelSize.Height);
             var width = MonitorLayout.Pixels(cardWidth, _scale);
             var height = MonitorLayout.Pixels(cardHeight, _scale);

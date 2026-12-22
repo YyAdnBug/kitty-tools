@@ -429,7 +429,7 @@ internal sealed class NoteSheetView
             StrokeThickness = 1.5,
         };
         // 固定着是实心的图钉（mac pin.fill），不是划掉的图钉
-        ((FontIcon)_pin.Content).Glyph = note.IsPinned ? PinFilled : Glyphs.Pin;
+        Motion.SwapGlyph((FontIcon)_pin.Content, note.IsPinned ? PinFilled : Glyphs.Pin);
         // 读屏名是「固定（Ctrl+P）」；浮着的便签悬停提示多半句：固定了重启后还浮在这里（mac NoteSheet pinHelp）
         var pinName = T("{0}（Ctrl+P）", NotesWindowRules.PinTitle(note));
         var floating = _host.Chrome && _host.IsFloating();

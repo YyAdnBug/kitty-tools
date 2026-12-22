@@ -7,7 +7,7 @@
 // 各界面只用下面四个现成的用法，不要自己拼 Composition：
 //   Appear    出现：只淡入。**面板入场都用它**（剪贴板、启动器、翻译浮窗、主界面、快速记一条、App 快捷键、选状态；mac 2026-12-21 起不再下落）
 //   Entrance  从它来的那一边出来：透明度 0→1 + 位移（卡片样式从底边升起、对话框从搜索线落下）
-//   Grow      小东西从小放大着出来（拿掉时 ShrinkOut）
+//   Grow      小东西从小放大着出来（拿掉时 ShrinkOut；一直在树上、时露时收的用 Toggle，换图标的样子用 SwapGlyph）
 //   SlideTo   选中高亮滑动（把一块高亮挪到目标位置）
 // 另有 FadeIn / Fade 两个淡变（底栏就地提示），状态屏专用的 Emerge（标题逐字）、Zoom（选状态的卡片放大），轻提示收起的 Exit。
 using System.Globalization;
@@ -251,19 +251,7 @@ internal static class Motion
 
             var compositor = visual.Compositor;
             var delay = TimeSpan.FromMilliseconds(delayMs);
-            if (element.ActualWidth > 0)
-            {
-                visual.CenterPoint = new Vector3((float)(element.ActualWidth * anchorX), (float)(element.ActualHeight * anchorY), 0);
-            }
-            else
-            {
-                // 还没排过版：中心跟着元素的大小走
-                var center = compositor.CreateExpressionAnimation("Vector3(this.Target.Size.X * x, this.Target.Size.Y * y, 0)");
-                center.SetScalarParameter("x", (float)anchorX);
-                center.SetScalarParameter("y", (float)anchorY);
-                visual.StartAnimation("CenterPoint", center);
-            }
-
+            Anchor(visual, element, anchorX, anchorY);
             visual.Scale = new Vector3(from, from, 1);
             var grow = CurveTo(compositor, Vector3.One, effective);
             grow.DelayTime = delay;
@@ -286,6 +274,83 @@ internal static class Motion
                 visual.StartAnimation("Opacity", fade);
             }
         });
+    }
+
+    /// <summary>缩放绕着哪一点（元素自己的比例，0–1）；还没排过版的跟着元素的大小走。</summary>
+    private static void Anchor(Visual visual, FrameworkElement element, double x, double y)
+    {
+        if (element.ActualWidth > 0)
+        {
+            visual.CenterPoint = new Vector3((float)(element.ActualWidth * x), (float)(element.ActualHeight * y), 0);
+            return;
+        }
+
+        var center = visual.Compositor.CreateExpressionAnimation("Vector3(this.Target.Size.X * x, this.Target.Size.Y * y, 0)");
+        center.SetScalarParameter("x", (float)x);
+        center.SetScalarParameter("y", (float)y);
+        visual.StartAnimation("CenterPoint", center);
+    }
+
+    /// <summary>按住 Ctrl 露出来的数字键帽用的曲线（mac Style.Curve.fadeIn，easeOut 0.12 s；每行再错开 15 ms）：给 Grow / ShrinkOut / Toggle 的 spring。</summary>
+    public static readonly SpringSpec KeyCap = new(MotionCurves.FadeInSeconds, 0);
+
+    /// <summary>
+    /// 一颗时露时收的小东西（mac 的 .transition(.scale(from).combined(with: .opacity))）：露出来 Grow（pop），收起来 ShrinkOut（settle），
+    /// 缩完才让出地方、再调 gone。正在缩走的点不到——IsHitTestVisible 也是「这会儿该不该在」的记号：反复用同一个 shown 叫不会重来，
+    /// 缩到一半又要露出来时照样接着长。
+    /// </summary>
+    public static void Toggle(
+        FrameworkElement element, bool shown, float from, double anchorX = 0.5, Action? gone = null, SpringSpec? spring = null, int delayMs = 0)
+    {
+        if (shown == (element.Visibility == Visibility.Visible && element.IsHitTestVisible))
+        {
+            return;
+        }
+
+        element.IsHitTestVisible = shown;
+        if (element.XamlRoot is null)
+        {
+            // 窗口刚建、还没画过：一开始就在的不播（mac 的过渡也只管后来的变化）
+            element.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+            return;
+        }
+
+        if (shown)
+        {
+            element.Visibility = Visibility.Visible;
+            Grow(element, from, anchorX: anchorX, spring: spring, delayMs: delayMs);
+            return;
+        }
+
+        ShrinkOut(
+            element, from,
+            () =>
+            {
+                if (!element.IsHitTestVisible)
+                {
+                    element.Visibility = Visibility.Collapsed;
+                    gone?.Invoke();
+                }
+            },
+            anchorX, spring, delayMs);
+    }
+
+    /// <summary>
+    /// 图标换个样子（mac contentTransition(.symbolEffect(.replace))：固定、收藏、拷贝换成对勾、勾选）：新的从 0.6 弹出来；
+    /// 字形没变时什么都不做，还没进可视树的（刚建）直接换。
+    /// </summary>
+    public static void SwapGlyph(Microsoft.UI.Xaml.Controls.FontIcon icon, string glyph)
+    {
+        if (icon.Glyph == glyph)
+        {
+            return;
+        }
+
+        icon.Glyph = glyph;
+        if (icon.XamlRoot is not null)
+        {
+            Grow(icon, 0.6f);
+        }
     }
 
     /// <summary>出现：只淡入（面板入场；小东西从小放大是 Grow）。</summary>
@@ -719,7 +784,8 @@ internal static class Motion
     {
         void To(float scale)
         {
-            if (Reduced && scale < 1)
+            // 正在缩走的（Toggle：按一下就把自己关掉的胶囊）不把它放大回来
+            if ((Reduced && scale < 1) || !element.IsHitTestVisible)
             {
                 return;
             }
@@ -904,9 +970,10 @@ internal static class Motion
     /// <summary>
     /// 一行 / 一颗胶囊被拿掉（mac 翻译历史 rowTransition 的 removal：.opacity + .scale(0.96, anchor: .leading)，settle）：淡出、同时
     /// 缩到 scale（锚在竖直正中、横向 anchorX，默认左边），走完调 done（调用方这时再从树上拿掉 / 收起）。关了动画效果时只淡出 0.2 s；
-    /// 没进可视树、出了错时直接调 done。
+    /// 没进可视树、出了错时直接调 done。spring / delayMs 同 Grow。
     /// </summary>
-    public static void ShrinkOut(FrameworkElement element, float scale, Action done, double anchorX = 0)
+    public static void ShrinkOut(
+        FrameworkElement element, float scale, Action done, double anchorX = 0, SpringSpec? spring = null, int delayMs = 0)
     {
         try
         {
@@ -919,11 +986,14 @@ internal static class Motion
             var visual = ElementCompositionPreview.GetElementVisual(element);
             var compositor = visual.Compositor;
             var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
-            if (MotionCurves.Effective(MotionCurve.Settle, Reduced) is { } settle)
+            if (!Reduced && (spring ?? MotionCurves.Of(MotionCurve.Settle)) is { } settle)
             {
-                visual.CenterPoint = new Vector3((float)(element.ActualWidth * anchorX), (float)(element.ActualHeight / 2), 0);
-                visual.StartAnimation("Opacity", CurveTo(compositor, 0f, settle));
-                visual.StartAnimation("Scale", CurveTo(compositor, new Vector3(scale, scale, 1), settle));
+                Anchor(visual, element, anchorX, 0.5);
+                var fade = CurveTo(compositor, 0f, settle);
+                var shrink = CurveTo(compositor, new Vector3(scale, scale, 1), settle);
+                fade.DelayTime = shrink.DelayTime = TimeSpan.FromMilliseconds(delayMs);
+                visual.StartAnimation("Opacity", fade);
+                visual.StartAnimation("Scale", shrink);
             }
             else
             {

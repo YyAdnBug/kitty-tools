@@ -3076,7 +3076,7 @@ public sealed partial class ClipboardPanel : UserControl
     /// <summary>搜索线里的标签：范围（收藏 / 片段）或收藏夹、类型或形态、来源；点 × 移除，点标签本身开筛选面板；⌫ 待删时底色加深。</summary>
     private void UpdateFilterChips()
     {
-        SearchLineControl.Chips.Children.Clear();
+        SearchLineControl.ClearChips();
         var chips = new List<(string Text, Action Remove)>();
         // 卡片样式（PLAN-v39，mac tokens）：范围和收藏夹摆在顶栏的标签里，不出筛选标签
         if (!_cards && _groupFilterId is { } id)

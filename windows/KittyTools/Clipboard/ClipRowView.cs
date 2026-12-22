@@ -178,7 +178,8 @@ internal sealed partial class ClipRowView : Grid
         ApplyBackground();
     }
 
-    public void SetKeyHint(bool show) => _keyCap.Visibility = show && Index < 9 ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>按住 Ctrl 露出键帽：从 0.9 长出来，每行错开 15 ms（mac）。</summary>
+    public void SetKeyHint(bool show) => Motion.Toggle(_keyCap, show && Index < 9, 0.9f, spring: Motion.KeyCap, delayMs: Index * 15);
 
     /// <summary>勾中的行铺品牌粉 0.14；悬停（不是选中行）出 Fill.Hover；选中行的底是列表背后那块高亮。</summary>
     private void ApplyBackground()
@@ -197,6 +198,44 @@ internal sealed partial class ClipRowView : Grid
             Background = new SolidColorBrush(Colors.Transparent);
         }
     }
+
+    private FontIcon? Star => ((Panel)_keyCap.Parent).Children.OfType<FontIcon>().FirstOrDefault(icon => icon.Glyph == Glyphs.StarFilled);
+
+    /// <summary>建这一行时收藏着没有（条目是仓库里那一份，之后会原地改，不能事后问它）。</summary>
+    internal bool Starred => Star is not null;
+
+    /// <summary>刚插进列表的（新复制进来、撤销删除）：图标块从 0.85 弹出来（mac IconPop）；淡入是整行的事。</summary>
+    public void PopIcon() => Motion.Grow((FrameworkElement)((Panel)_check.Parent).Children.Last(), 0.85f, fades: false);
+
+    /// <summary>刚收藏 / 取消收藏、重建出来的：星从 0.4 弹出来 / 缩回去，它左边那几样同时挤开 / 合拢（mac pop）。</summary>
+    public void FlipStar()
+    {
+        var markers = ((Panel)_keyCap.Parent).Children;
+        var star = Star;
+        if (star is null)
+        {
+            // 已经没有星了：临时放一颗不占地方的在它原来那儿，缩完拿掉
+            var gone = Marker(Glyphs.StarFilled, Theme.Brush("Kitty.Favorite", Color.FromArgb(255, 255, 204, 0)), string.Empty);
+            gone.Margin = new Thickness(-gone.FontSize, 0, 0, 0);
+            markers.Insert(markers.IndexOf(_keyCap), gone);
+            gone.Loaded += (_, _) => Motion.ShrinkOut(gone, 0.4f, () => markers.Remove(gone), 0.5, MotionCurves.Of(MotionCurve.Pop));
+        }
+        else
+        {
+            Motion.Grow(star, 0.4f);
+        }
+
+        foreach (var neighbour in markers.OfType<FrameworkElement>().TakeWhile(child => !ReferenceEquals(child, star) && !ReferenceEquals(child, _keyCap)))
+        {
+            if (neighbour is not FontIcon { Glyph: Glyphs.StarFilled })
+            {
+                Motion.SlideFrom(neighbour, star is null ? -StarRoom : StarRoom, 0, MotionCurve.Pop);
+            }
+        }
+    }
+
+    /// <summary>星连它前面的间距占多宽。</summary>
+    private const double StarRoom = 11 + Spacing;
 
     private static FontIcon Marker(string glyph, Brush brush, string name)
     {
@@ -485,7 +524,7 @@ internal sealed partial class ClipRowView : Grid
     {
         ClipKind.Image => ("capture", Glyphs.Image),
         // 不在界面线程上看路径（PLAN-v40 R203，mac E8）：一个文件按名字猜，没有扩展名的当文件夹
-        ClipKind.Files => ("general", entry.Files.Length == 1 && !ClipPreviewRules.LooksLikeFolder(entry.Files[0]) ? Glyphs.File : Glyphs.Folder),
+        ClipKind.Files => ("shortcut", entry.Files.Length == 1 && !ClipPreviewRules.LooksLikeFolder(entry.Files[0]) ? Glyphs.File : Glyphs.Folder),
         _ => form switch
         {
             ContentForm.Color => ("general", Glyphs.Palette),

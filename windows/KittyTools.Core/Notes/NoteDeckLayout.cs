@@ -342,7 +342,7 @@ public sealed record NoteDeckLayout
     public static readonly TimeSpan RevealStagger = TimeSpan.FromMilliseconds(45);
     public const double RevealExtra = 24;
 
-    /// <summary>打开的便签出场时往边缘那侧偏多少（mac 还缩到 0.97：Windows 全 App 不做从小放大，只偏、只淡入）。</summary>
+    /// <summary>打开的便签出场时往边缘那侧偏多少（同时从 0.97 倍长回原大，NoteDeckWindows 的 EmergeScale）。</summary>
     public const double EmergeOffset = 24;
 
     /// <summary>出场最多错开几张：再往后的和第 RevealCap 张一起出来（「+N」展开着时几百张一张晚 45 ms 要等好几秒）。</summary>

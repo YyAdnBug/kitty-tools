@@ -76,6 +76,15 @@ public static class SelectionChrome
     }
 
     /// <summary>
+    /// 工具栏从哪一点长出来（占栏宽的比例，mac toolbarPlacement 的 anchorX）：居中的（和拖开过的）是中点；靠右的对着选区右边的角，
+    /// 栏被屏幕顶住够不着时取栏上离角最近的点；在选区旁边的是挨着选区的那一头。
+    /// </summary>
+    public static double ToolbarAnchor(double x, double width, RectD selection, ToolbarSide side, bool alignRight)
+        => side == ToolbarSide.Beside
+            ? (x >= selection.Right ? 0 : 1)
+            : alignRight ? Math.Clamp((selection.Right - x) / width, 0, 1) : 0.5;
+
+    /// <summary>
     /// 拖开的工具栏（PLAN-v29 S2，mac draggedToolbar）：左上角夹在屏内 10（不压整屏选区贴着屏幕边的那条能拖的边）、取整；
     /// Side 说样式托盘往哪叠——栏的中线在选区中线下面就往下叠（Below），否则往上叠（Above）。
     /// </summary>

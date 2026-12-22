@@ -181,40 +181,16 @@ internal sealed partial class ClipPalette : Grid
 
     /// <summary>
     /// 出现：从锚着的那个角 0.92 → 1 放大 + 淡入，snap 弹簧（mac ActionMenu.appear：⌘K 锚在右下、筛选面板左上；卡片样式三个都锚在上面）。
-    /// 锚哪个角看宿主给的对齐（右对齐 = 右边、下对齐 = 下边）。系统关了动画效果时只淡入（mac reduceMotion）。2026-12-11 起动效跟 mac，
-    /// 推翻原来「全 App 不做从小放大」那条。
+    /// 锚哪个角看宿主给的对齐（右对齐 = 右边、下对齐 = 下边）。系统关了动画效果时只淡入（mac reduceMotion）。
     /// </summary>
     private void AnimateIn()
     {
-        try
-        {
-            UpdateLayout();
-            var visual = ElementCompositionPreview.GetElementVisual(this);
-            var compositor = visual.Compositor;
-            var fade = compositor.CreateScalarKeyFrameAnimation();
-            fade.InsertKeyFrame(0f, 0f);
-            fade.InsertKeyFrame(1f, 1f);
-            fade.Duration = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds);
-            visual.StartAnimation("Opacity", fade);
-            ApplyShadow(1f);
-            var spring = MotionCurves.Effective(MotionCurve.Snap, Motion.Reduced);
-            if (spring is null)
-            {
-                visual.Scale = Vector3.One;
-                return;
-            }
-
-            visual.CenterPoint = new Vector3(
-                HorizontalAlignment == HorizontalAlignment.Right ? (float)ActualWidth : 0f,
-                VerticalAlignment == VerticalAlignment.Bottom ? (float)ActualHeight : 0f,
-                0f);
-            visual.Scale = new Vector3(0.92f, 0.92f, 1f);
-            visual.StartAnimation("Scale", Motion.CurveTo(compositor, Vector3.One, spring.Value));
-        }
-        catch (Exception ex)
-        {
-            Log.Warn($"palette.appear-failed {ex.GetType().Name}");
-        }
+        // 先排好版：锚点要这一次的宽高
+        UpdateLayout();
+        Motion.Grow(
+            this, 0.92f, MotionCurve.Snap,
+            anchorX: HorizontalAlignment == HorizontalAlignment.Right ? 1 : 0, anchorY: VerticalAlignment == VerticalAlignment.Bottom ? 1 : 0);
+        ApplyShadow(1f);
     }
 
     /// <summary>

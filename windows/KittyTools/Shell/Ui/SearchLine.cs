@@ -1,5 +1,6 @@
 // 搜索线（PLAN-v7 §2.2 / §3.1）：高 56、左右 18，17 号放大镜 + 20 号无边框输入框，
 // 下面一条 hairline；标签胶囊插在放大镜和输入框之间（U2）。
+using KittyTools.Core;
 using Microsoft.UI;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -45,8 +46,15 @@ public sealed partial class SearchLine : Grid
             Spacing = 6,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        // 有标签时标签和字之间空 6（mac 同一排 spacing 6）；没有标签时不留，字照旧从 50 起
-        Chips.SizeChanged += (_, args) => Chips.Margin = new Thickness(0, 0, args.NewSize.Width > 0 ? 6 : 0, 0);
+        // 有标签时标签和字之间空 6（mac 同一排 spacing 6）；没有标签时不留，字照旧从 50 起。
+        // 多一枚、少一枚时输入框从原来的地方滑过去（mac 整排 settle）
+        Chips.SizeChanged += (_, args) =>
+        {
+            Chips.Margin = new Thickness(0, 0, args.NewSize.Width > 0 ? 6 : 0, 0);
+            Motion.SlideFrom(Box!, Taken(args.PreviousSize.Width) - Taken(args.NewSize.Width), 0, MotionCurve.Settle);
+
+            static double Taken(double width) => width > 0 ? width + 6 : 0;
+        };
         SetColumn(Chips, 1);
         Children.Add(Chips);
 
@@ -82,7 +90,7 @@ public sealed partial class SearchLine : Grid
     private readonly FontIcon _icon;
 
     /// <summary>线头的符号：平时放大镜，Ctrl+K 菜单开着时换成命令符号（mac SearchLine symbol）。</summary>
-    public void SetSymbol(string glyph) => _icon.Glyph = glyph;
+    public void SetSymbol(string glyph) => Motion.SwapGlyph(_icon, glyph);
 
     public TextBox Box { get; }
 
@@ -160,7 +168,20 @@ public sealed partial class SearchLine : Grid
 
     public StackPanel Chips { get; }
 
-    /// <summary>U2 的筛选标签：高 22、12 semibold、强调色 0.12 底 + AccentText 字，带 ×。</summary>
+    /// <summary>重摆之前原来有哪几枚（按名字）：AddChip 只弹新来的。</summary>
+    private HashSet<string> _oldChips = new();
+
+    /// <summary>
+    /// 拿掉全部标签（接着用 AddChip 重摆）。
+    /// ponytail: 少掉的那一枚当场没有、输入框滑过来；mac 它自己还从右往左收拢淡出，要补就在这里留一枚影子。
+    /// </summary>
+    public void ClearChips()
+    {
+        _oldChips = Chips.Children.OfType<Border>().Select(chip => (string)chip.Tag).ToHashSet();
+        Chips.Children.Clear();
+    }
+
+    /// <summary>U2 的筛选标签：高 22、12 semibold、强调色 0.12 底 + AccentText 字，带 ×；新来的从 0.85 弹出来、锚在左边（mac）。</summary>
     public Border AddChip(string text, Action? onRemove = null)
     {
         var accent = Theme.AccentColor;
@@ -172,6 +193,7 @@ public sealed partial class SearchLine : Grid
             Padding = new Thickness(10, 0, onRemove is null ? 10 : 4.5, 0),
             Background = new SolidColorBrush(Color.FromArgb(31, accent.R, accent.G, accent.B)),
             VerticalAlignment = VerticalAlignment.Center,
+            Tag = text,
         };
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2.5, VerticalAlignment = VerticalAlignment.Center };
         row.Children.Add(new TextBlock
@@ -202,6 +224,11 @@ public sealed partial class SearchLine : Grid
 
         border.Child = row;
         Chips.Children.Add(border);
+        if (!_oldChips.Contains(text))
+        {
+            Motion.Grow(border, 0.85f, anchorX: 0);
+        }
+
         return border;
     }
 }

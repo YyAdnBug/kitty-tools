@@ -212,8 +212,11 @@ internal sealed partial class PinWindow : Window
             DwmSetWindowAttribute(_hwnd, 33, &pref, sizeof(int));
         }
 
-        // 钉上时淡入（mac 从 1.04 弹回原大小：逐帧改窗口大小 DWM 跟不上，只淡入，MAC-DIFF）。
-        Motion.Appear(_root);
+        // 钉上：图从 1.04 倍收回原大小 + 淡入（mac popIn 连窗口一起回弹：Windows 的窗口外框、阴影是 DWM 画的，逐帧改大小跟不上，只动里面的
+        // 图；不带回弹，冲过头那几帧边上会露出底色，MAC-DIFF）。超过半屏的只淡入（mac）。
+        var screen = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).OuterBounds;
+        Motion.Grow(
+            _root, (double)_origin.Width * _origin.Height <= (double)screen.Width * screen.Height / 2 ? 1.04f : 1f, spring: new SpringSpec(0.35, 0));
         // 读屏念一句（mac Island.announce：钉图不抢键盘，读屏的焦点不在它上面）
         ScreenReader.AnnounceSettled(_root, () => T("已钉到屏幕"));
     }

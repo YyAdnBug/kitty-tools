@@ -154,6 +154,7 @@ internal sealed partial class TranslateWindow : Window
             CornerRadius = new CornerRadius(11),
             BorderThickness = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
+            Visibility = Visibility.Collapsed,
         };
         Motion.PressScale(_copyBadge);
         _copyBadge.Click += (_, _) => SetCopyTranslate(false);
@@ -949,7 +950,7 @@ internal sealed partial class TranslateWindow : Window
     private void UpdatePin()
     {
         var pinned = SettingsService.Current.TranslatePinned;
-        _pinIcon.Glyph = pinned ? Glyphs.Pinned : Glyphs.Pin;
+        Motion.SwapGlyph(_pinIcon, pinned ? Glyphs.Pinned : Glyphs.Pin);
         _pinIcon.Foreground = pinned ? new SolidColorBrush(Theme.AccentColor) : Theme.SecondaryText();
         ToolTipService.SetToolTip(_pin, pinned ? T("已固定：点别处不收起（Ctrl+P）") : T("固定浮窗（Ctrl+P）"));
         AutomationProperties.SetItemStatus(_pin, pinned ? T("已固定") : T("未固定"));
@@ -967,8 +968,8 @@ internal sealed partial class TranslateWindow : Window
 
     private void UpdateCopyBadge()
     {
-        var on = SettingsService.Current.CopyTranslate;
-        _copyBadge.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        // 从 0.85 弹出来、关掉时缩回去（mac）；缩完让出了地方，「自动」小字放不放得下再量一次
+        Motion.Toggle(_copyBadge, SettingsService.Current.CopyTranslate, 0.85f, gone: UpdateHeader);
         var accent = Theme.AccentColor;
         _copyBadge.Background = new SolidColorBrush(Theme.Argb(41, accent.R, accent.G, accent.B));
         _copyBadge.Foreground = new SolidColorBrush(Theme.AccentTextColor);
@@ -1260,7 +1261,7 @@ internal sealed partial class TranslateWindow : Window
         SpeakerWave.Set(_speakIcon, speaking);
         var favorite = _coordinator.IsFavorite;
         _star.IsEnabled = _coordinator.Primary is not null;
-        _starIcon.Glyph = favorite ? Glyphs.StarFilled : Glyphs.Star;
+        Motion.SwapGlyph(_starIcon, favorite ? Glyphs.StarFilled : Glyphs.Star);
         _starIcon.Foreground = favorite ? Theme.Brush("Kitty.Favorite", Theme.Argb(255, 0xFF, 0xCC, 0x00)) : Theme.SecondaryText();
         AutomationProperties.SetName(_star, favorite ? T("取消收藏") : T("收藏"));
         // 查单个词时结果是一段释义，不能拿去替换。
@@ -1268,15 +1269,8 @@ internal sealed partial class TranslateWindow : Window
         _replace.IsEnabled = _coordinator.CanReplace;
         // 钉图归截图这个功能：截图关着时不给（mac 同）
         _overlay.Visibility = _coordinator.OverlayShot is not null && Features.IsOn(Feature.Screenshot) ? Visibility.Visible : Visibility.Collapsed;
-        var needs = _coordinator.NeedsTranslate;
-        if (needs != (_translateCapsule.Visibility == Visibility.Visible))
-        {
-            _translateCapsule.Visibility = needs ? Visibility.Visible : Visibility.Collapsed;
-            if (needs)
-            {
-                Motion.Appear(_translateCapsule);
-            }
-        }
+        // 原文改过、还没重译才从右边弹出来（mac：0.6、锚在右边）
+        Motion.Toggle(_translateCapsule, _coordinator.NeedsTranslate, 0.6f, anchorX: 1);
     }
 
     /// <summary>只在出乎所选时写一行：固定目标正好是原文语言而改译了另一端；固定源和检测结果对不上（照所选发出，只提示）。</summary>

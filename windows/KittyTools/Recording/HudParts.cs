@@ -225,19 +225,7 @@ internal static class HudParts
     /// <summary>
     /// 跳一下（mac pop：从 from 弹到 1，只缩放、不淡；倒数的数字每跳一个数 0.85、录制态的红点出现 0.3）；减弱动态效果时不动。
     /// </summary>
-    public static void Pop(FrameworkElement element, float from = 0.85f)
-        => WhenLoaded(element, () =>
-        {
-            if (Motion.Reduced)
-            {
-                return;
-            }
-
-            var visual = ElementCompositionPreview.GetElementVisual(element);
-            visual.CenterPoint = new Vector3((float)(element.ActualWidth / 2), (float)(element.ActualHeight / 2), 0);
-            visual.Scale = new Vector3(from, from, 1);
-            Motion.Zoom(element, 1, MotionCurve.Pop);
-        });
+    public static void Pop(FrameworkElement element, float from = 0.85f) => Motion.Grow(element, from, fades: false);
 
     /// <summary>露面前先把要淡入的内容藏起来（合成层透明度 0）：隐身着画上的那一帧就是空条，显形之后 Appear 再淡入。</summary>
     public static void Hide(FrameworkElement content)

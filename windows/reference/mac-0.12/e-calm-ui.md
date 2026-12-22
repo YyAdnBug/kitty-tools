@@ -218,25 +218,27 @@ mac 的规矩（whisker「动效」）：**面板整块只淡入**（0.12 s，�
 |---|---|---|---|---|---|
 | 动作菜单（⌘K）、筛选、收藏夹菜单 | 0.92 | 靠触发它的那个角 | snap | `Clipboard/ClipPalette.cs` | 已有，换成共用那一处 |
 | 搜索框里的筛选标签 | 0.85 | 左 | pop；去掉时收窄 | `ClipboardPanel.UpdateFilterChips` | 新 |
-| 剪贴板行尾的星 | 0.4 | 正中 | pop | `ClipRowView`、`ClipCardView` | 新 |
+| 剪贴板行尾的星 | 0.4 | 正中 | pop（左边那几样同时挤开 / 合拢） | `ClipRowView`（卡片样式的星 mac 没有动画） | 新 |
 | 新复制进来那条的图标块 | 0.85 | 正中 | pop | `ClipRowView` | 新 |
-| 按住 ⌘ 露出来的数字键帽 | 0.9 | 正中 | easeOut 0.12，每行错 15 ms | `ClipRowView`、`ClipCardView`、`LauncherRowView` | 新 |
+| 按住 ⌘ 露出来的数字键帽 | 0.9 | 正中 | easeOut 0.12，每行错 15 ms | `ClipRowView`、`LauncherRowView`（卡片样式的只淡） | 新 |
 | 「复制即译」胶囊 | 0.85 | 正中 | 进 pop、出 settle | `TranslateWindow` | 新 |
 | 「翻译 ↩」键帽 | 0.6 | 右 | 进 pop、出 settle | `TranslateWindow` | 新 |
-| 翻译历史的星 | 0 | 正中 | easeOut 0.12 | `TranslateHistoryView` | 新 |
-| 拷贝换成对勾 | 系统的符号替换 | | 0.2 | `TranslateCardView` | 改成对勾从小弹出来 |
+| 翻译历史的星 | 0 | 正中 | settle | `TranslateHistoryView` | 新 |
+| 图标换个样子（`contentTransition(.symbolEffect(.replace))`）：面板和便签的图钉、收藏的星、拷贝换成对勾、勾选圆、搜索框的线头、播放 / 暂停 | 系统的符号替换 | 正中 | 系统的 | `Motion.SwapGlyph` 一处，各处挂上 | 字形真变了才换，新的从 0.6 弹出来 |
 | 端口「再点一次结束」胶囊 | 0.8 | 正中 | pop | `HomePanel.Detail` | 新 |
 | 引导里的 ✓ | 0.3 | 正中 | pop | `SettingsWindow.Onboarding` | 新（现在只有第二屏有） |
 | 截图工具栏 | 0.94，另偏 8 | 靠选区那条边 | 0.18 弹、晚 40 ms | `SelectionOverlayWindow.Chrome` | 现在只上浮 6，改 |
 | 截图样式托盘 | 0.9，另偏 6 | 工具按钮的中线、靠工具栏那条边 | 同上 | 同上 | 同上 |
 | 选中工具的底块 | 0.6 | 正中 | pop（换工具时滑） | 同上 | 第一次出现时弹 |
-| 选区手柄 | 0，每个错 15 ms；指着的 1.3 | 自己的中心 | pop / snap | `SelectionOverlayWindow` 用 Win2D 画 | 另见下 |
-| 放大镜 | 0.7 | 靠指针那个角 | pop | 同上 | 另见下 |
+| 截图上的译文卡片、变成的录制条 | 同截图工具栏 | 选区横向正中 | 同上 | `SelectionOverlayWindow.TranslationCard`、`.Chrome` | 新 |
+| 选区手柄 | 0，每个错 15 ms；指着的 1.3 | 自己的中心 | pop / snap | `SelectionOverlayWindow` 用 Win2D 画 | 不做，另见下 |
+| 放大镜 | 0.7 | 靠指针那个角 | pop | 同上 | 不做，另见下 |
 | 截图卡、晾衣绳的「已拷贝 ✓」角标 | 0.4 | 正中 | pop | `ScreenshotCard`、`ClotheslineCard` | 已有 |
-| GIF 转好的卡 | 0.85 | 正中 | pop | `ScreenshotCard` | 新 |
+| GIF 转好的卡 | 0.85 | 正中 | pop | `ScreenshotCard` | 不做：卡片是一扇真窗口，里面的东西从 0.85 长大会露出四边的底 |
 | 晾衣绳卡上的一排按钮 | 0.6 | 右上 | glide | `ClotheslineCard` | 已有 |
 | 录制红点 / 倒数数字 | 0.3 / 0.85 | 正中 | pop | `Recording/HudParts.cs` | 已有 |
-| 钉图 | 1.04 → 1；关掉缩到 0.92 | 正中 | settle | `PinWindow` | 核对 |
+| 钉图 | 1.04 → 1（超过半屏的只淡入）；关掉缩到 0.92、0.16 s 淡出 | 正中 | 0.35 / 0.25 的弹簧，连窗口一起 | `PinWindow` | 只缩窗口里的图、不回弹（窗口的边和阴影是 DWM 画的，逐帧改大小跟不上）；关掉直接没（不透明的窗口淡不了） |
+| ⌘Y 放大预览 | 从透镜的位置长到整张、缩回去 | | islandGrow | `ClipQuickLook` | 不做，照旧淡入 + 落 8：同样是真窗口，逐帧改大小跟不上 |
 | 便签打开、纸条落进药丸、任务方框 | 0.97 / 0.3 / 0.85 | 各自的 | glide / pop / pop | `Notes/NoteMotion.cs` | 已有 |
 | 设置里的权限 ✓、强调色圆点、试听喇叭 | 0 / 0 / 1.12 | 正中 | pop | 归设置块的页 | 不在这一块 |
 

@@ -6,7 +6,6 @@
 // - 工具栏拖开、按 H 藏起（PLAN-v29 S2，mac c507bb96 issue #65）：最左头一个把手，把手、按钮之间、两头按住拖（拖开 3 DIP 才算），
 //   拖到的位置只管这个选区（选区没了、选区外拖开重新框、D 选上次区域时作废），双击回到贴着选区；H 藏起工具栏、样式托盘和调整阶段的
 //   尺寸胶囊（框选、悬停时照常），快捷键照常，再按一次从选区那条边长回来。录屏的录制条不能拖、H 不管。
-// Windows 版全 App 不做「从小放大」（Motion.cs 文件头）：mac 的 pop 在这里是淡入 + 6 px 位移，底块收起是淡出。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI;
@@ -462,7 +461,41 @@ internal sealed partial class SelectionOverlayWindow
         UpdateSizeCapsule();
     }
 
-    /// <summary>松手 40 ms 后：工具栏从靠选区那条边长出来（在选区下方往下落，上方 / 选区里往上升），托盘淡入。</summary>
+    /// <summary>贴着选区的几条栏长出来的弹簧（mac PopView：pop，回弹收到 0.18）。</summary>
+    private static readonly SpringSpec BarPop = new(0.32, 0.18);
+
+    /// <summary>mac 每次露出来都晚这么久；松手那一次已经由 OnToolbarTimer 等过了。</summary>
+    private const int BarDelayMs = 40;
+
+    /// <summary>样式托盘从哪儿长出来（UpdateStyleTray 定）：横着是当前工具按钮的中线（占托盘宽的比例），竖着是靠工具栏的那条边。</summary>
+    private (double X, bool Below) _trayRoot;
+
+    /// <summary>
+    /// 工具栏、录制条从靠选区那条边长出来（mac PopView.grow）：0.94 倍、另偏 8——在选区下方往下落，在上方 / 旁边 / 选区里往上升。
+    /// </summary>
+    private void GrowToolbar(int delayMs = 0)
+    {
+        var dip = ToDip(VisiblePart(_session.Selection));
+        var x = SelectionChrome.ToolbarAnchor(
+            Canvas.GetLeft(_toolbar), _toolbar.DesiredSize.Width, new RectD(dip.X, dip.Y, dip.Width, dip.Height), _toolbarSide,
+            alignRight: _toolbarOrigin is null && SettingsService.Current.ScreenshotToolbarAlign != "center");
+        GrowFrom(_toolbar, 0.94f, x, below: _toolbarSide == ToolbarSide.Below, away: 8, delayMs);
+    }
+
+    /// <summary>样式托盘从工具按钮那儿长出来（mac StyleBar.setShown）：0.9 倍、另偏 6。没露着时不动。</summary>
+    private void GrowTray(int delayMs = 0)
+    {
+        if (_styleTray.Visibility == Visibility.Visible)
+        {
+            GrowFrom(_styleTray, 0.9f, _trayRoot.X, _trayRoot.Below, away: 6, delayMs);
+        }
+    }
+
+    /// <summary>从顶边（below：挂在靠着的东西下面）或底边长出来，起点往那条边外面再偏 away。</summary>
+    private static void GrowFrom(FrameworkElement bar, float scale, double x, bool below, float away, int delayMs)
+        => Motion.Grow(bar, scale, anchorX: x, anchorY: below ? 0 : 1, rise: below ? -away : away, delayMs: delayMs, spring: BarPop);
+
+    /// <summary>松手 40 ms 后：工具栏从靠选区那条边、样式托盘从工具按钮那儿长出来。</summary>
     private void OnToolbarTimer(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
     {
         sender.Stop();
@@ -481,12 +514,12 @@ internal sealed partial class SelectionOverlayWindow
 
         _toolbar.IsHitTestVisible = true;
         _styleTray.IsHitTestVisible = true;
-        Motion.Entrance(_toolbar, MotionCurve.Pop, rise: _toolbarSide == ToolbarSide.Below ? -6 : 6);
-        Motion.FadeIn(_styleTray, MotionCurves.FadeInSeconds);
+        GrowToolbar();
+        GrowTray();
     }
 
     /// <summary>
-    /// 当前工具的底块（U3）：在工具间 glide 滑过去；从无到有在那个工具上淡入，收起淡出（不放大缩小，Motion.cs 文件头）。
+    /// 当前工具的底块（U3，mac moveHighlight）：在工具间 glide 滑过去；从无到有在那个工具上从 0.6 弹出来，收起时缩回 0.6、淡出。
     /// 工具按钮 32 宽、间距 2。
     /// </summary>
     private void UpdateToolChip()
@@ -500,7 +533,7 @@ internal sealed partial class SelectionOverlayWindow
         _chipTool = _tool;
         if (_tool is not { } tool)
         {
-            Motion.Fade(_toolChip, 0f, 0.10);
+            Motion.ShrinkOut(_toolChip, 0.6f, () => { }, 0.5, Motion.KeyCap);
             return;
         }
 
@@ -509,7 +542,7 @@ internal sealed partial class SelectionOverlayWindow
         {
             _toolChip.Visibility = Visibility.Visible;
             Motion.SlideTo(_toolChip, x, 0, MotionCurve.Instant);
-            Motion.Appear(_toolChip);
+            Motion.Grow(_toolChip, 0.6f);
         }
         else
         {
@@ -587,7 +620,7 @@ internal sealed partial class SelectionOverlayWindow
         UpdateToolbarChrome();
         if (_toolbar.Visibility == Visibility.Visible)
         {
-            Motion.Entrance(_toolbar, MotionCurve.Pop, rise: _toolbarSide == ToolbarSide.Below ? -6 : 6);
+            GrowToolbar(BarDelayMs);
             Announce(T("已切到录屏，Enter 开始录制"));
         }
 
@@ -801,11 +834,8 @@ internal sealed partial class SelectionOverlayWindow
             {
                 _toolbar.IsHitTestVisible = true;
                 _styleTray.IsHitTestVisible = true;
-                Motion.Entrance(_toolbar, MotionCurve.Pop, rise: _toolbarSide == ToolbarSide.Below ? -6 : 6);
-                if (_styleTray.Visibility == Visibility.Visible)
-                {
-                    Motion.FadeIn(_styleTray, MotionCurves.FadeInSeconds);
-                }
+                GrowToolbar(BarDelayMs);
+                GrowTray(BarDelayMs);
             }
 
             Announce(T("工具栏已显示"));
