@@ -262,10 +262,10 @@ internal static class LauncherActions
     {
         Clipboard or PauseClipboard or SkipNextCopy or PasteNext or StopPasteQueue => "clipboard",
         Snippets => "snippets",
-        Translate or CopyTranslate => "translate",
-        Screenshot or ScreenshotTranslate or ScreenshotLast or Ocr or ShotHistory or Shelf or PinClipboard or PinsToggle or PinsClose
+        // 截图翻译归翻译（同快捷键页、托盘菜单，mac HotKeyAction.color）
+        Translate or CopyTranslate or ScreenshotTranslate => "translate",
+        Screenshot or ScreenshotLast or Ocr or ShotHistory or Shelf or PinClipboard or PinsToggle or PinsClose
             or Record or Audio => "capture",
-        Shortcuts => "shortcut",
         NoteCapture or NoteNew or NoteAll or NoteDeck or NoteFromSelection => "notes",
         ReminderNew => "reminders",
         ScriptNew or ScriptGuide => "launcher",

@@ -198,11 +198,11 @@ internal static class KindTile
         LauncherKind.Prompt when target.StartsWith("system-", StringComparison.Ordinal) => "command",
         LauncherKind.Prompt when target.StartsWith("script-option:", StringComparison.Ordinal) => "command",
         LauncherKind.Prompt when target == "translate-fy" => "translate",
-        // 「提醒 …」认不出时间的提示、单输「提醒」的补全提示、「新建提醒：…」（重复的，PLAN-v29 E1）：提醒的琥珀（PLAN-v12 N6）。
+        // 「提醒 …」认不出时间的提示、单输「提醒」的补全提示、「新建提醒：…」（重复的，PLAN-v29 E1）：提醒那一组的黄（PLAN-v12 N6）。
         LauncherKind.Prompt when target is ReminderLauncher.HintTarget or ReminderLauncher.KeywordTarget or ReminderLauncher.RepeatTarget => "reminders",
-        // 汇率的用法提示、货币候选：同计算卡的橙（mac）。
+        // 汇率的用法提示、货币候选：同计算卡（mac）。
         LauncherKind.Prompt when target.StartsWith(ExchangeRates.PromptTarget, StringComparison.Ordinal) => "calculator",
-        // 「添加…插件」：那个插件的家族色（插件的键就是家族名，PLAN-v31）；「awake …」那几行：保持唤醒的靛紫（PLAN-v20 K1 K2）
+        // 「添加…插件」：那个插件的家族色（插件的键就是家族名，PLAN-v31）；「awake …」那几行：保持唤醒的（PLAN-v20 K1 K2）
         LauncherKind.Prompt when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => target[PluginOffers.Prefix.Length..],
         // 设置项那一行（PLAN-v41 R209）：那一页的家族色（同设置窗侧栏的搜索结果）
         LauncherKind.Prompt when SettingsIndex.FromLauncher(target) is { } setting => SettingsWindow.FamilyForPage(setting.Page),

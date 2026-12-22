@@ -144,6 +144,8 @@ internal static class Theme
             "desktop" or "finderMenu" or "windowLayout" or "windowSwitcher" or "island" => Desktop,
             "input" or "shortcut" or "hotkey" or "hotkeys" or "appShortcuts" or "smoothScroll" or "mouseButtons" => Input,
             "display" or "statusScreen" or "keepAwake" or "bluetoothSnooze" => Display,
+            // 要当心、有问题的那几行（下载来的脚本）：系统橙（mac 直接写 systemOrange），正好就是截图那组的橙
+            "warning" => Capture,
             _ => General,
         };
 

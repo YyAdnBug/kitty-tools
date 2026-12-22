@@ -485,7 +485,7 @@ internal sealed partial class ClipRowView : Grid
     {
         ClipKind.Image => ("capture", Glyphs.Image),
         // 不在界面线程上看路径（PLAN-v40 R203，mac E8）：一个文件按名字猜，没有扩展名的当文件夹
-        ClipKind.Files => ("shortcut", entry.Files.Length == 1 && !ClipPreviewRules.LooksLikeFolder(entry.Files[0]) ? Glyphs.File : Glyphs.Folder),
+        ClipKind.Files => ("general", entry.Files.Length == 1 && !ClipPreviewRules.LooksLikeFolder(entry.Files[0]) ? Glyphs.File : Glyphs.Folder),
         _ => form switch
         {
             ContentForm.Color => ("general", Glyphs.Palette),

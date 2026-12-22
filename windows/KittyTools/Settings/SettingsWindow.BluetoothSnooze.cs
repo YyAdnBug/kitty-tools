@@ -124,7 +124,8 @@ internal sealed partial class SettingsWindow
             trailing.Children.Add(mark);
         }
 
-        var tile = KindTile.Create(FamilyForPage("bluetoothSnooze"), Pages.First(entry => entry.Tag == "bluetoothSnooze").Glyph, 24);
+        // 授权行的色块一律灰（mac PluginPermissionRow）
+        var tile = KindTile.Create("general", Pages.First(entry => entry.Tag == "bluetoothSnooze").Glyph, 24);
         var row = SettingsUi.Card(T("控制无线电"), missing ? text : T("开关蓝牙；没有它这个插件什么都不做"), trailing, leading: tile, problem: missing);
         if (row.Child is Grid grid)
         {

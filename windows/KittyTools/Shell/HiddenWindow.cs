@@ -46,7 +46,9 @@ internal static unsafe class HiddenWindow
             }
         }
 
-        Hwnd = Native.CreateWindowEx(0, ClassName, "KittyTools.Hidden", 0, 0, 0, 0, 0, default, default, _instance, (void*)0);
+        // 置顶的（WS_EX_TOPMOST）：归它所有的文件框（长截图「另存为」、资源管理器右键「选择文件夹…」）跟着置顶，不会被固定着的面板盖住
+        // （PLAN-v54，mac FilePanel：比面板高一层）。它自己看不见、没有大小，置不置顶别的都一样。
+        Hwnd = Native.CreateWindowEx(0x00000008, ClassName, "KittyTools.Hidden", 0, 0, 0, 0, 0, default, default, _instance, (void*)0);
         if (Hwnd == default)
         {
             Log.Error($"hidden.create-failed {Marshal.GetLastWin32Error()}");

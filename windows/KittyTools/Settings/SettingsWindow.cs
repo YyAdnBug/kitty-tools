@@ -6125,7 +6125,7 @@ internal sealed partial class SettingsWindow : Window
         }
     }
 
-    /// <summary>通用 › 功能一行的家族色块（mac FeatureToggle）：和侧栏那一页同一个；录屏是「录制」页的截图粉 + 录制符号。</summary>
+    /// <summary>通用 › 功能一行的家族色块（mac FeatureToggle）：和侧栏那一页同一个；录屏是「录制」页的颜色 + 录制符号。</summary>
     private static Border FeatureTile(Feature feature, double size = 20)
     {
         if (feature == Feature.Recording)
@@ -6137,24 +6137,15 @@ internal sealed partial class SettingsWindow : Window
         return KindTile.Create(FamilyForPage(tag), Pages.First(page => page.Tag == tag).Glyph, size);
     }
 
-    /// <summary>快捷键页一行的家族色块（mac HotKeyAction.symbol / color）：剪贴板蓝、启动器紫、翻译绿、截图和录屏粉。</summary>
+    /// <summary>快捷键页一行的家族色块（mac HotKeyAction.symbol / color）：归哪个功能就是那一组的颜色（Theme.Family）。</summary>
     private static Border HotKeyTile(string action) => KindTile.Create(HotKeyFamily(action), HotKeyGlyph(action), 20);
 
-    /// <summary>全局动作的家族色（主界面的格子也用它）；打开主界面是通用的那一色。</summary>
-    internal static string HotKeyFamily(string action) => action == HotKeyActions.Home
-        ? "general"
-        : Features.ForHotKey(action) switch
-        {
-            Feature.Clipboard or Feature.Snippets => "clipboard",
-            Feature.Launcher => "launcher",
-            Feature.Translate => "translate",
-            Feature.StatusScreen => "statusScreen",
-            Feature.Reminders => "reminders",
-            Feature.Notes => "notes",
-            Feature.KeepAwake => "keepAwake",
-            Feature.AppShortcuts => "shortcut",
-            _ => "capture",
-        };
+    /// <summary>
+    /// 全局动作的家族键（主界面的格子、托盘菜单也用它）：归哪个功能就是哪个功能的键，颜色在 Theme.Family.For 归组——新功能不用再来这里加；
+    /// 打开主界面不归哪个功能，是通用的灰。
+    /// </summary>
+    internal static string HotKeyFamily(string action)
+        => action == HotKeyActions.Home ? "general" : Features.Key(Features.ForHotKey(action));
 
     /// <summary>全局动作的符号（快捷键页、主界面的格子、速查表）：和 mac HotKeyAction.symbol 同一套功能图标。</summary>
     internal static string HotKeyGlyph(string action) => action switch
@@ -6192,26 +6183,8 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>侧栏那一页的图标（启动器的设置项那一行也用，PLAN-v41 R209）。</summary>
     internal static string PageGlyph(string tag) => Pages.FirstOrDefault(page => page.Tag == tag).Glyph ?? FeatureIcons.General;
 
-    internal static string FamilyForPage(string tag) => tag switch
-    {
-        "hotkeys" or "shortcuts" => "shortcut",
-        "clipboard" => "clipboard",
-        // 片段是插件（mac 0.12.0），归「记录与提醒」那一组
-        "snippets" => "snippets",
-        "translate" => "translate",
-        "launcher" => "launcher",
-        "screenshot" or "record" => "capture",
-        "statusScreen" => "statusScreen",
-        "reminders" => "reminders",
-        "notes" => "notes",
-        "keepAwake" => "keepAwake",
-        "bluetoothSnooze" => "bluetoothSnooze",
-        "smoothScroll" => "smoothScroll",
-        "appShortcuts" => "appShortcuts",
-        "finderMenu" => "finderMenu",
-        "about" => "general",
-        _ => "general",
-    };
+    /// <summary>设置页的家族键：就是页的 tag（插件页 = Features.Key），颜色在 Theme.Family.For 归组，认不出的是通用的灰。</summary>
+    internal static string FamilyForPage(string tag) => tag == "shortcuts" ? "hotkeys" : tag;
 
     /// <summary>
     /// 侧栏那几页的页头（PLAN-v37）：按页的 tag 取翻过的页名、这一页的符号和家族色。功能页（不是插件的）右边是总开关、下面一句是功能的说明
