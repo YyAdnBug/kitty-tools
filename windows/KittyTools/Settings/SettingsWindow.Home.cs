@@ -186,7 +186,7 @@ internal sealed partial class SettingsWindow
         var leading = KindTile.Create(tile.Family, tile.Glyph, 24);
         if (!active)
         {
-            leading.Opacity = 0.55;
+            leading.Opacity = SettingsUi.DisabledOpacity;
         }
 
         var card = SettingsUi.Card(tile.Title, subtitle, control, leading: leading);

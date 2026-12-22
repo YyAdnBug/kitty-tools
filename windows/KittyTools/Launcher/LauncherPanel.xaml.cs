@@ -1785,20 +1785,13 @@ public sealed partial class LauncherPanel : UserControl
             }
 
             lastSection = action.Section;
-            var run = action.Run;
-            var entry = new MenuFlyoutItem { Text = action.Title };
-            if (action.Danger)
-            {
-                entry.Foreground = Theme.Brush("Kitty.Danger", Windows.UI.Color.FromArgb(255, 196, 43, 28));
-            }
-
-            entry.Click += (_, _) =>
+            var run = action.Run ?? (() => { });
+            menu.Items.Add(ActionMenu.Create(new ActionMenuItem(string.Empty, action.Title, null, () =>
             {
                 model.KeyRepeat = false;
-                run?.Invoke();
+                run();
                 AfterAction();
-            };
-            menu.Items.Add(entry);
+            }, action.Danger)));
         }
 
         menu.Closed += (_, _) => FocusSearch();

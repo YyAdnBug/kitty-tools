@@ -7,7 +7,7 @@
 // 点功能：先收起、把前台还给打开之前的那扇窗口（划词翻译要从它取字；从托盘打开时前台是任务栏，就用 z 序最上面那扇应用窗口），
 // 截图 / 识字 / 截图翻译 / 录屏再等 300 ms（同托盘菜单）；点开关原地切、不收、不弹轻提示。
 // 外壳同剪贴板面板：亚克力、DWM 圆角阴影、置顶、不进任务栏和 Alt+Tab，失去激活就收起，退场不淡出。
-// 入口：托盘左键 / 在图标上按 Enter、空格（贴着任务栏、靠通知区那一侧，离任务栏 12，从任务栏那边滑进来）；全局动作「打开主界面」和
+// 入口：托盘左键 / 在图标上按 Enter、空格（贴着任务栏、靠通知区那一侧，离任务栏 12，在原地淡入）；全局动作「打开主界面」和
 // 第二次启动（鼠标所在屏的上方正中，同剪贴板面板），开着时再按 = 收起。开着时再点托盘 = 收起：点托盘时面板先失去激活收起，紧接着来的
 // NIN_SELECT 不能再把它打开，收起后 300 ms 内的不开（mac 同一个坑：StatusItem.ownsClick）。
 // 键盘：打开时没有选中，方向键 / Tab 才出一块中性高亮（焦点真的落在那一个上，读屏跟着念），↑↓ 落在上 / 下一行横向离得最近的那个；
@@ -559,11 +559,12 @@ internal sealed partial class HomePanel : Window
         stack.Children.Add(line);
         if (showsKey)
         {
-            // 快捷键那行小字（mac 11 号圆体、tertiary）：一行 13 高 + 上面 1 = KeyLine
+            // 快捷键那行小字（mac 11 号圆体、medium、tertiary）：一行 13 高 + 上面 1 = KeyLine
             stack.Children.Add(new TextBlock
             {
                 Text = tile.Key ?? string.Empty,
                 FontSize = Theme.Size.Caption,
+                FontWeight = Microsoft.UI.Text.FontWeights.Medium,
                 Foreground = Theme.TertiaryText(),
                 LineHeight = HomeLayout.KeyLine - 1,
                 LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
