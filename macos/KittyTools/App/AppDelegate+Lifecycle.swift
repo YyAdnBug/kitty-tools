@@ -921,7 +921,8 @@ extension AppDelegate {
     }
     // 普通窗口（设置窗、全部便签窗口、截图历史）开着时点程序坞图标——图标就是它们带出来的：把开着的带到前面就行，
     // 不另开主界面
-    if NSApp.windows.contains(where: { $0.isVisible && !($0 is NSPanel) && $0.canBecomeMain }) {
+    // 都最小化着时也走这里：返回 true，系统还原一扇
+    if NSApplication.hasOrdinaryWindow(in: NSApp.windows) {
       NSApp.activate()
       return true
     }

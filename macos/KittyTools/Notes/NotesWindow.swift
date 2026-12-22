@@ -1289,11 +1289,7 @@ final class NotesWindow: NSObject, NSWindowDelegate {
       window.collectionBehavior =
         IslandFullScreen.isFullScreen(on: screen) ? [.fullScreenAuxiliary] : [.fullScreenPrimary]
     }
-    NSApp.setActivationPolicy(.regular)
-    window.makeKeyAndOrderFront(nil)
-    NSApp.activate()
-    // macOS 14 起 activate() 是协作式的，前台 App 不让出时可能到不了最前：退回旧 API（同设置窗）
-    if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
+    NSApp.bringForward(window)
   }
 
   /// 选中的那条的正文里标出搜索词的第一处命中（不拿焦点、不动选区；NoteTextView.revealMatch）

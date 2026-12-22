@@ -636,7 +636,7 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
 ### 启动台（第八族，0.6.0，2026-10-18 立项）
 
 需求、做法和验收标准在 `macos/build/research/launchpad/SPEC.md`（用户交给 agent 的规格；R1–R11 是验收标准）。这里只记仍有效的约束和已定的事。
-- **是什么**：复刻 macOS 15 的全屏图标网格（macOS 26 起系统那个换成了「应用程序」视图）。**只在 macOS 26 起出现**（2026-10-19 用户定）：15 上系统自带启动台，我们的整个藏起来（`Launchpad.isAvailable`，各入口怎么藏见 mac-launchpad §4）。**和现有的「启动器」（`Launcher/`，⌥Space 的搜索框）是两个东西**：名字、设置、快捷键都分开。家族色薄荷绿 `Style.Family.launchpad`。
+- **是什么**：复刻 macOS 15 的全屏图标网格（macOS 26 起系统那个换成了「应用程序」视图）。**只在 macOS 26 起出现**（2026-10-19 用户定）：15 上系统自带启动台，我们的整个藏起来（`Launchpad.isAvailable`，各入口怎么藏见 mac-launchpad §4）。**和现有的「启动器」（`Launcher/`，⌥Space 的搜索框）是两个东西**：名字、设置、快捷键都分开。家族色是桌面那组的青 `Style.Family.desktop`。
 - **在哪**：`KittyTools/Launchpad/`（§4 文件表），设置页 `Settings/LaunchpadTab.swift`；规矩 `mac-launchpad` + `mac-whisker/launchpad.md`；手测 `HANDTEST.md`「启动台手测」。
 - **窗口**：自建窗口的新例外 `LaunchpadPanel`（mac-overlay-panel §1）：盖满鼠标所在那块屏、`.statusBar`、`.nonactivatingPanel` + `canBecomeKey`、不激活本 App、每次打开新建、收起放掉。常规入口盖住菜单栏和程序坞。独立图标打开时面板在程序坞下一层，菜单栏和程序坞都能点，壁纸铺满屏幕，网格按 `visibleFrame` 排。
 - **布局**：一份 JSON 存 `Prefs.launchpadLayout`（注册空串默认值，SettingsArchive 的「设置」一类跟着导出 / 导入和每日备份走；不另开库）。App 按 bundle id 认（没有的按解开链接后的路径）。第一次打开、还没存过布局时：有系统旧启动台库就自动导入（SPEC §5.4），读不到用默认排法（系统 App 在前、`Utilities` 进「其他」文件夹、其余按显示名）。
@@ -741,6 +741,10 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
   合成一格（` / ↓ 挑它的窗口）、更多（缩略图下面写标题、角标、出现前等多久）、悬停全屏钮、滚轮翻排。第 3 批 = 预览所选窗口
   （`WindowPreviewOverlay`，默认关）、按 / 打字搜索（拼音同启动器）、缩略图样式下选中那张每 0.5 秒重截。第 4 批 = 启动器里
   搜窗口（结果多一组「窗口」，`LauncherItem.Kind.window`，↩ 切过去）。四批都在 `switcher-plus-wip`，待手测 HANDTEST「窗口切换器」18–31。
+  **2026-12-22 用户「command+tab 切换的时候，别的软件都能显示，但 kitty tools 打开了页面反而没有」**（分支 `cmd-tab-wip`）：开着「换掉系统的
+  ⌘Tab」时按出来的是我们的切换器，它不列本 App 自己的窗口。改成列（⌥Tab、⌥`、启动器搜窗口、停在自己的程序坞图标上同一处）；顺带把
+  普通窗口的打开收成 `NSApp.bringForward` 一处、「开着没有」收成 `NSWindow.isOpenOrdinary` 一处（最小化的、⌘H 藏起来的也算）。浮层面板照旧不进。
+  手测 HANDTEST「⌘Tab 里切回 Kitty Tools」。
 - **照别家的坑查一遍（2026-12-17 全局优化 C7 ①，没问题、没改代码）**：AltTab 点赞最多的那个 bug（安全输入开着时像 Tab 一直按着、松开修饰键
   关不掉）在我们这里不会有：它是靠事件拦截收 Tab 的按下 / 抬起和修饰键松开，安全输入开着时拦截收不到键盘事件、漏了松开。我们的窗口切换器不建拦截——
   打开靠 Carbon 热键（⌥Tab 的 Tab 不出字、⌘Tab 带 ⌘，安全输入开着时系统照样交出来，HotKey.yieldsToSecureInput 的实测），面板当 key 之后键是送到

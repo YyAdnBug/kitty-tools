@@ -131,7 +131,7 @@ struct ThumbnailRow<Value: Hashable, Thumbnail: View>: View {
             }
           }
         Text(name(value))
-          .font(.system(size: 12, weight: selected ? .semibold : .regular))
+          .font(.system(size: Style.FontSize.caption, weight: selected ? .semibold : .regular))
           .foregroundStyle(selected ? .primary : .secondary)
           .lineLimit(1)
           .fixedSize()
@@ -166,7 +166,7 @@ struct ThumbnailRow<Value: Hashable, Thumbnail: View>: View {
             }
           }
         Text(name(value))
-          .font(.system(size: 12, weight: selected ? .semibold : .regular))
+          .font(.system(size: Style.FontSize.caption, weight: selected ? .semibold : .regular))
           .foregroundStyle(selected ? .primary : .secondary)
           .lineLimit(1)
           .minimumScaleFactor(0.85)
