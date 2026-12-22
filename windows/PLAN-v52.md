@@ -292,7 +292,7 @@
 | 麦克风也没授权：并成一条、只打开麦克风页 | `RecordingAccess.cs:56`、`Rules:277` | 同（`DeniedNoticeMergesWhatWasMissing`） |
 | 没有摄像头：写回关 | `RC:366` | 同 |
 | 开不了：开关不动 | `RC:369` | 同 |
-| 倒数中锁屏、睡眠、被录的屏变了 = 取消 | `ShellRuntime.cs:1924`、`RecordingCountdown.cs:118` | 同（显示器睡眠不听：倒数最多 5 秒，人刚点过） |
+| 倒数中锁屏、睡眠、被录的屏变了 = 取消 | `ShellRuntime.cs:1924`、`RecordingCountdown.cs:118` | 同；只改缩放不算（选区是物理像素，坐标没变），显示器睡眠不听（倒数最多 5 秒，人刚点过） |
 
 ### C2-9 录制中
 
