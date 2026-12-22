@@ -374,6 +374,8 @@ internal sealed partial class SettingsWindow : Window
     private void HideInsteadOfClosing()
     {
         IsClosed = false;
+        // 引导开着就关窗也算走完（mac onboardingClosed）：不收的话下次打开设置它还盖着
+        _closeOnboarding?.Invoke(false);
         if (_boundsChanged)
         {
             _boundsChanged = false;
@@ -1079,7 +1081,7 @@ internal sealed partial class SettingsWindow : Window
         AddHeader(PageHeader("general"));
         if (_firstRun)
         {
-            // 首次安装：盖一层三屏的欢迎引导（SettingsWindow.Onboarding.cs，照 mac OnboardingView），只弹一次。
+            // 首次安装：盖一层两屏的欢迎引导（SettingsWindow.Onboarding.cs，照 mac OnboardingView），没走完的下次接着开。
             _firstRun = false;
             ShowOnboardingWhenReady(firstRun: true);
         }

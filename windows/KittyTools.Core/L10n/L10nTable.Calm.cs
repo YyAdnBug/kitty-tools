@@ -13,5 +13,9 @@ public static partial class L10nTable
         ("灰色剪影，跟着任务栏深浅变色", "A gray silhouette that follows a light or dark taskbar"),
         ("常用是主界面最上面的一排，最多 5 个，托盘的右键菜单里也是它们。拖动、Alt + 上下箭头或右键调整先后，点图钉放进来或移出去。开关关掉的只是主界面上不显示，快捷键、托盘菜单和启动器里照旧有。",
             "Pinned items are the top row of Home, up to 5; the tray’s right-click menu shows the same ones. Drag, press Alt + Up / Down, or right-click to reorder, and click the pin to add or remove one. Turning a switch off only hides the item from Home; its shortcut, the tray menu, and the Launcher still have it."),
+
+        // 第一次打开（mac 的英文说的是 Return；Windows 说「程序」）
+        ("就是这样。以后选一条按回车，就粘贴到正在打字的地方", "That’s it. Pick an item and press Enter to paste it"),
+        ("就是这样，在任何程序里都能按", "That’s it. It works in any app"),
     ];
 }

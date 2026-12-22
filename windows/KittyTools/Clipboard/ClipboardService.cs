@@ -23,6 +23,9 @@ internal sealed class ClipboardService
     private bool _settling;
     private HWND _foregroundAtCopy;
 
+    /// <summary>这一次是 RecordCurrent 叫来的：只记、不触发复制即译。</summary>
+    private bool _quiet;
+
     public static ClipboardService? Instance { get; private set; }
 
     public ClipboardStore Store { get; private set; } = null!;
@@ -108,6 +111,20 @@ internal sealed class ClipboardService
     }
 
     /// <summary>
+    /// 剪贴板里现有的那一条也记下（只在新装第一次开引导时，ShellRuntime；mac ClipboardWatcher.recordCurrent）：引导请他按 Alt + C
+    /// 「看看你复制过什么」，第一次打开不能是空的。平时启动把现有的当看过了（Start 对齐了序号），这里拨成一个不可能的序号、照平时那条路走，
+    /// 隐私标记、疑似密钥、排除的应用这些过滤都在。来源只认写剪贴板的那个窗口，不拿此刻的前台（安装程序、资源管理器）凑数；
+    /// 不是刚复制的，不触发复制即译。
+    /// </summary>
+    public void RecordCurrent()
+    {
+        _ownSequence = -1;
+        _foregroundAtCopy = default;
+        _quiet = true;
+        SettleSoon();
+    }
+
+    /// <summary>
     /// WM_CLIPBOARDUPDATE。不在这里读（issue #68）：CAD 这类程序一次复制分几步写剪贴板，中间忙着不回消息；
     /// 这时打开剪贴板、要它现画一张图（延迟渲染），就会占着剪贴板干等，它下一步打不开剪贴板，图元那一份写不进去，
     /// 粘贴出来只剩图片。所以先等剪贴板稳下来、写入方回到消息循环，再读。
@@ -123,6 +140,12 @@ internal sealed class ClipboardService
 
         // 拿不到写入方的窗口时按复制那一刻的前台算来源（等完再看前台，用户可能已经切走了）。
         _foregroundAtCopy = Foreground.Get();
+        _quiet = false;
+        SettleSoon();
+    }
+
+    private void SettleSoon()
+    {
         if (_settling)
         {
             // 正在等的那一轮会看到序号又变了，接着等。
@@ -280,7 +303,7 @@ internal sealed class ClipboardService
                     Log.Info($"clipboard.record kind=text count={Store.Count}");
                 }
 
-                if (!ownWindow)
+                if (!ownWindow && !_quiet)
                 {
                     TextCopied?.Invoke(text);
                 }

@@ -1,5 +1,5 @@
 // 设置里的探头猫（PLAN-v38 块 6，照 mac Settings/Illustration.swift 的 PeekingCat，mac 2026-12-09 设置焕新 A6）：和 App 图标是同一只，
-// 趴在界面上某样东西的上沿往下看——空列表时趴在分组框上、引导最后一屏趴在快捷键卡片的右上角。调用方把它摆到框沿上：
+// 趴在界面上某样东西的上沿往下看——空列表时趴在分组框上、引导第一屏趴在大键帽上、第二屏趴在快捷键卡片的右上角。调用方把它摆到框沿上：
 // 猫顶到框沿的高度是 EdgeFor(width)，框沿以下那一小截是爪子。
 // 图是 9 层同一块画布（664 × 498，框沿在 460）的透明 PNG（Resources/PeekCat/，在 Mac 上用 tools/peek-cat.swift 从 mac 的分层 PDF 渲出来），
 // 每层一个同样大小的 Image 叠在一起，正好对齐。
@@ -9,6 +9,7 @@
 //   LookAt：指针在框里时瞳孔跟手（横 12、竖 8，画布单位），头慢半拍横移 6、绕脖子转 2°；指针出了框回正
 //   点一下：头缩下去 30 再弹回来，耳朵抖一下，眨一下眼
 //   Nod（引导里打上一个勾）：绕脖子 7° → −2.5° → 0，耳朵跟着晃
+//   Cheer（引导第一屏按过之后）：好奇的眼睛换成眯着的（PLAN-v54，mac mood 换成 happy）
 // 开销：只动几层手递 visual 的位移 / 缩放 / 旋转 / 透明度（合成器里跑），不逐帧重画；一直有的只有眨眼的计时，卸载时停、再进树时起。
 // 系统关了动画效果（Motion.Reduced）时全不动，直接是趴好的样子。装饰，读屏不读。
 // still（PLAN-v47，mac 界面做减法 C2）：面板里「这里还没有东西」的空状态也是它，静静趴在底边（Ui/EmptyState.WithCat）——不冒头、不眨眼、
@@ -52,7 +53,7 @@ internal sealed class PeekingCat
     private readonly double _height;
     /// <summary>画布单位换成 DIP</summary>
     private readonly float _scale;
-    private readonly bool _happy;
+    private bool _happy;
     /// <summary>只静静趴着，什么都不动（面板的空状态：干活的地方不抢眼）</summary>
     private readonly bool _still;
     /// <summary>头组：冒上来 / 缩下去（Translation 的 Y）、点头（绕脖子转）</summary>
@@ -156,6 +157,22 @@ internal sealed class PeekingCat
         head.StartAnimation("RotationAngleInDegrees", Keys(head.Compositor, (0.14, 7f), (0.32, -2.5f), (0.58, 0f)));
         Twitch();
     });
+
+    /// <summary>
+    /// 换成开心的眼睛（mac mood 从 curious 换成 happy）：之后不眨眼、偶尔抖耳。眯着的那一层图读好了才把原来的眼睛藏起来，中间不会没有眼睛。
+    /// </summary>
+    public void Cheer()
+    {
+        if (_happy || _eyes is not { } eyes)
+        {
+            return;
+        }
+
+        _happy = true;
+        var smile = Layer("Happy");
+        smile.ImageOpened += (_, _) => eyes.Visibility = Visibility.Collapsed;
+        _lean.Children.Add(smile);
+    }
 
     /// <summary>指针相对猫眼睛的位置（−1…1）；null = 不在框里，回正。眼睛跟手、头慢半拍（眼睛先到、头后到，看着像在看）</summary>
     public void LookAt(Point? gaze) => Safely(() =>

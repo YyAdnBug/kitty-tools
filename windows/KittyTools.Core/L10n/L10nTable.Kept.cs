@@ -16,8 +16,6 @@ public static partial class L10nTable
         ("只在勾了的日子、这一段时间里提醒。锁屏、睡眠，或者 5 分钟没碰键盘鼠标，算休息过了，回来重新数。", "Only reminds you on the checked days, within this time range. Locking the screen, sleeping, or 5 minutes without touching the keyboard or mouse counts as a break, and the count starts over when you’re back."),
         ("在 GitHub 上新建一个问题（预填环境信息）", "Open a new issue on GitHub with your system info filled in"),
         ("怎么用", "How to Use It"),
-        ("按一下试试", "Give It a Try"),
-        ("插件 · 用得上再勾，以后也能在 设置 › 插件 里添加", "Plugins · optional; you can add them later in Settings › Plugins"),
         ("改按键", "Change keys"),
         ("普通鼠标的滚轮像触控板那样滑着滚；滑多久、一格滚多远都能调", "An ordinary mouse wheel glides like a trackpad; adjust how long it glides and how far each notch goes"),
         ("等着下一条提醒；一条都没有时什么都不跑", "Waits for the next reminder; nothing runs when there are none"),
