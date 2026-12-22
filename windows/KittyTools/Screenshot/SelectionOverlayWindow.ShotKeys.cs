@@ -43,6 +43,24 @@ internal sealed partial class SelectionOverlayWindow
         };
     }
 
+    /// <summary>
+    /// 钮换了名字（识字、翻译跟着方式走，PLAN-v50）：读屏名和悬停提示一起换，之后改快捷键重写提示也用新名字；跨屏变淡着的先记下，不跨了再换上。
+    /// </summary>
+    private void RenameShotButton(Button button, string shotId, string name)
+    {
+        AutomationProperties.SetName(button, name);
+        _shotButtons[shotId] = (button, name);
+        var tip = ShotTip(name, shotId);
+        if (_spanTips.ContainsKey(button))
+        {
+            _spanTips[button] = tip;
+        }
+        else
+        {
+            ToolTipService.SetToolTip(button, tip);
+        }
+    }
+
     private void AttachRebind(Button button, string shotId, string tip)
     {
         if (ShotKeys.Find(shotId) is not { } entry)
@@ -158,7 +176,7 @@ internal sealed partial class SelectionOverlayWindow
         switch (id)
         {
             case "copy":
-                _ = _session.CopySelectionAsync();
+                CopySelection();
                 return true;
             case "save" or "saveAs":
                 _ = _session.SaveSelectionAsync(saveAs: id == "saveAs");
@@ -167,7 +185,7 @@ internal sealed partial class SelectionOverlayWindow
                 _ = PinSelectionAsync();
                 return true;
             case "recognize":
-                _ = _session.RecognizedSelectionAsync();
+                RecognizeSelection();
                 return true;
             case "translate":
                 _ = _session.TranslateSelectionAsync();

@@ -45,6 +45,8 @@ internal sealed partial class SelectionOverlayWindow
         }
 
         CommitText();
+        // 图要换成译文：标着的字对不上了
+        StopPickingText();
         var rect = ScreenshotOutput.SelectionPixels(_screen, _session.Selection);
         if (rect.Width < 2 || rect.Height < 2)
         {
@@ -211,6 +213,12 @@ internal sealed partial class SelectionOverlayWindow
             CancelTranslation();
         }
 
+        // 标着的字贴着原来的选区：选区一动就退出选字（PLAN-v50）
+        if (_pickingText && current != _pickedSelection)
+        {
+            StopPickingText();
+        }
+
         // 卡片只属于翻的那个选区：和换回原文同时收（图马上整块换回原图，不用先换回译文）
         if (_card is not null && current != _cardSelection)
         {
@@ -246,12 +254,12 @@ internal sealed partial class SelectionOverlayWindow
     }
 
     /// <summary>
-    /// 翻译中：选区先压暗一点（白底上白光叠白也看得出），再一条浅白渐变从左扫到右（1.1 s 一轮，缓进缓出）；
+    /// 翻译中、在图上选字的认字中：选区先压暗一点（白底上白光叠白也看得出），再一条浅白渐变从左扫到右（1.1 s 一轮，缓进缓出）；
     /// 减弱动态效果时不扫，只留压暗那一层。
     /// </summary>
     private void DrawTranslating(CanvasDrawingSession ds, RectD selection)
     {
-        if (!_translating)
+        if (!_translating && !(_pickingText && !_textReady))
         {
             return;
         }

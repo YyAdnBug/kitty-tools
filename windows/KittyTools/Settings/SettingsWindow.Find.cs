@@ -46,6 +46,8 @@ internal sealed partial class SettingsWindow
             "general.mirror" when !settings.DailyBackup => "general.backup",
             "general.syncPeers" or "general.syncSettings" when !settings.SyncEnabled || string.IsNullOrEmpty(settings.SyncFolder) => "general.sync",
             "screenshot.historyDays" or "screenshot.historySize" when !settings.ShotHistory => "screenshot.history",
+            // 「叫出晾衣绳」只在截完图挂到晾衣绳上时才有（PLAN-v50）
+            "screenshot.clotheslineReveal" when settings.ShotPlacement != "clothesline" => "screenshot.placement",
             _ => id,
         };
     }

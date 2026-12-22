@@ -3979,21 +3979,32 @@ internal sealed partial class SettingsWindow : Window
         var historyOff = SettingsUi.Row(historyOffLine);
         void ShowHistoryOff(string placement)
             => historyOff.Visibility = placement == "clothesline" && !SettingsService.Current.ShotHistory ? Visibility.Visible : Visibility.Collapsed;
+        Border? clotheslineReveal = null;
         // 停上去页头的预览演截下来的那一张飞去它的去处（mac .previews(.placement)）
         PreviewHover(Anchor("screenshot.placement", AddCard(Thumbnails.Row(T("截完图放哪"), index => PlacementNote(placements[index]),
-            T("角落的缩略图可以拖出、钉图、存储。晾衣绳：鼠标停到屏幕最上沿它就出来，单击拷贝、双击改标注、拖出去发一份，点右上角的叉取下；取下不删历史。"),
+            T("角落的缩略图可以拖出、钉图、存储。晾衣绳：鼠标停到屏幕最上沿它就出来（停在哪一段在下一行选），单击拷贝、双击改标注、拖出去发一份，点右上角的叉取下；取下不删历史。"),
             new[] { T("角落的缩略图"), T("挂到晾衣绳上"), T("都不要") },
             index => Thumbnails.Placement(placements[index]),
             Math.Max(0, Array.IndexOf(placements, SettingsService.Current.ShotPlacement)),
             index =>
             {
                 SettingsService.Current.ShotPlacement = placements[index];
+                // 自己在这里选过的人知道有晾衣绳：角落叠满时不用再介绍（PLAN-v50）
+                SettingsService.Current.ClotheslineHintShown = true;
                 SettingsService.Save();
                 ShowHistoryOff(placements[index]);
+                if (clotheslineReveal is not null)
+                {
+                    ShowClotheslineReveal(clotheslineReveal, placements[index]);
+                    Reveal(clotheslineReveal);
+                }
+
                 RefreshPreview();
             }))));
         ShowHistoryOff(SettingsService.Current.ShotPlacement);
         _content.Children.Add(historyOff);
+        clotheslineReveal = AddClotheslineRevealRow();
+        ShowClotheslineReveal(clotheslineReveal, SettingsService.Current.ShotPlacement);
 
         static string PlacementNote(string placement) => placement switch
         {
@@ -4027,6 +4038,7 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Current.ScreenshotCopyAs = copyKinds[index];
                 SettingsService.Save();
             }, T("选 {0} 文件时，剪贴板里是一个图片文件，和复制一个文件一样：只认文件的跨电脑剪贴板工具也传得过去；只收图像的程序粘不进去。", fileKind)));
+        AddPicksTextRow();
         // 截图圆角（PLAN-v26 S4，D5 = A：框选默认直角，单击整扇窗口跟窗口自己的圆角）：照 mac 一条滑块 0–24、一格 2，右边读数「N 点」，拖到最左写「直角」
         // （原来是 0 / 4 / … / 24 的下拉：mac 同步来的 6、10 这种不在档上的值显示成「直角」）
         static string CornerText(int radius) => radius > 0 ? T("{0} 点", radius) : T("直角");
@@ -4264,6 +4276,7 @@ internal sealed partial class SettingsWindow : Window
                 settings.ScreenshotDelay = delays[index];
                 SettingsService.Save();
             }, T("数完再冻结屏幕、开始框选，工具提示、菜单这类一按键就消失的也截得到。倒数时按 Esc 或点「取消」取消，点「现在截」马上截；快捷键在快捷键页设。")));
+        AddClotheslineDelayRow();
 
         // 框选（PLAN-v26 S1，mac 0.10.0 f638e46f；工具栏位置 PLAN-v12 N4；保持原色 PLAN-v16 S2）
         _content.Children.Add(new Border { Height = 8 });

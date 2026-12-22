@@ -18,6 +18,10 @@ internal static class OcrService
 {
     public static bool HasEngine => PickEngine() is not null;
 
+    /// <summary>装没装能用的识字组件，装着就记住（截图遮罩每次框选要问，建一个引擎十几毫秒；没装的每次重看，装好了马上认得）。</summary>
+    public static bool Installed => _installed || (_installed = HasEngine);
+    private static bool _installed;
+
     /// <summary>挑一个能读设置里第一 / 第二语言的引擎；一个都读不了就新建不出来（返回 null）。</summary>
     public static OcrEngine? PickEngine()
     {
@@ -141,7 +145,7 @@ internal static class OcrService
     }
 
     /// <summary>前 length 个字加「…」；切点正好在一个 emoji（代理对）中间时少取一个，不留半个字符。</summary>
-    private static string Excerpt(string text, int length)
+    internal static string Excerpt(string text, int length)
     {
         if (text.Length <= length)
         {

@@ -36,6 +36,8 @@ internal static class Glyphs
     public const string Screenshot = "\uE924";
     /// <summary>识字（mac text.viewfinder）：一段字。</summary>
     public const string Ocr = "\uF714";
+    /// <summary>在图上选字（mac character.cursor.ibeam）：一个字母挨着 I 形光标。</summary>
+    public const string PickText = "\uE8AC";
     /// <summary>截图翻译（mac translate）：「A字」。</summary>
     public const string Translate = "\uE8C1";
     public const string ScreenshotTranslate = Translate;

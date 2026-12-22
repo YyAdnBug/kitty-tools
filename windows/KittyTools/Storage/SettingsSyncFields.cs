@@ -201,6 +201,10 @@ internal static class SettingsSyncFields
         Number("ShotHistoryMegabytes", s => s.ShotHistoryMegabytes, (s, v) => s.ShotHistoryMegabytes = v);
         Flag("ScreenshotSavesJpeg", s => s.ScreenshotSavesJpeg, (s, v) => s.ScreenshotSavesJpeg = v);
         Flag("ScreenshotSavesOneX", s => s.ScreenshotSavesOneX, (s, v) => s.ScreenshotSavesOneX = v);
+        Flag("ScreenshotPicksText", s => s.ScreenshotPicksText, (s, v) => s.ScreenshotPicksText = v);
+        Text("ClotheslineReveal", s => s.ClotheslineReveal, (s, v) => s.ClotheslineReveal = v ?? "left");
+        fields["ClotheslineRevealDelay"] = new(s => SettingValue.Of(s.ClotheslineRevealDelay),
+            (s, v) => s.ClotheslineRevealDelay = v?.Real ?? Defaults.ClotheslineRevealDelay);
         Flag("ScreenshotCursor", s => s.ScreenshotCursor, (s, v) => s.ScreenshotCursor = v);
         Flag("CaptureHideDesktopIcons", s => s.CaptureHideDesktopIcons, (s, v) => s.CaptureHideDesktopIcons = v);
 

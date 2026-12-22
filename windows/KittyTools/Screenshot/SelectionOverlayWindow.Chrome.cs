@@ -562,6 +562,7 @@ internal sealed partial class SelectionOverlayWindow
     /// </summary>
     internal void BecomeRecorder()
     {
+        StopPickingText();
         CommitText();
         EndSizeEditing(commit: false);
         CloseTranslationCard();
@@ -577,6 +578,10 @@ internal sealed partial class SelectionOverlayWindow
         _shotButtons.Clear();
         _undoButton = null;
         _redoButton = null;
+        _recognizeButton = null;
+        _translateButton = null;
+        _modes = null;
+        _paintedPicking = null;
         _toolChip = null;
         _trayKind = null;
         _toolPainted = false;

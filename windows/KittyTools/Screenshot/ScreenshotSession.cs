@@ -1251,6 +1251,33 @@ internal sealed partial class ScreenshotSession
         await CopyRecognizedTextAsync(screen, Selection);
     }
 
+    /// <summary>在图上选字（PLAN-v50，mac .text）：拷走挑的那几句、记进剪贴板历史、记成上次区域，结束截图。</summary>
+    public void FinishWithText(string text)
+    {
+        if (!HasSelection || SelectionScreen is not { } screen)
+        {
+            return;
+        }
+
+        if (!ClipboardWriter.WriteText(text))
+        {
+            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
+            return;
+        }
+
+        ClipboardService.Instance?.MarkOwnWrite();
+        ClipboardService.Instance?.Store.RecordOwnText(text);
+        if (_editingId is null)
+        {
+            // 从历史里打开改的那张不算「上次截的区域」。
+            SaveLast(GlobalRect(screen, Selection));
+        }
+
+        Finish();
+        NoticeHost.Show(T("已复制"), OcrService.Excerpt(text.Replace('\n', ' '), 30), NoticeTone.Normal);
+        Log.Info("screenshot.pick-text-copied");
+    }
+
     public async Task TranslateSelectionAsync()
     {
         if (!HasSelection || SelectionScreen is not { } screen)

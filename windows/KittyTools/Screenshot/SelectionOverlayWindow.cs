@@ -222,6 +222,11 @@ internal sealed partial class SelectionOverlayWindow : Window
     {
         CompositionTarget.Rendering -= OnRenderingWhileCloaked;
         CancelTranslation();
+        _pickingText = false;
+        _pickGeneration++;
+        CompositionTarget.Rendering -= OnTranslateFrame;
+        _textMask?.Dispose();
+        _textMask = null;
         _timer?.Stop();
         _timer = null;
         _canvas.Draw -= OnDraw;
@@ -412,29 +417,11 @@ internal sealed partial class SelectionOverlayWindow : Window
             return windowPng;
         }
 
-        var selection = _session.Selection;
-        var width = Math.Max(1, (int)Math.Ceiling(selection.Width));
-        var height = Math.Max(1, (int)Math.Ceiling(selection.Height));
         // 抓窗口没成、照旧裁的那条路也按框的形状裁（框是窗口的圆角就裁窗口的，块 4 复查 A9）
-        var corner = SelectionRadius * (float)_scale;
-        using var target = new CanvasRenderTarget(_canvas, width, height, 96);
-        using (var ds = target.CreateDrawingSession())
+        using var target = RenderSelection(_session.Selection, SelectionRadius * (float)_scale);
+        if (target is null)
         {
-            ds.Clear(Windows.UI.Color.FromArgb(0, 0, 0, 0));
-            // 截图圆角（PLAN-v26 S4）：四角透明
-            using var clip = corner > 0
-                ? Microsoft.Graphics.Canvas.Geometry.CanvasGeometry.CreateRoundedRectangle(ds, 0, 0, width, height, corner, corner)
-                : null;
-            using (clip is null ? null : ds.CreateLayer(1, clip))
-            {
-                ds.DrawImage(
-                    _bitmap,
-                    new Windows.Foundation.Rect(0, 0, width, height),
-                    new Windows.Foundation.Rect(selection.X, selection.Y, width, height));
-                AnnotationRenderer.Draw(
-                    ds, _document.Items, _screen, _bitmap,
-                    new PointD(selection.X, selection.Y), 1, _scale, selection);
-            }
+            return null;
         }
 
         try
@@ -454,6 +441,40 @@ internal sealed partial class SelectionOverlayWindow : Window
             Log.Error("screenshot.export-failed", ex);
             return null;
         }
+    }
+
+    /// <summary>
+    /// 冻结帧里选区那一块 + 标注，像素和冻结帧 1:1；corner 是四角裁多大的圆（像素，0 = 直角）。出图、在图上选字认字都用它。
+    /// 冻结帧已经放掉时 null。
+    /// </summary>
+    private CanvasRenderTarget? RenderSelection(RectD selection, float corner)
+    {
+        if (_bitmap is null)
+        {
+            return null;
+        }
+
+        var width = Math.Max(1, (int)Math.Ceiling(selection.Width));
+        var height = Math.Max(1, (int)Math.Ceiling(selection.Height));
+        var target = new CanvasRenderTarget(_canvas, width, height, 96);
+        using var ds = target.CreateDrawingSession();
+        ds.Clear(Windows.UI.Color.FromArgb(0, 0, 0, 0));
+        // 截图圆角（PLAN-v26 S4）：四角透明
+        using var clip = corner > 0
+            ? Microsoft.Graphics.Canvas.Geometry.CanvasGeometry.CreateRoundedRectangle(ds, 0, 0, width, height, corner, corner)
+            : null;
+        using (clip is null ? null : ds.CreateLayer(1, clip))
+        {
+            ds.DrawImage(
+                _bitmap,
+                new Windows.Foundation.Rect(0, 0, width, height),
+                new Windows.Foundation.Rect(selection.X, selection.Y, width, height));
+            AnnotationRenderer.Draw(
+                ds, _document.Items, _screen, _bitmap,
+                new PointD(selection.X, selection.Y), 1, _scale, selection);
+        }
+
+        return target;
     }
 
     /// <summary>
@@ -1063,7 +1084,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         if (_session.Mode != ScreenshotMode.Record)
         {
             // 叫法同 mac 全家：拷贝 / 存储 / 另存为… / 识字并拷贝 / 钉到屏幕（REVIEW R97）
-            actionItems.Add((Glyphs.Ocr, T("识字并拷贝"), T("识字并拷贝"), "recognize", () => _ = _session.RecognizedSelectionAsync()));
+            actionItems.Add((Glyphs.Ocr, T("识字并拷贝"), T("识字并拷贝"), "recognize", RecognizeSelection));
             if (Features.IsOn(Feature.Translate))
             {
                 actionItems.Add((Glyphs.Translate, T("翻译"), T("截图翻译"), "translate", () => _ = _session.TranslateSelectionAsync()));
@@ -1083,8 +1104,23 @@ internal sealed partial class SelectionOverlayWindow : Window
             var button = ShotButton(item.Glyph, item.Tip, item.Name, item.ShotId);
             var run = item.Run;
             button.Click += (_, _) => run();
-            actions.Children.Add(button);
-            if (item.ShotId is "scroll" or "record" || (item.ShotId == "translate" && SettingsService.Current.TranslateScreenshotOverlay))
+            // 识字、翻译右边各一颗 ▾（PLAN-v50，mac 0.12.0；在 .PickText.cs）：换这一次和以后的方式；翻译算不算「跨屏不能用」跟着方式走（RefreshModes）
+            if (item.ShotId == "recognize")
+            {
+                _recognizeButton = button;
+            }
+            else if (item.ShotId == "translate")
+            {
+                _translateButton = button;
+            }
+
+            actions.Children.Add(item.ShotId switch
+            {
+                "recognize" when CanPickText => CaretPair(button, ToolbarButton(Glyphs.ChevronDown, T("识字的方式"), T("识字的方式")), ShowRecognizeMenu),
+                "translate" => CaretPair(button, ToolbarButton(Glyphs.ChevronDown, T("翻译的方式"), T("翻译的方式")), ShowTranslateMenu),
+                _ => button,
+            });
+            if (item.ShotId is "scroll" or "record")
             {
                 _singleScreenButtons.Add(button);
             }
@@ -1095,22 +1131,9 @@ internal sealed partial class SelectionOverlayWindow : Window
         if (_session.Mode != ScreenshotMode.Record)
         {
             actions.Children.Add(Separator());
-            // 存储 30 宽、▾ 14 宽 9 号次要色、两颗贴着（mac EditorToolbar，PLAN-v42）
-            var save = ShotButton(Glyphs.Save, T("存储"), T("存储"), "save", width: 30);
+            var save = ShotButton(Glyphs.Save, T("存储"), T("存储"), "save");
             save.Click += (_, _) => _ = _session.SaveSelectionAsync(saveAs: false);
-            var saveMenu = ShotButton(Glyphs.ChevronDown, T("更多存储选项"), T("更多存储选项"), "saveAs", width: 14);
-            if (saveMenu.Content is FontIcon chevron)
-            {
-                chevron.FontSize = 9;
-                chevron.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-                chevron.Foreground = new SolidColorBrush(Theme.Shot.HudSecondaryLabel);
-            }
-
-            saveMenu.Click += (_, _) => ShowSaveMenu(saveMenu);
-            var savePair = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 0 };
-            savePair.Children.Add(save);
-            savePair.Children.Add(saveMenu);
-            actions.Children.Add(savePair);
+            actions.Children.Add(CaretPair(save, ShotButton(Glyphs.ChevronDown, T("更多存储选项"), T("更多存储选项"), "saveAs"), ShowSaveMenu));
             actions.Children.Add(Separator());
         }
 
@@ -1136,7 +1159,7 @@ internal sealed partial class SelectionOverlayWindow : Window
                     Foreground = new SolidColorBrush(OnShotAccent),
                 },
                 T("拷贝（Enter · 双击选区）"), T("拷贝"));
-            done.Click += (_, _) => _ = _session.CopySelectionAsync();
+            done.Click += (_, _) => CopySelection();
             AttachRebind(done, "copy", T("拷贝（Enter · 双击选区）"));
             // ✕ 和拷贝之间 4（mac setCustomSpacing(4, after: cancel)；栈的间距是 2）
             done.Margin = new Thickness(2, 0, 0, 0);
@@ -1212,7 +1235,7 @@ internal sealed partial class SelectionOverlayWindow : Window
 
     private void ShowSaveMenu(FrameworkElement anchor)
     {
-        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.Bottom };
+        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
         // 「存储到「文件夹名」」、键读截图时的键（mac ShotKey.save.label，REVIEW R97：原来写死 Ctrl+S / Ctrl+Shift+S）
         var keys = SettingsService.Current.ScreenshotKeys;
         var folder = Path.GetFileName(ScreenshotOutput.SaveFolder.TrimEnd(Path.DirectorySeparatorChar));
@@ -1672,6 +1695,12 @@ internal sealed partial class SelectionOverlayWindow : Window
             _style = AnnotationStyle.Remembered(SettingsService.Current.ScreenshotToolStyles, kind);
         }
 
+        if (chosen is not null)
+        {
+            // 选了工具：拖动是画标注了，退出选字
+            StopPickingText();
+        }
+
         _tool = chosen;
         _document.SelectedId = null;
         if (chosen is not null && _cropping)
@@ -1729,10 +1758,20 @@ internal sealed partial class SelectionOverlayWindow : Window
     /// <summary>工具钮的前景是按哪个工具上的色（重建工具栏时清掉 _toolPainted）。</summary>
     private bool _toolPainted;
     private AnnotationKind? _paintedTool;
+    private bool? _paintedPicking;
 
     /// <summary>当前工具（品牌粉实心底）、样式托盘、撤销 / 重做可用状态。</summary>
     private void UpdateToolbarChrome()
     {
+        StopPickingIfAnnotationsChanged();
+        RefreshModes();
+        // 正在图上选字：识字钮染强调色（mac update(picking:)）
+        if (_paintedPicking != _pickingText && _recognizeButton?.Content is FontIcon recognize)
+        {
+            _paintedPicking = _pickingText;
+            recognize.Foreground = new SolidColorBrush(_pickingText ? Accent : Theme.Shot.HudLabel);
+        }
+
         // 拖框时每挪一下都会来：工具没换就不换前景（每次 new 画刷会让整个工具栏重新合成一遍，issue #80）
         if (!_toolPainted || _paintedTool != _tool)
         {
@@ -1861,6 +1900,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         {
             DrawTranslating(ds, own);
             DrawAnnotations(sender, ds, own, width, height);
+            DrawPickedText(ds);
             DrawTextEditor(ds);
             DrawSelection(ds, own);
             DrawGuides(ds, own, width, height);
@@ -2025,6 +2065,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         _cropDraft = null;
         if (on)
         {
+            StopPickingText();
             if (_tool is not null)
             {
                 SelectTool(null);
@@ -2350,6 +2391,18 @@ internal sealed partial class SelectionOverlayWindow : Window
         _lastPressPoint = point;
         var pressedBend = _bendPressed;
         _bendPressed = null;
+        if (_pickingText)
+        {
+            // 在图上选字：选区里只管选字；按到外面先退出选字，这一下照常（PLAN-v50）
+            if (PressPickedText(point, doubleClick))
+            {
+                e.Handled = true;
+                return;
+            }
+
+            StopPickingText();
+        }
+
         // 跨屏的选区（PLAN-v30 §4 = PLAN-v24 C3）：别的屏上那一段也能拖边、挪选区；标注只在选区那块屏、而且不跨屏时（X2）
         var own = _session.HasSelection && (_session.SelectionScreen == _screen || _session.Spans);
         var area = _session.LocalTo(_screen);
@@ -2533,6 +2586,12 @@ internal sealed partial class SelectionOverlayWindow : Window
     /// </summary>
     private void OnRightClick()
     {
+        // 选字时选区里的右键出「拷贝 / 全选 / 退出选字」，不回到待选
+        if (ShowPickedTextMenu(_cursor))
+        {
+            return;
+        }
+
         if (!_session.HasSelection || _session.Mode is ScreenshotMode.Ocr or ScreenshotMode.Translate)
         {
             _session.Finish();
@@ -2760,6 +2819,12 @@ internal sealed partial class SelectionOverlayWindow : Window
             _toolbarOrigin = null;
         }
 
+        if (_drag == DragKind.PickText)
+        {
+            DragPickedText();
+            return;
+        }
+
         if (_drag == DragKind.Crop)
         {
             _cropDraft = RegionMath.Drawn(_pressed, point, _session.Selection, null, false);
@@ -2834,6 +2899,16 @@ internal sealed partial class SelectionOverlayWindow : Window
     {
         if (_drag == DragKind.None)
         {
+            return;
+        }
+
+        if (_drag == DragKind.PickText)
+        {
+            _picker.Release();
+            _drag = DragKind.None;
+            _canvas.ReleasePointerCaptures();
+            UpdateCursor();
+            e.Handled = true;
             return;
         }
 
@@ -3151,6 +3226,13 @@ internal sealed partial class SelectionOverlayWindow : Window
             return;
         }
 
+        // 在图上选字：Ctrl+C / Ctrl+A 归字，方向键、Delete 这些不做事
+        if (PickTextKey(e.Key, control, alt, shift))
+        {
+            e.Handled = true;
+            return;
+        }
+
         // 截图时的键（PLAN-v18 S3，设置 › 快捷键「截图时」能改）：十种工具、出图、长截图、录屏、裁剪、撤销重做、上次区域、取色
         var modifiers = (control ? HotKeyModifiers.Control : 0) | (alt ? HotKeyModifiers.Alt : 0) | (shift ? HotKeyModifiers.Shift : 0);
         if (!ShotKeys.IsReserved(new ShotKeyBinding((uint)e.Key, modifiers)) &&
@@ -3195,10 +3277,10 @@ internal sealed partial class SelectionOverlayWindow : Window
 
                 break;
             case Windows.System.VirtualKey.Escape:
-                // 照 mac：取色 → 列着放不下的段的译文卡片 → 打字中的文字 → 选中的标注 → 选中的工具 → 退出截图（免得一下把画好的标注全丢了）。
+                // 照 mac：取色 → 选中的字 / 选字 → 列着放不下的段的译文卡片 → 打字中的文字 → 选中的标注 → 选中的工具 → 退出截图（免得一下把画好的标注全丢了）。
                 // 有选区、没选工具时按一下就退出，不先清选区（0.1.0 用户反馈：以前要按两下）。只有一条译文窄栏时不拦 Esc。
                 e.Handled = true;
-                if (CancelPicking())
+                if (CancelPicking() || EscapePickingText())
                 {
                 }
                 else if (_card is not null && _cardLeftovers > 0)
@@ -3272,7 +3354,7 @@ internal sealed partial class SelectionOverlayWindow : Window
                 }
                 else
                 {
-                    _ = _session.CopySelectionAsync();
+                    CopySelection();
                 }
 
                 break;
@@ -3416,16 +3498,22 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         foreach (var button in _toolButtons.Select(entry => entry.Button).Concat(_singleScreenButtons))
         {
-            button.Opacity = spans ? 0.4 : 1;
-            if (spans)
-            {
-                _spanTips[button] = ToolTipService.GetToolTip(button);
-                ToolTipService.SetToolTip(button, ScreenshotSession.SpanRefusal);
-            }
-            else if (_spanTips.Remove(button, out var tip))
-            {
-                ToolTipService.SetToolTip(button, tip);
-            }
+            DimForSpan(button, spans);
+        }
+    }
+
+    /// <summary>一颗钮跨屏时变淡、悬停说为什么；不跨了换回原来的提示。</summary>
+    private void DimForSpan(Button button, bool dim)
+    {
+        button.Opacity = dim ? 0.4 : 1;
+        if (dim)
+        {
+            _spanTips[button] = ToolTipService.GetToolTip(button);
+            ToolTipService.SetToolTip(button, ScreenshotSession.SpanRefusal);
+        }
+        else if (_spanTips.Remove(button, out var tip))
+        {
+            ToolTipService.SetToolTip(button, tip);
         }
     }
 
@@ -3577,6 +3665,8 @@ internal sealed partial class SelectionOverlayWindow : Window
                 return HandleCursor(_dragHandle);
             case DragKind.Resize:
                 return EdgeCursor(_handle);
+            case DragKind.PickText:
+                return InputSystemCursorShape.IBeam;
             case DragKind.Draw or DragKind.Pending or DragKind.Annotate:
                 return _tool == AnnotationKind.Text ? InputSystemCursorShape.IBeam : InputSystemCursorShape.Cross;
         }
@@ -3585,6 +3675,11 @@ internal sealed partial class SelectionOverlayWindow : Window
         if ((_session.SelectionScreen != _screen && !_session.Spans) || !_session.HasSelection || _textEditor is not null)
         {
             return _textEditor is not null ? InputSystemCursorShape.Arrow : InputSystemCursorShape.Cross;
+        }
+
+        if (_pickingText)
+        {
+            return OverPickedText ? InputSystemCursorShape.IBeam : InputSystemCursorShape.Arrow;
         }
 
         var point = _cursor;
@@ -3653,6 +3748,8 @@ internal sealed partial class SelectionOverlayWindow : Window
         ResizeAnnotation,
         /// <summary>裁剪开着时在选区里拖框（F11）。</summary>
         Crop,
+        /// <summary>在图上选字时按在字上拖着选（PLAN-v50）。</summary>
+        PickText,
     }
 
     [LibraryImport("dwmapi.dll")]
