@@ -76,14 +76,14 @@ internal sealed partial class SettingsWindow
             var note = new TextBlock
             {
                 Text = SyncServerExplanation,
-                FontSize = 12,
+                FontSize = Theme.Size.Caption,
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = Theme.SecondaryText(),
             };
             var insecure = new TextBlock
             {
                 Text = T("这个地址没加密（http），密码和同步的内容在网上都是明文的"),
-                FontSize = 12,
+                FontSize = Theme.Size.Caption,
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = Theme.Caution(),
                 Visibility = Visibility.Collapsed,

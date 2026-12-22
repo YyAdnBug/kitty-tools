@@ -131,7 +131,7 @@ internal sealed partial class SettingsWindow
         {
             _content.Children.Add(SettingsUi.Card(T("还没有自己的脚本"), T("用查天气的例子新建一个"),
                 Action(T("用例子新建"), NewScriptExample),
-                info: T("在启动器里输「tq 空格 北京」就能跑；或者点上面的「新建脚本」选好语言和结果方式。")));
+                info: T("建好在启动器里输「tq 空格 北京」就能跑；或者点上面的「新建脚本」选好语言和结果方式。")));
         }
 
         // 另加的文件夹（只读）：一个一行，下面一行「其他文件夹」带「添加文件夹…」（mac 同一个框里）
@@ -195,14 +195,8 @@ internal sealed partial class SettingsWindow
             }
         }
 
-        // 页脚只留后果那一句（PLAN-v28 X6），其余进它后面的 ⓘ
-        var safety = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(2, 0, 2, 4) };
-        var safetyText = (TextBlock)SettingsUi.Footnote(T("脚本以你的身份运行、能用 Kitty Tools 已有的权限，只放信得过的。"));
-        safetyText.Margin = new Thickness(0);
-        safety.Children.Add(safetyText);
-        safety.Children.Add(SettingsUi.InfoButton(T("脚本的权限"),
-            T("从网上下载的，第一次运行前会先给你看一眼全文。脚本文件不跟着同步，也不进设置的导出；别名和开关跟着导出导入走。")));
-        _content.Children.Add(safety);
+        // 页脚只留后果那一句（mac ScriptsSection）：第一次运行前先看全文在「启用脚本命令」的 ⓘ 里，跟不跟同步在「怎么写脚本」的最后一节
+        _content.Children.Add(SettingsUi.Footnote(T("脚本以你的身份运行、能用 Kitty Tools 已有的权限，只放信得过的。")));
     }
 
     /// <summary>
@@ -226,7 +220,7 @@ internal sealed partial class SettingsWindow
         var text = new TextBlock
         {
             Text = T("把别人给的脚本文件拖到这里导入（导入前先看一眼全文）"),
-            FontSize = 12,
+            FontSize = Theme.Size.Caption,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center,
@@ -408,10 +402,10 @@ internal sealed partial class SettingsWindow
         {
             var item = new StackPanel { Spacing = 3 };
             var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            head.Children.Add(new TextBlock { Text = name, FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = 12, Foreground = new SolidColorBrush(Theme.AccentTextColor), VerticalAlignment = VerticalAlignment.Center });
+            head.Children.Add(new TextBlock { Text = name, FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = Theme.Size.Code, Foreground = new SolidColorBrush(Theme.AccentTextColor), VerticalAlignment = VerticalAlignment.Center });
             head.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.Medium });
             item.Children.Add(head);
-            item.Children.Add(new TextBlock { Text = detail, FontSize = 12, Foreground = Theme.SecondaryText(), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+            item.Children.Add(new TextBlock { Text = detail, FontSize = Theme.Size.Caption, Foreground = Theme.SecondaryText(), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
             AutomationProperties.SetName(item, $"{name}，{title}：{detail}");
             Line(item);
         }
@@ -453,7 +447,7 @@ internal sealed partial class SettingsWindow
             Child = new TextBlock
             {
                 Text = number.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                FontSize = 12,
+                FontSize = Theme.Size.Caption,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = new SolidColorBrush(Theme.OnAccentColor),
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -462,7 +456,7 @@ internal sealed partial class SettingsWindow
         };
         var texts = new StackPanel { Spacing = 2 };
         texts.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap });
-        texts.Children.Add(new TextBlock { Text = detail, FontSize = 12, Foreground = Theme.SecondaryText(), TextWrapping = TextWrapping.Wrap });
+        texts.Children.Add(new TextBlock { Text = detail, FontSize = Theme.Size.Caption, Foreground = Theme.SecondaryText(), TextWrapping = TextWrapping.Wrap });
         var row = new Grid { ColumnSpacing = 10 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -525,7 +519,7 @@ internal sealed partial class SettingsWindow
         {
             Text = text,
             FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-            FontSize = 12,
+            FontSize = Theme.Size.Code,
             LineHeight = 18,
             TextWrapping = TextWrapping.Wrap,
             IsTextSelectionEnabled = true,

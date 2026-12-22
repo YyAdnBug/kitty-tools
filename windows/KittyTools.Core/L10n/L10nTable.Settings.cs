@@ -1032,5 +1032,9 @@ public static partial class L10nTable
         ("停在胶囊上自动展开", "Expand when hovering over the capsule"),
         ("关着时停上去只鼓起一点、点一下才展开；打开后顶部胶囊挂着东西时，指针停一下就展开成卡片。",
             "When off, hovering only bulges it slightly and you click to expand; when on, if something is showing in the top capsule, a brief hover expands it into a card."),
+        // 设置窗跟上 mac 0.12.0（PLAN-v53；mac 表里有的照用，只写 Windows 说法不一样的）
+        ("图片进历史后在这台电脑上识别里面的文字，搜索时也搜它；不上传。", "Text in saved images is recognized on this PC, so search finds it too. Nothing is uploaded."),
+        ("在表里右键一行，选「在主界面显示」：点托盘图标打开的主界面里多一格，点它就跑这条命令。",
+            "Right-click a row and choose Show in Home: Home, which opens from the tray icon, gets a tile that runs the command."),
     ];
 }

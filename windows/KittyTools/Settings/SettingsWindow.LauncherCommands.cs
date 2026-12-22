@@ -129,10 +129,13 @@ internal sealed partial class SettingsWindow
     /// 命令和别名（mac LauncherCommandsSection）：整张表一个框——搜索框一行，筛选（分段 + 「只看开着的」）一行，「改别名…」进来时
     /// 「只列出了「x」 显示全部」一行，一行列头「名称 / 别名 / 快捷键 / 启用」，各组名（12 半粗、三级字色）和各行，行间细线；
     /// 页脚平时一句，有别名撞了时换成说先后的那句（复查启动器 12、L964–L967）。
+    /// 推进来时第一屏先建 8 行（「我的脚本」空着时那一组占两行，7 行），往下每批最多 5 行（PLAN-v53，mac LauncherCommandsPage）；筛选、查重总是用完整的表。
     /// </summary>
     private void BuildLauncherCommands()
     {
-        AddSubpageHeader("launcher", "commands", T("改在启动器里要打的词，关掉用不上的"), gated: false);
+        // 表里右键的「在主界面显示」看不见：页头行尾 ⓘ 里说一句（mac）
+        AddSubpageHeader("launcher", "commands", T("改在启动器里要打的词，关掉用不上的"), gated: false,
+            trailing: SettingsUi.InfoButton(T("在主界面显示"), T("在表里右键一行，选「在主界面显示」：点托盘图标打开的主界面里多一格，点它就跑这条命令。")));
 
         var search = new TextBox { PlaceholderText = T("按名字或别名找"), Text = _commandFilter };
         AutomationProperties.SetName(search, T("搜索命令"));
@@ -169,6 +172,7 @@ internal sealed partial class SettingsWindow
         var footnote = (TextBlock)SettingsUi.Footnote(string.Empty);
         _commandFootnote = footnote;
         _content.Children.Add(footnote);
+        var fillRound = 0;
         void Fill()
         {
             table.Children.Clear();
@@ -221,6 +225,8 @@ internal sealed partial class SettingsWindow
 
             table.Children.Add(CommandLine(CommandHeader()));
             var any = false;
+            var emptyMine = false;
+            var rowBuilders = new List<Action>();
             foreach (var (title, rows, kind) in groups)
             {
                 if (_commandOnly is null && _commandGroup != 0 && _commandGroup != kind)
@@ -233,6 +239,7 @@ internal sealed partial class SettingsWindow
                 if (kind == 1 && shown.Count == 0 && !rows.Any() && _commandOnly is null && filter.Length == 0 && !_commandOnlyOn && SettingsService.Current.LauncherScripts)
                 {
                     any = true;
+                    emptyMine = true;
                     table.Children.Add(CommandLine(GroupTitle(title)));
                     var example = new Button { Content = T("用例子新建") };
                     example.Click += (_, _) => NewScriptExample();
@@ -252,10 +259,17 @@ internal sealed partial class SettingsWindow
                 }
 
                 any = true;
-                table.Children.Add(CommandLine(GroupTitle(title)));
                 foreach (var row in shown)
                 {
-                    table.Children.Add(CommandRow(row, settings, scripts.GetValueOrDefault(row.Id)));
+                    rowBuilders.Add(() =>
+                    {
+                        if (ReferenceEquals(row, shown[0]))
+                        {
+                            table.Children.Add(CommandLine(GroupTitle(title)));
+                        }
+
+                        table.Children.Add(CommandRow(row, settings, scripts.GetValueOrDefault(row.Id)));
+                    });
                 }
             }
 
@@ -266,7 +280,42 @@ internal sealed partial class SettingsWindow
                 table.Children.Add(CommandLine(new TextBlock { Text = empty, Foreground = Theme.SecondaryText() }));
             }
 
-            MarkAliasConflicts();
+            // 第一批当场建；后面的推进来时一批一批补（Later），筛选、录完快捷键重建时一次建全。补着的时候又筛了，这一轮剩下的不建了
+            var round = ++fillRound;
+            var next = 0;
+            foreach (var count in SettingsBatches.Rows(rowBuilders.Count, emptyMine ? 7 : 8, 5))
+            {
+                var from = next;
+                next += count;
+                void Build()
+                {
+                    if (round != fillRound)
+                    {
+                        return;
+                    }
+
+                    foreach (var build in rowBuilders.GetRange(from, count))
+                    {
+                        build();
+                    }
+
+                    MarkAliasConflicts();
+                }
+
+                if (from == 0)
+                {
+                    Build();
+                }
+                else
+                {
+                    Later(Build);
+                }
+            }
+
+            if (rowBuilders.Count == 0)
+            {
+                MarkAliasConflicts();
+            }
         }
 
         search.TextChanged += (_, _) =>
@@ -292,7 +341,7 @@ internal sealed partial class SettingsWindow
         static TextBlock GroupTitle(string title)
         {
             // 组名（mac 11 半粗三级字色 → Windows 12），读屏当小标题
-            var text = new TextBlock { Text = title, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Theme.TertiaryText() };
+            var text = new TextBlock { Text = title, FontSize = Theme.Size.Caption, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Theme.TertiaryText() };
             AutomationProperties.SetHeadingLevel(text, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level3);
             return text;
         }
@@ -320,7 +369,7 @@ internal sealed partial class SettingsWindow
         var header = CommandGrid();
         foreach (var (text, column) in new[] { (T("名称"), 0), (T("别名"), 1), (T("快捷键"), 2), (T("启用"), 3) })
         {
-            var label = new TextBlock { Text = text, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Theme.SecondaryText() };
+            var label = new TextBlock { Text = text, FontSize = Theme.Size.Caption, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Theme.SecondaryText() };
             if (column == 3)
             {
                 label.HorizontalAlignment = HorizontalAlignment.Right;
@@ -355,12 +404,12 @@ internal sealed partial class SettingsWindow
         var own = script is { IsBundled: false } ? script : null;
         var grid = CommandGrid();
         grid.Opacity = on ? 1 : 0.55;
-        var iconProblem = new TextBlock { FontSize = 11, Foreground = Theme.Caution(), TextTrimming = TextTrimming.CharacterEllipsis, Visibility = Visibility.Collapsed };
+        var iconProblem = new TextBlock { FontSize = Theme.Size.Caption, Foreground = Theme.Caution(), TextTrimming = TextTrimming.CharacterEllipsis, Visibility = Visibility.Collapsed };
         var title = new TextBlock { Text = CommandTitle(row), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         var titleLine = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { title } };
         if (own is not null)
         {
-            titleLine.Children.Add(new TextBlock { Text = own.FileName, FontSize = 11, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+            titleLine.Children.Add(new TextBlock { Text = own.FileName, FontSize = Theme.Size.Caption, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
         }
 
         var texts = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center, Children = { titleLine, iconProblem } };
@@ -441,7 +490,7 @@ internal sealed partial class SettingsWindow
         Grid.SetColumn(toggle, 3);
         grid.Children.Add(toggle);
 
-        var problem = new TextBlock { FontSize = 11, Foreground = Theme.Caution(), TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Right, Visibility = Visibility.Collapsed };
+        var problem = new TextBlock { FontSize = Theme.Size.Caption, Foreground = Theme.Caution(), TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Right, Visibility = Visibility.Collapsed };
         var body = new StackPanel { Spacing = 4 };
         body.Children.Add(grid);
         body.Children.Add(problem);

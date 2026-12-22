@@ -92,7 +92,7 @@ internal sealed partial class SettingsWindow
                 Text = T("这个构建没有内置智谱 key：要使用免费的智谱，请点进去填自己的 API Key。"),
                 Foreground = Theme.SecondaryText(),
                 TextWrapping = TextWrapping.Wrap,
-                FontSize = 12,
+                FontSize = Theme.Size.Caption,
             });
         }
 
@@ -273,7 +273,7 @@ internal sealed partial class SettingsWindow
         {
             Width = 44,
             TextAlignment = TextAlignment.Right,
-            FontSize = 12,
+            FontSize = Theme.Size.Caption,
             FontWeight = FontWeights.Medium,
             VerticalAlignment = VerticalAlignment.Center,
             Text = $"{settings.TranslateFontScale:P0}",
@@ -468,7 +468,7 @@ internal sealed partial class SettingsWindow
             }
 
             // WinUI 的 MenuFlyout 没有分节标题：用一行不能点的小字代替（mac Section）
-            menu.Items.Add(new MenuFlyoutItem { Text = title, IsEnabled = false, FontSize = 12 });
+            menu.Items.Add(new MenuFlyoutItem { Text = title, IsEnabled = false, FontSize = Theme.Size.Caption });
             foreach (var kind in kinds)
             {
                 // 智谱的默认名带着「（免费）」：已经在「免费」那一节里了
@@ -613,8 +613,8 @@ internal sealed partial class SettingsWindow
         SetBack(T("翻译"), T("返回翻译设置"), () => CloseServiceDetail());
 
         // 页头：40 的服务图标 + 名称 + 状态（改了就跟着变）
-        var title = new TextBlock { Text = TranslateKinds.DisplayName(service.Name), FontSize = 20, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-        var status = new TextBlock { FontSize = 13, TextWrapping = TextWrapping.Wrap };
+        var title = new TextBlock { Text = TranslateKinds.DisplayName(service.Name), FontSize = Theme.Size.Heading, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+        var status = new TextBlock { FontSize = Theme.Size.Body, TextWrapping = TextWrapping.Wrap };
         void RefreshStatus()
         {
             var (text, problem) = ServiceStatus(store, service);
@@ -883,7 +883,7 @@ internal sealed partial class SettingsWindow
         var resultIcon = new FontIcon { FontSize = 13, Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
         var resultText = new TextBlock
         {
-            FontSize = 12,
+            FontSize = Theme.Size.Caption,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
             MaxWidth = 360,

@@ -69,11 +69,11 @@ internal static class ShortcutsSheet
         tile.VerticalAlignment = VerticalAlignment.Top;
         header.Children.Add(tile);
         var text = new StackPanel { Spacing = 2 };
-        text.Children.Add(new TextBlock { Text = T("快捷键速查"), FontSize = 20, FontWeight = FontWeights.SemiBold });
+        text.Children.Add(new TextBlock { Text = T("快捷键速查"), FontSize = Theme.Size.Heading, FontWeight = FontWeights.SemiBold });
         text.Children.Add(new TextBlock
         {
             Text = T("标着「全局」的在任何程序里都能按，可到 设置 › 快捷键 里改；其余是面板和设置窗里的按键。"),
-            FontSize = 13,
+            FontSize = Theme.Size.Body,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
         });

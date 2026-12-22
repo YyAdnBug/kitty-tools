@@ -376,6 +376,22 @@ internal static class SettingsUi
         return card;
     }
 
+    /// <summary>只有一颗按钮的一行，行尾一个 ⓘ（mac HStack + Spacer + InfoButton，「清空使用记录…」）：按钮在左，指针停在这一行才露出 ⓘ。</summary>
+    public static Border ActionRow(Button button, string info)
+    {
+        var about = InfoButton(button.Content as string ?? string.Empty, info);
+        about.HorizontalAlignment = HorizontalAlignment.Right;
+        var line = new Grid { ColumnSpacing = 8 };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        line.Children.Add(button);
+        Grid.SetColumn(about, 1);
+        line.Children.Add(about);
+        var row = Row(line);
+        RevealsInfo(row, about);
+        return row;
+    }
+
     /// <summary>这一块是不是一行：Card() 建的卡本身，或推进行外面那个按钮（里面是一张卡）。</summary>
     private static Border? RowCard(UIElement element) => element switch
     {
@@ -1059,6 +1075,42 @@ internal static class SettingsUi
         button.Resources["ButtonBorderBrushPointerOver"] = clear;
         button.Resources["ButtonBorderBrushPressed"] = clear;
         button.Resources["ButtonBorderBrushDisabled"] = clear;
+    }
+
+    /// <summary>
+    /// 声音设置行行尾的「试听」图标钮（mac AuditionButton：快门声、外来提示、提醒的提示音共用）：放的是真的声音，不走专注、录制、锁屏时不出声的那条路。
+    /// 无边框、次要字色，点一下强调色亮 0.35 s（系统关了动画效果时不亮；mac 同时放大一点，Windows 全 App 不做「从小放到大」）；没声音可放时灰着。
+    /// </summary>
+    public static Button Audition(string name, Action play)
+    {
+        var symbol = new FontIcon { Glyph = "\uE767", FontSize = 14, Foreground = Theme.SecondaryText() };
+        var button = new Button
+        {
+            Content = symbol,
+            Padding = new Thickness(5),
+            MinWidth = 0,
+            MinHeight = 0,
+            BorderThickness = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        Plain(button);
+        AutomationProperties.SetName(button, name);
+        ToolTipService.SetToolTip(button, name);
+        // 字形自己带着颜色，停用时不会跟着按钮变淡
+        button.IsEnabledChanged += (_, _) => symbol.Opacity = button.IsEnabled ? 1 : DisabledOpacity;
+        button.Click += async (_, _) =>
+        {
+            play();
+            if (Motion.Reduced)
+            {
+                return;
+            }
+
+            symbol.Foreground = new SolidColorBrush(Theme.AccentColor);
+            await Task.Delay(350);
+            symbol.Foreground = Theme.SecondaryText();
+        };
+        return button;
     }
 
     /// <summary>

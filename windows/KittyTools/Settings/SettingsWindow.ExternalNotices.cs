@@ -212,8 +212,13 @@ internal sealed partial class SettingsWindow
             SettingsService.Save();
             ReminderSound.Play(id, preview: true, limitSeconds: PublicLinkRules.SoundSeconds);
         };
+        // 试听（mac AuditionButton，PLAN-v53）：放的是选着的那一声；「不响」时灰着
+        var audition = SettingsUi.Audition(T("试听"), () => ReminderSound.Play(ids[index], preview: true, limitSeconds: PublicLinkRules.SoundSeconds));
+        audition.IsEnabled = ids[index].Length > 0;
+        combo.SelectionChanged += (_, _) => audition.IsEnabled = combo.SelectedIndex >= ids.Count || combo.SelectedIndex >= 0 && ids[combo.SelectedIndex].Length > 0;
+        var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { audition, combo } };
         // mac 选文件面板上那句「…最多放 5 秒」（复查 C §7.2 #130）：FileOpenPicker 没有说明，写进这一行
         return AddCard(SettingsUi.Card(T("提示音"),
-            T("网址里带 sound=1 的提示才响；自己选的音频（20 MB 以内）提示出来时最多放 {0} 秒", (int)PublicLinkRules.SoundSeconds), combo));
+            T("网址里带 sound=1 的提示才响；自己选的音频（20 MB 以内）提示出来时最多放 {0} 秒", (int)PublicLinkRules.SoundSeconds), controls));
     }
 }

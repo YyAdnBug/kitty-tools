@@ -1,7 +1,8 @@
 // 设置窗换页（PLAN-v53，照 mac 0.12.0 SettingsNavigation、LaterSections、SettingsPageCache）：
 // - 点侧栏一行：这一刻只挪选中块，16 ms 后才建右边的页；等着的时候又点了别的，只建最后点的那一页（Core SettingsPick）。别处直接换页以它为准。
 // - 换页、推进、返回都瞬时：不淡入、不滑入。
-// - 长的页（剪贴板、快捷键）先建第一屏那几组，往下的一批一批隔 16 ms 补（Later）；同一页重建、要落到某一行、开着读屏、窗口不在前台时一次建全。
+// - 长的页（剪贴板、快捷键、资源管理器右键、「命令和别名」、一条提醒）先建第一屏那几组，往下的一批一批隔 16 ms 补（Later）；
+//   同一处重建、返回、要落到某一行、开着读屏、窗口不在前台时一次建全。
 // - 剪贴板、快捷键这两页（控件最多）切走后先放着：30 秒内切回来原样挂上、停在原来滚到的地方；最多放一张，设置存过一次（控件是照当时的值建的，
 //   不是绑定）、换了外观、窗口藏起来或最小化就丢掉。
 // - 「上次停在哪一页」不在换页时存：关窗、设置窗失去前台、退出时才存（存一次设置，热键、各功能的开关都要跟着查一遍，压在点下去的那一下里）。
@@ -198,7 +199,8 @@ internal sealed partial class SettingsWindow
                 _subpage = null;
             }
 
-            _batches = arriving && !whole && !sheet && !BuildsAtOnce && _active && AppWindow.IsVisible && !ScreenReader.IsOn;
+            // 换到这一页、推进一个子页时才分批；返回要滚回原来的地方、同一处重建要停在手底下，都一次建全
+            _batches = (arriving || RouteDepth() > _builtDepth) && !whole && !sheet && !BuildsAtOnce && _active && AppWindow.IsVisible && !ScreenReader.IsOn;
             BuildBody(page);
             _batches = false;
             AddResetRow();
@@ -222,7 +224,8 @@ internal sealed partial class SettingsWindow
                 ShowAdvancedSheet(_currentPage, () => BuildBody(_currentPage), openSheet?.Page == _currentPage ? openSheet : null);
             }
 
-            Log.Info($"settings.build {_currentPage}{(_subpage is { } at ? "." + at : string.Empty)} ms={watch.ElapsedMilliseconds} later={_later.Count}");
+            var sub = _subpage is null ? string.Empty : "." + _subpage;
+            Log.Info($"settings.build {_currentPage}{sub} ms={watch.ElapsedMilliseconds} later={_later.Count}");
         }
 
         if (openSheet is not null)
@@ -293,7 +296,7 @@ internal sealed partial class SettingsWindow
 
     private bool _batches;
 
-    /// <summary>这几组在第一屏以下：换到这一页时晚一批再建（按先后，一批一次）；不分批的时候当场建。断在组和组之间，别把一组拆成两批。</summary>
+    /// <summary>这几组在第一屏以下：换到这一页、推进这个子页时晚一批再建（按先后，一批一次）；不分批的时候当场建。断在组和组之间，别把一组拆成两批。</summary>
     private void Later(Action build)
     {
         if (_batches && !_buildingSheet)

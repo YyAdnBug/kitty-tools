@@ -258,7 +258,7 @@ internal sealed partial class SettingsWindow
                 Padding = new Thickness(4),
                 BorderThickness = new Thickness(2),
                 Content = id.Length == 0
-                    ? new TextBlock { Text = T("无"), FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center }
+                    ? new TextBlock { Text = T("无"), FontSize = Theme.Size.Caption, HorizontalAlignment = HorizontalAlignment.Center }
                     : StatusEmoji.Still(id, 28, dark),
             };
             AutomationProperties.SetName(button, id.Length == 0 ? T("不要图标") : T("图标：{0}", StatusEmojiCatalog.Name(id)));

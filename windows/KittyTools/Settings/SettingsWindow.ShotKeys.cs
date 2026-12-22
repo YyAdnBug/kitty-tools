@@ -118,7 +118,7 @@ internal sealed partial class SettingsWindow
         var button = new HyperlinkButton
         {
             Content = T("全部恢复默认"),
-            FontSize = 12,
+            FontSize = Theme.Size.Caption,
             Padding = new Thickness(0),
             Margin = new Thickness(0, 0, 12, 4),
             VerticalAlignment = VerticalAlignment.Top,

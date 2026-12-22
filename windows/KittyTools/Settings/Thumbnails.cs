@@ -109,7 +109,7 @@ internal static class Thumbnails
             var slot = new Grid();
             slot.Children.Add(frame);
             slot.Children.Add(ring);
-            var label = new TextBlock { Text = names[index], FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, MaxLines = 1 };
+            var label = new TextBlock { Text = names[index], FontSize = Theme.Size.Caption, HorizontalAlignment = HorizontalAlignment.Center, MaxLines = 1 };
             // 缩略图和名字之间 8（mac 选中圈的 4 + 间距 4）
             var stack = new StackPanel { Spacing = 4 };
             stack.Children.Add(slot);

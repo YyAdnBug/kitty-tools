@@ -1176,7 +1176,8 @@ internal sealed partial class SettingsWindow : Window
             T("麦克风"),
             granted ? T("录屏、录音时录下你的声音") : T("现在不让桌面应用用麦克风"),
             status,
-            leading: KindTile.Create("capture", FeatureIcons.RecordAudio, 24),
+            // 授权不归哪一组功能：通用灰（mac 界面做减法 A1）
+            leading: KindTile.Create("general", FeatureIcons.RecordAudio, 24),
             problem: !granted,
             info: granted ? null : T("到 设置 › 隐私和安全性 › 麦克风 里打开「允许桌面应用访问你的麦克风」。"))));
     }
@@ -1219,11 +1220,11 @@ internal sealed partial class SettingsWindow : Window
             SettingsService.Save();
         }, T("开着时别的程序截图、录屏、共享屏幕也拍不到提示。Kitty Tools 自己截图、录屏时一直不拍进去。")));
         // 其他 App 发来的提示（PLAN-v45 R241，mac 通用「提示」最下面那一行）：推进去一页
-        AddSubpageRow(T("其他 App 发来的提示"), T("脚本、AI 工具推来的提示"), () => OpenSubpage("general", "external"),
+        AddSubpageRow(T("其他 App 发来的提示"), string.Empty, () => OpenSubpage("general", "external"),
             new SettingsSummary.RowValue(ExternalSummary(), false));
 
         // 「顶部胶囊」一组（PLAN-v34，mac 刘海岛的活动；Shell/NoticeActivities.cs）：只在提示显示在屏幕顶部时挂。改了 SettingsService.Changed 自己跟上
-        _content.Children.Add(SettingsUi.Section(T("顶部胶囊"), T("提示显示在屏幕顶部时，没有提示的空当里挂在顶上，点开是卡片")));
+        _content.Children.Add(SettingsUi.Section(T("顶部胶囊"), null, T("提示显示在屏幕顶部时，没有提示的空当里挂在顶上，点开是卡片。")));
         Anchor("general.capsuleRecording", AddToggle(T("录屏、录音的计时"), T("点开能停止、暂停"), settings.CapsuleRecording, isOn =>
         {
             settings.CapsuleRecording = isOn;
@@ -1242,11 +1243,11 @@ internal sealed partial class SettingsWindow : Window
             // 颜色那一行跟着变灰（原地改，不整页重建）
             if (mediaColor is not null)
             {
-                SettingsUi.SetEnabled(mediaColor, isOn);
+                SetCardEnabled(mediaColor, isOn);
             }
         }, T("音乐、播客、浏览器里的视频都认（系统音量浮层里能看到的那一个）。暂停 30 秒后胶囊收起。")));
-        // 「正在播放」下面的子行（mac 刘海岛 › 正在播放 那一组：下拉 + 一句副标题，正在播放关着时变灰）
-        mediaColor = Anchor("general.capsuleMediaColor", AddCombo(T("跳动条和进度条的颜色"), T("封面的颜色：跟着每首歌的封面变"),
+        // 「正在播放」下面的子行（mac 刘海岛 › 正在播放 那一组：下拉 + 一句副标题，正在播放关着时变灰）。删掉了的选项：改过才列
+        mediaColor = (Border?)RetiredRow("general.capsuleMediaColor", () => AddCombo(T("跳动条和进度条的颜色"), T("封面的颜色：跟着每首歌的封面变"),
             new[] { T("封面的颜色"), T("强调色"), T("白色") },
             Array.IndexOf(MediaRules.Colors, settings.CapsuleMediaColor) is var color and >= 0 ? color : 0,
             index =>
@@ -1254,10 +1255,14 @@ internal sealed partial class SettingsWindow : Window
                 settings.CapsuleMediaColor = MediaRules.Colors[index];
                 SettingsService.Save();
             }));
-        SettingsUi.MarkChild(mediaColor);
-        SettingsUi.SetEnabled(mediaColor, settings.CapsuleNowPlaying);
+        if (mediaColor is not null)
+        {
+            SettingsUi.MarkChild(mediaColor);
+            SetCardEnabled(mediaColor, settings.CapsuleNowPlaying);
+        }
+
         // 停在胶囊上自动展开、停多久（PLAN-v45 复查 C §7.5，mac 刘海岛「停在刘海上自动展开」+「停多久展开」0.3 / 0.6 / 1 秒，关着时下一行停用；
-        // 「停多久」同 mac 是下拉）
+        // 「停多久」同 mac 是下拉，也是删掉了的选项：改过才列）
         var delays = new[] { 0.3, 0.6, 1.0 };
         Border? delayCard = null;
         Anchor("general.capsuleHoverExpands", AddToggle(T("停在胶囊上自动展开"), string.Empty, settings.IslandHoverExpands, isOn =>
@@ -1271,13 +1276,16 @@ internal sealed partial class SettingsWindow : Window
         }, T("关着时停上去只鼓起一点、点一下才展开；打开后顶部胶囊挂着东西时，指针停一下就展开成卡片。")));
         // 同步、导入来的别的数（0.1–3 秒）显示成最近的那一档
         var nearest = Array.IndexOf(delays, delays.MinBy(delay => Math.Abs(delay - settings.IslandHoverDelay)));
-        delayCard = Anchor("general.capsuleHoverDelay", AddCombo(T("停多久展开"), string.Empty,
+        delayCard = (Border?)RetiredRow("general.capsuleHoverDelay", () => AddCombo(T("停多久展开"), string.Empty,
             new[] { T("0.3 秒"), T("0.6 秒"), T("1 秒") }, nearest, index =>
             {
                 settings.IslandHoverDelay = delays[index];
                 SettingsService.Save();
             }));
-        SetCardEnabled(delayCard, settings.IslandHoverExpands);
+        if (delayCard is not null)
+        {
+            SetCardEnabled(delayCard, settings.IslandHoverExpands);
+        }
     }
 
     /// <summary>通用 › 同步 那一行的行尾（mac SyncSection 的口径）。</summary>
@@ -1347,7 +1355,8 @@ internal sealed partial class SettingsWindow : Window
         // 数据目录自己一组（mac GeneralTab 高级：动效 ｜ 数据目录）
         _content.Children.Add(new Border { Height = 8 });
         _content.Children.Add(Anchor("general.dataFolder", SettingsUi.Card(
-            T("数据目录"), T("数据库、图片、日志和每日备份都在这里"), reveal)));
+            T("数据目录"), T("数据库、图片、日志和每日备份都在这里"), reveal,
+            info: T("剪贴板历史、便签、截图历史和每天的自动备份都存在这个文件夹里。"))));
     }
 
     /// <summary>
@@ -1385,7 +1394,7 @@ internal sealed partial class SettingsWindow : Window
             AutomationProperties.SetName(password, T("密码"));
             var confirmation = new PasswordBox { PlaceholderText = T("再输一次") };
             AutomationProperties.SetName(confirmation, T("再输一次"));
-            var passwordNote = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
+            var passwordNote = new TextBlock { FontSize = Theme.Size.Caption, TextWrapping = TextWrapping.Wrap };
             var passwords = new StackPanel { Spacing = 6, Margin = new Thickness(28, 0, 0, 0) };
             passwords.Children.Add(password);
             passwords.Children.Add(confirmation);
@@ -1485,7 +1494,7 @@ internal sealed partial class SettingsWindow : Window
         label.Children.Add(new TextBlock
         {
             Text = detail,
-            FontSize = 12,
+            FontSize = Theme.Size.Caption,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
         });
@@ -1640,7 +1649,7 @@ internal sealed partial class SettingsWindow : Window
             label.Children.Add(new TextBlock
             {
                 Text = detail,
-                FontSize = 12,
+                FontSize = Theme.Size.Caption,
                 Foreground = Theme.SecondaryText(),
                 TextWrapping = TextWrapping.Wrap,
             });
@@ -1682,7 +1691,7 @@ internal sealed partial class SettingsWindow : Window
             list.Children.Add(new TextBlock
             {
                 Text = T("勾着「翻译服务」时，要翻的字会发到这些地址（共 {0} 个）：", addresses.Count),
-                FontSize = 12,
+                FontSize = Theme.Size.Caption,
                 Foreground = Theme.SecondaryText(),
                 TextWrapping = TextWrapping.Wrap,
             });
@@ -1691,7 +1700,7 @@ internal sealed partial class SettingsWindow : Window
                 list.Children.Add(new TextBlock
                 {
                     Text = address,
-                    FontSize = 12,
+                    FontSize = Theme.Size.Caption,
                     Foreground = Theme.SecondaryText(),
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     IsTextSelectionEnabled = true,
@@ -1717,7 +1726,7 @@ internal sealed partial class SettingsWindow : Window
             panel.Children.Add(new TextBlock
             {
                 Text = warning,
-                FontSize = 12,
+                FontSize = Theme.Size.Caption,
                 Foreground = Theme.Caution(),
                 TextWrapping = TextWrapping.Wrap,
             });
@@ -1728,7 +1737,7 @@ internal sealed partial class SettingsWindow : Window
             panel.Children.Add(new TextBlock
             {
                 Text = T("只导入信得过的文件：别人给的文件可能把翻译服务改到别的地址，要翻的字会发到那里。"),
-                FontSize = 12,
+                FontSize = Theme.Size.Caption,
                 Foreground = Theme.SecondaryText(),
                 TextWrapping = TextWrapping.Wrap,
             });
@@ -2028,7 +2037,7 @@ internal sealed partial class SettingsWindow : Window
                 // 没加密的连接（mac 0.10.1 U2）：密码和同步的内容在网上都是明文。带开锁的符号（mac lock.open）：别和旁边能点的「停止同步…」看成一样的文字按钮
                 var plain = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
                 plain.Children.Add(new FontIcon { Glyph = "\uE785", FontSize = 12, Foreground = Theme.Caution() });
-                plain.Children.Add(new TextBlock { Text = T("未加密"), FontSize = 12, Foreground = Theme.Caution() });
+                plain.Children.Add(new TextBlock { Text = T("未加密"), FontSize = Theme.Size.Caption, Foreground = Theme.Caution() });
                 ToolTipService.SetToolTip(plain, T("这个服务器的地址是 http，密码和同步的内容在网上都是明文的"));
                 AutomationProperties.SetName(plain, T("未加密"));
                 controls.Children.Add(plain);
@@ -2367,12 +2376,9 @@ internal sealed partial class SettingsWindow : Window
     };
 
     /// <summary>
-    /// 设置 › 剪贴板（照 mac Settings/ClipboardTab.swift 的分节，PLAN-v9-clipboard §5）：历史 ｜ 面板（示意图 + 三个开关）｜
-    /// 内容 ｜ 隐私 ｜ 不记录这些应用里的复制。「暂停记录」只在托盘菜单里（D7）。
-    /// </summary>
-    /// <summary>
-    /// 设置 › 剪贴板（PLAN-v28 §1.2，照 mac ClipboardTab）：启用 ｜ 历史 ｜ 粘贴 ｜ 隐私（自动清空是一个下拉）｜ 不记录这些应用 ｜ 高级 ›。
-    /// 面板的样子（透镜和示意图、列表里的图、链接预览、位置、大小）和识字在「高级」里。
+    /// 设置 › 剪贴板（照 mac ClipboardTab）：快捷键 ›、Win+V、面板的样子（样式、位置、原地展开、列表里的图、链接预览）｜ 历史 ｜ 粘贴 ｜
+    /// 隐私（自动清空是一个下拉）｜ 不记录这些应用 ｜ 高级…（面板大小、识字）。「暂停记录」只在托盘菜单里（D7）。
+    /// 第一屏是第一组和「历史」，往下的分两批晚一拍建（Later，同 mac buildsLaterSections(batches: 2)）。
     /// </summary>
     private void BuildClipboard()
     {
@@ -2452,14 +2458,30 @@ internal sealed partial class SettingsWindow : Window
                 ReportCleanup(service.EnforceLimits());
             }), info: T("只算普通历史里的图片，收藏的不算。")))));
         // 「普通 X · 留下的 Y」（mac imageUsage，体检 B2）：只有普通的算进「图片最多占用」，收藏和片段里的图分开写
-        var retainedImages = service.Store.Items.Where(ClipboardStore.IsRetained).Sum(item => (long)item.ImageBytes);
-        _content.Children.Add(Ungated(Anchor("clipboard.imageUsage", SettingsUi.Card(T("图片当前占用"), string.Empty, new TextBlock
+        string ImageUsage()
         {
-            Text = T("普通 {0} · 留下的 {1}", ByteText(service.Store.OrdinaryImageBytes), ByteText(retainedImages)),
-            Foreground = Theme.SecondaryText(),
-            VerticalAlignment = VerticalAlignment.Center,
-        }))));
+            var retained = service.Store.Items.Where(ClipboardStore.IsRetained).Sum(item => (long)item.ImageBytes);
+            return T("普通 {0} · 留下的 {1}", ByteText(service.Store.OrdinaryImageBytes), ByteText(retained));
+        }
 
+        var usage = new TextBlock { Text = ImageUsage(), Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center };
+        _content.Children.Add(Ungated(Anchor("clipboard.imageUsage", SettingsUi.Card(T("图片当前占用"), string.Empty, usage))));
+        // 切走又切回来（这一页先放着，没重建）：现读一遍
+        _page.Returns.Add(() => usage.Text = ImageUsage());
+        Later(() => AddClipboardPasteAndPrivacy(service));
+        Later(() =>
+        {
+            // 不记录这些应用里的复制
+            AddAppList("clipboard.excludedApps", T("不记录这些应用里的复制"), T("密码管理器通常会自己标记「不要记录」，这里只是兜底。"),
+                settings.ClipboardExcludedApps, "clipboard", T("没有排除的应用"));
+            AddAdvancedRow("clipboard");
+        });
+    }
+
+    /// <summary>剪贴板页「粘贴」「隐私」两组（第一屏以下的第一批）。</summary>
+    private void AddClipboardPasteAndPrivacy(ClipboardService service)
+    {
+        var settings = SettingsService.Current;
         // 粘贴
         _content.Children.Add(SettingsUi.Section(T("粘贴")));
         Anchor("clipboard.pasteOnClick", AddToggle(T("单击条目直接粘贴"), string.Empty,
@@ -2542,16 +2564,11 @@ internal sealed partial class SettingsWindow : Window
             BuildPage("clipboard");
         };
         _content.Children.Add(Ungated(Anchor("clipboard.clearNow", SettingsUi.Row(clear))));
-
-        // 不记录这些应用里的复制
-        AddAppList("clipboard.excludedApps", T("不记录这些应用里的复制"), T("密码管理器通常会自己标记「不要记录」，这里只是兜底。"),
-            settings.ClipboardExcludedApps, "clipboard", T("没有排除的应用"));
-        AddAdvancedRow("clipboard");
     }
 
     /// <summary>
-    /// 剪贴板页第一组里、「快捷键 ›」下面那几行（PLAN-v44，同 mac 44d44fe1：页头预览画的那几项放在第一组、紧挨着预览，换了马上看得见）：
-    /// 面板样式（PLAN-v39，缩略图）、面板位置（缩略图）、选中时原地展开预览、列表里直接显示图片、链接显示网页标题和图片。原来在「高级」里。
+    /// 剪贴板页第一组里、「快捷键 ›」下面那几行（PLAN-v44，同 mac 44d44fe1，原来在「高级」里不好找）：
+    /// 面板样式（PLAN-v39，缩略图）、面板位置（缩略图）、选中时原地展开预览、列表里直接显示图片、链接显示网页标题和图片。
     /// 选了卡片样式时只管列表的三行变灰（mac ClipboardTab .disabled(panelStyle == "cards")：位置、原地展开、列表里的图片；「高级…」里的面板大小同样）。
     /// </summary>
     private void AddClipboardLookRows()
@@ -2575,11 +2592,9 @@ internal sealed partial class SettingsWindow : Window
                 {
                     SetCardEnabled(card, styles[index] != "cards");
                 }
-
             })));
         listOnly.Add(Anchor("clipboard.panelPosition", AddPanelPositionRow(T("面板位置"), settings.ClipboardPanelPosition, value => settings.ClipboardPanelPosition = value)));
         // PLAN-v29 C5（mac 89a2c699）：「显示透镜」改名，副标题删了（标题已经说清）
-        // 这几行停上去页头的预览演面板弹出来（mac .previews(.clipboardPanel)；面板位置那一行在 AddPanelPositionRow 里挂）
         listOnly.Add(Anchor("clipboard.lens", AddToggle(T("选中时原地展开预览"), string.Empty,
             settings.ClipboardShowLens,
             isOn =>
@@ -2605,7 +2620,6 @@ internal sealed partial class SettingsWindow : Window
                 {
                     LinkPreviewService.Clear();
                 }
-
             }, T("本机、内网和带登录令牌的网址不读。")));
         if (settings.ClipboardStyle == "cards")
         {
@@ -2625,7 +2639,7 @@ internal sealed partial class SettingsWindow : Window
     };
 
     /// <summary>
-    /// 设置 › 剪贴板 › 高级：面板大小、识字（面板位置、透镜、图片行、链接预览 PLAN-v44 挪到页上第一组，示意图也去掉了：预览就是页头那一块）。
+    /// 设置 › 剪贴板 › 高级：面板大小、识字（面板位置、透镜、图片行、链接预览 PLAN-v44 挪到页上第一组）。
     /// 卡片样式横跨屏幕、高度固定，面板大小不看这里，变灰（PLAN-v39，mac 9bc677a5）。
     /// </summary>
     private void BuildClipboardAdvanced()
@@ -2657,7 +2671,7 @@ internal sealed partial class SettingsWindow : Window
                 {
                     OcrQueue.Kick();
                 }
-            }));
+            }, T("图片进历史后在这台电脑上识别里面的文字，搜索时也搜它；不上传。")));
     }
 
     /// <summary>
@@ -2851,6 +2865,7 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>
     /// 设置 › 启动器 › 网页搜索与快捷链接（PLAN-v18 L4，mac WebSearchPage 8bbc2f8d）：以前铺在启动器页上，收成一行、点进来编辑。
     /// 每条一个兜底开关、能新建和编辑、拖动排序，有问题的橙字写出来；下面是「有本地结果时也显示兜底搜索」。
+    /// 整页就是一张列表：「+」在页头右边（PLAN-v53），点一行推进详情，没有「−」（删除在详情页底部、右键、Delete）。
     /// </summary>
     private void BuildWebSearchPage()
     {
@@ -2867,9 +2882,6 @@ internal sealed partial class SettingsWindow : Window
             _detail = null;
         }
 
-        // 页头那一句是现状（mac WebSearchPage：摘要，空着时「还没有」）
-        var shownEngines = SettingsService.Current.LauncherSearchEngines ?? WebSearch.Defaults();
-        AddSubpageTitle(T("网页搜索与快捷链接"), shownEngines.Count == 0 ? T("还没有") : WebSearch.Summary(shownEngines), "launcher", "web", gated: true);
         var settings = SettingsService.Current;
         var engines = (settings.LauncherSearchEngines ?? WebSearch.Defaults()).Select(Copy).ToList();
         _shownEngines = settings.LauncherSearchEngines;
@@ -2916,6 +2928,12 @@ internal sealed partial class SettingsWindow : Window
             addMenu.Items.Add(new MenuFlyoutSeparator());
         }
 
+        // 页头那一句是现状（mac WebSearchPage：摘要，空着时「还没有」）；「+」空着时也在（mac 拍板 5），启动器关着时停用
+        add.Flyout = addMenu;
+        add.IsEnabled = Features.IsOn(Feature.Launcher);
+        AddSubpageHeader("launcher", "web", engines.Count == 0 ? T("还没有") : WebSearch.Summary(engines),
+            trailing: ListEditBar(T("网页搜索与快捷链接（拖动排序）"), add));
+
         var custom = new MenuFlyoutItem { Text = T("自定义搜索或快捷链接…") };
         custom.Click += (_, _) =>
         {
@@ -2939,10 +2957,10 @@ internal sealed partial class SettingsWindow : Window
         {
             settings.LauncherFallbackAlways = isOn;
             SettingsService.Save();
-        }, T("有本地结果时也显示兜底搜索")));
+        }, T("有本地结果时也显示兜底搜索")), info: T("没有本地结果时，列表里开着兜底的搜索接着用你打的字搜；打开这一项，有本地结果时它们也列在最后。"));
         if (engines.Count == 0)
         {
-            // 整个列表空着：探头猫 + 正中一颗「添加…」，下面那颗「＋ 添加」不放（设置焕新 A6，mac WebSearchPage 的 EmptyIllustration）
+            // 整个列表空着：探头猫 + 正中一颗「添加…」（设置焕新 A6，mac WebSearchPage 的 EmptyIllustration）
             var first = SettingsUi.TintButton(T("添加…"));
             first.Flyout = addMenu;
             // 这一页上面没有组标题：给猫冒出框沿的那一截让出地方
@@ -2959,8 +2977,7 @@ internal sealed partial class SettingsWindow : Window
                 engines.AddRange(reordered);
                 Persist();
             });
-            add.Flyout = addMenu;
-            _content.Children.Add(ListInBox(list, engineRows, ListEditBar(T("网页搜索与快捷链接（拖动排序）"), add, T("删除所选的一条")), fallbackRow));
+            _content.Children.Add(ListInBox(list, engineRows, fallbackRow));
         }
 
         // 右键能上移、下移、删除那句在每一行的读屏提示里（EngineRow），页脚照 mac 原句（复查 L942）
@@ -2969,10 +2986,10 @@ internal sealed partial class SettingsWindow : Window
     }
 
     /// <summary>
-    /// 有序列表、下面的「+ −」条、再往下几行放进同一个分组框（mac 分组表单里一个 Section：List、ListEditBar、Toggle 各是一行，行间细线）：
-    /// 列表的行去掉自己的外框（框由这里画），部件之间隔一条发丝线。只用在网页搜索（别的有序列表的「+ −」条还在框外）。
+    /// 有序列表和跟在它下面的几行放进同一个分组框（mac 分组表单里一个 Section：List、Toggle 各是一行，行间细线）：
+    /// 列表的行去掉自己的外框（框由这里画），部件之间隔一条发丝线。
     /// </summary>
-    private static Border ListInBox(ListView list, IReadOnlyList<Border> rows, FrameworkElement bar, params Border[] after)
+    private static Border ListInBox(ListView list, IReadOnlyList<Border> rows, params Border[] after)
     {
         foreach (var row in rows)
         {
@@ -2984,10 +3001,6 @@ internal sealed partial class SettingsWindow : Window
         var hairline = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0));
         var column = new StackPanel();
         column.Children.Add(list);
-        column.Children.Add(new Border { Height = 1, Margin = new Thickness(12, 0, 12, 0), Background = hairline });
-        // 「+」的墨迹对上面那一列图标的左边线（mac ListEditBar 往左让出格子里的留白）
-        bar.Margin = new Thickness(6, 4, 12, 4);
-        column.Children.Add(bar);
         foreach (var row in after)
         {
             row.BorderThickness = new Thickness(0);
@@ -3039,7 +3052,7 @@ internal sealed partial class SettingsWindow : Window
         AddHeader(PageHeader("launcher"));
         AddFeatureToggle(Feature.Launcher);
         var settings = SettingsService.Current;
-        // 面板位置（PLAN-v44，同 mac 777a276e：挪出「高级」，放在第一组、页头预览底下，换了看得见预览里的面板滑过去）
+        // 面板位置（PLAN-v44，同 mac 777a276e：挪出「高级」，放在第一组）
         Anchor("launcher.panelPosition", AddPanelPositionRow(T("面板位置"), settings.LauncherPanelPosition, value => settings.LauncherPanelPosition = value));
 
         // 空搜索框里列出常用（PLAN-v16 L1，mac adc47977）：挪到启用下面
@@ -3138,9 +3151,9 @@ internal sealed partial class SettingsWindow : Window
             LauncherUsageStore.Instance?.Clear();
             NoticeHost.Show(T("已清空"), T("「常用」从头开始学"), NoticeTone.Normal);
         };
-        // 「使用记录」单独一组：一整行危险色的「清空使用记录…」+ 页脚（mac LauncherTab advanced，复查启动器 8、L917）；管数据，功能关着也能清
+        // 「使用记录」单独一组：危险色的「清空使用记录…」、行尾 ⓘ + 页脚（mac LauncherTab advanced，复查启动器 8、L917）；管数据，功能关着也能清
         _content.Children.Add(Ungated(SettingsUi.Section(T("使用记录"))));
-        _content.Children.Add(Ungated(Anchor("launcher.clearUsage", SettingsUi.Row(clear))));
+        _content.Children.Add(Ungated(Anchor("launcher.clearUsage", SettingsUi.ActionRow(clear, T("清掉的是每样东西用过几次、什么时候用的；收藏和别名不动。")))));
         _content.Children.Add(Ungated(SettingsUi.Footnote(T("「常用」和按使用习惯的排序会从头开始学，收藏不动。"))));
     }
 
@@ -3669,7 +3682,7 @@ internal sealed partial class SettingsWindow : Window
         _content.Children.Add(SettingsUi.Card(T("关键词"), string.Empty, keyword));
         _content.Children.Add(SettingsUi.Card(T("网址"), string.Empty, url));
         var fallback = SettingsUi.Toggle(draft.Fallback, _ => { }, T("没有本地结果时用它兜底"));
-        var fallbackRow = SettingsUi.Card(T("没有本地结果时用它兜底"), string.Empty, fallback);
+        var fallbackRow = SettingsUi.Card(T("没有本地结果时用它兜底"), string.Empty, fallback, info: T("启动器里搜不到本地的东西时，用这个网站搜你打的字。"));
         _content.Children.Add(fallbackRow);
         var footnote = (TextBlock)SettingsUi.Footnote(string.Empty);
         _content.Children.Add(footnote);
@@ -3872,12 +3885,12 @@ internal sealed partial class SettingsWindow : Window
         historyOffLine.Children.Add(new TextBlock
         {
             Text = T("晾衣绳挂的是截图历史，先打开截图历史"),
-            FontSize = 12,
+            FontSize = Theme.Size.Caption,
             Foreground = Theme.Caution(),
             TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center,
         });
-        var openHistory = new HyperlinkButton { Content = T("去打开"), Padding = new Thickness(2, 0, 2, 0), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+        var openHistory = new HyperlinkButton { Content = T("去打开"), Padding = new Thickness(2, 0, 2, 0), FontSize = Theme.Size.Caption, VerticalAlignment = VerticalAlignment.Center };
         openHistory.Click += (_, _) => OpenSubpage("screenshot", "history");
         Grid.SetColumn(openHistory, 1);
         historyOffLine.Children.Add(openHistory);
@@ -3980,20 +3993,8 @@ internal sealed partial class SettingsWindow : Window
             info: T("拖到最左是直角。截出来的图四角透明（PNG），粘进不认透明的程序时四角可能是黑的或白的。单击整扇窗口截下、开着「窗口截图带阴影」时按窗口自己的圆角；录屏、长截图是直角。"))));
         _content.Children.Add(new Border { Height = 8 });
         // 快门声（PLAN-v9 S6）：右边先是「试听」，再是开关。
-        var shutter = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
-        // 「试听」：无边框的图标钮（mac .borderless + labelStyle(.iconOnly)），悬停提示「试听快门声」
-        var listen = new Button
-        {
-            Content = new FontIcon { Glyph = "\uE767", FontSize = 14 },
-            Padding = new Thickness(6, 4, 6, 4),
-            MinWidth = 0,
-            MinHeight = 0,
-            BorderThickness = new Thickness(0),
-        };
-        SettingsUi.Plain(listen, Theme.Brush("Kitty.Fill.Hover", Theme.Argb(10, 0, 0, 0)), Theme.Brush("Kitty.Fill.Selected", Theme.Argb(18, 0, 0, 0)));
-        AutomationProperties.SetName(listen, T("试听快门声"));
-        ToolTipService.SetToolTip(listen, T("试听快门声"));
-        listen.Click += (_, _) => ShotFeedback.PlayShutter(force: true);
+        var shutter = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        var listen = SettingsUi.Audition(T("试听快门声"), () => ShotFeedback.PlayShutter(force: true));
         // 快门声关着时「试听」是灰的（PLAN-v23 L3，mac .disabled(!shutterSound)）
         listen.IsEnabled = SettingsService.Current.ScreenshotShutterSound;
         shutter.Children.Add(listen);
@@ -4248,7 +4249,7 @@ internal sealed partial class SettingsWindow : Window
         {
             Text = OcrText.Text(JoinLinesSample, settings.OcrJoinLines),
             FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-            FontSize = 12,
+            FontSize = Theme.Size.Code,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
         };
@@ -5207,7 +5208,7 @@ internal sealed partial class SettingsWindow : Window
         hero.Children.Add(new TextBlock
         {
             Text = "Kitty Tools",
-            FontSize = 26,
+            FontSize = Theme.Size.Figure,
             FontWeight = Microsoft.UI.Text.FontWeights.Bold,
             HorizontalAlignment = HorizontalAlignment.Center,
         });
@@ -5222,7 +5223,7 @@ internal sealed partial class SettingsWindow : Window
             {
                 // 预发布带着「-beta.1」（PLAN-v35 D5；更新日志那条时间线照旧按三段的版本号认「这一版」）
                 Text = T("版本 {0}", UpdateService.CurrentVersion()),
-                FontSize = 12,
+                FontSize = Theme.Size.Caption,
                 FontWeight = Microsoft.UI.Text.FontWeights.Medium,
                 Foreground = new SolidColorBrush(Theme.AccentTextColor),
                 IsTextSelectionEnabled = true,
@@ -5683,7 +5684,7 @@ internal sealed partial class SettingsWindow : Window
             panel.Children.Add(new TextBlock
             {
                 Text = T("更新日志"),
-                FontSize = 15,
+                FontSize = Theme.Size.Title,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Margin = new Thickness(0, 0, 0, 12),
             });
@@ -5746,7 +5747,7 @@ internal sealed partial class SettingsWindow : Window
                 head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
-                head.Children.Add(new TextBlock { Text = version, FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+                head.Children.Add(new TextBlock { Text = version, FontSize = Theme.Size.Title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
                 if (current)
                 {
                     var badge = new Border
@@ -5755,7 +5756,7 @@ internal sealed partial class SettingsWindow : Window
                         Padding = new Thickness(6, 1, 6, 1),
                         VerticalAlignment = VerticalAlignment.Center,
                         Background = new SolidColorBrush(Color.FromArgb(31, Theme.BrandPink.R, Theme.BrandPink.G, Theme.BrandPink.B)),
-                        Child = new TextBlock { Text = T("当前版本"), FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.Medium, Foreground = ink },
+                        Child = new TextBlock { Text = T("当前版本"), FontSize = Theme.Size.Caption, FontWeight = Microsoft.UI.Text.FontWeights.Medium, Foreground = ink },
                     };
                     Grid.SetColumn(badge, 1);
                     head.Children.Add(badge);
@@ -5776,7 +5777,7 @@ internal sealed partial class SettingsWindow : Window
                 var when = new TextBlock
                 {
                     Text = date,
-                    FontSize = 12,
+                    FontSize = Theme.Size.Caption,
                     Foreground = Theme.SecondaryText(),
                     HorizontalAlignment = HorizontalAlignment.Right,
                     VerticalAlignment = VerticalAlignment.Center,
@@ -6377,7 +6378,7 @@ internal sealed partial class SettingsWindow : Window
             cell.Children.Add(new TextBlock
             {
                 Text = selected ? name : string.Empty,
-                FontSize = 12,
+                FontSize = Theme.Size.Caption,
                 Height = 16,
                 Foreground = Theme.SecondaryText(),
                 TextAlignment = TextAlignment.Center,
