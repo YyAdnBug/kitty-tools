@@ -138,6 +138,12 @@ public static class ClipShelfLayout
     }
 
     /// <summary>
+    /// 列表样式的搜索线右边摆着标签时（PLAN-v48，mac ClipboardPanelView.searchBar）：输入框（连粉色标签）和标签一共能用多宽——
+    /// 搜索线的宽去掉左右内边距 18 × 2 和线头（符号 20 + 右边 6 + 间距 6）。交给 Middle 分，输入框至少 260。
+    /// </summary>
+    public static double ListRoom(double line) => line - 2 * 18 - (20 + 6 + 6);
+
+    /// <summary>
     /// 中间那一组往哪挪（mac middleShift）：放在正中；正中会压到左边 / 右边时挪到挨着它（两边各留 Gutter），两边都压到时贴左边。返回相对正中的偏移。
     /// </summary>
     public static double MiddleShift(double panel, double left, double right, double middle)

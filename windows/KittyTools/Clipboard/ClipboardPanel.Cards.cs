@@ -22,12 +22,8 @@ public sealed partial class ClipboardPanel
     private bool _cards;
     /// <summary>顶栏正中那一组：搜索框 + 标签。</summary>
     private StackPanel? _shelfMiddle;
-    /// <summary>标签那一组（胶囊底）和里面的标签。</summary>
-    private Border? _shelfSegment;
-    private readonly StackPanel _shelfTabs = new() { Orientation = Orientation.Horizontal, Spacing = ClipShelfLayout.TabSpacing };
     /// <summary>开对话框时压暗下面那排卡（点一下 = 取消）。</summary>
     private Border? _shelfScrim;
-    private IReadOnlyList<ShelfTab> _tabs = Array.Empty<ShelfTab>();
 
     /// <summary>浮层窗口按它摆（底部横跨、不能拖、不能拖边）。</summary>
     internal bool IsCards => _cards;
@@ -88,16 +84,6 @@ public sealed partial class ClipboardPanel
                 args.Handled = true;
                 _dialogs.Close();
             };
-            _shelfSegment = new Border
-            {
-                CornerRadius = new CornerRadius(16),
-                Padding = new Thickness(ClipShelfLayout.SegmentPadding / 2),
-                // mac Style.inputFill（0.045 / 0.07）= Windows 的 Kitty.Input
-                Background = Theme.Brush("Kitty.Input", Color.FromArgb(11, 0, 0, 0)),
-                VerticalAlignment = VerticalAlignment.Center,
-                Child = _shelfTabs,
-            };
-            AutomationProperties.SetName(_shelfSegment, T("范围"));
             _shelfMiddle = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
@@ -119,9 +105,11 @@ public sealed partial class ClipboardPanel
         Root.RowDefinitions[2].Height = new GridLength(ClipShelfLayout.CardHeight + 2 * ClipShelfLayout.StripPadding);
         Root.Children.Remove(SearchLineControl);
         SearchLineControl.SetCapsule(true);
+        // 列表样式里摆在搜索线右边的那组标签拿出来（两种样式同一组，ClipboardPanel.Tabs.cs）
+        SearchLineControl.SetTrailing(null);
         _shelfMiddle!.Children.Clear();
         _shelfMiddle.Children.Add(SearchLineControl);
-        _shelfMiddle.Children.Add(_shelfSegment!);
+        _shelfMiddle.Children.Add(TabSegment);
         Root.Children.Add(_shelfMiddle);
         Grid.SetRow(_shelfMiddle, 1);
         Grid.SetRow(Footer, 1);
@@ -172,6 +160,12 @@ public sealed partial class ClipboardPanel
     /// </summary>
     private bool HandleCardKey(KeyRoutedEventArgs e, bool control, bool shift)
     {
+        // 换标签的键和列表样式摆着标签时同一套；带 Alt 的 ←→ 是在搜索词里挪光标，归下面
+        if (!IsDown(VirtualKey.Menu) && HandleTabKey(e, control, shift))
+        {
+            return true;
+        }
+
         switch (e.Key)
         {
             case VirtualKey.Left or VirtualKey.Right when IsDown(VirtualKey.Menu):
@@ -194,18 +188,6 @@ public sealed partial class ClipboardPanel
                 return true;
             }
 
-            case VirtualKey.Left when control:
-                e.Handled = true;
-                CycleTab(-1);
-                return true;
-            case VirtualKey.Right when control:
-                e.Handled = true;
-                CycleTab(1);
-                return true;
-            case VirtualKey.Tab when shift:
-                e.Handled = true;
-                CycleTab(1);
-                return true;
             case VirtualKey.Left:
                 e.Handled = true;
                 MoveSelection(-1, shift, e.KeyStatus.WasKeyDown, wraps: false);
@@ -291,130 +273,7 @@ public sealed partial class ClipboardPanel
         }
     }
 
-    // ---- 顶栏的标签（mac ShelfTab，#88 S1）
-
-    /// <summary>重摆标签：全部 · 收藏 · 各个收藏夹 · 片段，停着的那个强调色 0.14 底；放不下的收进「更多 ▾」（LayoutShelfBar 定）。</summary>
-    private void UpdateShelfTabs()
-    {
-        if (!_cards || _shelfSegment is null)
-        {
-            return;
-        }
-
-        var groups = Store?.Groups.OrderBy(group => group.Position).Select(group => group.Id).ToList() ?? new List<string>();
-        _tabs = ClipShelfLayout.Tabs(_mode, groups);
-        var current = ClipShelfLayout.Current(_scope, _groupFilterId, groups);
-        _shelfTabs.Children.Clear();
-        foreach (var tab in _tabs)
-        {
-            _shelfTabs.Children.Add(TabButton(tab, tab == current));
-        }
-
-        _shelfSegment.Visibility = _tabs.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        _shelfLayoutKey = string.Empty;
-        LayoutShelfBar();
-    }
-
-    private Button TabButton(ShelfTab tab, bool on)
-    {
-        var accent = Theme.AccentColor;
-        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
-        content.Children.Add(new FontIcon { Glyph = TabGlyph(tab), FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
-        content.Children.Add(new TextBlock
-        {
-            Text = TabTitle(tab),
-            // mac 13 → Windows 14（PLAN-v7 §2.1 的换算）
-            FontSize = 14,
-            FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal,
-            MaxWidth = 120,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        var button = new Button
-        {
-            Content = content,
-            Height = 26,
-            Padding = new Thickness(11, 0, 11, 0),
-            CornerRadius = new CornerRadius(13),
-            BorderThickness = new Thickness(0),
-            IsTabStop = false,
-            Foreground = on ? new SolidColorBrush(Theme.AccentTextColor) : Theme.SecondaryText(),
-            Background = new SolidColorBrush(on ? Color.FromArgb(36, accent.R, accent.G, accent.B) : Microsoft.UI.Colors.Transparent),
-            Tag = tab,
-        };
-        Plain(button);
-        AutomationProperties.SetName(button, TabTitle(tab));
-        AutomationProperties.SetItemStatus(button, on ? T("已选中") : string.Empty);
-        button.Click += (_, _) => SelectTab(tab);
-        return button;
-    }
-
-    /// <summary>
-    /// 标签、「更多 ▾」是 mac 的 .plain 按钮：悬停、按下时底和字都不变（系统按钮模板的悬停会把粉底品牌字换成灰底主文字色）。
-    /// 照 WinUI 的轻量样式写法，把这几种状态的画刷都设成按钮自己现在的。
-    /// </summary>
-    private static void Plain(Button button)
-    {
-        foreach (var state in new[] { "PointerOver", "Pressed" })
-        {
-            button.Resources["ButtonBackground" + state] = button.Background;
-            button.Resources["ButtonForeground" + state] = button.Foreground;
-            button.Resources["ButtonBorderBrush" + state] = button.Background;
-        }
-    }
-
-    private string TabTitle(ShelfTab tab) => tab.GroupId is { } id
-        ? Store?.GroupName(id) ?? T("收藏夹")
-        : tab.Scope switch
-        {
-            ClipScope.Favorites => L10n.Id("clipboard.scope.favorites", "收藏"),
-            ClipScope.Snippets => L10n.Id("clipboard.scope.snippets", "片段"),
-            _ => L10n.Id("clipboard.scope.all", "全部"),
-        };
-
-    private static string TabGlyph(ShelfTab tab) => tab.GroupId is not null
-        ? Glyphs.Folder
-        : tab.Scope switch
-        {
-            ClipScope.Favorites => Glyphs.Star,
-            ClipScope.Snippets => Glyphs.Snippet,
-            _ => Glyphs.Paste,
-        };
-
-    /// <summary>点一个标签：范围换范围（收藏夹筛选清掉），收藏夹 = 收藏里按这个收藏夹筛（Windows 的收藏夹筛选挂在「收藏」范围上）。</summary>
-    private void SelectTab(ShelfTab tab)
-    {
-        _palette.Close();
-        if (tab.GroupId is { } id)
-        {
-            _scope = ClipScope.Favorites;
-            _groupFilterId = id;
-            RefreshGroups();
-            Refresh(restart: true);
-        }
-        else
-        {
-            _groupFilterId = null;
-            SetScope(tab.Scope);
-        }
-
-        FocusSearch();
-    }
-
-    /// <summary>Shift+Tab、Ctrl+←→：前后换标签（到头绕回去）；读屏说出新标签（mac 097a3c80）。</summary>
-    private void CycleTab(int offset)
-    {
-        var groups = Store?.Groups.Select(group => group.Id).ToList() ?? new List<string>();
-        var current = ClipShelfLayout.Current(_scope, _groupFilterId, groups);
-        var next = ClipShelfLayout.Cycle(_tabs, current, offset);
-        if (next == current)
-        {
-            return;
-        }
-
-        SelectTab(next);
-        ScreenReader.AnnounceSettled(this, () => TabTitle(next), () => null);
-    }
+    // ---- 顶栏中间那一组（标签自己在 ClipboardPanel.Tabs.cs，和列表样式共用）
 
     /// <summary>
     /// 顶栏中间那一组怎么分、摆在哪（mac ClipShelfView.middle / middleShift）：量左右两边实际多宽，标签先全摆，放不下从后往前把收藏夹收进「更多 ▾」，
@@ -422,7 +281,7 @@ public sealed partial class ClipboardPanel
     /// </summary>
     private void LayoutShelfBar()
     {
-        if (!_cards || _shelfMiddle is null || _shelfSegment is null)
+        if (!_cards || _shelfMiddle is null || _tabSegment is null)
         {
             return;
         }
@@ -436,45 +295,14 @@ public sealed partial class ClipboardPanel
         Footer.Left.Measure(infinite);
         var left = Math.Min(Footer.Left.DesiredSize.Width, Footer.Left.MaxWidth);
         // 宽度、标签、停着的那个都没变：不重排（不拆「更多 ▾」，开着的菜单不被关掉）
-        var key = $"{panel:F0}|{left:F0}|{right:F0}|{_tabs.Count}|{_scope}|{_groupFilterId}";
+        var key = $"{panel:F0}|{left:F0}|{right:F0}|{_tabsKey}";
         if (key == _shelfLayoutKey)
         {
             return;
         }
 
         _shelfLayoutKey = key;
-
-        // 先把被「更多」收掉的按钮放回来量宽
-        var buttons = _shelfTabs.Children.OfType<Button>().Where(button => button.Tag is ShelfTab).ToList();
-        foreach (var extra in _shelfTabs.Children.OfType<Button>().Where(button => button.Tag is not ShelfTab).ToList())
-        {
-            _shelfTabs.Children.Remove(extra);
-        }
-
-        var widths = new List<double>();
-        foreach (var button in buttons)
-        {
-            button.Visibility = Visibility.Visible;
-            button.Measure(infinite);
-            widths.Add(button.DesiredSize.Width);
-        }
-
-        var groupIndexes = Enumerable.Range(0, _tabs.Count).Where(index => _tabs[index].GroupId is not null).ToHashSet();
-        var groups = Store?.Groups.Select(group => group.Id).ToList() ?? new List<string>();
-        var current = Math.Max(0, _tabs.ToList().IndexOf(ClipShelfLayout.Current(_scope, _groupFilterId, groups)));
-        var available = panel - 2 * ClipShelfLayout.BarPadding - left - right - 2 * ClipShelfLayout.Gutter;
-        var (search, shown, more) = ClipShelfLayout.Middle(available, widths, groupIndexes, current);
-        SearchLineControl.Width = search;
-        for (var index = 0; index < buttons.Count; index++)
-        {
-            buttons[index].Visibility = shown.Contains(index) ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        if (more && buttons.Count > 0)
-        {
-            _shelfTabs.Children.Add(MoreButton(shown.Count == 0, current, Enumerable.Range(0, _tabs.Count).Where(index => !shown.Contains(index)).ToList()));
-        }
-
+        SearchLineControl.Width = ArrangeTabs(panel - 2 * ClipShelfLayout.BarPadding - left - right - 2 * ClipShelfLayout.Gutter);
         _shelfMiddle.Measure(infinite);
         var middle = _shelfMiddle.DesiredSize.Width;
         if (_shelfMiddle.RenderTransform is TranslateTransform shift)
@@ -485,45 +313,6 @@ public sealed partial class ClipboardPanel
 
     /// <summary>上一次排顶栏中间那一组时的宽度和标签（LayoutShelfBar 看它跳过没变的）。</summary>
     private string _shelfLayoutKey = string.Empty;
-
-    /// <summary>「更多 ▾」（整组收起时写当前标签的名字）：点开是系统菜单，勾着现在停着的那个。</summary>
-    private Button MoreButton(bool collapsedAll, int current, IReadOnlyList<int> hidden)
-    {
-        var accent = Theme.AccentColor;
-        var on = hidden.Contains(current);
-        var title = collapsedAll ? TabTitle(_tabs[current]) : T("更多");
-        var menu = new MenuFlyout();
-        foreach (var index in hidden)
-        {
-            var tab = _tabs[index];
-            var item = new ToggleMenuFlyoutItem { Text = TabTitle(tab), IsChecked = index == current };
-            item.Click += (_, _) => SelectTab(tab);
-            menu.Items.Add(item);
-        }
-
-        var button = new Button
-        {
-            Content = new TextBlock
-            {
-                Text = $"{title} ▾",
-                FontSize = 14,
-                FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal,
-                MaxWidth = 140,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-            },
-            Height = 26,
-            Padding = new Thickness(9, 0, 9, 0),
-            CornerRadius = new CornerRadius(13),
-            BorderThickness = new Thickness(0),
-            IsTabStop = false,
-            Foreground = on ? new SolidColorBrush(Theme.AccentTextColor) : Theme.SecondaryText(),
-            Background = new SolidColorBrush(on ? Color.FromArgb(36, accent.R, accent.G, accent.B) : Microsoft.UI.Colors.Transparent),
-            Flyout = menu,
-        };
-        Plain(button);
-        AutomationProperties.SetName(button, title);
-        return button;
-    }
 
     /// <summary>
     /// 三个菜单在卡片样式里摆在哪（mac ClipShelfView.menus）：都从顶栏往下落在卡上（8.5 行放得下，不用长高）；

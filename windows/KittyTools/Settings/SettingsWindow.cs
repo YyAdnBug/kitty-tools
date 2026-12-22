@@ -2669,6 +2669,8 @@ internal sealed partial class SettingsWindow : Window
                 RefreshPreview();
             }))));
         listOnly.Add(Anchor("clipboard.panelPosition", AddPanelPositionRow(T("面板位置"), settings.ClipboardPanelPosition, value => settings.ClipboardPanelPosition = value)));
+        // PLAN-v48（mac 3c77e725）：搜索框右边那一排范围标签，在 SettingsWindow.ClipTabs.cs
+        listOnly.Add(AddClipboardListTabsRow());
         // PLAN-v29 C5（mac 89a2c699）：「显示透镜」改名，副标题删了（标题已经说清）
         // 这几行停上去页头的预览演面板弹出来（mac .previews(.clipboardPanel)；面板位置那一行在 AddPanelPositionRow 里挂）
         listOnly.Add(PreviewHover(Anchor("clipboard.lens", AddToggle(T("选中时原地展开预览"), string.Empty,

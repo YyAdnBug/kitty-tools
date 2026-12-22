@@ -604,6 +604,7 @@ internal static class ArchiveService
             // PLAN-v12 N2 / N4：键名和值同 mac Prefs（clipboardPanelPosition、launcherPanelPosition、screenshotToolbarAlign）。
             writer.WriteString("clipboardPanelPosition", settings.ClipboardPanelPosition);
             writer.WriteString("clipboardStyle", settings.ClipboardStyle); // PLAN-v39，键名和值同 mac
+            writer.WriteBoolean("clipboardListTabs", settings.ClipboardListTabs); // PLAN-v48，键名同 mac
             writer.WriteString("launcherPanelPosition", settings.LauncherPanelPosition);
             writer.WriteBoolean("launcherShowsFrequent", settings.LauncherShowsFrequent); // PLAN-v16 L1，键名同 mac
             writer.WriteBoolean("launcherUseEverything", settings.LauncherUseEverything); // PLAN-v25 F11，Windows 自己的
@@ -853,6 +854,9 @@ internal static class ArchiveService
                     break;
                 case "clipboardStyle" when value.ValueKind == JsonValueKind.String && value.GetString() is "list" or "cards":
                     settings.ClipboardStyle = value.GetString()!;
+                    break;
+                case "clipboardListTabs" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    settings.ClipboardListTabs = value.GetBoolean();
                     break;
                 case "launcherPanelPosition" when value.ValueKind == JsonValueKind.String && value.GetString() is "top" or "mouse" or "last":
                     settings.LauncherPanelPosition = value.GetString()!;

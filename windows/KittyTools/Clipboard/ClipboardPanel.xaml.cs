@@ -90,7 +90,7 @@ public sealed partial class ClipboardPanel : UserControl
         SearchLineControl.ExtendHairline();
         SearchBox.TextChanged += OnSearchTextChanged;
         AddHandler(KeyDownEvent, new KeyEventHandler(OnKeyDown), handledEventsToo: true);
-        // 卡片样式的 ←→ / Home / End / Ctrl+←→ / Shift+←→ 在搜索框处理之前接走（mac 这几个键只归卡，de9b251b doCommandBy），PLAN-v39
+        // 卡片样式的 ←→ / Home / End / Ctrl+←→ / Shift+←→、换标签的 Ctrl+←→ 在搜索框处理之前接走（mac 这几个键只归卡 / 标签，de9b251b doCommandBy），PLAN-v39 v48
         AddHandler(PreviewKeyDownEvent, new KeyEventHandler(OnPreviewKeyDown), handledEventsToo: true);
         AddHandler(KeyUpEvent, new KeyEventHandler(OnKeyUp), handledEventsToo: true);
         SearchBox.TextCompositionStarted += (_, _) => _composing = true;
@@ -245,6 +245,8 @@ public sealed partial class ClipboardPanel : UserControl
         _mode = new ClipPanelMode(Features.IsOn(Feature.Clipboard), Features.IsOn(Feature.Snippets));
         // 面板样式（PLAN-v39，设置 › 剪贴板）每次呼出时按设置定
         ApplyStyle(SettingsService.Current.ClipboardStyle == "cards");
+        // 列表样式的搜索线右边那一排范围标签（PLAN-v48，设置 › 剪贴板，默认关）
+        ApplyListTabs(SettingsService.Current.ClipboardListTabs);
         SearchBox.Text = string.Empty;
         SetKeyHints(false);
         SetScope(_mode.Home, refresh: false);
@@ -438,11 +440,14 @@ public sealed partial class ClipboardPanel : UserControl
             _browsing = false;
         }
 
-        // 卡片样式：筛着的收藏夹被删了（同步删的、管理收藏夹里删的）标签回到「全部」（mac shelfTab；列表照旧留着那个筛选，同 mac）
-        if (_cards && _groupFilterId is { } group && store.Groups.All(item => item.Id != group))
+        // 摆着范围标签时：筛着的收藏夹被删了（同步删的、管理收藏夹里删的）标签回到「全部」（mac shelfTab；没摆标签的列表照旧留着那个筛选，同 mac）
+        if (TabsShown && _groupFilterId is { } group && store.Groups.All(item => item.Id != group))
         {
             RefreshGroups();
         }
+
+        // 收藏夹新建了、改名、挪了位置（管理收藏夹、同步来的）：标签跟着换（没变就什么都不做）
+        UpdateTabs();
 
         _storeFirst = store.Items.Count > 0 ? store.Items[0].Id : null;
         _storeCount = store.Items.Count;
@@ -945,6 +950,20 @@ public sealed partial class ClipboardPanel : UserControl
 
                 ShowManageGroups();
                 break;
+            // PLAN-v48：搜索线右边的范围标签（设置里开着「搜索框右边显示收藏和收藏夹」时）：停在「全部」；停在第一个收藏夹（没有粉色标签）
+            case "clip-tabs":
+                ApplyListTabs(true);
+                Refresh(animated: false);
+                break;
+            case "clip-tabs-group":
+                ApplyListTabs(true);
+                Refresh(animated: false);
+                if (_tabs.FirstOrDefault(tab => tab.GroupId is not null) is { GroupId: not null } group)
+                {
+                    SelectTab(group);
+                }
+
+                break;
             case "clip-quicklook-json":
                 SelectWhere(entry => entry.Form == ContentForm.Json);
                 ShowQuickLook();
@@ -1278,9 +1297,9 @@ public sealed partial class ClipboardPanel : UserControl
     {
         if (_groupFilterId is { } id && Store?.Groups.Any(group => group.Id == id) != true)
         {
-            // 收藏夹被删了（别的电脑同步删的）：卡片样式的标签回到「全部」（mac shelfTab 退回范围、而点收藏夹标签时范围是全部）
+            // 收藏夹被删了（别的电脑同步删的）：摆着的标签回到「全部」（mac shelfTab 退回范围、而点收藏夹标签时范围是全部）
             _groupFilterId = null;
-            if (_cards)
+            if (TabsShown)
             {
                 _scope = _mode.Home;
             }
@@ -1429,18 +1448,21 @@ public sealed partial class ClipboardPanel : UserControl
     }
 
     /// <summary>
-    /// 卡片样式的键（PLAN-v39）：在隧道阶段接走，搜索框根本收不到——不然它先挪了光标、Shift+→ 选中了搜索词、Ctrl+←→ 按词跳，
-    /// 再冒泡到这里换卡。菜单、对话框开着、输入法组字时不接（键归它们）。
+    /// 卡片样式的键（PLAN-v39）和换标签的键（列表样式摆着标签时，PLAN-v48）：在隧道阶段接走，搜索框根本收不到——不然它先挪了光标、
+    /// Shift+→ 选中了搜索词、Ctrl+←→ 按词跳，再冒泡到这里换卡。菜单、对话框开着、输入法组字时不接（键归它们）。
+    /// 列表样式里带 Shift 的 Ctrl+← Ctrl+→ 照旧是搜索框按词选中（mac 同：只有不带 ⇧ 的 ⌘← ⌘→ 换标签）。
     /// </summary>
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         _cardKeyEaten = false;
-        if (!_active || !_cards || _composing || e.Key == (VirtualKey)0xE5 || _dialogs.IsOpen || _palette.IsOpen)
+        if (!_active || !TabsShown || _composing || e.Key == (VirtualKey)0xE5 || _dialogs.IsOpen || _palette.IsOpen)
         {
             return;
         }
 
-        if (HandleCardKey(e, IsDown(VirtualKey.Control), IsDown(VirtualKey.Shift)))
+        var control = IsDown(VirtualKey.Control);
+        var shift = IsDown(VirtualKey.Shift);
+        if (_cards ? HandleCardKey(e, control, shift) : HandleTabKey(e, control && !shift, shift))
         {
             _cardKeyEaten = true;
             if (_pendingChip)
@@ -1451,7 +1473,7 @@ public sealed partial class ClipboardPanel : UserControl
         }
     }
 
-    /// <summary>这一下已经在 OnPreviewKeyDown 里当卡片的键处理了：冒泡上来的 KeyDown 不再做一遍。</summary>
+    /// <summary>这一下已经在 OnPreviewKeyDown 里处理了（卡片的键、换标签的键）：冒泡上来的 KeyDown 不再做一遍。</summary>
     private bool _cardKeyEaten;
 
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
@@ -1593,14 +1615,8 @@ public sealed partial class ClipboardPanel : UserControl
                 Paste(shift ^ DefaultPlain);
                 break;
             case VirtualKey.Tab when shift:
-                // 范围在 全部 → 收藏 → 片段 之间循环（mac cycleScope）；片段关着时只有前两个，只剩片段时不动（PLAN-v29 C1）。
                 e.Handled = true;
-                if (_mode.Scopes.Count > 1)
-                {
-                    _groupFilterId = null;
-                    SetScope(_mode.Next(_scope));
-                }
-
+                CycleScope();
                 break;
             case VirtualKey.Tab:
                 e.Handled = true;
@@ -1812,6 +1828,11 @@ public sealed partial class ClipboardPanel : UserControl
                 }
 
                 return true;
+            case VirtualKey.Tab when IsDown(VirtualKey.Shift):
+                // 菜单开着时 Shift+Tab 照样换范围 / 标签，菜单跟着关（mac cycleScope 在菜单那几条前面）
+                e.Handled = true;
+                CycleScope();
+                return true;
             case VirtualKey.Tab:
                 // Tab 开 / 关筛选面板；操作面板开着时 Tab 换成筛选面板。
                 e.Handled = true;
@@ -1841,6 +1862,26 @@ public sealed partial class ClipboardPanel : UserControl
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Shift+Tab（mac cycleScope）：摆着范围标签时往后换一个；没摆时范围在 全部 → 收藏 → 片段 之间循环，片段没添加时只有前两个，
+    /// 只剩片段时不动（PLAN-v29 C1）。开着的菜单跟着关。
+    /// </summary>
+    private void CycleScope()
+    {
+        if (TabsShown)
+        {
+            CycleTab(1);
+            return;
+        }
+
+        if (_mode.Scopes.Count > 1)
+        {
+            _palette.Close();
+            _groupFilterId = null;
+            SetScope(_mode.Next(_scope));
+        }
     }
 
     private void OnKeyUp(object sender, KeyRoutedEventArgs e)
@@ -2512,8 +2553,8 @@ public sealed partial class ClipboardPanel : UserControl
     private List<PaletteItem> FilterItems()
     {
         var items = new List<PaletteItem>();
-        // 卡片样式（PLAN-v39，mac filterItems listsScopes）：范围、收藏夹摆在顶栏的标签里，这里不列
-        var listsScopes = !_cards;
+        // 摆着范围标签时（卡片样式 PLAN-v39；列表样式开着「搜索框右边显示收藏和收藏夹」PLAN-v48，mac listsScopes）：范围、收藏夹在标签里，这里不列
+        var listsScopes = !TabsShown;
         var groups = _mode.ShowsHistory && listsScopes ? Store?.Groups.OrderBy(item => item.Position).ToList() ?? new List<ClipGroup>() : new List<ClipGroup>();
         if (_mode.ShowsHistory && listsScopes)
         {
@@ -3078,8 +3119,8 @@ public sealed partial class ClipboardPanel : UserControl
     {
         SearchLineControl.Chips.Children.Clear();
         var chips = new List<(string Text, Action Remove)>();
-        // 卡片样式（PLAN-v39，mac tokens）：范围和收藏夹摆在顶栏的标签里，不出筛选标签
-        if (!_cards && _groupFilterId is { } id)
+        // 摆着范围标签时（TabsShown，mac tokens）：范围和收藏夹在标签里，不出粉色标签
+        if (!TabsShown && _groupFilterId is { } id)
         {
             chips.Add((Store?.GroupName(id) ?? T("收藏夹"), () =>
             {
@@ -3087,7 +3128,7 @@ public sealed partial class ClipboardPanel : UserControl
                 SetScope(_mode.Home);
             }));
         }
-        else if (!_cards && _scope != _mode.Home)
+        else if (!TabsShown && _scope != _mode.Home)
         {
             // 只剩片段时片段就是起点，不出标签（PLAN-v29 C1）
             chips.Add((_scope == ClipScope.Favorites ? L10n.Id("clipboard.scope.favorites", "收藏") : L10n.Id("clipboard.scope.snippets", "片段"),
@@ -3133,6 +3174,12 @@ public sealed partial class ClipboardPanel : UserControl
             _chipRemovers.Add(remove);
             var chip = SearchLineControl.AddChip(text, () =>
             {
+                // 对话框开着时标签点不动（mac .disabled(dialog != nil)）：别在它上面再弹筛选面板、把列表换掉
+                if (_dialogs.IsOpen)
+                {
+                    return;
+                }
+
                 remove();
                 FocusSearch();
             });
@@ -3141,7 +3188,10 @@ public sealed partial class ClipboardPanel : UserControl
             chip.Tapped += (_, args) =>
             {
                 args.Handled = true;
-                OpenFilterPalette();
+                if (!_dialogs.IsOpen)
+                {
+                    OpenFilterPalette();
+                }
             };
             if (_pendingChip && index == chips.Count - 1)
             {
@@ -3155,7 +3205,7 @@ public sealed partial class ClipboardPanel : UserControl
             SearchBox.PlaceholderText = chips.Count > 0 ? T("搜索") : DefaultPlaceholder;
         }
 
-        UpdateShelfTabs();
+        UpdateTabs();
     }
 
     private void RemoveLastChip()
@@ -3304,6 +3354,7 @@ public sealed partial class ClipboardPanel : UserControl
         _palette.Close();
         _quickLook?.Hide();
         SetShelfScrim(true);
+        SetTabsEnabled(false);
         // 对话框开着时底栏（卡片样式是顶栏）的动作点不动：点「粘贴」会收起面板、丢掉对话框里没保存的字（mac 同）
         Footer.SetActionsEnabled(false);
         HeightRequested?.Invoke(ContentHeightDip, false);
@@ -3312,6 +3363,7 @@ public sealed partial class ClipboardPanel : UserControl
     private void OnDialogClosed()
     {
         SetShelfScrim(false);
+        SetTabsEnabled(true);
         Footer.SetActionsEnabled(true);
         if (_active)
         {

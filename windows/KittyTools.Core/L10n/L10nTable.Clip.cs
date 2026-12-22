@@ -25,6 +25,10 @@ public static partial class L10nTable
         ("搜索转换", "Search transforms"),
         ("没有匹配的转换", "No matching transforms"),
 
+        // ---- 设置 › 剪贴板「搜索框右边显示收藏和收藏夹」（PLAN-v48，标题和副标题在 mac 导入的表里，这一段的键换成 Windows 的）
+        ("一排是全部、收藏、各个收藏夹和片段，放不下的收进「更多」；Shift+Tab、Ctrl+← Ctrl+→ 也能换。关着时收藏和收藏夹照旧按 Tab 筛选，Shift+Tab 在全部、收藏、片段之间换。卡片样式的顶栏一直有这一排。",
+            "A row of All, Favorites, each collection and Snippets; what doesn’t fit goes under “More”. Shift+Tab and Ctrl+← Ctrl+→ switch too. When off, filter favorites and collections with Tab as before, and Shift+Tab cycles All, Favorites and Snippets. The card style’s top bar always has this row."),
+
         // ---- 粘贴队列（R201）
         ("排成队列", "Queue for Pasting"),
         ("没能排成队列", "Couldn’t queue for pasting"),

@@ -24,6 +24,7 @@ public sealed partial class SearchLine : Grid
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         _icon = new FontIcon
         {
@@ -67,6 +68,8 @@ public sealed partial class SearchLine : Grid
 
         SetColumn(Box, 2);
         Children.Add(Box);
+        SetColumn(_trailing, 3);
+        Children.Add(_trailing);
 
         _hairline = new Border
         {
@@ -74,12 +77,23 @@ public sealed partial class SearchLine : Grid
             Background = Theme.Brush("Kitty.Hairline", Color.FromArgb(20, 0, 0, 0)),
             VerticalAlignment = VerticalAlignment.Bottom,
         };
-        SetColumnSpan(_hairline, 3);
+        SetColumnSpan(_hairline, 4);
         Children.Add(_hairline);
     }
 
     private readonly Border _hairline;
     private readonly FontIcon _icon;
+    private readonly Border _trailing = new() { VerticalAlignment = VerticalAlignment.Center };
+
+    /// <summary>
+    /// 输入框右边放一样东西（剪贴板列表样式的范围标签，PLAN-v48，mac ClipTabs），和输入框隔 6（mac 同一排 spacing 6）；null = 拿掉、不占地方。
+    /// 平时空着（启动器一直不放）。
+    /// </summary>
+    public void SetTrailing(UIElement? element)
+    {
+        _trailing.Child = element;
+        _trailing.Margin = new Thickness(element is null ? 0 : 6, 0, 0, 0);
+    }
 
     /// <summary>线头的符号：平时放大镜，Ctrl+K 菜单开着时换成命令符号（mac SearchLine symbol）。</summary>
     public void SetSymbol(string glyph) => _icon.Glyph = glyph;
