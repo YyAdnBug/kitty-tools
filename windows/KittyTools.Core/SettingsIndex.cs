@@ -72,6 +72,8 @@ public static class SettingsIndex
         new SettingsSubpage("launcher", "scripts", "脚本命令"),
         new SettingsSubpage("launcher", "script-guide", "怎么写脚本"),
         new SettingsSubpage("launcher", "commands", "命令和别名"),
+        // PLAN-v49（mac SettingsSubpage.launcherFileScope，issue #107）
+        new SettingsSubpage("launcher", "fileScope", "搜索范围"),
         new SettingsSubpage("notes", "deck", "屏幕边缘"),
         // PLAN-v29 M1（mac 在 通用 › 菜单栏，Windows 没有菜单栏那一组，§5 第 2 条）
         new SettingsSubpage("general", "home", "主界面"),
@@ -516,6 +518,10 @@ public static class SettingsIndex
         Row("launcher.browsers", null, "浏览器书签与历史", "书签,浏览历史,浏览器,Edge,Chrome,Firefox,Brave");
         Row("launcher.fileSearch", null, "建了索引的位置", "文件,文件搜索,搜文件,找文件,open,find,空格开头,索引,Windows 搜索,默认搜文件,直接搜文件");
         Row("launcher.everything", null, "装了 Everything 并且它在运行时用它搜", "Everything,文件搜索", "LauncherUseEverything");
+        // 名单是用户攒的、只留这台电脑：不登记设置键（不归「恢复默认」管）
+        Row("launcher.fileScope", null, "搜索范围", "文件搜索,搜文件,范围");
+        Row("launcher.fileFolders", "fileScope", "另外搜这些文件夹",
+            "外接盘,移动硬盘,外置硬盘,固态硬盘,U 盘,网络盘,NAS,D 盘,自定义目录,搜索目录,搜索范围,文件搜索,搜文件");
         Row("launcher.apps", null, "应用", "别名,应用别名,便携,隐藏的应用,应用文件夹");
         Row("launcher.webSearch", null, "网页搜索与快捷链接", "搜索,引擎,快捷链接,关键词,兜底");
         Row("launcher.scripts", null, "脚本命令", "脚本,AI,新建脚本,导入,工作流,workflow,自动化,Automation");

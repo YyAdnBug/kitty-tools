@@ -819,7 +819,8 @@ internal sealed class ShellRuntime
             DispatcherQueue.GetForCurrentThread()?.TryEnqueue(async () =>
             {
                 var watch = System.Diagnostics.Stopwatch.StartNew();
-                var outcome = await FileSearch.SearchAsync(word, SettingsService.Current.LauncherUseEverything, CancellationToken.None);
+                var outcome = await FileSearch.SearchAsync(
+                    word, SettingsService.Current.LauncherUseEverything, FileSearch.Folders(), firstBatch: null, CancellationToken.None);
                 Log.Info($"files.search-debug source={outcome.Source} hits={outcome.Paths.Count} hint={outcome.Hint?.Target ?? "none"} ms={watch.ElapsedMilliseconds}");
             });
         }

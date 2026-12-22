@@ -15,6 +15,8 @@ public sealed class EverythingIpcTests
     {
         Assert.AreEqual("\"季度\" \"报告!\"", EverythingIpc.SearchText(new[] { "季度", "报告!" }));
         Assert.AreEqual("\"ab\"", EverythingIpc.SearchText(new[] { "a\"b", "" }));
+        // 问一个文件夹在不在它的库里（PLAN-v49 L2）：只看直接那一层
+        Assert.AreEqual("parent:\"E:\\Work\"", EverythingIpc.InsideText(@"E:\Work"));
     }
 
     [TestMethod]

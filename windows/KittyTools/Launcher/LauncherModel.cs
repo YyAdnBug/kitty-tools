@@ -1482,7 +1482,18 @@ internal sealed partial class LauncherModel
         _filesCts = cts;
         var mode = Mode;
         var useEverything = SettingsService.Current.LauncherUseEverything;
+        var folders = FileSearch.Folders();
         var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        void Show(List<LauncherItem> items, bool loading) => dispatcher?.TryEnqueue(() =>
+        {
+            if (cts.IsCancellationRequested || _filesQuery != key)
+            {
+                return;
+            }
+
+            ShowFiles(mode, terms, items, loading);
+            ResultsChanged(KeptRow);
+        });
         _ = Task.Run(async () =>
         {
             List<LauncherItem> items;
@@ -1496,8 +1507,10 @@ internal sealed partial class LauncherModel
                 }
                 else
                 {
+                    // 另加的文件夹（外接盘、网络盘）还要再扫几秒时，先把别处搜到的列出来，扫完再换上全部的（PLAN-v49 L2，mac 也是一批批到）。
                     // 最后一行是说明（服务没开、还在建索引、哪些盘不在索引里；PLAN-v25 F9），不算文件结果
-                    var outcome = await FileSearch.SearchAsync(terms, useEverything, cts.Token);
+                    var outcome = await FileSearch.SearchAsync(terms, useEverything, folders,
+                        firstBatch: early => Show(early.Paths.Select(FileItem).ToList(), loading: true), cts.Token);
                     items = outcome.Paths.Select(FileItem).ToList();
                     if (outcome.Hint is { } hint)
                     {
@@ -1515,16 +1528,7 @@ internal sealed partial class LauncherModel
                 items = new List<LauncherItem>();
             }
 
-            dispatcher?.TryEnqueue(() =>
-            {
-                if (cts.IsCancellationRequested || _filesQuery != key)
-                {
-                    return;
-                }
-
-                ShowFiles(mode, terms, items);
-                ResultsChanged(KeptRow);
-            });
+            Show(items, loading: false);
         });
     }
 
@@ -1535,7 +1539,7 @@ internal sealed partial class LauncherModel
             : catalog.Apps;
 
     /// <summary>文件结果到了：前面放整句（连关键词）匹配到的应用 / 内置动作（「find my」照样能打开同名的应用）；空格开头的不放。</summary>
-    private void ShowFiles(LauncherMode mode, string terms, List<LauncherItem> files)
+    private void ShowFiles(LauncherMode mode, string terms, List<LauncherItem> files, bool loading)
     {
         var whole = Query.Trim();
         var named = new List<LauncherItem>();
@@ -1554,7 +1558,7 @@ internal sealed partial class LauncherModel
 
         var seen = new HashSet<string>();
         Results = named.Concat(files).Where(item => seen.Add(item.Id)).ToList();
-        EmptyText = LauncherCommands.EmptyText(mode, terms, loading: false);
+        EmptyText = LauncherCommands.EmptyText(mode, terms, loading);
         Groups = LauncherCommands.GroupTitle(mode, terms) is { } title && Results.Count > 0
             ? new List<LauncherGroup> { new(0, title) }
             : new List<LauncherGroup>();

@@ -82,6 +82,8 @@ internal static class Glyphs
     public const string Microphone = "\uE720";
     public const string Volume = "\uE767";
     public const string Folder = "\uE8B7";
+    /// <summary>一块盘（设置「搜索范围」，mac externaldrive.fill；Segoe 的 HardDrive）。</summary>
+    public const string Drive = "\uEDA2";
 
     /// <summary>转成 GIF（mac photo.stack，一叠照片；PLAN-v42 待核字形）。</summary>
     public const string Gif = "\uE8B9";

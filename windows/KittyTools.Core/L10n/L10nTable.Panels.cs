@@ -181,7 +181,6 @@ public static partial class L10nTable
         ("↩ 打开搜索设置看进度", "↩ Open Search Settings to see progress"),
         ("Windows 的索引暂停了{0}，新文件可能搜不到", "Windows paused indexing{0}, so new files may not show up"),
         ("{0}不在 Windows 搜索的索引里，里面的文件搜不到", "{0} aren’t in the Windows Search index, so files there won’t be found"),
-        ("↩ 打开搜索设置，选「增强」或把它们加进索引", "↩ Open Search Settings and choose “Enhanced” or add them to the index"),
         ("读不出 Windows 搜索的状态", "Couldn’t read the Windows Search status"),
         ("这台电脑没有 Windows 搜索服务：只能找桌面、文档这几个文件夹",
             "This PC doesn’t have the Windows Search service: only Desktop, Documents, and a few other folders can be searched"),

@@ -1,6 +1,7 @@
 // 启动器文件搜索的说明行（PLAN-v25 F9、F15；纯函数，配单测）：
-// - Pick：文件结果最后一行出哪一条（同 mac FileSearch.accessHint 的位置），只出一条，优先级 服务 > 正在建 > 暂停 > 有盘不在索引里；
-//   「有盘不在索引里」只在结果少于 FewResults 条时出（用户故意不收 D 盘的，不该每次都看到）；用着 Everything 时什么都不出。
+// - Pick：文件结果最后一行出哪一条（同 mac FileSearch.accessHint 的位置），只出一条，优先级 服务 > 正在建 > 暂停 > 有盘不在索引里 >
+//   一个都没找到时说搜了哪些地方（mac spotlightItem，PLAN-v49 L2）；「有盘不在索引里」只在结果少于 FewResults 条时出（用户故意不收 D 盘的，
+//   不该每次都看到；整块加进「搜索范围」的盘不算）；用着 Everything 时什么都不出。
 // - Status：设置 › 启动器「建了索引的位置」那张卡的说明（同一套判断）；LogLine：--file-search-status 的一行日志（不含路径）。
 // - FallbackItem：普通搜索兜底那一组第一行「在文件里找「词」」（F15），Enter 把输入框换成「空格 + 词」进文件搜索。
 // 状态是 App 侧读的原值（SearchIndexStatus：服务、索引目录的 CatalogStatus / CatalogPausedReason 枚举、待建项数、哪些位置不在索引里）。
@@ -39,7 +40,11 @@ public sealed record FileIndexStatus(
     int ItemsToIndex,
     int ItemCount,
     IReadOnlyList<string> UncoveredDrives,
-    IReadOnlyList<string> UncoveredFolders);
+    IReadOnlyList<string> UncoveredFolders)
+{
+    /// <summary>「搜索范围」里另加的文件夹中已经在索引里的（PLAN-v49 L2）：查索引就有，不用再扫。</summary>
+    public IReadOnlyList<string> CoveredScopes { get; init; } = Array.Empty<string>();
+}
 
 public static class FileSearchHints
 {
@@ -87,9 +92,13 @@ public static class FileSearchHints
                 };
         }
 
+        // 一个都没找到：说清搜了哪些地方、去哪里改（mac「打开 Spotlight 设置」那一行）
+        var nothing = resultCount == 0
+            ? Item(SettingsTarget, T("打开 Windows 搜索设置"), T("搜的是建了索引的位置和「搜索范围」里另加的文件夹，不含 build、dist 这类目录"))
+            : null;
         if (status is null)
         {
-            return null;
+            return nothing;
         }
 
         if (IsIndexing(status))
@@ -107,10 +116,10 @@ public static class FileSearchHints
         if (resultCount < FewResults && status.UncoveredDrives.Count > 0)
         {
             return Item(SettingsTarget, T("{0}不在 Windows 搜索的索引里，里面的文件搜不到", Quoted(status.UncoveredDrives)),
-                T("↩ 打开搜索设置，选「增强」或把它们加进索引"));
+                T("↩ 打开搜索设置把它们加进索引；也能在 设置 › 启动器 ›「搜索范围」里另加"));
         }
 
-        return null;
+        return nothing;
     }
 
     /// <summary>设置页那张卡的说明：文字 + 是不是配置问题（橙字）。status 是 null = 还没读到 / 读不出来。</summary>

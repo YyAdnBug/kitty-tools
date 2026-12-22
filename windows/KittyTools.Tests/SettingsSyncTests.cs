@@ -73,6 +73,8 @@ public sealed class SettingsSyncTests
         "feature.launchpad", "screenRecordMicrophone", "audioRecordSource", "screenRecordShowsKeys", "feature.dockPreview",
         "feature.finderMenu", "notesDeckDisplay", "statusItemVisible", "clipboardHideOnUnfocus", "floatingPinned",
         "statusScreenPresets", "reminders",
+        // PLAN-v49：启动器「搜索范围」里另加的文件夹（mac 不注册默认值：路径跟着这台电脑的盘）
+        "launcherFileFolders",
         // PLAN-v31：平滑滚动的反向、屏幕边上的滚轮，两个插件添没添加（mac Feature.syncsAddition = false）
         "smoothScrollReverseVertical", "smoothScrollReverseHorizontal", "smoothScrollEdgeLeft", "smoothScrollEdgeRight",
         "smoothScrollEdgeTop", "smoothScrollEdgeBottom", "feature.smoothScroll", "feature.bluetoothSnooze",

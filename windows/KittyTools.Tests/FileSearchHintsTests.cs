@@ -39,12 +39,27 @@ public sealed class FileSearchHintsTests
     [TestMethod]
     public void NothingToSayWhenTheIndexIsFine()
     {
-        Assert.IsNull(FileSearchHints.Pick(Status(), FileSearchSource.Index, 0));
-        Assert.IsNull(FileSearchHints.Pick(null, FileSearchSource.Index, 0));
+        Assert.IsNull(FileSearchHints.Pick(Status(), FileSearchSource.Index, 1));
+        Assert.IsNull(FileSearchHints.Pick(null, FileSearchSource.Index, 1));
         // 增量建索引、只剩零星几项：平常的，不说
-        Assert.IsNull(FileSearchHints.Pick(Status(catalog: 4, pending: 12), FileSearchSource.Index, 0));
+        Assert.IsNull(FileSearchHints.Pick(Status(catalog: 4, pending: 12), FileSearchSource.Index, 1));
         // 暂停了但没什么要建：不影响搜索，不说
-        Assert.IsNull(FileSearchHints.Pick(Status(catalog: 1, reason: 8, pending: 0), FileSearchSource.Index, 0));
+        Assert.IsNull(FileSearchHints.Pick(Status(catalog: 1, reason: 8, pending: 0), FileSearchSource.Index, 1));
+    }
+
+    // PLAN-v49 L2（mac FileSearch.spotlightItem）：一个都没找到时说搜了哪些地方，Enter 打开 Windows 的搜索设置；有别的话要说时先说别的
+    [TestMethod]
+    public void NothingFoundSaysWhereItLooked()
+    {
+        foreach (var status in new[] { Status(), null })
+        {
+            var row = FileSearchHints.Pick(status, FileSearchSource.Index, 0)!;
+            Assert.AreEqual(FileSearchHints.SettingsTarget, row.Target);
+            Assert.AreEqual("搜的是建了索引的位置和「搜索范围」里另加的文件夹，不含 build、dist 这类目录", row.Subtitle);
+        }
+
+        StringAssert.Contains(FileSearchHints.Pick(Status(drives: new[] { "D:" }), FileSearchSource.Index, 0)!.Title, "「D:」不在");
+        StringAssert.Contains(FileSearchHints.Pick(Status(drives: new[] { "D:" }), FileSearchSource.Index, 0)!.Subtitle, "「搜索范围」里另加");
     }
 
     [TestMethod]

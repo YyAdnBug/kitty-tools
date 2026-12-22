@@ -74,6 +74,9 @@ public static class EverythingIpc
     public static string SearchText(IReadOnlyList<string> tokens)
         => string.Join(' ', tokens.Where(token => token.Length > 0).Select(token => "\"" + token.Replace("\"", string.Empty, StringComparison.Ordinal) + "\""));
 
+    /// <summary>「这个文件夹里（只看直接那一层）有什么」的查询串（parent: 是 Everything 的搜索函数）：有一条就说明它在 Everything 的库里（PLAN-v49 L2）。</summary>
+    public static string InsideText(string folder) => "parent:\"" + folder.Replace("\"", string.Empty, StringComparison.Ordinal) + "\"";
+
     /// <summary>WM_COPYDATA 的数据：匹配名字（不区分大小写、不匹配路径），要名字和文件夹，按修改时间从新到旧。</summary>
     public static byte[] Query(string search, uint replyHwnd, uint replyId, uint maxResults = MaxResults)
     {

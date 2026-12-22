@@ -1,5 +1,5 @@
 // 启动器文件搜索要知道的 Windows 搜索状态（PLAN-v25 F8、F10）：服务（WSearch）开没开、索引目录在干什么（空闲 / 暂停 / 正在建）、
-// 还剩多少项没建、已编入多少项、常用文件夹和每块本地固定盘在不在索引里。读一次几到几十毫秒，缓存 60 秒，线程池里调。
+// 还剩多少项没建、已编入多少项、常用文件夹、每块本地固定盘和「搜索范围」里另加的文件夹在不在索引里。读一次几到几十毫秒，缓存 60 秒，线程池里调。
 // 判断该说什么在 Core 的 FileSearchHints（纯函数）；这里只读原值。读不出来的一律当「不知道」，不能当成「没进索引」。
 //
 // COM 照 OleDbFileSearch 的写法用函数指针按 vtable 调（AOT 不能用运行期 COM 互操作）。vtable 序号是 Windows SDK searchapi.h 里
@@ -66,7 +66,7 @@ internal static unsafe partial class SearchIndexStatus
         return status;
     }
 
-    /// <summary>扔掉缓存（启用了服务之后、设置页每次打开时）。</summary>
+    /// <summary>扔掉缓存（启用了服务之后、设置页每次打开时、改了「搜索范围」）。</summary>
     public static void Forget()
     {
         lock (Gate)
@@ -80,11 +80,14 @@ internal static unsafe partial class SearchIndexStatus
         var started = Environment.TickCount64;
         var service = ReadService();
         var folders = FileSearch.KnownFolders();
+        // 另加的文件夹（PLAN-v49 L2）：整块加进来的盘不算「不在索引里、搜不到」
+        var scopes = FileSearch.Folders();
         var drives = DriveInfo.GetDrives()
             .Where(drive => drive.DriveType == DriveType.Fixed && drive.IsReady)
             .Select(drive => drive.RootDirectory.FullName)
+            .Where(drive => !scopes.Contains(drive, StringComparer.OrdinalIgnoreCase))
             .ToList();
-        var catalog = service == IndexService.Running ? ReadCatalog(folders, drives) : null;
+        var catalog = service == IndexService.Running ? ReadCatalog(folders, drives, scopes) : null;
         var status = new FileIndexStatus(
             service,
             catalog?.Status ?? -1,
@@ -92,12 +95,17 @@ internal static unsafe partial class SearchIndexStatus
             catalog?.Pending ?? -1,
             catalog?.Items ?? -1,
             catalog?.UncoveredDrives ?? Array.Empty<string>(),
-            catalog?.UncoveredFolders ?? Array.Empty<string>());
+            catalog?.UncoveredFolders ?? Array.Empty<string>())
+        {
+            CoveredScopes = catalog?.CoveredScopes ?? Array.Empty<string>(),
+        };
         Log.Info(FileSearchHints.LogLine(status) + $" ms={Environment.TickCount64 - started}");
         return status;
     }
 
-    private sealed record Catalog(int Status, int Reason, int Pending, int Items, IReadOnlyList<string> UncoveredDrives, IReadOnlyList<string> UncoveredFolders);
+    private sealed record Catalog(
+        int Status, int Reason, int Pending, int Items, IReadOnlyList<string> UncoveredDrives, IReadOnlyList<string> UncoveredFolders,
+        IReadOnlyList<string> CoveredScopes);
 
     // ---- 服务
 
@@ -165,7 +173,7 @@ internal static unsafe partial class SearchIndexStatus
 
     // ---- 索引目录
 
-    private static Catalog? ReadCatalog(IReadOnlyList<string> folders, IReadOnlyList<string> drives)
+    private static Catalog? ReadCatalog(IReadOnlyList<string> folders, IReadOnlyList<string> drives, IReadOnlyList<string> scopes)
     {
         var comInitialized = false;
         void* manager = null;
@@ -214,6 +222,7 @@ internal static unsafe partial class SearchIndexStatus
 
             var uncoveredDrives = new List<string>();
             var uncoveredFolders = new List<string>();
+            var coveredScopes = new List<string>();
             if (((delegate* unmanaged[Stdcall]<void*, void**, int>)vtable[CatalogGetCrawlScopeManager])(catalog, &scope) >= 0 && scope is not null)
             {
                 foreach (var folder in folders)
@@ -221,6 +230,15 @@ internal static unsafe partial class SearchIndexStatus
                     if (Included(scope, folder, partialCounts: false) == false)
                     {
                         uncoveredFolders.Add(folder);
+                    }
+                }
+
+                foreach (var folder in scopes)
+                {
+                    // 问不出来的当不在：照扫，最多多扫一遍
+                    if (Included(scope, folder, partialCounts: false) == true)
+                    {
+                        coveredScopes.Add(folder);
                     }
                 }
 
@@ -234,7 +252,7 @@ internal static unsafe partial class SearchIndexStatus
                 }
             }
 
-            return new Catalog(status, reason, pending, items, uncoveredDrives, uncoveredFolders);
+            return new Catalog(status, reason, pending, items, uncoveredDrives, uncoveredFolders, coveredScopes);
         }
         catch (Exception ex)
         {
