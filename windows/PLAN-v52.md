@@ -11,6 +11,9 @@
 - 设置同步表：**Shared +1**（`screenRecordCameraSize`，`SettingsSyncTests` 137 → 138），**C 组 +0**。没有要迁移的（`Settings.Version`、`Schema.Steps` 不动）。没用临时热键号（948–950 空着）。
 - `NativeMethods.txt` 没加东西（要的几个 P/Invoke 写在类里，照 `ShotToss`、`ClotheslineLayer` 的写法）。`SettingsIndex` 没加行（mac 设置里就没有摄像头的行）。
 
+- 新文件：`Recording/CameraBubble.cs`（小窗）、`CameraFeed.cs`（取画面）、`CameraControls.cs`（悬停控件）、`RecordCamera.cs`（总管）、`RecordingAccess.cs`（授权）、
+  `Screenshot/ScreenshotSession.Camera.cs`、`SelectionOverlayWindow.Camera.cs`（框选时）、`App/Settings.Camera.cs`、`App/UiSnapshotProbe.Camera.cs`、`KittyTools.Core/RecordCameraRules.cs`、`KittyTools.Tests/RecordCameraTests.cs`。
+
 ## 1. 逐条对照
 
 | mac | 提交 | Windows 原来 | 怎么做 | R | 规模 |
@@ -185,16 +188,16 @@
 
 | 规格 | 代码 | 对没对上 |
 |---|---|---|
-| 正圆、底是 HUD 不透明深色 | `CB:487`、`HudParts.cs:42`（28, 28, 28） | 同 |
-| 0.5 点 white 0.25 的边 | `CB:517`、`CB:56`（1 物理像素） | 同（视网膜屏上 0.5 点就是一个像素） |
-| 系统阴影 | `CB:477`（black 0.28、模糊 8、往下 6，和晾衣绳卡片同一套） | 自己画，§6 |
-| 铺满、裁正中、左右翻转 | `CB:496`、`Rules:225` | 同 |
-| 占位：video.fill、再次色、约三分之一、居中 | `CB:503`（EA0C、直径 × 0.34） | 同；还在开的时候只有深色圆，开不起来才画（mac 同步开，没有「还在开」） |
+| 正圆、底是 HUD 不透明深色 | `CB:493`、`HudParts.cs:42`（28, 28, 28） | 同 |
+| 0.5 点 white 0.25 的边 | `CB:523`、`CB:56`（1 物理像素） | 同（视网膜屏上 0.5 点就是一个像素） |
+| 系统阴影 | `CB:483`（black 0.28、模糊 8、往下 6，和晾衣绳卡片同一套） | 自己画，§6 |
+| 铺满、裁正中、左右翻转 | `CB:502`、`Rules:225` | 同 |
+| 占位：video.fill、再次色、约三分之一、居中 | `CB:509`（EA0C、直径 × 0.34） | 同；还在开的时候只有深色圆，开不起来才画（mac 同步开，没有「还在开」） |
 | 三档 120 / 180 / 260、默认中、认不出的按中 | `Rules:62`、`Rules:70` | 同（单测 `SizesAndSavedValue`） |
 | 「小号」「中号」「大号」 | `Rules:84` | 同 |
-| 读屏名「摄像头小窗」 | `CB:729`（窗口标题） | 同；四个自定义动作做不到，§6 |
-| 换大小播报「摄像头小窗：中号」 | `RC:459` | 同 |
-| `a0f0c4d5` 换大小途中占位也居中、占三分之一 | 每一帧按当时的直径画（`CB:464`） | 同 |
+| 读屏名「摄像头小窗」 | `CB:735`（窗口标题） | 同；四个自定义动作做不到，§6 |
+| 换大小播报「摄像头小窗：中号」 | `RC:468` | 同 |
+| `a0f0c4d5` 换大小途中占位也居中、占三分之一 | 每一帧按当时的直径画（`CB:470`） | 同 |
 
 ### C2-2 摆在哪
 
@@ -205,19 +208,19 @@
 | 压着要让开的就抬到上面 24，再压着再抬 | 同上 | 同（`DefaultFrameLiftsOverWhatItWouldCover`） |
 | 最后夹进可见区 | 同上（`MonitorLayout.Clamp`） | 同 |
 | 框选时让开录制条，现算它的位置 | `ScreenshotSession.Camera.cs:57`、`SelectionOverlayWindow.Camera.cs:54` | 同 |
-| 录制时让开控制条（按录制条的宽估）和按键胶囊 | `RC:415`、`RecordingHud.cs:322`、`Rules:184` | 同；控制条已经出来时用它真的位置。胶囊的几何是 Windows 自己的（离底 16、高 34） |
+| 录制时让开控制条（按录制条的宽估）和按键胶囊 | `RC:424`、`RecordingHud.cs:322`、`Rules:184` | 同；控制条已经出来时用它真的位置。胶囊的几何是 Windows 自己的（离底 16、高 34） |
 
 ### C2-3 跟着选区走、拖
 
 | 规格 | 代码 | 对没对上 |
 |---|---|---|
-| 没拖过跟着选区；换大小按右下角重摆 | `ScreenshotSession.Camera.cs:21`、`RC:67`、`RC:454` | 同 |
-| 拖过留在原地，换大小按中心、夹回屏里 | `RC:475`、`RC:490` | 同（`ResizingKeepsTheCenter`） |
+| 没拖过跟着选区；换大小按右下角重摆 | `ScreenshotSession.Camera.cs:21`、`RC:67`、`RC:463` | 同 |
+| 拖过留在原地，换大小按中心、夹回屏里 | `RC:484`、`RC:499` | 同（`ResizingKeepsTheCenter`） |
 | 换到另一块屏框选：拖过的作废 | `RC:78` | 同 |
-| 只管这一次，不记位置 | `RC:113`（`_moved` 清掉） | 同 |
-| 按住哪儿都能拖，按下的那一点不变 | `CB:769`、`CB:775` | 同 |
-| 松手夹回：中心所在的屏，不在任何屏上挑最近的 | `CB:798`、`Rules:135` | 同（`DroppingOutsideAScreenClampsBack`）；挪到缩放不同的屏另换直径 |
-| 夹回、换大小走 settle，减弱动态效果直接到 | `CB:173` | 同 |
+| 只管这一次，不记位置 | `RC:115`（`_moved` 清掉） | 同 |
+| 按住哪儿都能拖，按下的那一点不变 | `CB:775`、`CB:781` | 同 |
+| 松手夹回：中心所在的屏，不在任何屏上挑最近的 | `CB:804`、`Rules:135` | 同（`DroppingOutsideAScreenClampsBack`）；挪到缩放不同的屏另换直径 |
+| 夹回、换大小走 settle，减弱动态效果直接到 | `CB:179` | 同 |
 
 ### C2-4 悬停控件
 
@@ -227,21 +230,21 @@
 | 高 40、按钮 32、三颗 6 / 9 / 12 ｜ ✕，当前那档强调色 | `CC:33`、`CC:83` | 同；圆角 DWM 的 8 |
 | 提示「中号（现在）」「关掉摄像头」，读屏名「摄像头小窗」 | `CC:84`、`CC:49` | 同 |
 | 淡入 0.12 秒 | `CC:107` | 同 |
-| 离开等 0.4 秒再收 | `RC:501` | 同；收起当场消失，§6 |
+| 离开等 0.4 秒再收 | `RC:510` | 同；收起当场消失，§6 |
 | 不进录屏 | `CC:67` | 同 |
-| 跟着小窗挪 | `RC:548` | 同 |
-| ✕ = 关掉、偏好写回关、播报 | `RC:132` | 同 |
-| 停录、截图、藏起时直接收 | `RC:141` | 同 |
+| 跟着小窗挪 | `RC:557` | 同 |
+| ✕ = 关掉、偏好写回关、播报 | `RC:134` | 同 |
+| 停录、截图、藏起时直接收 | `RC:143` | 同 |
 
 ### C2-5 窗口的性质
 
 | 规格 | 代码 | 对没对上 |
 |---|---|---|
-| 不激活、当不了键盘窗口 | `CB:35`、`CB:767` | 同 |
-| 比遮罩高、比控制条高 | `ScreenshotSession.Camera.cs:68`、`CB:278` | 遮罩拿前台后提回来；控制条不会和它重叠（让开了），按住小窗时提到最前 |
-| 截图、长截图拍不到；悬停窗口选不到 | `CB:389`、`ScreenCapture.cs:95`、`WindowList.cs:29` | 同，做法不同（§2 第 10 条） |
+| 不激活、当不了键盘窗口 | `CB:35`、`CB:773` | 同 |
+| 比遮罩高、比控制条高 | `ScreenshotSession.Camera.cs:68`、`CB:284` | 遮罩拿前台后提回来；控制条不会和它重叠（让开了），按住小窗时提到最前 |
+| 截图、长截图拍不到；悬停窗口选不到 | `CB:395`、`ScreenCapture.cs:95`、`WindowList.cs:29` | 同，做法不同（§2 第 10 条） |
 | 录屏录得到 | 录屏幕：不设「不进录屏」；录窗口：`WgcRecorder.cs:1021`、`WgcEffects.cs:115`；GDI：`GdiMp4Recorder.cs:110` | 同 |
-| 录屏中截图：不接鼠标、收控件 | `RC:148`、`CB:287` | 同 |
+| 录屏中截图：不接鼠标、收控件 | `RC:150`、`CB:293` | 同 |
 
 ### C2-6 录制条上的开关
 
@@ -263,29 +266,29 @@
 | 关了就收 | `ScreenshotSession.Camera.cs:32` | 同 |
 | 截图里按 R 同样有 | `BecomeRecorder` 重建录制条时 `HookCamera` 接上（`SelectionOverlayWindow.Camera.cs:28`） | 同 |
 | 开录的留着，别的收；只收自己摆出来的；收在最后 | `ScreenshotSession.Camera.cs:85`、`ScreenshotSession.cs:1318` | 同 |
-| 没授权画占位、不弹框 | `RC:178` | 同 |
+| 没授权画占位、不弹框 | `RC:180` | 同 |
 
 ### C2-8 开录前
 
 | 规格 | 代码 | 对没对上 |
 |---|---|---|
-| 关着：不带，出过的收掉 | `RC:264` | 同 |
-| 开起来了：摆右下角、拖过的留在原地 | `RC:295` | 同；最多等 3 秒 |
-| 没授权：照样录、开关写回关、录完打开设置页 | `RC:326`、`RecordingAccess.cs:80` | 同（取消、没开成时也打开，同 mac） |
+| 关着：不带，出过的收掉 | `RC:273` | 同 |
+| 开起来了：摆右下角、拖过的留在原地 | `RC:304` | 同；最多等 3 秒 |
+| 没授权：照样录、开关写回关、录完打开设置页 | `RC:335`、`RecordingAccess.cs:80` | 同（取消、没开成时也打开，同 mac） |
 | 麦克风也没授权：并成一条、只打开麦克风页 | `RecordingAccess.cs:56`、`Rules:277` | 同（`DeniedNoticeMergesWhatWasMissing`） |
-| 没有摄像头：写回关 | `RC:317` | 同 |
-| 开不了：开关不动 | `RC:320` | 同 |
+| 没有摄像头：写回关 | `RC:326` | 同 |
+| 开不了：开关不动 | `RC:329` | 同 |
 
 ### C2-9 录制中
 
 | 规格 | 代码 | 对没对上 |
 |---|---|---|
 | 摄像头在 ⏸ 前面；倒数、录音没有 | `RecordingHud.cs:218` | 同 |
-| 开着就关；关着就开，开起来才写回开、播报 | `RC:350` | 同；等的时候那颗淡一半，再点一下就不开了 |
+| 开着就关；关着就开，开起来才写回开、播报 | `RC:359` | 同；等的时候那颗淡一半，再点一下就不开了 |
 | 三种开不起来各说各的 | 同上 | 同；没授权时写明是哪个开关 |
 | 收尾了不开回来 | 同上（`_generation`、`IsRecording`） | 同 |
-| 拔掉 / 出错：自己收、开关变、录屏不停 | `RC:221`、`CF:277` | 同 |
-| 暂停不收；暂停中锁屏 / 睡眠停、画占位，回来再开 | `RC:236`、`RC:249`、`ShellRuntime.cs:1927` | 同 |
+| 拔掉 / 出错：自己收、开关变、录屏不停 | `RC:223`、`CF:277` | 同 |
+| 暂停不收；暂停中锁屏 / 睡眠停、画占位，回来再开 | `RC:238`、`RC:258`、`ShellRuntime.cs:1927` | 同 |
 | 文件写完才收；失败、倒数取消跟着收 | `RecordingHost.cs:451`、`RecordingCountdown.cs:121` | 同 |
 | GIF、整屏 | 走同一条 | 同 |
 | 日志 | `record.camera-opened ms=`、`-stopped ms=`、`-failed`、`-lost`、`record.begin … camera=` | 同（不记设备名） |

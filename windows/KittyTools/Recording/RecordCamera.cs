@@ -88,6 +88,8 @@ internal static class RecordCamera
             if (!_moved)
             {
                 CameraBubble.Place(DefaultFrame(), scale);
+                // 指针停在小窗上、用方向键挪选区时控件正露着：跟着走（mac 是小窗的子窗口）
+                PlaceControls();
             }
 
             return;
@@ -237,6 +239,13 @@ internal static class RecordCamera
     {
         if (_feed is null && _opening is null)
         {
+            return;
+        }
+
+        if (!CameraBubble.IsVisible)
+        {
+            // 刚从控制条打开、画面还没来：当没开过（控制条那颗跟着变回关）
+            Close();
             return;
         }
 

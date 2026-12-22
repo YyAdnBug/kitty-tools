@@ -138,8 +138,14 @@ internal static unsafe partial class CameraBubble
         Raise();
     }
 
-    /// <summary>挪到 frame：只换位置时不重画。</summary>
+    /// <summary>挪到 frame：只换位置时不重画；正在缓动的停在半路、直接过去（选区又动了，别再往旧的终点走）。</summary>
     public static void Place(PixelRect frame, double scale)
+    {
+        _endGlide?.Invoke(false);
+        Put(frame, scale);
+    }
+
+    private static void Put(PixelRect frame, double scale)
     {
         if (_hwnd == IntPtr.Zero || (frame == _frame && Math.Abs(scale - _scale) < 0.001))
         {
@@ -175,7 +181,7 @@ internal static unsafe partial class CameraBubble
         _endGlide?.Invoke(false);
         if (Motion.Reduced || !_visible || target == _frame)
         {
-            Place(target, scale);
+            Put(target, scale);
             done();
             return;
         }
@@ -196,7 +202,7 @@ internal static unsafe partial class CameraBubble
             var t = MotionCurves.SpringProgress(spec, seconds);
             int Lerp(int a, int b) => a + (int)Math.Round((b - a) * t);
             var width = Lerp(from.Width, target.Width);
-            Place(new PixelRect(Lerp(from.X, target.X), Lerp(from.Y, target.Y), width, width), scale);
+            Put(new PixelRect(Lerp(from.X, target.X), Lerp(from.Y, target.Y), width, width), scale);
         }
 
         CompositionTarget.Rendering += OnRendering;
@@ -206,7 +212,7 @@ internal static unsafe partial class CameraBubble
             CompositionTarget.Rendering -= OnRendering;
             if (finish)
             {
-                Place(target, scale);
+                Put(target, scale);
                 done();
             }
         };
