@@ -162,6 +162,7 @@ internal static partial class UiSnapshotProbe
             }
 
             await RenderWithWgcAsync(directory);
+            await SaveCalmAsync(directory);
 
             SettingsService.Current.Theme = originalTheme;
             SettingsService.Save();

@@ -360,7 +360,7 @@ internal sealed partial class SettingsWindow
                 flyout.Items.Add(new MenuFlyoutSeparator());
             }
 
-            flyout.Items.Add(new MenuFlyoutItem { Text = title, IsEnabled = false, FontSize = 12 });
+            flyout.Items.Add(new MenuFlyoutItem { Text = title, IsEnabled = false, FontSize = Theme.Size.Caption });
             foreach (var row in members)
             {
                 var item = new MenuFlyoutItem { Text = CommandTitle(row) }; // 关键词 / 系统命令显示时翻，脚本原样（PLAN-v37）

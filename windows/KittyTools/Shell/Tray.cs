@@ -223,6 +223,23 @@ internal static unsafe partial class Tray
         return (HICON)drawn;
     }
 
+    /// <summary>截图自检用：这一种样子的像素（直通 alpha 的 BGRA）；彩色的底是应用图标，取不出是 null。</summary>
+    internal static byte[]? PixelsForProbe(int size, bool color, Windows.UI.Color ink, TrayBadge badge, int count, Windows.UI.Color? update)
+    {
+        var app = color ? AppIcon(size) : default;
+        try
+        {
+            return MenuBitmaps.TrayPixels((IntPtr)app.Value, ink, size, badge, count, update);
+        }
+        finally
+        {
+            if (app != default)
+            {
+                PInvoke.DestroyIcon(app);
+            }
+        }
+    }
+
     /// <summary>
     /// 应用图标（exe 的，里面有手调过的 16 px），按 size 取。用 SHDefExtractIcon 按像素尺寸取：应用清单没有引 comctl32 v6，
     /// LoadIconWithScaleDown 在这个进程里找不到入口点（实测 EntryPointNotFoundException），所以不走它。

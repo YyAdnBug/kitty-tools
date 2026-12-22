@@ -71,6 +71,10 @@ internal static unsafe partial class MenuBitmaps
     /// 取不到像素、建不出图标是 0（调用方退回应用图标），返回的 HICON 由调用方 DestroyIcon。
     /// </summary>
     public static IntPtr TrayIcon(IntPtr app, Color ink, int size, TrayBadge badge, int count, Color? update)
+        => TrayPixels(app, ink, size, badge, count, update) is { } pixels ? Icon(pixels, size) : IntPtr.Zero;
+
+    /// <summary>托盘图标的像素（size×size、直通 alpha 的 BGRA；截图自检拿它排样张）。取不到应用图标的像素是 null。</summary>
+    public static byte[]? TrayPixels(IntPtr app, Color ink, int size, TrayBadge badge, int count, Color? update)
     {
         byte[] pixels;
         if (app == IntPtr.Zero)
@@ -84,7 +88,7 @@ internal static unsafe partial class MenuBitmaps
         }
         else
         {
-            return IntPtr.Zero;
+            return null;
         }
 
         if (badge != TrayBadge.None)
@@ -126,7 +130,7 @@ internal static unsafe partial class MenuBitmaps
             Dot(pixels, size, size - diameter, 0, diameter, accent);
         }
 
-        return Icon(pixels, size);
+        return pixels;
     }
 
     /// <summary>暂停的两竖（圆底的直径算 100 格；宽 16、高 46、左右各偏 13，mac BadgeDot.drawPause）。</summary>

@@ -446,7 +446,7 @@ internal static class PluginPicture
         Child = new TextBlock
         {
             Text = text,
-            FontSize = 11,
+            FontSize = Theme.FontSize("Kitty.FontSize.KeyCap"),
             FontWeight = FontWeights.Medium,
             Foreground = Ink(0.55),
             HorizontalAlignment = HorizontalAlignment.Center,
