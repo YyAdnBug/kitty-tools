@@ -8,7 +8,7 @@
 // 每一项前面家族色的符号（PLAN-v40 C3，mac 菜单项的 SF 符号）：Win32 菜单只认位图，Shell/MenuBitmaps 按系统小图标的大小、当下的深浅色画成
 // 预乘 alpha 的位图挂上去（MIIM_BITMAP），菜单收起后删掉；打勾的项不挂（挂了系统就不画勾）。「设置…」「退出」右边写 Ctrl+, / Ctrl+Q，
 // 菜单开着时按得动（WH_MSGFILTER，同 mac 的 ⌘, ⌘Q，PLAN-v40 C5）。和 mac 不一样、做不到的（PLAN-v40 §6）：「新」是写在名字后面的字
-// （系统菜单画不了 mac 那种徽标）；状态屏各状态前面是状态屏的符号、不是它的表情（GDI 画不出彩色表情）。字跟着界面语言（PLAN-v37 A）。
+// （系统菜单画不了 mac 那种徽标）。状态屏各状态前面是它的表情（PLAN-v54：StatusEmoji.MenuPixels 用 Win2D 画成位图）。字跟着界面语言（PLAN-v37 A）。
 // 深色：Win32 菜单没有公开的深色接口，用 uxtheme 没写进文档的 SetPreferredAppMode（序号 135）+ FlushMenuThemes（136），
 // 资源管理器、记事本的深色菜单也是这一套；拿不到就是浅色菜单，功能不受影响。
 // 以前（PLAN-v2 D2）是 WinUI 的菜单弹在一块自己摆位置的透明窗口里，位置是自己按鼠标算的，会偏。
@@ -243,7 +243,10 @@ internal static partial class TrayMenu
             return;
         }
 
-        var bitmap = MenuBitmaps.Symbol(glyph, item.Tint ?? Theme.Family.General, Math.Max(16, GetSystemMetrics(SmCxSmIcon)));
+        var size = Math.Max(16, GetSystemMetrics(SmCxSmIcon));
+        var bitmap = item.Emoji is { } emoji && StatusEmoji.MenuPixels(emoji, size, Theme.EffectiveTheme == Microsoft.UI.Xaml.ElementTheme.Dark) is { } pixels
+            ? MenuBitmaps.Picture(pixels, size)
+            : MenuBitmaps.Symbol(glyph, item.Tint ?? Theme.Family.General, size);
         if (bitmap == IntPtr.Zero)
         {
             return;
@@ -335,10 +338,11 @@ internal static partial class TrayMenu
         }
     }
 
-    /// <summary>Text 为 null 是分隔线；Capture = 要拍屏幕的（截图、识字、录屏），等菜单淡完再开始；Children 不为 null 是子菜单（Run 不用）。</summary>
+    /// <summary>Text 为 null 是分隔线；Capture = 要拍屏幕的（截图、识字、录屏），等菜单淡完再开始；Children 不为 null 是子菜单（Run 不用）；
+    /// Emoji 是状态屏的图标值，画得出就用它代替 Glyph。</summary>
     private sealed record Item(
         string? Text, string? Shortcut, Action Run, bool Enabled = true, bool Checked = false, bool Capture = false,
-        IReadOnlyList<Item>? Children = null, bool IsNew = false, string? Glyph = null, Windows.UI.Color? Tint = null);
+        IReadOnlyList<Item>? Children = null, bool IsNew = false, string? Glyph = null, Windows.UI.Color? Tint = null, string? Emoji = null);
 
     /// <summary>给一项挂上符号和家族色（mac 菜单项的 symbol / color）。</summary>
     private static Item Sym(Item item, string glyph, string family) => item with { Glyph = glyph, Tint = Theme.Family.For(family) };
@@ -684,13 +688,13 @@ internal static partial class TrayMenu
         for (var index = 0; index < presets.Count; index++)
         {
             var preset = presets[index];
-            // 自带的状态没改过时显示翻过的名字（StatusPresets.DisplayTitle 按 id 认，mac「自带的东西存中文、显示时翻」）；用户写的原样
-            // mac 是它的表情：GDI 画不出彩色表情，用状态屏的符号（§6）
+            // 自带的状态没改过时显示翻过的名字（StatusPresets.DisplayTitle 按 id 认，mac「自带的东西存中文、显示时翻」）；用户写的原样。
+            // 前面是它的表情（mac menuImage），画不出是状态屏的符号
             children.Add(Sym(new Item(Core.StatusPresets.DisplayTitle(preset), entersFirst && index == 0 ? shortcut : null, () =>
             {
                 WhatsNewHost.Touch(HotKeyActions.StatusScreen);
                 StatusScreenHost.Enter(preset);
-            }), FeatureIcons.StatusScreen, "statusScreen"));
+            }, Emoji: preset.Symbol), FeatureIcons.StatusScreen, "statusScreen"));
         }
 
         children.Add(new Item(null, null, static () => { }));

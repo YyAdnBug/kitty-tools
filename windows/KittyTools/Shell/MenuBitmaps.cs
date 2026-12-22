@@ -62,6 +62,9 @@ internal static unsafe partial class MenuBitmaps
         return Bitmap(pixels, size, out _);
     }
 
+    /// <summary>画好的一张小图（size×size 的 BGRA、预乘 alpha，状态屏的表情）做成菜单项前面的 HBITMAP。取不到是 0。</summary>
+    public static IntPtr Picture(byte[] pixels, int size) => Bitmap(pixels, size, out _);
+
     /// <summary>
     /// 托盘图标（PLAN-v54）：底是彩色的应用图标（app），没给就是单色剪影（ink）；右下角一个角标（mac StatusItem 的 BadgeDot：家族色圆底 + 白色的
     /// 数字 / 两竖 / 举手，录制是一颗红点），右上角一颗强调色小圆点（有新版本，update）。角标、圆点周围挖一圈缝，16 像素时也分得清。
