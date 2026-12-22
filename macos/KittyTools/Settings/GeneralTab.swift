@@ -469,7 +469,7 @@ private struct GeneralPermissionsPage: View {
         // 没问过时请求（系统弹框，回来就刷新）；拒绝过 / 受限的系统不再弹框，打开系统设置的麦克风页
         PermissionRow(
           title: "麦克风", detail: "录屏、录音时录下你的声音", symbol: "mic.fill",
-          granted: microphone == .authorized
+          color: Style.Family.screenshot, granted: microphone == .authorized
         ) {
           guard microphone == .notDetermined else {
             return Permissions.Kind.microphone.openSettings()
@@ -517,8 +517,8 @@ private struct GeneralPermissionsPage: View {
     let behavior = pasteboardBehavior.flatMap(NSPasteboard.AccessBehavior.init(rawValue:))
     return PermissionRow(
       title: "剪贴板访问", detail: Self.pasteboardDetail(denied: behavior == .alwaysDeny),
-      symbol: HotKeyAction.clipboard.symbol, granted: behavior != .ask && behavior != .alwaysDeny,
-      button: "打开设置",
+      symbol: HotKeyAction.clipboard.symbol, color: Style.Family.clipboard,
+      granted: behavior != .ask && behavior != .alwaysDeny, button: "打开设置",
       info: "到 系统设置 › \(Permissions.privacyPane) › 从其他 App 粘贴 里改成「始终允许」。"
     ) {
       // ponytail: 打开隐私那一栏的总页；「从其他 App 粘贴」的专用锚点真机查到再换
@@ -575,6 +575,7 @@ struct PermissionRow: View {
   let title: LocalizedStringResource
   let detail: LocalizedStringResource
   let symbol: String
+  let color: Color
   /// nil 表示还在查询，不能先显示成未授权。
   let granted: Bool?
   /// 未授权时的按钮文字
@@ -585,8 +586,7 @@ struct PermissionRow: View {
 
   var body: some View {
     HStack(spacing: 10) {
-      // 授权不归哪一组功能：都是通用灰（A1）
-      KindTile(symbol: symbol, color: Style.Family.general, size: 24)
+      KindTile(symbol: symbol, color: color, size: 24)
       VStack(alignment: .leading, spacing: 1) {
         Text(plain: title)
         // 11 pt：和系统画的行副标题同一个字号
@@ -616,7 +616,7 @@ extension PermissionRow {
       "粘贴回原 App、划词翻译、截图识别窗口里的元素、长截图自动滚动、录屏显示按键、状态屏拦住键鼠、程序坞预览、平滑滚动"
     return PermissionRow(
       title: "辅助功能", detail: short ? "粘贴回原 App、划词翻译这些要它" : full,
-      symbol: "hand.raised.fill", granted: granted,
+      symbol: "hand.raised.fill", color: Style.Family.command, granted: granted,
       info: short
         ? "粘贴回原 App、划词翻译、截图识别窗口里的元素、长截图自动滚动、录屏显示按键、状态屏拦住键鼠、程序坞预览、平滑滚动都要它。"
         : nil
@@ -627,7 +627,7 @@ extension PermissionRow {
     let full: LocalizedStringResource = "截图、截图翻译、识字、录屏、录系统声音、程序坞预览的缩略图；授权后可能要重新打开本 App 才生效"
     return PermissionRow(
       title: "屏幕录制", detail: short ? "截图、录屏、识字要它" : full,
-      symbol: HotKeyAction.screenRecord.symbol, granted: granted,
+      symbol: HotKeyAction.screenRecord.symbol, color: Style.Family.screenshot, granted: granted,
       info: short
         ? "截图、截图翻译、识字、录屏、录系统声音、程序坞预览的缩略图都要它；授权后可能要重新打开本 App 才生效。"
         : nil
@@ -688,7 +688,7 @@ private struct AppearancePicker: View {
             }
           }
         Text(appearance.title)
-          .font(.system(size: Style.FontSize.caption, weight: selected ? .semibold : .regular))
+          .font(.system(size: 12, weight: selected ? .semibold : .regular))
           .foregroundStyle(selected ? .primary : .secondary)
       }
       .contentShape(.rect)
@@ -794,7 +794,7 @@ private struct AccentPicker: View {
     .buttonStyle(.plain)
     .overlay(alignment: .bottom) {
       if selected {
-        Text(choice.title).font(.subheadline).foregroundStyle(.secondary).fixedSize().offset(y: 17)
+        Text(choice.title).font(.caption).foregroundStyle(.secondary).fixedSize().offset(y: 17)
       }
     }
     .help(choice.title)

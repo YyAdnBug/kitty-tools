@@ -107,10 +107,9 @@ struct ClipCard: View, Equatable {
       item.sourceBundleID == nil ? .primary : darkText ? .black.opacity(0.85) : .white
     return HStack(alignment: .top, spacing: 8) {
       VStack(alignment: .leading, spacing: 2) {
-        Text(Lens.typeTitle(item, form: form)).font(
-          .system(size: Style.FontSize.title, weight: .semibold))
+        Text(Lens.typeTitle(item, form: form)).font(.system(size: 15, weight: .semibold))
         Text(ClipRowView.shortTime(item.copiedAt))
-          .font(.system(size: Style.FontSize.caption)).opacity(0.85)
+          .font(.system(size: 11)).opacity(0.85)
           .accessibilityLabel(item.copiedAt.formatted(.relative(presentation: .named)))
       }
       .lineLimit(1)
@@ -177,7 +176,7 @@ struct ClipCard: View, Equatable {
           Checkerboard()
           Color(rgba)
           Text(text.trimmingCharacters(in: .whitespacesAndNewlines))
-            .font(.system(size: Style.FontSize.heading, weight: .semibold, design: .rounded))
+            .font(.system(size: 20, weight: .semibold, design: .rounded))
             .foregroundStyle(ColorCard.isLight(rgba) ? .black.opacity(0.85) : .white)
             .lineLimit(1)
             .padding(.horizontal, 12)
@@ -190,7 +189,7 @@ struct ClipCard: View, Equatable {
             SyntaxHighlight.attributed(
               String(model.displayText(of: item).prefix(600)),
               language: form == .json ? .json : .code,
-              font: .monospacedSystemFont(ofSize: Style.FontSize.caption, weight: .regular)))
+              font: .monospacedSystemFont(ofSize: 11, weight: .regular)))
         )
         .lineSpacing(2)
         // 排满整段再裁（不在最后一行补「…」），底下渐隐，同纯文字
@@ -198,7 +197,7 @@ struct ClipCard: View, Equatable {
         .padding(12)
       } else {
         Text(highlighted(text))
-          .font(.system(size: Style.FontSize.body))
+          .font(.system(size: 13))
           .lineSpacing(3)
           .foregroundStyle(Lens.ink)
           .fixedSize(horizontal: false, vertical: true)
@@ -223,7 +222,7 @@ struct ClipCard: View, Equatable {
           }
         }
         Text(paths.prefix(3).map { URL(filePath: $0).lastPathComponent }.joined(separator: "\n"))
-          .font(.system(size: Style.FontSize.body))
+          .font(.system(size: 12))
           .foregroundStyle(Lens.ink)
           .lineLimit(3)
       }
@@ -276,7 +275,7 @@ struct ClipCard: View, Equatable {
         .transition(.opacity)
       }
     }
-    .font(.system(size: Style.FontSize.caption))
+    .font(.system(size: 11))
     .lineLimit(1)
     .truncationMode(.tail)
     .frame(height: Self.footer)

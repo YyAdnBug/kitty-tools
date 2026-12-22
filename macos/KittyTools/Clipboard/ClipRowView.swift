@@ -84,7 +84,7 @@ struct ClipRowView: View {
         // 宽×高（靠识别文字搜到的接命中那段）；展开后宽×高在元信息行里有、不画第二遍，
         // 但搜到图中文字的照样留着（看得出为什么命中：搜索时第一条就是选中展开的）
         Text(title)
-          .font(.system(size: Style.FontSize.body))
+          .font(.system(size: 13))
           .foregroundStyle(.secondary)
           .lineLimit(1)
           .truncationMode(.tail)
@@ -95,8 +95,7 @@ struct ClipRowView: View {
         Text(title)
           .font(
             form == .code || form == .json
-              ? .system(size: Style.FontSize.code, design: .monospaced)
-              : .system(size: Style.FontSize.body)
+              ? .system(size: 12, design: .monospaced) : .system(size: 13)
           )
           .lineLimit(1)
           .truncationMode(.tail)
@@ -107,7 +106,7 @@ struct ClipRowView: View {
       HStack(spacing: 0) {
         HStack(spacing: Self.spacing) {
           trailing
-            .font(.system(size: Style.FontSize.caption))
+            .font(.system(size: 11))
             .lineLimit(1)
             .truncationMode(.tail)
             // 只有时间时按字宽（带 maxWidth 的有多少占多少，短短一个「30秒」也占满 220），省下的给标题
@@ -118,7 +117,7 @@ struct ClipRowView: View {
             .layoutPriority(1)
           if let groupName {
             Text(groupName)
-              .font(.system(size: Style.FontSize.caption, weight: .medium))
+              .font(.system(size: 10, weight: .medium))
               .lineLimit(1)
               .padding(.horizontal, 6)
               .frame(height: 16)
@@ -280,7 +279,7 @@ struct ClipRowView: View {
     if item.isSnippet { room -= spacing + 16 }
     if item.favorite { room -= spacing + 16 }
     let width = (title as NSString).size(
-      withAttributes: [.font: NSFont.systemFont(ofSize: Style.FontSize.body)]
+      withAttributes: [.font: NSFont.systemFont(ofSize: 13)]
     ).width
     return ceil(width) <= room
   }

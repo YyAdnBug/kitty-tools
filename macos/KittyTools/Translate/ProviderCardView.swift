@@ -1,4 +1,4 @@
-// 一个翻译服务的结果卡片（Whisker，mac-whisker §6 翻译）：标题行 = 18 pt 品牌色块 + 服务名 13 semibold + 模型 11 tertiary
+// 一个翻译服务的结果卡片（Whisker，mac-whisker §6 翻译）：标题行 = 18 pt 品牌色块 + 服务名 12 semibold + 模型 11 tertiary
 // （两段字按基线对齐），右侧朗读 / 复制 / 重试 / 折叠（CardActions：每个 20 × 18 的格子、平时 0.45 透明度，词典卡共用）；
 // 正文状态：等待是骨架条 + 扫光，模型在思考时骨架上面多一行
 // 「思考中」扫光（mac-whisker S3），生成中新字直接出现、末尾一根光标（ResultText）+ 边框上一段强调色彗星光绕行（2.4 s 一圈），
@@ -174,18 +174,17 @@ struct ProviderCardView: View {
     let name = card.service.shortName
     return HStack(spacing: 8) {
       ServiceTile(service: card.service)
-      // 服务名 13 和模型名 11 按基线对齐（居中对齐的话两段字的基线差 0.5–1 pt）
+      // 服务名 12 和模型名 11 按基线对齐（居中对齐的话两段字的基线差 0.5–1 pt）
       HStack(alignment: .firstTextBaseline, spacing: 8) {
         Text(name)
-          .font(.system(size: Style.FontSize.body, weight: .semibold))
+          .font(.system(size: 12, weight: .semibold))
           .opacity(0.85)
           .lineLimit(1)
         // 内置大模型存的旧值（智谱的 glm-4.6v-flash 等）实际按回落后的模型请求，这里写同一个（体检 A17）
         if let model = card.service.builtinModel ?? card.service.model,
           !model.isEmpty, card.service.isStreaming
         {
-          Text(model).font(.system(size: Style.FontSize.caption)).foregroundStyle(.tertiary)
-            .lineLimit(1)
+          Text(model).font(.system(size: 11)).foregroundStyle(.tertiary).lineLimit(1)
         }
       }
       Spacer(minLength: 6)
@@ -230,7 +229,7 @@ struct ProviderCardView: View {
   /// 高度只跟着内容变（浮窗跟着改高：出字时直接到位，别的时候越过上限那一下由浮窗的高度动画接住），滚动时不变。
   /// 左右内边距在正文上：滚动区铺满卡宽，滚动条贴卡片右边
   private var scroller: some View {
-    let fontSize = Style.FontSize.title * fontScale
+    let fontSize = 15 * fontScale
     let cap = Self.bodyCap(fontSize: fontSize)
     let fadeLength = Self.bodyLineHeight(fontSize: fontSize)
     return ScrollView {
@@ -327,7 +326,7 @@ struct ProviderCardView: View {
           HStack(alignment: .firstTextBaseline, spacing: 2) {
             // 读音的口音标签跟界面语言（存着的字里是「美 /…/」，Speaker.phoneticLine 认出来的）
             Text(verbatim: DictionaryCardView.label(phonetic))
-              .font(.system(size: Style.FontSize.title * fontScale))
+              .font(.system(size: 15 * fontScale))
               .textSelection(.enabled)
             PronounceButton(word: pronounce, accent: phonetic.accent ?? .us, speaker: speaker)
           }
@@ -349,12 +348,9 @@ struct ProviderCardView: View {
     if let plain {
       VStack(alignment: .leading, spacing: 6) {
         pronunciationRow
-        ResultText(
-          text: plain.text, isStreaming: plain.isStreaming,
-          fontSize: Style.FontSize.title * fontScale
-        )
-        .textSelection(.enabled)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        ResultText(text: plain.text, isStreaming: plain.isStreaming, fontSize: 15 * fontScale)
+          .textSelection(.enabled)
+          .frame(maxWidth: .infinity, alignment: .leading)
         if case .truncated = state {
           // 截断不是配置问题，用 secondary 小字说明（不用橙色）。图标放进和服务色块同宽的格子，字对上服务名（同错误行）
           HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -363,7 +359,7 @@ struct ProviderCardView: View {
               .accessibilityHidden(true)
             Text("只翻了前一部分：超出这个服务单次输出上限")
           }
-          .font(.system(size: Style.FontSize.caption))
+          .font(.system(size: 11))
           .foregroundStyle(.secondary)
         }
       }
@@ -373,7 +369,7 @@ struct ProviderCardView: View {
       VStack(alignment: .leading, spacing: 6) {
         pronunciationRow
         Text(Self.rendered(shown(text)) ?? AttributedString(shown(text)))
-          .font(.system(size: Style.FontSize.title * fontScale))
+          .font(.system(size: 15 * fontScale))
           .lineSpacing(3.5)
           .textSelection(.enabled)
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -384,7 +380,7 @@ struct ProviderCardView: View {
     } else if state == .idle {
       // 展开着却没翻（折叠状态从别处改过来的，正常点开会马上开跑）：说一句，不画骨架（骨架会一直在）
       Text("折叠着时没有翻译，点右上角的重新翻译")
-        .font(.system(size: Style.FontSize.caption))
+        .font(.system(size: 11))
         .foregroundStyle(.secondary)
         .id(phase)
     } else {
@@ -406,7 +402,7 @@ struct ProviderCardView: View {
     let tint = Color(nsColor: isConfig ? .systemOrange : .systemRed)
     // 图标格 18 × 18，中线对着第一行字（13 pt）大写字高的中线——SF 符号本来的对法，但不靠符号自己的基线：
     // 钥匙和三角高矮不一样，各按各的基线两种错误卡会差 1 pt 高
-    let halfCap = NSFont.systemFont(ofSize: Style.FontSize.body).capHeight / 2
+    let halfCap = NSFont.systemFont(ofSize: 13).capHeight / 2
     return HStack(alignment: .firstTextBaseline, spacing: 8) {
       Image(systemName: isConfig ? "key.fill" : "exclamationmark.triangle.fill")
         .foregroundStyle(tint)
@@ -415,7 +411,7 @@ struct ProviderCardView: View {
         .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + halfCap }
       // 橙字在浅色卡底上对比度不够（同剪贴板底栏的警告）：配置类只有钥匙是橙色，字用默认色
       Text(error.message)
-        .font(.system(size: Style.FontSize.body))
+        .font(.system(size: 13))
         .foregroundStyle(isConfig ? Color.primary : tint)
         .fixedSize(horizontal: false, vertical: true)
       Spacer(minLength: 8)
@@ -437,7 +433,7 @@ struct ProviderCardView: View {
       }
     }
     .buttonStyle(.plain).foregroundStyle(Style.brandInk).pointerStyle(.link)
-    .font(.system(size: Style.FontSize.body))
+    .font(.system(size: 12))
     .onAppear { errorTicks += 1 }
   }
 
@@ -541,7 +537,7 @@ struct CardActions<Content: View>: View {
     HStack(spacing: 4) { content }
       .labelStyle(SlotLabelStyle())
       .buttonStyle(.borderless)
-      .font(.system(size: Style.FontSize.body, weight: .medium))
+      .font(.system(size: 13, weight: .medium))
       .symbolRenderingMode(.hierarchical)
       .opacity(0.45)
       .padding(.trailing, -2)
@@ -748,7 +744,7 @@ private struct CometBorder: View {
   }
 }
 
-/// 推理模型在思考（reasoning 字段或开头的 <think> 段）时骨架上面的「思考中」：11 medium secondary，
+/// 推理模型在思考（reasoning 字段或开头的 <think> 段）时骨架上面的「思考中」：12 medium secondary，
 /// 和骨架同一种 1.3 s 的扫光（mac-whisker S3）：高光带（正中 primary 0.55）在文字后面移过去，文字做遮罩；
 /// 减弱动态效果时没有高光
 private struct ThinkingLabel: View {
@@ -756,12 +752,12 @@ private struct ThinkingLabel: View {
 
   var body: some View {
     Text("思考中")
-      .font(.system(size: Style.FontSize.caption, weight: .medium))
+      .font(.system(size: 12, weight: .medium))
       .foregroundStyle(.secondary)
       .overlay {
         if !reduceMotion {
           LoopLayer(kind: .sweep, color: .primary.opacity(0.55))
-            .mask(Text("思考中").font(.system(size: Style.FontSize.caption, weight: .medium)))
+            .mask(Text("思考中").font(.system(size: 12, weight: .medium)))
         }
       }
       .accessibilityLabel("思考中")

@@ -351,8 +351,7 @@ enum Home {
 
   /// 名字一行放得下（格子宽减左右各 3；带「新」的小圆点再让出圆点 6 + 间距 3）
   static func fitsOneLine(_ tile: Tile) -> Bool {
-    Style.fitsOneLine(
-      tile.label, size: Style.FontSize.caption, width: Self.tile.width - 6 - (tile.isNew ? 9 : 0))
+    Style.fitsOneLine(tile.label, size: 11, width: Self.tile.width - 6 - (tile.isNew ? 9 : 0))
   }
 
   /// 格子的高（纯函数）：有一格的名字一行放不下（英文），整块面板的格子都高一行，排得齐；都放得下（中文）就是 tile.height
@@ -644,7 +643,7 @@ struct HomeView: View {
         if let title = section.title {
           // 左边 6 + 面板内缩 10 = 16，和底栏、别的面板的分组标题一条线（产品体检 V4，原来是 20）
           Text(title)
-            .font(.system(size: Style.FontSize.caption, weight: .semibold))
+            .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(Style.metaText)
             .padding(.leading, 6)
             .padding(.bottom, 2)
@@ -679,7 +678,7 @@ struct HomeView: View {
       .buttonStyle(.plain)
       .foregroundStyle(Style.brandInk)
       .pointerStyle(.link)
-      .font(.system(size: Style.FontSize.body))
+      .font(.system(size: 12))
       .frame(maxWidth: .infinity, minHeight: Home.emptyHeight)
   }
 
@@ -694,7 +693,7 @@ struct HomeView: View {
         .accessibilityLabel("管理功能")
         .accessibilityHint("打开 设置 › 通用 › 功能，打开或关掉功能")
     }
-    .font(.system(size: Style.FontSize.caption))
+    .font(.system(size: 11))
     .padding(.leading, Home.inset + 10)
     .frame(maxWidth: .infinity, minHeight: Home.noteHeight, alignment: .leading)
   }
@@ -706,7 +705,7 @@ struct HomeView: View {
     // App 名原样显示（Text(String) 不按 Markdown 解析）
     Text(block.summary)
       .foregroundStyle(Color(nsColor: .systemOrange))
-      .font(.system(size: Style.FontSize.caption))
+      .font(.system(size: 11))
       .lineLimit(1)
       .truncationMode(.middle)
       .help(block.explanation)
@@ -724,7 +723,7 @@ struct HomeView: View {
       barButton("设置", key: "⌘,", .settings)
       barButton("退出", key: "⌘Q", .quit)
     }
-    .font(.system(size: Style.FontSize.caption))
+    .font(.system(size: 12))
     .lineLimit(1)
     .buttonStyle(.plain)
     .padding(.horizontal, 16)
@@ -800,13 +799,13 @@ private struct HomeTile: View {
         // 不折的时候（中文）照旧一行，和以前一个像素都不差
         ZStack(alignment: .top) {
           if wraps {
-            Text(verbatim: "A\nA").font(.system(size: Style.FontSize.caption)).lineLimit(2).hidden()
+            Text(verbatim: "A\nA").font(.system(size: 11)).lineLimit(2).hidden()
               .accessibilityHidden(true)
           }
           HStack(spacing: 3) {
             if tile.isNew { NewDot() }
             Text(tile.label)
-              .font(.system(size: Style.FontSize.caption))
+              .font(.system(size: 11))
               .lineLimit(wraps ? 2 : 1)
               .multilineTextAlignment(wraps ? .center : .leading)
               .minimumScaleFactor(0.85)
@@ -816,7 +815,7 @@ private struct HomeTile: View {
         .padding(.top, 6)
         if showsKey {
           Text(tile.key ?? "")
-            .font(.system(size: Style.FontSize.caption, weight: .medium, design: .rounded))
+            .font(.system(size: 10, weight: .medium, design: .rounded))
             .monospacedDigit()
             .foregroundStyle(.tertiary)
             .lineLimit(1)

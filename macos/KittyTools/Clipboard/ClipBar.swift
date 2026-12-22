@@ -1,7 +1,7 @@
 // 剪贴板面板的状态栏两半：列表样式的底栏（ClipboardPanelView.bottomBar）和卡片样式的顶栏（ClipShelfView）同一份，
 // 2026-12-10（issue #88）从 ClipboardPanelView 原样挪出来。
 // 左边 ClipBarStatus：（已暂停记录）条数 / 就地提示 / 多选动词 / 按住 ⌥、⌘ 的替代动作；右边 ClipBarControls：
-// 粘贴 ↩ · 操作 ⌘K ｜ 齿轮 图钉。字号、颜色、按钮样式由外面那一条给（11 pt、secondary、.plain）。
+// 粘贴 ↩ · 操作 ⌘K ｜ 齿轮 图钉。字号、颜色、按钮样式由外面那一条给（12 pt、secondary、.plain）。
 
 import SwiftUI
 

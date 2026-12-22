@@ -414,10 +414,10 @@ struct HotKeyRow: View {
   private var color: Color {
     switch target {
     case .global(let action): action.color
-    case .shot: Style.Family.capture
-    case .command: Style.Family.text
-    case .gesture, .mouse, .mouseKeys: Style.Family.input
-    case .holdToTalk: SettingsPage.transcribe.color
+    case .shot: Style.Family.screenshot
+    case .command, .gesture: Style.Family.command
+    case .mouse, .mouseKeys: Style.Family.keyboard
+    case .holdToTalk: Style.Family.screenshot
     }
   }
 

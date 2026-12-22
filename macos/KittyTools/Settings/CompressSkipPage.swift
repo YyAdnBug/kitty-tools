@@ -66,7 +66,7 @@ struct CompressSkipPage: View {
     let custom = entries.filter { !Self.presetNames.contains($0) }
     VStack(spacing: 0) {
       DetailHeader(title: "压缩时跳过", status: "文件夹里叫这些名字的文件和文件夹，都不压进去") {
-        KindTile(symbol: "doc.zipper", color: Style.Family.desktop, size: 40)
+        KindTile(symbol: "doc.zipper", color: Style.Family.finderMenu, size: 40)
       }
       Form {
         ForEach(Self.presets, id: \.title.key) { group in

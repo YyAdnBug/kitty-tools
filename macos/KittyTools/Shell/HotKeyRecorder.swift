@@ -135,7 +135,7 @@ struct HotKeyRecorder: View {
         .padding(.trailing, 6)
       }
     }
-    .font(.system(size: Style.FontSize.body))
+    .font(.system(size: 12))
     .frame(width: width, height: Self.height)
     // 录制中就是拿着焦点：和其它输入框同一个焦点环（Whisker §3「输入框焦点」）
     .modifier(InputBox(isFocused: isRecording))

@@ -71,7 +71,7 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
   }
 
   /// 推进行行首、子页页头的色块（2026-12-09 设置焕新 A4：推进到一组东西的行带图标，标「这是谁」）。
-  /// 颜色就是这一页的，各自换符号（2026-12-22 A1：原来通用和刘海岛的子页一行一个颜色）
+  /// 页内的子页用这一页的家族色、各自换符号；通用和刘海岛的子页各管一摊，颜色照系统设置里同类的那一行挑
   var symbol: String {
     switch self {
     case .generalPermissions: "hand.raised.fill"
@@ -98,7 +98,22 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
     }
   }
 
-  var color: Color { page.color }
+  var color: Color {
+    switch self {
+    case .generalPermissions: Style.Family.clipboard
+    case .generalSync: Style.Family.url
+    case .generalBackup: Style.Family.translate
+    case .generalMenuBar: Style.Family.search
+    case .generalExternal: Style.Family.command
+    case .islandActions: Style.Family.keyboard
+    case .islandMedia: Style.Family.screenshot
+    case .islandCalendar: Style.Family.reminders
+    case .islandLevels: Style.Family.general
+    case .islandFocus: Style.Family.search
+    case .islandNotices: Style.Family.command
+    default: page.color
+    }
+  }
 
   /// navigation.path 里的那一项
   var route: String { "sub:" + rawValue }

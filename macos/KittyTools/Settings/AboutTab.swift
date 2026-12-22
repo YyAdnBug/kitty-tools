@@ -1,4 +1,4 @@
-// 设置 › 关于（Whisker 品牌页）：128 pt 大图标（点一下摇一摇，悬停时跟着指针 3D 倾斜 ≤ 6°）+ 28 pt 圆体字标 +
+// 设置 › 关于（Whisker 品牌页）：128 pt 大图标（点一下摇一摇，悬停时跟着指针 3D 倾斜 ≤ 6°）+ 26 pt 圆体字标 +
 // 版本胶囊 + 应用内更新（Updater：检查更新、发现新版本时「更新并重新打开」、下载中「取消」、自动检查开关）+ 更新日志时间线
 // （随包分发的 changelog.json，最新版在前；只展开当前版本，别的折叠成一行、点了才排它的条目——2026-11-05 用户报全部展开太长、
 // 滚动卡）；可以重看欢迎引导；「反馈问题」（第四轮体检 X14）打开 GitHub 上新建问题的页面，预填环境信息（版本、芯片、系统、语言、
@@ -104,9 +104,9 @@ struct AboutTab: View {
           // 关于页放 App 图标本身（设置焕新 A6：用户在对比页选的，插图不放这里）
           BrandIcon(size: 128)
           Text("Kitty Tools")
-            .font(.system(size: Style.FontSize.figure, weight: .bold, design: .rounded))
+            .font(.system(size: 26, weight: .bold, design: .rounded))
           Text(Self.versionLine)
-            .font(.system(size: Style.FontSize.body, weight: .medium))
+            .font(.system(size: 12, weight: .medium))
             .foregroundStyle(Style.brandInk)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
@@ -127,7 +127,7 @@ struct AboutTab: View {
             .help("版本、芯片、系统、语言和开着的功能")
           }
           .buttonStyle(.plain).foregroundStyle(Style.brandInk).pointerStyle(.link)
-          .font(.body)
+          .font(.callout)
           // 日志（C1）：每个操作一行，出了问题导出来发给我们
           HStack(spacing: 16) {
             Button("查看日志", action: showLogs)
@@ -136,7 +136,7 @@ struct AboutTab: View {
               .help("日志、环境信息和闪退摘要打成一个 zip，存到桌面")
           }
           .buttonStyle(.plain).foregroundStyle(Style.brandInk).pointerStyle(.link)
-          .font(.body)
+          .font(.callout)
         }
         .padding(.top, 36)
         .padding(.bottom, 24)
@@ -270,7 +270,7 @@ struct AboutTab: View {
       credit(Self.scrollCredit)
       credit(Self.menuBarCredit)
     }
-    .font(.subheadline)
+    .font(.caption)
     .padding(.top, 4)
   }
 
@@ -366,7 +366,7 @@ struct AboutTab: View {
           .padding(.horizontal, 28)
         }
       }
-      .font(.body)
+      .font(.callout)
       // 定高：有按钮和只有文字的状态一样高，切换时下面的内容不跳（检查失败的话长时折行、撑高）
       .frame(minHeight: 24)
       .animation(Style.Motion.settle.animation(), value: updater.state)
@@ -375,7 +375,7 @@ struct AboutTab: View {
         let notes = release.notes
       {
         Text(notes)
-          .font(.body)
+          .font(.callout)
           .foregroundStyle(.secondary)
           .multilineTextAlignment(.center)
           .lineLimit(2)
@@ -388,7 +388,7 @@ struct AboutTab: View {
         let note = updater.obstacle?.reason ?? updater.failure?.message
       {
         Text(note)
-          .font(.body)
+          .font(.callout)
           .foregroundStyle(
             updater.obstacle == nil
               ? AnyShapeStyle(Color(nsColor: .systemRed)) : AnyShapeStyle(.secondary)
@@ -409,13 +409,12 @@ struct AboutTab: View {
         Toggle(isOn: $earlyAccess) {
           Text("抢先体验")
           // 勾选框不在表单里，副标题自己画成表单里那样（11 pt，比标题淡一档）
-          Text("先收到测试版，一天可能有好几版").font(.system(size: Style.FontSize.caption)).foregroundStyle(
-            .tertiary)
+          Text("先收到测试版，一天可能有好几版").font(.system(size: 11)).foregroundStyle(.tertiary)
         }
         .settingsAnchor(.aboutEarlyAccess)
       }
       .toggleStyle(.checkbox)
-      .font(.body)
+      .font(.callout)
       .foregroundStyle(.secondary)
     }
   }
@@ -533,7 +532,7 @@ private struct ReleaseView: View {
         Text(release.version).font(.system(.headline, design: .rounded)).fixedSize()
         if isCurrent {
           Text("当前版本")
-            .font(.subheadline.weight(.medium))
+            .font(.caption.weight(.medium))
             .padding(.horizontal, 6)
             .padding(.vertical, 1)
             .background(Style.brand.opacity(0.12), in: .capsule)
@@ -549,7 +548,7 @@ private struct ReleaseView: View {
             .truncationMode(.tail)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        Text(release.date).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+        Text(release.date).font(.caption).monospacedDigit().foregroundStyle(.secondary)
           .fixedSize()
         Image(systemName: "chevron.right")
           .font(.system(size: 11, weight: .semibold))
@@ -573,7 +572,7 @@ private struct ChangeRow: View {
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 8) {
       Text(Self.label(type))
-        .font(.system(size: Style.FontSize.caption, weight: .semibold))
+        .font(.system(size: 10, weight: .semibold))
         .foregroundStyle(Self.color(type))
         .padding(.horizontal, 5)
         .padding(.vertical, 1)

@@ -301,7 +301,7 @@ struct MenuBarPanelView: View {
       Spacer(minLength: 0)
       if model.canSwitch { switcher }
     }
-    .font(.system(size: Style.FontSize.caption))
+    .font(.system(size: 12))
     .lineLimit(1)
     .truncationMode(.tail)
     .padding(.leading, 10)
@@ -357,7 +357,7 @@ struct MenuBarPanelView: View {
                 Text(verbatim: group.title)
                   .lineLimit(1).truncationMode(.tail)
                   .help(Text(verbatim: group.title))
-                  .font(.system(size: Style.FontSize.caption, weight: .semibold))
+                  .font(.system(size: 12, weight: .semibold))
                   .foregroundStyle(.secondary)
                   .frame(height: MenuBarPanelLayout.title, alignment: .leading)
                 LazyVGrid(
@@ -386,7 +386,7 @@ struct MenuBarPanelView: View {
       // 空着时没什么可点，不说
       if model.query != nil {
         Text("↩ 打开，Esc 退出搜索")
-          .font(.system(size: Style.FontSize.caption))
+          .font(.system(size: 11))
           .foregroundStyle(.tertiary)
           .lineLimit(1)
           .truncationMode(.tail)
@@ -394,7 +394,7 @@ struct MenuBarPanelView: View {
       } else if !model.groups.isEmpty {
         HStack(spacing: 4) {
           Text("点一个是它真的菜单，右键是它的右键菜单；按字母直达，/ 搜索")
-            .font(.system(size: Style.FontSize.caption))
+            .font(.system(size: 11))
             .foregroundStyle(.tertiary)
             .lineLimit(1)
             .truncationMode(.tail)
@@ -420,7 +420,7 @@ struct MenuBarPanelView: View {
         }
         Spacer(minLength: 0)
       }
-      .font(.system(size: Style.FontSize.body))
+      .font(.system(size: 13))
       .padding(.horizontal, 8)
       .frame(height: MenuBarPanelLayout.field)
       .background(
@@ -428,7 +428,7 @@ struct MenuBarPanelView: View {
           .fill(Style.controlFill))
       if model.results.isEmpty {
         Text(query.isEmpty ? "拼音、首字母都认" : "没有匹配的结果")
-          .font(.system(size: Style.FontSize.caption))
+          .font(.system(size: 12))
           .foregroundStyle(.secondary)
           .frame(height: MenuBarPanelLayout.row)
       } else {
@@ -450,26 +450,26 @@ struct MenuBarPanelView: View {
       switch model.emptyState {
       case .loading:
         ProgressView().controlSize(.small)
-        Text("正在读菜单栏…").font(.system(size: Style.FontSize.body, weight: .medium))
+        Text("正在读菜单栏…").font(.system(size: 13, weight: .medium))
       case .needsAccess:
         Image(systemName: "accessibility").font(.system(size: 22, weight: .medium)).foregroundStyle(
           .secondary)
-        Text("授权辅助功能后再试").font(.system(size: Style.FontSize.body, weight: .medium))
+        Text("授权辅助功能后再试").font(.system(size: 13, weight: .medium))
         // 文字按钮：不用 .buttonStyle(.link)（系统链接蓝、不跟强调色），mac-whisker §3「颜色」
         Button("打开辅助功能设置") { model.onSettings() }
           .buttonStyle(.plain)
           .foregroundStyle(Style.brandInk)
           .pointerStyle(.link)
-          .font(.system(size: Style.FontSize.body))
+          .font(.system(size: 12))
       case .noItems:
         Image(systemName: MenuBarTidy.symbol).font(.system(size: 22)).foregroundStyle(.secondary)
         Text(model.scope == .alwaysHidden ? "没有始终隐藏的图标" : "没有收起的图标")
-          .font(.system(size: Style.FontSize.body, weight: .medium))
+          .font(.system(size: 13, weight: .medium))
         Button("在设置里挑要收起的 App…") { model.onSettings() }
           .buttonStyle(.plain)
           .foregroundStyle(Style.brandInk)
           .pointerStyle(.link)
-          .font(.system(size: Style.FontSize.body))
+          .font(.system(size: 12))
       }
     }
     .frame(maxWidth: .infinity)
@@ -496,11 +496,9 @@ private struct MenuBarPanelResult: View {
           Image(systemName: MenuBarTidy.symbol).frame(width: 20, height: 20)
         }
         VStack(alignment: .leading, spacing: 1) {
-          Text(verbatim: row.title).font(.system(size: Style.FontSize.body)).lineLimit(1)
-          Text(verbatim: row.subtitle).font(.system(size: Style.FontSize.caption)).foregroundStyle(
-            .secondary
-          )
-          .lineLimit(1).truncationMode(.middle)
+          Text(verbatim: row.title).font(.system(size: 13)).lineLimit(1)
+          Text(verbatim: row.subtitle).font(.system(size: 11)).foregroundStyle(.secondary)
+            .lineLimit(1).truncationMode(.middle)
         }
         Spacer(minLength: 0)
       }
@@ -547,7 +545,7 @@ private struct MenuBarPanelTile: View {
       }
       if !compact {
         Text(verbatim: item.name)
-          .font(.system(size: Style.FontSize.caption))
+          .font(.system(size: 11))
           .lineLimit(1)
           .truncationMode(.tail)
       }

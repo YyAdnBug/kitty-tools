@@ -473,7 +473,7 @@ struct NotePreviewCard: View {
       VStack(alignment: .leading, spacing: 4) {
         HStack(alignment: .top, spacing: 6) {
           Text(summary.title)
-            .font(.system(size: Style.FontSize.body, weight: .semibold))
+            .font(.system(size: 12, weight: .semibold))
             .lineLimit(titleOnly ? 3 : 1)
             .truncationMode(.tail)
             .multilineTextAlignment(.leading)
@@ -486,7 +486,7 @@ struct NotePreviewCard: View {
         .foregroundStyle(paper.ink)
         if !titleOnly {
           Text(preview.isEmpty ? String(localized: "没有更多内容") : preview)
-            .font(.system(size: Style.FontSize.caption))
+            .font(.system(size: 11))
             .foregroundStyle(preview.isEmpty ? paper.ink.opacity(0.35) : paper.secondaryInk)
             .lineLimit(4)
             .multilineTextAlignment(.leading)

@@ -196,7 +196,7 @@ struct TranslatePanelView: View {
         .accessibilityValue(pinned ? "已固定" : "未固定")
         MoreMenu(coordinator: coordinator)
       }
-      .font(.system(size: Style.FontSize.body, weight: .medium))
+      .font(.system(size: 13, weight: .medium))
       .symbolRenderingMode(.hierarchical)
       .fixedSize()
     }
@@ -353,8 +353,7 @@ struct TranslatePanelView: View {
       // 历史开着时焦点在原文框里按 Esc：先关历史（不然会直接关掉浮窗）
       // 左右不加内边距，文字缩进在 horizontalInset 里：滚动条贴原文框右边
       SourceTextView(
-        text: $coordinator.sourceText, fontSize: Style.FontSize.title * fontScale,
-        horizontalInset: Self.sourceInset,
+        text: $coordinator.sourceText, fontSize: 15 * fontScale, horizontalInset: Self.sourceInset,
         showsScroller: sourceOverflows,
         onCancel: coordinator.showsHistory ? { coordinator.showsHistory = false } : nil
       ) {
@@ -373,8 +372,7 @@ struct TranslatePanelView: View {
       .frame(height: sourceHeight)
       .onChange(
         of: SourceMeasure(
-          text: sourceComposing ? sourceDraft : coordinator.sourceText,
-          fontSize: Style.FontSize.title * fontScale,
+          text: sourceComposing ? sourceDraft : coordinator.sourceText, fontSize: 15 * fontScale,
           width: chromeWidth - 24), initial: true
       ) { _, measure in
         (sourceHeight, sourceOverflows) = SourceTextView.fit(
@@ -386,7 +384,7 @@ struct TranslatePanelView: View {
         // 位置就是输入的第一个字的位置（左 12 = 上面的 7 + 5，上 6 = SourceTextView 的 textContainerInset）：一打字不跳
         if !hasSource {
           Text(coordinator.missedSelection ? "没取到选中的文字，可以直接输入或粘贴" : "输入或粘贴文字，↩ 翻译，⇧↩ 换行")
-            .font(.system(size: Style.FontSize.title * fontScale))
+            .font(.system(size: 15 * fontScale))
             .foregroundStyle(.tertiary)
             .padding(.leading, 12)
             .padding(.top, 6)
@@ -396,7 +394,7 @@ struct TranslatePanelView: View {
         }
       }
       if let note = directionNote {
-        Text(note).font(.system(size: Style.FontSize.caption)).foregroundStyle(.secondary)
+        Text(note).font(.system(size: 11)).foregroundStyle(.secondary)
           .padding(.horizontal, 12)
           .transition(.opacity)
       }
@@ -480,7 +478,7 @@ struct TranslatePanelView: View {
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
-        .font(.system(size: Style.FontSize.body, weight: .medium))
+        .font(.system(size: 13, weight: .medium))
         .symbolRenderingMode(.hierarchical)
         // 定高：胶囊弹出、收回时原文框不跟着变高
         .frame(height: 24)
@@ -580,7 +578,7 @@ struct TranslatePanelView: View {
                 Text("未设置").foregroundStyle(.tertiary)
               }
             }
-            .font(.system(size: Style.FontSize.body))
+            .font(.system(size: 12))
             .frame(width: 200)
           }
         }
@@ -675,7 +673,7 @@ private struct LanguageCapsule: View {
     HStack(spacing: 4) {
       // 窄的时候只让语言名截断，「自动」标签和箭头不挤
       Text(title)
-        .font(.system(size: Style.FontSize.body, weight: .medium))
+        .font(.system(size: 13, weight: .medium))
         .lineLimit(1)
         .truncationMode(.middle)
         .contentTransition(.opacity)  // 不用 interpolate：见 ClipboardPanelView 底栏的条数
@@ -683,7 +681,7 @@ private struct LanguageCapsule: View {
       // 次要灰字、没有底（美化 V7：原来是强调色小胶囊，顶上粉的地方太多；强调色只标现在该操作的东西）
       if showsAutoTag {
         Text("自动")
-          .font(.system(size: Style.FontSize.caption, weight: .semibold))
+          .font(.system(size: 10, weight: .semibold))
           .foregroundStyle(Style.noteText)
           .padding(.horizontal, 4)
           .fixedSize()
@@ -748,7 +746,7 @@ private struct MoreMenu: View {
   }
 }
 
-/// 复制即译开着时顶栏的品牌粉状态胶囊（N6）：点一下关掉。只放字（22 高、11 medium、左右 10）：
+/// 复制即译开着时顶栏的品牌粉状态胶囊（N6）：点一下关掉。只放字（22 高、12 medium、左右 10）：
 /// 默认 420 宽、两边都自动时顶栏正好放得下两个「自动」标签和它
 private struct CopyToTranslateBadge: View {
   let turnOff: () -> Void
@@ -760,7 +758,7 @@ private struct CopyToTranslateBadge: View {
         LocalizedStringResource(
           "translate.copyBadge", defaultValue: "复制即译", comment: "顶栏的状态胶囊（短说法）：复制即译开着")
       )
-      .font(.system(size: Style.FontSize.caption, weight: .medium))
+      .font(.system(size: 12, weight: .medium))
       .foregroundStyle(Style.brandInk)
       .padding(.horizontal, 10)
       .frame(height: 22)
@@ -785,7 +783,7 @@ private struct TranslateCapsule: View {
         Text("翻译")
         Text("↩").opacity(0.75)
       }
-      .font(.system(size: Style.FontSize.body, weight: .semibold))
+      .font(.system(size: 12, weight: .semibold))
       .foregroundStyle(Style.onBrand)
       .padding(.horizontal, 12)
       .frame(height: 24)

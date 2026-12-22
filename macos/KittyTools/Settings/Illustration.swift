@@ -236,9 +236,9 @@ struct EmptyIllustration<Action: View>: View {
 
   var body: some View {
     VStack(spacing: 6) {
-      Text(plain: title).font(.system(size: Style.FontSize.title, weight: .semibold))
+      Text(plain: title).font(.system(size: 14, weight: .semibold))
       Text(plain: detail)
-        .font(.system(size: Style.FontSize.body))
+        .font(.system(size: 12))
         .foregroundStyle(.secondary)
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
@@ -309,7 +309,7 @@ struct TintButtonStyle: ButtonStyle {
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .font(.system(size: Style.FontSize.body, weight: .medium))
+      .font(.system(size: 13, weight: .medium))
       .foregroundStyle(Style.brandInk)
       .padding(.horizontal, 14)
       .frame(minHeight: 26)

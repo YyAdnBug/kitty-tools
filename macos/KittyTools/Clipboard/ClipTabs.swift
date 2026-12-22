@@ -38,10 +38,7 @@ struct ClipTabs: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .font(
-          .system(
-            size: Style.FontSize.body, weight: hidden.contains(current) ? .semibold : .regular)
-        )
+        .font(.system(size: 13, weight: hidden.contains(current) ? .semibold : .regular))
         .foregroundStyle(hidden.contains(current) ? Style.brandInk : Color.secondary)
         .padding(.horizontal, 9)
         .frame(height: 26)
@@ -63,7 +60,7 @@ struct ClipTabs: View {
       HStack(spacing: 5) {
         Image(systemName: ClipShelfView.symbol(of: tab)).font(.system(size: 12))
         Text(model.title(of: tab))
-          .font(.system(size: Style.FontSize.body, weight: on ? .semibold : .regular))
+          .font(.system(size: 13, weight: on ? .semibold : .regular))
           .lineLimit(1)
           .frame(maxWidth: 120)
           .fixedSize(horizontal: true, vertical: false)

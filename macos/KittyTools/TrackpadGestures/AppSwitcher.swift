@@ -254,7 +254,7 @@ struct AppSwitcherView: View {
         }
       }
       Text(verbatim: model.name)
-        .font(.system(size: Style.FontSize.body, weight: .medium))
+        .font(.system(size: 13, weight: .medium))
         .lineLimit(1)
         .truncationMode(.tail)
         .frame(height: AppSwitcherModel.nameHeight)

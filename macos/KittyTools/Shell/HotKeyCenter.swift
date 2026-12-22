@@ -1006,8 +1006,36 @@ enum HotKeyAction: String, CaseIterable {
     }
   }
 
-  /// 归哪个功能就用它那一组的颜色（截图翻译算翻译）；不归哪个功能的（打开主界面）是通用灰
-  var color: Color { feature?.page.color ?? Style.Family.general }
+  /// 功能家族色（截图翻译算翻译，和菜单栏一致）
+  var color: Color {
+    switch self {
+    case .clipboard, .snippets, .pasteNext: Style.Family.clipboard
+    case .launcher: Style.Family.command
+    case .selectionTranslate, .inputTranslate, .translateReplace, .screenshotTranslate:
+      Style.Family.translate
+    case .screenshot, .screenshotLastRegion, .delayedScreenshot, .recognizeText, .screenRecord,
+      .audioRecord, .recordPause, .pinClipboard, .shotHistory, .clothesline:
+      Style.Family.screenshot
+    case .statusScreen: Style.Family.statusScreen
+    case .noteCapture, .noteNew, .noteAll, .noteDeck, .noteFromSelection: Style.Family.notes
+    case .launchpad: Style.Family.launchpad
+    case .windowSwitcher, .windowSwitcherApp: Style.Family.dockPreview
+    case .reminderNew: Style.Family.reminders
+    case .keepAwake: Style.Family.keepAwake
+    case .transcribe: Style.Family.screenshot
+    case .appShortcuts: Style.Family.keyboard
+    case .menuBarTidy, .menuBarTidyAll, .menuBarTidyPanel, .menuBarTidyProfile,
+      .menuBarTidyPresent:
+      Style.Family.menuBarTidy
+    case .island, .home: Style.Family.general
+    case .layoutLeftHalf, .layoutRightHalf, .layoutTopHalf, .layoutBottomHalf, .layoutTopLeft,
+      .layoutTopRight, .layoutBottomLeft, .layoutBottomRight, .layoutFirstThird, .layoutCenterThird,
+      .layoutLastThird, .layoutFirstTwoThirds, .layoutLastTwoThirds, .layoutMaximize,
+      .layoutAlmostMaximize, .layoutCenter, .layoutRestore, .layoutPreviousDisplay,
+      .layoutNextDisplay:
+      Style.Family.windowLayout
+    }
+  }
 }
 
 /// 几方停着热键（纯的，单测）：截图框选、状态屏、录快捷键各 suspend 一次，可能叠在一起（不遮屏的状态屏开着时延时截图倒数完

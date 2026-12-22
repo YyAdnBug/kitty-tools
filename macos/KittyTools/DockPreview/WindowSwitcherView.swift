@@ -80,7 +80,7 @@ struct WindowSwitcherView: View {
             Text("允许屏幕录制后显示缩略图").lineLimit(1).truncationMode(.tail)
             Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
           }
-          .font(.system(size: Style.FontSize.caption))
+          .font(.system(size: 11))
           .foregroundStyle(Style.brandInk)
           .frame(height: DockPreviewLayout.noteHeight)
           .frame(maxWidth: .infinity)
@@ -100,7 +100,7 @@ struct WindowSwitcherView: View {
       rows { iconCell($0) }
       // 选中那扇的标题（图标下面不各写一个，同系统的 ⌘Tab 只写选中的）
       Text(model.selectedEntry.map(Self.title) ?? "")
-        .font(.system(size: Style.FontSize.body))
+        .font(.system(size: 12))
         .foregroundStyle(.secondary)
         .lineLimit(1)
         .truncationMode(.middle)
@@ -145,8 +145,7 @@ struct WindowSwitcherView: View {
         } set: {
           model.onQuery($0)
         },
-        placeholder: String(localized: "搜索窗口和 App"), isDialogField: true,
-        fontSize: Style.FontSize.body,
+        placeholder: String(localized: "搜索窗口和 App"), isDialogField: true, fontSize: 13,
         onCommand: model.onSearchCommand)
     }
     .padding(.horizontal, 8)
@@ -163,7 +162,7 @@ struct WindowSwitcherView: View {
   @ViewBuilder private var empty: some View {
     if model.query != nil, model.entries.isEmpty {
       Text("没有对上的窗口")
-        .font(.system(size: Style.FontSize.body))
+        .font(.system(size: 12))
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity)
         .frame(height: WindowSwitcher.emptyHeight)
@@ -191,7 +190,7 @@ struct WindowSwitcherView: View {
         Image(nsImage: icon).resizable().frame(width: 16, height: 16).accessibilityHidden(true)
       }
       Text(model.selectedEntry?.appName ?? "")
-        .font(.system(size: Style.FontSize.body, weight: .semibold))
+        .font(.system(size: 13, weight: .semibold))
         .lineLimit(1)
         .truncationMode(.tail)
     }
@@ -348,7 +347,7 @@ private struct IconCell: View {
     .overlay(alignment: .topTrailing) {
       if count > 1 {
         Text(count, format: .number)
-          .font(.system(size: Style.FontSize.caption, weight: .semibold).monospacedDigit())
+          .font(.system(size: 11, weight: .semibold).monospacedDigit())
           .padding(.horizontal, 5)
           .frame(minWidth: 18, minHeight: 18)
           .hudMark(Capsule())
@@ -404,7 +403,7 @@ private struct TitleRow: View {
         .truncationMode(.tail)
       if !entry.window.title.isEmpty {
         Text(entry.appName)
-          .font(.system(size: Style.FontSize.caption))
+          .font(.system(size: font - 1))
           .foregroundStyle(.secondary)
           .lineLimit(1)
           .fixedSize()
@@ -412,7 +411,7 @@ private struct TitleRow: View {
       Spacer(minLength: 4)
       if showsBadge, let name = entry.window.state.name {
         Text(name)
-          .font(.system(size: Style.FontSize.caption, weight: .medium))
+          .font(.system(size: 10, weight: .medium))
           .foregroundStyle(.secondary)
           .lineLimit(1)
           .fixedSize()

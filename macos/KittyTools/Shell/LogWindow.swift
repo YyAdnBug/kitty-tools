@@ -199,7 +199,7 @@ struct LogView: View {
         Button("在访达中显示") { model.reveal() }
         Button("导出诊断包…") { model.exportDiagnostics() }
       }
-      .font(.system(size: Style.FontSize.caption))
+      .font(.system(size: 12))
       .padding(.horizontal, 12)
       .frame(height: 36)
     }
@@ -214,16 +214,16 @@ private struct LogRow: View {
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 10) {
       Text(verbatim: String(line.stamp.dropFirst(11)))
-        .font(.system(size: Style.FontSize.caption, design: .monospaced))
+        .font(.system(size: 11, design: .monospaced))
         .foregroundStyle(.secondary)
       Text(LogViewerModel.areaTitle(line.area))
-        .font(.system(size: Style.FontSize.caption))
+        .font(.system(size: 11))
         .foregroundStyle(Style.metaText)
         .frame(width: 76, alignment: .leading)
         .lineLimit(1)
         .truncationMode(.tail)
       Text(verbatim: line.message)
-        .font(.system(size: Style.FontSize.caption))
+        .font(.system(size: 12))
         .foregroundStyle(color)
         .textSelection(.enabled)
     }
