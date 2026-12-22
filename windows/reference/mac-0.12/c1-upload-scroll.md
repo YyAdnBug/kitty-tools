@@ -165,3 +165,168 @@ a = 上一帧（参照帧），b = 新帧；dy > 0 = 往下滚（b 的第 i 行 
 否则 x 24..<140、(7x + row % 16) % 13 < 4 → 36。
 
 `ScrollStitcherTests.swift` 这次改过的：`framesPreparedOffMainStitchTheSame`（起点 100，依次 103, 140, 140, 230, 90, 330, 470, 1200：先准备再接 = 直接接，长图逐字节一样；宽度不对的帧 `prepare` 出来没有帧、接上去是对不上）。
+
+---
+
+# B 截图上传（更新日志 3）
+
+提交：`dbb19d76`（做出来）→ `54bf88ba`（独立审查补的：几张一起传、跳转不跟、换了服务器或用户名旧密码不沿用、地址里不许带用户名密码、剪贴板动过就不覆盖、钟差太多给「重试」）。
+终态 `ShotUpload.swift`（803 行）、`Settings/ShotUploadForm.swift`（320）、`Settings/ScreenshotTab.swift` 495–577、`Storage/WebDAV.swift`；拍板 `macos/PLAN.md` 5137 起（U1–U3）；手测 `macos/HANDTEST.md` 4161 起 1–16。
+
+- 更新日志中文：「截图能传到自己的 S3 兼容存储（AWS S3、Cloudflare R2、阿里云 OSS、腾讯云 COS、MinIO……）或 WebDAV，并把链接拷进剪贴板：在缩略图、晾衣绳、截图历史、钉图上右键「上传并拷贝链接」；设置 › 截图 › 上传 里填好传到哪，还能打开「截完自动上传」」（整句以 `changelog.json` 第 10 行为准）。
+
+## B1 传到哪、两套配置
+
+| 名字 | 字段 | 说明 |
+|---|---|---|
+| `Service` | `s3` / `webdav` | 标题「S3 兼容存储」/「WebDAV」；没存过、认不出来 = `s3` |
+| `S3` | `endpoint` `region` `bucket` `accessKeyID` `prefix` `publicURL` `pathStyle` | 接入地址只取协议 + 主机 + 端口（`origin`）；存储桶、Access Key ID 去两头空白；区域没填 = `us-east-1`；`isComplete` = 接入地址认得出 + 存储桶非空 + Access Key ID 非空 |
+| `DAV` | `address` `user` `folder` `publicURL` | 文件夹网址 = `WebDAV.folder(address, folder)`；`isComplete` = 网址认得出 + 用户名非空 |
+
+- 两套**各存各的**，换「传到哪」不丢另一套。JSON 存在偏好里；**缺的键按默认读**（以后加字段，旧的照样读得出来）；整段读不出来 = 空的。
+- 偏好键：`shotUploadService`、`shotUploadS3`、`shotUploadWebDAV`、`shotUploadAuto` 是这台电脑自己的（不注册默认值 → 不导出、不同步：别人给的文件不该能把截图改发到他的服务器、替你打开自动上传）；`shotUploadFormat`（默认 `url`）跟着导出和同步。
+- 密钥只进钥匙串：`shotUpload.s3.secret`、`shotUpload.webdav.password`。
+- 「传到哪」一句话（`destination`）：S3「存储桶 · 主机」；WebDAV「主机/文件夹」（路径解码、去两头的 /，空的只有主机）；没填全 = 没有。**不看钥匙串**（设置页、截图自检不碰它；表单不填密钥存不了，缺了上传时再说）。
+- 要传时拼出来的一份（`target`）：选的那一种填全了 **且** 钥匙串里有非空的密钥，否则没有。
+
+### 路径风格（`usesPathStyle`，同 AWS SDK）
+勾了就是；没勾时下面两种也自动按路径风格（虚拟主机拼不成）：接入地址的主机是 IP（带「:」的 IPv6，或整个只有数字和点）；存储桶名带点 **且** 走 https（`my.bucket.s3…` 对不上 `*.s3…` 的通配证书）。
+
+### 存之前收拾（`normalized`）
+S3：接入地址只留协议、主机、端口；公开访问地址去掉用户名密码、查询、片段和末尾的 /（认不出来的存空）；区域、存储桶、Access Key ID 去空白；前缀拆段再用 / 接起来。
+WebDAV：地址去掉用户名密码、查询、片段（**路径连末尾的 / 留着**；认不出来的原样）；公开访问地址同上；用户名、文件夹去空白。
+
+### 存着的 WebDAV 密码给谁接着用（`sameAccount`）
+用户名一样 **且** 是同一个服务器（`WebDAV.sameServer`：主机不分大小写一样；协议一样时端口也一样，没写按 80 / 443；**存的是 http、改成 https 算同一个，反过来不算**）。换了文件夹不影响。S3 的 Secret 只用来签名、不出网，换接入地址照样能用。
+
+## B2 地址（纯函数）
+
+| 函数 | 做什么 |
+|---|---|
+| `hasCredentials(text)` | 没写协议先补 `https://`；有用户名或密码 = 真 |
+| `stripped(text)` | 去两头空白；去掉用户名密码、查询、片段，别的留着；没有主机的原样 |
+| `base(text)` | 去空白，空的没有；没写 `://` 补 `https://`；只认 http / https、要有主机；去掉用户名密码、查询、片段；**去掉路径末尾的 /** |
+| `origin(text)` | `base` 再去掉路径 |
+| `folders(prefix)` | 按 / 拆，每段去空白，去掉空的、`.`、`..` |
+| `objectKey(prefix, date, ext, 时区, tag)` | 前缀的几段 + 年 + 两位月 + 两位日 + `时分秒-<tag>.<ext>`，本地时区、公历 |
+| `randomTag()` | 6 位 `[a-z0-9]` |
+| `encoded(key)` | 每段只留 `A–Z a–z 0–9 - . _ ~`，别的 UTF-8 逐字节 `%XX`（大写），段之间 / |
+| `requestURL(S3, key)` | 路径风格 `接入地址/存储桶/对象名`；虚拟主机 `存储桶.主机/对象名`；端口留着、IPv6 的方括号留着；没有接入地址或存储桶 = 没有 |
+| `link(S3, key)` | 填了公开访问地址 = 它 + / + 对象名（对着存储桶的根）；没填 = 请求的地址 |
+| `link(DAV, key)` | 填了 = 它 + / + 对象名（对着上传的那个文件夹）；没填 = 文件夹网址 + 对象名 |
+| `contentType(ext)` | `png` → `image/png`，`jpg` → `image/jpeg`，别的 `text/plain; charset=utf-8` |
+
+「链接拷贝成」：`url` 网址；`markdown` `![](网址)`；`html` `<img src="网址">`。设置里的例子：`https://…/a.png`、`![](https://…/a.png)`、`<img src="https://…/a.png">`。
+
+## B3 SigV4
+
+- 时间 `yyyyMMddTHHmmssZ`（UTC）。
+- 规范请求：`方法\n路径（空的写 /）\n查询\n<头名小写:值去两头空白、中间连着的空白并成一个>\n…\n\n签了哪些头（; 接）\n正文的 SHA-256`；头按名字排。
+- 要签的串：`AWS4-HMAC-SHA256\n时间\n日期/区域/服务/aws4_request\n规范请求的 SHA-256`。
+- 签名：`AWS4 + Secret` → 日期 → 区域 → 服务 → `aws4_request` 一路 HMAC-SHA256，最后签要签的串，小写十六进制。
+- 请求头：`host`（带端口；IPv6 带方括号）只参与签名、不放进请求头；`x-amz-content-sha256`、`x-amz-date`、（有内容类型时）`content-type`、`authorization` = `AWS4-HMAC-SHA256 Credential=<AK>/<范围>, SignedHeaders=<…>, Signature=<…>`。服务名 `s3`。路径用**已经转义过的**那份，不再转一遍。
+
+## B4 传
+
+- S3：一次 `PUT`，2xx 算成；别的读回来的前 4096 字节找 `<Code>…</Code>`（1–64 个字）归类。**跳转一律不跟**：签过名的头不交给别的主机，3xx 原样交回、认成「存储桶不在这个接入地址上」。
+- WebDAV：目录 = 文件夹 / 年 / 月 / 日，`makeFolders`（`MKCOL`：2xx、405 算有了；409 = 上级没有，往上找再一级一级往下建），再 `PUT`（内容类型、进度）。
+- 不缓存、不存 Cookie；30 秒没动静算超时，整个最多 5 分钟；算哈希、签名、网络都不在主线程。
+- 测试连接：往前缀 / 文件夹里写 `kitty-tools-test.txt`（内容 `Kitty Tools`），再试着 `DELETE`，删不掉不管（有的钥匙只给写）。
+- 不分片、不后台续传，退出就断了（ponytail）。
+
+### 出错的话和按钮
+
+| 种类 | 话 | 按钮 |
+|---|---|---|
+| 没填全 / 没密钥 / 地址拼不出来 | 上传的设置不全 | 打开设置 |
+| 连不上 | WebDAV 那一套「连不上服务器：…」 | 重试 |
+| WebDAV | 它自己的话 | 用户名密码不对、没权限、没这个文件夹、回的东西看不懂、已经有了 → 打开设置；别的 → 重试 |
+| 编不出来 | 没能编码这张截图 | 重试（`needsSettings` 是假；编码那一步失败的提示没有按钮） |
+| `InvalidAccessKeyId` | 没有这个 Access Key ID | 打开设置 |
+| `SignatureDoesNotMatch` | Secret 不对，签名对不上 | 打开设置 |
+| `AccessDenied` | 这对密钥没有写这个存储桶的权限 | 打开设置 |
+| `NoSuchBucket` | 没有这个存储桶 | 打开设置 |
+| `AuthorizationHeaderMalformed` `InvalidRegion` `IllegalLocationConstraintException` | 区域不对 | 打开设置 |
+| `PermanentRedirect` `TemporaryRedirect`，或没有 Code 的 3xx | 存储桶不在这个接入地址上，看看区域和路径风格 | 打开设置 |
+| `RequestTimeTooSkewed` | 这台 Mac 的时间和服务器差太多（Windows：这台电脑） | 重试 |
+| `EntityTooLarge` | 文件太大，服务器不收 | 打开设置 |
+| 别的 Code | 服务器拒绝了（HTTP N · Code） | 见下 |
+| 没有 Code | 服务器出错（HTTP N） | 见下 |
+
+「打开设置」= 不在 `RequestTimeout, RequestTimeTooSkewed, SlowDown, InternalError, ServiceUnavailable, OperationAborted` 里 **且** 状态码 < 500 **且** 不是 408、429；否则「重试」。
+日志只写种类和状态码（`HTTP 403 SignatureDoesNotMatch`、`network`、`webdav HTTP 500`……），不写地址、系统给的原因；成了只写字节数。
+
+## B5 一次上传走什么（`run`）
+
+1. 截图这个功能关着：不做。
+2. 没有 `target`：手动点的 → 打开 设置 › 截图 › 上传 的「传到哪」那一行；自动的 → **不替用户开窗口**，警告提示「没能自动上传」+「上传的设置不全，到 设置 › 截图 › 上传 里填」+「打开设置」。
+3. 记下剪贴板现在的序号；**最后开始的那次接管提示**（`owner`）。提示「正在上传…」+ 主机名 +「取消」。
+4. 换成存出去的格式（和存储同一套：PNG 原样；设置选了 JPG / 1 倍就换），编不出来「上传失败」+「没能编码这张截图」（没有按钮）。
+5. 进度：百分比变了才推、是 `owner` 才推；细条 + `主机名 · 37%`。
+6. 成了：剪贴板序号**没变** → 写进剪贴板（记进剪贴板历史），「链接已拷贝」+ 网址 + 这张图的小图；**变了** → 不动剪贴板，「已上传」+ 网址 +「拷贝链接」（点了才写、再出「链接已拷贝」）。
+7. 取消：是 `owner` 就收起进度提示，别的什么也不出。
+8. 没成：「上传失败」+ 原因 +「打开设置」或「重试」（重试 = 同一张图从头再来，算手动的）。
+
+几张一起传：各传各的；提示上是最后开始的那张的进度和取消；前面的不再推进度、结果照常出（多半剪贴板已经被后面那张动过，所以是「已上传」+「拷贝链接」）。被接管的那次没有按钮能取消了（ponytail）。
+
+## B6 入口
+
+「上传并拷贝链接」（`Upload and Copy Link`），截图功能开着时才有，**没配好照样在**（点了打开设置）：
+
+| 哪里 | 位置 |
+|---|---|
+| 角落的缩略图右键 | 拷贝、存储、共享…、**上传**、改标注、钉图、（存过的）在访达中显示、在历史里看 ｜ 关闭。录屏 / 录音 / GIF 卡没有 |
+| 晾衣绳卡片右键 | 改标注、拷贝、存储、共享…、**上传**、钉图…… |
+| 截图历史 | 右边那一列「共享…」下面（图标 `icloud.and.arrow.up`）；单张右键同样；只有图片，多选没有 |
+| 钉图右键 | 「共享…」后面、放大那一组前面 |
+
+- 历史 / 晾衣绳：没画标注时传存着的原 PNG，画了的合成一张再编；钉图现编一份 PNG（不在主线程）。
+- 自动上传（`shotUploadAuto`，默认关）：框选、长截图的**拷贝、存储、另存为**成功之后；刚拼好的长截图进标注后在那里拷贝 / 存储 / 另存为也算；从截图历史改旧图的不传；钉图、识字、截图翻译不传。没配好时不传（那时开关是灰的）。
+
+## B7 设置 › 截图 › 上传
+
+- 主页「截图历史 ›」下面一行「上传 ›」；行尾：「还没设置」/「目的地」/「目的地 · 自动上传」；跟截图功能一起变灰。
+- 子页一组三行：
+  1. **传到哪**：副标题 = 目的地，没有时「还没设置，点「设置…」填」；ⓘ「S3 兼容存储：AWS S3、Cloudflare R2、阿里云 OSS、腾讯云 COS、七牛、MinIO 都行，填接入地址、存储桶和一对密钥。WebDAV 用单独的一套账号和文件夹，和同步的分开。Secret、密码存在这台 Mac 的钥匙串里；这几样都不跟着导出和同步。」；右边选单（两种）+「设置…」。
+  2. **截完自动上传**：副标题「先设置传到哪」/ 开着「截完传到 目的地」/ 关着「拷贝、存储完就传，链接进剪贴板」；ⓘ「截图拷贝、存储、另存为之后自动传上去。传完时剪贴板没被别处改过，链接就替换刚拷的图（开着剪贴板历史时图还在历史里）；改过的话不动剪贴板，刘海岛上给「拷贝链接」。钉图、识字、截图翻译不传。」；没有目的地时开关是灰的。
+  3. **链接拷贝成**：副标题是例子；ⓘ「网址可以直接打开；Markdown 和 HTML 贴进文档、网页就是一张图。」；三段：网址 / Markdown / HTML。
+  - 组脚注：「截图原样传上去、不加密，拿到链接的人都看得到。」
+- 设置搜索（`SettingsIndex`）：`screenshot.uploadService` 词「上传,图床,链接,S3,R2,OSS,COS,七牛,MinIO,WebDAV,存储桶,Access Key」；`screenshot.uploadAuto`「自动上传,上传,图床,链接」；`screenshot.uploadFormat`「链接,网址,Markdown,HTML,图片链接,上传」（键 `shotUploadFormat`；前两个不登记键）。表单里的连接信息不进登记表（同同步的「连接服务器…」）。
+
+### 表单（「设置…」）
+
+| | S3 | WebDAV |
+|---|---|---|
+| 标题 / 说明 | S3 兼容存储 /「AWS S3、Cloudflare R2、阿里云 OSS、腾讯云 COS、七牛、MinIO 都行。」 | WebDAV /「单独的一套账号和文件夹，和同步用的分开。」 |
+| 行（占位） | 接入地址（`https://s3.us-east-1.amazonaws.com`）、区域（us-east-1，R2 填 auto）、存储桶、Access Key ID、Secret（密码框）、路径前缀（`screenshots`）、公开访问地址（可不填，如 `https://img.example.com`）；勾选「用路径风格（主机/存储桶，MinIO 多半要勾）」 | 服务器地址（`https://dav.example.com/dav/`）、文件夹（`Kitty Tools`）、用户名、密码（密码框）、公开访问地址（同左） |
+| 没结果时的话 | Secret 存在这台 Mac 的钥匙串里，不跟着导出和同步。填了公开访问地址（自定义域名、CDN，对着存储桶的根），链接就用它拼。 | 密码存在这台 Mac 的钥匙串里。文件夹没有的话上传时新建；公开访问地址对着这个文件夹，不填时链接是 WebDAV 的地址，多半要登录才看得到。 |
+
+- 密钥框占位：存着的能接着用「已存，不改就留空」；存着但换了服务器 / 用户名「换了服务器或用户名，重新填」；没存过什么都不写。
+- 按钮：「测试连接」（能存时才点得动；在跑时转圈、框都灰着）、「取消」「存储」。
+- 结果：✓「连上了，能写进去」；没成橙字写原因；取消什么也不写。**改了任何一框结果就清掉**。
+- 地址不对时橙字（一条）：地址里带用户名密码「地址里别带用户名和密码，填到下面的框里」（接入地址 / 服务器地址和公开访问地址都查）；公开访问地址认不出来「公开访问地址要是 http 或 https 开头的网址」。
+- 接入地址 / 服务器地址以 `http://` 开头：橙字「这个地址没加密（http），密钥签名和截图在网上都是明文的」（不拦）。
+- 能存 = 填全 + 地址没问题 +（密钥框里有字，或存着的能接着用）。
+- 有没有存过密钥只在打开时读一次；密钥框空着点「测试连接」用存着的那个；收起表单就取消在跑的请求；存之前先收拾（`normalized`）；密钥框空着点「存储」不动钥匙串。
+
+## B8 单测（`macos/KittyToolsTests/ShotUploadTests.swift`，13 个，全部照搬）
+
+| 测试 | 期望值 |
+|---|---|
+| `getVanillaVector` | AKIDEXAMPLE / `wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY`、us-east-1、service、2015-08-30 12:36:00 UTC；空正文哈希 `e3b0c442…b855`；规范请求 `GET\n/\n\nhost:example.amazonaws.com\nx-amz-date:20150830T123600Z\n\nhost;x-amz-date\n<空哈希>`，哈希 `bb579772317eb040ac9ed261061d46c1f17a8133879d6129b6e1c25292927e63`；签名 `5fa00fa31553b73ebf1942676e86291e8372ff2a2260956d9b8aae1d763fbf31`；1440938160 → `20150830T123600Z` |
+| `s3PutObjectVector` | 正文 `Welcome to Amazon S3.` 哈希 `44ce7dd67c959e0d3524ffac1771dfbba87d2b6b4b4e99e42034a8b803f8b072`；`test$file.text` → `test%24file.text`；签了 `date;host;x-amz-content-sha256;x-amz-date;x-amz-storage-class`；规范请求哈希 `9e0e90d9c76de8fa5b200d8c849cd5b8dc7a3be3951ddb7f6a76b4158342019d`；Secret `wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY` 签名 `98ad721746da40c64f1a55b78f14c238d841ea1380cd77a1b5971af0ece108bd` |
+| `signedHeaders` | `http://127.0.0.1:9000/shots/a%20b.png`：没有 host 头；签了 `content-type;host;x-amz-content-sha256;x-amz-date`，host 是 `127.0.0.1:9000` |
+| `objectKey` | 1797694212 = 2026-12-19 15:30:12 UTC；` /shots//a/../ ` → `shots, a, 2026, 12, 19, 153012-k3x9q2.png`；空前缀 → `2026, 12, 19, 153012-abcdef.jpg`；tag 6 位小写字母数字；`["截图 1", "a+b"]` → `%E6%88%AA%E5%9B%BE%201/a%2Bb` |
+| `s3Links` | `s3.us-east-1.amazonaws.com/ignored?x=1` + 桶 ` pics ` → `https://pics.s3.us-east-1.amazonaws.com/shots/2026/a%20b.png`；MinIO 路径风格 `http://minio.local:9000/pics/shots/2026/a%20b.png`；公开地址 `cdn.example.com/img/` → `https://cdn.example.com/img/shots/2026/a%20b.png`；`ftp://x`、桶是空白 → 不全；空配置没有请求地址 |
+| `pathStyleFallbacks` | 带点的桶 + https → `https://s3.example.com/my.pics/a.png`；换成 http → `http://my.pics.s3.example.com/a.png`；`http://192.168.1.9:9000/pics/a.png`；`http://[::1]:9000/pics/a.png`、签的 host 是 `[::1]:9000` |
+| `normalizedBeforeStoring` | 见 B1「存之前收拾」的例子：`https://s3.example.com`、`https://cdn.example.com/img`、`auto`、`pics`、`AKID`、`shots/2026`；`https://dav.example.com/dav/`、`me`、`图`、空 |
+| `davPasswordStaysWithItsServer` | 换文件夹、http→https 接着用；https→http、换主机、换端口、换用户名、两份都空的不接着用 |
+| `decodesMissingKeys` | 缺键按默认；存出去再读回来一样 |
+| `davLinks` | `https://dav.example.com/remote.php/dav/Kitty%20Tools/2026/12/19/153012-abcdef.png`；公开地址 `https://img.example.com/` → `https://img.example.com/2026/12/19/153012-abcdef.png`；没写协议、用户名是空白 → 不全 |
+| `linkFormats` | 三种样子；`png`、`jpg` 的内容类型 |
+| `failures` | `errorCode` 认得出 / 认不出；403 SignatureDoesNotMatch、400 InvalidArgument、WebDAV 密码不对 → 打开设置；503 SlowDown、403 RequestTimeTooSkewed、400 RequestTimeout、连不上、WebDAV 忙 → 重试 |
+| `destinationAndTarget` | `pics · s3.example.com`、`dav.example.com/dav/图`；没填全、JSON 坏的没有；没密钥拼不出 target；默认 s3、默认 url |
+
+## B9 只在 mac 上的，不跟
+
+钥匙串的字、刘海岛的样子（Windows 用顶部胶囊）；设置里的演示舞台（mac 自己后来整个删了，`52e34bcd`）；`URLSession` 的委托写法。
