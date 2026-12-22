@@ -363,6 +363,25 @@ public sealed class WindowSwitcherTests
         Assert.IsFalse(SwitcherRules.Repeats(SwitcherCommand.None));
     }
 
+    [TestMethod]
+    public void SearchKeysStayWithTheBox()
+    {
+        const HotKeyModifiers none = HotKeyModifiers.None;
+        Assert.AreEqual(SwitcherCommand.Commit, SwitcherRules.SearchCommandFor(0x0D, none));
+        Assert.AreEqual(SwitcherCommand.EndSearch, SwitcherRules.SearchCommandFor(0x1B, none));
+        Assert.AreEqual(SwitcherCommand.Next, SwitcherRules.SearchCommandFor(0x09, none));
+        Assert.AreEqual(SwitcherCommand.Previous, SwitcherRules.SearchCommandFor(0x09, HotKeyModifiers.Shift));
+        Assert.AreEqual(SwitcherCommand.Next, SwitcherRules.SearchCommandFor(0x28, none));
+        Assert.AreEqual(SwitcherCommand.Previous, SwitcherRules.SearchCommandFor(0x26, none));
+        Assert.AreEqual(SwitcherCommand.Cancel, SwitcherRules.SearchCommandFor('W', HotKeyModifiers.Control));
+        // 打的字、← → 归搜索框
+        Assert.AreEqual(SwitcherCommand.None, SwitcherRules.SearchCommandFor('W', none));
+        Assert.AreEqual(SwitcherCommand.None, SwitcherRules.SearchCommandFor('3', none));
+        Assert.AreEqual(SwitcherCommand.None, SwitcherRules.SearchCommandFor(0x20, none));
+        Assert.AreEqual(SwitcherCommand.None, SwitcherRules.SearchCommandFor(0x25, none));
+        Assert.AreEqual(SwitcherCommand.None, SwitcherRules.SearchCommandFor(0x27, none));
+    }
+
     // ---- 低级钩子的判断
 
     private const uint Tab = 0x09;

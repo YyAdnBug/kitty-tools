@@ -22,7 +22,10 @@ internal static unsafe partial class OpenWindows
     /// <summary>一个程序：名字、exe 完整路径（取不到是 null）、开始菜单里的 logo（只有商店应用有）。</summary>
     internal sealed record App(string Name, string? Exe, byte[]? Logo);
 
+    private const int GwlStyle = -16;
     private const int GwlExStyle = -20;
+    private const long WsMinimizeBox = 0x00020000;
+    private const long WsMaximizeBox = 0x00010000;
     private const long WsExToolWindow = 0x00000080;
     private const long WsExAppWindow = 0x00040000;
     private const long WsExNoActivate = 0x08000000;
@@ -424,16 +427,28 @@ internal static unsafe partial class OpenWindows
         return Foreground.Restore(new HWND((void*)window));
     }
 
+    /// <summary>不切了，前台还给原来那扇；它已经关了、（刚才）最小化了就不管，由系统挑下一扇。</summary>
+    public static void GiveBack(IntPtr window)
+    {
+        if (IsWindow(window) && !IsIconic(window))
+        {
+            Foreground.Restore(new HWND((void*)window));
+        }
+    }
+
     /// <summary>请它关掉（同点它的关闭钮，没存的由它自己问）；系统不让（管理员窗口）、已经没了是 false。</summary>
     public static bool Close(IntPtr window) => PostMessageW(window, WmClose, IntPtr.Zero, IntPtr.Zero);
 
-    public static bool Minimize(IntPtr window) => ShowWindowAsync(window, SwShowMinNoActive);
+    /// <summary>最小化；没有最小化钮的（多半是对话框，缩下去就是左下角一小条）不动它，给 false。</summary>
+    public static bool Minimize(IntPtr window) => Has(window, WsMinimizeBox) && ShowWindowAsync(window, SwShowMinNoActive);
 
     /// <summary>还原，不管原来是最小化还是最大化。</summary>
     public static bool Restore(IntPtr window) => ShowWindowAsync(window, SwRestore);
 
-    /// <summary>最大化着就还原，不是就最大化。</summary>
-    public static bool ToggleMaximized(IntPtr window) => ShowWindowAsync(window, IsZoomed(window) ? SwRestore : SwMaximize);
+    /// <summary>最大化着就还原，不是就最大化；不能最大化的给 false。</summary>
+    public static bool ToggleMaximized(IntPtr window) => Has(window, WsMaximizeBox) && ShowWindowAsync(window, IsZoomed(window) ? SwRestore : SwMaximize);
+
+    private static bool Has(IntPtr window, long style) => ((long)GetWindowLongPtrW(window, GwlStyle) & style) != 0;
 
     // ---- 活缩略图要的
 

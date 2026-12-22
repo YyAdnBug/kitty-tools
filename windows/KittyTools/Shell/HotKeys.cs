@@ -287,7 +287,7 @@ internal sealed class HotKeyManager
         }
     }
 
-    /// <summary>不走 RegisterHotKey 的那两样跟着此刻的状态起停：连按两下的监听、Win+V 的钩子。</summary>
+    /// <summary>不走 RegisterHotKey 的那几样跟着此刻的状态起停：连按两下的监听、Win+V 和 Alt+Tab 的钩子。</summary>
     private void SyncListeners()
     {
         ModifierTapListener.Set(_taps, OnDoubleTap);
@@ -297,6 +297,10 @@ internal sealed class HotKeyManager
             SettingsService.Current.ClipboardWinV && !_suspended && Features.IsOnFor(HotKeyActions.Clipboard) &&
                 _rule?.Blocks(HotKeyActions.Clipboard) != true,
             () => Fire(HotKeyActions.Clipboard));
+        // 换掉系统的 Alt+Tab（插件「窗口切换器」，PLAN-v55）：同样的几条才算开，停着、让出去的时候 Alt+Tab 当场还给系统
+        SwitcherHook.Replace(
+            SettingsService.Current.SwitcherReplacesAltTab && !_suspended && Features.IsOnFor(HotKeyActions.WindowSwitcher) &&
+                _rule?.Blocks(HotKeyActions.WindowSwitcher) != true);
     }
 
     private void OnDoubleTap(string action, long lagMs)

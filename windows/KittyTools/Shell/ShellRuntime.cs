@@ -199,8 +199,9 @@ internal sealed class ShellRuntime
         ExplorerMenuHost.Apply();
         // 其他 App 发来的提示（PLAN-v45）：开着时登记 kittytools:// 网址，关着删掉上次留下的
         PublicLinks.Apply();
-        // 窗口布局（插件，PLAN-v55）：添加了才看放大镜和键盘布局；快捷键注册不注册在 HotKeyManager
+        // 窗口布局、窗口切换器（插件，PLAN-v55）：添加了才看放大镜和键盘布局、才记窗口用过的先后；快捷键注册不注册在 HotKeyManager
         WindowLayoutHost.Apply();
+        WindowSwitcherHost.Apply();
 
         // App 快捷键（插件，PLAN-v32）：添加了才听键盘；起停跟着 ApplyFeatures
         if (Features.IsOn(Feature.AppShortcuts))
@@ -219,7 +220,11 @@ internal sealed class ShellRuntime
         _clipMode = new ClipPanelMode(Features.IsOn(Feature.Clipboard), Features.IsOn(Feature.Snippets));
         _syncedOn = SyncedFeaturesOn();
         // 启动器每条命令的快捷键（PLAN-v18 L3）
-        HotKeys.CommandPressed += LauncherCommandKeys.Run;
+        HotKeys.CommandPressed += command =>
+        {
+            WindowSwitcherHost.Close();
+            LauncherCommandKeys.Run(command);
+        };
         RegisterHotKeys();
         // 按应用停用快捷键（PLAN-v17）：前台一变按名单注销 / 注册
         HotKeyBlocker.Start();
@@ -1554,8 +1559,9 @@ internal sealed class ShellRuntime
         }
         // 资源管理器右键（插件，PLAN-v33）：添加了写菜单，移除了删干净
         ExplorerMenuHost.Apply();
-        // 窗口布局（插件，PLAN-v55）：移除了忘掉记的账
+        // 窗口布局、窗口切换器（插件，PLAN-v55）：移除了忘掉记的账
         WindowLayoutHost.Apply();
+        WindowSwitcherHost.Apply();
 
         NotesHost.ApplyFeature();
 
@@ -1842,6 +1848,7 @@ internal sealed class ShellRuntime
             // 状态屏：锁屏时让开（窗口收起、拦截暂停），解锁就结束（PLAN-v12 N5）。
             if (wParam.Value == 7)
             {
+                WindowSwitcherHost.Close();
                 StatusScreenHost.Locked();
                 ReminderCenter.Locked();
                 StopRecordingForSession(locking: true);
@@ -1861,13 +1868,16 @@ internal sealed class ShellRuntime
                 StatusScreenHost.Unlocked();
                 ReminderCenter.Unlocked();
                 ScheduleBackup();
-                // Win+V 的钩子换一个新的（锁着时系统可能因为超时把它摘了，不通知）
+                // Win+V、Alt+Tab 的钩子换一个新的（锁着时系统可能因为超时把它摘了，不通知）
                 WinVHook.Refresh();
+                SwitcherHook.Refresh();
             }
         }
         else if (msg == WmDisplayChange)
         {
-            // 显示器插拔、改分辨率：状态屏按现在的屏幕重摆（没在状态屏里什么都不做）；便签屏幕边缘那叠也重摆；正在框选的截图退出。
+            // 显示器插拔、改分辨率：状态屏按现在的屏幕重摆（没在状态屏里什么都不做）；便签屏幕边缘那叠也重摆；正在框选的截图退出；
+            // 开着的窗口切换器收起。
+            WindowSwitcherHost.Close();
             StatusScreenHost.OnDisplaysChanged();
             // 全屏提醒、边框也按现在的屏重摆（PLAN-v26 E1，mac E13）
             ReminderScreen.DisplaysChanged();
@@ -1898,6 +1908,7 @@ internal sealed class ShellRuntime
             ResumeClipboardIfDue();
             _ = Syncer.Instance?.RoundAsync();
             WinVHook.Refresh();
+            SwitcherHook.Refresh();
         }
         else if (msg == WmPowerBroadcast && wParam.Value == 4)
         {
@@ -1947,6 +1958,12 @@ internal sealed class ShellRuntime
         }
 
         WhatsNewHost.Touch(action);
+        if (Features.ForHotKey(action) != Feature.WindowSwitcher)
+        {
+            // 窗口切换器开着时按了别的快捷键：它先收起、不切（PLAN-v55，同 mac）
+            WindowSwitcherHost.Close();
+        }
+
         switch (action)
         {
             case HotKeyActions.Clipboard:
@@ -2035,6 +2052,13 @@ internal sealed class ShellRuntime
             case HotKeyActions.NoteFromSelection:
                 // 记下选中的字（PLAN-v29 N1）：取字同划词翻译，记成一条便签
                 NotesHost.NoteFromSelection();
+                break;
+            case HotKeyActions.WindowSwitcher or HotKeyActions.WindowSwitcherApp:
+                // 窗口切换器（插件，PLAN-v55）：按快捷键打开的，松开它的修饰键就切过去；从别处点的（鼠标按键）没有要松开的键，一直开着
+                var opener = HotKeys.CurrentPress is null ? default : SettingsDefaults.EffectiveBinding(SettingsService.Current, action);
+                WindowSwitcherHost.Trigger(
+                    action == HotKeyActions.WindowSwitcherApp, new HotKeyChord(opener.VirtualKey, opener.Modifiers),
+                    HotKeys.CurrentPress?.PressedMs ?? Environment.TickCount64);
                 break;
             case var layout when WindowLayoutActions.Contains(layout):
                 // 窗口布局的十九个动作（插件，PLAN-v55）：摆前台那扇窗口
@@ -2163,6 +2187,7 @@ internal sealed class ShellRuntime
                     .OrderBy(pair => pair.Key, StringComparer.Ordinal)
                     .Select(pair => $"{pair.Key}={pair.Value}"))
                 .Concat(settings.LauncherCommandsOff ?? new List<string>())
-                // 用 Win+V 打开剪贴板（issue #66）：一改就重注册，钩子跟着 RegisterAll 起停
-                .Append($"winv:{settings.ClipboardWinV}"));
+                // 用 Win+V 打开剪贴板（issue #66）、换掉系统的 Alt+Tab（PLAN-v55）：一改就重注册，钩子跟着 RegisterAll 起停
+                .Append($"winv:{settings.ClipboardWinV}")
+                .Append($"alttab:{settings.SwitcherReplacesAltTab}"));
 }

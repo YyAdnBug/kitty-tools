@@ -48,6 +48,9 @@ public enum SwitcherCommand
     FullScreen,
     Search,
 
+    /// <summary>清掉搜索、回到全部。</summary>
+    EndSearch,
+
     /// <summary>直接切到第几张（几用 SwitcherRules.Digit 再问一次）。</summary>
     Pick,
 }
@@ -299,6 +302,21 @@ public static class SwitcherRules
                 _ => SwitcherCommand.None,
             };
     }
+
+    /// <summary>
+    /// 搜着时的键：Enter 切过去、Esc 清掉搜索、Tab 和 ↑↓ 挑、Ctrl+W 收起；别的（打的字，← → 挪光标）归搜索框，给 None。
+    /// 输入法组着字时一个都不该问到这里。
+    /// </summary>
+    public static SwitcherCommand SearchCommandFor(uint key, HotKeyModifiers pressed) => key switch
+    {
+        VkEnter => SwitcherCommand.Commit,
+        VkEscape => SwitcherCommand.EndSearch,
+        VkTab => (pressed & HotKeyModifiers.Shift) != 0 ? SwitcherCommand.Previous : SwitcherCommand.Next,
+        0x26 => SwitcherCommand.Previous,
+        0x28 => SwitcherCommand.Next,
+        'W' when (pressed & HotKeyModifiers.Control) != 0 => SwitcherCommand.Cancel,
+        _ => SwitcherCommand.None,
+    };
 
     /// <summary>按住不放连着来的也算数的（挑来挑去的那几个）；别的只认第一下。</summary>
     public static bool Repeats(SwitcherCommand command)
