@@ -42,6 +42,9 @@ internal static class Log
         Info($"app.start {FeedbackInfo.Running()}");
     }
 
+    /// <summary>别的程序写进日志的名字：exe 名（chrome.exe），完整路径里可能有用户名。</summary>
+    public static string Exe(string? path) => string.IsNullOrEmpty(path) ? "-" : Path.GetFileName(path);
+
     public static void Info(string message) => Write(LogLevel.Info, message);
 
     /// <summary>卸载前不再写日志、关掉文件，免得数据目录被挪走时日志还开着（REVIEW R25）。</summary>

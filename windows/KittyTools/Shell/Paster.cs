@@ -78,7 +78,7 @@ internal static unsafe class Paster
             NoticeHost.Show(T("没能粘贴"), T("系统没有接受 Ctrl+V"), NoticeTone.Error);
         }
 
-        Log.Info($"paste.sent ok={sent} {(Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency:F0}ms");
+        Log.Info($"paste.sent ok={sent} to={Log.Exe(ClipboardFormats.ProcessImage(targetPid))} {(Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency:F0}ms");
         return sent;
     }
 

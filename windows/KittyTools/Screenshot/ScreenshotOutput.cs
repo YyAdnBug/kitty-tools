@@ -213,6 +213,7 @@ internal static partial class ScreenshotOutput
         try
         {
             await File.WriteAllBytesAsync(path, data);
+            Log.Info($"screenshot.saved kb={data.Length >> 10}");
             if (!quiet)
             {
                 NoticeHost.Show(T("已保存截图"), Path.GetFileName(path), NoticeTone.Normal,
@@ -250,6 +251,7 @@ internal static partial class ScreenshotOutput
             var result = await picker.PickSaveFileAsync();
             if (result is null || string.IsNullOrEmpty(result.Path))
             {
+                Log.Info("screenshot.save-as cancelled");
                 return null;
             }
 
@@ -259,6 +261,7 @@ internal static partial class ScreenshotOutput
                 return null;
             }
 
+            Log.Info($"screenshot.save-as kb={data.Length >> 10}");
             await File.WriteAllBytesAsync(result.Path, data);
             NoticeHost.Show(T("已保存图片"), Path.GetFileName(result.Path), NoticeTone.Normal,
                 NoticeActions.Reveal(result.Path), NoticeActions.Open(result.Path));

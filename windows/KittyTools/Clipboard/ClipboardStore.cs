@@ -512,8 +512,13 @@ internal sealed class ClipboardStore
         }
 
         EnforceLimits();
+        LogRecord(existing ?? entry, isNew: existing is null);
         Changed?.Invoke();
     }
+
+    /// <summary>记下一条写一行：种类、带没带格式、从哪个程序来的、新的一条还是挪到最前、共几条（mac ClipboardStore.record）。</summary>
+    private void LogRecord(ClipEntry entry, bool isNew)
+        => Log.Info($"clipboard.record kind={entry.Kind} rich={entry.Rich} from={Log.Exe(entry.SourceExe)} new={isNew} count={_items.Count}");
 
     /// <summary>新采集的图片（PNG 已在后台编好）。返回 false 表示 PNG 存不下来。</summary>
     /// <summary>
@@ -557,6 +562,7 @@ internal sealed class ClipboardStore
             _database.Touch(existing.Id, existing.CopiedAt);
             ImageStore.Discard(staged);
             EnforceLimits();
+            LogRecord(existing, isNew: false);
             Changed?.Invoke();
             return true;
         }
@@ -587,6 +593,7 @@ internal sealed class ClipboardStore
 
         _items.Insert(0, entry);
         EnforceLimits();
+        LogRecord(entry, isNew: true);
         Changed?.Invoke();
         return true;
     }

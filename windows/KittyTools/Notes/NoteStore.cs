@@ -267,6 +267,7 @@ internal sealed class NoteStore : IDisposable
         var note = Book.Create(Now, body, title);
         Flush();
         Notify();
+        Log.Info($"notes.created count={Book.All.Count}");
         return note;
     }
 
@@ -278,6 +279,7 @@ internal sealed class NoteStore : IDisposable
         {
             Flush();
             Notify();
+            Log.Info($"notes.created count={Book.All.Count} blank=True");
         }
 
         return note;
@@ -321,13 +323,25 @@ internal sealed class NoteStore : IDisposable
         Notify();
     }
 
-    public void SetArchived(string id, bool archived, bool toFront = true) => Commit(Book.SetArchived(id, archived, Now, toFront));
+    public void SetArchived(string id, bool archived, bool toFront = true)
+    {
+        if (Commit(Book.SetArchived(id, archived, Now, toFront)))
+        {
+            Log.Info($"notes.archived on={archived}");
+        }
+    }
 
     public void SetPinned(string id, bool pinned) => Commit(Book.SetPinned(id, pinned, Now));
 
     public void Move(string id, int index) => Commit(Book.Move(id, index, Now));
 
-    public void Delete(string id) => Commit(Book.Delete(id, Now));
+    public void Delete(string id)
+    {
+        if (Commit(Book.Delete(id, Now)))
+        {
+            Log.Info("notes.deleted");
+        }
+    }
 
     /// <summary>
     /// 整批改（PLAN-v26 N3，同 mac updateAll）：每条照 change 改，一次落盘、一次通知；返回改了几条。
@@ -350,20 +364,24 @@ internal sealed class NoteStore : IDisposable
 
         Book.Erase(ids);
         Commit(true);
+        Log.Info($"notes.erased count={ids.Count}");
     }
 
-    public void Restore(string id) => Commit(Book.Restore(id, Now));
-
-    public void Erase(string id)
+    public void Restore(string id)
     {
-        Book.Erase(new[] { id });
-        Commit(true);
+        if (Commit(Book.Restore(id, Now)))
+        {
+            Log.Info("notes.restored");
+        }
     }
+
+    public void Erase(string id) => Erase(new[] { id });
 
     public int EmptyTrash()
     {
         var count = Book.EmptyTrash();
         Commit(count > 0);
+        Log.Info($"notes.trash-emptied count={count}");
         return count;
     }
 
@@ -374,13 +392,15 @@ internal sealed class NoteStore : IDisposable
         return count;
     }
 
-    private void Commit(bool changed)
+    private bool Commit(bool changed)
     {
         if (changed)
         {
             Flush();
             Notify();
         }
+
+        return changed;
     }
 
     /// <summary>一条便签从界面上下来了（关掉、换走、收回）：晚一拍看——这次运行里新建的、标题正文都空、没开在别处，就永久删掉。</summary>

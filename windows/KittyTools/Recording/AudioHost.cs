@@ -189,6 +189,7 @@ internal static class AudioHost
 
         if (recorder is null)
         {
+            Log.Error($"audio.start-failed {L10n.SourceOf(error)}");
             IsArmed = false;
             DropEscape();
             AudioHud.Hide();
@@ -218,7 +219,7 @@ internal static class AudioHost
         _startedAt = Environment.TickCount64;
         _pausedAt = 0;
         _pausedTotal = 0;
-        Log.Info("audio.begin");
+        Log.Info($"audio.begin source={settings.AudioSource} mic={recorder.RecordsMicrophone && !recorder.MicrophoneDenied} fell-back={fellBack || recorder.FellBack}");
         WatchDisk(recorder);
         AudioHud.Show(note);
         if (recorder.RecordsMicrophone && !recorder.MicrophoneDenied)
@@ -412,11 +413,12 @@ internal static class AudioHost
         Changed?.Invoke();
         if (path is null || !File.Exists(path))
         {
+            Log.Error("audio.no-file");
             NoticeHost.Show(T("录音失败"), T("没有写出文件"), NoticeTone.Error);
             return;
         }
 
-        Log.Info($"audio.saved clock={clock} interrupted={reason is not null} size={new FileInfo(path).Length}");
+        Log.Info($"audio.saved clock={clock} reason={L10n.SourceOf(reason)} size={new FileInfo(path).Length}");
         _ = ShotHistory.RecordFileAsync(path, Core.ShotKind.Audio);
         _ = ShowCardAsync(path, envelope);
         // 不再自己弹资源管理器（PLAN-v8 H14）：提示上给「在资源管理器中显示」「打开」。

@@ -89,16 +89,19 @@ internal static class ArchiveService
         {
             if (!Directory.Exists(folder))
             {
+                Log.Warn("archive.copy-failed no-folder");
                 return T("今天那份没存过去：找不到文件夹（没连上、被移走，或者没有访问权限）");
             }
 
             var name = $"{Path.GetFileNameWithoutExtension(latest)} {DeviceTag}.json";
             File.Copy(latest, Path.Combine(folder, name), overwrite: true);
             Rotate(folder, $"Kitty Tools 自动备份 * {DeviceTag}.json", DailyKeep, Path.Combine(folder, name));
+            Log.Info("archive.copied");
             return null;
         }
         catch (UnauthorizedAccessException)
         {
+            Log.Warn("archive.copy-failed denied");
             return T("今天那份没存过去：没有写这个文件夹的权限");
         }
         catch (Exception ex)
@@ -285,6 +288,7 @@ internal static class ArchiveService
     public static (ArchiveOutcome Outcome, string? Error) Apply(SettingsArchive archive, string? password)
     {
         var outcome = new ArchiveOutcome();
+        Log.Info($"archive.apply kinds={Kinds(archive)}");
         try
         {
             // Windows 的设置整类导；Mac 的文件只拿状态列表、提醒列表按 id 合并（R82）。Mac 的快捷键不导（两边的键不一样）。
@@ -371,6 +375,7 @@ internal static class ArchiveService
                 var secrets = ArchiveCrypto.Unseal(sealedSecrets, password ?? string.Empty, secretServices);
                 if (secrets is null)
                 {
+                    Log.Warn("archive.apply-refused password");
                     return (outcome, T("密码不对（也可能是文件里的翻译服务被改动过）"));
                 }
 
@@ -378,6 +383,8 @@ internal static class ArchiveService
                 outcome.Secrets = secrets.Count;
             }
 
+            Log.Info($"archive.applied clips={outcome.ClipsAdded} words={outcome.WordsAdded} notes={outcome.NotesAdded}+{outcome.NotesUpdated} " +
+                     $"notes-skipped={outcome.NotesSkipped} notes-unsaved={outcome.NotesUnsaved} secrets={outcome.Secrets > 0}");
             return (outcome, null);
         }
         catch (Exception ex)
@@ -400,7 +407,7 @@ internal static class ArchiveService
     /// </summary>
     public static string? WriteDaily(string path, SettingsArchive archive)
     {
-        var written = WriteFile(path, Fitted(archive));
+        var written = WriteFile(path, Fitted(archive), "daily");
         if (written is not null)
         {
             Rotate(Folder, "Kitty Tools 自动备份 *.json", DailyKeep, written);
@@ -414,7 +421,7 @@ internal static class ArchiveService
     {
         var path = Path.Combine(
             Folder, $"Kitty Tools 导入前 {DateTime.Now:yyyy-MM-dd HH.mm.ss}.json");
-        var written = WriteFile(path, Fitted(Build(Enum.GetValues<ArchiveSection>(), password: null)));
+        var written = WriteFile(path, Fitted(Build(Enum.GetValues<ArchiveSection>(), password: null)), "before-import");
         if (written is not null)
         {
             Rotate(Folder, "Kitty Tools 导入前 *.json", BeforeImportKeep, written);
@@ -492,7 +499,8 @@ internal static class ArchiveService
         return archive;
     }
 
-    public static string? WriteFile(string path, SettingsArchive archive)
+    /// <summary>写一份文件；purpose 只给日志：手动导出、每天自动备份、导入前那一份。</summary>
+    public static string? WriteFile(string path, SettingsArchive archive, string purpose = "export")
     {
         try
         {
@@ -506,6 +514,7 @@ internal static class ArchiveService
             var temporary = path + ".tmp";
             File.WriteAllText(temporary, text, new UTF8Encoding(false));
             File.Move(temporary, path, overwrite: true);
+            Log.Info($"archive.written for={purpose} kinds={Kinds(archive)} kb={Encoding.UTF8.GetByteCount(text) >> 10} secrets={archive.Secrets is not null}");
             return path;
         }
         catch (Exception ex)
@@ -514,6 +523,19 @@ internal static class ArchiveService
             return null;
         }
     }
+
+    /// <summary>文件里带着哪几类（只给日志）。</summary>
+    private static string Kinds(SettingsArchive archive)
+        => string.Join(',', new (string Kind, bool Has)[]
+        {
+            ("settings", archive.WindowsSettings is not null || archive.MacLists is not null),
+            ("hotkeys", archive.WindowsKeys is not null),
+            ("services", archive.TranslateServices is not null),
+            ("engines", archive.SearchEngines is not null),
+            ("clips", archive.Clips is not null),
+            ("vocabulary", archive.Vocabulary is not null),
+            ("notes", archive.Notes is not null),
+        }.Where(part => part.Has).Select(part => part.Kind));
 
     private static Dictionary<string, JsonElement> PreferencesOf(Settings settings)
     {

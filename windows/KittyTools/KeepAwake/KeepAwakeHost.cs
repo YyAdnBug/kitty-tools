@@ -159,7 +159,7 @@ internal static partial class KeepAwakeHost
         Evaluate(announcing: false);
         var screen = SettingsService.Current.KeepAwakeDisplay ? T("屏幕也不熄") : T("屏幕照常熄");
         NoticeHost.Show(T("保持唤醒 · {0}", label), until is null ? T("直到你停止 · {0}", screen) : screen, NoticeTone.Normal);
-        Log.Info($"keep-awake.begin indefinite={until is null}");
+        Log.Info($"keep-awake.begin indefinite={until is null} minutes={(until is { } end ? (end - DateTime.UtcNow).TotalMinutes : 0):F0}");
     }
 
     /// <summary>停掉手动的那一段（定时的时段里照样保持唤醒，说清楚）。</summary>
@@ -225,6 +225,11 @@ internal static partial class KeepAwakeHost
         {
             _sessionEnd = null;
             expired = true;
+        }
+
+        if (expired || enteredOrLeft || appCameOrWent)
+        {
+            Log.Info($"keep-awake.state expired={expired} session={_sessionEnd is not null} schedule={inside} app={app is not null}");
         }
 
         if (expired)

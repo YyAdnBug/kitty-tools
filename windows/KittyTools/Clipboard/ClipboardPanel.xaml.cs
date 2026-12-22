@@ -1956,6 +1956,7 @@ public sealed partial class ClipboardPanel : UserControl
             var dib = entry.Kind == ClipKind.Image ? await PrepareDibAsync(entry) : null;
             var rich = RichOf(entry);
             var service = ClipboardService.Instance;
+            Log.Info($"clipboard.paste count=1 kinds={entry.Kind} plain={plain} snippet={entry.Snippet}");
             var pasted = Paster.Paste(
                 target,
                 expansion is { } expanded
@@ -2009,6 +2010,7 @@ public sealed partial class ClipboardPanel : UserControl
 
         try
         {
+            Log.Info($"clipboard.paste count={entries.Count} kinds={string.Join(',', entries.Select(entry => entry.Kind))} plain={plain} mode={mode}");
             switch (mode)
             {
                 case MultiPasteMode.MergeText:
@@ -2207,6 +2209,7 @@ public sealed partial class ClipboardPanel : UserControl
             ClipboardService.Instance?.MarkOwnWrite();
             // 面板里不动，收起时再挪到最前（剪贴板没被换掉才挪，mac 体检 A8）。
             _copiedOnHide = (entry.Id, PInvoke.GetClipboardSequenceNumber());
+            Log.Info($"clipboard.copy kind={entry.Kind}");
             Footer.ShowNotice(T("已复制"));
         }
         catch (Exception ex)

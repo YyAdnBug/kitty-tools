@@ -208,6 +208,8 @@ internal static class RecordingHost
         var gif = settings.RecordGif;
         var systemSound = settings.RecordSystemSound && !gif;
         var microphone = settings.RecordMicrophone && !gif;
+        Log.Info($"record.prepare {region.Width}x{region.Height} window={window != IntPtr.Zero} fps={settings.RecordFps} system={systemSound} mic={microphone} " +
+                 $"gif={gif} clicks={settings.RecordClicks} keys={settings.RecordKeys}");
         // 录一块区域时整段藏起桌面图标（PLAN-v11 F6）；录一扇窗口时画面里本来就没有桌面。
         var icons = window == IntPtr.Zero ? DesktopIcons.HideIfEnabled() : null;
         IVideoRecorder? recorder;
@@ -230,6 +232,7 @@ internal static class RecordingHost
 
         if (recorder is null)
         {
+            Log.Error($"record.start-failed {L10n.SourceOf(error)}");
             icons?.Dispose();
             RecordingFrame.Hide();
             RecordingHud.Hide();
@@ -414,6 +417,7 @@ internal static class RecordingHost
         Changed?.Invoke();
         if (path is null)
         {
+            Log.Error("record.no-file");
             NoticeHost.Show(T("录屏失败"), T("没有写出文件"), NoticeTone.Error);
             return;
         }
@@ -467,7 +471,8 @@ internal static class RecordingHost
     /// <summary>存成录屏之后：记进截图历史、出角落卡、提示（RecorderRules.ResultText，同 mac）。</summary>
     private static void Saved(string path, string? reason, bool microphoneLost, string clock)
     {
-        Log.Info($"record.saved clock={clock} interrupted={reason is not null} microphone-lost={microphoneLost}");
+        Log.Info($"record.saved clock={clock} reason={L10n.SourceOf(reason)} microphone-lost={microphoneLost} " +
+                 $"size={(File.Exists(path) ? new FileInfo(path).Length : 0)}");
         _ = ShotHistory.RecordFileAsync(path, Core.ShotKind.Video);
         ScreenshotCard.ShowFile(path, Core.ShotKind.Video);
         // 不再自己弹资源管理器（mac 也不弹，PLAN-v8 H14）：提示上给「在资源管理器中显示」「打开」。

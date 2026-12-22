@@ -1356,6 +1356,7 @@ internal static class PinHost
     public static void ToggleHidden()
     {
         AllHidden = !AllHidden && Windows.Count > 0;
+        Log.Info($"pin.all hidden={AllHidden} count={Windows.Count}");
         Changed?.Invoke();
         foreach (var window in Windows.ToList())
         {
@@ -1396,8 +1397,10 @@ internal static class PinHost
         window.Closed += (_, _) =>
         {
             Windows.Remove(window);
+            Log.Info($"pin.closed left={Windows.Count}");
             Changed?.Invoke();
         };
+        Log.Info($"pin.show {bounds.Width}x{bounds.Height} count={Windows.Count}");
         Changed?.Invoke();
         window.ShowPin();
     }
