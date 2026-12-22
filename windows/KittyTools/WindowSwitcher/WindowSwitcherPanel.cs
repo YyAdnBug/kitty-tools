@@ -2,7 +2,7 @@
 // 外壳同选状态的面板（亚克力、DWM 圆角阴影、置顶、不进 Alt+Tab），出在选的那块屏的正中。只管画、把鼠标和键盘交出去；列哪些、选哪张、
 // 切过去、关掉都归宿主（WindowSwitcherHost），换一批、挪了位置都整份重画一遍（Render），只换选中走 Select。
 // - 每一格在哪由 Core SwitcherLayout.Arrange 算好，用 Canvas 摆：活缩略图是盖在面板上面的一扇扇小窗（LiveThumbnail），位置要和格子对得上。
-// - 缩略图盖着 XAML，所以角标、悬停的 ✕ − 全屏由 SwitcherLayer 画在更上面；那三颗钮本身是放在同一个位置的真按钮（被盖着看不见），
+// - 缩略图盖着 XAML，所以角标、悬停的 ✕ − 最大化由 SwitcherLayer 画在更上面；那三颗钮本身是放在同一个位置的真按钮（被盖着看不见），
 //   鼠标穿过两层小窗落到它们身上，点、提示、读屏都归它们。
 // - 悬停、滚轮、中键在整块面板上按位置算是哪一格；鼠标真的挪过才算（面板出来时停在哪、格子换了位置都不算）。
 // - 选中的底每格自己一块，换选中时淡入淡出，不滑动（mac 是一块底在格子间换，同样不滑）。
@@ -65,7 +65,7 @@ internal sealed partial class WindowSwitcherPanel : Window
 
     private const double MarkInset = 3;
 
-    /// <summary>图窄于这么宽时放不下第三颗钮（进出全屏）；mac 按卡片的框算，框里的图更窄时会伸出去，这里按图算。</summary>
+    /// <summary>图窄于这么宽时放不下第三颗钮（最大化）；mac 按卡片的框算，框里的图更窄时会伸出去，这里按图算。</summary>
     private const double FullScreenMinWidth = 90;
 
     private readonly UserControl _keys;
@@ -182,7 +182,7 @@ internal sealed partial class WindowSwitcherPanel : Window
         {
             Tool(T("关闭窗口"), index => CloseAsked?.Invoke(index)),
             Tool(T("最小化窗口"), index => MinimizeAsked?.Invoke(index)),
-            Tool(T("进入或退出全屏"), index => FullScreenAsked?.Invoke(index)),
+            Tool(T("最大化或还原"), index => FullScreenAsked?.Invoke(index)),
         };
         _tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = ToolGap, Visibility = Visibility.Collapsed };
         foreach (var button in _toolButtons)
@@ -564,7 +564,7 @@ internal sealed partial class WindowSwitcherPanel : Window
         SettingsUi.Plain(button);
         button.Click += (_, _) => Opened?.Invoke(index);
         AutomationProperties.SetName(button, entry.Label);
-        AutomationProperties.SetHelpText(button, T("按 W 关闭窗口，M 最小化，F 进入或退出全屏"));
+        AutomationProperties.SetHelpText(button, T("按 W 关闭窗口，M 最小化，F 最大化或还原"));
         return button;
     }
 
@@ -873,7 +873,7 @@ internal sealed partial class WindowSwitcherPanel : Window
         }
     }
 
-    /// <summary>鼠标停着的那张左上角的 ✕ − 全屏：只在缩略图样式；最小化、全屏只对露着的，窄的放不下第三颗。</summary>
+    /// <summary>鼠标停着的那张左上角的 ✕ − 最大化：只在缩略图样式；最小化、最大化只对露着的，窄的放不下第三颗。</summary>
     private void ShowTools()
     {
         if (!_settled || _hovered < 0 || _hovered >= _pictures.Count || _scene is not { } scene)
