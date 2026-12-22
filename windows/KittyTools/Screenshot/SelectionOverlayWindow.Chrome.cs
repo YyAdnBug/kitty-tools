@@ -67,6 +67,9 @@ internal sealed partial class SelectionOverlayWindow
     /// <summary>按着 Ctrl 时的十字准线（PLAN-v9 S4，mac 是 ⌘）。</summary>
     private bool _crosshair;
 
+    /// <summary>上一次记进日志的工具栏位置（x、y、宽、高）；拖开着的 x、y 记 -1。</summary>
+    private (double X, double Y, double Width, double Height) _loggedToolbar;
+
     private static TextBlock SizeText() => new()
     {
         FontFamily = SizeFont,
@@ -472,9 +475,6 @@ internal sealed partial class SelectionOverlayWindow
 
         UpdateSizeCapsule();
     }
-
-    /// <summary>上一次记进日志的工具栏位置（x、y、宽、高）；拖开着的 x、y 记 -1。</summary>
-    private (double X, double Y, double Width, double Height) _loggedToolbar;
 
     /// <summary>松手 40 ms 后：工具栏从靠选区那条边长出来（在选区下方往下落，上方 / 选区里往上升），托盘淡入。</summary>
     private void OnToolbarTimer(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
