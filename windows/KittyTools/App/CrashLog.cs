@@ -1,12 +1,12 @@
 // 崩溃记录（PLAN-v6 第 7 批）：三个入口（Application / AppDomain / TaskScheduler）都写 logs\crash-<时间>.log；
 // 只写版本、系统版本、异常类型 / 堆栈，不写剪贴板、原文、URL、请求头、密钥。
 // 下次启动发现有新的崩溃记录，问一次「上次意外退出了」+「反馈」（PLAN-v29 G6，mac 0.10.5 e772f475 产品体检 P2；后台任务没人接的异常
-// 进程没退，记录照写、不问，CrashLogText.EndedProcess）：点了在资源管理器里
-// 选中那份记录（附不附用户定），再打开新建问题的页面，预填环境信息、异常和调用栈前 10 帧（Core CrashLogText 读回来、FeedbackLink.IssueUrl 拼）。
-// 不自动上传。message 写在最后、不进反馈页（可能带路径、用户的字）。
+// 进程没退，记录照写、不问，CrashLogText.EndedProcess）：点了先把诊断包导到桌面、在资源管理器里选中（PLAN-v58，mac 4329292c 日志方案 D2：
+// 里面有这次闪退的摘要和之前的日志；附不附用户定），再打开新建问题的页面，预填环境信息、异常和调用栈前 10 帧（Core CrashLogText 读回来、
+// FeedbackLink.IssueUrl 拼）。不自动上传。message 写在最后、不进反馈页和诊断包（可能带路径、用户的字）。
 // mac 5e563b04 U5：提示正露着带按钮的（自家的、外来的都算，NoticeHost.HoldsAny）时等它走了再出，每秒看一次、最多等 30 秒；
-// 上一次更新清单是 GitCode 先回来的（UpdateService.FromGitCode，多半打不开 GitHub）按钮换成「拷贝崩溃信息」：同一段标题和正文
-// （帧不砍，FeedbackInfo.CrashText）写进剪贴板、记进剪贴板历史，照样在资源管理器里选中那份记录。
+// 上一次更新清单是 GitCode 先回来的（UpdateService.FromGitCode，多半打不开 GitHub）按钮换成「拷贝崩溃信息」：同样先导出诊断包，
+// 再把同一段标题和正文（帧不砍，FeedbackInfo.CrashText）写进剪贴板、记进剪贴板历史。
 using System.Globalization;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -38,7 +38,7 @@ internal static class CrashLog
             var text = $"""
                 time: {DateTime.Now:O}
                 stage: {stage}
-                version: {FeedbackInfo.Version}
+                version: {FeedbackInfo.App.Name}
                 os: {Environment.OSVersion.VersionString}
                 exception: {shown?.GetType().FullName ?? "(null)"}
                 stack:
@@ -84,7 +84,7 @@ internal static class CrashLog
             var queue = DispatcherQueue.GetForCurrentThread();
             if (queue is null)
             {
-                Offer(latest.FullName, crash);
+                Offer(crash);
                 return;
             }
 
@@ -104,7 +104,7 @@ internal static class CrashLog
                 }
 
                 _offerTimer = null;
-                Offer(latest.FullName, crash);
+                Offer(crash);
             };
             _offerTimer.Start();
         }
@@ -115,16 +115,15 @@ internal static class CrashLog
     }
 
     /// <summary>
-    /// 「上次意外退出了」+「反馈」：先在资源管理器里选中那份记录，再打开预填好的新建问题页面（浏览器在最前）。
-    /// 更新走 GitCode 的换成「拷贝崩溃信息」（mac 5e563b04 U5）：拷进剪贴板、选中那份记录，说一声。
+    /// 「上次意外退出了」+「反馈」：先导出诊断包（资源管理器里选中），再打开预填好的新建问题页面（浏览器在最前）。
+    /// 更新走 GitCode 的换成「拷贝崩溃信息」（mac 5e563b04 U5）：同样先导出，再拷进剪贴板，说一声。
     /// </summary>
-    private static void Offer(string path, FeedbackLink.Crash? crash)
+    private static void Offer(FeedbackLink.Crash? crash)
     {
         var action = UpdateService.FromGitCode
-            ? new NoticeAction(T("拷贝崩溃信息"), () =>
+            ? new NoticeAction(T("拷贝崩溃信息"), () => _ = Diagnostics.ExportAsync(exported =>
             {
-                NoticeActions.RevealInExplorer(path);
-                var text = FeedbackInfo.CrashText(crash);
+                var text = FeedbackInfo.CrashText(exported, crash);
                 if (!ClipboardWriter.WriteText(text))
                 {
                     NoticeHost.Show(T("没能拷贝"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
@@ -134,15 +133,14 @@ internal static class CrashLog
                 // 本 App 给出的新文字：同时记进剪贴板历史（mac Paster.write(record: true)）
                 ClipboardService.Instance?.MarkOwnWrite();
                 ClipboardService.Instance?.Store.RecordOwnText(text);
-                NoticeHost.Show(T("已拷贝崩溃信息"), T("完整的崩溃记录在资源管理器里选中了"), NoticeTone.Normal);
+                NoticeHost.Show(T("已拷贝崩溃信息"), exported ? T("诊断包在资源管理器里选中了") : string.Empty, NoticeTone.Normal);
                 Log.Info($"crash.copied frames={crash?.Frames.Count ?? 0}");
-            })
-            : new NoticeAction(T("反馈"), () =>
+            }))
+            : new NoticeAction(T("反馈"), () => _ = Diagnostics.ExportAsync(exported =>
             {
-                NoticeActions.RevealInExplorer(path);
-                LauncherOpeners.Start(FeedbackInfo.IssueUrl(crash));
+                LauncherOpeners.Start(FeedbackInfo.IssueUrl(exported, crash));
                 Log.Info($"crash.feedback frames={crash?.Frames.Count ?? 0}");
-            }, Opens: true);
+            }), Opens: true);
         NoticeHost.Show(T("上次意外退出了"), string.Empty, NoticeTone.Warning, action);
     }
 }

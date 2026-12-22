@@ -282,6 +282,12 @@ public partial class App : Application
                 return;
             }
 
+            if (Environment.GetCommandLineArgs().Contains("--crash-test=native", StringComparer.OrdinalIgnoreCase))
+            {
+                // 我们的崩溃记录接不到的那种（PLAN-v58）：只有系统的「应用程序」日志里有，诊断包的 crashes.txt 要能带上
+                Environment.FailFast("--crash-test=native");
+            }
+
             if (Environment.GetCommandLineArgs().Contains("--crash-test", StringComparer.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException("--crash-test");

@@ -3,7 +3,7 @@
 // 停止粘贴队列（排着时；PLAN-v40 起这一节的先后同 mac）｜输入翻译、复制即译（已开启 / 已关闭）｜截图、截图翻译、截取上次区域、
 // 识字、截图历史、钉住剪贴板内容、隐藏 / 显示全部钉图和关闭全部钉图（有钉图时，PLAN-v9 S10）、录屏、录音｜便签（快速记一条、新建便签、全部便签、
 // 屏幕边缘的便签、记下选中的字 PLAN-v29 N1）｜打开主界面（PLAN-v10 §5）、设置、快捷键速查表、
-// 关于 Kitty Tools、检查更新（有新版本时「更新到 x」）、退出 Kitty Tools。
+// 关于 Kitty Tools、查看日志、导出诊断包（这两条只在启动器和 设置 › 关于，托盘菜单不加，PLAN-v58）、检查更新（有新版本时「更新到 x」）、退出 Kitty Tools。
 // 关着的功能那一节不列（Feature）；启动器自己、划词翻译不列（点了启动器，原来的程序就不在前台了，取不到选中的字，同托盘 G1）。
 // 记下选中的字照 mac 列着（PLAN-v29 N1）：启动器收起时把前台还给原来的程序，200 ms 后再取字（StartLater）——它要的只是那段字，不怕前台换过一次。
 // 副标题只写「Kitty Tools」，英文名和拼音只进匹配；对得上全局快捷动作的，选中时右边显示它的键帽。
@@ -62,6 +62,8 @@ internal static class LauncherActions
     public const string Settings = "action:settings";
     public const string Shortcuts = "action:shortcuts";
     public const string About = "action:about";
+    public const string Logs = "action:logs";
+    public const string Diagnostics = "action:diagnostics";
     public const string Update = "action:update";
     public const string Quit = "action:quit";
 
@@ -248,6 +250,8 @@ internal static class LauncherActions
         items.Add(Item(new(Settings, "设置", "Settings Preferences", Glyphs.Settings, "general")));
         items.Add(Item(new(Shortcuts, "快捷键速查表", "Keyboard Shortcuts", Glyphs.Keyboard, "shortcut")));
         items.Add(Item(new(About, "关于 Kitty Tools", "About Kitty Tools", Glyphs.Info, "general")));
+        items.Add(Item(new(Logs, "查看日志", "View Logs Log Viewer", Glyphs.File, "general")));
+        items.Add(Item(new(Diagnostics, "导出诊断包", "Export Diagnostics Logs", Glyphs.ZipFolder, "general")));
         items.Add(Item(new(Update, "检查更新", "Check for Updates", Glyphs.Update, "general"),
             display: UpdateService.OfferedVersion is { } available ? T("更新到 {0}", available) : null));
         items.Add(Item(new(Quit, "退出 Kitty Tools", "Quit Kitty Tools", Glyphs.Close, "general"), priority: 1));
@@ -325,6 +329,8 @@ internal static class LauncherActions
             _ => FeatureIcons.KeepAwake,
         },
         About => Glyphs.Info,
+        Logs => Glyphs.File,
+        Diagnostics => Glyphs.ZipFolder,
         Update => Glyphs.Update,
         Quit => Glyphs.Close,
         _ when IsStatusPreset(target) => FeatureIcons.StatusScreen,
@@ -448,6 +454,12 @@ internal static class LauncherActions
                 break;
             case About:
                 runtime?.ShowSettings(welcome: false, "about");
+                break;
+            case Logs:
+                LogWindow.ShowWindow();
+                break;
+            case Diagnostics:
+                _ = KittyTools.Diagnostics.ExportAsync();
                 break;
             case Update:
                 if (UpdateService.OfferedVersion is not null)

@@ -1021,7 +1021,7 @@ internal sealed partial class SettingsWindow : Window
     /// 这台电脑上桌面应用能不能用麦克风：设置 › 隐私和安全性 › 麦克风 里的总开关和「允许桌面应用访问你的麦克风」，
     /// 有一个关着就是不能（读注册表里系统记的那两个值；读不到当能用）。
     /// </summary>
-    private static bool MicrophoneAllowed()
+    internal static bool MicrophoneAllowed()
     {
         const string store = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
         try
@@ -5395,13 +5395,14 @@ internal sealed partial class SettingsWindow : Window
         welcome.Click += (_, _) => _ = ShowOnboardingAsync(firstRun: false);
         links.Children.Add(welcome);
         // PLAN-v11 F10（mac X14）：新建问题的页面，预填环境信息（PLAN-v29 G7：版本、系统、语言、开着的功能和插件），不带用户数据。
+        // PLAN-v58：先把诊断包导到桌面，再开新建问题的页面（mac 4329292c 日志方案 D2）
         var feedback = new HyperlinkButton { Content = T("反馈问题") };
-        ToolTipService.SetToolTip(feedback, T("在 GitHub 上新建一个问题（预填环境信息）"));
-        feedback.Click += (_, _) => LauncherOpeners.Start(FeedbackInfo.IssueUrl());
+        ToolTipService.SetToolTip(feedback, T("把诊断包导出到桌面，再在 GitHub 上新建一个问题"));
+        feedback.Click += (_, _) => _ = Diagnostics.ExportAsync(exported => LauncherOpeners.Start(FeedbackInfo.IssueUrl(exported)));
         links.Children.Add(feedback);
         // PLAN-v29 G7（mac e772f475 产品体检 P3）：打不开 GitHub、没有账号的，拷下来贴到哪里都行；同 mac 记进剪贴板历史
         var copyEnvironment = new HyperlinkButton { Content = T("拷贝环境信息") };
-        ToolTipService.SetToolTip(copyEnvironment, T("版本、系统、语言和开着的功能"));
+        ToolTipService.SetToolTip(copyEnvironment, T("版本、芯片、系统、语言和开着的功能"));
         copyEnvironment.Click += (_, _) =>
         {
             if (Paster.WriteText(FeedbackInfo.Environment()))
@@ -5415,6 +5416,7 @@ internal sealed partial class SettingsWindow : Window
         };
         links.Children.Add(copyEnvironment);
         hero.Children.Add(links);
+        hero.Children.Add(LogLinks());
 
         // 顶上一层奶油色淡下去的底（PLAN-v44 照 mac：Style.brandCream 渐到透明；原来是品牌粉淡下去）。
         var cream = dark ? Color.FromArgb(255, 42, 29, 34) : Color.FromArgb(255, 255, 245, 240);

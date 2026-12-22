@@ -222,7 +222,7 @@ public static class LogView
     /// <summary>第一次读很大的一天：只读后面这么多字节（一行按 200 字节估）。</summary>
     private const long FirstBytes = MaxLines * 200L;
 
-    /// <summary>从上次读到的地方（第一次是 0）读到最后一个换行；写到一半的那行下一次再读。返回新读到的行和下一次从哪读。</summary>
+    /// <summary>从上次读到的地方（第一次是 0）读到最后一个换行；写到一半的那行下一次再读。返回新读到的行（最多最后 MaxLines 行）和下一次从哪读。</summary>
     public static (IReadOnlyList<LogLine> Lines, long Offset) Read(Stream stream, long offset, long firstBytes = FirstBytes)
     {
         var length = stream.Length;
@@ -248,6 +248,7 @@ public static class LogView
         var lines = Encoding.UTF8.GetString(bytes, 0, end).Split('\n')
             .Select(line => LogLine.Parse(line.TrimEnd('\r')))
             .OfType<LogLine>()
+            .TakeLast(MaxLines)
             .ToList();
         return (lines, offset + end + 1);
     }

@@ -16,6 +16,8 @@ public static partial class L10nTable
         ("Mac", Mac()),
         // mac 删掉、Windows 还在用的（PLAN-v47）；别的区写了同键的照样盖过它
         ("Kept", Kept()),
+        // PLAN-v58（日志、诊断包、测试版频道、更新检查、外部推送的例子）
+        ("Log", Log()),
         ("Shell", Shell()),
         ("Settings", Settings()),
         ("Panels", Panels()),

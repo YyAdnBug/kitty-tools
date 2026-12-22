@@ -309,13 +309,13 @@ public sealed class FeedbackLinkTests
     [TestMethod]
     public void PrefillsVersionAndSystem()
     {
-        var environment = FeedbackLink.Environment("0.1.1", "x64", "Release", FeedbackLink.OsName(new Version(10, 0, 22631, 0)), "zh-CN",
-            Array.Empty<string>(), Array.Empty<string>());
+        var environment = FeedbackLink.Environment("0.1.1", "20261222.0630", "Release", "x64", FeedbackLink.OsName(new Version(10, 0, 22631, 0)),
+            "zh-Hans", Array.Empty<string>(), Array.Empty<string>());
         var url = FeedbackLink.IssueUrl("0.1.1", environment);
         Assert.IsTrue(url.StartsWith("https://github.com/YyAdnBug/kitty-tools/issues/new?title=", StringComparison.Ordinal));
         var query = Uri.UnescapeDataString(url[(url.IndexOf('?') + 1)..]);
         StringAssert.Contains(query, "title=[Windows 0.1.1] ");
-        StringAssert.Contains(query, "版本：Kitty Tools 0.1.1（Windows x64，Release）");
+        StringAssert.Contains(query, "版本：Kitty Tools 0.1.1（20261222.0630，Release）\n芯片：x64");
         StringAssert.Contains(query, "系统：Windows 11 10.0.22631");
         StringAssert.Contains(query, "功能：-");
         // 地址里不能有没转义的空格和换行（浏览器会截断）。
@@ -326,10 +326,11 @@ public sealed class FeedbackLinkTests
     [TestMethod]
     public void EnvironmentAndCrashIssue()
     {
-        var environment = FeedbackLink.Environment("0.6.0", "x64", "Release", "Windows 11 10.0.26100", "zh-CN",
+        var environment = FeedbackLink.Environment("0.6.0", "-", "Release", "x64", "Windows 11 10.0.26100", "zh-Hans",
             new[] { "clipboard", "snippets", "launcher" }, Array.Empty<string>());
         Assert.AreEqual(
-            "版本：Kitty Tools 0.6.0（Windows x64，Release）\n系统：Windows 11 10.0.26100\n语言：zh-CN\n功能：clipboard, snippets, launcher\n插件：-",
+            "版本：Kitty Tools 0.6.0（-，Release）\n芯片：x64\n系统：Windows 11 10.0.26100\n语言：zh-Hans\n" +
+            "功能：clipboard, snippets, launcher\n插件：-",
             environment);
 
         var plain = Uri.UnescapeDataString(FeedbackLink.IssueUrl("0.6.0", environment));

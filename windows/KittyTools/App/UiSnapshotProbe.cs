@@ -151,6 +151,7 @@ internal static partial class UiSnapshotProbe
                 // PLAN-v27 W-2：用到的全部 Segoe 图标码点（Win10 上退到 MDL2，缺的是空白）
                 await SafeRenderAsync(root, GlyphSheetView, "glyphs", dark, directory);
                 await SafeRenderShotHistoryAsync(dark, directory);
+                await SafeRenderLogAsync(dark, directory);
             }
 
             // PLAN-v9-translate：翻译浮窗六种状态 × 浅深。每种外观新建一扇浮窗（代码建的画刷按建的时候的外观取色）。

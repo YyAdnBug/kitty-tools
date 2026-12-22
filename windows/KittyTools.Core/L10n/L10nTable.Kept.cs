@@ -14,7 +14,6 @@ public static partial class L10nTable
         ("删除所选的服务", "Delete Selected Service"),
         ("删除所选的状态", "Delete Selected Status"),
         ("只在勾了的日子、这一段时间里提醒。锁屏、睡眠，或者 5 分钟没碰键盘鼠标，算休息过了，回来重新数。", "Only reminds you on the checked days, within this time range. Locking the screen, sleeping, or 5 minutes without touching the keyboard or mouse counts as a break, and the count starts over when you’re back."),
-        ("在 GitHub 上新建一个问题（预填环境信息）", "Open a new issue on GitHub with your system info filled in"),
         ("怎么用", "How to Use It"),
         ("按一下试试", "Give It a Try"),
         ("插件 · 用得上再勾，以后也能在 设置 › 插件 里添加", "Plugins · optional; you can add them later in Settings › Plugins"),
