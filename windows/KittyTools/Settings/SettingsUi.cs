@@ -360,7 +360,7 @@ internal static class SettingsUi
     }
 
     /// <summary>
-    /// 一块东西当分组框里的一行（片段的演示舞台是「关键词」那一组的第一行，mac 放在 Section 里）：同 Card 的边距和底，GroupCards 照样连进框、画行间线。
+    /// 一块东西当分组框里的一行（没有标题和行尾控件的那种，mac 放在 Section 里）：同 Card 的边距和底，GroupCards 照样连进框、画行间线。
     /// </summary>
     public static Border Row(UIElement content)
     {

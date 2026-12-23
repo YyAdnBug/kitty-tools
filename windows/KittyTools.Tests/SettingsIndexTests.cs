@@ -91,7 +91,7 @@ public sealed class SettingsIndexTests
             }
         }
 
-        // PLAN-v44（同 mac 44d44fe1）：透镜、图片行、链接预览、面板位置挪到页头预览底下的第一组，「剪贴板 · 高级」只剩面板大小和识字
+        // PLAN-v44（同 mac 44d44fe1）：透镜、图片行、链接预览、面板位置都在页上的第一组，「剪贴板 · 高级」只剩面板大小和识字
         CollectionAssert.AreEqual(new[] { "ClipboardImageOcr" },
             SettingsIndex.ResetKeys("clipboard", SettingsIndex.Advanced));
         CollectionAssert.AreEqual(new[] { "ShotHistory" }, SettingsIndex.ResetKeys("screenshot", "history"), "两个上限不进恢复默认");
