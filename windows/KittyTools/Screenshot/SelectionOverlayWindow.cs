@@ -3158,4 +3158,10 @@ internal sealed partial class SelectionOverlayWindow : Window
 internal sealed partial class CursorHost : Grid
 {
     public void SetCursor(InputCursor cursor) => ProtectedCursor = cursor;
+
+    /// <summary>起了名字的（钉图）进读屏树：Grid 自己没有这一份，名字、状态设了也念不到。</summary>
+    protected override Microsoft.UI.Xaml.Automation.Peers.AutomationPeer OnCreateAutomationPeer()
+        => AutomationProperties.GetName(this) is { Length: > 0 }
+            ? new Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer(this)
+            : base.OnCreateAutomationPeer();
 }

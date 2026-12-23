@@ -1142,17 +1142,7 @@ internal sealed partial class ScreenshotCard : Window
             return;
         }
 
-        // 钉回框的那一块；长截图（图比选区长）、那块屏拔掉了的按图的比例钉在鼠标旁边（第四轮体检 E3，以前长截图被压成一条）。
-        var center = ((_origin.Left + _origin.Right) / 2, (_origin.Top + _origin.Bottom) / 2);
-        if (_pixelSize == (_origin.Width, _origin.Height) && Displays.IsOnScreen(center.Item1, center.Item2))
-        {
-            PinHost.Show(_png, _origin);
-        }
-        else
-        {
-            PinHost.ShowNearCursor(_png, _pixelSize.Width, _pixelSize.Height);
-        }
-
+        PinHost.Restore(_png, _origin, _scale);
         Dismiss();
     }
 

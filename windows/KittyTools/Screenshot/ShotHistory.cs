@@ -52,7 +52,7 @@ internal sealed class ShotItem
     public long? PinnedAt { get; set; }
 
     /// <summary>当初在屏幕上框的那一块（物理像素，全局坐标），钉回原位用；录制的没有。</summary>
-    public PixelBounds? Frame { get; init; }
+    public PixelBounds? Frame { get; set; }
 
     /// <summary>原图 + 缩略图占多少字节（算总量上限用）。</summary>
     public long Bytes { get; init; }
@@ -356,14 +356,14 @@ internal sealed class ShotHistory
         Changed?.Invoke();
     }
 
-    /// <summary>改完标注回写同一条（原图不动），缩略图按新的成品重做（第 3 批的标注遮罩用）。</summary>
     /// <summary>
     /// 改标注回写同一条：标注和成品换新的。<paramref name="maskedOriginalPng"/>：这次又画了马赛克时，打过码的新原图
     /// （第四轮体检 E6；标注里已经不带马赛克）。先把它写好，成功了再换标注和成品——中途失败或退出，库里的旧标注照旧、
     /// 原图最多多一层码，不会露出明文。
     /// </summary>
     /// <param name="croppedSize">
-    /// 标注里裁剪过（PLAN-v11 F11）：maskedOriginalPng 是裁过的原图，这里是它的宽高，记录跟着改；没裁时 null。
+    /// 标注里裁剪过（PLAN-v11 F11）：maskedOriginalPng 是裁过的原图，这里是它的宽高，记录跟着改；当初框的那一块不对了，清掉
+    /// （mac updateCropped：再钉就钉在正中，不会被拉回原来那么宽）。没裁时 null。
     /// </param>
     public void UpdateAnnotations(
         string id, IReadOnlyList<ShotAnnotationData> annotations, byte[] composedPng, byte[]? maskedOriginalPng = null,
@@ -435,8 +435,9 @@ internal sealed class ShotHistory
             {
                 item.PixelWidth = size.Width;
                 item.PixelHeight = size.Height;
+                item.Frame = null;
                 using var statement = _database.Connection.Prepare(
-                    "UPDATE shots SET pixel_width = $1, pixel_height = $2 WHERE id = $3;");
+                    "UPDATE shots SET pixel_width = $1, pixel_height = $2, frame = NULL WHERE id = $3;");
                 statement.BindInt64(1, size.Width);
                 statement.BindInt64(2, size.Height);
                 statement.BindText(3, id);

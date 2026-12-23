@@ -516,6 +516,9 @@ internal sealed partial class ShotHistoryWindow : Window
         Rebuild(resetPaging: true);
     }
 
+    /// <summary>截图功能关掉时收起（mac applyFeatures）。</summary>
+    public static void CloseIfOpen() => _current?.Close();
+
     /// <summary>打开（已经开着就拿到前面来）。</summary>
     public static void ShowWindow()
     {
@@ -1529,10 +1532,7 @@ internal sealed partial class ShotHistoryWindow : Window
         NoticeHost.Show(T("已清空截图历史"), string.Empty, NoticeTone.Normal);
     }
 
-    /// <summary>
-    /// 钉回当初框的那一块；没有位置的（长截图）、当初那块屏已经不在了的，钉在鼠标所在屏中间，超过八成等比缩小
-    /// （第四轮体检 E3：以前那块屏拔掉后钉到看不见的地方）。
-    /// </summary>
+    /// <summary>钉回当初框的那一块；没记位置、那块屏已经不在了的钉在鼠标那块屏正中（PinHost.Restore）。</summary>
     internal static void Pin(ShotItem item)
     {
         if (Output(item) is not { } png)
@@ -1540,23 +1540,8 @@ internal sealed partial class ShotHistoryWindow : Window
             return;
         }
 
-        var bounds = item.Frame is { } frame &&
-                     Displays.IsOnScreen((frame.Left + frame.Right) / 2, (frame.Top + frame.Bottom) / 2)
-            ? frame
-            : Centered(item.PixelWidth, item.PixelHeight);
-        PinHost.Show(png, bounds);
+        PinHost.Restore(png, item.Frame, item.Scale);
         ShotHistory.Instance?.MarkPinned(item.Id);
-    }
-
-    internal static PixelBounds Centered(int width, int height)
-    {
-        var work = Displays.AtCursor().Work;
-        var ratio = Math.Min(1, Math.Min(work.Width * 0.8 / Math.Max(1, width), work.Height * 0.8 / Math.Max(1, height)));
-        var w = Math.Max(1, (int)(width * ratio));
-        var h = Math.Max(1, (int)(height * ratio));
-        var left = work.Left + (work.Width - w) / 2;
-        var top = work.Top + (work.Height - h) / 2;
-        return new PixelBounds(left, top, left + w, top + h);
     }
 
     private static async Task RecognizeAsync(ShotItem item)

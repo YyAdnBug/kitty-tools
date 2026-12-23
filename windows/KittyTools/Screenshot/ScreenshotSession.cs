@@ -946,7 +946,8 @@ internal sealed partial class ScreenshotSession
                 : await ScreenshotOutput.QuickSavePngAsync(png, quiet: true, scale: screen?.Scale ?? 1);
             if (path is not null)
             {
-                _ = ShotHistory.RecordAsync(png, frame.Width, frame.Height, screen?.Scale ?? 1, ShotKind.Scroll, savedPath: path, source: _sourceName);
+                _ = ShotHistory.RecordAsync(
+                    png, frame.Width, frame.Height, screen?.Scale ?? 1, ShotKind.Scroll, savedPath: path, frame: global, source: _sourceName);
                 // 另存为的提示 SavePngAsAsync 自己出了，不再出卡片（mac saveImageAs）
                 if (output == ScrollOutput.Save)
                 {
@@ -968,7 +969,7 @@ internal sealed partial class ScreenshotSession
 
             var scale = screen?.Scale ?? 1;
             var id = ShotHistory.IsOn
-                ? await ShotHistory.RecordAsync(png, frame.Width, frame.Height, scale, ShotKind.Scroll, source: _sourceName)
+                ? await ShotHistory.RecordAsync(png, frame.Width, frame.Height, scale, ShotKind.Scroll, frame: global, source: _sourceName)
                 : null;
             if (LongAnnotateWindow.Open(bgra, frame.Width, frame.Height, scale, Array.Empty<Annotation>(), id, png) == false)
             {
@@ -999,7 +1000,7 @@ internal sealed partial class ScreenshotSession
         Finish();
         if (copied is not null && png is not null)
         {
-            _ = ShotHistory.RecordAsync(png, frame.Width, frame.Height, screen?.Scale ?? 1, ShotKind.Scroll, source: _sourceName);
+            _ = ShotHistory.RecordAsync(png, frame.Width, frame.Height, screen?.Scale ?? 1, ShotKind.Scroll, frame: global, source: _sourceName);
             ShotFeedback.Copied(png, global, copied);
         }
     }

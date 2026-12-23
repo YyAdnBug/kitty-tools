@@ -11,6 +11,20 @@ public sealed class PinFrameTests
     private static readonly WorkArea Visible = new(0, 0, 1920, 1040);
 
     [TestMethod]
+    public void OnlyWindowShotsCarryAShadowMargin()
+    {
+        // 窗口截图：四周各多 32 像素（差一两个像素算取整）
+        Assert.AreEqual(32, PinFrame.ShadowMargin(864, 664, 800, 600, 32));
+        Assert.AreEqual(32, PinFrame.ShadowMargin(862, 662, 800, 600, 32));
+        // 窗口有一半在屏外：框是裁过的，图比它更大
+        Assert.AreEqual(48, PinFrame.ShadowMargin(1296, 1096, 700, 1000, 48));
+        // 框选的一样大、长截图只多高、裁过的更小
+        Assert.AreEqual(0, PinFrame.ShadowMargin(800, 600, 800, 600, 32));
+        Assert.AreEqual(0, PinFrame.ShadowMargin(800, 9000, 800, 600, 32));
+        Assert.AreEqual(0, PinFrame.ShadowMargin(400, 300, 800, 600, 32));
+    }
+
+    [TestMethod]
     public void SameAspectStaysPut()
     {
         Assert.AreEqual((100, 200, 400, 300), PinFrame.Restored(400, 300, 100, 200, 400, 300, Visible));

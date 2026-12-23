@@ -361,6 +361,9 @@ internal sealed partial class LongAnnotateWindow
         return true;
     }
 
+    /// <summary>截图功能关掉时收起（mac applyFeatures）。</summary>
+    internal static void CloseIfOpen() => _instance?.Close();
+
     /// <summary>关掉：先藏再关，整块屏的窗口直接关会闪一帧。</summary>
     private void Close()
     {

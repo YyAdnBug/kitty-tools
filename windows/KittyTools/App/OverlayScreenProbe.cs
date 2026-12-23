@@ -216,7 +216,7 @@ internal static partial class OverlayScreenProbe
         await RecordAsync("pin", "钉图", area, async take =>
         {
             await take.Step("1-钉上", () => PinHost.Show(png, bounds), 1400);
-            await take.Step("2-关掉", PinHost.CloseAll, 900);
+            await take.Step("2-关掉", PinHost.CloseQuietly, 900);
         }, (frames, take) =>
         {
             // 图那一块（钉图的颜色）应该正好是钉的位置：拿关掉之前那一帧和期望的范围比

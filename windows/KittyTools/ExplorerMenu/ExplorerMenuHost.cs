@@ -912,7 +912,7 @@ internal static partial class ExplorerMenuHost
 
     /// <summary>
     /// 「钉到屏幕」（PLAN-v45，mac AppDelegate.pinImages(inFiles:) 2026-12-09 E2）：先挑出图片再数，一次最多 MaxPins 张，
-    /// 钉在鼠标所在屏的正中、让开已有的钉图依次往右下错开（PinCentered，同 mac）；读不了的跳过、照实说。
+    /// 钉在鼠标所在屏的正中、让开已有的钉图依次往右下错开（PinHost.Centered，同 mac）；读不了的跳过、照实说。
     /// 钉图归「截图」：截图关着时不做（菜单弹出来之后才关的，同 mac FinderLink.perform）。
     /// </summary>
     private static async Task PinImagesAsync(List<string> paths)
@@ -935,7 +935,7 @@ internal static partial class ExplorerMenuHost
                 continue;
             }
 
-            PinCentered(image);
+            PinHost.Show(image.Png, PinHost.Centered(image.Width, image.Height));
         }
 
         var limit = ExplorerMenuRules.MaxPins;
@@ -955,18 +955,6 @@ internal static partial class ExplorerMenuHost
         }
 
         Log.Info($"explorer.pin count={picked.Count - missed}");
-    }
-
-    /// <summary>
-    /// 钉在鼠标所在屏工作区的正中（复查 A17，同 mac PinBoard.clipboardFrame）：那一格已经有钉图（这次之前钉的、这一批前面几张）就往右下
-    /// 错开 24 点——按这块屏的缩放换成像素，200% 屏上是 48 像素（ExplorerMenuRules.PinFrame）。已有的钉图在哪问 PinHost.Centers。
-    /// 只管资源管理器这一条路；剪贴板的钉图照旧 PinHost.ShowNearCursor（归块 4）。
-    /// </summary>
-    private static void PinCentered(DecodedImage image)
-    {
-        var display = Displays.AtCursor();
-        var frame = ExplorerMenuRules.PinFrame(image.Width, image.Height, display.Work, display.Scale, PinHost.Centers);
-        PinHost.Show(image.Png, new PixelBounds(frame.Left, frame.Top, frame.Right, frame.Bottom));
     }
 
     [LibraryImport("shell32.dll")]
