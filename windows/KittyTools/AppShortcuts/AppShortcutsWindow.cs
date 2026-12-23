@@ -49,7 +49,7 @@ internal sealed partial class AppShortcutsWindow : Window
     private readonly Grid _body;
     private readonly ScrollViewer _scroll;
     private readonly StackPanel _columns;
-    private readonly TextBlock _measure = new() { FontSize = Theme.Size.Body };
+    private readonly TextBlock _measure = new() { FontSize = 13 };
     private readonly HWND _hwnd;
 
     /// <summary>看得见的各行（id → 那一行和它的菜单项）：换选中、按修饰键筛的时候改它们的底色和透明度。</summary>
@@ -86,16 +86,16 @@ internal sealed partial class AppShortcutsWindow : Window
         AutomationProperties.SetAccessibilityView(_icon, AccessibilityView.Raw);
         _name = new TextBlock
         {
-            FontSize = Theme.Size.Title,
+            FontSize = 17,
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _count = new TextBlock { FontSize = Theme.Size.Body, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center };
+        _count = new TextBlock { FontSize = 13, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center };
         _unfinished = new TextBlock
         {
             Text = T("没读完：这个程序没响应"),
-            FontSize = Theme.Size.Caption,
+            FontSize = 12,
             Foreground = Theme.Brush("Kitty.WarningStroke", Theme.Value(0xC2410C, 0xFB923C)),
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -103,7 +103,7 @@ internal sealed partial class AppShortcutsWindow : Window
         };
         _search = new TextBox
         {
-            FontSize = Theme.Size.Body,
+            FontSize = 13,
             MinWidth = 120,
             BorderThickness = new Thickness(0),
             Background = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0)),
@@ -397,7 +397,7 @@ internal sealed partial class AppShortcutsWindow : Window
 
     // ---- 排版
 
-    /// <summary>量一段字多宽（正文号，主键 SemiBold）；量不出（还没上过屏）按估的。</summary>
+    /// <summary>量一段字多宽（13 号，主键 SemiBold）；量不出（还没上过屏）按估的。</summary>
     private double Measure(string text, bool strong)
     {
         _measure.Text = text;
@@ -481,7 +481,7 @@ internal sealed partial class AppShortcutsWindow : Window
                 var heading = new TextBlock
                 {
                     Text = line.Flag ? T("{0}（续）", _found[line.Group].Title) : _found[line.Group].Title,
-                    FontSize = Theme.Size.Caption,
+                    FontSize = 11,
                     FontWeight = FontWeights.SemiBold,
                     Foreground = Theme.TertiaryText(),
                     TextTrimming = TextTrimming.CharacterEllipsis,
@@ -508,7 +508,7 @@ internal sealed partial class AppShortcutsWindow : Window
                 submenu.Children.Add(new TextBlock
                 {
                     Text = string.Join(" › ", owner.Path),
-                    FontSize = Theme.Size.Caption,
+                    FontSize = 12,
                     FontWeight = FontWeights.Medium,
                     Foreground = Theme.SecondaryText(),
                     TextTrimming = TextTrimming.CharacterEllipsis,
@@ -527,7 +527,7 @@ internal sealed partial class AppShortcutsWindow : Window
         var title = new TextBlock
         {
             Text = item.DisplayTitle,
-            FontSize = Theme.Size.Body,
+            FontSize = 13,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -614,10 +614,10 @@ internal sealed partial class AppShortcutsWindow : Window
             var chord = new StackPanel { Orientation = Orientation.Horizontal };
             if (modifiers.Count > 0)
             {
-                chord.Children.Add(new TextBlock { Text = string.Join("+", modifiers) + "+", FontSize = Theme.Size.Body, Foreground = Theme.SecondaryText() });
+                chord.Children.Add(new TextBlock { Text = string.Join("+", modifiers) + "+", FontSize = 13, Foreground = Theme.SecondaryText() });
             }
 
-            chord.Children.Add(new TextBlock { Text = key, FontSize = Theme.Size.Body, FontWeight = FontWeights.SemiBold, MinWidth = AppShortcutsLayout.KeySlot });
+            chord.Children.Add(new TextBlock { Text = key, FontSize = 13, FontWeight = FontWeights.SemiBold, MinWidth = AppShortcutsLayout.KeySlot });
             panel.Children.Add(chord);
         }
 

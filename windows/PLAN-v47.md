@@ -6,6 +6,11 @@
 **状态：审查方在 Mac 上写，一行不编译、不跑单测、不上机**（同 PLAN-v29–v45 的分工）。分十一块（§2），每块一个会话、一条分支、一份自己的方案（PLAN-v48–v58），
 主会话并到 `claude/win-v47`，最后收 `REVIEW.md`、`HANDTEST.md`、`MAC-DIFF.md`、`STATUS.md`、`changelog.json`。版本：**0.7.0**（0.6.0 已发布，`windows-v0.6.0`）。
 
+- **2026-12-23 改：mac 撤回了「界面做减法」前三批，Windows 跟着撤。** 测试版的用户说新排版不好看，用户定的「还是改回之前的」（mac 12-22 晚）。
+  参照从 `f50c5fbe` 换成 **`9405a9fe`**，两个版本之间 `macos/` 只差三个撤回提交：`83b13a1f`（剪贴板来源只说一次、启动器不逐行写「应用」、原文框跟着字数长、空状态的猫）、
+  `fde79931`（六种颜色、六档字号）、`2398d754`（主界面分主次、第一次打开先按 Alt+C、介绍页的图、介绍一次晾衣绳）。
+  所以 §1 里的 87–96 条不做了，那几处回到 0.6.0 的样子；同一批里没撤的（只淡入、从小放大、右键菜单、少 26 个选项、删演示、左键点图标、图标样式）照旧。
+  下面写 `f50c5fbe` 的地方，读的时候都换成 `9405a9fe`；各块的规格是照 `f50c5fbe` 抄的，这几处以撤回后的为准。
 - **对照范围**：mac `2f411010`（0.6.0 对齐到的那一刻）..`f50c5fbe`（0.12.0 写完，分支 `claude/v0120`）。0.11.1 没单独发，并进了 0.12.0。
   用户看得到的改动以 mac `changelog.json` 0.12.0 的 96 条为准（§1），另加 0.11.0 在 `2f411010` 之后补的 9 条。
 - **读 mac 只读 `f50c5fbe`**：在 `/Users/yy/Desktop/yy/Codes/Tauri/kitty-tools-macos` 里 `git show f50c5fbe:macos/KittyTools/<路径>`、`git show <提交> -- macos/ .claude`、
@@ -30,7 +35,7 @@
 | input 鼠标、滚动、睡眠 | 22 保持唤醒自动停；23 睡眠关蓝牙连回键鼠；26 鼠标按键发快捷键 / 系统动作；38 平滑滚动页的「鼠标按键」一行；52 55 59 81 82 平滑滚动 |
 | island 顶部胶囊、提醒、便签 | 6 文件暂存；25 有序列表自动重编号；56 挂着的提醒换屏错位；57 「每隔一阵」不再被悄悄从头数；60 减弱动态效果时符号不弹跳 |
 | log 日志、更新 | 18 日志窗口和诊断包；21 测试版频道；31 表情缩略图（核）；48 两个下载站取版本大的（核） |
-| 底子（已做，§4） | 42 面板出来只淡入；90 空状态的猫（各块接用）；91 功能颜色六种；92 字号六档（各块接用，合并后统一扫） |
+| 底子（已做，§4） | 42 面板出来只淡入；90–92 空状态的猫、六种颜色、六档字号：做了又跟着 mac 撤回 |
 | 用户拍过不跟 | 5 按住说话（转文字）；24 键位映射 |
 | 只在 macOS 上成立 | 9 10 启动台；11 空闲时也留一块刘海；28 吸附到网格并整理（资源管理器自带「自动排列图标」「将图标与网格对齐」）；35 50 51 53 54 64–79 菜单栏收纳；41 月历和日程；47 程序坞；58 面板圆角白边；62 63 中文系统上图标画成字；83 磁盘图标；86 最小化后从程序坞消失 |
 
@@ -112,14 +117,13 @@
 
 ## 4. 底子（已提交，各块直接用）
 
-- **功能颜色**（`Shell/Theme.cs` 的 `Theme.Family`，mac 界面做减法 A1）：六种 + 通用灰，按设置的分组走——`Text` 蓝、`Capture` 橙、`Notes` 黄、`Desktop` 青、`Input` 石板蓝、`Display` 靛、`General` 灰。
-  哪个功能归哪组只在 `Theme.Family.For(key)` 一处（新键 `windowLayout`、`windowSwitcher`、`mouseButtons` 都归好了）；黄、橙底上的符号用黑（`Theme.Family.OnTile(key)`）。不再单独给功能定颜色。红只留给危险和「正在录」。
-- **字号六档**（`Theme.Size`，mac A6 按 PLAN-v7 §2.1 换算）：`Caption` 12、`Body` 14、`Title` 16、`Heading` 20、`Figure` 28、`Code` 12（等宽）。键帽 10.5、符号、缩略图、顶部胶囊、截图工具栏和 HUD、能选字号的便签正文不归它管。
-  **新写和改到的字一律用这六档**；没碰到的旧字号合并后由主会话统一扫，另加一条单测拦住写死的字号。
-- **空状态的猫**（`Shell/Ui/EmptyState.cs` 的 `WithCat(标题, 说明或控件)`，mac C2）：「这里还没有东西」用它，搜不到 / 出错 / 关着 / 没授权照旧 `Create`。给它的地方要铺满、底边不留白、外面别裁；只有标题时传 `string.Empty`（传 `null` 两个重载会撞）。
-  接用：剪贴板 `UpdateEmptyState`（clip）、`TranslateHistoryView` 和翻译浮窗（launch）、`ShotHistoryWindow.EmptyStateNow`（shot）、`NotesWindow`（island）。
+- **功能颜色**（`Shell/Theme.cs` 的 `Theme.Family`）：一个功能一种，和 0.6.0 一样（六种颜色那一版跟着 mac 撤回了）。新加两种：窗口布局陶土色 `WindowLayout`、窗口切换器系统青 `WindowSwitcher`
+  （mac 程序坞预览那一色）。哪个键用哪种颜色只在 `Theme.Family.For(key)` 一处：片段 = 剪贴板的蓝，鼠标按键 = 快捷键的橙，顶部胶囊、插件页 = 通用的灰，`warning` = 系统橙。便签的黄底上符号用黑，别的用白。
+- **字号**：没有「六档」了，`Theme.Size` 和拦写死字号的单测都删了，字号照旧写数字。0.6.0 里就有的字用 0.6.0 的数字；新写的字照 mac 同一处的字号，20 以下加 1，20 以上和等宽的不加。
+  mac 的系统字号：caption / footnote 10、subheadline 11、callout 12、body / headline 13、title3 15、title2 17、title 22。
+- **空状态**：都带符号（`EmptyState.Create`），没有猫了（`WithCat` 和 `PeekingCat` 的 still 删了）。
 - **面板入场**：都换成 `Motion.Appear`（只淡入，mac 42 条）；`Motion.Entrance` 只留给从某一边出来的东西。新面板用 `Appear`。
-- **英文表**：重新从 `f50c5fbe` 导入 5919 条（`L10nTable.Mac.cs`，生成的、不手改）。
+- **英文表**：重新从 `9405a9fe` 导入 5925 条（`L10nTable.Mac.cs`，生成的、不手改）。
 - **新功能的键**：`windowLayout`（同 mac）、`windowSwitcher`（mac 是程序坞预览插件里的一半，Windows 单独一个插件）、`snippets`（改成插件，键不变）。插件在 `Shell/Feature.cs` 和 `KittyTools.Core/PluginCatalog.cs` 两处登记，`PluginCatalogTests` 查齐全。
 - **功能图标**：mac 这段时间 `icons/` 没变，不用重新生成。新插件的图标看 mac 用的是不是 `icons/feature/` 里的；是 SF 符号的换 Segoe 里最接近的（SF 符号只许用在 Apple 平台）。
 
@@ -141,7 +145,7 @@
 ## 6. 合并和核验
 
 - **复查**：每块做完，主会话另起独立的复查（细节漏没漏、会不会错、「不跟」站不站得住），问题退回那个会话补。
-- **合并顺序**：log → clip → launch → shot → upload → camera → island → input → windows → calm → settings（设置窗最后，由它的会话把 `claude/win-v47` 并进自己的分支、把各块的新行摆好）。
+- **合并顺序**：log → clip → launch → shot → camera → island → upload → input → windows → calm → settings（设置窗最后，由它的会话把 `claude/win-v47` 并进自己的分支、把各块的新行摆好）。
   每并一块核一遍 `SettingsSyncTests` 的条数、`Settings.Version` / `Schema.Steps` 的号、`Parts()`、`NativeMethods.txt` 没有重复。
-- 全部并完：按目录扫一遍字号 + `FontScaleTests`；收共用文档；0.7.0 的更新日志（中英）。
+- 全部并完：各块里剩下的 `Theme.Size.*` 换回数字（`git grep -n "Theme.Size\|WithCat"` 要没有结果）；收共用文档；0.7.0 的更新日志（中英）。
 - **推送和给 Windows 的开工指令要用户点头**；发布、打 tag 由用户决定。

@@ -25,8 +25,9 @@ internal static class KindTile
     {
         var color = Theme.Family.For(family);
         var border = Create(color, size);
-        // 黄、橙的底上白字看不清：符号用黑 85%（mac Style.Family.onTile）。
-        border.Child = Symbol(glyph ?? Glyphs.App, size, Theme.Family.OnTile(family));
+        // 便签的黄底上白字看不清：符号用黑 85%（mac Style.onTile）。
+        border.Child = Symbol(glyph ?? Glyphs.App, size,
+            family == "notes" ? Color.FromArgb(217, 0, 0, 0) : Colors.White);
         return border;
     }
 
@@ -155,8 +156,8 @@ internal static class KindTile
     }
 
     /// <summary>
-    /// 启动器每种结果的家族键（照 mac LauncherItem.familyColor）：应用 / 文件灰（只在取不到图标时露出来），命令、进程、网址、搜索、计算、
-    /// cb、fy 都是文字与搜索那一组的蓝（PLAN-v47，颜色在 Theme.Family.For 归组）；内置动作跟它在托盘菜单里那一节。
+    /// 启动器每种结果的家族色（照 mac LauncherItem.familyColor）：应用 / 文件灰（只在取不到图标时露出来）、系统命令和进程紫、
+    /// 网址青、搜索和补全提示靛、计算橙、cb 那一行蓝、fy 那一行绿；内置动作跟它在托盘菜单里那一节。
     /// </summary>
     public static string FamilyOf(LauncherKind kind) => kind switch
     {
@@ -166,7 +167,7 @@ internal static class KindTile
         LauncherKind.Calculation => "calculator",
         LauncherKind.Clip => "clipboard",
         LauncherKind.Translate => "translate",
-        // 前台程序的菜单项（PLAN-v32）：归 App 快捷键插件，键盘与鼠标那一组（mac Style.Family.input）
+        // 前台程序的菜单项（PLAN-v32）：归 App 快捷键插件，键盘的橙（mac Style.Family.keyboard）
         LauncherKind.MenuItem => "shortcut",
         _ => "general",
     };

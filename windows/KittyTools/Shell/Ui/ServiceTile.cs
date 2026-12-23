@@ -158,7 +158,7 @@ internal static class ServiceTile
     private static Border Monogram(TranslateServiceConfig service, double size)
     {
         var vendor = ServiceBadge.Vendor(service.Kind, service.Protocol);
-        var color = (Theme.ServiceBadge(vendor) as SolidColorBrush)?.Color ?? Theme.Family.Text;
+        var color = (Theme.ServiceBadge(vendor) as SolidColorBrush)?.Color ?? Theme.Family.Launcher;
         var lower = Color.FromArgb(color.A, (byte)(color.R * 0.85), (byte)(color.G * 0.85), (byte)(color.B * 0.85));
         var fill = new LinearGradientBrush
         {

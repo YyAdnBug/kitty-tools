@@ -11,8 +11,6 @@
 //   Nod（引导里打上一个勾）：绕脖子 7° → −2.5° → 0，耳朵跟着晃
 // 开销：只动几层手递 visual 的位移 / 缩放 / 旋转 / 透明度（合成器里跑），不逐帧重画；一直有的只有眨眼的计时，卸载时停、再进树时起。
 // 系统关了动画效果（Motion.Reduced）时全不动，直接是趴好的样子。装饰，读屏不读。
-// still（PLAN-v47，mac 界面做减法 C2）：面板里「这里还没有东西」的空状态也是它，静静趴在底边（Ui/EmptyState.WithCat）——不冒头、不眨眼、
-// 点不动、不起计时。
 using System.Globalization;
 using System.Numerics;
 using KittyTools.Core;
@@ -53,8 +51,6 @@ internal sealed class PeekingCat
     /// <summary>画布单位换成 DIP</summary>
     private readonly float _scale;
     private readonly bool _happy;
-    /// <summary>只静静趴着，什么都不动（面板的空状态：干活的地方不抢眼）</summary>
-    private readonly bool _still;
     /// <summary>头组：冒上来 / 缩下去（Translation 的 Y）、点头（绕脖子转）</summary>
     private readonly Grid _rise;
     /// <summary>头组里面一层：偏向指针（Translation 的 X、绕脖子转）；和 _rise 分开，两种动画才不互相打断</summary>
@@ -75,13 +71,12 @@ internal sealed class PeekingCat
     private bool _ready;
     private Vector2 _look;
 
-    public PeekingCat(double width, bool happy = false, bool still = false)
+    public PeekingCat(double width, bool happy = false)
     {
         _width = width;
         _height = HeightFor(width);
         _scale = (float)(width / CanvasWidth);
         _happy = happy;
-        _still = still;
 
         _rimHead = Layer("RimHead");
         _earLeft = Layer("EarLeft");
@@ -107,9 +102,8 @@ internal sealed class PeekingCat
         _paws = Box(_rimPaws, Layer("Paws"));
 
         var root = Box(head, _paws);
-        // 整块都点得到（mac contentShape(.rect)）；静静趴着的那种点不动、不挡底下的
-        root.Background = still ? null : new SolidColorBrush(Colors.Transparent);
-        root.IsHitTestVisible = !still;
+        // 整块都点得到（mac contentShape(.rect)）
+        root.Background = new SolidColorBrush(Colors.Transparent);
         AutomationProperties.SetAccessibilityView(root, AccessibilityView.Raw);
         View = root;
         ApplyRim();
@@ -122,10 +116,7 @@ internal sealed class PeekingCat
         root.Loaded += (_, _) => Safely(OnLoaded);
         root.Unloaded += (_, _) => _blink.Stop();
         root.ActualThemeChanged += (_, _) => ApplyRim();
-        if (!still)
-        {
-            root.Tapped += (_, _) => Safely(Poke);
-        }
+        root.Tapped += (_, _) => Safely(Poke);
     }
 
     /// <summary>
@@ -188,11 +179,6 @@ internal sealed class PeekingCat
     private void OnLoaded()
     {
         ApplyRim();
-        if (_still)
-        {
-            return;
-        }
-
         if (!_ready)
         {
             _ready = true;
