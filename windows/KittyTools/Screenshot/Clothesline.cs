@@ -212,7 +212,7 @@ internal static partial class Clothesline
 
     /// <summary>
     /// 截完的图（ShotFeedback.Delivered）：等它记进截图历史再挂（记历史不挡出图，ShotHistory.IdFor 在记好之后才认得这份 PNG）。
-    /// 挂不上（历史关着、截图关着、挂满了固定的）返回 false，调用方当「都不要」：右下角闪一下（同 mac shotLanding）。
+    /// 挂不上（历史关着、截图关着、挂满了固定的）返回 false，调用方当「都不要」（同 mac shotLanding）。
     /// </summary>
     public static bool Peg(byte[] png, PixelBounds origin, string? savedPath = null)
     {
@@ -222,7 +222,7 @@ internal static partial class Clothesline
             return false;
         }
 
-        if (!Fly(png, origin, display, savedPath ?? string.Empty))
+        if (!Fly(ShotHistory.ReservedIdFor(png), png, origin, display, savedPath ?? string.Empty))
         {
             WhenRecorded(() => ShotHistory.IdFor(png), display, savedPath ?? string.Empty);
         }
@@ -237,19 +237,19 @@ internal static partial class Clothesline
     /// <summary>
     /// 从选区飞上来（用户 2026-12-15 拍板 PLAN-v42 Q1「照 mac 飞过去」，mac shotLanding + expect + FlyCard toss）：起飞这一刻就把这张算进挂着的
     /// （占着位置、不画），绳子先掉下来等着、别的卡让开，飞行卡片（ShotToss）沿弹道落到给它留的位置，落到那一帧交给绳子（TryHandOff）。
-    /// 不飞、照原来那样记好了再挂：关了动画效果、录屏开着（飞行窗口会进录屏）、历史没给这份图定编号、图和选区比例对不上（长截图、
-    /// 存的是缩过的那种：第一帧就和选区不一样）、这块屏被挡着。
+    /// 长截图飞开头那一屏，刚录完的飞最后一帧 / 波形图（mac 同，PLAN-v50）。
+    /// 不飞、照原来那样记好了再挂：关了动画效果、录屏开着（飞行窗口会进录屏）、历史没给这份图定编号、这块屏被挡着。
     /// </summary>
-    private static bool Fly(byte[] png, PixelBounds origin, Displays.Display display, string result)
+    private static bool Fly(string? reserved, byte[] png, PixelBounds origin, Displays.Display display, string? result)
     {
-        if (Motion.Reduced || _layerOff || ShotHistory.ReservedIdFor(png) is not { } id || PngSize(png) is not { } pixels ||
-            origin.Width <= 0 || origin.Height <= 0 ||
-            Math.Abs((double)pixels.Width / pixels.Height - (double)origin.Width / origin.Height) > 0.02 ||
+        if (Motion.Reduced || _layerOff || reserved is not { } id || origin.Width <= 0 || origin.Height <= 0 ||
             ShotHistory.Instance is not { } history)
         {
             return false;
         }
 
+        // 录屏的封面不一定是 PNG：读不出头里的宽高时按录的那一块（比例一样）
+        var pixels = PngSize(png) ?? (origin.Width, origin.Height);
         var monitor = Displays.MonitorBoundsAt(display.Work.Left + display.Work.Width / 2, display.Work.Top + display.Work.Height / 2);
         if (Suppressed(monitor))
         {
@@ -340,10 +340,9 @@ internal static partial class Clothesline
             Present(_display, arriving: null);
         }
 
-        if (Cards.TryGetValue(id, out var card) && !toss.Badged)
+        if (Cards.TryGetValue(id, out var card))
         {
-            toss.Badged = true;
-            card.ShowResult(toss.Result.Length > 0 ? toss.Result : null, hold: !_layerOff && !Motion.Reduced);
+            ShowResult(toss, card);
         }
 
         TryHandOff(id);
@@ -381,11 +380,7 @@ internal static partial class Clothesline
             return;
         }
 
-        if (!toss.Badged)
-        {
-            toss.Badged = true;
-            card.ShowResult(toss.Result.Length > 0 ? toss.Result : null, hold: !_layerOff && !Motion.Reduced);
-        }
+        ShowResult(toss, card);
 
         // 要摆就先等快照（拍好以后 Capture 再叫一次这里）；拍不成的这次不转
         if (!_layerOff && !Motion.Reduced && !Faces.ContainsKey(card) && !FaceFailed.Contains(card))
@@ -408,6 +403,16 @@ internal static partial class Clothesline
         StartTicking();
     }
 
+    /// <summary>飞上来的那张的结果角标：只挂一次；录制的没有（mac 录制的飞上绳子不带角标）。</summary>
+    private static void ShowResult(Toss toss, ClotheslineCard card)
+    {
+        if (toss.Result is { } result && !toss.Badged)
+        {
+            toss.Badged = true;
+            card.ShowResult(result.Length > 0 ? result : null, hold: !_layerOff && !Motion.Reduced);
+        }
+    }
+
     /// <summary>PNG 头里的宽高（IHDR 紧跟在 8 字节签名后面）。</summary>
     private static (int Width, int Height)? PngSize(byte[] png)
     {
@@ -422,12 +427,12 @@ internal static partial class Clothesline
     }
 
     /// <summary>飞着的一张（mac FlyCard.Catch 那一份）。</summary>
-    private sealed class Toss(Displays.Display display, string result)
+    private sealed class Toss(Displays.Display display, string? result)
     {
         public Displays.Display Display { get; } = display;
 
-        /// <summary>结果角标：截图拷贝的是 ""（✓），存过的是存到的路径。</summary>
-        public string Result { get; } = result;
+        /// <summary>结果角标：截图拷贝的是 ""（✓），存过的是存到的路径；录制的是 null（不挂）。</summary>
+        public string? Result { get; } = result;
 
         public ShotToss? Flight { get; set; }
 
@@ -438,19 +443,31 @@ internal static partial class Clothesline
         public bool Badged { get; set; }
     }
 
-    /// <summary>录完 / 转完的文件（ScreenshotCard.ShowFile）：同样等它进了历史再挂；挂不上返回 false（不出别的卡）。</summary>
-    public static bool PegFile(string path)
+    /// <summary>录完 / 转完的文件挂得上吗（晾衣绳能用、那块屏还留得出一个位置）：挂不上的调用方当「都不要」。</summary>
+    public static bool CanPegFile(PixelBounds? from) => CanHang && HasRoom(DisplayOf(from));
+
+    /// <summary>刚录完的按录的那一块在哪块屏，转出来的按鼠标。</summary>
+    private static Displays.Display DisplayOf(PixelBounds? from)
+        => from is { } region
+            ? Displays.AtPoint((region.Left + region.Right) / 2, (region.Top + region.Bottom) / 2)
+            : Displays.AtCursor();
+
+    /// <summary>
+    /// 录完 / 转完的文件（ScreenshotCard.PlaceFileAsync）：刚录完的从录的那一块飞上来（同截图），别的等它进了历史再挂。
+    /// 交回飞没飞（飞上来的、正常录完的不用再出提示）。
+    /// </summary>
+    public static bool PegFile(string path, PixelBounds? from, byte[]? poster, string? id)
     {
-        var display = Displays.AtCursor();
-        if (!CanHang || !HasRoom(display))
+        var display = DisplayOf(from);
+        if (from is { } region && poster is not null && Fly(id, poster, region, display, result: null))
         {
-            return false;
+            return true;
         }
 
         WhenRecorded(
             () => ShotHistory.Instance?.Items.FirstOrDefault(item => string.Equals(item.FilePath, path, StringComparison.OrdinalIgnoreCase))?.Id,
             display);
-        return true;
+        return false;
     }
 
     /// <summary>

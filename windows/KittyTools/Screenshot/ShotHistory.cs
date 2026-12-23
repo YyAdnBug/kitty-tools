@@ -231,10 +231,13 @@ internal sealed class ShotHistory
     }
 
     /// <summary>
-    /// 录屏 / 录音 / GIF：文件归保存的文件夹管，这里只记路径和一张封面。没给封面时录屏取 0.5 s 那一帧、GIF 取第一帧，
-    /// 录音没有封面（历史窗口画波形图标）。哪个线程调都行。
+    /// 录屏 / 录音 / GIF：文件归保存的文件夹管，这里只记路径和一张封面。没给封面时录屏取最后一帧、GIF 取第一帧，
+    /// 录音没有封面（历史窗口画种类图标；刚录完的给的是波形图）。哪个线程调都行。
     /// </summary>
-    public static async Task RecordFileAsync(string file, ShotKind kind, byte[]? posterPng = null)
+    /// <param name="id">编号先定好的（刚录完要飞上晾衣绳的那条）。</param>
+    /// <param name="source">录完那一刻的前台程序（mac frontmostAppName）；转出来的没有。</param>
+    public static async Task RecordFileAsync(
+        string file, ShotKind kind, byte[]? posterPng = null, string? id = null, string? source = null)
     {
         if (Instance is not { } history || !IsOn)
         {
@@ -256,7 +259,7 @@ internal sealed class ShotHistory
             posterPng = null;
         }
 
-        var id = NewId();
+        id ??= NewId();
         long bytes = 0;
         var width = 0;
         var height = 0;
@@ -281,13 +284,13 @@ internal sealed class ShotHistory
             CreatedAt = now,
             PixelWidth = width,
             PixelHeight = height,
+            Source = source,
             SavedPath = file,
             FilePath = file,
             Bytes = bytes,
         }));
     }
 
-    /// <summary>录屏的封面：0.5 s（不到 1 s 的取中间）那一帧，长边缩到缩略图那么大。</summary>
     /// <summary>视频本身的像素宽高；读不出来是 null。</summary>
     private static async Task<(int Width, int Height)?> VideoSizeAsync(string path)
     {
@@ -305,15 +308,16 @@ internal sealed class ShotHistory
         }
     }
 
-    internal static async Task<byte[]?> VideoPosterAsync(string path)
+    /// <summary>录屏的封面：最后一帧（结束前 0.1 秒，不到 0.1 秒的取开头，mac posterTime），长边缩到 side（默认缩略图那么大）。</summary>
+    internal static async Task<byte[]?> VideoPosterAsync(string path, int side = ShotHistoryRules.ThumbnailSide)
     {
         var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(path);
         var clip = await Windows.Media.Editing.MediaClip.CreateFromFileAsync(file);
         var composition = new Windows.Media.Editing.MediaComposition();
         composition.Clips.Add(clip);
         var properties = clip.GetVideoEncodingProperties();
-        var (width, height) = ShotHistoryRules.ThumbnailSize((int)properties.Width, (int)properties.Height);
-        var at = TimeSpan.FromSeconds(Math.Min(0.5, clip.OriginalDuration.TotalSeconds / 2));
+        var (width, height) = ShotHistoryRules.ThumbnailSize((int)properties.Width, (int)properties.Height, side);
+        var at = TimeSpan.FromSeconds(Math.Max(0, clip.OriginalDuration.TotalSeconds - 0.1));
         using var image = await composition.GetThumbnailAsync(
             at, width, height, Windows.Media.Editing.VideoFramePrecision.NearestFrame);
         var bytes = new byte[image.Size];
@@ -927,7 +931,7 @@ internal sealed class ShotHistory
         }
     }
 
-    private static string NewId() => Guid.NewGuid().ToString("D").ToUpperInvariant();
+    internal static string NewId() => Guid.NewGuid().ToString("D").ToUpperInvariant();
 
     private static void TryDelete(string path)
     {

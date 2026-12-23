@@ -650,6 +650,8 @@ internal sealed partial class ScreenshotSession
         // 录制 HUD 接在录制条的位置（PLAN-v43；拖开过的就是拖到的地方，PLAN-v50）：遮罩关之前记下它在屏幕上的哪
         RecordingHud.Anchor = _overlays.Select(overlay => overlay.RecordBarBounds()).FirstOrDefault(anchor => anchor is not null);
         Finish();
+        // 压在录的那一块上的角落卡收走（mac beginRecording）
+        ScreenshotCard.DismissCovering(global);
         RecordingCountdown.Start(global, window.Hwnd);
         return null;
     }
@@ -1044,7 +1046,7 @@ internal sealed partial class ScreenshotSession
     /// 托盘菜单开着（菜单开着时按的截图热键）、前台是任务栏（点托盘图标、选了菜单项之后）时前台不是用户在用的程序：
     /// 用最后一个外部程序（HotKeyBlocker 记的；mac 菜单开着时前台 App 不变，块 4 复查 A27）。
     /// </summary>
-    private static string? ForegroundAppName()
+    internal static string? ForegroundAppName()
     {
         try
         {

@@ -416,12 +416,6 @@ internal sealed partial class ScrollPreviewPanel
         }
 
         Hide();
-        ShotFlash.Show(new PixelBounds(0, 0, 1200, 800));
-        await Task.Delay(80);
-        var display = Displays.AtPoint(1, 1);
-        await SaveScreen(
-            new PixelBounds(display.Work.Right - 700, display.Work.Bottom - 500, display.Work.Right, display.Work.Bottom),
-            Path.Combine(directory, "shot-flash.png"));
 
         async Task SavePanel(string name)
         {

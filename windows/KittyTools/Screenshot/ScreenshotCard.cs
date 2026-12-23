@@ -1,7 +1,8 @@
 // 截图后的角落缩略图（PLAN-v2 §3.8 / D5，mac 的常驻缩略图；PLAN-v9 S9 R1 R12 照 mac ShotShelf）：
 // 复制或快速保存之后，选区那张图飞到屏幕右下角缩成这张卡（用户 2026-12-15 定 PLAN-v42 Q1 照 mac 飞，推翻 0.1.0 的「不飞」；ShotToss.GlideAsync，
-// 卡片先隐身着露面、落到了显形）；关了动画效果、录屏开着、长截图时照旧直接在右下角淡入。
-// 卡片就是截图本身（缩进 200 × 140 以内，圆角和阴影是系统的）；悬停时盖一层 black 0.35 的蒙层，
+// 卡片先隐身着露面、落到了显形）；长截图飞开头那一屏，录屏飞最后一帧、录音的波形图从控制条那里飞（LandAsync，mac landRecording，PLAN-v50）。
+// 关了动画效果、录屏开着时照旧直接在右下角淡入。「截完图放哪」选了「都不要」的照样飞过来，弹完角标停 0.9 秒自己滑走（_brief，mac 不给 linger）。
+// 卡片就是截图本身（按选区缩进 200 × 140、不放大，ShelfCardRules.Size，圆角和阴影是系统的）；悬停时盖一层 black 0.35 的蒙层，
 // 中间「复制」「保存」两个 HUD 胶囊，左上关闭、右上钉图两个圆钮（PLAN-v7 §3.6）。
 // 每块屏各叠各的、最多三张（S9；块 4 复查 A15，mac maxPerScreen）：最新的贴那块屏右下角，旧的往上叠，第四张来时那块屏上最旧那张收掉；
 // 每张停 6 秒、悬停时不消失、移开后再等 2.5 秒（同 mac ShotShelf，REVIEW R97）；转 GIF / 压缩的时候、读屏开着时不自己走（复查 A11 A13）。
@@ -14,7 +15,7 @@
 // 录屏、录音、GIF 录完也出一张（R1，同一叠；PLAN-v43 R231 照 mac 视频卡 / 录音卡 / GIF 卡对齐）：录屏是封面、GIF 是它自己、录音是波形图
 // （画不出来时是麦克风图标 + 文件名）；常显左下角的时长胶囊（GIF 卡写「GIF」）、录屏中间一个播放记号，悬停时让出来；悬停中间「拷贝」（录屏另有
 // 「转成 GIF」）、左上关闭、左下在资源管理器中显示、右下压缩（录屏，压缩出来的那段没有）；右键「拷贝 / 共享… / 转成 GIF / 压缩 / 打开 / 修剪… /
-// 在资源管理器中显示 / 在历史里看 ｜ 移到回收站 ｜ 关闭」（同 mac 的顺序）；拖出去的是那个文件。「截完图放哪」选了「都不要」时都不出。
+// 在资源管理器中显示 / 在历史里看 ｜ 移到回收站 ｜ 关闭」（同 mac 的顺序）；拖出去的是那个文件。
 // 设 WDA_EXCLUDEFROMCAPTURE（R12）：录屏时不录进去（截图自检用 KITTY_HUD_CAPTURE=1 放开，同录制条）。
 // 右键「共享…」（PLAN-v29 S4，mac 10921d2b）：截图在「存储」后、录制卡在「拷贝」后，给的一律是文件（ShareSheet）；
 // 存成 JPG / 按 100% 存（S5）：存储、拷贝成文件、拖出去、双击打开的那一份按 ScreenshotOutput.Format，缩放用卡所在那块屏的。
@@ -46,11 +47,6 @@ namespace KittyTools;
 
 internal sealed partial class ScreenshotCard : Window
 {
-    // mac：卡片缩到 200 × 140 以内；太窄太矮的照样留出能放下按钮的最小尺寸（图按比例裁中间）。
-    private const double MaxWidthDip = 200;
-    private const double MaxHeightDip = 140;
-    private const double MinWidthDip = 112;
-    private const double MinHeightDip = 72;
     private const double MarginDip = 16;
     private const double GapDip = 10;
     private const double CapsuleHeightDip = 26;
@@ -66,6 +62,7 @@ internal sealed partial class ScreenshotCard : Window
     private readonly string? _file;
     private readonly ShotKind _kind;
     private readonly PixelBounds _origin;
+    private readonly int? _seconds;
     private readonly Displays.Display _display;
     private readonly Image _image;
     private readonly Grid _hoverLayer;
@@ -75,6 +72,17 @@ internal sealed partial class ScreenshotCard : Window
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _hideTimer;
     private readonly double _scale;
     private readonly SizeInt32 _size;
+
+    /// <summary>客户区（卡片）的大小，DIP。</summary>
+    private readonly double _cardWidth;
+    private readonly double _cardHeight;
+
+    /// <summary>「都不要」的那张：不接鼠标，弹完角标停 0.9 秒自己滑走。</summary>
+    private readonly bool _brief;
+
+    /// <summary>悬停层中间那排胶囊和忙的时候盖在上面的小转圈（卡片太小放不下时没有）。</summary>
+    private StackPanel? _pills;
+    private ProgressRing? _busyRing;
     private string? _savedPath;
     private FrameworkElement? _resultBadge;
     private Grid? _hoverGrid;
@@ -89,7 +97,7 @@ internal sealed partial class ScreenshotCard : Window
     /// <summary>窗口已经关了（Closed）：逐帧、计时器、键都不再碰它。</summary>
     private bool _closed;
 
-    /// <summary>双击打开时正在快速保存（连点两下别存两份）。</summary>
+    /// <summary>正在拷贝 / 存储 / 存了再打开（mac isBusy）：一次只做一件，胶囊变淡、点不动、中间转圈。</summary>
     private bool _busy;
 
     /// <summary>读屏用的动作按钮（和右键同一份，看不见；复查 A11）。</summary>
@@ -98,45 +106,54 @@ internal sealed partial class ScreenshotCard : Window
     /// <summary>点了「共享…」之后的这一刻往后 60 秒：指针移开不按 2.5 秒收走（系统面板开着时卡片没了，面板也跟着没）。</summary>
     private long _sharedUntil;
 
-    /// <param name="png">截图（图片卡）；录制的卡是封面，可以没有。</param>
-    /// <param name="file">录制的那个文件（录制卡）；截图卡是 null。</param>
-    /// <param name="seconds">录屏 / 录音的时长（读屏念「录屏，1 分 5 秒」；取不到是 null）。</param>
     /// <summary>图本身的像素宽高（长截图比选区长）；录完的卡没有图时是选区的。</summary>
     private readonly (int Width, int Height) _pixelSize;
 
+    /// <param name="png">截图（图片卡）；录制的卡是封面，可以没有。</param>
+    /// <param name="file">录制的那个文件（录制卡）；截图卡是 null。</param>
+    /// <param name="origin">选区（屏幕物理像素）：录制的是录的那一块，转出来的没有那一块、是封面的大小。</param>
+    /// <param name="display">摆在哪块屏的角落。</param>
+    /// <param name="seconds">录屏 / 录音的时长（读屏念「录屏，1 分 5 秒」；取不到是 null）。</param>
     private ScreenshotCard(
-        byte[]? png, string? file, ShotKind kind, PixelBounds origin, string? savedPath, int? seconds = null, bool flying = false)
+        byte[]? png, string? file, ShotKind kind, PixelBounds origin, Displays.Display display, string? savedPath,
+        int? seconds = null, bool flying = false, bool brief = false)
     {
         _flying = flying;
+        _brief = brief;
         _png = png;
         _file = file;
         _kind = kind;
         _origin = origin;
         _savedPath = savedPath;
-        _display = file is null ? Displays.AtPoint(origin.Left, origin.Top) : Displays.AtCursor();
+        _seconds = seconds;
+        _display = display;
         _scale = _display.Scale <= 0 ? 1 : _display.Scale;
 
         _hideTimer = DispatcherQueue.CreateTimer();
-        _hideTimer.Interval = TimeSpan.FromSeconds(6);
+        _hideTimer.Interval = TimeSpan.FromSeconds(brief ? 0.9 : 6);
         _hideTimer.IsRepeating = false;
         _hideTimer.Tick += (_, _) =>
         {
             // 转 GIF / 压缩的时候不走（做完再等 2.5 s）；读屏开着时不自己走（mac A3，WCAG 2.2.1：读屏用户跟不上 6 秒），留到被挤走或自己关
-            if (!_hovering && _export is null && !ScreenReader.IsOn)
+            if (!_hovering && _export is null && (_brief || !ScreenReader.IsOn))
             {
                 CloseCard();
             }
         };
 
-        // 卡片的比例按图本身的像素：长截图比选区长得多（PLAN-v11 M16）；录完的卡没有图，按选区。
         _pixelSize = png is not null && PngInfo.Size(png) is { } size ? size : (origin.Width, origin.Height);
-        var (cardWidth, cardHeight) = CardSize(_pixelSize.Width, _pixelSize.Height);
+        var (cardWidth, cardHeight) = kind == ShotKind.Audio
+            ? ShelfCardRules.AudioSize
+            : ShelfCardRules.Size(origin.Width / _scale, origin.Height / _scale);
+        _cardWidth = cardWidth;
+        _cardHeight = cardHeight;
 
+        // 靠上：比选区长的（长截图）露开头那一屏（mac topCrop）
         _image = new Image
         {
             Stretch = Stretch.UniformToFill,
             HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
         };
         _image.CanDrag = true;
         _image.DragStarting += OnDragStarting;
@@ -144,12 +161,14 @@ internal sealed partial class ScreenshotCard : Window
 
         _hoverLayer = BuildHoverLayer(cardWidth, cardHeight);
 
-        _root = new Grid
+        // CursorHost：起了名字的 Grid 才念得到（普通 Grid 不进读屏树）
+        _root = new CursorHost
         {
             // HUD 一律深色：按钮的悬停提示、焦点框跟着深色走。
             RequestedTheme = ElementTheme.Dark,
             Background = new SolidColorBrush(Theme.Shot.HudBackground),
             CanDrag = file is not null,
+            IsHitTestVisible = !brief,
         };
         // 读屏：整张一个元素（mac accessibilityElement(children: .contain) + accessibilityLabel）
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_root, ShelfCardRules.AccessibilityName(kind, seconds));
@@ -169,8 +188,8 @@ internal sealed partial class ScreenshotCard : Window
 
         _root.Children.Add(_hoverLayer);
         RebuildActions();
-        // 右上角的结果角标（mac 落地交接的 ✓ / 存过的文件夹名）：截图卡一出来就有（飞过来的落到了才弹），录制卡没有
-        if (file is null && !flying)
+        // 右上角的结果角标（mac 落地交接的 ✓ / 存到的文件夹名，录制卡同样有）：一出来就有，飞过来的落到了才弹
+        if (!flying)
         {
             ShowResultBadge();
         }
@@ -208,9 +227,8 @@ internal sealed partial class ScreenshotCard : Window
         presenter.SetBorderAndTitleBar(true, false);
         AppWindow.SetPresenter(presenter);
         AppWindow.IsShownInSwitchers = false;
-        // 放开系统给顶层窗口的最小宽（约 136 像素），细边框和圆角留着：最窄的卡（竖图，112 宽）100% 下窗口 128，被撑成 136、
-        // 往右多出 8、对不齐上面那几张，图也被拉宽到 120（2026-12-15 --overlay-screen-test 量到；同晾衣绳卡片多一圈框那一类）。
-        // 最矮的卡（很扁的图，72 高）实测没被撑高
+        // 放开系统给顶层窗口的最小尺寸（宽约 136 像素），细边框和圆角留着：窄的卡会被撑宽、往右多出一截、对不齐上面那几张，图也被拉宽
+        // （2026-12-15 --overlay-screen-test 量到；同晾衣绳卡片多一圈框那一类）
         NoteDeckTiny.Allow(WinRT.Interop.WindowNative.GetWindowHandle(this), frameless: false);
         Title = file is null ? T("{0} 截图", Paths.ProductName) : T("{0} 录制", Paths.ProductName);
 
@@ -259,31 +277,29 @@ internal sealed partial class ScreenshotCard : Window
         }
     }
 
-    /// <summary>卡片的客户区尺寸（DIP）：按截图比例缩进 200 × 140，再保住最小尺寸。</summary>
-    internal static (double Width, double Height) CardSize(int pixelWidth, int pixelHeight)
+    /// <summary>
+    /// 长截图、录屏开始：压在那一块上的收走（mac dismiss(covering:)）——卡片在最上层，会挡住滚轮和自动滚动。
+    /// 收走一张，上面的会落下来，落下来的也可能压着，收到没有相交的为止。
+    /// </summary>
+    public static void DismissCovering(PixelBounds region)
     {
-        var ratio = pixelWidth > 0 && pixelHeight > 0 ? (double)pixelWidth / pixelHeight : MaxWidthDip / MaxHeightDip;
-        var width = MaxWidthDip;
-        var height = MaxWidthDip / ratio;
-        if (height > MaxHeightDip)
+        while (Stack.FirstOrDefault(card => !card._leaving && card._placed &&
+                   card._baseX < region.Right && card._baseX + card._size.Width > region.Left &&
+                   card._yTarget < region.Bottom && card._yTarget + card._size.Height > region.Top) is { } covering)
         {
-            height = MaxHeightDip;
-            width = MaxHeightDip * ratio;
+            covering.Dismiss();
         }
-
-        return (Math.Round(Math.Max(width, MinWidthDip)), Math.Round(Math.Max(height, MinHeightDip)));
     }
 
-    public static void Show(byte[] png, PixelBounds origin, string? savedPath = null)
+    /// <param name="brief">「都不要」：弹完角标停 0.9 秒自己滑走。</param>
+    public static void Show(byte[] png, PixelBounds origin, string? savedPath = null, bool brief = false)
     {
         try
         {
             // 截完从选区飞过来（用户 2026-12-15 拍板 PLAN-v42 Q1「照 mac 飞过去」，推翻 0.1.0 的「不飞」）：卡片先建好、隐身着，
-            // 飞行卡片（ShotToss.GlideAsync）落到它上图的那一块再显形；关了动画效果、录屏开着、图和选区比例对不上（长截图）时照旧直接出来
-            var flies = !Motion.Reduced && !RecordingHost.IsRecording && origin.Width > 0 && origin.Height > 0 &&
-                        PngInfo.Size(png) is { } pixels &&
-                        Math.Abs((double)pixels.Width / pixels.Height - (double)origin.Width / origin.Height) <= 0.02;
-            var card = new ScreenshotCard(png, null, ShotKind.Shot, origin, savedPath, flying: flies);
+            // 飞行卡片（ShotToss.GlideAsync）落到它上图的那一块再显形；关了动画效果、录屏开着时照旧直接出来
+            var flies = !Motion.Reduced && !RecordingHost.IsRecording && origin.Width > 0 && origin.Height > 0;
+            var card = new ScreenshotCard(png, null, ShotKind.Shot, origin, DisplayOf(origin), savedPath, flying: flies, brief: brief);
             Add(card);
             if (flies)
             {
@@ -323,23 +339,61 @@ internal sealed partial class ScreenshotCard : Window
             new NoticeAction(T("看看"), () => ShellRuntime.Instance?.ShowSettingsItem("screenshot.placement"), Opens: true));
     }
 
+    /// <summary>选区在哪块屏上（按中点，mac 同）。</summary>
+    private static Displays.Display DisplayOf(PixelBounds region)
+        => Displays.AtPoint((region.Left + region.Right) / 2, (region.Top + region.Bottom) / 2);
+
+    /// <summary>转出来、压出来、剪出来的（R1）：没有录的那一块，不飞，当场在鼠标那块屏的角落出现（或者挂上晾衣绳）。</summary>
+    public static void ShowFile(string path, ShotKind kind) => _ = PlaceFileAsync(path, kind, null, null, null);
+
     /// <summary>
-    /// 录完的卡（R1）：录屏 / GIF / 录音存好以后调。录屏取封面（和截图历史同一个取法）、GIF 用它自己、录音没有图。
-    /// 「截完图放哪」选了「都不要」时不出。
+    /// 刚录完存好的那一段（mac landRecording）：记进截图历史，最后一帧（录音是波形图）从录的那一块飞到角落停成卡片，或者飞上晾衣绳；
+    /// 「都不要」的弹完角标停 0.9 秒滑走。系统关了动画效果、没取到图时不飞，卡片直接在角落出现（「都不要」就什么都不出）。
+    /// 交回飞没飞：飞了的、正常录完的不用再出提示，结果写在角标上（同截图），读屏念一句。
     /// </summary>
-    /// <param name="poster">录音卡的波形图（PNG，PLAN-v43 R231：录完画的，mac 录音卡的 poster）；别的种类照旧自己读。</param>
-    public static async void ShowFile(string path, ShotKind kind, byte[]? poster = null)
+    /// <param name="from">从哪儿飞（屏幕物理像素）：录屏是录的那一块，录音是控制条那里；不知道是 null。</param>
+    /// <param name="poster">录音的波形图；录屏自己取最后一帧。</param>
+    public static async Task<bool> LandAsync(string path, ShotKind kind, PixelBounds? from, byte[]? poster = null)
     {
-        if (SettingsService.Current.ShotPlacement == "none" || !File.Exists(path))
+        var source = ScreenshotSession.ForegroundAppName();
+        if (kind == ShotKind.Video)
         {
-            return;
+            try
+            {
+                // 起飞时铺满录的那一块，比历史里的封面取得大（mac posterMaxSide）
+                poster = await ShotHistory.VideoPosterAsync(path, 1600);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"screenshot.card-poster-failed {ex.GetType().Name}");
+            }
         }
 
-        // 挂到晾衣绳上（PLAN-v35 D4）：等它进了截图历史挂上去；挂不上（历史关着）同「都不要」
-        if (SettingsService.Current.ShotPlacement == "clothesline")
+        // 编号先定好：飞上晾衣绳那一刻历史多半还没记好
+        var id = ShotHistory.NewId();
+        _ = ShotHistory.RecordFileAsync(path, kind, poster, id, source);
+        return await PlaceFileAsync(path, kind, from, poster, id);
+    }
+
+    private static async Task<bool> PlaceFileAsync(string path, ShotKind kind, PixelBounds? from, byte[]? poster, string? id)
+    {
+        var placement = SettingsService.Current.ShotPlacement;
+        if (!File.Exists(path))
         {
-            Clothesline.PegFile(path);
-            return;
+            return false;
+        }
+
+        // 挂到晾衣绳上（PLAN-v35 D4）；挂不上（历史关着）同「都不要」
+        if (placement == "clothesline" && Clothesline.CanPegFile(from))
+        {
+            return Clothesline.PegFile(path, from, poster, id);
+        }
+
+        var brief = placement is "none" or "clothesline";
+        var flies = from is not null && poster is not null && !Motion.Reduced;
+        if (brief && !flies)
+        {
+            return false;
         }
 
         try
@@ -350,15 +404,25 @@ internal sealed partial class ScreenshotCard : Window
                 ShotKind.Gif => await File.ReadAllBytesAsync(path),
                 _ => null,
             };
-            var size = poster is not null && await ImageCodec.ReadPngAsync(poster) is { } decoded
+            var origin = from ?? (poster is not null && await ImageCodec.ReadPngAsync(poster) is { } decoded
                 ? new PixelBounds(0, 0, decoded.Width, decoded.Height)
-                : new PixelBounds(0, 0, 200, 112);
-            Add(new ScreenshotCard(poster, path, kind, size, null, await SecondsAsync(path, kind)));
-            Log.Info($"screenshot.file-card {kind}");
+                : default);
+            var card = new ScreenshotCard(
+                poster, path, kind, origin, from is { } region ? DisplayOf(region) : Displays.AtCursor(), null,
+                await SecondsAsync(path, kind), flying: flies, brief: brief);
+            Add(card);
+            if (flies)
+            {
+                _ = card.FlyInAsync(poster!);
+            }
+
+            Log.Info($"screenshot.file-card {kind} flies={flies}");
+            return flies;
         }
         catch (Exception ex)
         {
             Log.Warn($"screenshot.file-card-failed {ex.GetType().Name}");
+            return false;
         }
     }
 
@@ -469,12 +533,30 @@ internal sealed partial class ScreenshotCard : Window
         {
             SetCloaked(Handle, false);
             ShowResultBadge();
+            AnnounceResult();
             _hideTimer.Start();
-            SuggestClothesline();
+            if (_file is null)
+            {
+                SuggestClothesline();
+            }
         }
 
         _flight?.Release();
         _flight = null;
+    }
+
+    /// <summary>飞过来的不再出提示，结果念给读屏（mac：截图念角标的意思，录制的念存到哪、多长）。</summary>
+    private void AnnounceResult()
+    {
+        var folder = (_file ?? _savedPath) is { } path && Path.GetDirectoryName(path) is { Length: > 0 } directory
+            ? ShellIcons.DisplayName(directory)
+            : string.Empty;
+        SelectionOverlayWindow.Announce(_root, _kind switch
+        {
+            ShotKind.Video => T("录屏已保存到「{0}」，{1}", folder, ShelfCardRules.Spoken(_seconds ?? 0)),
+            ShotKind.Audio => T("录音已保存到「{0}」，{1}", folder, ShelfCardRules.Spoken(_seconds ?? 0)),
+            _ => _savedPath is null ? T("已复制截图") : T("已保存到「{0}」", folder),
+        });
     }
 
     private IntPtr Handle => WinRT.Interop.WindowNative.GetWindowHandle(this);
@@ -580,6 +662,7 @@ internal sealed partial class ScreenshotCard : Window
             Spacing = 6,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
+            OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds) },
         };
         if (_file is null)
         {
@@ -602,7 +685,12 @@ internal sealed partial class ScreenshotCard : Window
             }
         }
 
-        layer.Children.Add(center);
+        // mac：比 76 × 34 还小的什么钮都不画，只剩右键
+        if (width >= 76 && height >= 34)
+        {
+            _pills = center;
+            layer.Children.Add(center);
+        }
 
         // mac：卡片小于 120 × 84 时不画角上的圆钮，免得和胶囊挤在一起。
         _hoverGrid = layer;
@@ -649,19 +737,85 @@ internal sealed partial class ScreenshotCard : Window
             return;
         }
 
-        _folderButton = RoundButton(Glyphs.Folder, T("在资源管理器中显示"), () => NoticeActions.RevealInExplorer(_file ?? _savedPath ?? path));
+        _folderButton = RoundButton(Glyphs.Folder, T("在资源管理器中显示"), () => Reveal(_file ?? _savedPath ?? path));
         _folderButton.HorizontalAlignment = HorizontalAlignment.Left;
         _folderButton.VerticalAlignment = VerticalAlignment.Bottom;
         _hoverGrid.Children.Add(_folderButton);
     }
 
+    private static void Reveal(string path)
+    {
+        if (Exists(path))
+        {
+            NoticeActions.RevealInExplorer(path);
+        }
+    }
+
+    /// <summary>文件还在不在：被移走、删掉了说一声、交回 false（mac exists；不说的话资源管理器打开一个不相干的文件夹、打开也没反应）。</summary>
+    private static bool Exists(string path)
+    {
+        if (File.Exists(path))
+        {
+            return true;
+        }
+
+        NoticeHost.Show(T("文件已不存在"), Path.GetFileName(path), NoticeTone.Warning);
+        return false;
+    }
+
+    /// <summary>开始一件（拷贝、存储、存了再打开）：正忙着就不接（mac isBusy）。胶囊变淡 0.5、点不动、中间转圈。</summary>
+    private bool BeginWork()
+    {
+        if (_busy)
+        {
+            return false;
+        }
+
+        _busy = true;
+        ShowBusy();
+        return true;
+    }
+
+    private void EndWork()
+    {
+        _busy = false;
+        if (!_closed)
+        {
+            ShowBusy();
+        }
+    }
+
+    private void ShowBusy()
+    {
+        if (_pills is not { } pills || _hoverGrid is null)
+        {
+            return;
+        }
+
+        pills.Opacity = _busy ? 0.5 : 1;
+        pills.IsHitTestVisible = !_busy;
+        if (_busy && _busyRing is null)
+        {
+            _busyRing = new ProgressRing
+            {
+                Width = 16,
+                Height = 16,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Foreground = new SolidColorBrush(Theme.Shot.HudLabel),
+                IsHitTestVisible = false,
+            };
+            _hoverGrid.Children.Add(_busyRing);
+        }
+
+        if (_busyRing is { } ring)
+        {
+            ring.IsActive = _busy;
+        }
+    }
+
     private void SetHover(bool on)
     {
-        // 淡入 0.12、淡出 0.10（mac Style.fadeIn / fadeOut，复查 A24）
-        _hoverLayer.OpacityTransition = new ScalarTransition
-        {
-            Duration = TimeSpan.FromSeconds(on ? MotionCurves.FadeInSeconds : MotionCurves.FadeOutSeconds),
-        };
         _hoverLayer.IsHitTestVisible = on;
         _hoverLayer.Opacity = on ? 1 : 0;
         if (_marks is not null)
@@ -917,16 +1071,25 @@ internal sealed partial class ScreenshotCard : Window
             _root.Children.Remove(_resultBadge);
         }
 
+        // 比角标还小的卡片放不下（mac 伸在卡片外面，不透明的窗口画不出去）
+        if (Math.Min(_cardWidth, _cardHeight) < 22)
+        {
+            return;
+        }
+
         var on = new SolidColorBrush(Theme.Shot.OnAccent);
+        var where = _savedPath ?? _file;
+        // 卡片窄了名字跟着收：左右各留 6，胶囊两头各 8，文件夹和间隔 15；连几个字都放不下就只剩文件夹
+        var room = Math.Min(120, _cardWidth - 43);
         UIElement content;
-        if (_savedPath is { } saved)
+        if (where is { } saved)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
             row.Children.Add(new FontIcon { Glyph = Glyphs.Folder, FontSize = 11, Foreground = on });
             var directory = Path.GetDirectoryName(saved);
             // ponytail: SHGetFileInfo 在界面线程上同步调，存到的是本机的快速保存文件夹；放到卡住的网络盘上时这一下会等，要挪就挪到 SaveAsync 里先取好
             var folder = string.IsNullOrEmpty(directory) ? string.Empty : ShellIcons.DisplayName(directory);
-            if (folder.Length > 0)
+            if (folder.Length > 0 && room >= 24)
             {
                 row.Children.Add(new TextBlock
                 {
@@ -934,7 +1097,7 @@ internal sealed partial class ScreenshotCard : Window
                     FontSize = 11,
                     FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                     Foreground = on,
-                    MaxWidth = 120,
+                    MaxWidth = room,
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     VerticalAlignment = VerticalAlignment.Center,
                 });
@@ -957,7 +1120,7 @@ internal sealed partial class ScreenshotCard : Window
         {
             Height = 22,
             MinWidth = 22,
-            Padding = _savedPath is null ? new Thickness(0) : new Thickness(8, 0, 8, 0),
+            Padding = where is null || room < 24 ? new Thickness(0) : new Thickness(8, 0, 8, 0),
             CornerRadius = new CornerRadius(11),
             Background = new SolidColorBrush(Theme.Shot.Accent),
             Child = content,
@@ -970,7 +1133,7 @@ internal sealed partial class ScreenshotCard : Window
         };
         var holder = new Grid
         {
-            Margin = new Thickness(6),
+            Margin = new Thickness(Math.Min(6, (Math.Min(_cardWidth, _cardHeight) - 22) / 2)),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Top,
             IsHitTestVisible = false,
@@ -1032,10 +1195,9 @@ internal sealed partial class ScreenshotCard : Window
         {
             // 按卡片大小解码（REVIEW R52）：一张 4K 截图整张解码约 23 MB，卡片上只露两三百像素宽；
             // 三张 4K 卡实测 +69.5 MB → +5.6 MB。UniformToFill 裁掉一边，所以按「高度也铺满」时要的宽来解。
-            // 卡片不放大、也没有飞入了（0.1.0 起直接淡入），按卡片像素解码不会糊。
-            var (cardWidth, cardHeight) = CardSize(_pixelSize.Width, _pixelSize.Height);
-            var width = MonitorLayout.Pixels(cardWidth, _scale);
-            var height = MonitorLayout.Pixels(cardHeight, _scale);
+            // 飞过来的那张自己解一份整的（ShotToss），这里按卡片像素解码不会糊。
+            var width = MonitorLayout.Pixels(_cardWidth, _scale);
+            var height = MonitorLayout.Pixels(_cardHeight, _scale);
             var decodeWidth = Math.Max(width, (int)Math.Ceiling(height * (double)_pixelSize.Width / Math.Max(1, _pixelSize.Height)));
             _image.Source = await ImageCodec.ToBitmapAsync(_png, decodeWidth);
         }
@@ -1047,7 +1209,7 @@ internal sealed partial class ScreenshotCard : Window
 
     private async Task CopyAsync()
     {
-        if (_png is null)
+        if (_png is null || !BeginWork())
         {
             return;
         }
@@ -1062,11 +1224,15 @@ internal sealed partial class ScreenshotCard : Window
             Log.Error("screenshot.card-copy-failed", ex);
             NoticeHost.Show(T("没能复制"), ex.GetType().Name, NoticeTone.Error);
         }
+        finally
+        {
+            EndWork();
+        }
     }
 
     private async Task SaveAsync()
     {
-        if (_png is null)
+        if (_png is null || !BeginWork())
         {
             return;
         }
@@ -1088,6 +1254,10 @@ internal sealed partial class ScreenshotCard : Window
         catch (Exception ex)
         {
             Log.Error("screenshot.card-save-failed", ex);
+        }
+        finally
+        {
+            EndWork();
         }
     }
 
@@ -1152,15 +1322,14 @@ internal sealed partial class ScreenshotCard : Window
     /// </summary>
     private async Task OpenAsync()
     {
-        if (_busy)
+        var path = _file ?? _savedPath;
+        if ((path is not null && !Exists(path)) || !BeginWork())
         {
             return;
         }
 
-        _busy = true;
         try
         {
-            var path = _file ?? _savedPath;
             if (path is null && _png is not null && await ScreenshotOutput.QuickSavePngAsync(_png, quiet: true, scale: _scale) is { } saved)
             {
                 Saved(saved);
@@ -1178,7 +1347,7 @@ internal sealed partial class ScreenshotCard : Window
         }
         finally
         {
-            _busy = false;
+            EndWork();
         }
     }
 
@@ -1187,9 +1356,21 @@ internal sealed partial class ScreenshotCard : Window
     /// 服务不肯做的（这一段正在做别的，VideoJobs「这一段还没做完」；压缩一次只做一段「等这一轮做完」）在第一个 await 之前就交回了，
     /// RunExport 看它已经完成、这张卡手上不记它。转 GIF 不同的段能同时做（PLAN-v43），卡被关掉时只取消这一段。
     /// </summary>
-    private void ConvertToGif(string video) => RunExport(GifService.ConvertAsync(video), () => GifService.Cancel(video));
+    private void ConvertToGif(string video)
+    {
+        if (Exists(video))
+        {
+            RunExport(GifService.ConvertAsync(video), () => GifService.Cancel(video));
+        }
+    }
 
-    private void Compress(string video) => RunExport(CompressionService.CompressAsync(video), CompressionService.Cancel);
+    private void Compress(string video)
+    {
+        if (Exists(video))
+        {
+            RunExport(CompressionService.CompressAsync(video), CompressionService.Cancel);
+        }
+    }
 
     private async void RunExport(Task task, Action cancel)
     {
@@ -1240,7 +1421,7 @@ internal sealed partial class ScreenshotCard : Window
     /// <summary>录制卡的「拷贝」：把文件本身放进剪贴板（在资源管理器、聊天软件里能直接粘贴）。</summary>
     private void CopyFile()
     {
-        if (_file is null)
+        if (_file is null || !Exists(_file))
         {
             return;
         }
@@ -1281,7 +1462,7 @@ internal sealed partial class ScreenshotCard : Window
 
             if (_savedPath is { } saved)
             {
-                main.Add((T("在资源管理器中显示"), true, () => NoticeActions.RevealInExplorer(saved), false));
+                main.Add((T("在资源管理器中显示"), true, () => Reveal(saved), false));
             }
 
             if (ShotHistory.IsOn)
@@ -1308,10 +1489,10 @@ internal sealed partial class ScreenshotCard : Window
             if (_kind == ShotKind.Video)
             {
                 // 修剪首尾（PLAN-v43 R225，mac 第七轮体检 N5）
-                main.Add((T("修剪…"), true, () => _ = VideoTrimWindow.ShowAsync(file, showCard: true), false));
+                main.Add((T("修剪…"), true, () => Trim(file), false));
             }
 
-            main.Add((T("在资源管理器中显示"), true, () => NoticeActions.RevealInExplorer(file), false));
+            main.Add((T("在资源管理器中显示"), true, () => Reveal(file), false));
             if (ShotHistory.IsOn)
             {
                 main.Add((T("在历史里看"), true, ShotHistoryWindow.ShowWindow, false));
@@ -1324,8 +1505,21 @@ internal sealed partial class ScreenshotCard : Window
         return sections;
     }
 
+    private static void Trim(string file)
+    {
+        if (Exists(file))
+        {
+            _ = VideoTrimWindow.ShowAsync(file, showCard: true);
+        }
+    }
+
     private void Recycle(string file)
     {
+        if (!Exists(file))
+        {
+            return;
+        }
+
         if (LauncherOpeners.Recycle(file) is { } problem)
         {
             NoticeHost.Show(T("没能移到回收站"), problem, NoticeTone.Error);
@@ -1408,6 +1602,11 @@ internal sealed partial class ScreenshotCard : Window
     /// </summary>
     private async Task ShareAsync()
     {
+        if (_file is not null && !Exists(_file))
+        {
+            return;
+        }
+
         _sharedUntil = Environment.TickCount64 + 60_000;
         _hideTimer.Stop();
         var path = _file ?? (_savedPath is { } saved && File.Exists(saved) ? saved : await TemporaryPngAsync());

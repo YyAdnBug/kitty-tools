@@ -18,6 +18,7 @@ using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Effects;
 using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.UI.Xaml.Media;
+using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
 using Windows.UI;
 using Windows.Win32;
@@ -107,7 +108,7 @@ internal sealed partial class ShotToss
             using var stream = new InMemoryRandomAccessStream();
             await stream.WriteAsync(png.AsBuffer());
             stream.Seek(0);
-            var image = await CanvasBitmap.LoadAsync(CanvasDevice.GetSharedDevice(), stream, 96);
+            var image = await DecodeAsync(stream, PngInfo.Size(png), from);
             var toss = new ShotToss(image, from, scale, target, landed, glide);
             if (!toss.Ensure())
             {
@@ -124,6 +125,30 @@ internal sealed partial class ShotToss
             Log.Warn($"shot-toss.start-failed {ex.GetType().Name} {ex.HResult:X8}");
             return null;
         }
+    }
+
+    /// <summary>
+    /// 解开要飞的图。比选区长的（长截图）只解开头选区那个比例的一截：飞的就是它（mac visiblePart），整张解开又慢，太长的显卡也收不下。
+    /// </summary>
+    private static async Task<CanvasBitmap> DecodeAsync(IRandomAccessStream stream, (int Width, int Height)? size, PixelBounds from)
+    {
+        var device = CanvasDevice.GetSharedDevice();
+        var (width, height) = size ?? (0, 0);
+        var rows = from.Width > 0 ? (int)Math.Round(width * (double)from.Height / from.Width) : height;
+        if (rows <= 0 || rows >= height)
+        {
+            return await CanvasBitmap.LoadAsync(device, stream, 96);
+        }
+
+        var decoder = await BitmapDecoder.CreateAsync(stream);
+        using var top = await decoder.GetSoftwareBitmapAsync(
+            BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied,
+            new BitmapTransform { Bounds = new BitmapBounds { X = 0, Y = 0, Width = (uint)width, Height = (uint)rows } },
+            ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
+        // 画的时候按像素取，图自己记的 DPI 不算
+        top.DpiX = 96;
+        top.DpiY = 96;
+        return CanvasBitmap.CreateFromSoftwareBitmap(device, top);
     }
 
     /// <summary>交接好了（绳子上那张这一帧已经摆出来）：当场藏掉、放掉。</summary>

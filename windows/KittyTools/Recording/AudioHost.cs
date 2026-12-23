@@ -402,6 +402,7 @@ internal static class AudioHost
         _diskTimer = null;
         IsArmed = false;
         DropEscape();
+        var hud = FlightStart();
         AudioHud.Hide();
         var path = recorder.Stop();
         recorder.Dispose();
@@ -417,20 +418,40 @@ internal static class AudioHost
         }
 
         Log.Info($"audio.saved {Path.GetFileName(path)} size={new FileInfo(path).Length}");
-        _ = ShotHistory.RecordFileAsync(path, Core.ShotKind.Audio);
-        _ = ShowCardAsync(path, envelope);
-        // 不再自己弹资源管理器（PLAN-v8 H14）：提示上给「在资源管理器中显示」「打开」。
         // 同 mac（RecorderRules.ResultText）：正常停「已保存录音 · 文件名 · 时长」，中途出事「已保存已录的部分 · 原因 · 时长」（警告）
         var (title, detail, warning) = RecorderRules.ResultText(false, Path.GetFileName(path), reason, lostMicrophone, clock);
-        NoticeHost.Show(title, detail, warning ? NoticeTone.Warning : NoticeTone.Normal,
-            NoticeActions.Reveal(path), NoticeActions.Open(path));
+        _ = LandAsync(path, envelope, hud, title, detail, warning);
     }
 
-    /// <summary>录音卡：图是这一段的波形（mac 录音卡的 poster，Waveform）；画不出来就照旧是麦克风图标 + 文件名。</summary>
-    private static async Task ShowCardAsync(string path, float[] envelope)
+    /// <summary>
+    /// 记进截图历史、停成录音卡：图是这一段的波形（mac 录音卡的 poster，Waveform；画不出来卡片上只有时长和记号），从控制条那里飞到角落。
+    /// 飞过去的、正常停的不再出提示：存到哪写在卡片的角标上（mac landRecording）；中途出事的照样说。
+    /// </summary>
+    private static async Task LandAsync(string path, float[] envelope, PixelBounds? hud, string title, string detail, bool warning)
     {
-        var poster = await Waveform.PosterAsync(envelope);
-        ScreenshotCard.ShowFile(path, Core.ShotKind.Audio, poster);
+        var flew = await ScreenshotCard.LandAsync(path, Core.ShotKind.Audio, hud, await Waveform.PosterAsync(envelope));
+        if (!flew || warning)
+        {
+            // 不再自己弹资源管理器（PLAN-v8 H14）：提示上给「在资源管理器中显示」「打开」。
+            NoticeHost.Show(title, detail, warning ? NoticeTone.Warning : NoticeTone.Normal,
+                NoticeActions.Reveal(path), NoticeActions.Open(path));
+        }
+    }
+
+    /// <summary>录音卡从哪儿飞（mac AudioRecorder.flightStart）：控制条正中，控制条那么高、波形图的宽高比。收起控制条之前问。</summary>
+    private static PixelBounds? FlightStart()
+    {
+        var hud = AudioHud.HandleForProbe;
+        if (hud == IntPtr.Zero ||
+            !Windows.Win32.PInvoke.GetWindowRect(new Windows.Win32.Foundation.HWND(hud), out var bar))
+        {
+            return null;
+        }
+
+        var height = bar.bottom - bar.top;
+        var width = (int)Math.Round(height * ShelfCardRules.AudioSize.Width / ShelfCardRules.AudioSize.Height);
+        var left = (bar.left + bar.right - width) / 2;
+        return new PixelBounds(left, bar.top, left + width, bar.bottom);
     }
 
     /// <summary>上次录音闪退：把临时分段 MP4 重封装成 .m4a 并提示（R28，照 R23）。</summary>

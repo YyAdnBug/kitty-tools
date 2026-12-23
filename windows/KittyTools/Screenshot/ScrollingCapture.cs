@@ -124,6 +124,7 @@ internal static class ScrollingCapture
 
         NoteDeck.Suspend(NoteDeck.Suspension.UnlessPinned);
         PinHost.StepAside(rect);
+        ScreenshotCard.DismissCovering(rect);
         _screen = screen;
         _rect = rect;
         _canvas = null;
