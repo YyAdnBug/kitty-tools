@@ -6146,9 +6146,7 @@ internal sealed partial class SettingsWindow : Window
         ? "general"
         : Features.ForHotKey(action) switch
         {
-            Feature.Clipboard => "clipboard",
-            // 片段是插件（PLAN-v48），颜色照旧和剪贴板一样（mac HotKeyAction.color；「snippets」归哪一色在 Theme.Family.For）
-            Feature.Snippets => "snippets",
+            Feature.Clipboard or Feature.Snippets => "clipboard",
             Feature.Launcher => "launcher",
             Feature.Translate => "translate",
             Feature.StatusScreen => "statusScreen",
@@ -6198,9 +6196,8 @@ internal sealed partial class SettingsWindow : Window
     internal static string FamilyForPage(string tag) => tag switch
     {
         "hotkeys" or "shortcuts" => "shortcut",
-        "clipboard" => "clipboard",
-        // 片段是插件（mac 0.12.0），颜色照旧和剪贴板一样（归哪一色在 Theme.Family.For）
-        "snippets" => "snippets",
+        // 片段是剪贴板库里的东西：用剪贴板的家族色（同 mac；0.12.0 起它是插件，颜色不变）
+        "clipboard" or "snippets" => "clipboard",
         "translate" => "translate",
         "launcher" => "launcher",
         "screenshot" or "record" => "capture",
