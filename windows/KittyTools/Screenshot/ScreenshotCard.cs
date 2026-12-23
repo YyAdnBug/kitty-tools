@@ -1135,9 +1135,9 @@ internal sealed partial class ScreenshotCard : Window
     }
 
     /// <summary>
-    /// 改标注（PLAN-v11 F4，mac X7）：截图历史里有这一条就照历史里双击的那条路打开（截图遮罩 / 长图标注窗口），改完存回同一条；
-    /// 没有（历史关着、还没记成）就对着这张图开长图标注窗口、不回写（复查 C7，原来只说「还没记进截图历史」）。
-    /// 开成了卡片收起（免得盖在遮罩上、被拍进冻结画面）；正在改的那张改过了不开、卡片留着（mac E11，被拒时它负责提示并提到前面）。
+    /// 改标注（PLAN-v11 F4，mac X7）：开标注窗口。截图历史里有这一条就照历史里双击的那条路，改完存回同一条；
+    /// 没有（历史关着、还没记成）就对着这张图开、不回写（复查 C7，原来只说「还没记进截图历史」）。
+    /// 开成了卡片收起（免得被拍进底下那帧画面）；正在改的那张改过了不开、卡片留着（mac E11，被拒时它负责提示并提到前面）。
     /// </summary>
     private async void EditAnnotations()
     {
@@ -1153,7 +1153,6 @@ internal sealed partial class ScreenshotCard : Window
             return;
         }
 
-        // ponytail: 没记进历史的用长图标注窗口开（它收 historyId: null、存的是新的一份）；要像 mac 那样在截图遮罩上开，得 ScreenshotSession 给一个收 PNG 的入口
         if (await ImageCodec.PngToBgraAsync(png) is not { } image || _closed)
         {
             return;

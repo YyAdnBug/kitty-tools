@@ -1,4 +1,4 @@
-// PLAN-v11 第 7 批：标注里的「裁剪」（F11）——算不算裁剪、裁剪框换成像素、按像素裁 BGRA；裁剪框怎么拖、长图标注的缩放（PLAN-v50）。
+// PLAN-v11 第 7 批：标注里的「裁剪」（F11）——裁剪框换成像素、按像素裁 BGRA；裁剪框怎么拖、长图标注的缩放（PLAN-v50）。
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -7,20 +7,6 @@ namespace KittyTools.Tests;
 [TestClass]
 public sealed class PlanV11Batch7Tests
 {
-    [TestMethod]
-    public void CropMustSitInsideAndBeSmaller()
-    {
-        var original = new RectD(100, 50, 400, 300);
-        Assert.IsTrue(ImageCrop.IsCropOf(new RectD(120, 60, 200, 100), original));
-        // 只裁掉一条边
-        Assert.IsTrue(ImageCrop.IsCropOf(new RectD(100, 50, 400, 250), original));
-        // 一样大（差不到半个像素）不算
-        Assert.IsFalse(ImageCrop.IsCropOf(new RectD(100.2, 50, 399.9, 300), original));
-        // 伸到原图外面（框了别的范围）不算
-        Assert.IsFalse(ImageCrop.IsCropOf(new RectD(90, 60, 200, 100), original));
-        Assert.IsFalse(ImageCrop.IsCropOf(new RectD(300, 60, 250, 100), original));
-    }
-
     [TestMethod]
     public void ClampRoundsAndStaysInside()
     {

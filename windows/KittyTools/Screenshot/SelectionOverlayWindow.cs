@@ -255,17 +255,9 @@ internal sealed partial class SelectionOverlayWindow : Window
     /// <summary>R33 截图自检用。</summary>
     internal IntPtr Handle => WinRT.Interop.WindowNative.GetWindowHandle(this);
 
-    /// <summary>截图历史「改标注」（PLAN-v8 第 3 批）：摆上当初的标注接着改。</summary>
-    internal void LoadAnnotations(IEnumerable<Annotation> annotations)
-    {
-        _document.Load(annotations);
-        _opened = _document.Items;
-        UpdateToolbarChrome();
-        _canvas.Invalidate();
-    }
-
-    /// <summary>截图历史（PLAN-v8）：现在画着的标注，坐标换成选区里的像素。</summary>
-    /// <summary>存进截图历史的标注：马赛克不在里面，它直接打进存下的原图（OriginalForHistory，第四轮体检 E6）。</summary>
+    /// <summary>
+    /// 存进截图历史的标注（PLAN-v8），坐标换成选区里的像素：马赛克不在里面，它直接打进存下的原图（OriginalForHistory，第四轮体检 E6）。
+    /// </summary>
     internal List<ShotAnnotationData> AnnotationsForHistory()
     {
         var origin = _session.Selection;
@@ -375,13 +367,6 @@ internal sealed partial class SelectionOverlayWindow : Window
     /// <summary>画了标注，或正在输入还没收下的字：会把它们清掉的操作都不做（mac hasAnnotations）。</summary>
     internal bool HasAnnotations
         => _document.Items.Count > 0 || !string.IsNullOrWhiteSpace(_textEditor?.Text);
-
-    /// <summary>打开时就有的标注（截图历史「改标注」摆上的）：没动过它们就算没改过（PLAN-v29 S8，mac U7 opened）。</summary>
-    private IReadOnlyList<Annotation> _opened = Array.Empty<Annotation>();
-
-    /// <summary>改过没有：标注和打开时不一样、或正打着字（mac isChanged）。新截的就是 HasAnnotations。</summary>
-    internal bool IsChanged
-        => !string.IsNullOrWhiteSpace(_textEditor?.Text) || !_document.Items.SequenceEqual(_opened);
 
     public FrozenScreen Screen => _screen;
 
@@ -909,14 +894,6 @@ internal sealed partial class SelectionOverlayWindow : Window
             actions.Children.Add(CaretPair(
                 save, ShotButton(Glyphs.ChevronDown, T("更多存储选项"), T("更多存储选项"), "saveAs"), T("存储选项"), SaveEntries));
             actions.Children.Add(Separator());
-        }
-
-        if (_session.Mode != ScreenshotMode.Record && _session.IsEditingHistory)
-        {
-            // 从截图历史打开改标注：✕ 左边多一颗「完成」，只存回历史、不出图（PLAN-v29 S8，mac 0.10.1 U7）
-            var finish = ToolbarButton(Glyphs.SaveToHistory, T("完成：标注存回截图历史，不出图"), T("完成"));
-            finish.Click += Act(() => _ = _session.SaveToHistoryAsync());
-            actions.Children.Add(finish);
         }
 
         var close = ToolbarButton(Glyphs.Close, T("取消（Esc）"), T("取消"));
@@ -1606,12 +1583,12 @@ internal sealed partial class SelectionOverlayWindow : Window
     }
 
     /// <summary>
-    /// 退出截图；改过标注时最后一下 Esc / 工具栏 ✕ 先上膛（PLAN-v26 S5，照 mac 0.10.1 E8）：顶上说「再按一次放弃这些标注」，
-    /// 2 秒内再按一次才退出。上膛记在会话上（几块屏共用）。从历史打开、一笔没改的一下就关（PLAN-v29 S8，mac U7 isChanged）。
+    /// 退出截图；画着标注时最后一下 Esc / 工具栏 ✕ 先上膛（PLAN-v26 S5，照 mac 0.10.1 E8）：顶上说「再按一次放弃这些标注」，
+    /// 2 秒内再按一次才退出。上膛记在会话上（几块屏共用）。
     /// </summary>
     private void FinishOrArm()
     {
-        if (IsChanged && !_session.DiscardArmed)
+        if (HasAnnotations && !_session.DiscardArmed)
         {
             _session.ArmDiscard();
             Flash(T("再按一次放弃这些标注"), 1500);

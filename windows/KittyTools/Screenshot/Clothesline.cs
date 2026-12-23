@@ -1710,7 +1710,7 @@ internal static partial class Clothesline
                 break;
             case ShelfCommand.Edit:
             case ShelfCommand.Open:
-                // 改标注要开截图遮罩 / 长图标注窗口：先收起，免得盖在上面
+                // 改标注要开标注窗口：先收起，免得盖在上面
                 Hide(animated: false);
                 ShotHistoryWindow.Open(item);
                 break;

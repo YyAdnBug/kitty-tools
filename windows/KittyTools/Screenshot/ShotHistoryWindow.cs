@@ -1392,7 +1392,7 @@ internal sealed partial class ShotHistoryWindow : Window
         _ = VideoTrimWindow.ShowAsync(file, showCard: onLine);
     }
 
-    /// <summary>双击：截图的改标注（截图遮罩里接着改，改完回写这一条）；录制的用默认程序打开。</summary>
+    /// <summary>双击：截图的改标注（开标注窗口，改完回写这一条）；录制的用默认程序打开。</summary>
     internal static void Open(ShotItem item)
     {
         if (!ShotHistoryRules.IsRecording(item.Kind))

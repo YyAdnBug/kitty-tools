@@ -51,18 +51,6 @@ public static class ImageCrop
         return RectD.FromLtrb(left, top, right, bottom);
     }
 
-    /// <summary>
-    /// candidate 整个落在 original 里面、又比它小（差半个像素以上）：从历史打开的那张被裁小了，回写同一条。
-    /// 一样大、或者有一边伸到原图外面（框了别的范围）都不算。
-    /// </summary>
-    public static bool IsCropOf(RectD candidate, RectD original, double tolerance = 0.5)
-    {
-        var inside = candidate.X >= original.X - tolerance && candidate.Y >= original.Y - tolerance &&
-                     candidate.Right <= original.Right + tolerance && candidate.Bottom <= original.Bottom + tolerance;
-        var smaller = candidate.Width < original.Width - tolerance || candidate.Height < original.Height - tolerance;
-        return inside && smaller && candidate.Width >= 1 && candidate.Height >= 1;
-    }
-
     /// <summary>裁剪框换成整数像素（四舍五入）并夹进 width × height 的图里；至少 1 × 1。</summary>
     public static CropRect Clamp(RectD rect, int width, int height)
     {
