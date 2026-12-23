@@ -63,6 +63,7 @@ public sealed partial class ClipboardPanel : UserControl
     /// </summary>
     private (Action<ClipboardStore> Remember, bool Fresh, uint Sequence)? _pendingCopy;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _keyHintTimer;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _idleCommit;
     private ClipScope _scope = ClipScope.All;
     /// <summary>这一次呼出的样子（OnShown 时按剪贴板、片段两个开关定，PLAN-v29 C1）。</summary>
     private ClipPanelMode _mode = ClipPanelMode.Both;
@@ -112,6 +113,17 @@ public sealed partial class ClipboardPanel : UserControl
         _keyHintTimer.Interval = TimeSpan.FromMilliseconds(150);
         _keyHintTimer.IsRepeating = false;
         _keyHintTimer.Tick += (_, _) => SetKeyHints(true);
+        _idleCommit = DispatcherQueue.CreateTimer();
+        _idleCommit.Interval = TimeSpan.FromMinutes(2);
+        _idleCommit.IsRepeating = false;
+        _idleCommit.Tick += (_, _) =>
+        {
+            if (_active && _pinned && !_dialogs.IsOpen)
+            {
+                Store?.CommitDeletion();
+            }
+        };
+        AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => NoteActivity()), handledEventsToo: true);
 
         ListHost.Children.Insert(0, _list);
         ListHost.Children.Add(_palette.Scrim);
@@ -253,7 +265,8 @@ public sealed partial class ClipboardPanel : UserControl
         Current = this;
         _active = true;
         _shiftHeld = false;
-        _pinned = false;
+        // 上次固定着就还固定着（mac clipboardHideOnUnfocus）；图钉照它画，不出「已固定」那句
+        _pinned = SettingsService.Current.ClipboardPinned;
         // 外观可能在收起期间换过：底栏按钮按新颜色重建一次。
         _footerActions = string.Empty;
         Footer.HideNotice();
@@ -387,6 +400,7 @@ public sealed partial class ClipboardPanel : UserControl
         _active = false;
         ClipIcons.AppIconMissing -= OnAppIconMissing;
         _keyHintTimer.Stop();
+        _idleCommit.Stop();
         _showKeyHints = false;
         _shiftHeld = false;
         Footer.HideNotice();
@@ -421,6 +435,19 @@ public sealed partial class ClipboardPanel : UserControl
         }
 
         _pendingCopy = null;
+    }
+
+    /// <summary>
+    /// 面板里有动静（按键、点按、能撤销的改动、拨图钉、关对话框）：重新计时。删掉的平时等收起才真删，固定着的面板能开几个小时——这期间片段和收藏的
+    /// 同步一直被跳过（ClipboardStore.SyncBusy），闪退的话删掉的还会回来；所以固定着闲够 2 分钟就提交一次，之后那几条 Ctrl+Z 撤不回（mac noteActivity）。
+    /// </summary>
+    private void NoteActivity()
+    {
+        _idleCommit.Stop();
+        if (_active && Store?.CanUndo == true)
+        {
+            _idleCommit.Start();
+        }
     }
 
     /// <summary>新的字、合成的几条记不记进历史（mac remember）：暂停记录时、只剩片段时（剪贴板关着，PLAN-v29 C1）不记。</summary>
@@ -916,6 +943,7 @@ public sealed partial class ClipboardPanel : UserControl
     public void SetPinned(bool pinned)
     {
         _pinned = pinned;
+        NoteActivity();
         UpdateFooter();
         ShowPanelNotice(pinned ? T("已固定") : T("已取消固定"));
         // 点底栏图钉时焦点在按钮上（按钮也刚被重建掉）：还给搜索框。
@@ -1656,6 +1684,7 @@ public sealed partial class ClipboardPanel : UserControl
     /// </summary>
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        NoteActivity();
         _cardKeyEaten = false;
         _dialogKey = _dialogs.IsOpen && !_dialogs.IsConfirmingClear;
         _wasEmpty = SearchBox.Text.Length == 0;
@@ -2482,6 +2511,7 @@ public sealed partial class ClipboardPanel : UserControl
     /// </summary>
     private void ShowUndo(string text)
     {
+        NoteActivity();
         var covered = _quickLook?.IsOpen == true;
         Footer.ShowNotice(text, T("撤销"), UndoDelete, success: false, actionKey: "Ctrl+Z",
             spoken: covered ? string.Empty : T("{0}，按 Ctrl+Z 撤销", text));
@@ -3726,6 +3756,7 @@ public sealed partial class ClipboardPanel : UserControl
         {
             HeightRequested?.Invoke(ContentHeightDip, !_cards);
             FocusSearch();
+            NoteActivity();
         }
     }
 

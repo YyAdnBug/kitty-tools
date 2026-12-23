@@ -10,4 +10,10 @@ internal sealed partial class Settings
     /// 卡片样式的顶栏一直有这一排，不看它。每次打开面板时按它摆。
     /// </summary>
     public bool ClipboardListTabs { get; set; }
+
+    /// <summary>
+    /// 剪贴板面板固定着：点别处不收起（底栏图钉 / Ctrl+P），下次呼出、重开都还是这样（mac clipboardHideOnUnfocus，那边存的是反过来的）。
+    /// 只留在这台电脑：不导出、不同步（同翻译浮窗的 TranslatePinned）。
+    /// </summary>
+    public bool ClipboardPinned { get; set; }
 }

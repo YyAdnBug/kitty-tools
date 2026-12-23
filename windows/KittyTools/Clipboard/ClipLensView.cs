@@ -83,10 +83,10 @@ internal static class ClipLensView
     }
 
     /// <summary>
-    /// 代码 / JSON：从第一个命中那一行的上一行开始，最多 maxLines 行、每行前 300 字。放大卡里（height 0）不渐隐、字放大、能选中。
+    /// 代码 / JSON：从第一个命中那一行的上一行开始，最多 10 行、每行前 300 字。一行一格：长的折行，行号对着它的第一行（mac CodeLens）——
+    /// 一行压成的 JSON 折着往下看，不是只看得到开头一截。
     /// </summary>
-    public static FrameworkElement Code(
-        string text, bool json, string query, double height, int maxLines = 10, double fontSize = Theme.Size.Code, bool selectable = false)
+    public static FrameworkElement Code(string text, bool json, string query, double height)
     {
         var source = text.Length > 20_000 ? text[..20_000] : text;
         var lines = source.Replace("\r\n", "\n").Split('\n');
@@ -96,45 +96,77 @@ internal static class ClipLensView
             first = Math.Max(0, source[..hits[0].Start].Count(ch => ch == '\n') - 1);
         }
 
-        var shown = lines.Skip(first).Take(maxLines).Select(line => line.Length > 300 ? line[..300] : line).ToList();
-        var joined = string.Join('\n', shown);
+        var shown = lines.Skip(first).Take(10).Select(line => line.Length > 300 ? line[..300] : line).ToList();
         var digits = (first + shown.Count).ToString().Length;
-
         var grid = new Grid { ColumnSpacing = 10 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(digits * Math.Ceiling(fontSize * 0.6) + 2) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(digits * Math.Ceiling(Theme.Size.Code * 0.6) + 2) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var numbers = new TextBlock
+        // 每一段字的颜色：底部渐隐要照排好以后的位置重新算
+        var inks = new List<(FrameworkElement Row, Color Color, Action<Brush> Paint)>();
+        var rows = new List<TextBlock>();
+        foreach (var line in shown)
         {
-            Text = string.Join('\n', Enumerable.Range(first + 1, shown.Count)),
-            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-            FontSize = Theme.Size.Caption,
-            LineHeight = Math.Round(fontSize * 4 / 3),
-            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-            TextAlignment = TextAlignment.Right,
-            Foreground = Fading(TertiaryInk, height),
-        };
-        grid.Children.Add(numbers);
-
-        var code = new TextBlock
-        {
-            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-            FontSize = fontSize,
-            LineHeight = Math.Round(fontSize * 4 / 3),
-            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-            TextWrapping = TextWrapping.NoWrap,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            IsTextSelectionEnabled = selectable,
-        };
-        foreach (var (start, length, kind) in ClipPreviewRules.Highlight(joined, json))
-        {
-            code.Inlines.Add(SyntaxRun(joined.Substring(start, length), kind, Fading(SyntaxColor(kind), height)));
+            var row = rows.Count;
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var number = CodeLine(Theme.Size.Caption);
+            number.Text = (first + row + 1).ToString();
+            number.TextAlignment = TextAlignment.Right;
+            number.Foreground = new SolidColorBrush(TertiaryInk);
+            inks.Add((number, TertiaryInk, brush => number.Foreground = brush));
+            var code = CodeLine(Theme.Size.Code);
+            code.TextWrapping = TextWrapping.Wrap;
+            Grid.SetRow(number, row);
+            Grid.SetRow(code, row);
+            Grid.SetColumn(code, 1);
+            grid.Children.Add(number);
+            grid.Children.Add(code);
+            rows.Add(code);
         }
 
-        Highlight(code, joined, query);
-        Grid.SetColumn(code, 1);
-        grid.Children.Add(code);
+        // 整段一起着色（跨行的注释、字符串才认得出），再按换行分到各行
+        var joined = string.Join('\n', shown);
+        var at = 0;
+        foreach (var (start, length, kind) in ClipPreviewRules.Highlight(joined, json))
+        {
+            var parts = joined.Substring(start, length).Split('\n');
+            for (var part = 0; part < parts.Length; part++)
+            {
+                at += part > 0 ? 1 : 0;
+                if (parts[part].Length > 0)
+                {
+                    var run = SyntaxRun(parts[part], kind, new SolidColorBrush(SyntaxColor(kind)));
+                    rows[at].Inlines.Add(run);
+                    inks.Add((rows[at], SyntaxColor(kind), brush => run.Foreground = brush));
+                }
+            }
+        }
+
+        for (var row = 0; row < rows.Count; row++)
+        {
+            Highlight(rows[row], shown[row], query);
+        }
+
+        // 折成几行要排完才知道：落进底下 12 里的那几行换成渐隐的字色，坐标按每行自己的左上角算；拖宽了重新折也重新算
+        grid.SizeChanged += (_, _) =>
+        {
+            foreach (var (row, color, paint) in inks)
+            {
+                var top = row.ActualOffset.Y;
+                paint(top < height && top + row.ActualHeight > height - FadeHeight ? Fading(color, height - top) : new SolidColorBrush(color));
+            }
+        };
         return grid;
     }
+
+    /// <summary>代码里的一行（行号或正文）：等宽、行高 16、贴着格子的顶。</summary>
+    private static TextBlock CodeLine(double fontSize) => new()
+    {
+        FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+        FontSize = fontSize,
+        LineHeight = Math.Round(Theme.Size.Code * 4 / 3),
+        LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+        VerticalAlignment = VerticalAlignment.Top,
+    };
 
     /// <summary>
     /// 把一整段代码 / JSON 换成一段段带颜色的字（放大预览、卡片样式的卡，mac SyntaxHighlight）：只着前 2 万字，后面的照原色。字一个不差，

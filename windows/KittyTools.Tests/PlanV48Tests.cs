@@ -205,4 +205,30 @@ public sealed class PlanV48Tests
         Assert.AreEqual("ClipboardListTabs", key.Field);
         Assert.AreEqual("clipboard.listTabs", SettingsIndex.Items.Single(item => item.Title == "搜索框右边显示收藏和收藏夹").Id);
     }
+
+    // ---- 浮起的菜单多高
+
+    /// <summary>超过 8.5 行时截在某一行的一半，有分节线也露出半行（mac menuHeightShowsHalfRow；分节线那边 8.5，这边 9）。</summary>
+    [TestMethod]
+    public void MenuHeightShowsHalfRow()
+    {
+        const double row = PaletteLayout.RowHeight;
+        var plain = new int[12];
+        Assert.AreEqual(row * 8.5, PaletteLayout.Height(plain));
+        Assert.AreEqual(row * 3, PaletteLayout.Height(plain[..3]));
+        Assert.AreEqual(row, PaletteLayout.Height(Array.Empty<int>()));
+        var sectioned = Enumerable.Range(0, 12).Select(index => index / 3).ToArray();
+        Assert.AreEqual(row * 6 + 9, PaletteLayout.Height(sectioned[..6]));
+        // 8 行 + 2 条分节线 = 242 > 238：第 8 行只露一半
+        Assert.AreEqual(row * 7 + 9 * 2 + row / 2, PaletteLayout.Height(sectioned));
+        // 8 行后接分节线：第 9 行从 233 开始，半行到 247 超了 238，截在第 8 行的一半
+        Assert.AreEqual(row * 7 + row / 2, PaletteLayout.Height(Enumerable.Range(0, 12).Select(index => index < 8 ? 0 : 1).ToArray()));
+        for (var split = 1; split < 12; split++)
+        {
+            Assert.IsTrue(PaletteLayout.Height(Enumerable.Range(0, 12).Select(index => index < split ? 0 : 1).ToArray()) <= row * 8.5);
+        }
+
+        // 子列表：「‹ 标题」和它下面的线（37）连同滚动区不比第一级高
+        Assert.IsTrue(PaletteLayout.Height(plain, header: true) + row + 9 <= row * 8.5);
+    }
 }

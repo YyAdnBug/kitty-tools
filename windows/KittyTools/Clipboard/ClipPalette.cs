@@ -45,10 +45,10 @@ internal sealed record PaletteItem(
 
 internal sealed partial class ClipPalette : Grid
 {
-    public const double RowHeight = 28;
+    public const double RowHeight = PaletteLayout.RowHeight;
 
-    /// <summary>最多露出 8.5 行（看得出下面还有）。</summary>
-    public const double MaxListHeight = RowHeight * 8.5;
+    /// <summary>最多露出 8.5 行（看得出下面还有）；这一次实际多高看 PaletteLayout.Height。</summary>
+    public const double MaxListHeight = PaletteLayout.MaxHeight;
 
     private readonly StackPanel _rows = new();
     private readonly ScrollViewer _scroll;
@@ -380,7 +380,18 @@ internal sealed partial class ClipPalette : Grid
         Render();
         _selected = Math.Max(0, _shown.IndexOf(parent));
         Render();
+        // 进去的那一行可能在下面：滚到看得见（mac）
+        UpdateLayout();
+        ApplySelection(bringIntoView: true);
+        FadeLevel();
         return true;
+    }
+
+    /// <summary>进出子列表：换上来的这一级淡进来（mac 交叉淡变）；打字过滤不带。</summary>
+    private void FadeLevel()
+    {
+        Motion.FadeIn(_rows, MotionCurves.FadeInSeconds);
+        Motion.FadeIn(_header, MotionCurves.FadeInSeconds);
     }
 
     /// <summary>进出子列表时过滤词清空（搜索框跟着清）。</summary>
@@ -394,6 +405,7 @@ internal sealed partial class ClipPalette : Grid
         _selected = 0;
         FilterReset?.Invoke();
         Render();
+        FadeLevel();
     }
 
     private void Render()
@@ -425,11 +437,11 @@ internal sealed partial class ClipPalette : Grid
             _header.Children.Add(Separator());
         }
 
-        // 子列表少给 1.5 行（「‹ 标题」和它下面的线），整个菜单不比第一级高（mac height(header:)）
-        _scroll.MaxHeight = _parent is null ? MaxListHeight : MaxListHeight - RowHeight * 1.5;
+        _scroll.MaxHeight = PaletteLayout.Height(_shown.Select(item => item.Section).ToList(), header: _parent is not null);
 
-        // 这一级里有能勾的（筛选面板、收藏夹列表，或者哪一项勾着）：每行前面留 12 的勾选列（mac checkable）
-        var checkable = Kind == "filter" || Kind == "groups" || level.Any(item => item.Checked);
+        // 这一级里有能勾的（筛选面板、收藏夹列表，或者哪一项勾着）：每行前面留 12 的勾选列（mac checkable）；
+        // 「移到收藏夹 ›」一个都没勾时也留，不然勾上一个再打开整列往右缩
+        var checkable = Kind == "filter" || Kind == "groups" || _parent?.Title == T("移到收藏夹") || level.Any(item => item.Checked);
 
         var lastSection = int.MinValue;
         for (var index = 0; index < _shown.Count; index++)
@@ -612,13 +624,8 @@ internal sealed partial class ClipPalette : Grid
             grid.Children.Add(check);
         }
 
-        var icon = new FontIcon
-        {
-            Glyph = item.Glyph,
-            FontSize = 12,
-            Foreground = danger ?? Theme.PrimaryText(),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
+        // 功能图标是一串路径（启动器里「剪贴板」「菜单项」「提醒」这些行的第一项），FontIcon 会把它当字画出来：和色块里的符号走同一个
+        var icon = KindTile.Symbol(item.Glyph, 24, (danger ?? Theme.PrimaryText()) is SolidColorBrush ink ? ink.Color : ClipLensView.Ink);
         Grid.SetColumn(icon, 1);
         grid.Children.Add(icon);
         if (ClipIcons.HasAppIcon(item.IconExe))
