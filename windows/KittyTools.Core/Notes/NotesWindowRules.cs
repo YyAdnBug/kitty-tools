@@ -38,6 +38,10 @@ public static class NotesWindowRules
         _ => T("最近删除"),
     };
 
+    /// <summary>分段里的说法：「最近删除」的英文全称放不下，用短的（mac segmentTitle）。</summary>
+    public static string SegmentTitle(NotesScope scope)
+        => scope == NotesScope.Trash ? L10n.Id("notes.scope.trash.short", "最近删除") : ScopeTitle(scope);
+
     public static string FloatTitle(bool isFloating, bool hasEdge = true)
         => isFloating ? (hasEdge ? T("收回边缘") : T("取消浮动")) : T("浮在屏幕上");
 

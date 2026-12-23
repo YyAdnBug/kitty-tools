@@ -224,7 +224,19 @@ public static class NoteImages
     /// <summary>有没有令牌：先做一个便宜的判断，绝大多数没有图片的便签就此打住。</summary>
     public static bool ContainsToken(string text) => text.Contains(TokenPrefix, StringComparison.Ordinal);
 
-    public static Image? First(string text) => Matches(text) is { Count: > 0 } all ? all[0].Image : null;
+    /// <summary>正文里的第一张图：找到就停（便签墙每排一遍都问一次）。</summary>
+    public static Image? First(string text)
+    {
+        for (var at = text.IndexOf(TokenPrefix, StringComparison.Ordinal); at >= 0; at = text.IndexOf(TokenPrefix, at + 1, StringComparison.Ordinal))
+        {
+            if (Match(text, at) is { } match)
+            {
+                return match.Image;
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>正文里引用到的图片编号（清理时算「谁还被引用着」；归档的、「最近删除」里的便签都算）。</summary>
     public static HashSet<Guid> Ids(string text) => Matches(text).Select(match => match.Image.Id).ToHashSet();

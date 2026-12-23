@@ -914,7 +914,7 @@ internal sealed class NoteDeckColumnWindow : Window
                 MinWidth = 0,
                 MinHeight = 0,
                 Padding = new Thickness(0),
-                FontSize = Math.Max(10, metrics.FontSize - 1),
+                FontSize = metrics.MoreFontSize,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 CornerRadius = right ? new CornerRadius(control, 0, 0, control) : new CornerRadius(0, control, control, 0),
                 HorizontalAlignment = edgeSide,
@@ -1265,11 +1265,11 @@ internal sealed class NoteDeckPreviewWindow : Window
         Title = T("{0} 便签", Paths.ProductName);
         HudFrame.Apply(this);
         NoteDeckUi.NoOutline(WinRT.Interop.WindowNative.GetWindowHandle(this));
-        // mac 预览卡：左右 10 上下 8；标题 12 半粗墨色（右边有任务的写进度、固定的带 10 的实心图钉，次要的墨），下面摘要 11、
+        // mac 预览卡：左右 10 上下 8；标题 body 半粗墨色（右边有任务的写进度、固定的带 10 的实心图钉，次要的墨），下面摘要 caption、
         // 次要的墨、最多 4 行；纸的描边墨 14%
         _title = new TextBlock
         {
-            FontSize = 12,
+            FontSize = Theme.Size.Body,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = TextWrapping.Wrap,
@@ -1282,7 +1282,7 @@ internal sealed class NoteDeckPreviewWindow : Window
         head.Children.Add(_title);
         Grid.SetColumn(_meta, 1);
         head.Children.Add(_meta);
-        _body = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 4 };
+        _body = new TextBlock { FontSize = Theme.Size.Caption, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 4 };
         _content = new StackPanel { Spacing = 4, Children = { head, _body } };
         _paper = new Border { Padding = new Thickness(10, 8, 10, 8), BorderThickness = new Thickness(1), Child = _content };
         var root = NoteDeckUi.Root();
@@ -1347,6 +1347,13 @@ internal sealed class NoteDeckPreviewWindow : Window
             _meta.Children.Add(new FontIcon { Glyph = "\uE841", FontSize = 10, Foreground = secondary, VerticalAlignment = VerticalAlignment.Center });
         }
         AutomationProperties.SetName(_paper, _title.Text);
+        // 卡片贴着内容高（mac）：PreviewFrame 的高只用来不出面板，短的便签底下不留一大块空纸
+        _paper.Measure(new Windows.Foundation.Size(NoteDeckLayout.PreviewWidth, double.PositiveInfinity));
+        if (_paper.DesiredSize.Height > 0)
+        {
+            frame.Height = Math.Max((int)Math.Ceiling(_paper.DesiredSize.Height * frame.Width / NoteDeckLayout.PreviewWidth), 1);
+        }
+
         AppWindow.MoveAndResize(frame);
         if (!_shown)
         {

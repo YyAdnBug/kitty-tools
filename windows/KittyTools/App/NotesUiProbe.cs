@@ -48,6 +48,13 @@ internal static class NotesUiProbe
 
             var ids = Seed(store);
             report.Append($"- 示例便签 {ids.Count} 条\n");
+            // PLAN-v57 R328：再放一条带图的，墙上那张卡片顶上是缩略图
+            if (store.Images is { } pictures && !store.Book.Active.Any(note => NoteImages.First(note.Body) is not null) &&
+                (await NoteImageStore.StoreBytesAsync(await Gradient(480, 300), pictures.Directory)).Stored is { } picture)
+            {
+                store.Create(NoteImages.Token(picture.Image) + "\n正文里的第一张图放在卡片顶上", "带图的一条");
+            }
+
             await Task.Delay(800);
 
             // 快速记一条

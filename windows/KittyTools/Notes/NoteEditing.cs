@@ -63,6 +63,8 @@ internal static class NoteEditing
         {
             editor.ImagesArrived(ids);
         }
+
+        NotesWindow.ImagesArrived(ids);
     }
 
     /// <summary>这一条在哪个编辑器里开着（划词翻译、从剪贴板 / 启动器粘贴落进便签用）：拿着焦点的那个。</summary>
