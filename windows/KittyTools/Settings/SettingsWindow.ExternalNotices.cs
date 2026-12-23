@@ -48,7 +48,7 @@ internal sealed partial class SettingsWindow
         var sources = settings.ExternalSources ?? new List<ExternalSource>();
         if (sources.Count == 0)
         {
-            _content.Children.Add(SettingsUi.Card(T("还没有程序发来过提示"), string.Empty));
+            _content.Children.Add(SettingsUi.Row(new TextBlock { Text = T("还没有程序发来过提示"), Foreground = Theme.SecondaryText() }));
         }
 
         var now = DateTimeOffset.Now;

@@ -486,7 +486,8 @@ internal sealed partial class SettingsWindow
     /// </summary>
     private Button AddServiceButton(TranslateServiceStore store)
     {
-        var menu = new MenuFlyout();
+        // 「+」贴着右边：菜单往左展开（同别的列表）
+        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
         var missing = store.MissingBuiltins.ToList();
         foreach (var (title, kinds) in new[]
                  {

@@ -2903,7 +2903,7 @@ internal sealed partial class SettingsWindow : Window
         var add = new Button();
         AutomationProperties.SetName(add, T("添加搜索或快捷链接"));
         ToolTipService.SetToolTip(add, T("添加搜索或快捷链接"));
-        var addMenu = new MenuFlyout();
+        var addMenu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
         foreach (var preset in WebSearch.Presets.Where(preset => engines.All(engine => engine.Id != preset.Id)))
         {
             var item = new MenuFlyoutItem { Text = T("{0}（{1}）", WebSearch.Title(preset), preset.Keyword) };
