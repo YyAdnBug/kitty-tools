@@ -18141,6 +18141,16 @@
         }
       }
     },
+    "先退出几个菜单栏上的 App 再挪" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit a few menu bar apps first, then move it"
+          }
+        }
+      }
+    },
     "光盘映像，给虚拟机、刻录用" : {
       "localizations" : {
         "en" : {
@@ -37263,12 +37273,12 @@
         }
       }
     },
-    "把不常用的拖到双线（‖）左边，给它腾出地方" : {
+    "把不常用的收起来，给它腾出地方" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drag icons you rarely use past the double line (‖) to make room for it"
+            "value" : "Hide icons you rarely use to make room for it"
           }
         }
       }
@@ -37369,6 +37379,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Push the pointer into the chosen screen corner and pause to open Launchpad"
+          }
+        }
+      }
+    },
+    "把指针移到屏幕顶上，菜单栏出来了再挪" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move the pointer to the top of the screen, then try again when the menu bar appears"
+          }
+        }
+      }
+    },
+    "把指针移到屏幕顶上，菜单栏出来了再点" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move the pointer to the top of the screen, then try again when the menu bar appears"
           }
         }
       }
@@ -57766,12 +57796,42 @@
         }
       }
     },
+    "菜单栏放不下了，挪不动「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The menu bar is full, so %@ couldn’t be moved"
+          }
+        }
+      }
+    },
     "菜单栏正中一直留一块黑色刘海" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keeps a black notch in the middle of the menu bar"
+          }
+        }
+      }
+    },
+    "菜单栏没出来，挪不动它" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The menu bar is hidden, so it couldn’t be moved"
+          }
+        }
+      }
+    },
+    "菜单栏没出来，点不开它" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The menu bar is hidden, so it couldn’t be opened"
           }
         }
       }
@@ -64284,6 +64344,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Profiles"
+          }
+        }
+      }
+    },
+    "配置档最多 %lld 套" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can have up to %lld profiles"
           }
         }
       }

@@ -85,7 +85,7 @@ import AppKit
     if !scroll { scrollState = .init() }
     if !systemZone { setSystemZone(false) }
     if self.hover != hover || self.systemZone != systemZone { readAt = .distantPast }
-    let wasClick = self.click
+    let wasPress = self.click || self.hover
     self.hover = hover
     self.click = click
     self.scroll = scroll
@@ -94,7 +94,7 @@ import AppKit
     let global = Self.eventMask(
       hover: hover, click: click, scroll: scroll, systemZone: systemZone, commandDrag: commandDrag)
     guard !global.isEmpty else { return stop() }
-    guard monitors.isEmpty || previous != global || wasClick != click else { return }
+    guard monitors.isEmpty || previous != global || wasPress != (click || hover) else { return }
     for monitor in monitors { NSEvent.removeMonitor(monitor) }
     monitors = []
     // 回调在主线程上（AppKit 文档）；事件不出闭包，只取值
@@ -107,9 +107,10 @@ import AppKit
     {
       monitors.append(monitor)
     }
-    // 发给本 App 自己的：15–26 撑开的分隔线上的移动和滚动；Kitty 自己在前台（设置窗开着）时点菜单栏，按下只发给本 App
+    // 发给本 App 自己的：15 上撑开的分隔线上的移动、滚动和按下（按下了就不再悬停展开）；Kitty 自己在前台（设置窗开着）时点菜单栏，
+    // 按下只发给本 App
     var local = global.intersection([.mouseMoved, .scrollWheel])
-    if click { local.insert(.leftMouseDown) }
+    if click || hover { local.insert(.leftMouseDown) }
     guard !local.isEmpty else { return }
     if let monitor = NSEvent.addLocalMonitorForEvents(
       matching: local,
@@ -179,7 +180,7 @@ import AppKit
   }
 
   private func handle(_ input: Input) {
-    guard !input.synthetic, !(input.type == .leftMouseDown && input.ownWindow) else { return }
+    guard !input.synthetic else { return }
     // 默认只监听 ⌘ 拖动时，鼠标移动不需要查屏幕、菜单和窗口列表。
     if input.type == .mouseMoved && !hover && !systemZone { return }
     if input.type == .scrollWheel && !scroll { return }
@@ -193,7 +194,7 @@ import AppKit
     case .mouseMoved: moved(point, strip: strip)
     case .leftMouseDown where input.command:
       // 按住 ⌘ 按在菜单栏上：要拖图标，不算点空白处
-      guard commandDrag, strip != nil else { return }
+      guard commandDrag, strip != nil, !input.ownWindow else { return }
       commandHeld = true
       onCommandDown(point)
     case .leftMouseUp:
@@ -205,16 +206,18 @@ import AppKit
         cancelDwell()
         hoverPaused = true
       }
-      // 点下去那一刻菜单开着：这一下是去关菜单的，不算
-      guard click, let strip, Permissions.isAccessibilityTrusted, !MenuBarItems.menuIsOpen() else {
-        return
-      }
+      // 点在自家窗口上的它自己管；点在分隔线上由线的按钮管（MenuBarDividers.clicked）——26 上同一下两边都收得到，都管就展开了
+      // 又收起来，要当场看：等读完菜单，线已经缩回去、那一点成了空白（细的那条反过来：已经撑开，不当它占着）。点下去那一刻
+      // 菜单开着：这一下是去关菜单的，不算；盖着别的东西的，点的是它
       let location = NSEvent.mouseLocation
+      guard click, !input.ownWindow, let strip, Permissions.isAccessibilityTrusted,
+        !Self.isOnItem(point), !MenuBarItems.menuIsOpen(), !MenuBarItems.isCovered(location)
+      else { return }
       let at = CACurrentMediaTime()
       clicking?.cancel()
       clicking = Task { [weak self] in
         guard let self else { return }
-        let (taken, _) = await read()
+        let taken = await read()
         guard !Task.isCancelled, click else { return }
         if MenuBarSections.isEmpty(point, strip: strip, occupied: taken) {
           onEmptyClick(location, at)
@@ -257,7 +260,7 @@ import AppKit
     dwell = Task { [weak self] in
       try? await Task.sleep(for: delay)
       guard let self, !Task.isCancelled else { return }
-      let (taken, _) = await read()
+      let taken = await read()
       // 到点、读完时指针还在附近、还是空白（读的时候移走了 moved 会取消这一次；取消了的不碰 dwell：那时它可能已经是下一次的）
       defer {
         if !Task.isCancelled {
@@ -266,8 +269,9 @@ import AppKit
         }
       }
       let now = Self.pointer()
+      // 菜单开着时指针划回来的不算：展开会在菜单底下挪图标
       guard !Task.isCancelled, hover, abs(now.x - point.x) < 6, abs(now.y - point.y) < 6,
-        isCollapsed()
+        isCollapsed(), !MenuBarItems.menuIsOpen(), !MenuBarItems.isCovered(NSEvent.mouseLocation)
       else { return }
       if MenuBarSections.isEmpty(now, strip: strip, occupied: taken) { onExpand() }
     }
@@ -320,37 +324,49 @@ import AppKit
   }
 
   /// 现读一遍别的东西占着的位置和系统图标的位置（主线程外），顺手换上缓存
-  private func read() async -> (occupied: [CGRect], system: [CGRect]) {
-    let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+  private func read() async -> [CGRect] {
+    // 菜单栏上是谁的菜单：没有菜单栏的 App（面板、小工具）在前台时，还是前一个 App 的
+    let front = NSWorkspace.shared.menuBarOwningApplication?.processIdentifier
     // 前台是 Kitty 自己（设置窗开着）：它的菜单标题只能在主线程读（MenuBarItems 文件头）
     let menus =
       !(hover || click)
       ? []
       : front == getpid() ? MenuBarItems.ownMenus() : await MenuBarItems.appMenus(pid: front)
-    guard !Task.isCancelled else { return ([], []) }
-    var items: [CGRect]
+    guard !Task.isCancelled else { return [] }
+    let items: [CGRect]
     var systemItems: [CGRect] = []
     var others: [CGRect] = []
     if MenuBarTidy.usesDividers {
-      items = MenuBarItems.statusWindows()
+      // 撑开的分隔线（至少 500 点，MenuBarSections.dividerLengths）底下是空白。26 起它的窗口归控制中心，看不出是自家的，只能按宽认：
+      // 不去掉的话收着时整条都像被占着，悬停展开从来不动
+      items = MenuBarItems.statusWindows().filter { $0.width < 500 }
     } else {
       let drawn = await MenuBarItems.drawnItems(
         agent: NSRunningApplication.runningApplications(
           withBundleIdentifier: "com.apple.MenuBarAgent"
         ).first?.processIdentifier)
-      items = drawn.map(\.frame)
       systemItems = drawn.filter(\.system).map(\.frame)
+      // 系统图标报的只有图案那么宽（27.3 实测：Wi‑Fi 22 点、一格 38 点），缝里和时钟右边到屏角点下去还是它们，不算空白
+      items =
+        drawn.map(\.frame)
+        + MenuBarItems.strips().compactMap { MenuBarSections.systemZone(systemItems, strip: $0) }
       others = drawn.filter { !$0.system }.map(\.frame)
     }
-    guard !Task.isCancelled else { return ([], []) }
+    guard !Task.isCancelled else { return [] }
     otherIcons = others
     let taken =
-      MenuBarSections.replicated(menus, across: MenuBarItems.strips()) + items
+      MenuBarSections.taken(menus: menus, items: items, strips: MenuBarItems.strips())
       + MenuBarItems.notchesInAXSpace(island: island())
     occupied = taken
     system = systemItems
     readAt = .now
-    return (taken, systemItems)
+    return taken
+  }
+
+  /// 此刻点在分隔线（细的、撑开的）或图标上（15–26）。26 起每块屏的菜单栏上各有一份、窗口都归控制中心，线自己只报得出一块屏上的
+  /// 那份：照窗口列表认
+  private static func isOnItem(_ point: CGPoint) -> Bool {
+    MenuBarTidy.usesDividers && MenuBarItems.statusWindows().contains { $0.contains(point) }
   }
 
   /// 指针在辅助功能的坐标里（左上角为原点，以主屏的顶边为 0）

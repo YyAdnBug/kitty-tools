@@ -5,15 +5,16 @@
 // - 事件怎么送到（Ice 实测出来的）：按下、抬起都带图标窗口的编号（指针下的窗口、能处理的窗口、私有字段 0x33）和它的进程；按下的
 //   位置不要紧（给一个屏幕外的点），抬起的位置决定落在哪（邻居的左沿 / 右沿）。每一个先往那个进程发一个空事件，第一处拦截（只收
 //   空事件）看到它就把真事件发到会话层，第二处拦截（只听）在会话层看到这一下再发给那个进程——**全仓库第七处事件拦截**：只为这一下
-//   建、250 ms 收不到就撤，挂在主线程的 run loop 上（回调里 assumeIsolated），第一处只收空事件、只吞自己那一个，第二处只听、
+//   建、收不到就撤（最多 700 ms），挂在主线程的 run loop 上（回调里 assumeIsolated），第一处只收空事件、只吞自己那一个，第二处只听、
 //   只认自己发的那一下（mac-overlay-panel §11）。
 // - **26 起按下的位置要紧**（2026-12-22 用户 26 上点开一直说放不下；只读了 Thaw 2.x 的源码：26 起它按在落点、指针先挪过去，
-//   26 之前才按在屏幕外）：窗口归控制中心，隔着一个进程。两种按法轮着来，单数次按落点、双数次照旧按屏幕外；15 只用屏幕外。
-// - 按下、抬起各等它的窗口挪一下（最多 250 ms，26 上隔着控制中心，50 ms 不够；动了就走），松手后等邻居滑完再认落没落对
-//   （MenuBarSections.Landing）：26 上让位要滑约半秒，原来 200 ms 就认，放对了也当没成、又拖走，来回五趟最后报「挪不动」
-//   （2026-12-22 用户 26.7.4 的录屏逐帧量的）。不成重来，最多 5 次、2.5 秒
-//   （这期间指针藏着），中间对它 ⌘-点一下叫醒（照 Ice）。挪之前等修饰键、鼠标键松开，
-//   挪的时候藏指针、挪完放回原处。要辅助功能授权（插件本来就要）。
+//   不成再按在图标自己身上，26 之前才按在屏幕外）：窗口归控制中心，隔着一个进程。两种按法轮着来，单数次按落点、双数次按图标；
+//   15 只用屏幕外。
+// - 按下、抬起各等它的窗口挪一下（26 上隔着控制中心，50 ms 不够；头一趟最多 250 ms，忙着的 App 答得慢，一趟比一趟多等，最多
+//   700 ms；动了就走），松手后等邻居滑完再认落没落对（MenuBarSections.Landing）：26 上让位要滑约半秒，原来 200 ms 就认，放对了也
+//   当没成、又拖走，来回五趟最后报「挪不动」（2026-12-22 用户 26.7.4 的录屏逐帧量的）。不成重来，最多 5 次、4 秒，中间对它
+//   ⌘-点一下叫醒（照 Ice）。
+//   挪之前等修饰键、鼠标键松开，发事件的时候藏指针、发完放回原处。要辅助功能授权（插件本来就要）。
 
 import AppKit
 
@@ -35,7 +36,9 @@ import AppKit
         x: $0.frame.minX, y: top - $0.frame.maxY, width: $0.frame.width, height: $0.frame.height)
     }
     return list.compactMap { info -> MenuBarSections.StatusWindow? in
+      // 截图、录屏时窗口服务器会临时冒出图标的影子窗口（Thaw #662 记的「System Status Item Clone」）：同一个位置两扇，就认不准了
       guard (info[kCGWindowLayer as String] as? Int) == level,
+        info[kCGWindowOwnerName as String] as? String != "Window Server",
         let number = info[kCGWindowNumber as String] as? Int, number > 0,
         let id = CGWindowID(exactly: number),
         let pid = info[kCGWindowOwnerPID as String] as? pid_t,
@@ -59,7 +62,7 @@ import AppKit
   }
 
   /// 单查时直接传窗口号。把 NSNumber 数组交给 CGWindowListCreateDescriptionFromArray 会查不到窗口（#97）。
-  private static func windowInfo(_ id: CGWindowID) -> [String: Any]? {
+  static func windowInfo(_ id: CGWindowID) -> [String: Any]? {
     guard
       id != kCGNullWindowID,
       let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], id)
@@ -94,36 +97,47 @@ import AppKit
     return rect
   }
 
-  /// 把 item 挪到 neighbor 的左边 / 右边；挪成了 true（落在了那一边）。ours：邻居是自家的线、小箭头，落点要让开它的边（dropX）
+  /// 把 item 挪到 neighbor 的左边 / 右边；挪成了 true（落在了那一边）
   static func move(
     _ item: MenuBarSections.StatusWindow, to side: MenuBarSections.Side,
-    of neighbor: MenuBarSections.StatusWindow, ours: Bool
+    of neighbor: MenuBarSections.StatusWindow
   ) async -> Bool {
-    // 用户还按着修饰键、鼠标键时不动（会混进这一拖），最多等 1 秒
-    for _ in 0..<20 {
+    // 用户还按着修饰键、鼠标键时不动（会混进这一拖），最多等 3 秒：可能正在设置里拖下一格
+    for _ in 0..<60 {
       if inputReleased { break }
       try? await Task.sleep(for: .milliseconds(50))
     }
-    guard inputReleased, !Task.isCancelled else { return false }
+    let deadline = ContinuousClock.now + .seconds(4)
+    for attempt in 0..<5 where attempt == 0 || ContinuousClock.now < deadline {
+      guard inputReleased, !Task.isCancelled, current(item) != nil else { return false }
+      let sent = await hidingPointer {
+        if attempt > 0 { await wake(item) }
+        guard inputReleased, !Task.isCancelled, let current = current(neighbor) else {
+          return false
+        }
+        let target = MenuBarSections.StatusWindow(
+          id: neighbor.id, pid: neighbor.pid, frame: current)
+        await moveOnce(
+          item, to: side, of: target, pressing: pressing(attempt),
+          patience: .milliseconds(min(250 + 150 * attempt, 700)))
+        return true
+      }
+      guard sent else { return false }
+      // 不管看没看到它动都认一次落点：已经放对了的再拖一次反而拖走
+      if await landed(item, side, of: neighbor) { return true }
+    }
+    return false
+  }
+
+  /// 藏着指针发事件，发完马上放回原处、露出来：看落点还要等到一秒，那时候用户可能已经在动鼠标了，再放回去就是抢
+  private static func hidingPointer(_ post: () async -> Bool) async -> Bool {
     let pointer = CGEvent(source: nil)?.location
     CGDisplayHideCursor(CGMainDisplayID())
     defer {
       if let pointer { CGWarpMouseCursorPosition(pointer) }
       CGDisplayShowCursor(CGMainDisplayID())
     }
-    let deadline = ContinuousClock.now + .milliseconds(2500)
-    for attempt in 0..<5 where attempt == 0 || ContinuousClock.now < deadline {
-      guard inputReleased, !Task.isCancelled, current(item) != nil else { return false }
-      if attempt > 0 { await wake(item) }
-      guard inputReleased, !Task.isCancelled, let current = current(neighbor) else { return false }
-      let target = MenuBarSections.StatusWindow(id: neighbor.id, pid: neighbor.pid, frame: current)
-      await moveOnce(
-        item, to: side, of: target, inset: ours ? inset : 0, pressAtTarget: pressesAtTarget(attempt)
-      )
-      // 不管看没看到它动都认一次落点：已经放对了的再拖一次反而拖走
-      if await landed(item, side, of: neighbor) { return true }
-    }
-    return false
+    return await post()
   }
 
   private static func landed(
@@ -141,20 +155,27 @@ import AppKit
     return false
   }
 
-  /// 落点让开自家的线的边（MenuBarSections.dropX）：只在 26 起；15 上正好按边一直是对的
+  /// 落点让开邻居的边（MenuBarSections.dropX）：只在 26 起；15 上正好按边一直是对的
   private static var inset: CGFloat {
     if #available(macOS 26, *) { 1 } else { 0 }
   }
 
-  /// 第几次按在落点（文件头「26 起按下的位置要紧」）
-  private static func pressesAtTarget(_ attempt: Int) -> Bool {
-    if #available(macOS 26, *) { attempt.isMultiple(of: 2) } else { false }
+  /// 按下的位置（文件头「26 起按下的位置要紧」）：屏幕外、落点、图标自己身上
+  private enum Press { case offscreen, target, item }
+
+  private static func pressing(_ attempt: Int) -> Press {
+    if #available(macOS 26, *) { attempt.isMultiple(of: 2) ? .target : .item } else { .offscreen }
   }
 
-  /// 按下（带 ⌘）、抬起在落点，各等它的窗口挪一下
+  private static func isOnScreen(_ point: CGPoint) -> Bool {
+    var displays: UInt32 = 0
+    return CGGetDisplaysWithPoint(point, 0, nil, &displays) == .success && displays > 0
+  }
+
+  /// 按下（带 ⌘）、抬起在落点，各等它的窗口挪一下（最多 patience）
   private static func moveOnce(
     _ item: MenuBarSections.StatusWindow, to side: MenuBarSections.Side,
-    of neighbor: MenuBarSections.StatusWindow, inset: CGFloat, pressAtTarget: Bool
+    of neighbor: MenuBarSections.StatusWindow, pressing: Press, patience: Duration
   ) async {
     guard let source = CGEventSource(stateID: .hidSystemState), let start = frame(of: item.id)
     else { return }
@@ -162,10 +183,15 @@ import AppKit
     func edge(_ frame: CGRect) -> CGPoint {
       CGPoint(x: MenuBarSections.dropX(side, of: frame, inset: inset), y: frame.midY)
     }
-    let press = pressAtTarget ? edge(neighbor.frame) : CGPoint(x: 20_000, y: 20_000)
-    // 落点在屏幕外（挪回收着的那一段）时不挪指针：系统会把它夹到苹果菜单下面
-    var displays: UInt32 = 0
-    if pressAtTarget, CGGetDisplaysWithPoint(press, 0, nil, &displays) == .success, displays > 0 {
+    let target = edge(neighbor.frame)
+    let press =
+      switch pressing {
+      case .offscreen: CGPoint(x: 20_000, y: 20_000)
+      case .target: target
+      case .item: CGPoint(x: start.midX, y: start.midY)
+      }
+    // 按在屏幕外时不挪指针：系统会把它夹到苹果菜单下面
+    if isOnScreen(press) {
       CGWarpMouseCursorPosition(press)
       try? await Task.sleep(for: .milliseconds(20))
     }
@@ -173,25 +199,27 @@ import AppKit
       let down = event(
         .leftMouseDown, at: press, window: item.id, pid: item.pid, command: true, source: source)
     else { return }
-    // 按下以后邻居可能让了位，抬起按它这时候的边
-    if await deliver(down, to: item.pid), await moved(item.id, from: start),
-      let lifted = frame(of: item.id),
+    // 按下以后邻居可能让了位，抬起按它这时候的边。26 上落点在屏幕外（挪回收着的那一段）时照按下之前算好的：按住的那一会儿
+    // 那边读到的位置整段偏开上千点，照它抬起会落到别处、挪不回去（Thaw #1074 的记录）
+    let planned = pressing != .offscreen && !isOnScreen(target)
+    // 按在它自己身上时它不会先动，等够了照样往下走
+    if await deliver(down, to: item.pid, within: patience),
+      await moved(item.id, from: start, within: pressing == .item ? .milliseconds(250) : patience)
+        || pressing == .item, let lifted = frame(of: item.id),
       let up = event(
-        .leftMouseUp, at: edge(frame(of: neighbor.id) ?? neighbor.frame), window: neighbor.id,
-        pid: item.pid, command: false, source: source),
-      await deliver(up, to: item.pid),
-      await moved(item.id, from: lifted)
+        .leftMouseUp, at: planned ? target : edge(frame(of: neighbor.id) ?? neighbor.frame),
+        window: pressing == .item ? item.id : neighbor.id, pid: item.pid, command: false,
+        source: source),
+      await deliver(up, to: item.pid, within: patience),
+      await moved(item.id, from: lifted, within: patience)
     {
       return
     }
-    // 没成：在它自己那儿抬起，别让一次拖挂着
-    if let here = frame(of: item.id),
-      let release = event(
-        .leftMouseUp, at: CGPoint(x: here.midX, y: here.midY), window: item.id, pid: item.pid,
-        command: false, source: source)
-    {
-      release.post(tap: .cgSessionEventTap)
-    }
+    // 没成：在它自己那儿抬起，别让一次拖挂着。它的窗口这会儿没了也照样抬：不抬的话，用户下一次点会变成这次拖的结尾
+    let here = frame(of: item.id) ?? start
+    event(
+      .leftMouseUp, at: CGPoint(x: here.midX, y: here.midY), window: item.id, pid: item.pid,
+      command: false, source: source)?.post(tap: .cgSessionEventTap)
   }
 
   /// 挪不动时对它 ⌘-点一下（按下、抬起都在它自己那儿，不挪），有的 App 这样才接后面的拖（Ice 的 wakeUpItem）
@@ -204,13 +232,16 @@ import AppKit
         let event = event(
           type, at: point, window: item.id, pid: item.pid, command: command, source: source)
       else { return }
-      _ = await deliver(event, to: item.pid)
+      _ = await deliver(event, to: item.pid, within: .milliseconds(250))
     }
   }
 
-  /// 等那扇窗口的框变一下，最多 250 ms；读不到框的（窗口一时不在）当它动了
-  private static func moved(_ id: CGWindowID, from start: CGRect) async -> Bool {
-    for _ in 0..<50 {
+  /// 等那扇窗口的框变一下；读不到框的（窗口一时不在）当它动了
+  private static func moved(_ id: CGWindowID, from start: CGRect, within patience: Duration) async
+    -> Bool
+  {
+    let deadline = ContinuousClock.now + patience
+    while ContinuousClock.now < deadline {
       guard let now = frame(of: id) else { return true }
       if now != start { return true }
       try? await Task.sleep(for: .milliseconds(5))
@@ -255,9 +286,11 @@ import AppKit
     return event
   }
 
-  /// 把一个事件送到那个 App（见文件头）：送到了 true，250 ms 没看到 false
-  private static func deliver(_ event: CGEvent, to pid: pid_t) async -> Bool {
-    let relay = Relay(event: event, pid: pid)
+  /// 把一个事件送到那个 App（见文件头）：送到了 true，patience 里没看到 false
+  private static func deliver(_ event: CGEvent, to pid: pid_t, within patience: Duration) async
+    -> Bool
+  {
+    let relay = Relay(event: event, pid: pid, patience: patience)
     let delivered = await withCheckedContinuation { relay.start($0) }
     // 两处拦截拿的是不持有的引用：送完之前它得一直在
     withExtendedLifetime(relay) {}
@@ -277,10 +310,11 @@ nonisolated private struct EventStamp: Equatable, Sendable {
   }
 }
 
-/// 送一个事件的那一趟：两处只为这一下建的拦截，挂在主线程的 run loop 上，送到或 250 ms 一到就撤
+/// 送一个事件的那一趟：两处只为这一下建的拦截，挂在主线程的 run loop 上，送到或 patience 一到就撤
 @MainActor private final class Relay {
   let event: CGEvent
   let pid: pid_t
+  private let patience: Duration
   private let stamp: EventStamp
   /// 先发给那个进程的空事件的记号
   let mark = Int64.random(in: 1...Int64.max)
@@ -289,9 +323,10 @@ nonisolated private struct EventStamp: Equatable, Sendable {
   private var continuation: CheckedContinuation<Bool, Never>?
   private var timeout: Task<Void, Never>?
 
-  init(event: CGEvent, pid: pid_t) {
+  init(event: CGEvent, pid: pid_t, patience: Duration) {
     self.event = event
     self.pid = pid
+    self.patience = patience
     stamp = EventStamp(event)
   }
 
@@ -315,8 +350,8 @@ nonisolated private struct EventStamp: Equatable, Sendable {
       CFRunLoopAddSource(CFRunLoopGetMain(), tap.source, .commonModes)
       CGEvent.tapEnable(tap: tap.port, enable: true)
     }
-    timeout = Task { [weak self] in
-      try? await Task.sleep(for: .milliseconds(250))
+    timeout = Task { [weak self, patience] in
+      try? await Task.sleep(for: patience)
       self?.finish(false)
     }
     null.postToPid(pid)

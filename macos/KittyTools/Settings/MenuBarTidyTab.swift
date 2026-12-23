@@ -773,7 +773,7 @@ struct MenuBarTidyTab: View {
     let listed = tidy.listed
     let all = MenuBarSections.tiles(
       apps: listed.map { ($0.bundleID, $0.count) },
-      scanned: usesDividers ? tidy.scannedSections : nil, list: tidy.sections, always: alwaysHidden)
+      scanned: usesDividers ? tidy.tileSections : nil, list: tidy.sections, always: alwaysHidden)
     // 收起 / 始终隐藏照排过的顺序（同面板）；一直显示那排照原来的（顺序只管面板，挪不了真菜单栏）
     let tiles =
       all.filter { $0.section == .shown }

@@ -6733,7 +6733,7 @@ struct SnapshotProbeTests {
     // 15–26（两条分隔线）：一个图标一格、按扫到的位置分排（Stats 三个图标分在两排）；微信、Clash 落在刘海后面（摆的刘海）
     tidy.apps[0].frames = [CGRect(x: 800, y: 7, width: 30, height: 24)]
     tidy.apps[5].frames = [CGRect(x: 840, y: 7, width: 24, height: 24)]
-    tidy.scannedSections = [
+    tidy.tileSections = [
       "io.clash.verge#0": .shown, "com.apple.TextInputMenuAgent#0": .shown,
       "dev.local.agent#0": .hidden, "eu.exelban.Stats#0": .shown, "eu.exelban.Stats#1": .hidden,
       "eu.exelban.Stats#2": .hidden, "com.netease.uuremote#0": .hidden,
@@ -6757,7 +6757,7 @@ struct SnapshotProbeTests {
       size: NSSize(width: 640, height: 900), dark: false,
       to: "\(out)/menubar-tidy-legacy-access.png")
     tidy.apps = apps
-    tidy.scannedSections = [:]
+    tidy.tileSections = [:]
     // 普通面板只列收起，始终隐藏另开一页。紧凑横条、滚动和网格。
     let model = MenuBarPanelModel()
     func item(_ bundle: String, _ name: String, _ hint: Character, index: Int = 0)

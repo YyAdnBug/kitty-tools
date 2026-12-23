@@ -322,7 +322,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       speaker.stop()
       speaker.toggle(text, language: nil)
     }
-    center.grantAccessibility = { Permissions.requestAccessibility() }
+    center.grantAccessibility = { Permissions.grant(.accessibility) }
     return center
   }()
   /// 选状态的面板（Z13a，按状态屏的全局快捷键时先出它；StatusScreen/StatusPicker.swift）：选了就立刻收起面板，
