@@ -218,6 +218,10 @@ internal static class ScrollingCapture
             WheelWake.Start(OnWheel);
         }
         RecordingFrame.ShowScrolling(rect);
+        // 刚收起的遮罩（冻结的那一帧上也画着那些浮层）和刚藏起来的浮层，要等 DWM 合成两帧才真的不在屏上（同 NoticeHost.HideForCapture）：
+        // 不等的话会留在第一帧里，之后没滚的那几帧又只当成画面没动，长图最上面一屏就一直带着它们。
+        PInvoke.DwmFlush();
+        PInvoke.DwmFlush();
         CaptureFrame();
         if (!Active)
         {
