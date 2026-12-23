@@ -313,10 +313,10 @@ internal sealed class TranslateCoordinator
         _recordedPrimary = null;
         _cards.Clear();
         OnlyDictionaries = false;
+        var lookup = WordLookup.IsWord(text) || WordLookup.IsPhrase(text);
         if (TranslateServiceStore.Instance is { } store)
         {
             // 系统翻译、不认识的种类不开卡（V2、V3）；词典类服务只查单词和短语（V4）；折叠着的不自动翻译，点开再翻（PLAN-v22）
-            var lookup = WordLookup.IsWord(text) || WordLookup.IsPhrase(text);
             var collapsed = CollapsedIds();
             _cards.AddRange(store.Enabled
                 .Where(service => TranslateKinds.IsRunnable(service.Kind) && (lookup || !TranslateKinds.IsDictionary(service.Kind)))
@@ -329,6 +329,8 @@ internal sealed class TranslateCoordinator
                                store.Enabled.Any(service => TranslateKinds.IsRunnable(service.Kind) && TranslateKinds.IsDictionary(service.Kind));
         }
 
+        Log.Info($"translate.start chars={text.Length} from={Detected?.Code() ?? "?"} to={plan.Request.To.Code()} services={_cards.Count} " +
+                 $"collapsed={_cards.Count(card => card.State == CardState.Idle)} lookup={lookup} fresh={fresh}");
         Changed?.Invoke();
         foreach (var card in _cards.Where(card => card.State != CardState.Idle).ToList())
         {
@@ -659,6 +661,7 @@ internal sealed class TranslateCoordinator
         var key = CacheKey(card.Service, request);
         if (!fresh && Cache.Text(key, CacheNow) is { } cached)
         {
+            Log.Info($"translate.cached kind={card.Service.Kind}");
             card.State = CardState.Done;
             card.Text = cached;
             Changed?.Invoke();
@@ -667,6 +670,7 @@ internal sealed class TranslateCoordinator
         }
 
         var run = ++_runCounter;
+        var started = Environment.TickCount64;
         var cts = new CancellationTokenSource();
         _runs[id] = (run, cts);
         card.State = CardState.Waiting;
@@ -706,6 +710,7 @@ internal sealed class TranslateCoordinator
                 return;
             }
 
+            Log.Info($"translate.done kind={card.Service.Kind} ms={Environment.TickCount64 - started} chars={latest.Length}");
             card.State = CardState.Done;
             card.Text = latest;
             Cache.Store(latest, key, CacheNow);
@@ -725,6 +730,9 @@ internal sealed class TranslateCoordinator
 
             // 截断：半截照常显示、另写一行说明；不写历史、不自动复制（主结果不认它）。
             var error = ex as TranslateError ?? new TranslateError(T("翻译失败，请重试"));
+            Log.Warn($"translate.failed kind={card.Service.Kind} ms={Environment.TickCount64 - started} " +
+                     $"error={(ex is TranslateError ? error.Kind.ToString() : ex.GetType().Name)} status={error.Status?.ToString() ?? "-"} " +
+                     $"truncated={error == TranslateError.Truncated}");
             var truncated = error == TranslateError.Truncated && latest.Length > 0;
             card.State = truncated ? CardState.Truncated : CardState.Failed;
             card.Text = truncated ? latest : string.Empty;
