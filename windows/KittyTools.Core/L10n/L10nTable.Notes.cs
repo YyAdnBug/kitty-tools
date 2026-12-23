@@ -14,7 +14,6 @@ public static partial class L10nTable
         ("新便签（Ctrl+1）", "New Note (Ctrl+1)"),
         ("{0}（Ctrl+{1}）", "{0} (Ctrl+{1})"),
         ("图片还没存好，稍等一下", "The image isn’t saved yet. Wait a moment"),
-        ("去掉这张图", "Remove Image"),
         ("便签的数据打不开", "Can’t open the notes data"),
 
         // ---- 便签：屏幕边缘那叠、浮动便签 ----

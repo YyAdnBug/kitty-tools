@@ -1,7 +1,8 @@
 // 快速记一条的面板（PLAN-v13 第 5 批，照 mac Notes/NoteCapture.swift + NoteCaptureView.swift；规则在 Core 的 NoteCaptureRules）：
 // 和剪贴板面板、启动器同位置同宽（屏幕上方，720 DIP）、同一套外壳（亚克力、系统圆角阴影、置顶、不进 Alt+Tab），三块只开一个。
 // 顶上一行「记到」+ 记成新便签时的标题框（占位「标题（可不填）」）/ 记到已有的某条时它的标题 + 右边一排目的地（新便签 + 最近的 8 条，
-// 各是它的纸色圆点，选中的外面一圈强调色）；中间多行输入框（Enter 记下、Shift+Enter 换行，组字时不误提交；Tab 去标题框），3 行起、最多 8 行；
+// 各是它的纸色圆点，选中的外面一圈强调色）；中间多行输入框（Enter 记下、Shift+Enter 换行，组字时不误提交；Tab 去标题框），3 行起、最多 8 行
+// （折行也算）；打字引起的变高直接到位，贴图、拿掉图的变高带动画（mac isTyping，PLAN-v57 R327）；
 // 底栏左边是键位提示，存不了时换成原因；右边「记下 ↵」。
 // 记下：收起面板，一张纸条从正文处飞进屏幕边那叠的药丸（mac 0.11.0 手感 F3，NoteFly；读屏开着照样飞、落进去时念一句；那叠没放、
 // 药丸没露着、关了动画效果时照旧是提示「已记下」+「打开」）。顶上一行鼠标停在别的目的地上时先写它的名字（灰的，还没选）。
@@ -34,26 +35,48 @@ internal sealed class NoteCaptureWindow : Window
 {
     private const double WidthDip = 720;
     private const double LineDip = 22;
+    private const double MarginDip = 18;
+
+    /// <summary>离上一次改正文不到这么久算刚打过字（mac LauncherModel.typingGap 0.2 s）。</summary>
+    private const long TypingGapMs = 200;
 
     private readonly Grid _root;
     private readonly TextBox _title;
     private readonly TextBlock _targetTitle;
     private readonly StackPanel _dots;
+
+    /// <summary>各目的地外面那圈选中的强调色（0 = 新便签），和那一排列着的是哪几条。</summary>
+    private readonly List<Ellipse> _rings = new();
+    private List<string> _listed = new();
     private readonly TextBox _body;
 
     /// <summary>贴进来的图（令牌，N2）、它们那一排缩略图、正在存的几张、草稿换了几次（清掉之后晚到的图不要）。</summary>
     private readonly List<string> _images = new();
     private readonly StackPanel _strip;
+    private readonly ScrollViewer _stripRow;
+    private readonly RowDefinition _bodyRow = new() { Height = new GridLength(1, GridUnitType.Star) };
     private int _storing;
     private int _generation;
     private readonly PanelFooter _footer;
+
+    /// <summary>底栏右边的「记下」：没东西可记、图还在存时变灰（mac canSave）。</summary>
+    private Button? _save;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _draftTimer;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _heightTimer;
+    private double _height;
+    private double _heightFrom;
+    private double _heightTo;
+    private long _heightStarted;
+    private long _typedAt;
     private string? _destination;
     private bool _visible;
     private bool _hiding;
     private bool _composing;
     private HWND _hwnd;
     private HWND _previousForeground;
+
+    /// <summary>这一次开在哪块屏（呼出时取一次：打字时鼠标可能在别的屏上，每打一个字重取一次面板就跟着跳过去了）。</summary>
+    private WorkArea _work;
     private double _scale = 1;
 
     private static NoteCaptureWindow? _instance;
@@ -104,7 +127,7 @@ internal sealed class NoteCaptureWindow : Window
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        // 顶上一行「记到哪」（mac：排法用搜索线——线头是 17 的符号 tertiary、不是色块，左右 18，后面的东西从 50 起，13 号字），
+        // 顶上一行「记到哪」（mac：排法用搜索线——线头是 17 的符号 tertiary、不是色块，左右 18，后面的东西从 50 起，正文字号），
         // 下面一条通栏的发丝线
         var header = new Grid
         {
@@ -129,11 +152,11 @@ internal sealed class NoteCaptureWindow : Window
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(icon, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         header.Children.Add(icon);
-        var label = new TextBlock { Text = T("记到"), FontSize = 13, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center };
+        var label = new TextBlock { Text = T("记到"), FontSize = Theme.Size.Body, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(label, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         Grid.SetColumn(label, 1);
         header.Children.Add(label);
-        _title = new TextBox { PlaceholderText = T("标题（可不填）"), FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+        _title = new TextBox { PlaceholderText = T("标题（可不填）"), FontSize = Theme.Size.Body, VerticalAlignment = VerticalAlignment.Center };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_title, T("新便签的标题"));
         SearchLine.MakePlain(_title);
         SearchLine.HideClearButton(_title);
@@ -147,7 +170,7 @@ internal sealed class NoteCaptureWindow : Window
         header.Children.Add(_title);
         _targetTitle = new TextBlock
         {
-            FontSize = 13,
+            FontSize = Theme.Size.Body,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
             Visibility = Visibility.Collapsed,
@@ -165,7 +188,7 @@ internal sealed class NoteCaptureWindow : Window
             AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap,
             PlaceholderText = T("记点什么…"),
-            FontSize = 15,
+            FontSize = Theme.Size.Title,
             IsSpellCheckEnabled = false,
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_body, T("便签内容"));
@@ -177,6 +200,7 @@ internal sealed class NoteCaptureWindow : Window
         ScrollViewer.SetVerticalScrollBarVisibility(_body, ScrollBarVisibility.Auto);
         _body.TextChanged += (_, _) =>
         {
+            _typedAt = Environment.TickCount64;
             DraftChanged();
             Resize();
         };
@@ -184,13 +208,33 @@ internal sealed class NoteCaptureWindow : Window
         _body.TextCompositionEnded += (_, _) => _composing = false;
         _body.PreviewKeyDown += OnBodyKeyDown;
         _body.Paste += OnBodyPaste;
-        var middle = new Grid { RowSpacing = 6 };
-        middle.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        var middle = new Grid();
+        middle.RowDefinitions.Add(_bodyRow);
         middle.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         middle.Children.Add(_body);
-        _strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Visibility = Visibility.Collapsed };
-        Grid.SetRow(_strip, 1);
-        middle.Children.Add(_strip);
+        // 贴的图那一排：56 的缩略图上下各空 6，放不下横着滚，滚动区铺满面板的宽（mac pictures）
+        _strip = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            Margin = new Thickness(MarginDip, 0, MarginDip, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _stripRow = new ScrollViewer
+        {
+            Content = _strip,
+            Height = StripRowDip,
+            Margin = new Thickness(-MarginDip, 0, -MarginDip, 0),
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            HorizontalScrollMode = ScrollMode.Enabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollMode = ScrollMode.Disabled,
+            IsTabStop = false,
+            Visibility = Visibility.Collapsed,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_stripRow, T("贴的图片"));
+        Grid.SetRow(_stripRow, 1);
+        middle.Children.Add(_stripRow);
         Grid.SetRow(middle, 1);
         _root.Children.Add(middle);
 
@@ -209,6 +253,9 @@ internal sealed class NoteCaptureWindow : Window
         _draftTimer.Interval = TimeSpan.FromMilliseconds(NoteCaptureRules.DraftDelayMs);
         _draftTimer.IsRepeating = false;
         _draftTimer.Tick += (_, _) => SaveDraft();
+        _heightTimer = DispatcherQueue.CreateTimer();
+        _heightTimer.Interval = TimeSpan.FromMilliseconds(16);
+        _heightTimer.Tick += (_, _) => StepHeight();
 
         if (ReadDraft() is { } saved)
         {
@@ -243,11 +290,17 @@ internal sealed class NoteCaptureWindow : Window
     /// <summary>屏上逐帧自检（--overlay-screen-test）：开着的面板填上这两行、照 Enter 那样记下（收起、纸条飞进药丸）。</summary>
     internal static void SaveForProbe(string title, string body)
     {
+        FillForProbe(title, body);
+        _instance?.Save();
+    }
+
+    /// <summary>自检（NotesUiProbe）：开着的面板填上这两行，看它长到多高。</summary>
+    internal static void FillForProbe(string title, string body)
+    {
         if (_instance is { } panel)
         {
             panel._title.Text = title;
             panel._body.Text = body;
-            panel.Save();
         }
     }
 
@@ -265,11 +318,14 @@ internal sealed class NoteCaptureWindow : Window
             _destination = null;
         }
 
-        RefreshHeader();
+        RefreshHeader(rebuild: true);
         _footer.HideNotice();
         RefreshFooter();
         _visible = true;
-        Resize();
+        var display = Displays.AtCursor();
+        _work = display.Work;
+        _scale = display.Scale <= 0 ? 1 : display.Scale;
+        Resize(snap: true);
         Activate();
         Foreground.Restore(_hwnd);
         DispatcherQueue.TryEnqueue(() =>
@@ -300,6 +356,7 @@ internal sealed class NoteCaptureWindow : Window
         try
         {
             _visible = false;
+            _heightTimer.Stop();
             if (clear)
             {
                 Reset();
@@ -319,19 +376,87 @@ internal sealed class NoteCaptureWindow : Window
         }
     }
 
-    private void Resize()
+    // ---- 高度 ----
+
+    /// <summary>
+    /// 内容要的高变了。打字引起的直接到位（mac NoteCapture.isTyping，c0771178）：一段高度动画的每一帧都把整块面板重排一遍，后面打的字要等它；
+    /// 贴图、存图、拿掉图的变高 0.18 s、变矮 0.14 s，不回弹（同启动器、剪贴板，OverlayWindow.RequestHeight）。snap：刚呼出，直接就是这么高。
+    /// </summary>
+    private void Resize(bool snap = false)
     {
         if (!_visible)
         {
             return;
         }
 
-        var display = Displays.AtCursor();
-        _scale = display.Scale <= 0 ? 1 : display.Scale;
-        var lines = Math.Clamp(_body.Text.Count(ch => ch == '\r' || ch == '\n') + 1, 3, 8);
-        var height = 44 + lines * LineDip + 24 + 36 + (_images.Count > 0 ? StripDip + 6 : 0);
-        var rect = MonitorLayout.Overlay(display.Work, _scale, WidthDip, height, MonitorLayout.ClipboardTopFraction);
-        AppWindow.MoveAndResize(new RectInt32(rect.X, rect.Y, rect.Width, rect.Height));
+        var text = TextHeight() + 24;
+        // 变高走到一半时正文照样占够，贴图那一排从底栏后面露出来（不然输入框先被挤扁，光标那一行跟着滚走）
+        _bodyRow.MinHeight = text;
+        var height = 44 + text + 36 + (_images.Count + _storing > 0 ? StripRowDip : 0);
+        // PLAN-v57 交接：launch 块的 LauncherListLayout.IsTyping 合进来以后这一句换成它
+        if (snap || Motion.Reduced || Environment.TickCount64 - _typedAt < TypingGapMs)
+        {
+            _heightTimer.Stop();
+            ApplyHeight(height);
+            return;
+        }
+
+        // 动画还在走时眼下的高是半路上的，和这次要的一样也照改（同 OverlayWindow.RequestHeight）
+        if (Math.Abs(height - _height) < 1 && !_heightTimer.IsRunning)
+        {
+            return;
+        }
+
+        _heightFrom = _height;
+        _heightTo = height;
+        _heightStarted = Environment.TickCount64;
+        _heightTimer.Start();
+    }
+
+    private void StepHeight()
+    {
+        var t = (Environment.TickCount64 - _heightStarted) / 1000.0 / (_heightTo >= _heightFrom ? 0.18 : 0.14);
+        if (t >= 1)
+        {
+            _heightTimer.Stop();
+        }
+
+        ApplyHeight(SpringEase.Lerp(_heightFrom, _heightTo, t, 0));
+    }
+
+    /// <summary>按这么高摆好：顶边不动，放不下就整体往上挪。</summary>
+    private void ApplyHeight(double dip)
+    {
+        _height = dip;
+        var rect = MonitorLayout.Overlay(_work, _scale, WidthDip, dip, MonitorLayout.ClipboardTopFraction);
+        var target = new RectInt32(rect.X, rect.Y, rect.Width, rect.Height);
+        AppWindow.MoveAndResize(target);
+        // 挪到缩放不同的屏上，第一次会碰上 WM_DPICHANGED，大小被按两块屏的缩放比改掉：再摆一次（同 NoticeHost.Place，R324）
+        if (AppWindow.Size.Width != rect.Width || AppWindow.Size.Height != rect.Height)
+        {
+            AppWindow.MoveAndResize(target);
+        }
+    }
+
+    /// <summary>
+    /// 正文那几行多高（mac NoteCaptureModel.textHeight）：按面板的宽排一遍，折下来的行也算，夹在 3 行和 8 行之间。只排前 4000 个字：
+    /// 再窄的字这么多也早过了 8 行，贴进来一大段时不用每按一个键把整段重排一遍。
+    /// ponytail: 是估的——输入框自己可能早折一行，差的那一行在框里滚得到。
+    /// </summary>
+    private double TextHeight()
+    {
+        static double Measured(string words)
+        {
+            var ruler = new TextBlock { Text = words, FontSize = Theme.Size.Title, TextWrapping = TextWrapping.Wrap };
+            ruler.Measure(new Windows.Foundation.Size(WidthDip - 2 * MarginDip, double.PositiveInfinity));
+            return ruler.DesiredSize.Height;
+        }
+
+        var text = NoteText.SafePrefix(_body.Text, 4000).Replace("\r\n", "\n").Replace('\r', '\n');
+        // 一行多高拿一个字母量（系统界面字体和中文补的那种行高差不到 1，四舍五入够用）；末尾的换行后面还有光标那一行
+        var line = Math.Max(Measured("x"), 1);
+        var lines = Math.Round(Measured(text.EndsWith('\n') ? text + "x" : text) / line);
+        return Math.Clamp(lines, 3, 8) * Math.Max(LineDip, line);
     }
 
     // ---- 目的地 ----
@@ -353,25 +478,38 @@ internal sealed class NoteCaptureWindow : Window
 
         _destination = index == 0 ? null : list[index - 1].Id;
         DraftChanged();
-        RefreshHeader();
+        RefreshHeader(rebuild: false);
         RefreshFooter();
         _body.Focus(FocusState.Programmatic);
         Announce(index == 0 ? T("记成新便签") : T("记到「{0}」", list[index - 1].DisplayTitle));
     }
 
-    private void RefreshHeader()
+    /// <summary>右边那排目的地和左边的标题。rebuild 是 false（换了选中的）时那几条没变就只换圈，圈淡进淡出（mac snap）。</summary>
+    private void RefreshHeader(bool rebuild)
     {
-        var target = Target;
-        _hovered = null;
-        ShowPeek();
-        _dots.Children.Clear();
-        var selected = target is null ? 0 : Destinations.FindIndex(note => note.Id == target.Id) + 1;
-        _dots.Children.Add(Dot(null, 0, selected == 0));
         var list = Destinations;
-        for (var index = 0; index < list.Count; index++)
+        var selected = Target is { } target ? list.FindIndex(note => note.Id == target.Id) + 1 : 0;
+        if (rebuild || !_listed.SequenceEqual(list.Select(note => note.Id)))
         {
-            _dots.Children.Add(Dot(list[index], index + 1, selected == index + 1));
+            _hovered = null;
+            _listed = list.Select(note => note.Id).ToList();
+            _rings.Clear();
+            _dots.Children.Clear();
+            _dots.Children.Add(Dot(null, 0, selected == 0));
+            for (var index = 0; index < list.Count; index++)
+            {
+                _dots.Children.Add(Dot(list[index], index + 1, selected == index + 1));
+            }
         }
+
+        for (var index = 0; index < _rings.Count; index++)
+        {
+            _rings[index].Opacity = index == selected ? 1 : 0;
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(
+                _dots.Children[index], index == selected ? T("已选中") : string.Empty);
+        }
+
+        ShowPeek();
     }
 
     /// <summary>
@@ -419,27 +557,34 @@ internal sealed class NoteCaptureWindow : Window
             };
         }
 
-        var ring = selected ? new SolidColorBrush(Theme.AccentColor) : new SolidColorBrush(Colors.Transparent);
+        // 透明度先定好再挂过渡：刚建的不淡进来，只有换选中时淡
+        var ring = new Ellipse
+        {
+            Width = 26,
+            Height = 26,
+            Stroke = new SolidColorBrush(Theme.AccentColor),
+            StrokeThickness = 2,
+            Opacity = selected ? 1 : 0,
+        };
+        ring.OpacityTransition = new ScalarTransition { Duration = MotionCurves.Of(MotionCurve.Snap)?.Period ?? TimeSpan.Zero };
+        _rings.Add(ring);
         var clear = new SolidColorBrush(Colors.Transparent);
         var button = new Button
         {
-            Content = face,
+            Content = new Grid { Width = 26, Height = 26, Children = { face, ring } },
             Width = 26,
             Height = 26,
             MinWidth = 0,
             MinHeight = 0,
             Padding = new Thickness(0),
             CornerRadius = new CornerRadius(13),
-            BorderThickness = new Thickness(2),
-            BorderBrush = ring,
+            BorderThickness = new Thickness(0),
             Background = clear,
             IsTabStop = false,
         };
-        // 停着、按着时系统按钮会垫灰底、换边框色：都不要（圈只表示选中）
+        // 停着、按着时系统按钮会垫灰底：不要（圈只表示选中）
         button.Resources["ButtonBackgroundPointerOver"] = clear;
         button.Resources["ButtonBackgroundPressed"] = clear;
-        button.Resources["ButtonBorderBrushPointerOver"] = ring;
-        button.Resources["ButtonBorderBrushPressed"] = ring;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, note is null ? T("新便签") : T("记到「{0}」", note.DisplayTitle));
         ToolTipService.SetToolTip(button, note is null ? T("新便签（Ctrl+1）") : T("{0}（Ctrl+{1}）", note.DisplayTitle, index + 1));
         button.Click += (_, _) => Select(index);
@@ -657,6 +802,8 @@ internal sealed class NoteCaptureWindow : Window
         _body.Text = string.Empty;
         _destination = null;
         _images.Clear();
+        // 还在存的那几张跟着旧草稿走：晚到的不要（_generation），也不再占位、不挡下一份草稿「记下」
+        _storing = 0;
         _generation++;
         RenderStrip();
         _footer.HideNotice();
@@ -665,6 +812,9 @@ internal sealed class NoteCaptureWindow : Window
     // ---- 贴图（N2）----
 
     private const double StripDip = 56;
+
+    /// <summary>那一排：缩略图上下各空 6（mac imageRow 68）。</summary>
+    private const double StripRowDip = StripDip + 12;
 
     /// <summary>草稿里的图（30 天清理时算有人引用）：开着的那份，没开过就读存着的草稿。</summary>
     public static IEnumerable<Guid> DraftImages()
@@ -696,21 +846,40 @@ internal sealed class NoteCaptureWindow : Window
 
         var generation = _generation;
         var results = new List<NoteImageStore.StoreResult>();
+        // 正在存的一张占一个位置、没存完不让记下（mac storing）；文件有几张要等列出来，先按一张算、不画
+        var pending = 1;
         _storing++;
+        RefreshSave();
         try
         {
             if (content.Contains(StandardDataFormats.StorageItems))
             {
+                var files = new List<string>();
                 foreach (var item in await content.GetStorageItemsAsync())
                 {
                     if (item is StorageFile file && NoteEditor.IsImageFile(file.Path))
                     {
-                        results.Add(await NoteImageStore.StoreFileAsync(file.Path, store.Directory));
+                        files.Add(file.Path);
                     }
+                }
+
+                if (generation == _generation)
+                {
+                    _storing += files.Count - pending;
+                    pending = files.Count;
+                    RenderStrip();
+                    Resize();
+                }
+
+                foreach (var file in files)
+                {
+                    results.Add(await NoteImageStore.StoreFileAsync(file, store.Directory));
                 }
             }
             else
             {
+                RenderStrip();
+                Resize();
                 var reference = await content.GetBitmapAsync();
                 using var stream = await reference.OpenReadAsync();
                 var bytes = new byte[stream.Size];
@@ -722,10 +891,6 @@ internal sealed class NoteCaptureWindow : Window
         {
             Log.Warn($"notes.capture-image-failed {ex.GetType().Name}");
         }
-        finally
-        {
-            _storing--;
-        }
 
         // 存的时候草稿被清掉 / 记下了：晚到的图不掉进下一份草稿（文件没人引用，30 天后清理）
         if (generation != _generation)
@@ -733,11 +898,7 @@ internal sealed class NoteCaptureWindow : Window
             return;
         }
 
-        if (results.FirstOrDefault(result => result.Rejection is not null) is { Rejection: { } rejection })
-        {
-            _footer.ShowNotice(NoteImageRules.NoticeTitle(rejection), success: false);
-        }
-
+        _storing -= pending;
         foreach (var stored in results.Select(result => result.Stored).OfType<NoteImageStore.Stored>())
         {
             store.Remember(stored);
@@ -747,13 +908,19 @@ internal sealed class NoteCaptureWindow : Window
         RenderStrip();
         DraftChanged();
         Resize();
+        // 放在最后：草稿一变底栏的提示就收掉
+        if (results.FirstOrDefault(result => result.Rejection is not null) is { Rejection: { } rejection })
+        {
+            SystemSound.Beep();
+            _footer.ShowNotice(NoteImageRules.NoticeTitle(rejection), success: false);
+        }
     }
 
-    /// <summary>正文下面那一排缩略图（56 的方块，悬停出 ×）。</summary>
+    /// <summary>正文下面那一排缩略图（56 的方块，悬停出 ×；还在存的先占一个灰块、转圈）。</summary>
     private void RenderStrip()
     {
         _strip.Children.Clear();
-        _strip.Visibility = _images.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _stripRow.Visibility = _images.Count + _storing > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (NoteStore.Instance?.Images is not { } store)
         {
             return;
@@ -808,14 +975,15 @@ internal sealed class NoteCaptureWindow : Window
                 VerticalAlignment = VerticalAlignment.Top,
                 Opacity = 0,
             };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(remove, T("去掉这张图"));
-            ToolTipService.SetToolTip(remove, T("去掉这张图"));
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(remove, T("拿掉这张图"));
+            ToolTipService.SetToolTip(remove, T("拿掉这张图"));
             remove.Click += (_, _) =>
             {
                 _images.Remove(token);
                 RenderStrip();
                 DraftChanged();
                 Resize();
+                _body.Focus(FocusState.Programmatic);
             };
             // 键盘走到 × 上时也露出来（不然 Tab 过去看不见在哪）
             remove.GotFocus += (_, _) => remove.Opacity = 1;
@@ -825,10 +993,36 @@ internal sealed class NoteCaptureWindow : Window
             cell.PointerExited += (_, _) => remove.Opacity = remove.FocusState == FocusState.Unfocused ? 0 : 1;
             _strip.Children.Add(cell);
         }
+
+        for (var index = 0; index < _storing; index++)
+        {
+            _strip.Children.Add(new Border
+            {
+                Width = StripDip,
+                Height = StripDip,
+                CornerRadius = Theme.Corner("Kitty.Corner.Control"),
+                Background = Theme.Brush("Kitty.Fill.Control", Windows.UI.Color.FromArgb(15, 0, 0, 0)),
+                Child = new ProgressRing { Width = 16, Height = 16, IsActive = true },
+            });
+        }
+    }
+
+    /// <summary>「记下」能不能点（mac canSave）：图都存好了，正文有字、或者有图、或者记成新便签时填了标题。</summary>
+    private void RefreshSave()
+    {
+        if (_save is not { } save)
+        {
+            return;
+        }
+
+        save.IsEnabled = _storing == 0 &&
+            (_images.Count > 0 || !string.IsNullOrWhiteSpace(_body.Text) || (Target is null && !string.IsNullOrWhiteSpace(_title.Text)));
+        save.Opacity = save.IsEnabled ? 1 : 0.35;
     }
 
     private void DraftChanged()
     {
+        RefreshSave();
         _footer.HideNotice();
         _draftTimer.Stop();
         _draftTimer.Start();
@@ -882,7 +1076,7 @@ internal sealed class NoteCaptureWindow : Window
         void Hint(string text, string key)
         {
             var item = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            item.Children.Add(new TextBlock { Text = text, FontSize = 12, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
+            item.Children.Add(new TextBlock { Text = text, FontSize = Theme.Size.Caption, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
             item.Children.Add(KeyCap.Create(key));
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, T("{0}：{1}", text, key));
             hints.Children.Add(item);
@@ -903,7 +1097,10 @@ internal sealed class NoteCaptureWindow : Window
 
         Hint(T("取消"), "Esc");
         _footer.SetLeading(hints);
-        _footer.AddVerb(T("记下"), "Enter", primary: true, Save);
+        _save = _footer.AddVerb(T("记下"), "Enter", primary: true, Save);
+        // 变灰只靠透明度（mac disabledOpacity 0.35），不垫系统那块灰底
+        _save.Resources["ButtonBackgroundDisabled"] = new SolidColorBrush(Colors.Transparent);
+        RefreshSave();
     }
 
     private void Announce(string text)

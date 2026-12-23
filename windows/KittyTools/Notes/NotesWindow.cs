@@ -78,11 +78,8 @@ internal sealed class NotesWindow : Window
 
     /// <summary>系统双击间隔的默认值（ms）。ponytail: 用默认值，不读 GetDoubleClickTime；改过双击速度的人第二下可能落在 500 ms 之外。</summary>
     private const long DoubleClickMs = 500;
-    /// <summary>空状态（REVIEW G10，mac NotesWindowView.empty）：图标 + 标题 + 一行说明 / 键 /「清除搜索」。</summary>
-    private readonly StackPanel _empty;
-    private readonly FontIcon _emptyIcon;
-    private readonly TextBlock _emptyTitle;
-    private readonly StackPanel _emptyDetail;
+    /// <summary>空状态（mac NotesWindowView.empty）：铺满列表 / 墙的位置，里面是什么由 ShowEmpty 换。</summary>
+    private readonly Grid _empty = new() { Visibility = Visibility.Collapsed };
     private NotesScope _scope = NotesScope.All;
     private string? _selection;
     private bool _wallMode;
@@ -482,26 +479,6 @@ internal sealed class NotesWindow : Window
         Canvas.SetZIndex(_editCard, 10);
         _wall.Children.Add(_editCard);
 
-        // 空状态（mac EmptyState，同 Ui/EmptyState：符号 28 tertiary、标题 14 半粗、间距 8，四周 20）：列表时在左栏列表的位置，
-        // 便签墙时在墙的位置（PlaceChrome 搬过去）
-        _emptyIcon = new FontIcon { FontSize = 28, Foreground = Theme.TertiaryText() };
-        _emptyTitle = new TextBlock
-        {
-            FontSize = Theme.FontSize("Kitty.FontSize.RowTitle"),
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            TextAlignment = TextAlignment.Center,
-        };
-        _emptyDetail = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
-        _empty = new StackPanel
-        {
-            Spacing = 8,
-            Padding = new Thickness(20),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Visibility = Visibility.Collapsed,
-            Children = { _emptyIcon, _emptyTitle, _emptyDetail },
-        };
         Grid.SetRow(_list, 1);
         Grid.SetRow(_wall, 1);
         _root.Children.Add(_list);
@@ -875,63 +852,46 @@ internal sealed class NotesWindow : Window
     }
 
     /// <summary>
-    /// 空状态的字（REVIEW G10，mac NotesWindowView.empty）：搜不到「没有匹配的便签」+「清除搜索」；全部「还没有便签」+ 两个键；
-    /// 归档「归档是空的」+ 一句说明；最近删除「最近删除是空的」+ 留几天。
+    /// 空状态（mac NotesWindowView.empty）：搜不到是放大镜「没有匹配的便签」+「清除搜索」；别的是「这里还没有东西」——探头猫趴在底边（PLAN-v47 §4）：
+    /// 全部「还没有便签」+ 两个键；归档「归档是空的」+ 一句说明；最近删除「最近删除是空的」+ 留几天。
     /// </summary>
     private void ShowEmpty()
     {
-        _emptyDetail.Children.Clear();
-        TextBlock Line(string text) => new()
-        {
-            Text = text,
-            Foreground = Theme.SecondaryText(),
-            TextAlignment = TextAlignment.Center,
-            TextWrapping = TextWrapping.Wrap,
-            MaxWidth = 320,
-            HorizontalAlignment = HorizontalAlignment.Center,
-        };
-
+        _empty.Children.Clear();
         if (Core.Search.Tokens(_search.Text).Length > 0)
         {
-            _emptyIcon.Glyph = Glyphs.Search;
-            _emptyTitle.Text = T("没有匹配的便签");
+            var none = EmptyState.Create(Glyphs.Search, T("没有匹配的便签"), string.Empty);
             var clear = new HyperlinkButton { Content = T("清除搜索"), HorizontalAlignment = HorizontalAlignment.Center, Padding = new Thickness(4, 2, 4, 2) };
             clear.Click += (_, _) => _search.Text = string.Empty;
-            _emptyDetail.Children.Add(clear);
+            none.Children.Add(clear);
+            _empty.Children.Add(none);
             return;
         }
 
-        switch (_scope)
+        if (_scope != NotesScope.All)
         {
-            case NotesScope.All:
-                _emptyIcon.Glyph = "";
-                _emptyTitle.Text = T("还没有便签");
-                // 两行键位：字 secondary + 键帽（mac keyHint）；后一行读现在设的键，没设不写
-                _emptyDetail.Children.Add(KeyHint(T("在这里新建一条"), "Ctrl+N"));
-                if (ShellRuntime.Instance?.HotKeys.ShortcutFor(HotKeyActions.NoteCapture) is { } capture)
-                {
-                    _emptyDetail.Children.Add(KeyHint(T("在任何地方{0}", T("快速记一条")), capture));
-                }
-
-                break;
-            case NotesScope.Archive:
-                _emptyIcon.Glyph = "";
-                _emptyTitle.Text = T("归档是空的");
-                _emptyDetail.Children.Add(Line(T("暂时不看的便签可以归档，要用时再取消归档")));
-                break;
-            default:
-                _emptyIcon.Glyph = Glyphs.Delete;
-                _emptyTitle.Text = T("最近删除是空的");
-                _emptyDetail.Children.Add(Line(T("删掉的便签在这里留 {0} 天", NoteBook.TrashDays)));
-                break;
+            _empty.Children.Add(_scope == NotesScope.Archive
+                ? EmptyState.WithCat(T("归档是空的"), T("暂时不看的便签可以归档，要用时再取消归档"))
+                : EmptyState.WithCat(T("最近删除是空的"), T("删掉的便签在这里留 {0} 天", NoteBook.TrashDays)));
+            return;
         }
+
+        // 两行键位：字 secondary + 键帽（mac keyHint）；后一行读现在设的键，没设不写
+        var hints = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
+        hints.Children.Add(KeyHint(T("在这里新建一条"), "Ctrl+N"));
+        if (ShellRuntime.Instance?.HotKeys.ShortcutFor(HotKeyActions.NoteCapture) is { } capture)
+        {
+            hints.Children.Add(KeyHint(T("在任何地方{0}", T("快速记一条")), capture));
+        }
+
+        _empty.Children.Add(EmptyState.WithCat(T("还没有便签"), hints));
     }
 
     /// <summary>空状态里的一行键位：字 secondary、隔 6 一个键帽（mac keyHint + KeyCombo）。</summary>
     private static FrameworkElement KeyHint(string text, string keys)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
-        row.Children.Add(new TextBlock { Text = text, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
+        row.Children.Add(new TextBlock { Text = text, FontSize = Theme.Size.Body, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
         row.Children.Add(KeyCap.Create(keys));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(row, T("{0}：{1}", text, keys));
         return row;
@@ -1246,6 +1206,15 @@ internal sealed class NotesWindow : Window
     internal bool ProbeWall => _wallMode;
 
     internal void ProbeToggleLayout() => ToggleLayout();
+
+    /// <summary>自检（R327 空状态的猫）：换到这个视图，搜这个词。</summary>
+    internal void ProbeScope(NotesScope scope, string search)
+    {
+        _scope = scope;
+        _search.Text = search;
+        BuildScopes();
+        Populate();
+    }
 
     /// <summary>自检（N3）：勾上这几条（墙上），工具栏换成整批的；null 清掉。</summary>
     internal void ProbeMark(IReadOnlyList<string>? ids)
