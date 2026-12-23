@@ -6147,7 +6147,7 @@ internal sealed partial class SettingsWindow : Window
         : Features.ForHotKey(action) switch
         {
             Feature.Clipboard => "clipboard",
-            // 片段是插件（PLAN-v48）：归「记录与提醒」那一组的颜色（mac HotKeyAction.color = 功能那一页的颜色）
+            // 片段是插件（PLAN-v48），颜色照旧和剪贴板一样（mac HotKeyAction.color；「snippets」归哪一色在 Theme.Family.For）
             Feature.Snippets => "snippets",
             Feature.Launcher => "launcher",
             Feature.Translate => "translate",
@@ -6199,7 +6199,7 @@ internal sealed partial class SettingsWindow : Window
     {
         "hotkeys" or "shortcuts" => "shortcut",
         "clipboard" => "clipboard",
-        // 片段是插件（mac 0.12.0），归「记录与提醒」那一组
+        // 片段是插件（mac 0.12.0），颜色照旧和剪贴板一样（归哪一色在 Theme.Family.For）
         "snippets" => "snippets",
         "translate" => "translate",
         "launcher" => "launcher",

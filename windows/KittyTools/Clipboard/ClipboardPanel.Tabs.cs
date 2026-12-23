@@ -130,7 +130,7 @@ public sealed partial class ClipboardPanel
         label.Children.Add(new TextBlock
         {
             Text = TabTitle(tab),
-            FontSize = Theme.Size.Body,
+            FontSize = 14,
             FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal,
             MaxWidth = 120,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -358,7 +358,7 @@ public sealed partial class ClipboardPanel
         var button = Pill(new TextBlock
         {
             Text = $"{title} ▾",
-            FontSize = Theme.Size.Body,
+            FontSize = 14,
             FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal,
             MaxWidth = 140,
             Margin = new Thickness(9, 0, 9, 0),

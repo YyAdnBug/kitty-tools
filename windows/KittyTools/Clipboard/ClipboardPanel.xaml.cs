@@ -289,8 +289,6 @@ public sealed partial class ClipboardPanel : UserControl
         SetKeyHints(false);
         SetScope(_mode.Home, refresh: false);
         Refresh(animated: false);
-        ClipIcons.AppIconMissing -= OnAppIconMissing;
-        ClipIcons.AppIconMissing += OnAppIconMissing;
         ShowSkipped();
         FocusSearch();
     }
@@ -392,22 +390,11 @@ public sealed partial class ClipboardPanel : UserControl
         }
     }
 
-    /// <summary>某个来源程序的图标刚知道取不到（每个程序一次）：那几行的右侧要改成写名字、标题列变窄，整张列表按新的情况摆一遍。</summary>
-    private void OnAppIconMissing()
-    {
-        if (_active && !_cards)
-        {
-            // 可能正滚着轮子往下翻：重摆，但不滚回选中的那条
-            Refresh(animated: false, reveals: false);
-        }
-    }
-
     public void OnHidden()
     {
         ScreenReader.Cancel();
         Current = null;
         _active = false;
-        ClipIcons.AppIconMissing -= OnAppIconMissing;
         _keyHintTimer.Stop();
         _idleCommit.Stop();
         _showKeyHints = false;
@@ -491,8 +478,7 @@ public sealed partial class ClipboardPanel : UserControl
 
     /// <param name="restart">搜索、筛选、范围换了（mac restartBrowsing）：回到第一条，不留着原来选中的那条；整张列表换掉，行直接到位。</param>
     /// <param name="toFirst">新条目进来、没在翻（mac itemsChanged）：选中也回到第一条，行照样滑过去。</param>
-    /// <param name="reveals">把选中的那条滚到看得见的地方。</param>
-    public void Refresh(long? keepSelection = null, bool animated = true, bool restart = false, bool toFirst = false, bool reveals = true)
+    public void Refresh(long? keepSelection = null, bool animated = true, bool restart = false, bool toFirst = false)
     {
         if (Store is not { } store)
         {
@@ -555,11 +541,11 @@ public sealed partial class ClipboardPanel : UserControl
         {
             _linkLens = null;
             shelf.SetItems(_visible, topped, RowContext(), CheckedOrNull(), _selected);
-            if (reveals && _selected >= 0)
+            if (_selected >= 0)
             {
                 shelf.Reveal(_selected);
             }
-            else if (reveals)
+            else
             {
                 shelf.ScrollToStart();
             }
@@ -572,11 +558,11 @@ public sealed partial class ClipboardPanel : UserControl
                 ShowsNewSnippetRow, RowContext(), CheckedOrNull(), _selected, lens, lensHeight,
                 // 增删、置顶、收藏、新复制进来的带动画；换范围、筛选、搜索（restart）换的是整张列表，直接到位（mac listMotion instant）
                 animated && _active && !restart);
-            if (reveals && _selected >= 0)
+            if (_selected >= 0)
             {
                 _list.Reveal(_selected);
             }
-            else if (reveals)
+            else
             {
                 _list.ScrollToTop();
             }
@@ -1316,7 +1302,7 @@ public sealed partial class ClipboardPanel : UserControl
                 Child = new TextBlock
                 {
                     Text = count.ToString(System.Globalization.CultureInfo.CurrentCulture),
-                    FontSize = Theme.Size.Caption,
+                    FontSize = 12,
                     FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                     Foreground = new SolidColorBrush(Theme.OnAccentColor),
                     HorizontalAlignment = HorizontalAlignment.Center,
@@ -1418,8 +1404,7 @@ public sealed partial class ClipboardPanel : UserControl
     }
 
     /// <summary>
-    /// 没有条目时（mac ClipEmptyState，列表和卡片同一份）。空的收藏夹、没有收藏、没有历史是「这里还没有东西」：不画符号，探头猫趴在底边（PLAN-v48）；
-    /// 搜索 / 筛选没结果照旧是放大镜 +「清除搜索和筛选」。
+    /// 没有条目时（mac ClipEmptyState，列表和卡片同一份）：空的收藏夹、没有收藏、没有历史是符号 + 标题 + 说明，搜索 / 筛选没结果是放大镜 +「清除搜索和筛选」。
     /// </summary>
     /// <param name="fades">这一次列表带动画（删掉最后一条、清空、撤销回来、第一条复制进来）：列表和空的样子交叉淡变（mac listMotion settle）；打字、换筛选、刚呼出、卡片样式照旧一下子换。</param>
     private void UpdateEmptyState(bool fades)
@@ -1466,7 +1451,7 @@ public sealed partial class ClipboardPanel : UserControl
         if (_groupFilterId is { } group && !IsFiltered && _scope != ClipScope.Snippets &&
             Store?.Items.Any(entry => entry.GroupId == group) != true)
         {
-            EmptyHost.Children.Add(Ui.EmptyState.WithCat(T("这个收藏夹还是空的"), T("在别的条目上按 Ctrl+K，选「移到收藏夹」放进来")));
+            EmptyHost.Children.Add(Ui.EmptyState.Create(Glyphs.Folder, T("这个收藏夹还是空的"), T("在别的条目上按 Ctrl+K，选「移到收藏夹」放进来")));
         }
         else if (IsFiltered || _groupFilterId is not null)
         {
@@ -1475,7 +1460,7 @@ public sealed partial class ClipboardPanel : UserControl
             {
                 Content = T("清除搜索和筛选"),
                 Padding = new Thickness(0),
-                FontSize = Theme.Size.Body,
+                FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
                 Foreground = new SolidColorBrush(Theme.AccentTextColor),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 IsTabStop = false,
@@ -1487,8 +1472,8 @@ public sealed partial class ClipboardPanel : UserControl
         else
         {
             EmptyHost.Children.Add(_scope == ClipScope.Favorites
-                ? Ui.EmptyState.WithCat(T("还没有收藏"), T("选中条目按 Ctrl+D 收藏；收藏不受保留天数影响"))
-                : Ui.EmptyState.WithCat(T("还没有剪贴板历史"), T("复制的文本、图片和文件会出现在这里")));
+                ? Ui.EmptyState.Create(Glyphs.Star, T("还没有收藏"), T("选中条目按 Ctrl+D 收藏；收藏不受保留天数影响"))
+                : Ui.EmptyState.Create(Glyphs.Paste, T("还没有剪贴板历史"), T("复制的文本、图片和文件会出现在这里")));
         }
     }
 
@@ -1647,7 +1632,7 @@ public sealed partial class ClipboardPanel : UserControl
         }
 
         var meta = ClipLensView.Meta(
-            entry, form, ImageRows,
+            entry, form, scale,
             form == ContentForm.Json ? _prettyJson : null,
             () =>
             {

@@ -92,15 +92,15 @@ internal sealed partial class ClipCardView : Grid
         var kind = new TextBlock
         {
             Text = ClipLensView.TypeTitle(entry, form),
-            FontSize = Theme.Size.Title,
+            FontSize = 16,
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
         };
         var when = new TextBlock
         {
-            Text = ClipRowView.ShortTime(entry.CopiedAt),
-            FontSize = Theme.Size.Caption,
+            Text = ClipRowView.Relative(entry.CopiedAt),
+            FontSize = 12,
             Opacity = 0.85,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
@@ -219,7 +219,7 @@ internal sealed partial class ClipCardView : Grid
         _footer = new TextBlock
         {
             Text = hasNote ? ClipLens.TextTitle(entry.Note) : Detail(entry),
-            FontSize = Theme.Size.Caption,
+            FontSize = 12,
             Foreground = hasNote ? Theme.SecondaryText() : Theme.TertiaryText(),
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = TextWrapping.NoWrap,
@@ -422,7 +422,7 @@ internal sealed partial class ClipCardView : Grid
                 Child = new TextBlock
                 {
                     Text = text.Trim(),
-                    FontSize = Theme.Size.Heading,
+                    FontSize = 20,
                     FontWeight = FontWeights.SemiBold,
                     Foreground = new SolidColorBrush(ClipPreviewRules.IsLight(rgba) ? Color.FromArgb(217, 0, 0, 0) : Colors.White),
                     TextTrimming = TextTrimming.CharacterEllipsis,
@@ -450,7 +450,7 @@ internal sealed partial class ClipCardView : Grid
         {
             Text = shown,
             // mac 行距 3 → 行高 20
-            FontSize = Theme.Size.Body,
+            FontSize = 14,
             LineHeight = 20,
             LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
             TextWrapping = TextWrapping.Wrap,
@@ -484,7 +484,7 @@ internal sealed partial class ClipCardView : Grid
         var block = new TextBlock
         {
             FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-            FontSize = Theme.Size.Caption,
+            FontSize = 12,
             LineHeight = 16,
             LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
             TextWrapping = TextWrapping.Wrap,
@@ -512,7 +512,7 @@ internal sealed partial class ClipCardView : Grid
     }
 
     /// <summary>
-    /// 文件（mac ClipCard）：前 3 个 72 的缩略图叠 18 + 名字（14 号，一个一行；只有一个时长名字折到三行）。先按「在」画出系统的文件符号，在不在、是不是文件夹、
+    /// 文件（mac ClipCard）：前 3 个 72 的缩略图叠 18 + 名字（12 号，一个一行；只有一个时长名字折到三行）。先按「在」画出系统的文件符号，在不在、是不是文件夹、
     /// 缩略图都在线程池上查（透镜的 CheckFileAsync：网络盘断了不卡界面），不在了的变淡、悬停写「找不到了」。
     /// </summary>
     private static FrameworkElement FileList(IReadOnlyList<string> paths, double scale)
@@ -530,7 +530,7 @@ internal sealed partial class ClipCardView : Grid
             var name = new TextBlock
             {
                 Text = ClipRowView.FileName(path),
-                FontSize = Theme.Size.Body,
+                FontSize = 12,
                 Foreground = new SolidColorBrush(ClipLensView.Ink),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 TextWrapping = single ? TextWrapping.Wrap : TextWrapping.NoWrap,

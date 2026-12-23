@@ -23,14 +23,8 @@ internal static class ClipIcons
 
     private const string AppPrefix = "app:";
 
-    /// <summary>图标取不到的程序（卸了、挪走了）：单独记着、不会被上面那 300 张挤掉——挤掉了又去取一遍、再说一次取不到，开着的列表就再重摆一次。</summary>
+    /// <summary>图标取不到的程序（卸了、挪走了）：单独记着、不会被上面那 300 张挤掉，不然挤掉了又去取一遍。</summary>
     private static readonly HashSet<string> Missing = new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>
-    /// 有一个来源程序的图标刚知道取不到（程序删了，每个程序一次）：行右侧要改成写它的名字、标题列跟着变窄（ClipRowView.NamesSource），
-    /// 开着的面板按新的情况重画一遍。
-    /// </summary>
-    public static event Action? AppIconMissing;
 
     /// <summary>
     /// 左边画不画得出来源程序的图标（mac AppIcons.icon != nil）：没有路径的（别的电脑上复制的）不行；有路径的先当取得到，取过了没有的（程序删了）不行。
@@ -141,9 +135,9 @@ internal static class ClipIcons
             }
         }
 
-        if (image is null && key.StartsWith(AppPrefix, StringComparison.Ordinal) && Missing.Add(key[AppPrefix.Length..]))
+        if (image is null && key.StartsWith(AppPrefix, StringComparison.Ordinal))
         {
-            AppIconMissing?.Invoke();
+            Missing.Add(key[AppPrefix.Length..]);
         }
     }
 

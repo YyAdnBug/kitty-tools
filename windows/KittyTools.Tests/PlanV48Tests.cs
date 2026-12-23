@@ -1,5 +1,5 @@
 // PLAN-v48（剪贴板面板跟上 mac 0.12.0、片段改成插件）的纯函数。期望值照 mac：ClipShelfTests（3c77e725 开着范围标签时的断言）、
-// ClipRowTests / StyleTests 里行尾时间那几条（19290123）、HomeTests 和 SettingsListTests（d10dcf0d）。审查方在 Mac 上写的，没跑过。
+// HomeTests 和 SettingsListTests（d10dcf0d）。审查方在 Mac 上写的，没跑过。
 using KittyTools.Core;
 using KittyTools.Core.Sync;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -34,55 +34,6 @@ public sealed class PlanV48Tests
         var narrow = ClipShelfLayout.Middle(ClipShelfLayout.ListRoom(600), widths, groups, current: 1);
         Assert.AreEqual(0, narrow.Shown.Count);
         Assert.IsTrue(narrow.More);
-    }
-
-    // ---- 行右边只写时间
-
-    /// <summary>期望值照 mac ContentFormTests 的 shortTime：现在是 2026-09-25 14:30。</summary>
-    [TestMethod]
-    public void ShortTimesLikeMac()
-    {
-        var now = Local(2026, 9, 25, 14, 30);
-        Assert.AreEqual("刚刚", ClipTime.Short(now.AddSeconds(-3), now));
-        // 比现在还晚（别的电脑钟快）也是「刚刚」
-        Assert.AreEqual("刚刚", ClipTime.Short(now.AddSeconds(100), now));
-        Assert.AreEqual("30秒", ClipTime.Short(now.AddSeconds(-30), now));
-        // 去掉零头：59 分 40 秒不进成 60 分钟
-        Assert.AreEqual("59分钟", ClipTime.Short(now.AddSeconds(-(59 * 60 + 40)), now));
-        Assert.AreEqual("09:05", ClipTime.Short(Local(2026, 9, 25, 9, 5), now));
-        Assert.AreEqual("昨天", ClipTime.Short(Local(2026, 9, 24, 23, 0), now));
-        Assert.AreEqual("9月23日", ClipTime.Short(Local(2026, 9, 23, 12, 0), now));
-        Assert.AreEqual("2025年12月31日", ClipTime.Short(Local(2025, 12, 31, 12, 0), now));
-        // 刚过午夜：先看隔了多久再看日子
-        Assert.AreEqual("15分钟", ClipTime.Short(Local(2026, 9, 24, 23, 50), Local(2026, 9, 25, 0, 5)));
-    }
-
-    private static DateTimeOffset Local(int year, int month, int day, int hour, int minute)
-        => new(new DateTime(year, month, day, hour, minute, 0, DateTimeKind.Local));
-
-    /// <summary>来源只说一次：左边看得到来源的图标就不写名字（期望值照 mac namesSource 那几条）。</summary>
-    [TestMethod]
-    public void NamesTheSourceOnlyWithoutItsIcon()
-    {
-        Assert.IsTrue(ClipLens.NamesSource(null, "画图", ClipKind.Text, ContentForm.Color, picture: false, hasIcon: true), "颜色的左边是色块");
-        Assert.IsFalse(ClipLens.NamesSource(null, "Edge", ClipKind.Text, null, picture: false, hasIcon: true));
-        Assert.IsTrue(ClipLens.NamesSource(null, "Edge", ClipKind.Text, null, picture: false, hasIcon: false), "程序删了、别的电脑上复制的");
-        Assert.IsTrue(ClipLens.NamesSource(null, "画图", ClipKind.Image, null, picture: false, hasIcon: true), "左边是缩略图");
-        Assert.IsFalse(ClipLens.NamesSource(null, "画图", ClipKind.Image, null, picture: true, hasIcon: true), "图另占一格，左边是来源图标");
-        Assert.IsFalse(ClipLens.NamesSource("客户地址", "Edge", ClipKind.Text, null, picture: false, hasIcon: false), "有备注只写备注");
-        Assert.IsFalse(ClipLens.NamesSource(null, null, ClipKind.Text, null, picture: false, hasIcon: false));
-    }
-
-    /// <summary>右侧只有时间时标题列多 128：同 mac 的 352 / 480，字宽按 14 号算（mac 13 号是 36 个字，这里 34 个）。</summary>
-    [TestMethod]
-    public void OnlyTheTimeLeavesMoreRoomForTheTitle()
-    {
-        static double Measure(string text) => text.Length * 14.0;
-        Assert.AreEqual(352.0, ClipLens.TitleRoom(onlyTime: false));
-        Assert.AreEqual(480.0, ClipLens.TitleRoom(onlyTime: true));
-        Assert.IsTrue(ClipLens.ShowsWholeText(new string('字', 34), false, false, false, onlyTime: true, Measure));
-        Assert.IsFalse(ClipLens.ShowsWholeText(new string('字', 35), false, false, false, onlyTime: true, Measure));
-        Assert.IsFalse(ClipLens.ShowsWholeText(new string('字', 26), false, false, false, onlyTime: false, Measure));
     }
 
     // ---- 图片行选中时在原地长大

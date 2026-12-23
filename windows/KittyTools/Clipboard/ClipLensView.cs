@@ -70,7 +70,7 @@ internal static class ClipLensView
         var block = new TextBlock
         {
             Text = shown,
-            FontSize = Theme.Size.Body,
+            FontSize = Theme.FontSize("Kitty.FontSize.RowTitle"),
             LineHeight = 20,
             LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
             TextWrapping = TextWrapping.Wrap,
@@ -99,7 +99,7 @@ internal static class ClipLensView
         var shown = lines.Skip(first).Take(10).Select(line => line.Length > 300 ? line[..300] : line).ToList();
         var digits = (first + shown.Count).ToString().Length;
         var grid = new Grid { ColumnSpacing = 10 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(digits * Math.Ceiling(Theme.Size.Code * 0.6) + 2) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(digits * Math.Ceiling(12 * 0.6) + 2) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         // 每一段字的颜色：底部渐隐要照排好以后的位置重新算
         var inks = new List<(FrameworkElement Row, Color Color, Action<Brush> Paint)>();
@@ -108,12 +108,12 @@ internal static class ClipLensView
         {
             var row = rows.Count;
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var number = CodeLine(Theme.Size.Caption);
+            var number = CodeLine(11);
             number.Text = (first + row + 1).ToString();
             number.TextAlignment = TextAlignment.Right;
             number.Foreground = new SolidColorBrush(TertiaryInk);
             inks.Add((number, TertiaryInk, brush => number.Foreground = brush));
-            var code = CodeLine(Theme.Size.Code);
+            var code = CodeLine(12);
             code.TextWrapping = TextWrapping.Wrap;
             Grid.SetRow(number, row);
             Grid.SetRow(code, row);
@@ -163,7 +163,7 @@ internal static class ClipLensView
     {
         FontFamily = new FontFamily("Cascadia Mono, Consolas"),
         FontSize = fontSize,
-        LineHeight = Math.Round(Theme.Size.Code * 4 / 3),
+        LineHeight = 16,
         LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
         VerticalAlignment = VerticalAlignment.Top,
     };
@@ -263,7 +263,7 @@ internal static class ClipLensView
                 Child = new TextBlock
                 {
                     Text = values[0],
-                    FontSize = Theme.Size.Heading,
+                    FontSize = 22,
                     FontWeight = FontWeights.SemiBold,
                     Foreground = new SolidColorBrush(light ? Windows.UI.Color.FromArgb(204, 0, 0, 0) : Colors.White),
                 },
@@ -287,7 +287,7 @@ internal static class ClipLensView
             {
                 Text = value,
                 FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-                FontSize = Theme.Size.Caption,
+                FontSize = 11,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center,
             }));
@@ -422,7 +422,7 @@ internal static class ClipLensView
         }
     }
 
-    /// <summary>文件：一排最多 6 个，每格 72 宽：48 的系统缩略图 + 12 号文件名，都靠左；多的写「+N」。</summary>
+    /// <summary>文件：一排最多 6 个，每格 72 宽：48 的系统缩略图 + 11 号文件名，都靠左；多的写「+N」。</summary>
     public static FrameworkElement Files(IReadOnlyList<string> paths, double scale)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
@@ -436,7 +436,7 @@ internal static class ClipLensView
             var name = MiddleTrim.Attach(new TextBlock
             {
                 Text = ClipRowView.FileName(path),
-                FontSize = Theme.Size.Caption,
+                FontSize = 11,
                 Foreground = new SolidColorBrush(Ink),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxLines = 1,
@@ -452,7 +452,7 @@ internal static class ClipLensView
             row.Children.Add(new TextBlock
             {
                 Text = $"+{paths.Count - 6}",
-                FontSize = Theme.Size.Caption,
+                FontSize = 12,
                 FontWeight = FontWeights.Medium,
                 Foreground = Theme.SecondaryText(),
                 Height = 48,
@@ -517,31 +517,72 @@ internal static class ClipLensView
     }
 
     /// <summary>
-    /// 元信息行 22（mac LensView.meta）：「代码 · 70 字 · 14:02 · Xcode」一整段字——类型 · 字数 / 尺寸 / 个数 · 精确时间 · 来源名字；图标在行首、这里不再画，
-    /// 行右侧已经写了名字的（左边看不到来源的图标，ClipRowView.NamesSource）这里不再写。JSON 右边「原文 / 美化」（默认美化，按钮写「原文」）。
+    /// 元信息行 22（mac LensView.meta）：「类型 · 字数 / 尺寸 / 个数 · 精确时间 · [16 的程序图标] 程序名」（取不到图标的只写名字），
+    /// JSON 右边「原文 / 美化」（默认美化，按钮写「原文」）。
     /// </summary>
-    public static FrameworkElement Meta(ClipEntry entry, ContentForm? form, bool imageRows, bool? prettyJson, Action? togglePretty)
+    public static FrameworkElement Meta(ClipEntry entry, ContentForm? form, double scale, bool? prettyJson, Action? togglePretty)
     {
-        var grid = new Grid { ColumnSpacing = 8 };
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var source = ClipRowView.NamesSource(entry, imageRows) ? null : entry.SourceTitle;
+        var hasSource = !string.IsNullOrEmpty(entry.SourceTitle);
+        var fontSize = Theme.FontSize("Kitty.FontSize.Meta");
         grid.Children.Add(new TextBlock
         {
-            Text = string.IsNullOrEmpty(source) ? MetaText(entry, form) : MetaText(entry, form) + " · " + source,
-            FontSize = Theme.Size.Caption,
+            Text = hasSource ? MetaText(entry, form) + " · " : MetaText(entry, form),
+            FontSize = fontSize,
             Foreground = Theme.SecondaryText(),
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            TextWrapping = TextWrapping.NoWrap,
             VerticalAlignment = VerticalAlignment.Center,
         });
+        if (hasSource)
+        {
+            if (ClipIcons.HasAppIcon(entry.SourceExe))
+            {
+                // 取到了才露出来：取不到时（程序删了）不空一块
+                var icon = new Border
+                {
+                    Width = 16,
+                    Height = 16,
+                    Margin = new Thickness(0, 0, 6, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Visibility = Visibility.Collapsed,
+                };
+                void Show(ImageSource image)
+                {
+                    icon.Background = new ImageBrush { ImageSource = image, Stretch = Stretch.Uniform };
+                    icon.Visibility = Visibility.Visible;
+                }
+
+                if (ClipIcons.AppIcon(entry.SourceExe, scale, Show) is { } cached)
+                {
+                    Show(cached);
+                }
+
+                Grid.SetColumn(icon, 1);
+                grid.Children.Add(icon);
+            }
+
+            var name = new TextBlock
+            {
+                Text = entry.SourceTitle,
+                FontSize = fontSize,
+                Foreground = Theme.SecondaryText(),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            Grid.SetColumn(name, 2);
+            grid.Children.Add(name);
+        }
 
         if (prettyJson is { } pretty && togglePretty is not null)
         {
             var button = new HyperlinkButton
             {
                 Content = pretty ? T("原文") : T("美化"),
-                FontSize = Theme.Size.Caption,
+                FontSize = fontSize,
+                Margin = new Thickness(8, 0, 0, 0),
                 Padding = new Thickness(0),
                 Foreground = new SolidColorBrush(Theme.AccentTextColor),
                 IsTabStop = false,
@@ -550,7 +591,7 @@ internal static class ClipLensView
             ToolTipService.SetToolTip(button, pretty ? T("显示原文（这次呼出里一直有效）") : T("美化 JSON"));
             button.Click += (_, _) => togglePretty();
             KeepTaps(button);
-            Grid.SetColumn(button, 1);
+            Grid.SetColumn(button, 3);
             grid.Children.Add(button);
         }
 
@@ -620,8 +661,8 @@ internal enum LinkCardStyle
 }
 
 /// <summary>
-/// 链接卡（mac LinkCard）：头图（取的时候扫光，到了淡入；没头图时网站图标主色的渐变 + 44 的网站图标，都没有是文字那一组的蓝 + 地球）、标题 ≤ 2 行
-/// （没取到时是主机名）、网站图标和「站名 · 主机」、等宽 12 的网址。取到预览后由面板调 <see cref="Update"/>。
+/// 链接卡（mac LinkCard）：头图（取的时候扫光，到了淡入；没头图时网站图标主色的渐变 + 44 的网站图标，都没有是青到靛的渐变 + 地球）、标题 ≤ 2 行
+/// （没取到时是主机名）、网站图标和「站名 · 主机」、等宽的网址。取到预览后由面板调 <see cref="Update"/>。
 /// </summary>
 internal sealed partial class ClipLinkLens : Grid
 {
@@ -654,10 +695,11 @@ internal sealed partial class ClipLinkLens : Grid
             RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         }
 
-        // 没头图时从浓到淡（mac LinkHero：0.45 → 0.25），颜色是文字那一组的蓝，取到网站图标后换成它的主色
-        var blue = Theme.Family.Text;
-        _tintFrom = new GradientStop { Color = Color.FromArgb(115, blue.R, blue.G, blue.B), Offset = 0 };
-        _tintTo = new GradientStop { Color = Color.FromArgb(64, blue.R, blue.G, blue.B), Offset = 1 };
+        // 没头图时从网址的青到搜索的靛（mac LinkHero：0.45 → 0.25），取到网站图标后两头都换成它的主色
+        var url = Theme.Family.For("url");
+        var search = Theme.Family.For("search");
+        _tintFrom = new GradientStop { Color = Color.FromArgb(115, url.R, url.G, url.B), Offset = 0 };
+        _tintTo = new GradientStop { Color = Color.FromArgb(64, search.R, search.G, search.B), Offset = 1 };
         _hero = new Grid
         {
             Width = lens ? 160 : double.NaN,
@@ -694,8 +736,8 @@ internal sealed partial class ClipLinkLens : Grid
         _title = new TextBlock
         {
             Text = uri.Host,
-            // 卡上 mac body，透镜和放大预览里 title
-            FontSize = shelf ? Theme.Size.Body : Theme.Size.Title,
+            // 卡上 mac 13 → Windows 14（PLAN-v7 §2.1）；透镜和放大预览里 15
+            FontSize = shelf ? 14 : 15,
             FontWeight = FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap,
             MaxLines = 2,
@@ -716,7 +758,7 @@ internal sealed partial class ClipLinkLens : Grid
         _site = new TextBlock
         {
             Text = uri.Host,
-            FontSize = Theme.Size.Caption,
+            FontSize = 12,
             Foreground = Theme.SecondaryText(),
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
@@ -727,7 +769,7 @@ internal sealed partial class ClipLinkLens : Grid
         {
             Text = uri.ToString(),
             FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-            FontSize = Theme.Size.Caption,
+            FontSize = shelf ? 12 : 11,
             Foreground = Theme.Brush("Kitty.Text.Tertiary", Color.FromArgb(140, 0, 0, 0)),
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = style == LinkCardStyle.Large ? TextWrapping.Wrap : TextWrapping.NoWrap,

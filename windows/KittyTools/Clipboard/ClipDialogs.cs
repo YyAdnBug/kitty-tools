@@ -1,6 +1,6 @@
 // 剪贴板面板里的对话框（照 mac Clipboard/Dialogs.swift、mac-whisker-clipboard「浮起的东西」）：备注、编辑内容 / 新建片段、关键词、填空、
 // 新建收藏夹、管理收藏夹（那张列表在 ClipGroupList.cs）、清空普通历史的确认。画在面板里，从搜索线下沿落下，不开系统对话框窗口：
-// 宽 708、圆角 card、和动作菜单同一档的毛玻璃 + 阴影，只压暗列表区；关掉时淡出。标题正文档 semibold、提示说明档，键位提示和底栏一个写法
+// 宽 708、圆角 card、和动作菜单同一档的毛玻璃 + 阴影，只压暗列表区；关掉时淡出。标题 13 semibold、提示 11，键位提示和底栏一个写法
 // （动词 + 键帽，只提示不能点），保存是主按钮（不能保存时置灰）。
 // 键盘：Esc / Ctrl+W 关掉、Ctrl+Enter 保存（单行的 Enter 也保存）；关掉后焦点回到搜索框。
 // 清空普通历史的确认卡（PLAN-v29 C2）没有输入框：焦点留在搜索框，Enter / Esc / Ctrl+W 由面板接（IsConfirmingClear）。
@@ -630,7 +630,7 @@ internal sealed partial class ClipDialogHost : Grid
     {
         PlaceholderText = placeholder,
         Text = text,
-        FontSize = Theme.Size.Body,
+        FontSize = 14,
         Padding = new Thickness(8, 5, 8, 6),
         IsSpellCheckEnabled = false,
     };
@@ -645,7 +645,7 @@ internal sealed partial class ClipDialogHost : Grid
             Text = text,
             TextWrapping = TextWrapping.Wrap,
             Height = 212,
-            FontSize = Theme.Size.Body,
+            FontSize = 14,
             Padding = new Thickness(8, 6, 8, 6),
             IsSpellCheckEnabled = false,
         };
@@ -678,7 +678,7 @@ internal sealed partial class ClipDialogHost : Grid
     private static TextBlock Title(string text) => new()
     {
         Text = text,
-        FontSize = Theme.Size.Body,
+        FontSize = 13,
         FontWeight = FontWeights.SemiBold,
         TextTrimming = TextTrimming.CharacterEllipsis,
     };
@@ -686,7 +686,7 @@ internal sealed partial class ClipDialogHost : Grid
     private static TextBlock Caption(string text, Brush ink) => new()
     {
         Text = text,
-        FontSize = Theme.Size.Caption,
+        FontSize = 11,
         Foreground = ink,
         TextWrapping = TextWrapping.Wrap,
         VerticalAlignment = VerticalAlignment.Center,
@@ -743,9 +743,9 @@ internal sealed partial class ClipDialogHost : Grid
         var dot = Dot();
         foreach (var (block, column) in new[] { (dot, 1), (text, 2) })
         {
-            // 键帽高 18、说明档的字一行 16：往下让 1，第一行对齐
+            // 键帽高 18、11 号的字一行 15：往下让 1.5，第一行对齐
             block.VerticalAlignment = VerticalAlignment.Top;
-            block.Margin = new Thickness(0, 1, 0, 0);
+            block.Margin = new Thickness(0, 1.5, 0, 0);
             SetColumn(block, column);
             row.Children.Add(block);
         }

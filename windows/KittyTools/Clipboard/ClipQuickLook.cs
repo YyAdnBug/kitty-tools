@@ -163,7 +163,7 @@ internal sealed partial class ClipQuickLook : Window
         _root.Children.Add(new TextBlock
         {
             Text = T("没有可预览的条目"),
-            FontSize = Theme.Size.Body,
+            FontSize = 14,
             Foreground = Theme.SecondaryText(),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -245,7 +245,7 @@ internal sealed partial class ClipQuickLook : Window
         var title = new TextBlock
         {
             Text = string.IsNullOrEmpty(entry.SourceTitle) ? T("未知来源") : entry.SourceTitle,
-            FontSize = Theme.Size.Body,
+            FontSize = 13,
             FontWeight = FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -254,7 +254,7 @@ internal sealed partial class ClipQuickLook : Window
         var meta = new TextBlock
         {
             Text = MetaText(entry),
-            FontSize = Theme.Size.Caption,
+            FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(8, 0, 0, 0),
         };
@@ -458,7 +458,7 @@ internal sealed partial class ClipQuickLook : Window
             Child = new TextBlock
             {
                 Text = values[0],
-                FontSize = Theme.Size.Heading,
+                FontSize = 22,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = new SolidColorBrush(ClipPreviewRules.IsLight(color) ? Color.FromArgb(204, 0, 0, 0) : Colors.White),
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -477,7 +477,7 @@ internal sealed partial class ClipQuickLook : Window
             {
                 Text = value,
                 FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-                FontSize = Theme.Size.Code,
+                FontSize = 12,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center,
             });
@@ -567,7 +567,7 @@ internal sealed partial class ClipQuickLook : Window
                 CornerRadius = new CornerRadius(10),
                 // mac .ultraThinMaterial：透出后面的图
                 Background = ClipPalette.Surface(),
-                Child = new TextBlock { Text = $"{entry.Width}×{entry.Height}", FontSize = Theme.Size.Caption, FontWeight = FontWeights.Medium },
+                Child = new TextBlock { Text = $"{entry.Width}×{entry.Height}", FontSize = 11, FontWeight = FontWeights.Medium },
             });
         }
 
@@ -581,10 +581,10 @@ internal sealed partial class ClipQuickLook : Window
 
         if (!string.IsNullOrWhiteSpace(entry.OcrText))
         {
-            var heading = new TextBlock { Text = T("识别到的文字"), FontSize = Theme.Size.Caption, FontWeight = FontWeights.SemiBold, Foreground = Theme.TertiaryText() };
+            var heading = new TextBlock { Text = T("识别到的文字"), FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Theme.TertiaryText() };
             Grid.SetRow(heading, 1);
             grid.Children.Add(heading);
-            var words = new ScrollViewer { Content = Selectable(entry.OcrText!, query, Theme.Size.Body, mono: false), MaxHeight = ClipPreviewRules.OcrHeight };
+            var words = new ScrollViewer { Content = Selectable(entry.OcrText!, query, 14, mono: false), MaxHeight = ClipPreviewRules.OcrHeight };
             EdgeScroll.ToRightEdge(words, Edge);
             Grid.SetRow(words, 2);
             grid.Children.Add(words);
@@ -619,11 +619,11 @@ internal sealed partial class ClipQuickLook : Window
             stack.Children.Add(MiddleTrim.Attach(new TextBlock
             {
                 Text = ClipRowView.FileName(files[0]),
-                FontSize = Theme.Size.Title,
+                FontSize = 16,
                 FontWeight = FontWeights.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis,
             }));
-            stack.Children.Add(Selectable(files[0], string.Empty, Theme.Size.Code, mono: true));
+            stack.Children.Add(Selectable(files[0], string.Empty, 13, mono: true));
             return new ScrollViewer { Content = stack };
         }
 
@@ -638,7 +638,7 @@ internal sealed partial class ClipQuickLook : Window
                 cell.Children.Add(MiddleTrim.Attach(new TextBlock
                 {
                     Text = ClipRowView.FileName(file),
-                    FontSize = Theme.Size.Caption,
+                    FontSize = 12,
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     MaxLines = 2,
                     TextWrapping = TextWrapping.Wrap,
@@ -663,14 +663,14 @@ internal sealed partial class ClipQuickLook : Window
             texts.Children.Add(MiddleTrim.Attach(new TextBlock
             {
                 Text = ClipRowView.FileName(file),
-                FontSize = Theme.Size.Body,
+                FontSize = 14,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxLines = 1,
             }));
             texts.Children.Add(MiddleTrim.Attach(new TextBlock
             {
                 Text = file,
-                FontSize = Theme.Size.Caption,
+                FontSize = 12,
                 Foreground = Theme.SecondaryText(),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxLines = 1,
@@ -685,7 +685,7 @@ internal sealed partial class ClipQuickLook : Window
             list.Children.Add(new TextBlock
             {
                 Text = T("还有 {0} 个", files.Length - FileListLimit),
-                FontSize = Theme.Size.Caption,
+                FontSize = 12,
                 Foreground = Theme.SecondaryText(),
             });
         }
@@ -781,7 +781,7 @@ internal sealed partial class ClipQuickLook : Window
     {
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         content.Children.Add(new FontIcon { Glyph = glyph, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
-        content.Children.Add(new TextBlock { Text = text, FontSize = Theme.Size.Caption, FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center });
+        content.Children.Add(new TextBlock { Text = text, FontSize = 12, FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center });
         if (key is not null)
         {
             content.Children.Add(KeyCap.Create(key));

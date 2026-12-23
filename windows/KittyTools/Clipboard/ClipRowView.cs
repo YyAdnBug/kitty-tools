@@ -1,7 +1,6 @@
 // 剪贴板列表的一行、分组标题、「＋ 新建片段」行（照 mac ClipRowView.swift / mac-whisker-clipboard「列表」）。
-// 行 40：内边距 10、[勾选圈 15] 图标块 24、标题（14 号；代码 / JSON 等宽 12）、右侧只写时间（Core ClipTime.Short：30秒、14:02、昨天；
-// 来源看左边的图标，名字在透镜里，取不到图标的才写在这里；有备注时换成备注，PLAN-v48）、标记（收藏夹胶囊、带格式、片段、黄色 ★）、
-// 按住 Ctrl 才出的数字键帽，间距都是 10。
+// 行 40：内边距 10、[勾选圈 15] 图标块 24、标题（14 号；代码 / JSON 等宽 13）、右侧「来源 · 多久前」或备注（最宽 220）、
+// 标记（收藏夹胶囊、带格式、片段、黄色 ★）、按住 Ctrl 才出的数字键帽，间距都是 10。
 // 图标块：颜色 = 色块 → 图片 = 缩略图 → 有来源程序 = 程序图标（代码 / JSON / 链接右下角加 11 的角标，链接取过预览后是网站图标）→ 网站图标 / 种类图标。
 // 图片行（设置「列表里直接显示图片」，默认开）：64 高，图标块换成来源程序，标题那一格是一张 48 高、从顶上裁的图 + 宽×高；选中展开时这张图在
 // 原地长到 108 高、整张放在棋盘格上（透镜只剩元信息行，同一张图不画两遍）。
@@ -128,16 +127,14 @@ internal sealed partial class ClipRowView : Grid
             Children.Add(title);
         }
 
-        // 右侧：有备注写备注，没有就只写时间；左边看不到来源的图标时在时间前面写名字（NamesSource）。只有时间时按字宽放，省下的给标题
+        // 右侧：有备注写备注，没有就写「来源 · 多久前」
         var hasNote = !string.IsNullOrWhiteSpace(entry.Note);
-        var names = NamesSource(entry, context.ImageRows);
-        var when = ShortTime(entry.CopiedAt);
         right.Children.Add(new TextBlock
         {
-            Text = hasNote ? OneLine(entry.Note!) : names ? $"{entry.SourceTitle} · {when}" : when,
-            FontSize = Theme.Size.Caption,
+            Text = hasNote ? OneLine(entry.Note!) : Trailing(entry),
+            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
             Foreground = hasNote ? Theme.SecondaryText() : Tertiary(),
-            MaxWidth = hasNote || names ? ClipLens.TrailingMax : double.PositiveInfinity,
+            MaxWidth = ClipLens.TrailingMax,
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = TextWrapping.NoWrap,
             VerticalAlignment = VerticalAlignment.Center,
@@ -155,7 +152,7 @@ internal sealed partial class ClipRowView : Grid
                 Background = Theme.Brush("Kitty.Fill.Control", Color.FromArgb(20, 128, 128, 128)),
                 Height = 16,
                 Padding = new Thickness(6, 0, 6, 0),
-                Child = new TextBlock { Text = group, FontSize = Theme.Size.Caption, FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center },
+                Child = new TextBlock { Text = group, FontSize = 11, FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center },
             });
         }
 
@@ -185,8 +182,7 @@ internal sealed partial class ClipRowView : Grid
         SetColumn(right, 2);
         Children.Add(right);
 
-        // 读屏照旧念全：「来源 · 多久前」（相对时间的长写法）
-        AutomationProperties.SetName(this, $"{TitleText(entry)}，{(hasNote ? entry.Note : SpokenTrailing(entry))}");
+        AutomationProperties.SetName(this, $"{TitleText(entry)}，{(hasNote ? entry.Note : Trailing(entry))}");
         BackgroundTransition = HoverFade();
         ApplyBackground();
     }
@@ -197,13 +193,6 @@ internal sealed partial class ClipRowView : Grid
     internal ClipEntry Entry { get; }
 
     internal int Index { get; }
-
-    /// <summary>
-    /// 行右侧写了来源的名字（透镜的元信息行里就不再写，ClipLensView.Meta）。规则在 Core ClipLens.NamesSource；imageRows：设置「列表里直接显示图片」。
-    /// </summary>
-    internal static bool NamesSource(ClipEntry entry, bool imageRows)
-        => ClipLens.NamesSource(entry.Note, entry.SourceTitle, entry.Kind, entry.Form, imageRows && entry.Kind == ClipKind.Image,
-            ClipIcons.HasAppIcon(entry.SourceExe));
 
     /// <summary>悬停的底 0.10 秒淡进淡出（mac Style.Curve.hover），行和卡片共用；关了动画效果时直接换。</summary>
     internal static BrushTransition? HoverFade()
@@ -420,7 +409,7 @@ internal sealed partial class ClipRowView : Grid
         var block = new TextBlock
         {
             Text = text,
-            FontSize = code ? Theme.Size.Code : Theme.Size.Body,
+            FontSize = code ? 13 : Theme.FontSize("Kitty.FontSize.RowTitle"),
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = TextWrapping.NoWrap,
             MaxLines = 1,
@@ -457,7 +446,7 @@ internal sealed partial class ClipRowView : Grid
     }
 
     /// <summary>
-    /// 标题已经把整条文本原样显示出来了（mac showsWholeText）：透镜不再把同一句话画第二遍，有搜索词也不摘录。只看条目自己的数据（时间按最长的写法算）；
+    /// 标题已经把整条文本原样显示出来了（mac showsWholeText）：透镜不再把同一句话画第二遍，有搜索词也不摘录。只看条目自己的数据；
     /// 量一次字宽要几十微秒，按条目缓存、正文和算宽用到的几样没变就接着用（有搜索词时每一行的标题都要问一次）。
     /// </summary>
     internal static bool ShowsWholeText(ClipEntry entry, ContentForm? form)
@@ -467,28 +456,25 @@ internal sealed partial class ClipRowView : Grid
             return false;
         }
 
-        // 颜色的左边是色块、右边写名字：Core NamesSource 看 form 就知道
-        var onlyTime = string.IsNullOrWhiteSpace(entry.Note) &&
-                       !ClipLens.NamesSource(entry.Note, entry.SourceTitle, entry.Kind, form, picture: false, ClipIcons.HasAppIcon(entry.SourceExe));
-        var key = (entry.Text, entry.Rich, entry.Snippet, entry.Favorite, onlyTime);
+        var key = (entry.Text, entry.Rich, entry.Snippet, entry.Favorite);
         if (WholeTexts.TryGetValue(entry, out var cached) && cached.Key == key)
         {
             return cached.Shows;
         }
 
-        var shows = ClipLens.ShowsWholeText(entry.Text, entry.Rich, entry.Snippet, entry.Favorite, onlyTime, MeasureTitle);
+        var shows = ClipLens.ShowsWholeText(entry.Text, entry.Rich, entry.Snippet, entry.Favorite, MeasureTitle);
         WholeTexts.AddOrUpdate(entry, new WholeText(key, shows));
         return shows;
     }
 
-    private sealed record WholeText((string? Text, bool Rich, bool Snippet, bool Favorite, bool OnlyTime) Key, bool Shows);
+    private sealed record WholeText((string? Text, bool Rich, bool Snippet, bool Favorite) Key, bool Shows);
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ClipEntry, WholeText> WholeTexts = new();
 
     /// <summary>行标题 14 号的宽度（DirectWrite 排一次）。</summary>
     private static double MeasureTitle(string title)
     {
-        _measure ??= new TextBlock { FontSize = Theme.Size.Body, TextWrapping = TextWrapping.NoWrap };
+        _measure ??= new TextBlock { FontSize = Theme.FontSize("Kitty.FontSize.RowTitle"), TextWrapping = TextWrapping.NoWrap };
         _measure.Text = title;
         _measure.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
         return _measure.DesiredSize.Width;
@@ -496,17 +482,13 @@ internal sealed partial class ClipRowView : Grid
 
     private static TextBlock? _measure;
 
-    /// <summary>行、卡片上的时间（Core ClipTime.Short）。</summary>
-    internal static string ShortTime(long copiedAt)
-        => ClipTime.Short(DateTimeOffset.FromUnixTimeMilliseconds(copiedAt).ToLocalTime(), DateTimeOffset.Now);
-
-    /// <summary>读屏念的「来源 · 多久前」。</summary>
-    private static string SpokenTrailing(ClipEntry entry)
+    /// <summary>「来源 · 多久前」（没有来源只写时间）。</summary>
+    private static string Trailing(ClipEntry entry)
         => string.IsNullOrEmpty(entry.SourceTitle) ? Relative(entry.CopiedAt) : $"{entry.SourceTitle} · {Relative(entry.CopiedAt)}";
 
     private static string OneLine(string text) => ClipLens.TextTitle(text);
 
-    /// <summary>相对时间的长写法（「3 分钟前」）：只给读屏念，画出来的是 ShortTime。</summary>
+    /// <summary>「3 分钟前」（行的右侧、卡片的右上角，读屏念的也是它）。</summary>
     internal static string Relative(long copiedAt)
     {
         var then = DateTimeOffset.FromUnixTimeMilliseconds(copiedAt).ToLocalTime();
@@ -535,7 +517,7 @@ internal sealed partial class ClipRowView : Grid
         return days < 7 ? T("{0} 天前", days) : then.Date.Year == DateTime.Today.Year ? T("{0:M月d日}", then.Date) : T("{0:yyyy年M月d日}", then.Date);
     }
 
-    /// <summary>分组标题的日期（今天 / 昨天 / 10月26日；写法同行右边的时间）。</summary>
+    /// <summary>分组标题的日期（今天 / 昨天 / 10月26日，跨年带年份）。</summary>
     public static string DateLabel(long copiedAt)
     {
         var local = DateTimeOffset.FromUnixTimeMilliseconds(copiedAt).ToLocalTime().Date;
@@ -755,7 +737,7 @@ internal static class ClipHeaderView
         var label = new TextBlock
         {
             Text = $"{day} · {count}",
-            FontSize = Theme.Size.Caption,
+            FontSize = Theme.FontSize("Kitty.FontSize.GroupHeader"),
             FontWeight = FontWeights.SemiBold,
             Foreground = Theme.Brush("Kitty.Text.Tertiary", Color.FromArgb(140, 0, 0, 0)),
             VerticalAlignment = VerticalAlignment.Center,
@@ -839,11 +821,11 @@ internal static class ClipHeaderView
             row.Children.Add(element);
         }
 
-        Put(new TextBlock { Text = T("新建片段"), FontSize = Theme.Size.Body, Foreground = Theme.SecondaryText() }, 1);
+        Put(new TextBlock { Text = T("新建片段"), FontSize = Theme.FontSize("Kitty.FontSize.RowTitle"), Foreground = Theme.SecondaryText() }, 1);
         Put(new TextBlock
         {
             Text = T("支持 {date} {time} {clipboard} {cursor} 等"),
-            FontSize = Theme.Size.Caption,
+            FontSize = 12,
             Foreground = Theme.Brush("Kitty.Text.Tertiary", Color.FromArgb(140, 0, 0, 0)),
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = TextWrapping.NoWrap,

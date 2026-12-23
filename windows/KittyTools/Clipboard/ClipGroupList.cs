@@ -61,7 +61,7 @@ internal sealed partial class ClipGroupList : Grid
         _empty = new TextBlock
         {
             Text = T("还没有收藏夹。放进收藏夹的条目都算收藏，不会被清理"),
-            FontSize = Theme.Size.Caption,
+            FontSize = 12,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
         };
@@ -283,10 +283,10 @@ internal sealed partial class ClipGroupList : Grid
 
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
-        var title = new TextBlock { Text = name, FontSize = Theme.Size.Body, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        var title = new TextBlock { Text = name, FontSize = 13, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         SetColumn(title, 1);
         row.Children.Add(title);
-        var total = new TextBlock { Text = count.ToString(), FontSize = Theme.Size.Caption, Foreground = Theme.TertiaryText(), VerticalAlignment = VerticalAlignment.Center };
+        var total = new TextBlock { Text = count.ToString(), FontSize = 11, Foreground = Theme.TertiaryText(), VerticalAlignment = VerticalAlignment.Center };
         Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(total, FontNumeralAlignment.Tabular);
         SetColumn(total, 2);
         row.Children.Add(total);
@@ -354,7 +354,7 @@ internal sealed partial class ClipGroupList : Grid
         {
             Text = name,
             PlaceholderText = name,
-            FontSize = Theme.Size.Body,
+            FontSize = 14,
             Height = 22,
             MinHeight = 22,
             Padding = new Thickness(4, 0, 4, 0),

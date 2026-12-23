@@ -49,24 +49,11 @@ public static class ClipLens
 
     public const double TrailingMax = 220;
 
-    /// <summary>右侧只有时间时那一格按这么宽算（mac timeMax）：最长的写法「2020年12月28日」12 号约 88。</summary>
-    public const double TimeMax = 92;
-
     /// <summary>
     /// 标题列最窄时的宽度：面板 720 − 两边内缩 6 − 滚动条 16 − 行的左右内边距 − 图标块 24 − 三处间距 − 最窄的弹性空白 8
-    /// − 右侧文字那一格（写名字或备注的算 220，只有时间的算 92）− 数字键帽（连它前面的间距）= 352 / 480（同 mac）。
+    /// − 右侧文字那一格（再短也占满 220）− 数字键帽（连它前面的间距）= 352（同 mac）。
     /// </summary>
-    public static double TitleRoom(bool onlyTime)
-        => 720 - 2 * 6 - 16 - 2 * RowPadding - 24 - 3 * RowSpacing - 8 - (onlyTime ? TimeMax : TrailingMax) - (RowSpacing + 28);
-
-    /// <summary>
-    /// 行右侧在时间前面写不写来源的名字（mac ClipRowView.namesSource，界面做减法 A3，PLAN-v48）：来源只说一次——图标在行首、名字留给透镜。
-    /// 没有备注、有名字，而且左边看不到来源的图标时才写：颜色画的是色块、图片画的是缩略图（图另占一格的图片行左边是来源图标，不写），
-    /// 或者图标取不到（别的电脑上复制的、程序已经删了）。写了的，透镜的元信息行里就不再写。
-    /// </summary>
-    public static bool NamesSource(string? note, string? source, ClipKind kind, ContentForm? form, bool picture, bool hasIcon)
-        => string.IsNullOrWhiteSpace(note) && !string.IsNullOrEmpty(source) &&
-           (form == ContentForm.Color || (kind == ClipKind.Image && !picture) || !hasIcon);
+    public const double TitleRoom = 720 - 2 * 6 - 16 - 2 * RowPadding - 24 - 3 * RowSpacing - 8 - TrailingMax - (RowSpacing + 28);
 
     /// <summary>正文区高度（查表，mac-whisker-clipboard「透镜」）；文本的 0 档要先量过标题（showsWholeText）。imageRows 开着时图在行头里长大，没有正文区。</summary>
     public static double BodyHeight(ClipKind kind, ContentForm? form, string? text, bool showsWholeText, bool imageRows = false) => kind switch
@@ -126,9 +113,9 @@ public static class ClipLens
 
     /// <summary>
     /// 行标题已经把整条文本原样显示出来了：去掉首尾空白后和标题一字不差（一行、没有被压掉的连续空白），
-    /// 且标题列最窄时也放得下（measure 给标题的宽度）。只看条目自己的数据，所以仍是常数。onlyTime：右侧只有时间（没有备注、不写名字）。
+    /// 且标题列最窄时也放得下（measure 给标题的宽度）。只看条目自己的数据，所以仍是常数。
     /// </summary>
-    public static bool ShowsWholeText(string? text, bool rich, bool snippet, bool favorite, bool onlyTime, Func<string, double> measure)
+    public static bool ShowsWholeText(string? text, bool rich, bool snippet, bool favorite, Func<string, double> measure)
     {
         // 标题列再宽也放不下 400 字节；长文本不在这里整段处理。
         if (text is null || System.Text.Encoding.UTF8.GetByteCount(text) > 400)
@@ -142,6 +129,6 @@ public static class ClipLens
             return false;
         }
 
-        return Math.Ceiling(measure(title)) <= TitleRoom(onlyTime) - MarkersWidth(rich, snippet, favorite);
+        return Math.Ceiling(measure(title)) <= TitleRoom - MarkersWidth(rich, snippet, favorite);
     }
 }

@@ -480,7 +480,7 @@ internal sealed partial class ClipPalette : Grid
             {
                 // 宿主给的先用（块 2 的「转换 ›」：没有匹配的转换，PLAN-v40），没给按菜单说
                 Text = EmptyTextFor?.Invoke(_parent?.Title) ?? EmptyText,
-                FontSize = Theme.Size.Body,
+                FontSize = 12,
                 Foreground = Theme.SecondaryText(),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 TextAlignment = TextAlignment.Center,
@@ -556,7 +556,7 @@ internal sealed partial class ClipPalette : Grid
         row.Children.Add(new TextBlock
         {
             Text = title,
-            FontSize = Theme.Size.Caption,
+            FontSize = 12,
             FontWeight = FontWeights.SemiBold,
             Foreground = Theme.SecondaryText(),
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -650,7 +650,7 @@ internal sealed partial class ClipPalette : Grid
         var title = new TextBlock
         {
             Text = item.Title,
-            FontSize = Theme.Size.Body,
+            FontSize = 13,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -667,7 +667,7 @@ internal sealed partial class ClipPalette : Grid
             var text = new TextBlock
             {
                 Text = detail,
-                FontSize = Theme.Size.Caption,
+                FontSize = 12,
                 Foreground = Theme.TertiaryText(),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxWidth = 120,
@@ -681,7 +681,7 @@ internal sealed partial class ClipPalette : Grid
             ? new FontIcon { Glyph = Glyphs.ChevronRight, FontSize = 10, Foreground = Theme.SecondaryText() }
             : item.Shortcut is { } shortcut
                 // 键位是纯字（mac medium secondary），不画键帽
-                ? new TextBlock { Text = shortcut, FontSize = Theme.Size.Caption, FontWeight = FontWeights.Medium, Foreground = Theme.SecondaryText() }
+                ? new TextBlock { Text = shortcut, FontSize = 12, FontWeight = FontWeights.Medium, Foreground = Theme.SecondaryText() }
                 : null;
         if (trailing is not null)
         {
