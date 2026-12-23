@@ -1111,7 +1111,7 @@ public sealed partial class LauncherPanel : UserControl
             ? $"checked|{many}|{update}"
             : item is null
                 ? "|" + update
-                : $"{item.Kind}|{item.Target}|{item.IsFolder}|{primary.Title}|{primary.Danger}|{inert}|{update}";
+                : $"{item.Kind}|{item.Note}|{item.Target}|{item.IsFolder}|{primary.Title}|{primary.Danger}|{inert}|{update}";
         if (key == _footerKey)
         {
             return;
