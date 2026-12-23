@@ -1,7 +1,8 @@
 // 设置侧栏「搜索设置」筛哪几页、停在哪一页（PLAN-v23 W4 W5，照 mac SettingsPage.matches / matching / page(for:current:)，纯函数配单测）：
 // 页名或关键词包含搜的字就算对上；没添加的插件不进侧栏，但对上了它的词就算插件页对上（插件页里有它那一行，mac 插件页改版 A4；
 // 原来落到通用页），落到插件页时描出那一行（HiddenMatch）。
-// 停在哪：页名包含搜的字的优先（「录」停在录制、「唤醒」停在保持唤醒），否则当前页还在结果里就不动，不在就去第一个，一页都没有也不动。
+// 停在哪：页名包含搜的字的优先（「录」停在录制、「唤醒」停在保持唤醒），一字不差的又在前（「快捷键」停在快捷键页，不停在排在前面的
+// 「App 快捷键」）；否则当前页还在结果里就不动，不在就去第一个，一页都没有也不动。
 // 搜索中英都认（PLAN-v37 C，mac SettingsPage.titles / searchWords，拍板 D7）：页名另有中文原文、英文、全拼（OtherTitles），
 // 关键词每个都带上当前语言、中文、英文三种说法（Page 建）；英文界面里打中文、中文界面里打英文都停得到。
 namespace KittyTools.Core;
@@ -93,10 +94,15 @@ public static class SettingsSearch
     {
         var text = query.Trim();
         var matches = Matching(pages, text, hidden);
-        if (text.Length > 0 && pages.FirstOrDefault(page => matches.Contains(page.Tag) &&
-                page.Titles.Any(name => name.Contains(text, StringComparison.CurrentCultureIgnoreCase))) is { } named)
+        if (text.Length > 0)
         {
-            return named.Tag;
+            var listed = pages.Where(page => matches.Contains(page.Tag)).ToList();
+            var named = listed.FirstOrDefault(page => page.Titles.Any(name => name.Equals(text, StringComparison.CurrentCultureIgnoreCase)))
+                ?? listed.FirstOrDefault(page => page.Titles.Any(name => name.Contains(text, StringComparison.CurrentCultureIgnoreCase)));
+            if (named is not null)
+            {
+                return named.Tag;
+            }
         }
 
         return matches.Contains(current) ? current : matches.FirstOrDefault() ?? current;

@@ -1,5 +1,6 @@
 // PLAN-v28 X3 X5 X7：设置项登记表（每一项都挂在页面上、只挂一次；键都是认得的设置；搜索的排序和上限）、
 // 恢复默认只取改过的键、三个合并的下拉（两个键的全部组合读一遍，每对旧 → 新只写变了的那个）、推进行的状态。
+// PLAN-v53：删掉了的选项只在改过时列、快捷键页的四类、行很多的表怎么分批。
 using System.Text.RegularExpressions;
 using KittyTools.Core;
 using KittyTools.Core.Sync;
@@ -51,8 +52,12 @@ public sealed class SettingsIndexTests
             Assert.IsTrue(SettingsIndex.Items.Any(item => item.Page == page), page);
         }
 
-        // 新的六个子页（PLAN-v28 X2）都有行。资源管理器右键「压缩时跳过」同 mac 只登记页上那一行（finderMenu.compressSkip，PLAN-v44 复查）
-        foreach (var (page, sub) in new[] { ("general", "permissions"), ("general", "sync"), ("general", "backup"), ("screenshot", "history"), ("translate", "lookup"), ("translate", "history"), ("notes", "deck") })
+        // 新的子页（PLAN-v28 X2 六个、PLAN-v53 框选与截取和翻译服务）都有行。资源管理器右键「压缩时跳过」同 mac 只登记页上那一行（finderMenu.compressSkip，PLAN-v44 复查）
+        foreach (var (page, sub) in new[]
+                 {
+                     ("general", "permissions"), ("general", "sync"), ("general", "backup"), ("screenshot", "capture"), ("screenshot", "history"),
+                     ("translate", "services"), ("translate", "lookup"), ("translate", "history"), ("notes", "deck"),
+                 })
         {
             Assert.IsTrue(SettingsIndex.In(page, sub).Any(), $"{page}.{sub}");
         }
@@ -91,17 +96,92 @@ public sealed class SettingsIndexTests
             SettingsIndex.ResetKeys("clipboard", SettingsIndex.Advanced));
         CollectionAssert.AreEqual(new[] { "ShotHistory" }, SettingsIndex.ResetKeys("screenshot", "history"), "两个上限不进恢复默认");
         CollectionAssert.AreEqual(new[] { "TranslateHistoryEnabled" }, SettingsIndex.ResetKeys("translate", "history"), "条数不进");
+        // PLAN-v53（同 mac）：框的时候看到什么、截下来的图长什么样都在「框选与截取」，「截图 · 高级」管存成什么、倒数、识字、钉图
+        CollectionAssert.IsSubsetOf(new[] { "ScreenshotSavesJpeg", "ScreenshotSavesOneX", "ScreenshotDelay", "OcrJoinLines", "PinSelectsText" },
+            SettingsIndex.ResetKeys("screenshot", SettingsIndex.Advanced));
+        CollectionAssert.AreEqual(new[]
+        {
+            "ScreenshotLoupe", "ScreenshotToolbarAlign", "ScreenshotFindsElements", "ScreenshotFindsWebElements", "ScreenshotKeepsColors", "CaptureFreezesPointerScreen",
+            "ScreenshotShowsHint", "ScreenshotCornerRadius", "ScreenshotWindowShadow", "ScreenshotCursor", "CaptureHideDesktopIcons",
+        }, SettingsIndex.ResetKeys("screenshot", "capture"));
+        Assert.AreEqual(0, SettingsIndex.ResetKeys("translate", "services").Count, "服务是用户自己攒的列表");
+    }
+
+    /// <summary>
+    /// 删掉了的选项（PLAN-v53，mac SettingsIndexTests.retiredRowsShowOnlyWhenChanged、retiredRowsAreWrapped、pageKeywordsDropRetiredRows）：
+    /// 没改过的不列、改过的列；每一项都登记了设置；页面上那一行都经 RetiredRow 建（漏了的话页面照旧列、搜索里却没有）；页的搜索词里没有它们的叫法。
+    /// </summary>
+    [TestMethod]
+    public void RetiredRowsShowOnlyWhenChanged()
+    {
+        CollectionAssert.IsSubsetOf(new[]
+        {
+            "general.capsuleMediaColor", "general.capsuleHoverDelay", "translate.historyLimit", "notes.deckPreview", "statusScreen.animations", "statusScreen.exitHint",
+        }, SettingsIndex.Retired.ToArray());
+        var source = SettingsSource();
+        foreach (var id in SettingsIndex.Retired)
+        {
+            var item = SettingsIndex.Find(id) ?? throw new AssertFailedException($"{id} 不在登记表里");
+            Assert.IsTrue(item.Keys.Count > 0, $"{id} 没登记设置");
+            Assert.IsFalse(SettingsIndex.IsListed(item, _ => false), id);
+            Assert.IsTrue(SettingsIndex.IsListed(item, key => key == item.Keys[0]), id);
+            Assert.IsTrue(source.Contains($"RetiredRow(\"{id}\"", StringComparison.Ordinal), $"{id} 没经 RetiredRow 建");
+        }
+
+        Assert.IsTrue(SettingsIndex.IsListed(SettingsIndex.Find("general.capsuleRecording")!, _ => false), "没删的一直列");
+        // 没改过的人搜它们的叫法，不会被带到一个找不到那一行的页
+        foreach (var (word, page) in new[] { ("出场", "statusScreen"), ("悬停预览", "notes"), ("历史最多保留", "translate"), ("停多久展开", "general") })
+        {
+            Assert.IsFalse(SettingsIndex.PageWords(page).Any(text => text.Contains(word, StringComparison.Ordinal)), $"搜「{word}」还列着 {page}");
+        }
+    }
+
+    /// <summary>
+    /// 快捷键页分四类（PLAN-v53，mac SettingsIndexTests.hotkeysKinds）：功能照侧栏的组归类，不归哪个功能的在通用；
+    /// 空了的一类不出，通用一直有，截图开着时截图与录制至少有「截图时」两组。
+    /// </summary>
+    [TestMethod]
+    public void HotKeyKindsFollowTheSidebar()
+    {
+        Assert.AreEqual(HotKeyKind.General, HotKeyKinds.Of(null));
+        Assert.AreEqual(HotKeyKind.Text, HotKeyKinds.Of("clipboard"), "片段那一项跟着打头的剪贴板");
+        Assert.AreEqual(HotKeyKind.Text, HotKeyKinds.Of("translate"));
+        Assert.AreEqual(HotKeyKind.Capture, HotKeyKinds.Of("screenshot"));
+        Assert.AreEqual(HotKeyKind.Capture, HotKeyKinds.Of("record"));
+        Assert.AreEqual(HotKeyKind.Plugins, HotKeyKinds.Of("notes"));
+        Assert.AreEqual(HotKeyKind.Plugins, HotKeyKinds.Of("keepAwake"));
+        Assert.AreEqual(HotKeyKind.Capture, HotKeyKinds.OfItem("hotkeys.shotTools"));
+        Assert.AreEqual(HotKeyKind.Capture, HotKeyKinds.OfItem("hotkeys.shotOutput"));
+        Assert.AreEqual(HotKeyKind.General, HotKeyKinds.OfItem("hotkeys.blocked"));
+
+        CollectionAssert.AreEqual(new[] { HotKeyKind.Text, HotKeyKind.General }, HotKeyKinds.Shown(new[] { HotKeyKind.Text }, screenshotOn: false));
+        CollectionAssert.AreEqual(new[] { HotKeyKind.Capture, HotKeyKind.General }, HotKeyKinds.Shown(Array.Empty<HotKeyKind>(), screenshotOn: true));
+        CollectionAssert.AreEqual(new[] { HotKeyKind.Text, HotKeyKind.Capture, HotKeyKind.Plugins, HotKeyKind.General },
+            HotKeyKinds.Shown(new[] { HotKeyKind.Plugins, HotKeyKind.Capture, HotKeyKind.Text }, screenshotOn: false), "先后固定");
+    }
+
+    /// <summary>行很多的表分批建（PLAN-v53，mac LauncherCommandsPage.limit）：第一屏先建，剩下的均分，不为最后一行单独排一次版。</summary>
+    [TestMethod]
+    public void BatchesSpreadTheRest()
+    {
+        CollectionAssert.AreEqual(new[] { 8, 5, 5, 5, 5, 5, 4 }, SettingsBatches.Rows(37, 8, 5).ToArray());
+        CollectionAssert.AreEqual(new[] { 8, 3, 3 }, SettingsBatches.Rows(14, 8, 5).ToArray(), "不是 5 和 1");
+        CollectionAssert.AreEqual(new[] { 8 }, SettingsBatches.Rows(8, 8, 5).ToArray());
+        CollectionAssert.AreEqual(new[] { 3 }, SettingsBatches.Rows(3, 8, 5).ToArray());
+        Assert.AreEqual(0, SettingsBatches.Rows(0, 8, 5).Count);
+        for (var total = 0; total < 80; total++)
+        {
+            var rows = SettingsBatches.Rows(total, 8, 5);
+            Assert.AreEqual(total, rows.Sum(), $"{total} 行");
+            Assert.IsTrue(rows.Skip(1).All(count => count is >= 1 and <= 5), $"{total} 行");
+        }
     }
 
     /// <summary>读 App 的源码：每一项都挂在页面上、只挂一次（OpenItem / ShowItem 这些直达调用不算）。</summary>
     [TestMethod]
     public void EveryItemIsAnchoredOnce()
     {
-        var folder = SettingsFolder();
-        // SettingsWindow.Find.cs 是落到哪一行的那几条规则，不是页面上的行
-        var text = string.Join("\n", Directory.GetFiles(folder, "*.cs")
-            .Where(path => Path.GetFileName(path) != "SettingsWindow.Find.cs")
-            .Select(File.ReadAllText));
+        var text = SettingsSource();
         var direct = new Regex(@"(?:OpenItem|ShowItem|ShowSettingsItem)\(\s*""[^""]+""");
         text = direct.Replace(text, string.Empty);
         foreach (var item in SettingsIndex.Items)
@@ -204,6 +284,10 @@ public sealed class SettingsIndexTests
         Assert.AreEqual("剪贴板 · 高级", SettingsIndex.Location(SettingsIndex.Find("clipboard.panelSize")!));
         Assert.AreEqual("截图 › 截图历史", SettingsIndex.Location(SettingsIndex.Find("screenshot.historyDays")!));
         Assert.AreEqual("剪贴板", SettingsIndex.Location(SettingsIndex.Find("clipboard.pastePlain")!));
+        // PLAN-v53
+        Assert.AreEqual("截图 › 框选与截取", SettingsIndex.Location(SettingsIndex.Find("screenshot.corners")!));
+        Assert.AreEqual("翻译 › 翻译服务", SettingsIndex.Location(SettingsIndex.Find("translate.services")!));
+        Assert.AreEqual("截图 · 高级", SettingsIndex.Location(SettingsIndex.Find("screenshot.jpeg")!));
         Assert.AreEqual("scripts", SettingsIndex.Parent("launcher", "script-guide"));
         Assert.IsNull(SettingsIndex.Parent("translate", "history"));
     }
@@ -347,12 +431,27 @@ public sealed class SettingsIndexTests
         Assert.AreEqual(new SettingsSummary.RowValue("2 个有问题", true), SettingsSummary.Scripts(true, 5, 2));
         Assert.AreEqual("开着 · 左边", SettingsSummary.Deck(true, "left").Text);
         Assert.AreEqual("关", SettingsSummary.Deck(false, "left").Text);
+        // PLAN-v53，mac SettingsListTests.translateServicesValue
+        var none = Array.Empty<string>();
+        Assert.AreEqual(new SettingsSummary.RowValue("智谱、DeepL"), SettingsSummary.Services(new[] { "智谱", "DeepL" }, none));
+        Assert.AreEqual(new SettingsSummary.RowValue("智谱、DeepL、有道 等 4 个"), SettingsSummary.Services(new[] { "智谱", "DeepL", "有道", "Google" }, none));
+        Assert.AreEqual(new SettingsSummary.RowValue("一个都没开", true), SettingsSummary.Services(none, none));
+        Assert.AreEqual(new SettingsSummary.RowValue("DeepL 缺配置", true), SettingsSummary.Services(new[] { "智谱", "DeepL" }, new[] { "DeepL" }));
+        Assert.AreEqual(new SettingsSummary.RowValue("2 个服务缺配置", true), SettingsSummary.Services(new[] { "智谱", "DeepL", "Google" }, new[] { "DeepL", "Google" }));
+        Assert.AreEqual("圆角 8 点 · 工具栏靠右", SettingsSummary.Capture(8, "right").Text);
+        Assert.AreEqual("直角 · 工具栏居中", SettingsSummary.Capture(0, "center").Text);
         // 行尾的字不超过 10 个（中文）
         foreach (var value in new[] { SettingsSummary.Lookup(true, 3), SettingsSummary.ShotHistory(true, 0, 0), SettingsSummary.Sync(true, "confirm", 0, now) })
         {
             Assert.IsTrue(value.Text.Length <= 10, value.Text);
         }
     }
+
+    /// <summary>设置窗的全部源码（SettingsWindow.Find.cs 是落到哪一行的那几条规则，不是页面上的行，不算）。</summary>
+    private static string SettingsSource()
+        => string.Join("\n", Directory.GetFiles(SettingsFolder(), "*.cs")
+            .Where(path => Path.GetFileName(path) != "SettingsWindow.Find.cs")
+            .Select(File.ReadAllText));
 
     private static string SettingsFolder()
     {

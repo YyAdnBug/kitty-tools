@@ -48,6 +48,11 @@ public sealed class SettingsDiscoverabilityTests
         Assert.AreEqual("launcher.scripts", Hits("workflow")[0]);
         CollectionAssert.Contains(Hits("恢复默认"), "hotkeys.panels");
         CollectionAssert.Contains(Hits("缩放"), "smoothScroll.excluded");
+        // PLAN-v53：mac 这几行现在的搜索词
+        CollectionAssert.Contains(Hits("截图工具栏 翻译"), "translate.overlay");
+        CollectionAssert.Contains(Hits("滚轮反向"), "smoothScroll.reverseVertical"); // #93
+        Assert.AreEqual("translate.services", Hits("机器翻译")[0]);
+        Assert.AreEqual("screenshot.editKeys", Hits("改按键")[0]);
         // 放宽的两档排在原来三档后面：标题里就有「截图翻译」的排在只是拼音对上的前面
         CollectionAssert.AreEqual(new[] { "translate.overlay", "translate.copyRecognized" }, Hits("截图翻译").Take(2).ToList());
         // 截图翻译那两行挪出了「高级」（mac L1）
@@ -84,7 +89,8 @@ public sealed class SettingsDiscoverabilityTests
         // 没添加的插件（侧栏里没有它的页）：它的设置不列（它有「添加…插件」那一行）；添加了就列
         Assert.AreEqual(0, SettingsIndex.LauncherRows("屏幕也不熄", Pages.Where(page => page != "keepAwake").ToList()).Count);
         Assert.AreEqual("keepAwake", SettingsIndex.FromLauncher(SettingsIndex.LauncherRows("屏幕也不熄", Pages)[0].Target)?.Page);
-        // 「高级」里的写成「翻译 · 高级」
+        // 子页里的写全（PLAN-v53）；「高级」里的写成「翻译 · 高级」
+        Assert.AreEqual("设置 › 截图 › 框选与截取", SettingsIndex.LauncherRows("放大镜", Pages)[0].Subtitle);
         Assert.AreEqual("设置 › 翻译 · 高级", SettingsIndex.LauncherRows("译文字号", Pages)[0].Subtitle);
     }
 }

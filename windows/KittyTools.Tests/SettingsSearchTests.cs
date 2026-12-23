@@ -28,6 +28,10 @@ public sealed class SettingsSearchTests
         Assert.AreEqual("record", SettingsSearch.PageFor(Pages, "录制", "general", None));
         // 「快捷键」也是录制页的「只显示快捷键」：停在快捷键页
         Assert.AreEqual("hotkeys", SettingsSearch.PageFor(Pages, "快捷键", "record", None));
+        // 页名一字不差的又在前：排在它前面的「App 快捷键」（插件添加了）页名里也有这三个字
+        var added = Pages.Prepend(new SettingsSearchPage("appShortcuts", "App 快捷键", new[] { "菜单" })).ToArray();
+        Assert.AreEqual("hotkeys", SettingsSearch.PageFor(added, "快捷键", "about", None));
+        Assert.AreEqual("appShortcuts", SettingsSearch.PageFor(added, "app", "about", None));
     }
 
     [TestMethod]

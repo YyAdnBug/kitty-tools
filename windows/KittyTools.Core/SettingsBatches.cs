@@ -11,11 +11,11 @@ public static class SettingsBatches
     {
         if (total <= first)
         {
-            return total > 0 ? [total] : [];
+            return total > 0 ? new[] { total } : Array.Empty<int>();
         }
 
         var rest = total - first;
         var batches = (rest + size - 1) / size;
-        return [first, .. Enumerable.Range(0, batches).Select(index => rest / batches + (index < rest % batches ? 1 : 0))];
+        return Enumerable.Range(0, batches).Select(index => rest / batches + (index < rest % batches ? 1 : 0)).Prepend(first).ToArray();
     }
 }
