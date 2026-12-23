@@ -1,5 +1,5 @@
-// 一扇点穿的分层小窗口（PLAN-v52 复查）：录屏时盖在屏上的点按圈、按键胶囊（InputOverlay）各用几扇。Win2D 画好，UpdateLayeredWindow
-// 逐像素透明地交给系统（同 CameraBubble、ReminderGlow）；点穿、不激活、不进任务栏和 Alt+Tab、一直在最前面。
+// 一扇点穿的分层小窗口（PLAN-v52 复查）：录屏时盖在屏上的点按圈、按键胶囊（InputOverlay），选区边框的发光（RecordingFrame）各用几扇。
+// Win2D 画好，UpdateLayeredWindow 逐像素透明地交给系统（同 CameraBubble、ReminderGlow）；点穿、不激活、不进任务栏和 Alt+Tab、一直在最前面。
 // 录屏录得到它（所见即所得，同 mac）：不设「不进截图录屏」（这台机器上分层窗口设了它连屏幕上都不显示）。截图拍屏的那一下由 CaptureCover
 // 叫露着的这些全变透明，拍完放回来；截图的窗口列表跳过它们（Owns）。都在 UI 线程上用。
 using System.Numerics;
@@ -32,6 +32,7 @@ internal sealed unsafe partial class LayeredLayer
     private bool _visible;
     private PixelRect _frame;
     private object? _stamp;
+    private double _opacity = 1;
     private CanvasRenderTarget? _canvas;
     private byte[]? _pixels;
     private IntPtr _bitmap;
@@ -45,16 +46,32 @@ internal sealed unsafe partial class LayeredLayer
     /// <summary>有没有露着的碰到 area（截图只在拍得到它们时才要让开）。</summary>
     public static bool Meets(PixelRect area) => All.Exists(layer => layer._visible && RecordCameraRules.Overlaps(layer._frame, area));
 
-    /// <summary>该让开了 / 该露回来了（CaptureCover）：只换整体透明度，不重画。</summary>
+    /// <summary>该让开了 / 该露回来了（CaptureCover）。</summary>
     public static void RefreshCover()
     {
         foreach (var layer in All)
         {
-            if (layer._visible)
-            {
-                var blend = Blend();
-                UpdateLayeredWindow(layer._hwnd, IntPtr.Zero, null, null, IntPtr.Zero, null, 0, &blend, 0x2 /* ULW_ALPHA */);
-            }
+            layer.Fade();
+        }
+    }
+
+    /// <summary>整扇的不透明度（边框的发光会呼吸）。</summary>
+    public void SetOpacity(double opacity)
+    {
+        if (opacity != _opacity)
+        {
+            _opacity = opacity;
+            Fade();
+        }
+    }
+
+    /// <summary>只换整体透明度，不重画。</summary>
+    private void Fade()
+    {
+        if (_visible)
+        {
+            var blend = Blend();
+            UpdateLayeredWindow(_hwnd, IntPtr.Zero, null, null, IntPtr.Zero, null, 0, &blend, 0x2 /* ULW_ALPHA */);
         }
     }
 
@@ -152,8 +169,8 @@ internal sealed unsafe partial class LayeredLayer
         }
     }
 
-    private static BlendFunction Blend()
-        => new() { SourceConstantAlpha = (byte)(CaptureCover.Covered ? 0 : 255), AlphaFormat = 1 /* AC_SRC_ALPHA */ };
+    private BlendFunction Blend()
+        => new() { SourceConstantAlpha = (byte)(CaptureCover.Covered ? 0 : Math.Round(255 * _opacity)), AlphaFormat = 1 /* AC_SRC_ALPHA */ };
 
     private void Present(PixelRect target)
     {

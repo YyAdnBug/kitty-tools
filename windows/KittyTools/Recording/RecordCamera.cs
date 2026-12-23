@@ -467,6 +467,18 @@ internal static class RecordCamera
         }
     }
 
+    /// <summary>
+    /// 录着的那扇窗口挪了（RecordingFrame 每 200 ms 看一眼）：没拖过的小窗跟到它的右下角，不然就留在原处、录不进去了。
+    /// 用户关掉的不重新打开，拖过的留在拖到的地方（同 mac）。
+    /// </summary>
+    internal static void WindowMoved()
+    {
+        if (IsShown)
+        {
+            FollowRecorded();
+        }
+    }
+
     /// <summary>摆到被录的区域（录窗口时是它此刻的位置）的右下角，让开录制控制条和按键胶囊。</summary>
     private static void FollowRecorded()
     {

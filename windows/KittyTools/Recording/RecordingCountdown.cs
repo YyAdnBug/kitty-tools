@@ -1,7 +1,7 @@
 // 录屏倒数（第四版）：选区确认后按 设置 › 录制「开始前倒数」（0 / 3 / 5 秒，默认 3，PLAN-v9 R2）开始；
 // 倒数就在录制条上（R6，同 mac：[3 秒后开始] ｜ [✕ 取消]，点数字马上开始），期间 Esc 也能取消；不倒数时直接开录。
 // Esc 是临时挂的（Shell/EscapeKey，只挂这几秒；和延时截图、录音待录条叠成一摞，PLAN-v43 R229），倒数结束 / 取消立刻拿掉。
-// 选区边框（RecordingFrame）从倒数开始就出。倒数前先看麦克风、摄像头让不让用，等摄像头开起来（PLAN-v52，RecordCamera.PrepareAsync）。
+// 选区边框（RecordingFrame）从倒数开始就出，走蚂蚁线。倒数前先看麦克风、摄像头让不让用，等摄像头开起来（PLAN-v52，RecordCamera.PrepareAsync）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Dispatching;
@@ -48,8 +48,8 @@ internal static class RecordingCountdown
         var attempt = ++_attempt;
         Active = true;
         _escape = EscapeKey.Push(Cancel);
-        // 倒数时就把选区框出来（mac 倒数时边框已经在了），录屏开始后接着用这一份。
-        RecordingFrame.Show(region, window);
+        // 倒数时就把选区框出来，走着蚂蚁线（同 mac）；录屏开始后接着用这一份，停成实线。
+        RecordingFrame.Show(region, window, counting: _remaining > 0);
         try
         {
             await RecordCamera.PrepareAsync(region, window, RecordingAccess.RefusesMicrophone());

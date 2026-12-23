@@ -1,4 +1,4 @@
-// 截图、长截图拍屏的那一下，录屏时盖在屏上的几样（摄像头小窗、点按圈、按键胶囊，PLAN-v52）一起让开：整扇变全透明、等 DWM 合成完这一帧，
+// 截图、长截图拍屏的那一下，录屏时盖在屏上的几样（摄像头小窗、点按圈、按键胶囊、选区边框，PLAN-v52）一起让开：整扇变全透明、等 DWM 合成完这一帧，
 // 拍完放回来（mac 的截图按窗口层级自动不收它们；这里的分层窗口设不了「不进截图」）。只换透明度，不藏窗口：悬停、拖着的状态不丢。
 // 拍的那一块里没有它们就不让（副屏上截图、长截图别处时，录着的画面不闪）。
 // 录屏幕的话这一小会儿抓到的画面里没有它们：录制线程看 IsCovered，自己补画（WgcRecorder）。
@@ -71,6 +71,8 @@ internal static partial class CaptureCover
     {
         CameraBubble.RefreshCover();
         LayeredLayer.RefreshCover();
+        // 边框的四条不用自己量碰没碰到：外面那圈发光（LayeredLayer）包着它们
+        RecordingFrame.RefreshCover();
     }
 
     [LibraryImport("dwmapi.dll")]
