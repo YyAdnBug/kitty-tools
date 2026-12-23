@@ -1707,10 +1707,10 @@ internal static class PinHost
     /// <summary>全部关掉、不说话（截图功能关掉时、自检）。</summary>
     public static void CloseAll()
     {
-        var windows = Windows.ToList();
+        // 名单先清空：各自淡出、关上时不再回来改它
+        var closing = Windows.ToList();
         Windows.Clear();
-        AllHidden = false;
-        foreach (var window in windows)
+        foreach (var window in closing)
         {
             try
             {
@@ -1722,10 +1722,12 @@ internal static class PinHost
             }
         }
 
-        if (windows.Count > 0)
+        if (closing.Count > 0)
         {
             Changed?.Invoke();
         }
+
+        AllHidden = false;
     }
 
     /// <summary>用户点的「关闭全部钉图」：关了回不来，藏着时屏幕上又什么都看不到，说一声关了几张（mac closeAllPins）。</summary>

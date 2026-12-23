@@ -568,7 +568,7 @@ internal sealed partial class ScreenshotSession
     public bool IsDragging => _overlays.Any(overlay => overlay.IsDragging);
 
     /// <summary>哪块屏正在拖一个新框：选区还没定下来，几块屏上都不画手柄。</summary>
-    public bool IsDrawing => _overlays.Any(overlay => overlay.IsDrawing);
+    public bool IsDrawing => _overlays.Any(overlay => overlay.IsFraming);
 
     /// <summary>Tab：只认窗口、不认窗口里的元素（mac session.windowOnly：这次框选里几块屏一起换，下次截图又回来）。</summary>
     public bool WindowsOnly { get; private set; }
@@ -773,7 +773,12 @@ internal sealed partial class ScreenshotSession
             }
         }
 
-        if (path is not null && await recorded is { } id)
+        if (path is null)
+        {
+            return;
+        }
+
+        if (await recorded is { } id)
         {
             ShotHistory.Instance?.MarkSaved(id, path);
         }
@@ -857,6 +862,7 @@ internal sealed partial class ScreenshotSession
             var png = await ImageCodec.BgraToPngAsync(global.Width, global.Height, bgra);
             if (png is not null)
             {
+                // 先进历史再拷（同 CopySelectionAsync）：没拷成图也还在历史里
                 _ = ShotHistory.RecordAsync(png, global.Width, global.Height, screen.Scale, ShotKind.Shot, frame: global,
                     source: source);
                 if (await ScreenshotOutput.CopyQuietlyAsync(png, global.Width, global.Height, scale: screen.Scale) is { } copied)
@@ -886,6 +892,7 @@ internal sealed partial class ScreenshotSession
             var png = await ImageCodec.BgraToPngAsync(global.Width, global.Height, ComposeSpan(screens, global));
             if (png is not null)
             {
+                // 先进历史再拷（同 CopySelectionAsync）：没拷成图也还在历史里
                 _ = ShotHistory.RecordAsync(png, global.Width, global.Height, scale, ShotKind.Shot, frame: global, source: source);
                 if (await ScreenshotOutput.CopyQuietlyAsync(png, global.Width, global.Height, scale: scale) is { } copied)
                 {

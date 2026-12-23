@@ -706,7 +706,7 @@ internal sealed partial class SelectionOverlayWindow
 
     internal bool IsDragging => _drag != DragKind.None;
 
-    internal bool IsDrawing => _drag == DragKind.Draw;
+    internal bool IsFraming => _drag == DragKind.Draw;
 
     /// <summary>光标在不在这块屏上（是这块屏里的物理像素，在别的屏上时是负数或超出宽高）。</summary>
     private bool CursorOnScreen => OnScreen(_cursor);
