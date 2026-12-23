@@ -81,6 +81,9 @@ internal sealed partial class ScrollPreviewPanel
 
     private ScrollCanvas? _canvas;
     private bool _growingUp;
+
+    /// <summary>上次预览时长图的顶是哪一行（ScrollCanvas.Top）：往上接了，往回看的位置跟着挪。</summary>
+    private int _top;
     private string _statusText = string.Empty;
     private bool _warning;
 
@@ -278,29 +281,26 @@ internal sealed partial class ScrollPreviewPanel
         SetStatus(status);
     }
 
-    /// <summary>拼上一拍以后：换预览。grown = 这一拍长了几行，往上长时往回看的位置跟着往下挪，看的内容不动。</summary>
-    public static void Update(ScrollCanvas canvas, bool growingUp, int grown)
+    /// <summary>拼完一拍以后：换预览。</summary>
+    public static void Update(ScrollCanvas canvas)
     {
         if (_instance is not { } panel)
         {
             return;
         }
 
-        // 长图没长就不重取（R106 审查）：没动的那拍不拼、拼不上不改图，高没变内容就没变（到 30000 行那拍直接结束）。
+        // 长图没变就不重取（R106 审查）：没动的那拍不拼、拼不上不改图，接上了、去掉滚过头的空白高都会变，高没变内容就没变。
         // 手动模式停着时每 200 ms 来一次，不白取样（UI 线程上几毫秒）、不白分配约 1.6 MB。
-        if (ReferenceEquals(panel._canvas, canvas) && canvas.Height == panel._previewedHeight &&
-            growingUp == panel._growingUp && !panel._stale)
+        if (ReferenceEquals(panel._canvas, canvas) && canvas.Height == panel._previewedHeight && !panel._stale)
         {
             return;
         }
 
         panel._canvas = canvas;
-        panel._growingUp = growingUp;
-        if (growingUp && panel._browseFrom is { } from)
-        {
-            panel._browseFrom = from + grown;
-        }
-
+        panel._growingUp = canvas.Grown == ScrollDirection.Up;
+        // 往上接时长图顶上多了几行：往回看的位置跟着往下挪，看的内容不动。
+        panel._browseFrom += panel._top - canvas.Top;
+        panel._top = canvas.Top;
         panel._reading.Show(canvas.Width, canvas.Height);
         // 新拼上多少（纸带推多远）按两次预览之间长图长了多少算；第一帧不算。
         var fresh = panel._previewedHeight == 0 ? 0 : canvas.Height - panel._previewedHeight;
@@ -401,13 +401,12 @@ internal sealed partial class ScrollPreviewPanel
         var shots = 0;
         foreach (var top in new[] { 0, 350, 700, 1200 })
         {
-            var before = canvas.Height;
             if (top > 0)
             {
-                canvas.Append(FrameAt(top), ScrollDirection.Down);
+                canvas.Append(FrameAt(top));
             }
 
-            Update(canvas, false, canvas.Height - before);
+            Update(canvas);
             // R106：拼上后 50 ms 抓一张（纸带还在滑、接缝还在闪），再等滑完闪完抓一张。
             await Task.Delay(50);
             await SavePanel($"scroll-panel-{shots}-moving.png");

@@ -2,12 +2,13 @@
 // 连着 5 帧静止 200 ms（PLAN-v18 S2，Core ScrollPacer.ManualDelayMs；原来固定 600 ms，滚快了两帧之间滚过一整屏就再也接不上），
 // 对不上时状态行橙字「对不上了：往回滚一点，再慢慢滚」；画面在动时截下一帧和拼这一帧叠着做（PLAN-v20 W2，mac c7756c75：这一帧开拼就先截好
 // 下一帧，拼完马上拿它接着拼），静止那一觉被选区里的滚轮叫醒（WheelWake：鼠标的 Raw Input，只在手动长截图期间注册）；
-// 用户自己滚，Enter / 「完成」结束，Esc 放弃，高度到 30000 自动结束。
+// 用户自己滚，往上往下、来回滚都行（接在长图的哪一头看这一帧落在哪，同 mac）；Enter / 「完成」结束，Esc 放弃；
+// 到最长（30000 行、4000 万像素）后面的不接了，停下来等用户选拷贝、标注还是存储。
 // 遮罩收起后选区外一圈品牌粉实线（RecordingFrame.ShowScrolling，同 mac ScrollCapture 的边框；2026-10-29 用户反馈
 // 以前开始滚后什么框都没有）：线在选区外、又不进截图，抓的帧里没有它；
 // 选区旁边一块预览面板（ScrollPreviewPanel，PLAN-v9 S11）：拼好的长图跟着长、能往回看，下面是尺寸、状态和「放弃」「完成」；
 // Enter 用临时注册的全局热键（不带修饰键，只在长截图期间有效）；Esc 走只看不吞的低级钩子（EscapeKeyWatch，PLAN-v11 M13）。
-// 自动滚动（A / Shift+A，照 mac 389289d4）：屏幕每刷新一帧（CompositionTarget.Rendering）按速度发一小段滚轮，匀速顺滑地滚；
+// 自动滚动（A / Shift+A，照 mac 389289d4）：屏幕每刷新一帧（CompositionTarget.Rendering）按速度发一小段滚轮，匀速顺滑地滚；往最近长的那头滚；
 // 速度在预览面板按钮行上面那一排「慢 / 标准 / 快」（每秒滚出 0.3 / 0.6 / 1.2 个选区高，记住上次，滚动中换档下一帧生效）。
 // 抓帧 160 ms 一帧、边滚边截，每帧拼完按发出去的量和画面实际滚的像素对账校准（Core ScrollPacer）；对不上退回、放慢，
 // 连着几帧不动 = 到头，停下、状态行说。滚轮交给光标下的窗口：开始 / 接着滚时光标不在选区里（或停在面板上）就挪到选区中间，
@@ -53,8 +54,11 @@ internal static class ScrollingCapture
     /// <summary>用户开始滚了没有（滚轮、按下左键——不在自家面板上——或开了自动滚动）：之前画面的变化都不是滚动（ScrollPacer.Restarts）。</summary>
     private static bool _hasScrolled;
 
-    /// <summary>这一轮拼上过新内容（第一帧不算）。</summary>
+    /// <summary>这一轮接上过（第一帧不算）。</summary>
     private static bool _stitched;
+
+    /// <summary>到最长了：后面的不接，等用户选拿它做什么。</summary>
+    private static bool _full;
 
     /// <summary>这一轮对不上几帧、重取了几次第一帧（日志的汇总）。</summary>
     private static int _lostCount;
@@ -143,6 +147,7 @@ internal static class ScrollingCapture
         _scrollbar = (int)Math.Round(16 * scale);
         _hasScrolled = false;
         _stitched = false;
+        _full = false;
         _lostCount = 0;
         _restarts = 0;
         _completing = false;
@@ -405,7 +410,8 @@ internal static class ScrollingCapture
 
             Unblock();
             var canvas = _canvas;
-            var direction = _direction;
+            // 自动滚动时知道往哪边滚：一屏全是同一个字、几个位移一模一样时用它挑。手动滚往哪边都行。
+            ScrollDirection? heading = _autoScroll ? _direction : null;
             var scrollbar = _scrollbar;
             var hasScrolled = _hasScrolled;
             // 只读画布；接上去在 Land（UI 线程）。
@@ -414,9 +420,16 @@ internal static class ScrollingCapture
                 var pixels = new int[rect.Width * rect.Height];
                 Buffer.BlockCopy(bgra, 0, pixels, 0, Math.Min(bgra.Length, pixels.Length * 4));
                 var frame = new ScrollFrame(rect.Width, rect.Height, pixels, scrollbar);
+                if (canvas is null)
+                {
+                    // 第一帧：建画布要的那几样先在这里算好。
+                    frame.Analyze();
+                    return new Tick(frame, null, hasScrolled);
+                }
+
                 // 和上次拼上的一样：不拿去拼（整片纯色时随便哪个重叠都对得上，会凭空长出空白）。
                 return new Tick(
-                    frame, ScrollPacer.Same(canvas?.Reference.Hashes, frame.Hashes) ? null : canvas?.Prepare(frame, direction), hasScrolled);
+                    frame, ScrollPacer.Same(canvas.Reference.Hashes, frame.Hashes) ? null : canvas.Prepare(frame, heading), hasScrolled);
             });
             _work = work;
             if (!_autoScroll && _quietFrames == 0 && _frames > 0)
@@ -433,23 +446,33 @@ internal static class ScrollingCapture
             }
 
             _work = null;
-            var (picture, step, grown) = Land(tick);
+            var (picture, step) = Land(tick);
             if (_pacer is { } tracked && _band is { } measured)
             {
                 tracked.Band = measured.MovingRows.Count;
             }
 
-            ScrollPreviewPanel.Update(picture, direction == ScrollDirection.Up, grown);
-            // 对不上时边框变橙，接上了换回粉色（REVIEW G2，mac ScrollBorderView.update(lost:)）；没动的那一拍不改
-            if (step is ScrollStep.Lost or ScrollStep.Moved)
+            ScrollPreviewPanel.Update(picture);
+            if (step == ScrollStep.Full)
             {
-                RecordingFrame.SetScrollingLost(step == ScrollStep.Lost);
+                // 到最长了：不替用户拷贝，停下来等他选（同 mac）。
+                if (_autoScroll)
+                {
+                    HaltAuto();
+                }
+
+                if (!_full)
+                {
+                    _full = true;
+                    ScrollPreviewPanel.SetStatus(T("已经最长了，按 Enter 拷贝"));
+                    Log.Info($"scroll.full frames={_frames} height={picture.Height}");
+                }
             }
 
-            if (picture.Height >= ScrollStitcher.MaxOutputHeight)
+            // 对不上时边框变橙，接上了换回粉色（REVIEW G2，mac ScrollBorderView.update(lost:)）；没动的那一拍不改，到最长以后不变橙
+            if (step != ScrollStep.Unchanged)
             {
-                Complete();
-                return;
+                RecordingFrame.SetScrollingLost(step == ScrollStep.Lost && !_full);
             }
 
             if (!_autoScroll)
@@ -462,7 +485,7 @@ internal static class ScrollingCapture
             PInvoke.GetCursorPos(out var cursor);
             if (_autoScroll && _pacer is { } pacer && !ScrollPreviewPanel.Contains(cursor.X, cursor.Y, 16))
             {
-                var back = pacer.After(step, grown);
+                var back = pacer.After(step, _direction == ScrollDirection.Up ? -picture.LastShift : picture.LastShift);
                 if (step == ScrollStep.Lost && pacer.Stopped == ScrollStopReason.None)
                 {
                     // 也许是滚轮根本没落在在动的那一块上（光标停在选区里的外层页面上）：先把它挪进去。
@@ -535,36 +558,31 @@ internal static class ScrollingCapture
     }
 
     /// <summary>
-    /// 把算好的一帧接上画布（只在 UI 线程上；「完成」等到的最后一拍也走这里）：返回画布、这一帧算哪种、长了几行。
+    /// 把算好的一帧接上画布（只在 UI 线程上；「完成」等到的最后一拍也走这里）：返回画布、这一帧算哪种。
     /// </summary>
-    private static (ScrollCanvas Canvas, ScrollStep Step, int Grown) Land(Tick tick)
+    private static (ScrollCanvas Canvas, ScrollStep Step) Land(Tick tick)
     {
         _frames++;
         var frame = tick.Frame;
         if (_canvas is not { } canvas)
         {
-            return (StartFrom(frame), ScrollStep.Moved, frame.Height);
+            return (StartFrom(frame), ScrollStep.Moved);
         }
 
         if (tick.Prepared is not { } prepared)
         {
-            return (canvas, ScrollStep.Unchanged, 0);
+            return (canvas, ScrollStep.Unchanged);
         }
 
         var reference = canvas.Reference;
-        var before = canvas.Height;
-        var appended = canvas.Apply(prepared);
-        var grown = canvas.Height - before;
-        // 拼接说画面没动（悬停高亮、光标闪、工具提示）：算没动，不报对不上。
-        var step = !appended && canvas.Quiet
-            ? ScrollStep.Unchanged
-            : ScrollPacer.Classify(reference.Hashes, frame.Hashes, appended, grown);
+        canvas.Apply(prepared);
+        var step = canvas.Step;
         if (ScrollPacer.Restarts(step, tick.HasScrolled, _stitched))
         {
             // 还没开始滚、也没拼上过：这一帧重新当第一帧（同 mac restart(from:)）。
             _restarts++;
             Log.Info($"scroll.restart frames={_frames}");
-            return (StartFrom(frame), ScrollStep.Unchanged, 0);
+            return (StartFrom(frame), ScrollStep.Unchanged);
         }
 
         if (step == ScrollStep.Moved)
@@ -579,7 +597,7 @@ internal static class ScrollingCapture
             Log.Info($"scroll.lost auto={_autoScroll} {string.Join(", ", canvas.LastAttempts)}");
         }
 
-        return (canvas, step, grown);
+        return (canvas, step);
     }
 
     /// <summary>从这一帧开始拼（第一帧，或者还没开始滚时重取）：画布、在动的那一块都从它重来。</summary>
@@ -596,7 +614,8 @@ internal static class ScrollingCapture
     /// </summary>
     private static void ScheduleManual(ScrollStep step)
     {
-        _quietFrames = step == ScrollStep.Unchanged ? _quietFrames + 1 : 0;
+        // 到最长以后画面再动也不接，不用连着截。
+        _quietFrames = step is ScrollStep.Unchanged or ScrollStep.Full ? _quietFrames + 1 : 0;
         if (step == ScrollStep.Lost && !_lostShown)
         {
             _lostShown = true;
@@ -702,6 +721,8 @@ internal static class ScrollingCapture
 
         AimAtBand();
         pacer.Begin();
+        // 往最近长的那头滚（同 mac）；还没长过就是按 S / Shift+S 进来时的方向。
+        _direction = _canvas?.Grown ?? _direction;
         _autoScroll = true;
         if (_timer is { } timer)
         {

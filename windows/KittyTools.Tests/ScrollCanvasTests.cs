@@ -1,6 +1,6 @@
 // REVIEW R43：长截图拍的过程改成条带（ScrollCanvas），拼出来的必须和以前逐帧整张拼（ScrollStitcher.Stitch）逐像素一样。
 // PLAN-v29 S1 起 Stitch 也走 ScrollCanvas（只和上一帧比），「条带 == 整张逐帧拼」成了同一条路：这里剩下的是条带的记账
-// （往下接、往上接时切旧条带、到 30000 行截断、合成）跑上百帧不出错。中间那帧「不相干的」是同一种按行号算的花纹，会被容差投票接上
+// （往下接、往上接时切旧条带、到最长了那一帧不接、合成）跑上百帧不出错。中间那帧「不相干的」是同一种按行号算的花纹，会被容差投票接上
 // （真 mac 的代码一样），两边照样一致。
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -38,7 +38,7 @@ public sealed class ScrollCanvasTests
         foreach (var frame in frames.Skip(1))
         {
             canvas.Append(frame, direction);
-            if (canvas.Height >= ScrollStitcher.MaxOutputHeight)
+            if (canvas.Step == ScrollStep.Full)
             {
                 break;
             }
@@ -90,5 +90,7 @@ public sealed class ScrollCanvasTests
         }
 
         AssertSame(frames, ScrollDirection.Down);
+        // 一帧 1200 行、每帧长 600：第 49 帧正好 30000 行，再接就超了，整帧不接。
+        Assert.AreEqual(ScrollStitcher.MaxOutputHeight, ScrollStitcher.Stitch(frames, ScrollDirection.Down).Height);
     }
 }

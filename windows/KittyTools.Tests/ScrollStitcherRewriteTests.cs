@@ -1,7 +1,6 @@
 // 长截图拼接 0.12.0 那几步的单测（PLAN-v51 C1）：照 mac ScrollStitcherRewriteTests.swift 逐条搬样张和期望值——「网页模型清单」那样的
 // 表格页面（吸顶表头 + 斑马纹 + 每条记录一个小色块 + 小数像素滚动），每条记录只有一个单色小块不同的表格，整页重复、只有一列行号能区分的
 // 宽表：对得上的接在对的位移上，两帧没有重叠的一律报对不上、不误接。
-// Windows 一轮只往一个方向接：mac 不带方向的「对不上」在这里往下、往上各试一遍；mac 在一张长图里来回滚的那条（单色块），这里每一对各开一张。
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -144,16 +143,13 @@ public sealed class ScrollStitcherRewriteTests
 
     private static string Attempts(ScrollCanvas canvas) => string.Join(", ", canvas.LastAttempts);
 
-    /// <summary>对不上：往下、往上都不接，也不是「画面没动」，长图高度不变。</summary>
-    private static void ExpectLost(ScrollFrame first, ScrollFrame next, string what)
+    /// <summary>对不上：不接，也不是「画面没动」，长图高度不变。</summary>
+    private static void ExpectLost(ScrollCanvas canvas, ScrollFrame next, string what, ScrollDirection? direction = null)
     {
-        foreach (var direction in new[] { ScrollDirection.Down, ScrollDirection.Up })
-        {
-            var canvas = new ScrollCanvas(first);
-            Assert.IsFalse(canvas.Append(next, direction), $"{what} {direction} 误接：{Attempts(canvas)}");
-            Assert.IsFalse(canvas.Quiet, $"{what} {direction} 是对不上，不是没动");
-            Assert.AreEqual(first.Height, canvas.Height, $"{what} {direction}");
-        }
+        var before = canvas.Height;
+        Assert.IsFalse(canvas.Append(next, direction), $"{what} 误接成 {canvas.LastShift}：{Attempts(canvas)}");
+        Assert.AreEqual(ScrollStep.Lost, canvas.Step, what);
+        Assert.AreEqual(before, canvas.Height, what);
     }
 
     // —— 斑马表
@@ -165,7 +161,7 @@ public sealed class ScrollStitcherRewriteTests
         var canvas = new ScrollCanvas(Frame(0, Page));
         foreach (var offset in new[] { 32, 64, 96, 128, 160, 192 })
         {
-            Assert.IsTrue(canvas.Append(Frame(offset, Page), ScrollDirection.Down), $"滚到 {offset} 没对上：{Attempts(canvas)}");
+            Assert.IsTrue(canvas.Append(Frame(offset, Page)), $"滚到 {offset} 没对上：{Attempts(canvas)}");
         }
 
         var result = canvas.Compose();
@@ -189,7 +185,7 @@ public sealed class ScrollStitcherRewriteTests
         foreach (var offset in new[] { 41.5, 83, 124.5, 166, 207.5, 249, 290.5, 332, 373.5 })
         {
             var before = canvas.Height;
-            Assert.IsTrue(canvas.Append(Frame(offset, page), ScrollDirection.Down), $"滚到 {offset} 没对上：{Attempts(canvas)}");
+            Assert.IsTrue(canvas.Append(Frame(offset, page)), $"滚到 {offset} 没对上：{Attempts(canvas)}");
             Assert.IsTrue(canvas.Height > before, $"滚到 {offset} 没长");
         }
 
@@ -208,15 +204,15 @@ public sealed class ScrollStitcherRewriteTests
     public void RejectsDisjointZebraFrames(double offset)
     {
         // 两帧正文完全没有重叠（滚太快）时不能接：接错会让整张长图的顺序乱掉，宁可报对不上。
-        ExpectLost(Frame(0, Page), Frame(offset, Page), $"滚到 {offset}");
+        ExpectLost(new ScrollCanvas(Frame(0, Page)), Frame(offset, Page), $"滚到 {offset}");
     }
 
     [TestMethod]
     public void StitchesZebraTableAcrossHalfRecord()
     {
         var canvas = new ScrollCanvas(Frame(0, Page));
-        Assert.IsTrue(canvas.Append(Frame(113.5, Page), ScrollDirection.Down), $"0 → 113.5 没对上：{Attempts(canvas)}");
-        Assert.IsTrue(canvas.Height - Height is 113 or 114, $"长了 {canvas.Height - Height} 行");
+        Assert.IsTrue(canvas.Append(Frame(113.5, Page)), $"0 → 113.5 没对上：{Attempts(canvas)}");
+        Assert.IsTrue(canvas.LastShift is 113 or 114, $"滚了 {canvas.LastShift} 行");
     }
 
     [TestMethod]
@@ -224,10 +220,10 @@ public sealed class ScrollStitcherRewriteTests
     {
         // 这一页前面几步都接不上，专门锁住行签名那一步还在。
         var canvas = new ScrollCanvas(Frame(0, NoisyPage));
-        var prepared = canvas.Prepare(Frame(113.5, NoisyPage), ScrollDirection.Down);
+        var prepared = canvas.Prepare(Frame(113.5, NoisyPage));
         Assert.AreEqual(Height, canvas.Height, "准备一帧不动画布");
         Assert.IsTrue(canvas.Apply(prepared), $"0 → 113.5 没对上：{Attempts(canvas)}");
-        Assert.IsTrue(canvas.Height - Height is 113 or 114, $"长了 {canvas.Height - Height} 行");
+        Assert.IsTrue(canvas.LastShift is 113 or 114, $"滚了 {canvas.LastShift} 行");
         Assert.AreEqual("sig", canvas.LastAttempts[^1].Step);
     }
 
@@ -242,9 +238,9 @@ public sealed class ScrollStitcherRewriteTests
         var from = (up ? 136 : 0) + (mixedFirst ? 0.5 : 0);
         var to = (up ? 0 : 136) + (mixedFirst ? 0 : 0.5);
         var canvas = new ScrollCanvas(Frame(from, NoisyPage));
-        Assert.IsTrue(
-            canvas.Append(Frame(to, NoisyPage), up ? ScrollDirection.Up : ScrollDirection.Down), $"{from} → {to} 没对上：{Attempts(canvas)}");
+        Assert.IsTrue(canvas.Append(Frame(to, NoisyPage)), $"{from} → {to} 没对上：{Attempts(canvas)}");
         Assert.AreEqual(Height + 136, canvas.Height);
+        Assert.AreEqual(up ? -136 : 136, canvas.LastShift);
         Assert.AreEqual("half", canvas.LastAttempts[^1].Step);
     }
 
@@ -285,12 +281,13 @@ public sealed class ScrollStitcherRewriteTests
 
         var upper = Table(5688, mixed: true);
         var lower = Table(5856, mixed: false);
-        foreach (var (first, next, direction) in new[] { (upper, lower, ScrollDirection.Down), (lower, upper, ScrollDirection.Up) })
+        foreach (var (first, next, shift) in new[] { (upper, lower, 168), (lower, upper, -168) })
         {
             var canvas = new ScrollCanvas(first);
-            Assert.IsTrue(canvas.Append(next, direction), $"{direction} 没对上：{Attempts(canvas)}");
-            Assert.AreEqual(height + 168, canvas.Height, $"{direction}");
-            Assert.AreEqual("half", canvas.LastAttempts[^1].Step, $"{direction}");
+            Assert.IsTrue(canvas.Append(next), $"{shift} 没对上：{Attempts(canvas)}");
+            Assert.AreEqual(height + 168, canvas.Height, $"{shift}");
+            Assert.AreEqual(shift, canvas.LastShift);
+            Assert.AreEqual("half", canvas.LastAttempts[^1].Step, $"{shift}");
         }
     }
 
@@ -301,10 +298,8 @@ public sealed class ScrollStitcherRewriteTests
         var pixels = FramePixels(136.5, NoisyPage);
         pixels[(Header + 34) * Width + Width - Scrollbar - 1] ^= 128;
         var canvas = new ScrollCanvas(Frame(0, NoisyPage));
-        Assert.IsFalse(canvas.Append(new ScrollFrame(Width, Height, pixels, Scrollbar), ScrollDirection.Down), Attempts(canvas));
-        Assert.IsFalse(canvas.Quiet);
-        Assert.AreEqual(Height, canvas.Height);
-        Assert.IsTrue(canvas.Append(Frame(136.5, NoisyPage), ScrollDirection.Down), Attempts(canvas));
+        ExpectLost(canvas, new ScrollFrame(Width, Height, pixels, Scrollbar), "改了一个像素");
+        Assert.IsTrue(canvas.Append(Frame(136.5, NoisyPage)), Attempts(canvas));
         Assert.AreEqual(Height + 136, canvas.Height);
     }
 
@@ -330,7 +325,7 @@ public sealed class ScrollStitcherRewriteTests
         // 行签名这一层（249 当成有内容时会误接 −11 / −9）和走完整个拼接，都不能接。
         var (first, next) = (Frame(0, GrayNarrowPage), Frame(offset, GrayNarrowPage));
         Assert.IsNull(ScrollOverlap.MatchDisplacement(first, next), $"滚到 {offset} 误接");
-        ExpectLost(first, next, $"滚到 {offset}");
+        ExpectLost(new ScrollCanvas(first), next, $"滚到 {offset}");
     }
 
     [TestMethod]
@@ -351,7 +346,7 @@ public sealed class ScrollStitcherRewriteTests
     public void RejectsFalseFuzzyLead(double offset)
     {
         // 恰好错开整条记录：容差投票的第一名超过第二名两倍，笔画仍然对不上。
-        ExpectLost(Frame(0, NarrowPage), Frame(offset, NarrowPage), $"滚到 {offset}");
+        ExpectLost(new ScrollCanvas(Frame(0, NarrowPage)), Frame(offset, NarrowPage), $"滚到 {offset}");
     }
 
     // —— 每条记录只有一个单色小块不同
@@ -396,32 +391,30 @@ public sealed class ScrollStitcherRewriteTests
     [TestMethod]
     public void StitchesSingleChipRows()
     {
-        ExpectLost(ChipFrame(0), ChipFrame(259), "滚到 259");
+        var canvas = new ScrollCanvas(ChipFrame(0));
+        ExpectLost(canvas, ChipFrame(259), "滚到 259");
         var previous = 0;
         // 0 → 80 恰好首尾各有一条记录同色，去掉后正文里只剩四块重叠。
         foreach (var offset in new[] { 80, 0, 37, 69, 37, 0, 80 })
         {
-            var canvas = new ScrollCanvas(ChipFrame(previous));
-            Assert.IsTrue(
-                canvas.Append(ChipFrame(offset), offset > previous ? ScrollDirection.Down : ScrollDirection.Up),
-                $"从 {previous} 滚到 {offset} 没对上：{Attempts(canvas)}");
-            Assert.AreEqual(Height + Math.Abs(offset - previous), canvas.Height, $"从 {previous} 滚到 {offset}");
-            Assert.AreEqual("runs", canvas.LastAttempts[^1].Step, $"从 {previous} 滚到 {offset}");
+            Assert.IsTrue(canvas.Append(ChipFrame(offset)), $"从 {previous} 滚到 {offset} 没对上：{Attempts(canvas)}");
+            Assert.AreEqual(offset - previous, canvas.LastShift, $"从 {previous} 滚到 {offset}");
             previous = offset;
-            if (offset == 80)
-            {
-                // 长图 = 第一帧 + 第二帧最后 80 行。
-                CollectionAssert.AreEqual(
-                    ChipFrame(0).Pixels.Concat(ChipFrame(80).Pixels.Skip((Height - 80) * Width)).ToArray(), canvas.Compose().Pixels);
-            }
         }
+
+        // 来回滚了一趟，长图还是第一帧 + 滚到 80 那一帧的最后 80 行。
+        CollectionAssert.AreEqual(
+            ChipFrame(0).Pixels.Concat(ChipFrame(80).Pixels.Skip((Height - 80) * Width)).ToArray(), canvas.Compose().Pixels);
     }
 
     [TestMethod]
     public void RejectsAmbiguousChipPattern()
     {
         // 色块三种颜色轮着来：好几个位移都成立，不能靠票多、也不能靠滚动方向挑。
-        ExpectLost(ChipFrame(0, periodic: true), ChipFrame(11, periodic: true), "滚到 11");
+        foreach (var direction in new ScrollDirection?[] { null, ScrollDirection.Down, ScrollDirection.Up })
+        {
+            ExpectLost(new ScrollCanvas(ChipFrame(0, periodic: true)), ChipFrame(11, periodic: true), $"滚到 11 {direction}", direction);
+        }
     }
 
     // —— 整页重复，只有几个像素能区分
@@ -455,10 +448,9 @@ public sealed class ScrollStitcherRewriteTests
             return new ScrollFrame(width, Height, pixels);
         }
 
-        var first = Table(0, changed: false);
-        ExpectLost(first, Table(9, changed: true), "换了字");
-        var canvas = new ScrollCanvas(first);
-        Assert.IsFalse(canvas.Append(Table(9, changed: true), ScrollDirection.Down));
+        var canvas = new ScrollCanvas(Table(0, changed: false));
+        ExpectLost(canvas, Table(9, changed: true), "换了字");
+        Assert.AreEqual(0, canvas.LastShift);
         Assert.IsTrue(canvas.Append(Table(9, changed: false), ScrollDirection.Down), Attempts(canvas));
         Assert.AreEqual(Height + 9, canvas.Height);
     }

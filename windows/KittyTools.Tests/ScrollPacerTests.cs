@@ -365,22 +365,33 @@ public sealed class ScrollPacerTests
     }
 
     [TestMethod]
-    public void Classify_SmallChangesAreUnchanged()
+    public void Same_ComparesEveryRow()
     {
         var previous = Enumerable.Range(0, 100).Select(row => (uint)row).ToArray();
         var caret = (uint[])previous.Clone();
-        for (var row = 40; row < 49; row++)
-        {
-            caret[row] = 9999; // 光标闪：9 行变了
-        }
-
-        var scrolled = previous.Select(hash => hash + 1000).ToArray();
+        caret[40] = 9999; // 光标闪了一下
         Assert.IsTrue(ScrollPacer.Same(previous, (uint[])previous.Clone()));
         Assert.IsFalse(ScrollPacer.Same(null, previous));
         Assert.IsFalse(ScrollPacer.Same(previous, caret));
-        Assert.AreEqual(ScrollStep.Unchanged, ScrollPacer.Classify(previous, caret, appended: false, grown: 0));
-        Assert.AreEqual(ScrollStep.Lost, ScrollPacer.Classify(previous, scrolled, appended: false, grown: 0));
-        Assert.AreEqual(ScrollStep.Unchanged, ScrollPacer.Classify(previous, scrolled, appended: true, grown: 0));
-        Assert.AreEqual(ScrollStep.Moved, ScrollPacer.Classify(previous, scrolled, appended: true, grown: 30));
+    }
+
+    [TestMethod]
+    public void After_BounceAndFullLeaveTheGainAlone()
+    {
+        // 滚到头弹回来（画面往反方向走）、到最长了：都不拿来校准倍率，也不往回退。
+        var pacer = new ScrollPacer(800, 1, ScrollSpeed.Normal);
+        pacer.Begin();
+        while (pacer.Posted < ScrollPacer.Notch)
+        {
+            pacer.Frame(1 / 60.0);
+        }
+
+        pacer.Captured();
+        var gain = pacer.Gain;
+        Assert.AreEqual(0, pacer.After(ScrollStep.Moved, -40));
+        Assert.AreEqual(gain, pacer.Gain);
+        Assert.AreEqual(0, pacer.After(ScrollStep.Full, 0));
+        Assert.AreEqual(gain, pacer.Gain);
+        Assert.AreEqual(ScrollStopReason.None, pacer.Stopped);
     }
 }

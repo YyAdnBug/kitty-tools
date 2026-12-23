@@ -11,8 +11,7 @@
 // （MaxLead），到顶就停发，下一帧接上了再接着滚；到顶时一帧可能一点没发，自上次接上以来发过、画面没动照样算到头。
 // 「半个选区高」里的高是**在动的那一块**的高（Band，PLAN-v20 W1，mac PR #20）：选区里只嵌着一块小滚动区时能接上的位移只和它有关；
 // 对不上时退回自上次接上以来发的一半，领先得比这块还多时退到这块的一半以内（只退一半还是接不上）。还没量出来时就是选区高。
-// - 不翻滚轮正负号（mac 的 wheelSign）：SendInput 的滚轮方向是定的，没有「自然滚动」对合成事件怎么处理的问题；
-//   Windows 的拼接按方向接（ScrollCanvas.Append），反方向滚只会对不上，走退回那一路。
+// - 不翻滚轮正负号（mac 的 wheelSign）：SendInput 的滚轮方向是定的，没有「自然滚动」对合成事件怎么处理的问题。
 namespace KittyTools.Core;
 
 public enum ScrollSpeed
@@ -22,17 +21,20 @@ public enum ScrollSpeed
     Fast,
 }
 
-/// <summary>抓到的这一帧拼完后画面怎样（同 mac ScrollStitcher.Outcome 去掉 full）。</summary>
+/// <summary>抓到的这一帧拼完后画面怎样（同 mac ScrollStitcher.Outcome）。</summary>
 public enum ScrollStep
 {
-    /// <summary>拼上了新的行。</summary>
+    /// <summary>对上了：接上了新的行，或者还在拼好的范围里、只挪了位置。</summary>
     Moved,
 
     /// <summary>画面没动，或者只有光标闪、小动画这类小变化。</summary>
     Unchanged,
 
-    /// <summary>对不上：滚得太多没有重叠。</summary>
+    /// <summary>对不上：滚得太多没有重叠，在拼好的长图里也找不到。</summary>
     Lost,
+
+    /// <summary>对上了，但接上就超过最长了（ScrollCanvas.MaxHeight）：这一帧不接。</summary>
+    Full,
 }
 
 public enum ScrollStopReason
@@ -244,7 +246,7 @@ public sealed class ScrollPacer
     }
 
     /// <summary>
-    /// 这一帧拼完：校准、判断要不要退回或停下。shift：Moved 时这一帧拼上了几行（像素）。
+    /// 这一帧拼完：校准、判断要不要退回或停下。shift：Moved 时画面沿滚动的方向走了几像素（往回走是负的，不拿来校准）。
     /// 返回要往回退几个单位（正数，0 = 不退，已经记进 Posted）；Stopped 不是 None 就是该停了。
     /// </summary>
     public int After(ScrollStep step, int shift)
@@ -276,6 +278,9 @@ public sealed class ScrollPacer
 
                 Posted -= back;
                 return back;
+            case ScrollStep.Full:
+                // 到最长了：调用方自己停（ScrollingCapture.CaptureFrame）。
+                return 0;
             default:
                 // 自上次接上以来没发满一格不算（刚开始；老程序攒满一格才滚）。这一帧没发也算：领先到顶时一帧一点没发、画面也没动，
                 // 就是到头了（S1）。光标停在面板上时根本不调 After（ScrollingCapture）。
@@ -304,32 +309,4 @@ public sealed class ScrollPacer
     /// <summary>和上一次拼上的那帧逐行一样（一样就不用拿去拼：整片纯色时随便哪个重叠都对得上，会凭空长出空白）。</summary>
     public static bool Same(uint[]? previous, uint[] current)
         => previous is not null && previous.AsSpan().SequenceEqual(current);
-
-    /// <summary>
-    /// 拼过之后这一帧算哪种：拼上了却没长算没动；对不上但变的行不到一成（光标闪、悬停高亮）也算没动（拼接自己判断的「画面没动」
-    /// 是 ScrollCanvas.Quiet，ScrollingCapture 先看它）。previous：上一次拼上的那帧每行的哈希（第一帧之前是 null）。
-    /// </summary>
-    public static ScrollStep Classify(uint[]? previous, uint[] current, bool appended, int grown)
-    {
-        if (appended)
-        {
-            return grown > 0 ? ScrollStep.Moved : ScrollStep.Unchanged;
-        }
-
-        if (previous is null || previous.Length != current.Length)
-        {
-            return ScrollStep.Lost;
-        }
-
-        var changed = 0;
-        for (var row = 0; row < current.Length; row++)
-        {
-            if (previous[row] != current[row])
-            {
-                changed++;
-            }
-        }
-
-        return changed < current.Length * 0.1 ? ScrollStep.Unchanged : ScrollStep.Lost;
-    }
 }

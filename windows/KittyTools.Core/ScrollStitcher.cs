@@ -6,19 +6,21 @@
 //   聊天窗口的会话列表、导航窗格、冻结的表格列、多框进去的一截桌面——整行就一行都对不上；不动的段原地没变不投票。
 //   算比例时去掉在这个位移下整条几乎没票的段（Living）。
 // - Verify（mac verify）：票数接近时（一条条长得一样的聊天消息，错开整数条的位移票差不多）挑出候选，逐段比亮度和实际差多少；
-//   几个候选一模一样时（一屏同一个字）取票数最多的，只在这一轮的方向里取。
+//   几个候选一模一样时（一屏同一个字）取票数最多的，自动滚动时只在它滚的方向里取。
 // - Runs（mac runAlignment，0.12.0）：每条记录只有一个小色块不同的表格，色块里各行都一样、超过 8 次不投票；改按「连着一样的行」的起点投。
 //   认了直接算数；够格却对不上、有歧义的不往下走（容差会抹掉仅有的那点区别）。整条整条地滚时可能只有色块变了，要排在下面这一步前面。
-// - 都对不上时：变了的行不到一成、或上一帧有字的行一半以上原地没动（悬停高亮、工具提示）= 画面没动（ScrollCanvas.Quiet）；
-//   否则 Fuzzy（mac fuzzyMatch）：每行 16 像素一段的亮度和容差投票，只比两帧之间在动的段、只让有字的行投票，「落在两行之间」两个方向都认
+// - 都对不上时：变了的行不到一成、或上一帧有字的行一半以上原地没动（悬停高亮、工具提示）= 画面没动（ScrollStep.Unchanged）；
+//   否则 Relocate（mac relocate）：和上一帧没有重叠了（滚回去看、一下滚过头又往回滚），在已经拼好的整张长图里按段找这一帧在哪；
+//   还没有就 Fuzzy（mac fuzzyMatch）：每行 16 像素一段的亮度和容差投票，只比两帧之间在动的段、只让有字的行投票，「落在两行之间」两个方向都认
 //   （网页内核的界面滚动停在小数像素上，字每帧重画得不一样；移动端版式两边的留白、固定侧栏原地不动，不比）。
 // - 0.12.0（PLAN-v51 C1，mac e40b78d6…fe598bec）：靠复核挑出来的、容差投票第二名有三分之一票的位移，再逐像素找它解释不了的笔画
 //   （ScrollOverlap.Conflicts：整页重复的字里只有一列行号不同），有就作废；作废了、或前面都没有的，再按行签名找一遍（Signature，
 //   ScrollOverlap.MatchDisplacement）、按「整帧是相邻两行混了一半」逐字节找一遍（HalfPixel）。都要两帧真有重叠才认，宁可对不上也不误接。
-// 接的时候（ScrollCanvas）往下先去掉长图末尾的页脚（首尾原地不变的行、对上的最后一行以下，取大的）再接新内容连同新页脚；往上同理去掉顶上的
-// 吸顶栏。长图始终是「最上面那帧的吸顶栏 + 内容 + 最下面那帧的页脚」，输出高度上限 30000。
+// 接的时候（ScrollCanvas.Apply，同 mac apply）看这一帧落在长图的哪里：压过下沿就往下接——先去掉长图末尾的页脚（首尾原地不变的行、对上的最后一行
+// 以下，取大的）再接新内容连同新页脚；压过上沿就往上接，同理去掉顶上的吸顶栏；都没压过（在已经拼好的范围里来回滚）只挪位置，刚往下接过又往回滚时
+// 去掉末尾滚过头露出来的纯色（触控板的回弹），往上的对称。长图始终是「最上面那帧的吸顶栏 + 内容 + 最下面那帧的页脚」，最高 30000 行、
+// 最多 4000 万像素，再接就超了的那一帧整帧不接（ScrollStep.Full）。
 // 找位移（ScrollCanvas.Prepare，线程池上，只读画布）和接上画布（Apply，UI 线程）分开，同 mac 的 prepare / apply。
-// 没搬的：relocate（对不上后在已拼的图里重新找位置）、回弹修整、超长不接这一帧（mac .full）——Windows 一轮只往一个方向接，反方向的位移不接（MAC-DIFF）。
 // 行哈希是 FNV-1a（按 64 位算、折成 32 位存）、整行和分段各算（mac 64 位 FxHash、整行由分段合成）：只在一帧里比相等，同样的帧逐对比过结论一样
 // （PLAN-v29 第 5 批）。
 namespace KittyTools.Core;
@@ -61,6 +63,9 @@ public sealed class ScrollFrame
 
     /// <summary>逐行签名（ScrollOverlap 兜底找位移用），走到那一步才算；同上，只在拼的那一拍里用。</summary>
     internal ScrollRowSignatures Signatures => _signatures ??= new ScrollRowSignatures(Pixels, Width, Height, Compared);
+
+    /// <summary>先把找位移要的东西算好：第一帧在线程池上叫一次，回到 UI 线程建画布（要它每段的哈希）时就不用现算。</summary>
+    public void Analyze() => _ = Analysis;
 }
 
 public enum ScrollDirection
@@ -71,7 +76,8 @@ public enum ScrollDirection
 
 /// <summary>
 /// 找位移时一步投票的最高票（同 mac ScrollStitcher.Attempt；诊断日志用，只有数、没有画面内容）：哪一步（rows 整行、stripes 分段、runs 连续段、
-/// fuzzy 容差、sig 签名、half 半像素；后两步不投票，票数写 0）、位移、票数、第二名、参与投票的（行或段的个数）；逐段复核比过的位移和每行差多少（Checks）、认下的那个（Checked）。
+/// canvas 在长图里找、fuzzy 容差、sig 签名、half 半像素；后两步不投票，票数写 0）、位移、票数、第二名、参与投票的（行或段的个数）；
+/// 逐段复核比过的位移和每行差多少（Checks）、认下的那个（Checked）。
 /// </summary>
 public sealed class ScrollAttempt(string step, int dy, int votes, int second, int voters)
 {
@@ -98,7 +104,10 @@ public sealed class ScrollAttempt(string step, int dy, int votes, int second, in
 
 public static class ScrollStitcher
 {
+    /// <summary>长图最多多少行、多少像素（同 mac，约 160 MB）：宽的选区先到像素数（ScrollCanvas.MaxHeight）。</summary>
     public const int MaxOutputHeight = 30_000;
+
+    public const int MaxOutputPixels = 40_000_000;
 
     /// <summary>ScrollPacerTests 的模拟窗口用（滚过「选区高 − 这么多」算对不上）；拼接本身按投票，不再有最少重叠行数。</summary>
     public const int MinOverlap = 8;
@@ -134,6 +143,14 @@ public static class ScrollStitcher
 
     private const double FuzzyShare = 0.5;
 
+    /// <summary>
+    /// 在长图里找位置（Relocate）比和上一帧比更容易碰巧：票数要占重叠部分可比的段的一半，还要占这一帧全部可比的段的四分之一——
+    /// 只压着长图边上一小截的不接（长页面里隔很远的两处可能有几行一模一样，比如每段末尾的同一个按钮），再往回滚一点就够了。
+    /// </summary>
+    private const double RelocateShare = 0.5;
+
+    private const double RelocateCover = 0.25;
+
     /// <summary>把两帧接起来（previous 是上一帧、和 next 一样大）：返回新的整幅画面；接不上返回 null。</summary>
     public static ScrollFrame? Append(ScrollFrame previous, ScrollFrame next, ScrollDirection direction)
     {
@@ -141,14 +158,14 @@ public static class ScrollStitcher
         return canvas.Append(next, direction) ? canvas.Compose() : null;
     }
 
-    /// <summary>从多帧粘成一张（第一帧是起点，接不上的跳过）。</summary>
+    /// <summary>从多帧粘成一张（第一帧是起点，接不上的跳过，到最长就停）。</summary>
     public static ScrollFrame Stitch(IReadOnlyList<ScrollFrame> frames, ScrollDirection direction)
     {
         var canvas = new ScrollCanvas(frames[0]);
         foreach (var frame in frames.Skip(1))
         {
             canvas.Append(frame, direction);
-            if (canvas.Height >= MaxOutputHeight)
+            if (canvas.Step == ScrollStep.Full)
             {
                 break;
             }
@@ -186,8 +203,13 @@ public static class ScrollStitcher
         return rows;
     }
 
-    /// <summary>往下滚是 1（内容往上走，位移为正），往上滚是 -1。</summary>
-    internal static int Heading(ScrollDirection direction) => direction == ScrollDirection.Down ? 1 : -1;
+    /// <summary>往下滚是 1（内容往上走，位移为正），往上滚是 -1；没给方向（手动滚）是 0。</summary>
+    internal static int Heading(ScrollDirection? direction) => direction switch
+    {
+        ScrollDirection.Down => 1,
+        ScrollDirection.Up => -1,
+        _ => 0,
+    };
 
     private static int? Shift(ScrollFrame previous, ScrollFrame next, ScrollDirection direction)
     {
@@ -217,10 +239,11 @@ public static class ScrollStitcher
 
     /// <summary>
     /// b 相对 a（上一帧，一样大）滚了多少（同 mac align()）：b 的第 i 行 = a 的第 i + Dy 行（> 0 是往下滚）。
-    /// 对不上返回 null，quiet = 是因为画面没动（没变、只有光标闪、悬停高亮）。heading：这一轮往哪边滚（复核取候选时只在这个方向里取）。
-    /// attempts 收每一步投票的最高票（诊断日志）。
+    /// 对不上返回 null，quiet = 是因为画面没动（没变、只有光标闪、悬停高亮）。heading：自动滚动时往哪边滚（几个位移一模一样时只在这个方向里取；
+    /// 手动滚是 0，不限方向）。attempts 收每一步投票的最高票（诊断日志）。relocate：和上一帧对不上时在长图里找（ScrollCanvas 给）。
     /// </summary>
-    internal static Match? Find(ScrollFrame a, ScrollFrame b, int heading, List<ScrollAttempt>? attempts, out bool quiet)
+    internal static Match? Find(
+        ScrollFrame a, ScrollFrame b, int heading, List<ScrollAttempt>? attempts, out bool quiet, Func<Match?>? relocate = null)
     {
         quiet = true;
         var height = a.Height;
@@ -287,13 +310,23 @@ public static class ScrollStitcher
                 return null;
             }
 
-            if (lost)
+            found = relocate?.Invoke();
+            if (found is null)
             {
-                quiet = false;
-                return null;
+                if (lost)
+                {
+                    quiet = false;
+                    return null;
+                }
+
+                found = Fuzzy(a, b, hint, attempts);
             }
 
-            found = Fuzzy(a, b, hint, attempts);
+            if (found is { Dy: 0 })
+            {
+                // 位置没变：原地变回了长图上更早的样子（悬停的高亮挪走了），算没动。
+                return null;
+            }
         }
 
         quiet = false;
@@ -558,6 +591,56 @@ public static class ScrollStitcher
         }
 
         return Matched(shift, height, overlap.Where(Hit).ToList(), stripes) with { NeedsPixelCheck = attempt.Checked is not null };
+    }
+
+    /// <summary>
+    /// 和上一帧对不上时，在整张长图里找 b 的位置（mac relocate）：按段投票，规矩同 Stripes——原地没变的段是吸顶栏、页脚、不动的竖条，照样不投。
+    /// canvas：长图每行每段的哈希（按行连着存，共 rows 行）；position：上一帧的第 0 行是长图的第几行。找到的位移可以是 0：
+    /// 长图上那几行是更早的帧留下的，和上一帧不一样（悬停的高亮挪走了）。
+    /// </summary>
+    internal static Match? Relocate(uint[] canvas, int rows, int position, ScrollFrame a, ScrollFrame b, List<ScrollAttempt>? attempts)
+    {
+        var height = b.Height;
+        var fb = b.Analysis;
+        var stripes = fb.Stripes;
+        var (sa, sb) = (a.Analysis.StripeHashes, fb.StripeHashes);
+        bool Votes(int key) => !fb.StripeSolid[key] && sb[key] != sa[key] && !fb.StripeCommon[key % stripes].Contains(sb[key]);
+        var voters = Enumerable.Range(0, height * stripes).Where(Votes).ToList();
+
+        // 长图第 j 行的某一段和 b 第 i 行的同一段一样：给「b 的第 0 行是长图的第 j − i 行」投一票。
+        var tally = new int[rows + height];
+        for (var key = 0; key < rows * stripes; key++)
+        {
+            var stripe = key % stripes;
+            if (!fb.StripeLookup[stripe].TryGetValue(canvas[key], out var same))
+            {
+                continue;
+            }
+
+            foreach (var i in same)
+            {
+                if (Votes(i * stripes + stripe))
+                {
+                    tally[key / stripes - i + height]++;
+                }
+            }
+        }
+
+        var (peak, votes, second) = Best(tally);
+        var offset = peak - height;
+        attempts?.Add(new ScrollAttempt("canvas", offset - position, votes, second, voters.Count));
+        var (start, end) = (Math.Max(0, -offset), Math.Min(height, rows - offset));
+        bool Hit(int key) => sb[key] == canvas[key + offset * stripes];
+        var overlap = voters.Where(key => key / stripes >= start && key / stripes < end).ToList();
+        var counted = Living(overlap, stripes, Hit);
+        if (votes < MinVotes || votes < MinLead * second || counted == 0 ||
+            votes < RelocateShare * counted || votes < RelocateCover * voters.Count)
+        {
+            return null;
+        }
+
+        var matched = overlap.Where(Hit).ToList();
+        return new Match(offset - position, start, end, matched[0] / stripes, matched[^1] / stripes);
     }
 
     /// <summary>
@@ -921,7 +1004,7 @@ public static class ScrollStitcher
     /// 票数接近时的复核（mac verify，00b7b6c2，微信真帧：一条条消息长得差不多，错开整数条的几个位移票数差不多）：投票只挑候选——
     /// 票数到最高票一半以上、互相隔开 3 行以上的位移（最多 6 个，连上下各一行），再在画面里在动的那一块（hint）里逐段比实际差多少
     /// （分段亮度和，只看两帧之间在动的段，隔一行取一行）：差得最少的是第二少的 3/4 以下、每段平均至少少 16 就认它，比的行不到 20 不认。
-    /// 几个候选一模一样时（一屏全是同一个字、空表格的格子）取其中票数最多的（重叠最多的），只在这一轮滚的方向里取。
+    /// 几个候选一模一样时（一屏全是同一个字、空表格的格子）取其中票数最多的（重叠最多的），自动滚动时只在它滚的方向里取。
     /// </summary>
     private static int? Verify(ScrollFrame a, ScrollFrame b, int[] tally, Hint hint, ScrollAttempt attempt)
     {
@@ -1023,12 +1106,12 @@ public static class ScrollStitcher
             rows.Count > 0 ? rows[0] / divisor : 0, rows.Count > 0 ? rows[^1] / divisor : height - 1);
 
     /// <summary>
-    /// 对上的结果（mac Match）：b 的第 i 行 = a 的第 i + Dy 行；[OverlapStart, OverlapEnd) 是 b 里和 a 有对应行的那段，
+    /// 对上的结果（mac Match）：b 的第 i 行 = a 的第 i + Dy 行；[OverlapStart, OverlapEnd) 是 b 里和 a（Relocate 时是长图）有对应行的那段，
     /// First / Last 是其中对上的第一行、最后一行（估吸顶栏、页脚用）。NeedsPixelCheck：票数接近，还要逐像素找对不上的笔画。
     /// </summary>
     internal readonly record struct Match(int Dy, int OverlapStart, int OverlapEnd, int First, int Last, bool NeedsPixelCheck = false);
 
-    /// <summary>复核只比的行 [Start, End)（两帧之间至少两段变了的那一块）；这一轮往哪边滚（1 / −1）。</summary>
+    /// <summary>复核只比的行 [Start, End)（两帧之间至少两段变了的那一块）；自动滚动时往哪边滚（1 / −1，手动滚是 0）。</summary>
     private readonly record struct Hint(int Start, int End, int Heading);
 
     /// <summary>
@@ -1165,7 +1248,7 @@ public static class ScrollStitcher
 
 /// <summary>
 /// 准备好的一帧（mac ScrollStitcher.Prepared）：帧和找到的位移，还没接上画布。ScrollCanvas.Prepare 在线程池上算，交给 Apply 接。
-/// Quiet：没对上是因为画面没动（光标闪、悬停高亮、工具提示；同 mac 的 .unchanged）。Attempts：每一步投票的最高票（诊断日志，只有数）。
+/// Quiet：没对上是因为画面没动（光标闪、悬停高亮、工具提示；同 mac 的 .unchanged），接的时候变成 ScrollCanvas.Step。Attempts：每一步投票的最高票。
 /// </summary>
 public sealed class ScrollPrepared
 {
@@ -1179,56 +1262,76 @@ public sealed class ScrollPrepared
 
     public ScrollFrame Frame { get; }
 
-    /// <summary>找到的位移（方向也对）；没对上是 null。</summary>
+    /// <summary>找到的位移；没对上是 null。</summary>
     internal ScrollStitcher.Match? Match { get; }
 
-    public bool Quiet { get; }
+    internal bool Quiet { get; }
 
-    public IReadOnlyList<ScrollAttempt> Attempts { get; }
+    internal IReadOnlyList<ScrollAttempt> Attempts { get; }
 }
 
 /// <summary>
-/// 拍到一半的长截图（REVIEW R43）：拼好的部分存成一串条带，Compose 时才合成一张。每拍只拿上一次拼上的那一帧和新帧比（ScrollStitcher.Find，
-/// 同 mac 的 reference）：长图的末尾（往下）/ 开头（往上）就是它。往下接先去掉长图末尾的页脚、再接新内容连同新帧的页脚；
-/// 往上接先去掉顶上的吸顶栏、再接新帧的吸顶栏和新内容（同 mac apply()）。反方向的位移不接（一轮只往一个方向接）。到 30000 行截掉。
-/// 一拍分两步（PLAN-v51 C1，mac prepare / apply）：Prepare 找位移，只读上一帧，在线程池上跑；Apply 接上，只在 UI 线程上按截的先后来，
+/// 拍到一半的长截图（REVIEW R43）：拼好的部分存成一串条带，Compose 时才合成一张。每拍拿上一次拼上的那一帧和新帧比（ScrollStitcher.Find，
+/// 同 mac 的 reference），它落在长图的哪里记着（_position），两头都能接（同 mac apply()）；和它没有重叠时在整张长图里找（Relocate）。
+/// 一拍分两步（PLAN-v51 C1，mac prepare / apply）：Prepare 找位移，只读画布，在线程池上跑；Apply 接上，只在 UI 线程上按截的先后来，
 /// 只拷新露出来的那几行（不拷整张长图）。所以条带、高度只在 UI 线程上变，预览随时能取样。
 /// </summary>
 public sealed class ScrollCanvas
 {
     private readonly List<Strip> _strips = new();
 
-    /// <summary>上一次拼上的那一整帧。</summary>
-    private ScrollFrame _last;
+    /// <summary>每行几段（分段的哈希按行连着存）。</summary>
+    private readonly int _stripes;
 
-    public ScrollCanvas(ScrollFrame first)
+    /// <summary>上一次拼上的那一整帧，和它的第 0 行是哪一行（和 Top 同一套行号）。</summary>
+    private ScrollFrame _last;
+    private int _position;
+
+    /// <param name="first">第一帧。</param>
+    /// <param name="maxHeight">最多拼多少行（单测给小的）；宽的选区还要看像素数。</param>
+    public ScrollCanvas(ScrollFrame first, int maxHeight = ScrollStitcher.MaxOutputHeight)
     {
         _last = first;
+        _stripes = first.Analysis.Stripes;
         Width = first.Width;
         Height = first.Height;
-        _strips.Add(new Strip(first.Pixels, 0, first.Height));
+        MaxHeight = Math.Max(first.Height, Math.Min(maxHeight, ScrollStitcher.MaxOutputPixels / first.Width));
+        _strips.Add(new Strip(first.Pixels, first.Analysis.StripeHashes, 0, first.Height));
     }
 
     public int Width { get; }
 
     public int Height { get; private set; }
 
+    /// <summary>最多拼多少行：30000，再不超过 4000 万像素（同 mac）。</summary>
+    public int MaxHeight { get; }
+
+    /// <summary>长图的第 0 行是哪一行：第一帧的顶是 0，往上接时往负数走（预览往回看的位置按它换算，往上接了也不跳）。</summary>
+    public int Top { get; private set; }
+
+    /// <summary>最近往哪头接过；还没接过是 null。</summary>
+    public ScrollDirection? Grown { get; private set; }
+
+    /// <summary>上一次接的那帧怎样：接上了（图不一定变高：在已经拼好的范围里来回滚只挪位置）、没动、对不上、满了。</summary>
+    public ScrollStep Step { get; private set; } = ScrollStep.Unchanged;
+
+    /// <summary>上一次接上的那帧滚了多少（> 0 是往下滚）。</summary>
+    public int LastShift { get; private set; }
+
     /// <summary>上一次拼上的那一整帧（下一帧和它比）。</summary>
     public ScrollFrame Reference => _last;
 
-    /// <summary>上一次接的那帧没接上是因为画面没动，不是对不上（ScrollPrepared.Quiet）。</summary>
-    public bool Quiet { get; private set; }
-
-    /// <summary>上一次接的那帧每一步投票的最高票（ScrollPrepared.Attempts）。</summary>
+    /// <summary>上一次接的那帧每一步投票的最高票（诊断日志用）。</summary>
     public IReadOnlyList<ScrollAttempt> LastAttempts { get; private set; } = [];
 
-    /// <summary>接上一帧；接不上（大小不一样、找不到位移、位移和方向反了）返回 false，图不变（Quiet 说是不是画面没动）。</summary>
-    public bool Append(ScrollFrame next, ScrollDirection direction) => Apply(Prepare(next, direction));
+    /// <summary>接一帧；没接上返回 false，图不变（Step 说为什么）。direction：自动滚动时往哪边滚，手动滚不给（见 Prepare）。</summary>
+    public bool Append(ScrollFrame next, ScrollDirection? direction = null) => Apply(Prepare(next, direction));
 
     /// <summary>
-    /// 找这一帧滚了多少（mac prepare）：只读上一帧，不动画布，能在线程池上跑。大小不一样、找不到位移、位移和方向反了都算没对上。
+    /// 找这一帧滚了多少（mac prepare）：只读画布，能在线程池上跑。大小不一样、找不到位移算没对上。
+    /// direction 只在几个位移一模一样时（一屏全是同一个字）用来挑；往哪头接看位移，不看它。
     /// </summary>
-    public ScrollPrepared Prepare(ScrollFrame next, ScrollDirection direction)
+    public ScrollPrepared Prepare(ScrollFrame next, ScrollDirection? direction = null)
     {
         var attempts = new List<ScrollAttempt>();
         var last = _last;
@@ -1237,24 +1340,32 @@ public sealed class ScrollCanvas
             return new ScrollPrepared(next, null, false, attempts);
         }
 
-        var heading = ScrollStitcher.Heading(direction);
-        var match = ScrollStitcher.Find(last, next, heading, attempts, out var quiet);
-        return new ScrollPrepared(next, match is { } found && Math.Sign(found.Dy) == heading ? match : null, quiet, attempts);
+        var match = ScrollStitcher.Find(
+            last, next, ScrollStitcher.Heading(direction), attempts, out var quiet,
+            () => ScrollStitcher.Relocate(StripeHashes(), Height, _position - Top, last, next, attempts));
+        return new ScrollPrepared(next, match, quiet, attempts);
     }
 
     /// <summary>把准备好的一帧接上画布（mac apply）；准备之后画布不能换过参照帧（ScrollingCapture 一次只准备一帧）。</summary>
     public bool Apply(ScrollPrepared prepared)
     {
-        Quiet = prepared.Quiet;
         LastAttempts = prepared.Attempts;
         if (prepared.Match is not { } match)
         {
+            Step = prepared.Quiet ? ScrollStep.Unchanged : ScrollStep.Lost;
             return false;
         }
 
         var (last, next) = (_last, prepared.Frame);
-        var dy = match.Dy;
         var height = next.Height;
+        // 这一帧的第 0 行是长图的第几行：负的 = 往上露出来了，at + height 比长图高 = 往下露出来了。
+        var at = _position + match.Dy - Top;
+        if (Math.Max(Height, at + height) - Math.Min(at, 0) > MaxHeight)
+        {
+            Step = ScrollStep.Full;
+            return false;
+        }
+
         var head = 0;
         while (head < height && last.Hashes[head] == next.Hashes[head])
         {
@@ -1267,40 +1378,82 @@ public sealed class ScrollCanvas
             tail++;
         }
 
-        _last = next;
-        if (dy > 0)
+        if (at < 0)
         {
-            // 页脚取「首尾原地不变的行」和「对上的最后一行以下」中大的：页脚里有闪烁的光标时前者会估小，估小会在长图中间留下页脚碎片；
-            // 估大没关系（多去掉的内容由新帧补回）。
-            var footer = Math.Max(tail, match.OverlapEnd - 1 - match.Last);
-            var trimmed = Math.Min(footer, height - dy);
-            Truncate(Height - trimmed);
-            var take = Math.Min(dy + trimmed, ScrollStitcher.MaxOutputHeight - Height);
-            if (take > 0)
-            {
-                var rows = new int[take * Width];
-                Array.Copy(next.Pixels, (height - dy - trimmed) * Width, rows, 0, rows.Length);
-                _strips.Add(new Strip(rows, 0, take));
-                Height += take;
-            }
-
-            return true;
+            // 往上接：新帧顶上露出来的是新内容，重叠部分里对上的第一行往上都算吸顶栏；去掉长图顶上的吸顶栏，接上新帧的吸顶栏连同新内容。
+            var header = Math.Min(Math.Max(head, match.First - match.OverlapStart), at + height);
+            RemoveTop(header);
+            AddTop(next, header - at);
+            Grown = ScrollDirection.Up;
+        }
+        else if (at + height > Height)
+        {
+            // 往下接：页脚取「首尾原地不变的行」和「对上的最后一行以下」中大的：页脚里有闪烁的光标时前者会估小，估小会在长图中间留下
+            // 页脚碎片；估大没关系（多去掉的内容由新帧补回）。
+            var footer = Math.Min(Math.Max(tail, match.OverlapEnd - 1 - match.Last), Height - at);
+            RemoveBottom(footer);
+            AddBottom(next, at + height - Height);
+            Grown = ScrollDirection.Down;
+        }
+        else if (match.Dy < 0 && Grown == ScrollDirection.Down)
+        {
+            TrimOverscroll(next, Height - at - height, atBottom: true);
+        }
+        else if (match.Dy > 0 && Grown == ScrollDirection.Up)
+        {
+            TrimOverscroll(next, at, atBottom: false);
         }
 
-        // 往上：新帧顶上露出来的是新内容，重叠部分里对上的第一行往上都算吸顶栏；去掉长图顶上的吸顶栏，接上新帧的吸顶栏连同新内容。
-        var header = Math.Max(head, match.First - match.OverlapStart);
-        var cut = Math.Min(header, height + dy);
-        var fresh = cut - dy;
-        var body = new int[fresh * Width];
-        Array.Copy(next.Pixels, 0, body, 0, body.Length);
-        var rest = Slice(cut, Height);
-        _strips.Clear();
-        _strips.Add(new Strip(body, 0, fresh));
-        _strips.AddRange(rest);
-        Height += fresh - cut;
-        Truncate(ScrollStitcher.MaxOutputHeight);
-        Compact();
+        _last = next;
+        _position += match.Dy;
+        LastShift = match.Dy;
+        Step = ScrollStep.Moved;
         return true;
+    }
+
+    /// <summary>
+    /// 刚往下接过又往回滚（触控板滚到底的回弹；往上的对称，同 mac apply 的后两支）：长图比这一帧多出来的 extra 行，要是全是纯色
+    /// （越界露出来的底色）就去掉，有字的一行都不能少。最末尾和这一帧末尾一样的那几行（页脚）跟着换成这一帧的。
+    /// </summary>
+    private void TrimOverscroll(ScrollFrame next, int extra, bool atBottom)
+    {
+        var (kept, blank) = (0, 0);
+        foreach (var (pixels, offset) in Rows(atBottom))
+        {
+            var row = pixels.AsSpan(offset, next.Compared);
+            if (blank == 0 && kept < next.Height)
+            {
+                var same = (atBottom ? next.Height - 1 - kept : kept) * Width;
+                if (row.SequenceEqual(next.Pixels.AsSpan(same, next.Compared)))
+                {
+                    kept++;
+                    continue;
+                }
+            }
+
+            if (blank == extra)
+            {
+                break;
+            }
+
+            if (row.IndexOfAnyExcept(row[0]) >= 0)
+            {
+                return;
+            }
+
+            blank++;
+        }
+
+        if (atBottom)
+        {
+            RemoveBottom(kept + extra);
+            AddBottom(next, kept);
+        }
+        else
+        {
+            RemoveTop(kept + extra);
+            AddTop(next, kept);
+        }
     }
 
     /// <summary>合成一张（完成时调一次）。</summary>
@@ -1408,55 +1561,99 @@ public sealed class ScrollCanvas
     private static int TapAt(int position, int taps, int source, int output)
         => (int)((2L * position + 1) * source / (2L * taps * output));
 
-    /// <summary>第 from 到 to 行（不含）那一段的条带（不拷像素）。</summary>
-    private List<Strip> Slice(int from, int to)
+    /// <summary>整张长图每行每段的哈希，按行连着（在长图里找位置用）。</summary>
+    private uint[] StripeHashes()
     {
-        var result = new List<Strip>();
-        var row = 0;
+        var result = new uint[Height * _stripes];
+        var offset = 0;
         foreach (var strip in _strips)
         {
-            var start = Math.Max(from, row);
-            var end = Math.Min(to, row + strip.Rows);
-            if (end > start)
-            {
-                result.Add(new Strip(strip.Pixels, strip.Start + start - row, end - start));
-            }
-
-            row += strip.Rows;
+            var length = strip.Rows * _stripes;
+            Array.Copy(strip.Stripes, strip.Start * _stripes, result, offset, length);
+            offset += length;
         }
 
         return result;
     }
 
-    private void Truncate(int maximum)
-    {
-        if (Height <= maximum)
-        {
-            return;
-        }
-
-        var kept = Slice(0, maximum);
-        _strips.Clear();
-        _strips.AddRange(kept);
-        Height = maximum;
-    }
-
-    /// <summary>
-    /// 往上拼时旧条带被切掉一截，切剩的不到一半就拷成一份刚好的：不然每拍都留着上一帧整份的像素，拍上百帧能多占好几百 MB。
-    /// </summary>
-    private void Compact()
+    /// <summary>长图一行一行在哪（哪个像素数组、从第几个像素起）：从末尾往上数，或者从顶上往下数。</summary>
+    private IEnumerable<(int[] Pixels, int Offset)> Rows(bool fromBottom)
     {
         for (var index = 0; index < _strips.Count; index++)
         {
-            var strip = _strips[index];
-            if (strip.Rows * Width * 2 < strip.Pixels.Length)
+            var strip = _strips[fromBottom ? _strips.Count - 1 - index : index];
+            for (var row = 0; row < strip.Rows; row++)
             {
-                var pixels = new int[strip.Rows * Width];
-                Array.Copy(strip.Pixels, strip.Start * Width, pixels, 0, pixels.Length);
-                _strips[index] = new Strip(pixels, 0, strip.Rows);
+                yield return (strip.Pixels, (strip.Start + (fromBottom ? strip.Rows - 1 - row : row)) * Width);
             }
         }
     }
 
-    private readonly record struct Strip(int[] Pixels, int Start, int Rows);
+    /// <summary>frame 的最后 rows 行接到长图末尾。</summary>
+    private void AddBottom(ScrollFrame frame, int rows)
+    {
+        if (rows > 0)
+        {
+            _strips.Add(Copy(new Strip(frame.Pixels, frame.Analysis.StripeHashes, frame.Height - rows, rows)));
+            Height += rows;
+        }
+    }
+
+    /// <summary>frame 的头 rows 行接到长图顶上。</summary>
+    private void AddTop(ScrollFrame frame, int rows)
+    {
+        if (rows > 0)
+        {
+            _strips.Insert(0, Copy(new Strip(frame.Pixels, frame.Analysis.StripeHashes, 0, rows)));
+            Height += rows;
+            Top -= rows;
+        }
+    }
+
+    private void RemoveBottom(int rows)
+    {
+        Height -= rows;
+        while (rows > 0)
+        {
+            var strip = _strips[^1];
+            var cut = Math.Min(rows, strip.Rows);
+            _strips.RemoveAt(_strips.Count - 1);
+            if (cut < strip.Rows)
+            {
+                _strips.Add(Compact(strip with { Rows = strip.Rows - cut }));
+            }
+
+            rows -= cut;
+        }
+    }
+
+    private void RemoveTop(int rows)
+    {
+        Height -= rows;
+        Top += rows;
+        while (rows > 0)
+        {
+            var strip = _strips[0];
+            var cut = Math.Min(rows, strip.Rows);
+            _strips.RemoveAt(0);
+            if (cut < strip.Rows)
+            {
+                _strips.Insert(0, Compact(strip with { Start = strip.Start + cut, Rows = strip.Rows - cut }));
+            }
+
+            rows -= cut;
+        }
+    }
+
+    /// <summary>条带切剩不到一半就拷成一份刚好的：不然每拍都留着上一帧整份的像素，拍上百帧能多占好几百 MB。</summary>
+    private Strip Compact(Strip strip) => strip.Rows * Width * 2 < strip.Pixels.Length ? Copy(strip) : strip;
+
+    /// <summary>只留这几行的一份。</summary>
+    private Strip Copy(Strip strip) => new(
+        strip.Pixels.AsSpan(strip.Start * Width, strip.Rows * Width).ToArray(),
+        strip.Stripes.AsSpan(strip.Start * _stripes, strip.Rows * _stripes).ToArray(),
+        0, strip.Rows);
+
+    /// <summary>长图的一截：像素和每段的哈希（都从第 Start 行起取 Rows 行）。</summary>
+    private readonly record struct Strip(int[] Pixels, uint[] Stripes, int Start, int Rows);
 }

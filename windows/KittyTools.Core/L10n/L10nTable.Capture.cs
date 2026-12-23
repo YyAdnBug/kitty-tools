@@ -229,6 +229,7 @@ public static partial class L10nTable
         ("{0}，Enter 完成，Esc 放弃", "{0}. Enter to finish, Esc to discard"),
         ("对不上，已停止自动滚动：可以自己慢慢滚，Enter 完成", "Lost track, so auto-scroll stopped. Scroll slowly yourself; Enter to finish"),
         ("已经拼了 {0} 像素高，Enter 完成", "{0} px stitched so far; Enter to finish"),
+        ("已经最长了，按 Enter 拷贝", "Maximum length reached. Press Enter to copy."),
         ("滚动选区，或点 ▶ 自动滚动；Enter 完成，Esc 放弃", "Scroll the selection, or click ▶ to auto-scroll; Enter to finish, Esc to discard"),
         ("自动滚动中，Enter 完成，Esc 放弃", "Auto-scrolling; Enter to finish, Esc to discard"),
         ("自动滚动停了：可以自己滚，点 ▶ 接着自动滚；Enter 完成", "Auto-scroll stopped. Scroll yourself, or click ▶ to continue; Enter to finish"),

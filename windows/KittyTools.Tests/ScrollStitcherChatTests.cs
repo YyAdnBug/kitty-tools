@@ -2,13 +2,11 @@
 // 电脑版聊天程序的对话（纯色底、左右两边的气泡和扁平头像、居中的时间条、图片消息，上面固定的标题栏、下面固定的输入框（光标在闪）、
 // 对话那一栏右边的浮动滚动条）；选区三种：只有对话、左边多框了不动的会话列表、右边多框进去一截桌面（滚动条落进比较的列）。按不均匀的位移
 // （整像素、越滚越慢的惯性、半像素）往下、往上滚，每一帧都要接上；整像素的长图逐像素核对对话那一栏。另有一条条一模一样的消息（00b7b6c2）、
-// 失焦整扇压暗后重取第一帧（fd2dcd42），和 mac ScrollStitcherTests.swift 里 Windows 也适用的几条（吸顶栏 + 闪烁的页脚往下、往上翻、
-// 滚太快对不上后往回滚接着拼、悬停高亮不算对不上、整页重复时取重叠最多的）。
-// PLAN-v51 C1 补上 ScrollStitcherTests.swift 剩下的几条：行哈希认得出每一位、整屏高的选区一步半屏、先算好再接和当场接一样、没动和反方向不接、
-// 小数像素滚动、电脑上的移动端网页（两边留白、旁边开着不动的面板）。0.12.0 那几步的单测在 ScrollStitcherRewriteTests。
-// mac 的 relocatesAfterScrollingTooFast、relocatesInsideTheCanvas 没搬：Windows 不在已拼的图里重新找位置（一轮只往一个方向接，MAC-DIFF）；
-// trimsOverscrollAfterBounce、trimsMultiFrameBounceWithFooter、keepsInkWhenScrollingBackALittle 是往回滚时去掉长图末尾，同一个原因没有；
-// stopsAtMaxHeight 是超长那一帧整帧不接，Windows 到 30000 行截断（ScrollCanvasTests 有）。
+// 失焦整扇压暗后重取第一帧（fd2dcd42），和 mac ScrollStitcherTests.swift 里的（吸顶栏 + 闪烁的页脚往下、往上翻、滚太快对不上后往回滚接着拼、
+// 悬停高亮不算对不上、整页重复时取重叠最多的）。
+// PLAN-v51 C1 补上 ScrollStitcherTests.swift 剩下的：行哈希认得出每一位、整屏高的选区一步半屏、先算好再接和当场接一样、没动和小变化、
+// 小数像素滚动、电脑上的移动端网页（两边留白、旁边开着不动的面板）、滚太快以后在拼好的长图里找回位置、滚到底的回弹、往回滚不丢有字的行、
+// 到最长了那一帧整帧不接。0.12.0 那几步的单测在 ScrollStitcherRewriteTests，量「在动的那一块」的在 ScrollBandTests，预览取哪一段的在 ScrollPreviewTests。
 // 样本照 mac 逐行生成（SplitMix64；Swift 的 rounded() = MidpointRounding.AwayFromZero），BGRA 字节按小端拷成 int（同 ScrollingCapture）。
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -307,16 +305,15 @@ public sealed class ScrollStitcherChatTests
         return new ScrollFrame(width, pixels.Length / width, pixels, Scrollbar);
     }
 
-    /// <summary>按 offsets 一帧帧喂进去（第 n 帧光标亮不亮轮着来），每一帧都要接上；方向看头两帧。</summary>
+    /// <summary>按 offsets 一帧帧喂进去（第 n 帧光标亮不亮轮着来），每一帧都要接上。</summary>
     private static ScrollCanvas StitchChat(double[] offsets, Selection selection)
     {
-        var direction = offsets[1] > offsets[0] ? ScrollDirection.Down : ScrollDirection.Up;
         var canvas = new ScrollCanvas(ChatFrame(offsets[0], selection, caret: false));
         for (var index = 1; index < offsets.Length; index++)
         {
             Assert.IsTrue(
-                canvas.Append(ChatFrame(offsets[index], selection, caret: index % 2 == 1), direction),
-                $"{selection} 滚到 {offsets[index]} 没接上：quiet={canvas.Quiet} {string.Join(", ", canvas.LastAttempts)}");
+                canvas.Append(ChatFrame(offsets[index], selection, caret: index % 2 == 1)),
+                $"{selection} 滚到 {offsets[index]} 没接上：{canvas.Step} {string.Join(", ", canvas.LastAttempts)}");
         }
 
         return canvas;
@@ -382,6 +379,20 @@ public sealed class ScrollStitcherChatTests
     [DataRow(Selection.Chat)]
     [DataRow(Selection.Sidebar)]
     [DataRow(Selection.Desktop)]
+    public void RelocatesAfterScrollingTooFast(Selection selection)
+    {
+        // 滚太快和上一帧没有重叠（对不上），再滚回已经拼过、但和上一帧也不重叠的地方：在拼好的长图里按段找回位置接着拼。
+        var canvas = StitchChat([100, 300, 500, 700], selection);
+        ExpectKept(canvas, ChatFrame(1500, selection, caret: false), ScrollStep.Lost);
+        ExpectGrown(canvas, ChatFrame(150, selection, caret: true), 0);
+        Assert.IsTrue(canvas.Append(ChatFrame(190, selection, caret: false)), $"找回位置后接着滚没接上：{string.Join(", ", canvas.LastAttempts)}");
+        Assert.AreEqual(700 - 100 + Height, canvas.Height);
+    }
+
+    [TestMethod]
+    [DataRow(Selection.Chat)]
+    [DataRow(Selection.Sidebar)]
+    [DataRow(Selection.Desktop)]
     public void StitchesChatAtHalfPixels(Selection selection)
     {
         // 停在小数位置的滚动：上一帧是糊开的、这一帧是实的（或反过来）都要接上，往上翻也一样；每道半像素的接缝最多差半行。
@@ -399,12 +410,9 @@ public sealed class ScrollStitcherChatTests
     {
         // fd2dcd42：失焦时整扇压暗的程序，长截图的第一帧截在压暗之前，之后每一帧都对不上。还没开始滚、也没拼上过东西时拿压暗后的那一帧
         // 重新当第一帧，接着滚就一路接上，长图是压暗后的样子。
-        var first = ChatFrame(100, Selection.Chat, caret: false);
-        var canvas = new ScrollCanvas(first);
+        var canvas = new ScrollCanvas(ChatFrame(100, Selection.Chat, caret: false));
         var dim = ChatFrame(100, Selection.Chat, caret: false, dimmed: true);
-        Assert.IsFalse(canvas.Append(dim, ScrollDirection.Down));
-        Assert.IsFalse(canvas.Quiet, "整扇压暗是对不上，不是没动");
-        Assert.AreEqual(ScrollStep.Lost, ScrollPacer.Classify(first.Hashes, dim.Hashes, appended: false, grown: 0));
+        ExpectKept(canvas, dim, ScrollStep.Lost, "整扇压暗是对不上，不是没动");
         Assert.IsTrue(ScrollPacer.Restarts(ScrollStep.Lost, hasScrolled: false, stitched: false));
         Assert.IsFalse(ScrollPacer.Restarts(ScrollStep.Lost, hasScrolled: true, stitched: false));
         Assert.IsFalse(ScrollPacer.Restarts(ScrollStep.Lost, hasScrolled: false, stitched: true));
@@ -413,11 +421,12 @@ public sealed class ScrollStitcherChatTests
         foreach (var offset in new[] { 160.0, 250, 330 })
         {
             Assert.IsTrue(
-                canvas.Append(ChatFrame(offset, Selection.Chat, caret: false, dimmed: true), ScrollDirection.Down),
+                canvas.Append(ChatFrame(offset, Selection.Chat, caret: false, dimmed: true)),
                 $"重取第一帧后滚到 {offset} 没接上：{string.Join(", ", canvas.LastAttempts)}");
         }
 
         Assert.AreEqual(330 - 100 + Height, canvas.Height);
+        Assert.AreEqual(0, canvas.Top);
     }
 
     /// <summary>
@@ -499,16 +508,15 @@ public sealed class ScrollStitcherChatTests
         int[] down = [100, 130, 170, 200, 250, 290, 330, 400, 440, 500, 570, 600, 640];
         foreach (var offsets in new[] { down, Enumerable.Reverse(down).Select(offset => offset + 500).ToArray() })
         {
-            var direction = offsets[1] > offsets[0] ? ScrollDirection.Down : ScrollDirection.Up;
             var canvas = new ScrollCanvas(LetterFrame(offsets[0], 0));
             for (var index = 1; index < offsets.Length; index++)
             {
                 Assert.IsTrue(
-                    canvas.Append(LetterFrame(offsets[index], index), direction),
-                    $"{direction} 滚到 {offsets[index]} 没接上：{string.Join(", ", canvas.LastAttempts)}");
+                    canvas.Append(LetterFrame(offsets[index], index)),
+                    $"从 {offsets[0]} 滚到 {offsets[index]} 没接上：{string.Join(", ", canvas.LastAttempts)}");
             }
 
-            Assert.AreEqual(Math.Abs(offsets[^1] - offsets[0]) + Height, canvas.Height, $"{direction}");
+            Assert.AreEqual(Math.Abs(offsets[^1] - offsets[0]) + Height, canvas.Height, $"从 {offsets[0]} 滚到 {offsets[^1]}");
         }
     }
 
@@ -548,8 +556,8 @@ public sealed class ScrollStitcherChatTests
         return bytes;
     }
 
-    /// <summary>滚到 offset 的一帧（BGRA，rows 行高）：盖上吸顶栏和页脚（caret：页脚里的光标亮着），右边画滚动条。</summary>
-    private static byte[] TextBytes(int offset, bool caret = false, int rows = PageHeight)
+    /// <summary>滚到 offset 的一帧（BGRA，rows 行高）：chrome 时盖上吸顶栏和页脚（caret：页脚里的光标亮着），右边画滚动条。</summary>
+    private static byte[] TextBytes(int offset, bool caret = false, int rows = PageHeight, bool chrome = true)
     {
         const int rowBytes = PageWidth * 4;
         var bytes = TextPage.AsSpan(offset * rowBytes, rows * rowBytes).ToArray();
@@ -565,13 +573,16 @@ public sealed class ScrollStitcherChatTests
             }
         }
 
-        Fill(0, Header, 0, PageWidth, 60);
-        Fill(8, 14, 10, 50, 230);
-        Fill(rows - Footer, rows, 0, PageWidth, 235);
-        Fill(rows - Footer + 6, rows - 6, 10, 100, 255);
-        if (caret)
+        if (chrome)
         {
-            Fill(rows - Footer + 9, rows - 9, 14, 16, 0);
+            Fill(0, Header, 0, PageWidth, 60);
+            Fill(8, 14, 10, 50, 230);
+            Fill(rows - Footer, rows, 0, PageWidth, 235);
+            Fill(rows - Footer + 6, rows - 6, 10, 100, 255);
+            if (caret)
+            {
+                Fill(rows - Footer + 9, rows - 9, 14, 16, 0);
+            }
         }
 
         var knob = offset * (rows - 40) / 2800;
@@ -579,16 +590,36 @@ public sealed class ScrollStitcherChatTests
         return bytes;
     }
 
+    private static ScrollFrame TextFrame(int offset, bool caret = false) => Frame(TextBytes(offset, caret), PageWidth);
+
+    /// <summary>接上了，长图多了 grown 行（负的是少了）。</summary>
+    private static void ExpectGrown(ScrollCanvas canvas, ScrollFrame next, int grown)
+    {
+        var before = canvas.Height;
+        Assert.IsTrue(canvas.Append(next), $"没接上：{canvas.Step} {string.Join(", ", canvas.LastAttempts)}");
+        Assert.AreEqual(grown, canvas.Height - before, string.Join(", ", canvas.LastAttempts));
+    }
+
+    /// <summary>没接上，原因是 step；长图不变。</summary>
+    private static void ExpectKept(ScrollCanvas canvas, ScrollFrame next, ScrollStep step, string what = "")
+    {
+        var before = canvas.Height;
+        Assert.IsFalse(canvas.Append(next), $"{what} 接上了：{string.Join(", ", canvas.LastAttempts)}");
+        Assert.AreEqual(step, canvas.Step, $"{what} {string.Join(", ", canvas.LastAttempts)}");
+        Assert.AreEqual(before, canvas.Height, what);
+    }
+
     /// <summary>期望的长图：最上面那帧的吸顶栏 + 页面 [top + Header, bottom − Footer) + 最下面那帧的页脚；滚动条那几列不核对。</summary>
-    private static void ExpectText(ScrollCanvas canvas, int top, int bottom, byte[] topFrame, byte[] bottomFrame)
+    private static void ExpectText(ScrollCanvas canvas, int top, int bottom, byte[] topFrame, byte[] bottomFrame, bool chrome = true)
     {
         var result = canvas.Compose();
         Assert.AreEqual(bottom - top, result.Height);
         const int rowBytes = PageWidth * 4;
+        var (header, footer) = chrome ? (Header, Footer) : (0, 0);
         var want = new byte[result.Height * rowBytes];
-        topFrame.AsSpan(0, Header * rowBytes).CopyTo(want);
-        TextPage.AsSpan((top + Header) * rowBytes, (bottom - Footer - top - Header) * rowBytes).CopyTo(want.AsSpan(Header * rowBytes));
-        bottomFrame.AsSpan(bottomFrame.Length - Footer * rowBytes).CopyTo(want.AsSpan((result.Height - Footer) * rowBytes));
+        topFrame.AsSpan(0, header * rowBytes).CopyTo(want);
+        TextPage.AsSpan((top + header) * rowBytes, (bottom - footer - top - header) * rowBytes).CopyTo(want.AsSpan(header * rowBytes));
+        bottomFrame.AsSpan(bottomFrame.Length - footer * rowBytes).CopyTo(want.AsSpan((result.Height - footer) * rowBytes));
         var wanted = new int[want.Length / 4];
         Buffer.BlockCopy(want, 0, wanted, 0, want.Length);
         for (var y = 0; y < result.Height; y++)
@@ -614,7 +645,7 @@ public sealed class ScrollStitcherChatTests
         {
             last = TextBytes(offset, caret: index % 2 == 0);
             var before = canvas.Height;
-            Assert.IsTrue(canvas.Append(Frame(last, PageWidth), ScrollDirection.Down), $"滚到 {offset} 没对上：{string.Join(", ", canvas.LastAttempts)}");
+            Assert.IsTrue(canvas.Append(Frame(last, PageWidth)), $"滚到 {offset} 没对上：{string.Join(", ", canvas.LastAttempts)}");
             Assert.IsTrue(canvas.Height > before, $"滚到 {offset} 没长");
         }
 
@@ -633,7 +664,7 @@ public sealed class ScrollStitcherChatTests
         foreach (var (offset, index) in new[] { lead, lead + lead - 37, 1600 }.Select((value, at) => (value, at)))
         {
             last = TextBytes(offset, caret: index % 2 == 0, rows);
-            Assert.IsTrue(canvas.Append(Frame(last, PageWidth), ScrollDirection.Down), $"滚到 {offset} 没对上：{string.Join(", ", canvas.LastAttempts)}");
+            Assert.IsTrue(canvas.Append(Frame(last, PageWidth)), $"滚到 {offset} 没对上：{string.Join(", ", canvas.LastAttempts)}");
         }
 
         ExpectText(canvas, 0, 1600 + rows, first, last);
@@ -649,9 +680,10 @@ public sealed class ScrollStitcherChatTests
         foreach (var (offset, index) in new[] { 1450, 1380, 1379, 1300, 1210 }.Select((value, at) => (value, at)))
         {
             last = TextBytes(offset, caret: index % 2 == 1);
-            Assert.IsTrue(canvas.Append(Frame(last, PageWidth), ScrollDirection.Up), $"滚到 {offset} 没对上：{string.Join(", ", canvas.LastAttempts)}");
+            Assert.IsTrue(canvas.Append(Frame(last, PageWidth)), $"滚到 {offset} 没对上：{string.Join(", ", canvas.LastAttempts)}");
         }
 
+        Assert.AreEqual(ScrollDirection.Up, canvas.Grown);
         ExpectText(canvas, 1210, 1500 + PageHeight, last, first);
     }
 
@@ -661,13 +693,10 @@ public sealed class ScrollStitcherChatTests
         // 一下滚出一整屏：没有重叠，不接、不算没动；往回滚到和上一帧有重叠的地方，接着往下拼。
         var first = TextBytes(0);
         var canvas = new ScrollCanvas(Frame(first, PageWidth));
-        Assert.IsTrue(canvas.Append(Frame(TextBytes(80), PageWidth), ScrollDirection.Down));
-        Assert.AreEqual(PageHeight + 80, canvas.Height);
-        Assert.IsFalse(canvas.Append(Frame(TextBytes(400), PageWidth), ScrollDirection.Down));
-        Assert.IsFalse(canvas.Quiet);
-        Assert.AreEqual(PageHeight + 80, canvas.Height);
+        ExpectGrown(canvas, TextFrame(80), 80);
+        ExpectKept(canvas, TextFrame(400), ScrollStep.Lost);
         var last = TextBytes(200);
-        Assert.IsTrue(canvas.Append(Frame(last, PageWidth), ScrollDirection.Down));
+        ExpectGrown(canvas, Frame(last, PageWidth), 120);
         ExpectText(canvas, 0, 200 + PageHeight, first, last);
     }
 
@@ -689,44 +718,153 @@ public sealed class ScrollStitcherChatTests
     [TestMethod]
     public void HoverHighlightIsNotLost()
     {
-        // 画面没动、只有光标闪：没接上，但算没动（Quiet）。
+        // 列表上每滚一下停住，光标下那行的高亮就换一次——没滚、原地变了十几二十行（超过一成），不算对不上。
         var first = TextBytes(300);
         var canvas = new ScrollCanvas(Frame(first, PageWidth));
-        Assert.IsFalse(canvas.Append(Frame(first, PageWidth), ScrollDirection.Down));
-        Assert.IsTrue(canvas.Quiet);
-        Assert.IsFalse(canvas.Append(Frame(TextBytes(300, caret: true), PageWidth), ScrollDirection.Down));
-        Assert.IsTrue(canvas.Quiet);
-        // 列表上每滚一下停住，光标下那行的高亮就换一次——没滚、原地变了十几二十行（超过一成），不算对不上。
-        Assert.IsFalse(canvas.Append(Frame(Hovered(first, 60, 90), PageWidth), ScrollDirection.Down));
-        Assert.IsTrue(canvas.Quiet, "悬停高亮算没动");
-        Assert.AreEqual(PageHeight, canvas.Height);
+        ExpectKept(canvas, Frame(Hovered(first, 60, 90), PageWidth), ScrollStep.Unchanged, "悬停高亮算没动");
         // 带着高亮接着滚，照样接得上。
         var next = TextBytes(340);
-        Assert.IsTrue(canvas.Append(Frame(Hovered(next, 120, 150), PageWidth), ScrollDirection.Down));
-        Assert.AreEqual(PageHeight + 40, canvas.Height);
+        ExpectGrown(canvas, Frame(Hovered(next, 120, 150), PageWidth), 40);
         // 停住后高亮从一行换到另一行：两处都变了（60 行，三成）。
-        Assert.IsFalse(canvas.Append(Frame(Hovered(next, 40, 70), PageWidth), ScrollDirection.Down));
-        Assert.IsTrue(canvas.Quiet, "高亮换了一行算没动");
+        ExpectKept(canvas, Frame(Hovered(next, 40, 70), PageWidth), ScrollStep.Unchanged, "高亮换了一行算没动");
         // 真滚出一整屏（原地不变的只剩吸顶栏和页脚）还是对不上。
-        Assert.IsFalse(canvas.Append(Frame(TextBytes(900), PageWidth), ScrollDirection.Down));
-        Assert.IsFalse(canvas.Quiet, "滚出一整屏是对不上");
+        ExpectKept(canvas, TextFrame(900), ScrollStep.Lost, "滚出一整屏是对不上");
     }
 
     [TestMethod]
-    public void IgnoresStillFramesAndTheOtherDirection()
+    public void IgnoresStillFramesAndSmallChanges()
     {
-        // mac ignoresStillFramesAndSmallChanges：原样、只有光标闪都算没动。往回滚 mac 只挪位置，Windows 一轮只往一个方向接：算对不上，图不变。
-        var first = TextBytes(300);
+        // 原样、只有光标闪了一下都算没动。
+        var canvas = new ScrollCanvas(TextFrame(300));
+        ExpectKept(canvas, TextFrame(300), ScrollStep.Unchanged);
+        ExpectKept(canvas, TextFrame(300, caret: true), ScrollStep.Unchanged);
+        // 往上滚接在顶上；再滚回来，在已经拼好的范围里，只挪位置。
+        ExpectGrown(canvas, TextFrame(250), 50);
+        ExpectGrown(canvas, TextFrame(280), 0);
+    }
+
+    [TestMethod]
+    public void RelocatesInsideTheCanvas()
+    {
+        // 往下拼到 400，一下滚回 100（和上一帧没有重叠）：在已经拼好的长图里找到位置，不报对不上；
+        // 再一下滚到 450（和上一帧还是没有重叠，但压着长图的下沿）：从长图上接着往下拼。
+        var first = TextBytes(0);
         var canvas = new ScrollCanvas(Frame(first, PageWidth));
-        Assert.IsFalse(canvas.Append(Frame(first, PageWidth), ScrollDirection.Down));
-        Assert.IsTrue(canvas.Quiet);
-        Assert.IsFalse(canvas.Append(Frame(TextBytes(300, caret: true), PageWidth), ScrollDirection.Down));
-        Assert.IsTrue(canvas.Quiet);
-        Assert.IsFalse(canvas.Append(Frame(TextBytes(250), PageWidth), ScrollDirection.Down));
-        Assert.IsFalse(canvas.Quiet);
-        Assert.AreEqual(PageHeight, canvas.Height);
-        Assert.IsTrue(canvas.Append(Frame(TextBytes(340), PageWidth), ScrollDirection.Down));
-        Assert.AreEqual(PageHeight + 40, canvas.Height);
+        foreach (var offset in new[] { 80, 160, 240, 320, 400 })
+        {
+            ExpectGrown(canvas, TextFrame(offset), 80);
+        }
+
+        ExpectGrown(canvas, TextFrame(100), 0);
+        ExpectGrown(canvas, TextFrame(150), 0);
+        var last = TextBytes(450, caret: true);
+        ExpectGrown(canvas, Frame(last, PageWidth), 50);
+        ExpectText(canvas, 0, 450 + PageHeight, first, last);
+        // 从 100 一下滚到只压着长图下沿一小截的地方（能比的行不到这一帧的四分之一）：不接，宁可报对不上；往回滚一点、压得多了就接上。
+        ExpectGrown(canvas, TextFrame(100), 0);
+        ExpectKept(canvas, TextFrame(570), ScrollStep.Lost);
+        ExpectGrown(canvas, TextFrame(520), 70);
+
+        // 往上翻的那头一样：滚到长图上面一点，从长图顶上接着往上拼。Top 跟着往负数走，预览往回看的位置靠它换算。
+        var bottomFrame = TextBytes(1500);
+        var upward = new ScrollCanvas(Frame(bottomFrame, PageWidth));
+        foreach (var offset in new[] { 1420, 1340, 1260 })
+        {
+            ExpectGrown(upward, TextFrame(offset), 80);
+        }
+
+        ExpectGrown(upward, TextFrame(1500), 0);
+        var topFrame = TextBytes(1200);
+        ExpectGrown(upward, Frame(topFrame, PageWidth), 60);
+        Assert.AreEqual(ScrollDirection.Up, upward.Grown);
+        Assert.AreEqual(1200 - 1500, upward.Top);
+        ExpectText(upward, 1200, 1500 + PageHeight, topFrame, bottomFrame);
+    }
+
+    /// <summary>页面到第 end 行就完了，再往下是滚过头露出来的纯色底。</summary>
+    private static ScrollFrame Overscrolled(int offset, int end, bool chrome = false)
+    {
+        const int rowBytes = PageWidth * 4;
+        var bytes = TextBytes(offset, chrome: chrome);
+        // 内容区（吸顶栏以下、页脚以上）里页面第 end 行以下的那几行。
+        var bottom = PageHeight - (chrome ? Footer : 0);
+        var blank = Math.Min(Math.Max(offset + bottom - end, 0), bottom - (chrome ? Header : 0));
+        for (var index = (bottom - blank) * rowBytes; index < bottom * rowBytes; index++)
+        {
+            bytes[index] = (byte)(index % 4 == 3 ? 255 : 236);
+        }
+
+        return Frame(bytes, PageWidth);
+    }
+
+    [TestMethod]
+    public void TrimsOverscrollAfterBounce()
+    {
+        // 滚过头 60 行，弹回 20，再弹回原位：露出来的纯色底一行都不留。
+        var first = TextBytes(500, chrome: false);
+        var canvas = new ScrollCanvas(Frame(first, PageWidth));
+        ExpectGrown(canvas, Overscrolled(560, end: 700), 60);
+        ExpectGrown(canvas, Overscrolled(540, end: 700), -20);
+        ExpectGrown(canvas, Overscrolled(500, end: 700), -40);
+        ExpectText(canvas, 500, 700, first, first, chrome: false);
+    }
+
+    [TestMethod]
+    public void TrimsMultiFrameBounceWithFooter()
+    {
+        // 40 毫秒一帧的真实回弹：越界 20、35、42 行，再弹回 30、15、5、0；带页脚。
+        const int end = 1000;
+        const int rest = end - PageHeight + Footer;
+        var first = TextBytes(rest - 120);
+        var canvas = new ScrollCanvas(Frame(first, PageWidth));
+        foreach (var over in new[] { -60, 20, 35, 42, 30, 15, 5, 0 })
+        {
+            Assert.IsTrue(
+                canvas.Append(Overscrolled(rest + over, end, chrome: true)), $"越界 {over} 没对上：{string.Join(", ", canvas.LastAttempts)}");
+        }
+
+        ExpectText(canvas, rest - 120, end + Footer, first, TextBytes(rest));
+    }
+
+    [TestMethod]
+    public void KeepsInkWhenScrollingBackALittle()
+    {
+        // 往下拼一段后往回滚 1–8 行：长图末尾要丢的行只有全是空白才能丢，有字的一行都不能少。
+        for (var start = 100; start < 140; start += 3)
+        {
+            for (var back = 1; back <= 8; back++)
+            {
+                var first = TextBytes(start);
+                var canvas = new ScrollCanvas(Frame(first, PageWidth));
+                var grownTo = start + 60;
+                canvas.Append(TextFrame(grownTo));
+                var last = TextBytes(grownTo - back);
+                canvas.Append(Frame(last, PageWidth));
+                for (var row = start + canvas.Height - Footer; row < grownTo + PageHeight - Footer; row++)
+                {
+                    Assert.IsTrue(
+                        TextPage.AsSpan(row * PageWidth * 4, PageWidth * 4).IndexOfAnyExcept((byte)255) < 0,
+                        $"从 {start} 拼到 {grownTo} 再回滚 {back} 行，丢了有字的行");
+                }
+
+                ExpectText(canvas, start, start + canvas.Height, first, last);
+            }
+        }
+    }
+
+    [TestMethod]
+    public void StopsAtMaxHeight()
+    {
+        // 接上就超过最长了：整帧不接，图停在原来那么长；在已经拼好的范围里往回滚照样认得出在哪。
+        var canvas = new ScrollCanvas(TextFrame(0), 300);
+        ExpectGrown(canvas, TextFrame(90), 90);
+        ExpectKept(canvas, TextFrame(180), ScrollStep.Full);
+        Assert.AreEqual(290, canvas.Height);
+        ExpectGrown(canvas, TextFrame(40), 0);
+
+        // 宽的选区按像素数算（最多 4000 万个），窄的是 30000 行。
+        Assert.AreEqual(30000, new ScrollCanvas(new ScrollFrame(1000, 2, new int[2000])).MaxHeight);
+        Assert.AreEqual(10000, new ScrollCanvas(new ScrollFrame(4000, 2, new int[8000])).MaxHeight);
     }
 
     [TestMethod]
@@ -739,19 +877,19 @@ public sealed class ScrollStitcherChatTests
         {
             var bytes = TextBytes(offset, caret: index % 2 == 0);
             var before = prepared.Height;
-            var step = Task.Run(() => prepared.Prepare(Frame(bytes, PageWidth), ScrollDirection.Down)).GetAwaiter().GetResult();
+            var step = Task.Run(() => prepared.Prepare(Frame(bytes, PageWidth))).GetAwaiter().GetResult();
             Assert.AreEqual(before, prepared.Height, $"滚到 {offset}：准备时不动画布");
-            Assert.AreEqual(direct.Append(Frame(bytes, PageWidth), ScrollDirection.Down), prepared.Apply(step), $"滚到 {offset}");
-            Assert.AreEqual(direct.Quiet, prepared.Quiet, $"滚到 {offset}");
+            Assert.AreEqual(direct.Append(Frame(bytes, PageWidth)), prepared.Apply(step), $"滚到 {offset}");
+            Assert.AreEqual(direct.Step, prepared.Step, $"滚到 {offset}");
             Assert.AreEqual(direct.Height, prepared.Height, $"滚到 {offset}");
         }
 
         CollectionAssert.AreEqual(direct.Compose().Pixels, prepared.Compose().Pixels);
         // 大小不对的帧：算对不上，图不变。
         var height = prepared.Height;
-        var wrong = prepared.Prepare(Frame(new byte[PageWidth / 2 * 4 * PageHeight], PageWidth / 2), ScrollDirection.Down);
+        var wrong = prepared.Prepare(Frame(new byte[PageWidth / 2 * 4 * PageHeight], PageWidth / 2));
         Assert.IsFalse(prepared.Apply(wrong));
-        Assert.IsFalse(prepared.Quiet);
+        Assert.AreEqual(ScrollStep.Lost, prepared.Step);
         Assert.AreEqual(height, prepared.Height);
     }
 
@@ -859,16 +997,12 @@ public sealed class ScrollStitcherChatTests
         foreach (var offset in new[] { 130.5, 161, 191.5, 236, 270.5 })
         {
             var before = canvas.Height;
-            Assert.IsTrue(
-                canvas.Append(StrokesFrame(offset, mobile, panel), ScrollDirection.Down), $"滚到 {offset} 没对上：{string.Join(", ", canvas.LastAttempts)}");
+            Assert.IsTrue(canvas.Append(StrokesFrame(offset, mobile, panel)), $"滚到 {offset} 没对上：{string.Join(", ", canvas.LastAttempts)}");
             Assert.IsTrue(canvas.Height > before, $"滚到 {offset} 没长");
         }
 
-        var height = canvas.Height;
-        Assert.IsTrue(Math.Abs(height - (270 + PageHeight - 100)) <= 2, $"长图 {height} 行");
-        Assert.IsFalse(canvas.Append(StrokesFrame(600.5, mobile, panel), ScrollDirection.Down), string.Join(", ", canvas.LastAttempts));
-        Assert.IsFalse(canvas.Quiet);
-        Assert.AreEqual(height, canvas.Height);
+        Assert.IsTrue(Math.Abs(canvas.Height - (270 + PageHeight - 100)) <= 2, $"长图 {canvas.Height} 行");
+        ExpectKept(canvas, StrokesFrame(600.5, mobile, panel), ScrollStep.Lost);
     }
 
     [TestMethod]
@@ -883,7 +1017,7 @@ public sealed class ScrollStitcherChatTests
     public void RepeatingContentTakesTheLargestOverlap()
     {
         // 整页都是同一小段（周期 20 行）重复：往哪个整周期位移都一模一样，分不出滚了几个周期。取重叠最多的那个（长图看着是接上的，
-        // 只是少了几段一样的），只在这一轮滚的方向里取：往下长 7 行、往上长 13 行。
+        // 只是少了几段一样的）；自动滚动时只在它滚的方向里取：往下长 7 行、往上长 13 行。
         const int rowBytes = PageWidth * 4;
         var count = PageHeight / 20 + 10;
         var repeated = new byte[count * 20 * rowBytes];
@@ -893,7 +1027,7 @@ public sealed class ScrollStitcherChatTests
         }
 
         ScrollFrame At(int offset) => Frame(repeated.AsSpan(offset * rowBytes, PageHeight * rowBytes).ToArray(), PageWidth);
-        foreach (var (direction, grown) in new[] { (ScrollDirection.Down, 7), (ScrollDirection.Up, 13) })
+        foreach (var (direction, grown) in new (ScrollDirection?, int)[] { (null, 7), (ScrollDirection.Down, 7), (ScrollDirection.Up, 13) })
         {
             var canvas = new ScrollCanvas(At(0));
             Assert.IsTrue(canvas.Append(At(47), direction), $"{direction}：{string.Join(", ", canvas.LastAttempts)}");
