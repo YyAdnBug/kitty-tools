@@ -1,5 +1,5 @@
 // 面板底栏（PLAN-v7 §2.2）：高 36、顶上一条 hairline、左右 16、12 号字。
-// 左边是状态（启动器平时空着，脚本那一页前面多一个 16 的色块）；有就地提示（BarNotice）时换成提示，5 s 后淡出换回状态，
+// 左边是状态（启动器前面多一个 16 的种类色块）；有就地提示（BarNotice）时换成提示，5 s 后淡出换回状态，
 // 出现时发 UIA 通知让读屏软件播报。右边是「动词 + 键帽」和图标按钮：状态一变，面板 ClearActions 后整排重加。
 // 面板贴着窗口左右边，XAML 里用负的左右外边距把它撑到整宽（hairline 要通栏）。
 using KittyTools.Core;
@@ -24,7 +24,7 @@ public sealed partial class PanelFooter : Grid
     private readonly Border _hairline;
     private readonly Border _leading;
 
-    /// <summary>状态字后面的一样东西（启动器有新版本时的「更新到 x」、多选时的「取消 Esc」）；就地提示出来时让开。</summary>
+    /// <summary>状态字后面的一样东西（启动器有新版本时的「更新到 x」，mac 放在种类名后面）；就地提示出来时让开。</summary>
     private readonly Border _extra = new() { Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _status;
     private readonly DispatcherQueueTimer _noticeTimer;
@@ -49,7 +49,7 @@ public sealed partial class PanelFooter : Grid
         _leading = new Border { Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
         _status = new TextBlock
         {
-            FontSize = Theme.Size.Caption,
+            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
@@ -104,7 +104,7 @@ public sealed partial class PanelFooter : Grid
     /// <summary>有没有就地提示挂着（挂着时状态字先不显示）。</summary>
     public bool HasNotice => _notice is not null && !_noticeLeaving;
 
-    /// <summary>左边的状态字；有就地提示时先记着，提示退了再露出来。空着时整个收起：不占后面那一样前面的间距（启动器平时左边空着）。</summary>
+    /// <summary>左边的状态字；有就地提示时先记着，提示退了再露出来。空着时整个收起：不占后面那一样前面的间距（启动器没有选中项时）。</summary>
     public string Status
     {
         get => _status.Text;
@@ -118,7 +118,7 @@ public sealed partial class PanelFooter : Grid
     private void ShowStatus()
         => _status.Visibility = HasNotice || _status.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
 
-    /// <summary>状态字前面的东西（启动器脚本那一页的 16 色块）；null 就不占位置。</summary>
+    /// <summary>状态字前面的东西（启动器的 16 种类色块）；null 就不占位置。</summary>
     public void SetLeading(UIElement? element)
     {
         _leading.Child = element;
@@ -238,7 +238,7 @@ public sealed partial class PanelFooter : Grid
         content.Children.Add(new TextBlock
         {
             Text = verb,
-            FontSize = Theme.Size.Caption,
+            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
             Foreground = danger ? Theme.Brush("Kitty.Danger", Color.FromArgb(255, 196, 43, 28)) : Theme.PrimaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         });

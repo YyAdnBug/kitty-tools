@@ -1,5 +1,5 @@
-// 一个翻译服务的结果卡（照 mac ProviderCardView，PLAN-v9-translate 8c）：标题行 20 = 服务方块 18 + 服务名（正文号 semibold，去掉「（免费）」
-// 这种括号）+ 大模型的模型名（说明号 tertiary），右边一组图标：朗读（开关）、复制（Ctrl+N，复制后换对勾）、重新翻译、收起 / 展开（按服务记住）；
+// 一个翻译服务的结果卡（照 mac ProviderCardView，PLAN-v9-translate 8c）：标题行 18 = 服务方块 18 + 服务名 12 semibold（去掉「（免费）」
+// 这种括号）+ 大模型的模型名 11 tertiary，右边一组图标：朗读（开关）、复制（Ctrl+N，复制后换对勾）、重新翻译、收起 / 展开（按服务记住）；
 // 每格 20 × 18、间距 4、平时 0.45 透明（复制换对勾淡变、朗读中喇叭波纹轮换 SpeakerWave）。正文：等待是两根骨架条 + 扫光（模型在思考时上面多一行「思考中」，字上同一种扫光）；生成中新字直接出现、末尾一根
 // 光标；截断的照常显示、下面一行说明；出错只显示错误行（配置问题橙色钥匙 + 「打开设置」直达这个服务，网络 / 服务问题红色三角 + 「重试」，
 // 只有这一家启用时再给「换一个免费服务」（PLAN-v29 T4），自建 AI 另给「打开设置」），整张卡染橙 / 红。
@@ -141,7 +141,7 @@ internal sealed partial class TranslateCardView
         var name = new TextBlock
         {
             Text = DisplayName(service.Name),
-            FontSize = Theme.Size.Body,
+            FontSize = 12,
             FontWeight = FontWeights.SemiBold,
             Opacity = 0.85,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -154,12 +154,12 @@ internal sealed partial class TranslateCardView
             var modelText = new TextBlock
             {
                 Text = model,
-                FontSize = Theme.Size.Caption,
+                FontSize = 11,
                 Foreground = Theme.TertiaryText(),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Top,
             };
-            // 服务名和小一号的模型名按基线对齐（PLAN-v41 复查 T29，mac HStack(alignment: .firstTextBaseline)；原来是居中再凑 1）：
+            // 服务名 12 和模型名 11 按基线对齐（PLAN-v41 复查 T29，mac HStack(alignment: .firstTextBaseline)；原来是居中再凑 1）：
             // 两个都贴顶，排好以后模型名往下挪两者第一行基线之差
             modelText.SizeChanged += (_, _) =>
             {
@@ -202,8 +202,7 @@ internal sealed partial class TranslateCardView
             Margin = new Thickness(0, 0, -2, 0),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        // 高 20（mac 18）：服务名 14 号的一行要 19，18 会裁掉字的下沿
-        var header = new Grid { ColumnSpacing = 8, Height = 20, Margin = new Thickness(SideInset, 0, SideInset, 0) };
+        var header = new Grid { ColumnSpacing = 8, Height = 18, Margin = new Thickness(SideInset, 0, SideInset, 0) };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -239,7 +238,7 @@ internal sealed partial class TranslateCardView
         _truncated.Children.Add(new TextBlock
         {
             Text = T("只翻了前一部分：超出这个服务单次输出上限"),
-            FontSize = Theme.Size.Caption,
+            FontSize = 11,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
         });
@@ -270,7 +269,7 @@ internal sealed partial class TranslateCardView
         _thinking = new TextBlock
         {
             Text = T("思考中"),
-            FontSize = Theme.Size.Caption,
+            FontSize = 12,
             FontWeight = FontWeights.Medium,
             Foreground = Theme.SecondaryText(),
         };
@@ -290,7 +289,7 @@ internal sealed partial class TranslateCardView
         _idleHint = new TextBlock
         {
             Text = T("折叠着时没有翻译，点右上角的重新翻译"),
-            FontSize = Theme.Size.Caption,
+            FontSize = 11,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
             Padding = new Thickness(SideInset, 0, SideInset, 0),
@@ -359,10 +358,9 @@ internal sealed partial class TranslateCardView
 
     public static bool IsStreamingKind(string kind) => kind is TranslateKinds.Zhipu or TranslateKinds.Bilibili or TranslateKinds.Ai;
 
-    private double FontSize => Theme.Size.Title * _fontScale;
+    private double FontSize => 15 * _fontScale;
 
-    /// <summary>译文一行多高：字号的 1.5 倍（mac 15 号字行高 19 + 行距 3.5）。</summary>
-    private double LineHeight => Math.Round(1.5 * FontSize);
+    private double LineHeight => Math.Round(22 * _fontScale);
 
     private double BodyCap => BodyLines * LineHeight;
 
@@ -697,7 +695,7 @@ internal sealed partial class TranslateCardView
         var message = new TextBlock
         {
             Text = error.Message,
-            FontSize = Theme.Size.Body,
+            FontSize = 13,
             TextWrapping = TextWrapping.Wrap,
         };
         if (!config)
@@ -714,13 +712,13 @@ internal sealed partial class TranslateCardView
 
         if (_useFree is { } useFree)
         {
-            buttons.Children.Add(new TextBlock { Text = "·", FontSize = Theme.Size.Body, Foreground = Theme.TertiaryText() });
+            buttons.Children.Add(new TextBlock { Text = "·", FontSize = 12, Foreground = Theme.TertiaryText() });
             buttons.Children.Add(LinkButton(T("换一个免费服务"), useFree));
         }
 
         if (!config && _service.Kind == TranslateKinds.Ai)
         {
-            buttons.Children.Add(new TextBlock { Text = "·", FontSize = Theme.Size.Body, Foreground = Theme.TertiaryText() });
+            buttons.Children.Add(new TextBlock { Text = "·", FontSize = 12, Foreground = Theme.TertiaryText() });
         }
 
         if (config || _service.Kind == TranslateKinds.Ai)
@@ -744,7 +742,7 @@ internal sealed partial class TranslateCardView
         var button = new Button
         {
             Content = text,
-            FontSize = Theme.Size.Body,
+            FontSize = 12,
             Padding = new Thickness(0),
             MinWidth = 0,
             MinHeight = 0,

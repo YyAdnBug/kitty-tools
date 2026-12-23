@@ -160,16 +160,6 @@ public sealed class PlanV49TranslateTests
         Assert.IsFalse(WordLookup.PrefersPanel("serendipity", wordMode: false, dictionary: false));
     }
 
-    /// <summary>原文框一行起步、最多四行，字的上下各留 6（mac sourceBoxFitsItsText：空的 = 一行 + 12，很长 = 四行 + 12）。</summary>
-    [TestMethod]
-    public void SourceBoxIsOneToFourLines()
-    {
-        var (least, most) = TranslateSession.SourceHeights(20);
-        Assert.AreEqual(20 + 12, least);
-        // 多给的 1 是取整的余量：四行放得下、不出滚动条，第五行放不下
-        Assert.AreEqual((4 * 20) + 12 + 1, most);
-    }
-
     /// <summary>顶栏胶囊里的语言名：英文的简繁中文用短说法，别的、中文界面都是全称（mac Lang.shortTitle，字照 mac 英文表）。</summary>
     [TestMethod]
     public void LanguagePillsUseShortNames()

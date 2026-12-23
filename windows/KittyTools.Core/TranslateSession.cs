@@ -143,16 +143,6 @@ public static class TranslateSession
     /// <summary>浮窗默认宽度（「恢复默认大小」回到它）。</summary>
     public const double DefaultWidth = 420;
 
-    /// <summary>原文输入区里字的上下各留多少（mac SourceTextView.verticalInset）。</summary>
-    public const double SourceInset = 6;
-
-    /// <summary>
-    /// 原文输入区最矮、最高多高（mac SourceTextView.fit）：一行起步，最多四行、再多在框里滚。line 是一行中文字多高。
-    /// 最高多给 1：一行的高取过整，四行加起来差一点点时也放得下、不冒滚动条。
-    /// </summary>
-    public static (double Least, double Most) SourceHeights(double line)
-        => (line + 2 * SourceInset, 4 * line + 2 * SourceInset + 1);
-
     /// <summary>
     /// 浮窗的高（mac TranslatePanelView.panelHeight）：随内容、最矮 220；平时最高到可见区的 85%，
     /// 但 mustFit（结果卡多于三张时到第三张的下沿）要放得下，这时最高到可见区减 24。

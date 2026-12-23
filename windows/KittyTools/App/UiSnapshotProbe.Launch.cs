@@ -1,7 +1,6 @@
 // 截图自检里启动器和翻译这一块后来加的设置画面（PLAN-v49）：「搜索范围」空着 / 有文件夹（一个接着、一个没接上）、阿里云翻译的详情。
 // 只出这几张：KITTY_SNAPSHOT_ONLY=settings-launcher-files,settings-translate-add。
-// 浮窗那几张（translate-source-1 / -2 / -4 / -9 原文框几行高，translate-history-none / -nofavorites 猫趴在底边）在主文件那一排状态里，
-// 摆法在 TranslateWindow.ShowProbe；启动器的应用行看 launcher-actions，译文卡片上的「在浮窗里看」看 shot-translate-card。
+// 译文卡片上的「在浮窗里看」看 shot-translate-card。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 

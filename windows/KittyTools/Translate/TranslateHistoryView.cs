@@ -1,6 +1,6 @@
 // 翻译历史（照 mac HistoryView / HistoryList，PLAN-v9-translate 8d）：整块替换浮窗的结果区（原文区不动），高 420。
-// 顶上搜索框（28 高）+「全部」「收藏」两枚范围胶囊；按 今天 / 昨天 / 日期 分组（标题 24、说明号 semibold tertiary），行 44（原文正文号、
-// 译文说明号各一行，右边时间（说明号）和黄色星标，复制后时间换成「✓ 已复制」）；一块中性高亮按前缀和定位、在行间滑动，悬停有底色；没有底栏。
+// 顶上搜索框（28 高）+「全部」「收藏」两枚范围胶囊；按 今天 / 昨天 / 日期 分组（标题 24、11 semibold tertiary），行 44（原文 13、译文 12
+// 各一行，右边时间 11 和黄色星标，复制后时间换成「✓ 已复制」）；一块中性高亮按前缀和定位、在行间滑动，悬停有底色；没有底栏。
 // 列表只建可见区附近的行（Core 的 HistoryListLayout 算位置），一页 500 条、滚到底取下一页。
 // 按键：↑↓ 选（首尾循环）、Enter / 双击重新翻译、Shift+Tab 换范围、光标在搜索词末尾时 → 和 Ctrl+K 开动作菜单（ClipPalette，同启动器）、
 // Ctrl+C 复制译文（搜索框有选中的字时交还）、Ctrl+Shift+C 复制原文、Ctrl+D 收藏、Ctrl+Delete 删（不确认，Ctrl+Z 撤销）、
@@ -88,7 +88,7 @@ internal sealed partial class TranslateHistoryView : Grid
         _search = new TextBox
         {
             PlaceholderText = T("搜索原文或译文"),
-            FontSize = Theme.Size.Body,
+            FontSize = 13,
             Background = new SolidColorBrush(Colors.Transparent),
             BorderThickness = new Thickness(0),
             Padding = new Thickness(0),
@@ -227,15 +227,6 @@ internal sealed partial class TranslateHistoryView : Grid
         {
             OpenPalette();
         }
-    }
-
-    /// <summary>UI 截图自检：摆出「还没有历史 / 还没有收藏」（猫趴在底边），不动历史库。</summary>
-    internal void ShowEmptyForProbe(bool favorites)
-    {
-        _favoritesOnly = favorites;
-        UpdateScope();
-        _entries = new List<TranslationEntry>();
-        ShowEmpty();
     }
 
     /// <summary>历史开着时的按键（窗口的 PreviewKeyDown 先给这里）。返回 true = 已经处理。</summary>
@@ -579,7 +570,11 @@ internal sealed partial class TranslateHistoryView : Grid
             return null;
         }
 
-        var ghost = new Grid { IsHitTestVisible = false };
+        var ghost = new Grid
+        {
+            IsHitTestVisible = false,
+            Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, _listHost.ActualWidth, _listHost.ActualHeight) },
+        };
         if (_empty is not null)
         {
             _listHost.Children.Remove(_empty);
@@ -593,8 +588,6 @@ internal sealed partial class TranslateHistoryView : Grid
             return null;
         }
 
-        // 滚到半截的列表才要裁；空状态不裁（猫的爪子搭到这块地方外面一点）
-        ghost.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, _listHost.ActualWidth, _listHost.ActualHeight) };
         var canvas = new Canvas
         {
             Width = _canvas.Width,
@@ -710,7 +703,7 @@ internal sealed partial class TranslateHistoryView : Grid
         row.Children.Add(hover);
 
         // 原文、译文两行间距 2；右边时间在上、星标在下（间距 4）。时间和原文同一排、都贴着这一排的底边：两行的基线对齐
-        // （mac HStack(alignment: .firstTextBaseline)）；14 和 12 号字的降部差约 0.5，时间往上让 0.5。
+        // （mac HStack(alignment: .firstTextBaseline)）；13 和 11 号字的降部差约 0.5，时间往上让 0.5。
         // 左右两块之间至少 24（mac HStack spacing 8 + Spacer(minLength: 8) + 8）：原文长时离时间这么远就截。
         var body = new Grid { Margin = new Thickness(10, 0, 10, 0), ColumnSpacing = 24, VerticalAlignment = VerticalAlignment.Center };
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -720,14 +713,14 @@ internal sealed partial class TranslateHistoryView : Grid
         var source = new TextBlock
         {
             Text = OneLine(entry.Source),
-            FontSize = Theme.Size.Body,
+            FontSize = 13,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Bottom,
         };
         var result = new TextBlock
         {
             Text = OneLine(entry.Result),
-            FontSize = Theme.Size.Caption,
+            FontSize = 12,
             Foreground = Theme.SecondaryText(),
             TextTrimming = TextTrimming.CharacterEllipsis,
             Margin = new Thickness(0, 2, 0, 0),
@@ -810,7 +803,7 @@ internal sealed partial class TranslateHistoryView : Grid
         return row;
     }
 
-    /// <summary>行右边那一格：时间（说明号 tertiary，分组已写日期，只写时:分）或「✓ 已复制」（对勾图标 + tertiary 字）。</summary>
+    /// <summary>行右边那一格：时间（11 tertiary，分组已写日期，只写时:分）或「✓ 已复制」（对勾图标 + tertiary 字）。</summary>
     private static StackPanel TimeLabel(TranslationEntry entry, bool copied)
     {
         var label = new StackPanel
@@ -834,7 +827,7 @@ internal sealed partial class TranslateHistoryView : Grid
         label.Children.Add(new TextBlock
         {
             Text = copied ? T("已复制") : HistoryListLayout.RowTime(DateTimeOffset.FromUnixTimeMilliseconds(entry.CreatedAt).LocalDateTime),
-            FontSize = Theme.Size.Caption,
+            FontSize = 11,
             Foreground = Theme.TertiaryText(),
             VerticalAlignment = VerticalAlignment.Bottom,
         });
@@ -991,13 +984,15 @@ internal sealed partial class TranslateHistoryView : Grid
             return;
         }
 
-        _empty = _search.Text.Length > 0 && !_palette.IsOpen
+        var empty = _search.Text.Length > 0 && !_palette.IsOpen
             ? EmptyState.Create(Glyphs.Search, T("没有匹配的记录"), string.Empty)
-            // 「这里还没有东西」是猫趴在浮窗底边（mac 界面做减法 C2）；搜不到的照旧是符号
             : _favoritesOnly
-                ? EmptyState.WithCat(T("还没有收藏"), T("翻译完按 Ctrl+D 收藏，收藏就是生词本"))
-                : EmptyState.WithCat(T("还没有翻译历史"), T("翻译过的原文和译文会记在这里"));
-        _listHost.Children.Insert(0, _empty);
+                ? EmptyState.Create(Glyphs.Star, T("还没有收藏"), T("翻译完按 Ctrl+D 收藏，收藏就是生词本"))
+                : EmptyState.Create(Glyphs.History, T("还没有翻译历史"), T("翻译过的原文和译文会记在这里"));
+        // 四周留白同浮窗的结果区（mac emptyStateInset；EmptyState 自己留的是 24）
+        empty.Padding = new Thickness(20);
+        _empty = empty;
+        _listHost.Children.Insert(0, empty);
     }
 
     // ---- 动作
@@ -1289,7 +1284,7 @@ internal sealed partial class TranslateHistoryView : Grid
             Child = new TextBlock
             {
                 Text = title,
-                FontSize = Theme.Size.Caption,
+                FontSize = 12,
                 FontWeight = FontWeights.Medium,
                 VerticalAlignment = VerticalAlignment.Center,
                 Foreground = Theme.SecondaryText(),
@@ -1355,14 +1350,14 @@ internal sealed partial class TranslateHistoryView : Grid
         storyboard.Begin();
     }
 
-    /// <summary>分组标题：24 高、说明号 semibold tertiary，缩进 10（行内边距）、贴底留 2。</summary>
+    /// <summary>分组标题：24 高、11 semibold tertiary，缩进 10（行内边距）、贴底留 2。</summary>
     private static FrameworkElement Header(string title)
     {
         var host = new Grid { Height = HistoryListLayout.HeaderHeight, IsHitTestVisible = false, Tag = title };
         host.Children.Add(new TextBlock
         {
             Text = title,
-            FontSize = Theme.Size.Caption,
+            FontSize = 11,
             FontWeight = FontWeights.SemiBold,
             Foreground = Theme.TertiaryText(),
             VerticalAlignment = VerticalAlignment.Bottom,

@@ -1,8 +1,7 @@
 // 启动器列表的一行（PLAN-v9-launcher V4–V10，照 mac LauncherPanelView.LauncherRow）：40 高、左右 10；图标 24（应用 / 文件 / 网站图标，
-// 没有就是种类色块）；标题 16 medium 后面同一行跟副标题（14 secondary；上了膛是危险色，按住修饰键时换成替代动作、primary）；
-// 右边是种类 12 tertiary（应用不写：整列「应用」等于没说，读屏照旧念，PLAN-v49 L1），按住 Ctrl 150 ms 后换成「Ctrl+1」…键帽
-// （每行错开 15 ms 淡入）；选中的内置动作种类前面多一组它的全局快捷键键帽。计算卡 64 高、一行：算式（等宽 14 secondary）→
-// 结果（28 semibold，放不下先缩、最多缩到一半再截，换字淡变）。字号都从六档里取（Theme.Size）。
+// 没有就是种类色块）；标题 14 medium 后面同一行跟副标题（secondary；上了膛是危险色，按住修饰键时换成替代动作、primary）；
+// 右边是种类 12 tertiary，按住 Ctrl 150 ms 后换成「Ctrl+1」…键帽（每行错开 15 ms 淡入）；选中的内置动作种类前面多一组它的
+// 全局快捷键键帽。计算卡 64 高、一行：算式（等宽 13 secondary）→ 结果（28 semibold，放不下先缩、最多缩到一半再截，换字淡变）。
 // 没选中的行悬停铺 Fill.Hover（0.10 s，圆角 10）。多选时行首一格勾选圆（15 号；勾上的是强调色实心对勾、底铺强调色 0.14），
 // 不能勾的行留同样宽的空位（PLAN-v41 复查 L18，mac LauncherRow.check）。
 using KittyTools.Core;
@@ -101,9 +100,8 @@ internal sealed partial class LauncherRowView : Grid
 
         _kind = new TextBlock
         {
-            // 应用是默认情况，不逐行写「应用」（mac 界面做减法 A4）；按住 Ctrl 时照样换成键帽，读屏名里照旧带着
-            Text = item.Kind == LauncherKind.App ? string.Empty : context.KindName,
-            FontSize = Theme.Size.Caption,
+            Text = context.KindName,
+            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
             Foreground = Theme.TertiaryText(),
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Right,
@@ -363,7 +361,7 @@ internal sealed partial class LauncherRowView : Grid
         var title = new TextBlock
         {
             Text = item.Title,
-            FontSize = Theme.Size.Title,
+            FontSize = Theme.FontSize("Kitty.FontSize.RowTitle"),
             FontWeight = FontWeights.Medium,
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = TextWrapping.NoWrap,
@@ -385,7 +383,8 @@ internal sealed partial class LauncherRowView : Grid
         _subtitle = new TextBlock
         {
             Text = context.Subtitle,
-            FontSize = Theme.Size.Body,
+            // mac 副标题 13（PLAN-v41）
+            FontSize = Theme.FontSize("Kitty.FontSize.Subtitle"),
             Foreground = SubtitleBrush(context.SubtitleIsAlternate, context.Armed),
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = TextWrapping.NoWrap,
@@ -410,7 +409,8 @@ internal sealed partial class LauncherRowView : Grid
         _subtitle = new TextBlock
         {
             Text = context.SubtitleIsAlternate || context.Armed ? context.Subtitle : item.Target.Trim(),
-            FontSize = Theme.Size.Body,
+            // mac 算式 13 secondary（PLAN-v41）
+            FontSize = Theme.FontSize("Kitty.FontSize.Subtitle"),
             FontFamily = context.SubtitleIsAlternate ? FontFamily.XamlAutoFontFamily : new FontFamily("Cascadia Mono, Consolas"),
             Foreground = SubtitleBrush(context.SubtitleIsAlternate, context.Armed),
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -456,7 +456,7 @@ internal sealed partial class LauncherRowView : Grid
     private static TextBlock ResultText(string text) => new()
     {
         Text = text,
-        FontSize = Theme.Size.Figure,
+        FontSize = Theme.FontSize("Kitty.FontSize.Result"),
         FontWeight = FontWeights.SemiBold,
         FontFamily = new FontFamily(WindowsVersions.FontFor("Segoe UI Variable Display")),
         MaxLines = 1,

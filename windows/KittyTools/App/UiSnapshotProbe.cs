@@ -892,7 +892,6 @@ internal static partial class UiSnapshotProbe
                      {
                          "translate-empty", "translate-running", "translate-done", "translate-truncated", "translate-word", "translate-explain",
                          "translate-collapsed", "translate-history", "translate-history-menu",
-                         "translate-history-none", "translate-history-nofavorites", "translate-source-1", "translate-source-2", "translate-source-4", "translate-source-9",
                      })
             {
                 if (!Wanted(state))

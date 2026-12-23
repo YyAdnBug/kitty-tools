@@ -382,7 +382,7 @@ internal sealed partial class LauncherListView : Grid
         var text = new TextBlock
         {
             Text = title,
-            FontSize = Theme.Size.Caption,
+            FontSize = Theme.FontSize("Kitty.FontSize.GroupHeader"),
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             Foreground = Theme.TertiaryText(),
             VerticalAlignment = VerticalAlignment.Bottom,
