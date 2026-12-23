@@ -108,6 +108,28 @@ public static class SelectionChrome
     }
 
     /// <summary>
+    /// 标注一张现成的图（长图标注窗口）：图摆在哪（PLAN-v50，mac AnnotateOverlay.imageBox）。visible 是这块屏去掉任务栏，width、height 是图
+    /// 原大（DIP）。最宽占 0.84、最高占 0.78，不放大；太小的图框也有 240 × 160（工具栏不会比它窄一大截）；居中往上 28，让出下面的工具栏。
+    /// 很长的图只按宽适配、在框里滚（mac 按高缩，长截图会缩成 240 宽的一条，字看不清）。
+    /// </summary>
+    public static RectD ImageBox(double width, double height, RectD visible)
+    {
+        var (roomWidth, roomHeight) = (visible.Width * 0.84, visible.Height * 0.78);
+        if (width <= 0 || height <= 0)
+        {
+            return new RectD(visible.X, visible.Y, roomWidth, roomHeight);
+        }
+
+        var byWidth = Math.Min(roomWidth / width, 1);
+        var byHeight = roomHeight / height;
+        var ratio = byHeight < byWidth / 2 ? byWidth : Math.Min(byWidth, byHeight);
+        var boxWidth = Math.Max(Math.Round(width * ratio), 240);
+        var boxHeight = Math.Max(Math.Min(Math.Round(height * ratio), Math.Round(roomHeight)), 160);
+        return new RectD(
+            Math.Round(visible.MidX - boxWidth / 2), Math.Round(visible.MidY - boxHeight / 2 - 28), boxWidth, boxHeight);
+    }
+
+    /// <summary>
     /// 截图里的 HUD 弹出菜单放哪（PLAN-v50，mac HUDMenu.present）：锚点（按钮）下方 6、和它左边对齐，下面离屏幕底不到 6 就翻到上方 6，
     /// 横着夹在屏内 6。Below 说从哪条边长出来。
     /// </summary>

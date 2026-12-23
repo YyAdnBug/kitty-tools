@@ -29,6 +29,25 @@ public sealed class SelectionChromeTests
         Assert.AreEqual(ToolbarSide.Above, SelectionChrome.Toolbar(new RectD(0, 100, 100, 920), 300, 40, 40, 1920, 1080).Side);
     }
 
+    /// <summary>长图标注窗口里图摆在哪（PLAN-v50，期望值照 mac AnnotateOverlayTests.imageBoxFitsTheScreen）：可见区 1600 × 1000。</summary>
+    [TestMethod]
+    public void ImageBoxFitsTheScreen()
+    {
+        var visible = new RectD(0, 0, 1600, 1000);
+        var big = SelectionChrome.ImageBox(4000, 3000, visible);
+        Assert.IsTrue(big.Width <= 1600 * 0.84 + 1 && big.Height <= 1000 * 0.78 + 1);
+        Assert.AreEqual(4.0 / 3, big.Width / big.Height, 0.01);
+        Assert.AreEqual(800.0, big.MidX, 1);
+        // 小图不放大；居中往上 28
+        Assert.AreEqual(new RectD(650, 372, 300, 200), SelectionChrome.ImageBox(300, 200, visible));
+        // 特别小的图：框也有 240 × 160
+        Assert.AreEqual(new RectD(680, 392, 240, 160), SelectionChrome.ImageBox(20, 20, visible));
+        // 很长的长图：高按框封顶（里面滚），宽照原大——和 mac 不一样，mac 缩成 240 宽
+        Assert.AreEqual(new RectD(500, 82, 600, 780), SelectionChrome.ImageBox(600, 15000, visible));
+        // 任务栏在左边、上边：跟着可见区走
+        Assert.AreEqual(new RectD(698, 392, 300, 200), SelectionChrome.ImageBox(300, 200, new RectD(96, 40, 1504, 960)));
+    }
+
     /// <summary>
     /// 尺寸胶囊放哪（PLAN-v50，期望值照 mac ShotChromeTests.sizeFieldOrigin：屏 1200 × 800、胶囊 150 × 26）。表里的数是 mac 的（原点左下），
     /// Box / 比较时换成 Windows 的左上原点。

@@ -1,4 +1,4 @@
-// PLAN-v11 第 7 批：标注里的「裁剪」（F11）——算不算裁剪、裁剪框换成像素、按像素裁 BGRA。
+// PLAN-v11 第 7 批：标注里的「裁剪」（F11）——算不算裁剪、裁剪框换成像素、按像素裁 BGRA；裁剪框怎么拖、长图标注的缩放（PLAN-v50）。
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -49,20 +49,38 @@ public sealed class PlanV11Batch7Tests
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => ImageCrop.Crop(bgra, width, height, new CropRect(3, 0, 2, 1)));
     }
 
+    /// <summary>裁剪框怎么拖（期望值照 mac ShotKeysTests.cropDragAndPixels，换成左上原点）：图 400 × 300，框 (100, 100, 100, 100)。</summary>
     [TestMethod]
-    public void ZoomStepsWalkTheTable()
+    public void CropBoxDragsByEdgesAndStaysInside()
+    {
+        var box = new RectD(100, 100, 100, 100);
+        RectD Drag(SelectionHandle? handle, double dx, double dy) => ImageCrop.Drag(box, handle, dx, dy, 400, 300, 16);
+        Assert.AreEqual(new RectD(100, 70, 160, 130), Drag(SelectionHandle.TopRight, 60, -30));
+        // 拖过对边：停在最小那么宽，不翻过去
+        Assert.AreEqual(new RectD(184, 100, 16, 100), Drag(SelectionHandle.Left, 300, 0));
+        Assert.AreEqual(new RectD(100, 100, 100, 16), Drag(SelectionHandle.Bottom, 0, -300));
+        // 整个挪：夹在图里
+        Assert.AreEqual(new RectD(300, 200, 100, 100), Drag(null, 750, 1050));
+        // 出不了图
+        Assert.AreEqual(new RectD(0, 0, 200, 200), Drag(SelectionHandle.TopLeft, -500, -500));
+        // 图比最小的还矮：框一直是整张那么高
+        Assert.AreEqual(
+            new RectD(0, 0, 400, 10), ImageCrop.Drag(new RectD(0, 0, 400, 10), SelectionHandle.Top, 0, 5, 400, 10, 16));
+    }
+
+    [TestMethod]
+    public void ZoomGoesByQuartersAndFitsTheWidth()
     {
         Assert.AreEqual(1.25, ZoomSteps.Next(1, up: true));
-        Assert.AreEqual(0.75, ZoomSteps.Next(1, up: false));
-        // 适合宽度常落在两档之间（0.41）：往上 0.5、往下 0.33
-        Assert.AreEqual(0.5, ZoomSteps.Next(0.41, up: true));
-        Assert.AreEqual(0.33, ZoomSteps.Next(0.41, up: false));
-        // 差不到 1% 算同一档，不会原地不动
-        Assert.AreEqual(0.75, ZoomSteps.Next(0.6699, up: true));
+        Assert.AreEqual(0.8, ZoomSteps.Next(1, up: false), 1e-9);
         // 到头了停在头上
-        Assert.AreEqual(4, ZoomSteps.Next(4, up: true));
-        Assert.AreEqual(0.1, ZoomSteps.Next(0.1, up: false));
-        Assert.AreEqual("67%", ZoomSteps.Percent(0.67));
+        Assert.AreEqual(4.0, ZoomSteps.Next(3.9, up: true));
+        Assert.AreEqual(0.1, ZoomSteps.Next(0.11, up: false));
+        // 按宽适配（期望值照 mac AnnotateOverlayTests.fitMagnificationNeverEnlarges）：窄的不放大，特别宽的停在最小那一档
+        Assert.AreEqual(0.5, ZoomSteps.Fit(1200, 600));
+        Assert.AreEqual(1.0, ZoomSteps.Fit(400, 900));
+        Assert.AreEqual(1.0, ZoomSteps.Fit(0, 900));
+        Assert.AreEqual(0.1, ZoomSteps.Fit(100_000, 600));
     }
 
     [TestMethod]

@@ -258,6 +258,9 @@ public sealed class AnnotationGeometryTests
         CollectionAssert.Contains(thinHandles, AnnotationHandle.Top);
         CollectionAssert.DoesNotContain(thinHandles, AnnotationHandle.Left);
         Assert.AreEqual(6, thin.Handles(2).Count, "按 2 倍算：100 不短于 48 给上下两个，20 短于 48 不给左右");
+        // 长图缩小着看（0.5 倍，PLAN-v50）：按屏幕上的边长算，40 × 30 只剩四角
+        Assert.AreEqual(8, box.Handles(1).Count);
+        Assert.AreEqual(4, box.Handles(1, zoom: 0.5).Count);
         // Alt 画：以起点为中心；再加 Shift 是正方形
         Assert.AreEqual(new RectD(80, 90, 40, 20), Annotation.Drawn(AnnotationKind.Rectangle, new PointD(100, 100), new PointD(120, 110), false, AnnotationStyle.Default, fromCenter: true)!.Rect);
         Assert.AreEqual(new RectD(80, 80, 40, 40), Annotation.Drawn(AnnotationKind.Rectangle, new PointD(100, 100), new PointD(120, 110), true, AnnotationStyle.Default, fromCenter: true)!.Rect);

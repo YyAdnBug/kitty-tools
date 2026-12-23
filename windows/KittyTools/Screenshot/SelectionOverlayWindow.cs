@@ -96,14 +96,12 @@ internal sealed partial class SelectionOverlayWindow : Window
     private IReadOnlyList<Annotation> _dragBefore = Array.Empty<Annotation>();
     /// <summary>有选区时在外面拖开重新框：太小作废时退回原来的（mac draw(restore:)；在别的屏上的也退得回去，单击选中的窗口还记着）。</summary>
     private (FrozenScreen Screen, RectD Rect, IntPtr Window)? _restore;
-    private TextBox? _textEditor;
-    private PointD _textPoint;
+    /// <summary>正在打的字；null = 没在打。</summary>
+    private AnnotationTextBox? _textEditor;
     /// <summary>裁剪（PLAN-v11 F11）：开着时在选区里拖一个框，松手选区就换成它；_cropDraft 是正在拖的那个框。</summary>
     private bool _cropping;
     private RectD? _cropDraft;
     private Button? _cropButton;
-    /// <summary>双击重新编辑的那条文字（编辑时画面上先不画它）；新写的是 null。</summary>
-    private Annotation? _editingText;
     /// <summary>拖着的手柄、按下时手柄离光标多远（线类两端和弯曲手柄按偏了也不跳）。</summary>
     private AnnotationHandle _dragHandle;
     private VectorD _dragOffset;
@@ -368,7 +366,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         UpdateToolbarChrome();
         if (editing is { } index)
         {
-            _ = ShowTextAsync(default, texts[index], selectAll: false);
+            ShowText(default, texts[index], selectAll: false);
         }
 
         _canvas.Invalidate();
@@ -480,12 +478,10 @@ internal sealed partial class SelectionOverlayWindow : Window
     }
 
     /// <summary>
-    /// 文字原位输入（PLAN-v9-annotate T6–T8，mac beginEditing）：在点下的位置（文字左上角）叠一个没有底和边的 TextBox，字体、
-    /// 字号、颜色和收下后一样，阴影 / 外描边 / 色块和焦点环由画布垫在它下面（DrawTextEditor），改样式立刻变。Enter 换行，
-    /// Esc、Ctrl+Enter、点到外面、换工具、出图都收下（D6）。existing 是双击的已有文字（E12）：照它的位置、样式、原文打开、全选，
-    /// 编辑时画面上先不画它，收下时换掉同一条。
+    /// 文字原位输入（PLAN-v9-annotate T6–T8，mac beginEditing；输入框是 AnnotationTextBox，和长图标注共用）：在点下的位置（文字左上角）打字。
+    /// existing 是双击的已有文字（E12）：照它的位置、样式、原文打开、全选，编辑时画面上先不画它，收下时换掉同一条。
     /// </summary>
-    private async Task ShowTextAsync(PointD point, Annotation? existing = null, bool selectAll = true)
+    private void ShowText(PointD point, Annotation? existing = null, bool selectAll = true)
     {
         if (_session.SelectionScreen != _screen || !_session.HasSelection ||
             (existing is null && !_session.Selection.Contains(point)))
@@ -494,231 +490,18 @@ internal sealed partial class SelectionOverlayWindow : Window
         }
 
         CommitText();
-        _textPoint = existing is null ? point : new PointD(existing.Rect.X, existing.Rect.Y);
-        _editingText = existing;
         if (existing is not null)
         {
             _style = existing.Style;
         }
 
-        var editor = new TextBox
-        {
-            AcceptsReturn = true,
-            TextWrapping = TextWrapping.NoWrap,
-            IsSpellCheckEnabled = false,
-            IsTextPredictionEnabled = false,
-            MinWidth = 0,
-            MinHeight = 0,
-            BorderThickness = new Thickness(0),
-            Background = new SolidColorBrush(Colors.Transparent),
-            Foreground = _editorInk,
-            FontFamily = new Microsoft.UI.Xaml.Media.FontFamily(AnnotationRenderer.TextFontFamily),
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            // 全选时选中底是品牌粉 0.4（截图家族不用系统强调色）
-            SelectionHighlightColor = new SolidColorBrush(Theme.Argb(102, Accent.R, Accent.G, Accent.B)),
-        };
-        // TextBox 的模板在悬停 / 有焦点时换自己的底、边和字色：都换成透明 / 这段字的颜色（要在模板套上之前放进 Resources）
-        var clear = new SolidColorBrush(Colors.Transparent);
-        foreach (var key in new[]
-                 {
-                     "TextControlBackground", "TextControlBackgroundPointerOver", "TextControlBackgroundFocused",
-                     "TextControlBorderBrush", "TextControlBorderBrushPointerOver", "TextControlBorderBrushFocused",
-                 })
-        {
-            editor.Resources[key] = clear;
-        }
-
-        foreach (var key in new[] { "TextControlForeground", "TextControlForegroundPointerOver", "TextControlForegroundFocused" })
-        {
-            editor.Resources[key] = _editorInk;
-        }
-
-        editor.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
-        // 原文在 AcceptsReturn 之后再放：单行时赋的 Text 会在第一个换行处截断
-        editor.Text = existing?.Text ?? string.Empty;
-        ScrollViewer.SetHorizontalScrollBarVisibility(editor, ScrollBarVisibility.Hidden);
-        ScrollViewer.SetVerticalScrollBarVisibility(editor, ScrollBarVisibility.Hidden);
-        editor.PreviewKeyDown += (_, e) =>
-        {
-            // 组字时 Esc 先给输入法取消组字（T11）；Enter 换行（AcceptsReturn），Ctrl+Enter 收下
-            if ((e.Key == Windows.System.VirtualKey.Escape && !_composing) ||
-                (e.Key == Windows.System.VirtualKey.Enter && IsDown(Windows.System.VirtualKey.Control)))
-            {
-                e.Handled = true;
-                CommitText();
-            }
-            else if (IsDown(Windows.System.VirtualKey.Control) && !_composing &&
-                     e.Key is (Windows.System.VirtualKey)187 or Windows.System.VirtualKey.Add or (Windows.System.VirtualKey)189 or Windows.System.VirtualKey.Subtract)
-            {
-                // 打字时 Ctrl+= / Ctrl+- 换字号（S15）
-                e.Handled = true;
-                StepStyle(e.Key is (Windows.System.VirtualKey)187 or Windows.System.VirtualKey.Add ? 1 : -1);
-            }
-        };
-        // 指针在打着的字上滚滚轮也换字号（mac wheelRestyle；输入框里的滚动框会先把它标成处理过）
-        editor.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler((_, e) =>
-        {
-            e.Handled = true;
-            StepStyle(WheelStep(e));
-        }), handledEventsToo: true);
-        editor.TextChanged += (_, _) => LayoutEditor();
-        editor.Loaded += (_, _) => LayoutEditor(); // 套上模板、排好之后才量得到输入框的行距
-        editor.TextCompositionStarted += (_, _) => _composing = true;
-        editor.TextCompositionChanged += (_, _) => LayoutEditor();
-        editor.TextCompositionEnded += (_, _) =>
-        {
-            _composing = false;
-            LayoutEditor();
-        };
-        editor.LostFocus += (_, _) =>
-        {
-            // 拿掉的旧输入框的失焦是之后才到的：那时 _textEditor 已经是新开的那个，不能把它收下
-            if (ReferenceEquals(_textEditor, editor))
-            {
-                CommitText();
-            }
-        };
-        _textEditor = editor;
-        _composing = false;
-        ApplyEditorStyle();
-        _root.Children.Add(editor);
-        editor.Focus(FocusState.Programmatic);
-        if (existing is not null && selectAll)
-        {
-            editor.SelectAll();
-        }
-        else
-        {
-            editor.Select(editor.Text.Length, 0);
-        }
-
+        // 指针在打着的字上滚滚轮也换字号（mac wheelRestyle）
+        _textEditor = new AnnotationTextBox(
+            _root, existing is null ? point : new PointD(existing.Rect.X, existing.Rect.Y), existing, _style, _scale, 1 / _scale,
+            new AnnotationTextBox.Actions(CommitText, StepStyle, _canvas.Invalidate, e => StepStyle(WheelStep(e))));
+        _textEditor.Open(existing is not null && selectAll);
         UpdateToolbarChrome();
         _canvas.Invalidate();
-        await Task.CompletedTask;
-    }
-
-    /// <summary>输入框的字色（底色样式是压在色块上的黑 / 白字）。同一个画刷，换样式时只改颜色：模板的状态里引用的也是它。</summary>
-    private readonly SolidColorBrush _editorInk = new(Colors.White);
-
-    /// <summary>输入法正在组字（这时 Esc 归输入法）。</summary>
-    private bool _composing;
-
-    /// <summary>打着的字现在的样子（框按现在的字量），画布照它垫阴影 / 描边 / 色块。</summary>
-    private Annotation? _editingLive;
-
-    /// <summary>输入框实际的行距（DIP），按字号记住：垫的那层照它排（AnnotationRenderer.DrawTextBacking）。</summary>
-    private readonly Dictionary<double, double> _editorPitch = new();
-    private double? _editingPitch;
-
-    /// <summary>输入框的字体、字号、颜色跟上 _style，再重排。</summary>
-    private void ApplyEditorStyle()
-    {
-        if (_textEditor is not { } editor)
-        {
-            return;
-        }
-
-        editor.FontSize = _style.FontSize;
-        _editorInk.Color = AnnotationRenderer.FromArgb(_style.Option == 2 ? _style.InkArgb : _style.PaintArgb);
-        LayoutEditor();
-    }
-
-    /// <summary>
-    /// 输入框比文字框大一圈、字的位置不变（左上角不动，往右往下长，mac layoutEditor）：底色时这一圈是色块的留边（6 / 2），
-    /// 其余留 3 给阴影和外描边。另外右边、下边多留一个字号的余量，输入框自己排出来的比量的宽一点也不会滚动。
-    /// </summary>
-    private void LayoutEditor()
-    {
-        if (_textEditor is not { } editor)
-        {
-            return;
-        }
-
-        _editingPitch = EditorPitch(editor);
-        _editingLive = AnnotationRenderer.Measured(
-            (_editingText ?? new Annotation { Kind = AnnotationKind.Text }) with
-            {
-                Rect = new RectD(_textPoint.X, _textPoint.Y, 0, 0),
-                Text = EditorText(editor),
-                Style = _style,
-            },
-            _scale,
-            _editingPitch);
-        var (padX, padY) = EditorPadding(_style);
-        var frame = ToDip(_editingLive.Rect);
-        editor.Padding = new Thickness(padX, padY, padX, padY);
-        Canvas.SetLeft(editor, frame.X - padX);
-        Canvas.SetTop(editor, frame.Y - padY);
-        editor.Width = frame.Width + padX * 2 + _style.FontSize;
-        editor.Height = frame.Height + padY * 2 + _style.FontSize * 1.5;
-        _canvas.Invalidate();
-    }
-
-    /// <summary>输入框第二行比第一行低多少（有第二行时量一次，按字号记住）；还没量到时 null，按 DirectWrite 自己的行距。</summary>
-    private double? EditorPitch(TextBox editor)
-    {
-        var size = _style.FontSize;
-        var lineBreak = editor.Text.IndexOf('\r');
-        if (lineBreak >= 0 && lineBreak + 1 < editor.Text.Length)
-        {
-            try
-            {
-                var pitch = editor.GetRectFromCharacterIndex(lineBreak + 1, false).Y - editor.GetRectFromCharacterIndex(0, false).Y;
-                if (pitch > size && pitch < size * 2)
-                {
-                    _editorPitch[size] = pitch;
-                }
-            }
-            catch (Exception ex) when (ex is ArgumentException or COMException)
-            {
-                // 还没排好（刚放进去、模板还没套上）：等 Loaded 再量
-            }
-        }
-
-        return _editorPitch.TryGetValue(size, out var known) ? known : null;
-    }
-
-    private static (double X, double Y) EditorPadding(AnnotationStyle style)
-        => style.Option == 2 ? (Annotation.PlatePaddingX, Annotation.PlatePaddingY) : (3, 3);
-
-    /// <summary>TextBox 的换行是 \r：存和量都按 \n。</summary>
-    private static string EditorText(TextBox editor) => editor.Text.Replace("\r\n", "\n").Replace('\r', '\n');
-
-    /// <summary>
-    /// 打着的字垫在输入框下面的那层（AnnotationRenderer.DrawTextBacking）和焦点环（Whisker §3：1 DIP 粉 0.55 + 粉 0.18 的 4 外发光，
-    /// 圆角同色块：底色 6，否则 3）。环贴着文字框外一圈（和收下后的选中框不是一回事）。
-    /// </summary>
-    private void DrawTextEditor(Microsoft.Graphics.Canvas.CanvasDrawingSession ds)
-    {
-        if (_textEditor is null || _editingLive is not { } live)
-        {
-            return;
-        }
-
-        AnnotationRenderer.DrawTextBacking(ds, live, new PointD(0, 0), 1 / _scale, 1, _editingPitch);
-        var (padX, padY) = EditorPadding(live.Style);
-        var frame = ToDip(live.Rect);
-        var ring = new Windows.Foundation.Rect(
-            Math.Round(frame.X - padX) + 0.5, Math.Round(frame.Y - padY) + 0.5,
-            Math.Round(frame.Width + padX * 2) - 1, Math.Round(frame.Height + padY * 2) - 1);
-        var radius = live.Style.Option == 2 ? 6f : 3f;
-        using (var list = new Microsoft.Graphics.Canvas.CanvasCommandList(ds))
-        {
-            using (var inner = list.CreateDrawingSession())
-            {
-                inner.DrawRoundedRectangle(ring, radius, radius, Accent, 1);
-            }
-
-            using var glow = new Microsoft.Graphics.Canvas.Effects.ShadowEffect
-            {
-                Source = list,
-                BlurAmount = 2,
-                ShadowColor = Theme.Argb(46, Accent.R, Accent.G, Accent.B),
-            };
-            ds.DrawImage(glow);
-        }
-
-        ds.DrawRoundedRectangle(ring, radius, radius, Theme.Argb(140, Accent.R, Accent.G, Accent.B), 1);
     }
 
     /// <summary>收下输入的文字：新的加在最上面并选中；重新编辑的换掉原来那条，清空了就删掉（都记一步撤销，没变不记）。</summary>
@@ -730,21 +513,10 @@ internal sealed partial class SelectionOverlayWindow : Window
         }
 
         _textEditor = null;
-        _editingLive = null;
-        _composing = false;
-        var existing = _editingText;
-        _editingText = null;
-        // 照 mac：原样收下（多行、行首空格都留着），只是全是空白的不要
-        var text = EditorText(editor);
-        _root.Children.Remove(editor);
-        var edited = AnnotationRenderer.Measured(
-            (existing ?? new Annotation { Kind = AnnotationKind.Text }) with
-            {
-                Rect = new RectD(_textPoint.X, _textPoint.Y, 0, 0),
-                Text = text,
-                Style = _style,
-            },
-            _scale);
+        var existing = editor.Existing;
+        var edited = editor.Finished();
+        editor.Close();
+        // 全是空白的不要
         var keep = edited.IsMeaningful(_scale);
         var next = existing is null
             ? keep ? _document.Items.Append(edited) : _document.Items
@@ -885,7 +657,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         _session.SetSelection(_screen, RegionMath.Moved(_session.Selection, dx * step, dy * step, DragBounds()));
     }
 
-    private static readonly Microsoft.Graphics.Canvas.Geometry.CanvasStrokeStyle SelectionDash = new() { CustomDashStyle = new[] { 4f, 3f } };
+    internal static readonly Microsoft.Graphics.Canvas.Geometry.CanvasStrokeStyle SelectionDash = new() { CustomDashStyle = new[] { 4f, 3f } };
 
     /// <summary>
     /// 选中标注的样子（E2，mac updateAnnotationChrome）：1 DIP 粉色虚线框 [4, 3]，离外框 3、取整到整点，线类（箭头、直线、
@@ -1042,13 +814,6 @@ internal sealed partial class SelectionOverlayWindow : Window
         {
             var name = T(AnnotationKinds.Title(kind));
             var button = ShotButton(ToolGlyph(kind), name, name, ShotKeys.IdFor(kind));
-            if (kind == AnnotationKind.Line && button.Content is FontIcon line)
-            {
-                // Fluent 没有斜线：横线转 −45°
-                line.RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5);
-                line.RenderTransform = new RotateTransform { Angle = -45 };
-            }
-
             var chosen = kind;
             button.Click += Act(() => SelectTool(chosen));
             _toolButtons.Add((kind, button));
@@ -1237,7 +1002,7 @@ internal sealed partial class SelectionOverlayWindow : Window
     /// 外 0.5 black 0.5 + 内 0.5 white 0.14 两圈描边（材质内缩 0.5、圆角 15.5，同心）。按钮 32 高竖着居中，
     /// 左右离外沿 4.5（外圈 0.5 + 内圈 0.5 + 3.5 = mac 材质内缩 0.5 + 栈 4）；右段、录制条右边 6.5（mac edgeInsets.right = 6，块 4 复查 A27）。
     /// </summary>
-    private static Border Capsule(UIElement child, double right = 3.5) => new()
+    internal static Border Capsule(UIElement child, double right = 3.5) => new()
     {
         Height = 40,
         CornerRadius = new CornerRadius(16),
@@ -1404,6 +1169,12 @@ internal sealed partial class SelectionOverlayWindow : Window
             number.TextLineBounds = TextLineBounds.Tight;
             number.Margin = new Thickness(0, 0, 0, 4);
         }
+        else if (label == Glyphs.ToolLine && button.Content is FontIcon line)
+        {
+            // Fluent 没有斜线：横线转 −45°
+            line.RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5);
+            line.RenderTransform = new RotateTransform { Angle = -45 };
+        }
 
         Dress(button);
         ToolTipService.SetToolTip(button, tooltip);
@@ -1523,7 +1294,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         if (owner == _tool || _textEditor is not null)
         {
             _style = changed;
-            ApplyEditorStyle(); // 打着字时改样式立刻变（T7）
+            _textEditor?.Apply(changed); // 打着字时改样式立刻变（T7）
         }
 
         UpdateToolbarChrome();
@@ -1645,7 +1416,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             if (owns)
             {
                 DrawPickedText(ds);
-                DrawTextEditor(ds);
+                _textEditor?.Draw(ds);
             }
 
             DrawFrame(ds, part);
@@ -1692,7 +1463,7 @@ internal sealed partial class SelectionOverlayWindow : Window
     {
         var items = _document.Items;
         // 双击重新编辑的那条文字由输入框显示，画面上先不画它（mac syncAnnotations）
-        var hidden = _editingText?.Id;
+        var hidden = _textEditor?.Existing?.Id;
         IReadOnlyList<Annotation> shown = hidden is { } id ? items.Where(item => item.Id != id).ToList() : items;
         if (_draft is { Kind: AnnotationKind.Spotlight } spotlight)
         {
@@ -2017,7 +1788,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         {
             // 双击文字：重新编辑（E12）
             _canvas.ReleasePointerCaptures();
-            _ = ShowTextAsync(point, text);
+            ShowText(point, text);
             e.Handled = true;
             return;
         }
@@ -2093,7 +1864,7 @@ internal sealed partial class SelectionOverlayWindow : Window
                 switch (tool)
                 {
                     case AnnotationKind.Text:
-                        _ = ShowTextAsync(point);
+                        ShowText(point);
                         break;
                     case AnnotationKind.Counter:
                     {
@@ -3233,10 +3004,12 @@ internal sealed partial class SelectionOverlayWindow : Window
         }
     }
 
-    private unsafe void DisableRoundCorners()
+    private void DisableRoundCorners() => DisableRoundCorners(_hwnd);
+
+    internal static unsafe void DisableRoundCorners(IntPtr hwnd)
     {
         var preference = 1; // DWMWCP_DONOTROUND
-        DwmSetWindowAttribute(_hwnd, 33, &preference, sizeof(int));
+        DwmSetWindowAttribute(hwnd, 33, &preference, sizeof(int));
     }
 
     /// <summary>
@@ -3330,7 +3103,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         _ => InputSystemCursorShape.Hand,
     };
 
-    private static InputSystemCursorShape EdgeCursor(SelectionHandle handle) => handle switch
+    internal static InputSystemCursorShape EdgeCursor(SelectionHandle handle) => handle switch
     {
         SelectionHandle.TopLeft or SelectionHandle.BottomRight => InputSystemCursorShape.SizeNorthwestSoutheast,
         SelectionHandle.TopRight or SelectionHandle.BottomLeft => InputSystemCursorShape.SizeNortheastSouthwest,
@@ -3338,7 +3111,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         _ => InputSystemCursorShape.SizeWestEast,
     };
 
-    private static bool IsDown(Windows.System.VirtualKey key)
+    internal static bool IsDown(Windows.System.VirtualKey key)
         => Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key)
             .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
 
@@ -3376,7 +3149,7 @@ internal sealed partial class SelectionOverlayWindow : Window
     private static partial bool MessageBeep(uint type);
 
     [LibraryImport("user32.dll")]
-    private static partial uint GetDoubleClickTime();
+    internal static partial uint GetDoubleClickTime();
 }
 
 /// <summary>只为了能设光标的面板：UIElement.ProtectedCursor 是 protected，CanvasControl 又是 sealed。</summary>

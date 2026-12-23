@@ -24,5 +24,10 @@ public static partial class L10nTable
             "Rest the pointer there and the line slides down from the top of the screen; change how long in “Advanced”. It stays up after you click along the top edge and while a menu is open, and the part under the top capsule belongs to the capsule. You can also set a shortcut on the Shortcuts page or bring it down from Home."),
         ("指针在屏幕最上沿停住这么久，晾衣绳才滑下来", "How long the pointer rests at the very top of the screen before Clothesline slides down"),
         ("挪动了就重新计时，所以沿着屏幕顶边划过去不会叫出来。", "Moving the pointer restarts the wait, so sweeping along the top edge won’t bring it down."),
+        // 标注窗口、速查表
+        ("复制一份选中的标注（按住 Alt 拖动同样）", "Duplicate the selected annotation (or Alt-drag)"),
+        ("裁剪：拖边框或手柄调整，Enter 完成，Esc 取消", "Crop: drag the edges or handles, press Enter to finish, Esc to cancel"),
+        ("数字键 1 到 0 选标注工具，Delete 删除选中的，Ctrl+Z 撤销，Enter 拷贝",
+            "Number keys 1 to 0 choose an annotation tool, Delete deletes the selected one, Ctrl+Z undoes, Enter copies"),
     ];
 }

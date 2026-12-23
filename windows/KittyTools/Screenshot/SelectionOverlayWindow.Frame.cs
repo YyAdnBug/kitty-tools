@@ -8,6 +8,7 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Text;
 using KittyTools.Core;
+using KittyTools.Infrastructure;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.Graphics.Canvas.Text;
@@ -76,7 +77,7 @@ internal sealed partial class SelectionOverlayWindow
         Math.Floor(pixels.X + 0.001) / _scale, Math.Floor(pixels.Y + 0.001) / _scale,
         Math.Ceiling(pixels.Right - 0.001) / _scale, Math.Ceiling(pixels.Bottom - 0.001) / _scale);
 
-    private static RectD Grown(RectD rect, double by) => new(rect.X - by, rect.Y - by, rect.Width + by * 2, rect.Height + by * 2);
+    internal static RectD Grown(RectD rect, double by) => new(rect.X - by, rect.Y - by, rect.Width + by * 2, rect.Height + by * 2);
 
     /// <summary>
     /// 描边中线夹进屏内 inset（线宽的一半，mac insideScreen）：贴着屏幕边的那几条边整条画在屏里。跨屏时不夹：那条边在隔壁屏上，
@@ -88,7 +89,7 @@ internal sealed partial class SelectionOverlayWindow
             Math.Max(rect.X, inset), Math.Max(rect.Y, inset),
             Math.Min(rect.Right, _screen.Width / _scale - inset), Math.Min(rect.Bottom, _screen.Height / _scale - inset));
 
-    private static Windows.Foundation.Rect ToRect(RectD rect) => new(rect.X, rect.Y, Math.Max(0, rect.Width), Math.Max(0, rect.Height));
+    internal static Windows.Foundation.Rect ToRect(RectD rect) => new(rect.X, rect.Y, Math.Max(0, rect.Width), Math.Max(0, rect.Height));
 
     private static Color Faded(Color color, double opacity)
         => Theme.Argb((byte)Math.Round(color.A * Math.Clamp(opacity, 0, 1)), color.R, color.G, color.B);
@@ -115,7 +116,7 @@ internal sealed partial class SelectionOverlayWindow
     /// （光标一动就整屏重画，放大镜每帧都要它）。
     /// ponytail: 近似，角上比真的模糊略方；要一模一样换 ShadowEffect（ClotheslineLayer 那样）。
     /// </summary>
-    private static void DrawSoftShadow(CanvasDrawingSession ds, RectD rect, double radius, double sigma, double drop, double alpha)
+    internal static void DrawSoftShadow(CanvasDrawingSession ds, RectD rect, double radius, double sigma, double drop, double alpha)
     {
         var color = Theme.Argb((byte)Math.Round(255 * Math.Clamp(alpha, 0, 1) / ShadowSteps.Length), 0, 0, 0);
         if (color.A == 0)

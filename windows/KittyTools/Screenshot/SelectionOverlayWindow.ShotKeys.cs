@@ -38,7 +38,7 @@ internal sealed partial class SelectionOverlayWindow
     /// 悬停提示：「名字（键）」（mac EditorToolbar.tip）；拷贝固定写 Enter，存储写存到哪、它的 ▾ 不写键（键在菜单里）；长截图第二行是 mac 没有
     /// 的两样：往上拼、自动滚。
     /// </summary>
-    private static string ShotTip(string tip, string shotId)
+    internal static string ShotTip(string tip, string shotId)
     {
         var stored = SettingsService.Current.ScreenshotKeys;
         string? Key(string id) => ShotKeys.Current(id, stored)?.Display;

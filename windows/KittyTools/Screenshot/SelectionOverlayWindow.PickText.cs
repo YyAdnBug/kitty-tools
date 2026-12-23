@@ -80,6 +80,17 @@ internal sealed partial class SelectionOverlayWindow
     /// 左边对齐，再按一下 ▾ 收起；label 是菜单的名字，entries 开的那一刻现取。
     /// </summary>
     private StackPanel CaretPair(Button body, Button caret, string label, Func<IReadOnlyList<HudMenu.Entry>> entries)
+        => CaretPair(body, caret, pair =>
+        {
+            EndSizeEditing(commit: true);
+            if (!ClosesMenu(label))
+            {
+                PresentMenu(label, entries(), FrameOf(pair), FrameOf(caret));
+            }
+        });
+
+    /// <summary>上面那一对的样子（长图标注窗口的存储也用）；open：点了 ▾，参数是这一对。</summary>
+    internal static StackPanel CaretPair(Button body, Button caret, Action<StackPanel> open)
     {
         body.Width = 30;
         caret.Width = 14;
@@ -93,19 +104,12 @@ internal sealed partial class SelectionOverlayWindow
         var pair = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 0 };
         pair.Children.Add(body);
         pair.Children.Add(caret);
-        caret.Click += (_, _) =>
-        {
-            EndSizeEditing(commit: true);
-            if (!ClosesMenu(label))
-            {
-                PresentMenu(label, entries(), FrameOf(pair), FrameOf(caret));
-            }
-        };
+        caret.Click += (_, _) => open(pair);
         return pair;
     }
 
     /// <summary>截图时的一个键现在的写法，清除了是空的。</summary>
-    private static string KeyOf(string shotId)
+    internal static string KeyOf(string shotId)
         => ShotKeys.Current(shotId, SettingsService.Current.ScreenshotKeys)?.Display ?? string.Empty;
 
     /// <summary>存储 ▾：存到设置里那个文件夹 / 另存为…（mac toggleSaveMenu）。</summary>

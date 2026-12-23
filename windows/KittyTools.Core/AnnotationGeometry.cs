@@ -512,11 +512,13 @@ public sealed record Annotation
     /// <summary>
     /// 选中时的调整手柄：矩形类四角 + 四条边的中点（边短于 EdgeHandleMinimum 的不给那条边的，PLAN-v18 S14 / mac 29655638），
     /// 线类两端；箭头、直线还有弧线中点（直的在弦中点），弦短于 32 DIP 的不给；荧光笔不弯；文字、序号、画笔只能拖动（空）。
+    /// zoom：长图标注里图缩着看的倍数，边按屏幕上的长短算（PLAN-v50，mac handles(zoom:)）。
     /// </summary>
-    public IReadOnlyList<(AnnotationHandle Handle, PointD Point)> Handles(double unit)
+    public IReadOnlyList<(AnnotationHandle Handle, PointD Point)> Handles(double unit, double zoom = 1)
     {
         if (IsBox)
         {
+            var minimum = EdgeHandleMinimum * unit / Math.Max(zoom, 0.01);
             var list = new List<(AnnotationHandle, PointD)>
             {
                 (AnnotationHandle.TopLeft, new PointD(Rect.X, Rect.Y)),
@@ -524,13 +526,13 @@ public sealed record Annotation
                 (AnnotationHandle.BottomLeft, new PointD(Rect.X, Rect.Bottom)),
                 (AnnotationHandle.BottomRight, new PointD(Rect.Right, Rect.Bottom)),
             };
-            if (Rect.Width >= EdgeHandleMinimum * unit)
+            if (Rect.Width >= minimum)
             {
                 list.Add((AnnotationHandle.Top, new PointD(Rect.MidX, Rect.Y)));
                 list.Add((AnnotationHandle.Bottom, new PointD(Rect.MidX, Rect.Bottom)));
             }
 
-            if (Rect.Height >= EdgeHandleMinimum * unit)
+            if (Rect.Height >= minimum)
             {
                 list.Add((AnnotationHandle.Left, new PointD(Rect.X, Rect.MidY)));
                 list.Add((AnnotationHandle.Right, new PointD(Rect.Right, Rect.MidY)));

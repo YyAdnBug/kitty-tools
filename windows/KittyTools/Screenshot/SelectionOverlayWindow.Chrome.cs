@@ -827,12 +827,15 @@ internal sealed partial class SelectionOverlayWindow
     }
 
     /// <summary>读屏播报（U10）：换工具、切到录屏、比例、尺寸。</summary>
-    private void Announce(string text)
+    private void Announce(string text) => Announce(_root, text);
+
+    /// <summary>从 element 播报一句（长图标注窗口也用）。</summary>
+    internal static void Announce(FrameworkElement element, string text)
     {
         try
         {
-            var peer = FrameworkElementAutomationPeer.FromElement(_root) ??
-                       FrameworkElementAutomationPeer.CreatePeerForElement(_root);
+            var peer = FrameworkElementAutomationPeer.FromElement(element) ??
+                       FrameworkElementAutomationPeer.CreatePeerForElement(element);
             peer?.RaiseNotificationEvent(
                 AutomationNotificationKind.ActionCompleted,
                 AutomationNotificationProcessing.ImportantMostRecent,

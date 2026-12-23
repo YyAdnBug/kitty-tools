@@ -110,10 +110,13 @@ internal sealed partial class SelectionOverlayWindow
     }
 
     /// <summary>一颗钮占着的地方（DIP）。</summary>
-    private RectD FrameOf(FrameworkElement element)
+    private RectD FrameOf(FrameworkElement element) => FrameOf(_root, element);
+
+    /// <summary>element 在 root 里占着的地方（长图标注窗口也用）。</summary>
+    internal static RectD FrameOf(UIElement root, FrameworkElement element)
     {
-        _root.UpdateLayout();
-        var at = element.TransformToVisual(_root).TransformPoint(default);
+        root.UpdateLayout();
+        var at = element.TransformToVisual(root).TransformPoint(default);
         return new RectD(at.X, at.Y, element.ActualWidth, element.ActualHeight);
     }
 

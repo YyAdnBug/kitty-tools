@@ -539,7 +539,7 @@ internal static class ShortcutsSheet
                 new(new[] { "Ctrl+方向键", "Alt+方向键" }, "那条边往外推 / 往里收"),
                 new(Shot("lastRegion"), "跳到上次截的区域"),
                 new(Shot("pickColor"), "复制放大镜里的色值"),
-                new(Shot("hideBars"), "隐藏 / 显示工具栏（连样式托盘、尺寸胶囊；拖工具栏左头的把手能挪开它）"),
+                new(Shot("hideBars"), "隐藏 / 显示工具栏（按住工具栏左头的把手能拖开，双击回原位）"),
                 new("Esc", "逐级退出：收下正在输入的文字、取消选中的标注、收起工具，最后退出截图"),
                 new("Ctrl+W", "退出截图"),
             }),
@@ -550,7 +550,7 @@ internal static class ShortcutsSheet
             new("Alt", "拖的时候按住：从中心往外画"),
             new("Ctrl+=", "Ctrl+-", "选中的标注加粗 / 变细（文字是换字号）"),
             new("滚轮", "指针在选中的标注上：加粗 / 变细"),
-            new("Ctrl+D", "复制选中的标注"),
+            new("Ctrl+D", "复制一份选中的标注（按住 Alt 拖动同样）"),
             new(new[] { "←", "→", "↑", "↓" }, "挪选中的标注 1 px，Shift 10 px"),
             new("Delete", "Backspace", "删除选中的标注"),
             new(new[] { Shot("undo"), Shot("redo"), "Ctrl+Shift+Z" }, "撤销 / 重做"),
@@ -602,21 +602,26 @@ internal static class ShortcutsSheet
             new("录音的快捷键", "录着时再按一次：停止并保存（设置里关了「立即开始」时第一下是待录）"),
         }),
 
-        // Screenshot/LongAnnotateWindow.cs（PLAN-v9 S12）。
-        new("screenshot", "长图标注", "capture", Glyphs.Edit, Array.Empty<string>(), new ShortcutEntry[]
+        // 标注窗口（长截图按「标注」、截图历史改标注，mac 的「标注」组）：Screenshot/LongAnnotateWindow.cs。
+        new("screenshot", "标注", "capture", Glyphs.Edit, Array.Empty<string>(), new ShortcutEntry[]
         {
-            // 键照截图时的键走（窗口按改过的键认，LongAnnotateWindow.cs，REVIEW R97：原来写死）
-            new("1–0", "选工具（再按一次收起）"),
-            new("Shift", "拖的时候按住：正方形 / 正圆、线吸到 45°"),
-            new("Delete", "删掉选中的标注"),
-            new(Shot("undo"), "撤销"),
-            new(Shot("redo"), "Ctrl+Shift+Z", "重做"),
+            // 键照截图时的键走（窗口按改过的键认，REVIEW R97：原来写死）
+            ShotKeys.ToolsAreDefault(SettingsService.Current.ScreenshotKeys)
+                ? new ShortcutEntry("1–0", "十种标注工具（再按一次收起）")
+                : new ShortcutEntry(Shot("rectangle"), Shot("spotlight"), "十种标注工具，各自的键见「截图 · 标注」（再按一次收起）"),
+            new("Delete", "删除选中的标注"),
+            new("Ctrl+D", "复制选中的标注"),
+            new("方向键", "移动选中的标注"),
+            new(new[] { Shot("undo"), Shot("redo"), "Ctrl+Shift+Z" }, "撤销 / 重做"),
+            new(Shot("crop"), "裁剪"),
+            new("空格", "按住拖动平移画面"),
+            new("Ctrl+0", "Ctrl+1", "适配 / 原始大小"),
+            new("Ctrl+=", "Ctrl+-", "放大 / 缩小"),
             new("Enter", Shot("copy"), "拷贝"),
             new(Shot("save"), "存储到截图文件夹"),
             new(Shot("saveAs"), "另存为…"),
-            new("空格", "按住拖动：平移"),
-            new("Ctrl+0", "Ctrl+1", "适合宽度 / 实际大小"),
-            new("Esc", "先收起工具；画过标注时按两下放弃"),
+            new(Shot("recognize"), "识字并拷贝"),
+            new("Esc", "收起工具 / 退出（画过要按两下）"),
         }),
 
         // Screenshot/ShotHistoryWindow.cs。
