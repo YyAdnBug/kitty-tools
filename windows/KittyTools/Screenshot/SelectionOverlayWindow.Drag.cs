@@ -25,6 +25,18 @@ internal sealed partial class SelectionOverlayWindow
     /// <summary>正拖着上面几样里的一样：放大镜不出（mac magnifierMoment）。</summary>
     private bool _draggingChrome;
 
+    /// <summary>--ui-snapshots：工具栏、尺寸胶囊拖到选区里面去（false：放回去）。</summary>
+    internal void ShowProbeDragged(bool on)
+    {
+        var area = _session.Selection;
+        _toolbarOrigin = on ? new PointD((area.X + (area.Width * 0.1)) / _scale, (area.Y + (area.Height * 0.6)) / _scale) : null;
+        _sizeOrigin = on ? new PointD((area.X + (area.Width * 0.1)) / _scale, (area.Y + (area.Height * 0.3)) / _scale) : null;
+        PositionToolbar();
+        UpdateStyleTray();
+        UpdateSizeCapsule();
+        _canvas.Invalidate();
+    }
+
     /// <summary>选区没了、重新框、选上次区域：拖开的都回到贴着选区。</summary>
     private void ForgetDragged()
     {

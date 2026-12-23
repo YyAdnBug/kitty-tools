@@ -539,6 +539,9 @@ internal static partial class UiSnapshotProbe
                     await File.WriteAllBytesAsync(Path.Combine(directory, "shot-history-original.png"), historyPng);
                 }
 
+                // PLAN-v50：不透明、涂黑、▾ 菜单、拖开、在图上选字
+                await RenderShotOverlayAsync(overlay, crop, directory);
+
                 // 第 5d 批：文字三种样式 × 三档（只截选区）；再依次在无底小号、描边中号、底色大号那条上打开输入框，和收下后的那张逐像素对着看
                 var texts = crop with { Top = (int)(height * 0.25) - 20, Bottom = (int)(height * 0.6) + 20 };
                 overlay.ShowProbeTexts(null);
@@ -564,6 +567,7 @@ internal static partial class UiSnapshotProbe
                 await Task.Delay(600);
                 await WindowShot.SaveAsync(overlay.Handle, Path.Combine(directory, "shot-record-bar.png"), chrome);
                 ScreenshotSession.FinishCurrent();
+                await RenderShotIdleAsync(directory);
             }
 
             // 角落缩略图：拿刚出的设置窗那张当截图内容（图里只有我们自己的界面）；落地后一张、悬停一张。
@@ -577,6 +581,7 @@ internal static partial class UiSnapshotProbe
                 await Task.Delay(400);
                 await WindowShot.SaveAsync(ScreenshotCard.HandleForProbe, Path.Combine(directory, "shot-card-hover.png"));
                 ScreenshotCard.CloseForProbe();
+                await RenderShotCardsAsync(await File.ReadAllBytesAsync(sample), directory);
 
                 // PLAN-v42：晾衣绳（截完图放哪的第三档）：同一张图记进截图历史、挂两张，等摆完，抓绳子和夹子那一层分层窗口、
                 // 后挂的那张卡（都出现在屏幕顶上），拍完全部取下。图片尺寸读 PNG 头。2026-12-12 核验时这一段先抓出了晾衣绳一收起就崩
@@ -850,6 +855,7 @@ internal static partial class UiSnapshotProbe
 
         try
         {
+            await RenderEmptyShotHistoryAsync(dark, directory);
             if (Paths.IsTestProfile && ShotHistory.Instance is { Items.Count: 0 })
             {
                 // 一条没有封面的录音：卡片画种类符号，顶上是「今天」分组标题。
@@ -981,7 +987,7 @@ internal static partial class UiSnapshotProbe
 
     private static async Task SafeRenderSettingsAsync(bool dark, string directory)
     {
-        if (!Wanted("settings") && !Wanted("settings-v28") && !Wanted("settings-sync") && !Wanted("settings-sync-settings") && !Wanted("settings-hotkeys-block") && !Wanted("settings-hotkeys-shot") && !Wanted("settings-sub") && !Wanted("settings-translate-add") && !Wanted("settings-shortcuts-sheet") && !Wanted("settings-launcher-files") && !Wanted("settings-about-full") && !Wanted("settings-v44"))
+        if (!Wanted("settings") && !Wanted("settings-v28") && !Wanted("settings-shot") && !Wanted("settings-sync") && !Wanted("settings-sync-settings") && !Wanted("settings-hotkeys-block") && !Wanted("settings-hotkeys-shot") && !Wanted("settings-sub") && !Wanted("settings-translate-add") && !Wanted("settings-shortcuts-sheet") && !Wanted("settings-launcher-files") && !Wanted("settings-about-full") && !Wanted("settings-v44"))
         {
             return;
         }
@@ -1283,6 +1289,8 @@ internal static partial class UiSnapshotProbe
                 settings.CloseInfoForProbe();
                 settings.OpenSubpageForProbe("general", null);
             }
+
+            await RenderShotSettingsAsync(settings, dark, directory);
 
             // PLAN-v12 第 3、5 批 / PLAN-v13 第 5 批：设置 › 状态屏、提醒、便签整页（真窗口的样子各拍一张上面一屏）。
             foreach (var page in new[] { "statusScreen", "reminders", "notes" })

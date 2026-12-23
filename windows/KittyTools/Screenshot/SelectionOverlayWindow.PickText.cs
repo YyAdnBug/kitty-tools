@@ -547,4 +547,16 @@ internal sealed partial class SelectionOverlayWindow
     }
 
     internal void CloseProbePickedText() => StopPickingText();
+
+    /// <summary>--ui-snapshots：开识字（translate：翻译）旁边那颗 ▾ 的菜单；null 收起。没有 ▾（没装识字组件）的不开。</summary>
+    internal void ShowProbeMenu(bool? translate)
+    {
+        DismissMenu();
+        if (translate is { } wanted && (wanted ? _translateButton : _recognizeButton)?.Parent is StackPanel { Children.Count: 2 } pair)
+        {
+            PresentMenu(
+                wanted ? T("翻译的方式") : T("识字的方式"), wanted ? TranslateEntries() : RecognizeEntries(),
+                FrameOf(pair), FrameOf((FrameworkElement)pair.Children[1]));
+        }
+    }
 }

@@ -279,9 +279,9 @@ internal sealed partial class SelectionOverlayWindow : Window
 
     /// <summary>
     /// --ui-snapshots（PLAN-v9 第 5b 批）：在选区里摆十种标注（弯箭头、实心椭圆、两个序号、聚光灯压暗、荧光笔、模糊马赛克），
-    /// 选中 selected 那一种、托盘跟着它，顶部提示一句「有标注时右键不清空」。只在合成的冻结帧上用。
+    /// 选中 selected 那一种、托盘跟着它，顶部提示一句「有标注时右键不清空」。option：选中的那条换成第几档样式。只在合成的冻结帧上用。
     /// </summary>
-    internal void ShowProbeAnnotations(AnnotationKind selected)
+    internal void ShowProbeAnnotations(AnnotationKind selected, int? option = null)
     {
         var area = _session.Selection;
         PointD At(double x, double y) => new(area.X + area.Width * x, area.Y + area.Height * y);
@@ -314,6 +314,13 @@ internal sealed partial class SelectionOverlayWindow : Window
             // PLAN-v18 S19：拖角改过大小的序号（直径 44）
             new Annotation { Kind = AnnotationKind.Counter, From = At(0.92, 0.18), Number = 12, Style = new AnnotationStyle(AnnotationPalette.Yellow, 2, 0) { Diameter = 44 } },
         };
+        if (option is { } picked)
+        {
+            annotations = annotations
+                .Select(annotation => annotation.Kind == selected ? annotation with { Style = annotation.Style with { Option = picked } } : annotation)
+                .ToArray();
+        }
+
         _document.Load(annotations);
         _document.SelectedId = annotations.First(annotation => annotation.Kind == selected).Id;
         PositionToolbar();
