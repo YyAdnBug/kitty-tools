@@ -8,7 +8,7 @@
 阿里云的签名另外用 Python 按同一套规则算过，两组测试向量一字不差。
 
 分支 `claude/win-v47-launch`（从 `claude/win-v47` 的 `d20f762e` 切）：`88fe1bfb` `dbb5f9f5`（规格）、`be043b80`（启动器：种类、打字、旧账）、`8c2db1d2`（搜索范围）、`7d299eca`（阿里云、色块）、
-`a6b91e2c`（盖回字号）、`d013a692`（在浮窗里看、单词走浮窗、新装默认）、`f263bc01`（原文框）、`76dd8409`（翻译日志）、`3a83ebab`（猫、字号、截图自检）、`a5bfb5a3` `9d56ff37`（再过一遍的收尾）、`9a59d7be`（启动器 Ctrl+K 的图标、色块、列表脚本行）、`9ae43c6f`（启动器的「更新到 x」），最后一个提交是这份方案。
+`a6b91e2c`（盖回字号）、`d013a692`（在浮窗里看、单词走浮窗、新装默认）、`f263bc01`（原文框）、`76dd8409`（翻译日志）、`3a83ebab`（猫、字号、截图自检）、`a5bfb5a3` `9d56ff37`（再过一遍的收尾）、`9a59d7be`（启动器 Ctrl+K 的图标、色块、列表脚本行）、`9ae43c6f` `4545f0fa`（启动器的「更新到 x」）、`ed43afc4`（复查转来的六条），最后一个提交是这份方案。
 
 交接 R257–R264（§3），手测 3530–3589（§4）。设置同步：**Shared +0、C 组 +0**（只多一个 `launcherFileFolders`，留在这台电脑、不导出不同步）；没有迁移（`Settings.Version`、`Schema.Steps` 没动），没有用临时热键号。
 mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/KittyTools/`，Windows 路径相对 `windows/KittyTools/`，`Core/` 指 `windows/KittyTools.Core/`。
@@ -52,6 +52,7 @@ mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/Kitty
 11. **卡片标题行高 20**（mac 18）：14 号字的一行要 19，18 会裁掉下伸的笔画。
 12. **用缓存的长译文停在开头。** mac 卡片刚出来时也停在开头；卡片已经在、下一段又正好用缓存时，会一下滚到最底下。Windows 两种都停在开头：整段一下子出来的，从头看更顺。大模型边写边出的照旧跟到底。
 13. **「从小放大」一处都没做**：calm 块统一定，它做完以后这一块的按钮自动跟上。
+14. **「重新翻译」转一圈用 0.6 秒、不回弹。** mac 是系统符号自带的旋转，没写时长；Windows 现成的曲线里不回弹的最长 0.34 秒，转一整圈太快、看不清。
 
 ## 3. 交接（要 Windows 那边做的）
 
@@ -67,10 +68,20 @@ mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/Kitty
   - Ctrl+K 的顺序和图标：「在终端中打开」归第一组；脚本的编辑、改别名、关掉接在打开后面；取消收藏、改别名、关掉这条命令、补全到搜索框、打开方式各用自己的图标。
   - 底栏的「更新到 x」和「检查更新」那一行（`9ae43c6f`，mac `UpdateBarHint`；log 块复查第 1、11、33 条里启动器这几处）：安装目录写不进去时写「到发布页下载 x」，点了开发布页，底栏那一枚悬停写原因，那一行写在副标题里（行上没有悬停说明，mac 也没有）；能换的悬停写「有新版本：下载并安装 x，装好自动重新打开」。
     点的时候不看 `AutoUpdater.IsBusy`：后台正下着时以前点了没反应，`StartAsync` 自己认得这种。log 块把 `IsBusy` 的意思改掉以后也不用再动。
+- **复查主界面那一块时转来的六条，都做了**（编号是那份复查里的）：
+  - 27 动作菜单的顺序：「在终端中打开」归第一组、脚本的编辑和改别名接在打开后面，上一段已经改了；这次 `ActionsFor` 末尾再按节稳定排一遍，以后加一项放错了先后，也不会把一节拆成两段。
+  - 28 勾着几个时（`Launcher/LauncherModel.cs` 的 `RunMany`、`ManyTitle`、`ActionsForMany`）：Enter 和单个一个分法——「find」里一起在资源管理器中显示、Ctrl+Enter 才是打开，别处反过来；底栏和 Ctrl+K 的字跟着对调，写成「打开 N 个」「在资源管理器中显示 N 个」「移到回收站」。
+    右键点在勾着的行上，出来的也是对这几个的动作（mac 一样），点别的行还是那一行的。
+  - 6 「延时截图」是时钟，「暂停录制 / 继续录制」是暂停。设置 › 快捷键里的这两个由 calm 块换了（`80f2689f`），两边是同一对图标。
+  - 26 「打开主界面」认「全部功能」「main window」。同一张表里比 mac 少的搜索词一起补了：延时截图（定时、倒计时）、暂停录制（暂停录屏、暂停录音…）、快速记一条和屏幕边缘的便签（便签、侧边）、保持唤醒（屏幕常亮、caffeine）、识字（QR）、暂停记录剪贴板（recording）。
+    单测 `L10nTests` 的白名单跟着加了五个词。
+  - 23 按住 Ctrl 滚动后马上松开，新露出来的行不再留着键帽（`Launcher/LauncherListView.cs`，先放进列表再露键帽）。
+  - 30 翻译卡片的「重新翻译」点一下图标转一圈（`Translate/TranslateCardView.cs`；共用的 `Shell/Motion.cs` 的 `RotateTo` 多一个可以不给的参数）。
 - **先核对**：`PlanV49LauncherTests` 和原有的 `LauncherMatchTests`、`AppNamesTests`、`SettingsIndexTests`、`SettingsDiscoverabilityTests`、`AppShortcutsTests`（里面有搜菜单项）全过——排序和命中的规则一条没改，只是少算几遍，挂了就是改坏了，别改期望值。
   `PanelFooter` 剪贴板、便签快速记一条、选状态的面板也在用，看一眼它们左边的字和按键提示有没有挪位。新起的 `PathFacts` 第一次还没看完时把路径都当成在着的文件，看完有变才重排一次。
   截图自检的 `glyphs` 那张里新用到的十个图标（E700 E751 E7AC E7FD E8D9 E94E EA86 EC32 ECE4 EDA2）都画得出来，不是方框、不是空白；Windows 10 上也看一遍（那边退到 Segoe MDL2 Assets，九个查过两套字体的表都有，EDA2 早就在用）。
-- **要你们做**：手测 3530–3537。
+- **要你们做**：手测 3530–3537。旧手测要跟着改的：**1961** 补一句「「find」里勾着几个时反过来：Enter 一起在资源管理器中显示，Ctrl+Enter 一起打开」；**1962** 里 Ctrl+K 的字改成「打开 N 个 / 在资源管理器中显示 N 个 / 复制路径 / 拷贝文件 / 复制终端写法的路径 / 移到回收站」；
+  **2395**、**2398** 里「把这 3 项移到回收站」「把这 N 项移到回收站」都改成「移到回收站」；**2994a** 补一句「「find」里右边是「在资源管理器中显示 1 个 ↩」」。
 
 ### R258 启动器：搜索范围
 - **改了什么**：名单 `App/Settings.Launch.cs` 的 `LauncherFileFolders`；规矩 `Core/FileScope.cs`（新）、`Core/FileSearchFilter.cs`（`IsExcluded` 多收一份名单）、`Core/FileSearchHints.cs`（一个都没搜到时说搜了哪些地方；整块加进来的盘不再说「不在索引里」）；
@@ -130,20 +141,20 @@ mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/Kitty
 ### R264 日志、截图自检、和别的块合并
 - **日志**：`launcher.execute`（种类、第几条、打了几个字）、`translate.start` / `translate.cached` / `translate.done` / `translate.failed`、`files.search` 多了 `scopes=`、`files.scope-busy`、`screenshot.overlay-word-to-panel`。前缀都是原来就有的，内容只有种类和数字。
 - **截图自检**：测试档里 `--ui-snapshots=<目录>`，只出这一块的设 `KITTY_SNAPSHOT_ONLY=launcher-,translate-,shot-translate,settings-launcher-files,settings-translate-add,glyphs`。新加的是 `launcher-actions-builtin`（内置命令按 Ctrl+K）、`settings-launcher-files-scope(-empty)`、`settings-translate-add-aliyun`、`translate-history-none`、`translate-history-nofavorites`、`translate-source-1/-2/-4/-9`（原文框 1、2、4、9 行）。
-- **合并**：2026-12-23 拿 `9ae43c6f` 和十个分支当时的头各模拟合并过一遍（calm `5e7c56b2`、camera `667c3ac1`、clip `94ad1571`、input `01d43064`、island `6f495dc1`、log `bca81f97`、settings `087c81d6`、shot `64d8ce02`、upload `491e9a04`、windows `1bdb4006`，底子 `64421181`），
-  `clip` `log` `upload` 和底子没有冲突，其余的这样取（照下面的取法解完，又用静态检查把合好的源码各查了一遍：变量重名、参数个数、命名空间、重名的成员、被另一块删掉却还在用的名字，都没有合完才冒出来的）：
+- **合并**：2026-12-23 拿 `ed43afc4` 和十个分支当时的头各模拟合并过一遍（calm `57f04f9d`、camera `c0a2d21a`、clip `97ffd88c`、input `007224cf`、island `72d1f199`、log `bca81f97`、settings `087c81d6`、shot `f70f92e3`、upload `491e9a04`、windows `1bdb4006`，底子 `64421181`），
+  `clip` `log` `upload` 和底子没有冲突，其余的这样取（照下面的取法解完，又用静态检查把合好的源码各查了一遍：变量重名、参数个数、命名空间、重名的成员、被另一块删掉却还在用的名字，都没有合完才冒出来的；`log` `settings` `upload` `windows` 上次查过以后没有新提交，这次只重看了冲突）：
   - `Core/L10n/L10nTable.cs`（`calm` `shot` `windows` `input` `island`）：`Parts()` 里各块加的行都留；`calm` 那行排最后（它自己的注释这么要求）。
   - `KittyTools.Tests/SettingsSyncTests.cs`（`island`）：只留本机的名单各加了一行，都留。
-  - `App/UiSnapshotProbe.cs`（`calm` `camera`）：图标码点表里各自加的都留，去掉 E9F5（`Glyphs.Process`，这一块改完没人用，常量也删了）；这一块、`calm`、`camera` 并完是 116 个，注释里的数写它。
+  - `App/UiSnapshotProbe.cs`（`calm` `camera`）：图标码点表里各自加的都留，去掉 E9F5（`Glyphs.Process`，这一块改完没人用，常量也删了）；这一块、`calm`、`camera` 并完是 118 个，注释里的数写它。
     别的块新用的图标（`clip` `shot` 的 E71C、`windows` 的窗口、`island` 的架子、`upload` 的上传）没加进这张表，合完顺手补上、个数重数。
   - `Shell/Glyphs.cs` 没有冲突，但 **`clip` 和 `shot` 都加了 `Filter`**（同一个 E71C），两块都合进来就编不过，留一个。`clip` 的 `Return`、`Unfavorite` 和这一块的 `ReturnKey`、`StarOff` 是同一个码点，不撞名，想并就并。
-  - `Launcher/LauncherPanel.xaml.cs` 文件头（`calm`）：用这一块的两行，「系统菜单」后面补上它的「（不带图标、不写键位，同 mac）」。
-  - `Translate/TranslateCardView.cs` 按钮那一段（`calm`）：读屏名、悬停提示用这一块的；两行图标透明度换成它的 `Motion.SwapGlyph(_copyIcon, copied ? Glyphs.Check : Glyphs.Copy);`。
-    它还说读屏名写在 `Grid` 上等于没写，要换成 `Shell/Ui/SpokenGroup`：这个文件里 `_host` 那一处合完可以换。
+  - `Launcher/LauncherPanel.xaml.cs` 文件头（`calm`）：用这一块的两行，「系统菜单」后面补上它的「（不带图标、不写键位，同 mac）」。右键勾着的行那一处两块改得一样，只有注释不同，留哪句都行。
+  - `Translate/TranslateCardView.cs` 按钮那一段（`calm`）：读屏名、悬停提示用这一块的；两行图标透明度换成它的 `Motion.SwapGlyph(_copyIcon, copied ? Glyphs.Check : Glyphs.Copy);`。构造函数里「重新翻译」转圈的那几行自动合得上。
   - `Screenshot/SelectionOverlayWindow.Translate.cs`（`shot`）：取它的（翻的时候只扫光、不写翻到第几段），最后的参数补成 `…, static (_, _) => { }, cts.Token, prefersPanel: TranslateCoordinator.PrefersPanel);`。漏了这个参数，单词就不会自动走浮窗。
   - `Core/SettingsIndex.cs` 的 `translate.services`（`settings`）：取它的（挪进「翻译服务」子页），搜索词补上「阿里云,阿里翻译,AccessKey」。
   - `Settings/SettingsWindow.Subpages.cs`（`settings`）：取它的，里面补一行 `("launcher", FileScopeSub) => Glyphs.Drive,`。
     `SettingsIndexTests` 里它列的子页名单补上 `("launcher", "fileScope")`。「＋ −」要挪到组标题右边（mac 是那样）的话，把 `ListEditBar(…)` 交给它给 `SettingsUi.Section` 新加的 `trailing`，下面那一行删掉。
+  - `Launcher/LauncherActions.cs`（`island`）：它在「打开主界面」上面加的「文件暂存」那一段留着，「打开主界面」那一行用这一块的（搜索词多了几个）。`calm` 并进来以后，`GlyphOf` 里的 `NoteDeck` 换成它新加的 `Glyphs.DockRight`，和快捷键页一样。
   - `Launcher/LauncherModel.cs` 两处（`windows`，它的方案 §3 写了同样的办法）：算脚本那一段取它的；留着这一块的 `var head = …`；最后一句写 `SwitcherRules.PlaceInLauncher(head, windows, menus, tail)`。「在文件里搜」照旧只看 `head`，不算窗口（mac 也是）。
   - `App/ShellLog.cs`（`log`，没有冲突、但要补）：只留本机的设置里加一行 `launcherFileFolders`，**只记个数、不记路径**。
   - `Shell/Ui/InputBox.cs`（`clip`）和这一块的 `Translate/InputRing.cs` 是同一圈焦点环的两份，合完让前者调后者，不急。
@@ -153,10 +164,11 @@ mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/Kitty
 ## 4. 手测（3530–3589，写法照 `HANDTEST.md`，进 `HANDTEST.md` 时放在「PLAN-v49」一节）
 
 **启动器：种类、底栏、打字（R257）**
-- [ ] 3530. Alt+Space 呼出：「常用」里应用那几行右边空着；命令、网址、文件、脚本照旧写种类。搜一个应用名 → 应用行右边空着，网页搜索那几行写「搜索」。打「延时」「新建提醒」「新建脚本」→ 行首是各自的彩色图标，不是灰底齿轮；「退出 Kitty Tools」是电源图标。
+- [ ] 3530. Alt+Space 呼出：「常用」里应用那几行右边空着；命令、网址、文件、脚本照旧写种类。搜一个应用名 → 应用行右边空着，网页搜索那几行写「搜索」。打「延时」「新建提醒」「新建脚本」→ 行首是各自的彩色图标，不是灰底齿轮；「延时截图」是时钟，录着屏时打「暂停」，「暂停录制」是暂停，和截图、录屏分得开；「退出 Kitty Tools」是电源图标。
 - [ ] 3531. ↑↓ 上下移动 → 底栏左边一直空着，右边「打开 ↩」「操作 Ctrl+K」跟着变。Ctrl+K › 收藏 → 左边冒出「✓ 已加入收藏」，过一会儿自己收掉。文件搜索里 Shift+↓ 勾两行 → 左边「已选 2 个 · 取消 Esc」。有新版本时左边是「更新到 x」，贴着和行图标同一条左边线，悬停写「有新版本：下载并安装 x，装好自动重新打开」；后台正下着时点它 → 出来下载进度。便携版放在 `C:\Program Files` 下面（没写权限）→ 写「到发布页下载 x」，悬停是原因，点了打开发布页；启动器打「检查更新」，那一行也写「到发布页下载 x」、后面跟着原因，Enter 打开发布页。
-  在「剪贴板历史」「截图」这样的内置命令上按 Ctrl+K，再点右键 → 两份菜单第一行前面都是个正常的图标，不是「F1 M…」一串字；「添加…插件」、`cb`、`fy`、菜单项那几行也一样。
-- [ ] 3532. 按住 Ctrl 不放 → 看得见的前九行（应用也算）右边都换成「Ctrl+1」…「Ctrl+9」，从上往下一行晚一点；松开 → 应用行回到空着，别的回到种类。
+  在「剪贴板历史」「截图」这样的内置命令上按 Ctrl+K → 第一行前面是个正常的图标，不是「F1 M…」一串字；「添加…插件」、`cb`、`fy`、菜单项那几行也一样。再点右键 → 同一份动作，前面没有图标（calm 块照 mac 去掉的，没并它之前是正常的图标）。
+  打「find 某个词」，Shift+↓ 勾三个 → 底栏右边「在资源管理器中显示 3 个 ↩」，Ctrl+K 头两行是「在资源管理器中显示 3 个 Enter」「打开 3 个 Ctrl+Enter」，按键和写的一样；空格开头搜的反过来。右键点勾着的行 → 同一份动作，点没勾的行 → 只对那一行。
+- [ ] 3532. 按住 Ctrl 不放 → 看得见的前九行（应用也算）右边都换成「Ctrl+1」…「Ctrl+9」，从上往下一行晚一点；松开 → 应用行回到空着，别的回到种类。按着 Ctrl 滚滚轮，新的行一露出来就松开，来回十几次 → 没有哪一行还留着键帽。
 - [ ] 3533. 开着讲述人 ↑↓ → 照旧念「计算器，应用」这样带种类的。再把下面四行存成「我的脚本」文件夹里的 `lst.ps1`（记事本里选「带有 BOM 的 UTF-8」，不然中文是乱码），启动器打「lst 空格」：
   ```powershell
   # @kitty.title 列表测试
@@ -169,7 +181,7 @@ mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/Kitty
 - [ ] 3534. 退出 Kitty Tools 再打开，放一分钟，呼出后连着快打「se」「set」「设置」→ 每个字马上出来，第一次搜到设置项时也不顿。录着屏或者 CPU 忙的时候再打一遍。
 - [ ] 3535. 慢慢打（一秒一个字）、慢慢删、用中文输入法一个词一个词上字 → 面板直接到新的高度，没有伸缩动画。停下来以后才到的行（前台程序的菜单项、汇率、外网地址）出来时，面板照常带动画长高。
 - [ ] 3536. 在启动器里打开过一个外接盘上的文件夹，拔掉盘，再呼出打字 → 不卡；那一行过几秒从「常用」里没了。插回来再呼出一次 → 回来了，图标是文件夹。
-- [ ] 3537. 设置窗左上角搜「原图」「jtfy」「an」→ 结果和 2948–2951 写的一样；英文界面搜「theme」「startup」也搜得到。
+- [ ] 3537. 设置窗左上角搜「原图」「jtfy」「an」→ 结果和 2948–2951 写的一样；英文界面搜「theme」「startup」也搜得到。启动器搜「全部功能」「main window」→ 有「打开主界面」；「定时」→「延时截图」；「便签」→ 有「快速记一条」「屏幕边缘的便签」。
 
 **启动器：旧账（R259）**
 - [ ] 3538. 开两个不同项目的 node（各占一个端口），启动器打「port」→ 两行副标题写着各自的项目文件夹（「node · PID 1234 · ~\code\site」）；打「port site」→ 只剩那一个。有窗口的程序占着端口时不写文件夹。行首是终端图标。端口号和「ip」查出来的地址，数字一样宽、字体和别的行一样。
@@ -228,7 +240,7 @@ mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/Kitty
 - [ ] 3581. 把浮窗拖矮，再打开历史 → 滚到底，最后一行完整；空着时猫也完整。列表一直铺到窗口底边。
 - [ ] 3582. 点进历史的搜索框 → 一圈强调色的细线和淡淡的光，点别处淡掉。指针停在「全部」上 → 提示「范围（Shift+Tab 切换）」。
 - [ ] 3583. 翻译一段带换行和缩进的字，看历史里那一行 → 中间是一个空格，没有大段空白。
-- [ ] 3584. 讲述人停在卡片右上角的按钮上 → 念「复制 XX 的译文」「朗读 XX 的译文」「收起 XX」，几张卡分得清。
+- [ ] 3584. 讲述人停在卡片右上角的按钮上 → 念「复制 XX 的译文」「朗读 XX 的译文」「收起 XX」，几张卡分得清。点「重新翻译」→ 图标顺时针转一整圈，看得清、不来回晃；没转完又点就接着转。关掉系统的动画效果 → 不转，照样重新翻译。
 - [ ] 3585. 自己加的 AI 服务打开「讲解外文句子」，翻一句外文，点喇叭 → 只读译文，不读下面的讲解。
 - [ ] 3586. 用大模型翻一篇长文，一直停在最底下 → 最后一段出来也跟到底。用百度这种一次出来的翻长文 → 停在开头，不往下跳。
 - [ ] 3587. 英文界面：顶栏两个语言写「Chinese」「Trad. Chinese」，点开的菜单里是全称。启动器、翻译浮窗、历史的字号和 mac 0.12.0 的截图并排看一遍。
@@ -266,6 +278,7 @@ mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/Kitty
 - 「启动器：文件搜索走 Windows 搜索的整个索引……」那一条接上：「设置里的「搜索范围」（PLAN-v49）另加的是不在索引里、或者平常不要的系统位置里的文件夹；不在索引里的每次现扫，最多 4 秒、20 万个条目，文件特别多时列不全。行尾写「没有另加的文件夹」/「另加了 N 个文件夹」（mac「只搜主目录」/「主目录和另加的 N 个文件夹」）；「＋」的窗口上没有说明文字（系统的窗口没有这一格）。名单里 USB 移动硬盘的文件夹多半画成文件夹符号（系统把它报成固定盘）」。
 
 - 「第 7 批：主界面和托盘菜单」里「脚本命令的格子一律是代码符号」改成「一律是终端符号」（mac 没写图标的脚本也是终端）。
+- 「文件的 Ctrl+K」（PLAN-v26 L2、L3）末尾「多选时在资源管理器里显示是一项开一个窗口」后面补一句「「find」里勾着几个按 Enter 也是」。几个一起打开的先后按列表里的（mac 按勾的先后）。
 
 **加上**（「长期例外」一节，新开「启动器与翻译（PLAN-v49）」）：
 - **只截到一个词时自动走浮窗**：只认单个词；mac 还认系统词典里有的两三个词的词组（ice cream），Windows 没有系统词典（**做不到**）。
@@ -279,7 +292,7 @@ mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/Kitty
 
 ## 7. 细节核对表
 
-规格里每一条细节对到代码。编号是规格的编号；Windows 一格写「文件 `名字`」，2026-12-23 逐个在 `9ae43c6f` 上核过名字都在。
+规格里每一条细节对到代码。编号是规格的编号；Windows 一格写「文件 `名字`」，2026-12-23 逐个在 `ed43afc4` 上核过名字都在。
 状态：**有**（Windows 原来就有）、**补了**（这一块写的）、**不跟**（写原因）、**不适用**。
 
 ### 19290123 A4 启动器不逐行写「应用」（mac `Launcher/LauncherPanelView.swift`）
@@ -460,6 +473,14 @@ mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/Kitty
 | 列表脚本的行：动词「打开」「粘贴」；右边「网址」「文件」；⌘↩ 和 ⌘C 各做什么 | `primaryAction`、`kindTitle`、`commandReturnAction`、`copyTitle` | `Launcher/LauncherModel.cs` `ListLine` | 补了 |
 | 自己的脚本：⌘↩ 显示它那个文件，⌘C 复制路径 | `commandReturnAction`、`copyTitle` | `Launcher/LauncherModel.cs` `OwnScript` | 补了 |
 | 动作菜单的分组：「在终端中打开」第一组；脚本的编辑、改别名、关掉接在打开后面；同一件事不列两遍 | `actions(for:)` | `Launcher/LauncherModel.cs` `ActionsFor` | 补了 |
+| 同一节的动作连在一起，只有节与节之间有分隔线 | `actions(for:)` 按 0 到 4 的先后加 | `Launcher/LauncherModel.cs` `OrderBy(action => action.Section)` | 补了 |
+| 勾着几个时：↩ 看第一个，find 一起显示、⌘↩ 一起打开，别处反过来 | `runChecked` | `Launcher/LauncherModel.cs` `RunMany` `RevealsMany` | 补了 |
+| 勾着几个时底栏和 ⌘K 的字：「打开 N 个」「在访达中显示 N 个」「移到废纸篓」 | `checkedPrimaryTitle`、`checkedActions` | `Launcher/LauncherModel.cs` `ManyTitle` `ActionsForMany`、`Launcher/LauncherPanel.xaml.cs` `UpdateFooter` | 补了 |
+| 右键点在勾着的行上是对那几个的动作 | `contextActions(for:)` | `Launcher/LauncherPanel.xaml.cs` `OnItemRightTapped` | 补了 |
+| 延时截图是计时器、暂停录制是暂停 | `HotKeyAction.symbol` | `Launcher/LauncherActions.cs` `GlyphOf` | 补了 |
+| 内置动作的中文搜索词：全部功能、定时、便签、屏幕常亮… | `LauncherItem.aliases` | `Launcher/LauncherActions.cs` `Items` | 补了 |
+| 松开修饰键，⌘1…⌘9 的键帽都收掉 | 跟着状态走 | `Launcher/LauncherListView.cs` `Realize` | 补了 |
+| 「重新翻译」点一下图标转一圈 | `symbolEffect(.rotate)` | `Translate/TranslateCardView.cs` `turns`、`Shell/Motion.cs` `RotateTo` | 补了 |
 | 底栏的「更新到 x」：原地换不了时「到发布页下载 x」、悬停写原因；能换的也有悬停说明 | `UpdateBarHint` | `Launcher/LauncherActions.cs` `UpdateTitle` `RunUpdate`、`Launcher/LauncherPanel.xaml.cs` `UpdateLink` | 补了 |
 | 「打开 Windows 搜索设置」那一行右边写「设置」 | `kindTitle` | `Core/PanelFooterText.cs` `SettingsTarget`；单测 `FooterNamesTheNewRows` | 补了 |
 | 列表脚本每一行自己的图标；自己过滤时认拼音、按匹配分排 | `resultRows`、`filtered` | 老缺口，不在这一轮的单子里（写进 `MAC-DIFF.md`） | 不跟（这一块） |
