@@ -439,7 +439,7 @@ internal sealed partial class LongAnnotateWindow
                 if (shift)
                 {
                     // Shift：锁在移动多的那个方向上
-                    (dx, dy) = Math.Abs(dx) > Math.Abs(dy) ? (dx, 0) : (0, dy);
+                    (dx, dy) = Math.Abs(dx) > Math.Abs(dy) ? (dx, 0.0) : (0.0, dy);
                 }
 
                 _document.Replace(grabbed.Offset(dx, dy));

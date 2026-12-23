@@ -134,10 +134,12 @@ internal static class CompressionService
                 ScreenshotCard.ShowFile(final, ShotKind.Video);
             }
 
-            NoticeHost.Show(
+            // 结果带压缩版的封面小图（mac 结果岛的前导小图）
+            NoticeHost.ShowWithImage(
                 T("已压缩"),
                 $"{Sizes.Text(original)} → {Sizes.Text(size)}",
                 CompressionRules.IsSmallEnough(original, size) ? NoticeTone.Normal : NoticeTone.Warning,
+                await VideoJobs.PosterAsync(final, gif: false),
                 NoticeActions.Reveal(final), NoticeActions.Open(final));
             return final;
         }
