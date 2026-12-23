@@ -3,6 +3,7 @@
 // 「快捷键 ›」下面按情况多一行：别的摆窗口工具也在跑（橙字，不写名字）；放大镜开着、或者键盘布局用 AltGr 打字，有键让给了它们
 // （mac 是让给旁白）。打开这一页、设置窗回到前台时看一次。Windows 不要授权，没有 mac 的「权限」组；挪不动管理员窗口在按的那一下说。
 using KittyTools.Core;
+using KittyTools.Infrastructure;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
