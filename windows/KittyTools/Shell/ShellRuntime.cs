@@ -2080,9 +2080,10 @@ internal sealed class ShellRuntime
             HotKeyBlocker.Refresh();
         }
 
-        // 保持唤醒的定时、屏幕熄不熄改了：当场重算（定时被改了引起的进出不说，KeepAwakeHost 自己认）
+        // 保持唤醒的定时、屏幕熄不熄、自动停（PLAN-v56）改了：当场重算（定时被改了引起的进出不说，KeepAwakeHost 自己认）
         var awake = SettingsService.Current.KeepAwakeSchedule + "|" + SettingsService.Current.KeepAwakeDisplay + "|" +
-                    string.Join(",", SettingsService.Current.KeepAwakeApps);
+                    SettingsService.Current.KeepAwakeStopOnLock + "|" + SettingsService.Current.KeepAwakeStopOnLowBattery + "|" +
+                    SettingsService.Current.KeepAwakeBatteryThreshold + "|" + string.Join(",", SettingsService.Current.KeepAwakeApps);
         if (awake != _awakeSignature)
         {
             _awakeSignature = awake;

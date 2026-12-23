@@ -5,6 +5,7 @@
 // - 启动器「awake 2小时」「保持唤醒 到18点」「awake 30m」「awake 无限期」：多久之后、几点都借提醒的解析（ReminderPhrase），
 //   时间以外只许剩下「到 / 直到 / 至 / until」这类连接词，别的字认不出就给 Invalid（不猜）。
 // - 剩多久的说法（托盘、启动器、设置页、轻提示同一句）。
+// - 自动停（PLAN-v56，照 mac KeepAwake.pause：71ee1c3a、57a57ac7）：锁屏、没接电源时开着节能模式、电量低于阈值，该不该停、为什么。
 // 星期的编号同 mac 的日历（1 = 周日 … 7 = 周六），存进 settings.json 的也是这个，和 mac 导出的写法一样。
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -235,6 +236,26 @@ public abstract record KeepAwakeParsed
     public sealed record Invalid : KeepAwakeParsed;
 }
 
+/// <summary>为什么自动停（mac KeepAwake.Pause）；mac 的「低电量模式」在 Windows 上是节能模式（24H2 之前叫节电模式）。</summary>
+public enum KeepAwakePauseKind
+{
+    Locked,
+    EnergySaver,
+    Battery,
+}
+
+/// <summary>自动停着：哪一种；电量低的带着设的那个百分比。</summary>
+public readonly record struct KeepAwakePause(KeepAwakePauseKind Kind, int Threshold = 0)
+{
+    /// <summary>提示、设置页、托盘里那句（「电量低于 20%」）。</summary>
+    public string Reason => Kind switch
+    {
+        KeepAwakePauseKind.Locked => T("锁屏了"),
+        KeepAwakePauseKind.EnergySaver => T("开着节能模式"),
+        _ => T("电量低于 {0}%", Threshold),
+    };
+}
+
 public static class KeepAwakePlan
 {
     /// <summary>托盘子菜单、设置页「开始」的几档（null = 无限期）。Title 存中文、显示时 T（PLAN-v37 §3）。</summary>
@@ -399,6 +420,59 @@ public static class KeepAwakePlan
         }
 
         return null;
+    }
+
+    // ---- 自动停（PLAN-v56，mac 全局优化 C1）
+
+    /// <summary>「电量低于」能选的几档（%）。</summary>
+    public static readonly int[] BatteryThresholds = { 10, 20, 30, 50 };
+
+    /// <summary>因为电量低停了以后，要回到阈值 + 这么多个百分点（或接上电源）才接着来：读数在阈值上下跳时不反复停开。</summary>
+    public const int BatteryHysteresis = 2;
+
+    /// <summary>存的阈值不在那几档里（导入的、手改过的 settings.json）按默认的 20。</summary>
+    public static int Threshold(int stored) => Array.IndexOf(BatteryThresholds, stored) >= 0 ? stored : 20;
+
+    /// <summary>
+    /// GetSystemPowerStatus 的三个字节 → 接没接电源、电量。没有电池（标志带 128；读不出来是 255，也带）、读不出电量（255）的给 null：
+    /// 电量、节能模式都不算，同 mac 没有内建电池的那些。接没接电源读不出来（255）当成接着：宁可不停。
+    /// </summary>
+    public static (bool Plugged, int Percent)? Power(byte acLine, byte batteryFlag, byte percent)
+    {
+        if ((batteryFlag & 128) != 0 || percent > 100)
+        {
+            return null;
+        }
+
+        return (acLine != 0, percent);
+    }
+
+    /// <summary>
+    /// 该不该停、为什么（mac KeepAwake.pause）：锁着屏（开着「锁屏后停」、而且是「屏幕也不熄」那一档时——屏幕照常熄时熄屏就可能自己锁屏，
+    /// 一锁就停等于白开）；没接电源时开着节能模式，或者电量低于阈值（开着「电量低时停」时；已经因为电量低停着的，要回到
+    /// 阈值 + BatteryHysteresis 才不算）。power 是 null = 没有电池：电量、节能模式都不算。
+    /// </summary>
+    public static KeepAwakePause? Pause(
+        bool locked, bool energySaver, (bool Plugged, int Percent)? power, bool displayOn,
+        bool stopOnLock, bool stopOnBattery, int threshold, bool pausedForBattery = false)
+    {
+        if (stopOnLock && displayOn && locked)
+        {
+            return new KeepAwakePause(KeepAwakePauseKind.Locked);
+        }
+
+        if (!stopOnBattery || power is null || power.Value.Plugged)
+        {
+            return null;
+        }
+
+        if (energySaver)
+        {
+            return new KeepAwakePause(KeepAwakePauseKind.EnergySaver);
+        }
+
+        var line = pausedForBattery ? threshold + BatteryHysteresis : threshold;
+        return power.Value.Percent < line ? new KeepAwakePause(KeepAwakePauseKind.Battery, threshold) : null;
     }
 }
 

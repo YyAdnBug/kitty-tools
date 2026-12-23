@@ -177,10 +177,6 @@ public static partial class L10nTable
             "Prevents sleep while on; with apps set, checks running apps every 5 seconds; otherwise runs nothing while off"),
 
         // ---- 睡眠关蓝牙 ----
-        ("电脑睡下去时关掉蓝牙：放进包里不会被蓝牙鼠标、键盘弄醒，睡着的电脑也不会抢走手机连着的耳机。接着外接显示器时不关；关机不管。开着盖子先睡着、之后才合上的那一次不关。醒来后蓝牙键盘鼠标、耳机要几秒到几十秒才重新连上。",
-            "Turns Bluetooth off when your PC sleeps, so Bluetooth mice and keyboards can’t wake it in a bag and a sleeping PC won’t grab the headphones connected to your phone. Not when an external display is connected; shutdown isn’t affected. Not when it went to sleep with the lid open and the lid was closed afterward. After waking, Bluetooth keyboards, mice, and headphones take a few to a few dozen seconds to reconnect."),
-        ("电脑睡下去时关掉蓝牙：放进包里不会被蓝牙鼠标、键盘弄醒，睡着的电脑也不会抢走手机连着的耳机。接着外接显示器时不关；关机不管。醒来后蓝牙键盘鼠标、耳机要几秒到几十秒才重新连上。",
-            "Turns Bluetooth off when your PC sleeps, so Bluetooth mice and keyboards can’t wake it in a bag and a sleeping PC won’t grab the headphones connected to your phone. Not when an external display is connected; shutdown isn’t affected. After waking, Bluetooth keyboards, mice, and headphones take a few to a few dozen seconds to reconnect."),
         ("开着盖子睡着时不关，蓝牙键盘鼠标照样能叫醒电脑", "Bluetooth stays on when your PC sleeps with the lid open, so Bluetooth keyboards and mice can still wake it"),
         ("每次睡眠都关：开着盖子时只能用电脑自己的键盘、触控板叫醒它", "Turns off at every sleep: with the lid open, only the built-in keyboard and touchpad can wake your PC"),
         ("这台电脑上没找到蓝牙：这个插件什么都不做", "No Bluetooth found on this PC, so this plugin does nothing"),

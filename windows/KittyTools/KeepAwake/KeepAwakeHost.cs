@@ -12,6 +12,13 @@
 //   进程快照（Toolhelp，一次一两毫秒）；名单空着时不拍。ponytail: 要更省再换成 RegisterShellHookWindow 的窗口建 / 毁消息触发。
 //   快照是全机的：只认跑在本会话里的（ProcessIdToSessionId，复查 A19：别的已登录用户开着的不算）。认出来的那个进程另盯着它退出
 //   （Process.Exited = 系统线程池上的 RegisterWaitForSingleObject，回 UI 线程再算），退出当场知道、不等下一个 5 秒；打不开它（权限）就照旧等 5 秒。
+// - 自动停（PLAN-v56，mac 71ee1c3a、57a57ac7；判断是纯函数 KeepAwakePlan.Pause）：锁屏（KeepAwakeStopOnLock，只在「屏幕也不熄」那一档算）、
+//   没接电源时开着节能模式或电量低于阈值（KeepAwakeStopOnLowBattery、KeepAwakeBatteryThreshold，有 2 个百分点的回差；没有电池的电脑
+//   不算）时停着（Paused）：手动那一段直接停掉（不会自己回来），定时和程序那两样先不保持唤醒、原因没了接着来。停的那一刻提示为什么；
+//   锁着屏时提示看不见，等解锁再说。新开一段时正赶上就不开、说为什么。
+//   锁没锁：锁屏 / 解锁的通知（WM_WTSSESSION_CHANGE）直接给，别的时候每次重算都现读一次（SessionLock，通知漏了也不卡住）。
+//   电源：接上 / 拔掉、电量变 1%、节能模式开关系统都会说（RegisterPowerSettingNotification + PBT_APMPOWERSTATUSCHANGE），
+//   来了就现读 GetSystemPowerStatus；都是有变化才来，不轮询。测试档里 KITTY_FAKE_BATTERY=<百分比> 当成没接电源的笔记本（台式机上核对用）。
 using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -59,8 +66,29 @@ internal static partial class KeepAwakeHost
     /// <summary>ByApp 那个进程：盯着它退出（只在 UI 线程上换）。</summary>
     private static System.Diagnostics.Process? _watched;
 
-    /// <summary>正在保持唤醒（手动的、定时的或因为某个程序开着）。</summary>
-    public static bool IsActive => _sessionEnd is not null || InSchedule || ByApp is not null;
+    /// <summary>自动停着（锁屏、节能模式、电量低，PLAN-v56）：这时定时、程序那两样也不保持唤醒；null = 没停。</summary>
+    public static KeepAwakePause? Paused { get; private set; }
+
+    /// <summary>正在保持唤醒（手动的、定时的或因为某个程序开着），而且没被自动停着。</summary>
+    public static bool IsActive => (_sessionEnd is not null || InSchedule || ByApp is not null) && Paused is null;
+
+    /// <summary>上一次读到的锁没锁（读不出来时照旧用它）。</summary>
+    private static bool _locked;
+
+    /// <summary>手动那一段是因为锁屏停的：锁着时提示看不见，解锁时再说。</summary>
+    private static bool _stoppedByLock;
+
+    /// <summary>听着的电源通知（Stop 时退掉）。</summary>
+    private static readonly List<IntPtr> PowerNotifications = new();
+
+    /// <summary>电量（1% 一档）、接没接电源、节能模式。最后那个是 24H2 起的新通知（文档标着预发布）：旧系统不认，注册不上就算了。</summary>
+    private static readonly Guid[] PowerSettings =
+    {
+        new("A7AD8041-B45A-4CAE-87A3-EECBB468A9E1"), // GUID_BATTERY_PERCENTAGE_REMAINING
+        new("5D3E9A59-E9D5-4B00-A6BD-FF34FF516548"), // GUID_ACDC_POWER_SOURCE
+        new("E00958C0-C213-4ACE-AC77-FECCED2EEEA5"), // GUID_POWER_SAVING_STATUS
+        new("550E8400-E29B-41D4-A716-446655440000"), // GUID_ENERGY_SAVER_STATUS
+    };
 
     public static bool IsIndefinite => _sessionEnd == DateTime.MaxValue;
 
@@ -71,9 +99,14 @@ internal static partial class KeepAwakeHost
 
     private static TimeZoneInfo Zone => TimeZoneInfo.Local;
 
-    /// <summary>「还剩 1 小时 12 分」「无限期」「定时 · 到 18:00」「没开」：托盘、启动器、设置页现在那一行。</summary>
+    /// <summary>「还剩 1 小时 12 分」「无限期」「定时 · 到 18:00」「暂停 · 电量低于 20%」「没开」：托盘、启动器、设置页现在那一行。</summary>
     public static string Status()
     {
+        if (Paused is { } pause && (InSchedule || ByApp is not null))
+        {
+            return T("暂停 · {0}", pause.Reason);
+        }
+
         var now = DateTime.UtcNow;
         if (_sessionEnd is { } end)
         {
@@ -114,7 +147,8 @@ internal static partial class KeepAwakeHost
 
         IsRunning = true;
         Evaluate(announcing: false);
-        Log.Info("keep-awake.start");
+        Listen();
+        Log.Info($"keep-awake.start power-notifications={PowerNotifications.Count} paused={Paused?.Kind}");
     }
 
     public static void Stop()
@@ -131,18 +165,89 @@ internal static partial class KeepAwakeHost
         }
 
         IsRunning = false;
+        StopListening();
         _lastSchedule = null;
         _lastApps = null;
         _sessionEnd = null;
         InSchedule = false;
         ByApp = null;
         _byAppExe = null;
+        Paused = null;
+        _stoppedByLock = false;
         _wake?.Stop();
         _appsTimer?.Stop();
         Unwatch();
         Apply(false);
         Changed?.Invoke();
         Log.Info("keep-awake.stop");
+    }
+
+    // ---- 自动停（PLAN-v56）
+
+    private static unsafe void Listen()
+    {
+        HiddenWindow.Message += OnMessage;
+        foreach (var setting in PowerSettings)
+        {
+            var guid = setting;
+            var handle = RegisterPowerSettingNotification((IntPtr)HiddenWindow.Hwnd.Value, &guid, 0 /* DEVICE_NOTIFY_WINDOW_HANDLE */);
+            if (handle != IntPtr.Zero)
+            {
+                PowerNotifications.Add(handle);
+            }
+        }
+    }
+
+    private static void StopListening()
+    {
+        HiddenWindow.Message -= OnMessage;
+        foreach (var handle in PowerNotifications)
+        {
+            UnregisterPowerSettingNotification(handle);
+        }
+
+        PowerNotifications.Clear();
+    }
+
+    private static void OnMessage(uint message, Windows.Win32.Foundation.WPARAM wParam, Windows.Win32.Foundation.LPARAM lParam)
+    {
+        if (message == 0x02B1 /* WM_WTSSESSION_CHANGE */)
+        {
+            // 7 = 锁屏、8 = 解锁；别的（切走 / 切回用户、远程连上断开）现读一次
+            bool? locked = wParam.Value == 7 ? true : wParam.Value == 8 ? false : null;
+            Evaluate(lockedNow: locked);
+        }
+        else if (message == 0x0218 /* WM_POWERBROADCAST */ && wParam.Value is 0x0A or 0x8013 /* PBT_APMPOWERSTATUSCHANGE、PBT_POWERSETTINGCHANGE */)
+        {
+            // 电量每变 1% 来一次：没引起变化就不让托盘、设置页跟着重画
+            Evaluate(quiet: true);
+        }
+    }
+
+    /// <summary>此刻该不该停（现读设置、电池和节能模式；锁没锁用 _locked）。</summary>
+    private static KeepAwakePause? CurrentPause()
+    {
+        var settings = SettingsService.Current;
+        var (power, saver) = ReadPower();
+        return KeepAwakePlan.Pause(_locked, saver, power, settings.KeepAwakeDisplay, settings.KeepAwakeStopOnLock, settings.KeepAwakeStopOnLowBattery,
+            KeepAwakePlan.Threshold(settings.KeepAwakeBatteryThreshold), Paused?.Kind == KeepAwakePauseKind.Battery);
+    }
+
+    private static unsafe ((bool Plugged, int Percent)? Power, bool Saver) ReadPower()
+    {
+        if (Paths.IsTestProfile && int.TryParse(Environment.GetEnvironmentVariable("KITTY_FAKE_BATTERY"), out var fake))
+        {
+            return ((false, fake), false);
+        }
+
+        // SYSTEM_POWER_STATUS：接没接电源、电池标志、电量、省电开没开各一个字节，后面两个 DWORD 是还能用多久（不看）
+        var status = stackalloc byte[12];
+        if (GetSystemPowerStatus(status) == 0)
+        {
+            return (null, false);
+        }
+
+        return (KeepAwakePlan.Power(status[0], status[1], status[2]), status[3] == 1);
     }
 
     // ---- 手动的一段
@@ -152,6 +257,15 @@ internal static partial class KeepAwakeHost
     {
         if (!IsRunning)
         {
+            return;
+        }
+
+        // 锁着、电量低、开着节能模式时不开：开了也会马上停，说清为什么、去哪里改
+        _locked = SessionLock.IsLocked() ?? _locked;
+        if (CurrentPause() is { } pause)
+        {
+            NoticeHost.Show(T("没有开始保持唤醒"), T("{0} · 在保持唤醒设置里能改", pause.Reason), NoticeTone.Normal);
+            Log.Info($"keep-awake.begin-refused reason={pause.Kind}");
             return;
         }
 
@@ -194,17 +308,18 @@ internal static partial class KeepAwakeHost
     /// <summary>
     /// 看手动那段到点了没、在不在时段里，让电源请求跟上；排下一次要变的时刻。announcing：这次进出时段要不要说——定时被改了引起的不说
     /// （人正看着设置页），开始时那一下不说；手动那段到点总要说（不是人点的）。醒来、改时间、设置变了都调它。
-    /// quiet：每 5 秒看一眼程序的那一下——什么都没变就不发 Changed（mac「变了才写」：不然托盘、主界面每 5 秒重排一遍，
-    /// 设置页「开始」那个下拉每 5 秒重建、开着的菜单被关掉）。
+    /// quiet：每 5 秒看一眼程序、电量变了的那一下——什么都没变就不发 Changed（mac「变了才写」：不然托盘、主界面每 5 秒重排一遍，
+    /// 设置页「开始」那个下拉每 5 秒重建、开着的菜单被关掉）。lockedNow：锁屏 / 解锁的通知来的那一下直接给；别的时候现读。
     /// </summary>
-    public static void Evaluate(bool announcing = true, bool quiet = false)
+    public static void Evaluate(bool announcing = true, bool quiet = false, bool? lockedNow = null)
     {
         if (!IsRunning)
         {
             return;
         }
 
-        var before = (_sessionEnd, InSchedule, ByApp);
+        _locked = lockedNow ?? SessionLock.IsLocked() ?? _locked;
+        var before = (_sessionEnd, InSchedule, ByApp, Paused);
         var now = DateTime.UtcNow;
         var plan = Schedule;
         var edited = _lastSchedule is null || !_lastSchedule.Equals(plan);
@@ -227,9 +342,38 @@ internal static partial class KeepAwakeHost
             expired = true;
         }
 
-        if (expired)
+        // 自动停：手动那段直接停掉；定时、程序那两样先不保持唤醒，原因没了接着来
+        var pause = CurrentPause();
+        var wasActive = IsActive; // Paused 还是上一次的
+        var newlyPaused = pause is not null && pause != Paused;
+        Paused = pause;
+        if (_stoppedByLock && !_locked)
+        {
+            _stoppedByLock = false;
+            NoticeHost.Show(T("锁屏时停了保持唤醒"), T("要接着保持唤醒就再开一次"), NoticeTone.Normal);
+        }
+
+        if (newlyPaused && pause is { } reason)
+        {
+            var hadSession = _sessionEnd is not null;
+            _sessionEnd = null;
+            Log.Info($"keep-awake.auto-stop reason={reason.Kind} session={hadSession}");
+            if (reason.Kind == KeepAwakePauseKind.Locked)
+            {
+                _stoppedByLock |= hadSession;
+            }
+            else if (announcing && (wasActive || expired))
+            {
+                NoticeHost.Show(T("已停止保持唤醒"), reason.Reason, NoticeTone.Normal);
+            }
+        }
+        else if (expired)
         {
             NoticeHost.Show(T("保持唤醒到点了"), AfterSession(now), NoticeTone.Normal);
+        }
+        else if (pause is not null)
+        {
+            // 停着：进出时段、程序开关都不说（没在保持唤醒）
         }
         else if (announcing && enteredOrLeft && !edited && _sessionEnd is null && app is null)
         {
@@ -278,7 +422,7 @@ internal static partial class KeepAwakeHost
             _wake.Start();
         }
 
-        if (!quiet || before != (_sessionEnd, InSchedule, ByApp))
+        if (!quiet || before != (_sessionEnd, InSchedule, ByApp, Paused))
         {
             Changed?.Invoke();
         }
@@ -468,4 +612,13 @@ internal static partial class KeepAwakeHost
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool ProcessIdToSessionId(uint processId, out uint sessionId);
+
+    [LibraryImport("kernel32.dll")]
+    private static unsafe partial int GetSystemPowerStatus(byte* status);
+
+    [LibraryImport("user32.dll")]
+    private static unsafe partial IntPtr RegisterPowerSettingNotification(IntPtr recipient, Guid* setting, uint flags);
+
+    [LibraryImport("user32.dll")]
+    private static partial int UnregisterPowerSettingNotification(IntPtr handle);
 }

@@ -1175,11 +1175,15 @@ internal static partial class UiSnapshotProbe
                 settings.RebuildForProbe();
                 await Task.Delay(500);
                 await ShootSettingsWindowAsync(settings, "settings-sub-keepawake", dark, directory);
+                // 自动停（PLAN-v56）只在内存里关掉一会儿：电量低、锁着屏的机器上不然开不了
+                var (stopOnLock, stopOnBattery) = (SettingsService.Current.KeepAwakeStopOnLock, SettingsService.Current.KeepAwakeStopOnLowBattery);
+                SettingsService.Current.KeepAwakeStopOnLock = SettingsService.Current.KeepAwakeStopOnLowBattery = false;
                 KeepAwakeHost.Begin(DateTime.UtcNow.AddMinutes(30), "30 分钟");
                 await Task.Delay(400);
                 await ShootSettingsWindowAsync(settings, "settings-sub-keepawake-on", dark, directory);
                 Log.Info($"ui-snapshots keep-awake active={KeepAwakeHost.IsActive} status={KeepAwakeHost.Status()}");
                 KeepAwakeHost.End();
+                (SettingsService.Current.KeepAwakeStopOnLock, SettingsService.Current.KeepAwakeStopOnLowBattery) = (stopOnLock, stopOnBattery);
                 SettingsService.Current.Features = features;
                 SettingsService.Current.KeepAwakeSchedule = schedule;
                 SettingsService.Save();
@@ -1497,6 +1501,8 @@ internal static partial class UiSnapshotProbe
                 settings.ShowPage(welcome: false, "about");
                 await RenderWindowAsync(settings, "settings-about-full", dark, directory);
             }
+
+            await ShootInputPagesAsync(settings, dark, directory);
 
             // PLAN-v44 核验：剪贴板「高级…」表单（搜索落到高级里的一行时它自己开）、提醒全删掉时的探头猫、平滑滚动页的演示舞台、
             // 欢迎引导。表单、猫、舞台在合成器上，只拍真窗口。只在测试档改提醒，拍完换回去

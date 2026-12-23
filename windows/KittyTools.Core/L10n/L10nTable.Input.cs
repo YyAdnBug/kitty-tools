@@ -49,5 +49,18 @@ public static partial class L10nTable
         // 英文搜索词：mac 那一串说的是 Option / Control
         ("search.smoothScroll.optionKey", "Modifier,Alt,Fast scrolling,Precise scrolling,Slow"),
         ("search.smoothScroll.controlKey", "Modifier,Win,Windows key,Fast scrolling,Precise scrolling,Slow"),
+
+        // ---- 保持唤醒「自动停」
+        ("开着节能模式", "energy saver is on"),
+        ("没接电源时，开着节能模式也停", "On battery power; also stops when energy saver is on"),
+        ("停的时候会提示为什么。手动开的那一段停了就不再回来；定时、App 开着时的那两样只是先停着，解锁、接上电源后接着保持唤醒。屏幕照常熄时熄屏就可能自己锁屏，所以锁屏只在「屏幕也不熄」开着时才停。因为电量低停了的，电量回到比设的高 2 个百分点或接上电源才接着来。节能模式在早一点的 Windows 里叫节电模式。合上笔记本的盖子照样会睡（看 设置 › 系统 › 电源 里「合上盖子时」），保持唤醒管不了。",
+            "When it stops, a notice tells you why. A session you started yourself doesn’t come back; Schedule and While These Apps Are Open only pause, and keep your PC awake again after you unlock it or plug in power. When the display is allowed to sleep, it may lock the screen on its own, so screen locking only counts while “Display stays on” is turned on. After stopping for low battery, Keep Awake resumes once the battery is 2 percentage points above the level you set or you plug in power. On earlier versions of Windows, energy saver is called battery saver. Closing a laptop’s lid still makes it sleep (see “When I close the lid” in Settings › System › Power); Keep Awake can’t change that."),
+        ("search.keepAwake.lowBattery", "battery,energy saver,battery saver,power saving,auto stop"),
+
+        // ---- 睡眠关蓝牙：醒来以后谁自己连回来
+        ("电脑睡下去时关掉蓝牙：放进包里不会被蓝牙鼠标、键盘弄醒，睡着的电脑也不会抢走手机连着的耳机。接着外接显示器时不关；关机不管。开着盖子先睡着、之后才合上的那一次不关。醒来后，蓝牙键盘、鼠标自己连回来，要几秒到几十秒；耳机、音箱连不连由系统决定，Kitty Tools 不去连。",
+            "Turns Bluetooth off when your PC goes to sleep, so Bluetooth mice and keyboards can’t wake it in a bag, and a sleeping PC won’t take over headphones connected to your phone. Bluetooth stays on with an external display connected; shutting down isn’t affected. If your PC falls asleep with the lid open and you close it later, Bluetooth stays on that time. After wake, Bluetooth keyboards and mice reconnect on their own, which can take from a few seconds to about a minute; whether headphones and speakers reconnect is up to Windows, and Kitty Tools doesn’t connect them."),
+        ("电脑睡下去时关掉蓝牙：放进包里不会被蓝牙鼠标、键盘弄醒，睡着的电脑也不会抢走手机连着的耳机。接着外接显示器时不关；关机不管。醒来后，蓝牙键盘、鼠标自己连回来，要几秒到几十秒；耳机、音箱连不连由系统决定，Kitty Tools 不去连。",
+            "Turns Bluetooth off when your PC goes to sleep, so Bluetooth mice and keyboards can’t wake it in a bag, and a sleeping PC won’t take over headphones connected to your phone. Bluetooth stays on with an external display connected; shutting down isn’t affected. After wake, Bluetooth keyboards and mice reconnect on their own, which can take from a few seconds to about a minute; whether headphones and speakers reconnect is up to Windows, and Kitty Tools doesn’t connect them."),
     ];
 }

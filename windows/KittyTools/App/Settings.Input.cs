@@ -28,7 +28,7 @@ internal sealed partial class Settings
     /// <summary>锁屏后停（默认开；只在「屏幕也不熄」开着时起作用）。</summary>
     public bool KeepAwakeStopOnLock { get; set; } = true;
 
-    /// <summary>没接电源、电量低于 KeepAwakeBatteryThreshold 或开着省电模式时停（默认开；没有电池的电脑不看）。</summary>
+    /// <summary>没接电源、电量低于 KeepAwakeBatteryThreshold 或开着节能模式时停（默认开；没有电池的电脑不看）。</summary>
     public bool KeepAwakeStopOnLowBattery { get; set; } = true;
 
     /// <summary>电量低于百分之几算低（10 / 20 / 30 / 50，默认 20；别的按 20）。</summary>
