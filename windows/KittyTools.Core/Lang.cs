@@ -130,6 +130,14 @@ public static partial class Langs
     /// <summary>界面上显示的语言名（跟界面语言，PLAN-v37 C：英文界面写 Japanese）；Title 是中文原文，给提示词用、不翻。</summary>
     public static string DisplayTitle(this Lang lang) => T(lang.Title());
 
+    /// <summary>翻译浮窗顶栏胶囊里的语言名（mac Lang.shortTitle）：英文的简繁中文太长（Simplified Chinese 把胶囊撑满），用短说法；别的同上。</summary>
+    public static string ShortTitle(this Lang lang) => lang switch
+    {
+        Lang.ZhHans => L10n.Id("lang.short.zhHans", "简体中文"),
+        Lang.ZhHant => L10n.Id("lang.short.zhHant", "繁体中文"),
+        _ => lang.DisplayTitle(),
+    };
+
     public static string Title(this Lang lang) => lang switch
     {
         Lang.ZhHans => "简体中文",

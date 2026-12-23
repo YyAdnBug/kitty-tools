@@ -19,5 +19,7 @@ public static partial class L10nTable
             "↩ Open Search Settings to add them to the index, or add them in Settings › Launcher › Search Scope"),
         // ---- 翻译：阿里云（T1；别的句子 mac 都有）
         ("这台电脑的时间不准，校准后再试", "This PC’s clock is off. Correct it and try again."),
+        // ---- 翻译历史：「全部 / 收藏」胶囊的悬停提示
+        ("范围（Shift+Tab 切换）", "Scope (Shift+Tab to switch)"),
     ];
 }

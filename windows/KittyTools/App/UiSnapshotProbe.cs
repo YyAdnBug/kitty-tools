@@ -890,6 +890,7 @@ internal static partial class UiSnapshotProbe
                      {
                          "translate-empty", "translate-running", "translate-done", "translate-truncated", "translate-word", "translate-explain",
                          "translate-collapsed", "translate-history", "translate-history-menu",
+                         "translate-history-none", "translate-history-nofavorites", "translate-source-1", "translate-source-2", "translate-source-4", "translate-source-9",
                      })
             {
                 if (!Wanted(state))
@@ -1476,6 +1477,8 @@ internal static partial class UiSnapshotProbe
                     }
                 }
             }
+
+            await ShootSettingsV49Async(settings, dark, directory);
 
             // PLAN-v16 L1 / V12：设置 › 启动器滚到底（使用记录的「空搜索框里列出常用」）。
             settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 1500));

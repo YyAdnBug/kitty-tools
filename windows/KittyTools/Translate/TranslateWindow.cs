@@ -38,6 +38,12 @@ internal sealed partial class TranslateWindow : Window
     private const int MinWidthDip = 360;
     private const double EmptyHeight = 200;
 
+    /// <summary>带符号的空状态四周留白（mac emptyStateInset）；还没翻译时是猫趴在底边，底下不留（EmptyState.WithCat 自己留左右和上）。</summary>
+    private const double EmptyInset = 20;
+
+    /// <summary>结果区底下留的那一点（卡片、空状态）。</summary>
+    private const double ResultsBottom = 2;
+
     /// <summary>窗口边框（量出来的内容高再加它才是外框）。</summary>
     private const double FrameDip = 8;
 
@@ -162,7 +168,7 @@ internal sealed partial class TranslateWindow : Window
             MinHeight = 0,
             MinWidth = 0,
             Padding = new Thickness(10, 0, 10, 0),
-            FontSize = 12,
+            FontSize = Theme.Size.Caption,
             FontWeight = FontWeights.Medium,
             CornerRadius = new CornerRadius(11),
             BorderThickness = new Thickness(0),
@@ -386,7 +392,8 @@ internal sealed partial class TranslateWindow : Window
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             IsTabStop = false,
         };
-        _emptyHost = new Grid { Height = EmptyHeight, Padding = new Thickness(20) };
+        // 铺满结果区：猫趴在浮窗的底边（浮窗的高按 EmptyHeight 算，MeasureHeights）
+        _emptyHost = new Grid();
         _history = new TranslateHistoryView(
             entry =>
             {
@@ -399,8 +406,10 @@ internal sealed partial class TranslateWindow : Window
             hold => _holdOpen += hold ? 1 : -1)
         {
             Visibility = Visibility.Collapsed,
+            // 历史一直铺到浮窗底边：底下那一点只给卡片和空状态留（mac .padding(.bottom, showsHistory ? 0 : 2)）
+            Margin = new Thickness(0, 0, 0, -ResultsBottom),
         };
-        var results = new Grid { Margin = new Thickness(0, 10, 0, 2) };
+        var results = new Grid { Margin = new Thickness(0, 10, 0, ResultsBottom) };
         results.Children.Add(_cardsScroll);
         results.Children.Add(_emptyHost);
         results.Children.Add(_history);
@@ -1070,8 +1079,8 @@ internal sealed partial class TranslateWindow : Window
         var shownTarget = target ?? _coordinator.Target;
         // 窄的时候两个胶囊一起收掉「自动」小字（PLAN-v41 复查 C5，mac ViewThatFits：先摆带「自动」的那一排、量一下放不放得下，
         // 放不下才换不带的；只收一个会让它看着像固定语言）。原来是按宽度估（不到 400 就不带）
-        var sourceTitle = shownSource?.DisplayTitle() ?? T("自动检测");
-        var targetTitle = shownTarget?.DisplayTitle() ?? T("自动");
+        var sourceTitle = shownSource?.ShortTitle() ?? T("自动检测");
+        var targetTitle = shownTarget?.ShortTitle() ?? T("自动");
         var sourceAuto = source is null && shownSource is not null;
         var targetAuto = target is null && shownTarget is not null;
         // 流式时每来一段字都走到这里：语言、宽、复制即译胶囊都没变就用上次量的结果，不来回重建胶囊
@@ -1092,7 +1101,7 @@ internal sealed partial class TranslateWindow : Window
     }
 
     /// <summary>
-    /// 顶栏左边那一格放不放得下语言那一排（按眼下的胶囊量）：顶栏宽 = 浮窗宽 − 左右 12，减掉复制即译胶囊（露着时）、图钉和「⋯」、两道列间距。
+    /// 顶栏左边那一格放不放得下语言那一排（按眼下的胶囊量）：顶栏宽 = 窗口里面的宽 − 左右 12，减掉复制即译胶囊（露着时）、图钉和「⋯」、两道列间距。
     /// </summary>
     private bool LanguagesFit()
     {
@@ -1106,7 +1115,7 @@ internal sealed partial class TranslateWindow : Window
             badge = _copyBadge.DesiredSize.Width;
         }
 
-        var room = _widthDip - 24 - badge - _tools.DesiredSize.Width - 2 * _topBar.ColumnSpacing;
+        var room = ContentWidth - 24 - badge - _tools.DesiredSize.Width - 2 * _topBar.ColumnSpacing;
         return _languages.DesiredSize.Width <= room;
     }
 
@@ -1618,7 +1627,7 @@ internal sealed partial class TranslateWindow : Window
         if (mode.StartsWith("notice:", StringComparison.Ordinal))
         {
             var notice = EmptyState.Create(Glyphs.Info, mode["notice:".Length..], string.Empty);
-            notice.Padding = new Thickness(0);
+            notice.Padding = new Thickness(EmptyInset);
             return notice;
         }
 
@@ -1629,8 +1638,7 @@ internal sealed partial class TranslateWindow : Window
             var panel = mode == "none"
                 ? EmptyState.Create(Glyphs.Translate, T("没有启用的翻译服务"), string.Empty)
                 : EmptyState.Create(Glyphs.Dictionary, T("启用的服务只能查单词"), T("翻译句子要再启用一个翻译服务"));
-            // 结果区四周已经留了 20（mac EmptyState 自己不留边）
-            panel.Padding = new Thickness(0);
+            panel.Padding = new Thickness(EmptyInset);
             // 主按钮是强调色胶囊（PLAN-v41 样式对齐，mac BrandButtonStyle），不是系统的方角强调色按钮
             var open = new Button
             {
@@ -1658,31 +1666,28 @@ internal sealed partial class TranslateWindow : Window
             return panel;
         }
 
-        var empty = EmptyState.Create(Glyphs.Translate, T("划词、截图或输入后开始翻译"), string.Empty);
-        empty.Padding = new Thickness(0);
-        // 三行快捷键之间 6（mac TranslatePanelView 空状态）
+        // 还没翻译：不画符号，猫趴在浮窗底边（mac 界面做减法 C2）；三行快捷键之间 6
         var rows = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
-        empty.Children.Add(rows);
         foreach (var action in new[] { HotKeyActions.SelectionTranslate, HotKeyActions.ScreenshotTranslate, HotKeyActions.InputTranslate })
         {
             var row = new Grid { Width = 200 };
             row.Children.Add(new TextBlock
             {
                 Text = T(SettingsDefaults.Find(action)?.DisplayName ?? action),
-                FontSize = 12,
+                FontSize = Theme.Size.Body,
                 Foreground = Theme.SecondaryText(),
                 VerticalAlignment = VerticalAlignment.Center,
             });
             var shortcut = HotKeyManager.FormatFor(action);
             FrameworkElement keys = shortcut == "未设置" || shortcut == T("未设置")
-                ? new TextBlock { Text = T("未设置"), FontSize = 12, Foreground = Theme.TertiaryText() }
+                ? new TextBlock { Text = T("未设置"), FontSize = Theme.Size.Body, Foreground = Theme.TertiaryText() }
                 : (FrameworkElement)KeyCap.Combo(shortcut.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
             keys.HorizontalAlignment = HorizontalAlignment.Right;
             row.Children.Add(keys);
             rows.Children.Add(row);
         }
 
-        return empty;
+        return EmptyState.WithCat(T("划词、截图或输入后开始翻译"), rows);
     }
 
     /// <summary>卡片和会话里的卡对上（按服务 id；没变就原地更新，不重建）。</summary>
@@ -1833,12 +1838,15 @@ internal sealed partial class TranslateWindow : Window
 
     /// <summary>
     /// UI 截图自检（--ui-snapshots）：摆出一种状态，不激活地露在左上角 (8, 8)（RenderTargetBitmap 只画它自己的内容）。
-    /// translate-empty / -running / -done / -truncated / -collapsed / -history / -history-menu。卡片是摆出来的，不发请求。正常入口不碰。
+    /// translate-empty / -running / -done / -truncated / -collapsed / -history / -history-menu / -history-none / -history-nofavorites /
+    /// -source-N（原文 N 行）。卡片是摆出来的，不发请求。正常入口不碰。
     /// 摆的译文、服务名是样例数据（服务名存中文默认名，显示时照样翻；译文是内容），不进英文表（PLAN-v37 C）。
     /// </summary>
     internal void ShowProbe(string state)
     {
-        const string source = "The quick brown fox jumps over the lazy dog. It was the best of times, it was the worst of times.";
+        var source = state.StartsWith("translate-source-", StringComparison.Ordinal)
+            ? string.Join('\n', Enumerable.Repeat("The quick brown fox", int.Parse(state["translate-source-".Length..], System.Globalization.CultureInfo.InvariantCulture)))
+            : "The quick brown fox jumps over the lazy dog. It was the best of times, it was the worst of times.";
         var zhipu = new TranslateServiceConfig { Id = "probe-zhipu", Kind = TranslateKinds.Zhipu, Name = "智谱 GLM（免费）", Model = "glm-4-flash" };
         var deepseek = new TranslateServiceConfig
         {
@@ -1954,7 +1962,14 @@ internal sealed partial class TranslateWindow : Window
         if (state.StartsWith("translate-history", StringComparison.Ordinal))
         {
             ShowHistory(true);
-            _history.ApplyProbeState(menu: state == "translate-history-menu");
+            if (state is "translate-history-none" or "translate-history-nofavorites")
+            {
+                _history.ShowEmptyForProbe(favorites: state == "translate-history-nofavorites");
+            }
+            else
+            {
+                _history.ApplyProbeState(menu: state == "translate-history-menu");
+            }
         }
 
         AppWindow.Move(new PointInt32(8, 8));
@@ -1990,8 +2005,8 @@ internal sealed partial class TranslateWindow : Window
             body = EmptyHeight;
         }
 
-        var desired = chrome + 10 + body + 2 + FrameDip;
-        var mustFit = third is { } bottom ? chrome + 10 + bottom + 2 + FrameDip : desired;
+        var desired = chrome + 10 + body + ResultsBottom + FrameDip;
+        var mustFit = third is { } bottom ? chrome + 10 + bottom + ResultsBottom + FrameDip : desired;
         return (desired, mustFit);
     }
 
@@ -2049,6 +2064,12 @@ internal sealed partial class TranslateWindow : Window
             var display = Displays.AtWindow(_hwnd);
             var (desired, mustFit) = MeasureHeights();
             var heightDip = TranslateSession.PanelHeight(desired, mustFit, display.Work.Height / display.Scale, SettingsService.Current.TranslateWindowMaxHeight);
+            if (_historyVisible)
+            {
+                // 浮窗限了高（拖矮过、屏幕小）：历史跟着矮，不然列表最后几行（空着时是猫）落在窗口外面
+                _history.Height = ResultsBottom + TranslateHistoryView.PanelHeight - Math.Clamp(desired - heightDip, 0, TranslateHistoryView.PanelHeight);
+            }
+
             var widthPx = MonitorLayout.Pixels(_widthDip, display.Scale);
             var heightPx = MonitorLayout.Pixels(heightDip, display.Scale);
             // 弹簧还在走时按它的终点比（眼下的帧是半路上的；按眼下的比，往高里刚起步又要回原来的高度会被跳过，停在高的那头，同 mac 17c8252b）
@@ -2201,7 +2222,7 @@ internal sealed partial class TranslateWindow : Window
             AutomationNotificationKind.ActionCompleted, AutomationNotificationProcessing.ImportantMostRecent, text, "translate");
     }
 
-    /// <summary>28 高的语言胶囊：语言名 13 medium +（自动且已知实际语言时）「自动」标签 + 10 的下拉箭头，左 12 右 10。</summary>
+    /// <summary>28 高的语言胶囊：语言名（正文号 medium）+（自动且已知实际语言时）「自动」标签 + 10 的下拉箭头，左 12 右 10。</summary>
     private static Button LanguagePill(string name)
     {
         var button = new Button
@@ -2250,7 +2271,7 @@ internal sealed partial class TranslateWindow : Window
         row.Children.Add(new TextBlock
         {
             Text = title,
-            FontSize = 13,
+            FontSize = Theme.Size.Body,
             FontWeight = FontWeights.Medium,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
@@ -2266,7 +2287,7 @@ internal sealed partial class TranslateWindow : Window
                 Child = new TextBlock
                 {
                     Text = T("自动"),
-                    FontSize = 10,
+                    FontSize = Theme.Size.Caption,
                     FontWeight = FontWeights.SemiBold,
                     Foreground = Theme.SecondaryText(),
                 },
@@ -2306,14 +2327,14 @@ internal sealed partial class TranslateWindow : Window
     }
 
     /// <summary>
-    /// 原文那一排右边带字的动作（「替换原文」「盖回原图」，mac .labelStyle(.titleAndIcon)、13 medium、无边框）：图标 + 字，次要色，
+    /// 原文那一排右边带字的动作（「替换原文」「盖回原图」，mac .labelStyle(.titleAndIcon)、正文号 medium、无边框）：图标 + 字，次要色，
     /// 平时收着，RefreshSourceArea 按这次的来源露出来。
     /// </summary>
     private static Button TextActionButton(string glyph, string title)
     {
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         content.Children.Add(new FontIcon { Glyph = glyph, FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
-        content.Children.Add(new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center });
+        content.Children.Add(new TextBlock { Text = title, FontSize = Theme.Size.Body, FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center });
         var button = new Button
         {
             Content = content,
@@ -2338,12 +2359,12 @@ internal sealed partial class TranslateWindow : Window
         RefreshSourceArea();
     }
 
-    /// <summary>原文框右下角的「翻译 ↩」：强调色实心胶囊（24 高、左右 12、12 semibold），只在原文改过、还没重译时出现。</summary>
+    /// <summary>原文框右下角的「翻译 ↩」：强调色实心胶囊（24 高、左右 12、正文号 semibold），只在原文改过、还没重译时出现。</summary>
     private static Button TranslateCapsule()
     {
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        content.Children.Add(new TextBlock { Text = T("翻译"), FontSize = 12, FontWeight = FontWeights.SemiBold });
-        content.Children.Add(new TextBlock { Text = "↩", FontSize = 12, FontWeight = FontWeights.SemiBold, Opacity = 0.75 });
+        content.Children.Add(new TextBlock { Text = T("翻译"), FontSize = Theme.Size.Body, FontWeight = FontWeights.SemiBold });
+        content.Children.Add(new TextBlock { Text = "↩", FontSize = Theme.Size.Body, FontWeight = FontWeights.SemiBold, Opacity = 0.75 });
         var button = new Button
         {
             Content = content,

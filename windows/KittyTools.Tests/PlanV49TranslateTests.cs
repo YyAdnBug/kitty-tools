@@ -155,5 +155,25 @@ public sealed class PlanV49TranslateTests
         Assert.AreEqual((4 * 20) + 12 + 1, most);
     }
 
+    /// <summary>顶栏胶囊里的语言名：英文的简繁中文用短说法，别的、中文界面都是全称（mac Lang.shortTitle，字照 mac 英文表）。</summary>
+    [TestMethod]
+    public void LanguagePillsUseShortNames()
+    {
+        Assert.AreEqual("简体中文", Lang.ZhHans.ShortTitle());
+        Assert.AreEqual("繁体中文", Lang.ZhHant.ShortTitle());
+        L10n.Start(L10n.English, Array.Empty<string>());
+        try
+        {
+            Assert.AreEqual("Chinese", Lang.ZhHans.ShortTitle());
+            Assert.AreEqual("Trad. Chinese", Lang.ZhHant.ShortTitle());
+            Assert.AreEqual("Simplified Chinese", Lang.ZhHans.DisplayTitle());
+            Assert.AreEqual("Japanese", Lang.Ja.ShortTitle());
+        }
+        finally
+        {
+            L10n.Start(L10n.Chinese, Array.Empty<string>());
+        }
+    }
+
     private static JsonElement? Json(string text) => JsonDocument.Parse(text).RootElement;
 }
