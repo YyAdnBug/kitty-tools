@@ -393,8 +393,8 @@ internal static unsafe partial class RecordingFrame
         }
 
         /// <summary>
-        /// 线外面那半圈发光（mac 按实线那一圈的轮廓投影，虚线时也是整圈）：四边各画一次，之后只换整体的不透明度。暂停时是 0、窗口留着
-        /// （藏起来再出来会跑到控制条上面）。
+        /// 线外面那半圈发光（mac 按实线那一圈的轮廓投影，虚线时也是整圈）：四边各画一次，之后只换整体的不透明度。暂停时是 0、窗口留着、
+        /// 照样跟着摆（藏起来再出来会跑到控制条上面；截图要不要让开边框，看的是它们在哪，见 CaptureCover）。
         /// </summary>
         private void PaintGlow()
         {
@@ -412,10 +412,7 @@ internal static unsafe partial class RecordingFrame
             for (var i = 0; i < bands.Length; i++)
             {
                 _glow[i].SetOpacity(opacity);
-                if (opacity > 0)
-                {
-                    _glow[i].Paint(bands[i], _screen, (region, scale, color), ds => DrawGlow(ds, region, scale, color));
-                }
+                _glow[i].Paint(bands[i], _screen, (region, scale, color), ds => DrawGlow(ds, region, scale, color));
             }
         }
 

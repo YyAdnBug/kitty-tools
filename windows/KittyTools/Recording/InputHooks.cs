@@ -1,6 +1,7 @@
 // 录屏的点按圈 / 按键胶囊（第四版第 3 批）：WH_MOUSE_LL + WH_KEYBOARD_LL 低级钩子，看按下和松开、按着时指针挪到哪（PLAN-v52 复查）；
-// 注入的（我们的粘贴 / 片段 / 取词）跳过。钩子跑在单独线程 + 消息循环上，回调只把坐标 / 按键丢给 UI 线程（挪动直接写进
-// RecordingEffects），画在 InputOverlay（屏上）和 WgcRecorder（录单个窗口时）。
+// 注入的按键（我们的粘贴 / 片段 / 取词，也包括别的程序代发的）跳过；代点的鼠标照画，同 mac：Kitty 自己从不代点，会代点的是远程控制软件。
+// 钩子跑在单独线程 + 消息循环上，回调只把坐标 / 按键丢给 UI 线程（挪动直接写进 RecordingEffects），
+// 画在 InputOverlay（屏上）和 WgcRecorder（录单个窗口时）。
 using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -26,7 +27,6 @@ internal static unsafe class InputHooks
     private const int WmXButtonDown = 0x020B;
     private const int WmXButtonUp = 0x020C;
     private const uint LlkhfInjected = 0x10;
-    private const uint LlmhfInjected = 0x01;
 
     private static IntPtr _mouseHook;
     private static IntPtr _keyboardHook;
@@ -124,11 +124,7 @@ internal static unsafe class InputHooks
                 var message = (int)wParam;
                 // 屏幕坐标原样交出去，画到哪由画的那边算；被录区域外面的照记，画的时候裁掉（同 mac：按住拖进来就有圈）。
                 // 以前这里减一次选区的原点、画的时候又减一次：选区不从屏幕左上角开始时圈画歪了（PLAN-v52）
-                if ((info->Flags & LlmhfInjected) != 0)
-                {
-                    // 别的程序替用户点的不算
-                }
-                else if (message == WmMouseMove)
+                if (message == WmMouseMove)
                 {
                     if (RecordingEffects.Holding)
                     {

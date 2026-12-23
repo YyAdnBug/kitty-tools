@@ -20,7 +20,6 @@ internal static class RecordingHost
 
     /// <summary>录的那一块在哪块屏上（整块范围、缩放）：录着时变了就收尾。录单个窗口的跟着窗口走，不看（null）。</summary>
     private static (WorkArea Bounds, double Scale)? _screen;
-    private static PixelBounds _region;
 
     public static bool IsRecording => _recorder is not null;
 
@@ -246,6 +245,9 @@ internal static class RecordingHost
         Start(new PixelBounds(rect.left, rect.top, rect.right, rect.bottom), hwnd);
     }
 
+    /// <summary>录的那一块（屏幕物理像素）：录完最后一帧从那儿飞到角落（ScreenshotCard.LandAsync）。</summary>
+    private static PixelBounds _region;
+
     private static void Start(PixelBounds region, IntPtr window)
     {
         if (_recorder is not null)
@@ -253,6 +255,7 @@ internal static class RecordingHost
             return;
         }
 
+        _region = region;
         // 提醒的长提示音别录进去（PLAN-v16 E2）
         ReminderSound.Stop();
         var settings = SettingsService.Current;
@@ -320,7 +323,6 @@ internal static class RecordingHost
         }
 
         _recorder = recorder;
-        _region = region;
         _screen = window == IntPtr.Zero ? ScreenOf(region) : null;
         _startedAt = Environment.TickCount64;
         _pausedTotal = 0;
