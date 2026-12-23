@@ -1081,7 +1081,7 @@ internal sealed partial class SettingsWindow : Window
         AddHeader(PageHeader("general"));
         if (_firstRun)
         {
-            // 首次安装：盖一层两屏的欢迎引导（SettingsWindow.Onboarding.cs，照 mac OnboardingView），没走完的下次接着开。
+            // 首次安装：盖一层三屏的欢迎引导（SettingsWindow.Onboarding.cs，照 mac OnboardingView），没走完的下次接着开。
             _firstRun = false;
             ShowOnboardingWhenReady(firstRun: true);
         }
@@ -6125,7 +6125,7 @@ internal sealed partial class SettingsWindow : Window
         }
     }
 
-    /// <summary>通用 › 功能一行的家族色块（mac FeatureToggle）：和侧栏那一页同一个；录屏是「录制」页的颜色 + 录制符号。</summary>
+    /// <summary>通用 › 功能一行的家族色块（mac FeatureToggle）：和侧栏那一页同一个；录屏是「录制」页的截图粉 + 录制符号。</summary>
     private static Border FeatureTile(Feature feature, double size = 20)
     {
         if (feature == Feature.Recording)
@@ -6137,11 +6137,11 @@ internal sealed partial class SettingsWindow : Window
         return KindTile.Create(FamilyForPage(tag), Pages.First(page => page.Tag == tag).Glyph, size);
     }
 
-    /// <summary>快捷键页一行的家族色块（mac HotKeyAction.symbol / color）：归哪个功能就是那一组的颜色（Theme.Family）。</summary>
+    /// <summary>快捷键页一行的家族色块（mac HotKeyAction.symbol / color）：归哪个功能就是哪个功能的颜色（Theme.Family.For）。</summary>
     private static Border HotKeyTile(string action) => KindTile.Create(HotKeyFamily(action), HotKeyGlyph(action), 20);
 
     /// <summary>
-    /// 全局动作的家族键（主界面的格子、托盘菜单也用它）：归哪个功能就是哪个功能的键，颜色在 Theme.Family.For 归组——新功能不用再来这里加；
+    /// 全局动作的家族键（主界面的格子、托盘菜单也用它）：归哪个功能就是哪个功能的键，颜色在 Theme.Family.For——新功能不用再来这里加；
     /// 打开主界面不归哪个功能，是通用的灰。
     /// </summary>
     internal static string HotKeyFamily(string action)
@@ -6185,7 +6185,7 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>侧栏那一页的图标（启动器的设置项那一行也用，PLAN-v41 R209）。</summary>
     internal static string PageGlyph(string tag) => Pages.FirstOrDefault(page => page.Tag == tag).Glyph ?? FeatureIcons.General;
 
-    /// <summary>设置页的家族键：就是页的 tag（插件页 = Features.Key），颜色在 Theme.Family.For 归组，认不出的是通用的灰。</summary>
+    /// <summary>设置页的家族键：就是页的 tag（插件页 = Features.Key），颜色在 Theme.Family.For，认不出的是通用的灰。</summary>
     internal static string FamilyForPage(string tag) => tag == "shortcuts" ? "hotkeys" : tag;
 
     /// <summary>

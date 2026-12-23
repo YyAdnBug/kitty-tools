@@ -99,8 +99,8 @@ internal static unsafe partial class MenuBitmaps
             Dot(pixels, size, left, left, diameter, badge switch
             {
                 TrayBadge.Recording => Theme.Argb(255, 0xFF, 0x3B, 0x30),
-                TrayBadge.StatusScreen => Theme.Family.Display,
-                TrayBadge.Queue => Theme.Family.Text,
+                TrayBadge.StatusScreen => Theme.Family.For("statusScreen"),
+                TrayBadge.Queue => Theme.Family.For("clipboard"),
                 _ => Theme.Argb(255, 0x8E, 0x8E, 0x93),
             });
             switch (badge)

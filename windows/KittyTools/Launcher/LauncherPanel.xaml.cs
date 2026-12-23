@@ -1164,7 +1164,7 @@ public sealed partial class LauncherPanel : UserControl
         Footer.SetLeading(new Border
         {
             Width = 24,
-            Child = page.IsReview ? KindTile.Create("warning", Glyphs.Shield, 16) : KindTile.Create("command", Glyphs.CommandPrompt, 16),
+            Child = page.IsReview ? KindTile.Create("shortcut", Glyphs.Shield, 16) : KindTile.Create("command", Glyphs.CommandPrompt, 16),
         });
         Footer.Status = page.IsReview ? T("从网上下载的脚本") : T("脚本输出");
         if (page.IsReview)
