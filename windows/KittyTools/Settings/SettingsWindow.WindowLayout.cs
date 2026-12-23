@@ -29,24 +29,30 @@ internal sealed partial class SettingsWindow
             others.Visibility = WindowLayoutHost.OtherManagerRunning() ? Visibility.Visible : Visibility.Collapsed;
             WindowLayoutHost.CheckYields();
             yieldsText.Text = WindowLayoutHost.MagnifierOn ? T("放大镜开着：只带 Ctrl+Alt 的键让给放大镜，带 Shift 的照常")
-                : WindowLayoutHost.YieldsToAltGr ? T("当前的键盘布局用 AltGr 打字：打得出字的那几个键让给它，快捷键页里能换一个组合")
+                : WindowLayoutHost.YieldsToAltGr ? T("装着的键盘布局里有用 AltGr 打字的：打得出字的那几个键让给它，快捷键页里能换一个组合")
                 : string.Empty;
             yields.Visibility = yieldsText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
+        LookWhenActive(Look);
+        _content.Children.Add(SettingsUi.Footnote(T("启动器里打「左半」「最大化」，托盘菜单和鼠标按键里也能摆")));
+        AddPluginAbout(Feature.WindowLayout);
+    }
+
+    /// <summary>现在看一次，设置窗每次回到前台再看一次；换页时停（mac onSettingsBecameKey）。</summary>
+    private void LookWhenActive(Action look)
+    {
         void Came(object sender, WindowActivatedEventArgs args)
         {
             if (args.WindowActivationState != WindowActivationState.Deactivated)
             {
-                Look();
+                look();
             }
         }
 
-        Look();
+        look();
         Activated += Came;
         _pageStops.Add(() => Activated -= Came);
-        _content.Children.Add(SettingsUi.Footnote(T("启动器里打「左半」「最大化」，托盘菜单和鼠标按键里也能摆")));
-        AddPluginAbout(Feature.WindowLayout);
     }
 
     /// <summary>框里一行正文字的提醒（设置页、介绍页）。</summary>
@@ -54,5 +60,5 @@ internal sealed partial class SettingsWindow
         => SettingsUi.Row(label = new TextBlock { Text = text, FontSize = Theme.Size.Body, Foreground = color, TextWrapping = TextWrapping.Wrap });
 
     /// <summary>别的摆窗口工具也在跑（设置页、介绍页同一句，不写它的名字）。</summary>
-    private static string OtherManagerNote => T("另一个摆窗口的工具也在运行，同样的快捷键两边都会响；在那边关掉或改掉这些键");
+    private static string OtherManagerNote => T("另一个摆窗口的工具也在运行，同样的快捷键会撞；在那边关掉或改掉这些键");
 }

@@ -24,6 +24,7 @@ internal static partial class WindowLayoutHost
 {
     private const int GwlStyle = -16;
     private const int GwlExStyle = -20;
+    private const int DwmwaCloaked = 14;
     private const long WsCaption = 0x00C00000;
     private const long WsThickFrame = 0x00040000;
     private const long WsMaximizeBox = 0x00010000;
@@ -206,9 +207,11 @@ internal static partial class WindowLayoutHost
         return Placeable(last) ? last : RunningProcesses.TopAppWindow();
     }
 
+    /// <summary>藏着的（DWM 的 cloaked：在别的虚拟桌面上、挂起的商店应用）不算：看不见，不该悄悄挪它。</summary>
     private static bool Placeable(IntPtr window)
         => window != IntPtr.Zero && IsWindowVisible(window) && !IsIconic(window) && !RunningProcesses.IsShellWindow(window) &&
-           !(OwnerOf(window) == (uint)Environment.ProcessId && ((long)GetWindowLongPtrW(window, GwlExStyle) & WsExToolWindow) != 0);
+           !(OwnerOf(window) == (uint)Environment.ProcessId && ((long)GetWindowLongPtrW(window, GwlExStyle) & WsExToolWindow) != 0) &&
+           !(DwmGetWindowAttribute(window, DwmwaCloaked, out int cloaked, sizeof(int)) == 0 && cloaked != 0);
 
     private static uint OwnerOf(IntPtr window)
     {
@@ -246,7 +249,9 @@ internal static partial class WindowLayoutHost
         var current = look.Frame;
         var at = desk.IndexOf(current.Rect);
         var screen = desk.Screens[at];
-        if (WindowPlacement.IsFullScreen(current.Rect, screen.Frame, current.Maximized, (style & WsCaption) == WsCaption))
+        // 上次就是我们摆成这样的不算全屏：没有标题栏的窗口在没有任务栏的屏上铺满以后正好盖住整块屏，不然连还原都按不了
+        if (Restores.Before(window, current) == current &&
+            WindowPlacement.IsFullScreen(current.Rect, screen.Frame, current.Maximized, (style & WsCaption) == WsCaption))
         {
             return Outcome.FullScreen;
         }
@@ -495,7 +500,7 @@ internal static partial class WindowLayoutHost
         }
 
         return _layouts.Any(layout => AltGrTypes(binding.VirtualKey, layout))
-            ? T("当前的键盘布局用 AltGr 加这个键打字，让给它；要用就换一个组合")
+            ? T("装着的键盘布局里有用 AltGr 加这个键打字的，让给它；要用就换一个组合")
             : null;
     }
 
@@ -559,7 +564,7 @@ internal static partial class WindowLayoutHost
 
     // ---- 别的摆窗口工具
 
-    /// <summary>别的摆窗口工具也在运行（设置页、介绍页打开时看一次）：同样的快捷键两边都会响。</summary>
+    /// <summary>别的摆窗口工具也在运行（设置页、介绍页打开、设置窗回到前台时看）：同样的快捷键会撞。</summary>
     public static bool OtherManagerRunning()
         => WindowLayoutActions.OtherManagerRunning(
             ClipboardFormats.SnapshotProcesses().Values.Select(process => Path.GetFileNameWithoutExtension(process.Name)));
@@ -621,6 +626,9 @@ internal static partial class WindowLayoutHost
 
     [LibraryImport("dwmapi.dll")]
     private static partial int DwmGetWindowAttribute(IntPtr window, int attribute, out Rect value, int size);
+
+    [LibraryImport("dwmapi.dll")]
+    private static partial int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
 
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

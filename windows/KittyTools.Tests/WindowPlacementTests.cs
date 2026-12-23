@@ -267,6 +267,37 @@ public sealed class WindowPlacementTests
         Assert.IsFalse(WindowLayoutActions.Contains("clipboard"));
     }
 
+    /// <summary>
+    /// 别处都认得这十九个（照 mac actionsAndDefaultKeys、launcherFindsLayoutActions）：主界面不摆格子，快捷键页一节、托盘一行子菜单，先后一样；
+    /// 启动器打这几个词找得到，打「窗口」只算词首对上、不压在别的结果上面。
+    /// </summary>
+    [TestMethod]
+    public void EverySurfaceKnowsTheActions()
+    {
+        var ids = WindowLayoutActions.Ids.ToArray();
+        Assert.IsTrue(HomeLayout.Unlisted.IsSupersetOf(ids));
+        var sections = ActionSections.Visible(WindowLayoutActions.Contains, action => WindowLayoutActions.Contains(action) ? "窗口布局" : null);
+        Assert.AreEqual(1, sections.Count);
+        CollectionAssert.AreEqual(ids, sections[0].Actions.ToArray());
+        var menu = TrayMenuLayout.Entries(new TrayMenuState(sections)).Single(entry => entry.Kind == TrayEntryKind.Submenu);
+        CollectionAssert.AreEqual(ids, menu.Actions!.ToArray());
+
+        static double Found(string query, string action)
+        {
+            var layout = WindowLayoutActions.Find(action)!;
+            var (title, names, initials) = LauncherMatch.Localized(layout.Title, new[] { layout.English, layout.Aliases });
+            return LauncherMatch.Score(query, new LauncherItem { Title = title, Names = names, Initials = initials });
+        }
+
+        Assert.IsTrue(Found("左半", WindowLayoutActions.LeftHalf) > 0);
+        Assert.IsTrue(Found("left half", WindowLayoutActions.LeftHalf) > 0);
+        Assert.IsTrue(Found("最大化", WindowLayoutActions.Maximize) > 0);
+        Assert.IsTrue(Found("maximize", WindowLayoutActions.Maximize) > 0);
+        Assert.IsTrue(Found("居中", WindowLayoutActions.Center) > 0);
+        Assert.AreEqual(60, Found("窗口", WindowLayoutActions.LeftHalf));
+        Assert.AreEqual(60, Found("放大", WindowLayoutActions.Maximize));
+    }
+
     /// <summary>十九个动作的符号两两不同（期望照 mac hotKeySymbols）；画的那些解析得了、都在 24 格里。</summary>
     [TestMethod]
     public void GlyphsAreDistinct()
@@ -290,9 +321,9 @@ public sealed class WindowPlacementTests
     [TestMethod]
     public void OtherWindowManagers()
     {
-        Assert.IsTrue(WindowLayoutActions.OtherManagerRunning(new[] { "explorer", "PowerToys.FancyZones" }));
-        Assert.IsTrue(WindowLayoutActions.OtherManagerRunning(new[] { "RECTANGLEWIN" }));
-        Assert.IsFalse(WindowLayoutActions.OtherManagerRunning(new[] { "explorer", "PowerToys" }));
+        Assert.IsTrue(WindowLayoutActions.OtherManagerRunning(new[] { "explorer", "AquaSnap" }));
+        Assert.IsTrue(WindowLayoutActions.OtherManagerRunning(new[] { "DISPLAYFUSION" }), "不分大小写");
+        Assert.IsFalse(WindowLayoutActions.OtherManagerRunning(new[] { "explorer", "PowerToys.FancyZones" }), "它的键都带 Win，撞不上");
     }
 
     /// <summary>录快捷键查重：没添加的插件还带着默认键的不算（看不见也清不掉，添加时默认键让给这里录的）；改过的、添加着的、不是插件的照算。</summary>

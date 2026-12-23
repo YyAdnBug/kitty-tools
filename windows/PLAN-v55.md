@@ -20,7 +20,7 @@
 | W1 | **窗口布局**（`2acf3a92`，日志 1）：插件，十九个动作——左右上下半屏、四个角、三分之一、三分之二、最大化、几乎最大化、居中、还原、移到上一块 / 下一块屏；添加就带一套快捷键 | 没有 | **照做**。公式、动作表、图标、还原的记账搬到 `KittyTools.Core`（单测期望值照 mac），摆窗口用 `SetWindowPos` / `SetWindowPlacement`，按看得见的框摆（系统在窗口四周留了看不见的边） | 大 | R305 |
 | W2 | **没添加的插件不挡别处录键**、添加时默认键让给别处设了的（`97bc73f8`，日志 2） | 没添加的插件的默认键也算撞键 | **照做**，管所有插件（`HotKeyConflicts.Counts` `HotKeyConflicts.DefaultYields`、`SettingsDefaults.EffectiveBinding`） | 小 | R306 |
 | W3 | **旁白开着时让键**：修饰键恰好是 ⌃⌥ 的十六个不注册（`97bc73f8`，日志 2） | — | **换成**让给放大镜（它的导航就是 Ctrl+Alt）和 AltGr 打得出字的键盘布局 | 中 | R306 |
-| W4 | **别的摆窗口工具也在跑**时设置页、介绍页说一声（`97bc73f8`，日志 2） | — | **照做**，名单换成 Windows 上的（FancyZones、AquaSnap、DisplayFusion 等十几个），界面上不写名字 | 小 | R306 |
+| W4 | **别的摆窗口工具也在跑**时设置页、介绍页说一声（`97bc73f8`，日志 2） | — | **照做**，名单换成 Windows 上的（AquaSnap、DisplayFusion 等十来个；PowerToys 的 FancyZones 的键都带 Win、撞不上，不算），界面上不写名字 | 小 | R306 |
 | W5 | **窗口切换器**（`e715931a`，日志 7）：按住 ⌥ 连按 Tab 一次看所有窗口的缩略图，松开切过去；⌥\` 只看当前 App | 没有 | **照做**，单独一个插件「窗口切换器」（mac 归程序坞预览，Windows 没有程序坞）；默认键 Alt+\`、Ctrl+Alt+\`；缩略图用系统的活缩略图（`DwmRegisterThumbnail`），每张一直是活的 | 大 | R307 R308 |
 | W6 | **换掉系统的 ⌘Tab**（`00b8680a`，日志 8），默认关 | — | **换成**「换掉系统的 Alt+Tab」，默认关：低级键盘钩子，照 `Shell/WinVHook.cs` 的写法 | 中 | R309 |
 | W7 | **大小、选屏、保持开着、筛选，Q H F 1–9**（`b8007e8b`，日志 15） | — | **照做**；Q = 关掉那个程序的全部窗口，H = 全部最小化 / 还原，F = 切过去并最大化 / 还原（Windows 没有「退出程序」「隐藏程序」和统一的全屏） | 中 | R308 R310 |
@@ -54,7 +54,7 @@
 5. **全屏的不摆**，响一声；已经最大化的按「居中」什么都不做。摆不了的一律只响一声，只有管理员窗口多一条提示「摆不了这扇窗口」「它是以管理员身份运行的，Kitty Tools 挪不动它」。
 6. **自己的普通窗口也能摆**（设置、全部便签；mac 前台是本 App 时响一声）。前台是桌面、任务栏、我们的浮层时，摆最后用过的那扇外部窗口——启动器、托盘菜单里点的就靠它。
 7. **两块屏缩放不同**时按各自的缩放换算，挪过去看着一样大（mac 各屏同一种点，不用换）。「还原」时原来那块屏拔掉了：在现在这块屏上照原来的大小居中。
-8. **让键**：只有修饰键恰好是 Ctrl+Alt 的十六个让。放大镜开着全让（照 mac 让给旁白）；键盘布局上 AltGr（系统当成 Ctrl+Alt）加这个键打得出字的让给打字，比如德文键盘的 E（€）。换成别的修饰键的不让。
+8. **让键**：只有修饰键恰好是 Ctrl+Alt 的十六个让。放大镜开着全让（照 mac 让给旁白）；装着的键盘布局里（不只看正在用的那个：全局键不跟着切换），AltGr（系统当成 Ctrl+Alt）加这个键打得出字的让给打字，比如德文键盘的 E（€）。换成别的修饰键的不让。
    放大镜没有「开了 / 关了」的通知：前台一换、打开设置页时看一眼。
 
 两个插件：
@@ -101,7 +101,7 @@
   ③ 整段在 `Task.Run` 里做，一次一扇（`Gate`，等不到 1 秒就响一声）；卡住的程序靠 `IsHungAppWindow` 先挡掉；
   ④ 两块屏缩放不同时，过去以后程序会按那边的缩放自己改大小，所以一律摆两遍，看结果对不对；
   ⑤ 最大化走 `SetWindowPlacement`，坐标是相对工作区的（`WindowLayoutHost.WorkOffset`），任务栏在左边 / 上边时最容易错。
-- 要你们做：编译、单测 `WindowPlacementTests`（前 13 个是公式、动作表、图标）；手测 3890–3904、3908。
+- 要你们做：编译、单测 `WindowPlacementTests`（前 14 个是公式、动作表、别处认不认得、图标）；手测 3890–3904、3908。
 
 ### R306（W2 W3 W4）键让给谁
 - 改了什么：`Core/HotKeyConflicts.cs`（`HotKeyChord`、`Counts`、`DefaultYields`）、`App/HotKeyDefaults.cs`（`SettingsDefaults.EffectiveBinding`：注册、显示都用它，存、比、同步照旧用 `BindingFor`）、`Shell/HotKeys.cs`（让路的不注册、原因写在那一行下面，`Reregister`）、
@@ -196,7 +196,7 @@
    - `Core/HomeLayout.cs`：分组和上面的注释取它的；「不摆的」那个集合里，它写的十九个动作名换成 `.Concat(WindowLayoutActions.Ids).ToHashSet(StringComparer.Ordinal)`，`windowSwitcher`、`windowSwitcherApp` 留着。
    - `Core/TrayMenuLayout.cs`：取它的（没有写死的 `Top` 了），「不列的」里留我加的两个。`L10nTable.cs`：都留。
    - `Settings/SettingsWindow.cs` 的 `HotKeyFamily`、`FamilyForPage`：**整个取它的**，两份都留会重名编不过。
-   - 合得上、位置不对：介绍页「别的摆窗口工具」那句橙字会落到动作行后面，挪到 `BuildPluginIntro` 里 `foreach (var id in main)` 前面，外面包一层 `SettingsUi.Row(…)`（`PLAN-v54.md` 也写了）。
+   - 合得上、位置不对：介绍页「别的摆窗口工具」那一段（`NoteRow` + `LookWhenActive`，一共四行）会落到动作行后面，整段挪到 `BuildPluginIntro` 里 `foreach (var id in main)` 前面（`PLAN-v54.md` 也写了；那边说的「包一层 `SettingsUi.Row`」已经做了）。
    - 它的介绍页里筛动作行、画键帽用的是 `SettingsDefaults.BindingFor(…)`，换成 `SettingsDefaults.EffectiveBinding(…)`：默认键让给了别处时要当没设。
 4. **launch**
    - `L10nTable.cs`：都留。
@@ -238,15 +238,19 @@ settings 块并进来以后快捷键页分成四类：窗口布局、窗口切�
 3899.（两块屏、缩放一样）Ctrl+Alt+Shift+→ / ← → 挪到另一块屏，左半屏的到那边还是左半屏，最大化的到那边也最大化，随便放的按比例落位；头尾相接。只有一块屏时按 → 响一声。
 3900.（两块屏，100% 和 150%）从一块挪到另一块再挪回来 → 看着大小差不多，不会越挪越大或越小；半屏的两边都正好是一半。
 3901. 任务栏放在左边或上边（Windows 10），或者开「自动隐藏任务栏」→ 半屏、四分之一、最大化都避得开它（自动隐藏的按整块屏算）。
-3902. 浏览器按 F11 全屏后按 Ctrl+Alt+← → 响一声、不动。退出全屏再按就好了。
+3902. 浏览器按 F11 全屏后按 Ctrl+Alt+← → 响一声、不动。退出全屏再按就好了。先按 Ctrl+Alt+Enter 最大化、再 F11，也一样响一声。
+      （两块屏，副屏不显示任务栏）自己画标题栏的程序（微信、QQ 音乐、网易云音乐）在副屏上按 Ctrl+Alt+Enter 铺满 → 再按 Ctrl+Alt+Backspace 还原得了，按 ← 也摆得动，不会当成全屏只响一声。
+      Win+Ctrl+D 新建一个空桌面，在桌面上点一下，按 Ctrl+Alt+← → 响一声；切回原来的桌面，那边的窗口没被悄悄挪过。
 3903. 任务管理器（或「以管理员身份运行」的记事本）在前台按 Ctrl+Alt+← → 底部提示「摆不了这扇窗口」「它是以管理员身份运行的，Kitty Tools 挪不动它」，窗口不动。
 3904. 用 PowerShell 开一扇卡住 30 秒的窗口（`Add-Type -A System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Add_Shown({ Start-Sleep 30 }); $f.ShowDialog()`），点它几下、等标题栏写「未响应」再按 Ctrl+Alt+← → 响一声；这时别的快捷键、面板照常，不跟着卡。
 3905. 打开放大镜（Win 和 +）→ 快捷键页那十六行下面写「放大镜开着，这个键让给它（它的导航也是 Ctrl+Alt）；关掉放大镜就回来」，Ctrl+Alt+方向键归放大镜平移，换屏那两行照常；窗口布局的设置页「快捷键 ›」下面、同一个框里多一行「放大镜开着：只带 Ctrl+Alt 的键让给放大镜，带 Shift 的照常」（正文字号）。
-      关掉放大镜（Win+Esc）、换一下前台 → 都回来。
-3906. 系统里加一个德语键盘布局 → 「左三分之二」那一行写「当前的键盘布局用 AltGr 加这个键打字，让给它；要用就换一个组合」，在记事本里切到德语按 AltGr+E 打得出 €；Ctrl+Alt+← 照常。删掉德语布局 → 回来。
-3907. 开着 PowerToys 的 FancyZones → 窗口布局的设置页、没添加时的介绍页都有一行橙字「另一个摆窗口的工具也在运行，同样的快捷键两边都会响；在那边关掉或改掉这些键」。关掉 PowerToys，切走再切回设置窗 → 那行没了。
+      关掉放大镜（Win+Esc）、换一下前台 → 都回来。快捷键页开着、滚到窗口布局那一节时开一次、关一次放大镜（各换一下前台再回来）→ 行下面那句当场出来、收掉，页面不跳回顶上。
+3906. 系统里加一个德语键盘布局 → 「左三分之二」那一行写「装着的键盘布局里有用 AltGr 加这个键打字的，让给它；要用就换一个组合」（正用着中文输入法时也写，看的是装着的每一种），在记事本里切到德语按 AltGr+E 打得出 €；Ctrl+Alt+← 照常。删掉德语布局 → 回来。
+3907. 开着 AquaSnap 或 DisplayFusion → 窗口布局的设置页、没添加时的介绍页都有一行橙字「另一个摆窗口的工具也在运行，同样的快捷键会撞；在那边关掉或改掉这些键」（正文字号，在框里）。关掉它，切走再切回设置窗 → 两页上那行都没了。
+      只开着 PowerToys（FancyZones）→ 没有那一行。
 3908. 别的入口：托盘右键「窗口布局 ▸」十九项、右边写着键，点「左半屏」摆的是刚才那个程序的窗口；Alt+Space 打「左半」「最大化」「left half」→ 第一行就是它，Enter 摆的是启动器后面那扇；速查表有「窗口布局」一组；主界面**没有**多出十九个格子（鼠标按键的入口等 input 块合进来再看）。
-3909. 设置 › 插件 › 窗口布局 页底「移除」→ 快捷键页那一节没了，Ctrl+Alt+← 不再摆窗口。没添加时给「截图」录 Ctrl+Alt+C → 录得上；再添加窗口布局 → 「居中」那一行是没设的样子、「截图」照旧。关于页有「窗口布局的位置算法改写自 Rectangle（MIT 许可）」，「许可全文」打得开。
+      Alt+Space 打「窗口」→「窗口布局」设置页排在那十九项前面；打「放大」→ 系统的放大镜排在「最大化」前面。
+3909. 设置 › 插件 › 窗口布局 页底「移除」→ 快捷键页那一节没了，Ctrl+Alt+← 不再摆窗口。没添加时给「截图」录 Ctrl+Alt+C → 录得上；再添加窗口布局 → 「居中」那一行是没设的样子、「截图」照旧；右键它 →「恢复默认」能点，点了那一行下面写「和「截图」重复」、键不变。关于页有「窗口布局的位置算法改写自 Rectangle（MIT 许可）」，「许可全文」打得开。
 
 ### 窗口切换器（R307 R308 R309）（3910–3934）
 
@@ -305,8 +309,8 @@ settings 块并进来以后快捷键页分成四类：窗口布局、窗口切�
 
 - feat · 窗口布局：新插件「窗口布局」：把当前窗口摆到左右上下半屏、四个角、三分之一、三分之二、最大化、居中，还原到摆之前，或挪到另一块屏幕。添加就带一套快捷键：Ctrl+Alt+方向键半屏、Enter 最大化、C 居中、U I J K 四个角、D F G 三分之一、E T 三分之二、Backspace 还原、Ctrl+Alt+Shift+← → 换屏，在 设置 › 快捷键 里改；托盘菜单和启动器（打「左半」「最大化」）里也能摆
   / New Window Layout plugin: move the current window to a half, a corner, a third, or two thirds of the screen, maximize or center it, restore it, or send it to another display. It comes with a set of shortcuts: Ctrl+Alt+arrow keys for halves, Enter to maximize, C to center, U I J K for corners, D F G for thirds, E T for two thirds, Backspace to restore, and Ctrl+Alt+Shift+← → to change displays, all changeable in Settings › Shortcuts; the tray menu and the Launcher (type “left half” or “maximize”) work too
-- feat · 窗口布局：开着放大镜时，窗口布局的 Ctrl+Alt 快捷键让给放大镜；德语这类用 AltGr 打字的键盘布局，打得出字的键也让；还在用别的摆窗口工具时，设置页会提醒同样的快捷键两边都会响
-  / Window Layout leaves its Ctrl+Alt shortcuts to Magnifier while it’s on, and to AltGr on keyboard layouts that type with it, such as German; its settings page warns you when another window tool is running, since the same shortcuts would fire in both
+- feat · 窗口布局：开着放大镜时，窗口布局的 Ctrl+Alt 快捷键让给放大镜；德语这类用 AltGr 打字的键盘布局，打得出字的键也让；还在用别的摆窗口工具时，设置页会提醒同样的快捷键会撞
+  / Window Layout leaves its Ctrl+Alt shortcuts to Magnifier while it’s on, and to AltGr on keyboard layouts that type with it, such as German; its settings page warns you when another window tool is running, since shortcuts set in both would clash
 - feat · 窗口切换器：新插件「窗口切换器」：按住 Alt 连按 \`（数字 1 左边那颗），屏幕正中一次摆出所有窗口的活缩略图，别的桌面上的、最小化的也在，松开就切过去，快按一下回到上一扇；Ctrl+Alt+\` 只看当前程序的窗口。面板上 W 关掉、M 最小化、F 最大化、1–9 直接切、/ 打字搜索
   / New Window Switcher plugin: hold Alt and keep pressing \` (the key left of 1) to see live thumbnails of every window in the middle of the screen, including minimized ones and those on other desktops; release to switch, or press once quickly to go back to the previous window. Ctrl+Alt+\` shows only the current app’s windows. In the switcher, W closes, M minimizes, F maximizes, 1–9 jump straight to a window, and / searches
 - feat · 窗口切换器：「换掉系统的 Alt+Tab」（默认关）：打开后 Alt+Tab 也打开窗口切换器，关掉开关、移除插件或退出 Kitty Tools 就还给系统
@@ -376,7 +380,7 @@ settings 块并进来以后快捷键页分成四类：窗口布局、窗口切�
 |---|---|---|---|
 | 10 | 十九个动作、先后、中英名字 | `Core/WindowLayoutActions.cs` `All` | 已做 |
 | 11 | 默认键 ⌃⌥ 一套，换屏多 ⌘，几乎最大化不设 | `Core/WindowLayoutActions.cs` `All`；`App/HotKeyDefaults.cs` `DefaultHotKeys` | 换做法：Ctrl+Alt，换屏多 Shift |
-| 12 | 启动器别名，中英都认 | `Core/WindowLayoutActions.cs` `All` 每一项后面那串 | 已做 |
+| 12 | 启动器别名，中英都认；拼成一整串，打「窗口」只算词首对上 | `Core/WindowLayoutActions.cs` `All` 每一项后面那串 | 已做 |
 | 13 | 快捷键页、菜单、速查表里自成一节 | `Core/ActionSections.cs` `All`；`Settings/SettingsWindow.cs`（快捷键页的节） | 已做 |
 | 14 | 符号两两不同；三分之二借半边实心 | `Core/WindowLayoutGlyphs.cs` `For` | 已做（三分之二画的是真的三分之二） |
 
@@ -400,7 +404,7 @@ settings 块并进来以后快捷键页分成四类：窗口布局、窗口切�
 | # | mac | Windows | 状态 |
 |---|---|---|---|
 | 25 | 摆的是焦点窗口（没有取第一扇，表单不摆）；前台是本 App 或没有 → 响一声 | `WindowLayoutHost.cs` `Target` `Placeable` | 换做法：摆前台那扇（对话框是单独的窗口，照摆；自己的普通窗口也摆），前台是桌面、任务栏、浮层时摆最后用过的那扇，都没有才响 |
-| 26 | 全屏的响一声；没摆过就按还原响一声 | `WindowLayoutHost.cs` `Place`（`WindowPlacement.IsFullScreen`） | 已做 |
+| 26 | 全屏的响一声；没摆过就按还原响一声 | `WindowLayoutHost.cs` `Place`（`WindowPlacement.IsFullScreen`） | 已做（上次就是我们铺满的不算全屏） |
 | 27 | 目标 = 现在 → 什么都不做，也不记账 | `WindowLayoutHost.cs` `Place` | 已做 |
 | 28 | 设大小 → 位置 → 大小；换屏后没对上再摆一遍；读回来还不对只挪位置 | `WindowLayoutHost.cs` `Apply` `Move` | 换做法：`SetWindowPos` 一次设好；没对上的、过不同缩放的屏的再摆一遍，还不对照 `Settled` 只挪位置 |
 | 29 | `AXEnhancedUserInterface` 先关再开 | — | 不适用 |
@@ -416,8 +420,8 @@ settings 块并进来以后快捷键页分成四类：窗口布局、窗口切�
 | 34 | 输密码时让给「加 ⌃」的替身 | — | 不适用 |
 | 35 | 没添加的插件、没改过的默认键不算撞键 | `Core/HotKeyConflicts.cs` `Counts`；`Settings/SettingsWindow.cs` `GlobalOwners` | 已做 |
 | 36 | 添加时默认键让给别处设了的 | `Core/HotKeyConflicts.cs` `DefaultYields`；`App/HotKeyDefaults.cs` `EffectiveBinding` | 已做 |
-| 37 | 别的摆窗口工具在跑：设置页、介绍页一行橙字，不写名字，打开页面和设置窗回到前台时看一次 | `Core/WindowLayoutActions.cs` `OtherManagers`；`WindowLayoutHost.cs` `OtherManagerRunning`；`Settings/SettingsWindow.WindowLayout.cs` `OtherManagerNote` | 已做（介绍页只在打开时看） |
-| 38 | 旁白开着：⌃⌥ 的十六个不注册，那一行写为什么，设置页一行次要字 | `Core/WindowLayoutActions.cs` `YieldsCtrlAlt`；`WindowLayoutHost.cs` `YieldReason` `RefreshYields` `AltGrTypes`；`Shell/ScreenReader.cs` `ToolRunning`；`Shell/HotKeys.cs` `Reregister` | 换做法：放大镜、AltGr |
+| 37 | 别的摆窗口工具在跑：设置页、介绍页一行橙字，不写名字，打开页面和设置窗回到前台时看一次 | `Core/WindowLayoutActions.cs` `OtherManagers`；`WindowLayoutHost.cs` `OtherManagerRunning`；`Settings/SettingsWindow.WindowLayout.cs` `OtherManagerNote` | 已做 |
+| 38 | 旁白开着：⌃⌥ 的十六个不注册，那一行写为什么，设置页一行次要字 | `Core/WindowLayoutActions.cs` `YieldsCtrlAlt`；`WindowLayoutHost.cs` `YieldReason` `RefreshYields` `AltGrTypes`；`Shell/ScreenReader.cs` `ToolRunning`；`Shell/HotKeys.cs` `Reregister` `Reregistered` | 换做法：放大镜、AltGr |
 
 ### 窗口布局 · 设置页和别的入口（H7 H8 H9）
 
@@ -431,7 +435,7 @@ settings 块并进来以后快捷键页分成四类：窗口布局、窗口切�
 | 44 | 速查表一组：十九个键 + 两行 | `Settings/ShortcutsSheet.cs` 的「窗口布局」 | 已做 |
 | 45 | 主界面不摆 | `Core/HomeLayout.cs` `Unlisted` | 已做 |
 | 46 | 关于页致谢 +「许可全文」 | `Settings/SettingsWindow.cs`（关于页）；`Resources/rectangle-LICENSE.txt` | 已做 |
-| 47 | 单测期望值 | `Tests/WindowPlacementTests.cs` 十六个 | 已做（没跑） |
+| 47 | 单测期望值 | `Tests/WindowPlacementTests.cs` 十七个 | 已做（没跑） |
 
 ### 窗口切换器 · 什么时候打开（H10 H11）
 

@@ -4779,6 +4779,25 @@ internal sealed partial class SettingsWindow : Window
             }
         }
 
+        // 放大镜开了、关了，换了键盘布局：窗口布局让路的那几行就地换下面的话（PLAN-v55；不整页重建，滚到哪、焦点都留着）
+        if (ShellRuntime.Instance?.HotKeys is { } hotKeys)
+        {
+            void Yielded()
+            {
+                foreach (var action in WindowLayoutActions.Ids)
+                {
+                    if (action != _recordingAction &&
+                        WindowLayoutActions.YieldsCtrlAlt(SettingsDefaults.EffectiveBinding(SettingsService.Current, action).Modifiers))
+                    {
+                        SetHotKeyMessage(action, null);
+                    }
+                }
+            }
+
+            hotKeys.Reregistered += Yielded;
+            _pageStops.Add(() => hotKeys.Reregistered -= Yielded);
+        }
+
         // 先后同 mac HotkeysTab：全局 → 截图时（PLAN-v18 S3，.ShotKeys.cs）→ 全屏游戏时停用（mac「输密码时加按 ⌃」那个位置）→ 面板里的按键
         // → 按应用停用（PLAN-v17 H5 H7，.HotKeyBlock.cs）（REVIEW R90）
         BuildShotKeys();
@@ -4865,8 +4884,7 @@ internal sealed partial class SettingsWindow : Window
     private Border HotKeyRow(HotKeyDefault definition)
     {
         var action = definition.Action;
-        // 存着的键管「恢复默认」；显示、失败原因看真正用的（插件的默认键让给了别处时当没设，PLAN-v55）
-        var stored = SettingsDefaults.BindingFor(SettingsService.Current, action);
+        // 看真正用的（插件的默认键让给了别处时当没设，PLAN-v55）
         var binding = SettingsDefaults.EffectiveBinding(SettingsService.Current, action);
         var failure = binding.VirtualKey == 0 ? null : ShellRuntime.Instance?.HotKeys.FailureFor(action);
         var box = new Button
@@ -4897,7 +4915,8 @@ internal sealed partial class SettingsWindow : Window
         var restore = new MenuFlyoutItem
         {
             Text = T("恢复默认"),
-            IsEnabled = stored.VirtualKey != definition.VirtualKey || stored.Modifiers != definition.Modifiers,
+            // 默认键让给了别处的也能点：点了说被谁占着（RestoreHotKey）
+            IsEnabled = binding.VirtualKey != definition.VirtualKey || binding.Modifiers != definition.Modifiers,
         };
         restore.Click += (_, _) => RestoreHotKey(action);
         // 「清除」也在右键菜单里（PLAN-v23 H7，mac contextMenu 两项）
@@ -5303,6 +5322,14 @@ internal sealed partial class SettingsWindow : Window
             SettingsService.Current.ScreenshotKeys = ShotKeys.Set(SettingsService.Current.ScreenshotKeys, id, ShotKeys.Find(id)?.Default);
             SettingsService.Save();
             RebuildKeepingRecorder(action);
+            return;
+        }
+
+        // 默认键正被别处用着：说和谁撞了，不换（同录进去时，mac 恢复默认也走 save 查重）
+        if (SettingsDefaults.Find(action) is { } definition &&
+            HotKeyConflicts.ForGlobal(action, definition.VirtualKey, definition.Modifiers, GlobalOwners(), CommandOwners()) is { } conflict)
+        {
+            SetHotKeyMessage(action, conflict);
             return;
         }
 

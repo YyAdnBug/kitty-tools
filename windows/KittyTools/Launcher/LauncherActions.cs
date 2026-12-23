@@ -245,7 +245,7 @@ internal static class LauncherActions
         {
             items.AddRange(WindowLayoutActions.All.Select(layout => Item(new(
                 WindowLayoutPrefix + layout.Action, layout.Title, layout.English, WindowLayoutGlyphs.For(layout.Action), "windowLayout", layout.Action,
-                layout.Aliases.ToArray()))));
+                new[] { layout.Aliases }))));
         }
 
         // 脚本命令的两条（mac LauncherItem.scriptActions）：脚本命令关着时不列

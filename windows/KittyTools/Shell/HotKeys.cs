@@ -33,6 +33,9 @@ internal sealed class HotKeyManager
     /// <summary>启动器命令的快捷键按下了（命令编号）。</summary>
     public event Action<string>? CommandPressed;
 
+    /// <summary>让给放大镜、AltGr 的变了，重新注册过了（快捷键页开着时换那几行下面的话）。</summary>
+    public event Action? Reregistered;
+
     public const string CommandPrefix = "cmd:";
 
     /// <summary>每条命令的热键号（这次运行里固定、不复用：注销后再注册还是这个号）。</summary>
@@ -121,6 +124,7 @@ internal sealed class HotKeyManager
         if (!_suspended)
         {
             RegisterAll(SettingsService.Current);
+            Reregistered?.Invoke();
         }
     }
 

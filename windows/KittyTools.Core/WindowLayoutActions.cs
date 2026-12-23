@@ -8,8 +8,11 @@
 // 修饰键恰好是 Ctrl+Alt 的才让；加了 Shift 的换屏、用户改成别的修饰键的照常。
 namespace KittyTools.Core;
 
-/// <summary>一个动作：名字、默认键（没有是 0）、启动器别名（英文词、中文词，都带「窗口布局」）。</summary>
-public sealed record WindowLayoutAction(string Action, string Title, HotKeyModifiers Modifiers, uint VirtualKey, string English, IReadOnlyList<string> Aliases);
+/// <summary>
+/// 一个动作：名字、默认键（没有是 0）、启动器别名（英文一串、中文一串，词之间空格，都带「窗口布局」）。同 mac 不拆成一个个名字：
+/// 打「窗口」「放大」只算词首对上，不会十九项一起压在别的结果上面。
+/// </summary>
+public sealed record WindowLayoutAction(string Action, string Title, HotKeyModifiers Modifiers, uint VirtualKey, string English, string Aliases);
 
 public static class WindowLayoutActions
 {
@@ -65,7 +68,7 @@ public static class WindowLayoutActions
     public static readonly IReadOnlyList<string> Ids = All.Select(item => item.Action).ToArray();
 
     private static WindowLayoutAction Make(string action, string title, HotKeyModifiers modifiers, uint key, string english, params string[] aliases)
-        => new(action, title, modifiers, key, english, aliases.Append("窗口").Append("窗口布局").ToArray());
+        => new(action, title, modifiers, key, english, string.Join(' ', aliases.Append("窗口").Append("窗口布局")));
 
     public static bool Contains(string action) => Ids.Contains(action);
 
@@ -79,13 +82,13 @@ public static class WindowLayoutActions
 
     /// <summary>
     /// 常见的别的摆窗口工具（exe 名，不带 .exe）：同一个组合只有先启动的那个拿得到，用低级钩子的两边都会响。界面上不写名字（同 mac 规矩）。
-    /// PowerToys 的 FancyZones、Rectangle 的 Windows 版、AquaSnap、DisplayFusion、MaxTo、WindowGrid、Divvy、WinSplit、Sizer、WindowManager、
-    /// Actual Window Manager、komorebi、GlazeWM。
+    /// AquaSnap、DisplayFusion、MaxTo、WindowGrid、Divvy、WinSplit、Sizer、WindowManager、Actual Window Manager、komorebi、GlazeWM。
+    /// PowerToys 的 FancyZones、RectangleWin 不算：它们的键都带 Win，和这一套撞不上，提醒了用户也找不到可关的。
     /// </summary>
     public static readonly IReadOnlySet<string> OtherManagers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "PowerToys.FancyZones", "FancyZones", "RectangleWin", "AquaSnap.Daemon", "AquaSnap", "DisplayFusion", "MaxTo", "MaxTo.Core", "WindowGrid",
-        "Divvy", "WinSplit", "Sizer", "WindowManager", "ActualWindowManagerCenter", "ActualWindowManagerCenter64", "komorebi", "glazewm",
+        "AquaSnap.Daemon", "AquaSnap", "DisplayFusion", "MaxTo", "MaxTo.Core", "WindowGrid", "Divvy", "WinSplit", "Sizer", "WindowManager",
+        "ActualWindowManagerCenter", "ActualWindowManagerCenter64", "komorebi", "glazewm",
     };
 
     /// <summary>这些进程名（不带 .exe）里有没有别的摆窗口工具（纯的，单测）。</summary>

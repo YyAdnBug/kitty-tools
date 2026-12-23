@@ -222,11 +222,11 @@ internal sealed partial class SettingsWindow
         }
 
         // 别的摆窗口工具也在跑（PLAN-v55，mac PluginIntroPage）：添加之前就说，同它的设置页那一句
-        if (plugin == Feature.WindowLayout && WindowLayoutHost.OtherManagerRunning())
+        if (plugin == Feature.WindowLayout)
         {
-            var note = (TextBlock)SettingsUi.Footnote(OtherManagerNote);
-            note.Foreground = Theme.Caution();
+            var note = NoteRow(OtherManagerNote, Theme.Caution(), out _);
             _content.Children.Add(note);
+            LookWhenActive(() => note.Visibility = WindowLayoutHost.OtherManagerRunning() ? Visibility.Visible : Visibility.Collapsed);
         }
 
         if (Features.PluginPermission(plugin) is { } permission)
