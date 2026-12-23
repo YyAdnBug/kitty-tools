@@ -23,6 +23,7 @@ internal sealed record ClipGroupsModel(
     Func<string, string, string?> Rename,
     Action<string, string> Delete,
     Action<string, int> Move,
+    Func<bool> CanUndo,
     Action Undo);
 
 internal sealed partial class ClipGroupList : Grid
@@ -75,8 +76,6 @@ internal sealed partial class ClipGroupList : Grid
         _list.PointerCaptureLost += (_, _) => CancelDrag();
         Refresh(animated: false);
     }
-
-    public bool IsRenaming => _renaming is not null;
 
     /// <summary>↑↓：到头从另一头接着来（mac moveSelection）。</summary>
     public void MoveSelection(int offset)

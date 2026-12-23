@@ -374,6 +374,7 @@ internal sealed partial class ClipListView : Grid
             _lens = lens;
             if (lens is not null)
             {
+                Wire(lens, () => _selected, () => RowElement(_selected));
                 _canvas.Children.Add(lens);
             }
         }
@@ -580,43 +581,54 @@ internal sealed partial class ClipListView : Grid
             default:
             {
                 var item = entry.Item;
-                var row = new ClipRowView(_items[item], item, _context)
-                {
-                    CanDrag = true,
-                    IsTabStop = false,
-                };
+                var row = new ClipRowView(_items[item], item, _context) { IsTabStop = false };
                 row.SetChecked(_checked is null ? null : _checked.Contains(_items[item].Id));
                 row.SetSelected(item == _selected);
                 row.SetExpanded(item == _layout.LensItem, animated: false);
                 row.PointerEntered += (_, _) => row.SetHovered(true);
                 row.PointerExited += (_, _) => row.SetHovered(false);
                 row.PointerCanceled += (_, _) => row.SetHovered(false);
-                row.Tapped += (_, args) =>
-                {
-                    args.Handled = true;
-                    _lastTapped = item;
-                    ItemTapped?.Invoke(item, Modifiers());
-                };
-                row.DoubleTapped += (_, args) =>
-                {
-                    args.Handled = true;
-                    ItemDoubleTapped?.Invoke(_lastTapped >= 0 ? _lastTapped : item);
-                };
-                row.RightTapped += (_, args) =>
-                {
-                    args.Handled = true;
-                    ItemRightTapped?.Invoke(item, row, args.GetPosition(row));
-                };
-                DimWhilePressed(row);
-                row.DragStarting += (_, args) =>
-                {
-                    row.Opacity = 1;
-                    ItemDragStarting?.Invoke(item, args);
-                };
-                row.DropCompleted += (_, args) => ItemDropCompleted?.Invoke(args.DropResult);
+                Wire(row, () => item, () => IsLensRow(row) ? _lens : null);
                 return row;
             }
         }
+    }
+
+    /// <summary>
+    /// 一条上的点、双击、右键、拖、按着变暗：行头和它下面展开的透镜各挂一套（mac 两个在同一个 VStack 里，整块一套）。
+    /// item 用到时才问（透镜跟着选中走）；partner 是同一条的另一半，变暗时一起。
+    /// </summary>
+    private void Wire(FrameworkElement element, Func<int> item, Func<UIElement?> partner)
+    {
+        element.CanDrag = true;
+        element.Tapped += (_, args) =>
+        {
+            args.Handled = true;
+            _lastTapped = item();
+            ItemTapped?.Invoke(_lastTapped, Modifiers());
+        };
+        element.DoubleTapped += (_, args) =>
+        {
+            args.Handled = true;
+            ItemDoubleTapped?.Invoke(_lastTapped >= 0 ? _lastTapped : item());
+        };
+        element.RightTapped += (_, args) =>
+        {
+            args.Handled = true;
+            ItemRightTapped?.Invoke(item(), element, args.GetPosition(element));
+        };
+        DimWhilePressed(element, partner);
+        element.DragStarting += (_, args) =>
+        {
+            element.Opacity = 1;
+            if (partner() is { } other)
+            {
+                other.Opacity = 1;
+            }
+
+            ItemDragStarting?.Invoke(item(), args);
+        };
+        element.DropCompleted += (_, args) => ItemDropCompleted?.Invoke(args.DropResult);
     }
 
     /// <summary>这一行下面展开着透镜（选中、没在多选、没关「选中时原地展开预览」）。</summary>
@@ -680,17 +692,27 @@ internal sealed partial class ClipListView : Grid
 
     /// <summary>
     /// 按着的那一行 / 那张卡变暗 0.75（mac ClipPress，同按钮按住时的观感，PLAN-v39 对齐）；松手、移出去、拖出去之后复原。
+    /// partner：跟着一起变暗的另一块（行头和它展开的透镜）。
     /// </summary>
-    internal static void DimWhilePressed(UIElement element)
+    internal static void DimWhilePressed(UIElement element, Func<UIElement?>? partner = null)
     {
+        void Dim(double opacity)
+        {
+            element.Opacity = opacity;
+            if (partner?.Invoke() is { } other)
+            {
+                other.Opacity = opacity;
+            }
+        }
+
         element.PointerPressed += (_, args) =>
         {
             if (args.GetCurrentPoint(element).Properties.IsLeftButtonPressed)
             {
-                element.Opacity = 0.75;
+                Dim(0.75);
             }
         };
-        void Restore(object sender, PointerRoutedEventArgs args) => element.Opacity = 1;
+        void Restore(object sender, PointerRoutedEventArgs args) => Dim(1);
         element.PointerReleased += Restore;
         element.PointerExited += Restore;
         element.PointerCanceled += Restore;

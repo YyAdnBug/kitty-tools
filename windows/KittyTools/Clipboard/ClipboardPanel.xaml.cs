@@ -133,11 +133,7 @@ public sealed partial class ClipboardPanel : UserControl
         // 「转换 ›」子列表里过滤后一行不剩时的话（PLAN-v40 R200，mac actionsEmptyText）
         _palette.EmptyTextFor = submenu => submenu == T("转换") ? T("没有匹配的转换") : null;
         _list.ItemTapped += OnItemTapped;
-        _list.ItemDoubleTapped += index =>
-        {
-            Select(index, MotionCurve.Instant);
-            PasteDefault();
-        };
+        _list.ItemDoubleTapped += OnItemDoubleTapped;
         _list.ItemRightTapped += OnItemRightTapped;
         _list.ItemDragStarting += OnItemDragStarting;
         // 真放下了（对方收了）照常收起面板，固定着不收；拖回来 / 没放成不收（mac）。
@@ -482,7 +478,8 @@ public sealed partial class ClipboardPanel : UserControl
 
         _storeFirst = store.Items.Count > 0 ? store.Items[0].Id : null;
         _storeCount = store.Items.Count;
-        var previous = restart ? null : keepSelection ?? SelectedEntry?.Id;
+        var current = SelectedEntry?.Id;
+        var previous = restart ? null : keepSelection ?? current;
         var before = previous is null ? null : _visible.ToList();
         _visible.Clear();
         var found = store.Filter(Query, _scope, _groupFilterId).Where(entry =>
@@ -510,7 +507,7 @@ public sealed partial class ClipboardPanel : UserControl
         var index = previous is { } id ? _visible.FindIndex(entry => entry.Id == id) : 0;
         if (index < 0 && before is not null)
         {
-            index = NeighborOf(before);
+            index = NeighborOf(before, current);
         }
 
         _selected = _visible.Count == 0 ? -1 : Math.Max(0, index);
@@ -568,15 +565,15 @@ public sealed partial class ClipboardPanel : UserControl
 
     /// <summary>
     /// 选中的那条没了（删了、在收藏里取消收藏、同步删的）选哪条（mac changingList）：拿掉的最后一条后面第一条还在的，没有就它前面最后一条还在的；
-    /// 原来一律回到第一条，列表跟着滚回顶上。
+    /// 这一次一条都没少 = 它在上一次刷新时就没了（库一改 OnStoreChanged 先刷新过一遍、已经挪到邻近那条），留在现在选中的 current。
     /// </summary>
-    private int NeighborOf(List<ClipEntry> before)
+    private int NeighborOf(List<ClipEntry> before, long? current)
     {
         var after = _visible.Select(entry => entry.Id).ToHashSet();
         var last = before.FindLastIndex(entry => !after.Contains(entry.Id));
         if (last < 0)
         {
-            return 0;
+            return Math.Max(0, _visible.FindIndex(entry => entry.Id == current));
         }
 
         var next = before.Skip(last).FirstOrDefault(entry => after.Contains(entry.Id))
@@ -692,13 +689,35 @@ public sealed partial class ClipboardPanel : UserControl
         }
         else
         {
-            _checked.Clear();
             _anchorId = entry.Id;
+            if (index == _selected && _checked.Count == 0)
+            {
+                // 点的就是选中的那条（多半点在它展开的透镜上）：不重建透镜，双击的第二下还落在同一块上
+                FocusSearch();
+                return;
+            }
+
+            _checked.Clear();
         }
 
         SetViewChecked(CheckedOrNull());
         Select(index, MotionCurve.Glide);
         FocusSearch();
+    }
+
+    /// <summary>双击一条（列表、卡片同一份）：粘贴。按着 Ctrl / Shift 连点两下还是勾选，不粘（mac click(modifiers:clicks:) 先看修饰键）。</summary>
+    private void OnItemDoubleTapped(int index)
+    {
+        var modifiers = (IsDown(VirtualKey.Control) ? VirtualKeyModifiers.Control : VirtualKeyModifiers.None)
+                        | (IsDown(VirtualKey.Shift) ? VirtualKeyModifiers.Shift : VirtualKeyModifiers.None);
+        if (modifiers != VirtualKeyModifiers.None)
+        {
+            OnItemTapped(index, modifiers);
+            return;
+        }
+
+        Select(index, MotionCurve.Instant);
+        PasteDefault();
     }
 
     /// <summary>
@@ -1389,6 +1408,8 @@ public sealed partial class ClipboardPanel : UserControl
         var scale = XamlRoot?.RasterizationScale ?? 1.0;
         var host = new Grid
         {
+            // 透明的底：空着的地方也点得到（点、双击、右键、拖和行头同一套，ClipListView.Wire）
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             Height = body + ClipLens.Meta + ClipLens.Bottom,
             Padding = new Thickness(ClipLensView.Left, 0, ClipLens.RowPadding, ClipLens.Bottom),
         };
@@ -1500,6 +1521,8 @@ public sealed partial class ClipboardPanel : UserControl
     /// 卡片样式的键（PLAN-v39）和换标签的键（列表样式摆着标签时，PLAN-v48）：在隧道阶段接走，搜索框根本收不到——不然它先挪了光标、
     /// Shift+→ 选中了搜索词、Ctrl+←→ 按词跳，再冒泡到这里换卡。菜单、对话框开着、输入法组字时不接（键归它们）。
     /// 列表样式里带 Shift 的 Ctrl+← Ctrl+→ 照旧是搜索框按词选中（mac 同：只有不带 ⇧ 的 ⌘← ⌘→ 换标签）。
+    /// Ctrl+Z 也在这里接：能撤就撤条目，不管搜索框里有没有字（mac ⌘Z 只看 store.canUndo）——先搜一个词再删最常见，底栏写着「撤销 Ctrl+Z」时
+    /// 不能只撤掉打的字；菜单的过滤框里有字时是撤过滤词。
     /// </summary>
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
@@ -1507,14 +1530,27 @@ public sealed partial class ClipboardPanel : UserControl
         _dialogKey = _dialogs.IsOpen && !_dialogs.IsConfirmingClear;
         _wasEmpty = SearchBox.Text.Length == 0;
         _wasAtEnd = SearchBox.SelectionLength == 0 && SearchBox.SelectionStart == SearchBox.Text.Length;
-        if (!_active || !TabsShown || _composing || e.Key == (VirtualKey)0xE5 || _dialogs.IsOpen || _palette.IsOpen)
+        if (!_active || _composing || e.Key == (VirtualKey)0xE5 || _dialogs.IsOpen)
         {
             return;
         }
 
         var control = IsDown(VirtualKey.Control);
         var shift = IsDown(VirtualKey.Shift);
-        if (_cards ? HandleCardKey(e, control, shift) : HandleTabKey(e, control && !shift, shift))
+        var eaten = false;
+        if (e.Key == VirtualKey.Z && control && !shift && Store?.CanUndo == true && (!_palette.IsOpen || _wasEmpty))
+        {
+            e.Handled = true;
+            _palette.Close();
+            UndoDelete();
+            eaten = true;
+        }
+        else if (TabsShown && !_palette.IsOpen)
+        {
+            eaten = _cards ? HandleCardKey(e, control, shift) : HandleTabKey(e, control && !shift, shift);
+        }
+
+        if (eaten)
         {
             _cardKeyEaten = true;
             if (_pendingChip)
@@ -1525,7 +1561,7 @@ public sealed partial class ClipboardPanel : UserControl
         }
     }
 
-    /// <summary>这一下已经在 OnPreviewKeyDown 里处理了（卡片的键、换标签的键）：冒泡上来的 KeyDown 不再做一遍。</summary>
+    /// <summary>这一下已经在 OnPreviewKeyDown 里处理了（卡片的键、换标签的键、撤销）：冒泡上来的 KeyDown 不再做一遍。</summary>
     private bool _cardKeyEaten;
 
     /// <summary>
@@ -1795,15 +1831,6 @@ public sealed partial class ClipboardPanel : UserControl
                 }
 
                 break;
-            case VirtualKey.Z when control:
-                if (SearchBox.Text.Length > 0)
-                {
-                    break; // 搜索框里有字：让输入框自己撤销
-                }
-
-                e.Handled = true;
-                UndoDelete();
-                break;
             case VirtualKey.T when control:
                 e.Handled = true;
                 if (SingleTarget is { } translatable && CanTranslate(translatable))
@@ -1950,13 +1977,12 @@ public sealed partial class ClipboardPanel : UserControl
     }
 
     /// <summary>
-    /// 菜单开着时按 Ctrl + 这个键，面板真有事做：做了才收起菜单（mac handleKeyEquivalent，体检 B10）。过滤框里有字时 Ctrl+A / Z、
-    /// 选中了几个字时 Ctrl+C 是在改（拷）过滤词，别的没列的（Ctrl+V、Ctrl+←……）一直是。
+    /// 菜单开着时按 Ctrl + 这个键，面板真有事做：做了才收起菜单（mac handleKeyEquivalent，体检 B10；Ctrl+Z 在 OnPreviewKeyDown）。
+    /// 过滤框里有字时 Ctrl+A、选中了几个字时 Ctrl+C 是在改（拷）过滤词，别的没列的（Ctrl+V、Ctrl+←……）一直是。
     /// </summary>
     private bool IsPanelShortcut(VirtualKey key, bool shift) => key switch
     {
         VirtualKey.A => _wasEmpty && RawQuery.Length == 0,
-        VirtualKey.Z => _wasEmpty && Store?.CanUndo == true,
         VirtualKey.C => shift || SearchBox.SelectionLength == 0,
         VirtualKey.Enter or VirtualKey.D or VirtualKey.E or VirtualKey.K or VirtualKey.N or VirtualKey.O or VirtualKey.P
             or VirtualKey.R or VirtualKey.T or VirtualKey.W or VirtualKey.Y => true,
@@ -2380,6 +2406,8 @@ public sealed partial class ClipboardPanel : UserControl
             return;
         }
 
+        // 列表是自己动的：选中挪到邻近那条，别当成「没在翻、有新条目进来」回到第一条（滚轮翻下去、右键删除时；mac changingList）
+        _browsing = true;
         store.DeleteWithUndo(entries.Select(entry => entry.Id).ToList());
         Refresh();
         // 「已删除 N 条 · 撤销 Ctrl+Z」：撤销是 AccentText 的文字按钮，收起面板前都能撤（Refresh 之后再挂，免得被刷新顶掉）。
@@ -2397,6 +2425,7 @@ public sealed partial class ClipboardPanel : UserControl
             return;
         }
 
+        _browsing = true;
         switch (store.Undo())
         {
             case { Kind: ClipUndoKind.Deleted, Entries: { Count: > 0 } restored }:
@@ -2432,7 +2461,6 @@ public sealed partial class ClipboardPanel : UserControl
         // 批量：只要有一条不是收藏就全部收藏；全是收藏就全部取消（同时移出收藏夹，片段和备注不动）。
         var target = entries.Any(entry => !entry.Favorite);
         var expired = store.ToggleFavorite(entries.Select(entry => entry.Id).ToList());
-        Refresh(entries[0].Id);
         if (!ShowExpiredNotice(expired))
         {
             Footer.ShowNotice(target ? T("已加入收藏") : T("已取消收藏"));
@@ -2558,8 +2586,10 @@ public sealed partial class ClipboardPanel : UserControl
 
         // 右键对着被点的那一条（mac「右键传被点的 [item]」）；点在勾选项上就对着全部勾选项。
         var targets = _checked.Contains(_visible[index].Id) ? SelectedEntries : new List<ClipEntry> { _visible[index] };
-        if (targets.Count == 1)
+        // 选中的就是它时不再选一遍：透镜会重建，菜单要贴着的那一块（右键点在透镜上）就不在了
+        if (targets.Count == 1 && (index != _selected || _checked.Count > 0))
         {
+            _browsing = true;
             _checked.Clear();
             SetViewChecked(null);
             Select(index, MotionCurve.Glide);
@@ -3648,6 +3678,7 @@ public sealed partial class ClipboardPanel : UserControl
                 Footer.ShowNotice(T("已删除收藏夹「{0}」 ·", name), T("撤销 Ctrl+Z"), UndoDelete, success: false);
             },
             Move: (id, delta) => store.MoveGroup(id, delta),
+            CanUndo: () => store.CanUndo,
             Undo: UndoDelete));
         OnDialogOpened();
     }

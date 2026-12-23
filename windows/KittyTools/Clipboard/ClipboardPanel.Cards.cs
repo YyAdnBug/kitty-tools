@@ -59,11 +59,7 @@ public sealed partial class ClipboardPanel
         {
             _shelf = new ClipShelfView();
             _shelf.ItemTapped += OnItemTapped;
-            _shelf.ItemDoubleTapped += index =>
-            {
-                Select(index, MotionCurve.Instant);
-                PasteDefault();
-            };
+            _shelf.ItemDoubleTapped += OnItemDoubleTapped;
             _shelf.ItemRightTapped += OnItemRightTapped;
             _shelf.ItemDragStarting += OnItemDragStarting;
             _shelf.ItemDropCompleted += result =>

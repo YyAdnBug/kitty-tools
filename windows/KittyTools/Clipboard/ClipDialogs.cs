@@ -33,7 +33,6 @@ internal sealed partial class ClipDialogHost : Grid
     private Func<bool>? _save;
     private Func<bool>? _canSave;
     private Button? _saveButton;
-    private Action<KeyRoutedEventArgs>? _keys;
 
     public ClipDialogHost()
     {
@@ -165,7 +164,6 @@ internal sealed partial class ClipDialogHost : Grid
         _save = null;
         _canSave = null;
         _saveButton = null;
-        _keys = null;
         _confirmClear = null;
     }
 
@@ -429,6 +427,15 @@ internal sealed partial class ClipDialogHost : Grid
         var input = Input(T("新建收藏夹"), string.Empty);
         var error = ErrorLine();
         var list = new ClipGroupList(model, text => SetError(error, text), () => Focus(input), animatesHeight: !_cards);
+        // Ctrl+Z 撤销删掉的收藏夹（mac：能撤就撤，不看输入框里有没有字）：在输入框自己撤打的字之前接走；正在改名的框是另一个，不归这里
+        input.PreviewKeyDown += (_, args) =>
+        {
+            if (args.Key == VirtualKey.Z && IsDown(VirtualKey.Control) && !IsDown(VirtualKey.Shift) && model.CanUndo())
+            {
+                args.Handled = true;
+                list.Undo();
+            }
+        };
         input.KeyDown += (_, args) =>
         {
             switch (args.Key)
@@ -468,15 +475,6 @@ internal sealed partial class ClipDialogHost : Grid
         var done = new Button { Content = T("完成"), Style = Theme.Style("AccentButtonStyle"), IsTabStop = false };
         done.Click += (_, _) => Close();
         Present(Title(T("管理收藏夹")), new[] { list, WithNameLimit(input, InputBox.Wrap(input)), error }, new[] { done }, beside: hints);
-        _keys = args =>
-        {
-            // 对话框开着时 Ctrl+Z 撤销删掉的收藏夹（mac）。
-            if (args.Key == VirtualKey.Z && IsDown(VirtualKey.Control) && input.Text.Length == 0 && !list.IsRenaming)
-            {
-                args.Handled = true;
-                list.Undo();
-            }
-        };
         Focus(input);
     }
 
@@ -581,12 +579,6 @@ internal sealed partial class ClipDialogHost : Grid
 
     private void OnKeyDown(object sender, KeyRoutedEventArgs args)
     {
-        _keys?.Invoke(args);
-        if (args.Handled)
-        {
-            return;
-        }
-
         // Ctrl+W 先关最上面的对话框，面板留着（mac ⌘W）
         if (args.Key == VirtualKey.Escape || (args.Key == VirtualKey.W && IsDown(VirtualKey.Control)))
         {

@@ -277,6 +277,7 @@ internal static class ClipLensView
             ToolTipService.SetToolTip(chip, T("复制 {0}", value));
             AutomationProperties.SetName(chip, T("复制 {0}", value));
             Motion.PressScale(chip);
+            KeepTaps(chip);
             chip.Click += (_, _) =>
             {
                 copy(value);
@@ -519,11 +520,19 @@ internal static class ClipLensView
             };
             ToolTipService.SetToolTip(button, pretty ? T("显示原文（这次打开面板里一直有效）") : T("美化 JSON"));
             button.Click += (_, _) => togglePretty();
+            KeepTaps(button);
             Grid.SetColumn(button, 1);
             grid.Children.Add(button);
         }
 
         return grid;
+    }
+
+    /// <summary>透镜里自己有事做的按钮：点它不算点那一条（Tapped 会冒泡到透镜，开着「单击条目直接粘贴」时点一下色值就粘出去了）。</summary>
+    private static void KeepTaps(UIElement element)
+    {
+        element.Tapped += (_, args) => args.Handled = true;
+        element.DoubleTapped += (_, args) => args.Handled = true;
     }
 
     /// <summary>「文本 · 70 字 · 14:02」（今天写 14:02，更早写 9月25日 14:02，跨年带年份）。</summary>
