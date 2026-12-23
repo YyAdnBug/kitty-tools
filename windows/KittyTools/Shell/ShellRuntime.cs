@@ -1952,8 +1952,21 @@ internal sealed class ShellRuntime
         // 拿着键鼠时弹出，延时截图数完时菜单还开着会被拍进去
         if (TrayMenu.IsOpen && action is not (HotKeyActions.Screenshot or HotKeyActions.ScreenshotLast or
                 HotKeyActions.ScreenshotTranslate or HotKeyActions.Ocr or HotKeyActions.Record) &&
-            TrayMenu.CloseThen(() => OnHotKey(action)))
+            TrayMenu.CloseThen(() =>
+            {
+                Foreground.Restore(HotKeyBlocker.FrontBefore);
+                Settled(action, () => OnHotKey(action));
+            }))
         {
+            return;
+        }
+
+        // 主界面开着时按了别的功能（快捷键、鼠标键）：先收起它、把前台还给原来的窗口再做（mac run(_:byKey:)）。它拿着前台，不收的话剪贴板只能复制、
+        // 划词翻译取不到字、截图里带着它。从主界面点的，它已经收了
+        if (action != HotKeyActions.Home && HomePanel.IsVisible)
+        {
+            HomePanel.Hide(restoreForeground: true);
+            Settled(action, () => OnHotKey(action));
             return;
         }
 
@@ -2069,6 +2082,27 @@ internal sealed class ShellRuntime
 
     /// <summary>主界面点一格：和按它的快捷键做同一件事（PLAN-v10 §5）。</summary>
     internal void RunAction(string action) => OnHotKey(action);
+
+    /// <summary>
+    /// 托盘菜单、主界面收了、前台还给原来的窗口之后再做 run：要拍屏幕的等菜单 / 面板从屏上退掉（系统菜单选中项的淡出约 0.25 s），免得拍进冻结帧；
+    /// 要读、要粘那扇窗口的等它接住焦点；别的当场做。
+    /// </summary>
+    internal static async void Settled(string action, Action run)
+    {
+        var wait = action switch
+        {
+            HotKeyActions.Screenshot or HotKeyActions.ScreenshotLast or HotKeyActions.Ocr or HotKeyActions.ScreenshotTranslate => 300,
+            HotKeyActions.Record when !RecordingHost.IsRecording => 300,
+            HotKeyActions.SelectionTranslate or HotKeyActions.TranslateReplace or HotKeyActions.NoteFromSelection or HotKeyActions.PasteNext => 180,
+            _ => 0,
+        };
+        if (wait > 0)
+        {
+            await Task.Delay(wait);
+        }
+
+        run();
+    }
 
     private string? _awakeSignature;
 

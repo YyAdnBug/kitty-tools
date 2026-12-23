@@ -73,6 +73,8 @@ internal static class LauncherCommandKeys
             return;
         }
 
+        // 主界面开着时按的：先收起它、把前台还给原来的窗口（同 ShellRuntime.OnHotKey；从主界面点的，它已经收了）
+        HomePanel.Hide(restoreForeground: true);
         var alias = settings.Alias(id, row.Keyword);
         // 脚本的编号里是路径，日志里不写（AGENTS 红线）
         Log.Info($"launcher.command-hotkey {(id.StartsWith("script:", StringComparison.Ordinal) ? "script" : id)}");

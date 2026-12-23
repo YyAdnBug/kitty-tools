@@ -16,6 +16,7 @@
 // 再由 CloseThen 收起菜单、等 TrackPopupMenuEx 退出（菜单让出鼠标）才出遮罩，收起后不把焦点还给通知区域（遮罩要拿前台）；
 // 接着做的没拿走前台（遮罩没出）时照样还（块 4 复查 B10）。别的快捷键（启动器、剪贴板……）先收菜单、等它退出再做
 // （块 4 复查 A10，mac 对截图家族以外的键先 cancelTracking 再派发），ShellRuntime.OnHotKey 里分。
+// 点了一行动作，动手之前先把前台还给点托盘之前在用的那扇窗口（Make，HotKeyBlocker.FrontBefore）：Windows 点托盘会把前台换成任务栏，mac 不换。
 using System.Runtime.InteropServices;
 using KittyTools.Infrastructure;
 using Windows.Win32;
@@ -86,7 +87,6 @@ internal static partial class TrayMenu
         }
 
         Action? chosen = null;
-        var capture = false;
         // 菜单项的 id 是它在这张平铺表里的位置 + 1（子菜单里的项也排进来）。
         var flat = new List<Item>();
         var bitmaps = new List<IntPtr>();
@@ -118,7 +118,6 @@ internal static partial class TrayMenu
             if (command > 0 && command <= flat.Count)
             {
                 chosen = flat[command - 1].Run;
-                capture = flat[command - 1].Capture;
             }
             else if (_shortcut == ShortcutSettings)
             {
@@ -178,20 +177,9 @@ internal static partial class TrayMenu
             return;
         }
 
-        // 选中的那一项等菜单收起、从托盘的窗口过程（WM_CONTEXTMENU 回调）里出来以后再做；截图、识字、录屏这些
-        // 还要等系统菜单选中项的淡出（约 0.25 s）做完，免得拍进冻结帧。
+        // 选中的那一项等菜单收起、从托盘的窗口过程（WM_CONTEXTMENU 回调）里出来以后再做
         Action run = chosen;
-        var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-        var queued = queue?.TryEnqueue(async () =>
-        {
-            if (capture)
-            {
-                await Task.Delay(300);
-            }
-
-            run();
-        }) == true;
-        if (!queued)
+        if (Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()?.TryEnqueue(() => run()) != true)
         {
             run();
         }
@@ -338,10 +326,10 @@ internal static partial class TrayMenu
         }
     }
 
-    /// <summary>Text 为 null 是分隔线；Capture = 要拍屏幕的（截图、识字、录屏），等菜单淡完再开始；Children 不为 null 是子菜单（Run 不用）；
+    /// <summary>Text 为 null 是分隔线；Children 不为 null 是子菜单（Run 不用）；
     /// Emoji 是状态屏的图标值，画得出就用它代替 Glyph。</summary>
     private sealed record Item(
-        string? Text, string? Shortcut, Action Run, bool Enabled = true, bool Checked = false, bool Capture = false,
+        string? Text, string? Shortcut, Action Run, bool Enabled = true, bool Checked = false,
         IReadOnlyList<Item>? Children = null, bool IsNew = false, string? Glyph = null, Windows.UI.Color? Tint = null, string? Emoji = null);
 
     /// <summary>给一项挂上符号和家族色（mac 菜单项的 symbol / color）。</summary>
@@ -453,8 +441,8 @@ internal static partial class TrayMenu
     }
 
     /// <summary>
-    /// 一行动作：名字同快捷键页（录着时「停止录屏 00:12」「暂停录屏」这些跟着变），右边是它的快捷键。剪贴板历史走 OpenClipboard（库打不开时灰着）；
-    /// 别的同按它的全局快捷键（ShellRuntime.RunAction）；截图、识字、截图翻译、开始录屏等菜单淡完再开始（Capture）。
+    /// 一行动作：名字同快捷键页（录着时「停止录屏 00:12」「暂停录制」这些跟着变），右边是它的快捷键。剪贴板历史走 OpenClipboard（库打不开时灰着）；
+    /// 别的同按它的全局快捷键（ShellRuntime.RunAction）。
     /// </summary>
     private static Item ActionItem(string action)
     {
@@ -465,42 +453,30 @@ internal static partial class TrayMenu
                 enabled: runtime?.Clipboard is not null),
             HotKeyActions.Record when RecordingHost.IsRecording => Make(T("停止录屏 {0}", RecordingHost.Elapsed), action, RecordingHost.Stop),
             HotKeyActions.Audio when AudioHost.IsRecording => Make(T("停止录音 {0}", AudioHost.Elapsed), action, AudioHost.Stop),
-            HotKeyActions.RecordPause when RecordingHost.IsRecording =>
-                Make(RecordingHost.IsPaused ? T("继续录屏") : T("暂停录屏"), action, RecordingHost.TogglePause),
-            HotKeyActions.RecordPause => Make(AudioHost.IsPaused ? T("继续录音") : T("暂停录音"), action, RecordingHost.TogglePauseAny),
-            // 划词翻译、划词翻译并替换（PLAN-v40 R204，mac 托盘里列着）：点托盘时前台是任务栏，先把前台还给最上面那扇程序窗口、等它接住再取字
-            // （同「记下选中的字」）
-            HotKeyActions.SelectionTranslate or HotKeyActions.TranslateReplace => Make(T(SettingsDefaults.Find(action)?.DisplayName ?? action), action, async () =>
-            {
-                Foreground.Restore((Windows.Win32.Foundation.HWND)RunningProcesses.TopAppWindow());
-                await Task.Delay(180);
-                runtime?.RunAction(action);
-            }),
+            // 录屏、录音同一个名字（mac recordPause.title(recording:)）
+            HotKeyActions.RecordPause => Make(
+                (RecordingHost.IsRecording ? RecordingHost.IsPaused : AudioHost.IsPaused) ? T("继续录制") : T("暂停录制"), action, RecordingHost.TogglePauseAny),
             // 保持唤醒放进了常用（PLAN-v54）：名字跟着开没开（同主界面；快捷键页那句「再按一次停止」不写在这里）
             HotKeyActions.KeepAwake => Make(KeepAwakeHost.HasSession ? T("停止保持唤醒") : T("保持唤醒"), action, () => runtime?.RunAction(action)),
             // 片段（PLAN-v29 C1）：剪贴板关着照样在；剪贴板库打不开时灰着
             HotKeyActions.Snippets => Make(Core.L10n.Id("settings.page.snippets", "片段"), action, () => OverlayHost.ShowSnippets(null), enabled: runtime?.Clipboard is not null),
-            // 记下选中的字（PLAN-v29 N1）：点托盘时前台是任务栏，先把前台还给最上面那扇应用窗口、等它接住再取字（同主界面 HomePanel 的做法）
-            HotKeyActions.NoteFromSelection => Make(T("记下选中的字"), action, async () =>
-            {
-                Foreground.Restore((Windows.Win32.Foundation.HWND)RunningProcesses.TopAppWindow());
-                await Task.Delay(180);
-                NotesHost.NoteFromSelection();
-            }),
             // 动作名是快捷键表里的中文（HotKeyDefaults，同时是快捷键页的行名），显示时 T；同字不同义的「截图」用 mac 的显式键（Take Screenshot）
             _ => Make(action == HotKeyActions.Screenshot ? Core.L10n.Id("action.screenshot", "截图") : T(SettingsDefaults.Find(action)?.DisplayName ?? action),
-                action, () => runtime?.RunAction(action),
-                capture: action is HotKeyActions.Screenshot or HotKeyActions.ScreenshotLast or HotKeyActions.Ocr
-                             or HotKeyActions.ScreenshotTranslate || (action == HotKeyActions.Record && !RecordingHost.IsRecording)),
+                action, () => runtime?.RunAction(action)),
         };
     }
 
-    private static Item Make(string text, string action, Action run, bool enabled = true, bool capture = false)
+    /// <summary>
+    /// 一行动作。做之前先把前台还给点托盘之前在用的那扇窗口：菜单一收前台就交给了任务栏（Tray.ReturnFocus），不还的话「粘贴下一条」的 Ctrl+V 发给任务栏，
+    /// 剪贴板、启动器、翻译浮窗也把任务栏记成「原来的程序」，粘贴落空、收起后焦点回不去。要拍屏幕的等菜单淡完，要读、要粘的等那扇窗口接住焦点。
+    /// </summary>
+    private static Item Make(string text, string action, Action run, bool enabled = true)
         => Sym(new(text, ShellRuntime.Instance?.HotKeys.ShortcutFor(action), () =>
         {
             WhatsNewHost.Touch(action);
-            run();
-        }, enabled, Capture: capture, IsNew: IsNew(action)), SettingsWindow.HotKeyGlyph(action), SettingsWindow.HotKeyFamily(action));
+            Foreground.Restore(HotKeyBlocker.FrontBefore);
+            ShellRuntime.Settled(action, run);
+        }, enabled, IsNew: IsNew(action)), SettingsWindow.HotKeyGlyph(action), SettingsWindow.HotKeyFamily(action));
 
     /// <summary>一行不是全局动作的：钉图两项、停止粘贴队列、复制即译（在「翻译 ›」里打勾）、暂停记录剪贴板（暂停着打勾、没暂停是子菜单）、设置那一组。</summary>
     private static Item ExtraItem(string id)
@@ -591,12 +567,7 @@ internal static partial class TrayMenu
             children.Add(new Item(null, null, static () => { }));
         }
 
-        children.Add(Sym(
-            new(T("新建提醒…"), runtime?.HotKeys.ShortcutFor(HotKeyActions.ReminderNew), () =>
-            {
-                WhatsNewHost.Touch(HotKeyActions.ReminderNew);
-                runtime?.NewReminder();
-            }, IsNew: IsNew(HotKeyActions.ReminderNew)), Glyphs.Add, "reminders"));
+        children.Add(Sym(Make(T("新建提醒…"), HotKeyActions.ReminderNew, () => runtime?.NewReminder()), Glyphs.Add, "reminders"));
         if (ReminderCenter.NextUp() is { } next)
         {
             var when = Core.Reminders.ScheduleSummary(
@@ -676,11 +647,7 @@ internal static partial class TrayMenu
         if (!entersFirst)
         {
             // mac square.grid.2x2.fill：Segoe 的 GridView
-            children.Add(Sym(new Item(T("选择状态…"), shortcut, () =>
-            {
-                WhatsNewHost.Touch(HotKeyActions.StatusScreen);
-                StatusPicker.ToggleOrEnterFirst();
-            }, IsNew: IsNew(HotKeyActions.StatusScreen)), "\uE80A", "statusScreen"));
+            children.Add(Sym(Make(T("选择状态…"), HotKeyActions.StatusScreen, StatusPicker.ToggleOrEnterFirst), "\uE80A", "statusScreen"));
             children.Add(new Item(null, null, static () => { }));
         }
 

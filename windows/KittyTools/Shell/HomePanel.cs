@@ -205,7 +205,7 @@ internal sealed partial class HomePanel : Window
         var before = Foreground.Get();
         _previous = before != default && !Foreground.IsOurs(before) && !RunningProcesses.IsShellWindow(Pointer(before))
             ? before
-            : (HWND)RunningProcesses.TopAppWindow();
+            : HotKeyBlocker.FrontBefore;
         _keys.RequestedTheme = Theme.ElementTheme;
         Rebuild(appearing: true);
         _tray = tray;
@@ -1126,10 +1126,10 @@ internal sealed partial class HomePanel : Window
     }
 
     /// <summary>
-    /// 点了 / 按了第 index 格：先收起、还前台，再做（要拍屏幕的再等 300 ms）。端口、IP 两格原地展开、不收；
+    /// 点了 / 按了第 index 格：先收起、还前台，再做（要拍屏幕、要读那扇窗口的再等一下，ShellRuntime.Settled）。端口、IP 两格原地展开、不收；
     /// 放上来的别的命令同按它的快捷键（LauncherCommandKeys.Run：不用输东西的直接做，要参数 / 确认的打开启动器填好）。
     /// </summary>
-    private async void Run(int index)
+    private void Run(int index)
     {
         if (index < 0 || index >= _tiles.Count)
         {
@@ -1155,14 +1155,6 @@ internal sealed partial class HomePanel : Window
             return;
         }
 
-        var capture = tile.Id is HotKeyActions.Screenshot or HotKeyActions.ScreenshotLast or HotKeyActions.Ocr
-                          or HotKeyActions.ScreenshotTranslate ||
-                      (tile.Id == HotKeyActions.Record && !RecordingHost.IsRecording);
-        if (capture)
-        {
-            await Task.Delay(300);
-        }
-
         Log.Info($"home.run {tile.Id}");
         switch (tile.Id)
         {
@@ -1176,7 +1168,7 @@ internal sealed partial class HomePanel : Window
                 PasteQueueHost.StopByUser();
                 break;
             default:
-                runtime?.RunAction(tile.Id);
+                ShellRuntime.Settled(tile.Id, () => runtime?.RunAction(tile.Id));
                 break;
         }
     }

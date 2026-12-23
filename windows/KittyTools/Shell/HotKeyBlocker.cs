@@ -3,7 +3,8 @@
 // 前台是 Kitty 自己的窗口时沿用上一个外部前台的规则（PLAN-v18 L10 ①：Windows 的面板会抢前台，不沿用的话在名单里的应用上
 // 打开 Kitty 面板，快捷键又回来了）。名单一改（设置页、托盘那一项、导入）当场按此刻的前台重算（L10 ②，mac blocksChanged）。
 // 全屏游戏（开关默认开）：前台一变查一次 SHQueryUserNotificationState，是 D3D 独占全屏 / 演示模式就全部停；热键按下时再查一次（HotKeyManager.OnHotKey）。
-// 顺手记「最后一个不是我们、也不是任务栏 / 桌面的前台」：点托盘时前台已经是任务栏，托盘那一项用它。
+// 顺手记「最后一个不是我们、也不是任务栏 / 桌面的前台」：点托盘时前台已经是任务栏，托盘那一项用它；连我们自己的普通窗口也算的那一份
+// （FrontBefore）给托盘菜单、主界面还前台用。
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using KittyTools.Core;
@@ -30,6 +31,8 @@ internal static partial class HotKeyBlocker
     private static string? _frontExe;
     /// <summary>最后一个外部应用（不是我们、任务栏、桌面）：exe 完整路径和窗口。</summary>
     private static (string Path, IntPtr Hwnd)? _lastApp;
+    /// <summary>最后一扇拿过前台的窗口：任务栏、桌面、我们的浮层不算，我们的普通窗口（设置、全部便签、截图历史）算。</summary>
+    private static IntPtr _front;
 
     private static IReadOnlyList<string> Known => SettingsDefaults.DefaultHotKeys.Select(definition => definition.Action).ToList();
 
@@ -63,6 +66,12 @@ internal static partial class HotKeyBlocker
 
     /// <summary>最后一个外部应用的窗口（还开着的；没有是 0）：从托盘、主界面打开 App 快捷键时对着它（PLAN-v32）。</summary>
     public static IntPtr LastAppWindow => _lastApp is { } app && IsWindow(app.Hwnd) ? app.Hwnd : IntPtr.Zero;
+
+    /// <summary>
+    /// 托盘菜单、主界面打开之前在用的那扇窗口：它们拿走了前台，动手之前先还给它（mac 的菜单栏菜单、主界面不换前台）。
+    /// 那扇窗口关了、最小化了、在别的桌面上时取 z 序里最上面那扇程序窗口；一扇都没有是 0。
+    /// </summary>
+    public static HWND FrontBefore => new(RunningProcesses.IsOnScreen(_front) ? _front : RunningProcesses.TopAppWindow());
 
     /// <summary>托盘那一项要用的应用：最后一个外部应用，还开着、不是资源管理器；没有就 null。</summary>
     public static (string Exe, string Name, bool Blocked)? MenuApp()
@@ -120,15 +129,22 @@ internal static partial class HotKeyBlocker
             return;
         }
 
-        if (!Foreground.IsOurs(hwnd))
+        var shell = ShellClasses.Contains(ClassName(hwnd));
+        var ours = Foreground.IsOurs(hwnd);
+        if (!ours)
         {
             PInvoke.GetWindowThreadProcessId(hwnd, out var pid);
             var path = ClipboardFormats.ProcessImage(pid);
             _frontExe = path is null ? null : Path.GetFileName(path);
-            if (path is not null && !ShellClasses.Contains(ClassName(hwnd)))
+            if (path is not null && !shell)
             {
                 _lastApp = (path, (IntPtr)hwnd.Value);
             }
+        }
+
+        if (!shell && !(ours && RunningProcesses.IsPanel((IntPtr)hwnd.Value)))
+        {
+            _front = (IntPtr)hwnd.Value;
         }
 
         ShellRuntime.Instance?.HotKeys.Apply(RuleNow());
