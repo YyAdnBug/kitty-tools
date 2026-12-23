@@ -4,8 +4,8 @@
 // 分节、折行、每一个的高亮在哪、选中怎么移动都在 Core 的 HomeLayout。
 // 常用的名字放不下先缩（最多 0.85），还放不下（英文）整排高一行、名字折两行；一个快捷键都没有时不留快捷键那行小字。按下缩到 0.97（mac PressStyle）。
 // 有关着的功能时最下面一行「N 个功能关着 · 管理…」；底栏左边有新版本时「更新到 x」，右边「设置 Ctrl+,」「退出 Ctrl+Q」（同 mac ⌘, ⌘Q）。
-// 点功能：先收起、把前台还给打开之前的那扇窗口（划词翻译要从它取字；从托盘打开时前台是任务栏，就用 z 序最上面那扇应用窗口），
-// 截图 / 识字 / 截图翻译 / 录屏再等 300 ms（同托盘菜单）；点开关原地切、不收、不弹轻提示。
+// 点功能：先收起、把前台还给打开之前的那扇窗口（划词翻译要从它取字；从托盘打开时前台是任务栏，就用切到任务栏之前的那扇，
+// HotKeyBlocker.FrontBefore），等它真的回到前台、面板收干净再做（ShellRuntime.Settled，同托盘菜单）；点开关原地切、不收、不弹轻提示。
 // 外壳同剪贴板面板：亚克力、DWM 圆角阴影、置顶、不进任务栏和 Alt+Tab，失去激活就收起，退场不淡出。
 // 入口：托盘左键 / 在图标上按 Enter、空格（贴着任务栏、靠通知区那一侧，离任务栏 12，在原地淡入）；全局动作「打开主界面」和
 // 第二次启动（鼠标所在屏的上方正中，同剪贴板面板），开着时再按 = 收起。开着时再点托盘 = 收起：点托盘时面板先失去激活收起，紧接着来的
@@ -878,7 +878,7 @@ internal sealed partial class HomePanel : Window
             // 下载符号 + 强调色字；原地换不了的（装在写不进去的地方）改成去发布页、悬停写原因（mac UpdateBarHint）
             var obstacle = AutoUpdater.Obstacle;
             var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            content.Children.Add(new FontIcon { Glyph = Glyphs.Update, FontSize = 12 });
+            content.Children.Add(new FontIcon { Glyph = Glyphs.Download, FontSize = 12 });
             content.Children.Add(new TextBlock
             {
                 Text = obstacle is null ? T("更新到 {0}", available) : T("到发布页下载 {0}", available),

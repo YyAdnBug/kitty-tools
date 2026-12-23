@@ -112,6 +112,8 @@ internal static class HomeTiles
             HotKeyActions.RecordPause when live => (RecordingHost.IsRecording ? RecordingHost.IsPaused : AudioHost.IsPaused) ? T("继续录制") : T("暂停录制"),
             // 动作名存中文（快捷键页、托盘同一份），显示时翻（同 A 的托盘菜单）；「截图」用 mac 的显式键 Take Screenshot
             HotKeyActions.Screenshot => L10n.Id("action.screenshot", SettingsDefaults.Find(action)?.DisplayName ?? "截图"),
+            // 「片段」这个种类的英文是单数，这一格是功能名（同托盘）
+            HotKeyActions.Snippets => L10n.Id("settings.page.snippets", "片段"),
             _ => T(SettingsDefaults.Find(action)?.DisplayName ?? action),
         };
         var key = live && ShellRuntime.Instance?.HotKeys.ShortcutFor(action) is { Length: > 0 } shortcut ? shortcut : null;

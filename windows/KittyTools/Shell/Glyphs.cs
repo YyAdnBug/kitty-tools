@@ -140,6 +140,10 @@ internal static class Glyphs
     public const string Down = "\uE74B";
     public const string Refresh = "\uE72C";
     public const string Update = "\uE895";
+
+    /// <summary>下载（「更新到 x」「到发布页下载 x」、下载中那一行；mac arrow.down.circle.fill）。「检查更新」是 Update。</summary>
+    public const string Download = "\uE896";
+
     public const string Shutdown = "\uE7E8";
     public const string Lock = "\uE72E";
     public const string Sleep = "\uE708";
@@ -189,12 +193,12 @@ internal static class Glyphs
     /// <summary>笑脸（状态和提醒图标格子最后一格「系统表情」，PLAN-v16 E1；R107 前叫「其他表情」）。</summary>
     public const string Emoji = "\uE76E";
 
+    /// <summary>屏幕边缘的便签（mac sidebar.right）：Segoe 的 DockRight。</summary>
+    public const string DockRight = "\uE90D";
+
     // PLAN-v29 第 6 批（截图其余）
     /// <summary>藏起工具栏（mac eye.slash，截图键 hideBars）。</summary>
     public const string Hide = "\uED1A";
-
-    /// <summary>屏幕边缘的便签（mac sidebar.right）：Segoe 的 DockRight。</summary>
-    public const string DockRight = "\uE90D";
 
     /// <summary>截图工具栏最左头的把手（mac 两列三行的小圆点；GripperBarVertical）。</summary>
     public const string Gripper = "\uE784";
@@ -205,8 +209,8 @@ internal static class Glyphs
     public const string ZoomIn = "\uE8A3";
     public const string ZoomOut = "\uE71F";
 
-    /// <summary>「完成」：标注存回截图历史、不出图（mac tray.and.arrow.down；Download）。</summary>
-    public const string SaveToHistory = "\uE896";
+    /// <summary>「完成」：标注存回截图历史、不出图（mac tray.and.arrow.down）。</summary>
+    public const string SaveToHistory = Download;
 
     /// <summary>
     /// 记下选中的字 / 记成便签（PLAN-v29 N1；mac 用的是 SF 的 note.text.badge.plus，不在共用的功能图标里）：Segoe 的 QuickNote（便签 + 笔），

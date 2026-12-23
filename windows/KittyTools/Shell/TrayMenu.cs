@@ -369,7 +369,7 @@ internal static partial class TrayMenu
         // 有新版本时最上面一项就是更新（mac buildStatusMenu：现在该操作的东西）；下载中是「正在下载 37% · 取消」
         if (AutoUpdater.ProgressMenuText is { } progress)
         {
-            menu.Add(new Item(T("{0} · 取消", progress), null, AutoUpdater.Cancel, Glyph: Glyphs.Update, Tint: Theme.AccentColor));
+            menu.Add(new Item(T("{0} · 取消", progress), null, AutoUpdater.Cancel, Glyph: Glyphs.Download, Tint: Theme.AccentColor));
             menu.Add(new Item(null, null, static () => { }));
         }
         else if (UpdateService.OfferedVersion is { } available)
@@ -378,12 +378,12 @@ internal static partial class TrayMenu
             {
                 // 原地换不了（装在写不进去的地方）：改成去发布页，下面一行灰字写短的原因（PLAN-v54，mac obstacle.summary）；
                 // 整句（Obstacle）在主界面底栏的悬停提示和关于页——菜单会被它撑宽
-                menu.Add(new Item(T("到发布页下载 {0}", available), null, UpdateService.OpenAvailable, Glyph: Glyphs.Update, Tint: Theme.AccentColor));
+                menu.Add(new Item(T("到发布页下载 {0}", available), null, UpdateService.OpenAvailable, Glyph: Glyphs.Download, Tint: Theme.AccentColor));
                 menu.Add(new Item(Core.UpdateFailure.Message(Core.UpdateFailure.Kind.Permission).Title, null, static () => { }, Enabled: false));
             }
             else
             {
-                menu.Add(new Item(T("更新到 {0}…", available), null, () => _ = AutoUpdater.StartAsync(), Glyph: Glyphs.Update, Tint: Theme.AccentColor));
+                menu.Add(new Item(T("更新到 {0}…", available), null, () => _ = AutoUpdater.StartAsync(), Glyph: Glyphs.Download, Tint: Theme.AccentColor));
                 // 下面一行灰字：这一版改了什么（PLAN-v45 复查，mac 这一项的 subtitle）
                 if (UpdateNotesItem() is { } notes)
                 {
@@ -526,15 +526,11 @@ internal static partial class TrayMenu
         return Sym(new Item(T("暂停记录剪贴板"), null, static () => { }, Children: children), Glyphs.Pause, "clipboard");
     }
 
-    /// <summary>检查更新…（mac MenuExtra.updates）：有新版本、下载中的那一行在菜单最上面（Build）；这里一直是再查一次。</summary>
+    /// <summary>检查更新…（mac MenuExtra.updates）：有新版本、下载中的那一行在菜单最上面（Build）；这里是再查一次，正在更新时把进度再亮一次。</summary>
     private static Item UpdateItem()
-        => Sym(new(T("检查更新…"), null, () =>
-        {
-            if (!AutoUpdater.IsBusy)
-            {
-                _ = UpdateService.CheckAsync(userInitiated: true);
-            }
-        }), Glyphs.Update, "general");
+        => Sym(new(T("检查更新…"), null, () => _ = AutoUpdater.IsBusy
+            ? AutoUpdater.StartAsync()
+            : UpdateService.CheckAsync(userInitiated: true)), Glyphs.Update, "general");
 
     /// <summary>
     /// 「更新到 x」下面那行灰字（PLAN-v45 复查，mac StatusMenu 的 subtitle，75fdf28e N4）：这一版摘要截到 40 个半角宽（mac menuColumns，
