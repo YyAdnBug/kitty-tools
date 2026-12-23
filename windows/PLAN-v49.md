@@ -1,23 +1,25 @@
 # Kitty Tools Windows 版：第四十九版方案（launch 块：启动器与翻译，跟上 mac 0.12.0）
 
-2026-12-23。PLAN-v47 §2 分给 launch 块的：mac 0.12.0 更新日志第 13、17、27、43、88、89 条，第 90 条（空状态的猫）里翻译那几处，
-第 91、92 条（六种颜色、六档字号）在启动器和翻译里的落实，打字性能那几个提交，再加几笔旧账。
+2026-12-23。PLAN-v47 §2 分给 launch 块的：mac 0.12.0 更新日志第 13、17、27、43 条，打字性能那几个提交，再加几笔旧账。
 规格在 `reference/mac-0.12/a2-launcher-translate.md`，下面写的 L1.1、T3.5 这种编号就是它的。
 
-**状态：在 Mac 上写的，没编译、没跑单测、没上机。** 跑过的只有静态检查：漏翻检查（`tools/l10n-mac.py --leaks`）没有输出，变量作用域、参数个数、写死的字号各查了一遍；
+**第 88、89 条，和第 90、92 条在启动器、翻译里的那一半，做完又撤了。** mac 12-22 晚撤回了「界面做减法」前三批（`83b13a1f` `fde79931` `2398d754`：测试版的用户说新排版不好看，用户定的「还是改回之前的」），
+这一块跟着撤（`c0d19896`），照 0.6.0（`8595ac5f`）拿回原样。规格是照 `f50c5fbe` 抄的，里面 L1.1、L1.4、L4、T3、T5、T7 这几节以 §7 写的为准。
+
+**状态：在 Mac 上写的，没编译、没跑单测、没上机。** 跑过的只有静态检查：漏翻检查（`tools/l10n-mac.py --leaks`）没有输出，变量作用域、参数个数、重名的成员各查了一遍；
 阿里云的签名另外用 Python 按同一套规则算过，两组测试向量一字不差。
 
 分支 `claude/win-v47-launch`（从 `claude/win-v47` 的 `d20f762e` 切）：`88fe1bfb` `dbb5f9f5`（规格）、`be043b80`（启动器：种类、打字、旧账）、`8c2db1d2`（搜索范围）、`7d299eca`（阿里云、色块）、
-`a6b91e2c`（盖回字号）、`d013a692`（在浮窗里看、单词走浮窗、新装默认）、`f263bc01`（原文框）、`76dd8409`（翻译日志）、`3a83ebab`（猫、字号、截图自检）、`a5bfb5a3` `9d56ff37`（再过一遍的收尾）、`9a59d7be`（启动器 Ctrl+K 的图标、色块、列表脚本行）、`9ae43c6f` `4545f0fa`（启动器的「更新到 x」）、`ed43afc4`（复查转来的六条），最后一个提交是这份方案。
+`a6b91e2c`（盖回字号）、`d013a692`（在浮窗里看、单词走浮窗、新装默认）、`f263bc01`（原文框）、`76dd8409`（翻译日志）、`3a83ebab`（猫、字号、截图自检）、`a5bfb5a3` `9d56ff37`（再过一遍的收尾）、`9a59d7be`（启动器 Ctrl+K 的图标、色块、列表脚本行）、`9ae43c6f` `4545f0fa`（启动器的「更新到 x」）、`ed43afc4`（复查转来的六条）、`c0d19896`（跟着 mac 撤回：`be043b80` 里种类那一半、`f263bc01`、`3a83ebab` 里的猫和字号）、`782640b7`（底栏的种类名跟着列表脚本的行换），最后一个提交是这份方案。
 
 交接 R257–R264（§3），手测 3530–3589（§4）。设置同步：**Shared +0、C 组 +0**（只多一个 `launcherFileFolders`，留在这台电脑、不导出不同步）；没有迁移（`Settings.Version`、`Schema.Steps` 没动），没有用临时热键号。
-mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/KittyTools/`，Windows 路径相对 `windows/KittyTools/`，`Core/` 指 `windows/KittyTools.Core/`。
+mac 对照一律用提交 `9405a9fe`（0.12.0 撤回以后；和原来用的 `f50c5fbe` 之间 `macos/` 只差那三个撤回提交）；mac 路径省略 `macos/KittyTools/`，Windows 路径相对 `windows/KittyTools/`，`Core/` 指 `windows/KittyTools.Core/`。
 
 ## 1. 逐条对照
 
 | # | mac（提交） | Windows 原来 | 怎么做 | 规模 | 交接 |
 |---|---|---|---|---|---|
-| 88 | 启动器里的应用不再逐行写「应用」，底栏左边平时空着（`19290123` A4） | 每一行右边都写种类，底栏左边一直画着色块和种类名 | **照做**：应用那几行右边空着，读屏照旧念「计算器，应用」；底栏左边只在有就地提示、多选、「更新到 x」和脚本那两页时才有东西 | 小 | R257 |
+| 88 | 启动器里的应用不再逐行写「应用」，底栏左边平时空着（`19290123` A4） | 每一行右边都写种类，底栏左边一直画着色块和种类名 | **mac 撤回了（`83b13a1f`），跟着撤**：和 0.6.0 一样 | — | R257 |
 | — | 启动器打字变慢的几处根因（`c0771178` `af032137`，`4de580a6` 里的一部分） | 同样的毛病有四处：搜的词对几百项各折叠、切词一遍；设置项的搜索词每打一个字现算；内置动作那张表每打一个字整张重建；慢慢打字时面板高度一段接一段做动画。另有两处是 Windows 自己的：每打一个字都在界面线程上看用过的路径还在不在（外接盘休眠、网络盘断了要卡几秒）；脚本旁边的图片每次都看修改时间 | **照做**，自己的两处一起修。「整张英文表重读」和「按字节比」不适用：英文表是进程里的字典，字符串本来就按码元比 | 中 | R257 |
 | 17 | 文件搜索能另加文件夹和外接盘（`fee00e1d`，issue #107） | 本来就搜整个 Windows 搜索索引，开着 Everything 时搜全部本地盘；搜不到的是没进索引的盘（外接盘、网络盘），和被当成系统位置挡掉的文件夹 | **照做**：设置 › 启动器「文件搜索」多一行「搜索范围 ›」；`open`、`find`、空格开头的搜索都搜另加的文件夹，不在索引里的现扫（限时、限量、能取消），盘没接上自动跳过 | 大 | R258 |
 | — | `port` 的行写项目文件夹（旧账） | 只写「node · PID 4321」，几个 node 分不清 | **照做**，主界面端口那一页的读法直接用 | 小 | R259 |
@@ -26,11 +28,11 @@ mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/Kitty
 | — | 服务色块的颜色和首字（旧账，mac `ServiceTile`） | 几家的颜色不一样；自己加的 AI 首字写成「Gpt」「Az」「An」 | **照做**，改成和 mac 同一张表 | 小 | R260 |
 | 13 | 译文卡片上一键「在浮窗里看」；只截到一个词时自动走浮窗；新装默认盖回原图（`f1cd7768`） | 都没有；新装默认是「在浮窗里看」 | **照做**；两三个词的词组不自动走（§2 第 5 条） | 中 | R261 |
 | 43 | 盖回原图时多行段的字号按像素量（`c8e486a1`） | **有同样的毛病**：多行段不量字的高，字号按识字给的行框乘 0.95 还原，行框忽高忽低时一段大一段小 | **照做** | 小 | R261 |
-| 89 | 原文框跟着字数长，按钮有字才出现（`19290123` A5） | 定高 76，按钮一直在 | **照做** | 中 | R262 |
-| 90 | 空状态换成探头猫（`19290123` C2） | 符号加两行字 | **照做**：翻译浮窗、「还没有翻译历史」「还没有收藏」三处；搜不到、出错、没有服务照旧是符号 | 小 | R263 |
-| 91 | 功能颜色收成六种（`d46bb93a`） | 底子已经接好（`Theme.Family`） | 启动器和翻译逐处核过，都从那里取，没有要改的 | — | — |
-| 92 | 字号收成六档（`d46bb93a` A6） | 启动器行标题 14（mac 15 对应 16），翻译各处 11–14 混着写 | **照做**：启动器、翻译浮窗、结果卡、翻译历史都从 `Theme.Size` 取 | 小 | R263 |
-| — | 启动器面板、翻译浮窗、翻译历史对着 `f50c5fbe` 整个再过一遍 | — | 又找到二十来处，都改了：启动器的列在 R257 后半（内置命令按 Ctrl+K，第一行的图标画成了一串字；五个内置动作是灰底齿轮；列表脚本的行动词写错），翻译的列在 R263 | 中 | R257 R263 |
+| 89 | 原文框跟着字数长，按钮有字才出现（`19290123` A5） | 定高 76，按钮一直在 | **mac 撤回了（`83b13a1f`），跟着撤**：和 0.6.0 一样；一起做的两处小修留着（R262） | — | R262 |
+| 90 | 空状态换成探头猫（`19290123` C2） | 符号加两行字 | **mac 撤回了（`83b13a1f`），跟着撤**：翻译浮窗、「还没有翻译历史」「还没有收藏」三处照旧是符号加字 | — | R263 |
+| 91 | 功能颜色收成六种（`d46bb93a`） | 颜色都在 `Theme.Family` | **mac 撤回了（`fde79931`）**，底子 `ff67c6a4` 改回一个功能一种；启动器和翻译一直从那里取，没有要改的 | — | — |
+| 92 | 字号收成六档（`d46bb93a` A6） | 启动器行标题 14，翻译各处 11–14 | **mac 撤回了（`fde79931`），跟着撤**：回到 0.6.0 的数字和键 | — | R263 |
+| — | 启动器面板、翻译浮窗、翻译历史对着 mac 整个再过一遍 | — | 又找到二十来处，都改了（对着 `9405a9fe` 重新核过：跟着撤的只有字号和卡片标题行的高，别的依据都还在）：启动器的列在 R257 后半（内置命令按 Ctrl+K，第一行的图标画成了一串字；五个内置动作是灰底齿轮；列表脚本的行动词写错），翻译的列在 R263 | 中 | R257 R263 |
 | — | 启动器每次执行、每次翻译各记一行日志（`8598600b`） | 启动器没有；翻译成功和失败都不记 | **照做**，只记种类和数字 | 小 | R264 |
 | 16 | 启动器搜得到开着的窗口（`4de580a6`） | — | windows 块做（`LauncherModel.Windows.cs`），合并办法在 R264 | — | R264 |
 | 34 40 | 设置里翻译服务收成一行（`55c4f8d8`）；少 26 个选项（`d277d0d0`，含「搜索快捷指令」「历史最多保留」） | — | settings 块做 | — | — |
@@ -48,16 +50,19 @@ mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/Kitty
 7. **百度、有道超过长度上限的说法改成和 mac 一样**（「原文超过这个服务的长度上限（N 字）」，算服务的问题、给「重试」）；原来各写各的。
 8. **阿里云只用华东 1（杭州）的接入点**（同 mac）；「时间不准」那句写「这台电脑」。
 9. **服务色块的字用最粗一档的界面字体，下半截按 0.85 压暗。** mac 是圆体字、按感知色彩混 15% 的黑，Windows 没有这两样。
-10. **原文框和 mac 差这几处**：框比 mac 高 2（自己留一圈透明的边画焦点环）；占位回来时直接出来、不淡入（系统自带的占位）；窄了末尾省略、不折行，英文占位只写「Type or paste text, Enter to translate」，换行那半句不提。
-11. **卡片标题行高 20**（mac 18）：14 号字的一行要 19，18 会裁掉下伸的笔画。
+10. （撤了。原文框回到 0.6.0 的样子，和 mac 现在的一样，没有要定的。）
+11. （撤了。服务名回到 12 号字，标题行照 mac 高 18。）
 12. **用缓存的长译文停在开头。** mac 卡片刚出来时也停在开头；卡片已经在、下一段又正好用缓存时，会一下滚到最底下。Windows 两种都停在开头：整段一下子出来的，从头看更顺。大模型边写边出的照旧跟到底。
 13. **「从小放大」一处都没做**：calm 块统一定，它做完以后这一块的按钮自动跟上。
 14. **「重新翻译」转一圈用 0.6 秒、不回弹。** mac 是系统符号自带的旋转，没写时长；Windows 现成的曲线里不回弹的最长 0.34 秒，转一整圈太快、看不清。
 
 ## 3. 交接（要 Windows 那边做的）
 
-### R257 启动器：种类、底栏、打字性能
-- **改了什么**：`Launcher/LauncherRowView.cs`（应用的种类给空串，读屏名照旧带）；`Launcher/LauncherPanel.xaml.cs`（`UpdateFooter` 左边平时空着；`AnimatesHeight` 换成「离上一个字不到 0.2 s 就直接到位」）；`Shell/Ui/PanelFooter.cs`（状态字空着时连间距一起收，「更新到 x」贴着左边线）。
+### R257 启动器：打字性能，和再过一遍找到的（种类、底栏撤回了）
+- **撤回的**：应用那几行不写「应用」、底栏左边平时空着（`be043b80` 的一半）。每一行右边照旧写种类，底栏左边照旧是选中那一项的 16 色块加种类名（`Launcher/LauncherPanel.xaml.cs` 的 `UpdateFooter`、`FooterGlyph`）。
+  底栏左边和 0.6.0 只差三处，都是照 mac：状态屏的状态那几行，底栏色块画状态屏的图标（以前是通用的命令符号）；没有选中项、只剩「更新到 x」时它贴着左边线（`Shell/Ui/PanelFooter.cs`：状态字空着时连间距一起收）；脚本那两页的底栏不带「更新到 x」。
+  列表脚本的行写「网址」「文件」（见下），底栏也这么写；重跑脚本、同一行换了种类时底栏跟着换（`782640b7`）。
+- **改了什么**：面板高度（`Launcher/LauncherPanel.xaml.cs` 的 `AnimatesHeight`）离上一个字不到 0.2 s 就直接到位。
   打字：`Core/LauncherMatch.cs`（`LauncherQuery`：搜的词一次按键只折叠、切词一遍）；`Core/SettingsIndex.cs`（标题、搜索词折好存着，`Prepare` 开机闲下来在后台先算）；`Core/MenuSearch.cs`；`Launcher/LauncherActions.cs`（`Terms`：每条动作的搜索名只算一次）；`Launcher/SettingsPages.cs`；`Launcher/LauncherUsage.cs`；`Launcher/ScriptLibrary.cs`（图片的修改时间一次呼出看一遍）；
   新 `Launcher/PathFacts.cs`（用过的路径还在不在、是不是文件夹，在线程池里看，界面线程只读上一次看到的）；`Launcher/LauncherModel.cs` 的 `Prewarm`、`CheckPaths`，由 `Shell/ShellRuntime.cs` 开机闲下来时调。
 - **再过一遍找到的**（`9a59d7be`）：
@@ -97,7 +102,7 @@ mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/Kitty
 ### R259 启动器：旧账
 - **改了什么**：`Launcher/RunningProcesses.cs` 的 `PortTargets`、`Core/LauncherCommands.cs` 的 `PortItems`（副标题接上项目文件夹，也搜得到）；`Launcher/LauncherModel.cs` 的 `Assemble`（「在文件里搜」只在上面一行都没有时才出）；`Launcher/LauncherRowView.cs`（端口、IP 用界面字体的等宽数字，原来整个换成了等宽字体）。
 - **先核对**：`PortRowsCarryTheProjectDirectory` 过；没有权限读别的用户的进程时那一行不写文件夹、不出错。
-- **要你们做**：手测 3538–3539。旧手测要跟着改的：**3440** 里「下面网页搜索、「在文件里搜」（这一行 mac 没有，见 MAC-DIFF）」改成「下面网页搜索，没有「在文件里搜」」；**2955** 里设置行「排在应用、动作、网页搜索、「在文件里搜」后面」去掉「在文件里搜」；**2690**、**2986** 里说启动器底栏左边有色块和种类名的那几句改成「左边平时空着」，2690 列的种类里去掉 App（R257）；**1813** 整条已经被 2992 取代，可以删；
+- **要你们做**：手测 3538–3539。旧手测要跟着改的：**3440** 里「下面网页搜索、「在文件里搜」（这一行 mac 没有，见 MAC-DIFF）」改成「下面网页搜索，没有「在文件里搜」」；**2955** 里设置行「排在应用、动作、网页搜索、「在文件里搜」后面」去掉「在文件里搜」；**1813** 整条已经被 2992 取代，可以删；
   **1343** 里「已复制这一行」「复制这一行」改成「已复制结果」「复制结果」，并写上：写了 `url` / `path` 的拷网址、路径（「复制网址」「复制路径」），写了 `text.copy` 的拷它；**1436** 里脚本那一组去掉「在资源管理器中显示」（它现在是第二行，键位 Ctrl+Enter）；**1342** 里「最下面「改别名…」」改成「「改别名…」（脚本的接在打开后面，别的在最下面一组）」（R257）。
 
 ### R260 翻译：阿里云、签名头、服务色块
@@ -117,38 +122,39 @@ mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/Kitty
   点「在浮窗里看」时图要马上换回原文再识字：代码里当场重建了一次位图（平时等下一次画），翻出来的原文应该是英文，不是刚贴上去的译文。
 - **要你们做**：手测 3560–3567。旧手测 **2952** 里「（新装在浮窗里看）」改成「（新装是盖回原图，升级上来的不变）」。
 
-### R262 翻译浮窗：原文框跟着字数长
-- **改了什么**：`Translate/TranslateWindow.cs`（`FitSource` 量高和滑动、`ShowSourceBar` 按钮淡入淡出、`SetFontScale`、`RefreshSourceArea`、`MeasureHeights`）、`Core/TranslateSession.cs`（`SourceHeights`：一行到四行的上下限）。单测 `SourceBoxIsOneToFourLines`。
-- **先核对**（都只能在真机上看）：
-  - 中文输入法打拼音打到折行时框跟不跟着长高；没确认时点「清空」能不能一起没掉。
-  - 正好四行时有没有滚动条冒出来；第五行起才该有。
-  - 折行那一下，框的下沿、按钮那一排、下面的卡片是不是一起走；框用的是高度动画，按钮用的是位移动画，曲线相同，错开了就看得出来。
-  - 划一大段字第一次呼出，一出来就是四行高（靠开机时的预排，日志 `translate.prewarmed`）。
-  - 占位窄了末尾有没有省略号：靠找系统输入框模板里叫 `PlaceholderTextContentPresenter` 的那块字，找不到就照旧折行。
-- **要你们做**：手测 3568–3578。
+### R262 翻译浮窗：原文框（撤回了）
+- **撤回的**：跟着字数长、按钮有字才出现（`f263bc01`）。`Translate/TranslateWindow.cs`、`Core/TranslateSession.cs`、英文占位那句回到 0.6.0：框定高 76，多了在框里滚，按钮那一排一直在。单测 `SourceBoxIsOneToFourLines` 一起删了。
+- **同一个提交里留着的两处**（和撤回无关，mac 0.11.0 就是这样，都在 `Translate/TranslateWindow.cs`）：
+  - 浮窗该多高、顶栏放不放得下，按窗口里面的宽算（`ContentWidth`）。原来按外框的宽，把左右两条看不见的拖动边也算进去了，长译文折行正好差一点时，浮窗会矮一行。
+  - 「原文已是英语，改译成…」这行说明出来时淡入（`noteAppears`）。
+- **要你们做**：手测 3568、3575、3578。3569–3574、3576、3577 是撤掉的那些，号空着。
 
-### R263 翻译浮窗、历史：猫、字号，和再过一遍找到的
+### R263 翻译浮窗、历史：再过一遍找到的（猫、字号撤回了）
+- **撤回的**（`3a83ebab` 的一半）：
+  - 猫：翻译浮窗（`EmptyContent`）、「还没有翻译历史」「还没有收藏」（`Translate/TranslateHistoryView.cs`）回到 `EmptyState.Create`，符号加字。四周都留 20（mac `emptyStateInset`；历史那几个以前是 24）。
+  - 字号：启动器、翻译、面板底栏（`Shell/Ui/PanelFooter.cs`）、脚本文字窗回到 0.6.0 的数字和键；卡片标题行 18 高，译文行高 22 × 字号倍数。
+    `Theme.Size`、`WithCat`、拦写死字号的单测，底子 `ff67c6a4` 已经删了，`Shell/Styles.xaml` 里被六档改过的几个键（副标题、分组标题…）也改了回来；这一块的文件里一处都没有再引用。
 - **改了什么**：
-  - 猫：`TranslateWindow.EmptyContent`、`Translate/TranslateHistoryView.cs`，用的是共用的 `EmptyState.WithCat`。
-  - 字号：启动器和翻译的字都从 `Theme.Size` 取；启动器行标题 14 → 16、出错那一行 12 → 14。
   - 历史：浮窗拖矮过或屏幕小时跟着矮（原来最后几行落在窗口外面）；一直铺到窗口底边；「全部 / 收藏」有悬停提示；一行里连着的空白并成一个；搜索框点进去有焦点环（`Translate/InputRing.cs`，和原文框共用）。
   - 卡片：四颗按钮的读屏名带上服务名；大模型最后一段和「完成」一起到时也跟到底，一次整段出来的不再往下跳；「讲解外文句子」的卡片点喇叭只读译文那一行。
   - 顶栏：语言名用短说法（`Lang.ShortTitle`），英文界面不把浮窗撑满；放不放得下按窗口里面的宽算。
   - 识字时按 Esc 收起了截图，浮窗不再弹出来。
-- **先核对**：`EmptyState.WithCat` 的猫趴在浮窗底边的位置和它的爪子被裁掉多少，和 mac 的截图比；浅色、深色、高对比度各一张。底子分支上的 `FontScaleTests` 扫 `Launcher/`、`Translate/` 时不该报（截图遮罩里的字不归它管）。
+- **先核对**：历史的空状态换成 20 的留白以后还是居中的；启动器副标题 13、分组标题 11（合了底子才是，单看这个分支是 14、12）。
 - **要你们做**：手测 3579–3587；截图推 `windows-shots` 的 `0.7.0-v49/`。
 
 ### R264 日志、截图自检、和别的块合并
 - **日志**：`launcher.execute`（种类、第几条、打了几个字）、`translate.start` / `translate.cached` / `translate.done` / `translate.failed`、`files.search` 多了 `scopes=`、`files.scope-busy`、`screenshot.overlay-word-to-panel`。前缀都是原来就有的，内容只有种类和数字。
-- **截图自检**：测试档里 `--ui-snapshots=<目录>`，只出这一块的设 `KITTY_SNAPSHOT_ONLY=launcher-,translate-,shot-translate,settings-launcher-files,settings-translate-add,glyphs`。新加的是 `launcher-actions-builtin`（内置命令按 Ctrl+K）、`settings-launcher-files-scope(-empty)`、`settings-translate-add-aliyun`、`translate-history-none`、`translate-history-nofavorites`、`translate-source-1/-2/-4/-9`（原文框 1、2、4、9 行）。
-- **合并**：2026-12-23 拿 `ed43afc4` 和十个分支当时的头各模拟合并过一遍（calm `57f04f9d`、camera `c0a2d21a`、clip `97ffd88c`、input `007224cf`、island `72d1f199`、log `bca81f97`、settings `087c81d6`、shot `f70f92e3`、upload `491e9a04`、windows `1bdb4006`，底子 `64421181`），
-  `clip` `log` `upload` 和底子没有冲突，其余的这样取（照下面的取法解完，又用静态检查把合好的源码各查了一遍：变量重名、参数个数、命名空间、重名的成员、被另一块删掉却还在用的名字，都没有合完才冒出来的；`log` `settings` `upload` `windows` 上次查过以后没有新提交，这次只重看了冲突）：
+- **截图自检**：测试档里 `--ui-snapshots=<目录>`，只出这一块的设 `KITTY_SNAPSHOT_ONLY=launcher-,translate-,shot-translate,settings-launcher-files,settings-translate-add,glyphs`。新加的是 `launcher-actions-builtin`（内置命令按 Ctrl+K）、`settings-launcher-files-scope(-empty)`、`settings-translate-add-aliyun`。
+- **合并**：2026-12-23 撤回以后拿 `c0d19896` 和底子、十个分支当时的头各重新模拟合并了一遍（之后的 `782640b7` 只改了 `Launcher/LauncherPanel.xaml.cs` 一行；底子 `ff67c6a4`，calm `3d5702e4`、camera `5c01c3fe`、clip `911cbc9f`、input `007224cf`、island `d2b62adf`、log `266a27cd`、settings `f1305520`、shot `cfbd0e12`、upload `9c1f50ca`、windows `45d1cfe1`），
+  `clip` `log` `upload` 没有冲突，其余的这样取（照下面的取法解完，又用静态检查把合好的源码各查了一遍：变量重名、参数个数、命名空间、重名的成员、被另一块删掉却还在用的名字，都没有合完才冒出来的；`shot` 的 `Trim`、`upload` 的 `Canvas` 和 `Sum` 是脚本误报；合上底子以后漏翻检查也没有输出）：
+  - `Shell/Theme.cs`（底子、`calm`）：`ServiceBadge(string)` 整个删掉（这一块把颜色挪进了 `Core/ServiceBadge.cs`，没人再调它）；`calm` 那边紧挨着的 `Critical()` 用它的（`Kitty.Danger`）。
+  - `Shell/Ui/ServiceTile.cs`（底子）：用这一块的两行（`ServiceBadge.Color(…)`）。
   - `Core/L10n/L10nTable.cs`（`calm` `shot` `windows` `input` `island`）：`Parts()` 里各块加的行都留；`calm` 那行排最后（它自己的注释这么要求）。
   - `KittyTools.Tests/SettingsSyncTests.cs`（`island`）：只留本机的名单各加了一行，都留。
   - `App/UiSnapshotProbe.cs`（`calm` `camera`）：图标码点表里各自加的都留，去掉 E9F5（`Glyphs.Process`，这一块改完没人用，常量也删了）；这一块、`calm`、`camera` 并完是 118 个，注释里的数写它。
-    别的块新用的图标（`clip` `shot` 的 E71C、`windows` 的窗口、`island` 的架子、`upload` 的上传）没加进这张表，合完顺手补上、个数重数。
+    别的块新用、没加进这张表的还有 8 个：`clip` 的 E71C E8F4 E90A ECC9，`shot` 的 E8AC E71C，`upload` 的 E898 E753，`windows` 的 E923；合完顺手补上，个数改成 126。
   - `Shell/Glyphs.cs` 没有冲突，但 **`clip` 和 `shot` 都加了 `Filter`**（同一个 E71C），两块都合进来就编不过，留一个。`clip` 的 `Return`、`Unfavorite` 和这一块的 `ReturnKey`、`StarOff` 是同一个码点，不撞名，想并就并。
-  - `Launcher/LauncherPanel.xaml.cs` 文件头（`calm`）：用这一块的两行，「系统菜单」后面补上它的「（不带图标、不写键位，同 mac）」。右键勾着的行那一处两块改得一样，只有注释不同，留哪句都行。
+  - `Launcher/LauncherPanel.xaml.cs`（`calm`）：右键勾着的行那一处两块改得一样，只有注释不同，留哪句都行。
   - `Translate/TranslateCardView.cs` 按钮那一段（`calm`）：读屏名、悬停提示用这一块的；两行图标透明度换成它的 `Motion.SwapGlyph(_copyIcon, copied ? Glyphs.Check : Glyphs.Copy);`。构造函数里「重新翻译」转圈的那几行自动合得上。
   - `Screenshot/SelectionOverlayWindow.Translate.cs`（`shot`）：取它的（翻的时候只扫光、不写翻到第几段），最后的参数补成 `…, static (_, _) => { }, cts.Token, prefersPanel: TranslateCoordinator.PrefersPanel);`。漏了这个参数，单词就不会自动走浮窗。
   - `Core/SettingsIndex.cs` 的 `translate.services`（`settings`）：取它的（挪进「翻译服务」子页），搜索词补上「阿里云,阿里翻译,AccessKey」。
@@ -163,12 +169,12 @@ mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/Kitty
 
 ## 4. 手测（3530–3589，写法照 `HANDTEST.md`，进 `HANDTEST.md` 时放在「PLAN-v49」一节）
 
-**启动器：种类、底栏、打字（R257）**
-- [ ] 3530. Alt+Space 呼出：「常用」里应用那几行右边空着；命令、网址、文件、脚本照旧写种类。搜一个应用名 → 应用行右边空着，网页搜索那几行写「搜索」。打「延时」「新建提醒」「新建脚本」→ 行首是各自的彩色图标，不是灰底齿轮；「延时截图」是时钟，录着屏时打「暂停」，「暂停录制」是暂停，和截图、录屏分得开；「退出 Kitty Tools」是电源图标。
-- [ ] 3531. ↑↓ 上下移动 → 底栏左边一直空着，右边「打开 ↩」「操作 Ctrl+K」跟着变。Ctrl+K › 收藏 → 左边冒出「✓ 已加入收藏」，过一会儿自己收掉。文件搜索里 Shift+↓ 勾两行 → 左边「已选 2 个 · 取消 Esc」。有新版本时左边是「更新到 x」，贴着和行图标同一条左边线，悬停写「有新版本：下载并安装 x，装好自动重新打开」；后台正下着时点它 → 出来下载进度。便携版放在 `C:\Program Files` 下面（没写权限）→ 写「到发布页下载 x」，悬停是原因，点了打开发布页；启动器打「检查更新」，那一行也写「到发布页下载 x」、后面跟着原因，Enter 打开发布页。
+**启动器：底栏、打字（R257）**
+- [ ] 3530. Alt+Space 呼出：每一行右边都写种类，应用也写「应用」，和 0.6.0 一样。打「延时」「新建提醒」「新建脚本」→ 行首是各自的彩色图标，不是灰底齿轮；「延时截图」是时钟，录着屏时打「暂停」，「暂停录制」是暂停，和截图、录屏分得开；「退出 Kitty Tools」是电源图标。
+- [ ] 3531. ↑↓ 上下移动 → 底栏左边跟着换成那一项的色块和种类名（色块对着上面行图标那一列），右边「打开 ↩」「操作 Ctrl+K」也跟着变；停在状态屏的某个状态上 → 色块里是状态屏的图标。Ctrl+K › 收藏 → 左边换成「✓ 已加入收藏」，过一会儿回到种类名。文件搜索里 Shift+↓ 勾两行 → 左边「已选 2 个 · 取消 Esc」，没有色块。有新版本时「更新到 x」跟在种类名后面，悬停写「有新版本：下载并安装 x，装好自动重新打开」；后台正下着时点它 → 出来下载进度。便携版放在 `C:\Program Files` 下面（没写权限）→ 写「到发布页下载 x」，悬停是原因，点了打开发布页；启动器打「检查更新」，那一行也写「到发布页下载 x」、后面跟着原因，Enter 打开发布页。
   在「剪贴板历史」「截图」这样的内置命令上按 Ctrl+K → 第一行前面是个正常的图标，不是「F1 M…」一串字；「添加…插件」、`cb`、`fy`、菜单项那几行也一样。再点右键 → 同一份动作，前面没有图标（calm 块照 mac 去掉的，没并它之前是正常的图标）。
   打「find 某个词」，Shift+↓ 勾三个 → 底栏右边「在资源管理器中显示 3 个 ↩」，Ctrl+K 头两行是「在资源管理器中显示 3 个 Enter」「打开 3 个 Ctrl+Enter」，按键和写的一样；空格开头搜的反过来。右键点勾着的行 → 同一份动作，点没勾的行 → 只对那一行。
-- [ ] 3532. 按住 Ctrl 不放 → 看得见的前九行（应用也算）右边都换成「Ctrl+1」…「Ctrl+9」，从上往下一行晚一点；松开 → 应用行回到空着，别的回到种类。按着 Ctrl 滚滚轮，新的行一露出来就松开，来回十几次 → 没有哪一行还留着键帽。
+- [ ] 3532. 按住 Ctrl 不放 → 看得见的前九行（应用也算）右边都换成「Ctrl+1」…「Ctrl+9」，从上往下一行晚一点；松开 → 都回到种类。按着 Ctrl 滚滚轮，新的行一露出来就松开，来回十几次 → 没有哪一行还留着键帽。
 - [ ] 3533. 开着讲述人 ↑↓ → 照旧念「计算器，应用」这样带种类的。再把下面四行存成「我的脚本」文件夹里的 `lst.ps1`（记事本里选「带有 BOM 的 UTF-8」，不然中文是乱码），启动器打「lst 空格」：
   ```powershell
   # @kitty.title 列表测试
@@ -176,7 +182,7 @@ mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/Kitty
   # @kitty.mode list
   '{"items":[{"title":"只有值","arg":"abc"},{"title":"网址","url":"https://example.com"},{"title":"文件","path":"C:\\Windows\\notepad.exe"},{"title":"另给拷贝","arg":"abc","text":{"copy":"xyz"}}]}'
   ```
-  底栏依次是「粘贴」「打开」「打开」「粘贴」，第二、三行右边写「网址」「文件」；Ctrl+Enter 依次是只复制 abc、复制网址、在资源管理器中显示、只复制 abc；
+  底栏右边依次是「粘贴」「打开」「打开」「粘贴」；第二、三行右边和底栏左边都写「网址」「文件」；Ctrl+Enter 依次是只复制 abc、复制网址、在资源管理器中显示、只复制 abc；
   Ctrl+C 依次拷 abc、网址、路径、xyz，提示「已复制结果」「已复制网址」「已复制路径」「已复制结果」。Ctrl+K 里「复制…」那一行只在第三、四行有（前两行和 Ctrl+Enter 是同一件事，不列两遍）。
 - [ ] 3534. 退出 Kitty Tools 再打开，放一分钟，呼出后连着快打「se」「set」「设置」→ 每个字马上出来，第一次搜到设置项时也不顿。录着屏或者 CPU 忙的时候再打一遍。
 - [ ] 3535. 慢慢打（一秒一个字）、慢慢删、用中文输入法一个词一个词上字 → 面板直接到新的高度，没有伸缩动画。停下来以后才到的行（前台程序的菜单项、汇率、外网地址）出来时，面板照常带动画长高。
@@ -221,33 +227,25 @@ mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/Kitty
 - [ ] 3566. 框一页英文文档（几段正文，每段三行以上）盖回 → 各段中文一样大，和原文差不多大；标题、按钮这种一行的照旧。100 %、150 %、200 % 缩放各一次，和 0.6.0 盖同一张图并排看。
 - [ ] 3567. 行距很紧的几行英文（表格、列表）盖回 → 译文盖得上，字不比原文大。
 
-**翻译浮窗：原文框（R262）**
-- [ ] 3568. 打开输入翻译 → 原文框一行高，底下没有按钮，占位只占一行；打第一个字 → 占位当场没，按钮那一排淡出来。
-- [ ] 3569. 接着打到折行 → 框一行一行长高，按钮和下面的卡片一起平滑让开；到四行不再长，框里能滚。四行以内没有滚动条。删字 → 一行一行矮回去。
-- [ ] 3570. 用中文输入法打一长串拼音、不确认，打到折行 → 框也长高；按 Esc 取消 → 矮回去。
-- [ ] 3571. 拼音没确认时点「清空」→ 字、拼音、卡片、按钮一起没，框回到一行。
-- [ ] 3572. 翻译完，把原文删光 → 卡片还在，收藏、替换原文、盖回原图那一排也还在；再点「清空」→ 一起收起。
-- [ ] 3573. Shift+Enter 连按三下 → 空行也算，框跟着长高。
-- [ ] 3574. 划一个单词按划词翻译 → 一出来就是一行高，释义比以前多露出两行；划一大段 → 一出来就是四行高，看不到先矮后高。
-- [ ] 3575. Ctrl+= / Ctrl+- 换字号，拖宽拖窄浮窗 → 框的高跟着重新算，不出现半行字。
-- [ ] 3576. 英文界面 → 占位「Type or paste text, Enter to translate」一行放得下。划词没取到字时换成那句说明，窄了末尾是「…」。
-- [ ] 3577. 关掉系统的动画效果 → 框直接到位，按钮直接出来，没有错位。
+**翻译浮窗：原文框（R262；3569–3574、3576、3577 撤了，号空着）**
+- [ ] 3568. 打开输入翻译 → 原文框和 0.6.0 一样：没有字时也是三行来高，占位折得下，底下那排按钮一直在。打一行、打十几行 → 框的高不变，多了在框里滚。点「清空」→ 字和卡片一起没，框和按钮还在。英文界面的占位是「Type or paste text. Enter translates, Shift+Enter adds a line break」。
+- [ ] 3575. 把浮窗拖到最窄、再拖宽，各翻一段长的 → 最后一张卡片的底边刚好露全：没有少一行，也没有多一截空白。
 - [ ] 3578. 翻一段和目标语言相同的字 → 框和按钮之间淡入一行「原文已是英语，改译成简体中文」这样的说明；换一段 → 收回去。
 
-**翻译浮窗、历史：猫、字号、读屏（R263）**
-- [ ] 3579. 还没翻译过时打开浮窗 → 「划词、截图或输入后开始翻译」和三行快捷键，猫趴在浮窗底边，点它没反应；浅色、深色都看得清。翻译出来 → 猫和卡片互相淡过去，没有缺一角、没有闪。
-- [ ] 3580. 新的测试档按 Ctrl+H 打开翻译历史 → 「还没有翻译历史」和猫；切到「收藏」→「还没有收藏」和猫；搜一个没有的词 → 还是放大镜「没有匹配的记录」。
-- [ ] 3581. 把浮窗拖矮，再打开历史 → 滚到底，最后一行完整；空着时猫也完整。列表一直铺到窗口底边。
+**翻译浮窗、历史：空状态、读屏（R263）**
+- [ ] 3579. 还没翻译过时打开浮窗 → 翻译的符号、「划词、截图或输入后开始翻译」和三行快捷键，居中，和 0.6.0 一样；浅色、深色都看得清。翻译出来 → 和卡片互相淡过去，没有闪。
+- [ ] 3580. 新的测试档按 Ctrl+H 打开翻译历史 → 时钟符号和「还没有翻译历史」；切到「收藏」→ 星和「还没有收藏」；搜一个没有的词 → 放大镜和「没有匹配的记录」。都居中，字不贴边。
+- [ ] 3581. 把浮窗拖矮，再打开历史 → 滚到底，最后一行完整。列表一直铺到窗口底边。
 - [ ] 3582. 点进历史的搜索框 → 一圈强调色的细线和淡淡的光，点别处淡掉。指针停在「全部」上 → 提示「范围（Shift+Tab 切换）」。
 - [ ] 3583. 翻译一段带换行和缩进的字，看历史里那一行 → 中间是一个空格，没有大段空白。
 - [ ] 3584. 讲述人停在卡片右上角的按钮上 → 念「复制 XX 的译文」「朗读 XX 的译文」「收起 XX」，几张卡分得清。点「重新翻译」→ 图标顺时针转一整圈，看得清、不来回晃；没转完又点就接着转。关掉系统的动画效果 → 不转，照样重新翻译。
 - [ ] 3585. 自己加的 AI 服务打开「讲解外文句子」，翻一句外文，点喇叭 → 只读译文，不读下面的讲解。
 - [ ] 3586. 用大模型翻一篇长文，一直停在最底下 → 最后一段出来也跟到底。用百度这种一次出来的翻长文 → 停在开头，不往下跳。
-- [ ] 3587. 英文界面：顶栏两个语言写「Chinese」「Trad. Chinese」，点开的菜单里是全称。启动器、翻译浮窗、历史的字号和 mac 0.12.0 的截图并排看一遍。
+- [ ] 3587. 英文界面：顶栏两个语言写「Chinese」「Trad. Chinese」，点开的菜单里是全称。启动器、翻译浮窗、历史和 0.6.0 并排看一遍，没有哪一处的字大一号或小一号。
 
 **日志、自检（R264）**
 - [ ] 3588. 启动器执行几条（应用、命令、文件），翻译几次（正常的、断网的、同一句再翻一次）→ 日志里有 `launcher.execute`、`translate.start`、`translate.done`、`translate.failed`、`translate.cached`；在整份日志里搜刚才打的词、原文、译文、文件夹名，都搜不到。
-- [ ] 3589. 按 R264 的命令出一遍截图自检 → 没有 `failed`，新加的十种画面浅深都有，图推到 `windows-shots`。
+- [ ] 3589. 按 R264 的命令出一遍截图自检 → 没有 `failed`，新加的四种画面浅深都有，图推到 `windows-shots`。
 
 ## 5. 更新日志建议（0.7.0，主会话收进 `changelog.json`）
 
@@ -259,12 +257,10 @@ mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/Kitty
 { "type": "perf", "scope": "启动器", "scopeEn": "Launcher", "text": "打字更快：第一次搜到设置项不再顿一下，慢慢打字时面板不再一伸一缩，用过的文件夹在休眠的外接盘或断开的网络盘上时也不卡", "textEn": "Typing in the Launcher is faster: no more pause the first time settings appear in results, the panel no longer stretches with every slow keystroke, and recently used folders on sleeping or disconnected drives no longer hold it up" },
 { "type": "fix", "scope": "翻译", "scopeEn": "Translate", "text": "截图翻译盖回原图：英文多行段翻成中文不再比原文大一号、段与段忽大忽小，字号按图里实际的字高还原", "textEn": "Screenshot translation On the Image: multi-line English paragraphs translated into Chinese no longer come out a size too large or vary from paragraph to paragraph; the size now follows the actual text height in the image" },
 { "type": "fix", "scope": "启动器", "scopeEn": "Launcher", "text": "在内置命令上按 Ctrl+K 或右键，第一行前面不再是一串乱字；脚本列出来的网址和文件写明是「打开」，Ctrl+Enter 能复制网址、在资源管理器中显示文件", "textEn": "Pressing Ctrl+K or right-clicking a built-in command in the Launcher no longer shows garbled text before the first action; links and files listed by scripts are now labeled “Open”, and Ctrl+Enter copies the link or shows the file in File Explorer" },
-{ "type": "fix", "scope": "翻译", "scopeEn": "Translate", "text": "翻译浮窗拖矮以后打开历史，最后几条不再落在窗口外面", "textEn": "Opening history after making the translation panel shorter no longer pushes the last rows outside the window" },
-{ "type": "ui", "scope": "启动器", "scopeEn": "Launcher", "text": "启动器里的应用不再逐行写「应用」，底栏左边也不再重复种类，只有命令、网址、文件这些才标类型", "textEn": "The Launcher no longer labels every app row “App” or repeats the type in the bottom bar; only commands, links, files and the like are labeled" },
-{ "type": "ui", "scope": "翻译", "scopeEn": "Translate", "text": "翻译浮窗的原文框跟着字数长：一行起步，最多四行，查一个词时释义能多露出两行；底下那排按钮有了文字才出现", "textEn": "The source box in the translation panel grows with your text, from one line up to four, so looking up a word shows more of the definition; the buttons below appear once there is text" }
+{ "type": "fix", "scope": "翻译", "scopeEn": "Translate", "text": "翻译浮窗拖矮以后打开历史，最后几条不再落在窗口外面", "textEn": "Opening history after making the translation panel shorter no longer pushes the last rows outside the window" }
 ```
 
-- 空状态的猫（mac 第 90 条）几块都有，合成一条由主会话写。
+- 第 88、89 条（应用不逐行写「应用」、原文框跟着字数长）和空状态的猫都撤了，不进更新日志。
 - 核出来 0.6.0 的火山引擎、腾讯云确实一直报签名不对（手测 3556），再加一条：`{ "type": "fix", "scope": "翻译", "scopeEn": "Translate", "text": "火山引擎和腾讯云翻译不再一直报签名不对", "textEn": "Volcano Engine and Tencent Cloud Translate no longer fail with a signature error" }`。没证实就不写。
 
 ## 6. `MAC-DIFF.md` 要改的
@@ -282,29 +278,29 @@ mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/Kitty
 
 **加上**（「长期例外」一节，新开「启动器与翻译（PLAN-v49）」）：
 - **只截到一个词时自动走浮窗**：只认单个词；mac 还认系统词典里有的两三个词的词组（ice cream），Windows 没有系统词典（**做不到**）。
-- **原文框**：占位回来时直接出来（系统输入框自带的占位，mac 淡入）；窄了末尾省略、不折行；框比 mac 高 2（外圈留给焦点环）。
 - **服务色块**：首字是 Segoe UI Variable 最粗一档（mac 圆体，SF Pro Rounded 不能用），下半截按 0.85 压暗（mac 按感知色彩混 15% 的黑）。
 - **顶栏的语言名**放不下时末尾省略（mac 从中间省略，WinUI 的文字只能省略末尾）。
-- **卡片标题行高 20**（mac 18）：Segoe UI 14 号的一行要 19。
 - **用缓存的长译文停在开头**：mac 卡片已经在、下一段正好用缓存时会滚到最底下。大模型边写边出的两边都跟到底。
 - **启动器的图标**：货币候选那几行用计算器（mac 是钞票，Segoe 没有）；Ctrl+K 里「补全关键词」「选这个」这类往搜索框里填字的用铅笔（mac 是文字光标，Windows 10 的字体里没有），状态屏用显示器（菜单里是字体图标，画不了功能图标）。
 - **列表脚本**（还没对齐，能做）：每一行自己的图标解析了、没画，都是终端符号（mac 画）；自己过滤的（`filter`）只看标题、说明里包不包含，mac 还认拼音、按匹配分排。
 
 ## 7. 细节核对表
 
-规格里每一条细节对到代码。编号是规格的编号；Windows 一格写「文件 `名字`」，2026-12-23 逐个在 `ed43afc4` 上核过名字都在。
-状态：**有**（Windows 原来就有）、**补了**（这一块写的）、**不跟**（写原因）、**不适用**。
+规格里每一条细节对到代码。编号是规格的编号；Windows 一格写「文件 `名字`」，2026-12-23 逐个在 `782640b7` 上核过名字都在，mac 一格的名字在 `9405a9fe` 上核过。
+标着「撤回」的几节写的是撤回以后的样子。状态：**有**（Windows 原来就有，撤回的几节里就是 0.6.0 原样）、**补了**（这一块写的）、**不跟**（写原因）、**不适用**。
 
-### 19290123 A4 启动器不逐行写「应用」（mac `Launcher/LauncherPanelView.swift`）
+### 19290123 A4 启动器的种类和底栏（撤回；mac `Launcher/LauncherPanelView.swift`）
 
 | 细节 | mac | Windows | 状态 |
 |---|---|---|---|
-| L1.1 应用行右边不写种类，命令、网址、文件等照旧写 | `kind` | `Launcher/LauncherRowView.cs` `LauncherKind.App ? string.Empty` | 补了 |
-| L1.2 读屏照旧念「标题，应用」；换选中时的播报也带种类 | `accessibilityLabel`、`kindTitle` | `Launcher/LauncherRowView.cs` `SetName`、`Launcher/LauncherPanel.xaml.cs` `AnnounceSettled` | 有 |
-| L1.3 按住 Ctrl 150 ms，应用行也换成「Ctrl+1–9」键帽，每行晚 15 ms | `showsShortcut` | `Launcher/LauncherRowView.cs` `SetShortcutShown` | 有 |
+| L1.1 每一行右边都写种类，应用也写 | `kindTitle` | `Launcher/LauncherRowView.cs` `context.KindName` | 有 |
+| L1.2 读屏念「标题，应用」；换选中时的播报也带种类 | `accessibilityLabel`、`kindTitle` | `Launcher/LauncherRowView.cs` `SetName`、`Launcher/LauncherPanel.xaml.cs` `AnnounceSettled` | 有 |
+| L1.3 按住 Ctrl 150 ms，前九行的种类换成「Ctrl+1–9」键帽，每行晚 15 ms | `showsShortcut` | `Launcher/LauncherRowView.cs` `SetShortcutShown` | 有 |
 | L1.3 键帽从 0.9 放大出来 | `scaleEffect(showsShortcut ? 1 : 0.9)` | calm 块做，合并后就有 | 不跟（这一块） |
-| L1.4 底栏左边平时空着；就地提示、多选、新版本、脚本两页才有 | `resultBar`、`reviewBar`、`outputBar` | `Launcher/LauncherPanel.xaml.cs` `UpdateFooter` `UpdatePageFooter` | 补了 |
-| L1.4 有就地提示时「更新到 x」让开；空着时它贴左边线 | `model.notice == nil` | `Shell/Ui/PanelFooter.cs` `ShowStatus` | 补了 |
+| L1.4 底栏左边是选中那一项的 16 色块（放在 24 宽的格子里）和种类名，隔 10 | `resultBar` | `Launcher/LauncherPanel.xaml.cs` `UpdateFooter` | 有 |
+| L1.4 底栏色块只看种类画符号；状态屏的状态画状态屏的 | `familySymbol` | `Launcher/LauncherPanel.xaml.cs` `FooterGlyph` | 补了（状态屏那一种） |
+| L1.4 「更新到 x」在种类名后面隔 12；没有选中项时只剩它、贴着左边线；有就地提示时让开 | `UpdateBarHint` | `Launcher/LauncherPanel.xaml.cs` `Extra`、`Shell/Ui/PanelFooter.cs` `ShowStatus` | 补了（只剩它那一种） |
+| L1.4 脚本那两页的底栏不带「更新到 x」 | `reviewBar`、`outputBar` | `Launcher/LauncherPanel.xaml.cs` `UpdatePageFooter` | 补了 |
 | L1.4 就地提示换进换出 | `blurReplace` | 淡入淡出：WinUI 没有带模糊的替换过渡 | 不跟（做不到） |
 | L1.5 主动作 ↩ 的键帽是强调色，危险时红，参数没填够时字和键帽都是次要色 | `resultBar` | `Launcher/LauncherPanel.xaml.cs` `IsMissingArguments`、`AddVerb` | 补了（次要色那一半） |
 | L1.6 空搜索框一行都没有时底栏一起收 | `isBare` | `Launcher/LauncherPanel.xaml.cs` `FooterRow.Height` | 有 |
@@ -346,18 +342,16 @@ mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/Kitty
 | 用过的路径还在不在，不在界面线程上看 | `PathBrowser.missing` | `Launcher/PathFacts.cs` `Refresh`、`Launcher/LauncherModel.cs` `CheckPaths` | 补了 |
 | 脚本旁边图片的修改时间 | —（Windows 自己的） | `Launcher/ScriptLibrary.cs` `CheckedImages` | 补了 |
 
-### d46bb93a 启动器的字号和颜色
+### d46bb93a 启动器的字号和颜色（撤回）
 
 | 细节 | mac | Windows | 状态 |
 |---|---|---|---|
-| L4.1 行标题 title、副标题和算式 body、种类 / 分组 / 底栏 caption、计算结果 figure、出错和空结果 body | `Style.FontSize` | `Launcher/LauncherRowView.cs`、`Launcher/LauncherListView.cs`、`Shell/Ui/PanelFooter.cs` `Theme.Size`；`Launcher/LauncherPanel.xaml` `Kitty.FontSize.Body` | 补了 |
-| L4.1 脚本页：标题 title、小字 caption、正文等宽 12 | 同上 | `Launcher/ScriptPageView.cs` `Theme.Size.Code` | 补了 |
-| L4.2 行里的箭头 11、勾选圆 15、色块 24 是符号，不归六档管 | 写死的数 | `Launcher/LauncherRowView.cs` | 有 |
+| L4.1 行标题 14、副标题和算式 13、种类和底栏 12、分组标题 11、计算结果 28 | 写死的数 | `Launcher/LauncherRowView.cs` `Kitty.FontSize.RowTitle` `Kitty.FontSize.Subtitle` `Kitty.FontSize.Meta` `Kitty.FontSize.Result`、`Launcher/LauncherListView.cs` `Kitty.FontSize.GroupHeader`、`Shell/Ui/PanelFooter.cs` `Kitty.FontSize.Meta` | 有 |
+| L4.1 脚本页：标题 14、小字和正文 12（正文等宽） | 写死的数 | `Launcher/ScriptPageView.cs` `Kitty.FontSize.RowTitle` `Kitty.FontSize.Meta` | 有 |
+| L4.2 行里的箭头 11、勾选圆 15、色块 24 | 写死的数 | `Launcher/LauncherRowView.cs` | 有 |
 | L4.3 种类、分组标题的灰；macOS 26 玻璃上换深一点的灰 | `metaText` | `Theme.TertiaryText`；玻璃那一半不适用 | 有 |
-| L4.4 色块颜色按功能走六种 | `Style.Family` | `Shell/Ui/KindTile.cs` `Theme.Family.For` | 有（底子） |
+| L4.4 色块颜色一个功能一种 | `Style.Family` | `Shell/Ui/KindTile.cs` `Theme.Family.For` | 有（底子） |
 | 色块符号：计算「=」，进程、脚本是终端，去系统设置的那条说明是齿轮 | `tileSymbol` | `Shell/Ui/KindTile.cs` `EqualTo` `CommandPrompt` `SettingsTarget` | 补了 |
-| 色块符号：货币候选是钞票 | `banknote` | 计算器：Segoe 没有钞票（写进 `MAC-DIFF.md`） | 不跟（做不到） |
-| 内置动作的色块：每个动作自己的图标，和菜单里那一项同一个 | `HotKeyAction.symbol`、`MenuExtra.symbol` | `Launcher/LauncherActions.cs` `GlyphOf` `FamilyOf`；漏了的五个补上，三个和托盘对齐 | 补了 |
 
 ### 启动器的旧账和日志（mac `Launcher/Processes.swift`、`LauncherModel+Search.swift`，`8598600b`）
 
@@ -411,32 +405,25 @@ mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/Kitty
 | T4.3 单行段、正文判定、去字范围不动 | — | 没动 | 有 |
 | T4.4 基线照旧对得上 | `ScreenshotOverlayTests` | `BaselinesAreMeasuredFromPixels` | 补了 |
 
-### 19290123 A5 原文框（mac `Translate/TranslatePanelView.swift` `sourceArea`、`SourceTextView.swift` `fit`）
+### 19290123 A5 原文框（撤回；mac `Translate/TranslatePanelView.swift` `sourceArea`）
 
 | 细节 | mac | Windows | 状态 |
 |---|---|---|---|
-| T3.1 一行起步、最多四行，再多在框里滚；一行按中文字量；上下各 6 | `fit` | `Core/TranslateSession.cs` `SourceHeights` `SourceInset`；单测 `SourceBoxIsOneToFourLines` | 补了 |
-| T3.1 只量前 2000 字 | `prefix(2000)` | WinUI 的输入框自己量，不用另量 | 不适用 |
-| T3.2 浮窗拖宽、字号变了重新量 | `SourceMeasure` | `Translate/TranslateWindow.cs` `SizeChanged` `SetFontScale` | 补了 |
-| T3.3 组字时连拼音一起量 | `onDraft` | WinUI 组字的拼音已经在框里 | 有（真机核，手测 3570） |
-| T3.4 按钮那排：有字、组着字、或还有译文时才在，淡入；清空一起收；定高 24 | `showsSourceBar` | `Translate/TranslateWindow.cs` `ShowSourceBar` `SourceBarHeight` | 补了 |
-| T3.5 占位一打字当场没；位置就是第一个字的位置 | `hasSource` | 系统输入框自带的占位 | 有 |
-| T3.5 占位回来时淡入 | `.transition` | 直接出来（§2 第 10 条） | 不跟 |
+| T3.1 框定高 76，多了在框里滚 | `frame(height: 76)` | `Translate/TranslateWindow.cs` `Height = 76` | 有 |
+| T3.4 按钮那一排一直在，定高 24 | `sourceArea` | `Translate/TranslateWindow.cs` `actionRow` | 有 |
+| T3.5 占位一打字当场没；位置就是第一个字的位置 | `sourceText.isEmpty` | 系统输入框自带的占位 | 有 |
 | T3.5 划词没取到字换成那句说明 | `missedSelection` | `Translate/TranslateWindow.cs` `MissedPlaceholder` | 有 |
-| T3.6 折行、按钮出现时框和下面的卡片平滑让开，浮窗的高跟着 | `settle` | `Translate/TranslateWindow.cs` `FitSource` `SlideFrom` `StepHeight` | 补了 |
-| T3.7 划一大段呼出，一出来就是四行高 | `initial: true` | `Translate/TranslateWindow.cs` `FitSource` 浮窗收着时直接到位 | 补了 |
-| T3.8 放得下时没有滚动条 | `overflows` | `Core/TranslateSession.cs` `SourceHeights` 上限多给 1 | 补了 |
-| T3.9 方向说明在框和按钮之间，caption、次要色、左右 12、淡入 | `directionNote` | `Translate/TranslateWindow.cs` `_note` | 补了 |
-| T3.10 上下 8、之间 6；按钮排左 10、右 12 | `sourceArea` | `Translate/TranslateWindow.cs` `SourcePadding` `SourceSpacing` | 补了 |
-| T3.11 浮窗最矮 220 不变 | `minHeight` | `Core/TranslateSession.cs` `MinHeight` | 有 |
+| T3.9 方向说明在框和按钮之间，11 号、次要色、左右 12、淡入 | `directionNote` | `Translate/TranslateWindow.cs` `_note` `noteAppears` | 补了（淡入那一半） |
+| T3.11 浮窗最矮 220 | `minHeight` | `Core/TranslateSession.cs` `MinHeight` | 有 |
+| 浮窗该多高，按窗口里面的宽算 | SwiftUI 按内容的宽排 | `Translate/TranslateWindow.cs` `ContentWidth` | 补了 |
 
-### 19290123 C2 空状态的猫（mac `TranslatePanelView.results`、`Translate/HistoryView.swift`）
+### 19290123 C2 空状态（撤回；mac `TranslatePanelView.results`、`Translate/HistoryView.swift`）
 
 | 细节 | mac | Windows | 状态 |
 |---|---|---|---|
-| T5.1 还没翻译：标题、三行快捷键（各宽 200）、猫趴在浮窗底边 | `EmptyState(title:)` | `Translate/TranslateWindow.cs` `EmptyContent` → `EmptyState.WithCat` | 补了 |
-| T5.2 「还没有收藏」「还没有翻译历史」 | `HistoryView` | `Translate/TranslateHistoryView.cs` `WithCat` | 补了 |
-| T5.3 搜不到、出错、没有服务、只能查单词照旧是符号，四周 20 | `emptyStateInset` | `Translate/TranslateHistoryView.cs` `EmptyState.Create`、`Translate/TranslateWindow.cs` `EmptyInset` | 有 |
+| T5.1 还没翻译：符号、标题、三行快捷键（各宽 200），四周 20 | `EmptyState(symbol:` | `Translate/TranslateWindow.cs` `EmptyContent` | 有 |
+| T5.2 「还没有收藏」「还没有翻译历史」：符号加字，四周 20 | `emptyStateInset` | `Translate/TranslateHistoryView.cs` `EmptyState.Create` `new Thickness(20)` | 有（四周原来是 24） |
+| T5.3 搜不到、出错、没有服务、只能查单词：符号加字，四周 20 | `emptyStateInset` | `Translate/TranslateHistoryView.cs` `EmptyState.Create`、`Translate/TranslateWindow.cs` `_emptyHost` | 有 |
 
 ### 服务色块（mac `Translate/ProviderCardView.swift` `ServiceTile`）
 
@@ -446,15 +433,13 @@ mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/Kitty
 | T6.2 首字：第一个中文字，或第一个字母的大写；一个字母都没有用第一个字符，空的「?」 | `monogram` | `Core/ServiceBadge.cs` `Letter`；单测 `LetterFollowsMacMonogram` | 补了 |
 | T6.3 竖向渐变、白字、边长 × 0.55 | `monogramTile` | `Shell/Ui/ServiceTile.cs`；字体和混色近似（§2 第 9 条） | 有 |
 
-### d46bb93a 翻译的字号
+### d46bb93a 翻译的字号（撤回）
 
 | 细节 | mac | Windows | 状态 |
 |---|---|---|---|
-| T7.1 原文、占位、译文、读音 title × 字号倍数 | `Style.FontSize.title * fontScale` | `Translate/TranslateWindow.cs` `ApplyFontScale`、`Translate/TranslateCardView.cs` `Theme.Size.Title * _fontScale` | 补了 |
-| T7.2 语言名 body、「自动」caption；复制即译 caption；原文那一排和「翻译 ↩」body | `languageMenu`、`header` | `Translate/TranslateWindow.cs` `Theme.Size.Body` `Theme.Size.Caption` | 补了 |
-| T7.3 服务名 body、模型和说明 caption、出错那一行 body | `ProviderCardView` | `Translate/TranslateCardView.cs` `Theme.Size.Body` `Theme.Size.Caption` | 补了 |
-| T7.4 历史：搜索框和原文 body，范围、分组、译文、时间 caption | `HistoryView` | `Translate/TranslateHistoryView.cs` `Theme.Size.Body` `Theme.Size.Caption` | 补了 |
-| T7.5 空状态：标题 title、说明 body | `EmptyState` | `Shell/Ui/EmptyState.cs` | 有（底子） |
+| T7.1 原文、占位、译文、读音 15 × 字号倍数 | `15 * fontScale` | `Translate/TranslateWindow.cs` `ApplyFontScale`、`Translate/TranslateCardView.cs` `15 * _fontScale` | 有 |
+| T7.2 T7.3 T7.4 语言名、服务名、按钮、历史这些字 | 写死的数 | `Translate/TranslateWindow.cs`、`Translate/TranslateCardView.cs`、`Translate/TranslateHistoryView.cs`，照 0.6.0 | 有 |
+| T7.5 空状态：符号 28、标题 14、说明 12 | `EmptyState` | `Shell/Ui/EmptyState.cs` | 有（底子） |
 | 顶栏语言名用短说法 | `shortTitle` | `Core/Lang.cs` `ShortTitle`；单测 `LanguagePillsUseShortNames` | 补了 |
 
 ### 8598600b 翻译的日志
@@ -464,7 +449,7 @@ mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/Kitty
 | T8.1 每次翻译一行：字数、检测到的语言和目标语言、几个服务、折叠几个、查不查词、用不用缓存 | `Log.translate.info` | `Translate/TranslateCoordinator.cs` `translate.start` | 补了 |
 | T8.2 每个服务一行：用缓存 / 好了（毫秒、字数）/ 没成（种类、状态码、截断）；不记服务自己起的名字 | 同上 | `Translate/TranslateCoordinator.cs` `translate.cached` `translate.done` `translate.failed` | 补了 |
 
-### 对着 f50c5fbe 再过一遍找到的（启动器面板、翻译浮窗、翻译历史）
+### 对着 mac 整个再过一遍找到的（启动器面板、翻译浮窗、翻译历史；撤回以后对着 9405a9fe 重新核过）
 
 | 细节 | mac | Windows | 状态 |
 |---|---|---|---|
@@ -495,5 +480,5 @@ mac 对照一律用提交 `f50c5fbe`（0.12.0）；mac 路径省略 `macos/Kitty
 | 大模型最后一段和「完成」同时到也跟到底 | `follow` `followsEnd` | `Translate/TranslateCardView.cs` `IsStreaming` | 补了 |
 | 卡片已经在、下一段用缓存的长结果时滚到最底下 | 同上 | 停在开头（§2 第 12 条） | 不跟 |
 | 顶栏语言名放不下时从中间省略 | `truncationMode(.middle)` | 末尾省略：WinUI 的文字只能省略末尾 | 不跟（做不到） |
-| 卡片标题行高 18 | `frame(height: 18)` | 20（§2 第 11 条） | 不跟 |
+| 卡片标题行高 18 | `frame(height: 18)` | `Translate/TranslateCardView.cs` `Height = 18` | 有 |
 | 历史的快捷键 | ⌘Y | Ctrl+H，两边各按自己系统的习惯，早就定了 | 不跟 |
