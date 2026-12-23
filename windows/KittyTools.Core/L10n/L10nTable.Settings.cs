@@ -546,7 +546,6 @@ public static partial class L10nTable
         ("存储到截图文件夹", "Save to the screenshots folder"),
         ("长截图：往下滚 / 往上滚", "Scrolling capture: scroll down / scroll up"),
         ("自动滚动长截图：往下 / 往上", "Auto-scrolling capture: down / up"),
-        ("录屏（录制功能开着时；画了标注不切）", "Record the screen (when Recording is on; not after you’ve annotated)"),
         ("往下滚就往下拼（自动滚动时不用动；加 Shift 进来的是往上拼）", "Scroll down to stitch downward (no need while auto-scrolling; started with Shift, it stitches upward)"),
         ("拼好，拷贝", "Finish and copy"),
         ("放弃", "Discard"),

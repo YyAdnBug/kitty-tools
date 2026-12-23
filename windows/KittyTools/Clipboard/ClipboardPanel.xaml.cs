@@ -3510,8 +3510,13 @@ public sealed partial class ClipboardPanel : UserControl
     /// <summary>打开链接 / 用默认程序打开文件：没固定就先收起面板，再交给系统在后台打开（mac 体检 B13）。</summary>
     private bool OpenTarget(ClipEntry? entry)
     {
-        var files = entry?.Kind == ClipKind.Files;
-        var targets = entry?.Kind switch
+        if (entry is null)
+        {
+            return false;
+        }
+
+        var files = entry.Kind == ClipKind.Files;
+        var targets = entry.Kind switch
         {
             ClipKind.Files => entry.Files.Where(OnDisk).ToList(),
             ClipKind.Text when ContentForms.FirstLink(entry.Text) is { } link => new List<string> { link.ToString() },
