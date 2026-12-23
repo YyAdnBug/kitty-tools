@@ -1703,7 +1703,12 @@ internal sealed partial class ScreenshotCard : Window
         _keyed = this;
         var hwnd = HiddenWindow.Hwnd;
         Windows.Win32.PInvoke.RegisterHotKey(hwnd, CopyKeyId, Windows.Win32.UI.Input.KeyboardAndMouse.HOT_KEY_MODIFIERS.MOD_CONTROL, 0x43);
-        Windows.Win32.PInvoke.RegisterHotKey(hwnd, SaveKeyId, Windows.Win32.UI.Input.KeyboardAndMouse.HOT_KEY_MODIFIERS.MOD_CONTROL, 0x53);
+        if (_file is null)
+        {
+            // 录制的早就在保存的文件夹里了，没有「存储」（mac：菜单里没有的键不认）
+            Windows.Win32.PInvoke.RegisterHotKey(hwnd, SaveKeyId, Windows.Win32.UI.Input.KeyboardAndMouse.HOT_KEY_MODIFIERS.MOD_CONTROL, 0x53);
+        }
+
         _escape = EscapeKey.Push(() => Dismiss());
     }
 
@@ -1734,7 +1739,15 @@ internal sealed partial class ScreenshotCard : Window
             return false;
         }
 
-        if (id == CopyKeyId)
+        if (card._file is not null)
+        {
+            // 录制的拷的是那个文件，不是封面
+            if (id == CopyKeyId)
+            {
+                card.CopyFile();
+            }
+        }
+        else if (id == CopyKeyId)
         {
             _ = card.CopyAsync();
         }
