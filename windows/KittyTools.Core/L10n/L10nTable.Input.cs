@@ -38,8 +38,8 @@ public static partial class L10nTable
             "When you scroll with a modifier held: Shift still glides, and the app does the sideways scrolling (browsers, Office, and File Explorer all support it); Ctrl lets the app handle it (zooming and the like). These two can’t be changed."),
         ("按住 Alt 时", "While Holding Alt"),
         ("按住 Win 时", "While Holding Win"),
-        ("鼠标指针顶在屏幕的某条边上时拨滚轮，一格调一档亮度或音量，往前拨是调高。几块屏时只认外沿，两块屏相接的那一段照常滚。只管一格一格的鼠标滚轮：按着 Ctrl、Alt、Shift、Win 时、在下面停用的程序里照常滚。音量出系统的音量浮窗；亮度调指针下那块屏（笔记本自己的屏，或在显示器菜单里打开了 DDC/CI 的外接屏），调完在底部提示上写百分比。",
-            "With the pointer against an edge of the screen, each wheel notch changes brightness or volume by one step; rolling forward turns it up. With several screens, only the outer edges count; where two screens meet, the wheel scrolls as usual. Only notched mouse wheels: with Ctrl, Alt, Shift, or Win held, or in the apps excluded below, the wheel scrolls as usual. Volume shows the system volume flyout; brightness changes the screen under the pointer (a laptop’s own screen, or an external display with DDC/CI turned on in its menu) and shows the percentage in a notice at the bottom."),
+        ("鼠标指针顶在屏幕的某条边上时拨滚轮，一格调一档亮度或音量，往前拨是调高。几块屏时只认外沿，两块屏相接的那一段照常滚。只管一格一格的鼠标滚轮：按着 Ctrl、Alt、Shift、Win 时、在下面停用的程序里照常滚。音量出系统的音量浮窗；亮度调指针下那块屏（笔记本自己的屏，或在显示器菜单里打开了 DDC/CI 的外接屏），调完出一条提示写百分比。",
+            "With the pointer against an edge of the screen, each wheel notch changes brightness or volume by one step; rolling forward turns it up. With several screens, only the outer edges count; where two screens meet, the wheel scrolls as usual. Only notched mouse wheels: with Ctrl, Alt, Shift, or Win held, or in the apps excluded below, the wheel scrolls as usual. Volume shows the system volume flyout; brightness changes the screen under the pointer (a laptop’s own screen, or an external display with DDC/CI turned on in its menu) and shows the percentage in a notice."),
         ("指针在列表里的程序上时不平滑，上面的反向照旧。常见的虚拟机、远程桌面、远程控制和全屏的游戏、放映自动不平滑，不用放进来；别的游戏、自己管滚轮的程序放进来。以管理员身份运行的程序在前台时照系统原样（也不反向）：系统不让普通程序碰它们的输入。",
             "While the pointer is over an app in this list, scrolling isn’t smoothed, but the reversing above still applies. Common virtual machines, remote desktop and remote control apps, full-screen games, and presentations aren’t smoothed automatically; add other games and apps that manage the wheel themselves. When an app running as administrator is in front, the wheel works the way the system does (no reversing either): Windows doesn’t let ordinary apps touch its input."),
         ("普通鼠标的滚轮像触控板那样滑着滚；滑多久、一格滚多远都能调，按住 Alt 或 Win 能滚快、滚慢",
@@ -49,6 +49,10 @@ public static partial class L10nTable
         // 英文搜索词：mac 那一串说的是 Option / Control
         ("search.smoothScroll.optionKey", "Modifier,Alt,Fast scrolling,Precise scrolling,Slow"),
         ("search.smoothScroll.controlKey", "Modifier,Win,Windows key,Fast scrolling,Precise scrolling,Slow"),
+
+        ("反向只管这台电脑接的鼠标，不跟着同步；下面停用的程序里照样反向。新一点的 Windows 11 在 设置 › 蓝牙和其他设备 › 鼠标 里也能改滚动方向：两边都反过来，就等于没反。",
+            "Reversing affects only the mouse on this PC and isn’t synced. It still applies in the apps listed below. Newer versions of Windows 11 also let you change the scrolling direction in Settings › Bluetooth & devices › Mouse; if both are reversed, they cancel each other out."),
+        ("打开后滚轮的方向反过来：往下拨，页面往上走；触控板不变", "Reverses the wheel: roll it down and the page moves up. The touchpad doesn’t change"),
 
         // ---- 保持唤醒「自动停」
         ("开着节能模式", "energy saver is on"),

@@ -129,8 +129,8 @@ internal sealed partial class SettingsWindow
         Anchor("smoothScroll.controlKey", AddWheelModifier(T("按住 Win 时"), settings.SmoothScrollControlAction, value => settings.SmoothScrollControlAction = value));
 
         // 方向
-        _content.Children.Add(SettingsUi.Section(T("方向"), null, T("反向只管这台电脑接的鼠标，不跟着同步；下面停用的程序里照样反向。")));
-        Anchor("smoothScroll.reverseVertical", AddToggle(T("鼠标上下反向"), T("打开后鼠标往下拨，页面往下翻的方向反过来；触控板不变"),
+        _content.Children.Add(SettingsUi.Section(T("方向"), null, T("反向只管这台电脑接的鼠标，不跟着同步；下面停用的程序里照样反向。新一点的 Windows 11 在 设置 › 蓝牙和其他设备 › 鼠标 里也能改滚动方向：两边都反过来，就等于没反。")));
+        Anchor("smoothScroll.reverseVertical", AddToggle(T("鼠标上下反向"), T("打开后滚轮的方向反过来：往下拨，页面往上走；触控板不变"),
             settings.SmoothScrollReverseVertical, isOn =>
             {
                 settings.SmoothScrollReverseVertical = isOn;
@@ -148,7 +148,7 @@ internal sealed partial class SettingsWindow
 
         // 屏幕边上的滚轮
         _content.Children.Add(Anchor("smoothScroll.edges", (FrameworkElement)SettingsUi.Section(T("屏幕边上的滚轮"), null,
-            T("鼠标指针顶在屏幕的某条边上时拨滚轮，一格调一档亮度或音量，往前拨是调高。几块屏时只认外沿，两块屏相接的那一段照常滚。只管一格一格的鼠标滚轮：按着 Ctrl、Alt、Shift、Win 时、在下面停用的程序里照常滚。音量出系统的音量浮窗；亮度调指针下那块屏（笔记本自己的屏，或在显示器菜单里打开了 DDC/CI 的外接屏），调完在底部提示上写百分比。"))));
+            T("鼠标指针顶在屏幕的某条边上时拨滚轮，一格调一档亮度或音量，往前拨是调高。几块屏时只认外沿，两块屏相接的那一段照常滚。只管一格一格的鼠标滚轮：按着 Ctrl、Alt、Shift、Win 时、在下面停用的程序里照常滚。音量出系统的音量浮窗；亮度调指针下那块屏（笔记本自己的屏，或在显示器菜单里打开了 DDC/CI 的外接屏），调完出一条提示写百分比。"))));
         var effects = new List<EdgeEffect> { EdgeEffect.Off };
         if (Brightness.Supported != false)
         {

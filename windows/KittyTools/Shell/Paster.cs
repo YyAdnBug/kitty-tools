@@ -325,8 +325,8 @@ internal static unsafe class Keyboard
         => KeyInput((VIRTUAL_KEY)modifier.Key,
             (modifier.Extended ? KEYBD_EVENT_FLAGS.KEYEVENTF_EXTENDEDKEY : 0) | (up ? KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP : 0));
 
-    /// <summary>要带扩展键标记的主键：方向键、Home / End / PageUp / PageDown、Insert / Delete，和音量、播放这些媒体键（0xA6–0xB7）。</summary>
-    private static bool IsExtended(uint key) => key is >= 0x21 and <= 0x28 or 0x2D or 0x2E or >= 0xA6 and <= 0xB7;
+    /// <summary>要带扩展键标记的主键：方向键、Home / End / PageUp / PageDown、PrtScn、Insert / Delete，和音量、播放这些媒体键（0xA6–0xB7）。</summary>
+    private static bool IsExtended(uint key) => key is >= 0x21 and <= 0x28 or >= 0x2C and <= 0x2E or >= 0xA6 and <= 0xB7;
 
     private static bool SendCtrlCombo(VIRTUAL_KEY key)
     {

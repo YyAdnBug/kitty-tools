@@ -194,8 +194,6 @@ public static partial class L10nTable
         ("拨一格滚多远；跟着 设置 › 蓝牙和其他设备 › 鼠标 里「一次滚动多少行」一起变",
             "How far one notch scrolls; changes with “Lines to scroll at a time” in Settings › Bluetooth & devices › Mouse"),
         ("恢复默认（平滑程度、滚动距离）", "Restore Defaults (Smoothness, Scroll Distance)"),
-        ("反向只管这台电脑接的鼠标，不跟着同步；下面停用的程序里照样反向。", "Reversing affects only the mouse on this PC and isn’t synced. It still applies in the apps listed below."),
-        ("打开后鼠标往下拨，页面往下翻的方向反过来；触控板不变", "When on, rolling the mouse wheel scrolls the page the opposite way; the touchpad doesn’t change"),
         ("横向的滚轮（左右拨）；按住 Shift 拨的还是上下那个滚轮，跟着上面那一项",
             "The horizontal wheel (tilting left and right); rolling the vertical wheel with Shift held follows the setting above"),
         ("右边常贴着窗口的滚动条；下边（任务栏）最不容易碰到。这台电脑的屏调不了亮度，所以没有「亮度」。",
