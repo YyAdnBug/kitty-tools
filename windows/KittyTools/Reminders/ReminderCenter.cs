@@ -2,13 +2,16 @@
 // 列表变了、退出状态屏时重新看一遍（Core 的 ReminderCheck.Check）。到点的挂在屏幕底部的提示上直到处理（NoticeHost.Pin），
 // 几条同时到点合成一条，错过的（晚了超过 5 分钟：睡着、锁着屏、App 没开）合成一条「错过了 N 个提醒」。
 // 「知道了」（或提示上的 ×）：一次的从列表里删掉，间隔的从这一刻重新数；「稍后」推 N 分钟（设置 › 提醒）。
-// 间隔提醒碰上锁屏、醒来、5 分钟没碰键盘鼠标，算休息过了，回来重新数：有开着的间隔提醒时每分钟看一眼空闲了多久，没有就不看。
+// 间隔提醒离开电脑满 5 分钟算休息过了，回来重新数：有开着的间隔提醒时每分钟看一眼空闲了多久，没有就不看；锁屏、睡眠、熄屏从最后一次
+// 碰键盘鼠标算起，同一个标准（PLAN-v57 R325，mac 06206deb：原来不论多短都算，锁一下屏、合一下盖子就从头数）——不到 5 分钟的接着原来的数，
+// 期间到点的回来就响，推到的时刻也留着。
 // 方式：几条一起到点时按最显眼的那条（状态屏 > 全屏 > 边框 > 轻提醒）；轻提醒挂在提示上，边框 = 四边的光 + 提示，全屏 = ReminderScreen，
 // 进入状态屏 = 到点直接进那个状态、算处理了（进不去时退成全屏、写原因）。正在录屏、录音时全都降成轻提醒、也不出声；
 // 在状态屏里、锁着屏、暂停着时一条都不响，退出 / 解锁 / 到时间后再看。
 // 声音：提示音（Windows 的通知声；mac 的 14 种提示音名照存）或朗读标题，只响一声。催促：挂着没理的，每隔 N 分钟再响一声、提示晃一下，
 // 第 3 次换成全屏，之后不再催。
-// 状态（每条处理到哪一刻、推到几点、暂停到几点）存在 Settings.RemindersState：这台电脑自己的，不导出、不同步；间隔的锚点只在内存里。
+// 状态（每条处理到哪一刻、推到几点、暂停到几点）存在 Settings.RemindersState：这台电脑自己的，不导出、不同步；间隔的锚点在内存里，退出时记一份
+// （ReminderState.Counting），不到 5 分钟又打开（App 内更新、退出再开）接着数，更久的从打开那一刻重新数（mac 06206deb）。
 // 起停跟着功能开关（ShellRuntime.ApplyFeatures）；关掉时挂着的收掉，数据和状态不动。
 // ponytail: 已经出来的边框 / 全屏，之后才开始录屏的不收（会录进去）；要的话在录屏开始时调一次 Present。
 // 撤销「知道了」（PLAN-v29 E2，mac 4322f41d C3）：「知道了」/ × / 全屏里 Enter、Esc 拿掉了一次性的，底部提示「已从列表里拿掉」带「撤销」，
@@ -26,9 +29,6 @@ namespace KittyTools;
 
 internal static partial class ReminderCenter
 {
-    /// <summary>多久没碰键盘鼠标算离开了。</summary>
-    private const double AwaySeconds = 5 * 60;
-
     private static bool _running;
     private static List<Reminder> _list = new();
     private static string _signature = string.Empty;
@@ -42,6 +42,9 @@ internal static partial class ReminderCenter
     private static int _nags;
     private static bool _locked;
     private static bool _away;
+
+    /// <summary>锁屏、睡眠、熄屏时人是从哪一刻离开的（那时最后一次碰键盘鼠标的时刻，UTC）：回来时离开满 5 分钟才算休息过（CameBack）。</summary>
+    private static DateTime? _leftAt;
     private static DispatcherQueueTimer? _wake;
     private static DispatcherQueueTimer? _idlePoll;
     private static DispatcherQueueTimer? _nagTimer;
@@ -81,7 +84,7 @@ internal static partial class ReminderCenter
 
         _callsSignature = CallsSignature();
         WatchDisplay();
-        RestartIntervals(DateTime.UtcNow);
+        ResumeCounting(DateTime.UtcNow);
         Reconcile();
         Check();
         Log.Info($"reminder.start count={_list.Count} on={_list.Count(reminder => reminder.IsOn)}");
@@ -117,6 +120,58 @@ internal static partial class ReminderCenter
         AnchorRules.Clear();
         _locked = false;
         _away = false;
+        _leftAt = null;
+    }
+
+    /// <summary>
+    /// 打开时间隔提醒从哪儿数（mac start）：退出不到 5 分钟又打开（App 内更新、退出再开）的接着原来的数、推到的时刻留着；更久的、闪退的从现在数。
+    /// 记着的那份读一次就清。
+    /// </summary>
+    private static void ResumeCounting(DateTime now)
+    {
+        var resumed = _state.Resumed(now, ReminderCheck.AwaySeconds, _list);
+        if (resumed is null)
+        {
+            RestartIntervals(now);
+        }
+        else
+        {
+            foreach (var reminder in _list.Where(reminder => reminder.IsOn && reminder.Schedule.Kind == ReminderSchedule.Interval))
+            {
+                Anchors[reminder.Id] = resumed.TryGetValue(reminder.Id, out var anchor) ? anchor : now;
+                AnchorRules[reminder.Id] = reminder.Schedule.Copy();
+            }
+
+            Log.Info($"reminder.resumed count={resumed.Count}");
+        }
+
+        if (_state.Counting is not null)
+        {
+            _state.Counting = null;
+            SaveState();
+        }
+    }
+
+    /// <summary>
+    /// 退出时（ShellRuntime.FinishSession：托盘退出、更新重开、关机）记下间隔提醒数到哪儿：不到 5 分钟又打开就接着数（mac rememberCounting）。
+    /// 人已经离开了的不记（回来本来就要重新数）。
+    /// </summary>
+    public static void RememberCounting()
+    {
+        if (!_running || _away || _leftAt is not null)
+        {
+            return;
+        }
+
+        _state.Counting = new ReminderCounting
+        {
+            At = ReminderTime.FromUtc(DateTime.UtcNow),
+            Anchors = Anchors.Where(pair => AnchorRules.ContainsKey(pair.Key)).ToDictionary(
+                pair => pair.Key,
+                pair => new ReminderMark { At = ReminderTime.FromUtc(pair.Value), Schedule = AnchorRules[pair.Key].Copy() },
+                StringComparer.Ordinal),
+        };
+        SaveState();
     }
 
     // ---- 外面调的
@@ -202,17 +257,17 @@ internal static partial class ReminderCenter
     public static void Locked()
     {
         _locked = true;
+        Leaving();
         ReminderGlow.Dismiss();
     }
 
-    /// <summary>解锁：间隔提醒算休息过了；锁着时到点的这会儿再看（晚了 5 分钟以内照常响）；锁屏时收起的边框再亮。</summary>
+    /// <summary>解锁：离开满 5 分钟的间隔提醒算休息过了；锁着时到点的这会儿再看（晚了 5 分钟以内照常响）；锁屏时收起的边框再亮。</summary>
     public static void Unlocked()
     {
         _locked = false;
-        _away = false;
         if (_running)
         {
-            RestartIntervals(DateTime.UtcNow);
+            CameBack();
             if (_mode == Reminder.Glow && Firing.Count > 0 && !StatusScreenHost.Active && !_displayOff)
             {
                 ReminderGlow.Show();
@@ -284,13 +339,19 @@ internal static partial class ReminderCenter
         _displayOff = off;
         if (off)
         {
+            // 新式待机的笔记本合上盖子不一定发睡眠消息、只熄屏：熄屏也记一下从哪一刻离开（同一个 5 分钟的标准，不会多算）
+            Leaving();
             ReminderGlow.Dismiss();
+            return;
         }
-        else if (_mode == Reminder.Glow && Firing.Count > 0 && !StatusScreenHost.Active && !_locked)
+
+        if (_mode == Reminder.Glow && Firing.Count > 0 && !StatusScreenHost.Active && !_locked)
         {
             // 亮屏：照现在的屏再亮（ReminderGlow.Show 每次按现在的屏摆）
             ReminderGlow.Show();
         }
+
+        BackIfUnlocked();
     }
 
     [LibraryImport("user32.dll")]
@@ -299,17 +360,58 @@ internal static partial class ReminderCenter
     [LibraryImport("user32.dll")]
     private static partial int UnregisterPowerSettingNotification(IntPtr handle);
 
+    /// <summary>要睡了（PBT_APMSUSPEND）：记下人从哪一刻离开（mac willSleep）。</summary>
+    public static void Suspending() => Leaving();
+
     /// <summary>
-    /// 醒来（PBT_APMRESUMESUSPEND）：间隔提醒算休息过了，再看一遍；锁没锁不碰（同 mac didWake 只清 isAway）——设了醒来要登录的，
-    /// 睡前就锁了，醒来时锁屏界面还在，清掉的话提示音在锁屏上响、全屏倒数到 0 没人看见就把一次性的删了。解锁时（WTS 8）再清。
+    /// 醒来（PBT_APMRESUMESUSPEND / 自动唤醒）：离开满 5 分钟的间隔提醒算休息过了，再看一遍；锁没锁不碰——设了醒来要登录的，睡前就锁了，
+    /// 醒来时锁屏界面还在，清掉的话提示音在锁屏上响、全屏倒数到 0 没人看见就把一次性的删了：等解锁那一下（WTS 8）再算。
     /// </summary>
-    public static void Resumed()
+    public static void Resumed() => BackIfUnlocked();
+
+    private static void BackIfUnlocked()
     {
-        _away = false;
+        if (!_running)
+        {
+            return;
+        }
+
+        if (!_locked)
+        {
+            CameBack();
+        }
+
+        Check();
+    }
+
+    /// <summary>锁屏、睡眠、熄屏：记下人从哪一刻离开（最后一次碰键盘鼠标；已经记着的不改，锁了屏再睡着算一次离开）。</summary>
+    private static void Leaving()
+    {
         if (_running)
         {
-            RestartIntervals(DateTime.UtcNow);
-            Check();
+            _leftAt ??= DateTime.UtcNow.AddSeconds(-IdleSeconds());
+        }
+    }
+
+    /// <summary>
+    /// 解锁、醒来、亮屏时没锁着：离开满 5 分钟（同不碰键盘鼠标的标准）才算休息过、间隔提醒从现在重新数；不到的接着原来的数——期间到点的
+    /// 这会儿就响，推到的时刻也留着（mac cameBack，06206deb）。没看到离开（这次运行之前就锁着了）的也接着数。
+    /// </summary>
+    private static void CameBack()
+    {
+        if (_leftAt is not { } left)
+        {
+            return;
+        }
+
+        _leftAt = null;
+        var now = DateTime.UtcNow;
+        var isRested = (now - left).TotalSeconds >= ReminderCheck.AwaySeconds;
+        Log.Info($"reminder.back minutes={(int)(now - left).TotalMinutes} rested={isRested}");
+        if (isRested)
+        {
+            _away = false;
+            RestartIntervals(now);
         }
     }
 
@@ -328,6 +430,13 @@ internal static partial class ReminderCenter
         {
             _state = pulled;
             SaveState();
+        }
+
+        // 间隔提醒数起的那一刻同样收回：不然往回调了一小时，下一次就晚一小时（mac 06206deb）
+        var now = DateTime.UtcNow;
+        foreach (var id in Anchors.Where(pair => pair.Value > now.AddSeconds(ReminderState.ClockSlack)).Select(pair => pair.Key).ToList())
+        {
+            Anchors[id] = now;
         }
 
         Check();
@@ -427,17 +536,14 @@ internal static partial class ReminderCenter
         WatchIdle(intervals.Count > 0);
     }
 
-    /// <summary>
-    /// 间隔提醒都从 at 重新数（启动、醒来、解锁、离开电脑回来），推过的也作废；正挂着的、压着的不动。
-    /// quietOnly：只数开会时歇着的那些（没开「开会、通话时也照常提醒」的，mac B6）。
-    /// </summary>
-    private static void RestartIntervals(DateTime at, bool quietOnly = false)
+    /// <summary>间隔提醒都从 at 重新数（启动、离开电脑满 5 分钟回来、暂停结束），推过的也作废（算休息过了）；正挂着的、压着的不动。</summary>
+    private static void RestartIntervals(DateTime at)
     {
         var cleared = false;
         var showing = Showing();
         foreach (var reminder in _list.Where(reminder => reminder.IsOn && reminder.Schedule.Kind == ReminderSchedule.Interval))
         {
-            if (showing.Contains(reminder.Id) || (quietOnly && reminder.DuringFocus))
+            if (showing.Contains(reminder.Id))
             {
                 continue;
             }
@@ -465,7 +571,7 @@ internal static partial class ReminderCenter
         _wake?.Stop();
         var now = DateTime.UtcNow;
         // 到点前一刻才离开的，等不到下一次空闲检查：有间隔提醒要看时现读一次。
-        if (!_away && _idlePoll is not null && IdleSeconds() >= AwaySeconds)
+        if (!_away && _idlePoll is not null && IdleSeconds() >= ReminderCheck.AwaySeconds)
         {
             _away = true;
         }
@@ -479,24 +585,16 @@ internal static partial class ReminderCenter
 
         var paused = PausedUntil;
         var holding = _locked || StatusScreenHost.Active || paused is not null;
-        // 开会、通话时那一档（mac focusOutcome）：压着到点的看 Holds，间隔类歇着看 Rests（挂不上胶囊、照弹不出声时也照旧歇着）
+        // 开会、通话时那一档（mac focusOutcome）：压着到点的，一次 / 每周 / 每月看 Holds，间隔类看 Rests（挂不上胶囊、照弹不出声时也照旧压着）
         var outcome = CallOutcome();
-        // 开完了：期间歇着的间隔提醒从这一刻重新数（同离开电脑，mac B6）
-        if (_resting && !outcome.Rests)
-        {
-            RestartIntervals(now, quietOnly: true);
-        }
-
-        _resting = outcome.Rests;
         if (!holding)
         {
-            ReleaseHeld();
+            ReleaseHeld(outcome, now);
         }
 
         // 暂停着的间隔类同离开电脑：不响也不等，暂停结束重新数（E6）
         var result = ReminderCheck.Check(
-            _list, _state, Anchors, Showing(), now, Zone,
-            held: holding, away: _away || paused is not null, focus: outcome.Rests);
+            _list, _state, Anchors, Showing(), now, Zone, held: holding, away: _away || paused is not null);
         // 过了点、已经出了时段的间隔类：不补响，从现在数（下一个时段，E6）
         foreach (var id in result.Rested)
         {
@@ -523,8 +621,8 @@ internal static partial class ReminderCenter
             }
 
             // 开会时先压着的（mac B2 B4）：不弹、不响、不升方式、不催
-            var heldNow = ReminderCalls.HeldBack(result.Fire, _list, outcome.Holds);
-            var heldLost = ReminderCalls.HeldBack(result.Missed, _list, outcome.Holds);
+            var heldNow = ReminderCalls.HeldBack(result.Fire, _list, outcome.Holds, outcome.Rests);
+            var heldLost = ReminderCalls.HeldBack(result.Missed, _list, outcome.Holds, outcome.Rests);
             HeldFired.AddRange(heldNow);
             HeldMissed.AddRange(heldLost);
             var fire = result.Fire.Where(id => !heldNow.Contains(id)).ToList();
@@ -561,7 +659,7 @@ internal static partial class ReminderCenter
             }
         }
 
-        // 压着提醒、或者间隔提醒歇着的时候，每隔几秒看一眼开完了没有（ReminderCenter.Calls.cs）
+        // 压着提醒的时候，每隔几秒看一眼开完了没有（ReminderCenter.Calls.cs）
         WatchCalls();
 
         // 顶部胶囊上一小时以内的倒数（PLAN-v34，ReminderCenter.Countdown.cs）：还早时到该开始倒数的那一刻再看一眼
@@ -1022,16 +1120,18 @@ internal static partial class ReminderCenter
     private static void PollIdle()
     {
         var idle = IdleSeconds();
-        if (idle >= AwaySeconds)
+        if (idle >= ReminderCheck.AwaySeconds)
         {
             if (!_away)
             {
+                Log.Info("reminder.away");
                 _away = true;
                 Check();
             }
         }
         else if (_away)
         {
+            Log.Info("reminder.back rested=True");
             _away = false;
             RestartIntervals(DateTime.UtcNow.AddSeconds(-idle));
             Check();

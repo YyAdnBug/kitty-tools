@@ -128,7 +128,7 @@ internal sealed partial class SettingsWindow
 
         // 到点之后（mac RemindersTab「到点之后」，REVIEW R102）
         _content.Children.Add(SettingsUi.Section(T("到点之后"), null,
-            T("电脑睡着、锁着屏、在状态屏里，或者没打开 Kitty 时到点的提醒，晚 5 分钟以内的照常提醒，更晚的回来后合成一条告诉你。每隔一阵的提醒碰上锁屏、睡眠，或者 5 分钟没碰键盘鼠标，算休息过了，回来重新数。正在录屏录音时边框和全屏都降成提示、也不出声。")));
+            T("电脑睡着、锁着屏、在状态屏里，或者没打开 Kitty 时到点的提醒，晚 5 分钟以内的照常提醒，更晚的回来后合成一条告诉你。每隔一阵的提醒：离开电脑满 5 分钟（锁屏、睡眠、没碰键盘鼠标都算）算休息过了，回来重新数。正在录屏录音时边框和全屏都降成提示、也不出声。")));
         Anchor("reminders.snooze", AddCombo(T("「稍后」推多久"), T("提醒到点后点「稍后」，过这么久再提醒一次"),
             Reminders.SnoozeChoices.Select(minutes => T("{0} 分钟", minutes)).ToArray(),
             Math.Max(0, Array.IndexOf(Reminders.SnoozeChoices, settings.RemindersSnoozeMinutes)),

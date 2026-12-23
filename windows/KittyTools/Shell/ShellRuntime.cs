@@ -1744,6 +1744,8 @@ internal sealed class ShellRuntime
         }
 
         _finished = true;
+        // 「每隔一阵」的提醒数到哪儿：更新重开、退出再开不到 5 分钟的接着数（PLAN-v57 R325）。
+        ReminderCenter.RememberCounting();
         // 状态屏：当场撤拦截、收窗口（不出「已结束」的提示）。
         StatusScreenHost.Exit(Core.StatusExitReason.Quit);
         try
@@ -1902,7 +1904,8 @@ internal sealed class ShellRuntime
         }
         else if (msg == WmPowerBroadcast && wParam.Value == 4)
         {
-            // PBT_APMSUSPEND：睡之前把录屏 / 录音收尾，便签落盘。
+            // PBT_APMSUSPEND：睡之前把录屏 / 录音收尾，便签落盘；「每隔一阵」的提醒记下从哪一刻离开（PLAN-v57 R325）。
+            ReminderCenter.Suspending();
             StopRecordingForSession(locking: false);
             NotesHost.Flush();
         }

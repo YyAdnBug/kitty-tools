@@ -2,9 +2,10 @@
 // - 一次 / 每周 / 每月：严格晚于某一刻的下一次（按当地钟表时间算：换了时区还是当地的 9 点；夏令时跳过的那个钟点取它后面最近的有效时刻，
 //   重复的钟点取第一次）。
 // - 间隔：从「锚点」起数 every 分钟，那一刻落在勾了的那天的时段里才算；落在时段外就是下一个时段开始再数 every 分钟。
-//   锚点由 ReminderCenter 管：启动、醒来、解锁、离开电脑回来、点了「知道了」时设成那一刻。
+//   锚点由 ReminderCenter 管：启动、离开电脑满 5 分钟回来（锁屏、睡眠、不碰键盘鼠标同一个标准）、暂停结束、点了「知道了」时设成那一刻；
+//   退出不到 5 分钟又打开的接着原来的数（ReminderState.Counting，PLAN-v57 R325，mac 06206deb）。
 // - Check：此刻哪几条该响、哪几条算错过（晚了超过 5 分钟）、下一次最早什么时候要再看。间隔类晚了也不补；正挂着的不重复响；
-//   锁着屏、在状态屏里、暂停着（held）时一条都不响，等回来再看。一次 / 每周 / 每月都只算「上次处理到的那一刻」之后的。
+//   锁着屏、在状态屏里、暂停着（held）时一条都不响，等回来再看。开会不在这里管：间隔类照常往下数、到点照样给出来，压不压着由执行层定。一次 / 每周 / 每月都只算「上次处理到的那一刻」之后的。
 // 时刻都是 UTC 的 DateTime，当地的日历用传进来的 TimeZoneInfo（单测用固定时区）。
 namespace KittyTools.Core;
 
@@ -175,6 +176,14 @@ public sealed class ReminderMark
     public ReminderSchedule Schedule { get; set; } = new();
 }
 
+/// <summary>退出的那一刻，和每条间隔提醒从哪一刻数起（连着当时的时间规则）：不到 5 分钟又打开就接着数（mac ReminderState.Counting）。</summary>
+public sealed class ReminderCounting
+{
+    public double At { get; set; }
+
+    public Dictionary<string, ReminderMark> Anchors { get; set; } = new(StringComparer.Ordinal);
+}
+
 /// <summary>这台电脑自己的提醒状态（Settings.RemindersState，不导出、不同步）：每条处理到哪一刻、推到几点、暂停到几点。</summary>
 public sealed class ReminderState
 {
@@ -186,15 +195,46 @@ public sealed class ReminderState
     /// <summary>「暂停全部提醒」到几点：这之前一条都不响，之后照「错过的」规矩补。</summary>
     public double? PausedUntil { get; set; }
 
+    /// <summary>退出时间隔提醒数到哪儿：只在退出时写、打开时读一次就清掉；Reconciled 不带它。</summary>
+    public ReminderCounting? Counting { get; set; }
+
     public ReminderState Copy() => new()
     {
-        Marks = Marks.ToDictionary(pair => pair.Key, pair => new ReminderMark { At = pair.Value.At, Schedule = pair.Value.Schedule.Copy() }),
+        Marks = Copied(Marks),
         Snoozed = new Dictionary<string, double>(Snoozed, StringComparer.Ordinal),
         PausedUntil = PausedUntil,
+        Counting = Counting is { } counting ? new ReminderCounting { At = counting.At, Anchors = Copied(counting.Anchors) } : null,
     };
 
+    private static Dictionary<string, ReminderMark> Copied(Dictionary<string, ReminderMark> marks)
+        => marks.ToDictionary(pair => pair.Key, pair => new ReminderMark { At = pair.Value.At, Schedule = pair.Value.Schedule.Copy() }, StringComparer.Ordinal);
+
+    /// <summary>
+    /// 重新打开时接着数（mac resumed，06206deb）：退出不到 gapSeconds（App 内更新、退出再打开）的，给每条接着的锚点——规则没变、退出时在数的才有，
+    /// 别的从现在数；推到的时刻也都留着。关得更久（可能离开过）、没记下（闪退）、时钟往回调过的给 null：照旧从现在数。
+    /// </summary>
+    public Dictionary<string, DateTime>? Resumed(DateTime nowUtc, double gapSeconds, IReadOnlyList<Reminder> list)
+    {
+        var now = ReminderTime.FromUtc(nowUtc);
+        if (Counting is not { } counting || counting.At > now || now - counting.At >= gapSeconds)
+        {
+            return null;
+        }
+
+        var anchors = new Dictionary<string, DateTime>(StringComparer.Ordinal);
+        foreach (var reminder in list.Where(reminder => reminder.IsOn && reminder.Schedule.Kind == ReminderSchedule.Interval))
+        {
+            if (counting.Anchors.TryGetValue(reminder.Id, out var mark) && mark.Schedule.SameAs(reminder.Schedule) && mark.At <= now)
+            {
+                anchors[reminder.Id] = ReminderTime.ToUtc(mark.At);
+            }
+        }
+
+        return anchors;
+    }
+
     public bool SameAs(ReminderState other)
-        => PausedUntil.Equals(other.PausedUntil) && Snoozed.Count == other.Snoozed.Count &&
+        => PausedUntil.Equals(other.PausedUntil) && (Counting is null) == (other.Counting is null) && Snoozed.Count == other.Snoozed.Count &&
            Snoozed.All(pair => other.Snoozed.TryGetValue(pair.Key, out var value) && value.Equals(pair.Value)) &&
            Marks.Count == other.Marks.Count &&
            Marks.All(pair => other.Marks.TryGetValue(pair.Key, out var mark) && mark.At.Equals(pair.Value.At) &&
@@ -278,6 +318,9 @@ public static class ReminderCheck
     /// <summary>晚了多久以内照常响；再晚算错过、合成一条告诉你。</summary>
     public static readonly TimeSpan LateLimit = TimeSpan.FromMinutes(5);
 
+    /// <summary>离开电脑多少秒算休息过了：锁屏、睡眠、没碰键盘鼠标同一个标准，退出再打开也按它（mac awayAfter）。</summary>
+    public const double AwaySeconds = 5 * 60;
+
     public sealed class Result
     {
         public List<string> Fire { get; } = new();
@@ -338,19 +381,19 @@ public static class ReminderCheck
 
     /// <summary>
     /// 此刻的检查。关着的、正挂着的不算；held（锁着屏、在状态屏里、暂停着）时一条都不响也不算错过；away（5 分钟没碰键盘鼠标）时
-    /// 间隔类（没推过的）不响也不等，回来重设锚点再数；间隔类晚了不算错过。
-    /// focus（开会、通话时那一档让提醒安静着，mac 同名参数，PLAN-v45 块 7 复查）：没开「开会、通话时也照常提醒」的间隔类同 away，不攒，结束后重新数。
+    /// 间隔类（没推过的）不响也不等，回来重设锚点再数；间隔类晚了不算错过，但过了点、此刻已经出了它的时段的不补响、交给下一个时段
+    /// （晚了 LateLimit 以内的照响：计时器本来就晚一点醒，17:59 该响的 18:00:01 才看到不算出了时段，mac 06206deb）。
+    /// 开会、通话不在这里管：间隔类照常往下数、到点照样给出来，压不压着由执行层按 ReminderCalls.HeldBack 定。
     /// </summary>
     public static Result Check(
         IReadOnlyList<Reminder> list, ReminderState state, IReadOnlyDictionary<string, DateTime> anchors, IReadOnlySet<string> showing,
-        DateTime nowUtc, TimeZoneInfo zone, bool held = false, bool away = false, bool focus = false)
+        DateTime nowUtc, TimeZoneInfo zone, bool held = false, bool away = false)
     {
         var result = new Result();
         foreach (var reminder in list.Where(reminder => reminder.IsOn && !showing.Contains(reminder.Id)))
         {
             var isInterval = reminder.Schedule.Kind == ReminderSchedule.Interval;
-            var resting = away || (focus && !reminder.DuringFocus);
-            if (isInterval && resting && !state.Snoozed.ContainsKey(reminder.Id))
+            if (isInterval && away && !state.Snoozed.ContainsKey(reminder.Id))
             {
                 continue;
             }
@@ -368,7 +411,7 @@ public static class ReminderCheck
             {
                 continue;
             }
-            else if (isInterval && !state.Snoozed.ContainsKey(reminder.Id) &&
+            else if (isInterval && !state.Snoozed.ContainsKey(reminder.Id) && nowUtc - due > LateLimit &&
                      ReminderMath.WindowContaining(reminder.Schedule, nowUtc, zone) is null)
             {
                 // 过了点、已经出了时段（从状态屏出来、时钟往前跳、醒得晚）：不在时段外补响，从现在数（E6）

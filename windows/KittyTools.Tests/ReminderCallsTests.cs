@@ -45,7 +45,7 @@ public sealed class ReminderCallsTests
         Assert.AreEqual(ReminderCalls.Normal, ReminderCalls.Effective(false, "hold", inCall: true));
     }
 
-    /// <summary>mac focusOutcome：挂得上就压着；挂不上的 light 照弹、不出声；两种都让间隔类歇着；hold 一直压着。</summary>
+    /// <summary>mac focusOutcome：挂得上就压着；挂不上的 light 照弹、不出声；两种都让间隔类先压着；hold 一直压着。</summary>
     [TestMethod]
     public void Outcome_MatchesMac()
     {
@@ -62,9 +62,9 @@ public sealed class ReminderCallsTests
         var plain = new Reminder { Id = "a", Title = "喝水" };
         var urgent = new Reminder { Id = "b", Title = "吃药", DuringFocus = true };
         var list = new List<Reminder> { plain, urgent };
-        CollectionAssert.AreEqual(new[] { "a" }, ReminderCalls.HeldBack(new[] { "a", "b" }, list, holds: true));
-        Assert.AreEqual(0, ReminderCalls.HeldBack(new[] { "a", "b" }, list, holds: false).Count);
-        CollectionAssert.AreEqual(new[] { "x" }, ReminderCalls.HeldBack(new[] { "x" }, list, holds: true), "列表里找不到的照压着（同 mac != true）");
+        CollectionAssert.AreEqual(new[] { "a" }, ReminderCalls.HeldBack(new[] { "a", "b" }, list, holds: true, rests: true));
+        Assert.AreEqual(0, ReminderCalls.HeldBack(new[] { "a", "b" }, list, holds: false, rests: false).Count);
+        CollectionAssert.AreEqual(new[] { "x" }, ReminderCalls.HeldBack(new[] { "x" }, list, holds: true, rests: true), "列表里找不到的按 holds");
         CollectionAssert.AreEqual(new[] { urgent }, ReminderCalls.Audible(list, silent: true));
         CollectionAssert.AreEqual(list, ReminderCalls.Audible(list, silent: false));
     }
@@ -108,36 +108,48 @@ public sealed class ReminderCallsTests
         Assert.AreEqual("现在照常提醒", ReminderCalls.Status(ReminderCalls.Normal, canPin: true));
     }
 
-    /// <summary>ReminderCheck.Check 的 focus（mac 同名参数，B6）：开会时没开「开会、通话时也照常提醒」的间隔类歇着、不攒；一次性的照常算到点。</summary>
+    /// <summary>
+    /// 开会期间「每隔一阵」的照常往下数，到了点的压着、开完补一次；开完时已经出了时段的不补（mac quietPeriodKeepsCountingAndMakesUpOnce，
+    /// PLAN-v57 R325：原来期间歇着不数、开完从头数，说一句语音输入就被当成开会，45 分钟从零开始）。
+    /// </summary>
     [TestMethod]
-    public void Check_IntervalsRestDuringCalls()
+    public void QuietPeriodKeepsCountingAndMakesUpOnce()
     {
         var zone = TimeZoneInfo.Utc;
-        var interval = new Reminder
+        // 2026-11-02 周一
+        static DateTime At(int hour, int minute = 0) => new(2026, 11, 2, hour, minute, 0, DateTimeKind.Utc);
+        var walk = new Reminder
         {
-            Id = "i",
-            Title = "喝水",
-            Schedule = new ReminderSchedule { Kind = ReminderSchedule.Interval, Days = ReminderSchedule.AllDays.ToList(), Time = 0, Until = 1440, Every = 30 },
+            Id = "w",
+            Title = "w",
+            Schedule = new ReminderSchedule
+            {
+                Kind = ReminderSchedule.Interval, Time = 9 * 60, Until = 18 * 60, Days = ReminderSchedule.Workdays.ToList(), Every = 45,
+            },
         };
-        var urgent = new Reminder
-        {
-            Id = "u",
-            Title = "看一眼",
-            DuringFocus = true,
-            Schedule = new ReminderSchedule { Kind = ReminderSchedule.Interval, Days = ReminderSchedule.AllDays.ToList(), Time = 0, Until = 1440, Every = 30 },
-        };
-        var once = new Reminder { Id = "o", Title = "开会", Schedule = new ReminderSchedule { Kind = ReminderSchedule.Once, Date = ReminderTime.FromUtc(Now) } };
-        var list = new List<Reminder> { interval, urgent, once };
-        var state = ReminderCheck.Reconciled(new ReminderState(), list, Now.AddHours(-1));
-        var anchors = new Dictionary<string, DateTime> { ["i"] = Now.AddMinutes(-31), ["u"] = Now.AddMinutes(-31) };
-        var none = new HashSet<string>();
+        var once = new Reminder { Id = "o", Title = "o", Schedule = new ReminderSchedule { Kind = ReminderSchedule.Once, Date = ReminderTime.FromUtc(At(9, 30)) } };
+        var list = new List<Reminder> { walk, once };
+        var state = ReminderCheck.Reconciled(new ReminderState(), list, At(9));
+        var anchors = new Dictionary<string, DateTime> { ["w"] = At(9) };
+        ReminderCheck.Result Check(DateTime now) => ReminderCheck.Check(list, state, anchors, new HashSet<string>(), now, zone);
 
-        var calm = ReminderCheck.Check(list, state, anchors, none, Now.AddMinutes(1), zone);
-        CollectionAssert.AreEquivalent(new[] { "i", "u", "o" }, calm.Fire);
-        var call = ReminderCheck.Check(list, state, anchors, none, Now.AddMinutes(1), zone, focus: true);
-        CollectionAssert.AreEquivalent(new[] { "u", "o" }, call.Fire, "开会时普通的间隔提醒歇着；要紧的、一次性的照算到点（压不压着是执行层的事）");
-        state.Snoozed["i"] = ReminderTime.FromUtc(Now);
-        call = ReminderCheck.Check(list, state, anchors, none, Now.AddMinutes(1), zone, focus: true);
-        CollectionAssert.Contains(call.Fire, "i", "推过的到点照算（同离开电脑）");
+        // 9:10–9:20 开了一会儿会：9:45 照旧
+        Assert.AreEqual(At(9, 30), Check(At(9, 20)).Next);
+        Assert.AreEqual(At(9, 45), Check(At(9, 31)).Next);
+        // 9:40–10:00 在开会：9:45 到点的压着
+        var due = Check(At(9, 46));
+        CollectionAssert.AreEqual(new[] { "w" }, due.Fire);
+        CollectionAssert.AreEqual(new[] { "w" }, ReminderCalls.HeldBack(due.Fire, list, holds: true, rests: true));
+
+        List<string> Released(DateTime now, bool holds = false, bool rests = false)
+        {
+            var (release, rested) = ReminderCalls.Released(new[] { "w", "o" }, list, holds, rests, now, zone);
+            return release.Concat(rested.Select(id => "rested:" + id)).ToList();
+        }
+
+        Assert.AreEqual(0, Released(At(9, 50), holds: true, rests: true).Count, "还在开会：都压着");
+        CollectionAssert.AreEqual(new[] { "o" }, Released(At(9, 50), rests: true), "挂不上顶部胶囊：一次的放出来（不出声），间隔类压着等开完");
+        CollectionAssert.AreEqual(new[] { "w", "o" }, Released(At(10)), "10:00 开完：补一次");
+        CollectionAssert.AreEqual(new[] { "o", "rested:w" }, Released(At(18, 30)), "开到 18:30：间隔类出了时段不补，一次的照放");
     }
 }

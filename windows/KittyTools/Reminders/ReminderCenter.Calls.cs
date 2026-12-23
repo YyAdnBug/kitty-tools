@@ -6,8 +6,9 @@
 //   改成照弹提示、不出声、不升方式、不催（mac 刘海岛没添加时）。
 // - 先不提醒、开完再响：压着，什么都不挂。
 // - 开完了（不再压着）：压着的照提示的样子弹一次、响一声（不升全屏、不进状态屏，mac B5）；锁着屏、在状态屏里、暂停着时等回来再弹。
-// - 间隔提醒开会时歇着、不攒，开完从那一刻重新数（mac B6）。顶部胶囊上一小时以内的倒数照常挂（mac B7）。
-// 不常驻盯麦克风：到点那一刻现读一次；压着提醒、间隔提醒歇着时每 5 秒看一眼开完了没有，别的时候一下都不读（mac 是用得上才盯）。
+// - 间隔提醒开会时照常往下数，到了点的同样压着、开完补一次，之后从处理的那一刻数；开完时已经出了它的时段的不补（PLAN-v57 R325，mac 06206deb：
+//   原来期间不数、开完从头数，说一句语音输入就被当成开会，45 分钟从零开始）。顶部胶囊上一小时以内的倒数照常挂（mac B7）。
+// 不常驻盯麦克风：到点那一刻现读一次；压着提醒时每 5 秒看一眼开完了没有，别的时候一下都不读（mac 是用得上才盯）。
 using System.Globalization;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -29,9 +30,6 @@ internal static partial class ReminderCenter
 
     /// <summary>上一次看的时候那一档（照常 / 挂胶囊 / 开完再响，Check 里更新）。</summary>
     private static string _callStyle = ReminderCalls.Normal;
-
-    /// <summary>上一次看的时候开会让间隔提醒歇着：变成照常时，歇着的那些从那一刻重新数。</summary>
-    private static bool _resting;
 
     /// <summary>设置里那一档、挂不挂得上胶囊：变了才重看（设置每存一次都来）。</summary>
     private static string _callsSignature = string.Empty;
@@ -82,29 +80,47 @@ internal static partial class ReminderCenter
 
     /// <summary>
     /// 开完了、压着的这会儿能弹了（Check 里、锁着屏 / 在状态屏里 / 暂停着时不调，回来那一下的 Check 再弹——mac 评审：结束时还锁着屏，
-    /// 不在锁屏上响）：照提示的样子弹一次、响一声（mac B5）。
+    /// 不在锁屏上响）：照提示的样子弹一次、响一声（mac B5）。放不放看 ReminderCalls.Released：间隔类要等不压着了才放，
+    /// 此刻出了它的时段的不补响、从现在数。
     /// </summary>
-    private static void ReleaseHeld()
+    private static void ReleaseHeld((bool Holds, bool Silent, bool Rests) outcome, DateTime now)
     {
-        if (HeldHolds || (HeldFired.Count == 0 && HeldMissed.Count == 0))
+        if (HeldFired.Count == 0 && HeldMissed.Count == 0)
         {
             return;
         }
 
-        var fired = HeldFired.ToList();
-        Firing.AddRange(fired);
-        Missed.AddRange(HeldMissed);
-        HeldFired.Clear();
-        HeldMissed.Clear();
-        NoticeHost.EndActivity(HeldActivity);
-        var newly = fired.Select(Find).OfType<Reminder>().ToList();
+        var fired = ReminderCalls.Released(HeldFired, _list, outcome.Holds, outcome.Rests, now, Zone);
+        var lost = ReminderCalls.Released(HeldMissed, _list, outcome.Holds, outcome.Rests, now, Zone);
+        var freed = fired.Release.Concat(fired.Rested).Concat(lost.Release).Concat(lost.Rested).ToHashSet(StringComparer.Ordinal);
+        if (freed.Count == 0)
+        {
+            return;
+        }
+
+        Log.Info($"reminder.release count={fired.Release.Count + lost.Release.Count} over={fired.Rested.Count + lost.Rested.Count}");
+        foreach (var id in fired.Rested.Concat(lost.Rested))
+        {
+            Anchors[id] = now;
+        }
+
+        HeldFired.RemoveAll(freed.Contains);
+        HeldMissed.RemoveAll(freed.Contains);
+        Firing.AddRange(fired.Release);
+        Missed.AddRange(lost.Release);
+        PresentHeld();
+        if (fired.Release.Count == 0 && lost.Release.Count == 0)
+        {
+            return;
+        }
+
+        var newly = fired.Release.Select(Find).OfType<Reminder>().ToList();
         if (newly.Count > 0)
         {
             _nags = 0;
             _quiet = false;
         }
 
-        Log.Info($"reminder.release count={fired.Count}");
         Sound(newly);
         Present();
         ScheduleNag();
@@ -176,13 +192,10 @@ internal static partial class ReminderCenter
         Finish(handled, shelf);
     }
 
-    /// <summary>压着提醒、或者有间隔提醒在歇着时，每隔几秒看一眼开完了没有；都没有就不看（Check 末尾调）。</summary>
+    /// <summary>压着提醒时每隔几秒看一眼开完了没有；没有压着的就不看（Check 末尾调）。</summary>
     private static void WatchCalls()
     {
-        var needed = _running &&
-                     (HeldFired.Count > 0 || HeldMissed.Count > 0 ||
-                      (_resting && _list.Any(reminder => reminder.IsOn && reminder.Schedule.Kind == ReminderSchedule.Interval && !reminder.DuringFocus)));
-        if (!needed)
+        if (!_running || (HeldFired.Count == 0 && HeldMissed.Count == 0))
         {
             _callPoll?.Stop();
             return;
@@ -213,13 +226,12 @@ internal static partial class ReminderCenter
         PresentHeld();
     }
 
-    /// <summary>功能关掉：压着的、歇着的都放下（同 mac stop），不再看。</summary>
+    /// <summary>功能关掉：压着的都放下（同 mac stop），不再看。</summary>
     private static void StopCalls()
     {
         _callPoll?.Stop();
         HeldFired.Clear();
         HeldMissed.Clear();
-        _resting = false;
         _callStyle = ReminderCalls.Normal;
         NoticeHost.EndActivity(HeldActivity);
     }

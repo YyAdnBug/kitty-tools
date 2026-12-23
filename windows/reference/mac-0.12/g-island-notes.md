@@ -203,3 +203,69 @@ mac 的刘海岛 = Windows 屏幕顶部正中的黑色胶囊。mac「点刘海�
 **mac**：推着的时候提醒来了，松手没推够，直接换上它时没清掉推动的进度，内容是透明的。
 
 **Windows 现在**：没有推着开的手势。触控板上滑攒够一格当场收（`SwipedUp`），中间不改透明度；收起动画放到一半来了新提示走 `Reveal`：叫停收起、`Uncloak` 里把缩放放回 1、淡入从头来。没有能留下半透明的路。
+
+---
+
+## 四、「每隔一阵」的提醒接着数（更新日志 57；提交 `06206deb`）
+
+起因是用户的话：「设置了 45 分钟，但是好像有时候没提醒」。原来锁一下屏、合一下盖子、说一句语音输入（被当成开会）、更新重开，都会从头数。
+
+### G13 离开满 5 分钟才算休息过（要做；规模 中）
+
+**mac**：`ReminderCenter.awayAfter` = 5 分钟，锁屏、睡眠、切走用户、不碰键鼠同一个标准。
+
+**每个细节**
+
+- 锁屏、睡眠、切走用户时 `leaving()`：`leftAt ??= 现在 − 已经多久没碰键鼠`（从最后一次碰键鼠算起，不是从锁屏那一刻）；已经记着的不改，锁了屏再睡着算一次离开。
+- 解锁、切回来、醒来**且没锁着**时 `cameBack()`，之后再看一遍（`check`）。醒来还锁着的等解锁那一下再算：自己醒的、开了盖还没解锁的，人不一定在。
+- `cameBack`：没有 `leftAt`（这次运行之前就锁着了）直接返回、接着数。满 5 分钟：算休息过，间隔类从现在重新数，推到的时刻作废，`isAway` 清掉。不到 5 分钟：接着原来的数，期间到点的回来那一下就响，「稍后」推到的时刻留着。
+- 不碰键鼠的那条轮询照旧：每分钟看一眼，满 5 分钟先不响，回来从最后碰键鼠那一刻重新数。
+- 时钟往回调（超过 60 秒）：间隔类数起的那一刻也收回到现在。
+- 晚了 5 分钟以内的照响，不算出了时段：计时器本来就晚一点醒，17:59 该响的 18:00:01 才看到，原来悄悄跳到第二天。
+
+**Windows 原来**：`Reminders/ReminderCenter.cs` 的 `Unlocked` / `Resumed` 不管离开多久都 `RestartIntervals(现在)`；睡眠（`PBT_APMSUSPEND`）不通知提醒。
+
+**怎么做**
+
+- `Leaving` / `CameBack` / `BackIfUnlocked` 照 mac；`ShellRuntime` 收到 `PBT_APMSUSPEND` 调 `Suspending`。
+- **多接一处熄屏**：笔记本的「新式待机」合上盖子、按电源键时不一定发 `PBT_APMSUSPEND`（微软的说明没写清，没法在这台 Mac 上验），只熄屏。`GUID_CONSOLE_DISPLAY_STATE` 本来就听着（熄屏收边框用），
+  熄屏时也 `Leaving`、亮屏且没锁着时 `CameBack` 再看一遍。标准还是「最后一次碰键盘鼠标起满 5 分钟」，不会多算。
+- **切换用户**：系统切走之前会锁这个会话，走锁屏那条（PLAN-v45 E15 的结论），不另接 `WTS_CONSOLE_DISCONNECT`；手测看一眼。
+- 说明改字，照 mac：每隔一阵的脚注「离开电脑满 5 分钟（锁屏、睡眠、没碰键盘鼠标都算）算休息过了，回来重新数。」，「到点之后」的 ⓘ 同一句。
+
+**要碰的共用文件**：`Shell/ShellRuntime.cs`（两处各一行）、`L10nTable.Settings.cs`（改一句）、`L10nTable.Kept.cs`（删一句）。
+
+### G14 开会期间照常往下数，到点的开完补一次（要做；规模 中）
+
+**mac**：专注模式、开会时间隔类不再「歇着不数、结束从头数」。照常往下数；到了点的先压着，结束时补一次，之后从处理的那一刻数。没到点的照原来的时刻响。
+
+**每个细节**
+
+- `check` 去掉 `focus` 参数；压不压着由 `heldBack(ids, list, holds, rests)` 定：开了「专注模式时也照常提醒」的不压；间隔类看 `rests`，别的看 `holds`；不在列表里的按 `holds`。到点的和错过的都过一遍。
+- 「只在刘海上挂图标」却挂不上（没添加刘海岛）时：一次的照弹、不出声，间隔类照旧压着（不然每 N 分钟静音弹一次）。
+- 结束时 `released`：不再压着的放出来；其中间隔类此刻已经出了它的时段的不补，从现在数、交给下一个时段。锁着屏、在状态屏里、暂停着时不放，回来那一下再放。
+- 补的那一次：弹轻提醒、响一声，不升全屏、不进状态屏；催促从头数。压着多久都只补一次，不攒。
+
+**Windows 原来**：`ReminderCheck.Check(…, focus:)` 让间隔类歇着；`Check` 里 `_resting` 变回来时 `RestartIntervals(quietOnly: true)`。Windows 认不出专注模式，触发只有「别的程序正在用麦克风」（`MicrophoneUse`）。
+
+**怎么做**：`KittyTools.Core/ReminderCalls.cs` 的 `HeldBack` 加 `rests`、新写 `Released`；`Check` 去掉 `focus`；`ReminderCenter.Calls.cs` 的 `ReleaseHeld` 照 mac；`_resting` 整个删掉。
+顺带少一个定时器：原来开会时只要有间隔提醒就每 5 秒读一次麦克风记录，现在压着东西时才读。
+
+**全屏时**：Windows 到点不看前台是不是全屏。「全屏时藏起来」只管提示和胶囊，挂着的提醒照常出（mac 也是：到点的提醒照常出现），所以没有「全屏结束后补一次」这一说；游戏独占全屏时提示画不上去，但它一直挂着，退出来就看得见。
+
+### G15 退出不到 5 分钟又打开，接着数（要做；规模 小）
+
+**mac**：退出时 `rememberCounting()` 把每条间隔类的锚点连当时的规则写进 `ReminderState.counting = {at, anchors}`；打开时 `resumed(now, gap: 5 分钟, list)`。
+
+**每个细节**
+
+- 只在退出时写、打开时读一次就清；在跑着、没离开（`isAway` 否、`leftAt` 空）才记。
+- 接着数的条件：`at` 不晚于现在，差不到 5 分钟；开着的间隔类、规则没变、锚点不晚于现在。别的从现在数。推到的时刻留着。
+- 更久的、没记下的（闪退）、时钟往回调过的：照旧从现在数，推到的时刻作废。
+- 这台电脑自己的状态，不导出、不同步。
+
+**Windows 怎么做**：`ReminderState.Counting`（`ReminderCounting`）存在 `Settings.RemindersState` 里，旧版本读到多出来的键不认、不报错。写的地方是 `ShellRuntime.FinishSession`：托盘退出、更新装完重开（`AutoUpdater.ExitApplication` → `Exit`）、关机注销都走它。
+
+### G16 日志（要做；规模 小）
+
+mac 加了几条「离开几分钟、接着数还是重新数、压着几条、补几条」。Windows：`reminder.back minutes= rested=`、`reminder.away`、`reminder.resumed count=`、`reminder.release count= over=`（出了时段没补的条数）、原有的 `reminder.fire … held=`。只有数字，没有标题。
