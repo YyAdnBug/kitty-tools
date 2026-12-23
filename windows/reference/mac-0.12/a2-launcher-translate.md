@@ -103,7 +103,7 @@
 - **服务**（`Translate/TranslateService.swift`、`Providers/CloudProviders.swift`、`Translate/Signing.swift`）
   - T1.1 种类 `aliyun`，在内置服务表里排在 `bilibili` 后面、`ai` 前面；默认名「阿里云翻译」（Alibaba Cloud Translate）；设置「+」菜单在「要填密钥」那一节；加进来是关着的。
   - T1.2 密钥两格：`accessKeyId`「AccessKey ID」、`accessKeySecret`「AccessKey Secret」，只进钥匙串；没填齐 → 配置类错误「请先在设置里填写阿里云的 AccessKey ID 和 AccessKey Secret」（只给「打开设置」）。
-  - T1.3 请求：`POST https://mt.cn-hangzhou.aliyuncs.com/`，正文 `FormatType=text&Scene=general&SourceLanguage=<auto 或码>&TargetLanguage=<码>&SourceText=…`（表单编码），超时 30 s；一次最多 5000 字，长的照别的服务切段。
+  - T1.3 请求：`POST https://mt.cn-hangzhou.aliyuncs.com/`，正文 `FormatType=text&Scene=general&SourceLanguage=<auto 或码>&TargetLanguage=<码>&SourceText=…`（表单编码），超时 30 s；一次最多 5000 字，超了不发、直接报「原文超过这个服务的长度上限（5000 字）」（服务类；传统接口都不切段，切段只有大模型有）。
   - T1.4 头（都小写、全部进签名）：`host`、`content-type: application/x-www-form-urlencoded`、`x-acs-action: TranslateGeneral`、`x-acs-version: 2018-10-12`、`x-acs-date`（UTC，`yyyy-MM-ddTHH:mm:ssZ`）、`x-acs-signature-nonce`（UUID 去横线、小写）、`x-acs-content-sha256`（正文哈希）。
   - T1.5 签名 ACS3-HMAC-SHA256：规范请求 = `POST\n/\n<query>\n` + 每个头 `<名>:<去头尾空白的值>\n`（按名排序）+ `\n` + `<名用 ; 连>` + `\n` + `<正文哈希>`；
     待签 = `ACS3-HMAC-SHA256\n` + sha256hex(规范请求)；签名 = hex(HMAC-SHA256(Secret, 待签))；`Authorization: ACS3-HMAC-SHA256 Credential=<id>,SignedHeaders=<…>,Signature=<…>`。

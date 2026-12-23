@@ -1,5 +1,5 @@
 // 服务方块（PLAN-v7 §2.1，18 / 24 两档，照 mac ServiceTile）：有官方 logo 用 logo（选哪张见 Core 的 ServiceBadge.Logo），
-// 自带底色的满版图直接裁圆角（合成层裁剪），只有图形的垫白底、四周留 14%，0.5 发丝线；认不出是谁的自建 AI 服务和哔哩哔哩 Index
+// 自带底色的满版图直接裁圆角（合成层裁剪），只有图形的垫白底、四周留 14%，0.5 发丝线；认不出是谁的自建 AI 服务和哔哩哔哩 Index、阿里云
 // 用官网图标（PLAN-v41 复查 MD:106，Translate/ServiceIcons：取的时候是色块、到了交叉淡变，settle；关了动画效果时 0.2 s 纯淡变）；
 // 都没有的用品牌色块（上下渐变：下面一档和黑按 15% 混）+ 白色粗体首字（放不下按比例缩，mac monogramTile）。
 // logo 是从 mac 的 Assets.xcassets/ServiceLogo 拷来的（mac 是 SVG 的四张在 Mac 上渲成 128 px PNG），只用图片素材，不引依赖。
@@ -157,8 +157,8 @@ internal static class ServiceTile
     /// <summary>品牌色块 + 白色首字（mac monogramTile：上下渐变、heavy、放不下缩到 0.6）。</summary>
     private static Border Monogram(TranslateServiceConfig service, double size)
     {
-        var vendor = ServiceBadge.Vendor(service.Kind, service.Protocol);
-        var color = (Theme.ServiceBadge(vendor) as SolidColorBrush)?.Color ?? Theme.Family.Text;
+        var brand = ServiceBadge.Color(service.Kind, service.Protocol, service.Name);
+        var color = Color.FromArgb(255, (byte)(brand >> 16), (byte)(brand >> 8), (byte)brand);
         var lower = Color.FromArgb(color.A, (byte)(color.R * 0.85), (byte)(color.G * 0.85), (byte)(color.B * 0.85));
         var fill = new LinearGradientBrush
         {
@@ -179,7 +179,7 @@ internal static class ServiceTile
                 StretchDirection = StretchDirection.DownOnly,
                 Child = new TextBlock
                 {
-                    Text = ServiceBadge.Letter(service.Kind, service.Protocol, service.Name),
+                    Text = ServiceBadge.Letter(TranslateCardView.DisplayName(service.Name)),
                     FontSize = size * 0.55,
                     FontWeight = FontWeights.ExtraBold,
                     Foreground = new SolidColorBrush(Colors.White),

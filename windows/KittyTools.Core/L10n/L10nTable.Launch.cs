@@ -17,5 +17,7 @@ public static partial class L10nTable
         ("搜的是建了索引的位置和「搜索范围」里另加的文件夹，不含 build、dist 这类目录", "Indexed locations and folders added in Search Scope, not build/dist folders"),
         ("↩ 打开搜索设置把它们加进索引；也能在 设置 › 启动器 ›「搜索范围」里另加",
             "↩ Open Search Settings to add them to the index, or add them in Settings › Launcher › Search Scope"),
+        // ---- 翻译：阿里云（T1；别的句子 mac 都有）
+        ("这台电脑的时间不准，校准后再试", "This PC’s clock is off. Correct it and try again."),
     ];
 }

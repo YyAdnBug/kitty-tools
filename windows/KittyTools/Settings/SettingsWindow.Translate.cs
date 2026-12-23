@@ -777,6 +777,18 @@ internal sealed partial class SettingsWindow
                     Save();
                 })));
                 break;
+            case TranslateKinds.Aliyun:
+                // 要先开通机器翻译、再建 AccessKey（PLAN-v49 T1，mac 2026-12-18）：两个控制台各一颗按钮
+                var activate = new Button { Content = T("开通") };
+                activate.Click += (_, _) => LauncherOpeners.Start("https://mt.console.aliyun.com/basic");
+                var createKey = new Button { Content = T("建 AccessKey") };
+                createKey.Click += (_, _) => LauncherOpeners.Start("https://ram.console.aliyun.com/users");
+                _content.Children.Add(SettingsUi.Card(
+                    T("开通和密钥"),
+                    T("先开通机器翻译，再建一个只授权机器翻译的 RAM 用户、用它的 AccessKey"),
+                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { activate, createKey } },
+                    info: T("RAM 用户在 访问控制 › 用户 里建，授权 AliyunMTFullAccess。主账号的 AccessKey 能动整个账号，不建议填。")));
+                break;
         }
 
         // 第一组的页脚（mac 详情页：哔哩哔哩 2026-11-27 用户要的；智谱是产品体检 D3，新装默认就是它，开着复制即译时每次复制的外语都发过去）
@@ -788,6 +800,11 @@ internal sealed partial class SettingsWindow
         else if (service.Kind == TranslateKinds.Zhipu)
         {
             _content.Children.Add(SettingsUi.Footnote(T("要翻译的文字会发到智谱的服务器；开着复制即译时，复制的文字也会发过去。")));
+        }
+        else if (service.Kind == TranslateKinds.Aliyun)
+        {
+            // 文字发到哪、免费额度用完会扣钱（mac 2026-12-18）
+            _content.Children.Add(SettingsUi.Footnote(T("要翻译的文字会发到阿里云（华东 1 杭州）的服务器。每月前 100 万字符免费，超出后按量收费、记在你的阿里云账单上。")));
         }
 
         // 系统翻译、不认识的种类：只有启用开关（V2、V3）

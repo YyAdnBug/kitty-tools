@@ -403,7 +403,6 @@ public sealed class L10nTests
                 "一……就……", "进门 jìn mén", "下雨 xià yǔ", "一 + verb + 就", "就开始下雨了", "你是外语老师", "给学习者讲解", "只讲解，不回答", "附加要求：",
             }, false,
             "给大模型的讲解提示词和照着写的示例（issue #35，同 mac）"),
-        ("KittyTools.Core/ServiceBadge.cs", new[] { "智", "百", "有", "谷", "微", "腾", "系" }, false, "服务的品牌首字（PLAN-v37 C 不翻的）"),
         ("KittyTools.Core/SettingsArchive.cs", new[] { "时间的写法不对" }, false, "读文件时的解析异常：接住了，界面上是整句的「读不出来」"),
         ("KittyTools.Core/SettingsIndex.cs", Array.Empty<string>(), true,
             "每一行的搜索词（逗号隔开）：只进搜索，表里有英文的另外认英文（L10n.SearchForms）；行名有没有英文由 SettingsRowTitlesHaveEnglish 管"),

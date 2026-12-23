@@ -1,5 +1,5 @@
 // 翻译服务的官网图标（PLAN-v41 复查 MD:106，照 mac Translate/ServiceIcons.swift）：内置 logo 认不出的自建 AI 服务（Azure 除外）
-// 和没有内置 logo 的哔哩哔哩 Index（和手动加过同一地址的 AI 服务共用一份缓存），按服务地址推出官网（Core ServiceIconRules.Site：
+// 和没有内置 logo 的哔哩哔哩 Index、阿里云（和手动加过同一地址的 AI 服务共用一份缓存），按服务地址推出官网（Core ServiceIconRules.Site：
 // opencode.ai/zen/go → https://opencode.ai/，api.foo.com → https://foo.com/）取网站图标，缩到长边 128 存进数据目录的
 // ServiceIcons\<官网主机>.png。懒取：设置页或翻译卡片要显示这个服务时（ServiceTile）才取，取的时候是字母色块、到了淡入；
 // 有缓存就不再取，满 7 天显示时在后台重取一次（失败留着旧图）；本次运行里每个主机只试一次，取不到（断网、网站没有图标）

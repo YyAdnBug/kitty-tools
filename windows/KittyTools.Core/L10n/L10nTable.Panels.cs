@@ -367,7 +367,6 @@ public static partial class L10nTable
         ("连接中断了，请重试", "The connection was interrupted. Try again"),
         ("服务没有在监听（连接被拒绝）", "The service isn’t listening (connection refused)"),
         ("网络错误，请检查连接", "Network error. Check your connection"),
-        ("一次最多 {0} 个字", "{0|Up to {0} character at a time|Up to {0} characters at a time}"),
         ("DeepLX 地址不正确", "The DeepLX address is invalid"),
         ("朗读失败", "Couldn’t Read Aloud"),
         ("系统里没有可用的语音", "No voices are available on this PC"),

@@ -147,8 +147,39 @@ internal static class TranslateHttp
             "application/x-www-form-urlencoded",
             cancellationToken);
 
-    /// <summary>按原始字节发（签名要签确切的 body：火山引擎 / 腾讯云）。</summary>
+    /// <summary>按原始字节发（签名要签确切的 body：火山引擎 / 腾讯云）；状态码不对、不是 JSON 的照别的请求一样报。</summary>
     public static async Task<JsonDocument> SendRawAsync(
+        Uri url,
+        IReadOnlyDictionary<string, string> headers,
+        byte[] body,
+        string contentType,
+        CancellationToken cancellationToken)
+    {
+        var (status, document) = await PostRawAsync(url, headers, body, contentType, cancellationToken);
+        var ok = status is >= 200 and < 300;
+        if (document is null)
+        {
+            throw ok
+                ? new TranslateError(T("服务返回的不是 JSON"), TranslateErrorKind.Service, status)
+                : Describe((HttpStatusCode)status, null);
+        }
+
+        if (!ok)
+        {
+            using (document)
+            {
+                throw Describe((HttpStatusCode)status, ServerMessage(document.RootElement));
+            }
+        }
+
+        return document;
+    }
+
+    /// <summary>
+    /// 按原始字节发，状态码和正文原样交回来（不是 JSON 的给 null）：阿里云的错误不在 error 字段里，4xx 也要读出 Code 才知道是
+    /// 密钥错了还是限流（PLAN-v49 T1，mac 同样不走 HTTP.send）。超时、断网照别的请求一样报。
+    /// </summary>
+    public static async Task<(int Status, JsonDocument? Body)> PostRawAsync(
         Uri url,
         IReadOnlyDictionary<string, string> headers,
         byte[] body,
@@ -159,11 +190,13 @@ internal static class TranslateHttp
         {
             Content = new ByteArrayContent(body),
         };
-        request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(
-            contentType.Split(';')[0]);
+        // Content-Type 只写这一次、和签进去的一字不差：签名的几家（火山、腾讯、阿里云）头里也带着它，再加一遍发出去就是
+        // 「a, a」两份，和签的对不上
+        request.Content.Headers.TryAddWithoutValidation("Content-Type", contentType);
         foreach (var (name, value) in headers)
         {
-            if (!request.Headers.TryAddWithoutValidation(name, value))
+            if (!name.Equals("Content-Type", StringComparison.OrdinalIgnoreCase) &&
+                !request.Headers.TryAddWithoutValidation(name, value))
             {
                 request.Content.Headers.TryAddWithoutValidation(name, value);
             }
@@ -173,31 +206,17 @@ internal static class TranslateHttp
         {
             using var response = await ClientFor(url).SendAsync(request, cancellationToken);
             var text = await response.Content.ReadAsStringAsync(cancellationToken);
-            JsonDocument document;
+            JsonDocument? document;
             try
             {
                 document = JsonDocument.Parse(text);
             }
             catch (JsonException)
             {
-                if (!response.IsSuccessStatusCode)
-                {
-                    throw Describe(response.StatusCode, null);
-                }
-
-                throw new TranslateError(T("服务返回的不是 JSON"), TranslateErrorKind.Service, (int)response.StatusCode);
+                document = null;
             }
 
-            if (!response.IsSuccessStatusCode)
-            {
-                throw Describe(response.StatusCode, ServerMessage(document.RootElement));
-            }
-
-            return document;
-        }
-        catch (TranslateError)
-        {
-            throw;
+            return ((int)response.StatusCode, document);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
