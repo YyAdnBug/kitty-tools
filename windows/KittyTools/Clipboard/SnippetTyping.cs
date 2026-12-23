@@ -218,8 +218,8 @@ internal static partial class SnippetTyping
         return SendMessageTimeoutW(ime, ImeControl, 0x1 /* IMC_GETCONVERSIONMODE */, 0, 0x2, 50, &mode) != 0 && (mode & 1) != 0;
     }
 
-    /// <summary>焦点是不是密码框（UIA IsPassword）；问不到当不是。在线程池里调。</summary>
-    private static unsafe bool FocusIsPassword()
+    /// <summary>焦点是不是密码框（UIA IsPassword，自家和别的程序的都认）；问不到当不是。在线程池里调。录屏的按键胶囊也问它（RecordingHost）。</summary>
+    internal static unsafe bool FocusIsPassword()
     {
         var initialized = PInvoke.CoInitializeEx(null, COINIT.COINIT_MULTITHREADED).Succeeded;
         try

@@ -187,19 +187,38 @@ internal static class RecordingHost
             return;
         }
 
+        if (RefusesWhileUpdating(T("装好会自动重新打开，之后再录屏")))
+        {
+            return;
+        }
+
         // 没在录：先开截图遮罩选区域（和截图同一套），Enter 后倒数 3 秒开始。
         ScreenshotSession.Start(ScreenshotMode.Record);
     }
 
-    /// <summary>要录音时先问一声：正在录屏（含倒数）就说「正在录屏 · 先停止这一段再录」、交回 true（mac recordingBlocker）。</summary>
+    /// <summary>
+    /// 要录音时先问一声（mac recordingBlocker）：正在录屏（含倒数）说「正在录屏 · 先停止这一段再录」，正在装更新说「正在更新」，都交回 true。
+    /// </summary>
     public static bool RefusesAudio()
     {
         if (!IsRecording && !RecordingCountdown.Active)
         {
-            return false;
+            return RefusesWhileUpdating(T("装好会自动重新打开，之后再录音"));
         }
 
         NoticeHost.Show(T("正在录屏"), T("先停止这一段再录"), NoticeTone.Warning);
+        return true;
+    }
+
+    /// <summary>正在装更新（装好会自己重新打开，录到一半会被收掉）：说一声、交回 true。反过来录着时点更新，由 AutoUpdater 挡。</summary>
+    internal static bool RefusesWhileUpdating(string detail)
+    {
+        if (!AutoUpdater.IsBusy)
+        {
+            return false;
+        }
+
+        NoticeHost.Show(T("正在更新"), detail, NoticeTone.Warning);
         return true;
     }
 
@@ -326,9 +345,9 @@ internal static class RecordingHost
                 },
                 (name, repeat) =>
                 {
-                    if (SettingsService.Current.RecordKeys && _recorder is { Paused: false })
+                    if (ShowsKeys)
                     {
-                        RecordingEffects.Key(name, repeat);
+                        _keys = ShowKeyAsync(_keys, name, repeat);
                     }
                 });
         }
@@ -349,6 +368,54 @@ internal static class RecordingHost
             PInvoke.WindowFromPoint(new System.Drawing.Point(x, y)), Windows.Win32.UI.WindowsAndMessaging.GET_ANCESTOR_FLAGS.GA_ROOT).Value;
         return handle == IntPtr.Zero || !ElementFinder.IsOwn(handle) ||
                (handle != CameraBubble.Handle && GetWindowDisplayAffinity(handle, out var affinity) && affinity == 0);
+    }
+
+    private static bool ShowsKeys => SettingsService.Current.RecordKeys && _recorder is { Paused: false };
+
+    /// <summary>前一个键显示完了没有：一个等一个，先后不乱。</summary>
+    private static Task _keys = Task.CompletedTask;
+
+    /// <summary>最近按下的那个键是不是打在密码框里（正在问的也在这）：按住不放的重复跟着它，不再问。</summary>
+    private static Task<bool> _keyInPassword = Task.FromResult(false);
+
+    /// <summary>上一次在密码框里按键是什么时候。</summary>
+    private static long _passwordAt;
+
+    /// <summary>
+    /// 按了一个键：打在密码框里的不进胶囊（mac InputOverlay.isSecureInput）。mac 只用管自家的密码框（别的程序的系统自己挡着、监听收不到），
+    /// 这里问系统的焦点，自家和别的程序一起盖住。按下那一刻就问——等前面的显示完再问，焦点可能已经挪走了。
+    /// </summary>
+    private static async Task ShowKeyAsync(Task previous, string name, bool repeat)
+    {
+        if (!repeat)
+        {
+            _keyInPassword = PasswordFocusedAsync();
+        }
+
+        var password = _keyInPassword;
+        // 前一个出了错也接着走
+        await Task.WhenAny(previous);
+        if (await password)
+        {
+            _passwordAt = Environment.TickCount64;
+            return;
+        }
+
+        // 紧跟着密码的也不显示：最后一位一打完框就关掉的（PIN），问到时焦点已经不在密码框里
+        if (Environment.TickCount64 - _passwordAt >= 500 && ShowsKeys)
+        {
+            RecordingEffects.Key(name, repeat);
+        }
+    }
+
+    /// <summary>
+    /// 焦点此刻在不在密码框里；0.3 秒问不出来（那个程序卡着）当在：宁可少显示一个键，不把密码录进去。
+    /// ponytail: 卡着的程序里每按一个键占一条线程池线程，到 UIA 自己超时（约 2 秒）才放
+    /// </summary>
+    private static async Task<bool> PasswordFocusedAsync()
+    {
+        var ask = Task.Run(SnippetTyping.FocusIsPassword);
+        return await Task.WhenAny(ask, Task.Delay(300)) != ask || await ask;
     }
 
     public static void Stop() => StopCore(null, gifLimit: false);

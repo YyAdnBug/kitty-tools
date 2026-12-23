@@ -22,9 +22,6 @@ internal sealed partial class SelectionOverlayWindow
     /// <summary>正在拖出新的一框：这时的选区还不算定（mac isAdjusting 的反面），小窗先不跟。拖边、平移、调好了都算定了。</summary>
     internal bool IsDrawing => _drag == DragKind.Draw;
 
-    /// <summary>录制条拖开过（开录后控制条接在它那里，RecordingHud.AnchorDragged）。</summary>
-    internal bool RecordBarDragged => _session.Mode == ScreenshotMode.Record && _toolbarOrigin is not null;
-
     /// <summary>录制条建好时接上：选区、开关一变就会重画，每次画完看一眼小窗该在哪（排到这一帧后面：画到一半不建窗口）。</summary>
     private void HookCamera(List<Action> toggles)
     {

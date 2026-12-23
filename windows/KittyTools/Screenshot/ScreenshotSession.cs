@@ -686,8 +686,7 @@ internal sealed partial class ScreenshotSession
             Math.Abs(item.Bounds.Right - global.Right) <= 2 &&
             Math.Abs(item.Bounds.Bottom - global.Bottom) <= 2);
         // 录制 HUD 接在录制条的位置（PLAN-v43）：遮罩关之前记下它在屏幕上的哪
-        RecordingHud.Anchor = _overlays.Select(overlay => overlay.RecordBarBounds()).FirstOrDefault(bounds => bounds is not null);
-        RecordingHud.AnchorDragged = _overlays.Any(overlay => overlay.RecordBarDragged);
+        RecordingHud.Anchor = _overlays.Select(overlay => overlay.RecordBarBounds()).FirstOrDefault(anchor => anchor is not null);
         _handsCameraOver = true;
         Finish();
         RecordingCountdown.Start(global, window.Hwnd);

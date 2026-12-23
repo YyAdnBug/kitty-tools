@@ -3105,10 +3105,10 @@ internal sealed partial class SelectionOverlayWindow : Window
     }
 
     /// <summary>
-    /// 录制条现在在屏幕上的哪（物理像素）：录制 HUD 接在它原来的位置、右边线对齐（PLAN-v43，mac RecordingHUD 用录制条的摆法）；
+    /// 录制条现在在屏幕上的哪（物理像素）、是不是人拖开的：录制 HUD 接在它原来的位置、右边线对齐（PLAN-v43，mac RecordingHUD 用录制条的摆法）；
     /// 不是录屏、录制条没露着是 null。
     /// </summary>
-    internal PixelBounds? RecordBarBounds()
+    internal (PixelBounds Bar, bool Dragged)? RecordBarBounds()
     {
         if (_session.Mode != ScreenshotMode.Record || _toolbar.Visibility != Visibility.Visible || _toolbar.ActualWidth <= 0)
         {
@@ -3117,8 +3117,8 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         var left = _screen.Bounds.Left + (int)Math.Round(Canvas.GetLeft(_toolbar) * _scale);
         var top = _screen.Bounds.Top + (int)Math.Round(Canvas.GetTop(_toolbar) * _scale);
-        return new PixelBounds(left, top,
-            left + (int)Math.Round(_toolbar.ActualWidth * _scale), top + (int)Math.Round(_toolbar.ActualHeight * _scale));
+        return (new PixelBounds(left, top,
+            left + (int)Math.Round(_toolbar.ActualWidth * _scale), top + (int)Math.Round(_toolbar.ActualHeight * _scale)), _toolbarOrigin is not null);
     }
 
     /// <summary>

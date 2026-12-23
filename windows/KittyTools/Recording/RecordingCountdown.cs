@@ -34,6 +34,13 @@ internal static class RecordingCountdown
             return;
         }
 
+        // 框选的时候更新开始装了（截图里按 R 切过来的也走这里）：不录，框选留下的摄像头小窗跟着收（mac beginRecording）
+        if (RecordingHost.RefusesWhileUpdating(T("装好会自动重新打开，之后再录屏")))
+        {
+            RecordCamera.Close();
+            return;
+        }
+
         _region = region;
         _window = window;
         _screen = ScreenOf(region);

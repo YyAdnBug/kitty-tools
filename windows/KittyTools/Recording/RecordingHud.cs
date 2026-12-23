@@ -42,11 +42,9 @@ internal sealed partial class RecordingHud
     /// <summary>
     /// 录制条在屏幕上的位置（遮罩关之前 ScreenshotSession 记下来的，物理像素）：HUD 接在这里、右边线对着它（PLAN-v43，mac 用录制条的摆法，
     /// 靠右、居中都对得上）。用一次就清掉；没有（录制条没露着）时按 HudPlacement 摆。
+    /// Dragged：录制条是拖到那里的，控制条一定接在它那里，压过这块屏记着的位置，也不记成这块屏的（录制条拖开只管那一个选区）。
     /// </summary>
-    internal static PixelBounds? Anchor { get; set; }
-
-    /// <summary>录制条是拖到那里的（ScreenshotSession 和 Anchor 一起记）：控制条一定接在它那里，压过这块屏记着的位置，也不记成这块屏的。</summary>
-    internal static bool AnchorDragged { get; set; }
+    internal static (PixelBounds Bar, bool Dragged)? Anchor { get; set; }
 
     /// <summary>录制条的宽（DIP）不知道时（自检、调试直接开录）按它估控制条占多宽（录制条现在 301）。</summary>
     private const double EstimatedWidthDip = 301;
@@ -260,7 +258,6 @@ internal sealed partial class RecordingHud
             region.Left + region.Width / 2, region.Top + region.Height / 2);
         var client = Place(region, display, HudFrame.ContentWidth(_root), _counting ? StopSlot : 0);
         Anchor = null;
-        AnchorDragged = false;
         _window.AppWindow.MoveAndResize(HudFrame.WithFrame(_window, client));
         var hwnd = (IntPtr)WinRT.Interop.WindowNative.GetWindowHandle(_window);
         if (Environment.GetEnvironmentVariable("KITTY_HUD_CAPTURE") != "1")
@@ -290,11 +287,11 @@ internal sealed partial class RecordingHud
         // 整屏录制：选区铺满整块屏才算（同 mac 的 region == screen.frame）；盖住工作区、没盖任务栏的是选区录制，接在录制条那里
         var screen = Displays.MonitorBoundsAt(region.Left + region.Width / 2, region.Top + region.Height / 2);
         var fullScreen = region.Left <= screen.Left && region.Top <= screen.Top && region.Right >= screen.Right && region.Bottom >= screen.Bottom;
-        switch (HudPlacement.Anchor(Anchor is not null && !byDefault, AnchorDragged, remembered, fullScreen))
+        switch (HudPlacement.Anchor(Anchor is not null && !byDefault, Anchor?.Dragged == true, remembered, fullScreen))
         {
             case HudAnchor.RecordBar:
                 // 右边线对着录制条的，竖着对齐它的中线
-                var bar = Anchor!.Value;
+                var bar = Anchor!.Value.Bar;
                 return new RectInt32(
                     HudPlacement.RightAnchoredX(bar.Right - reserve, width, work.Left, work.Right),
                     Math.Clamp(bar.Top + (bar.Height - height) / 2, work.Top, lowest), width, height);
@@ -330,7 +327,7 @@ internal sealed partial class RecordingHud
         }
 
         var display = Displays.AtPoint(region.Left + region.Width / 2, region.Top + region.Height / 2);
-        var place = Place(region, display, Anchor is { } bar ? bar.Width / display.Scale : EstimatedWidthDip, 0);
+        var place = Place(region, display, Anchor is { } anchor ? anchor.Bar.Width / display.Scale : EstimatedWidthDip, 0);
         return new PixelRect(place.X, place.Y, place.Width, place.Height);
     }
 
