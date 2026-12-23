@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 
 namespace KittyTools;
 
@@ -180,7 +181,8 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>
-    /// 滚到视野里、描两秒强调色。推进行是外面包着一张卡的按钮：描里面那张卡；组标题（整张列表登记在它上面）描标题那一行（mac settingsHighlight）。
+    /// 滚到视野里、描两秒强调色（mac settingsHighlight：2 粗、往外 6、圆角 card、淡进淡出）。推进行是外面包着一张卡的按钮：描里面那张卡；
+    /// 组标题（整张列表登记在它上面）描标题那一块。
     /// </summary>
     private void Ring(FrameworkElement element)
     {
@@ -190,47 +192,93 @@ internal sealed partial class SettingsWindow
         _ringRestore = null;
         element.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.3, AnimationDesired = !Motion.Reduced });
         var accent = new SolidColorBrush(Theme.AccentColor);
+        var corner = Theme.Corner("Kitty.Corner.Card");
+        Action restore;
         if (element is StackPanel title)
         {
             // 描边 2 + 里面空 4，外边距让出同样多：字的位置不变
             var margin = title.Margin;
             title.BorderBrush = accent;
             title.BorderThickness = new Thickness(2);
-            title.CornerRadius = new CornerRadius(6);
+            title.CornerRadius = corner;
             title.Padding = new Thickness(4);
             title.Margin = new Thickness(margin.Left - 6, margin.Top - 6, margin.Right - 6, margin.Bottom - 6);
-            _ringRestore = () =>
+            restore = () =>
             {
                 title.BorderThickness = new Thickness(0);
                 title.Padding = new Thickness(0);
                 title.Margin = margin;
             };
         }
-        else if ((element as Border ?? (element as ContentControl)?.Content as Border) is { } target)
+        else if ((element as Border ?? (element as ContentControl)?.Content as Border) is { } card)
         {
-            var brush = target.BorderBrush;
-            var thickness = target.BorderThickness;
-            target.BorderBrush = accent;
-            target.BorderThickness = new Thickness(2);
-            _ringRestore = () =>
+            if (card.Child is Grid row)
             {
-                target.BorderBrush = brush;
-                target.BorderThickness = thickness;
-            };
+                // 盖在行里、往外 6（行的内边距比它大，落在框里面）：行里的东西一动不动
+                var ring = new Border { BorderBrush = accent, BorderThickness = new Thickness(2), CornerRadius = corner, Margin = new Thickness(-6), IsHitTestVisible = false };
+                Grid.SetColumnSpan(ring, Math.Max(1, row.ColumnDefinitions.Count));
+                Grid.SetRowSpan(ring, Math.Max(1, row.RowDefinitions.Count));
+                row.Children.Add(ring);
+                restore = () => row.Children.Remove(ring);
+            }
+            else
+            {
+                var brush = card.BorderBrush;
+                var thickness = card.BorderThickness;
+                card.BorderBrush = accent;
+                card.BorderThickness = new Thickness(2);
+                restore = () =>
+                {
+                    card.BorderBrush = brush;
+                    card.BorderThickness = thickness;
+                };
+            }
         }
         else
         {
             return;
         }
 
+        _ringRestore = restore;
+        FadeRing(accent, 0, 1);
         var timer = _ringTimer = DispatcherQueue.CreateTimer();
-        timer.Interval = TimeSpan.FromSeconds(2);
+        timer.Interval = TimeSpan.FromSeconds(2.2);
         timer.IsRepeating = false;
-        timer.Tick += (_, _) =>
+        timer.Tick += (_, _) => FadeRing(accent, 1, 0, () =>
         {
-            _ringRestore?.Invoke();
-            _ringRestore = null;
-        };
+            // 淡着的时候又描了别处：这一处已经还原过了
+            if (ReferenceEquals(_ringRestore, restore))
+            {
+                restore();
+                _ringRestore = null;
+            }
+        });
         timer.Start();
+    }
+
+    /// <summary>描的那一圈淡进淡出（mac highlightOut：easeOut 0.3 s）；减弱动态效果时当场变。</summary>
+    private static void FadeRing(SolidColorBrush ring, double from, double to, Action? done = null)
+    {
+        if (Motion.Reduced)
+        {
+            ring.Opacity = to;
+            done?.Invoke();
+            return;
+        }
+
+        var fade = new DoubleAnimation
+        {
+            From = from,
+            To = to,
+            Duration = new Duration(TimeSpan.FromSeconds(0.3)),
+            EnableDependentAnimation = true,
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
+        };
+        Storyboard.SetTarget(fade, ring);
+        Storyboard.SetTargetProperty(fade, "Opacity");
+        var storyboard = new Storyboard();
+        storyboard.Children.Add(fade);
+        storyboard.Completed += (_, _) => done?.Invoke();
+        storyboard.Begin();
     }
 }
