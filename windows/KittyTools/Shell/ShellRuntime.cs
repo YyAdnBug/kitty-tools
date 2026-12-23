@@ -1949,24 +1949,10 @@ internal sealed class ShellRuntime
 
         // 托盘菜单开着时按的（块 4 复查 A10，mac 2b023154 HotKeyAction.freezesScreen）：截图、截取上次区域、截图翻译、识字、录屏照常派发
         // （冻结帧拍进菜单，ScreenshotSession 冻完再收菜单）；别的先收起菜单、等它的模态循环退出再做——不然启动器、剪贴板在菜单
-        // 拿着键鼠时弹出，延时截图数完时菜单还开着会被拍进去
-        if (TrayMenu.IsOpen && action is not (HotKeyActions.Screenshot or HotKeyActions.ScreenshotLast or
-                HotKeyActions.ScreenshotTranslate or HotKeyActions.Ocr or HotKeyActions.Record) &&
-            TrayMenu.CloseThen(() =>
-            {
-                Foreground.Restore(HotKeyBlocker.FrontBefore);
-                Settled(action, () => OnHotKey(action));
-            }))
+        // 拿着键鼠时弹出，延时截图数完时菜单还开着会被拍进去。主界面开着时按的也先收起它（mac run(_:byKey:)）：它拿着前台，不收的话剪贴板只能复制、
+        // 划词翻译取不到字、截图里带着它
+        if (LeavesOpener(action))
         {
-            return;
-        }
-
-        // 主界面开着时按了别的功能（快捷键、鼠标键）：先收起它、把前台还给原来的窗口再做（mac run(_:byKey:)）。它拿着前台，不收的话剪贴板只能复制、
-        // 划词翻译取不到字、截图里带着它。从主界面点的，它已经收了
-        if (action != HotKeyActions.Home && HomePanel.IsVisible)
-        {
-            HomePanel.Hide(restoreForeground: true);
-            Settled(action, () => OnHotKey(action));
             return;
         }
 
@@ -2082,6 +2068,28 @@ internal sealed class ShellRuntime
 
     /// <summary>主界面点一格：和按它的快捷键做同一件事（PLAN-v10 §5）。</summary>
     internal void RunAction(string action) => OnHotKey(action);
+
+    /// <summary>
+    /// 托盘菜单、主界面开着时按的快捷键：收起它、把前台还给原来的窗口，再从头做这一下（交回 true）；都没开着是 false。
+    /// 从主界面点的，它已经收了；菜单开着时按截图家族、录屏不收菜单（OnHotKey 里写了为什么）。
+    /// </summary>
+    private bool LeavesOpener(string action)
+    {
+        if (action != HotKeyActions.Home && HomePanel.IsVisible)
+        {
+            HomePanel.Hide(restoreForeground: true);
+            Settled(action, () => OnHotKey(action));
+            return true;
+        }
+
+        return TrayMenu.IsOpen && action is not (HotKeyActions.Screenshot or HotKeyActions.ScreenshotLast or
+                   HotKeyActions.ScreenshotTranslate or HotKeyActions.Ocr or HotKeyActions.Record) &&
+               TrayMenu.CloseThen(() =>
+               {
+                   Foreground.Restore(HotKeyBlocker.FrontBefore);
+                   Settled(action, () => OnHotKey(action));
+               });
+    }
 
     /// <summary>
     /// 托盘菜单、主界面收了、前台还给原来的窗口之后再做 run：要拍屏幕的等菜单 / 面板从屏上退掉（系统菜单选中项的淡出约 0.25 s），免得拍进冻结帧；
