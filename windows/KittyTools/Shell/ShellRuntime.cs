@@ -1142,12 +1142,6 @@ internal sealed class ShellRuntime
         if ((SettingsService.FirstRun || resumed) && onboarding)
         {
             Log.Info($"onboarding.shown resumed={resumed}");
-            // 引导请他按 Alt + C「看看你复制过什么」：剪贴板里现有的那一条先进历史，别让第一次打开就是空的；--smoke 不碰用户的剪贴板
-            if (!resumed && !Environment.GetCommandLineArgs().Contains("--smoke", StringComparer.OrdinalIgnoreCase))
-            {
-                Clipboard?.RecordCurrent();
-            }
-
             ShowSettings(welcome: true);
         }
     }

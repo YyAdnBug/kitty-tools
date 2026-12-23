@@ -449,6 +449,9 @@ public static partial class L10nTable
         // ---- 关于、欢迎引导、启动前 ----
         ("Kitty Tools 需要 Windows 10 2004 或更新的系统（推荐 Windows 11）。\n\n在 设置 › Windows 更新 里更新系统后再打开。",
             "Kitty Tools requires Windows 10 version 2004 or later (Windows 11 recommended).\n\nUpdate Windows in Settings › Windows Update, then open it again."),
+        ("这些小工具都住在托盘里，用快捷键随叫随到", "These little tools live in the tray, ready whenever you press a shortcut"),
+        ("它住在托盘里", "It Lives in the Tray"),
+        ("点任务栏右下角的「^」找到它，能拖到任务栏上常驻", "Click “^” at the right end of the taskbar to find it; you can drag it onto the taskbar to keep it there"),
         ("在任何程序里按下这些键，对应的功能就会出来", "Press these keys in any app to bring up the feature"),
         ("点托盘图标就能用；快捷键到 设置 › 快捷键 里设", "Click the tray icon to use it; set shortcuts in Settings › Shortcuts"),
         ("抢先体验：先收到还没正式发布的版本", "Early Access: get new versions before their official release"),

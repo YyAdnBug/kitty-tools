@@ -1,14 +1,18 @@
-// 第一次打开的引导（PLAN-v54，照 mac 0.12.0 Settings/OnboardingView.swift，2026-12-22 界面做减法 B2）：盖在设置窗上的表单（和「高级…」同一层：
-// 挂在工具栏下沿、从工具栏底下滑出来，背后不变暗），奶油底，两屏，先成功一次——推翻原来的三屏（挑功能 → 它住在托盘里 → 按一下试试）：
-// 第一屏：几个大键帽 + 趴在上面的探头猫，只请他按一次 Alt + C，剪贴板真的弹出来（ShellRuntime 先让剪贴板里现有的那一条进历史，
-//   ClipboardService.RecordCurrent，不会是空的）；剪贴板这个键用不了（关了、没设键、没注册上）时换启动器、截图，都用不了就直接第二屏。
-// 第二屏「还有这几个」：主要的全局快捷键一行一个（关着的功能、没设键的不列；注册失败的那一行下面橙字写原因），64 宽的猫趴在卡片右上角；
-//   底下「登录时自动打开」：首次默认勾，安装程序装的照安装时选的（R37），重看时跟着现在的状态；点「开始使用」时才算数（OnboardingRules.LoginChange）。
+// 首次打开的欢迎引导（照 mac Settings/OnboardingView.swift）：盖在设置窗上的表单（mac 的 sheet，和「高级…」同一层：挂在工具栏下沿、
+// 从工具栏底下滑出来，背后不变暗，PLAN-v44 复查外壳 15），奶油底，三屏，只有一个主按钮（继续 / 开始使用），没有跳过、页码、上一步；Esc 关。
+// （mac 0.12.0 一度改成「先请他按一次 Alt + C」的两屏，2026-12-23 撤回了，PLAN-v54 跟着撤。）
+// 第一屏：App 图标 + 大标题 + 全部功能两列（家族色块 + 名字 + 说明，就是 设置 › 通用 › 功能 那一份，加了功能这里自己跟上）；
+//   PLAN-v16 G2（mac d80c09b5）：每个功能一个勾选框，就是功能开关、立即生效（新装只勾着剪贴板、启动器、翻译、截图、录制）；
+//   PLAN-v44 复查（mac WelcomeScreen）：下面一组插件，默认不勾，勾了就是添加（便签、提醒、状态屏改成插件后只列功能的话新装的人看不到它们）；
+// 第二屏：它住在托盘里（mac 这一屏是授权；Windows 上截图、粘贴回原程序都不用授权，换成托盘在哪）；
+// 第三屏「按一下试试」：主要的全局快捷键一行一个（关着的功能、没设键的不列；注册失败的那一行下面橙字写原因，按了也不会响），64 宽的猫
+//   趴在卡片右上角；底下「登录时自动打开」：首次默认勾，安装程序装的照安装时选的（R37），重看时跟着现在的状态；点「开始使用」时才算数
+//   （OnboardingRules.LoginChange，PLAN-v44 复查 L1390）。
 // - 真按下快捷键才打 ✓（热键照常执行，面板照样弹出）：面板、截图遮罩正盖在引导上，所以 ✓ 等设置窗重新拿到前台（面板收了、截完图回来）才弹，
-//   猫也这时点头；按下的那一刻只让读屏念一句。按了什么都没盖上来的（只出了提示）过 0.8 秒自己弹。
-// - 只有一个主按钮（继续 / 开始使用），没有跳过、页码、上一步；Esc 关。不要授权、不列功能和插件：用得上时在原处提。
-// - 没走完（中途退出）下次启动接着开、从做到的那一屏起（Settings.OnboardingScreen）；「开始使用」、Esc、关掉设置窗都算走完。
+//   猫也这时点头；按下的那一刻只让读屏念一句。按了什么都没盖上来的（只出了提示）过 0.8 秒自己弹。前两屏按过的，到第三屏已经打着。
+// - 没走完（中途退出）下次启动接着开、从做到的那一屏起（Settings.OnboardingScreen，mac resume）；「开始使用」、Esc、关掉设置窗都算走完。
 // 关于页「重看欢迎引导」再打开它（从第一屏、✓ 清空）。
+// PLAN-v29 G2（mac 0.10.5 a200851e 产品体检 A1）：每屏标题下只留一句；第三屏底下的两行小字去掉。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -22,7 +26,7 @@ namespace KittyTools;
 
 internal sealed partial class SettingsWindow
 {
-    /// <summary>第二屏列的快捷键（同 mac TryScreen.shown：剪贴板、启动器、划词翻译、截图、截图翻译、录屏、快速记一条，REVIEW R94）。</summary>
+    /// <summary>第三屏列的快捷键（同 mac TryScreen.shown：剪贴板、启动器、划词翻译、截图、截图翻译、录屏、快速记一条，REVIEW R94）。</summary>
     private static readonly string[] OnboardingHotKeys =
     {
         HotKeyActions.Clipboard, HotKeyActions.Launcher, HotKeyActions.SelectionTranslate,
@@ -104,28 +108,35 @@ internal sealed partial class SettingsWindow
         autostart.Checked += (_, _) => loginTouched = true;
         autostart.Unchecked += (_, _) => loginTouched = true;
 
-        // 做到哪一屏：没走完的接着开；一个键都按不了时没有第一屏。只在首次记，重看不记
-        void Remember(string? screen)
+        // 做到哪一屏：没走完的接着开。只在首次记，重看不记
+        void Remember(string? reached)
         {
-            if (firstRun && SettingsService.Current.OnboardingScreen != screen)
+            if (firstRun && SettingsService.Current.OnboardingScreen != reached)
             {
-                SettingsService.Current.OnboardingScreen = screen;
+                SettingsService.Current.OnboardingScreen = reached;
                 SaveOwn();
             }
         }
 
-        var reached = OnboardingRules.Resume(firstRun ? SettingsService.Current.OnboardingScreen : null);
-        Remember(reached);
-        var ask = reached == OnboardingRules.First ? OnboardingRules.Asks(OnboardingUsable) : null;
+        var screen = OnboardingRules.Resume(firstRun ? SettingsService.Current.OnboardingScreen : null);
+        Remember(screen);
 
-        // 引导开着时按过、已经打上 ✓ 的；按过、✓ 还没弹的；现在这一屏怎么打 ✓
+        // 引导开着时按过、已经打上 ✓ 的；按过、✓ 还没弹的；现在这一屏怎么打 ✓（前两屏没有）
         var tried = new HashSet<string>(StringComparer.Ordinal);
         var pending = new List<string>();
         Action<string> tick = _ => { };
         FrameworkElement Build()
         {
-            var (view, mark) = ask is { } action ? OnboardingFirst(action) : OnboardingTry(tried, autostart);
-            tick = mark;
+            FrameworkElement view;
+            if (screen == OnboardingRules.Try)
+            {
+                (view, tick) = OnboardingTry(tried, autostart);
+            }
+            else
+            {
+                view = screen == OnboardingRules.Welcome ? OnboardingWelcome() : OnboardingTray();
+            }
+
             view.VerticalAlignment = VerticalAlignment.Center;
             return view;
         }
@@ -135,7 +146,7 @@ internal sealed partial class SettingsWindow
         // 只有一个主按钮（mac BrandButtonStyle：字最窄 160 + 两边 16）；↩ 就是它
         var next = new Button
         {
-            Content = ask is null ? T("开始使用") : T("继续"),
+            Content = screen == OnboardingRules.Try ? T("开始使用") : T("继续"),
             Style = Theme.Style("AccentButtonStyle"),
             MinWidth = 192,
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -145,12 +156,13 @@ internal sealed partial class SettingsWindow
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         // 铺满整张表单：换屏时两屏从左右两边进出，由它裁掉；设置窗拉得很矮时在里面滚
-        layout.Children.Add(new ScrollViewer
+        var scroll = new ScrollViewer
         {
             Content = body,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-        });
+        };
+        layout.Children.Add(scroll);
         Grid.SetRow(next, 1);
         layout.Children.Add(next);
         // mac OnboardingView：宽 580、至少 520 高（FitOnboarding），奶油底（Style.brandCream）
@@ -173,18 +185,25 @@ internal sealed partial class SettingsWindow
 
         void Advance()
         {
-            if (ask is null)
+            if (screen == OnboardingRules.Try)
             {
                 Close(begin: true);
                 return;
             }
 
-            ask = null;
-            Remember(OnboardingRules.Try);
-            next.Content = T("开始使用");
-            // 第二屏从右边滑进来、第一屏往左滑出去，都带淡（mac settle）；减弱动态效果时只淡
+            screen = screen == OnboardingRules.Welcome ? OnboardingRules.Tray : OnboardingRules.Try;
+            Remember(screen);
+            next.Content = screen == OnboardingRules.Try ? T("开始使用") : T("继续");
+            // 焦点可能还在第一屏的勾选框上：交给主按钮，别留在正滑出去的那一屏里
+            next.Focus(FocusState.Programmatic);
+            // 第一屏最高：表单停在这么高，不在换屏中途矮下去跳一下
+            card.MinHeight = Math.Min(Math.Max(card.MinHeight, card.ActualHeight), card.MaxHeight);
+            // 下一屏从右边滑进来、这一屏往左滑出去，都带淡（mac settle）；减弱动态效果时只淡
             var leaving = shown;
             leaving.IsHitTestVisible = false;
+            // 第一屏比表单高（在里面滚）时只留看得见的那一截占地方：不然下一屏先照它的高居中，等它走了再往上跳
+            leaving.MaxHeight = scroll.VerticalOffset + scroll.ViewportHeight;
+            leaving.Margin = new Thickness(0, -scroll.VerticalOffset, 0, 0);
             if (!Motion.Reduced)
             {
                 Motion.SlideTo(leaving, -OnboardingWidth, 0, MotionCurve.Settle);
@@ -345,36 +364,49 @@ internal sealed partial class SettingsWindow
         }
     }
 
-    /// <summary>这个动作此刻按得响吗：功能开着、设了键、没有注册失败。</summary>
-    private static bool OnboardingUsable(string action) =>
-        Features.IsOnFor(action) &&
-        SettingsDefaults.BindingFor(SettingsService.Current, action).VirtualKey != 0 &&
-        ShellRuntime.Instance?.HotKeys.FailureFor(action) is null;
-
-    /// <summary>大标题（28 粗，mac figure）。</summary>
-    private static TextBlock OnboardingHeadline(string title)
+    /// <summary>大标题（26）+ 一句说明，居中（mac Heading）。</summary>
+    private static StackPanel OnboardingHeading(string title, string subtitle)
     {
         var headline = new TextBlock
         {
             Text = title,
-            FontSize = Theme.Size.Figure,
+            FontSize = 26,
             FontWeight = Microsoft.UI.Text.FontWeights.Bold,
             TextAlignment = TextAlignment.Center,
             TextWrapping = TextWrapping.Wrap,
             HorizontalAlignment = HorizontalAlignment.Center,
         };
         AutomationProperties.SetHeadingLevel(headline, AutomationHeadingLevel.Level1);
-        return headline;
+        var heading = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center, Children = { headline } };
+        heading.Children.Add(new TextBlock
+        {
+            Text = subtitle,
+            Foreground = Theme.SecondaryText(),
+            TextAlignment = TextAlignment.Center,
+            TextWrapping = TextWrapping.Wrap,
+            HorizontalAlignment = HorizontalAlignment.Center,
+        });
+        return heading;
     }
 
+    /// <summary>引导里的那张卡（mac RowCard、WelcomeScreen）：卡片底、发丝边。</summary>
+    private static Border OnboardingCard(UIElement child, Thickness padding) => new()
+    {
+        CornerRadius = new CornerRadius(8),
+        Padding = padding,
+        Background = new SolidColorBrush(Theme.CardColor()),
+        BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)),
+        BorderThickness = new Thickness(1),
+        Child = child,
+    };
+
     /// <summary>打上的 ✓：强调色的实心圆勾，平时收着、不占位；弹出来从 0.3 放大（mac pop）。读屏由所在的那一行说。</summary>
-    private static FontIcon OnboardingCheck(Thickness margin)
+    private static FontIcon OnboardingCheck()
     {
         var check = new FontIcon
         {
             Glyph = Glyphs.CheckCircle,
             FontSize = 16,
-            Margin = margin,
             Foreground = new SolidColorBrush(Theme.AccentColor),
             Visibility = Visibility.Collapsed,
             VerticalAlignment = VerticalAlignment.Center,
@@ -383,65 +415,117 @@ internal sealed partial class SettingsWindow
         return check;
     }
 
-    private static void PopCheck(FontIcon check)
+    /// <summary>
+    /// 第一屏：图标、标题、全部功能两列；下面一组插件（mac WelcomeScreen：便签、提醒这些成了插件，只列功能的话新装的人看不到它们），
+    /// 同样两列带一句话、默认不勾、勾了就是添加，放不下的那一块自己滚（最高约两行半，看得出下面还有）。
+    /// </summary>
+    private FrameworkElement OnboardingWelcome()
     {
-        check.Visibility = Visibility.Visible;
-        Motion.Grow(check, 0.3f);
+        var panel = new StackPanel { Spacing = 16, Padding = new Thickness(OnboardingInset, 12, OnboardingInset, 12) };
+        var icon = AppIconImage(64);
+        icon.HorizontalAlignment = HorizontalAlignment.Center;
+        panel.Children.Add(icon);
+        panel.Children.Add(OnboardingHeading(
+            T("欢迎使用 Kitty Tools"),
+            T("这些小工具都住在托盘里，用快捷键随叫随到")));
+
+        var body = new StackPanel { Spacing = 10 };
+        body.Children.Add(OnboardingChoices(Features.Listed.ToArray()));
+        body.Children.Add(new Border { Height = 1, Background = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)) });
+        body.Children.Add(new TextBlock
+        {
+            Text = T("插件 · 用得上再勾，以后也能在 设置 › 插件 里添加"),
+            FontSize = 12,
+            Foreground = Theme.SecondaryText(),
+            TextWrapping = TextWrapping.Wrap,
+        });
+        // mac pluginHeight 132（一行带一句话约 44）；Windows 的字大一号，多给一点
+        body.Children.Add(new ScrollViewer
+        {
+            Content = OnboardingChoices(Features.Plugins.ToArray()),
+            MaxHeight = 150,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        });
+        panel.Children.Add(OnboardingCard(body, new Thickness(16, 12, 16, 12)));
+        return panel;
     }
 
-    /// <summary>
-    /// 第一屏（mac FirstScreen）：标题、趴着猫的大键帽、一句请他按；按过之后猫换成开心的、点一下头，那一句换成接下来能做什么。
-    /// 返回的第二样：打 ✓（按的不是这一个时什么都不做，到第二屏那一行已经打着）。
-    /// </summary>
-    private static (FrameworkElement View, Action<string> Tick) OnboardingFirst(string action)
+    /// <summary>引导第一屏的两列勾选框（功能那一组、插件那一组各一份）：勾选框就是开关，勾了立即生效（插件就是添加）。</summary>
+    private static Grid OnboardingChoices(Feature[] features)
     {
-        var clipboard = action == HotKeyActions.Clipboard;
-        var shortcut = HotKeyManager.FormatFor(action);
-
-        const double catWidth = 96;
-        var cat = new PeekingCat(catWidth);
-        cat.View.HorizontalAlignment = HorizontalAlignment.Center;
-        cat.View.VerticalAlignment = VerticalAlignment.Top;
-        var keys = BigKey.Row(shortcut);
-        keys.Margin = new Thickness(0, PeekingCat.EdgeFor(catWidth), 0, 0);
-        var stage = new SpokenGroup { HorizontalAlignment = HorizontalAlignment.Center, Children = { keys, cat.View } };
-        AutomationProperties.SetName(stage, shortcut);
-
-        var check = OnboardingCheck(new Thickness(0, 0, 6, 0));
-        var line = new TextBlock
+        var grid = new Grid { ColumnSpacing = 16, RowSpacing = 12 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        for (var index = 0; index < features.Length; index++)
         {
-            Text = clipboard ? T("按一下，看看你复制过什么") : T("按一下试试：{0}", SettingsDefaults.RowTitleShown(action)),
-            FontSize = Theme.Size.Title,
-            TextAlignment = TextAlignment.Center,
-            TextWrapping = TextWrapping.Wrap,
-        };
-        var caption = new Grid { HorizontalAlignment = HorizontalAlignment.Center };
-        caption.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        caption.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        caption.Children.Add(check);
-        Grid.SetColumn(line, 1);
-        caption.Children.Add(line);
-
-        var panel = new StackPanel { Spacing = 28, Padding = new Thickness(OnboardingInset, 12, OnboardingInset, 12) };
-        panel.Children.Add(OnboardingHeadline(T("欢迎使用 Kitty Tools")));
-        panel.Children.Add(stage);
-        panel.Children.Add(caption);
-        return (panel, pressed =>
-        {
-            if (pressed != action)
+            if (index % 2 == 0)
             {
-                return;
+                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             }
 
-            line.Text = clipboard ? T("就是这样。以后选一条按回车，就粘贴到正在打字的地方") : T("就是这样，在任何程序里都能按");
-            PopCheck(check);
-            cat.Cheer();
-            cat.Nod();
-        });
+            var feature = features[index];
+            // 色块和名字是勾选框的内容：点它们也算勾（mac OnboardingView 整块是 Toggle 的 label）
+            var item = new Grid { ColumnSpacing = 10 };
+            item.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            item.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var tile = FeatureTile(feature, 24);
+            tile.VerticalAlignment = VerticalAlignment.Top;
+            tile.Opacity = Features.IsOn(feature) ? 1 : SettingsUi.DisabledOpacity;
+            item.Children.Add(tile);
+            var text = new StackPanel { Spacing = 1 };
+            text.Children.Add(new TextBlock { Text = Features.Title(feature), FontWeight = Microsoft.UI.Text.FontWeights.Medium });
+            text.Children.Add(new TextBlock
+            {
+                Text = Features.Blurb(feature),
+                FontSize = 12,
+                Foreground = Theme.SecondaryText(),
+                TextWrapping = TextWrapping.Wrap,
+            });
+            Grid.SetColumn(text, 1);
+            item.Children.Add(text);
+            // 勾选框就是功能开关（立即生效，热键、托盘跟着换）
+            var choice = new CheckBox
+            {
+                IsChecked = Features.IsOn(feature),
+                MinWidth = 0,
+                Padding = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Top,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Content = item,
+            };
+            AutomationProperties.SetName(choice, T("{0}：{1}", Features.Title(feature), Features.Blurb(feature)));
+            void Changed(bool on)
+            {
+                Features.Set(feature, on);
+                tile.Opacity = on ? 1 : SettingsUi.DisabledOpacity;
+            }
+
+            choice.Checked += (_, _) => Changed(true);
+            choice.Unchecked += (_, _) => Changed(false);
+            Grid.SetRow(choice, index / 2);
+            Grid.SetColumn(choice, index % 2);
+            grid.Children.Add(choice);
+        }
+
+        return grid;
+    }
+
+    /// <summary>第二屏：它住在托盘里（mac 这一屏是授权）。</summary>
+    private static FrameworkElement OnboardingTray()
+    {
+        var panel = new StackPanel { Spacing = 16, Padding = new Thickness(OnboardingInset, 12, OnboardingInset, 12) };
+        var tile = KindTile.Create("general", Glyphs.ChevronUp, 48);
+        tile.HorizontalAlignment = HorizontalAlignment.Center;
+        panel.Children.Add(tile);
+        panel.Children.Add(OnboardingHeading(
+            T("它住在托盘里"),
+            T("点任务栏右下角的「^」找到它，能拖到任务栏上常驻")));
+        return panel;
     }
 
     /// <summary>
-    /// 第二屏（mac TryScreen）：标题 + 一句、列着快捷键的白卡（开心的猫趴在右上角）、「登录时自动打开」。一行都列不出（一个功能都没开，
+    /// 第三屏（mac TryScreen）：标题 + 一句、列着快捷键的白卡（开心的猫趴在右上角）、「登录时自动打开」。一行都列不出（一个功能都没开，
     /// 或开着的没设键）时换成「都准备好了」。返回的第二样：打 ✓、猫点一下头。
     /// </summary>
     private static (FrameworkElement View, Action<string> Tick) OnboardingTry(IReadOnlySet<string> tried, CheckBox autostart)
@@ -472,22 +556,12 @@ internal sealed partial class SettingsWindow
         }
 
         var any = rows.Children.Count > 0;
-        var heading = new StackPanel { Spacing = 4 };
-        heading.Children.Add(OnboardingHeadline(any ? T("还有这几个") : T("都准备好了")));
-        heading.Children.Add(new TextBlock
-        {
-            Text = any
-                ? T("在任何程序里按下这些键，对应的功能就会出来")
-                : Enum.GetValues<Feature>().Any(Features.IsOn)
-                    ? T("点托盘图标就能用；快捷键到 设置 › 快捷键 里设")
-                    : T("以后用得上，到 设置 › 通用 › 功能 里打开"),
-            Foreground = Theme.SecondaryText(),
-            TextAlignment = TextAlignment.Center,
-            TextWrapping = TextWrapping.Wrap,
-            HorizontalAlignment = HorizontalAlignment.Center,
-        });
         var panel = new StackPanel { Padding = new Thickness(OnboardingInset, 12, OnboardingInset, 12) };
-        panel.Children.Add(heading);
+        panel.Children.Add(any
+            ? OnboardingHeading(T("按一下试试"), T("在任何程序里按下这些键，对应的功能就会出来"))
+            : OnboardingHeading(T("都准备好了"), Enum.GetValues<Feature>().Any(Features.IsOn)
+                ? T("点托盘图标就能用；快捷键到 设置 › 快捷键 里设")
+                : T("以后用得上，到 设置 › 通用 › 功能 里打开")));
         PeekingCat? cat = null;
         if (any)
         {
@@ -499,15 +573,8 @@ internal sealed partial class SettingsWindow
             cat.View.HorizontalAlignment = HorizontalAlignment.Right;
             cat.View.VerticalAlignment = VerticalAlignment.Top;
             cat.View.Margin = new Thickness(0, 0, 18, 0);
-            var card = new Border
-            {
-                CornerRadius = new CornerRadius(8),
-                Margin = new Thickness(0, edge, 0, 0),
-                Background = new SolidColorBrush(Theme.CardColor()),
-                BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)),
-                BorderThickness = new Thickness(1),
-                Child = rows,
-            };
+            var card = OnboardingCard(rows, default);
+            card.Margin = new Thickness(0, edge, 0, 0);
             panel.Children.Add(new Grid { Margin = new Thickness(0, 18 - edge, 0, 0), Children = { card, cat.View } });
         }
 
@@ -545,7 +612,7 @@ internal sealed partial class SettingsWindow
             name.Children.Add(new TextBlock
             {
                 Text = problem,
-                FontSize = Theme.Size.Caption,
+                FontSize = Theme.FontSize("Kitty.FontSize.Label"),
                 Foreground = Theme.Caution(),
                 TextWrapping = TextWrapping.Wrap,
             });
@@ -553,7 +620,7 @@ internal sealed partial class SettingsWindow
 
         Grid.SetColumn(name, 1);
         row.Children.Add(name);
-        var check = OnboardingCheck(default);
+        var check = OnboardingCheck();
         Grid.SetColumn(check, 2);
         row.Children.Add(check);
         var shortcut = HotKeyManager.FormatFor(action);
@@ -572,7 +639,8 @@ internal sealed partial class SettingsWindow
         return (row, () =>
         {
             AutomationProperties.SetItemStatus(row, T("已试过"));
-            PopCheck(check);
+            check.Visibility = Visibility.Visible;
+            Motion.Grow(check, 0.3f);
         });
     }
 }
