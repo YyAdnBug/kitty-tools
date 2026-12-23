@@ -261,7 +261,7 @@ internal sealed partial class SettingsWindow
             state = new SpokenGroup
             {
                 VerticalAlignment = VerticalAlignment.Center,
-                Children = { new FontIcon { Glyph = Glyphs.Check, FontSize = 16, Foreground = Theme.Success() } },
+                Children = { new FontIcon { Glyph = Glyphs.CheckCircle, FontSize = 16, Foreground = Theme.Success() } },
             };
             AutomationProperties.SetName(state, T("已授权"));
         }

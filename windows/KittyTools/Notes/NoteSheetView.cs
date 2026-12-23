@@ -16,6 +16,8 @@ using KittyTools.Core;
 using KittyTools.Core.Notes;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
+using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -640,6 +642,22 @@ internal sealed class NoteSheetView
         menu.ShowAt(_dot);
     }
 
+    /// <summary>
+    /// 颜色菜单里的纸色圆点（mac NotePaper.swatch，16 见方）：纸色的底 + 1.5 的色条色圈——只有底的话，浅纸在浅色菜单上几乎看不见。
+    /// PathIcon 只有一种颜色，所以画成图；按 200% 画，缩放再大也只是略软。
+    /// </summary>
+    internal static IconElement Swatch(NoteTone tone)
+    {
+        var image = new CanvasImageSource(CanvasDevice.GetSharedDevice(), 16, 16, 192);
+        using (var ds = image.CreateDrawingSession(Color.FromArgb(0, 0, 0, 0)))
+        {
+            ds.FillCircle(8, 8, 7.25f, Rgb(tone.Paper));
+            ds.DrawCircle(8, 8, 7.25f, Rgb(tone.Strip), 1.5f);
+        }
+
+        return new ImageIcon { Source = image };
+    }
+
     /// <summary>颜色那份表（全 App 选颜色的地方共用，mac NotePaper.colorItems）：8 种｜自定义的｜其他颜色…</summary>
     public static void FillColors(IList<MenuFlyoutItemBase> items, Note note, FrameworkElement? anchor = null, bool glyphs = false)
     {
@@ -657,12 +675,7 @@ internal sealed class NoteSheetView
             var item = new ToggleMenuFlyoutItem { Text = choice.Title, IsChecked = choice.IsChecked };
             if (choice.Color is { } color)
             {
-                var tone = NotePaper.Of(color).Tone(dark);
-                item.Icon = new PathIcon
-                {
-                    Data = new EllipseGeometry { Center = new Windows.Foundation.Point(8, 8), RadiusX = 6, RadiusY = 6 },
-                    Foreground = new SolidColorBrush(Rgb(tone.Paper)),
-                };
+                item.Icon = Swatch(NotePaper.Of(color).Tone(dark));
                 item.Click += (_, _) => NoteStore.Instance?.SetColor(note.Id, color);
             }
             else

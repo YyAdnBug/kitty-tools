@@ -60,7 +60,6 @@ public static partial class L10nTable
         ("手动（能拖动排序）", "Manual (Drag to Reorder)"),
         ("在最近删除里留 {0} 天", "{0|Kept in Recently Deleted for {0} day|Kept in Recently Deleted for {0} days}"),
         ("它们会被永久删除，不能撤销。", "They’ll be deleted permanently. You can’t undo this."),
-        ("其他", "Others"),
         ("上周", "Last week"),
         ("{0} 周前", "{0|{0} week ago|{0} weeks ago}"),
         ("notes.when.today", "today at {0:t}"),

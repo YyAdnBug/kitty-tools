@@ -1537,15 +1537,7 @@ internal sealed class NotesWindow : Window
                     continue;
                 }
 
-                var item = new MenuFlyoutItem
-                {
-                    Text = choice.Title,
-                    Icon = new PathIcon
-                    {
-                        Data = new EllipseGeometry { Center = new Windows.Foundation.Point(8, 8), RadiusX = 6, RadiusY = 6 },
-                        Foreground = new SolidColorBrush(NoteSheetView.Rgb(NotePaper.Of(color).Tone(dark).Paper)),
-                    },
-                };
+                var item = new MenuFlyoutItem { Text = choice.Title, Icon = NoteSheetView.Swatch(NotePaper.Of(color).Tone(dark)) };
                 item.Click += (_, _) => RunBatch(ids, (book, id, now) => book.SetColor(id, color, now), null);
                 items.Add(item);
             }
@@ -1922,7 +1914,7 @@ internal sealed class NotesWindow : Window
         var others = notes.Where(note => !(note.IsPinned && _scope != NotesScope.Trash)).Select(note => note.Id).ToList();
         _wallSections = _scope == NotesScope.Trash || pinned.Count == 0
             ? new List<(string? Title, IReadOnlyList<string> Ids)> { (null, notes.Select(note => note.Id).ToList()) }
-            : new List<(string? Title, IReadOnlyList<string> Ids)> { (T("已固定"), pinned), (T("其他"), others) };
+            : new List<(string? Title, IReadOnlyList<string> Ids)> { (T("已固定"), pinned), (L10n.Id("wall.others", "其他"), others) };
         if (NoteStore.Instance is { } store)
         {
             // 不在了的便签不再记它的高

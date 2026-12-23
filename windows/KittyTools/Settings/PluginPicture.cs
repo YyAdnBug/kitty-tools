@@ -240,7 +240,9 @@ internal static class PluginPicture
         laptop.Children.Add(Icon(Glyphs.Sleep, 26, Light(1)));
         laptop.Children.Add(new Rectangle { Height = 10, RadiusX = 4, RadiusY = 4, Fill = Gray(), VerticalAlignment = VerticalAlignment.Bottom });
         static Ellipse Dot() => new() { Width = 4, Height = 4, Fill = Light(1) };
-        var cut = Row(6, Dot(), Dot(), Dot(), Icon(Glyphs.Close, 14, Light(1)), Dot(), Dot(), Dot());
+        var cross = Icon(Glyphs.Close, 16, Light(1));
+        cross.FontWeight = FontWeights.Bold;
+        var cut = Row(6, Dot(), Dot(), Dot(), cross, Dot(), Dot(), Dot());
         var devices = Row(14, Icon(Glyphs.Headphones, 26, Light(1)), Icon(Glyphs.Mouse, 26, Light(1)), Icon(Glyphs.Keyboard, 26, Light(1)));
         cut.Opacity = devices.Opacity = 0.8;
         return Row(18, laptop, cut, devices);
@@ -262,9 +264,9 @@ internal static class PluginPicture
         var second = Menu(118, null, Icon(Glyphs.File, 12, Ink(0.5)), Icon(Glyphs.Link, 12, Ink(0.5)), Icon(Glyphs.ZipFolder, 12, Ink(0.5)));
         second.VerticalAlignment = VerticalAlignment.Top;
         var menus = Row(3, first, second);
-        // 指针从菜单左上角外面一点点着（mac 偏 −8、−10）
+        // 指针从菜单左上角外面一点点着：mac 偏 −8、−10，再绕着自己的中心放大 1.7（6 × 9 的尖端又往外 2、3）；这里从左上角放大，合在一起写
         var cursor = Thumbnails.Cursor(1.7);
-        cursor.Margin = new Thickness(-8, -10, 0, 0);
+        cursor.Margin = new Thickness(-10, -13, 0, 0);
         cursor.HorizontalAlignment = HorizontalAlignment.Left;
         cursor.VerticalAlignment = VerticalAlignment.Top;
         return new Grid { Children = { menus, cursor } };

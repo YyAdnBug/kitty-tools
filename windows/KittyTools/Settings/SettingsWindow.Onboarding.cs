@@ -153,12 +153,10 @@ internal sealed partial class SettingsWindow
         });
         Grid.SetRow(next, 1);
         layout.Children.Add(next);
-        // mac OnboardingView：宽 580、至少 520 高（窗口矮时跟着矮、里面滚），奶油底（Style.brandCream）
-        var available = _sheetHost.ActualHeight > 0 ? _sheetHost.ActualHeight - 12 : 520;
+        // mac OnboardingView：宽 580、至少 520 高（FitOnboarding），奶油底（Style.brandCream）
         var card = SheetCard(layout);
         card.Width = OnboardingWidth;
-        card.MinHeight = Math.Min(520, available);
-        card.MaxHeight = Math.Max(card.MinHeight, available);
+        FitOnboarding(card);
         card.Background = new SolidColorBrush(Theme.EffectiveTheme == ElementTheme.Dark
             ? Windows.UI.Color.FromArgb(255, 42, 29, 34)
             : Windows.UI.Color.FromArgb(255, 255, 245, 240));
@@ -320,6 +318,14 @@ internal sealed partial class SettingsWindow
         }
     }
 
+    /// <summary>引导表单的高：至少 520，窗口矮时跟着矮、里面滚。窗口大小变了再调一次（_sheetHost.SizeChanged），底下的主按钮才一直够得着。</summary>
+    private void FitOnboarding(Border card)
+    {
+        var available = _sheetHost.ActualHeight > 12 ? _sheetHost.ActualHeight - 12 : 520;
+        card.MinHeight = Math.Min(520, available);
+        card.MaxHeight = Math.Max(card.MinHeight, available);
+    }
+
     /// <summary>「开始使用」时照勾选框改开机启动（OnboardingRules.LoginChange）；写不成照通用页那一行的提示。</summary>
     private static void ApplyOnboardingLogin(bool touched, bool checkedNow, bool firstRun)
     {
@@ -472,7 +478,7 @@ internal sealed partial class SettingsWindow
         {
             Text = any
                 ? T("在任何程序里按下这些键，对应的功能就会出来")
-                : Features.Listed.Any(Features.IsOn)
+                : Enum.GetValues<Feature>().Any(Features.IsOn)
                     ? T("点托盘图标就能用；快捷键到 设置 › 快捷键 里设")
                     : T("以后用得上，到 设置 › 通用 › 功能 里打开"),
             Foreground = Theme.SecondaryText(),

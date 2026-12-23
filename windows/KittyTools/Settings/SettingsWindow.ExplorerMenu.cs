@@ -480,7 +480,7 @@ internal sealed partial class SettingsWindow
 }
 
 /// <summary>
-/// 设置 › 资源管理器右键 的菜单预览外面那一层（复查 §7.1 #27）：Grid 本身不进读屏树，换成有自己读屏对象的，名字「右键菜单预览」挂在它上面，
+/// 设置 › 资源管理器右键 的菜单预览外面那一层（复查 §7.1 #27）：整块念成一个，名字「右键菜单预览」挂在它上面，
 /// 里面的字、图标都设成 Raw（同 mac 预览 .accessibilityElement(children: .combine) + accessibilityLabel）。
 /// </summary>
 internal sealed partial class ExplorerPreviewBox : Grid

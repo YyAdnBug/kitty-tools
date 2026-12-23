@@ -189,14 +189,15 @@ internal static class NotesTransfer
 
         try
         {
-            var owner = root?.ContentIslandEnvironment?.AppWindowId ?? default;
-            var picker = new FileSavePicker(owner)
+            var window = root?.ContentIslandEnvironment?.AppWindowId ?? default;
+            var picker = new FileSavePicker(HiddenWindow.PickerOwner(window))
             {
                 SuggestedFileName = NoteMarkdownFiles.FileName(note),
                 DefaultFileExtension = ".md",
             };
             picker.FileTypeChoices.Add("Markdown", new List<string> { ".md" });
             var picked = await picker.PickSaveFileAsync();
+            HiddenWindow.AfterPicker(window);
             if (picked is null || string.IsNullOrEmpty(picked.Path))
             {
                 return;

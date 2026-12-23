@@ -314,13 +314,15 @@ internal sealed partial class NoteEditor
             return;
         }
 
-        var picker = new Microsoft.Windows.Storage.Pickers.FileOpenPicker(island.AppWindowId);
+        var window = island.AppWindowId;
+        var picker = new Microsoft.Windows.Storage.Pickers.FileOpenPicker(HiddenWindow.PickerOwner(window));
         foreach (var type in new[] { ".png", ".jpg", ".jpeg", ".gif", ".heic", ".heif", ".bmp", ".tif", ".tiff", ".webp" })
         {
             picker.FileTypeFilter.Add(type);
         }
 
         var files = await picker.PickMultipleFilesAsync();
+        HiddenWindow.AfterPicker(window);
         if (files is null || files.Count == 0)
         {
             return;
@@ -500,6 +502,8 @@ internal sealed partial class NoteEditor
 
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
+        // 上一次右键没出成菜单的话，那个位置不算数了（手指长按叫的菜单也走到这里）
+        _menuAt = null;
         var press = e.GetCurrentPoint(_box);
         if (!press.Properties.IsLeftButtonPressed && !press.Properties.IsRightButtonPressed)
         {
@@ -641,8 +645,11 @@ internal sealed partial class NoteEditor
             menu.Items.Add(new MenuFlyoutSeparator());
             Add(menu.Items, T("剪切"), () => CopySelection(cut: true), selection.Length > 0);
             Add(menu.Items, T("拷贝"), () => CopySelection(cut: false), selection.Length > 0);
-            Add(menu.Items, T("粘贴"), () => _ = PasteAsync());
-            Add(menu.Items, T("粘贴为纯文本"), () => _ = PasteAsync(plain: true));
+            // 剪贴板里有字、有图（位图、文件）才点得动（mac validateUserInterfaceItem）
+            bool hasText = Windows.Win32.PInvoke.IsClipboardFormatAvailable(13 /* CF_UNICODETEXT */);
+            Add(menu.Items, T("粘贴"), () => _ = PasteAsync(), hasText ||
+                Windows.Win32.PInvoke.IsClipboardFormatAvailable(8 /* CF_DIB */) || Windows.Win32.PInvoke.IsClipboardFormatAvailable(15 /* CF_HDROP */));
+            Add(menu.Items, T("粘贴为纯文本"), () => _ = PasteAsync(plain: true), hasText);
         };
         return menu;
     }

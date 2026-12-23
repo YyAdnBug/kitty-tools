@@ -756,7 +756,8 @@ internal static class ShortcutsSheet
             new("←→↑↓", "Tab", "选一格（左右到头绕回）"),
             new("Enter", "空格", "执行选中的那一格"),
             new("Ctrl+,", "打开设置"),
-            new("Esc", "收起"),
+            new("Ctrl+Q", "退出 Kitty Tools"),
+            new("Esc", "Ctrl+W", "收起"),
         }),
 
         // Settings/SettingsWindow.cs 的 OnRecordKeyDown（只在录快捷键时）。

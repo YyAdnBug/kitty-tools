@@ -349,7 +349,8 @@ internal sealed partial class SettingsWindow
         };
         foreach (var (title, rows) in groups)
         {
-            var members = rows.Where(row => !pinned.Contains(row.Id)).ToList();
+            // 每组按名字排，和命令表一样
+            var members = rows.Where(row => !pinned.Contains(row.Id)).OrderBy(CommandTitle, StringComparer.CurrentCulture).ToList();
             if (members.Count == 0)
             {
                 continue;

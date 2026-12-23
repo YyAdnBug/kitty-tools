@@ -422,8 +422,8 @@ internal sealed partial class SettingsWindow : Window
         Motion.Refresh();
         _firstRun = welcome;
         page ??= welcome ? "general" : _currentPage;
-        // 开着对话框（编辑一条、确认框、速查表）时不换页：换页会把底下那页连同对话框里没存的输入一起拆掉（同 mac show(page:) 看 attachedSheet）
-        if (_content.XamlRoot is { } openRoot && VisualTreeHelper.GetOpenPopupsForXamlRoot(openRoot).Count > 0)
+        // 开着对话框（编辑一条、确认框、速查表）、引导时不换页：换页会把底下那页连同对话框里没存的输入一起拆掉（同 mac show(page:) 看 attachedSheet）
+        if (_onboardingOpen || (_content.XamlRoot is { } openRoot && VisualTreeHelper.GetOpenPopupsForXamlRoot(openRoot).Count > 0))
         {
             page = _currentPage;
             service = null;

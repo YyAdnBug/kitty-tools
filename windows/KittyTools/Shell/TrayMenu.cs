@@ -374,11 +374,12 @@ internal static partial class TrayMenu
         }
         else if (UpdateService.OfferedVersion is { } available)
         {
-            if (AutoUpdater.Obstacle is { } obstacle)
+            if (AutoUpdater.Obstacle is not null)
             {
-                // 原地换不了（装在写不进去的地方）：改成去发布页，下面一行灰字写原因（PLAN-v54，mac updater.obstacle）
+                // 原地换不了（装在写不进去的地方）：改成去发布页，下面一行灰字写短的原因（PLAN-v54，mac obstacle.summary）；
+                // 整句（Obstacle）在主界面底栏的悬停提示和关于页——菜单会被它撑宽
                 menu.Add(new Item(T("到发布页下载 {0}", available), null, UpdateService.OpenAvailable, Glyph: Glyphs.Update, Tint: Theme.AccentColor));
-                menu.Add(new Item(obstacle, null, static () => { }, Enabled: false));
+                menu.Add(new Item(Core.UpdateFailure.Message(Core.UpdateFailure.Kind.Permission).Title, null, static () => { }, Enabled: false));
             }
             else
             {
