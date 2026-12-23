@@ -690,7 +690,7 @@ public static partial class L10nTable
         ("点一行编辑，拖动调整顺序，右键能上移、下移和删除；一次性的提醒点了「知道了」就删掉。示例默认关着，打开才响。",
             "Click a row to edit, drag to reorder, and right-click to move up, move down, or delete; one-time reminders are deleted when you click Got It. Examples are off by default and only go off once turned on."),
         ("电脑睡着、锁着屏、在状态屏里，或者没打开 Kitty 时到点的提醒，晚 5 分钟以内的照常提醒，更晚的回来后合成一条告诉你。每隔一阵的提醒：离开电脑满 5 分钟（锁屏、睡眠、没碰键盘鼠标都算）算休息过了，回来重新数。正在录屏录音时边框和全屏都降成提示、也不出声。",
-            "Reminders due while the PC is asleep, locked, on the Status Screen, or without Kitty running still go off if less than 5 minutes late; later ones are combined into one when you’re back. For interval reminders, being away from the PC for 5 minutes (locked, asleep, or no keyboard or mouse) counts as a break, and counting starts again when you’re back. While recording the screen or audio, glow and full-screen styles become a silent notice."),
+            "Reminders due while the PC is asleep, locked, on the Status Screen, or without Kitty running still go off if less than 5 minutes late; later ones are combined into one when you’re back. For interval reminders, being away for 5 minutes or more (screen locked, PC asleep, or no keyboard or mouse use) counts as a break, and the count starts over when you’re back. While recording the screen or audio, glow and full-screen styles become a silent notice."),
         ("过这么久再提醒一次", "Remind again after this long"),
         ("还没有提醒，点下面的「＋」加一条", "No reminders yet; click “+” below to add one"),
         ("关掉后只能按住 Esc 两秒退出", "When off, the only way out is holding Esc for two seconds"),

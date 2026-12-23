@@ -60,13 +60,15 @@ internal sealed partial class SettingsWindow
         if (!_awakeHooked)
         {
             _awakeHooked = true;
-            KeepAwakeHost.Changed += () => DispatcherQueue.TryEnqueue(() =>
+            void Changed() => DispatcherQueue.TryEnqueue(() =>
             {
                 if (_currentPage == "keepAwake")
                 {
                     RefreshKeepAwake();
                 }
             });
+            KeepAwakeHost.Changed += Changed;
+            Closed += (_, _) => KeepAwakeHost.Changed -= Changed;
         }
 
         // 「屏幕」自己一组（mac KeepAwakeTab）

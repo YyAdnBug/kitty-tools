@@ -27,8 +27,14 @@ internal sealed partial class SettingsWindow
         {
             // 钩子起停、查完能不能调亮度：正看着这一页就重画（橙字、「亮度」那一档跟上）
             _smoothScrollHooked = true;
-            SmoothScrollHost.Changed += () => DispatcherQueue.TryEnqueue(RebuildSmoothScrollIfShowing);
+            void Changed() => DispatcherQueue.TryEnqueue(RebuildSmoothScrollIfShowing);
+            SmoothScrollHost.Changed += Changed;
             Brightness.Probed += RebuildSmoothScrollIfShowing;
+            Closed += (_, _) =>
+            {
+                SmoothScrollHost.Changed -= Changed;
+                Brightness.Probed -= RebuildSmoothScrollIfShowing;
+            };
         }
 
         // 滚动

@@ -59,13 +59,15 @@ internal sealed partial class SettingsWindow
         {
             // 问完 tar：正看着这一页就重画「系统自带的 tar」那一行和预览（没有 tar 时压缩解压不出）
             _explorerMenuHooked = true;
-            ExplorerMenuHost.Changed += () => DispatcherQueue.TryEnqueue(() =>
+            void Changed() => DispatcherQueue.TryEnqueue(() =>
             {
                 if (_currentPage == "finderMenu" && _subpage is null)
                 {
                     BuildPage("finderMenu");
                 }
             });
+            ExplorerMenuHost.Changed += Changed;
+            Closed += (_, _) => ExplorerMenuHost.Changed -= Changed;
         }
 
         var settings = SettingsService.Current;

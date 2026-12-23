@@ -66,13 +66,16 @@ internal sealed partial class SettingsWindow
         }
 
         _scriptsListening = true;
-        ScriptLibrary.Changed += () =>
+        void Changed()
         {
             if (_currentPage == "launcher" && _launcherSubpage == "scripts")
             {
                 BuildPage("launcher");
             }
-        };
+        }
+
+        ScriptLibrary.Changed += Changed;
+        Closed += (_, _) => ScriptLibrary.Changed -= Changed;
     }
 
     private void BuildLauncherScripts()

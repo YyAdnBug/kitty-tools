@@ -324,17 +324,20 @@ internal sealed partial class SettingsWindow : Window
         if (Syncer.Instance is { } syncer)
         {
             syncer.Changed += OnSyncChanged;
+            Closed += (_, _) => syncer.Changed -= OnSyncChanged;
         }
 
         // 从轻提示 / 托盘点了「更新」、或者下载结束：开着的关于页那一行跟着换（以前停在「更新并重新打开」，PLAN-v11 825 手测）。
-        // 设置窗全进程只建一次（关 = 隐藏），不用退订。
+        // 关掉只是藏起来，空闲回收时才真的关（Release）：挂在静态事件上的都在 Closed 里退掉，不然关掉的那扇连同整棵页面一直放不掉
         UpdateService.Changed += RefreshUpdateRow;
+        Closed += (_, _) => UpdateService.Changed -= RefreshUpdateRow;
         // 探头猫只在设置窗在前台、显示着、没锁屏时动（mac appearsActive、ScreenWake）
         PeekingCat.Active = () => _active && AppWindow.IsVisible && SessionLock.IsLocked() != true;
-        // 快捷键页：按下哪个全局快捷键，那一行亮一下（设置焕新 A7）。同上，不用退订
+        // 快捷键页：按下哪个全局快捷键，那一行亮一下（设置焕新 A7）
         if (ShellRuntime.Instance?.HotKeys is { } hotKeys)
         {
             hotKeys.Pressed += OnHotKeyPressed;
+            Closed += (_, _) => hotKeys.Pressed -= OnHotKeyPressed;
         }
 
         Activated += (_, args) =>
@@ -372,6 +375,7 @@ internal sealed partial class SettingsWindow : Window
             _later.Clear();
             _laterTimer?.Stop();
             DropParked();
+            PeekingCat.Active = null;
             // R27：设置页的卡片 / 键帽 / 缩略图都是代码建的，关窗后放掉，别等下一次开才回收。
             _content.Children.Clear();
             _pinned.Children.Clear();
@@ -380,7 +384,7 @@ internal sealed partial class SettingsWindow : Window
             Log.Info("settings.closed");
             GC.Collect(2, GCCollectionMode.Optimized, blocking: false, compacting: false);
         };
-        // R34：设置窗反复开关每次 +5 MB。改成「关 = 隐藏」，全进程只建一次窗口，不再重复分配 XAML 树。
+        // R34：设置窗反复开关每次 +5 MB。改成「关 = 隐藏」，再打开还是这一扇，不再重复分配 XAML 树（空闲两分钟后才真的关掉，见 Release）。
         AppWindow.Closing += (_, args) =>
         {
             if (_releasing)

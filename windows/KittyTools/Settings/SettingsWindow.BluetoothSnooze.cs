@@ -25,13 +25,15 @@ internal sealed partial class SettingsWindow
         {
             // 授权、找蓝牙的结果回来了：正看着这一页就重画「权限」那一组
             _bluetoothSnoozeHooked = true;
-            BluetoothSnoozeHost.Changed += () => DispatcherQueue.TryEnqueue(() =>
+            void Changed() => DispatcherQueue.TryEnqueue(() =>
             {
                 if (_currentPage == "bluetoothSnooze" && _subpage is null)
                 {
                     BuildPage("bluetoothSnooze");
                 }
             });
+            BluetoothSnoozeHost.Changed += Changed;
+            Closed += (_, _) => BluetoothSnoozeHost.Changed -= Changed;
         }
 
         var (permission, problem) = RadioPermission();
