@@ -480,8 +480,11 @@ internal static partial class WindowLayoutHost
 
     private static IntPtr[] _layouts = Array.Empty<IntPtr>();
 
+    /// <summary>截图自检：设置页、介绍页上的提醒都当该出来（只管画，不真的让键）。</summary>
+    internal static bool NotesForProbe { get; set; }
+
     /// <summary>放大镜此刻开着（设置页那行次要字；上一次看的，前台换了、注册快捷键时都会看）。</summary>
-    public static bool MagnifierOn => _magnifier;
+    public static bool MagnifierOn => _magnifier || NotesForProbe;
 
     /// <summary>
     /// 这个组合此刻该让给谁（给用户看的一句），不让是 null。只有修饰键恰好是 Ctrl+Alt 的才让（WindowLayoutActions.YieldsCtrlAlt）：
@@ -566,7 +569,7 @@ internal static partial class WindowLayoutHost
 
     /// <summary>别的摆窗口工具也在运行（设置页、介绍页打开、设置窗回到前台时看）：同样的快捷键会撞。</summary>
     public static bool OtherManagerRunning()
-        => WindowLayoutActions.OtherManagerRunning(
+        => NotesForProbe || WindowLayoutActions.OtherManagerRunning(
             ClipboardFormats.SnapshotProcesses().Values.Select(process => Path.GetFileNameWithoutExtension(process.Name)));
 
     // ---- 系统接口

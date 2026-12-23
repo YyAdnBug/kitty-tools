@@ -167,7 +167,7 @@ internal static class Features
         Feature.BluetoothSnooze => T("合上盖子睡着时关掉蓝牙，醒来再打开：放进包里不会被蓝牙键鼠弄醒"),
         Feature.SmoothScroll => T("鼠标滚轮像触控板那样滑着滚，鼠标单独反向，按程序停用"),
         Feature.AppShortcuts => T("单独按住 Ctrl（能换成 Alt、Shift、Win）一会儿，列出当前程序菜单里的全部快捷键"),
-        Feature.FinderMenu => T("在资源管理器里右键：拷贝路径、新建文件、移动复制、压缩解压"),
+        Feature.FinderMenu => T("在资源管理器里右键：新建文件、拷贝路径、移动复制、压缩解压"),
         Feature.WindowSwitcher => T("一次看所有窗口的缩略图，按住挑、松开就切过去；能换掉系统的 Alt+Tab"),
         Feature.WindowLayout => T("按快捷键把当前窗口摆到半屏、三分之一、最大化或另一块屏"),
         _ => T("框选截图、识别图中文字、钉在屏幕上"),

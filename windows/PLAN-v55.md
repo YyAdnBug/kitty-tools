@@ -156,13 +156,14 @@
 - 改了什么：新文件 `Settings/SettingsWindow.WindowLayout.cs`、`Settings/SettingsWindow.WindowSwitcher.cs`、`App/Settings.WindowSwitcher.cs`（12 个设置）、`WindowSwitcher/SwitcherSketch.cs`（示意图）、`Core/L10n/L10nTable.WindowTools.cs`（56 句）、`App/UiSnapshotProbe.Windows.cs`；
   `Settings/Thumbnails.cs`（整行大卡 `fill`）、`Core/SettingsIndex.cs`（14 行）、`Core/Sync/SettingsSyncMap.cs`、`Storage/SettingsSyncFields.cs`、`Settings/SettingsWindow.Find.cs`、`Settings/SettingsWindow.Subpages.cs`、`Core/WhatsNew.cs`、`Shell/WhatsNewHost.cs`、`Settings/SettingsWindow.Plugins.cs`、`Settings/SettingsWindow.Sidebar.cs`。
 - 顺带改的一处共用的：**录快捷键之后重画的是正看着的那一页**（`RebuildKeepingRecorder` 不再写死「快捷键」页；`Settings/SettingsWindow.LauncherCommands.cs`、`Settings/SettingsWindow.ShotKeys.cs` 两处调用跟着改），因为切换器这一页也有两行录制框；按下快捷键那一行亮一下，同样是哪页有那一行就亮哪页（`Settings/SettingsWindow.Motion.cs`）。
+- 复查时顺手改的两处：插件页一行的读屏名把说明也接上（名字，说明，要授权，新功能；`Settings/SettingsWindow.Plugins.cs` `PluginRow`）；「资源管理器右键」那句说明照 mac 的先后，「新建文件」在前（`Shell/Feature.cs`、`Core/L10n/L10nTable.Shell.cs`）。
 - 先核对：
   ① 在窗口切换器页录一个键：录完留在这一页、焦点回到那个框；快捷键页、启动器的命令别名、截图时的键照旧留在各自的页；
   ② `settings.json` 里手写一个认不出的 `SwitcherLook` 能打开、按默认；
   ③ 「外观与窗口」里换样式、大小，页头那一句跟着换；「合成一格」只在图标样式时出现，藏着时设置搜索落到「样式」；
   ④ 「an」这种很短的英文搜索会多出 1 行（`SettingsDiscoverabilityTests` 有个上限），超了把上限加上去就行；
   ⑤ 「新」：`KITTY_FAKE_VERSION=0.7.0` + `KITTY_WHATS_NEW_LAST=0.6.0`（测试档认）。
-- 要你们做：单测（`SettingsSyncTests` 147 / 28、`SettingsIndexTests`、`SettingsDiscoverabilityTests`、`L10nTests`、`WhatsNewTests.PluginEntriesShowUntilAdded`、导出导入的 `ArchiveInteropTests`）；`KITTY_SNAPSHOT_ONLY=settings-v55` 出三页，日志里应有 `ui-snapshots v55 switcher-hook=False`；手测 3935–3941。
+- 要你们做：单测（`SettingsSyncTests` 147 / 28、`SettingsIndexTests`、`SettingsDiscoverabilityTests`、`L10nTests`、`WhatsNewTests.PluginEntriesShowUntilAdded`、导出导入的 `ArchiveInteropTests`）；`KITTY_SNAPSHOT_ONLY=settings-v55` 出五页、深浅各一张（没添加时的介绍页、两句提醒都亮着的窗口布局页、平常的窗口布局页、窗口切换器、外观与窗口），日志里应有 `ui-snapshots v55 switcher-hook=False`、不该有 `window-layout.yields`；手测 3935–3941。
 
 ### R311（W12）启动器搜开着的窗口
 - 改了什么：新文件 `Launcher/LauncherModel.Windows.cs`；`LauncherModel.cs`（插进去六处，每处一两行）、`Core/LauncherItem.cs`（`LauncherKind.Window`，不记使用）、`Core/PanelFooterText.cs`、`Shell/Ui/KindTile.cs`、`LauncherPanel.xaml.cs`（图标）；排法、副标题在 `SwitcherRules`。
@@ -293,6 +294,7 @@ settings 块并进来以后快捷键页分成四类：窗口布局、窗口切�
 3939. 设置左上角搜「Alt Tab」「窗口切换」「任务切换」「分屏」「合并」「虚拟机」→ 找得到、点了滚到那一行；「合成一格」藏着时搜「合并」落到「样式」。英文界面搜「window switcher」「snap」也行。
 3940. 导出设置 → 文件里有 `dockPreviewSwitcherLook` 这一族；和一台 Mac 同步（两边都添加了插件）→ 样式、大小跟着走；「换掉系统的 Alt+Tab」「不列这些程序」只在 Windows 之间跟着走；添没添加插件两边各管各的。
 3941.（测试档，`KITTY_FAKE_VERSION=0.7.0` + `KITTY_WHATS_NEW_LAST=0.6.0`）→ 托盘「设置…」、设置侧栏「插件」、插件页「窗口布局」「窗口切换器」两行都有「新」；添加其中一个 → 它那一行的没了，另一个还在；两个都添加 → 各处都没了，再移除也不再出现。全新安装一个「新」都没有。
+      讲述人停在插件页「窗口布局」那一行 → 念名字、那句说明、「新功能」（没添加时）；「资源管理器右键」那一行的说明是「新建文件、拷贝路径、移动复制、压缩解压」。
 
 ### 启动器搜窗口（R311）（3942–3949）
 

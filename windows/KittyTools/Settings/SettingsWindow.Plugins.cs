@@ -135,7 +135,9 @@ internal sealed partial class SettingsWindow
         };
         // 同推进行：指上去不铺底，按下去字淡一下（按钮自己的）
         SettingsUi.Plain(open);
-        var spoken = lacks ? T("{0}，{1}", title, T("要授权")) : title;
+        // 读屏把这颗按钮里的字都念出来（同 mac）：名字，说明，要授权，新功能
+        var spoken = T("{0}，{1}", title, Features.Blurb(plugin));
+        spoken = lacks ? T("{0}，{1}", spoken, T("要授权")) : spoken;
         AutomationProperties.SetName(open, isNew ? T("{0}，{1}", spoken, WhatsNew.Spoken) : spoken);
         AutomationProperties.SetHelpText(open, added ? T("打开它的设置") : T("看看它能做什么、要什么授权"));
         open.Click += (_, _) => Open();

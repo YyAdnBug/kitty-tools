@@ -79,7 +79,8 @@ internal static partial class UiSnapshotProbe
     }
 
     /// <summary>
-    /// 设置 › 窗口布局、窗口切换器和它的「外观与窗口」，整页。没添加的插件页进不来：只在内存里标成已添加、拍完还原（同 settings-v44 那一段）——
+    /// 设置 › 窗口布局（平常的、两句提醒都亮着的）、窗口切换器和它的「外观与窗口」，整页；没添加时窗口布局的介绍页（带那句橙字）。
+    /// 没添加的插件页进不来：只在内存里标成已添加、拍完还原（同 settings-v44 那一段）——
     /// 中间不能存设置，存了外壳会真的注册快捷键；换页会存「上次停的页」，所以先把它设成要去的那页。
     /// </summary>
     private static async Task ShootWindowPagesAsync(SettingsWindow settings, bool dark, string directory)
@@ -91,25 +92,39 @@ internal static partial class UiSnapshotProbe
 
         var features = SettingsService.Current.Features;
         var lastPage = SettingsService.Current.SettingsLastPage;
+        void Mark(bool added) => SettingsService.Current.Features = new Dictionary<string, bool>(features ?? new Dictionary<string, bool>())
+        {
+            [Features.Key(Feature.WindowLayout)] = added,
+            [Features.Key(Feature.WindowSwitcher)] = added,
+        };
+        async Task ShootAsync(string name, string page, string? sub = null)
+        {
+            SettingsService.Current.SettingsLastPage = page;
+            settings.OpenSubpageForProbe(page, sub);
+            await RenderWindowAsync(settings, "settings-v55-" + name, dark, directory);
+        }
+
         try
         {
-            SettingsService.Current.Features = new Dictionary<string, bool>(features ?? new Dictionary<string, bool>())
-            {
-                [Features.Key(Feature.WindowLayout)] = true,
-                [Features.Key(Feature.WindowSwitcher)] = true,
-            };
+            // 键盘布局先看过一遍：不然窗口布局那一页打开时当成刚换了布局，会去重新注册快捷键
+            WindowLayoutHost.RefreshYields();
             settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 2000));
-            foreach (var (page, sub) in new (string, string?)[] { ("windowLayout", null), ("windowSwitcher", null), ("windowSwitcher", "windows") })
-            {
-                SettingsService.Current.SettingsLastPage = page;
-                settings.OpenSubpageForProbe(page, sub);
-                await RenderWindowAsync(settings, $"settings-v55-{page}{(sub is null ? string.Empty : "-" + sub)}", dark, directory);
-            }
-
+            WindowLayoutHost.NotesForProbe = true;
+            Mark(added: false);
+            SettingsService.Current.SettingsLastPage = "plugins";
+            settings.FocusPlugin(Features.Key(Feature.WindowLayout));
+            await RenderWindowAsync(settings, "settings-v55-intro", dark, directory);
+            Mark(added: true);
+            await ShootAsync("windowLayout-notes", "windowLayout");
+            WindowLayoutHost.NotesForProbe = false;
+            await ShootAsync("windowLayout", "windowLayout");
+            await ShootAsync("windowSwitcher", "windowSwitcher");
+            await ShootAsync("windowSwitcher-windows", "windowSwitcher", "windows");
             Log.Info($"ui-snapshots v55 switcher-hook={SwitcherHook.IsRunning}");
         }
         finally
         {
+            WindowLayoutHost.NotesForProbe = false;
             SettingsService.Current.Features = features;
             SettingsService.Current.SettingsLastPage = lastPage;
         }
