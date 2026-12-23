@@ -726,11 +726,8 @@ internal sealed partial class ScreenshotSession
         if (copied && png is not null)
         {
             RecordHistory(screen, selection, png);
-            if (_editingId is null)
-            {
-                // 截完自动上传（PLAN-v51）：从历史里打开改的那张不传
-                ShotUploader.Auto(png, OutputScale(screen));
-            }
+            // 截完自动上传（PLAN-v51，同 mac output）：从截图历史打开改的不走这里（PLAN-v50 起一律开标注窗口，那边不传）
+            ShotUploader.Auto(png, screen.Scale);
         }
 
         var origin = GlobalRect(screen, selection);
@@ -776,10 +773,7 @@ internal sealed partial class ScreenshotSession
         if ((saved ?? savedAs) is { } path)
         {
             RecordHistory(screen, selection, png, path);
-            if (_editingId is null)
-            {
-                ShotUploader.Auto(png, OutputScale(screen));
-            }
+            ShotUploader.Auto(png, screen.Scale);
         }
 
         var origin = GlobalRect(screen, selection);

@@ -152,6 +152,7 @@ internal sealed class LongAnnotateWindow
         _height = height;
         _scale = scale <= 0 ? 1 : scale;
         _historyId = historyId;
+        _uploads = !fromHistory;
         _png = png;
         _source = new FrozenScreen { Index = 0, Bounds = new PixelBounds(0, 0, width, height), Scale = _scale, Bgra = bgra };
         _document.Load(annotations);
@@ -1661,10 +1662,12 @@ internal sealed class LongAnnotateWindow
         NoticeHost.Show(T("没能拷贝"), T("再试一次，或者先存储"), NoticeTone.Warning);
     }
 
-    /// <summary>截完自动上传（PLAN-v51）：刚拼好的长截图在这里出图也算；从截图历史打开改的不传。</summary>
+    /// <summary>截完自动上传（PLAN-v51）：刚拼好的长截图在这里出图也算；从截图历史打开改的不传（mac !fromHistory）。</summary>
+    private readonly bool _uploads;
+
     private void AutoUpload(byte[] png)
     {
-        if (!_fromHistory)
+        if (_uploads)
         {
             ShotUploader.Auto(png, _scale);
         }
