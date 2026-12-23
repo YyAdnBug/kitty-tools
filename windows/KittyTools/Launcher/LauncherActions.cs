@@ -78,7 +78,8 @@ internal static class LauncherActions
     public static bool IsStatusPreset(string target) => target.StartsWith(StatusPrefix, StringComparison.Ordinal);
 
     /// <summary>
-    /// 一个内置动作：标题（中文原文，显示时按界面语言翻；Id 是显式键）、英文别名、图标、家族色、对得上的全局快捷动作。
+    /// 一个内置动作：标题（中文原文，显示时按界面语言翻；Id 是显式键）、别名（英文和几个中文说法，照 mac LauncherItem.aliases）、图标、家族色、
+    /// 对得上的全局快捷动作。
     /// </summary>
     private sealed record Definition(
         string Target, string Title, string English, string Glyph, string Family, string? HotKey = null, string[]? Aliases = null,
@@ -110,7 +111,7 @@ internal static class LauncherActions
         if (Features.IsOn(Feature.Clipboard))
         {
             items.Add(Item(
-                new(PauseClipboard, "暂停记录剪贴板", "Pause Clipboard", Glyphs.Pause, "clipboard"),
+                new(PauseClipboard, "暂停记录剪贴板", "Pause Clipboard Recording", Glyphs.Pause, "clipboard"),
                 runtime?.Clipboard?.Paused == true ? T("已暂停") : T("正在记录")));
             // 忽略下一次复制（PLAN-v40 R202）：暂停着时没有意义，不列
             if (runtime?.Clipboard is { Paused: false } clipboard)
@@ -143,8 +144,9 @@ internal static class LauncherActions
             items.Add(Item(new(Screenshot, "截图", "Screenshot Capture", FeatureIcons.Screenshot, "capture", HotKeyActions.Screenshot,
                 Id: "action.screenshot")));
             items.Add(Item(new(ScreenshotLast, "截取上次区域", "Capture Last Region", FeatureIcons.ScreenshotLast, "capture", HotKeyActions.ScreenshotLast)));
-            items.Add(Item(new(DelayedScreenshot, "延时截图", "Delayed Screenshot Timer", FeatureIcons.Screenshot, "capture", HotKeyActions.DelayedScreenshot)));
-            items.Add(Item(new(Ocr, "识字", "OCR Recognize Text", FeatureIcons.ScreenshotText, "capture", HotKeyActions.Ocr)));
+            items.Add(Item(new(DelayedScreenshot, "延时截图", "Delayed Screenshot Timer Self-timer 延时 定时 倒计时", Glyphs.Clock, "capture",
+                HotKeyActions.DelayedScreenshot)));
+            items.Add(Item(new(Ocr, "识字", "OCR Recognize Text QR", FeatureIcons.ScreenshotText, "capture", HotKeyActions.Ocr)));
         }
 
         if (Features.IsOn(Feature.Recording))
@@ -157,8 +159,8 @@ internal static class LauncherActions
             var paused = RecordingHost.IsRecording ? RecordingHost.IsPaused : AudioHost.IsPaused;
             if (RecordingHost.IsRecording || (AudioHost.IsRecording && !AudioHost.IsArmed))
             {
-                items.Add(Item(new(RecordPause, paused ? "继续录制" : "暂停录制", "Pause Resume Recording", FeatureIcons.Record,
-                    "capture", HotKeyActions.RecordPause)));
+                items.Add(Item(new(RecordPause, paused ? "继续录制" : "暂停录制", "Pause Resume Recording 暂停录屏 继续录屏 暂停录音 继续录音",
+                    Glyphs.Pause, "capture", HotKeyActions.RecordPause)));
             }
         }
 
@@ -181,10 +183,11 @@ internal static class LauncherActions
         // 便签（PLAN-v13，同 mac 启动器里那三项：名字和托盘、快捷键页同名）。
         if (Features.IsOn(Feature.Notes))
         {
-            items.Add(Item(new(NoteCapture, "快速记一条", "Quick Note Capture", FeatureIcons.NotesCapture, "notes", HotKeyActions.NoteCapture)));
+            items.Add(Item(new(NoteCapture, "快速记一条", "Quick Note Capture 便签", FeatureIcons.NotesCapture, "notes", HotKeyActions.NoteCapture)));
             items.Add(Item(new(NoteNew, "新建便签", "New Note Sticky", FeatureIcons.NotesNew, "notes", HotKeyActions.NoteNew)));
             items.Add(Item(new(NoteAll, "全部便签", "All Notes Sticky", FeatureIcons.Notes, "notes", HotKeyActions.NoteAll)));
-            items.Add(Item(new(NoteDeck, "屏幕边缘的便签", "Notes Edge Deck Sticky", FeatureIcons.Notes, "notes", HotKeyActions.NoteDeck)));
+            items.Add(Item(new(NoteDeck, "屏幕边缘的便签", "Notes on Screen Edge Deck Sticky 便签 侧边", FeatureIcons.Notes, "notes",
+                HotKeyActions.NoteDeck)));
             // 搜「便签」「划词」「选中」都找得到（同 mac LauncherItem 给它的搜索词）
             items.Add(Item(new(NoteFromSelection, "记下选中的字", "Note Selected Text Selection", Glyphs.NoteFromSelection, "notes",
                 HotKeyActions.NoteFromSelection, new[] { "便签", "划词", "选中", "记成便签" })));
@@ -217,8 +220,8 @@ internal static class LauncherActions
         // 保持唤醒（插件，PLAN-v20 K1）：只打关键词时是这一行（按一下开无限期、开着时停）；「awake 2小时」这类走 KeepAwakeLauncher
         if (Features.IsOn(Feature.KeepAwake))
         {
-            items.Add(Item(new(KeepAwake, KeepAwakeHost.HasSession ? "停止保持唤醒" : "保持唤醒", "Keep Awake caffeinate", FeatureIcons.KeepAwake,
-                    "keepAwake", HotKeyActions.KeepAwake, new[] { "awake", "防息屏", "防止睡眠", "不睡眠" }),
+            items.Add(Item(new(KeepAwake, KeepAwakeHost.HasSession ? "停止保持唤醒" : "保持唤醒", "Keep Awake Caffeinate Caffeine Prevent Sleep",
+                    FeatureIcons.KeepAwake, "keepAwake", HotKeyActions.KeepAwake, new[] { "awake", "防息屏", "防止睡眠", "不睡眠", "屏幕常亮" }),
                 KeepAwakeHost.IsActive ? T("保持唤醒中 · {0}", KeepAwakeHost.Status()) : "Kitty Tools"));
         }
 
@@ -236,7 +239,7 @@ internal static class LauncherActions
             items.Add(Item(new(ScriptGuide, "复制脚本写法说明（给 AI）", "Copy Script Guide AI 脚本写法 提示词", Glyphs.ClipboardHistory, "launcher")));
         }
 
-        items.Add(Item(new(Home, "打开主界面", "Home Panel All Features", FeatureIcons.Home, "general", HotKeyActions.Home)));
+        items.Add(Item(new(Home, "打开主界面", "Home Main Window Home Panel All Features 全部功能", FeatureIcons.Home, "general", HotKeyActions.Home)));
         items.Add(Item(new(Settings, "设置", "Settings Preferences", Glyphs.Settings, "general")));
         items.Add(Item(new(Shortcuts, "快捷键速查表", "Keyboard Shortcuts", Glyphs.Keyboard, "shortcut")));
         items.Add(Item(new(About, "关于 Kitty Tools", "About Kitty Tools", Glyphs.Info, "general")));
@@ -289,7 +292,9 @@ internal static class LauncherActions
         Snippets => FeatureIcons.Snippets,
         Translate => FeatureIcons.TranslateInput,
         CopyTranslate => Glyphs.Copy,
-        Screenshot or DelayedScreenshot => FeatureIcons.Screenshot,
+        Screenshot => FeatureIcons.Screenshot,
+        // 自画的那套里没有计时器、暂停（mac 用系统符号 timer、pause.circle）：和截图、录屏分得开
+        DelayedScreenshot => Glyphs.Clock,
         ScreenshotLast => FeatureIcons.ScreenshotLast,
         ScreenshotTranslate => FeatureIcons.TranslateScreenshot,
         Ocr => FeatureIcons.ScreenshotText,
@@ -298,7 +303,8 @@ internal static class LauncherActions
         PinClipboard => FeatureIcons.Pin,
         PinsToggle => Glyphs.Pin,
         PinsClose => Glyphs.Unpin,
-        Record or RecordPause => FeatureIcons.Record,
+        Record => FeatureIcons.Record,
+        RecordPause => Glyphs.Pause,
         Audio => FeatureIcons.RecordAudio,
         Shortcuts => Glyphs.Keyboard,
         Home => FeatureIcons.Home,

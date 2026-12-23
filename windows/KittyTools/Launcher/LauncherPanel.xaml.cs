@@ -1104,9 +1104,11 @@ public sealed partial class LauncherPanel : UserControl
 
         var primary = item is null ? default : model.PrimaryAction(item);
         var inert = item is not null && model.IsMissingArguments(item);
-        var checkedCount = MarkedItems.Count;
+        var marked = MarkedItems;
+        var checkedCount = marked.Count;
+        var many = checkedCount > 0 ? model.ManyTitle(marked) : string.Empty;
         var key = checkedCount > 0
-            ? $"checked|{checkedCount}|{update}"
+            ? $"checked|{many}|{update}"
             : item is null
                 ? "|" + update
                 : $"{primary.Title}|{primary.Danger}|{inert}|{update}";
@@ -1121,7 +1123,8 @@ public sealed partial class LauncherPanel : UserControl
 
         if (checkedCount > 0)
         {
-            // 多选（PLAN-v41 复查 L18，mac resultBar）：左边「已选 N 个」「取消 Esc」，右边「打开 N 个 ↩」「操作 Ctrl+K」；没有色块
+            // 多选（PLAN-v41 复查 L18，mac resultBar）：左边「已选 N 个」「取消 Esc」，右边「打开 N 个 ↩」（find 模式是「在资源管理器中显示 N 个」）
+            // 「操作 Ctrl+K」；没有色块
             Footer.Status = T("已选 {0} 个", checkedCount);
             var cancel = PanelFooter.Verb(T("取消"), "Esc", primary: false, () =>
             {
@@ -1130,9 +1133,9 @@ public sealed partial class LauncherPanel : UserControl
             });
             AutomationProperties.SetName(cancel, T("取消多选"));
             Footer.SetExtra(Extra(cancel, update));
-            Footer.AddVerb(T("打开 {0} 个", checkedCount), "↩", primary: true, () =>
+            Footer.AddVerb(many, "↩", primary: true, () =>
             {
-                Model?.OpenAll(MarkedItems);
+                Model?.RunMany(MarkedItems);
                 AfterAction();
             });
             Footer.AddVerb(T("操作"), "Ctrl+K", primary: false, ToggleActions);
@@ -1357,15 +1360,8 @@ public sealed partial class LauncherPanel : UserControl
                 model.KeyRepeat = repeat;
                 if (_marked.Count > 0 && !alt && !shift)
                 {
-                    // 多选（L3）：Enter 一起打开，Ctrl+Enter 一起在资源管理器里显示
-                    if (control)
-                    {
-                        model.RevealAll(MarkedItems);
-                    }
-                    else
-                    {
-                        model.OpenAll(MarkedItems);
-                    }
+                    // 多选（L3）：Enter 一起打开，Ctrl+Enter 一起在资源管理器里显示；find 模式反过来
+                    model.RunMany(MarkedItems, control);
                 }
                 else if (alt)
                 {
@@ -1774,7 +1770,8 @@ public sealed partial class LauncherPanel : UserControl
         var item = model.Results[index];
         var menu = new MenuFlyout();
         var lastSection = int.MinValue;
-        foreach (var action in model.ActionsFor(item))
+        // 点在勾着的行上是对勾着的那几个的动作，点别的行还是对那一行的（mac contextActions）
+        foreach (var action in _marked.Contains(item.Id) ? model.ActionsForMany(MarkedItems) : model.ActionsFor(item))
         {
             if (lastSection != int.MinValue && action.Section != lastSection)
             {

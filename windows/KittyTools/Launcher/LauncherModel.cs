@@ -1319,8 +1319,32 @@ internal sealed partial class LauncherModel
         NoticeHost.Show(CopiedTitle(title), LauncherText.MiddleEllipsis(text, 80), NoticeTone.Normal);
     }
 
-    /// <summary>多选时 Enter：一起打开（一个打不开不挡别的，最后说哪几个没打开）。</summary>
-    public void OpenAll(IReadOnlyList<LauncherItem> items)
+    /// <summary>
+    /// 多选时 Enter（commandKey：Ctrl+Enter），和单个同一个分法（RevealsOnReturn，看第一个，mac runChecked）：平时一起打开，
+    /// find 模式一起在资源管理器里显示；Ctrl+Enter 反过来。
+    /// </summary>
+    public void RunMany(IReadOnlyList<LauncherItem> items, bool commandKey = false)
+    {
+        if (RevealsMany(items, commandKey))
+        {
+            // 同单个：find 模式的 Enter 记使用，Ctrl+Enter 不记
+            RevealAll(items, record: !commandKey);
+        }
+        else
+        {
+            OpenAll(items);
+        }
+    }
+
+    /// <summary>勾着几个时 Enter / Ctrl+Enter 那一项的字（底栏和 Ctrl+K 同一套，mac checkedPrimaryTitle）。</summary>
+    public string ManyTitle(IReadOnlyList<LauncherItem> items, bool commandKey = false)
+        => RevealsMany(items, commandKey) ? T("在资源管理器中显示 {0} 个", items.Count) : T("打开 {0} 个", items.Count);
+
+    private bool RevealsMany(IReadOnlyList<LauncherItem> items, bool commandKey)
+        => items.Count > 0 && RevealsOnReturn(items[0]) != commandKey;
+
+    /// <summary>一起打开（一个打不开不挡别的，最后说哪几个没打开）。</summary>
+    private void OpenAll(IReadOnlyList<LauncherItem> items)
     {
         var query = Query;
         _executedFile = true;
@@ -1344,13 +1368,19 @@ internal sealed partial class LauncherModel
         }
     }
 
-    /// <summary>多选时 Ctrl+Enter：一起在资源管理器里显示。</summary>
-    public void RevealAll(IReadOnlyList<LauncherItem> items)
+    /// <summary>一起在资源管理器里显示。</summary>
+    private void RevealAll(IReadOnlyList<LauncherItem> items, bool record)
     {
+        var query = Query;
         _executedFile = true;
         Close();
         foreach (var item in items)
         {
+            if (record)
+            {
+                Record(item, query);
+            }
+
             LauncherOpeners.Reveal(item.Target);
         }
     }
@@ -1425,22 +1455,25 @@ internal sealed partial class LauncherModel
     }
 
     /// <summary>
-    /// 多选时的 Ctrl+K（L3）：一起打开 / 显示 / 复制路径 / 拷贝文件 / 复制终端写法 / 移到回收站（勾着的里面有系统文件夹本身这类不给移的时没有这一项，
-    /// PLAN-v30 §3，mac 同）。
+    /// 多选时的 Ctrl+K（L3；点在勾着的行上的右键同一份，mac checkedActions）：一起打开 / 显示（find 模式对调）/ 复制路径 / 拷贝文件 /
+    /// 复制终端写法 / 移到回收站（勾着的里面有系统文件夹本身这类不给移的时没有这一项，PLAN-v30 §3，mac 同）。
     /// </summary>
     public List<PaletteItem> ActionsForMany(IReadOnlyList<LauncherItem> items)
     {
+        PaletteItem OnReturn(bool commandKey) => new(ManyTitle(items, commandKey),
+            RevealsMany(items, commandKey) ? Glyphs.Folder : Glyphs.OpenInNewWindow, 0, () => RunMany(items, commandKey),
+            commandKey ? "Ctrl+Enter" : "Enter");
         var actions = new List<PaletteItem>
         {
-            new(T("打开这 {0} 项", items.Count), Glyphs.OpenInNewWindow, 0, () => OpenAll(items), "Enter"),
-            new(T("在资源管理器中显示"), Glyphs.Folder, 0, () => RevealAll(items), "Ctrl+Enter"),
+            OnReturn(commandKey: false),
+            OnReturn(commandKey: true),
             new(T("复制路径"), Glyphs.Link, 2, () => CopyPaths(items), "Ctrl+C"),
             new(T("拷贝文件"), Glyphs.Copy, 2, () => CopyFiles(items), "Ctrl+Shift+C"),
             new(T("复制终端写法的路径"), Glyphs.CommandPrompt, 2, () => CopyShellPaths(items), "Ctrl+Alt+C"),
         };
         if (items.All(item => LauncherOpeners.CanRecycle(item.Target)))
         {
-            actions.Add(new(T("把这 {0} 项移到回收站", items.Count), Glyphs.Delete, 4, () => RecycleAll(items), Danger: true));
+            actions.Add(new(T("移到回收站"), Glyphs.Delete, 4, () => RecycleAll(items), Danger: true));
         }
 
         return actions;
@@ -2840,7 +2873,8 @@ internal sealed partial class LauncherModel
             }));
         }
 
-        return actions;
+        // 画的时候节一变就加分隔线：按节排好（稳定的，节内先后照上面加的），同一节不会被拆成两段
+        return actions.OrderBy(action => action.Section).ToList();
     }
 
     private void EditAlias(string commandId)

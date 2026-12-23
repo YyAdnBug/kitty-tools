@@ -186,6 +186,10 @@ internal sealed partial class TranslateCardView
         _copyButton = IconAction(copyGlyphs, T("复制"), _copy);
         _retryButton = IconAction(new FontIcon { Glyph = Glyphs.Refresh, FontSize = 13 }, T("重新翻译"), _retry);
         AutomationProperties.SetName(_retryButton, T("用{0}重新翻译", DisplayName(service.Name)));
+        // 点一下图标转一圈（mac symbolEffect(.rotate)）；连着点就从眼下的角度接着转
+        var turns = 0;
+        _retryButton.Click += (_, _) =>
+            Motion.RotateTo((FontIcon)_retryButton.Content, 360f * ++turns, MotionCurve.Settle, new SpringSpec(0.6, 0));
         // 一个朝下的箭头，展开着转 180°（mac chevron.down + rotationEffect，settle）
         _chevron = new FontIcon { Glyph = Glyphs.ChevronDown, FontSize = 13 };
         _collapseButton = IconAction(_chevron, T("收起：以后不自动翻译，点开再翻"), _toggleCollapse);
