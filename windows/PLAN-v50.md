@@ -41,6 +41,7 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
 | 角落缩略图过一遍 | `f50c5fbe` | 按图定大小、录屏录音长截图不飞、「都不要」闪白 | **照做**：按选区定大小，都飞过来 | R270 | 中 |
 | 截图历史过一遍 | `f50c5fbe` | 左右两栏一直在、没有吸顶的组名 | **照做** | R271 | 中 |
 | 拷贝、存储先记进截图历史；存不成改放进剪贴板 | `f50c5fbe` | 拷成、存成了才记：没存成、另存为点了取消，图就没了 | **照做**：`ScreenshotSession.StoreAsync`、`ScreenshotOutput.SaveFailedAsync` | R272 | 小 |
+| 另存为先收掉盖着屏幕的窗口，再问存哪儿 | `f50c5fbe` | 框选、标注窗口的存盘框浮在压暗的屏幕上，多屏时可能开在另一块屏 | **照做**：`ScreenshotOutput.SavePngAsAsync(PixelBounds, …)`，框选、长截图、标注窗口都走它；存盘框开在截的那块屏上，关掉以后前台还给原来的程序 | R272 | 小 |
 | 录不了屏时说清是哪一样，录过的区域算上次区域 | `f50c5fbe` | 都说「正在录制，先停掉再录」，正在装更新时不拦；录屏的区域不记 | **照做**：`ScreenshotSession.RecordingBlocker` | R268 | 小 |
 
 复查时顺手修的（不在 mac 那几个提交里，都是 Windows 自己的毛病）：
@@ -127,9 +128,10 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
     这次没改。**这一条要用户定**（交回主会话时单列）；要照 mac 的话：`ScreenshotSession.Start` 加一个「先选上次区域」，遮罩出来就调现成的 `SelectLastRegion()`，删 `StartLast` 那一支；
     「只冻结鼠标所在的屏幕」开着时冻上次区域所在的那块屏。
 
-**存不成的时候**
+**存不成、点了取消的时候**
 
 42. 没有写权限只给「更改保存位置」：mac 另有「打开系统设置」（去「文件和文件夹」授权），Windows 没有按文件夹给的授权。剪贴板也放不进去才说「没能保存」（mac 照说已复制）。
+43. 标注窗口的「另存为」：截图历史关着、没有可以回写的那一条时，照旧开着窗口问，点了取消还能接着标。mac 一律先收掉，历史关着时点取消，标注就没了。
 
 ## 3. 交接（Windows 那边编译后先核对的）
 
@@ -166,7 +168,13 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
   5. 历史窗口：滚动时组名吸顶、不盖住选中的那张；方向键挪到的滚进视野；删掉一张以后焦点还在网格。
 - **R272 拍得到自己、提示带小图**（`Shell/Notice.cs`、`Shell/NoticeActivities.cs`、`WindowList.cs`、`ScreenCapture.cs`、`ScreenshotOutput.cs`、`ShotFeedback.cs`）。先核：提示开着时截图、录屏里有它；「截图、录屏时藏起来」开着时没有、别的程序共享屏幕也没有（`SetWindowDisplayAffinity`）；
   长截图期间换成不进画面、完了换回来；悬停认窗口时不落到角落卡、晾衣绳的卡、录制条、桌面上；
-  快速保存的文件夹换成写不进去的（`C:\Windows`）、换成拔掉的盘各存一次：图在剪贴板里，截图历史里也有。
+  快速保存的文件夹换成写不进去的（`C:\Windows`）、换成拔掉的盘各存一次：图在剪贴板里，截图历史里也有；
+  在副屏上框选、长截图、标注窗口各点一次「另存为」：自己的窗口先收掉，存盘框开在副屏上、在最前面，关掉以后键盘回到原来那个程序（归看不见的 `HiddenWindow` 所有，开之前把它挪过去）。
+
+### 主会话转来的七条（2026-12-23，都做了）
+
+录屏那块复查里落在这边方法里的六条：录制条右边不另加 2 的边距；录过的区域记成「上次区域」；确认选区那一刻再查一次录不录得了；按 R 时「已经在录屏」「正在录音」分开说，倒数也算在录；录制条的开关只有点的那颗淡着换图（以上 `22a7f0c1`）；开录时收掉压在选区上的角落卡（`5b6c602c`，长截图用同一个 `ScreenshotCard.DismissCovering`）。
+另存为先收再问：框选在 `22a7f0c1` 里就先收了；`292ec618` 把标注窗口也改成先收，存盘框开在截的那块屏上。复查笔记里「存好再记历史、取消就是不存」没照做：mac 是先记历史，取消了也还在。
 
 ### 自检
 
@@ -177,7 +185,7 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
 
 ### 合并时要对的
 
-2026-12-23 拿这份代码和各块当时的头逐个试并过（`git merge-tree`，没真并，自动合上的行也看过）：camera `5c01c3fe`、calm `3d5702e4`、upload `eea831ee`、log `266a27cd`、settings `f1305520`、clip `c5b75774`、launch `d0139db5`、island `d2b62adf`、input `007224cf`、windows `45d1cfe1`；
+2026-12-23 拿这份代码和各块当时的头逐个试并过（`git merge-tree`，没真并，自动合上的行也看过）：camera `5c01c3fe`、calm `3d5702e4`、upload `9d50f3d4`、log `266a27cd`、settings `f1305520`、clip `a2883beb`、launch `d0139db5`、island `d2b62adf`、input `007224cf`、windows `45d1cfe1`；
 和底子 `claude/win-v47` 没有冲突。`L10nTable.cs` 登记分表的那一行、`SettingsSyncTests.cs` 的条数块块都撞：行都留，条数按合完的数写（这一块占 Shared 3）。
 
 - **文本合得上、编不过的一处**：`Shell/Glyphs.cs` 和 clip 都加了 `Filter = "\uE71C"`，删一个。
@@ -192,11 +200,14 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
   - `PinWindow.cs` 右键「透明度」那行留我的 `at`、去掉 `T("Alt+滚轮")`；`ScreenshotCard.cs` 解码的宽高留我的 `_cardWidth`、`_cardHeight`。
   - `SelectionOverlayWindow.Chrome.cs`：文件头取我的、删掉「Windows 版全 App 不做从小放大」那句；`OnToolbarTimer` 留我的 `open` 那几行和末尾的 `_canvas.Invalidate()`，两行动画换成它的 `GrowToolbar(); GrowTray();`。
   - 选区手柄、放大镜我已经照 mac 做了，它交接里那两行不用做。合完以后，录制条开关换图可以换成它的 `Motion.SwapGlyph`，`HudMenu.Show`、标注窗口的栏和托盘可以换成 `Motion.Grow`（代码里有 `ponytail:` 注释）。
-  - 合完再接的两样照它 §3 写的做：另存为的文件框换成 `HiddenWindow.PickerOwner(owner)` + `AfterPicker(owner)`；工具栏、样式托盘收起先淡出 0.10 秒。
+  - 另存为的文件框只在 `ScreenshotOutput.SavePngAsAsync(AppWindow, …)` 那一个里接它的 `HiddenWindow.PickerOwner(appWindow.Id)` + `AfterPicker(appWindow.Id)`（钉图、截图历史、历史关着时的标注窗口）。
+    传 `PixelBounds` 的那个自己挪主人、自己还前台，**别再过 `AfterPicker`**：它会把前台还给那扇看不见的窗口。
+  - 工具栏、样式托盘收起时的淡出（0.10 秒）、标注窗口的入场动效，用的方法在它那边，主会话合并后挂，这一块没做。
 - **upload（PLAN-v51）**：
   - `ScreenshotSession.cs` 六处都取我的，再补五行 `ShotUploader.Auto(…)`，**都放在成了以后**：框选、长截图拷成之后，上次区域两处的 `if (… is { } copied)` 里面，`StoreAsync` 里 `MarkSaved` 之后。
     别放在拷之前：它拿开始那一刻的剪贴板号判断有没有被别处写过，放早了链接写不进剪贴板。比例用 `screen.Scale`（`OutputScale` 没有了）。
-  - 标注窗口的自动上传，和角落卡、晾衣绳、历史、钉图的菜单项，自动合上就是对的。
+  - `ScrollPreviewPanel.cs` 两处存储的字，两样都要：文字用我的 `ScreenshotOutput.SaveTitle`（写的是文件夹的显示名），键用它的——提示写成 `L10n.Id("shot.keyTip", "{0}（{1}）", ScreenshotOutput.SaveTitle, "Ctrl+S")`，菜单项带 `KeyboardAcceleratorTextOverride = "Ctrl+S"`；`folder` 那个变量删掉。
+  - 标注窗口的自动上传（存储、另存为两条路都走得到），和角落卡、晾衣绳、历史、钉图的菜单项，自动合上就是对的。
 - **log（PLAN-v58）**：
   - `AudioHost.cs`、`RecordingHost.cs` 的日志行取它的（带时长、为什么停、大小；这边的两行已经不写文件名）；它那边旧的 `RecordFileAsync`、`ShowFile` / `ShowCardAsync` 不要（换成了 `LandAsync`）。
   - `SelectionOverlayWindow.cs` 松手那处两句都留：`_session.LogSelected(); AnnounceSelection();`。`ScreenshotSession.FinishWithText`（图上选完字拷走）补一句 `Outcome = "ocr";`。
@@ -223,7 +234,7 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
 3596. 设置 › 截图 › 高级 打开「框选时保持屏幕原色」→ 待选、框好都不压暗，指着的窗口只描边；放大镜正中那一格的颜色没被染。
 3597. 框好、画一个箭头，按 C → 什么都不发生，标注还在。没框好、放大镜露着时按 C → 拷走色值，提示左边是那个颜色的小方块。点托盘上的吸管再按 C → 取到的颜色给标注用，截图不结束。
 3598. 工具栏：左段六个小点的把手 ｜ 十个工具 ｜ 撤销、重做；右段识字 ▾、翻译 ▾、长截图、录屏、钉图 ｜ 存储 ▾ ｜ ✕、✓。悬停提示写着键：「识字并拷贝（O）」「存储到「桌面」（S）」「拷贝（Enter）」。按下去的钮缩一点。
-3599. 点存储旁的 ▾ → 深色小菜单从按钮下面放大出来，「存储到「…」」「另存为…」右边有键。开着时：点图上只收菜单，再点 ▾ 收起，点另一颗 ▾ 换成那一个，Esc 只收菜单、截图还在。选区贴着屏幕底时菜单翻到上面。点「另存为…」→ 遮罩先收起、再出存盘框；点取消 → 截图历史里还有这一张。
+3599. 点存储旁的 ▾ → 深色小菜单从按钮下面放大出来，「存储到「…」」「另存为…」右边有键。开着时：点图上只收菜单，再点 ▾ 收起，点另一颗 ▾ 换成那一个，Esc 只收菜单、截图还在。选区贴着屏幕底时菜单翻到上面。点「另存为…」→ 遮罩先收起、再出存盘框（在副屏上截的就开在副屏）；点取消 → 截图历史里还有这一张，键盘回到原来那个程序。
 3600. 右键「钉到屏幕」→「改「钉到屏幕」的快捷键…」→ 那颗钮里强调色的底一亮一暗，工具栏旁边一条小胶囊「按下新的键给「钉到屏幕」· Esc 取消」。按 G → 「快捷键改成了 G」；再右键 → 多一项「恢复默认」。改到已经用着的键 → 说为什么、接着等；等着时点一下鼠标 → 不改了。
 3601. 样式托盘：选中的色点外面一圈强调色的环、整体大一点；换工具时托盘的内容换、宽度滑过去。选区占满屏幕、工具栏进了选区时，托盘也在选区里、离边一点。
 3602. 打着字：点托盘的颜色、字号、「A+」→ 字跟着变，输入框不收；点数字出档位菜单，选一档照样接着打。Esc 的先后：菜单 → 取色 → 选字 → 打字 → 选中的标注 → 工具 → 退出；画过标注的最后要按两次。
@@ -289,7 +300,7 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
 3641. 长截图按「标注」→ 整块屏压暗（连任务栏），图按宽摆在正中、下面两段工具栏；打开、关掉都不闪白。滚轮上下滚，Ctrl + 滚轮缩放，Ctrl+0 适应宽度、Ctrl+1 原大。
 3642. 点「裁剪」→ 图上一个框、八个手柄，拉开、再拉、整个挪、从外面重新拉都行；Enter 完成，Esc 退回原来的；完成以后再点「裁剪」还能拉回来。拷贝出来的是裁过的。
 3643. 按住 Alt 拖标注 → 复制一份；Ctrl+D 同样；方向键挪 1、加 Shift 挪 10；拖到窗口上下边 → 自己滚。改过以后 Esc 一下只响一声，再按才关；没改过一下就关。
-3644. 截图历史里选一张普通截图「改标注」→ 开的是**同一种窗口**（不再是截图遮罩），点「完成」→ 历史里那一张换成改过的，没有多出一条。
+3644. 截图历史里选一张普通截图「改标注」→ 开的是**同一种窗口**（不再是截图遮罩），点「完成」→ 历史里那一张换成改过的，没有多出一条。画一笔再按 Ctrl+Shift+S → 窗口先收起、再出存盘框；点取消 → 历史里那一张带着刚画的。关掉 设置 › 截图「保留截图历史」、长截图按「标注」画一笔再另存为 → 窗口留着，点取消还能接着标。
 3645. 截图历史窗口：滚动时日期标题贴在顶上；打开时没有选中谁、右边那一栏不出来；选一张 → 右边出来。换「全部 / 截图 / 长截图 / 录制」；删一张以后方向键接着能用；P 钉图。关了再开 → 位置和大小记得。
 3646. 历史清空以后 → 猫趴在窗口底边，「还没有截图」；搜一个没有的词 → 放大镜，「没有匹配的截图」。
 
@@ -332,6 +343,8 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
   / Pressing Ctrl+C over a recording in the corner now copies the file itself, not its cover image
 - fix · 截图：截图存不进文件夹时改放进剪贴板并说明原因；另存为点了取消，这张图也还在截图历史里（原来都丢了）
   / If a screenshot can’t be saved to the folder, it’s copied to the clipboard instead and you’re told why; canceling Save As… keeps the screenshot in Screenshot History (both used to lose it)
+- fix · 截图：「另存为」先收起截图画面再问存到哪，存盘窗口开在截图的那块屏幕上（原来浮在压暗的画面上，接着几块屏时可能开到别的屏）
+  / Save As… now closes the screenshot overlay before asking where to save, and the dialog opens on the screen you captured (it used to float over the dimmed screen, sometimes on another display)
 - ui · 截图：录屏、录音、长截图停下以后也像截图一样飞到角落（或晾衣绳上），小截图的卡片不再放大；拷贝、存储的提示左边带那张图的小图
   / Screen recordings, audio recordings and scrolling screenshots now fly to the corner (or the Clothesline) just like screenshots, small screenshots keep their size, and the messages for copying and saving show a thumbnail of the image
 - ui · 截图：截图的压暗、手柄、放大镜、提示、菜单和样式栏都换成更清楚的新样子；按提示里的键能右键直接改
@@ -509,24 +522,24 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
 | 已经在选字时再选「在图上选字」不变；选「拷贝全部文字」退出、整段拷走 | `Sel.PickText:134` | 同 |
 | 识字钮换图标和名字，翻译钮换名字，提示后面带键 | `Sel.PickText:174`、`Sel.ShotKeys:66` | 同 |
 | 正在选字时识字钮的图标染强调色 | `Sel:1334` | 同 |
-| 翻译点的那一刻才看设置 | `Session:1184` | 同 |
+| 翻译点的那一刻才看设置 | `Session:1183` | 同 |
 
 ### B4.2 在图上选字
 
 | 规格 | 代码 | 对没对上 |
 |---|---|---|
 | 键 `screenshotPicksText`、默认拷贝全部，跟着导出、同步 | `App/Settings.Shot.cs:10`、`Storage/ArchiveService.cs:617`、`Storage/ArchiveService.cs:885`、`Storage/SettingsSyncFields.cs:204`、`KittyTools.Core/Sync/SettingsSyncMap.cs:224` | 同 |
-| 识字快捷键、标注窗口、截图历史的识字不跟它 | `Session:686`、`Long:1004` | 同，只有框选工具栏的识字钮和它的键看它（`Sel.PickText:55`） |
+| 识字快捷键、标注窗口、截图历史的识字不跟它 | `Session:686`、`Long:1010` | 同，只有框选工具栏的识字钮和它的键看它（`Sel.PickText:55`） |
 | 正在就地翻译、一键打码：提示音、不做 | `Sel.PickText:225` | 同 |
 | 先收菜单、收下尺寸和打着的字、不取色了、放下工具、取消选中 | `Sel.PickText:225`、`Sel.Menu:22` | 同，正裁着也退出 |
 | 认的是出图那一张，打过码的认不出来 | `Sel.PickText:225`（`RenderSelection`） | 同 |
 | 播报「正在认字」，选区上扫光带，手柄藏起、描边照旧 | `Sel.PickText:225`、`Sel.Translate:249`、`Sel.Frame:318` | 同 |
 | 认出来：别处压暗、字露出来；提示和播报同样四句 | `Sel.PickText:494`、`Sel.PickText:510` | 同；没有系统的选字层，自己画（压 0.35），§2 第 16、18 条 |
-| 认不出字、出错：退出选字，照旧识字并拷贝 | `Sel.PickText:225`、`Session:1152` | 同 |
+| 认不出字、出错：退出选字，照旧识字并拷贝 | `Sel.PickText:225`、`Session:1151` | 同 |
 | 字上拖动选、双击选词，字上 I 形、别处箭头 | `Picker:55`、`Picker:71`、`Sel:3085` | 同（单测 `DragSelectsAcrossLines`、`DoubleClickTakesWholeWord`），按词选 |
 | 选区里（和外面 8 以内）空白处按下：只清掉选中的 | `Sel.PickText:403` | 同（单测 `BlankPressLeavesItToTheCaller`） |
 | 点到选区外：先退出，这一下照常 | `Sel:1752` | 同 |
-| Ctrl+A 全选；Ctrl+C、Enter、✓ 拷选中的（没选就全部）并结束，进剪贴板历史、记成上次区域、提示带摘录；双击不算拷贝 | `Sel.PickText:354`、`Sel.PickText:462`、`Session:1163` | 同（单测 `AllTextAndLineBoxes`） |
+| Ctrl+A 全选；Ctrl+C、Enter、✓ 拷选中的（没选就全部）并结束，进剪贴板历史、记成上次区域、提示带摘录；双击不算拷贝 | `Sel.PickText:354`、`Sel.PickText:462`、`Session:1162` | 同（单测 `AllTextAndLineBoxes`） |
 | 还在认字时按：提示音 +「正在认字，稍等」 | `Sel.PickText:354` | 同 |
 | Esc 先清选中的、再退出并播报；排在菜单、吸管之后，译文卡片之前 | `Sel.PickText:380`、`Sel:2673` | 同 |
 | 方向键、Delete、Tab、Ctrl+D 不做事 | `Sel.PickText:462` | 同 |
@@ -606,12 +619,12 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
 
 | 规格 | 代码 | 对没对上 |
 |---|---|---|
-| 拷贝：「已复制截图」带图 | `Screenshot/ScreenshotOutput.cs:100`、`Screenshot/ShotFeedback.cs:23`、`History:1438` | 同，框选、钉图、历史、晾衣绳、标注窗口都走这一处 |
-| 存储：「已保存到「桌面」」带图 | `Screenshot/ScreenshotOutput.cs:104`、`Screenshot/ShotFeedback.cs:32`、`Card:1248` | 同 |
+| 拷贝：「已复制截图」带图 | `Screenshot/ScreenshotOutput.cs:102`、`Screenshot/ShotFeedback.cs:23`、`History:1438` | 同，框选、钉图、历史、晾衣绳、标注窗口都走这一处 |
+| 存储：「已保存到「桌面」」带图 | `Screenshot/ScreenshotOutput.cs:106`、`Screenshot/ShotFeedback.cs:32`、`Card:1248` | 同 |
 | 录屏、录音、GIF 的拷贝带图 | `Card:1432`、`History:1465` | 同 |
-| 「先完成或放弃正在标的那张」带图 | `Session:1017` | 同 |
+| 「先完成或放弃正在标的那张」带图 | `Session:1016` | 同 |
 | 转 GIF、压缩、修剪的结果带图 | `Recording/GifService.cs:134`、`Recording/CompressionService.cs:137`、`Recording/TrimService.cs:125` | 同；压缩那条原来漏了，写这张表时补上的 |
-| 取色是一块色 | `Session:1215` | 同 |
+| 取色是一块色 | `Session:1214` | 同 |
 | 识字、出错、授权没有 | — | 同 |
 
 ### B10.1 框选时保持屏幕原色
@@ -730,28 +743,30 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
 
 | 规格 | 代码 | 对没对上 |
 |---|---|---|
-| 整屏压暗 0.68，图在正中往上 28；最宽 0.84、最高 0.78，框不小于 240 × 160 | `Long:446`、`Chrome:115` | 同（单测 `ImageBoxFitsTheScreen`）；暗底是冻下来的一帧（§2 第 36 条），很长的图按宽适配（§2 第 33 条） |
-| 图外两道描边，同选区 | `Long:446` | 同 |
+| 整屏压暗 0.68，图在正中往上 28；最宽 0.84、最高 0.78，框不小于 240 × 160 | `Long:452`、`Chrome:115` | 同（单测 `ImageBoxFitsTheScreen`）；暗底是冻下来的一帧（§2 第 36 条），很长的图按宽适配（§2 第 33 条） |
+| 图外两道描边，同选区 | `Long:452` | 同 |
 | 右段只有裁剪、识字 ｜ 存储 ▾ ｜（从历史开的多「完成」）取消、拷贝；识字没有 ▾ | `Long:203` | 同 |
-| 栏贴在图下面正中，不跟「工具栏位置」走 | `Long:377` | 同 |
-| ⌘0 适宽、⌘1 原大、⌘+ / ⌘−（打着字、选中文字时换字号）；换缩放时画面正中不动 | `Long:724`、`Long:408`、`Long:656` | 同，键是 Ctrl；Ctrl+滚轮、捏合也缩放（单测 `ZoomGoesByQuartersAndFitsTheWidth`） |
-| 空格 + 拖平移；拖到边上自动滚 | `Long:656`、`Long.Canvas:588` | 同 |
+| 栏贴在图下面正中，不跟「工具栏位置」走 | `Long:383` | 同 |
+| ⌘0 适宽、⌘1 原大、⌘+ / ⌘−（打着字、选中文字时换字号）；换缩放时画面正中不动 | `Long:730`、`Long:414`、`Long:662` | 同，键是 Ctrl；Ctrl+滚轮、捏合也缩放（单测 `ZoomGoesByQuartersAndFitsTheWidth`） |
+| 空格 + 拖平移；拖到边上自动滚 | `Long:662`、`Long.Canvas:588` | 同 |
 | 裁剪：X 开、↩ 收下、Esc 退回；框外压暗，边角能拖 | `Long.Canvas:638`、`Long.Canvas:663`、`Long.Canvas:686` | 同（单测 `CropBoxDragsByEdgesAndStaysInside`） |
 | 手柄 7 以内取最近的，缩着看时按屏幕上的大小算 | `Long.Canvas:508` | 同 |
 | 打码涂黑、矩形不透明同截图；「自动」 | `Long.Canvas:882`、`Long.Canvas:897` | 同；识的是整张，§2 第 34 条 |
-| 出图等自动打码做完，忙时栏变淡；从历史开的把标注写回那一条 | `Long:898`、`Long:951`、`Long:1084` | 同 |
-| 「完成」只存回历史、不出图；「识字」全部拷走 | `Long:979`、`Long:1004` | 同 |
-| Esc 一层层退；改过的要按两下、没改过的一下就关 | `Long:832`、`Long:858` | 同；画了又撤掉的不算改过，§2 第 37 条 |
+| 出图等自动打码做完，忙时栏变淡；从历史开的把标注写回那一条 | `Long:904`、`Long:957`、`Long:1104` | 同 |
+| 「完成」只存回历史、不出图；「识字」全部拷走 | `Long:985`、`Long:1010` | 同 |
+| Esc 一层层退；改过的要按两下、没改过的一下就关 | `Long:838`、`Long:864` | 同；画了又撤掉的不算改过，§2 第 37 条 |
 | 改过的那张不被别的顶掉，提到前面说一声 | `Long:313`、`Long:353` | 同 |
 
 ### B11.7 出图、存不成、录不了屏
 
 | 规格 | 代码 | 对没对上 |
 |---|---|---|
-| 先记历史再写剪贴板 / 存文件；没拷成、没存成、点了取消，图都还在历史里 | `Session:716`、`Session:747`、`Session:865`、`Session:895`、`Session:988` | 同；框选、上次区域、长截图各处 |
-| 成了才在角标上说，历史里那一条记上存到哪 | `Session:728`、`Session:772`、`Session:783` | 同 |
-| 另存为：遮罩先收、只放快门声、不飞卡片，存好出一条「已保存」 | `Session:758`、`Session:763` | 同 |
-| 存不成：改放进剪贴板，警告里带原因；没有写权限的快速保存给「更改保存位置」 | `Screenshot/ScreenshotOutput.cs:271`、`Screenshot/ScreenshotOutput.cs:299`、`Screenshot/ScreenshotOutput.cs:325` | **不一样**：没有「打开系统设置」，§2 第 42 条 |
+| 先记历史再写剪贴板 / 存文件；没拷成、没存成、点了取消，图都还在历史里 | `Session:716`、`Session:747`、`Session:864`、`Session:894`、`Session:987` | 同；框选、上次区域、长截图各处 |
+| 成了才在角标上说，历史里那一条记上存到哪 | `Session:728`、`Session:771`、`Session:782` | 同 |
+| 另存为：遮罩先收、只放快门声、不飞卡片，存好出一条「已保存」 | `Session:758`、`Session:763`、`Session:764` | 同 |
+| 标注窗口的另存为：先把标注回写历史、收掉再问 | `Long:1070`、`Long:1112` | 同；历史关着时照旧开着问，§2 第 43 条 |
+| 存盘框在最前面，关掉以后前台还给原来的程序 | `Screenshot/ScreenshotOutput.cs:339`、`Screenshot/ScreenshotOutput.cs:349` | 同；开在截的那块屏上。「最前面」要等 calm 那块把隐藏窗口改成置顶的 |
+| 存不成：改放进剪贴板，警告里带原因；没有写权限的快速保存给「更改保存位置」 | `Screenshot/ScreenshotOutput.cs:273`、`Screenshot/ScreenshotOutput.cs:301`、`Screenshot/ScreenshotOutput.cs:327` | **不一样**：没有「打开系统设置」，§2 第 42 条 |
 | 录不了屏的三种说法 | `Session:631` | 同 |
 | 按 R：先看画没画标注，再问录不录得了；切不了时提示音 + 顶部提示 + 播报，截图留着 | `Session:590`、`Sel:722` | 同；多一句「录屏在 设置 › 通用 › 功能 里关着」（那时本来没有这颗钮） |
 | 开始录时再问一次：录不了收起遮罩、出警告提示 | `Session:663` | 同 |
