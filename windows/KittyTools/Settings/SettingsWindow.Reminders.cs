@@ -151,20 +151,12 @@ internal sealed partial class SettingsWindow
                 SettingsService.Save();
             });
         Anchor("reminders.calls", callCard);
-        // 「现在：…」跟着开会开完变（mac 的设置页是观察着的）：这一页开着时每 5 秒现读一次，换页就停
+        // 「现在：…」跟着开会开完变（mac 的设置页是观察着的）：这一页开着时每 5 秒现读一次，换页、关窗就停
         var callTicks = DispatcherQueue.CreateTimer();
         callTicks.Interval = TimeSpan.FromSeconds(5);
-        callTicks.Tick += (_, _) =>
-        {
-            if (_currentPage != "reminders" || _detail is not null || !callCard.IsLoaded)
-            {
-                callTicks.Stop();
-                return;
-            }
-
-            SettingsUi.SetDescription(callCard, ReminderCenter.CallStatus());
-        };
+        callTicks.Tick += (_, _) => SettingsUi.SetDescription(callCard, ReminderCenter.CallStatus());
         callTicks.Start();
+        _pageStops.Add(callTicks.Stop);
         AddPluginAbout(Feature.Reminders);
     }
 

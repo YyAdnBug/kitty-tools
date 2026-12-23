@@ -20,10 +20,13 @@ namespace KittyTools;
 
 internal sealed partial class SettingsWindow
 {
-    /// <summary>这一页开着的、要在换页时停下的计时（保持唤醒那一页每分钟刷一次「还剩」）。</summary>
+    /// <summary>
+    /// 这一页开着的计时、挂在别处的监听（保持唤醒每分钟刷一次「还剩」、录制页看着麦克风插拔）怎么停：重建、换页、窗口真的关掉时挨个跑一遍。
+    /// 剪贴板、快捷键两页切走后先放着（.Pages.cs）：在它们上面挂了东西，回来时要再挂一次（PageForm.Returns）。
+    /// </summary>
     private readonly List<Action> _pageStops = new();
 
-    /// <summary>换页前：停下这一页开着的计时。</summary>
+    /// <summary>重建、换页、关窗前：停下这一页开着的。</summary>
     private void StopPageTimers()
     {
         foreach (var stop in _pageStops)

@@ -381,6 +381,7 @@ internal sealed partial class SettingsWindow : Window
         Closed += (_, _) =>
         {
             IsClosed = true;
+            StopPageTimers();
             _pickTimer?.Stop();
             _later.Clear();
             _laterTimer?.Stop();
@@ -3844,7 +3845,7 @@ internal sealed partial class SettingsWindow : Window
             info: T("选的那个没接着时，这次用系统默认的输入，开录时会提示一句。录音时控制条上写着用的是哪一个。"))));
         _ = FillAsync();
 
-        // 插拔麦克风时列表马上跟上（PLAN-v26 V3，同 mac 0.10.3）：这一行在的时候看着录音设备，离开这一页（行被卸下）就退订。
+        // 插拔麦克风时列表马上跟上（PLAN-v26 V3，同 mac 0.10.3）：这一页开着的时候看着录音设备，换页、关窗就停。
         // 事件在后台线程来、插一个设备会连来几下：回界面线程、攒 300 ms 再重列一次。
         var queue = DispatcherQueue;
         var refill = queue.CreateTimer();
@@ -3856,11 +3857,11 @@ internal sealed partial class SettingsWindow : Window
             refill.Stop();
             refill.Start();
         }));
-        combo.Unloaded += (_, _) =>
+        _pageStops.Add(() =>
         {
             refill.Stop();
             AudioDevices.StopWatching(watcher);
-        };
+        });
 
         async Task FillAsync()
         {

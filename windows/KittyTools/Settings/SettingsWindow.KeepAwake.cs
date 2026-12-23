@@ -34,7 +34,7 @@ internal sealed partial class SettingsWindow
         var settings = SettingsService.Current;
 
         // 现在（mac KeepAwakeTab「现在」）：行名随状态换，副标题是还剩多久 / 电脑照常睡；没开时右边时长下拉（默认 1 小时）+「开始」，
-        // 开着手动的一段时「停止」。开着这一页时每分钟刷一次「还剩」（mac TimelineView(.everyMinute)），换页时停（_pageStops）
+        // 开着手动的一段时「停止」。开着这一页时每分钟刷一次「还剩」（mac TimelineView(.everyMinute)），换页、关窗时停（_pageStops）
         _content.Children.Add(Anchor("keepAwake.now", (FrameworkElement)SettingsUi.Section(T("现在"), null,
             T("也能在托盘、主界面里开，或者在启动器里输入「awake 2小时」「保持唤醒 到18点」。重启电脑、退出 Kitty Tools 后不再保持。"))));
         var action = new ContentControl { VerticalAlignment = VerticalAlignment.Center };
@@ -45,16 +45,7 @@ internal sealed partial class SettingsWindow
         RefreshKeepAwake();
         var minute = DispatcherQueue.CreateTimer();
         minute.Interval = TimeSpan.FromMinutes(1);
-        minute.Tick += (timer, _) =>
-        {
-            if (IsClosed)
-            {
-                timer.Stop();
-                return;
-            }
-
-            RefreshKeepAwake();
-        };
+        minute.Tick += (_, _) => RefreshKeepAwake();
         minute.Start();
         _pageStops.Add(minute.Stop);
         if (!_awakeHooked)

@@ -234,16 +234,9 @@ internal sealed partial class SettingsWindow
         {
             if (installed.Count == 0)
             {
-                void Reload()
-                {
-                    catalog.Changed -= Reload;
-                    if (_currentPage == "launcher" && _launcherSubpage == "apps")
-                    {
-                        BuildPage("launcher");
-                    }
-                }
-
+                void Reload() => BuildPage("launcher");
                 catalog.Changed += Reload;
+                _pageStops.Add(() => catalog.Changed -= Reload);
             }
 
             catalog.RefreshIfStale();
