@@ -2345,7 +2345,7 @@ public sealed partial class ClipboardPanel : UserControl
         var mode = ModeOf(entries);
         try
         {
-            Log.Info($"clipboard.paste count={entries.Count} kinds={string.Join(',', entries.Select(entry => entry.Kind))} plain={plain} mode={mode}");
+            Log.Info($"clipboard.paste count={entries.Count} kinds={string.Join(',', entries.Select(entry => entry.Kind))} snippets={entries.Count(entry => entry.Snippet)} plain={plain} mode={mode}");
             switch (mode)
             {
                 case MultiPasteMode.MergeText:
