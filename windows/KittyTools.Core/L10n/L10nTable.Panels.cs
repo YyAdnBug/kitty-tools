@@ -253,7 +253,6 @@ public static partial class L10nTable
         ("片段没展开", "Snippet not expanded"),
         ("展开要借用剪贴板，里面的 CAD 图元这类内容借完放不回去", "Expanding borrows the clipboard, and content like CAD objects can’t be put back afterward"),
         ("{0}（找不到了）", "{0} (not found)"),
-        ("显示原文（这次打开面板里一直有效）", "Show original (stays this way until the panel closes)"),
         ("{0:M月d日 HH:mm}", "{0:MMM d} {0:t}"),
         ("{0:yyyy年M月d日 HH:mm}", "{0:MMM d, yyyy} {0:t}"),
         ("clipboard.time", "{0:t}"),

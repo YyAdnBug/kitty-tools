@@ -43,6 +43,9 @@ internal sealed partial class ClipQuickLook : Window
     private long _entryId = -1;
     private HWND _owner;
 
+    /// <summary>正画着的页眉和它的来源：换到另一个来源时，它的底盖在新的上面淡出。</summary>
+    private (Grid Header, string? Exe)? _header;
+
     public ClipQuickLook()
     {
         Title = T("{0} 放大预览", Paths.ProductName);
@@ -111,7 +114,7 @@ internal sealed partial class ClipQuickLook : Window
         _entryId = entry.Id;
         Favorite = entry.Favorite;
         _root.Children.Clear();
-        var (card, content) = Build(entry, query, displayText, actions, scale);
+        var (card, content) = Build(entry, query, displayText, actions, scale, fadesHeader: other && animated);
         _root.Children.Add(card);
         if (other && animated)
         {
@@ -155,6 +158,7 @@ internal sealed partial class ClipQuickLook : Window
         _entryId = -1;
         _selectable = null;
         Link = null;
+        _header = null;
         _root.Children.Clear();
         _root.Children.Add(new TextBlock
         {
@@ -176,12 +180,14 @@ internal sealed partial class ClipQuickLook : Window
         _shown = false;
         _selectable = null;
         Link = null;
+        _header = null;
         AppWindow.Hide();
         _root.Children.Clear();
     }
 
     /// <summary>整张卡，和里面换条目时要淡入的那块内容。</summary>
-    private (Grid Card, FrameworkElement Content) Build(ClipEntry entry, string query, string displayText, QuickLookActions actions, double scale)
+    private (Grid Card, FrameworkElement Content) Build(
+        ClipEntry entry, string query, string displayText, QuickLookActions actions, double scale, bool fadesHeader)
     {
         var corner = Theme.Corner("Kitty.Corner.Card");
         var grid = new Grid
@@ -195,7 +201,18 @@ internal sealed partial class ClipQuickLook : Window
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(40) });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.Children.Add(Header(entry, scale, corner));
+        var header = Header(entry, scale, corner);
+        if (fadesHeader && _header is { } before && !string.Equals(before.Exe, entry.SourceExe, StringComparison.OrdinalIgnoreCase))
+        {
+            // 换了来源（mac .animation(iconSwap, value: sourceBundleID)）：旧的底盖在新的上面、0.25 秒淡出。透明了留着不碍事，下次整张卡重画
+            var old = new Border { Background = before.Header.Background, Margin = new Thickness(-Edge, 0, -Edge, 0), IsHitTestVisible = false };
+            Grid.SetColumnSpan(old, 3);
+            header.Children.Insert(0, old);
+            Motion.Fade(old, 0f, 0.25);
+        }
+
+        _header = (header, entry.SourceExe);
+        grid.Children.Add(header);
 
         var body = Body(entry, query, displayText, scale);
         var bodyHost = new Border { Padding = new Thickness(Edge, Edge, Edge, body is ScrollViewer ? 0 : Edge), Child = body };
@@ -480,14 +497,7 @@ internal sealed partial class ClipQuickLook : Window
             SettingsUi.Plain(row);
             Motion.PressScale(row);
             AutomationProperties.SetName(row, T("复制 {0}", value));
-            row.Click += (_, _) =>
-            {
-                if (ClipboardWriter.WriteText(value))
-                {
-                    ClipboardService.Instance?.MarkOwnWrite();
-                    ClipLensView.FlashCopied(row, icon, value);
-                }
-            };
+            row.Click += (_, _) => ClipLensView.CopyColor(row, icon, value);
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             Grid.SetRow(row, index + 1);
             grid.Children.Add(row);
@@ -536,12 +546,18 @@ internal sealed partial class ClipQuickLook : Window
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var area = new Grid { CornerRadius = Theme.Corner("Kitty.Corner.Card") };
         area.Children.Add(ClipRowView.Checker(4000, 3000, 8));
-        var image = new Image { Stretch = Stretch.Uniform, Margin = new Thickness(8) };
-        area.Children.Add(image);
+        var image = new Image { Stretch = Stretch.Uniform };
+        area.Children.Add(new Border
+        {
+            // 图按自己的形状裁成小圆角再居中（mac .clipShape(control)）：外框居中，就和图显示出来的一样大
+            CornerRadius = Theme.Corner("Kitty.Corner.Control"),
+            Margin = new Thickness(8),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = image,
+        });
         if (entry.Width > 0)
         {
-            // mac .ultraThinMaterial 的胶囊：这里是卡面色 0.8，浅深各跟着外观
-            var plate = Theme.Value(0xFBFBFB, 0x2B2B2B);
             area.Children.Add(new Border
             {
                 HorizontalAlignment = HorizontalAlignment.Right,
@@ -549,7 +565,8 @@ internal sealed partial class ClipQuickLook : Window
                 Margin = new Thickness(0, 8, 8, 0),
                 Padding = new Thickness(8, 2, 8, 2),
                 CornerRadius = new CornerRadius(10),
-                Background = new SolidColorBrush(Color.FromArgb(204, plate.R, plate.G, plate.B)),
+                // mac .ultraThinMaterial：透出后面的图
+                Background = ClipPalette.Surface(),
                 Child = new TextBlock { Text = $"{entry.Width}×{entry.Height}", FontSize = Theme.Size.Caption, FontWeight = FontWeights.Medium },
             });
         }
@@ -558,7 +575,8 @@ internal sealed partial class ClipQuickLook : Window
         var path = Paths.ImagesFile(entry.Id);
         if (File.Exists(path))
         {
-            _ = LoadImageAsync(image, path, Math.Min(entry.Width, 2400));
+            // 老条目没存宽高（Width 是 0）：照最大的解
+            _ = LoadImageAsync(image, path, entry.Width > 0 ? Math.Min(entry.Width, 2400) : 2400);
         }
 
         if (!string.IsNullOrWhiteSpace(entry.OcrText))
@@ -598,7 +616,13 @@ internal sealed partial class ClipQuickLook : Window
         {
             var stack = new StackPanel { Spacing = 10, Padding = new Thickness(0, 0, 0, Edge) };
             stack.Children.Add(Thumbnail(files[0], 256, scale, HorizontalAlignment.Left));
-            stack.Children.Add(new TextBlock { Text = Path.GetFileName(files[0]), FontSize = Theme.Size.Title, FontWeight = FontWeights.SemiBold });
+            stack.Children.Add(MiddleTrim.Attach(new TextBlock
+            {
+                Text = ClipRowView.FileName(files[0]),
+                FontSize = Theme.Size.Title,
+                FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            }));
             stack.Children.Add(Selectable(files[0], string.Empty, Theme.Size.Code, mono: true));
             return new ScrollViewer { Content = stack };
         }
@@ -611,16 +635,15 @@ internal sealed partial class ClipQuickLook : Window
             {
                 var cell = new StackPanel { Spacing = 6, Width = 98 };
                 cell.Children.Add(Thumbnail(file, 64, scale, HorizontalAlignment.Center));
-                cell.Children.Add(new TextBlock
+                cell.Children.Add(MiddleTrim.Attach(new TextBlock
                 {
-                    Text = Path.GetFileName(file.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : file,
+                    Text = ClipRowView.FileName(file),
                     FontSize = Theme.Size.Caption,
                     TextTrimming = TextTrimming.CharacterEllipsis,
-                    HorizontalAlignment = HorizontalAlignment.Center,
                     MaxLines = 2,
                     TextWrapping = TextWrapping.Wrap,
                     TextAlignment = TextAlignment.Center,
-                });
+                }));
                 ToolTipService.SetToolTip(cell, file);
                 wrap.Children.Add(cell);
             }
@@ -637,21 +660,21 @@ internal sealed partial class ClipQuickLook : Window
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             line.Children.Add(Thumbnail(file, 18, scale, HorizontalAlignment.Left));
             var texts = new StackPanel();
-            texts.Children.Add(new TextBlock
+            texts.Children.Add(MiddleTrim.Attach(new TextBlock
             {
-                Text = Path.GetFileName(file.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : file,
+                Text = ClipRowView.FileName(file),
                 FontSize = Theme.Size.Body,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxLines = 1,
-            });
-            texts.Children.Add(new TextBlock
+            }));
+            texts.Children.Add(MiddleTrim.Attach(new TextBlock
             {
                 Text = file,
                 FontSize = Theme.Size.Caption,
                 Foreground = Theme.SecondaryText(),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxLines = 1,
-            });
+            }));
             Grid.SetColumn(texts, 1);
             line.Children.Add(texts);
             list.Children.Add(line);

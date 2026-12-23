@@ -234,8 +234,8 @@ internal static class ClipLensView
         }
     }
 
-    /// <summary>颜色：色块 + 四枚值胶囊；copy 只写剪贴板、不记历史（面板开着时透镜里的色值块不记，mac）。</summary>
-    public static FrameworkElement ColorSwatch(Rgba color, Action<string> copy)
+    /// <summary>颜色：色块 + 四枚值胶囊，点一下复制（CopyColor）。</summary>
+    public static FrameworkElement ColorSwatch(Rgba color)
     {
         var values = ClipPreviewRules.ColorValues(color);
         // 右边两列占剩下的宽、最宽 440（mac maxWidth 440：面板拖窄时跟着窄，不往外冒）
@@ -283,14 +283,14 @@ internal static class ClipLensView
             var content = new Grid { ColumnSpacing = 6 };
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            content.Children.Add(new TextBlock
+            content.Children.Add(MiddleTrim.Attach(new TextBlock
             {
                 Text = value,
                 FontFamily = new FontFamily("Cascadia Mono, Consolas"),
                 FontSize = Theme.Size.Caption,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center,
-            });
+            }));
             Grid.SetColumn(icon, 1);
             content.Children.Add(icon);
             var chip = new Button
@@ -310,11 +310,7 @@ internal static class ClipLensView
             AutomationProperties.SetName(chip, T("复制 {0}", value));
             Motion.PressScale(chip);
             KeepTaps(chip);
-            chip.Click += (_, _) =>
-            {
-                copy(value);
-                FlashCopied(chip, icon, value);
-            };
+            chip.Click += (_, _) => CopyColor(chip, icon, value);
             Grid.SetColumn(chip, index % 2);
             Grid.SetRow(chip, index / 2);
             chips.Children.Add(chip);
@@ -326,11 +322,18 @@ internal static class ClipLensView
     }
 
     /// <summary>
-    /// 点色值复制了（透镜的值胶囊、放大预览那四行）：复制图标换成绿色的对勾、1.2 秒后换回来（mac copiedHold），不出提示；
-    /// 焦点在搜索框，读屏另念一句「已复制 …」（mac Island.announce）。
+    /// 点色值复制（透镜的值胶囊、放大预览那四行）：只写剪贴板、不记历史（记了新条目会把选中跳走，mac）。写成了复制图标换成绿色的对勾、1.2 秒后换回来
+    /// （mac copiedHold），不出提示，焦点在搜索框、读屏另念一句「已复制 …」（mac Island.announce）；剪贴板被别的程序占着、没写成的说一声。
     /// </summary>
-    internal static void FlashCopied(FrameworkElement source, FontIcon icon, string value)
+    internal static void CopyColor(FrameworkElement source, FontIcon icon, string value)
     {
+        if (!ClipboardWriter.WriteText(value))
+        {
+            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
+            return;
+        }
+
+        ClipboardService.Instance?.MarkOwnWrite();
         icon.Glyph = Glyphs.Check;
         icon.Foreground = new SolidColorBrush(Theme.Value(0x34C759, 0x30D158));
         ScreenReader.AnnounceSettled(source, () => T("已复制 {0}", value));
@@ -430,14 +433,14 @@ internal static class ClipLensView
             var icon = new FontIcon { Glyph = Glyphs.File, FontSize = 32, Foreground = Theme.SecondaryText() };
             thumb.Children.Add(icon);
             cell.Children.Add(thumb);
-            var name = new TextBlock
+            var name = MiddleTrim.Attach(new TextBlock
             {
-                Text = Path.GetFileName(path.TrimEnd('\\', '/')) is { Length: > 0 } fileName ? fileName : path,
+                Text = ClipRowView.FileName(path),
                 FontSize = Theme.Size.Caption,
                 Foreground = new SolidColorBrush(Ink),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxLines = 1,
-            };
+            });
             cell.Children.Add(name);
             ToolTipService.SetToolTip(cell, path);
             row.Children.Add(cell);
@@ -544,7 +547,7 @@ internal static class ClipLensView
                 IsTabStop = false,
                 VerticalAlignment = VerticalAlignment.Center,
             };
-            ToolTipService.SetToolTip(button, pretty ? T("显示原文（这次打开面板里一直有效）") : T("美化 JSON"));
+            ToolTipService.SetToolTip(button, pretty ? T("显示原文（这次呼出里一直有效）") : T("美化 JSON"));
             button.Click += (_, _) => togglePretty();
             KeepTaps(button);
             Grid.SetColumn(button, 1);
@@ -722,8 +725,7 @@ internal sealed partial class ClipLinkLens : Grid
         details.Children.Add(siteRow);
         Address = new TextBlock
         {
-            // 一行放不下从中间截（mac truncationMode(.middle)）；放大预览里能选中，照原样最多两行
-            Text = style == LinkCardStyle.Large ? uri.ToString() : LauncherText.MiddleEllipsis(uri.ToString(), shelf ? 34 : 64),
+            Text = uri.ToString(),
             FontFamily = new FontFamily("Cascadia Mono, Consolas"),
             FontSize = Theme.Size.Caption,
             Foreground = Theme.Brush("Kitty.Text.Tertiary", Color.FromArgb(140, 0, 0, 0)),
@@ -732,7 +734,8 @@ internal sealed partial class ClipLinkLens : Grid
             MaxLines = style == LinkCardStyle.Large ? 2 : 1,
             IsTextSelectionEnabled = style == LinkCardStyle.Large,
         };
-        details.Children.Add(Address);
+        // 一行放不下从中间截（mac truncationMode(.middle)）；放大预览里能选中、Ctrl+C 拷的就是它，照原样最多两行
+        details.Children.Add(style == LinkCardStyle.Large ? Address : MiddleTrim.Attach(Address));
         if (lens)
         {
             SetColumn(details, 1);

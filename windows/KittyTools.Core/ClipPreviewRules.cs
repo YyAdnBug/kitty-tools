@@ -25,7 +25,7 @@ public static partial class ClipPreviewRules
     /// </summary>
     public static bool LooksLikeFolder(string path) => !Path.HasExtension(path.TrimEnd('\\', '/'));
 
-    /// <summary>JSON 美化（缩进 2，中文不转义）；不是合法 JSON 时 null。</summary>
+    /// <summary>JSON 美化（缩进 2，中文不转义，对象的键照 mac 排序）；不是合法 JSON 时 null。</summary>
     public static string? PrettyJson(string? text)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > 512_000)
@@ -43,7 +43,7 @@ public static partial class ClipPreviewRules
                 Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
             }))
             {
-                document.WriteTo(writer);
+                WriteSorted(writer, document.RootElement);
             }
 
             return System.Text.Encoding.UTF8.GetString(stream.ToArray());
@@ -51,6 +51,44 @@ public static partial class ClipPreviewRules
         catch (JsonException)
         {
             return null;
+        }
+    }
+
+    /// <summary>对象的键的次序（mac JSONSerialization 的 .sortedKeys，本机实测）：不分大小写、数字按大小（a2 在 a10 前），还一样时小写在前。</summary>
+    private static readonly Comparer<string> KeyOrder = Comparer<string>.Create((a, b) =>
+    {
+        var compare = CultureInfo.InvariantCulture.CompareInfo;
+        var order = compare.Compare(a, b, CompareOptions.IgnoreCase | CompareOptions.NumericOrdering);
+        return order != 0 ? order : compare.Compare(a, b);
+    });
+
+    /// <summary>一层层写，对象的键排好序，数组的次序不动。最深 64 层（JsonDocument 自己拦着），递归够用。</summary>
+    private static void WriteSorted(Utf8JsonWriter writer, JsonElement element)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                writer.WriteStartObject();
+                foreach (var property in element.EnumerateObject().OrderBy(property => property.Name, KeyOrder))
+                {
+                    writer.WritePropertyName(property.Name);
+                    WriteSorted(writer, property.Value);
+                }
+
+                writer.WriteEndObject();
+                break;
+            case JsonValueKind.Array:
+                writer.WriteStartArray();
+                foreach (var item in element.EnumerateArray())
+                {
+                    WriteSorted(writer, item);
+                }
+
+                writer.WriteEndArray();
+                break;
+            default:
+                element.WriteTo(writer);
+                break;
         }
     }
 

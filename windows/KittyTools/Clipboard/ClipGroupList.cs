@@ -118,6 +118,23 @@ internal sealed partial class ClipGroupList : Grid
         Refresh(animated: true);
     }
 
+    /// <summary>
+    /// 收藏夹在别处变了（底栏的「撤销」、别的电脑同步来的）：照仓库重摆，选中的还是原来那个（mac 的列表直接看 store.groups）。
+    /// 自己刚改的已经摆好了，不动；正在改名、按着一行时先不摆，做完那一下再看一次。
+    /// </summary>
+    public void Reload()
+    {
+        var latest = _model.Groups();
+        if (_renaming is not null || _drag is not null || latest.SequenceEqual(_groups))
+        {
+            return;
+        }
+
+        var selected = _selected < _groups.Count ? _groups[_selected].Id : null;
+        _selected = Math.Max(0, latest.ToList().FindIndex(group => group.Id == selected));
+        Refresh(animated: true);
+    }
+
     /// <summary>选中的那个就地改名：行里换成输入框（Enter 保存、Esc 取消，都不关对话框）。</summary>
     public void StartRename()
     {
@@ -457,6 +474,7 @@ internal sealed partial class ClipGroupList : Grid
         _drag = null;
         if (!drag.Moving)
         {
+            Reload();
             return;
         }
 
@@ -490,6 +508,8 @@ internal sealed partial class ClipGroupList : Grid
             Motion.SlideTo(_rows[drag.From], 0, 0, MotionCurve.Snap);
             MakeWay(drag.From, drag.From);
         }
+
+        Reload();
     }
 
     private void MakeWay(int from, int to)

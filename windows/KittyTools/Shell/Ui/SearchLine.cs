@@ -185,12 +185,12 @@ public sealed partial class SearchLine : Grid
         {
             Height = 22,
             CornerRadius = new CornerRadius(11),
-            // mac：左 10、带 × 时右 8、字到 × 6（× 的钮 16 宽、符号 9 居中，两边各空 3.5；PLAN-v39 对齐，原来 8 / 6 / 3）
-            Padding = new Thickness(10, 0, onRemove is null ? 10 : 4.5, 0),
+            // mac：左 10、带 × 时右 8、字到 × 6（× 的钮 16 宽、符号 8 居中，两边各空 4；PLAN-v39 对齐，原来 8 / 6 / 3）
+            Padding = new Thickness(10, 0, onRemove is null ? 10 : 4, 0),
             Background = new SolidColorBrush(Color.FromArgb(31, accent.R, accent.G, accent.B)),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2.5, VerticalAlignment = VerticalAlignment.Center };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         row.Children.Add(new TextBlock
         {
             Text = text,
@@ -203,7 +203,7 @@ public sealed partial class SearchLine : Grid
         {
             var close = new Button
             {
-                Content = new FontIcon { Glyph = Glyphs.Close, FontSize = 9 },
+                Content = new FontIcon { Glyph = Glyphs.Close, FontSize = 8, FontWeight = FontWeights.Bold },
                 Width = 16,
                 Height = 16,
                 Padding = new Thickness(0),

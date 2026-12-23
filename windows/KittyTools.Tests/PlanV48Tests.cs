@@ -206,6 +206,31 @@ public sealed class PlanV48Tests
         Assert.AreEqual("clipboard.listTabs", SettingsIndex.Items.Single(item => item.Title == "搜索框右边显示收藏和收藏夹").Id);
     }
 
+    // ---- 放大预览、透镜
+
+    /// <summary>JSON 美化后的键照 mac 排（不分大小写、数字按大小、同一个字母小写在前），里层也排，数组不动。</summary>
+    [TestMethod]
+    public void PrettyJsonSortsKeysLikeMac()
+    {
+        var pretty = ClipPreviewRules.PrettyJson("{\"b\":{\"z\":1,\"y\":2},\"a10\":[3,1],\"A\":4,\"a2\":5,\"a\":6}")!;
+        CollectionAssert.AreEqual(
+            new[] { "a", "A", "a2", "a10", "b", "y", "z" },
+            System.Text.RegularExpressions.Regex.Matches(pretty, "\"(\\w+)\":").Select(match => match.Groups[1].Value).ToArray());
+        StringAssert.Contains(System.Text.RegularExpressions.Regex.Replace(pretty, "\\s", string.Empty), "\"a10\":[3,1]");
+    }
+
+    /// <summary>从中间截到正好放得下：文件名的扩展名看得见。</summary>
+    [TestMethod]
+    public void MiddleEllipsisFitsWidth()
+    {
+        const string name = "2026 年度预算和明年计划（最终版）.xlsx";
+        Assert.AreEqual(name, LauncherText.MiddleEllipsis(name, _ => true));
+        var cut = LauncherText.MiddleEllipsis(name, text => text.Length <= 15);
+        Assert.AreEqual(15, cut.Length);
+        Assert.IsTrue(cut.StartsWith("2026", StringComparison.Ordinal) && cut.EndsWith(".xlsx", StringComparison.Ordinal), cut);
+        Assert.AreEqual("ab…ef", LauncherText.MiddleEllipsis("abcdef", _ => false));
+    }
+
     // ---- 浮起的菜单多高
 
     /// <summary>超过 8.5 行时截在某一行的一半，有分节线也露出半行（mac menuHeightShowsHalfRow；分节线那边 8.5，这边 9）。</summary>

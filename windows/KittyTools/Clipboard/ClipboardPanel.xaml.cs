@@ -72,6 +72,8 @@ public sealed partial class ClipboardPanel : UserControl
     /// <summary>Shift 单击 / Shift+↑↓ 整段选的起点。</summary>
     private long? _anchorId;
     private bool _active;
+    /// <summary>列表区现在摆的是空的样子（UpdateEmptyState）。</summary>
+    private bool _showsEmpty;
     private bool _showKeyHints;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _linkTimer;
     private CancellationTokenSource? _linkCts;
@@ -598,7 +600,7 @@ public sealed partial class ClipboardPanel : UserControl
         CloseGroupsIfUnchecked();
         ScheduleLinkPreview();
         UpdateFooter();
-        UpdateEmptyState();
+        UpdateEmptyState(animated && _active && !restart);
         HeightRequested?.Invoke(ContentHeightDip, animated);
     }
 
@@ -1419,14 +1421,46 @@ public sealed partial class ClipboardPanel : UserControl
     /// 没有条目时（mac ClipEmptyState，列表和卡片同一份）。空的收藏夹、没有收藏、没有历史是「这里还没有东西」：不画符号，探头猫趴在底边（PLAN-v48）；
     /// 搜索 / 筛选没结果照旧是放大镜 +「清除搜索和筛选」。
     /// </summary>
-    private void UpdateEmptyState()
+    /// <param name="fades">这一次列表带动画（删掉最后一条、清空、撤销回来、第一条复制进来）：列表和空的样子交叉淡变（mac）；打字、换筛选、刚呼出照旧一下子换。</param>
+    private void UpdateEmptyState(bool fades)
     {
-        var empty = _visible.Count == 0 && !ShowsNewSnippetRow;
-        EmptyHost.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
-        EmptyHost.Children.Clear();
-        if (!empty)
+        var showed = _showsEmpty;
+        _showsEmpty = _visible.Count == 0 && !ShowsNewSnippetRow;
+        if (!_showsEmpty)
         {
+            void Collapse()
+            {
+                if (!_showsEmpty)
+                {
+                    EmptyHost.Visibility = Visibility.Collapsed;
+                    EmptyHost.Children.Clear();
+                }
+            }
+
+            if (showed && fades)
+            {
+                FrameworkElement list = _cards ? _shelf! : _list;
+                Motion.FadeIn(list, MotionCurves.FadeInSeconds);
+                Motion.ShrinkOut(EmptyHost, 1f, Collapse);
+            }
+            else if (showed)
+            {
+                Collapse();
+            }
+
             return;
+        }
+
+        EmptyHost.Visibility = Visibility.Visible;
+        EmptyHost.Children.Clear();
+        if (!showed && fades)
+        {
+            Motion.FadeIn(EmptyHost, MotionCurves.FadeInSeconds);
+        }
+        else if (!showed)
+        {
+            // 上一次是淡出去收的，透明度停在 0：放回来
+            Motion.Fade(EmptyHost, 1f, 0.001);
         }
 
         // 同 mac isEmptyGroup：只按一个收藏夹筛、它里面一条都没有时教怎么放进来，不给「清除」（一点连收藏夹筛选也清了）
@@ -1506,6 +1540,8 @@ public sealed partial class ClipboardPanel : UserControl
         // 删除、置顶、撤销这些在库里一改就同步来到这里（比它们自己那次 Refresh 早）：带动画，行才滑得过去（mac listMotion settle）；
         // 新复制进来、没在翻的选中回到第一条，行照样滑
         Refresh(SelectedEntry?.Id, toFirst: arrived && !_browsing);
+        // 管理收藏夹开着：底栏「撤销」、别的电脑同步来的，框里那张列表也跟着换。晚一拍：框里自己改的由它自己摆
+        DispatcherQueue.TryEnqueue(_dialogs.ReloadGroups);
     }
 
     /// <summary>上一次刷新时库里最新的那条和条数（OnStoreChanged 认新条目进来）。</summary>
@@ -1644,7 +1680,7 @@ public sealed partial class ClipboardPanel : UserControl
         switch (form)
         {
             case ContentForm.Color when ContentForms.Color(text) is { } color:
-                return ClipLensView.ColorSwatch(color, CopyColorValue);
+                return ClipLensView.ColorSwatch(color);
             case ContentForm.Link when LinkPreviewRules.SingleUrl(text) is { } uri:
             {
                 var link = new ClipLinkLens(uri);
@@ -1682,15 +1718,6 @@ public sealed partial class ClipboardPanel : UserControl
         }
 
         return cached.Pretty ?? text;
-    }
-
-    /// <summary>透镜里的色值胶囊：只写剪贴板、不记历史（记了新条目会把选中跳走）；胶囊自己换成对勾，底栏不另说（mac 同）。</summary>
-    private static void CopyColorValue(string value)
-    {
-        if (ClipboardWriter.WriteText(value))
-        {
-            ClipboardService.Instance?.MarkOwnWrite();
-        }
     }
 
     /// <summary>正文区高度（Core 的 ClipLens 查表）；文本的 0 档先量标题在最窄的标题列里放不放得下。</summary>
@@ -3152,7 +3179,12 @@ public sealed partial class ClipboardPanel : UserControl
             }
 
             // 写这时按得动的那个键（mac）：搜索框空着是空格，有字时空格要打进框里，写 Ctrl+Y
-            items.Add(new PaletteItem(T("放大预览"), Glyphs.View, 1, () => ShowQuickLook(), Query.Length == 0 ? T("空格") : "Ctrl+Y"));
+            items.Add(new PaletteItem(T("放大预览"), Glyphs.View, 1, () =>
+            {
+                // 同按空格（mac：先选中这一条，再走同一个 toggleQuickLook）：记成在翻、链接卡去取预览
+                SelectWhere(entry => entry.Id == single.Id);
+                ToggleQuickLook();
+            }, Query.Length == 0 ? T("空格") : "Ctrl+Y"));
         }
         else if (CanPin && targets.Any(entry => PinText.CanPin(entry.Kind, entry.Text)))
         {

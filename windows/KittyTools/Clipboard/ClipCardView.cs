@@ -239,12 +239,12 @@ internal sealed partial class ClipCardView : Grid
         SetKeyHint(context.ShowsKeyHints);
 
         // 悬停 / 勾中的那层底（盖在纸上、不接点击）
-        _hover = new Border { CornerRadius = corner, IsHitTestVisible = false };
+        _hover = new Border { CornerRadius = corner, IsHitTestVisible = false, BackgroundTransition = ClipRowView.HoverFade() };
         SetRowSpan(_hover, 3);
         card.Children.Add(_hover);
 
-        // 多久前念长写法（mac accessibilityLabel 的相对时间）
-        AutomationProperties.SetName(this, $"{ClipRowView.TitleText(entry)}，{(hasNote ? entry.Note : Detail(entry))}，{ClipRowView.Relative(entry.CopiedAt)}");
+        // 类型、标题、来源（备注）、多久前、已收藏（mac 整张卡合着念）；多久前念长写法
+        AutomationProperties.SetName(this, $"{kind.Text}，{ClipRowView.TitleText(entry)}，{(hasNote ? entry.Note : Detail(entry))}，{ClipRowView.Relative(entry.CopiedAt)}{(entry.Favorite ? "，" + T("已收藏") : string.Empty)}");
         SetChecked(context.Multi ? false : null);
 
         // 色带取色放在最后：同一个程序算过的平均色是同步给回来的，TintAsync 当场就走到 SetChecked，那时勾选圈、悬停层得已经建好
@@ -340,7 +340,8 @@ internal sealed partial class ClipCardView : Grid
         }
         else
         {
-            _hover.Background = null;
+            // 透明的刷子、不是 null：淡进淡出要有东西可过渡
+            _hover.Background = new SolidColorBrush(Colors.Transparent);
         }
     }
 
@@ -528,7 +529,7 @@ internal sealed partial class ClipCardView : Grid
             thumbs.Children.Add(thumb);
             var name = new TextBlock
             {
-                Text = Path.GetFileName(path.TrimEnd('\\', '/')) is { Length: > 0 } fileName ? fileName : path,
+                Text = ClipRowView.FileName(path),
                 FontSize = Theme.Size.Body,
                 Foreground = new SolidColorBrush(ClipLensView.Ink),
                 TextTrimming = TextTrimming.CharacterEllipsis,

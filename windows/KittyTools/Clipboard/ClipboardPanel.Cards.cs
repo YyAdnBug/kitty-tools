@@ -73,11 +73,7 @@ public sealed partial class ClipboardPanel
             {
                 Background = ClipDialogHost.Dim(),
                 Visibility = Visibility.Collapsed,
-            };
-            _shelfScrim.Tapped += (_, args) =>
-            {
-                args.Handled = true;
-                _dialogs.Close();
+                Child = _dialogs.Scrim(),
             };
             _shelfMiddle = new StackPanel
             {

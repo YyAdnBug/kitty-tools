@@ -153,8 +153,9 @@ internal sealed partial class ClipRowView : Grid
                 VerticalAlignment = VerticalAlignment.Center,
                 CornerRadius = Theme.Corner("Kitty.Corner.Control"),
                 Background = Theme.Brush("Kitty.Fill.Control", Color.FromArgb(20, 128, 128, 128)),
-                Padding = new Thickness(6, 1, 6, 1),
-                Child = new TextBlock { Text = group, FontSize = Theme.Size.Caption, FontWeight = FontWeights.Medium },
+                Height = 16,
+                Padding = new Thickness(6, 0, 6, 0),
+                Child = new TextBlock { Text = group, FontSize = Theme.Size.Caption, FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center },
             });
         }
 
@@ -186,6 +187,7 @@ internal sealed partial class ClipRowView : Grid
 
         // 读屏照旧念全：「来源 · 多久前」（相对时间的长写法）
         AutomationProperties.SetName(this, $"{TitleText(entry)}，{(hasNote ? entry.Note : SpokenTrailing(entry))}");
+        BackgroundTransition = HoverFade();
         ApplyBackground();
     }
 
@@ -202,6 +204,10 @@ internal sealed partial class ClipRowView : Grid
     internal static bool NamesSource(ClipEntry entry, bool imageRows)
         => ClipLens.NamesSource(entry.Note, entry.SourceTitle, entry.Kind, entry.Form, imageRows && entry.Kind == ClipKind.Image,
             ClipIcons.HasAppIcon(entry.SourceExe));
+
+    /// <summary>悬停的底 0.10 秒淡进淡出（mac Style.Curve.hover），行和卡片共用；关了动画效果时直接换。</summary>
+    internal static BrushTransition? HoverFade()
+        => Motion.Reduced ? null : new BrushTransition { Duration = TimeSpan.FromSeconds(MotionCurves.FadeOutSeconds) };
 
     public void SetHovered(bool hovered)
     {
@@ -376,11 +382,14 @@ internal sealed partial class ClipRowView : Grid
 
     private static Brush Tertiary() => Theme.Brush("Kitty.Text.Tertiary", Color.FromArgb(140, 0, 0, 0));
 
+    /// <summary>路径的最后一段；盘根（D:\）没有最后一段，用整条路径。</summary>
+    internal static string FileName(string path) => System.IO.Path.GetFileName(path.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : path;
+
     /// <summary>行标题（同 mac ClipItem.title）。</summary>
     public static string TitleText(ClipEntry entry) => entry.Kind switch
     {
         ClipKind.Image => entry.Width > 0 ? T("图片 {0}×{1}", entry.Width, entry.Height) : T("图片"),
-        ClipKind.Files => string.Join("、", entry.Files.Select(file => System.IO.Path.GetFileName(file.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : file)),
+        ClipKind.Files => L10n.List(entry.Files.Select(FileName)),
         _ => ClipLens.TextTitle(entry.Text) is { Length: > 0 } title ? title : T("（空白）"),
     };
 
@@ -526,7 +535,7 @@ internal sealed partial class ClipRowView : Grid
         return days < 7 ? T("{0} 天前", days) : then.Date.Year == DateTime.Today.Year ? T("{0:M月d日}", then.Date) : T("{0:yyyy年M月d日}", then.Date);
     }
 
-    /// <summary>分组标题的日期（今天 / 昨天 / 10 月 26 日）。</summary>
+    /// <summary>分组标题的日期（今天 / 昨天 / 10月26日；写法同行右边的时间）。</summary>
     public static string DateLabel(long copiedAt)
     {
         var local = DateTimeOffset.FromUnixTimeMilliseconds(copiedAt).ToLocalTime().Date;
@@ -541,7 +550,7 @@ internal sealed partial class ClipRowView : Grid
             return T("昨天");
         }
 
-        return local.Year == today.Year ? T("{0:M 月 d 日}", local) : T("{0:yyyy 年 M 月 d 日}", local);
+        return local.Year == today.Year ? T("{0:M月d日}", local) : T("{0:yyyy年M月d日}", local);
     }
 
     /// <summary>分组按的那一天（本地零点的 ticks）：过了午夜只改标题不换组。</summary>

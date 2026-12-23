@@ -34,6 +34,12 @@ internal sealed partial class ClipDialogHost : Grid
     private Func<bool>? _canSave;
     private Button? _saveButton;
 
+    /// <summary>管理收藏夹开着时的那张列表。</summary>
+    private ClipGroupList? _groupList;
+
+    /// <summary>列表样式压暗整个列表区的那层上能点的一块（卡片样式的在面板那边，压着下面那排卡）。</summary>
+    private readonly Button _scrim;
+
     public ClipDialogHost()
     {
         Visibility = Visibility.Collapsed;
@@ -50,6 +56,8 @@ internal sealed partial class ClipDialogHost : Grid
         };
         _float.Children.Add(_shadow);
         _float.Children.Add(_card);
+        _scrim = Scrim();
+        Children.Add(_scrim);
         Children.Add(_float);
         // 卡的内容变高变矮（名字报错那一行出来、多一行关键词）：告诉面板重量一次（卡片样式的面板照它往上长，mac onCardHeight 一直量）
         _card.SizeChanged += (_, _) =>
@@ -61,14 +69,6 @@ internal sealed partial class ClipDialogHost : Grid
             }
         };
         SizeChanged += (_, _) => _shadow.Follow(_card);
-        // 点压暗的地方 = 取消（同点菜单外面）。
-        Tapped += (_, args) =>
-        {
-            if (ReferenceEquals(args.OriginalSource, this))
-            {
-                Close();
-            }
-        };
         AddHandler(KeyDownEvent, new KeyEventHandler(OnKeyDown), handledEventsToo: false);
     }
 
@@ -80,6 +80,25 @@ internal sealed partial class ClipDialogHost : Grid
 
     /// <summary>压暗的那一层（mac black 0.2）；卡片样式里压暗下面那排卡的也用它。</summary>
     internal static SolidColorBrush Dim() => new(Color.FromArgb(51, 0, 0, 0));
+
+    /// <summary>压暗层上撑满的一颗透明按钮：点哪里都是取消（同点菜单外面），读屏走得到、按得了（mac 压暗层就是一颗「关闭对话框」的按钮）。</summary>
+    internal Button Scrim()
+    {
+        var button = new Button
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            BorderThickness = new Thickness(0),
+            IsTabStop = false,
+        };
+        SettingsUi.Plain(button);
+        AutomationProperties.SetName(button, T("关闭对话框"));
+        button.Click += (_, _) => Close();
+        return button;
+    }
+
+    /// <summary>收藏夹在别处变了（底栏「撤销」、同步来的）：管理收藏夹开着就跟着换。</summary>
+    public void ReloadGroups() => _groupList?.Reload();
 
     /// <summary>
     /// 卡片样式（PLAN-v39，mac DialogOverlay cardWidth / above）：卡同列表面板里的宽（708）、居中，贴着顶栏上沿（面板往上长出来的那块）；
@@ -94,6 +113,7 @@ internal sealed partial class ClipDialogHost : Grid
         _card.Width = cards ? PanelMetrics.DefaultPanelWidth - 12 : double.NaN;
         _card.HorizontalAlignment = cards ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
         Background = cards ? null : Dim();
+        _scrim.Visibility = cards ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>开着的卡自然多高（连四周的 6）：卡片样式的面板往上长这么多。</summary>
@@ -165,6 +185,7 @@ internal sealed partial class ClipDialogHost : Grid
         _canSave = null;
         _saveButton = null;
         _confirmClear = null;
+        _groupList = null;
     }
 
     /// <summary>备注：单行，Enter 保存、Esc 取消、空着保存 = 清除。</summary>
@@ -479,6 +500,7 @@ internal sealed partial class ClipDialogHost : Grid
         var done = new Button { Content = T("完成"), Style = Theme.Style("AccentButtonStyle"), IsTabStop = false };
         done.Click += (_, _) => Close();
         Present(Title(T("管理收藏夹")), new[] { list, WithNameLimit(input, InputBox.Wrap(input)), error }, new[] { done }, beside: hints);
+        _groupList = list;
         Focus(input);
     }
 
@@ -539,6 +561,12 @@ internal sealed partial class ClipDialogHost : Grid
         var trailing = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         foreach (var button in buttons)
         {
+            // 都是胶囊：高 24、左右 11、按下缩到 0.97（mac BrandButtonStyle，旁边的「取消」一样高）
+            button.Height = 24;
+            button.MinHeight = 0;
+            button.Padding = new Thickness(11, 0, 11, 0);
+            button.CornerRadius = new CornerRadius(12);
+            Motion.PressScale(button);
             trailing.Children.Add(button);
         }
 

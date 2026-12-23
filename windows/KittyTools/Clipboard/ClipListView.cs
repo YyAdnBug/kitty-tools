@@ -271,8 +271,8 @@ internal sealed partial class ClipListView : Grid
         PlaceHighlight();
         if (lens is not null && curve != MotionCurve.Instant)
         {
-            // 透镜换内容：淡入 + 往下落 4（settle）。
-            Motion.Entrance(lens, MotionCurve.Settle, rise: -4);
+            // 透镜换内容：淡入 + 从下面升 4（mac lensTransition）；关了动画效果时当场换
+            Motion.Entrance(lens, MotionCurve.Snap, rise: 4);
         }
     }
 
