@@ -840,6 +840,22 @@ internal static class OverlayHost
         }
     }
 
+    /// <summary>长截图开始：固定着、压在选区上的面板先藏起来，拍完放回（CoveringWindows）；它的放大预览压着就收掉（同 mac，不放回）。</summary>
+    public static void StepAside(PixelBounds rect)
+    {
+        if (_window is not { IsVisible: true } window)
+        {
+            return;
+        }
+
+        CoveringWindows.StepAside(window, rect, () => window.IsVisible);
+        if (window.Clipboard?.QuickLookForProbe is ClipQuickLook card &&
+            (!window.AppWindow.IsVisible || CoveringWindows.Covers(card, rect)))
+        {
+            card.Hide();
+        }
+    }
+
     public static void SetClipboardQuery(string query) => _window?.SetClipboardQuery(query);
 
     /// <summary>

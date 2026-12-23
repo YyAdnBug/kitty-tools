@@ -154,6 +154,11 @@ internal static class ScrollingCapture
         }
 
         NoteDeck.Suspend(NoteDeck.Suspension.UnlessPinned);
+        // 压在选区上的自家浮层让开（会印进长图，还吃掉滚轮），Stop 里放回
+        NoteDeck.StepAside(rect);
+        NoteFloats.StepAside(rect);
+        OverlayHost.StepAside(rect);
+        TranslateHost.StepAside(rect);
         PinHost.StepAside(rect);
         _screen = screen;
         _rect = rect;
@@ -403,6 +408,8 @@ internal static class ScrollingCapture
         RecordingFrame.HideScrolling();
         ScrollPreviewPanel.Hide();
         PinHost.StepBack();
+        NoteDeck.StepBack();
+        CoveringWindows.StepBack();
         foreach (var (id, _, _) in SessionKeys)
         {
             PInvoke.UnregisterHotKey(HiddenWindow.Hwnd, id);

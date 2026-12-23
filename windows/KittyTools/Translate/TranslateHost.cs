@@ -299,6 +299,15 @@ internal static class TranslateHost
 
     public static void Hide(bool restoreForeground = false) => _window?.Hide(restoreForeground);
 
+    /// <summary>长截图开始：固定着、压在选区上的浮窗先藏起来，拍完放回（CoveringWindows）；正在翻译的照常翻完。</summary>
+    public static void StepAside(PixelBounds rect)
+    {
+        if (_window is { IsVisible: true } window)
+        {
+            CoveringWindows.StepAside(window, rect, () => window.IsVisible);
+        }
+    }
+
     public static void AuditAccessibility() => _window?.AuditAccessibility();
 
     /// <summary>启动 3 秒后预建翻译浮窗（第二版 §4.2）。</summary>
