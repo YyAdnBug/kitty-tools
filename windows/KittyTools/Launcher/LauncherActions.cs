@@ -241,7 +241,7 @@ internal static class LauncherActions
         items.Add(Item(new(Shortcuts, "快捷键速查表", "Keyboard Shortcuts", Glyphs.Keyboard, "shortcut")));
         items.Add(Item(new(About, "关于 Kitty Tools", "About Kitty Tools", Glyphs.Info, "general")));
         items.Add(Item(new(Update, "检查更新", "Check for Updates", Glyphs.Update, "general"),
-            display: UpdateService.OfferedVersion is { } available ? T("更新到 {0}", available) : null));
+            display: UpdateService.OfferedVersion is { } available ? UpdateTitle(available) : null));
         items.Add(Item(new(Quit, "退出 Kitty Tools", "Quit Kitty Tools", Glyphs.Shutdown, "general"), priority: 1));
         return items;
     }
@@ -450,10 +450,7 @@ internal static class LauncherActions
             case Update:
                 if (UpdateService.OfferedVersion is not null)
                 {
-                    if (!AutoUpdater.IsBusy)
-                    {
-                        _ = AutoUpdater.StartAsync();
-                    }
+                    RunUpdate();
                 }
                 else
                 {
@@ -491,6 +488,23 @@ internal static class LauncherActions
     /// </summary>
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Title, List<string> Names, List<string> Initials)> Terms =
         new(StringComparer.Ordinal);
+
+    /// <summary>有新版本时那一行和底栏那一枚写什么：「更新到 x」；这份程序原地换不了（装在写不进去的地方，mac Updater.obstacle）时「到发布页下载 x」。</summary>
+    public static string UpdateTitle(string version)
+        => AutoUpdater.Obstacle is null ? T("更新到 {0}", version) : T("到发布页下载 {0}", version);
+
+    /// <summary>点了它：换不了的直接开发布页。后台正下着也照点（不看 IsBusy）：StartAsync 自己认，把进度亮出来、下好就装。</summary>
+    public static void RunUpdate()
+    {
+        if (AutoUpdater.Obstacle is null)
+        {
+            _ = AutoUpdater.StartAsync();
+        }
+        else
+        {
+            UpdateService.OpenAvailable();
+        }
+    }
 
     /// <summary>
     /// 搜索中英都认（PLAN-v37 C，mac LauncherItem.action + searchTerms）：标题按界面语言（display 给了就用它，「更新到 x」），

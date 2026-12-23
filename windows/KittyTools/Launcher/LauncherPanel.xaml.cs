@@ -1040,14 +1040,17 @@ public sealed partial class LauncherPanel : UserControl
 
     // ---- 底栏
 
-    /// <summary>底栏的「更新到 x」（mac BarNotice 的更新那一枚：arrow.down.circle.fill + brandInk 字，plain 按钮）。</summary>
+    /// <summary>
+    /// 底栏的「更新到 x」（mac UpdateBarHint：arrow.down.circle.fill + brandInk 字，plain 按钮）；这份程序原地换不了时是「到发布页下载 x」，悬停写原因。
+    /// </summary>
     private Button UpdateLink(string version)
     {
+        var title = LauncherActions.UpdateTitle(version);
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         content.Children.Add(new FontIcon { Glyph = "\uE896", FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
         content.Children.Add(new TextBlock
         {
-            Text = T("更新到 {0}", version),
+            Text = title,
             FontSize = Theme.Size.Caption,
             VerticalAlignment = VerticalAlignment.Center,
         });
@@ -1072,12 +1075,11 @@ public sealed partial class LauncherPanel : UserControl
         button.Click += (_, _) =>
         {
             CloseRequested?.Invoke();
-            if (!AutoUpdater.IsBusy)
-            {
-                _ = AutoUpdater.StartAsync();
-            }
+            LauncherActions.RunUpdate();
         };
-        AutomationProperties.SetName(button, T("更新到 {0}", version));
+        ToolTipService.SetToolTip(button, AutoUpdater.Obstacle ?? T("有新版本：下载并安装 {0}，装好自动重新打开", version));
+        AutomationProperties.SetName(button, title);
+        AutomationProperties.SetHelpText(button, AutoUpdater.Obstacle ?? T("有新版本，下载安装后自动重新打开"));
         return button;
     }
 
