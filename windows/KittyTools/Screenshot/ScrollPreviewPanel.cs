@@ -8,11 +8,12 @@
 // 预览直接从 ScrollCanvas 的条带取样（不另外拷整张图），画布只在 UI 线程上变，随时能取（PLAN-v51 C1）。
 // R106 起照 mac（mac-whisker §6 长截图）：取样是按块平均的平滑取样（Core ScrollCanvas.Sample，只缩不放，长图比预览窄时由 Win2D 线性放大）；
 // 预览上下 18 DIP 渐隐；每拼上一段，预览撑满了的话像纸带一样把新的一截从长的那头推进来（0.2 s easeOut），长的那头闪一下品牌粉
-// （0.25 → 0、0.4 s，从那条边往里 24 DIP 渐隐，跟着纸带一起走）；高度数字变了的那几位滚过去（ScrollHeightReading）。
+// （0.25 → 0、0.4 s，从那条边往里 24 DIP 渐隐，跟着纸带一起走）；高度数字变了整串淡过去（ScrollHeightReading）。
+// 最多每 200 ms 重取一次（滚轮往回看 30 ms），没赶上的下一帧补，滑和闪只在真重取的那一次起（同 mac refreshPreview）。
 // 第一帧、往回看的时候、系统关了动画效果（同 mac 减弱动态效果）时不滑不闪。动画只是 Win2D 每帧按时间重画这块预览
 // （订 CompositionTarget.Rendering，滑完闪完就退订），截屏、拼接、对账都不动；时长和位移的算法在 Core 的 ScrollPreview。
-// 摆在选区右边，放不下放左边，都放不下贴选区里面；不抢焦点、不进 Alt+Tab，设「不进录屏」免得贴在选区里时被拍进去
-// （截图自检用 KITTY_HUD_CAPTURE=1 关掉）。
+// 摆在选区右边、和选区一样高，放不下放左边，都放不下放进选区右上角（ScrollPreview.PanelBounds），挡着内容时按住空的地方能拖开；
+// 不抢焦点、不进 Alt+Tab，设「不进录屏」免得放在选区里时被拍进去（截图自检用 KITTY_HUD_CAPTURE=1 关掉）。
 using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -35,8 +36,7 @@ namespace KittyTools;
 internal sealed partial class ScrollPreviewPanel
 {
     private const double WidthDip = 216;
-    private const double HeightDip = 430;
-    private const double GapDip = 12;
+    private const double GapDip = 10;
 
     /// <summary>真滚轮一格（120）在预览里算挪 16 DIP（同 mac）。</summary>
     private const double DipPerNotch = 16;
@@ -45,7 +45,7 @@ internal sealed partial class ScrollPreviewPanel
 
     private readonly Window _window;
     private readonly CanvasControl _preview;
-    private readonly ScrollHeightReading _reading = new() { Margin = new Thickness(0, 8, 0, 0) };
+    private readonly ScrollHeightReading _reading = new() { Margin = new Thickness(0, 6, 0, 0) };
     private readonly TextBlock _status;
     private readonly double _scale;
     private readonly ToggleButton[] _speeds;
@@ -71,8 +71,11 @@ internal sealed partial class ScrollPreviewPanel
     /// <summary>订着 CompositionTarget.Rendering（纸带在滑、接缝在闪时每帧重画预览）。</summary>
     private bool _ticking;
 
-    /// <summary>往回看 / 换大小时碰上正在拼、没取成（Render 提前返回）：下一次 Update 高没变也要重取。</summary>
+    /// <summary>该重取、还没取（离上次太近，或者面板还没排好）：下一次 Update 高没变也要重取。</summary>
     private bool _stale;
+
+    /// <summary>上次重取的时刻（Environment.TickCount64）。</summary>
+    private long _renderedAt;
 
     /// <summary>接缝闪光、上下渐隐的刷子：建一次、每帧只改端点和不透明度；画布换设备时（CreateResources）和 Hide 时放掉。</summary>
     private CanvasLinearGradientBrush? _seamBrush;
@@ -114,15 +117,6 @@ internal sealed partial class ScrollPreviewPanel
             Browse(delta * DipPerNotch / 120);
             e.Handled = true;
         };
-        _preview.DoubleTapped += (_, _) =>
-        {
-            if (_browseFrom is not null)
-            {
-                _browseFrom = null;
-                Render();
-                ScrollingCapture.Disarm();
-            }
-        };
         AutomationProperties.SetName(_preview, T("长截图预览：滚轮往回看，双击回到最新"));
 
         _status = new TextBlock
@@ -146,9 +140,12 @@ internal sealed partial class ScrollPreviewPanel
             Glyphs.Save, L10n.Id("shot.keyTip", "{0}（{1}）", T("存储到「{0}」", folder), "Ctrl+S"), T("存储"), width: 30);
         save.Click += (_, _) => ScrollingCapture.Complete(ScrollOutput.Save);
         var saveMenu = SelectionOverlayWindow.ToolbarButton(Glyphs.ChevronDown, T("存储到「{0}」/ 另存为…", folder), T("更多存储选项"), width: 14);
+        // 和存储贴着（mac 之间 0），小一号、次要色
+        saveMenu.Margin = new Thickness(-2, 0, 0, 0);
         if (saveMenu.Content is FontIcon chevron)
         {
             chevron.FontSize = 9;
+            chevron.Foreground = new SolidColorBrush(Theme.Shot.HudSecondaryLabel);
         }
 
         saveMenu.Click += (_, _) =>
@@ -164,27 +161,23 @@ internal sealed partial class ScrollPreviewPanel
         };
         var cancel = SelectionOverlayWindow.ToolbarButton(Glyphs.Close, T("取消（Esc）"), T("取消"));
         cancel.Click += (_, _) => ScrollingCapture.Cancel();
-        var done = new Button
-        {
-            Width = 28,
-            Height = 28,
-            Padding = new Thickness(0),
-            CornerRadius = new CornerRadius(14),
-            Background = new SolidColorBrush(Theme.BrandPink),
-            Foreground = new SolidColorBrush(Colors.White),
-            AllowFocusOnInteraction = false,
-            Content = new FontIcon { Glyph = Glyphs.Check, FontSize = 13 },
-            Margin = new Thickness(4, 0, 0, 0),
-        };
-        ToolTipService.SetToolTip(done, T("拷贝（Enter）"));
-        AutomationProperties.SetName(done, T("拷贝"));
+        var done = SelectionOverlayWindow.AccentCircleButton(
+            new FontIcon
+            {
+                Glyph = Glyphs.Check, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                Foreground = new SolidColorBrush(SelectionOverlayWindow.OnShotAccent),
+            },
+            T("拷贝（Enter）"), T("拷贝"));
+        // 主圆钮前隔 4（连着行里的 2）
+        done.Margin = new Thickness(2, 0, 0, 0);
         done.Click += (_, _) => ScrollingCapture.Complete();
         var buttons = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Spacing = 2,
             HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(0, 10, 0, 0),
+            // 这一排 200 宽，比内容宽多 4：两边各探进边距 2（同 mac），不然会被裁
+            Margin = new Thickness(-2, 6, -2, 0),
             Children = { _auto, annotate, BarSeparator(), save, saveMenu, BarSeparator(), cancel, done },
         };
         foreach (var child in buttons.Children)
@@ -210,12 +203,12 @@ internal sealed partial class ScrollPreviewPanel
         layout.Children.Add(statusBox);
         layout.Children.Add(buttons);
 
-        // 自动滚动的速度（REVIEW G2：一直在，手动滚时点 ▶ 转自动照这个速度）：三个一组的切换钮，点了不放手（总有一个选中）。
+        // 自动滚动的速度（REVIEW G2：一直在，手动滚时点 ▶ 转自动照这个速度）：一条槽里等宽的三段（mac 小号分段控件，选中那段是
+        // 中性色），点了不放手（总有一个选中）。
         _speeds = Array.Empty<ToggleButton>();
         if (speed is { } current)
         {
-            var row = new Grid { ColumnSpacing = 2, Margin = new Thickness(0, 10, 0, 0) };
-            ToolTipService.SetToolTip(row, T("自动滚动的速度"));
+            var row = new Grid();
             _speeds = new ToggleButton[SpeedChoices.Length];
             for (var index = 0; index < SpeedChoices.Length; index++)
             {
@@ -226,10 +219,17 @@ internal sealed partial class ScrollPreviewPanel
                 {
                     Content = title,
                     FontSize = 12,
-                    Padding = new Thickness(0, 3, 0, 4),
+                    Height = 20,
+                    MinWidth = 0,
+                    MinHeight = 0,
+                    Padding = new Thickness(0, 0, 0, 1),
+                    BorderThickness = new Thickness(0),
+                    CornerRadius = new CornerRadius(4),
                     HorizontalAlignment = HorizontalAlignment.Stretch,
+                    AllowFocusOnInteraction = false,
                     IsChecked = value == current,
                 };
+                SegmentLook(button);
                 AutomationProperties.SetName(button, T("自动滚动速度：{0}", title));
                 button.Click += (_, _) => SelectSpeed(value);
                 Grid.SetColumn(button, index);
@@ -237,28 +237,49 @@ internal sealed partial class ScrollPreviewPanel
                 _speeds[index] = button;
             }
 
-            Grid.SetRow(row, 3);
-            layout.Children.Add(row);
+            var slot = new Border
+            {
+                Child = row,
+                Padding = new Thickness(2),
+                CornerRadius = new CornerRadius(6),
+                Background = new SolidColorBrush(Theme.Shot.ChipFill),
+                Margin = new Thickness(0, 6, 0, 0),
+            };
+            ToolTipService.SetToolTip(slot, T("自动滚动的速度"));
+            Grid.SetRow(slot, 3);
+            layout.Children.Add(slot);
         }
 
         // 永远深色（同 mac 的长截图 HUD）：圆角、阴影、发丝线由 DWM 画（HudFrame）。
-        _window.Content = new Border
+        var body = new Border
         {
             RequestedTheme = ElementTheme.Dark,
             Background = new SolidColorBrush(Theme.Shot.HudBackground),
             Padding = new Thickness(10),
             Child = layout,
         };
+        HudFrame.EnableDrag(_window, body);
+        // 双击预览回到最新。挂在整块上、按位置认：能拖的那块按下时就把指针收走了，只挂在预览上可能收不到
+        body.DoubleTapped += (_, e) =>
+        {
+            var at = e.GetPosition(_preview);
+            if (_browseFrom is not null && at.X >= 0 && at.Y >= 0 && at.X < _preview.ActualWidth && at.Y < _preview.ActualHeight)
+            {
+                _browseFrom = null;
+                Render();
+                ScrollingCapture.Disarm();
+            }
+        };
+        _window.Content = body;
 
         var display = Displays.AtPoint(region.Left + region.Width / 2, region.Top + region.Height / 2);
         _scale = display.Scale <= 0 ? 1 : display.Scale;
         var gap = MonitorLayout.Pixels(GapDip, _scale);
         var width = MonitorLayout.Pixels(WidthDip, _scale);
-        var height = Math.Min(MonitorLayout.Pixels(HeightDip, _scale), display.Work.Bottom - display.Work.Top - 2 * gap);
-        var (x, y) = ScrollPreview.PanelOrigin(
-            region.Left, region.Top, region.Right,
+        var (x, y, height) = ScrollPreview.PanelBounds(
+            region.Left, region.Top, region.Right, region.Bottom,
             display.Work.Left, display.Work.Top, display.Work.Right, display.Work.Bottom,
-            width, height, gap);
+            width, gap, _scale);
         _window.AppWindow.MoveAndResize(HudFrame.WithFrame(_window, new RectInt32(x, y, width, height)));
         _window.AppWindow.Show(false);
         if (Environment.GetEnvironmentVariable("KITTY_HUD_CAPTURE") != "1")
@@ -285,8 +306,8 @@ internal sealed partial class ScrollPreviewPanel
     /// <summary>正在预览上往回看（没跟着最新那头）。</summary>
     public static bool Browsing => _instance?._browseFrom is not null;
 
-    /// <summary>拼完一拍以后：换预览。</summary>
-    public static void Update(ScrollCanvas canvas)
+    /// <summary>拼完一拍以后：换读数和预览。force：截不到停住时，欠着的那一次不等了（同 mac）。</summary>
+    public static void Update(ScrollCanvas canvas, bool force = false)
     {
         if (_instance is not { } panel)
         {
@@ -306,10 +327,7 @@ internal sealed partial class ScrollPreviewPanel
         panel._browseFrom += panel._top - canvas.Top;
         panel._top = canvas.Top;
         panel._reading.Show(canvas.Width, canvas.Height);
-        // 新拼上多少（纸带推多远）按两次预览之间长图长了多少算；第一帧不算。
-        var fresh = panel._previewedHeight == 0 ? 0 : canvas.Height - panel._previewedHeight;
-        panel._previewedHeight = canvas.Height;
-        panel.Render(fresh);
+        panel.RenderAfter(force ? 0 : 200);
     }
 
     /// <summary>(x, y)（物理像素）落在面板上、或离面板 marginDip 以内（自动滚动时光标在这里先不发滚轮）。</summary>
@@ -327,15 +345,35 @@ internal sealed partial class ScrollPreviewPanel
             y >= position.Y - margin && y < position.Y + size.Height + margin;
     }
 
-    /// <summary>按钮行里的竖线（同截图工具栏）。</summary>
+    /// <summary>按钮行里的竖线（同截图工具栏，两边各 4，连着行里的 2 是 6）。</summary>
     private static Border BarSeparator() => new()
     {
         Width = 1,
         Height = 18,
-        Margin = new Thickness(3, 0, 3, 0),
+        Margin = new Thickness(4, 0, 4, 0),
         VerticalAlignment = VerticalAlignment.Center,
-        Background = new SolidColorBrush(ColorHelper.FromArgb(46, 255, 255, 255)),
+        Background = new SolidColorBrush(Theme.Shot.HudSeparator),
     };
+
+    /// <summary>速度那三段的颜色：没选中透明、指上去淡淡一层，选中是中性的一块，字都一样浓。</summary>
+    private static void SegmentLook(ToggleButton button)
+    {
+        var clear = new SolidColorBrush(Colors.Transparent);
+        var hover = new SolidColorBrush(Theme.Shot.ChipFill);
+        var chosen = new SolidColorBrush(Theme.Shot.HudSelectedFill);
+        var ink = new SolidColorBrush(Theme.Shot.HudLabel);
+        button.Background = clear;
+        button.Foreground = ink;
+        foreach (var state in new[] { string.Empty, "PointerOver", "Pressed" })
+        {
+            button.Resources["ToggleButtonBackground" + state] = state.Length == 0 ? clear : hover;
+            button.Resources["ToggleButtonBackgroundChecked" + state] = chosen;
+            button.Resources["ToggleButtonForeground" + state] = ink;
+            button.Resources["ToggleButtonForegroundChecked" + state] = ink;
+            button.Resources["ToggleButtonBorderBrush" + state] = clear;
+            button.Resources["ToggleButtonBorderBrushChecked" + state] = clear;
+        }
+    }
 
     /// <summary>▶ / ⏸ 跟着自动滚动开没开（ScrollingCapture 开关自动滚动时调）。</summary>
     public static void SyncAuto()
@@ -350,7 +388,7 @@ internal sealed partial class ScrollPreviewPanel
         {
             icon.Glyph = on ? Glyphs.Pause : Glyphs.Play;
             // 自动滚动开着时钮是品牌粉（mac autoButton.contentTintColor = Shot.accent）。
-            icon.Foreground = new SolidColorBrush(on ? Theme.Shot.Accent : Theme.Shot.HudTextMuted);
+            icon.Foreground = new SolidColorBrush(on ? Theme.Shot.Accent : Theme.Shot.HudLabel);
         }
 
         // 悬停提示一直是「自动滚动（空格）」（同 mac），读屏的名字跟着换
@@ -501,31 +539,42 @@ internal sealed partial class ScrollPreviewPanel
 
     private void Browse(double dips)
     {
-        var (_, _, height, visible) = _shown;
-        if (_canvas is null || height <= 0 || _preview.ActualWidth <= 0)
+        if (_canvas is not { } canvas || _shown.Visible <= 0 || _preview.ActualWidth <= 0)
         {
             return;
         }
 
         // 预览里 1 DIP 是长图的几行。
-        var rows = dips * _canvas.Width / _preview.ActualWidth;
-        var next = ScrollPreview.Browse(_browseFrom, rows, height, visible, _growingUp);
+        var rows = dips * canvas.Width / _preview.ActualWidth;
+        var next = ScrollPreview.Browse(_browseFrom, rows, canvas.Height, _shown.Visible, _growingUp);
         if (next == _browseFrom)
         {
             return;
         }
 
         _browseFrom = next;
-        Render();
+        RenderAfter(30);
         // 重取时看到最新那头会回到跟随：状态行在这之后重算（顺带解除 Esc 的上膛，同 mac）
         ScrollingCapture.Disarm();
     }
 
+    /// <summary>离上次重取满 milliseconds 才重取（要缩放一大块像素）；没到就欠着，下一帧 Update 补。</summary>
+    private void RenderAfter(int milliseconds)
+    {
+        if (Environment.TickCount64 - _renderedAt >= milliseconds)
+        {
+            Render();
+        }
+        else
+        {
+            _stale = true;
+        }
+    }
+
     /// <summary>
-    /// 按现在看的位置重取预览；面板还没排好时先不取（下一次 Update 会再来）。
-    /// grown：这次比上次预览新拼上了多少行（Update 里给，别的时候 0）：大于 0 时纸带滑、接缝闪（StartMotion）。
+    /// 按现在看的位置重取预览；面板还没排好时先不取（下一次 Update 会再来）。比上次预览新拼上了几行时纸带滑、接缝闪（StartMotion）。
     /// </summary>
-    private void Render(int grown = 0)
+    private void Render()
     {
         var width = (int)Math.Round(_preview.ActualWidth * _scale);
         var box = (int)Math.Round(_preview.ActualHeight * _scale);
@@ -536,6 +585,10 @@ internal sealed partial class ScrollPreviewPanel
         }
 
         _stale = false;
+        _renderedAt = Environment.TickCount64;
+        // 新拼上多少（纸带推多远）按两次预览之间长图长了多少算；第一帧不算。
+        var grown = _previewedHeight == 0 ? 0 : canvas.Height - _previewedHeight;
+        _previewedHeight = canvas.Height;
 
         var visible = (int)((long)box * canvas.Width / width);
         var (start, count) = ScrollPreview.Range(canvas.Height, visible, _browseFrom, _growingUp);
@@ -642,7 +695,8 @@ internal sealed partial class ScrollPreviewPanel
     private void OnDraw(CanvasControl sender, CanvasDrawEventArgs args)
     {
         var ds = args.DrawingSession;
-        ds.Clear(ColorHelper.FromArgb(255, 44, 44, 44));
+        // 面板的底（32）上叠一层 ChipFill（白 0.08）
+        ds.Clear(ColorHelper.FromArgb(255, 50, 50, 50));
         if (_bitmap is null && _pending is { } pending)
         {
             // 屏幕 DC 拷出来的 alpha 不可靠：不看 alpha。
@@ -700,7 +754,7 @@ internal sealed partial class ScrollPreviewPanel
         {
             ds.FillRoundedRectangle(
                 new Windows.Foundation.Rect(width - 6, 2 + scrubber.Top, 3, scrubber.Height), 1.5f, 1.5f,
-                ColorHelper.FromArgb(166, 255, 255, 255));
+                Theme.Shot.HudSecondaryLabel);
         }
     }
 

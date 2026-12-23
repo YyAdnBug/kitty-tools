@@ -581,6 +581,11 @@ internal static class ScrollingCapture
         }
 
         UpdateStatus();
+        if (_canvas is { } canvas)
+        {
+            ScrollPreviewPanel.Update(canvas, force: true);
+        }
+
         if (_timer is { } timer)
         {
             timer.Stop();
