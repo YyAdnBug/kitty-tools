@@ -235,8 +235,10 @@ mac 的规矩（whisker「动效」）：**面板整块只淡入**（0.12 s，�
 | 放大镜 | 0.7 | 靠指针那个角 | pop | 同上 | 截图块做（PLAN-v50），另见下 |
 | 截图卡、晾衣绳的「已拷贝 ✓」角标 | 0.4 | 正中 | pop | `ScreenshotCard`、`ClotheslineCard` | 已有 |
 | GIF 转好的卡 | 0.85 | 正中 | pop | `ScreenshotCard` | 不做：卡片是一扇真窗口，里面的东西从 0.85 长大会露出四边的底 |
-| 晾衣绳卡上的一排按钮 | 0.6 | 右上 | glide | `ClotheslineCard` | 已有 |
+| 晾衣绳卡上的一排按钮 | 0.6 | 正中 | glide | `ClotheslineCard` | 已有 |
 | 录制红点 / 倒数数字 | 0.3 / 0.85 | 正中 | pop | `Recording/HudParts.cs` | 已有 |
+| 录屏里的点按圈 | 0.5；松开时另有一圈涟漪扩出去 | 正中 | pop | `Recording/RecordingEffects.cs` | 录制块做（PLAN-v52） |
+| 录屏里的按键胶囊 | 0.9，同时淡入 | 正中 | pop | 同上 | 同上 |
 | 钉图 | 1.04 → 1（超过半屏的只淡入）；关掉缩到 0.92、0.16 s 淡出 | 正中 | 0.35 / 0.25 的弹簧，连窗口一起 | `PinWindow` | 只缩窗口里的图、不回弹（窗口的边和阴影是 DWM 画的，逐帧改大小跟不上）；关掉直接没（不透明的窗口淡不了） |
 | ⌘Y 放大预览 | 从透镜的位置长到整张、缩回去 | | islandGrow | `ClipQuickLook` | 不做，照旧淡入 + 落 8：同样是真窗口，逐帧改大小跟不上 |
 | 便签打开、纸条落进药丸、任务方框 | 0.97 / 0.3 / 0.85 | 各自的 | glide / pop / pop | `Notes/NoteMotion.cs` | 已有 |
@@ -252,7 +254,7 @@ mac 的右键菜单（SwiftUI `contextMenu`、`NSMenu.of`）**不带符号、不
 |---|---|---|---|
 | 菜单栏图标 | 有 | 有 | 托盘菜单，照旧（E5） |
 | 剪贴板一条（列表、卡片） | 没有 | 没有 | `ClipboardPanel` `ContextMenu`：去图标；打勾的项用系统的勾 |
-| 剪贴板筛选、收藏夹 | 没有 | 没有 | 同上 |
+| 剪贴板筛选、收藏夹 | 没有 | 没有 | Windows 点开的是 `ClipPalette`，没有右键菜单；「管理收藏夹」那张列表的右键是剪贴板块的 `ClipGroupList` |
 | 启动器一行 | 没有 | 没有 | `LauncherPanel`：去图标；点的是勾着的行给整批那一份（`contextActions`），原来只对着这一行 |
 | 翻译历史一条 | 没有 | 没有 | 已经没有 |
 | 便签屏幕边：药丸、标签列空白处、「+」（`edgeItems`） | **有**，家族色（新建便签、全部便签是便签黄，设置…是灰） | 没有 | `NoteDeckWindows.ShowEdgeMenu`：留着，字形换成功能图标、染家族色 |
