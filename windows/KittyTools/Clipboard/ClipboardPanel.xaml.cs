@@ -1921,8 +1921,8 @@ public sealed partial class ClipboardPanel : UserControl
                 e.Handled = true;
                 OpenFilterPalette();
                 break;
-            case VirtualKey.Right when _wasAtEnd && SelectedEntry is not null:
-                // 光标在搜索词末尾（或搜索为空）且有选中项：→ 打开 Ctrl+K（mac）。
+            case VirtualKey.Right when !control && !shift && _wasAtEnd && SelectedEntry is not null:
+                // 光标在搜索词末尾（或搜索为空）且有选中项：→ 打开 Ctrl+K（mac moveRight，只认不带修饰键的：Ctrl+→ 是按词跳）。
                 e.Handled = true;
                 OpenActionPalette();
                 break;
