@@ -66,7 +66,7 @@ internal static class HudParts
 
     /// <summary>
     /// HUD 钮的皮（PLAN-v43，mac HUD 皮肤：浅色主题下也是深色的悬停底）：平时透明，悬停、按着 white 0.10（高对比度 0.20，mac HUD.hoverFill），
-    /// 字白色；按下缩到 0.90（mac 按下 0.90）。圆钮（● ■）也套这一层。
+    /// 字白色；按下 0.12 秒缩到 0.90，系统关了动画效果时不缩（mac BarButton）。圆钮（● ■）也套这一层。
     /// </summary>
     public static void Skin(Button button)
     {
@@ -83,14 +83,7 @@ internal static class HudParts
         button.Resources["ButtonBorderBrush"] = clear;
         button.Resources["ButtonBorderBrushPointerOver"] = clear;
         button.Resources["ButtonBorderBrushPressed"] = clear;
-        var scale = new ScaleTransform { ScaleX = 1, ScaleY = 1 };
-        button.RenderTransform = scale;
-        button.RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5);
-        // 按钮自己吃掉按下：要连已经处理过的一起听
-        button.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => scale.ScaleX = scale.ScaleY = 0.9), true);
-        button.AddHandler(UIElement.PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => scale.ScaleX = scale.ScaleY = 1), true);
-        button.AddHandler(UIElement.PointerCaptureLostEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => scale.ScaleX = scale.ScaleY = 1), true);
-        button.PointerExited += (_, _) => scale.ScaleX = scale.ScaleY = 1;
+        Motion.PressScale(button, 0.90f, MotionCurves.FadeInSeconds);
     }
 
     /// <summary>换图标钮的图形和颜色（⏸ ↔ ▶、✕ 上膛变危险色）；图形换了的淡入（mac .replace 过渡）。</summary>
@@ -101,17 +94,20 @@ internal static class HudParts
             if (icon.Glyph != glyph)
             {
                 icon.Glyph = glyph;
-                Motion.FadeIn(icon, MotionCurves.FadeInSeconds);
+                // ▶ 的重心偏左，换成它时整个往右挪 1（mac opticalOffset）；图标是居中的，只加左边距的话只挪一半
+                icon.Margin = glyph == Glyphs.Play ? new Thickness(1, 0, -1, 0) : new Thickness(0);
+                Motion.FadeIn(icon, MotionCurves.CrossfadeSeconds);
             }
 
             icon.Foreground = new SolidColorBrush(color);
         }
     }
 
+    /// <summary>悬停提示和读屏名字；名字带第二行的（摄像头、蓝牙麦克风）念成一句。</summary>
     public static void Describe(FrameworkElement element, string tooltip, string name)
     {
         ToolTipService.SetToolTip(element, tooltip);
-        AutomationProperties.SetName(element, name);
+        AutomationProperties.SetName(element, name.Replace("\n", SelectionAnnouncement.Comma, StringComparison.Ordinal));
     }
 
     /// <summary>■ 停止：28 的强调色实心圆 + 圆角方块（mac stop.fill；颜色是 Shot.onAccent：黄、橙、绿的强调色上是黑的）。</summary>
@@ -190,7 +186,7 @@ internal static class HudParts
         /// <summary>上一次摆成的样子（null = 还没摆过）：状态没变不重开呼吸（录音条每 125 ms 刷一次）。</summary>
         private bool? _shownPaused;
 
-        /// <summary>录着（红点呼吸）还是暂停着（暂停记号、不动）；换的时候换上来的那个淡入（mac 换符号淡变）。</summary>
+        /// <summary>录着（红点呼吸）还是暂停着（暂停记号、不动）；换的时候整格淡入（mac 换符号淡变；红点自己的透明度归呼吸管）。</summary>
         public void Show(bool paused)
         {
             if (_shownPaused == paused)
@@ -204,7 +200,7 @@ internal static class HudParts
             _paused.Visibility = paused ? Visibility.Visible : Visibility.Collapsed;
             if (!first)
             {
-                Motion.FadeIn(paused ? _paused : _dot, MotionCurves.FadeInSeconds);
+                Motion.FadeIn(View, MotionCurves.CrossfadeSeconds);
             }
 
             Breathe(_dot, !paused);

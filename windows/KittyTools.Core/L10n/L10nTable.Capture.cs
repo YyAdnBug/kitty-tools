@@ -350,7 +350,6 @@ public static partial class L10nTable
         ("不带声音，最长 1 分钟", "No sound, up to 1 minute"),
         ("GIF 没有声音", "GIFs don’t have sound"),
         ("GIF 最长 1 分钟，已自动停止", "Stopped automatically: GIFs can be up to 1 minute long"),
-        ("开始录屏，录成 GIF", "Screen recording started, recording as GIF"),
         ("修剪…", "Trim…"),
         ("修剪", "Trim"),
         ("修剪「{0}」", "Trim “{0}”"),
@@ -376,5 +375,6 @@ public static partial class L10nTable
         ("在 设置 › 隐私和安全性 › 相机 里允许后再打开", "Allow it in Settings › Privacy & security › Camera, then turn it on again"),
         ("在 设置 › 隐私和安全性 › 相机 里打开「允许桌面应用访问你的相机」", "Turn on “Let desktop apps access your camera” in Settings › Privacy & security › Camera"),
         ("录下的还在，下次打开 Kitty Tools 时再存一次", "What you recorded is still there. Kitty Tools tries to save it again the next time it opens."),
+        ("这段录音不带系统声音", "This audio recording won’t include system audio"),
     ];
 }

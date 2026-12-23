@@ -322,7 +322,7 @@ internal static partial class UiSnapshotProbe
             rects.Add("audio-recording " + RectOf(AudioHud.HandleForProbe));
             await WindowShot.SaveAsync(AudioHud.HandleForProbe, Path.Combine(directory, "shot-audio-recording.png"));
             AudioHud.Hide();
-            AudioHud.Show("没录上麦克风");
+            AudioHud.Show();
             await Task.Delay(500);
             rects.Add("audio-hint " + RectOf(AudioHud.HandleForProbe));
             await WindowShot.SaveAsync(AudioHud.HandleForProbe, Path.Combine(directory, "shot-audio-hint.png"));

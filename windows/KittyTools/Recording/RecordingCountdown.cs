@@ -41,6 +41,12 @@ internal static class RecordingCountdown
             return;
         }
 
+        // 待录着的录音条这时就收（mac 确认选区那一刻）：录整屏时倒数条也在屏幕底部正中，会叠在一起
+        if (AudioHost.IsArmed)
+        {
+            AudioHost.Stop();
+        }
+
         _region = region;
         _window = window;
         _screen = ScreenOf(region);

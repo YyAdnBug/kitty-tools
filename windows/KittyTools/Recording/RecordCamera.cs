@@ -101,6 +101,8 @@ internal static class RecordCamera
         CameraBubble.DisplaysChanged = OnDropped;
         CameraBubble.DisplayPower = OnDisplayPower;
         CameraBubble.Show(_moved ? CameraBubble.Frame : DefaultFrame(), scale);
+        // 正在开的时候开始截图的：小窗这会儿才建出来，补上不接鼠标
+        CameraBubble.SetPassive(_passive);
         _ = OpenAsync();
         Changed?.Invoke();
     }

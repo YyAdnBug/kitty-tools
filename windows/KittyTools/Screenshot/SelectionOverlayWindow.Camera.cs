@@ -2,12 +2,11 @@
 // 录制条上「摄像头」那颗的图、点小窗的 ✕ 时它跟着变回关、录制条此刻该在的位置（小窗让开它）。小窗什么时候出来、跟着选区走在 ScreenshotSession.Camera.cs。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
+using KittyTools.Ui;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Shapes;
-using Windows.UI;
 
 namespace KittyTools;
 
@@ -71,39 +70,27 @@ internal sealed partial class SelectionOverlayWindow
     }
 
     /// <summary>
-    /// 「摄像头」的图（mac video.fill / video.slash.fill）：开 = 强调色的摄像机；关 = 栏上字色的摄像机压一道斜线（两套图标字体里都没有带斜线的，
-    /// 自己画：左上到右下，两边各切出一条栏的底色的缝）——两态换形状，不只换颜色。录制条和录制控制条共用。
+    /// 「摄像头」的图（mac video.fill / video.slash.fill）：开 = 强调色的摄像机；关 = 栏上字色的，多一道左上到右下的斜线——两态换形状，不只换颜色。
+    /// 两套图标字体里都没有带斜线的，两态都自己画，机身和镜头是同一副，换的时候不跳。录制条和录制控制条共用。
     /// </summary>
     internal static FrameworkElement CameraMark(bool on)
     {
-        var camera = new FontIcon
+        // 16 × 16 的框：机身 10 × 10 落在整像素上（100% 也利落）、镜头隔 1。关着的机身沿斜线切成两半，斜线两边各空出 1.1——
+        // 真的空着，底下是什么颜色（栏、悬停底）都透得出来
+        const string lens = "M12 6.4L14.3 4.4C15.05 3.75 16 4.1 16 5L16 11C16 11.9 15.05 12.25 14.3 11.6L12 9.6Z";
+        const string whole = "M3.2 3L8.8 3C10.02 3 11 3.98 11 5.2L11 10.8C11 12.02 10.02 13 8.8 13L3.2 13C1.98 13 1 12.02 1 10.8L1 5.2C1 3.98 1.98 3 3.2 3Z";
+        const string halves =
+            "M3.47 3L8.8 3C10.02 3 11 3.98 11 5.2L11 10.53Z " +
+            "M1 5.47L8.53 13L3.2 13C1.98 13 1 12.02 1 10.8Z";
+        const string slash =
+            "M1.16 2.24L11.76 12.84C12.01 13.09 12.01 13.51 11.76 13.76C11.51 14.01 11.09 14.01 10.84 13.76L0.24 3.16C0 2.91 0 2.49 0.24 2.24C0.49 1.99 0.91 1.99 1.16 2.24Z";
+        return new Microsoft.UI.Xaml.Shapes.Path
         {
-            Glyph = Glyphs.VideoFilled,
-            FontSize = 16,
-            Foreground = new SolidColorBrush(on ? Accent : Theme.Shot.HudLabel),
-        };
-        if (on)
-        {
-            return camera;
-        }
-
-        static Line Slash(Color color, double thickness) => new()
-        {
-            X1 = 2.5,
-            Y1 = 2.5,
-            X2 = 13.5,
-            Y2 = 13.5,
-            Stroke = new SolidColorBrush(color),
-            StrokeThickness = thickness,
-            StrokeStartLineCap = PenLineCap.Round,
-            StrokeEndLineCap = PenLineCap.Round,
-        };
-
-        return new Grid
-        {
+            Data = KindTile.Geometry(on ? $"F1 {whole} {lens}" : $"F1 {halves} {slash} {lens}"),
+            Fill = new SolidColorBrush(on ? Accent : Theme.Shot.HudLabel),
             Width = 16,
             Height = 16,
-            Children = { camera, Slash(Theme.Shot.HudBackground, 3.6), Slash(Theme.Shot.HudLabel, 1.3) },
+            Stretch = Stretch.None,
         };
     }
 }

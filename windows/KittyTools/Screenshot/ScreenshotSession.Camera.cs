@@ -65,11 +65,12 @@ internal sealed partial class ScreenshotSession
     }
 
     /// <summary>
-    /// 遮罩都出来了（ShowOverlays）：录着屏截图时小窗不接鼠标；哪扇遮罩拿了前台都会盖到小窗上面，再提回来（mac 小窗的层级本来就比遮罩高）。
+    /// 遮罩都出来了（ShowOverlays）：录着屏截图时小窗不接鼠标（摄像头还在开、小窗没出来的也先说好）；哪扇遮罩拿了前台都会盖到小窗上面，
+    /// 再提回来（mac 小窗的层级本来就比遮罩高）。
     /// </summary>
     private void CameraOverlaysShown()
     {
-        if (Mode != ScreenshotMode.Record && RecordCamera.IsShown)
+        if (Mode != ScreenshotMode.Record && (RecordCamera.IsShown || RecordCamera.IsOpening))
         {
             _cameraPassive = true;
             RecordCamera.SetPassive(true);

@@ -28,8 +28,6 @@ internal static class AudioHost
 
     public static bool IsPaused => _recorder?.IsPaused == true;
 
-    public static float Level => _recorder?.Level ?? -90;
-
     /// <summary>麦克风那一路开录以来最大的振幅（「没听到声音」只看它，PLAN-v11 C6）。</summary>
     public static float MicrophonePeak => _recorder?.MicrophonePeak ?? 0;
 
@@ -40,8 +38,8 @@ internal static class AudioHost
 
     public static event Action? Changed;
 
-    /// <summary>录这一路有没有麦克风（「没听到声音」只在有麦克风时提示，同 mac）。</summary>
-    public static bool RecordsMicrophone => _recorder?.RecordsMicrophone == true;
+    /// <summary>麦克风真的在录（选了、也打开了；「没听到声音」只在这时提示，同 mac listens）。</summary>
+    public static bool RecordsMicrophone => _recorder is { RecordsMicrophone: true, MicrophoneDenied: false };
 
     /// <summary>录这一路有没有系统声音（只录麦克风时锁屏照录，R11）。</summary>
     public static bool RecordsSystemAudio => _recorder?.RecordsSystemAudio == true;
@@ -231,7 +229,7 @@ internal static class AudioHost
         _pausedTotal = 0;
         Log.Info("audio.begin");
         WatchDisk(recorder);
-        AudioHud.Show(note);
+        AudioHud.Show();
         if (recorder.RecordsMicrophone && !recorder.MicrophoneDenied)
         {
             _ = ShowMicrophoneAsync(recorder, recorder.FellBack ? null : device);
@@ -241,9 +239,14 @@ internal static class AudioHost
         {
             NoticeHost.Show(T("选的麦克风不在"), AudioCaptureSet.MicrophoneFallbackText, NoticeTone.Warning);
         }
+        else if (fellBack || recorder.MicrophoneDenied)
+        {
+            NoticeHost.Show(T("这段录音不带麦克风"), note ?? string.Empty, NoticeTone.Warning, NoticeActions.SystemSettings("ms-settings:privacy-microphone"));
+        }
         else if (!string.IsNullOrEmpty(note))
         {
-            NoticeHost.Show(T("这段录音不带麦克风"), note, NoticeTone.Warning, NoticeActions.SystemSettings("ms-settings:privacy-microphone"));
+            // 「两者」里系统声音没打开：控制条上不写，只在这里说，别说成麦克风
+            NoticeHost.Show(T("这段录音不带系统声音"), note, NoticeTone.Warning);
         }
 
         Changed?.Invoke();

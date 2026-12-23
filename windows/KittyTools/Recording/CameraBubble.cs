@@ -68,6 +68,9 @@ internal static unsafe partial class CameraBubble
     private static double _scale = 1;
     private static bool _placePending;
 
+    /// <summary>画面那边占着锁、当时没换上的位置和大小：下一次画之前先换上（PublishGate 护着）。</summary>
+    private static (PixelRect Frame, double Scale)? _late;
+
     private static CanvasRenderTarget? _canvas;
     private static CanvasBitmap? _image;
     private static bool _symbol;
@@ -143,6 +146,11 @@ internal static unsafe partial class CameraBubble
 
     private static void Put(PixelRect frame, double scale)
     {
+        lock (PublishGate)
+        {
+            _late = null;
+        }
+
         if (_hwnd == IntPtr.Zero || (frame == _frame && Math.Abs(scale - _scale) < 0.001))
         {
             return;
@@ -161,6 +169,14 @@ internal static unsafe partial class CameraBubble
             _scale = scale <= 0 ? 1 : scale;
             _placePending = true;
             Monitor.Exit(Gate);
+        }
+        else
+        {
+            // 显卡卡住了、那边一帧画了 100 毫秒还没完：记下来，不然选区不变就没人再叫一次（第一次露出来碰上的话小窗一直看不见）
+            lock (PublishGate)
+            {
+                _late = (frame, scale <= 0 ? 1 : scale);
+            }
         }
 
         if (_visible)
@@ -246,6 +262,7 @@ internal static unsafe partial class CameraBubble
         {
             _published = null;
             _publishedSide = 0;
+            _late = null;
         }
 
         _passive = false;
@@ -477,6 +494,15 @@ internal static unsafe partial class CameraBubble
 
         try
         {
+            lock (PublishGate)
+            {
+                if (_late is { } late)
+                {
+                    (_frame, _scale) = late;
+                    (_late, _placePending) = (null, true);
+                }
+            }
+
             if (_hwnd == IntPtr.Zero || _frame.Width <= 0)
             {
                 return;

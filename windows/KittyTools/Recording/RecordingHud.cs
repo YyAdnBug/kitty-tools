@@ -88,8 +88,9 @@ internal sealed partial class RecordingHud
     /// <summary>摄像头那颗上一次画的是开还是关（换了才换图、淡入）。</summary>
     private bool? _cameraOn;
     private DispatcherQueueTimer? _tick;
+    /// <summary>✕ 点过一下、还红着；2 秒没再点由 _disarm 恢复。</summary>
     private bool _armed;
-    private long _armedAt;
+    private DispatcherQueueTimer? _disarm;
     private string? _lastNote;
     /// <summary>不倒数时 HUD 一出来 ■ 就落在刚点过的 ● 上：这一刻之前不认 ■（mac ignoresStop；快捷键、托盘照常停）。</summary>
     private long _ignoreStopUntil;
@@ -106,14 +107,16 @@ internal sealed partial class RecordingHud
             Foreground = new SolidColorBrush(HudParts.Text),
             FontSize = 22,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            VerticalAlignment = VerticalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Bottom,
         };
         var countdownLabel = new TextBlock
         {
             Text = T("秒后开始"),
             Foreground = new SolidColorBrush(HudParts.Secondary),
             FontSize = 12,
-            VerticalAlignment = VerticalAlignment.Center,
+            // 和数字对齐基线（mac firstTextBaseline）：都贴底，小字再抬起两种字号基线以下差的那一截（约字号的四分之一）
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, 0, (22 - 12) * 0.25),
         };
         _countdownButton = new Button
         {
@@ -131,6 +134,7 @@ internal sealed partial class RecordingHud
             BorderThickness = new Thickness(0),
             AllowFocusOnInteraction = false,
         };
+        HudParts.Skin(_countdownButton);
         ToolTipService.SetToolTip(_countdownButton, T("马上开始"));
         _countdownButton.Click += (_, _) => RecordingCountdown.StartNow();
         // 提示「取消（Esc）」只在 Esc 挂上了时写（同 mac：挂不上就只写「取消」）
@@ -229,7 +233,7 @@ internal sealed partial class RecordingHud
             Padding = new Thickness(4, 4, 6, 4),
             Child = _content,
         };
-        // 读屏：整条是「录屏控制」，读数「已录 0:12」（mac RecordingHUD 的组名和值）
+        // 读屏：整条是「录屏控制」，读数「3 秒后开始」「已录 12 秒」（mac RecordingHUD 的组名和值）
         AutomationProperties.SetName(_root, T("录屏控制"));
         HudFrame.EnableDrag(_window, _root, at =>
         {
@@ -358,12 +362,12 @@ internal sealed partial class RecordingHud
         _camera.Content = mark;
         if (_cameraOn is not null)
         {
-            Motion.FadeIn(mark, MotionCurves.FadeInSeconds);
+            Motion.FadeIn(mark, MotionCurves.CrossfadeSeconds);
         }
 
         _cameraOn = on;
-        var state = on ? T("摄像头：开") : T("摄像头：关");
-        HudParts.Describe(_camera, on ? state + "\n" + T("小窗能拖动，在录制区域里的部分会录进画面") : state, state);
+        var state = on ? T("摄像头：开") + "\n" + T("小窗能拖动，在录制区域里的部分会录进画面") : T("摄像头：关");
+        HudParts.Describe(_camera, state, state);
     }
 
     /// <summary>倒数开始时就出控制条（R6，同 mac：倒数时录制条已经在了）。</summary>
@@ -407,6 +411,7 @@ internal sealed partial class RecordingHud
     {
         _countdownNumber.Text = remaining.ToString(System.Globalization.CultureInfo.InvariantCulture);
         AutomationProperties.SetName(_countdownButton, T("{0} 秒后开始录屏，点一下马上开始", remaining));
+        AutomationProperties.SetHelpText(_root, T("{0} 秒后开始", remaining));
         if (!_counting)
         {
             _counting = true;
@@ -446,10 +451,11 @@ internal sealed partial class RecordingHud
         HudParts.Pop(_dot.View, 0.3f);
         if (fromCountdown)
         {
-            Motion.FadeIn(_recordingPanel, MotionCurves.FadeInSeconds);
+            Motion.FadeIn(_recordingPanel, MotionCurves.CrossfadeSeconds);
         }
 
         _timer.Text = RecordingHost.Elapsed;
+        Speak();
         Refresh(grow);
         _tick = DispatcherQueue.GetForCurrentThread()!.CreateTimer();
         _tick.Interval = TimeSpan.FromSeconds(1);
@@ -458,15 +464,10 @@ internal sealed partial class RecordingHud
             // 计时跟录屏走（暂停的时间不算，PLAN-v26 V1）
             _timer.Text = RecordingHost.Elapsed;
             Speak();
-            if (_armed && Environment.TickCount64 - _armedAt > 2000)
-            {
-                Disarm();
-            }
-
             Refresh();
         };
         _tick.Start();
-        HudParts.Announce(_root, RecordingHost.AsGif ? T("开始录屏，录成 GIF") : T("开始录屏"));
+        HudParts.Announce(_root, T("开始录屏"));
     }
 
     /// <summary>暂停 / 继续了：⏸ ↔ ▶、红点换暂停记号、计时变灰停住（mac：暂停时计时 HUD.secondaryText）。</summary>
@@ -510,14 +511,11 @@ internal sealed partial class RecordingHud
             }
             else if (!string.IsNullOrEmpty(note))
             {
-                // 麦克风断了念 mac 那句「麦克风断开了，后面没有麦克风声音」，别的照备注念
-                HudParts.Announce(_root, note.Contains(T("麦克风断开了"), StringComparison.Ordinal)
-                    ? T("麦克风断开了，后面没有麦克风声音")
-                    : note);
+                HudParts.Announce(_root, AudioCaptureSet.Full(note));
             }
         }
 
-        var problem = note == AudioCaptureSet.MicrophoneFallbackText ? null : note;
+        var problem = string.IsNullOrEmpty(note) || note == AudioCaptureSet.MicrophoneFallbackText ? null : AudioCaptureSet.Full(note);
         // 备注是 AudioCaptureSet 按界面语言写的（「系统声音断了」System audio disconnected……），认哪一路照同一种语言的词认、不分大小写。
         // ponytail: 拿显示的字认；备注要是改成别的说法（不带「系统声音」「麦克风」这两个词）就认不出来，到时候给 AudioCaptureSet 加两个标记
         var system = T("系统声音");
@@ -534,11 +532,21 @@ internal sealed partial class RecordingHud
 
     /// <summary>
     /// 一个声音图标（mac 录制 HUD 的只读声音图标）：录 = 强调色；不录 = 灰的带斜杠；中途断了 = 橙色带斜杠（斜杠 + 橙，不只靠颜色）。
-    /// 提示「录制中不能开关声音」，断了的写原因。
+    /// 提示「录制中不能开关声音」，断了的写原因。录到一半换成带斜杠的那一下淡变（mac .replace）。
     /// </summary>
     private static void ShowSource(FontIcon icon, bool on, bool lost, string glyph, string offGlyph, string name, string? problem)
     {
-        icon.Glyph = on && !lost ? glyph : offGlyph;
+        var shown = on && !lost ? glyph : offGlyph;
+        if (icon.Glyph != shown)
+        {
+            var first = string.IsNullOrEmpty(icon.Glyph);
+            icon.Glyph = shown;
+            if (!first)
+            {
+                Motion.FadeIn(icon, MotionCurves.CrossfadeSeconds);
+            }
+        }
+
         icon.Foreground = new SolidColorBrush(lost ? HudParts.Caution : on ? Theme.Shot.Accent : HudParts.Faint);
         // 读屏名字同 mac「系统声音：开 / 关」，断了的「麦克风断开了，后面没有麦克风声音」
         AutomationProperties.SetName(icon, lost ? (problem ?? T("{0}：断了", name)) : on ? T("{0}：开", name) : T("{0}：关", name));
@@ -564,6 +572,7 @@ internal sealed partial class RecordingHud
         _instance = null;
         RecordCamera.Changed -= hud.RefreshCamera;
         hud._tick?.Stop();
+        hud._disarm?.Stop();
         try
         {
             HudFrame.Close(hud._window);
@@ -576,18 +585,21 @@ internal sealed partial class RecordingHud
         Log.Info("record.hud-hidden");
     }
 
-    /// <summary>✕ 放弃：第一下上膛（图标变危险色、提示「再点一次放弃，不会保存」），2 s 内再点才放弃。</summary>
+    /// <summary>✕ 放弃：第一下上膛（图标变危险色、提示「再点一次放弃，不会保存」），2 秒里（就是红着的时候）再点才放弃，过了恢复。</summary>
     private void Abandon()
     {
-        var now = Environment.TickCount64;
-        if (_armed && now - _armedAt <= 2000)
+        if (_armed)
         {
             RecordingHost.Abandon();
             return;
         }
 
         _armed = true;
-        _armedAt = now;
+        _disarm = DispatcherQueue.GetForCurrentThread()!.CreateTimer();
+        _disarm.Interval = TimeSpan.FromSeconds(2);
+        _disarm.IsRepeating = false;
+        _disarm.Tick += (_, _) => Disarm();
+        _disarm.Start();
         HudParts.SetIcon(_abandon, Glyphs.Close, HudParts.Danger);
         HudParts.Describe(_abandon, T("再点一次放弃，不会保存"), T("再点一次放弃"));
         HudParts.Announce(_root, T("再点一次放弃，不会保存"));
@@ -600,9 +612,10 @@ internal sealed partial class RecordingHud
         HudParts.Describe(_abandon, T("放弃录制（不保存）"), T("放弃录制"));
     }
 
-    /// <summary>整条的读数（mac RecordingHUD 的 accessibilityValue）：「已录 0:12」，暂停时「已暂停，已录 0:12」。</summary>
+    /// <summary>整条的读数（mac RecordingHUD 的 accessibilityValue）：「已录 12 秒」，暂停时「已暂停，已录 12 秒」（写成「0:12」会念成时刻）。</summary>
     private void Speak()
-        => AutomationProperties.SetHelpText(_root, RecordingHost.IsPaused
-            ? T("已暂停，已录 {0}", RecordingHost.Elapsed)
-            : T("已录 {0}", RecordingHost.Elapsed));
+    {
+        var spoken = ShelfCardRules.Spoken((int)(RecordingHost.ElapsedMs / 1000));
+        AutomationProperties.SetHelpText(_root, RecordingHost.IsPaused ? T("已暂停，已录 {0}", spoken) : T("已录 {0}", spoken));
+    }
 }
