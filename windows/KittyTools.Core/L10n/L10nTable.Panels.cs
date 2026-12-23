@@ -353,7 +353,7 @@ public static partial class L10nTable
         ("停止朗读", "Stop Reading"),
         ("复制（Ctrl+{0}）", "Copy (Ctrl+{0})"),
         ("系统翻译只在 Mac 上能用", "System Translation only works on a Mac"),
-        ("输入或粘贴文字，Enter 翻译，Shift+Enter 换行", "Type or paste text. Enter translates, Shift+Enter adds a line break"),
+        ("输入或粘贴文字，Enter 翻译，Shift+Enter 换行", "Type or paste text, Enter to translate"),
         ("{0} 翻译", "{0} Translate"),
         ("复制即译已开启，点一下关闭", "Translate on Copy is on. Click to turn it off"),
         ("收藏这次翻译（Ctrl+D），在历史里可以只看收藏", "Favorite this translation (Ctrl+D). History can show only favorites"),
