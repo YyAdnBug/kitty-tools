@@ -315,6 +315,20 @@ internal static class Motion
             return;
         }
 
+        if (shown && element.Visibility == Visibility.Visible)
+        {
+            // 还在缩着：从眼下的样子长回去（Grow 从头来，会先闪没一下）
+            WhenReady(element, visual =>
+            {
+                StartFade(visual, 1f, Reduced ? MotionCurves.ReducedFadeSeconds : MotionCurves.FadeInSeconds);
+                if (!Reduced && (spring ?? MotionCurves.Of(MotionCurve.Pop)) is { } back)
+                {
+                    visual.StartAnimation("Scale", CurveTo(visual.Compositor, Vector3.One, back));
+                }
+            });
+            return;
+        }
+
         if (shown)
         {
             element.Visibility = Visibility.Visible;

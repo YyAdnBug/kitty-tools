@@ -39,7 +39,7 @@ internal static class HomeTiles
 
     /// <summary>
     /// 主界面排之前的全部（mac Home.sections 里 arranged 之前那一段）：不放的动作去掉、关着的功能不在，暂停 / 继续录制只在录着时列；
-    /// 停止粘贴队列、钉图两项接在后面（落在自己那一组末尾），放上来的命令在最后。fresh：这次要标「新」的。
+    /// 钉图两项、停止粘贴队列接在后面（落在截图与录制那一组末尾），放上来的命令在最后。fresh：这次要标「新」的。
     /// </summary>
     public static List<HomeTile> Tiles(IReadOnlyList<WhatsNewEntry>? fresh = null)
     {
@@ -48,18 +48,19 @@ internal static class HomeTiles
         var tiles = actions.Where(action => !HomeLayout.Unlisted.Contains(action) && HomeLayout.Lists(action, recording))
             .Select(action => Tile(action, live: true) with { IsNew = fresh is not null && WhatsNew.MarksAction(action, fresh) })
             .ToList();
-        // 排着粘贴队列：主界面不摆「粘贴下一条」（HomeLayout.Unlisted）；开始 / 停了面板跟着重排（PasteQueueHost.Changed）
-        if (actions.Contains(HotKeyActions.Clipboard) && PasteQueueHost.IsActive)
-        {
-            tiles.Add(new HomeTile(StopPasteQueue, T("停止粘贴队列"), Glyphs.Stop, "clipboard") { Group = GroupOf(HotKeyActions.Clipboard) });
-        }
-
+        // 有才出现的几项都归截图与录制（mac Home.families 的 .extra）
+        var group = GroupOf(HotKeyActions.Screenshot);
         // 有钉图（截图关着就没有）：藏起 / 显示跟着钉图变（PinHost.Changed）
         if (actions.Contains(HotKeyActions.Screenshot) && PinHost.Count > 0)
         {
-            var group = GroupOf(HotKeyActions.Screenshot);
             tiles.Add(new HomeTile(PinsToggle, PinHost.AllHidden ? T("显示全部钉图") : T("隐藏全部钉图"), Glyphs.Pin, "capture") { Group = group });
-            tiles.Add(new HomeTile(PinsClose, T("关闭全部钉图"), Glyphs.Close, "capture") { Group = group });
+            tiles.Add(new HomeTile(PinsClose, T("关闭全部钉图"), Glyphs.Unpin, "capture") { Group = group });
+        }
+
+        // 排着粘贴队列：主界面不摆「粘贴下一条」（HomeLayout.Unlisted）；开始 / 停了面板跟着重排（PasteQueueHost.Changed）
+        if (actions.Contains(HotKeyActions.Clipboard) && PasteQueueHost.IsActive)
+        {
+            tiles.Add(new HomeTile(StopPasteQueue, T("停止粘贴队列"), Glyphs.Stop, "clipboard") { Group = group });
         }
 
         tiles.AddRange(CommandTiles(runnableOnly: true));

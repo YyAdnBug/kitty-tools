@@ -1301,7 +1301,8 @@ internal sealed class ShellRuntime
         SettingsService.Save();
         if (!quiet)
         {
-            NoticeHost.Show(T("复制即译"), SettingsService.Current.CopyTranslate ? L10n.Id("notice.turnedOn", "已打开") : T("已关闭"), NoticeTone.Normal,
+            var on = SettingsService.Current.CopyTranslate;
+            NoticeHost.Show(on ? T("已开启复制即译") : T("已关闭复制即译"), on ? T("复制文字后会弹出翻译") : string.Empty, NoticeTone.Normal,
                 new NoticeAction(T("撤销"), () => ToggleCopyTranslate()));
         }
     }

@@ -391,7 +391,7 @@ internal static class LauncherActions
                 PinHost.ToggleHidden();
                 break;
             case PinsClose:
-                PinHost.CloseAll();
+                PinHost.CloseAllByUser();
                 break;
             case Record:
                 StartLater(RecordingHost.Toggle);

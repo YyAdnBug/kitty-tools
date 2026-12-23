@@ -66,8 +66,8 @@ internal static unsafe partial class Tray
     private static bool ClipboardPaused => ShellRuntime.Instance?.Clipboard?.Paused == true && Features.IsOn(Feature.Clipboard);
 
     /// <summary>
-    /// 悬停提示：状态那一句（没什么可说时是产品名；排着队时角标让给了队列，暂停着的话照样写）；排着粘贴队列、有新版本时各再加一行
-    /// （mac 悬停提示几样都写）。
+    /// 悬停提示：状态那一句（没什么可说时是产品名；排着队时角标让给了队列，暂停着的话照样写）；录着 / 在状态屏里又暂停着记录、
+    /// 排着粘贴队列、有新版本时各再加一行（mac 悬停提示几样都写）。
     /// </summary>
     private static string Tip(TrayBadge badge)
     {
@@ -81,6 +81,11 @@ internal static unsafe partial class Tray
                 _ => Paths.ProductName,
             },
         };
+        if (badge is TrayBadge.Recording or TrayBadge.StatusScreen && ClipboardPaused)
+        {
+            lines.Add(T("已暂停记录剪贴板"));
+        }
+
         if (PasteQueueHost.Position is { } position)
         {
             lines.Add(T("粘贴队列 {0}", position));

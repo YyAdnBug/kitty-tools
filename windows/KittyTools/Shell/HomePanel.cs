@@ -11,9 +11,8 @@
 // 第二次启动（鼠标所在屏的上方正中，同剪贴板面板），开着时再按 = 收起。开着时再点托盘 = 收起：点托盘时面板先失去激活收起，紧接着来的
 // NIN_SELECT 不能再把它打开，收起后 300 ms 内的不开（mac 同一个坑：StatusItem.ownsClick）。
 // 键盘：打开时没有选中，方向键 / Tab 才出一块中性高亮（焦点真的落在那一个上，读屏跟着念），↑↓ 落在上 / 下一行横向离得最近的那个；
-// Enter / 空格执行，Esc 收起，Ctrl+, 设置，Ctrl+Q 退出。
+// Enter / 空格执行，Esc、Ctrl+W 收起，Ctrl+, 设置，Ctrl+Q 退出。
 // 直接打字（可打印字符）就收起、打开启动器，这一下键交给它的搜索框（PLAN-v11 F8，mac X12；开着中文输入法时从第一个字母起就进组字）。
-// 从托盘用键盘打开时停在第一格。
 // 选中高亮是底下单独一块，在它们之间滑过去、大小跟着变（Snap，按住连发不动画；位置算法在 Core 的 HomeLayout.Frames）；
 // 开着的时候录屏 / 录音开始、停止，格子跟着换（「录屏」⇄「停止录屏」）（PLAN-v11 C2）。
 // 开着时钉图那两格跟着钉图增减、藏起 / 显示变（PinHost.Changed，PLAN-v20 M1，同 mac）；保持唤醒那一格跟着开 / 停换名字（KeepAwakeHost.Changed）。
@@ -59,6 +58,9 @@ internal sealed partial class HomePanel : Window
     /// <summary>平时只有 _content；换一面时旧的那一面垫在它底下淡出，淡完拿掉（SwapSide）。</summary>
     private readonly Grid _layers = new();
     private readonly List<ButtonBase> _tileViews = new();
+
+    /// <summary>每一格悬停的底（一格一支）：选中的那格换成透明，只留选中的底（ShowSelection）。</summary>
+    private readonly List<SolidColorBrush> _hoverFills = new();
 
     /// <summary>选中高亮：底下单独一块，滑到选中的那一个（PLAN-v11 C2）；每次 Render 重建。_highlightSize 是它正在变大变小的那一段。</summary>
     private Border? _highlight;
@@ -174,7 +176,7 @@ internal sealed partial class HomePanel : Window
             return;
         }
 
-        Show((x, y), keyboard);
+        Show((x, y));
     }
 
     /// <summary>全局动作「打开主界面」：开着就收起，没开就在鼠标所在屏的上方正中打开。</summary>
@@ -191,16 +193,16 @@ internal sealed partial class HomePanel : Window
     }
 
     /// <summary>鼠标所在屏的上方正中打开（全局动作、第二次启动）。</summary>
-    public static void ShowAtCursor() => Show(null, keyboard: false);
+    public static void ShowAtCursor() => Show(null);
 
     public static void Hide(bool restoreForeground) => _instance?.HideSelf(restoreForeground);
 
-    private static void Show((int X, int Y)? tray, bool keyboard)
+    private static void Show((int X, int Y)? tray)
     {
         try
         {
             _instance ??= new HomePanel();
-            _instance.ShowSelf(tray, keyboard);
+            _instance.ShowSelf(tray);
         }
         catch (Exception ex)
         {
@@ -211,7 +213,7 @@ internal sealed partial class HomePanel : Window
     private static bool IsDown(VirtualKey key)
         => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
 
-    private void ShowSelf((int X, int Y)? tray, bool keyboard)
+    private void ShowSelf((int X, int Y)? tray)
     {
         // 和剪贴板面板、启动器只开一个。
         OverlayHost.Hide(restoreForeground: false);
@@ -231,19 +233,8 @@ internal sealed partial class HomePanel : Window
             Activate();
             Foreground.Restore(_hwnd);
         }, () => Enter(edge));
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            if (keyboard && _tileViews.Count > 0)
-            {
-                Select(0);
-            }
-            else
-            {
-                _keys.Focus(FocusState.Programmatic);
-            }
-        });
-
-        Log.Info($"home.show tray={tray is not null} keyboard={keyboard} tiles={_tiles.Count} off={_offCount}");
+        DispatcherQueue.TryEnqueue(() => _keys.Focus(FocusState.Programmatic));
+        Log.Info($"home.show tray={tray is not null} tiles={_tiles.Count} off={_offCount}");
     }
 
     /// <summary>
@@ -461,6 +452,7 @@ internal sealed partial class HomePanel : Window
     {
         _content.Children.Clear();
         _tileViews.Clear();
+        _hoverFills.Clear();
         // 展开着端口 / IP 那一页（录屏开始停止、钉图变了也会走到这里重排）：画那一页，不画格子
         if (_detail is { } kind)
         {
@@ -674,7 +666,9 @@ internal sealed partial class HomePanel : Window
         var button = new Button();
         Flatten(button);
         // 按下不换底色（悬停底留着），整格缩到 0.97（mac PressStyle）
-        button.Resources["ButtonBackgroundPressed"] = Theme.Brush("Kitty.Fill.Hover", Theme.Argb(10, 128, 128, 128));
+        var hover = new SolidColorBrush(HoverColor);
+        button.Resources["ButtonBackgroundPointerOver"] = button.Resources["ButtonBackgroundPressed"] = hover;
+        _hoverFills.Add(hover);
         Motion.PressScale(button);
         button.Content = content;
         button.Width = width;
@@ -799,6 +793,8 @@ internal sealed partial class HomePanel : Window
         ShellRuntime.Instance?.ShowSettingsSubpage("general", "home");
     }
 
+    private static Windows.UI.Color HoverColor => ((SolidColorBrush)Theme.Brush("Kitty.Fill.Hover", Theme.Argb(10, 128, 128, 128))).Color;
+
     /// <summary>按钮的底、边、字在各状态都换成平的：平时透明、悬停 fill.hover、按下 fill.selected（要在套模板之前放进 Resources）。</summary>
     private static void Flatten(ButtonBase button)
     {
@@ -916,20 +912,10 @@ internal sealed partial class HomePanel : Window
         // 同步停了、该让人知道了（PLAN-v26 I4，同 mac 0.10.1 U1）：「设置」挂一个小橙点，好了自己收；不然设置里有新的（只在那里才有入口的）
         // 挂强调色小圆点（mac barButton 的 isNew）
         var attention = Syncer.Instance?.Status.NeedsAttention == true;
-        var spoken = attention ? T("设置（同步停了）") : T("设置");
+        var spoken = attention ? T("{0}，{1}", T("设置"), T("同步停了")) : T("设置");
         var settings = BarButton(T("设置"), "Ctrl+,", _settingsIsNew ? T("{0}，{1}", spoken, Core.WhatsNew.Spoken) : spoken,
-            () =>
-            {
-                // 同步停了：直接推进 通用 › 同步（PLAN-v28 X9）
-                if (attention)
-                {
-                    ShellRuntime.Instance?.ShowSettingsSubpage("general", "sync");
-                }
-                else
-                {
-                    ShellRuntime.Instance?.ShowSettings(welcome: false);
-                }
-            }, attention ? AttentionDot() : _settingsIsNew ? NewMark.Dot() : null);
+            () => ShellRuntime.Instance?.ShowSettings(welcome: false),
+            attention ? AttentionDot() : _settingsIsNew ? NewMark.Dot() : null);
         if (attention)
         {
             ToolTipService.SetToolTip(settings, T("同步停了：到 设置 › 通用 › 同步 里看为什么"));
@@ -1030,6 +1016,13 @@ internal sealed partial class HomePanel : Window
             return;
         }
 
+        // 选中的那格再悬停不叠一层底（mac 选中只铺 selectedFill）
+        var hover = HoverColor;
+        for (var tile = 0; tile < _hoverFills.Count; tile++)
+        {
+            _hoverFills[tile].Color = tile == _selection ? Colors.Transparent : hover;
+        }
+
         if (_selection is not { } index || index < 0 || index >= _frames.Count)
         {
             highlight.Visibility = Visibility.Collapsed;
@@ -1109,6 +1102,14 @@ internal sealed partial class HomePanel : Window
             e.Handled = true;
             HideSelf(restoreForeground: false);
             Quit();
+            return;
+        }
+
+        // Ctrl+W 收起（mac 每块浮层都认 ⌘W，同启动器）：只认单按 Ctrl
+        if (control && e.Key == VirtualKey.W && !IsDown(VirtualKey.Shift) && !IsDown(VirtualKey.Menu))
+        {
+            e.Handled = true;
+            HideSelf(restoreForeground: true);
             return;
         }
 
@@ -1262,7 +1263,7 @@ internal sealed partial class HomePanel : Window
                 PinHost.ToggleHidden();
                 break;
             case HomeTiles.PinsClose:
-                PinHost.CloseAll();
+                PinHost.CloseAllByUser();
                 break;
             case HomeTiles.StopPasteQueue:
                 PasteQueueHost.StopByUser();

@@ -1520,4 +1520,12 @@ internal static class PinHost
         Windows.Clear();
         AllHidden = false;
     }
+
+    /// <summary>用户点的「关闭全部钉图」：关了回不来，藏着时屏幕上又什么都看不到，说一声关了几张（mac closeAllPins）。</summary>
+    public static void CloseAllByUser()
+    {
+        var count = Count;
+        CloseAll();
+        NoticeHost.Show(T("已关闭全部钉图"), T("{0} 张", count), NoticeTone.Normal);
+    }
 }
