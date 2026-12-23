@@ -177,20 +177,6 @@ public static class RecordCameraRules
         return dx * dx + dy * dy <= radius * radius;
     }
 
-    /// <summary>
-    /// 按键胶囊最宽时占的那一条（录着「显示按键」时小窗要让开它；同 WgcEffects 画的位置：水平居中、离底边 16）。
-    /// 胶囊按视频的像素画：outputWidth 是视频多宽，「标准」清晰度缩过的，放回屏幕上按比例大一圈。
-    /// </summary>
-    public static PixelRect KeycapBand(PixelRect region, int outputWidth)
-    {
-        var zoom = outputWidth <= 0 ? 1 : (double)region.Width / outputWidth;
-        var width = (int)Math.Round(Math.Max(0, RecordingOverlay.KeycapWidth(RecordingOverlay.LongestKeycap, outputWidth)) * zoom);
-        return new PixelRect(
-            region.X + (region.Width - width) / 2,
-            region.Bottom - (int)Math.Round((RecordingOverlay.KeycapHeight + RecordingOverlay.KeycapBottom) * zoom),
-            width, (int)Math.Round(RecordingOverlay.KeycapHeight * zoom));
-    }
-
     // ---- 画面
 
     /// <summary>
@@ -287,6 +273,7 @@ public static class RecordCameraRules
         ? T("在 设置 › 隐私和安全性 › 相机 里打开「允许桌面应用访问你的相机」")
         : T("在 设置 › 隐私和安全性 › 相机 里允许后再打开");
 
-    private static bool Overlaps(PixelRect one, PixelRect other)
+    /// <summary>两块有没有叠着的地方（只碰着边不算）。</summary>
+    public static bool Overlaps(PixelRect one, PixelRect other)
         => one.X < other.Right && other.X < one.Right && one.Y < other.Bottom && other.Y < one.Bottom;
 }

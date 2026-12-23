@@ -4,7 +4,7 @@
 // 窗口：一扇 Win32 分层窗口（同 ShotToss、ClotheslineLayer：Win2D 画、UpdateLayeredWindow 交给系统）——圆边抗锯齿、带投影，
 // 不用透明的 WinUI 窗口（用户机器上是白的）。不激活、不进 Alt+Tab、一直在最前面。
 // 录屏录得到它（所见即所得，同 mac）：不设「不进截图录屏」（这台机器上分层窗口设了它连屏幕上都不显示）。录单个窗口时抓到的只有那扇窗口，
-// 录制线程自己来拿一份画面画进去（Copy，WgcRecorder）。截图、长截图拍不到它（同 mac）：拍的那一下整扇变全透明、拍完放回来（HideForCapture）。
+// 录制线程自己来拿一份画面画进去（Copy，WgcRecorder）。截图、长截图拍不到它（同 mac）：拍的那一下整扇变全透明、拍完放回来（CaptureCover）。
 // 线程：窗口建在 UI 线程上，拖、悬停的消息在那边。新的一帧在取画面的线程上画好、直接交给系统（Push）：开录、停录、开面板时 UI 线程会卡一会儿，
 // 小窗里的画面不能跟着停（会录进去）；只换像素、不带位置的 UpdateLayeredWindow 不经过窗口那条线程。两边都要画时 Gate 挡一下，
 // UI 线程最多等 100 ms，不会互相等死。没有新画面时一拍都不画。
@@ -46,12 +46,6 @@ internal static unsafe partial class CameraBubble
 
     private const float ShadowDrop = 6;
 
-    /// <summary>截图拍完后最多这么久自己露回来（毫秒）：长截图静止时 200 ms 拍一次，中间不能露。</summary>
-    private const int CoverMs = 600;
-
-    /// <summary>露回来之后这一小会儿仍算「让开着」：录屏抓到的画面比屏幕慢一两帧，这几帧里还没有它。</summary>
-    private const int UncoverLagMs = 100;
-
     /// <summary>边上那一圈（mac white 0.25、0.5 点 = 视网膜屏上一个像素）。</summary>
     private static readonly Color Rim = Color.FromArgb(64, 255, 255, 255);
 
@@ -89,11 +83,6 @@ internal static unsafe partial class CameraBubble
     private static int _publishedSide;
     private static PixelRect _publishedAt;
     private static long _version;
-
-    private static volatile bool _covered;
-    private static long _coveredUntil;
-    private static long _uncoveredAt;
-    private static Timer? _uncover;
 
     private static (int X, int Y)? _grab;
     private static bool _tracking;
@@ -251,7 +240,6 @@ internal static unsafe partial class CameraBubble
             ReleaseSurfaces();
             _symbol = false;
             _frame = default;
-            _covered = false;
         }
 
         lock (PublishGate)
@@ -260,8 +248,6 @@ internal static unsafe partial class CameraBubble
             _publishedSide = 0;
         }
 
-        _uncover?.Dispose();
-        _uncover = null;
         _passive = false;
         if (_displayNotification != IntPtr.Zero)
         {
@@ -293,14 +279,18 @@ internal static unsafe partial class CameraBubble
         }
     }
 
-    /// <summary>提到最前面（遮罩拿了前台、控制条后出来时会盖住它）。</summary>
+    /// <summary>提到最前面（遮罩拿了前台、控制条后出来时会盖住它）；录屏的圈和胶囊还压在它上面。</summary>
     public static void Raise()
     {
         if (_visible)
         {
             SetWindowPos(_hwnd, -1 /* HWND_TOPMOST */, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 /* NOSIZE NOMOVE NOACTIVATE */);
+            InputOverlay.Raise();
         }
     }
+
+    /// <summary>露着、又碰到 area（截图只在拍得到它时才要让开，UI 线程）。</summary>
+    public static bool Meets(PixelRect area) => _visible && RecordCameraRules.Overlaps(WindowRect(_frame, _scale), area);
 
     /// <summary>不接鼠标（录屏中截图的框选期间，mac isPassive）。</summary>
     public static void SetPassive(bool passive)
@@ -363,10 +353,6 @@ internal static unsafe partial class CameraBubble
         }
     }
 
-    /// <summary>为截图让开着（含刚露回来的一小会儿）：录屏幕的话这几帧里没有它，录制线程自己补画。</summary>
-    public static bool IsCovered
-        => _visible && (_covered || Environment.TickCount64 - Interlocked.Read(ref _uncoveredAt) < UncoverLagMs);
-
     /// <summary>
     /// 录制线程拿一份此刻的画面（预乘 BGRA，side × side，连投影那一圈），at 是它在屏幕上的框；没露着交回 false。
     /// version 传上次拿到的，没变就不重拷（buffer 照旧能用）。
@@ -397,65 +383,6 @@ internal static unsafe partial class CameraBubble
             version = _version;
             return true;
         }
-    }
-
-    // ---- 截图让开（哪条线程都能调）
-
-    /// <summary>
-    /// 拍屏之前（ScreenCapture）：整扇变全透明、等 DWM 合成完这一帧，它不进截图、长截图。只换透明度，不藏窗口：不经过窗口那条线程，
-    /// 悬停、拖着的状态也不丢。拍完调 ShowAfterCapture；一直在拍的（长截图）不用调，停拍 0.6 s 后自己露回来。
-    /// </summary>
-    public static void HideForCapture()
-    {
-        if (!_visible)
-        {
-            return;
-        }
-
-        Interlocked.Exchange(ref _coveredUntil, Environment.TickCount64 + CoverMs);
-        if (_covered)
-        {
-            return;
-        }
-
-        _covered = true;
-        Repaint();
-        DwmFlush();
-        _uncover ??= new Timer(_ => UncoverIfIdle(), null, Timeout.Infinite, Timeout.Infinite);
-        _uncover.Change(CoverMs, Timeout.Infinite);
-    }
-
-    /// <summary>这一张拍完了：马上露回来。</summary>
-    public static void ShowAfterCapture()
-    {
-        if (!_covered)
-        {
-            return;
-        }
-
-        _covered = false;
-        Interlocked.Exchange(ref _uncoveredAt, Environment.TickCount64);
-        Repaint();
-    }
-
-    private static void UncoverIfIdle()
-    {
-        var left = Interlocked.Read(ref _coveredUntil) - Environment.TickCount64;
-        if (left > 0)
-        {
-            try
-            {
-                _uncover?.Change(left, Timeout.Infinite);
-            }
-            catch (ObjectDisposedException)
-            {
-                // 刚好收掉了
-            }
-
-            return;
-        }
-
-        ShowAfterCapture();
     }
 
     // ---- 画
@@ -595,8 +522,8 @@ internal static unsafe partial class CameraBubble
         }
     }
 
-    /// <summary>画面没变、只换透明度（截图让开、露回来）：把手上那张再交一次。</summary>
-    private static void Repaint()
+    /// <summary>该让开了 / 该露回来了（CaptureCover）：画面没变、只换透明度，把手上那张再交一次。</summary>
+    public static void RefreshCover()
     {
         if (!Monitor.TryEnter(Gate, 100))
         {
@@ -667,7 +594,7 @@ internal static unsafe partial class CameraBubble
             var position = new Point32 { X = window.X, Y = window.Y };
             var size = new Size32 { Width = side, Height = side };
             var source = new Point32();
-            var blend = new BlendFunction { SourceConstantAlpha = (byte)(_covered ? 0 : 255), AlphaFormat = 1 /* AC_SRC_ALPHA */ };
+            var blend = new BlendFunction { SourceConstantAlpha = (byte)(CaptureCover.Covered ? 0 : 255), AlphaFormat = 1 /* AC_SRC_ALPHA */ };
             if (!UpdateLayeredWindow(_hwnd, screenDc, place ? &position : null, &size, memoryDc, &source, 0, &blend, 0x2 /* ULW_ALPHA */))
             {
                 Log.Warn($"record.camera-update-failed {Marshal.GetLastWin32Error()}");
@@ -967,9 +894,6 @@ internal static unsafe partial class CameraBubble
     [LibraryImport("gdi32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool DeleteDC(IntPtr dc);
-
-    [LibraryImport("dwmapi.dll")]
-    private static partial int DwmFlush();
 
     [LibraryImport("user32.dll")]
     private static partial IntPtr RegisterPowerSettingNotification(IntPtr recipient, Guid* setting, uint flags);

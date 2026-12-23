@@ -313,20 +313,22 @@ internal static class RecordingHost
         RecordingHud.Show(region);
         if (SettingsService.Current.RecordClicks || SettingsService.Current.RecordKeys)
         {
+            InputOverlay.Open(region, window);
             InputHooks.ShortcutsOnly = SettingsService.Current.RecordKeysShortcutsOnly;
             InputHooks.Start(
-                (x, y, down, right) =>
+                (x, y, button, down) =>
                 {
-                    if (SettingsService.Current.RecordClicks && !IsPaused && (!down || ShowsClick(x, y)))
+                    // 排队来的，到的时候可能已经停了、暂停了
+                    if (SettingsService.Current.RecordClicks && _recorder is { Paused: false } && (!down || ShowsClick(x, y)))
                     {
-                        RecordingEffects.Click(x, y, down, right);
+                        RecordingEffects.Click(x, y, button, down);
                     }
                 },
-                text =>
+                (name, repeat) =>
                 {
-                    if (SettingsService.Current.RecordKeys && !IsPaused)
+                    if (SettingsService.Current.RecordKeys && _recorder is { Paused: false })
                     {
-                        RecordingEffects.Key(text);
+                        RecordingEffects.Key(name, repeat);
                     }
                 });
         }
@@ -469,6 +471,7 @@ internal static class RecordingHost
         RecordCamera.HideControls();
         InputHooks.Stop();
         RecordingEffects.Clear();
+        InputOverlay.Close();
         var path = recorder.Stop();
         recorder.Dispose();
         // 文件写完了才收小窗：停的那一刻先收的话视频最后几帧没有它（GIF 每一圈结尾闪一下）
@@ -585,6 +588,7 @@ internal static class RecordingHost
         RecordCamera.HideControls();
         InputHooks.Stop();
         RecordingEffects.Clear();
+        InputOverlay.Close();
         // 没存成的（交回 null）删掉的是临时文件：放弃了的不能留着
         var path = recorder.Stop() ?? recorder.TemporaryPath;
         recorder.Dispose();

@@ -59,26 +59,15 @@ public sealed class RecordCameraTests
         // 不压着就不动
         Assert.AreEqual(692, Lifted(full, new PixelRect(10, 846, 334, 40)).Y);
         // 按键胶囊横着压到小窗：抬到胶囊上面
-        var keys = RecordCameraRules.KeycapBand(Region, 800);
-        var overKeys = Lifted(Region, keys);
-        Assert.AreEqual(keys.Y - 24, overKeys.Bottom);
+        PixelRect Keys(PixelRect region) => RecordingOverlay.KeysFrame(double.MaxValue, RecordingOverlay.KeysBottom(region, default, 1), region, 1);
+        Assert.AreEqual(new PixelRect(280, 622, 640, 46), Keys(Region), "最宽的一条");
+        Assert.AreEqual(598, Lifted(Region, Keys(Region)).Bottom);
         // 宽区域：胶囊在正中、横向碰不到右下角的小窗，不抬
         var wide = new PixelRect(0, 100, 1440, 700);
-        Assert.AreEqual(wide.Bottom - 24, Lifted(wide, RecordCameraRules.KeycapBand(wide, 1440)).Bottom);
+        Assert.AreEqual(wide.Bottom - 24, Lifted(wide, Keys(wide)).Bottom);
         // 两块叠着要让：抬过下面那块又压着上面那块，再抬
         var upper = new PixelRect(1100, 760, 300, 40);
         Assert.AreEqual(upper.Y - 24, Lifted(full, bar, upper).Bottom);
-    }
-
-    [TestMethod]
-    public void KeycapBandIsWhereTheRecorderDrawsIt()
-    {
-        // 最长的一串 36 个字：532 宽、34 高，离底边 16、水平居中；区域窄时夹到两边各 8
-        Assert.AreEqual(RecordingOverlay.LongestKeycap, "Ctrl + Alt + Shift + Win + Backspace".Length);
-        Assert.AreEqual(new PixelRect(334, 650, 532, 34), RecordCameraRules.KeycapBand(Region, 800));
-        Assert.AreEqual(new PixelRect(108, 550, 284, 34), RecordCameraRules.KeycapBand(new PixelRect(100, 200, 300, 400), 300));
-        // 「标准」清晰度：4K 的屏录成 1920 宽，胶囊在屏幕上占两倍大
-        Assert.AreEqual(new PixelRect(1388, 2060, 1064, 68), RecordCameraRules.KeycapBand(new PixelRect(0, 0, 3840, 2160), 1920));
     }
 
     [TestMethod]

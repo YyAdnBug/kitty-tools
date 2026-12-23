@@ -9,7 +9,7 @@
 // - 开摄像头要半秒到一秒多：框选时一出来就在后台开，先是深色圆；开录前最多再等 3 秒（PrepareAsync），录制中从控制条打开时开起来了才露小窗。
 // - 收：录完 / 放弃在文件写完之后（停的那一刻先收的话视频最后几帧就没有它），框选取消、倒数取消、没开成当场收。
 //   暂停时不收；暂停中锁屏 / 睡眠 / 熄屏停摄像头、小窗画占位，继续、解锁、亮屏再开（Suspend / Resume）。用着的断开了、出错了自己收。
-// - 录屏中截图：框选期间小窗不接鼠标（SetPassive），截图拍不到它（CameraBubble.HideForCapture）。
+// - 录屏中截图：框选期间小窗不接鼠标（SetPassive），截图拍不到它（CaptureCover）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Dispatching;
@@ -485,8 +485,9 @@ internal static class RecordCamera
             return;
         }
 
-        var output = RecordingPipeline.OutputSize(region.Width, region.Height, SettingsService.Current.RecordSharpness == "standard");
-        Follow(area, display.Work, display.Scale, hud, RecordCameraRules.KeycapBand(area, output.Width));
+        // 胶囊宽多少看按了什么：按最宽的让
+        var bottom = RecordingOverlay.KeysBottom(area, RecordingHud.DefaultFrame(region), display.Scale);
+        Follow(area, display.Work, display.Scale, hud, RecordingOverlay.KeysFrame(double.MaxValue, bottom, area, display.Scale));
     }
 
     // ---- 大小、拖、悬停控件

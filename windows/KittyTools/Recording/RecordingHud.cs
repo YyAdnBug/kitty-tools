@@ -277,18 +277,20 @@ internal sealed partial class RecordingHud
 
     /// <summary>
     /// 第一次摆在哪（客户区，物理像素；先后在 HudPlacement.Anchor）。widthDip 是内容的宽；reserveDip：倒数态比录制态短的那个 ■，
-    /// 右边线往左让这么多，换成录制态时往右长回来。
+    /// 右边线往左让这么多，换成录制态时往右长回来。byDefault：不看录制条、也不看拖到过哪。
     /// </summary>
-    private static RectInt32 Place(PixelBounds region, Displays.Display display, double widthDip, double reserveDip)
+    private static RectInt32 Place(PixelBounds region, Displays.Display display, double widthDip, double reserveDip, bool byDefault = false)
     {
         var work = display.Work;
         var reserve = (int)Math.Round(reserveDip * display.Scale);
         var height = (int)Math.Round(HeightDip * display.Scale);
         var width = Math.Max(1, (int)Math.Ceiling(widthDip * display.Scale));
         var lowest = Math.Max(work.Top, work.Bottom - height);
-        var remembered = Dragged.TryGetValue(work.ToString(), out var at);
-        var fullScreen = region.Width >= work.Width && region.Height >= work.Height;
-        switch (HudPlacement.Anchor(Anchor is not null, AnchorDragged, remembered, fullScreen))
+        var remembered = Dragged.TryGetValue(work.ToString(), out var at) && !byDefault;
+        // 整屏录制：选区铺满整块屏才算（同 mac 的 region == screen.frame）；盖住工作区、没盖任务栏的是选区录制，接在录制条那里
+        var screen = Displays.MonitorBoundsAt(region.Left + region.Width / 2, region.Top + region.Height / 2);
+        var fullScreen = region.Left <= screen.Left && region.Top <= screen.Top && region.Right >= screen.Right && region.Bottom >= screen.Bottom;
+        switch (HudPlacement.Anchor(Anchor is not null && !byDefault, AnchorDragged, remembered, fullScreen))
         {
             case HudAnchor.RecordBar:
                 // 右边线对着录制条的，竖着对齐它的中线
@@ -302,9 +304,9 @@ internal sealed partial class RecordingHud
                     HudPlacement.RightAnchoredX(at.X - reserve, width, work.Left, work.Right),
                     Math.Clamp(at.Y - height, work.Top, lowest), width, height);
             case HudAnchor.BottomCenter:
-                // 按录制态的宽居中、再让出 ■
+                // 按这一态自己的宽居中（同 mac，不给 ■ 留位置）：换成录制态时往右长出 ■
                 return new RectInt32(
-                    work.Left + (work.Width - width - reserve) / 2,
+                    work.Left + (work.Width - width) / 2,
                     work.Bottom - height - (int)Math.Round(BottomDip * display.Scale), width, height);
             default:
                 var placement = HudPlacement.Compute(
@@ -329,6 +331,17 @@ internal sealed partial class RecordingHud
 
         var display = Displays.AtPoint(region.Left + region.Width / 2, region.Top + region.Height / 2);
         var place = Place(region, display, Anchor is { } bar ? bar.Width / display.Scale : EstimatedWidthDip, 0);
+        return new PixelRect(place.X, place.Y, place.Width, place.Height);
+    }
+
+    /// <summary>
+    /// 控制条默认摆在哪（屏幕物理像素）：按键胶囊放在它上面（RecordingOverlay.KeysBottom）。宽按 200 估，只影响水平位置。
+    /// ponytail: 拖过的不跟（同 mac），拖到胶囊那里会叠着；要让开就在拖完时告诉 InputOverlay。
+    /// </summary>
+    internal static PixelRect DefaultFrame(PixelBounds region)
+    {
+        var display = Displays.AtPoint(region.Left + region.Width / 2, region.Top + region.Height / 2);
+        var place = Place(region, display, 200, 0, byDefault: true);
         return new PixelRect(place.X, place.Y, place.Width, place.Height);
     }
 
