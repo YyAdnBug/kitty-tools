@@ -103,12 +103,16 @@ internal sealed partial class TranslateHistoryView : Grid
             Height = 28,
             Padding = new Thickness(8, 0, 8, 0),
             ColumnSpacing = 6,
-            // 同原文框那种输入框（PLAN-v41 样式对齐，mac InputBox）：卡片圆角、发丝线描边
+            // 同原文框那种输入框（PLAN-v41 样式对齐，mac InputBox）：卡片圆角，线和焦点环由 InputRing 画
             CornerRadius = Theme.Corner("Kitty.Corner.Card"),
             Background = Theme.Brush("Kitty.Input", Theme.Argb(11, 0, 0, 0)),
-            BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)),
+            BorderBrush = new SolidColorBrush(Colors.Transparent),
             BorderThickness = new Thickness(1),
         };
+        var (fieldFrame, ring) = InputRing.Wrap(field, Theme.Corner("Kitty.Corner.Card").TopLeft);
+        // 焦点在框里就亮（mac isFocused: searchFocused；原文框要点过、打过字才亮，这里打开历史就是来搜的）
+        _search.GotFocus += (_, _) => ring(true);
+        _search.LostFocus += (_, _) => ring(false);
         field.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         field.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var magnifier = new FontIcon
@@ -129,7 +133,7 @@ internal sealed partial class TranslateHistoryView : Grid
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetColumn(_all, 1);
         Grid.SetColumn(_favorites, 2);
-        top.Children.Add(field);
+        top.Children.Add(fieldFrame);
         top.Children.Add(_all);
         top.Children.Add(_favorites);
         Children.Add(top);

@@ -133,6 +133,21 @@ public sealed class PlanV49TranslateTests
         Assert.AreEqual("https://aliyun.com/", ServiceIconRules.Site("aliyun", null, null, "阿里云翻译")?.ToString());
     }
 
+    /// <summary>讲解卡的喇叭只读第一行译文（mac SentenceExplainTests.explanationCardsReadOnlyTheTranslation，字符串照抄）。</summary>
+    [TestMethod]
+    public void ExplanationCardsReadOnlyTheTranslation()
+    {
+        var (_, entry) = SentenceExplain.Example(Lang.ZhHans);
+        Assert.AreEqual("她刚坐下，电话就又响了。", SpeechText.ForCard(entry, wordStyle: false, explanation: true));
+        // 模型常不空行，第一行译文后面直接接粗体标题
+        Assert.AreEqual("委员会还没决定。",
+            SpeechText.ForCard("委员会还没决定。\n**重点词汇**\n- yet 还", wordStyle: false, explanation: true));
+        // 有的模型先写一行标题：跳过只有标题的行
+        Assert.AreEqual("如果我早知道，就早走了。",
+            SpeechText.ForCard("**译文**\n如果我早知道，**就**早走了。\n**重点词汇**", wordStyle: false, explanation: true));
+        Assert.AreEqual("只有一段", SpeechText.ForCard("只有一段", wordStyle: false, explanation: true));
+    }
+
     /// <summary>截图页里就地翻只认出一个词时改走浮窗（期望值照 mac singleWordsGoToThePanel）：查词关着时不改；句子照盖。</summary>
     [TestMethod]
     public void SingleWordsGoToThePanel()

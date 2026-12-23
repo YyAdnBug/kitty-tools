@@ -78,9 +78,7 @@ internal sealed partial class TranslateWindow : Window
     private readonly Border _sourceBox;
     private readonly StackPanel _sourceStack;
     private readonly Grid _sourceBar;
-    private readonly Border _sourceRestRing;
-    private readonly Border _sourceFocusRing;
-    private readonly Grid _sourceGlow;
+    private readonly Action<bool>? _sourceRing;
     private readonly TextBox _source;
     private readonly TextBlock _note;
     private readonly Button _speakSource;
@@ -358,22 +356,7 @@ internal sealed partial class TranslateWindow : Window
             Padding = new Thickness(0, SourcePadding, 0, SourcePadding),
             Child = _sourceStack,
         };
-        // 平时那圈中性的线、焦点环、外面一圈光各是一层，换的时候 0.12 s 淡变（PLAN-v41 复查 T2，mac InputBox：1 pt 强调色 0.55 描边 +
-        // 强调色 0.18 外发光，easeOut 0.12）。光画在框底下（框底是半透明的，里面那一半也透出来），线叠在框上
-        _sourceRestRing = SourceRingLayer(corner, 0, SourceRest(), 1);
-        _sourceFocusRing = SourceRingLayer(corner, 0, null, 0);
-        _sourceGlow = new Grid { IsHitTestVisible = false, Opacity = 0 };
-        foreach (var (inset, _) in GlowRings)
-        {
-            _sourceGlow.Children.Add(SourceRingLayer(corner, inset, null, 1));
-        }
-
-        _sourceGlow.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds) };
-        var sourceFrame = new Grid();
-        sourceFrame.Children.Add(_sourceGlow);
-        sourceFrame.Children.Add(_sourceBox);
-        sourceFrame.Children.Add(_sourceRestRing);
-        sourceFrame.Children.Add(_sourceFocusRing);
+        (var sourceFrame, _sourceRing) = InputRing.Wrap(_sourceBox, corner);
 
         _chrome = new StackPanel { Spacing = 10, Padding = new Thickness(12, 12, 12, 0) };
         _chrome.Children.Add(_topBar);
@@ -1205,67 +1188,10 @@ internal sealed partial class TranslateWindow : Window
 
     // ---- 原文区
 
-    /// <summary>原文框平时那条线（中性）。</summary>
-    private static Brush SourceRest() => Theme.Brush("Kitty.Hairline", Theme.Argb(20, 128, 128, 128));
-
     /// <summary>
-    /// 原文框外面那圈光：mac 是强调色 0.18、4 pt 宽、跨在边上的线再模糊 2。WinUI 没有现成的模糊，按那条线模糊后的样子拆成 1 DIP 一圈的
-    /// 几层（往外 1–4、往里 1–2，越远越淡）：inset 负数是往外。
-    /// ponytail: 透明度是按高斯模糊算出来的近似，没和 mac 逐像素比；要更像就换成合成层的 DropShadow（遮罩用一圈形状）。
+    /// 原文框的焦点环：on = 强调色 0.55 的线 + 外面一圈强调色的光，否则中性的细线（PLAN-v7 写好的、PLAN-v41 照 mac InputBox 改）。
     /// </summary>
-    private static readonly (double Inset, byte Alpha)[] GlowRings =
-    {
-        (-4, 8), (-3, 17), (-2, 28), (-1, 38), (1, 31), (2, 18),
-    };
-
-    /// <summary>原文框上的一层 1 DIP 的圈：inset 往里缩（负数往外放），圆角跟着；brush 是 null 时由 SourceRing 上色。</summary>
-    private static Border SourceRingLayer(double corner, double inset, Brush? brush, double opacity)
-    {
-        var ring = new Border
-        {
-            Margin = new Thickness(inset),
-            CornerRadius = new CornerRadius(Math.Max(0, corner - inset)),
-            BorderThickness = new Thickness(1),
-            BorderBrush = brush ?? new SolidColorBrush(Colors.Transparent),
-            IsHitTestVisible = false,
-            Opacity = opacity,
-        };
-        if (inset == 0)
-        {
-            ring.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds) };
-        }
-
-        return ring;
-    }
-
-    /// <summary>
-    /// 原文框的焦点环：on = 强调色 0.55 的线 + 外面一圈强调色的光（PLAN-v7 写好的、PLAN-v41 照 mac InputBox 改：原来是不透明的强调色、没有光），
-    /// 否则中性的细线；换的时候 0.12 s 淡变（关了动画效果也淡变：只是透明度）。强调色每次亮的时候现取（设置里换过强调色）。
-    /// </summary>
-    private void SourceRing(bool on)
-    {
-        if (_sourceFocusRing is null || _sourceGlow is null || _sourceRestRing is null)
-        {
-            return;
-        }
-
-        if (on)
-        {
-            var accent = Theme.AccentColor;
-            _sourceFocusRing.BorderBrush = new SolidColorBrush(Theme.Argb(140, accent.R, accent.G, accent.B));
-            for (var index = 0; index < GlowRings.Length && index < _sourceGlow.Children.Count; index++)
-            {
-                if (_sourceGlow.Children[index] is Border ring)
-                {
-                    ring.BorderBrush = new SolidColorBrush(Theme.Argb(GlowRings[index].Alpha, accent.R, accent.G, accent.B));
-                }
-            }
-        }
-
-        _sourceFocusRing.Opacity = on ? 1 : 0;
-        _sourceGlow.Opacity = on ? 1 : 0;
-        _sourceRestRing.Opacity = on ? 0 : 1;
-    }
+    private void SourceRing(bool on) => _sourceRing?.Invoke(on);
 
     private void SetSourceQuietly(string text)
     {
@@ -1739,9 +1665,8 @@ internal sealed partial class TranslateWindow : Window
                 var useFree = TranslateCoordinator.FreeFallback(card) is { } freeKind
                     ? () => _coordinator.UseFreeService(freeKind)
                     : (Action?)null;
-                // 讲解卡同单词卡（喇叭只读第一行），但第一行是译文、不是读音
                 view.Update(card, index, SettingsService.Current.TranslateFontScale, collapsed.Contains(card.Service.Id),
-                    _coordinator.CopiedCard == card.Service.Id, _coordinator.Target, wordStyle || card.Explained,
+                    _coordinator.CopiedCard == card.Service.Id, _coordinator.Target, wordStyle,
                     wordStyle ? SpeechText.EnglishWord(_coordinator.TranslatedSource, _coordinator.SourceLanguage) : null, useFree);
             }
         }
