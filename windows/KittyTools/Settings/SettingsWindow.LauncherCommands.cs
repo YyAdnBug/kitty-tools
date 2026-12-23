@@ -692,7 +692,7 @@ internal sealed partial class SettingsWindow
         SettingsService.Current.LauncherCommandHotKeys = keys;
         SettingsService.Save();
         _recordingAction = null;
-        RebuildKeepingRecorder(action, "launcher");
+        RebuildKeepingRecorder(action);
     }
 
     private void ClearCommandKey(string action)

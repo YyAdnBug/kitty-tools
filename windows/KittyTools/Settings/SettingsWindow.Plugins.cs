@@ -35,6 +35,8 @@ internal sealed partial class SettingsWindow
             _detail = null;
         }
 
+        // 「新」平时是建完页才算的（BuildPage）：一打开设置就停在这一页时，这里先算一遍，那几行才标得上
+        _whatsNewShown = WhatsNew.Shown("plugins", WhatsNewHost.Current(), _whatsNewShown);
         var plugins = Features.Plugins.Select(Features.Key).ToList();
         var added = Features.Plugins.Where(Features.IsOn).Select(Features.Key).ToHashSet();
         // 页头那一句：添加了几个（mac PluginsPage）
@@ -84,7 +86,8 @@ internal sealed partial class SettingsWindow
 
         var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         name.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center });
-        if (WhatsNew.Marks(key, _whatsNewShown))
+        var isNew = WhatsNew.MarksPlugin(key, _whatsNewShown);
+        if (isNew)
         {
             var tag = SettingsUi.NewTag();
             tag.VerticalAlignment = VerticalAlignment.Center;
@@ -132,7 +135,8 @@ internal sealed partial class SettingsWindow
         };
         // 同推进行：指上去不铺底，按下去字淡一下（按钮自己的）
         SettingsUi.Plain(open);
-        AutomationProperties.SetName(open, lacks ? T("{0}，{1}", title, T("要授权")) : title);
+        var spoken = lacks ? T("{0}，{1}", title, T("要授权")) : title;
+        AutomationProperties.SetName(open, isNew ? T("{0}，{1}", spoken, WhatsNew.Spoken) : spoken);
         AutomationProperties.SetHelpText(open, added ? T("打开它的设置") : T("看看它能做什么、要什么授权"));
         open.Click += (_, _) => Open();
 

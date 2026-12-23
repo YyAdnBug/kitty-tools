@@ -5034,11 +5034,11 @@ internal sealed partial class SettingsWindow : Window
             : SettingsUi.KeyCaps(held);
     }
 
-    /// <summary>录完 / 清除 / 恢复默认后整页重建：焦点回到那一行的录制框（PLAN-v23 H9，mac 焦点留在录制框上）。</summary>
-    private void RebuildKeepingRecorder(string action, string page)
+    /// <summary>录完 / 清除 / 恢复默认后重建正看着的这一页（快捷键、启动器、窗口切换器）：焦点回到那一行的录制框（PLAN-v23 H9，mac 焦点留在录制框上）。</summary>
+    private void RebuildKeepingRecorder(string action)
     {
         var focused = _hotKeyBoxes.TryGetValue(action, out var old) && old.FocusState != FocusState.Unfocused;
-        BuildPage(page);
+        BuildPage(_currentPage);
         if (_hotKeyBoxes.TryGetValue(action, out var box))
         {
             box.Focus(focused ? FocusState.Keyboard : FocusState.Programmatic);
@@ -5195,7 +5195,7 @@ internal sealed partial class SettingsWindow : Window
         SettingsService.Save();
         // 停录 = 按新的设置把热键注册回来；重画后那一行自己写注册失败的原因（被别的程序占着之类）。
         _recordingAction = null;
-        RebuildKeepingRecorder(action, "hotkeys");
+        RebuildKeepingRecorder(action);
     }
 
     /// <summary>
@@ -5269,7 +5269,7 @@ internal sealed partial class SettingsWindow : Window
         SettingsDefaults.SetBinding(SettingsService.Current, action, new HotKeyBinding(key, HotKeyModifiers.None));
         SettingsService.Save();
         _recordingAction = null;
-        RebuildKeepingRecorder(action, "hotkeys");
+        RebuildKeepingRecorder(action);
     }
 
     private void ClearHotKey(string action)
@@ -5284,14 +5284,14 @@ internal sealed partial class SettingsWindow : Window
         {
             SettingsService.Current.ScreenshotKeys = ShotKeys.Set(SettingsService.Current.ScreenshotKeys, ShotId(action), null);
             SettingsService.Save();
-            RebuildKeepingRecorder(action, "hotkeys");
+            RebuildKeepingRecorder(action);
             return;
         }
 
         SettingsDefaults.SetBinding(SettingsService.Current, action, new HotKeyBinding(0, HotKeyModifiers.None));
         SettingsService.Save();
         ShellRuntime.Instance?.HotKeys.RegisterAll(SettingsService.Current);
-        RebuildKeepingRecorder(action, "hotkeys");
+        RebuildKeepingRecorder(action);
     }
 
     /// <summary>右键「恢复默认」：这一个动作换回默认键（mac 录制框右键菜单）。</summary>
@@ -5302,14 +5302,14 @@ internal sealed partial class SettingsWindow : Window
             var id = ShotId(action);
             SettingsService.Current.ScreenshotKeys = ShotKeys.Set(SettingsService.Current.ScreenshotKeys, id, ShotKeys.Find(id)?.Default);
             SettingsService.Save();
-            RebuildKeepingRecorder(action, "hotkeys");
+            RebuildKeepingRecorder(action);
             return;
         }
 
         SettingsDefaults.ResetBinding(SettingsService.Current, action);
         SettingsService.Save();
         ShellRuntime.Instance?.HotKeys.RegisterAll(SettingsService.Current);
-        RebuildKeepingRecorder(action, "hotkeys");
+        RebuildKeepingRecorder(action);
     }
 
     private static bool IsDown(VirtualKey key)

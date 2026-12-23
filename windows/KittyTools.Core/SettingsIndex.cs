@@ -644,8 +644,8 @@ public static class SettingsIndex
         Row("appShortcuts.key", null, "按哪个键", "Ctrl,Alt,Shift,Win", "AppShortcutsHoldKey");
         Row("appShortcuts.delay", null, "按住多久", "多久", "AppShortcutsDelay");
         // 窗口切换器（插件，PLAN-v55，mac dockPreview.switcher*；行名里的 App 写成程序）
-        Row("windowSwitcher.hotKeys", null, "快捷键", "窗口切换,切换窗口,所有窗口,任务切换,Alt Tab,缩略图");
-        Row("windowSwitcher.altTab", null, "换掉系统的 Alt+Tab", "Alt Tab,Alt+Tab,替换,切换器,接管,任务切换");
+        Row("windowSwitcher.hotKeys", null, "切换窗口", "窗口切换,切换窗口,所有窗口,任务切换,Alt Tab,缩略图");
+        Row("windowSwitcher.altTab", null, "换掉系统的 Alt+Tab", "Alt Tab,Alt+Tab,替换,切换器,接管,任务切换", "SwitcherReplacesAltTab");
         Row("windowSwitcher.look", "windows", "样式", "样式,缩略图,程序图标,标题,列表", "SwitcherLook");
         Row("windowSwitcher.merges", "windows", "同一个程序合成一格", "合并,分组,一个程序", "SwitcherMerges");
         Row("windowSwitcher.size", "windows", "大小", "大小,缩略图,自动,小,中,大", "SwitcherSize");
@@ -656,8 +656,8 @@ public static class SettingsIndex
         Row("windowSwitcher.spaces", "windows", "别的桌面上的", "桌面,虚拟桌面,任务视图", "SwitcherSpaces");
         Row("windowSwitcher.screens", "windows", "别的屏幕上的", "屏幕,显示器,多屏", "SwitcherScreens");
         Row("windowSwitcher.tucked", "windows", "最小化的", "最小化,隐藏", "SwitcherTucked");
-        // 用户自己攒的名单，不登记键（「恢复默认」不该清掉它；mac 登记了，同 keepAwake.apps 的取舍）
-        Row("windowSwitcher.excluded", "windows", "不列这些程序", "排除,不列,虚拟机,远程桌面,例外");
+        // 「恢复默认」也清这份名单（同 mac、同 snippets.excluded）：提示上有「撤销」
+        Row("windowSwitcher.excluded", "windows", "不列这些程序", "排除,不列,虚拟机,远程桌面,例外", "SwitcherExcludedApps");
         // 窗口布局（插件，PLAN-v55，id 同 mac SettingsIndex windowLayout.hotKeys）
         Row("windowLayout.hotKeys", null, "快捷键", "左半屏,右半屏,上半屏,下半屏,四分之一,三分之一,三分之二,最大化,居中,还原,换屏,分屏");
         // PLAN-v33 插件；PLAN-v45 照 mac 2026-12-09「访达右键下一版」改成这几行（id 同 mac SettingsIndex：finderMenu.menu / items / icons /

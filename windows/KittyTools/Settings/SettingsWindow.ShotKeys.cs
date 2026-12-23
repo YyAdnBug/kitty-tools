@@ -228,6 +228,6 @@ internal sealed partial class SettingsWindow
         SettingsService.Current.ScreenshotKeys = ShotKeys.Set(SettingsService.Current.ScreenshotKeys, id, binding);
         SettingsService.Save();
         _recordingAction = null;
-        RebuildKeepingRecorder(action, "hotkeys");
+        RebuildKeepingRecorder(action);
     }
 }

@@ -1,5 +1,5 @@
 // 设置 › 窗口切换器（插件，PLAN-v55；照 mac Settings/DockPreviewTab.swift「切换窗口」那一组 + WindowSwitcherPage.swift，f50c5fbe）。
-// 页上一组「切换窗口」：「快捷键 ›」（两个录制框只在快捷键页那一节）、「换掉系统的 Alt+Tab」、「外观与窗口 ›」（行尾写现在的样子），页脚说面板里的键；
+// 页上一组「切换窗口」：两行录制框（同快捷键页那一节，就地录）、「换掉系统的 Alt+Tab」、「外观与窗口 ›」（行尾写现在的样子），页脚说面板里的键；
 // 最后「关于这个插件」。推进去的子页三组：外观（样式整行大卡、合成一格、大小、显示在、预览、松开后、排序）、列哪些窗口（别的桌面、别的屏幕、
 // 最小化的）、不列这些程序。mac 已经删掉界面的「更多」三项（卡片标题、角标、出现前等多久）和「没有窗口的 App」不做。
 // 切换器每次打开读一次设置，改了不用通知谁；换掉 Alt+Tab 存盘后 ShellRuntime 当场装上 / 摘掉键盘钩子。
@@ -23,8 +23,15 @@ internal sealed partial class SettingsWindow
         SetPluginBack();
         AddHeader(PageHeader("windowSwitcher"));
         var settings = SettingsService.Current;
-        _content.Children.Add(SettingsUi.Section(T("切换窗口")));
-        _content.Children.Add(Anchor("windowSwitcher.hotKeys", HotKeysLink(HotKeyActions.WindowSwitcher)));
+        _content.Children.Add(Anchor("windowSwitcher.hotKeys", (FrameworkElement)SettingsUi.Section(T("切换窗口"))));
+        foreach (var action in new[] { HotKeyActions.WindowSwitcher, HotKeyActions.WindowSwitcherApp })
+        {
+            if (SettingsDefaults.Find(action) is { } definition)
+            {
+                _content.Children.Add(HotKeyRow(definition));
+            }
+        }
+
         Anchor("windowSwitcher.altTab", AddToggle(T("换掉系统的 Alt+Tab"), T("Alt+Tab 也打开这个切换器；退出 Kitty Tools 时还给系统"),
             settings.SwitcherReplacesAltTab,
             isOn =>

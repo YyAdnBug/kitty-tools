@@ -713,9 +713,23 @@ internal sealed partial class WindowSwitcherPanel : Window
         grid.Children.Add(element);
     }
 
-    /// <summary>程序图标；还没取到时先空着，取到了补上。</summary>
-    private Image IconOf(SwitcherEntry entry, double side)
+    /// <summary>程序图标；还没取到时先空着，取到了补上。程序文件、标志都认不出来的画占位符号（mac app.dashed）。</summary>
+    private FrameworkElement IconOf(SwitcherEntry entry, double side)
     {
+        if (OpenWindows.AppFor(entry.App) is null or { Exe: null, Logo: null })
+        {
+            var missing = new FontIcon
+            {
+                Glyph = Glyphs.App,
+                FontSize = side,
+                Foreground = Theme.TertiaryText(),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            AutomationProperties.SetAccessibilityView(missing, AccessibilityView.Raw);
+            return missing;
+        }
+
         var image = new Image
         {
             Width = side,

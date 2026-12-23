@@ -1574,6 +1574,8 @@ internal sealed class ShellRuntime
         }
 
         _syncedOn = synced;
+        // 新插件添加了就算看过，「新」各处一起没（mac applyFeatures 末尾的 WhatsNew.touch(plugin:)）
+        WhatsNewHost.TouchPlugins();
     }
 
     /// <summary>开着的、有数据要同步的功能（同步每一类跟着哪个功能，见 Storage/SyncFolder.cs；mac AppDelegate.syncFeatures）。</summary>
