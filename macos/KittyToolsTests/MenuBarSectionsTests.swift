@@ -345,28 +345,71 @@ struct MenuBarSectionsTests {
       [
         ("com.tencent.xinWeChat", [left]), ("io.clash", [right]), ("two.icons", [left, right]),
         ("next.to", [touching]), ("com.apple.TextInputMenuAgent", [left]), ("kept.always", [right]),
-        ("no.frames", []),
+        ("no.frames", []), ("folded.away", [.zero]), ("half.folded", [.zero, left]),
       ],
       boundary: 1000, existing: ["kept.always": .alwaysHidden])
     #expect(
       next == [
         "com.tencent.xinWeChat": .hidden, "io.clash": .shown, "two.icons": .shown,
-        "next.to": .hidden, "kept.always": .alwaysHidden,
+        "next.to": .hidden, "kept.always": .alwaysHidden, "half.folded": .hidden,
       ])
   }
 
-  /// 按住 ⌘ 拖完（27）：落到 Kitty 图标左边 = 收起（始终隐藏的不变），右边 = 常显；没变 nil
+  /// 按住 ⌘ 拖完（27）：从右边越过 Kitty 拖到左边 = 收起（始终隐藏的不变），从左边拖到右边 = 常显；没越过（只点了一下、
+  /// 同一边换个位置）不变
   @Test func droppedAcrossKitty() {
-    let left = [CGRect(x: 900, y: 0, width: 30, height: 24)]
-    let right = [CGRect(x: 1100, y: 0, width: 30, height: 24)]
-    #expect(MenuBarSections.dropped(frames: left, boundary: 1000, current: .shown) == .hidden)
-    #expect(MenuBarSections.dropped(frames: left, boundary: 1000, current: .hidden) == nil)
-    #expect(MenuBarSections.dropped(frames: left, boundary: 1000, current: .alwaysHidden) == nil)
-    #expect(MenuBarSections.dropped(frames: right, boundary: 1000, current: .hidden) == .shown)
-    #expect(
-      MenuBarSections.dropped(frames: right, boundary: 1000, current: .alwaysHidden) == .shown)
-    #expect(MenuBarSections.dropped(frames: right, boundary: 1000, current: .shown) == nil)
-    #expect(MenuBarSections.dropped(frames: [], boundary: 1000, current: .shown) == nil)
+    func drop(_ wasLeft: Bool, _ isLeft: Bool, _ current: MenuBarSections.Section)
+      -> MenuBarSections.Section?
+    { MenuBarSections.dropped(wasLeft: wasLeft, isLeft: isLeft, current: current) }
+    #expect(drop(false, true, .shown) == .hidden)
+    #expect(drop(false, true, .hidden) == nil)
+    #expect(drop(false, true, .alwaysHidden) == nil)
+    #expect(drop(true, false, .hidden) == .shown)
+    #expect(drop(true, false, .alwaysHidden) == .shown)
+    #expect(drop(true, false, .shown) == nil)
+    for current in [MenuBarSections.Section.shown, .hidden, .alwaysHidden] {
+      #expect(drop(true, true, current) == nil && drop(false, false, current) == nil)
+    }
+  }
+
+  /// 15–26：图标在哪段按两条线的右沿比。收着时 | 往左撑几千点（‖ 和左边的图标一起出屏），展开时换 ‖ 撑开，都认得对；没开
+  /// 「始终隐藏」时线左边都是收起
+  @Test func sectionByRightEdges() {
+    func line(maxX: CGFloat, width: CGFloat = 24) -> CGRect {
+      CGRect(x: maxX - width, y: 0, width: width, height: 24)
+    }
+    func at(_ x: CGFloat, _ hidden: CGRect, _ always: CGRect?) -> MenuBarSections.Section {
+      MenuBarSections.section(
+        of: CGRect(x: x, y: 0, width: 30, height: 24), hidden: hidden, always: always)
+    }
+    // 全露着
+    #expect(at(1300, line(maxX: 1300), line(maxX: 1200)) == .shown)
+    #expect(at(1230, line(maxX: 1300), line(maxX: 1200)) == .hidden)
+    #expect(at(1140, line(maxX: 1300), line(maxX: 1200)) == .alwaysHidden)
+    // 收着；系统给撑开的线另设了上限时同样
+    for width in [3024.0, 1700] {
+      let hidden = line(maxX: 1300, width: width)
+      let always = line(maxX: hidden.minX - 60)
+      #expect(at(1300, hidden, always) == .shown)
+      #expect(at(hidden.minX - 35, hidden, always) == .hidden)
+      #expect(at(always.minX - 35, hidden, always) == .alwaysHidden)
+    }
+    // 线已经撑开了，图标还在滑、或者只推出去一截（比线报的宽短）：照样是收起
+    #expect(at(1230, line(maxX: 1300, width: 3024), nil) == .hidden)
+    #expect(at(-435, line(maxX: 1300, width: 3024), nil) == .hidden)
+    // 展开着，‖ 撑开
+    #expect(at(1230, line(maxX: 1300), line(maxX: 1200, width: 3024)) == .hidden)
+    #expect(at(-1900, line(maxX: 1300), line(maxX: 1200, width: 3024)) == .alwaysHidden)
+    #expect(at(1140, line(maxX: 1300), nil) == .hidden)
+  }
+
+  /// 没读到的、刚建好还在原点的图标没有位置，不能当成在线左边（收起）；推出屏幕的（x 是负的）照样有
+  @Test func unplacedIconsHaveNoSection() {
+    #expect(!MenuBarSections.isPlaced(.zero))
+    #expect(!MenuBarSections.isPlaced(CGRect(x: 0, y: 958, width: 30, height: 24)))
+    #expect(!MenuBarSections.isPlaced(CGRect(x: 900, y: 0, width: 0, height: 24)))
+    #expect(MenuBarSections.isPlaced(CGRect(x: 900, y: 0, width: 30, height: 24)))
+    #expect(MenuBarSections.isPlaced(CGRect(x: -1800, y: 0, width: 30, height: 24)))
   }
 
   /// 15–26：自家图标的位置按此刻的左沿离屏幕右边多远算（存的旧值会过时，26 上竖线因此落到 Kitty 右边），量不到才用存的；
@@ -386,6 +429,7 @@ struct MenuBarSectionsTests {
     #expect(registered[Prefs.menuBarTidyAlwaysHidden] as? Bool == false)
     #expect(registered[Prefs.menuBarTidyLaidOut] == nil)
     #expect(registered[Prefs.menuBarTidyIntroduced] == nil)
+    #expect(registered[Prefs.menuBarTidyAutoProfile] == nil)
   }
 
   /// 15–26：自家图标落在任一条线左边就算「会被一起推走」，撑开的线（几千点宽、往左伸出屏幕）也一样；挨着、在右边、
@@ -549,6 +593,7 @@ struct MenuBarSectionsTests {
     #expect(MenuBarSections.isRival("com.surteesstudios.Bartender-setapp"))
     #expect(MenuBarSections.isRival("com.stonerl.Thaw.beta"))
     #expect(MenuBarSections.isRival("com.jordanbaird.Ice"))
+    #expect(MenuBarSections.isRival("app.fif7y.Pelmet"))
     #expect(!MenuBarSections.isRival("com.tencent.xinWeChat"))
     #expect(MenuBarSections.isInApplications("/Applications/Kitty Tools.app"))
     #expect(MenuBarSections.isInApplications("/System/Library/CoreServices/TextInputMenuAgent.app"))
@@ -1079,8 +1124,67 @@ struct MenuBarSectionsTests {
       #expect(MenuBarSystemSwitch.allowed(in: data) == nil)
       #expect(MenuBarSystemSwitch.setting(["a.b": false], in: data) == nil)
     }
-    #expect(MenuBarSystemSwitch.allowed(in: duplicate) == nil)
-    #expect(MenuBarSystemSwitch.setting(["a.b": true], in: duplicate) == nil)
+    // 同一个 App 记了两条：都开着才算开着，拨的时候两条一起拨
+    #expect(MenuBarSystemSwitch.allowed(in: duplicate) == ["a.b": false])
+    let opened = try #require(MenuBarSystemSwitch.setting(["a.b": true], in: duplicate))
+    #expect(MenuBarSystemSwitch.allowed(in: opened) == ["a.b": true])
+  }
+
+  /// 装在别的 App 里的小助手没有自己的一条开关：拨外层 App 的；外层自己的图标要露着、不止一个 App 列着它的不动
+  @Test func helperUsesItsOwnersSwitch() throws {
+    func key(_ id: String) -> [String: Any] { ["bundle": ["_0": id]] }
+    func entry(_ id: String, _ places: [String]) -> [Any] {
+      [key(id), ["isAllowed": true, "menuItemLocations": places.map(key)] as [String: Any]]
+    }
+    let data = try PropertyListSerialization.data(
+      fromPropertyList: entry("outer", ["outer", "helper", "shared"]) + entry("other", ["shared"])
+        + entry("own", ["own"]) + entry("pair", ["one", "two"]), format: .binary, options: 0)
+    func switches(_ hide: Set<String>, shown: Set<String> = []) -> Set<String> {
+      MenuBarSystemSwitch.switches(for: hide, shown: shown, in: data)
+    }
+    #expect(switches(["own", "helper"]) == ["own", "outer"])
+    #expect(switches(["helper"], shown: ["outer"]) == ["helper"])
+    #expect(switches(["shared", "gone"]) == ["shared", "gone"])
+    // 一条开关管着两个小助手：另一个要露着就不动它
+    #expect(switches(["one"], shown: ["two"]) == ["one"])
+    #expect(switches(["one", "two"]) == ["pair"])
+    // 复查菜单栏认没认时也按那条开关算，不然小助手的图标谁也不看
+    let shut = try #require(
+      MenuBarSystemSwitch.setting(["outer": false, "own": false, "pair": false], in: data))
+    let closed = MenuBarSystemSwitch.closed(
+      [("helper", 1), ("own", 2), ("one", 3), ("shared", 4)], ledger: ["outer", "own"], in: shut)
+    #expect(closed.map(\.bundle) == ["outer", "own"] && closed.map(\.pid) == [1, 2])
+    #expect(MenuBarSystemSwitch.isIgnored(closed, fresh: ["outer"], drawn: [1, 2]) == true)
+    #expect(MenuBarSystemSwitch.isIgnored(closed, fresh: ["outer"], drawn: [2]) == false)
+  }
+
+  /// 菜单栏自动隐藏时图标的窗口可能停在屏幕上沿外面：照样认得出是哪块屏
+  @Test func parkedIconsBelongToTheScreenBelow() {
+    let main = CGRect(x: 0, y: 0, width: 1512, height: 982)
+    let above = CGRect(x: 0, y: 982, width: 1920, height: 1080)
+    func at(_ y: CGFloat) -> CGPoint {
+      MenuBarSections.inScreen(CGPoint(x: 900, y: y), screens: [above, main])
+    }
+    #expect(at(970) == CGPoint(x: 900, y: 970))
+    #expect(at(994) == CGPoint(x: 900, y: 981))
+    #expect(at(2050) == CGPoint(x: 900, y: 2050))
+    #expect(MenuBarSections.inScreen(CGPoint(x: -50, y: 5), screens: [main]).x == -50)
+  }
+
+  /// 系统没认开关 = Kitty 关掉的一个都没下去；只剩一两个赖着的不算，不能为了它把整排都放出来。刚关的还没读到图标、菜单栏一格都
+  /// 没读到时看不出来（nil），不能当成认了，也不能当成没认
+  @Test func oneStubbornIconIsNotARefusal() {
+    let off: [(bundle: String, pid: pid_t)] = [("a", 1), ("b", 2)]
+    func ignored(_ fresh: Set<String>, _ drawn: Set<pid_t>) -> Bool? {
+      MenuBarSystemSwitch.isIgnored(off, fresh: fresh, drawn: drawn)
+    }
+    #expect(ignored(["a", "b"], [1, 2, 3]) == true)
+    #expect(ignored(["a", "b"], [2, 3]) == false)
+    // 只刚关了赖着的那个，别的早就下去了
+    #expect(ignored(["b"], [2, 3]) == false)
+    #expect(ignored(["c"], [1, 2, 3]) == nil)
+    #expect(ignored(["a"], []) == nil)
+    #expect(MenuBarSystemSwitch.isIgnored([], fresh: ["a"], drawn: [3]) == nil)
   }
 
   @Test @MainActor func systemSwitchFallbackPreservesLedger() throws {
@@ -1224,6 +1328,25 @@ struct MenuBarSectionsTests {
     #expect(MenuBarSections.isEmpty(CGPoint(x: 700, y: 10), strip: strip, occupied: occupied))
     #expect(!MenuBarSections.isEmpty(CGPoint(x: 302, y: 10), strip: strip, occupied: occupied))
     #expect(!MenuBarSections.isEmpty(CGPoint(x: 700, y: 40), strip: strip, occupied: occupied))
+  }
+
+  /// 没读到的都算占着：菜单没读到、或读到的不在菜单栏上 → 左半条；图标一个都没读到 → 整条
+  @Test func unreadBarIsNotEmptySpace() {
+    let strip = CGRect(x: 0, y: 0, width: 1512, height: 37)
+    let menus = [CGRect(x: 40, y: 0, width: 50, height: 37)]
+    let items = [CGRect(x: 1300, y: 0, width: 30, height: 37)]
+    func empty(_ x: CGFloat, _ menus: [CGRect], _ items: [CGRect]) -> Bool {
+      MenuBarSections.isEmpty(
+        CGPoint(x: x, y: 10), strip: strip,
+        occupied: MenuBarSections.taken(menus: menus, items: items, strips: [strip]))
+    }
+    #expect(empty(500, menus, items) && empty(1000, menus, items))
+    #expect(!empty(60, menus, items) && !empty(1310, menus, items))
+    #expect(!empty(500, [], items) && empty(1000, [], items))
+    #expect(!empty(500, [CGRect(x: 40, y: 900, width: 50, height: 22)], items))
+    #expect(!empty(500, menus, []) && !empty(1000, menus, []))
+    // 位置没量到的记成 .zero：不能当成读到了
+    #expect(!empty(60, [.zero, .zero], items) && !empty(1000, menus, [.zero]))
   }
 
   /// 系统图标那一段：最左边那个系统图标到菜单栏右端；别的屏上的不算
@@ -1490,6 +1613,34 @@ struct MenuBarSectionsTests {
     #expect(!popup(CGRect(x: 300, y: 200, width: 900, height: 600)))
     #expect(!popup(CGRect(x: 0, y: 37, width: 1512, height: 900)))
     #expect(!popup(CGRect(x: 0, y: 37, width: 400, height: 500)))
+    // 图标自己（点一下换了一扇新的）
+    #expect(!popup(icon))
+  }
+
+  /// 一直挂在菜单那一层的窗口（有的 App 总有一扇）过十分钟就不算菜单开着；新开的照算，关掉再开的重新数
+  @Test func standingMenuWindowsStopCounting() {
+    var seen: [UInt32: Date] = [:]
+    func open(_ ids: [UInt32], at seconds: TimeInterval) -> Bool {
+      MenuBarSections.freshPopUps(ids, seen: &seen, now: Date(timeIntervalSince1970: seconds))
+    }
+    #expect(!open([], at: 0))
+    #expect(open([7], at: 0) && open([7], at: 599))
+    #expect(!open([7], at: 600))
+    #expect(open([7, 8], at: 700))
+    #expect(!open([7], at: 710))
+    #expect(!open([], at: 720))
+    #expect(open([7], at: 730))
+  }
+
+  /// 27：系统菜单栏进程给一块屏报了几扇一样大的窗口（每个桌面一扇，Thaw #1948）时只算一条；自动隐藏滑上去的还是它，
+  /// 上面那块同宽的屏不是
+  @Test func oneBarPerDisplay() {
+    let bar = CGRect(x: 0, y: 0, width: 1512, height: 37)
+    #expect(MenuBarSections.isSameBar(bar, bar))
+    #expect(MenuBarSections.isSameBar(bar, bar.offsetBy(dx: 0, dy: -37)))
+    #expect(!MenuBarSections.isSameBar(bar, CGRect(x: 1512, y: 0, width: 1920, height: 25)))
+    #expect(!MenuBarSections.isSameBar(bar, bar.offsetBy(dx: 0, dy: -982)))
+    #expect(!MenuBarSections.isSameBar(.zero, .zero))
   }
 
   @Test func offscreenSourceIsNeverAClickOrDropTarget() {
@@ -1546,6 +1697,13 @@ struct MenuBarSectionsTests {
     #expect(MenuBarSections.isLine(line.frame, lines: lines))
     #expect(!MenuBarSections.isLine(window(6, 77, x: 1224).frame, lines: lines))
     #expect(!MenuBarSections.isLine(line.frame, lines: []))
+    // 系统给撑开的线另设了上限：两边报的宽不一样，右沿对得上就是它；别家铺满菜单栏的窗口不是
+    let clamped = CGRect(
+      x: line.frame.maxX - 1700, y: line.frame.minY, width: 1700, height: line.frame.height)
+    #expect(MenuBarSections.isLine(clamped, lines: lines))
+    #expect(
+      !MenuBarSections.isLine(
+        CGRect(x: 0, y: line.frame.minY, width: 1512, height: line.frame.height), lines: lines))
     #expect(!line.belongs(to: strip, divider: false))
     #expect(line.belongs(to: strip, divider: true))
     let icon = window(1, 77, x: -1824)

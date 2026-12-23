@@ -238,6 +238,9 @@ final class InputOverlay {
   }
 
   private func handle(_ event: NSEvent) {
+    // 菜单栏收纳替用户挪图标、点图标时自己发的，不是用户按的（2026-12-22 用户录屏里菜单栏上冒出一圈）
+    guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != MenuBarItems.eventMark
+    else { return }
     let button = event.buttonNumber
     switch event.type {
     case .leftMouseDown, .rightMouseDown, .otherMouseDown:

@@ -14,6 +14,8 @@ import AppKit
   private var always: NSStatusItem?
   /// 上一次设的宽（一样就不再设：在跑的 App 一变就会来一遍）
   private var applied: [CGFloat?]?
+  /// 上一次真的改宽的时刻
+  private(set) var resizedAt = ContinuousClock.now - .seconds(1)
   /// 点线上任何一条：同点小箭头（MenuBarTidy 接）
   /// 点了一条线（always：点的是「始终隐藏」那条 ‖）
   var clicked: (_ always: Bool) -> Void = { _ in }
@@ -35,7 +37,7 @@ import AppKit
         // 对调过角色（settleOrder）：留下的那条记在双线的名下，按 remove 排好的位置用回自己的名字重建
         remove()
       }
-      // 留着的话，下次打开「始终隐藏」双线会摆回旧地方，不在竖线旁边
+      // 不留旧地方：下次打开照第一次那样建在最左，收起的那些还是收起
       UserDefaults.standard.removeObject(forKey: MenuBarTidy.positionKey(Self.alwaysName))
     }
     if hidden == nil { hidden = make(autosave: Self.hiddenName, lines: 1) }
@@ -80,8 +82,16 @@ import AppKit
     let lengths = MenuBarSections.dividerLengths(state, widestScreen: widest)
     guard applied != [lengths.hidden, lengths.always] else { return }
     applied = [lengths.hidden, lengths.always]
+    resizedAt = .now
+    // 先撑要撑开的那条、再缩另一条：倒过来的话中间有一下两条都是细的，始终隐藏的会闪出来
+    if lengths.always != nil { set(always, pushing: lengths.always, lines: 2) }
     set(hidden, pushing: lengths.hidden, lines: 1)
-    set(always, pushing: lengths.always, lines: 2)
+    if lengths.always == nil { set(always, pushing: nil, lines: 2) }
+  }
+
+  /// 26 上状态栏项能被 ⌘ 拖出菜单栏，系统记着「不显示」、重启也不回来：插件开着就得有这两条线，拖没了的放回来
+  func restoreRemoved() {
+    for item in [hidden, always].compactMap(\.self) where !item.isVisible { item.isVisible = true }
   }
 
   /// 物理窗口编号只在这次布局有效，尚未装上时不能转换负数。
@@ -95,27 +105,32 @@ import AppKit
   var ids: Set<CGWindowID> { Set([hiddenID, alwaysID].compactMap(\.self)) }
 
   /// 竖线（|）的右沿（x 和辅助功能的坐标同一根轴）：临时挪出来的图标落在它右边（MenuBarTidy.lend）；线没建 nil
-  var lineMaxX: CGFloat? { hidden?.button?.window?.frame.maxX }
+  var lineMaxX: CGFloat? { hiddenFrame?.maxX }
 
   /// 建着的线此刻在哪（屏幕坐标）：自家图标不能在它们左边（MenuBarSections.controlBehind）
   var lineFrames: [CGRect] { [hiddenFrame, alwaysFrame].compactMap(\.self) }
-  var hiddenFrame: CGRect? { hidden?.button?.window?.frame }
-  var alwaysFrame: CGRect? { always?.button?.window?.frame }
+  var hiddenFrame: CGRect? { hidden?.placedFrame }
+  var alwaysFrame: CGRect? { always?.placedFrame }
 
-  /// 一个图标（辅助功能的坐标，x 和屏幕坐标同一根轴）在哪段：在 ‖ 左边 = 始终隐藏，在 | 左边 = 收起，别的 = 常显。
-  /// 量不到线在哪（线没建、在别的屏上）nil
+  /// 建着的线都摆上菜单栏了（26 上刚建好要一两秒）
+  var isPlaced: Bool { lineFrames.count == [hidden, always].compactMap(\.self).count }
+  /// 停稳了：摆上了，改宽也过了 0.6 秒（图标要滑约半秒才到位）。没停稳时读的图标位置和线对不上；一直摆不上的最多等 5 秒
+  var isSettled: Bool {
+    let since = resizedAt.duration(to: .now)
+    return since > .milliseconds(600) && (isPlaced || since > .seconds(5))
+  }
+
+  /// 一个图标（辅助功能的坐标，x 和屏幕坐标同一根轴）在哪段（MenuBarSections.section(of:hidden:always:)）。
+  /// 量不到线在哪（线没建、在别的屏上）、它自己还没摆上菜单栏 nil
   func section(of frame: CGRect?) -> MenuBarSections.Section? {
-    guard let frame, let hiddenLine = hidden?.button?.window?.frame else { return nil }
-    if let alwaysLine = always?.button?.window?.frame, frame.maxX <= alwaysLine.minX + 1 {
-      return .alwaysHidden
-    }
-    if frame.maxX <= hiddenLine.minX + 1 { return .hidden }
-    return .shown
+    guard let frame, MenuBarSections.isPlaced(frame), let hiddenFrame else { return nil }
+    return MenuBarSections.section(of: frame, hidden: hiddenFrame, always: alwaysFrame)
   }
 
   private func make(autosave: String, lines: Int) -> NSStatusItem {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     item.autosaveName = autosave
+    if !item.isVisible { item.isVisible = true }
     item.button?.target = self
     item.button?.action = #selector(dividerClicked)
     set(item, pushing: nil, lines: lines)
