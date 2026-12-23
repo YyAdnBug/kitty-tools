@@ -271,8 +271,8 @@ final class StatusItem: NSObject, NSMenuDelegate {
 
   /// 小箭头在屏幕上的那一块（菜单栏收纳的面板挂在它下面）；没有小箭头、图标藏着时 nil
   var arrowFrame: NSRect? {
-    guard arrow != nil, item.isVisible, let button = item.button, let window = button.window,
-      let width = button.image?.size.width
+    guard arrow != nil, item.isVisible, item.placedFrame != nil, let button = item.button,
+      let window = button.window, let width = button.image?.size.width
     else { return nil }
     let local = NSRect(
       x: button.bounds.midX - width / 2, y: button.bounds.minY, width: Self.arrowWidth,
@@ -436,8 +436,8 @@ final class StatusItem: NSObject, NSMenuDelegate {
     }
   }
 
-  /// 图标在屏幕上的位置（藏着时 nil）
-  var iconFrame: NSRect? { item.isVisible ? item.button?.window?.frame : nil }
+  /// 图标在屏幕上的位置（藏着、刚建好还没摆上时 nil）
+  var iconFrame: NSRect? { item.isVisible ? item.placedFrame : nil }
 
   /// 这一下点在图标上、由图标自己处理（主界面不当成点了外面）：只在 15–26——那里再点一下图标，按钮的动作负责收起；
   /// 27 上系统不把这一下交给我们，得让主界面当成点了外面收起
@@ -445,7 +445,8 @@ final class StatusItem: NSObject, NSMenuDelegate {
     #if compiler(>=6.4)
       if #available(macOS 27, *) { return false }
     #endif
-    return iconFrame?.contains(point) == true
+    // 指针顶到屏幕最上沿时 y == maxY，contains 不算它
+    return iconFrame.map { NSMouseInRect(point, $0, false) } == true
   }
 
   /// 按钮的动作：右键、⌃点弹菜单；15–26 的左键开 / 收主界面（27 上左键走 expandedInterfaceDelegate，到不了这里）
@@ -836,6 +837,15 @@ extension NSMenu {
   /// 把那个按钮换成自己的 NSView（NSViewRepresentable 包一个 NSButton，`popUp(positioning:at:in:)` 给它自己）
   func popUpAtPointer() {
     popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+  }
+}
+
+extension NSStatusItem {
+  /// 它的窗口在屏幕上的框；刚建好、系统还没摆它时 nil——26 上头一两秒（开机时更久）原点一直是 (0, 0)（同类工具 26.5.2 实测），
+  /// 当真的话会以为分隔线和小箭头叠在一起、把线重摆到最左
+  var placedFrame: NSRect? {
+    guard let frame = button?.window?.frame, frame.origin != .zero else { return nil }
+    return frame
   }
 }
 

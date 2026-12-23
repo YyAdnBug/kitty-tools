@@ -347,7 +347,7 @@ final class AppShortcuts {
       self.opening = nil
       return
     }
-    guard Permissions.isAccessibilityTrusted else { return Permissions.requestAccessibility() }
+    guard Permissions.isAccessibilityTrusted else { return Permissions.grant(.accessibility) }
     guard let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != getpid()
     else {
       announce?("先切到要看的 App，再打开 App 快捷键")

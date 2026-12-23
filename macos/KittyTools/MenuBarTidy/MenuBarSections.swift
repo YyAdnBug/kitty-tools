@@ -193,22 +193,25 @@ nonisolated enum MenuBarSections {
     _ apps: [(bundle: String, frames: [CGRect])], boundary: CGFloat, existing: [String: Section]
   ) -> [String: Section] {
     var next = existing
-    for app in apps where !systemExtras.contains(app.bundle) && !app.frames.isEmpty {
-      guard section(of: app.bundle, in: existing) == .shown else { continue }
-      next[app.bundle] = isLeft(app.frames, of: boundary) ? .hidden : .shown
+    for app in apps where !systemExtras.contains(app.bundle) {
+      // 系统溢出收着的、还没摆好的看不出在哪边
+      let frames = app.frames.filter(isPlaced)
+      guard !frames.isEmpty, section(of: app.bundle, in: existing) == .shown else { continue }
+      next[app.bundle] = isLeft(frames, of: boundary) ? .hidden : .shown
     }
     return next
   }
 
-  /// 按住 ⌘ 把一个 App 的图标拖完（27）：拖到 Kitty 图标左边 = 收起（本来是始终隐藏的不变），右边 = 常显；没变 nil
-  static func dropped(frames: [CGRect], boundary: CGFloat, current: Section) -> Section? {
-    guard !frames.isEmpty else { return nil }
-    if isLeft(frames, of: boundary) { return current == .shown ? .hidden : nil }
+  /// 按住 ⌘ 把一个 App 的图标拖完（27）：从右边拖到 Kitty 图标左边 = 收起（本来是始终隐藏的不变），从左边拖到右边 = 常显；
+  /// 没越过 Kitty（只点了一下、在同一边换个位置）不变 nil——27 上新图标一律排在最左，左边本来就有常显的
+  static func dropped(wasLeft: Bool, isLeft: Bool, current: Section) -> Section? {
+    guard wasLeft != isLeft else { return nil }
+    if isLeft { return current == .shown ? .hidden : nil }
     return current == .shown ? nil : .shown
   }
 
   /// 图标全在界线左边（留 1 点的误差：紧挨着的那个不算越过）
-  private static func isLeft(_ frames: [CGRect], of boundary: CGFloat) -> Bool {
+  static func isLeft(_ frames: [CGRect], of boundary: CGFloat) -> Bool {
     frames.allSatisfy { $0.maxX <= boundary + 1 }
   }
 
@@ -259,13 +262,25 @@ nonisolated enum MenuBarSections {
     return (always, hidden)
   }
 
+  /// 15–26 换排时盖在菜单栏上那张静止图盖哪儿（MenuBarCurtain；屏幕坐标，原点左下）：菜单栏那一条，从刘海 / 刘海岛的右沿到屏幕右边
+  /// （岛自己会动，盖住就只剩半截；没有岛就整条）。菜单栏自动隐藏时可用区到顶，没有这一条，nil
+  static func curtain(screen: CGRect, visible: CGRect, island: CGRect?) -> CGRect? {
+    let height = screen.maxY - visible.maxY
+    let left = max(screen.minX, island?.maxX.rounded(.up) ?? screen.minX)
+    guard height >= 20, screen.maxX - left >= 40 else { return nil }
+    return CGRect(x: left, y: visible.maxY, width: screen.maxX - left, height: height)
+  }
+
   // MARK: - 别的收纳工具
 
   /// 认得出的别的菜单栏收纳工具（bundle id 开头）：它们在跑时不收，两边的白名单 / 分隔线会互相顶掉。
-  /// ponytail: 只认得这几个常见的（Bartender、Ice、Thaw、Hidden Bar、SaneBar、Dozer、Vanilla）；别的认不出就照常收
+  /// ponytail: 只认得这几个常见的（Bartender、Ice、Thaw、Hidden Bar、SaneBar、Dozer、Vanilla，和 27 上新出的 Pelmet、Punkto、
+  /// CapyBar、Disbar、barX、holzBar）；别的认不出就照常收
   static let rivals = [
     "com.surteesstudios.Bartender", "com.jordanbaird.Ice", "com.stonerl.Thaw",
     "com.dwarvesv.minimalbar", "com.sanebar.app", "com.mortennn.Dozer", "net.matthewpalmer.Vanilla",
+    "app.fif7y.Pelmet", "org.thaw.punkto", "app.capybar.CapyBar", "com.stuible.Disbar",
+    "dev.messerschmidt.barx", "com.holzcloud.holzBar",
   ]
 
   static func isRival(_ bundle: String) -> Bool {
@@ -292,6 +307,17 @@ nonisolated enum MenuBarSections {
     case .expandedAll: return (nil, nil)
     }
   }
+
+  /// 图标在哪段：在 ‖ 左边 = 始终隐藏，在 | 左边 = 收起，别的 = 常显。按线的**右沿**比：线往左撑，右沿不动，图标还在滑、系统给撑开的
+  /// 线另设了上限时也不会认错（原来比左沿：左沿一撑一缩差几千点，26 上图标要滑约半秒，这时读到的整段都被当成常显）
+  static func section(of frame: CGRect, hidden: CGRect, always: CGRect?) -> Section {
+    if let always, frame.midX < always.maxX { return .alwaysHidden }
+    return frame.midX < hidden.maxX ? .hidden : .shown
+  }
+
+  /// 系统把它摆上菜单栏了没有：没读到的、溢出收着的是空的；刚建好的头一两秒在原点（NSStatusItem.placedFrame）——x = 0 那里是
+  /// 苹果菜单，不会真有图标
+  static func isPlaced(_ frame: CGRect) -> Bool { !frame.isEmpty && frame.minX != 0 }
 
   /// 被点的那条线此刻是不是撑开的那条（占着菜单栏左边的空白：点它算点空白处）。展开着、开着始终隐藏时撑开的是 ‖
   static func dividerIsWide(_ state: State, always: Bool) -> Bool {
@@ -562,6 +588,22 @@ nonisolated enum MenuBarSections {
     return result
   }
 
+  /// 系统菜单栏进程的两扇窗口是不是同一条菜单栏（同一块屏；自动隐藏时整条滑到屏幕上沿外面，高低差几十点）
+  static func isSameBar(_ a: CGRect, _ b: CGRect) -> Bool {
+    a.width > 0 && abs(a.minX - b.minX) <= 2 && abs(a.width - b.width) <= 2
+      && abs(a.minY - b.minY) < 60
+  }
+
+  /// 菜单那一层（101）的窗口里有没有刚开的：一直挂着的不算菜单开着（有的 App 总有一扇在那一层）——不然永远不自动收回、
+  /// 借出来的图标永远不还。seen 记每一扇第一次看到的时刻，挂满 patience 就不算
+  static func freshPopUps(
+    _ ids: [UInt32], seen: inout [UInt32: Date], now: Date, patience: TimeInterval = 600
+  ) -> Bool {
+    seen = seen.filter { ids.contains($0.key) }
+    for id in ids where seen[id] == nil { seen[id] = now }
+    return seen.values.contains { now.timeIntervalSince($0) < patience }
+  }
+
   /// 27 上画着的某个系统图标（按辅助功能标识认，同一个进程名下好几格分不出序号）：这块屏菜单栏上恰好一格、没被别的盖住、没在刘海后面
   static func systemSlot(
     _ key: String, in drawn: [(identifier: String?, frame: CGRect)], strip: CGRect,
@@ -810,12 +852,15 @@ nonisolated enum MenuBarSections {
   }
 
   /// 存法：[{name, sections, trigger}] 的 JSON；名字收拾过、不重复，默认那一套（空名字）总在第一个
+  /// 最多几套（连默认那套）：读的时候多的不要，加的时候到了就说
+  static let maxProfiles = 20
+
   static func decodeProfiles(_ text: String) -> [Profile] {
     guard let data = text.data(using: .utf8),
       let raw = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
     else { return [] }
     var profiles: [Profile] = []
-    for entry in raw.prefix(20) {
+    for entry in raw.prefix(maxProfiles) {
       let name = (entry["name"] as? String).flatMap(groupName) ?? ""
       guard !profiles.contains(where: { $0.name == name }),
         let sections = entry["sections"] as? [String: String]
@@ -972,6 +1017,20 @@ nonisolated enum MenuBarSections {
   /// 菜单栏那一条上这一点空着没有（不在 App 的菜单、任何图标、刘海上；occupied 是这些东西的位置，辅助功能的坐标）
   static func isEmpty(_ point: CGPoint, strip: CGRect, occupied: [CGRect]) -> Bool {
     strip.contains(point) && !occupied.contains { $0.insetBy(dx: -4, dy: -2).contains(point) }
+  }
+
+  /// 菜单栏上被占着的地方：前台 App 的菜单标题、图标。菜单没读到（那个 App 忙着没答上来，或报的位置不在菜单栏上——Firefox 这样过，
+  /// Thaw #1028）时左半条都算占着，图标一个都没读到时整条都算：不然点它的菜单、点图标都成了「点空白处」
+  static func taken(menus: [CGRect], items: [CGRect], strips: [CGRect]) -> [CGRect] {
+    // 没量到位置的是 .zero，正好落在主屏左上角：当没读到
+    let menus = menus.filter { !$0.isEmpty }
+    let items = items.filter { !$0.isEmpty }
+    let known = menus.contains { menu in strips.contains { $0.intersects(menu) } }
+    let unknown = strips.compactMap { strip -> CGRect? in
+      if !items.contains(where: { $0.intersects(strip) }) { return strip }
+      return known ? nil : strip.divided(atDistance: strip.width / 2, from: .minXEdge).slice
+    }
+    return unknown + replicated(menus, across: strips) + items
   }
 
   /// 前台 App 的菜单标题：辅助功能只给活动那块屏菜单栏上的位置，别的屏上同样位置也是它的菜单（每块屏一份菜单栏），照着平移过去
@@ -1142,11 +1201,12 @@ nonisolated enum MenuBarSections {
   }
 
   /// 这一扇是不是自家的一条线。26 上窗口号可能对不上（窗口归控制中心），按它在屏幕上的框再认一次；认漏了，撑开的线会因为太宽被
-  /// belongs 筛掉，挪回去的邻居就错成线右边的那个
+  /// belongs 筛掉，挪回去的邻居就错成线右边的那个。撑开的两边报的宽可能不一样（系统给它另设上限），右沿对得上就是
   static func isLine(_ frame: CGRect, lines: [CGRect]) -> Bool {
     lines.contains {
-      abs($0.midX - frame.midX) <= 4 && abs($0.midY - frame.midY) <= 4
-        && abs($0.width - frame.width) <= 32
+      abs($0.midY - frame.midY) <= 4
+        && (abs($0.midX - frame.midX) <= 4 && abs($0.width - frame.width) <= 32
+          || min($0.width, frame.width) >= 500 && abs($0.maxX - frame.maxX) <= 4)
     }
   }
 
@@ -1157,6 +1217,14 @@ nonisolated enum MenuBarSections {
     case .hidden: state == .collapsed ? .expanded : state
     case .alwaysHidden: .expandedAll
     }
+  }
+
+  /// 菜单栏上的一点（屏幕坐标）拉回它那块屏里。菜单栏自动隐藏、全屏时整条可能滑到屏幕上沿外面，图标跟着：那一点哪块屏都不在，
+  /// 或者落在摆在它上面的那块屏的底边。顶边离它最近的那块才是它的
+  static func inScreen(_ point: CGPoint, screens: [CGRect]) -> CGPoint {
+    let tops = screens.filter { $0.minX <= point.x && point.x < $0.maxX }.map(\.maxY)
+    guard let top = tops.min(by: { abs($0 - point.y) < abs($1 - point.y) }) else { return point }
+    return CGPoint(x: point.x, y: min(point.y, top - 1))
   }
 
   /// 屏幕坐标（左下角为原点）换成窗口列表、辅助功能的坐标（左上角为原点，以主屏的顶边为 0）；top 是主屏的 maxY
@@ -1175,13 +1243,16 @@ nonisolated enum MenuBarSections {
       && isShown(target.frame, strips: [strip], notches: blocked)
   }
 
-  /// 借出去的图标点开后新出来的一扇窗口算不算它的弹窗：顶边贴着菜单栏下沿、横向罩住图标、不到半条菜单栏宽（托盘面板、弹出框）。
-  /// 点了打开的主窗口不算，不然窗口开多久图标就借多久。
-  /// ponytail: 按位置猜，离菜单栏超过 24 点、或比半条菜单栏还宽的弹窗认不出，菜单一关就挪回去；要准得问辅助功能窗口的角色
+  /// 一扇窗口是不是挂在这条菜单栏下面：顶边贴着菜单栏下沿、往下伸出去、不到半条菜单栏宽（托盘面板、弹出框）。
+  /// ponytail: 按位置猜，离菜单栏超过 24 点、或比半条菜单栏还宽的弹窗认不出；要准得问辅助功能窗口的角色
+  static func hangs(_ frame: CGRect, under strip: CGRect) -> Bool {
+    frame.minY >= strip.minY - 1 && frame.minY <= strip.maxY + 24 && frame.maxY > strip.maxY + 8
+      && frame.width <= strip.width / 2 && strip.minX <= frame.midX && frame.midX <= strip.maxX
+  }
+
+  /// 点开一个图标后新出来的一扇窗口算不算它的弹窗：挂在菜单栏下面、横向罩住图标。点了打开的主窗口不算，不然窗口开多久图标就借多久
   static func isPopup(_ frame: CGRect, icon: CGRect, strip: CGRect) -> Bool {
-    frame.minY >= strip.minY - 1 && frame.minY <= strip.maxY + 24
-      && frame.width <= strip.width / 2
-      && frame.minX - 40 <= icon.midX && icon.midX <= frame.maxX + 40
+    hangs(frame, under: strip) && frame.minX - 40 <= icon.midX && icon.midX <= frame.maxX + 40
   }
 
   /// 挪到哪：竖线（|）右边、落进去以后整个图标在 limit（刘海、前台 App 菜单的右沿）右边的那些里最靠左的一扇——落在它左边，
@@ -1235,8 +1306,8 @@ nonisolated enum MenuBarSections {
     }
   }
 
-  /// 松手的那一点：邻居的左沿 / 右沿。inset：邻居是自家的线、小箭头时往要落的那一侧让 1 点——26 上正好落在它们的边上，
-  /// 系统两边都可能挑（录屏里同一个落点两种结果都有；Thaw #923 同样让 1 点）
+  /// 松手的那一点：邻居的左沿 / 右沿。inset：26 上往要落的那一侧让 1 点——正好落在边上，系统两边都可能挑（录屏里同一个落点
+  /// 两种结果都有；Thaw #923、#1035 同样让 1 点）
   static func dropX(_ side: Side, of neighbor: CGRect, inset: CGFloat) -> CGFloat {
     side == .leftOf ? neighbor.minX - inset : neighbor.maxX + inset
   }

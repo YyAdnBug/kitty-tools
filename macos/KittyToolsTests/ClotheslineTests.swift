@@ -935,7 +935,8 @@ struct ClotheslineTests {
     line.layout(width: 1512, gap: 220)
     #expect(line.model.isKept(items[2].id))
     let first = try #require(line.model.hangs.first)
-    #expect(first.id == items[2].id && first.rect.minX == ClotheslineLayout.sideInset)
+    // 横坐标按夹子的位置来回减，个别编号差一点浮点误差
+    #expect(first.id == items[2].id && abs(first.rect.minX - ClotheslineLayout.sideInset) < 0.01)
     #expect(line.model.hangable.first?.id == items[2].id)
     // 取下第二张再 ⌘Z：回到原来的位置；没有能撤销的时候不吞那一下
     line.unpeg(items[1].id, undoable: true)

@@ -83,9 +83,25 @@ enum Permissions {
 
   /// 未授权时弹系统授权框。系统只弹一次，之后要去系统设置里手动打开（记下「请求过」，「去授权」据此不再弹框，U10）
   static func requestAccessibility() {
+    let asked = UserDefaults.standard.bool(forKey: Prefs.accessibilityRequested)
     UserDefaults.standard.set(true, forKey: Prefs.accessibilityRequested)
     // 用字面量而不是 kAXTrustedCheckOptionPrompt：后者是全局 var，Swift 6 下不算并发安全
-    AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+    guard !AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+    else { return }
+    // 27.3 起系统可能不弹这个框、列表里也不多一行（几个同类工具 2026-12 的记录）：过一秒没见到它，就直接打开那一页。
+    // 只在第一次：没授权时每粘贴一次都走到这里，不能每次都弹出系统设置（以后点「去授权」才开，见 grant）
+    guard #available(macOS 27.3, *), !asked else { return }
+    Task {
+      try? await Task.sleep(for: .seconds(1))
+      // 看它的窗口，不看进程：不弹框时那个进程照样起来、一直留着（27.3 本机只读核对）
+      let prompt = NSRunningApplication.runningApplications(
+        withBundleIdentifier: "com.apple.accessibility.universalAccessAuthWarn")
+      if MenuBarItems.windows(of: Set(prompt.map(\.processIdentifier))).isEmpty,
+        !isAccessibilityTrusted
+      {
+        openAccessibilitySettings()
+      }
+    }
   }
 
   static func openAccessibilitySettings() { Kind.accessibility.openSettings() }

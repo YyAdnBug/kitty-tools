@@ -9,7 +9,8 @@
 //   写入探针：公开接口 + 路径 domain，关掉一个 App 1.5 s 内从菜单栏消失、16 s 后还藏着（白名单同时开着也照样），打开 1.5 s 内回来，
 //   不用「先开再关」、不用重启系统菜单栏进程（探针在终端里跑，用的是终端自己的授权）。Kitty 自己（Dev 版测试宿主实测）没选过
 //   那份文件时公开、私有两种读法都读不到，所以第一次仍要用户在打开面板里选一次（requestAccess，同 Thaw 的「菜单栏布局访问」）。
-// - 回读一致不代表菜单栏变了（#101）：MenuBarTidy 拨完 2 秒用辅助功能看菜单栏上还画不画着关掉的 App，还画着就换回白名单。
+// - 回读一致不代表菜单栏变了（#101）：MenuBarTidy 拨完 2 秒用辅助功能看菜单栏上还画不画着关掉的 App，一个都没下去就打开再关一次，
+//   还不行才换回白名单。
 // - **只拨自己关的**：Kitty 关过哪些记在账本 Prefs.menuBarTidySwitchedOff（这台 Mac 自己的，不注册默认值），先记账再写；打开只打开账上的。
 //   用户自己在系统设置里关掉的 App 不碰。停（移除插件、退出、换回白名单）= 账上的全部打开、清账；启动时插件没添加着但账上还有（上次崩了）也打开。
 // - 都是本机进程间的同步调用（读一次 1–80 ms），在主线程、只在要拨的那一刻调（MenuBarTidy 按「该关哪些」变了才来）。
@@ -104,7 +105,7 @@ nonisolated enum MenuBarSystemSwitch {
 
   // MARK: - 纯函数（单测锁住）
 
-  /// 每个记着的 App 的开关。键值损坏或重复时不能拿一份残缺的名单去清恢复账。
+  /// 每个记着的 App 的开关。键值损坏时不能拿一份残缺的名单去清恢复账；同一个 App 记了两条的（同类工具遇到过），都开着才算开着。
   static func allowed(in data: Data) -> [String: Bool]? {
     decode(data)?.allowed
   }
@@ -143,6 +144,52 @@ nonisolated enum MenuBarSystemSwitch {
     return (changes, ledger)
   }
 
+  /// 该藏的这些 App 要拨哪几条开关：一般就是它自己那条。装在别的 App 里的小助手没有自己的一条，系统把它记在外层 App 那条的
+  /// menuItemLocations 里（同类工具的记录）：拨外层的——那条管着的（外层自己、别的小助手）有要露着的（shown）、不止一条列着它的不动
+  static func switches(for hide: Set<String>, shown: Set<String>, in data: Data) -> Set<String> {
+    guard let (items, allowed) = decode(data) else { return hide }
+    var owners: [String: Set<String>] = [:]
+    var covers: [String: Set<String>] = [:]
+    for index in stride(from: 0, to: items.count, by: 2) {
+      guard let owner = bundle(of: items[index]),
+        let places = (items[index + 1] as? [String: Any])?["menuItemLocations"] as? [Any]
+      else { continue }
+      covers[owner, default: [owner]].formUnion(places.compactMap(bundle(of:)))
+      for helper in places.compactMap(bundle(of:)) where allowed[helper] == nil {
+        owners[helper, default: []].insert(owner)
+      }
+    }
+    return Set(
+      hide.map { app in
+        guard let owner = owners[app], owner.count == 1, let outer = owner.first,
+          covers[outer]?.isDisjoint(with: shown) == true
+        else { return app }
+        return outer
+      })
+  }
+
+  /// Kitty 关着的、有图标的这几个。bundle 换成管着它的那条开关：没有自己一条的小助手算外层的（同 switches）
+  static func closed(
+    _ apps: [(bundle: String, pid: pid_t)], ledger: Set<String>, in data: Data
+  ) -> [(bundle: String, pid: pid_t)] {
+    let allowed = allowed(in: data) ?? [:]
+    return apps.compactMap { app in
+      let bundle =
+        allowed[app.bundle] == nil
+        ? switches(for: [app.bundle], shown: [], in: data).first ?? app.bundle : app.bundle
+      return allowed[bundle] == false && ledger.contains(bundle) ? (bundle, app.pid) : nil
+    }
+  }
+
+  /// 系统是不是没认刚关的那几个（fresh）：Kitty 关掉、有图标的（off）一个都没从菜单栏上下去。drawn：菜单栏上此刻画着的。
+  /// nil = 这次看不出来：菜单栏一格都没读到（系统菜单栏进程正忙、没授权），或刚关的还没读到图标（它刚打开）
+  static func isIgnored(
+    _ off: [(bundle: String, pid: pid_t)], fresh: Set<String>, drawn: Set<pid_t>
+  ) -> Bool? {
+    guard !drawn.isEmpty, off.contains(where: { fresh.contains($0.bundle) }) else { return nil }
+    return off.allSatisfy { drawn.contains($0.pid) }
+  }
+
   private static func decode(_ data: Data) -> (items: [Any], allowed: [String: Bool])? {
     guard
       let items = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [Any],
@@ -153,11 +200,11 @@ nonisolated enum MenuBarSystemSwitch {
       guard let key = items[index] as? [String: Any] else { return nil }
       // 其他类型的标识原样保留，只解按 bundle 存的记录。
       guard key["bundle"] != nil else { continue }
-      guard let bundle = bundle(of: key), !bundle.isEmpty, map[bundle] == nil,
+      guard let bundle = bundle(of: key), !bundle.isEmpty,
         let allowed = (items[index + 1] as? [String: Any])?["isAllowed"] as? NSNumber,
         CFGetTypeID(allowed) == CFBooleanGetTypeID()
       else { return nil }
-      map[bundle] = allowed.boolValue
+      map[bundle] = (map[bundle] ?? true) && allowed.boolValue
     }
     guard items.isEmpty || !map.isEmpty else { return nil }
     return (items, map)
@@ -171,6 +218,13 @@ nonisolated enum MenuBarSystemSwitch {
 
   static func ledger(_ defaults: UserDefaults) -> Set<String> {
     Set(defaults.stringArray(forKey: Prefs.menuBarTidySwitchedOff) ?? [])
+  }
+
+  /// 账上此刻还关着的；读不了时说不准，整本账都算
+  static func stillOff(_ defaults: UserDefaults) -> Set<String> {
+    let ledger = ledger(defaults)
+    guard !ledger.isEmpty, let now = read().flatMap(allowed(in:)) else { return ledger }
+    return ledger.filter { now[$0] == false }
   }
 
   /// 存账并当场落盘（先记账再拨开关：拨完就崩、账却没落下的话，那个 App 就没人打开了）
