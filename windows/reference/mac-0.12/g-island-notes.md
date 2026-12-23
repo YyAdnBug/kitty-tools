@@ -108,3 +108,98 @@ mac 的刘海岛 = Windows 屏幕顶部正中的黑色胶囊。mac「点刘海�
 - `takesShelfDrop`：见 G2 那张单子，一条一例。
 
 ---
+
+### 一之二、Windows 上怎么做（G1–G9）
+
+**Windows 现在**：仓库里没有收拖进来的 OLE 目标，只有设置 › 脚本用 WinUI 的 `AllowDrop`（`Settings/SettingsWindow.Scripts.cs:263`）；
+拖出去全用 WinUI 的 `CanDrag` + `DragStarting`（样板 `Screenshot/ClotheslineCard.cs:705–780`）；共享是 `Screenshot/ShareSheet.cs`（只认文件，给文件夹会整个失败）；
+胶囊的活动在 `Shell/NoticeActivities.cs`，卡片离开 1.5 秒合回胶囊（`CardHoverEnd`）。`AGENTS.md` 的指标：静置时空闲 CPU 为 0，不常驻轮询。
+
+**怎么认「拖着文件靠近」**（G2；`Shell/ShelfCatcher.cs`）
+
+- `SetWinEventHook(EVENT_SYSTEM_CAPTURESTART…CAPTUREEND, WINEVENT_OUTOFCONTEXT | SKIPOWNPROCESS)`：别的程序有窗口抓住鼠标时系统告诉一声。
+  OLE 拖放进行着的时候，抓着鼠标的是 OLE 自己那扇类名 `CLIPBRDWNDCLASS` 的窗口（微软没写进文档；Mozilla 缺陷 100180 和一个同类开源程序都是这么认的，**没在真机验过**）。
+  类名对上才算「有人在拖东西」：拖选文字、拖窗口、拖浏览器标签都不是它，那时不许往指针下面塞窗口（浏览器拖标签时会问指针下面最上面是谁，多一扇窗口标签就掉出来了）。
+- 认出来才起一个 40 ms 的表看指针和按键，拖完就停：平时没有定时器，空闲 CPU 仍是 0。
+- 指针进了「附近」、岛这会儿让得开，才把一扇 Win32 小窗摆上去（1/255 透明的分层窗口，写法同 `Notes/NoteDeckSense.cs`：看不见、碰得到），登记成 OLE 拖放目标。
+  `DragEnter` 里有 `CF_HDROP` 才开那一格；没有（拖的是文字、图片、邮件附件）就把小窗收走，这一次拖放不再摆，下面的窗口照样能放。
+- 开了那一格，小窗扩到盖住整张卡片、一直到屏幕顶边：指针在小窗上 = 该松手了（亮强调色）。离开小窗又不在附近满 1.5 秒收；回来不收。
+- 不装鼠标钩子，不碰别人的数据：进了小窗才看得到拖的是什么。
+- 从 WinUI / UWP 程序里拖出来的不走 OLE 那扇窗口，认不出（`ponytail` 写在文件头）；管理员身份运行的程序拖不进来，是系统的限制。
+
+**附近**：指针所在那块屏的工作区顶边正中 200 × 25（DIP × 缩放），两边各 32、往下 24。胶囊平时占的就是那块地方（离顶 10、高 32–36）。
+
+**放下的效果**：对方允许快捷方式 → LINK，不然 COPY，都不给就不收；**绝不回 MOVE**（资源管理器收到 MOVE 会删掉原件）。拖影交给系统的 `IDropTargetHelper` 画，和在资源管理器里一样。
+
+**架子**（G1；`KittyTools.Core/IslandShelf.cs` 纯逻辑 + `Shell/NoticeShelf.cs`）
+
+- 键 = `Path.GetFullPath`（去掉 `.`、`..`，8.3 短名换成长名）再去掉末尾的分隔符（盘根留着）；比较不分大小写。
+- 核在不在：只有系统明说没有（文件找不到、路径找不到）**而且那块盘在**才拿掉；盘不在、网络断了 = 没接上，画淡、留着；没权限、别的错当作还在。
+- 卡住的盘不能卡住界面：核对、取图标、打开都在后台，一块盘一组，2 秒没回当成没接上；上一次没回来就不再起一次。mac 是主线程逐个看、写了 `ponytail`，这里不照抄。
+- 受保护文件夹那条 Windows 没有，不做。
+- 存法：设置里 `IslandShelfItems`（只在这台电脑，不进同步表、不导出），空了是 null。
+
+**平时怎么点开**（mac 是点刘海叫出的那一张，Windows 没有）：架子上有东西时当成最不要紧的一种胶囊活动，左边托盘图标、右边个数，点开是那一排；
+另在启动器加一条「文件暂存」，空的时候也能开出那句怎么用。架子空了胶囊就没有；「提示显示在」选了底部时不挂、不接，架子上的东西留着，设置里那一行变灰。
+
+**那一格、那一排**（G3–G6；`Shell/NoticeShelf.cs`）：同一张胶囊卡片里换内容，宽 420、左右 14、上下 6，数字照 G3、G4。
+
+- 出来、换内容、收起都走胶囊现有的弹簧（`Place` / `Hide`）；那一格亮起来是 0.12 秒交叉淡变，图标 `Motion.PopScale` 弹一下（减弱动态效果时不弹）。
+- 正接着文件、右键菜单开着、正往外拖的时候不按指针算进出（`_shelfHeld`）：来的新提示排着，放开以后先出它。
+- 名字放不下从中间截（`FitMiddle`），全名在悬停提示和读屏名里。
+- 单击打开；收起之后拿那扇小窗在原来卡片的地方盖一个双击间隔，双击的第二下不会落到下面的窗口。
+- 往外拖：照晾衣绳的写法给 `StorageFile` / `StorageFolder`，允许拷贝、移动、快捷方式。放成了拿掉；按住 Ctrl（拷贝）或 Alt（快捷方式）放下留着；
+  资源管理器在同一块盘上移动时会报「没有」，所以再看一眼文件还在不在。
+- 右键：打开、在资源管理器中显示、共享…、（分节）移除。读屏：每一格是一颗按钮。
+- 共享：`ShareSheet` 改成文件夹也给（`StorageFolder`）。
+
+**设置**（G7）：设置 › 通用「顶部胶囊」一组加一行「文件暂存」，默认开，键 `islandShelf` 进同步表（Shared +1）；代码在 `Settings/SettingsWindow.Shelf.cs`，原页只插一行调用。
+
+**日志**（G8）：前缀 `shelf`，只有个数和做了什么。
+
+**要碰的共用文件**：`App/Settings.Shelf.cs`（新）、`Core/Sync/SettingsSyncMap.cs`、`Storage/SettingsSyncFields.cs`、`Core/SettingsIndex.cs`、`Settings/SettingsWindow.cs`（插一行）、
+`Core/L10n/L10nTable.Island.cs`（新）和 `L10nTable.cs` 一行、`Screenshot/ShareSheet.cs`、`Launcher/LauncherActions.cs`（一条）、`Shell/Glyphs.cs`（托盘图标）、`App/UiSnapshotProbe.cs`（一行调用）。
+
+**风险**：Windows 11 有一段时间的内测版自带「拖到屏幕顶部分享」的托盘（系统设置里能关，2026 年的内测版又撤掉了）：开着的机器上两个会抢同一个地方，手测要看。
+最大化的浏览器标签栏正中那 264 DIP 也在「附近」里：拖着文件想停在正中的标签上切标签，会先被这一格接住；开关能关。
+
+---
+
+## 二、减弱动态效果时胶囊上的符号不弹（更新日志 60；提交 `5af562b5`）
+
+### G10 核一遍（要做；规模 小）
+
+**mac**：`IslandView` 根上加了 `.symbolEffectsRemoved(reduceMotion)`。原来漏的是成功对勾的弹跳（`.bounce`）和换符号的变形过渡（`.replace.magic`）；进行中的呼吸、闹钟晃两下本来就看减弱动态效果。
+
+**Windows 现在**
+
+- 提示没有「成功」这种语气，也没有会弹跳、会变形的符号动画。唯一的符号动画是闹钟晃两下（`Motion.Wiggle`，看 `Motion.Reduced`）。
+- 出错抖一下（`Motion.Shake`）、跳动条（`Motion.Bounce`，停在 0.6）、点胶囊整座缩一下（`PressStage`）、出现和收起、形体的弹簧（`Place` 里 `Motion.Reduced ? null`）、读数滚动（`TickerText`）都看这个开关。
+- **缺口**：`Motion.Reduced` 是记下来的一份（`Shell/Motion.cs:30`），只在打开设置窗时重读（`Settings/SettingsWindow.cs:420`）。Kitty 开着的时候去系统设置关掉「动画效果」，胶囊照样弹，直到打开一次设置。
+
+**怎么做**：`Shell/ShellRuntime.cs` 收 `WM_SETTINGCHANGE` 的地方认 `SPI_SETCLIENTAREAANIMATION`（0x1043），来了就 `Motion.Refresh()`。暂存那一格新加的图标弹一下走 `Motion.PopScale`，本来就看开关。
+
+**要碰的共用文件**：`Shell/ShellRuntime.cs`（一处）。
+
+---
+
+## 三、挂着的提醒（更新日志 56；提交 `d04b5cec`、`cfccd9fd`）
+
+### G11 换到另一块屏、屏幕设置变了不错位（要做；规模 小）
+
+**mac**：同一条提醒跨屏时视图沿用旧屏顶部的留白，露出一块黑的；修法是换屏重摆、不带动画，屏幕设置变了 1 秒后、再过 2 秒各核一次真实位置；指针在按钮上时不挪。
+
+**Windows 现在**
+
+- 没有「沿用上一块屏留白」这回事：`Place`（`Shell/Notice.cs:1200` 一带）每次都重新量、重新算舞台的位置，挂着的那条每秒看一次指针在哪块屏（`FollowPointer`，`:2060`），指针在上面时不挪；屏幕设置变了 1 秒、3 秒后各重摆一次（`DisplaysChanged` / `Rehome`，`Shell/NoticeActivities.cs:810`）。
+- **同类的毛病有一个**：挪到缩放不同的屏上时 `MoveAndResize` 只调一次。窗口跨过去系统会发 `WM_DPICHANGED`，窗口按两块屏的缩放比又改一次大小，舞台就不是要的那么大、卡片不居中，之后也不再重摆。
+  `Screenshot/ClotheslineCard.cs` 和 `StatusScreen/StatusScreenPanel.cs` 的 `PlaceAgain` 写过同一件事、都摆两次。
+- 换屏那一下没有弹簧，点击范围当场就收（`SetHitArea`），这时 `XamlRoot.RasterizationScale` 可能还是旧屏的：按钮有一截点不到。
+
+**怎么做**：`Place` 里挪过之后再读一次位置和大小，对不上就再摆一次；挪了屏的那一次点击范围先放开、0.1 秒后再收。
+
+### G12 下拉途中取消之后变透明（不用做，写清依据）
+
+**mac**：推着的时候提醒来了，松手没推够，直接换上它时没清掉推动的进度，内容是透明的。
+
+**Windows 现在**：没有推着开的手势。触控板上滑攒够一格当场收（`SwipedUp`），中间不改透明度；收起动画放到一半来了新提示走 `Reveal`：叫停收起、`Uncloak` 里把缩放放回 1、淡入从头来。没有能留下半透明的路。
