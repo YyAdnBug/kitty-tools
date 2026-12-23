@@ -1065,8 +1065,8 @@ internal sealed partial class LongAnnotateWindow
         }
 
         SetBusy(true);
-        var png = await ComposeAsync();
         var (at, size) = (_window.AppWindow.Position, _window.AppWindow.Size);
+        var png = await ComposeAsync();
         if (png is not null && saveAs && _historyId is not null)
         {
             // 窗口盖着整块屏：先回写历史、收掉，再问存哪儿（mac emit），存盘框不浮在压暗的屏幕上；点了取消，改动在历史那一条里。
