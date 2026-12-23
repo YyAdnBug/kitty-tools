@@ -23,6 +23,8 @@ public static partial class L10nTable
         ("Notes", Notes()),
         // PLAN-v40（块 2，剪贴板的转换、粘贴队列、暂停记录 ▸）
         ("Clip", Clip()),
+        // PLAN-v56（输入块：鼠标按键、平滑滚动、保持唤醒、睡眠关蓝牙）
+        ("Input", Input()),
     ];
 
     internal static Dictionary<string, string> Build()

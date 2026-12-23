@@ -269,6 +269,14 @@ public static class SettingsSyncMap
         keys.Add(new(PrefPrefix + "smoothScrollStrength", "SmoothScrollStrength", SettingType.Int, true, Same, value => value.Number <= 100 ? value : null));
         keys.Add(new(PrefPrefix + "smoothScrollSpeed", "SmoothScrollSpeed", SettingType.Int, true, Same,
             value => value.Number is >= ScrollSettings.MinSpeed and <= ScrollSettings.MaxSpeed ? value : null));
+        // PLAN-v56（mac 0.12.0）：加速、左右、两个修饰键（mac 的 ⌥ / ⌃ 在 Windows 上是 Alt / Win）；保持唤醒的「自动停」（时段、名单照旧不同步）
+        Flag("smoothScrollAccelerates", "SmoothScrollAccelerates");
+        Flag("smoothScrollHorizontal", "SmoothScrollHorizontal");
+        Choice("smoothScrollOptionAction", "SmoothScrollOptionAction", "raw", "fast", "slow");
+        Choice("smoothScrollControlAction", "SmoothScrollControlAction", "raw", "fast", "slow");
+        Flag("keepAwakeStopOnLock", "KeepAwakeStopOnLock");
+        Flag("keepAwakeStopOnLowBattery", "KeepAwakeStopOnLowBattery");
+        Number("keepAwakeBatteryThreshold", "KeepAwakeBatteryThreshold");
         Flag("bluetoothSnoozeLidOnly", "BluetoothSnoozeLidOnly");
         Flag("bluetoothSnoozeReopen", "BluetoothSnoozeReopen");
         // 资源管理器右键（插件，PLAN-v33，mac 访达右键）：每一项开不开、跳过的名单、解压后移到回收站和 mac 同步（意思一样）；

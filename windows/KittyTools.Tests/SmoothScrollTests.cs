@@ -1,6 +1,7 @@
-// 平滑滚动（PLAN-v31，照 mac SmoothScrollTests：f9252831、bd4141a8、28ba3264）的纯函数：哪些滚轮归它管、修饰键和反向、滚多远、
-// 怎么滑（指数逼近、整数单位不丢、换地方扔掉剩下的）、滚轮抖一下不理、停用的程序、设置页的橙字、屏幕边上的滚轮。
-// 钩子、注入、亮度和音量不测（HANDTEST 2430 起）。
+// 平滑滚动（PLAN-v31、PLAN-v56，照 mac SmoothScrollTests：f9252831、bd4141a8、28ba3264，0.12.0 的 d59a20eb、4f332c22、5367d9a3）的纯函数：
+// 哪些滚轮归它管（触控板和高分辨率滚轮分开）、修饰键和反向、滚多远、怎么滑（两级低通、整数单位不丢、换地方扔掉剩下的）、滚轮抖一下不理、
+// 停用的程序、设置页的橙字、屏幕边上的滚轮。钩子、注入、亮度和音量不测（HANDTEST 2430 起、PLAN-v56 §4）。
+// 期望值照 mac：那边一行 40 点，这边一格 120 个滚轮单位，倍数一样。
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -16,17 +17,17 @@ public sealed class SmoothScrollTests
     private static WheelDecision Flip(int delta) => new(WheelAction.Flip, delta);
 
     [TestMethod]
-    public void OnlyNotchedWheelsAreSmoothed()
+    public void OnlyMouseWheelsAreSmoothed()
     {
         // 一格一格的：一格 120；两格并成一个事件的照算
         Assert.AreEqual(Smooth(-120), ScrollSmoothing.Decide(new WheelInput(-120), Defaults, excluded: false));
         Assert.AreEqual(Smooth(240), ScrollSmoothing.Decide(new WheelInput(240), Defaults, excluded: false));
         Assert.AreEqual(Smooth(120), ScrollSmoothing.Decide(new WheelInput(120, Horizontal: true), Defaults, excluded: false));
-        // 精确式触控板 / 高分辨率滚轮（不是 120 的整数倍）：原样放过，开着反向也不反
+        // 触控板发的（WheelOrigin 认出来的）：原样放过，开着反向也不反
         var reverse = Defaults with { ReverseVertical = true, ReverseHorizontal = true };
-        foreach (var delta in new[] { 1, -3, 8, 40, -119, 121, 300 })
+        foreach (var delta in new[] { 1, -3, 8, 40, -119, 120, 300 })
         {
-            Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(new WheelInput(delta), reverse, excluded: false), $"delta {delta}");
+            Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(new WheelInput(delta, Touchpad: true), reverse, excluded: false), $"delta {delta}");
         }
 
         // 停用的程序：不平滑、照样反向（mac issue #89 excludedAppsStillReverse，期望值照 mac）；没开反向就原样放过
@@ -36,6 +37,88 @@ public sealed class SmoothScrollTests
         // 注入的（别的程序发的、我们自己的帧）、没有距离的：放过
         Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(new WheelInput(-120, Injected: true), reverse, excluded: false));
         Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(new WheelInput(0), reverse, excluded: false));
+    }
+
+    /// <summary>
+    /// 高分辨率滚轮（mac issue #103 hiResWheelIsSmoothedByPixels）：一格拆成好几小段、delta 是 120 的几分之一，原来当成触控板放过、平滑完全不起
+    /// 作用。照样平滑，按它自己的零头算、不放大成一整格；反向、修饰键、停用的程序、平滑程度 0 和一格一格的一样。
+    /// </summary>
+    [TestMethod]
+    public void HiResWheelIsSmoothed()
+    {
+        var notch = new WheelInput(-15);
+        Assert.IsFalse(notch.Notched);
+        Assert.AreEqual(Smooth(-15), ScrollSmoothing.Decide(notch, Defaults, excluded: false));
+        // 一串加起来和不平滑时一样远：30 下，一点不差地放出去
+        var motion = new ScrollMotion();
+        for (var i = 0; i < 30; i++)
+        {
+            motion.Add(0, ScrollSmoothing.Decide(notch, Defaults, excluded: false).Amount);
+        }
+
+        var sent = 0;
+        while (!motion.IsIdle)
+        {
+            sent += motion.Step(1.0 / 60, Defaults.Tau).Dy;
+        }
+
+        Assert.AreEqual(-450, sent);
+        // 滚动距离照乘；拇指滚轮（横着的）同样；按着 Shift 的照样平滑
+        Assert.AreEqual(Smooth(-30), ScrollSmoothing.Decide(notch, Defaults with { Speed = 200 }, excluded: false));
+        Assert.AreEqual(Smooth(5), ScrollSmoothing.Decide(new WheelInput(5, Horizontal: true), Defaults, excluded: false));
+        Assert.AreEqual(Smooth(-15), ScrollSmoothing.Decide(notch with { Shift = true }, Defaults, excluded: false));
+        // 反向；按着 Alt / Ctrl、停用的程序、平滑程度 0：不平滑、照样反，正在滑的停下
+        var reverse = Defaults with { ReverseVertical = true };
+        Assert.AreEqual(Smooth(15), ScrollSmoothing.Decide(notch, reverse, excluded: false));
+        Assert.AreEqual(Flip(15), ScrollSmoothing.Decide(notch with { Alt = true }, reverse, excluded: false));
+        Assert.AreEqual(Flip(15), ScrollSmoothing.Decide(notch with { Control = true }, reverse, excluded: false));
+        Assert.AreEqual(Flip(15), ScrollSmoothing.Decide(notch, reverse, excluded: true));
+        Assert.AreEqual(Flip(15), ScrollSmoothing.Decide(notch, reverse with { Strength = 0 }, excluded: false));
+        Assert.IsTrue(ScrollSmoothing.Halts(notch with { Control = true }, Flip(15)));
+        // 屏幕边上的滚轮不换成调一档（一下只是一格的几分之一）
+        Assert.IsNull(ScrollSmoothing.EdgeStep(notch, excluded: false));
+    }
+
+    /// <summary>
+    /// 触控板和高分辨率滚轮都发零碎的 delta（PLAN-v56）：手指搭着触控板、或者接着触控板那一串（抬手之后的惯性）的是触控板，别的是滚轮鼠标。
+    /// </summary>
+    [TestMethod]
+    public void OriginTellsTouchpadFromHiResWheel()
+    {
+        // 没碰过触控板：零碎的、整格的都是滚轮鼠标
+        var origin = new WheelOrigin();
+        Assert.IsFalse(origin.IsTouchpad(-15, 1000));
+        Assert.IsFalse(origin.IsTouchpad(120, 1010));
+
+        // 手指搭着、刚抬起：触控板；惯性接着发，离触点越来越远也还是它；断开一会儿再来的零碎就是滚轮鼠标
+        origin.Touch(2000);
+        Assert.IsTrue(origin.IsTouchpad(-3, 2010));
+        for (uint time = 2100; time <= 4000; time += 100)
+        {
+            Assert.IsTrue(origin.IsTouchpad(-2, time), $"惯性 {time}");
+        }
+
+        Assert.IsFalse(origin.IsTouchpad(-15, 4000 + WheelOrigin.StreakWindow + 1));
+
+        // 触控板上的手指离开很久之后拨滚轮：不算
+        origin.Touch(6000);
+        Assert.IsFalse(origin.IsTouchpad(-15, 6000 + WheelOrigin.TouchWindow + 1));
+
+        // 触控板那一串里凑出来的整格还是触控板；手指搭着时拨一格一格的鼠标滚轮（没有零碎的那一串）照样是鼠标
+        origin.Touch(8000);
+        Assert.IsFalse(origin.IsTouchpad(120, 8005));
+        Assert.IsTrue(origin.IsTouchpad(-7, 8010));
+        Assert.IsTrue(origin.IsTouchpad(-120, 8020));
+        // 整格的不续那一串：惯性停了接着拨鼠标，过了 StreakWindow 就认回来
+        Assert.IsTrue(origin.IsTouchpad(-120, 8200));
+        Assert.IsFalse(origin.IsTouchpad(-120, 8300));
+
+        // 时刻绕回去（开机 49.7 天）、触点那条消息排在后面到：照样按差算
+        origin.Touch(uint.MaxValue - 10);
+        Assert.IsTrue(origin.IsTouchpad(-3, 20));
+        origin = new WheelOrigin();
+        origin.Touch(5000);
+        Assert.IsTrue(origin.IsTouchpad(-3, 4980));
     }
 
     [TestMethod]
@@ -72,6 +155,83 @@ public sealed class SmoothScrollTests
     }
 
     /// <summary>
+    /// 按住 Alt / Win（mac 的 ⌥ / ⌃，modifierActions）：原样（默认，不平滑）、滚快 4 倍、滚慢 4 倍；Ctrl 照旧交给程序；两个一起按有一个是原样就原样；
+    /// 平滑程度 0 时滚快 / 滚慢照样放大缩小（τ 是 0，一帧放完）；滚快 / 滚慢的一格不停正在滑的那一段。
+    /// </summary>
+    [TestMethod]
+    public void ModifierActions()
+    {
+        Assert.AreEqual(4.0, ScrollSmoothing.Factor(WheelModifierAction.Fast), "选单上写的是 4 倍");
+        Assert.AreEqual(0.25, ScrollSmoothing.Factor(WheelModifierAction.Slow));
+        var alt = new WheelInput(-120, Alt: true);
+        Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(alt, Defaults, excluded: false));
+        Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(new WheelInput(-120, Win: true), Defaults, excluded: false));
+        var set = Defaults with { AltAction = WheelModifierAction.Fast, WinAction = WheelModifierAction.Slow };
+        var fast = ScrollSmoothing.Decide(alt, set, excluded: false);
+        Assert.AreEqual(Smooth(-480), fast);
+        Assert.IsFalse(ScrollSmoothing.Halts(alt, fast));
+        Assert.AreEqual(Smooth(60), ScrollSmoothing.Decide(new WheelInput(240, Win: true), set, excluded: false));
+        Assert.AreEqual(Smooth(-480), ScrollSmoothing.Decide(alt with { Shift = true }, set, excluded: false));
+        Assert.AreEqual(Smooth(-480), ScrollSmoothing.Decide(alt with { Win = true }, set, excluded: false), "一快一慢的照 Alt");
+        Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(alt with { Control = true }, set, excluded: false), "Ctrl 照旧交给程序");
+        // 停用的程序里照旧只反向
+        Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(alt, set, excluded: true));
+        Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(alt with { Win = true }, set with { WinAction = WheelModifierAction.Raw }, excluded: false));
+        // 平滑程度 0：不按修饰键的照原样，按着滚快的照样放大、一帧放完
+        var off = set with { Strength = 0 };
+        Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(new WheelInput(-120), off, excluded: false));
+        Assert.AreEqual(Smooth(-480), ScrollSmoothing.Decide(alt, off, excluded: false));
+        var motion = new ScrollMotion();
+        motion.Add(0, -480);
+        Assert.AreEqual((0, -480), motion.Step(1.0 / 120, off.Tau));
+        Assert.IsTrue(motion.IsIdle);
+    }
+
+    [TestMethod]
+    public void ModifierValues()
+    {
+        Assert.AreEqual(WheelModifierAction.Fast, ScrollSmoothing.ParseModifier("fast"));
+        Assert.AreEqual(WheelModifierAction.Slow, ScrollSmoothing.ParseModifier("slow"));
+        foreach (var value in new[] { "raw", "zoom", "Fast", string.Empty, null })
+        {
+            Assert.AreEqual(WheelModifierAction.Raw, ScrollSmoothing.ParseModifier(value), value ?? "null");
+        }
+
+        foreach (var action in Enum.GetValues<WheelModifierAction>())
+        {
+            Assert.AreEqual(action, ScrollSmoothing.ParseModifier(ScrollSmoothing.ModifierValue(action)));
+        }
+    }
+
+    /// <summary>「快速拨时滚得更远」关着（mac accelerationCanBeTurnedOff）：几格并成一个事件的也只算一格；高分辨率滚轮不管它。</summary>
+    [TestMethod]
+    public void AccelerationCanBeTurnedOff()
+    {
+        Assert.AreEqual(Smooth(360), ScrollSmoothing.Decide(new WheelInput(360), Defaults, excluded: false));
+        var even = Defaults with { Accelerates = false };
+        Assert.AreEqual(Smooth(120), ScrollSmoothing.Decide(new WheelInput(360), even, excluded: false));
+        Assert.AreEqual(Smooth(-120), ScrollSmoothing.Decide(new WheelInput(-120), even, excluded: false));
+        Assert.AreEqual(Smooth(-120), ScrollSmoothing.Decide(new WheelInput(-720, Horizontal: true), even, excluded: false));
+        Assert.AreEqual(Smooth(-9), ScrollSmoothing.Decide(new WheelInput(-9), even, excluded: false));
+        Assert.AreEqual(Smooth(120), ScrollSmoothing.Decide(new WheelInput(-240), even with { ReverseVertical = true }, excluded: false));
+    }
+
+    /// <summary>「左右滚动也平滑」关着（mac horizontalSmoothingCanBeTurnedOff）：横着的滚轮、按着 Shift 拨的照原样，开着的反向照旧；上下的照样平滑。</summary>
+    [TestMethod]
+    public void HorizontalSmoothingCanBeTurnedOff()
+    {
+        var vertical = Defaults with { SmoothsHorizontal = false };
+        var sideways = new WheelInput(120, Horizontal: true);
+        Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(sideways, vertical, excluded: false));
+        Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(new WheelInput(-120, Shift: true), vertical, excluded: false));
+        Assert.AreEqual(Smooth(-120), ScrollSmoothing.Decide(new WheelInput(-120), vertical, excluded: false));
+        var reverse = vertical with { ReverseVertical = true, ReverseHorizontal = true };
+        Assert.AreEqual(Flip(-120), ScrollSmoothing.Decide(sideways, reverse, excluded: false));
+        Assert.AreEqual(Flip(120), ScrollSmoothing.Decide(new WheelInput(-120, Shift: true), reverse, excluded: false));
+        Assert.IsTrue(ScrollSmoothing.Halts(sideways, WheelDecision.Pass), "不归平滑管的一下：滑着的那一段停下");
+    }
+
+    /// <summary>
     /// mac issue #89 excludedAppsStillReverse（期望值照 mac，bundle id 换成 exe 名）：远程桌面（自带停用）里「鼠标上下反向」原来不起作用——
     /// 停用连反向一起不管。停用的程序在前台时只是不平滑：一格还是一格，反向照开关来，正在滑的那一段停下；没开反向的原样放过。
     /// </summary>
@@ -90,8 +250,8 @@ public sealed class SmoothScrollTests
         Assert.AreEqual(Flip(-120), ScrollSmoothing.Decide(new WheelInput(120, Horizontal: true), both, excluded: true));
         Assert.AreEqual(Flip(-120), ScrollSmoothing.Decide(new WheelInput(120, Shift: true), reverse, excluded: true));
         Assert.AreEqual(Flip(-240), ScrollSmoothing.Decide(new WheelInput(240), reverse with { Strength = 0 }, excluded: true), "两格并成一个的照样一次反");
-        // 触控板（不是 120 的整数倍）、注入的照旧放过
-        Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(new WheelInput(-8), reverse, excluded: true));
+        // 触控板、注入的照旧放过
+        Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(new WheelInput(-8, Touchpad: true), reverse, excluded: true));
         Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(new WheelInput(-120, Injected: true), reverse, excluded: true));
         // 屏幕边上的滚轮在停用的程序里照旧不调档
         Assert.IsNull(ScrollSmoothing.EdgeStep(new WheelInput(120), excluded: true));
@@ -110,16 +270,21 @@ public sealed class SmoothScrollTests
     public void StrengthMapsToTau()
     {
         Assert.AreEqual(0.12, Defaults.Tau, 1e-9);
-        Assert.AreEqual(0.04, (Defaults with { Strength = 0 }).Tau, 1e-9);
+        Assert.AreEqual(0.0416, (Defaults with { Strength = 1 }).Tau, 1e-9);
         Assert.AreEqual(0.2, (Defaults with { Strength = 100 }).Tau, 1e-9);
         Assert.AreEqual(0.2, (Defaults with { Strength = 500 }).Tau, 1e-9);
+        // 平滑程度 0 不平滑：τ 是 0（按着滚快 / 滚慢的修饰键时一帧放完）
+        Assert.AreEqual(0.0, (Defaults with { Strength = 0 }).Tau);
+        // 设置页「拨一格约滑几秒」
+        Assert.AreEqual(0.372, Defaults.GlideSeconds, 1e-9);
+        Assert.AreEqual(0.0, (Defaults with { Strength = 0 }).GlideSeconds);
     }
 
     /// <summary>不归平滑管、又有距离的（触控板、按着修饰键的）：滑着的那一段停下；注入的（自己的帧）不停。</summary>
     [TestMethod]
     public void HaltsOnOtherWheels()
     {
-        foreach (var wheel in new[] { new WheelInput(-120, Control: true), new WheelInput(-120, Alt: true), new WheelInput(8) })
+        foreach (var wheel in new[] { new WheelInput(-120, Control: true), new WheelInput(-120, Alt: true), new WheelInput(8, Touchpad: true) })
         {
             Assert.IsTrue(ScrollSmoothing.Halts(wheel, ScrollSmoothing.Decide(wheel, Defaults, excluded: false)), wheel.ToString());
         }
@@ -165,6 +330,35 @@ public sealed class SmoothScrollTests
         Assert.IsTrue(early >= 380, $"{early}");
     }
 
+    /// <summary>
+    /// 起步是软的（两级低通，mac motionStartsSoftly）：第一帧不是最大的一步，几帧之内到最快，之后越来越慢；加起来照样一点不差；
+    /// 设置页写的「拨一格约滑几秒」和真的滑完九成五差不多。
+    /// </summary>
+    [TestMethod]
+    public void MotionStartsSoftly()
+    {
+        var motion = new ScrollMotion();
+        motion.Add(0, 400);
+        var frames = new List<int>();
+        while (!motion.IsIdle && frames.Count < 1000)
+        {
+            frames.Add(motion.Step(1.0 / 120, Defaults.Tau).Dy);
+        }
+
+        Assert.AreEqual(400, frames.Sum());
+        var peak = frames.IndexOf(frames.Max());
+        Assert.IsTrue(frames[0] > 0 && frames[0] < frames[1], string.Join(", ", frames.Take(6)));
+        Assert.IsTrue(peak is >= 1 and <= 4, $"最快的那一帧在第 {peak} 帧");
+        // 过了最快那一帧就只慢不快（整数单位，允许差 1）
+        for (var i = peak + 1; i + 1 < frames.Count; i++)
+        {
+            Assert.IsTrue(frames[i + 1] <= frames[i] + 1, $"第 {i} 帧");
+        }
+
+        var glide = frames.Where((_, index) => (index + 1) / 120.0 <= Defaults.GlideSeconds).Sum();
+        Assert.IsTrue(glide is >= 370 and <= 392, $"{Defaults.GlideSeconds} 秒滑了 {glide}");
+    }
+
     /// <summary>同向接着拨：叠上去；往回拨：没滚完的扔掉、马上往回走；两个轴各管各的。</summary>
     [TestMethod]
     public void MotionAccumulatesAndReverses()
@@ -201,7 +395,8 @@ public sealed class SmoothScrollTests
         var left = motion.RemainingY;
         var jitter = new ScrollTarget(100, 101, 920, 430);
         motion.Add(0, 120, jitter);
-        Assert.AreEqual(left + 120, motion.RemainingY);
+        // 两级加起来是浮点和：差在最后几位
+        Assert.AreEqual(left + 120, motion.RemainingY, 1e-9);
         Assert.AreEqual(jitter, motion.Target);
         var other = new ScrollTarget(200, 201, 925, 430);
         motion.Add(0, 120, other);
@@ -302,7 +497,7 @@ public sealed class SmoothScrollTests
         Assert.IsNull(Edge(-50, 450));
     }
 
-    /// <summary>哪一格换成调一档：只要一格一格的竖着的滚轮、不带修饰键、不是注入的、没停用；往前拨是调高。</summary>
+    /// <summary>哪一格换成调一档：只要一格一格的竖着的滚轮、不带修饰键、不是注入的和触控板的、没停用；往前拨是调高。</summary>
     [TestMethod]
     public void EdgeStepFollowsTheHand()
     {
@@ -310,9 +505,13 @@ public sealed class SmoothScrollTests
         Assert.AreEqual(-1, ScrollSmoothing.EdgeStep(new WheelInput(-360), excluded: false));
         Assert.IsNull(ScrollSmoothing.EdgeStep(new WheelInput(120), excluded: true));
         Assert.IsNull(ScrollSmoothing.EdgeStep(new WheelInput(120, Horizontal: true), excluded: false));
-        Assert.IsNull(ScrollSmoothing.EdgeStep(new WheelInput(8), excluded: false), "触控板");
+        Assert.IsNull(ScrollSmoothing.EdgeStep(new WheelInput(8), excluded: false), "高分辨率滚轮");
+        Assert.IsNull(ScrollSmoothing.EdgeStep(new WheelInput(120, Touchpad: true), excluded: false), "触控板");
         Assert.IsNull(ScrollSmoothing.EdgeStep(new WheelInput(120, Injected: true), excluded: false));
-        foreach (var wheel in new[] { new WheelInput(120, Alt: true), new WheelInput(120, Shift: true), new WheelInput(120, Control: true) })
+        foreach (var wheel in new[]
+                 {
+                     new WheelInput(120, Alt: true), new WheelInput(120, Shift: true), new WheelInput(120, Control: true), new WheelInput(120, Win: true),
+                 })
         {
             Assert.IsNull(ScrollSmoothing.EdgeStep(wheel, excluded: false), wheel.ToString());
         }

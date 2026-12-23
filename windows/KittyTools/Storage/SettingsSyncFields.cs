@@ -225,6 +225,9 @@ internal static class SettingsSyncFields
         Flag("RemindersDuringCalls", s => s.RemindersDuringCalls, (s, v) => s.RemindersDuringCalls = v);
         Flag("EmojiPackDownloads", s => s.EmojiPackDownloads, (s, v) => s.EmojiPackDownloads = v);
         Flag("KeepAwakeDisplay", s => s.KeepAwakeDisplay, (s, v) => s.KeepAwakeDisplay = v);
+        Flag("KeepAwakeStopOnLock", s => s.KeepAwakeStopOnLock, (s, v) => s.KeepAwakeStopOnLock = v);
+        Flag("KeepAwakeStopOnLowBattery", s => s.KeepAwakeStopOnLowBattery, (s, v) => s.KeepAwakeStopOnLowBattery = v);
+        Number("KeepAwakeBatteryThreshold", s => s.KeepAwakeBatteryThreshold, (s, v) => s.KeepAwakeBatteryThreshold = v);
         // App 快捷键（插件，PLAN-v32）
         Flag("AppShortcutsHold", s => s.AppShortcutsHold, (s, v) => s.AppShortcutsHold = v);
         Number("AppShortcutsDelay", s => s.AppShortcutsDelay, (s, v) => s.AppShortcutsDelay = v);
@@ -233,6 +236,10 @@ internal static class SettingsSyncFields
         // 平滑滚动、睡眠关蓝牙（插件，PLAN-v31）
         Number("SmoothScrollStrength", s => s.SmoothScrollStrength, (s, v) => s.SmoothScrollStrength = v);
         Number("SmoothScrollSpeed", s => s.SmoothScrollSpeed, (s, v) => s.SmoothScrollSpeed = v);
+        Flag("SmoothScrollAccelerates", s => s.SmoothScrollAccelerates, (s, v) => s.SmoothScrollAccelerates = v);
+        Flag("SmoothScrollHorizontal", s => s.SmoothScrollHorizontal, (s, v) => s.SmoothScrollHorizontal = v);
+        Text("SmoothScrollOptionAction", s => s.SmoothScrollOptionAction, (s, v) => s.SmoothScrollOptionAction = v ?? "raw");
+        Text("SmoothScrollControlAction", s => s.SmoothScrollControlAction, (s, v) => s.SmoothScrollControlAction = v ?? "raw");
         List("SmoothScrollExcludedApps", s => s.SmoothScrollExcludedApps, (s, v) => s.SmoothScrollExcludedApps = v ?? new List<string>());
         Flag("BluetoothSnoozeLidOnly", s => s.BluetoothSnoozeLidOnly, (s, v) => s.BluetoothSnoozeLidOnly = v);
         Flag("BluetoothSnoozeReopen", s => s.BluetoothSnoozeReopen, (s, v) => s.BluetoothSnoozeReopen = v);

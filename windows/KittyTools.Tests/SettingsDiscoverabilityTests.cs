@@ -48,6 +48,13 @@ public sealed class SettingsDiscoverabilityTests
         Assert.AreEqual("launcher.scripts", Hits("workflow")[0]);
         CollectionAssert.Contains(Hits("恢复默认"), "hotkeys.panels");
         CollectionAssert.Contains(Hits("缩放"), "smoothScroll.excluded");
+        // PLAN-v56（mac 2026-12-18）：装了平滑滚动想给侧键设动作的，搜的是这几个说法
+        foreach (var words in new[] { "按键映射", "鼠标侧键", "侧键映射" })
+        {
+            Assert.AreEqual("hotkeys.mouse", Hits(words)[0], words);
+        }
+
+        CollectionAssert.Contains(Hits("滚轮反向"), "smoothScroll.reverseVertical");
         // 放宽的两档排在原来三档后面：标题里就有「截图翻译」的排在只是拼音对上的前面
         CollectionAssert.AreEqual(new[] { "translate.overlay", "translate.copyRecognized" }, Hits("截图翻译").Take(2).ToList());
         // 截图翻译那两行挪出了「高级」（mac L1）

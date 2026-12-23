@@ -615,12 +615,20 @@ public static class SettingsIndex
         Row("keepAwake.schedule", null, "按时段自动保持唤醒", "定时,时段,工作日,全天");
         // PLAN-v45（mac keepAwake.apps）：用户自己攒的名单，不登记键（「恢复默认」不该清掉它）
         Row("keepAwake.apps", null, "这些 App 开着时", "App,应用,程序,自动,开着,application,open,running");
+        // PLAN-v56「自动停」（id 同 mac）
+        Row("keepAwake.stopOnLock", null, "锁屏后停", "锁屏,离开,自动停", "KeepAwakeStopOnLock");
+        Row("keepAwake.lowBattery", null, "电量低时停", "电量,电池,节能模式,节电模式,省电,自动停", "KeepAwakeStopOnLowBattery", "KeepAwakeBatteryThreshold");
         // PLAN-v31 插件（id 同 mac SettingsIndex：bluetoothSnooze.*、smoothScroll.*）；反向、边上的滚轮、停用名单不进恢复默认（同 mac resetKeys 只管两条滑块）
         Row("bluetoothSnooze.lidOnly", null, "只在合上盖子时关", "合盖,盖子", "BluetoothSnoozeLidOnly");
         Row("bluetoothSnooze.reopen", null, "醒来时重新打开蓝牙", "唤醒", "BluetoothSnoozeReopen");
         Row("smoothScroll.strength", null, "平滑程度", "平滑,惯性", "SmoothScrollStrength");
         Row("smoothScroll.distance", null, "滚动距离", "速度,距离", "SmoothScrollSpeed");
-        Row("smoothScroll.reverseVertical", null, "鼠标上下反向", "反向,滚动方向");
+        // PLAN-v56（id 同 mac；⌥ / ⌃ 在 Windows 上是 Alt / Win）
+        Row("smoothScroll.acceleration", null, "快速拨时滚得更远", "加速,滚轮加速,快速滚动", "SmoothScrollAccelerates");
+        Row("smoothScroll.horizontal", null, "左右滚动也平滑", "横向,左右,水平滚动", "SmoothScrollHorizontal");
+        Row("smoothScroll.optionKey", null, "按住 Alt 时", "修饰键,快速滚动,精细滚动,滚慢", "SmoothScrollOptionAction");
+        Row("smoothScroll.controlKey", null, "按住 Win 时", "修饰键,快速滚动,精细滚动,滚慢", "SmoothScrollControlAction");
+        Row("smoothScroll.reverseVertical", null, "鼠标上下反向", "反向,滚动方向,自然滚动,滚轮反向");
         Row("smoothScroll.reverseHorizontal", null, "鼠标左右反向", "反向,横向");
         Row("smoothScroll.excluded", null, "在这些程序里停用", "停用,游戏,虚拟机,远程桌面,缩放,放大缩小");
         Row("smoothScroll.edges", null, "屏幕边上的滚轮", "边缘,左边,右边,上边,下边,亮度,音量,滚轮");
@@ -646,6 +654,9 @@ public static class SettingsIndex
         // 全屏游戏时停用快捷键（Windows 独有，mac「输密码时加按 ⌃」那个位置：截图时的两组和面板里的按键之间，单独一组）
         Row("hotkeys.fullscreen", null, "全屏游戏时停用快捷键", "全屏,游戏,演示,不响应,没反应", "HotKeyBlockFullscreen");
         Row("hotkeys.panels", null, "面板里的按键", "速查,恢复默认,全部恢复默认,还原快捷键");
+        // 鼠标按键（PLAN-v56，搜索词同 mac）。不登记设置键：这台电脑自己的，「恢复默认」不该清掉它
+        Row("hotkeys.mouse", null, "鼠标按键",
+            "鼠标,中键,侧键,侧边键,鼠标键,按键,前进键,后退键,按键映射,鼠标按键映射,鼠标映射,侧键映射,改鼠标键,鼠标改键,鼠标侧键");
         Row("hotkeys.blocked", null, "在这些应用里停用", "停用,屏蔽,不响应,游戏,全屏");
         Row("about.autoCheck", null, "自动检查更新", "更新", "AutoCheckUpdates");
         Row("about.installOnQuit", null, "在后台下载新版本，退出时安装", "更新,下载", "UpdateInstallOnQuit");

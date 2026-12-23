@@ -19,11 +19,9 @@ public static partial class L10nTable
         ("按一下试试", "Give It a Try"),
         ("插件 · 用得上再勾，以后也能在 设置 › 插件 里添加", "Plugins · optional; you can add them later in Settings › Plugins"),
         ("改按键", "Change keys"),
-        ("普通鼠标的滚轮像触控板那样滑着滚；滑多久、一格滚多远都能调", "An ordinary mouse wheel glides like a trackpad; adjust how long it glides and how far each notch goes"),
         ("等着下一条提醒；一条都没有时什么都不跑", "Waits for the next reminder; nothing runs when there are none"),
         ("能做什么", "What It Does"),
         ("藏了 {0} 格", "{0} hidden"),
-        ("越往右，拨一格滑得越久", "Further right, each notch glides longer"),
         ("还没有：点下面的「+」加一个名字", "None yet. Click “+” below to add a name"),
     ];
 }
