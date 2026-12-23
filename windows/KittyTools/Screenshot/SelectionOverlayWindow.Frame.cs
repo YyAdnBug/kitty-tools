@@ -149,6 +149,56 @@ internal sealed partial class SelectionOverlayWindow
         StrokeFrame(ds, Grown(rect, -line / 2), Math.Max(0.1, radius - line / 2), Faded(Theme.Shot.HudStroke, opacity), (float)line);
     }
 
+    /// <summary>工具栏两段（录屏时是录制条一段）之间的空。</summary>
+    private const double BarGap = 6;
+
+    /// <summary>工具栏的几段胶囊，从左到右（BuildToolbar 放）。</summary>
+    private readonly List<Border> _capsules = new();
+
+    /// <summary>尺寸胶囊摆在哪（DIP，露着时才算数）。</summary>
+    private RectD _sizeFrame;
+
+    /// <summary>
+    /// 浮着的几样底下的影子（mac HUDBar / SizeField 的 applyShadow）：工具栏两段 / 录制条、样式托盘、尺寸胶囊、译文卡片、菜单。它们的底是半透明的，
+    /// 垫一块不透明的投影会透出来，所以画在画布上。栏让位、还没长出来、藏起来时没有。
+    /// ponytail: 影子不跟着栏淡入淡出（0.1 秒的事）；要跟就给它一条和 Motion.Fade 同步的曲线。
+    /// </summary>
+    private void DrawBarShadows(CanvasDrawingSession ds)
+    {
+        void Shade(RectD rect, double radius) => DrawSoftShadow(ds, rect, radius, 9, 6, 0.35);
+        if (_toolbar.Visibility == Visibility.Visible && !_toolbarYielding && !_toolbarPending)
+        {
+            // 各段的宽从量好的取，不等排版
+            var x = Canvas.GetLeft(_toolbar);
+            var y = Canvas.GetTop(_toolbar);
+            foreach (var capsule in _capsules)
+            {
+                Shade(new RectD(x, y, capsule.DesiredSize.Width, capsule.DesiredSize.Height), 16);
+                x += capsule.DesiredSize.Width + BarGap;
+            }
+
+            if (_styleTray.Visibility == Visibility.Visible)
+            {
+                Shade(_trayFrame, 10);
+            }
+        }
+
+        if (_sizeCapsule.Visibility == Visibility.Visible)
+        {
+            Shade(_sizeFrame, 6);
+        }
+
+        if (_card is not null)
+        {
+            Shade(_cardFrame, 10);
+        }
+
+        if (_menu is { } menu)
+        {
+            Shade(menu.Frame, 10);
+        }
+    }
+
     // ---- 压暗、悬停框
 
     /// <summary>正在从多深换到多深、从哪一刻开始（mac fillColor 的 0.12 秒）；NaN = 还没画过，第一次直接就位。</summary>

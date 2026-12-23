@@ -198,9 +198,6 @@ internal static class Glyphs
     /// <summary>藏起工具栏（mac eye.slash，截图键 hideBars）。</summary>
     public const string Hide = "\uED1A";
 
-    /// <summary>截图工具栏最左头的把手（mac 两列三行的小圆点；GripperBarVertical）。</summary>
-    public const string Gripper = "\uE784";
-
     /// <summary>共享…（mac square.and.arrow.up）。</summary>
     public const string Share = "\uE72D";
 

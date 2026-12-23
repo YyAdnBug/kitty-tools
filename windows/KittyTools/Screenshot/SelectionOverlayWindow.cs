@@ -711,13 +711,31 @@ internal sealed partial class SelectionOverlayWindow : Window
 
     private static void Beep() => MessageBeep(0xFFFFFFFF);
 
-    /// <summary>S / A 键、工具栏「长截图」：开始不了（选区太矮，REVIEW G4）时提示音 + 顶部提示 + 播报，同切录屏。</summary>
-    private void StartScrolling(bool up = false, bool autoScroll = false)
+    /// <summary>做不了的事：提示音 + 顶部说为什么 + 播报（mac startScroll / startRecording / switchToRecording 的那一套）。没有原因 = 做成了。</summary>
+    private void Refuse(string? reason)
     {
-        if (_session.BeginScrolling(up, autoScroll) is { } reason)
+        if (reason is null)
         {
-            RefuseWipe(reason);
-            Announce(reason);
+            return;
+        }
+
+        Beep();
+        Flash(reason, 1500);
+        Announce(reason);
+    }
+
+    /// <summary>S / A 键、工具栏「长截图」：选区太矮（REVIEW G4）、跨屏时开始不了。</summary>
+    private void StartScrolling(bool up = false, bool autoScroll = false) => Refuse(_session.BeginScrolling(up, autoScroll));
+
+    /// <summary>录屏的 Enter、双击、●：选区太小时开始不了。</summary>
+    private void StartRecording() => Refuse(_session.BeginRecordingSelection());
+
+    /// <summary>选好了（松手、单击选中）：读屏说选中多大（mac isAdjusting 变成 true 的那一下）。</summary>
+    private void AnnounceSelection()
+    {
+        if (_session.HasSelection && _session.Mode is ScreenshotMode.Capture or ScreenshotMode.Record)
+        {
+            Announce(T("已选中 {0}", $"{Math.Round(_session.Selection.Width)} × {Math.Round(_session.Selection.Height)}"));
         }
     }
 
@@ -925,14 +943,21 @@ internal sealed partial class SelectionOverlayWindow : Window
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
                 },
                 L10n.Id("shot.keyTip", "{0}（{1}）", T("开始录制"), "Enter"), T("开始录制"));
-            start.Click += Act(() => _session.BeginRecordingSelection());
+            start.Click += Act(StartRecording);
             Motion.PressScale(start, 0.90f, MotionCurves.FadeInSeconds);
             // ✕ 和 ● 隔 4（间距 2 + 2，同 mac 录制条；录制 HUD 的 ✕ ■ 照这个对齐，PLAN-v43）
             start.Margin = new Thickness(2, 0, 0, 0);
             actions.Children.Add(start);
         }
 
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = BarGap };
+        _capsules.Clear();
+        void AddCapsule(Border capsule)
+        {
+            row.Children.Add(capsule);
+            _capsules.Add(capsule);
+        }
+
         if (_session.Mode == ScreenshotMode.Record)
         {
             // 录屏时不需要标注工具，只留录制条。
@@ -944,7 +969,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             record.Children.Add(BuildRecordBar());
             record.Children.Add(Separator());
             record.Children.Add(actions);
-            row.Children.Add(Capsule(record, right: 5.5));
+            AddCapsule(Capsule(record, right: 5.5));
         }
         else
         {
@@ -953,12 +978,12 @@ internal sealed partial class SelectionOverlayWindow : Window
             left.Children.Add(toolLayer);
             left.Children.Add(Separator());
             left.Children.Add(extras);
-            row.Children.Add(Capsule(left));
+            AddCapsule(Capsule(left));
         }
 
         if (_session.Mode != ScreenshotMode.Record)
         {
-            row.Children.Add(Capsule(actions, right: 5.5));
+            AddCapsule(Capsule(actions, right: 5.5));
         }
 
         var toolbar = new Border
@@ -1172,7 +1197,10 @@ internal sealed partial class SelectionOverlayWindow : Window
         button.Resources["ButtonBackgroundDisabled"] = new SolidColorBrush(Colors.Transparent);
         button.Resources["ButtonBorderBrushPointerOver"] = clear;
         button.Resources["ButtonBorderBrushPressed"] = clear;
-        button.IsEnabledChanged += (_, _) => button.Opacity = button.IsEnabled ? 1 : 0.35;
+        void Dim() => button.Opacity = button.IsEnabled ? 1 : 0.35;
+        button.IsEnabledChanged += (_, _) => Dim();
+        // 还没进窗口就禁用的（刚建好的撤销、GIF 开着时的声音）不一定有上面那个事件
+        button.Loaded += (_, _) => Dim();
         Motion.PressScale(button, 0.90f, MotionCurves.FadeInSeconds);
     }
 
@@ -1420,12 +1448,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             }
         }
 
-        if (_menu is { } menu)
-        {
-            // 菜单浮在画布上面，影子画在画布上（底是半透明的，垫一块不透明的投影会透出来）
-            DrawSoftShadow(ds, menu.Frame, 10, 9, 6, 0.35);
-        }
-
+        DrawBarShadows(ds);
         DrawHint(ds);
         DrawRebindTip(ds);
         DrawMagnifier(ds, width, height);
@@ -1777,7 +1800,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             e.Handled = true;
             if (_session.Mode == ScreenshotMode.Record)
             {
-                _session.BeginRecordingSelection();
+                StartRecording();
             }
             else
             {
@@ -2036,7 +2059,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             return;
         }
 
-        if (_document.Selected is { } selected && !IsDraggingAnnotation && _textEditor is null && selected.Contains(_cursor, _scale))
+        if (_document.Selected is { } selected && _drag == DragKind.None && !_sizeEditing && _textEditor is null && selected.Contains(_cursor, _scale))
         {
             StepStyle(WheelStep(e));
         }
@@ -2267,6 +2290,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             if (!_session.HasSelection)
             {
                 PickHovered();
+                AnnounceSelection();
             }
 
             return;
@@ -2382,6 +2406,11 @@ internal sealed partial class SelectionOverlayWindow : Window
             return;
         }
 
+        if (wasDraw)
+        {
+            AnnounceSelection();
+        }
+
         if (_session.Mode is ScreenshotMode.Ocr or ScreenshotMode.Translate)
         {
             _session.ConfirmQuick();
@@ -2396,9 +2425,9 @@ internal sealed partial class SelectionOverlayWindow : Window
     }
 
     /// <summary>
-    /// 录制条的开关（mac RecordBar，顺序同 mac）：[GIF] ｜ 系统声音、麦克风、显示点按、显示按键。图标钮 32 × 32：开 = 品牌粉，
-    /// 关 = 白色且换成关着的图形（声音 / 麦克风带斜杠、点按是普通鼠标、按键是线框键盘、GIF 是空心框），不只靠颜色分开；悬停提示和读屏
-    /// 名字带当前状态，点了播报新状态。记在设置里，开录那一刻才读。
+    /// 录制条的开关（mac RecordBar，顺序同 mac）：[GIF] ｜ 系统声音、麦克风、显示点按、显示按键。钮同工具栏（32 × 32、悬停圆角 12、按下 0.90）：
+    /// 开 = 强调色，关 = 主文字色且换成关着的图形（声音 / 麦克风带斜杠、点按是普通鼠标、按键是线框键盘、GIF 是空心框），不只靠颜色分开；
+    /// 悬停提示和读屏名字带当前状态，点了播报新状态。记在设置里，开录那一刻才读。
     /// GIF（PLAN-v43 R224，mac 0.11.0 issue #73）开着时系统声音、麦克风禁用、变淡（0.35），提示只说「GIF 没有声音」（挂在外面一层上），
     /// 它们自己记的值不动。
     /// </summary>
@@ -2415,35 +2444,32 @@ internal sealed partial class SelectionOverlayWindow : Window
         // 麦克风开着时提示写这一次会用的那个（mac N8 RecordBar.currentInput：设置 › 录制 选的，没选、不在了是系统默认的输入），
         // 蓝牙的再加一句「蓝牙耳机麦克风会变成通话音质」；列设备要几十毫秒，后补
         (string Name, bool Bluetooth)? input = null;
+        // detail 开着时的第二行；always 开着、关着都有的第二行
         FrameworkElement Toggle(string name, Func<bool> read, Action<bool> write, Func<bool, UIElement> mark, Func<string> detail, bool needsSound = false,
-            Func<string?>? onState = null)
+            Func<string?>? onState = null, Func<string>? always = null)
         {
-            var button = new Button
-            {
-                Width = 32,
-                Height = 32,
-                MinWidth = 0,
-                MinHeight = 0,
-                Padding = new Thickness(0),
-                CornerRadius = new CornerRadius(4),
-                Background = new SolidColorBrush(Colors.Transparent),
-                BorderThickness = new Thickness(0),
-                AllowFocusOnInteraction = false,
-            };
-            // 禁用时别换成系统那块灰底
-            button.Resources["ButtonBackgroundDisabled"] = new SolidColorBrush(Colors.Transparent);
-            button.Resources["ButtonBorderBrushDisabled"] = new SolidColorBrush(Colors.Transparent);
+            var button = ToolbarButton(string.Empty, name, name);
             // GIF 开着时声音那两颗真的禁用（同 mac），提示挂在外面这一层上：禁用的钮自己不出悬停提示（PLAN-v43 C9）
             var host = new Border { Background = new SolidColorBrush(Colors.Transparent), Child = button };
             bool Muted() => needsSound && settings.RecordGif;
-            string State() => Muted() ? T("GIF 没有声音") : read() ? onState?.Invoke() ?? T("{0}：开", name) : T("{0}：关", name);
+            // device: false 不带设备名和蓝牙那一句（点了播报的，mac tip(for:device:)）
+            string Tip(bool device = true)
+            {
+                if (Muted())
+                {
+                    return T("GIF 没有声音");
+                }
+
+                var state = read() ? (device ? onState?.Invoke() : null) ?? T("{0}：开", name) : T("{0}：关", name);
+                var more = (device ? always?.Invoke() : null) ?? (read() ? detail() : string.Empty);
+                return more.Length == 0 ? state : state + "\n" + more;
+            }
+
             void Apply()
             {
                 button.Content = mark(read());
                 button.IsEnabled = !Muted();
-                button.Opacity = Muted() ? 0.35 : 1;
-                var more = Muted() || !read() ? string.Empty : detail();
-                var tip = more.Length == 0 ? State() : State() + "\n" + more;
+                var tip = Tip();
                 ToolTipService.SetToolTip(button, tip);
                 if (Muted())
                 {
@@ -2453,7 +2479,7 @@ internal sealed partial class SelectionOverlayWindow : Window
                 {
                     host.ClearValue(ToolTipService.ToolTipProperty);
                 }
-                AutomationProperties.SetName(button, State());
+                AutomationProperties.SetName(button, tip);
             }
 
             button.Click += (_, _) =>
@@ -2466,7 +2492,7 @@ internal sealed partial class SelectionOverlayWindow : Window
                     apply();
                 }
 
-                Announce(State());
+                Announce(Tip(device: false));
             };
             applies.Add(Apply);
             Apply();
@@ -2477,10 +2503,10 @@ internal sealed partial class SelectionOverlayWindow : Window
         {
             Glyph = on ? onGlyph : offGlyph,
             FontSize = 16,
-            Foreground = new SolidColorBrush(on ? Accent : Theme.Shot.HudTextMuted),
+            Foreground = new SolidColorBrush(on ? Accent : Theme.Shot.HudLabel),
         };
 
-        // 提示的话照 mac RecordBar.describe：开 / 关一行；只有 GIF、麦克风（蓝牙）、显示按键开着时有第二行
+        // 提示的话照 mac RecordBar.describe：开 / 关一行；GIF、显示按键开着时有第二行，麦克风是蓝牙的开着关着都有
         bar.Children.Add(Toggle(
             T("录成 GIF"), () => settings.RecordGif, value => settings.RecordGif = value,
             GifBadge, () => T("不带声音，最长 1 分钟")));
@@ -2490,9 +2516,9 @@ internal sealed partial class SelectionOverlayWindow : Window
             on => Icon(on, Glyphs.Volume, Glyphs.VolumeOff), () => string.Empty, needsSound: true));
         bar.Children.Add(Toggle(
             T("麦克风"), () => settings.RecordMicrophone, value => settings.RecordMicrophone = value,
-            on => Icon(on, Glyphs.Microphone, Glyphs.MicrophoneOff),
-            () => input is { Bluetooth: true } ? T("蓝牙耳机麦克风会变成通话音质") : string.Empty, needsSound: true,
-            onState: () => input is { } device ? T("麦克风：开（{0}）", device.Name) : null));
+            on => Icon(on, Glyphs.Microphone, Glyphs.MicrophoneOff), () => string.Empty, needsSound: true,
+            onState: () => input is { } device ? T("麦克风：开（{0}）", device.Name) : null,
+            always: () => input is { Bluetooth: true } ? T("蓝牙耳机麦克风会变成通话音质") : string.Empty));
         bar.Children.Add(Toggle(
             T("显示点按"), () => settings.RecordClicks, value => settings.RecordClicks = value,
             on => Icon(on, Glyphs.TouchPointer, Glyphs.Mouse), () => string.Empty));
@@ -2540,7 +2566,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         Height = 16,
         CornerRadius = new CornerRadius(4),
         BorderThickness = new Thickness(on ? 0 : 1.5),
-        BorderBrush = new SolidColorBrush(Theme.Shot.HudTextMuted),
+        BorderBrush = new SolidColorBrush(Theme.Shot.HudLabel),
         Background = new SolidColorBrush(on ? Accent : Colors.Transparent),
         HorizontalAlignment = HorizontalAlignment.Center,
         VerticalAlignment = VerticalAlignment.Center,
@@ -2549,7 +2575,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             Text = "GIF",
             FontSize = 9,
             FontWeight = Microsoft.UI.Text.FontWeights.Black,
-            Foreground = new SolidColorBrush(on ? Theme.Shot.HudBackground : Theme.Shot.HudTextMuted),
+            Foreground = new SolidColorBrush(on ? Theme.Shot.HudBackground : Theme.Shot.HudLabel),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             TextLineBounds = TextLineBounds.Tight,
@@ -2691,7 +2717,7 @@ internal sealed partial class SelectionOverlayWindow : Window
                 }
                 else if (_session.Mode == ScreenshotMode.Record)
                 {
-                    _session.BeginRecordingSelection();
+                    StartRecording();
                 }
                 else
                 {
@@ -2872,8 +2898,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             return false;
         }
 
-        RefuseWipe(ScreenshotSession.SpanRefusal);
-        Announce(ScreenshotSession.SpanRefusal);
+        Refuse(ScreenshotSession.SpanRefusal);
         return true;
     }
 

@@ -625,12 +625,20 @@ internal sealed partial class ScreenshotSession
         return null;
     }
 
-    /// <summary>录屏模式：选区确认后收起遮罩，倒数 3 秒开始录这块区域（第四版）。</summary>
-    public void BeginRecordingSelection()
+    /// <summary>
+    /// 录屏模式：选区确认后收起遮罩，倒数 3 秒开始录这块区域（第四版）。短边不到 64 DIP 的录出来看不清：不开始，返回为什么
+    /// （mac startRecording 的 ScreenRecorder.minimumSide；不写数，尺寸胶囊显示的是像素）。
+    /// </summary>
+    public string? BeginRecordingSelection()
     {
         if (!HasSelection || SelectionScreen is not { } screen)
         {
-            return;
+            return null;
+        }
+
+        if (Math.Min(Selection.Width, Selection.Height) < 64 * screen.Scale)
+        {
+            return T("选区太小，拉大一点再录");
         }
 
         var global = GlobalRect(screen, Selection);
@@ -643,6 +651,7 @@ internal sealed partial class ScreenshotSession
         RecordingHud.Anchor = _overlays.Select(overlay => overlay.RecordBarBounds()).FirstOrDefault(anchor => anchor is not null);
         Finish();
         RecordingCountdown.Start(global, window.Hwnd);
+        return null;
     }
 
     public async void ConfirmQuick()

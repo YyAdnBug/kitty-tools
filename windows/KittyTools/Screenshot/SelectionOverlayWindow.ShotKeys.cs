@@ -332,18 +332,27 @@ internal sealed partial class SelectionOverlayWindow
         }
     }
 
-    /// <summary>截图时的一个键对应的动作；这时用不上（模式不对、没有选区）返回 false，键不算处理过。</summary>
+    /// <summary>
+    /// 截图时的一个键对应的动作；这时用不上返回 false，键不算处理过。录屏、识字、截图翻译只认上次区域和取色：出图、工具、撤销、切到录屏都是
+    /// 截图的；截图还没选区时这些键吃掉、不做事（mac perform）。
+    /// </summary>
     private bool RunShotKey(string id, bool up)
     {
-        var capture = _session.Mode == ScreenshotMode.Capture;
-        if (AnnotationKinds.Parse(id) is { } tool)
+        if (id is not ("lastRegion" or "pickColor"))
         {
-            // 录屏没有标注（mac：数字键是截图的）
-            if (!capture || !_session.HasSelection)
+            if (_session.Mode != ScreenshotMode.Capture || (id == "record" && !Features.IsOn(Feature.Recording)))
             {
                 return false;
             }
 
+            if (!_session.HasSelection)
+            {
+                return true;
+            }
+        }
+
+        if (AnnotationKinds.Parse(id) is { } tool)
+        {
             SelectTool(tool);
             return true;
         }
@@ -365,15 +374,15 @@ internal sealed partial class SelectionOverlayWindow
             case "translate":
                 _ = _session.TranslateSelectionAsync();
                 return true;
-            case "scroll" or "autoScroll" when _session.HasSelection:
+            case "scroll" or "autoScroll":
                 // 长截图（第三版 §7）：向下，加 Shift 向上；自动滚同样
                 StartScrolling(up: up, autoScroll: id == "autoScroll");
                 return true;
-            case "record" when capture && _session.SelectionScreen == _screen && _session.HasSelection:
+            case "record":
                 // S5：截图调整时切到录屏（工具栏原地换成录制条）
                 SwitchToRecording();
                 return true;
-            case "crop" when capture && _session.HasSelection:
+            case "crop":
                 ToggleCrop();
                 return true;
             case "undo":
@@ -394,15 +403,15 @@ internal sealed partial class SelectionOverlayWindow
                     return true;
                 }
 
-                // 不显示色值时 C 不取色、不结束截图（PLAN-v26 S1，同 mac）
-                if (SettingsService.Current.ScreenshotLoupe != "full")
+                // 放大镜露着、显示色值时才取（mac；PLAN-v26 S1）：看不见要拷的是什么——框好了以后就没有放大镜——误按一下这次截图和标注就没了
+                if (SettingsService.Current.ScreenshotLoupe == "full" && ShowsMagnifier(_cursor) &&
+                    _session.Mode is ScreenshotMode.Capture or ScreenshotMode.Record)
                 {
-                    return false;
+                    _session.CopyColor(_screen.HexAt((int)_cursor.X, (int)_cursor.Y));
                 }
 
-                _session.CopyColor(_screen.HexAt((int)_cursor.X, (int)_cursor.Y));
                 return true;
-            case "hideBars" when capture:
+            case "hideBars":
                 // PLAN-v29 S2：藏起 / 叫回工具栏（录屏、识字、截图翻译的框选不管）
                 ToggleBars();
                 return true;

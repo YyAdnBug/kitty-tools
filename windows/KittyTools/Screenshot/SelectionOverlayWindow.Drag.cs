@@ -163,6 +163,7 @@ internal sealed partial class SelectionOverlayWindow
                 _toolbarOrigin = at;
                 PositionToolbar();
                 UpdateStyleTray();
+                _canvas.Invalidate();
             },
             dropped: () => Announce(T("已挪开工具栏")),
             home: () =>
@@ -175,6 +176,7 @@ internal sealed partial class SelectionOverlayWindow
                 _toolbarOrigin = null;
                 PositionToolbar();
                 UpdateStyleTray();
+                _canvas.Invalidate();
                 Announce(T("工具栏回到选区旁"));
             });
 
@@ -223,5 +225,6 @@ internal sealed partial class SelectionOverlayWindow
         Canvas.SetTop(card, y);
         _cardFrame = _cardFrame with { X = x, Y = y };
         UpdateSizeCapsule();
+        _canvas.Invalidate();
     }
 }

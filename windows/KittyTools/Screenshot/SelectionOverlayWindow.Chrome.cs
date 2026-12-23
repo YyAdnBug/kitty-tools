@@ -75,10 +75,10 @@ internal sealed partial class SelectionOverlayWindow
     /// </summary>
     private Border BuildSizeCapsule()
     {
-        _widthLabel = SizeLabel(_widthText, T("宽度（像素），点一下输入"), height: false);
-        _heightLabel = SizeLabel(_heightText, T("高度（像素），点一下输入"), height: true);
-        _widthBox = SizeBox(T("宽度（像素）"));
-        _heightBox = SizeBox(T("高度（像素）"));
+        _widthLabel = SizeLabel(_widthText, height: false);
+        _heightLabel = SizeLabel(_heightText, height: true);
+        _widthBox = SizeBox(T("宽（像素）"));
+        _heightBox = SizeBox(T("高（像素）"));
         var widthCell = new Grid { VerticalAlignment = VerticalAlignment.Center };
         widthCell.Children.Add(_widthLabel);
         widthCell.Children.Add(_widthBox);
@@ -143,7 +143,7 @@ internal sealed partial class SelectionOverlayWindow
         return capsule;
     }
 
-    private Button SizeLabel(TextBlock text, string name, bool height)
+    private Button SizeLabel(TextBlock text, bool height)
     {
         var button = new Button
         {
@@ -157,7 +157,6 @@ internal sealed partial class SelectionOverlayWindow
             AllowFocusOnInteraction = false,
             IsHitTestVisible = false,
         };
-        AutomationProperties.SetName(button, name);
         button.Click += (_, _) => BeginSizeEditing(height);
         return button;
     }
@@ -350,6 +349,9 @@ internal sealed partial class SelectionOverlayWindow
         var selection = hovered ?? _session.Selection;
         _widthText.Text = Math.Round(selection.Width).ToString(System.Globalization.CultureInfo.InvariantCulture);
         _heightText.Text = Math.Round(selection.Height).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        // 读屏念「宽（像素） 1200」：钮的名字会盖掉里面的字，数字写进去
+        AutomationProperties.SetName(_widthLabel, T("宽（像素）") + " " + _widthText.Text);
+        AutomationProperties.SetName(_heightLabel, T("高（像素）") + " " + _heightText.Text);
         // 比例钮：没锁时一块淡底，锁着是强调色 0.9 + 压在上面的字色（mac SizeField.show）
         var ratio = SelectionChrome.RatioTitle(_session.LockedRatio);
         var locked = _session.LockedRatio is not null;
@@ -419,6 +421,14 @@ internal sealed partial class SelectionOverlayWindow
 
         Canvas.SetLeft(_sizeCapsule, x);
         Canvas.SetTop(_sizeCapsule, y);
+        // 影子在画布上（DrawBarShadows）：挪了、变宽了就重画
+        var frame = new RectD(x, y, _sizeCapsule.DesiredSize.Width, _sizeCapsule.DesiredSize.Height);
+        if (frame != _sizeFrame)
+        {
+            _sizeFrame = frame;
+            _canvas.Invalidate();
+        }
+
         // 框选、拖边时只读、不接点（不挡拖动）；放不下只能压在选区里时也只读；单击选中之后等着第二下时也不接点
         _sizeInteractive = interactive && adjusting && _drag == DragKind.None;
         _sizeCapsule.IsHitTestVisible = (_sizeInteractive && !AwaitsSecondClick) || _sizeEditing;
@@ -529,6 +539,8 @@ internal sealed partial class SelectionOverlayWindow
         _styleTray.IsHitTestVisible = open;
         Motion.Entrance(_toolbar, MotionCurve.Pop, rise: _toolbarSide == ToolbarSide.Below ? -6 : 6);
         Motion.FadeIn(_styleTray, MotionCurves.FadeInSeconds);
+        // 影子在画布上
+        _canvas.Invalidate();
     }
 
     /// <summary>
@@ -648,11 +660,7 @@ internal sealed partial class SelectionOverlayWindow
     /// <summary>R 键 / 工具栏「录屏」：切不了时提示音 + 顶部提示 + 播报原因。</summary>
     private void SwitchToRecording()
     {
-        if (_session.SwitchToRecording() is { } reason)
-        {
-            RefuseWipe(reason);
-            Announce(reason);
-        }
+        Refuse(_session.SwitchToRecording());
     }
 
     /// <summary>D 键：选中上次截的区域（PLAN-v9 S5）。</summary>
@@ -743,25 +751,32 @@ internal sealed partial class SelectionOverlayWindow
     }
 
     /// <summary>
-    /// 工具栏最左头的把手（PLAN-v29 S2，mac BarGrip）：竖排小圆点，光标四向箭头；本身不接点按，按下冒到工具栏上拖。读屏不读（拖不是读屏能做的事）。
+    /// 工具栏最左头的把手（PLAN-v29 S2，mac BarGrip）：10 × 32 里两列三行 2 × 2 的小圆点（white 0.40，圆心隔 4），光标四向箭头；本身不接点按，
+    /// 按下冒到工具栏上拖。读屏不读（拖不是读屏能做的事）。
     /// </summary>
     private CursorHost BarGrip()
     {
         var grip = new CursorHost
         {
-            Width = 12,
+            Width = 10,
             Height = 32,
             Background = new SolidColorBrush(Colors.Transparent),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        grip.Children.Add(new FontIcon
+        for (var dot = 0; dot < 6; dot++)
         {
-            Glyph = Glyphs.Gripper,
-            FontSize = 12,
-            Foreground = new SolidColorBrush(Theme.Shot.HudTextMuted),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-        });
+            grip.Children.Add(new Border
+            {
+                Width = 2,
+                Height = 2,
+                CornerRadius = new CornerRadius(1),
+                Background = new SolidColorBrush(Theme.Shot.HudTertiaryLabel),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(2 + dot % 2 * 4, 11 + dot / 2 * 4, 0, 0),
+            });
+        }
+
         grip.SetCursor(Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.SizeAll));
         var key = ShotKeys.Current("hideBars", SettingsService.Current.ScreenshotKeys)?.Display;
         ToolTipService.SetToolTip(grip, key is null ? T("拖动挪开，双击回到原位") : T("拖动挪开，双击回到原位（{0} 隐藏）", key));

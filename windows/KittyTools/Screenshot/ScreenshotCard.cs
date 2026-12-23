@@ -160,43 +160,10 @@ internal sealed partial class ScreenshotCard : Window
             _root.DragStarting += OnDragStarting;
         }
 
-        if (png is null && file is not null)
-        {
-            // 没有封面（录音）：中间一个大图标 + 文件名。
-            var placeholder = new StackPanel
-            {
-                Spacing = 6,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            placeholder.Children.Add(new FontIcon
-            {
-                Glyph = kind == ShotKind.Audio ? Glyphs.Microphone : Glyphs.Play,
-                FontSize = 28,
-                Foreground = new SolidColorBrush(Theme.Shot.HudText),
-            });
-            placeholder.Children.Add(new TextBlock
-            {
-                Text = Path.GetFileNameWithoutExtension(file),
-                FontSize = Theme.FontSize("Kitty.FontSize.KeyCap"),
-                Foreground = new SolidColorBrush(Theme.Shot.HudTextMuted),
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                MaxWidth = cardWidth - 16,
-                HorizontalAlignment = HorizontalAlignment.Center,
-            });
-            foreach (var child in placeholder.Children)
-            {
-                // 读屏念的是整张卡的名字（「录音，8 秒」），图标和文件名不再单念一遍
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(child, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-            }
-
-            _root.Children.Add(placeholder);
-        }
-
         _root.Children.Add(_image);
         if (file is not null)
         {
-            _marks = BuildRecordingMarks(kind, cardHeight);
+            _marks = BuildRecordingMarks(kind, compact: cardHeight < 90 || cardWidth < 150);
             _root.Children.Add(_marks);
         }
 
@@ -704,20 +671,24 @@ internal sealed partial class ScreenshotCard : Window
     }
 
     /// <summary>
-    /// 录制卡常显的（mac 视频卡 / 录音卡 / GIF 卡）：左下一枚胶囊（11 号半粗、深色底、高 18、离角 6）写时长，GIF 卡写「GIF」；
-    /// 录屏有封面时中间一个播放记号（点它不会播：双击才打开）。不接点击，悬停时淡掉。
+    /// 录制卡常显的（mac VideoMarks）：左下一枚胶囊（11 号半粗、高 18、离角 6）写时长，GIF 卡写「GIF」；录屏中间一个播放记号（点它不会播：
+    /// 双击才打开），录音左上一个波形记号。没取到封面、波形时卡片上就只有这几样。底是 HUD 填充 + 一圈内描边、字主文字色（mac hudMark）。
+    /// 不接点击，悬停时淡掉。
     /// </summary>
-    private Grid BuildRecordingMarks(ShotKind kind, double cardHeight)
+    /// <param name="compact">矮卡（高不到 90 或宽不到 150，和悬停的胶囊只留图标同一个门槛）：播放记号小一号。</param>
+    private Grid BuildRecordingMarks(ShotKind kind, bool compact)
     {
         var marks = new Grid
         {
             IsHitTestVisible = false,
             OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds) },
         };
-        // 尺寸同 mac FlyCard：播放圆 28（矮卡 22）、图标 12（矮卡 9），HUD 底 + 一圈 white 0.14 的内描边
-        var compact = cardHeight < 84;
+        // 尺寸同 mac FlyCard：播放圆 28（矮卡 22）、图标 12（矮卡 9）
+        var fill = new SolidColorBrush(Theme.Shot.HudFill);
+        var text = new SolidColorBrush(Theme.Shot.HudLabel);
         var hairline = new SolidColorBrush(Theme.Shot.HudStroke);
-        if (kind == ShotKind.Video && _png is not null)
+        var thin = new Thickness(Theme.Shot.HudStrokeWidth);
+        if (kind == ShotKind.Video)
         {
             var side = compact ? 22 : 28;
             marks.Children.Add(new Border
@@ -725,12 +696,12 @@ internal sealed partial class ScreenshotCard : Window
                 Width = side,
                 Height = side,
                 CornerRadius = new CornerRadius(side / 2.0),
-                Background = new SolidColorBrush(Theme.Shot.HudBackgroundStrong),
+                Background = fill,
                 BorderBrush = hairline,
-                BorderThickness = new Thickness(0.5),
+                BorderThickness = thin,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
-                Child = new FontIcon { Glyph = Glyphs.Play, FontSize = compact ? 9 : 12, Foreground = new SolidColorBrush(Theme.Shot.HudText) },
+                Child = new FontIcon { Glyph = Glyphs.Play, FontSize = compact ? 9 : 12, Foreground = text },
             });
         }
 
@@ -751,7 +722,7 @@ internal sealed partial class ScreenshotCard : Window
                     Width = 1.5,
                     Height = height,
                     CornerRadius = new CornerRadius(0.75),
-                    Background = new SolidColorBrush(Theme.Shot.HudText),
+                    Background = text,
                     VerticalAlignment = VerticalAlignment.Center,
                 });
             }
@@ -762,9 +733,9 @@ internal sealed partial class ScreenshotCard : Window
                 Height = 18,
                 Margin = new Thickness(6),
                 CornerRadius = new CornerRadius(9),
-                Background = new SolidColorBrush(Theme.Shot.HudBackgroundStrong),
+                Background = fill,
                 BorderBrush = hairline,
-                BorderThickness = new Thickness(0.5),
+                BorderThickness = thin,
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Top,
                 Child = wave,
@@ -776,7 +747,7 @@ internal sealed partial class ScreenshotCard : Window
             Text = kind == ShotKind.Gif ? "GIF" : string.Empty,
             FontSize = 11,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            Foreground = new SolidColorBrush(Theme.Shot.HudText),
+            Foreground = text,
             VerticalAlignment = VerticalAlignment.Center,
         };
         // 时长的数字等宽（mac monospacedDigit）
@@ -787,9 +758,9 @@ internal sealed partial class ScreenshotCard : Window
             Padding = new Thickness(6, 0, 6, 0),
             Margin = new Thickness(6),
             CornerRadius = new CornerRadius(9),
-            Background = new SolidColorBrush(Theme.Shot.HudBackgroundStrong),
+            Background = fill,
             BorderBrush = hairline,
-            BorderThickness = new Thickness(0.5),
+            BorderThickness = thin,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Bottom,
             Child = label,
