@@ -973,8 +973,8 @@ internal sealed partial class SettingsWindow : Window
     }
 
     /// <summary>
-    /// 设置 › 通用（PLAN-v28 §1.1，照 mac GeneralTab）：功能 › ｜ 外观、强调色、登录时打开 ｜ 同步 ›、备份与导出导入 ›、麦克风 ｜ 移除 ｜ 高级 ›。
-    /// mac 的「菜单栏」一组 Windows 没有，「自动检查更新」在关于页（同 mac），见 MAC-DIFF.md。
+    /// 设置 › 通用（PLAN-v28 §1.1，照 mac GeneralTab）：功能 ›、插件 ›、主界面 › ｜ 语言、外观、强调色、登录时打开 ｜ 提示 ｜ 顶部胶囊 ｜
+    /// 权限 ›、同步 ›、备份与导出导入 ›（缺授权时这一组排在最前）｜ 移除 ｜ 高级…。mac 的「菜单栏」一组 Windows 没有，「自动检查更新」在关于页（同 mac），见 MAC-DIFF.md。
     /// </summary>
     private void BuildGeneral()
     {
@@ -3009,8 +3009,8 @@ internal sealed partial class SettingsWindow : Window
     }
 
     /// <summary>
-    /// 设置 › 启动器（PLAN-v28 §1.6，照 mac LauncherTab）：启用 ｜ 空搜索框里列出常用 ｜ 浏览器书签与历史 ｜ 文件搜索 ｜
-    /// 应用 ›、网页搜索与快捷链接 ›、脚本命令 ›、命令和别名 › ｜ 按键 ｜ 高级 ›（英文输入法、面板位置和大小、清空使用记录）。
+    /// 设置 › 启动器（PLAN-v28 §1.6，照 mac LauncherTab）：快捷键 ›、面板位置 ｜ 空搜索框里列出常用 ｜ 浏览器书签与历史 ｜ 文件搜索 ｜
+    /// 应用 ›、网页搜索与快捷链接 ›、脚本命令 ›、命令和别名 › ｜ 按键 ｜ 高级…（英文输入法、面板大小、清空使用记录）。
     /// </summary>
     private void BuildLauncher()
     {
@@ -3858,7 +3858,7 @@ internal sealed partial class SettingsWindow : Window
             {
                 SettingsService.Current.CaptureHideDesktopIcons = value;
                 SettingsService.Save();
-            }, T("截的那一下、录的整段藏起桌面上的图标，完了自己显示回来；桌面本身照常。截图页和录制页的「高级」里是同一个开关。")));
+            }, T("截的那一下、录的整段藏起桌面上的图标，完了自己显示回来；桌面本身照常。截图的「框选与截取」和录制的「高级」里是同一个开关。")));
 
     /// <summary>
     /// 设置 › 截图（PLAN-v53，照 mac ScreenshotTab 0.12.0 的四组）：快捷键 ›、截完图放哪 ｜ 拷贝与保存（截图拷贝为、快速保存到、快门声）｜

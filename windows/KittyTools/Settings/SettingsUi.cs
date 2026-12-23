@@ -931,7 +931,7 @@ internal static class SettingsUi
     };
 
     /// <summary>
-    /// 行尾、组标题旁边的 ⓘ（PLAN-v28 X6，mac InfoButton）：Segoe 的信息符号、次要字色、没有底；点开一个浮层，里面的字能选（宽 280、内边距 12），只有一句说明，
+    /// 行尾、组标题旁边的 ⓘ（PLAN-v28 X6，mac InfoButton）：Segoe 的信息符号、次要字色、没有底；点开一个浮层，里面的字能选（宽 280，内边距是系统浮层自己的），只有一句说明，
     /// 不演什么。读屏名「「行名」的说明」，HelpText 是全文：不点开也听得到。平时藏着、位置照占，由 RevealsInfo 露出来；没挂它的地方一直露着。
     /// </summary>
     public static Button InfoButton(string rowTitle, string text)
@@ -941,7 +941,7 @@ internal static class SettingsUi
             Text = text,
             TextWrapping = TextWrapping.Wrap,
             IsTextSelectionEnabled = true,
-            MaxWidth = 280,
+            Width = 280,
             FontSize = Theme.Size.Body,
         };
         var flyout = new Flyout { Content = body, Placement = FlyoutPlacementMode.Bottom };

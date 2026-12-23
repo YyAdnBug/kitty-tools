@@ -1,6 +1,6 @@
 # D 设置窗：结构、删演示、删掉的 26 个选项、换页（mac 0.12.0 → Windows）
 
-**数一数**：mac 的登记表 317 项（其中 Windows 有对应页的 202 项），Windows 186 项；mac 删掉的 26 个选项 Windows 有 6 个（windows 块合进来再加 3 个）。三部分：外壳和共用件 D1–D15，逐页 D16–D29。更新日志对应：30（D3 D4）、32（D3）、33（D7）、34（D1 D2 D21 D22）、36（D9）、37（D19，归 clip 块）、39（D5）、40（D10）、44（D8）。
+**数一数**：mac 的登记表 317 项（其中 Windows 有对应页的 202 项），Windows 186 项；mac 删掉的 26 个选项 Windows 有 6 个（其余的是 Windows 没有的功能；切换窗口的那 3 个，windows 块没做成行、直接按默认值走）。三部分：外壳和共用件 D1–D15，逐页 D16–D29。更新日志对应：30（D3 D4）、32（D3）、33（D7）、34（D1 D2 D21 D22）、36（D9）、37（D19，归 clip 块）、39（D5）、40（D10）、44（D8）。
 
 **怎么读这份**：mac 一律指提交 `f50c5fbe`（= 0.12.0），代码路径省掉 `macos/KittyTools/`；Windows 指 `claude/win-v47`，路径省掉 `KittyTools/`（App 工程）或写全 `KittyTools.Core/`。
 「更新日志」指 `changelog.json` 0.12.0 那 96 条的序号。字号换算照旧（`AGENTS.md` 2026-12-11、`PLAN-v7` §2.1：mac 13 → 14、mac 11 → 12，字体不同不算不对齐）；圆角、间距、色块大小照 mac 的数。
@@ -183,7 +183,7 @@
 | `notesDeckPreview` | 悬停预览 | `notes.deckPreview`，删 |
 | `statusAnimations` | 告示上的动画 | `statusScreen.animations`，删 |
 | `statusExitHint` | 有人碰键盘或鼠标时显示怎么退出 | `statusScreen.exitHint`，删 |
-| `dockPreviewSwitcherTitles` `…Badges` `…Delay` | 切换窗口的窗口名字 / 角标 / 等多久出来 | windows 块的「窗口切换」页一起加进名单（3 个） |
+| `dockPreviewSwitcherTitles` `…Badges` `…Delay` | 切换窗口的窗口名字 / 角标 / 等多久出来 | windows 块的「窗口切换器」照删掉以后的样子做，没有这三行，效果 = 默认值 |
 | `launcherShortcuts` | 搜索快捷指令 | 没有这个功能 |
 | `islandLevelAccent` `islandLevelStay` `islandTrackPeek` `islandFocusWaveform` `islandFocusSleepSound` `islandHourlyChime` `islandCalendarDots` `islandCalendarColors` `islandShowDeclined` `islandHaptics` `islandBlur` `islandOutlined` | 刘海岛的十二项 | 没有刘海岛页，不适用 |
 | `menuBarTidyHoverDelay` `…CollapseOnSwitch` `…ShowNewApps` `…PanelPlace` | 菜单栏收纳的四项 | 没有菜单栏收纳，不适用 |
@@ -239,7 +239,7 @@
 | 面板位置（剪贴板、启动器）/ 浮窗位置（翻译） | 3 | 有 |
 | 截图翻译（在浮窗里看 / 盖回原图） | 2 | 原来是下拉，换成缩略图 |
 | 截完图放哪 | 3 | 有 |
-| 识字（mac 两种方式） | 2 | 图画好了（`Thumbnails.PicksText`），行归 shot 块 |
+| 识字（mac 两种方式） | 2 | 图和行都归 shot 块（`SettingsWindow.Shot.cs` 的 `PicksTextThumbnail`） |
 | 框选时的放大镜 | 3 | 有 |
 | 工具栏位置 | 2 | 有 |
 | 窗口截图带阴影 | 2 | 原来是开关，换成缩略图 |
@@ -346,8 +346,8 @@
 - **「高级…」七行**：存出去的文件〔存成 JPG、Retina 屏按 1 倍大小存〕、计时〔延时截图倒数、叫出晾衣绳前停多久〕、识字与钉图〔识字后把同一段里的换行接起来 + 左右对照、钉图上的字可以直接选、空闲时释放识字模型〕
 - **改**（原来 → 现在）：原来第一页一整组八行（截图圆角也在），其余十四行全在「高级…」。放大镜、工具栏位置、悬停时识别、保持屏幕原色、只冻结鼠标所在的屏幕、显示操作提示、窗口截图带阴影、带上鼠标指针、隐藏桌面图标从「高级…」挪进「框选与截取 ›」，截图圆角从第一页挪进去；快速保存到、拷贝为、快门声归「拷贝与保存」；窗口截图带阴影 开关 → 两张缩略图；「改按键」和「查看全部快捷键…」并成一行。
 - **「恢复默认」**：两处各管各的（`SettingsReset` 按放在哪算），圆角在「框选与截取」那处。
-- **别的块**：shot 的识字、叫出晾衣绳、停多久、释放识字模型；upload 的「上传 ›」。Windows 自己的「高级…」现在 5 行，合并后 7 行。
-- **不跟**：辅助功能授权那一行（Windows 认元素不用授权）。
+- **别的块**：shot 的识字、叫出晾衣绳、停多久；upload 的「上传 ›」。Windows 自己的「高级…」现在 5 行，合并后 6 行。
+- **不跟**：辅助功能授权那一行（Windows 认元素不用授权）；「空闲时释放识字模型」（识字是系统自带的组件，没有要放掉的模型，`PLAN-v44` 定过）。
 
 ### D23 录制（部分有；规模 小）
 
