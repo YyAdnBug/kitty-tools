@@ -588,6 +588,12 @@ internal sealed class TranslateCoordinator
         return joinLines ? OcrText.JoiningLines(text, "\n\n") : text;
     }
 
+    /// <summary>截图页里就地翻时只认出一个词：改走浮窗（WordLookup.PrefersPanel），看现在的设置和启用着的服务。</summary>
+    public static bool PrefersPanel(string text) => WordLookup.PrefersPanel(
+        text,
+        SettingsService.Current.TranslateWordLookup,
+        TranslateServiceStore.Instance?.Enabled.Any(service => TranslateKinds.IsDictionary(service.Kind)) == true);
+
     /// <summary>按浮窗上选的源 / 目标（全局记住的）和检测结果定这次的请求；wordMode：单个词时让大模型按词典格式回答。</summary>
     private static (TranslateRequest Request, Lang? Detected, Lang? FixedSource, Lang? AbandonedTarget) PlanFor(
         string text, bool wordMode)

@@ -1100,11 +1100,12 @@ internal static class SettingsService
 
     /// <summary>
     /// 新装才明写的几项（PLAN-v29 G4，mac ed4e96ca 产品体检 A7 A8 C2，规则在 Core NewInstallDefaults）：剪贴板普通历史留 30 天、
-    /// 翻译第一语言跟系统语言、书签开系统默认浏览器和 Chrome。默认值本身不改，升级上来的（settings.json 在）不走这里。
+    /// 翻译第一语言跟系统语言、书签开系统默认浏览器和 Chrome、截图翻译盖回原图（PLAN-v49）。默认值本身不改，升级上来的（settings.json 在）不走这里。
     /// </summary>
     private static void SeedNewInstall(Settings settings)
     {
         settings.ClipboardRetentionDays = Core.NewInstallDefaults.ClipboardRetentionDays;
+        settings.TranslateScreenshotOverlay = Core.NewInstallDefaults.TranslateScreenshotOverlay;
         if (Core.NewInstallDefaults.TranslateLanguages(SystemLanguages()) is { } languages)
         {
             settings.TranslateFirstLanguage = languages.First;

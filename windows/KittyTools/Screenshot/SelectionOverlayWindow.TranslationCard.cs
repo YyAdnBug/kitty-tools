@@ -1,5 +1,5 @@
 // 截图翻译盖回截图上之后挂在选区外的译文卡片（PLAN-v18 S7 S9，mac TranslationCard.swift 077501b7 73e3fb55）。
-// 翻完总挂着：全部排得下时只是一条窄栏——「译文」｜看原文（点一下图上换回原文、再点换回译文，不重新请求）｜拷贝全部译文｜✕；
+// 翻完总挂着：全部排得下时只是一条窄栏——「译文」｜看原文（点一下图上换回原文、再点换回译文，不重新请求）｜在浮窗里看｜拷贝全部译文｜✕；
 // 有到字号下限也放不下的段时，标题换成「放不下的 N 段译文」，下面每段一行原文（次要色、一行、末尾省略）+ 译文全文（13，能选中），
 // 最高到屏幕高度的四成，再多在卡片里滚动。只在截图页上，不进出图（出的是当时看到的那张图）。
 // 放哪：SelectionChrome.TranslationCard（工具栏另一侧、放不下挂栏外面、都放不下进选区左下角）。
@@ -67,7 +67,7 @@ internal sealed partial class SelectionOverlayWindow
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
-        // 右上角从右往左：关闭、拷贝、看原文，间隔 2
+        // 右上角从右往左：关闭、拷贝、在浮窗里看、看原文，间隔 2
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
         _cardToggle = null;
         if (toggles)
@@ -78,6 +78,10 @@ internal sealed partial class SelectionOverlayWindow
             buttons.Children.Add(_cardToggle);
         }
 
+        // 这一次改走翻译浮窗（能对比几个服务、收藏、朗读；PLAN-v49，mac f1cd7768）
+        var panel = CardButton(Glyphs.OpenInNewWindow, T("在浮窗里看"));
+        panel.Click += (_, _) => TranslateInPanelOnce();
+        buttons.Children.Add(panel);
         var copy = CardButton(Glyphs.Copy, T("拷贝译文"));
         copy.Click += (_, _) => CopyTranslation();
         buttons.Children.Add(copy);

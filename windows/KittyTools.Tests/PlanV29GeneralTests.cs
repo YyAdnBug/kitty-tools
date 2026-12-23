@@ -149,9 +149,10 @@ public sealed class PlanV29GeneralTests
         CollectionAssert.AreEqual(new[] { "chrome" }, NewInstallDefaults.BookmarkBrowsers("chrome", table, registered), "默认就是 Chrome：只开 Chrome");
         Assert.IsNull(NewInstallDefaults.BookmarkBrowsers(null, table, registered));
         Assert.IsNull(NewInstallDefaults.BookmarkBrowsers("arc", table, registered));
-        // ClipboardRetentionDays 是常量（MSTEST0032）；留着是为了有人改新装的保留天数时这里先红。
+        // 这两个是常量（MSTEST0032）；留着是为了有人改新装的保留天数、截图翻译的那一项时这里先红。
 #pragma warning disable MSTEST0032
         Assert.AreEqual(30, NewInstallDefaults.ClipboardRetentionDays);
+        Assert.IsTrue(NewInstallDefaults.TranslateScreenshotOverlay);
 #pragma warning restore MSTEST0032
 
         // 注册表里的 ProgId → 表里那一家

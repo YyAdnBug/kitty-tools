@@ -44,17 +44,20 @@ internal static class ScreenshotTranslator
     /// <summary>
     /// 就地翻译交回的结果（mac ScreenshotOverlay.Outcome）：贴了译文的选区图（一段都没画时 null）、到字号下限也放不下的段（图上留原文，
     /// 译文进卡片）、翻了的段的译文（段间空一行，纯符号段、本来就是目标语言没翻的段不算；卡片的「拷贝译文」拷它）。
+    /// PrefersPanel：只认出一个词，没翻，这一次改走翻译浮窗看词典释义（PLAN-v49，mac f1cd7768）。
     /// </summary>
-    internal sealed record Outcome(byte[]? Image, IReadOnlyList<(string Source, string Translation)> Leftovers, string Translation);
+    internal sealed record Outcome(
+        byte[]? Image, IReadOnlyList<(string Source, string Translation)> Leftovers, string Translation, bool PrefersPanel = false);
 
     /// <summary>
     /// 选区（BGRA，宽 × 高）→ 贴了译文的同尺寸 BGRA 和放不下的段。pixelsPerPoint：冻结帧每 DIP 几个像素（字号下限 10 pt 按它换成像素）。
     /// progress(翻完几批, 共几批) 在调用线程上回调，只在批数多过同时请求数（要翻好几轮）时调。
     /// </summary>
     /// <param name="records">原文记不记进剪贴板历史（翻译浮窗上的「盖回原图」传 false：浮窗那一次记过了，PLAN-v41 R210 / mac 6931460b）。</param>
+    /// <param name="prefersPanel">认出来的原文要不要改走浮窗（截图页里就地翻传；浮窗上点的「盖回原图」是人选的，不传、照盖）。</param>
     public static async Task<Outcome> TranslateAsync(
         byte[] bgra, int width, int height, double pixelsPerPoint, Action<int, int> progress, CancellationToken cancellationToken,
-        bool records = true)
+        bool records = true, Func<string, bool>? prefersPanel = null)
     {
         if (!OcrService.HasEngine)
         {
@@ -79,6 +82,12 @@ internal static class ScreenshotTranslator
         if (lines.Count == 0 || string.IsNullOrWhiteSpace(text))
         {
             throw new Failure(FailureKind.NoText, T("没有识别到文字"));
+        }
+
+        // 改走浮窗的不在这里记：浮窗那条路自己会再识一遍、记一次
+        if (prefersPanel?.Invoke(text) == true)
+        {
+            return new Outcome(null, Array.Empty<(string, string)>(), string.Empty, PrefersPanel: true);
         }
 
         // 原文记进剪贴板历史；开着「截图翻译时复制识别出的原文」就当复制一次（同一块图第二次识不再记、不再写）

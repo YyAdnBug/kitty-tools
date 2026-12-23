@@ -52,6 +52,12 @@ public static class WordLookup
     }
 
     /// <summary>
+    /// 截图页里就地翻的原文要不要改走浮窗（PLAN-v49，mac AppDelegate.looksUp f1cd7768）：浮窗里查得到释义（大模型按词典回答开着，
+    /// 或启用着词典类服务），且只认出一个词。mac 还认系统词典里有的 2–3 个词的词组；这里没有系统词典，词组照盖。
+    /// </summary>
+    public static bool PrefersPanel(string? text, bool wordMode, bool dictionary) => (wordMode || dictionary) && IsWord(text);
+
+    /// <summary>
     /// 字母文字 2–3 个词（ice cream、look up；mac WordLookup.isPhrase）：只给有道词典这种词典类服务开卡（PLAN-v14 V4），
     /// 不改单词模式的判断。一行、≤ 40 字，每个词字母开头、只含字母 / 连字符 / 撇号。
     /// </summary>

@@ -1269,6 +1269,10 @@ internal sealed partial class ScreenshotSession
         await TranslateSelectionAsync(screen, Selection);
     }
 
+    /// <summary>这一次走翻译浮窗，不看设置里选的是哪种（PLAN-v49，SelectionOverlayWindow.TranslateInPanelOnceAsync）。</summary>
+    public Task TranslateInPanelAsync(CancellationToken cancellationToken)
+        => HasSelection && SelectionScreen is { } screen ? TranslateSelectionAsync(screen, Selection, cancellationToken) : Task.CompletedTask;
+
     public void CopyColor(string hex)
     {
         if (ClipboardWriter.WriteText(hex))
@@ -1389,7 +1393,7 @@ internal sealed partial class ScreenshotSession
         Finish();
     }
 
-    private async Task TranslateSelectionAsync(FrozenScreen screen, RectD selection)
+    private async Task TranslateSelectionAsync(FrozenScreen screen, RectD selection, CancellationToken cancellationToken = default)
     {
         if (!OcrService.HasEngine)
         {
@@ -1417,6 +1421,12 @@ internal sealed partial class ScreenshotSession
             var (text, _) = await OcrService.RecognizeAsync(
                 image.Bgra, image.Width, image.Height,
                 joined: SettingsService.Current.OcrJoinLines, separator: "\n\n");
+            // 识字这一下按 Esc 收起了截图、动了选区：不翻了，浮窗不弹
+            if (_finished || cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
             if (string.IsNullOrWhiteSpace(text))
             {
                 NoticeHost.Show(T("没有识别到文字"), T("换个区域再试"), NoticeTone.Warning);

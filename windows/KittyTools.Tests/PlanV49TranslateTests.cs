@@ -133,5 +133,17 @@ public sealed class PlanV49TranslateTests
         Assert.AreEqual("https://aliyun.com/", ServiceIconRules.Site("aliyun", null, null, "阿里云翻译")?.ToString());
     }
 
+    /// <summary>截图页里就地翻只认出一个词时改走浮窗（期望值照 mac singleWordsGoToThePanel）：查词关着时不改；句子照盖。</summary>
+    [TestMethod]
+    public void SingleWordsGoToThePanel()
+    {
+        Assert.IsTrue(WordLookup.PrefersPanel("serendipity", wordMode: true, dictionary: false));
+        Assert.IsTrue(WordLookup.PrefersPanel("翻译", wordMode: true, dictionary: false));
+        Assert.IsTrue(WordLookup.PrefersPanel("serendipity", wordMode: false, dictionary: true), "大模型不按词典回答，开着词典服务也算");
+        Assert.IsFalse(WordLookup.PrefersPanel("Open the settings to choose a service.", wordMode: true, dictionary: true));
+        Assert.IsFalse(WordLookup.PrefersPanel("Sign in", wordMode: true, dictionary: true), "没有系统词典，词组照盖");
+        Assert.IsFalse(WordLookup.PrefersPanel("serendipity", wordMode: false, dictionary: false));
+    }
+
     private static JsonElement? Json(string text) => JsonDocument.Parse(text).RootElement;
 }
