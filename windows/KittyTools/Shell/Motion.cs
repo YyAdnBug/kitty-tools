@@ -379,26 +379,26 @@ internal static class Motion
 
     /// <summary>
     /// 被挡下的反馈（状态屏的标题、密码框的圆点，mac Style.swift 的 Shake）：左右晃一下，位移 0, −7, 6, −4, 2, 0，共 0.4 s。
-    /// 系统关了动画效果时不晃。
+    /// 系统关了动画效果时不晃。steps、milliseconds：长截图「对不上」用 mac 的另一组（0, −6, 6, −4, 4, 0，0.35 s）。
     /// </summary>
-    public static void Shake(FrameworkElement element)
+    public static void Shake(FrameworkElement element, float[]? steps = null, int milliseconds = 400)
     {
         if (Reduced)
         {
             return;
         }
 
+        steps ??= new float[] { 0, -7, 6, -4, 2, 0 };
         WhenReady(element, visual =>
         {
             EnableTranslation(element);
             var animation = visual.Compositor.CreateVector3KeyFrameAnimation();
-            float[] steps = { 0, -7, 6, -4, 2, 0 };
             for (var index = 0; index < steps.Length; index++)
             {
                 animation.InsertKeyFrame(index / (float)(steps.Length - 1), new Vector3(steps[index], 0, 0));
             }
 
-            animation.Duration = TimeSpan.FromMilliseconds(400);
+            animation.Duration = TimeSpan.FromMilliseconds(milliseconds);
             visual.StartAnimation("Translation", animation);
         });
     }

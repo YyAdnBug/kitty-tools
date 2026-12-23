@@ -2,7 +2,8 @@
 // 上面是拼好的长图预览（跟着最新那头长），下面是长图的高度读数、状态行、自动滚动的一排速度「慢 / 标准 / 快」（照 mac b923b882：放在按钮行
 // 上面，记住上次，滚动中换档下一帧生效；REVIEW G2 起手动滚时也在，中途点 ▶ 转自动用它），最下面一排按钮照 mac 的 HUD：
 // ▶ / ⏸ 自动滚动 · 标注 ｜ 存储 ▾（存储到「X」/ 另存为…）｜ 取消 · ✓ 拷贝（标注 = 拼完不拷贝，开长图标注窗口，S12）。
-// 面板不拿键盘（焦点留在被滚的程序上），mac 面板上的空格 / A / ⌘S 这里没有，Enter、Esc 照旧是全局临时键。
+// 面板不拿键盘（焦点留在被滚的程序上），空格 / A / Enter / Ctrl+C / Ctrl+S 是长截图期间临时注册的全局热键（ScrollingCapture.SessionKeys）。
+// 状态行说什么、什么颜色由 ScrollingCapture 按 Core 的 ScrollStatus 算好交过来（ShowStatus）；那一块定死两行高，换字时上面的读数和预览不跳。
 // 预览上滚轮 = 往回看长图前面的内容，右边一条细指示条说在整张图的哪里；双击预览或滚回最新那头回到跟随（ScrollPreview 的纯函数）。
 // 预览直接从 ScrollCanvas 的条带取样（不另外拷整张图），画布只在 UI 线程上变，随时能取（PLAN-v51 C1）。
 // R106 起照 mac（mac-whisker §6 长截图）：取样是按块平均的平滑取样（Core ScrollCanvas.Sample，只缩不放，长图比预览窄时由 Win2D 线性放大）；
@@ -23,7 +24,6 @@ using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
@@ -84,8 +84,9 @@ internal sealed partial class ScrollPreviewPanel
 
     /// <summary>上次预览时长图的顶是哪一行（ScrollCanvas.Top）：往上接了，往回看的位置跟着挪。</summary>
     private int _top;
-    private string _statusText = string.Empty;
-    private bool _warning;
+
+    /// <summary>状态行上一句的语气：刚变成「对不上」的那一次抖一下。</summary>
+    private ScrollTone _tone;
 
     /// <summary>往回看时从哪行看起；null = 跟着最新那头。</summary>
     private int? _browseFrom;
@@ -119,7 +120,7 @@ internal sealed partial class ScrollPreviewPanel
             {
                 _browseFrom = null;
                 Render();
-                ShowStatus();
+                ScrollingCapture.Disarm();
             }
         };
         AutomationProperties.SetName(_preview, T("长截图预览：滚轮往回看，双击回到最新"));
@@ -130,17 +131,19 @@ internal sealed partial class ScrollPreviewPanel
             TextWrapping = TextWrapping.Wrap,
             TextAlignment = TextAlignment.Center,
             MaxLines = 2,
-            Margin = new Thickness(0, 2, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
         };
-        AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
+        // 固定两行高，一行的竖直居中（mac statusBox）：换提示时上面的读数和预览不跟着上下跳
+        var statusBox = new Grid { Height = 34, Margin = new Thickness(0, 2, 0, 0), Children = { _status } };
 
         // 按钮行（REVIEW G2，mac ScrollCaptureHUD）：▶ 标注 ｜ 存储 ▾ ｜ ✕ ✓；点了不拿焦点
-        _auto = SelectionOverlayWindow.ToolbarButton(Glyphs.Play, T("自动滚动"), T("自动滚动"));
+        _auto = SelectionOverlayWindow.ToolbarButton(Glyphs.Play, T("自动滚动（空格）"), T("自动滚动"));
         _auto.Click += (_, _) => ScrollingCapture.ToggleAuto();
-        var annotate = SelectionOverlayWindow.ToolbarButton(Glyphs.Edit, T("标注（拼完先标注再拷贝）"), T("标注"));
+        var annotate = SelectionOverlayWindow.ToolbarButton(Glyphs.Edit, T("标注（A）"), T("标注"));
         annotate.Click += (_, _) => ScrollingCapture.Complete(ScrollOutput.Annotate);
         var folder = Path.GetFileName(ScreenshotOutput.SaveFolder.TrimEnd(Path.DirectorySeparatorChar));
-        var save = SelectionOverlayWindow.ToolbarButton(Glyphs.Save, T("存储到「{0}」", folder), T("存储"), width: 30);
+        var save = SelectionOverlayWindow.ToolbarButton(
+            Glyphs.Save, L10n.Id("shot.keyTip", "{0}（{1}）", T("存储到「{0}」", folder), "Ctrl+S"), T("存储"), width: 30);
         save.Click += (_, _) => ScrollingCapture.Complete(ScrollOutput.Save);
         var saveMenu = SelectionOverlayWindow.ToolbarButton(Glyphs.ChevronDown, T("存储到「{0}」/ 另存为…", folder), T("更多存储选项"), width: 14);
         if (saveMenu.Content is FontIcon chevron)
@@ -151,9 +154,9 @@ internal sealed partial class ScrollPreviewPanel
         saveMenu.Click += (_, _) =>
         {
             var menu = new MenuFlyout { Placement = FlyoutPlacementMode.Top };
-            var quick = new MenuFlyoutItem { Text = T("存储到「{0}」", folder) };
+            var quick = new MenuFlyoutItem { Text = T("存储到「{0}」", folder), KeyboardAcceleratorTextOverride = "Ctrl+S" };
             quick.Click += (_, _) => ScrollingCapture.Complete(ScrollOutput.Save);
-            var saveAs = new MenuFlyoutItem { Text = T("另存为…") };
+            var saveAs = new MenuFlyoutItem { Text = T("另存为…"), KeyboardAcceleratorTextOverride = "Ctrl+Shift+S" };
             saveAs.Click += (_, _) => ScrollingCapture.Complete(ScrollOutput.SaveAs);
             menu.Items.Add(quick);
             menu.Items.Add(saveAs);
@@ -200,11 +203,11 @@ internal sealed partial class ScrollPreviewPanel
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var previewFrame = new Border { CornerRadius = new CornerRadius(6), Child = _preview };
         Grid.SetRow(_reading, 1);
-        Grid.SetRow(_status, 2);
+        Grid.SetRow(statusBox, 2);
         Grid.SetRow(buttons, 4);
         layout.Children.Add(previewFrame);
         layout.Children.Add(_reading);
-        layout.Children.Add(_status);
+        layout.Children.Add(statusBox);
         layout.Children.Add(buttons);
 
         // 自动滚动的速度（REVIEW G2：一直在，手动滚时点 ▶ 转自动照这个速度）：三个一组的切换钮，点了不放手（总有一个选中）。
@@ -265,7 +268,7 @@ internal sealed partial class ScrollPreviewPanel
     }
 
     /// <summary>开始长截图时出面板；建不出来就没有预览，状态行退回轻提示。speed：自动滚动时的速度（有它才出那一排）。</summary>
-    public static void Show(PixelBounds region, string status, ScrollSpeed? speed = null)
+    public static void Show(PixelBounds region, ScrollSpeed? speed = null)
     {
         Hide();
         try
@@ -277,9 +280,10 @@ internal sealed partial class ScrollPreviewPanel
             Log.Warn($"scroll.panel-failed {ex.GetType().Name}");
             _instance = null;
         }
-
-        SetStatus(status);
     }
+
+    /// <summary>正在预览上往回看（没跟着最新那头）。</summary>
+    public static bool Browsing => _instance?._browseFrom is not null;
 
     /// <summary>拼完一拍以后：换预览。</summary>
     public static void Update(ScrollCanvas canvas)
@@ -349,23 +353,36 @@ internal sealed partial class ScrollPreviewPanel
             icon.Foreground = new SolidColorBrush(on ? Theme.Shot.Accent : Theme.Shot.HudTextMuted);
         }
 
-        var text = on ? T("停止自动滚动") : T("自动滚动");
-        ToolTipService.SetToolTip(panel._auto, text);
-        AutomationProperties.SetName(panel._auto, text);
+        // 悬停提示一直是「自动滚动（空格）」（同 mac），读屏的名字跟着换
+        AutomationProperties.SetName(panel._auto, on ? T("停止自动滚动") : T("自动滚动"));
     }
 
-    /// <summary>状态行；没有面板时退回轻提示。</summary>
-    public static void SetStatus(string text, bool warning = false)
+    /// <summary>状态行换一句（ScrollingCapture.UpdateStatus 算好的，和摆着的不一样才来）；没有面板时退回轻提示。announce：让读屏念出来。</summary>
+    public static void ShowStatus(ScrollStatus status, bool announce)
     {
         if (_instance is not { } panel)
         {
-            NoticeHost.Show(T("长截图"), text, warning ? NoticeTone.Warning : NoticeTone.Normal);
+            NoticeHost.Show(T("长截图"), status.Text, status.Tone == ScrollTone.Normal ? NoticeTone.Normal : NoticeTone.Warning);
             return;
         }
 
-        panel._statusText = text;
-        panel._warning = warning;
-        panel.ShowStatus();
+        panel._status.Text = status.Text;
+        panel._status.Foreground = new SolidColorBrush(status.Tone switch
+        {
+            ScrollTone.Normal => Theme.Shot.HudSecondaryLabel,
+            ScrollTone.Danger => Theme.Shot.Danger,
+            _ => Theme.Argb(255, 255, 159, 10),
+        });
+        if (status.Tone == ScrollTone.Lost && panel._tone != ScrollTone.Lost)
+        {
+            Motion.Shake(panel._status, new float[] { 0, -6, 6, -4, 4, 0 }, 350);
+        }
+
+        panel._tone = status.Tone;
+        if (announce)
+        {
+            HudParts.Announce(panel._status, status.Text);
+        }
     }
 
     /// <summary>
@@ -396,7 +413,8 @@ internal sealed partial class ScrollPreviewPanel
         }
 
         var region = new PixelBounds(400, 200, 400 + width, 200 + height);
-        Show(region, T("滚动选区，Enter 完成，Esc 放弃"));
+        Show(region, ScrollSpeed.Normal);
+        ShowStatus(ScrollStatus.Of(armed: false, null, full: false, lost: false, auto: false, browsing: false), announce: false);
         var canvas = new ScrollCanvas(FrameAt(0));
         var shots = 0;
         foreach (var top in new[] { 0, 350, 700, 1200 })
@@ -481,16 +499,6 @@ internal sealed partial class ScrollPreviewPanel
         ScrollingCapture.SetSpeed(speed);
     }
 
-    private void ShowStatus()
-    {
-        // 往回看时提示怎么回去（优先级最低：暂停这类橙色提示照旧盖过它）。
-        var browsing = _browseFrom is not null && !_warning;
-        _status.Text = browsing ? T("双击预览回到最新") : _statusText;
-        _status.Foreground = new SolidColorBrush(_warning
-            ? Theme.Argb(255, 255, 159, 10)
-            : ColorHelper.FromArgb(166, 255, 255, 255));
-    }
-
     private void Browse(double dips)
     {
         var (_, _, height, visible) = _shown;
@@ -509,7 +517,8 @@ internal sealed partial class ScrollPreviewPanel
 
         _browseFrom = next;
         Render();
-        ShowStatus();
+        // 重取时看到最新那头会回到跟随：状态行在这之后重算（顺带解除 Esc 的上膛，同 mac）
+        ScrollingCapture.Disarm();
     }
 
     /// <summary>
@@ -534,7 +543,6 @@ internal sealed partial class ScrollPreviewPanel
         if (_browseFrom is not null && (_growingUp ? start <= 0 : start + count >= canvas.Height))
         {
             _browseFrom = null;
-            ShowStatus();
         }
 
         if (count <= 0)

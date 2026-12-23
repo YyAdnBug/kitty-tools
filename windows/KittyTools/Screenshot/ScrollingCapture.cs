@@ -6,13 +6,16 @@
 // 到最长（30000 行、4000 万像素）后面的不接了，停下来等用户选拷贝、标注还是存储。
 // 遮罩收起后选区外一圈品牌粉实线（RecordingFrame.ShowScrolling，同 mac ScrollCapture 的边框；2026-10-29 用户反馈
 // 以前开始滚后什么框都没有）：线在选区外、又不进截图，抓的帧里没有它；
-// 选区旁边一块预览面板（ScrollPreviewPanel，PLAN-v9 S11）：拼好的长图跟着长、能往回看，下面是尺寸、状态和「放弃」「完成」；
-// Enter 用临时注册的全局热键（不带修饰键，只在长截图期间有效）；Esc 走只看不吞的低级钩子（EscapeKeyWatch，PLAN-v11 M13）。
-// 自动滚动（A / Shift+A，照 mac 389289d4）：屏幕每刷新一帧（CompositionTarget.Rendering）按速度发一小段滚轮，匀速顺滑地滚；往最近长的那头滚；
+// 选区旁边一块预览面板（ScrollPreviewPanel，PLAN-v9 S11）：拼好的长图跟着长、能往回看，下面是尺寸、状态行和一排按钮。
+// 状态行那句话由 Core 的 ScrollStatus 按当时的几个状态算（UpdateStatus，每拼完一帧、每次操作后重算一遍，PLAN-v51）；
+// 面板不拿焦点（被截的程序不会失焦变样），键都是长截图期间临时注册的全局热键（SessionKeys，同 mac registerSessionKeys）：
+// Enter / Ctrl+C 拷贝、空格开关自动滚动、A 标注、Ctrl+S 存储、Ctrl+Shift+S 另存为。
+// Esc 走只看不吞的低级钩子（EscapeKeyWatch，PLAN-v11 M13）；拼长了要 2 秒内按两下才放弃。
+// 自动滚动（框选时按 A / Shift+A 直接开始，或者开始以后按空格、点 ▶；照 mac 389289d4）：屏幕每刷新一帧（CompositionTarget.Rendering）按速度发一小段滚轮，匀速顺滑地滚；往最近长的那头滚；
 // 速度在预览面板按钮行上面那一排「慢 / 标准 / 快」（每秒滚出 0.3 / 0.6 / 1.2 个选区高，记住上次，滚动中换档下一帧生效）。
 // 抓帧 160 ms 一帧、边滚边截，每帧拼完按发出去的量和画面实际滚的像素对账校准（Core ScrollPacer）；对不上退回、放慢，
 // 连着几帧不动 = 到头，停下、状态行说。滚轮交给光标下的窗口：开始 / 接着滚时光标不在选区里（或停在面板上）就挪到选区中间，
-// 之后光标停在面板附近先不发，移出选区 = 暂停（按 A 接着滚）。
+// 之后光标停在面板附近先不发，移出选区就停下（同 mac，按空格接着滚）。
 // 在动的那一块（PLAN-v20 W1，mac PR #20）：Core ScrollBand 累计真滚过的帧里变过的行 / 列，领先上限（ScrollPacer.Band）、对不上时的退让、
 // 光标落点（AimAtBand：开始、接着滚、对不上时光标不在那一块上就挪进去）都按它算；还没量出来时按整个选区。
 // REVIEW R43：每拍只 BitBlt 选区那一块（以前抓全部屏再裁），转像素、算行哈希、找重叠在线程池上做（一次只拼一拍，
@@ -36,17 +39,28 @@ namespace KittyTools;
 internal static class ScrollingCapture
 {
     public const int EnterId = 920;
+    private const int SpaceId = 935;
+    private const int SaveAsId = 936;
+    private const int AnnotateId = 945;
+    private const int CopyId = 946;
+    private const int SaveId = 947;
 
-    // 原来是 934，和角落缩略图的 Esc（当时的 ScreenshotCard.CloseKeyId）撞号：长截图暂停时角落卡在拿键，两边互相撤（块 4 复查时钉图那份查出来的）；
-    // 并 PLAN-v38 后角落卡的 Esc 改走 EscapeKey（929），934 空着
-    public const int ResumeId = 935;
+    /// <summary>长截图期间临时注册的键。MOD_NOREPEAT：按住不放只算一下（空格不会反复开关自动滚动）。</summary>
+    private static readonly (int Id, HOT_KEY_MODIFIERS Modifiers, VIRTUAL_KEY Key)[] SessionKeys =
+    {
+        (EnterId, HOT_KEY_MODIFIERS.MOD_NOREPEAT, VIRTUAL_KEY.VK_RETURN),
+        (SpaceId, HOT_KEY_MODIFIERS.MOD_NOREPEAT, VIRTUAL_KEY.VK_SPACE),
+        (AnnotateId, HOT_KEY_MODIFIERS.MOD_NOREPEAT, VIRTUAL_KEY.VK_A),
+        (CopyId, HOT_KEY_MODIFIERS.MOD_CONTROL | HOT_KEY_MODIFIERS.MOD_NOREPEAT, VIRTUAL_KEY.VK_C),
+        (SaveId, HOT_KEY_MODIFIERS.MOD_CONTROL | HOT_KEY_MODIFIERS.MOD_NOREPEAT, VIRTUAL_KEY.VK_S),
+        (SaveAsId, HOT_KEY_MODIFIERS.MOD_CONTROL | HOT_KEY_MODIFIERS.MOD_SHIFT | HOT_KEY_MODIFIERS.MOD_NOREPEAT, VIRTUAL_KEY.VK_S),
+    };
 
     /// <summary>手动滚时的保底间隔（静止时的 40 / 200 ms 由 ManualDelayMs 定，拼完再排下一帧）。</summary>
     private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(200);
 
-    /// <summary>手动滚时连着几帧画面没动（定下一帧隔多久抓）；对不上的提示正挂着。</summary>
+    /// <summary>手动滚时连着几帧画面没动（定下一帧隔多久抓）。</summary>
     private static int _quietFrames;
-    private static bool _lostShown;
 
     /// <summary>帧的右边几像素不比（16 DIP，同 mac 的 scrollbarWidth：浮动滚动条随滚动出现、移动）。</summary>
     private static int _scrollbar;
@@ -59,6 +73,14 @@ internal static class ScrollingCapture
 
     /// <summary>到最长了：后面的不接，等用户选拿它做什么。</summary>
     private static bool _full;
+
+    /// <summary>这会儿对不上（接上之前一直是）；要停留的提示（截屏失败、到头了、开头那句），接上新的一段时清掉。</summary>
+    private static bool _isLost;
+    private static ScrollStatus? _notice;
+
+    /// <summary>状态行现在摆着的那句（一样就不动）、上一次让读屏念的那句（同一句不反复念）。</summary>
+    private static ScrollStatus? _shown;
+    private static string? _announced;
 
     /// <summary>这一轮对不上几帧、重取了几次第一帧（日志的汇总）。</summary>
     private static int _lostCount;
@@ -108,12 +130,11 @@ internal static class ScrollingCapture
     private static Action? _onCancel;
     private static ScrollDirection _direction = ScrollDirection.Down;
     private static bool _autoScroll;
-    private static bool _paused;
     private static bool _messageHooked;
 
     public static bool Active { get; private set; }
 
-    /// <summary>自检（ScrollBandProbe）：不注册 Enter、不装 Esc 钩子（自检跑的那几秒不抢用户的键）。</summary>
+    /// <summary>自检（ScrollBandProbe）：不注册那几个键、不装 Esc 钩子（自检跑的那几秒不抢用户的键）。</summary>
     public static bool ProbeQuiet { get; set; }
 
     /// <summary>自检看：在动的那一块、手动滚时叠着截了几帧。</summary>
@@ -153,14 +174,17 @@ internal static class ScrollingCapture
         _completing = false;
         _frames = 0;
         _quietFrames = 0;
-        _lostShown = false;
+        _isLost = false;
+        // note：开始时先说的一句（画了标注时「长截图不带这些标注…」，REVIEW G4），拼上新的一段就换回操作说明
+        _notice = note is null ? null : new ScrollStatus(note);
+        _shown = null;
+        _announced = null;
         _renderFrames = 0;
         _blocked = false;
         _resumesAuto = false;
         _escapeArmedAt = 0;
         _direction = direction;
         _autoScroll = autoScroll;
-        _paused = false;
         _onComplete = onComplete;
         _onCancel = onCancel;
         Active = true;
@@ -171,7 +195,15 @@ internal static class ScrollingCapture
         }
         if (!ProbeQuiet)
         {
-            PInvoke.RegisterHotKey(HiddenWindow.Hwnd, EnterId, 0, (uint)VIRTUAL_KEY.VK_RETURN);
+            foreach (var (id, modifiers, key) in SessionKeys)
+            {
+                if (!PInvoke.RegisterHotKey(HiddenWindow.Hwnd, id, modifiers, (uint)key))
+                {
+                    // 别的程序占着这个组合：这一个键没反应，面板上的按钮照常。
+                    Log.Warn($"scroll.key-taken id={id}");
+                }
+            }
+
             EscapeKeyWatch.Start(RequestCancel);
         }
 
@@ -194,19 +226,20 @@ internal static class ScrollingCapture
         _timer.Tick += (_, _) => CaptureFrame();
         _timer.Start();
         Log.Info($"scroll.begin {rect.Width}x{rect.Height} direction={direction} auto={autoScroll} speed={ScrollPacer.Name(speed)}");
-        // note：开始时先说的一句（画了标注时「长截图不带这些标注…」，REVIEW G4），接在状态行前面
-        var status = autoScroll ? T("自动滚动中，Enter 完成，Esc 放弃") : T("滚动选区，或点 ▶ 自动滚动；Enter 完成，Esc 放弃");
-        ScrollPreviewPanel.Show(rect, note is null ? status : $"{note}。{status}", speed);
+        ScrollPreviewPanel.Show(rect, speed);
         if (autoScroll)
         {
             BeginAutoScroll();
         }
+
+        UpdateStatus();
     }
 
     /// <summary>面板上换了速度（慢 / 标准 / 快）：下一帧就按新的速度发，记下来下次照用。</summary>
     public static void SetSpeed(ScrollSpeed speed)
     {
         _pacer?.SetSpeed(speed);
+        Disarm();
         var name = ScrollPacer.Name(speed);
         if (SettingsService.Current.ScrollCaptureSpeed != name)
         {
@@ -221,8 +254,8 @@ internal static class ScrollingCapture
     public static bool AutoScrolling => _autoScroll;
 
     /// <summary>
-    /// 面板上的 ▶ / ⏸（REVIEW G2，mac toggleAutoScroll）：自动滚着就停（之后自己滚），暂停着就接着滚，手动滚着就转成自动滚动；
-    /// 到头、对不上叫停过的再点一下从现在接着滚。
+    /// 面板上的 ▶ / ⏸、空格（REVIEW G2，mac toggleAutoScroll）：自动滚着就停（之后自己滚），手动滚着就转成自动滚动；
+    /// 到头、对不上、光标移出选区停下的再点一下从现在接着滚。
     /// </summary>
     public static void ToggleAuto()
     {
@@ -231,23 +264,19 @@ internal static class ScrollingCapture
             return;
         }
 
+        _escapeArmedAt = 0;
         if (_autoScroll)
         {
             HaltAuto();
-            ScrollPreviewPanel.SetStatus(T("自动滚动停了：可以自己滚，点 ▶ 接着自动滚；Enter 完成"));
-            Log.Info("scroll.auto-toggled off");
-            return;
         }
-
-        if (_paused)
+        else
         {
-            Resume();
-            return;
+            _notice = null;
+            BeginAutoScroll();
         }
 
-        BeginAutoScroll();
-        ScrollPreviewPanel.SetStatus(T("自动滚动中，Enter 完成，Esc 放弃"));
-        Log.Info("scroll.auto-toggled on");
+        UpdateStatus();
+        Log.Info($"scroll.auto-toggled on={_autoScroll}");
     }
 
     /// <summary>结束、合成整张；output = 面板上点的那颗（Enter = 拷贝；标注 = 拼完不拷贝，开长图标注窗口）。</summary>
@@ -296,12 +325,16 @@ internal static class ScrollingCapture
         callback?.Invoke(frame, output);
     }
 
-    /// <summary>上一次「只上膛」的 Esc 是什么时候（Environment.TickCount64）；3 秒内再按才放弃。</summary>
+    /// <summary>「只上膛」的那一下 Esc 是什么时候（Environment.TickCount64，0 = 没有）；这么久之内再按才放弃（同录制条的放弃，mac 2 秒）。</summary>
     private static long _escapeArmedAt;
+    private const int EscapeWindowMs = 2000;
+
+    private static bool EscapeArmed => _escapeArmedAt != 0 && Environment.TickCount64 - _escapeArmedAt < EscapeWindowMs;
 
     /// <summary>
-    /// 按了 Esc：拼得比第一帧长时第一下只上膛，提示「再按一次 Esc 放弃这张长图」（第四轮体检 U3：滚了一两分钟按一下就全丢）；
-    /// 还没拼出东西、或者 3 秒内又按了一次，才放弃。面板上的「放弃」按钮是明着点的，照旧直接放弃。
+    /// 按了 Esc：拼得比第一帧长时第一下只上膛，状态行换成「再按一次 Esc 放弃这张长图」（第四轮体检 U3：滚了一两分钟按一下就全丢），
+    /// 过了 2 秒由下一拍换回来；还没拼出东西、或者 2 秒内又按了一次，才放弃。期间接上了新的一段、点了别的、往回看都解除。
+    /// 面板上的 ✕ 是明着点的，照旧直接放弃。
     /// </summary>
     public static void RequestCancel()
     {
@@ -310,15 +343,42 @@ internal static class ScrollingCapture
             return;
         }
 
-        var now = Environment.TickCount64;
-        if (_canvas is { } canvas && canvas.Height > _rect.Height && now - _escapeArmedAt > 3000)
+        if (_canvas is { } canvas && canvas.Height > _rect.Height && !EscapeArmed)
         {
-            _escapeArmedAt = now;
-            NoticeHost.Show(T("再按一次 Esc 放弃这张长图"), T("已经拼了 {0} 像素高，Enter 完成", canvas.Height), NoticeTone.Warning);
+            _escapeArmedAt = Environment.TickCount64;
+            UpdateStatus();
             return;
         }
 
         Cancel();
+    }
+
+    /// <summary>解除 Esc 的上膛、重算状态行（面板上往回看、双击回到最新、换速度）。</summary>
+    public static void Disarm()
+    {
+        _escapeArmedAt = 0;
+        UpdateStatus();
+    }
+
+    /// <summary>按现在的几个状态重算边框和状态行（同 mac updateStatus）；和摆着的一样就不动，要念的话变了才念。</summary>
+    private static void UpdateStatus()
+    {
+        if (!Active)
+        {
+            return;
+        }
+
+        // 对不上时边框变橙，接上了换回来；到最长以后不变橙（REVIEW G2，mac ScrollBorderView.update(lost:)）
+        RecordingFrame.SetScrollingLost(_isLost && !_full);
+        var status = ScrollStatus.Of(EscapeArmed, _notice, _full, _isLost, _autoScroll, ScrollPreviewPanel.Browsing);
+        if (status == _shown)
+        {
+            return;
+        }
+
+        _shown = status;
+        ScrollPreviewPanel.ShowStatus(status, announce: status.Announces && status.Text != _announced);
+        _announced = status.Announces ? status.Text : null;
     }
 
     public static void Cancel()
@@ -343,17 +403,19 @@ internal static class ScrollingCapture
         RecordingFrame.HideScrolling();
         ScrollPreviewPanel.Hide();
         PinHost.StepBack();
-        PInvoke.UnregisterHotKey(HiddenWindow.Hwnd, EnterId);
+        foreach (var (id, _, _) in SessionKeys)
+        {
+            PInvoke.UnregisterHotKey(HiddenWindow.Hwnd, id);
+        }
+
         EscapeKeyWatch.Stop();
         WheelWake.Stop();
-        PInvoke.UnregisterHotKey(HiddenWindow.Hwnd, ResumeId);
         if (_messageHooked)
         {
             HiddenWindow.Message -= OnHiddenMessage;
             _messageHooked = false;
         }
 
-        _paused = false;
         UnhookFrames();
         _screen = null;
         _canvas = null;
@@ -453,35 +515,14 @@ internal static class ScrollingCapture
             }
 
             ScrollPreviewPanel.Update(picture);
-            if (step == ScrollStep.Full)
-            {
-                // 到最长了：不替用户拷贝，停下来等他选（同 mac）。
-                if (_autoScroll)
-                {
-                    HaltAuto();
-                }
-
-                if (!_full)
-                {
-                    _full = true;
-                    ScrollPreviewPanel.SetStatus(T("已经最长了，按 Enter 拷贝"));
-                    Log.Info($"scroll.full frames={_frames} height={picture.Height}");
-                }
-            }
-
-            // 对不上时边框变橙，接上了换回粉色（REVIEW G2，mac ScrollBorderView.update(lost:)）；没动的那一拍不改，到最长以后不变橙
-            if (step != ScrollStep.Unchanged)
-            {
-                RecordingFrame.SetScrollingLost(step == ScrollStep.Lost && !_full);
-            }
-
             if (!_autoScroll)
             {
+                UpdateStatus();
                 ScheduleManual(step);
                 return;
             }
 
-            // 光标在面板附近（去点暂停、看预览）时这一帧不对账（同 mac）：那时不发滚轮，画面不动不能算到头。
+            // 光标在面板附近（去点 ⏸、看预览）时这一帧不对账（同 mac）：那时不发滚轮，画面不动不能算到头。
             PInvoke.GetCursorPos(out var cursor);
             if (_autoScroll && _pacer is { } pacer && !ScrollPreviewPanel.Contains(cursor.X, cursor.Y, 16))
             {
@@ -502,6 +543,8 @@ internal static class ScrollingCapture
                     StopAutoScroll(pacer.Stopped);
                 }
             }
+
+            UpdateStatus();
         }
         catch (Exception ex)
         {
@@ -527,9 +570,10 @@ internal static class ScrollingCapture
 
         if (!locked)
         {
-            ScrollPreviewPanel.SetStatus(T("截屏失败"), warning: true);
+            _notice = new ScrollStatus(T("截屏失败"), ScrollTone.Warning);
         }
 
+        UpdateStatus();
         if (_timer is { } timer)
         {
             timer.Stop();
@@ -538,7 +582,7 @@ internal static class ScrollingCapture
         }
     }
 
-    /// <summary>又截到了：状态行换回来，原来在自动滚动的接着滚。手动滚的节奏拼完这一帧自己排（ScheduleManual）。</summary>
+    /// <summary>又截到了：「截屏失败」不说了，原来在自动滚动的接着滚。状态行、手动滚的节奏拼完这一帧自己排。</summary>
     private static void Unblock()
     {
         if (!_blocked)
@@ -548,13 +592,16 @@ internal static class ScrollingCapture
 
         _blocked = false;
         Log.Info($"scroll.unblocked auto={_resumesAuto}");
+        if (_notice is { Tone: ScrollTone.Warning })
+        {
+            _notice = null;
+        }
+
         if (_resumesAuto)
         {
             _resumesAuto = false;
             BeginAutoScroll();
         }
-
-        ScrollPreviewPanel.SetStatus(_autoScroll ? T("自动滚动中，Enter 完成，Esc 放弃") : T("滚动选区，或点 ▶ 自动滚动；Enter 完成，Esc 放弃"));
     }
 
     /// <summary>
@@ -574,7 +621,7 @@ internal static class ScrollingCapture
             return (canvas, ScrollStep.Unchanged);
         }
 
-        var reference = canvas.Reference;
+        var (reference, before) = (canvas.Reference, canvas.Height);
         canvas.Apply(prepared);
         var step = canvas.Step;
         if (ScrollPacer.Restarts(step, tick.HasScrolled, _stitched))
@@ -585,16 +632,44 @@ internal static class ScrollingCapture
             return (StartFrom(frame), ScrollStep.Unchanged);
         }
 
-        if (step == ScrollStep.Moved)
+        switch (step)
         {
-            // 真滚过了：变过的行 / 列记进「在动的那一块」（没滚时原地变的不算）。
-            _stitched = true;
-            _band?.NoteMoved(reference, frame);
-        }
-        else if (step == ScrollStep.Lost && ++_lostCount <= 40)
-        {
-            // 诊断（mac issue #57）：各步投票的最高票，用户报「对不上」时拿日志看是哪一步、差多少。只有数和步骤名。
-            Log.Info($"scroll.lost auto={_autoScroll} {string.Join(", ", canvas.LastAttempts)}");
+            case ScrollStep.Moved:
+                // 真滚过了：变过的行 / 列记进「在动的那一块」（没滚时原地变的不算）。
+                _stitched = true;
+                _isLost = false;
+                _band?.NoteMoved(reference, frame);
+                if (canvas.Height != before)
+                {
+                    // 长图变了：停留的提示换掉，Esc 的上膛解除（同 mac）。
+                    _notice = null;
+                    _escapeArmedAt = 0;
+                }
+
+                break;
+            case ScrollStep.Lost:
+                _isLost = true;
+                if (++_lostCount <= 40)
+                {
+                    // 诊断（mac issue #57）：各步投票的最高票，用户报「对不上」时拿日志看是哪一步、差多少。只有数和步骤名。
+                    Log.Info($"scroll.lost auto={_autoScroll} {string.Join(", ", canvas.LastAttempts)}");
+                }
+
+                break;
+            case ScrollStep.Full:
+                // 到最长了：不替用户拷贝，停下来等他选（同 mac）。
+                if (_autoScroll)
+                {
+                    HaltAuto();
+                }
+
+                if (!_full)
+                {
+                    _full = true;
+                    Log.Info($"scroll.full frames={_frames} height={canvas.Height}");
+                }
+
+                break;
         }
 
         return (canvas, step);
@@ -610,24 +685,13 @@ internal static class ScrollingCapture
 
     /// <summary>
     /// 手动滚：这一帧拼完排下一帧（ScrollPacer.ManualDelayMs）——在动就马上接着拼（拼的时候已经截好了下一帧），静止 40 / 200 ms
-    /// （那一觉被选区里的滚轮叫醒，OnWheel）；对不上时状态行说一声，接上了换回来。
+    /// （那一觉被选区里的滚轮叫醒，OnWheel）。
     /// </summary>
     private static void ScheduleManual(ScrollStep step)
     {
         // 到最长以后画面再动也不接，不用连着截。
         _quietFrames = step is ScrollStep.Unchanged or ScrollStep.Full ? _quietFrames + 1 : 0;
-        if (step == ScrollStep.Lost && !_lostShown)
-        {
-            _lostShown = true;
-            ScrollPreviewPanel.SetStatus(ScrollPacer.LostText, warning: true);
-        }
-        else if (step == ScrollStep.Moved && _lostShown)
-        {
-            _lostShown = false;
-            ScrollPreviewPanel.SetStatus(T("滚动选区，或点 ▶ 自动滚动；Enter 完成，Esc 放弃"));
-        }
-
-        if (_timer is not { } timer || _paused)
+        if (_timer is not { } timer)
         {
             return;
         }
@@ -739,7 +803,7 @@ internal static class ScrollingCapture
         ScrollPreviewPanel.SyncAuto();
     }
 
-    /// <summary>停掉帧回调、抓帧回到慢的间隔（手动滚、暂停、叫停之后）。</summary>
+    /// <summary>停掉帧回调、抓帧回到慢的间隔（停下之后）。</summary>
     private static void UnhookFrames()
     {
         if (_framesHooked)
@@ -758,7 +822,7 @@ internal static class ScrollingCapture
 
     /// <summary>
     /// 屏幕每刷新一帧（自动滚动时）：按速度发这一帧的那一小段。光标在面板附近（去点按钮、看预览）先不发（滚轮会落到面板上），
-    /// 移出选区 = 暂停（也免得滚到别的窗口）。
+    /// 移出选区 = 想停下（同 mac，也免得滚到别的窗口）。
     /// </summary>
     private static void OnRendering(object? sender, object args)
     {
@@ -779,7 +843,9 @@ internal static class ScrollingCapture
 
         if (!Inside(_rect, cursor.X, cursor.Y))
         {
-            Pause();
+            HaltAuto();
+            UpdateStatus();
+            Log.Info("scroll.auto-left");
             return;
         }
 
@@ -820,57 +886,45 @@ internal static class ScrollingCapture
         }
     }
 
-    /// <summary>ScrollPacer 叫停：滚到头了、或者连着几帧对不上。手动滚、Enter 完成照常。</summary>
+    /// <summary>ScrollPacer 叫停：滚到头了、或者连着几帧对不上。之后就是手动滚；停在哪由状态行说（_notice）。</summary>
     private static void StopAutoScroll(ScrollStopReason reason)
     {
         HaltAuto();
-        var end = _direction == ScrollDirection.Down ? T("已经滚到底了") : T("已经滚到顶了");
-        ScrollPreviewPanel.SetStatus(
-            reason == ScrollStopReason.Lost
-                ? T("对不上，已停止自动滚动：可以自己慢慢滚，Enter 完成")
-                : T("{0}，Enter 完成，Esc 放弃", end),
-            warning: reason == ScrollStopReason.Lost);
+        _notice = reason == ScrollStopReason.Lost
+            ? new ScrollStatus(T("对不上，已停止自动滚动"), ScrollTone.Lost)
+            : new ScrollStatus(_direction == ScrollDirection.Down ? T("已经滚到底了") : T("已经滚到顶了"));
         Log.Info($"scroll.auto-stopped reason={reason} frames={_frames} render-frames={_renderFrames} gain={_pacer?.Gain:F2}");
     }
 
+    /// <summary>临时注册的那几个键（SessionKeys）；Enter 在 ShellRuntime 里认。</summary>
     private static void OnHiddenMessage(uint message, WPARAM wParam, LPARAM lParam)
     {
-        if (message == PInvoke.WM_HOTKEY && wParam.Value == ResumeId)
-        {
-            Resume();
-        }
-    }
-
-    private static void Pause()
-    {
-        if (_paused || !Active)
+        if (message != PInvoke.WM_HOTKEY)
         {
             return;
         }
 
-        _paused = true;
-        HaltAuto();
-        PInvoke.RegisterHotKey(HiddenWindow.Hwnd, ResumeId, 0, (uint)VIRTUAL_KEY.VK_A);
-        ScrollPreviewPanel.SetStatus(T("自动滚动暂停了（光标移出了选区）：按 A 或点 ▶ 继续，Enter 完成"), warning: true);
-        Log.Info("scroll.paused");
-    }
-
-    private static void Resume()
-    {
-        if (!_paused || !Active)
+        switch ((int)wParam.Value)
         {
-            return;
+            case SpaceId:
+                ToggleAuto();
+                break;
+            case AnnotateId:
+                Complete(ScrollOutput.Annotate);
+                break;
+            case CopyId:
+                Complete();
+                break;
+            case SaveId:
+                Complete(ScrollOutput.Save);
+                break;
+            case SaveAsId:
+                Complete(ScrollOutput.SaveAs);
+                break;
         }
-
-        _paused = false;
-        // 停着的时候用户可能自己滚过：Begin 把参照清成现在、计数清零。
-        BeginAutoScroll();
-        PInvoke.UnregisterHotKey(HiddenWindow.Hwnd, ResumeId);
-        ScrollPreviewPanel.SetStatus(T("自动滚动中，Enter 完成，Esc 放弃"));
-        Log.Info("scroll.resumed");
     }
 
-    /// <summary>自动滚动停下（点了停、叫停、暂停、截不到），之后就是手动滚：不再发滚轮、不再算列，听滚轮叫醒。</summary>
+    /// <summary>自动滚动停下（点了停、叫停、光标移出了选区、到最长、截不到），之后就是手动滚：不再发滚轮、不再算列，听滚轮叫醒。</summary>
     private static void HaltAuto()
     {
         _autoScroll = false;

@@ -132,9 +132,6 @@ public sealed class ScrollPacer
     /// </summary>
     public static int ManualDelayMs(int quietFrames) => quietFrames <= 0 ? 0 : quietFrames >= 5 ? 200 : 40;
 
-    /// <summary>手动滚对不上时状态行的话（同 mac）。</summary>
-    public static string LostText => T("对不上了：往回滚一点，再慢慢滚");
-
     /// <summary>选区至少这么高（DIP，同 mac ScrollCapture.minimumHeight）才开长截图：太矮的两帧之间没几行可比。</summary>
     public const double MinimumHeight = 60;
 

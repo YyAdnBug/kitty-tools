@@ -572,9 +572,13 @@ internal static class ShortcutsSheet
         // ScrollingCapture.cs（长截图期间临时注册的键）、PinWindow.cs、RecordingCountdown.cs。
         new("screenshot", "长截图", "capture", Glyphs.Down, Array.Empty<string>(), new ShortcutEntry[]
         {
-            new("滚轮", "往下滚就往下拼（自动滚动时不用动；加 Shift 进来的是往上拼）"),
-            new("Enter", "拼好，拷贝"),
-            new("Esc", "放弃"),
+            new("滚轮", "往哪边滚就往哪边接（自动滚动时不用动）"),
+            new("空格", "自动滚动 / 停下"),
+            new("A", "标注（在长图上画，画完再出图）"),
+            new("Enter", "Ctrl+C", "拼好，拷贝"),
+            new("Ctrl+S", "存储到截图文件夹"),
+            new("Ctrl+Shift+S", "另存为…"),
+            new("Esc", "放弃（拼长了要按两下）"),
         }),
         // 全局的「钉住剪贴板内容」（PLAN-v9 F3）不设默认键，没设时那一行写「未设置」（同 mac）。
         new("screenshot", "钉图", "capture", FeatureIcons.Pin, new[] { HotKeyActions.PinClipboard }, new ShortcutEntry[]
