@@ -11,6 +11,10 @@ internal interface IVideoRecorder : IDisposable
 
     string OutputPath { get; }
 
+    /// <summary>录制线程还在跑：没人叫停却停了 = 录制意外结束（RecordingHost 每秒看一次，照存已录的部分）。</summary>
+    bool Running { get; }
+
+    /// <summary>停下、写完，交回存好的文件；没存成是 null（临时文件多半还在 <see cref="TemporaryPath"/>）。</summary>
     string? Stop();
 
     /// <summary>

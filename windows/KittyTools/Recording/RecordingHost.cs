@@ -1,5 +1,5 @@
-// 录屏的入口和收尾：Alt+R / 托盘切换；录制中禁掉系统闲置睡眠；录的窗口关了、磁盘不够了按停止收尾（R8）；停止后放到保存目录，
-// 轻提示 + 在资源管理器里显示。启动时看到上次留下的临时文件就挪进保存目录（闪退恢复）。
+// 录屏的入口和收尾：Alt+R / 托盘切换；录制中禁掉系统闲置睡眠；录的窗口关了、屏变了、录制线程自己停了、磁盘不够了按停止收尾（R8）；
+// 停止后放到保存目录，轻提示 + 在资源管理器里显示；没存成的照实说、记着临时文件。启动时看到上次留下的临时文件就挪进保存目录（闪退恢复）。
 // PLAN-v6 第 1 批起默认走 WGC + 硬件 H.264；有系统声音 / 麦克风时仍走 GDI 那条（第 2 批再并到 GPU 管线）。
 // 录成 GIF（PLAN-v43 R224，mac 0.11.0 issue #73）：录制条上开着「GIF」时这次不录声音、录满 1 分钟自动停；正常停或录满了先照常写成 MP4，
 // 再交给 GifService 转、转好删掉 MP4；转不成 / 取消就把 MP4 当录屏存下（同 mac：不边录边编，暂停、闪退恢复都不用另写）。
@@ -15,9 +15,12 @@ namespace KittyTools;
 internal static class RecordingHost
 {
     private static IVideoRecorder? _recorder;
-    private static Microsoft.UI.Dispatching.DispatcherQueueTimer? _diskTimer;
-    private static Microsoft.UI.Dispatching.DispatcherQueueTimer? _gifTimer;
+    private static Microsoft.UI.Dispatching.DispatcherQueueTimer? _watch;
     private static long _startedAt;
+
+    /// <summary>录的那一块在哪块屏上（整块范围、缩放）：录着时变了就收尾。录单个窗口的跟着窗口走，不看（null）。</summary>
+    private static (WorkArea Bounds, double Scale)? _screen;
+    private static PixelBounds _region;
 
     public static bool IsRecording => _recorder is not null;
 
@@ -214,6 +217,7 @@ internal static class RecordingHost
         if (!PInvoke.GetWindowRect(new HWND(hwnd), out var rect))
         {
             RecordingFrame.Hide();
+            RecordingHud.Hide();
             RecordCamera.Close();
             NoticeHost.Show(T("没能开始录屏"), T("拿不到这个窗口的位置"), NoticeTone.Error);
             RecordingAccess.OpenPendingPage();
@@ -297,6 +301,8 @@ internal static class RecordingHost
         }
 
         _recorder = recorder;
+        _region = region;
+        _screen = window == IntPtr.Zero ? ScreenOf(region) : null;
         _startedAt = Environment.TickCount64;
         _pausedTotal = 0;
         SettingsService.Current.RecordingTempPath = recorder.TemporaryPath;
@@ -352,9 +358,24 @@ internal static class RecordingHost
         StopCore(reason, gifLimit: false);
     }
 
+    private static (WorkArea Bounds, double Scale) ScreenOf(PixelBounds region)
+    {
+        var (x, y) = (region.Left + region.Width / 2, region.Top + region.Height / 2);
+        return (Displays.MonitorBoundsAt(x, y), Displays.AtPoint(x, y).Scale);
+    }
+
+    /// <summary>录着时那块屏拔了、挪了、改了分辨率或缩放：停止并保存（mac checkScreen；GDI 那条退路没有别的地方知道）；别的屏变了不管。</summary>
+    public static void DisplaysChanged()
+    {
+        if (_recorder is not null && _screen is { } screen && ScreenOf(_region) != screen)
+        {
+            StopFor(T("屏幕有变化，已自动停止"));
+        }
+    }
+
     /// <summary>
-    /// R8（照 mac ScreenRecorder）：录的窗口关了 / 录的屏断开了（WGC 的 GraphicsCaptureItem.Closed），
-    /// 保存目录所在的盘剩不到 1 GB（每 10 s 看一次）——都按停止收尾。锁屏、睡眠在 ShellRuntime。
+    /// R8（照 mac ScreenRecorder）：录的窗口关了 / 录的屏断开了（WGC 的 GraphicsCaptureItem.Closed）、改了分辨率，录制线程自己停了，
+    /// 保存目录所在的盘剩不到 1 GB（每 5 s 看一次，暂停着不看）——都按停止收尾。锁屏、睡眠在 ShellRuntime。
     /// </summary>
     private static void WatchForInterruptions(IVideoRecorder recorder)
     {
@@ -375,34 +396,38 @@ internal static class RecordingHost
             return;
         }
 
-        _diskTimer = queue.CreateTimer();
-        _diskTimer.Interval = TimeSpan.FromSeconds(10);
-        _diskTimer.IsRepeating = true;
-        _diskTimer.Tick += (_, _) =>
+        _watch = queue.CreateTimer();
+        _watch.Interval = TimeSpan.FromSeconds(1);
+        _watch.IsRepeating = true;
+        var ticks = 0;
+        _watch.Tick += (_, _) =>
         {
-            if (ReferenceEquals(_recorder, recorder) && !HasRoomFor(recorder.TemporaryPath))
+            if (!ReferenceEquals(_recorder, recorder))
+            {
+                return;
+            }
+
+            // 没人叫停、录制线程却停了（编码器不收画面了、写文件出错……）：不收尾的话控制条照样走、后面的全没录上（同录音 AudioHost）
+            if (!recorder.Running)
+            {
+                StopFor(T("录制意外结束"));
+                return;
+            }
+
+            // 录成 GIF：录满 1 分钟自动停（暂停的时间不算，ElapsedMs 本来就不算）
+            if (AsGif && ElapsedMs >= GifRules.MaxSeconds * 1000L)
+            {
+                Log.Info("record.gif-limit");
+                StopCore(null, gifLimit: true);
+                return;
+            }
+
+            if (++ticks % 5 == 0 && !IsPaused && !HasRoomFor(recorder.TemporaryPath))
             {
                 StopFor(T("磁盘剩余不到 1 GB，已自动停止"));
             }
         };
-        _diskTimer.Start();
-
-        // 录成 GIF：录满 1 分钟自动停（暂停的时间不算，ElapsedMs 本来就不算）
-        if (AsGif)
-        {
-            _gifTimer = queue.CreateTimer();
-            _gifTimer.Interval = TimeSpan.FromSeconds(1);
-            _gifTimer.IsRepeating = true;
-            _gifTimer.Tick += (_, _) =>
-            {
-                if (ReferenceEquals(_recorder, recorder) && ElapsedMs >= GifRules.MaxSeconds * 1000L)
-                {
-                    Log.Info("record.gif-limit");
-                    StopCore(null, gifLimit: true);
-                }
-            };
-            _gifTimer.Start();
-        }
+        _watch.Start();
     }
 
     internal static bool HasRoomFor(string path)
@@ -422,10 +447,8 @@ internal static class RecordingHost
 
     private static void StopWatching()
     {
-        _diskTimer?.Stop();
-        _diskTimer = null;
-        _gifTimer?.Stop();
-        _gifTimer = null;
+        _watch?.Stop();
+        _watch = null;
     }
 
     /// <param name="gifLimit">录成 GIF 录满了 1 分钟（mac Reason.gifLimit）：照样转 GIF，提示里先说一句。</param>
@@ -453,8 +476,9 @@ internal static class RecordingHost
         _desktopIcons?.Dispose();
         _desktopIcons = null;
         // 录成 GIF 要转的那段：「进行中」一直记着这个 MP4，转完 / 存完才划掉——转到一半退出的，下次启动按「上次录屏没有正常结束」找回（同 mac）
+        // 没存成的那段也记着（临时文件还在）：同样下次启动找回
         var converting = path is not null && AsGif && (reason is null || gifLimit);
-        SettingsService.Current.RecordingTempPath = converting ? path : null;
+        SettingsService.Current.RecordingTempPath = converting ? path : path is null ? recorder.TemporaryPath : null;
         SettingsService.Save();
         SetThreadExecutionState(EsContinuous);
         IdleReclaimer.Schedule();
@@ -462,7 +486,8 @@ internal static class RecordingHost
         Changed?.Invoke();
         if (path is null)
         {
-            NoticeHost.Show(T("录屏失败"), T("没有写出文件"), NoticeTone.Error);
+            NotSaved(screen: true, recorder.TemporaryPath, reason);
+            RecordingAccess.OpenPendingPage();
             return;
         }
 
@@ -527,6 +552,24 @@ internal static class RecordingHost
         RecordingAccess.OpenPendingPage();
     }
 
+    /// <summary>
+    /// 没存成（录屏、录音共用，mac ScreenRecorder.summary）：录下的还在临时文件里，说没能存进哪、按钮带用户去看它（mac 在访达里选中）；
+    /// 连它也没有 = 什么都没录下。
+    /// </summary>
+    internal static void NotSaved(bool screen, string temporary, string? reason)
+    {
+        if (!File.Exists(temporary))
+        {
+            NoticeHost.Show(screen ? T("录屏失败") : T("录音失败"), reason ?? T("没有录下内容"), NoticeTone.Error);
+            return;
+        }
+
+        var folder = ExplorerMenuRules.FolderName(Path.GetDirectoryName(temporary) ?? temporary);
+        NoticeHost.Show(
+            screen ? T("录屏没能存进「{0}」", folder) : T("录音没能存进「{0}」", folder),
+            T("录下的还在，下次打开 Kitty Tools 时再存一次"), NoticeTone.Warning, NoticeActions.Reveal(temporary));
+    }
+
     /// <summary>放弃这段录屏：停止、删掉文件。</summary>
     public static void Abandon()
     {
@@ -542,7 +585,8 @@ internal static class RecordingHost
         RecordCamera.HideControls();
         InputHooks.Stop();
         RecordingEffects.Clear();
-        var path = recorder.Stop();
+        // 没存成的（交回 null）删掉的是临时文件：放弃了的不能留着
+        var path = recorder.Stop() ?? recorder.TemporaryPath;
         recorder.Dispose();
         RecordCamera.Close();
         _desktopIcons?.Dispose();
@@ -552,16 +596,13 @@ internal static class RecordingHost
         SetThreadExecutionState(EsContinuous);
         IdleReclaimer.Schedule();
         Changed?.Invoke();
-        if (path is not null)
+        try
         {
-            try
-            {
-                File.Delete(path);
-            }
-            catch (Exception ex)
-            {
-                Log.Warn($"record.abandon-delete {ex.GetType().Name}");
-            }
+            File.Delete(path);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"record.abandon-delete {ex.GetType().Name}");
         }
 
         Log.Info("record.abandoned");

@@ -165,7 +165,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
     /// <summary>录的是一扇窗口（不是选区 / 整屏）。</summary>
     public bool RecordsWindow => _window != IntPtr.Zero;
 
-    /// <summary>被录的窗口关了、屏幕断开了（GraphicsCaptureItem.Closed，后台线程上来）。</summary>
+    /// <summary>被录的窗口关了、屏幕断开了（GraphicsCaptureItem.Closed）、录的屏改了分辨率：后台线程上来，可能不止一次。</summary>
     public event Action? SourceClosed;
 
     private sealed class PendingFrame
@@ -243,12 +243,15 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         return recorder;
     }
 
+    public bool Running => _thread?.IsAlive == true;
+
     public string? Stop()
     {
         _stop.Set();
-        _thread?.Join(TimeSpan.FromSeconds(20));
+        // 20 秒还没写完的当存得成（重封装最长给 60 秒）；写完了却没有这个文件 = 重封装、改名都没成
+        var finished = _thread?.Join(TimeSpan.FromSeconds(20)) ?? true;
         _thread = null;
-        return _final;
+        return finished && !File.Exists(_final) ? null : _final;
     }
 
     public void Dispose()
@@ -784,8 +787,9 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
             {
                 if (_window == IntPtr.Zero)
                 {
-                    _note = T("屏幕尺寸变了，录制已停止");
-                    _stop.Set();
+                    // 录的这块屏改了分辨率、转了方向，裁的那一块对不上了：RecordingHost 按「屏幕有变化」收尾（同 mac）。
+                    // 这里自己停的话控制条照样走、后面的全没录上；每一帧都会再报一次，那边认得出来
+                    SourceClosed?.Invoke();
                     return;
                 }
 

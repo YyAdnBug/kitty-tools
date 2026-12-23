@@ -254,7 +254,6 @@ public static partial class L10nTable
         ("已放弃这段录音", "Discarded this audio recording"),
         ("录音已保存", "Audio recording saved"),
         ("托盘「停止录音」结束", "Click “Stop Audio Recording” in the tray to finish"),
-        ("没有写出文件", "No file was written"),
         ("磁盘剩余不到 1 GB", "Less than 1 GB of disk space left"),
         ("麦克风用不了，改成录系统声音（设置 › 隐私和安全性 › 麦克风）", "The microphone isn’t available, so system audio is recorded instead (Settings › Privacy & security › Microphone)"),
         ("{0}：录，点一下切换", "{0}: recording; click to switch"),
@@ -319,7 +318,6 @@ public static partial class L10nTable
         ("取消录屏", "Cancel Screen Recording"),
         ("AAC 编码器不接受 48 kHz 16 位 PCM（0x{0:X8}）", "The AAC encoder doesn’t accept 48 kHz 16-bit PCM (0x{0:X8})"),
         ("MP4 写入器不接受 AAC 音轨（0x{0:X8}）", "The MP4 writer doesn’t accept the AAC track (0x{0:X8})"),
-        ("屏幕尺寸变了，录制已停止", "The screen size changed, so recording stopped"),
         ("建不出录制纹理", "Couldn’t create the recording texture"),
         ("录制范围太小", "The recording area is too small"),
         ("抓不到这块屏幕", "Couldn’t capture this screen"),
@@ -377,5 +375,6 @@ public static partial class L10nTable
         ("小窗能拖动，在录制区域里的部分会录进画面", "Drag the bubble around; the part inside the recording area is recorded."),
         ("在 设置 › 隐私和安全性 › 相机 里允许后再打开", "Allow it in Settings › Privacy & security › Camera, then turn it on again"),
         ("在 设置 › 隐私和安全性 › 相机 里打开「允许桌面应用访问你的相机」", "Turn on “Let desktop apps access your camera” in Settings › Privacy & security › Camera"),
+        ("录下的还在，下次打开 Kitty Tools 时再存一次", "What you recorded is still there. Kitty Tools tries to save it again the next time it opens."),
     ];
 }

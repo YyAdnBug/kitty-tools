@@ -303,7 +303,7 @@ internal static class AudioHost
     /// <summary>中途出事（锁屏、睡眠……）：停止并保存已录的部分，原因写进提示（同录屏 StopFor）。</summary>
     public static void StopFor(string reason) => StopCore(reason);
 
-    /// <summary>每 10 s 看一次保存目录的盘，剩不到 1 GB 就停下保存（同录屏 R8、mac AudioRecorder）。</summary>
+    /// <summary>每 5 s 看一次保存目录的盘（暂停着不看），剩不到 1 GB 就停下保存（同录屏 R8、mac AudioRecorder）。</summary>
     private static void WatchDisk(AudioRecorder recorder)
     {
         if (Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread() is not { } queue)
@@ -312,7 +312,7 @@ internal static class AudioHost
         }
 
         // 每秒看一次：只录麦克风、麦克风没了（拔了、关了）就停止并保存（PLAN-v43，mac N8：设备不在了按「麦克风断开了」收尾；
-        // 「两者」时系统声音照录、控制条上橙字）；磁盘每 10 秒看一次
+        // 「两者」时系统声音照录、控制条上橙字）；磁盘每 5 秒看一次
         _diskTimer = queue.CreateTimer();
         _diskTimer.Interval = TimeSpan.FromSeconds(1);
         _diskTimer.IsRepeating = true;
@@ -339,7 +339,7 @@ internal static class AudioHost
                 return;
             }
 
-            if (++ticks % 10 == 0 && !RecordingHost.HasRoomFor(recorder.TemporaryPath))
+            if (++ticks % 5 == 0 && !recorder.IsPaused && !RecordingHost.HasRoomFor(recorder.TemporaryPath))
             {
                 Log.Info("audio.interrupted disk");
                 StopCore(T("磁盘剩余不到 1 GB，已自动停止"));
@@ -417,13 +417,14 @@ internal static class AudioHost
         var path = recorder.Stop();
         recorder.Dispose();
         IdleReclaimer.Schedule();
-        SettingsService.Current.AudioTempPath = null;
+        // 没存成的记着临时文件，下次启动找回（同录屏）
+        SettingsService.Current.AudioTempPath = path is null ? recorder.TemporaryPath : null;
         SettingsService.Save();
         LastPath = path;
         Changed?.Invoke();
-        if (path is null || !File.Exists(path))
+        if (path is null)
         {
-            NoticeHost.Show(T("录音失败"), T("没有写出文件"), NoticeTone.Error);
+            RecordingHost.NotSaved(screen: false, recorder.TemporaryPath, reason);
             return;
         }
 
