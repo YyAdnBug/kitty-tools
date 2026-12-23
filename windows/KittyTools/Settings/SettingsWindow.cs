@@ -33,7 +33,7 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>表单那一栏（滚的那一块）；建「高级…」表单时暂时换成表单里那一栏（ShowAdvancedSheet）。</summary>
     private StackPanel _content;
 
-    /// <summary>页头、钉着的预览（PLAN-v44：mac 的页头在表单外面，表单在它下面滚）。</summary>
+    /// <summary>页头（PLAN-v44：mac 的页头在表单外面，表单在它下面滚）。</summary>
     private readonly StackPanel _pinned;
     private readonly Windows.Win32.Foundation.HWND _hwnd;
     private readonly int _width;
@@ -2704,7 +2704,7 @@ internal sealed partial class SettingsWindow : Window
 
         // 空着时框里一行次要字（mac 列表里的那一行）
         _content.Children.Add(rows.Count == 0
-            ? (UIElement)SettingsUi.Row(new TextBlock { Text = empty, Foreground = Theme.SecondaryText() })
+            ? (UIElement)SettingsUi.Row(new TextBlock { Text = empty, Foreground = Theme.SecondaryText() }, vertical: 8)
             : ReorderableList(rows, listName, null));
 
         void Add(string exe)
@@ -2722,17 +2722,17 @@ internal sealed partial class SettingsWindow : Window
     }
 
     /// <summary>
-    /// 名单里一个程序的一行（mac AppListRow）：20 的图标 + 名字（trailing 放在右边：停用快捷键那一行的「停哪些」）；悬停看 exe 名。
+    /// 名单里一个程序的一行（mac AppListRow，行高 36）：16 的图标 + 名字（trailing 放在右边：停用快捷键那一行的「停哪些」）；悬停看 exe 名。
     /// 行里垫一块藏着的选中底（四边各缩 4、圆角 5，mac List 选中的样子），PickListRow 点到哪一行就露哪一行的。
     /// </summary>
     private (Border Row, string Title) AppListRow(string exe, List<(string Path, string Name)> running, FrameworkElement? trailing = null)
     {
         var path = running.FirstOrDefault(item => string.Equals(Path.GetFileName(item.Path), exe, StringComparison.OrdinalIgnoreCase)).Path;
-        var line = new Grid { ColumnSpacing = 10 };
+        var line = new Grid { ColumnSpacing = 8 };
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var icon = new Border { Width = 20, Height = 20, VerticalAlignment = VerticalAlignment.Center, Child = new FontIcon { Glyph = "\uE7C3", FontSize = 14, Foreground = Theme.SecondaryText() } };
+        var icon = new Border { Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center, Child = new FontIcon { Glyph = "\uE7C3", FontSize = 14, Foreground = Theme.SecondaryText() } };
         if (path is not null)
         {
             _ = LoadAppIconAsync(icon, path);
@@ -2841,7 +2841,8 @@ internal sealed partial class SettingsWindow : Window
 
     private static async Task LoadAppIconAsync(Border host, string path)
     {
-        var png = await Task.Run(() => ShellIcons.LoadPng(path, 1.5, 20));
+        var size = host.Width;
+        var png = await Task.Run(() => ShellIcons.LoadPng(path, 1.5, size));
         if (png is not null)
         {
             host.Child = null;
@@ -3270,7 +3271,8 @@ internal sealed partial class SettingsWindow : Window
             grid.Children.Insert(0, new Border
             {
                 Name = PickedMarkName,
-                Margin = new Thickness(-8, -6, -8, -6),
+                // 列表的行左右 12、上下 4（JoinRows）
+                Margin = new Thickness(-8, 0, -8, 0),
                 CornerRadius = new CornerRadius(5),
                 Background = Theme.Brush("Kitty.Accent", Theme.AccentColor),
                 Opacity = 0.2,
@@ -3378,7 +3380,7 @@ internal sealed partial class SettingsWindow : Window
     private void AddBrowserRows(Settings settings, BrowserInfo browser)
     {
         // 开关一变只原地改这两行（说明文字、历史那一行露不露），不重建整页（2026-10-29 用户反馈：别的开关跟着闪）。
-        // 行首 16 的浏览器图标（mac browserRows，复查启动器 6、L908）：图标 16 + 间距 12 = 下面「也搜浏览历史」缩进的 28
+        // 行首 16 的浏览器图标（mac browserRows，复查启动器 6、L908）：图标 16 + 间距 8 = 下面「也搜浏览历史」缩进的 24
         var browserIcon = new Image { Width = 16, Height = 16, Stretch = Stretch.Uniform };
         AutomationProperties.SetAccessibilityView(browserIcon, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         _ = LoadBrowserIconAsync(browserIcon, browser);
@@ -3401,7 +3403,7 @@ internal sealed partial class SettingsWindow : Window
             }, T("读 {0} 的书签", browser.Name)));
         if (bookmarkCard.Child is Grid bookmarkGrid)
         {
-            bookmarkGrid.ColumnSpacing = 12;
+            bookmarkGrid.ColumnSpacing = 8;
         }
 
         var historyCard = SettingsUi.Card(
@@ -3528,7 +3530,7 @@ internal sealed partial class SettingsWindow : Window
     {
         var engine = engines[index];
         var problem = WebSearch.Problem(engine, engines);
-        var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
         if (engine.Keyword.Length > 0)
         {
             var keyCap = KeyCap.Create(engine.Keyword);
@@ -3553,7 +3555,7 @@ internal sealed partial class SettingsWindow : Window
         }
 
         controls.Children.Add(fallback);
-        controls.Children.Add(new FontIcon { Glyph = Glyphs.ChevronRight, FontSize = 11, Foreground = Theme.TertiaryText(), VerticalAlignment = VerticalAlignment.Center });
+        controls.Children.Add(SettingsUi.Chevron());
 
         void EditAsync() => OpenDetail("launcher-web", engine.Id);
 
@@ -3590,14 +3592,11 @@ internal sealed partial class SettingsWindow : Window
             EditAsync,
             leading: EngineTile(engine, 24),
             problem: problem is not null);
-        if (card.Child is Grid cells)
+        // 没填名称时「未命名」用次要字色（mac EngineListRow）
+        if (engine.Name.Trim().Length == 0 && card.Child is Grid cells &&
+            cells.Children.OfType<StackPanel>().FirstOrDefault()?.Children.FirstOrDefault() is TextBlock heading)
         {
-            cells.ColumnSpacing = 10;
-            // 没填名称时「未命名」用次要字色（mac EngineListRow）
-            if (engine.Name.Trim().Length == 0 && cells.Children.OfType<StackPanel>().FirstOrDefault()?.Children.FirstOrDefault() is TextBlock heading)
-            {
-                heading.Foreground = Theme.SecondaryText();
-            }
+            heading.Foreground = Theme.SecondaryText();
         }
 
         AutomationProperties.SetHelpText(card, T("点一下或按 Enter 编辑；拖动或 Alt + 上下箭头排序；Delete 删除；右键有上移、下移和删除"));
@@ -4339,7 +4338,6 @@ internal sealed partial class SettingsWindow : Window
                 }
             }, T("标准清晰度把画面长边缩到 1920，大屏、高分屏上文件小一半多。录好的也可以在角落的卡上点「压缩」另存一份小的。")));
         var countdowns = new[] { 0, 3, 5 };
-        // 倒数、显示光标、显示按键、显示按键时停上去页头的预览演一遍倒数完开录（mac .previews(.recording)；显示按键那一行 Windows 才有，预览画着它的胶囊）
         Anchor("record.countdown", AddCombo(T("开始前倒数"), string.Empty, new[] { T("不倒数"), T("3 秒"), T("5 秒") },
             Math.Max(0, Array.IndexOf(countdowns, SettingsService.Current.RecordCountdown)),
             index =>
@@ -4354,7 +4352,7 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Current.RecordCursor = value;
                 SettingsService.Save();
             }));
-        // 显示按键、显示按键时（PLAN-v44，同 mac 44d44fe1：预览底下那颗按键胶囊画的就是它，从「高级」挪到显示光标下面）
+        // 显示按键、显示按键时（PLAN-v44，同 mac 44d44fe1：从「高级」挪到显示光标下面；开关只有 Windows 有，mac 是录制条上的按钮）
         Border? keysMode = null;
         // 登记 id 同 mac：mac 的 record.keysShown 是「显示按键时」那一行；Windows 独有的开关叫 record.showKeys
         Anchor("record.showKeys", AddToggle(T("显示按键"), T("按下的键在画面底部显示成胶囊"),
@@ -4367,7 +4365,6 @@ internal sealed partial class SettingsWindow : Window
                 {
                     SetCardEnabled(keysMode, value);
                 }
-
             }));
         keysMode = Anchor("record.keysShown", AddSegmented(T("显示按键时"), string.Empty, new[] { T("全部按键"), T("只显示快捷键") },
             SettingsService.Current.RecordKeysShortcutsOnly ? 1 : 0,
@@ -6528,13 +6525,12 @@ internal sealed partial class SettingsWindow : Window
 
     /// <summary>
     /// 剪贴板、启动器的「面板位置」、翻译的「浮窗位置」（mac PanelPositionRow，设置焕新 A5：三张缩略图，屏幕上方 / 跟随鼠标 / 上次位置，
-    /// 值 top / mouse / last，认不出的按屏幕上方）：左边那句随选项换；下次打开面板时生效，页头的预览当场滑过去。
+    /// 值 top / mouse / last，认不出的按屏幕上方）：左边那句随选项换；下次打开面板时生效。
     /// </summary>
     private Border AddPanelPositionRow(string title, string current, Action<string> store, string? info = null)
     {
         var positions = new[] { "top", "mouse", "last" };
         var captions = new[] { T("每次都在屏幕上方正中"), T("出现在指针旁边"), T("拖到哪，下次还在哪") };
-        // 三处都停上去页头的预览演面板 / 浮窗弹出来（mac 三处 PanelPositionRow 都挂 .previews）
         return AddCard(Thumbnails.Row(title, index => captions[index],
             info ?? T("屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边，上次位置是上次拖到的地方。"),
             new[] { T("屏幕上方"), T("跟随鼠标"), T("上次位置") },

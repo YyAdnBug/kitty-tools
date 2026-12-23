@@ -389,7 +389,6 @@ public static partial class L10nTable
             "* matches any number of characters and ? matches one, so *.tmp skips all .tmp files; names only, not paths, case-insensitive. The items you right-click are always compressed; only things inside them are skipped."),
         ("还没有", "None yet"),
         ("在下面输入名字，按「添加」", "Type a name below and click “Add”"),
-        ("移除「{0}」", "Remove “{0}”"),
         ("{0}，这一条不算", "{0}; this one doesn’t count"),
         ("名字，比如 dist 或 *.tmp", "Name, like dist or *.tmp"),
         ("要跳过的名字", "Name to skip"),

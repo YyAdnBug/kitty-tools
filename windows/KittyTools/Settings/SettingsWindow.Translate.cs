@@ -383,7 +383,7 @@ internal sealed partial class SettingsWindow
     private Border ServiceRow(TranslateServiceStore store, TranslateServiceConfig service, int index, int count)
     {
         var (status, problem) = ServiceStatus(store, service);
-        var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
+        var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
         Border? statusCard = null;
         controls.Children.Add(SettingsUi.Toggle(service.Enabled, isOn =>
         {
@@ -396,13 +396,7 @@ internal sealed partial class SettingsWindow
                 SettingsUi.SetDescription(statusCard, text, bad);
             }
         }, T("启用「{0}」", TranslateKinds.DisplayName(service.Name))));
-        controls.Children.Add(new FontIcon
-        {
-            Glyph = Glyphs.ChevronRight,
-            FontSize = 12,
-            Foreground = Theme.SecondaryText(),
-            VerticalAlignment = VerticalAlignment.Center,
-        });
+        controls.Children.Add(SettingsUi.Chevron());
         // 不花钱的标「免费」（PLAN-v22 F3）：微软填了自己的 Key 走 Azure 就不标；标了时智谱默认名里的「（免费）」去掉，不说两遍
         var free = TranslateSession.ShowsFree(service.Kind, hasOwnKey: store.Secret(service) is not null);
         var card = SettingsUi.Card(

@@ -99,7 +99,7 @@ internal sealed partial class SettingsWindow
                 TouchScriptsNew();
                 ScriptLibrary.Refresh();
                 BuildPage("launcher");
-            }, T("从网上下载的脚本，第一次运行前会先给你看一眼全文。Kitty Tools 自带的大功能（保持唤醒、平滑滚动这些）是插件，在 设置 › 插件 里添加。")));
+            }, T("从网上下载的脚本，第一次运行前会先给你看一眼全文。Kitty Tools 自带的大功能（便签、提醒、保持唤醒这些）是插件，在 设置 › 插件 里添加。")));
         var from = _content.Children.Count;
 
         Button Action(string text, Action run)

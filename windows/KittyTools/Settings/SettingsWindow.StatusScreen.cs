@@ -57,7 +57,7 @@ internal sealed partial class SettingsWindow
         var isFull = presets.Count >= StatusPresets.MaxCount;
         var add = new Button { IsEnabled = !isFull };
         AutomationProperties.SetName(add, T("添加状态"));
-        ToolTipService.SetToolTip(add, T("新状态 / 恢复自带的状态"));
+        ToolTipService.SetToolTip(add, isFull ? T("最多 {0} 个状态", StatusPresets.MaxCount) : T("添加状态"));
         var addMenu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
         var newItem = new MenuFlyoutItem { Text = T("新状态") };
         newItem.Click += (_, _) =>
@@ -70,12 +70,13 @@ internal sealed partial class SettingsWindow
         var restore = new MenuFlyoutItem { Text = T("恢复自带的状态"), IsEnabled = StatusPresets.MissingBuiltIns(presets).Count > 0 };
         restore.Click += (_, _) => Persist(StatusPresets.RestoringBuiltIns(presets));
         addMenu.Items.Add(newItem);
+        addMenu.Items.Add(new MenuFlyoutSeparator());
         addMenu.Items.Add(restore);
         add.Flyout = addMenu;
         _content.Children.Add(Anchor("statusScreen.list", (FrameworkElement)SettingsUi.Section(T("状态"), null,
             settings.StatusScreenHotKeyEntersFirst
-                ? T("拖动调整顺序，点一行编辑，右键能上移、下移和删除。排在最前面的状态就是全局快捷键进入的那个。至少留一个；删掉的自带状态可以从「＋」里恢复。")
-                : T("拖动调整顺序，点一行编辑，右键能上移、下移和删除。按全局快捷键选状态时，卡片也按这个顺序排。至少留一个；删掉的自带状态可以从「＋」里恢复。"),
+                ? T("拖动调整顺序，点一行编辑。排在最前面的状态就是全局快捷键进入的那个。至少留一个；删掉的自带状态可以从「+」里恢复。")
+                : T("拖动调整顺序，点一行编辑。按全局快捷键选状态时，卡片也按这个顺序排。至少留一个；删掉的自带状态可以从「+」里恢复。"),
             ListEditBar(T("状态（拖动排序）"), add))));
         // 拖动排序、键盘 Enter / Delete / Alt + ↑↓（PLAN-v23 L1，mac StatusScreenTab 的 List .onMove / onDeleteCommand）
         var presetRows = presets.Select((_, index) => StatusPresetRow(presets, index, Persist)).ToList();

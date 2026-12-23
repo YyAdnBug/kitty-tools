@@ -478,7 +478,7 @@ internal sealed partial class SettingsWindow
 
         if (rows.Count == 0)
         {
-            _content.Children.Add(SettingsUi.Row(new TextBlock { Text = T("还没有：点右上角的「+」加一个名字"), Foreground = Theme.SecondaryText() }));
+            _content.Children.Add(SettingsUi.Row(new TextBlock { Text = T("还没有：点右上角的「+」加一个名字"), Foreground = Theme.SecondaryText() }, vertical: 8));
         }
         else
         {

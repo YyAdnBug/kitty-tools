@@ -214,9 +214,7 @@ internal sealed partial class SettingsWindow
             persist(Reminders.Updating(reminders, next));
         }, T("「{0}」开着", Reminders.DisplayTitle(reminder)));
         // 开关后面照样画 ›（PLAN-v44 复查提醒 6）：Card 有控件时不画箭头，这里自己并排放
-        var chevron = new FontIcon { Glyph = Glyphs.ChevronRight, FontSize = 12, Foreground = Theme.SecondaryText() };
-        AutomationProperties.SetAccessibilityView(chevron, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-        var trailing = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { toggle, chevron } };
+        var trailing = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Children = { toggle, SettingsUi.Chevron() } };
         var card = SettingsUi.Card(
             Reminders.DisplayTitle(reminder), Reminders.Summary(reminder, DateTime.UtcNow, TimeZoneInfo.Local, statusTitle), trailing, EditAsync,
             leading: leading);

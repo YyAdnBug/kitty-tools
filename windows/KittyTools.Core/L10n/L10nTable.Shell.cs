@@ -190,7 +190,7 @@ public static partial class L10nTable
         ("还没有程序发来过提示", "No app has sent a notice yet"),
         ("命令行", "Command Line"),
         ("上次：{0}", "Last: {0}"),
-        ("关掉的不再显示；移除的下次发来时再问。", "Sources turned off are no longer shown; removed ones are asked again next time they send."),
+        ("关掉的不再显示；右键移除，下次发来时再问。", "Sources turned off are no longer shown. Right-click to remove one; you’ll be asked again next time it sends."),
         ("怎么发", "How to Send"),
         ("title 必填；可选 body、level（info / success / warning / error）、duration（2–30 秒）、sound（1 响上面选的声音，也可以写一个声音的名字）、openUrl（点一下打开的网页）。PowerShell 里写 Start-Process 加同一个网址。",
             "title is required; optional: body, level (info / success / warning / error), duration (2–30 seconds), sound (1 plays the sound chosen above, or give a sound name), openUrl (a web page to open on click). In PowerShell, use Start-Process with the same link."),

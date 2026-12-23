@@ -17,7 +17,7 @@ namespace KittyTools;
 
 internal static class SettingsUi
 {
-    /// <summary>变灰的行、关着的功能、预览退淡的透明度（mac Style.disabledOpacity 0.35；PLAN-v44 照 mac，原来 0.55 / 0.45）。</summary>
+    /// <summary>变灰的行、关着的功能的透明度（mac Style.disabledOpacity 0.35；PLAN-v44 照 mac，原来 0.55 / 0.45）。</summary>
     public const double DisabledOpacity = 0.35;
 
     /// <summary>
@@ -72,7 +72,8 @@ internal static class SettingsUi
         }
 
         // 没有身份图标时不建那一列：空列也会吃一份 ColumnSpacing，标题就缩进去了。
-        var row = new Grid { ColumnSpacing = 14 };
+        // 行首有色块、图标时和字之间 10（mac 各种行都是 HStack(spacing: 10)）
+        var row = new Grid { ColumnSpacing = leading is null ? 14 : 10 };
         var column = 0;
         if (leading is not null)
         {
@@ -109,13 +110,7 @@ internal static class SettingsUi
         }
         else if (onClick is not null)
         {
-            // › 和正文一样大（mac chevron.forward 跟着正文字号；PLAN-v44 复查：原来 12 比正文小）
-            var chevron = new FontIcon
-            {
-                Glyph = Glyphs.ChevronRight,
-                FontSize = Theme.Size.Body,
-                Foreground = Theme.SecondaryText(),
-            };
+            var chevron = Chevron();
             Grid.SetColumn(chevron, column);
             row.Children.Add(chevron);
         }
@@ -234,14 +229,28 @@ internal static class SettingsUi
     /// </summary>
     private static void Keep(FrameworkElement element) => element.Unloaded += (_, _) => GC.KeepAlive(element);
 
-    /// <summary>标成上一行的子设置（mac 里缩进的那行）：连成一组时左边多缩 28，不再单独一张往里挪的卡。</summary>
+    /// <summary>行尾的 ›（mac chevron.forward：和正文一样大、三级字色；只是提示能推进，读屏不读）。推进行、有序列表的行、能点进去的卡共用。</summary>
+    public static FontIcon Chevron()
+    {
+        var chevron = new FontIcon
+        {
+            Glyph = Glyphs.ChevronRight,
+            FontSize = Theme.Size.Body,
+            Foreground = Theme.TertiaryText(),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetAccessibilityView(chevron, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        return chevron;
+    }
+
+    /// <summary>标成上一行的子设置（mac 里缩进的那行）：连成一组时左边多缩 24，不再单独一张往里挪的卡。</summary>
     public static void MarkChild(Border card) => ChildRows.AddOrUpdate(card, new object());
 
     /// <summary>
     /// 相邻的行连成一块（mac 设置的分组表单：一节一个圆角框、行和行之间一条细线；2026-11-17 用户：「在 mac 上是一整块区域」）。
     /// 分组标题、脚注、空隙这些不是行的东西把它们隔开；收起的不算、也不隔开。行的显隐变了（子设置跟着开关露出来）就重连一遍。
     /// 推进行（PushRow：外面一个按钮包着一张卡）也连进来（PLAN-v44，同 mac：推进行和别的行在同一个框里）。
-    /// 行间的细线从文字那一列画到右边的内边距（PLAN-v44，mac 的细线不通栏），子设置那一行再往里缩 28。
+    /// 行间的细线从文字那一列画到右边的内边距（PLAN-v44，mac 的细线不通栏），子设置那一行再往里缩 24。
     /// spacing 是 content 的 Spacing：连着的行往上挪这么多贴住上一张。
     /// </summary>
     public static void GroupCards(Panel content, double spacing)
@@ -266,7 +275,7 @@ internal static class SettingsUi
                 card.BorderThickness = new Thickness(1, first ? 1 : 0, 1, last ? 1 : 0);
                 var margin = OuterMargins.TryGetValue(outer, out var outerMargin) ? outerMargin.Value : layout.Margin;
                 outer.Margin = new Thickness(margin.Left, first ? margin.Top : -spacing, margin.Right, margin.Bottom);
-                var indent = ChildRows.TryGetValue(card, out _) ? 28 : 0;
+                var indent = ChildRows.TryGetValue(card, out _) ? 24 : 0;
                 card.Padding = new Thickness(layout.Padding.Left + indent, layout.Padding.Top, layout.Padding.Right, layout.Padding.Bottom);
                 SetSeparator(card, !last);
             }
@@ -339,6 +348,9 @@ internal static class SettingsUi
             row.CornerRadius = new CornerRadius(first ? radius : 0, first ? radius : 0, last ? radius : 0, last ? radius : 0);
             row.BorderThickness = new Thickness(1, first ? 1 : 0, 1, last ? 1 : 0);
             row.Margin = new Thickness(0);
+            // 列表的行比表单的行矮（mac OrderedList.rowHeight 36，上下各 4）；Windows 的字大一号，两行字的一行是 46
+            row.Padding = new Thickness(row.Padding.Left, 4, row.Padding.Right, 4);
+            row.MinHeight = 36;
             SetSeparator(row, !last);
         }
     }
@@ -362,12 +374,12 @@ internal static class SettingsUi
     /// <summary>
     /// 一块东西当分组框里的一行（没有标题和行尾控件的那种，mac 放在 Section 里）：同 Card 的边距和底，GroupCards 照样连进框、画行间线。
     /// </summary>
-    public static Border Row(UIElement content)
+    public static Border Row(UIElement content, double vertical = 10)
     {
         var card = new Border
         {
             Style = Theme.Style("Kitty.CardStyle"),
-            Padding = new Thickness(12, 10, 12, 10),
+            Padding = new Thickness(12, vertical, 12, vertical),
             Background = BoxBackground(),
             Child = new Grid { Children = { content } },
         };
@@ -1031,16 +1043,8 @@ internal static class SettingsUi
             trailing.Children.Add(keys);
         }
 
-        // › 和正文一样大（mac chevron.forward 跟着正文字号）
-        trailing.Children.Add(new FontIcon { Glyph = Glyphs.ChevronRight, FontSize = Theme.Size.Body, Foreground = Theme.TertiaryText(),
-            VerticalAlignment = VerticalAlignment.Center });
+        trailing.Children.Add(Chevron());
         var card = Card(title, detail, trailing, tag: tag, leading: leading);
-        // 色块和字之间 10（mac HStack(spacing: 10)；别的行没有色块，照旧 14）
-        if (card.Child is Grid grid)
-        {
-            grid.ColumnSpacing = 10;
-        }
-
         var button = new Button
         {
             Content = card,

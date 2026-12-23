@@ -243,13 +243,13 @@ internal sealed partial class SettingsWindow
                     table.Children.Add(CommandLine(GroupTitle(title)));
                     var example = new Button { Content = T("用例子新建") };
                     example.Click += (_, _) => NewScriptExample();
-                    var emptyMine = new Grid();
-                    emptyMine.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                    emptyMine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                    emptyMine.Children.Add(new TextBlock { Text = T("还没有自己的脚本"), Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
+                    var exampleRow = new Grid();
+                    exampleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    exampleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    exampleRow.Children.Add(new TextBlock { Text = T("还没有自己的脚本"), Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
                     Grid.SetColumn(example, 1);
-                    emptyMine.Children.Add(example);
-                    table.Children.Add(CommandLine(emptyMine));
+                    exampleRow.Children.Add(example);
+                    table.Children.Add(CommandLine(exampleRow));
                     continue;
                 }
 
@@ -693,11 +693,14 @@ internal sealed partial class SettingsWindow
             {
                 box.BorderBrush = Theme.Caution();
                 ToolTipService.SetToolTip(box, T("和别的命令、网页搜索的关键词或应用别名撞了"));
+                // 橙框读屏看不见（mac accessibilityValue）
+                AutomationProperties.SetHelpText(box, T("和别的命令、网页搜索的关键词或应用别名撞了"));
             }
             else
             {
                 box.ClearValue(Control.BorderBrushProperty);
                 ToolTipService.SetToolTip(box, null);
+                AutomationProperties.SetHelpText(box, string.Empty);
             }
         }
 

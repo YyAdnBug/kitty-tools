@@ -73,7 +73,7 @@ internal sealed partial class SettingsWindow
 
         // 空着时框里一行次要字（mac 列表里的那一行）
         _content.Children.Add(rows.Count == 0
-            ? (UIElement)SettingsUi.Row(new TextBlock { Text = T("没有停用快捷键的应用"), Foreground = Theme.SecondaryText() })
+            ? (UIElement)SettingsUi.Row(new TextBlock { Text = T("没有停用快捷键的应用"), Foreground = Theme.SecondaryText() }, vertical: 8)
             : ReorderableList(rows, listName, null));
 
         void Add(string exePath)
