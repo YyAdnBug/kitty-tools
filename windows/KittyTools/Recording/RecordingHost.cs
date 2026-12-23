@@ -195,7 +195,7 @@ internal static class RecordingHost
     }
 
     /// <summary>录的那一块（屏幕物理像素）：录完最后一帧从那儿飞到角落（ScreenshotCard.LandAsync）。</summary>
-    private static PixelBounds _landsFrom;
+    private static PixelBounds _region;
 
     private static void Start(PixelBounds region, IntPtr window)
     {
@@ -204,7 +204,7 @@ internal static class RecordingHost
             return;
         }
 
-        _landsFrom = region;
+        _region = region;
         // 提醒的长提示音别录进去（PLAN-v16 E2）
         ReminderSound.Stop();
         var settings = SettingsService.Current;
@@ -475,7 +475,7 @@ internal static class RecordingHost
     private static async void Saved(string path, string? reason, bool microphoneLost, string clock)
     {
         Log.Info($"record.saved {Path.GetFileName(path)}");
-        var flew = await ScreenshotCard.LandAsync(path, Core.ShotKind.Video, _landsFrom);
+        var flew = await ScreenshotCard.LandAsync(path, Core.ShotKind.Video, _region);
         // 不再自己弹资源管理器（mac 也不弹，PLAN-v8 H14）：提示上给「在资源管理器中显示」「打开」。
         var (title, detail, warning) = RecorderRules.ResultText(true, Path.GetFileName(path), reason, microphoneLost, clock);
         if (!flew || warning)
