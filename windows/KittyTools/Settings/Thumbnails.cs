@@ -8,6 +8,7 @@
 // NoteSize、PanelStyle、StatusLook、StatusPower、ReminderAlert）。
 using System.Numerics;
 using KittyTools.Infrastructure;
+using KittyTools.Ui;
 using Microsoft.UI;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Text;

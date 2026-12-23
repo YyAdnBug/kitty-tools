@@ -504,7 +504,7 @@ internal sealed partial class SettingsWindow
     {
         Text = text,
         TextWrapping = TextWrapping.Wrap,
-        FontSize = secondary ? 12 : 13,
+        FontSize = secondary ? Theme.Size.Caption : Theme.Size.Body,
         Foreground = secondary ? Theme.SecondaryText() : Theme.PrimaryText(),
         IsTextSelectionEnabled = true,
     };

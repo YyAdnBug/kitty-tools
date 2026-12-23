@@ -295,65 +295,20 @@ internal sealed partial class SettingsWindow
         var titleRow = DetailRow(T("标题"), title, info: T("到点时那条提示、全屏和状态屏上写的就是这一行。"));
         var noteRow = DetailRow(T("说明"), detail, info: T("写在标题下面一行，字小一点。"));
 
-        // 图标格子（同状态屏）：「无」+ 28 个表情 +「动画表情」（R107）+「系统表情」（PLAN-v16 E1）。
-        var iconButtons = new List<(string Id, Button Button)>();
-        // 「动画表情」「系统表情」两格画的是选着的那个：选中一变就重画（R107 审查）
-        var cellRefreshers = new List<Action>();
         // 选了图标也要存：Refresh 在下面才建好，先挂一个空的，建好后换成它；「提醒方式」那几张大卡上画着这条的图标，跟着重画
         Action changed = static () => { };
         Action redrawAlerts = static () => { };
-        var icons = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, MaximumRowsOrColumns = 7, ItemWidth = 44, ItemHeight = 44 };
-        var (iconRow, showPreview) = IconPicker(icons);
+        var icons = IconPicker(() => draft.Symbol, dark);
         void SelectIcon(string id)
         {
             draft.Symbol = id;
             headerIcon.Content = id.Length > 0 ? StatusEmoji.Still(id, 40, dark) : KindTile.Create("reminders", FeatureIcons.Reminders, 40);
-            showPreview(id);
+            icons.Show(id);
             redrawAlerts();
             changed();
-            foreach (var refresh in cellRefreshers)
-            {
-                refresh();
-            }
-
-            foreach (var (value, button) in iconButtons)
-            {
-                button.BorderBrush = new SolidColorBrush(EmojiChoice.Selected(value, id) ? Theme.AccentColor : Colors.Transparent);
-            }
         }
 
-        foreach (var id in new[] { string.Empty }.Concat(StatusEmojiCatalog.Choices.Select(choice => choice.Id)))
-        {
-            var button = new Button
-            {
-                Width = 40,
-                Height = 40,
-                Padding = new Thickness(4),
-                BorderThickness = new Thickness(2),
-                Content = id.Length == 0
-                    ? new TextBlock { Text = T("无"), FontSize = Theme.Size.Caption, HorizontalAlignment = HorizontalAlignment.Center }
-                    : StatusEmoji.Still(id, 28, dark),
-            };
-            AutomationProperties.SetName(button, id.Length == 0 ? T("不要图标") : T("图标：{0}", StatusEmojiCatalog.Name(id)));
-            var captured = id;
-            button.Click += (_, _) => SelectIcon(captured);
-            iconButtons.Add((id, button));
-            icons.Children.Add(button);
-        }
-
-        // 倒数第二格「动画表情」（R107）：动画表情包里挑，第一次用到时下载
-        if (AnimatedEmojiPicker.Create(() => draft.Symbol, SelectIcon, dark) is { } animatedEmoji)
-        {
-            iconButtons.Add((AnimatedEmojiPicker.Key, animatedEmoji.Button));
-            cellRefreshers.Add(animatedEmoji.Refresh);
-            icons.Children.Add(animatedEmoji.Button);
-        }
-
-        // 最后一格「系统表情」：从系统的表情面板挑任意一个（PLAN-v16 E1）
-        var otherEmoji = EmojiChoice.Create(() => draft.Symbol, SelectIcon);
-        iconButtons.Add((EmojiChoice.Key, otherEmoji.Button));
-        cellRefreshers.Add(otherEmoji.Refresh);
-        icons.Children.Add(otherEmoji.Button);
+        icons.Picked = SelectIcon;
 
         // 时间（REVIEW R101，mac ScheduleSection）：重复 = 一次 / 每天 / 工作日 / 每周 / 每月 / 每隔一阵；存的照旧是四种，每天、工作日是勾满 / 勾一到五的每周。
         // 时刻精确到分钟（mac 的选择器只到分钟、没有 5 分钟一档；同步来的 9:03 原样显示、不被改，PLAN-v44 复查提醒 5）
@@ -603,7 +558,7 @@ internal sealed partial class SettingsWindow
         int CustomNag() => double.IsNaN(nagCustom.Value) ? 2 : Math.Clamp((int)Math.Round(nagCustom.Value), 1, Reminders.MaxNag);
 
         // 照 mac 的分组：标题、说明、图标一节（页脚是字数上限）｜ 时间 ｜ 提醒方式 ｜ 声音和催促 ｜ 删除
-        AddDetailSection(null, titleRow, noteRow, iconRow, SettingsUi.Footnote(T("标题最多 {0} 个字，说明最多 {1} 个字。", Reminders.MaxTitle, Reminders.MaxDetail)));
+        AddDetailSection(null, titleRow, noteRow, icons.View, SettingsUi.Footnote(T("标题最多 {0} 个字，说明最多 {1} 个字。", Reminders.MaxTitle, Reminders.MaxDetail)));
         // 先交出标题、说明、图标，下面三节一批一批排（PLAN-v53，mac LaterSections：日期时刻选择器、大卡和图标格子挤在同一帧里要卡一下）
         Later(() => AddDetailSection(T("时间"), kindRow, monthDayRow, everyRow, daysRow, allDayRow, timeRow, untilRow, timeNote));
         var alertRows = new List<UIElement> { alert.View };

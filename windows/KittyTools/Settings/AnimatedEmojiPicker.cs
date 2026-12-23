@@ -42,33 +42,21 @@ internal static class AnimatedEmojiPicker
     /// 格子里那一格：挑过动画表情包里的画它的静止画面（没下好是系统样子），没挑过是一个闪光；picked 收到挑好的值。Refresh：选中变了
     /// （挑了别的格子）时调，这一格跟着换（同 mac animatedCell，R107 审查）。对照表读不出来时整格没有（null）。
     /// </summary>
-    public static (Button Button, Action Refresh)? Create(Func<string> current, Action<string> picked, bool dark)
+    public static (Button Button, Action Refresh)? Create(Func<string> current, Action<string> picked)
     {
         if (EmojiPack.Catalog is not { } catalog)
         {
             return null;
         }
 
-        var button = new Button
-        {
-            Width = 40,
-            Height = 40,
-            Padding = new Thickness(4),
-            BorderThickness = new Thickness(2),
-        };
+        var button = EmojiChoice.Cell();
         void Show()
         {
             var symbol = StatusEmoji.Canonical(current());
+            // 没挑过是一个单色的闪光（Segoe UI Symbol 的字，同浮层底下那排分类）
             button.Content = IsPack(symbol)
-                ? StatusEmoji.Still(symbol, 28, dark)
-                : new TextBlock
-                {
-                    Text = "✨",
-                    FontFamily = new FontFamily("Segoe UI Emoji"),
-                    FontSize = 16,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
-                };
+                ? StatusEmoji.Still(symbol, EmojiChoice.CellSize - 10, dark: false)
+                : new FontIcon { Glyph = "\u2728", FontFamily = new FontFamily("Segoe UI Symbol"), FontSize = 16, Foreground = Theme.SecondaryText() };
             AutomationProperties.SetName(button, IsPack(symbol) ? T("动画表情：{0}", StatusEmoji.Name(symbol)) : T("动画表情"));
         }
 
@@ -95,13 +83,13 @@ internal static class AnimatedEmojiPicker
         var current = StatusEmoji.Canonical(selection);
         var settings = SettingsService.Current;
         var recent = EmojiPackCatalog.ParseRecent(settings.EmojiPackRecent);
-        var search = new TextBox { PlaceholderText = T("搜索"), Margin = new Thickness(12, 12, 12, 8) };
+        var search = new TextBox { PlaceholderText = T("搜索"), Margin = new Thickness(12) };
         AutomationProperties.SetName(search, T("搜索动画表情"));
         var sections = new StackPanel { Spacing = 14, Margin = new Thickness(12, 0, 12, 8) };
         var results = new StackPanel { Margin = new Thickness(12, 0, 12, 8), Visibility = Visibility.Collapsed };
         var content = new StackPanel { Children = { sections, results } };
         var scroll = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        var bar = new Grid { Height = 40, Margin = new Thickness(8, 0, 8, 0) };
+        var bar = new Grid { Height = 44, Margin = new Thickness(8, 0, 8, 0) };
         var root = new Grid { Width = 332, Height = 440 };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -173,10 +161,10 @@ internal static class AnimatedEmojiPicker
             var title = T(EmojiPackCatalog.Categories.First(item => item.Id == id).Title);  // 分类名存中文、显示时 T
             var category = new Button
             {
-                Width = 32,
-                Height = 32,
+                Width = 30,
+                Height = 30,
                 Padding = new Thickness(0),
-                CornerRadius = new CornerRadius(16),
+                CornerRadius = new CornerRadius(15),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Background = new SolidColorBrush(Colors.Transparent),
                 BorderThickness = new Thickness(0),
@@ -334,24 +322,21 @@ internal static class AnimatedEmojiPicker
             Height = Cell,
             Padding = new Thickness(0),
             BorderThickness = new Thickness(2),
-            BorderBrush = new SolidColorBrush(selected ? Theme.AccentColor : Colors.Transparent),
-            Background = new SolidColorBrush(Colors.Transparent),
+            CornerRadius = new CornerRadius(8),
             Content = new TextBlock
             {
                 Text = entry.Glyph,
                 FontFamily = new FontFamily("Segoe UI Emoji"),
-                FontSize = 28,
+                FontSize = Theme.Size.Figure,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 IsHitTestVisible = false,
             },
         };
+        // 指上去一块中性底（mac hovered：.quaternary）
+        EmojiChoice.Frame(button, new SolidColorBrush(Colors.Transparent), Theme.Brush("Kitty.Fill.Selected", Theme.Argb(18, 0, 0, 0)));
+        EmojiChoice.Ring(button, selected);
         AutomationProperties.SetName(button, entry.DisplayName);
-        if (selected)
-        {
-            AutomationProperties.SetItemStatus(button, Core.L10n.Id("statusEmoji.chosen", "已选"));
-        }
-
         ToolTipService.SetToolTip(button, entry.DisplayName);
         button.Click += (_, _) => choose(entry);
         return button;

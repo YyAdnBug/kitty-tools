@@ -100,10 +100,13 @@ internal static class StatusEmoji
             Width = side,
             Height = side,
             CornerRadius = new CornerRadius(side * 0.225),
-            Background = new SolidColorBrush(ColorHelper.FromArgb(255, 224, 224, 224)),
+            Background = new SolidColorBrush(Plate),
             Child = image,
         };
     }
+
+    /// <summary>垫的那块浅底（mac plateWhite 0.88）。</summary>
+    public static Windows.UI.Color Plate => ColorHelper.FromArgb(255, 224, 224, 224);
 
     /// <summary>告示上的表情：animated 时播帧图集，否则（动画关着、减弱动态效果、预览）是静止画面。</summary>
     public static FrameworkElement Create(string symbol, double side, bool animated)

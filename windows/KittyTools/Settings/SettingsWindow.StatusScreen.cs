@@ -239,67 +239,21 @@ internal sealed partial class SettingsWindow
         var ends = DetailChoice(T("自动结束"), string.Empty, StatusPresets.AutoEndChoices.Select(StatusPresets.AutoEndTitle).ToArray(),
             Math.Max(0, Array.IndexOf(StatusPresets.AutoEndChoices, draft.AutoEndMinutes)), radios: true, info: T("过了这么久自己退出状态屏，不用按住 Esc。"));
 
-        // 图标格子：第一格「无」，后面 28 个表情的静止画面，再是「动画表情」「系统表情」，选中的外面一圈强调色；左边大预览一直播动画（G9）。
-        var icons = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, MaximumRowsOrColumns = 7, ItemWidth = 44, ItemHeight = 44 };
-        var (iconRow, showPreview) = IconPicker(icons);
-        var iconButtons = new List<(string Id, Button Button)>();
-        // 「动画表情」「系统表情」两格画的是选着的那个：选中一变就重画（R107 审查）
-        var cellRefreshers = new List<Action>();
+        var icons = IconPicker(() => draft.Symbol, dark);
         void SelectIcon(string id)
         {
             draft.Symbol = id;
             headerIcon.Content = id.Length > 0 ? StatusEmoji.Still(id, 40, dark) : KindTile.Create("statusScreen", "\uE8E4", 40);
-            showPreview(id);
+            icons.Show(id);
             redrawStyles();
-            foreach (var refresh in cellRefreshers)
-            {
-                refresh();
-            }
-
-            foreach (var (value, button) in iconButtons)
-            {
-                button.BorderBrush = EmojiChoice.Selected(value, id) ? new SolidColorBrush(Theme.AccentColor) : new SolidColorBrush(Colors.Transparent);
-            }
-
             Refresh();
         }
 
-        // 按钮的 lambda 调 SelectIcon → Refresh，Refresh 用到的控件都在上面建好了（不然编译器判 CS0165）。
-        foreach (var id in new[] { string.Empty }.Concat(StatusEmojiCatalog.Choices.Select(choice => choice.Id)))
-        {
-            var button = new Button
-            {
-                Width = 40,
-                Height = 40,
-                Padding = new Thickness(4),
-                BorderThickness = new Thickness(2),
-                Content = id.Length == 0
-                    ? new TextBlock { Text = T("无"), FontSize = Theme.Size.Caption, HorizontalAlignment = HorizontalAlignment.Center }
-                    : StatusEmoji.Still(id, 28, dark),
-            };
-            AutomationProperties.SetName(button, id.Length == 0 ? T("不要图标") : T("图标：{0}", StatusEmojiCatalog.Name(id)));
-            var captured = id;
-            button.Click += (_, _) => SelectIcon(captured);
-            iconButtons.Add((id, button));
-            icons.Children.Add(button);
-        }
-
-        // 倒数第二格「动画表情」（R107）：动画表情包里挑，第一次用到时下载
-        if (AnimatedEmojiPicker.Create(() => draft.Symbol, SelectIcon, dark) is { } animatedEmoji)
-        {
-            iconButtons.Add((AnimatedEmojiPicker.Key, animatedEmoji.Button));
-            cellRefreshers.Add(animatedEmoji.Refresh);
-            icons.Children.Add(animatedEmoji.Button);
-        }
-
-        // 最后一格「系统表情」：从系统的表情面板挑任意一个（PLAN-v16 E1）
-        var otherEmoji = EmojiChoice.Create(() => draft.Symbol, SelectIcon);
-        iconButtons.Add((EmojiChoice.Key, otherEmoji.Button));
-        cellRefreshers.Add(otherEmoji.Refresh);
-        icons.Children.Add(otherEmoji.Button);
+        // 到这里才挂：SelectIcon → Refresh 用到的控件都在上面建好了（不然编译器判 CS0165）
+        icons.Picked = SelectIcon;
 
         // 照 mac 的分组（PLAN-v44 复查截图 9）：都没有组名——标题、说明、图标 ｜ 样式、两个开关、预览 ｜ 电源、自动结束 ｜ 删除
-        AddDetailSection(null, titleRow, noteRow, iconRow, SettingsUi.Footnote(T("标题最多 {0} 个字，说明最多 {1} 个字。", StatusPresets.MaxTitle, StatusPresets.MaxDetail)));
+        AddDetailSection(null, titleRow, noteRow, icons.View, SettingsUi.Footnote(T("标题最多 {0} 个字，说明最多 {1} 个字。", StatusPresets.MaxTitle, StatusPresets.MaxDetail)));
         AddDetailSection(null, styles.View, blocksRow, showsTimeRow, SettingsUi.Row(previewHost));
         AddDetailSection(null, powers.View, ends.View,
             SettingsUi.Footnote(T("电源只管闲置的时候：屏幕锁定后照常熄灭，合上盖子照样睡眠。屏幕常亮时电脑也不睡眠。")));

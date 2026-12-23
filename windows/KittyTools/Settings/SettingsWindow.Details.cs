@@ -10,6 +10,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 namespace KittyTools;
 
@@ -156,20 +157,21 @@ internal sealed partial class SettingsWindow
     /// <summary>
     /// 「图标」那一行（REVIEW G9，mac SymbolGrid + EmojiPreview）：名字在左上（同别的行），格子靠右，中间那一大块里居中放选中表情的大预览
     /// （120 见方，一直播动画，减弱动态效果时静止）和它的名字；没选图标时中间空着（mac 同样不画色块）。
-    /// 返回这一行（在详情页第一节里，同标题、说明一个框）和换预览的方法（选了别的图标时调）。
+    /// 格子一行 7 个、隔 4：「无」、28 个自带的表情（静止画面）、「动画表情」（动画表情包里挑，第一次用到时下载）、「系统表情」（系统的表情面板里挑任意一个）。
+    /// current：这一条现在的图标（那两格画的是选着的那个）。
     /// </summary>
-    private static (Border Row, Action<string> Show) IconPicker(Panel grid)
+    private static IconChoice IconPicker(Func<string> current, bool dark)
     {
+        IconChoice? choice = null;
+        void Pick(string id) => choice?.Picked?.Invoke(id);
         var preview = new ContentControl { Width = 120, Height = 120, IsTabStop = false };
         // 预览下面那行字（R107，mac EmojiPreview）：自带的、动画表情写名字，系统表情写「系统表情」，没选图标时空着
         var caption = new TextBlock
         {
-            FontSize = Theme.Size.Caption,
             Foreground = Theme.SecondaryText(),
             HorizontalAlignment = HorizontalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
-            MaxWidth = 120,
         };
         var column = new StackPanel
         {
@@ -179,8 +181,50 @@ internal sealed partial class SettingsWindow
             Children = { preview, caption },
         };
         AutomationProperties.SetAccessibilityView(column, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        // 选中那一圈和格子之间的缝往外露：最右一格自己的右边贴着别的行的控件右边线（mac padding(.trailing, -ring)）
+        var grid = new VariableSizedWrapGrid
+        {
+            Orientation = Orientation.Horizontal,
+            MaximumRowsOrColumns = 7,
+            ItemWidth = EmojiChoice.CellSize + 4,
+            ItemHeight = EmojiChoice.CellSize + 4,
+            Margin = new Thickness(0, 0, -6, -4),
+            VerticalAlignment = VerticalAlignment.Top,
+        };
         AutomationProperties.SetName(grid, T("图标"));
-        grid.VerticalAlignment = VerticalAlignment.Top;
+        var cells = new List<(string Key, Button Button)>();
+        var refreshers = new List<Action>();
+        void Add(string key, Button button)
+        {
+            cells.Add((key, button));
+            grid.Children.Add(button);
+        }
+
+        var none = new TextBlock { Text = T("无"), FontSize = Theme.Size.Caption };
+        foreach (var id in StatusEmojiCatalog.Choices.Select(emoji => emoji.Id).Prepend(string.Empty))
+        {
+            // 「无」的英文比格子宽，缩到放得下；深色外观下颜色很深的那两个表情（开会、黑猫）整格换成浅底
+            var button = EmojiChoice.Cell(
+                id.Length == 0
+                    ? new Viewbox { StretchDirection = StretchDirection.DownOnly, MaxWidth = 24, Child = none }
+                    : StatusEmoji.Still(id, EmojiChoice.CellSize - 10, dark: false),
+                StatusEmojiCatalog.NeedsPlate(id, dark) ? new SolidColorBrush(StatusEmoji.Plate) : null);
+            AutomationProperties.SetName(button, id.Length == 0 ? T("不要图标") : T("图标：{0}", StatusEmojiCatalog.Name(id)));
+            ToolTipService.SetToolTip(button, id.Length == 0 ? T("不要图标") : StatusEmojiCatalog.Name(id) ?? id);
+            button.Click += (_, _) => Pick(id);
+            Add(id, button);
+        }
+
+        if (AnimatedEmojiPicker.Create(current, Pick) is { } animated)
+        {
+            Add(AnimatedEmojiPicker.Key, animated.Button);
+            refreshers.Add(animated.Refresh);
+        }
+
+        var other = EmojiChoice.Create(current, Pick);
+        Add(EmojiChoice.Key, other.Button);
+        refreshers.Add(other.Refresh);
+
         var label = new TextBlock { Text = T("图标"), VerticalAlignment = VerticalAlignment.Top };
         var line = new Grid { ColumnSpacing = 12 };
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -191,13 +235,38 @@ internal sealed partial class SettingsWindow
         line.Children.Add(column);
         Grid.SetColumn(grid, 2);
         line.Children.Add(grid);
-        return (SettingsUi.Row(line), id =>
+        choice = new IconChoice
         {
-            preview.Content = id.Length > 0 ? StatusEmoji.Create(id, 120, animated: !Motion.Reduced) : null;
-            caption.Text = id.Length == 0 ? string.Empty
-                : StatusEmojiCatalog.IsPackSymbol(id) ? EmojiPack.Catalog?.Caption(id) ?? T("动画表情")
-                : StatusEmojiCatalog.Name(id) ?? (StatusEmojiCatalog.IsCustom(id) ? T("系统表情") : string.Empty);
-        });
+            View = SettingsUi.Row(line),
+            Show = id =>
+            {
+                preview.Content = id.Length > 0 ? StatusEmoji.Create(id, 120, animated: !Motion.Reduced) : null;
+                caption.Text = id.Length == 0 ? string.Empty
+                    : StatusEmojiCatalog.IsPackSymbol(id) ? EmojiPack.Catalog?.Caption(id) ?? T("动画表情")
+                    : StatusEmojiCatalog.Name(id) ?? (StatusEmojiCatalog.IsCustom(id) ? T("系统表情") : string.Empty);
+                none.Foreground = id.Length == 0 ? Theme.PrimaryText() : Theme.SecondaryText();
+                foreach (var refresh in refreshers)
+                {
+                    refresh();
+                }
+
+                foreach (var (key, button) in cells)
+                {
+                    EmojiChoice.Ring(button, EmojiChoice.Selected(key, id));
+                }
+            },
+        };
+        return choice;
+    }
+
+    /// <summary>「图标」那一行：View 是这一行（在详情页第一节里，同标题、说明一个框）；挑了一格叫 Picked；Show 换成选中这一个（圈、大预览）。</summary>
+    private sealed class IconChoice
+    {
+        public required Border View { get; init; }
+
+        public required Action<string> Show { get; init; }
+
+        public Action<string>? Picked { get; set; }
     }
 
     /// <summary>

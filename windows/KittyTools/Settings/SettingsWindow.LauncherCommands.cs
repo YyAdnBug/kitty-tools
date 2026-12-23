@@ -590,7 +590,7 @@ internal sealed partial class SettingsWindow
         if (icon is ScriptIcon.Emoji emoji)
         {
             slot.Children.Clear();
-            slot.Children.Add(new TextBlock { Text = emoji.Text, FontSize = 15, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+            slot.Children.Add(new TextBlock { Text = emoji.Text, FontSize = 20 * 0.8, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
         }
 
         var images = new[] { script.Icon, script.IconDark }.OfType<ScriptIcon.Image>().Select(image => image.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
