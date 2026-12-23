@@ -23,6 +23,8 @@ public static partial class L10nTable
         ("Notes", Notes()),
         // PLAN-v40（块 2，剪贴板的转换、粘贴队列、暂停记录 ▸）
         ("Clip", Clip()),
+        // PLAN-v57（顶部胶囊的文件暂存、间隔提醒、便签）
+        ("Island", Island()),
     ];
 
     internal static Dictionary<string, string> Build()

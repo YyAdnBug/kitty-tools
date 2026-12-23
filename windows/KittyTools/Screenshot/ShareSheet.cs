@@ -70,7 +70,10 @@ internal static class ShareSheet
             var files = new List<IStorageItem>();
             foreach (var path in paths)
             {
-                files.Add(await StorageFile.GetFileFromPathAsync(path));
+                // 文件暂存里可以是文件夹（PLAN-v57）；看是不是文件夹要碰盘，放后台
+                files.Add(await Task.Run(() => Directory.Exists(path))
+                    ? await StorageFolder.GetFolderFromPathAsync(path)
+                    : await StorageFile.GetFileFromPathAsync(path));
             }
 
             request.Data.Properties.Title = files.Count == 1 ? files[0].Name : T("{0} 个文件", files.Count);

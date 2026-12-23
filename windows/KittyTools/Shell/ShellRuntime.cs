@@ -1873,6 +1873,11 @@ internal sealed class ShellRuntime
             // 提示、顶部胶囊：系统挪这扇工具窗不一定挪对，1 秒、3 秒后各按现在的屏重摆（PLAN-v45 R246，mac issue #84）
             NoticeHost.DisplaysChanged();
         }
+        else if (msg == 0x001A /* WM_SETTINGCHANGE */ && wParam.Value == 0x1043 /* SPI_SETCLIENTAREAANIMATION */)
+        {
+            // 系统设置 › 辅助功能 › 视觉效果「动画效果」拨了：马上跟上（以前要开一次设置窗才重读，PLAN-v57 R323）
+            Motion.Refresh();
+        }
         else if (msg == 0x001A /* WM_SETTINGCHANGE */ && wParam.Value == 0x002F /* SPI_SETWORKAREA */)
         {
             // 任务栏挪了、自动隐藏开关了：工作区变了，那叠贴着它的边重摆；提示、顶部胶囊同样重摆（PLAN-v45 R246）

@@ -291,6 +291,7 @@ internal static partial class UiSnapshotProbe
             NoticeHost.EndActivity("probe-record");
             (SettingsService.Current.CapsuleRecording, SettingsService.Current.CapsuleNowPlaying) = capsule;
             await Task.Delay(300);
+            await SaveShelfAsync(directory);
             SettingsService.Current.NoticePosition = position;
 
             // 2026-12-08：两条控制条的宽跟着内容走、换态时右边线不动；悬停展开的提示压在录音条上面。

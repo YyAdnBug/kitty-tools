@@ -5,9 +5,13 @@
 // Reminders/ReminderCenter.swift（一小时以内倒数、推后 5 分钟）。用在 Shell/NoticeActivities.cs、Shell/NowPlayingHost.cs、Reminders/ReminderCenter.Countdown.cs。
 namespace KittyTools.Core;
 
-/// <summary>活动的类别，也是先后：后面的先露（mac Island.Activity.Kind 里 Windows 做的这三样，录制 &gt; 提醒倒数 &gt; 正在播放）。</summary>
+/// <summary>
+/// 活动的类别，也是先后：后面的先露（mac Island.Activity.Kind 里 Windows 做的这几样，录制 &gt; 提醒倒数 &gt; 正在播放；
+/// 文件暂存排最后：mac 平时没有记号、点刘海看，Windows 没有那一张，挂在胶囊上但谁都比它要紧，PLAN-v57 §2）。
+/// </summary>
 public enum CapsuleActivityKind
 {
+    Shelf,
     Media,
     Reminder,
     Record,

@@ -83,6 +83,9 @@ internal static class Glyphs
     public const string Volume = "\uE767";
     public const string Folder = "\uE8B7";
 
+    /// <summary>文件暂存（mac tray；收纳盒，便签那叠的归档菜单也用这个字形）。</summary>
+    public const string Shelf = "\uE7B8";
+
     /// <summary>转成 GIF（mac photo.stack，一叠照片；PLAN-v42 待核字形）。</summary>
     public const string Gif = "\uE8B9";
 

@@ -1254,7 +1254,15 @@ internal sealed unsafe partial class NoticeHost
         var moved = position.X != stage.X || position.Y != stage.Y || size.Width != stage.Width || size.Height != stage.Height;
         if (moved)
         {
-            _window.AppWindow.MoveAndResize(new RectInt32(stage.X, stage.Y, stage.Width, stage.Height));
+            var target = new RectInt32(stage.X, stage.Y, stage.Width, stage.Height);
+            _window.AppWindow.MoveAndResize(target);
+            // 挪到缩放不同的屏上，第一次会碰上 WM_DPICHANGED，大小被按两块屏的缩放比改掉；这时已经在这块屏上了，
+            // 再摆一次不再变（同 ClotheslineCard.PlaceAgain，PLAN-v57 R324：挂着的提醒换屏后错位）
+            (position, size) = (_window.AppWindow.Position, _window.AppWindow.Size);
+            if (position.X != stage.X || position.Y != stage.Y || size.Width != stage.Width || size.Height != stage.Height)
+            {
+                _window.AppWindow.MoveAndResize(target);
+            }
         }
 
         var old = _cardRect;
@@ -1278,6 +1286,11 @@ internal sealed unsafe partial class NoticeHost
         if (spring is { } motion)
         {
             Settle(motion.Duration);
+        }
+        else if (moved && _onScreen)
+        {
+            // 露着换了屏：RasterizationScale 要等 XAML 收到新的缩放才变，这会儿按旧缩放算点击范围会裁歪（R324），晚一点再收
+            Settle(0.1);
         }
         else
         {
@@ -1753,6 +1766,12 @@ internal sealed unsafe partial class NoticeHost
 
     private void HoverEnd()
     {
+        // 文件暂存正接着文件、菜单开着、正往外拖：不按指针算离开（PLAN-v57 R321）
+        if (_shelfHeld)
+        {
+            return;
+        }
+
         _hovered = false;
         // 鼠标在上面时排着的那条：现在原样换上（「全屏时藏起来」没换上的，手上这条照常合上、接着走时间）
         if (_pending is { } pending)
@@ -2109,6 +2128,7 @@ internal sealed unsafe partial class NoticeHost
     {
         _hideTimer.Stop();
         _follow.Stop();
+        ForgetShelf();
         // 顶部胶囊上还有活动（PLAN-v34）：不收窗口，原地换回胶囊
         if (FallBackToWings())
         {
