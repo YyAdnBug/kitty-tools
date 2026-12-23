@@ -241,6 +241,8 @@ internal static class LauncherActions
         items.Add(Item(new(Shortcuts, "快捷键速查表", "Keyboard Shortcuts", Glyphs.Keyboard, "shortcut")));
         items.Add(Item(new(About, "关于 Kitty Tools", "About Kitty Tools", Glyphs.Info, "general")));
         items.Add(Item(new(Update, "检查更新", "Check for Updates", Glyphs.Update, "general"),
+            // 行上没有悬停说明：原地换不了的原因写在副标题里
+            subtitle: UpdateService.OfferedVersion is null ? "Kitty Tools" : AutoUpdater.Obstacle ?? "Kitty Tools",
             display: UpdateService.OfferedVersion is { } available ? UpdateTitle(available) : null));
         items.Add(Item(new(Quit, "退出 Kitty Tools", "Quit Kitty Tools", Glyphs.Shutdown, "general"), priority: 1));
         return items;
