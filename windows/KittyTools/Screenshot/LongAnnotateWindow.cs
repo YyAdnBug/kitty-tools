@@ -364,9 +364,15 @@ internal sealed partial class LongAnnotateWindow
     /// <summary>截图功能关掉时收起（mac applyFeatures）。</summary>
     internal static void CloseIfOpen() => _instance?.Close();
 
-    /// <summary>关掉：先藏再关，整块屏的窗口直接关会闪一帧。</summary>
+    /// <summary>关掉：先藏再关，整块屏的窗口直接关会闪一帧。关过的不再关（另存为先收了窗口）。</summary>
     private void Close()
     {
+        if (_closed)
+        {
+            return;
+        }
+
+        _closed = true;
         WindowReveal.HideNow(_window);
         _window.Close();
     }
@@ -1060,11 +1066,22 @@ internal sealed partial class LongAnnotateWindow
 
         SetBusy(true);
         var png = await ComposeAsync();
+        var (at, size) = (_window.AppWindow.Position, _window.AppWindow.Size);
+        if (png is not null && saveAs && _historyId is not null)
+        {
+            // 窗口盖着整块屏：先回写历史、收掉，再问存哪儿（mac emit），存盘框不浮在压暗的屏幕上；点了取消，改动在历史那一条里。
+            // 没有那一条的（历史关着）照旧开着问：取消了还能接着标，收掉就全没了
+            WriteBack(png, null);
+            Close();
+        }
+
         var path = png is null
             ? null
-            : saveAs
-                ? await ScreenshotOutput.SavePngAsAsync(_window.AppWindow, png, _scale)
-                : await ScreenshotOutput.QuickSavePngAsync(png, scale: _scale);
+            : !saveAs
+                ? await ScreenshotOutput.QuickSavePngAsync(png, scale: _scale)
+                : _closed
+                    ? await ScreenshotOutput.SavePngAsAsync(new PixelBounds(at.X, at.Y, at.X + size.Width, at.Y + size.Height), png, _scale)
+                    : await ScreenshotOutput.SavePngAsAsync(_window.AppWindow, png, _scale);
         if (png is not null && path is not null)
         {
             WriteBack(png, path);
@@ -1072,8 +1089,11 @@ internal sealed partial class LongAnnotateWindow
             return;
         }
 
-        // 另存为点了取消、或者没存成（QuickSavePngAsync 自己报了原因）：留在这里接着标。
-        SetBusy(false);
+        // 另存为点了取消、或者没存成（自己报了原因）：窗口还开着就留在这里接着标。
+        if (!_closed)
+        {
+            SetBusy(false);
+        }
     }
 
     /// <summary>
@@ -1085,6 +1105,13 @@ internal sealed partial class LongAnnotateWindow
     {
         if (_historyId is not { } id || ShotHistory.Instance is not { } history)
         {
+            return;
+        }
+
+        // 窗口已经收了（另存为先收再问）：标注回写过了，只补上存到哪
+        if (_closed && savedPath is not null)
+        {
+            history.MarkSaved(id, savedPath);
             return;
         }
 

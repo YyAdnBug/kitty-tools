@@ -761,8 +761,7 @@ internal sealed partial class ScreenshotSession
         if (saveAs)
         {
             ShotFeedback.PlayShutter();
-            // 自己的窗口都收了：对话框挂在隐藏的消息窗口上
-            path = await ScreenshotOutput.SavePngAsAsync(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(HiddenWindow.Hwnd), png, scale);
+            path = await ScreenshotOutput.SavePngAsAsync(origin, png, scale);
         }
         else
         {

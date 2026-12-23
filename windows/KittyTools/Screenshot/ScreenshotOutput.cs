@@ -13,6 +13,8 @@ using KittyTools.Infrastructure;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Windows.Storage.Pickers;
 using Windows.Storage.Streams;
+using Windows.Win32;
+using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace KittyTools;
 
@@ -331,10 +333,34 @@ internal static partial class ScreenshotOutput
         => SavePngAsAsync(appWindow.Id, png, scale);
 
     /// <summary>
-    /// 另存为：对话框挂在 owner 这扇窗口上（长截图拼完时面板已经收了，挂在隐藏的消息窗口上）。
-    /// 存的是 Format 那样的，对话框只给那一种类型（PLAN-v29 S5，同 mac）。
+    /// 另存为，盖着屏幕的窗口先收了的（框选、长截图、标注窗口；mac Shell/FilePanel）：对话框归看不见的消息窗口所有。它开在主人旁边，
+    /// 先把主人挪到 near（截的那一块、标注窗口那块屏）上，不然总开在主屏左上角；关掉以后前台还给原来那个程序。
     /// </summary>
-    public static async Task<string?> SavePngAsAsync(Microsoft.UI.WindowId owner, byte[] png, double scale = 1)
+    public static async Task<string?> SavePngAsAsync(PixelBounds near, byte[] png, double scale = 1)
+    {
+        var front = Foreground.Get();
+        PlaceOwner(near);
+        var path = await SavePngAsAsync(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(HiddenWindow.Hwnd), png, scale);
+        PlaceOwner(default);
+        // 主人看不见，系统可能把前台给了钉图这些自家的窗口；已经切到别的程序的不动
+        var now = Foreground.Get();
+        if (now != front && (now == default || Foreground.IsOurs(now)))
+        {
+            Foreground.Restore(front);
+        }
+
+        return path;
+
+        static void PlaceOwner(PixelBounds at)
+            => PInvoke.SetWindowPos(
+                HiddenWindow.Hwnd, default, at.Left, at.Top, at.Width, at.Height,
+                SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
+    }
+
+    /// <summary>
+    /// 另存为：对话框挂在 owner 这扇窗口上。存的是 Format 那样的，对话框只给那一种类型（PLAN-v29 S5，同 mac）。
+    /// </summary>
+    private static async Task<string?> SavePngAsAsync(Microsoft.UI.WindowId owner, byte[] png, double scale)
     {
         try
         {
