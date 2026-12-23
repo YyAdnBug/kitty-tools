@@ -153,7 +153,7 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>指针停在胶囊上（正在播放的右边换成播放 / 暂停）。</summary>
     private bool _peeking;
 
-    /// <summary>前台全屏、「全屏时藏起来」开着：胶囊隐身着。</summary>
+    /// <summary>前台全屏、「全屏时藏起来」开着：胶囊（或进行中的提示）隐身着。</summary>
     private bool _fullScreenHidden;
 
     /// <summary>跳动条现在在不在动（换了才去开 / 停动画）。</summary>
@@ -613,6 +613,7 @@ internal sealed unsafe partial class NoticeHost
     {
         _wings = true;
         _wingsId = activity.Id;
+        Breathe(false);
         if (!ReferenceEquals(_content.Child, _wingsPanel))
         {
             _content.Child = _wingsPanel;
@@ -882,6 +883,7 @@ internal sealed unsafe partial class NoticeHost
         _generation++;
         _pending = null;
         _progress = false;
+        Breathe(false);
         _showingPin = false;
         _buttonsOut = false;
         _outside = false;
@@ -1188,6 +1190,8 @@ internal sealed unsafe partial class NoticeHost
     /// </summary>
     private bool LeaveActivityView()
     {
+        // 进行中的提示也会在全屏时隐身（UpdateProgress）
+        UnhideFromFullScreen();
         if (!_wings && _cardId is null)
         {
             return false;
@@ -1198,7 +1202,6 @@ internal sealed unsafe partial class NoticeHost
         _peeking = false;
         _scrubbing = false;
         ForgetShelf();
-        UnhideFromFullScreen();
         RestoreNoticeView();
         _tick.Stop();
         return true;
@@ -1293,7 +1296,7 @@ internal sealed unsafe partial class NoticeHost
         }
     }
 
-    /// <summary>「全屏时藏起来」开着、胶囊所在的屏上前台全屏：隐身；出了全屏再露（Core NoticeRules，同提示的口径）。</summary>
+    /// <summary>「全屏时藏起来」开着、胶囊（或进行中的提示）所在的屏上前台全屏：隐身；出了全屏再露（Core NoticeRules，同提示的口径）。</summary>
     private void FollowFullScreen()
     {
         var position = _window.AppWindow.Position;

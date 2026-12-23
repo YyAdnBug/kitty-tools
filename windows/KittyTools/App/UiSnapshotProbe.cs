@@ -256,6 +256,12 @@ internal static partial class UiSnapshotProbe
             NoticeHost.ShowProgress("正在转成 GIF", "42%", 0.42);
             await Task.Delay(900);
             await WindowShot.SaveAsync(NoticeHost.HandleForProbe, Path.Combine(directory, "island-top-progress.png"));
+            // 前导换成符号的那种，再走一格（PLAN-v57）：标题对得上的改成 42%；对不上的不动，图上不该有 99%
+            NoticeHost.ShowProgress("正在上传…", "img.example.com", double.NaN, Glyphs.Up, new NoticeAction("取消", () => { }));
+            NoticeHost.UpdateProgress("正在上传…", "img.example.com · 42%", 0.42);
+            NoticeHost.UpdateProgress("正在压缩…", "99%", 0.99);
+            await Task.Delay(900);
+            await WindowShot.SaveAsync(NoticeHost.HandleForProbe, Path.Combine(directory, "island-top-progress-glyph.png"));
             NoticeHost.HideNow();
             // PLAN-v34：顶部胶囊的活动——录屏计时的胶囊、它的卡片、正在播放的卡片（假数据：只改内存里的开关，不起系统的媒体会话）
             var capsule = (SettingsService.Current.CapsuleRecording, SettingsService.Current.CapsuleNowPlaying);

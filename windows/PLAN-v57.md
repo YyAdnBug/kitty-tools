@@ -113,6 +113,37 @@
   2. 几百条便签的墙第一次打开卡不卡：缩略图的宽高在后台读，读完只重排一次。
   3. **作废的旧手测**：3288 a「分段选中是浅色凸起」改成强调色；3279 n 预览卡标题「12 半粗」、摘要「11」改成 14、12，高跟着内容。
 
+### 收尾以后加的：进度提示的两个方法（主会话 2026-12-23 转来，截图上传那块要用）
+
+起因：上传进度每走 1% 都调一次 `ShowProgress`，整条提示重新露面（顶掉别的提示、点 × 关掉又弹回来），按钮也拆了重建，「取消」多半点不中。
+`Shell/Notice.cs` 加两个方法，照 mac `Island.progress`；别处的调用没动，合并后由主会话换。
+
+- **`UpdateProgress(title, detail, fraction)`**，每走一格用：还露着同一个标题、还在进行中才改说明、进度条和宽度，60 秒兜底重新计时；别的情形什么都不做。
+  指针在上面时不按收着的样子重新量（那一下会把展开时的按钮收起又露出来，按到一半的点击就丢了），卡片只长不缩。
+  宽度直接到位、不走弹簧（同 mac）；大小没变时连点击范围也不碰——`ShowProgress` 每一格都把整块舞台放开 0.4 秒，传着的时候提示周围一片点不到。
+- **`ShowProgress(title, detail, fraction, glyph, actions)`**，第一下用：前导换成强调色圆底 + 符号，一直呼吸，换成别的一条、收起了才停。
+  借的是录制条红点那一套（`HudParts.Breathe`：透明度 1 ↔ 0.45，1.2 秒一个来回），只淡不缩，mac 是又淡又缩。原来的签名留着，不呼吸。
+- 跟着补的两处：露着时那块屏进了全屏（「全屏时藏起来」开着）先隐身，出来再露（同 mac；不补的话会在全屏上一直挂到做完）；说明里的数字等宽（mac `monospacedDigit`）。
+
+合并后要换的调用（行号是各分支现在的）：
+
+| 哪里 | 第一下 → 带符号的 `ShowProgress` | 每一格 → `UpdateProgress` | 留意 |
+|---|---|---|---|
+| 截图上传 `Screenshot/ShotUploader.cs`（upload） | 71，`Glyphs.Up` | 77 | |
+| 转 GIF `Recording/GifService.cs` | 59，`Glyphs.Gif` | 106 | |
+| 压缩 `Recording/CompressionService.cs` | 60，`Glyphs.Compress` | 108 | |
+| 修剪 `Recording/TrimService.cs` | 61，`Glyphs.Cut` | 100 | |
+| 更新 `App/AutoUpdater.cs`（log） | 109、124、205、325，`Glyphs.Down` | `OnProgress` 里那一句 | 100% 那一格要去掉「取消」；`UpdateProgress` 不动按钮，那一格还得走 `ShowProgress` |
+| 右键队列 `ExplorerMenu/ExplorerQueue.cs` | 27 | 27 | 没有单独的第一下，要记露过没有。mac 每 50 秒在岛空着、或正是这一条时再露一次，关掉以后也还停得了（`FileMoves.enqueue`） |
+| 延时截图 `Screenshot/DelayedShot.cs` | 75 | 75，每秒一次 | 主会话没点到它，按钮也是每秒重建。换了以后被别的提示顶掉就不再回来，看不到还剩几秒，换不换主会话定 |
+
+**先核**（`--ui-snapshots` 多一张 `island-top-progress-glyph.png`：箭头、「img.example.com · 42%」，不该有 99%；手测写在上传块的 3650–3709 里，4010–4069 已经用满）。传着一张大图时：
+
+1. 来一条带按钮的提示，不被下一格顶掉；点 × 关掉不再弹出来，传完照常说「已上传」。
+2. 慢慢按住「取消」再松开，点得中；百分比从一位变两位时，指针底下的按钮没跑开。
+3. 箭头在呼吸；系统关了动画效果时不动；换成结果马上停；点「取消」收起时前导没有先亮一下。
+4. 「全屏时藏起来」开着，全屏放个视频，提示不见；退出全屏还在走，这时传完的结果看得见。
+
 ### 和别的块合并（按 2026-12-23 中午各分支的头用 `git merge-tree` 试过，没有真合）
 
 试的是：calm `57f04f9d`、camera `f60372fb`、clip `97ffd88c`、input `007224cf`、launch `d0139db5`、log `c83c549e`、settings `3270a8ff`、shot `f70f92e3`、upload `491e9a04`、windows `1bdb4006`；和集成分支 `64421181` 没有冲突。
@@ -249,6 +280,8 @@
 - 「**提醒不认专注模式本身**」里「认得出的几种（全屏程序、全屏 D3D、演示模式……）照专注模式开着时那样办」说的是外部推送的提示（`Shell/PublicLinks.cs`），提醒到点从来不看这几种：挪到外部推送那一条，或者在前面加「外部推送的提示：」。
 - 「**开会、通话时**」后面补：「『每隔一阵』的提醒开会时照常往下数，到点的开完补一次（同 mac 0.12.0）；没有『全屏结束后补一次』，因为到点不看全屏、照常出」。
 
+- 「**提示 › 全屏时藏起来**：mac 把岛变透明、计时照走；Windows 这一条直接不出」后面补：「已经露着的进度提示（上传、转 GIF……）进了全屏先隐身、出来再露，同 mac」。
+
 **要加**（「顶部胶囊」那几条后面）：
 
 ```
@@ -256,6 +289,7 @@
   认拖放靠系统「有窗口抓住了鼠标」的通知，认不出：以管理员身份运行的程序（系统不许）、WinUI / UWP 自己的拖放、邮件附件这类放下才生成的文件（mac 也不收）。
   往外拖按住 Ctrl 或 Alt 都留着（mac 只有 ⌥）；核对放在后台、一块盘最多等 2 秒（mac 在主线程）；没核过、没接上的画通用图标；全在临时目录里的不长那一格（mac 松手才说）；
   那一格一长出来就是亮的；放不下时滚轮横着滚、换活动用行尾箭头；清空的提示没有「成功」的样子；读屏只有「打开」一个动作，其余在右键菜单里。
+- 进度提示的前导呼吸时只淡、不缩放（mac 又淡又缩）。
 ```
 
 **要加**（便签的长期例外那一节）：
@@ -271,7 +305,7 @@
 
 ## 7. 细节核对表（规格逐条 → 代码在哪 / 为什么不一样）
 
-行号是 `39737734` 的（之后只加了一条单测断言和文档）。「同」= 和 mac 一样。路径省掉 `KittyTools/`：
+行号是 `39737734` 的（之后加过一条单测断言、文档，和 `NC`、`NA` 里进度提示的那两个方法，这两个文件往后的行号要顺延）。「同」= 和 mac 一样。路径省掉 `KittyTools/`：
 `IS` = `KittyTools.Core/IslandShelf.cs`，`SS` = `Shell/ShelfStore.cs`，`SC` = `Shell/ShelfCatcher.cs`，`NS` = `Shell/NoticeShelf.cs`，`NA` = `Shell/NoticeActivities.cs`，`NC` = `Shell/Notice.cs`，
 `RC` = `Reminders/ReminderCenter.cs`，`RL` = `Reminders/ReminderCenter.Calls.cs`，`RS` = `KittyTools.Core/ReminderSchedule.cs`，`RK` = `KittyTools.Core/ReminderCalls.cs`，
 `NT` = `KittyTools.Core/Notes/NoteTasks.cs`，`NE` = `Notes/NoteEditor.cs`，`CW` = `Notes/NoteCaptureWindow.cs`，`NW` = `Notes/NotesWindow.cs`。
