@@ -220,21 +220,15 @@ internal sealed partial class SettingsWindow
             leading: leading);
         AutomationProperties.SetHelpText(card, T("点一下或按 Enter 编辑；拖动或 Alt + 上下箭头排序；Delete 删除；右键有上移、下移和删除"));
         var menu = new MenuFlyout();
-        void Add(string text, bool enabled, Action action)
-        {
-            var item = new MenuFlyoutItem { Text = text, IsEnabled = enabled };
-            item.Click += (_, _) => action();
-            menu.Items.Add(item);
-            // 列表里键盘也能用（PLAN-v23 L1）：Delete 删、Alt + ↑ / ↓ 挪，同右键菜单
-            SettingsUi.RememberAction(card, text, enabled, action);
-        }
+        void Add(string text, bool enabled, Action action, bool danger = false)
+            => SettingsUi.AddRowAction(menu, card, text, enabled, action, danger);
 
         Add(T("编辑…"), true, EditAsync);
         menu.Items.Add(new MenuFlyoutSeparator());
         Add(T("上移"), index > 0, () => persist(Reminders.Moving(reminder.Id, -1, reminders)));
         Add(T("下移"), index < reminders.Count - 1, () => persist(Reminders.Moving(reminder.Id, 1, reminders)));
         menu.Items.Add(new MenuFlyoutSeparator());
-        Add(Reminders.IsPristine(reminder) ? T("删除") : T("删除…"), true, () => _ = RemoveAsync());
+        Add(Reminders.IsPristine(reminder) ? T("删除") : T("删除…"), true, () => _ = RemoveAsync(), danger: true);
         card.ContextFlyout = menu;
         return card;
     }

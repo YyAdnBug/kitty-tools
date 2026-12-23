@@ -411,14 +411,8 @@ internal sealed partial class SettingsWindow
         statusCard = card;
 
         var menu = new MenuFlyout();
-        void Add(string text, bool enabled, Action action)
-        {
-            var item = new MenuFlyoutItem { Text = text, IsEnabled = enabled };
-            item.Click += (_, _) => action();
-            menu.Items.Add(item);
-            // 列表里键盘也能用（PLAN-v23 L1）：Delete 删、Alt + ↑ / ↓ 挪，同右键菜单
-            SettingsUi.RememberAction(card, text, enabled, action);
-        }
+        void Add(string text, bool enabled, Action action, bool danger = false)
+            => SettingsUi.AddRowAction(menu, card, text, enabled, action, danger);
 
         void Move(int offset)
         {
@@ -433,7 +427,7 @@ internal sealed partial class SettingsWindow
         Add(T("上移"), index > 0, () => Move(-1));
         Add(T("下移"), index < count - 1, () => Move(1));
         menu.Items.Add(new MenuFlyoutSeparator());
-        Add(service.Kind == TranslateKinds.Ai ? T("删除…") : T("删除"), true, () => _ = RemoveServiceAsync(store, service));
+        Add(service.Kind == TranslateKinds.Ai ? T("删除…") : T("删除"), true, () => _ = RemoveServiceAsync(store, service), danger: true);
         card.ContextFlyout = menu;
         return card;
     }

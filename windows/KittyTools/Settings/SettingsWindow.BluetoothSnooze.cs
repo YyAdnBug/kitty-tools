@@ -14,28 +14,11 @@ namespace KittyTools;
 
 internal sealed partial class SettingsWindow
 {
-    private bool _bluetoothSnoozeHooked;
-
     private void BuildBluetoothSnooze()
     {
         SetPluginBack();
         AddHeader(PageHeader("bluetoothSnooze"));
         var settings = SettingsService.Current;
-        if (!_bluetoothSnoozeHooked)
-        {
-            // 授权、找蓝牙的结果回来了：正看着这一页就重画「权限」那一组
-            _bluetoothSnoozeHooked = true;
-            void Changed() => DispatcherQueue.TryEnqueue(() =>
-            {
-                if (_currentPage == "bluetoothSnooze" && _subpage is null)
-                {
-                    BuildPage("bluetoothSnooze");
-                }
-            });
-            BluetoothSnoozeHost.Changed += Changed;
-            Closed += (_, _) => BluetoothSnoozeHost.Changed -= Changed;
-        }
-
         var (permission, problem) = RadioPermission();
         if (problem)
         {
@@ -109,21 +92,10 @@ internal sealed partial class SettingsWindow
                 AutomationProperties.SetHelpText(open, text);
                 ToolTipService.SetToolTip(open, text);
                 open.Click += (_, _) => LauncherOpeners.Start("ms-settings:privacy-radios");
-                // 从系统设置回来时再问一次（设置窗重新拿到焦点时也会重建这一页）
-                Activated -= RecheckRadio;
-                Activated += RecheckRadio;
                 trailing.Children.Add(open);
             }
 
-            var mark = new FontIcon
-            {
-                Glyph = problem ? Glyphs.Error : Glyphs.Check,
-                FontSize = 16,
-                Foreground = problem ? Theme.Caution() : Theme.Success(),
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            AutomationProperties.SetName(mark, problem ? T("未授权") : T("已授权"));
-            trailing.Children.Add(mark);
+            trailing.Children.Add(PermissionMark(!problem));
         }
 
         var tile = KindTile.Create(FamilyForPage("bluetoothSnooze"), Pages.First(entry => entry.Tag == "bluetoothSnooze").Glyph, 24);
@@ -131,14 +103,24 @@ internal sealed partial class SettingsWindow
         _content.Children.Add(row);
     }
 
-    private void RecheckRadio(object? sender, WindowActivatedEventArgs args)
+    /// <summary>
+    /// 设置窗回到前台时再问一次（构造函数的 Activated；mac onSettingsBecameKey）：从 设置 › 隐私和安全性 › 无线电 改完回来，插件页的
+    /// 「要授权」、介绍页「要的授权」和这一页的「权限」当场跟上。还没问过的（插件没添加）不在这里问。
+    /// </summary>
+    private void RecheckRadio()
     {
-        if (args.WindowActivationState == WindowActivationState.Deactivated)
+        if (BluetoothSnoozeHost.Access is not null && _currentPage is "plugins" or "bluetoothSnooze")
         {
-            return;
+            _ = BluetoothSnoozeHost.PrepareAsync();
         }
-
-        Activated -= RecheckRadio;
-        _ = BluetoothSnoozeHost.PrepareAsync();
     }
+
+    /// <summary>授权、找蓝牙的结果变了：正看着插件页或这一页就重画。</summary>
+    private void RefreshRadioPage() => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (_currentPage is "plugins" or "bluetoothSnooze")
+        {
+            BuildPage(_currentPage);
+        }
+    });
 }

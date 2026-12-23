@@ -331,6 +331,8 @@ internal sealed partial class SettingsWindow : Window
         // 关掉只是藏起来，空闲回收时才真的关（Release）：挂在静态事件上的都在 Closed 里退掉，不然关掉的那扇连同整棵页面一直放不掉
         UpdateService.Changed += RefreshUpdateRow;
         Closed += (_, _) => UpdateService.Changed -= RefreshUpdateRow;
+        BluetoothSnoozeHost.Changed += RefreshRadioPage;
+        Closed += (_, _) => BluetoothSnoozeHost.Changed -= RefreshRadioPage;
         // 探头猫只在设置窗在前台、显示着、没锁屏时动（mac appearsActive、ScreenWake）
         PeekingCat.Active = () => _active && AppWindow.IsVisible && SessionLock.IsLocked() != true;
         // 快捷键页：按下哪个全局快捷键，那一行亮一下（设置焕新 A7）
@@ -366,6 +368,11 @@ internal sealed partial class SettingsWindow : Window
             if (_active && (_stale || microphoneChanged) && _recordingAction is null)
             {
                 BuildPage(_currentPage);
+            }
+
+            if (_active)
+            {
+                RecheckRadio();
             }
         };
         Closed += (_, _) =>
@@ -1100,8 +1107,9 @@ internal sealed partial class SettingsWindow : Window
             followsSystem ? T("跟随 设置 › 个性化 › 颜色 里的强调色") : T("右键菜单和焦点框仍跟系统"),
             AccentPicker(),
             info: followsSystem ? null : T("右键菜单、焦点框这些由系统绘制，仍使用系统强调色。"))));
+        // 看注册表里实际有没有（mac 看系统的登录项）：便携版引导里去掉勾、别处删了 Run 项时，记着的那个设置不准
         Anchor("general.login", AddToggle(T("登录时自动打开"), string.Empty,
-            SettingsService.Current.StartWithWindows,
+            Autostart.IsEnabled(),
             isOn =>
             {
                 if (!Autostart.Set(isOn))
@@ -1175,16 +1183,7 @@ internal sealed partial class SettingsWindow : Window
             status.Children.Add(open);
         }
 
-        // 已授权：绿色实心勾；没授权：橙色「!」（mac PermissionStatus checkmark.circle.fill / exclamationmark.circle.fill）
-        var mark = new FontIcon
-        {
-            Glyph = granted ? "\uEC61" : "\uE783",
-            FontSize = 16,
-            Foreground = granted ? Theme.Success() : Theme.Caution(),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        AutomationProperties.SetName(mark, granted ? T("已授权") : T("未授权"));
-        status.Children.Add(mark);
+        status.Children.Add(PermissionMark(granted));
         _content.Children.Add(Anchor("general.microphone", SettingsUi.Card(
             T("麦克风"),
             granted ? T("录屏、录音时录下你的声音") : T("现在不让桌面应用用麦克风"),
@@ -1193,6 +1192,20 @@ internal sealed partial class SettingsWindow : Window
             leading: KindTile.Create("general", FeatureIcons.RecordAudio, 24),
             problem: !granted,
             info: granted ? null : T("到 设置 › 隐私和安全性 › 麦克风 里打开「允许桌面应用访问你的麦克风」。"))));
+    }
+
+    /// <summary>授权行最右边那个标记：已授权绿色实心勾，没授权橙色「!」（mac PermissionStatus checkmark.circle.fill / exclamationmark.circle.fill）。</summary>
+    private static FontIcon PermissionMark(bool granted)
+    {
+        var mark = new FontIcon
+        {
+            Glyph = granted ? Glyphs.CheckCircle : "\uE783",
+            FontSize = 16,
+            Foreground = granted ? Theme.Success() : Theme.Caution(),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(mark, granted ? T("已授权") : T("未授权"));
+        return mark;
     }
 
     /// <summary>
@@ -3606,14 +3619,8 @@ internal sealed partial class SettingsWindow : Window
         AutomationProperties.SetHelpText(card, T("点一下或按 Enter 编辑；拖动或 Alt + 上下箭头排序；Delete 删除；右键有上移、下移和删除"));
 
         var menu = new MenuFlyout();
-        void Add(string text, bool enabled, Action action)
-        {
-            var item = new MenuFlyoutItem { Text = text, IsEnabled = enabled };
-            item.Click += (_, _) => action();
-            menu.Items.Add(item);
-            // 列表里键盘也能用（PLAN-v23 L1）：Delete 删、Alt + ↑ / ↓ 挪，同右键菜单
-            SettingsUi.RememberAction(card, text, enabled, action);
-        }
+        void Add(string text, bool enabled, Action action, bool danger = false)
+            => SettingsUi.AddRowAction(menu, card, text, enabled, action, danger);
 
         Add(T("编辑…"), true, EditAsync);
         menu.Items.Add(new MenuFlyoutSeparator());
@@ -3628,7 +3635,7 @@ internal sealed partial class SettingsWindow : Window
             persist();
         });
         menu.Items.Add(new MenuFlyoutSeparator());
-        Add(WebSearch.IsPreset(engine.Id) ? T("删除") : T("删除…"), true, () => _ = RemoveAsync());
+        Add(WebSearch.IsPreset(engine.Id) ? T("删除") : T("删除…"), true, () => _ = RemoveAsync(), danger: true);
         card.ContextFlyout = menu;
         return card;
     }

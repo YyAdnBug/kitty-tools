@@ -483,6 +483,22 @@ internal static class SettingsUi
         }
     }
 
+    /// <summary>
+    /// 列表一行的右键菜单里加一项，键盘上也能做（PLAN-v23 L1：Delete 删、Alt + ↑ / ↓ 挪）；danger：删除用危险色（mac role: .destructive）。
+    /// </summary>
+    public static void AddRowAction(MenuFlyout menu, Border card, string text, bool enabled, Action action, bool danger = false)
+    {
+        var item = new MenuFlyoutItem { Text = text, IsEnabled = enabled };
+        if (danger)
+        {
+            item.Foreground = Theme.Critical();
+        }
+
+        item.Click += (_, _) => action();
+        menu.Items.Add(item);
+        RememberAction(card, text, enabled, action);
+    }
+
     /// <summary>做卡上右键菜单里的那一项（没有、灰着的返回 false）。</summary>
     public static bool RunAction(Border card, string text)
     {
