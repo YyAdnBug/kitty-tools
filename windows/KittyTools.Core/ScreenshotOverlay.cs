@@ -154,7 +154,10 @@ public sealed record OverlaySegment
 
     public double? Pitch { get; init; }
 
-    /// <summary>从像素里量出来的单行墨迹高度、竖直中线（不含识字框的上下余量；mac PR #69）；多行的段、没量时 null。</summary>
+    /// <summary>
+    /// 从像素里量出来的单行墨迹高度（不含识字框的上下余量；mac PR #69；多行的段取最高的一行，PLAN-v49），和单行段的竖直中线；
+    /// 没量、量不准时 null。
+    /// </summary>
     public double? InkHeight { get; init; }
 
     public double? InkMidY { get; init; }
@@ -1379,7 +1382,7 @@ public static partial class ScreenshotOverlay
     }
 
     /// <summary>
-    /// 从原图量一段（mac measure）：每行的基线（第一行的、行距）、一行的段的墨迹高度和中线，哪些词在行内代码块里、代码块长什么样。
+    /// 从原图量一段（mac measure）：每行的基线（第一行的、行距）、墨迹高度（一行的段连中线），哪些词在行内代码块里、代码块长什么样。
     /// </summary>
     public static OverlaySegment Measure(OverlaySegment segment, OverlayPixels original)
     {
@@ -1388,7 +1391,8 @@ public static partial class ScreenshotOverlay
             return segment;
         }
 
-        var baselines = original.Baselines(segment.Box, segment.LineHeight);
+        var rows = original.TextRows(segment.Box, segment.LineHeight);
+        var baselines = rows.Select(row => row.Baseline).ToList();
         double? pitch = null;
         if (baselines.Count > 1)
         {
@@ -1398,11 +1402,15 @@ public static partial class ScreenshotOverlay
 
         var background = original.Ring(segment.Box) ?? OverlayRgb.Light;
         var ink = segment.LineCount == 1 ? original.InkMetrics(segment.Box, background) : null;
+        // 多行的段也按像素量（PLAN-v49，mac c8e486a1）：识字给的行框忽高忽低，按「行框 × 0.95」还原的字号一段大一段小。取最高的一行：
+        // 没有下伸部的行矮一截，和整段原文的字形高度对得上的是上伸、下伸都有的那行。每行都量到才用（行距紧、上下行的字连在一起时
+        // 行数对不上，照旧退回行框）
+        double? tallest = segment.LineCount > 1 && rows.Count == segment.LineCount ? rows.Max(row => row.Height) : null;
         return segment with
         {
             Baseline = baselines.Count > 0 ? baselines[0] : null,
             Pitch = pitch,
-            InkHeight = ink?.Height,
+            InkHeight = ink?.Height ?? tallest,
             InkMidY = ink?.MidY,
             Code = original.Code(segment.Words, segment.Box, baselines, segment.LineHeight, background),
         };

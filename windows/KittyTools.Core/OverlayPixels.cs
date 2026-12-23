@@ -388,12 +388,12 @@ public sealed class OverlayPixels
     }
 
     /// <summary>
-    /// 段里每一行字的基线（像素、原点左下，从上往下）：每一排数有多少字的像素，按空白的排切成一行行，
-    /// 每行里字最密的那一截的下沿就是基线（识字的行框量不准：带行内代码块的行，框会被撑高）。
+    /// 段里每一行字的基线和墨迹高度（像素、原点左下，从上往下；mac textRows）：每一排数有多少字的像素，按空白的排切成一行行，
+    /// 每行里字最密的那一截的下沿就是基线，这一行有字的排数就是墨迹高度（识字的行框量不准：带行内代码块的行，框会被撑高）。
     /// </summary>
-    public List<double> Baselines(OverlayRect box, double lineHeight)
+    public List<(double Baseline, double Height)> TextRows(OverlayRect box, double lineHeight)
     {
-        var result = new List<double>();
+        var result = new List<(double Baseline, double Height)>();
         var x0 = Math.Max(0, Down(box.MinX));
         var x1 = Math.Min(Width, Up(box.MaxX));
         var y0 = Math.Max(0, Down(box.MinY));
@@ -456,7 +456,7 @@ public sealed class OverlayPixels
             {
                 if (counts[y - y0] * 2 >= densest)
                 {
-                    result.Add(y);
+                    result.Add((y, high - low + 1));
                     break;
                 }
             }
