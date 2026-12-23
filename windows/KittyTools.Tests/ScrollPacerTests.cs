@@ -266,6 +266,50 @@ public sealed class ScrollPacerTests
     }
 
     [TestMethod]
+    public void SmallBand_StopsAtTheEndWithoutAFullNotch()
+    {
+        // 选区里只有 100 像素高的一小块在滚：领先最多 0.7 × 100 像素 = 84 个单位，发不满一格。到底了也要数得出来，连着 3 帧不动就停。
+        var pacer = new ScrollPacer(600, 1, ScrollSpeed.Normal) { Band = 100 };
+        pacer.Begin();
+        for (var capture = 1; capture <= 3; capture++)
+        {
+            Assert.AreEqual(ScrollStopReason.None, pacer.Stopped, $"第 {capture} 帧之前");
+            for (var frame = 0; frame < 30; frame++)
+            {
+                pacer.Frame(1 / 60.0);
+            }
+
+            pacer.Captured();
+            pacer.After(ScrollStep.Unchanged, 0);
+        }
+
+        Assert.AreEqual(ScrollStopReason.End, pacer.Stopped);
+        Assert.AreEqual(84, pacer.Posted - pacer.PostedAtReference, 1.01);
+    }
+
+    [TestMethod]
+    public void SmallBand_LeadsAWholeNotchWhenItStillOverlaps()
+    {
+        // 150 像素高的一小块：半块只有 90 个单位，攒满一格才滚的老程序一格都收不满。一格滚 100 像素，还在七成（105）以内，放宽到一格。
+        var pacer = new ScrollPacer(600, 1, ScrollSpeed.Normal) { Band = 150 };
+        pacer.Begin();
+        for (var frame = 0; frame < 120; frame++)
+        {
+            pacer.Frame(1 / 60.0);
+        }
+
+        Assert.AreEqual(ScrollPacer.Notch, pacer.Posted - pacer.PostedAtReference);
+        Assert.IsTrue(ScrollPacer.Notch * pacer.Gain <= 0.7 * 150);
+
+        // 真的滚得动：一格 100 像素的老程序，在这一小块里一格一格往下走，不会被当成到头。
+        var window = new FakeWindow(100.0 / ScrollPacer.Notch, accumulate: true);
+        pacer = new ScrollPacer(600, 1, ScrollSpeed.Normal) { Band = 150 };
+        pacer.Begin();
+        Assert.AreEqual(-1, Run(pacer, window, 150, 4));
+        Assert.IsTrue(window.Page > 0);
+    }
+
+    [TestMethod]
     public void Lost_BacksOffHalfThenStopsAfterFour()
     {
         var pacer = new ScrollPacer(600, 1, ScrollSpeed.Normal);

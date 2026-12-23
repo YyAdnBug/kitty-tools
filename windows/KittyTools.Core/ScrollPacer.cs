@@ -5,7 +5,10 @@
 // 对不上（滚过头）退回自上次接上以来发的一半、先放慢一半，连着 4 帧对不上停下；发了滚轮画面却连着 3 帧不动 = 到头了。
 // Windows 和 mac 不一样的两处：
 // - 单位是滚轮单位（WHEEL_DELTA 120 = 一格），不是像素：一格滚多远各程序不一样，支持高精度滚轮的按比例滚，老程序攒满一格才滚。
-//   所以算「到头」时还要自上次接上以来发满一格（不然老程序攒着那几十个单位会被当成到头）。
+//   所以算「到头」时还要自上次接上以来发满一格（不然老程序攒着那几十个单位会被当成到头）；领先上限换算下来不够一格时
+//   也放宽到一格，只要一格不超过在动那块的七成（mac 量过：七成还接得上，八成就不行）。在动那块矮得连一格都放不下时
+//   （一格滚 100 DIP 的程序里约 143 DIP 以下）发到上限就算，不然到底了永远发不满、停不下来；攒满一格才滚的老程序在这么矮的
+//   块里滚一格就接不上了，也在这里停。
 // 封顶（mac 176ad8b1，PLAN-v18 S1）：匀速滚动不等拼接，两帧之间滚多远 = 速度 × 抓帧、算帧、拼接的时间，后者跟着选区面积涨；
 // 选区大了两帧之间滚过一整屏，对不上 → 退回、放慢 → 接上又全速再滚过头，反反复复。所以比上次接上的那一帧最多领先半个选区高
 // （MaxLead），到顶就停发，下一帧接上了再接着滚；到顶时一帧可能一点没发，自上次接上以来发过、画面没动照样算到头。
@@ -55,6 +58,9 @@ public sealed class ScrollPacer
 
     /// <summary>比上次接上的那一帧开抓时最多领先「在动的那一块」高的几倍（同 mac ScrollCapture.maxLead）。</summary>
     public const double MaxLead = 0.5;
+
+    /// <summary>领先上限不够发满一格时放宽到一格，最多到在动那块高的几倍（见文件头）。</summary>
+    private const double NotchLead = 0.7;
 
     private const int StallLimit = 3;
     private const int LostLimit = 4;
@@ -201,6 +207,10 @@ public sealed class ScrollPacer
     /// </summary>
     public static double Room(double lead, int band, double gain) => Math.Max(MaxLead * band / Math.Max(gain, 0.001) - lead, 0);
 
+    /// <summary>这一刻还能再发几个单位：Room，换算下来不够一格时放宽到一格（不超过在动那块的 NotchLead 倍）。</summary>
+    private double Allowed(double lead)
+        => Math.Max(Room(lead, _band, Gain), Math.Min(Notch, NotchLead * _band / Math.Max(Gain, 0.001)) - lead);
+
     /// <summary>
     /// 对不上时往回退几个单位（同 mac 的 .lost）：自上次接上以来发的一半；领先得比在动那块还多时（块是后来才量出来的）
     /// 退到这块的一半以内。
@@ -229,7 +239,7 @@ public sealed class ScrollPacer
     /// <summary>屏幕刷新了一帧（离上一帧 seconds 秒）：这一帧要发几个单位（0 = 这一帧不发），已经记进 Posted。</summary>
     public int Frame(double seconds)
     {
-        var (units, carry) = FrameUnits(Velocity, seconds, _carry, Room(Posted - PostedAtReference, _band, Gain));
+        var (units, carry) = FrameUnits(Velocity, seconds, _carry, Allowed(Posted - PostedAtReference));
         _carry = carry;
         Posted += units;
         return units;
@@ -279,9 +289,9 @@ public sealed class ScrollPacer
                 // 到最长了：调用方自己停（ScrollingCapture.CaptureFrame）。
                 return 0;
             default:
-                // 自上次接上以来没发满一格不算（刚开始；老程序攒满一格才滚）。这一帧没发也算：领先到顶时一帧一点没发、画面也没动，
-                // 就是到头了（S1）。光标停在面板上时根本不调 After（ScrollingCapture）。
-                if (sent < Notch)
+                // 自上次接上以来没发满一格不算（刚开始；老程序攒满一格才滚），最多只能领先不到一格的，发到顶就算。这一帧没发也算：
+                // 领先到顶时一帧一点没发、画面也没动，就是到头了（S1）。光标停在面板上时根本不调 After（ScrollingCapture）。
+                if (sent < Math.Clamp(Math.Truncate(Allowed(0)), 1, Notch))
                 {
                     return 0;
                 }
