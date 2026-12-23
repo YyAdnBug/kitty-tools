@@ -1,4 +1,4 @@
-// 设置 › 快捷键「截图时」两组（PLAN-v18 S3 / D4，mac HotkeysTab「截图时：标注工具 / 出图和操作」）：全局快捷键下面，只在截图框选和
+// 设置 › 快捷键「截图时」两组（PLAN-v18 S3 / D4，mac HotkeysTab「截图时：标注工具 / 出图和操作」）：「截图与录制」那一类的全局快捷键下面，只在截图框选和
 // 标注里有效、单个键也行。录制框和全局那几行共用一套（_recordingAction 带 shot: 前缀）。
 // 截图功能关着时不列，录屏那一行跟着录制功能、截图翻译那一行跟着翻译功能。键的存法、能录什么在 Core ShotKeys。
 // 「全部恢复默认」管整页（PLAN-v29 G9，mac 3a78f6dd issue #67）：原来在第二组底下、只管截图时的键，删掉的全局键点了不回来；
@@ -26,26 +26,31 @@ internal sealed partial class SettingsWindow
             return;
         }
 
-        // 那句是组标题的第二行（mac HotkeysTab 组标题下的副标题），不是页脚
-        _content.Children.Add(Anchor("hotkeys.shotTools", (FrameworkElement)SettingsUi.Section(T("截图时：标注工具"), T("只在截图框选和标注里有效，单个键也行"))));
-        foreach (var entry in ShotKeys.Tools)
+        Later(() =>
         {
-            _content.Children.Add(ShotKeyRow(entry));
-        }
-
-        _content.Children.Add(Anchor("hotkeys.shotOutput", (FrameworkElement)SettingsUi.Section(T("截图时：出图和操作"))));
-        foreach (var entry in ShotKeys.Others.Where(entry => entry.Id switch
-                 {
-                     "record" => Features.IsOn(Feature.Recording),
-                     "translate" => Features.IsOn(Feature.Translate),
-                     _ => true,
-                 }))
+            // 那句是组标题的第二行（mac HotkeysTab 组标题下的副标题），不是页脚
+            _content.Children.Add(Anchor("hotkeys.shotTools", (FrameworkElement)SettingsUi.Section(T("截图时：标注工具"), T("只在截图框选和标注里有效，单个键也行"))));
+            foreach (var entry in ShotKeys.Tools)
+            {
+                _content.Children.Add(ShotKeyRow(entry));
+            }
+        });
+        Later(() =>
         {
-            _content.Children.Add(ShotKeyRow(entry));
-        }
+            _content.Children.Add(Anchor("hotkeys.shotOutput", (FrameworkElement)SettingsUi.Section(T("截图时：出图和操作"))));
+            foreach (var entry in ShotKeys.Others.Where(entry => entry.Id switch
+                     {
+                         "record" => Features.IsOn(Feature.Recording),
+                         "translate" => Features.IsOn(Feature.Translate),
+                         _ => true,
+                     }))
+            {
+                _content.Children.Add(ShotKeyRow(entry));
+            }
 
-        _content.Children.Add(SettingsUi.Footnote(
-            T("Enter 复制、Esc 退出、Backspace / Delete 删除标注、方向键微调、Ctrl+D 复制标注、Ctrl+= / Ctrl+- 换字号固定不改。截图工具栏上右键一颗钮也能改它的键。")));
+            _content.Children.Add(SettingsUi.Footnote(
+                T("Enter 复制、Esc 退出、Backspace / Delete 删除标注、方向键微调、Ctrl+D 复制标注、Ctrl+= / Ctrl+- 换字号固定不改。截图工具栏上右键一颗钮也能改它的键。")));
+        });
     }
 
     private Border ShotKeyRow(ShotKeyEntry entry)

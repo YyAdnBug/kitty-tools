@@ -58,8 +58,9 @@ internal sealed partial class SettingsWindow
     /// gated = false：功能关着也不灰的子页（mac 只有网页搜索、脚本命令两页 .gated(by: .launcher)；应用别名、命令和别名、怎么写脚本不灰）。
     /// </summary>
     /// <remarks>trailing：页头行尾的东西（整页就是一张列表的，它的「+」放这里）。</remarks>
-    private void AddSubpageHeader(string page, string sub, string status, bool problem = false, FrameworkElement? trailing = null, bool gated = true)
+    private SettingsUi.PageLineView? AddSubpageHeader(string page, string sub, string status, bool problem = false, FrameworkElement? trailing = null, bool gated = true)
     {
+        SettingsUi.PageLineView? line = null;
         if (!_buildingSheet)
         {
             var parent = SettingsIndex.Parent(page, sub);
@@ -67,7 +68,8 @@ internal sealed partial class SettingsWindow
             var back = parent is null ? SettingsIndex.PageTitle(page) : SettingsIndex.SubpageTitle(page, parent);
             SetBack(back, T("返回{0}设置", back), () => OpenSubpage(page, parent));
             var title = SettingsIndex.SubpageTitle(page, sub);
-            AddHeader(SettingsUi.PageLine(title, status, problem, trailing: trailing, maxLines: 2).View);
+            line = SettingsUi.PageLine(title, status, problem, trailing: trailing, maxLines: 2);
+            AddHeader(line.View);
             _titleOverride = title;
         }
 
@@ -76,10 +78,32 @@ internal sealed partial class SettingsWindow
             _gateFeature = feature;
             _gateFrom = _content.Children.Count;
         }
+
+        return line;
+    }
+
+    /// <summary>
+    /// 页头那一句是现在的状态的子页（和推进行行尾同一个函数）：这一页里拨了什么，设置存下的那一刻重读一遍（mac SubpageForm 的 status 是现算的），
+    /// 不用整页重建。
+    /// </summary>
+    private void AddSubpageHeader(string page, string sub, Func<SettingsSummary.RowValue> status, bool gated = true)
+    {
+        var value = status();
+        if (AddSubpageHeader(page, sub, value.Text, value.Problem, gated: gated) is not { } line)
+        {
+            return;
+        }
+
+        _page.Status = () =>
+        {
+            var now = status();
+            line.Text.Text = now.Text;
+            line.Text.Foreground = now.Problem ? Theme.Caution() : Theme.SecondaryText();
+        };
     }
 
     /// <summary>「高级」：在「高级…」表单里建（ShowAdvancedSheet），这里只记变灰从哪一行起。</summary>
-    private void AddAdvancedHeader(string page) => AddSubpageHeader(page, SettingsIndex.Advanced, string.Empty);
+    private void AddAdvancedHeader(string page) => _ = AddSubpageHeader(page, SettingsIndex.Advanced, string.Empty);
 
     /// <summary>
     /// 推进行行首的色块（mac SettingsSubpage.symbol / color：颜色就是这一页的，各自换符号；2026-12-22 界面做减法 A1 起通用的子页也不再一行一个颜色）。

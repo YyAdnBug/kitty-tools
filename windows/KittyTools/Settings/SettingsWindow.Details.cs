@@ -2,7 +2,7 @@
 // 改了就存（停手 300 ms 写一次，离开这一页前先写掉），有问题页头写橙字、不拦着；标题 / 名称空着时存的留原来的。
 // 「‹ 上一页」、Alt + ← / 鼠标侧键回列表（GoBack），底下有删除。
 // 下面是 mac 的分组表单（Form{Section}.grouped，PLAN-v44 复查共用 2）：一节一个圆角框（GroupCards 连）、行间细线，行 = 左边名字右边控件，
-// 组名在框上、页脚在框下，删除单独一节、也在框里。带 Header 的输入框 / 下拉 / 开关交给 AddDetailSection 会自己换成这样的一行。
+// 组名在框上、页脚在框下，删除单独一节、也在框里。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -92,7 +92,7 @@ internal sealed partial class SettingsWindow
     /// </summary>
     private (Action<string> Rename, TextBlock Status) AddDetailHeader(string backTitle, string title, FrameworkElement? icon = null, FrameworkElement? trailing = null)
     {
-        SetBack(backTitle, T("返回{0}", backTitle), () => CloseDetail());
+        SetBack(backTitle, T("返回{0}", backTitle), () => GoBack());
         var line = SettingsUi.PageLine(title, string.Empty, icon: icon, trailing: trailing, maxLines: 2);
         AutomationProperties.SetLiveSetting(line.Text, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         AddHeader(line.View);
@@ -164,7 +164,7 @@ internal sealed partial class SettingsWindow
         // 预览下面那行字（R107，mac EmojiPreview）：自带的、动画表情写名字，系统表情写「系统表情」，没选图标时空着
         var caption = new TextBlock
         {
-            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
+            FontSize = Theme.Size.Caption,
             Foreground = Theme.SecondaryText(),
             HorizontalAlignment = HorizontalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -222,8 +222,8 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>
-    /// 详情页里的一节（mac Form 的一个 Section）：组名（没有就和上一节之间空一截）+ 这几样。行（Card、Row）原样放，GroupCards 连成一个框；
-    /// 带 Header 的输入框、下拉、开关换成一行（名字在左、控件在右）；别的（页脚 Footnote）放在框下面。
+    /// 详情页里的一节（mac Form 的一个 Section）：组名（没有就和上一节之间空一截）+ 这几样。行（Card、Row、DetailRow）由 GroupCards 连成一个框，
+    /// 别的（页脚 Footnote）在框下面。
     /// </summary>
     private void AddDetailSection(string? title, params UIElement[] elements)
     {
@@ -238,24 +238,7 @@ internal sealed partial class SettingsWindow
 
         foreach (var element in elements)
         {
-            switch (element)
-            {
-                case TextBox { Header: string header } box:
-                    box.Header = null;
-                    _content.Children.Add(DetailRow(header, box));
-                    break;
-                case ComboBox { Header: string header } combo:
-                    combo.Header = null;
-                    _content.Children.Add(DetailRow(header, combo));
-                    break;
-                case ToggleSwitch { Header: string header } toggle:
-                    toggle.Header = null;
-                    _content.Children.Add(DetailRow(header, toggle));
-                    break;
-                default:
-                    _content.Children.Add(element);
-                    break;
-            }
+            _content.Children.Add(element);
         }
     }
 
@@ -269,10 +252,10 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>
-    /// 详情页的一行（mac 分组表单里的 Picker / Toggle / TextField）：左边名字（+ 一句副标题），右边控件；输入框占满名字右边那一截。
-    /// 控件的读屏名没设过时用这一行的名字（原来靠 Header 念）。
+    /// 详情页的一行（mac SettingRow 包着 Picker / Toggle / TextField）：左边名字（+ 一句副标题），右边控件；输入框宽 260（mac maxWidth）。
+    /// 控件的读屏名没设过时用这一行的名字（原来靠 Header 念）。info：行尾的 ⓘ（mac SettingRow）。
     /// </summary>
-    private static Border DetailRow(string title, FrameworkElement control, string subtitle = "")
+    private static Border DetailRow(string title, FrameworkElement control, string subtitle = "", string? info = null)
     {
         if (string.IsNullOrEmpty(AutomationProperties.GetName(control)))
         {
@@ -288,31 +271,44 @@ internal sealed partial class SettingsWindow
             toggle.MinWidth = 0;
         }
 
-        if (control is not TextBox)
+        if (control is TextBox)
         {
-            control.HorizontalAlignment = HorizontalAlignment.Right;
-            return SettingsUi.Card(title, subtitle, control);
+            control.Width = 260;
         }
 
-        control.HorizontalAlignment = HorizontalAlignment.Stretch;
-        var label = new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center };
-        var line = new Grid { ColumnSpacing = 14 };
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        line.Children.Add(label);
-        Grid.SetColumn(control, 1);
-        line.Children.Add(control);
-        return SettingsUi.Row(line);
+        control.HorizontalAlignment = HorizontalAlignment.Right;
+        return SettingsUi.Card(title, subtitle, control, info: info);
     }
 
-    /// <summary>详情页里一行分段（radios：横排单选）：名字 + 一句在左、控件在右（mac Picker .segmented / .radioGroup 的那一行）。View 是这一行。</summary>
-    private static SettingsUi.ChoiceView DetailChoice(string title, string subtitle, string[] items, int selected, bool radios = false)
+    /// <summary>
+    /// 详情页里一行分段（radios：横排单选）：名字 + 一句在左、控件在右（mac Picker .segmented / .radioGroup 的那一行）。View 是这一行。
+    /// before：排在控件左边的东西（试听）；info：行尾的 ⓘ。
+    /// </summary>
+    private static SettingsUi.ChoiceView DetailChoice(string title, string subtitle, string[] items, int selected, bool radios = false, UIElement? before = null, string? info = null)
     {
         SettingsUi.ChoiceView? choice = null;
         var control = radios
             ? SettingsUi.Radios(items, selected, index => choice?.Raise(index), title)
             : SettingsUi.Segmented(items, selected, index => choice?.Raise(index), title);
-        choice = new SettingsUi.ChoiceView { View = DetailRow(title, control, subtitle), SelectedIndex = Math.Clamp(selected, 0, Math.Max(0, items.Length - 1)) };
+        choice = new SettingsUi.ChoiceView { View = DetailRow(title, before is null ? control : SettingsUi.Beside(before, control), subtitle, info), SelectedIndex = Math.Clamp(selected, 0, Math.Max(0, items.Length - 1)) };
+        return choice;
+    }
+
+    /// <summary>详情页里整行铺开的几张大卡（Thumbnails.LargeRow，mac .largeCards）：用法同 DetailChoice。画的内容变了（换了图标）调 redraw。</summary>
+    private static SettingsUi.ChoiceView DetailCards(string title, Func<int, string> caption, string[] names, Func<int, double, FrameworkElement> draw, int selected, out Action redraw)
+    {
+        SettingsUi.ChoiceView? choice = null;
+        var at = Math.Clamp(selected, 0, Math.Max(0, names.Length - 1));
+        choice = new SettingsUi.ChoiceView { View = Thumbnails.LargeRow(title, caption, null, names, draw, at, index => choice?.Raise(index), out redraw), SelectedIndex = at };
+        return choice;
+    }
+
+    /// <summary>详情页里一行右边的小缩略图（Thumbnails.Row）：用法同 DetailChoice。</summary>
+    private static SettingsUi.ChoiceView DetailThumbnails(string title, Func<int, string> caption, string[] names, Func<int, FrameworkElement> draw, int selected)
+    {
+        SettingsUi.ChoiceView? choice = null;
+        var at = Math.Clamp(selected, 0, Math.Max(0, names.Length - 1));
+        choice = new SettingsUi.ChoiceView { View = Thumbnails.Row(title, caption, null, names, draw, at, index => choice?.Raise(index)), SelectedIndex = at };
         return choice;
     }
 

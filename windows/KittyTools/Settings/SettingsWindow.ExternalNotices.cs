@@ -34,7 +34,7 @@ internal sealed partial class SettingsWindow
     private void BuildExternalNotices()
     {
         var settings = SettingsService.Current;
-        AddSubpageHeader("general", "external", ExternalSummary());
+        AddSubpageHeader("general", "external", () => new SettingsSummary.RowValue(ExternalSummary()));
         Anchor("general.externalNotices", AddToggle(T("接收其他 App 发来的提示"), T("脚本、AI 工具跑完、出错、等你确认时，能把提示推到屏幕上"),
             settings.ExternalNotices, isOn =>
             {
@@ -216,9 +216,8 @@ internal sealed partial class SettingsWindow
         var audition = SettingsUi.Audition(T("试听"), () => ReminderSound.Play(ids[index], preview: true, limitSeconds: PublicLinkRules.SoundSeconds));
         audition.IsEnabled = ids[index].Length > 0;
         combo.SelectionChanged += (_, _) => audition.IsEnabled = combo.SelectedIndex >= ids.Count || combo.SelectedIndex >= 0 && ids[combo.SelectedIndex].Length > 0;
-        var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { audition, combo } };
         // mac 选文件面板上那句「…最多放 5 秒」（复查 C §7.2 #130）：FileOpenPicker 没有说明，写进这一行
         return AddCard(SettingsUi.Card(T("提示音"),
-            T("网址里带 sound=1 的提示才响；自己选的音频（20 MB 以内）提示出来时最多放 {0} 秒", (int)PublicLinkRules.SoundSeconds), controls));
+            T("网址里带 sound=1 的提示才响；自己选的音频（20 MB 以内）提示出来时最多放 {0} 秒", (int)PublicLinkRules.SoundSeconds), SettingsUi.Beside(audition, combo)));
     }
 }

@@ -17,6 +17,9 @@ internal sealed partial class SettingsWindow
     /// <summary>描边两秒后撤掉的计时（拿着它：局部的计时器还没到点就可能被回收）。</summary>
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _ringTimer;
 
+    /// <summary>描边的那一行还原成原来的样子（到点、描下一处时调）。</summary>
+    private Action? _ringRestore;
+
     /// <summary>侧栏「设置项」那一组此刻列的（搜索词对上的行）。</summary>
     private List<SettingsItem> SearchResults(string query) => SettingsIndex.Matching(query, SearchablePages(), Shown);
 
@@ -148,6 +151,12 @@ internal sealed partial class SettingsWindow
         _detail = null;
         SetSubpage(item.Page, item.Sub);
         _commandFilter = string.Empty;
+        if (item.Page == "hotkeys")
+        {
+            // 快捷键页先换到那一行在的那一类
+            ShowHotKeyKind(HotKeyKinds.OfItem(item.Id));
+        }
+
         // 马上要滚到那一行：一次建全
         BuildPage(item.Page, whole: true);
         if (!_anchors.ContainsKey(item.Id) && item.Sub is not null && _currentPage == item.Page)
@@ -170,27 +179,57 @@ internal sealed partial class SettingsWindow
         }
     }
 
-    /// <summary>滚到视野里、描两秒强调色。推进行是外面包着一张卡的按钮：描里面那张卡。</summary>
+    /// <summary>
+    /// 滚到视野里、描两秒强调色。推进行是外面包着一张卡的按钮：描里面那张卡；组标题（整张列表登记在它上面）描标题那一行（mac settingsHighlight）。
+    /// </summary>
     private void Ring(FrameworkElement element)
     {
+        // 上一处还描着：先还原（计时换掉以后就没人还原它了）
+        _ringTimer?.Stop();
+        _ringRestore?.Invoke();
+        _ringRestore = null;
         element.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.3, AnimationDesired = !Motion.Reduced });
-        if ((element as Border ?? (element as ContentControl)?.Content as Border) is not { } target)
+        var accent = new SolidColorBrush(Theme.AccentColor);
+        if (element is StackPanel title)
+        {
+            // 描边 2 + 里面空 4，外边距让出同样多：字的位置不变
+            var margin = title.Margin;
+            title.BorderBrush = accent;
+            title.BorderThickness = new Thickness(2);
+            title.CornerRadius = new CornerRadius(6);
+            title.Padding = new Thickness(4);
+            title.Margin = new Thickness(margin.Left - 6, margin.Top - 6, margin.Right - 6, margin.Bottom - 6);
+            _ringRestore = () =>
+            {
+                title.BorderThickness = new Thickness(0);
+                title.Padding = new Thickness(0);
+                title.Margin = margin;
+            };
+        }
+        else if ((element as Border ?? (element as ContentControl)?.Content as Border) is { } target)
+        {
+            var brush = target.BorderBrush;
+            var thickness = target.BorderThickness;
+            target.BorderBrush = accent;
+            target.BorderThickness = new Thickness(2);
+            _ringRestore = () =>
+            {
+                target.BorderBrush = brush;
+                target.BorderThickness = thickness;
+            };
+        }
+        else
         {
             return;
         }
 
-        var brush = target.BorderBrush;
-        var thickness = target.BorderThickness;
-        target.BorderBrush = new SolidColorBrush(Theme.AccentColor);
-        target.BorderThickness = new Thickness(2);
-        _ringTimer?.Stop();
         var timer = _ringTimer = DispatcherQueue.CreateTimer();
         timer.Interval = TimeSpan.FromSeconds(2);
         timer.IsRepeating = false;
         timer.Tick += (_, _) =>
         {
-            target.BorderBrush = brush;
-            target.BorderThickness = thickness;
+            _ringRestore?.Invoke();
+            _ringRestore = null;
         };
         timer.Start();
     }

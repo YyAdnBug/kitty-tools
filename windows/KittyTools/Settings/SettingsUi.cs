@@ -747,6 +747,10 @@ internal static class SettingsUi
         return slot;
     }
 
+    /// <summary>焦点放到一排分段里选中的那一段（选了以后整页重建、换成新的一排时）。</summary>
+    public static void FocusSegment(FrameworkElement segmented, FocusState state)
+        => ((segmented as Border)?.Child as Panel)?.Children.OfType<ToggleButton>().FirstOrDefault(button => button.IsChecked == true)?.Focus(state);
+
     /// <summary>分段里一段的样子（macOS 26 起：选中是强调色填充、字是强调色上的字；没选中透明、指上去淡淡一层）。高对比度时是系统的高亮色。</summary>
     private static void SegmentLook(ToggleButton button)
     {
@@ -1077,6 +1081,18 @@ internal static class SettingsUi
         button.Resources["ButtonBorderBrushDisabled"] = clear;
     }
 
+    /// <summary>行尾并排的几样控件（mac HStack(spacing: 8)）：试听 + 下拉、试听 + 开关这种。</summary>
+    public static StackPanel Beside(params UIElement[] controls)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var control in controls)
+        {
+            row.Children.Add(control);
+        }
+
+        return row;
+    }
+
     /// <summary>
     /// 声音设置行行尾的「试听」图标钮（mac AuditionButton：快门声、外来提示、提醒的提示音共用）：放的是真的声音，不走专注、录制、锁屏时不出声的那条路。
     /// 无边框、次要字色，点一下强调色亮 0.35 s（系统关了动画效果时不亮；mac 同时放大一点，Windows 全 App 不做「从小放到大」）；没声音可放时灰着。
@@ -1394,7 +1410,7 @@ internal static class SettingsUi
             Child = new TextBlock
             {
                 Text = label,
-                FontSize = 10,
+                FontSize = Theme.Size.Caption,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = new SolidColorBrush(color),
             },

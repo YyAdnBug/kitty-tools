@@ -64,6 +64,9 @@ internal sealed partial class SettingsWindow
 
         /// <summary>切走再回来时现读一遍的（剪贴板「图片当前占用」）。</summary>
         public List<Action> Returns { get; } = new();
+
+        /// <summary>设置存过一次之后重读页头那一句（子页的「现在的状态」，AddSubpageHeader）。</summary>
+        public Action? Status { get; set; }
     }
 
     private PageForm _page = null!;
@@ -148,10 +151,15 @@ internal sealed partial class SettingsWindow
         var watch = Stopwatch.StartNew();
         // 详情页改的先写掉；换到别的页，详情收起（PLAN-v23 E1）
         FlushDetail();
-        ReminderSound.StopPreview();
+        StopPreviews();
         if (_detail is { } open && open.Page != (page == "launcher" && _launcherSubpage == "web" ? "launcher-web" : page))
         {
             _detail = null;
+        }
+
+        if (page != "translate")
+        {
+            _serviceDetail = null;
         }
 
         // 子页、「高级」只属于它那一页：从别处换到另一页时收起（PLAN-v28 X2）
@@ -247,6 +255,21 @@ internal sealed partial class SettingsWindow
         {
             StartLater();
         }
+    }
+
+    /// <summary>在读着「朗读标题」试听的那句（提醒的详情）；别处的朗读不归设置管。</summary>
+    private string? _spokenPreview;
+
+    /// <summary>试听着的声音停掉（换页、重建、关窗；mac onDisappear）：提示音和「朗读标题」，翻译浮窗自己在读的不碰。</summary>
+    private void StopPreviews()
+    {
+        ReminderSound.StopPreview();
+        if (_spokenPreview is { } text && Speech.Speaking == text)
+        {
+            Speech.Stop();
+        }
+
+        _spokenPreview = null;
     }
 
     /// <summary>

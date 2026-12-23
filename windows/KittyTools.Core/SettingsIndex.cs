@@ -53,7 +53,7 @@ public static class SettingsIndex
 
     /// <summary>
     /// 推进去的子页（「高级」另算，见 <see cref="Advanced"/>）。功能、插件、应用、网页搜索、命令和别名、怎么写脚本是原来就有的；
-    /// 同步、备份与导出导入、截图历史、查词与朗读、翻译历史、屏幕边缘是 PLAN-v28 X2 新的。
+    /// 同步、备份与导出导入、截图历史、查词与朗读、翻译历史、屏幕边缘是 PLAN-v28 X2 新的；框选与截取、翻译服务是 PLAN-v53 新的（mac 2026-12-16）。
     /// </summary>
     public static readonly IReadOnlyList<SettingsSubpage> Subpages = new[]
     {
@@ -62,7 +62,9 @@ public static class SettingsIndex
         new SettingsSubpage("general", "permissions", "权限"),
         new SettingsSubpage("general", "sync", "同步"),
         new SettingsSubpage("general", "backup", "备份与导出导入"),
+        new SettingsSubpage("screenshot", "capture", "框选与截取"),
         new SettingsSubpage("screenshot", "history", "截图历史"),
+        new SettingsSubpage("translate", "services", "翻译服务"),
         new SettingsSubpage("translate", "lookup", "查词与朗读"),
         new SettingsSubpage("translate", "history", "翻译历史"),
         new SettingsSubpage("launcher", "apps", "应用"),
@@ -433,7 +435,7 @@ public static class SettingsIndex
         Row("general.language", null, "语言", "英文,中文,English,界面语言");
         Row("general.appearance", null, "外观", "浅色,深色,暗黑,主题,跟随系统", "Theme");
         Row("general.accent", null, "强调色", "主题色,颜色", "Accent");
-        Row("general.login", null, "登录时自动打开", "开机,登录,自启,启动");
+        Row("general.login", null, "登录时自动打开", "开机,登录,自启,启动,登录项");
         // 「提示」一组（PLAN-v29 G1，mac a200851e）：「提示显示在」从高级挪来，另三行 id 同 mac
         // 「关闭刘海 / 关掉刘海」（PLAN-v41 复查 A10，mac f0c40a27 加在刘海岛页）：Windows 没有刘海岛页，对应的是「提示显示在」和顶部胶囊那三个开关
         Row("general.notice", null, "提示显示在", "提示,轻提示,通知,灵动岛,刘海,顶部,底部,关闭刘海,关掉刘海", "NoticePosition");
@@ -443,7 +445,7 @@ public static class SettingsIndex
         // 其他 App 发来的提示（PLAN-v45，id 和搜索词同 mac；设置是这台电脑自己的，不登记设置键）
         Row("general.externalNotices", "external", "接收其他 App 发来的提示", "外部推送,推送,通知,脚本,AI,命令行,kittytools,网址,url scheme,钩子,hooks");
         Row("general.externalSound", "external", "提示音", "声音,铃声,sound,外部推送");
-        Row("general.externalFormat", "external", "怎么发", "网址,格式,例子,notify,url scheme,start");
+        Row("general.externalFormat", "external", "怎么发", "网址,格式,例子,notify,url scheme,start,脚本,命令行");
         // 「顶部胶囊」一组（PLAN-v34；mac 是 island.nowPlaying / island.mediaColor，这里的页按 id 前缀认，归通用页）
         Row("general.capsuleRecording", null, "录屏、录音的计时", "顶部胶囊,灵动岛,刘海,活动,录屏,录音,计时,关闭刘海,关掉刘海", "CapsuleRecording");
         Row("general.capsuleReminder", null, "一小时内的提醒倒数", "顶部胶囊,灵动岛,刘海,活动,提醒,倒数,关闭刘海,关掉刘海", "CapsuleReminder");
@@ -460,7 +462,7 @@ public static class SettingsIndex
         Row("general.transfer", "backup", "设置与数据", "导出,导入,迁移,换电脑,配置");
         Row("general.backup", "backup", "每天自动备份", "备份");
         Row("general.restore", "backup", "已有的备份", "从备份恢复,恢复");
-        Row("general.mirror", "backup", "另存一份到", "备份,文件夹,OneDrive");
+        Row("general.mirror", "backup", "另存一份到", "备份,文件夹,云盘,OneDrive");
         Row("general.uninstall", null, "从这台电脑移除 Kitty Tools", "卸载,移除,删除");
         Row("general.squeeze", A, "呼出面板时挤压弹开", "挤压,弹开,动画,动效", "PanelSqueezeEntrance");
         Row("general.dataFolder", A, "数据目录", "数据,资源管理器,文件夹,目录");
@@ -505,7 +507,7 @@ public static class SettingsIndex
         Row("launcher.fileSearch", null, "建了索引的位置", "文件,文件搜索,搜文件,找文件,open,find,空格开头,索引,Windows 搜索,默认搜文件,直接搜文件");
         Row("launcher.everything", null, "装了 Everything 并且它在运行时用它搜", "Everything,文件搜索", "LauncherUseEverything");
         Row("launcher.apps", null, "应用", "别名,应用别名,便携,隐藏的应用,应用文件夹");
-        Row("launcher.webSearch", null, "网页搜索与快捷链接", "搜索,引擎,快捷链接,关键词,兜底");
+        Row("launcher.webSearch", null, "网页搜索与快捷链接", "搜索,引擎,搜索引擎,快捷链接,关键词,兜底");
         Row("launcher.scripts", null, "脚本命令", "脚本,AI,新建脚本,导入,工作流,workflow,自动化,Automation");
         Row("launcher.scriptsEnabled", "scripts", "启用脚本命令", "脚本,脚本命令", "LauncherScripts");
         // 脚本命令子页里的几行（复查 B9，id、标题、搜索词同 mac SettingsIndex.swift）
@@ -524,13 +526,14 @@ public static class SettingsIndex
         // 翻译
         Row("translate.first", null, "第一语言", "语言", "TranslateFirstLanguage");
         Row("translate.second", null, "第二语言", "语言", "TranslateSecondLanguage");
-        Row("translate.services", null, "翻译服务", "服务,密钥,智谱,OpenAI,Anthropic,DeepL,Google,百度,有道,微软,火山,腾讯,哔哩哔哩,Index,AI,模型");
+        // 整张列表在「翻译服务 ›」里（PLAN-v53，mac 2026-12-16 拍板 4）；锚点在那张列表的组标题「已添加的服务」上
+        Row("translate.services", "services", "翻译服务", "服务,密钥,智谱,OpenAI,Anthropic,DeepL,Google,百度,有道,微软,火山,腾讯,哔哩哔哩,Index,机器翻译,AI,模型");
         Row("translate.copyToTranslate", null, "复制即译", "复制,连按两下,Ctrl+C,两次复制", "CopyTranslate", "TranslateCopyTwice");
         Row("translate.autoCopy", null, "自动复制译文", "自动复制", "TranslateAutoCopy");
         Row("translate.panelPosition", null, "浮窗位置", "位置,鼠标,跟随鼠标,屏幕上方", "TranslateWindowPosition");
         // PLAN-v41 R209（mac f0c40a27 可发现性 L1）：从「高级」挪到外面「行为」，盖回那一行改成两项的选单「截图翻译」；搜索词补 issue #74 的说法
         Row("translate.overlay", null, "截图翻译",
-            "截图翻译,盖回,盖回原图,原图,原图翻译,覆盖,原位,原处,贴回,就地,浮窗,在浮窗里看,Overlay,On the Image,In Place", "TranslateScreenshotOverlay");
+            "截图翻译,盖回,盖回原图,原图,原图翻译,覆盖,原位,原处,贴回,就地,浮窗,在浮窗里看,截图工具栏,翻译按钮,Overlay,On the Image,In Place", "TranslateScreenshotOverlay");
         Row("translate.copyRecognized", null, "截图翻译时复制识别出的原文", "截图翻译,原文,复制原文,识别", "TranslateCopyRecognized");
         Row("translate.keys", null, "翻译浮窗里的按键", "按键,速查");
         Row("translate.wordMode", "lookup", "查单个词时大模型按词典回答（读音、词性、例句）", "查词,词典,单词,音标,例句", "TranslateWordLookup");
@@ -543,35 +546,36 @@ public static class SettingsIndex
         Row("translate.panelSize", A, "面板大小", "宽度,高度,恢复默认大小");
         Row("translate.removeNewlines", A, "翻译前把同一段里的换行接起来（适合 PDF 复制的文字）", "换行,PDF", "TranslateJoinLines");
 
-        // 截图（先后 = 页面上的先后）
+        // 截图（先后 = 页面上的先后；PLAN-v53 照 mac 0.12.0 重排：框的时候看到什么、截下来的图长什么样归「框选与截取」，一年改一次的留在「高级」）
         Row("screenshot.placement", null, "截完图放哪", "缩略图,角落,晾衣绳", "ShotPlacement");
+        Row("screenshot.copyAs", null, "截图拷贝为", "拷贝,复制,文件,PNG,对拷线,远程", "ScreenshotCopyAs");
         // 截图和录制共用一个文件夹（PLAN-v44 复查，同 mac）；这台电脑自己的路径，不登记键
         Row("screenshot.saveFolder", null, "快速保存到", "保存,存储,目录,文件夹");
-        Row("screenshot.copyAs", null, "截图拷贝为", "拷贝,复制,文件,PNG,对拷线,远程", "ScreenshotCopyAs");
-        Row("screenshot.corners", null, "截图圆角", "圆角,直角,四角,透明,半径", "ScreenshotCornerRadius");
         Row("screenshot.shutter", null, "截图时播放快门声", "快门,声音", "ScreenshotShutterSound");
+        Row("screenshot.keys", null, "框选、标注、长截图和录屏的按键", "按键,速查");
+        // 和上面那一行是同一行右边的那颗（mac 拍板 3：速查表和改键一行两个入口）
+        Row("screenshot.editKeys", null, "截图里的快捷键…", "快捷键,改键,改按键");
+        Row("screenshot.loupe", "capture", "框选时的放大镜", "放大镜,取色,色值", "ScreenshotLoupe");
+        Row("screenshot.toolbar", "capture", "工具栏位置", "工具栏,靠右,居中,录制条", "ScreenshotToolbarAlign");
+        Row("screenshot.elements", "capture", "悬停时识别", "元素,识别,悬停,窗口,网页,浏览器", "ScreenshotFindsElements", "ScreenshotFindsWebElements");
+        Row("screenshot.keepsColors", "capture", "框选时保持屏幕原色", "原色,压暗,遮罩,取色", "ScreenshotKeepsColors");
+        Row("screenshot.pointerScreen", "capture", "只冻结鼠标所在的屏幕", "冻结,屏幕,副屏,多屏,外接屏,显示器,视频", "CaptureFreezesPointerScreen");
+        Row("screenshot.hint", "capture", "框选时显示操作提示", "提示", "ScreenshotShowsHint");
+        Row("screenshot.corners", "capture", "截图圆角", "圆角,直角,四角,透明,半径", "ScreenshotCornerRadius");
+        Row("screenshot.windowShadow", "capture", "窗口截图带阴影", "阴影,窗口,圆角,透明", "ScreenshotWindowShadow");
+        Row("screenshot.cursor", "capture", "截图带上鼠标指针", "指针,鼠标指针,光标", "ScreenshotCursor");
+        Row("screenshot.hideDesktop", "capture", "截图、录屏时隐藏桌面图标", "桌面图标,隐藏", "CaptureHideDesktopIcons");
         Row("screenshot.history", "history", "保留截图历史", "历史", "ShotHistory");
         Row("screenshot.historyDays", "history", "保留", "截图历史,天数,保留多久", "ShotHistoryDays");
         Row("screenshot.historySize", "history", "最多占用", "截图历史,占用,空间", "ShotHistoryMegabytes");
         // 打开、清空分两行登记（同 mac historyOpen / historyClear；页面上是同一行的左右两颗按钮）
         Row("screenshot.historyOpen", "history", "打开截图历史…", "截图历史,窗口,打开");
         Row("screenshot.historyClear", "history", "现在清空…", "清空,删除,截图历史,清空历史,一键清空");
-        Row("screenshot.keys", null, "框选、标注、长截图和录屏的按键", "按键,速查");
-        Row("screenshot.editKeys", null, "改按键", "快捷键,改键");
         Row("screenshot.jpeg", A, "存成 JPG", "JPG,JPEG,格式,文件大小,压缩", "ScreenshotSavesJpeg");
-        Row("screenshot.oneX", A, "高缩放的屏按 100% 大小存", "100%,一倍,缩小,尺寸,分辨率,文件大小,高分屏", "ScreenshotSavesOneX");
-        Row("screenshot.cursor", A, "截图带上鼠标指针", "指针,鼠标指针,光标", "ScreenshotCursor");
-        Row("screenshot.hideDesktop", A, "截图、录屏时隐藏桌面图标", "桌面图标,隐藏", "CaptureHideDesktopIcons");
-        Row("screenshot.windowShadow", A, "窗口截图带阴影", "阴影,窗口,圆角,透明", "ScreenshotWindowShadow");
+        Row("screenshot.oneX", A, "高缩放的屏按 100% 大小存", "100%,一倍,1 倍,缩小,尺寸,分辨率,文件大小,高分屏", "ScreenshotSavesOneX");
         Row("screenshot.delay", A, "延时截图倒数", "延时,定时,倒数,计时器,等几秒", "ScreenshotDelay");
-        Row("screenshot.hint", A, "框选时显示操作提示", "提示", "ScreenshotShowsHint");
-        Row("screenshot.loupe", A, "框选时的放大镜", "放大镜,取色,色值", "ScreenshotLoupe");
-        Row("screenshot.toolbar", A, "工具栏位置", "工具栏,靠右,居中,录制条", "ScreenshotToolbarAlign");
-        Row("screenshot.keepsColors", A, "框选时保持屏幕原色", "原色,压暗,遮罩,取色", "ScreenshotKeepsColors");
-        Row("screenshot.pointerScreen", A, "只冻结鼠标所在的屏幕", "冻结,屏幕,副屏,多屏,外接屏,显示器,视频", "CaptureFreezesPointerScreen");
-        Row("screenshot.elements", A, "悬停时识别", "元素,识别,悬停,窗口,网页,浏览器", "ScreenshotFindsElements", "ScreenshotFindsWebElements");
-        Row("screenshot.pinText", A, "钉图上的字可以直接选", "钉图,选字", "PinSelectsText");
         Row("screenshot.joinLines", A, "识字后把同一段里的换行接起来", "识字,换行,二维码,条码", "OcrJoinLines");
+        Row("screenshot.pinText", A, "钉图上的字可以直接选", "钉图,选字", "PinSelectsText");
 
         // 录制（先后 = 页面上的先后；id 同 mac：record.keysShown 是「显示按键时」，Windows 独有的「显示按键」开关是 record.showKeys）
         Row("record.sharpness", null, "清晰度", "分辨率,画质,文件大小", "RecordSharpness");
@@ -580,7 +584,7 @@ public static class SettingsIndex
         Row("record.showKeys", null, "显示按键", "按键,胶囊", "RecordKeys");
         Row("record.keysShown", null, "显示按键时", "按键,只显示快捷键", "RecordKeysShortcutsOnly");
         Row("record.systemSound", null, "系统声音", "声音,录屏", "RecordSystemSound");
-        Row("record.microphone", null, "麦克风", "录屏,声音", "RecordMicrophone");
+        Row("record.microphone", null, "麦克风", "录屏,声音,输入,话筒,录音", "RecordMicrophone");
         Row("record.audioSource", null, "来源", "录音,系统声音,麦克风,来源", "AudioSource");
         // 和截图的「快速保存到」是同一个（PLAN-v44 复查）；以前单独选过录屏文件夹的多一行（只在有的时候出，Find.Shown）
         Row("record.saveFolder", null, "保存到", "保存,文件夹");
@@ -621,13 +625,13 @@ public static class SettingsIndex
         // PLAN-v45 块 7 复查（mac reminders.focus + reminders.calls 合成一行，Windows 没有专注模式；搜索词同 mac search.reminders.calls）
         Row("reminders.calls", null, "开会、通话时，到点的提醒", "开会,通话,会议,麦克风,勿扰,专注,meeting,call,microphone,do not disturb",
             "RemindersDuringFocus", "RemindersDuringCalls");
-        Row("statusScreen.list", null, "状态", "告示,清洁,擦屏幕,请勿触碰,马上回来");
-        Row("statusScreen.entersFirst", null, "按快捷键直接进入排在最前面的状态", "进入,快捷键", "StatusScreenHotKeyEntersFirst");
-        Row("statusScreen.animations", null, "告示上的动画", "动画,表情", "StatusScreenAnimations");
+        Row("statusScreen.list", null, "状态", "告示,样式,清洁,擦屏幕,请勿触碰,马上回来");
+        Row("statusScreen.entersFirst", null, "按快捷键直接进入排在最前面的状态", "进入,直接进入,预览卡片,快捷键", "StatusScreenHotKeyEntersFirst");
+        Row("statusScreen.animations", null, "告示上的动画", "动画,表情,出场", "StatusScreenAnimations");
         // 提醒「图标」那一组也有这一行（同一个设置）：登记在状态屏这一处，搜到了落到这里（同 mac statusEmojiDownloads，PLAN-v45 R247 mac 5e563b04 U10）
         Row("statusScreen.emojiDownloads", null, "自动下载动画表情", "表情,下载,联网,动画,缩略图,network,thumbnail", "EmojiPackDownloads");
         Row("statusScreen.exit", null, "怎么退出", "退出,Esc");
-        Row("statusScreen.exitHint", null, "有人碰键盘或鼠标时显示怎么退出", "退出,Esc", "StatusScreenExitHint");
+        Row("statusScreen.exitHint", null, "有人碰键盘或鼠标时显示怎么退出", "退出,提示,Esc", "StatusScreenExitHint");
         // 行名同 mac（挂在「现在」组标题上，那一行的名字随状态换）；搜索词 mac 的两个之外留着 Windows 原来的几个说法
         Row("keepAwake.now", null, "现在", "时长,停止,awake,防息屏,防止睡眠,不睡眠,咖啡因");
         Row("keepAwake.display", null, "屏幕也不熄", "屏幕,熄屏", "KeepAwakeDisplay");
@@ -639,7 +643,7 @@ public static class SettingsIndex
         Row("bluetoothSnooze.reopen", null, "醒来时重新打开蓝牙", "唤醒", "BluetoothSnoozeReopen");
         Row("smoothScroll.strength", null, "平滑程度", "平滑,惯性", "SmoothScrollStrength");
         Row("smoothScroll.distance", null, "滚动距离", "速度,距离", "SmoothScrollSpeed");
-        Row("smoothScroll.reverseVertical", null, "鼠标上下反向", "反向,滚动方向");
+        Row("smoothScroll.reverseVertical", null, "鼠标上下反向", "反向,滚动方向,自然滚动,滚轮反向");
         Row("smoothScroll.reverseHorizontal", null, "鼠标左右反向", "反向,横向");
         Row("smoothScroll.excluded", null, "在这些程序里停用", "停用,游戏,虚拟机,远程桌面,缩放,放大缩小");
         Row("smoothScroll.edges", null, "屏幕边上的滚轮", "边缘,左边,右边,上边,下边,亮度,音量,滚轮");
@@ -649,7 +653,7 @@ public static class SettingsIndex
         Row("appShortcuts.delay", null, "按住多久", "多久", "AppShortcutsDelay");
         // PLAN-v33 插件；PLAN-v45 照 mac 2026-12-09「访达右键下一版」改成这几行（id 同 mac SettingsIndex：finderMenu.menu / items / icons /
         // compressSkip / trashAfterExtract；Windows 没有 folders、openWith、newFile 模板、keys）
-        Row("finderMenu.menu", null, "资源管理器右键", "右键菜单,经典菜单,显示更多选项,子菜单,tar");
+        Row("finderMenu.menu", null, "资源管理器右键", "右键菜单,经典菜单,显示更多选项,子菜单,扩展,tar");
         Row("finderMenu.items", null, "右键菜单",
             "第一层,子菜单,收进,不显示,拷贝路径,复制路径,拷贝名称,图中文字,识字,翻译,钉图,钉到屏幕,移动到,复制到,压缩,解压,zip,7z,新建,文本文件,自定菜单",
             "FinderMenuNewFile", "FinderMenuCopyPath", "FinderMenuCopyName", "FinderMenuCopyText", "FinderMenuTranslateText", "FinderMenuPin",

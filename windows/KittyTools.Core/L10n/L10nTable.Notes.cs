@@ -84,8 +84,8 @@ public static partial class L10nTable
 
         // ---- 提醒 ----
         ("轻提醒", "Notice"),
-        ("屏幕底部的提示挂着，点了「知道了」或「稍后」才收", "Stays as a notice at the bottom of the screen until you click Got It or Snooze"),
-        ("屏幕四边一圈光，鼠标点得穿，底部的提示同时挂着", "Glows around the screen edges, clicks pass through, and also shows a notice at the bottom"),
+        ("提示一直挂着，点了「知道了」或「稍后」才收", "The notice stays until you click Got It or Snooze"),
+        ("屏幕四边一圈光，鼠标点得穿，提示同时挂着", "Glows around the screen edges, clicks pass through, and also shows a notice"),
         ("盖住所有屏幕，点不到后面的窗口、也打不了字；点按钮或按 Enter / Esc 收起",
             "Covers all screens. You can’t click or type in the windows behind it; click a button or press Enter or Esc to close."),
         ("到点进入一个状态，拦住键盘鼠标", "Enters a status that blocks keyboard and mouse"),

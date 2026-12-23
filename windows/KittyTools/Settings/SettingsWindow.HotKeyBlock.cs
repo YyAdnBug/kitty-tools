@@ -44,7 +44,7 @@ internal sealed partial class SettingsWindow
             all.Click += (_, _) => Store(current => current.Select(item =>
                 string.Equals(item.Exe, exe, StringComparison.OrdinalIgnoreCase) ? item with { Actions = null } : item).ToList());
             menu.Items.Add(all);
-            foreach (var (section, actions) in sections)
+            foreach (var (section, actions, _) in sections)
             {
                 menu.Items.Add(new MenuFlyoutSeparator());
                 menu.Items.Add(new MenuFlyoutItem { Text = section, IsEnabled = false });
