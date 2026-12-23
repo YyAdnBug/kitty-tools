@@ -152,6 +152,9 @@ public sealed partial class PanelFooter : Grid
         Announce(spoken ?? (string.IsNullOrWhiteSpace(actionText) ? text : $"{text}，{actionText}"));
     }
 
+    /// <summary>状态字换了数字：淡进来（mac 条数的 contentTransition(.opacity)）。</summary>
+    public void FadeStatus() => Motion.FadeIn(_status, MotionCurves.FadeInSeconds);
+
     /// <summary>马上收掉就地提示（撤销了、面板收起时）。</summary>
     public void HideNotice()
     {

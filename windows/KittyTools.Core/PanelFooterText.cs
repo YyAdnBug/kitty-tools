@@ -13,16 +13,9 @@ public static class PanelFooterText
     /// <summary>打开「默认粘贴为纯文本」后 Shift+Enter 是保留格式（mac 体检 A5）。</summary>
     public static string ShiftHintRich => T("Shift+Enter 保留格式粘贴");
 
-    /// <summary>剪贴板底栏左边：「N 条」，暂停记录时前面加「⏸ 已暂停记录 ·」。</summary>
-    public static string ClipStatus(int count, bool paused)
-        => paused ? T("⏸ 已暂停记录 · {0} 条", count) : T("{0} 条", count);
-
-    /// <summary>
-    /// 搜索 / 筛选过的（PLAN-v39 照 mac ClipBarStatus.countText）：看到的不是全部时写「n / 总数 条」，全部都看得到时同上。
-    /// </summary>
-    public static string ClipStatus(int count, int total, bool paused)
-        => count == total ? ClipStatus(count, paused)
-            : paused ? T("⏸ 已暂停记录 · {0} / {1} 条", count, total) : T("{0} / {1} 条", count, total);
+    /// <summary>剪贴板底栏左边（PLAN-v39 照 mac ClipBarStatus.countText）：「N 条」；搜索 / 筛选过、看到的不是全部时「n / 总数 条」。</summary>
+    public static string ClipStatus(int count, int total)
+        => count == total ? T("{0} 条", count) : T("{0} / {1} 条", count, total);
 
     /// <summary>多选时左边的字。</summary>
     public static string ClipSelected(int count) => T("已选 {0} 条", count);

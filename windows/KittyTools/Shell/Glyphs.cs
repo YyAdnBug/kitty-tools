@@ -100,6 +100,9 @@ internal static class Glyphs
     public const string OpenFolder = "\uE838";
     public const string ZipFolder = "\uF012";
 
+    /// <summary>新建收藏夹（mac folder.badge.plus；NewFolder）。</summary>
+    public const string NewFolder = "\uE8F4";
+
     /// <summary>同步连着 WebDAV 服务器（mac server.rack；MapDrive：映射的网络驱动器，PLAN-v19）。</summary>
     public const string Server = "\uE8CE";
 
@@ -120,6 +123,9 @@ internal static class Glyphs
     public const string Port = "\uE968";
     public const string History = "\uE81C";
     public const string Edit = "\uE70F";
+
+    /// <summary>备注（mac note.text；Comment，气泡）：和「编辑」的铅笔、「片段」的便签分开。</summary>
+    public const string Comment = "\uE90A";
     public const string SaveAs = "\uE792";
     public const string Star = "\uE734";
     public const string Keyboard = "\uE765";
@@ -140,6 +146,9 @@ internal static class Glyphs
 
     /// <summary>减号（管理收藏夹里删一个，mac 的「−」）。</summary>
     public const string Remove = "\uE738";
+
+    /// <summary>移出收藏夹、移出片段（mac 带减号的那两个；RemoveFrom）：东西还在，和「删除」的垃圾桶分开。</summary>
+    public const string RemoveFrom = "\uECC9";
 
     public const string Text = "\uE8D2";
     public const string Up = "\uE74A";

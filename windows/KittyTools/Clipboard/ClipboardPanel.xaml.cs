@@ -91,6 +91,8 @@ public sealed partial class ClipboardPanel : UserControl
         // XAML 里的字在这里按界面语言设（PLAN-v37 §3：XAML 不走表）
         SearchBox.PlaceholderText = DefaultPlaceholder;
         SearchLineControl.ExtendHairline();
+        // 「·」和条数之间 8；动词、「更新到 x」自己左边另有 4，和前面的字隔 12（mac）
+        Footer.Left.Spacing = 8;
         SearchBox.TextChanged += OnSearchTextChanged;
         AddHandler(KeyDownEvent, new KeyEventHandler(OnKeyDown), handledEventsToo: true);
         // 卡片样式的 ←→ / Home / End / Ctrl+←→ / Shift+←→、换标签的 Ctrl+←→ 在搜索框处理之前接走（mac 这几个键只归卡 / 标签，de9b251b doCommandBy），PLAN-v39 v48
@@ -112,7 +114,11 @@ public sealed partial class ClipboardPanel : UserControl
         _keyHintTimer = DispatcherQueue.CreateTimer();
         _keyHintTimer.Interval = TimeSpan.FromMilliseconds(150);
         _keyHintTimer.IsRepeating = false;
-        _keyHintTimer.Tick += (_, _) => SetKeyHints(true);
+        _keyHintTimer.Tick += (_, _) =>
+        {
+            SetKeyHints(IsDown(VirtualKey.Control));
+            SetShiftHeld(IsDown(VirtualKey.Shift));
+        };
         _idleCommit = DispatcherQueue.CreateTimer();
         _idleCommit.Interval = TimeSpan.FromMinutes(2);
         _idleCommit.IsRepeating = false;
@@ -761,7 +767,7 @@ public sealed partial class ClipboardPanel : UserControl
 
     /// <summary>
     /// 底栏（卡片样式是顶栏，同一份；PLAN-v39 照 mac ClipBarStatus / ClipBarControls）：
-    /// 左边「N 条」/「n / 总数 条」（暂停记录时带「⏸ 已暂停记录 ·」），多选时「已选 N 条」+ 一排动词（合并粘贴 ↩ · 收藏 Ctrl+D · 收藏夹… · 删除 Del · 取消 Esc），
+    /// 左边「N 条」/「n / 总数 条」（暂停记录时前面是暂停符号、「已暂停记录」「·」），多选时「已选 N 条」+ 一排动词（合并粘贴 ↩ · 收藏 Ctrl+D · 收藏夹… · 删除 Del · 取消 Esc），
     /// 按住 Shift / Ctrl 时换成那个键的替代动作；右边「粘贴 ↩ · 操作 Ctrl+K ｜ 齿轮 图钉」（多选时没有「粘贴」，没有条目时只有齿轮、图钉）。
     /// </summary>
     private void UpdateFooter()
@@ -774,6 +780,7 @@ public sealed partial class ClipboardPanel : UserControl
             var verb = selected.Count > 1 ? MultiPaste.ShortVerb(ModeOf(selected)) : T("粘贴");
             var allFavorite = selected.All(entry => entry.Favorite);
             FadeFooterLeft("multi");
+            Footer.SetLeading(null);
             Footer.Status = PanelFooterText.ClipSelected(selected.Count);
             SetFooterActions($"multi:{verb}:{allFavorite}:{_pinned}", () =>
             {
@@ -798,16 +805,24 @@ public sealed partial class ClipboardPanel : UserControl
             return;
         }
 
-        // 暂停记录是剪贴板的：只剩片段时不出「⏸」
+        // 暂停记录是剪贴板的：只剩片段时不说
         var paused = ClipboardService.Instance?.Paused == true && _mode.ShowsHistory;
         // 按住 Shift / Ctrl（mac 按住 ⌥ / ⌘）：左边换成那个键的替代动作，状态字让开
         var held = hasItems ? _shiftHeld ? "shift" : _showKeyHints ? "control" : string.Empty : string.Empty;
-        FadeFooterLeft(held);
-        // 搜不到时照样写「0 / 总数 条」（mac countText 一直在）
-        Footer.Status = held.Length > 0 ? string.Empty : PanelFooterText.ClipStatus(_visible.Count, VisibleTotal, paused);
-        var update = held.Length == 0 ? UpdateService.OfferedVersion : null;
-        SetFooterActions($"single:{hasItems}:{_pinned}:{held}:{DefaultPlain}:{update}", () =>
+        // 搜不到时照样写「0 / 总数 条」（mac countText 一直在）；只是条数变了，那段字淡进来
+        var status = held.Length > 0 ? string.Empty : PanelFooterText.ClipStatus(_visible.Count, VisibleTotal);
+        if (_footerLeft == held && Footer.Status != status && !Footer.HasNotice)
         {
+            Footer.FadeStatus();
+        }
+
+        FadeFooterLeft(held);
+        Footer.Status = status;
+        paused = paused && held.Length == 0;
+        var update = held.Length == 0 ? UpdateService.OfferedVersion : null;
+        SetFooterActions($"single:{hasItems}:{_pinned}:{held}:{DefaultPlain}:{update}:{paused}", () =>
+        {
+            Footer.SetLeading(paused ? PausedMark() : null);
             // 有新版本：条数后面常驻一枚强调色的「⬇ 更新到 x」（mac UpdateBarHint，只在左边是条数时露；就地提示出来时让开）。
             // 点了先收起面板再装。放在块 3 的 Footer.SetExtra 里（启动器同一个位置）
             Footer.SetExtra(update is null ? null : UpdateHint(update));
@@ -820,10 +835,15 @@ public sealed partial class ClipboardPanel : UserControl
             else if (held == "control")
             {
                 Footer.AddVerb(T("仅复制"), "Ctrl+Enter", primary: false, CopySelected, left: true, leadingKey: true);
-                // 只提示、不能点的（mac：「·」tertiary、键帽、「直接粘贴」secondary），在左边那一组里，提示出来时一起藏
-                Footer.AddLeft(FooterHint("·", tertiary: true));
+                // 只提示、不能点的（mac：「·」tertiary、键帽、「直接粘贴」secondary），在左边那一组里，提示出来时一起藏。
+                // 那一组自己间距 4、按钮右边另有 4：「·」左右各 12、键帽和字 6（mac）
+                var dot = FooterHint("·", tertiary: true);
+                dot.Margin = new Thickness(4, 0, 8, 0);
+                Footer.AddLeft(dot);
                 Footer.AddLeft(Ui.KeyCap.Create("Ctrl+1–9"));
-                Footer.AddLeft(FooterHint(T("直接粘贴")));
+                var direct = FooterHint(T("直接粘贴"));
+                direct.Margin = new Thickness(2, 0, 0, 0);
+                Footer.AddLeft(direct);
             }
 
             if (hasItems)
@@ -839,10 +859,22 @@ public sealed partial class ClipboardPanel : UserControl
         });
     }
 
+    /// <summary>「⏸ 已暂停记录 ·」（mac Label + tertiary 的「·」）：放在条数前面。暂停符号用图标画，写成字会落到彩色表情字体上。</summary>
+    private static StackPanel PausedMark()
+    {
+        var mark = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        mark.Children.Add(new FontIcon { Glyph = Glyphs.Pause, FontSize = 12, Foreground = Theme.SecondaryText() });
+        mark.Children.Add(FooterHint(T("已暂停记录")));
+        var dot = FooterHint("·", tertiary: true);
+        dot.Margin = new Thickness(2, 0, 0, 0);
+        mark.Children.Add(dot);
+        return mark;
+    }
+
     /// <summary>底栏左边现在是哪一种（"" 条数、"multi" 多选动词、"shift" / "control" 替代动作）。</summary>
     private string _footerLeft = string.Empty;
 
-    /// <summary>左边换成另一种时淡入（mac blurReplace；这里只淡、不带模糊）。条数自己变数字不算。</summary>
+    /// <summary>左边换成另一种时淡入（mac blurReplace；这里只淡、不带模糊）。条数自己变数字不算（FadeStatus）。</summary>
     private void FadeFooterLeft(string state)
     {
         if (state != _footerLeft)
@@ -900,12 +932,12 @@ public sealed partial class ClipboardPanel : UserControl
     /// <summary>齿轮（Ctrl+,）、图钉（Ctrl+P）。</summary>
     private void AddFooterIcons()
     {
-        Footer.AddIconButton(Glyphs.Settings, _mode.ShowsHistory ? T("打开剪贴板设置") : T("打开片段设置"),
+        Footer.AddIconButton(Glyphs.Settings, _mode.ShowsHistory ? T("剪贴板设置") : T("片段设置"),
             _mode.ShowsHistory ? T("剪贴板设置（Ctrl+,）") : T("片段设置（Ctrl+,）"),
             () => SettingsRequested?.Invoke(GearItem));
         var pin = Footer.AddIconButton(
-            _pinned ? Glyphs.Unpin : Glyphs.Pin,
-            _pinned ? T("取消固定剪贴板面板") : T("固定剪贴板面板"),
+            _pinned ? Glyphs.Pinned : Glyphs.Pin,
+            _pinned ? T("取消固定") : T("固定面板"),
             _pinned ? T("取消固定（Ctrl+P）") : T("固定面板（Ctrl+P）"),
             () => PinRequested?.Invoke());
         // 固定着时图钉是强调色的字色、读屏念「已选中」（mac ClipBarControls：pin.fill + brandInk + isSelected）
@@ -1778,23 +1810,11 @@ public sealed partial class ClipboardPanel : UserControl
             return;
         }
 
-        if (e.Key == VirtualKey.Control)
+        if (e.Key is VirtualKey.Control or VirtualKey.Shift)
         {
-            // 按住 Ctrl 150 ms 才浮现键帽：中途松开就不显示（PLAN-v2 §3.5）。
+            // 按住满 150 ms 才换：Ctrl 亮出前九行的键帽，两个都把底栏左边换成那个键的替代动作。打大写字母、按 Ctrl+K 时一闪而过的不换（mac shownKeys）
             _keyHintTimer.Stop();
             _keyHintTimer.Start();
-            return;
-        }
-
-        if (e.Key == VirtualKey.Shift)
-        {
-            // 按住 Shift：底栏左边换成「Shift+Enter 粘贴为纯文本」（PLAN-v7 §3.1）。
-            if (!_shiftHeld)
-            {
-                _shiftHeld = true;
-                UpdateFooter();
-            }
-
             return;
         }
 
@@ -2176,14 +2196,35 @@ public sealed partial class ClipboardPanel : UserControl
 
     private void OnKeyUp(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key == VirtualKey.Control)
+        if (e.Key is not (VirtualKey.Control or VirtualKey.Shift))
         {
-            _keyHintTimer.Stop();
+            return;
+        }
+
+        var control = e.Key == VirtualKey.Control;
+        if (control)
+        {
             SetKeyHints(false);
         }
-        else if (e.Key == VirtualKey.Shift && _shiftHeld)
+        else
         {
-            _shiftHeld = false;
+            SetShiftHeld(false);
+        }
+
+        // 另一个还按着：它的 150 ms 从现在重新算（mac .task(id: heldKeys)）
+        _keyHintTimer.Stop();
+        if (IsDown(control ? VirtualKey.Shift : VirtualKey.Control))
+        {
+            _keyHintTimer.Start();
+        }
+    }
+
+    /// <summary>按住 Shift 150 ms 后底栏左边换成「Shift+Enter 粘贴为纯文本」（PLAN-v7 §3.1）。</summary>
+    private void SetShiftHeld(bool held)
+    {
+        if (_shiftHeld != held)
+        {
+            _shiftHeld = held;
             UpdateFooter();
         }
     }
@@ -3072,7 +3113,7 @@ public sealed partial class ClipboardPanel : UserControl
         items.Add(new PaletteItem(T("仅复制"), Glyphs.Copy, 0, CopySelected, "Ctrl+Enter"));
         if (formatted)
         {
-            items.Add(new PaletteItem(T("复制为纯文本"), Glyphs.Copy, 0, () => _ = CopyAsync(targets, plain: true, null)));
+            items.Add(new PaletteItem(T("复制为纯文本"), Glyphs.Paste, 0, () => _ = CopyAsync(targets, plain: true, null)));
         }
 
         // 排成队列（PLAN-v40 R201，mac b6e5cc9a N9）：多选时才有，之后每按一次 Ctrl+V 粘下一条。队列是剪贴板这个功能的（只剩片段时没有）
@@ -3147,7 +3188,7 @@ public sealed partial class ClipboardPanel : UserControl
             items.Add(new PaletteItem(topped ? T("取消置顶") : T("置顶"), topped ? Glyphs.Down : Glyphs.Up, 2, () => ToggleTop(targets)));
             if (Store?.Groups.Count is null or 0)
             {
-                items.Add(new PaletteItem(T("放进新收藏夹…"), Glyphs.Folder, 2, () => ShowNewGroupFor(targets)));
+                items.Add(new PaletteItem(T("放进新收藏夹…"), Glyphs.NewFolder, 2, () => ShowNewGroupFor(targets)));
             }
             else
             {
@@ -3164,12 +3205,12 @@ public sealed partial class ClipboardPanel : UserControl
         var snippets = targets.Where(entry => entry.Snippet).ToList();
         if (_mode.ShowsHistory && _mode.ShowsSnippets && snippets.Count > 0)
         {
-            items.Add(new PaletteItem(T("移出片段"), Glyphs.Snippet, 2, () => RemoveSnippets(snippets)));
+            items.Add(new PaletteItem(T("移出片段"), Glyphs.RemoveFrom, 2, () => RemoveSnippets(snippets)));
         }
 
         if (single is not null)
         {
-            items.Add(new PaletteItem(T("备注…"), Glyphs.Edit, 2, () => ShowNote(single)));
+            items.Add(new PaletteItem(T("备注…"), Glyphs.Comment, 2, () => ShowNote(single)));
             // 片段的关键词：打关键词展开片段开着才有（关键词只在它那里有用；PLAN-v40 R205 同 mac，名字也同 mac 不带现在的关键词）
             if (single.Snippet && _mode.ShowsSnippets && KeywordsOn)
             {
@@ -3181,11 +3222,11 @@ public sealed partial class ClipboardPanel : UserControl
             }
         }
 
-        items.Add(new PaletteItem(T("删除"), Glyphs.Delete, 3, DeleteSelected, "Delete", Danger: true));
+        items.Add(new PaletteItem(T("删除"), Glyphs.Delete, 3, DeleteSelected, "Del", Danger: true));
         // 4 整个普通历史（PLAN-v29 C2，issue #62，mac a42b9b3e）：「全部」范围里、剪贴板开着、还有普通历史时才给
         if (_scope == ClipScope.All && _mode.ShowsHistory && Store is { } store && store.Items.Any(entry => !ClipboardStore.IsRetained(entry)))
         {
-            items.Add(new PaletteItem(T("清空普通历史…"), Glyphs.Delete, 4, ConfirmClearHistory, Danger: true));
+            items.Add(new PaletteItem(T("清空普通历史…"), Glyphs.ClearInput, 4, ConfirmClearHistory, Danger: true));
         }
 
         return items;
@@ -3371,10 +3412,10 @@ public sealed partial class ClipboardPanel : UserControl
 
         if (targets.Any(entry => entry.GroupId is not null))
         {
-            items.Add(new PaletteItem(T("移出收藏夹"), Glyphs.Folder, 1, () => MoveToGroup(targets, null)));
+            items.Add(new PaletteItem(T("移出收藏夹"), Glyphs.RemoveFrom, 1, () => MoveToGroup(targets, null)));
         }
 
-        items.Add(new PaletteItem(T("新建收藏夹…"), Glyphs.Add, 1, () => ShowNewGroupFor(targets)));
+        items.Add(new PaletteItem(T("新建收藏夹…"), Glyphs.NewFolder, 1, () => ShowNewGroupFor(targets)));
         return items;
     }
 

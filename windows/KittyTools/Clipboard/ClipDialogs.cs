@@ -395,7 +395,11 @@ internal sealed partial class ClipDialogHost : Grid
     /// </summary>
     public void ShowClearHistory(int count, Action clear)
     {
-        var confirm = new Button { Content = T("清空"), IsTabStop = false, Foreground = Theme.Critical() };
+        // 悬停、按下时系统会把字换回普通的颜色：一直是危险色（mac Style.danger）
+        var danger = Theme.Brush("Kitty.Danger", Color.FromArgb(255, 196, 43, 28));
+        var confirm = new Button { Content = T("清空"), IsTabStop = false, Foreground = danger };
+        confirm.Resources["ButtonForegroundPointerOver"] = danger;
+        confirm.Resources["ButtonForegroundPressed"] = danger;
         confirm.Click += (_, _) => ConfirmClear();
         Present(
             Title(T("清空所有普通历史？")),
