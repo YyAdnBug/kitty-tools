@@ -40,6 +40,8 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
 | 长图标注窗口过一遍 | `f50c5fbe` | 普通窗口、一行提示字；截图历史改标注有两条路 | **重写**：整块屏压暗、两段工具栏、样式托盘；不分大小都走它 | R271 | 大 |
 | 角落缩略图过一遍 | `f50c5fbe` | 按图定大小、录屏录音长截图不飞、「都不要」闪白 | **照做**：按选区定大小，都飞过来 | R270 | 中 |
 | 截图历史过一遍 | `f50c5fbe` | 左右两栏一直在、没有吸顶的组名 | **照做** | R271 | 中 |
+| 拷贝、存储先记进截图历史；存不成改放进剪贴板 | `f50c5fbe` | 拷成、存成了才记：没存成、另存为点了取消，图就没了 | **照做**：`ScreenshotSession.StoreAsync`、`ScreenshotOutput.SaveFailedAsync` | R272 | 小 |
+| 录不了屏时说清是哪一样，录过的区域算上次区域 | `f50c5fbe` | 都说「正在录制，先停掉再录」，正在装更新时不拦；录屏的区域不记 | **照做**：`ScreenshotSession.RecordingBlocker` | R268 | 小 |
 
 复查时顺手修的（不在 mac 那几个提交里，都是 Windows 自己的毛病）：
 
@@ -125,6 +127,10 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
     这次没改。**这一条要用户定**（交回主会话时单列）；要照 mac 的话：`ScreenshotSession.Start` 加一个「先选上次区域」，遮罩出来就调现成的 `SelectLastRegion()`，删 `StartLast` 那一支；
     「只冻结鼠标所在的屏幕」开着时冻上次区域所在的那块屏。
 
+**存不成的时候**
+
+42. 没有写权限只给「更改保存位置」：mac 另有「打开系统设置」（去「文件和文件夹」授权），Windows 没有按文件夹给的授权。剪贴板也放不进去才说「没能保存」（mac 照说已复制）。
+
 ## 3. 交接（Windows 那边编译后先核对的）
 
 - **R265 遮罩的画面、菜单、按键**（`SelectionOverlayWindow.cs`、`.Frame.cs`、`.Chrome.cs`、`.Menu.cs`、`.ShotKeys.cs`、`.Style.cs`、`HudMenu.cs`、`StyleTray.cs`、`AnnotationTextBox.cs`、`Core/SelectionChrome.cs`、`RegionMath.cs`、`ElementLayers.cs`）。先核：
@@ -138,7 +144,8 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
   认出来的词框和图上的字对得上（缩放 100% / 150% / 200% 各一次；认字用的是出图那一张的像素，超过系统上限时缩小过再换算回来）；双击中文选的是一个词；没装识字组件的机器上识字没有 ▾；`TextPickerTests` 5 条。
 - **R267 涂黑、不透明**（`Core/MosaicBurn.cs`、`Core/AnnotationGeometry.cs`、`Annotation.cs`、`SelectionOverlayWindow.Redact.cs`）。先核：涂黑导出的 PNG 里那一块逐像素是 (0, 0, 0, 255)、框外一个不动；截图历史里再改标注时那一块还是黑的、挪不开；
   0.6.0 打开这一版存的「不透明」画成空心、不报错。
-- **R268 拖开**（`SelectionOverlayWindow.Drag.cs`、`Core/SelectionChrome.cs`、`Recording/RecordingHud.cs`）。先核：尺寸胶囊按下不拖、松手才算点数字（按下时别先进编辑）；拖过录制条再开录，控制条的右边线、底边对着录制条的；拖开的位置在选区一重新框时作废。
+- **R268 拖开**（`SelectionOverlayWindow.Drag.cs`、`Core/SelectionChrome.cs`、`Recording/RecordingHud.cs`）。先核：尺寸胶囊按下不拖、松手才算点数字（按下时别先进编辑）；拖过录制条再开录，控制条的右边线、底边对着录制条的；拖开的位置在选区一重新框时作废；
+  录着音、倒数着各按一次 R，说的是「正在录音」「已经在录屏」，截图还在。
 - **R269 钉图**（`PinWindow.cs`、`Core/PinFrame.cs`、`Shell/KeyActivity.cs`）。先核：
   1. **整窗透明**：调到 50% 是不是真的透出底下的窗口；窗口没变白、没消失；关掉时淡出不闪。不行就把 `SetWindowAlpha` 退回只写 `_image.Opacity`，`FadeOut` 改成直接 `Close()`。
   2. 调淡的钉图进不进截图：截图用的 `BitBlt` 没带 `CAPTUREBLT`。不进的话在 `ScreenCapture` 那一处补上这个标志（自检的 WGC 拍不到整窗透明度，只能手测）。
@@ -158,7 +165,8 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
   4. 三种导出（拷贝、存储、钉图）在很长的图（2 万行以上）上不报错；一键打码没做完时出图会等它。
   5. 历史窗口：滚动时组名吸顶、不盖住选中的那张；方向键挪到的滚进视野；删掉一张以后焦点还在网格。
 - **R272 拍得到自己、提示带小图**（`Shell/Notice.cs`、`Shell/NoticeActivities.cs`、`WindowList.cs`、`ScreenCapture.cs`、`ScreenshotOutput.cs`、`ShotFeedback.cs`）。先核：提示开着时截图、录屏里有它；「截图、录屏时藏起来」开着时没有、别的程序共享屏幕也没有（`SetWindowDisplayAffinity`）；
-  长截图期间换成不进画面、完了换回来；悬停认窗口时不落到角落卡、晾衣绳的卡、录制条、桌面上。
+  长截图期间换成不进画面、完了换回来；悬停认窗口时不落到角落卡、晾衣绳的卡、录制条、桌面上；
+  快速保存的文件夹换成写不进去的（`C:\Windows`）、换成拔掉的盘各存一次：图在剪贴板里，截图历史里也有。
 
 ### 自检
 
@@ -169,26 +177,37 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
 
 ### 合并时要对的
 
-- **别的块要改、我没碰的**：
-  - settings：设置 › 截图「框选时显示操作提示」的说明换成 mac 那句「拖动框选、单击选中、双击直接拷贝这些，3 秒后自己淡出。」（`Settings/SettingsWindow.cs` 的 `screenshot.hint`；现在 ⓘ 写的是旧的「单击窗口截整窗」）。
-  - log：`App/ShellLog.cs` 的 `Local` 加 `ClotheslineHintShown`、`ShotHistoryWindowBounds`。没起新的日志前缀。
-  - clip：`Shell/Glyphs.cs` 两边都加了 `Filter = "\uE71C"`，留一个。
+2026-12-23 拿这份代码和各块当时的头逐个试并过（`git merge-tree`，没真并，自动合上的行也看过）：camera `5c01c3fe`、calm `3d5702e4`、upload `eea831ee`、log `266a27cd`、settings `f1305520`、clip `c5b75774`、launch `d0139db5`、island `d2b62adf`、input `007224cf`、windows `45d1cfe1`；
+和底子 `claude/win-v47` 没有冲突。`L10nTable.cs` 登记分表的那一行、`SettingsSyncTests.cs` 的条数块块都撞：行都留，条数按合完的数写（这一块占 Shared 3）。
+
+- **文本合得上、编不过的一处**：`Shell/Glyphs.cs` 和 clip 都加了 `Filter = "\uE71C"`，删一个。
 - **camera（PLAN-v52）**：
-  - 录制条拖到的位置就存在 `_toolbarOrigin`，它的 `RecordBarFrame()`、`RecordBarDragged` 照读，不用改。
-  - `RecordingHud.Anchor`：我改成了 `(PixelBounds Bar, bool Dragged)?`，它另加了 `AnchorDragged`，同一件事两种写法，留它的 `HudPlacement.Anchor` 那套先后，值从 `RecordBarBounds()` 取。
-  - `BuildRecordBar()`：我把开关换成了工具栏那种钮，`Toggle(…)` 的参数次序没变，它那一颗能直接用。R288 说的录制卡小标记、矮卡门槛、「关」的字色我已经改了。
-  - `RecordingHost.cs` / `AudioHost.cs`：我动了存好之后那几行（`LandAsync`、不再出「已保存」提示）和 `_region`（两边同名，留一个）；`Saved` 用我的写法，末尾接它的 `RecordingAccess.OpenPendingPage()`。
-  - `WindowList.cs` 同一个 `if`：它加 `|| hwnd == CameraBubble.Handle`，我加 `|| IsDesktop(hwnd)`，都留。
-- **calm（PLAN-v54）**：选区手柄、放大镜我已经照 mac 做了，它那两行不用做；`ScreenshotCard.LoadImageAsync` 的注释留我这份；`PinWindow` 右键菜单「透明度」那行留我的 `at`、去掉 `T("Alt+滚轮")`；
-  `OnToolbarTimer` 留我的几行判断和末尾的 `_canvas.Invalidate()`，两行动画换成它的 `GrowToolbar(); GrowTray();`。`HudMenu.Show`、标注窗口的栏和托盘合并后可以换成 `Motion.Grow`（代码里有 `ponytail:` 注释）。
-  `Shell/Motion.cs`：我给 `PressScale` 加了两个带默认值的参数、删了没人用的 `PopScale`。
-- **upload**：它在 `ScreenshotSession.cs` 加的 `ShotUploader.Auto(png, scale)` 接在 `ShotFeedback.Delivered` 后面，我这边已换成 `ShotFeedback.Copied` / `Saved`，留我的、加它的；**`LongAnnotateWindow.cs` 我整个重写了，「上传」要重新接**（右段「存储」▾ 后面，图从 `ComposeAsync()` 取，同 `Copy()`、`Save()`）；
-  晾衣绳、角落卡、钉图、历史的菜单各加一项，次序没变。
-- **log**：它在 `ScreenshotSession.cs`、`SelectionOverlayWindow.Chrome.cs`、`Shell/Notice.cs`、`PinWindow.cs` 加的日志行都是一行一行的，照加；历史改标注的旧路和 `LongAnnotateWindow` 旧文件里的那几处没有了。
-- **launch**：译文卡片「看原文」和「拷贝」之间加「在浮窗里看」；卡片能拖以后，按在钮上不算拖（`IsBlank`），不用另外处理。
-- **island**：`Notice.cs` / `NoticeActivities.cs` 我加了 `ExcludedFromCapture`、`RefreshCapture`、`IsStage`、`TopSpan`、`AlignmentY.Top`，删了 `HideForCapture` 和 `ActivityAffinity`。
-- 碰到的别的文件：`Clipboard/ClipboardPanel.xaml.cs`（钉图那几行）、`ExplorerMenu/ExplorerMenuHost.cs`（`PinCentered` 挪进 `PinHost`）、`Shell/ShellRuntime.cs`（`ApplyFeatures` 里关掉截图时一起收）、`Settings/ShortcutsSheet.cs`（截图的几组）、`StatusScreen/StatusScreenPanel.cs`（一句注释）、
-  `KittyTools.Tests/L10nTests.cs`（自检文件的白名单一行）、`App/UiSnapshotProbe.cs`（插了 5 处调用）、`App/MemoryProbe.cs`、`App/OverlayScreenProbe.cs`（关钉图换成 `PinHost.CloseQuietly`）。
+  - `RecordingHud.cs` 两处都取它的：`Anchor` 两边是同一个元组，接在哪的先后它那份全有。
+  - `ScreenshotSession.cs`：`SwitchToRecording`、`BeginRecordingSelection` 取我的。它多出来的「从截图历史打开的不能录屏」「正在录制，先停掉再录」两段不要（历史改标注不再进遮罩；挡录屏的话汇在 `RecordingBlocker()`，按 R、开始录制都问它）；
+    `_handsCameraOver = true;` 放在 `RecordingHud.Anchor = …` 和 `Finish()` 之间（挡下的那一支不放，小窗跟着 `Finish()` 收）。
+  - `RecordingHost.cs`：`Saved` 取我的，末尾换成它的 `RecordingAccess.OpenPendingPage()`；它新加的 `NotSaved` 留。它的 `Toggle` / `RefusesAudio` 里也有「正在录音」「正在更新」的判断，字一样，可以并成一处。`_region` 两边一字不差，自动成一份。
+  - `SelectionOverlayWindow.cs` 只撞 `BuildRecordBar` 上面的注释：取我的、补一句摄像头；它那颗 `Toggle(…)` 直接能用。遮罩上它的 `IsDrawing`（`.Camera.cs`）和我的 `IsFraming` 是同一句，合完可以留一个。
+  - 录制条拖到的位置存在 `_toolbarOrigin`，它的 `RecordBarFrame()`、`RecordBarDragged` 照读，不用改。R288 说的录制卡小标记、矮卡门槛、「关」的字色已经改了。
+- **calm（PLAN-v54）**：
+  - `PinWindow.cs` 右键「透明度」那行留我的 `at`、去掉 `T("Alt+滚轮")`；`ScreenshotCard.cs` 解码的宽高留我的 `_cardWidth`、`_cardHeight`。
+  - `SelectionOverlayWindow.Chrome.cs`：文件头取我的、删掉「Windows 版全 App 不做从小放大」那句；`OnToolbarTimer` 留我的 `open` 那几行和末尾的 `_canvas.Invalidate()`，两行动画换成它的 `GrowToolbar(); GrowTray();`。
+  - 选区手柄、放大镜我已经照 mac 做了，它交接里那两行不用做。合完以后，录制条开关换图可以换成它的 `Motion.SwapGlyph`，`HudMenu.Show`、标注窗口的栏和托盘可以换成 `Motion.Grow`（代码里有 `ponytail:` 注释）。
+  - 合完再接的两样照它 §3 写的做：另存为的文件框换成 `HiddenWindow.PickerOwner(owner)` + `AfterPicker(owner)`；工具栏、样式托盘收起先淡出 0.10 秒。
+- **upload（PLAN-v51）**：
+  - `ScreenshotSession.cs` 六处都取我的，再补五行 `ShotUploader.Auto(…)`，**都放在成了以后**：框选、长截图拷成之后，上次区域两处的 `if (… is { } copied)` 里面，`StoreAsync` 里 `MarkSaved` 之后。
+    别放在拷之前：它拿开始那一刻的剪贴板号判断有没有被别处写过，放早了链接写不进剪贴板。比例用 `screen.Scale`（`OutputScale` 没有了）。
+  - 标注窗口的自动上传，和角落卡、晾衣绳、历史、钉图的菜单项，自动合上就是对的。
+- **log（PLAN-v58）**：
+  - `AudioHost.cs`、`RecordingHost.cs` 的日志行取它的（带时长、为什么停、大小；这边的两行已经不写文件名）；它那边旧的 `RecordFileAsync`、`ShowFile` / `ShowCardAsync` 不要（换成了 `LandAsync`）。
+  - `SelectionOverlayWindow.cs` 松手那处两句都留：`_session.LogSelected(); AnnounceSelection();`。`ScreenshotSession.FinishWithText`（图上选完字拷走）补一句 `Outcome = "ocr";`。
+  - `App/ShellLog.cs` 的 `Local` 加 `ClotheslineHintShown`、`ShotHistoryWindowBounds`。没起新的日志前缀。
+  - `AutoUpdater.IsBusy` 的意思由它改准（后台悄悄下着的不算）：没合之前单独编这一块，后台下载着时按 R 也会说「正在更新」，不是错。
+- **launch（PLAN-v49）**：`SelectionOverlayWindow.Translate.cs` 取我的，那句调用末尾补 `prefersPanel: TranslateCoordinator.PrefersPanel`。译文卡片上的「在浮窗里看」自动合上，卡片能拖以后不用另外处理（按在钮上不算拖，`IsBlank`）。
+- **island（PLAN-v57）**：`NoticeActivities.cs` 留我的 `RefreshCapture();`，接它的 `if (!shown) { Reveal(); }`；`SetWindowDisplayAffinity(…, ActivityAffinity)` 那行不要，`ActivityAffinity`、`HideForCapture` 没有了，进不进画面都归 `RefreshCapture`。
+- **settings（PLAN-v53）**：`SettingsIndex.cs`、`SettingsWindow.cs`、`UiSnapshotProbe.cs` 照它 §3「并的时候」取。另有一句文案归它改：设置 › 截图「框选时显示操作提示」的说明换成 mac 那句「拖动框选、单击选中、双击直接拷贝这些，3 秒后自己淡出。」（现在写的是旧的「单击窗口截整窗」）。
+- **windows（PLAN-v55）**：`L10nTests.cs` 的 `WholeFiles`、`SettingsWindow.Find.cs` 两边的行都留。**input（PLAN-v56）** 只有开头说的那两样。
+- 碰到的别处的文件：`Clipboard/ClipboardPanel.xaml.cs`（钉图那几行）、`ExplorerMenu/ExplorerMenuHost.cs`（`PinCentered` 挪进 `PinHost`）、`Launcher/LauncherActions.cs`、`Shell/HomePanel.cs`、`Shell/TrayMenu.cs`（「关闭全部钉图」换成 `PinHost.CloseAllByUser`）、`Shell/ShellRuntime.cs`（关掉截图时一起收）、
+  `Shell/Motion.cs`（`PressScale` 多两个带默认值的参数，camera 那边是逐字一样的改动）、`Settings/ShortcutsSheet.cs`（截图的几组）、`StatusScreen/StatusScreenPanel.cs`（一句注释）、`App/MemoryProbe.cs`（钉图淡完再量，等 0.3 秒）、`App/UiSnapshotProbe.cs`（插了几处调用）、`KittyTools.Tests/L10nTests.cs`（白名单一行）。
 - `Theme.Shot.Dim`、`LabelBackground`、`Outline`、`SelectedFill` 没人用了，留给收尾一起清。
 
 ## 4. 手测（3590–3649，写法照 `HANDTEST.md`）
@@ -204,7 +223,7 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
 3596. 设置 › 截图 › 高级 打开「框选时保持屏幕原色」→ 待选、框好都不压暗，指着的窗口只描边；放大镜正中那一格的颜色没被染。
 3597. 框好、画一个箭头，按 C → 什么都不发生，标注还在。没框好、放大镜露着时按 C → 拷走色值，提示左边是那个颜色的小方块。点托盘上的吸管再按 C → 取到的颜色给标注用，截图不结束。
 3598. 工具栏：左段六个小点的把手 ｜ 十个工具 ｜ 撤销、重做；右段识字 ▾、翻译 ▾、长截图、录屏、钉图 ｜ 存储 ▾ ｜ ✕、✓。悬停提示写着键：「识字并拷贝（O）」「存储到「桌面」（S）」「拷贝（Enter）」。按下去的钮缩一点。
-3599. 点存储旁的 ▾ → 深色小菜单从按钮下面放大出来，「存储到「…」」「另存为…」右边有键。开着时：点图上只收菜单，再点 ▾ 收起，点另一颗 ▾ 换成那一个，Esc 只收菜单、截图还在。选区贴着屏幕底时菜单翻到上面。
+3599. 点存储旁的 ▾ → 深色小菜单从按钮下面放大出来，「存储到「…」」「另存为…」右边有键。开着时：点图上只收菜单，再点 ▾ 收起，点另一颗 ▾ 换成那一个，Esc 只收菜单、截图还在。选区贴着屏幕底时菜单翻到上面。点「另存为…」→ 遮罩先收起、再出存盘框；点取消 → 截图历史里还有这一张。
 3600. 右键「钉到屏幕」→「改「钉到屏幕」的快捷键…」→ 那颗钮里强调色的底一亮一暗，工具栏旁边一条小胶囊「按下新的键给「钉到屏幕」· Esc 取消」。按 G → 「快捷键改成了 G」；再右键 → 多一项「恢复默认」。改到已经用着的键 → 说为什么、接着等；等着时点一下鼠标 → 不改了。
 3601. 样式托盘：选中的色点外面一圈强调色的环、整体大一点；换工具时托盘的内容换、宽度滑过去。选区占满屏幕、工具栏进了选区时，托盘也在选区里、离边一点。
 3602. 打着字：点托盘的颜色、字号、「A+」→ 字跟着变，输入框不收；点数字出档位菜单，选一档照样接着打。Esc 的先后：菜单 → 取色 → 选字 → 打字 → 选中的标注 → 工具 → 退出；画过标注的最后要按两次。
@@ -230,8 +249,8 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
 
 3614. 框好 → 尺寸贴着选区左边、在上面；选区顶着屏幕上边 → 到左下角下面；上下都放不下才进选区。不会再跑到右边中间。
 3615. 按住尺寸拖开 → 跟着走、停在那里；挪选区、改大小它不动；重新框一个 → 回到选区旁边。不拖、点一下数字 → 照旧改宽 / 高。
-3616. 按录屏键框一块，按住录制条上没钮的地方拖开 → 跟着走，双击空白处回去。拖开以后按 Enter 开录 → 控制条的右边线、底边和录制条的对齐；再录一次不拖 → 回到原来的地方。
-3617. 截图里先拖开工具栏、再按 R → 录制条也在拖到的地方。
+3616. 按录屏键框一块，按住录制条上没钮的地方拖开 → 跟着走，双击空白处回去。拖开以后按 Enter 开录 → 控制条的右边线、底边和录制条的对齐；再录一次不拖 → 回到原来的地方。点一颗开关 → 只有它的图淡着换，别的不闪。录完按「截取上次区域」的键 → 截的是刚录的那一块。
+3617. 截图里先拖开工具栏、再按 R → 录制条也在拖到的地方。录着音时按 R → 切不过去，顶上「正在录音 · 先停止这一段再录」，截图还在；画着标注按 R → 说的是「录屏不带标注，先撤销或 Esc 退出」。
 3618. 盖回原图的翻译 → 译文卡片按住标题、边距拖开，双击回去；卡片里的译文字照样能选；尺寸让着卡片。
 
 **钉图**（前台放一个别的程序，不要点钉图）
@@ -277,7 +296,7 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
 **拍得到自己、提示**
 
 3647. 复制一段字让提示露着，马上按截图键 → 冻结的画面里有这条提示，能框它；录屏里也有。设置 › 通用 打开「截图、录屏时藏起来」→ 都没有。长截图期间提示从不进画面。开着启动器、右键菜单、悬停提示时按截图键 → 都截得进去。
-3648. 拷贝、存储以后的提示左边是那张图的小图（长图只露开头），存储的写「已保存到「文件夹」」。
+3648. 拷贝、存储以后的提示左边是那张图的小图（长图只露开头），存储的写「已保存到「文件夹」」。设置 › 截图「快速保存到」换成写不进去的文件夹（如 `C:\Windows`），截图按 S → 「保存失败，截图已复制到剪贴板」带一颗「更改保存位置」，粘出来是这张图。
 
 **英文、读屏**
 
@@ -311,6 +330,8 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
   / Pressing C after selecting an area no longer picks a color, ends the screenshot and discards your annotations
 - fix · 截图：角落的录屏、录音卡片悬停时按 Ctrl+C 拷的是那个文件，不再是封面图
   / Pressing Ctrl+C over a recording in the corner now copies the file itself, not its cover image
+- fix · 截图：截图存不进文件夹时改放进剪贴板并说明原因；另存为点了取消，这张图也还在截图历史里（原来都丢了）
+  / If a screenshot can’t be saved to the folder, it’s copied to the clipboard instead and you’re told why; canceling Save As… keeps the screenshot in Screenshot History (both used to lose it)
 - ui · 截图：录屏、录音、长截图停下以后也像截图一样飞到角落（或晾衣绳上），小截图的卡片不再放大；拷贝、存储的提示左边带那张图的小图
   / Screen recordings, audio recordings and scrolling screenshots now fly to the corner (or the Clothesline) just like screenshots, small screenshots keep their size, and the messages for copying and saving show a thumbnail of the image
 - ui · 截图：截图的压暗、手柄、放大镜、提示、菜单和样式栏都换成更清楚的新样子；按提示里的键能右键直接改
@@ -345,7 +366,7 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
   - 悬停的洞从一扇窗口直接跳到另一扇（mac 磁吸变形过去；用户 0.1.0 定的）。
   - 工具栏多一颗「裁剪」（X）；Ctrl+= / Ctrl+− 对所有标注都换一档（mac 只管文字）；一键打码途中出图等它做完（mac 提示音、不出）。
   - 打着字时在图上按右键先收下字（mac 不收）；标注伸出选区的那一段点不中（mac 点得中）；遮罩本身没有读屏的状态名（「正在选字」这类），改成播报。
-  - 尺寸输入框没有焦点环外面那圈淡光；看原文的眼睛没有实心的字形，用染色分；换图标没有渐变（Segoe 字形没有 SF 符号的替换动画）。
+  - 尺寸输入框没有焦点环外面那圈淡光；看原文的眼睛没有实心的字形，用染色分；换图标没有 SF 符号的替换动画（录制条的开关是新的图淡进来，别处直接换）。
   - 长截图面板的存储 ▾、右键是系统菜单（面板放不下 HUD 菜单）。
 - **在图上选字**：没有系统的选字层，标字和高亮自己画（没字的地方压 0.35、有字的一行一块圆角亮块）；按词选；跨屏的选区照旧整段拷；没装识字组件时没有这一项。
 - **标注窗口**：很长的图按宽适配、上下滚（mac 按高缩成 240 宽的一条）；一键打码识整张（mac 只识看得见的）；没选中标注时方向键滚动。
@@ -353,6 +374,7 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
 - **角落缩略图**：转出来的 GIF、压缩版、修剪版的卡只淡入（mac 从 0.85 弹出）、出在鼠标那块屏（mac 在录的那块）；角标伸不出卡片（mac 伸出 10）；甩走时没有触控板的轻震；录屏开着时新截图的卡不飞；飞过去的卡等弹簧静下来（0.75 秒）才弹角标。
 - **晾衣绳**：没有刘海，左右半边从屏幕正中分；「停」是 6 DIP；按过鼠标、开着菜单靠轮询看。
 - **截图历史**：钉图单键是 P（mac T）；吸顶的组名底是页面的底色；窗口第一次开 960 × 620。
+- **存不成**：没有写权限只给「更改保存位置」（mac 另有「打开系统设置」）；剪贴板也放不进去才说「没能保存」（mac 照说已复制）。
 - **截取上次区域**：按一下直接拷走（mac 打开遮罩、先选中上次那块，能再挪、能标，Enter 才拷）。
 - **光标**：能拖的地方是四向箭头（mac 张开的手 / 握拳），按住 Alt 复制着拖没有复制光标。
 - **字体**：色值用 Cascadia Mono（mac SF Mono）；HUD 是窗口内亚克力（mac vibrancy）。
@@ -440,8 +462,8 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
 
 | 规格 | 代码 | 对没对上 |
 |---|---|---|
-| 右上角两颗 22 圆钮，间隔 4、离边 6，从 0.6 弹到 1 | `LineLayout:123`、`LineCard:528`、`LineCard:583` | 同 |
-| 没固定空心、固定着实心，点的那一刻再看 | `LineCard:622`、`Line:664` | 同 |
+| 右上角两颗 22 圆钮，间隔 4、离边 6，从 0.6 弹到 1 | `LineLayout:123`、`LineCard:528`、`LineCard:582` | 同 |
+| 没固定空心、固定着实心，点的那一刻再看 | `LineCard:621`、`Line:664` | 同 |
 | 固定那一下先收钮，停下来按指针实际在哪张卡上重认 | `Line:697`、`Line:1123`、`Line:1645` | 同；减弱动态效果时弹簧当场就位，下一拍就认 |
 
 ### B2.4 转出来的也挂上
@@ -471,7 +493,7 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
 | 译文卡片：边距、标题、原文拖，双击回去，译文字照常选；拖着时尺寸让着它 | `Sel.Drag:217`、`Sel.Drag:234` | 同 |
 | 光标：能拖的地方张开的手，拖着握拳；尺寸上平时是箭头 | `Sel.Drag:139` | **不一样**：四向箭头，§2 第 28 条 |
 | 拖动时放大镜不出 | `Sel.Drag:26`、`Sel.Frame:768` | 同 |
-| 拖过录制条再开录：录制 HUD 接在它的右边线、竖着对齐；倒数时右边线短 32；压过记着的位置、不记成这块屏的 | `Session:632`、`Sel:2553`、`Recording/RecordingHud.cs:240`、`Recording/RecordingHud.cs:37` | 同；两条一样高（40），对中线就是对底边 |
+| 拖过录制条再开录：录制 HUD 接在它的右边线、竖着对齐；倒数时右边线短 32；压过记着的位置、不记成这块屏的 | `Session:650`、`Sel:2569`、`Recording/RecordingHud.cs:240`、`Recording/RecordingHud.cs:37` | 同；两条一样高（40），对中线就是对底边 |
 
 ### B4.1 识字、翻译右边的 ▾
 
@@ -487,26 +509,26 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
 | 已经在选字时再选「在图上选字」不变；选「拷贝全部文字」退出、整段拷走 | `Sel.PickText:134` | 同 |
 | 识字钮换图标和名字，翻译钮换名字，提示后面带键 | `Sel.PickText:174`、`Sel.ShotKeys:66` | 同 |
 | 正在选字时识字钮的图标染强调色 | `Sel:1334` | 同 |
-| 翻译点的那一刻才看设置 | `Session:1154` | 同 |
+| 翻译点的那一刻才看设置 | `Session:1184` | 同 |
 
 ### B4.2 在图上选字
 
 | 规格 | 代码 | 对没对上 |
 |---|---|---|
 | 键 `screenshotPicksText`、默认拷贝全部，跟着导出、同步 | `App/Settings.Shot.cs:10`、`Storage/ArchiveService.cs:617`、`Storage/ArchiveService.cs:885`、`Storage/SettingsSyncFields.cs:204`、`KittyTools.Core/Sync/SettingsSyncMap.cs:224` | 同 |
-| 识字快捷键、标注窗口、截图历史的识字不跟它 | `Session:659`、`Long:1004` | 同，只有框选工具栏的识字钮和它的键看它（`Sel.PickText:55`） |
+| 识字快捷键、标注窗口、截图历史的识字不跟它 | `Session:686`、`Long:1004` | 同，只有框选工具栏的识字钮和它的键看它（`Sel.PickText:55`） |
 | 正在就地翻译、一键打码：提示音、不做 | `Sel.PickText:225` | 同 |
 | 先收菜单、收下尺寸和打着的字、不取色了、放下工具、取消选中 | `Sel.PickText:225`、`Sel.Menu:22` | 同，正裁着也退出 |
 | 认的是出图那一张，打过码的认不出来 | `Sel.PickText:225`（`RenderSelection`） | 同 |
 | 播报「正在认字」，选区上扫光带，手柄藏起、描边照旧 | `Sel.PickText:225`、`Sel.Translate:249`、`Sel.Frame:318` | 同 |
 | 认出来：别处压暗、字露出来；提示和播报同样四句 | `Sel.PickText:494`、`Sel.PickText:510` | 同；没有系统的选字层，自己画（压 0.35），§2 第 16、18 条 |
-| 认不出字、出错：退出选字，照旧识字并拷贝 | `Sel.PickText:225`、`Session:1122` | 同 |
-| 字上拖动选、双击选词，字上 I 形、别处箭头 | `Picker:55`、`Picker:71`、`Sel:3069` | 同（单测 `DragSelectsAcrossLines`、`DoubleClickTakesWholeWord`），按词选 |
+| 认不出字、出错：退出选字，照旧识字并拷贝 | `Sel.PickText:225`、`Session:1152` | 同 |
+| 字上拖动选、双击选词，字上 I 形、别处箭头 | `Picker:55`、`Picker:71`、`Sel:3085` | 同（单测 `DragSelectsAcrossLines`、`DoubleClickTakesWholeWord`），按词选 |
 | 选区里（和外面 8 以内）空白处按下：只清掉选中的 | `Sel.PickText:403` | 同（单测 `BlankPressLeavesItToTheCaller`） |
 | 点到选区外：先退出，这一下照常 | `Sel:1752` | 同 |
-| Ctrl+A 全选；Ctrl+C、Enter、✓ 拷选中的（没选就全部）并结束，进剪贴板历史、记成上次区域、提示带摘录；双击不算拷贝 | `Sel.PickText:354`、`Sel.PickText:462`、`Session:1133` | 同（单测 `AllTextAndLineBoxes`） |
+| Ctrl+A 全选；Ctrl+C、Enter、✓ 拷选中的（没选就全部）并结束，进剪贴板历史、记成上次区域、提示带摘录；双击不算拷贝 | `Sel.PickText:354`、`Sel.PickText:462`、`Session:1163` | 同（单测 `AllTextAndLineBoxes`） |
 | 还在认字时按：提示音 +「正在认字，稍等」 | `Sel.PickText:354` | 同 |
-| Esc 先清选中的、再退出并播报；排在菜单、吸管之后，译文卡片之前 | `Sel.PickText:380`、`Sel:2657` | 同 |
+| Esc 先清选中的、再退出并播报；排在菜单、吸管之后，译文卡片之前 | `Sel.PickText:380`、`Sel:2673` | 同 |
 | 方向键、Delete、Tab、Ctrl+D 不做事 | `Sel.PickText:462` | 同 |
 | 右键：拷贝选中的文字（没选是拷贝全部文字）、全选、退出选字，开在按下的地方；不回到待选 | `Sel.PickText:434`、`Sel:1951` | 同 |
 | 退出的时机：选区变了、标注变了、选了工具、就地翻译、切到录屏、会话收了、再按一次识字 | `Sel.Translate:206`、`Sel.PickText:345`、`Sel:1262`、`Sel.Translate:49`、`Sel.Chrome:623`、`Sel:222`、`Sel.PickText:213` | 同，正裁着也退出（`Sel:1595`） |
@@ -545,9 +567,9 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
 | 钉图、便签：截图拍、录屏录；长截图时压在选区上的让开 | `Screenshot/ScrollingCapture.cs:125`、`Screenshot/ScrollingCapture.cs:126` | 同；钉图是藏起来不是淡掉（`MAC-DIFF.md` 215 行已记） |
 | 提示、顶部胶囊：截图拍、录屏录；「截图、录屏时藏起来」开着不拍；长截图不拍 | `Shell/Notice.cs:906`、`Shell/Notice.cs:911`、`Shell/NoticeActivities.cs:610`、`Shell/NoticeActivities.cs:888`、`Screenshot/ScrollingCapture.cs:156`、`Screenshot/ScrollingCapture.cs:321` | 同；Windows 一个开关管所有截屏，长截图那几秒别的程序也拍不到 |
 | 提示的窗口不给悬停、单击选中 | `Screenshot/WindowList.cs:58`、`Shell/Notice.cs:920` | 同 |
-| 自己的菜单、子菜单：开着时拍，冻结完再收 | `Session:177` | 同（托盘菜单）；别的弹出菜单跟着遮罩拿走焦点自己收 |
+| 自己的菜单、子菜单：开着时拍，冻结完再收 | `Session:176` | 同（托盘菜单）；别的弹出菜单跟着遮罩拿走焦点自己收 |
 | 工具提示：看得见就拍 | `Session:138` | 同；抓的是整块屏，屏上有什么就是什么 |
-| 角落缩略图、录制 HUD、录制边框、长截图面板、晾衣绳的卡和放大：都不拍 | `Card:625`、`Recording/RecordingHud.cs:285`、`Recording/RecordingFrame.cs:199`、`Screenshot/ScrollPreviewPanel.cs:259`、`LineCard:766`、`Screenshot/ClotheslinePreview.cs:194` | 同 |
+| 角落缩略图、录制 HUD、录制边框、长截图面板、晾衣绳的卡和放大：都不拍 | `Card:625`、`Recording/RecordingHud.cs:285`、`Recording/RecordingFrame.cs:199`、`Screenshot/ScrollPreviewPanel.cs:259`、`LineCard:765`、`Screenshot/ClotheslinePreview.cs:194` | 同 |
 | 晾衣绳的绳子不拍 | `Screenshot/ScreenCapture.cs:90` | 同；它是分层窗口、设不了，拍之前先藏 |
 | 飞过去的卡片不录 | `Card:301` | 同；录屏开着时截图的卡不飞 |
 
@@ -584,12 +606,12 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
 
 | 规格 | 代码 | 对没对上 |
 |---|---|---|
-| 拷贝：「已复制截图」带图 | `Screenshot/ScreenshotOutput.cs:100`、`Screenshot/ShotFeedback.cs:23`、`History:1439` | 同，框选、钉图、历史、晾衣绳、标注窗口都走这一处 |
+| 拷贝：「已复制截图」带图 | `Screenshot/ScreenshotOutput.cs:100`、`Screenshot/ShotFeedback.cs:23`、`History:1438` | 同，框选、钉图、历史、晾衣绳、标注窗口都走这一处 |
 | 存储：「已保存到「桌面」」带图 | `Screenshot/ScreenshotOutput.cs:104`、`Screenshot/ShotFeedback.cs:32`、`Card:1248` | 同 |
 | 录屏、录音、GIF 的拷贝带图 | `Card:1432`、`History:1465` | 同 |
-| 「先完成或放弃正在标的那张」带图 | `Session:986` | 同 |
-| 转 GIF、压缩、修剪的结果带图 | `Recording/GifService.cs:134`、`Recording/CompressionService.cs:138`、`Recording/TrimService.cs:125` | 同；压缩那条原来漏了，写这张表时补上的 |
-| 取色是一块色 | `Session:1185` | 同 |
+| 「先完成或放弃正在标的那张」带图 | `Session:1017` | 同 |
+| 转 GIF、压缩、修剪的结果带图 | `Recording/GifService.cs:134`、`Recording/CompressionService.cs:137`、`Recording/TrimService.cs:125` | 同；压缩那条原来漏了，写这张表时补上的 |
+| 取色是一块色 | `Session:1215` | 同 |
 | 识字、出错、授权没有 | — | 同 |
 
 ### B10.1 框选时保持屏幕原色
@@ -625,20 +647,20 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
 | 规格 | 代码 | 对没对上 |
 |---|---|---|
 | 顶部提示：字 13、「 · 」淡一档，内边距 14 × 7，离屏顶 64 | `Sel.Frame:496`、`Sel.Frame:576`、`Sel.Frame:587` | 同 |
-| 从下面 8 浮上来 + 淡入，3 秒后淡出，再出一次重新计时 | `Sel.Frame:644`、`Sel:3011`、`Sel.Frame:558` | 同 |
+| 从下面 8 浮上来 + 淡入，3 秒后淡出，再出一次重新计时 | `Sel.Frame:644`、`Sel:3027`、`Sel.Frame:558` | 同 |
 | 最宽 = 屏宽 − 64、不窄于 240；只在段与段之间折行，各行差不多宽，圆角照一行时的 | `Chrome:201`、`Chrome:208`、`Sel.Frame:587` | 同（单测 `HintRowsBreakBetweenParts`） |
 | 有选区就不在，只有临时那句（1.5 秒）露出来 | `Sel.Frame:530`、`Sel.Translate:191` | 同 |
-| 「框选时显示操作提示」关着时只有临时那句 | `Sel:3009` | 同；Tab 换认法那一句照旧说（mac 也是） |
+| 「框选时显示操作提示」关着时只有临时那句 | `Sel:3025` | 同；Tab 换认法那一句照旧说（mac 也是） |
 | 选区双描边：里 1.5 强调色、外 1 黑 0.28；贴着屏边的画在屏里 | `Sel.Frame:293`、`Sel.Frame:86` | 同 |
 | 整扇窗口按窗口自己的圆角、「截图圆角」按设的，洞、框同心；录屏直角 | `Sel:1643`、`Sel:1671` | 同 |
 | 手柄：角 10 的圆、边中点 16 × 5（短边 < 40 不画），白底 1.5 环，淡影子；贴边的往里挪到整个露出来 | `Sel.Frame:435` | 同 |
 | 从左上角顺时针依次弹出，隔 15 毫秒 | `Sel.Frame:304`、`Sel.Frame:352` | 同 |
 | 指着的那条边加粗到 2.5、手柄放大 1.3；拖过对边换到另一侧 | `Sel.Frame:329`、`Sel.Frame:387` | 同（单测 `HandleFacingFlipsAcrossTheOppositeEdge`） |
 | 小选区里边的命中往里收，中间还能拖着平移 | `Sel.Frame:322` | 同（单测 `EdgeInnerShrinksWithSmallSelections`） |
-| 吸附参考线：1 宽虚线 [4, 3] 横穿整屏 | `Sel:2916` | 同 |
+| 吸附参考线：1 宽虚线 [4, 3] 横穿整屏 | `Sel:2932` | 同 |
 | 十字准线：白 0.6 + 黑 0.25 各 1 宽 | `Sel.Chrome:740` | 同；按住 Ctrl，所以吸附不能用它暂停（`MAC-DIFF.md` 已记） |
 | 单击选中后手柄、尺寸、工具栏接着出；双击间隔里的第二下归遮罩 | `Sel.Frame:996`、`Sel.Frame:999` | 同；单击桌面选整屏，§2 第 20 条 |
-| Esc 次序：菜单 → 吸管 → 选中的字 / 选字 → 有放不下的译文卡片 → 尺寸输入 → 文字 → 选中 → 工具 → 退出 | `Sel.Menu:25`、`Sel:2657`、`Sel.Chrome:204` | 同；中间多一档裁剪（mac 遮罩里没有裁剪，§6） |
+| Esc 次序：菜单 → 吸管 → 选中的字 / 选字 → 有放不下的译文卡片 → 尺寸输入 → 文字 → 选中 → 工具 → 退出 | `Sel.Menu:25`、`Sel:2673`、`Sel.Chrome:204` | 同；中间多一档裁剪（mac 遮罩里没有裁剪，§6） |
 | 画过标注时最后一下按两次 | `Sel:1619` | 同 |
 | 右键：等新键的不改了、选字的出菜单；有标注不清空；有选区回到待选；没有就退出 | `Sel:1948`、`Sel.Menu:36` | 同；工具栏空白处右键同图上，§2 第 29 条 |
 
@@ -657,7 +679,8 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
 | 三档 4 / 7 / 10；文字「A− 字号 A+」；选中的序号「− n +」 | `Tray:199`、`Tray:191`、`Tray:213` | 同 |
 | 选项分段：轨道 26、里面 22；打码最后一颗「自动」 | `Tray:249`、`Tray:238`、`Tray:227` | 同 |
 | HUD 菜单：行高 28、最窄 130，圆角 10；离锚点 6、左边对齐、夹在屏内 6；勾是强调色，右边键帽 | `Hud:111`、`Hud:76`、`Chrome:136` | 同（单测 `MenuHangsUnderItsButton`） |
-| 录制条：GIF ｜ 系统声音、麦克风、显示点按、显示按键 ｜ 取消、开始；GIF 开着时声音那两颗灰掉 | `Sel:2441`、`Sel:2570` | 同；摄像头归 camera 块 |
+| 录制条：GIF ｜ 系统声音、麦克风、显示点按、显示按键 ｜ 取消、开始；GIF 开着时声音那两颗灰掉 | `Sel:2441`、`Sel:2586` | 同；摄像头归 camera 块 |
+| 录制条的开关换图：符号替换过渡，GIF 小标直接换；右边留 6 | `Sel:2488`、`Sel:974` | 同，新的图淡进来 0.18 秒（§6）；6 是从内圈描边里量的 |
 
 ### B11.3 标注
 
@@ -720,3 +743,17 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
 | 「完成」只存回历史、不出图；「识字」全部拷走 | `Long:979`、`Long:1004` | 同 |
 | Esc 一层层退；改过的要按两下、没改过的一下就关 | `Long:832`、`Long:858` | 同；画了又撤掉的不算改过，§2 第 37 条 |
 | 改过的那张不被别的顶掉，提到前面说一声 | `Long:313`、`Long:353` | 同 |
+
+### B11.7 出图、存不成、录不了屏
+
+| 规格 | 代码 | 对没对上 |
+|---|---|---|
+| 先记历史再写剪贴板 / 存文件；没拷成、没存成、点了取消，图都还在历史里 | `Session:716`、`Session:747`、`Session:865`、`Session:895`、`Session:988` | 同；框选、上次区域、长截图各处 |
+| 成了才在角标上说，历史里那一条记上存到哪 | `Session:728`、`Session:772`、`Session:783` | 同 |
+| 另存为：遮罩先收、只放快门声、不飞卡片，存好出一条「已保存」 | `Session:758`、`Session:763` | 同 |
+| 存不成：改放进剪贴板，警告里带原因；没有写权限的快速保存给「更改保存位置」 | `Screenshot/ScreenshotOutput.cs:271`、`Screenshot/ScreenshotOutput.cs:299`、`Screenshot/ScreenshotOutput.cs:325` | **不一样**：没有「打开系统设置」，§2 第 42 条 |
+| 录不了屏的三种说法 | `Session:631` | 同 |
+| 按 R：先看画没画标注，再问录不录得了；切不了时提示音 + 顶部提示 + 播报，截图留着 | `Session:590`、`Sel:722` | 同；多一句「录屏在 设置 › 通用 › 功能 里关着」（那时本来没有这颗钮） |
+| 开始录时再问一次：录不了收起遮罩、出警告提示 | `Session:663` | 同 |
+| 选区短边不到 64 不开始；录过的区域记成上次区域；压着的角落卡先收 | `Session:657`、`Session:671`、`Session:681` | 同 |
+| 「关闭全部钉图」说几张 | `Pin:1734` | 同 |
