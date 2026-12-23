@@ -272,10 +272,19 @@ internal sealed partial class ClipPalette : Grid
         return timer;
     }
 
-    /// <summary>搜索框里的字（菜单开着时它是过滤词）；按名字和拼音首字母、全拼过滤当前这一级。</summary>
+    /// <summary>
+    /// 搜索框里的字（菜单开着时它是过滤词）；按名字和拼音首字母、全拼过滤当前这一级。字没变就不动（TextChanged 是之后才发的：
+    /// 进出子列表时清空过滤词的那一下，到这里时子列表已经画好、选中也定了）。
+    /// </summary>
     public void SetFilter(string text)
     {
-        _filter = text.Trim();
+        var filter = text.Trim();
+        if (filter == _filter)
+        {
+            return;
+        }
+
+        _filter = filter;
         _selected = 0;
         Render();
     }
@@ -320,7 +329,7 @@ internal sealed partial class ClipPalette : Grid
         return true;
     }
 
-    /// <summary>Enter：执行选中的（子列表行是进去）。返回有没有执行一个动作（执行了菜单自己关掉）。</summary>
+    /// <summary>Enter：执行选中的（菜单先自己关掉；子列表行是进去）。返回 false = 没有能执行的行（一条都没搜到、选中的只是一行说明），宿主响一声（mac runSelectedAction）。</summary>
     public bool Activate()
     {
         if (_selected < 0 || _selected >= _shown.Count)
@@ -332,7 +341,7 @@ internal sealed partial class ClipPalette : Grid
         if (item.HasSubmenu)
         {
             Enter(item);
-            return false;
+            return true;
         }
 
         if (item.Run is not { } run)

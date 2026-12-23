@@ -47,7 +47,8 @@ public sealed partial class ClipboardPanel : UserControl
     private ClipQuickLook? _quickLook;
     /// <summary>菜单开着时搜索框是过滤词：原来的搜索词先收在这里。</summary>
     private string? _savedQuery;
-    private bool _suppressSearch;
+    /// <summary>列表现在是照哪个搜索词（原样）排的：OnSearchTextChanged 拿它认「字其实没变」。</summary>
+    private string _searched = string.Empty;
     /// <summary>筛选：类型、形态（选了形态类型一定是文本）、来源（exe 路径）。</summary>
     private ClipKind? _kindFilter;
     private ContentForm? _formFilter;
@@ -96,7 +97,7 @@ public sealed partial class ClipboardPanel : UserControl
         SearchBox.TextCompositionEnded += (_, _) =>
         {
             _composing = false;
-            Refresh(animated: false);
+            OnSearchTextChanged(SearchBox, null!);
         };
         SearchBox.Loaded += (_, _) =>
         {
@@ -241,8 +242,11 @@ public sealed partial class ClipboardPanel : UserControl
     /// <summary>有搜索词，或者按种类、形态、来源筛着（mac isFiltered 去掉收藏夹那一样）。</summary>
     private bool IsFiltered => Query.Length > 0 || _kindFilter is not null || _formFilter is not null || _sourceFilter is not null;
 
-    /// <summary>搜索词。菜单开着时搜索框里打的是菜单的过滤词，看存下的那份。</summary>
-    private string Query => (_palette.IsOpen ? _savedQuery ?? string.Empty : SearchBox.Text).Trim();
+    /// <summary>搜索框里的搜索词，原样。菜单开着时搜索框里打的是菜单的过滤词，看存下的那份。</summary>
+    private string RawQuery => _palette.IsOpen ? _savedQuery ?? string.Empty : SearchBox.Text;
+
+    /// <summary>搜索词（去掉首尾空白）。</summary>
+    private string Query => RawQuery.Trim();
 
     private static ClipboardStore? Store => ClipboardService.Instance?.Store;
 
@@ -345,7 +349,7 @@ public sealed partial class ClipboardPanel : UserControl
     {
         SearchBox.Text = query;
         SearchBox.SelectionStart = SearchBox.Text.Length;
-        Refresh();
+        Refresh(animated: false, restart: true);
         FocusSearch();
     }
 
@@ -461,6 +465,7 @@ public sealed partial class ClipboardPanel : UserControl
             return;
         }
 
+        _searched = RawQuery;
         if (restart)
         {
             _browsing = false;
@@ -1302,7 +1307,20 @@ public sealed partial class ClipboardPanel : UserControl
     private void OnSearchTextChanged(object sender, TextChangedEventArgs e)
     {
         // 组字时不搜；删空了要搜（回到全部条目、菜单的过滤词清空），所以不挡空串（启动器同款）。
-        if (_suppressSearch || _composing)
+        if (!_active || _composing)
+        {
+            return;
+        }
+
+        if (_palette.IsOpen)
+        {
+            _palette.SetFilter(SearchBox.Text);
+            return;
+        }
+
+        // 字和列表现在照着排的一样就不重搜（启动器同款）：WinUI 的 TextChanged 是之后才发的，关掉菜单把搜索词放回搜索框那一下
+        // 到这里时菜单早关了——当成用户改了字的话，选中跳回第一条、从 Ctrl+K 点出来的「清空普通历史？」刚弹出来就被收掉
+        if (SearchBox.Text == _searched)
         {
             return;
         }
@@ -1311,12 +1329,6 @@ public sealed partial class ClipboardPanel : UserControl
         if (_dialogs.IsConfirmingClear)
         {
             _dialogs.Close();
-        }
-
-        if (_palette.IsOpen)
-        {
-            _palette.SetFilter(SearchBox.Text);
-            return;
         }
 
         if (_pendingChip)
@@ -1493,6 +1505,8 @@ public sealed partial class ClipboardPanel : UserControl
     {
         _cardKeyEaten = false;
         _dialogKey = _dialogs.IsOpen && !_dialogs.IsConfirmingClear;
+        _wasEmpty = SearchBox.Text.Length == 0;
+        _wasAtEnd = SearchBox.SelectionLength == 0 && SearchBox.SelectionStart == SearchBox.Text.Length;
         if (!_active || !TabsShown || _composing || e.Key == (VirtualKey)0xE5 || _dialogs.IsOpen || _palette.IsOpen)
         {
             return;
@@ -1519,6 +1533,13 @@ public sealed partial class ClipboardPanel : UserControl
     /// （处理过的也收），那时再问「开着没有」就把这一下当成了粘贴、收起面板。
     /// </summary>
     private bool _dialogKey;
+
+    /// <summary>
+    /// 这一下按下之前搜索框空不空、光标在不在末尾。冒泡到 OnKeyDown 时搜索框已经处理过这个键了，那时再看就晚了：Delete 删掉光标后面
+    /// 最后一个字、退格删掉仅剩的一个字、→ 挪到词尾的那一下，会接着删掉条目、把标签标成待删、打开 Ctrl+K（mac 在输入框处理之前判断）。
+    /// </summary>
+    private bool _wasEmpty;
+    private bool _wasAtEnd;
 
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
@@ -1596,8 +1617,8 @@ public sealed partial class ClipboardPanel : UserControl
             }
         }
 
-        // 菜单开着：↑↓ Enter → ← Esc Tab 归菜单；Ctrl 组合键做了才收起菜单（mac：同启动器）。
-        if (_palette.IsOpen && HandlePaletteKey(e, control))
+        // 菜单开着：↑↓ Enter → ← Esc Tab 归菜单，别的键归过滤框；Ctrl 组合键做了才收起菜单（mac：同启动器）。
+        if (_palette.IsOpen && HandlePaletteKey(e, control, shift))
         {
             return;
         }
@@ -1666,13 +1687,12 @@ public sealed partial class ClipboardPanel : UserControl
                 e.Handled = true;
                 OpenFilterPalette();
                 break;
-            case VirtualKey.Right when SearchBox.SelectionStart == SearchBox.Text.Length && SearchBox.SelectionLength == 0 &&
-                                       SelectedEntry is not null:
+            case VirtualKey.Right when _wasAtEnd && SelectedEntry is not null:
                 // 光标在搜索词末尾（或搜索为空）且有选中项：→ 打开 Ctrl+K（mac）。
                 e.Handled = true;
                 OpenActionPalette();
                 break;
-            case VirtualKey.Back when SearchBox.Text.Length == 0 && SearchLineControl.Chips.Children.Count > 0:
+            case VirtualKey.Back when !control && !shift && _wasEmpty && SearchLineControl.Chips.Children.Count > 0:
                 // 搜索为空且有标签：第一下选中最后一个标签（待删），第二下删掉（mac）。
                 e.Handled = true;
                 if (_pendingChip)
@@ -1706,10 +1726,6 @@ public sealed partial class ClipboardPanel : UserControl
                 {
                     ShowEditContent(editable);
                 }
-                else
-                {
-                    Beep();
-                }
 
                 break;
             case VirtualKey.P when control:
@@ -1725,8 +1741,7 @@ public sealed partial class ClipboardPanel : UserControl
                 e.Handled = true;
                 SettingsRequested?.Invoke(GearItem);
                 break;
-            case VirtualKey.Delete when SearchBox.SelectionStart == SearchBox.Text.Length &&
-                                        SearchBox.SelectionLength == 0:
+            case VirtualKey.Delete when _wasAtEnd:
                 e.Handled = true;
                 DeleteSelected();
                 break;
@@ -1743,8 +1758,9 @@ public sealed partial class ClipboardPanel : UserControl
                 e.Handled = true;
                 ToggleQuickLook();
                 break;
-            case VirtualKey.Space when !control && !shift && !_composing && SearchBox.Text.Length == 0 && SelectedEntry is not null:
-                // PLAN-v26 C3（mac 58a336b4）：搜索框空着时空格开关放大预览（有字时空格照常打进搜索框）；按住不放的连发吞掉、不来回开关
+            case VirtualKey.Space when !control && !shift && _wasEmpty:
+                // PLAN-v26 C3（mac 58a336b4）：搜索框空着时空格开关放大预览（有字时空格照常打进搜索框）；没有选中的也吞掉、响一声，
+                // 按住不放的连发吞掉、不来回开关
                 e.Handled = true;
                 if (!e.KeyStatus.WasKeyDown)
                 {
@@ -1839,8 +1855,11 @@ public sealed partial class ClipboardPanel : UserControl
         }
     }
 
-    /// <summary>菜单开着时的按键；返回 true = 已经处理（不再往下走）。</summary>
-    private bool HandlePaletteKey(KeyRoutedEventArgs e, bool control)
+    /// <summary>
+    /// 菜单开着时的按键（mac handleCommand 里 palette 的那几条 + handleKeyEquivalent）。返回 true = 到此为止：没标 Handled 的是在改过滤词
+    /// （空格、退格、Delete、Ctrl+← →……），归过滤框，不落到后面的列表上；false = 菜单已经收起，接着做面板自己的这个快捷键。
+    /// </summary>
+    private bool HandlePaletteKey(KeyRoutedEventArgs e, bool control, bool shift)
     {
         switch (e.Key)
         {
@@ -1860,15 +1879,32 @@ public sealed partial class ClipboardPanel : UserControl
                 e.Handled = true;
                 _palette.Move(1);
                 return true;
+            case VirtualKey.Enter when !control && shift:
+                // 就是操作菜单里写着的「粘贴为纯文本 Shift+Enter」，不是执行高亮的那一行（mac ⌥↩）；别的菜单里吞掉
+                e.Handled = true;
+                if (_palette.Kind == "actions")
+                {
+                    _palette.Close();
+                    Paste(!DefaultPlain);
+                }
+
+                return true;
             case VirtualKey.Enter when !control:
                 e.Handled = true;
-                _palette.Activate();
+                if (!_palette.Activate())
+                {
+                    Beep();
+                }
+
                 return true;
-            case VirtualKey.Right when SearchBox.SelectionStart == SearchBox.Text.Length:
-                e.Handled = true;
-                _palette.EnterSelected();
+            case VirtualKey.Right when !control && !shift && _wasAtEnd && _palette.Kind == "actions":
+                if (_palette.EnterSelected())
+                {
+                    e.Handled = true;
+                }
+
                 return true;
-            case VirtualKey.Left when SearchBox.Text.Length == 0:
+            case VirtualKey.Left when !control && !shift && _wasEmpty && _palette.Kind != "filter":
                 e.Handled = true;
                 if (!_palette.Back())
                 {
@@ -1876,7 +1912,7 @@ public sealed partial class ClipboardPanel : UserControl
                 }
 
                 return true;
-            case VirtualKey.Tab when IsDown(VirtualKey.Shift):
+            case VirtualKey.Tab when shift:
                 // 菜单开着时 Shift+Tab 照样换范围 / 标签，菜单跟着关（mac cycleScope 在菜单那几条前面）
                 e.Handled = true;
                 CycleScope();
@@ -1896,21 +1932,37 @@ public sealed partial class ClipboardPanel : UserControl
                 e.Handled = true;
                 _palette.Close();
                 return true;
-        }
-
-        // 过滤框里有字时 Ctrl+Delete / A / V / X / Z 交给输入框、菜单留着；其余 Ctrl 组合键做了就收起菜单（mac 体检 B10）。
-        if (control && e.Key is not (VirtualKey.Control or VirtualKey.Shift or VirtualKey.Menu))
-        {
-            if (SearchBox.Text.Length > 0 && e.Key is VirtualKey.A or VirtualKey.V or VirtualKey.X or VirtualKey.Z or VirtualKey.Back or VirtualKey.Delete)
-            {
+            case VirtualKey.Delete when _wasEmpty:
+                // 过滤框里没字可删：就是菜单上写的「删除 Del」（mac ⌘⌫）；有字时归过滤框
+                e.Handled = true;
+                _palette.Close();
+                DeleteSelected();
                 return true;
-            }
-
-            _palette.Close();
         }
 
-        return false;
+        if (control && IsPanelShortcut(e.Key, shift))
+        {
+            _palette.Close();
+            return false;
+        }
+
+        return true;
     }
+
+    /// <summary>
+    /// 菜单开着时按 Ctrl + 这个键，面板真有事做：做了才收起菜单（mac handleKeyEquivalent，体检 B10）。过滤框里有字时 Ctrl+A / Z、
+    /// 选中了几个字时 Ctrl+C 是在改（拷）过滤词，别的没列的（Ctrl+V、Ctrl+←……）一直是。
+    /// </summary>
+    private bool IsPanelShortcut(VirtualKey key, bool shift) => key switch
+    {
+        VirtualKey.A => _wasEmpty && RawQuery.Length == 0,
+        VirtualKey.Z => _wasEmpty && Store?.CanUndo == true,
+        VirtualKey.C => shift || SearchBox.SelectionLength == 0,
+        VirtualKey.Enter or VirtualKey.D or VirtualKey.E or VirtualKey.K or VirtualKey.N or VirtualKey.O or VirtualKey.P
+            or VirtualKey.R or VirtualKey.T or VirtualKey.W or VirtualKey.Y => true,
+        // 188 = 逗号（Ctrl+, 设置）
+        _ => key == (VirtualKey)188 || (key >= VirtualKey.Number1 && key <= VirtualKey.Number9),
+    };
 
     /// <summary>
     /// Shift+Tab（mac cycleScope）：摆着范围标签时往后换一个；没摆时范围在 全部 → 收藏 → 片段 之间循环，片段没添加时只有前两个，
@@ -2541,13 +2593,10 @@ public sealed partial class ClipboardPanel : UserControl
     private void OpenActionPalette()
     {
         var targets = SelectedEntries;
-        if (targets.Count == 0)
+        if (targets.Count > 0)
         {
-            Beep();
-            return;
+            OpenPalette("actions", ActionItems(targets), top: false);
         }
-
-        OpenPalette("actions", ActionItems(targets), top: false);
     }
 
     /// <summary>
@@ -2626,13 +2675,14 @@ public sealed partial class ClipboardPanel : UserControl
         }
     }
 
-    /// <summary>改搜索框里的字但不触发搜索（菜单开关时换过滤词）。</summary>
+    /// <summary>
+    /// 程序自己改搜索框里的字（菜单开关时换过滤词）。WinUI 的 TextChanged 之后才发，在这里拦不住：OnSearchTextChanged 和菜单的 SetFilter
+    /// 认「字其实没变」、不重搜。
+    /// </summary>
     private void SetSearchQuietly(string text)
     {
-        _suppressSearch = true;
         SearchBox.Text = text;
         SearchBox.SelectionStart = text.Length;
-        _suppressSearch = false;
     }
 
     /// <summary>
