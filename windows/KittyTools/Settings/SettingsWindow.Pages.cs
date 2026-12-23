@@ -65,7 +65,7 @@ internal sealed partial class SettingsWindow
         /// <summary>切走再回来时现读一遍的（剪贴板「图片当前占用」）。</summary>
         public List<Action> Returns { get; } = new();
 
-        /// <summary>设置存过一次之后重读页头那一句（子页的「现在的状态」，AddSubpageHeader）。</summary>
+        /// <summary>设置存过一次之后重读的：页头那一句（子页的「现在的状态」，AddSubpageHeader）、「恢复默认」亮不亮（ResetButton）。</summary>
         public Action? Status { get; set; }
     }
 

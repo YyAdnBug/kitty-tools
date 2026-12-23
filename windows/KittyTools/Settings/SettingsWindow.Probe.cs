@@ -43,6 +43,13 @@ internal sealed partial class SettingsWindow
 
     internal void OpenItemForProbe(string id) => OpenItem(id);
 
+    /// <summary>快捷键页顶上那排分段点了这一类（从零建，同 PickHotKeyKind，不动焦点）。</summary>
+    internal void ShowHotKeyKindForProbe(Core.HotKeyKind kind)
+    {
+        ShowHotKeyKind(kind);
+        BuildPage("hotkeys");
+    }
+
     /// <summary>点开那一行的 ⓘ（平时藏着，说明开着时露出来；浮层关在窗口里画，WGC 只拍得到窗口自己）；CloseInfoForProbe 收起。</summary>
     internal void OpenInfoForProbe(string id)
     {

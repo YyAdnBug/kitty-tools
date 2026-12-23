@@ -981,7 +981,10 @@ internal static partial class UiSnapshotProbe
 
     private static async Task SafeRenderSettingsAsync(bool dark, string directory)
     {
-        if (!Wanted("settings") && !Wanted("settings-v28") && !Wanted("settings-sync") && !Wanted("settings-sync-settings") && !Wanted("settings-hotkeys-block") && !Wanted("settings-hotkeys-shot") && !Wanted("settings-sub") && !Wanted("settings-translate-add") && !Wanted("settings-shortcuts-sheet") && !Wanted("settings-launcher-files") && !Wanted("settings-about-full") && !Wanted("settings-v44"))
+        // 设置窗的图都以 settings 开头：KITTY_SNAPSHOT_ONLY 里有一个前缀是它的（或者比它还短）才开设置窗
+        if (Environment.GetEnvironmentVariable("KITTY_SNAPSHOT_ONLY") is { Length: > 0 } only &&
+            !only.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Any(prefix => prefix.StartsWith("settings", StringComparison.OrdinalIgnoreCase) || "settings".StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
         {
             return;
         }
@@ -1023,13 +1026,14 @@ internal static partial class UiSnapshotProbe
             settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 1900));
             settings.ShowPage(welcome: false, "translate");
             await RenderWindowAsync(settings, "settings-translate", dark, directory);
-            settings.ScrollToEndForProbe();
+            // 服务列表在「翻译服务」子页里（PLAN-v53）
+            settings.OpenSubpageForProbe("translate", "services");
             await RenderWindowAsync(settings, "settings-translate-services", dark, directory);
             // PLAN-v22 F2 F3：服务行上的「免费」、「添加服务」菜单的「免费」「要填密钥」两节（真窗口，菜单是弹出层）
             if (Wanted("settings-translate-add"))
             {
                 settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 760));
-                settings.ShowPage(welcome: false, "translate");
+                settings.OpenSubpageForProbe("translate", "services");
                 await Task.Delay(600);
                 settings.OpenAddServiceMenuForProbe();
                 await Task.Delay(1500);
@@ -1047,11 +1051,11 @@ internal static partial class UiSnapshotProbe
                 await ShootSettingsWindowAsync(settings, "settings-translate-service", dark, directory);
             }
 
-            // PLAN-v11 第 7 批：截图页（带指针、隐藏桌面图标两个开关）、录制页（隐藏桌面图标、录哪个麦克风）整页。
+            // PLAN-v11 第 7 批：截图页（PLAN-v53 重排成四组，框选的细节在「框选与截取」子页，settings-v28-screenshot-capture）、录制页整页。
             settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 1900));
             settings.ShowPage(welcome: false, "screenshot");
             await RenderWindowAsync(settings, "settings-screenshot", dark, directory);
-            // PLAN-v15：「截图拷贝为」那张卡在上面一屏里，真窗口的样子拍一张。
+            // PLAN-v15：「截图拷贝为」那一行在上面一屏里，真窗口的样子拍一张。
             await ShootSettingsWindowAsync(settings, "settings-screenshot", dark, directory);
             settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 1900));
             settings.ShowPage(welcome: false, "record");
@@ -1060,7 +1064,19 @@ internal static partial class UiSnapshotProbe
             settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 1300));
             settings.ShowPage(welcome: false, "hotkeys");
             await RenderWindowAsync(settings, "settings-hotkeys", dark, directory);
-            // PLAN-v17：快捷键页最下面「在这些应用里停用」：空着一张；三行（全部 / 只停两个 / 本机没有的 exe）一张。只在测试档改名单，拍完换回去。
+            // PLAN-v53：顶上分段的四类各一张
+            foreach (var kind in Enum.GetValues<HotKeyKind>())
+            {
+                var name = "settings-hotkeys-" + kind.ToString().ToLowerInvariant();
+                if (Wanted(name))
+                {
+                    settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 1300));
+                    settings.ShowHotKeyKindForProbe(kind);
+                    await RenderWindowAsync(settings, name, dark, directory);
+                }
+            }
+
+            // PLAN-v17：快捷键页「通用」那一类最下面「在这些应用里停用」：空着一张；三行（全部 / 只停两个 / 本机没有的 exe）一张。只在测试档改名单，拍完换回去。
             if (Paths.IsTestProfile && Wanted("settings-hotkeys-block"))
             {
                 var saved = SettingsService.Current.HotKeyBlockedApps;
@@ -1073,7 +1089,7 @@ internal static partial class UiSnapshotProbe
                     SettingsService.Current.HotKeyBlockedApps = entries;
                     settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 760));
                     settings.ShowPage(welcome: false, "hotkeys");
-                    settings.RebuildForProbe();
+                    settings.ShowHotKeyKindForProbe(HotKeyKind.General);
                     await Task.Delay(400);
                     settings.ScrollToSectionForProbe("在这些应用里停用");
                     await Task.Delay(300);
@@ -1208,7 +1224,7 @@ internal static partial class UiSnapshotProbe
                 {
                     settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 760));
                     settings.ShowPage(welcome: false, "hotkeys");
-                    settings.RebuildForProbe();
+                    settings.ShowHotKeyKindForProbe(HotKeyKind.Capture);
                     await Task.Delay(400);
                     settings.ScrollToSectionForProbe(section);
                     await Task.Delay(300);

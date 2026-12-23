@@ -687,7 +687,7 @@ internal sealed partial class SettingsWindow : Window
         => Enum.GetValues<Feature>().Where(plugin => Features.IsPlugin(plugin) && !Features.IsOn(plugin)).Select(Features.Key).ToHashSet(); // 这台电脑上没有的也算（PLAN-v31）
 
     /// <summary>
-    /// 子页回上一层（PLAN-v23 W3，mac SettingsBackButton / ⌘[）：翻译服务详情 → 翻译、怎么写脚本 → 脚本命令、启动器的子页 → 启动器、
+    /// 子页回上一层（PLAN-v23 W3，mac SettingsBackButton / ⌘[）：翻译服务详情 → 翻译服务、怎么写脚本 → 脚本命令、启动器的子页 → 启动器、
     /// 功能 → 通用，PLAN-v28 的子页和「高级」→ 页本身。不在子页、正在录快捷键、开着对话框或菜单时不动。
     /// </summary>
     private bool GoBack()

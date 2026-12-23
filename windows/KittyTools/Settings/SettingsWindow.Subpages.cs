@@ -94,7 +94,7 @@ internal sealed partial class SettingsWindow
             return;
         }
 
-        _page.Status = () =>
+        _page.Status += () =>
         {
             var now = status();
             line.Text.Text = now.Text;
@@ -163,8 +163,9 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>
-    /// 「恢复默认」（mac ResetDefaultsButton）：一个都没改过时灰着；点了把改过的写回默认，
-    /// 底部提示「已恢复默认 · 截图 · 高级改回了 3 项」带「撤销」（原样写回）。这一处没登记能恢复的设置时是 null（不放：放了永远是灰的）。
+    /// 「恢复默认」（mac ResetDefaultsButton）：一个都没改过时灰着，这一页里拨了什么当场跟着亮、灰；点了把改过的写回默认，
+    /// 底部提示「已恢复默认 · 截图 · 高级改回了 3 项」带「撤销」（写回那几项里还是默认值的：恢复之后又改过的不盖）。
+    /// 这一处没登记能恢复的设置时是 null（不放：放了永远是灰的）。
     /// </summary>
     private Button? ResetButton(string page, string sub)
     {
@@ -175,12 +176,14 @@ internal sealed partial class SettingsWindow
         }
 
         var settings = SettingsService.Current;
-        var changed = SettingsReset.Changed(keys, key => SettingsSyncFields.ReadField(settings, key), SettingsSyncFields.DefaultField);
-        var button = new Button { Content = L10n.Id("settings.restoreDefaults", "恢复默认"), IsEnabled = changed.Count > 0, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
+        List<(string Key, SettingValue Value)> Changed()
+            => SettingsReset.Changed(keys, key => SettingsSyncFields.ReadField(settings, key), SettingsSyncFields.DefaultField);
+        var button = new Button { Content = L10n.Id("settings.restoreDefaults", "恢复默认"), IsEnabled = Changed().Count > 0, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
         AutomationProperties.SetName(button, T("恢复默认（{0}）", SettingsIndex.Location(page, sub)));
+        _page.Status += () => button.IsEnabled = Changed().Count > 0;
         button.Click += (_, _) =>
         {
-            var before = SettingsReset.Changed(keys, key => SettingsSyncFields.ReadField(settings, key), SettingsSyncFields.DefaultField);
+            var before = Changed();
             if (before.Count == 0)
             {
                 return;
@@ -197,13 +200,14 @@ internal sealed partial class SettingsWindow
             NoticeHost.Show(T("已恢复默认"), T("{0}改回了 {1} 项", SettingsIndex.Location(page, sub), before.Count), NoticeTone.Normal,
                 new NoticeAction(T("撤销"), () =>
                 {
-                    foreach (var (key, value) in before)
+                    var back = SettingsReset.Undoable(before, key => SettingsSyncFields.ReadField(settings, key), SettingsSyncFields.DefaultField);
+                    foreach (var (key, value) in back)
                     {
                         SettingsSyncFields.WriteField(settings, key, value);
                     }
 
                     SettingsService.Save();
-                    Log.Info($"settings.reset-undo {page}.{sub} keys={before.Count}");
+                    Log.Info($"settings.reset-undo {page}.{sub} keys={back.Count}");
                     RebuildIfShowing(page, sub);
                 }));
         };
