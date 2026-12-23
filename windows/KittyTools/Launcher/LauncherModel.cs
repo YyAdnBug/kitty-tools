@@ -622,7 +622,7 @@ internal sealed partial class LauncherModel
         var settingRows = SettingsIndex.LauncherRows(trimmed, SettingsWindow.SearchablePages(), SettingsWindow.Shown);
         // 前台程序的菜单项（PLAN-v32，mac N3）：同书签至少 2 个字才搜；排在本地结果后面、浏览历史前面，本地结果一条都没有时排到兜底后面
         var menus = longEnough ? MenuMatches(trimmed) : new List<LauncherItem>();
-        // 开着的窗口（PLAN-v55，归窗口切换器插件）：同上至少 2 个字；排在哪在 SwitcherRules.PlaceInLauncher
+        // 开着的窗口（PLAN-v55，归窗口切换器插件）：同上够长才搜；排在哪在 SwitcherRules.PlaceInLauncher
         var windows = longEnough ? WindowMatches(trimmed) : new List<(LauncherItem Item, double Score)>();
         // 脚本的那几行：排在普通结果前面，下载来没看过的接在后面；列表没跑成、下面又有别的结果时那行错误不留
         // （mac startList 看别的全部、自己过滤的看本地结果；兜底的网页搜索不算，所以这里不带它）
