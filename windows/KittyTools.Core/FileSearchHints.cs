@@ -3,7 +3,7 @@
 //   一个都没找到时说搜了哪些地方（mac spotlightItem，PLAN-v49 L2）；「有盘不在索引里」只在结果少于 FewResults 条时出（用户故意不收 D 盘的，
 //   不该每次都看到；整块加进「搜索范围」的盘不算）；用着 Everything 时什么都不出。
 // - Status：设置 › 启动器「建了索引的位置」那张卡的说明（同一套判断）；LogLine：--file-search-status 的一行日志（不含路径）。
-// - FallbackItem：普通搜索兜底那一组第一行「在文件里找「词」」（F15），Enter 把输入框换成「空格 + 词」进文件搜索。
+// - FallbackItem：普通搜索上面一行都没有时、网页搜索下面那一行「在文件里搜「词」」（F15、PLAN-v41、PLAN-v49 L5.2），Enter 把输入框换成「空格 + 词」进文件搜索。
 // 状态是 App 侧读的原值（SearchIndexStatus：服务、索引目录的 CatalogStatus / CatalogPausedReason 枚举、待建项数、哪些位置不在索引里）。
 namespace KittyTools.Core;
 
