@@ -534,6 +534,11 @@ public sealed partial class LauncherPanel : UserControl
                 SetQuery("a");
                 ToggleActions();
                 break;
+            case "launcher-actions-builtin":
+                // 内置动作的 Ctrl+K：第一行的图标是字体图标，不是功能图标那一串路径
+                SetQuery("剪贴板");
+                ToggleActions();
+                break;
             case "launcher-calc-actions":
                 // 计算结果的 Ctrl+K：「复制十六进制」右边那行小字（三级文字）。
                 SetQuery("0xFF + 1");

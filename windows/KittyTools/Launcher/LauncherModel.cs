@@ -2022,6 +2022,18 @@ internal sealed partial class LauncherModel
                 Close();
                 ShellRuntime.Instance?.OpenReminder(reminderId);
                 break;
+            // 列表脚本的一行：文件在资源管理器里显示，别的只复制 Enter 会打开 / 粘贴的那个（text.copy 归 Ctrl+C）；自己的脚本找到它那个文件
+            case LauncherKind.Script when ListLine(item) is { OpensUrl: null, OpensFile: { } file }:
+                Close();
+                LauncherOpeners.Reveal(file);
+                break;
+            case LauncherKind.Script when ListLine(item) is { } line:
+                CopyText(line.OpensUrl ?? line.Value, line.OpensUrl is null ? "复制结果" : "复制网址");
+                break;
+            case LauncherKind.Script when OwnScript(item) is { } own:
+                Close();
+                LauncherOpeners.Reveal(own.Path);
+                break;
             default:
                 Beep();
                 break;
@@ -2275,8 +2287,11 @@ internal sealed partial class LauncherModel
         LauncherKind.Url or LauncherKind.Search => "复制网址",
         LauncherKind.Calculation => "复制结果",
         LauncherKind.Ip when item.Payload is not null => "复制地址",
-        // 列表脚本的一行（PLAN-v20 L3，mac text.copy）：拷它的值，没有值拷标题；「没有结果」那一行不算
-        LauncherKind.Script when IsScriptLine(item) => "复制这一行",
+        // 列表脚本的一行（PLAN-v20 L3）：给了 text.copy 的拷它，写了 url / path 的拷网址、路径，别的拷它的值；「没有结果」那一行不算
+        LauncherKind.Script when ListLine(item) is { CopyText: null, OpensUrl: not null } => "复制网址",
+        LauncherKind.Script when ListLine(item) is { CopyText: null, OpensFile: not null } => "复制路径",
+        LauncherKind.Script when ListLine(item) is not null => "复制结果",
+        LauncherKind.Script when OwnScript(item) is not null => "复制路径",
         _ => null,
     };
 
@@ -2289,7 +2304,6 @@ internal sealed partial class LauncherModel
         "复制网址" => T("已复制网址"),
         "复制结果" => T("已复制结果"),
         "复制地址" => T("已复制地址"),
-        "复制这一行" => T("已复制这一行"),
         "复制为 Markdown 链接" => T("已复制为 Markdown 链接"),
         "复制标题" => T("已复制标题"),
         "复制终端写法的路径" => T("已复制终端写法的路径"),
@@ -2301,9 +2315,19 @@ internal sealed partial class LauncherModel
         _ => T("已复制"),
     };
 
-    /// <summary>列表脚本跑出来的一行（scriptline:0…；-1 是「没有结果 / 出错」那一行）。</summary>
-    private static bool IsScriptLine(LauncherItem item)
-        => item.Target.StartsWith("scriptline:", StringComparison.Ordinal) && !item.Target.EndsWith(":-1", StringComparison.Ordinal);
+    /// <summary>列表脚本跑出来的这一行是哪一条（scriptline:0…）；「正在运行…」「出错」那一行（-1）、写了 valid = false 的给 null。</summary>
+    private ScriptLine? ListLine(LauncherItem item)
+        => item.Target.StartsWith("scriptline:", StringComparison.Ordinal) &&
+           int.TryParse(item.Target["scriptline:".Length..], out var index) &&
+           _listResult?.Lines is { } lines && index >= 0 && index < lines.Count && lines[index].IsValid
+            ? lines[index]
+            : null;
+
+    /// <summary>这一行是自己的脚本时给它（自带的是 C# 写的命令，没有文件）。</summary>
+    private ScriptCommand? OwnScript(LauncherItem item)
+        => item.Kind == LauncherKind.Script
+            ? Scripts.FirstOrDefault(script => !script.IsBundled && string.Equals(script.Path, item.Target, StringComparison.OrdinalIgnoreCase))
+            : null;
 
     /// <summary>这一行在 设置 › 启动器 › 命令和别名 里是哪一条（PLAN-v20 L2）：自己的 / 自带的脚本、系统命令、关键词命令的提示行；别的给 null。</summary>
     private static string? CommandIdFor(LauncherItem item) => item.Kind switch
@@ -2335,7 +2359,10 @@ internal sealed partial class LauncherModel
             {
                 CopyFormat.Markdown => (LauncherText.MarkdownLink(item.Title, item.Target), "复制为 Markdown 链接"),
                 CopyFormat.Title => (item.Title, "复制标题"),
-                _ => (IsScriptLine(item) ? item.Payload ?? item.Title : item.Payload ?? item.Target, CopyTitle(item) ?? "复制"),
+                // 自己的脚本的 Payload 是打好的参数，拷的是它的路径
+                _ => (ListLine(item) is { } line
+                    ? line.CopyText ?? line.OpensUrl ?? line.OpensFile ?? line.Value
+                    : item.Kind == LauncherKind.Script ? item.Target : item.Payload ?? item.Target, CopyTitle(item) ?? "复制"),
             };
 
         if (!ClipboardWriter.WriteText(text))
@@ -2467,6 +2494,7 @@ internal sealed partial class LauncherModel
             {
                 LauncherMode.Hide => Glyphs.Minimize,
                 LauncherMode.Quit => Glyphs.Close,
+                LauncherMode.ForceQuit => Glyphs.Error,
                 _ => Glyphs.Stop,
             };
             return (confirming ? T("确认{0}", title) : title, glyph,
@@ -2519,10 +2547,21 @@ internal sealed partial class LauncherModel
         // 状态那一行「进入状态屏」；要参数的脚本只打了关键词时「补全关键词」，必填的没填够「先填参数」（mac primaryAction，REVIEW R92）
         if (item.Kind == LauncherKind.Action && item.Target.StartsWith(LauncherActions.StatusPrefix, StringComparison.Ordinal))
         {
-            return (T("进入状态屏"), Ui.KindTile.GlyphOf(item.Kind, item.Target), false);
+            return (T("进入状态屏"), Glyphs.Monitor, false);
         }
 
-        if (item.Kind == LauncherKind.Script && !item.Target.StartsWith("scriptline:", StringComparison.Ordinal) &&
+        // 列表脚本跑出来的一行（mac .scriptResult）：写了 url / path 的打开它，别的把值粘贴出去
+        if (item.Target.StartsWith("scriptline:", StringComparison.Ordinal))
+        {
+            return ListLine(item) switch
+            {
+                { OpensUrl: not null } => (T("打开"), Glyphs.Globe, false),
+                { OpensFile: not null } => (T("打开"), Glyphs.OpenInNewWindow, false),
+                _ => (T("粘贴"), Glyphs.ReturnKey, false),
+            };
+        }
+
+        if (item.Kind == LauncherKind.Script &&
             Scripts.FirstOrDefault(script => string.Equals(script.Path, item.Target, StringComparison.OrdinalIgnoreCase)) is { } script)
         {
             if (script.TakesInput && item.Payload is null)
@@ -2537,8 +2576,36 @@ internal sealed partial class LauncherModel
         }
 
         var verb = PanelFooterText.LauncherVerb(item.Kind, item.Target, confirming, item.Title);
-        return (verb.Text, Ui.KindTile.GlyphOf(item.Kind, item.Target), verb.Danger);
+        return (verb.Text, confirming && item.Kind == LauncherKind.Command ? Glyphs.Warning : ActionGlyph(item), verb.Danger);
     }
+
+    /// <summary>
+    /// 主动作的图标（mac primaryAction 的 act(…, symbol)）：画的是「做什么」，不是那一行的色块。Ctrl+K 和右键菜单里是字体图标，
+    /// 只能给 Segoe 的码点——以前直接用色块的，内置动作那几行给的是功能图标的路径数据，菜单第一行把「F1 M…」当字画了出来。
+    /// </summary>
+    private static string ActionGlyph(LauncherItem item) => item.Kind switch
+    {
+        LauncherKind.App or LauncherKind.Path => Glyphs.OpenInNewWindow,
+        LauncherKind.Action => Glyphs.Command,
+        LauncherKind.Calculation or LauncherKind.Ip => Glyphs.ReturnKey,
+        LauncherKind.Clip => Glyphs.ClipboardHistory,
+        LauncherKind.Translate => Glyphs.Translate,
+        LauncherKind.Process => Glyphs.Stop,
+        LauncherKind.Script => Glyphs.Play,
+        LauncherKind.MenuItem => Glyphs.Menu,
+        LauncherKind.Prompt when item.Target == KeepAwakeLauncher.Prefix + "stop" => Glyphs.Stop,
+        LauncherKind.Prompt when item.Target == KeepAwakeLauncher.Prefix + "hint" => Glyphs.Edit,
+        LauncherKind.Prompt when KeepAwakeLauncher.IsKeepAwake(item.Target) => Glyphs.Cafe,
+        LauncherKind.Prompt when item.Target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => Glyphs.Puzzle,
+        LauncherKind.Prompt when item.Target == FileSearchHints.FallbackTarget => Glyphs.File,
+        LauncherKind.Prompt when item.Target == FileSearchHints.SettingsTarget => Glyphs.Settings,
+        LauncherKind.Prompt when item.Target == FileSearchHints.ServiceTarget => Glyphs.Play,
+        LauncherKind.Prompt when item.Target == FileSearchHints.NoneTarget => Glyphs.Check,
+        // 补全关键词、填进示例、补全货币、选这个：都是往搜索框里填字
+        LauncherKind.Prompt => Glyphs.Edit,
+        // 网址、搜索、Windows 设置的页、系统命令：和色块是同一个 Segoe 图标
+        _ => Ui.KindTile.GlyphOf(item.Kind, item.Target),
+    };
 
     /// <summary>
     /// 带参数的脚本必填的还没填够、或者填的不在选项里（mac isMissingArguments）：Enter 只响一声，底栏的主动作不画成该按的按钮。
@@ -2581,6 +2648,10 @@ internal sealed partial class LauncherModel
             LauncherKind.Calculation => (T("只复制，不粘贴"), Glyphs.Copy, false),
             LauncherKind.Action when ReminderLauncher.IdOf(item.Target) is not null => (T("在设置里编辑"), Glyphs.Settings, false),
             LauncherKind.Ip when item.Payload is not null => (T("只复制，不粘贴"), Glyphs.Copy, false),
+            LauncherKind.Script when ListLine(item) is { OpensUrl: not null } => (T("复制网址"), Glyphs.Copy, false),
+            LauncherKind.Script when ListLine(item) is { OpensFile: not null } => (T("在资源管理器中显示"), Glyphs.Folder, false),
+            LauncherKind.Script when ListLine(item) is not null => (T("只复制，不粘贴"), Glyphs.Copy, false),
+            LauncherKind.Script when OwnScript(item) is not null => (T("在资源管理器中显示"), Glyphs.Folder, false),
             _ => null,
         };
     }
@@ -2604,7 +2675,7 @@ internal sealed partial class LauncherModel
 
     /// <summary>
     /// 一项能做的全部动作（mac actions(for:)；右键同一份）：主动作在最前，每行写上键位，执行的和按键是同一段代码。
-    /// 分节：0 打开 ｜ 1 用别的程序打开 ｜ 2 复制 ｜ 3 搜索框（补全、Alt+Enter、Shift+Enter）｜ 4 收藏、移除、回收站。
+    /// 分节：0 打开 ｜ 1 用别的程序打开（脚本是编辑、改别名、关掉）｜ 2 复制 ｜ 3 搜索框（补全、Alt+Enter、Shift+Enter）｜ 4 收藏、移除、回收站。
     /// </summary>
     public List<PaletteItem> ActionsFor(LauncherItem item)
     {
@@ -2621,6 +2692,11 @@ internal sealed partial class LauncherModel
         if (item.Kind == LauncherKind.App && !IsStoreApp(item))
         {
             actions.Add(new PaletteItem(T("以管理员身份运行"), Glyphs.App, 0, () => RunAsAdmin(item), "Ctrl+Shift+Enter"));
+        }
+
+        if (IsFileRow(item))
+        {
+            actions.Add(new PaletteItem(T("在终端中打开"), Glyphs.CommandPrompt, 0, () => OpenInTerminal(item), "Ctrl+T"));
         }
 
         // 文件搜索最后一行「服务没开」（PLAN-v25 F10）：自己去服务管理器里改
@@ -2646,27 +2722,36 @@ internal sealed partial class LauncherModel
         }
         else if (item.Kind == LauncherKind.Path && File.Exists(item.Target))
         {
-            actions.Add(new PaletteItem(T("打开方式…"), Glyphs.OpenInNewWindow, 1, () =>
+            actions.Add(new PaletteItem(T("打开方式…"), Glyphs.OpenWith, 1, () =>
             {
                 Close();
                 LauncherOpeners.ShowOpenWith(item.Target);
             }));
         }
 
-        if (IsFileRow(item))
-        {
-            actions.Add(new PaletteItem(T("在终端中打开"), Glyphs.CommandPrompt, 1, () => OpenInTerminal(item), "Ctrl+T"));
-        }
-
         // 1 正在运行的应用（PLAN-v29 L2）：退出、最小化、强制退出（LauncherModel.Verbs.cs）
         actions.AddRange(RunningAppActions(item));
 
-        // 2 复制（计算结果的 Ctrl+C 和 Ctrl+Enter 一样，不重复列）。
-        // 计算结果、ip 的 Ctrl+C 和 Ctrl+Enter 一样，不重复列。
-        if (item.Kind is not (LauncherKind.Calculation or LauncherKind.Ip) && CopyTitle(item) is { } copyTitle)
+        // 1 脚本（mac 第二轮 D1）：发现一条不对劲，就地改它、换个词、关掉；接在打开后面，不用滚就看得到。自带的没有文件，不能改。
+        // 改别名（PLAN-v20 L2，mac bda29731）：打开设置滚到命令表里那一行、光标放进别名框
+        if (item.Kind == LauncherKind.Script && CommandIdFor(item) is { } scriptId && LauncherCommandKeys.Rows.Any(row => row.Id == scriptId))
         {
-            actions.Add(new PaletteItem(T(copyTitle), item.Kind is LauncherKind.App or LauncherKind.Path ? Glyphs.Link : Glyphs.Copy, 2,
-                () => Copy(item), "Ctrl+C"));
+            if (OwnScript(item) is not null)
+            {
+                actions.Add(new PaletteItem(T("编辑脚本"), Glyphs.Edit, 1, () => EditScript(item), "Ctrl+E"));
+            }
+
+            actions.Add(new PaletteItem(T("改别名…"), Glyphs.Keyboard, 1, () => EditAlias(scriptId)));
+            actions.Add(new PaletteItem(T("关掉这条命令"), Glyphs.Blocked, 1, () => DisableCommand(scriptId, item.Title)));
+        }
+
+        // 2 复制。计算结果、ip 的 Ctrl+C 和 Ctrl+Enter 一样，不重复列；列表脚本的一行也是，除了文件（Ctrl+Enter 是在资源管理器里显示）
+        // 和另给了 text.copy 的。
+        var listLine = ListLine(item);
+        if (item.Kind is not (LauncherKind.Calculation or LauncherKind.Ip) &&
+            (listLine is null || listLine.CopyText is not null || CopyTitle(item) == "复制路径") && CopyTitle(item) is { } copyTitle)
+        {
+            actions.Add(new PaletteItem(T(copyTitle), copyTitle == "复制路径" ? Glyphs.Link : Glyphs.Copy, 2, () => Copy(item), "Ctrl+C"));
         }
 
         if (IsFileRow(item))
@@ -2689,10 +2774,11 @@ internal sealed partial class LauncherModel
             }
         }
 
-        // 3 搜索框：提示行的主动作就是补全。
-        if (item.Kind != LauncherKind.Prompt && LauncherText.Completion(item) is not null)
+        // 3 搜索框：提示行、只打了名字的要参数的脚本，主动作就是补全。
+        var completesOnReturn = item.Kind == LauncherKind.Prompt || (item.Kind == LauncherKind.Script && item.Payload is null);
+        if (!completesOnReturn && LauncherText.Completion(item) is not null)
         {
-            actions.Add(new PaletteItem(T("补全到搜索框"), Glyphs.ChevronRight, 3, () => Complete(item), "Tab"));
+            actions.Add(new PaletteItem(T("补全到搜索框"), Glyphs.TabKey, 3, () => Complete(item), "Tab"));
         }
 
         if (FinderSearchTitle is { } finder)
@@ -2709,7 +2795,7 @@ internal sealed partial class LauncherModel
         if (CanFavorite(item))
         {
             var favorite = IsFavorite(item);
-            actions.Add(new PaletteItem(favorite ? T("取消收藏") : T("加入收藏"), favorite ? Glyphs.FavoriteFilled : Glyphs.Favorite, 4,
+            actions.Add(new PaletteItem(favorite ? T("取消收藏") : T("加入收藏"), favorite ? Glyphs.StarOff : Glyphs.Favorite, 4,
                 () => ToggleFavorite(item), "Ctrl+D"));
         }
 
@@ -2735,32 +2821,10 @@ internal sealed partial class LauncherModel
             actions.Add(new PaletteItem(T("从启动器里隐藏"), Glyphs.Remove, 4, () => HideApp(item)));
         }
 
-        // 自己的脚本（PLAN-v18 L1 第 8 批，mac ⌘E / 在访达中显示）：用编辑器改（Ctrl+E）、在资源管理器里找到它；自带的没有文件
-        if (item.Kind == LauncherKind.Script &&
-            Scripts.FirstOrDefault(script => string.Equals(script.Path, item.Target, StringComparison.OrdinalIgnoreCase)) is { IsBundled: false } own)
+        // 系统命令、关键词命令的改别名（脚本的在上面脚本那一组）
+        if (item.Kind != LauncherKind.Script && CommandIdFor(item) is { } commandId && LauncherCommandKeys.Rows.Any(row => row.Id == commandId))
         {
-            actions.Add(new PaletteItem(T("编辑脚本"), Glyphs.Edit, 1, () => EditScript(item), "Ctrl+E"));
-            actions.Add(new PaletteItem(T("在资源管理器中显示"), Glyphs.Folder, 1, () =>
-            {
-                HidePanel();
-                LauncherOpeners.Reveal(own.Path);
-            }));
-        }
-
-        // 改别名（PLAN-v20 L2，mac bda29731）：命令表里那一行（脚本、系统命令、关键词命令），打开设置滚到它、光标放进别名框。
-        // 脚本那一行同 mac 放在脚本那一组，后面接「关掉这条命令」（REVIEW R92）
-        if (CommandIdFor(item) is { } commandId && LauncherCommandKeys.Rows.Any(row => row.Id == commandId))
-        {
-            var isScript = item.Kind == LauncherKind.Script;
-            actions.Add(new PaletteItem(T("改别名…"), Glyphs.Edit, isScript ? 1 : 4, () =>
-            {
-                HidePanel();
-                ShellRuntime.Instance?.FocusCommand(commandId);
-            }));
-            if (isScript)
-            {
-                actions.Add(new PaletteItem(T("关掉这条命令"), Glyphs.Remove, 1, () => DisableCommand(commandId, item.Title)));
-            }
+            actions.Add(new PaletteItem(T("改别名…"), Glyphs.Keyboard, 4, () => EditAlias(commandId)));
         }
 
         // 放到主界面 / 从主界面拿掉（PLAN-v29 M2，mac 442973a1，同 mac 在第 4 节）：「命令和别名」表里的那几种行（脚本、系统命令、关键词命令的提示行）。
@@ -2779,11 +2843,16 @@ internal sealed partial class LauncherModel
         return actions;
     }
 
+    private void EditAlias(string commandId)
+    {
+        HidePanel();
+        ShellRuntime.Instance?.FocusCommand(commandId);
+    }
+
     /// <summary>Ctrl+E（mac ⌘E）：选中的是自己的脚本时用编辑器打开它；不是响一声。</summary>
     public void EditScript(LauncherItem item)
     {
-        if (item.Kind == LauncherKind.Script &&
-            Scripts.FirstOrDefault(script => string.Equals(script.Path, item.Target, StringComparison.OrdinalIgnoreCase)) is { IsBundled: false } own)
+        if (OwnScript(item) is { } own)
         {
             HidePanel();
             ScriptLibrary.Edit(own.Path);
@@ -2918,6 +2987,10 @@ internal sealed partial class LauncherModel
                     Target = $"scriptline:{index}",
                     Title = line.Title,
                     Subtitle = line.Subtitle,
+                    // 写了 url / path 的行右边写「网址」「文件」（mac kindTitle），不能选的不写
+                    Note = !line.IsValid ? null
+                        : line.OpensUrl is not null ? L10n.Id("launcher.kind.url", "网址")
+                        : line.OpensFile is not null ? L10n.Id("launcher.kind.file", "文件") : null,
                     Payload = line.Value,
                     Completion = line.Autocomplete is { } complete ? invocation.Keyword + " " + complete : null,
                 });
@@ -3011,15 +3084,12 @@ internal sealed partial class LauncherModel
     /// <summary>列表的一行：Enter 打开它的网址 / 文件，不然粘贴它的值；valid = false 的只响一声。</summary>
     private void RunListLine(LauncherItem item)
     {
-        var index = int.TryParse(item.Target["scriptline:".Length..], out var value) ? value : -1;
-        var lines = _listResult?.Lines;
-        if (lines is null || index < 0 || index >= lines.Count || !lines[index].IsValid)
+        if (ListLine(item) is not { } line)
         {
             Beep();
             return;
         }
 
-        var line = lines[index];
         if ((line.OpensUrl ?? line.OpensFile) is { } open)
         {
             Executed = true;

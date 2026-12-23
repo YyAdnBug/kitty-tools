@@ -106,13 +106,27 @@ internal static class Glyphs
     public const string CommandPrompt = "\uE756";
     public const string Globe = "\uE774";
     public const string Calculator = "\uE8EF";
+
+    /// <summary>启动器计算那一行的「=」（mac equal；Segoe 的 CalculatorEqualTo）。</summary>
+    public const string EqualTo = "\uE94E";
+
+    /// <summary>启动器 Ctrl+K（PLAN-v49，照 mac 的符号）：粘贴、补全到搜索框、取消收藏、关掉这条命令、打开方式…。</summary>
+    public const string ReturnKey = "\uE751";
+    public const string TabKey = "\uE7FD";
+    public const string StarOff = "\uE8D9";
+    public const string Blocked = "\uECE4";
+    public const string OpenWith = "\uE7AC";
+
+    /// <summary>启动器 Ctrl+K 第一行：执行菜单项、去设置里添加插件、开始保持唤醒（mac filemenu、puzzlepiece、cup）。</summary>
+    public const string Menu = "\uE700";
+    public const string Puzzle = "\uEA86";
+    public const string Cafe = "\uEC32";
     public const string Clock = "\uE823";
     public const string Info = "\uE946";
     public const string Warning = "\uE7BA";
     public const string Error = "\uEA39";
     public const string Check = "\uE73E";
     public const string App = "\uE71D";
-    public const string Process = "\uE9F5";
     public const string Port = "\uE968";
     public const string History = "\uE81C";
     public const string Edit = "\uE70F";

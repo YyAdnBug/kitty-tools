@@ -1109,8 +1109,8 @@ internal sealed partial class TranslateHistoryView : Grid
         {
             new(T("重新翻译"), Glyphs.Refresh, 0, () => _retranslate(entry), "Enter"),
             new(T("复制译文"), Glyphs.Copy, 0, () => Copy(entry, source: false), "Ctrl+C"),
-            new(T("复制原文"), Glyphs.Copy, 0, () => Copy(entry, source: true), "Ctrl+Shift+C"),
-            new(entry.Favorite ? T("取消收藏") : T("收藏"), entry.Favorite ? Glyphs.StarFilled : Glyphs.Star, 0,
+            new(T("复制原文"), Glyphs.Text, 0, () => Copy(entry, source: true), "Ctrl+Shift+C"),
+            new(entry.Favorite ? T("取消收藏") : T("收藏"), entry.Favorite ? Glyphs.StarOff : Glyphs.Star, 0,
                 () => ToggleFavorite(entry), "Ctrl+D"),
             new(T("删除"), Glyphs.Delete, 0, () => Delete(entry), "Ctrl+Delete", Danger: true),
             new(T("导出"), Glyphs.Save, 1, null, Submenu: exports),

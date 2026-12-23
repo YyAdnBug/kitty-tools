@@ -132,7 +132,7 @@ internal static class LauncherActions
             items.Add(Item(new(ScreenshotTranslate, "截图翻译", "Screenshot Translate", FeatureIcons.TranslateScreenshot, "translate",
                 HotKeyActions.ScreenshotTranslate)));
             items.Add(Item(
-                new(CopyTranslate, "复制即译", "Copy to Translate", Glyphs.Translate, "translate"),
+                new(CopyTranslate, "复制即译", "Copy to Translate", Glyphs.Copy, "translate"),
                 SettingsService.Current.CopyTranslate ? T("已开启") : T("已关闭")));
         }
 
@@ -174,7 +174,7 @@ internal static class LauncherActions
             {
                 items.Add(Item(new(PinsToggle, PinHost.AllHidden ? "显示全部钉图" : "隐藏全部钉图", "Show Hide All Pins",
                     Glyphs.Pin, "capture")));
-                items.Add(Item(new(PinsClose, "关闭全部钉图", "Close All Pins", Glyphs.Pin, "capture")));
+                items.Add(Item(new(PinsClose, "关闭全部钉图", "Close All Pins", Glyphs.Unpin, "capture")));
             }
         }
 
@@ -233,7 +233,7 @@ internal static class LauncherActions
         if (Features.IsOn(Feature.Launcher) && SettingsService.Current.LauncherScripts)
         {
             items.Add(Item(new(ScriptNew, "新建脚本", "New Script Command 脚本命令", Glyphs.Add, "launcher")));
-            items.Add(Item(new(ScriptGuide, "复制脚本写法说明（给 AI）", "Copy Script Guide AI 脚本写法 提示词", Glyphs.Copy, "launcher")));
+            items.Add(Item(new(ScriptGuide, "复制脚本写法说明（给 AI）", "Copy Script Guide AI 脚本写法 提示词", Glyphs.ClipboardHistory, "launcher")));
         }
 
         items.Add(Item(new(Home, "打开主界面", "Home Panel All Features", FeatureIcons.Home, "general", HotKeyActions.Home)));
@@ -242,7 +242,7 @@ internal static class LauncherActions
         items.Add(Item(new(About, "关于 Kitty Tools", "About Kitty Tools", Glyphs.Info, "general")));
         items.Add(Item(new(Update, "检查更新", "Check for Updates", Glyphs.Update, "general"),
             display: UpdateService.OfferedVersion is { } available ? T("更新到 {0}", available) : null));
-        items.Add(Item(new(Quit, "退出 Kitty Tools", "Quit Kitty Tools", Glyphs.Close, "general"), priority: 1));
+        items.Add(Item(new(Quit, "退出 Kitty Tools", "Quit Kitty Tools", Glyphs.Shutdown, "general"), priority: 1));
         return items;
     }
 
@@ -260,6 +260,7 @@ internal static class LauncherActions
         Shortcuts => "shortcut",
         NoteCapture or NoteNew or NoteAll or NoteDeck or NoteFromSelection => "notes",
         ReminderNew => "reminders",
+        DelayedScreenshot or RecordPause => "capture",
         ScriptNew or ScriptGuide => "launcher",
         KeepAwake => "keepAwake",
         AppShortcuts => "shortcut",
@@ -273,7 +274,8 @@ internal static class LauncherActions
 
     /// <summary>
     /// 行里色块的符号。对得上全局快捷动作的用和 mac 共用的功能图标（同快捷键页，mac HotKeyAction.symbol）；
-    /// 其余（暂停记录、复制即译、钉图开关、设置、速查表、关于、更新、退出）照旧是 Segoe 字形（mac 也是系统符号）。
+    /// 其余（暂停记录、复制即译、钉图开关、设置、速查表、关于、更新、退出）是 Segoe 字形，和托盘菜单里那一项同一个（mac MenuExtra.symbol）。
+    /// 新加的动作这里和 FamilyOf 都要写：漏了是灰底的齿轮。
     /// </summary>
     public static string GlyphOf(string target) => target switch
     {
@@ -284,16 +286,17 @@ internal static class LauncherActions
         StopPasteQueue => Glyphs.Stop,
         Snippets => FeatureIcons.Snippets,
         Translate => FeatureIcons.TranslateInput,
-        CopyTranslate => Glyphs.Translate,
-        Screenshot => FeatureIcons.Screenshot,
+        CopyTranslate => Glyphs.Copy,
+        Screenshot or DelayedScreenshot => FeatureIcons.Screenshot,
         ScreenshotLast => FeatureIcons.ScreenshotLast,
         ScreenshotTranslate => FeatureIcons.TranslateScreenshot,
         Ocr => FeatureIcons.ScreenshotText,
         ShotHistory => FeatureIcons.ScreenshotHistory,
         Shelf => FeatureIcons.Clothesline,
         PinClipboard => FeatureIcons.Pin,
-        PinsToggle or PinsClose => Glyphs.Pin,
-        Record => FeatureIcons.Record,
+        PinsToggle => Glyphs.Pin,
+        PinsClose => Glyphs.Unpin,
+        Record or RecordPause => FeatureIcons.Record,
         Audio => FeatureIcons.RecordAudio,
         Shortcuts => Glyphs.Keyboard,
         Home => FeatureIcons.Home,
@@ -301,6 +304,9 @@ internal static class LauncherActions
         NoteNew => FeatureIcons.NotesNew,
         NoteAll or NoteDeck => FeatureIcons.Notes,
         NoteFromSelection => Glyphs.NoteFromSelection,
+        ReminderNew => FeatureIcons.Reminders,
+        ScriptNew => Glyphs.Add,
+        ScriptGuide => Glyphs.ClipboardHistory,
         KeepAwake => FeatureIcons.KeepAwake,
         AppShortcuts => FeatureIcons.AppShortcuts,
         _ when KeepAwakeLauncher.IsKeepAwake(target) => FeatureIcons.KeepAwake,
@@ -318,7 +324,7 @@ internal static class LauncherActions
         },
         About => Glyphs.Info,
         Update => Glyphs.Update,
-        Quit => Glyphs.Close,
+        Quit => Glyphs.Shutdown,
         _ when IsStatusPreset(target) => FeatureIcons.StatusScreen,
         _ when ReminderLauncher.IsReminder(target) => FeatureIcons.Reminders,
         _ => Glyphs.Settings,

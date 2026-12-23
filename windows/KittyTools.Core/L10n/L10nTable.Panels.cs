@@ -161,9 +161,7 @@ public static partial class L10nTable
         ("它可能正被别的程序打开着", "Another app may have it open"),
         ("原来的文件夹写不了", "Can’t write to the original folder"),
         ("在资源管理器里搜索「{0}」", "Search File Explorer for “{0}”"),
-        ("已复制这一行", "Copied this line"),
         ("已复制终端写法的路径", "Copied path for Terminal"),
-        ("复制这一行", "Copy This Line"),
         ("复制全部", "Copy All"),
 
         // 文件搜索的说明行（Windows 搜索的索引）

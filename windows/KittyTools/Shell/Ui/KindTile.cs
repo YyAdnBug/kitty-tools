@@ -180,12 +180,12 @@ internal static class KindTile
         LauncherKind.Url => Glyphs.Globe,
         LauncherKind.Path => Glyphs.File,
         LauncherKind.Search or LauncherKind.Prompt => Glyphs.Search,
-        LauncherKind.Calculation => Glyphs.Calculator,
+        LauncherKind.Calculation => Glyphs.EqualTo,
         LauncherKind.Clip => FeatureIcons.Clipboard,
         LauncherKind.Translate => FeatureIcons.Translate,
-        LauncherKind.Process => Glyphs.Process,
+        LauncherKind.Process => Glyphs.CommandPrompt,
         LauncherKind.Ip => Glyphs.Port,
-        LauncherKind.Script => Glyphs.Code,
+        LauncherKind.Script => Glyphs.CommandPrompt,
         LauncherKind.MenuItem => FeatureIcons.AppShortcuts,
         _ => Glyphs.App,
     };
@@ -223,6 +223,8 @@ internal static class KindTile
             "file-open" or "file-find" => Glyphs.Search,
             // 「在文件里搜「x」」（PLAN-v41 复查 A4，mac doc.text.magnifyingglass；Segoe 没有带放大镜的文档，用文档）
             FileSearchHints.FallbackTarget => Glyphs.File,
+            // 「打开 Windows 搜索设置」（mac gearshape.fill）
+            FileSearchHints.SettingsTarget => Glyphs.Settings,
             "system-quit" => Glyphs.Close,
             "system-hide" => Glyphs.Minimize,
             "system-forcequit" => Glyphs.Error,
@@ -230,7 +232,9 @@ internal static class KindTile
             "system-port" => Glyphs.Port,
             "translate-fy" => FeatureIcons.Translate,
             ReminderLauncher.HintTarget or ReminderLauncher.KeywordTarget or ReminderLauncher.RepeatTarget => FeatureIcons.Reminders,
-            _ when target.StartsWith(ExchangeRates.PromptTarget, StringComparison.Ordinal) => Glyphs.Calculator,
+            // 汇率的用法提示同计算行；货币候选 mac 是钞票，Segoe 没有，用计算器
+            ExchangeRates.PromptTarget => Glyphs.EqualTo,
+            _ when target.StartsWith(ExchangeRates.SuggestionPrefix, StringComparison.Ordinal) => Glyphs.Calculator,
             _ when KeepAwakeLauncher.IsKeepAwake(target) => FeatureIcons.KeepAwake,
             // 「添加…插件」：那个插件自己的图标（同 LauncherActions 那一张，PLAN-v31 / v32）
             _ when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => LauncherActions.GlyphOf(target),
