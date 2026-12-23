@@ -55,6 +55,33 @@ internal sealed partial class SettingsWindow
         _pageStops.Add(() => Activated -= Came);
     }
 
+    /// <summary>
+    /// 快捷键页：放大镜开了、关了，换了键盘布局，窗口布局让路的那几行就地换下面的话（不整页重建，滚到哪、焦点都留着）；换页时停。
+    /// </summary>
+    private void FollowYields()
+    {
+        if (ShellRuntime.Instance?.HotKeys is not { } hotKeys)
+        {
+            return;
+        }
+
+        void Refresh()
+        {
+            foreach (var action in WindowLayoutActions.Ids)
+            {
+                if (action != _recordingAction &&
+                    WindowLayoutActions.YieldsCtrlAlt(SettingsDefaults.EffectiveBinding(SettingsService.Current, action).Modifiers))
+                {
+                    SetHotKeyMessage(action, null);
+                }
+            }
+        }
+
+        Refresh();
+        hotKeys.Reregistered += Refresh;
+        _pageStops.Add(() => hotKeys.Reregistered -= Refresh);
+    }
+
     /// <summary>框里一行正文字的提醒（设置页、介绍页）。</summary>
     private static Border NoteRow(string text, Brush color, out TextBlock label)
         => SettingsUi.Row(label = new TextBlock { Text = text, FontSize = Theme.Size.Body, Foreground = color, TextWrapping = TextWrapping.Wrap });

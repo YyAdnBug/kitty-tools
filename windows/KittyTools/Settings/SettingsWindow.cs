@@ -646,6 +646,7 @@ internal sealed partial class SettingsWindow : Window
         {
             case "hotkeys":
                 BuildHotKeys();
+                FollowYields();
                 break;
             case "clipboard":
                 BuildClipboard();
@@ -4777,25 +4778,6 @@ internal sealed partial class SettingsWindow : Window
                     _content.Children.Add(HotKeyRow(definition));
                 }
             }
-        }
-
-        // 放大镜开了、关了，换了键盘布局：窗口布局让路的那几行就地换下面的话（PLAN-v55；不整页重建，滚到哪、焦点都留着）
-        if (ShellRuntime.Instance?.HotKeys is { } hotKeys)
-        {
-            void Yielded()
-            {
-                foreach (var action in WindowLayoutActions.Ids)
-                {
-                    if (action != _recordingAction &&
-                        WindowLayoutActions.YieldsCtrlAlt(SettingsDefaults.EffectiveBinding(SettingsService.Current, action).Modifiers))
-                    {
-                        SetHotKeyMessage(action, null);
-                    }
-                }
-            }
-
-            hotKeys.Reregistered += Yielded;
-            _pageStops.Add(() => hotKeys.Reregistered -= Yielded);
         }
 
         // 先后同 mac HotkeysTab：全局 → 截图时（PLAN-v18 S3，.ShotKeys.cs）→ 全屏游戏时停用（mac「输密码时加按 ⌃」那个位置）→ 面板里的按键
