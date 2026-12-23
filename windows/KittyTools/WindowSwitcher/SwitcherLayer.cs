@@ -1,7 +1,7 @@
 // 盖在活缩略图上面的一小块画（插件「窗口切换器」，PLAN-v55）：缩略图是一扇扇盖在面板上面的小窗（LiveThumbnail），XAML 画的角标、悬停的钮
 // 在它们下面看不见，只好另画一层——一扇分层小窗（UpdateLayeredWindow，32 位预乘 alpha，同 Screenshot/ClotheslineLayer），内容用 Win2D 画。
 // 只管画：整扇点穿，鼠标落到下面面板里去。面板在同一个位置放着真的 XAML 钮（只是被缩略图盖着看不见），点、悬停、提示、读屏都归它们。
-// 角标一张卡一扇，悬停的三颗钮共用一扇（跟着鼠标换地方）。画完位图就放掉：系统自己留着一份。
+// 角标一张卡一扇，悬停的三颗钮共用一扇（跟着鼠标换地方）。画好的那张位图（几 KB）留到下一次画或收起：淡入淡出时换个透明度再交一次，不重画。
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -27,22 +27,28 @@ internal sealed unsafe partial class SwitcherLayer : IDisposable
     private readonly IntPtr _owner;
     private IntPtr _hwnd;
 
+    /// <summary>画好的那张：装着位图的内存 DC、位图、多大。</summary>
+    private IntPtr _dc;
+    private IntPtr _bitmap;
+    private Size32 _size;
+
     /// <summary>owner：盖在哪扇窗口上面（面板）。</summary>
     public SwitcherLayer(IntPtr owner) => _owner = owner;
 
-    /// <summary>画好、摆到屏幕上 (x, y)（物理像素）、提到最上面露出来；多大和 paint 里的单位都是 DIP。画不成就不露面。</summary>
-    public void Show(int x, int y, double widthDip, double heightDip, double scale, Action<CanvasDrawingSession> paint)
+    /// <summary>
+    /// 画好、摆到屏幕上 (x, y)（物理像素）、提到最上面露出来；多大和 paint 里的单位都是 DIP，alpha 是整块的透明度。画不成就不露面。
+    /// </summary>
+    public void Show(int x, int y, double widthDip, double heightDip, double scale, byte alpha, Action<CanvasDrawingSession> paint)
     {
         if (!Ensure())
         {
             return;
         }
 
+        Drop();
         var width = Math.Max(1, (int)Math.Ceiling(widthDip * scale));
         var height = Math.Max(1, (int)Math.Ceiling(heightDip * scale));
         var screenDc = GetDC(IntPtr.Zero);
-        var memoryDc = IntPtr.Zero;
-        var bitmap = IntPtr.Zero;
         try
         {
             using var target = new CanvasRenderTarget(CanvasDevice.GetSharedDevice(), width, height, 96);
@@ -62,23 +68,20 @@ internal sealed unsafe partial class SwitcherLayer : IDisposable
                 Planes = 1,
                 BitCount = 32,
             };
-            bitmap = CreateDIBSection(screenDc, &info, 0, out var bits, IntPtr.Zero, 0);
-            if (bitmap == IntPtr.Zero || bits == IntPtr.Zero)
+            _bitmap = CreateDIBSection(screenDc, &info, 0, out var bits, IntPtr.Zero, 0);
+            if (_bitmap == IntPtr.Zero || bits == IntPtr.Zero)
             {
                 Hide();
                 return;
             }
 
             Marshal.Copy(pixels, 0, bits, Math.Min(pixels.Length, width * height * 4));
-            memoryDc = CreateCompatibleDC(screenDc);
-            SelectObject(memoryDc, bitmap);
+            _dc = CreateCompatibleDC(screenDc);
+            SelectObject(_dc, _bitmap);
+            _size = new Size32 { Width = width, Height = height };
             var position = new Point32 { X = x, Y = y };
-            var size = new Size32 { Width = width, Height = height };
-            var source = new Point32();
-            var blend = new BlendFunction { SourceConstantAlpha = 255, AlphaFormat = 1 /* AC_SRC_ALPHA */ };
-            if (!UpdateLayeredWindow(_hwnd, screenDc, &position, &size, memoryDc, &source, 0, &blend, 0x2 /* ULW_ALPHA */))
+            if (!Submit(alpha, &position))
             {
-                Log.Warn($"switcher.layer-update-failed {Marshal.GetLastWin32Error()}");
                 Hide();
                 return;
             }
@@ -94,18 +97,47 @@ internal sealed unsafe partial class SwitcherLayer : IDisposable
         }
         finally
         {
-            // 先放掉装着它的 DC，再删位图
-            if (memoryDc != IntPtr.Zero)
-            {
-                DeleteDC(memoryDc);
-            }
-
-            if (bitmap != IntPtr.Zero)
-            {
-                DeleteObject(bitmap);
-            }
-
             ReleaseDC(IntPtr.Zero, screenDc);
+        }
+    }
+
+    /// <summary>只换整块的透明度（淡入淡出的一步）；没画好过什么都不做。</summary>
+    public void Fade(byte alpha)
+    {
+        if (_dc != IntPtr.Zero)
+        {
+            Submit(alpha, null);
+        }
+    }
+
+    /// <summary>把画好的那张交给系统；position 是 null 就留在原处。</summary>
+    private bool Submit(byte alpha, Point32* position)
+    {
+        var size = _size;
+        var source = new Point32();
+        var blend = new BlendFunction { SourceConstantAlpha = alpha, AlphaFormat = 1 /* AC_SRC_ALPHA */ };
+        if (UpdateLayeredWindow(_hwnd, IntPtr.Zero, position, &size, _dc, &source, 0, &blend, 0x2 /* ULW_ALPHA */))
+        {
+            return true;
+        }
+
+        Log.Warn($"switcher.layer-update-failed {Marshal.GetLastWin32Error()}");
+        return false;
+    }
+
+    private void Drop()
+    {
+        // 先放掉装着它的 DC，再删位图
+        if (_dc != IntPtr.Zero)
+        {
+            DeleteDC(_dc);
+            _dc = IntPtr.Zero;
+        }
+
+        if (_bitmap != IntPtr.Zero)
+        {
+            DeleteObject(_bitmap);
+            _bitmap = IntPtr.Zero;
         }
     }
 
@@ -119,6 +151,7 @@ internal sealed unsafe partial class SwitcherLayer : IDisposable
 
     public void Dispose()
     {
+        Drop();
         if (_hwnd != IntPtr.Zero)
         {
             DestroyWindow(_hwnd);

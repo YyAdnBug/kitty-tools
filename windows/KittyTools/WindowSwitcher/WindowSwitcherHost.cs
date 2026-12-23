@@ -167,6 +167,8 @@ internal static class WindowSwitcherHost
             var front = (IntPtr)Foreground.Get();
             _front = Foreground.IsOurs(new HWND(front)) && OpenWindows.Find(windows, front) is null ? HotKeyBlocker.LastAppWindow : front;
             _blind = front != IntPtr.Zero && !Environment.IsPrivilegedProcess && Foreground.IsProcessElevated(Foreground.PidOf(new HWND(front)));
+            // 剪贴板面板、启动器先收起：固定着的剪贴板面板失去前台也不收，会和切换器叠在一起。要在认完前台是谁之后，收起会换前台
+            OverlayHost.Hide(restoreForeground: false);
         }
 
         var current = OpenWindows.Find(windows, _front);
@@ -179,6 +181,12 @@ internal static class WindowSwitcherHost
             tuckedLast: _options.Tucked == SwitcherTucked.Last);
         if (recency.Count == 0)
         {
+            if (again)
+            {
+                // 开着时换到一扇都没有的范围：原来那一批也收掉，不然松开会切到它里面去
+                Close();
+            }
+
             SystemSound.Beep();
             return;
         }

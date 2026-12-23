@@ -52,7 +52,7 @@ internal static partial class TrayMenu
             return false;
         }
 
-        _afterClose = next;
+        _afterClose = ShellRuntime.Instance?.HotKeys.Later(next) ?? next;
         EndMenu();
         return true;
     }

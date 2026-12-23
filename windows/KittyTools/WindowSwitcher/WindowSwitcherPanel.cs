@@ -6,7 +6,7 @@
 //   鼠标穿过两层小窗落到它们身上，点、提示、读屏都归它们。
 // - 悬停、滚轮、中键在整块面板上按位置算是哪一格；鼠标真的挪过才算（面板出来时停在哪、格子换了位置都不算）。
 // - 选中的底每格自己一块，换选中时淡入淡出，不滑动（mac 是一块底在格子间换，同样不滑）。
-// - 入场整块一起淡入（mac 所有面板都只淡入）：面板内容走合成层，缩略图那些小窗同一段时间里跟着调透明度，角标等淡完再出。
+// - 入场整块一起淡入（mac 所有面板都只淡入）：面板内容走合成层，缩略图、角标那些小窗同一段时间里跟着调透明度。悬停的三颗钮自己淡入淡出。
 // - 面板换大小当场到位（mac 有一段滑动）：小窗要跟着面板挪，滑着的时候对不齐。
 using System.Numerics;
 using KittyTools.Core;
@@ -78,6 +78,7 @@ internal sealed partial class WindowSwitcherPanel : Window
     private readonly Image _headerIcon;
     private readonly TextBlock _headerName;
     private readonly Border _searchBox;
+    private readonly FontIcon _searchIcon;
     private readonly TextBox _search;
     private readonly TextBlock _empty;
     private readonly TextBlock _footer;
@@ -96,6 +97,10 @@ internal sealed partial class WindowSwitcherPanel : Window
     private SwitcherLayer? _toolLayer;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _fade;
 
+    /// <summary>三颗钮正在淡的那一段，和淡到了哪（0 看不见，1 全露出来）。</summary>
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _toolFade;
+    private double _toolLevel;
+
     private SwitcherScene? _scene;
     private double _scale = 1;
     private int _centerX;
@@ -108,7 +113,9 @@ internal sealed partial class WindowSwitcherPanel : Window
     private System.Drawing.Point _mouse;
     private bool _open;
     private bool _revealed;
-    private bool _settled;
+
+    /// <summary>面板淡入到了哪（0 刚露面，1 淡完了）。</summary>
+    private double _level;
     private bool _searching;
     private bool _composing;
 
@@ -119,7 +126,7 @@ internal sealed partial class WindowSwitcherPanel : Window
 
         _headerIcon = new Image { Width = HeaderIcon, Height = HeaderIcon, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetAccessibilityView(_headerIcon, AccessibilityView.Raw);
-        _headerName = Line(Theme.Size.Body, Theme.PrimaryText());
+        _headerName = Line(Theme.Size.Body);
         _headerName.FontWeight = FontWeights.SemiBold;
         var app = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
         app.Children.Add(_headerIcon);
@@ -151,13 +158,8 @@ internal sealed partial class WindowSwitcherPanel : Window
         var searchLine = new Grid { ColumnSpacing = 6 };
         searchLine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         searchLine.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        searchLine.Children.Add(new FontIcon
-        {
-            Glyph = Glyphs.Search,
-            FontSize = 12,
-            Foreground = Theme.SecondaryText(),
-            VerticalAlignment = VerticalAlignment.Center,
-        });
+        _searchIcon = new FontIcon { Glyph = Glyphs.Search, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+        searchLine.Children.Add(_searchIcon);
         Grid.SetColumn(_search, 1);
         searchLine.Children.Add(_search);
         _searchBox = new Border
@@ -166,14 +168,13 @@ internal sealed partial class WindowSwitcherPanel : Window
             Height = SearchHeight,
             Padding = new Thickness(8, 0, 8, 0),
             CornerRadius = Theme.Corner("Kitty.Corner.Control"),
-            Background = ControlFill(),
             Visibility = Visibility.Collapsed,
         };
 
-        _empty = Line(Theme.Size.Body, Theme.SecondaryText());
+        _empty = Line(Theme.Size.Body);
         _empty.Text = T("没有对上的窗口");
         _empty.TextAlignment = TextAlignment.Center;
-        _footer = Line(Theme.Size.Body, Theme.SecondaryText());
+        _footer = Line(Theme.Size.Body);
         _footer.TextAlignment = TextAlignment.Center;
         // 选中那扇的标题每格自己有名字，底下这一行读屏不再读一遍（同 mac）
         AutomationProperties.SetAccessibilityView(_footer, AccessibilityView.Raw);
@@ -229,6 +230,8 @@ internal sealed partial class WindowSwitcherPanel : Window
             Dismissed?.Invoke();
         };
         _handle = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        // 图标样式只有一格时比系统给顶层窗口的最小宽（约 136 像素）还窄：放开，不然右边空一截（同 ScreenshotCard）
+        NoteDeckTiny.Allow(_handle, frameless: false);
         Activated += (_, args) =>
         {
             if (args.WindowActivationState == WindowActivationState.Deactivated && _open)
@@ -275,7 +278,7 @@ internal sealed partial class WindowSwitcherPanel : Window
         IdleReclaimer.Cancel();
         _open = true;
         _revealed = false;
-        _settled = false;
+        _level = 0;
         _hovered = -1;
         _wheel = 0;
         _announced = 0;
@@ -286,6 +289,7 @@ internal sealed partial class WindowSwitcherPanel : Window
         _centerY = (work.Top + work.Bottom) / 2;
         PInvoke.GetCursorPos(out _mouse);
         _keys.RequestedTheme = Theme.ElementTheme;
+        ApplyBrushes();
         Render(scene);
         _keys.UpdateLayout();
         ElementCompositionPreview.GetElementVisual(_canvas).Opacity = 0f;
@@ -311,6 +315,14 @@ internal sealed partial class WindowSwitcherPanel : Window
         });
     }
 
+    /// <summary>常驻的这几样每次打开重取颜色：收着的时候可能换过深浅色、高对比度（格子每次重画，不用管）。</summary>
+    private void ApplyBrushes()
+    {
+        _headerName.Foreground = Theme.PrimaryText();
+        _searchIcon.Foreground = _empty.Foreground = _footer.Foreground = Theme.SecondaryText();
+        _searchBox.Background = ControlFill();
+    }
+
     /// <summary>
     /// 当场从屏幕上没了，但窗口还在、还占着前台：宿主接着把前台交给要去的窗口，再调 Finish——先隐藏的话，系统会把前台闪给别的窗口。
     /// </summary>
@@ -318,8 +330,13 @@ internal sealed partial class WindowSwitcherPanel : Window
     {
         _open = false;
         _revealed = false;
-        _settled = false;
+        _level = 0;
+        _hovered = -1;
         _fade?.Stop();
+        _toolFade?.Stop();
+        _toolLevel = 0;
+        // 正按着一颗钮时收起：它松开的那一下（IsPressed 变了）不能再画一遍
+        _tools.Visibility = Visibility.Collapsed;
         WindowReveal.SetCloaked((HWND)_handle, true);
         foreach (var thumbnail in _thumbnails.Values)
         {
@@ -742,7 +759,7 @@ internal sealed partial class WindowSwitcherPanel : Window
         return image;
     }
 
-    private static TextBlock Line(double size, Brush ink) => new()
+    private static TextBlock Line(double size, Brush? ink = null) => new()
     {
         FontSize = size,
         Foreground = ink,
@@ -775,9 +792,8 @@ internal sealed partial class WindowSwitcherPanel : Window
 
         foreach (var id in listed)
         {
-            // 面板还没露面：先全透明，跟着面板一起淡入
-            if (!_thumbnails.ContainsKey(id) &&
-                LiveThumbnail.Create(id, _handle, _settled ? byte.MaxValue : byte.MinValue, LiveThumbnail.SmallCorner) is { } thumbnail)
+            // 面板还没露面时先全透明，跟着面板一起淡入
+            if (!_thumbnails.ContainsKey(id) && LiveThumbnail.Create(id, _handle, Alpha(_level), LiveThumbnail.SmallCorner) is { } thumbnail)
             {
                 _thumbnails[id] = thumbnail;
             }
@@ -805,37 +821,51 @@ internal sealed partial class WindowSwitcherPanel : Window
 
     private void FadeIn()
     {
-        var started = Environment.TickCount64;
-        var timer = DispatcherQueue.CreateTimer();
         _fade?.Stop();
-        _fade = timer;
-        timer.Interval = TimeSpan.FromMilliseconds(15);
-        timer.Tick += (_, _) =>
+        _fade = Steps(MotionCurves.FadeInSeconds, share =>
         {
-            var share = Math.Min((Environment.TickCount64 - started) / (MotionCurves.FadeInSeconds * 1000), 1);
+            _level = share;
             foreach (var thumbnail in _thumbnails.Values)
             {
-                thumbnail.SetOpacity((byte)Math.Round(share * byte.MaxValue));
+                thumbnail.SetOpacity(Alpha(share));
+            }
+
+            foreach (var badge in _badges)
+            {
+                badge.Fade(Alpha(share));
             }
 
             if (share >= 1)
             {
-                timer.Stop();
-                _settled = true;
-                ShowBadges();
                 ShowTools();
             }
+        });
+    }
+
+    /// <summary>淡入淡出的计时：share 从 0 走到 1，15 毫秒一步。盖在上面的小窗不归合成层管，只好自己一步步调。</summary>
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer Steps(double seconds, Action<double> step)
+    {
+        var started = Environment.TickCount64;
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(15);
+        timer.Tick += (_, _) =>
+        {
+            var share = Math.Min((Environment.TickCount64 - started) / (seconds * 1000), 1);
+            if (share >= 1)
+            {
+                timer.Stop();
+            }
+
+            step(share);
         };
         timer.Start();
+        return timer;
     }
+
+    private static byte Alpha(double level) => (byte)Math.Round(level * byte.MaxValue);
 
     private void ShowBadges()
     {
-        if (!_settled)
-        {
-            return;
-        }
-
         var used = 0;
         try
         {
@@ -862,7 +892,8 @@ internal sealed partial class WindowSwitcherPanel : Window
                 using var text = new CanvasTextLayout(CanvasDevice.GetSharedDevice(), state, format, 0, 0);
                 var width = Math.Ceiling(text.LayoutBounds.Width) + 12;
                 _badges[used].Show(
-                    origin.X + Pixel(box.X + Inset), origin.Y + Pixel(box.Bottom - Inset - BadgeHeight), width, BadgeHeight, _scale, ds =>
+                    origin.X + Pixel(box.X + Inset), origin.Y + Pixel(box.Bottom - Inset - BadgeHeight), width, BadgeHeight, _scale,
+                    Alpha(_level), ds =>
                     {
                         var line = Theme.Shot.HudStrokeWidth;
                         var radius = (float)(BadgeHeight / 2);
@@ -890,10 +921,10 @@ internal sealed partial class WindowSwitcherPanel : Window
     /// <summary>鼠标停着的那张左上角的 ✕ − 最大化：只在缩略图样式；最小化、最大化只对露着的，窄的放不下第三颗。</summary>
     private void ShowTools()
     {
-        if (!_settled || _hovered < 0 || _hovered >= _pictures.Count || _scene is not { } scene)
+        if (_level < 1 || _hovered < 0 || _hovered >= _pictures.Count || _scene is not { } scene)
         {
             _tools.Visibility = Visibility.Collapsed;
-            _toolLayer?.Hide();
+            FadeTools(false);
             return;
         }
 
@@ -904,6 +935,35 @@ internal sealed partial class WindowSwitcherPanel : Window
         Put(_tools, box.X + Inset, box.Y + Inset);
         _tools.Visibility = Visibility.Visible;
         PaintTools();
+        FadeTools(true);
+    }
+
+    /// <summary>三颗钮淡入、淡出（mac transition(.opacity)）；露着的时候挪到另一张上不重来，减弱动态效果时当场到位。</summary>
+    private void FadeTools(bool show)
+    {
+        _toolFade?.Stop();
+        var from = _toolLevel;
+        var to = show ? 1.0 : 0.0;
+        if (from == to || Motion.Reduced)
+        {
+            SetToolLevel(to);
+            return;
+        }
+
+        _toolFade = Steps(show ? MotionCurves.FadeInSeconds : MotionCurves.FadeOutSeconds, share => SetToolLevel(from + ((to - from) * share)));
+    }
+
+    private void SetToolLevel(double level)
+    {
+        _toolLevel = level;
+        if (level > 0)
+        {
+            _toolLayer?.Fade(Alpha(level));
+        }
+        else
+        {
+            _toolLayer?.Hide();
+        }
     }
 
     private void PaintTools()
@@ -919,7 +979,7 @@ internal sealed partial class WindowSwitcherPanel : Window
         _toolLayer ??= new SwitcherLayer(_handle);
         _toolLayer.Show(
             origin.X + Pixel(Canvas.GetLeft(_tools)), origin.Y + Pixel(Canvas.GetTop(_tools)),
-            (shown.Length * (ToolSide + ToolGap)) - ToolGap, ToolSide, _scale, ds =>
+            (shown.Length * (ToolSide + ToolGap)) - ToolGap, ToolSide, _scale, Alpha(_toolLevel), ds =>
             {
                 for (var place = 0; place < shown.Length; place++)
                 {
@@ -1076,7 +1136,14 @@ internal sealed partial class WindowSwitcherPanel : Window
     private void OnWheel(object sender, PointerRoutedEventArgs e)
     {
         e.Handled = true;
-        _wheel += e.GetCurrentPoint(_canvas).Properties.MouseWheelDelta;
+        var properties = e.GetCurrentPoint(_canvas).Properties;
+        if (properties.IsHorizontalMouseWheel)
+        {
+            // 横着滑不算挑（mac 只看竖着的）
+            return;
+        }
+
+        _wheel += properties.MouseWheelDelta;
         while (Math.Abs(_wheel) >= 120)
         {
             var down = _wheel < 0;

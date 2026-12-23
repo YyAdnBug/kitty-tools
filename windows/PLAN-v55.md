@@ -72,9 +72,9 @@
     **H 把它露着的都最小化，再按一下还原**；**F 切过去并最大化，已经最大化的还原**。W M Q H 做完 0.4 秒内要是被别的窗口抢走前台，键盘拿回来接着挑。
 16. **列的和系统的 Alt+Tab 一样**（一扇主窗口一张，弹着对话框时列的是对话框；工具窗、藏着的商店应用外壳、我们的浮层不列，点过程序自己的浮动面板以后列的还是主窗口）。同一个程序按 exe 认，商店应用按它的应用编号认。
 17. **最近用过的先后是自己记的**：插件添加着时听前台变化，记 256 扇。刚添加、刚开机时还没记过，先按窗口的上下层。记过的窗口最小化了也按真正用过的先后排（mac 上最小化的只能按它那个 App 的先后）。
-18. **按着 Shift 打开从最后一张开始**（同系统的 Alt+Shift+Tab）。开着时按另一种范围的键：原地换一批（mac 是收起再开，看到的一样）；合成一格时按「只看当前程序」那个键 = 在那个程序的窗口里挑。
+18. **按着 Shift 打开从最后一张开始**（同系统的 Alt+Shift+Tab）。开着时按另一种范围的键：原地换一批（mac 是收起再开，看到的一样），那边一扇都没有就响一声、收起；合成一格时按「只看当前程序」那个键 = 在那个程序的窗口里挑。
 19. **「合成一格」的说明写「按 ↓ 在它的窗口里挑」**：mac 写「\` 或 ↓」，Windows 上 \` 就是打开它的键。
-20. 三句话换成 Windows 说得通的：图标、标题两种样式的小字说样子（mac 写「不截图，不用屏幕录制授权」）；「主屏幕」写「系统设置里设成主显示器的那块」（Windows 每块屏都能有任务栏）；最小化「排在最后」不写「淡一点」（缩略图没有淡）。
+20. 两句话换成 Windows 说得通的：图标、标题两种样式的小字说样子（mac 写「不截图，不用屏幕录制授权」）；「主屏幕」写「系统设置里设成主显示器的那块」（Windows 每块屏都能有任务栏）。
 21. **按着 Alt 时面板不认的键吃掉**（同 mac）；是自家别的快捷键的，先收起面板、再做它的事；和面板认的键撞上（W、数字、空格……）归面板。
 22. **「不列这些程序」按 exe 文件名**，默认空；启动器里搜窗口也看它。「外观与窗口」最下面的「恢复默认」连这份名单一起清（同 mac），提示上有「撤销」。
 
@@ -126,12 +126,12 @@
 
 ### R308（W5 W7 W8 W9 W10）切换器的面板
 - 改了什么：新文件 `Core/SwitcherOptions.cs`、`Core/SwitcherLayout.cs`（三种样式怎么排）、`Core/SwitcherRules.cs`（先后、一开始选哪张、筛选、搜索、按键认什么）、`WindowSwitcher/WindowSwitcherHost.cs`（流程）、`WindowSwitcher/WindowSwitcherPanel.cs`（面板）、
-  `WindowSwitcher/LiveThumbnail.cs`（一扇活缩略图 = 一扇分层小窗）、`WindowSwitcher/SwitcherLayer.cs`（盖在缩略图上面的角标和三颗钮）。
+  `WindowSwitcher/LiveThumbnail.cs`（一扇活缩略图 = 一扇分层小窗）、`WindowSwitcher/SwitcherLayer.cs`（盖在缩略图上面的角标和三颗钮）；`Shell/HotKeys.cs` 的 `Later` + `Shell/TrayMenu.cs` `CloseThen`（托盘菜单收了再做的那一下，做的时候还算是按快捷键来的，松开照样切）。
 - 为什么是一堆小窗：系统的活缩略图画在它那扇窗口的**最上面**，同一扇窗口里的 XAML 角标、按钮会被它盖住。所以每张缩略图、每个角标、那三颗钮各是一扇点得穿的分层窗口，盖在面板上；点、悬停都落在面板自己的透明按钮上。
 - 先核对（**这一条最多没见过真机的地方**）：
   ① 分层小窗里的活缩略图出得来、圆角对（Windows 11 的小圆角是系统裁的，Windows 10 是直角）；
   ② 鼠标穿得过缩略图，点得到卡片，也点得到悬停出来的三颗钮；系统的提示气泡会不会被缩略图盖住；
-  ③ 面板、缩略图、角标是一起淡入的（面板用合成器，小窗逐帧调透明度），不该一先一后；收起时也一起没；
+  ③ 面板、缩略图、角标是一起淡入的（面板用合成器，小窗逐帧调透明度），不该一先一后；收起时也一起没。悬停的三颗钮自己淡入、淡出（`SwitcherLayer.Fade`：拿画好的那张换个透明度再交一次），从一张挪到另一张不闪；
   ④ W 关掉一张以后重排：卡片当场挪、缩略图跟着挪，差不差一帧；
   ⑤ 裁边（`OpenWindows.Insets`）：缩略图四周不该露出窗口那圈看不见的边；不管缩放的老程序在 150% 屏上裁得对不对；
   ⑥ 最小化的窗口：系统给得出最后一帧就显示它，给的是一条标题栏（小于 200 × 50）就换成图标；
@@ -254,15 +254,15 @@ settings 块并进来以后快捷键页分成四类：窗口布局、窗口切�
 
 ### 窗口切换器（R307 R308 R309）（3910–3934）
 
-3910. 设置 › 插件 › 窗口切换器 →「添加」。快捷键页多「窗口切换器」一节：「切换窗口」Alt+\`、「切换当前程序的窗口」Ctrl+Alt+\`（\` 是数字 1 左边那颗）。托盘、主界面、启动器里都没有这两项。
+3910. 设置 › 插件 › 窗口切换器 →「添加」。快捷键页多「窗口切换器」一节：「切换窗口」Alt+\`、「切换当前程序的窗口」Ctrl+Alt+\`（\` 在美式键盘上是数字 1 左边那颗）。托盘、主界面、启动器里都没有这两项。
 3911. 开着记事本、资源管理器、浏览器（正放视频）、计算器，按住 Alt 按一下 \` 别松 → 屏幕正中出一块面板，每扇窗口一张缩略图、下面是图标和标题，选中的是上一个用的窗口，顶上写着它的程序名；视频那张**在动**。接着按 \` 往后挑，加按 Shift 往前，到头绕回来；松开 Alt → 切到选中的那扇。
 3912. 快按一下 Alt+\`（按下马上松开）→ 不弹面板，直接回上一扇；连着快按几次 → 在最近两扇之间来回。
-3913. 三扇记事本开着、前台是记事本，按 Ctrl+Alt+\` → 只列这三扇。前台点到桌面上再按 → 响一声。
+3913. 三扇记事本开着、前台是记事本，按 Ctrl+Alt+\` → 只列这三扇。前台点到桌面上再按 → 响一声；还在桌面上，按住 Alt 按 \` 出了面板，加按 Ctrl 再按一下 \` → 响一声、面板收起，松开也不切。
 3914. 面板开着（按住 Alt）时：← → 挪一张，↑ ↓ 换排；1–9 直接切到第几张，没有那么多响一声；Enter、空格切过去；Esc 收起、前台还是原来那扇。按 A 这种没用的键 → 没反应、不响，也没打进原来的程序。
 3915. W → 选中那扇关掉、从面板上拿掉，别的重排、面板对着原来的中心变小；画图里画两笔不存、按 W，它弹「要不要保存」→ 面板还在，能接着挑。M → 最小化，缩略图左下角写「已最小化」。H → 那个程序露着的都最小化，再按还原，上下层不乱。
       F → 切过去并最大化，最大化着的变回原来大小。Q → 那个程序的窗口全关；选中资源管理器按 Q → 响一声。
-3916. 鼠标：面板刚出来时鼠标正好停在某一张上，选中不跑；挪一下才选中它。悬停的那张左上角出三颗圆钮（关闭、最小化、最大化 / 还原），点得到、点了是那颗钮的事；窄的那种（竖长窗口）只有两颗。点一张 → 切过去；点面板外面 → 收起、不切；中键点一张 → 关掉它。
-3917. 滚轮：窗口多、分了几排时往下滚一格选中换到下一排；只有一排时往后挪一张。触控板两指滑也认。
+3916. 鼠标：面板刚出来时鼠标正好停在某一张上，选中不跑；挪一下才选中它。悬停的那张左上角出三颗圆钮（关闭、最小化、最大化 / 还原），点得到、点了是那颗钮的事；停上去淡入、挪开淡出，从一张直接挪到另一张不闪；窄的那种（竖长窗口）只有两颗。点一张 → 切过去；点面板外面 → 收起、不切；中键点一张 → 关掉它。
+3917. 滚轮：窗口多、分了几排时往下滚一格选中换到下一排；只有一排时往后挪一张。触控板两指上下滑也认，横着滑选中不动。
 3918. 最小化的窗口默认排在最后，图上是它最后的样子或者程序图标；切过去会还原（原来最大化的还是最大化）。
 3919. Win+Ctrl+D 新建一个桌面、在上面开计算器，回到第一个桌面按 Alt+\` → 计算器那张也在，左下角写「在别的桌面」；切过去 → 系统换到那个桌面、计算器在前台。
 3920. 商店应用（计算器、照片、「设置」）→ 名字和图标是它们自己的，不是「Application Frame Host」；同时开两扇照片，按程序分组时算一个程序；关掉计算器后它不在列表里（Windows 会把它藏在后台）。
@@ -270,8 +270,8 @@ settings 块并进来以后快捷键页分成四类：窗口布局、窗口切�
       带浮动面板的程序：用 PowerShell 开一个（`Add-Type -A System.Windows.Forms; $m = New-Object Windows.Forms.Form; $m.Text = '主窗口'; $m.ShowInTaskbar = $false; $t = New-Object Windows.Forms.Form; $t.Text = '浮动面板'; $t.FormBorderStyle = 'SizableToolWindow'; $t.ShowInTaskbar = $false; $m.Add_Shown({ $t.Show($m) }); $m.ShowDialog()`），点一下「浮动面板」、再点别的程序 → Alt+\` 里还有「主窗口」（没有「浮动面板」），启动器搜「主窗口」也有；切过去它在前台。
 3922. 前台是记事本、资源管理器、VS Code 时各来几次 Alt+\` → 松开以后原来的程序菜单栏不亮、不弹菜单，接着打字正常。
 3923. 开三四十扇窗口（多开几个记事本和资源管理器）→ 缩略图变小、换行，面板不超过屏幕的九成宽、八成高；打开不觉得慢，日志 `switcher.open` 那一行的 `ms=` 记一下。
-3924.（两块屏，100% 和 150%）鼠标分别在两块屏上打开 → 面板在鼠标那块屏正中，缩略图、角标和卡片对得齐，圆角没有白边；缩略图和面板一起淡入，不是一张张冒出来；收起时也一起没。
-3925. 深色、浅色、高对比度各开一次：选中那张看得清、字看得清。系统「动画效果」关掉 → 面板直接出来、选中直接跳。讲述人开着：念窗口标题、「已选中」、状态，三颗钮有名字。
+3924.（两块屏，100% 和 150%）鼠标分别在两块屏上打开 → 面板在鼠标那块屏正中，缩略图、角标和卡片对得齐，圆角没有白边；缩略图、左下角的字和面板一起淡入，不是一张张冒出来；收起时也一起没。
+3925. 深色、浅色、高对比度各开一次：选中那张看得清、字看得清。开过一次以后马上换系统的深浅色再开 → 顶上的程序名、按 / 出来的搜索框、「程序图标」样式最下面那行标题也跟着换了。系统「动画效果」关掉 → 面板直接出来、选中直接跳、三颗钮直接出来。讲述人开着：念窗口标题、「已选中」、状态，三颗钮有名字。
 3926. 面板开着按 / → 顶上变成搜索框，这时松开 Alt 不切。打「记事」「jsb」（拼音首字母）「待办」（标题里的字）→ 只剩对上的；中文输入法组着字按 Enter 是上屏、不是切；Esc 清掉搜索回到全部，再按收起；一个都没对上写「没有对上的窗口」，Enter 响一声。
 3927. 打开「换掉系统的 Alt+Tab」→ Alt+Tab 是我们的面板，Alt+Shift+Tab 从最后一张往回；Ctrl+Alt+Tab 还是系统的；Win+Tab 还是任务视图。关掉开关 → 下一下就是系统的。再打开：移除插件、从托盘退出、在任务管理器里结束 Kitty Tools，每样之后马上按 Alt+Tab → 都是系统的。
 3928. 开着「换掉」，前台是任务管理器（管理员）按 Alt+Tab → 系统的那个；切到记事本再按 → 我们的。Alt+\` 在管理员窗口上照样打得开我们的：
@@ -280,13 +280,14 @@ settings 块并进来以后快捷键页分成四类：窗口布局、窗口切�
 3930. 设置 › 快捷键「在这些应用里停用」加上记事本（全部快捷键）→ 记事本在前台时 Alt+Tab、Alt+\` 都不归我们；切到别的程序 → 回来。
 3931. 微信输入法、搜狗输入法、微软拼音各开着打几个字，再按 Alt+Tab（开着「换掉」）→ 都是我们的面板，没有多打出字、没有切换中英文。锁屏再解锁、睡眠醒来后第一下也是。
 3932. 截图框选着、状态屏开着时按 Alt+\` → 不弹。面板开着（按住 Alt）按 Alt+C → 面板收起、剪贴板面板出来。启动器开着时按 Alt+\` → 启动器收起、切换器出来，选中的是启动器后面那扇的上一扇。
+      剪贴板面板用图钉固定着时按 Alt+\` → 它先收起、切换器再出来，不叠在一起。把「切换窗口」录成 Ctrl+\`，托盘菜单开着时按住 Ctrl 按 \` → 菜单收起、面板出来，松开 Ctrl 切过去（不是一直开着）；试完恢复默认。
 3933. 面板用「松开后保持开着」留在屏幕上，这时 Win+L 锁屏再解锁、插拔显示器 → 面板都已经收了，没留下孤零零的缩略图小窗。
 3934.（等 input 块合进来）鼠标按键设成「切换窗口」→ 面板一直开着，点一张或 Enter 才切，Esc 收起。
 
 ### 设置和「新」（R310）（3935–3941）
 
 3935. 设置 › 插件 › 窗口切换器：两行录制框就在这一页，把「切换窗口」录成 Ctrl+Alt+Q → 留在这一页、焦点还在那个框上；按一下 Ctrl+Alt+Q，那一行亮一下。右键「恢复默认」回 Alt+\`。快捷键页、启动器「命令和别名」、截图时的键各录一个 → 录完都留在各自的页。
-3936.「外观与窗口 ›」行尾写「缩略图 · 自动大小」。三张整行的大卡，换成「程序图标」→ 切换器是一排大图标、标题在最下面，下面多一行「同一个程序合成一格」；打开它 → 一个程序一格、右上角写着几扇，按住 Alt 按 ↓ 在它的几扇里挑、最下面的标题跟着换，W 关一扇数字减一。换成「标题列表」→ 一行一扇，写得最全。
+3936.「外观与窗口 ›」行尾写「缩略图 · 自动大小」。三张整行的大卡，换成「程序图标」→ 切换器是一排大图标、标题在最下面，下面多一行「同一个程序合成一格」；打开它 → 一个程序一格、右上角写着几扇，按住 Alt 按 ↓ 在它的几扇里挑、最下面的标题跟着换，W 关一扇数字减一。大小选「小」、只留一扇窗口开着 → 面板就一格宽，右边不空一截。换成「标题列表」→ 一行一扇，写得最全。
 3937. 大小四档各看一眼；「显示在」三种（两块屏）；「预览所选窗口」打开 → 选中那扇在原来的位置盖着一层半透明的图，挪选中跟着换，最小化的没有；「松开修饰键后 › 保持开着」→ 松手不切，Enter 或点一张才切；「排序 › 按程序分组」→ 同一个程序的挨着，快按一下照样回上一扇。
 3938. 列哪些窗口：关掉「别的桌面上的」「别的屏幕上的」、「最小化的」选「不列」→ 都立刻生效。「不列这些程序」加上记事本 → 切换器里、启动器里都没有它。「恢复默认」→ 全回去、名单清空，提示上「撤销」点了都回来。
 3939. 设置左上角搜「Alt Tab」「窗口切换」「任务切换」「分屏」「合并」「虚拟机」→ 找得到、点了滚到那一行；「合成一格」藏着时搜「合并」落到「样式」。英文界面搜「window switcher」「snap」也行。
@@ -311,8 +312,8 @@ settings 块并进来以后快捷键页分成四类：窗口布局、窗口切�
   / New Window Layout plugin: move the current window to a half, a corner, a third, or two thirds of the screen, maximize or center it, restore it, or send it to another display. It comes with a set of shortcuts: Ctrl+Alt+arrow keys for halves, Enter to maximize, C to center, U I J K for corners, D F G for thirds, E T for two thirds, Backspace to restore, and Ctrl+Alt+Shift+← → to change displays, all changeable in Settings › Shortcuts; the tray menu and the Launcher (type “left half” or “maximize”) work too
 - feat · 窗口布局：开着放大镜时，窗口布局的 Ctrl+Alt 快捷键让给放大镜；德语这类用 AltGr 打字的键盘布局，打得出字的键也让；还在用别的摆窗口工具时，设置页会提醒同样的快捷键会撞
   / Window Layout leaves its Ctrl+Alt shortcuts to Magnifier while it’s on, and to AltGr on keyboard layouts that type with it, such as German; its settings page warns you when another window tool is running, since shortcuts set in both would clash
-- feat · 窗口切换器：新插件「窗口切换器」：按住 Alt 连按 \`（数字 1 左边那颗），屏幕正中一次摆出所有窗口的活缩略图，别的桌面上的、最小化的也在，松开就切过去，快按一下回到上一扇；Ctrl+Alt+\` 只看当前程序的窗口。面板上 W 关掉、M 最小化、F 最大化、1–9 直接切、/ 打字搜索
-  / New Window Switcher plugin: hold Alt and keep pressing \` (the key left of 1) to see live thumbnails of every window in the middle of the screen, including minimized ones and those on other desktops; release to switch, or press once quickly to go back to the previous window. Ctrl+Alt+\` shows only the current app’s windows. In the switcher, W closes, M minimizes, F maximizes, 1–9 jump straight to a window, and / searches
+- feat · 窗口切换器：新插件「窗口切换器」：按住 Alt 连按 \`（美式键盘上数字 1 左边那颗），屏幕正中一次摆出所有窗口的活缩略图，别的桌面上的、最小化的也在，松开就切过去，快按一下回到上一扇；Ctrl+Alt+\` 只看当前程序的窗口。面板上 W 关掉、M 最小化、F 最大化、1–9 直接切、/ 打字搜索
+  / New Window Switcher plugin: hold Alt and keep pressing \` (left of 1 on a US keyboard) to see live thumbnails of every window in the middle of the screen, including minimized ones and those on other desktops; release to switch, or press once quickly to go back to the previous window. Ctrl+Alt+\` shows only the current app’s windows. In the switcher, W closes, M minimizes, F maximizes, 1–9 jump straight to a window, and / searches
 - feat · 窗口切换器：「换掉系统的 Alt+Tab」（默认关）：打开后 Alt+Tab 也打开窗口切换器，关掉开关、移除插件或退出 Kitty Tools 就还给系统
   / Replace the system Alt+Tab (off by default): Alt+Tab opens the window switcher too, and goes back to the system when you turn it off, remove the plugin, or quit Kitty Tools
 - feat · 窗口切换器：「外观与窗口」里能换成程序图标或标题列表、调大小、选显示在哪块屏幕、松开后保持开着、按程序分组、预览所选窗口，还能挑哪些窗口不列
@@ -352,7 +353,7 @@ settings 块并进来以后快捷键页分成四类：窗口布局、窗口切�
   - 开着时按另一种范围的键原地换一批（mac 收起再开）；按着 Shift 打开从最后一张开始。
   - 面板换大小当场到位（mac 有一段滑动）；图标样式最下面的标题从末尾截（mac 从中间截）。
   - 「/」只认美式布局的那颗和小键盘的（mac 认打出来的字）；读屏没有自定义动作（WinUI 没有），按键写在帮助文字里。
-  - 「不列这些程序」按 exe 名、只在 Windows 之间同步；名单里的商店应用最小化以后认不出 exe，会照列。
+  - 「不列这些程序」按 exe 名、只在 Windows 之间同步；名单里的商店应用，插件启动后还没露着被列到过就最小化了的，认不出 exe，会照列。
 - **启动器搜窗口**：跟着窗口切换器插件走（mac 跟着程序坞预览插件）；先切过去再收起启动器（mac 反过来）；切换器开着时照样列（mac 不列）。
 
 ## 7. 细节核对表
@@ -443,12 +444,12 @@ settings 块并进来以后快捷键页分成四类：窗口布局、窗口切�
 |---|---|---|---|
 | 48 | 两个动作：所有 App 的、只当前 App 的；清掉快捷键就是不用它，不另设开关 | `App/HotKeyDefaults.cs`；`WindowSwitcher/WindowSwitcherHost.cs` `Trigger` | 已做，默认键换成 Alt+\`、Ctrl+Alt+\` |
 | 49 | 菜单、启动器、主界面不列；快捷键页、速查表列 | `Core/TrayMenuLayout.cs` `Unlisted`；`Core/HomeLayout.cs` `Unlisted`；启动器的动作表里没有它们 | 已做 |
-| 50 | 截图框选、状态屏开着时不弹；开着时按别的功能键先收起 | `WindowSwitcherHost.cs` `Trigger`；`Shell/ShellRuntime.cs` `OnHotKey` | 已做 |
+| 50 | 截图框选、状态屏开着时不弹；打开前先收起剪贴板面板（固定着的也收）、启动器；开着时按别的功能键先收起 | `WindowSwitcherHost.cs` `Trigger`；`Shell/ShellRuntime.cs` `OnHotKey` | 已做 |
 | 51 | 列出来是空的 → 响一声 | `WindowSwitcherHost.cs` `Trigger` | 已做 |
 | 52 | 要按着的 = 组合里的修饰键，⇧ 不算；连按两下、鼠标键打开的一直开着 | `Core/SwitcherRules.cs` `Holding` `IsHolding` | 已做 |
 | 53 | 列完已经松开 → 不弹直接切；面板出来后再看一眼 | `WindowSwitcherHost.cs` `Trigger` `Commit` `OnRevealed` `CheckHeld` | 已做，另有 50 毫秒一次的兜底（`Watch`） |
 | 54 | 再按往后、加 ⇧ 往前、绕回、连发 | `WindowSwitcherHost.cs` `Trigger` `Step` | 已做；按着 Shift 打开从最后一张开始 |
-| 55 | 按另一种范围的键 → 收起、按新范围重开 | `WindowSwitcherHost.cs` `Trigger` | 换做法：原地换一批 |
+| 55 | 按另一种范围的键 → 收起、按新范围重开 | `WindowSwitcherHost.cs` `Trigger` | 换做法：原地换一批；那边一扇都没有就响一声、收起 |
 | 56 | 上一次切过去之前按的不再开 | `WindowSwitcherHost.cs` `Trigger`（按下的时刻比 `Commit` 记下的早） | 已做 |
 
 ### 窗口切换器 · 面板里的键和鼠标（H12）
@@ -467,8 +468,8 @@ settings 块并进来以后快捷键页分成四类：窗口布局、窗口切�
 | 66 | / 搜索 | `Core/SwitcherRules.cs` `CommandFor`；`WindowSwitcherHost.cs` `StartSearch` | 已做（按键位认，见 §6） |
 | 67 | ⌘W 收起；多按了修饰键不认字母和数字；字母按打出来的字认；别的键吃掉 | `Core/SwitcherRules.cs` `CommandFor`；`Core/SwitcherKeyGate.cs` `Feed` | 已做（Ctrl+W） |
 | 68 | 真挪过才认悬停；点一下切；点外面收起；中键关掉 | `WindowSwitcherPanel.cs` `OnPointerMoved` `OnPointerReleased`；`WindowSwitcherHost.cs` `OnDismissed` | 已做 |
-| 69 | 悬停的卡片左上角 ✕ − 和全屏，宽 ≥ 90 才有第三颗 | `WindowSwitcherPanel.cs` `Tool` `ShowTools` `PaintTools` | 已做（按图的宽算；第三颗是最大化 / 还原） |
-| 70 | 滚轮一格一排；只有一排、标题列表时挨个挑 | `WindowSwitcherPanel.cs` `OnWheel`；`WindowSwitcherHost.cs` `Scroll` | 已做 |
+| 69 | 悬停的卡片左上角 ✕ − 和全屏，淡入淡出，宽 ≥ 90 才有第三颗 | `WindowSwitcherPanel.cs` `Tool` `ShowTools` `PaintTools` `FadeTools` | 已做（按图的宽算；第三颗是最大化 / 还原） |
+| 70 | 滚轮一格一排；只有一排、标题列表时挨个挑 | `WindowSwitcherPanel.cs` `OnWheel`；`WindowSwitcherHost.cs` `Scroll` | 已做（横着滑的不算） |
 
 ### 窗口切换器 · 列哪些、怎么排（H13）
 
@@ -499,7 +500,7 @@ settings 块并进来以后快捷键页分成四类：窗口布局、窗口切�
 | 88 | 截不到：控件底 + 32 的图标 | `WindowSwitcherPanel.cs` `Card` `IconOf`；`LiveThumbnail.cs` `Create`（小于 200 × 50 的当没有） | 已做 |
 | 89 | 没有屏幕录制授权那一态 | — | 不适用 |
 | 90 | 合成一格：只在图标样式、列所有 App 时；W 关一扇数字减一；一开始选上一个 App | `Core/SwitcherRules.cs` `Merged`；`WindowSwitcherHost.cs` `Trigger` `Remove` | 已做 |
-| 91 | 入场只淡入；缩略图直接换上，不一张张淡入；收起直接收 | `WindowSwitcherPanel.cs` `Open` `FadeIn` `Vanish` | 已做（小窗和面板同一段淡入） |
+| 91 | 入场只淡入；缩略图直接换上，不一张张淡入；收起直接收 | `WindowSwitcherPanel.cs` `Open` `FadeIn` `Vanish` | 已做（缩略图、角标这些小窗和面板同一段淡入） |
 | 92 | 选中那张每 0.5 秒重截 | `WindowSwitcher/LiveThumbnail.cs` | 换做法：每张一直是活的 |
 | 93 | 面板换大小滑过去 | `WindowSwitcherPanel.cs` `Place` | 换做法：当场到位 |
 | 94 | 预览所选窗口：0.85、在面板下面、停 50 毫秒再换、最小化的不盖、收起时收掉 | `WindowSwitcherHost.cs` `UpdatePreview` `ShowPreview` `HidePreview` | 已做（圆角是窗口自己的） |

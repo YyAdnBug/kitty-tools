@@ -333,6 +333,27 @@ internal sealed class HotKeyManager
     /// </summary>
     public HotKeyPress? CurrentPress { get; private set; }
 
+    /// <summary>
+    /// 这一下要等托盘菜单收了再做（TrayMenu.CloseThen）：做的时候 CurrentPress 还是它。不记着的话窗口切换器当成从别处点的，
+    /// 松开修饰键不切（PLAN-v55）。
+    /// </summary>
+    public Action Later(Action run)
+    {
+        var press = CurrentPress;
+        return () =>
+        {
+            CurrentPress = press;
+            try
+            {
+                run();
+            }
+            finally
+            {
+                CurrentPress = null;
+            }
+        };
+    }
+
     /// <param name="lagMs">按下到现在隔了多久（连按修饰键的按第二下按下算，PLAN-v41 复查 C6；Win+V 钩子来的当 0）。</param>
     private void Fire(string action, long lagMs = 0)
     {

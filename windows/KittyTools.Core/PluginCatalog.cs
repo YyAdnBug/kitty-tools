@@ -108,7 +108,7 @@ public static class PluginCatalog
         "bluetoothSnooze" => T("添加后自己工作，没有快捷键和菜单"),
         "smoothScroll" => T("添加后拨鼠标滚轮就是；按住 Alt 滚动临时不平滑，按住 Shift 左右滚"),
         "appShortcuts" => T("单独按住 Ctrl 约 1 秒（按哪个键、多久都能改）；不想长按的话在快捷键页另设一个组合"),
-        "windowSwitcher" => T("按住 Alt 连按 `（数字 1 左边那颗）挑一扇，松开就切过去；键能改，也能换掉系统的 Alt+Tab"),
+        "windowSwitcher" => T("按住 Alt 连按 `（美式键盘上数字 1 左边那颗）挑一扇，松开就切过去；键能改，也能换掉系统的 Alt+Tab"),
         "windowLayout" => T("添加后按 Ctrl+Alt+← → ↑ ↓ 摆到半屏、Ctrl+Alt+Enter 最大化；别的键在快捷键页里看和改"),
         _ => string.Empty,
     };

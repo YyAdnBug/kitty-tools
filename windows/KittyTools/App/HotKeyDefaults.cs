@@ -123,7 +123,7 @@ internal static class SettingsDefaults
         new(HotKeyActions.Clothesline, "晾衣绳", HotKeyModifiers.None, 0),
         new(HotKeyActions.AppShortcuts, "显示 App 快捷键", HotKeyModifiers.None, 0),
         new(HotKeyActions.PasteNext, "粘贴下一条", HotKeyModifiers.None, 0),
-        // 0xC0 = 数字 1 左边那颗（VK_OEM_3）
+        // 0xC0 = VK_OEM_3：美式键盘上数字 1 左边那颗，别的键盘布局上是别的键
         new(HotKeyActions.WindowSwitcher, "切换窗口", HotKeyModifiers.Alt, 0xC0),
         new(HotKeyActions.WindowSwitcherApp, "切换当前程序的窗口", HotKeyModifiers.Control | HotKeyModifiers.Alt, 0xC0),
     }.Concat(WindowLayoutActions.All.Select(item => new HotKeyDefault(item.Action, item.Title, item.Modifiers, item.VirtualKey))).ToArray();

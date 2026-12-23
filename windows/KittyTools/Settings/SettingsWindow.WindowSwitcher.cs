@@ -148,7 +148,7 @@ internal sealed partial class SettingsWindow
                     SettingsUi.SetDescription(screens, ScreensNote(isOn));
                 }
             }));
-        Pictures("windowSwitcher.tucked", T("最小化的"), new[] { T("和别的窗口一样按顺序列"), T("排在最后面"), T("切换器里看不到它们") },
+        Pictures("windowSwitcher.tucked", T("最小化的"), new[] { T("和别的窗口一样按顺序列"), T("淡一点，排在最后面"), T("切换器里看不到它们") },
             new[] { T("列出来"), T("排在最后"), T("不列") }, SwitcherSketch.Tucked, now.Tucked, value => settings.SwitcherTucked = value);
 
         _content.Children.Add(Anchor("windowSwitcher.excluded", (FrameworkElement)SettingsUi.Section(T("不列这些程序"))));

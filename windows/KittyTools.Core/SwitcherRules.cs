@@ -269,7 +269,7 @@ public static class SwitcherRules
     private const uint VkDivide = 0x6F;
     private const uint VkSlash = 0xBF;
 
-    /// <summary>数字 1 左边那颗（VK_OEM_3）。</summary>
+    /// <summary>美式键盘上数字 1 左边那颗（VK_OEM_3，跟着键盘布局走）。</summary>
     public const uint VkBacktick = 0xC0;
 
     /// <summary>

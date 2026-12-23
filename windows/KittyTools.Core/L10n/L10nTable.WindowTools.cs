@@ -45,8 +45,8 @@ public static partial class L10nTable
             "Close or minimize windows and quit apps right there, or type to search titles and app names; the Launcher finds open windows too"),
         ("缩略图、程序图标、标题列表三种样式，几块屏、几个桌面的都能列",
             "Three styles: thumbnails, app icons, or a list of titles; windows on every display and desktop can be listed"),
-        ("按住 Alt 连按 `（数字 1 左边那颗）挑一扇，松开就切过去；键能改，也能换掉系统的 Alt+Tab",
-            "Hold Alt and keep pressing ` (the key left of 1) to pick a window, then release to switch; you can change the keys or replace the system Alt+Tab"),
+        ("按住 Alt 连按 `（美式键盘上数字 1 左边那颗）挑一扇，松开就切过去；键能改，也能换掉系统的 Alt+Tab",
+            "Hold Alt and keep pressing ` (left of 1 on a US keyboard) to pick a window, then release to switch; you can change the keys or replace the system Alt+Tab"),
         ("记着窗口用过的先后；切换器开着时才接管键盘，打开了「换掉系统的 Alt+Tab」才一直看着这一对键",
             "Remembers the order you used windows in; takes over the keyboard only while the switcher is open, and keeps watching for Alt+Tab only when “Replace the system Alt+Tab” is on"),
         ("移除后它的快捷键不再响应，Alt+Tab 还给系统；设置留着，再添加就回来",
@@ -74,7 +74,6 @@ public static partial class L10nTable
         ("按程序分组", "Grouped by App"),
         ("同一个程序的窗口挨在一起", "Windows of the same app stay together"),
         ("最小化的", "Minimized"),
-        ("排在最后面", "At the end"),
         ("不列这些程序", "Exclude These Apps"),
         ("没有不列的程序", "No excluded apps"),
         // 设置搜索另外认的英文词（别的行用 mac 那几条，SettingsIndex.SearchIds）

@@ -238,9 +238,9 @@ internal static class SwitcherSketch
         BorderThickness = new Thickness(thickness),
     };
 
-    /// <summary>程序的颜色：借三组家族色（蓝、青、橙）当内容色。</summary>
+    /// <summary>程序的颜色：蓝、绿、橙（mac systemBlue / systemGreen / systemOrange；蓝、橙借家族色）。</summary>
     private static SolidColorBrush Fill(Cell cell)
-        => new(cell.App switch { 0 => Theme.Family.Text, 1 => Theme.Family.Desktop, _ => Theme.Family.Capture });
+        => new(cell.App switch { 0 => Theme.Family.Text, 1 => Theme.Value(0x34C759, 0x30D158), _ => Theme.Family.Capture });
 
     private static Windows.UI.Color PanelColor => Theme.Value(0xF6F6F6, 0x2E2E2E);
 
