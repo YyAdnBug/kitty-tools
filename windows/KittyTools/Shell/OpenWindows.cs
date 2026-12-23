@@ -1,6 +1,7 @@
 // 开着的窗口（PLAN-v55）：窗口切换器和启动器搜窗口共用——列出来、记着前台换过来的先后、切过去、关掉、最小化。都在界面线程上调。
-// 列哪些照系统的 Alt+Tab：看得见的顶层窗口，从最上面的主人沿「最后用过的弹出窗口」往下走，走到自己的才算（主窗口弹着对话框时列的是对话框，
-// 切过去才点得着）；工具窗、写明点了不激活的不列，写明要上任务栏的一律列。我们自己的浮层都是工具窗，设置、全部便签这些普通窗口照列（同 mac）。
+// 列哪些照系统的 Alt+Tab：看得见的顶层窗口，一个程序的主窗口和它的弹出窗口里只列最后用过的那扇（主窗口弹着对话框时列的是对话框，
+// 切过去才点得着）；最后用过的是程序自己的浮动面板（工具窗）时往上算它的主人，不然主窗口跟着没了。工具窗、写明点了不激活的不列，
+// 写明要上任务栏的一律列。我们自己的浮层都是工具窗，设置、全部便签这些普通窗口照列（同 mac）。
 // 藏着的（DWM 的 cloaked）只列在别的虚拟桌面上的；商店应用挂起以后留着的空框也是藏着的，问系统它不在任何桌面上，不列。
 // 同一个程序按 exe 的路径认，不按进程（一个程序常常好几个进程，任务栏也这么分组）；商店应用的框都属于 ApplicationFrameHost，按框上写的
 // 应用编号认。名字、商店应用的图标先用启动器扫好的那份（开始菜单里的名字：「记事本」「微信」），没有再读 exe 的说明。
@@ -24,6 +25,10 @@ internal static unsafe partial class OpenWindows
 
     private const int GwlStyle = -16;
     private const int GwlExStyle = -20;
+
+    /// <summary>顶层窗口给的是它的所有者（子窗口才是父窗口）。</summary>
+    private const int GwlOwner = -8;
+
     private const long WsMinimizeBox = 0x00020000;
     private const long WsMaximizeBox = 0x00010000;
     private const long WsExToolWindow = 0x00000080;
@@ -194,23 +199,19 @@ internal static unsafe partial class OpenWindows
             return false;
         }
 
-        var walk = RootOf(window);
-        for (var step = 0; step < 16; step++)
+        // 最后用过的那扇藏起来了、是工具窗：它自己不列，往上找到列得出来的主人
+        var last = GetLastActivePopup(RootOf(window));
+        for (var step = 0; step < 16 && last != IntPtr.Zero && last != window; step++)
         {
-            var last = GetLastActivePopup(walk);
-            if (last == walk || last == IntPtr.Zero)
+            if (IsWindowVisible(last) && ((long)GetWindowLongPtrW(last, GwlExStyle) & (WsExToolWindow | WsExNoActivate)) == 0)
             {
                 break;
             }
 
-            walk = last;
-            if (IsWindowVisible(walk))
-            {
-                break;
-            }
+            last = GetWindowLongPtrW(last, GwlOwner);
         }
 
-        return walk == window;
+        return last == window;
     }
 
     /// <summary>露着 / 已最小化 / 在别的桌面；藏着又不在别的桌面上的（商店应用的空框）给 null，不列。</summary>

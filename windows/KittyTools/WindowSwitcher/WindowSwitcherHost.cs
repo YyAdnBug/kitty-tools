@@ -41,6 +41,13 @@ internal static class WindowSwitcherHost
     private static HotKeyChord _opener;
     private static HotKeyModifiers _captured;
     private static HotKeyModifiers _holding;
+
+    /// <summary>
+    /// 打开时前台是管理员窗口：系统这时候一律说「没按着」（GetAsyncKeyState 给 0），读不到手松没松。当成还按着，
+    /// 面板露出来、前台换成我们以后再看。
+    /// </summary>
+    private static bool _blind;
+
     private static IntPtr _front;
     private static long _lastCommit;
     private static long _keepUntil;
@@ -159,6 +166,7 @@ internal static class WindowSwitcherHost
             // 前台是我们自己的浮层（启动器开着时按的）：算它下面那个程序的窗口
             var front = (IntPtr)Foreground.Get();
             _front = Foreground.IsOurs(new HWND(front)) && OpenWindows.Find(windows, front) is null ? HotKeyBlocker.LastAppWindow : front;
+            _blind = front != IntPtr.Zero && !Environment.IsPrivilegedProcess && Foreground.IsProcessElevated(Foreground.PidOf(new HWND(front)));
         }
 
         var current = OpenWindows.Find(windows, _front);
@@ -204,7 +212,7 @@ internal static class WindowSwitcherHost
         _query = null;
         _searchBase = new();
         _terms = new();
-        _captured = SwitcherRules.IsHolding(holding, SwitcherHook.Pressed()) ? holding : HotKeyModifiers.None;
+        _captured = _blind || SwitcherRules.IsHolding(holding, SwitcherHook.Pressed()) ? holding : HotKeyModifiers.None;
         _holding = _options.Release == SwitcherRelease.Stay ? HotKeyModifiers.None : holding;
         if (holding != _captured && _holding != HotKeyModifiers.None)
         {
@@ -282,7 +290,8 @@ internal static class WindowSwitcherHost
     private static void OnRevealed()
     {
         _revealed = true;
-        // 钩子没装上、前台是管理员窗口时听不到松开的那一下：露出来之后再看一眼
+        // 钩子没装上、前台是管理员窗口时听不到松开的那一下：露出来之后（前台已经是我们，读得到了）再看一眼
+        _blind = false;
         CheckHeld();
         if (_open)
         {
@@ -415,7 +424,7 @@ internal static class WindowSwitcherHost
 
     private static void CheckHeld()
     {
-        if (!SwitcherRules.IsHolding(_captured, SwitcherHook.Pressed()))
+        if (!_blind && !SwitcherRules.IsHolding(_captured, SwitcherHook.Pressed()))
         {
             LetGo();
         }
