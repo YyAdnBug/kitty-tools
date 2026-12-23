@@ -6,7 +6,8 @@ namespace KittyTools.Core;
 /// <summary>顶栏的一个标签（mac ShelfTab）：范围（全部、收藏、片段）或一个收藏夹（GroupId 不是 null）。</summary>
 public readonly record struct ShelfTab(ClipScope Scope, string? GroupId = null)
 {
-    public static ShelfTab Group(string id) => new(ClipScope.Favorites, id);
+    /// <summary>收藏夹 = 范围「全部」里按它筛（mac selectTab）。</summary>
+    public static ShelfTab Group(string id) => new(ClipScope.All, id);
 }
 
 public static class ClipShelfLayout

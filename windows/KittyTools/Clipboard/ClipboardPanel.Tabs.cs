@@ -30,7 +30,7 @@ public sealed partial class ClipboardPanel
     /// <summary>摆着的是哪几个标签、停在哪个：没变就不重建（每次刷新列表都问一遍）。</summary>
     private string _tabsKey = string.Empty;
 
-    /// <summary>上一次停在哪个标签：换了的那一下，新的粉底淡入。</summary>
+    /// <summary>上一次停在哪个标签：换了的那一下，新旧两格的粉底一起淡变。</summary>
     private ShelfTab? _shownTab;
 
     /// <summary>上一次排搜索线右边那组时的宽度和标签（LayoutListTabs 看它跳过没变的）。</summary>
@@ -93,7 +93,8 @@ public sealed partial class ClipboardPanel
             return;
         }
 
-        var fades = _shownTab is { } before && before != current;
+        // 换了标签：新的那格的底淡进来、旧的那格淡出去（mac）；第一次摆、呼出时重建的不带
+        var before = _shownTab;
         _tabsKey = key;
         _shownTab = current;
         _tabs = ClipShelfLayout.Tabs(_mode, ids);
@@ -103,7 +104,7 @@ public sealed partial class ClipboardPanel
         _tabRow.Children.Clear();
         foreach (var tab in _tabs)
         {
-            _tabRow.Children.Add(TabButton(tab, tab == current, fades));
+            _tabRow.Children.Add(TabButton(tab, tab == current, fades: before is not null && before != current && (tab == current || tab == before)));
         }
 
         _shelfLayoutKey = string.Empty;
@@ -153,15 +154,17 @@ public sealed partial class ClipboardPanel
         return button;
     }
 
-    /// <summary>一格的外形（标签、「更多 ▾」共用）：高 26 的胶囊；停着的强调色字 + 0.14 底，刚换过来时底 snap 淡入。</summary>
+    /// <summary>一格的外形（标签、「更多 ▾」共用）：高 26 的胶囊；停着的强调色字 + 0.14 底。fades：这一格刚换过来 / 刚离开，底 snap 淡进 / 淡出。</summary>
     private static Button Pill(FrameworkElement label, bool on, bool fades)
     {
         var accent = Theme.AccentColor;
+        var spring = fades ? MotionCurves.Effective(MotionCurve.Snap, Motion.Reduced) : null;
         var fill = new Border
         {
             CornerRadius = new CornerRadius(13),
             Background = new SolidColorBrush(Color.FromArgb(36, accent.R, accent.G, accent.B)),
-            Visibility = on ? Visibility.Visible : Visibility.Collapsed,
+            // 刚离开的那格留着底淡出去；下次换标签时整排重建，不用收
+            Visibility = on || spring is not null ? Visibility.Visible : Visibility.Collapsed,
         };
         var content = new Grid();
         content.Children.Add(fill);
@@ -180,9 +183,16 @@ public sealed partial class ClipboardPanel
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
         };
         Plain(button);
-        if (on && fades && MotionCurves.Effective(MotionCurve.Snap, Motion.Reduced) is { } spring)
+        if (spring is { } curve)
         {
-            Motion.FadeIn(fill, spring.Duration);
+            if (on)
+            {
+                Motion.FadeIn(fill, curve.Duration);
+            }
+            else
+            {
+                Motion.Fade(fill, 0f, curve.Duration);
+            }
         }
 
         return button;
@@ -220,23 +230,12 @@ public sealed partial class ClipboardPanel
             _ => Glyphs.Paste,
         };
 
-    /// <summary>点一个标签：范围换范围（收藏夹筛选清掉），收藏夹 = 收藏里按这个收藏夹筛（Windows 的收藏夹筛选挂在「收藏」范围上）。</summary>
+    /// <summary>点一个标签：范围换范围（收藏夹筛选清掉），收藏夹 = 范围「全部」里按这个收藏夹筛（mac selectTab）。</summary>
     private void SelectTab(ShelfTab tab)
     {
         _palette.Close();
-        if (tab.GroupId is { } id)
-        {
-            _scope = ClipScope.Favorites;
-            _groupFilterId = id;
-            RefreshGroups();
-            Refresh(restart: true);
-        }
-        else
-        {
-            _groupFilterId = null;
-            SetScope(tab.Scope);
-        }
-
+        _groupFilterId = tab.GroupId;
+        SetScope(tab.Scope);
         FocusSearch();
     }
 
@@ -347,7 +346,12 @@ public sealed partial class ClipboardPanel
         {
             var tab = _tabs[index];
             var item = new ToggleMenuFlyoutItem { Text = TabTitle(tab), IsChecked = index == current };
-            item.Click += (_, _) => SelectTab(tab);
+            item.Click += (_, _) =>
+            {
+                // 系统点一下先自己翻勾；勾只跟着停在哪个标签走（点的就是当前这个时菜单不重建，不改回来下次打开就没勾了）
+                item.IsChecked = index == current;
+                SelectTab(tab);
+            };
             menu.Items.Add(item);
         }
 

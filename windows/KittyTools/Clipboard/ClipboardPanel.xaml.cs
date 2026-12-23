@@ -253,7 +253,8 @@ public sealed partial class ClipboardPanel : UserControl
     /// 片段范围第一行固定一条「＋ 新建片段 Ctrl+N」（mac showsNewSnippetRow）：搜索 / 筛选没有结果时不画，让位给「没有匹配的条目」和清除按钮；
     /// 卡片样式没有这一张（mac 只在列表里画）。
     /// </summary>
-    private bool ShowsNewSnippetRow => !_cards && _scope == ClipScope.Snippets && _mode.ShowsSnippets && !(_visible.Count == 0 && IsFiltered);
+    private bool ShowsNewSnippetRow => !_cards && _scope == ClipScope.Snippets && _mode.ShowsSnippets &&
+                                       !(_visible.Count == 0 && (IsFiltered || _groupFilterId is not null));
 
     /// <summary>有搜索词，或者按种类、形态、来源筛着（mac isFiltered 去掉收藏夹那一样）。</summary>
     private bool IsFiltered => Query.Length > 0 || _kindFilter is not null || _formFilter is not null || _sourceFilter is not null;
@@ -420,6 +421,7 @@ public sealed partial class ClipboardPanel : UserControl
         _dialogs.Close();
         _quickLook?.Hide();
         _savedQuery = null;
+        _groupFilterId = null;
         _kindFilter = null;
         _formFilter = null;
         _sourceFilter = null;
@@ -1561,19 +1563,10 @@ public sealed partial class ClipboardPanel : UserControl
         }
     }
 
-    /// <summary>收藏夹筛选只在「收藏」范围里有；收藏夹被删了就清掉这个筛选。</summary>
+    /// <summary>筛着的收藏夹没了（删了、别的电脑同步删的）就清掉这个筛选，再重摆粉色标签。收藏夹和范围是两件分开的事（mac groupFilter / scope）。</summary>
     private void RefreshGroups()
     {
         if (_groupFilterId is { } id && Store?.Groups.Any(group => group.Id == id) != true)
-        {
-            // 收藏夹被删了（别的电脑同步删的）：摆着的标签回到「全部」（mac shelfTab 退回范围、而点收藏夹标签时范围是全部）
-            _groupFilterId = null;
-            if (TabsShown)
-            {
-                _scope = _mode.Home;
-            }
-        }
-        else if (_scope != ClipScope.Favorites)
         {
             _groupFilterId = null;
         }
@@ -2189,7 +2182,6 @@ public sealed partial class ClipboardPanel : UserControl
         if (_mode.Scopes.Count > 1)
         {
             _palette.Close();
-            _groupFilterId = null;
             SetScope(_mode.Next(_scope));
         }
     }
@@ -3002,7 +2994,7 @@ public sealed partial class ClipboardPanel : UserControl
         if (_mode.ShowsHistory && listsScopes)
         {
             items.Add(new PaletteItem(L10n.Id("clipboard.scope.favorites", "收藏"), Glyphs.Star, 0, () => ToggleScope(ClipScope.Favorites),
-                Checked: _scope == ClipScope.Favorites && _groupFilterId is null, Detail: T("范围")));
+                Checked: _scope == ClipScope.Favorites, Detail: T("范围")));
         }
 
         var counts = (Store?.Items ?? Array.Empty<ClipEntry>()).Where(entry => entry.GroupId is not null)
@@ -3012,15 +3004,8 @@ public sealed partial class ClipboardPanel : UserControl
             var id = group.Id;
             items.Add(new PaletteItem(group.Name, Glyphs.Folder, 0, () =>
             {
-                if (_groupFilterId == id)
-                {
-                    _groupFilterId = null;
-                    SetScope(_mode.Home);
-                    return;
-                }
-
-                _scope = ClipScope.Favorites;
-                _groupFilterId = id;
+                // 不动范围：能同时筛「片段」加某个收藏夹（mac）
+                _groupFilterId = _groupFilterId == id ? null : id;
                 RefreshGroups();
                 Refresh(restart: true);
             }, Checked: _groupFilterId == id, Detail: T("收藏夹 {0}", counts.GetValueOrDefault(id))));
@@ -3086,11 +3071,7 @@ public sealed partial class ClipboardPanel : UserControl
             .OrderByDescending(item => item.Item3)
             .ToList();
 
-    private void ToggleScope(ClipScope scope)
-    {
-        _groupFilterId = null;
-        SetScope(_scope == scope ? _mode.Home : scope);
-    }
+    private void ToggleScope(ClipScope scope) => SetScope(_scope == scope ? _mode.Home : scope);
 
     /// <summary>
     /// 操作面板（mac ClipboardPanelModel.actions(for:targets:)）：粘贴与复制 ｜ 按类型打开 / 查看 ｜ 收藏、收藏夹、片段、备注、编辑 ｜ 删除。
@@ -3570,23 +3551,15 @@ public sealed partial class ClipboardPanel : UserControl
     [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
     private static partial bool MessageBeep(uint type);
 
-    // ---- 标签（范围 / 收藏夹、类型或形态、来源）
+    // ---- 标签（范围、类型或形态、来源、收藏夹）
 
-    /// <summary>搜索线里的标签：范围（收藏 / 片段）或收藏夹、类型或形态、来源；点 × 移除，点标签本身开筛选面板；⌫ 待删时底色加深。</summary>
+    /// <summary>搜索线里的标签（mac tokens 的顺序）：范围（收藏 / 片段）、类型或形态、来源、收藏夹；点 × 移除，点标签本身开筛选面板；⌫ 待删时底色加深。</summary>
     private void UpdateFilterChips()
     {
         SearchLineControl.Chips.Children.Clear();
         var chips = new List<(string Text, Action Remove)>();
         // 摆着范围标签时（TabsShown，mac tokens）：范围和收藏夹在标签里，不出粉色标签
-        if (!TabsShown && _groupFilterId is { } id)
-        {
-            chips.Add((Store?.GroupName(id) ?? T("收藏夹"), () =>
-            {
-                _groupFilterId = null;
-                SetScope(_mode.Home);
-            }));
-        }
-        else if (!TabsShown && _scope != _mode.Home)
+        if (!TabsShown && _scope != _mode.Home)
         {
             // 只剩片段时片段就是起点，不出标签（PLAN-v29 C1）
             chips.Add((_scope == ClipScope.Favorites ? L10n.Id("clipboard.scope.favorites", "收藏") : L10n.Id("clipboard.scope.snippets", "片段"),
@@ -3622,6 +3595,16 @@ public sealed partial class ClipboardPanel : UserControl
                 _sourceFilter = null;
                 Refresh(restart: true);
                 UpdateFilterChips();
+            }));
+        }
+
+        if (!TabsShown && _groupFilterId is { } id)
+        {
+            chips.Add((Store?.GroupName(id) ?? T("收藏夹"), () =>
+            {
+                _groupFilterId = null;
+                RefreshGroups();
+                Refresh(restart: true);
             }));
         }
 
