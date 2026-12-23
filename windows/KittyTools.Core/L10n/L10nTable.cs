@@ -20,6 +20,8 @@ public static partial class L10nTable
         ("Settings", Settings()),
         ("Panels", Panels()),
         ("Capture", Capture()),
+        // PLAN-v51（截图上传）
+        ("Upload", Upload()),
         ("Notes", Notes()),
         // PLAN-v40（块 2，剪贴板的转换、粘贴队列、暂停记录 ▸）
         ("Clip", Clip()),

@@ -1350,6 +1350,8 @@ internal static partial class UiSnapshotProbe
                 await Task.Delay(400);
             }
 
+            await RenderUploadAsync(settings, dark, directory);
+
             // PLAN-v19：设置 › 通用「同步」没开（两个按钮）、「连接服务器…」对话框（空的、http 橙字、测试连接成 / 不成、问合不合在一起）、
             // 连上之后的状态行（正常、还有几个没拿下来 / 没传上去、请求太多）。要 KITTY_SNAPSHOT_DAV=「地址|用户名|密码」指着本机的测试服务器，
             // KITTY_SNAPSHOT_DAV_SHARED 是服务器上已经有别的电脑在同步的文件夹（问合不合那张）；每种外观连一个新文件夹，拍完停同步。

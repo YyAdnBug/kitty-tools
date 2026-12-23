@@ -3948,6 +3948,9 @@ internal sealed partial class SettingsWindow : Window
             case "history":
                 BuildScreenshotHistory();
                 return;
+            case "upload":
+                BuildScreenshotUpload();
+                return;
             case SettingsIndex.Advanced:
                 BuildScreenshotAdvanced();
                 return;
@@ -4107,6 +4110,7 @@ internal sealed partial class SettingsWindow : Window
         _content.Children.Add(new Border { Height = 8 });
         Ungated(AddSubpageRow(T("截图历史"), string.Empty, () => OpenSubpage("screenshot", "history"),
             SettingsSummary.ShotHistory(settings.ShotHistory, settings.ShotHistoryDays, settings.ShotHistoryMegabytes)));
+        AddUploadRow();
 
         _content.Children.Add(new Border { Height = 8 });
         Anchor("screenshot.keys", AddShortcutsRow("screenshot", T("框选、标注、长截图和录屏的按键"),

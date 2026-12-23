@@ -75,6 +75,8 @@ public static class SettingsIndex
         new SettingsSubpage("general", "home", "主界面"),
         // PLAN-v45（mac ExternalNoticesPage：通用「提示」最下面推进去）
         new SettingsSubpage("general", "external", "其他 App 发来的提示"),
+        // PLAN-v51（mac SettingsSubpage.screenshotUpload：截图页「截图历史」下面推进去）
+        new SettingsSubpage("screenshot", "upload", "上传"),
         // PLAN-v33（mac CompressSkipPage：从「压缩和解压」推进去）
         new SettingsSubpage("finderMenu", "skip", "压缩时跳过"),
     };
@@ -537,6 +539,10 @@ public static class SettingsIndex
         // 打开、清空分两行登记（同 mac historyOpen / historyClear；页面上是同一行的左右两颗按钮）
         Row("screenshot.historyOpen", "history", "打开截图历史…", "截图历史,窗口,打开");
         Row("screenshot.historyClear", "history", "现在清空…", "清空,删除,截图历史,清空历史,一键清空");
+        // PLAN-v51（mac dbb19d76）：前两行是这台电脑自己的状态，不登记键（不跟着恢复默认、导出、同步）
+        Row("screenshot.uploadService", "upload", "传到哪", "上传,图床,链接,S3,R2,OSS,COS,七牛,MinIO,WebDAV,存储桶,Access Key");
+        Row("screenshot.uploadAuto", "upload", "截完自动上传", "自动上传,上传,图床,链接");
+        Row("screenshot.uploadFormat", "upload", "链接拷贝成", "链接,网址,Markdown,HTML,图片链接,上传", "ShotUploadFormat");
         Row("screenshot.keys", null, "框选、标注、长截图和录屏的按键", "按键,速查");
         Row("screenshot.editKeys", null, "改按键", "快捷键,改键");
         Row("screenshot.jpeg", A, "存成 JPG", "JPG,JPEG,格式,文件大小,压缩", "ScreenshotSavesJpeg");

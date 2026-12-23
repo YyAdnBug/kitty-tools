@@ -99,6 +99,10 @@ public static class SettingsSummary
             : new RowValue(T("{0:M月d日}", at));
     }
 
+    /// <summary>截图 › 上传（PLAN-v51，mac uploadValue）：传到哪；开着截完自动上传的多说一声。没填好不是出错，不用橙字。</summary>
+    public static RowValue ShotUpload(string? destination, bool auto)
+        => new(destination is null ? T("还没设置") : auto ? T("{0} · 自动上传", destination) : destination);
+
     /// <summary>截图 › 截图历史：开「30 天 · 2 GB」（0 写「一直留着」「不限」）/ 关「关」。</summary>
     public static RowValue ShotHistory(bool on, int days, int megabytes)
     {

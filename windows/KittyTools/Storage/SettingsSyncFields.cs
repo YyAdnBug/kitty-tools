@@ -203,6 +203,7 @@ internal static class SettingsSyncFields
         Flag("ScreenshotSavesOneX", s => s.ScreenshotSavesOneX, (s, v) => s.ScreenshotSavesOneX = v);
         Flag("ScreenshotCursor", s => s.ScreenshotCursor, (s, v) => s.ScreenshotCursor = v);
         Flag("CaptureHideDesktopIcons", s => s.CaptureHideDesktopIcons, (s, v) => s.CaptureHideDesktopIcons = v);
+        Text("ShotUploadFormat", s => s.ShotUploadFormat, (s, v) => s.ShotUploadFormat = v ?? "url");
 
         // 录制
         Number("RecordFps", s => s.RecordFps, (s, v) => s.RecordFps = v);
