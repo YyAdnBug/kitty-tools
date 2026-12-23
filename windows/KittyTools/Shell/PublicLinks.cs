@@ -397,7 +397,9 @@ internal static partial class PublicLinks
     {
         if (NotifyLink.Parse(url, Scheme) is not { } notice)
         {
-            Log.Info("links.unknown-url");
+            // 自家网址里的命令名（mac 同样记）；是别人写的，太长的不记
+            var host = Uri.TryCreate(url, UriKind.Absolute, out var parsed) && parsed.Host.Length <= 32 ? parsed.Host : "-";
+            Log.Warn($"links.unknown-url host={host}");
             return;
         }
 
@@ -414,7 +416,7 @@ internal static partial class PublicLinks
 
         if (!SettingsService.Current.ExternalNotices)
         {
-            Log.Info("links.off");
+            Log.Info($"links.off {sender.LogName}");
             return;
         }
 

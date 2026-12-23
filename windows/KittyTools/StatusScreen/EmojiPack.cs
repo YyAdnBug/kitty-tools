@@ -192,7 +192,7 @@ internal static class EmojiPack
         var bytes = await EmojiPackRemote.FetchAsync(Http, url, testServer, limit.Token);
         if (bytes is null)
         {
-            Log.Warn($"status.emoji-pack-download-failed {id}");
+            Log.Error($"status.emoji-pack-download-failed {id}");
             return false;
         }
 
@@ -206,7 +206,7 @@ internal static class EmojiPack
         }
         catch (Exception ex)
         {
-            Log.Warn($"status.emoji-pack-store-failed {id} {ex.GetType().Name}");
+            Log.Error($"status.emoji-pack-store-failed {id}", ex);
             try
             {
                 File.Delete(temp);

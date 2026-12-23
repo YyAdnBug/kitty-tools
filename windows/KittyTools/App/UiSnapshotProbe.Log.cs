@@ -1,4 +1,6 @@
 // --ui-snapshots 里日志窗口那两张（PLAN-v58）：全部、只看问题（橙字、红字各一行）；每次浅深都新建一扇。
+using KittyTools.Infrastructure;
+
 namespace KittyTools;
 
 internal static partial class UiSnapshotProbe

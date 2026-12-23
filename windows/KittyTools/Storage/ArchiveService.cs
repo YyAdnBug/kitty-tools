@@ -89,7 +89,7 @@ internal static class ArchiveService
         {
             if (!Directory.Exists(folder))
             {
-                Log.Warn("archive.copy-failed no-folder");
+                Log.Error("archive.copy-failed no-folder");
                 return T("今天那份没存过去：找不到文件夹（没连上、被移走，或者没有访问权限）");
             }
 
@@ -101,12 +101,12 @@ internal static class ArchiveService
         }
         catch (UnauthorizedAccessException)
         {
-            Log.Warn("archive.copy-failed denied");
+            Log.Error("archive.copy-failed denied");
             return T("今天那份没存过去：没有写这个文件夹的权限");
         }
         catch (Exception ex)
         {
-            Log.Warn($"archive.copy-failed {ex.GetType().Name}");
+            Log.Error("archive.copy-failed", ex);
             return T("今天那份没存过去：写不进这个文件夹（盘满了，或者文件被占着）");
         }
     }

@@ -227,11 +227,6 @@ internal static partial class KeepAwakeHost
             expired = true;
         }
 
-        if (expired || enteredOrLeft || appCameOrWent)
-        {
-            Log.Info($"keep-awake.state expired={expired} session={_sessionEnd is not null} schedule={inside} app={app is not null}");
-        }
-
         if (expired)
         {
             NoticeHost.Show(T("保持唤醒到点了"), AfterSession(now), NoticeTone.Normal);
@@ -265,6 +260,11 @@ internal static partial class KeepAwakeHost
         else
         {
             _appsTimer?.Stop();
+        }
+
+        if (expired || enteredOrLeft || appCameOrWent)
+        {
+            Log.Info($"keep-awake.state expired={expired} session={_sessionEnd is not null} schedule={inside} app={app is not null}");
         }
 
         Apply(IsActive);

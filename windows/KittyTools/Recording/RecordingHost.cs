@@ -209,7 +209,7 @@ internal static class RecordingHost
         var systemSound = settings.RecordSystemSound && !gif;
         var microphone = settings.RecordMicrophone && !gif;
         Log.Info($"record.prepare {region.Width}x{region.Height} window={window != IntPtr.Zero} fps={settings.RecordFps} system={systemSound} mic={microphone} " +
-                 $"gif={gif} clicks={settings.RecordClicks} keys={settings.RecordKeys}");
+                 $"gif={gif} clicks={settings.RecordClicks} keys={settings.RecordKeys} countdown={settings.RecordCountdown}");
         // 录一块区域时整段藏起桌面图标（PLAN-v11 F6）；录一扇窗口时画面里本来就没有桌面。
         var icons = window == IntPtr.Zero ? DesktopIcons.HideIfEnabled() : null;
         IVideoRecorder? recorder;
@@ -250,6 +250,11 @@ internal static class RecordingHost
 
         var microphoneDenied = recorder is WgcRecorder { MicrophoneDenied: true } ||
                                recorder is GdiMp4Recorder { MicrophoneDenied: true };
+        if (microphoneDenied)
+        {
+            Log.Warn("record.mic-denied");
+        }
+
         WithSystemAudio = systemSound;
         WithMicrophone = microphone && !microphoneDenied;
         AsGif = gif;

@@ -90,6 +90,27 @@ public sealed class UpdateDownloadTests
         }
     }
 
+    /// <summary>连上了却一直没有数据：到点就断，不会一直「正在下载」。</summary>
+    [TestMethod]
+    public async Task StalledDownloadGivesUp()
+    {
+        var directory = NewDirectory();
+        try
+        {
+            var target = Path.Combine(directory, "KittyTools.zip");
+            await Assert.ThrowsExactlyAsync<TimeoutException>(() => UpdateDownload.WriteAsync(
+                target,
+                _ => Task.FromResult<Stream>(new StalledStream()),
+                idleTimeout: TimeSpan.FromMilliseconds(50)));
+
+            Assert.AreEqual(0, Directory.GetFiles(directory).Length);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [TestMethod]
     public async Task OldPartialIsReplacedNotAppended()
     {
@@ -109,6 +130,16 @@ public sealed class UpdateDownloadTests
         finally
         {
             Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    /// <summary>连上了、一个字节都不来的流（只有取消才返回）。</summary>
+    private sealed class StalledStream : MemoryStream
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            return 0;
         }
     }
 

@@ -1,8 +1,8 @@
 // 设置 › 通用 › 其他 App 发来的提示（PLAN-v45 R241，照 mac Settings/ExternalNoticesPage.swift）：从「提示」一组最下面推进来。
 // 开关（默认关，开着才登记 kittytools:// 网址）、提示音（选单同提醒：不响 / 系统的 / 自己选过的文件 / 选择文件…，选了就试听）、
-// 来源（问过的程序和命令行，各一个开关、移除；关掉的不再显示，移除的下次发来时再问）、怎么发（例子能拷贝、字段说明，下面默认收起的
-// 「更多例子」：PowerShell、命令提示符、Claude Code、Codex 各一段，PLAN-v58；文字在 Core NotifyExamples）。
+// 来源（问过的程序和命令行，各一个开关、移除；关掉的不再显示，移除的下次发来时再问）、怎么发（例子能拷贝、字段说明）。
 // 开关、名单、提示音是这台电脑自己的（不导出、不同步，同 mac 不注册默认值）。行为在 Shell/PublicLinks.cs。
+// 「怎么发」下面默认收起的「更多例子」（PLAN-v58）：PowerShell、命令提示符、Claude Code、Codex、别的程序各一段，文字在 Core NotifyExamples。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -127,15 +127,7 @@ internal sealed partial class SettingsWindow
     /// <summary>「更多例子」（mac 57896472，默认收起）：整行能点，行尾 › 展开时转 90°；下面一段一行：标题、说明、「拷贝」，再下面是代码。</summary>
     private void AddMoreExamples()
     {
-        var turn = new Microsoft.UI.Xaml.Media.RotateTransform();
-        var chevron = new FontIcon
-        {
-            Glyph = Glyphs.ChevronRight,
-            FontSize = Theme.Size.Body,
-            Foreground = Theme.SecondaryText(),
-            RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5),
-            RenderTransform = turn,
-        };
+        var chevron = new FontIcon { Glyph = Glyphs.ChevronRight, FontSize = Theme.Size.Body, Foreground = Theme.SecondaryText() };
         var label = new Grid { ColumnSpacing = 12 };
         label.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         label.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -166,7 +158,7 @@ internal sealed partial class SettingsWindow
         head.Click += (_, _) =>
         {
             var open = rows[0].Visibility != Visibility.Visible;
-            turn.Angle = open ? 90 : 0;
+            Motion.RotateTo(chevron, open ? 90 : 0, MotionCurve.Settle);
             AutomationProperties.SetItemStatus(head, open ? T("已展开") : string.Empty);
             foreach (var row in rows)
             {

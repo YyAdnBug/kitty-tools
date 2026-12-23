@@ -19,12 +19,23 @@ internal sealed partial class SettingsWindow
         ToolTipService.SetToolTip(export, T("日志、环境信息和闪退摘要打成一个 zip，存到桌面"));
         export.Click += (_, _) => _ = Diagnostics.ExportAsync();
         links.Children.Add(export);
+        PlainLinks(links);
         return links;
+    }
+
+    /// <summary>两排链接照 mac 的 .plain 按钮：没有内边距，字和字之间就是那 16。</summary>
+    private static void PlainLinks(StackPanel links)
+    {
+        foreach (var link in links.Children.OfType<HyperlinkButton>())
+        {
+            link.Padding = new Thickness(0);
+        }
     }
 
     /// <summary>
     /// 出处的最后两条（mac keepAwakeCredit、scrollCredit）：只借了思路、没抄代码，不用随包带许可全文，所以没有「许可全文」那个链接。
     /// 单独一个函数、在 BuildAbout 之后调：前面几条（带许可的）还会加，这两条一直在它们后面，顺序同 mac。
+    /// 顺手把所有出处收成一组：行距 4，「许可全文」和旁边的字一样大（mac credits）。
     /// </summary>
     private void BuildIdeaCredits()
     {
@@ -42,5 +53,21 @@ internal sealed partial class SettingsWindow
                 Foreground = Theme.SecondaryText(),
             });
         }
+
+        // 前两块是品牌页头和更新日志，后面的都是出处
+        var credits = new StackPanel { Spacing = 4 };
+        while (_content.Children.Count > 2)
+        {
+            var credit = _content.Children[2];
+            _content.Children.RemoveAt(2);
+            credits.Children.Add(credit);
+        }
+
+        foreach (var license in credits.Children.OfType<StackPanel>().SelectMany(row => row.Children.OfType<HyperlinkButton>()))
+        {
+            license.FontSize = Theme.Size.Caption;
+        }
+
+        _content.Children.Add(credits);
     }
 }

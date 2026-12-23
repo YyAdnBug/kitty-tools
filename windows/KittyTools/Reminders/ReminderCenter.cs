@@ -1030,14 +1030,12 @@ internal static partial class ReminderCenter
             if (!_away)
             {
                 _away = true;
-                Log.Info("reminder.away");
                 Check();
             }
         }
         else if (_away)
         {
             _away = false;
-            Log.Info("reminder.back");
             RestartIntervals(DateTime.UtcNow.AddSeconds(-idle));
             Check();
         }

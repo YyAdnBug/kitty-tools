@@ -581,7 +581,7 @@ internal sealed class NoteStore : IDisposable
                 SaveProblemChanged?.Invoke();
             }
 
-            Log.Warn($"notes.save-failed {ex.GetType().Name} failures={_failures}");
+            Log.Error($"notes.save-failed failures={_failures}", ex);
             _retryTimer.Interval = TimeSpan.FromSeconds(RetryDelay(_failures));
             _retryTimer.Start();
             return false;

@@ -34,7 +34,7 @@ internal static class OcrQueue
     public static void Release()
     {
         _engine = null;
-        Log.Info("ocr.released");
+        Log.Info("clipboard.ocr-released");
     }
 
     private static async Task PumpAsync()
@@ -58,20 +58,20 @@ internal static class OcrQueue
                 if (_engine is null)
                 {
                     // 没装识字组件：这一轮停下，不把图记成「识过」，装上以后下次 Kick 照样能识。
-                    Log.Warn("ocr.no-engine");
+                    Log.Warn("clipboard.ocr-no-engine");
                     break;
                 }
 
                 // 失败（文件没了、解不开、识字抛错）也落成空串，免得每次启动都整张再解一遍、再失败一遍。
                 var text = await RecognizeAsync(next.Path) ?? string.Empty;
                 _dispatcher.TryEnqueue(() => ClipboardService.Instance?.Store.SetOcrText(next.Id, text));
-                Log.Info($"ocr.done bytes={next.Bytes} chars={text.Length}");
+                Log.Info($"clipboard.ocr-done bytes={next.Bytes} chars={text.Length}");
                 await Task.Delay(200);
             }
         }
         catch (Exception ex)
         {
-            Log.Warn($"ocr.failed {ex.GetType().Name}");
+            Log.Warn($"clipboard.ocr-failed {ex.GetType().Name}");
         }
         finally
         {
@@ -97,7 +97,7 @@ internal static class OcrQueue
             }
             catch (Exception ex)
             {
-                Log.Warn($"ocr.next-failed {ex.GetType().Name}");
+                Log.Warn($"clipboard.ocr-next-failed {ex.GetType().Name}");
                 done.TrySetResult(null);
             }
         });
@@ -122,7 +122,7 @@ internal static class OcrQueue
             if (!_logged)
             {
                 _logged = true;
-                Log.Info($"ocr.engine lang={engine.RecognizerLanguage?.LanguageTag}");
+                Log.Info($"clipboard.ocr-engine lang={engine.RecognizerLanguage?.LanguageTag}");
             }
 
             var file = await StorageFile.GetFileFromPathAsync(path);
@@ -152,7 +152,7 @@ internal static class OcrQueue
         }
         catch (Exception ex)
         {
-            Log.Warn($"ocr.image-failed {ex.GetType().Name}");
+            Log.Warn($"clipboard.ocr-image-failed {ex.GetType().Name}");
             return null;
         }
     }

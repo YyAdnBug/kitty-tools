@@ -460,8 +460,6 @@ public static partial class L10nTable
         ("便签参考的 Noty 的许可全文", "Full license of Noty, which Notes is based on"),
         ("{0} 已下好，退出时安装", "{0} is downloaded and installs when you quit"),
         ("有新版本 {0}（已跳过）", "Version {0} is available (skipped)"),
-        ("检查更新失败：网络不通或 GitHub 暂时打不开", "Couldn’t check for updates: no network, or GitHub can’t be reached right now"),
-        ("正在更新…", "Updating…"),
         ("更新日志不在发布目录里。", "The release notes aren’t in the app folder."),
         ("更新日志读不出来。", "Couldn’t read the release notes."),
 

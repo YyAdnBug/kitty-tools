@@ -399,7 +399,7 @@ internal sealed partial class Syncer
                 Log.Info($"sync.keep-local pinned={pinned}");
             }
 
-            await MergeAsync(folder);
+            await MergeAsync(folder, manual);
             return;
         }
 
@@ -430,7 +430,7 @@ internal sealed partial class Syncer
         var images = settings.SyncNotes && Features.IsOn(Feature.Notes) ? NoteStore.Instance?.Images?.Directory : null;
         var round = await SyncServer.RoundAsync(
             Dav(account), folder, _device, images,
-            incomplete => MergeAsync(folder, incomplete),
+            incomplete => MergeAsync(folder, manual, incomplete),
             () => Enabled && Folder == folder && SettingsService.Current.SyncServer == server);
         Status.Downloading = round.Downloading;
         Status.Uploading = round.Uploading;
@@ -519,7 +519,7 @@ internal sealed partial class Syncer
     }
 
     /// <summary>照文件夹合一轮（连服务器时文件夹是镜像，incomplete = 这一轮有没从服务器拿下来的）。指纹没变跳过时返回 null。</summary>
-    private async Task<SyncRoundResult?> MergeAsync(string folder, bool incomplete = false)
+    private async Task<SyncRoundResult?> MergeAsync(string folder, bool manual, bool incomplete = false)
     {
         WatchLocalChanges();
         var sources = Sources();
@@ -540,6 +540,7 @@ internal sealed partial class Syncer
         // 日志可记 message：SyncRunner 写好的那几行（sync.brake 这些，单测 LogContentTests 一起扫）
         var runner = new SyncRunner(_device, sources, Environment.MachineName, message => Log.Warn(message), notes);
         var started = Environment.TickCount64;
+        Log.Info($"sync.round-begin manual={manual} server={IsServer}");
         var result = await runner.RunAsync(folder, allowance, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), incomplete);
         Log.Info($"sync.round state={result.State} kinds={kinds.Count} written={result.Written.Count} ms={Environment.TickCount64 - started} " +
                  $"why={L10n.SourceOf(result.Message)}");

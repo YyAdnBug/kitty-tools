@@ -10,10 +10,10 @@
 
 - **mac**：`c9ad87b9`（第 1 批）；终态 `App/Log.swift`（99 行）、`App/LogFile.swift`（198 行）；更新日志第 18 条。
 - **每个细节**
-  - 一天一个文件 `kitty-yyyyMMdd.log`，在数据目录的 `logs/`；一行四列、Tab 隔开：`yyyy-MM-dd HH:mm:ss.fff<Tab>I|W|E<Tab>功能<Tab>话`。时刻是本地时间、23 个字符。
+  - 一天一个文件 `<yyyy-MM-dd>.log`，在 `~/Library/Logs/<产品名>/`（正式版 Kitty Tools、Dev 版 Kitty Tools Dev，系统「控制台」里也看得到；`LogFile.swift:1`、70–73、138）；一行四列、Tab 隔开：`yyyy-MM-dd HH:mm:ss.fff<Tab>I|W|E<Tab>功能<Tab>话`。时刻是本地时间、23 个字符。
   - 话里的换行和 Tab 换成空格（`LogFile.swift:20`）：一行永远是一行。读回来：最多切三刀、要够四段、时刻正好 23 个字符、级别是 I / W / E，不对就不认（`LogLine.init?(parsing:)` 40–59）。
   - 「功能」是 `Feature` 的名字，加上外壳的几个：`app` `hotkeys` `storage` `sync` `update` `links` `island`（`Log.swift:46–86`）。
-  - 留多久：**7 天**（`keepDays`，今天算一天，删 `< 今天 − 6` 的）；全部加起来 **50 MB**（`maxTotalBytes`），超了先删日期比今天还晚的（钟调过，晚的先删）、再删最旧的，**今天那份永远不删**；**单日 20 MB**（`dayLimit`），写满补一行 `W app log full (N KB), the rest of today is dropped`，当天不再写（`expired` 173–197、`write` 100–129）。不是 `kitty-<8 位日期>.log` 的一律不碰。
+  - 留多久：**7 天**（`keepDays`，今天算一天，删 `< 今天 − 6` 的）；全部加起来 **50 MB**（`maxTotalBytes`），超了先删日期比今天还晚的（钟调过，晚的先删）、再删最旧的，**今天那份永远不删**；**单日 20 MB**（`dayLimit`），写满补一行 `W app log full (N KB), the rest of today is dropped`，当天不再写（`expired` 173–197、`write` 100–129）。不是 `<yyyy-MM-dd>.log` 的一律不碰（`day(of:)`）。
   - 换日：写下一行时发现日期变了，换文件、顺手清一次（`open` 132–154）。写失败：关掉，下一行再开。
   - 只有正常启动的 App 写；`--ocr` 这类子进程、单测、截图自检不写（`LogFile.start` 由启动流程叫）。
   - 日志同时进系统日志（`os.Logger`），字都标公开——因为里面本来就没有内容。
@@ -71,7 +71,7 @@
 
 ### I4 日志窗口
 
-- **mac**：`c9ad87b9`；`Shell/LogWindow.swift`（273 行）；截图自检 `logs()` 四张。
+- **mac**：`4329292c`（第 5 批）；`Shell/LogWindow.swift`（273 行）；截图自检 `logs()` 四张。
 - **每个细节**
   - 标题「日志」，860 × 560，最小 640 × 360，记住位置大小；只有一扇，再点就拿到前面；关掉就放掉。
   - 顶上一条（间距 10，左右 12、上下 10）：日期选单（新的在前，一天都没有时不出）、功能选单（「全部功能」+ 那天出现过的，按功能的 id 排（`Array(Set(entries.map(\.line.area))).sorted()`，不是按显示的标题））、勾选框「只看问题」、撑开、搜索框（占位「搜索」，最宽 220）。下面一条细线。
@@ -88,7 +88,7 @@
 
 ### I5 诊断包和「反馈」
 
-- **mac**：`c9ad87b9`；`App/Diagnostics.swift`（99 行）、`AppDelegate+Logging.swift:47–74`、`Settings/AboutTab.swift:199–242`。
+- **mac**：`4329292c`（第 5 批）；`App/Diagnostics.swift`（99 行）、`AppDelegate+Logging.swift:47–74`、`Settings/AboutTab.swift:199–242`。
 - **每个细节**
   - 名字 `Kitty Tools 诊断 2026-12-14 1530`（英文 `Kitty Tools Diagnostics …`），重名接 ` 2`、` 3`；zip 里是同名的一个文件夹；存到桌面，访达里选中；**不上传**。
   - 里面：`logs/`（全部日志原样）；`environment.txt`；`crashes.txt`（最近 7 天系统记下的闪退摘要，没有写 `No crashes in the last 7 days.`）。
@@ -137,7 +137,7 @@
 
 ### I8 关于页
 
-- **mac**：`Settings/AboutTab.swift`（605 行）；`4c62bfb9`（胶囊、副标题）、`c9ad87b9`（第二排链接）。
+- **mac**：`Settings/AboutTab.swift`（605 行）；`4c62bfb9`（胶囊、副标题）、`4329292c`（第二排链接）。
 - **每个细节**
   - 图标 128、名字 28 粗、版本胶囊「版本 {versionName}」（测试版带构建号）、更新那一行（最矮 24）、这一版的摘要（最多两行）、原因、三个勾选框（间距 6）、链接两排（间距 16，品牌字色）：打开发布页 / 重看欢迎引导 / 反馈问题 / 拷贝环境信息；查看日志 / 导出诊断包…。
   - 三个勾选框：自动检查更新；在后台下载新版本，退出时安装；抢先体验（副标题「先收到测试版，一天可能有好几版」）。

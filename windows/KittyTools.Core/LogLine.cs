@@ -57,6 +57,9 @@ public sealed record LogLine
     /// <summary>不跟系统的历法走（泰国、日本的系统日历写出来的年份不是公历）。</summary>
     public static string StampOf(DateTime time) => time.ToString(StampFormat, CultureInfo.InvariantCulture);
 
+    /// <summary>是四列的新格式；0.6.0 及以前的旧行、旧日志里换了行的后半截不是（诊断包只收新的）。</summary>
+    public static bool IsCurrent(string line) => line.Length > StampFormat.Length && line[StampFormat.Length] == '\t';
+
     /// <summary>读回来；不是这个格式的行（手改过、写到一半、旧日志里换了行的后半截）是 null。</summary>
     public static LogLine? Parse(string line)
     {

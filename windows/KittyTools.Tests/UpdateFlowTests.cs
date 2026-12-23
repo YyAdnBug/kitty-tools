@@ -248,4 +248,23 @@ public sealed class UpdateFlowTests
         Assert.IsFalse(File.Exists(Path.Combine(_downloads, AssetName + ".partial")));
         Assert.IsEmpty(Directory.EnumerateFiles(_install));
     }
+
+    /// <summary>没人点取消的取消异常是连接超时，算网络问题（能重试）；磁盘满单独一类。用户点的取消才往外抛，刚好下完也算。</summary>
+    [TestMethod]
+    public async Task OnlyTheUserCancels()
+    {
+        using var cancel = new CancellationTokenSource();
+        Task<UpdateFlowResult> Run(Func<Task> download) => UpdateFlow.RunAsync(
+            Plan(), _downloads, _staging, _install, (_, _, _, _) => download(), ReadHashAsync, _ => new AppVersion("0.2.0"),
+            cancellationToken: cancel.Token);
+
+        Assert.AreEqual(UpdateFailure.Kind.Network, (await Run(() => throw new TaskCanceledException())).Kind);
+        Assert.AreEqual(
+            UpdateFailure.Kind.DiskFull, (await Run(() => throw new IOException("full", unchecked((int)0x80070070)))).Kind);
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => Run(() =>
+        {
+            cancel.Cancel();
+            return Task.CompletedTask;
+        }));
+    }
 }

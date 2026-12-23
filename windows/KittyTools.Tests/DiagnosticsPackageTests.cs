@@ -81,13 +81,18 @@ public sealed class DiagnosticsPackageTests
     public void ZipHoldsLogsAndTwoTextsInOneFolder()
     {
         var logs = Directory.CreateDirectory(Path.Combine(_folder, "logs")).FullName;
-        File.WriteAllText(Path.Combine(logs, "kitty-20261213.log"), "昨天\n");
+        const string yesterday = "2026-12-13 23:59:59.000\tI\tapp\ttray.added";
+        const string today = "2026-12-14 09:05:00.000\tI\tapp\ttray.added";
+        // 升级那天新旧两种行在一个文件里：旧的里有带账户名的路径、异常原话（还会换行），不进包
+        File.WriteAllText(
+            Path.Combine(logs, "kitty-20261213.log"),
+            $"2026-12-13 09:00:00.000 [WARN] links.refused app:c:\\users\\someone\\tool.exe\r\n   at Some.Where()\r\n{yesterday}\r\n");
         File.WriteAllText(Path.Combine(logs, "crash-20261213-101010.log"), "message: 用户的字");
         File.WriteAllText(Path.Combine(logs, "crash-seen"), "2026-12-13");
         // 今天那份正开着写（同 Log.cs 的共享方式）
         using var writing = new FileStream(
             Path.Combine(logs, "kitty-20261214.log"), FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
-        writing.Write("今天\n"u8);
+        writing.Write(System.Text.Encoding.UTF8.GetBytes(today + "\r\n"));
         writing.Flush();
 
         const string name = "Kitty Tools 诊断 2026-12-14 0905";
@@ -101,7 +106,8 @@ public sealed class DiagnosticsPackageTests
                     name + "/logs/kitty-20261213.log", name + "/logs/kitty-20261214.log", name + "/environment.txt", name + "/crashes.txt",
                 },
                 archive.Entries.Select(entry => entry.FullName).ToArray());
-            Assert.AreEqual("今天\n", Text(archive, name + "/logs/kitty-20261214.log"));
+            Assert.AreEqual(today + Environment.NewLine, Text(archive, name + "/logs/kitty-20261214.log"));
+            Assert.AreEqual(yesterday + Environment.NewLine, Text(archive, name + "/logs/kitty-20261213.log"));
             Assert.AreEqual("环境", Text(archive, name + "/environment.txt"));
             Assert.AreEqual("闪退", Text(archive, name + "/crashes.txt"));
         }

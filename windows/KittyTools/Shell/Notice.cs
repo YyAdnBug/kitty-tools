@@ -846,6 +846,17 @@ internal sealed unsafe partial class NoticeHost
         }
     }
 
+    /// <summary>正露着的还是标题为 title 的那一条就收起（取消更新、跳过这个版本之后，mac island.dismiss(ifShowing:)）；别的不动。</summary>
+    public static void HideIfShowing(string title)
+    {
+        if (_current is { _visible: true, _showingPin: false } host && host._title.Text == title)
+        {
+            // 它自己的按钮叫收的：Run 看编号变了就不再收第二次，不然退场动画会被截断
+            host._generation++;
+            host.Hide();
+        }
+    }
+
     /// <summary>--notice-screen-test 用：每段之后记一下状态（露着、胶囊、卡片、隐身、窗口在不在、舞台和卡片在哪）。</summary>
     internal static string StateForProbe => _current is not { } host
         ? "none"

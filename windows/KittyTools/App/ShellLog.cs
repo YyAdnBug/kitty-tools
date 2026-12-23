@@ -112,7 +112,7 @@ internal static class ShellLog
         }
     }
 
-    /// <summary>这次跑在什么环境里：界面语言、安装版还是 zip、是不是管理员、是不是远程桌面、开不开机启动。</summary>
+    /// <summary>这次跑在什么环境里：界面语言、安装版还是 zip、是不是管理员、是不是远程桌面、开不开机启动、系统让不让用麦克风。</summary>
     internal static IReadOnlyList<string> Facts() => new[]
     {
         $"ui={(L10n.IsEnglish ? "en" : "zh-Hans")}",
@@ -120,6 +120,7 @@ internal static class ShellLog
         $"admin={YesNo(Environment.IsPrivilegedProcess)}",
         $"remote={YesNo(PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_REMOTESESSION) != 0)}",
         $"autostart={YesNo(Autostart.IsEnabled())}",
+        $"microphone={YesNo(SettingsWindow.MicrophoneAllowed())}",
     };
 
     internal static string YesNo(bool value) => value ? "yes" : "no";

@@ -230,7 +230,7 @@ public sealed class NotifyLinkTests
     {
         const string prefix = "kittytools://notify?";
         var examples = NotifyExamples.All("kittytools");
-        CollectionAssert.AreEqual(new[] { "powershell", "cmd", "claude", "codex" }, examples.Select(example => example.Id).ToArray());
+        CollectionAssert.AreEqual(new[] { "powershell", "cmd", "claude", "codex", "url" }, examples.Select(example => example.Id).ToArray());
         var count = 0;
         foreach (var example in examples)
         {
@@ -239,13 +239,19 @@ public sealed class NotifyLinkTests
             {
                 rest = rest[start..];
                 var end = rest.IndexOfAny(new[] { '"', '\'', '\\', ' ' });
+                if (end < 0)
+                {
+                    // 最后一段就是光一个网址
+                    end = rest.Length;
+                }
+
                 Assert.IsNotNull(Link(rest[..end]), example.Id);
                 count++;
                 rest = rest[end..];
             }
         }
 
-        Assert.AreEqual(5, count);
+        Assert.AreEqual(6, count);
         using var json = JsonDocument.Parse(examples.First(example => example.Id == "claude").Code);
         var command = json.RootElement.GetProperty("hooks").GetProperty("Notification")[0].GetProperty("hooks")[0].GetProperty("command").GetString()!;
         var from = command.IndexOf("-match '", StringComparison.Ordinal) + "-match '".Length;

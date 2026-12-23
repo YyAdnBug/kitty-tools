@@ -4,10 +4,11 @@
 // 完整跑一遍，不用再照 HANDTEST 手工搭目录。
 //
 // 约定：
-// - 失败时把「走到哪一步」一起返回，调用方据此选提示文字；
+// - 失败时把「走到哪一步」和归哪一类（UpdateFailure.Kind：网络、磁盘满……）一起返回，调用方据此选提示文字；
 // - 安装目录没有写权限、下载失败、解压失败、没 exe、版本对不上都算失败，旧版本一律不动；
 // - 覆盖失败由 UpdateInstaller 自己回滚，这里只把失败透出来；
-// - 下载的 zip 无论成败都在 finally 删掉，staging 留给调用方清理。
+// - 下载的 zip 无论成败都在 finally 删掉，staging 留给调用方清理；
+// - 校验、解压、覆盖都是同步的重活（整包 80 MB），AutoUpdater 整条放在主线程外跑（Task.Run）。
 using System.IO.Compression;
 
 namespace KittyTools.Core;
@@ -33,10 +34,11 @@ public sealed record UpdateFlowResult(
     UpdateStep Step,
     string? Error,
     IReadOnlyList<string> Installed,
-    string? EntryDirectory)
+    string? EntryDirectory,
+    UpdateFailure.Kind Kind = UpdateFailure.Kind.Other)
 {
-    public static UpdateFlowResult Failed(UpdateStep step, string error)
-        => new(false, step, error, Array.Empty<string>(), null);
+    public static UpdateFlowResult Failed(UpdateStep step, string error, UpdateFailure.Kind kind = UpdateFailure.Kind.Other)
+        => new(false, step, error, Array.Empty<string>(), null, kind);
 }
 
 public static class UpdateFlow
@@ -88,6 +90,10 @@ public static class UpdateFlow
         try
         {
             await downloadAsync(plan.ZipUrl, zip, progress, cancellationToken);
+            // 点了「取消」，哪怕刚好下完也算取消（mac）
+            cancellationToken.ThrowIfCancellationRequested();
+            // 服务器没报大小的，进度一路是「不知道」：下完了说一声 100%，界面好换成「正在安装」
+            progress?.Invoke(1, 1);
 
             step = UpdateStep.Hash;
             string? expected;
@@ -133,13 +139,14 @@ public static class UpdateFlow
 
             return new UpdateFlowResult(true, UpdateStep.Version, null, Array.Empty<string>(), entry);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
         catch (Exception ex)
         {
-            return UpdateFlowResult.Failed(step, $"{ex.GetType().Name} 0x{ex.HResult:X8}");
+            // 没人点取消的 TaskCanceledException 是连接超时（HttpClient），照失败算
+            return UpdateFlowResult.Failed(step, $"{ex.GetType().Name} 0x{ex.HResult:X8}", UpdateFailure.Classify(ex));
         }
         finally
         {
@@ -161,11 +168,11 @@ public static class UpdateFlow
             var result = UpdateInstaller.Install(entryDirectory, installDirectory);
             return result.Ok
                 ? new UpdateFlowResult(true, UpdateStep.Install, null, result.Installed, entryDirectory)
-                : UpdateFlowResult.Failed(UpdateStep.Install, result.Error ?? "覆盖安装失败");
+                : UpdateFlowResult.Failed(UpdateStep.Install, result.Error ?? "覆盖安装失败", result.Kind);
         }
         catch (Exception ex)
         {
-            return UpdateFlowResult.Failed(UpdateStep.Install, $"{ex.GetType().Name} 0x{ex.HResult:X8}");
+            return UpdateFlowResult.Failed(UpdateStep.Install, $"{ex.GetType().Name} 0x{ex.HResult:X8}", UpdateFailure.Classify(ex));
         }
     }
 

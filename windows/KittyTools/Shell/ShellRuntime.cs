@@ -1599,7 +1599,7 @@ internal sealed class ShellRuntime
                 }
                 catch (Exception ex)
                 {
-                    Log.Warn($"notes.backup-failed {ex.GetType().Name}");
+                    Log.Error("backup.notes-failed", ex);
                 }
             });
             return;
@@ -1778,6 +1778,8 @@ internal sealed class ShellRuntime
             Log.Info($"clipboard.cleared-on-quit count={quitting.ClearOrdinary()}");
         }
 
+        // 正在覆盖安装目录的（点了「更新」又点「退出」、关机）等它做完再走
+        AutoUpdater.FinishInstalling();
         if (installUpdate)
         {
             AutoUpdater.InstallReadyOnExit();
@@ -1897,9 +1899,9 @@ internal sealed class ShellRuntime
             ReminderCenter.Resumed();
             KeepAwakeHost.Evaluate();
             ResumeClipboardIfDue();
+            UpdateService.Resumed();
             _ = Syncer.Instance?.RoundAsync();
             WinVHook.Refresh();
-            UpdateService.Resumed();
         }
         else if (msg == WmPowerBroadcast && wParam.Value == 4)
         {

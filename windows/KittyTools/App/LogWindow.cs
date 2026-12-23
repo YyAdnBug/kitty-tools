@@ -1,4 +1,4 @@
-// 日志窗口（PLAN-v58，照 mac Shell/LogWindow.swift，c9ad87b9 日志方案 C1 C2）：设置 › 关于「查看日志」、启动器「查看日志」打开的一扇普通窗口
+// 日志窗口（PLAN-v58，照 mac Shell/LogWindow.swift，4329292c 日志方案 C1 C2）：设置 › 关于「查看日志」、启动器「查看日志」打开的一扇普通窗口
 // （外壳同截图历史窗口）。读 logs\ 里的 kitty-*.log：顶上选哪一天、哪个功能、只看问题、搜索；中间一行一条（时刻、功能、话），不对劲的标橙、
 // 没做成的标红；看的是最新那天时每秒接着读新写的（新的一行出现在最底下，没选中东西时跟着滚到底）；选中几行点「拷贝」或 Ctrl+C 拷走
 // （同时记进剪贴板历史）；底下「在资源管理器中显示」「导出诊断包…」。怎么读、怎么筛是 Core LogView（纯函数，单测 LogLineTests）。
@@ -110,7 +110,7 @@ internal sealed class LogWindow : Window
         _list.Resources["ListViewItemSelectionIndicatorVisualEnabled"] = false;
         AutomationProperties.SetName(_list, T("日志"));
         _list.ContainerContentChanging += OnContainerContentChanging;
-        _list.SelectionChanged += (_, _) => _copy!.IsEnabled = _list.SelectedItems.Count > 0;
+        _list.SelectionChanged += (_, _) => OnSelectionChanged();
         // 刚打开时停在最底下（最近的几行）：列表排好之前滚不动
         _list.Loaded += (_, _) => ScrollToEnd();
         _empty = new Border();
@@ -145,7 +145,8 @@ internal sealed class LogWindow : Window
         _root.Children.Add(middle);
         Grid.SetRow(bottom, 2);
         _root.Children.Add(bottom);
-        _root.KeyDown += OnKeyDown;
+        // 收得到已处理的：能选字的那一行拿着焦点时，它自己把 Ctrl+C 标成处理过
+        _root.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(OnKeyDown), handledEventsToo: true);
         Content = _root;
 
         var hwnd = (Windows.Win32.Foundation.HWND)WinRT.Interop.WindowNative.GetWindowHandle(this);
@@ -160,7 +161,15 @@ internal sealed class LogWindow : Window
 
         AppWindow.SetIcon(Paths.AppIconFile);
         Theme.ApplyTitleBar(AppWindow);
-        RestoreBounds();
+        if (!RestoreBounds())
+        {
+            // 没记过、记的那块屏不在了：摆在正中（mac window.center()，同设置窗）
+            var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+            var size = AppWindow.Size;
+            AppWindow.Move(new Windows.Graphics.PointInt32(
+                area.X + Math.Max(0, (area.Width - size.Width) / 2),
+                area.Y + Math.Max(0, (area.Height - size.Height) / 2)));
+        }
 
         // 点 × / Alt+F4：先藏起来、等系统收完窗口（约 160 ms）再真关，不然收的是一块白底（同 ShotHistoryWindow）
         AppWindow.Closing += async (_, args) =>
@@ -393,11 +402,13 @@ internal sealed class LogWindow : Window
         cell.MinHeight = 0;
         cell.Padding = new Thickness(12, 3, 12, 3);
         cell.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        cell.Content = Row(line);
+        var row = Row(line);
+        Message(row).IsTextSelectionEnabled = args.ItemIndex == OnlySelected(sender);
+        cell.Content = row;
         var level = line.Level switch
         {
-            LogLevel.Warn => "W ",
-            LogLevel.Error => "E ",
+            LogLevel.Warn => T("警告") + " ",
+            LogLevel.Error => T("错误") + " ",
             _ => string.Empty,
         };
         AutomationProperties.SetName(cell, $"{line.Clock} {LogAreas.Title(line.Area)} {level}{line.Message}");
@@ -444,10 +455,39 @@ internal sealed class LogWindow : Window
         return row;
     }
 
+    /// <summary>Row 画的一行里的那句话。</summary>
+    private static TextBlock Message(Grid row) => (TextBlock)row.Children[2];
+
+    /// <summary>只选中了一行时是第几行；没选、选了几行是 -1。</summary>
+    private static int OnlySelected(ListViewBase list) => list.SelectedRanges is [{ Length: 1 } only] ? only.FirstIndex : -1;
+
+    /// <summary>
+    /// 只选中一行时，那一行的话能再拖着选一段（mac textSelection）。别的行不开：能选字的 TextBlock 会吃掉「点一下选中这一行」，
+    /// 选着几行时也不开，点其中一行照样是只选它。
+    /// </summary>
+    private void OnSelectionChanged()
+    {
+        _copy.IsEnabled = _list.SelectedRanges.Count > 0;
+        if (_list.ItemsPanelRoot is not { } panel)
+        {
+            return;
+        }
+
+        var only = OnlySelected(_list);
+        foreach (var cell in panel.Children.OfType<ListViewItem>())
+        {
+            if (cell.Content is Grid row)
+            {
+                Message(row).IsTextSelectionEnabled = _list.IndexFromContainer(cell) == only;
+            }
+        }
+    }
+
     private void OnKeyDown(object sender, KeyRoutedEventArgs args)
     {
-        // 光标在搜索框里时 Ctrl+C 是拷搜索框里选中的字
+        // 光标在搜索框里、一行里拖选着一段字时，Ctrl+C 拷的是那几个字（系统自己拷）
         if (args.Key == VirtualKey.C && _search.FocusState == FocusState.Unfocused &&
+            FocusManager.GetFocusedElement(_root.XamlRoot) is not TextBlock { SelectedText.Length: > 0 } &&
             InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down))
         {
             CopySelection();
@@ -458,13 +498,16 @@ internal sealed class LogWindow : Window
     /// <summary>选中的几行原样（按时间先后）拷进剪贴板，记进剪贴板历史（mac Paster.write(record: true)）。</summary>
     private void CopySelection()
     {
-        var picked = _list.SelectedItems.OfType<string>().ToHashSet();
+        // 按第几行取，不按字取：同一毫秒同一句的两行只选一行时只拷一行
+        var picked = _list.SelectedRanges.OrderBy(range => range.FirstIndex)
+            .SelectMany(range => _shown.GetRange(range.FirstIndex, (int)range.Length))
+            .ToList();
         if (picked.Count == 0)
         {
             return;
         }
 
-        var text = string.Join('\n', _shown.Where(picked.Contains));
+        var text = string.Join('\n', picked);
         if (!ClipboardWriter.WriteText(text))
         {
             NoticeHost.Show(T("没能拷贝"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
@@ -488,19 +531,22 @@ internal sealed class LogWindow : Window
         }
     }
 
-    /// <summary>照上次记的位置和大小摆（标题栏那一条不在任何一块屏上就不用），同设置窗。</summary>
-    private void RestoreBounds()
+    /// <summary>照上次记的位置和大小摆，同设置窗；没记过、标题栏那一条不在任何一块屏上返回 false。</summary>
+    private bool RestoreBounds()
     {
         if (SettingsService.Current.LogWindowBounds is not [var x, var y, var width, var height] || width <= 0 || height <= 0)
         {
-            return;
+            return false;
         }
 
         var titleBar = new Windows.Graphics.RectInt32(x, y, width, Math.Min(height, 40));
-        if (DisplayArea.GetFromRect(titleBar, DisplayAreaFallback.None) is not null)
+        if (DisplayArea.GetFromRect(titleBar, DisplayAreaFallback.None) is null)
         {
-            AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(x, y, width, height));
+            return false;
         }
+
+        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(x, y, width, height));
+        return true;
     }
 
     /// <summary>关的时候记一次；最大化、最小化着的不记（那不是用户摆的大小）。</summary>

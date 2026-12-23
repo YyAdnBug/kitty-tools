@@ -14,9 +14,10 @@ namespace KittyTools.Tests;
 [TestClass]
 public sealed class LogContentTests
 {
-    /// <summary>名字里有这些字眼的多半是用户的内容。</summary>
+    /// <summary>名字里有这些字眼的多半是用户的内容（service：用户给翻译服务起的名字）。</summary>
     private static readonly Regex Telling = new(
-        "(?i:text|query|url|path|title|body|content|string|name|description|message|folder|file|exception)|(?:^|_)uri|Uri", RegexOptions.CultureInvariant);
+        "(?i:text|query|url|path|title|body|content|string|name|description|message|folder|file|exception|service)|(?:^|_)uri|Uri",
+        RegexOptions.CultureInvariant);
 
     /// <summary>过一手还是原来的东西：看它前面的和括号里的。</summary>
     private static readonly Regex PassThrough = new(

@@ -31,7 +31,6 @@ public static partial class L10nTable
         ("关闭提示", "Close Notice"),
         ("在资源管理器中显示", "Show in File Explorer"),
         ("打不开", "Couldn’t open it"),
-        ("旧版本的文件已清理", "Old version files were cleaned up"),
 
         // 设置窗外框
         ("{0} 设置", "{0} Settings"),
@@ -120,19 +119,13 @@ public static partial class L10nTable
         // 收尾的漏网检查（PLAN-v37 §5）：自动更新、启动时出错、复制即译 / 暂停记录的提示、粘贴、顶部胶囊、浮层窗口
         ("正在下载…", "Downloading…"),
         ("正在下载 {0}%", "Downloading {0}%"),
-        ("正在下载更新", "Downloading update"),
         ("没有可用的更新包", "No update package is available"),
         ("打开发布页手动下载", "Download it manually from the releases page"),
-        ("已取消更新", "Update canceled"),
-        ("有新版本 {0}，想装的时候再点「更新」", "Version {0} is available. Click “Update” when you’re ready to install it."),
         ("没能更新到 {0}", "Couldn’t update to {0}"),
-        ("下载的更新包校验对不上，已放弃（旧版本没动）", "The downloaded update failed its checksum and was discarded (the current version is untouched)"),
         ("更新包里没有 KittyTools.exe，已放弃（旧版本没动）", "The update has no KittyTools.exe and was discarded (the current version is untouched)"),
         ("更新包的版本对不上，已放弃（旧版本没动）", "The update’s version doesn’t match, so it was discarded (the current version is untouched)"),
         ("覆盖安装失败，已回到原版本", "Couldn’t install the update, so the previous version was restored"),
         ("网络不通或 GitHub 暂时打不开", "No network connection, or GitHub can’t be reached right now"),
-        ("有新版本", "Update available"),
-        ("Kitty Tools {0} 已发布", "Kitty Tools {0} is available"),
         // 闪退后、更新走 GitCode 时（mac 5e563b04 U5）
         ("拷贝崩溃信息", "Copy Crash Info"),
         ("已拷贝崩溃信息", "Crash info copied"),

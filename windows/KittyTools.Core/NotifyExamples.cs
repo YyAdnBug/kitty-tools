@@ -35,6 +35,8 @@ public static class NotifyExamples
                 """),
             new("codex", "Codex", T("加在 %USERPROFILE%\\.codex\\config.toml 的最前面：每一轮跑完发一条"),
                 $"notify = [\"powershell\", \"-NoProfile\", \"-Command\", \"Start-Process '{notify}?title=Codex&body=Turn%20done&level=success' #\"]"),
+            new("url", T("别的程序"), T("在「打开网址」这类动作里填这个网址；第一次发来时会问一次"),
+                $"{notify}?title=Hello&body=From%20Another%20App"),
         };
     }
 }

@@ -23,11 +23,11 @@ internal sealed partial class ScreenshotSession
 {
     private static ScreenshotSession? _current;
 
-    private readonly List<SelectionOverlayWindow> _overlays = new();
-    private bool _finished;
-
     /// <summary>这次框选是怎么结束的（只给日志，mac「框选结束」）：出图的各处写上自己的，什么都没出就是 cancel。</summary>
     internal string Outcome { get; set; } = "cancel";
+
+    private readonly List<SelectionOverlayWindow> _overlays = new();
+    private bool _finished;
 
     /// <summary>从截图历史打开的那一条（PLAN-v8 第 3 批）和图摆在哪：选区没动过就回写它，不另记一条。</summary>
     private string? _editingId;
@@ -819,7 +819,6 @@ internal sealed partial class ScreenshotSession
             return;
         }
 
-        Outcome = "history";
         var selection = Selection;
         var png = await SelectionPngAsync();
         if (png is not null)

@@ -77,7 +77,8 @@ internal sealed class TranslationHistory
         }
 
         Enforce(limit);
-        Log.Info($"translate.history service={service} target={targetLang}");
+        // 不记 service：那是用户给服务起的名字（公司名、客户名）；用的哪一种服务，翻译那几行日志里有
+        Log.Info($"translate.history target={targetLang}");
         Changed?.Invoke();
     }
 

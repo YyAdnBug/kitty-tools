@@ -55,7 +55,7 @@ internal static class Backup
         var database = Path.Combine(dataDirectory, BackupPlan.DatabaseName);
         if (!File.Exists(database) || !IsIntact(database))
         {
-            Log.Warn("backup.damaged");
+            Log.Error("backup.damaged");
             return Outcome.Damaged;
         }
 

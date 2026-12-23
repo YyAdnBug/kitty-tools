@@ -1,4 +1,5 @@
-// 诊断包（PLAN-v58，照 mac App/Diagnostics.swift，4329292c 日志方案 D1）：一个 zip，里面一个同名文件夹装三样——logs\（kitty-*.log 原样）、
+// 诊断包（PLAN-v58，照 mac App/Diagnostics.swift，4329292c 日志方案 D1）：一个 zip，里面一个同名文件夹装三样——logs\（kitty-*.log，
+// 只抄四列的新格式的行：0.6.0 及以前写的旧行里有带账户名的路径和异常原话，而这个包是要贴到公开的问题里的）、
 // environment.txt（环境信息、每块屏、这台电脑的状态、改过的设置）、crashes.txt（最近 7 天最多 5 次闪退的摘要，加上系统「Application Error」
 // 事件里记的：没有托管异常的崩溃只有那里看得到）。不带 crash-*.log 原文：最后一行是异常原话，可能有路径和用户的字。
 // 文件里的标题写英文：给开发者看的，不翻。这里只拼字、读事件、写 zip（只碰传进来的文件夹），配单测 DiagnosticsPackageTests；
@@ -145,10 +146,15 @@ public static class DiagnosticsPackage
             return;
         }
 
-        using (source)
+        // 升级那天新旧两种行在同一个文件里，只能一行一行筛
+        using var reader = new StreamReader(source);
+        using var writer = new StreamWriter(zip.CreateEntry(entryName).Open());
+        while (reader.ReadLine() is { } line)
         {
-            using var entry = zip.CreateEntry(entryName).Open();
-            source.CopyTo(entry);
+            if (LogLine.IsCurrent(line))
+            {
+                writer.WriteLine(line);
+            }
         }
     }
 

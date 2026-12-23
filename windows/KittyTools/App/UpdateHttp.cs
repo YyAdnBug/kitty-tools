@@ -20,8 +20,11 @@ internal static class UpdateHttp
 
     private const int MaxRedirects = 5;
 
-    private static readonly TimeSpan FeedTimeout = TimeSpan.FromSeconds(12);
-    private static readonly TimeSpan DownloadTimeout = TimeSpan.FromMinutes(10);
+    /// <summary>发布列表、清单、签名、.sha256：连同正文 15 秒没回完就算这个站不通（mac Updater.fetch 也是 15 秒）。</summary>
+    private static readonly TimeSpan FeedTimeout = TimeSpan.FromSeconds(15);
+
+    /// <summary>更新包：只管到响应头；正文 60 秒没来数据就断在 Core UpdateDownload（mac URLSession 的默认超时也是 60 秒）。</summary>
+    private static readonly TimeSpan DownloadTimeout = TimeSpan.FromSeconds(60);
 
     /// <summary>这一轮允不允许测试用的地址（Debug 或 --update-test）。</summary>
     public static bool TestMode { get; } =
@@ -37,7 +40,7 @@ internal static class UpdateHttp
         }
 
         using var client = NewClient(FeedTimeout);
-        using var response = await SendAsync(client, feed, cancellationToken);
+        using var response = await SendAsync(client, feed, HttpCompletionOption.ResponseContentRead, cancellationToken);
         return await response.Content.ReadAsStringAsync(cancellationToken);
     }
 
@@ -51,7 +54,7 @@ internal static class UpdateHttp
         }
 
         using var client = NewClient(FeedTimeout);
-        using var response = await SendAsync(client, url, cancellationToken);
+        using var response = await SendAsync(client, url, HttpCompletionOption.ResponseContentRead, cancellationToken);
         return await response.Content.ReadAsStringAsync(cancellationToken);
     }
 
@@ -65,28 +68,32 @@ internal static class UpdateHttp
         }
 
         using var client = NewClient(FeedTimeout);
-        using var response = await SendAsync(client, url, cancellationToken);
+        using var response = await SendAsync(client, url, HttpCompletionOption.ResponseContentRead, cancellationToken);
         return await response.Content.ReadAsByteArrayAsync(cancellationToken);
     }
 
     /// <summary>
     /// 先从 <paramref name="url"/> 下，没下成（取消除外）再从另一个站上的同名文件下（GitHub ↔ GitCode，UpdateTrust.Mirror，
     /// PLAN-gitcode）。只给 zip 用：zip 核的是清单里的 sha256，从哪个站下都一样；.sha256 不换站。
+    /// mirrorFirst：两个站反过来试（上次下着自己取消了，多半是这个站慢，mac sources(of:flipped:)）。
     /// </summary>
     public static async Task DownloadWithMirrorAsync(
         string url,
         string path,
         Action<long, long?>? progress,
-        CancellationToken cancellationToken = default)
+        bool mirrorFirst,
+        CancellationToken cancellationToken)
     {
+        var mirror = UpdateTrust.Mirror(url);
+        var (first, second) = mirrorFirst && mirror is not null ? (mirror, url) : (url, mirror);
         try
         {
-            await DownloadAsync(url, path, progress, cancellationToken);
+            await DownloadAsync(first, path, progress, cancellationToken);
         }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && UpdateTrust.Mirror(url) is not null)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && second is not null)
         {
             Log.Info($"update.download-mirror {ex.GetType().Name}");
-            await DownloadAsync(UpdateTrust.Mirror(url)!, path, progress, cancellationToken);
+            await DownloadAsync(second, path, progress, cancellationToken);
         }
     }
 
@@ -110,7 +117,7 @@ internal static class UpdateHttp
         }
 
         using var client = NewClient(DownloadTimeout);
-        using var response = await SendAsync(client, url, cancellationToken);
+        using var response = await SendAsync(client, url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         var total = response.Content.Headers.ContentLength;
         await UpdateDownload.WriteAsync(
             path,
@@ -157,15 +164,17 @@ internal static class UpdateHttp
         return client;
     }
 
+    /// <summary>发出去、自己跟跳转。completion：小文件连正文一起等（HttpClient.Timeout 就管得到正文），更新包只等到响应头。</summary>
     private static async Task<HttpResponseMessage> SendAsync(
         HttpClient client,
         string url,
+        HttpCompletionOption completion,
         CancellationToken cancellationToken)
     {
         var current = url;
         for (var hop = 0; hop <= MaxRedirects; hop++)
         {
-            var response = await client.GetAsync(current, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            var response = await client.GetAsync(current, completion, cancellationToken);
             if (IsRedirect(response.StatusCode))
             {
                 var location = response.Headers.Location;
@@ -182,22 +191,13 @@ internal static class UpdateHttp
                 continue;
             }
 
-            // PLAN-v18 L12 ①：403 / 429 是限流（没登录的 API 每个 IP 每小时 60 次），单独认出来，界面上说清楚、指到发布页。
-            if (UpdateManifest.IsRateLimited((int)response.StatusCode))
-            {
-                response.Dispose();
-                throw new UpdateRateLimitedException();
-            }
-
+            // 状态码不对的抛 HttpRequestException（带 StatusCode）：403 / 429 是限流，界面上怎么说见 Core UpdateFailure.CheckReason（PLAN-v18 L12 ①）
             response.EnsureSuccessStatusCode();
             return response;
         }
 
         throw new HttpRequestException("too-many-redirects");
     }
-
-    /// <summary>GitHub 回了 403 / 429。</summary>
-    internal sealed class UpdateRateLimitedException() : HttpRequestException("update-rate-limited");
 
     private static bool IsRedirect(HttpStatusCode status)
         => status is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther

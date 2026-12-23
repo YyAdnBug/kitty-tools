@@ -140,6 +140,11 @@ public sealed class LogLineTests
     {
         Assert.AreEqual("screenshot", LogAreas.Of("scroll.begin mode=auto"));
         Assert.AreEqual("update", LogAreas.Of("update.found"));
+        // 归哪个功能同 mac：粘贴到哪个程序归「通用」、便签的备份和恢复归「存储」、剪贴板后台识字归「剪贴板」
+        Assert.AreEqual(LogAreas.App, LogAreas.Of("paste.sent ok=True"));
+        Assert.AreEqual(LogAreas.Of("backup.made"), LogAreas.Of("backup.notes-failed"));
+        Assert.AreEqual("storage", LogAreas.Of("recovery.notes-newer version=9"));
+        Assert.AreEqual("clipboard", LogAreas.Of("clipboard.ocr-done"));
         Assert.AreEqual(LogAreas.Probe, LogAreas.Of("something-probe done"));
         Assert.AreEqual(LogAreas.App, LogAreas.Of("还没登记的话"));
         Assert.IsNull(LogAreas.Find("no-such-prefix"));

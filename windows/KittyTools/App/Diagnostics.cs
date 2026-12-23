@@ -44,7 +44,6 @@ internal static class Diagnostics
         var now = DateTime.Now;
         var name = DiagnosticsPackage.BaseName(now);
         var more = state
-            .Append($"microphone={ShellLog.YesNo(SettingsWindow.MicrophoneAllowed())}")
             .Append($"windows-search={SearchIndexStatus.Get().Service}")
             .ToList();
         var environment = DiagnosticsPackage.Environment(info, screens, more, settings);

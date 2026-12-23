@@ -12,7 +12,7 @@ public static class UpdateNotes
     /// <summary>摘要最多显示多少个字（关于页两行、悬停提示；提示上另截到 NoticeColumns）。</summary>
     public const int MaxNotes = 160;
 
-    /// <summary>提示上那句摘要最宽多少个半角字宽（约两行：后面还要放得下「Kitty Tools x 已发布」那句）。</summary>
+    /// <summary>提示上那句摘要最宽多少个半角字宽（约两行：后面还要放得下「右键托盘图标，选「更新到 x」」那句）。</summary>
     public const int NoticeColumns = 100;
 
     /// <summary>

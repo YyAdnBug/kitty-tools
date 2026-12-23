@@ -15,14 +15,14 @@ public static class LogAreas
     [
         (App, "app settings tray overlay home notice notice-buttons theme motion acrylic transparent-backdrop footer ticker hidden wndproc xaml l10n " +
               "crash instance autostart shortcut setup uninstall idle foreground elev escape keys screen-reader onboarding whats-new changelog demo " +
-              "peekcat dpi comet cred history shell ports clip window windows panel shadow features log screens system diagnostics"),
+              "peekcat dpi comet cred history shell ports clip window windows panel shadow features log screens system diagnostics paste"),
         ("hotkeys", "hotkey hotkeys mouse-buttons"),
         ("storage", "backup archive recovery db"),
         ("sync", "sync settings-sync"),
         ("update", "update"),
         ("links", "links"),
         ("island", "nowplaying island capsule shelf"),
-        ("clipboard", "clipboard paste paste-queue palette linkpreview winv"),
+        ("clipboard", "clipboard paste-queue palette linkpreview winv"),
         ("snippets", "snippet-typing"),
         ("launcher", "launcher files everything script"),
         ("translate", "translate selection lang speech serviceicon"),

@@ -2,7 +2,9 @@
 // PLAN-v58，mac Updater.start）；有新版只轻提示一次（每个版本一次），托盘「检查更新」变成「更新到 x.y.z」。
 // PLAN-v11 F7（mac X11）：能「跳过这个版本」（托盘、主界面、启动器底栏不再挂着，更新的版本出来照常）；
 // 开着「后台下好、退出时安装」时，发现新版本就在后台下好（AutoUpdater.PrepareInBackgroundAsync），退出时装上。
-// 每日检查跑在线程池上，所以检查的后半段（改设置、通知、改托盘）一律回 UI 线程（第二版 §2 第 1 条）。
+// 检查从头到尾只在 UI 线程上起、落（定时器在线程池上，先切回来）：改设置、提示、托盘都要 UI 线程，留在线程池上全部热键会失效（第二版 §2
+// 第 1 条）；联网、解清单、验签在线程池上跑。检查到哪一步全 App 一份（State，mac Updater.state）：关于页照它画，托盘、定时、页上查的都算；
+// 一次只查一回，查着的时候托盘又点了「检查更新…」就等这一次的结果。
 // PLAN-v18 L12（mac c006ea04，issue #12）：先读固定预发布 release 上的更新清单 windows-update.json（Core UpdateManifest，不走 API、
 // 不占次数），读不到（还没传、网络问题、解不出来）再读 API 的发布列表；API 回 403 / 429 时说「GitHub 限流了」、指到发布页。
 // GitCode 国内分发（PLAN-gitcode.md）：国内打不开 GitHub。GitHub 和 GitCode 的清单一起问，头一份到了再等另一份至多 2 秒、取新的（FirstManifestAsync）；
@@ -65,10 +67,11 @@ internal static class UpdateService
 
         SettingsService.Current.UpdateSkippedVersion = version;
         SettingsService.Save();
-        // 后台已经下好的这一版也不留了：退出时不会装它，留着只占地方、关于页还会写「已下好」。
-        AutoUpdater.DiscardReady(version);
         Log.Info($"update.skip version={version}");
-        Notify();
+        // 后台正下着的、下好的这一版都不要了：退出时不会装它，留着只占地方、关于页还会写「已下好」；屏上那条「有新版本」也收起
+        AutoUpdater.StopPreparing();
+        NoticeHost.HideIfShowing(T("有新版本 {0}", version));
+        NotifyChanged();
     }
 
     /// <summary>关于页「已跳过新版本 x」后面的「取消跳过」（mac Updater.unskip）：托盘、主界面、启动器底栏重新挂「更新到 x」，开着「退出时安装」的接着在后台下。</summary>
@@ -78,7 +81,7 @@ internal static class UpdateService
         SettingsService.Save();
         Log.Info("update.unskip");
         _ = AutoUpdater.PrepareInBackgroundAsync();
-        Notify();
+        NotifyChanged();
     }
 
     /// <summary>上一次用上的清单所在的站：0 还没读过 update-site，1 GitHub，2 GitCode（线程池、UI 线程都读写，整数一次写完）。</summary>
@@ -136,11 +139,23 @@ internal static class UpdateService
     /// <summary>本地假发布列表（KITTY_UPDATE_FEED）：验证每日检查会走线程池那条路。</summary>
     public static bool UsingLocalFeed { get; private set; }
 
-    /// <summary>上一次检查没成（网络不通、发布列表读不出来）：设置 › 关于 把结果写在页上，不另弹提示（同 mac）。</summary>
-    public static bool LastCheckFailed { get; private set; }
+    /// <summary>检查更新到哪一步（mac Updater.State 里没有新版本的那几种；有新版本看 Available，正在装看 AutoUpdater.IsBusy）。</summary>
+    public enum CheckState
+    {
+        Idle,
+        Checking,
+        UpToDate,
+        Failed,
+    }
 
-    /// <summary>上一次没成是因为 GitHub 限流（403 / 429）。</summary>
-    public static bool LastCheckRateLimited { get; private set; }
+    /// <summary>检查更新到哪一步：全 App 一份，关于页照它画；变了发 Changed。</summary>
+    public static CheckState State { get; private set; }
+
+    /// <summary>State 是 Failed 时为什么（Core UpdateFailure.CheckReason）。</summary>
+    public static string? LastCheckError { get; private set; }
+
+    /// <summary>正查着的时候托盘 / 启动器又点了「检查更新…」：这一次的结果用提示说（mac menuWaiting）。</summary>
+    private static bool _menuWaiting;
 
     /// <summary>这台电脑的架构在资产名里的写法。</summary>
     private static string Architecture => System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture switch
@@ -171,17 +186,38 @@ internal static class UpdateService
         if (last == 0 ||
             Environment.TickCount64 - last >= UpdateReleases.Interval(SettingsService.Current.UpdateEarlyAccess).TotalMilliseconds)
         {
-            _ = CheckAsync(userInitiated: false);
+            _dispatcher?.TryEnqueue(() => _ = CheckAsync(userInitiated: false));
         }
     }
 
     /// <summary>
-    /// 查一次。userInitiated：托盘、启动器里点的，结果都用提示说；fromPage：关于页点的，结果写在页上、不弹提示（mac Trigger.page）；
-    /// 都不是 = 定时的，只在发现新版本时提示、每个版本一次。
+    /// 查一次（只在 UI 线程上调）。userInitiated：托盘、启动器里点的，结果都用提示说；fromPage：关于页点的，结果写在页上、不弹提示
+    /// （mac Trigger.page）；都不是 = 定时的，只在发现新版本时提示、每个版本一次。正在装的不查（托盘点的把进度再亮一次）；
+    /// 已经有一次在路上的不另起。
     /// </summary>
     public static async Task CheckAsync(bool userInitiated, bool fromPage = false)
     {
+        if (AutoUpdater.IsBusy)
+        {
+            if (userInitiated)
+            {
+                await AutoUpdater.StartAsync();
+            }
+
+            return;
+        }
+
+        if (State == CheckState.Checking)
+        {
+            _menuWaiting |= userInitiated;
+            return;
+        }
+
+        var previous = State;
+        SetState(CheckState.Checking);
         var trigger = userInitiated ? "menu" : fromPage ? "page" : "schedule";
+        UpdateFound? found = null;
+        string? error = null;
         try
         {
             var feed = Environment.GetEnvironmentVariable("KITTY_UPDATE_FEED");
@@ -196,7 +232,7 @@ internal static class UpdateService
             var manifestUrl = ManifestUrl("KITTY_UPDATE_MANIFEST", UpdateManifest.Url);
             var betaUrl = ManifestUrl("KITTY_UPDATE_BETA", UpdateManifest.BetaUrl);
             var list = string.IsNullOrWhiteSpace(feed) ? DefaultFeed : feed;
-            var (found, early) = await UpdateReleases.SettledAsync(
+            var (latest, early) = await Task.Run(() => UpdateReleases.SettledAsync(
                 () => SettingsService.Current.UpdateEarlyAccess,
                 earlyAccess => UpdateReleases.LatestAsync(
                     earlyAccess,
@@ -210,32 +246,54 @@ internal static class UpdateService
                         : ReadManifestAsync(betaUrl, signed: false, CancellationToken.None, beta: true),
                     () => UpdateHttp.GetFeedAsync(list),
                     Architecture,
-                    AllowedAsset));
+                    AllowedAsset)));
             Volatile.Write(ref _checkedAt, Environment.TickCount64);
-            var newer = found is not null && UpdateReleases.IsNewer(found, FeedbackInfo.App);
+            var newer = latest is not null && UpdateReleases.IsNewer(latest, FeedbackInfo.App);
             // 日志可记 Name：哪一版（版本号，测试版带构建号）
-            Log.Info($"update.check trigger={trigger} newer={newer} version={found?.Name ?? "none"} running={CurrentVersion()} " +
-                     $"source={(found?.FromManifest == true ? "manifest" : "api")} early={early} prerelease={found?.Prerelease == true} " +
+            Log.Info($"update.check trigger={trigger} newer={newer} version={latest?.Name ?? "none"} running={CurrentVersion()} " +
+                     $"source={(latest?.FromManifest == true ? "manifest" : "api")} early={early} prerelease={latest?.Prerelease == true} " +
                      $"localFeed={UsingLocalFeed} gitcode={FromGitCode}");
-            LastCheckFailed = false;
-            LastCheckRateLimited = false;
-            ApplyResult(newer ? found : null, userInitiated, fromPage);
+            found = newer ? latest : null;
         }
         catch (Exception ex)
         {
-            LastCheckFailed = true;
-            LastCheckRateLimited = ex is UpdateHttp.UpdateRateLimitedException;
             Log.Warn($"update.check-failed trigger={trigger} {ex.GetType().Name}");
-            if (userInitiated && LastCheckRateLimited)
-            {
-                NotifyUser(T("检查更新失败"), T(UpdateManifest.RateLimitedText), NoticeTone.Error,
-                    new NoticeAction(T("打开发布页"), OpenReleasesPage));
-            }
-            else if (userInitiated)
-            {
-                NotifyUser(T("检查更新失败"), T("网络不通或 GitHub 暂时打不开"), NoticeTone.Error);
-            }
+            error = UpdateFailure.CheckReason(ex);
         }
+
+        var tell = userInitiated || _menuWaiting;
+        _menuWaiting = false;
+        if (AutoUpdater.IsBusy)
+        {
+            // 查着的时候点了「更新到 x」（入口在复查期间留着）：已经在装了，这次的结果不要（mac）
+            SetState(CheckState.Idle);
+            return;
+        }
+
+        if (error is null)
+        {
+            ApplyResult(found, tell, fromPage);
+            return;
+        }
+
+        // 已经发现的新版本不因为这次没查成就丢掉；定时的没查成不在关于页报错（没人点过），以前报的也收掉（同 mac）
+        SetState(
+            Available is not null ? CheckState.Idle
+            : userInitiated || fromPage ? CheckState.Failed
+            : previous == CheckState.Failed ? CheckState.Idle : previous,
+            error);
+        if (tell)
+        {
+            NoticeHost.Show(T("检查更新失败"), error, NoticeTone.Error,
+                new NoticeAction(T("重试"), () => _ = CheckAsync(userInitiated: true)));
+        }
+    }
+
+    private static void SetState(CheckState state, string? error = null)
+    {
+        State = state;
+        LastCheckError = error;
+        NotifyChanged();
     }
 
     /// <summary>清单从哪读：测试时能用环境变量换成本地文件；用着本地假发布列表、又没给清单的不读（null）。</summary>
@@ -317,49 +375,42 @@ internal static class UpdateService
         }
     }
 
-    /// <summary>
-    /// 检查出来的结果只在 UI 线程落地：改设置、轻提示、托盘菜单文本都要 UI 线程；
-    /// 这一步以前留在线程池上，第一次真的发现新版本时全部热键会失效（第二版 §2 第 1 条）。
-    /// found：比正在跑的新的那一版，没有是 null。
-    /// </summary>
-    private static void ApplyResult(UpdateFound? found, bool userInitiated, bool fromPage)
+    /// <summary>查成了：记下、该提示的提示、该在后台下的下起来。found：比正在跑的新的那一版，没有是 null；tell：托盘、启动器在等结果。</summary>
+    private static void ApplyResult(UpdateFound? found, bool tell, bool fromPage)
     {
-        if (_dispatcher is { } dispatcher && !dispatcher.HasThreadAccess)
-        {
-            dispatcher.TryEnqueue(() => ApplyResult(found, userInitiated, fromPage));
-            return;
-        }
-
         // 查完落地这一刻抢先体验又关了（SettledAsync 之后、回到 UI 线程之前拨的）：测试版当没有
         Available = found is not null && UpdateReleases.Counts(found.Prerelease, SettingsService.Current.UpdateEarlyAccess) ? found : null;
-        Notify();
         var version = AvailableVersion;
+        // 上次没装上的原因只留到下一次查成（mac：可能是几天前的事，磁盘早腾出来了）；后台正下着的、下好的不是这一版（又出了新的、撤了）就不要了
+        AutoUpdater.LastFailure = null;
+        AutoUpdater.StopPreparing(keep: version);
+        SetState(version is null ? CheckState.UpToDate : CheckState.Idle);
         var skipped = version is not null && version == SettingsService.Current.UpdateSkippedVersion;
         // 定时检查每个版本只提示一次、跳过的不提；自己点「检查更新」每次都说（mac check(.menu) 同一个 availableDetail、同一组按钮）；
         // 关于页点的写在页上，不提示、也不算提示过
-        if (version is not null &&
-            (userInitiated || (!fromPage && !skipped && SettingsService.Current.NotifiedUpdateVersion != version)))
+        if (version is not null && (tell || (!fromPage && !skipped && SettingsService.Current.NotifiedUpdateVersion != version)))
         {
             SettingsService.Current.NotifiedUpdateVersion = version;
             SettingsService.Save();
-            // 摘要在前（PLAN-v45 R243，mac availableDetail）：先说改了什么，再接着那句；跳过了的只说怎么取消跳过、不带摘要（摘要不能把「怎么办」挤掉）
-            var detail = skipped
+            // 摘要在前（PLAN-v45 R243，mac availableDetail）：先说改了什么，再说以后到哪里更新；跳过了的只说怎么取消跳过、换不了原地的只写原因
+            // （按钮是「打开发布页」），都不带摘要：不能把「怎么办」挤掉
+            var obstacle = AutoUpdater.Obstacle;
+            var detail = obstacle ?? (skipped
                 ? T("已跳过这个版本，到 设置 › 关于 里能取消跳过")
-                : UpdateNotes.Detail(AvailableNotes, T("Kitty Tools {0} 已发布", version));
-            var update = new NoticeAction(T("更新"), () => _ = AutoUpdater.StartAsync());
-            NotifyUser(T("有新版本"), detail, NoticeTone.Normal,
+                : UpdateNotes.Detail(AvailableNotes, T("右键托盘图标，选「更新到 {0}」", version)));
+            var update = obstacle is null
+                ? new NoticeAction(T("更新"), () => _ = AutoUpdater.StartAsync())
+                : new NoticeAction(T("打开发布页"), OpenAvailable, Opens: true);
+            NoticeHost.Show(T("有新版本 {0}", version), detail, NoticeTone.Normal,
                 skipped ? new[] { update } : new[] { update, new NoticeAction(T("跳过这个版本"), SkipAvailable) });
         }
-        else if (userInitiated && version is null)
+        else if (tell && version is null)
         {
-            NotifyUser(T("已是最新版本"), T("当前 {0}", CurrentVersion()), NoticeTone.Normal);
+            NoticeHost.Show(T("已是最新版本"), T("当前 {0}", CurrentVersion()), NoticeTone.Normal);
         }
 
-        // 后台下好、退出时装（PLAN-v11 F7）：跳过的不下；设置关着、装在没有写权限的目录时 AutoUpdater 自己不做。
-        if (version is not null && !skipped)
-        {
-            _ = AutoUpdater.PrepareInBackgroundAsync();
-        }
+        // 后台下好、退出时装（PLAN-v11 F7）：跳过的、设置关着的、装在没有写权限的目录的 AutoUpdater 自己不做。
+        _ = AutoUpdater.PrepareInBackgroundAsync();
 
         // 手测自动更新用：KITTY_UPDATE_APPLY=1 时直接走下载 / 校验 / 替换（假发布列表配本地 zip）。
         // 和测试用的发布列表一样，只在 Debug 或 --update-test 下认（R1）。
@@ -391,15 +442,12 @@ internal static class UpdateService
     /// </summary>
     public static void EarlyAccessChanged(bool on)
     {
-        if (!on)
+        if (!on && Available is { Prerelease: true })
         {
-            AutoUpdater.DropPrerelease();
-            if (Available is { Prerelease: true })
-            {
-                Log.Info($"update.prerelease-dropped version={AvailableVersion}");
-                Available = null;
-                Notify();
-            }
+            Log.Info($"update.prerelease-dropped version={AvailableVersion}");
+            Available = null;
+            AutoUpdater.StopPreparing();
+            NotifyChanged();
         }
 
         if (SettingsService.Current.AutoCheckUpdates)
@@ -408,10 +456,12 @@ internal static class UpdateService
         }
     }
 
+    /// <summary>发现的那一版的发布页；手上没有了（正装着的时候关了抢先体验、又没装上）就开发布页的首页。</summary>
     public static void OpenAvailable()
     {
         if (Available?.Page is not { } page)
         {
+            OpenReleasesPage();
             return;
         }
 
@@ -428,22 +478,8 @@ internal static class UpdateService
         }
     }
 
-    private static void NotifyUser(string title, string detail, NoticeTone tone, params NoticeAction[] actions)
-    {
-        if (_dispatcher is null || _dispatcher.HasThreadAccess)
-        {
-            NoticeHost.Show(title, detail, tone, actions);
-        }
-        else
-        {
-            _dispatcher.TryEnqueue(() => NoticeHost.Show(title, detail, tone, actions));
-        }
-    }
-
-    /// <summary>下载开始 / 结束时 AutoUpdater 调：开着的关于页跟着换成进度 + 「取消」或回到「有新版本」。</summary>
-    internal static void NotifyChanged() => Notify();
-
-    private static void Notify()
+    /// <summary>检查、下载、安装走到下一步了：开着的关于页、主界面跟着换。</summary>
+    internal static void NotifyChanged()
     {
         if (_dispatcher is null)
         {

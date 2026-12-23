@@ -334,7 +334,7 @@ internal sealed unsafe class OverlayWindow : Window
             AppWindow.Hide();
             // 所有面板都收起两分钟后回收可以重建的缓存（第二版 §4.2）。
             IdleReclaimer.Schedule();
-            Log.Info($"overlay.hide restore={restoreForeground}");
+            Log.Info($"overlay.hide kind={_kind} restore={restoreForeground}");
             if (restoreForeground && _previousForeground != default)
             {
                 Foreground.Restore(_previousForeground);

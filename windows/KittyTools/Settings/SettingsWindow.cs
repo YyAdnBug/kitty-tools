@@ -5279,13 +5279,11 @@ internal sealed partial class SettingsWindow : Window
     private static bool IsDown(VirtualKey key)
         => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
 
-    private const string ReleasesPage = "https://github.com/YyAdnBug/kitty-tools/releases";
-
-    /// <summary>关于页的检查状态：idle / checking / latest / failed（有新版本、正在更新从 UpdateService / AutoUpdater 读）。</summary>
-    private string _updateState = "idle";
-
     /// <summary>关于页那一行更新状态（原地换，不重画整页）。</summary>
     private Border? _updateRow;
+
+    /// <summary>那一行画的是哪种状态：换了一种才淡入（mac .animation(value: updater.state)），录制开始 / 结束这类原样重画的不闪。</summary>
+    private (bool Updating, UpdateService.CheckState State, string? Available, string? Offered) _updateRowState;
 
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _updateTicker;
 
@@ -5294,16 +5292,18 @@ internal sealed partial class SettingsWindow : Window
 
     private TextBlock? _updateProgressText;
 
+    /// <summary>那一行的「取消」：下完了在装的那一两秒不能停，收起来。</summary>
+    private HyperlinkButton? _updateCancel;
+
     /// <summary>
-    /// 设置 › 关于（照 mac AboutTab 的品牌页，没有页头）：128 的 App 图标 + 字标 + 品牌粉版本胶囊 + 更新状态一行 +「自动检查更新」+
-    /// 「打开发布页」，下面是更新日志时间线（当前版本品牌粉圆点）。在这里点的检查结果、更新进度写在页上（同 mac）。
+    /// 设置 › 关于（照 mac AboutTab 的品牌页，没有页头）：128 的 App 图标 + 字标 + 强调色版本胶囊 + 更新状态一行 +「自动检查更新」+
+    /// 「打开发布页」，下面是更新日志时间线（当前版本强调色圆点）。在这里点的检查结果、更新进度写在页上（同 mac）。
     /// 没有 mac 的「未来计划」（PLAN-v9 G4 定了不做，MAC-DIFF.md）。
     /// </summary>
     private void BuildAbout()
     {
         var version = typeof(SettingsWindow).Assembly.GetName().Version?.ToString(3) ?? "0.1.0";
         var dark = Theme.EffectiveTheme == ElementTheme.Dark;
-        var ink = new SolidColorBrush(dark ? Theme.BrandPink : Theme.BrandPinkDeep);
         var hero = new StackPanel { Spacing = 12, Padding = new Thickness(0, 36, 0, 24) };
         var icon = AppIconImage(128);
         AutomationProperties.SetAccessibilityView(icon, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Content);
@@ -5312,7 +5312,7 @@ internal sealed partial class SettingsWindow : Window
         hero.Children.Add(new TextBlock
         {
             Text = "Kitty Tools",
-            FontSize = 26,
+            FontSize = Theme.Size.Figure,
             FontWeight = Microsoft.UI.Text.FontWeights.Bold,
             HorizontalAlignment = HorizontalAlignment.Center,
         });
@@ -5327,14 +5327,16 @@ internal sealed partial class SettingsWindow : Window
             {
                 // 测试版带着构建号（PLAN-v58；更新日志那条时间线照旧按三段的版本号认「这一版」）
                 Text = T("版本 {0}", UpdateService.CurrentVersion()),
-                FontSize = 12,
+                FontSize = Theme.Size.Body,
                 FontWeight = Microsoft.UI.Text.FontWeights.Medium,
                 Foreground = new SolidColorBrush(Theme.AccentTextColor),
                 IsTextSelectionEnabled = true,
             },
         });
         _updateRow = new Border { HorizontalAlignment = HorizontalAlignment.Center, MinHeight = 24, Child = UpdateRow() };  // mac AboutTab 定高 24
-        hero.Children.Add(_updateRow);
+        // 更新那一行（连摘要、原因）和三个勾选框一组，中间隔 8（mac updateRow）
+        var updates = new StackPanel { Spacing = 8, Children = { _updateRow } };
+        hero.Children.Add(updates);
         var autoCheck = new CheckBox
         {
             Content = T("自动检查更新"),
@@ -5356,6 +5358,11 @@ internal sealed partial class SettingsWindow : Window
             {
                 _ = AutoUpdater.PrepareInBackgroundAsync();
             }
+            else
+            {
+                AutoUpdater.StopPreparing();
+                RefreshUpdateRow();
+            }
         };
         autoCheck.Click += (_, _) =>
         {
@@ -5364,7 +5371,7 @@ internal sealed partial class SettingsWindow : Window
         };
         // 三个勾选框一列左对齐、整列居中（mac AboutTab）
         var checksColumn = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
-        hero.Children.Add(checksColumn);
+        updates.Children.Add(checksColumn);
         checksColumn.Children.Add(Anchor("about.autoCheck", autoCheck));
         checksColumn.Children.Add(Anchor("about.installOnQuit", installOnQuit));
         // 抢先体验 = 测试版频道（PLAN-v58，mac 4c62bfb9）：也收测试版。拨了之后的收起、重查在 UpdateService.EarlyAccessChanged
@@ -5393,7 +5400,7 @@ internal sealed partial class SettingsWindow : Window
         checksColumn.Children.Add(Anchor("about.earlyAccess", earlyAccess));
         var links = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, HorizontalAlignment = HorizontalAlignment.Center };
         var releases = new HyperlinkButton { Content = T("打开发布页") };
-        releases.Click += (_, _) => LauncherOpeners.Start(ReleasesPage);
+        releases.Click += (_, _) => UpdateService.OpenReleasesPage();
         links.Children.Add(releases);
         // PLAN-v9 G4：重看欢迎引导（三屏的那个对话框，「登录时自动打开」跟着现在的状态）。
         var welcome = new HyperlinkButton { Content = T("重看欢迎引导") };
@@ -5420,6 +5427,7 @@ internal sealed partial class SettingsWindow : Window
             }
         };
         links.Children.Add(copyEnvironment);
+        PlainLinks(links);
         hero.Children.Add(links);
         hero.Children.Add(LogLinks());
 
@@ -5433,14 +5441,14 @@ internal sealed partial class SettingsWindow : Window
         wash.GradientStops.Add(new GradientStop { Color = cream, Offset = 0 });
         wash.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0, cream.R, cream.G, cream.B), Offset = 1 });
         _content.Children.Add(new Border { CornerRadius = new CornerRadius(8), Background = wash, Child = hero });
-        _content.Children.Add(ChangelogBlock(version, ink));
+        _content.Children.Add(ChangelogBlock(version));
 
         // 素材出处（mac emojiCredit）：MIT 许可要求随包带着许可全文，点「许可」用记事本打开随包那份。
         var credit = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(0, 12, 0, 0) };
         credit.Children.Add(new TextBlock
         {
             Text = T("状态屏的动画表情来自 Microsoft Fluent Emoji（MIT 许可）"),
-            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
+            FontSize = Theme.Size.Caption,
             Foreground = Theme.SecondaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         });
@@ -5454,7 +5462,7 @@ internal sealed partial class SettingsWindow : Window
         noteCredit.Children.Add(new TextBlock
         {
             Text = T("便签的交互参考了 Noty（MIT 许可）"),
-            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
+            FontSize = Theme.Size.Caption,
             Foreground = Theme.SecondaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         });
@@ -5465,7 +5473,6 @@ internal sealed partial class SettingsWindow : Window
         _content.Children.Add(noteCredit);
     }
 
-    /// <summary>版本胶囊下面那一行（mac updateRow）：强调色只给现在该点的「更新并重新打开」，其余是文字链接。</summary>
     /// <summary>
     /// 关于页的品牌大图标（mac BrandIcon）：点一下绕底边摇一摇（−9° / 8° / −5° / 2° / 0，约 0.6 s），悬停时跟着指针 3D 倾斜（最多 6°，
     /// 离开时回正）；系统关了动画效果时都不做。摇在外面那层（合成器的旋转，中心在底边），倾斜在图标自己身上（PlaneProjection 自带透视），
@@ -5541,8 +5548,13 @@ internal sealed partial class SettingsWindow : Window
         return holder;
     }
 
+    /// <summary>
+    /// 版本胶囊下面那一行（mac updateRow）：强调色只给现在该点的「更新并重新打开」，其余是文字链接。画的是全 App 那一份状态
+    /// （UpdateService.State、AutoUpdater）：托盘点的、定时查的也算，变了 UpdateService.Changed 叫这里重画。
+    /// </summary>
     private FrameworkElement UpdateRow()
     {
+        _updateRowState = (AutoUpdater.IsBusy, UpdateService.State, UpdateService.AvailableVersion, UpdateService.OfferedVersion);
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         TextBlock Text(string text, Brush? brush = null) => new()
         {
@@ -5559,32 +5571,37 @@ internal sealed partial class SettingsWindow : Window
             return link;
         }
 
+        // 结果写在页上，不弹提示（同 mac 关于页）
+        static void Check() => _ = UpdateService.CheckAsync(userInitiated: false, fromPage: true);
+
         _updateBar = null;
         _updateProgressText = null;
+        _updateCancel = null;
         if (AutoUpdater.IsBusy)
         {
             _updateBar = new ProgressBar { Width = 140, Maximum = 100, VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(_updateBar, T("更新进度"));
             _updateProgressText = Text("");
+            // 等宽数字：百分比一跳一跳时后面的字不跟着晃（mac monospacedDigit）
+            Microsoft.UI.Xaml.Documents.Typography.SetNumeralSpacing(_updateProgressText, FontNumeralSpacing.Tabular);
+            _updateCancel = Link(T("取消"), AutoUpdater.Cancel);
             UpdateProgressInPlace();
             row.Children.Add(_updateBar);
             row.Children.Add(_updateProgressText);
-            row.Children.Add(Link(T("取消"), () =>
-            {
-                AutoUpdater.Cancel();
-                RefreshUpdateRow();
-            }));
+            row.Children.Add(_updateCancel);
             StartUpdateTicker();
+        }
+        else if (UpdateService.State == UpdateService.CheckState.Checking)
+        {
+            row.Children.Add(new ProgressRing { Width = 16, Height = 16, IsActive = true, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(Text(T("正在检查更新…")));
         }
         else if (UpdateService.AvailableVersion is { } available &&
                  available == SettingsService.Current.UpdateSkippedVersion)
         {
             // 跳过了这一版（mac X11）：别处都不提了，这里写着、能取消跳过；没有更新按钮
             row.Children.Add(Text(T("已跳过新版本 {0}", available)));
-            row.Children.Add(Link(T("取消跳过"), () =>
-            {
-                UpdateService.UnskipAvailable();
-                RefreshUpdateRow();
-            }));
+            row.Children.Add(Link(T("取消跳过"), UpdateService.UnskipAvailable));
             row.Children.Add(Link(T("更新内容"), UpdateService.OpenAvailable));
         }
         else if (UpdateService.AvailableVersion is { } version)
@@ -5603,14 +5620,14 @@ internal sealed partial class SettingsWindow : Window
             };
             install.Click += (_, _) =>
             {
-                if (obstacle is not null)
+                if (obstacle is null)
+                {
+                    _ = AutoUpdater.StartAsync(fromPage: true);
+                }
+                else
                 {
                     UpdateService.OpenAvailable();
-                    return;
                 }
-
-                _ = AutoUpdater.StartAsync();
-                RefreshUpdateRow();
             };
             row.Children.Add(install);
             if (blocked)
@@ -5622,17 +5639,14 @@ internal sealed partial class SettingsWindow : Window
                 row.Children.Add(Link(T("更新内容"), UpdateService.OpenAvailable));
             }
 
-            row.Children.Add(Link(T("跳过这个版本"), () =>
-            {
-                UpdateService.SkipAvailable();
-                RefreshUpdateRow();
-            }));
+            row.Children.Add(Link(T("跳过这个版本"), UpdateService.SkipAvailable));
             // 下面另起几行（mac AboutTab 的顺序）：先是这一版改了什么（PLAN-v45 R243：清单里有摘要时，最多两行，放不下时悬停看全句），
-            // 再是原地换不了的原因（mac 版本胶囊下面那一句，多行、次要色）
+            // 再是原地换不了的原因（次要色）、或者上次没装上的原因（红字），多行写全
             var notes = UpdateService.AvailableNotes;
-            if (obstacle is not null || notes is not null)
+            var reason = obstacle ?? AutoUpdater.LastFailure;
+            if (reason is not null || notes is not null)
             {
-                var lines = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
+                var lines = new StackPanel { Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center };
                 lines.Children.Add(row);
                 if (notes is not null)
                 {
@@ -5645,18 +5659,18 @@ internal sealed partial class SettingsWindow : Window
                         TextAlignment = TextAlignment.Center,
                         MaxWidth = 520,
                         Foreground = Theme.SecondaryText(),
-                        FontSize = Theme.FontSize("Kitty.FontSize.Label"),
+                        FontSize = Theme.Size.Body,
                     };
                     ToolTipService.SetToolTip(summary, notes);
                     lines.Children.Add(summary);
                 }
 
-                if (obstacle is not null)
+                if (reason is not null)
                 {
                     lines.Children.Add(new TextBlock
                     {
-                        Text = obstacle,
-                        Foreground = Theme.SecondaryText(),
+                        Text = reason,
+                        Foreground = obstacle is null ? Theme.Critical() : Theme.SecondaryText(),
                         TextWrapping = TextWrapping.Wrap,
                         TextAlignment = TextAlignment.Center,
                         MaxWidth = 420,
@@ -5666,32 +5680,30 @@ internal sealed partial class SettingsWindow : Window
                 return lines;
             }
         }
+        else if (UpdateService.State == UpdateService.CheckState.UpToDate)
+        {
+            row.Children.Add(new FontIcon
+            {
+                Glyph = Glyphs.CheckCircle, FontSize = 14, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center,
+            });
+            row.Children.Add(Text(T("已是最新版本")));
+            row.Children.Add(Link(T("再查一次"), Check));
+        }
+        else if (UpdateService.State == UpdateService.CheckState.Failed)
+        {
+            // 话长（限流那句）就折行写全，悬停也看得到；两边留出页边（只给这一种，别的状态那一行不挤）
+            row.Margin = new Thickness(28, 0, 28, 0);
+            var failure = Text(T("检查更新失败：{0}", UpdateService.LastCheckError), Theme.Critical());
+            failure.TextWrapping = TextWrapping.Wrap;
+            failure.TextTrimming = TextTrimming.None;
+            failure.TextAlignment = TextAlignment.Center;
+            ToolTipService.SetToolTip(failure, failure.Text);
+            row.Children.Add(failure);
+            row.Children.Add(Link(T("重试"), Check));
+        }
         else
         {
-            switch (_updateState)
-            {
-                case "checking":
-                    row.Children.Add(new ProgressRing { Width = 16, Height = 16, IsActive = true, VerticalAlignment = VerticalAlignment.Center });
-                    row.Children.Add(Text(T("正在检查更新…")));
-                    break;
-                case "latest":
-                    row.Children.Add(new FontIcon { Glyph = "\uE73E", FontSize = 14, Foreground = Theme.Success(), VerticalAlignment = VerticalAlignment.Center });
-                    row.Children.Add(Text(T("已是最新版本")));
-                    row.Children.Add(Link(T("再查一次"), () => _ = CheckUpdatesFromPageAsync()));
-                    break;
-                case "failed" when UpdateService.LastCheckRateLimited:
-                    // PLAN-v18 L12 ①：限流时说清楚、指到发布页（同 mac 关于页那一行）
-                    row.Children.Add(Text(T(UpdateManifest.RateLimitedText), Theme.Critical()));
-                    row.Children.Add(Link(T("打开发布页"), UpdateService.OpenReleasesPage));
-                    break;
-                case "failed":
-                    row.Children.Add(Text(T("检查更新失败：网络不通或 GitHub 暂时打不开"), Theme.Critical()));
-                    row.Children.Add(Link(T("重试"), () => _ = CheckUpdatesFromPageAsync()));
-                    break;
-                default:
-                    row.Children.Add(Link(T("检查更新"), () => _ = CheckUpdatesFromPageAsync()));
-                    break;
-            }
+            row.Children.Add(Link(T("检查更新"), Check));
         }
 
         return row;
@@ -5699,24 +5711,18 @@ internal sealed partial class SettingsWindow : Window
 
     private void RefreshUpdateRow()
     {
-        if (!IsClosed && _currentPage == "about" && _updateRow is not null)
+        if (IsClosed || _currentPage != "about" || _updateRow is null)
         {
-            _updateRow.Child = UpdateRow();
+            return;
         }
-    }
 
-    private async Task CheckUpdatesFromPageAsync()
-    {
-        _updateState = "checking";
-        RefreshUpdateRow();
-        // 不弹「已是最新」那类提示：结果写在页上（同 mac 关于页）。
-        await UpdateService.CheckAsync(userInitiated: false, fromPage: true);
-        // 结果可能是排到 UI 线程上才落地的（UpdateService.ApplyResult）：排在它后面再读。
-        DispatcherQueue.TryEnqueue(() =>
+        var before = _updateRowState;
+        var row = UpdateRow();
+        _updateRow.Child = row;
+        if (_updateRowState != before && !Motion.Reduced)
         {
-            _updateState = UpdateService.LastCheckFailed ? "failed" : "latest";
-            RefreshUpdateRow();
-        });
+            Motion.FadeIn(row, 0.18);
+        }
     }
 
     /// <summary>正在下载更新时每半秒换一次那一行的百分比；离开关于页、下载完就停。</summary>
@@ -5774,15 +5780,19 @@ internal sealed partial class SettingsWindow : Window
             _updateBar.Value = percent;
         }
 
-        _updateProgressText.Text = AutoUpdater.ProgressMenuText ?? T("正在更新…");
+        _updateProgressText.Text = AutoUpdater.ProgressText;
+        if (_updateCancel is not null)
+        {
+            _updateCancel.Visibility = percent < 100 ? Visibility.Visible : Visibility.Collapsed;
+        }
     }
 
     /// <summary>
-    /// 更新日志时间线（mac ReleaseView）：左边竖线 + 圆点（当前版本品牌粉），右边一行标题（版本号、「当前版本」、日期、展开三角，整行能点）。
+    /// 更新日志时间线（mac ReleaseView）：左边竖线 + 圆点（当前版本强调色），右边一行标题（版本号、「当前版本」、日期、展开三角，整行能点）。
     /// PLAN-v16 G1（mac 02e74ee1）：只展开当前版本（changelog 里没有当前版本号就展开最新那条），别的折叠成一行——摘要截成一行夹在版本号和
     /// 日期中间，条目不排，点开才排；再点收起。读屏念「已展开 / 已折叠」。减弱动态效果时只换不淡。
     /// </summary>
-    private static UIElement ChangelogBlock(string currentVersion, Brush ink)
+    private static UIElement ChangelogBlock(string currentVersion)
     {
         try
         {
@@ -5797,7 +5807,7 @@ internal sealed partial class SettingsWindow : Window
             panel.Children.Add(new TextBlock
             {
                 Text = T("更新日志"),
-                FontSize = 15,
+                FontSize = Theme.Size.Body,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Margin = new Thickness(0, 0, 0, 12),
             });
@@ -5840,7 +5850,7 @@ internal sealed partial class SettingsWindow : Window
                     Height = 10,
                     CornerRadius = new CornerRadius(5),
                     Margin = new Thickness(0, 1, 0, 0),
-                    Background = current ? new SolidColorBrush(Theme.BrandPink) : Theme.TertiaryText(),
+                    Background = current ? new SolidColorBrush(Theme.AccentColor) : Theme.TertiaryText(),
                 };
                 Grid.SetRow(dot, 1);
                 rail.Children.Add(dot);
@@ -5860,7 +5870,7 @@ internal sealed partial class SettingsWindow : Window
                 head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
-                head.Children.Add(new TextBlock { Text = version, FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+                head.Children.Add(new TextBlock { Text = version, FontSize = Theme.Size.Body, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
                 if (current)
                 {
                     var badge = new Border
@@ -5868,8 +5878,8 @@ internal sealed partial class SettingsWindow : Window
                         CornerRadius = new CornerRadius(8),
                         Padding = new Thickness(6, 1, 6, 1),
                         VerticalAlignment = VerticalAlignment.Center,
-                        Background = new SolidColorBrush(Color.FromArgb(31, Theme.BrandPink.R, Theme.BrandPink.G, Theme.BrandPink.B)),
-                        Child = new TextBlock { Text = T("当前版本"), FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.Medium, Foreground = ink },
+                        Background = new SolidColorBrush(Color.FromArgb(31, Theme.AccentColor.R, Theme.AccentColor.G, Theme.AccentColor.B)),
+                        Child = new TextBlock { Text = T("当前版本"), FontSize = Theme.Size.Caption, FontWeight = Microsoft.UI.Text.FontWeights.Medium, Foreground = new SolidColorBrush(Theme.AccentTextColor) },
                     };
                     Grid.SetColumn(badge, 1);
                     head.Children.Add(badge);
@@ -5890,7 +5900,7 @@ internal sealed partial class SettingsWindow : Window
                 var when = new TextBlock
                 {
                     Text = date,
-                    FontSize = 12,
+                    FontSize = Theme.Size.Caption,
                     Foreground = Theme.SecondaryText(),
                     HorizontalAlignment = HorizontalAlignment.Right,
                     VerticalAlignment = VerticalAlignment.Center,
@@ -5903,9 +5913,12 @@ internal sealed partial class SettingsWindow : Window
                     FontSize = 11,
                     Foreground = Theme.SecondaryText(),
                     VerticalAlignment = VerticalAlignment.Center,
-                    RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5),
-                    RenderTransform = new RotateTransform { Angle = expanded ? 90 : 0 },
                 };
+                if (expanded)
+                {
+                    Motion.RotateTo(chevron, 90, MotionCurve.Instant);
+                }
+
                 Grid.SetColumn(chevron, 4);
                 head.Children.Add(chevron);
                 var toggle = new Button
@@ -5961,7 +5974,16 @@ internal sealed partial class SettingsWindow : Window
                             var tag = SettingsUi.TypeTag(type);
                             tag.Margin = new Thickness(0, 2, 0, 0);
                             change.Children.Add(tag);
-                            var changeText = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+                            var changeText = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+                            // 「范围　一句话」（mac ChangeRow）；0.6.0 及以前的条目没有范围
+                            var scope = Core.L10n.IsEnglish && Field(item, "scopeEn") is { Length: > 0 } scopeEnglish ? scopeEnglish : Field(item, "scope");
+                            if (scope.Length > 0)
+                            {
+                                changeText.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = scope, FontWeight = Microsoft.UI.Text.FontWeights.Medium });
+                                changeText.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "\u3000" });
+                            }
+
+                            changeText.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = text });
                             Grid.SetColumn(changeText, 1);
                             change.Children.Add(changeText);
                             details.Children.Add(change);
@@ -5985,7 +6007,7 @@ internal sealed partial class SettingsWindow : Window
 
                     details.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
                     oneLine.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
-                    ((RotateTransform)chevron.RenderTransform).Angle = expanded ? 90 : 0;
+                    Motion.RotateTo(chevron, expanded ? 90 : 0, MotionCurve.Settle);
                     body.Padding = new Thickness(0, 0, 0, expanded ? 22 : 12);
                     AutomationProperties.SetName(toggle, ChangelogRules.AccessibleName(version, date, current, expanded));
                     if (expanded && !Motion.Reduced)

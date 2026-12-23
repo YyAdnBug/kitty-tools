@@ -856,7 +856,7 @@ internal sealed class NoteCaptureWindow : Window
         }
         catch (Exception ex)
         {
-            Log.Warn($"notes.capture-draft-failed {ex.GetType().Name}");
+            Log.Error("notes.capture-draft-failed", ex);
         }
     }
 
