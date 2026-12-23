@@ -69,6 +69,8 @@ public static partial class L10nTable
         ("右键菜单和焦点框仍跟系统", "Context menus and focus rectangles still use the system color"),
         ("右键菜单、焦点框这些由系统绘制，仍使用系统强调色。", "Windows draws context menus and focus rectangles, so they keep the system accent color."),
         ("没能写入开机启动", "Couldn’t turn on start at login"),
+        ("需要在 设置 › 应用 › 启动 里打开 Kitty Tools", "Turn on Kitty Tools in Settings › Apps › Startup"),
+        ("打开启动设置", "Open Startup Settings"),
         ("注册表 Run 项写入失败", "Couldn’t write the Run entry in the registry"),
         ("已允许", "Allowed"),
         ("打开麦克风的隐私设置", "Open microphone privacy settings"),

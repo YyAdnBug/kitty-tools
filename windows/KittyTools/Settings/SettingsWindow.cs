@@ -42,6 +42,9 @@ internal sealed partial class SettingsWindow : Window
     private bool _firstRun;
     private bool? _microphoneAllowed;
 
+    /// <summary>通用页「登录时自动打开」画的是哪种（<see cref="LoginState"/>）：从 Windows 设置回来不一样了就重画。</summary>
+    private (bool On, bool Blocked) _login;
+
     // 功能关着时这一页变灰（mac gated(by:)）：从 _gateFrom 起加的都变灰、不接点击，_ungated 里的（清空、导出这类管数据的）除外。跟着这一页走（PageForm）。
     private Feature? _gateFeature
     {
@@ -363,9 +366,9 @@ internal sealed partial class SettingsWindow : Window
                 }
             }
 
-            // 从 Windows 设置里改了麦克风权限回来：通用 › 权限那一行跟上（mac 窗口变成 key 时刷新）。
-            var microphoneChanged = _active && _currentPage == "general" && _microphoneAllowed != MicrophoneAllowed();
-            if (_active && (_stale || microphoneChanged) && _recordingAction is null)
+            // 从 Windows 设置里改了麦克风权限、启动项回来：通用页那两行跟上（mac 窗口变成 key 时刷新）。
+            var systemChanged = _active && _currentPage == "general" && (_microphoneAllowed != MicrophoneAllowed() || _login != LoginState());
+            if (_active && (_stale || systemChanged) && _recordingAction is null)
             {
                 BuildPage(_currentPage);
             }
@@ -989,8 +992,9 @@ internal sealed partial class SettingsWindow : Window
     /// </summary>
     private void BuildGeneral()
     {
-        // 麦克风的权限每次建通用页（和它的子页）时现查；从 Windows 设置改了回来，Activated 里比这个值决定重不重建
+        // 麦克风的权限、启动项每次建通用页（和它的子页）时现查；从 Windows 设置改了回来，Activated 里比这两个值决定重不重建
         _microphoneAllowed = MicrophoneAllowed();
+        _login = LoginState();
         switch (_subpage)
         {
             case "features":
@@ -1107,20 +1111,32 @@ internal sealed partial class SettingsWindow : Window
             followsSystem ? T("跟随 设置 › 个性化 › 颜色 里的强调色") : T("右键菜单和焦点框仍跟系统"),
             AccentPicker(),
             info: followsSystem ? null : T("右键菜单、焦点框这些由系统绘制，仍使用系统强调色。"))));
+        // 系统的「启动」里把它关着时多一行，只有一句话和一颗按钮（mac 登录项要用户允许的那一行）
+        var openStartup = new Button { Content = T("打开启动设置"), VerticalAlignment = VerticalAlignment.Center };
+        openStartup.Click += (_, _) => LauncherOpeners.Start("ms-settings:startupapps");
+        var blocked = SettingsUi.Card(string.Empty, T("需要在 设置 › 应用 › 启动 里打开 Kitty Tools"), openStartup);
+        void ShowBlocked() => blocked.Visibility = _login is (true, true) ? Visibility.Visible : Visibility.Collapsed;
         // 看注册表里实际有没有（mac 看系统的登录项）：便携版引导里去掉勾、别处删了 Run 项时，记着的那个设置不准
         Anchor("general.login", AddToggle(T("登录时自动打开"), string.Empty,
-            Autostart.IsEnabled(),
+            _login.On,
             isOn =>
             {
                 if (!Autostart.Set(isOn))
                 {
                     NoticeHost.Show(T("没能写入开机启动"), T("注册表 Run 项写入失败"), NoticeTone.Error);
+                    // 开关回到实际的样子（mac 拨完现读一遍）
+                    BuildPage("general");
                     return;
                 }
 
                 SettingsService.Current.StartWithWindows = isOn;
                 SettingsService.Save();
+                _login = LoginState();
+                ShowBlocked();
+                Reveal(blocked);
             }));
+        ShowBlocked();
+        _content.Children.Add(blocked);
 
         BuildNoticeRows();
 
@@ -1160,6 +1176,9 @@ internal sealed partial class SettingsWindow : Window
     /// 关着就是用户在系统里关的，录屏、录音带不上声音，所以算。
     /// </summary>
     private int MissingPermissions() => _microphoneAllowed == false && Features.IsOn(Feature.Recording) ? 1 : 0;
+
+    /// <summary>「登录时自动打开」现在的样子：注册表里有没有、系统的「启动」里关没关着。</summary>
+    private static (bool On, bool Blocked) LoginState() => (Autostart.IsEnabled(), Autostart.IsBlocked());
 
     /// <summary>「权限 ›」行尾、子页页头那一句（mac permissionsValue）。</summary>
     private static string PermissionsValue(int missing) => missing == 0 ? T("都已允许") : T("缺 {0} 项", missing);
@@ -5617,7 +5636,7 @@ internal sealed partial class SettingsWindow : Window
                         TextAlignment = TextAlignment.Center,
                         MaxWidth = 520,
                         Foreground = Theme.SecondaryText(),
-                        FontSize = Theme.Size.Caption,
+                        FontSize = Theme.Size.Body,
                     };
                     ToolTipService.SetToolTip(summary, notes);
                     lines.Children.Add(summary);

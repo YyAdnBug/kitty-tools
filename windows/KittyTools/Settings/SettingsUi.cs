@@ -46,6 +46,8 @@ internal static class SettingsUi
         {
             Text = title,
             TextWrapping = TextWrapping.Wrap,
+            // 名字空着：只有一句说明的行（mac 登录项要用户允许的那一行）
+            Visibility = title.Length > 0 ? Visibility.Visible : Visibility.Collapsed,
         };
         if (tag is null)
         {
@@ -155,7 +157,7 @@ internal static class SettingsUi
             Clicks.AddOrUpdate(card, onClick);
         }
 
-        AutomationProperties.SetName(card, description.Length > 0 ? T("{0}，{1}", title, description) : title);
+        AutomationProperties.SetName(card, title.Length == 0 ? description : description.Length > 0 ? T("{0}，{1}", title, description) : title);
         Groupable.AddOrUpdate(card, new CardLayout(card.Margin, card.Padding));
         Keep(card);
         if (!enabled)
