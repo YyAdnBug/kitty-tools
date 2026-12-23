@@ -80,6 +80,11 @@ public sealed class CapsuleActivityTests
             new CapsuleSlot("早", CapsuleActivityKind.Record, early), new CapsuleSlot("晚", CapsuleActivityKind.Record, Now),
         }));
         Assert.IsNull(CapsuleActivities.Top(new[] { new CapsuleSlot("歌", CapsuleActivityKind.Media, Now, OnWings: false) }));
+        // 文件暂存最不要紧：有别的活动时让给它们（PLAN-v57 R321）
+        Assert.AreEqual("歌", CapsuleActivities.Top(new[]
+        {
+            new CapsuleSlot("暂存", CapsuleActivityKind.Shelf, Now), new CapsuleSlot("歌", CapsuleActivityKind.Media, early),
+        }));
     }
 
     /// <summary>换下一个：照先后轮，轮完回到第一个；往回滚倒着轮；只有一个不换；现在这个没了从第一个开始。上不了胶囊的也轮得到（mac rotate）。</summary>
