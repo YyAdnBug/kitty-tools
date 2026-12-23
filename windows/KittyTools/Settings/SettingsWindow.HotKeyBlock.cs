@@ -19,10 +19,12 @@ internal sealed partial class SettingsWindow
         var shown = sections.SelectMany(section => section.Actions).ToList();
         var running = RunningApps();
         var listName = T("在这些应用里停用");
-        var blocks = HotKeyBlock.List(settings.HotKeyBlockedApps);
+        var stored = settings.HotKeyBlockedApps;
+        _page.ListReplaced = () => !ReferenceEquals(settings.HotKeyBlockedApps, stored);
+        var blocks = HotKeyBlock.List(stored);
         var has = blocks.Select(block => block.Exe).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _content.Children.Add(Anchor("hotkeys.blocked", (FrameworkElement)SettingsUi.Section(listName, null, null,
-            ListEditBar(listName, AddAppButton(running, has, Add), T("移除所选的程序")))));
+            ListEditBar(listName, AddAppButton(running, has, Add, T("停用快捷键")), T("移除所选的程序")))));
 
         void Store(Func<List<HotKeyBlock>, List<HotKeyBlock>> edit)
         {

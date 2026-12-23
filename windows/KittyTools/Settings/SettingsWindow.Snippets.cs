@@ -154,16 +154,15 @@ internal sealed partial class SettingsWindow
 
     /// <summary>
     /// 设置 › 片段 › 高级（PLAN-v30 §1，mac SnippetsTab 的「高级…」= SnippetExcludedSection）：「在这些应用里不展开片段」，
-    /// 同剪贴板「不记录」那张名单的样子（一行一个、移除、「选择应用…」）。片段关着时变灰，同 mac。
+    /// 同剪贴板「不记录」那张名单的样子（一行一个，标题右边「+ −」）。片段关着时变灰，同 mac。
     /// </summary>
     private void BuildSnippetsAdvanced()
     {
         AddAdvancedHeader("snippets");
         var settings = SettingsService.Current;
-        settings.ClipboardSnippetExcluded ??= settings.ClipboardExcludedApps.ToList();
         AddAppList("snippets.excluded", T("在这些应用里不展开片段"),
             T("列表里的程序在前台时，打关键词照原样留着。密码框不用放进来：焦点在密码框里时本来就不展开。默认放着几个密码管理器。"),
-            settings.ClipboardSnippetExcluded, "snippets", T("在所有程序里都展开"));
+            () => settings.ClipboardSnippetExcluded ??= settings.ClipboardExcludedApps.ToList(), "snippets", T("在所有程序里都展开"), T("不展开片段"));
     }
 
     /// <summary>新建（id 是 null）/ 编辑一条片段：打开剪贴板面板里现成的编辑框；回到设置窗时这一页按改过的重建。</summary>

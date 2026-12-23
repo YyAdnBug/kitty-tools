@@ -138,7 +138,7 @@ public static partial class L10nTable
         ("选中时在下面放大", "Enlarged below when selected"),
         ("图片条目是一张小图（长截图、手机截图看得到顶上一截）；关掉就是一行文字加小图标。",
             "Image items show as a small picture (tall and phone screenshots show the top part); when off, they’re a line of text with a small icon."),
-        ("选择应用…", "Choose App…"),
+        ("添加程序", "Add App"),
         ("正在运行的程序", "Running Apps"),
         ("（没有找到）", "(None found)"),
         ("浏览 exe…", "Browse for .exe…"),

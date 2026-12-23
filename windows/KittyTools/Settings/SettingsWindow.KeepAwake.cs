@@ -179,7 +179,7 @@ internal sealed partial class SettingsWindow
 
         AddAppList("keepAwake.apps", T("这些 App 开着时"),
             T("列表里的任何一个开着就保持唤醒，都退出了电脑照常睡；屏幕熄不熄照上面的「屏幕也不熄」。名单跟着这台电脑，不同步。"),
-            settings.KeepAwakeApps, "keepAwake", T("还没有添加 App"));
+            () => settings.KeepAwakeApps, "keepAwake", T("还没有添加 App"), T("添加"));
 
         AddPluginAbout(Feature.KeepAwake);
     }

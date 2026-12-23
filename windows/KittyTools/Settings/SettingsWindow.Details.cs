@@ -95,7 +95,6 @@ internal sealed partial class SettingsWindow
     {
         SetBack(backTitle, T("返回{0}", backTitle), () => GoBack());
         var line = SettingsUi.PageLine(title, string.Empty, icon: icon, trailing: trailing, maxLines: 2);
-        AutomationProperties.SetLiveSetting(line.Text, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         AddHeader(line.View);
         _titleOverride = title;
         _detailStatusForProbe = line.Text;

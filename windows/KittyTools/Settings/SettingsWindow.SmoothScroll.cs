@@ -170,7 +170,7 @@ internal sealed partial class SettingsWindow
         // 在这些程序里停用
         AddAppList("smoothScroll.excluded", T("在这些程序里停用"),
             T("列表里的程序在前台时不平滑，上面的反向照旧。常见的虚拟机、远程桌面、远程控制和全屏的游戏、放映自动不平滑，不用放进来；别的游戏、自己管滚轮的程序放进来。以管理员身份运行的程序在前台时照系统原样（也不反向）：系统不让普通程序碰它们的输入。"),
-            settings.SmoothScrollExcludedApps, "smoothScroll", T("没有停用平滑滚动的程序"));
+            () => settings.SmoothScrollExcludedApps, "smoothScroll", T("没有停用平滑滚动的程序"), T("停用平滑滚动"));
         // 接不住滚轮、别的改滚轮的工具开着：橙字放在页底（mac 是「权限」组的页脚，Windows 没有那一组：低级鼠标钩子不要授权）
         if (ScrollSmoothing.Warning(SmoothScrollHost.Status == SmoothScrollHost.HookStatus.Failed, SmoothScrollHost.RunningOtherTools()) is { } warning)
         {

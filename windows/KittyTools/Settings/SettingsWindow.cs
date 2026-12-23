@@ -537,7 +537,7 @@ internal sealed partial class SettingsWindow : Window
     private List<KittyTools.Core.Reminder>? _shownReminders;
 
     /// <summary>
-    /// 一轮同步结束：开着的是网页搜索或翻译那一页、它的列表又被同步换了，就重建这一页（第四轮体检 E19，mac 设置页跟着偏好走）。
+    /// 一轮同步结束：开着的那一页上的列表、程序名单被同步换了，就重建这一页（第四轮体检 E19，mac 设置页跟着偏好走）。
     /// 窗口在后台时照旧等切回来；开着对话框 / 下拉框、正在录快捷键时先不动——改完存的时候 Save 会发现列表换过了。
     /// </summary>
     private void OnSyncChanged() => DispatcherQueue.TryEnqueue(() =>
@@ -553,7 +553,7 @@ internal sealed partial class SettingsWindow : Window
             "translate" => TranslateServiceStore.Instance is { } store && !ReferenceEquals(store.Services, _shownServices),
             "statusScreen" => !ReferenceEquals(SettingsService.Current.StatusScreenPresets, _shownStatuses),
             "reminders" => !ReferenceEquals(SettingsService.Current.Reminders, _shownReminders),
-            _ => false,
+            _ => _page.ListReplaced?.Invoke() == true,
         };
         if (!replaced)
         {
@@ -2509,7 +2509,7 @@ internal sealed partial class SettingsWindow : Window
         {
             // 不记录这些应用里的复制
             AddAppList("clipboard.excludedApps", T("不记录这些应用里的复制"), T("密码管理器通常会自己标记「不要记录」，这里只是兜底。"),
-                settings.ClipboardExcludedApps, "clipboard", T("没有排除的应用"));
+                () => settings.ClipboardExcludedApps, "clipboard", T("没有排除的应用"), T("不记录"));
             AddAdvancedRow("clipboard");
         });
     }
@@ -2715,23 +2715,26 @@ internal sealed partial class SettingsWindow : Window
     /// （List(selection:)）——组标题右边「+ −」（PLAN-v53，原来在列表下面），「+」从正在运行的程序里选、或浏览一个 exe；下面连成一个框的列表，
     /// 一行图标 + 名字，没有先后、不能拖；点一行（或键盘落上去）那一行铺上选中底，「−」或 Delete 移除。
     /// 存的还是 exe 名（同步、导出的格式不动）；图标和显示名从正在运行的同名程序里取，没在运行的写 exe 名（悬停看 exe 名）。
-    /// id 是登记表的那一项（锚点挂在组标题上），apps 是设置里那张名单本身，改完重建 page 那一页。
+    /// id 是登记表的那一项（锚点挂在组标题上），改完重建 page 那一页。read 现读设置里那张名单：同步会整份换掉它，加、删的那一下
+    /// 再读一遍，不去改建页面时的那份（改了也存不下来）。commit 是「浏览 exe…」那个框的按钮字（mac chooseApps(prompt:)）。
     /// </summary>
-    private void AddAppList(string id, string title, string? info, List<string> apps, string page, string empty)
+    private void AddAppList(string id, string title, string? info, Func<List<string>> read, string page, string empty, string commit)
     {
         var running = RunningApps();
         var listName = T("程序名单");
+        var apps = read();
+        _page.ListReplaced = () => !ReferenceEquals(read(), apps);
         var has = apps.ToHashSet(StringComparer.OrdinalIgnoreCase);
         _content.Children.Add(Anchor(id, (FrameworkElement)SettingsUi.Section(title, null, info,
-            ListEditBar(listName, AddAppButton(running, has, Add), T("移除所选的程序")))));
+            ListEditBar(listName, AddAppButton(running, has, Add, commit), T("移除所选的程序")))));
         var rows = new List<Border>();
-        foreach (var app in apps.ToList())
+        foreach (var app in apps)
         {
             var (row, _) = AppListRow(app, running);
             // 「−」和 Delete 走这一项（ListEditBar / ListKey 认「删除」）
             SettingsUi.RememberAction(row, T("删除"), true, () =>
             {
-                apps.RemoveAll(value => string.Equals(value, app, StringComparison.OrdinalIgnoreCase));
+                read().RemoveAll(value => string.Equals(value, app, StringComparison.OrdinalIgnoreCase));
                 SettingsService.Save();
                 BuildPage(page);
             });
@@ -2746,12 +2749,13 @@ internal sealed partial class SettingsWindow : Window
         void Add(string exe)
         {
             var name = Path.GetFileName(exe);
-            if (name.Length == 0 || apps.Any(value => string.Equals(value, name, StringComparison.OrdinalIgnoreCase)))
+            var current = read();
+            if (name.Length == 0 || current.Any(value => string.Equals(value, name, StringComparison.OrdinalIgnoreCase)))
             {
                 return;
             }
 
-            apps.Add(name);
+            current.Add(name);
             SettingsService.Save();
             BuildPage(page);
         }
@@ -2793,12 +2797,12 @@ internal sealed partial class SettingsWindow : Window
         return (row, title);
     }
 
-    /// <summary>名单标题右边「+」的菜单：正在运行的程序（已经在名单里的灰着，同 mac）+「浏览 exe…」。</summary>
-    private Button AddAppButton(List<(string Path, string Name)> running, IReadOnlySet<string> has, Action<string> add)
+    /// <summary>名单标题右边「+」的菜单：正在运行的程序（已经在名单里的灰着，同 mac）+「浏览 exe…」（能多选，按钮上写 commit）。</summary>
+    private Button AddAppButton(List<(string Path, string Name)> running, IReadOnlySet<string> has, Action<string> add, string commit)
     {
         var button = new Button();
-        AutomationProperties.SetName(button, T("选择应用…"));
-        ToolTipService.SetToolTip(button, T("选择应用…"));
+        AutomationProperties.SetName(button, T("添加程序"));
+        ToolTipService.SetToolTip(button, T("添加程序"));
         var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
         var runningMenu = new MenuFlyoutSubItem { Text = T("正在运行的程序") };
         foreach (var (path, name) in running.Take(40))
@@ -2817,12 +2821,20 @@ internal sealed partial class SettingsWindow : Window
         var browse = new MenuFlyoutItem { Text = T("浏览 exe…") };
         browse.Click += async (_, _) =>
         {
-            var picker = new FileOpenPicker(AppWindow.Id);
+            var picker = new FileOpenPicker(AppWindow.Id) { CommitButtonText = commit };
             picker.FileTypeFilter.Add(".exe");
-            var file = await picker.PickSingleFileAsync();
-            if (file is not null && !string.IsNullOrEmpty(file.Path))
+            var picked = await picker.PickMultipleFilesAsync();
+            if (picked is null)
             {
-                add(file.Path);
+                return;
+            }
+
+            foreach (var file in picked)
+            {
+                if (!string.IsNullOrEmpty(file.Path))
+                {
+                    add(file.Path);
+                }
             }
         };
         menu.Items.Add(browse);
@@ -2830,7 +2842,7 @@ internal sealed partial class SettingsWindow : Window
         return button;
     }
 
-    /// <summary>正在运行、有窗口的程序（去重，按显示名排）：给「选择应用…」用。</summary>
+    /// <summary>正在运行、有窗口的程序（去重，按显示名排）：给名单的「+」用。</summary>
     private static List<(string Path, string Name)> RunningApps()
     {
         var apps = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

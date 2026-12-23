@@ -62,6 +62,9 @@ internal sealed partial class SettingsWindow
 
         public Dictionary<string, Button> ListRemove { get; } = new(StringComparer.Ordinal);
 
+        /// <summary>这一页上的程序名单被同步换成另一份了没有（OnSyncChanged 看它；页上没有名单时是 null）。</summary>
+        public Func<bool>? ListReplaced { get; set; }
+
         /// <summary>切走再回来时现读一遍的（剪贴板「图片当前占用」）。</summary>
         public List<Action> Returns { get; } = new();
 
