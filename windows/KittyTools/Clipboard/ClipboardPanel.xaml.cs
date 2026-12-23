@@ -600,7 +600,7 @@ public sealed partial class ClipboardPanel : UserControl
         CloseGroupsIfUnchecked();
         ScheduleLinkPreview();
         UpdateFooter();
-        UpdateEmptyState(animated && _active && !restart);
+        UpdateEmptyState(animated && _active && !restart && !_cards);
         HeightRequested?.Invoke(ContentHeightDip, animated);
     }
 
@@ -1421,7 +1421,7 @@ public sealed partial class ClipboardPanel : UserControl
     /// 没有条目时（mac ClipEmptyState，列表和卡片同一份）。空的收藏夹、没有收藏、没有历史是「这里还没有东西」：不画符号，探头猫趴在底边（PLAN-v48）；
     /// 搜索 / 筛选没结果照旧是放大镜 +「清除搜索和筛选」。
     /// </summary>
-    /// <param name="fades">这一次列表带动画（删掉最后一条、清空、撤销回来、第一条复制进来）：列表和空的样子交叉淡变（mac）；打字、换筛选、刚呼出照旧一下子换。</param>
+    /// <param name="fades">这一次列表带动画（删掉最后一条、清空、撤销回来、第一条复制进来）：列表和空的样子交叉淡变（mac listMotion settle）；打字、换筛选、刚呼出、卡片样式照旧一下子换。</param>
     private void UpdateEmptyState(bool fades)
     {
         var showed = _showsEmpty;
@@ -1439,8 +1439,7 @@ public sealed partial class ClipboardPanel : UserControl
 
             if (showed && fades)
             {
-                FrameworkElement list = _cards ? _shelf! : _list;
-                Motion.FadeIn(list, MotionCurves.FadeInSeconds);
+                Motion.FadeIn(_list, MotionCurves.FadeInSeconds);
                 Motion.ShrinkOut(EmptyHost, 1f, Collapse);
             }
             else if (showed)
