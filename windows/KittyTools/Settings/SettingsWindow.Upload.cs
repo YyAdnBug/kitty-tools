@@ -12,7 +12,6 @@ using KittyTools.Ui;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 
 namespace KittyTools;
 
@@ -129,60 +128,35 @@ internal sealed partial class SettingsWindow
             // 凭据管理器里有没有只在打开时看一次
             var stored = Credentials.Get(secretName) is { Length: > 0 };
 
-            var grid = new Grid { ColumnSpacing = 10, RowSpacing = 10 };
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var fields = new List<Control>();
-            var secret = new PasswordBox { MaxLength = 256 };
-
-            void AddRow(string label, Control field)
-            {
-                var row = grid.RowDefinitions.Count;
-                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                var name = new TextBlock { Text = label, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-                AutomationProperties.SetName(field, label);
-                Grid.SetRow(name, row);
-                Grid.SetRow(field, row);
-                Grid.SetColumn(field, 1);
-                grid.Children.Add(name);
-                grid.Children.Add(field);
-                fields.Add(field);
-            }
-
-            TextBox Field(string label, string value, string placeholder = "")
-            {
-                // 都是地址、名字、编号：不查拼写（不画红波浪线）
-                var input = new TextBox { Text = value, PlaceholderText = placeholder, IsSpellCheckEnabled = false };
-                AddRow(label, input);
-                return input;
-            }
-
+            // 说明那一行：密钥存在哪、链接怎么拼；测过换成结果
+            var form = new ConnectForm(usesDav
+                ? T("密码存在这台电脑的凭据管理器里。文件夹没有的话上传时新建；公开访问地址对着这个文件夹，不填时链接是 WebDAV 的地址，多半要登录才看得到。")
+                : T("Secret 存在这台电脑的凭据管理器里，不跟着导出和同步。填了公开访问地址（自定义域名、CDN，对着存储桶的根），链接就用它拼。"));
+            var secret = new PasswordBox();
             TextBox address;
             TextBox publicUrl;
-            CheckBox? pathStyle = null;
             Func<(ShotUploadS3? S3, ShotUploadDav? Dav)> read;
             var publicHint = T("可不填，如 {0}", "https://img.example.com");
             if (usesDav)
             {
-                address = Field(T("服务器地址"), savedDav.Address, "https://dav.example.com/dav/");
-                var folder = Field(T("文件夹"), savedDav.Folder, "Kitty Tools");
-                var user = Field(T("用户名"), savedDav.User);
-                AddRow(T("密码"), secret);
-                publicUrl = Field(T("公开访问地址"), savedDav.PublicUrl, publicHint);
+                address = form.Field(T("服务器地址"), savedDav.Address, "https://dav.example.com/dav/");
+                var folder = form.Field(T("文件夹"), savedDav.Folder, "Kitty Tools");
+                var user = form.Field(T("用户名"), savedDav.User);
+                form.AddRow(T("密码"), secret);
+                publicUrl = form.Field(T("公开访问地址"), savedDav.PublicUrl, publicHint);
                 read = () => (null, new ShotUploadDav { Address = address.Text, Folder = folder.Text, User = user.Text, PublicUrl = publicUrl.Text });
             }
             else
             {
-                address = Field(T("接入地址"), savedS3.Endpoint, "https://s3.us-east-1.amazonaws.com");
-                var region = Field(T("区域"), savedS3.Region, T("us-east-1，R2 填 auto"));
-                var bucket = Field(T("存储桶"), savedS3.Bucket);
-                var keyId = Field("Access Key ID", savedS3.AccessKeyId);
-                AddRow("Secret", secret);
-                var prefix = Field(T("路径前缀"), savedS3.Prefix, "screenshots");
-                publicUrl = Field(T("公开访问地址"), savedS3.PublicUrl, publicHint);
+                address = form.Field(T("接入地址"), savedS3.Endpoint, "https://s3.us-east-1.amazonaws.com");
+                var region = form.Field(T("区域"), savedS3.Region, T("us-east-1，R2 填 auto"));
+                var bucket = form.Field(T("存储桶"), savedS3.Bucket);
+                var keyId = form.Field("Access Key ID", savedS3.AccessKeyId);
+                form.AddRow("Secret", secret);
+                var prefix = form.Field(T("路径前缀"), savedS3.Prefix, "screenshots");
+                publicUrl = form.Field(T("公开访问地址"), savedS3.PublicUrl, publicHint);
                 var style = new CheckBox { Content = T("用路径风格（主机/存储桶，MinIO 多半要勾）"), IsChecked = savedS3.PathStyle };
-                pathStyle = style;
-                fields.Add(style);
+                form.AddCheck(style);
                 read = () => (new ShotUploadS3
                 {
                     Endpoint = address.Text,
@@ -195,61 +169,21 @@ internal sealed partial class SettingsWindow
                 }, null);
             }
 
-            // 没有结果时这一行说密钥存在哪、链接怎么拼；测过换成结果，再改任何一框又换回来
-            var explanation = usesDav
-                ? T("密码存在这台电脑的凭据管理器里。文件夹没有的话上传时新建；公开访问地址对着这个文件夹，不填时链接是 WebDAV 的地址，多半要登录才看得到。")
-                : T("Secret 存在这台电脑的凭据管理器里，不跟着导出和同步。填了公开访问地址（自定义域名、CDN，对着存储桶的根），链接就用它拼。");
-            static TextBlock Small(string text, Brush color)
-                => new() { Text = text, FontSize = Theme.Size.Caption, TextWrapping = TextWrapping.Wrap, Foreground = color };
-            var note = Small(explanation, Theme.SecondaryText());
-            var problemLine = Small(string.Empty, Theme.Caution());
-            var insecureLine = Small(T("这个地址没加密（http），密钥签名和截图在网上都是明文的"), Theme.Caution());
-            var spinner = new ProgressRing { IsActive = false, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Top };
-            var mark = new FontIcon
-            {
-                Glyph = Glyphs.CheckCircle,
-                FontSize = Theme.Size.Body,
-                Foreground = Theme.SecondaryText(),
-                VerticalAlignment = VerticalAlignment.Top,
-                Visibility = Visibility.Collapsed,
-            };
-            var line = new Grid();
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            line.Children.Add(spinner);
-            line.Children.Add(mark);
-            Grid.SetColumn(note, 1);
-            line.Children.Add(note);
-            var remarks = new StackPanel { Spacing = 4 };
-            remarks.Children.Add(line);
-            remarks.Children.Add(problemLine);
-            remarks.Children.Add(insecureLine);
-
-            var form = new StackPanel { Spacing = 10, Width = 440 };
-            form.Children.Add(new TextBlock
-            {
-                Text = usesDav ? T("单独的一套账号和文件夹，和同步用的分开。") : T("AWS S3、Cloudflare R2、阿里云 OSS、腾讯云 COS、七牛、MinIO 都行。"),
-                TextWrapping = TextWrapping.Wrap,
-                Foreground = Theme.SecondaryText(),
-            });
-            form.Children.Add(grid);
-            if (pathStyle is not null)
-            {
-                form.Children.Add(pathStyle);
-            }
-
-            form.Children.Add(remarks);
+            var problemLine = form.AddWarning();
+            var insecureLine = form.AddWarning(T("这个地址没加密（http），密钥签名和截图在网上都是明文的"));
+            var title = usesDav ? "WebDAV" : T("S3 兼容存储");
+            var detail = usesDav ? T("单独的一套账号和文件夹，和同步用的分开。") : T("AWS S3、Cloudflare R2、阿里云 OSS、腾讯云 COS、七牛、MinIO 都行。");
             var dialog = new ContentDialog
             {
                 RequestedTheme = Theme.ElementTheme,
-                Title = usesDav ? "WebDAV" : T("S3 兼容存储"),
-                Content = EdgeScroll.ToRightEdge(new ScrollViewer { Content = form, MaxHeight = 480 }),
+                Title = ConnectForm.Head(usesDav ? Glyphs.Server : Glyphs.Cloud, title, detail),
+                Content = EdgeScroll.ToRightEdge(new ScrollViewer { Content = form.Body, MaxHeight = 480 }),
                 PrimaryButtonText = T("存储"),
-                SecondaryButtonText = T("测试连接"),
                 CloseButtonText = T("取消"),
                 DefaultButton = ContentDialogButton.Primary,
                 XamlRoot = _shell.XamlRoot,
             };
+            AutomationProperties.SetName(dialog, title);
             CancellationTokenSource? running = null;
 
             // 存着的能不能接着用：WebDAV 要还是同一台服务器上的同一个账号
@@ -272,31 +206,14 @@ internal sealed partial class SettingsWindow
                 var (s3, dav) = read();
                 var problem = AddressProblem();
                 var reusable = Reusable();
-                var idle = running is null;
-                var ready = idle && problem is null && (s3?.IsComplete ?? dav?.IsComplete ?? false) && (secret.Password.Length > 0 || reusable);
+                var ready = running is null && problem is null && (s3?.IsComplete ?? dav?.IsComplete ?? false) &&
+                            (secret.Password.Length > 0 || reusable);
                 dialog.IsPrimaryButtonEnabled = ready;
-                dialog.IsSecondaryButtonEnabled = ready;
-                foreach (var field in fields)
-                {
-                    field.IsEnabled = idle;
-                }
-
+                form.Test.IsEnabled = ready;
                 secret.PlaceholderText = reusable ? T("已存，不改就留空") : stored ? T("换了服务器或用户名，重新填") : string.Empty;
-                spinner.IsActive = !idle;
-                spinner.Visibility = idle ? Visibility.Collapsed : Visibility.Visible;
-                // 前面没东西时不留列间距，这一行和下面的橙字左边对齐
-                line.ColumnSpacing = idle && mark.Visibility == Visibility.Collapsed ? 0 : 8;
                 problemLine.Text = problem ?? string.Empty;
                 problemLine.Visibility = problem is null ? Visibility.Collapsed : Visibility.Visible;
                 insecureLine.Visibility = address.Text.Trim().StartsWith("http://", StringComparison.OrdinalIgnoreCase) ? Visibility.Visible : Visibility.Collapsed;
-            }
-
-            void Say(string text, bool problem = false, bool done = false)
-            {
-                note.Text = text;
-                note.Foreground = problem ? Theme.Caution() : Theme.SecondaryText();
-                mark.Visibility = done ? Visibility.Visible : Visibility.Collapsed;
-                Refresh();
             }
 
             async Task TestAsync()
@@ -307,7 +224,8 @@ internal sealed partial class SettingsWindow
                 var target = new ShotUploadTarget(s3?.Normalized(), dav?.Normalized(), key);
                 using var cancel = new CancellationTokenSource();
                 running = cancel;
-                Say(explanation);
+                form.Working = true;
+                Refresh();
                 ShotUploadFailure? failure = null;
                 try
                 {
@@ -326,33 +244,20 @@ internal sealed partial class SettingsWindow
                 }
 
                 Log.Info($"settings.upload-test {failure?.Logged ?? "ok"}");
-                Say(failure?.Message ?? T("连上了，能写进去"), problem: failure is not null, done: failure is null);
-                ScreenReader.AnnounceSettled(note, () => note.Text);
+                form.Working = false;
+                form.Say(failure?.Message ?? T("连上了，能写进去"), problem: failure is not null);
+                Refresh();
             }
 
-            foreach (var field in fields)
-            {
-                switch (field)
-                {
-                    case TextBox box:
-                        box.TextChanged += (_, _) => Say(explanation);
-                        break;
-                    case PasswordBox password:
-                        password.PasswordChanged += (_, _) => Say(explanation);
-                        break;
-                    case CheckBox check:
-                        check.Click += (_, _) => Say(explanation);
-                        break;
-                }
-            }
-
+            form.Changed += Refresh;
+            form.Test.Click += (_, _) => _ = TestAsync();
             dialog.PrimaryButtonClick += (_, args) =>
             {
                 // 密钥先存：存不进就不关、说一声（只存了配置的话看着像存好了，一传又说没填全）
                 if (secret.Password.Length > 0 && !Credentials.Set(secretName, secret.Password))
                 {
                     args.Cancel = true;
-                    Say(usesDav ? T("密码存不进凭据管理器") : T("Secret 存不进凭据管理器"), problem: true);
+                    form.Say(usesDav ? T("密码存不进凭据管理器") : T("Secret 存不进凭据管理器"), problem: true);
                     return;
                 }
 
@@ -367,14 +272,6 @@ internal sealed partial class SettingsWindow
                 }
 
                 SettingsService.Save();
-            };
-            dialog.SecondaryButtonClick += (_, args) =>
-            {
-                args.Cancel = true;
-                if (running is null)
-                {
-                    _ = TestAsync();
-                }
             };
             dialog.Closing += (_, _) => running?.Cancel();
             Refresh();

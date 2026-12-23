@@ -1,7 +1,8 @@
 // 设置 › 通用「同步」里「连接服务器…」的对话框（PLAN-v19 V5，照 mac Settings/SyncServerForm.swift）：填 WebDAV 服务器的地址、
 // 文件夹、用户名和密码。「测试连接」看连不连得上、能不能写，结果写在对话框里、不关；「连接」先看服务器上那个文件夹
 // （SyncServer.InspectAsync），已经有别的电脑在同步就在同一个对话框里换成问句（ContentDialog 不能再叠一个），再开
-// （Syncer.EnableServerAsync）。网络都在线程池上。两个按钮都先 args.Cancel = true：对话框只在连成了（Hide）或者点「取消」时关。
+// （Syncer.EnableServerAsync）。网络都在线程池上。「连接」先 args.Cancel = true：对话框只在连成了（Hide）或者点「取消」时关。
+// 页头、一行行的框、「测试连接」和结果那一行是 ConnectForm（和截图上传的「设置…」共用，PLAN-v51）。
 // 正在测试 / 连接时也能「取消」、Esc（PLAN-v26 I4，照 mac 0.10.1 U2）：请求在后台走完，结果丢掉、什么都不记、不开同步。
 using KittyTools.Core.Notes;
 using KittyTools.Core.Sync;
@@ -14,9 +15,6 @@ namespace KittyTools;
 
 internal sealed partial class SettingsWindow
 {
-    private static string SyncServerExplanation =>
-        T("文件夹没有的话连接时新建，每台电脑填同一个。密码存在这台电脑的凭据管理器里；有的服务要在网页上另外生成给第三方应用用的密码。");
-
     /// <summary>UI 截图自检：对话框打开后填的东西和要按的按钮（"test" / "connect" / "join" / 别的 = 只填不按）。</summary>
     internal sealed record SyncServerProbeFill(string Address, string Folder, string User, string Password, string Action);
 
@@ -69,68 +67,27 @@ internal sealed partial class SettingsWindow
 
         try
         {
-            var address = new TextBox { Header = T("服务器地址"), PlaceholderText = "https://dav.example.com/dav/" };
-            var folder = new TextBox { Header = T("文件夹"), Text = "Kitty Tools 同步", PlaceholderText = "Kitty Tools 同步" }; // 默认文件夹名：存进设置、几台电脑要填同一个，永远不翻（PLAN-v37 §3）
-            var user = new TextBox { Header = T("用户名") };
-            var password = new PasswordBox { Header = T("密码"), MaxLength = 256 };
-            var note = new TextBlock
-            {
-                Text = SyncServerExplanation,
-                FontSize = 12,
-                TextWrapping = TextWrapping.Wrap,
-                Foreground = Theme.SecondaryText(),
-            };
-            var insecure = new TextBlock
-            {
-                Text = T("这个地址没加密（http），密码和同步的内容在网上都是明文的"),
-                FontSize = 12,
-                TextWrapping = TextWrapping.Wrap,
-                Foreground = Theme.Caution(),
-                Visibility = Visibility.Collapsed,
-            };
-            var spinner = new ProgressRing
-            {
-                IsActive = false,
-                Width = 16,
-                Height = 16,
-                Visibility = Visibility.Collapsed,
-                VerticalAlignment = VerticalAlignment.Top,
-            };
-            var line = new Grid { ColumnSpacing = 8 };
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            line.Children.Add(spinner);
-            Grid.SetColumn(note, 1);
-            line.Children.Add(note);
-            var form = new StackPanel { Spacing = 10, Width = 400 };
-            // 表单页头下面那一句（mac SyncServerForm 的 detail）
-            form.Children.Add(new TextBlock
-            {
-                Text = T("几台电脑连同一个服务器上的同一个文件夹，不在一个网络里也能同步。"),
-                TextWrapping = TextWrapping.Wrap,
-                Foreground = Theme.SecondaryText(),
-            });
-            form.Children.Add(address);
-            form.Children.Add(folder);
-            form.Children.Add(user);
-            form.Children.Add(password);
-            form.Children.Add(line);
-            form.Children.Add(insecure);
-
+            var form = new ConnectForm(
+                T("文件夹没有的话连接时新建，每台电脑填同一个。密码存在这台电脑的凭据管理器里；有的服务要在网页上另外生成给第三方应用用的密码。"));
+            var address = form.Field(T("服务器地址"), placeholder: "https://dav.example.com/dav/");
+            var folder = form.Field(T("文件夹"), "Kitty Tools 同步", "Kitty Tools 同步"); // 默认文件夹名：存进设置、几台电脑要填同一个，永远不翻（PLAN-v37 §3）
+            var user = form.Field(T("用户名"));
+            var password = new PasswordBox();
+            form.AddRow(T("密码"), password);
+            var insecure = form.AddWarning(T("这个地址没加密（http），密码和同步的内容在网上都是明文的"));
             var title = T("连接 WebDAV 服务器");
+            var head = ConnectForm.Head(Glyphs.Server, title, T("几台电脑连同一个服务器上的同一个文件夹，不在一个网络里也能同步。"));
             var dialog = new ContentDialog
             {
                 RequestedTheme = Theme.ElementTheme,
-                Title = title,
-                Content = form,
+                Title = head,
+                Content = form.Body,
                 PrimaryButtonText = T("连接"),
-                SecondaryButtonText = T("测试连接"),
                 CloseButtonText = T("取消"),
                 DefaultButton = ContentDialogButton.Primary,
                 XamlRoot = _shell.XamlRoot,
             };
-
-            var working = false;
+            AutomationProperties.SetName(dialog, title);
             var cancelled = false;
             WebDavAccount? joining = null;
 
@@ -146,44 +103,23 @@ internal sealed partial class SettingsWindow
 
             void Refresh()
             {
-                var ready = !working && Account() is not null;
-                dialog.IsPrimaryButtonEnabled = joining is not null ? !working : ready;
-                dialog.IsSecondaryButtonEnabled = joining is null && ready;
-                foreach (var field in new Control[] { address, folder, user, password })
-                {
-                    field.IsEnabled = !working;
-                }
-
-                spinner.IsActive = working;
-                spinner.Visibility = working ? Visibility.Visible : Visibility.Collapsed;
-                // 转圈藏着时不留列间距，说明文和下面的橙字左边对齐
-                line.ColumnSpacing = working ? 8 : 0;
+                var ready = !form.Working && (joining is not null || Account() is not null);
+                dialog.IsPrimaryButtonEnabled = ready;
+                form.Test.IsEnabled = ready;
                 insecure.Visibility = address.Text.Trim().StartsWith("http://", StringComparison.OrdinalIgnoreCase)
                     ? Visibility.Visible
                     : Visibility.Collapsed;
-            }
-
-            void Say(string text, bool problem)
-            {
-                note.Text = text;
-                note.Foreground = problem ? Theme.Caution() : Theme.SecondaryText();
-            }
-
-            void Edited()
-            {
-                Say(SyncServerExplanation, problem: false);
-                Refresh();
             }
 
             // 问「合在一起？」之后没连成：换回表单，说为什么
             void BackToForm(string problem)
             {
                 joining = null;
-                dialog.Title = title;
-                dialog.Content = form;
+                dialog.Title = head;
+                AutomationProperties.SetName(dialog, title);
+                dialog.Content = form.Body;
                 dialog.PrimaryButtonText = T("连接");
-                dialog.SecondaryButtonText = T("测试连接");
-                Say(problem, problem: true);
+                form.Say(problem, problem: true);
                 Refresh();
             }
 
@@ -194,17 +130,17 @@ internal sealed partial class SettingsWindow
                     return;
                 }
 
-                working = true;
+                form.Working = true;
                 Refresh();
                 var dav = syncer.Dav(account);
                 var (test, failure) = await Task.Run(() => SyncServer.TestAsync(dav));
-                working = false;
                 if (cancelled)
                 {
                     return;
                 }
 
-                Say(
+                form.Working = false;
+                form.Say(
                     test switch
                     {
                         ServerTest.Ready => T("连上了，能读能写"),
@@ -217,15 +153,15 @@ internal sealed partial class SettingsWindow
 
             async Task EnableAsync(WebDavAccount account)
             {
-                working = true;
+                form.Working = true;
                 Refresh();
                 var problem = await syncer.EnableServerAsync(account, () => cancelled);
-                working = false;
                 if (cancelled)
                 {
                     return;
                 }
 
+                form.Working = false;
                 if (problem is not null)
                 {
                     BackToForm(problem);
@@ -245,20 +181,20 @@ internal sealed partial class SettingsWindow
                     return;
                 }
 
-                working = true;
+                form.Working = true;
                 Refresh();
                 var dav = syncer.Dav(account);
                 var device = SyncDevice.Instance?.Id ?? string.Empty;
                 var seen = await Task.Run(() => SyncServer.InspectAsync(dav, device));
-                working = false;
                 if (cancelled)
                 {
                     return;
                 }
 
+                form.Working = false;
                 if (seen.Failure is { } failure)
                 {
-                    Say(failure.Message, problem: true);
+                    form.Say(failure.Message, problem: true);
                     Refresh();
                     return;
                 }
@@ -266,7 +202,9 @@ internal sealed partial class SettingsWindow
                 if (seen.Marker is { } marker && marker.Format <= NoteSyncFolder.Format && seen.Devices > 0)
                 {
                     joining = account;
-                    dialog.Title = T("和服务器上这个文件夹里已经在同步的电脑合在一起？");
+                    var question = T("和服务器上这个文件夹里已经在同步的电脑合在一起？");
+                    dialog.Title = question;
+                    AutomationProperties.SetName(dialog, question);
                     dialog.Content = new TextBlock
                     {
                         Text = (seen.Notes > 0
@@ -277,7 +215,6 @@ internal sealed partial class SettingsWindow
                         HorizontalAlignment = HorizontalAlignment.Left,
                     };
                     dialog.PrimaryButtonText = T("合在一起");
-                    dialog.SecondaryButtonText = string.Empty;
                     Refresh();
                     return;
                 }
@@ -285,30 +222,20 @@ internal sealed partial class SettingsWindow
                 await EnableAsync(account);
             }
 
-            address.TextChanged += (_, _) => Edited();
-            folder.TextChanged += (_, _) => Edited();
-            user.TextChanged += (_, _) => Edited();
-            password.PasswordChanged += (_, _) => Edited();
+            form.Changed += Refresh;
+            form.Test.Click += (_, _) => _ = TestAsync();
             dialog.PrimaryButtonClick += (sender, args) =>
             {
                 args.Cancel = true;
-                if (!working)
+                if (!form.Working)
                 {
                     _ = joining is { } pending ? EnableAsync(pending) : ConnectAsync();
-                }
-            };
-            dialog.SecondaryButtonClick += (sender, args) =>
-            {
-                args.Cancel = true;
-                if (!working)
-                {
-                    _ = TestAsync();
                 }
             };
             dialog.Closing += (_, _) =>
             {
                 // 正在测试 / 连接时关掉（「取消」、Esc）：后台那次请求走完后什么都不记（EnableServerAsync 在写设置之前看 cancelled）
-                if (working)
+                if (form.Working)
                 {
                     cancelled = true;
                     Log.Info("settings.sync-server-cancelled");
@@ -402,16 +329,12 @@ internal sealed partial class SettingsWindow
 
         try
         {
-            // 照 mac SyncPasswordForm：一句说明，下面服务器、用户名（只看）、密码三行，按钮「更新」
+            // 照 mac SyncPasswordForm：页头，下面服务器、用户名（只看）、密码三行，按钮「更新」；存不进凭据管理器时最下面一行橙字
             var settings = SettingsService.Current;
-            var password = new PasswordBox { MaxLength = 256 };
+            var password = new PasswordBox();
             AutomationProperties.SetName(password, T("密码"));
-            var note = new TextBlock
-            {
-                Text = T("只换这台电脑凭据管理器里存的密码；同步的数据都留着，换好马上接着同步。"),
-                TextWrapping = TextWrapping.Wrap,
-                Foreground = Theme.SecondaryText(),
-            };
+            var problemLine = ConnectForm.Small(string.Empty, Theme.Caution());
+            problemLine.Visibility = Visibility.Collapsed;
             var rows = new Grid { ColumnSpacing = 10, RowSpacing = 10 };
             rows.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             rows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -444,13 +367,12 @@ internal sealed partial class SettingsWindow
                 MaxLines = 1,
             });
             AddRow(2, T("密码"), password);
-            var form = new StackPanel { Spacing = 12, Width = 380 };
-            form.Children.Add(note);
-            form.Children.Add(rows);
+            var form = new StackPanel { Spacing = 12, Width = ConnectForm.Width, Children = { rows, problemLine } };
+            var title = T("更新密码");
             var dialog = new ContentDialog
             {
                 RequestedTheme = _shell.ActualTheme,
-                Title = T("更新密码"),
+                Title = ConnectForm.Head(Glyphs.Key, title, T("只换这台电脑凭据管理器里存的密码；同步的数据都留着，换好马上接着同步。")),
                 Content = form,
                 PrimaryButtonText = T("更新"),
                 CloseButtonText = T("取消"),
@@ -458,14 +380,15 @@ internal sealed partial class SettingsWindow
                 IsPrimaryButtonEnabled = false,
                 XamlRoot = _shell.XamlRoot,
             };
+            AutomationProperties.SetName(dialog, title);
             password.PasswordChanged += (_, _) => dialog.IsPrimaryButtonEnabled = password.Password.Length > 0;
             dialog.PrimaryButtonClick += (_, args) =>
             {
                 if (syncer.UpdatePassword(password.Password) is { } problem)
                 {
                     args.Cancel = true;
-                    note.Text = problem;
-                    note.Foreground = Theme.Caution();
+                    problemLine.Text = problem;
+                    problemLine.Visibility = Visibility.Visible;
                 }
             };
             if (await dialog.ShowAsync() == ContentDialogResult.Primary)

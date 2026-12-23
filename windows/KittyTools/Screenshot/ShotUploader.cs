@@ -2,7 +2,8 @@
 // 拼出传到哪（设置 + 凭据管理器）、出进度提示、按存出去的格式编一份、交给 Core ShotUpload 传、把链接拷进剪贴板。
 // - 没配好：手动点的打开 设置 › 截图 › 上传，自动的只出一条提示，不替人开窗口。
 // - 传完时剪贴板从开始到现在没被动过才写链接；动过（又截了一张、在别处拷了字）就不冲掉它，提示上给「拷贝链接」。
-// - 几张一起传各传各的，提示上是最后开始的那张的进度和取消（ponytail: 前面那几张没有按钮能取消了，同 mac）。
+// - 几张一起传各传各的，提示上是最后开始的那张的进度和取消（ponytail: 前面那几张没有按钮能取消了，同 mac）。进度只改还露着的那一条：
+//   别的提示出来了、点 × 关掉了都不再冒出来，传完的结果照常出。
 // - 日志只写字节数、出错的种类和状态码，不写地址、名字。
 using KittyTools.Core;
 using KittyTools.Core.Sync;
@@ -14,7 +15,7 @@ namespace KittyTools;
 
 internal static class ShotUploader
 {
-    /// <summary>现在占着进度提示的那一次。出了任何一次的结果就空出来：别的那几张不再推进度，免得把结果和它的按钮盖掉。</summary>
+    /// <summary>最后开始的那一次：几张一起传时进度提示的标题一样，只有它改上面的百分比。</summary>
     private static CancellationTokenSource? _owner;
 
     /// <summary>传到哪（Core ShotUpload.Destination）；没填全是 null。不看凭据管理器。</summary>
@@ -68,13 +69,13 @@ internal static class ShotUploader
         var cancel = new CancellationTokenSource();
         var stop = new NoticeAction(T("取消"), cancel.Cancel);
         _owner = cancel;
-        NoticeHost.ShowProgress(T("正在上传…"), target.Host, double.NaN, stop);
+        NoticeHost.ShowProgress(T("正在上传…"), target.Host, double.NaN, Glyphs.Up, stop);
 
         void Report(int percent) => queue.TryEnqueue(() =>
         {
             if (_owner == cancel && !cancel.IsCancellationRequested)
             {
-                NoticeHost.ShowProgress(T("正在上传…"), $"{target.Host} · {percent}%", percent / 100.0, stop);
+                NoticeHost.UpdateProgress(T("正在上传…"), $"{target.Host} · {percent}%", percent / 100.0);
             }
         });
 
@@ -82,7 +83,6 @@ internal static class ShotUploader
         {
             if (await ScreenshotOutput.ExportAsync(png, scale, format) is not { } data)
             {
-                _owner = null;
                 NoticeHost.Show(T("上传失败"), T("没能编码这张截图"), NoticeTone.Error);
                 return;
             }
@@ -95,7 +95,6 @@ internal static class ShotUploader
                 data, key, ShotUpload.ContentType(extension), target, WebDavTransport.CreateForUpload(), Report, cancel.Token));
             Log.Info($"upload.done bytes={data.Length}");
             var image = await preview;
-            _owner = null;
             var text = ShotUpload.LinkText(linkFormat, link);
             if (ClipboardWriter.ContentSequence == clipboard)
             {
@@ -112,7 +111,6 @@ internal static class ShotUploader
         }
         catch (Exception ex)
         {
-            _owner = null;
             var failure = (ex as ShotUploadException)?.Failure ?? new ShotUploadFailure(ShotUploadError.Network);
             Log.Warn($"upload.failed {failure.Logged} {ex.GetType().Name}");
             NoticeHost.Show(T("上传失败"), failure.Message, NoticeTone.Error,
