@@ -437,7 +437,7 @@ internal static partial class UiSnapshotProbe
                 PinHost.ToggleHidden();
                 await Task.Delay(700);
                 await WindowShot.SaveAsync(HomePanel.HandleForProbe, Path.Combine(directory, "home-pins-2-hidden.png"));
-                PinHost.CloseQuietly();
+                PinHost.CloseAll();
                 await Task.Delay(700);
                 await WindowShot.SaveAsync(HomePanel.HandleForProbe, Path.Combine(directory, "home-pins-3-closed.png"));
                 Log.Info($"ui-snapshots home-pins-live pins={PinHost.Count} home-open={HomePanel.HandleForProbe != IntPtr.Zero}");

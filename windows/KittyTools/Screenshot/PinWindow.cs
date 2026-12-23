@@ -1704,16 +1704,8 @@ internal static class PinHost
         }
     }
 
-    /// <summary>「关闭全部钉图」（托盘、主界面、启动器）：关了回不来，藏着时屏幕上什么也看不到，说一声关了几张（mac closeAllPins）。</summary>
-    public static void CloseAll()
-    {
-        var count = Windows.Count;
-        CloseQuietly();
-        NoticeHost.Show(T("已关闭全部钉图"), T("{0} 张", count), NoticeTone.Normal);
-    }
-
     /// <summary>全部关掉、不说话（截图功能关掉时、自检）。</summary>
-    public static void CloseQuietly()
+    public static void CloseAll()
     {
         var windows = Windows.ToList();
         Windows.Clear();
@@ -1734,5 +1726,13 @@ internal static class PinHost
         {
             Changed?.Invoke();
         }
+    }
+
+    /// <summary>用户点的「关闭全部钉图」：关了回不来，藏着时屏幕上又什么都看不到，说一声关了几张（mac closeAllPins）。</summary>
+    public static void CloseAllByUser()
+    {
+        var count = Count;
+        CloseAll();
+        NoticeHost.Show(T("已关闭全部钉图"), T("{0} 张", count), NoticeTone.Normal);
     }
 }

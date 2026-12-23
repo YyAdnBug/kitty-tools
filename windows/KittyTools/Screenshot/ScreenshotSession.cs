@@ -584,7 +584,7 @@ internal sealed partial class ScreenshotSession
 
     /// <summary>
     /// 截图调整时按 R / 点工具栏「录屏」（mac switchToRecording）：会话切成录屏，每块屏的工具栏原地换成录制条，选区不变。
-    /// 切不了时返回原因（调用方提示音 + 顶部提示）：录屏功能关着、正在录、画了标注（录屏不带标注）。
+    /// 切不了时返回原因（调用方提示音 + 顶部提示）：录屏功能关着、画了标注（录屏不带标注）、这会儿录不了（RecordingBlocker）。
     /// force 只给 --ui-snapshots 用（录屏功能默认关着也能截到录制条）。
     /// </summary>
     public string? SwitchToRecording(bool force = false)
@@ -599,14 +599,14 @@ internal sealed partial class ScreenshotSession
             return T("录屏在 设置 › 通用 › 功能 里关着");
         }
 
-        if (RecordingHost.IsRecording || AudioHost.IsRecording)
-        {
-            return T("正在录制，先停掉再录");
-        }
-
         if (_overlays.Any(overlay => overlay.HasAnnotations))
         {
             return T("录屏不带标注，先撤销或 Esc 退出");
+        }
+
+        if (RecordingBlocker() is { } blocker)
+        {
+            return blocker.Title + SelectionOverlayWindow.HintDot + blocker.Detail;
         }
 
         // 录屏按一块屏抓（X2）
@@ -626,6 +626,24 @@ internal sealed partial class ScreenshotSession
     }
 
     /// <summary>
+    /// 这会儿录不了屏的原因（标题、说明；mac recordingBlocker）：已经在录屏（含倒数）、正在录音（待录不算）、正在装更新。能录是 null。
+    /// </summary>
+    private static (string Title, string Detail)? RecordingBlocker()
+    {
+        if (RecordingHost.IsRecording || RecordingCountdown.Active)
+        {
+            return (T("已经在录屏"), T("先停止这一段再录"));
+        }
+
+        if (AudioHost.IsRecording)
+        {
+            return (T("正在录音"), T("先停止这一段再录"));
+        }
+
+        return AutoUpdater.IsBusy ? (T("正在更新"), T("装好会自动重新打开，之后再录屏")) : null;
+    }
+
+    /// <summary>
     /// 录屏模式：选区确认后收起遮罩，倒数 3 秒开始录这块区域（第四版）。短边不到 64 DIP 的录出来看不清：不开始，返回为什么
     /// （mac startRecording 的 ScreenRecorder.minimumSide；不写数，尺寸胶囊显示的是像素）。
     /// </summary>
@@ -641,7 +659,16 @@ internal sealed partial class ScreenshotSession
             return T("选区太小，拉大一点再录");
         }
 
+        // 开始框选、按 R 时都问过；框选这一会儿录音开起来了、更新开始装了，这里兜底（mac beginRecording）
+        if (RecordingBlocker() is { } blocker)
+        {
+            Finish();
+            NoticeHost.Show(blocker.Title, blocker.Detail, NoticeTone.Warning);
+            return null;
+        }
+
         var global = GlobalRect(screen, Selection);
+        SaveLast(global);
         var window = Windows.FirstOrDefault(item =>
             Math.Abs(item.Bounds.Left - global.Left) <= 2 &&
             Math.Abs(item.Bounds.Top - global.Top) <= 2 &&
@@ -686,13 +713,10 @@ internal sealed partial class ScreenshotSession
         string? copied = null;
         if (png is not null)
         {
+            // 先进历史再写剪贴板（mac output）：剪贴板被别的程序占着、没拷成，图还在历史里
+            _ = RecordHistory(screen, selection, png);
             var rect = OutputPixels(screen, selection);
             copied = await ScreenshotOutput.CopyQuietlyAsync(png, rect.Width, rect.Height, scale: screen.Scale);
-        }
-
-        if (copied is not null && png is not null)
-        {
-            RecordHistory(screen, selection, png);
         }
 
         var origin = GlobalRect(screen, selection);
@@ -720,32 +744,38 @@ internal sealed partial class ScreenshotSession
             return;
         }
 
-        string? saved = null;
-        string? savedAs = null;
-        if (saveAs && _overlays.FirstOrDefault() is { } overlay)
-        {
-            savedAs = await ScreenshotOutput.SavePngAsAsync(overlay.AppWindow, png, screen.Scale);
-        }
-        else
-        {
-            saved = await ScreenshotOutput.QuickSavePngAsync(png, quiet: true, scale: screen.Scale);
-        }
-
-        if ((saved ?? savedAs) is { } path)
-        {
-            RecordHistory(screen, selection, png, path);
-        }
-
+        var recorded = RecordHistory(screen, selection, png);
         var origin = GlobalRect(screen, selection);
         SaveLast(origin);
         Finish();
-        if (saved is not null)
-        {
-            ShotFeedback.Saved(png, origin, saved);
-        }
-        else if (savedAs is not null)
+        await StoreAsync(png, screen.Scale, origin, saveAs, recorded);
+    }
+
+    /// <summary>
+    /// 存储、另存为（框选、长截图共用，mac output 的 .save / .saveAs）：遮罩、面板先收好了，存盘框不浮在压暗的屏幕上；图已经在往历史里记，
+    /// 点了取消、没存成也还在。存好了：存储的出卡片，另存为的由 SavePngAsAsync 自己说（mac saveImageAs）；历史里那一条记上存到哪。
+    /// </summary>
+    private static async Task StoreAsync(byte[] png, double scale, PixelBounds origin, bool saveAs, Task<string?> recorded)
+    {
+        string? path;
+        if (saveAs)
         {
             ShotFeedback.PlayShutter();
+            // 自己的窗口都收了：对话框挂在隐藏的消息窗口上
+            path = await ScreenshotOutput.SavePngAsAsync(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(HiddenWindow.Hwnd), png, scale);
+        }
+        else
+        {
+            path = await ScreenshotOutput.QuickSavePngAsync(png, quiet: true, scale: scale);
+            if (path is not null)
+            {
+                ShotFeedback.Saved(png, origin, path);
+            }
+        }
+
+        if (path is not null && await recorded is { } id)
+        {
+            ShotHistory.Instance?.MarkSaved(id, path);
         }
     }
 
@@ -825,11 +855,14 @@ internal sealed partial class ScreenshotSession
         {
             var bgra = screen.Crop(pixels);
             var png = await ImageCodec.BgraToPngAsync(global.Width, global.Height, bgra);
-            if (png is not null && await ScreenshotOutput.CopyQuietlyAsync(png, global.Width, global.Height, scale: screen.Scale) is { } copied)
+            if (png is not null)
             {
                 _ = ShotHistory.RecordAsync(png, global.Width, global.Height, screen.Scale, ShotKind.Shot, frame: global,
                     source: source);
-                ShotFeedback.Copied(png, global, copied);
+                if (await ScreenshotOutput.CopyQuietlyAsync(png, global.Width, global.Height, scale: screen.Scale) is { } copied)
+                {
+                    ShotFeedback.Copied(png, global, copied);
+                }
             }
         }
         catch (Exception ex)
@@ -851,10 +884,13 @@ internal sealed partial class ScreenshotSession
         try
         {
             var png = await ImageCodec.BgraToPngAsync(global.Width, global.Height, ComposeSpan(screens, global));
-            if (png is not null && await ScreenshotOutput.CopyQuietlyAsync(png, global.Width, global.Height, scale: scale) is { } copied)
+            if (png is not null)
             {
                 _ = ShotHistory.RecordAsync(png, global.Width, global.Height, scale, ShotKind.Shot, frame: global, source: source);
-                ShotFeedback.Copied(png, global, copied);
+                if (await ScreenshotOutput.CopyQuietlyAsync(png, global.Width, global.Height, scale: scale) is { } copied)
+                {
+                    ShotFeedback.Copied(png, global, copied);
+                }
             }
         }
         catch (Exception ex)
@@ -917,7 +953,7 @@ internal sealed partial class ScreenshotSession
 
     /// <summary>
     /// 长截图拼完：拷贝、进历史、出角落卡；面板上点了「标注」时不拷贝，进历史后开长图标注窗口（PLAN-v9 S12）；
-    /// 点了「存储」「另存为…」时存成文件（REVIEW G2，同截图的存储：进历史带上存的路径，角落卡照出）。
+    /// 点了「存储」「另存为…」时存成文件（REVIEW G2，StoreAsync，同截图的）。哪一种都先进历史（mac output）。
     /// </summary>
     private async Task CompleteScrollingAsync(ScrollFrame frame, PixelBounds global, ScrollOutput output)
     {
@@ -942,21 +978,9 @@ internal sealed partial class ScreenshotSession
                 return;
             }
 
-            // 另存为的对话框挂在隐藏的消息窗口上（面板、遮罩都已经收了）
-            var path = output == ScrollOutput.SaveAs
-                ? await ScreenshotOutput.SavePngAsAsync(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(HiddenWindow.Hwnd), png, screen?.Scale ?? 1)
-                : await ScreenshotOutput.QuickSavePngAsync(png, quiet: true, scale: screen?.Scale ?? 1);
-            if (path is not null)
-            {
-                _ = ShotHistory.RecordAsync(
-                    png, frame.Width, frame.Height, screen?.Scale ?? 1, ShotKind.Scroll, savedPath: path, frame: global, source: _sourceName);
-                // 另存为的提示 SavePngAsAsync 自己出了，不再出卡片（mac saveImageAs）
-                if (output == ScrollOutput.Save)
-                {
-                    ShotFeedback.Saved(png, global, path);
-                }
-            }
-
+            var recorded = ShotHistory.RecordAsync(
+                png, frame.Width, frame.Height, screen?.Scale ?? 1, ShotKind.Scroll, frame: global, source: _sourceName);
+            await StoreAsync(png, screen?.Scale ?? 1, global, output == ScrollOutput.SaveAs, recorded);
             return;
         }
 
@@ -994,6 +1018,7 @@ internal sealed partial class ScreenshotSession
         string? copied = null;
         if (png is not null && screen is not null)
         {
+            _ = ShotHistory.RecordAsync(png, frame.Width, frame.Height, screen.Scale, ShotKind.Scroll, frame: global, source: _sourceName);
             // REVIEW R62：宽高用拼好的那张长图的，不是选区那块（1440 × 12000 的长图
             // 以前在剪贴板历史、预览角标、「已复制截图」里都写着选区的大小）。
             copied = await ScreenshotOutput.CopyQuietlyAsync(png, frame.Width, frame.Height, scale: screen.Scale);
@@ -1002,20 +1027,19 @@ internal sealed partial class ScreenshotSession
         Finish();
         if (copied is not null && png is not null)
         {
-            _ = ShotHistory.RecordAsync(png, frame.Width, frame.Height, screen?.Scale ?? 1, ShotKind.Scroll, frame: global, source: _sourceName);
             ShotFeedback.Copied(png, global, copied);
         }
     }
 
     /// <summary>
-    /// 截图历史（PLAN-v8）：在 Finish 放掉冻结帧之前，取出没画标注的原图和标注坐标，后台写盘入库、不用等。
-    /// 没有标注时成品就是原图，直接拿 <paramref name="composed"/> 存，不再编一遍。
+    /// 截图历史（PLAN-v8）：在 Finish 放掉冻结帧之前，取出没画标注的原图和标注坐标，后台写盘入库、不用等；交回的是记好那一条的编号
+    /// （没记成是 null），存成文件的等它记好再标存到哪。没有标注时成品就是原图，直接拿 <paramref name="composed"/> 存，不再编一遍。
     /// </summary>
-    internal void RecordHistory(FrozenScreen screen, RectD selection, byte[] composed, string? savedPath = null, bool pinned = false)
+    internal Task<string?> RecordHistory(FrozenScreen screen, RectD selection, byte[] composed, bool pinned = false)
     {
         if (!ShotHistory.IsOn)
         {
-            return;
+            return Task.FromResult<string?>(null);
         }
 
         var overlay = _overlays.FirstOrDefault(item => item.Screen == screen);
@@ -1027,17 +1051,16 @@ internal sealed partial class ScreenshotSession
         var original = annotations.Count == 0 && !masks ? null : overlay!.OriginalForHistory(rect);
         var frame = GlobalRect(screen, selection);
         var scale = screen.Scale;
-        _ = RecordAsync();
+        return RecordAsync();
 
-        async Task RecordAsync()
+        async Task<string?> RecordAsync()
         {
             var png = original is null ? composed : await ImageCodec.BgraToPngAsync(rect.Width, rect.Height, original);
-            if (png is not null)
-            {
-                await ShotHistory.RecordAsync(
+            return png is null
+                ? null
+                : await ShotHistory.RecordAsync(
                     png, rect.Width, rect.Height, scale, ShotKind.Shot, annotations,
-                    original is null ? null : composed, savedPath, pinned, frame, _sourceName);
-            }
+                    original is null ? null : composed, pinned, frame, _sourceName);
         }
     }
 

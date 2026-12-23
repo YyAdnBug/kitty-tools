@@ -252,7 +252,7 @@ internal static class MemoryProbe
 
             PinHost.Show(png, new PixelBounds(200, 200, 264, 264));
             await Task.Delay(600);
-            PinHost.CloseQuietly();
+            PinHost.CloseAll();
             await Task.Delay(300);
         }
         catch (Exception ex)
@@ -350,7 +350,7 @@ internal static class MemoryProbe
     {
         try
         {
-            PinHost.CloseQuietly();
+            PinHost.CloseAll();
             if (_probeDirectory is not null && Directory.Exists(_probeDirectory))
             {
                 Directory.Delete(_probeDirectory, recursive: true);

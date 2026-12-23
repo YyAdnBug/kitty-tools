@@ -184,7 +184,6 @@ internal sealed class ShotHistory
         ShotKind kind,
         IReadOnlyList<ShotAnnotationData>? annotations = null,
         byte[]? composedPng = null,
-        string? savedPath = null,
         bool pinned = false,
         PixelBounds? frame = null,
         string? source = null)
@@ -221,7 +220,6 @@ internal sealed class ShotHistory
             Scale = scale,
             // 来源程序：开遮罩之前记下的前台程序（PLAN-v9 S13，ScreenshotSession.ForegroundAppName）；拿不到是 null，历史窗口就不显示。
             Source = source,
-            SavedPath = savedPath,
             Annotations = annotations?.ToList() ?? new List<ShotAnnotationData>(),
             PinnedAt = pinned ? now : null,
             Frame = frame,

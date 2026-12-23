@@ -1503,7 +1503,7 @@ internal sealed class ShellRuntime
         {
             // 关掉截图：正在倒数的延时截图、钉图、截图历史窗口、长图标注都收（mac applyFeatures；晾衣绳自己看着，Clothesline.Tick）
             DelayedShot.Cancel();
-            PinHost.CloseQuietly();
+            PinHost.CloseAll();
             ShotHistoryWindow.CloseIfOpen();
             LongAnnotateWindow.CloseIfOpen();
         }

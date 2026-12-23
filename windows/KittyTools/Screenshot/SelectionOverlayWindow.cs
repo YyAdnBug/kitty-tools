@@ -728,7 +728,7 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         Beep();
         Flash(reason, 1500);
-        Announce(reason);
+        Announce(reason.Replace(HintDot, SelectionAnnouncement.Comma));
     }
 
     /// <summary>S / A 键、工具栏「长截图」：选区太矮（REVIEW G4）、跨屏时开始不了。</summary>
@@ -970,9 +970,9 @@ internal sealed partial class SelectionOverlayWindow : Window
             // 录屏时不需要标注工具，只留录制条。
             toolLayer.Visibility = Visibility.Collapsed;
             extras.Visibility = Visibility.Collapsed;
-            // mac RecordBar：一段胶囊 [GIF] ｜ [四个开关] ｜ [取消][● 开始]
-            // 右边 6（胶囊的 4 + 2，同 mac 录制条：右端是圆钮，多留一点）
-            var record = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Margin = new Thickness(0, 0, 2, 0) };
+            // mac RecordBar：一段胶囊 [GIF] ｜ [五个开关] ｜ [取消][● 开始]
+            // 右边 6.5 由胶囊留（right: 5.5）；原来这里另加 2，● 比录制控制条的 ■ 靠左 2.5，开录那一下 ■ 落不到 ● 上（PLAN-v52）
+            var record = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
             record.Children.Add(BuildRecordBar());
             record.Children.Add(Separator());
             record.Children.Add(actions);
@@ -2472,9 +2472,25 @@ internal sealed partial class SelectionOverlayWindow : Window
                 return more.Length == 0 ? state : state + "\n" + more;
             }
 
+            bool? shown = null;
             void Apply()
             {
-                button.Content = mark(read());
+                // 图只在这颗自己变了时换：点别的颗、补上麦克风名也会走到这里，没变的也淡一下就是闪
+                var on = read();
+                if (shown != on)
+                {
+                    var icon = mark(on);
+                    button.Content = icon;
+                    // 换上的图淡进来（mac 符号的 .replace）；GIF 小标两态直接换（mac 同：画好的图没有过渡）
+                    // ponytail: 合上 calm 那块以后可以换成 Motion.SwapGlyph（从 0.6 弹出来），两种图（FontIcon、摄像头的 Path）要都认
+                    if (shown is not null && !Motion.Reduced && icon is FrameworkElement fresh and not Border)
+                    {
+                        Motion.FadeIn(fresh, MotionCurves.CrossfadeSeconds);
+                    }
+
+                    shown = on;
+                }
+
                 button.IsEnabled = !Muted();
                 var tip = Tip();
                 ToolTipService.SetToolTip(button, tip);
@@ -2768,7 +2784,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             screen.Bounds.Left + (int)Math.Round(selection.Right),
             screen.Bounds.Top + (int)Math.Round(selection.Bottom));
         var margin = _exportedShadowMargin;
-        _session.RecordHistory(screen, selection, png, pinned: true);
+        _ = _session.RecordHistory(screen, selection, png, pinned: true);
         _session.Finish();
         ShotFeedback.PlayShutter();
         PinHost.Show(png, global, margin);

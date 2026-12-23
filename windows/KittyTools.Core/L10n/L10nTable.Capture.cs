@@ -123,7 +123,6 @@ public static partial class L10nTable
         ("这一条只剩记录", "Only the record is left"),
         ("选区跨了两块屏，缩回一块屏里才能用", "The selection spans two screens; shrink it to one screen to use this"),
         ("录屏在 设置 › 通用 › 功能 里关着", "Record Screen is turned off in Settings › General › Features"),
-        ("正在录制，先停掉再录", "A recording is in progress. Stop it first."),
         ("还没有上次区域", "No previous area yet"),
         ("先截一次图，再按这个热键", "Take a screenshot first, then press this shortcut"),
         ("上次的区域不在屏幕上了", "The previous area is no longer on screen"),

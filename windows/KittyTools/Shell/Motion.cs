@@ -339,6 +339,45 @@ internal static class Motion
     }
 
     /// <summary>
+    /// 小圆点被选中时 pop 一下（截图样式托盘的色点 / 粗细点，C4，mac Swatch）：1 → 1.28 → rest，时长用 Pop 那条曲线的；
+    /// 减弱动画时直接停在 rest。RenderTransform 换成新的 ScaleTransform。
+    /// </summary>
+    public static void PopScale(FrameworkElement element, double rest)
+    {
+        var scale = new ScaleTransform { ScaleX = rest, ScaleY = rest };
+        element.RenderTransform = scale;
+        if (MotionCurves.Effective(MotionCurve.Pop, Reduced) is not { } spring)
+        {
+            return;
+        }
+
+        scale.ScaleX = scale.ScaleY = 1;
+        var total = spring.Period.TotalMilliseconds;
+        var storyboard = new Storyboard();
+        foreach (var property in new[] { "ScaleX", "ScaleY" })
+        {
+            var frames = new DoubleAnimationUsingKeyFrames();
+            frames.KeyFrames.Add(new EasingDoubleKeyFrame
+            {
+                KeyTime = TimeSpan.FromMilliseconds(total * 0.4),
+                Value = 1.28,
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
+            });
+            frames.KeyFrames.Add(new EasingDoubleKeyFrame
+            {
+                KeyTime = TimeSpan.FromMilliseconds(total),
+                Value = rest,
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut },
+            });
+            Storyboard.SetTarget(frames, scale);
+            Storyboard.SetTargetProperty(frames, property);
+            storyboard.Children.Add(frames);
+        }
+
+        storyboard.Begin();
+    }
+
+    /// <summary>
     /// 被挡下的反馈（状态屏的标题、密码框的圆点，mac Style.swift 的 Shake）：左右晃一下，位移 0, −7, 6, −4, 2, 0，共 0.4 s。
     /// 系统关了动画效果时不晃。
     /// </summary>

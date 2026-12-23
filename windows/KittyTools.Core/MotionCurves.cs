@@ -46,6 +46,9 @@ public static class MotionCurves
 
     public const double FadeOutSeconds = 0.10;
 
+    /// <summary>录屏、录音控制条换形态、暂停 / 继续、换图的淡变（mac Style.Beat.crossfade）。</summary>
+    public const double CrossfadeSeconds = 0.18;
+
     public static SpringSpec? Of(MotionCurve curve) => curve switch
     {
         MotionCurve.Instant => null,

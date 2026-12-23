@@ -265,7 +265,25 @@ internal static partial class ScreenshotOutput
            new DriveInfo(root).DriveType == DriveType.Network; // 只问 GetDriveType，不碰盘本身
 
     /// <summary>
-    /// quiet：存成了不出提示（截图历史一起存好几张时最后只说一句；刚截完的由卡片的角标说，ShotFeedback）；出错照样提示。
+    /// 没存成（快速存储、另存为；mac savePNG）：这张图改放进剪贴板，别就这么丢了，提示里说明白；剪贴板也放不进去才只说没能保存。
+    /// change：没有写权限，给一颗「更改保存位置」（另存为是当场自己选的地方，不给）。
+    /// </summary>
+    private static async Task SaveFailedAsync(byte[] png, double scale, string reason, bool change = false)
+    {
+        if (await ImageCodec.ReadPngAsync(png) is not { } image ||
+            await CopyQuietlyAsync(png, image.Width, image.Height, scale: scale) is null)
+        {
+            NoticeHost.Show(T("没能保存"), reason, NoticeTone.Error);
+            return;
+        }
+
+        NoticeHost.Show(T("保存失败，截图已复制到剪贴板"), reason, NoticeTone.Warning, change
+            ? new[] { new NoticeAction(T("更改保存位置"), () => ShellRuntime.Instance?.ShowSettingsItem("screenshot.saveFolder"), Opens: true) }
+            : Array.Empty<NoticeAction>());
+    }
+
+    /// <summary>
+    /// quiet：存成了不出提示（截图历史一起存好几张时最后只说一句；刚截完的由卡片的角标说，ShotFeedback）；出错照样提示（SaveFailedAsync）。
     /// 存的是 Format 那样的（PLAN-v29 S5：存成 JPG、按 100% 存，scale 是截的那块屏的显示缩放）。
     /// </summary>
     public static async Task<string?> QuickSavePngAsync(byte[] png, bool quiet = false, double scale = 1)
@@ -277,16 +295,16 @@ internal static partial class ScreenshotOutput
         }
         catch (Exception ex)
         {
-            NoticeHost.Show(T("没能保存"), T("截图文件夹创建不了"), NoticeTone.Error);
             Log.Error("screenshot.folder-failed", ex);
+            await SaveFailedAsync(png, scale, T("截图文件夹创建不了"), change: ex is UnauthorizedAccessException);
             return null;
         }
 
         var format = Format;
         if (await ExportAsync(png, scale, format) is not { } data)
         {
-            NoticeHost.Show(T("没能保存"), T("图片转不成{0}", format.TypeTitle), NoticeTone.Error);
             Log.Warn("screenshot.save-export-failed");
+            await SaveFailedAsync(png, scale, T("图片转不成{0}", format.TypeTitle));
             return null;
         }
 
@@ -304,7 +322,7 @@ internal static partial class ScreenshotOutput
         catch (Exception ex)
         {
             Log.Error("screenshot.save-failed", ex);
-            NoticeHost.Show(T("没能保存"), T("文件写不进去"), NoticeTone.Error);
+            await SaveFailedAsync(png, scale, T("文件写不进去"), change: ex is UnauthorizedAccessException);
             return null;
         }
     }
@@ -335,7 +353,7 @@ internal static partial class ScreenshotOutput
 
             if (await ExportAsync(png, scale, format) is not { } data)
             {
-                NoticeHost.Show(T("没能保存"), T("图片转不成{0}", format.TypeTitle), NoticeTone.Error);
+                await SaveFailedAsync(png, scale, T("图片转不成{0}", format.TypeTitle));
                 return null;
             }
 
@@ -346,7 +364,7 @@ internal static partial class ScreenshotOutput
         catch (Exception ex)
         {
             Log.Error("screenshot.save-as-failed", ex);
-            NoticeHost.Show(T("没能保存"), ex.GetType().Name, NoticeTone.Error);
+            await SaveFailedAsync(png, scale, (ex is IOException or UnauthorizedAccessException) ? T("文件写不进去") : ex.GetType().Name);
             return null;
         }
     }

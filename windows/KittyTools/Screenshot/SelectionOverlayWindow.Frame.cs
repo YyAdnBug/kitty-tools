@@ -493,7 +493,7 @@ internal sealed partial class SelectionOverlayWindow
 
     // ---- 顶部提示
 
-    private const string HintDot = " · ";
+    internal const string HintDot = " · ";
 
     /// <summary>排好的一条提示：几行之间是换行；Dots 是每个「 · 」在字里从哪开始（画淡一点）；Frame 是 DIP。</summary>
     private sealed record HintPill(string Text, IReadOnlyList<int> Dots, CanvasTextFormat Font, RectD Frame, double Radius);
