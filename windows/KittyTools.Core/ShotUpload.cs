@@ -53,8 +53,8 @@ public sealed record ShotUploadS3
     public bool IsComplete => Origin is not null && BucketName.Length > 0 && KeyId.Length > 0;
 
     /// <summary>
-    /// 实际按路径风格拼地址：勾了，或者虚拟主机拼不成的时候（同 AWS SDK）——接入地址是 IP（前面接不了存储桶名）、存储桶名做不了主机名的一段、
-    /// 存储桶名带点又走 https（my.bucket.s3… 对不上 *.s3… 的通配证书）。
+    /// 实际按路径风格拼地址：勾了，或者虚拟主机拼不成的时候（同 AWS SDK）——接入地址是 IP（前面接不了存储桶名）、存储桶名做不了主机名
+    /// （大写、下划线这些）、存储桶名带点又走 https（my.bucket.s3… 对不上 *.s3… 的通配证书）。
     /// </summary>
     [JsonIgnore]
     public bool UsesPathStyle
@@ -68,10 +68,18 @@ public sealed record ShotUploadS3
 
             var server = new Uri(origin);
             return server.HostNameType != UriHostNameType.Dns ||
-                   Uri.CheckHostName(BucketName + "." + server.Host) != UriHostNameType.Dns ||
+                   !BucketName.Split('.').All(IsHostLabel) ||
                    (server.Scheme == Uri.UriSchemeHttps && BucketName.Contains('.'));
         }
     }
+
+    /// <summary>
+    /// 能当主机名里的一段：1–63 个小写字母、数字、「-」，两头不是「-」。不用 Uri.CheckHostName：它把大写、下划线也算合法，
+    /// 拼好以后 Uri 又把主机名转成小写，MyPics 就成了 mypics——可能是别人的桶。
+    /// </summary>
+    private static bool IsHostLabel(string part)
+        => part.Length is > 0 and <= 63 && part[0] != '-' && part[^1] != '-' &&
+           part.All(letter => letter is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-');
 
     /// <summary>存进设置的样子：接入地址只留协议、主机、端口，公开访问地址再留路径（用户名密码、查询串不进设置）；别的去掉两头空白。</summary>
     public ShotUploadS3 Normalized() => this with
@@ -249,8 +257,8 @@ public static partial class ShotUpload
 
     // ---- 地址（纯函数）----
 
-    /// <summary>地址里写了用户名密码（https://me:pw@host）：不收，叫用户填到下面的框里（settings.json 里不留明文密码）。</summary>
-    public static bool HasCredentials(string text) => Http(text) is { UserInfo.Length: > 0 };
+    /// <summary>地址里写了用户名密码（https://me:pw@host，别的协议的也算）：不收，叫用户填到下面的框里（settings.json 里不留明文密码）。</summary>
+    public static bool HasCredentials(string text) => Parsed(text) is { UserInfo.Length: > 0 };
 
     /// <summary>地址去掉用户名密码、查询串、片段（路径留着）；没写协议、认不出来的原样。</summary>
     public static string Stripped(string text)
@@ -265,7 +273,8 @@ public static partial class ShotUpload
     /// <summary>同上，路径也去掉（S3 的接入地址）。</summary>
     public static string? Origin(string text) => Http(text) is { } url ? Root(url) : null;
 
-    private static Uri? Http(string text)
+    /// <summary>没写协议按 https；认不出来是 null。</summary>
+    private static Uri? Parsed(string text)
     {
         var trimmed = text.Trim();
         if (trimmed.Length == 0)
@@ -273,16 +282,12 @@ public static partial class ShotUpload
             return null;
         }
 
-        if (!trimmed.Contains("://", StringComparison.Ordinal))
-        {
-            trimmed = "https://" + trimmed;
-        }
-
-        return Uri.TryCreate(trimmed, UriKind.Absolute, out var url) &&
-               (url.Scheme == Uri.UriSchemeHttp || url.Scheme == Uri.UriSchemeHttps) && url.Host.Length > 0
-            ? url
-            : null;
+        return Uri.TryCreate(
+            trimmed.Contains("://", StringComparison.Ordinal) ? trimmed : "https://" + trimmed, UriKind.Absolute, out var url) ? url : null;
     }
+
+    private static Uri? Http(string text)
+        => Parsed(text) is { Host.Length: > 0 } url && (url.Scheme == Uri.UriSchemeHttp || url.Scheme == Uri.UriSchemeHttps) ? url : null;
 
     /// <summary>协议 + 主机 + 端口（Uri.Authority 不带用户名密码；GetLeftPart 那个会带）。</summary>
     private static string Root(Uri url) => url.Scheme + "://" + url.Authority;

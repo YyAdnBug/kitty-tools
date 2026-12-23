@@ -203,6 +203,14 @@ public sealed class ShotUploadTests
             SigV4.StringToSign("19700101T000000Z", "19700101/us-east-1/s3/aws4_request", request));
         StringAssert.EndsWith(headers["authorization"], "Signature=" + signature);
 
+        // 大写、下划线做不了主机名：拼进主机的话 Uri 转成小写，就传到别人的 mypics 里去了
+        foreach (var bucket in new[] { "MyPics", "my_pics" })
+        {
+            var odd = new ShotUploadS3 { Endpoint = "https://s3.example.com", Bucket = bucket, AccessKeyId = "k" };
+            Assert.IsTrue(odd.UsesPathStyle);
+            Assert.AreEqual($"https://s3.example.com/{bucket}/a.png", ShotUpload.RequestUrl(odd, key)?.AbsoluteUri);
+        }
+
         // 带 / 的存储桶名：拼进主机会变成连到另一台主机
         var slashed = new ShotUploadS3 { Endpoint = "https://s3.example.com", Bucket = "evil.test/pics", AccessKeyId = "k" };
         Assert.AreEqual("https://s3.example.com/evil.test%2Fpics/a.png", ShotUpload.RequestUrl(slashed, key)?.AbsoluteUri);
@@ -214,6 +222,7 @@ public sealed class ShotUploadTests
     {
         Assert.IsTrue(ShotUpload.HasCredentials("https://me:pw@dav.example.com/dav/"));
         Assert.IsTrue(ShotUpload.HasCredentials("me@dav.example.com"));
+        Assert.IsTrue(ShotUpload.HasCredentials("ftp://me:pw@dav.example.com"), "不看协议（同 mac）");
         Assert.IsFalse(ShotUpload.HasCredentials("https://dav.example.com/dav/?a=1"));
         var s3 = new ShotUploadS3
         {
@@ -300,6 +309,8 @@ public sealed class ShotUploadTests
         Assert.AreEqual("https://img.example.com/a.png", ShotUpload.LinkText("url", link));
         Assert.AreEqual("![](https://img.example.com/a.png)", ShotUpload.LinkText("markdown", link));
         Assert.AreEqual("<img src=\"https://img.example.com/a.png\">", ShotUpload.LinkText("html", link));
+        Assert.AreEqual(link, ShotUpload.LinkText(null, link), "没存过当网址");
+        Assert.AreEqual(link, ShotUpload.LinkText("别的", link), "认不出来当网址");
         Assert.AreEqual("image/png", ShotUpload.ContentType("png"));
         Assert.AreEqual("image/jpeg", ShotUpload.ContentType("jpg"));
     }

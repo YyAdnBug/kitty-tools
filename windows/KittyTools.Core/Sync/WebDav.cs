@@ -5,7 +5,8 @@
 //   Digest，就换成这个账号专门的那个 client（handler 的 Credentials 只登记这个网址的 Digest）重发，之后这个账号都走它。
 //   密码只在内存里（存在凭据管理器，App 的 Syncer 取），不进日志、不进出错的话。
 // - 共用的 HttpClient（WebDavTransport.CreateDefault）：不跟 Cookie、不自动跳转（3xx 当错：自动跳转会把 PUT 的内容带到别的主机，
-//   WebDAV 的跳转多半是地址少写了 /）、每台服务器最多 2 条连接、单个请求 30 秒。代理、证书照系统的（不支持自签证书，同 mac）。
+//   WebDAV 的跳转多半是地址少写了 /）、每台服务器最多 2 条连接、单个请求 30 秒。代理、证书照系统的（自己签的证书装进系统的
+//   「受信任的根证书颁发机构」就认，同 mac 在钥匙串访问里设成信任）。
 // - 出错分几种（WebDavFailure），界面上的话在 Message、照 mac 原文；里面不带网址、主机名（系统给的异常文字可能带，不用它）。
 // - multistatus 用 XmlReader 解（不认 DTD；命名空间按 DAV: 认、不按前缀；根不是 multistatus 的不认），只认状态 200 那组 propstat
 //   里的属性；href 有的是整个网址、有的是绝对路径，解码后按路径认出「自己」那一项，名字取最后一段。
@@ -15,6 +16,8 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Security.Authentication;
 using System.Text;
 using System.Xml;
 
@@ -460,20 +463,49 @@ public sealed class WebDav(WebDavAccount account, WebDavTransport transport, Can
 
     /// <summary>连不上：分几种原因（不用系统给的文字：可能带主机名）。</summary>
     internal static WebDavFailure Offline(HttpRequestException ex)
+        => new(WebDavError.Offline, NetworkInterface.GetIsNetworkAvailable() ? Reason(ex) : T("没联网"));
+
+    /// <summary>有网时连不上的原因（照 mac WebDAV.failure 分）。</summary>
+    public static string Reason(HttpRequestException ex)
     {
-        if (!NetworkInterface.GetIsNetworkAvailable())
+        if (ex.HttpRequestError == HttpRequestError.ResponseEnded || Dropped(ex.InnerException))
         {
-            return new WebDavFailure(WebDavError.Offline, T("没联网"));
+            return T("连接中途断了");
         }
 
-        return new WebDavFailure(WebDavError.Offline, ex.HttpRequestError switch
+        return ex.HttpRequestError switch
         {
             HttpRequestError.NameResolutionError => T("找不到这个服务器"),
             HttpRequestError.ConnectionError => T("服务器没开或者端口不对"),
-            HttpRequestError.SecureConnectionError => T("服务器的证书不受信任（不支持自签的证书）"),
+            HttpRequestError.SecureConnectionError => NotSecure(ex.InnerException),
             HttpRequestError.ConfigurationLimitExceeded => T("服务器回的东西太大"),
             _ => T("网络出错"),
-        });
+        };
+    }
+
+    /// <summary>连上以后被对方或者路上断掉的（套接字的错包在里面几层）。</summary>
+    private static bool Dropped(Exception? ex) => ex switch
+    {
+        null => false,
+        SocketException { SocketErrorCode: SocketError.ConnectionReset or SocketError.ConnectionAborted } => true,
+        _ => Dropped(ex.InnerException),
+    };
+
+    /// <summary>
+    /// 加密没建成是为什么。证书哪里不对 .NET 只写在 AuthenticationException 的文字里：X509ChainStatusFlags、SslPolicyErrors 的名字，不跟着
+    /// 系统语言变；异常文字被裁掉的包里剩下资源名（net_ssl_io_cert_…）和这些名字，照样认得出来。
+    /// </summary>
+    private static string NotSecure(Exception? ex)
+    {
+        var text = ex is AuthenticationException ? ex.Message : string.Empty;
+        if (text.Contains("NotTimeValid", StringComparison.Ordinal))
+        {
+            return T("服务器的证书过期了或者还没生效（也可能是这台电脑的时间不对）");
+        }
+
+        return text.Contains("cert", StringComparison.OrdinalIgnoreCase)
+            ? T("服务器的证书不受信任（自己签的证书要先装进「受信任的根证书颁发机构」）")
+            : T("加密连接没建成");
     }
 
     // ---- multistatus ----
