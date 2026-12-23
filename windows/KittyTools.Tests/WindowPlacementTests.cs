@@ -255,11 +255,12 @@ public sealed class WindowPlacementTests
         }
 
         static string Shown(string action)
-            => WindowLayoutActions.Find(action) is { } item ? HotKeyRules.Format(item.VirtualKey, item.Modifiers) : string.Empty;
-        Assert.AreEqual("Ctrl+Alt+Left", Shown(WindowLayoutActions.LeftHalf));
+            => WindowLayoutActions.Find(action) is { } item ? HotKeyRules.Display(item.VirtualKey, item.Modifiers) : string.Empty;
+        Assert.AreEqual("Ctrl+Alt+←", Shown(WindowLayoutActions.LeftHalf));
         Assert.AreEqual("Ctrl+Alt+Enter", Shown(WindowLayoutActions.Maximize));
         Assert.AreEqual("Ctrl+Alt+Backspace", Shown(WindowLayoutActions.Restore));
-        Assert.AreEqual("Ctrl+Alt+Shift+Right", Shown(WindowLayoutActions.NextDisplay));
+        Assert.AreEqual("Ctrl+Alt+Shift+→", Shown(WindowLayoutActions.NextDisplay));
+        Assert.AreEqual("Ctrl+Alt+Left", HotKeyRules.Format(HotKeyRules.VkLeft, HotKeyModifiers.Control | HotKeyModifiers.Alt), "存的、导出的写法不变");
         Assert.AreEqual(16, keys.Count(item => WindowLayoutActions.YieldsCtrlAlt(item.Modifiers)));
         Assert.IsFalse(WindowLayoutActions.YieldsCtrlAlt(HotKeyModifiers.Control | HotKeyModifiers.Alt | HotKeyModifiers.Shift));
         Assert.IsTrue(WindowLayoutActions.Contains("layoutCenter"));

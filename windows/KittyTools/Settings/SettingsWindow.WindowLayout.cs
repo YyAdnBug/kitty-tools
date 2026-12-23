@@ -5,6 +5,7 @@
 using KittyTools.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 namespace KittyTools;
 
@@ -18,19 +19,19 @@ internal sealed partial class SettingsWindow
             T("按快捷键把前台程序当前的窗口摆到半屏、四分之一、三分之一或三分之二，最大化、居中，或挪到上一块 / 下一块屏；摆的时候避开任务栏。「还原窗口」回到第一次摆之前的样子。以管理员身份运行的窗口挪不动。放大镜开着时，只带 Ctrl+Alt 的键让给放大镜（它的导航也用 Ctrl+Alt）。")));
         _content.Children.Add(Anchor("windowLayout.hotKeys", HotKeysLink(WindowLayoutActions.LeftHalf)));
 
-        var others = (TextBlock)SettingsUi.Footnote(OtherManagerNote);
-        others.Foreground = Theme.Caution();
-        var yields = (TextBlock)SettingsUi.Footnote(string.Empty);
+        // 两句提醒都是「快捷键 ›」那个框里的一行正文（同 mac）
+        var others = NoteRow(OtherManagerNote, Theme.Caution(), out _);
+        var yields = NoteRow(string.Empty, Theme.SecondaryText(), out var yieldsText);
         _content.Children.Add(others);
         _content.Children.Add(yields);
         void Look()
         {
             others.Visibility = WindowLayoutHost.OtherManagerRunning() ? Visibility.Visible : Visibility.Collapsed;
             WindowLayoutHost.CheckYields();
-            yields.Text = WindowLayoutHost.MagnifierOn ? T("放大镜开着：只带 Ctrl+Alt 的键让给放大镜，带 Shift 的照常")
+            yieldsText.Text = WindowLayoutHost.MagnifierOn ? T("放大镜开着：只带 Ctrl+Alt 的键让给放大镜，带 Shift 的照常")
                 : WindowLayoutHost.YieldsToAltGr ? T("当前的键盘布局用 AltGr 打字：打得出字的那几个键让给它，快捷键页里能换一个组合")
                 : string.Empty;
-            yields.Visibility = yields.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            yields.Visibility = yieldsText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         void Came(object sender, WindowActivatedEventArgs args)
@@ -47,6 +48,10 @@ internal sealed partial class SettingsWindow
         _content.Children.Add(SettingsUi.Footnote(T("启动器里打「左半」「最大化」，托盘菜单和鼠标按键里也能摆")));
         AddPluginAbout(Feature.WindowLayout);
     }
+
+    /// <summary>框里一行正文字的提醒（设置页、介绍页）。</summary>
+    private static Border NoteRow(string text, Brush color, out TextBlock label)
+        => SettingsUi.Row(label = new TextBlock { Text = text, FontSize = Theme.Size.Body, Foreground = color, TextWrapping = TextWrapping.Wrap });
 
     /// <summary>别的摆窗口工具也在跑（设置页、介绍页同一句，不写它的名字）。</summary>
     private static string OtherManagerNote => T("另一个摆窗口的工具也在运行，同样的快捷键两边都会响；在那边关掉或改掉这些键");

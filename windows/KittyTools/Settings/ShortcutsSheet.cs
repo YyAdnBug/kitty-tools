@@ -367,7 +367,7 @@ internal static class ShortcutsSheet
     private static string GlobalKeys(string action)
     {
         var binding = SettingsDefaults.EffectiveBinding(SettingsService.Current, action);
-        return binding.VirtualKey == 0 ? string.Empty : HotKeyRules.Format(binding.VirtualKey, binding.Modifiers);
+        return binding.VirtualKey == 0 ? string.Empty : HotKeyRules.Display(binding.VirtualKey, binding.Modifiers);
     }
 
     private static string Family(string page) => page switch

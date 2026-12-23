@@ -371,7 +371,7 @@ internal sealed class HotKeyManager
         }
 
         var binding = SettingsDefaults.EffectiveBinding(SettingsService.Current, action);
-        return HotKeyRules.Format(binding.VirtualKey, binding.Modifiers);
+        return HotKeyRules.Display(binding.VirtualKey, binding.Modifiers);
     }
 
     public string? FailureFor(string action) => _failures.GetValueOrDefault(action);
@@ -385,6 +385,6 @@ internal sealed class HotKeyManager
         var binding = SettingsDefaults.EffectiveBinding(SettingsService.Current, action);
         return binding.VirtualKey == 0
             ? "未设置"
-            : HotKeyRules.Format(binding.VirtualKey, binding.Modifiers);
+            : HotKeyRules.Display(binding.VirtualKey, binding.Modifiers);
     }
 }

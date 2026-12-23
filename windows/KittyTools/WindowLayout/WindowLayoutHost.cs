@@ -506,7 +506,7 @@ internal static partial class WindowLayoutHost
     /// <summary>看一眼放大镜和键盘布局，和上次不一样是 true（注册快捷键之前、前台换了的时候；界面线程）。</summary>
     public static bool RefreshYields()
     {
-        var magnifier = MagnifierRunning();
+        var magnifier = ScreenReader.ToolRunning(@"Software\Microsoft\ScreenMagnifier", "Magnify");
         var layouts = KeyboardLayouts();
         if (magnifier == _magnifier && layouts.AsSpan().SequenceEqual(_layouts))
         {
@@ -529,32 +529,6 @@ internal static partial class WindowLayoutHost
         {
             Log.Info($"window-layout.yields magnifier={_magnifier} layouts={_layouts.Length}");
             ShellRuntime.Instance?.HotKeys.Reregister();
-        }
-    }
-
-    /// <summary>放大镜开着没有：先看它自己记的那一项（没开过、关着就不往下查），再看进程在不在（它崩了那一项还是 1）。</summary>
-    private static bool MagnifierRunning()
-    {
-        try
-        {
-            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\ScreenMagnifier");
-            if (key?.GetValue("RunningState") is not 1)
-            {
-                return false;
-            }
-
-            var found = System.Diagnostics.Process.GetProcessesByName("Magnify");
-            foreach (var process in found)
-            {
-                process.Dispose();
-            }
-
-            return found.Length > 0;
-        }
-        catch (Exception ex)
-        {
-            Log.Info($"window-layout.magnifier-unreadable {ex.GetType().Name}");
-            return false;
         }
     }
 

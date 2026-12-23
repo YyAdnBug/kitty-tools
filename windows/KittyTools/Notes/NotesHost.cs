@@ -59,7 +59,7 @@ internal static partial class NotesHost
             if (step == NoteSample.Step.Add)
             {
                 var binding = SettingsDefaults.EffectiveBinding(settings, HotKeyActions.NoteCapture);
-                var key = binding.VirtualKey == 0 ? null : Core.HotKeyRules.Format(binding.VirtualKey, binding.Modifiers);
+                var key = binding.VirtualKey == 0 ? null : Core.HotKeyRules.Display(binding.VirtualKey, binding.Modifiers);
                 var left = settings.NotesDeckEdge == "left";
                 store.Create(Core.L10n.IsEnglish
                     ? NoteSample.Body(left ? "left" : "right", key, english: true)

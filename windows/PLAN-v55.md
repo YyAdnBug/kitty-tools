@@ -90,7 +90,7 @@
 
 **核验顺序**：R305 → R306 → R307 → R308 → R309 → R310 → R311 → R312。每条照 `AGENTS.md`「每一批的流程」和自查清单。
 **设置项**：Shared +10（137 → 147）、C 组 +2（26 → 28）；两个插件添没添加不同步。**没有迁移**（`Settings.Version`、库都没动），没有新依赖，没往 `NativeMethods.txt` 加名字（新的系统接口是各文件自己的 `[LibraryImport]` / `[DllImport]`），临时热键号 951–957 一个没用上。
-**日志**（全都不带标题、程序名、路径）：`window-layout.start / stop / perform <动作> <结果> / yields / magnifier-unreadable / failed`；`switcher.start / stop / open count= listed= ms= / focus-missed / hook-on / hook-off / hook-failed / thumbnail-* / layer-* / badge-failed`；`windows.list-failed`。
+**日志**（全都不带标题、程序名、路径）：`window-layout.start / stop / perform <动作> <结果> / yields / failed`；`switcher.start / stop / open count= listed= ms= / focus-missed / hook-on / hook-off / hook-failed / thumbnail-* / layer-* / badge-failed`；`windows.list-failed`；`screen-reader.tool-unreadable`。
 
 ### R305（W1）窗口布局：公式和摆窗口
 - 改了什么：新文件 `KittyTools.Core/WindowPlacement.cs`（公式、`WindowRestores` 还原的记账）、`KittyTools.Core/WindowLayoutActions.cs`（十九个动作和默认键）、`KittyTools.Core/WindowLayoutGlyphs.cs`（图标）、`WindowLayout/WindowLayoutHost.cs`（摆前台那扇）、
@@ -105,10 +105,11 @@
 
 ### R306（W2 W3 W4）键让给谁
 - 改了什么：`Core/HotKeyConflicts.cs`（`HotKeyChord`、`Counts`、`DefaultYields`）、`App/HotKeyDefaults.cs`（`SettingsDefaults.EffectiveBinding`：注册、显示都用它，存、比、同步照旧用 `BindingFor`）、`Shell/HotKeys.cs`（让路的不注册、原因写在那一行下面，`Reregister`）、
-  `WindowLayoutHost` 后半（放大镜、AltGr、别的工具）、`Notes/NotesHost.cs`（示例便签里写的那个键）、`Settings/SettingsWindow.cs`（`GlobalOwners`）、`SettingsWindow.WindowLayout.cs`、`SettingsWindow.Plugins.cs`（介绍页那句橙字）。
+  `WindowLayoutHost` 后半（放大镜、AltGr、别的工具）、`Notes/NotesHost.cs`（示例便签里写的那个键）、`Settings/SettingsWindow.cs`（`GlobalOwners`）、`SettingsWindow.WindowLayout.cs`、`SettingsWindow.Plugins.cs`（介绍页那句橙字）；
+  `Core/HotKeyRules.cs` 的 `Display`（界面上方向键写成 ← ↑ → ↓；存的、导出的、同步的还是 `Format` 的 Left / Up）、`Shell/ScreenReader.cs`（`ToolRunning`：讲述人、放大镜开着没有，顺带修好只开讲述人时不念选中的那一行）。
 - 先核对：
   ① **这条管所有插件**：没添加便签时，别处能录 Alt+N 了；录完再添加便签，「快速记一条」那一行是没设的样子，不是两边抢；
-  ② 放大镜的注册表项 `HKCU\Software\Microsoft\ScreenMagnifier` 的 `RunningState`，在 Windows 10 / 11 上开着是 1、关了是 0（**我没在真机上看过**；不是的话只改 `WindowLayoutHost.MagnifierRunning` 一处，只看 `Magnify.exe` 在不在也行）；
+  ② 放大镜的注册表项 `HKCU\Software\Microsoft\ScreenMagnifier` 的 `RunningState`，在 Windows 10 / 11 上开着是 1、关了是 0（**我没在真机上看过**；不是的话只改 `ScreenReader.ToolRunning` 一处，只看进程在不在也行）；讲述人看的是 `HKCU\Software\Microsoft\Narrator\NoRoam` 的同名一项（Chromium 也这么认）；
   ③ `ToUnicodeEx` 带了「不改死键状态」那一位，添加这个插件以后正打着的死键（德文 ´、法文 ^）不该被吃掉；
   ④ 下面几处看的还是存着的键，没换成 `EffectiveBinding`，是有意的：同步、导出；「全部恢复默认」；引导里试按的那几个键（那时还没人改过键）；粘贴队列认「粘贴下一条」的那一处（它没有默认键，让不出去）。
 - 要你们做：单测 `WindowPlacementTests.OtherWindowManagers` `AbsentPluginDefaultsDoNotBlockRecording` `DefaultKeysYieldToKeysSetElsewhere`；手测 3905–3907、3909。
@@ -225,7 +226,7 @@ settings 块并进来以后快捷键页分成四类：窗口布局、窗口切�
 
 ### 窗口布局（R305 R306）（3890–3909）
 
-3890. 设置 › 插件，在「桌面」那一组点「窗口布局」→ 介绍页，「怎么用」下面列着十九个动作和键（「几乎最大化」写「未设置」）；点「添加」→ 换到它的设置页。设置 › 快捷键 多一节「窗口布局」、十九行，没有一行写「被占用」（写了的记下来是哪一行、当时开着什么程序）。
+3890. 设置 › 插件，在「桌面」那一组点「窗口布局」→ 介绍页，「怎么用」下面列着十九个动作和键（「几乎最大化」写「未设置」）；点「添加」→ 换到它的设置页。设置 › 快捷键 多一节「窗口布局」、十九行，没有一行写「被占用」（写了的记下来是哪一行、当时开着什么程序）。方向键写成 ← → ↑ ↓：快捷键页、介绍页、托盘、启动器、速查表都是；给一条启动器命令录 Ctrl+Alt+Shift+↑，那一行也写箭头，重开 Kitty Tools 还在、还好用。
 3891. 记事本在前台，按 Ctrl+Alt+← 再把另一个记事本按 Ctrl+Alt+→ → 两扇各占一半，中间没有缝、不重叠，底边贴着任务栏、不压住它。↑ ↓ 是上下半屏。Kitty 自己的设置窗、全部便签窗口在前台时也能摆。
 3892. 资源管理器在前台，Ctrl+Alt+U / I / J / K → 左上、右上、左下、右下四分之一。
 3893. Ctrl+Alt+D / F / G → 左、中、右三分之一；E / T → 左、右三分之二。把一块屏在系统设置里转成竖的再按 → 变成上、中、下三分。
@@ -240,7 +241,7 @@ settings 块并进来以后快捷键页分成四类：窗口布局、窗口切�
 3902. 浏览器按 F11 全屏后按 Ctrl+Alt+← → 响一声、不动。退出全屏再按就好了。
 3903. 任务管理器（或「以管理员身份运行」的记事本）在前台按 Ctrl+Alt+← → 底部提示「摆不了这扇窗口」「它是以管理员身份运行的，Kitty Tools 挪不动它」，窗口不动。
 3904. 用 PowerShell 开一扇卡住 30 秒的窗口（`Add-Type -A System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Add_Shown({ Start-Sleep 30 }); $f.ShowDialog()`），点它几下、等标题栏写「未响应」再按 Ctrl+Alt+← → 响一声；这时别的快捷键、面板照常，不跟着卡。
-3905. 打开放大镜（Win 和 +）→ 快捷键页那十六行下面写「放大镜开着，这个键让给它（它的导航也是 Ctrl+Alt）；关掉放大镜就回来」，Ctrl+Alt+方向键归放大镜平移，换屏那两行照常；窗口布局的设置页有一行「放大镜开着：只带 Ctrl+Alt 的键让给放大镜，带 Shift 的照常」。
+3905. 打开放大镜（Win 和 +）→ 快捷键页那十六行下面写「放大镜开着，这个键让给它（它的导航也是 Ctrl+Alt）；关掉放大镜就回来」，Ctrl+Alt+方向键归放大镜平移，换屏那两行照常；窗口布局的设置页「快捷键 ›」下面、同一个框里多一行「放大镜开着：只带 Ctrl+Alt 的键让给放大镜，带 Shift 的照常」（正文字号）。
       关掉放大镜（Win+Esc）、换一下前台 → 都回来。
 3906. 系统里加一个德语键盘布局 → 「左三分之二」那一行写「当前的键盘布局用 AltGr 加这个键打字，让给它；要用就换一个组合」，在记事本里切到德语按 AltGr+E 打得出 €；Ctrl+Alt+← 照常。删掉德语布局 → 回来。
 3907. 开着 PowerToys 的 FancyZones → 窗口布局的设置页、没添加时的介绍页都有一行橙字「另一个摆窗口的工具也在运行，同样的快捷键两边都会响；在那边关掉或改掉这些键」。关掉 PowerToys，切走再切回设置窗 → 那行没了。
@@ -298,6 +299,7 @@ settings 块并进来以后快捷键页分成四类：窗口布局、窗口切�
 3947. 开着三四十扇窗口时在启动器里快速打字 → 不卡；最多列六行窗口。手快、列出来之前已经按了 ↓ 挪过选中 → 选中的还是那一行。
 3948. 移除窗口切换器插件 → 打标题搜不到窗口，只剩别的结果；打「窗口切换」→ 有一行「添加「窗口切换器」插件」，Enter 打开它的介绍页。
 3949. 打「周报」、Esc 收起，马上再呼出（上次的字还在）→ 窗口那一行晚一点出来，选中回到上次停的那一行。
+      只开讲述人（Win+Ctrl+Enter），在启动器、剪贴板里按 ↑ ↓ → 停下来的那一行念「标题，种类」（以前只有 NVDA、JAWS 念）；关掉讲述人再按 → 不念、不卡。
 
 ## 5. 更新日志建议（主会话收进 `changelog.json` 的 0.7.0）
 
@@ -315,10 +317,14 @@ settings 块并进来以后快捷键页分成四类：窗口布局、窗口切�
   / Search open windows by title or app name in the Launcher (Chinese matches pinyin) and press Enter to switch to one (add the Window Switcher plugin first)
 - fix · 快捷键：没添加的插件不再占着它的默认快捷键，别处能录同一个组合（比如没添加便签时的 Alt+N）
   / Plugins you haven’t added no longer hold on to their default shortcuts, so you can use the same keys elsewhere (such as Alt+N when Notes isn’t added)
+- fix · 读屏：只开着讲述人时，启动器、剪贴板里按方向键换选中也会念出来了
+  / With only Narrator on, moving through the Launcher or the clipboard with the arrow keys now reads out the selected item
 
 ## 6. `MAC-DIFF.md` 要改的（行号是 `d20f762e` 的）
 
 **删**：没有。
+
+**已经改了的**（就在这个分支里，并的时候别丢）：第 393 行，讲述人不置系统的「屏幕阅读器在运行」标记，另看它自己记的那一项。
 
 **改**：
 - 第 68 行「mac 独有的几页没有」：「程序坞预览」后面加「（它里面的「切换窗口」单独做成了插件「窗口切换器」，PLAN-v55）」。
@@ -411,7 +417,7 @@ settings 块并进来以后快捷键页分成四类：窗口布局、窗口切�
 | 35 | 没添加的插件、没改过的默认键不算撞键 | `Core/HotKeyConflicts.cs` `Counts`；`Settings/SettingsWindow.cs` `GlobalOwners` | 已做 |
 | 36 | 添加时默认键让给别处设了的 | `Core/HotKeyConflicts.cs` `DefaultYields`；`App/HotKeyDefaults.cs` `EffectiveBinding` | 已做 |
 | 37 | 别的摆窗口工具在跑：设置页、介绍页一行橙字，不写名字，打开页面和设置窗回到前台时看一次 | `Core/WindowLayoutActions.cs` `OtherManagers`；`WindowLayoutHost.cs` `OtherManagerRunning`；`Settings/SettingsWindow.WindowLayout.cs` `OtherManagerNote` | 已做（介绍页只在打开时看） |
-| 38 | 旁白开着：⌃⌥ 的十六个不注册，那一行写为什么，设置页一行次要字 | `Core/WindowLayoutActions.cs` `YieldsCtrlAlt`；`WindowLayoutHost.cs` `YieldReason` `RefreshYields` `MagnifierRunning` `AltGrTypes`；`Shell/HotKeys.cs` `Reregister` | 换做法：放大镜、AltGr |
+| 38 | 旁白开着：⌃⌥ 的十六个不注册，那一行写为什么，设置页一行次要字 | `Core/WindowLayoutActions.cs` `YieldsCtrlAlt`；`WindowLayoutHost.cs` `YieldReason` `RefreshYields` `AltGrTypes`；`Shell/ScreenReader.cs` `ToolRunning`；`Shell/HotKeys.cs` `Reregister` | 换做法：放大镜、AltGr |
 
 ### 窗口布局 · 设置页和别的入口（H7 H8 H9）
 
