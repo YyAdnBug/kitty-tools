@@ -389,7 +389,7 @@ internal sealed partial class ClipRowView : Grid
     /// （这时透镜没有正文区，摘录会把开头藏起来），多选时行首多一个勾选圈、标题列变窄，照旧摘录。图片靠识别文字搜到的，「图片 宽×高」后面接命中的那段
     /// （图片行里图已经在前面，只写次要字色的「宽×高」）。
     /// </summary>
-    private static TextBlock TitleBlock(ClipEntry entry, ContentForm? form, string query, bool picture, bool multi)
+    internal static TextBlock TitleBlock(ClipEntry entry, ContentForm? form, string query, bool picture, bool multi)
     {
         var code = form is ContentForm.Code or ContentForm.Json;
         var full = picture && entry.Width > 0 ? $"{entry.Width}×{entry.Height}" : TitleText(entry);

@@ -257,6 +257,8 @@ public sealed partial class ClipboardPanel
         {
             _list.SetChecked(checkedIds);
         }
+
+        CloseGroupsIfUnchecked();
     }
 
     /// <summary>开着对话框时压暗下面那排卡（列表样式是对话框那一层自己压暗）。</summary>

@@ -18,8 +18,9 @@ namespace KittyTools.Ui;
 
 public sealed partial class PanelFooter : Grid
 {
-    /// <summary>就地提示停留多久（PLAN-v7 §2.2：5 s 后淡出）。</summary>
-    private static readonly TimeSpan NoticeDuration = TimeSpan.FromSeconds(5);
+    /// <summary>就地提示停留多久（mac BarNotice）：普通的 1.6 秒，带动作的（「撤销」）5 秒；ShowNotice 的 seconds 另给。</summary>
+    private const double NoticeSeconds = 1.6;
+    private const double ActionNoticeSeconds = 5;
 
     private readonly Border _hairline;
     private readonly Border _leading;
@@ -126,13 +127,15 @@ public sealed partial class PanelFooter : Grid
     }
 
     /// <summary>
-    /// 底栏左边的就地提示（「✓ 已复制」「已删除 3 条 · 撤销 Ctrl+Z」）：换掉状态字，5 s 后淡出换回。
-    /// 新提示直接顶掉旧的；同时发 UIA 通知。
+    /// 底栏左边的就地提示（「✓ 已复制」「已删除 3 条 · 撤销 Ctrl+Z」）：换掉状态字，过一会儿淡出换回。
+    /// 新提示直接顶掉旧的；同时发 UIA 通知：spoken 是念的那一句（空的不念），不给就念显示的字。actionKey：动作后面的键帽（BarNotice）。
     /// </summary>
-    public void ShowNotice(string text, string? actionText = null, Action? action = null, bool success = true, bool warning = false)
+    public void ShowNotice(
+        string text, string? actionText = null, Action? action = null, bool success = true, bool warning = false,
+        double? seconds = null, string? actionKey = null, string? spoken = null)
     {
         RemoveNotice();
-        var notice = BarNotice.Create(text, actionText, action, success, warning);
+        var notice = BarNotice.Create(text, actionText, action, success, warning, actionKey);
         _notice = notice;
         _noticeLeaving = false;
         _status.Visibility = Visibility.Collapsed;
@@ -144,12 +147,12 @@ public sealed partial class PanelFooter : Grid
         _leftGroup.Visibility = Visibility.Collapsed;
 
         _noticeTimer.Stop();
-        _noticeTimer.Interval = NoticeDuration;
+        _noticeTimer.Interval = TimeSpan.FromSeconds(seconds ?? (action is null ? NoticeSeconds : ActionNoticeSeconds));
         _noticeTimer.Start();
-        Announce(string.IsNullOrWhiteSpace(actionText) ? text : $"{text}，{actionText}");
+        Announce(spoken ?? (string.IsNullOrWhiteSpace(actionText) ? text : $"{text}，{actionText}"));
     }
 
-    /// <summary>马上收掉就地提示（打字、移动选中、面板收起时）。</summary>
+    /// <summary>马上收掉就地提示（撤销了、面板收起时）。</summary>
     public void HideNotice()
     {
         _noticeTimer.Stop();
@@ -338,6 +341,11 @@ public sealed partial class PanelFooter : Grid
 
     private void Announce(string text)
     {
+        if (text.Length == 0)
+        {
+            return;
+        }
+
         try
         {
             var peer = FrameworkElementAutomationPeer.FromElement(this) ??

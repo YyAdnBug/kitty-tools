@@ -17,6 +17,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Windowing;
 using Windows.Graphics;
+using Windows.Graphics.Imaging;
 using Windows.Win32;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
@@ -55,9 +56,12 @@ public sealed partial class ClipboardPanel : UserControl
     private string? _sourceFilter;
     /// <summary>⌫ 第一下：最后一个标签待删。</summary>
     private bool _pendingChip;
-    private readonly List<Action> _chipRemovers = new();
-    /// <summary>合成的复制（多条合并、路径、图中文字）：收起面板时剪贴板还是它，就记成一条新历史（mac）。</summary>
-    private (string Text, uint Sequence)? _recordOnHide;
+    private readonly List<(string Name, Action Remove)> _chipRemovers = new();
+    /// <summary>
+    /// 面板里复制的那一份（mac pendingCopy）：列表这时不动，收起面板时剪贴板还是它（序号没变），就把原来那条挪到最前 / 把合成的记成一条新历史。
+    /// Fresh = 合成的、新的字：暂停记录、只剩片段时不记。
+    /// </summary>
+    private (Action<ClipboardStore> Remember, bool Fresh, uint Sequence)? _pendingCopy;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _keyHintTimer;
     private ClipScope _scope = ClipScope.All;
     /// <summary>这一次呼出的样子（OnShown 时按剪贴板、片段两个开关定，PLAN-v29 C1）。</summary>
@@ -74,8 +78,6 @@ public sealed partial class ClipboardPanel : UserControl
     private bool _composing;
     private bool _shiftHeld;
     private bool _pinned;
-    /// <summary>Ctrl+C 复制的那条和当时剪贴板的序号：收起面板时剪贴板还是它，就挪到最前。</summary>
-    private (long Id, uint Sequence)? _copiedOnHide;
     /// <summary>底栏右边现在摆的是哪一套按钮：没变就不重建（按 ↓ 连发时每下都重建会拖慢）。</summary>
     private string _footerActions = string.Empty;
 
@@ -297,7 +299,8 @@ public sealed partial class ClipboardPanel : UserControl
         }
         else
         {
-            Footer.ShowNotice(text, success: false, warning: true);
+            // 能撤销的和这一句停 5 秒，别的普通提示 1.6 秒（mac BarNotice）
+            Footer.ShowNotice(text, success: false, warning: true, seconds: 5);
         }
     }
 
@@ -372,7 +375,8 @@ public sealed partial class ClipboardPanel : UserControl
     {
         if (_active && !_cards)
         {
-            Refresh(animated: false);
+            // 可能正滚着轮子往下翻：重摆，但不滚回选中的那条
+            Refresh(animated: false, reveals: false);
         }
     }
 
@@ -408,24 +412,19 @@ public sealed partial class ClipboardPanel : UserControl
         if (Store is { } store)
         {
             store.CommitDeletion();
-            if (_copiedOnHide is { } copied && copied.Sequence == PInvoke.GetClipboardSequenceNumber())
+            if (_pendingCopy is { } copy && copy.Sequence == PInvoke.GetClipboardSequenceNumber() && (!copy.Fresh || Records))
             {
-                store.Bump(copied.Id);
-            }
-
-            // 只剩片段时（剪贴板关着）合成的那条不记进历史（PLAN-v29 C1，mac remember）
-            if (_recordOnHide is { } composed && composed.Sequence == PInvoke.GetClipboardSequenceNumber() &&
-                ClipboardService.Instance?.Paused != true && _mode.ShowsHistory)
-            {
-                store.RecordOwnText(composed.Text);
+                copy.Remember(store);
             }
 
             store.EnforceLimits();
         }
 
-        _copiedOnHide = null;
-        _recordOnHide = null;
+        _pendingCopy = null;
     }
+
+    /// <summary>新的字、合成的几条记不记进历史（mac remember）：暂停记录时、只剩片段时（剪贴板关着，PLAN-v29 C1）不记。</summary>
+    private bool Records => _mode.ShowsHistory && ClipboardService.Instance is { Paused: false };
 
     /// <summary>R33：5000 条时在第 4000 条附近按 ↓ 从选中到布局更新的耗时；返回中位数 / 最慢 5%。</summary>
     public (double Median, double P95, int Count) MeasureSelection(int steps)
@@ -453,8 +452,10 @@ public sealed partial class ClipboardPanel : UserControl
         return (median, p95, times.Count);
     }
 
-    /// <param name="restart">搜索、筛选、范围换了（mac restartBrowsing）：回到第一条，不留着原来选中的那条。</param>
-    public void Refresh(long? keepSelection = null, bool animated = true, bool restart = false)
+    /// <param name="restart">搜索、筛选、范围换了（mac restartBrowsing）：回到第一条，不留着原来选中的那条；整张列表换掉，行直接到位。</param>
+    /// <param name="toFirst">新条目进来、没在翻（mac itemsChanged）：选中也回到第一条，行照样滑过去。</param>
+    /// <param name="reveals">把选中的那条滚到看得见的地方。</param>
+    public void Refresh(long? keepSelection = null, bool animated = true, bool restart = false, bool toFirst = false, bool reveals = true)
     {
         if (Store is not { } store)
         {
@@ -479,9 +480,16 @@ public sealed partial class ClipboardPanel : UserControl
         _storeFirst = store.Items.Count > 0 ? store.Items[0].Id : null;
         _storeCount = store.Items.Count;
         var current = SelectedEntry?.Id;
-        var previous = restart ? null : keepSelection ?? current;
+        var previous = restart || toFirst ? null : keepSelection ?? current;
         var before = previous is null ? null : _visible.ToList();
         _visible.Clear();
+        // 某来源的条目都没了自动清掉这个筛选（mac itemsChanged）：在算列表之前，不然这一次照旧是空的（同步来的删除、到期清理只刷新这一次）
+        if (_sourceFilter is { } source && !store.Items.Any(entry => string.Equals(entry.SourceExe, source, StringComparison.OrdinalIgnoreCase)))
+        {
+            _sourceFilter = null;
+            UpdateFilterChips();
+        }
+
         var found = store.Filter(Query, _scope, _groupFilterId).Where(entry =>
             _mode.Shows(entry.Snippet, entry.Favorite) &&
             (_kindFilter is not { } kind || entry.Kind == kind) &&
@@ -489,13 +497,6 @@ public sealed partial class ClipboardPanel : UserControl
             (_sourceFilter is null || string.Equals(entry.SourceExe, _sourceFilter, StringComparison.OrdinalIgnoreCase))).ToList();
         // 置顶的排在最前（PLAN-v39，mac visibleItems）：先置顶的在上；搜索、收藏、收藏夹筛选里一样。置顶是收藏的一种排法，只剩片段时不排
         _visible.AddRange(_mode.ShowsHistory ? ClipOrder.ToppedFirst(found, entry => entry.ToppedAt, entry => entry.CopiedAt) : found);
-        // 某来源的条目都没了自动清掉这个筛选（mac）。
-        if (_sourceFilter is { } source && !store.Items.Any(entry => string.Equals(entry.SourceExe, source, StringComparison.OrdinalIgnoreCase)))
-        {
-            _sourceFilter = null;
-            UpdateFilterChips();
-        }
-
         // 勾选裁成看得见的；一条不剩就退出多选（mac 体检 B8）。
         var visibleIds = _visible.Select(entry => entry.Id).ToHashSet();
         _checked.IntersectWith(visibleIds);
@@ -517,11 +518,11 @@ public sealed partial class ClipboardPanel : UserControl
         {
             _linkLens = null;
             shelf.SetItems(_visible, topped, RowContext(), CheckedOrNull(), _selected);
-            if (_selected >= 0)
+            if (reveals && _selected >= 0)
             {
                 shelf.Reveal(_selected);
             }
-            else
+            else if (reveals)
             {
                 shelf.ScrollToStart();
             }
@@ -534,18 +535,20 @@ public sealed partial class ClipboardPanel : UserControl
                 ShowsNewSnippetRow, RowContext(), CheckedOrNull(), _selected, lens, lensHeight,
                 // 增删、置顶、收藏、新复制进来的带动画；换范围、筛选、搜索（restart）换的是整张列表，直接到位（mac listMotion instant）
                 animated && _active && !restart);
-            if (_selected >= 0)
+            if (reveals && _selected >= 0)
             {
                 _list.Reveal(_selected);
             }
-            else
+            else if (reveals)
             {
                 _list.ScrollToTop();
             }
         }
 
-        // 放大预览开着时跟着选中走（mac QuickLookView.onChange(selectedItem)）：还是那一条就不动，不清掉里面选中的字
-        if (_quickLook is { IsOpen: true } card && card.EntryId != (SelectedEntry?.Id ?? -1))
+        // 放大预览开着时跟着选中走（mac QuickLookView.onChange(selectedItem)）：还是那一条就不动，不清掉里面选中的字；
+        // 收藏变了（Ctrl+D、别处改的）页脚的「收藏」也要跟着换
+        if (_quickLook is { IsOpen: true } card &&
+            (card.EntryId != (SelectedEntry?.Id ?? -1) || SelectedEntry is { } shown && card.Favorite != shown.Favorite))
         {
             if (SelectedEntry is null)
             {
@@ -557,6 +560,7 @@ public sealed partial class ClipboardPanel : UserControl
             }
         }
 
+        CloseGroupsIfUnchecked();
         ScheduleLinkPreview();
         UpdateFooter();
         UpdateEmptyState();
@@ -607,7 +611,6 @@ public sealed partial class ClipboardPanel : UserControl
             ShowQuickLook(animated: curve != MotionCurve.Instant);
         }
 
-        Footer.HideNotice();
         ScheduleLinkPreview();
         UpdateFooter();
     }
@@ -621,6 +624,15 @@ public sealed partial class ClipboardPanel : UserControl
         ImageRows: ImageRows);
 
     private IReadOnlySet<long>? CheckedOrNull() => _checked.Count > 0 ? new HashSet<long>(_checked) : null;
+
+    /// <summary>勾选空了：底栏「收藏夹…」打开的那张列表是对着勾着的几条的，一起关（mac multiSelection didSet）。</summary>
+    private void CloseGroupsIfUnchecked()
+    {
+        if (_checked.Count == 0 && _palette is { IsOpen: true, Kind: "groups" })
+        {
+            _palette.Close();
+        }
+    }
 
     /// <summary>勾选变了：行上的勾选圈跟着换，透镜在多选时收起。</summary>
     private void CheckedChanged(MotionCurve curve)
@@ -729,19 +741,17 @@ public sealed partial class ClipboardPanel : UserControl
     {
         var selected = SelectedEntries;
         var hasItems = _visible.Count > 0;
-        if (selected.Count > 1)
+        // 勾着就是多选的样子，只勾一条也算（mac：操作对象一律是勾着的）
+        if (_checked.Count > 0)
         {
-            var mode = MultiPaste.Mode(
-                selected.Count,
-                selected.All(entry => entry.Kind == ClipKind.Text),
-                selected.All(entry => entry.Kind == ClipKind.Files));
+            var verb = selected.Count > 1 ? MultiPaste.ShortVerb(ModeOf(selected)) : T("粘贴");
             var allFavorite = selected.All(entry => entry.Favorite);
             FadeFooterLeft("multi");
             Footer.Status = PanelFooterText.ClipSelected(selected.Count);
-            SetFooterActions($"multi:{mode}:{allFavorite}:{_pinned}", () =>
+            SetFooterActions($"multi:{verb}:{allFavorite}:{_pinned}", () =>
             {
                 Footer.SetExtra(null);
-                Footer.AddVerb(MultiPaste.ShortVerb(mode), "↩", primary: true, PasteDefault, left: true);
+                Footer.AddVerb(verb, "↩", primary: true, PasteDefault, left: true);
                 // 收藏、收藏夹是剪贴板的：只剩片段时没有（PLAN-v29 C1）
                 if (_mode.ShowsHistory)
                 {
@@ -811,7 +821,11 @@ public sealed partial class ClipboardPanel : UserControl
         if (state != _footerLeft)
         {
             _footerLeft = state;
-            Motion.FadeIn(Footer.Left, MotionCurves.FadeInSeconds);
+            // 就地提示正摆在左边（按着 Ctrl 复制完再松手）：不对着它再淡入一次，它收走时照当时的状态画
+            if (!Footer.HasNotice)
+            {
+                Motion.FadeIn(Footer.Left, MotionCurves.FadeInSeconds);
+            }
         }
     }
 
@@ -903,7 +917,7 @@ public sealed partial class ClipboardPanel : UserControl
     {
         _pinned = pinned;
         UpdateFooter();
-        Footer.ShowNotice(pinned ? T("已固定 · Esc 仍然可以收起") : T("已取消固定"));
+        ShowPanelNotice(pinned ? T("已固定") : T("已取消固定"));
         // 点底栏图钉时焦点在按钮上（按钮也刚被重建掉）：还给搜索框。
         FocusSearch();
     }
@@ -1129,80 +1143,188 @@ public sealed partial class ClipboardPanel : UserControl
     /// 拖出去（第三版 §5）：文本带格式、文件给原文件、图片给一份临时副本；拖不算粘贴，不挪顺序也不记历史。
     /// 一律请求「复制」（REVIEW R64 C）：资源管理器在同一个盘上默认是「移动」，以前会把 images 里的原图挪走、把用户的原文件搬走。
     /// </summary>
-    private void OnItemDragStarting(int index, DragStartingEventArgs e)
+    private async void OnItemDragStarting(int index, DragStartingEventArgs e)
     {
-        // 拖的是勾选项之一就拖全部勾选项，否则只拖这一条（mac dragItems）。
-        var entries = index >= 0 && index < _visible.Count && !_checked.Contains(_visible[index].Id)
-            ? new List<ClipEntry> { _visible[index] }
-            : SelectedEntries;
-        if (entries.Count == 0)
+        // 拖的是勾选项之一就拖全部勾选项，否则只拖这一条（mac dragItems）；图片丢了、文件都不在了的不拖。
+        var pressed = index >= 0 && index < _visible.Count ? _visible[index] : null;
+        var entries = pressed is not null && !_checked.Contains(pressed.Id) ? new List<ClipEntry> { pressed } : SelectedEntries;
+        if (entries.Count == 0 || GoneReason(entries) is not null)
         {
+            e.Cancel = true;
             return;
         }
 
+        // REVIEW R11：不在界面线程上同步等异步，用 deferral + await
+        var deferral = e.GetDeferral();
         try
         {
             e.Data.Properties.Title = "Kitty Tools";
             e.Data.RequestedOperation = DataPackageOperation.Copy;
             e.AllowedOperations = DataPackageOperation.Copy;
-            if (entries.All(entry => entry.Kind == ClipKind.Text))
+            // 文字、文件、图片都放（mac 每条各交一份）：放到哪儿由对方挑
+            var texts = entries.Where(entry => entry.Kind == ClipKind.Text).ToList();
+            if (texts.Count > 0)
             {
-                var text = MultiPaste.Merge(entries.Select(entry => entry.Text ?? string.Empty));
-                e.Data.SetText(text);
-                if (entries.Count == 1)
+                // 和粘贴写进剪贴板的同一份：几条合成一段、片段展开成纯文本（{input} 没问过，原样留着）
+                e.Data.SetText(MergedText(texts, null));
+                var rich = texts.Count == 1 && !texts[0].Snippet ? RichOf(texts[0]) : default;
+                if (!string.IsNullOrEmpty(rich.Html))
                 {
-                    var rich = RichOf(entries[0]);
-                    if (!string.IsNullOrEmpty(rich.Html))
-                    {
-                        e.Data.SetHtmlFormat(HtmlFormatHelper.CreateHtmlFormat(rich.Html));
-                    }
-                }
-            }
-            else
-            {
-                var files = entries
-                    .Where(entry => entry.Kind == ClipKind.Files)
-                    .SelectMany(entry => entry.Files)
-                    .Where(File.Exists)
-                    .ToList();
-                if (files.Count == 0 && Store is { } store)
-                {
-                    files = entries
-                        .Where(entry => entry.Kind == ClipKind.Image)
-                        .Select(entry => DragCopy(store.Images.PathFor(entry.Id), entry))
-                        .OfType<string>()
-                        .ToList();
+                    // 库里存的就是带「Version:… StartHTML:…」那段头的原样（ClipboardFormats.ReadRich），不能再包一层
+                    e.Data.SetHtmlFormat(rich.Html.TrimEnd('\0'));
                 }
 
-                if (files.Count > 0)
+                if (!string.IsNullOrEmpty(rich.Rtf))
                 {
-                    e.Data.SetStorageItems(files.Select(path =>
-                        StorageFile.GetFileFromPathAsync(path).AsTask().GetAwaiter().GetResult()));
+                    e.Data.SetRtf(rich.Rtf.TrimEnd('\0'));
                 }
             }
+
+            var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var paths = entries.SelectMany(entry => entry.Kind switch
+            {
+                ClipKind.Files => entry.Files.Where(OnDisk),
+                ClipKind.Image => new[] { DragCopy(entry, taken) }.OfType<string>(),
+                _ => Array.Empty<string>(),
+            }).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var items = new List<IStorageItem>();
+            foreach (var path in paths)
+            {
+                if (Directory.Exists(path))
+                {
+                    items.Add(await StorageFolder.GetFolderFromPathAsync(path));
+                }
+                else
+                {
+                    items.Add(await StorageFile.GetFileFromPathAsync(path));
+                }
+            }
+
+            if (items.Count > 0)
+            {
+                e.Data.SetStorageItems(items);
+            }
+
+            if (texts.Count == 0 && items.Count == 0)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            await SetDragCardAsync(e.DragUI, pressed ?? entries[0], entries.Count);
         }
         catch (Exception ex)
         {
             Log.Warn($"clipboard.drag-failed {ex.GetType().Name}");
+            e.Cancel = true;
+        }
+        finally
+        {
+            deferral.Complete();
         }
     }
 
     /// <summary>
-    /// 图片拖出去用的临时副本：%TEMP%\KittyTools-drag\Kitty Tools 图片 时间.png。拖的是副本，被「移动」走了也不碍事；
-    /// 每次拖之前顺手删掉一天前的。原图不在了返回 null。
+    /// 跟着指针走的那张小卡（mac ClipDrag.preview）：图标块 24 + 标题，间距 10、左右内边距 10、最宽 320、高 40，窗口底色 0.92、圆角 card、一圈发丝线，
+    /// 以指针为中心；拖的不止一条时后面带条数。画不出来就照旧用系统截下来的那一行。
     /// </summary>
-    private static string? DragCopy(string source, ClipEntry entry)
+    private async Task SetDragCardAsync(DragUI ui, ClipEntry entry, int count)
     {
-        if (!File.Exists(source))
+        var scale = XamlRoot?.RasterizationScale ?? 1;
+        var row = new Grid { ColumnSpacing = 10 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.Children.Add(ClipRowView.IconTile(entry, scale));
+        var title = ClipRowView.TitleBlock(entry, entry.Form, string.Empty, picture: false, multi: false);
+        Grid.SetColumn(title, 1);
+        row.Children.Add(title);
+        if (count > 1)
         {
-            return null;
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var badge = new Border
+            {
+                Height = 18,
+                MinWidth = 18,
+                Padding = new Thickness(5, 0, 5, 0),
+                CornerRadius = new CornerRadius(9),
+                Background = new SolidColorBrush(Theme.AccentColor),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = count.ToString(System.Globalization.CultureInfo.CurrentCulture),
+                    FontSize = Theme.Size.Caption,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    Foreground = new SolidColorBrush(Theme.OnAccentColor),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                },
+            };
+            Grid.SetColumn(badge, 2);
+            row.Children.Add(badge);
         }
 
+        var card = new Border
+        {
+            Child = row,
+            Height = ClipLens.Head,
+            MaxWidth = 320,
+            Padding = new Thickness(10, 0, 10, 0),
+            CornerRadius = Theme.Corner("Kitty.Corner.Card"),
+            Background = new SolidColorBrush(Theme.Value(0xFBFBFB, 0x2B2B2B)) { Opacity = 0.92 },
+            BorderBrush = Theme.Brush("Kitty.Hairline", Windows.UI.Color.FromArgb(20, 0, 0, 0)),
+            BorderThickness = new Thickness(1),
+        };
+        // 在界面树里才画得出来：放进一层看不见、不占地方的，画完拿掉
+        var stage = new Canvas { Width = 0, Height = 0, Opacity = 0, IsHitTestVisible = false, Children = { card } };
+        Root.Children.Add(stage);
         try
         {
-            var folder = Path.Combine(Path.GetTempPath(), "KittyTools-drag");
+            // 图片行画的是另一张大图，图标块这么小的缩略图多半还没解：等一下（最多 0.2 秒）
+            for (var wait = 0; entry.Kind == ClipKind.Image && wait < 4; wait++)
+            {
+                if (ClipIcons.Thumbnail(entry.Id, Paths.ImagesFile(entry.Id), scale, _ => { }) is not null)
+                {
+                    break;
+                }
+
+                await Task.Delay(50);
+            }
+
+            stage.UpdateLayout();
+            var picture = new RenderTargetBitmap();
+            await picture.RenderAsync(card);
+            var pixels = await picture.GetPixelsAsync();
+            if (picture.PixelWidth > 0 && picture.PixelHeight > 0)
+            {
+                var bitmap = SoftwareBitmap.CreateCopyFromBuffer(
+                    pixels, BitmapPixelFormat.Bgra8, picture.PixelWidth, picture.PixelHeight, BitmapAlphaMode.Premultiplied);
+                bitmap.DpiX = 96 * scale;
+                bitmap.DpiY = 96 * scale;
+                ui.SetContentFromSoftwareBitmap(bitmap, new Windows.Foundation.Point(card.ActualWidth / 2, card.ActualHeight / 2));
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"clipboard.drag-card-failed {ex.GetType().Name}");
+        }
+        finally
+        {
+            Root.Children.Remove(stage);
+        }
+    }
+
+    /// <summary>
+    /// 图片拖出去用的临时副本：%TEMP%\KittyTools-drag\条目编号\图片 宽×高.png（mac dragFile：同尺寸的图名字一样，所以按条目分文件夹；taken：一起拖的几张
+    /// 撞了名的加序号，放进同一个文件夹不互相盖）。拖的是副本，被「移动」走了也不碍事；每次拖之前顺手删掉一天前的。原图不在了返回 null。
+    /// </summary>
+    private static string? DragCopy(ClipEntry entry, HashSet<string> taken)
+    {
+        try
+        {
+            var root = Path.Combine(Path.GetTempPath(), "KittyTools-drag");
+            var folder = Path.Combine(root, entry.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Directory.CreateDirectory(folder);
-            foreach (var old in Directory.EnumerateFiles(folder, "*.png"))
+            foreach (var old in Directory.EnumerateFiles(root, "*.png", SearchOption.AllDirectories))
             {
                 if (File.GetLastWriteTimeUtc(old) < DateTime.UtcNow.AddDays(-1))
                 {
@@ -1210,10 +1332,18 @@ public sealed partial class ClipboardPanel : UserControl
                 }
             }
 
-            var stamp = DateTimeOffset.FromUnixTimeMilliseconds(entry.CopiedAt).ToLocalTime();
             // 文件名跟拖出去那一刻的界面语言（mac TRANSLATION.md「存下来的字」：建出来的文件名按当时的语言）
-            var path = Path.Combine(folder, T("Kitty Tools 图片 {0:yyyy-MM-dd HH.mm.ss}-{1}.png", stamp, entry.Id));
-            File.Copy(source, path, overwrite: true);
+            var name = entry.Width > 0 ? T("图片 {0}×{1}.png", entry.Width, entry.Height) : T("图片.png");
+            var stem = Path.GetFileNameWithoutExtension(name);
+            for (var number = 2; !taken.Add(name); number++)
+            {
+                name = $"{stem} ({number}).png";
+            }
+
+            var path = Path.Combine(folder, name);
+            File.Copy(Paths.ImagesFile(entry.Id), path, overwrite: true);
+            // 复制过来的「修改时间」是原图的，一天前截的图会被上面那一趟当成旧的删掉
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
             return path;
         }
         catch (Exception ex)
@@ -1312,8 +1442,8 @@ public sealed partial class ClipboardPanel : UserControl
 
         var arrived = (store.Items.Count > 0 ? store.Items[0].Id : (long?)null) != _storeFirst || store.Items.Count != _storeCount;
         // 删除、置顶、撤销这些在库里一改就同步来到这里（比它们自己那次 Refresh 早）：带动画，行才滑得过去（mac listMotion settle）；
-        // 新复制进来、没在翻的回到顶上（restart），整张换掉不带
-        Refresh(arrived && !_browsing ? null : SelectedEntry?.Id, restart: arrived && !_browsing);
+        // 新复制进来、没在翻的选中回到第一条，行照样滑
+        Refresh(SelectedEntry?.Id, toFirst: arrived && !_browsing);
     }
 
     /// <summary>上一次刷新时库里最新的那条和条数（OnStoreChanged 认新条目进来）。</summary>
@@ -1740,7 +1870,12 @@ public sealed partial class ClipboardPanel : UserControl
                 {
                     _pendingChip = true;
                     UpdateFilterChips();
-                    Footer.ShowNotice(T("再按一次删除键移除这个标签"));
+                    // 标签底色已经加深了，只给读屏念一句（mac）
+                    if (_chipRemovers.Count > 0)
+                    {
+                        var name = _chipRemovers[^1].Name;
+                        ScreenReader.AnnounceSettled(this, () => T("再按一次删除键，移除筛选：{0}", name));
+                    }
                 }
 
                 break;
@@ -2077,62 +2212,116 @@ public sealed partial class ClipboardPanel : UserControl
             () => entry.Kind switch { ClipKind.Image => null, ClipKind.Files => T("文件"), _ => T("文本") });
     }
 
-    private async void Paste(bool plain) => await PasteAsync(plain, null);
+    private async void Paste(bool plain) => await PasteAsync(SelectedEntries, plain, null);
 
-    /// <summary>inputs：片段的填空填好的字（PLAN-v26 C1）；片段里有 {input…} 而 inputs 是 null 时先在面板里问。</summary>
-    private async Task PasteAsync(bool plain, IReadOnlyDictionary<string, string>? inputs)
+    /// <summary>几条一起时怎么粘 / 复制（只有一条时是 Sequential：照它自己的样子）。</summary>
+    private static MultiPasteMode ModeOf(IReadOnlyList<ClipEntry> entries) => MultiPaste.Mode(
+        entries.Count,
+        entries.All(entry => entry.Kind == ClipKind.Text),
+        entries.All(entry => entry.Kind == ClipKind.Files));
+
+    /// <summary>
+    /// 粘贴（第三版 §5，mac paste(_:)）：全是文本按复制先后合成一段、记一条新历史；全是文件一次写进全部文件；其余（一条，或混着图片）
+    /// 按复制先后一条一条粘，间隔 250 ms、文字之间补换行。片段一律先展开占位符。粘成了不另说（mac 同）。
+    /// inputs：片段的填空填好的字（PLAN-v26 C1）；片段里有 {input…} 而它是 null 时先在面板里问。
+    /// </summary>
+    private async Task PasteAsync(List<ClipEntry> entries, bool plain, IReadOnlyDictionary<string, string>? inputs)
     {
-        var selected = SelectedEntries;
-        if (selected.Count > 1)
-        {
-            await PasteManyAsync(selected, plain);
-            return;
-        }
-
-        var entry = SelectedEntry;
-        if (inputs is null && Expander.InputsOf(entry) is { Count: > 0 } names)
-        {
-            _dialogs.ShowInputs(names, T("粘贴"), filled => _ = PasteAsync(plain, filled));
-            // 填空卡和别的对话框一样要地方（卡片样式往上长、压暗那排卡，PLAN-v39）
-            OnDialogOpened();
-            return;
-        }
-
-        if (entry is null)
+        if (entries.Count == 0)
         {
             return;
         }
 
-        if (!EntryUsable(entry))
+        if (GoneReason(entries) is { } gone)
         {
-            NoticeHost.Show(T("没能粘贴"), entry.Kind == ClipKind.Image ? T("图片文件丢了") : T("文件已经不在原处"), NoticeTone.Warning);
+            NoticeHost.Show(T("没能粘贴"), gone, NoticeTone.Error);
+            return;
+        }
+
+        if (inputs is null && AsksInputs(entries, T("粘贴"), T("没能粘贴"), (left, filled) => PasteAsync(left, plain, filled)))
+        {
             return;
         }
 
         var target = OverlayHost.PasteTarget;
         if (target == default)
         {
-            Copy(entry, inputs);
+            // 没有可粘的窗口：只复制，该说的那边会说（mac 没授权辅助功能时也是把第一份写进剪贴板）
+            await CopyAsync(entries, plain, inputs);
             return;
         }
 
+        // 粘贴的那条才是剪贴板里的（mac send）
+        _pendingCopy = null;
+        var service = ClipboardService.Instance;
+        var mode = ModeOf(entries);
         try
         {
-            // 片段先展开占位符（第三版 §4），粘贴完再按 {cursor} 往左挪。
-            var expansion = Expander.Of(entry, Store, inputs ?? new Dictionary<string, string>());
-            var dib = entry.Kind == ClipKind.Image ? await PrepareDibAsync(entry) : null;
-            var rich = RichOf(entry);
-            var service = ClipboardService.Instance;
-            var pasted = Paster.Paste(
-                target,
-                expansion is { } expanded
-                    ? () => ClipboardWriter.WriteText(expanded.Text)
-                    : () => ClipboardWriter.WriteEntry(entry, rich.Html, rich.Rtf, plain, dib),
-                service);
-            if (pasted)
+            Log.Info($"clipboard.paste count={entries.Count} kinds={string.Join(',', entries.Select(entry => entry.Kind))} plain={plain} mode={mode}");
+            switch (mode)
             {
-                service?.Store.Bump(entry.Id);
-                if (expansion is { CursorBackChars: > 0 } cursor)
+                case MultiPasteMode.MergeText:
+                {
+                    var merged = MergedText(entries, inputs);
+                    if (Paster.Paste(target, () => ClipboardWriter.WriteText(merged), service) && Records)
+                    {
+                        service?.Store.RecordOwnText(merged);
+                    }
+
+                    return;
+                }
+
+                case MultiPasteMode.FilesTogether:
+                {
+                    var together = Together(entries);
+                    if (Paster.Paste(target, () => ClipboardWriter.WriteFiles(together.Files), service) && Records)
+                    {
+                        service?.Store.Record(together);
+                    }
+
+                    return;
+                }
+            }
+
+            // 片段在粘第一条之前全部展开好：{clipboard} 是按下粘贴这一刻剪贴板里的，不是刚粘过去的上一条（mac payload）
+            var expansions = entries.Select(entry => Expander.Of(entry, Store, inputs)).ToList();
+            for (var index = 0; index < entries.Count; index++)
+            {
+                var entry = entries[index];
+                var expansion = expansions[index];
+                var last = index == entries.Count - 1;
+                var dib = entry.Kind == ClipKind.Image ? await PrepareDibAsync(entry) : null;
+                var rich = plain || expansion is not null ? default : RichOf(entry);
+                // 后面还有就在文字末尾补一个换行，不然几段字粘成一行（带格式的只补纯文本那一份，mac）
+                var text = (expansion?.Text ?? entry.Text ?? string.Empty) + (last ? string.Empty : "\r\n");
+                var pasted = Paster.Paste(
+                    target,
+                    entry.Kind == ClipKind.Text
+                        ? () => ClipboardWriter.WriteText(text, rich.Html, rich.Rtf)
+                        : () => ClipboardWriter.WriteEntry(entry, null, null, plainText: false, dib),
+                    service);
+                if (!pasted)
+                {
+                    // REVIEW R60：Paster 自己会说具体原因；几条里的某一条失败就停在这一条
+                    if (entries.Count > 1)
+                    {
+                        NoticeHost.Show(T("没能粘贴"), T("第 {0} 条失败", index + 1), NoticeTone.Error);
+                    }
+
+                    return;
+                }
+
+                if (!last)
+                {
+                    await Task.Delay(MultiPaste.SequentialDelayMs);
+                }
+            }
+
+            if (entries.Count == 1)
+            {
+                service?.Store.Bump(entries[0].Id);
+                // 粘贴完再按 {cursor} 往左挪（第三版 §4）
+                if (expansions[0] is { CursorBackChars: > 0 } cursor)
                 {
                     await Task.Delay(80);
                     Paster.SendLeft(cursor.CursorBackChars);
@@ -2146,113 +2335,46 @@ public sealed partial class ClipboardPanel : UserControl
         }
     }
 
-    /// <summary>多选粘贴（第三版 §5）：全文本合并、全文件一起、其余依次（间隔 250 ms）。</summary>
-    private async Task PasteManyAsync(List<ClipEntry> entries, bool plain)
+    /// <summary>
+    /// 片段里有 {input…} 要填（mac asksInputs）：几条一起去重、在面板里一个个问，填完拿填的字接着做；没有要填的返回 false。
+    /// 填的这期间被删了的条目跳过，全没了就说一声（failed 是标题）。
+    /// </summary>
+    private bool AsksInputs(List<ClipEntry> entries, string verb, string failed, Func<List<ClipEntry>, IReadOnlyDictionary<string, string>, Task> next)
     {
-        if (entries.Any(entry => !EntryUsable(entry)))
+        var names = entries.SelectMany(entry => Expander.InputsOf(entry)).Distinct().ToList();
+        if (names.Count == 0)
         {
-            NoticeHost.Show(T("有文件已经不在原处"), T("先取消选择那几条"), NoticeTone.Warning);
-            return;
+            return false;
         }
 
-        var mode = MultiPaste.Mode(
-            entries.Count,
-            entries.All(entry => entry.Kind == ClipKind.Text),
-            entries.All(entry => entry.Kind == ClipKind.Files));
-        var target = OverlayHost.PasteTarget;
-        if (target == default)
+        var ids = entries.Select(entry => entry.Id).ToList();
+        _dialogs.ShowInputs(names, verb, filled =>
         {
-            // 没有可粘的目标：合并的复制合并结果，其余只复制第一条。
-            var text = mode == MultiPasteMode.MergeText
-                ? MultiPaste.Merge(entries.Select(entry => entry.Text ?? string.Empty))
-                : entries[0].Text;
-            if (!string.IsNullOrEmpty(text))
+            var left = ids.Select(id => Store?.Items.FirstOrDefault(item => item.Id == id)).OfType<ClipEntry>().ToList();
+            if (left.Count == 0)
             {
-                CopyText(text);
+                NoticeHost.Show(failed, T("这几条已经删掉了"), NoticeTone.Error);
+                return;
             }
 
-            return;
-        }
-
-        try
-        {
-            switch (mode)
-            {
-                case MultiPasteMode.MergeText:
-                {
-                    var merged = MultiPaste.Merge(entries.Select(entry => entry.Text ?? string.Empty));
-                    if (Paster.Paste(target, () => ClipboardWriter.WriteText(merged), ClipboardService.Instance))
-                    {
-                        // 只剩片段时（剪贴板关着）合并的这段不记进历史（PLAN-v29 C1）
-                        if (_mode.ShowsHistory)
-                        {
-                            ClipboardService.Instance?.Store.RecordOwnText(merged);
-                        }
-
-                        NoticeHost.Show(T("已合并粘贴"), T("{0} 条", entries.Count), NoticeTone.Normal);
-                    }
-
-                    break;
-                }
-
-                case MultiPasteMode.FilesTogether:
-                {
-                    var combined = new ClipEntry
-                    {
-                        Kind = ClipKind.Files,
-                        FilePaths = string.Join('\n', entries.SelectMany(entry => entry.Files)),
-                    };
-                    // REVIEW R60：Paster 失败时自己会弹具体原因（没能切回原窗口 / 管理员窗口 / 剪贴板被占），
-                    // 不能再无条件盖一句「已一起粘贴」。
-                    if (Paster.Paste(
-                            target,
-                            () => ClipboardWriter.WriteEntry(combined, null, null, plainText: false, null),
-                            ClipboardService.Instance))
-                    {
-                        NoticeHost.Show(T("已一起粘贴"), T("{0} 个文件", combined.Files.Length), NoticeTone.Normal);
-                    }
-
-                    break;
-                }
-
-                default:
-                {
-                    for (var index = 0; index < entries.Count; index++)
-                    {
-                        var entry = entries[index];
-                        var dib = entry.Kind == ClipKind.Image ? await PrepareDibAsync(entry) : null;
-                        var rich = RichOf(entry);
-                        var expansion = Expander.Of(entry, Store);
-                        var pasted = Paster.Paste(
-                            target,
-                            expansion is { } expanded
-                                ? () => ClipboardWriter.WriteText(expanded.Text)
-                                : () => ClipboardWriter.WriteEntry(entry, rich.Html, rich.Rtf, plain, dib),
-                            ClipboardService.Instance);
-                        if (!pasted)
-                        {
-                            // REVIEW R60：失败就停在这一条，别再用「已依次粘贴 N 条」把刚报的错盖掉。
-                            NoticeHost.Show(T("没能粘贴"), T("第 {0} 条失败", index + 1), NoticeTone.Error);
-                            return;
-                        }
-
-                        if (index < entries.Count - 1)
-                        {
-                            await Task.Delay(MultiPaste.SequentialDelayMs);
-                        }
-                    }
-
-                    NoticeHost.Show(T("已依次粘贴"), T("{0} 条", entries.Count), NoticeTone.Normal);
-                    break;
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Error("clipboard.paste-many-failed", ex);
-            NoticeHost.Show(T("没能粘贴"), ex.GetType().Name, NoticeTone.Error);
-        }
+            _ = next(left, filled);
+        });
+        // 填空卡和别的对话框一样要地方（卡片样式往上长、压暗那排卡，PLAN-v39）
+        OnDialogOpened();
+        return true;
     }
+
+    /// <summary>几条文字合成一段（mac merged）：按复制先后换行连起来，片段先展开；inputs 是 null（拖出去，没问过）时 {input…} 原样留着。</summary>
+    private string MergedText(IEnumerable<ClipEntry> entries, IReadOnlyDictionary<string, string>? inputs)
+        => MultiPaste.Merge(entries.Select(entry => Expander.Of(entry, Store, inputs)?.Text ?? entry.Text ?? string.Empty));
+
+    /// <summary>几条文件合成的一条（mac together）：同一个文件只写一次。</summary>
+    private static ClipEntry Together(IEnumerable<ClipEntry> entries) => new()
+    {
+        Kind = ClipKind.Files,
+        FilePaths = string.Join('\n', entries.SelectMany(entry => entry.Files).Distinct(StringComparer.OrdinalIgnoreCase)),
+        CopiedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+    };
 
     /// <summary>选中「只有一个网址」的文本，停 0.25 s 再取预览（第三版 §5）；关掉设置时连缓存都不显示。</summary>
     private void ScheduleLinkPreview()
@@ -2324,16 +2446,54 @@ public sealed partial class ClipboardPanel : UserControl
     /// <summary>写一段字进剪贴板；recordOnHide：面板里不动，收起时剪贴板还是它就记成一条新历史（mac 合成的复制）。</summary>
     private void CopyText(string text, bool recordOnHide = false, string? notice = null)
     {
-        if (ClipboardWriter.WriteText(text))
+        if (!ClipboardWriter.WriteText(text))
         {
-            ClipboardService.Instance?.MarkOwnWrite();
-            if (recordOnHide)
-            {
-                _recordOnHide = (text, PInvoke.GetClipboardSequenceNumber());
-            }
+            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
+            return;
+        }
 
-            // 面板开着：成功的提示进底栏（PLAN-v7 §3.1），出错的才走轻提示。
-            Footer.ShowNotice(notice ?? T("已复制"));
+        ClipboardService.Instance?.MarkOwnWrite();
+        if (recordOnHide)
+        {
+            _pendingCopy = (store => store.RecordOwnText(text), true, PInvoke.GetClipboardSequenceNumber());
+        }
+
+        ShowPanelNotice(notice ?? T("已复制"), SelectionAnnouncement.Excerpt(text));
+    }
+
+    /// <summary>
+    /// 面板里的提示（mac showToast / island）：平常在底栏左边；放大卡开着时底栏被它盖住，改走顶上的提示（那里多一行小字 detail）。
+    /// spoken：读屏念的那一句，不给就念显示的字。
+    /// </summary>
+    private void ShowPanelNotice(string text, string detail = "", bool warning = false, string? spoken = null)
+    {
+        if (_quickLook?.IsOpen == true)
+        {
+            NoticeHost.Show(text, detail, warning ? NoticeTone.Warning : NoticeTone.Normal);
+            return;
+        }
+
+        Footer.ShowNotice(text, success: !warning, warning: warning, spoken: spoken);
+    }
+
+    /// <summary>
+    /// 能撤销的操作的提示（mac showUndo）：底栏「已删除 3 条 · 撤销 [Ctrl+Z]」停 5 秒，收起面板前按 Ctrl+Z 一直能撤；放大卡开着时底栏被它盖住，
+    /// 顶上另出一条带「撤销」的（那一条自己会念，底栏就不念了）。
+    /// </summary>
+    private void ShowUndo(string text)
+    {
+        var covered = _quickLook?.IsOpen == true;
+        Footer.ShowNotice(text, T("撤销"), UndoDelete, success: false, actionKey: "Ctrl+Z",
+            spoken: covered ? string.Empty : T("{0}，按 Ctrl+Z 撤销", text));
+        if (covered)
+        {
+            NoticeHost.Show(text, string.Empty, NoticeTone.Normal, new NoticeAction(T("撤销"), () =>
+            {
+                if (Store?.CanUndo == true)
+                {
+                    UndoDelete();
+                }
+            }));
         }
     }
 
@@ -2345,41 +2505,97 @@ public sealed partial class ClipboardPanel : UserControl
             ? service.Database.LoadRich(entry.Id)
             : (null, null);
 
-    /// <summary>文件条目：只要还有一个在就还能粘（PLAN 和 mac 是全都不在才拦）。</summary>
-    private static bool EntryUsable(ClipEntry entry) => entry.Kind switch
+    /// <summary>用不了的条目（图片文件丢了、文件全被移走）为什么用不了（mac unavailable）；都能用是 null。文件条目只要还有一个在就还能用。</summary>
+    private static string? GoneReason(IEnumerable<ClipEntry> entries)
     {
-        ClipKind.Image => File.Exists(Paths.ImagesFile(entry.Id)),
-        ClipKind.Files => entry.Files.Any(file => File.Exists(file) || Directory.Exists(file)),
-        _ => true,
-    };
-
-    private void Copy(ClipEntry entry) => Copy(entry, null);
-
-    /// <summary>inputs 同 PasteAsync：片段里有 {input…} 而 inputs 是 null 时先问。</summary>
-    private async void Copy(ClipEntry entry, IReadOnlyDictionary<string, string>? inputs)
-    {
-        if (inputs is null && Expander.InputsOf(entry) is { Count: > 0 } names)
+        foreach (var entry in entries)
         {
-            _dialogs.ShowInputs(names, T("复制"), filled => Copy(entry, filled));
-            // 填空卡和别的对话框一样要地方（卡片样式往上长、压暗那排卡，PLAN-v39）
-            OnDialogOpened();
+            if (entry.Kind == ClipKind.Image && !File.Exists(Paths.ImagesFile(entry.Id)))
+            {
+                return T("这张图片的文件已丢失");
+            }
+
+            if (entry.Kind == ClipKind.Files && !entry.Files.Any(OnDisk))
+            {
+                return T("文件已被移走或删除");
+            }
+        }
+
+        return null;
+    }
+
+    private static bool OnDisk(string path) => File.Exists(path) || Directory.Exists(path);
+
+    /// <summary>
+    /// 只写剪贴板、不关面板（mac copy(_:)）：一条照它自己的样子；全是文本合成一段、全是文件一次写进去；混着图片的只写第 1 条、如实说。
+    /// 列表这时不动，收起面板时剪贴板还是它：一条的挪到最前，合成的记成一条新历史。inputs 同 PasteAsync。
+    /// </summary>
+    private async Task CopyAsync(List<ClipEntry> entries, bool plain, IReadOnlyDictionary<string, string>? inputs)
+    {
+        if (entries.Count == 0)
+        {
             return;
         }
 
-        if (!EntryUsable(entry))
+        var mode = ModeOf(entries);
+        var partial = entries.Count > 1 && mode == MultiPasteMode.Sequential;
+        // 只查真会写进去的
+        if (GoneReason(partial ? entries.Take(1) : entries) is { } gone)
         {
-            NoticeHost.Show(T("没能复制"), entry.Kind == ClipKind.Image ? T("图片文件丢了") : T("文件已经不在原处"), NoticeTone.Warning);
+            NoticeHost.Show(T("没能复制"), gone, NoticeTone.Error);
+            return;
+        }
+
+        if (inputs is null && AsksInputs(entries, T("复制"), T("没能复制"), (left, filled) => CopyAsync(left, plain, filled)))
+        {
             return;
         }
 
         try
         {
-            var dib = entry.Kind == ClipKind.Image ? await PrepareDibAsync(entry) : null;
-            var rich = RichOf(entry);
-            var expansion = Expander.Of(entry, Store, inputs ?? new Dictionary<string, string>());
-            var wrote = expansion is { } expanded
-                ? ClipboardWriter.WriteText(expanded.Text)
-                : ClipboardWriter.WriteEntry(entry, rich.Html, rich.Rtf, plainText: false, dib);
+            bool wrote;
+            Action<ClipboardStore> remember;
+            var text = T("已复制");
+            // 放大卡开着、提示走顶上时的那一行小字
+            var detail = SelectionAnnouncement.Excerpt(ClipRowView.TitleText(entries[0]));
+            switch (mode)
+            {
+                case MultiPasteMode.MergeText:
+                {
+                    var merged = MergedText(entries, inputs);
+                    wrote = ClipboardWriter.WriteText(merged);
+                    remember = store => store.RecordOwnText(merged);
+                    detail = T("{0} 条合成一段", entries.Count);
+                    break;
+                }
+
+                case MultiPasteMode.FilesTogether:
+                {
+                    var together = Together(entries);
+                    wrote = ClipboardWriter.WriteFiles(together.Files);
+                    remember = store =>
+                    {
+                        together.CopiedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                        store.Record(together);
+                    };
+                    text = T("已复制 {0} 个文件", together.Files.Count(OnDisk));
+                    detail = T("{0} 等 {1} 条", detail, entries.Count);
+                    break;
+                }
+
+                default:
+                {
+                    var entry = entries[0];
+                    var dib = entry.Kind == ClipKind.Image ? await PrepareDibAsync(entry) : null;
+                    var rich = RichOf(entry);
+                    wrote = Expander.Of(entry, Store, inputs) is { } expanded
+                        ? ClipboardWriter.WriteText(expanded.Text)
+                        : ClipboardWriter.WriteEntry(entry, rich.Html, rich.Rtf, plain, dib);
+                    remember = store => store.Bump(entry.Id);
+                    break;
+                }
+            }
+
             if (!wrote)
             {
                 NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
@@ -2387,9 +2603,17 @@ public sealed partial class ClipboardPanel : UserControl
             }
 
             ClipboardService.Instance?.MarkOwnWrite();
-            // 面板里不动，收起时再挪到最前（剪贴板没被换掉才挪，mac 体检 A8）。
-            _copiedOnHide = (entry.Id, PInvoke.GetClipboardSequenceNumber());
-            Footer.ShowNotice(T("已复制"));
+            Log.Info($"clipboard.copy count={entries.Count} kind={entries[0].Kind} mode={mode}");
+            _pendingCopy = (remember, mode != MultiPasteMode.Sequential, PInvoke.GetClipboardSequenceNumber());
+            if (partial)
+            {
+                // 没做全是警告，不带绿色对勾
+                var why = T("剪贴板一次只能放一条，含图片的多选请直接粘贴");
+                ShowPanelNotice(T("只复制了第 1 条"), why, warning: true, spoken: T("只复制了第 1 条，{0}", why));
+                return;
+            }
+
+            ShowPanelNotice(text, detail);
         }
         catch (Exception ex)
         {
@@ -2410,14 +2634,10 @@ public sealed partial class ClipboardPanel : UserControl
         _browsing = true;
         store.DeleteWithUndo(entries.Select(entry => entry.Id).ToList());
         Refresh();
-        // 「已删除 N 条 · 撤销 Ctrl+Z」：撤销是 AccentText 的文字按钮，收起面板前都能撤（Refresh 之后再挂，免得被刷新顶掉）。
-        Footer.ShowNotice(
-            entries.Count > 1 ? T("已删除 {0} 条 ·", entries.Count) : T("已删除 ·"),
-            T("撤销 Ctrl+Z"),
-            UndoDelete,
-            success: false);
+        ShowUndo(T("已删除 {0} 条", entries.Count));
     }
 
+    /// <summary>撤销最近一批（Ctrl+Z、提示上的「撤销」）：列表自己变给人看了，只给读屏念一句（mac undoDelete）。</summary>
     private void UndoDelete()
     {
         if (Store is not { } store)
@@ -2425,22 +2645,23 @@ public sealed partial class ClipboardPanel : UserControl
             return;
         }
 
+        Footer.HideNotice();
         _browsing = true;
         switch (store.Undo())
         {
             case { Kind: ClipUndoKind.Deleted, Entries: { Count: > 0 } restored }:
                 // 删掉的回来后选中这批里最靠前的（mac）。
                 Refresh(FirstInList(restored));
-                Footer.ShowNotice(restored.Count > 1 ? T("已恢复 {0} 条", restored.Count) : T("已恢复"));
+                ScreenReader.AnnounceSettled(this, () => T("已恢复 {0} 条", restored.Count));
                 break;
             case { Kind: ClipUndoKind.Group } group:
                 RefreshGroups();
-                Refresh(animated: false);
-                Footer.ShowNotice(T("已恢复收藏夹「{0}」", group.GroupName));
+                Refresh();
+                ScreenReader.AnnounceSettled(this, () => T("已恢复收藏夹「{0}」", group.GroupName));
                 break;
             case { Kind: ClipUndoKind.Unretained } unretained:
-                Refresh(animated: false);
-                Footer.ShowNotice(T("已撤销，{0} 条不会被清理", unretained.Entries.Count));
+                Refresh();
+                ScreenReader.AnnounceSettled(this, () => T("已撤销，{0} 条不会被清理", unretained.Entries.Count));
                 break;
         }
     }
@@ -2459,12 +2680,7 @@ public sealed partial class ClipboardPanel : UserControl
         }
 
         // 批量：只要有一条不是收藏就全部收藏；全是收藏就全部取消（同时移出收藏夹，片段和备注不动）。
-        var target = entries.Any(entry => !entry.Favorite);
-        var expired = store.ToggleFavorite(entries.Select(entry => entry.Id).ToList());
-        if (!ShowExpiredNotice(expired))
-        {
-            Footer.ShowNotice(target ? T("已加入收藏") : T("已取消收藏"));
-        }
+        ShowExpiredNotice(store.ToggleFavorite(entries.Select(entry => entry.Id).ToList()));
     }
 
     /// <summary>
@@ -2482,44 +2698,25 @@ public sealed partial class ClipboardPanel : UserControl
         var top = store.ToggleTop(targets.Select(entry => entry.Id).ToList());
         // 置顶的那条从原来的位置滑到最上面一组（mac toggleTop listMotion settle）
         Refresh(keep);
-        var text = top ? T("已置顶") : T("已取消置顶");
-        if (_quickLook?.IsOpen == true)
-        {
-            NoticeHost.Show(text, string.Empty, NoticeTone.Normal);
-        }
-        else
-        {
-            Footer.ShowNotice(text);
-        }
+        ShowPanelNotice(top ? T("已置顶") : T("已取消置顶"));
     }
 
     /// <summary>
-    /// 取消收藏 / 移出片段后已经超过保留天数的：底栏「超过 N 天，收起面板后会被清理 · 撤销 Ctrl+Z」（mac changeRetention）。
+    /// 取消收藏 / 移出片段后已经超过保留天数的：说一声「超过 N 天，稍后会被清理 · 撤销」（mac warnExpiring）。没有这样的就什么都不说——列表自己变给人看了。
     /// </summary>
-    private bool ShowExpiredNotice(int expired)
+    private void ShowExpiredNotice(int expired)
     {
-        if (expired <= 0)
+        if (expired > 0)
         {
-            return false;
+            ShowUndo(T("超过 {0} 天，稍后会被清理", SettingsService.Current.ClipboardRetentionDays));
         }
-
-        var days = SettingsService.Current.ClipboardRetentionDays;
-        Footer.ShowNotice(T("超过 {0} 天，收起面板后会被清理 ·", days), T("撤销 Ctrl+Z"), UndoDelete, success: false);
-        return true;
     }
 
     private void ToggleSnippet(ClipEntry entry)
     {
-        if (Store is not { } store)
+        if (Store is { } store)
         {
-            return;
-        }
-
-        var removing = entry.Snippet;
-        var expired = store.ToggleSnippet(entry.Id);
-        if (!ShowExpiredNotice(expired))
-        {
-            Footer.ShowNotice(removing ? T("已移出片段") : T("已存为片段"));
+            ShowExpiredNotice(store.ToggleSnippet(entry.Id));
         }
     }
 
@@ -2540,6 +2737,13 @@ public sealed partial class ClipboardPanel : UserControl
     /// <summary>钉到屏幕：多张依次往右下错开 24，不叠在一起（mac）；没固定就先收起面板。文字条目排成卡片钉（PLAN-v16 S4）。</summary>
     private async Task PinImagesAsync(IReadOnlyList<ClipEntry> entries)
     {
+        // 先查再收面板：图片文件丢了的说清楚，面板留着（mac pin(_:)）
+        if (GoneReason(entries) is { } gone)
+        {
+            NoticeHost.Show(T("没能钉到屏幕"), gone, NoticeTone.Error);
+            return;
+        }
+
         CloseUnlessPinned();
         for (var index = 0; index < entries.Count; index++)
         {
@@ -2557,15 +2761,11 @@ public sealed partial class ClipboardPanel : UserControl
     {
         try
         {
-            var path = Paths.ImagesFile(entry.Id);
-            if (!File.Exists(path))
-            {
-                return;
-            }
-            var png = await File.ReadAllBytesAsync(path);
+            var png = await File.ReadAllBytesAsync(Paths.ImagesFile(entry.Id));
             var decoded = await ImageCodec.ReadPngAsync(png);
             if (decoded is not { } image)
             {
+                NoticeHost.Show(T("没能钉到屏幕"), T("读不出这张图片"), NoticeTone.Error);
                 return;
             }
             PinHost.ShowNearCursor(png, image.Width, image.Height, offset);
@@ -2573,7 +2773,7 @@ public sealed partial class ClipboardPanel : UserControl
         catch (Exception ex)
         {
             Log.Error("clipboard.pin-failed", ex);
-            NoticeHost.Show(T("没能钉图"), ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("没能钉到屏幕"), ex.GetType().Name, NoticeTone.Error);
         }
     }
 
@@ -2700,7 +2900,7 @@ public sealed partial class ClipboardPanel : UserControl
         if (_active)
         {
             UpdateFooter();
-            HeightRequested?.Invoke(ContentHeightDip, false);
+            HeightRequested?.Invoke(ContentHeightDip, !_cards);
             FocusSearch();
         }
     }
@@ -2770,7 +2970,7 @@ public sealed partial class ClipboardPanel : UserControl
                 _kindFilter = _kindFilter == kind && _formFilter is null ? null : kind;
                 // 选图片或文件就清掉形态（mac 联动）。
                 _formFilter = null;
-                Refresh(animated: false, restart: true);
+                Refresh(restart: true);
                 UpdateFilterChips();
             }, Checked: _kindFilter == kind && _formFilter is null, Detail: T("类型")));
         }
@@ -2783,7 +2983,7 @@ public sealed partial class ClipboardPanel : UserControl
                 // 选了形态自动把类型切到文本（mac 联动）。
                 _formFilter = _formFilter == form ? null : form;
                 _kindFilter = _formFilter is null ? null : ClipKind.Text;
-                Refresh(animated: false, restart: true);
+                Refresh(restart: true);
                 UpdateFilterChips();
             }, Checked: _formFilter == form, Detail: T("形态")));
         }
@@ -2793,7 +2993,7 @@ public sealed partial class ClipboardPanel : UserControl
             items.Add(new PaletteItem(name, Glyphs.App, 2, () =>
             {
                 _sourceFilter = _sourceFilter == exe ? null : exe;
-                Refresh(animated: false, restart: true);
+                Refresh(restart: true);
                 UpdateFilterChips();
             }, Checked: string.Equals(_sourceFilter, exe, StringComparison.OrdinalIgnoreCase), Detail: T("来源 {0}", count), IconExe: exe));
         }
@@ -2830,13 +3030,9 @@ public sealed partial class ClipboardPanel : UserControl
         var single = targets.Count == 1 ? targets[0] : null;
         // 纯文本的替代粘贴 / 复制只在有得换时给：带格式的文本（片段本来就是纯文本）或多条
         var formatted = targets.Count > 1 || single is { Kind: ClipKind.Text, Rich: true, Snippet: false };
-        var mode = MultiPaste.Mode(
-            targets.Count,
-            targets.All(entry => entry.Kind == ClipKind.Text),
-            targets.All(entry => entry.Kind == ClipKind.Files));
         var items = new List<PaletteItem>
         {
-            new(targets.Count > 1 ? MultiPaste.ShortVerb(mode) : T("粘贴"), Glyphs.Return, 0, PasteDefault, "Enter"),
+            new(targets.Count > 1 ? MultiPaste.ShortVerb(ModeOf(targets)) : T("粘贴"), Glyphs.Return, 0, PasteDefault, "Enter"),
         };
         if (formatted)
         {
@@ -2844,9 +3040,9 @@ public sealed partial class ClipboardPanel : UserControl
         }
 
         items.Add(new PaletteItem(T("仅复制"), Glyphs.Copy, 0, CopySelected, "Ctrl+Enter"));
-        if (formatted && targets.All(entry => entry.Kind == ClipKind.Text))
+        if (formatted)
         {
-            items.Add(new PaletteItem(T("复制为纯文本"), Glyphs.Copy, 0, () => CopyPlain(targets)));
+            items.Add(new PaletteItem(T("复制为纯文本"), Glyphs.Copy, 0, () => _ = CopyAsync(targets, plain: true, null)));
         }
 
         // 排成队列（PLAN-v40 R201，mac b6e5cc9a N9）：多选时才有，之后每按一次 Ctrl+V 粘下一条。队列是剪贴板这个功能的（只剩片段时没有）
@@ -2863,7 +3059,7 @@ public sealed partial class ClipboardPanel : UserControl
 
         if (single is { Kind: ClipKind.Image } image && !string.IsNullOrWhiteSpace(image.OcrText))
         {
-            items.Add(new PaletteItem(T("复制图中文字"), Glyphs.Ocr, 0, () => CopyText(image.OcrText!, recordOnHide: true)));
+            items.Add(new PaletteItem(T("复制图中文字"), Glyphs.Ocr, 0, () => CopyText(image.OcrText!, recordOnHide: true, T("已复制图中文字"))));
         }
 
         if (targets.All(entry => entry.Kind == ClipKind.Files))
@@ -3013,18 +3209,18 @@ public sealed partial class ClipboardPanel : UserControl
     private void PasteTransformed(string text)
     {
         var service = ClipboardService.Instance;
-        var records = _mode.ShowsHistory && service is { Paused: false };
         var target = OverlayHost.PasteTarget;
         if (target == default)
         {
-            CopyText(text, recordOnHide: records);
+            CopyText(text, recordOnHide: true);
             return;
         }
 
+        _pendingCopy = null;
         Paster.Paste(target, () => ClipboardWriter.WriteText(text), service);
-        if (records)
+        if (Records)
         {
-            service!.Store.RecordOwnText(text);
+            service?.Store.RecordOwnText(text);
         }
     }
 
@@ -3042,17 +3238,15 @@ public sealed partial class ClipboardPanel : UserControl
             return;
         }
 
-        // 用不了的条目按种类说原因（mac unavailable）
-        if (entries.FirstOrDefault(entry => !EntryUsable(entry)) is { } gone)
+        if (GoneReason(entries) is { } gone)
         {
-            NoticeHost.Show(T("没能排成队列"), gone.Kind == ClipKind.Image ? T("这张图片的文件已丢失") : T("文件已被移走或删除"), NoticeTone.Error);
+            NoticeHost.Show(T("没能排成队列"), gone, NoticeTone.Error);
             return;
         }
 
-        if (inputs is null && entries.SelectMany(entry => Expander.InputsOf(entry)).Distinct().ToList() is { Count: > 0 } names)
+        // 最后一个空的动词、条目全没了的标题同粘贴（mac 排队时 copies 是 false）
+        if (inputs is null && AsksInputs(entries, T("粘贴"), T("没能粘贴"), (left, filled) => QueueAsync(left, filled)))
         {
-            // 最后一个空的动词同粘贴（mac 排队时 copies 是 false）
-            _dialogs.ShowInputs(names, T("粘贴"), filled => _ = QueueAsync(entries, filled));
             return;
         }
 
@@ -3089,8 +3283,7 @@ public sealed partial class ClipboardPanel : UserControl
             }
 
             // 剪贴板里马上是队列的第一条：面板里「仅复制」过的那条收起时不再挪
-            _copiedOnHide = null;
-            _recordOnHide = null;
+            _pendingCopy = null;
             OverlayHost.Hide(restoreForeground: true);
             PasteQueueHost.Start(queued);
         }
@@ -3118,9 +3311,12 @@ public sealed partial class ClipboardPanel : UserControl
             // 「已删除 · 撤销 Ctrl+Z」不作数了：撤销栈跟着提交了
             Footer.HideNotice();
             var removed = store.ClearOrdinary();
-            Refresh(animated: false);
+            Refresh();
             // 提示走顶部的提示（mac 走刘海岛，PLAN-v39 对齐：Windows 的岛就是这个）
-            NoticeHost.Show(removed > 0 ? T("已清空普通历史 {0} 条，收藏和片段留着", removed) : T("没有可清空的普通历史"), string.Empty, NoticeTone.Normal);
+            NoticeHost.Show(
+                removed > 0 ? T("已清空普通历史") : T("没有可清空的普通历史"),
+                removed > 0 ? T("删了 {0} 条，收藏和片段留着", removed) : string.Empty,
+                NoticeTone.Normal);
         });
         OnDialogOpened();
         // 卡里没有输入框：焦点留在搜索框，Enter / Esc 才到得了面板（从右键菜单点进来时焦点可能不在这里）
@@ -3140,19 +3336,19 @@ public sealed partial class ClipboardPanel : UserControl
         {
             var id = group.Id;
             var inIt = targets.All(entry => entry.GroupId == id);
-            items.Add(new PaletteItem(group.Name, Glyphs.Folder, 0, () => MoveToGroup(targets, inIt ? null : id, inIt ? null : group.Name), Checked: inIt));
+            items.Add(new PaletteItem(group.Name, Glyphs.Folder, 0, () => MoveToGroup(targets, inIt ? null : id), Checked: inIt));
         }
 
         if (targets.Any(entry => entry.GroupId is not null))
         {
-            items.Add(new PaletteItem(T("移出收藏夹"), Glyphs.Folder, 1, () => MoveToGroup(targets, null, null)));
+            items.Add(new PaletteItem(T("移出收藏夹"), Glyphs.Folder, 1, () => MoveToGroup(targets, null)));
         }
 
         items.Add(new PaletteItem(T("新建收藏夹…"), Glyphs.Add, 1, () => ShowNewGroupFor(targets)));
         return items;
     }
 
-    private void MoveToGroup(List<ClipEntry> targets, string? groupId, string? name)
+    private void MoveToGroup(List<ClipEntry> targets, string? groupId)
     {
         if (Store is not { } store)
         {
@@ -3164,21 +3360,14 @@ public sealed partial class ClipboardPanel : UserControl
             store.MoveToGroup(entry.Id, groupId);
         }
 
-        Refresh(SelectedEntry?.Id, animated: false);
-        Footer.ShowNotice(name is null ? T("已移出收藏夹") : T("已移到「{0}」", name));
+        Refresh(SelectedEntry?.Id);
     }
 
     private void RemoveSnippets(List<ClipEntry> snippets)
     {
-        if (Store is not { } store)
+        if (Store is { } store)
         {
-            return;
-        }
-
-        var expired = store.SetSnippet(snippets.Select(entry => entry.Id).ToList(), false);
-        if (!ShowExpiredNotice(expired))
-        {
-            Footer.ShowNotice(snippets.Count > 1 ? T("已移出片段 {0} 条", snippets.Count) : T("已移出片段"));
+            ShowExpiredNotice(store.SetSnippet(snippets.Select(entry => entry.Id).ToList(), false));
         }
     }
 
@@ -3237,48 +3426,63 @@ public sealed partial class ClipboardPanel : UserControl
     /// <summary>打开链接 / 用默认程序打开文件：没固定就先收起面板，再交给系统在后台打开（mac 体检 B13）。</summary>
     private bool OpenTarget(ClipEntry? entry)
     {
-        string? target = entry?.Kind switch
+        var files = entry?.Kind == ClipKind.Files;
+        var targets = entry?.Kind switch
         {
-            ClipKind.Files => entry.Files.FirstOrDefault(path => File.Exists(path) || Directory.Exists(path)),
-            ClipKind.Text => ContentForms.FirstLink(entry.Text)?.ToString(),
-            _ => null,
+            ClipKind.Files => entry.Files.Where(OnDisk).ToList(),
+            ClipKind.Text when ContentForms.FirstLink(entry.Text) is { } link => new List<string> { link.ToString() },
+            _ => new List<string>(),
         };
-        if (target is null)
+        if (targets.Count == 0)
         {
-            if (entry?.Kind == ClipKind.Files)
+            if (files)
             {
-                NoticeHost.Show(T("没能打开"), T("文件已经不在原处"), NoticeTone.Warning);
-                return true;
+                NoticeHost.Show(T("文件已不存在"), T("已被移走或删除"), NoticeTone.Warning);
             }
 
-            return false;
+            return files;
         }
 
         CloseUnlessPinned();
-        try
+        foreach (var target in targets)
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true });
-        }
-        catch (Exception ex)
-        {
-            Log.Warn($"clipboard.open-failed {ex.GetType().Name}");
-            NoticeHost.Show(T("没能打开"), ex.GetType().Name, NoticeTone.Error);
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"clipboard.open-failed {ex.GetType().Name}");
+                NoticeHost.Show(files ? T("打不开这个文件") : T("打不开这个链接"), ex.Message, NoticeTone.Error);
+            }
         }
 
         return true;
     }
 
+    /// <summary>条目里还在的文件都选中（mac activateFileViewerSelecting）：散在好几个文件夹时一个文件夹开一扇。</summary>
     private void RevealFiles(ClipEntry entry)
     {
-        var first = entry.Files.FirstOrDefault(path => File.Exists(path) || Directory.Exists(path));
-        if (first is null)
+        var files = entry.Files.Where(OnDisk).Select(path => Path.TrimEndingDirectorySeparator(path)).ToList();
+        if (files.Count == 0)
         {
-            NoticeHost.Show(T("没能显示"), T("文件已经不在原处"), NoticeTone.Warning);
+            NoticeHost.Show(T("文件已不存在"), T("已被移走或删除"), NoticeTone.Warning);
             return;
         }
 
         CloseUnlessPinned();
-        RevealInExplorer(first);
+        // ponytail: 只开前 4 个文件夹（同截图历史）
+        foreach (var folder in files.GroupBy(path => Path.GetDirectoryName(path) ?? string.Empty, StringComparer.OrdinalIgnoreCase).Take(4))
+        {
+            if (folder.Key.Length == 0)
+            {
+                // 一整块盘没有上一级，直接打开它
+                RevealInExplorer(folder.First());
+                continue;
+            }
+
+            ShotHistoryWindow.SelectInExplorer(folder.Key, folder.ToList());
+        }
     }
 
     private void CloseUnlessPinned()
@@ -3324,7 +3528,7 @@ public sealed partial class ClipboardPanel : UserControl
             {
                 _formFilter = null;
                 _kindFilter = null;
-                Refresh(animated: false);
+                Refresh(restart: true);
                 UpdateFilterChips();
             }));
         }
@@ -3333,7 +3537,7 @@ public sealed partial class ClipboardPanel : UserControl
             chips.Add((kind switch { ClipKind.Image => T("图片"), ClipKind.Files => T("文件"), _ => T("文本") }, () =>
             {
                 _kindFilter = null;
-                Refresh(animated: false);
+                Refresh(restart: true);
                 UpdateFilterChips();
             }));
         }
@@ -3345,7 +3549,7 @@ public sealed partial class ClipboardPanel : UserControl
             chips.Add((name, () =>
             {
                 _sourceFilter = null;
-                Refresh(animated: false);
+                Refresh(restart: true);
                 UpdateFilterChips();
             }));
         }
@@ -3354,7 +3558,7 @@ public sealed partial class ClipboardPanel : UserControl
         for (var index = 0; index < chips.Count; index++)
         {
             var (text, remove) = chips[index];
-            _chipRemovers.Add(remove);
+            _chipRemovers.Add((text, remove));
             var chip = SearchLineControl.AddChip(text, () =>
             {
                 // 对话框开着时标签点不动（mac .disabled(dialog != nil)）：别在它上面再弹筛选面板、把列表换掉
@@ -3395,7 +3599,7 @@ public sealed partial class ClipboardPanel : UserControl
     {
         if (_chipRemovers.Count > 0)
         {
-            _chipRemovers[^1]();
+            _chipRemovers[^1].Remove();
         }
 
         UpdateFilterChips();
@@ -3403,50 +3607,8 @@ public sealed partial class ClipboardPanel : UserControl
 
     // ---- 复制
 
-    /// <summary>
-    /// Ctrl+C / 仅复制（mac copy(targets)）：一条照常；全是文本合成一段；全是文件一次写进全部文件；
-    /// 混着图片的只写第 1 条、底栏警告。合成的面板里不动，收起面板时才记成一条新历史。
-    /// </summary>
-    private void CopySelected()
-    {
-        var targets = SelectedEntries;
-        if (targets.Count == 0)
-        {
-            return;
-        }
-
-        if (targets.Count == 1)
-        {
-            Copy(targets[0]);
-            return;
-        }
-
-        if (targets.All(entry => entry.Kind == ClipKind.Text))
-        {
-            CopyText(MultiPaste.Merge(targets.Select(entry => entry.Text ?? string.Empty)), recordOnHide: true, T("已复制 {0} 条，合成一段", targets.Count));
-            return;
-        }
-
-        if (targets.All(entry => entry.Kind == ClipKind.Files))
-        {
-            var files = targets.SelectMany(entry => entry.Files).Distinct(StringComparer.OrdinalIgnoreCase)
-                .Where(path => File.Exists(path) || Directory.Exists(path)).ToList();
-            if (files.Count > 0 && ClipboardWriter.WriteFiles(files))
-            {
-                ClipboardService.Instance?.MarkOwnWrite();
-                Footer.ShowNotice(T("已复制 {0} 个文件", files.Count));
-            }
-
-            return;
-        }
-
-        Copy(targets[0]);
-        Footer.ShowNotice(T("只复制了第 1 条，图片和别的一起没法放进剪贴板"), success: false, warning: true);
-    }
-
-    /// <summary>复制为纯文本：去掉格式写进剪贴板，收起面板时记一条。</summary>
-    private void CopyPlain(List<ClipEntry> targets)
-        => CopyText(MultiPaste.Merge(targets.Select(entry => entry.Text ?? string.Empty)), recordOnHide: true);
+    /// <summary>Ctrl+C / 仅复制（mac copySelection）。</summary>
+    private void CopySelected() => _ = CopyAsync(SelectedEntries, plain: false, null);
 
     /// <summary>复制路径（全是文件时，多个按换行拼）；同 Ctrl+C：面板开着时列表不动，收起时才记成一条新历史。</summary>
     private bool CopyPaths(List<ClipEntry> targets)
@@ -3507,11 +3669,13 @@ public sealed partial class ClipboardPanel : UserControl
             }, _prettyJson ? T("原文") : T("美化"), Glyphs.Code),
             // 收藏是剪贴板的：只剩片段时页脚没有第 3 个（PLAN-v29 C1）
             _ when !_mode.ShowsHistory => (null, string.Empty, string.Empty),
-            // 点了以后大卡重建一次：「收藏」跟着变成「取消收藏」（mac 跟着变，PLAN-v39 对齐）
-            _ => (_ =>
+            // 只改大卡里的这一条，不管列表里勾着什么（mac）；库一改列表就刷新，Refresh 看到收藏变了把大卡重画一次
+            _ => (item =>
             {
-                FavoriteSelected();
-                ShowQuickLook();
+                if (Store is { } store)
+                {
+                    ShowExpiredNotice(store.ToggleFavorite(item.Id));
+                }
             }, entry.Favorite ? T("取消收藏") : T("收藏"), entry.Favorite ? Glyphs.FavoriteFilled : Glyphs.Star),
         };
         _quickLook.Show(
@@ -3526,7 +3690,7 @@ public sealed partial class ClipboardPanel : UserControl
                     SetViewChecked(null);
                     PasteDefault();
                 },
-                Copy,
+                item => _ = CopyAsync(new List<ClipEntry> { item }, plain: false, null),
                 third,
                 title,
                 glyph,
@@ -3550,7 +3714,7 @@ public sealed partial class ClipboardPanel : UserControl
         SetTabsEnabled(false);
         // 对话框开着时底栏（卡片样式是顶栏）的动作点不动：点「粘贴」会收起面板、丢掉对话框里没保存的字（mac 同）
         Footer.SetActionsEnabled(false);
-        HeightRequested?.Invoke(ContentHeightDip, false);
+        HeightRequested?.Invoke(ContentHeightDip, !_cards);
     }
 
     private void OnDialogClosed()
@@ -3560,7 +3724,7 @@ public sealed partial class ClipboardPanel : UserControl
         Footer.SetActionsEnabled(true);
         if (_active)
         {
-            HeightRequested?.Invoke(ContentHeightDip, false);
+            HeightRequested?.Invoke(ContentHeightDip, !_cards);
             FocusSearch();
         }
     }
@@ -3568,7 +3732,7 @@ public sealed partial class ClipboardPanel : UserControl
     /// <summary>打关键词展开片段开着（mac SnippetExpander.isOn）：新建片段问不问关键词、Ctrl+K 有没有「关键词…」。</summary>
     private static bool KeywordsOn => SettingsService.Current.ClipboardSnippetExpand && Features.IsOn(Feature.Snippets);
 
-    /// <summary>新建片段（Ctrl+N）：名称（可选，存成备注）+ 正文；被当前范围 / 筛选 / 搜索挡住时底栏说「已存为片段」（mac）。</summary>
+    /// <summary>新建片段（Ctrl+N）：名称（可选，存成备注）+ 正文；被当前范围 / 筛选 / 搜索挡住看不见时（像没存上）才说一声「已存为片段」（mac saveSnippet）。</summary>
     private void ShowNewSnippet()
     {
         // 关键词只在「打关键词展开片段」开着时问（PLAN-v40 R205，mac keywordsOn）
@@ -3580,7 +3744,10 @@ public sealed partial class ClipboardPanel : UserControl
             }
 
             Refresh(entry.Id);
-            Footer.ShowNotice(_visible.Any(item => item.Id == entry.Id) ? T("已新建片段") : T("已存为片段"));
+            if (_visible.All(item => item.Id != entry.Id))
+            {
+                NoticeHost.Show(T("已存为片段"), SelectionAnnouncement.Excerpt(body), NoticeTone.Normal);
+            }
         });
         OnDialogOpened();
     }
@@ -3603,7 +3770,6 @@ public sealed partial class ClipboardPanel : UserControl
         {
             store.UpdateText(entry.Id, body);
             Refresh(entry.Id);
-            Footer.ShowNotice(T("已保存"));
         });
         OnDialogOpened();
     }
@@ -3620,7 +3786,6 @@ public sealed partial class ClipboardPanel : UserControl
         {
             store.SetKeyword(entry.Id, keyword);
             Refresh(entry.Id);
-            Footer.ShowNotice(keyword is null ? T("已去掉关键词") : T("已设关键词 {0}", keyword));
         });
         OnDialogOpened();
     }
@@ -3651,7 +3816,7 @@ public sealed partial class ClipboardPanel : UserControl
                 return CreateProblem(store);
             }
 
-            MoveToGroup(targets, group.Id, group.Name);
+            MoveToGroup(targets, group.Id);
             return null;
         });
         OnDialogOpened();
@@ -3674,8 +3839,8 @@ public sealed partial class ClipboardPanel : UserControl
             {
                 store.DeleteGroup(id);
                 RefreshGroups();
-                Refresh(animated: false);
-                Footer.ShowNotice(T("已删除收藏夹「{0}」 ·", name), T("撤销 Ctrl+Z"), UndoDelete, success: false);
+                Refresh();
+                ShowUndo(T("已删除收藏夹「{0}」", name));
             },
             Move: (id, delta) => store.MoveGroup(id, delta),
             CanUndo: () => store.CanUndo,

@@ -1703,7 +1703,7 @@ internal sealed partial class ShotHistoryWindow : Window
     }
 
     /// <summary>SHOpenFolderAndSelectItems：开 folder，选中里面的这几个文件（explorer /select 只选得了一个）。</summary>
-    private static void SelectInExplorer(string folder, List<string> files)
+    internal static void SelectInExplorer(string folder, List<string> files)
     {
         var parent = IntPtr.Zero;
         var children = new List<IntPtr>();

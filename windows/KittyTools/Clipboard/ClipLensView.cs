@@ -345,14 +345,8 @@ internal static class ClipLensView
         var path = Paths.ImagesFile(entry.Id);
         if (!File.Exists(path))
         {
-            layer.Children.Add(new TextBlock
-            {
-                Text = T("图片文件丢了"),
-                FontSize = Theme.Size.Caption,
-                Foreground = Theme.SecondaryText(),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            });
+            // 取不到就是一块灰底、不写字（mac 的缩略图占位同一块底）
+            layer.Children.Add(new Border { Background = Theme.Brush("Kitty.Fill.Control", Windows.UI.Color.FromArgb(20, 0, 0, 0)) });
             return layer;
         }
 

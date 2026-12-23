@@ -23,6 +23,9 @@ internal static class ClipIcons
 
     private const string AppPrefix = "app:";
 
+    /// <summary>图标取不到的程序（卸了、挪走了）：单独记着、不会被上面那 300 张挤掉——挤掉了又去取一遍、再说一次取不到，开着的列表就再重摆一次。</summary>
+    private static readonly HashSet<string> Missing = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// 有一个来源程序的图标刚知道取不到（程序删了，每个程序一次）：行右侧要改成写它的名字、标题列跟着变窄（ClipRowView.NamesSource），
     /// 开着的面板按新的情况重画一遍。
@@ -34,12 +37,11 @@ internal static class ClipIcons
     /// 只看记着的，不碰磁盘。
     /// </summary>
     public static bool HasAppIcon([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? exePath)
-        => !string.IsNullOrEmpty(exePath) && Path.IsPathRooted(exePath) &&
-           !(Cache.TryGetValue(AppPrefix + exePath, out var node) && node.Value.Image is null);
+        => !string.IsNullOrEmpty(exePath) && Path.IsPathRooted(exePath) && !Missing.Contains(exePath);
 
-    /// <summary>来源程序的图标；已经有就直接返回，没有就后台取、取到了回调（取不到的记成 null，不再取）。</summary>
+    /// <summary>来源程序的图标；已经有就直接返回，没有就后台取、取到了回调（取不到的记下来，不再取）。</summary>
     public static ImageSource? AppIcon(string exePath, double scale, Action<ImageSource> ready)
-        => Get(AppPrefix + exePath, ready, () =>
+        => Missing.Contains(exePath) ? null : Get(AppPrefix + exePath, ready, () =>
         {
             var png = ShellIcons.LoadPng(exePath, scale, TileDip);
             return Task.FromResult(png);
@@ -139,7 +141,7 @@ internal static class ClipIcons
             }
         }
 
-        if (image is null && key.StartsWith(AppPrefix, StringComparison.Ordinal))
+        if (image is null && key.StartsWith(AppPrefix, StringComparison.Ordinal) && Missing.Add(key[AppPrefix.Length..]))
         {
             AppIconMissing?.Invoke();
         }

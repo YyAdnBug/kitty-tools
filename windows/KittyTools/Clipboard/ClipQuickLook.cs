@@ -74,6 +74,9 @@ internal sealed partial class ClipQuickLook : Window
     /// <summary>正看着哪一条（面板的列表换了，选中的不是它了才重画，不然会清掉选中的字）。</summary>
     public long EntryId => _entryId;
 
+    /// <summary>画的时候这一条收藏着没有（页脚的「收藏」「取消收藏」按它写）：变了面板要重画。</summary>
+    public bool Favorite { get; private set; }
+
     /// <summary>卡里正文被选中的那段（Ctrl+C 只拷选中的纯文本，mac 体检 B11）；没选中时 null。</summary>
     public string? SelectedText => _selectable is { SelectedText.Length: > 0 } block ? block.SelectedText : null;
 
@@ -106,6 +109,7 @@ internal sealed partial class ClipQuickLook : Window
 
         var other = _shown && _entryId != entry.Id;
         _entryId = entry.Id;
+        Favorite = entry.Favorite;
         _root.Children.Clear();
         var (card, content) = Build(entry, query, displayText, actions, scale);
         _root.Children.Add(card);
