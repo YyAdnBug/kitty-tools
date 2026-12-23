@@ -367,10 +367,10 @@ public sealed class PlanV40Tests
     [TestMethod]
     public void TrayWhileQueued()
     {
-        var idle = TrayMenuLayout.Entries(new TrayMenuState(Everything()), HomeArrangement.Default.Favorites);
+        var idle = TrayMenuLayout.Entries(new TrayMenuState(Everything()));
         Assert.IsFalse(idle.Contains(new TrayEntry(TrayEntryKind.Action, "pasteNext")));
         Assert.IsFalse(idle.Contains(new TrayEntry(TrayEntryKind.Extra, TrayMenuLayout.StopPasteQueue)));
-        var queued = TrayMenuLayout.Entries(new TrayMenuState(Everything()) { PasteQueue = true }, HomeArrangement.Default.Favorites);
+        var queued = TrayMenuLayout.Entries(new TrayMenuState(Everything()) { PasteQueue = true });
         CollectionAssert.AreEqual(new[]
         {
             new TrayEntry(TrayEntryKind.Action, "pasteNext"), new TrayEntry(TrayEntryKind.Extra, TrayMenuLayout.StopPasteQueue),

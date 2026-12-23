@@ -101,8 +101,6 @@ public static class SettingsIndex
     private static readonly Dictionary<string, string> TitleIds = new(StringComparer.Ordinal)
     {
         ["general.language"] = "general.language",
-        // 「常用」英文是 Pinned（PLAN-v54，mac Home.favoritesTitle）；启动器的「常用」是 Frequent
-        ["general.homeTiles"] = "home.favorites",
     };
 
     /// <summary>
@@ -451,9 +449,8 @@ public static class SettingsIndex
         Row("general.iconStyle", "home", "图标样式", "托盘图标,任务栏图标,彩色,单色,灰色,黑白,剪影,图标颜色", "StatusItemStyle");
         Row("general.homeClick", "home", "左键点图标", "主界面,左键,左键菜单,弹出菜单,托盘图标,点图标,关闭主界面,不要主界面,一键关闭,空面板", "HomeOnLeftClick");
         Row("general.homeGrouped", "home", "按功能分组", "主界面,分组,分节", "HomeGrouped");
-        // 放上来的启动器命令（HomeCommands）是用户攒的：不登记它，恢复默认只管常用、顺序和隐藏、不拿掉它们（PLAN-v45 R247，mac 5e563b04 第七轮体检 U2）
-        Row("general.homeTiles", "home", "常用", "主界面,格子,图钉,托盘菜单,右键菜单,隐藏,排序,顺序,左键,托盘,命令,端口,IP",
-            "HomeFavorites", "HomeOrder", "HomeHidden");
+        // 放上来的启动器命令（HomeCommands）是用户攒的：不登记它，恢复默认只管顺序和隐藏、不拿掉它们（PLAN-v45 R247，mac 5e563b04 第七轮体检 U2）
+        Row("general.homeTiles", "home", "主界面里的格子", "主界面,隐藏,排序,顺序,左键,托盘,命令,端口,IP", "HomeOrder", "HomeHidden");
 
         // 剪贴板（先后 = 页面上的先后：第一组、历史、粘贴、隐私、不记录的程序；搜索同一档里按它排）
         // issue #66，Windows 独有，在第一组「快捷键 ›」下面；这台电脑自己的设置，不登记键（不跟着恢复默认，外面的行本来也没有恢复默认）

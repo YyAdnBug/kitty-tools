@@ -381,7 +381,7 @@ internal sealed partial class HomePanel
                     new TextBlock
                     {
                         Text = _loading ? HomeDetail.LoadingText : HomeDetail.EmptyText(kind),
-                        FontSize = Theme.Size.Body,
+                        FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
                         Foreground = Theme.SecondaryText(),
                         HorizontalAlignment = HorizontalAlignment.Center,
                         VerticalAlignment = VerticalAlignment.Center,
@@ -494,7 +494,7 @@ internal sealed partial class HomePanel
         var title = new TextBlock
         {
             Text = HomeDetail.Title(kind),
-            FontSize = Theme.Size.Body,
+            FontSize = Theme.FontSize("Kitty.FontSize.Body"),
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -541,7 +541,7 @@ internal sealed partial class HomePanel
         name.Children.Add(new TextBlock
         {
             Text = owner.Label,
-            FontSize = Theme.Size.Body,
+            FontSize = 13,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             MaxWidth = 300,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -549,7 +549,7 @@ internal sealed partial class HomePanel
         name.Children.Add(new TextBlock
         {
             Text = owner.MemoryBytes > 0 ? $"PID {owner.Pid} · {LauncherText.Memory(owner.MemoryBytes)}" : $"PID {owner.Pid}",
-            FontSize = Theme.Size.Caption,
+            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
             Foreground = Theme.SecondaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         });
@@ -560,7 +560,7 @@ internal sealed partial class HomePanel
             var folder = new TextBlock
             {
                 Text = LauncherText.MiddleEllipsis(directory, 56),
-                FontSize = Theme.Size.Caption,
+                FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
                 Foreground = Theme.SecondaryText(),
                 TextTrimming = TextTrimming.CharacterEllipsis,
             };
@@ -581,7 +581,7 @@ internal sealed partial class HomePanel
             ? new TextBlock
             {
                 Text = T("系统服务"),
-                FontSize = Theme.Size.Caption,
+                FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
                 Foreground = Theme.TertiaryText(),
                 VerticalAlignment = VerticalAlignment.Center,
             }
@@ -610,7 +610,7 @@ internal sealed partial class HomePanel
             {
                 Text = ":" + port,
                 FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-                FontSize = Theme.Size.Code,
+                FontSize = Theme.FontSize("Kitty.FontSize.Code"),
                 FontWeight = Microsoft.UI.Text.FontWeights.Medium,
             },
             Padding = new Thickness(6, 0, 6, 1),
@@ -643,7 +643,7 @@ internal sealed partial class HomePanel
             Content = new TextBlock
             {
                 Text = title,
-                FontSize = Theme.Size.Caption,
+                FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
                 FontWeight = armed ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
                 Foreground = armed
                     ? Theme.Brush("Kitty.OnDanger", Theme.Argb(255, 255, 255, 255))
@@ -706,7 +706,7 @@ internal sealed partial class HomePanel
         var title = new TextBlock
         {
             Text = address.Title,
-            FontSize = Theme.Size.Code,
+            FontSize = 13,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
@@ -719,7 +719,7 @@ internal sealed partial class HomePanel
         text.Children.Add(new TextBlock
         {
             Text = address.Subtitle,
-            FontSize = Theme.Size.Caption,
+            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
             Foreground = Theme.SecondaryText(),
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
@@ -796,7 +796,7 @@ internal sealed partial class HomePanel
         var text = new TextBlock
         {
             Text = title,
-            FontSize = Theme.Size.Caption,
+            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
             VerticalAlignment = VerticalAlignment.Center,
         };
         if (danger)

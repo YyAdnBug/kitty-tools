@@ -3,7 +3,7 @@
 // SetForegroundWindow(托盘的隐藏窗口) → TrackPopupMenuEx（按 SM_MENUDROPALIGNMENT 左 / 右对齐）→ PostMessage(WM_NULL)。
 // 位置、翻转、多屏、DPI、键盘、读屏、Windows 11 的圆角都由系统管；快捷键用「\t」右对齐。
 // 排法照 mac 0.10.5 改短了的右键菜单（PLAN-v29 M4，Core 的 TrayMenuLayout）：有新版本时最上面「更新到 x…」｜正在进行的（停止录屏 / 录音、暂停、
-// 钉图两项、粘贴队列两项）｜常用（PLAN-v54：和主界面最上面一排同一份）｜每一族一行（多于一项的是子菜单，提醒、状态屏、保持唤醒照旧自己的子菜单）｜暂停记录剪贴板 ▸、在「X」中停用快捷键 ｜
+// 钉图两项、粘贴队列两项）｜四个常用 ｜每一族一行（多于一项的是子菜单，提醒、状态屏、保持唤醒照旧自己的子菜单）｜暂停记录剪贴板 ▸、在「X」中停用快捷键 ｜
 // 设置…、关于、检查更新…、退出（PLAN-v40 R204 又对了一遍 mac 0.11.0 的 StatusMenuLayout / buildStatusMenu）。
 // 每一项前面家族色的符号（PLAN-v40 C3，mac 菜单项的 SF 符号）：Win32 菜单只认位图，Shell/MenuBitmaps 按系统小图标的大小、当下的深浅色画成
 // 预乘 alpha 的位图挂上去（MIIM_BITMAP），菜单收起后删掉；打勾的项不挂（挂了系统就不画勾）。「设置…」「退出」右边写 Ctrl+, / Ctrl+Q，
@@ -234,7 +234,7 @@ internal static partial class TrayMenu
         var size = Math.Max(16, GetSystemMetrics(SmCxSmIcon));
         var bitmap = item.Emoji is { } emoji && StatusEmoji.MenuPixels(emoji, size, Theme.EffectiveTheme == Microsoft.UI.Xaml.ElementTheme.Dark) is { } pixels
             ? MenuBitmaps.Picture(pixels, size)
-            : MenuBitmaps.Symbol(glyph, item.Tint ?? Theme.Family.General, size);
+            : MenuBitmaps.Symbol(glyph, item.Tint ?? Theme.Family.For("general"), size);
         if (bitmap == IntPtr.Zero)
         {
             return;
@@ -394,7 +394,7 @@ internal static partial class TrayMenu
             menu.Add(new Item(null, null, static () => { }));
         }
 
-        foreach (var entry in Core.TrayMenuLayout.Entries(state, HomeTiles.Arrangement().Favorites))
+        foreach (var entry in Core.TrayMenuLayout.Entries(state))
         {
             switch (entry.Kind)
             {
@@ -457,8 +457,6 @@ internal static partial class TrayMenu
             // 录屏、录音同一个名字（mac recordPause.title(recording:)）
             HotKeyActions.RecordPause => Make(
                 (RecordingHost.IsRecording ? RecordingHost.IsPaused : AudioHost.IsPaused) ? T("继续录制") : T("暂停录制"), action, RecordingHost.TogglePauseAny),
-            // 保持唤醒放进了常用（PLAN-v54）：名字跟着开没开（同主界面；快捷键页那句「再按一次停止」不写在这里）
-            HotKeyActions.KeepAwake => Make(KeepAwakeHost.HasSession ? T("停止保持唤醒") : T("保持唤醒"), action, () => runtime?.RunAction(action)),
             // 片段（PLAN-v29 C1）：剪贴板关着照样在；剪贴板库打不开时灰着
             HotKeyActions.Snippets => Make(Core.L10n.Id("settings.page.snippets", "片段"), action, () => OverlayHost.ShowSnippets(null), enabled: runtime?.Clipboard is not null),
             // 动作名是快捷键表里的中文（HotKeyDefaults，同时是快捷键页的行名），显示时 T；同字不同义的「截图」用 mac 的显式键（Take Screenshot）

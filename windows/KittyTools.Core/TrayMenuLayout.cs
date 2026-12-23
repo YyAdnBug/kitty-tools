@@ -2,8 +2,8 @@
 // 原来托盘把全部动作平铺一遍；主界面是全部功能一览、能藏能排，右键只留常用的和开关：
 // ① 正在进行的放最上面：录着时「停止录屏 / 录音」「暂停 / 继续」，有钉图时「隐藏 / 显示全部钉图」「关闭全部钉图」，排着粘贴队列时
 //    「粘贴下一条」「停止粘贴队列」（PLAN-v40 R201，mac b6e5cc9a）；有新版本时的「更新到 x…」由 TrayMenu 放在更上面（同 mac buildStatusMenu）；
-// ② 常用（PLAN-v54，mac 界面做减法 B1）：和主界面最上面一排是同一份（Settings.HomeFavorites，原来写死四个）；功能关着的、已经在①里的不列
-//    （录屏放进常用、正录着时，上面已经是「停止录屏」）。划词翻译在托盘里点它先把前台还给最上面那扇程序窗口再取字（TrayMenu.ActionItem）；
+// ② 四个常用：剪贴板历史、启动器、截图、划词翻译（功能关着的不列）。PLAN-v40 R204 起同 mac：原来托盘里不列划词翻译（一点托盘原来的程序
+//    就不在前台了），现在托盘里点它先把前台还给点托盘之前在用的那扇窗口再取字（TrayMenu.Make）；
 // ③ 每一族一行：多于一项的是子菜单（= 那一节，同名同序，最上面有的也在里面），只有一项的直接一行；提醒、状态屏、保持唤醒照旧是
 //    自己的子菜单；一节里的动作都已经在最上面、又没有别的的（剪贴板与启动器）不另列；「复制即译」在「翻译 ›」里打勾；
 // ④ 「暂停记录剪贴板」和「在「X」中停用快捷键」一组（暂停记录没暂停时是子菜单：忽略下一次复制 ｜ 15 分钟、1 小时、直到我恢复，mac 8dc4b540 U6，
@@ -65,14 +65,16 @@ public static class TrayMenuLayout
     public const string Updates = "updates";
     public const string Quit = "quit";
 
+    /// <summary>最上面的四个（mac top）：新装默认开的四个功能各一项，都有默认快捷键。</summary>
+    public static readonly IReadOnlyList<string> Top = new[] { "clipboard", "launcher", "screenshot", "selectionTranslate" };
+
     /// <summary>托盘里不列的：打开主界面（就是托盘图标的左键；mac 也不列那一节）。</summary>
     public static readonly IReadOnlySet<string> Unlisted = new HashSet<string>(StringComparer.Ordinal)
     {
         "home",
     };
 
-    /// <summary>top：常用（HomeArrangement.Favorites，和主界面最上面一排同一份）。</summary>
-    public static List<TrayEntry> Entries(TrayMenuState state, IReadOnlyList<string> top)
+    public static List<TrayEntry> Entries(TrayMenuState state)
     {
         var result = new List<TrayEntry>();
 
@@ -117,12 +119,10 @@ public static class TrayMenuLayout
 
         Group(live);
 
-        // ② 常用
+        // ② 四个常用
         var sections = state.Sections.Where(section => !section.Actions.SequenceEqual(new[] { "home" })).ToList();
         var visible = sections.SelectMany(section => section.Actions).ToHashSet(StringComparer.Ordinal);
-        Group(top.Where(action => visible.Contains(action) && Lists(action))
-            .Select(action => new TrayEntry(TrayEntryKind.Action, action))
-            .Where(entry => !live.Contains(entry)));
+        Group(Top.Where(visible.Contains).Select(action => new TrayEntry(TrayEntryKind.Action, action)));
 
         // ③ 每一族一行
         var families = new List<TrayEntry>();
@@ -149,7 +149,7 @@ public static class TrayMenuLayout
             var extras = section.Actions.Contains("selectionTranslate") ? new[] { CopyTranslate } : Array.Empty<string>();
             // 只有一项不在最上面那组：单列它（一个动作的节；剪贴板与启动器里的「片段」——不为它开一个把上面两项再列一遍的子菜单）。
             // 排着队时的「粘贴下一条」已经在①里，不为它把剪贴板那一节开成子菜单
-            var rest = actions.Where(action => !top.Contains(action) && action != "pasteNext").ToList();
+            var rest = actions.Where(action => !Top.Contains(action) && action != "pasteNext").ToList();
             if (extras.Length == 0 && rest.Count == 0)
             {
                 continue;

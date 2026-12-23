@@ -1,4 +1,4 @@
-// --ui-snapshots 里主界面、第一次打开、插件页、托盘图标那几张（PLAN-v54）：主界面的几种排法、引导按过之后的两屏、每个插件的介绍页，
+// --ui-snapshots 里主界面、第一次打开、插件页、托盘图标那几张（PLAN-v54）：主界面的几种排法、引导的后两屏、每个插件的介绍页，
 // 托盘图标各档和状态屏菜单里的表情各排成一张。文件名都以 calm- 开头（KITTY_SNAPSHOT_ONLY=calm-）。主界面平常的样子、引导刚打开那一眼、
 // 设置 › 通用 › 托盘 在 home-*、settings-v44-onboarding、settings-v28-* 里已经有，这里不重拍；英文的设 KITTY_LANGUAGE=en 整个再跑一遍。
 using KittyTools.Core;
@@ -51,12 +51,12 @@ internal static partial class UiSnapshotProbe
         }
     }
 
-    /// <summary>主界面：选中一个小字、不分组、常用只剩两个（平均铺开）、全藏光了、关着两个功能（最下面多一行）。</summary>
+    /// <summary>主界面：选中一格、不分组、全藏光了、关着两个功能（最下面多一行）。</summary>
     private static async Task SaveCalmHomeAsync(string look, string directory)
     {
         var settings = SettingsService.Current;
-        var saved = (settings.HomeFavorites, settings.HomeHidden, settings.HomeGrouped, settings.Features);
-        void Restore() => (settings.HomeFavorites, settings.HomeHidden, settings.HomeGrouped, settings.Features) = saved;
+        var saved = (settings.HomeHidden, settings.HomeGrouped, settings.Features);
+        void Restore() => (settings.HomeHidden, settings.HomeGrouped, settings.Features) = saved;
 
         async Task Shoot(string name, Action? then = null)
         {
@@ -80,10 +80,7 @@ internal static partial class UiSnapshotProbe
             });
             settings.HomeGrouped = false;
             await Shoot("flat");
-            settings.HomeFavorites = HotKeyActions.Clipboard + "\n" + HotKeyActions.Screenshot;
-            await Shoot("two");
-            settings.HomeFavorites = string.Empty;
-            settings.HomeHidden = HomeLayout.HiddenText(HomeTiles.Catalog().Select(tile => tile.Id));
+            settings.HomeHidden = HomeLayout.HiddenText(HomeTiles.Catalog().SelectMany(section => section.Tiles).Select(tile => tile.Id));
             await Shoot("empty");
             settings.Features = new Dictionary<string, bool>(settings.Features ?? new Dictionary<string, bool>())
             {
@@ -99,7 +96,7 @@ internal static partial class UiSnapshotProbe
     }
 
     /// <summary>
-    /// 引导第一屏按过之后（开心的猫、✓、换了的那一句）、第二屏（第一屏按过的那一行已经打着 ✓，再按一个）；每个插件没添加时的介绍页，顶上那张图也在里面。
+    /// 引导第二屏（住在托盘里）、第三屏（第二屏时按过的那一行已经打着 ✓，再按一个）；每个插件没添加时的介绍页。
     /// </summary>
     private static async Task SaveCalmSettingsAsync(bool dark, string directory)
     {
@@ -112,13 +109,14 @@ internal static partial class UiSnapshotProbe
             {
                 window.ShowPage(welcome: true);
                 await Task.Delay(1500);
+                window.AdvanceOnboardingForProbe();
                 window.TickOnboardingForProbe(HotKeyActions.Clipboard);
-                await Task.Delay(700);
-                await ShootSettingsWindowAsync(window, "calm-onboarding-pressed", dark, directory);
+                await Task.Delay(900);
+                await ShootSettingsWindowAsync(window, "calm-onboarding-tray", dark, directory);
                 window.AdvanceOnboardingForProbe();
                 await Task.Delay(900);
                 window.TickOnboardingForProbe(HotKeyActions.Launcher);
-                await ShootSettingsWindowAsync(window, "calm-onboarding-more", dark, directory);
+                await ShootSettingsWindowAsync(window, "calm-onboarding-try", dark, directory);
                 window.CloseOnboardingForSmoke();
                 await Task.Delay(400);
             }

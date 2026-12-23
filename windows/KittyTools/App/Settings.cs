@@ -10,7 +10,7 @@ namespace KittyTools.Infrastructure;
 
 internal sealed partial class Settings
 {
-    public int Version { get; set; } = 6;
+    public int Version { get; set; } = 5;
 
     public bool StartWithWindows { get; set; } = true;
 
@@ -106,15 +106,15 @@ internal sealed partial class Settings
 
     /// <summary>
     /// 主界面（PLAN-v29 M1 M2，设置 › 通用 › 托盘；键名、存法同 mac homeOrder / homeHidden / homeGrouped / homeCommands）：
-    /// 挪过的先后、藏掉的、放上来的启动器命令都是一行一个编号（读的时候过 Core HomeLayout.Ids，不信它）；空着 = 照原来的先后、全显示。
-    /// 编号是 Windows 的动作名，和 mac 的不一样：只在 Windows 之间同步（C 组），跟着导出导入。最上面一排「常用」是 HomeFavorites（Settings.Calm.cs）。
+    /// 格子挪过的先后、藏掉的格子、放上来的启动器命令都是一行一个编号（读的时候过 Core HomeLayout.Ids，不信它）；空着 = 照原来的先后、全显示。
+    /// 格子的编号是 Windows 的动作名，和 mac 的不一样：只在 Windows 之间同步（C 组），跟着导出导入。
     /// 原来的 HomeIconStyle（单色 / 彩色）同 mac d59f21eb 删了：旧 settings.json 里的值读的时候丢掉，导入、同步来的当不认识的键。
     /// </summary>
     public string HomeOrder { get; set; } = string.Empty;
 
     public string HomeHidden { get; set; } = string.Empty;
 
-    /// <summary>主界面按功能分组（默认开）；关掉时常用下面是一整片、没有小方块。</summary>
+    /// <summary>主界面按功能分组（默认开）；关掉是一整片、没有节标题。</summary>
     public bool HomeGrouped { get; set; } = true;
 
     public string HomeCommands { get; set; } = string.Empty;
@@ -1030,20 +1030,6 @@ internal static class SettingsService
                     }
 
                     _current.Version = 5;
-                }
-
-                // 常用只存一份（PLAN-v54，mac Prefs.migrate）：主界面不分组、整片排过的，最前面看得见的五个就是他的常用，别人照默认的五个。
-                // 只在升级这一次做——新版里关掉分组、拖过「其他」写的也是同样几个键，再跑就把常用换成别的了
-                if (_current.Version < 6)
-                {
-                    if (Core.HomeLayout.MigratedFavorites(_current.HomeOrder, _current.HomeHidden, _current.HomeGrouped,
-                            action => SettingsDefaults.Find(action) is not null && KittyTools.Features.IsOnFor(action)) is { } favorites)
-                    {
-                        _current.HomeFavorites = favorites;
-                        Log.Info("settings.home-favorites-migrated");
-                    }
-
-                    _current.Version = 6;
                 }
 
                 // 帧率只剩 30 / 60（PLAN-v9 V3）：以前存的 15 读成 30。

@@ -339,8 +339,6 @@ public static class SettingsSyncMap
         // 主界面（PLAN-v29 M1 M2，mac homeOrder 那四个，存法同 mac：一行一个编号）：格子的编号两边不一样（mac 有启动台、刘海岛那些格子，
         // 录屏叫 screenRecord），只在 Windows 之间同步；编号照 C 组的规矩用 Windows 的设置名，不和 mac 透传过来的 pref:homeOrder 撞。
         // HomeIconStyle（单色图标）同 mac d59f21eb 删了：旧版本发来的 pref:HomeIconStyle 当不认识的键原样透传
-        // 常用 HomeFavorites（PLAN-v54，mac homeFavorites）也是一行一个动作名，同样只在 Windows 之间
-        keys.Add(new(PrefPrefix + "HomeFavorites", "HomeFavorites", SettingType.Text, false, Same, Same));
         keys.Add(new(PrefPrefix + "HomeOrder", "HomeOrder", SettingType.Text, false, Same, Same));
         keys.Add(new(PrefPrefix + "HomeHidden", "HomeHidden", SettingType.Text, false, Same, Same));
         Flag("HomeGrouped");

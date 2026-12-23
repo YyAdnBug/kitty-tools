@@ -104,8 +104,6 @@ internal static class SettingsSyncFields
         // 没有这一条 = 默认（顶部，PLAN-v45 复查起；原来默认底部）
         Text("NoticePosition", s => s.NoticePosition, (s, v) => s.NoticePosition = v is "bottom" ? "bottom" : "top");
         // 主界面（PLAN-v29 M1 M2）：一行一个编号的字照存，读的时候 HomeLayout.Ids 再过一遍
-        // 没有这一条 = 默认的五个常用；空的一条 = 一个都没有（mac 同）
-        Text("HomeFavorites", s => s.HomeFavorites, (s, v) => s.HomeFavorites = v ?? Core.HomeLayout.DefaultFavorites);
         Text("HomeOrder", s => s.HomeOrder, (s, v) => s.HomeOrder = v ?? string.Empty);
         Text("HomeHidden", s => s.HomeHidden, (s, v) => s.HomeHidden = v ?? string.Empty);
         Flag("HomeGrouped", s => s.HomeGrouped, (s, v) => s.HomeGrouped = v);
