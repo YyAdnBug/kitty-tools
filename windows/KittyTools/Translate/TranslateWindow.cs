@@ -79,6 +79,7 @@ internal sealed partial class TranslateWindow : Window
     private readonly Button _replace;
     private readonly Button _overlay;
     private readonly Button _translateCapsule;
+    private readonly StackPanel _sourceIcons;
     private readonly ScrollViewer _cardsScroll;
     private readonly StackPanel _cardsPanel;
     private readonly Grid _emptyHost;
@@ -301,10 +302,14 @@ internal sealed partial class TranslateWindow : Window
         leftActions.Children.Add(_copySource);
         leftActions.Children.Add(_noteSource);
         leftActions.Children.Add(_clearSource);
-        var rightActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
-        rightActions.Children.Add(_star);
-        rightActions.Children.Add(_replace);
-        rightActions.Children.Add(_overlay);
+        // 图标一排、「翻译 ↩」单独叠在右边：它弹出来、缩回去时图标同时滑开、滑回来（ShowTranslateCapsule）
+        _sourceIcons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
+        _sourceIcons.Children.Add(_star);
+        _sourceIcons.Children.Add(_replace);
+        _sourceIcons.Children.Add(_overlay);
+        _translateCapsule.HorizontalAlignment = HorizontalAlignment.Right;
+        var rightActions = new Grid();
+        rightActions.Children.Add(_sourceIcons);
         rightActions.Children.Add(_translateCapsule);
         // 实心胶囊按形状对角：离原文框右边 8（比图标那条线往外 4，mac padding(.trailing, -4)）
         _translateCapsule.Margin = new Thickness(0, 0, -4, 0);
@@ -968,8 +973,11 @@ internal sealed partial class TranslateWindow : Window
 
     private void UpdateCopyBadge()
     {
-        // 从 0.85 弹出来、关掉时缩回去（mac）；缩完让出了地方，「自动」小字放不放得下再量一次
-        Motion.Toggle(_copyBadge, SettingsService.Current.CopyTranslate, 0.85f, gone: UpdateHeader);
+        // 从 0.85 弹出来、关掉时缩回去（mac）。缩着的时候就不占地方了（左边留负的自己那么宽，人还在原地）：语言那一格当场变宽，
+        // 「自动」小字不用等它缩完才放得下
+        var on = SettingsService.Current.CopyTranslate;
+        _copyBadge.Margin = new Thickness(on ? 0 : -_copyBadge.ActualWidth, 0, 0, 0);
+        Motion.Toggle(_copyBadge, on, 0.85f);
         var accent = Theme.AccentColor;
         _copyBadge.Background = new SolidColorBrush(Theme.Argb(41, accent.R, accent.G, accent.B));
         _copyBadge.Foreground = new SolidColorBrush(Theme.AccentTextColor);
@@ -1049,7 +1057,7 @@ internal sealed partial class TranslateWindow : Window
         var sourceAuto = source is null && shownSource is not null;
         var targetAuto = target is null && shownTarget is not null;
         // 流式时每来一段字都走到这里：语言、宽、复制即译胶囊都没变就用上次量的结果，不来回重建胶囊
-        var fitKey = $"{sourceTitle}|{targetTitle}|{sourceAuto}|{targetAuto}|{_widthDip}|{_copyBadge.Visibility}";
+        var fitKey = $"{sourceTitle}|{targetTitle}|{sourceAuto}|{targetAuto}|{_widthDip}|{SettingsService.Current.CopyTranslate}";
         if (fitKey != _autoTagsKey)
         {
             _autoTagsKey = fitKey;
@@ -1074,7 +1082,8 @@ internal sealed partial class TranslateWindow : Window
         _languages.Measure(unbounded);
         _tools.Measure(unbounded);
         var badge = 0.0;
-        if (_copyBadge.Visibility == Visibility.Visible)
+        // 看开没开，不看画没画着：正在缩走的已经不占地方
+        if (SettingsService.Current.CopyTranslate)
         {
             _copyBadge.Measure(unbounded);
             badge = _copyBadge.DesiredSize.Width;
@@ -1269,8 +1278,32 @@ internal sealed partial class TranslateWindow : Window
         _replace.IsEnabled = _coordinator.CanReplace;
         // 钉图归截图这个功能：截图关着时不给（mac 同）
         _overlay.Visibility = _coordinator.OverlayShot is not null && Features.IsOn(Feature.Screenshot) ? Visibility.Visible : Visibility.Collapsed;
-        // 原文改过、还没重译才从右边弹出来（mac：0.6、锚在右边）
-        Motion.Toggle(_translateCapsule, _coordinator.NeedsTranslate, 0.6f, anchorX: 1);
+        ShowTranslateCapsule(_coordinator.NeedsTranslate);
+    }
+
+    /// <summary>「翻译 ↩」：原文改过、还没重译才从右边弹出来（mac：0.6、锚在右边）；左边的图标同时滑开、滑回来，不等它缩完。</summary>
+    private void ShowTranslateCapsule(bool shown)
+    {
+        Motion.Toggle(_translateCapsule, shown, 0.6f, anchorX: 1);
+        var room = 0.0;
+        if (shown)
+        {
+            // 和图标之间空 6；它右边的 -4 已经算在 DesiredSize 里
+            _translateCapsule.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            room = _translateCapsule.DesiredSize.Width + 6;
+        }
+
+        var moved = room - _sourceIcons.Margin.Right;
+        if (Math.Abs(moved) < 0.5)
+        {
+            return;
+        }
+
+        _sourceIcons.Margin = new Thickness(0, 0, room, 0);
+        if (_sourceIcons.XamlRoot is not null)
+        {
+            Motion.SlideFrom(_sourceIcons, moved, 0, shown ? MotionCurve.Pop : MotionCurve.Settle);
+        }
     }
 
     /// <summary>只在出乎所选时写一行：固定目标正好是原文语言而改译了另一端；固定源和检测结果对不上（照所选发出，只提示）。</summary>

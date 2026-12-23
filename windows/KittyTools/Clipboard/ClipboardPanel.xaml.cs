@@ -377,6 +377,7 @@ public sealed partial class ClipboardPanel : UserControl
         _transformCache = null;
         _list.SetItems(_visible, Array.Empty<long>(), false, RowContext(), null, -1, null, 0);
         _shelf?.SetItems(_visible, 0, RowContext(), null, -1);
+        SearchLineControl.DropChips();
         if (Store is { } store)
         {
             store.CommitDeletion();

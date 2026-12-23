@@ -47,16 +47,25 @@ public sealed partial class SearchLine : Grid
             VerticalAlignment = VerticalAlignment.Center,
         };
         // 有标签时标签和字之间空 6（mac 同一排 spacing 6）；没有标签时不留，字照旧从 50 起。
-        // 多一枚、少一枚时输入框从原来的地方滑过去（mac 整排 settle）
+        // 多一枚、少一枚时输入框和留着的标签从原来的地方滑过去（mac 整排 settle）
         Chips.SizeChanged += (_, args) =>
         {
             Chips.Margin = new Thickness(0, 0, args.NewSize.Width > 0 ? 6 : 0, 0);
             Motion.SlideFrom(Box!, Taken(args.PreviousSize.Width) - Taken(args.NewSize.Width), 0, MotionCurve.Settle);
+            foreach (var chip in Chips.Children.OfType<Border>())
+            {
+                if (_oldChips.TryGetValue((string)chip.Tag, out var was))
+                {
+                    Motion.SlideFrom(chip, was - chip.ActualOffset.X, 0, MotionCurve.Settle);
+                }
+            }
 
             static double Taken(double width) => width > 0 ? width + 6 : 0;
         };
         SetColumn(Chips, 1);
         Children.Add(Chips);
+        SetColumn(_leaving, 1);
+        Children.Add(_leaving);
 
         Box = new TextBox
         {
@@ -168,17 +177,44 @@ public sealed partial class SearchLine : Grid
 
     public StackPanel Chips { get; }
 
-    /// <summary>重摆之前原来有哪几枚（按名字）：AddChip 只弹新来的。</summary>
-    private HashSet<string> _oldChips = new();
+    /// <summary>重摆之前画着的那几枚（按名字）各在哪：AddChip 只弹新来的，留着的从那里滑过去。</summary>
+    private readonly Dictionary<string, double> _oldChips = new();
+
+    /// <summary>拿掉的那几枚收拢时待的地方：叠在标签那一格上，不占宽、点不到。</summary>
+    private readonly Canvas _leaving = new() { IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center };
 
     /// <summary>
-    /// 拿掉全部标签（接着用 AddChip 重摆）。
-    /// ponytail: 少掉的那一枚当场没有、输入框滑过来；mac 它自己还从右往左收拢淡出，要补就在这里留一枚影子。
+    /// 拿掉全部标签（接着用 AddChip 重摆）：先都挪到一边开始收拢（mac TokenCollapse：从右往左收窄 + 淡出，settle，不占地方，
+    /// 输入框同时滑过来），AddChip 摆回来的那几枚再从那边拿掉，剩下的就是真少掉的。
     /// </summary>
     public void ClearChips()
     {
-        _oldChips = Chips.Children.OfType<Border>().Select(chip => (string)chip.Tag).ToHashSet();
-        Chips.Children.Clear();
+        _oldChips.Clear();
+        foreach (var chip in Chips.Children.OfType<Border>().ToList())
+        {
+            var (x, width) = ((double)chip.ActualOffset.X, chip.ActualWidth);
+            Chips.Children.Remove(chip);
+            // 还没画出来过的（同一下里摆了两回）不算原来就有
+            if (width > 0)
+            {
+                _oldChips[(string)chip.Tag] = x;
+                Canvas.SetLeft(chip, x);
+                Canvas.SetTop(chip, -chip.Height / 2);
+                _leaving.Children.Add(chip);
+                Motion.ShrinkOut(chip, 1f, () => _leaving.Children.Remove(chip), wipe: width);
+            }
+        }
+    }
+
+    /// <summary>面板收起时拿掉标签、当场排好版：留到下次呼出再拿，收拢和输入框滑过来会在面板刚露面时放一遍。</summary>
+    public void DropChips()
+    {
+        if (Chips.Children.Count > 0)
+        {
+            _oldChips.Clear();
+            Chips.Children.Clear();
+            UpdateLayout();
+        }
     }
 
     /// <summary>U2 的筛选标签：高 22、12 semibold、强调色 0.12 底 + AccentText 字，带 ×；新来的从 0.85 弹出来、锚在左边（mac）。</summary>
@@ -224,7 +260,12 @@ public sealed partial class SearchLine : Grid
 
         border.Child = row;
         Chips.Children.Add(border);
-        if (!_oldChips.Contains(text))
+        if (_leaving.Children.OfType<Border>().FirstOrDefault(old => (string)old.Tag == text) is { } stays)
+        {
+            _leaving.Children.Remove(stays);
+        }
+
+        if (!_oldChips.ContainsKey(text))
         {
             Motion.Grow(border, 0.85f, anchorX: 0);
         }

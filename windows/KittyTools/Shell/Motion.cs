@@ -296,11 +296,11 @@ internal static class Motion
 
     /// <summary>
     /// 一颗时露时收的小东西（mac 的 .transition(.scale(from).combined(with: .opacity))）：露出来 Grow（pop），收起来 ShrinkOut（settle），
-    /// 缩完才让出地方、再调 gone。正在缩走的点不到——IsHitTestVisible 也是「这会儿该不该在」的记号：反复用同一个 shown 叫不会重来，
-    /// 缩到一半又要露出来时照样接着长。
+    /// 缩完才 Collapsed：旁边的要在它缩着的时候就让位，调用方自己把它占的地方先收掉（翻译浮窗那两枚胶囊）。正在缩走的点不到——
+    /// IsHitTestVisible 也是「这会儿该不该在」的记号：反复用同一个 shown 叫不会重来，缩到一半又要露出来时照样接着长。
     /// </summary>
     public static void Toggle(
-        FrameworkElement element, bool shown, float from, double anchorX = 0.5, Action? gone = null, SpringSpec? spring = null, int delayMs = 0)
+        FrameworkElement element, bool shown, float from, double anchorX = 0.5, SpringSpec? spring = null, int delayMs = 0)
     {
         if (shown == (element.Visibility == Visibility.Visible && element.IsHitTestVisible))
         {
@@ -343,7 +343,6 @@ internal static class Motion
                 if (!element.IsHitTestVisible)
                 {
                     element.Visibility = Visibility.Collapsed;
-                    gone?.Invoke();
                 }
             },
             anchorX, spring, delayMs);
@@ -984,10 +983,11 @@ internal static class Motion
     /// <summary>
     /// 一行 / 一颗胶囊被拿掉（mac 翻译历史 rowTransition 的 removal：.opacity + .scale(0.96, anchor: .leading)，settle）：淡出、同时
     /// 缩到 scale（锚在竖直正中、横向 anchorX，默认左边），走完调 done（调用方这时再从树上拿掉 / 收起）。关了动画效果时只淡出 0.2 s；
-    /// 没进可视树、出了错时直接调 done。spring / delayMs 同 Grow。
+    /// 没进可视树、出了错时直接调 done。spring / delayMs 同 Grow。给了 wipe（元素自己的宽）时另从右往左遮到没有
+    /// （mac 剪贴板的筛选标签 TokenCollapse，scale 给 1）。
     /// </summary>
     public static void ShrinkOut(
-        FrameworkElement element, float scale, Action done, double anchorX = 0, SpringSpec? spring = null, int delayMs = 0)
+        FrameworkElement element, float scale, Action done, double anchorX = 0, SpringSpec? spring = null, int delayMs = 0, double wipe = 0)
     {
         try
         {
@@ -1008,6 +1008,12 @@ internal static class Motion
                 fade.DelayTime = shrink.DelayTime = TimeSpan.FromMilliseconds(delayMs);
                 visual.StartAnimation("Opacity", fade);
                 visual.StartAnimation("Scale", shrink);
+                if (wipe > 0)
+                {
+                    var clip = compositor.CreateInsetClip();
+                    visual.Clip = clip;
+                    clip.StartAnimation("RightInset", CurveTo(compositor, (float)wipe, settle));
+                }
             }
             else
             {
