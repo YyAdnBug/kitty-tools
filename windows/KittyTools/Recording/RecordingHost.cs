@@ -474,7 +474,7 @@ internal static class RecordingHost
     /// </summary>
     private static async void Saved(string path, string? reason, bool microphoneLost, string clock)
     {
-        Log.Info($"record.saved {Path.GetFileName(path)}");
+        Log.Info("record.saved");
         var flew = await ScreenshotCard.LandAsync(path, Core.ShotKind.Video, _region);
         // 不再自己弹资源管理器（mac 也不弹，PLAN-v8 H14）：提示上给「在资源管理器中显示」「打开」。
         var (title, detail, warning) = RecorderRules.ResultText(true, Path.GetFileName(path), reason, microphoneLost, clock);

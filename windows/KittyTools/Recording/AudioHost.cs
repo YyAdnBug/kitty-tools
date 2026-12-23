@@ -417,7 +417,7 @@ internal static class AudioHost
             return;
         }
 
-        Log.Info($"audio.saved {Path.GetFileName(path)} size={new FileInfo(path).Length}");
+        Log.Info($"audio.saved size={new FileInfo(path).Length}");
         // 同 mac（RecorderRules.ResultText）：正常停「已保存录音 · 文件名 · 时长」，中途出事「已保存已录的部分 · 原因 · 时长」（警告）
         var (title, detail, warning) = RecorderRules.ResultText(false, Path.GetFileName(path), reason, lostMicrophone, clock);
         _ = LandAsync(path, envelope, hud, title, detail, warning);
