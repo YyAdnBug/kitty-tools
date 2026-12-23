@@ -200,8 +200,8 @@ internal static unsafe partial class Tray
     /// <summary>照 look 画一张；单色 / 角标画不出来（取不到像素、句柄用光）时退回应用图标。</summary>
     private static HICON DrawIcon(Look look)
     {
-        // 按当前 DPI 取托盘该用的那一档，不拿 32 px 的大图标硬缩（PLAN §5.2）
-        var size = Math.Max(16, PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CXSMICON));
+        // 按主显示器现在的缩放取托盘该用的那一档，不拿 32 px 的大图标硬缩（PLAN §5.2）。不问 SM_CXSMICON：它是进程起来那一刻的缩放，后来改了不跟着变
+        var size = Math.Max(16, Core.MonitorLayout.Pixels(16, Displays.AtPoint(0, 0).Scale));
         if (look is { Color: true, Badge: TrayBadge.None, Accent: null })
         {
             return AppIcon(size);
@@ -285,27 +285,35 @@ internal static unsafe partial class Tray
         PInvoke.Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_SETFOCUS, in data);
     }
 
+    /// <summary>
+    /// 收到 TaskbarCreated 时重新登记。资源管理器重启过的，图标已经没了；Win10 起主显示器的缩放变了也广播它，那时旧图标还在，不先删掉就加不进去，
+    /// 之后图标不再变、退出了还留着。
+    /// </summary>
     public static void ReAdd()
     {
-        _added = false;
+        Remove();
         Add();
     }
 
     public static void Remove()
     {
-        if (!_added)
+        if (_added)
         {
-            return;
+            var data = new NOTIFYICONDATAW
+            {
+                cbSize = (uint)sizeof(NOTIFYICONDATAW),
+                hWnd = HiddenWindow.Hwnd,
+                uID = TrayIconId,
+            };
+            PInvoke.Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_DELETE, in data);
+            _added = false;
         }
 
-        var data = new NOTIFYICONDATAW
+        if (_icon != default)
         {
-            cbSize = (uint)sizeof(NOTIFYICONDATAW),
-            hWnd = HiddenWindow.Hwnd,
-            uID = TrayIconId,
-        };
-        PInvoke.Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_DELETE, in data);
-        _added = false;
+            PInvoke.DestroyIcon(_icon);
+            _icon = default;
+        }
     }
 
     public static void OnCallback(uint message, WPARAM wParam, LPARAM lParam)

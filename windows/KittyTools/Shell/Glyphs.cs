@@ -193,6 +193,9 @@ internal static class Glyphs
     /// <summary>藏起工具栏（mac eye.slash，截图键 hideBars）。</summary>
     public const string Hide = "\uED1A";
 
+    /// <summary>屏幕边缘的便签（mac sidebar.right）：Segoe 的 DockRight。</summary>
+    public const string DockRight = "\uE90D";
+
     /// <summary>截图工具栏最左头的把手（mac 两列三行的小圆点；GripperBarVertical）。</summary>
     public const string Gripper = "\uE784";
 

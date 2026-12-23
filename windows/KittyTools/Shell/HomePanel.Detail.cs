@@ -87,10 +87,7 @@ internal sealed partial class HomePanel
             _ = LookUpPublicAsync(local, run.Token);
         }
 
-        Render();
-        Resize();
-        // 格子 ↔ 这一页：新的一面淡入（mac 交叉淡变 settle；这里旧的一面当场拿掉）
-        Motion.Appear(_content);
+        SwapSide();
         _keys.Focus(FocusState.Programmatic);
     }
 
@@ -103,9 +100,7 @@ internal sealed partial class HomePanel
         }
 
         StopDetail();
-        Render();
-        Resize();
-        Motion.Appear(_content);
+        SwapSide();
         RefocusSelection();
     }
 

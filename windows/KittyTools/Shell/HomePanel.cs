@@ -12,7 +12,7 @@
 // NIN_SELECT 不能再把它打开，收起后 300 ms 内的不开（mac 同一个坑：StatusItem.ownsClick）。
 // 键盘：打开时没有选中，方向键 / Tab 才出一块中性高亮（焦点真的落在那一个上，读屏跟着念），↑↓ 落在上 / 下一行横向离得最近的那个；
 // Enter / 空格执行，Esc 收起，Ctrl+, 设置，Ctrl+Q 退出。
-// 直接打字（可打印字符）就收起、打开启动器并填进这个字（PLAN-v11 F8，mac X12）。
+// 直接打字（可打印字符）就收起、打开启动器，这一下键交给它的搜索框（PLAN-v11 F8，mac X12；开着中文输入法时从第一个字母起就进组字）。
 // 从托盘用键盘打开时停在第一格。
 // 选中高亮是底下单独一块，在它们之间滑过去、大小跟着变（Snap，按住连发不动画；位置算法在 Core 的 HomeLayout.Frames）；
 // 开着的时候录屏 / 录音开始、停止，格子跟着换（「录屏」⇄「停止录屏」）（PLAN-v11 C2）。
@@ -20,7 +20,8 @@
 // 自己挑、自己排（PLAN-v29 M1 M2，mac ab0614f7 442973a1）：有哪些在 HomeTiles（先后同 Core ActionSections），照 设置 › 通用 › 托盘
 // 放进常用、藏、排、分不分组（Core HomeLayout.Arranged）；右键「放进常用 / 移出常用」「从主界面隐藏」「编辑主界面…」（钉图那几项只有最后一个）；
 // 全藏光了中间一颗「编辑主界面…」。放上来的启动器命令单独一组「命令」：点了同按它的快捷键（LauncherCommandKeys.Run），「查看端口占用」
-// 「IP 地址」两个原地展开（PLAN-v29 M3，HomePanel.Detail.cs）。多了少了、展开收回时面板跟着改高（Resize，贴着任务栏的那条边不动）。
+// 「IP 地址」两个原地展开（PLAN-v29 M3，HomePanel.Detail.cs）。多了少了、展开收回时面板跟着改高（Resize，贴着任务栏的那条边不动），
+// 展开收回时两面交叉淡变（SwapSide）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -53,7 +54,10 @@ internal sealed partial class HomePanel : Window
 
     /// <summary>收按键的那一层（没选中格子时焦点在它上面）。</summary>
     private readonly UserControl _keys;
-    private readonly StackPanel _content;
+    private StackPanel _content = new();
+
+    /// <summary>平时只有 _content；换一面时旧的那一面垫在它底下淡出，淡完拿掉（SwapSide）。</summary>
+    private readonly Grid _layers = new();
     private readonly List<ButtonBase> _tileViews = new();
 
     /// <summary>选中高亮：底下单独一块，滑到选中的那一个（PLAN-v11 C2）；每次 Render 重建。_highlightSize 是它正在变大变小的那一段。</summary>
@@ -91,18 +95,27 @@ internal sealed partial class HomePanel : Window
     /// <summary>常用的名字一行的行高（12 号字；行高定死，一格里每一段的高才是算得出来的）。</summary>
     private const double TitleLine = 16;
 
-    /// <summary>这次从哪打开（托盘回调给的位置；null = 鼠标所在屏的上方）、摆好的客户区（物理像素）：改高度时照同样的贴法重摆。</summary>
-    private (int X, int Y)? _tray;
+    /// <summary>这次打开摆在哪：给一个高（物理像素）算客户区。从托盘打开的贴着任务栏的那条边不动，别的入口顶边不动，都夹进工作区。</summary>
+    private Func<int, PixelRect> _frameFor = height => new PixelRect(0, 0, 0, height);
 
-    private RectInt32 _client;
+    /// <summary>改高的那一段（mac setContentHeight）：眼下多高、从多高到多高（DIP）、开始的时刻。</summary>
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _heightTimer;
+    private double _height;
+    private double _heightFrom;
+    private double _heightTo;
+    private long _heightStarted;
 
     private HomePanel()
     {
         Title = T("{0} 主界面", Paths.ProductName);
-        _content = new StackPanel();
+        _layers.Children.Add(_content);
+        _heightTimer = DispatcherQueue.CreateTimer();
+        _heightTimer.Interval = TimeSpan.FromMilliseconds(16);
+        _heightTimer.IsRepeating = true;
+        _heightTimer.Tick += (_, _) => StepHeight();
         _keys = new UserControl
         {
-            Content = _content,
+            Content = _layers,
             IsTabStop = true,
             UseSystemFocusVisuals = false,
             RequestedTheme = Theme.ElementTheme,
@@ -208,7 +221,6 @@ internal sealed partial class HomePanel : Window
             : HotKeyBlocker.FrontBefore;
         _keys.RequestedTheme = Theme.ElementTheme;
         Rebuild(appearing: true);
-        _tray = tray;
         var edge = Place(tray, PanelHeight());
         _visible = true;
         // 内容重建过，直接露面的第一帧是窗口的底色（浅色一块白、深色一块黑，--overlay-screen-test 每次都量到一帧）：
@@ -258,6 +270,7 @@ internal sealed partial class HomePanel : Window
     /// <summary>摆窗口：从托盘打开贴着任务栏、对着图标；别的入口在鼠标所在屏的上方正中。返回从托盘打开时任务栏在哪条边。</summary>
     private TaskbarEdge? Place((int X, int Y)? tray, double heightDip)
     {
+        TaskbarEdge? taskbar = null;
         if (tray is { } point)
         {
             if (!Tray.TryGetIconRect(out var left, out var top, out var right, out var bottom))
@@ -271,21 +284,26 @@ internal sealed partial class HomePanel : Window
             _scale = display.Scale <= 0 ? 1 : display.Scale;
             var edge = HomeLayout.Edge(Displays.MonitorBoundsAt(x, y), display.Work, x, y);
             var width = MonitorLayout.Pixels(HomeLayout.Width, _scale);
-            var height = MonitorLayout.Pixels(heightDip, _scale);
-            var (originX, originY) = HomeLayout.NearTray(
-                display.Work, edge, left, top, right, bottom, width, height,
-                MonitorLayout.Pixels(HomeLayout.TaskbarGap, _scale));
-            _client = new RectInt32(originX, originY, width, height);
-            AppWindow.MoveAndResize(HudFrame.WithFrame(this, _client));
-            return edge;
+            var gap = MonitorLayout.Pixels(HomeLayout.TaskbarGap, _scale);
+            _frameFor = height =>
+            {
+                var (originX, originY) = HomeLayout.NearTray(display.Work, edge, left, top, right, bottom, width, height, gap);
+                return new PixelRect(originX, originY, width, height);
+            };
+            taskbar = edge;
+        }
+        else
+        {
+            var at = Displays.AtCursor();
+            _scale = at.Scale <= 0 ? 1 : at.Scale;
+            var rect = MonitorLayout.Overlay(at.Work, _scale, HomeLayout.Width, heightDip, MonitorLayout.ClipboardTopFraction);
+            _frameFor = height => MonitorLayout.Clamp(rect with { Height = height }, at.Work);
         }
 
-        var at = Displays.AtCursor();
-        _scale = at.Scale <= 0 ? 1 : at.Scale;
-        var rect = MonitorLayout.Overlay(at.Work, _scale, HomeLayout.Width, heightDip, MonitorLayout.ClipboardTopFraction);
-        _client = new RectInt32(rect.X, rect.Y, rect.Width, rect.Height);
-        AppWindow.MoveAndResize(HudFrame.WithFrame(this, _client));
-        return null;
+        _heightTimer.Stop();
+        _heightTo = heightDip;
+        ApplyHeight(heightDip);
+        return taskbar;
     }
 
     /// <summary>此刻该多高（DIP）：展开着是那一页的高，不然是格子那一块的。</summary>
@@ -293,30 +311,62 @@ internal sealed partial class HomePanel : Window
         => _detail is { } kind ? HomeDetail.Height(kind, DetailRowCount) : HomeLayout.Height(_sections, _offCount, TextWidth, _wraps, _emptied);
 
     /// <summary>
-    /// 开着时格子多了少了、展开 / 收回：照同样的贴法改高。从托盘打开的重新贴一遍（贴着任务栏的那条边不动、夹进工作区）；
-    /// 别的入口顶边不动。ponytail: 直接跳到新高度，没有 mac 那样的高度动画（系统的窗口外框跟不上逐帧改尺寸，同「挤压弹开」那条）。
+    /// 开着时格子多了少了、展开 / 收回：照同样的贴法改高，不回弹的弹簧（变高 0.18 s、变矮 0.14 s，mac panelTaller / panelShorter，同 OverlayWindow）；
+    /// 系统关了动画效果时直接到位。
     /// </summary>
     private void Resize()
     {
-        if (!_visible)
+        var height = PanelHeight();
+        // 和终点比，不和眼下的比：刚起步又要回原来的高度时，按眼下的比就跳过了、停在高的那头（同 OverlayWindow.RequestHeight）
+        if (!_visible || Math.Abs(height - _heightTo) < 0.5)
         {
             return;
         }
 
-        var height = MonitorLayout.Pixels(PanelHeight(), _scale);
-        if (height == _client.Height)
+        _heightFrom = _height;
+        _heightTo = height;
+        if (Motion.Reduced)
         {
+            _heightTimer.Stop();
+            ApplyHeight(height);
             return;
         }
 
-        if (_tray is { } point)
+        _heightStarted = Environment.TickCount64;
+        _heightTimer.Start();
+    }
+
+    private void StepHeight()
+    {
+        var t = (Environment.TickCount64 - _heightStarted) / 1000.0 / (_heightTo >= _heightFrom ? 0.18 : 0.14);
+        if (t >= 1)
         {
-            Place(point, PanelHeight());
-            return;
+            _heightTimer.Stop();
         }
 
-        _client = new RectInt32(_client.X, _client.Y, _client.Width, height);
-        AppWindow.MoveAndResize(HudFrame.WithFrame(this, _client));
+        ApplyHeight(SpringEase.Lerp(_heightFrom, _heightTo, t, 0));
+    }
+
+    private void ApplyHeight(double heightDip)
+    {
+        _height = heightDip;
+        var rect = _frameFor(MonitorLayout.Pixels(heightDip, _scale));
+        AppWindow.MoveAndResize(HudFrame.WithFrame(this, new RectInt32(rect.X, rect.Y, rect.Width, rect.Height)));
+    }
+
+    /// <summary>
+    /// 换一面（格子 ↔ 端口 / IP 那一页）：旧的一面垫在底下淡出、淡完拿掉，新的一面同时淡入（mac 交叉淡变 settle），面板跟着改高。
+    /// </summary>
+    private void SwapSide()
+    {
+        var old = _content;
+        old.IsHitTestVisible = false;
+        _content = new StackPanel();
+        _layers.Children.Add(_content);
+        Render();
+        Resize();
+        Motion.Crossfade(old, show: false, fromZero: false, animate: true, done: () => _layers.Children.Remove(old));
+        Motion.Crossfade(_content, show: true, fromZero: true, animate: true);
     }
 
     private void HideSelf(bool restoreForeground)
@@ -333,7 +383,14 @@ internal sealed partial class HomePanel : Window
             _hiddenAt = Environment.TickCount64;
             // 展开着的端口 / IP 那一页：停掉刷新，下次打开是格子（mac 面板收起时 closeDetail）
             StopDetail();
+            _heightTimer.Stop();
             AppWindow.Hide();
+            // 换面换到一半就收起的：垫在底下的那一面拿掉，下次打开不带着它
+            while (_layers.Children.Count > 1)
+            {
+                _layers.Children.RemoveAt(0);
+            }
+
             Log.Info($"home.hide restore={restoreForeground}");
             if (restoreForeground && _previous != default)
             {
@@ -1107,22 +1164,65 @@ internal sealed partial class HomePanel : Window
 
     /// <summary>
     /// 主界面里直接打字（PLAN-v11 F8，mac X12：以前按字母键什么都不发生）：可打印字符 → 收起、把前台还回去，
-    /// 再打开启动器并填进这个字（之后接着在启动器里打，输入法也在那边）。空格留给「执行」；启动器关着时不管。
+    /// 再打开启动器、这一下键交给它（之后接着在启动器里打）。空格留给「执行」；启动器关着时响一声（mac NSSound.beep）。
     /// </summary>
     private void OnCharacterReceived(UIElement sender, CharacterReceivedRoutedEventArgs e)
     {
         var character = e.Character;
         if (_detail is not null || char.IsControl(character) || char.IsWhiteSpace(character) || IsDown(VirtualKey.Control) ||
-            IsDown(VirtualKey.Menu) || !Features.IsOn(Feature.Launcher))
+            IsDown(VirtualKey.Menu))
         {
             return;
         }
 
         e.Handled = true;
+        if (!Features.IsOn(Feature.Launcher))
+        {
+            SystemSound.Beep();
+            return;
+        }
+
+        // 大写字母、按着 Shift 打的符号输入法也是直接上屏：不用再按一遍（到那时 Shift 多半已经松开，按出来的不是这个字）
+        var scanCode = char.IsAscii(character) && !char.IsUpper(character) && !IsDown(VirtualKey.Shift) && !e.KeyStatus.IsExtendedKey
+            ? e.KeyStatus.ScanCode
+            : 0;
         Log.Info("home.type-to-launcher");
         HideSelf(restoreForeground: true);
-        OverlayHost.SetLauncherQuery(character.ToString());
         OverlayHost.Show(OverlayKind.Launcher);
+        // 排在启动器自己拿焦点的那一下后面
+        DispatcherQueue.TryEnqueue(() => TypeIntoLauncher(scanCode, character));
+    }
+
+    /// <summary>
+    /// 刚才那一下键在启动器的搜索框里再按一遍，换掉框里原有的字：主界面收到的字母没经过输入法，直接填进去的话开着拼音打「weixin」，w 落成英文、
+    /// 后面的才进组字（mac 把按键事件原样交给输入框）。只在搜索框真的拿着焦点、浮层是前台时发，不然会打进别的程序；等不到就直接填这个字。
+    /// </summary>
+    private static async void TypeIntoLauncher(uint scanCode, char character)
+    {
+        for (var until = Environment.TickCount64 + 500; scanCode != 0 && Environment.TickCount64 < until; await Task.Delay(10))
+        {
+            if (OverlayHost.VisibleLauncher is not { } launcher)
+            {
+                return;
+            }
+
+            if (Pointer(Foreground.Get()) == OverlayHost.HandleForProbe && launcher.XamlRoot is { } root &&
+                FocusManager.GetFocusedElement(root) is TextBox search)
+            {
+                search.SelectAll();
+                if (Keyboard.SendScanCode(scanCode))
+                {
+                    return;
+                }
+
+                break;
+            }
+        }
+
+        if (OverlayHost.VisibleLauncher is not null)
+        {
+            OverlayHost.SetLauncherQuery(character.ToString());
+        }
     }
 
     /// <summary>
