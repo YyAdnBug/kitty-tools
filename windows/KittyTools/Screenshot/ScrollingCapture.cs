@@ -63,6 +63,14 @@ internal static class ScrollingCapture
     /// <summary>自动滚动时抓帧的间隔（同 mac：边滚边截，每帧滚出一两成选区高）。</summary>
     private static readonly TimeSpan AutoInterval = TimeSpan.FromMilliseconds(160);
 
+    /// <summary>
+    /// 这会儿截不到（锁着屏、UAC 的安全桌面、远程桌面断开）：拼好的留着、面板不收，每 500 ms 再试一次（同 mac 锁屏、熄屏时的节奏），
+    /// 截到了接着来；截不到之前正在自动滚动的（_resumesAuto）接着滚。
+    /// </summary>
+    private static bool _blocked;
+    private static bool _resumesAuto;
+    private static readonly TimeSpan BlockedInterval = TimeSpan.FromMilliseconds(500);
+
     private static DispatcherQueueTimer? _timer;
     private static FrozenScreen? _screen;
     private static PixelBounds _rect;
@@ -113,8 +121,10 @@ internal static class ScrollingCapture
         FrozenScreen screen, PixelBounds rect, ScrollDirection direction, bool autoScroll,
         Action<ScrollFrame, ScrollOutput> onComplete, Action onCancel, string? note = null)
     {
-        if (Active || rect.Width < 8 || rect.Height < 8)
+        if (Active || rect.Width < 1 || rect.Height < 2)
         {
+            // 调用方已经把遮罩收了：不告诉它一声，截图会话就一直占着、全局快捷键也注册不回来。窄的照常开始（同 mac，不看宽度）。
+            onCancel();
             return;
         }
 
@@ -140,6 +150,8 @@ internal static class ScrollingCapture
         _quietFrames = 0;
         _lostShown = false;
         _renderFrames = 0;
+        _blocked = false;
+        _resumesAuto = false;
         _escapeArmedAt = 0;
         _direction = direction;
         _autoScroll = autoScroll;
@@ -165,6 +177,12 @@ internal static class ScrollingCapture
         }
         RecordingFrame.ShowScrolling(rect);
         CaptureFrame();
+        if (!Active)
+        {
+            // 第一帧就没截到：已经收掉了，别再把面板摆出来。
+            return;
+        }
+
         _timer = DispatcherQueue.GetForCurrentThread()!.CreateTimer();
         _timer.Interval = autoScroll ? AutoInterval : Interval;
         _timer.IsRepeating = true;
@@ -210,9 +228,7 @@ internal static class ScrollingCapture
 
         if (_autoScroll)
         {
-            _autoScroll = false;
-            UnhookFrames();
-            StopTrackingColumns();
+            HaltAuto();
             ScrollPreviewPanel.SetStatus(T("自动滚动停了：可以自己滚，点 ▶ 接着自动滚；Enter 完成"));
             Log.Info("scroll.auto-toggled off");
             return;
@@ -369,16 +385,25 @@ internal static class ScrollingCapture
             if (bgra is null)
             {
                 _pacer?.Captured();
-                bgra = ScreenCapture.CaptureRegion(rect);
+                // 锁着屏就不截：屏上是锁屏画面，不是那扇窗口。
+                var locked = SessionLock.IsLocked() == true;
+                bgra = locked ? null : ScreenCapture.CaptureRegion(rect);
+                if (bgra is null && _canvas is not null)
+                {
+                    Block(locked);
+                    return;
+                }
             }
 
             if (bgra is null)
             {
-                NoticeHost.Show(T("长截图"), T("选区不在屏幕上了"), NoticeTone.Warning);
+                // 第一帧就没截到：还没有长图可留，说一声就收（同 mac）。
+                NoticeHost.Show(T("长截图失败"), T("截屏失败"), NoticeTone.Error);
                 Cancel();
                 return;
             }
 
+            Unblock();
             var canvas = _canvas;
             var direction = _direction;
             var scrollbar = _scrollbar;
@@ -460,6 +485,53 @@ internal static class ScrollingCapture
             _work = null;
             Log.Warn($"scroll.frame-failed {ex.GetType().Name}");
         }
+    }
+
+    /// <summary>截不到这一帧：自动滚动先停（记着，截到了接着滚），过 500 ms 再试。锁着屏时没人看，不说；别的时候状态行说一声。</summary>
+    private static void Block(bool locked)
+    {
+        if (!_blocked)
+        {
+            _blocked = true;
+            Log.Info($"scroll.blocked locked={locked} frames={_frames}");
+        }
+
+        if (_autoScroll)
+        {
+            _resumesAuto = true;
+            HaltAuto();
+        }
+
+        if (!locked)
+        {
+            ScrollPreviewPanel.SetStatus(T("截屏失败"), warning: true);
+        }
+
+        if (_timer is { } timer)
+        {
+            timer.Stop();
+            timer.Interval = BlockedInterval;
+            timer.Start();
+        }
+    }
+
+    /// <summary>又截到了：状态行换回来，原来在自动滚动的接着滚。手动滚的节奏拼完这一帧自己排（ScheduleManual）。</summary>
+    private static void Unblock()
+    {
+        if (!_blocked)
+        {
+            return;
+        }
+
+        _blocked = false;
+        Log.Info($"scroll.unblocked auto={_resumesAuto}");
+        if (_resumesAuto)
+        {
+            _resumesAuto = false;
+            BeginAutoScroll();
+        }
+
+        ScrollPreviewPanel.SetStatus(_autoScroll ? T("自动滚动中，Enter 完成，Esc 放弃") : T("滚动选区，或点 ▶ 自动滚动；Enter 完成，Esc 放弃"));
     }
 
     /// <summary>
@@ -730,9 +802,7 @@ internal static class ScrollingCapture
     /// <summary>ScrollPacer 叫停：滚到头了、或者连着几帧对不上。手动滚、Enter 完成照常。</summary>
     private static void StopAutoScroll(ScrollStopReason reason)
     {
-        _autoScroll = false;
-        UnhookFrames();
-        StopTrackingColumns();
+        HaltAuto();
         var end = _direction == ScrollDirection.Down ? T("已经滚到底了") : T("已经滚到顶了");
         ScrollPreviewPanel.SetStatus(
             reason == ScrollStopReason.Lost
@@ -758,9 +828,7 @@ internal static class ScrollingCapture
         }
 
         _paused = true;
-        _autoScroll = false;
-        UnhookFrames();
-        StopTrackingColumns();
+        HaltAuto();
         PInvoke.RegisterHotKey(HiddenWindow.Hwnd, ResumeId, 0, (uint)VIRTUAL_KEY.VK_A);
         ScrollPreviewPanel.SetStatus(T("自动滚动暂停了（光标移出了选区）：按 A 或点 ▶ 继续，Enter 完成"), warning: true);
         Log.Info("scroll.paused");
@@ -781,9 +849,11 @@ internal static class ScrollingCapture
         Log.Info("scroll.resumed");
     }
 
-    /// <summary>自动滚动停了 / 暂停：不再算列；之后就是手动滚，听滚轮叫醒。</summary>
-    private static void StopTrackingColumns()
+    /// <summary>自动滚动停下（点了停、叫停、暂停、截不到），之后就是手动滚：不再发滚轮、不再算列，听滚轮叫醒。</summary>
+    private static void HaltAuto()
     {
+        _autoScroll = false;
+        UnhookFrames();
         if (_band is { } band)
         {
             band.TracksColumns = false;

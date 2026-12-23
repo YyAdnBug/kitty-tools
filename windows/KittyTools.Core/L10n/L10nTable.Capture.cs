@@ -197,7 +197,6 @@ public static partial class L10nTable
         ("先截一次图，再按这个热键", "Take a screenshot first, then press this shortcut"),
         ("上次的区域不在屏幕上了", "The previous area is no longer on screen"),
         ("改成普通截图", "Taking a regular screenshot instead"),
-        ("已取消长截图", "Scrolling capture canceled"),
         ("长截图没拼成", "Couldn’t stitch the scrolling capture"),
         ("已复制颜色", "Copied color"),
         ("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别", "Settings › Time & language › Language & region › Chinese (Simplified) › Language options › Optical character recognition"),
@@ -234,7 +233,6 @@ public static partial class L10nTable
         ("自动滚动中，Enter 完成，Esc 放弃", "Auto-scrolling; Enter to finish, Esc to discard"),
         ("自动滚动停了：可以自己滚，点 ▶ 接着自动滚；Enter 完成", "Auto-scroll stopped. Scroll yourself, or click ▶ to continue; Enter to finish"),
         ("自动滚动暂停了（光标移出了选区）：按 A 或点 ▶ 继续，Enter 完成", "Auto-scroll paused (the pointer left the selection). Press A or click ▶ to continue; Enter to finish"),
-        ("选区不在屏幕上了", "The selection is no longer on screen"),
         ("共享面板打不开", "Couldn’t open the share panel"),
         ("文件不在了", "The file is gone"),
 

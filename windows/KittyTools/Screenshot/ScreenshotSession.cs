@@ -982,11 +982,7 @@ internal sealed partial class ScreenshotSession
             up ? ScrollDirection.Up : ScrollDirection.Down,
             autoScroll,
             (frame, output) => _ = CompleteScrollingAsync(frame, global, output),
-            () =>
-            {
-                NoticeHost.Show(T("已取消长截图"), string.Empty, NoticeTone.Normal);
-                Finish();
-            },
+            Finish,
             note);
         return null;
     }
