@@ -265,7 +265,7 @@ internal sealed class HotKeyManager
         }
     }
 
-    /// <summary>不走 RegisterHotKey 的那两样跟着此刻的状态起停：连按两下的监听、Win+V 的钩子。</summary>
+    /// <summary>不走 RegisterHotKey 的那三样跟着此刻的状态起停：连按两下的监听、Win+V 的钩子、鼠标按键。</summary>
     private void SyncListeners()
     {
         ModifierTapListener.Set(_taps, OnDoubleTap);
@@ -275,6 +275,8 @@ internal sealed class HotKeyManager
             SettingsService.Current.ClipboardWinV && !_suspended && Features.IsOnFor(HotKeyActions.Clipboard) &&
                 _rule?.Blocks(HotKeyActions.Clipboard) != true,
             () => Fire(HotKeyActions.Clipboard));
+        // 鼠标按键（PLAN-v56）：热键停着时（截图框选、录快捷键、状态屏）整个放过去；停用名单它自己按指针下面的程序看
+        MouseButtonsHost.SetPaused(_suspended);
     }
 
     private void OnDoubleTap(string action, long lagMs)

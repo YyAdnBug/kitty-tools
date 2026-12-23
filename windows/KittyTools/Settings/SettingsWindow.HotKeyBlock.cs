@@ -96,6 +96,6 @@ internal sealed partial class SettingsWindow
         var has = blocks.Select(block => block.Exe).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _content.Children.Add(ListEditBar(listName, AddAppButton(running, has, Add), T("移除所选的程序")));
         _content.Children.Add(SettingsUi.Footnote(
-            T("名单里的应用在前台时，上面的快捷键不响应，按键交给那个应用。也可以在那个应用里打开托盘菜单，从菜单里停用。")));
+            T("名单里的应用在前台时，上面的快捷键不响应，按键交给那个应用；鼠标按键看指针下面那扇窗口是不是它。也可以在那个应用里打开托盘菜单，从菜单里停用。")));
     }
 }

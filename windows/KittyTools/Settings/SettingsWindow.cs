@@ -818,6 +818,13 @@ internal sealed partial class SettingsWindow : Window
 
     private void OnBackPointerPressed(object sender, PointerRoutedEventArgs e)
     {
+        // 快捷键页「添加别的键…」等着按一下鼠标键（PLAN-v56）
+        if (TakesMouseButton(e))
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (e.GetCurrentPoint(_shell).Properties.IsXButton1Pressed && GoBack())
         {
             e.Handled = true;
@@ -4769,6 +4776,8 @@ internal sealed partial class SettingsWindow : Window
         Anchor("hotkeys.panels", AddShortcutsRow(null, T("面板里的按键"), T("剪贴板、启动器、翻译浮窗和截图里按什么键，都在速查表里")));
         // 页脚左边是说明，右边「全部恢复默认」（管整页，PLAN-v29 G9，.ShotKeys.cs；mac 页脚那行右边的强调色链接，一直能点），截图关着也在
         AddResetAllHotKeys(T("点录制框后按下新组合；Esc 取消，Backspace 或 Delete 清除，右键可恢复默认。至少带 Ctrl 或 Alt，或者单独一个 F1–F24；也可以连按两下 Ctrl、Alt 或 Shift。"));
+        // 鼠标按键（PLAN-v56，.MouseButtons.cs；mac 在「面板里的按键」和按应用停用之间）
+        BuildMouseButtons();
         BuildHotKeyBlocks();
     }
 
@@ -4923,14 +4932,22 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>录制框里显示的：录着时「按下快捷键」（强调色边），平时是键帽 / 未设置。</summary>
     private void ShowBinding(Button box, string action)
     {
+        if (action == MouseAdd)
+        {
+            ShowMouseAdd();
+            return;
+        }
+
+        // 鼠标键发送的快捷键（PLAN-v56）
+        (string Name, string Shortcut)? mouse = IsMouse(action) ? MouseKeys(action) : null;
         var shot = IsShot(action) ? ShotKeys.Find(ShotId(action)) : null;
         var command = IsCommand(action) ? LauncherCommandKeys.Rows.FirstOrDefault(row => row.Id == CommandId(action)) : null;
-        var name = (shot is null ? null : T(shot.Title)) ?? (command is null ? null : CommandTitle(command)) ?? SettingsDefaults.RowTitleShown(action);
-        var shortcut = shot is not null
+        var name = mouse?.Name ?? (shot is null ? null : T(shot.Title)) ?? (command is null ? null : CommandTitle(command)) ?? SettingsDefaults.RowTitleShown(action);
+        var shortcut = mouse?.Shortcut ?? (shot is not null
             ? ShotKeys.Current(shot.Id, SettingsService.Current.ScreenshotKeys)?.Display ?? "未设置"
             : command is not null
                 ? CommandHotKey(command.Id) ?? "未设置"
-                : HotKeyManager.FormatFor(action);
+                : HotKeyManager.FormatFor(action));
         var recording = _recordingAction == action;
         // ⓧ：录着时 = 取消录制，有键时 = 清除，都不是时不出（PLAN-v23 H6，mac 录制框右边那颗）
         if (_hotKeyClears.TryGetValue(action, out var clear))
@@ -4992,7 +5009,7 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>录着时框里跟着按住的修饰键：有就是键帽，松开了回到「按下快捷键…」。</summary>
     private void ShowHeld(string action)
     {
-        if (_recordingAction != action || !_hotKeyBoxes.TryGetValue(action, out var box))
+        if (_recordingAction != action || action == MouseAdd || !_hotKeyBoxes.TryGetValue(action, out var box))
         {
             return;
         }
@@ -5090,7 +5107,8 @@ internal sealed partial class SettingsWindow : Window
         }
 
         e.Handled = true;
-        if (e.Key == VirtualKey.Escape)
+        // 鼠标键发送的快捷键什么都收：带修饰键的 Esc 也算（Shift+Esc）
+        if (e.Key == VirtualKey.Escape && !(IsMouse(action) && HeldModifiers().Length > 0))
         {
             StopRecording(action, null);
             return;
@@ -5108,6 +5126,13 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>录制中按下了 key（带着 modifiers）：清除、修饰键、截图时的键、命令的键、全局动作（SettingsProbe 也从这里走）。</summary>
     private void RecordKey(string action, uint key, HotKeyModifiers modifiers)
     {
+        // 鼠标按键（PLAN-v56）：自己一套规矩（.MouseButtons.cs）
+        if (IsMouse(action))
+        {
+            RecordMouseKey(action, key, modifiers);
+            return;
+        }
+
         // 单按 Backspace 或 Delete = 清除（同 mac 录制框里的 ⌫ / ⌦，PLAN-v23 H8）。
         if (key is HotKeyRules.VkBack or HotKeyRules.VkDelete && modifiers == HotKeyModifiers.None)
         {
@@ -5197,7 +5222,7 @@ internal sealed partial class SettingsWindow : Window
         if (_recordingAction is { } action && HotKeyRules.IsModifierKey((uint)e.Key))
         {
             e.Handled = true;
-            if (!IsShot(action) && !IsCommand(action))
+            if (!IsShot(action) && !IsCommand(action) && !IsMouse(action))
             {
                 FeedRecordTaps(action);
             }
@@ -5234,6 +5259,12 @@ internal sealed partial class SettingsWindow : Window
 
     private void ClearHotKey(string action)
     {
+        if (IsMouse(action))
+        {
+            StoreMouseKeys(action, MouseTarget.Unrecorded);
+            return;
+        }
+
         if (IsCommand(action))
         {
             ClearCommandKey(action);

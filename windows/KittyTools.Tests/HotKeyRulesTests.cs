@@ -110,5 +110,21 @@ public sealed class HotKeyRulesTests
         Assert.AreEqual("Enter", HotKeyRules.KeyName(HotKeyRules.VkReturn));
         Assert.AreEqual("Esc", HotKeyRules.KeyName(HotKeyRules.VkEscape));
         Assert.AreEqual("7", HotKeyRules.KeyName('7'));
+        Assert.AreEqual("PageUp", HotKeyRules.KeyName(0x21));
+    }
+
+    /// <summary>写出来的都读得回来；以前没名字、存成「VK24」的也照样认。</summary>
+    [TestMethod]
+    public void NamedKeysRoundTrip()
+    {
+        foreach (var key in new uint[] { 0x21, 0x22, 0x23, 0x24, 0x2C, 0x2D, HotKeyRules.VkDelete, 0xBB, 0x6B })
+        {
+            Assert.IsTrue(HotKeyRules.TryParse(HotKeyRules.Format(key, HotKeyModifiers.Control), out var read, out var modifiers), $"{key:X2}");
+            Assert.AreEqual(key, read);
+            Assert.AreEqual(HotKeyModifiers.Control, modifiers);
+        }
+
+        Assert.IsTrue(HotKeyRules.TryParse("Ctrl+VK24", out var home, out _));
+        Assert.AreEqual(0x24u, home);
     }
 }

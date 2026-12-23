@@ -160,12 +160,17 @@ public static class HotKeyRules
             return DoubleTapName(virtualKey) + "+" + DoubleTapName(virtualKey);
         }
 
+        return ModifierPrefix(modifiers) + KeyName(virtualKey);
+    }
+
+    /// <summary>组合前面的「Ctrl+Alt+」；没有修饰键是空的（鼠标按键「Alt+侧键 4」也用它）。</summary>
+    public static string ModifierPrefix(HotKeyModifiers modifiers)
+    {
         var sb = new StringBuilder(24);
         if ((modifiers & HotKeyModifiers.Control) != 0) sb.Append("Ctrl+");
         if ((modifiers & HotKeyModifiers.Alt) != 0) sb.Append("Alt+");
         if ((modifiers & HotKeyModifiers.Shift) != 0) sb.Append("Shift+");
         if ((modifiers & HotKeyModifiers.Win) != 0) sb.Append("Win+");
-        sb.Append(KeyName(virtualKey));
         return sb.ToString();
     }
 
@@ -250,6 +255,12 @@ public static class HotKeyRules
             "Up" => VkUp,
             "Right" => VkRight,
             "Down" => VkDown,
+            "PageUp" => 0x21,
+            "PageDown" => 0x22,
+            "End" => 0x23,
+            "Home" => 0x24,
+            "PrtScn" => 0x2C,
+            "Insert" => 0x2D,
             _ => 0,
         };
         return virtualKey != 0;
@@ -270,6 +281,12 @@ public static class HotKeyRules
         VkUp => "Up",
         VkRight => "Right",
         VkDown => "Down",
+        0x21 => "PageUp",
+        0x22 => "PageDown",
+        0x23 => "End",
+        0x24 => "Home",
+        0x2C => "PrtScn",
+        0x2D => "Insert",
         0xBA => ";",
         0xBB => "=",
         0xBC => ",",
