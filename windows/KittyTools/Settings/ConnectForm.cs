@@ -68,10 +68,11 @@ internal sealed class ConnectForm
     /// <summary>对话框的 Content。</summary>
     public StackPanel Body { get; } = new() { Spacing = 12, Width = Width };
 
-    public Button Test { get; } = new() { Content = T("测试连接") };
+    /// <summary>点它时光标留在原来的框里（mac 的按钮点了也不拿键盘）。</summary>
+    public Button Test { get; } = new() { Content = T("测试连接"), AllowFocusOnInteraction = false };
 
     /// <summary>
-    /// 正在测试 / 连接。一开始收掉上一次的结果；完了把焦点放回原来那个框（原来在按钮上的放到第一个框）：框和按钮一起灰掉时焦点会被挤走，
+    /// 正在测试 / 连接。一开始收掉上一次的结果；完了把焦点放回原来那个框（用键盘按的按钮，放到第一个框）：框和按钮一起灰掉时焦点会被挤走，
     /// 落在「取消」上的话，接着按 Enter 就是取消，刚填的全丢。
     /// </summary>
     public bool Working
