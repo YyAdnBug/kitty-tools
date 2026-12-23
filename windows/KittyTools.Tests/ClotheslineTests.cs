@@ -142,10 +142,14 @@ public sealed class ClotheslineTests
         }
 
         var line = new[] { ShelfCommand.Keep, ShelfCommand.Unpeg };
-        // 截图：同 mac [改标注 拷贝 存储 共享 钉图 在历史里看] [固定 取下] [从历史里删掉]
+        // 截图：同 mac [改标注 拷贝 存储 共享 上传 钉图 在历史里看] [固定 取下] [从历史里删掉]
         Same(new[]
         {
-            new[] { ShelfCommand.Edit, ShelfCommand.Copy, ShelfCommand.Save, ShelfCommand.Share, ShelfCommand.Pin, ShelfCommand.History },
+            new[]
+            {
+                ShelfCommand.Edit, ShelfCommand.Copy, ShelfCommand.Save, ShelfCommand.Share, ShelfCommand.Upload, ShelfCommand.Pin,
+                ShelfCommand.History,
+            },
             line, new[] { ShelfCommand.Forget },
         }, Menu(ShotKind.Shot));
         // 固定着的那张是「取消固定」
@@ -155,15 +159,19 @@ public sealed class ClotheslineTests
         {
             new[]
             {
-                ShelfCommand.Edit, ShelfCommand.Copy, ShelfCommand.Save, ShelfCommand.Share, ShelfCommand.Pin, ShelfCommand.Reveal,
-                ShelfCommand.History,
+                ShelfCommand.Edit, ShelfCommand.Copy, ShelfCommand.Save, ShelfCommand.Share, ShelfCommand.Upload, ShelfCommand.Pin,
+                ShelfCommand.Reveal, ShelfCommand.History,
             },
             line, new[] { ShelfCommand.Forget },
         }, Menu(ShotKind.Shot, saved: true));
         // 挂着两张以上截图：多一节「全部存储」（Windows 先做了的）
         Same(new[]
         {
-            new[] { ShelfCommand.Edit, ShelfCommand.Copy, ShelfCommand.Save, ShelfCommand.Share, ShelfCommand.Pin, ShelfCommand.History },
+            new[]
+            {
+                ShelfCommand.Edit, ShelfCommand.Copy, ShelfCommand.Save, ShelfCommand.Share, ShelfCommand.Upload, ShelfCommand.Pin,
+                ShelfCommand.History,
+            },
             new[] { ShelfCommand.SaveAll }, line, new[] { ShelfCommand.Forget },
         }, Menu(ShotKind.Scroll, shots: 3));
         // 录屏：拷贝 共享 转 GIF 压缩 打开 修剪… 在资源管理器中显示 在历史里看（同 mac；mac 的转文字 Windows 没有）
@@ -188,12 +196,14 @@ public sealed class ClotheslineTests
             line, new[] { ShelfCommand.Forget },
         }, Menu(ShotKind.Audio));
         Assert.AreEqual(3, Menu(ShotKind.Gif, shots: 2).Length);
-        // 截图功能关着（绳子本来就没了）不给钉图
-        Assert.IsFalse(Menu(ShotKind.Shot, on: false)[0].Contains(ShelfCommand.Pin));
+        // 截图功能关着（绳子本来就没了）不给上传、钉图
+        CollectionAssert.AreEqual(
+            new[] { ShelfCommand.Edit, ShelfCommand.Copy, ShelfCommand.Save, ShelfCommand.Share, ShelfCommand.History },
+            Menu(ShotKind.Shot, on: false)[0]);
         Assert.AreEqual("全部存储（3 张）", ClotheslineLayout.Title(ShelfCommand.SaveAll, 3));
         // 名字：同一个动作全 App 一个叫法（同 mac）
         CollectionAssert.AreEqual(
-            new[] { "改标注", "拷贝", "存储", "共享…", "钉图", "在历史里看", "固定", "取下", "从历史里删掉" },
+            new[] { "改标注", "拷贝", "存储", "共享…", "上传并拷贝链接", "钉图", "在历史里看", "固定", "取下", "从历史里删掉" },
             Menu(ShotKind.Shot).SelectMany(group => group).Select(command => ClotheslineLayout.Title(command)).ToArray());
     }
 

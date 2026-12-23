@@ -1649,6 +1649,7 @@ internal sealed class LongAnnotateWindow
         var png = await ComposeAsync();
         if (png is not null && await ScreenshotOutput.CopyPngAsync(png, _width, _height, scale: _scale))
         {
+            AutoUpload(png);
             WriteBack(png, null);
             _window.Close();
             ShotFeedback.Delivered(png, _origin);
@@ -1658,6 +1659,15 @@ internal sealed class LongAnnotateWindow
         _busy = false;
         ShowHint();
         NoticeHost.Show(T("没能拷贝"), T("再试一次，或者先存储"), NoticeTone.Warning);
+    }
+
+    /// <summary>截完自动上传（PLAN-v51）：刚拼好的长截图在这里出图也算；从截图历史打开改的不传。</summary>
+    private void AutoUpload(byte[] png)
+    {
+        if (!_fromHistory)
+        {
+            ShotUploader.Auto(png, _scale);
+        }
     }
 
     /// <summary>「完成」（PLAN-v29 S8）：标注存回截图历史那一条，不拷贝、不存文件、不出角落卡，关掉窗口。</summary>
@@ -1771,6 +1781,7 @@ internal sealed class LongAnnotateWindow
                 : await ScreenshotOutput.QuickSavePngAsync(png, scale: _scale);
         if (png is not null && path is not null)
         {
+            AutoUpload(png);
             WriteBack(png, path);
             _window.Close();
             ShotFeedback.Delivered(png, _origin, path);

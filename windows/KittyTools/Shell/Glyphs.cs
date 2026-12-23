@@ -205,6 +205,9 @@ internal static class Glyphs
     /// <summary>「完成」：标注存回截图历史、不出图（mac tray.and.arrow.down；Download）。</summary>
     public const string SaveToHistory = "\uE896";
 
+    /// <summary>上传并拷贝链接（PLAN-v51，mac icloud.and.arrow.up；Upload）：截图历史右边那一列。</summary>
+    public const string Upload = "\uE898";
+
     /// <summary>
     /// 记下选中的字 / 记成便签（PLAN-v29 N1；mac 用的是 SF 的 note.text.badge.plus，不在共用的功能图标里）：Segoe 的 QuickNote（便签 + 笔），
     /// 和「片段」的标记同一个字形（剪贴板面板里那几处），各在各的地方不会挨着。

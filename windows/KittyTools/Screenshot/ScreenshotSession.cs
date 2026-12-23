@@ -726,6 +726,11 @@ internal sealed partial class ScreenshotSession
         if (copied && png is not null)
         {
             RecordHistory(screen, selection, png);
+            if (_editingId is null)
+            {
+                // 截完自动上传（PLAN-v51）：从历史里打开改的那张不传
+                ShotUploader.Auto(png, OutputScale(screen));
+            }
         }
 
         var origin = GlobalRect(screen, selection);
@@ -771,6 +776,10 @@ internal sealed partial class ScreenshotSession
         if ((saved ?? savedAs) is { } path)
         {
             RecordHistory(screen, selection, png, path);
+            if (_editingId is null)
+            {
+                ShotUploader.Auto(png, OutputScale(screen));
+            }
         }
 
         var origin = GlobalRect(screen, selection);
@@ -898,6 +907,7 @@ internal sealed partial class ScreenshotSession
             var png = await ImageCodec.BgraToPngAsync(global.Width, global.Height, bgra);
             if (png is not null && await ScreenshotOutput.CopyPngAsync(png, global.Width, global.Height, scale: screen.Scale))
             {
+                ShotUploader.Auto(png, screen.Scale);
                 _ = ShotHistory.RecordAsync(png, global.Width, global.Height, screen.Scale, ShotKind.Shot, frame: global,
                     source: source);
                 ShotFeedback.Delivered(png, global);
@@ -924,6 +934,7 @@ internal sealed partial class ScreenshotSession
             var png = await ImageCodec.BgraToPngAsync(global.Width, global.Height, ComposeSpan(screens, global));
             if (png is not null && await ScreenshotOutput.CopyPngAsync(png, global.Width, global.Height, scale: scale))
             {
+                ShotUploader.Auto(png, scale);
                 _ = ShotHistory.RecordAsync(png, global.Width, global.Height, scale, ShotKind.Shot, frame: global, source: source);
                 ShotFeedback.Delivered(png, global);
             }
@@ -1019,6 +1030,7 @@ internal sealed partial class ScreenshotSession
                 : await ScreenshotOutput.QuickSavePngAsync(png, quiet: true, scale: screen?.Scale ?? 1);
             if (path is not null)
             {
+                ShotUploader.Auto(png, screen?.Scale ?? 1);
                 _ = ShotHistory.RecordAsync(png, frame.Width, frame.Height, screen?.Scale ?? 1, ShotKind.Scroll, savedPath: path, source: _sourceName);
                 ShotFeedback.Delivered(png, global, path);
             }
@@ -1068,6 +1080,7 @@ internal sealed partial class ScreenshotSession
         Finish();
         if (copied && png is not null)
         {
+            ShotUploader.Auto(png, screen?.Scale ?? 1);
             _ = ShotHistory.RecordAsync(png, frame.Width, frame.Height, screen?.Scale ?? 1, ShotKind.Scroll, source: _sourceName);
             ShotFeedback.Delivered(png, global);
         }

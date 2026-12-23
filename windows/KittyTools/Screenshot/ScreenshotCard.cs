@@ -1266,7 +1266,8 @@ internal sealed partial class ScreenshotCard : Window
 
     /// <summary>
     /// 右键菜单和读屏动作的同一份（S9 R1，照 mac ShelfCard.menu，PLAN-v42 对过顺序和名字）：一节一组，节间分隔线。
-    /// 截图「拷贝 / 存储 / 共享… / 改标注 / 钉图 /（存过才有）在资源管理器中显示 / 在历史里看 ｜ 关闭」（截图功能关着时没有改标注、钉图）；
+    /// 截图「拷贝 / 存储 / 共享… / 上传并拷贝链接 / 改标注 / 钉图 /（存过才有）在资源管理器中显示 / 在历史里看 ｜ 关闭」（截图功能关着时没有
+    /// 上传、改标注、钉图；上传没配好也在，点了打开设置，PLAN-v51）；
     /// 录制「拷贝 / 共享… /（录屏）转成 GIF、压缩（压过的不再压）/ 打开 / 在资源管理器中显示 / 在历史里看 ｜ 移到回收站 ｜ 关闭」。
     /// </summary>
     private List<List<(string Title, bool Enabled, Action Run, bool Danger)>> Commands()
@@ -1281,6 +1282,11 @@ internal sealed partial class ScreenshotCard : Window
             main.Add((T("共享…"), true, () => _ = ShareAsync(), false));
             if (Features.IsOn(Feature.Screenshot))
             {
+                if (_png is { } png)
+                {
+                    main.Add((T("上传并拷贝链接"), true, () => _ = ShotUploader.RunAsync(png, _scale), false));
+                }
+
                 main.Add((T("改标注"), true, EditAnnotations, false));
                 main.Add((L10n.Id("shot.command.pin", "钉图"), true, Pin, false));
             }

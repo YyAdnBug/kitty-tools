@@ -1062,6 +1062,11 @@ internal sealed partial class PinWindow : Window
         Add(menu, T("存储到「{0}」", folder), () => _ = ScreenshotOutput.QuickSavePngAsync(_png, scale: DisplayScale), "Ctrl+S");
         Add(menu, T("另存为…"), () => _ = ScreenshotOutput.SavePngAsAsync(AppWindow, _png, DisplayScale), "Ctrl+Shift+S");
         Add(menu, T("共享…"), () => _ = ShareAsync());
+        if (Features.IsOn(Feature.Screenshot))
+        {
+            Add(menu, T("上传并拷贝链接"), () => _ = ShotUploader.RunAsync(_png, DisplayScale));
+        }
+
         menu.Items.Add(new MenuFlyoutSeparator());
         // 滑块挂在右键点的地方（复查 A25：原来挂在钉图下边沿，大钉图上离点的地方很远）
         Add(menu, T("透明度 {0}%…", Math.Round(_opacity * 100)), () => ShowOpacityFlyout(_root, point), T("Alt+滚轮"));
