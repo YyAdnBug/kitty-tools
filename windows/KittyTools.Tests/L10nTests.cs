@@ -560,6 +560,7 @@ public sealed class L10nTests
         ("KittyTools/App/UiSnapshotProbe.cs", "--ui-snapshots（截图自检摆的样例）"),
         ("KittyTools/App/UpdateE2E.cs", "--update-e2e"),
         ("KittyTools/App/UpdateLive.cs", "--update-live"),
+        ("KittyTools/App/VideoCancelProbe.cs", "--video-cancel-probe（压缩、转 GIF 中途取消的自检）"),
         ("KittyTools/App/WindowToolsProbe.cs", "--window-tools-probe（窗口布局、切换器在屏上的自检）"),
         ("KittyTools/App/XamlProbe.cs", "KITTY_XAML_PROBE 诊断"),
         ("KittyTools/Recording/AudioWavProbe.cs", "录音调试"),

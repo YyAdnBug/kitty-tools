@@ -12,6 +12,8 @@
 //   走真的 Apply 导进测试档：状态、提醒按 id 并进来，关着的服务导进来还关着，快捷链接和兜底开关都在，mac 的设置和快捷键不碰。
 // - i：「导入设置与数据」那个对话框（HANDTEST 4171–4176）：组一份带加密密钥的文件，在真的对话框上勾、输密码、点「导入」——
 //   橙字、地址、各块跟着勾选收放，密码空着 / 输错 / 存不下备份 / 输对各一遍，备份只多一份；密钥是测试档凭据里的假值，跑完删掉。
+// - n：便签这次用不了时只导便签（HANDTEST 4178）：起之前把测试档的 notes.sqlite3 换成打不开的文件，头 12 秒里在「便签的数据打不开」
+//   上选「这次先不用便签」；KITTY_SETTINGS_PROBE_MAC 给一份带便签的导出文件。
 // - j：HANDTEST 4145–4148、4179、4183：每周最后一天按不掉、推进「命令和别名」和打字不写 settings.json、搜索结果的色块和描边、
 //   ⓘ 的说法跟着「自动复制译文」、新建脚本的关键词只取第一个词、动画表情浮层停在哪一段。
 // - x：给 mac 真读的样本（REVIEW R104）：在空的测试档里配齐（快捷键含截图键 Ctrl+Alt+A、截图时的键、网页搜索含快捷链接、一个关着的翻译服务、
@@ -84,6 +86,10 @@ internal static class SettingsProbe
             else if (role == "i")
             {
                 await RunImportAsync(shell, Check);
+            }
+            else if (role == "n")
+            {
+                await RunNotesSkippedAsync(shell, Check);
             }
             else if (role == "j")
             {
@@ -646,6 +652,23 @@ internal static class SettingsProbe
             store.Remove(remote.Id);
             store.Remove(nearby.Id);
         }
+    }
+
+    private static async Task RunNotesSkippedAsync(ShellRuntime shell, Action<bool, string> check)
+    {
+        await Task.Delay(12000);
+        check(NoteStore.Instance is null && NotesRecovery.Unavailable is not null, $"便签这次用不了（{NotesRecovery.Unavailable}）");
+        var archive = ArchiveService.Decode(File.ReadAllText(Environment.GetEnvironmentVariable("KITTY_SETTINGS_PROBE_MAC")!))!;
+        check(archive.Notes is { Count: > 0 }, $"文件里有便签（{archive.Notes?.Count}）");
+        var window = await ShowAsync(shell, "general");
+        NoticeHost.HideForProbe();
+        _ = window.ReviewImportForProbe(ArchiveService.Only(archive, new List<ArchiveSection> { ArchiveSection.Notes }));
+        await Task.Delay(700);
+        var dialog = window.DialogForProbe!;
+        check(Texts(dialog).Any(line => line.Contains("便签这次用不了", StringComparison.Ordinal)), "4178 对话框里先说这一类会跳过");
+        Invoke(All<Button>(dialog).First(button => button.Name == "PrimaryButton"));
+        await Task.Delay(1500);
+        check(NoticeHost.TextForProbe == "没有导入 · 便签这次用不了", $"4178 说的是「{NoticeHost.TextForProbe}」，不是已导入");
     }
 
     /// <summary>「合并后复查补的」里设置窗口那几条：4145–4148、4179、4183。</summary>

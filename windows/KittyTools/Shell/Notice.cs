@@ -919,6 +919,23 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>--settings-probe 用：现在露着的提示写的什么（标题 + 说明）；没有露着的是空。</summary>
     internal static string TextForProbe => _current is { _visible: true } host ? $"{host._title.Text} · {host._detailFull.Text}" : string.Empty;
 
+    /// <summary>--video-cancel-probe 用：点露着的提示上叫这个名字的按钮；没有这颗是 false。</summary>
+    internal static bool PressForProbe(string title)
+    {
+        var button = _current is { _visible: true } host
+            ? host._buttons.Children.OfType<Button>().FirstOrDefault(item => item.Visibility == Visibility.Visible && AutomationProperties.GetName(item) == title)
+            : null;
+        if (button is null ||
+            Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(button)
+                .GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke) is not Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider invoke)
+        {
+            return false;
+        }
+
+        invoke.Invoke();
+        return true;
+    }
+
     /// <summary>--notice-screen-test 用：照到点那样收起（带收起动画）。</summary>
     internal static void HideForProbe() => _current?.Hide();
 

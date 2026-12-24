@@ -652,6 +652,14 @@ internal sealed class ShellRuntime
             DispatcherQueue.GetForCurrentThread()?.TryEnqueue(() => _ = CompressionService.CompressAsync(path));
         }
 
+        // 自检：压缩 / 转 GIF 中途取消（--video-cancel-probe=目录，HANDTEST 4139、4140），只在测试档，跑完就退。
+        if (Paths.IsTestProfile && Environment.GetCommandLineArgs()
+                .FirstOrDefault(arg => arg.StartsWith(VideoCancelProbe.ArgumentPrefix, StringComparison.OrdinalIgnoreCase)) is { } cancelProbe)
+        {
+            DispatcherQueue.GetForCurrentThread()?.TryEnqueue(
+                () => _ = VideoCancelProbe.RunAsync(Path.GetFullPath(cancelProbe[VideoCancelProbe.ArgumentPrefix.Length..])));
+        }
+
         // 调试 / 自检：录 4 秒整屏，报告写进给定目录（第四版第 1 批的验收用）。
         var probeArg = Environment.GetCommandLineArgs()
             .FirstOrDefault(arg => arg.StartsWith("--record-probe=", StringComparison.OrdinalIgnoreCase));
