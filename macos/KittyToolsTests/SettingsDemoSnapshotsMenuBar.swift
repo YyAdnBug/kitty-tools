@@ -47,7 +47,7 @@ extension SnapshotProbeTests {
     ]
     tidy.sections = ["io.clash.verge": .hidden, "com.example.weather": .hidden]
     for dark in [false, true] {
-      // 深色那张关掉小箭头：「面板位置」的说明换成最长的那一句
+      // 深色那张关掉小箭头：「面板位置」的说明换成挂在 Kitty 图标下面
       page.set(!dark, forKey: Prefs.menuBarTidyChevron)
       try snapshot(
         MenuBarTidyTab(tidy: tidy, trusted: true).settingsDefaults(page),

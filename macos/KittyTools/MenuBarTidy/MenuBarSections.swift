@@ -370,17 +370,27 @@ nonisolated enum MenuBarSections {
     case top
   }
 
-  /// chevron：小箭头在哪（关着是 nil）；screen：指针那块屏。选「小箭头下面」、可小箭头关着或在别的屏上时：从菜单栏打开的在指针
-  /// 旁边（手就在那儿），别处打开的没有小箭头才在屏幕上方
+  /// 「小箭头下面」挂在谁下面：小箭头，它关着就是 Kitty 图标（2026-12-24 用户「Kitty 图标下面那条也做了」）。Kitty 图标藏着、还没
+  /// 摆上的不算；被拖进收起那段的也不算——撑开的线把它推出了屏幕，那个位置可能正落在左边那块屏里
+  static func panelAnchor(chevron: CGRect?, kitty: CGRect?, lines: [CGRect]) -> CGRect? {
+    if let chevron { return chevron }
+    guard let kitty, isPlaced(kitty), !controlBehind(lines: lines, control: kitty) else {
+      return nil
+    }
+    return kitty
+  }
+
+  /// icon：挂在谁下面（panelAnchor）；screen：指针那块屏。选「小箭头下面」、可两个图标都没有或在别的屏上时：从菜单栏打开的在
+  /// 指针旁边（手就在那儿），别处打开的两个都没有才在屏幕上方
   static func panelSpot(
-    _ place: PanelPlace, by opener: PanelOpener, chevron: CGRect?, pointer: CGPoint,
+    _ place: PanelPlace, by opener: PanelOpener, icon: CGRect?, pointer: CGPoint,
     screen: CGRect?
   ) -> PanelSpot {
     switch (opener, place) {
-    case (.arrow, _), (.elsewhere, .chevron): return chevron.map(PanelSpot.below) ?? .top
+    case (.arrow, _), (.elsewhere, .chevron): return icon.map(PanelSpot.below) ?? .top
     case (.menuBar, .chevron):
-      guard let chevron, screen?.intersects(chevron) == true else { return .near(pointer) }
-      return .below(chevron)
+      guard let icon, screen?.intersects(icon) == true else { return .near(pointer) }
+      return .below(icon)
     case (_, .pointer): return .near(pointer)
     case (_, .top): return .top
     }

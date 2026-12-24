@@ -309,7 +309,7 @@ struct MenuBarSectionsTests {
       _ place: MenuBarSections.PanelPlace, arrow: CGRect?, pointer: CGPoint, screen: CGRect?
     ) -> [MenuBarSections.PanelSpot] {
       [.arrow, .menuBar, .elsewhere].map {
-        MenuBarSections.panelSpot(place, by: $0, chevron: arrow, pointer: pointer, screen: screen)
+        MenuBarSections.panelSpot(place, by: $0, icon: arrow, pointer: pointer, screen: screen)
       }
     }
     // 小箭头下面（默认）
@@ -344,6 +344,25 @@ struct MenuBarSectionsTests {
       ])
     // 拔屏的那一瞬指针哪块屏都不在
     #expect(spots(.chevron, arrow: arrow, pointer: onMain, screen: nil)[1] == .near(onMain))
+  }
+
+  /// 「小箭头下面」挂在谁下面：小箭头，关着就 Kitty 图标；Kitty 图标藏着、还没摆上、被拖进收起那段（推出屏幕，落在左边那块
+  /// 屏的范围里）时谁都没有
+  @Test func panelHangsUnderKittyWithoutTheArrow() {
+    let arrow = CGRect(x: 1200, y: 950, width: 20, height: 32)
+    let kitty = CGRect(x: 1220, y: 950, width: 30, height: 32)
+    let line = CGRect(x: 1190, y: 950, width: 10, height: 32)
+    func anchor(_ chevron: CGRect?, _ kitty: CGRect?, _ lines: [CGRect] = []) -> CGRect? {
+      MenuBarSections.panelAnchor(chevron: chevron, kitty: kitty, lines: lines)
+    }
+    #expect(anchor(arrow, kitty, [line]) == arrow)
+    #expect(anchor(nil, kitty) == kitty)
+    #expect(anchor(nil, kitty, [line]) == kitty)
+    #expect(anchor(nil, nil) == nil)
+    #expect(anchor(nil, .zero) == nil)
+    let pushed = CGRect(x: -1900, y: 950, width: 30, height: 32)
+    let wide = CGRect(x: -1870, y: 950, width: 3080, height: 32)
+    #expect(anchor(nil, pushed, [wide]) == nil)
   }
 
   /// 悬停、往下拉开的面板在屏幕上方正中：指针从菜单栏右边移过去，一路都算在靠近（不会半路收掉）；停住、横着走开、越过去

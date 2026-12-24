@@ -47,6 +47,7 @@ struct MenuBarTidyTab: View {
   @AppStorage(Prefs.menuBarTidyRehide) private var rehide = 10
   @AppStorage(Prefs.menuBarTidyCollapseOnSwitch) private var collapseOnSwitch = false
   @AppStorage(Prefs.menuBarTidyChevron) private var chevron = true
+  @AppStorage(Prefs.statusItemVisible) private var kittyVisible = true
   @AppStorage(Prefs.menuBarTidyCaptureExpands) private var captureExpands = true
   @AppStorage(Prefs.menuBarTidyClick) private var click = MenuBarSections.Click.auto.rawValue
   @AppStorage(Prefs.menuBarTidyPanelPlace) private var panelPlace = MenuBarSections.PanelPlace
@@ -225,7 +226,8 @@ struct MenuBarTidyTab: View {
       .gated(by: .menuBarTidy)
       .settingsAnchor(.menuBarTidyGrid)
       ThumbnailRow(
-        title: "面板位置", caption: Self.panelPlaceCaption(panelPlace, chevron: chevron),
+        title: "面板位置",
+        caption: Self.panelPlaceCaption(panelPlace, chevron: chevron, kitty: kittyVisible),
         info: "点菜单栏空白处、悬停、往下拉，和快捷键、菜单、启动器打开的面板都照这里；点小箭头打开的总在小箭头下面。",
         options: MenuBarSections.PanelPlace.allCases,
         name: Self.panelPlaceName,
@@ -450,10 +452,13 @@ struct MenuBarTidyTab: View {
     }
   }
 
-  /// 「面板位置」那一行名字下面那句（chevron：小箭头开着；关着时没有「小箭头下面」，照实说开在哪，MenuBarSections.panelSpot）、
-  /// 缩略图下面的名字
-  static func panelPlaceCaption(_ raw: String, chevron: Bool) -> LocalizedStringResource {
+  /// 「面板位置」那一行名字下面那句（chevron、kitty：小箭头、菜单栏上的 Kitty 图标开着；关着时照实说开在哪，
+  /// MenuBarSections.panelAnchor / panelSpot）、缩略图下面的名字
+  static func panelPlaceCaption(
+    _ raw: String, chevron: Bool, kitty: Bool
+  ) -> LocalizedStringResource {
     switch MenuBarSections.PanelPlace(rawValue: raw) ?? .chevron {
+    case .chevron where !chevron && kitty: "小箭头关着：面板挂在 Kitty 图标下面"
     case .chevron where !chevron: "小箭头关着：从菜单栏打开的在指针旁边，别的在屏幕上方正中"
     case .chevron: "面板挂在小箭头下面"
     case .pointer: "面板开在指针旁边"

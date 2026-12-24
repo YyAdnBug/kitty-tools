@@ -2246,8 +2246,10 @@ import os
     var icon: NSRect?
     var anchor: NSPoint?
     switch MenuBarSections.panelSpot(
-      place, by: opener, chevron: chevronFrame(), pointer: pointer,
-      screen: NSScreen.containing(pointer)?.frame)
+      place, by: opener,
+      icon: MenuBarSections.panelAnchor(
+        chevron: chevronFrame(), kitty: kittyFrame(), lines: dividers.lineFrames),
+      pointer: pointer, screen: NSScreen.containing(pointer)?.frame)
     {
     case .below(let frame): icon = frame
     case .near(let point): anchor = point
