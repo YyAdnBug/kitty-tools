@@ -1427,7 +1427,7 @@ internal sealed partial class ShotHistoryWindow : Window
         var png = ShotHistory.ReadOutput(item.Id);
         if (png is null)
         {
-            NoticeHost.Show(T("原图不在了"), T("历史里的图被删掉了，这一条只剩记录"), NoticeTone.Warning);
+            NoticeHost.Show(T("这张图已经不在了"), T("历史里的原图被清掉了"), NoticeTone.Warning);
         }
 
         return png;
@@ -1438,7 +1438,7 @@ internal sealed partial class ShotHistoryWindow : Window
         // 原图在线程池上读（长截图几十 MB，复查 A5：原来在界面线程上同步读）；PNG 当场进剪贴板、DIB 晚点给（ScreenshotOutput.CopyPngAsync）
         if (await Task.Run(() => ShotHistory.ReadOutput(item.Id)) is not { } png)
         {
-            NoticeHost.Show(T("原图不在了"), T("历史里的图被删掉了，这一条只剩记录"), NoticeTone.Warning);
+            NoticeHost.Show(T("这张图已经不在了"), T("历史里的原图被清掉了"), NoticeTone.Warning);
             return;
         }
 
@@ -1454,7 +1454,7 @@ internal sealed partial class ShotHistoryWindow : Window
     {
         if (await Task.Run(() => ShotHistory.ReadOutput(item.Id)) is not { } png)
         {
-            NoticeHost.Show(T("原图不在了"), T("历史里的图被删掉了，这一条只剩记录"), NoticeTone.Warning);
+            NoticeHost.Show(T("这张图已经不在了"), T("历史里的原图被清掉了"), NoticeTone.Warning);
             return;
         }
 
@@ -1558,7 +1558,7 @@ internal sealed partial class ShotHistoryWindow : Window
     {
         if (ShotHistory.ReadImage(item.Id) is not { } png || await ImageCodec.PngToBgraAsync(png) is not { } image)
         {
-            NoticeHost.Show(T("原图不在了"), string.Empty, NoticeTone.Warning);
+            NoticeHost.Show(T("这张图已经不在了"), T("历史里的原图被清掉了"), NoticeTone.Warning);
             return;
         }
 

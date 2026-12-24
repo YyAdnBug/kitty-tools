@@ -247,6 +247,12 @@ internal sealed partial class ClipCardView : Grid
         AutomationProperties.SetName(this, $"{kind.Text}，{ClipRowView.TitleText(entry)}，{(hasNote ? entry.Note : Detail(entry))}，{ClipRowView.Relative(entry.CopiedAt)}{(entry.Favorite ? "，" + T("已收藏") : string.Empty)}");
         SetChecked(context.Multi ? false : null);
 
+        // 名字已经是整行合着念的一句：里面的字不再单独念一遍
+        foreach (var child in Children)
+        {
+            SpokenGroup.Silence(child);
+        }
+
         // 色带取色放在最后：同一个程序算过的平均色是同步给回来的，TintAsync 当场就走到 SetChecked，那时勾选圈、悬停层得已经建好
         // （0.6.0 真机：放在建勾选圈之前，第二次打开面板起每张有来源的卡都抛一次空引用）
         if (hasSource)
@@ -308,6 +314,7 @@ internal sealed partial class ClipCardView : Grid
     /// <summary>多选：null = 不在多选状态（勾选圈收起）。</summary>
     public void SetChecked(bool? isChecked)
     {
+        var fresh = isChecked == true && _checked != true;
         _checked = isChecked;
         _check.Visibility = isChecked is null ? Visibility.Collapsed : Visibility.Visible;
         _titles.Margin = new Thickness(isChecked is null ? 0 : 24, 0, 0, 0);
@@ -316,6 +323,11 @@ internal sealed partial class ClipCardView : Grid
         // 没勾的圈用色带上字的颜色（深色色带上是白的，mac ink）
         _check.BorderBrush = isChecked == true ? new SolidColorBrush(accent) : _ink;
         _check.Child.Visibility = isChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (fresh && XamlRoot is not null)
+        {
+            Motion.Grow((FrameworkElement)_check.Child, 0.6f);
+        }
+
         ApplyOverlay();
     }
 

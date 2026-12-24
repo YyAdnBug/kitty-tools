@@ -287,6 +287,8 @@ internal sealed partial class LongAnnotateWindow
         _window.AppWindow.MoveAndResize(place);
         Fit();
         PlaceBar();
+        // 栏从靠着图的那条边长出来（mac bar.grow）
+        SelectionOverlayWindow.GrowFrom(_bar, 0.94f, 0.5, below: Canvas.GetTop(_bar) + 20 > _box.Bottom, away: 8, delayMs: 40);
         Changed();
     }
 
@@ -530,7 +532,7 @@ internal sealed partial class LongAnnotateWindow
         _backdrop.Invalidate();
     }
 
-    /// <summary>当前工具的底块：在工具间滑过去；从无到有在那个工具上淡入，收起淡出（同截图遮罩）。</summary>
+    /// <summary>当前工具的底块：在工具间滑过去；从无到有在那个工具上从 0.6 倍长出来，收起缩回去淡掉（同截图遮罩）。</summary>
     private void MoveChip()
     {
         if (_chipTool == _tool)
@@ -542,7 +544,7 @@ internal sealed partial class LongAnnotateWindow
         _chipTool = _tool;
         if (_tool is not { } tool)
         {
-            Motion.Fade(_toolChip, 0f, MotionCurves.FadeOutSeconds);
+            Motion.ShrinkOut(_toolChip, 0.6f, () => { }, 0.5, Motion.KeyCap);
             return;
         }
 
@@ -551,7 +553,7 @@ internal sealed partial class LongAnnotateWindow
         if (previous is null)
         {
             Motion.SlideTo(_toolChip, x, 0, MotionCurve.Instant);
-            Motion.Appear(_toolChip);
+            Motion.Grow(_toolChip, 0.6f);
         }
         else
         {
@@ -586,7 +588,7 @@ internal sealed partial class LongAnnotateWindow
         _backdrop.Invalidate();
         if (!wasShown)
         {
-            Motion.FadeIn(_tray, MotionCurves.FadeInSeconds);
+            SelectionOverlayWindow.GrowFrom(_tray, 0.9f, Math.Clamp((center - x) / size.Width, 0, 1), below: y > top, away: 6, delayMs: 0);
         }
         else if (rebuilt)
         {

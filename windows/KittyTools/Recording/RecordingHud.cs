@@ -532,20 +532,12 @@ internal sealed partial class RecordingHud
 
     /// <summary>
     /// 一个声音图标（mac 录制 HUD 的只读声音图标）：录 = 强调色；不录 = 灰的带斜杠；中途断了 = 橙色带斜杠（斜杠 + 橙，不只靠颜色）。
-    /// 提示「录制中不能开关声音」，断了的写原因。录到一半换成带斜杠的那一下淡变（mac .replace）。
+    /// 提示「录制中不能开关声音」，断了的写原因。录到一半换成带斜杠的那一下弹出来（mac .replace）。
     /// </summary>
     private static void ShowSource(FontIcon icon, bool on, bool lost, string glyph, string offGlyph, string name, string? problem)
     {
         var shown = on && !lost ? glyph : offGlyph;
-        if (icon.Glyph != shown)
-        {
-            var first = string.IsNullOrEmpty(icon.Glyph);
-            icon.Glyph = shown;
-            if (!first)
-            {
-                Motion.FadeIn(icon, MotionCurves.CrossfadeSeconds);
-            }
-        }
+        Motion.SwapGlyph(icon, shown);
 
         icon.Foreground = new SolidColorBrush(lost ? HudParts.Caution : on ? Theme.Shot.Accent : HudParts.Faint);
         // 读屏名字同 mac「系统声音：开 / 关」，断了的「麦克风断开了，后面没有麦克风声音」

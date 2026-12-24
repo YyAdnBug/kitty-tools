@@ -330,8 +330,13 @@ internal static partial class ScreenshotOutput
         }
     }
 
-    public static Task<string?> SavePngAsAsync(Microsoft.UI.Windowing.AppWindow appWindow, byte[] png, double scale = 1)
-        => SavePngAsAsync(appWindow.Id, png, scale);
+    /// <summary>另存为，从自家的窗口里点的（钉图、截图历史）：不置顶的窗口借置顶的隐藏窗口当主人，关掉以后前台还给它（HiddenWindow.PickerOwner）。</summary>
+    public static async Task<string?> SavePngAsAsync(Microsoft.UI.Windowing.AppWindow appWindow, byte[] png, double scale = 1)
+    {
+        var path = await SavePngAsAsync(HiddenWindow.PickerOwner(appWindow.Id), png, scale);
+        HiddenWindow.AfterPicker(appWindow.Id);
+        return path;
+    }
 
     /// <summary>
     /// 另存为，盖着屏幕的窗口先收了的（框选、长截图、标注窗口；mac Shell/FilePanel）：对话框归看不见的消息窗口所有。它开在主人旁边，

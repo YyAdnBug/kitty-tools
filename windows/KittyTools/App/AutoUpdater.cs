@@ -627,12 +627,15 @@ internal static class AutoUpdater
         if (percent != _progressPercent)
         {
             _progressPercent = percent;
-            _queue?.TryEnqueue(ShowProgress);
+            _queue?.TryEnqueue(() => ShowProgress(step: true));
         }
     }
 
-    /// <summary>把进度写在提示上（mac showInstalling）：同一条原地改，下完了不带「取消」。后台下着的、关于页点的、已经叫停的不出。</summary>
-    private static void ShowProgress()
+    /// <summary>
+    /// 把进度写在提示上（mac showInstalling）：同一条原地改，下完了不带「取消」。后台下着的、关于页点的、已经叫停的不出。
+    /// step：下载走了一格，只动进度条（被 × 关掉的不再弹出来）；下完那一下照旧整条换，好去掉「取消」。
+    /// </summary>
+    private static void ShowProgress(bool step = false)
     {
         if (!IsBusy || _fromPage || _working is not { } found || _cancel is { IsCancellationRequested: true })
         {
@@ -646,6 +649,12 @@ internal static class AutoUpdater
             < 100 => T("已下载 {0}%", percent),
             _ => T("正在安装，装好会自动重新打开"),
         };
+        if (step && percent is >= 0 and < 100)
+        {
+            NoticeHost.UpdateProgress(ProgressTitle(found), detail, percent / 100.0);
+            return;
+        }
+
         NoticeHost.ShowProgress(ProgressTitle(found), detail, percent < 0 ? double.NaN : percent / 100.0,
             percent < 100 ? new[] { new NoticeAction(T("取消"), Cancel) } : Array.Empty<NoticeAction>());
     }

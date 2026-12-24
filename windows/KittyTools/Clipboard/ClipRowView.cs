@@ -185,6 +185,12 @@ internal sealed partial class ClipRowView : Grid
         AutomationProperties.SetName(this, $"{TitleText(entry)}，{(hasNote ? entry.Note : Trailing(entry))}");
         BackgroundTransition = HoverFade();
         ApplyBackground();
+
+        // 名字已经是整行合着念的一句：里面的字不再单独念一遍
+        foreach (var child in Children)
+        {
+            SpokenGroup.Silence(child);
+        }
     }
 
     private bool _keyHinted;
@@ -214,6 +220,7 @@ internal sealed partial class ClipRowView : Grid
     /// <summary>多选：null = 不在多选状态（勾选圈收起）。</summary>
     public void SetChecked(bool? isChecked)
     {
+        var fresh = isChecked == true && !_checked;
         _checked = isChecked == true;
         _multi = isChecked is not null;
         _check.Visibility = isChecked is null ? Visibility.Collapsed : Visibility.Visible;
@@ -221,6 +228,11 @@ internal sealed partial class ClipRowView : Grid
         _check.Background = new SolidColorBrush(_checked ? accent : Colors.Transparent);
         _check.BorderBrush = _checked ? new SolidColorBrush(accent) : Theme.SecondaryText();
         _check.Child.Visibility = _checked ? Visibility.Visible : Visibility.Collapsed;
+        if (fresh && XamlRoot is not null)
+        {
+            Motion.Grow((FrameworkElement)_check.Child, 0.6f);
+        }
+
         ApplyKeyHint();
         ApplyBackground();
     }

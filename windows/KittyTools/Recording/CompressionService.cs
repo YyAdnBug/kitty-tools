@@ -106,7 +106,7 @@ internal static class CompressionService
                     {
                         if (_running is not null)
                         {
-                            NoticeHost.ShowProgress(T("正在压缩…"), $"{percent}%", percent / 100.0, cancel);
+                            NoticeHost.UpdateProgress(T("正在压缩…"), $"{percent}%", percent / 100.0);
                         }
                     });
                 }

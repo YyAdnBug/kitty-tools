@@ -2488,11 +2488,10 @@ internal sealed partial class SelectionOverlayWindow : Window
                 {
                     var icon = mark(on);
                     button.Content = icon;
-                    // 换上的图淡进来（mac 符号的 .replace）；GIF 小标两态直接换（mac 同：画好的图没有过渡）
-                    // ponytail: 合上 calm 那块以后可以换成 Motion.SwapGlyph（从 0.6 弹出来），两种图（FontIcon、摄像头的 Path）要都认
-                    if (shown is not null && !Motion.Reduced && icon is FrameworkElement fresh and not Border)
+                    // 换上的图从 0.6 弹出来（mac 符号的 .replace，同 Motion.SwapGlyph；摄像头那颗是 Path）；GIF 小标两态直接换（mac 同：画好的图没有过渡）
+                    if (shown is not null && icon is FrameworkElement fresh and not Border)
                     {
-                        Motion.FadeIn(fresh, MotionCurves.CrossfadeSeconds);
+                        Motion.Grow(fresh, 0.6f);
                     }
 
                     shown = on;

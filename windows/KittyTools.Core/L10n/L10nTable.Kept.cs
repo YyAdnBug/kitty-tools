@@ -1,4 +1,4 @@
-// mac 0.10.6 之后删掉或改了说法、Windows 还在用的那几句的英文（PLAN-v47 重新从 mac 0.12.0 导表时留下的）。
+// mac 0.10.6 之后删掉或改了说法、Windows 还在用的那一句的英文（PLAN-v47 重新从 mac 0.12.0 导表时留下的）。
 // 哪一句在 Windows 上也不用了，就从这里删掉；一条都不剩时把文件和 Parts 里那一行一起删。
 namespace KittyTools.Core;
 
@@ -6,7 +6,6 @@ public static partial class L10nTable
 {
     public static (string Key, string En)[] Kept() =>
     [
-        ("在 GitHub 上新建一个问题（预填环境信息）", "Open a new issue on GitHub with your system info filled in"),
         ("等着下一条提醒；一条都没有时什么都不跑", "Waits for the next reminder; nothing runs when there are none"),
     ];
 }

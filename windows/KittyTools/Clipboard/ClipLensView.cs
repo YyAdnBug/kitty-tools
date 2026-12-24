@@ -334,7 +334,7 @@ internal static class ClipLensView
         }
 
         ClipboardService.Instance?.MarkOwnWrite();
-        icon.Glyph = Glyphs.Check;
+        Motion.SwapGlyph(icon, Glyphs.Check);
         icon.Foreground = new SolidColorBrush(Theme.Value(0x34C759, 0x30D158));
         ScreenReader.AnnounceSettled(source, () => T("已复制 {0}", value));
         var timer = source.DispatcherQueue.CreateTimer();
@@ -342,7 +342,7 @@ internal static class ClipLensView
         timer.IsRepeating = false;
         timer.Tick += (_, _) =>
         {
-            icon.Glyph = Glyphs.Copy;
+            Motion.SwapGlyph(icon, Glyphs.Copy);
             icon.Foreground = Theme.SecondaryText();
         };
         timer.Start();

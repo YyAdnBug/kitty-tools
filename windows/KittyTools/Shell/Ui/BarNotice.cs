@@ -51,6 +51,8 @@ internal static class BarNotice
                 },
             };
             row.Children.Add(badge);
+            // 出来时弹一下（mac .symbolEffect(.bounce)）
+            Motion.Grow(badge, 1.2f, fades: false);
         }
 
         row.Children.Add(new TextBlock

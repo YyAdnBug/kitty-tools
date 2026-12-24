@@ -127,6 +127,12 @@ internal sealed partial class LauncherRowView : Grid
         AutomationProperties.SetName(this, string.IsNullOrEmpty(context.Subtitle)
             ? $"{item.Title}，{context.KindName}"
             : $"{item.Title}，{context.Subtitle}，{context.KindName}");
+
+        // 名字已经是整行合着念的一句：里面的字不再单独念一遍
+        foreach (var child in Children)
+        {
+            SpokenGroup.Silence(child);
+        }
     }
 
     public LauncherItem Item { get; }

@@ -611,7 +611,7 @@ internal sealed partial class ClotheslineCard : Window
     {
         if (_keep.Content is FontIcon icon)
         {
-            icon.Glyph = _kept ? Glyphs.Pinned : Glyphs.Pin;
+            Motion.SwapGlyph(icon, _kept ? Glyphs.Pinned : Glyphs.Pin);
         }
 
         var title = ClotheslineLayout.Title(_kept ? ShelfCommand.Unkeep : ShelfCommand.Keep);

@@ -879,13 +879,15 @@ public sealed partial class ClipboardPanel : UserControl
         }
     }
 
+    /// <summary>「更新到 x」；这份程序原地换不了时是「到发布页下载 x」、悬停写原因（同启动器底栏 LauncherActions）。</summary>
     private Button UpdateHint(string version)
     {
+        var title = LauncherActions.UpdateTitle(version);
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        content.Children.Add(new FontIcon { Glyph = Glyphs.SaveToHistory /* Download，mac arrow.down.circle.fill */, FontSize = 12, Foreground = new SolidColorBrush(Theme.AccentTextColor) });
+        content.Children.Add(new FontIcon { Glyph = Glyphs.Download, FontSize = 12, Foreground = new SolidColorBrush(Theme.AccentTextColor) });
         content.Children.Add(new TextBlock
         {
-            Text = T("更新到 {0}", version),
+            Text = title,
             FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
             Foreground = new SolidColorBrush(Theme.AccentTextColor),
             VerticalAlignment = VerticalAlignment.Center,
@@ -898,15 +900,12 @@ public sealed partial class ClipboardPanel : UserControl
             BorderThickness = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, T("更新到 {0}", version));
-        ToolTipService.SetToolTip(button, T("有新版本：下载并安装 {0}，装好自动重新打开", version));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, title);
+        ToolTipService.SetToolTip(button, AutoUpdater.Obstacle ?? T("有新版本：下载并安装 {0}，装好自动重新打开", version));
         button.Click += (_, _) =>
         {
             CloseRequested?.Invoke();
-            if (!AutoUpdater.IsBusy)
-            {
-                _ = AutoUpdater.StartAsync();
-            }
+            LauncherActions.RunUpdate();
         };
         return button;
     }
@@ -920,6 +919,9 @@ public sealed partial class ClipboardPanel : UserControl
         VerticalAlignment = VerticalAlignment.Center,
     };
 
+    /// <summary>底栏上一次画的图钉是不是固定着。</summary>
+    private bool? _pinShown;
+
     /// <summary>齿轮（Ctrl+,）、图钉（Ctrl+P）。</summary>
     private void AddFooterIcons()
     {
@@ -931,6 +933,13 @@ public sealed partial class ClipboardPanel : UserControl
             _pinned ? T("取消固定") : T("固定面板"),
             _pinned ? T("取消固定（Ctrl+P）") : T("固定面板（Ctrl+P）"),
             () => PinRequested?.Invoke());
+        // 底栏整个重画，图钉是新的：刚换了样子的那一下弹出来（同 Motion.SwapGlyph）
+        if (_pinShown is { } was && was != _pinned)
+        {
+            Motion.Grow((FrameworkElement)pin.Content, 0.6f);
+        }
+
+        _pinShown = _pinned;
         // 固定着时图钉是强调色的字色、读屏念「已选中」（mac ClipBarControls：pin.fill + brandInk + isSelected）
         if (_pinned && pin.Content is FontIcon icon)
         {

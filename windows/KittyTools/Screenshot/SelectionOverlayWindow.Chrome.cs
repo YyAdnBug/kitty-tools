@@ -560,7 +560,7 @@ internal sealed partial class SelectionOverlayWindow
     }
 
     /// <summary>从顶边（below：挂在靠着的东西下面）或底边长出来，起点往那条边外面再偏 away。</summary>
-    private static void GrowFrom(FrameworkElement bar, float scale, double x, bool below, float away, int delayMs)
+    internal static void GrowFrom(FrameworkElement bar, float scale, double x, bool below, float away, int delayMs)
         => Motion.Grow(bar, scale, anchorX: x, anchorY: below ? 0 : 1, rise: below ? -away : away, delayMs: delayMs, spring: BarPop);
 
     /// <summary>松手 40 ms 后：工具栏从靠选区那条边、样式托盘从工具按钮那儿长出来。</summary>

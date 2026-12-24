@@ -86,17 +86,16 @@ internal static class HudParts
         Motion.PressScale(button, 0.90f, MotionCurves.FadeInSeconds);
     }
 
-    /// <summary>换图标钮的图形和颜色（⏸ ↔ ▶、✕ 上膛变危险色）；图形换了的淡入（mac .replace 过渡）。</summary>
+    /// <summary>换图标钮的图形和颜色（⏸ ↔ ▶、✕ 上膛变危险色）；图形换了的弹出来（mac .replace 过渡）。</summary>
     public static void SetIcon(Button button, string glyph, Color color)
     {
         if (button.Content is FontIcon icon)
         {
             if (icon.Glyph != glyph)
             {
-                icon.Glyph = glyph;
                 // ▶ 的重心偏左，换成它时整个往右挪 1（mac opticalOffset）；图标是居中的，只加左边距的话只挪一半
                 icon.Margin = glyph == Glyphs.Play ? new Thickness(1, 0, -1, 0) : new Thickness(0);
-                Motion.FadeIn(icon, MotionCurves.CrossfadeSeconds);
+                Motion.SwapGlyph(icon, glyph);
             }
 
             icon.Foreground = new SolidColorBrush(color);

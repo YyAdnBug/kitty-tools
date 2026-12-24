@@ -230,6 +230,14 @@ internal sealed class ShellRuntime
             LauncherCommandKeys.Run(command);
         };
         RegisterHotKeys();
+        // 给脚本录过快捷键、脚本还没读过（启动器还没打开过）：在后台读，读完把它们的键注册上
+        if (!ScriptLibrary.IsLoaded &&
+            SettingsService.Current.LauncherCommandHotKeys?.Keys.Any(id => id.StartsWith("script:", StringComparison.Ordinal)) == true)
+        {
+            ScriptLibrary.Changed += RegisterScriptKeys;
+            ScriptLibrary.Refresh();
+        }
+
         // 按应用停用快捷键（PLAN-v17）：前台一变按名单注销 / 注册
         HotKeyBlocker.Start();
         // 鼠标中键、侧键当快捷键（PLAN-v56）：设了才接
@@ -2292,6 +2300,13 @@ internal sealed class ShellRuntime
 
     private static string FeatureSignature()
         => string.Concat(Enum.GetValues<Feature>().Select(feature => Features.IsOn(feature) ? '1' : '0'));
+
+    /// <summary>脚本第一次读完。停着时（截图、录快捷键）Reregister 不动，恢复时一起注册。</summary>
+    private void RegisterScriptKeys()
+    {
+        ScriptLibrary.Changed -= RegisterScriptKeys;
+        HotKeys.Reregister();
+    }
 
     /// <summary>重注册全部热键，并记下这次用的绑定组合（用来判断下次保存要不要重注册）。</summary>
     private void RegisterHotKeys()

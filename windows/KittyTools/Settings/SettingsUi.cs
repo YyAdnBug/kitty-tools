@@ -782,7 +782,7 @@ internal static class SettingsUi
         => ((segmented as Border)?.Child as Panel)?.Children.OfType<ToggleButton>().FirstOrDefault(button => button.IsChecked == true)?.Focus(state);
 
     /// <summary>分段里一段的样子（macOS 26 起：选中是强调色填充、字是强调色上的字；没选中透明、指上去淡淡一层）。高对比度时是系统的高亮色。</summary>
-    private static void SegmentLook(ToggleButton button)
+    internal static void SegmentLook(ToggleButton button)
     {
         var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         var chosen = SettingsWindow.AccentFill();

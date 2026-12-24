@@ -692,13 +692,7 @@ internal sealed class NotesWindow : Window
             };
             if (!Theme.IsHighContrast)
             {
-                var fillBrush = SettingsWindow.AccentFill();
-                var ink = SettingsWindow.OnAccentInk();
-                foreach (var state in new[] { "Checked", "CheckedPointerOver", "CheckedPressed" })
-                {
-                    button.Resources["ToggleButtonBackground" + state] = fillBrush;
-                    button.Resources["ToggleButtonForeground" + state] = ink;
-                }
+                SettingsUi.SegmentLook(button);
             }
 
             Grid.SetColumn(button, index);

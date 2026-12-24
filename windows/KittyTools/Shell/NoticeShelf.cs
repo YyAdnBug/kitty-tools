@@ -475,7 +475,7 @@ internal sealed partial class NoticeHost
             tile.Leaving = true;
             tile.IsHitTestVisible = false;
             tile.Margin = new Thickness(0, 0, -(ShelfTile.TileWidth + _shelfTiles.Spacing), 0);
-            Motion.ShrinkOut(tile, 0.9f, () => children.Remove(tile));
+            Motion.ShrinkOut(tile, 0.9f, () => children.Remove(tile), anchorX: 0.5);
         }
 
         var at = 0;
@@ -493,12 +493,7 @@ internal sealed partial class NoticeHost
                 children.Insert(at, tile);
                 if (animated)
                 {
-                    Motion.SettleIn(tile);
-                    if (!Motion.Reduced)
-                    {
-                        Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(tile).Scale = new System.Numerics.Vector3(0.9f, 0.9f, 1);
-                        Motion.Zoom(tile, 1, MotionCurve.Settle);
-                    }
+                    Motion.Grow(tile, 0.9f, MotionCurve.Settle);
                 }
             }
             else if (children.IndexOf(tile) is var from && from != at)

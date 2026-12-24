@@ -106,7 +106,7 @@ internal static class GifService
                     if (percent != shownPercent && !cancel.IsCancellationRequested)
                     {
                         shownPercent = percent;
-                        NoticeHost.ShowProgress(T("正在转成 GIF…"), Detail(percent), Progress, action);
+                        NoticeHost.UpdateProgress(T("正在转成 GIF…"), Detail(percent), Progress);
                     }
                 }
 

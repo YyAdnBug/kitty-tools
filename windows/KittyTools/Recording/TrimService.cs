@@ -97,7 +97,7 @@ internal static class TrimService
                 {
                     if (!cancel.IsCancellationRequested && VideoJobs.IsBusy(source))
                     {
-                        NoticeHost.ShowProgress(T("正在修剪…"), $"{percent}%", percent / 100.0, action);
+                        NoticeHost.UpdateProgress(T("正在修剪…"), $"{percent}%", percent / 100.0);
                     }
                 });
             };

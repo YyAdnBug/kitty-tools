@@ -37,9 +37,6 @@ internal sealed class NoteCaptureWindow : Window
     private const double LineDip = 22;
     private const double MarginDip = 18;
 
-    /// <summary>离上一次改正文不到这么久算刚打过字（mac LauncherModel.typingGap 0.2 s）。</summary>
-    private const long TypingGapMs = 200;
-
     private readonly Grid _root;
     private readonly TextBox _title;
     private readonly TextBlock _targetTitle;
@@ -393,8 +390,7 @@ internal sealed class NoteCaptureWindow : Window
         // 变高走到一半时正文照样占够，贴图那一排从底栏后面露出来（不然输入框先被挤扁，光标那一行跟着滚走）
         _bodyRow.MinHeight = text;
         var height = 44 + text + 36 + (_images.Count + _storing > 0 ? StripRowDip : 0);
-        // PLAN-v57 交接：launch 块的 LauncherListLayout.IsTyping 合进来以后这一句换成它
-        if (snap || Motion.Reduced || Environment.TickCount64 - _typedAt < TypingGapMs)
+        if (snap || Motion.Reduced || LauncherListLayout.IsTyping(_typedAt, Environment.TickCount64))
         {
             _heightTimer.Stop();
             ApplyHeight(height);

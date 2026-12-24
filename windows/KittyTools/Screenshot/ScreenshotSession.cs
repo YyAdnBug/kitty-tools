@@ -241,7 +241,7 @@ internal sealed partial class ScreenshotSession
 
         if (ShotHistory.ReadImage(item.Id) is not { } png || await ImageCodec.PngToBgraAsync(png) is not { } image)
         {
-            NoticeHost.Show(T("原图不在了"), T("这一条只剩记录"), NoticeTone.Warning);
+            NoticeHost.Show(T("这张图已经不在了"), T("历史里的原图被清掉了"), NoticeTone.Warning);
             return;
         }
 

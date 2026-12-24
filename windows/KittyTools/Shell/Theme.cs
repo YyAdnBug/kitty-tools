@@ -44,15 +44,12 @@ internal static class Theme
                 return Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
             }
         }
-        public static readonly Color Dim = Color.FromArgb(115, 0, 0, 0);
         public static readonly Color HandleFill = Color.FromArgb(255, 255, 255, 255);
         public static readonly Color HudBackground = Color.FromArgb(255, 32, 32, 32);
         public static readonly Color HudBackgroundStrong = Color.FromArgb(235, 24, 24, 24);
         public static readonly Color HudText = Color.FromArgb(255, 255, 255, 255);
         public static readonly Color HudTextMuted = Color.FromArgb(230, 255, 255, 255);
         public static readonly Color HudTextFaint = Color.FromArgb(90, 255, 255, 255);
-        public static readonly Color LabelBackground = Color.FromArgb(225, 20, 20, 20);
-        public static readonly Color Outline = Color.FromArgb(255, 255, 255, 255);
         public static readonly Color Danger = Color.FromArgb(255, 235, 60, 60);
         public static readonly Color ToolbarSeparator = Color.FromArgb(60, 255, 255, 255);
 
@@ -72,7 +69,6 @@ internal static class Theme
 
         /// <summary>样式托盘选项分段的轨道（mac HUD.chipFill，white 0.08）和选中的那段（HUD.selectedFill，white 0.18）。</summary>
         public static readonly Color ChipFill = Color.FromArgb(20, 255, 255, 255);
-        public static readonly Color SelectedFill = Color.FromArgb(46, 255, 255, 255);
 
         /// <summary>
         /// mac 的 HUD 刻度（PLAN-v42 样式对齐，mac Style.swift HUD）：小件的底 #D11C1C1C（胶囊、圆钮、角标、尺寸胶囊、提示、放大镜信息卡），

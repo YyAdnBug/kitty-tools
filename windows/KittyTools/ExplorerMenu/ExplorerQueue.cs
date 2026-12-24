@@ -16,6 +16,7 @@ internal static class ExplorerQueue
         using var stop = new CancellationTokenSource();
         var started = Environment.TickCount64;
         var done = false;
+        var shown = false;
         var cancel = new NoticeAction(T("停止"), stop.Cancel);
         var progress = new Progress<(double Fraction, string Detail)>(value =>
         {
@@ -24,6 +25,13 @@ internal static class ExplorerQueue
                 return;
             }
 
+            if (shown)
+            {
+                NoticeHost.UpdateProgress(title, value.Detail, value.Fraction);
+                return;
+            }
+
+            shown = true;
             NoticeHost.ShowProgress(title, value.Detail, value.Fraction, cancel);
         });
         Action? report;
