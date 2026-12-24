@@ -5,9 +5,10 @@
 // 效果时照旧推够 24 点当场收（IslandHost）。数字是小样里定的。
 // 往下推着开（2026-12-10，用户：「往下推和点击展开的动画效果不对了，期望保持和向上推一致」）是同一套反着走：刘海上没开着
 // 东西时往下推，那一张 / 最要紧那个活动的卡片当场开出来、pull 从 1（还是开之前的鼓起 / 耳朵，pullRest）跟着手指往 0 走，
-// 形体从开之前的样子长开、内容跟着亮起来；松手推过一半或推得够快就落到开着的样子（settleOpen：同往上推没推够弹回来的那条
-// pop），不够就收回去（同往上推够了：从推到的样子接着缩）。点刘海、往下滑够 24 点开（openTop）也走 settleOpen——没有手指，
-// 就是推够了松手的那一下；不再先缩一下再弹（Alcove 那一缩只留给停在上面自动展开）
+// 形体从开之前的样子长开、内容跟着亮起来；松手推过一半或推得够快就落到开着的样子（settleOpen），不够就收回去（同往上推
+// 够了：从推到的样子接着缩）。点刘海、往下滑够 24 点开（openTop）也走 settleOpen——没有手指，就是推够了松手的那一下；
+// 不再先缩一下再弹（Alcove 那一缩只留给停在上面自动展开）。打开走 island、往上推没推够弹回来走 pop（2026-12-24 用户在
+// 四版里挑了最早那版的节奏：原来打开也走 pop，长到九成 143 ms，比最早的 195 ms 急）
 
 import AppKit
 import SwiftUI
@@ -55,7 +56,7 @@ extension Island {
       return false
     }
     pullSettle?.cancel()
-    isPullSettling = false
+    settling = nil
     pullRest = nil
     pullTravel = max(
       shapeFrame.height - IslandGeometry.tucked(notchWidth: width, notchHeight: height).height, 1)
@@ -77,7 +78,7 @@ extension Island {
     var instant = Transaction()
     instant.disablesAnimations = true
     withTransaction(instant) {
-      isPullSettling = false
+      settling = nil
       pullRest = rest
       pull = 1
       isPulling = true
@@ -118,7 +119,7 @@ extension Island {
     let commits = Self.pullCommits(pullProgress, speed: speed)
     if pullRest != nil {
       // 往下推：够了开好；不够收回去——推了几成留着，形体从现在的样子接着缩（同往上推够了），下次打开前清
-      if commits { return settleOpen() }
+      if commits { return settleOpen(.island) }
       dismiss()
       // 下拉时到了提醒或提示，dismiss 会直接换上它。只有真的收起才保留退场进度。
       if content != nil || isBoardOpen { resetPull() }
@@ -132,19 +133,19 @@ extension Island {
       if content != nil || isBoardOpen { withAnimation(Self.resize) { pull = 0 } }
       return
     }
-    settleOpen()
+    settleOpen(.pop)
   }
 
-  /// 带一点弹地落到开着的样子（pop）：往上推没推够弹回来、往下推够了松手、点刘海开。形体在 isPullSettling 的这半秒里
-  /// 走 pop（IslandView.curve），这时出场的内容也走 pop、按推了几成的那一套亮起来（IslandView.appear）
-  func settleOpen() {
+  /// 带一点弹地落到开着的样子：打开（点刘海、往下滑、往下推够了松手）走 island，往上推没推够弹回来走 pop。形体在 settling
+  /// 的这半秒里走这一条（IslandView.curve），这时出场的内容也走它、按推了几成的那一套亮起来（IslandView.appear）
+  func settleOpen(_ motion: Style.Motion) {
     pullSettle?.cancel()
-    isPullSettling = true
-    withAnimation(Style.Motion.pop.animation()) { pull = 0 }
+    settling = motion
+    withAnimation(motion.animation()) { pull = 0 }
     pullSettle = Task { [weak self] in
       try? await Task.sleep(for: .seconds(0.5))
       guard !Task.isCancelled else { return }
-      self?.isPullSettling = false
+      self?.settling = nil
     }
   }
 
@@ -152,7 +153,7 @@ extension Island {
   func resetPull() {
     pullSettle?.cancel()
     isPulling = false
-    isPullSettling = false
+    settling = nil
     pullArmed = false
     guard pull != 0 || pullRest != nil else { return }
     var instant = Transaction()

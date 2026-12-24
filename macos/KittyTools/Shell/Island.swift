@@ -135,8 +135,9 @@ import SwiftUI
   var pullRest: IslandGeometry?
   /// 正跟着手指推（形体、内容不带动画，1:1 跟）
   var isPulling = false
-  /// 正落到开着的样子（形体、内容走 pop，带一点弹）：往上推没推够弹回来、往下推够了松手、点刘海 / 往下滑开（settleOpen）
-  var isPullSettling = false
+  /// 正落到开着的样子，形体、内容走的是哪一条（settleOpen）：点刘海 / 往下滑开、往下推够了松手是 island，往上推没推够弹回来
+  /// 是 pop；nil = 没在落
+  var settling: Style.Motion?
   /// 形体这一刻的目标、没推时开着的形体有多高（IslandView 报）：往下推着开时从前者长出来、按后者算全程
   @ObservationIgnored var shapeTarget: IslandGeometry?
   @ObservationIgnored var openHeight: CGFloat = 0
@@ -630,7 +631,7 @@ import SwiftUI
     Style.reduceMotion ? Style.Curve.reduced : Style.Curve.islandBloom
   }
   /// 长开（提示那一行、耳朵、一瞥）：island 的时长、回弹 0.12（2026-12-09 设置焕新 B3：悬停、快捷键叫出来的没有手势的
-  /// 动量，0.22 显得晃；飞行卡片落地照旧 Style.Motion.island）。减弱动态效果时同别的曲线退成 0.2 s
+  /// 动量，0.22 显得晃；点刘海、往下滑 / 推开和飞行卡片落地是 Style.Motion.island）。减弱动态效果时同别的曲线退成 0.2 s
   static var grow: Animation? {
     Style.reduceMotion ? Style.Curve.reduced : Style.Curve.islandGrow
   }
@@ -1045,8 +1046,8 @@ import SwiftUI
   /// 展开（armHoverExpand），快捷键「打开刘海岛」照旧直接是那一张（键盘只管得了快捷动作）
   func openTop() {
     openFirst()
-    // 同往下推够了松手（Island+Pull）：形体、内容一起走 pop 长开，不先缩一下（2026-12-10 用户：点开、下滑要和推上去一致）
-    if case .notch = geometry, content != nil || isBoardOpen { settleOpen() }
+    // 同往下推够了松手（Island+Pull）：形体、内容一起走 island 长开，不先缩一下（2026-12-10 用户：点开、下滑要和推上去一致）
+    if case .notch = geometry, content != nil || isBoardOpen { settleOpen(.island) }
   }
 
   /// 打开最要紧的那个活动的卡片、没有活动就开那一张（openTop、往下推着开的 beginOpen 共用；怎么长开由它们定）

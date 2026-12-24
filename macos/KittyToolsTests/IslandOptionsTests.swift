@@ -122,7 +122,7 @@ import Testing
 
   /// 往下推着开：刘海屏上没开着东西才跟（开着那一张 / 卡片时照旧是轮到下一个）；当场开出来、还是开之前的样子，跟着手指
   /// 往开好走（1:1 到一半），推过一半给触感；松手没推够收回去，推够了带一点弹地落到开着的样子。点刘海开同样是落到开着的
-  /// 样子（不先缩一下），下一次打开前清掉「从哪长出来」
+  /// 样子（不先缩一下），下一次打开前清掉「从哪长出来」。打开走 island、往上推没推够弹回来走 pop（2026-12-24 用户挑的）
   @Test func openPullFollowsFingersDown() {
     let notch = Island.Geometry.notch(width: 212, height: 37.5)
     #expect(!Island(showing: nil, geometry: .capsule(menuBar: 24)).beginOpen())
@@ -150,9 +150,15 @@ import Testing
     #expect(island.beginOpen())
     island.pull(to: 150)
     island.releasePull(speed: 0)
-    #expect(island.isBoardOpen && island.pull == 0 && island.isPullSettling && !island.isPulling)
-    // 往上推收起时朝缩进刘海的样子缩，不是朝开之前的样子
+    #expect(island.isBoardOpen && !island.isPulling && island.pull == 0)
+    #expect(island.settling == .island)
+    // 往上推一小半松手：弹回来，还是 pop
     island.shapeFrame = CGRect(x: 0, y: 0, width: 420, height: 242.5)
+    #expect(island.beginPull())
+    island.pull(to: 30)
+    island.releasePull(speed: 0)
+    #expect(island.isBoardOpen && island.pull == 0 && island.settling == .pop)
+    // 往上推收起时朝缩进刘海的样子缩，不是朝开之前的样子
     #expect(island.beginPull() && island.pullRest == nil)
     island.pull(to: 200)
     island.releasePull(speed: 0)
@@ -160,8 +166,8 @@ import Testing
 
     // 点刘海开（openTop）：直接是落到开着的样子，不跟手
     island.openTop()
-    #expect(island.isBoardOpen && island.isPullSettling && !island.isPulling && island.pull == 0)
-    #expect(island.pullRest == nil)
+    #expect(island.isBoardOpen && !island.isPulling && island.pull == 0)
+    #expect(island.settling == .island && island.pullRest == nil)
   }
 
   /// 打开时内容不许横着滑进来（2026-12-24 用户：「感觉最开始那个比现在右侧滑入丝滑点」；0.11.0 起 PullFade 那一层
