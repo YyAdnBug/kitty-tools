@@ -11,7 +11,7 @@
 // 减弱动态效果时都不动。刘海岛出「进行中」就呼吸、出「成功」就弹（Island.onToneChange），截图飞行卡片落地也弹。
 // 菜单每次打开前重建（快捷键、钉图状态会变），用 sectionHeader 分 剪贴板与启动器 / 翻译 / 截图与录制 三节（N15，AppDelegate 按
 // HotKeyAction.sections 填，和快捷键页同名同序），菜单项左侧是家族色符号，没设快捷键的右边留空。
-// 不对应全局热键的项（暂停记录、复制即译、钉图、设置、关于、检查更新、退出）是 MenuExtra，启动器的内置动作读同一份。
+// 不对应全局热键的项（暂停记录、复制即译、设置、关于、检查更新、退出）是 MenuExtra，启动器的内置动作读同一份。
 // 图标默认是角色「探头」的剪影（资源 StatusIcon，22 × 16 pt 模板图，由 macos/brand-icons.swift 生成）；设置 › 通用 › 菜单栏可换成
 // 彩色（App 图标的主体 ColorIcon16）或隐藏（第 9 批 M1 M2；2026-12-08 删过单色、只留彩色，没发布，12-12 用户「默认还是灰色，
 // 有的用户不习惯彩色」恢复），偏好一变立刻跟着变。隐藏只是 isVisible = false，动效照常调、看不见而已；
@@ -679,8 +679,6 @@ enum MenuExtra: String, CaseIterable {
   /// 第七轮体检 U6：下一次复制不记
   case skipNextCopy = "skip-next-copy"
   case copyToTranslate
-  case pinsToggle = "pins-toggle"
-  case pinsClose = "pins-close"
   /// 第七轮体检 N9：排着粘贴队列时
   case stopPasteQueue = "stop-paste-queue"
   /// 日志两项（2026-12-14 日志方案 C1）：只在启动器里（菜单栏菜单不加：右键菜单瘦身），设置 › 关于 也有；
@@ -692,23 +690,18 @@ enum MenuExtra: String, CaseIterable {
     switch self {
     case .pauseClipboard, .skipNextCopy, .stopPasteQueue: .clipboard
     case .copyToTranslate: .selectionTranslate
-    case .pinsToggle, .pinsClose: .screenshot
     case .settings, .shortcuts, .about, .updates, .quit, .logs, .diagnostics: nil
     }
   }
 
-  /// 菜单里的标题（打开窗口的按菜单习惯带「…」，启动器里去掉）；pinsHidden：钉图藏着时写「显示全部钉图」
-  func title(pinsHidden: Bool = false) -> String {
-    String(localized: titleResource(pinsHidden: pinsHidden))
-  }
+  /// 菜单里的标题（打开窗口的按菜单习惯带「…」，启动器里去掉）
+  var title: String { String(localized: titleResource) }
 
-  func titleResource(pinsHidden: Bool = false) -> LocalizedStringResource {
+  var titleResource: LocalizedStringResource {
     switch self {
     case .pauseClipboard: "暂停记录剪贴板"
     case .skipNextCopy: "忽略下一次复制"
     case .copyToTranslate: "复制即译"
-    case .pinsToggle: pinsHidden ? "显示全部钉图" : "隐藏全部钉图"
-    case .pinsClose: "关闭全部钉图"
     case .stopPasteQueue: "停止粘贴队列"
     case .settings: "设置…"
     case .shortcuts: "快捷键速查表"
@@ -726,8 +719,6 @@ enum MenuExtra: String, CaseIterable {
     case .pauseClipboard: "Pause Clipboard Recording"
     case .skipNextCopy: "Ignore Next Copy Skip"
     case .copyToTranslate: "Copy to Translate"
-    case .pinsToggle: "Show Hide Pins"
-    case .pinsClose: "Close Pins"
     case .stopPasteQueue: "Stop Paste Queue"
     case .settings: "Settings Preferences"
     case .shortcuts: "Keyboard Shortcuts"
@@ -744,8 +735,6 @@ enum MenuExtra: String, CaseIterable {
     case .pauseClipboard: "pause.circle"
     case .skipNextCopy: "eye.slash"
     case .copyToTranslate: "doc.on.doc"
-    case .pinsToggle: "pin"
-    case .pinsClose: "pin.slash"
     case .stopPasteQueue: "stop.circle"
     case .settings: "gearshape"
     case .shortcuts: "keyboard"
@@ -757,13 +746,12 @@ enum MenuExtra: String, CaseIterable {
     }
   }
 
-  /// 家族色跟着所在那一节（暂停记录算剪贴板、复制即译算翻译、钉图算截图），最后一节是通用灰
+  /// 家族色跟着所在那一节（暂停记录算剪贴板、复制即译算翻译），最后一节是通用灰
   var color: Color { section?.color ?? Style.Family.general }
 
-  /// 这时候有没有这一项：钉图两项要有钉图，检查更新要正式版，「忽略下一次复制」在暂停着时没有意义，「停止粘贴队列」要排着
+  /// 这时候有没有这一项：检查更新要正式版，「忽略下一次复制」在暂停着时没有意义，「停止粘贴队列」要排着
   func isAvailable(_ state: LauncherItem.ActionState) -> Bool {
     switch self {
-    case .pinsToggle, .pinsClose: state.pinsHidden != nil
     case .stopPasteQueue: state.pasteQueue != nil
     case .skipNextCopy: !state.recordingPaused
     case .updates: state.checksUpdates

@@ -161,6 +161,10 @@ struct SettingsIndexTests {
       #expect(SettingsItem.generalDockIcon.rank(words) != nil, "\(words)")
     }
     #expect(SettingsItem.generalDockIcon.place == .page)
+    // 2026-12-24 用户「一键快捷键取消所有钉图」：落到快捷键页「关闭全部钉图」那一行
+    for words in ["取消钉图", "取消所有钉图", "关闭钉图", "关闭所有钉图", "一键关闭钉图", "close pins"] {
+      #expect(hits(words).first == .hotkeysPinsClose, "\(words)")
+    }
     // 不是设置的一行，落到页上：录成 GIF 在录制页、关掉刘海岛在刘海岛页（没添加时在插件页）
     #expect(SettingsPage.matching("GIF", hidden: []).contains(.record))
     #expect(SettingsPage.matching("关闭刘海", hidden: []).contains(.island))
@@ -200,6 +204,8 @@ struct SettingsIndexTests {
       .menuBarTidyEngine,
       // 「快捷键 ›」那一行的标题在共用零件 HotKeysLink 里（页名 SettingsPage.hotkeys）
       .windowLayoutHotKeys,
+      // 快捷键页全局动作那一行的标题是动作名
+      .hotkeysPinsClose,
     ]
     for item in SettingsItem.allCases where !skipped.contains(item) {
       let title = "\"" + item.info.title.key + "\""

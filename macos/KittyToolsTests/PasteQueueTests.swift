@@ -117,9 +117,9 @@ struct PasteQueueTests {
   /// 「粘贴下一条」归剪贴板、不设默认键、追加在枚举末尾（注册 id 是下标；2026-12-14 窗口切换器的两项又接在它后面），快捷键页
   /// 紧跟剪贴板；菜单栏、启动器只在排着时列，主界面不摆
   @Test func pasteNextAction() throws {
-    // 2026-12-19 窗口布局的十九个又接在最后
+    // 2026-12-19 窗口布局的十九个、2026-12-24 钉图的两项又接在最后
     #expect(
-      HotKeyAction.allCases.dropLast(HotKeyAction.windowLayoutActions.count).suffix(3).first
+      HotKeyAction.allCases.dropLast(HotKeyAction.windowLayoutActions.count + 2).suffix(3).first
         == .pasteNext)
     #expect(
       HotKeyAction.pasteNext.feature == .clipboard && HotKeyAction.pasteNext.defaultHotKey == nil)

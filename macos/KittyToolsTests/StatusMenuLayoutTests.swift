@@ -37,6 +37,8 @@ struct StatusMenuLayoutTests {
     #expect(shots?.actions.first == .screenshot && shots?.extras == [])
     // 暂停 / 继续录制只在录着时列
     #expect(shots?.actions.contains(.recordPause) == false)
+    // 没有钉图：两项钉图哪里都不列
+    #expect(shots?.actions.contains(.pinsClose) == false && !list.contains(.action(.pinsClose)))
     // 快速记一条、新建、全部便签、屏幕边缘那叠，和产品体检第 6 批的「记下选中的字」
     #expect(submenu(list, "便签")?.actions.count == 5)
     #expect(submenu(list, "剪贴板与启动器") == nil)
@@ -61,12 +63,12 @@ struct StatusMenuLayoutTests {
     #expect(list.count <= 26)
   }
 
-  /// 录着屏、有钉图：停止和暂停、两项钉图放最上面（钉图不再在截图那一节里）
+  /// 录着屏、有钉图：停止和暂停、两项钉图放最上面（截图那一节里也有）
   @Test func liveThingsFirst() {
     let list = entries(all, recording: .screenRecord, pins: false)
     #expect(
       Array(list.prefix(5)) == [
-        .action(.screenRecord), .action(.recordPause), .extra(.pinsToggle), .extra(.pinsClose),
+        .action(.screenRecord), .action(.recordPause), .action(.pinsToggle), .action(.pinsClose),
         .separator,
       ])
     #expect(submenu(list, "截图与录制")?.actions.contains(.recordPause) == true)

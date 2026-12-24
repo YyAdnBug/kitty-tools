@@ -1,0 +1,109 @@
+// 「关闭全部钉图」之后岛上「撤销」原样放回、「隐藏 / 显示全部钉图」（2026-12-24 用户：一键快捷键取消所有钉图）。
+// 钉图摆在屏外、从不 makeKey，不读写偏好，不起真的热键。
+
+import AppKit
+import Testing
+
+@testable import KittyTools
+
+@MainActor @Suite(.serialized)
+struct PinCloseTests {
+  private static let image: CGImage = {
+    let context = CGContext(
+      data: nil, width: 400, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
+      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    return context.makeImage()!
+  }()
+
+  /// 屏外并排叠着的几张
+  private func pinned(_ count: Int) -> PinBoard {
+    let board = PinBoard()
+    for index in 0..<count {
+      board.pin(
+        Self.image,
+        frame: CGRect(x: -20000 + 30 * index, y: -20000, width: 200 + 20 * index, height: 100))
+    }
+    for panel in board.panels { panel.finishPopIn() }  // 屏外的窗口 display link 不走
+    return board
+  }
+
+  /// 等淡入淡出走到 done：按轮数等，不按墙钟（全量测试时主线程排得很满，一轮就能过去一分钟）
+  private func settle(_ done: () -> Bool = { false }, rounds: Int = 500) async throws {
+    for _ in 0..<rounds where !done() { try await Task.sleep(for: .milliseconds(20)) }
+  }
+
+  private func shown(_ panel: PinPanel) -> Bool { abs(panel.alphaValue - panel.opacity) < 0.01 }
+
+  /// 关完再撤销：还是那几扇窗口，位置、大小、透明度、谁压着谁都照旧，圆钮收着、长截图让开的样子去掉了
+  @Test func undoBringsBackTheSamePins() async throws {
+    let board = pinned(3)
+    defer { board.closeAll() }
+    let panels = board.panels
+    let frames = panels.map(\.frame)
+    panels[1].opacity = 0.4
+    // 点过最早那张：它到了最上面
+    panels[0].orderFrontRegardless()
+    let closed = board.closeAll()
+    #expect(board.panels.isEmpty && !board.isHidden)
+    #expect(board.closed === closed && closed.panels.count == 3)
+    try await settle { panels.allSatisfy { !$0.isVisible } }
+    #expect(panels.allSatisfy { !$0.isVisible })
+
+    board.restore(closed)
+    try await settle { panels.allSatisfy(shown) }
+    #expect(board.panels == [panels[1], panels[2], panels[0]], "从后到前")
+    #expect(panels.map(\.frame) == frames)
+    #expect(panels.allSatisfy { $0.isVisible && !$0.ignoresMouseEvents })
+    #expect(panels.allSatisfy(shown) && panels.map(\.opacity) == [1, 0.4, 1])
+    let front = try #require(NSWindow.windowNumbers(options: .allSpaces)).map(\.intValue)
+    let ours = front.filter { number in panels.contains { $0.windowNumber == number } }
+    #expect(ours == [panels[0], panels[2], panels[1]].map(\.windowNumber), "从前到后")
+    for panel in panels {
+      let view = try #require(panel.contentView)
+      #expect(view.layer?.animation(forKey: "close") == nil)
+      let shown = view.subviews.filter { !($0 is HUDBar) && !$0.isHidden }
+      #expect(shown.isEmpty)
+    }
+  }
+
+  /// 淡出还没走完就按了撤销：那次淡出收尾时不把刚放回的又收掉
+  @Test func undoWhileStillFading() async throws {
+    let board = pinned(1)
+    defer { board.closeAll() }
+    let panel = board.panels[0]
+    board.restore(board.closeAll())
+    try await settle { shown(panel) }
+    try await settle(rounds: 25)  // 那次淡出的收尾可能晚一点到
+    #expect(panel.isVisible && shown(panel) && board.panels == [panel])
+  }
+
+  /// 藏着时关掉、长截图让开时关掉：撤销都露出来、照原来的透明度、接鼠标；这时又钉了别的也留着
+  @Test func undoFromHiddenOrSuspended() async throws {
+    let board = pinned(2)
+    defer { board.closeAll() }
+    let panels = board.panels
+    panels[0].suspend()
+    board.toggleHidden()
+    #expect(board.isHidden && panels.allSatisfy { !$0.isVisible })
+    let closed = board.closeAll()
+    #expect(!board.isHidden && closed.panels.count == 2)
+    board.pin(Self.image, frame: CGRect(x: -20000, y: -19000, width: 200, height: 100))
+    board.restore(closed)
+    try await settle { panels.allSatisfy(shown) }
+    #expect(board.panels.count == 3 && board.panels.allSatisfy(\.isVisible))
+    #expect(!panels[0].isSuspended && !panels[0].ignoresMouseEvents)
+    #expect(panels.allSatisfy(shown))
+  }
+
+  /// 没有钉图时按隐藏不会记成「藏着」；岛上的按钮放掉之后，关掉的那一批跟着放掉
+  @Test func emptyBoardAndRelease() async throws {
+    let board = PinBoard()
+    board.toggleHidden()
+    #expect(!board.isHidden)
+    var closed: PinBoard.Closed? = board.closeAll()
+    #expect(closed != nil && board.closed === closed)
+    closed = nil
+    #expect(board.closed == nil)
+  }
+}

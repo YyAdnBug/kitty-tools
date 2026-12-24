@@ -576,7 +576,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   var annotateOverlay: AnnotateOverlay?
   /// 截图历史窗口（菜单栏 / 启动器打开，关掉就放掉）
   var shotHistoryWindow: ShotHistoryWindow?
-  /// 钉图（菜单栏显示「隐藏 / 关闭全部钉图」）
+  /// 钉图（「隐藏 / 关闭全部钉图」在 AppDelegate+Entry）
   lazy var pins: PinBoard = {
     let board = PinBoard()
     // 钉图不变、不飞卡片：拷贝、存好了都用刘海说（体检 C9：⌘S 快速保存，同截图；识字 / 翻译同截图工具栏，D17）

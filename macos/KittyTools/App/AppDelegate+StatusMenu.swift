@@ -183,7 +183,7 @@ extension AppDelegate {
     }
     func addExtra(_ extra: MenuExtra, to menu: NSMenu) {
       let item = menu.addAction(
-        extra.titleResource(pinsHidden: state.pinsHidden == true), symbol: extra.symbol,
+        extra.titleResource, symbol: extra.symbol,
         color: NSColor(extra.color), key: extra == .settings ? "," : extra == .quit ? "q" : ""
       ) { [unowned self] in run(extra) }
       if let on = extra.isOn(state) { item.state = on ? .on : .off }

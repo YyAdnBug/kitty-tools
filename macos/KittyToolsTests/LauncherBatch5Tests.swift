@@ -297,10 +297,11 @@ struct LauncherBatch5Tests {
         "quit",
       ])
     // 状态屏不是一条：每个状态一条（StatusScreenTests.entries）；暂停 / 继续录制只在录着时列（下面），粘贴下一条只在排着粘贴队列时列
-    // （PasteQueueTests.pasteNextAction）；窗口切换器的两项一直不列（2026-12-14，WindowSwitcherTests）
+    // （PasteQueueTests.pasteNextAction）；窗口切换器的两项一直不列（2026-12-14，WindowSwitcherTests）；钉图两项只在有钉图时列（下面）
     for action in HotKeyAction.allCases
     where ![
       .launcher, .statusScreen, .recordPause, .pasteNext, .windowSwitcher, .windowSwitcherApp,
+      .pinsToggle, .pinsClose,
     ].contains(action) {
       let item = plain.first { $0.hotKeyAction == action }
       #expect(item?.title == action.title && item?.symbol == action.symbol, "\(action)")
@@ -328,6 +329,12 @@ struct LauncherBatch5Tests {
           "ocr", "screenRecord", "audioRecord", "pinClipboard", "shotHistory", "clothesline",
           "pins-toggle", "pins-close",
         ])
+    // 搜用户的说法找得到「关闭全部钉图」
+    let pinsClose = busy.first { $0.hotKeyAction == .pinsClose }!
+    #expect(
+      ["取消钉图", "关闭钉图", "取消所有钉图", "unpin"].allSatisfy {
+        LauncherMatch.score($0, item: pinsClose) > 0
+      })
     let pinClipboard = plain.first { $0.target == "pinClipboard" }!
     #expect(
       ["钉图", "pin", "dingzhu"].allSatisfy { LauncherMatch.score($0, item: pinClipboard) > 0 })

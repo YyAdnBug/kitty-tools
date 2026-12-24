@@ -66,8 +66,13 @@ struct HomeTests {
     #expect(tiles.first { $0.target == .action(.screenRecord) }?.title == "停止录屏")
     // 钉图两项（动作）接在截图那一节末尾
     let shot = Home.sections(state: state, keys: [:])[2].tiles
-    #expect(shot.suffix(2).map(\.target) == [.extra(.pinsToggle), .extra(.pinsClose)])
+    #expect(shot.suffix(2).map(\.target) == [.action(.pinsToggle), .action(.pinsClose)])
     #expect(shot.suffix(2).first?.title == "显示全部钉图")
+    // 有钉图时才出现：右键没有「从主界面隐藏」
+    #expect(shot.suffix(2).allSatisfy { !$0.canHide } && shot[0].canHide)
+    state.pinsHidden = nil
+    let without = Home.sections(state: state, keys: [:])[2].tiles.map(\.id)
+    #expect(without == shot.dropLast(2).map(\.id))
     // 设置、关于、检查更新、退出不是格子（底栏 / 右键菜单里）
     #expect(!tiles.contains { $0.target == .extra(.settings) || $0.target == .extra(.quit) })
   }
@@ -372,7 +377,8 @@ struct HomeTests {
       })
     // 暂停 / 继续录制只在录着时出现，这里也列（能先藏掉）；钉图那两项不列
     #expect(tiles.contains { $0.id == HotKeyAction.recordPause.rawValue })
-    #expect(!tiles.contains { if case .extra = $0.target { true } else { false } })
+    #expect(!tiles.contains { !$0.canHide })
+    #expect(!tiles.contains { $0.id == HotKeyAction.pinsClose.rawValue })
     // 不分组时整片一起排
     let flat = Home.ordered(groups, order: ["island"], grouped: false)
     #expect(flat.count == 1 && flat[0].tiles.first?.id == "island")
@@ -397,7 +403,7 @@ struct HomeTests {
       state: state, keys: [:], layout: Home.Layout(order: order, grouped: false))[
         0
       ].tiles.map(\.id)
-    let pins = flat.firstIndex(of: "extra." + MenuExtra.pinsToggle.rawValue)
+    let pins = flat.firstIndex(of: HotKeyAction.pinsToggle.rawValue)
     let clothesline = flat.firstIndex(of: HotKeyAction.clothesline.rawValue)
     #expect(pins != nil && clothesline != nil && pins! == clothesline! + 1)
   }
