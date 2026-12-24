@@ -62,7 +62,7 @@ import AppKit
     .sorted { $0.frame.minX < $1.frame.minX }
   }
 
-  /// 单查时直接传窗口号。把 NSNumber 数组交给 CGWindowListCreateDescriptionFromArray 会查不到窗口（#97）。
+  /// 按窗口号单查一扇。只回系统标成在屏上的：屏外、刘海后面的查不到（27.3 实测 98 扇不在屏上的一扇都没回），要它们走 statusInfo。
   static func windowInfo(_ id: CGWindowID) -> [String: Any]? {
     guard
       id != kCGNullWindowID,

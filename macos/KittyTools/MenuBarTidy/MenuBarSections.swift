@@ -1203,10 +1203,11 @@ nonisolated enum MenuBarSections {
       var window = self
       window.onScreen = onScreen && strip.contains(center)
       if !window.onScreen {
-        // 刘海只盖住几列像素时，系统也可能把整扇图标窗口标成屏外。
+        // 刘海只盖住几列像素时，系统也可能把整扇图标窗口标成屏外；整扇都挤到刘海左边、放不下的也一样。
         // 它仍可作为移动源。保留 onScreen = false，不能在这里直接点它。
         let obscured =
-          !onScreen && strip.contains(center) && notches.contains { $0.intersects(frame) }
+          !onScreen && strip.contains(center)
+          && notches.contains { $0.intersects(strip) && frame.minX < $0.maxX }
         guard includingOffscreen,
           divider || obscured || !displays.contains(where: { $0.contains(center) })
         else { return nil }
