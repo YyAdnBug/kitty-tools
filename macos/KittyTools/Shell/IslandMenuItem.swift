@@ -66,7 +66,7 @@ import AppKit
   }
 
   private func makeItem() -> NSStatusItem {
-    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    let item = MenuBarTidy.rightmostItem(named: "kitty.island")
     if let button = item.button {
       button.imagePosition = .imageLeading
       button.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)

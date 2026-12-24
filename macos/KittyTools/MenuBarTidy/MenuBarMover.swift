@@ -12,7 +12,7 @@
 //   15 只用屏幕外。
 // - 按下、抬起各等它的窗口挪一下（26 上隔着控制中心，50 ms 不够；头一趟最多 250 ms，忙着的 App 答得慢，一趟比一趟多等，最多
 //   700 ms；动了就走），松手后等邻居滑完再认落没落对（MenuBarSections.Landing）：26 上让位要滑约半秒，原来 200 ms 就认，放对了也
-//   当没成、又拖走，来回五趟最后报「挪不动」（2026-12-22 用户 26.7.4 的录屏逐帧量的）。不成重来，最多 5 次、4 秒，中间对它
+//   当没成、又拖走，来回五趟最后报「挪不动」（2026-12-22 用户 26.7.4 的录屏逐帧量的）。不成重来，最多 5 次、4 秒，15 上中间对它
 //   ⌘-点一下叫醒（照 Ice）。26 上试了三趟它一步都没动过的就停（系统不让挪的，再试只是多藏几秒指针；Thaw #1312、#1313 同样早停）。
 //   挪之前等修饰键、鼠标键松开，发事件的时候藏指针、发完放回原处。要辅助功能授权（插件本来就要）。
 
@@ -128,7 +128,8 @@ import AppKit
     for attempt in 0..<5 where attempt == 0 || ContinuousClock.now < deadline {
       guard inputReleased, !Task.isCancelled, current(item) != nil else { return false }
       let sent = await hidingPointer {
-        if attempt > 0 { await wake(item) }
+        // 26 起窗口归控制中心，叫不着那个 App：这一下 ⌘-点会被当成真的点开它（2026-12-24 用户录屏，挪不动时弹窗自己开了又关）
+        if attempt > 0, #unavailable(macOS 26) { await wake(item) }
         guard inputReleased, !Task.isCancelled, let current = current(neighbor) else {
           return false
         }
@@ -208,7 +209,8 @@ import AppKit
     let target = edge(neighbor.frame)
     let press =
       switch pressing {
-      case .offscreen: CGPoint(x: 20_000, y: 20_000)
+      // 系统把真指针夹到屏幕边上：落在右边中间，别落在右下角碰到触发角（Thaw #1348、#1938）
+      case .offscreen: CGPoint(x: 20_000, y: CGDisplayBounds(CGMainDisplayID()).midY)
       case .target: target
       case .item: CGPoint(x: start.midX, y: start.midY)
       }
@@ -237,10 +239,10 @@ import AppKit
     {
       return
     }
-    // 没成：在它自己那儿抬起，别让一次拖挂着。它的窗口这会儿没了也照样抬：不抬的话，用户下一次点会变成这次拖的结尾
-    let here = frame(of: item.id) ?? start
+    // 没成：回它原来那儿抬起，别让一次拖挂着。它的窗口这会儿没了也照样抬：不抬的话，用户下一次点会变成这次拖的结尾。抬在它右沿
+    // 外面一点：还拖着的话正好放回原处，没拖起来的也不算点了它（点了弹窗就开出来）。按住时它自己报的位置不准，用按下之前的
     event(
-      .leftMouseUp, at: CGPoint(x: here.midX, y: here.midY), window: item.id, pid: item.pid,
+      .leftMouseUp, at: CGPoint(x: start.maxX + 1, y: start.midY), window: item.id, pid: item.pid,
       command: false, source: source)?.post(tap: .cgSessionEventTap)
   }
 
@@ -258,6 +260,14 @@ import AppKit
     }
   }
 
+  /// 拖着时它浮到哪一层记一笔（帘子要比它高，MenuBarCurtain；本机 27 上量不了）
+  private static func noteLayer(_ id: CGWindowID) {
+    let layer = windowInfo(id)?[kCGWindowLayer as String] as? Int
+    if let layer, layer != Int(CGWindowLevelForKey(.statusWindow)) {
+      Log.menuBarTidy.info("拖着的图标在第 \(layer) 层")
+    }
+  }
+
   /// 等那扇窗口的框变一下；读不到框的（窗口一时不在）当它动了
   private static func moved(_ id: CGWindowID, from start: CGRect, within patience: Duration) async
     -> Bool
@@ -265,7 +275,10 @@ import AppKit
     let deadline = ContinuousClock.now + patience
     while ContinuousClock.now < deadline {
       guard let now = frame(of: id) else { return true }
-      if now != start { return true }
+      if now != start {
+        noteLayer(id)
+        return true
+      }
       try? await Task.sleep(for: .milliseconds(5))
     }
     return false

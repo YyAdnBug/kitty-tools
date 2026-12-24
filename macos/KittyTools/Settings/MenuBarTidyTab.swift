@@ -23,6 +23,8 @@ struct MenuBarTidyTab: View {
   var legacy: Bool?
   /// 截图自检摆刘海（辅助功能的坐标）；nil = 读这台的屏幕
   var notches: [CGRect]?
+  /// 截图自检摆 27 上被系统收进「«」的；nil = MenuBarTidy 读到的
+  var overflowed: Set<String>?
   /// 截图自检直接画「高级…」表单（sheet 画不进屏外截图）；advancedHeight：把表单拉高、一张拍全
   var drawsAdvanced = false
   var advancedHeight: CGFloat?
@@ -46,6 +48,7 @@ struct MenuBarTidyTab: View {
   @AppStorage(Prefs.menuBarTidyNewApps) private var newApps = MenuBarSections.NewApps.shown.rawValue
   @AppStorage(Prefs.menuBarTidyRehide) private var rehide = 10
   @AppStorage(Prefs.menuBarTidyCollapseOnSwitch) private var collapseOnSwitch = false
+  @AppStorage(Prefs.menuBarTidyStaysOpen) private var staysOpen = false
   @AppStorage(Prefs.menuBarTidyChevron) private var chevron = true
   @AppStorage(Prefs.statusItemVisible) private var kittyVisible = true
   @AppStorage(Prefs.menuBarTidyCaptureExpands) private var captureExpands = true
@@ -248,6 +251,13 @@ struct MenuBarTidyTab: View {
         .gated(by: .menuBarTidy)
         .settingsAnchor(.menuBarTidyCollapseOnSwitch)
       }
+      SettingRow(
+        title: "接着外接屏时不收起", info: "接着外接屏时，收起的图标一直露着，拔掉再收回去。自己点小箭头收起的照收，到下次接上为止。"
+      ) {
+        Toggle("接着外接屏时不收起", isOn: $staysOpen).toggleStyle(.accentSwitch)
+      }
+      .gated(by: .menuBarTidy)
+      .settingsAnchor(.menuBarTidyStaysOpen)
       RetiredRows([.menuBarTidyShowNewApps]) {
         SettingRow(
           title: "刚打开的 App 先露 8 秒", subtitle: "收起的 App 打开时让它的图标露一下，看得见它起来了",
@@ -653,7 +663,8 @@ struct MenuBarTidyTab: View {
       .settingsAnchor(.menuBarTidyPresentAuto)
       LabeledContent("要藏的 App") {
         if tidy.sensitive.isEmpty {
-          Text("还没挑：在布局里点一个图标，勾「演示时藏起来」").foregroundStyle(.secondary)
+          Text(usesDividers ? "没挑：收起的都不露。点布局里的图标来挑" : "没挑：第三方的全藏。点布局里的图标来挑")
+            .foregroundStyle(.secondary)
         } else {
           Text(
             verbatim: ListFormatter.localizedString(
@@ -676,8 +687,8 @@ struct MenuBarTidyTab: View {
   private var revealSection: some View {
     Section {
       SettingRow(
-        title: "悬停在菜单栏空白处时展开", subtitle: "停一下就露出来，离开后照常收回",
-        info: "指针在菜单栏的空白处停一下，就露出收起的图标；离开菜单栏后照「展开后自动收回」收回去。和点小箭头一样：用面板时打开面板，指针离开菜单栏和面板一秒就收。"
+        title: "悬停在菜单栏空白处时展开", subtitle: "停一下就露出来，离开就收回",
+        info: "指针在菜单栏的空白处停一下，就露出收起的图标，离开菜单栏一秒就收回去。和点小箭头一样：用面板时打开面板，指针离开菜单栏和面板一秒就收。"
       ) {
         Toggle("悬停在菜单栏空白处时展开", isOn: $hover).toggleStyle(.accentSwitch)
       }
@@ -751,7 +762,7 @@ struct MenuBarTidyTab: View {
       MenuBarTidyLayout(items: items, always: alwaysHidden, move: move, reorder: reorder) {
         tileMenu($0)
       }
-      if usesDividers { notchRow }
+      crowdedRow
       SettingRow(
         title: "始终隐藏", subtitle: alwaysHiddenSubtitle,
         info: "普通面板、刘海岛和启动器搜索会略过这些图标。⌥ 点小箭头查看。关掉后，这些图标归到「收起」。"
@@ -771,7 +782,7 @@ struct MenuBarTidyTab: View {
   private static let listLayoutInfo: LocalizedStringResource =
     "把图标拖到哪一排就放在哪一排；按住 ⌘ 在菜单栏上把图标拖到 Kitty 图标左边也是收起、拖到右边是一直显示。点图标或右键能分组、设什么时候也露出来。按 App 收：一个 App 有几个图标就一起收、一起出（系统只认 App），重启、换显示器后照样对得上；半透明的是名单里此刻没在运行的。系统图标里 Wi‑Fi、电池、蓝牙、声音、显示器、控制中心、时钟能收（「收起方式」选系统开关时不能）；别的挪不了，收着时系统会把它们一起藏起来（正在播放、专注模式这些），想一直看得见就改用系统开关。"
   private static let dividerLayoutInfo: LocalizedStringResource =
-    "把图标拖到另一排，Kitty 就在菜单栏上替你按住 ⌘ 把它拖过去，指针会跟着动一下。也可以自己按住 ⌘ 在菜单栏上拖：Kitty 图标左边那条竖线（|）左边是收起；打开「始终隐藏」后再往左多一条双线（‖），双线左边是始终隐藏。图标在哪段系统按位置记着，重启后照样。"
+    "把图标拖到另一排，Kitty 就在菜单栏上替你按住 ⌘ 把它拖过去，指针会跟着动一下。也可以自己按住 ⌘ 在菜单栏上拖：Kitty 图标左边那条竖线（|）左边是收起；打开「始终隐藏」后再往左多一条双线（‖），双线左边是始终隐藏。图标在哪段系统按位置记着，重启后照样。收起后时钟不显示日期了，就在系统设置的时钟选项里把「显示日期」改成「始终」。"
 
   /// 布局里的格子：27 一个 App 一格（名单里没在运行的半透明接在后面），15–26 一个图标一格（系统菜单用它的符号）
   private var layoutItems: [MenuBarLayoutItem] {
@@ -848,14 +859,18 @@ struct MenuBarTidyTab: View {
         row, moving: tile.id, at: index, previous: MenuBarSections.decodeOrder(orderText)))
   }
 
-  /// 15–26：被刘海挡住的（有刘海、图标挤到它后面时）
-  @ViewBuilder private var notchRow: some View {
-    let covered = tidy.apps.filter {
-      MenuBarSections.coveredByNotch($0.frames, notches: notches ?? MenuBarItems.notchesInAXSpace())
+  /// 菜单栏放不下、看不见的：15–26 挤到刘海后面的，27 被系统收进「«」的
+  @ViewBuilder private var crowdedRow: some View {
+    let crowded = tidy.apps.filter {
+      usesDividers
+        ? MenuBarSections.coveredByNotch(
+          $0.frames, notches: notches ?? MenuBarItems.notchesInAXSpace())
+        : (overflowed ?? tidy.overflowed).contains($0.bundleID)
     }
-    if !covered.isEmpty {
+    if !crowded.isEmpty {
+      let names = crowded.map(Self.displayName).formatted(.list(type: .and))
       VStack(alignment: .leading, spacing: 2) {
-        Text("被刘海挡住的：\(covered.map(Self.displayName).formatted(.list(type: .and)))")
+        Text(usesDividers ? "被刘海挡住的：\(names)" : "放不下、被系统收进「«」的：\(names)")
           .foregroundStyle(.orange)
         Text("把不常用的拖到「收起」，给它们腾出地方")
           .font(.subheadline).foregroundStyle(.secondary)
@@ -1047,10 +1062,13 @@ struct MenuBarTidyTab: View {
   }
 
   static func rehideTitle(_ seconds: Int) -> String {
-    seconds == 0
-      ? String(localized: "不自动收回")
-      : String(
+    switch seconds {
+    case 0: String(localized: "不自动收回")
+    case MenuBarSections.rehideOnClick: String(localized: "点别处时")
+    default:
+      String(
         localized: "menuBarTidy.seconds", defaultValue: "\(seconds) 秒", comment: "展开后几秒自动收回：10 秒")
+    }
   }
 
   /// 系统的两个旧式图标换成看得懂的名字；别的用 App 自己的名字

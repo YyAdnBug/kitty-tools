@@ -33,8 +33,8 @@ nonisolated private let liveDirectory =
     let panel = try #require(MenuBarCurtain().panels.first)
     #expect(panel.ignoresMouseEvents)
     #expect(!panel.isVisible)
-    // 盖得住菜单栏图标，又不在它们那一层（窗口列表按那一层认图标）
-    #expect(panel.level.rawValue == Int(CGWindowLevelForKey(.statusWindow)) + 1)
+    // 盖得住菜单栏图标和正被 ⌘-拖着的那一个，又不在图标那一层（窗口列表按那一层认图标）
+    #expect(panel.level.rawValue > Int(CGWindowLevelForKey(.draggingWindow)))
     // 没显示过也有窗口编号：录屏一开始就能列进画面
     let id = try #require(ScreenCapture.windowID(panel.windowNumber))
     #expect(ScreenCapture.recordedOwnWindows(ScreenCapture.ownWindows()).contains(id))
@@ -52,6 +52,9 @@ nonisolated private let liveDirectory =
       let image = try #require(try await MenuBarCurtain.shoot([(screen, area)]).first?.image)
       let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
       try png?.write(to: directory.appending(path: "\(name).png"))
+      return try pixels(image)
+    }
+    func pixels(_ image: CGImage) throws -> [UInt8] {
       var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
       let context = try #require(
         CGContext(
@@ -78,16 +81,37 @@ nonisolated private let liveDirectory =
     ).windows.map(\.windowID)
     let known = ids.isSubset(of: listed)
 
+    // 菜单栏下面开着一扇带阴影的窗：阴影投在菜单栏上，盖着的那张图也得有（没有的话一盖就亮一下，2026-12-24 用户录屏）
+    let shot = directory.appending(path: "0-system.png")
+    let window = NSPanel(
+      contentRect: CGRect(x: 0, y: 0, width: 360, height: 130),
+      styleMask: [.titled, .nonactivatingPanel, .fullSizeContentView], backing: .buffered,
+      defer: false)
+    window.level = .floating
+    window.isReleasedWhenClosed = false
+    window.setFrameTopLeftPoint(NSPoint(x: area.minX + 60, y: area.minY))
+    window.orderFrontRegardless()
+    defer { window.orderOut(nil) }
+    try await Task.sleep(for: .milliseconds(400))
+    let system = Process()
+    system.executableURL = URL(filePath: "/usr/sbin/screencapture")
+    let rect = MenuBarSections.topLeft(area, top: NSScreen.screens[0].frame.maxY)
+    system.arguments = [
+      "-x", "-R\(rect.minX),\(rect.minY),\(rect.width),\(rect.height)", shot.path,
+    ]
+    try system.run()
+    system.waitUntilExit()
+
     let before = try await shoot("1-before")
     let clock = ContinuousClock()
     let covering = await clock.measure { await curtain.cover { Island.notchRect(of: $0) } }
     let isUp = curtain.panels.contains(where: \.isVisible)
-    // 底下的菜单栏图标那一层放一块红的，当成正在跳的图标
+    // 底下放一块红的，当成正被拖着的图标（拖着的会浮到比图标高的一层）
     let red = NSPanel(
       contentRect: CGRect(
         x: area.maxX - 300, y: area.minY + 4, width: 200, height: area.height - 8),
       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-    red.level = .statusBar
+    red.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.draggingWindow)))
     red.backgroundColor = .red
     red.ignoresMouseEvents = true
     red.isReleasedWhenClosed = false
@@ -108,6 +132,10 @@ nonisolated private let liveDirectory =
       """
     try report.write(to: directory.appending(path: "report.txt"), atomically: true, encoding: .utf8)
     let isGone = !curtain.panels.contains(where: \.isVisible)
+    let reference = try #require(
+      NSBitmapImageRep(data: Data(contentsOf: shot))?.cgImage(
+        forProposedRect: nil, context: nil, hints: nil))
+    #expect(difference(try pixels(reference), before) < 0.01)
     #expect(isUp)
     #expect(difference(before, covered) < 0.01)
     #expect(isGone)

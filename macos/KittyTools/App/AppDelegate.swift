@@ -295,6 +295,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     tidy.openSettings = { [unowned self] in showSettings(page: .menuBarTidy) }
     // 小箭头画在 Kitty 自己的图标左边（照 Ice，2026-12-12）：状态栏项启动后才建，用时现取
     tidy.setArrow = { [unowned self] in statusItem?.arrow = $0 }
+    tidy.setPresentingMark = { [unowned self] in statusItem?.presenting = $0 }
     tidy.arrowFrame = { [unowned self] in statusItem?.arrowFrame }
     tidy.popArrowMenu = { [unowned self] in statusItem?.popArrowMenu($0) }
     tidy.kittyFrame = { [unowned self] in statusItem?.iconFrame }

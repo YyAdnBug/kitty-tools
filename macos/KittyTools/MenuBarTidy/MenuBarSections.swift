@@ -18,6 +18,15 @@ nonisolated enum MenuBarSections {
     case alwaysHidden
   }
 
+  /// 15–26：App 重开以后图标跑到左边那几段去了（有的不让系统记位置，重开一律排到最左），该挪回哪段；往右跑的是系统照记着的
+  /// 位置摆的，不管。was：原来在哪段（没记过 nil），now：重开后在哪段（没量到 nil）
+  static func strayed(was: Section?, now: Section?) -> Section? {
+    guard let was, let now, let before = Section.allCases.firstIndex(of: was),
+      let after = Section.allCases.firstIndex(of: now), after > before
+    else { return nil }
+    return was
+  }
+
   /// 设置和面板共用的归类动作。
   static func moveTitle(_ section: Section, always: Bool) -> LocalizedStringResource {
     switch section {
@@ -782,8 +791,9 @@ nonisolated enum MenuBarSections {
     return trimmed.isEmpty ? nil : String(trimmed.prefix(40))
   }
 
-  /// 展开后过多久自己收回（设置的档；0 = 不自动收回）
-  static let rehideChoices = [5, 10, 30, 0]
+  /// 展开后过多久自己收回（设置的档；rehideOnClick = 点别处时，0 = 不自动收回）
+  static let rehideChoices = [5, 10, 30, rehideOnClick, 0]
+  static let rehideOnClick = -1
 
   /// 悬停多久展开（秒，设置的档；Ice 0.10.4 起能调）
   static let hoverChoices = [0.2, 0.4, 0.7, 1.0, 1.5]
@@ -1191,6 +1201,15 @@ nonisolated enum MenuBarSections {
     // 同一个进程也可能有两格一起被收进溢出箭头，不能只排除别的 PID。
     let hits = drawn.filter { $0.frame.intersection(slot).width > slot.width / 2 }
     return hits.count == 1 && isShown(slot, strips: [strip], notches: notches) ? slot : nil
+  }
+
+  /// 27：菜单栏放不下、被系统收进「«」的是哪几个进程：它们报的都是「«」的框，叠在一起
+  static func overflowed(in drawn: [(pid: Int32, frame: CGRect)], strip: CGRect) -> Set<Int32> {
+    let slots = drawn.filter { strip.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+    return Set(
+      slots.filter { slot in
+        slots.count { $0.frame.intersection(slot.frame).width > slot.frame.width / 2 } > 1
+      }.map(\.pid))
   }
 
   /// 位置停了：读到了，而且和上一次读到的一样。
