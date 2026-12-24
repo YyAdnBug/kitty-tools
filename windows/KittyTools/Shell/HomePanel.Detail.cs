@@ -52,8 +52,12 @@ internal sealed partial class HomePanel
     /// <summary>上一次画的高亮在哪一行（整页重画时高亮从那里滑到新选中的那一行）；没选中是 null。</summary>
     private int? _highlightedRow;
 
-    /// <summary>底栏左边的就地提示（「已复制」）。</summary>
+    /// <summary>「再点一次…」已经弹过的那个进程：每 2 秒整页重画，不能每次都弹。</summary>
+    private int? _poppedPid;
+
+    /// <summary>底栏左边的就地提示（「已复制」）和此刻画着的那一块。</summary>
     private string? _detailNotice;
+    private FrameworkElement? _detailNoticeView;
 
     private CancellationTokenSource? _detailRun;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _armTimer;
@@ -84,8 +88,7 @@ internal sealed partial class HomePanel
             _ = LookUpPublicAsync(local, run.Token);
         }
 
-        Render();
-        Resize();
+        SwapSide();
         _keys.Focus(FocusState.Programmatic);
     }
 
@@ -98,8 +101,7 @@ internal sealed partial class HomePanel
         }
 
         StopDetail();
-        Render();
-        Resize();
+        SwapSide();
         RefocusSelection();
     }
 
@@ -113,6 +115,7 @@ internal sealed partial class HomePanel
         _noticeTimer?.Stop();
         _detail = null;
         _highlightedRow = null;
+        _poppedPid = null;
         _detailNotice = null;
         _listeners = new List<PortListener>();
         _addresses = new List<LauncherItem>();
@@ -169,12 +172,19 @@ internal sealed partial class HomePanel
     /// <summary>读回来一遍：「结束」的状态跟上（PortEnding.Apply）；选中跟着那个进程走（按 PID），它不在了就不选；行数变了面板跟着改高。</summary>
     private void ApplyPorts(List<PortListener> rows, DateTime started)
     {
-        var resizes = _loading || rows.Count != _listeners.Count;
+        var first = _loading;
+        var resizes = first || rows.Count != _listeners.Count;
         _ending.Apply(rows, started);
         _detailSelection = HomeDetail.Follow(_detailSelection, _listeners.Select(row => row.Pid).ToList(), rows.Select(row => row.Pid).ToList());
         _listeners = rows;
         _loading = false;
         Render();
+        // 「正在读取…」→ 行：第一次读到时淡入，之后每 2 秒刷新照旧瞬时（mac hasRows）。_content 里依次是页头、行、底栏
+        if (first && _content.Children.Count > 1 && _content.Children[1] is FrameworkElement list)
+        {
+            Motion.Appear(list);
+        }
+
         if (resizes)
         {
             Resize();
@@ -288,6 +298,7 @@ internal sealed partial class HomePanel
 
         ClipboardService.Instance?.MarkOwnWrite();
         ClipboardService.Instance?.Store.RecordOwnText(text);
+        var appears = _detailNotice is null;
         _detailNotice = T("已复制");
         _noticeTimer?.Stop();
         _noticeTimer = OneShot(HomeDetail.NoticeMs, () =>
@@ -299,6 +310,11 @@ internal sealed partial class HomePanel
             }
         });
         Render();
+        // 底栏每次重画都是新的一块：只在刚出来的那一下淡入，每 2 秒的刷新不再淡
+        if (appears && _detailNoticeView is { } view)
+        {
+            Motion.Appear(view);
+        }
     }
 
     /// <summary>「结束」：第一下上膛（3 秒不点退回去），第二下才做；过了一会儿还在的这一下是强制。系统服务什么都不做。</summary>
@@ -595,6 +611,7 @@ internal sealed partial class HomePanel
                 Text = ":" + port,
                 FontFamily = new FontFamily("Cascadia Mono, Consolas"),
                 FontSize = Theme.FontSize("Kitty.FontSize.Code"),
+                FontWeight = Microsoft.UI.Text.FontWeights.Medium,
             },
             Padding = new Thickness(6, 0, 6, 1),
             MinWidth = 0,
@@ -653,6 +670,17 @@ internal sealed partial class HomePanel
             }
 
             button.Background = danger;
+            // 刚上膛的那一下弹出来（mac EndButton 的 .scale(0.8) + pop）；之后每 2 秒重画不再弹
+            if (_poppedPid != pid)
+            {
+                Motion.Grow(button, 0.8f);
+            }
+
+            _poppedPid = pid;
+        }
+        else if (_poppedPid == pid)
+        {
+            _poppedPid = null;
         }
 
         button.Click += (_, _) => End(listener);
@@ -725,13 +753,13 @@ internal sealed partial class HomePanel
         return row;
     }
 
-    /// <summary>底栏：左边「已复制」，右边能点的「拷贝 Enter」「结束 Delete」（端口那一页、选中的不是系统服务）、「返回 Esc」。</summary>
+    /// <summary>底栏（留白、间距同格子页的 Bar）：左边「已复制」，右边能点的「拷贝 Enter」「结束 Delete」（端口那一页、选中的不是系统服务）、「返回 Esc」。</summary>
     private Grid DetailBar(HomeDetailKind kind)
     {
         var bar = new Grid
         {
             Height = HomeLayout.BarHeight,
-            Padding = new Thickness(16, 0, 16, 0),
+            Padding = new Thickness(16, 0, 12, 0),
             BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 128, 128, 128)),
             BorderThickness = new Thickness(0, 1, 0, 0),
         };
@@ -739,13 +767,11 @@ internal sealed partial class HomePanel
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         if (_detailNotice is { } notice)
         {
-            var copied = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-            copied.Children.Add(new FontIcon { Glyph = Glyphs.Check, FontSize = 12, Foreground = Theme.Success() });
-            copied.Children.Add(new TextBlock { Text = notice, FontSize = Theme.FontSize("Kitty.FontSize.Meta"), Foreground = Theme.SecondaryText() });
-            bar.Children.Add(copied);
+            _detailNoticeView = BarNotice.Create(notice);
+            bar.Children.Add(_detailNoticeView);
         }
 
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
         if (_detailSelection is { } index && index < DetailRowCount)
         {
             actions.Children.Add(DetailBarButton(T("拷贝"), "Enter", CopySelected));
@@ -784,7 +810,7 @@ internal sealed partial class HomePanel
         content.Children.Add(cap);
         var button = new Button
         {
-            Padding = new Thickness(6, 2, 6, 2),
+            Padding = new Thickness(4, 2, 4, 2),
             MinHeight = 0,
             CornerRadius = new CornerRadius(4),
             BorderThickness = new Thickness(0),

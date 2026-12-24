@@ -3,12 +3,14 @@
 // 菜单是系统的 Win32 弹出菜单（Shell/TrayMenu.cs，2026-10-27 R66；以前是 WinUI 的 MenuFlyout）。
 // v4 下右键会先后收到 WM_RBUTTONUP 和 WM_CONTEXTMENU，只认后者；左键认 NIN_SELECT，键盘认 NIN_KEYSELECT。
 // PLAN-v10 §5：左键 / 在图标上按 Enter、空格 → 主界面（HomePanel，贴着任务栏弹出）；右键、菜单键 → 照旧弹菜单（主界面开着就先收起）。
-// 图标跟着状态换（Refresh，PLAN-v11 F9，mac X13）：录屏 / 录音中右下角红点（PLAN-v4 V8，图早就生成了、以前没接上），
-// 暂停记录剪贴板时灰色暂停角标（暂停只在这次运行里有效，容易忘了自己暂停过），平时是应用图标；悬停提示跟着写。
-// 排着粘贴队列时（PLAN-v40 C2，mac StatusItem 的 queue 角标）：应用图标右下角剪贴板蓝底白字的剩几条（运行时画，Shell/MenuBitmaps），
-// 悬停多一行「粘贴队列 2 / 5」；角标同时只露一个：录制 > 状态屏 > 粘贴队列 > 暂停（mac：小锁 > 状态屏 > 粘贴队列 > 暂停）。
+// 左键也能弹菜单（PLAN-v54，mac StatusItem.prefersMenu）：设置里「左键点图标」选了「弹出菜单」，或者主界面一个都没有（不开一块只剩底栏的空面板）。
+// 图标的样子（PLAN-v54，mac StatusItem）：默认是单色剪影（Shell/TrayGlyph），任务栏浅的画黑、深的画白，任务栏换了深浅当场重画；
+// 设置 › 通用 › 托盘「图标样式」能换成彩色的应用图标。都是运行时画的（MenuBitmaps.TrayIcon），画不出来退回应用图标。
+// 角标跟着状态换（Refresh，PLAN-v11 F9，mac X13），右下角同时只露一个：录屏 / 录音中的红点 > 状态屏的靛底举手 > 排着粘贴队列时蓝底白字的剩几条 >
+// 暂停记录剪贴板的灰底两竖（暂停只在这次运行里有效，容易忘了自己暂停过）；有新版本时右上角一颗强调色小圆点，挂到更新或跳过为止。
+// 悬停提示跟着写：状态一句、「粘贴队列 2 / 5」、「有新版本 x」各一行。
 // 在状态屏里（PLAN-v29 Z1，mac 菜单栏的「退出「X」」）：左键、右键点图标都是退出状态屏（设了退出密码先浮出密码框），不弹主界面、不弹菜单；
-// 图标照旧，悬停提示写怎么退出（mac 另挂状态屏家族色的角标，这里没生成那套 .ico）。
+// 悬停提示写怎么退出。
 using System.Runtime.InteropServices;
 using KittyTools.Infrastructure;
 using Windows.Win32;
@@ -29,66 +31,87 @@ internal static unsafe partial class Tray
     private const uint NinContextMenu = 0x0403; // 右键（键盘菜单键也是它）
     private const uint WmContextMenu = 0x007B;
 
+    /// <summary>左键弹着菜单时再点一下图标 = 收起：菜单收起后这么久内来的左键不再弹（ms，同 HomePanel 的那一个）。</summary>
+    private const long ReopenGuardMs = 300;
+
     private static HICON _icon;
     private static bool _added;
 
-    private enum TrayState
+    /// <summary>图标和悬停提示此刻该是什么样；和上一次一样就不换。Ink 只有单色用得着，Accent 是「有新版本」那颗小圆点的颜色（没有新版本是 null）。</summary>
+    private readonly record struct Look(TrayBadge Badge, int Count, bool Color, Windows.UI.Color Ink, Windows.UI.Color? Accent, string Tip);
+
+    private static Look _look;
+
+    private static Look CurrentLook()
     {
-        Normal,
-        Recording,
-        Paused,
-        StatusScreen,
-        Queue,
+        var badge = CurrentBadge();
+        var color = SettingsService.Current.StatusItemStyle == "color";
+        return new Look(
+            badge, badge == TrayBadge.Queue ? PasteQueueHost.Remaining : 0, color, color ? default : TrayGlyph.Ink,
+            UpdateService.OfferedVersion is null ? null : Theme.AccentColor, Tip(badge));
     }
 
-    private static TrayState _state;
-    private static string _tip = string.Empty;
-
-    /// <summary>
-    /// 录屏 / 录音中 → 红点；在状态屏里 → 应用图标、提示写怎么退出；暂停记录剪贴板（剪贴板功能开着时）→ 暂停角标；都不是 → 应用图标。
-    /// 录制优先，状态屏压过暂停记录。
-    /// </summary>
-    private static TrayState CurrentState()
+    /// <summary>右下角露哪一个：录制优先，状态屏压过粘贴队列和暂停记录（剪贴板功能开着时才算暂停）。</summary>
+    private static TrayBadge CurrentBadge()
         => RecordingHost.IsRecording || AudioHost.IsRecording
-            ? TrayState.Recording
+            ? TrayBadge.Recording
             : StatusScreenHost.Active
-                ? TrayState.StatusScreen
+                ? TrayBadge.StatusScreen
                 : PasteQueueHost.IsActive
-                    ? TrayState.Queue
-                    : ShellRuntime.Instance?.Clipboard?.Paused == true && Features.IsOn(Feature.Clipboard)
-                        ? TrayState.Paused
-                        : TrayState.Normal;
+                    ? TrayBadge.Queue
+                    : ClipboardPaused
+                        ? TrayBadge.Paused
+                        : TrayBadge.None;
 
-    private static string TipFor(TrayState state) => state switch
-    {
-        TrayState.Recording => T("{0} · 正在录制", Paths.ProductName),
-        TrayState.Paused => T("{0} · 已暂停记录剪贴板", Paths.ProductName),
-        TrayState.StatusScreen => T("{0} · 在状态屏里：点图标退出", Paths.ProductName),
-        // 排着队时角标让给了队列：暂停着的话提示里照样写（mac 悬停提示几样都写）
-        TrayState.Queue when ShellRuntime.Instance?.Clipboard?.Paused == true => T("{0} · 已暂停记录剪贴板", Paths.ProductName),
-        _ => Paths.ProductName,
-    };
+    private static bool ClipboardPaused => ShellRuntime.Instance?.Clipboard?.Paused == true && Features.IsOn(Feature.Clipboard);
 
     /// <summary>
-    /// 悬停提示：状态那一句；排着粘贴队列时再加一行「粘贴队列 2 / 5」（PLAN-v40 R201。mac 在菜单栏图标右下角挂剩几条的数字角标，
-    /// 托盘图标是现成的 .ico，画不了会变的数字，只写在提示里，MAC-DIFF）。
+    /// 悬停提示：状态那一句（没什么可说时是产品名；排着队时角标让给了队列，暂停着的话照样写）；录着 / 在状态屏里又暂停着记录、
+    /// 排着粘贴队列、有新版本时各再加一行（mac 悬停提示几样都写）。
     /// </summary>
-    private static string Tip(TrayState state)
-        => PasteQueueHost.Position is { } position ? TipFor(state) + "\n" + T("粘贴队列 {0}", position) : TipFor(state);
+    private static string Tip(TrayBadge badge)
+    {
+        var lines = new List<string>
+        {
+            badge switch
+            {
+                TrayBadge.Recording => T("{0} · 正在录制", Paths.ProductName),
+                TrayBadge.StatusScreen => T("{0} · 在状态屏里：点图标退出", Paths.ProductName),
+                _ when ClipboardPaused => T("{0} · 已暂停记录剪贴板", Paths.ProductName),
+                _ => Paths.ProductName,
+            },
+        };
+        if (badge is TrayBadge.Recording or TrayBadge.StatusScreen && ClipboardPaused)
+        {
+            lines.Add(T("已暂停记录剪贴板"));
+        }
+
+        if (PasteQueueHost.Position is { } position)
+        {
+            lines.Add(T("粘贴队列 {0}", position));
+        }
+
+        if (UpdateService.OfferedVersion is { } version)
+        {
+            lines.Add(T("有新版本 {0}", version));
+        }
+
+        return string.Join("\n", lines);
+    }
 
     /// <summary>
-    /// 状态变了就换图标和悬停提示（录制开始 / 停止、暂停 / 恢复记录、关掉剪贴板功能、粘贴队列换了一条时调；没变什么都不做）。
+    /// 该换样子了就换图标和悬停提示（录制开始 / 停止、暂停 / 恢复记录、粘贴队列换了一条、进出状态屏、有新版本、改了设置、任务栏换了深浅时调；
+    /// 没变什么都不做）。
     /// </summary>
     public static void Refresh()
     {
-        var state = CurrentState();
-        var tip = Tip(state);
-        if (!_added || (state == _state && tip == _tip))
+        var look = CurrentLook();
+        if (!_added || look == _look)
         {
             return;
         }
 
-        var icon = LoadTrayIcon(state);
+        var icon = DrawIcon(look);
         var data = new NOTIFYICONDATAW
         {
             cbSize = (uint)sizeof(NOTIFYICONDATAW),
@@ -97,7 +120,7 @@ internal static unsafe partial class Tray
             uFlags = NOTIFY_ICON_DATA_FLAGS.NIF_ICON | NOTIFY_ICON_DATA_FLAGS.NIF_TIP | NOTIFY_ICON_DATA_FLAGS.NIF_SHOWTIP,
             hIcon = icon,
         };
-        SetText(ref data.szTip, tip);
+        SetText(ref data.szTip, look.Tip);
         if (!PInvoke.Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_MODIFY, in data))
         {
             Log.Warn($"tray.modify-failed {Marshal.GetLastWin32Error()}");
@@ -115,9 +138,8 @@ internal static unsafe partial class Tray
         }
 
         _icon = icon;
-        _state = state;
-        _tip = tip;
-        Log.Info($"tray.state {state}");
+        _look = look;
+        Log.Info($"tray.look badge={look.Badge} color={look.Color} update={look.Accent is not null}");
     }
 
     public static bool Add()
@@ -134,8 +156,8 @@ internal static unsafe partial class Tray
             return true;
         }
 
-        _state = CurrentState();
-        _icon = LoadTrayIcon(_state);
+        _look = CurrentLook();
+        _icon = DrawIcon(_look);
         if (_icon == default)
         {
             Log.Error($"tray.icon-failed {Marshal.GetLastWin32Error()}");
@@ -152,8 +174,7 @@ internal static unsafe partial class Tray
             uCallbackMessage = CallbackMessage,
             hIcon = _icon,
         };
-        _tip = Tip(_state);
-        SetText(ref data.szTip, _tip);
+        SetText(ref data.szTip, _look.Tip);
 
         if (!PInvoke.Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_ADD, in data))
         {
@@ -181,57 +202,56 @@ internal static unsafe partial class Tray
         return true;
     }
 
-    /// <summary>从文件取一张 size 大小的图标（取不到是 null）。</summary>
-    private static HICON? LoadPlain(string? path, int size)
+    /// <summary>照 look 画一张；单色 / 角标画不出来（取不到像素、句柄用光）时退回应用图标。</summary>
+    private static HICON DrawIcon(Look look)
     {
-        if (string.IsNullOrEmpty(path))
+        // 按主显示器现在的缩放取托盘该用的那一档，不拿 32 px 的大图标硬缩（PLAN §5.2）。不问 SM_CXSMICON：它是进程起来那一刻的缩放，后来改了不跟着变
+        var size = Math.Max(16, Core.MonitorLayout.Pixels(16, Displays.AtPoint(0, 0).Scale));
+        if (look is { Color: true, Badge: TrayBadge.None, Accent: null })
         {
-            return null;
+            return AppIcon(size);
         }
 
-        fixed (char* location = path)
+        var app = look.Color ? AppIcon(size) : default;
+        var drawn = MenuBitmaps.TrayIcon((IntPtr)app.Value, look.Ink, size, look.Badge, look.Count, look.Accent);
+        if (drawn == IntPtr.Zero)
         {
-            HICON icon = default;
-            return PInvoke.SHDefExtractIcon(new PCWSTR(location), 0, 0, &icon, null, (uint)(size | (size << 16))).Succeeded && icon != default
-                ? icon
-                : null;
+            Log.Warn("tray.draw-failed");
+            return look.Color ? app : AppIcon(size);
+        }
+
+        if (app != default)
+        {
+            PInvoke.DestroyIcon(app);
+        }
+
+        return (HICON)drawn;
+    }
+
+    /// <summary>截图自检用：这一种样子的像素（直通 alpha 的 BGRA）；彩色的底是应用图标，取不出是 null。</summary>
+    internal static byte[]? PixelsForProbe(int size, bool color, Windows.UI.Color ink, TrayBadge badge, int count, Windows.UI.Color? update)
+    {
+        var app = color ? AppIcon(size) : default;
+        try
+        {
+            return MenuBitmaps.TrayPixels((IntPtr)app.Value, ink, size, badge, count, update);
+        }
+        finally
+        {
+            if (app != default)
+            {
+                PInvoke.DestroyIcon(app);
+            }
         }
     }
 
     /// <summary>
-    /// 按当前 DPI 取托盘该用的那一档（图标里有手调过的 16 px 就用它），不再拿 32 px 的大图标硬缩（PLAN §5.2）。
-    /// 用 SHDefExtractIcon 按像素尺寸取：应用清单没有引 comctl32 v6，LoadIconWithScaleDown 在这个进程里
-    /// 找不到入口点（实测 EntryPointNotFoundException），所以不走它。
+    /// 应用图标（exe 的，里面有手调过的 16 px），按 size 取。用 SHDefExtractIcon 按像素尺寸取：应用清单没有引 comctl32 v6，
+    /// LoadIconWithScaleDown 在这个进程里找不到入口点（实测 EntryPointNotFoundException），所以不走它。
     /// </summary>
-    private static HICON LoadTrayIcon(TrayState state)
+    private static HICON AppIcon(int size)
     {
-        var size = Math.Max(16, PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CXSMICON));
-        // 两种状态图标是和 exe 放在一起的 .ico（csproj 的 Content）；读不到就照旧用应用图标。
-        var path = state switch
-        {
-            TrayState.Recording => Path.Combine(AppContext.BaseDirectory, "Resources", "AppIconRecording.ico"),
-            TrayState.Paused => Path.Combine(AppContext.BaseDirectory, "Resources", "AppIconPaused.ico"),
-            _ => Environment.ProcessPath,
-        };
-        if (state != TrayState.Normal && !File.Exists(path))
-        {
-            path = Environment.ProcessPath;
-        }
-
-        if (state == TrayState.Queue && LoadPlain(path, size) is { } plain && plain != default)
-        {
-            // 剩几条的角标（PLAN-v40 C2）：画不出来就照旧用应用图标
-            var badged = MenuBitmaps.Badge((IntPtr)plain.Value, PasteQueueHost.Remaining, size, Theme.Family.Clipboard);
-            if (badged == IntPtr.Zero)
-            {
-                return plain;
-            }
-
-            PInvoke.DestroyIcon(plain);
-            return (HICON)badged;
-        }
-
-        if (!string.IsNullOrEmpty(path))
+        if (Environment.ProcessPath is { Length: > 0 } path)
         {
             fixed (char* location = path)
             {
@@ -270,27 +290,35 @@ internal static unsafe partial class Tray
         PInvoke.Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_SETFOCUS, in data);
     }
 
+    /// <summary>
+    /// 收到 TaskbarCreated 时重新登记。资源管理器重启过的，图标已经没了；Win10 起主显示器的缩放变了也广播它，那时旧图标还在，不先删掉就加不进去，
+    /// 之后图标不再变、退出了还留着。
+    /// </summary>
     public static void ReAdd()
     {
-        _added = false;
+        Remove();
         Add();
     }
 
     public static void Remove()
     {
-        if (!_added)
+        if (_added)
         {
-            return;
+            var data = new NOTIFYICONDATAW
+            {
+                cbSize = (uint)sizeof(NOTIFYICONDATAW),
+                hWnd = HiddenWindow.Hwnd,
+                uID = TrayIconId,
+            };
+            PInvoke.Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_DELETE, in data);
+            _added = false;
         }
 
-        var data = new NOTIFYICONDATAW
+        if (_icon != default)
         {
-            cbSize = (uint)sizeof(NOTIFYICONDATAW),
-            hWnd = HiddenWindow.Hwnd,
-            uID = TrayIconId,
-        };
-        PInvoke.Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_DELETE, in data);
-        _added = false;
+            PInvoke.DestroyIcon(_icon);
+            _icon = default;
+        }
     }
 
     public static void OnCallback(uint message, WPARAM wParam, LPARAM lParam)
@@ -325,7 +353,17 @@ internal static unsafe partial class Tray
             {
                 var x = (short)(wParam.Value & 0xFFFF);
                 var y = (short)((wParam.Value >> 16) & 0xFFFF);
-                HomePanel.ShowFromTray(x, y, keyboard: mouseMessage == NinKeySelect);
+                var keyboard = mouseMessage == NinKeySelect;
+                if (SettingsService.Current.HomeOnLeftClick && !HomeTiles.IsEmpty)
+                {
+                    HomePanel.ShowFromTray(x, y, keyboard);
+                }
+                else if (keyboard || Environment.TickCount64 - TrayMenu.ClosedAt >= ReopenGuardMs)
+                {
+                    HomePanel.Hide(restoreForeground: false);
+                    TrayMenu.Show(x, y);
+                }
+
                 break;
             }
         }

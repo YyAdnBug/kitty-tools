@@ -1,11 +1,11 @@
-// 设置 › 通用 › 主界面（PLAN-v29 M1 M2，照 mac Settings/MenuBarPage.swift ab0614f7 442973a1 1a197929）：mac 在 通用 › 菜单栏，
-// Windows 没有菜单栏那一组，放成通用页「主界面 ›」一个子页（PLAN-v29 §5 第 2 条，PLAN-v28 的子页写法）；mac 那一页上面的「菜单栏图标」
-// 两行 Windows 没有（托盘图标由系统管）。
-// 按功能分组（「主界面的图标」单色 / 彩色 2026-12-11 删了，同 mac d59f21eb「设置里的单色图标删除」：主界面一律家族色色块）；主界面里的格子：一节一个有序列表（PLAN-v23 L1：拖动、Alt + ↑↓、右键上移 / 下移），
-// 一格一个开关 = 显示不显示；功能关着、插件没添加的那几格灰着、行尾「打开…」/「添加…」（和藏分开，mac A8）。分组时挪一节只换这一节在整片
-// 先后里的位置（HomeLayout.Reordered），不冲掉不分组时排好的跨节先后。放上来的启动器命令单独一节「命令」（开关关掉 = 拿掉），
-// 最下面单独一组「添加命令…」（mac MenuBarPage：一个菜单，按命令表的四组分节平铺）列出还没放的。最后一行「恢复默认」是子页通用的那个
-// （Subpages.cs，登记的三个键：放上来的命令不归它管，同 mac；底部提示带「撤销」）。
+// 设置 › 通用 › 托盘（PLAN-v29 M1 M2、PLAN-v54，照 mac Settings/MenuBarPage.swift）：mac 叫「菜单栏」，Windows 对应的是托盘
+// （mac 第一行「在菜单栏显示图标」没有：托盘图标由系统 设置 › 个性化 › 任务栏 管，程序藏不了自己的）。从上到下：
+// ① 托盘图标：图标样式（单色剪影 / 彩色，两张缩略图）；② 主界面：左键点图标（打开主界面 / 弹出菜单，两张缩略图）、按功能分组；
+// ③ 主界面里的格子：一节一个有序列表（PLAN-v23 L1：拖动、Alt + ↑↓、右键上移 / 下移），一格一个开关 = 显示不显示；功能关着、插件没添加的
+//    那几格灰着、行尾「打开…」/「添加…」（和藏分开，mac A8）。分组时挪一节只换这一节在整片先后里的位置（HomeLayout.Reordered），
+//    不冲掉不分组时排好的跨节先后。放上来的启动器命令单独一节「命令」（开关关掉 = 拿掉）；
+// ④ 最下面单独一组「添加命令…」（一个菜单，按命令表的四组分节平铺）列出还没放的。
+// 最后一行「恢复默认」是子页通用的那个（Subpages.cs；放上来的命令不归它管，同 mac；底部提示带「撤销」）。
 using KittyTools.Core;
 using KittyTools.Core.Sync;
 using KittyTools.Infrastructure;
@@ -14,14 +14,15 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
 
 namespace KittyTools;
 
 internal sealed partial class SettingsWindow
 {
-    /// <summary>通用页「主界面 ›」那一行（插件下面，mac 通用页第一组「菜单栏 ›」的位置）：行尾写藏了几格。</summary>
+    /// <summary>通用页「托盘 ›」那一行（插件下面，mac 通用页第一组「菜单栏 ›」的位置）：行尾写主界面藏了几格。</summary>
     private void AddHomeRow()
-        => AddSubpageRow(T("主界面"), string.Empty, () => OpenSubpage("general", "home"),
+        => AddSubpageRow(T("托盘"), string.Empty, () => OpenSubpage("general", "home"),
             new SettingsSummary.RowValue(HomeLayout.Summary(SettingsService.Current.HomeHidden, CatalogIds(HomeTiles.Catalog()))));
 
     private static IEnumerable<string> CatalogIds(IEnumerable<HomeSection> catalog) => catalog.SelectMany(group => group.Tiles).Select(tile => tile.Id);
@@ -30,11 +31,31 @@ internal sealed partial class SettingsWindow
     {
         var settings = SettingsService.Current;
         var catalog = HomeTiles.Catalog();
-        var layout = HomeArrangement.Parse(settings.HomeOrder, settings.HomeHidden, settings.HomeGrouped);
+        var layout = HomeTiles.Arrangement();
         AddSubpageHeader("general", "home", HomeLayout.Summary(settings.HomeHidden, CatalogIds(catalog)));
 
-        // 组标题「主界面」+ 一行开关（mac MenuBarPage Section("主界面")；没有副标题）
+        _content.Children.Add(SettingsUi.Section(T("托盘图标")));
+        var sketches = new List<Border>();
+        // 换了当场变（SettingsService.Changed → Tray.Refresh），下面「左键点图标」那两张里的图标跟着换
+        Anchor("general.iconStyle", AddCard(Thumbnails.Row(T("图标样式"),
+            index => index == 1 ? T("App 图标的样子，颜色不变") : T("灰色剪影，跟着任务栏深浅变色"), null,
+            new[] { T("单色"), T("彩色") }, index => IconStyleThumbnail(color: index == 1), settings.StatusItemStyle == "color" ? 1 : 0,
+            index =>
+            {
+                SaveTray(() => settings.StatusItemStyle = index == 1 ? "color" : "template");
+                foreach (var sketch in sketches)
+                {
+                    sketch.Child = TrayIconSketch(index == 1, 11, TaskbarInk());
+                }
+            })));
+
         _content.Children.Add(SettingsUi.Section(T("主界面")));
+        // 两种结果做成两项的选单，看一眼就知道有另一种（mac 2026-12-19：有人把格子一个个全关了、左键还开出空面板，问要「一键关闭」）
+        Anchor("general.homeClick", AddCard(Thumbnails.Row(T("左键点图标"),
+            index => index == 1 ? T("和右键一样，主界面用快捷键打开") : T("右键弹菜单"),
+            T("选「弹出菜单」后，左键和右键一样弹菜单；主界面还能用快捷键「打开主界面」、在启动器里或再打开一次 Kitty Tools 打开。主界面里一格都没有时，左键也弹菜单。"),
+            new[] { T("打开主界面"), T("弹出菜单") }, index => LeftClickThumbnail(opensHome: index == 0, sketches), settings.HomeOnLeftClick ? 0 : 1,
+            index => SaveTray(() => settings.HomeOnLeftClick = index == 0))));
         Anchor("general.homeGrouped", AddToggle(T("按功能分组"), string.Empty, settings.HomeGrouped, isOn =>
         {
             settings.HomeGrouped = isOn;
@@ -75,18 +96,25 @@ internal sealed partial class SettingsWindow
         _content.Children.Add(SettingsUi.Row(AddCommandButton(pinned)));
     }
 
+    /// <summary>上面两行缩略图：存下来，把最后一行「恢复默认」跟上（不重建整页，缩略图的选中圈才淡得进来）。</summary>
+    private void SaveTray(Action change)
+    {
+        change();
+        SettingsService.Save();
+        RefreshHomeReset();
+    }
+
     /// <summary>存挪完的先后（mac MenuBarPage.save）：分组时只把这一节填回不分组时的位置；原来存着、这一版不认识的接在后面。</summary>
     private void SaveHomeOrder(IReadOnlyList<HomeSection> catalog, IReadOnlyList<string> changed)
     {
         var settings = SettingsService.Current;
-        var layout = HomeArrangement.Parse(settings.HomeOrder, settings.HomeHidden, settings.HomeGrouped);
-        settings.HomeOrder = HomeLayout.Reordered(catalog, layout, changed);
+        settings.HomeOrder = HomeLayout.Reordered(catalog, HomeTiles.Arrangement(), changed);
         SettingsService.Save();
         BuildPage("general");
     }
 
     /// <summary>
-    /// 一行：色块、名字（功能关着时下面一行说明）、开关（关着的功能换成「打开…」、没添加的插件换成「添加…」）；右键上移 / 下移，
+    /// 一行（mac TileRow）：色块、名字（功能关着时下面一行说明）、开关（关着的功能换成「打开…」、没添加的插件换成「添加…」）；右键上移 / 下移，
     /// 键盘 Alt + ↑↓（有序列表）。放上来的命令开关一直是开的，关掉 = 拿掉（mac shows）。
     /// </summary>
     private Border HomeTileRow(HomeTile tile, int position, int count, bool command, Action<IReadOnlyList<int>> moved)
@@ -146,7 +174,7 @@ internal sealed partial class SettingsWindow
         var leading = KindTile.Create(tile.Family, tile.Glyph, 24);
         if (!active)
         {
-            leading.Opacity = 0.55;
+            leading.Opacity = SettingsUi.DisabledOpacity;
         }
 
         var card = SettingsUi.Card(tile.Title, subtitle, control, leading: leading);
@@ -175,6 +203,83 @@ internal sealed partial class SettingsWindow
         return card;
     }
 
+    // ---- 两行缩略图（72 × 46 的小桌面；mac 的菜单栏在顶上，这里是底边的任务栏，面板、菜单从它上面出来）
+
+    /// <summary>图标样式（mac StatusIconThumbnail）：放大的一截任务栏，靠右是图标和旁边两个别人的。</summary>
+    private FrameworkElement IconStyleThumbnail(bool color)
+    {
+        const double bar = 22;
+        var desk = Thumbnails.Desk(taskbar: bar);
+        var ink = TaskbarInk();
+        // 靠右 6：两个别人的 11 见方，隔 7，左边是我们的（22 宽）
+        for (var index = 1; index <= 2; index++)
+        {
+            Thumbnails.Place(desk, new Microsoft.UI.Xaml.Shapes.Rectangle
+            {
+                Width = 11, Height = 11, RadiusX = 2, RadiusY = 2, Fill = new SolidColorBrush(ink), Opacity = 0.55,
+            }, Thumbnails.Width - 6 - index * 11 - (index - 1) * 7, Thumbnails.Height - (bar + 11) / 2);
+        }
+
+        Thumbnails.Place(desk, TrayIconSketch(color, 22, ink), Thumbnails.Width - 6 - 2 * (11 + 7) - 22, Thumbnails.Height - bar);
+        return desk;
+    }
+
+    /// <summary>左键点图标（mac LeftClickThumbnail）：图标点开着（垫一块浅底），上面是主界面（一片色块格子）/ 菜单（几道字）。</summary>
+    /// <param name="icons">图标那一小块记进来：换了图标样式，这一行的图标跟着换。</param>
+    private FrameworkElement LeftClickThumbnail(bool opensHome, List<Border> icons)
+    {
+        var desk = Thumbnails.Desk(taskbar: 11);
+        var ink = TaskbarInk();
+        var icon = new Border
+        {
+            Width = 14,
+            Height = 10,
+            CornerRadius = new CornerRadius(2),
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(41, ink.R, ink.G, ink.B)),
+            Child = TrayIconSketch(SettingsService.Current.StatusItemStyle == "color", 11, ink),
+        };
+        icons.Add(icon);
+        Thumbnails.Place(desk, icon, 44, Thumbnails.Height - 10.5);
+        if (!opensHome)
+        {
+            var gray = new SolidColorBrush(Windows.UI.Color.FromArgb(71, 0, 0, 0));
+            Thumbnails.Place(desk, Thumbnails.ShadowBlock(24, 26.5, 3), 39, 6);
+            var y = 10.0;
+            foreach (var width in new[] { 14.0, 10, 15, 9 })
+            {
+                Thumbnails.Place(desk, new Microsoft.UI.Xaml.Shapes.Rectangle { Width = width, Height = 2, RadiusX = 1, RadiusY = 1, Fill = gray }, 43, y);
+                y += 5.5;
+            }
+
+            return desk;
+        }
+
+        // 两行四格，5 见方、隔 2、四周留 3
+        Thumbnails.Place(desk, Thumbnails.ShadowBlock(32, 18, 3), 32, 14);
+        var families = new[] { "clipboard", "command", "translate", "screenshot", "shortcut", "url", "search", "notes" };
+        for (var index = 0; index < families.Length; index++)
+        {
+            Thumbnails.Place(desk, new Microsoft.UI.Xaml.Shapes.Rectangle
+            {
+                Width = 5, Height = 5, RadiusX = 1, RadiusY = 1, Fill = new SolidColorBrush(Theme.Family.For(families[index])),
+            }, 35 + index % 4 * 7, 17 + index / 4 * 7);
+        }
+
+        return desk;
+    }
+
+    /// <summary>缩略图里任务栏上的字色：小桌面跟着应用的深浅画，不看真的任务栏。</summary>
+    private static Windows.UI.Color TaskbarInk() => Theme.EffectiveTheme == ElementTheme.Dark ? Microsoft.UI.Colors.White : Microsoft.UI.Colors.Black;
+
+    /// <summary>托盘图标的样子（宽 size 的一格）：单色剪影 22 × 16，或者 16 见方的应用图标（mac 两种图的大小）。</summary>
+    private Grid TrayIconSketch(bool color, double size, Windows.UI.Color ink)
+    {
+        FrameworkElement icon = color ? AppIconImage(size * 16 / 22) : TrayGlyph.Element(size, ink);
+        icon.HorizontalAlignment = HorizontalAlignment.Center;
+        icon.VerticalAlignment = VerticalAlignment.Center;
+        return new Grid { Width = size, Height = size, Children = { icon } };
+    }
+
     /// <summary>
     /// 「添加命令…」（mac addCommandMenu）：命令表的四组（我的脚本、自带脚本、关键词命令、系统命令）在一个菜单里分节平铺（mac Menu 里的 Section；
     /// WinUI 的 MenuFlyout 没有分节标题，用一行不能点的小字代替，同翻译服务的「+」菜单），已经放了的不列；选了接在「命令」那一节最后。
@@ -192,7 +297,8 @@ internal sealed partial class SettingsWindow
         };
         foreach (var (title, rows) in groups)
         {
-            var members = rows.Where(row => !pinned.Contains(row.Id)).ToList();
+            // 每组按名字排，和命令表一样
+            var members = rows.Where(row => !pinned.Contains(row.Id)).OrderBy(CommandTitle, StringComparer.CurrentCulture).ToList();
             if (members.Count == 0)
             {
                 continue;

@@ -1,4 +1,4 @@
-// 小图标的光栅化（PLAN-v40 C2 C3）：托盘图标上剩几条的数字角标（mac StatusItem 的 BadgeDot .queue）、托盘菜单项前面家族色的符号
+// 小图标的光栅化（PLAN-v40 C2 C3）：单色托盘图标和各种角标（PLAN-v54，mac StatusItem 的 StatusIcon、BadgeDot）、托盘菜单项前面家族色的符号
 // （mac 菜单项的 SF 符号）。Win32 的托盘图标和菜单只认位图，这里把功能图标的路径数据（FeatureIcons，24 格）、圆点算成每个像素的覆盖度
 // （每像素 4×4 采样，抗锯齿），再按覆盖度把一种颜色叠到 BGRA 上。GDI 的 FillPath 不抗锯齿，所以自己算；Segoe 字形和数字由 App 用 GDI 画字
 // 拿到覆盖度（Shell/MenuBitmaps.cs）。纯函数，配单测 PlanV40Tests。
@@ -14,12 +14,17 @@ public static class IconRaster
     /// inset：四边各留几个像素（菜单项的符号不顶边）。没写 Z 的子路径填充时照样当成闭合（同 SVG）。
     /// </summary>
     public static byte[] Path(PathDataResult path, int size, double viewBox = 24, double inset = 0)
+        => Placed(path, size, inset, inset, (size - inset * 2) / viewBox);
+
+    /// <summary>
+    /// 路径数据放在 (left, top)、每格 scale 个像素时每个像素的覆盖度：托盘图标右下角角标里的两竖、举手（PLAN-v54）。
+    /// </summary>
+    public static byte[] Placed(PathDataResult path, int size, double left, double top, double scale)
     {
-        var scale = (size - inset * 2) / viewBox;
         var edges = new List<(double X1, double Y1, double X2, double Y2)>();
         foreach (var figure in path.Figures)
         {
-            (double X, double Y) Map(double x, double y) => (inset + x * scale, inset + y * scale);
+            (double X, double Y) Map(double x, double y) => (left + x * scale, top + y * scale);
             var start = Map(figure.StartX, figure.StartY);
             var current = start;
             void To((double X, double Y) next)
@@ -118,6 +123,17 @@ public static class IconRaster
             }
 
             pixel[3] = Clamp(alpha * 255);
+        }
+    }
+
+    /// <summary>
+    /// 按覆盖度挖掉（直通 alpha 的 BGRA：只减 alpha，颜色不动）：托盘图标的角标先挖一圈缝，和底下的图隔开（PLAN-v54）。
+    /// </summary>
+    public static void Erase(Span<byte> bgra, ReadOnlySpan<byte> coverage)
+    {
+        for (var index = 0; index < coverage.Length && index * 4 + 3 < bgra.Length; index++)
+        {
+            bgra[index * 4 + 3] = Clamp(bgra[index * 4 + 3] * (1 - coverage[index] / 255.0));
         }
     }
 

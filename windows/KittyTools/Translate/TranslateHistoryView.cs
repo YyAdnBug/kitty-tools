@@ -6,8 +6,8 @@
 // Ctrl+C 复制译文（搜索框有选中的字时交还）、Ctrl+Shift+C 复制原文、Ctrl+D 收藏、Ctrl+Delete 删（不确认，Ctrl+Z 撤销）、
 // Esc 先关菜单 → 清空搜索 → 关历史。右键是系统菜单，条目和 Ctrl+K 同一份。
 // 动效照 mac HistoryView（PLAN-v41 复查 T23）：换「全部 / 收藏」整张列表交叉淡变（settle）；删一行、「收藏」里取消收藏那一行淡出并以左边
-// 为心缩到 0.96，下面的行和分组标题滑上来，撤销删除插回的那行从上面滑下来淡入（settle）；收藏 / 取消收藏时星标淡入淡出（mac 还从小放大，
-// Windows 不放大：0.1.0 定的）；复制后时间和「✓ 已复制」交叉淡变 0.12 s；悬停底 0.10 s 淡入淡出；范围胶囊换底色字色 snap、按下缩到 0.97；
+// 为心缩到 0.96，下面的行和分组标题滑上来，撤销删除插回的那行从上面滑下来淡入（settle）；收藏 / 取消收藏时星标从 0 长出来 / 缩没
+// （settle）；复制后时间和「✓ 已复制」交叉淡变 0.12 s；悬停底 0.10 s 淡入淡出；范围胶囊换底色字色 snap、按下缩到 0.97；
 // 按住 ↑↓ 连发时高亮不做动画。关了动画效果时位移、缩放都不做，只留淡变。行右边的时间和原文那一行按基线对齐（mac firstTextBaseline）。
 using System.Diagnostics;
 using KittyTools.Core;
@@ -66,7 +66,7 @@ internal sealed partial class TranslateHistoryView : Grid
     private (SpringSpec Spring, double From, double To, long Start)? _scrollAnimation;
     private bool _ticking;
 
-    /// <summary>刚收藏 / 取消收藏的那一条：重建出来的行里星标淡入 / 淡出。</summary>
+    /// <summary>刚收藏 / 取消收藏的那一条：重建出来的行里星标长出来 / 缩没。</summary>
     private string? _starFlip;
 
     /// <summary>刚换成 / 换回「已复制」的那一条：重建出来的行里时间和「已复制」交叉淡变。</summary>
@@ -764,14 +764,14 @@ internal sealed partial class TranslateHistoryView : Grid
             body.Children.Add(star);
             if (entry.Id == _starFlip)
             {
-                // 收藏时淡入、取消收藏时淡出（settle；mac 另带从小放大 / 缩没，Windows 不做放大：0.1.0 定的）
+                // 收藏时从 0 长出来、取消收藏时缩没（mac .scale + .opacity，settle）
                 if (entry.Favorite)
                 {
-                    Motion.SettleIn(star);
+                    Motion.Grow(star, 0f, MotionCurve.Settle);
                 }
                 else
                 {
-                    Motion.Fade(star, 0f, Motion.Reduced ? MotionCurves.ReducedFadeSeconds : MotionCurves.Of(MotionCurve.Settle)?.Duration ?? 0.24);
+                    star.Loaded += (_, _) => Motion.ShrinkOut(star, 0f, () => star.Visibility = Visibility.Collapsed, anchorX: 0.5);
                 }
             }
         }
@@ -1055,7 +1055,7 @@ internal sealed partial class TranslateHistoryView : Grid
             MoveSelectionAway(entry);
         }
 
-        // 「全部」里这一行的星标淡入 / 淡出；「收藏」里取消收藏的那一行淡出缩没、下面的滑上来（settle）
+        // 「全部」里这一行的星标长出来 / 缩没；「收藏」里取消收藏的那一行淡出缩没、下面的滑上来（settle）
         _starFlip = _favoritesOnly ? null : entry.Id;
         TranslationHistory.Instance?.SetFavorite(entry.Id, !entry.Favorite);
         Refresh(keepSelection: true, animate: true);

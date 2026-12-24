@@ -318,6 +318,11 @@ public sealed class PlanV40Tests
         Assert.AreEqual(255, disc[5 * 10 + 5]);
         Assert.AreEqual(0, disc[0]);
         Assert.IsTrue(disc[5 * 10 + 1] is > 0 and < 255, "边上抗锯齿");
+        // 放在右下角（托盘图标的角标，PLAN-v54）：同一个正方形缩到 (4, 4) 起、每格 1/6 像素 → 占 5–7 像素
+        var placed = IconRaster.Placed(square, 8, 4, 4, 1 / 6.0);
+        Assert.AreEqual(255, placed[5 * 8 + 5]);
+        Assert.AreEqual(0, placed[4 * 8 + 4]);
+        Assert.AreEqual(0, placed[2 * 8 + 2]);
     }
 
     [TestMethod]
@@ -338,6 +343,10 @@ public sealed class PlanV40Tests
         var untouched = new byte[] { 1, 2, 3, 4 };
         IconRaster.Over(untouched, new byte[] { 0 }, 9, 9, 9, premultiplied: false);
         CollectionAssert.AreEqual(new byte[] { 1, 2, 3, 4 }, untouched);
+        // 挖掉：只减 alpha（角标周围那一圈缝，PLAN-v54）
+        var carved = new byte[] { 10, 20, 30, 200, 40, 50, 60, 255 };
+        IconRaster.Erase(carved, new byte[] { 255, 0 });
+        CollectionAssert.AreEqual(new byte[] { 10, 20, 30, 0, 40, 50, 60, 255 }, carved);
     }
 
     // ---- 托盘（mac StatusMenuLayoutTests.statusMenuWhileQueued）

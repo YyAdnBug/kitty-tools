@@ -1229,19 +1229,10 @@ internal sealed partial class ShotHistoryWindow : Window
     private static void Fill(MenuFlyout menu, List<(string Glyph, string Title, string? Key, Action Run, bool Enabled, bool Danger)> actions)
     {
         menu.Items.Clear();
-        foreach (var (glyph, title, key, action, enabled, danger) in actions)
+        // 图标和键位只写在窗口右边那一列（mac 的右键菜单两样都没有）
+        foreach (var (_, title, _, action, enabled, danger) in actions)
         {
-            var entry = new MenuFlyoutItem
-            {
-                Text = title,
-                Icon = new FontIcon { Glyph = glyph },
-                IsEnabled = enabled,
-            };
-            if (key is not null)
-            {
-                entry.KeyboardAcceleratorTextOverride = key;
-            }
-
+            var entry = new MenuFlyoutItem { Text = title, IsEnabled = enabled };
             if (danger)
             {
                 entry.Foreground = Theme.Brush("Kitty.Danger", Color.FromArgb(255, 196, 43, 28));

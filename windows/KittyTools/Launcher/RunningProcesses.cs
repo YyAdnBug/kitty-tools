@@ -22,6 +22,7 @@ internal static unsafe partial class RunningProcesses
     private const int SwMinimize = 6;
     private const int GwOwner = 4;
     private const int GwlExStyle = -20;
+    private const long WsExTopmost = 0x00000008;
     private const long WsExToolWindow = 0x00000080;
     private const long WsExAppWindow = 0x00040000;
 
@@ -45,6 +46,14 @@ internal static unsafe partial class RunningProcesses
         var length = hwnd == IntPtr.Zero ? 0 : GetClassNameW(hwnd, buffer, 64);
         return length > 0 && ShellClasses.Contains(new string(buffer, 0, length));
     }
+
+    /// <summary>这扇窗口在屏上（看得见、没最小化、没被藏到别的虚拟桌面）：前台能还给它（还给别的桌面上的会把桌面切走）。</summary>
+    public static bool IsOnScreen(IntPtr hwnd)
+        => IsWindowVisible(hwnd) && !IsIconic(hwnd) &&
+           (DwmGetWindowAttribute(hwnd, 14, out var cloaked, sizeof(int)) != 0 || cloaked == 0);
+
+    /// <summary>本 App 的一扇窗口是不是浮层（面板、提示、钉图、录制条：置顶、或者不上任务栏）；设置、全部便签、截图历史这些普通窗口不是。</summary>
+    public static bool IsPanel(IntPtr hwnd) => ((long)GetWindowLongPtrW(hwnd, GwlExStyle) & (WsExToolWindow | WsExTopmost)) != 0;
 
     /// <summary>
     /// z 序里最上面那扇应用窗口（同 Collect 的筛法：看得见、不是本 App、不是工具窗、没被藏、有标题、不是壳），没有返回 0。
@@ -518,6 +527,10 @@ internal static unsafe partial class RunningProcesses
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool IsWindowVisible(IntPtr hwnd);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsIconic(IntPtr hwnd);
 
     [LibraryImport("user32.dll")]
     private static partial IntPtr GetWindow(IntPtr hwnd, int command);

@@ -213,6 +213,11 @@ internal sealed partial class SettingsWindow
             {
                 open.Card.Height = AdvancedSheetHeight();
             }
+
+            if (_onboardingCard is { } intro)
+            {
+                FitOnboarding(intro);
+            }
         };
         _sheetLayer = new Grid { Visibility = Visibility.Collapsed, Children = { _sheetHost } };
         Grid.SetColumnSpan(_sheetLayer, 2);

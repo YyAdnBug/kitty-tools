@@ -2,7 +2,7 @@
 // 焦点一直在搜索框，方向键、Enter、Ctrl 组合键都在这里分给模型（状态和动作全在 LauncherModel）。高度随内容（Core 的
 // LauncherListLayout.PanelHeight），顶边不动。按住 Ctrl 150 ms 后前九行的种类换成「Ctrl+N」键帽；按住 Ctrl / Alt / Shift 时
 // 选中行的副标题换成替代动作。Ctrl+K（或光标在末尾时 →）开面板里的操作菜单（剪贴板的 ClipPalette），开着时搜索框用来过滤；
-// 右键是同一份动作的系统菜单。底栏左边是种类，右边「主动作 ↩」「操作 Ctrl+K」，有新版本时多一枚「更新到 x」。
+// 右键是同一份动作的系统菜单（不带图标、不写键位，同 mac）。底栏左边是种类，右边「主动作 ↩」「操作 Ctrl+K」，有新版本时多一枚「更新到 x」。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -1802,7 +1802,7 @@ public sealed partial class LauncherPanel : UserControl
 
             lastSection = action.Section;
             var run = action.Run ?? (() => { });
-            menu.Items.Add(ActionMenu.Create(new ActionMenuItem(action.Glyph, action.Title, null, () =>
+            menu.Items.Add(ActionMenu.Create(new ActionMenuItem(string.Empty, action.Title, null, () =>
             {
                 model.KeyRepeat = false;
                 run();

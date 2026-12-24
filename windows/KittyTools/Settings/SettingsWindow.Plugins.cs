@@ -3,7 +3,7 @@
 //   「要授权」）+ 一句（一行截断）+ 没添加的品牌粉「添加」+ ›；点没添加的推进介绍页、点添加了的换到它的设置页（侧栏亮「插件」，‹ 回这一页）。
 //   行上不再有「移除」（在各插件页底「关于这个插件」里）。页底两行推进行「功能」「脚本命令」，最后一句页脚。
 // - 介绍页（详情页 _detail = ("plugins", 键)，‹ / Alt + ← 回插件页）：添加那一行、能做什么、怎么用 + 归它的全局动作和现在的键、要的授权、关于（后台、同步）。
-//   启动器「添加…插件」带到这里（mac showPlugin：不直接添加，先看清能做什么）。mac 状态屏、刘海岛介绍页顶上的小预览 Windows 没有。
+//   启动器「添加…插件」带到这里（mac showPlugin：不直接添加，先看清能做什么）。
 // - 各插件页底「关于这个插件」（AddPluginAbout）：后台、同步、「X插件」+「移除」。移除了回插件页、描出那一行两秒。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -216,13 +216,6 @@ internal sealed partial class SettingsWindow
 
         _content.Children.Add(SettingsUi.Section(T("怎么用")));
         _content.Children.Add(SettingsUi.Card(PluginCatalog.HowTo(key), string.Empty));
-        // 归它的全局动作和现在的键（快捷键页里这个插件那几行；没设的写「未设置」）
-        foreach (var hotKey in SettingsDefaults.DefaultHotKeys.Where(entry => entry.Action != HotKeyActions.Home && Features.ForHotKey(entry.Action) == plugin))
-        {
-            var keys = SettingsUi.KeyCaps(HotKeyManager.FormatFor(hotKey.Action));
-            _content.Children.Add(SettingsUi.Card(SettingsDefaults.RowTitleShown(hotKey.Action), string.Empty, (FrameworkElement)keys));
-        }
-
         // 别的摆窗口工具也在跑（PLAN-v55，mac PluginIntroPage）：添加之前就说，同它的设置页那一句
         if (plugin == Feature.WindowLayout)
         {
@@ -231,14 +224,69 @@ internal sealed partial class SettingsWindow
             LookWhenActive(() => note.Visibility = WindowLayoutHost.OtherManagerRunning() ? Visibility.Visible : Visibility.Collapsed);
         }
 
+        // 归它的全局动作和现在的键（快捷键页里这个插件那几行；没设的写「未设置」）
+        foreach (var hotKey in SettingsDefaults.DefaultHotKeys.Where(entry => entry.Action != HotKeyActions.Home && Features.ForHotKey(entry.Action) == plugin))
+        {
+            _content.Children.Add(PluginActionRow(hotKey.Action));
+        }
+
         if (Features.PluginPermission(plugin) is { } permission)
         {
             _content.Children.Add(SettingsUi.Section(T("要的授权")));
-            _content.Children.Add(SettingsUi.Card(permission.Title, permission.Reason));
+            _content.Children.Add(PluginPermissionRow(permission.Title, permission.Reason));
         }
 
         _content.Children.Add(SettingsUi.Section(T("关于")));
         AddPluginFacts(key);
+    }
+
+    /// <summary>介绍页里一个全局动作：名字，右边是现在的键（没设的写「未设置」）。</summary>
+    private static Border PluginActionRow(string action)
+    {
+        // 默认键让给了别处时当没设（同快捷键页）
+        var set = SettingsDefaults.EffectiveBinding(SettingsService.Current, action).VirtualKey != 0;
+        FrameworkElement keys = set
+            ? (FrameworkElement)SettingsUi.KeyCaps(HotKeyManager.FormatFor(action))
+            : new TextBlock { Text = T("未设置"), Foreground = Theme.TertiaryText(), VerticalAlignment = VerticalAlignment.Center };
+        return SettingsUi.Card(SettingsDefaults.RowTitleShown(action), string.Empty, keys);
+    }
+
+    /// <summary>
+    /// 「要的授权」那一行（mac PluginPermissionRow 不带「去授权」的样子）：24 色块（睡眠关蓝牙的）、名字、为什么要，右边只写状态：允许了一个绿勾、
+    /// 没允许「还没允许」、还没问过「用到时系统会问」（添加之前不去问）。
+    /// </summary>
+    private static Border PluginPermissionRow(string title, string reason)
+    {
+        var access = BluetoothSnoozeHost.Access;
+        FrameworkElement state;
+        if (access == RadioAccessStatus.Allowed)
+        {
+            state = new SpokenGroup
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                Children = { new FontIcon { Glyph = Glyphs.CheckCircle, FontSize = 16, Foreground = Theme.Success() } },
+            };
+            AutomationProperties.SetName(state, T("已授权"));
+        }
+        else
+        {
+            state = new TextBlock
+            {
+                Text = access is null ? T("用到时系统会问") : T("还没允许"),
+                Foreground = Theme.SecondaryText(),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+        }
+
+        var tile = KindTile.Create(FamilyForPage("bluetoothSnooze"), Pages.First(entry => entry.Tag == "bluetoothSnooze").Glyph, 24);
+        var row = SettingsUi.Card(title, reason, state, leading: tile);
+        if (row.Child is Grid grid)
+        {
+            // 色块和字之间 10（同推进行）
+            grid.ColumnSpacing = 10;
+        }
+
+        return row;
     }
 
     /// <summary>「后台」「同步」两行（介绍页「关于」、插件页底「关于这个插件」共用；长句写成那一行的副标题，同 mac）。</summary>

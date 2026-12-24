@@ -127,6 +127,7 @@ internal sealed partial class ClipListView : Grid
         Dictionary<long, double>? headersBefore = null;
         double? newSnippetBefore = null;
         var ghosts = new List<ClipRowView>();
+        var starsBefore = new Dictionary<long, bool>();
         if (spring is not null && _layout.Entries.Count > 0 && XamlRoot is not null)
         {
             rowsBefore = new Dictionary<long, double>();
@@ -152,12 +153,20 @@ internal sealed partial class ClipListView : Grid
             var kept = items.Select(item => item.Id).ToHashSet();
             foreach (var (index, element) in _realized.ToList())
             {
-                if (element is ClipRowView row && !kept.Contains(row.Entry.Id))
+                if (element is not ClipRowView row)
                 {
-                    _realized.Remove(index);
-                    row.IsHitTestVisible = false;
-                    ghosts.Add(row);
+                    continue;
                 }
+
+                if (kept.Contains(row.Entry.Id))
+                {
+                    starsBefore[row.Entry.Id] = row.Starred;
+                    continue;
+                }
+
+                _realized.Remove(index);
+                row.IsHitTestVisible = false;
+                ghosts.Add(row);
             }
         }
 
@@ -214,6 +223,15 @@ internal sealed partial class ClipListView : Grid
             if (_realized.TryGetValue(index, out var element))
             {
                 Motion.SettleIn(element);
+                (element as ClipRowView)?.PopIcon();
+            }
+        }
+
+        foreach (var row in _realized.Values.OfType<ClipRowView>())
+        {
+            if (starsBefore.TryGetValue(row.Entry.Id, out var starred) && starred != row.Starred)
+            {
+                row.FlipStar();
             }
         }
 

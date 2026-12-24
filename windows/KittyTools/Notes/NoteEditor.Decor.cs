@@ -656,20 +656,10 @@ internal sealed partial class NoteEditor
             return;
         }
 
-        int? hovered = null;
+        int? hovered;
         try
         {
-            var point = TextPoint(e.GetCurrentPoint(_box).Position);
-            var position = Position(point);
-            foreach (var at in new[] { position, position - 1 })
-            {
-                if (at >= 0 && at < _text.Length && _text[at] == ObjectChar && CharRect(at) is { } rect
-                    && point.X >= rect.X && point.X <= rect.X + rect.Width && point.Y >= rect.Y && point.Y <= rect.Y + rect.Height)
-                {
-                    hovered = at;
-                    break;
-                }
-            }
+            hovered = ImageAt(TextPoint(e.GetCurrentPoint(_box).Position));
         }
         catch
         {
@@ -681,6 +671,22 @@ internal sealed partial class NoteEditor
             _hoveredImage = hovered;
             QueueDecor();
         }
+    }
+
+    /// <summary>这一点（内容坐标，TextPoint 给的）落在哪张图上（它那个 U+FFFC 的位置）；不在图上是 null。</summary>
+    private int? ImageAt(Point point)
+    {
+        var position = Position(point);
+        foreach (var at in new[] { position, position - 1 })
+        {
+            if (at >= 0 && at < _text.Length && _text[at] == ObjectChar && CharRect(at) is { } rect
+                && point.X >= rect.X && point.X <= rect.X + rect.Width && point.Y >= rect.Y && point.Y <= rect.Y + rect.Height)
+            {
+                return at;
+            }
+        }
+
+        return null;
     }
 
     private static bool Within(DependencyObject element, DependencyObject ancestor)

@@ -543,8 +543,8 @@ internal static class Theme
             ? Color.FromArgb(255, 0x2B, 0x2B, 0x2B)
             : Color.FromArgb(255, 0xFB, 0xFB, 0xFB))).Color;
 
-    /// <summary>危险 / 错误色（快捷键被占用、错误卡）。</summary>
-    public static Brush Critical() => Brush("SystemFillColorCriticalBrush", Value(0xC42B1C, 0xFF99A4));
+    /// <summary>危险 / 错误色（快捷键被占用、错误卡）：和危险按钮、危险菜单项同一个（mac 只有一个 Style.danger）。</summary>
+    public static Brush Critical() => Brush("Kitty.Danger", Value(0xC42B1C, 0xFF6B5B));
 
     /// <summary>警告 / 设置问题色。</summary>
     public static Brush Caution() => Brush("SystemFillColorCautionBrush", Value(0x9D5D00, 0xFCE100));

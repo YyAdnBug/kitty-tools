@@ -213,9 +213,11 @@ internal sealed class ShellRuntime
 
         HiddenWindow.Message += OnHiddenMessage;
         Tray.Add();
-        // 托盘图标跟着录制 / 暂停记录换（PLAN-v11 F9）。
+        // 托盘图标跟着录制 / 暂停记录换（PLAN-v11 F9），跟着图标样式、有新版本换（PLAN-v54）
         RecordingHost.Changed += Tray.Refresh;
         AudioHost.Changed += Tray.Refresh;
+        SettingsService.Changed += Tray.Refresh;
+        UpdateService.Changed += Tray.Refresh;
         // 顶部胶囊的活动（PLAN-v34）：听录屏录音、设置的变化，按设置起正在播放
         NoticeHost.StartActivities();
         HotKeys.Pressed += OnHotKey;
@@ -1156,9 +1158,11 @@ internal sealed class ShellRuntime
         var onboarding = !Paths.IsTestProfile ||
                          Environment.GetCommandLineArgs().Contains("--smoke", StringComparer.OrdinalIgnoreCase) ||
                          Environment.GetEnvironmentVariable("KITTY_ONBOARDING") == "1";
-        if (SettingsService.FirstRun && onboarding)
+        // 上次没走完（中途退出、重启）的接着开，从做到的那一屏起（mac showWelcomeIfNeeded）
+        var resumed = SettingsService.Current.OnboardingScreen is not null;
+        if ((SettingsService.FirstRun || resumed) && onboarding)
         {
-            Log.Info("onboarding.shown");
+            Log.Info($"onboarding.shown resumed={resumed}");
             ShowSettings(welcome: true);
         }
     }
@@ -1312,7 +1316,8 @@ internal sealed class ShellRuntime
         SettingsService.Save();
         if (!quiet)
         {
-            NoticeHost.Show(T("复制即译"), SettingsService.Current.CopyTranslate ? L10n.Id("notice.turnedOn", "已打开") : T("已关闭"), NoticeTone.Normal,
+            var on = SettingsService.Current.CopyTranslate;
+            NoticeHost.Show(on ? T("已开启复制即译") : T("已关闭复制即译"), on ? T("复制文字后会弹出翻译") : string.Empty, NoticeTone.Normal,
                 new NoticeAction(T("撤销"), () => ToggleCopyTranslate()));
         }
     }
@@ -1921,16 +1926,21 @@ internal sealed class ShellRuntime
             // 提示、顶部胶囊：系统挪这扇工具窗不一定挪对，1 秒、3 秒后各按现在的屏重摆（PLAN-v45 R246，mac issue #84）
             NoticeHost.DisplaysChanged();
         }
-        else if (msg == 0x001A /* WM_SETTINGCHANGE */ && wParam.Value == 0x1043 /* SPI_SETCLIENTAREAANIMATION */)
+        else if (msg == 0x001A /* WM_SETTINGCHANGE */)
         {
-            // 系统设置 › 辅助功能 › 视觉效果「动画效果」拨了：马上跟上（以前要开一次设置窗才重读，PLAN-v57 R323）
-            Motion.Refresh();
-        }
-        else if (msg == 0x001A /* WM_SETTINGCHANGE */ && wParam.Value == 0x002F /* SPI_SETWORKAREA */)
-        {
-            // 任务栏挪了、自动隐藏开关了：工作区变了，那叠贴着它的边重摆；提示、顶部胶囊同样重摆（PLAN-v45 R246）
-            NoteDeck.Refresh();
-            NoticeHost.DisplaysChanged();
+            // 任务栏换了深浅（ImmersiveColorSet）、开关了高对比度：单色的托盘图标重画（没变什么都不做，PLAN-v54）
+            Tray.Refresh();
+            if (wParam.Value == 0x002F /* SPI_SETWORKAREA */)
+            {
+                // 任务栏挪了、自动隐藏开关了：工作区变了，那叠贴着它的边重摆；提示、顶部胶囊同样重摆（PLAN-v45 R246）
+                NoteDeck.Refresh();
+                NoticeHost.DisplaysChanged();
+            }
+            else if (wParam.Value == 0x1043 /* SPI_SETCLIENTAREAANIMATION */)
+            {
+                // 系统设置 › 辅助功能 › 视觉效果「动画效果」拨了：马上跟上（以前要开一次设置窗才重读，PLAN-v57 R323）
+                Motion.Refresh();
+            }
         }
         else if (msg == WmTimeChange)
         {
@@ -2003,10 +2013,9 @@ internal sealed class ShellRuntime
 
         // 托盘菜单开着时按的（块 4 复查 A10，mac 2b023154 HotKeyAction.freezesScreen）：截图、截取上次区域、截图翻译、识字、录屏照常派发
         // （冻结帧拍进菜单，ScreenshotSession 冻完再收菜单）；别的先收起菜单、等它的模态循环退出再做——不然启动器、剪贴板在菜单
-        // 拿着键鼠时弹出，延时截图数完时菜单还开着会被拍进去
-        if (TrayMenu.IsOpen && action is not (HotKeyActions.Screenshot or HotKeyActions.ScreenshotLast or
-                HotKeyActions.ScreenshotTranslate or HotKeyActions.Ocr or HotKeyActions.Record) &&
-            TrayMenu.CloseThen(() => OnHotKey(action)))
+        // 拿着键鼠时弹出，延时截图数完时菜单还开着会被拍进去。主界面开着时按的也先收起它（mac run(_:byKey:)）：它拿着前台，不收的话剪贴板只能复制、
+        // 划词翻译取不到字、截图里带着它
+        if (LeavesOpener(action))
         {
             return;
         }
@@ -2150,6 +2159,49 @@ internal sealed class ShellRuntime
 
     /// <summary>主界面点一格：和按它的快捷键做同一件事（PLAN-v10 §5）。</summary>
     internal void RunAction(string action) => OnHotKey(action);
+
+    /// <summary>
+    /// 托盘菜单、主界面开着时按的快捷键：收起它、把前台还给原来的窗口，再从头做这一下（交回 true）；都没开着是 false。
+    /// 从主界面点的，它已经收了；菜单开着时按截图家族、录屏不收菜单（OnHotKey 里写了为什么）。
+    /// </summary>
+    private bool LeavesOpener(string action)
+    {
+        if (action != HotKeyActions.Home && HomePanel.IsVisible)
+        {
+            HomePanel.Hide(restoreForeground: true);
+            Settled(action, () => OnHotKey(action));
+            return true;
+        }
+
+        return TrayMenu.IsOpen && action is not (HotKeyActions.Screenshot or HotKeyActions.ScreenshotLast or
+                   HotKeyActions.ScreenshotTranslate or HotKeyActions.Ocr or HotKeyActions.Record) &&
+               TrayMenu.CloseThen(() =>
+               {
+                   Foreground.Restore(HotKeyBlocker.FrontBefore);
+                   Settled(action, () => OnHotKey(action));
+               });
+    }
+
+    /// <summary>
+    /// 托盘菜单、主界面收了、前台还给原来的窗口之后再做 run：要拍屏幕的等菜单 / 面板从屏上退掉（系统菜单选中项的淡出约 0.25 s），免得拍进冻结帧；
+    /// 要读、要粘那扇窗口的等它接住焦点；别的当场做。
+    /// </summary>
+    internal static async void Settled(string action, Action run)
+    {
+        var wait = action switch
+        {
+            HotKeyActions.Screenshot or HotKeyActions.ScreenshotLast or HotKeyActions.Ocr or HotKeyActions.ScreenshotTranslate => 300,
+            HotKeyActions.Record when !RecordingHost.IsRecording => 300,
+            HotKeyActions.SelectionTranslate or HotKeyActions.TranslateReplace or HotKeyActions.NoteFromSelection or HotKeyActions.PasteNext => 180,
+            _ => 0,
+        };
+        if (wait > 0)
+        {
+            await Task.Delay(wait);
+        }
+
+        run();
+    }
 
     private string? _awakeSignature;
 

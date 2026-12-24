@@ -9,8 +9,21 @@
 // （Settings.HomeOrder / HomeHidden / HomeCommands，同 mac 的存法），读的时候不信它（Ids）：这一版不认识的编号留着、不画，写回去时接在后面。
 namespace KittyTools.Core;
 
-/// <summary>一格。Id 是执行时认的（全局动作名，或 extra:* 这几个钉图项）。主界面只放点一下就做的动作，开关不占格子（mac 0.9.0，REVIEW R88）。</summary>
-public sealed record HomeTile(string Id, string Title, string Glyph, string Family, string? Key = null);
+/// <summary>
+/// 一格。Id 是执行时认的（全局动作名，extra:* 这几个钉图项，或放上来的启动器命令的编号）。主界面只放点一下就做的动作，开关不占格子
+/// （mac 0.9.0，REVIEW R88）。
+/// </summary>
+public sealed record HomeTile(string Id, string Title, string Glyph, string Family, string? Key = null)
+{
+    /// <summary>新功能（WhatsNew）：名字前面一个强调色小圆点。</summary>
+    public bool IsNew { get; init; }
+
+    /// <summary>名字放不下全称时的短说法（mac Home.shortTitle，只有英文用得着）；悬停提示、读屏照旧用 Title。</summary>
+    public string? ShortTitle { get; init; }
+
+    /// <summary>格子里写的名字。</summary>
+    public string Label => ShortTitle ?? Title;
+}
 
 /// <summary>
 /// 一节；Title 为 null 不画标题（只有一格的节并成的那一行）。Plugin：插件的格子，收进最后一节「插件」。
@@ -326,7 +339,7 @@ public static class HomeLayout
         return string.Join("\n", ids);
     }
 
-    /// <summary>「主界面 ›」那一行行尾、子页页头那一句（mac MenuBarPage.value）：藏了几格（这一版认识的才算）。</summary>
+    /// <summary>「托盘 ›」那一行行尾、子页页头那一句（mac MenuBarPage.value）：主界面藏了几格（这一版认识的才算）。</summary>
     public static string Summary(string? hidden, IEnumerable<string> known)
     {
         var count = Ids(hidden).Intersect(known, StringComparer.Ordinal).Count();

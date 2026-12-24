@@ -193,7 +193,7 @@ internal static class LauncherActions
             items.Add(Item(new(NoteCapture, "快速记一条", "Quick Note Capture 便签", FeatureIcons.NotesCapture, "notes", HotKeyActions.NoteCapture)));
             items.Add(Item(new(NoteNew, "新建便签", "New Note Sticky", FeatureIcons.NotesNew, "notes", HotKeyActions.NoteNew)));
             items.Add(Item(new(NoteAll, "全部便签", "All Notes Sticky", FeatureIcons.Notes, "notes", HotKeyActions.NoteAll)));
-            items.Add(Item(new(NoteDeck, "屏幕边缘的便签", "Notes on Screen Edge Deck Sticky 便签 侧边", FeatureIcons.Notes, "notes",
+            items.Add(Item(new(NoteDeck, "屏幕边缘的便签", "Notes on Screen Edge Deck Sticky 便签 侧边", Glyphs.DockRight, "notes",
                 HotKeyActions.NoteDeck)));
             // 搜「便签」「划词」「选中」都找得到（同 mac LauncherItem 给它的搜索词）
             items.Add(Item(new(NoteFromSelection, "记下选中的字", "Note Selected Text Selection", Glyphs.NoteFromSelection, "notes",
@@ -282,10 +282,10 @@ internal static class LauncherActions
     {
         Clipboard or PauseClipboard or SkipNextCopy or PasteNext or StopPasteQueue => "clipboard",
         Snippets => "snippets",
-        Translate or CopyTranslate => "translate",
-        Screenshot or ScreenshotTranslate or ScreenshotLast or Ocr or ShotHistory or Shelf or PinClipboard or PinsToggle or PinsClose
+        // 截图翻译归翻译（同快捷键页、托盘菜单，mac HotKeyAction.color）
+        Translate or CopyTranslate or ScreenshotTranslate => "translate",
+        Screenshot or ScreenshotLast or Ocr or ShotHistory or Shelf or PinClipboard or PinsToggle or PinsClose
             or Record or Audio => "capture",
-        Shortcuts => "shortcut",
         NoteCapture or NoteNew or NoteAll or NoteDeck or NoteFromSelection => "notes",
         ReminderNew => "reminders",
         DelayedScreenshot or RecordPause => "capture",
@@ -335,7 +335,8 @@ internal static class LauncherActions
         Home => FeatureIcons.Home,
         NoteCapture => FeatureIcons.NotesCapture,
         NoteNew => FeatureIcons.NotesNew,
-        NoteAll or NoteDeck => FeatureIcons.Notes,
+        NoteAll => FeatureIcons.Notes,
+        NoteDeck => Glyphs.DockRight,
         NoteFromSelection => Glyphs.NoteFromSelection,
         ReminderNew => FeatureIcons.Reminders,
         ScriptNew => Glyphs.Add,
@@ -345,7 +346,8 @@ internal static class LauncherActions
         _ when KeepAwakeLauncher.IsKeepAwake(target) => FeatureIcons.KeepAwake,
         _ when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => target[PluginOffers.Prefix.Length..] switch
         {
-            // 便签、提醒、状态屏（PLAN-v44 复查起是插件）
+            // 便签、提醒、状态屏（PLAN-v44 复查起是插件）、片段（PLAN-v48 起）
+            "snippets" => FeatureIcons.Snippets,
             "notes" => FeatureIcons.Notes,
             "reminders" => FeatureIcons.Reminders,
             "statusScreen" => FeatureIcons.StatusScreen,

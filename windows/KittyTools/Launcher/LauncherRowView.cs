@@ -159,7 +159,7 @@ internal sealed partial class LauncherRowView : Grid
     {
         _check.Visibility = check is null ? Visibility.Collapsed : Visibility.Visible;
         _check.Opacity = check == LauncherCheck.Blank ? 0 : 1;
-        _check.Glyph = check == LauncherCheck.Checked ? Glyphs.CheckCircle : Glyphs.Circle;
+        Motion.SwapGlyph(_check, check == LauncherCheck.Checked ? Glyphs.CheckCircle : Glyphs.Circle);
         _check.Foreground = check == LauncherCheck.Checked ? new SolidColorBrush(Theme.AccentColor) : Theme.SecondaryText();
     }
 
@@ -224,9 +224,18 @@ internal sealed partial class LauncherRowView : Grid
             _shortcutSlot = slot;
         }
 
+        // 种类淡出，键帽从 0.9 长出来（mac KeyCap .scaleEffect(0.9)）
         var delay = Motion.Reduced ? 0 : Math.Max(0, slot) * 15;
         Motion.Fade(_kind, shown ? 0 : 1, 0.12, delay);
-        Motion.Fade(_shortcut, shown ? 1 : 0, 0.12, delay);
+        if (shown)
+        {
+            Motion.Grow(_shortcut, 0.9f, spring: Motion.KeyCap, delayMs: delay);
+        }
+        else
+        {
+            Motion.ShrinkOut(_shortcut, 0.9f, () => { }, 0.5, Motion.KeyCap, delay);
+        }
+
         if (_hotKey is not null)
         {
             _hotKey.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;

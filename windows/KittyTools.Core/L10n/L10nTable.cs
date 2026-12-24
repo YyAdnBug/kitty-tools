@@ -37,6 +37,8 @@ public static partial class L10nTable
         ("Input", Input()),
         // PLAN-v55（窗口布局、窗口切换器、启动器搜窗口）
         ("WindowTools", WindowTools()),
+        // PLAN-v54（托盘图标、插件介绍页）
+        ("Calm", Calm()),
     ];
 
     internal static Dictionary<string, string> Build()

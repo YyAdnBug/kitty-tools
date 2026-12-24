@@ -420,6 +420,7 @@ public sealed partial class ClipboardPanel : UserControl
         _transformCache = null;
         _list.SetItems(_visible, Array.Empty<long>(), false, RowContext(), null, -1, null, 0);
         _shelf?.SetItems(_visible, 0, RowContext(), null, -1);
+        SearchLineControl.DropChips();
         if (Store is { } store)
         {
             store.CommitDeletion();
@@ -3439,7 +3440,7 @@ public sealed partial class ClipboardPanel : UserControl
         }
     }
 
-    /// <summary>右键菜单：和 Ctrl+K 同一份条目；分节是分隔线、子列表是子菜单、不写键位（Windows 右键菜单的习惯）、删除是危险色。</summary>
+    /// <summary>右键菜单：和 Ctrl+K 同一份条目；分节是分隔线、子列表是子菜单、能勾选的打勾、删除是危险色；不带图标、不写键位（同 mac ActionContextMenu）。</summary>
     private MenuFlyout ContextMenu(List<ClipEntry> targets)
     {
         var menu = new MenuFlyout();
@@ -3456,21 +3457,18 @@ public sealed partial class ClipboardPanel : UserControl
                 section = item.Section;
                 if (item.HasSubmenu)
                 {
-                    var sub = new MenuFlyoutSubItem { Text = item.Title, Icon = new FontIcon { Glyph = item.Glyph } };
+                    var sub = new MenuFlyoutSubItem { Text = item.Title };
                     Fill(sub.Items, item.SubmenuItems());
                     into.Add(sub);
                     continue;
                 }
 
-                var entry = new MenuFlyoutItem
-                {
-                    Text = item.Title,
-                    Icon = new FontIcon { Glyph = item.Checked ? Glyphs.Check : item.Glyph },
-                    IsEnabled = item.Run is not null,
-                };
+                var entry = item.Checked ? new ToggleMenuFlyoutItem { IsChecked = true } : new MenuFlyoutItem();
+                entry.Text = item.Title;
+                entry.IsEnabled = item.Run is not null;
                 if (item.Danger)
                 {
-                    entry.Foreground = new SolidColorBrush(Theme.Value(0xFF3B30, 0xFF453A));
+                    entry.Foreground = Theme.Brush("Kitty.Danger", Windows.UI.Color.FromArgb(255, 196, 43, 28));
                 }
 
                 var run = item.Run;
@@ -3577,7 +3575,7 @@ public sealed partial class ClipboardPanel : UserControl
     /// <summary>搜索线里的标签（mac tokens 的顺序）：范围（收藏 / 片段）、类型或形态、来源、收藏夹；点 × 移除，点标签本身开筛选面板；⌫ 待删时底色加深。</summary>
     private void UpdateFilterChips()
     {
-        SearchLineControl.Chips.Children.Clear();
+        SearchLineControl.ClearChips();
         var chips = new List<(string Text, Action Remove)>();
         // 摆着范围标签时（TabsShown，mac tokens）：范围和收藏夹在标签里，不出粉色标签
         if (!TabsShown && _scope != _mode.Home)

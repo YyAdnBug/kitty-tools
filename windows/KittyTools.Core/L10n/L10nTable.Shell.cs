@@ -140,7 +140,6 @@ public static partial class L10nTable
         ("数据库打不开，其它功能不受影响", "The database can’t be opened. Other features aren’t affected."),
         ("启动时出了错，其它功能不受影响", "Something went wrong at startup. Other features aren’t affected."),
         ("提醒这次用不了", "Reminders are unavailable this time"),
-        ("notice.turnedOn", "On"),
         ("剪贴板记录", "Clipboard Recording"),
         ("clipboard.recordingResumed", "Resumed"),
         ("剪贴板已关闭", "Clipboard is turned off"),

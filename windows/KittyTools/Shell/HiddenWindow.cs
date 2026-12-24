@@ -46,7 +46,9 @@ internal static unsafe class HiddenWindow
             }
         }
 
-        Hwnd = Native.CreateWindowEx(0, ClassName, "KittyTools.Hidden", 0, 0, 0, 0, 0, default, default, _instance, (void*)0);
+        // 置顶的（WS_EX_TOPMOST）：归它所有的文件框（长截图「另存为」、资源管理器右键「选择文件夹…」）跟着置顶，不会被固定着的面板盖住
+        // （PLAN-v54，mac FilePanel：比面板高一层）。它自己看不见、没有大小，置不置顶别的都一样。
+        Hwnd = Native.CreateWindowEx(0x00000008, ClassName, "KittyTools.Hidden", 0, 0, 0, 0, 0, default, default, _instance, (void*)0);
         if (Hwnd == default)
         {
             Log.Error($"hidden.create-failed {Marshal.GetLastWin32Error()}");
@@ -72,6 +74,41 @@ internal static unsafe class HiddenWindow
         Log.Info("hidden.ready");
         return true;
     }
+
+    /// <summary>
+    /// 系统文件框归哪扇窗口所有（PLAN-v54，mac Shell/FilePanel：比浮层高一层）。文件框跟主人同一层：window 自己置顶的就归它；
+    /// 不置顶的（全部便签、截图历史）归这扇看不见的置顶窗口，不然固定着的面板会盖住文件框。关掉之后调 AfterPicker。
+    /// </summary>
+    public static Microsoft.UI.WindowId PickerOwner(Microsoft.UI.WindowId window)
+    {
+        var hwnd = (HWND)Microsoft.UI.Win32Interop.GetWindowFromWindowId(window);
+        if ((Native.GetWindowLong(hwnd, -20 /* GWL_EXSTYLE */) & 0x00000008 /* WS_EX_TOPMOST */) != 0)
+        {
+            return window;
+        }
+
+        // 文件框开在主人旁边：先跟 window 摆到一处（看不见，挪了不碍事），不然总开在主屏的左上角
+        if (PInvoke.GetWindowRect(hwnd, out var frame))
+        {
+            Place(frame.left, frame.top, frame.right - frame.left, frame.bottom - frame.top);
+        }
+
+        return Microsoft.UI.Win32Interop.GetWindowIdFromWindow(Hwnd);
+    }
+
+    /// <summary>文件框关掉之后把前台还给 window：归这扇看不见的窗口所有时，系统不知道该回到哪一扇。</summary>
+    public static void AfterPicker(Microsoft.UI.WindowId window)
+    {
+        Place(0, 0, 0, 0);
+        var hwnd = (HWND)Microsoft.UI.Win32Interop.GetWindowFromWindowId(window);
+        if (Foreground.Get() != hwnd)
+        {
+            Foreground.Restore(hwnd);
+        }
+    }
+
+    private static void Place(int x, int y, int width, int height)
+        => PInvoke.SetWindowPos(Hwnd, default, x, y, width, height, SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
 
     /// <summary>收得到锁屏 / 解锁的通知（WM_WTSSESSION_CHANGE）。</summary>
     public static bool SessionNotices { get; private set; }
@@ -112,6 +149,9 @@ internal static unsafe class HiddenWindow
 // ponytail: 就这一处；CsWin32 修好后删掉。
 internal static unsafe partial class Native
 {
+    [LibraryImport("user32.dll", EntryPoint = "GetWindowLongW")]
+    public static partial int GetWindowLong(IntPtr hwnd, int index);
+
     [LibraryImport("user32.dll", EntryPoint = "CreateWindowExW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     private static partial IntPtr CreateWindowExRaw(
         uint dwExStyle,

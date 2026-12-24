@@ -265,13 +265,17 @@ public sealed class PlanV29HomeTests
             Assert.IsNotNull(SettingsSyncMap.FindWindows(SettingsSyncMap.PrefPrefix + field), field);
         }
 
+        // 左键点图标做什么、图标样式和 mac 互认（PLAN-v54）
+        Assert.AreEqual("HomeOnLeftClick", SettingsSyncMap.FindShared("pref:homeOnLeftClick")?.Field);
+        Assert.AreEqual("StatusItemStyle", SettingsSyncMap.FindShared("pref:statusItemStyle")?.Field);
+
         Assert.IsNull(SettingsSyncMap.FindShared("pref:homeOrder"), "mac 的 homeOrder 原样透传（格子编号两边不一样）");
         // 单色图标同 mac d59f21eb 删了（块 7 复查 A21）：旧版本发来的这一项不认、原样透传
         Assert.IsNull(SettingsSyncMap.FindWindows("pref:HomeIconStyle"));
         Assert.AreEqual("\"clipboard\\nlauncher\"", SettingsSyncMap.FindWindows("pref:HomeOrder")!.Outgoing(SettingValue.Of("clipboard\nlauncher")));
-        // 设置 › 通用 › 主界面 最后一行「恢复默认」管这三个键（「主界面的图标」那一行 PLAN-v44 删了，同 mac d59f21eb）：
+        // 设置 › 通用 › 托盘 最后一行「恢复默认」管这几个键（PLAN-v54，mac 菜单栏那一页）：
         // 放进去的命令 HomeCommands 是用户攒的，不归恢复默认管（PLAN-v45 R247，mac 5e563b04 U2）
-        CollectionAssert.AreEquivalent(new[] { "HomeGrouped", "HomeOrder", "HomeHidden" },
+        CollectionAssert.AreEquivalent(new[] { "HomeGrouped", "HomeOrder", "HomeHidden", "HomeOnLeftClick", "StatusItemStyle" },
             SettingsIndex.ResetKeys("general", "home"));
     }
 

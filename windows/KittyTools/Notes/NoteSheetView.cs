@@ -16,6 +16,8 @@ using KittyTools.Core;
 using KittyTools.Core.Notes;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
+using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -429,7 +431,7 @@ internal sealed class NoteSheetView
             StrokeThickness = 1.5,
         };
         // 固定着是实心的图钉（mac pin.fill），不是划掉的图钉
-        ((FontIcon)_pin.Content).Glyph = note.IsPinned ? PinFilled : Glyphs.Pin;
+        Motion.SwapGlyph((FontIcon)_pin.Content, note.IsPinned ? PinFilled : Glyphs.Pin);
         // 读屏名是「固定（Ctrl+P）」；浮着的便签悬停提示多半句：固定了重启后还浮在这里（mac NoteSheet pinHelp）
         var pinName = T("{0}（Ctrl+P）", NotesWindowRules.PinTitle(note));
         var floating = _host.Chrome && _host.IsFloating();
@@ -592,7 +594,7 @@ internal sealed class NoteSheetView
         var menu = new MenuFlyout { ShouldConstrainToRootBounds = false };
         Item(menu.Items, NotesWindowRules.PinTitle(note), note.IsPinned ? Glyphs.Unpin : Glyphs.Pin, "Ctrl+P", TogglePin);
         var colors = new MenuFlyoutSubItem { Text = NotesWindowRules.ColorTitle, Icon = new FontIcon { Glyph = "\uE790" } };
-        FillColors(colors.Items, note, _dot);
+        FillColors(colors.Items, note, _dot, glyphs: true);
         menu.Items.Add(colors);
         Item(menu.Items, NotesWindowRules.TaskTitle, "\uE9D5", "Ctrl+T", () => Editor.ToggleTask(), note.DeletedAt is null);
         menu.Items.Add(new MenuFlyoutSeparator());
@@ -640,8 +642,24 @@ internal sealed class NoteSheetView
         menu.ShowAt(_dot);
     }
 
+    /// <summary>
+    /// 颜色菜单里的纸色圆点（mac NotePaper.swatch，16 见方）：纸色的底 + 1.5 的色条色圈——只有底的话，浅纸在浅色菜单上几乎看不见。
+    /// PathIcon 只有一种颜色，所以画成图；按 200% 画，缩放再大也只是略软。
+    /// </summary>
+    internal static IconElement Swatch(NoteTone tone)
+    {
+        var image = new CanvasImageSource(CanvasDevice.GetSharedDevice(), 16, 16, 192);
+        using (var ds = image.CreateDrawingSession(Color.FromArgb(0, 0, 0, 0)))
+        {
+            ds.FillCircle(8, 8, 7.25f, Rgb(tone.Paper));
+            ds.DrawCircle(8, 8, 7.25f, Rgb(tone.Strip), 1.5f);
+        }
+
+        return new ImageIcon { Source = image };
+    }
+
     /// <summary>颜色那份表（全 App 选颜色的地方共用，mac NotePaper.colorItems）：8 种｜自定义的｜其他颜色…</summary>
-    public static void FillColors(IList<MenuFlyoutItemBase> items, Note note, FrameworkElement? anchor = null)
+    public static void FillColors(IList<MenuFlyoutItemBase> items, Note note, FrameworkElement? anchor = null, bool glyphs = false)
     {
         var dark = Theme.EffectiveTheme == ElementTheme.Dark;
         var recent = NotePaper.RecentColors(SettingsService.Current.NotesRecentColors);
@@ -657,17 +675,12 @@ internal sealed class NoteSheetView
             var item = new ToggleMenuFlyoutItem { Text = choice.Title, IsChecked = choice.IsChecked };
             if (choice.Color is { } color)
             {
-                var tone = NotePaper.Of(color).Tone(dark);
-                item.Icon = new PathIcon
-                {
-                    Data = new EllipseGeometry { Center = new Windows.Foundation.Point(8, 8), RadiusX = 6, RadiusY = 6 },
-                    Foreground = new SolidColorBrush(Rgb(tone.Paper)),
-                };
+                item.Icon = Swatch(NotePaper.Of(color).Tone(dark));
                 item.Click += (_, _) => NoteStore.Instance?.SetColor(note.Id, color);
             }
             else
             {
-                item.Icon = new FontIcon { Glyph = "\uEF3C" };
+                item.Icon = glyphs ? new FontIcon { Glyph = "\uEF3C" } : null;
                 item.Click += (_, _) => NoteColorFlyout.Show(note.Id, anchor);
             }
 

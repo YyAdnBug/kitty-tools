@@ -134,6 +134,9 @@ public static class SettingsSyncMap
         Choice("islandMediaColor", "CapsuleMediaColor", MediaRules.Colors);
         // 停在胶囊上自动展开、停多久（PLAN-v45 复查 C §7.5，mac 刘海岛的「停在刘海上自动展开」，键照 mac；读进来的夹进 0.1–3 秒，同 mac）
         Flag("islandHoverExpands", "IslandHoverExpands");
+        // 左键点托盘图标做什么、图标单色还是彩色（PLAN-v54，mac 设置 › 通用 › 菜单栏；「在菜单栏显示图标」mac 留在本机、Windows 没有）
+        Flag("homeOnLeftClick", "HomeOnLeftClick");
+        Choice("statusItemStyle", "StatusItemStyle", "template", "color");
         keys.Add(new(PrefPrefix + "islandHoverDelay", "IslandHoverDelay", SettingType.Double, true, Same,
             value => double.IsFinite(value.Real) ? SettingValue.Of(Math.Clamp(value.Real, 0.1, 3)) : null));
         // 文件暂存（PLAN-v57 R322，键照 mac）；架子上有什么（islandShelfItems）只在这台电脑

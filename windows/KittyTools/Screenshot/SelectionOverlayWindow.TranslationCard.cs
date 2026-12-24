@@ -172,7 +172,9 @@ internal sealed partial class SelectionOverlayWindow
         _cardSelection = _session.Selection;
         _cardLeftovers = leftovers.Count;
         _cardTranslation = text;
-        Motion.Entrance(card, MotionCurve.Pop, rise: growsDown ? -6 : 6);
+        // 从选区横向正中那一点长出来（同工具栏）
+        var around = ToDip(_session.Selection);
+        GrowFrom(card, 0.94f, Math.Clamp((around.X + around.Width / 2 - x) / width, 0, 1), growsDown, away: 8, BarDelayMs);
         UpdateSizeCapsule();
         _canvas.Invalidate();
     }

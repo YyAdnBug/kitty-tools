@@ -8,7 +8,8 @@
 // - 便签墙：卡片一样宽、高随内容，瀑布流（NoteWall.Arrange），分「固定的 / 其他」两段；点一张在墙上盖一层暗、一块纸从那张卡片长到中央、
 //   编辑区淡进来（Esc 收回：纸缩回卡片现在的位置；ExpandCard / CollapseCard）。便签墙 ↔ 列表交叉淡变；列表左栏能拖宽（260–380）。
 // - 最近删除里只读（令牌换成「[图片]」），工具栏是「放回」「永久删除…」，「清空最近删除…」在列表 / 墙下面那一行。
-// - 右键菜单：颜色 ›、固定、归档、浮在屏幕上、删除（最近删除里是放回、永久删除）。删除 / 归档后提示里能撤销。
+// - 右键菜单（PLAN-v54，不带图标、不写键位）：固定、归档、导出、颜色 ›、浮在屏幕上｜删除（最近删除里是放回｜永久删除、清空）；点在勾着的
+//   几条之一上是整批那一份。删除 / 归档后提示里能撤销。
 // - 按键：Ctrl+N 新建、Ctrl+F 搜索（焦点在正文里时是便签内查找）、Delete（列表拿着焦点时）删除、Esc 收回编辑卡。
 // - 多选（PLAN-v26 N3，同 mac X6）：列表用系统多选（Ctrl / Shift 点），墙上 Ctrl / Shift 点卡片，Ctrl+A 全选；勾了两条以上时工具栏不变、
 //   删除 / 归档 / 固定 / 换色对着勾上的，窗口底部浮一条整批的（mac NotesBatchBar），列表右栏写「已选 N 条便签」；一次 Ctrl+Z / 提示上的「撤销」整批放回。只算还看得见的。
@@ -1497,6 +1498,16 @@ internal sealed class NotesWindow : Window
     private void ShowColorTargets(FrameworkElement anchor)
     {
         var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Bottom };
+        FillTargetColors(menu.Items);
+        if (menu.Items.Count > 0)
+        {
+            menu.ShowAt(anchor);
+        }
+    }
+
+    /// <summary>工具栏的颜色菜单、多选时右键「颜色 ›」的那几项。</summary>
+    private void FillTargetColors(IList<MenuFlyoutItemBase> items)
+    {
         if (Marking && MarkedIds is { Count: > 1 } ids)
         {
             var notes = ids.Select(id => NoteStore.Instance?.Book.Find(id)).OfType<Note>().ToList();
@@ -1508,27 +1519,14 @@ internal sealed class NotesWindow : Window
                     continue;
                 }
 
-                var item = new MenuFlyoutItem
-                {
-                    Text = choice.Title,
-                    Icon = new PathIcon
-                    {
-                        Data = new EllipseGeometry { Center = new Windows.Foundation.Point(8, 8), RadiusX = 6, RadiusY = 6 },
-                        Foreground = new SolidColorBrush(NoteSheetView.Rgb(NotePaper.Of(color).Tone(dark).Paper)),
-                    },
-                };
+                var item = new MenuFlyoutItem { Text = choice.Title, Icon = NoteSheetView.Swatch(NotePaper.Of(color).Tone(dark)) };
                 item.Click += (_, _) => RunBatch(ids, (book, id, now) => book.SetColor(id, color, now), null);
-                menu.Items.Add(item);
+                items.Add(item);
             }
         }
         else if (SelectedNote is { } current)
         {
-            NoteSheetView.FillColors(menu.Items, current, _wallMode ? _wallScroll : _rows);
-        }
-
-        if (menu.Items.Count > 0)
-        {
-            menu.ShowAt(anchor);
+            NoteSheetView.FillColors(items, current, _wallMode ? _wallScroll : _rows);
         }
     }
 
@@ -1732,6 +1730,7 @@ internal sealed class NotesWindow : Window
         return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
 
+    /// <summary>一条的右键菜单（mac rowItems：不带图标、不写键位）；多选时点在勾上的那几条之一上是整批的那几项（mac batchItems）。</summary>
     private MenuFlyout ContextMenu(Note note)
     {
         var menu = new MenuFlyout();
@@ -1743,39 +1742,64 @@ internal sealed class NotesWindow : Window
                 return;
             }
 
-            void Add(string text, string glyph, Action action)
+            void Add(string text, Action action, bool danger = false)
             {
-                var item = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };
+                var item = new MenuFlyoutItem { Text = text };
+                if (danger)
+                {
+                    item.Foreground = Theme.Brush("Kitty.Danger", Color.FromArgb(255, 196, 43, 28));
+                }
+
                 item.Click += (_, _) => action();
                 menu.Items.Add(item);
             }
 
-            if (current.DeletedAt is not null)
+            var colors = new MenuFlyoutSubItem { Text = NotesWindowRules.ColorTitle };
+            if (Marking && MarkedIds is { Count: > 1 } ids && ids.Contains(current.Id))
             {
-                Add(NotesWindowRules.RestoreTitle, Glyphs.Undo, () => NoteStore.Instance?.Restore(current.Id));
-                Add(NotesWindowRules.EraseTitle, Glyphs.Delete, () =>
+                if (_scope == NotesScope.Trash)
                 {
-                    _selection = current.Id;
-                    _ = EraseSelectedAsync();
-                });
+                    Add(T("放回 {0} 条", ids.Count), RestoreTargets);
+                    menu.Items.Add(new MenuFlyoutSeparator());
+                    Add(T("永久删除 {0} 条…", ids.Count), EraseTargets, danger: true);
+                    return;
+                }
+
+                Add(T("固定 / 取消固定"), PinTargets);
+                Add(_scope == NotesScope.Archive ? T("取消归档 {0} 条", ids.Count) : T("归档 {0} 条", ids.Count), ArchiveTargets);
+                FillTargetColors(colors.Items);
+                menu.Items.Add(colors);
+                menu.Items.Add(new MenuFlyoutSeparator());
+                Add(T("删除 {0} 条", ids.Count), DeleteTargets, danger: true);
                 return;
             }
 
-            var colors = new MenuFlyoutSubItem { Text = NotesWindowRules.ColorTitle };
+            if (current.DeletedAt is not null)
+            {
+                Add(NotesWindowRules.RestoreTitle, () => NoteStore.Instance?.Restore(current.Id));
+                menu.Items.Add(new MenuFlyoutSeparator());
+                Add(NotesWindowRules.EraseTitle, () =>
+                {
+                    _selection = current.Id;
+                    _ = EraseSelectedAsync();
+                }, danger: true);
+                Add(NotesWindowRules.EmptyTrashTitle, () => _ = EmptyTrashAsync(), danger: true);
+                return;
+            }
+
+            Add(NotesWindowRules.PinTitle(current), () => NoteStore.Instance?.SetPinned(current.Id, !current.IsPinned));
+            Add(NotesWindowRules.ArchiveTitle(current), () => ToggleArchive(current.Id));
+            Add(NotesWindowRules.SingleExportTitle, () => _ = NotesTransfer.ExportOneAsync(current.Id, Content.XamlRoot));
             NoteSheetView.FillColors(colors.Items, current, _wallMode ? _wallScroll : _rows);
             menu.Items.Add(colors);
-            Add(NotesWindowRules.PinTitle(current), current.IsPinned ? Glyphs.Unpin : Glyphs.Pin,
-                () => NoteStore.Instance?.SetPinned(current.Id, !current.IsPinned));
-            Add(NotesWindowRules.ArchiveTitle(current), "\uE7B8", () => ToggleArchive(current.Id));
             if (current.IsActive)
             {
-                Add(NotesWindowRules.FloatTitle(NoteFloats.IsFloating(current.Id), SettingsService.Current.NotesDeckEnabled), "\uE8A7",
+                Add(NotesWindowRules.FloatTitle(NoteFloats.IsFloating(current.Id), SettingsService.Current.NotesDeckEnabled),
                     () => NoteFloats.Toggle(current.Id));
             }
 
-            Add(NotesWindowRules.SingleExportTitle, Glyphs.Save, () => _ = NotesTransfer.ExportOneAsync(current.Id, Content.XamlRoot));
             menu.Items.Add(new MenuFlyoutSeparator());
-            Add(NotesWindowRules.DeleteTitle, Glyphs.Delete, () => RemoveSelected(current.Id));
+            Add(NotesWindowRules.DeleteTitle, () => RemoveSelected(current.Id), danger: true);
         };
         return menu;
     }
@@ -1925,7 +1949,7 @@ internal sealed class NotesWindow : Window
         var others = notes.Where(note => !(note.IsPinned && _scope != NotesScope.Trash)).Select(note => note.Id).ToList();
         _wallSections = _scope == NotesScope.Trash || pinned.Count == 0
             ? new List<(string? Title, IReadOnlyList<string> Ids)> { (null, notes.Select(note => note.Id).ToList()) }
-            : new List<(string? Title, IReadOnlyList<string> Ids)> { (T("已固定"), pinned), (T("其他"), others) };
+            : new List<(string? Title, IReadOnlyList<string> Ids)> { (T("已固定"), pinned), (L10n.Id("wall.others", "其他"), others) };
         if (NoteStore.Instance is { } store)
         {
             // 不在了的便签不再记它的高

@@ -1,5 +1,5 @@
-// 操作菜单（PLAN-v7 §2.2）：Ctrl+K 菜单和右键菜单共用一份条目。
-// 每项带图标、快捷键右对齐；危险项（删除 / 强制结束 / 清空）用 Kitty.Danger。
+// 右键菜单（PLAN-v7 §2.2）：一份条目 → 系统的 MenuFlyout。图标、键位给空的就不画——照 mac，右键菜单都不给（PLAN-v54）；
+// 危险项（删除 / 强制结束 / 清空）用 Kitty.Danger。
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 

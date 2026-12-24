@@ -185,6 +185,10 @@ internal static class Glyphs
     /// <summary>回车键（放大预览的「粘贴」胶囊，mac arrow.turn.down.left）。</summary>
     public const string Return = "\uE751";
     public const string Update = "\uE895";
+
+    /// <summary>下载（「更新到 x」「到发布页下载 x」、下载中那一行；mac arrow.down.circle.fill）。「检查更新」是 Update。</summary>
+    public const string Download = "\uE896";
+
     public const string Shutdown = "\uE7E8";
     public const string Lock = "\uE72E";
     public const string Sleep = "\uE708";
@@ -234,6 +238,9 @@ internal static class Glyphs
     /// <summary>笑脸（状态和提醒图标格子最后一格「系统表情」，PLAN-v16 E1；R107 前叫「其他表情」）。</summary>
     public const string Emoji = "\uE76E";
 
+    /// <summary>屏幕边缘的便签（mac sidebar.right）：Segoe 的 DockRight。</summary>
+    public const string DockRight = "\uE90D";
+
     // PLAN-v29 第 6 批（截图其余）
     /// <summary>藏起工具栏（mac eye.slash，截图键 hideBars）。</summary>
     public const string Hide = "\uED1A";
@@ -244,8 +251,8 @@ internal static class Glyphs
     public const string ZoomIn = "\uE8A3";
     public const string ZoomOut = "\uE71F";
 
-    /// <summary>「完成」：标注存回截图历史、不出图（mac tray.and.arrow.down；Download）。</summary>
-    public const string SaveToHistory = "\uE896";
+    /// <summary>「完成」：标注存回截图历史、不出图（mac tray.and.arrow.down）。</summary>
+    public const string SaveToHistory = Download;
 
     /// <summary>上传并拷贝链接（PLAN-v51，mac icloud.and.arrow.up；Upload）：截图历史右边那一列。</summary>
     public const string Upload = "\uE898";

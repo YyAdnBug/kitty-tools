@@ -8,7 +8,7 @@
 // 每一项前面家族色的符号（PLAN-v40 C3，mac 菜单项的 SF 符号）：Win32 菜单只认位图，Shell/MenuBitmaps 按系统小图标的大小、当下的深浅色画成
 // 预乘 alpha 的位图挂上去（MIIM_BITMAP），菜单收起后删掉；打勾的项不挂（挂了系统就不画勾）。「设置…」「退出」右边写 Ctrl+, / Ctrl+Q，
 // 菜单开着时按得动（WH_MSGFILTER，同 mac 的 ⌘, ⌘Q，PLAN-v40 C5）。和 mac 不一样、做不到的（PLAN-v40 §6）：「新」是写在名字后面的字
-// （系统菜单画不了 mac 那种徽标）；状态屏各状态前面是状态屏的符号、不是它的表情（GDI 画不出彩色表情）。字跟着界面语言（PLAN-v37 A）。
+// （系统菜单画不了 mac 那种徽标）。状态屏各状态前面是它的表情（PLAN-v54：StatusEmoji.MenuPixels 用 Win2D 画成位图）。字跟着界面语言（PLAN-v37 A）。
 // 深色：Win32 菜单没有公开的深色接口，用 uxtheme 没写进文档的 SetPreferredAppMode（序号 135）+ FlushMenuThemes（136），
 // 资源管理器、记事本的深色菜单也是这一套；拿不到就是浅色菜单，功能不受影响。
 // 以前（PLAN-v2 D2）是 WinUI 的菜单弹在一块自己摆位置的透明窗口里，位置是自己按鼠标算的，会偏。
@@ -16,6 +16,7 @@
 // 再由 CloseThen 收起菜单、等 TrackPopupMenuEx 退出（菜单让出鼠标）才出遮罩，收起后不把焦点还给通知区域（遮罩要拿前台）；
 // 接着做的没拿走前台（遮罩没出）时照样还（块 4 复查 B10）。别的快捷键（启动器、剪贴板……）先收菜单、等它退出再做
 // （块 4 复查 A10，mac 对截图家族以外的键先 cancelTracking 再派发），ShellRuntime.OnHotKey 里分。
+// 点了一行动作，动手之前先把前台还给点托盘之前在用的那扇窗口（Make，HotKeyBlocker.FrontBefore）：Windows 点托盘会把前台换成任务栏，mac 不换。
 using System.Runtime.InteropServices;
 using KittyTools.Infrastructure;
 using Windows.Win32;
@@ -37,6 +38,9 @@ internal static partial class TrayMenu
     private static IntPtr _menu;
 
     public static bool IsOpen => _menu != IntPtr.Zero;
+
+    /// <summary>上一次收起是什么时候：左键弹菜单时（PLAN-v54）再点一下图标，菜单先因为点了外面收起，紧接着来的 NIN_SELECT 不能又把它弹出来。</summary>
+    public static long ClosedAt { get; private set; }
 
     /// <summary>菜单收起之后接着做的（截图家族冻结完要出遮罩）。</summary>
     private static Action? _afterClose;
@@ -83,7 +87,6 @@ internal static partial class TrayMenu
         }
 
         Action? chosen = null;
-        var capture = false;
         // 菜单项的 id 是它在这张平铺表里的位置 + 1（子菜单里的项也排进来）。
         var flat = new List<Item>();
         var bitmaps = new List<IntPtr>();
@@ -115,7 +118,6 @@ internal static partial class TrayMenu
             if (command > 0 && command <= flat.Count)
             {
                 chosen = flat[command - 1].Run;
-                capture = flat[command - 1].Capture;
             }
             else if (_shortcut == ShortcutSettings)
             {
@@ -139,6 +141,7 @@ internal static partial class TrayMenu
 
             DestroyMenu(_menu);
             _menu = IntPtr.Zero;
+            ClosedAt = Environment.TickCount64;
             // 菜单不管位图的死活：销毁菜单之后再删
             foreach (var bitmap in bitmaps)
             {
@@ -174,20 +177,9 @@ internal static partial class TrayMenu
             return;
         }
 
-        // 选中的那一项等菜单收起、从托盘的窗口过程（WM_CONTEXTMENU 回调）里出来以后再做；截图、识字、录屏这些
-        // 还要等系统菜单选中项的淡出（约 0.25 s）做完，免得拍进冻结帧。
+        // 选中的那一项等菜单收起、从托盘的窗口过程（WM_CONTEXTMENU 回调）里出来以后再做
         Action run = chosen;
-        var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-        var queued = queue?.TryEnqueue(async () =>
-        {
-            if (capture)
-            {
-                await Task.Delay(300);
-            }
-
-            run();
-        }) == true;
-        if (!queued)
+        if (Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()?.TryEnqueue(() => run()) != true)
         {
             run();
         }
@@ -239,7 +231,10 @@ internal static partial class TrayMenu
             return;
         }
 
-        var bitmap = MenuBitmaps.Symbol(glyph, item.Tint ?? Theme.Family.General, Math.Max(16, GetSystemMetrics(SmCxSmIcon)));
+        var size = Math.Max(16, GetSystemMetrics(SmCxSmIcon));
+        var bitmap = item.Emoji is { } emoji && StatusEmoji.MenuPixels(emoji, size, Theme.EffectiveTheme == Microsoft.UI.Xaml.ElementTheme.Dark) is { } pixels
+            ? MenuBitmaps.Picture(pixels, size)
+            : MenuBitmaps.Symbol(glyph, item.Tint ?? Theme.Family.For("general"), size);
         if (bitmap == IntPtr.Zero)
         {
             return;
@@ -331,10 +326,11 @@ internal static partial class TrayMenu
         }
     }
 
-    /// <summary>Text 为 null 是分隔线；Capture = 要拍屏幕的（截图、识字、录屏），等菜单淡完再开始；Children 不为 null 是子菜单（Run 不用）。</summary>
+    /// <summary>Text 为 null 是分隔线；Children 不为 null 是子菜单（Run 不用）；
+    /// Emoji 是状态屏的图标值，画得出就用它代替 Glyph。</summary>
     private sealed record Item(
-        string? Text, string? Shortcut, Action Run, bool Enabled = true, bool Checked = false, bool Capture = false,
-        IReadOnlyList<Item>? Children = null, bool IsNew = false, string? Glyph = null, Windows.UI.Color? Tint = null);
+        string? Text, string? Shortcut, Action Run, bool Enabled = true, bool Checked = false,
+        IReadOnlyList<Item>? Children = null, bool IsNew = false, string? Glyph = null, Windows.UI.Color? Tint = null, string? Emoji = null);
 
     /// <summary>给一项挂上符号和家族色（mac 菜单项的 symbol / color）。</summary>
     private static Item Sym(Item item, string glyph, string family) => item with { Glyph = glyph, Tint = Theme.Family.For(family) };
@@ -373,16 +369,26 @@ internal static partial class TrayMenu
         // 有新版本时最上面一项就是更新（mac buildStatusMenu：现在该操作的东西）；下载中是「正在下载 37% · 取消」
         if (AutoUpdater.ProgressMenuText is { } progress)
         {
-            menu.Add(new Item(T("{0} · 取消", progress), null, AutoUpdater.Cancel, Glyph: Glyphs.Update, Tint: Theme.AccentColor));
+            menu.Add(new Item(T("{0} · 取消", progress), null, AutoUpdater.Cancel, Glyph: Glyphs.Download, Tint: Theme.AccentColor));
             menu.Add(new Item(null, null, static () => { }));
         }
         else if (UpdateService.OfferedVersion is { } available)
         {
-            menu.Add(new Item(T("更新到 {0}…", available), null, () => _ = AutoUpdater.StartAsync(), Glyph: Glyphs.Update, Tint: Theme.AccentColor));
-            // 下面一行灰字：这一版改了什么（PLAN-v45 复查，mac 这一项的 subtitle）
-            if (UpdateNotesItem() is { } notes)
+            if (AutoUpdater.Obstacle is not null)
             {
-                menu.Add(notes);
+                // 原地换不了（装在写不进去的地方）：改成去发布页，下面一行灰字写短的原因（PLAN-v54，mac obstacle.summary）；
+                // 整句（Obstacle）在主界面底栏的悬停提示和关于页——菜单会被它撑宽
+                menu.Add(new Item(T("到发布页下载 {0}", available), null, UpdateService.OpenAvailable, Glyph: Glyphs.Download, Tint: Theme.AccentColor));
+                menu.Add(new Item(Core.UpdateFailure.Message(Core.UpdateFailure.Kind.Permission).Title, null, static () => { }, Enabled: false));
+            }
+            else
+            {
+                menu.Add(new Item(T("更新到 {0}…", available), null, () => _ = AutoUpdater.StartAsync(), Glyph: Glyphs.Download, Tint: Theme.AccentColor));
+                // 下面一行灰字：这一版改了什么（PLAN-v45 复查，mac 这一项的 subtitle）
+                if (UpdateNotesItem() is { } notes)
+                {
+                    menu.Add(notes);
+                }
             }
 
             menu.Add(new Item(null, null, static () => { }));
@@ -436,9 +442,8 @@ internal static partial class TrayMenu
     }
 
     /// <summary>
-    /// 一行动作：名字同快捷键页（录着时「停止录屏 00:12」「暂停录屏」这些跟着变），右边是它的快捷键。剪贴板历史走 OpenClipboard（库打不开时灰着）；
-    /// 别的同按它的全局快捷键（ShellRuntime.RunAction）；截图、识字、截图翻译、开始录屏等菜单淡完再开始（Capture）。
-    /// 划词翻译、划词翻译并替换不在托盘里（TrayMenuLayout.Unlisted）。
+    /// 一行动作：名字同快捷键页（录着时「停止录屏 00:12」「暂停录制」这些跟着变），右边是它的快捷键。剪贴板历史走 OpenClipboard（库打不开时灰着）；
+    /// 别的同按它的全局快捷键（ShellRuntime.RunAction）。
     /// </summary>
     private static Item ActionItem(string action)
     {
@@ -449,41 +454,29 @@ internal static partial class TrayMenu
                 enabled: runtime?.Clipboard is not null),
             HotKeyActions.Record when RecordingHost.IsRecording => Make(T("停止录屏 {0}", RecordingHost.Elapsed), action, RecordingHost.Stop),
             HotKeyActions.Audio when AudioHost.IsRecording => Make(T("停止录音 {0}", AudioHost.Elapsed), action, AudioHost.Stop),
-            HotKeyActions.RecordPause when RecordingHost.IsRecording =>
-                Make(RecordingHost.IsPaused ? T("继续录屏") : T("暂停录屏"), action, RecordingHost.TogglePause),
-            HotKeyActions.RecordPause => Make(AudioHost.IsPaused ? T("继续录音") : T("暂停录音"), action, RecordingHost.TogglePauseAny),
-            // 划词翻译、划词翻译并替换（PLAN-v40 R204，mac 托盘里列着）：点托盘时前台是任务栏，先把前台还给最上面那扇程序窗口、等它接住再取字
-            // （同「记下选中的字」）
-            HotKeyActions.SelectionTranslate or HotKeyActions.TranslateReplace => Make(T(SettingsDefaults.Find(action)?.DisplayName ?? action), action, async () =>
-            {
-                Foreground.Restore((Windows.Win32.Foundation.HWND)RunningProcesses.TopAppWindow());
-                await Task.Delay(180);
-                runtime?.RunAction(action);
-            }),
+            // 录屏、录音同一个名字（mac recordPause.title(recording:)）
+            HotKeyActions.RecordPause => Make(
+                (RecordingHost.IsRecording ? RecordingHost.IsPaused : AudioHost.IsPaused) ? T("继续录制") : T("暂停录制"), action, RecordingHost.TogglePauseAny),
             // 片段（PLAN-v29 C1）：剪贴板关着照样在；剪贴板库打不开时灰着
             HotKeyActions.Snippets => Make(Core.L10n.Id("settings.page.snippets", "片段"), action, () => OverlayHost.ShowSnippets(null), enabled: runtime?.Clipboard is not null),
-            // 记下选中的字（PLAN-v29 N1）：点托盘时前台是任务栏，先把前台还给最上面那扇应用窗口、等它接住再取字（同主界面 HomePanel 的做法）
-            HotKeyActions.NoteFromSelection => Make(T("记下选中的字"), action, async () =>
-            {
-                Foreground.Restore((Windows.Win32.Foundation.HWND)RunningProcesses.TopAppWindow());
-                await Task.Delay(180);
-                NotesHost.NoteFromSelection();
-            }),
             // 动作名是快捷键表里的中文（HotKeyDefaults，同时是快捷键页的行名），显示时 T；同字不同义的「截图」用 mac 的显式键（Take Screenshot）
             _ => Make(action == HotKeyActions.Screenshot ? Core.L10n.Id("action.screenshot", "截图") : T(SettingsDefaults.Find(action)?.DisplayName ?? action),
-                action, () => runtime?.RunAction(action),
-                capture: action is HotKeyActions.Screenshot or HotKeyActions.ScreenshotLast or HotKeyActions.Ocr
-                             or HotKeyActions.ScreenshotTranslate || (action == HotKeyActions.Record && !RecordingHost.IsRecording)),
+                action, () => runtime?.RunAction(action)),
         };
     }
 
-    private static Item Make(string text, string action, Action run, bool enabled = true, bool capture = false)
+    /// <summary>
+    /// 一行动作。做之前先把前台还给点托盘之前在用的那扇窗口：菜单一收前台就交给了任务栏（Tray.ReturnFocus），不还的话「粘贴下一条」的 Ctrl+V 发给任务栏，
+    /// 剪贴板、启动器、翻译浮窗也把任务栏记成「原来的程序」，粘贴落空、收起后焦点回不去。要拍屏幕的等菜单淡完，要读、要粘的等那扇窗口接住焦点。
+    /// </summary>
+    private static Item Make(string text, string action, Action run, bool enabled = true)
         => Sym(new(text, ShellRuntime.Instance?.HotKeys.ShortcutFor(action), () =>
         {
             Log.Info($"tray.menu {action}");
             WhatsNewHost.Touch(action);
-            run();
-        }, enabled, Capture: capture, IsNew: IsNew(action)), SettingsWindow.HotKeyGlyph(action), SettingsWindow.HotKeyFamily(action));
+            Foreground.Restore(HotKeyBlocker.FrontBefore);
+            ShellRuntime.Settled(action, run);
+        }, enabled, IsNew: IsNew(action)), SettingsWindow.HotKeyGlyph(action), SettingsWindow.HotKeyFamily(action));
 
     /// <summary>一行不是全局动作的：钉图两项、停止粘贴队列、复制即译（在「翻译 ›」里打勾）、暂停记录剪贴板（暂停着打勾、没暂停是子菜单）、设置那一组。</summary>
     private static Item ExtraItem(string id)
@@ -540,15 +533,11 @@ internal static partial class TrayMenu
         return Sym(new Item(T("暂停记录剪贴板"), null, static () => { }, Children: children), Glyphs.Pause, "clipboard");
     }
 
-    /// <summary>检查更新…（mac MenuExtra.updates）：有新版本、下载中的那一行在菜单最上面（Build）；这里一直是再查一次。</summary>
+    /// <summary>检查更新…（mac MenuExtra.updates）：有新版本、下载中的那一行在菜单最上面（Build）；这里是再查一次，正在更新时把进度再亮一次。</summary>
     private static Item UpdateItem()
-        => Sym(new(T("检查更新…"), null, () =>
-        {
-            if (!AutoUpdater.IsBusy)
-            {
-                _ = UpdateService.CheckAsync(userInitiated: true);
-            }
-        }), Glyphs.Update, "general");
+        => Sym(new(T("检查更新…"), null, () => _ = AutoUpdater.IsBusy
+            ? AutoUpdater.StartAsync()
+            : UpdateService.CheckAsync(userInitiated: true)), Glyphs.Update, "general");
 
     /// <summary>
     /// 「更新到 x」下面那行灰字（PLAN-v45 复查，mac StatusMenu 的 subtitle，75fdf28e N4）：这一版摘要截到 40 个半角宽（mac menuColumns，
@@ -582,12 +571,7 @@ internal static partial class TrayMenu
             children.Add(new Item(null, null, static () => { }));
         }
 
-        children.Add(Sym(
-            new(T("新建提醒…"), runtime?.HotKeys.ShortcutFor(HotKeyActions.ReminderNew), () =>
-            {
-                WhatsNewHost.Touch(HotKeyActions.ReminderNew);
-                runtime?.NewReminder();
-            }, IsNew: IsNew(HotKeyActions.ReminderNew)), Glyphs.Add, "reminders"));
+        children.Add(Sym(Make(T("新建提醒…"), HotKeyActions.ReminderNew, () => runtime?.NewReminder()), Glyphs.Add, "reminders"));
         if (ReminderCenter.NextUp() is { } next)
         {
             var when = Core.Reminders.ScheduleSummary(
@@ -667,11 +651,7 @@ internal static partial class TrayMenu
         if (!entersFirst)
         {
             // mac square.grid.2x2.fill：Segoe 的 GridView
-            children.Add(Sym(new Item(T("选择状态…"), shortcut, () =>
-            {
-                WhatsNewHost.Touch(HotKeyActions.StatusScreen);
-                StatusPicker.ToggleOrEnterFirst();
-            }, IsNew: IsNew(HotKeyActions.StatusScreen)), "\uE80A", "statusScreen"));
+            children.Add(Sym(Make(T("选择状态…"), HotKeyActions.StatusScreen, StatusPicker.ToggleOrEnterFirst), "\uE80A", "statusScreen"));
             children.Add(new Item(null, null, static () => { }));
         }
 
@@ -679,13 +659,13 @@ internal static partial class TrayMenu
         for (var index = 0; index < presets.Count; index++)
         {
             var preset = presets[index];
-            // 自带的状态没改过时显示翻过的名字（StatusPresets.DisplayTitle 按 id 认，mac「自带的东西存中文、显示时翻」）；用户写的原样
-            // mac 是它的表情：GDI 画不出彩色表情，用状态屏的符号（§6）
+            // 自带的状态没改过时显示翻过的名字（StatusPresets.DisplayTitle 按 id 认，mac「自带的东西存中文、显示时翻」）；用户写的原样。
+            // 前面是它的表情（mac menuImage），画不出是状态屏的符号
             children.Add(Sym(new Item(Core.StatusPresets.DisplayTitle(preset), entersFirst && index == 0 ? shortcut : null, () =>
             {
                 WhatsNewHost.Touch(HotKeyActions.StatusScreen);
                 StatusScreenHost.Enter(preset);
-            }), FeatureIcons.StatusScreen, "statusScreen"));
+            }, Emoji: preset.Symbol), FeatureIcons.StatusScreen, "statusScreen"));
         }
 
         children.Add(new Item(null, null, static () => { }));
@@ -729,7 +709,7 @@ internal static partial class TrayMenu
         children.Add(Sym(new Item(T("保持唤醒设置…"), null, () => runtime?.ShowSettings(welcome: false, "keepAwake")), Glyphs.Settings, "general"));
         // 开着时项名后面写还剩多久（mac「保持唤醒 · 还剩 1 小时」）
         var name = KeepAwakeHost.IsActive ? T("保持唤醒 · {0}", KeepAwakeHost.Status()) : T("保持唤醒");
-        return Sym(new Item(name, null, static () => { }, Children: children), FeatureIcons.KeepAwake, "keepAwake");
+        return Sym(new Item(name, null, static () => { }, Children: children, IsNew: IsNew(HotKeyActions.KeepAwake)), FeatureIcons.KeepAwake, "keepAwake");
     }
 
     /// <summary>按应用停用快捷键（PLAN-v17 H6）：点托盘时前台已经是任务栏，用最后一个外部应用；资源管理器、我们自己、关掉了的不出。</summary>

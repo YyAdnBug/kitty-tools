@@ -206,6 +206,17 @@ internal static unsafe class Keyboard
         SendInputs(inputs[..(count * 2)]);
     }
 
+    /// <summary>按扫描码按一下键（按下 + 抬起）：主界面里直接打的那个字在启动器的搜索框里再按一遍，经过输入法（HomePanel.TypeIntoLauncher）。</summary>
+    public static bool SendScanCode(uint scanCode)
+    {
+        Span<INPUT> inputs = stackalloc INPUT[2];
+        inputs[0] = KeyInput(0, KEYBD_EVENT_FLAGS.KEYEVENTF_SCANCODE);
+        inputs[0].Anonymous.ki.wScan = (ushort)scanCode;
+        inputs[1] = inputs[0];
+        inputs[1].Anonymous.ki.dwFlags |= KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP;
+        return SendInputs(inputs) == 2;
+    }
+
     public static bool SendCtrlC() => SendCtrlCombo((VIRTUAL_KEY)0x43);
 
     /// <summary>组合里的修饰键按下的先后（抬起倒过来）。</summary>

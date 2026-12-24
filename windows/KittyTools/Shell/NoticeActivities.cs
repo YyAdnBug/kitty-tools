@@ -642,7 +642,7 @@ internal sealed unsafe partial class NoticeHost
             _wingCover.Background = media.Cover is { } cover ? new ImageBrush { ImageSource = cover, Stretch = Stretch.UniformToFill } : null;
             _wingCover.Opacity = media.Snapshot.IsPlaying ? 1 : 0.5;
             _wingTicker.Visibility = Visibility.Collapsed;
-            _wingPlay.Glyph = media.Snapshot.IsPlaying ? Glyphs.Pause : Glyphs.Play;
+            Motion.SwapGlyph(_wingPlay, media.Snapshot.IsPlaying ? Glyphs.Pause : Glyphs.Play);
             _wingPlay.Visibility = _peeking ? Visibility.Visible : Visibility.Collapsed;
             _wingBars.Visibility = _peeking ? Visibility.Collapsed : Visibility.Visible;
             foreach (var bar in _wingBars.Children.OfType<Rectangle>())
@@ -997,7 +997,7 @@ internal sealed unsafe partial class NoticeHost
         _mediaTitle.Text = title;
         _mediaByline.Text = MediaRules.Byline(snapshot);
         _mediaByline.Visibility = string.IsNullOrEmpty(_mediaByline.Text) ? Visibility.Collapsed : Visibility.Visible;
-        ((FontIcon)_mediaToggle.Content).Glyph = snapshot.IsPlaying ? Glyphs.Pause : Glyphs.Play;
+        Motion.SwapGlyph((FontIcon)_mediaToggle.Content, snapshot.IsPlaying ? Glyphs.Pause : Glyphs.Play);
         AutomationProperties.SetName(_mediaToggle, snapshot.IsPlaying ? T("暂停") : T("播放"));
         _mediaToggle.IsEnabled = snapshot.CanToggle;
         _mediaPrevious.IsEnabled = snapshot.CanPrevious;

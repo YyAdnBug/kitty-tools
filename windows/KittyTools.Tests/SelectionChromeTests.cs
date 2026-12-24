@@ -10,6 +10,30 @@ public sealed class SelectionChromeTests
 {
     private static readonly RectD Screen = new(0, 0, 1920, 1080);
 
+    /// <summary>工具栏从哪一点长出来（期望值照 mac ShotChromeTests.toolbarPlacementAlignsRight / BesideTallSelection，栏宽 700）。</summary>
+    [TestMethod]
+    public void ToolbarGrowsFromTheCornerItHangsOn()
+    {
+        static double Anchor(RectD selection, double screenWidth, bool alignRight = true)
+        {
+            var (x, _, side) = SelectionChrome.Toolbar(selection, 700, 40, 40, screenWidth, 800, alignRight);
+            return SelectionChrome.ToolbarAnchor(x, 700, selection, side, alignRight) * 700;
+        }
+
+        // 栏的右头 = 选区右下角
+        Assert.AreEqual(700, Anchor(new RectD(600, 300, 400, 300), 1200), 0.01);
+        // 栏被屏幕左边顶住：对着选区右下角
+        Assert.AreEqual(390, Anchor(new RectD(100, 300, 300, 300), 1200), 0.01);
+        // 贴着屏幕右边、整屏（栏放进选区）：不出栏
+        Assert.AreEqual(700, Anchor(new RectD(900, 300, 300, 300), 1200), 0.01);
+        Assert.AreEqual(700, Anchor(new RectD(0, 0, 1200, 800), 1200), 0.01);
+        // 居中：中点
+        Assert.AreEqual(350, Anchor(new RectD(600, 300, 400, 300), 1200, alignRight: false), 0.01);
+        // 在选区旁边：挨着选区的那一头
+        Assert.AreEqual(0, Anchor(new RectD(0, 0, 800, 800), 1600), 0.01);
+        Assert.AreEqual(700, Anchor(new RectD(800, 0, 800, 800), 1600), 0.01);
+    }
+
     [TestMethod]
     public void ToolbarSitsBelowCenteredThenAboveThenInside()
     {

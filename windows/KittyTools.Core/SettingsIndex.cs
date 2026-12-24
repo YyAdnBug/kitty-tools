@@ -78,8 +78,8 @@ public static class SettingsIndex
         // PLAN-v49（mac SettingsSubpage.launcherFileScope，issue #107）
         new SettingsSubpage("launcher", "fileScope", "搜索范围"),
         new SettingsSubpage("notes", "deck", "屏幕边缘"),
-        // PLAN-v29 M1（mac 在 通用 › 菜单栏，Windows 没有菜单栏那一组，§5 第 2 条）
-        new SettingsSubpage("general", "home", "主界面"),
+        // PLAN-v29 M1；PLAN-v54 起同 mac「菜单栏」那一页：上面是托盘图标的样子和左键点它做什么，下面是主界面怎么排（原来叫「主界面」）
+        new SettingsSubpage("general", "home", "托盘"),
         // PLAN-v45（mac ExternalNoticesPage：通用「提示」最下面推进去）
         new SettingsSubpage("general", "external", "其他 App 发来的提示"),
         // PLAN-v51（mac SettingsSubpage.screenshotUpload：截图页「截图历史」下面推进去）
@@ -497,7 +497,9 @@ public static class SettingsIndex
         Row("general.uninstall", null, "从这台电脑移除 Kitty Tools", "卸载,移除,删除");
         Row("general.squeeze", A, "呼出面板时挤压弹开", "挤压,弹开,动画,动效", "PanelSqueezeEntrance");
         Row("general.dataFolder", A, "数据目录", "数据,资源管理器,文件夹,目录");
-        // 主界面（PLAN-v29 M1 M2，mac homeGrouped / homeTiles；「主界面的图标」2026-12-11 同 mac d59f21eb 删了）
+        // 托盘图标和主界面（PLAN-v29 M1 M2、PLAN-v54，mac 设置 › 通用 › 菜单栏）。「一键关闭」「左键菜单」是用户的原话（mac 2026-12-19）
+        Row("general.iconStyle", "home", "图标样式", "托盘图标,任务栏图标,彩色,单色,灰色,黑白,剪影,图标颜色", "StatusItemStyle");
+        Row("general.homeClick", "home", "左键点图标", "主界面,左键,左键菜单,弹出菜单,托盘图标,点图标,关闭主界面,不要主界面,一键关闭,空面板", "HomeOnLeftClick");
         Row("general.homeGrouped", "home", "按功能分组", "主界面,分组,分节", "HomeGrouped");
         // 放上来的启动器命令（HomeCommands）是用户攒的：不登记它，恢复默认只管顺序和隐藏、不拿掉它们（PLAN-v45 R247，mac 5e563b04 第七轮体检 U2）
         Row("general.homeTiles", "home", "主界面里的格子", "主界面,隐藏,排序,顺序,左键,托盘,命令,端口,IP", "HomeOrder", "HomeHidden");

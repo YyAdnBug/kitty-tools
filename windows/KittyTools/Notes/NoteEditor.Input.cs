@@ -6,7 +6,8 @@
 //   Ctrl+F 查找；Esc（查找条开着先关它）、Ctrl+W 交给外面收起。
 // - 粘贴一律当纯文本（存的就是纯文本）；选中一段字粘贴一个网址 = 粘成链接（NoteMarkdown.LinkPaste）。粘贴图片在第 7 批。
 // - 点方框切换状态（方框弹一下，NoteEditor.TaskPop.cs）；按住 Ctrl 点链接打开（只认 http / https / mailto）。
-// - 右键菜单：剪切 / 拷贝 / 粘贴、格式 ›、任务状态 ›、文字颜色 ›（同 mac 的正文菜单）。
+// - 右键菜单（mac menu(for:)，不带图标，键位只有「格式 ›」里那四个写着）看点在哪：点在方框上只有五种状态，点在图上是宽度五档、裁切…、拷贝
+//   （NoteEditor.Images），别处是打开链接、任务、任务状态 ›、格式 ›、文字颜色 ›、插入图片… ｜ 剪切、拷贝、粘贴。
 using KittyTools.Core.Notes;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Input;
@@ -41,6 +42,8 @@ internal sealed partial class NoteEditor
 
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        // 接下来的右键菜单是键盘叫的：看光标，不看上一次右键点在哪
+        _menuAt = null;
         if (_composing)
         {
             return;
@@ -262,10 +265,9 @@ internal sealed partial class NoteEditor
         ApplyChange(change, 0);
     }
 
-    /// <summary>光标（或选区开头）落在的那个链接的地址；不在链接上是 null（右键「打开链接」，键盘和读屏也打得开，REVIEW R98）。</summary>
-    private Uri? LinkAtSelection()
+    /// <summary>position 落在的那个链接的地址；不在链接上是 null（按住 Ctrl 点、右键「打开链接」——键盘和读屏也打得开，REVIEW R98）。</summary>
+    private Uri? LinkAt(int position)
     {
-        var position = Selection.Location;
         var (start, _, contentsEnd) = NoteText.Line(_text, position);
         if (InCodeBlock(start))
         {
@@ -285,6 +287,24 @@ internal sealed partial class NoteEditor
         return null;
     }
 
+    /// <summary>position 挨着的那个任务方框在正文里的位置；没挨着是 null。落点在方框这个字的左右两边都算（RichEdit 给的是最近的字的边界）。</summary>
+    private int? BoxAt(int position)
+    {
+        var (start, _, contentsEnd) = NoteText.Line(_text, position);
+        return !InCodeBlock(start) && NoteTasks.Box(_text[start..contentsEnd]) is { } box && position - start - box is 0 or 1
+            ? start + box
+            : null;
+    }
+
+    /// <summary>at 那个方框换成 box（一步撤销，光标和选区不动）；那里已经不是方框、或者本来就是它就不动。</summary>
+    private void SetBox(int at, char box)
+    {
+        if (at < _text.Length && NoteTasks.StateOf(_text[at]) is not null && _text[at] != box)
+        {
+            ApplyChange(new NoteTasks.Change(new[] { new NoteTasks.Replacement(new NoteRange(at, 1), box.ToString()) }, Selection), 0);
+        }
+    }
+
     /// <summary>右键「插入图片…」：选几张图存进图片目录、插在光标那儿（同粘贴图片那条路）。</summary>
     private async Task PickImagesAsync()
     {
@@ -294,13 +314,15 @@ internal sealed partial class NoteEditor
             return;
         }
 
-        var picker = new Microsoft.Windows.Storage.Pickers.FileOpenPicker(island.AppWindowId);
+        var window = island.AppWindowId;
+        var picker = new Microsoft.Windows.Storage.Pickers.FileOpenPicker(HiddenWindow.PickerOwner(window));
         foreach (var type in new[] { ".png", ".jpg", ".jpeg", ".gif", ".heic", ".heif", ".bmp", ".tif", ".tiff", ".webp" })
         {
             picker.FileTypeFilter.Add(type);
         }
 
         var files = await picker.PickMultipleFilesAsync();
+        HiddenWindow.AfterPicker(window);
         if (files is null || files.Count == 0)
         {
             return;
@@ -475,10 +497,15 @@ internal sealed partial class NoteEditor
         return null;
     }
 
+    /// <summary>右键按下的地方：正文里的位置，和点着的那张图。菜单打开之前 RichEdit 会挪选区，按下的那一刻就记；null = 不是鼠标叫的菜单。</summary>
+    private (int Position, int? Image)? _menuAt;
+
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
-        var point = e.GetCurrentPoint(_box);
-        if (!point.Properties.IsLeftButtonPressed)
+        // 上一次右键没出成菜单的话，那个位置不算数了（手指长按叫的菜单也走到这里）
+        _menuAt = null;
+        var press = e.GetCurrentPoint(_box);
+        if (!press.Properties.IsLeftButtonPressed && !press.Properties.IsRightButtonPressed)
         {
             return;
         }
@@ -486,49 +513,34 @@ internal sealed partial class NoteEditor
         int position;
         try
         {
-            position = _box.Document.GetRangeFromPoint(TextPoint(point.Position), PointOptions.ClientCoordinates).StartPosition;
+            var point = TextPoint(press.Position);
+            position = Position(point);
+            if (press.Properties.IsRightButtonPressed)
+            {
+                _menuAt = (position, ImageAt(point));
+                return;
+            }
         }
         catch
         {
             return;
         }
 
-        position = Math.Clamp(position, 0, _text.Length);
-        var (start, _, contentsEnd) = NoteText.Line(_text, position);
-        if (InCodeBlock(start))
+        if (BoxAt(position) is { } box)
         {
-            return;
-        }
-
-        var line = _text[start..contentsEnd];
-        // 方框：落点在方框这个字的左右两边都算（RichEdit 给的是最近的字的边界）
-        if (NoteTasks.Box(line) is { } box && (position - start == box || position - start == box + 1))
-        {
-            var flipped = NoteTasks.Flipped(line[box]);
-            var selection = Selection;
-            ApplyChange(new NoteTasks.Change(
-                new[] { new NoteTasks.Replacement(new NoteRange(box, 1), flipped.ToString()) },
-                new NoteRange(selection.Location - start, selection.Length)), start);
+            var flipped = NoteTasks.Flipped(_text[box]);
+            SetBox(box, flipped);
             // 方框弹一下、完成的对勾画出来（mac 0.11.0 手感 G3，NoteEditor.TaskPop.cs）；读屏念新的状态
-            PopTaskBox(start + box, flipped);
-            AnnounceTask(start + box);
+            PopTaskBox(box, flipped);
+            AnnounceTask(box);
             e.Handled = true;
             return;
         }
 
-        if (Down(VirtualKey.Control))
+        if (Down(VirtualKey.Control) && LinkAt(position) is { } url)
         {
-            foreach (var span in NoteStyles.Spans(line, _markdown))
-            {
-                if (span.Kind.Tag == NoteStyles.KindTag.Link && span.Kind.Address is { } address &&
-                    span.Range.Location <= position - start && position - start <= span.Range.End &&
-                    NoteMarkdown.Url(address) is { } url)
-                {
-                    _ = Windows.System.Launcher.LaunchUriAsync(url);
-                    e.Handled = true;
-                    return;
-                }
-            }
+            _ = Windows.System.Launcher.LaunchUriAsync(url);
+            e.Handled = true;
         }
     }
 
@@ -540,105 +552,127 @@ internal sealed partial class NoteEditor
         menu.Opening += (_, _) =>
         {
             menu.Items.Clear();
+            var (at, selection) = (_menuAt, Selection);
+            _menuAt = null;
             if (_readOnly)
             {
-                Add(menu.Items, T("拷贝"), Glyphs.Copy, () => CopySelection(cut: false), Selection.Length > 0, "Ctrl+C");
+                Add(menu.Items, T("拷贝"), () => CopySelection(cut: false), selection.Length > 0);
                 return;
             }
 
-            // 选区里有图：先是图片那几项（宽度五档、裁切…、拷贝图片，第 7 批）
-            AddImageItems(menu.Items);
-            Add(menu.Items, T("剪切"), Glyphs.Cut, () => CopySelection(cut: true), Selection.Length > 0, "Ctrl+X");
-            Add(menu.Items, T("拷贝"), Glyphs.Copy, () => CopySelection(cut: false), Selection.Length > 0, "Ctrl+C");
-            Add(menu.Items, T("粘贴"), Glyphs.Paste, () => _ = PasteAsync(), true, "Ctrl+V");
-            Add(menu.Items, T("粘贴为纯文本"), Glyphs.Paste, () => _ = PasteAsync(plain: true), true, "Ctrl+Alt+Shift+V");
-            // 「打开链接」「插入图片…」（mac 正文右键，REVIEW R98）：键盘、读屏用户打开链接靠它
-            if (LinkAtSelection() is { } link)
+            // 点在方框上：只有五种状态，选了就改这一行
+            if (!_composing && at is { } press && BoxAt(press.Position) is { } box)
             {
-                Add(menu.Items, T("打开链接"), Glyphs.Link, () => _ = Windows.System.Launcher.LaunchUriAsync(link), true, null);
+                AddStates(menu.Items, NoteTasks.StateOf(_text[box]), state => SetBox(box, NoteTasks.Character(state)));
+                return;
             }
 
-            Add(menu.Items, T("插入图片…"), Glyphs.Image, () => _ = PickImagesAsync(), Images is not null, null);
-            menu.Items.Add(new MenuFlyoutSeparator());
-
-            // 格式（同 mac NoteTextView 的格式菜单）：粗体、斜体、删除线、代码、链接 ｜ 标题 1–3、引用、无序列表、有序列表、代码块 ｜ 清除格式；
-            // 在代码块里只留「代码块」（拿掉围栏）
-            var inCode = InCodeBlock(BlockOfSelection().Start);
-            var format = new MenuFlyoutSubItem { Text = T("格式") };
-            Add(format.Items, T("粗体"), null, () => Wrap(NoteMarkdown.Wrap.Bold), !inCode, "Ctrl+B");
-            Add(format.Items, T("斜体"), null, () => Wrap(NoteMarkdown.Wrap.Italic), !inCode, "Ctrl+I");
-            Add(format.Items, T("删除线"), null, () => Wrap(NoteMarkdown.Wrap.Strike), !inCode, "Ctrl+Shift+X");
-            Add(format.Items, T("代码"), null, () => Wrap(NoteMarkdown.Wrap.Code), !inCode, "Ctrl+E");
-            Add(format.Items, T("链接"), null, ApplyLink, !inCode, null);
-            format.Items.Add(new MenuFlyoutSeparator());
-            for (var level = 1; level <= 3; level++)
+            // 点在图上（键盘叫的：正好选着一张图）：只有图片自己的小菜单
+            var image = at is { } pressed ? pressed.Image
+                : selection.Length == 1 && _text[selection.Location] == ObjectChar ? selection.Location : (int?)null;
+            if (!_composing && image is { } picture && AddImageItems(menu.Items, picture))
             {
-                var heading = NoteMarkdown.BlockFormat.Heading(level);
-                Add(format.Items, NoteMarkdown.Title(heading), null, () => ApplyBlock(heading), !inCode, null);
+                return;
             }
 
-            Add(format.Items, NoteMarkdown.Title(NoteMarkdown.BlockFormat.Quote), null, () => ApplyBlock(NoteMarkdown.BlockFormat.Quote), !inCode, null);
-            Add(format.Items, NoteMarkdown.Title(NoteMarkdown.BlockFormat.Bullet), null, () => ApplyBlock(NoteMarkdown.BlockFormat.Bullet), !inCode, null);
-            Add(format.Items, NoteMarkdown.Title(NoteMarkdown.BlockFormat.Ordered), null, () => ApplyBlock(NoteMarkdown.BlockFormat.Ordered), !inCode, null);
-            Add(format.Items, T("代码块"), null, ToggleCodeBlock, true, null);
-            format.Items.Add(new MenuFlyoutSeparator());
-            Add(format.Items, T("清除格式"), null, ClearFormat, !inCode, null);
-            menu.Items.Add(format);
-
-            var tasks = new MenuFlyoutSubItem { Text = T("任务状态") };
-            var current = NoteTasks.StateIn(BlockOfSelection().Block, BlockOfSelection().Selection);
-            foreach (var state in NoteTasks.AllStates)
+            if (LinkAt(at?.Position ?? selection.Location) is { } link)
             {
-                var item = new ToggleMenuFlyoutItem
-                {
-                    Text = $"{NoteTasks.Character(state)} {NoteTasks.Title(state)}",
-                    IsChecked = current == state,
-                };
-                item.Click += (_, _) => SetTaskState(state);
-                tasks.Items.Add(item);
+                Add(menu.Items, T("打开链接"), () => _ = Windows.System.Launcher.LaunchUriAsync(link));
             }
 
+            var (_, block, local) = BlockOfSelection();
+            var spot = NoteMarkdown.CodeSpotOf(_text, selection);
+            var inCode = spot != NoteMarkdown.CodeSpot.Outside;
+            Add(menu.Items, NotesWindowRules.TaskTitle, () => ToggleTask());
+            var tasks = new MenuFlyoutSubItem { Text = T("任务状态"), IsEnabled = !inCode };
+            AddStates(tasks.Items, NoteTasks.StateIn(block, local), SetTaskState);
             menu.Items.Add(tasks);
 
-            var colors = new MenuFlyoutSubItem { Text = T("文字颜色") };
+            // 格式（mac formatItem）：粗体、斜体、删除线、代码、链接 ｜ 标题 1–3、引用、无序列表、有序列表、代码块 ｜ 清除格式。已经是的打勾
+            // （代码、链接不打）；在代码块里只留「代码块」（拿掉围栏）
+            var format = new MenuFlyoutSubItem { Text = T("格式") };
+            foreach (var (wrap, key) in new[]
+                     {
+                         (NoteMarkdown.Wrap.Bold, "Ctrl+B"),
+                         (NoteMarkdown.Wrap.Italic, "Ctrl+I"),
+                         (NoteMarkdown.Wrap.Strike, "Ctrl+Shift+X"),
+                         (NoteMarkdown.Wrap.Code, "Ctrl+E"),
+                     })
+            {
+                Add(format.Items, NoteMarkdown.Title(wrap), () => Wrap(wrap), !inCode,
+                    wrap != NoteMarkdown.Wrap.Code && NoteMarkdown.IsFormatted(wrap, block, local) == true, key);
+            }
+
+            Add(format.Items, T("链接"), ApplyLink, !inCode && !NoteMarkdown.CrossesLines(block, local));
+            format.Items.Add(new MenuFlyoutSeparator());
+            foreach (var style in new[]
+                     {
+                         NoteMarkdown.BlockFormat.Heading(1),
+                         NoteMarkdown.BlockFormat.Heading(2),
+                         NoteMarkdown.BlockFormat.Heading(3),
+                         NoteMarkdown.BlockFormat.Quote,
+                         NoteMarkdown.BlockFormat.Bullet,
+                         NoteMarkdown.BlockFormat.Ordered,
+                     })
+            {
+                Add(format.Items, NoteMarkdown.Title(style), () => ApplyBlock(style), !inCode, NoteMarkdown.BlockIsOn(style, block, local) == true);
+            }
+
+            Add(format.Items, T("代码块"), ToggleCodeBlock, spot != NoteMarkdown.CodeSpot.Straddles, spot == NoteMarkdown.CodeSpot.Inside);
+            format.Items.Add(new MenuFlyoutSeparator());
+            Add(format.Items, T("清除格式"), ClearFormat, !inCode && selection.Length > 0);
+            menu.Items.Add(format);
+
+            var colors = new MenuFlyoutSubItem { Text = T("文字颜色"), IsEnabled = !inCode && selection.Length > 0 };
+            var (mixed, current) = NoteMarkdown.ColorIn(block, local);
             foreach (var color in NoteColors.All)
             {
-                var item = new MenuFlyoutItem
+                Add(colors.Items, NoteColors.Title(color), () => SetTextColor(color), isChecked: !mixed && current == color).Icon = new PathIcon
                 {
-                    Text = NoteColors.Title(color),
-                    Icon = new PathIcon
+                    Data = new Microsoft.UI.Xaml.Media.EllipseGeometry
                     {
-                        Data = new Microsoft.UI.Xaml.Media.EllipseGeometry
-                        {
-                            Center = new Windows.Foundation.Point(8, 8), RadiusX = 6, RadiusY = 6,
-                        },
-                        Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(
-                            Rgb(_dark ? NoteColors.Dark(color) : NoteColors.Light(color))),
+                        Center = new Windows.Foundation.Point(8, 8), RadiusX = 6, RadiusY = 6,
                     },
+                    Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Rgb(_dark ? NoteColors.Dark(color) : NoteColors.Light(color))),
                 };
-                item.Click += (_, _) => SetTextColor(color);
-                colors.Items.Add(item);
             }
 
             colors.Items.Add(new MenuFlyoutSeparator());
-            var plain = new MenuFlyoutItem { Text = T("默认颜色") };
-            plain.Click += (_, _) => SetTextColor(null);
-            colors.Items.Add(plain);
+            Add(colors.Items, T("默认颜色"), () => SetTextColor(null), isChecked: !mixed && current is null && selection.Length > 0);
             menu.Items.Add(colors);
+
+            Add(menu.Items, T("插入图片…"), () => _ = PickImagesAsync(), Images is not null);
+            menu.Items.Add(new MenuFlyoutSeparator());
+            Add(menu.Items, T("剪切"), () => CopySelection(cut: true), selection.Length > 0);
+            Add(menu.Items, T("拷贝"), () => CopySelection(cut: false), selection.Length > 0);
+            // 剪贴板里有字、有图（位图、文件）才点得动（mac validateUserInterfaceItem）
+            bool hasText = Windows.Win32.PInvoke.IsClipboardFormatAvailable(13 /* CF_UNICODETEXT */);
+            Add(menu.Items, T("粘贴"), () => _ = PasteAsync(), hasText ||
+                Windows.Win32.PInvoke.IsClipboardFormatAvailable(8 /* CF_DIB */) || Windows.Win32.PInvoke.IsClipboardFormatAvailable(15 /* CF_HDROP */));
+            Add(menu.Items, T("粘贴为纯文本"), () => _ = PasteAsync(plain: true), hasText);
         };
         return menu;
     }
 
-    private static void Add(IList<MenuFlyoutItemBase> items, string text, string? glyph, Action action, bool enabled, string? key = null)
+    /// <summary>五种任务状态，现在那种打勾。</summary>
+    private static void AddStates(IList<MenuFlyoutItemBase> items, NoteTaskState? current, Action<NoteTaskState> pick)
     {
-        var item = new MenuFlyoutItem { Text = text, IsEnabled = enabled, KeyboardAcceleratorTextOverride = key ?? string.Empty };
-        if (glyph is not null)
+        foreach (var state in NoteTasks.AllStates)
         {
-            item.Icon = new FontIcon { Glyph = glyph };
+            Add(items, NoteTasks.Title(state), () => pick(state), isChecked: state == current);
         }
+    }
 
+    private static MenuFlyoutItem Add(
+        IList<MenuFlyoutItemBase> items, string text, Action action, bool enabled = true, bool isChecked = false, string? key = null)
+    {
+        var item = isChecked ? new ToggleMenuFlyoutItem { IsChecked = true } : new MenuFlyoutItem();
+        item.Text = text;
+        item.IsEnabled = enabled;
+        item.KeyboardAcceleratorTextOverride = key ?? string.Empty;
         item.Click += (_, _) => action();
         items.Add(item);
+        return item;
     }
 
     // ---- 查找 ----

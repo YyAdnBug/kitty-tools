@@ -9,6 +9,8 @@
 using System.Numerics;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
+using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.Text;
 using Microsoft.UI;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
@@ -134,6 +136,77 @@ internal static class StatusEmoji
         }
 
         return host;
+    }
+
+    /// <summary>画过的菜单小图（一张 1–4 KB）：托盘菜单每次打开都重建一遍。</summary>
+    private static readonly Dictionary<(string Id, int Side, bool Dark), byte[]> MenuPictures = new();
+
+    /// <summary>
+    /// 托盘菜单里的小图（mac menuImage）：side × side、BGRA、预乘 alpha。Win32 菜单只认位图、GDI 画不出彩色表情，所以用 Win2D 画：自带的是
+    /// 静止画面（深色下要垫浅底的照 Still 垫），系统表情画那个字。画不出是 null，菜单退回状态屏的符号。
+    /// ponytail: 表情包里的画它的系统样子，不为一行菜单去解缓存里的整张图集；要一样的话取图集的第一格。
+    /// </summary>
+    public static byte[]? MenuPixels(string symbol, int side, bool dark)
+    {
+        var id = Canonical(symbol);
+        if (MenuPictures.TryGetValue((id, side, dark), out var drawn))
+        {
+            return drawn;
+        }
+
+        var art = HasArt(id);
+        var plated = StatusEmojiCatalog.NeedsPlate(id, dark);
+        var glyph = StatusEmojiCatalog.IsCustom(id) ? id : StatusEmojiCatalog.IsPackSymbol(id) ? EmojiPack.Glyph(id) : null;
+        if (!art && string.IsNullOrEmpty(glyph))
+        {
+            return null;
+        }
+
+        try
+        {
+            var device = CanvasDevice.GetSharedDevice();
+            // 解一张小 PNG（不到 11 KB），在线程池上、这里等它：菜单要一次排好才弹
+            using var still = art
+                ? Task.Run(async () => await CanvasBitmap.LoadAsync(
+                    device, Path.Combine(AppContext.BaseDirectory, "Resources", "StatusEmoji", id + "-still.png"))).GetAwaiter().GetResult()
+                : null;
+            using var target = new CanvasRenderTarget(device, side, side, 96);
+            using (var ds = target.CreateDrawingSession())
+            {
+                ds.Clear(Colors.Transparent);
+                var inset = plated ? side * 0.08 : 0;
+                if (plated)
+                {
+                    ds.FillRoundedRectangle(0, 0, side, side, side * 0.225f, side * 0.225f, ColorHelper.FromArgb(255, 224, 224, 224));
+                }
+
+                var frame = new Windows.Foundation.Rect(inset, inset, side - inset * 2, side - inset * 2);
+                if (still is not null)
+                {
+                    ds.DrawImage(still, frame, still.Bounds, 1, CanvasImageInterpolation.HighQualityCubic);
+                }
+                else
+                {
+                    using var format = new CanvasTextFormat
+                    {
+                        FontFamily = "Segoe UI Emoji",
+                        FontSize = side * 0.75f,
+                        HorizontalAlignment = CanvasHorizontalAlignment.Center,
+                        VerticalAlignment = CanvasVerticalAlignment.Center,
+                        WordWrapping = CanvasWordWrapping.NoWrap,
+                        Options = CanvasDrawTextOptions.EnableColorFont,
+                    };
+                    ds.DrawText(glyph ?? string.Empty, frame, dark ? Colors.White : Colors.Black, format);
+                }
+            }
+
+            return MenuPictures[(id, side, dark)] = target.GetPixelBytes();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"status.emoji-menu-failed {ex.GetType().Name}");
+            return null;
+        }
     }
 
     private static bool HasArt(string id) => StatusEmojiCatalog.Ids.Contains(id) || id == StatusEmojiCatalog.Eyes;

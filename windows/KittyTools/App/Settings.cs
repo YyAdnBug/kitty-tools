@@ -105,7 +105,7 @@ internal sealed partial class Settings
     public string NoticePosition { get; set; } = "top";
 
     /// <summary>
-    /// 主界面（PLAN-v29 M1 M2，设置 › 通用 › 主界面；键名、存法同 mac homeOrder / homeHidden / homeGrouped / homeCommands）：
+    /// 主界面（PLAN-v29 M1 M2，设置 › 通用 › 托盘；键名、存法同 mac homeOrder / homeHidden / homeGrouped / homeCommands）：
     /// 格子挪过的先后、藏掉的格子、放上来的启动器命令都是一行一个编号（读的时候过 Core HomeLayout.Ids，不信它）；空着 = 照原来的先后、全显示。
     /// 格子的编号是 Windows 的动作名，和 mac 的不一样：只在 Windows 之间同步（C 组），跟着导出导入。
     /// 原来的 HomeIconStyle（单色 / 彩色）同 mac d59f21eb 删了：旧 settings.json 里的值读的时候丢掉，导入、同步来的当不认识的键。

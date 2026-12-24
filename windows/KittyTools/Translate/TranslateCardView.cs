@@ -56,7 +56,6 @@ internal sealed partial class TranslateCardView
     private readonly FontIcon _speakIcon;
     private readonly Button _copyButton;
     private readonly FontIcon _copyIcon;
-    private readonly FontIcon _checkIcon;
     private readonly Button _retryButton;
     private readonly Button _collapseButton;
     private readonly FontIcon _chevron;
@@ -172,18 +171,11 @@ internal sealed partial class TranslateCardView
             titles.Children.Add(modelText);
         }
 
-        // 右上角四颗按钮一直是这四个对象（PLAN-v41 复查 T9 T26 T29：箭头要转过去、复制换对勾要淡变、喇叭要轮换波纹，重建就没有过渡了）
+        // 右上角四颗按钮一直是这四个对象（PLAN-v41 复查 T9 T26 T29：箭头要转过去、对勾要弹出来、喇叭要轮换波纹，重建就没有过渡了）
         _speakIcon = new FontIcon { Glyph = Glyphs.Volume, FontSize = 13 };
         _speakButton = IconAction(_speakIcon, T("朗读"), () => Speech.Toggle(SpeechOf(_last), _language?.Code()));
         _copyIcon = new FontIcon { Glyph = Glyphs.Copy, FontSize = 13 };
-        _checkIcon = new FontIcon { Glyph = Glyphs.Check, FontSize = 13, Opacity = 0 };
-        // 复制 → 对勾淡变（mac contentTransition(.symbolEffect(.replace))；Windows 不做缩放，只淡变 0.2 s）
-        _copyIcon.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(0.2) };
-        _checkIcon.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(0.2) };
-        var copyGlyphs = new Grid();
-        copyGlyphs.Children.Add(_copyIcon);
-        copyGlyphs.Children.Add(_checkIcon);
-        _copyButton = IconAction(copyGlyphs, T("复制"), _copy);
+        _copyButton = IconAction(_copyIcon, T("复制"), _copy);
         _retryButton = IconAction(new FontIcon { Glyph = Glyphs.Refresh, FontSize = 13 }, T("重新翻译"), _retry);
         AutomationProperties.SetName(_retryButton, T("用{0}重新翻译", DisplayName(service.Name)));
         // 点一下图标转一圈（mac symbolEffect(.rotate)）；连着点就从眼下的角度接着转
@@ -584,8 +576,7 @@ internal sealed partial class TranslateCardView
         // 读屏的名字带上服务名（mac 同）：几张卡的按钮一样，光读「复制」分不清是哪一张的
         var name = DisplayName(_service.Name);
         AutomationProperties.SetName(_speakButton, speaking ? speakName : T("朗读{0}的译文", name));
-        _copyIcon.Opacity = copied ? 0 : 1;
-        _checkIcon.Opacity = copied ? 1 : 0;
+        Motion.SwapGlyph(_copyIcon, copied ? Glyphs.Check : Glyphs.Copy);
         ToolTipService.SetToolTip(_copyButton, index < 9 ? T("复制（Ctrl+{0}）", index + 1) : T("复制"));
         AutomationProperties.SetName(_copyButton, T("复制{0}的译文", name));
         ToolTipService.SetToolTip(_collapseButton, _collapsed ? T("展开：以后自动翻译") : T("收起：以后不自动翻译，点开再翻"));

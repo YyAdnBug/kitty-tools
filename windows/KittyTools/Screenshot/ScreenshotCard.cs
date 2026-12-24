@@ -1115,20 +1115,7 @@ internal sealed partial class ScreenshotCard : Window
         AddShadow(shape);
         _resultBadge = holder;
         _root.Children.Add(holder);
-        if (Motion.Reduced)
-        {
-            Motion.Appear(holder);
-            return;
-        }
-
-        holder.Loaded += (_, _) =>
-        {
-            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(holder);
-            visual.CenterPoint = new System.Numerics.Vector3((float)(holder.ActualWidth / 2), (float)(holder.ActualHeight / 2), 0);
-            visual.Scale = new System.Numerics.Vector3(0.4f, 0.4f, 1);
-            Motion.Zoom(holder, 1f, MotionCurve.Pop);
-            Motion.Appear(holder);
-        };
+        Motion.Grow(holder, 0.4f);
     }
 
     /// <summary>角标的投影（mac black 0.25、半径 3、往下 1）：形状取垫着的那块圆角矩形的 alpha，跟着它的大小走。</summary>

@@ -1,5 +1,6 @@
 // 搜索线（PLAN-v7 §2.2 / §3.1）：高 56、左右 18，17 号放大镜 + 20 号无边框输入框，
 // 下面一条 hairline；标签胶囊插在放大镜和输入框之间（U2）。
+using KittyTools.Core;
 using Microsoft.UI;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -46,10 +47,26 @@ public sealed partial class SearchLine : Grid
             Spacing = 6,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        // 有标签时标签和字之间也空这么多（mac 同一排 spacing 6，卡片样式的胶囊里 8）；没有标签时不留，字照旧从 50 起
-        Chips.SizeChanged += (_, args) => Chips.Margin = new Thickness(0, 0, args.NewSize.Width > 0 ? Chips.Spacing : 0, 0);
+        // 有标签时标签和字之间也空这么多（mac 同一排 spacing 6，卡片样式的胶囊里 8）；没有标签时不留，字照旧从 50 起。
+        // 多一枚、少一枚时输入框和留着的标签从原来的地方滑过去（mac 整排 settle）
+        Chips.SizeChanged += (_, args) =>
+        {
+            Chips.Margin = new Thickness(0, 0, args.NewSize.Width > 0 ? Chips.Spacing : 0, 0);
+            Motion.SlideFrom(Box!, Taken(args.PreviousSize.Width) - Taken(args.NewSize.Width), 0, MotionCurve.Settle);
+            foreach (var chip in Chips.Children.OfType<Border>())
+            {
+                if (_oldChips.TryGetValue((string)chip.Tag, out var was))
+                {
+                    Motion.SlideFrom(chip, was - chip.ActualOffset.X, 0, MotionCurve.Settle);
+                }
+            }
+
+            double Taken(double width) => width > 0 ? width + Chips.Spacing : 0;
+        };
         SetColumn(Chips, 1);
         Children.Add(Chips);
+        SetColumn(_leaving, 1);
+        Children.Add(_leaving);
 
         Box = new TextBox
         {
@@ -96,7 +113,7 @@ public sealed partial class SearchLine : Grid
     }
 
     /// <summary>线头的符号：平时放大镜，Ctrl+K 菜单开着时换成命令符号（mac SearchLine symbol）。</summary>
-    public void SetSymbol(string glyph) => _icon.Glyph = glyph;
+    public void SetSymbol(string glyph) => Motion.SwapGlyph(_icon, glyph);
 
     public TextBox Box { get; }
 
@@ -175,7 +192,47 @@ public sealed partial class SearchLine : Grid
 
     public StackPanel Chips { get; }
 
-    /// <summary>U2 的筛选标签（mac TokenChip）：高 22、12 medium、强调色 0.12 底 + AccentText 字，带 ×。</summary>
+    /// <summary>重摆之前画着的那几枚（按名字）各在哪：AddChip 只弹新来的，留着的从那里滑过去。</summary>
+    private readonly Dictionary<string, double> _oldChips = new();
+
+    /// <summary>拿掉的那几枚收拢时待的地方：叠在标签那一格上，不占宽、点不到。</summary>
+    private readonly Canvas _leaving = new() { IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center };
+
+    /// <summary>
+    /// 拿掉全部标签（接着用 AddChip 重摆）：先都挪到一边开始收拢（mac TokenCollapse：从右往左收窄 + 淡出，settle，不占地方，
+    /// 输入框同时滑过来），AddChip 摆回来的那几枚再从那边拿掉，剩下的就是真少掉的。
+    /// </summary>
+    public void ClearChips()
+    {
+        _oldChips.Clear();
+        foreach (var chip in Chips.Children.OfType<Border>().ToList())
+        {
+            var (x, width) = ((double)chip.ActualOffset.X, chip.ActualWidth);
+            Chips.Children.Remove(chip);
+            // 还没画出来过的（同一下里摆了两回）不算原来就有
+            if (width > 0)
+            {
+                _oldChips[(string)chip.Tag] = x;
+                Canvas.SetLeft(chip, x);
+                Canvas.SetTop(chip, -chip.Height / 2);
+                _leaving.Children.Add(chip);
+                Motion.ShrinkOut(chip, 1f, () => _leaving.Children.Remove(chip), wipe: width);
+            }
+        }
+    }
+
+    /// <summary>面板收起时拿掉标签、当场排好版：留到下次呼出再拿，收拢和输入框滑过来会在面板刚露面时放一遍。</summary>
+    public void DropChips()
+    {
+        if (Chips.Children.Count > 0)
+        {
+            _oldChips.Clear();
+            Chips.Children.Clear();
+            UpdateLayout();
+        }
+    }
+
+    /// <summary>U2 的筛选标签：高 22、12 medium、强调色 0.12 底 + AccentText 字，带 ×；新来的从 0.85 弹出来、锚在左边（mac）。</summary>
     public Border AddChip(string text, Action? onRemove = null)
     {
         var accent = Theme.AccentColor;
@@ -187,6 +244,7 @@ public sealed partial class SearchLine : Grid
             Padding = new Thickness(10, 0, onRemove is null ? 10 : 4, 0),
             Background = new SolidColorBrush(Color.FromArgb(31, accent.R, accent.G, accent.B)),
             VerticalAlignment = VerticalAlignment.Center,
+            Tag = text,
         };
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         row.Children.Add(new TextBlock
@@ -217,6 +275,16 @@ public sealed partial class SearchLine : Grid
 
         border.Child = row;
         Chips.Children.Add(border);
+        if (_leaving.Children.OfType<Border>().FirstOrDefault(old => (string)old.Tag == text) is { } stays)
+        {
+            _leaving.Children.Remove(stays);
+        }
+
+        if (!_oldChips.ContainsKey(text))
+        {
+            Motion.Grow(border, 0.85f, anchorX: 0);
+        }
+
         return border;
     }
 }
