@@ -334,9 +334,8 @@ final class PinPanel: NSPanel {
 
   /// 按着 ⌘ = 调透明度（滚轮、触控板、妙控鼠标都算；惯性不调——甩一下就从 100% 掉到 10%）；触控板（带手势阶段、不是妙控鼠标）
   /// 不缩放——系统里两指滑是滚动，缩放交给捏合；滚轮、平滑滚动换出来的滚轮、妙控鼠标（没有捏合）缩放。
-  /// command 由调用方按这一下手势开始时定（中途松开 ⌘ 不换用途）。
-  /// ponytail: 给滚轮加上手势阶段的鼠标驱动（发出来的设备编号是 0）会被当成触控板、滚轮缩放不了，只剩捏合以外的 ⌘+ / ⌘-；
-  /// 有人报再按设备认触控板（反过来认）
+  /// command 由调用方按这一下手势开始时定（中途松开 ⌘ 不换用途）。phased、momentum 是手指滑出来的才算：鼠标工具给滚轮
+  /// 加上的手势阶段由调用方按发送设备去掉（PinView.device(of:)），和没有阶段的平滑滚动走同一条
   static func scrollUse(
     _ deltaY: CGFloat, precise: Bool, phased: Bool, momentum: Bool, command: Bool,
     magicMouse: Bool
@@ -344,6 +343,14 @@ final class PinPanel: NSPanel {
     let delta = zoomDelta(deltaY, precise: precise, phased: phased)
     if command { return momentum ? .none : .opacity(delta * 0.05 / 8) }
     return phased && !magicMouse ? .none : .zoom(delta)
+  }
+
+  /// 拖着时钉图此刻在哪（纯函数）：拖动是窗口服务器挪的窗口，这期间 window.frame 约 0.1 秒才跟上一次（2026-12-24 屏上探针），
+  /// 照它缩放钉图会跳回老地方。grip = 指针离钉图左下角多远，nil = 没拖着、frame 就是准的
+  static func dragged(_ frame: CGRect, grip: CGPoint?, mouse: CGPoint) -> CGRect {
+    guard let grip else { return frame }
+    return CGRect(
+      origin: CGPoint(x: mouse.x - grip.x, y: mouse.y - grip.y), size: frame.size)
   }
 
   init(image: CGImage, frame: CGRect, board: PinBoard, window: Bool = false) {
@@ -710,8 +717,24 @@ private final class PinView: NSView {
     if event.clickCount == 2 { return close() }
     panel?.finishPopIn()
     window?.makeKey()  // 点过之后 Esc、⌘C 才归它
-    window?.performDrag(with: event)
+    press = window.map { (event, $0.frame) }
+    grip = event.locationInWindow
   }
+
+  /// 按下还没动的那一下和当时的帧：动了才交给系统拖——按下就交的话，按着不动拨滚轮缩放过的钉图一松手就跳回按下时的位置
+  /// （窗口服务器按按下那一刻的偏移摆，2026-12-24 屏上探针）
+  private var press: (event: NSEvent, frame: CGRect)?
+  /// 按着时指针离钉图左下角多远（PinPanel.dragged）
+  private var grip: CGPoint?
+
+  override func mouseDragged(with event: NSEvent) {
+    guard let window, let press else { return }
+    self.press = nil
+    // 没缩放过就从按下的那一点拖（先动的那几点也跟上）；缩放过的从现在这一点
+    window.performDrag(with: window.frame == press.frame ? press.event : event)
+  }
+
+  override func mouseUp(with event: NSEvent) { (press, grip) = (nil, nil) }
 
   /// 这一下手势开始时按没按 ⌘：同一下的变化和惯性都照它（妙控鼠标按着 ⌘ 滑完马上松开，惯性不会接着缩放）
   private var gestureCommand = false
@@ -719,6 +742,8 @@ private final class PinView: NSView {
   override func scrollWheel(with event: NSEvent) {
     let momentum = !event.momentumPhase.isEmpty
     let phased = !event.phase.isEmpty || momentum
+    let device = phased ? Self.device(of: event) : .wheelMouse
+    let fingers = device != .wheelMouse
     var command = event.modifierFlags.contains(.command)
     if phased {
       if !event.phase.isDisjoint(with: [.mayBegin, .began]) {
@@ -728,9 +753,8 @@ private final class PinView: NSView {
       }
     }
     switch PinPanel.scrollUse(
-      event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas, phased: phased,
-      momentum: momentum, command: command,
-      magicMouse: phased && !command && Self.isMagicMouse(event))
+      event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas, phased: fingers,
+      momentum: fingers && momentum, command: command, magicMouse: device == .magicMouse)
     {
     case .zoom(let delta): zoom(by: exp(delta * 0.01))
     case .opacity(let delta): changeOpacity(by: delta)
@@ -738,15 +762,21 @@ private final class PinView: NSView {
     }
   }
 
-  /// 发送设备 → 是不是妙控鼠标（同 ScrollTap：没公开的字段 87 + IOKit，同一台只查一次；重连换编号，多一条）
-  private static var magicMice: [Int64: Bool] = [:]
+  /// 发送设备的编号 → 哪种设备（同一台只查一次 IOKit；认不出的记 nil；重连换编号，多一条）
+  private static var devices: [Int64: ScrollTap.Device?] = [:]
 
-  private static func isMagicMouse(_ event: NSEvent) -> Bool {
-    guard let field = ScrollTap.senderField, let cgEvent = event.cgEvent else { return false }
+  /// 带手势阶段的滚动是谁发的（同 ScrollTap：没公开的字段 87 + IOKit）。没有设备（0）的是鼠标工具拿滚轮换出来的：它们「模拟
+  /// 触控板」时给滚轮加上开始 / 变化 / 结束和惯性（有的默认就开着），真的触控板、妙控鼠标都带着设备编号——算滚轮，照样缩放
+  /// （2026-12-24 用户反馈；0.10.4 起当成触控板，滚轮怎么拨都不动）。
+  /// ponytail: 远程控制软件、别的 App 转发过来的触控板滑动也没有设备编号，会缩放；建一块虚拟触控板来发滚动的工具认成触控板、
+  /// 不缩放（要它另开设置），有人报再看事件上的记号
+  private static func device(of event: NSEvent) -> ScrollTap.Device? {
+    guard let field = ScrollTap.senderField, let cgEvent = event.cgEvent else { return nil }
     let sender = cgEvent.getIntegerValueField(field)
-    if let known = magicMice[sender] { return known }
-    let found = ScrollTap.isMagicMouse(sender: sender)
-    magicMice[sender] = found
+    guard sender != 0 else { return .wheelMouse }
+    if let known = devices[sender] { return known }
+    let found = ScrollTap.device(sender: sender)
+    devices.updateValue(found, forKey: sender)
     return found
   }
 
@@ -800,6 +830,10 @@ private final class PinView: NSView {
     resize(window, to: target, animated: animated)
     // 走动画的这时窗口还在半路，下一次从窗口的帧算
     zoomFrame = animated ? nil : (target, window.frame)
+    if grip != nil {
+      let mouse = NSEvent.mouseLocation
+      grip = CGPoint(x: mouse.x - target.minX, y: mouse.y - target.minY)
+    }
     textLayer?.setContentsRectNeedsUpdate()
     needsDisplay = true  // 圆角跟着缩放（updateLayer）
     showZoom(scale)
@@ -811,8 +845,10 @@ private final class PinView: NSView {
   private var zoomFrame: (exact: CGRect, landed: CGRect)?
 
   private func exactFrame(of window: NSWindow) -> CGRect {
-    guard let zoomFrame, zoomFrame.landed == window.frame else { return window.frame }
-    return zoomFrame.exact
+    // 抬起没送到这里（选字层接走了）也算松开了
+    if NSEvent.pressedMouseButtons & 1 == 0 { grip = nil }
+    let frame = zoomFrame.flatMap { $0.landed == window.frame ? $0.exact : nil } ?? window.frame
+    return PinPanel.dragged(frame, grip: grip, mouse: NSEvent.mouseLocation)
   }
 
   /// 圆钮贴右上角、各让 6；带阴影的窗口截图再往里让出阴影的留边（按 zoom 缩放），落在窗口本体上（N1）。

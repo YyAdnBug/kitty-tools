@@ -8,8 +8,8 @@ import VisionKit
 // 钉图上选字（2026-11-17 拍板 C1–C5）：系统的实况文本认出钉图里的字（识别在系统服务里，测试宿主照样能用，约 0.2–0.6 s）；
 // ⌘A 全选、⌘C 拷贝选中的字（交给 PinBoard.textOutput，不碰真的剪贴板），Esc 先清选区、再按才关；右键菜单按有没有选中的字换，
 // 选中时多出翻译 / 搜索 / 查询（第 3 批）。
-// 拖动 / 双击 / 滚轮在字上和空白处归谁是系统选字层的行为，探针实测过（macos/build/research/pin-text-2026-11-17），合成鼠标事件
-// 会进钉图的 performDrag 跟踪循环，这里不测，见 HANDTEST
+// 拖动 / 双击 / 滚轮在字上和空白处归谁是系统选字层的行为，探针实测过（macos/build/research/pin-text-2026-11-17），拖动
+// 由系统接管，这里不测，见屏上探针 PinDragLiveTests 和 HANDTEST
 @MainActor @Suite(.serialized)
 struct PinTextTests {
   /// 白底黑字两行（700 × 200 pt，2 倍）

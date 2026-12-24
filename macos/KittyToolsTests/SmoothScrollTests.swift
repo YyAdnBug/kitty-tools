@@ -86,8 +86,8 @@ struct SmoothScrollTests {
         excluded: false)
         == .flip(vertical: false, horizontal: true))
     // 合成的事件、拿不到设备的：不当成妙控鼠标
-    #expect(!ScrollTap.isMagicMouse(sender: 0))
-    #expect(!ScrollTap.isMagicMouse(sender: -1))
+    #expect(ScrollTap.device(sender: 0) == nil)
+    #expect(ScrollTap.device(sender: -1) == nil)
   }
 
   /// issue #103：罗技 MX Master 这类高分辨率滚轮自由滚动时发连续、不带阶段的像素滚动（报告人：isContinuous = 1、scrollPhase = 0），
@@ -243,7 +243,7 @@ struct SmoothScrollTests {
     }
     for sender in ids(of: "AppleMultitouchMouseHIDEventDriver", child: true) {
       #expect(ScrollTap.device(sender: sender) == .magicMouse)
-      #expect(ScrollTap.isMagicMouse(sender: sender))
+      #expect(ScrollTap.device(sender: sender) == .magicMouse)
     }
     // 别的真设备是滚轮鼠标；通用控制的虚拟鼠标、数位板不认（B4）
     for sender in ids(of: "AppleUserHIDEventService") {
