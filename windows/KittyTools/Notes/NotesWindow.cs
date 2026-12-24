@@ -732,33 +732,34 @@ internal sealed class NotesWindow : Window
     /// </summary>
     private void PlaceChrome()
     {
-        static void Move(FrameworkElement element, Panel to)
+        // 不问 element.Parent：窗口还没载入时它一直是 null，窗口没开着就直接打开一条、新建一条时会往同一个地方再加一遍、抛异常
+        static void Move(FrameworkElement element, Panel from, Panel to)
         {
-            if (ReferenceEquals(element.Parent, to))
+            if (to.Children.Contains(element))
             {
                 return;
             }
 
-            (element.Parent as Panel)?.Children.Remove(element);
+            from.Children.Remove(element);
             to.Children.Add(element);
         }
 
         if (_wallMode)
         {
-            Move(_scopes, _wallHeader);
+            Move(_scopes, _sideHeader, _wallHeader);
             Grid.SetColumn(_scopes, 0);
-            Move(_searchField, _wallHeader);
+            Move(_searchField, _sideHeader, _wallHeader);
             Grid.SetColumn(_searchField, 2);
-            Move(_empty, _wall);
-            Move(_trashBar, _wall);
+            Move(_empty, _side, _wall);
+            Move(_trashBar, _side, _wall);
             _trashBar.Padding = new Thickness(NoteWall.Margin, 0, NoteWall.Margin, 0);
         }
         else
         {
-            Move(_scopes, _sideHeader);
-            Move(_searchField, _sideHeader);
-            Move(_empty, _side);
-            Move(_trashBar, _side);
+            Move(_scopes, _wallHeader, _sideHeader);
+            Move(_searchField, _wallHeader, _sideHeader);
+            Move(_empty, _wall, _side);
+            Move(_trashBar, _wall, _side);
             _trashBar.Padding = new Thickness(10, 0, 10, 0);
         }
 

@@ -568,6 +568,13 @@
         },
         {
           "type": "fix",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "「全部便签」窗口没开着时，点「新建便签」「在全部便签里打开」，或者打开归档了的便签，程序不再闪退",
+          "textEn": "With the All Notes window closed, choosing New Note or Open in All Notes, or opening an archived note, no longer crashes Kitty Tools"
+        },
+        {
+          "type": "fix",
           "scope": "平滑滚动",
           "scopeEn": "Smooth Scrolling",
           "text": "支持罗技 MX Master 这类高分辨率滚轮：自由滚动时也会平滑，反向等设置照常生效",
