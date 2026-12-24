@@ -7,6 +7,8 @@
 // 翻完总挂译文卡片（PLAN-v18 S7 S9，.TranslationCard.cs）：到 10 pt 也放不下的段图上留原文、译文进卡片；一段都没画时图回到原图。
 // 还没翻完就动了选区（拖边、挪、重新框）：停掉这次（PLAN-v42 R220，mac 45c3232b E6）——原来翻的时候新选区不翻（截图翻译框完也不自动翻），
 // 翻完回来的结果选区对不上又被扔掉，两头落空。停了以后截图翻译重新框的那一下照常自动翻；误拖一下、太小又退回原来那个选区的接着翻。
+// 这一次改走翻译浮窗、不改设置（PLAN-v49，mac f1cd7768，TranslateInPanelOnce）：译文卡片上的「在浮窗里看」，和就地翻时只认出一个词
+// （盖回去只是一个译词，浮窗里有词典释义、读音）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.Graphics.Canvas;
@@ -75,7 +77,7 @@ internal sealed partial class SelectionOverlayWindow
                 {
                     Flash(T("翻译中… {0}/{1}", index, count), 60_000);
                 }
-            }, cts.Token);
+            }, cts.Token, prefersPanel: TranslateCoordinator.PrefersPanel);
             if (cts.IsCancellationRequested || _screen.Bgra.Length == 0)
             {
                 return;
@@ -84,6 +86,14 @@ internal sealed partial class SelectionOverlayWindow
             // 翻的时候选区被换掉了（框选和工具栏这时本来不动，防万一）：这份译文贴不回去
             if (_session.SelectionScreen != _screen || _session.Selection != selection)
             {
+                return;
+            }
+
+            // 只认出一个词：扫光留到遮罩收起（浮窗那条路还要再识一遍字）；这期间动了选区、按了 Esc 照样算停掉
+            if (outcome.PrefersPanel)
+            {
+                Log.Info("screenshot.overlay-word-to-panel");
+                await TranslateInPanelOnceAsync(cts.Token);
                 return;
             }
 
@@ -149,6 +159,26 @@ internal sealed partial class SelectionOverlayWindow
         }
 
         Flash(message, 2000);
+    }
+
+    /// <summary>译文卡片上的「在浮窗里看」（放不下、选区太小时用）。</summary>
+    private void TranslateInPanelOnce() => _ = TranslateInPanelOnceAsync(CancellationToken.None);
+
+    /// <summary>这一次改走翻译浮窗、不改设置（mac translateInPanelOnce）：图换回没贴译文的那张再交出去，标注照旧叠上。</summary>
+    private async Task TranslateInPanelOnceAsync(CancellationToken cancellationToken)
+    {
+        CloseTranslationCard(restoreTranslation: false);
+        if (_untranslated.OriginalFor(_session.Selection) is { } original)
+        {
+            Paste(original, _translatedRect);
+            _untranslated.Clear();
+            _translatedPatch = null;
+            // 位图平时等下一次画再重建；这里马上就要拿它出图
+            _bitmap = CanvasBitmap.CreateFromBytes(
+                _canvas, _screen.Bgra, _screen.Width, _screen.Height, Windows.Graphics.DirectX.DirectXPixelFormat.B8G8R8A8UIntNormalized);
+        }
+
+        await _session.TranslateInPanelAsync(cancellationToken);
     }
 
     /// <summary>按下鼠标：上一下打断的那次不再认（E6）。</summary>

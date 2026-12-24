@@ -25,6 +25,8 @@ public static partial class L10nTable
         ("Notes", Notes()),
         // PLAN-v40（块 2，剪贴板的转换、粘贴队列、暂停记录 ▸）
         ("Clip", Clip()),
+        // PLAN-v49（启动器、翻译跟上 mac 0.12.0）
+        ("Launch", Launch()),
     ];
 
     internal static Dictionary<string, string> Build()

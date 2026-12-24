@@ -1,6 +1,6 @@
 // 翻译服务的官网图标（PLAN-v41 复查 MD:106，照 mac Translate/ServiceIcons.swift 和 Clipboard/LinkPreview.swift 的纯函数；单测
 // ServiceIconRulesTests 期望值照 mac TranslateTests.siteInference / cacheFileAndCorners、LinkPreviewTests）：
-// 内置 logo 认不出的自建 AI 服务（Azure 除外）和没有内置 logo 的哔哩哔哩 Index，按服务地址推出官网（可注册域名 → https://它/）；
+// 内置 logo 认不出的自建 AI 服务（Azure 除外）和没有内置 logo 的哔哩哔哩 Index、阿里云，按服务地址推出官网（可注册域名 → https://它/）；
 // 本机 / 内网 / IP 地址不取。取图（App 层的 ServiceIcons）：首页 <head> 里 apple-touch-icon 优先、再 icon 里声明最大的，
 // 都没有用 /favicon.ico；缩到长边 128 存起来，满 7 天显示时后台重取一次。
 using System.Net;
@@ -25,7 +25,7 @@ public static partial class ServiceIconRules
     public const string BiliIndexEndpoint = "https://index-translate.bilibili.com/v1";
 
     /// <summary>
-    /// 服务的官网（mac ServiceIcons.site(for:)）：只给内置 logo 认不出的自建 AI 服务（Azure 除外）和哔哩哔哩 Index，
+    /// 服务的官网（mac ServiceIcons.site(for:)）：只给内置 logo 认不出的自建 AI 服务（Azure 除外）和哔哩哔哩 Index、阿里云，
     /// 地址的主机取可注册域名 → https://它/；本机 / 内网 / IP 地址没有（null，用色块）。
     /// </summary>
     public static Uri? Site(string kind, string? protocol, string? baseUrl, string name)
@@ -34,6 +34,8 @@ public static partial class ServiceIconRules
         var url = kind switch
         {
             "bilibili" => new Uri(BiliIndexEndpoint),
+            // 接口在 aliyuncs.com，那里没有网站图标：从官网取（mac 同）
+            "aliyun" => new Uri("https://aliyun.com/"),
             "ai" when aiProtocol != AiProtocol.Azure && ServiceBadge.Logo(kind, protocol, baseUrl, name) is null
                 => AiEndpoint.Resolve(baseUrl ?? string.Empty, aiProtocol),
             _ => null,

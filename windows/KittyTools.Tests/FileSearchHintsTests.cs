@@ -39,12 +39,27 @@ public sealed class FileSearchHintsTests
     [TestMethod]
     public void NothingToSayWhenTheIndexIsFine()
     {
-        Assert.IsNull(FileSearchHints.Pick(Status(), FileSearchSource.Index, 0));
-        Assert.IsNull(FileSearchHints.Pick(null, FileSearchSource.Index, 0));
+        Assert.IsNull(FileSearchHints.Pick(Status(), FileSearchSource.Index, 1));
+        Assert.IsNull(FileSearchHints.Pick(null, FileSearchSource.Index, 1));
         // 增量建索引、只剩零星几项：平常的，不说
-        Assert.IsNull(FileSearchHints.Pick(Status(catalog: 4, pending: 12), FileSearchSource.Index, 0));
+        Assert.IsNull(FileSearchHints.Pick(Status(catalog: 4, pending: 12), FileSearchSource.Index, 1));
         // 暂停了但没什么要建：不影响搜索，不说
-        Assert.IsNull(FileSearchHints.Pick(Status(catalog: 1, reason: 8, pending: 0), FileSearchSource.Index, 0));
+        Assert.IsNull(FileSearchHints.Pick(Status(catalog: 1, reason: 8, pending: 0), FileSearchSource.Index, 1));
+    }
+
+    // PLAN-v49 L2（mac FileSearch.spotlightItem）：一个都没找到时说搜了哪些地方，Enter 打开 Windows 的搜索设置；有别的话要说时先说别的
+    [TestMethod]
+    public void NothingFoundSaysWhereItLooked()
+    {
+        foreach (var status in new[] { Status(), null })
+        {
+            var row = FileSearchHints.Pick(status, FileSearchSource.Index, 0)!;
+            Assert.AreEqual(FileSearchHints.SettingsTarget, row.Target);
+            Assert.AreEqual("搜的是建了索引的位置和「搜索范围」里另加的文件夹，不含 build、dist 这类目录", row.Subtitle);
+        }
+
+        StringAssert.Contains(FileSearchHints.Pick(Status(drives: new[] { "D:" }), FileSearchSource.Index, 0)!.Title, "「D:」不在");
+        StringAssert.Contains(FileSearchHints.Pick(Status(drives: new[] { "D:" }), FileSearchSource.Index, 0)!.Subtitle, "「搜索范围」里另加");
     }
 
     [TestMethod]
@@ -129,7 +144,9 @@ public sealed class FileSearchHintsTests
     {
         // 兜底那一行照 mac：种类「搜索」、主动作「搜索文件」（PLAN-v41 复查 A4）
         Assert.AreEqual("搜索", PanelFooterText.LauncherKindName(LauncherKind.Prompt, FileSearchHints.FallbackTarget));
-        Assert.AreEqual("文件", PanelFooterText.LauncherKindName(LauncherKind.Prompt, FileSearchHints.SettingsTarget));
+        // 去系统设置的那一条写「设置」（mac kindTitle 的 spotlightTarget），别的说明行写「文件」
+        Assert.AreEqual("设置", PanelFooterText.LauncherKindName(LauncherKind.Prompt, FileSearchHints.SettingsTarget));
+        Assert.AreEqual("文件", PanelFooterText.LauncherKindName(LauncherKind.Prompt, FileSearchHints.ServiceTarget));
         Assert.AreEqual("搜索文件", PanelFooterText.LauncherVerb(LauncherKind.Prompt, FileSearchHints.FallbackTarget, armed: false).Text);
         Assert.AreEqual("启用", PanelFooterText.LauncherVerb(LauncherKind.Prompt, FileSearchHints.ServiceTarget, armed: false).Text);
         Assert.AreEqual("打开设置", PanelFooterText.LauncherVerb(LauncherKind.Prompt, FileSearchHints.SettingsTarget, armed: false).Text);

@@ -460,8 +460,38 @@ public sealed class ScreenshotOverlayTests
             canvas.Fill(10, baseline, 3, 16, (20, 20, 20));
         }
 
-        var baselines = canvas.Pixels().Baselines(new OverlayRect(5, 30, 190, 70), 20);
-        CollectionAssert.AreEqual(new[] { 80.0, 40.0 }, baselines.ToArray());
+        var rows = canvas.Pixels().TextRows(new OverlayRect(5, 30, 190, 70), 20);
+        CollectionAssert.AreEqual(new[] { 80.0, 40.0 }, rows.Select(row => row.Baseline).ToArray());
+        // 每行有字的排数：从基线到上伸部顶上 16 排
+        CollectionAssert.AreEqual(new[] { 16.0, 16.0 }, rows.Select(row => row.Height).ToArray());
+    }
+
+    /// <summary>
+    /// 多行的段按像素量字高（规则照 mac c8e486a1）：识字给的行框再高也不跟着大；取最高的一行（第二行没有上伸、下伸部，只有 10）；
+    /// 量到的行数和段的行数对不上时不用，退回行框。
+    /// </summary>
+    [TestMethod]
+    public void MultiLineInkComesFromPixels()
+    {
+        var canvas = new Canvas(200, 120);
+        canvas.Fill(0, 0, 200, 120, (255, 255, 255));
+        foreach (var baseline in new[] { 80, 40 })
+        {
+            for (var x = 10; x < 190; x += 6)
+            {
+                canvas.Fill(x, baseline, 3, 10, (20, 20, 20));
+            }
+        }
+
+        // 第一行一个上伸部（到 96）、一个下伸部（到 76）：20 排
+        canvas.Fill(10, 80, 3, 16, (20, 20, 20));
+        canvas.Fill(16, 76, 3, 14, (20, 20, 20));
+
+        var pixels = canvas.Pixels();
+        var segment = Segment("Apply yourself now", new OverlayRect(5, 30, 190, 72), 30) with { LineCount = 2 };
+        Assert.AreEqual(20.0, ScreenshotOverlay.Measure(segment, pixels).InkHeight);
+        Assert.IsNull(ScreenshotOverlay.Measure(segment, pixels).InkMidY);
+        Assert.IsNull(ScreenshotOverlay.Measure(segment with { LineCount = 3 }, pixels).InkHeight);
     }
 
     // ---- PLAN-v29 T2（mac PR #69：876ffa2b 4f18e987 576b28a7）

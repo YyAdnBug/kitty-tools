@@ -37,6 +37,8 @@ internal static class ShellLog
         new("AudioSource", s => SettingValue.Of(s.AudioSource)),
         new("ScreenshotCornerRadius", s => SettingValue.Of(s.ScreenshotCornerRadius)),
         new("LauncherUseEverything", s => SettingValue.Of(s.LauncherUseEverything)),
+        // 是路径：只记加了几个
+        new("LauncherFileFolders", s => SettingValue.Of(s.LauncherFileFolders?.Count ?? 0)),
         new("NotesDeckDisplay", s => SettingValue.Of(s.NotesDeckDisplay)),
         new("KeepAwakeSchedule", s => SettingValue.Of(s.KeepAwakeSchedule ?? string.Empty)),
         new("KeepAwakeApps", s => SettingValue.Of(s.KeepAwakeApps)),

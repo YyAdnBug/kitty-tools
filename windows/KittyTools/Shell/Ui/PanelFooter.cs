@@ -105,12 +105,19 @@ public sealed partial class PanelFooter : Grid
     /// <summary>有没有就地提示挂着（挂着时状态字先不显示）。</summary>
     public bool HasNotice => _notice is not null && !_noticeLeaving;
 
-    /// <summary>左边的状态字；有就地提示时先记着，提示退了再露出来。</summary>
+    /// <summary>左边的状态字；有就地提示时先记着，提示退了再露出来。空着时整个收起：不占后面那一样前面的间距（启动器没有选中项时）。</summary>
     public string Status
     {
         get => _status.Text;
-        set => _status.Text = value;
+        set
+        {
+            _status.Text = value;
+            ShowStatus();
+        }
     }
+
+    private void ShowStatus()
+        => _status.Visibility = HasNotice || _status.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
 
     /// <summary>状态字前面的东西（启动器的 16 种类色块）；null 就不占位置。</summary>
     public void SetLeading(UIElement? element)
@@ -337,7 +344,7 @@ public sealed partial class PanelFooter : Grid
 
         _leftGroup.Visibility = Visibility.Visible;
         _noticeLeaving = false;
-        _status.Visibility = Visibility.Visible;
+        ShowStatus();
         _leading.Visibility = _leading.Child is null ? Visibility.Collapsed : Visibility.Visible;
         _extra.Visibility = _extra.Child is null ? Visibility.Collapsed : Visibility.Visible;
     }

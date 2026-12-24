@@ -159,7 +159,34 @@ internal static unsafe partial class EverythingSearch
 internal static partial class EverythingSearch
 {
     /// <summary>搜一次；用不了时返回 null（调用方退回索引）。线程池里调。</summary>
-    public static async Task<List<EverythingHit>?> SearchAsync(IReadOnlyList<string> tokens, CancellationToken cancellationToken)
+    public static Task<List<EverythingHit>?> SearchAsync(IReadOnlyList<string> tokens, CancellationToken cancellationToken)
+        => QueryAsync(EverythingIpc.SearchText(tokens), EverythingIpc.MaxResults, cancellationToken);
+
+    private const long CoversForMs = 60_000;
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (bool Covered, long At)> Coverage = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 另加的文件夹在不在 Everything 的库里（PLAN-v49 L2）：它默认只收 NTFS / ReFS 的固定盘，网络盘、exFAT 的外接盘不在。问它里面有没有东西，
+    /// 记 60 秒；没回、一条都没有（空文件夹）当不在——扫一遍空文件夹不花时间。
+    /// </summary>
+    public static async Task<bool> CoversAsync(string folder, CancellationToken cancellationToken)
+    {
+        if (Coverage.TryGetValue(folder, out var known) && Environment.TickCount64 - known.At < CoversForMs)
+        {
+            return known.Covered;
+        }
+
+        if (await QueryAsync(EverythingIpc.InsideText(folder), 1, cancellationToken) is not { } hits)
+        {
+            return false;
+        }
+
+        Coverage[folder] = (hits.Count > 0, Environment.TickCount64);
+        return hits.Count > 0;
+    }
+
+    private static async Task<List<EverythingHit>?> QueryAsync(string search, uint maxResults, CancellationToken cancellationToken)
     {
         var reply = ReplyWindow();
         var window = Find();
@@ -179,7 +206,7 @@ internal static partial class EverythingSearch
         Interlocked.Exchange(ref _pending, pending)?.Reply.TrySetResult(null);
         try
         {
-            var query = EverythingIpc.Query(EverythingIpc.SearchText(tokens), (uint)reply, pending.Id);
+            var query = EverythingIpc.Query(search, (uint)reply, pending.Id, maxResults);
             if (!Send(window, reply, query))
             {
                 return null;

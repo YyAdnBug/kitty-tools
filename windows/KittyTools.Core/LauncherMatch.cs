@@ -2,9 +2,29 @@
 // 各词取最好的一档、整体取最差的那个词：完全相同 100 > 名字开头 80 > 词首 60 >
 // 首字母缩写开头 50 > 子串 40。缩写让 vsc 能搜到 Visual Studio Code；中文名另有拼音全拼和首字母。
 // 最终分 = 匹配分 ×（1 + 0.5·g/(g+3) + q/(q+2)），g / q 是全局 / 同查询的使用分（都饱和，最多 ×2.5）。
+// 打字是热路径（PLAN-v49 L3，mac c0771178 af032137）：一次按键要给几百项打分，查询只折一遍、切一遍词（LauncherQuery），
+// 名字里先看有没有这个词、有了再切词看是不是词首。
 namespace KittyTools.Core;
 
 public readonly record struct LauncherBoost(double Global, double Query);
+
+/// <summary>
+/// 折好、切好词的查询（mac LauncherMatch.Query）：排序、设置项搜索、菜单项搜索对几百项各打一次分，折叠和切词一次按键只做一遍。
+/// </summary>
+public sealed class LauncherQuery
+{
+    public LauncherQuery(string text)
+    {
+        Whole = LauncherMatch.Fold(text);
+        Tokens = Whole.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    /// <summary>整句（折叠过、去掉头尾空白）。</summary>
+    public string Whole { get; }
+
+    /// <summary>按空白切开的词（折叠过）。</summary>
+    public string[] Tokens { get; }
+}
 
 public static class LauncherMatch
 {
@@ -103,17 +123,19 @@ public static class LauncherMatch
     }
 
     /// <summary>0 表示不匹配。item.Names / Initials 必须已经 Fold 过。</summary>
-    public static double Score(string query, LauncherItem item)
+    public static double Score(string query, LauncherItem item) => Score(new LauncherQuery(query), item);
+
+    /// <summary>同上，查询已经折好（对着一批项打分时用这个）。</summary>
+    public static double Score(LauncherQuery query, LauncherItem item)
     {
-        var whole = Fold(query);
-        if (whole.Length == 0)
+        var tokens = query.Tokens;
+        if (tokens.Length == 0)
         {
             return 0;
         }
 
-        var tokens = whole.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        var perToken = tokens.Length == 0 ? 0 : tokens.Min(token => Tier(token, item));
-        return tokens.Length > 1 ? Math.Max(Tier(whole, item), perToken) : perToken;
+        var perToken = tokens.Min(token => Tier(token, item));
+        return tokens.Length > 1 ? Math.Max(Tier(query.Whole, item), perToken) : perToken;
     }
 
     /// <summary>
@@ -199,11 +221,12 @@ public static class LauncherMatch
         string query,
         Func<LauncherItem, LauncherBoost>? boost = null)
     {
+        var prepared = new LauncherQuery(query);
         var scored = new List<(LauncherItem Item, double Score, int Index)>();
         for (var index = 0; index < items.Count; index++)
         {
             var item = items[index];
-            var match = Score(query, item);
+            var match = Score(prepared, item);
             if (match <= 0)
             {
                 continue;
@@ -255,14 +278,12 @@ public static class LauncherMatch
             {
                 best = Math.Max(best, 80);
             }
-            else if (name.Split(WordSeparators, StringSplitOptions.RemoveEmptyEntries)
-                         .Any(word => word.StartsWith(token, StringComparison.Ordinal)))
+            else if (best < 60 && name.Contains(token, StringComparison.Ordinal))
             {
-                best = Math.Max(best, 60);
-            }
-            else if (name.Contains(token, StringComparison.Ordinal))
-            {
-                best = Math.Max(best, 40);
+                // 某个词以它开头 = 名字里一定有它：先看有没有，有了才切词（绝大多数名字没有）；已经有 60 分的不用再看
+                var wordStart = name.Split(WordSeparators, StringSplitOptions.RemoveEmptyEntries)
+                    .Any(word => word.StartsWith(token, StringComparison.Ordinal));
+                best = Math.Max(best, wordStart ? 60 : 40);
             }
         }
 

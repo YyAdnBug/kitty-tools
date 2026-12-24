@@ -100,6 +100,7 @@ internal sealed partial class SettingsWindow
         ("launcher", "scripts") => ("launcher", Glyphs.CommandPrompt),
         ("launcher", "script-guide") => ("launcher", "\uE736"),
         ("launcher", "commands") => ("launcher", Glyphs.Keyboard),
+        ("launcher", FileScopeSub) => ("launcher", Glyphs.Drive),
         ("notes", "deck") => ("notes", "\uE90D"),
         ("finderMenu", "skip") => ("finderMenu", "\uF012"),
         _ => (FamilyForPage(page), Pages.FirstOrDefault(entry => entry.Tag == page).Glyph ?? FeatureIcons.General),

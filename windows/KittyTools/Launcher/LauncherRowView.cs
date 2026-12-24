@@ -375,8 +375,8 @@ internal sealed partial class LauncherRowView : Grid
         if ((item.Kind == LauncherKind.Process && item.Title.StartsWith(':')) ||
             (item.Kind == LauncherKind.Ip && item.Title.Length > 0 && char.IsAsciiDigit(item.Title[0])))
         {
-            // port 的标题是端口号、ip 的是地址：等宽数字，后面的副标题才成一列。
-            title.FontFamily = new FontFamily("Cascadia Mono, Consolas");
+            // port 的标题是端口号、ip 的是地址：界面字体的等宽数字（mac monospacedDigit），后面的副标题才成一列。
+            Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(title, FontNumeralAlignment.Tabular);
         }
 
         line.Children.Add(title);

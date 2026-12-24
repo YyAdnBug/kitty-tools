@@ -1,6 +1,6 @@
 // 朗读读哪段字、单词卡的读音行、真人录音的地址（PLAN-v14 V5–V7，照 mac Translate/Speaker.swift 的纯函数，单测照 SpeakerTests）：
 // - ForCard：卡片右上角的喇叭只读译文。单词卡读第一行释义（跳过读音行、拼音行、「例 / Example / e.g.」开头的行，去掉行首
-//   n. v. adj. & adv. 这类词性记号）；别的卡先去掉 Markdown 记号再读整段。
+//   n. v. adj. & adv. 这类词性记号）；讲解卡读第一行译文；别的卡先去掉 Markdown 记号再读整段。
 // - PhoneticLine：单词卡第一行整行只是「美 /…/」「英 /…/」时拆出读音和剩下的正文（流式中第一行没出完不拆）。
 // - RecordingUrl：有道词典的真人录音，只给像英文词的（ASCII 字母、空格、连字符、撇号，1–3 个词、≤ 40 字），别的 null（用系统声音）。
 using System.Text.RegularExpressions;
@@ -29,12 +29,26 @@ public static partial class SpeechText
     [GeneratedRegex(@"\[([^\]]*)\]\([^)]*\)")]
     private static partial Regex Link();
 
+    [GeneratedRegex(@"^(?:#+\s*.*|\*\*[^*]+\*\*[:：]?)$")]
+    private static partial Regex HeadingOnly();
+
     private const string Tones = "āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ";
 
-    /// <summary>卡片喇叭读的字（mac Speaker.speechText）。</summary>
-    public static string ForCard(string result, bool wordStyle)
+    /// <summary>
+    /// 卡片喇叭读的字（mac Speaker.speechText）。explanation：讲解卡只读第一行译文，不读重点词和句型（模型常不空行，按段切会念整张卡；
+    /// 有的模型先写一行「**译文**」，只有标题的行跳过）。
+    /// </summary>
+    public static string ForCard(string result, bool wordStyle, bool explanation = false)
     {
         var plain = WithoutMarkdown(result);
+        if (explanation)
+        {
+            var first = result.ReplaceLineEndings("\n").Split('\n')
+                .Select(line => line.Trim(' ', '\t'))
+                .FirstOrDefault(line => line.Length > 0 && !HeadingOnly().IsMatch(line));
+            return first is null ? plain : WithoutMarkdown(first);
+        }
+
         if (!wordStyle)
         {
             return plain;

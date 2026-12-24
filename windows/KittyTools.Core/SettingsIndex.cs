@@ -7,6 +7,8 @@
 // - 启动器里也搜得到（PLAN-v41 R209，mac 036e71c2 可发现性 S3）：两个字起、最多 3 行，排在全部结果最后（LauncherRows），Enter 落到那一行。
 // - 搜索在原来三档后面多两档（PLAN-v41 R209，mac f0c40a27 S2）：照启动器的匹配（几个词、拼音、首字母、中文界面里打英文），
 //   和不打空格的中文按顺序出现在标题里（「菜单图标」→「在菜单栏显示图标」）。
+// - 启动器里每打一个字都把整张表扫一遍（PLAN-v49 L3，mac c0771178 af032137）：标题、搜索词的几种说法折叠好存着（Forms），
+//   各档都直接比折过的；开机闲下来在后台先算好（Prepare），第一次打字不等。
 // 新加一行设置：这里加一项、那一行挂上锚。
 namespace KittyTools.Core;
 
@@ -70,6 +72,8 @@ public static class SettingsIndex
         new SettingsSubpage("launcher", "scripts", "脚本命令"),
         new SettingsSubpage("launcher", "script-guide", "怎么写脚本"),
         new SettingsSubpage("launcher", "commands", "命令和别名"),
+        // PLAN-v49（mac SettingsSubpage.launcherFileScope，issue #107）
+        new SettingsSubpage("launcher", "fileScope", "搜索范围"),
         new SettingsSubpage("notes", "deck", "屏幕边缘"),
         // PLAN-v29 M1（mac 在 通用 › 菜单栏，Windows 没有菜单栏那一组，§5 第 2 条）
         new SettingsSubpage("general", "home", "主界面"),
@@ -196,37 +200,71 @@ public static class SettingsIndex
     /// 搜索中英都认（PLAN-v37 C，mac SettingsItem.titles）：标题、搜索词都拿当前语言、中文原文、英文三种说法去对；
     /// 搜索词另加 mac 那一串英文（EnglishWords，PLAN-v44 复查：中文词逐个查表几乎都查不到，Theme、Startup、lock 这些原来搜不到）。
     /// </summary>
-    public static int? Rank(SettingsItem item, string query)
+    public static int? Rank(SettingsItem item, string query) => Rank(item, new LauncherQuery(query));
+
+    /// <summary>同上，查询已经折好（对着整张表扫时用这个）。</summary>
+    private static int? Rank(SettingsItem item, LauncherQuery query)
     {
-        var text = query.Trim();
+        var text = query.Whole;
         if (text.Length == 0)
         {
             return null;
         }
 
-        var titles = L10n.SearchForms(item.Title, TitleIds.GetValueOrDefault(item.Id));
-        if (titles.Any(title => title.StartsWith(text, StringComparison.CurrentCultureIgnoreCase)))
+        var forms = FormsOf(item);
+        if (forms.Titles.Any(title => title.StartsWith(text, StringComparison.Ordinal)))
         {
             return 0;
         }
 
-        if (titles.Any(title => title.Contains(text, StringComparison.CurrentCultureIgnoreCase)))
+        if (forms.Titles.Any(title => title.Contains(text, StringComparison.Ordinal)))
         {
             return 1;
         }
 
-        if (Words(item).SelectMany(word => L10n.SearchForms(word)).Concat(EnglishWords(item))
-            .Any(word => word.Contains(text, StringComparison.CurrentCultureIgnoreCase)))
+        if (forms.Words.Any(word => word.Contains(text, StringComparison.Ordinal)))
         {
             return 2;
         }
 
-        if (Loosely(item, text))
+        if (Loosely(forms.Probe, query))
         {
             return 3;
         }
 
-        return AppearsInOrder(text, titles) ? 4 : null;
+        return InOrder(text, forms.Titles) ? 4 : null;
+    }
+
+    /// <summary>
+    /// 一行折叠好、存着的几样（mac SettingsItem.prepared）：标题的几种说法（当前语言、中文、英文）、搜索词的几种说法（两种语言 + mac 那一串英文）、
+    /// 第 3 档拿来比的（同启动器 LauncherMatch.SearchTerms：再加上全拼和首字母）。
+    /// </summary>
+    private sealed record Forms(string[] Titles, string[] Words, LauncherItem Probe);
+
+    /// <summary>界面语言要重新打开才换，每项按语言各算一次（单测里会切英文）；启动器在后台线程也会搜，用并发字典。</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(bool English, string Id), Forms> Prepared = new();
+
+    private static Forms FormsOf(SettingsItem item)
+        => Prepared.GetOrAdd((L10n.IsEnglish, item.Id), _ =>
+        {
+            var words = Words(item).SelectMany(word => L10n.SearchForms(word)).Concat(EnglishWords(item)).Distinct().ToList();
+            var (names, initials) = LauncherMatch.SearchTerms(
+                T(item.Title), item.Title, L10n.Has(item.Title) ? L10n.InEnglish(item.Title) : null, words);
+            return new Forms(
+                L10n.SearchForms(item.Title, TitleIds.GetValueOrDefault(item.Id)).Select(LauncherMatch.Fold).Distinct().ToArray(),
+                words.Select(LauncherMatch.Fold).Distinct().ToArray(),
+                new LauncherItem { Names = names, Initials = initials });
+        });
+
+    /// <summary>
+    /// 开机闲下来在后台把整张表折一遍（mac prepareSearch）：折叠、拼音、中英两份加起来几十毫秒，第一次在启动器里打够两个字时不该等它。
+    /// </summary>
+    public static void Prepare()
+    {
+        foreach (var item in Items)
+        {
+            FormsOf(item);
+        }
     }
 
     /// <summary>这一行的英文搜索词（mac 的 search.&lt;id&gt;，英文界面、中文界面都认，同 mac 英文界面里两份词都在）。</summary>
@@ -245,15 +283,16 @@ public static class SettingsIndex
     /// 第 3 档：启动器的打分。只是某个名字中间夹着它（40 分）的，要带汉字或者至少 4 个字母才算——拼音是连写的全拼，「ai」「an」「ji」
     /// 这种两三个字母夹在几十行的拼音中间，侧栏会列出几乎所有页（mac 评审实测「an」多 163 行）；拼音开头、词的开头、首字母（≥ 50 分）照算。
     /// </summary>
-    private static bool Loosely(SettingsItem item, string query)
+    private static bool Loosely(LauncherItem probe, LauncherQuery query)
     {
-        if (!LauncherMatch.IsLongEnough(query))
+        if (!LauncherMatch.IsLongEnough(query.Whole))
         {
             return false;
         }
 
-        var score = LauncherMatch.Score(query, Probe(item));
-        return score >= 50 || (score > 0 && (query.Any(Pinyin.IsHan) || query.Count(character => !char.IsWhiteSpace(character)) >= 4));
+        var score = LauncherMatch.Score(query, probe);
+        return score >= 50 ||
+               (score > 0 && (query.Whole.Any(Pinyin.IsHan) || query.Whole.Count(character => !char.IsWhiteSpace(character)) >= 4));
     }
 
     /// <summary>
@@ -261,9 +300,18 @@ public static class SettingsIndex
     /// 3 个字起，一两个字按顺序认会搜出一大片；不带汉字的不认（英文交给拼音和首字母那一档）；夹着英文的不分大小写。
     /// </summary>
     public static bool AppearsInOrder(string query, IEnumerable<string> titles)
+        => InOrder(LauncherMatch.Fold(query), titles.Select(LauncherMatch.Fold));
+
+    /// <summary>同上，两边都折过。</summary>
+    private static bool InOrder(string query, IEnumerable<string> titles)
     {
-        var wanted = LauncherMatch.Fold(query).Where(character => !char.IsWhiteSpace(character)).ToArray();
-        if (wanted.Length < 3 || !query.Any(Pinyin.IsHan))
+        if (!query.Any(Pinyin.IsHan))
+        {
+            return false;
+        }
+
+        var wanted = query.Where(character => !char.IsWhiteSpace(character)).ToArray();
+        if (wanted.Length < 3)
         {
             return false;
         }
@@ -271,7 +319,7 @@ public static class SettingsIndex
         foreach (var title in titles)
         {
             var next = 0;
-            foreach (var character in LauncherMatch.Fold(title))
+            foreach (var character in title)
             {
                 if (character == wanted[next] && ++next == wanted.Length)
                 {
@@ -282,21 +330,6 @@ public static class SettingsIndex
 
         return false;
     }
-
-    /// <summary>
-    /// 第 3 档拿来比的（同启动器 LauncherMatch.SearchTerms）：标题的当前语言、中文、英文、全拼，搜索词（两种语言）和首字母。
-    /// 界面语言要重新打开才换，每项按语言各算一次（单测里会切英文）；启动器在后台线程也会搜，用并发字典。
-    /// </summary>
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(bool English, string Id), LauncherItem> Probes = new();
-
-    private static LauncherItem Probe(SettingsItem item)
-        => Probes.GetOrAdd((L10n.IsEnglish, item.Id), _ =>
-        {
-            var (names, initials) = LauncherMatch.SearchTerms(
-                T(item.Title), item.Title, L10n.Has(item.Title) ? L10n.InEnglish(item.Title) : null,
-                Words(item).SelectMany(word => L10n.SearchForms(word)).Concat(EnglishWords(item)).Distinct().ToList());
-            return new LauncherItem { Names = names, Initials = initials };
-        });
 
     /// <summary>启动器里设置项那一行的目标前缀（接登记表的 id，mac settingPrefix）。</summary>
     public const string LauncherPrefix = "setting-";
@@ -359,8 +392,8 @@ public static class SettingsIndex
     /// </summary>
     public static List<SettingsItem> Matching(string query, IReadOnlyList<string> pages, Func<SettingsItem, bool>? shown = null, int limit = ResultLimit)
     {
-        var text = query.Trim();
-        if (text.Length == 0)
+        var text = new LauncherQuery(query);
+        if (text.Whole.Length == 0)
         {
             return new List<SettingsItem>();
         }
@@ -487,6 +520,10 @@ public static class SettingsIndex
         Row("launcher.browsers", null, "浏览器书签与历史", "书签,浏览历史,浏览器,Edge,Chrome,Firefox,Brave");
         Row("launcher.fileSearch", null, "建了索引的位置", "文件,文件搜索,搜文件,找文件,open,find,空格开头,索引,Windows 搜索,默认搜文件,直接搜文件");
         Row("launcher.everything", null, "装了 Everything 并且它在运行时用它搜", "Everything,文件搜索", "LauncherUseEverything");
+        // 名单是用户攒的、只留这台电脑：不登记设置键（不归「恢复默认」管）
+        Row("launcher.fileScope", null, "搜索范围", "文件搜索,搜文件,范围");
+        Row("launcher.fileFolders", "fileScope", "另外搜这些文件夹",
+            "外接盘,移动硬盘,外置硬盘,固态硬盘,U 盘,网络盘,NAS,D 盘,自定义目录,搜索目录,搜索范围,文件搜索,搜文件");
         Row("launcher.apps", null, "应用", "别名,应用别名,便携,隐藏的应用,应用文件夹");
         Row("launcher.webSearch", null, "网页搜索与快捷链接", "搜索,引擎,快捷链接,关键词,兜底");
         Row("launcher.scripts", null, "脚本命令", "脚本,AI,新建脚本,导入,工作流,workflow,自动化,Automation");
@@ -507,7 +544,7 @@ public static class SettingsIndex
         // 翻译
         Row("translate.first", null, "第一语言", "语言", "TranslateFirstLanguage");
         Row("translate.second", null, "第二语言", "语言", "TranslateSecondLanguage");
-        Row("translate.services", null, "翻译服务", "服务,密钥,智谱,OpenAI,Anthropic,DeepL,Google,百度,有道,微软,火山,腾讯,哔哩哔哩,Index,AI,模型");
+        Row("translate.services", null, "翻译服务", "服务,密钥,智谱,OpenAI,Anthropic,DeepL,Google,百度,有道,微软,火山,腾讯,哔哩哔哩,Index,阿里云,阿里翻译,机器翻译,AccessKey,AI,模型");
         Row("translate.copyToTranslate", null, "复制即译", "复制,连按两下,Ctrl+C,两次复制", "CopyTranslate", "TranslateCopyTwice");
         Row("translate.autoCopy", null, "自动复制译文", "自动复制", "TranslateAutoCopy");
         Row("translate.panelPosition", null, "浮窗位置", "位置,鼠标,跟随鼠标,屏幕上方", "TranslateWindowPosition");

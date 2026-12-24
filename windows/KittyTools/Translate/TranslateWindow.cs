@@ -37,6 +37,9 @@ internal sealed partial class TranslateWindow : Window
     private const int MinWidthDip = 360;
     private const double EmptyHeight = 200;
 
+    /// <summary>结果区底下留的那一点（卡片、空状态）。</summary>
+    private const double ResultsBottom = 2;
+
     /// <summary>窗口边框（量出来的内容高再加它才是外框）。</summary>
     private const double FrameDip = 8;
 
@@ -64,9 +67,7 @@ internal sealed partial class TranslateWindow : Window
     private readonly Button _pin;
     private readonly FontIcon _pinIcon;
     private readonly Border _sourceBox;
-    private readonly Border _sourceRestRing;
-    private readonly Border _sourceFocusRing;
-    private readonly Grid _sourceGlow;
+    private readonly Action<bool>? _sourceRing;
     private readonly TextBox _source;
     private readonly TextBlock _note;
     private readonly Button _speakSource;
@@ -325,22 +326,7 @@ internal sealed partial class TranslateWindow : Window
             Padding = new Thickness(0, 8, 0, 8),
             Child = sourceStack,
         };
-        // 平时那圈中性的线、焦点环、外面一圈光各是一层，换的时候 0.12 s 淡变（PLAN-v41 复查 T2，mac InputBox：1 pt 强调色 0.55 描边 +
-        // 强调色 0.18 外发光，easeOut 0.12）。光画在框底下（框底是半透明的，里面那一半也透出来），线叠在框上
-        _sourceRestRing = SourceRingLayer(corner, 0, SourceRest(), 1);
-        _sourceFocusRing = SourceRingLayer(corner, 0, null, 0);
-        _sourceGlow = new Grid { IsHitTestVisible = false, Opacity = 0 };
-        foreach (var (inset, _) in GlowRings)
-        {
-            _sourceGlow.Children.Add(SourceRingLayer(corner, inset, null, 1));
-        }
-
-        _sourceGlow.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds) };
-        var sourceFrame = new Grid();
-        sourceFrame.Children.Add(_sourceGlow);
-        sourceFrame.Children.Add(_sourceBox);
-        sourceFrame.Children.Add(_sourceRestRing);
-        sourceFrame.Children.Add(_sourceFocusRing);
+        (var sourceFrame, _sourceRing) = InputRing.Wrap(_sourceBox, corner);
 
         _chrome = new StackPanel { Spacing = 10, Padding = new Thickness(12, 12, 12, 0) };
         _chrome.Children.Add(_topBar);
@@ -372,8 +358,10 @@ internal sealed partial class TranslateWindow : Window
             hold => _holdOpen += hold ? 1 : -1)
         {
             Visibility = Visibility.Collapsed,
+            // 历史一直铺到浮窗底边：底下那一点只给卡片和空状态留（mac .padding(.bottom, showsHistory ? 0 : 2)）
+            Margin = new Thickness(0, 0, 0, -ResultsBottom),
         };
-        var results = new Grid { Margin = new Thickness(0, 10, 0, 2) };
+        var results = new Grid { Margin = new Thickness(0, 10, 0, ResultsBottom) };
         results.Children.Add(_cardsScroll);
         results.Children.Add(_emptyHost);
         results.Children.Add(_history);
@@ -1043,8 +1031,8 @@ internal sealed partial class TranslateWindow : Window
         var shownTarget = target ?? _coordinator.Target;
         // 窄的时候两个胶囊一起收掉「自动」小字（PLAN-v41 复查 C5，mac ViewThatFits：先摆带「自动」的那一排、量一下放不放得下，
         // 放不下才换不带的；只收一个会让它看着像固定语言）。原来是按宽度估（不到 400 就不带）
-        var sourceTitle = shownSource?.DisplayTitle() ?? T("自动检测");
-        var targetTitle = shownTarget?.DisplayTitle() ?? T("自动");
+        var sourceTitle = shownSource?.ShortTitle() ?? T("自动检测");
+        var targetTitle = shownTarget?.ShortTitle() ?? T("自动");
         var sourceAuto = source is null && shownSource is not null;
         var targetAuto = target is null && shownTarget is not null;
         // 流式时每来一段字都走到这里：语言、宽、复制即译胶囊都没变就用上次量的结果，不来回重建胶囊
@@ -1065,7 +1053,7 @@ internal sealed partial class TranslateWindow : Window
     }
 
     /// <summary>
-    /// 顶栏左边那一格放不放得下语言那一排（按眼下的胶囊量）：顶栏宽 = 浮窗宽 − 左右 12，减掉复制即译胶囊（露着时）、图钉和「⋯」、两道列间距。
+    /// 顶栏左边那一格放不放得下语言那一排（按眼下的胶囊量）：顶栏宽 = 窗口里面的宽 − 左右 12，减掉复制即译胶囊（露着时）、图钉和「⋯」、两道列间距。
     /// </summary>
     private bool LanguagesFit()
     {
@@ -1079,7 +1067,7 @@ internal sealed partial class TranslateWindow : Window
             badge = _copyBadge.DesiredSize.Width;
         }
 
-        var room = _widthDip - 24 - badge - _tools.DesiredSize.Width - 2 * _topBar.ColumnSpacing;
+        var room = ContentWidth - 24 - badge - _tools.DesiredSize.Width - 2 * _topBar.ColumnSpacing;
         return _languages.DesiredSize.Width <= room;
     }
 
@@ -1169,67 +1157,10 @@ internal sealed partial class TranslateWindow : Window
 
     // ---- 原文区
 
-    /// <summary>原文框平时那条线（中性）。</summary>
-    private static Brush SourceRest() => Theme.Brush("Kitty.Hairline", Theme.Argb(20, 128, 128, 128));
-
     /// <summary>
-    /// 原文框外面那圈光：mac 是强调色 0.18、4 pt 宽、跨在边上的线再模糊 2。WinUI 没有现成的模糊，按那条线模糊后的样子拆成 1 DIP 一圈的
-    /// 几层（往外 1–4、往里 1–2，越远越淡）：inset 负数是往外。
-    /// ponytail: 透明度是按高斯模糊算出来的近似，没和 mac 逐像素比；要更像就换成合成层的 DropShadow（遮罩用一圈形状）。
+    /// 原文框的焦点环：on = 强调色 0.55 的线 + 外面一圈强调色的光，否则中性的细线（PLAN-v7 写好的、PLAN-v41 照 mac InputBox 改）。
     /// </summary>
-    private static readonly (double Inset, byte Alpha)[] GlowRings =
-    {
-        (-4, 8), (-3, 17), (-2, 28), (-1, 38), (1, 31), (2, 18),
-    };
-
-    /// <summary>原文框上的一层 1 DIP 的圈：inset 往里缩（负数往外放），圆角跟着；brush 是 null 时由 SourceRing 上色。</summary>
-    private static Border SourceRingLayer(double corner, double inset, Brush? brush, double opacity)
-    {
-        var ring = new Border
-        {
-            Margin = new Thickness(inset),
-            CornerRadius = new CornerRadius(Math.Max(0, corner - inset)),
-            BorderThickness = new Thickness(1),
-            BorderBrush = brush ?? new SolidColorBrush(Colors.Transparent),
-            IsHitTestVisible = false,
-            Opacity = opacity,
-        };
-        if (inset == 0)
-        {
-            ring.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds) };
-        }
-
-        return ring;
-    }
-
-    /// <summary>
-    /// 原文框的焦点环：on = 强调色 0.55 的线 + 外面一圈强调色的光（PLAN-v7 写好的、PLAN-v41 照 mac InputBox 改：原来是不透明的强调色、没有光），
-    /// 否则中性的细线；换的时候 0.12 s 淡变（关了动画效果也淡变：只是透明度）。强调色每次亮的时候现取（设置里换过强调色）。
-    /// </summary>
-    private void SourceRing(bool on)
-    {
-        if (_sourceFocusRing is null || _sourceGlow is null || _sourceRestRing is null)
-        {
-            return;
-        }
-
-        if (on)
-        {
-            var accent = Theme.AccentColor;
-            _sourceFocusRing.BorderBrush = new SolidColorBrush(Theme.Argb(140, accent.R, accent.G, accent.B));
-            for (var index = 0; index < GlowRings.Length && index < _sourceGlow.Children.Count; index++)
-            {
-                if (_sourceGlow.Children[index] is Border ring)
-                {
-                    ring.BorderBrush = new SolidColorBrush(Theme.Argb(GlowRings[index].Alpha, accent.R, accent.G, accent.B));
-                }
-            }
-        }
-
-        _sourceFocusRing.Opacity = on ? 1 : 0;
-        _sourceGlow.Opacity = on ? 1 : 0;
-        _sourceRestRing.Opacity = on ? 0 : 1;
-    }
+    private void SourceRing(bool on) => _sourceRing?.Invoke(on);
 
     private void SetSourceQuietly(string text)
     {
@@ -1244,8 +1175,14 @@ internal sealed partial class TranslateWindow : Window
     {
         _source.PlaceholderText = _coordinator.MissedSelection ? MissedPlaceholder : SourcePlaceholder;
         var note = DirectionNote();
+        var noteAppears = note is not null && _note.Visibility == Visibility.Collapsed;
         _note.Text = note ?? string.Empty;
         _note.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
+        if (noteAppears)
+        {
+            Motion.Crossfade(_note, show: true, fromZero: true, animate: _visible);
+        }
+
         var hasSource = _coordinator.SourceText.Length > 0;
         _speakSource.IsEnabled = _copySource.IsEnabled = _noteSource.IsEnabled = _clearSource.IsEnabled = hasSource;
         _noteSource.Visibility = Features.IsOn(Feature.Notes) ? Visibility.Visible : Visibility.Collapsed;
@@ -1589,9 +1526,8 @@ internal sealed partial class TranslateWindow : Window
                 var useFree = TranslateCoordinator.FreeFallback(card) is { } freeKind
                     ? () => _coordinator.UseFreeService(freeKind)
                     : (Action?)null;
-                // 讲解卡同单词卡（喇叭只读第一行），但第一行是译文、不是读音
                 view.Update(card, index, SettingsService.Current.TranslateFontScale, collapsed.Contains(card.Service.Id),
-                    _coordinator.CopiedCard == card.Service.Id, _coordinator.Target, wordStyle || card.Explained,
+                    _coordinator.CopiedCard == card.Service.Id, _coordinator.Target, wordStyle,
                     wordStyle ? SpeechText.EnglishWord(_coordinator.TranslatedSource, _coordinator.SourceLanguage) : null, useFree);
             }
         }
@@ -1818,10 +1754,14 @@ internal sealed partial class TranslateWindow : Window
 
     // ---- 尺寸和位置
 
+    /// <summary>窗口里面多宽：外框（_widthDip）减掉左右看不见的拖动边。那两条是窗口样式定的，收着时读也准。</summary>
+    private double ContentWidth
+        => _widthDip - Math.Max(0, AppWindow.Size.Width - AppWindow.ClientSize.Width) / Displays.AtWindow(_hwnd).Scale;
+
     /// <summary>内容要的高、至少要放得下的高（结果卡多于三张时到第三张的下沿）。都是 DIP，含窗口边框。</summary>
     private (double Desired, double MustFit) MeasureHeights()
     {
-        var width = _widthDip;
+        var width = ContentWidth;
         _chrome.Measure(new Windows.Foundation.Size(width, double.PositiveInfinity));
         var chrome = _chrome.DesiredSize.Height;
         double body;
@@ -1844,8 +1784,8 @@ internal sealed partial class TranslateWindow : Window
             body = EmptyHeight;
         }
 
-        var desired = chrome + 10 + body + 2 + FrameDip;
-        var mustFit = third is { } bottom ? chrome + 10 + bottom + 2 + FrameDip : desired;
+        var desired = chrome + 10 + body + ResultsBottom + FrameDip;
+        var mustFit = third is { } bottom ? chrome + 10 + bottom + ResultsBottom + FrameDip : desired;
         return (desired, mustFit);
     }
 
@@ -1903,6 +1843,12 @@ internal sealed partial class TranslateWindow : Window
             var display = Displays.AtWindow(_hwnd);
             var (desired, mustFit) = MeasureHeights();
             var heightDip = TranslateSession.PanelHeight(desired, mustFit, display.Work.Height / display.Scale, SettingsService.Current.TranslateWindowMaxHeight);
+            if (_historyVisible)
+            {
+                // 浮窗限了高（拖矮过、屏幕小）：历史跟着矮，不然列表最后几行落在窗口外面
+                _history.Height = ResultsBottom + TranslateHistoryView.PanelHeight - Math.Clamp(desired - heightDip, 0, TranslateHistoryView.PanelHeight);
+            }
+
             var widthPx = MonitorLayout.Pixels(_widthDip, display.Scale);
             var heightPx = MonitorLayout.Pixels(heightDip, display.Scale);
             // 弹簧还在走时按它的终点比（眼下的帧是半路上的；按眼下的比，往高里刚起步又要回原来的高度会被跳过，停在高的那头，同 mac 17c8252b）

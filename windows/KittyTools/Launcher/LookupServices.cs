@@ -3,9 +3,12 @@
 // - 否则查 Windows 搜索的整个索引（OleDbFileSearch，按修改时间最多 500 条），去掉系统文件夹这些（FileSearchFilter），
 //   常用文件夹里不在索引里的（比如桌面挪到了 D 盘、没加进索引）另外限时扫一遍并进来；
 // - 索引用不了（服务没开）：限时扫常用文件夹（桌面、文档、下载、图片、视频、音乐、OneDrive 的真实位置），边扫边比；
+// - 「搜索范围」里另加的文件夹（PLAN-v49 L2，mac issue #107）：上面那几样已经收着的不用管；没收着的（外接盘、网络盘、没让系统索引的盘）
+//   另外扫：先把已经搜到的列出来，再一个文件夹一条线各扫各的，几秒封顶、再打字就撤；断了的网络盘卡住的是它自己那条线，不拖别的；
 // - 只输关键词时列最近打开的文件（「最近使用」里的快捷方式解析成真文件）。
 // 最后一行的说明（FileSearchHints.Pick）跟着结果一起回去。都在线程池里跑，结果回 UI 线程再显示。
 // 进程、端口在 RunningProcesses，书签和历史在 BrowserData（PLAN-v9-launcher）。
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Enumeration;
 using System.Runtime.InteropServices;
@@ -19,12 +22,17 @@ internal sealed record FileSearchOutcome(List<string> Paths, FileSearchSource So
 
 internal static partial class FileSearch
 {
-    /// <summary>扫目录最多看这么多个条目、找到这么多条就停、最多扫这么久（PLAN-v25 F6）。</summary>
-    private const int MaxWalkEntries = 50_000;
+    /// <summary>扫一趟目录的上限：最多看多少个条目、找到多少条就停、往下几层、最多扫多久。</summary>
+    private readonly record struct WalkLimits(int Entries, int Matches, int Depth, TimeSpan Budget);
 
-    private const int MaxWalkMatches = 200;
+    /// <summary>常用文件夹（PLAN-v25 F6）：结果等着它一起出，只给 1 秒。</summary>
+    private static readonly WalkLimits KnownLimits = new(50_000, 200, 8, TimeSpan.FromSeconds(1));
 
-    private static readonly TimeSpan WalkBudget = TimeSpan.FromSeconds(1);
+    /// <summary>另加的文件夹：别处搜到的已经先列出来了，外接盘、网络盘又慢，给得宽一些。</summary>
+    private static readonly WalkLimits ScopeLimits = new(200_000, 200, 32, TimeSpan.FromSeconds(4));
+
+    /// <summary>每个另加的文件夹最近一趟扫描：还没退出来的（卡在断了的网络盘上，撤不掉、只能等系统超时）这次先不扫它，免得一趟趟叠着卡。</summary>
+    private static readonly ConcurrentDictionary<string, Task> Walking = new(StringComparer.OrdinalIgnoreCase);
 
     // KnownFolders.h 的 FOLDERID_Desktop、Documents、Downloads、Pictures、Videos、Music
     private static readonly Guid[] KnownFolderIds =
@@ -77,10 +85,11 @@ internal static partial class FileSearch
     }
 
     /// <summary>
-    /// 搜一次。useEverything：设置里的「装了 Everything 并且它在运行时用它搜」（调用方在 UI 线程读好传进来）。
-    /// 查询词全是文件名里不可能有的字符时返回空。
+    /// 搜一次。useEverything：设置里的「装了 Everything 并且它在运行时用它搜」；folders：「搜索范围」里另加的文件夹（都由调用方在 UI 线程读好传进来）。
+    /// firstBatch：另加的文件夹还要接着扫时，先交一次已经搜到的（没有就不交）。查询词全是文件名里不可能有的字符时返回空。
     /// </summary>
-    public static async Task<FileSearchOutcome> SearchAsync(string query, bool useEverything, CancellationToken cancellationToken)
+    public static async Task<FileSearchOutcome> SearchAsync(
+        string query, bool useEverything, IReadOnlyList<string> folders, Action<FileSearchOutcome>? firstBatch, CancellationToken cancellationToken)
     {
         var tokens = FileSearchFilter.Tokens(query);
         if (tokens.Count == 0)
@@ -93,9 +102,10 @@ internal static partial class FileSearch
         var systemDrive = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
         var results = new List<(int Score, string Path)>();
         var excluded = 0;
+        var walked = 0;
         void Add(string path)
         {
-            if (FileSearchFilter.IsExcluded(path, systemDrive))
+            if (FileSearchFilter.IsExcluded(path, systemDrive, folders))
             {
                 excluded++;
                 return;
@@ -108,51 +118,132 @@ internal static partial class FileSearch
             }
         }
 
-        if (useEverything && !forceFallback)
+        var source = FileSearchSource.Everything;
+        FileIndexStatus? status = null;
+        if (useEverything && !forceFallback && await EverythingSearch.SearchAsync(tokens, cancellationToken) is { } hits)
         {
-            var hits = await EverythingSearch.SearchAsync(tokens, cancellationToken);
-            if (hits is not null)
+            foreach (var hit in hits.Where(hit => hit.Folder.Length > 0))
             {
-                foreach (var hit in hits)
+                Add(hit.Path);
+            }
+        }
+        else
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await Task.Run(() =>
+            {
+                // 状态缓存 60 秒（第一次要几十毫秒：服务、索引目录、哪些位置在索引里）
+                status = SearchIndexStatus.Get();
+                if ((forceFallback ? null : OleDbFileSearch.Search(tokens)) is { } indexed)
                 {
-                    if (hit.Folder.Length > 0)
+                    source = FileSearchSource.Index;
+                    foreach (var path in indexed)
                     {
-                        Add(hit.Path);
+                        Add(path);
                     }
+
+                    // F7：常用文件夹里不在索引里的，限时扫一遍并进来
+                    walked = status.UncoveredFolders.Count > 0 ? Walk(status.UncoveredFolders, tokens, Add, KnownLimits, systemDrive, folders, cancellationToken) : 0;
+                    return;
                 }
 
-                var found = Rank(results);
-                Log.Info($"files.search source=everything ms={Elapsed(started):F0} hits={found.Count} excluded={excluded}");
-                return new FileSearchOutcome(found, FileSearchSource.Everything, null);
+                // F6：索引用不了，扫常用文件夹
+                source = FileSearchSource.Walk;
+                walked = Walk(KnownFolders(), tokens, Add, KnownLimits, systemDrive, folders, cancellationToken);
+            }, cancellationToken);
+        }
+
+        // 另加的文件夹里上面没收着的：先把搜到的交出去，再扫
+        var rest = await UncoveredAsync(folders, systemDrive, source, status, cancellationToken);
+        if (rest.Count > 0)
+        {
+            if (results.Count > 0)
+            {
+                firstBatch?.Invoke(new FileSearchOutcome(Rank(results), source, null));
+            }
+
+            foreach (var path in await WalkScopesAsync(rest, tokens, systemDrive, folders, cancellationToken))
+            {
+                Add(path);
             }
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
-        return await Task.Run(() =>
-        {
-            // 状态缓存 60 秒（第一次要几十毫秒：服务、索引目录、哪些位置在索引里）
-            var status = SearchIndexStatus.Get();
-            var indexed = forceFallback ? null : OleDbFileSearch.Search(tokens);
-            if (indexed is not null)
-            {
-                foreach (var path in indexed)
-                {
-                    Add(path);
-                }
+        var found = Rank(results);
+        var from = source switch { FileSearchSource.Index => "oledb", FileSearchSource.Walk => "walk", _ => "everything" };
+        Log.Info($"files.search source={from} ms={Elapsed(started):F0} hits={found.Count} excluded={excluded} walked={walked} scopes={rest.Count}/{folders.Count}");
+        return new FileSearchOutcome(found, source, FileSearchHints.Pick(status, source, found.Count));
+    }
 
-                // F7：常用文件夹里不在索引里的，限时扫一遍并进来
-                var walked = status is { UncoveredFolders.Count: > 0 } ? Walk(status.UncoveredFolders, tokens, Add, cancellationToken) : 0;
-                var ranked = Rank(results);
-                Log.Info($"files.search source=oledb ms={Elapsed(started):F0} hits={ranked.Count} excluded={excluded} walked={walked}");
-                return new FileSearchOutcome(ranked, FileSearchSource.Index, FileSearchHints.Pick(status, FileSearchSource.Index, ranked.Count));
+    /// <summary>
+    /// 另加的文件夹里眼下连着、而这次的来源没收着的（PLAN-v49 L2）：Everything 的库里有的、索引收了的、正好在刚扫过的常用文件夹里的都不用再扫。
+    /// 连没连着只看盘符表，不碰盘。
+    /// </summary>
+    private static async Task<List<string>> UncoveredAsync(
+        IReadOnlyList<string> folders, string systemDrive, FileSearchSource source, FileIndexStatus? status, CancellationToken cancellationToken)
+    {
+        var rest = new List<string>();
+        if (folders.Count == 0)
+        {
+            return rest;
+        }
+
+        var walked = source switch
+        {
+            FileSearchSource.Index => status?.UncoveredFolders ?? Array.Empty<string>(),
+            FileSearchSource.Walk => KnownFolders(),
+            _ => Array.Empty<string>(),
+        };
+        foreach (var scope in FileScope.Scopes(folders, ConnectedDrives(), systemDrive))
+        {
+            var covered = source switch
+            {
+                FileSearchSource.Everything => await EverythingSearch.CoversAsync(scope, cancellationToken),
+                FileSearchSource.Index => status?.CoveredScopes.Contains(scope, StringComparer.OrdinalIgnoreCase) == true,
+                _ => false,
+            };
+            if (!covered && !walked.Any(folder => FileScope.Contains(folder, scope)))
+            {
+                rest.Add(scope);
+            }
+        }
+
+        return rest;
+    }
+
+    /// <summary>设置里另加的文件夹（「搜索范围」），写法统一过。改的时候整张换掉（不就地改），所以线程池里读也行。</summary>
+    public static IReadOnlyList<string> Folders()
+        => SettingsService.Current.LauncherFileFolders is { Count: > 0 } folders
+            ? folders.Select(FileScope.Normalize).Where(folder => folder.Length > 0).ToArray()
+            : Array.Empty<string>();
+
+    /// <summary>眼下有的盘（「C:\」这种）：只读盘符表，不碰盘（设置「搜索范围」那一页也用）。</summary>
+    public static List<string> ConnectedDrives() => DriveInfo.GetDrives().Select(drive => drive.Name).ToList();
+
+    /// <summary>
+    /// 扫另加的文件夹：一个一条线，到点（ScopeLimits.Budget）就用已经找到的。卡在断了的网络盘上的那条撤不掉，留给系统超时，
+    /// 它退出来之前不再起第二条。ponytail: 每打一个字（停 180 ms 后）都重扫；嫌慢就在一次呼出里记住扫过的名字。
+    /// </summary>
+    private static async Task<List<string>> WalkScopesAsync(
+        IReadOnlyList<string> scopes, IReadOnlyList<string> tokens, string systemDrive, IReadOnlyList<string> folders, CancellationToken cancellationToken)
+    {
+        var found = new ConcurrentQueue<string>();
+        var walks = new List<Task>();
+        foreach (var scope in scopes)
+        {
+            if (Walking.TryGetValue(scope, out var last) && !last.IsCompleted)
+            {
+                Log.Info("files.scope-busy");
+                continue;
             }
 
-            // F6：索引用不了，扫常用文件夹
-            var visited = Walk(KnownFolders(), tokens, Add, cancellationToken);
-            var fallback = Rank(results);
-            Log.Info($"files.search source=walk ms={Elapsed(started):F0} hits={fallback.Count} visited={visited}");
-            return new FileSearchOutcome(fallback, FileSearchSource.Walk, FileSearchHints.Pick(status, FileSearchSource.Walk, fallback.Count));
-        }, cancellationToken);
+            var walk = Task.Run(() => Walk(new[] { scope }, tokens, found.Enqueue, ScopeLimits, systemDrive, folders, cancellationToken), CancellationToken.None);
+            Walking[scope] = walk;
+            walks.Add(walk);
+        }
+
+        await Task.WhenAny(Task.WhenAll(walks), Task.Delay(ScopeLimits.Budget + TimeSpan.FromMilliseconds(200), cancellationToken));
+        cancellationToken.ThrowIfCancellationRequested();
+        return found.ToList();
     }
 
     private static List<string> Rank(List<(int Score, string Path)> results)
@@ -210,40 +301,45 @@ internal static partial class FileSearch
     }
 
     /// <summary>
-    /// 扫目录、边扫边比（PLAN-v25 F6）：最多 8 层，跳过隐藏 / 系统的（默认的 AttributesToSkip）、点开头的和 node_modules 这类文件夹，
-    /// 没权限的跳过；总共 WalkBudget、MaxWalkEntries 个条目、MaxWalkMatches 条，先到哪个算哪个。返回看了多少个条目。
+    /// 扫目录、边扫边比（PLAN-v25 F6）：跳过隐藏 / 系统的（默认的 AttributesToSkip）和 FileSearchFilter 不要的文件夹（点开头的、node_modules 这类），
+    /// 没权限的跳过；层数、时间、条目数、条数先到哪个上限算哪个。返回看了多少个条目。
     /// ponytail: 每打一个字（停 180 ms 后）都重扫；要更快就在一次呼出里缓存扫过的名字。
     /// </summary>
-    private static int Walk(IReadOnlyList<string> roots, IReadOnlyList<string> tokens, Action<string> add, CancellationToken cancellationToken)
+    private static int Walk(
+        IReadOnlyList<string> roots, IReadOnlyList<string> tokens, Action<string> add, WalkLimits limits,
+        string systemDrive, IReadOnlyList<string> folders, CancellationToken cancellationToken)
     {
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        budget.CancelAfter(WalkBudget);
+        budget.CancelAfter(limits.Budget);
         var token = budget.Token;
         var visited = 0;
         var matches = 0;
-        var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 8, IgnoreInaccessible = true };
+        var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = limits.Depth, IgnoreInaccessible = true };
         foreach (var root in roots)
         {
-            var entries = new FileSystemEnumerable<string>(root, static (ref FileSystemEntry entry) => entry.ToFullPath(), options)
-            {
-                ShouldIncludePredicate = (ref FileSystemEntry entry) =>
-                {
-                    if (++visited > MaxWalkEntries)
-                    {
-                        throw new OperationCanceledException();
-                    }
-
-                    token.ThrowIfCancellationRequested();
-                    return LauncherCommands.ScoreFileName(entry.FileName.ToString(), tokens) != int.MinValue;
-                },
-                ShouldRecursePredicate = static (ref FileSystemEntry entry) => !FileSearchFilter.SkipsFolder(entry.FileName.ToString()),
-            };
             try
             {
+                // 建的那一下就打开根目录：盘刚拔掉、文件夹删了在这里抛
+                var entries = new FileSystemEnumerable<string>(root, static (ref FileSystemEntry entry) => entry.ToFullPath(), options)
+                {
+                    ShouldIncludePredicate = (ref FileSystemEntry entry) =>
+                    {
+                        if (++visited > limits.Entries)
+                        {
+                            throw new OperationCanceledException();
+                        }
+
+                        token.ThrowIfCancellationRequested();
+                        return LauncherCommands.ScoreFileName(entry.FileName.ToString(), tokens) != int.MinValue;
+                    },
+                    // 进去也都会被滤掉的文件夹不进（同一条规矩）
+                    ShouldRecursePredicate = (ref FileSystemEntry entry) =>
+                        !FileSearchFilter.IsExcluded(Path.Join(entry.Directory, entry.FileName, "_"), systemDrive, folders),
+                };
                 foreach (var path in entries)
                 {
                     add(path);
-                    if (++matches >= MaxWalkMatches)
+                    if (++matches >= limits.Matches)
                     {
                         return visited;
                     }

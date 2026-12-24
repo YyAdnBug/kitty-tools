@@ -5,7 +5,7 @@
 // quit / forcequit 不列资源管理器（关掉它 = 任务栏、桌面一起没了，同 mac 的访达只能隐藏）。
 // ponytail: 商店应用的窗口挂在 ApplicationFrameHost 名下，一个进程装着好几个应用，先不列；要列得按窗口拆行。
 // 应用那一行的 Ctrl+K（退出 / 最小化 / 强制退出，PLAN-v29 L2）按 exe 路径找它在不在运行（RunningApp）。
-// 主界面端口那一页的项目目录（PLAN-v45 复查 §8.3，mac lsof -d cwd）：没窗口、不是服务的在听端口的进程读它的工作目录（WorkingDirectory：
+// 主界面端口那一页、启动器 port 那几行的项目目录（PLAN-v45 复查 §8.3，mac lsof -d cwd）：没窗口、不是服务的在听端口的进程读它的工作目录（WorkingDirectory：
 // PEB 里 ProcessParameters.CurrentDirectory，只读、同用户的进程打得开；读不了的不写）。
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -157,9 +157,24 @@ internal static unsafe partial class RunningProcesses
             .Select(LauncherCommands.ProcessItem)
             .ToList();
 
-    /// <summary>port 的行：一个在监听的 TCP 端口一行（有窗口的程序也列，同 mac 程序坞里的 App）。</summary>
+    /// <summary>
+    /// port 的行：一个在监听的 TCP 端口一行（有窗口的程序也列，同 mac 程序坞里的 App）；没有窗口的写上项目目录，分清几个 node（同主界面端口那一页）。
+    /// </summary>
     public static List<LauncherItem> PortTargets(ProcessSnapshot snapshot)
-        => LauncherCommands.PortItems(snapshot.Processes.Where(process => process.Ports.Count > 0).ToList(), snapshot.Parents);
+    {
+        var listening = snapshot.Processes.Where(process => process.Ports.Count > 0).ToList();
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var directories = new Dictionary<int, string>();
+        foreach (var process in listening.Where(process => !process.HasWindow))
+        {
+            if (HomeDetail.ProjectDirectory(WorkingDirectory(process.Pid), home, WindowsDirectory) is { } directory)
+            {
+                directories[process.Pid] = directory;
+            }
+        }
+
+        return LauncherCommands.PortItems(listening, snapshot.Parents, directories);
+    }
 
     /// <summary>
     /// 主界面端口那一页（PLAN-v29 M3，mac Processes.portSnapshot + listeners）：在监听的 TCP 端口按进程分好（Core HomeDetail.Listeners：

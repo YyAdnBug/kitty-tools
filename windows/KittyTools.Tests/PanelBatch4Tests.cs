@@ -26,24 +26,34 @@ public sealed class PanelMetricsTests
 public sealed class ServiceBadgeTests
 {
     [TestMethod]
-    public void BuiltinServicesUseChineseShortNames()
+    public void LetterFollowsMacMonogram()
     {
-        Assert.AreEqual("智", ServiceBadge.Letter("zhipu", null, "智谱 GLM"));
-        Assert.AreEqual("百", ServiceBadge.Letter("baidu", null, "百度"));
-        Assert.AreEqual("有", ServiceBadge.Letter("youdao", null, "有道"));
-        Assert.AreEqual("火", ServiceBadge.Letter("volcengine", null, "火山"));
-        Assert.AreEqual("腾", ServiceBadge.Letter("tencent", null, "腾讯"));
+        // 中文开头取第一个字，别的取第一个字母、大写（PLAN-v49 起照 mac；原来 AI 是 Gpt / Az / An 这种缩写）
+        Assert.AreEqual("智", ServiceBadge.Letter("智谱 GLM"));
+        Assert.AreEqual("阿", ServiceBadge.Letter("阿里云翻译"));
+        Assert.AreEqual("D", ServiceBadge.Letter(" deepseek"));
+        Assert.AreEqual("O", ServiceBadge.Letter("OpenAI"));
+        Assert.AreEqual("B", ServiceBadge.Letter("35B-A3B"));
+        Assert.AreEqual("4", ServiceBadge.Letter("404"));
+        Assert.AreEqual("🐱", ServiceBadge.Letter("🐱 猫"));
+        Assert.AreEqual("?", ServiceBadge.Letter("  "));
     }
 
     [TestMethod]
-    public void AiServicesUseVendorLetter()
+    public void ColorFollowsMacServiceTile()
     {
-        Assert.AreEqual("Gpt", ServiceBadge.Letter("ai", "openai", "OpenAI"));
-        Assert.AreEqual("Az", ServiceBadge.Letter("ai", "azure", "Azure"));
-        Assert.AreEqual("An", ServiceBadge.Letter("ai", "anthropic", "Claude"));
-        Assert.AreEqual("D", ServiceBadge.Letter("ai", null, "deepseek"));
-        Assert.AreEqual("ai:azure", ServiceBadge.Vendor("ai", "azure"));
-        Assert.AreEqual("baidu", ServiceBadge.Vendor("baidu", null));
+        Assert.AreEqual(0x3D5AFEu, ServiceBadge.Color("zhipu", null, "智谱 GLM（免费）"));
+        Assert.AreEqual(0xE1251Bu, ServiceBadge.Color("youdaoDict", null, "有道词典"));
+        Assert.AreEqual(0xFF6A00u, ServiceBadge.Color("aliyun", null, "阿里云翻译"));
+        Assert.AreEqual(0xD97757u, ServiceBadge.Color("ai", "anthropic", "GPT 中转"));
+        Assert.AreEqual(0x0078D4u, ServiceBadge.Color("ai", "azure", "公司"));
+        Assert.AreEqual(0x4F7DF3u, ServiceBadge.Color("ai", "openai", "我的 Gemini"));
+        Assert.AreEqual(0x10A37Fu, ServiceBadge.Color("ai", null, "gpt-中转"));
+        // 认不出的按名字算色相（mac 同一个式子：每个码位 h = (h × 31 + 码位) & 0xFFFF，h % 360 度）：同名同色
+        Assert.AreEqual(ServiceBadge.Color("ai", "openai", "公司模型"), ServiceBadge.Color("ai", null, "公司模型"));
+        Assert.AreEqual(0xD96262u, ServiceBadge.Color("ai", "openai", string.Empty));
+        Assert.AreEqual(0x8FD962u, ServiceBadge.Color("ai", "openai", "a"));
+        Assert.AreEqual(0x62D98Du, ServiceBadge.Color("ai", "openai", "公司模型"));
     }
 
     [TestMethod]

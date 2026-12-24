@@ -81,6 +81,8 @@ public static class MenuSearch
             return new List<Row>();
         }
 
+        // 每个词折好的那份只做一遍（mac af032137：几百项每项每个词各折一次）
+        var words = tokens.Select(token => (Text: token, Alone: new[] { token }, Query: new LauncherQuery(token))).ToArray();
         var scored = new List<(Row Row, double Score, int Index)>();
         for (var index = 0; index < rows.Count; index++)
         {
@@ -88,20 +90,20 @@ public static class MenuSearch
             bool InPath(string token) => row.PathNames.Any(name => name.Contains(token, StringComparison.Ordinal));
 
             // 先粗筛（只看包含，几百项每打一个字都完整打分太慢）：每个词都在标题的名字、缩写或路径里出现过
-            if (!tokens.All(token => LauncherMatch.MayMatch(new[] { token }, row.Item) || InPath(token)))
+            if (!words.All(word => LauncherMatch.MayMatch(word.Alone, row.Item) || InPath(word.Text)))
             {
                 continue;
             }
 
             var titled = new List<string>();
             var rejected = false;
-            foreach (var token in tokens)
+            foreach (var word in words)
             {
-                if (LauncherMatch.Score(token, row.Item) > 0)
+                if (LauncherMatch.Score(word.Query, row.Item) > 0)
                 {
-                    titled.Add(token);
+                    titled.Add(word.Text);
                 }
-                else if (!InPath(token))
+                else if (!InPath(word.Text))
                 {
                     rejected = true;
                     break;

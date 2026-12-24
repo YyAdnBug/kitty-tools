@@ -1,5 +1,5 @@
-// 四家传统云厂商翻译（第三版 §3.6）：百度、有道、火山引擎、腾讯云。
-// 都是非流式（一次请求、一次给全文）；签名在 Core 的 TranslateSigning（纯函数 + 单测）。
+// 五家传统云厂商翻译（第三版 §3.6）：百度、有道、火山引擎、腾讯云、阿里云（PLAN-v49 T1）。
+// 都是非流式（一次请求、一次给全文）；签名在 Core 的 TranslateSigning、AliyunTranslate（纯函数 + 单测）。
 // 错误按各家错误码给用户看得懂的中文，密钥 / 签名类算配置错误（橙色、只给「打开设置」）。
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -29,7 +29,7 @@ internal static class BaiduProvider
 
         if (request.Text.Length > Limit)
         {
-            throw new TranslateError(T("一次最多 {0} 个字", Limit), TranslateErrorKind.Config);
+            throw new TranslateError(T("原文超过这个服务的长度上限（{0} 字）", Limit));
         }
 
         var salt = Random.Shared.Next(1_000_000, 10_000_000).ToString(
@@ -104,7 +104,7 @@ internal static class YoudaoProvider
 
         if (request.Text.Length > Limit)
         {
-            throw new TranslateError(T("一次最多 {0} 个字", Limit), TranslateErrorKind.Config);
+            throw new TranslateError(T("原文超过这个服务的长度上限（{0} 字）", Limit));
         }
 
         var salt = Guid.NewGuid().ToString();
@@ -263,6 +263,53 @@ internal static class TencentProvider
         }
 
         var text = response.TryGetProperty("TargetText", out var target) ? target.GetString() : null;
+        if (string.IsNullOrEmpty(text))
+        {
+            throw TranslateError.EmptyResult;
+        }
+
+        yield return text;
+    }
+}
+
+/// <summary>阿里云机器翻译通用版（PLAN-v49 T1，mac Aliyun）：请求、签名、错误码都在 Core 的 AliyunTranslate，这里只管取密钥和发。</summary>
+internal static class AliyunProvider
+{
+    public static async IAsyncEnumerable<string> StreamAsync(
+        TranslateServiceConfig service,
+        TranslateRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var store = TranslateServiceStore.Instance;
+        var keyId = store?.Secret(service, "accessKeyId");
+        var keySecret = store?.Secret(service, "accessKeySecret");
+        if (string.IsNullOrWhiteSpace(keyId) || string.IsNullOrWhiteSpace(keySecret))
+        {
+            throw TranslateError.Config(T("请先在设置里填写阿里云的 AccessKey ID 和 AccessKey Secret"));
+        }
+
+        if (request.Text.Length > AliyunTranslate.Limit)
+        {
+            throw new TranslateError(T("原文超过这个服务的长度上限（{0} 字）", AliyunTranslate.Limit));
+        }
+
+        var body = AliyunTranslate.Body(request.Text, request.From?.Code(), request.To.Code());
+        var headers = AliyunTranslate.Headers(keyId, keySecret, body, DateTimeOffset.UtcNow, Guid.NewGuid().ToString("N"));
+        var (status, document) = await TranslateHttp.PostRawAsync(
+            new Uri($"https://{AliyunTranslate.Host}/"), headers, body, AliyunTranslate.ContentType, cancellationToken);
+        string? text;
+        using (document)
+        {
+            var (translated, problem) = AliyunTranslate.Read(status, document?.RootElement);
+            if (problem is not null)
+            {
+                throw new TranslateError(
+                    problem.Message, problem.IsConfig ? TranslateErrorKind.Config : TranslateErrorKind.Service, status);
+            }
+
+            text = translated?.Trim();
+        }
+
         if (string.IsNullOrEmpty(text))
         {
             throw TranslateError.EmptyResult;

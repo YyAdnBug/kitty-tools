@@ -80,7 +80,8 @@ internal static class LauncherActions
     public static bool IsStatusPreset(string target) => target.StartsWith(StatusPrefix, StringComparison.Ordinal);
 
     /// <summary>
-    /// 一个内置动作：标题（中文原文，显示时按界面语言翻；Id 是显式键）、英文别名、图标、家族色、对得上的全局快捷动作。
+    /// 一个内置动作：标题（中文原文，显示时按界面语言翻；Id 是显式键）、别名（英文和几个中文说法，照 mac LauncherItem.aliases）、图标、家族色、
+    /// 对得上的全局快捷动作。
     /// </summary>
     private sealed record Definition(
         string Target, string Title, string English, string Glyph, string Family, string? HotKey = null, string[]? Aliases = null,
@@ -112,7 +113,7 @@ internal static class LauncherActions
         if (Features.IsOn(Feature.Clipboard))
         {
             items.Add(Item(
-                new(PauseClipboard, "暂停记录剪贴板", "Pause Clipboard", Glyphs.Pause, "clipboard"),
+                new(PauseClipboard, "暂停记录剪贴板", "Pause Clipboard Recording", Glyphs.Pause, "clipboard"),
                 runtime?.Clipboard?.Paused == true ? T("已暂停") : T("正在记录")));
             // 忽略下一次复制（PLAN-v40 R202）：暂停着时没有意义，不列
             if (runtime?.Clipboard is { Paused: false } clipboard)
@@ -134,7 +135,7 @@ internal static class LauncherActions
             items.Add(Item(new(ScreenshotTranslate, "截图翻译", "Screenshot Translate", FeatureIcons.TranslateScreenshot, "translate",
                 HotKeyActions.ScreenshotTranslate)));
             items.Add(Item(
-                new(CopyTranslate, "复制即译", "Copy to Translate", Glyphs.Translate, "translate"),
+                new(CopyTranslate, "复制即译", "Copy to Translate", Glyphs.Copy, "translate"),
                 SettingsService.Current.CopyTranslate ? T("已开启") : T("已关闭")));
         }
 
@@ -145,8 +146,9 @@ internal static class LauncherActions
             items.Add(Item(new(Screenshot, "截图", "Screenshot Capture", FeatureIcons.Screenshot, "capture", HotKeyActions.Screenshot,
                 Id: "action.screenshot")));
             items.Add(Item(new(ScreenshotLast, "截取上次区域", "Capture Last Region", FeatureIcons.ScreenshotLast, "capture", HotKeyActions.ScreenshotLast)));
-            items.Add(Item(new(DelayedScreenshot, "延时截图", "Delayed Screenshot Timer", FeatureIcons.Screenshot, "capture", HotKeyActions.DelayedScreenshot)));
-            items.Add(Item(new(Ocr, "识字", "OCR Recognize Text", FeatureIcons.ScreenshotText, "capture", HotKeyActions.Ocr)));
+            items.Add(Item(new(DelayedScreenshot, "延时截图", "Delayed Screenshot Timer Self-timer 延时 定时 倒计时", Glyphs.Clock, "capture",
+                HotKeyActions.DelayedScreenshot)));
+            items.Add(Item(new(Ocr, "识字", "OCR Recognize Text QR", FeatureIcons.ScreenshotText, "capture", HotKeyActions.Ocr)));
         }
 
         if (Features.IsOn(Feature.Recording))
@@ -159,8 +161,8 @@ internal static class LauncherActions
             var paused = RecordingHost.IsRecording ? RecordingHost.IsPaused : AudioHost.IsPaused;
             if (RecordingHost.IsRecording || (AudioHost.IsRecording && !AudioHost.IsArmed))
             {
-                items.Add(Item(new(RecordPause, paused ? "继续录制" : "暂停录制", "Pause Resume Recording", FeatureIcons.Record,
-                    "capture", HotKeyActions.RecordPause)));
+                items.Add(Item(new(RecordPause, paused ? "继续录制" : "暂停录制", "Pause Resume Recording 暂停录屏 继续录屏 暂停录音 继续录音",
+                    Glyphs.Pause, "capture", HotKeyActions.RecordPause)));
             }
         }
 
@@ -176,17 +178,18 @@ internal static class LauncherActions
             {
                 items.Add(Item(new(PinsToggle, PinHost.AllHidden ? "显示全部钉图" : "隐藏全部钉图", "Show Hide All Pins",
                     Glyphs.Pin, "capture")));
-                items.Add(Item(new(PinsClose, "关闭全部钉图", "Close All Pins", Glyphs.Pin, "capture")));
+                items.Add(Item(new(PinsClose, "关闭全部钉图", "Close All Pins", Glyphs.Unpin, "capture")));
             }
         }
 
         // 便签（PLAN-v13，同 mac 启动器里那三项：名字和托盘、快捷键页同名）。
         if (Features.IsOn(Feature.Notes))
         {
-            items.Add(Item(new(NoteCapture, "快速记一条", "Quick Note Capture", FeatureIcons.NotesCapture, "notes", HotKeyActions.NoteCapture)));
+            items.Add(Item(new(NoteCapture, "快速记一条", "Quick Note Capture 便签", FeatureIcons.NotesCapture, "notes", HotKeyActions.NoteCapture)));
             items.Add(Item(new(NoteNew, "新建便签", "New Note Sticky", FeatureIcons.NotesNew, "notes", HotKeyActions.NoteNew)));
             items.Add(Item(new(NoteAll, "全部便签", "All Notes Sticky", FeatureIcons.Notes, "notes", HotKeyActions.NoteAll)));
-            items.Add(Item(new(NoteDeck, "屏幕边缘的便签", "Notes Edge Deck Sticky", FeatureIcons.Notes, "notes", HotKeyActions.NoteDeck)));
+            items.Add(Item(new(NoteDeck, "屏幕边缘的便签", "Notes on Screen Edge Deck Sticky 便签 侧边", FeatureIcons.Notes, "notes",
+                HotKeyActions.NoteDeck)));
             // 搜「便签」「划词」「选中」都找得到（同 mac LauncherItem 给它的搜索词）
             items.Add(Item(new(NoteFromSelection, "记下选中的字", "Note Selected Text Selection", Glyphs.NoteFromSelection, "notes",
                 HotKeyActions.NoteFromSelection, new[] { "便签", "划词", "选中", "记成便签" })));
@@ -203,22 +206,14 @@ internal static class LauncherActions
             // 设置里开了「直接进入」时，第一个状态右边写状态屏的快捷键（按它进的就是这个）。
             var entersFirst = SettingsService.Current.StatusScreenHotKeyEntersFirst;
             var presets = StatusScreenHost.Presets;
-            var family = Pinyin.For("状态屏");
             for (var index = 0; index < presets.Count; index++)
             {
-                // 自带的状态没改过名的按界面语言显示（E 的 StatusPresets.DisplayTitle）；存的那份（中文）和它的全拼也进搜索名，中英都能搜到
+                // 自带的状态没改过名的按界面语言显示（E 的 StatusPresets.DisplayTitle）；存的那份（中文）、「状态屏」和它们的拼音也进搜索名，中英都能搜到
                 var stored = presets[index].Title;
                 var item = Item(
                     new(StatusPrefix + presets[index].Id, StatusPresets.DisplayTitle(presets[index]), "Status Screen", FeatureIcons.StatusScreen,
-                        "statusScreen", entersFirst && index == 0 ? HotKeyActions.StatusScreen : null, new[] { stored }),
+                        "statusScreen", entersFirst && index == 0 ? HotKeyActions.StatusScreen : null, new[] { stored, "状态屏" }),
                     priority: 1, user: true);
-                item.Names.Add(LauncherMatch.Fold("状态屏"));
-                if (family is { } spelled)
-                {
-                    item.Names.Add(spelled.Full);
-                    item.Initials.Add(spelled.Initials);
-                }
-
                 var symbol = presets[index].Symbol;
                 items.Add(item with { Note = T("状态屏"), Emoji = symbol.Length > 0 ? symbol : null });
             }
@@ -227,8 +222,8 @@ internal static class LauncherActions
         // 保持唤醒（插件，PLAN-v20 K1）：只打关键词时是这一行（按一下开无限期、开着时停）；「awake 2小时」这类走 KeepAwakeLauncher
         if (Features.IsOn(Feature.KeepAwake))
         {
-            items.Add(Item(new(KeepAwake, KeepAwakeHost.HasSession ? "停止保持唤醒" : "保持唤醒", "Keep Awake caffeinate", FeatureIcons.KeepAwake,
-                    "keepAwake", HotKeyActions.KeepAwake, new[] { "awake", "防息屏", "防止睡眠", "不睡眠" }),
+            items.Add(Item(new(KeepAwake, KeepAwakeHost.HasSession ? "停止保持唤醒" : "保持唤醒", "Keep Awake Caffeinate Caffeine Prevent Sleep",
+                    FeatureIcons.KeepAwake, "keepAwake", HotKeyActions.KeepAwake, new[] { "awake", "防息屏", "防止睡眠", "不睡眠", "屏幕常亮" }),
                 KeepAwakeHost.IsActive ? T("保持唤醒中 · {0}", KeepAwakeHost.Status()) : "Kitty Tools"));
         }
 
@@ -243,18 +238,20 @@ internal static class LauncherActions
         if (Features.IsOn(Feature.Launcher) && SettingsService.Current.LauncherScripts)
         {
             items.Add(Item(new(ScriptNew, "新建脚本", "New Script Command 脚本命令", Glyphs.Add, "launcher")));
-            items.Add(Item(new(ScriptGuide, "复制脚本写法说明（给 AI）", "Copy Script Guide AI 脚本写法 提示词", Glyphs.Copy, "launcher")));
+            items.Add(Item(new(ScriptGuide, "复制脚本写法说明（给 AI）", "Copy Script Guide AI 脚本写法 提示词", Glyphs.ClipboardHistory, "launcher")));
         }
 
-        items.Add(Item(new(Home, "打开主界面", "Home Panel All Features", FeatureIcons.Home, "general", HotKeyActions.Home)));
+        items.Add(Item(new(Home, "打开主界面", "Home Main Window Home Panel All Features 全部功能", FeatureIcons.Home, "general", HotKeyActions.Home)));
         items.Add(Item(new(Settings, "设置", "Settings Preferences", Glyphs.Settings, "general")));
         items.Add(Item(new(Shortcuts, "快捷键速查表", "Keyboard Shortcuts", Glyphs.Keyboard, "shortcut")));
         items.Add(Item(new(About, "关于 Kitty Tools", "About Kitty Tools", Glyphs.Info, "general")));
         items.Add(Item(new(Logs, "查看日志", "View Logs Log Viewer", Glyphs.File, "general")));
         items.Add(Item(new(Diagnostics, "导出诊断包", "Export Diagnostics Logs", Glyphs.ZipFolder, "general")));
         items.Add(Item(new(Update, "检查更新", "Check for Updates", Glyphs.Update, "general"),
-            display: UpdateService.OfferedVersion is { } available ? T("更新到 {0}", available) : null));
-        items.Add(Item(new(Quit, "退出 Kitty Tools", "Quit Kitty Tools", Glyphs.Close, "general"), priority: 1));
+            // 行上没有悬停说明：原地换不了的原因写在副标题里
+            subtitle: UpdateService.OfferedVersion is null ? "Kitty Tools" : AutoUpdater.Obstacle ?? "Kitty Tools",
+            display: UpdateService.OfferedVersion is { } available ? UpdateTitle(available) : null));
+        items.Add(Item(new(Quit, "退出 Kitty Tools", "Quit Kitty Tools", Glyphs.Shutdown, "general"), priority: 1));
         return items;
     }
 
@@ -272,6 +269,7 @@ internal static class LauncherActions
         Shortcuts => "shortcut",
         NoteCapture or NoteNew or NoteAll or NoteDeck or NoteFromSelection => "notes",
         ReminderNew => "reminders",
+        DelayedScreenshot or RecordPause => "capture",
         ScriptNew or ScriptGuide => "launcher",
         KeepAwake => "keepAwake",
         AppShortcuts => "shortcut",
@@ -285,7 +283,8 @@ internal static class LauncherActions
 
     /// <summary>
     /// 行里色块的符号。对得上全局快捷动作的用和 mac 共用的功能图标（同快捷键页，mac HotKeyAction.symbol）；
-    /// 其余（暂停记录、复制即译、钉图开关、设置、速查表、关于、更新、退出）照旧是 Segoe 字形（mac 也是系统符号）。
+    /// 其余（暂停记录、复制即译、钉图开关、设置、速查表、关于、更新、退出）是 Segoe 字形，和托盘菜单里那一项同一个（mac MenuExtra.symbol）。
+    /// 新加的动作这里和 FamilyOf 都要写：漏了是灰底的齿轮。
     /// </summary>
     public static string GlyphOf(string target) => target switch
     {
@@ -296,16 +295,20 @@ internal static class LauncherActions
         StopPasteQueue => Glyphs.Stop,
         Snippets => FeatureIcons.Snippets,
         Translate => FeatureIcons.TranslateInput,
-        CopyTranslate => Glyphs.Translate,
+        CopyTranslate => Glyphs.Copy,
         Screenshot => FeatureIcons.Screenshot,
+        // 自画的那套里没有计时器、暂停（mac 用系统符号 timer、pause.circle）：和截图、录屏分得开
+        DelayedScreenshot => Glyphs.Clock,
         ScreenshotLast => FeatureIcons.ScreenshotLast,
         ScreenshotTranslate => FeatureIcons.TranslateScreenshot,
         Ocr => FeatureIcons.ScreenshotText,
         ShotHistory => FeatureIcons.ScreenshotHistory,
         Shelf => FeatureIcons.Clothesline,
         PinClipboard => FeatureIcons.Pin,
-        PinsToggle or PinsClose => Glyphs.Pin,
+        PinsToggle => Glyphs.Pin,
+        PinsClose => Glyphs.Unpin,
         Record => FeatureIcons.Record,
+        RecordPause => Glyphs.Pause,
         Audio => FeatureIcons.RecordAudio,
         Shortcuts => Glyphs.Keyboard,
         Home => FeatureIcons.Home,
@@ -313,6 +316,9 @@ internal static class LauncherActions
         NoteNew => FeatureIcons.NotesNew,
         NoteAll or NoteDeck => FeatureIcons.Notes,
         NoteFromSelection => Glyphs.NoteFromSelection,
+        ReminderNew => FeatureIcons.Reminders,
+        ScriptNew => Glyphs.Add,
+        ScriptGuide => Glyphs.ClipboardHistory,
         KeepAwake => FeatureIcons.KeepAwake,
         AppShortcuts => FeatureIcons.AppShortcuts,
         _ when KeepAwakeLauncher.IsKeepAwake(target) => FeatureIcons.KeepAwake,
@@ -332,7 +338,7 @@ internal static class LauncherActions
         Logs => Glyphs.File,
         Diagnostics => Glyphs.ZipFolder,
         Update => Glyphs.Update,
-        Quit => Glyphs.Close,
+        Quit => Glyphs.Shutdown,
         _ when IsStatusPreset(target) => FeatureIcons.StatusScreen,
         _ when ReminderLauncher.IsReminder(target) => FeatureIcons.Reminders,
         _ => Glyphs.Settings,
@@ -464,10 +470,7 @@ internal static class LauncherActions
             case Update:
                 if (UpdateService.OfferedVersion is not null)
                 {
-                    if (!AutoUpdater.IsBusy)
-                    {
-                        _ = AutoUpdater.StartAsync();
-                    }
+                    RunUpdate();
                 }
                 else
                 {
@@ -500,38 +503,55 @@ internal static class LauncherActions
     }
 
     /// <summary>
+    /// 每条动作的标题和搜索名（PLAN-v49 L3）：每打一个字这张五十来行的表都要按此刻的状态重列一遍，而折叠、转拼音、查英文都不便宜，
+    /// 所以一条只算一次、之后共用（列表别就地改，要加就另拷一份）。界面语言要重新打开才换，不用跟着作废。
+    /// </summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Title, List<string> Names, List<string> Initials)> Terms =
+        new(StringComparer.Ordinal);
+
+    /// <summary>有新版本时那一行和底栏那一枚写什么：「更新到 x」；这份程序原地换不了（装在写不进去的地方，mac Updater.obstacle）时「到发布页下载 x」。</summary>
+    public static string UpdateTitle(string version)
+        => AutoUpdater.Obstacle is null ? T("更新到 {0}", version) : T("到发布页下载 {0}", version);
+
+    /// <summary>点了它：换不了的直接开发布页。后台正下着也照点（不看 IsBusy）：StartAsync 自己认，把进度亮出来、下好就装。</summary>
+    public static void RunUpdate()
+    {
+        if (AutoUpdater.Obstacle is null)
+        {
+            _ = AutoUpdater.StartAsync();
+        }
+        else
+        {
+            UpdateService.OpenAvailable();
+        }
+    }
+
+    /// <summary>
     /// 搜索中英都认（PLAN-v37 C，mac LauncherItem.action + searchTerms）：标题按界面语言（display 给了就用它，「更新到 x」），
     /// 中文原文和全拼、表里的英文、英文别名、中文别名（连全拼）都进搜索名。状态屏的状态是用户写的标题：不翻（user = true）。
     /// </summary>
     private static LauncherItem Item(
         Definition definition, string subtitle = "Kitty Tools", int priority = 0, string? display = null, bool user = false)
     {
-        var aliases = new[] { definition.English }.Concat(definition.Aliases ?? System.Array.Empty<string>());
-        string title;
-        List<string> names;
-        List<string> initials;
-        if (user)
+        // 同一条动作的字不变就不重算：键是 id + 标题（录屏 / 停止录屏、用户改了名的状态各算各的）
+        var (title, names, initials) = Terms.GetOrAdd(definition.Target + "\n" + definition.Title, _ =>
         {
-            title = definition.Title;
-            (names, initials) = LauncherMatch.SearchTerms(title, null, null, aliases);
-        }
-        else
-        {
-            (title, names, initials) = LauncherMatch.Localized(definition.Title, aliases, definition.Id);
-        }
+            var aliases = new[] { definition.English }.Concat(definition.Aliases ?? System.Array.Empty<string>());
+            if (!user)
+            {
+                return LauncherMatch.Localized(definition.Title, aliases, definition.Id);
+            }
 
-        if (display is not null)
-        {
-            names.Insert(0, LauncherMatch.Fold(display));
-        }
-
+            var own = LauncherMatch.SearchTerms(definition.Title, null, null, aliases);
+            return (definition.Title, own.Names, own.Initials);
+        });
         return new LauncherItem
         {
             Kind = LauncherKind.Action,
             Target = definition.Target,
             Title = display ?? title,
             Subtitle = subtitle,
-            Names = names.Distinct().ToList(),
+            Names = display is null ? names : names.Prepend(LauncherMatch.Fold(display)).Distinct().ToList(),
             Initials = initials,
             Priority = priority,
             HotKeyAction = definition.HotKey,

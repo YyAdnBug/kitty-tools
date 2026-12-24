@@ -533,6 +533,11 @@ public sealed partial class LauncherPanel : UserControl
                 SetQuery("a");
                 ToggleActions();
                 break;
+            case "launcher-actions-builtin":
+                // 内置动作的 Ctrl+K：第一行的图标是字体图标，不是功能图标那一串路径
+                SetQuery("剪贴板");
+                ToggleActions();
+                break;
             case "launcher-calc-actions":
                 // 计算结果的 Ctrl+K：「复制十六进制」右边那行小字（三级文字）。
                 SetQuery("0xFF + 1");
@@ -610,20 +615,20 @@ public sealed partial class LauncherPanel : UserControl
         model.CancelReview();
         model.UserMovedSelection = false;
         ClearMarks();
-        _typedAt = (Environment.TickCount64, _typedAt.Last);
+        _typedAt = Environment.TickCount64;
         model.Search(SearchBox.Text);
         Render(null, resetScroll: true);
     }
 
-    /// <summary>最近两次改搜索框的时刻（TickCount64 的毫秒）。</summary>
-    private (long Last, long Previous) _typedAt;
+    /// <summary>上一次改搜索框的时刻（TickCount64 的毫秒）。</summary>
+    private long _typedAt;
 
     /// <summary>
-    /// 面板改高度带不带动画（PLAN-v41，mac model.resize：!showsActions && !isTyping）：连着打字（这一下离上一下、离现在都不到 0.2 s）
-    /// 和 Ctrl+K 菜单开着时直接到位；停下来之后的改动（后到的文件、菜单项、外网地址、汇率）和停了一会儿再打的第一个字照常动画。
+    /// 面板改高度带不带动画（mac model.resize：!showsActions && !isTyping）：打字引起的（连第一个字、慢慢打、输入法上字，PLAN-v49 L3.6）
+    /// 和 Ctrl+K 菜单开着时直接到位；停下来之后才到的（文件、菜单项、外网地址、汇率）照常动画。
     /// </summary>
     private bool AnimatesHeight
-        => !_palette.IsOpen && !(_typedAt.Last - _typedAt.Previous < 200 && Environment.TickCount64 - _typedAt.Last < 200);
+        => !_palette.IsOpen && !LauncherListLayout.IsTyping(_typedAt, Environment.TickCount64);
 
     /// <summary>改搜索框里的字但不触发搜索（呼出、开关菜单时）。</summary>
     private void SetSearchQuietly(string text)
@@ -1035,17 +1040,16 @@ public sealed partial class LauncherPanel : UserControl
     // ---- 底栏
 
     /// <summary>
-    /// 底栏（mac bar）：左边是选中项的种类（16 色块 + 种类名），右边「主动作 ↩」（上膛 / 强制的字和键帽是危险色）·「操作 Ctrl+K」；
-    /// 有新版本时左边种类名后面多一枚「更新到 x」（下载图标 + 强调色字，没有键帽；PLAN-v41 照 mac 挪过来，就地提示出来时让开）。
+    /// 底栏的「更新到 x」（mac UpdateBarHint：arrow.down.circle.fill + brandInk 字，plain 按钮）；这份程序原地换不了时是「到发布页下载 x」，悬停写原因。
     /// </summary>
-    /// <summary>底栏的「更新到 x」（mac BarNotice 的更新那一枚：arrow.down.circle.fill + brandInk 字，plain 按钮）。</summary>
     private Button UpdateLink(string version)
     {
+        var title = LauncherActions.UpdateTitle(version);
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         content.Children.Add(new FontIcon { Glyph = "\uE896", FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
         content.Children.Add(new TextBlock
         {
-            Text = T("更新到 {0}", version),
+            Text = title,
             FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
             VerticalAlignment = VerticalAlignment.Center,
         });
@@ -1070,32 +1074,44 @@ public sealed partial class LauncherPanel : UserControl
         button.Click += (_, _) =>
         {
             CloseRequested?.Invoke();
-            if (!AutoUpdater.IsBusy)
-            {
-                _ = AutoUpdater.StartAsync();
-            }
+            LauncherActions.RunUpdate();
         };
-        AutomationProperties.SetName(button, T("更新到 {0}", version));
+        ToolTipService.SetToolTip(button, AutoUpdater.Obstacle ?? T("有新版本：下载并安装 {0}，装好自动重新打开", version));
+        AutomationProperties.SetName(button, title);
+        AutomationProperties.SetHelpText(button, AutoUpdater.Obstacle ?? T("有新版本，下载安装后自动重新打开"));
         return button;
     }
 
+    /// <summary>
+    /// 底栏（mac resultBar）：左边是选中项的种类（16 色块 + 种类名），多选时是「已选 N 个」「取消 Esc」；有新版本时后面多一枚「更新到 x」
+    /// （下载图标 + 强调色字，没有键帽；没有选中项时只剩它），就地提示出来时都让开。右边「主动作 ↩」（上膛 / 强制的字和键帽是危险色，
+    /// 参数没填够时不画成该按的主按钮）·「操作 Ctrl+K」。
+    /// </summary>
     private void UpdateFooter()
     {
         var item = SelectedItem;
         var update = UpdateService.OfferedVersion;
-        var primary = item is null || Model is not { } model ? default : model.PrimaryAction(item);
-        if (Model?.Page is { } page)
+        if (Model is not { } model)
         {
-            UpdatePageFooter(page, update);
             return;
         }
 
-        var checkedCount = MarkedItems.Count;
+        if (model.Page is { } page)
+        {
+            UpdatePageFooter(page);
+            return;
+        }
+
+        var primary = item is null ? default : model.PrimaryAction(item);
+        var inert = item is not null && model.IsMissingArguments(item);
+        var marked = MarkedItems;
+        var checkedCount = marked.Count;
+        var many = checkedCount > 0 ? model.ManyTitle(marked) : string.Empty;
         var key = checkedCount > 0
-            ? $"checked|{checkedCount}|{update}"
+            ? $"checked|{many}|{update}"
             : item is null
                 ? "|" + update
-                : $"{item.Kind}|{item.Target}|{item.IsFolder}|{primary.Title}|{primary.Danger}|{update}";
+                : $"{item.Kind}|{item.Note}|{item.Target}|{item.IsFolder}|{primary.Title}|{primary.Danger}|{inert}|{update}";
         if (key == _footerKey)
         {
             return;
@@ -1106,7 +1122,8 @@ public sealed partial class LauncherPanel : UserControl
 
         if (checkedCount > 0)
         {
-            // 多选（PLAN-v41 复查 L18，mac resultBar）：左边「已选 N 个」「取消 Esc」，右边「打开 N 个 ↩」「操作 Ctrl+K」；没有色块
+            // 多选（PLAN-v41 复查 L18，mac resultBar）：左边「已选 N 个」「取消 Esc」，右边「打开 N 个 ↩」（find 模式是「在资源管理器中显示 N 个」）
+            // 「操作 Ctrl+K」；没有色块
             Footer.SetLeading(null);
             Footer.Status = T("已选 {0} 个", checkedCount);
             var cancel = PanelFooter.Verb(T("取消"), "Esc", primary: false, () =>
@@ -1116,9 +1133,9 @@ public sealed partial class LauncherPanel : UserControl
             });
             AutomationProperties.SetName(cancel, T("取消多选"));
             Footer.SetExtra(Extra(cancel, update));
-            Footer.AddVerb(T("打开 {0} 个", checkedCount), "↩", primary: true, () =>
+            Footer.AddVerb(many, "↩", primary: true, () =>
             {
-                Model?.OpenAll(MarkedItems);
+                Model?.RunMany(MarkedItems);
                 AfterAction();
             });
             Footer.AddVerb(T("操作"), "Ctrl+K", primary: false, ToggleActions);
@@ -1141,7 +1158,13 @@ public sealed partial class LauncherPanel : UserControl
             Child = KindTile.Create(KindTile.FamilyOf(item.Kind, item.Target), FooterGlyph(item), 16),
         });
         Footer.Status = KindName(item);
-        Footer.AddVerb(primary.Title, "↩", primary: true, ExecuteSelected, primary.Danger);
+        var enter = Footer.AddVerb(primary.Title, "↩", primary: !inert, ExecuteSelected, primary.Danger);
+        if (inert && enter.Content is StackPanel { Children.Count: > 0 } content && content.Children[0] is TextBlock verb)
+        {
+            // 参数没填够：Enter 只响一声，字也是次要色（mac inert）
+            verb.Foreground = Theme.SecondaryText();
+        }
+
         Footer.AddVerb(T("操作"), "Ctrl+K", primary: false, ToggleActions);
     }
 
@@ -1149,10 +1172,10 @@ public sealed partial class LauncherPanel : UserControl
     /// 脚本那一页的底栏（mac reviewBar / outputBar）：看全文是橙色盾牌「从网上下载的脚本」+「运行 ↩」（没看够 1 秒、看不全时灰着）「返回 Esc」；
     /// 输出是脚本色块「脚本输出」+ 跑着时「停止 Esc」，跑完「粘贴 ↩」「复制 Ctrl+C」「重跑 Ctrl+R」「返回 Esc」。
     /// </summary>
-    private void UpdatePageFooter(ScriptPage page, string? update)
+    private void UpdatePageFooter(ScriptPage page)
     {
         var model = Model!;
-        var key = $"page|{page.IsReview}|{page.IsRunning}|{page.IsRunnable}|{page.Raw.Length > 0}|{model.CanRerunOutput}|{update}";
+        var key = $"page|{page.IsReview}|{page.IsRunning}|{page.IsRunnable}|{page.Raw.Length > 0}|{model.CanRerunOutput}";
         if (key == _footerKey)
         {
             return;
@@ -1160,7 +1183,7 @@ public sealed partial class LauncherPanel : UserControl
 
         _footerKey = key;
         Footer.ClearActions();
-        Footer.SetExtra(Extra(null, update));
+        Footer.SetExtra(null);
         Footer.SetLeading(new Border
         {
             Width = 24,
@@ -1203,7 +1226,7 @@ public sealed partial class LauncherPanel : UserControl
 
     /// <summary>
     /// 状态字后面那一格：多选时的「取消 Esc」、有新版本时的「更新到 x」；和状态字隔 12（mac 底栏 HStack(spacing: 12)，
-    /// 左边一排的间距是 10，再补 2）。两样都没有是 null。
+    /// 左边一排的间距是 10，再补 2；没有选中项时前面没有字，贴着左边线）。两样都没有是 null。
     /// </summary>
     private FrameworkElement? Extra(Button? cancel, string? update)
     {
@@ -1217,7 +1240,7 @@ public sealed partial class LauncherPanel : UserControl
         {
             Orientation = Orientation.Horizontal,
             Spacing = 8,
-            Margin = new Thickness(cancel is null ? 2 : -2, 0, 0, 0),
+            Margin = new Thickness(cancel is not null ? -2 : SelectedItem is null ? 0 : 2, 0, 0, 0),
         };
         if (cancel is not null)
         {
@@ -1237,7 +1260,7 @@ public sealed partial class LauncherPanel : UserControl
     {
         LauncherKind.App => Glyphs.App,
         LauncherKind.Path => item.IsFolder ? Glyphs.Folder : Glyphs.File,
-        LauncherKind.Action => Glyphs.Command,
+        LauncherKind.Action => LauncherActions.IsStatusPreset(item.Target) ? FeatureIcons.StatusScreen : Glyphs.Command,
         LauncherKind.Command => Glyphs.Shutdown,
         LauncherKind.Setting => Glyphs.Settings,
         // sn 那一行（PLAN-v29 C1）
@@ -1359,15 +1382,8 @@ public sealed partial class LauncherPanel : UserControl
                 model.KeyRepeat = repeat;
                 if (_marked.Count > 0 && !alt && !shift)
                 {
-                    // 多选（L3）：Enter 一起打开，Ctrl+Enter 一起在资源管理器里显示
-                    if (control)
-                    {
-                        model.RevealAll(MarkedItems);
-                    }
-                    else
-                    {
-                        model.OpenAll(MarkedItems);
-                    }
+                    // 多选（L3）：Enter 一起打开，Ctrl+Enter 一起在资源管理器里显示；find 模式反过来
+                    model.RunMany(MarkedItems, control);
                 }
                 else if (alt)
                 {
@@ -1776,7 +1792,8 @@ public sealed partial class LauncherPanel : UserControl
         var item = model.Results[index];
         var menu = new MenuFlyout();
         var lastSection = int.MinValue;
-        foreach (var action in model.ActionsFor(item))
+        // 点在勾着的行上是对勾着的那几个的动作，点别的行还是对那一行的（mac contextActions）
+        foreach (var action in _marked.Contains(item.Id) ? model.ActionsForMany(MarkedItems) : model.ActionsFor(item))
         {
             if (lastSection != int.MinValue && action.Section != lastSection)
             {

@@ -75,6 +75,8 @@ public static class PanelFooterText
         LauncherKind.Prompt when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => L10n.Id("launcher.kind.plugin", "插件"),
         // Kitty 自己的设置项（PLAN-v41 R209）和 Windows 设置的页同一个词
         LauncherKind.Prompt when target.StartsWith(SettingsIndex.LauncherPrefix, StringComparison.Ordinal) => L10n.Id("launcher.kind.settings", "设置"),
+        // 去系统设置的那一条说明（mac kindTitle：spotlightTarget 归「设置」）
+        LauncherKind.Prompt when target == FileSearchHints.SettingsTarget => L10n.Id("launcher.kind.settings", "设置"),
         // 文件搜索的说明行（PLAN-v25 F9）；普通搜索兜底里的「在文件里搜」写「搜索」（PLAN-v41 复查 A4，mac kindTitle 的 .prompt 默认）
         LauncherKind.Prompt when FileSearchHints.IsHint(target) => L10n.Id("launcher.kind.file", "文件"),
         LauncherKind.Prompt => L10n.Id("launcher.kind.search", "搜索"),

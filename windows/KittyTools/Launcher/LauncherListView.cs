@@ -297,13 +297,13 @@ internal sealed partial class LauncherListView : Grid
                 row = _build(index);
                 Hook(row);
                 row.SetSelected(index == _selected);
-                if (_shortcutsShown)
-                {
-                    row.SetShortcutShown(true, index - FirstVisible);
-                }
-
                 _rows[index] = row;
                 _canvas.Children.Add(row);
+                if (_shortcutsShown)
+                {
+                    // 放进列表以后再露键帽：还没进可视树时那一下淡入要等到 Loaded，中间松开 Ctrl 的话，它会把收掉的键帽又放出来
+                    row.SetShortcutShown(true, index - FirstVisible);
+                }
             }
             else if (!force)
             {

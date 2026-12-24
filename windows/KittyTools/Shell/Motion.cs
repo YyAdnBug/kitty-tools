@@ -675,9 +675,9 @@ internal static class Motion
 
     /// <summary>
     /// 转到 degrees 度（翻译卡片收起 / 展开的箭头，mac rotationEffect(180°) 跟着 settle）：绕元素中心、从眼下的角度接着转；
-    /// Instant 或关了动画效果时直接设。
+    /// Instant 或关了动画效果时直接设。spec：不用 curve 现成的那根弹簧时自己给（翻译卡片「重新翻译」转一整圈，现成的不是太快就是会回弹）。
     /// </summary>
-    public static void RotateTo(FrameworkElement element, float degrees, MotionCurve curve)
+    public static void RotateTo(FrameworkElement element, float degrees, MotionCurve curve, SpringSpec? spec = null)
         => WhenReady(element, visual =>
         {
             visual.CenterPoint = new Vector3((float)(element.ActualWidth / 2), (float)(element.ActualHeight / 2), 0);
@@ -688,7 +688,7 @@ internal static class Motion
                 return;
             }
 
-            visual.StartAnimation("RotationAngleInDegrees", CurveTo(visual.Compositor, degrees, spring));
+            visual.StartAnimation("RotationAngleInDegrees", CurveTo(visual.Compositor, degrees, spec ?? spring));
         });
 
     /// <summary>

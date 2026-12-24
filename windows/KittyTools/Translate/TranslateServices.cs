@@ -3,6 +3,7 @@
 // PLAN-v14：加了不用 key 的有道词典（youdaoDict，只查单词和短语）；mac 的系统翻译（apple）和以后不认识的种类
 // 留在列表里（同步、导出原样带回去），翻译时不开它们的卡，设置里灰字说明（V2、V3）。
 // PLAN-v29 R127：加了公开免费的哔哩哔哩 Index（bilibili，B 站的大模型翻译接口，照 mac 2026-11-27）。
+// PLAN-v49 T1：加了阿里云机器翻译（aliyun，要自己的 AccessKey，照 mac 2026-12-18）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 
@@ -23,13 +24,17 @@ internal static class TranslateKinds
     /// <summary>哔哩哔哩 Index（PLAN-v29 R127）：公开免费的大模型翻译接口，key 是公开的固定值，不进凭据管理器。</summary>
     public const string Bilibili = "bilibili";
 
+    /// <summary>阿里云机器翻译通用版（PLAN-v49 T1）：AccessKey ID + Secret，接入点写死华东 1（Core AliyunTranslate）。</summary>
+    public const string Aliyun = "aliyun";
+
     /// <summary>mac 的系统翻译（Translation 框架）：Windows 用不了，只认得它（V2）。</summary>
     public const string Apple = "apple";
     public const string Ai = "ai";
 
+    /// <summary>先后就是「添加服务」菜单里的先后（照 mac Kind 的顺序；系统翻译这里没有）。</summary>
     public static readonly string[] All =
     {
-        Zhipu, Google, DeepL, Microsoft, Baidu, Youdao, Volcengine, Tencent, YoudaoDict, Bilibili, Ai,
+        Zhipu, Baidu, Youdao, Google, DeepL, Microsoft, Volcengine, Tencent, YoudaoDict, Bilibili, Aliyun, Ai,
     };
 
     /// <summary>词典类服务（有道词典）：只查单词和短语，不当主结果、不进静默替换（mac Kind.isDictionary）。</summary>
@@ -58,6 +63,7 @@ internal static class TranslateKinds
         Tencent => "腾讯翻译",
         YoudaoDict => "有道词典",
         Bilibili => "哔哩哔哩 Index",
+        Aliyun => "阿里云翻译",
         Apple => "系统翻译",
         _ => "AI 服务",
     };
@@ -76,6 +82,7 @@ internal static class TranslateKinds
         Youdao => new[] { "appKey", "appSecret" },
         Volcengine => new[] { "accessKey", "secretKey" },
         Tencent => new[] { "secretId", "secretKey" },
+        Aliyun => new[] { "accessKeyId", "accessKeySecret" },
         _ => System.Array.Empty<string>(),
     };
 
@@ -95,6 +102,8 @@ internal static class TranslateKinds
         (Volcengine, _) => "Secret Key",
         (Tencent, "secretId") => "SecretId",
         (Tencent, _) => "SecretKey",
+        (Aliyun, "accessKeyId") => "AccessKey ID",
+        (Aliyun, _) => "AccessKey Secret",
         _ => "API Key",
     };
 
@@ -102,7 +111,7 @@ internal static class TranslateKinds
     public static string SecretLabel(string kind) => SecretLabel(kind, SecretField(kind));
 
     public static bool IsBuiltin(string kind)
-        => kind is Zhipu or Google or DeepL or Microsoft or Baidu or Youdao or Volcengine or Tencent or YoudaoDict or Bilibili;
+        => kind is Zhipu or Google or DeepL or Microsoft or Baidu or Youdao or Volcengine or Tencent or YoudaoDict or Bilibili or Aliyun;
 }
 
 internal sealed record AiPreset(string Name, AiProtocol Protocol, string BaseUrl)
@@ -249,7 +258,7 @@ internal sealed class TranslateServiceStore
         Save();
     }
 
-    /// <summary>还没加的内置服务（8 个都能加回来，B11；顺序同 mac TranslateService.builtins）。</summary>
+    /// <summary>还没加的内置服务（11 个都能加回来，B11；顺序同 mac TranslateService.builtins）。</summary>
     public IReadOnlyList<string> MissingBuiltins
         => TranslateKinds.All.Where(kind => TranslateKinds.IsBuiltin(kind) && Find(kind) is null).ToList();
 
@@ -385,6 +394,7 @@ internal sealed class TranslateServiceStore
         TranslateKinds.Tencent => TencentProvider.StreamAsync(service, request, cancellationToken),
         TranslateKinds.YoudaoDict => YoudaoDictProvider.StreamAsync(service, request, cancellationToken),
         TranslateKinds.Bilibili => BiliIndexProvider.StreamAsync(service, request, cancellationToken),
+        TranslateKinds.Aliyun => AliyunProvider.StreamAsync(service, request, cancellationToken),
         TranslateKinds.Ai => AiServiceProvider.StreamAsync(service, request, cancellationToken),
         _ => Unsupported(service),
     };

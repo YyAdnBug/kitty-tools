@@ -174,7 +174,7 @@ internal sealed partial class TranslateCardView
 
         // 右上角四颗按钮一直是这四个对象（PLAN-v41 复查 T9 T26 T29：箭头要转过去、复制换对勾要淡变、喇叭要轮换波纹，重建就没有过渡了）
         _speakIcon = new FontIcon { Glyph = Glyphs.Volume, FontSize = 13 };
-        _speakButton = IconAction(_speakIcon, T("朗读"), () => Speech.Toggle(SpeechText.ForCard(_last?.Text ?? string.Empty, _wordStyle), _language?.Code()));
+        _speakButton = IconAction(_speakIcon, T("朗读"), () => Speech.Toggle(SpeechOf(_last), _language?.Code()));
         _copyIcon = new FontIcon { Glyph = Glyphs.Copy, FontSize = 13 };
         _checkIcon = new FontIcon { Glyph = Glyphs.Check, FontSize = 13, Opacity = 0 };
         // 复制 → 对勾淡变（mac contentTransition(.symbolEffect(.replace))；Windows 不做缩放，只淡变 0.2 s）
@@ -185,6 +185,11 @@ internal sealed partial class TranslateCardView
         copyGlyphs.Children.Add(_checkIcon);
         _copyButton = IconAction(copyGlyphs, T("复制"), _copy);
         _retryButton = IconAction(new FontIcon { Glyph = Glyphs.Refresh, FontSize = 13 }, T("重新翻译"), _retry);
+        AutomationProperties.SetName(_retryButton, T("用{0}重新翻译", DisplayName(service.Name)));
+        // 点一下图标转一圈（mac symbolEffect(.rotate)）；连着点就从眼下的角度接着转
+        var turns = 0;
+        _retryButton.Click += (_, _) =>
+            Motion.RotateTo((FontIcon)_retryButton.Content, 360f * ++turns, MotionCurve.Settle, new SpringSpec(0.6, 0));
         // 一个朝下的箭头，展开着转 180°（mac chevron.down + rotationEffect，settle）
         _chevron = new FontIcon { Glyph = Glyphs.ChevronDown, FontSize = 13 };
         _collapseButton = IconAction(_chevron, T("收起：以后不自动翻译，点开再翻"), _toggleCollapse);
@@ -416,7 +421,8 @@ internal sealed partial class TranslateCardView
         if (phase is 1 or 2)
         {
             SetText(phonetic?.Body ?? card.Text, markdown);
-            if (follow && card.State == CardState.Running)
+            // 只有大模型的跟着末尾走（分段出来的长文从头看）；最后一段和「完成」常在同一次更新里到，那一次也滚到底（mac follow）
+            if (follow && IsStreaming && (card.State == CardState.Running || previous == CardState.Running))
             {
                 _scroll.UpdateLayout();
                 _scroll.ChangeView(null, _scroll.ScrollableHeight, null, disableAnimation: true);
@@ -550,9 +556,8 @@ internal sealed partial class TranslateCardView
     {
         _lastIndex = index;
         var hasText = card.Text.Length > 0;
-        // 只读译文：单词卡读第一行释义，别的去掉 Markdown 记号再读（V5）；拿读的那段比「在不在读这张」
-        var speech = hasText ? SpeechText.ForCard(card.Text, _wordStyle) : string.Empty;
-        var speaking = hasText && Speech.Speaking == speech;
+        // 拿要读的那段比「在不在读这张」；没在朗读就不用算（出字时每来一段都到这里，去记号不便宜，mac 同）
+        var speaking = hasText && Speech.Speaking is { } spoken && spoken == SpeechOf(card);
         var key = $"{hasText}|{speaking}|{copied}|{index}|{_collapsed}|{_wordStyle}";
         if (key == _actionsKey)
         {
@@ -576,15 +581,16 @@ internal sealed partial class TranslateCardView
         _speakButton.IsEnabled = voiced;
         var speakName = speaking ? T("停止朗读") : T("朗读");
         ToolTipService.SetToolTip(_speakButton, voiced ? speakName : Speech.NoVoiceHint(_language));
-        AutomationProperties.SetName(_speakButton, speakName);
+        // 读屏的名字带上服务名（mac 同）：几张卡的按钮一样，光读「复制」分不清是哪一张的
+        var name = DisplayName(_service.Name);
+        AutomationProperties.SetName(_speakButton, speaking ? speakName : T("朗读{0}的译文", name));
         _copyIcon.Opacity = copied ? 0 : 1;
         _checkIcon.Opacity = copied ? 1 : 0;
-        var copyName = index < 9 ? T("复制（Ctrl+{0}）", index + 1) : T("复制");
-        ToolTipService.SetToolTip(_copyButton, copyName);
-        AutomationProperties.SetName(_copyButton, copyName);
-        var collapseName = _collapsed ? T("展开：以后自动翻译") : T("收起：以后不自动翻译，点开再翻");
-        ToolTipService.SetToolTip(_collapseButton, collapseName);
-        AutomationProperties.SetName(_collapseButton, collapseName);
+        ToolTipService.SetToolTip(_copyButton, index < 9 ? T("复制（Ctrl+{0}）", index + 1) : T("复制"));
+        AutomationProperties.SetName(_copyButton, T("复制{0}的译文", name));
+        ToolTipService.SetToolTip(_collapseButton, _collapsed ? T("展开：以后自动翻译") : T("收起：以后不自动翻译，点开再翻"));
+        AutomationProperties.SetName(_collapseButton, _collapsed ? T("展开{0}", name) : T("收起{0}", name));
+        AutomationProperties.SetHelpText(_collapseButton, _collapsed ? T("以后自动翻译") : T("以后不自动翻译，点开再翻"));
         // 箭头：收着朝下、展开着转 180° 朝上，跟着 settle 转（第一次直接摆）
         var angle = _collapsed ? 0f : 180f;
         if (Math.Abs(angle - _chevronAngle) > 0.5f)
@@ -593,6 +599,10 @@ internal sealed partial class TranslateCardView
             _chevronAngle = angle;
         }
     }
+
+    /// <summary>右上角喇叭读的字：单词卡只读第一行释义，讲解卡只读第一行译文，别的去掉 Markdown 记号再读（V5）。</summary>
+    private string SpeechOf(TranslateCard? card)
+        => card is null ? string.Empty : SpeechText.ForCard(card.Text, _wordStyle, card.Explained);
 
     private static Button IconAction(UIElement content, string name, Action run)
     {

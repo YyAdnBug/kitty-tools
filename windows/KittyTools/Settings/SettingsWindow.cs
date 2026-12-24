@@ -3133,6 +3133,9 @@ internal sealed partial class SettingsWindow : Window
             case "script-guide":
                 BuildScriptGuide();
                 return;
+            case FileScopeSub:
+                BuildFileScope();
+                return;
             case SettingsIndex.Advanced:
                 BuildLauncherAdvanced();
                 return;
@@ -3172,7 +3175,7 @@ internal sealed partial class SettingsWindow : Window
 
         // 文件搜索（PLAN-v25：索引的状态写在第一行的说明里；装了 Everything 并且它在运行时用它）
         _content.Children.Add(SettingsUi.Section(T("文件搜索"), null,
-            T("「open 文件名」搜文件并打开，「find 文件名」在资源管理器中显示，空格开头同 open；没有匹配的应用时，最后也有一行「在文件里找」。搜的是 Windows 搜索建了索引的所有位置（不含系统文件夹和 node_modules 这类），点「建了索引的位置」可以选「增强」或加位置；搜索服务没开时只找桌面、文档这几个文件夹。装了 Everything 并且它在运行时改用它搜：所有本地硬盘、更快。文件名要用汉字搜，拼音搜不到。")));
+            T("「open 文件名」搜文件并打开，「find 文件名」在资源管理器中显示，空格开头同 open；没有匹配的结果时，最后也有一行「在文件里搜」。搜的是 Windows 搜索建了索引的所有位置（不含系统文件夹和 node_modules 这类），点「建了索引的位置」可以选「增强」或加位置；外接盘、网络盘和别的文件夹在「搜索范围」里另加；搜索服务没开时只找桌面、文档这几个文件夹。装了 Everything 并且它在运行时改用它搜：所有本地硬盘、更快。文件名要用汉字搜，拼音搜不到。")));
         var indexCard = SettingsUi.Card(
             T("建了索引的位置"), T("正在读取 Windows 搜索的状态…"), null,
             () => LauncherOpeners.Start("ms-settings:cortana-windowssearch"));
@@ -3184,6 +3187,7 @@ internal sealed partial class SettingsWindow : Window
                 settings.LauncherUseEverything = isOn;
                 SettingsService.Save();
             }));
+        AddFileScopeRow();
         _ = FillFileSearchStatusAsync(indexCard, everythingCard);
 
         // 应用、网页搜索与快捷链接、脚本命令、命令和别名：四行推进连在一组（PLAN-v28 §1.6）

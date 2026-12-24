@@ -418,7 +418,6 @@ public sealed class L10nTests
                 "一……就……", "进门 jìn mén", "下雨 xià yǔ", "一 + verb + 就", "就开始下雨了", "你是外语老师", "给学习者讲解", "只讲解，不回答", "附加要求：",
             }, false,
             "给大模型的讲解提示词和照着写的示例（issue #35，同 mac）"),
-        ("KittyTools.Core/ServiceBadge.cs", new[] { "智", "百", "有", "谷", "微", "腾", "系" }, false, "服务的品牌首字（PLAN-v37 C 不翻的）"),
         ("KittyTools.Core/SettingsArchive.cs", new[] { "时间的写法不对" }, false, "读文件时的解析异常：接住了，界面上是整句的「读不出来」"),
         ("KittyTools.Core/SettingsIndex.cs", Array.Empty<string>(), true,
             "每一行的搜索词（逗号隔开）：只进搜索，表里有英文的另外认英文（L10n.SearchForms）；行名有没有英文由 SettingsRowTitlesHaveEnglish 管"),
@@ -444,7 +443,11 @@ public sealed class L10nTests
         ("KittyTools/Clipboard/ClipboardPanel.xaml.cs", new[] { "工作", "灵感" }, false, "截图自检建的两个收藏夹：用户数据"),
         ("KittyTools/ExplorerMenu/ExplorerMenuHost.cs", new[] { "路径" }, false, "CopiedDetail 认的单位（只认「路径」「名称」两种整句，PLAN-v37 E 替用户定的 6）"),
         ("KittyTools/Launcher/LauncherActions.cs",
-            new[] { "贴图", "截完图", "划词", "选中", "防息屏", "防止睡眠", "快捷键列表", "菜单快捷键", "脚本命令", "脚本写法", "粘贴队列", "下一条" }, false,
+            new[]
+            {
+                "贴图", "截完图", "划词", "选中", "防息屏", "防止睡眠", "快捷键列表", "菜单快捷键", "脚本命令", "脚本写法", "粘贴队列", "下一条",
+                "倒计时", "暂停录屏", "Capture 便签", "便签 侧边", "全部功能",
+            }, false,
             "动作的英文别名后面另加的中文搜索词：只进搜索名（同 mac LauncherItem）"),
         ("KittyTools/Launcher/LauncherModel.cs", new[] { "保持唤醒 " }, false, "认行标题的中文前缀（界面语言的那个之外再认中文的）"),
         ("KittyTools/Launcher/LauncherPanel.xaml.cs", new[] { "录", "100 美元 转 英" }, false, "截图自检往搜索框里填的"),

@@ -103,12 +103,16 @@ internal sealed partial class TranslateHistoryView : Grid
             Height = 28,
             Padding = new Thickness(8, 0, 8, 0),
             ColumnSpacing = 6,
-            // 同原文框那种输入框（PLAN-v41 样式对齐，mac InputBox）：卡片圆角、发丝线描边
+            // 同原文框那种输入框（PLAN-v41 样式对齐，mac InputBox）：卡片圆角，线和焦点环由 InputRing 画
             CornerRadius = Theme.Corner("Kitty.Corner.Card"),
             Background = Theme.Brush("Kitty.Input", Theme.Argb(11, 0, 0, 0)),
-            BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)),
+            BorderBrush = new SolidColorBrush(Colors.Transparent),
             BorderThickness = new Thickness(1),
         };
+        var (fieldFrame, ring) = InputRing.Wrap(field, Theme.Corner("Kitty.Corner.Card").TopLeft);
+        // 焦点在框里就亮（mac isFocused: searchFocused；原文框要点过、打过字才亮，这里打开历史就是来搜的）
+        _search.GotFocus += (_, _) => ring(true);
+        _search.LostFocus += (_, _) => ring(false);
         field.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         field.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var magnifier = new FontIcon
@@ -129,7 +133,7 @@ internal sealed partial class TranslateHistoryView : Grid
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetColumn(_all, 1);
         Grid.SetColumn(_favorites, 2);
-        top.Children.Add(field);
+        top.Children.Add(fieldFrame);
         top.Children.Add(_all);
         top.Children.Add(_favorites);
         Children.Add(top);
@@ -980,12 +984,15 @@ internal sealed partial class TranslateHistoryView : Grid
             return;
         }
 
-        _empty = _search.Text.Length > 0 && !_palette.IsOpen
+        var empty = _search.Text.Length > 0 && !_palette.IsOpen
             ? EmptyState.Create(Glyphs.Search, T("没有匹配的记录"), string.Empty)
             : _favoritesOnly
                 ? EmptyState.Create(Glyphs.Star, T("还没有收藏"), T("翻译完按 Ctrl+D 收藏，收藏就是生词本"))
                 : EmptyState.Create(Glyphs.History, T("还没有翻译历史"), T("翻译过的原文和译文会记在这里"));
-        _listHost.Children.Insert(0, _empty);
+        // 四周留白同浮窗的结果区（mac emptyStateInset；EmptyState 自己留的是 24）
+        empty.Padding = new Thickness(20);
+        _empty = empty;
+        _listHost.Children.Insert(0, empty);
     }
 
     // ---- 动作
@@ -1097,8 +1104,8 @@ internal sealed partial class TranslateHistoryView : Grid
         {
             new(T("重新翻译"), Glyphs.Refresh, 0, () => _retranslate(entry), "Enter"),
             new(T("复制译文"), Glyphs.Copy, 0, () => Copy(entry, source: false), "Ctrl+C"),
-            new(T("复制原文"), Glyphs.Copy, 0, () => Copy(entry, source: true), "Ctrl+Shift+C"),
-            new(entry.Favorite ? T("取消收藏") : T("收藏"), entry.Favorite ? Glyphs.StarFilled : Glyphs.Star, 0,
+            new(T("复制原文"), Glyphs.Text, 0, () => Copy(entry, source: true), "Ctrl+Shift+C"),
+            new(entry.Favorite ? T("取消收藏") : T("收藏"), entry.Favorite ? Glyphs.StarOff : Glyphs.Star, 0,
                 () => ToggleFavorite(entry), "Ctrl+D"),
             new(T("删除"), Glyphs.Delete, 0, () => Delete(entry), "Ctrl+Delete", Danger: true),
             new(T("导出"), Glyphs.Save, 1, null, Submenu: exports),
@@ -1302,6 +1309,7 @@ internal sealed partial class TranslateHistoryView : Grid
 
         button.Click += (_, _) => select();
         Motion.PressScale(button);
+        ToolTipService.SetToolTip(button, T("范围（Shift+Tab 切换）"));
         AutomationProperties.SetName(button, T("范围：{0}", title));
         return button;
     }
@@ -1360,9 +1368,7 @@ internal sealed partial class TranslateHistoryView : Grid
         return host;
     }
 
+    /// <summary>压成一行：连着的空白（换行、缩进）并成一个空格；只取前 200 字，长文不必整段扫（mac HistoryRow.oneLine）。</summary>
     private static string OneLine(string text)
-    {
-        var line = text.ReplaceLineEndings(" ").Trim();
-        return line.Length <= 200 ? line : line[..200];
-    }
+        => string.Join(' ', (text.Length <= 200 ? text : text[..200]).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 }
