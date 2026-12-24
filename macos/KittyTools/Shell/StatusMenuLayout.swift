@@ -19,7 +19,7 @@ enum StatusMenuLayout {
   enum Entry: Equatable {
     /// 一行动作（带它的快捷键）
     case action(HotKeyAction)
-    /// 一行 MenuExtra（开关打勾、钉图、设置那一组）
+    /// 一行 MenuExtra（开关打勾、设置那一组）
     case extra(MenuExtra)
     /// 一族的二级菜单：快捷键页那一节的动作，后面接这一节里的开关（复制即译）
     case submenu(title: String, actions: [HotKeyAction], extras: [MenuExtra])
@@ -50,7 +50,7 @@ enum StatusMenuLayout {
       live.append(.action(recording))
       if state.lists(.recordPause) { live.append(.action(.recordPause)) }
     }
-    live += [MenuExtra.pinsToggle, .pinsClose].filter { $0.isAvailable(state) }.map(Entry.extra)
+    live += [HotKeyAction.pinsToggle, .pinsClose].filter(state.lists).map(Entry.action)
     if state.lists(.pasteNext) {
       live += [.action(.pasteNext), .extra(.stopPasteQueue)]
     }
@@ -70,7 +70,7 @@ enum StatusMenuLayout {
       case [.keepAwake]: families.append(.keepAwake)
       default:
         let actions = section.actions.filter(state.lists)
-        // 节里的开关只剩复制即译（暂停记录剪贴板在下面那一组，钉图两项在最上面）
+        // 节里的开关只剩复制即译（暂停记录剪贴板在下面那一组）
         let extras = [MenuExtra.copyToTranslate].filter { extra in
           section.actions.contains { $0 == extra.section }
         }

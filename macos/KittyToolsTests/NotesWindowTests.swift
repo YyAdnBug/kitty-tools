@@ -677,11 +677,12 @@ struct NotesWindowTests {
   /// 三个全局动作追加在末尾（注册 id 是下标；启动台、截图历史、刘海岛、晾衣绳、主界面……延时截图又接在它们后面）；
   /// 只有「快速记一条」有默认键 ⌥N；「便签」一节在「截图与录制」之后、「提醒」之前（功能管理拍板 M3），三项按这个顺序
   @Test func hotKeyActions() throws {
-    // 窗口布局的十九个（2026-12-19）接在最后
+    // 窗口布局的十九个（2026-12-19）、钉图的两项（2026-12-24）接在最后
     let layout = HotKeyAction.windowLayoutActions
-    #expect(Array(HotKeyAction.allCases.suffix(layout.count)) == layout)
+    #expect(HotKeyAction.allCases.suffix(2) == [.pinsToggle, .pinsClose])
+    #expect(Array(HotKeyAction.allCases.dropLast(2).suffix(layout.count)) == layout)
     #expect(
-      Array(HotKeyAction.allCases.dropLast(layout.count).suffix(25)) == [
+      Array(HotKeyAction.allCases.dropLast(layout.count + 2).suffix(25)) == [
         .noteCapture, .noteNew, .noteAll, .launchpad, .shotHistory, .island, .clothesline, .home,
         .reminderNew, .keepAwake, .appShortcuts, .noteDeck, .delayedScreenshot, .recordPause,
         .noteFromSelection, .snippets, .transcribe, .menuBarTidy, .menuBarTidyAll,

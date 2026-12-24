@@ -8146,6 +8146,23 @@
         }
       }
     },
+    "search.hotkeys.pinsClose" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "取消钉图,取消全部钉图,取消所有钉图,关闭钉图,关闭所有钉图,一键关闭钉图,一键取消钉图,隐藏钉图,显示钉图"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "unpin all,close pins,close all pins,dismiss pins,remove pins,clear pins,hide pins,show pins"
+          }
+        }
+      }
+    },
     "search.hotkeys.secureInput" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -29549,6 +29566,16 @@
         }
       }
     },
+    "屏幕上没有钉图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No pins on screen"
+          }
+        }
+      }
+    },
     "屏幕也不熄" : {
       "localizations" : {
         "en" : {
@@ -35892,6 +35919,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Play shutter sound"
+          }
+        }
+      }
+    },
+    "截图时点工具栏上的「钉到屏幕」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take a screenshot, then click “Pin to Screen” in the toolbar"
           }
         }
       }
@@ -65530,6 +65567,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hides or unhides the selection and hides or shows extensions. Files starting with a dot are already hidden, so they don’t get Unhide; press ⇧⌘. in Finder to see hidden items."
+          }
+        }
+      }
+    },
+    "隐藏 / 显示全部钉图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide / Show All Pins"
           }
         }
       }

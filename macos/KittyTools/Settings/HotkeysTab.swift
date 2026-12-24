@@ -69,7 +69,7 @@ struct HotkeysTab: View {
     /// 这一页的设置项在哪一类（搜索直达时先换过去）；不是这一页的 nil
     init?(_ item: SettingsItem) {
       switch item {
-      case .hotkeysShotTools, .hotkeysShotOutput: self = .capture
+      case .hotkeysPinsClose, .hotkeysShotTools, .hotkeysShotOutput: self = .capture
       case .hotkeysPanels, .hotkeysBlocked, .hotkeysSecureInput, .hotkeysMouse: self = .general
       default: return nil
       }
@@ -170,7 +170,9 @@ struct HotkeysTab: View {
   private func globalSection(_ section: HotKeyAction.Section) -> some View {
     Section {
       ForEach(section.actions, id: \.self) { action in
-        HotKeyRow(target: .global(action), center: center, withheld: withheld)
+        let row = HotKeyRow(target: .global(action), center: center, withheld: withheld)
+        // 用户会按自己的说法搜的动作（「取消所有钉图」）：直接落到这一行
+        if action == .pinsClose { row.settingsAnchor(.hotkeysPinsClose) } else { row }
       }
     } header: {
       Text(section.title)
@@ -340,7 +342,9 @@ struct HotKeyRow: View {
             } set: {
               Home.setPinned(id, $0)
             })
-        } else if case .global(let action) = target, !Home.unlisted.contains(action) {
+        } else if case .global(let action) = target, !Home.unlisted.contains(action),
+          !Home.fixed.contains(action)
+        {
           Toggle(
             "在主界面显示",
             isOn: Binding {

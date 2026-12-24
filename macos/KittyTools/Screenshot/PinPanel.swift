@@ -7,7 +7,9 @@
 // VoiceOver 的自定义动作同一份（B45）。
 // 透明度是 10–100% 的滑块（2026-10-03 用户要求，原来点一下换一档；对标 CleanShot 的钉图）：悬停圆钮点开、右键「透明度 ▸」里是同一行，
 // 拖动实时生效。滑块放在菜单里：菜单是自己的窗口，钉图整个窗口按透明度变淡，滑块放进钉图里会跟着一起淡。
-// 长截图时和选区相交的钉图让开（B40：不接鼠标、淡到 0.3，滚轮和自动滚动落到下面的窗口）。菜单栏可隐藏 / 显示、关闭全部。
+// 长截图时和选区相交的钉图让开（B40：不接鼠标、淡到 0.3，滚轮和自动滚动落到下面的窗口）。
+// 隐藏 / 显示、关闭全部是两个全局动作（HotKeyAction.pinsToggle / pinsClose，默认不设键；菜单栏、启动器、主界面里有钉图时列）；关闭全部之后
+// 岛上「撤销」原样放回（PinBoard.Closed）。
 // Whisker（mac-whisker §6 钉图）：圆角 10 + 系统阴影；钉上时窗口 1.04 → 1 弹簧回弹（超过半屏的只淡入）；悬停 0.3 s 后右上角淡入透明度 / 关闭两个
 // 22 pt HUD 圆钮；缩放时中央 HUD 显示百分比、按着 ⌘ 滚动时显示「透明度 N%」，停手 0.7 s 淡出；关闭时缩到 0.92 并淡出 0.16 s。
 // 不做点击穿透（穿透要全局抢一个热键才能再点回来）、不做钉图历史；钉图会出现在之后的截图里。
@@ -80,19 +82,54 @@ import VisionKit
     panel.fadeOut()
   }
 
-  func closeAll() {
+  /// 「关闭全部钉图」关掉的那一批：窗口原样留着，拿它能放回来（restore）。岛上「撤销」那个按钮拿着它，提示收了就放掉、
+  /// 图跟着释放
+  final class Closed {
+    let panels: [PinPanel]
+    init(_ panels: [PinPanel]) { self.panels = panels }
+  }
+
+  /// 还能撤销的那一批（弱引用，提示收了就是 nil）：连按两下快捷键时，第二下不把「撤销」顶掉
+  @ObservationIgnored private(set) weak var closed: Closed?
+
+  @discardableResult func closeAll() -> Closed {
     Log.screenshot.info("关掉全部钉图（\(panels.count) 张）")
+    sortByStacking()
+    let closed = Closed(panels)
+    self.closed = closed
     for panel in panels { panel.fadeOut() }
     panels = []
     isHidden = false
+    return closed
   }
 
+  /// 撤销「关闭全部钉图」：还是原来那几扇窗口，位置、大小、透明度、认出来的字、谁压着谁都在。原来藏着的也露出来（不然看不出放回来了）
+  func restore(_ closed: Closed) {
+    guard Feature.screenshot.isOn else { return }  // 同 pin：功能刚关掉
+    if isHidden { toggleHidden() }
+    Log.screenshot.info("放回关掉的钉图（\(closed.panels.count) 张）")
+    panels += closed.panels
+    for panel in closed.panels { panel.reappear() }
+  }
+
+  /// 没有钉图时不动（快捷键随时按得到；翻成「藏着」的话菜单里就写错了）
   func toggleHidden() {
+    guard !panels.isEmpty else { return }
+    sortByStacking()
     isHidden.toggle()
     Log.screenshot.info(isHidden ? "钉图藏起" : "钉图露出")
     for panel in panels {
-      if isHidden { panel.orderOut(nil) } else { panel.orderFrontRegardless() }
+      if isHidden { panel.hide() } else { panel.orderFrontRegardless() }
     }
+  }
+
+  /// 收走之前照屏幕上的叠放从后到前排好：再出来时依次摆到最前，还是原来那样叠着
+  private func sortByStacking() {
+    // orderedIndex 不认 NSPanel，照窗口编号认。对不齐就不动：宁可叠放乱，不能少一张
+    let front = (NSWindow.windowNumbers(options: .allSpaces) ?? []).compactMap { number in
+      panels.first { $0.windowNumber == number.intValue }
+    }
+    if front.count == panels.count { panels = front.reversed() }
   }
 }
 
@@ -427,10 +464,31 @@ final class PinPanel: NSPanel {
   /// 选中的字（没选中是 nil；单测读）
   var selectedText: String? { (contentView as? PinView)?.selectedText }
 
+  /// 隐藏全部钉图
+  func hide() {
+    (contentView as? PinView)?.endHover()
+    orderOut(nil)
+  }
+
+  /// 正在关（淡出中）：放回来以后，那次淡出收尾不再收窗口
+  private var isClosing = false
+
+  /// 关掉以后又放回来（PinBoard.restore）：收拾掉关闭动画、长截图让开的样子，淡入
+  func reappear() {
+    isClosing = false
+    contentView?.layer?.removeAnimation(forKey: "close")
+    (contentView as? PinView)?.endHover()
+    isSuspended = false
+    ignoresMouseEvents = false
+    orderFrontRegardless()
+    fade(to: opacity)
+  }
+
   /// 关闭：内容缩到 0.92（以中心为准）并淡出 0.16 s，完了再收窗口
   func fadeOut() {
+    isClosing = true
     finishPopIn()
-    (contentView as? PinView)?.stopText()
+    (contentView as? PinView)?.willClose()
     if !Style.reduceMotion, let layer = contentView?.layer {
       let size = layer.bounds.size
       let shrink = CABasicAnimation(keyPath: "transform")
@@ -451,7 +509,10 @@ final class PinPanel: NSPanel {
       context.timingFunction = CAMediaTimingFunction(name: .easeIn)
       animator().alphaValue = 0
     } completionHandler: { [weak self] in
-      MainActor.assumeIsolated { self?.orderOut(nil) }
+      MainActor.assumeIsolated {
+        guard let self, self.isClosing else { return }
+        self.orderOut(nil)
+      }
     }
   }
 
@@ -600,6 +661,20 @@ private final class PinView: NSView {
       guard let self, !self.hovering else { return }
       self.controls.isHidden = true
     }
+  }
+
+  /// 当成鼠标离开了：窗口收走时系统不一定报离开（按快捷键时指针可能正停在上面），不退订的话触控板捏合还在缩放一张看不见的钉图
+  func endHover() {
+    hovering = false
+    board?.pinch.leave(self)
+    controls.alphaValue = 0
+    controls.isHidden = true
+  }
+
+  /// 要关了（圆钮留着，跟着整张一起淡）
+  func willClose() {
+    stopText()
+    board?.pinch.leave(self)
   }
 
   private func fade(_ view: NSView, in show: Bool) {
@@ -1063,7 +1138,6 @@ private final class PinView: NSView {
   }
 
   @objc private func close() {
-    board?.pinch.leave(self)
     if let panel { board?.close(panel) }
   }
 }
@@ -1099,6 +1173,7 @@ extension PinView: ImageAnalysisOverlayViewDelegate {
     // 正在关（悬停那 0.3 s 里双击 / Esc 关掉的）：不再认
     guard let panel, board?.panels.contains(where: { $0 === panel }) == true else { return nil }
     if let analyzing { return analyzing }
+    guard textLayer == nil else { return nil }  // 关掉又放回来的：选字层还在
     let image = image
     let task = Task { [weak self] in
       do {
@@ -1161,7 +1236,7 @@ extension PinView: ImageAnalysisOverlayViewDelegate {
 }
 
 /// 菜单里的透明度一行：滑块 + 右边的百分比，拖动时钉图跟着变。最低 10%：到 0 钉图就看不见了，
-/// 却还挡着下面的鼠标、悬停圆钮也跟着看不见，只能从菜单栏「关闭全部钉图」找回来
+/// 却还挡着下面的鼠标、悬停圆钮也跟着看不见，只能靠「关闭全部钉图」关掉
 private final class OpacitySlider: NSView {
   private weak var panel: PinPanel?
   private let slider: NSSlider
