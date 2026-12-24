@@ -51,18 +51,21 @@ internal sealed partial class SettingsWindow
             _mouseButtonsHooked = true;
             MouseButtonsHost.Changed += RefreshMouseWarning;
             ScriptLibrary.Changed += LabelMousePickers;
-            Closed += (_, _) =>
-            {
-                MouseButtonsHost.Changed -= RefreshMouseWarning;
-                ScriptLibrary.Changed -= LabelMousePickers;
-            };
-            Activated += (_, args) =>
+            void Came(object sender, WindowActivatedEventArgs args)
             {
                 if (args.WindowActivationState != WindowActivationState.Deactivated)
                 {
                     RefreshMouseWarning();
                 }
-            };
+            }
+
+            Activated += Came;
+            _releases.Add(() =>
+            {
+                MouseButtonsHost.Changed -= RefreshMouseWarning;
+                ScriptLibrary.Changed -= LabelMousePickers;
+                Activated -= Came;
+            });
         }
 
         _content.Children.Add(Anchor("hotkeys.mouse", (FrameworkElement)SettingsUi.Section(T("鼠标按键"), null,

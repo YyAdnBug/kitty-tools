@@ -341,83 +341,35 @@ internal sealed partial class SettingsWindow : Window
         if (Syncer.Instance is { } syncer)
         {
             syncer.Changed += OnSyncChanged;
-            Closed += (_, _) => syncer.Changed -= OnSyncChanged;
+            _releases.Add(() => syncer.Changed -= OnSyncChanged);
         }
 
         // 从轻提示 / 托盘点了「更新」、或者下载结束：开着的关于页那一行跟着换（以前停在「更新并重新打开」，PLAN-v11 825 手测）。
-        // 关掉只是藏起来，空闲回收时才真的关（Release）：挂在静态事件上的都在 Closed 里退掉，不然关掉的那扇连同整棵页面一直放不掉
+        // 关掉只是藏起来，空闲回收时才真的关（Release）：挂在静态事件上的都进收尾表退掉，不然关掉的那扇连同整棵页面一直放不掉
         UpdateService.Changed += RefreshUpdateRow;
-        Closed += (_, _) => UpdateService.Changed -= RefreshUpdateRow;
+        _releases.Add(() => UpdateService.Changed -= RefreshUpdateRow);
         BluetoothSnoozeHost.Changed += RefreshRadioPage;
-        Closed += (_, _) => BluetoothSnoozeHost.Changed -= RefreshRadioPage;
+        _releases.Add(() => BluetoothSnoozeHost.Changed -= RefreshRadioPage);
         // 录着时「更新并重新打开」是灰的（mac blocker），开始、录完都要跟上
         void UpdateRowLater() => DispatcherQueue.TryEnqueue(RefreshUpdateRow);
         RecordingHost.Changed += UpdateRowLater;
         AudioHost.Changed += UpdateRowLater;
-        Closed += (_, _) =>
+        _releases.Add(() =>
         {
             RecordingHost.Changed -= UpdateRowLater;
             AudioHost.Changed -= UpdateRowLater;
-        };
+        });
         // 探头猫只在设置窗在前台、显示着、没锁屏时动（mac appearsActive、ScreenWake）
         PeekingCat.Active = () => _active && AppWindow.IsVisible && SessionLock.IsLocked() != true;
         // 快捷键页：按下哪个全局快捷键，那一行亮一下（设置焕新 A7）
         if (ShellRuntime.Instance?.HotKeys is { } hotKeys)
         {
             hotKeys.Pressed += OnHotKeyPressed;
-            Closed += (_, _) => hotKeys.Pressed -= OnHotKeyPressed;
+            _releases.Add(() => hotKeys.Pressed -= OnHotKeyPressed);
         }
 
-        Activated += (_, args) =>
-        {
-            _active = args.WindowActivationState != WindowActivationState.Deactivated;
-            // 侧栏选中块：在前台是强调色、在后台退成中性浅灰（mac controlActiveState）
-            UpdateNavSelection();
-            // 设置窗失去前台就不录了（PLAN-v23 H2，mac didResignKey）：XAML 的焦点不因窗口失活而丢，不停的话热键一直停着
-            if (!_active && _recordingAction is { } recording)
-            {
-                StopRecording(recording, null);
-            }
-
-            // 离开设置窗时才记「上次停在哪一页」（mac didResignKey → remember，不在换页时写）；最小化了就不留着切走的那一页
-            if (!_active && !IsClosed && _everShown)
-            {
-                RememberLastPage();
-                if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized })
-                {
-                    DropParked();
-                }
-            }
-
-            // 从 Windows 设置里改了麦克风权限、启动项回来：通用页那两行跟上（mac 窗口变成 key 时刷新）。
-            var systemChanged = _active && _currentPage == "general" && (_microphoneAllowed != MicrophoneAllowed() || _login != LoginState());
-            if (_active && (_stale || systemChanged) && _recordingAction is null)
-            {
-                BuildPage(_currentPage);
-            }
-
-            if (_active)
-            {
-                RecheckRadio();
-            }
-        };
-        Closed += (_, _) =>
-        {
-            IsClosed = true;
-            StopPageTimers();
-            _pickTimer?.Stop();
-            _later.Clear();
-            _laterTimer?.Stop();
-            DropParked();
-            PeekingCat.Active = null;
-            // R27：设置页的卡片 / 键帽 / 缩略图都是代码建的，关窗后放掉，别等下一次开才回收。
-            _content.Children.Clear();
-            _pinned.Children.Clear();
-            _sidebarRows.Children.Clear();
-            _sheetHost.Children.Clear();
-            Log.Info("settings.closed");
-            GC.Collect(2, GCCollectionMode.Optimized, blocking: false, compacting: false);
-        };
+        Activated += OnWindowActivated;
+        Closed += OnWindowClosed;
         // R34：设置窗反复开关每次 +5 MB。改成「关 = 隐藏」，再打开还是这一扇，不再重复分配 XAML 树（空闲两分钟后才真的关掉，见 Release）。
         AppWindow.Closing += (_, args) =>
         {
@@ -429,6 +381,80 @@ internal sealed partial class SettingsWindow : Window
             args.Cancel = true;
             HideInsteadOfClosing();
         };
+    }
+
+    /// <summary>
+    /// 真的关掉时要做的收尾（退订静态事件这类），OnWindowClosed 里挨个跑一遍。别写成 Closed += (_, _) => …：
+    /// 挂在窗口自己事件上、不摘掉的处理函数会让关掉的窗口放不掉。
+    /// </summary>
+    private readonly List<Action> _releases = new();
+
+    private void OnWindowActivated(object sender, Microsoft.UI.Xaml.WindowActivatedEventArgs args)
+    {
+        _active = args.WindowActivationState != WindowActivationState.Deactivated;
+        // 侧栏选中块：在前台是强调色、在后台退成中性浅灰（mac controlActiveState）
+        UpdateNavSelection();
+        // 设置窗失去前台就不录了（PLAN-v23 H2，mac didResignKey）：XAML 的焦点不因窗口失活而丢，不停的话热键一直停着
+        if (!_active && _recordingAction is { } recording)
+        {
+            StopRecording(recording, null);
+        }
+
+        // 离开设置窗时才记「上次停在哪一页」（mac didResignKey → remember，不在换页时写）；最小化了就不留着切走的那一页
+        if (!_active && !IsClosed && _everShown)
+        {
+            RememberLastPage();
+            if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized })
+            {
+                DropParked();
+            }
+        }
+
+        // 从 Windows 设置里改了麦克风权限、启动项回来：通用页那两行跟上（mac 窗口变成 key 时刷新）。
+        var systemChanged = _active && _currentPage == "general" && (_microphoneAllowed != MicrophoneAllowed() || _login != LoginState());
+        if (_active && (_stale || systemChanged) && _recordingAction is null)
+        {
+            BuildPage(_currentPage);
+        }
+
+        if (_active)
+        {
+            RecheckRadio();
+        }
+    }
+
+    private void OnWindowClosed(object sender, WindowEventArgs args)
+    {
+        IsClosed = true;
+        StopPageTimers();
+        _later.Clear();
+        DropParked();
+        foreach (var release in _releases)
+        {
+            release();
+        }
+
+        _releases.Clear();
+        // 计时器是系统的对象，Tick 里抓着这扇窗口，窗口又拿着它：停了还不够，要放手（下面同理）
+        foreach (var timer in new[] { _pickTimer, _laterTimer, _parkTimer, _detailTimer, _ringTimer, _updateTicker })
+        {
+            timer?.Stop();
+        }
+
+        (_pickTimer, _laterTimer, _parkTimer) = (null, null, null);
+        (_detailTimer, _ringTimer, _updateTicker) = (null, null, null);
+        // 挂在窗口自己的 Activated、Closed 上的必须摘掉：Window 是原生对象，处理函数抓着这扇窗口就成了 .NET 认不出的环，
+        // 关掉的窗口一扇都放不掉（2026-12-25 用空窗口逐项试出来的；开关 8 轮少占约 20 MB，量法看 KITTY_MEMORY_PROBE_CYCLES）
+        Activated -= OnWindowActivated;
+        Closed -= OnWindowClosed;
+        PeekingCat.Active = null;
+        // R27：设置页的卡片 / 键帽 / 缩略图都是代码建的，关窗后放掉，别等下一次开才回收。
+        _content.Children.Clear();
+        _pinned.Children.Clear();
+        _sidebarRows.Children.Clear();
+        _sheetHost.Children.Clear();
+        Log.Info("settings.closed");
+        GC.Collect(2, GCCollectionMode.Optimized, blocking: false, compacting: false);
     }
 
     /// <summary>空闲回收时真的关掉（PLAN-v26 G2，同 mac 0.10.3 5bccbef1）：Closing 不再拦，Closed 里放掉整棵页面，ShellRuntime 丢掉引用。</summary>

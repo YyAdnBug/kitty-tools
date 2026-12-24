@@ -75,7 +75,7 @@ internal sealed partial class SettingsWindow
         }
 
         ScriptLibrary.Changed += Changed;
-        Closed += (_, _) => ScriptLibrary.Changed -= Changed;
+        _releases.Add(() => ScriptLibrary.Changed -= Changed);
     }
 
     private void BuildLauncherScripts()

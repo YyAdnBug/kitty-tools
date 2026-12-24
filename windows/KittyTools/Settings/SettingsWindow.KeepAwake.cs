@@ -59,7 +59,7 @@ internal sealed partial class SettingsWindow
                 }
             });
             KeepAwakeHost.Changed += Changed;
-            Closed += (_, _) => KeepAwakeHost.Changed -= Changed;
+            _releases.Add(() => KeepAwakeHost.Changed -= Changed);
         }
 
         // 「屏幕」自己一组（mac KeepAwakeTab）

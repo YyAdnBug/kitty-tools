@@ -67,7 +67,7 @@ internal sealed partial class SettingsWindow
                 }
             });
             ExplorerMenuHost.Changed += Changed;
-            Closed += (_, _) => ExplorerMenuHost.Changed -= Changed;
+            _releases.Add(() => ExplorerMenuHost.Changed -= Changed);
         }
 
         var settings = SettingsService.Current;

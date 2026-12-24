@@ -1219,15 +1219,18 @@ internal sealed class ShellRuntime
         {
             var window = new SettingsWindow();
             // 用户点 × 关掉时也放掉引用（REVIEW R27：之前要等下次打开设置才放，整棵页面一直占着），两分钟后空闲回收。
-            window.Closed += (_, _) =>
+            void OnClosed(object sender, WindowEventArgs args)
             {
+                window.Closed -= OnClosed;
                 if (ReferenceEquals(_settingsWindow, window))
                 {
                     _settingsWindow = null;
                 }
 
                 IdleReclaimer.Schedule();
-            };
+            }
+
+            window.Closed += OnClosed;
             _settingsWindow = window;
         }
 

@@ -40,6 +40,15 @@ internal static class MemoryProbe
             await Task.Delay(IdleSeconds * 1000);
             Report("tray-only");
 
+            // 手测 3829（2026-12-25 Windows 核验时加的）：KITTY_MEMORY_PROBE_CYCLES=N 把「打开设置、每页看一眼、关掉、空闲回收」走 N 遍，
+            // 每遍强制回收后量一次，并数关掉的那几扇还活着几扇；KITTY_MEMORY_PROBE_PAGES=general,about 只看这几页（找是哪一页拿着）
+            if (int.TryParse(Environment.GetEnvironmentVariable("KITTY_MEMORY_PROBE_CYCLES"), out var cycles) && cycles > 0)
+            {
+                await ProbeSettingsCyclesAsync(Math.Min(cycles, 20));
+                Log.Info("memprobe.end");
+                return;
+            }
+
             // PLAN-v26 G2：KITTY_MEMORY_PROBE_SETTINGS=1 只量设置窗——各页都看一遍、关掉，过了空闲回收（两分钟）再量，跑完就停
             if (Environment.GetEnvironmentVariable("KITTY_MEMORY_PROBE_SETTINGS") == "1")
             {
@@ -189,6 +198,44 @@ internal static class MemoryProbe
         {
             Log.Error("memprobe.failed", ex);
             Cleanup();
+        }
+    }
+
+    private static async Task ProbeSettingsCyclesAsync(int cycles)
+    {
+        var pages = Environment.GetEnvironmentVariable("KITTY_MEMORY_PROBE_PAGES") is { Length: > 0 } list
+            ? list.Split(',')
+            : new[] { "general", "hotkeys", "clipboard", "translate", "launcher", "screenshot", "record", "plugins", "about" };
+        var windows = new List<WeakReference>();
+        for (var cycle = 1; cycle <= cycles; cycle++)
+        {
+            foreach (var page in pages)
+            {
+                ShellRuntime.Instance?.ShowSettings(welcome: false, page);
+                await Task.Delay(600);
+            }
+
+            Remember(windows);
+            ShellRuntime.Instance?.CloseSettings();
+            await Task.Delay((IdleReclaimer.DelaySeconds + 2) * 1000);
+            for (var pass = 0; pass < 3; pass++)
+            {
+                GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+                GC.WaitForPendingFinalizers();
+                await Task.Delay(500);
+            }
+
+            Report($"settings-cycle-{cycle}");
+            Log.Info($"memprobe.settings-windows closed={cycle} alive={windows.Count(window => window.IsAlive)}");
+        }
+
+        // 单独一个方法：不让这里的局部变量把窗口留到下一次 await
+        static void Remember(List<WeakReference> windows)
+        {
+            if (ShellRuntime.Instance?.SettingsWindowForProbe is { } window)
+            {
+                windows.Add(new WeakReference(window));
+            }
         }
     }
 

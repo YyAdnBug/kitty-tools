@@ -64,7 +64,8 @@ internal sealed class PeekingCat
     private readonly Image _rimHead;
     private readonly Image _rimPaws;
     private readonly DispatcherQueue _queue;
-    private readonly DispatcherQueueTimer _blink;
+    /// <summary>眨眼的计时，在界面上时才有：它是系统的对象，Tick 里抓着这只猫，一直拿着的话猫和它那几层图都放不掉。</summary>
+    private DispatcherQueueTimer? _blink;
     /// <summary>排着的「晚一拍再做」：留着引用直到走完，免得半路被回收</summary>
     private readonly HashSet<DispatcherQueueTimer> _later = new();
     /// <summary>第一次进树了（锚点设好、探过头了）</summary>
@@ -109,12 +110,13 @@ internal sealed class PeekingCat
         ApplyRim();
 
         _queue = DispatcherQueue.GetForCurrentThread();
-        _blink = _queue.CreateTimer();
-        _blink.IsRepeating = false;
-        _blink.Tick += (_, _) => Safely(BlinkTick);
         // 卸载时停眨眼的计时；窗口在后台、藏着、锁屏时计时照排、到点不眨（Animates）。
         root.Loaded += (_, _) => Safely(OnLoaded);
-        root.Unloaded += (_, _) => _blink.Stop();
+        root.Unloaded += (_, _) =>
+        {
+            _blink?.Stop();
+            _blink = null;
+        };
         root.ActualThemeChanged += (_, _) => ApplyRim();
         root.Tapped += (_, _) => Safely(Poke);
     }
@@ -325,6 +327,13 @@ internal sealed class PeekingCat
         if (Motion.Reduced)
         {
             return;
+        }
+
+        if (_blink is null)
+        {
+            _blink = _queue.CreateTimer();
+            _blink.IsRepeating = false;
+            _blink.Tick += (_, _) => Safely(BlinkTick);
         }
 
         _blink.Interval = TimeSpan.FromMilliseconds(Random.Shared.Next(2800, 5501));

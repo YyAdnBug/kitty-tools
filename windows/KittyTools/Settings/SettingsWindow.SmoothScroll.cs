@@ -33,11 +33,11 @@ internal sealed partial class SettingsWindow
             void Changed() => DispatcherQueue.TryEnqueue(RebuildSmoothScrollIfShowing);
             SmoothScrollHost.Changed += Changed;
             Brightness.Probed += RebuildSmoothScrollIfShowing;
-            Closed += (_, _) =>
+            _releases.Add(() =>
             {
                 SmoothScrollHost.Changed -= Changed;
                 Brightness.Probed -= RebuildSmoothScrollIfShowing;
-            };
+            });
         }
 
         // 滚动
