@@ -423,7 +423,7 @@ internal sealed partial class ClipRowView : Grid
         return icon;
     }
 
-    private static Brush Tertiary() => Theme.Brush("Kitty.Text.Tertiary", Color.FromArgb(140, 0, 0, 0));
+    private static Brush Tertiary() => Theme.TertiaryText();
 
     /// <summary>路径的最后一段；盘根（D:\）没有最后一段，用整条路径。</summary>
     internal static string FileName(string path) => System.IO.Path.GetFileName(path.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : path;
@@ -793,7 +793,7 @@ internal static class ClipHeaderView
             Text = $"{day} · {count}",
             FontSize = Theme.FontSize("Kitty.FontSize.GroupHeader"),
             FontWeight = FontWeights.SemiBold,
-            Foreground = Theme.Brush("Kitty.Text.Tertiary", Color.FromArgb(140, 0, 0, 0)),
+            Foreground = Theme.TertiaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         };
         grid.Children.Add(label);
@@ -853,7 +853,7 @@ internal static class ClipHeaderView
             Margin = new Thickness(0, 2, 0, 2),
             RadiusX = ClipListLayout.HighlightRadius,
             RadiusY = ClipListLayout.HighlightRadius,
-            Stroke = Theme.Brush("Kitty.Text.Tertiary", Color.FromArgb(140, 0, 0, 0)),
+            Stroke = Theme.TertiaryText(),
             StrokeThickness = 1,
             StrokeDashArray = new DoubleCollection { 4, 3 },
         });
@@ -880,7 +880,7 @@ internal static class ClipHeaderView
         {
             Text = T("支持 {date} {time} {clipboard} {cursor} 等"),
             FontSize = 12,
-            Foreground = Theme.Brush("Kitty.Text.Tertiary", Color.FromArgb(140, 0, 0, 0)),
+            Foreground = Theme.TertiaryText(),
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = TextWrapping.NoWrap,
         }, 2);

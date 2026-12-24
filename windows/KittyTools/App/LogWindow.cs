@@ -2,7 +2,7 @@
 // （外壳同截图历史窗口）。读 logs\ 里的 kitty-*.log：顶上选哪一天、哪个功能、只看问题、搜索；中间一行一条（时刻、功能、话），不对劲的标橙、
 // 没做成的标红；看的是最新那天时每秒接着读新写的（新的一行出现在最底下，没选中东西时跟着滚到底）；选中几行点「拷贝」或 Ctrl+C 拷走
 // （同时记进剪贴板历史）；底下「在资源管理器中显示」「导出诊断包…」。怎么读、怎么筛是 Core LogView（纯函数，单测 LogLineTests）。
-// 列表是系统的 ListView：条目就是那一行原样的字，只有露出来的行才画成三列（ContainerContentChanging）。
+// 列表是系统的 ListView：条目就是那一行原样的字，只有露出来的行才画成三列（ContainerContentChanging 里往行模板 Kitty.LogRow 的空 Grid 填）。
 using System.Globalization;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -108,6 +108,7 @@ internal sealed class LogWindow : Window
 
         _list = new ListView { SelectionMode = ListViewSelectionMode.Extended, Padding = new Thickness(0, 4, 0, 4) };
         _list.Resources["ListViewItemSelectionIndicatorVisualEnabled"] = false;
+        _list.ItemTemplate = Theme.Template("Kitty.LogRow");
         AutomationProperties.SetName(_list, T("日志"));
         _list.ContainerContentChanging += OnContainerContentChanging;
         _list.SelectionChanged += (_, _) => OnSelectionChanged();
@@ -390,10 +391,14 @@ internal sealed class LogWindow : Window
         }
     }
 
-    /// <summary>露出来的那一行才画：条目是原样的字，拆成时刻、功能、话三列。</summary>
+    /// <summary>
+    /// 露出来的那一行才画：条目是原样的字，拆成时刻、功能、话三列，填进行模板的根（回收来的行里已经有三块字，只换字）。
+    /// 不能写 ItemContainer.Content = 三列：容器里挂着的仍是系统给字符串的那块默认字，Handled 之后它是空的，整张列表一片空白。
+    /// </summary>
     private static void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
-        if (args.InRecycleQueue || args.Item is not string text || LogLine.Parse(text) is not { } line)
+        if (args.InRecycleQueue || args.Item is not string text || LogLine.Parse(text) is not { } line ||
+            args.ItemContainer.ContentTemplateRoot is not Grid row)
         {
             return;
         }
@@ -402,9 +407,8 @@ internal sealed class LogWindow : Window
         cell.MinHeight = 0;
         cell.Padding = new Thickness(12, 3, 12, 3);
         cell.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        var row = Row(line);
+        Fill(row, line);
         Message(row).IsTextSelectionEnabled = args.ItemIndex == OnlySelected(sender);
-        cell.Content = row;
         var level = line.Level switch
         {
             LogLevel.Warn => T("警告") + " ",
@@ -416,46 +420,48 @@ internal sealed class LogWindow : Window
     }
 
     /// <summary>一行：时刻（只要时分秒毫秒，日子在顶上）、功能、话；不对劲的橙、没做成的红（报错的语义色，不是危险色）。</summary>
-    private static Grid Row(LogLine line)
+    private static void Fill(Grid row, LogLine line)
     {
-        var row = new Grid { ColumnSpacing = 10 };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(76) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.Children.Add(new TextBlock
+        if (row.Children.Count == 0)
         {
-            Text = line.Clock,
-            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-            FontSize = 11,
-            Foreground = Theme.SecondaryText(),
-        });
-        var area = new TextBlock
-        {
-            Text = LogAreas.Title(line.Area),
-            FontSize = 12,
-            Foreground = Theme.SecondaryText(),
-            TextTrimming = TextTrimming.CharacterEllipsis,
-        };
-        Grid.SetColumn(area, 1);
-        row.Children.Add(area);
-        var message = new TextBlock
-        {
-            Text = line.Message,
-            FontSize = 13,
-            Foreground = line.Level switch
+            row.ColumnSpacing = 10;
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(76) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.Children.Add(new TextBlock
             {
-                LogLevel.Warn => Theme.Caution(),
-                LogLevel.Error => Theme.Critical(),
-                _ => Theme.PrimaryText(),
-            },
-            TextWrapping = TextWrapping.Wrap,
+                FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+                FontSize = 11,
+                Foreground = Theme.SecondaryText(),
+                Margin = new Thickness(0, 3, 0, 0), // 三列字号不同，往下让到同一条基线上（mac firstTextBaseline）
+            });
+            var area = new TextBlock
+            {
+                FontSize = 12,
+                Foreground = Theme.SecondaryText(),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 1, 0, 0),
+            };
+            Grid.SetColumn(area, 1);
+            row.Children.Add(area);
+            var words = new TextBlock { FontSize = 13, TextWrapping = TextWrapping.Wrap };
+            Grid.SetColumn(words, 2);
+            row.Children.Add(words);
+        }
+
+        ((TextBlock)row.Children[0]).Text = line.Clock;
+        ((TextBlock)row.Children[1]).Text = LogAreas.Title(line.Area);
+        var message = Message(row);
+        message.Text = line.Message;
+        message.Foreground = line.Level switch
+        {
+            LogLevel.Warn => Theme.Caution(),
+            LogLevel.Error => Theme.Critical(),
+            _ => Theme.PrimaryText(),
         };
-        Grid.SetColumn(message, 2);
-        row.Children.Add(message);
-        return row;
     }
 
-    /// <summary>Row 画的一行里的那句话。</summary>
+    /// <summary>Fill 填的一行里的那句话。</summary>
     private static TextBlock Message(Grid row) => (TextBlock)row.Children[2];
 
     /// <summary>只选中了一行时是第几行；没选、选了几行是 -1。</summary>
@@ -476,7 +482,7 @@ internal sealed class LogWindow : Window
         var only = OnlySelected(_list);
         foreach (var cell in panel.Children.OfType<ListViewItem>())
         {
-            if (cell.Content is Grid row)
+            if (cell.ContentTemplateRoot is Grid { Children.Count: 3 } row)
             {
                 Message(row).IsTextSelectionEnabled = _list.IndexFromContainer(cell) == only;
             }

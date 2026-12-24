@@ -425,6 +425,22 @@ internal static class Theme
         };
     }
 
+    /// <summary>从 Styles.xaml 取行模板；包装类型的坑同 Style。</summary>
+    public static DataTemplate? Template(string key)
+    {
+        if (Application.Current?.Resources.TryGetValue(key, out var value) != true)
+        {
+            return null;
+        }
+
+        return value switch
+        {
+            DataTemplate template => template,
+            WinRT.IWinRTObject native => DataTemplate.FromAbi(native.NativeObject.ThisPtr),
+            _ => null,
+        };
+    }
+
     /// <summary>Debug 自检：三套主题各取一次卡片底色，颜色要不一样（R15）。</summary>
     public static void VerifyThemeResources()
     {

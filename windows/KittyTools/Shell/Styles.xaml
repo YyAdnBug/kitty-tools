@@ -181,4 +181,9 @@
         <Setter Property="Padding" Value="10,7" />
         <Setter Property="UseSystemFocusVisuals" Value="False" />
     </Style>
+
+    <!-- 日志窗口的一行（PLAN-v58）：根是空的，三列由 LogWindow.Fill 填。 -->
+    <DataTemplate x:Key="Kitty.LogRow">
+        <Grid />
+    </DataTemplate>
 </ResourceDictionary>

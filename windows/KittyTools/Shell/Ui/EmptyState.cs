@@ -47,7 +47,7 @@ internal static class EmptyState
             });
         }
 
-        AutomationProperties.SetName(panel, $"{title}，{detail}");
+        AutomationProperties.SetName(panel, string.IsNullOrWhiteSpace(detail) ? title : $"{title}，{detail}");
         return panel;
     }
 }

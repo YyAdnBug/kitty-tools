@@ -531,9 +531,11 @@ internal static class ClipLensView
         var fontSize = Theme.FontSize("Kitty.FontSize.Meta");
         grid.Children.Add(new TextBlock
         {
-            Text = hasSource ? MetaText(entry, form) + " · " : MetaText(entry, form),
+            Text = hasSource ? MetaText(entry, form) + " ·" : MetaText(entry, form),
             FontSize = fontSize,
             Foreground = Theme.SecondaryText(),
+            // 末尾的空格 TextBlock 不算宽，用边距让出来
+            Margin = new Thickness(0, 0, hasSource ? 4 : 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
         });
         if (hasSource)
@@ -770,7 +772,7 @@ internal sealed partial class ClipLinkLens : Grid
             Text = uri.ToString(),
             FontFamily = new FontFamily("Cascadia Mono, Consolas"),
             FontSize = shelf ? 12 : 11,
-            Foreground = Theme.Brush("Kitty.Text.Tertiary", Color.FromArgb(140, 0, 0, 0)),
+            Foreground = Theme.TertiaryText(),
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = style == LinkCardStyle.Large ? TextWrapping.Wrap : TextWrapping.NoWrap,
             MaxLines = style == LinkCardStyle.Large ? 2 : 1,

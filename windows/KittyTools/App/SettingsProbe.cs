@@ -142,7 +142,7 @@ internal static class SettingsProbe
         foreach (var (query, expected, why) in new[]
                  {
                      ("录", "record", "页名里有「录」的录制（通用、快捷键也对上）"),
-                     ("唤醒", "general", "没添加的插件的词算通用页"),
+                     ("唤醒", "plugins", "没添加的插件的词算插件页，那里有它一行"),
                      ("打开主界面", "hotkeys", "快捷键页带全部动作名"),
                      ("引导", "about", "关于页有「欢迎」「引导」"),
                      ("快捷键", "hotkeys", "页名等于搜的字"),

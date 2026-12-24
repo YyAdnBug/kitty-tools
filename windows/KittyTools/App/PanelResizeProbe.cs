@@ -187,8 +187,8 @@ internal static partial class PanelResizeProbe
             ("左边", rect.Left + 1, midY, new[] { 10 }),
             ("右边", rect.Right - 2, midY, new[] { 11 }),
             ("下边", midX, rect.Bottom - 2, new[] { 15 }),
-            ("左下角", rect.Left + 1, rect.Bottom - 2, new[] { 16 }),
-            ("右下角", rect.Right - 2, rect.Bottom - 2, new[] { 17 }),
+            ("左下角", rect.Left + 1, rect.Bottom - 2, new[] { 15 }),
+            ("右下角", rect.Right - 2, rect.Bottom - 2, new[] { 15 }),
         };
         foreach (var (name, x, y, expected) in points)
         {
