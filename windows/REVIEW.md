@@ -38,12 +38,13 @@
    - `LogContentTests`（日志不记内容）和 `L10nTests` 是这一轮最容易断的两套：前者要给说不准的参数写「日志可记」的注释，后者漏一条英文就报。
    - `NativeMethods.txt` 加了不少（DWM 缩略图、低级钩子、监视器、相机）：缺哪个补哪个。
 3. **逐块核**：每块照它 PLAN 的 §3 交接（R 号）和「先核对」，再走手测。顺序：**settings**（各块的行都挂在它上面）→ **log**（之后哪里不对先看日志）→ clip → launch → shot → upload → camera → island → input → windows → calm。
+   最后走 HANDTEST 末尾「合并后复查补的」4130–4183：六份独立复查改出来的，和前面条目说法不一样的以这一节为准。
 4. **上机才定得了的**（代码里写了两种结果各怎么办，看完照实改）：
    - 讲述人 / NVDA 开着时 Ctrl+Alt+方向键归谁（窗口布局让不让，PLAN-v55 §2 第 8 条）。
    - 样式托盘、截图工具栏收起时 mac 先淡出 0.10 秒再没，这边是一下子没了：窗口里十来处拿 `_toolbar.Visibility`、`_styleTray.Visibility` 当「露着没有」用，编得了再改（`SelectionOverlayWindow.cs` 的 `UpdateStyleTray`、`SelectionOverlayWindow.Chrome.cs` 收工具栏的两处）。
    - 0.6.0 的火山引擎、腾讯云是不是一直报签名不对（手测 3556）、0.6.0 的对话框按 Enter 会不会顺带粘出去（3515）、关掉设置窗后内存放不放（3829）：是的话各往 `changelog.json` 加一条，原文在 PLAN-v49 / v48 / v53 的 §5。
 5. 最后整体过一遍：英文界面、高对比度、两块缩放不同的屏、讲述人、「动画效果」关掉；`--ui-snapshots` 中英浅深各一套，和 mac 的截图并排看，推 `windows-shots` 的 `0.7.0-v48/` … `0.7.0-v58/`。
-6. 版本 0.7.0、`changelog.json`（101 条，中英，每条带 `scope`、`scopeEn`）、`WhatsNew`（两个窗口插件）都写好了；**不发布**（发不发用户定）。发的时候照旧 `--latest=false`，发完请用户在 Mac 上搬到 GitCode。
+6. 版本 0.7.0、`changelog.json`（102 条，中英，每条带 `scope`、`scopeEn`）、`WhatsNew`（两个窗口插件）都写好了；**不发布**（发不发用户定）。发的时候照旧 `--latest=false`，发完请用户在 Mac 上搬到 GitCode。
 
 ## 只冻结鼠标所在的屏幕（2026-12-20，审查方，0.6.0 发布之后）
 

@@ -694,6 +694,13 @@
         },
         {
           "type": "fix",
+          "scope": "设置",
+          "scopeEn": "Settings",
+          "text": "导入设置时密码输错，停在原地让你重输，什么都还没改；以前是设置、快捷键换掉了才说没成功。导入后会清掉一部分历史、减弱隐私保护的，也先逐条写明",
+          "textEn": "If you mistype the password when importing settings, you can try again before anything changes; previously settings and shortcuts were already replaced. Anything that would clear history or weaken privacy is also spelled out first"
+        },
+        {
+          "type": "fix",
           "scope": "更新",
           "scopeEn": "Updates",
           "text": "检查更新时一个下载站还停在旧版本，不再直接说已是最新：先回的那个站之后再等另一个站一会儿，取版本号大的",
