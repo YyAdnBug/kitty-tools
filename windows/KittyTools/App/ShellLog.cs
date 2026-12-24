@@ -44,6 +44,7 @@ internal static class ShellLog
         new("NotesDeckDisplay", s => SettingValue.Of(s.NotesDeckDisplay)),
         new("KeepAwakeSchedule", s => SettingValue.Of(s.KeepAwakeSchedule ?? string.Empty)),
         new("KeepAwakeApps", s => SettingValue.Of(s.KeepAwakeApps)),
+        new("MouseButtonBindings", s => SettingValue.Of(s.MouseButtonBindings)),
         new("SmoothScrollReverseVertical", s => SettingValue.Of(s.SmoothScrollReverseVertical)),
         new("SmoothScrollReverseHorizontal", s => SettingValue.Of(s.SmoothScrollReverseHorizontal)),
         new("SmoothScrollEdgeLeft", s => SettingValue.Of(s.SmoothScrollEdgeLeft)),

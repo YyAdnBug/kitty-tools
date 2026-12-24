@@ -223,6 +223,8 @@ internal sealed class ShellRuntime
         RegisterHotKeys();
         // 按应用停用快捷键（PLAN-v17）：前台一变按名单注销 / 注册
         HotKeyBlocker.Start();
+        // 鼠标中键、侧键当快捷键（PLAN-v56）：设了才接
+        MouseButtonsHost.Apply();
         SettingsService.Changed += OnSettingsChanged;
         var dispatcher = DispatcherQueue.GetForCurrentThread();
         UpdateService.Initialize(dispatcher!);
@@ -1561,6 +1563,8 @@ internal sealed class ShellRuntime
         // 睡眠关蓝牙、平滑滚动（插件，PLAN-v31）：添加了才跑，移除了停（没变不动）
         BluetoothSnoozeHost.Apply();
         SmoothScrollHost.Apply();
+        // 鼠标按键（PLAN-v56）：设的动作所在的功能关了就不接那一颗
+        MouseButtonsHost.Apply();
         // App 快捷键（插件，PLAN-v32）
         if (Features.IsOn(Feature.AppShortcuts))
         {
@@ -2134,9 +2138,10 @@ internal sealed class ShellRuntime
             HotKeyBlocker.Refresh();
         }
 
-        // 保持唤醒的定时、屏幕熄不熄改了：当场重算（定时被改了引起的进出不说，KeepAwakeHost 自己认）
+        // 保持唤醒的定时、屏幕熄不熄、自动停（PLAN-v56）改了：当场重算（定时被改了引起的进出不说，KeepAwakeHost 自己认）
         var awake = SettingsService.Current.KeepAwakeSchedule + "|" + SettingsService.Current.KeepAwakeDisplay + "|" +
-                    string.Join(",", SettingsService.Current.KeepAwakeApps);
+                    SettingsService.Current.KeepAwakeStopOnLock + "|" + SettingsService.Current.KeepAwakeStopOnLowBattery + "|" +
+                    SettingsService.Current.KeepAwakeBatteryThreshold + "|" + string.Join(",", SettingsService.Current.KeepAwakeApps);
         if (awake != _awakeSignature)
         {
             _awakeSignature = awake;
@@ -2145,6 +2150,8 @@ internal sealed class ShellRuntime
 
         // App 快捷键「按住一个键叫出来」开关：该听键盘就订、不该听就退订（PLAN-v32）
         AppShortcutsHost.Apply();
+        // 鼠标按键（PLAN-v56）：设的键、停用名单变了跟上
+        MouseButtonsHost.Apply();
 
         if (_autoCheck != SettingsService.Current.AutoCheckUpdates)
         {

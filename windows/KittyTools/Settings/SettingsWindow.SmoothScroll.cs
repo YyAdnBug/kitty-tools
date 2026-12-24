@@ -1,9 +1,12 @@
 // 设置 › 平滑滚动（插件，PLAN-v31，照 mac Settings/SmoothScrollTab.swift）。从 设置 › 插件 推进来；顶上没有「启用」，页底「关于这个插件」（AddPluginAbout）。
-// 四组：「滚动」——平滑程度（轻 ↔ 重）、滚动距离（近 ↔ 远，旁边写百分比）、两条滑块的「恢复默认」；
+// 五组（PLAN-v56 照 mac 0.12.0 补齐）：「滚动」——平滑程度（轻 ↔ 重，小字写拨一格约滑几秒、跟着滑块变）、滚动距离（近 ↔ 远，旁边写百分比）、
+//   快速拨时滚得更远、左右滚动也平滑、两条滑块的「恢复默认」；
+// 「修饰键」——按住 Alt / Win 时各选原样、滚快、滚慢（mac 的 ⌥ / ⌃）；ⓘ 说 Shift、Ctrl 固定；
 // 「方向」——鼠标上下 / 左右反向（只反鼠标，触控板不变）；
+// 「鼠标按键 ›」——一行指到 快捷键 › 鼠标按键（.MouseButtons.cs；中键、侧键设动作不归这个插件）；
 // 「屏幕边上的滚轮」——四条边各一个下拉（关 / 亮度 / 音量；这台电脑一块能调亮度的屏都没有时没有「亮度」）；
 // 「在这些程序里停用」——同剪贴板「不记录这些应用里的复制」那张名单（exe 名）；停用 = 不平滑、反向照旧（PLAN-v45 R245，mac issue #89），
-//   两处 ⓘ 都这么写。
+//   按指针下面那扇窗口的程序算，两处 ⓘ 都这么写。
 // mac 的「权限」一组（辅助功能）Windows 没有：低级鼠标钩子不要授权；钩子装不上、别的改滚轮的工具开着时页底一行橙字（mac 在「权限」组的页脚）。
 // 行为在 SmoothScroll/。
 using KittyTools.Core;
@@ -22,9 +25,6 @@ internal sealed partial class SettingsWindow
     {
         SetPluginBack();
         AddHeader(PageHeader("smoothScroll"));
-        // 演示舞台（mac 0.11.0 SmoothScrollDemo）：钉在页头下面，打开先演一遍（滚动，再演设了的几条边），
-        // 停在相关的行上一直演那一段，改了演一遍
-        var demo = AddDemo(SettingsDemo.SmoothScroll());
         var settings = SettingsService.Current;
         if (!_smoothScrollHooked)
         {
@@ -36,7 +36,7 @@ internal sealed partial class SettingsWindow
 
         // 滚动
         _content.Children.Add(SettingsUi.Section(T("滚动"), null,
-            T("平滑只管一格一格的鼠标滚轮；精确式触控板、带高分辨率滚轮的鼠标本来就滑着滚，这两项不管它们。按住 Alt 滚动时不平滑；按住 Shift 照样平滑，左右滚由程序自己做（浏览器、Office、资源管理器都认）；按着 Ctrl 时交给程序（缩放这类）。滑着的时候点一下鼠标就停下。")));
+            T("平滑只管鼠标的滚轮，一格一格的和高分辨率的都算；精确式触控板本来就滑着滚，照系统的。按住修饰键时做什么在「修饰键」里。滑着的时候点一下鼠标就停下。")));
         // 两条滑块拖过就拖不回原来那一格（mac 2f28573d）：「滚动」组下面右边「恢复默认」只管这两条（mac ResetDefaultsButton、
         // SmoothScrollTab.resetKeys）：一个都没改过时灰着、拖了当场亮；点了不先问，底部提示「已恢复默认」带「撤销」
         var defaults = new ScrollSettings();
@@ -48,7 +48,6 @@ internal sealed partial class SettingsWindow
         {
             settings.SmoothScrollStrength = value;
             SettingsService.Save();
-            demo.Changed("scroll");
             Recheck();
             if (strengthCard is not null)
             {
@@ -57,22 +56,31 @@ internal sealed partial class SettingsWindow
         });
         strengthCard = SettingsUi.Card(T("平滑程度"), StrengthHint(settings.SmoothScrollStrength), strengthRow);
         _content.Children.Add(Anchor("smoothScroll.strength", strengthCard));
-        DemoHover(strengthCard, demo, "scroll");
         var speedRow = SmoothSlider(T("滚动距离"), ScrollSettings.MinSpeed, ScrollSettings.MaxSpeed, 10,
             Math.Clamp(settings.SmoothScrollSpeed, ScrollSettings.MinSpeed, ScrollSettings.MaxSpeed), T("近"), T("远"), value => value + "%", value =>
             {
                 settings.SmoothScrollSpeed = value;
                 SettingsService.Save();
-                demo.Changed("scroll");
                 Recheck();
             });
         var speedCard = SettingsUi.Card(T("滚动距离"), T("拨一格滚多远；跟着 设置 › 蓝牙和其他设备 › 鼠标 里「一次滚动多少行」一起变"), speedRow);
         _content.Children.Add(Anchor("smoothScroll.distance", speedCard));
-        DemoHover(speedCard, demo, "scroll");
+        Anchor("smoothScroll.acceleration", AddToggle(T("快速拨时滚得更远"), T("有的鼠标拨快了一下发好几格，照着滚；关掉后一下只滚一格"),
+            settings.SmoothScrollAccelerates, isOn =>
+            {
+                settings.SmoothScrollAccelerates = isOn;
+                SettingsService.Save();
+            }));
+        Anchor("smoothScroll.horizontal", AddToggle(T("左右滚动也平滑"), T("横着的滚轮、按住 Shift 拨的；关掉后左右照系统原样，反向照旧"),
+            settings.SmoothScrollHorizontal, isOn =>
+            {
+                settings.SmoothScrollHorizontal = isOn;
+                SettingsService.Save();
+            }));
         var strengthSlider = strengthRow.Children.OfType<Slider>().First();
         var speedSlider = speedRow.Children.OfType<Slider>().First();
 
-        // 写进设置；这一页还开着时滑块跟上（滑块自己的 ValueChanged 照常存、改说明、演一遍「滚动」那段——不整页重建再从头演）
+        // 写进设置；这一页还开着时滑块跟上（滑块自己的 ValueChanged 照常存、改说明，不整页重建）
         void Put(int strength, int speed)
         {
             settings.SmoothScrollStrength = strength;
@@ -114,15 +122,20 @@ internal sealed partial class SettingsWindow
         Recheck();
         _content.Children.Add(reset);
 
+        // 修饰键：mac 的 ⌥ / ⌃ 换成 Alt / Win（设置的键名照 mac）；Ctrl + 滚轮在 Windows 上是缩放，和 mac 的 ⌘ 一样固定交给程序
+        _content.Children.Add(SettingsUi.Section(T("修饰键"), null,
+            T("按住修饰键拨滚轮时：Shift 照样平滑，左右滚由程序自己做（浏览器、Office、资源管理器都认）；Ctrl 交给程序（缩放这类）。这两个不能改。")));
+        Anchor("smoothScroll.optionKey", AddWheelModifier(T("按住 Alt 时"), settings.SmoothScrollOptionAction, value => settings.SmoothScrollOptionAction = value));
+        Anchor("smoothScroll.controlKey", AddWheelModifier(T("按住 Win 时"), settings.SmoothScrollControlAction, value => settings.SmoothScrollControlAction = value));
+
         // 方向
-        _content.Children.Add(SettingsUi.Section(T("方向"), null, T("反向只管这台电脑接的鼠标，不跟着同步；下面停用的程序里照样反向。")));
-        DemoHover(Anchor("smoothScroll.reverseVertical", AddToggle(T("鼠标上下反向"), T("打开后鼠标往下拨，页面往下翻的方向反过来；触控板不变"),
+        _content.Children.Add(SettingsUi.Section(T("方向"), null, T("反向只管这台电脑接的鼠标，不跟着同步；下面停用的程序里照样反向。新一点的 Windows 11 在 设置 › 蓝牙和其他设备 › 鼠标 里也能改滚动方向：两边都反过来，就等于没反。")));
+        Anchor("smoothScroll.reverseVertical", AddToggle(T("鼠标上下反向"), T("打开后滚轮的方向反过来：往下拨，页面往上走；触控板不变"),
             settings.SmoothScrollReverseVertical, isOn =>
             {
                 settings.SmoothScrollReverseVertical = isOn;
                 SettingsService.Save();
-                demo.Changed("scroll");
-            })), demo, "scroll");
+            }));
         Anchor("smoothScroll.reverseHorizontal", AddToggle(T("鼠标左右反向"), T("横向的滚轮（左右拨）；按住 Shift 拨的还是上下那个滚轮，跟着上面那一项"),
             settings.SmoothScrollReverseHorizontal, isOn =>
             {
@@ -130,9 +143,12 @@ internal sealed partial class SettingsWindow
                 SettingsService.Save();
             }));
 
+        // 中键、侧键设动作在快捷键页（可发现性，mac 2026-12-18）
+        AddMouseButtonsRow();
+
         // 屏幕边上的滚轮
         _content.Children.Add(Anchor("smoothScroll.edges", (FrameworkElement)SettingsUi.Section(T("屏幕边上的滚轮"), null,
-            T("鼠标指针顶在屏幕的某条边上时拨滚轮，一格调一档亮度或音量，往前拨是调高。几块屏时只认外沿，两块屏相接的那一段照常滚。只管一格一格的鼠标滚轮：按着 Ctrl、Alt、Shift 时、在下面停用的程序里照常滚。音量出系统的音量浮窗；亮度调指针下那块屏（笔记本自己的屏，或在显示器菜单里打开了 DDC/CI 的外接屏），调完在底部提示上写百分比。"))));
+            T("鼠标指针顶在屏幕的某条边上时拨滚轮，一格调一档亮度或音量，往前拨是调高。几块屏时只认外沿，两块屏相接的那一段照常滚。只管一格一格的鼠标滚轮：按着 Ctrl、Alt、Shift、Win 时、在下面停用的程序里照常滚。音量出系统的音量浮窗；亮度调指针下那块屏（笔记本自己的屏，或在显示器菜单里打开了 DDC/CI 的外接屏），调完出一条提示写百分比。"))));
         var effects = new List<EdgeEffect> { EdgeEffect.Off };
         if (Brightness.Supported != false)
         {
@@ -150,20 +166,11 @@ internal sealed partial class SettingsWindow
         {
             var current = SmoothScrollHost.Effect(edge);
             var side = edge;
-            var scene = "edge:" + side switch
-            {
-                ScreenEdge.Left => "left",
-                ScreenEdge.Right => "right",
-                ScreenEdge.Top => "top",
-                _ => "bottom",
-            };
             var edgeCard = AddCombo(title, string.Empty, names, Math.Max(0, effects.IndexOf(current)), index =>
             {
                 SmoothScrollHost.SetEdge(settings, side, effects[Math.Clamp(index, 0, effects.Count - 1)]);
                 SettingsService.Save();
-                demo.Changed(scene);
             });
-            DemoHover(edgeCard, demo, scene);
             // 读屏提示：这条边怎么用（mac 1c5fb453 edgeHint）
             SettingsUi.Hint(edgeCard, side switch
             {
@@ -180,10 +187,10 @@ internal sealed partial class SettingsWindow
 
         // 在这些程序里停用
         _content.Children.Add(Anchor("smoothScroll.excluded", (FrameworkElement)SettingsUi.Section(T("在这些程序里停用"), null,
-            T("列表里的程序在前台时不平滑，上面的反向照旧。常见的虚拟机、远程桌面、远程控制和全屏的游戏、放映自动不平滑，不用放进来；别的游戏、自己管滚轮的程序放进来。以管理员身份运行的程序在前台时照系统原样（也不反向）：系统不让普通程序碰它们的输入。"))));
+            T("指针在列表里的程序上时不平滑，上面的反向照旧。常见的虚拟机、远程桌面、远程控制和全屏的游戏、放映自动不平滑，不用放进来；别的游戏、自己管滚轮的程序放进来。以管理员身份运行的程序在前台时照系统原样（也不反向）：系统不让普通程序碰它们的输入。"))));
         BuildExcludedApps(settings.SmoothScrollExcludedApps, "smoothScroll", T("没有停用平滑滚动的程序"));
         // 接不住滚轮、别的改滚轮的工具开着：橙字放在页底（mac 是「权限」组的页脚，Windows 没有那一组：低级鼠标钩子不要授权）
-        if (ScrollSmoothing.Warning(SmoothScrollHost.Status == SmoothScrollHost.HookStatus.Failed, SmoothScrollHost.RunningOtherTools()) is { } warning)
+        if (ScrollSmoothing.Warning(SmoothScrollHost.Status == SmoothScrollHost.HookStatus.Failed, SmoothScrollHost.RunningOtherTools(ScrollSmoothing.OtherTools)) is { } warning)
         {
             var note = (TextBlock)SettingsUi.Footnote(warning);
             note.Foreground = Theme.Caution();
@@ -202,8 +209,23 @@ internal sealed partial class SettingsWindow
         }
     }
 
+    /// <summary>「平滑程度」的小字：拨一格大约滑几秒（和滚动用的同一个算法）。</summary>
     private static string StrengthHint(int strength)
-        => strength > 0 ? T("越往右，拨一格滑得越久") : T("拉到最左：不平滑，只按下面的开关反向");
+        => strength > 0
+            ? T("拨一格约滑 {0} 秒，越往右越久", new ScrollSettings(strength).GlideSeconds.ToString("0.0", L10n.Culture))
+            : T("拉到最左：不平滑，只按下面的开关反向");
+
+    /// <summary>按住一个修饰键拨滚轮时做什么（设置里存 mac 的 raw / fast / slow，认不出的当原样）。</summary>
+    private Border AddWheelModifier(string title, string stored, Action<string> store)
+    {
+        var actions = new[] { WheelModifierAction.Raw, WheelModifierAction.Fast, WheelModifierAction.Slow };
+        return AddCombo(title, string.Empty, new[] { T("临时不平滑"), T("滚快 4 倍"), T("滚慢 4 倍") },
+            Array.IndexOf(actions, ScrollSmoothing.ParseModifier(stored)), index =>
+            {
+                store(ScrollSmoothing.ModifierValue(actions[Math.Clamp(index, 0, actions.Length - 1)]));
+                SettingsService.Save();
+            });
+    }
 
     /// <summary>
     /// 卡片右边的滑块：两头的小字（轻 / 重、近 / 远），format 不为 null 时右边再写当前值。拖的时候按 step 取整、写设置

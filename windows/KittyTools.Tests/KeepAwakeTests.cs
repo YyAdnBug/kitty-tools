@@ -1,5 +1,6 @@
 // 保持唤醒（PLAN-v20 K1 K2，照 mac KeepAwakeTests，f48c5d2e）的纯函数：定时的时段（工作日、跨午夜、全天、关着）、下一次要变的时刻、
-// 读写，启动器「awake …」的解析和那几行，剩多久的说法；插件没添加时启动器里「添加…插件」那一行。执行层（电源请求、到点、醒来）不测。
+// 读写，启动器「awake …」的解析和那几行，剩多久的说法；插件没添加时启动器里「添加…插件」那一行；自动停（PLAN-v56）的判断。
+// 执行层（电源请求、到点、醒来、锁屏和电量的通知）不测。
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -166,5 +167,66 @@ public sealed class KeepAwakeTests
         Assert.IsNull(KeepAwakePlan.Trigger(new[] { "chrome.exe" }, new List<(string Exe, string Name)>()));
         // 本 App 自己（一直开着）不算
         Assert.IsNull(KeepAwakePlan.Trigger(new[] { "KittyTools.exe" }, new List<(string Exe, string Name)> { ("KittyTools.exe", "Kitty Tools") }, own: "kittytools.exe"));
+    }
+
+    [TestMethod]
+    public void PauseReasons()
+    {
+        // 期望值照 mac pauseReasons（低电量模式 → 节能模式）：没给的 = 没锁、没开节能模式、没电池、屏幕也不熄、两个开关都开、阈值 20
+        static KeepAwakePause? Pause(
+            bool locked = false, bool saver = false, (bool Plugged, int Percent)? power = null, bool display = true,
+            bool onLock = true, bool onBattery = true, int threshold = 20, bool paused = false)
+            => KeepAwakePlan.Pause(locked, saver, power, display, onLock, onBattery, threshold, paused);
+        var lockedPause = new KeepAwakePause(KeepAwakePauseKind.Locked);
+        var saverPause = new KeepAwakePause(KeepAwakePauseKind.EnergySaver);
+        var lowPause = new KeepAwakePause(KeepAwakePauseKind.Battery, 20);
+
+        Assert.IsNull(Pause());
+        Assert.AreEqual<KeepAwakePause?>(lockedPause, Pause(locked: true));
+        Assert.IsNull(Pause(locked: true, onLock: false));
+        Assert.IsNull(Pause(locked: true, display: false), "屏幕照常熄的那一档：熄屏就可能自己锁屏，不因为它停");
+        Assert.AreEqual<KeepAwakePause?>(lockedPause, Pause(locked: true, saver: true, power: (false, 50)), "先说锁屏");
+
+        // 节能模式：只在有电池、没接电源时
+        Assert.AreEqual<KeepAwakePause?>(saverPause, Pause(saver: true, power: (false, 80)));
+        Assert.IsNull(Pause(saver: true, power: (true, 80)));
+        Assert.IsNull(Pause(saver: true), "没有电池的电脑不认");
+        Assert.IsNull(Pause(saver: true, power: (false, 80), onBattery: false));
+
+        // 电量低
+        Assert.AreEqual<KeepAwakePause?>(lowPause, Pause(power: (false, 19)));
+        Assert.IsNull(Pause(power: (false, 20)));
+        Assert.IsNull(Pause(power: (true, 5)));
+        Assert.AreEqual<KeepAwakePause?>(new KeepAwakePause(KeepAwakePauseKind.Battery, 50), Pause(power: (false, 40), threshold: 50));
+        Assert.IsNull(Pause(power: (false, 5), onBattery: false));
+
+        // 回差：停着时 20、21 还算低，22 才接着来；接上电源马上接着来
+        Assert.AreEqual<KeepAwakePause?>(lowPause, Pause(power: (false, 20), paused: true));
+        Assert.AreEqual<KeepAwakePause?>(lowPause, Pause(power: (false, 21), paused: true));
+        Assert.IsNull(Pause(power: (false, 22), paused: true));
+        Assert.IsNull(Pause(power: (true, 20), paused: true));
+
+        Assert.AreEqual("电量低于 20%", lowPause.Reason);
+        Assert.AreEqual("锁屏了", lockedPause.Reason);
+        Assert.AreEqual("开着节能模式", saverPause.Reason);
+        // 两个开关都关着时，什么情况下手动开都开得了（mac beginIgnoresPauseWhenSwitchedOff）
+        Assert.IsNull(Pause(locked: true, saver: true, power: (false, 1), onLock: false, onBattery: false));
+    }
+
+    [TestMethod]
+    public void BatteryReadings()
+    {
+        // GetSystemPowerStatus 的三个字节：没有电池、读不出来的不认；接没接电源读不出来当成接着
+        Assert.AreEqual<(bool Plugged, int Percent)?>((false, 57), KeepAwakePlan.Power(0, 0, 57));
+        Assert.AreEqual<(bool Plugged, int Percent)?>((true, 100), KeepAwakePlan.Power(1, 1 | 8, 100));
+        Assert.AreEqual<(bool Plugged, int Percent)?>((true, 40), KeepAwakePlan.Power(255, 0, 40));
+        Assert.IsNull(KeepAwakePlan.Power(1, 128, 255), "台式机：没有电池");
+        Assert.IsNull(KeepAwakePlan.Power(0, 255, 50), "电池标志读不出来");
+        Assert.IsNull(KeepAwakePlan.Power(0, 0, 255), "电量读不出来");
+
+        CollectionAssert.Contains(KeepAwakePlan.BatteryThresholds, 20);
+        Assert.AreEqual(50, KeepAwakePlan.Threshold(50));
+        Assert.AreEqual(20, KeepAwakePlan.Threshold(0));
+        Assert.AreEqual(20, KeepAwakePlan.Threshold(25), "导入的、手改过的不在那几档里");
     }
 }

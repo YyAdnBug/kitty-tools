@@ -1,7 +1,7 @@
 // 快捷键速查表（PLAN-v8 第 4 批 H8，照 mac 的 Settings/ShortcutsSheet.swift）：设置各页标题下面一行「查看全部快捷键…」，
 // 点开是一个对话框：左栏按设置页分类（20 的家族色块 + 页名，顶上搜索框），右边只列选中那一类的几组（家族色块 + 组名，键帽）。
 // 从哪一页点开就停在哪一类；搜索框一打开就有焦点，打字跨类找（说明、按键、组名都算），Esc 先清空搜索再关。
-// 全局快捷键从 SettingsDefaults 实时读（当前设的组合，没设写「未设置」）；面板里的按键散在各面板的按键处理里、
+// 全局快捷键从 SettingsDefaults 实时读（当前设的组合，设了这个动作的鼠标键接在后面，都没有写「未设置」）；面板里的按键散在各面板的按键处理里、
 // 没有集中定义，就集中写在本文件的 AllGroups 里，每组注明对应的代码。**改了面板按键要同步这里。**
 // 只列开着的功能、添加了的插件（PLAN-v48，mac groups(enabled:)）：关着的那几组不列，指向关着的功能的那几行（Needs）也去掉；
 // 剪贴板关着、只剩片段时剪贴板那一组换成片段的名字和图标（SnippetsOnly）。
@@ -274,7 +274,7 @@ internal static class ShortcutsSheet
             return group;
         }
 
-        var globals = group.Globals.Where(action => Hits(L10n.SearchText(GlobalTitle(action)) + " " + GlobalKeys(action))).ToList();
+        var globals = group.Globals.Where(action => Hits(L10n.SearchText(GlobalTitle(action)) + " " + string.Join(' ', GlobalPresses(action)))).ToList();
         var entries = group.Entries.Where(entry => Hits(L10n.SearchText(entry.Text) + " " + string.Join(' ', entry.Keys))).ToList();
         return globals.Count + entries.Count == 0 ? null : group with { Globals = globals, Entries = entries };
     }
@@ -294,8 +294,7 @@ internal static class ShortcutsSheet
         panel.Children.Add(header);
         foreach (var action in group.Globals)
         {
-            var keys = GlobalKeys(action);
-            panel.Children.Add(Row(SettingsDefaults.RowTitleShown(action), keys.Length == 0 ? null : new[] { keys }, global: true));
+            panel.Children.Add(Row(SettingsDefaults.RowTitleShown(action), GlobalPresses(action), global: true));
         }
 
         foreach (var entry in group.Entries)
@@ -384,6 +383,18 @@ internal static class ShortcutsSheet
     {
         var binding = SettingsDefaults.BindingFor(SettingsService.Current, action);
         return binding.VirtualKey == 0 ? string.Empty : HotKeyRules.Format(binding.VirtualKey, binding.Modifiers);
+    }
+
+    /// <summary>这个全局动作的几种按法：快捷键，和设了它的鼠标键（设置 › 快捷键「鼠标按键」，PLAN-v56；mac 速查表同）。一种都没有是空的。</summary>
+    private static List<string> GlobalPresses(string action)
+    {
+        var presses = MouseButtonRules.KeysOf(action, MouseButtonsHost.Bindings).ToList();
+        if (GlobalKeys(action) is { Length: > 0 } keys)
+        {
+            presses.Insert(0, keys);
+        }
+
+        return presses;
     }
 
     private static string Family(string page) => page switch

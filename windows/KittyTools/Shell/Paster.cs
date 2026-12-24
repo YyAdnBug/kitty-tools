@@ -251,6 +251,83 @@ internal static unsafe class Keyboard
         return ok;
     }
 
+    /// <summary>左右两边的修饰键（右 Ctrl、右 Alt、Win 是扩展键）：SendChordThrough 按此刻按着的那几颗抬起、再按回去。</summary>
+    private static readonly (ushort Key, bool Extended)[] PhysicalModifiers =
+    {
+        (0xA2, false), (0xA3, true), (0xA4, false), (0xA5, true), (0xA0, false), (0xA1, false), (0x5B, true), (0x5C, true),
+    };
+
+    /// <summary>
+    /// 鼠标键发一个组合（PLAN-v56）：「Alt+侧键 4」按下时 Alt 还按着，等不到松手——按着的修饰键先补抬起、组合发完再按回去，
+    /// 一次 SendInput 发完（中间插不进用户的键），前后各敲一下没分配的 vkE8。不按回去的话，键盘自己的连发会把 Alt / Win 重新按下，
+    /// 松手时激活菜单栏、弹出开始菜单；按着不放再点一下侧键也认不出那颗修饰键了。
+    /// ponytail: 读状态和发出去之间隔着几微秒，正好在那一刻松手的话那颗修饰键会一直算按着，再按一下它就好；真有人碰上再在键盘钩子里跟。
+    /// </summary>
+    public static bool SendChordThrough((HotKeyModifiers Modifiers, uint Key) chord)
+    {
+        Span<INPUT> inputs = stackalloc INPUT[PhysicalModifiers.Length * 2 + 4 + 10];
+        Span<int> held = stackalloc int[PhysicalModifiers.Length];
+        var heldCount = 0;
+        for (var index = 0; index < PhysicalModifiers.Length; index++)
+        {
+            if (IsDown(PhysicalModifiers[index].Key))
+            {
+                held[heldCount++] = index;
+            }
+        }
+
+        var count = 0;
+        if (heldCount > 0)
+        {
+            inputs[count++] = KeyInput((VIRTUAL_KEY)ModifierRelease.TapVirtualKey, 0);
+            inputs[count++] = KeyInput((VIRTUAL_KEY)ModifierRelease.TapVirtualKey, KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP);
+        }
+
+        foreach (var index in held[..heldCount])
+        {
+            inputs[count++] = ModifierInput(PhysicalModifiers[index], up: true);
+        }
+
+        foreach (var (flag, virtualKey) in ChordModifiers)
+        {
+            if ((chord.Modifiers & flag) != 0)
+            {
+                inputs[count++] = KeyInput((VIRTUAL_KEY)virtualKey, 0);
+            }
+        }
+
+        var extended = IsExtended(chord.Key) ? KEYBD_EVENT_FLAGS.KEYEVENTF_EXTENDEDKEY : 0;
+        inputs[count++] = KeyInput((VIRTUAL_KEY)chord.Key, extended);
+        inputs[count++] = KeyInput((VIRTUAL_KEY)chord.Key, extended | KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP);
+        for (var index = ChordModifiers.Length - 1; index >= 0; index--)
+        {
+            if ((chord.Modifiers & ChordModifiers[index].Flag) != 0)
+            {
+                inputs[count++] = KeyInput((VIRTUAL_KEY)ChordModifiers[index].Key, KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP);
+            }
+        }
+
+        foreach (var index in held[..heldCount])
+        {
+            inputs[count++] = ModifierInput(PhysicalModifiers[index], up: false);
+        }
+
+        if (heldCount > 0)
+        {
+            inputs[count++] = KeyInput((VIRTUAL_KEY)ModifierRelease.TapVirtualKey, 0);
+            inputs[count++] = KeyInput((VIRTUAL_KEY)ModifierRelease.TapVirtualKey, KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP);
+        }
+
+        return SendInputs(inputs[..count]) == count;
+    }
+
+    private static INPUT ModifierInput((ushort Key, bool Extended) modifier, bool up)
+        => KeyInput((VIRTUAL_KEY)modifier.Key,
+            (modifier.Extended ? KEYBD_EVENT_FLAGS.KEYEVENTF_EXTENDEDKEY : 0) | (up ? KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP : 0));
+
+    /// <summary>要带扩展键标记的主键：方向键、Home / End / PageUp / PageDown、PrtScn、Insert / Delete，和音量、播放这些媒体键（0xA6–0xB7）。</summary>
+    private static bool IsExtended(uint key) => key is >= 0x21 and <= 0x28 or >= 0x2C and <= 0x2E or >= 0xA6 and <= 0xB7;
+
     private static bool SendCtrlCombo(VIRTUAL_KEY key)
     {
         // 先等修饰键松开（最多 300 ms）；还按着就补发抬起，免得变成 Ctrl+Alt+V / Ctrl+Shift+V。

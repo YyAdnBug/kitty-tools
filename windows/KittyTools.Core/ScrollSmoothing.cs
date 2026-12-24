@@ -1,27 +1,47 @@
-// 平滑滚动（插件，PLAN-v31 S1–S6，照 mac SmoothScroll/ScrollSmoothing.swift：f9252831、2614ae4a、bd4141a8、28ba3264）的纯函数，
-// 单测锁住（SmoothScrollTests）。执行层在 App 的 SmoothScroll/（低级鼠标钩子 + 注入线程）。和 mac 一样的做法：「目标 + 指数逼近」。
-// - 归不归它管（Decide）：只管一格一格的鼠标滚轮——WM_MOUSEWHEEL / WM_MOUSEHWHEEL 的 delta 是 120 的整数倍。不是整数倍的
-//   （精确式触控板两指滑、带高分辨率滚轮的鼠标）本来就是一小段一小段平滑的，原样放过、也不反向（mac 放过触控板；Windows 认不出
-//   发送设备，按 delta 认，见 ponytail）。别的程序注入的（LLMHF_INJECTED：远程控制、自动化、老的触控板驱动、我们自己发的帧）原样放过。
-//   停用的程序在前台时不平滑、照样反向（PLAN-v45 R245，mac issue #89 594bb9fc：原来连反向一起不管，远程桌面、虚拟机里反向不起作用；
-//   反向是这只鼠标的方向，哪个程序里都一样）。我们自己的截图框选、长截图按物理方向换层 / 滚动，那时整个放过（执行层不交给 Decide）。Alt 按着时不平滑（临时关掉）；Ctrl 按着时不平滑（缩放交给程序）；反向不看修饰键，照样反。
-//   Shift 按着时照样平滑、仍是竖着的滚轮：Windows 上「Shift + 滚轮 = 左右滚」是各个程序自己做的（浏览器、Office、资源管理器），
-//   发出去的每一帧 Shift 还按着，程序照它自己的习惯左右滚（mac 是系统把滚轮换成横向，这里换了反而会被有的程序再换回去）。
-//   平滑程度拉到 0 = 不平滑、只反向。
-// - 滚多远：一格（120）× 「滚动距离」（50–300%）。系统设置里「一次滚动多少行」照常起作用（程序按 delta / 120 × 行数滚）。
-// - 怎么滑（Motion）：每格加进「还没滚完的」，一帧帧放出去，每帧放剩下的 1 - e^(-dt/τ)（先快后慢），τ 由「平滑程度」定；
-//   剩不到 1 个单位就一次放完、停下。滚轮单位只能整数地发，零头攒着下一帧补：放出去的加起来一点不差。往回拨一格把没滚完的扔掉、
-//   马上往回走；紧跟在一串里的单独一格反向当成滚轮抖了一下，不理（Bounce）。
+// 平滑滚动（插件，PLAN-v31 S1–S6、PLAN-v56，照 mac 0.12.0 SmoothScroll/ScrollSmoothing.swift）的纯函数，单测锁住（SmoothScrollTests）。
+// 执行层在 App 的 Shell/MouseHook.cs（低级鼠标钩子）和 SmoothScroll/（注入线程、起停）。和 mac 一样的做法：「目标 + 指数逼近」。
+// - 归不归它管（Decide）：滚轮鼠标——一格一格的（delta 是 120 的整数倍），和高分辨率滚轮（一格拆成好几小段，delta 是 120 的几分之一）。
+//   精确式触控板发的也是零碎的 delta，靠「此刻有没有手指搭在触控板上」分开（WheelOrigin），它的原样放过、也不反向。
+//   别的程序注入的（LLMHF_INJECTED：远程控制、自动化、我们自己发的帧）原样放过。
+//   停用的程序里不平滑、照样反向（PLAN-v45 R245，mac issue #89；反向是这只鼠标的方向，哪个程序里都一样），按**指针下面**那扇窗口的程序算
+//   （mac 0.12.0 同）。我们自己的截图框选、长截图按物理方向换层 / 滚动，那时整个放过（执行层不交给 Decide）。
+// - 修饰键：Ctrl 按着时不平滑（缩放交给程序；mac 是 ⌘），不能改。Shift 按着时照样平滑、仍是竖着的滚轮：Windows 上「Shift + 滚轮 = 左右滚」
+//   是各个程序自己做的（浏览器、Office、资源管理器），发出去的每一帧 Shift 还按着，程序照它自己的习惯左右滚。
+//   Alt、Win 各自可选（mac 的 ⌥、⌃，设置的键名照旧）：原样（默认，临时不平滑）、滚快 4 倍、滚慢 4 倍。反向不看修饰键，照样反。
+//   平滑程度拉到 0 = 不平滑、只反向（按着设了滚快 / 滚慢的修饰键时照样放大缩小，一帧放完）。
+//   「左右滚动也平滑」关着时，滚出来是左右的那一下（横着的滚轮、按着 Shift 拨的）照原样、只反向。
+// - 滚多远：一格（120）× 「滚动距离」（50–300%）。系统设置里「一次滚动多少行」照常起作用（程序按 delta / 120 × 行数滚）。Windows 不给鼠标滚轮
+//   加速，拨得快时有的鼠标把几格并成一个事件：「快速拨时滚得更远」开着照算，关着一下最多一格；高分辨率滚轮不管这一项。
+// - 怎么滑（Motion）：每格加进「还没滚完的」，一帧帧放出去，每帧放剩下的 1 - e^(-dt/τ)（先快后慢），τ 由「平滑程度」定；放出来的再过一道
+//   很短的低通（EaseIn，约一帧半）才发，起步是软的、不是第一帧就最大的那一步；剩不到 1 个单位就一次放完、停下。滚轮单位只能整数地发，
+//   零头攒着下一帧补：放出去的加起来一点不差。往回拨一格把没滚完的扔掉、马上往回走；紧跟在一串里的单独一格反向当成滚轮抖了一下，不理（Bounce）。
 // - 投给谁（Target，mac issue #50）：每格记下光标下的顶层窗口和位置；再拨一格换了地方（另一个顶层窗口、同一扇里挪开 40 像素以上）
 //   原来没滚完的扔掉。滑着时光标挪到别的窗口，剩下那段投回原来的窗口（执行层：PostMessage 给拨那一格时光标下的窗口），不跟着光标走。
 // - 屏幕边上的滚轮（mac issue #71，EdgeStep / EdgeAt）：指针顶在设了动作的那条外沿上时，一格一格的滚轮换成调一档亮度或音量
-//   （按着修饰键、停用的程序、触控板照常）。往前拨（远离自己，delta 为正）是调高。
-// ponytail: 认触控板只看 delta 是不是 120 的整数倍：有的老触控板驱动发 120 的整数倍（会被当成鼠标滚轮平滑）、带高分辨率滚轮的鼠标
-// 不平滑也不反向。真要分设备得另开 Raw Input 对上每个滚轮事件是哪台设备发的，等真机反馈再做。
+//   （按着修饰键、停用的程序、触控板、高分辨率滚轮照常）。往前拨（远离自己，delta 为正）是调高。
 namespace KittyTools.Core;
 
-/// <summary>设置（UI 线程读设置拼好，交给钩子线程；键名同 mac Prefs.smoothScroll*）。</summary>
-public sealed record ScrollSettings(int Strength = 50, int Speed = 100, bool ReverseVertical = false, bool ReverseHorizontal = false)
+/// <summary>按住 Alt / Win 拨滚轮时做什么（设置里存 mac ModifierAction 的原始值；认不出的当原样）。</summary>
+public enum WheelModifierAction
+{
+    /// <summary>原样：临时不平滑。</summary>
+    Raw,
+
+    /// <summary>滚快：一格滚 4 倍远（长文档一路拨下去）。</summary>
+    Fast,
+
+    /// <summary>滚慢：一格滚四分之一（对齐、选到某一行）。</summary>
+    Slow,
+}
+
+/// <summary>
+/// 设置（UI 线程读设置拼好，交给钩子线程；键名同 mac Prefs.smoothScroll*）。Accelerates：快速拨时滚得更远；SmoothsHorizontal：左右滚动也平滑；
+/// AltAction / WinAction：按住 Alt / Win 时（mac 的 ⌥ / ⌃）。
+/// </summary>
+public sealed record ScrollSettings(
+    int Strength = 50, int Speed = 100, bool ReverseVertical = false, bool ReverseHorizontal = false,
+    bool Accelerates = true, bool SmoothsHorizontal = true,
+    WheelModifierAction AltAction = WheelModifierAction.Raw, WheelModifierAction WinAction = WheelModifierAction.Raw)
 {
     public const int MinSpeed = 50;
     public const int MaxSpeed = 300;
@@ -29,18 +49,66 @@ public sealed record ScrollSettings(int Strength = 50, int Speed = 100, bool Rev
     /// <summary>平滑程度 0 = 不平滑、只反向。</summary>
     public bool Smooths => Strength > 0;
 
-    /// <summary>指数逼近的时间常数（秒）：1 → 约 40 ms，50 → 120 ms（约 0.36 秒滑完九成五），100 → 200 ms（同 mac）。</summary>
-    public double Tau => 0.04 + Math.Clamp(Strength, 0, 100) / 100.0 * 0.16;
+    /// <summary>
+    /// 指数逼近的时间常数（秒）：1 → 约 40 ms，50 → 120 ms（约 0.36 秒滑完九成五），100 → 200 ms（同 mac）；平滑程度 0 是 0
+    /// （一帧放完：只在按着设了滚快 / 滚慢的修饰键时用得上）。
+    /// </summary>
+    public double Tau => Smooths ? 0.04 + Math.Min(Strength, 100) / 100.0 * 0.16 : 0;
+
+    /// <summary>拨一格大约滑多久（秒，滑完九成五：两级低通 ≈ 3τ + EaseIn），设置页那一行写出来。</summary>
+    public double GlideSeconds => Smooths ? 3 * Tau + ScrollMotion.EaseIn : 0;
 
     /// <summary>一格放出去多少滚轮单位（120 × 滚动距离；同步、导入来的值夹进 50–300%）。</summary>
     public double UnitsPerNotch => ScrollSmoothing.Notch * Math.Clamp(Speed, MinSpeed, MaxSpeed) / 100.0;
 }
 
-/// <summary>钩子里拿到的一个滚轮事件（MSLLHOOKSTRUCT 的 mouseData 高 16 位 + 修饰键，取成值好测）。</summary>
-public readonly record struct WheelInput(int Delta, bool Horizontal = false, bool Alt = false, bool Shift = false, bool Control = false, bool Injected = false)
+/// <summary>钩子里拿到的一个滚轮事件（MSLLHOOKSTRUCT 的 mouseData 高 16 位 + 修饰键，取成值好测）。Touchpad：触控板发的（WheelOrigin）。</summary>
+public readonly record struct WheelInput(
+    int Delta, bool Horizontal = false, bool Alt = false, bool Shift = false, bool Control = false, bool Win = false, bool Injected = false,
+    bool Touchpad = false)
 {
-    /// <summary>一格一格的鼠标滚轮（120 的整数倍）。</summary>
+    /// <summary>一格一格的（120 的整数倍）；不是的是高分辨率滚轮或触控板。</summary>
     public bool Notched => Delta != 0 && Delta % ScrollSmoothing.Notch == 0;
+}
+
+/// <summary>
+/// 一个滚轮事件是触控板发的还是滚轮鼠标发的（PLAN-v56；mac 按发送设备认，Windows 的低级钩子不告诉是哪台设备）：精确式触控板上有手指时系统
+/// 一直发 Raw Input，零碎的 delta（不是 120 的整数倍）紧跟在触点后面就是触控板；手指抬起后的惯性还接着发，一个接一个不断开就还算它。
+/// 没有手指、也不接着上一串的零碎 delta 是高分辨率滚轮。只在钩子线程上碰；时刻都是系统开机以来的毫秒（会绕回去，按差算）。
+/// ponytail: 不走精确式触控板接口的老触控板、指点杆发零碎的 delta 时会被当成高分辨率滚轮（多滑一小会儿、跟着反向）；真有人报了再按 Raw Input
+/// 的鼠标设备逐个对。
+/// </summary>
+public struct WheelOrigin
+{
+    /// <summary>离上一次触点多久以内的零碎 delta 算触控板（毫秒）。</summary>
+    public const int TouchWindow = 150;
+
+    /// <summary>惯性里两个事件最多隔多久还算同一串（毫秒）。</summary>
+    public const int StreakWindow = 250;
+
+    private uint _touch;
+    private bool _touched;
+    private uint _last;
+    private bool _streak;
+
+    /// <summary>触控板上有手指（来了一条 Raw Input）。</summary>
+    public void Touch(uint time) => (_touch, _touched) = (time, true);
+
+    public bool IsTouchpad(int delta, uint time)
+    {
+        _streak = _streak && Apart(time, _last) <= StreakWindow;
+        if (delta % ScrollSmoothing.Notch == 0)
+        {
+            // 触控板那一串里偶尔也凑出一个整数倍；整数倍的不续那一串：惯性还没停就去拨鼠标，拨到第二三格就认回来了
+            return _streak;
+        }
+
+        _streak = _streak || (_touched && Apart(time, _touch) <= TouchWindow);
+        _last = time;
+        return _streak;
+    }
+
+    private static long Apart(uint a, uint b) => Math.Abs((long)unchecked((int)(a - b)));
 }
 
 public enum WheelAction
@@ -84,24 +152,54 @@ public static class ScrollSmoothing
     public const int Notch = 120;
 
     /// <summary>
-    /// 这一格怎么办。excluded：前台程序停用了平滑滚动（停用名单、自带的虚拟机远程桌面、全屏游戏）——不平滑、照样反向（同按着 Alt 的一格）。
+    /// 这一格怎么办。excluded：指针下面的程序停用了平滑滚动（停用名单、自带的虚拟机远程桌面、全屏游戏）——不平滑、照样反向（同按着 Alt 的一格）。
     /// </summary>
     public static WheelDecision Decide(WheelInput wheel, ScrollSettings settings, bool excluded)
     {
-        if (wheel.Injected || !wheel.Notched)
+        if (wheel.Injected || wheel.Touchpad || wheel.Delta == 0)
         {
             return WheelDecision.Pass;
         }
 
+        // 按着 Shift 拨的还是上下那个滚轮，跟着「上下反向」
         var flip = wheel.Horizontal ? settings.ReverseHorizontal : settings.ReverseVertical;
         var delta = flip ? -wheel.Delta : wheel.Delta;
-        if (excluded || wheel.Alt || wheel.Control || !settings.Smooths)
+        // 按着的 Alt / Win 设了什么：有一个是原样就原样；两个一起按、一快一慢的照 Alt
+        var raw = (wheel.Alt && settings.AltAction == WheelModifierAction.Raw) || (wheel.Win && settings.WinAction == WheelModifierAction.Raw);
+        var factor = wheel.Alt ? Factor(settings.AltAction) : wheel.Win ? Factor(settings.WinAction) : 1;
+        var sideways = wheel.Horizontal || wheel.Shift;
+        if (wheel.Control || excluded || raw || (!settings.Smooths && factor == 1) || (sideways && !settings.SmoothsHorizontal))
         {
             return flip ? new WheelDecision(WheelAction.Flip, delta) : WheelDecision.Pass;
         }
 
-        return new WheelDecision(WheelAction.Smooth, (double)delta / Notch * settings.UnitsPerNotch);
+        // 一格一格的：不要加速时几格并成一个的也只算一格；高分辨率滚轮照它自己的零头算
+        var notches = wheel.Notched && !settings.Accelerates ? Math.Sign(delta) : (double)delta / Notch;
+        return new WheelDecision(WheelAction.Smooth, notches * settings.UnitsPerNotch * factor);
     }
+
+    /// <summary>按着这样设了的修饰键时一格滚几倍远。</summary>
+    public static double Factor(WheelModifierAction action) => action switch
+    {
+        WheelModifierAction.Fast => 4,
+        WheelModifierAction.Slow => 0.25,
+        _ => 1,
+    };
+
+    /// <summary>设置里存的那个值（同 mac ModifierAction 的原始值 raw / fast / slow）；认不出的当原样。</summary>
+    public static WheelModifierAction ParseModifier(string? value) => value switch
+    {
+        "fast" => WheelModifierAction.Fast,
+        "slow" => WheelModifierAction.Slow,
+        _ => WheelModifierAction.Raw,
+    };
+
+    public static string ModifierValue(WheelModifierAction action) => action switch
+    {
+        WheelModifierAction.Fast => "fast",
+        WheelModifierAction.Slow => "slow",
+        _ => "raw",
+    };
 
     /// <summary>
     /// 这一下不归平滑管、又有距离：滑着的那一段先停下（触控板一碰就停；按着 Ctrl 缩放、Alt 时剩下那截不接着滚，mac issue #37）。
@@ -121,7 +219,7 @@ public static class ScrollSmoothing
         "rustdesk.exe", "ToDesk.exe", "SunloginClient.exe",
     };
 
-    /// <summary>前台程序停没停用平滑（反向照旧）：用户的名单（exe 名，不分大小写）、自带的那几个、全屏游戏 / 放映。</summary>
+    /// <summary>指针下面的程序停没停用平滑（反向照旧）：用户的名单（exe 名，不分大小写）、自带的那几个、全屏游戏 / 放映。</summary>
     public static bool IsExcluded(string? exe, IEnumerable<string> list, bool fullScreenGame)
         => fullScreenGame ||
            exe is { Length: > 0 } name && (BuiltInExcluded.Contains(name) || list.Any(item => string.Equals(item, name, StringComparison.OrdinalIgnoreCase)));
@@ -158,11 +256,11 @@ public static class ScrollSmoothing
     public const int EdgeWidth = 2;
 
     /// <summary>
-    /// 这一格要不要换成调一档：一格一格的竖着的滚轮、没按修饰键、不是注入的、前台没停用才换；返回调高（+1）还是调低（-1），null = 照常滚。
-    /// 按手上的方向算：往前拨（delta 为正）是调高，不管插件里的反向开关。
+    /// 这一格要不要换成调一档：一格一格的竖着的滚轮、没按修饰键、不是注入的和触控板的、指针下面的程序没停用才换；返回调高（+1）还是
+    /// 调低（-1），null = 照常滚。按手上的方向算：往前拨（delta 为正）是调高，不管插件里的反向开关。
     /// </summary>
     public static int? EdgeStep(WheelInput wheel, bool excluded)
-        => excluded || wheel.Injected || !wheel.Notched || wheel.Horizontal || wheel.Alt || wheel.Shift || wheel.Control
+        => excluded || wheel.Injected || wheel.Touchpad || !wheel.Notched || wheel.Horizontal || wheel.Alt || wheel.Shift || wheel.Control || wheel.Win
             ? null
             : wheel.Delta > 0 ? 1 : -1;
 
@@ -231,18 +329,25 @@ public readonly record struct ScrollTarget(nint Root = 0, nint Window = 0, int X
         => Root == other.Root && Math.Sqrt((double)(X - other.X) * (X - other.X) + (double)(Y - other.Y) * (Y - other.Y)) <= Moved;
 }
 
-/// <summary>正在滑的那一段：还没放出去的距离、整数单位的零头、投给谁（同 mac ScrollSmoothing.Motion）。</summary>
+/// <summary>
+/// 正在滑的那一段：还没放出去的距离、整数单位的零头、投给谁（同 mac ScrollSmoothing.Motion）。两级：拨下去的先进第一级，每帧按 τ 放一份进第二级，
+/// 第二级再按 EaseIn 放出去发掉——起步是软的（第一帧不是最大的那一步），之后照 τ 先快后慢。
+/// </summary>
 public struct ScrollMotion
 {
     /// <summary>两帧之间最多按多久算（线程被耽搁了一阵，不一下子跳过去）。</summary>
     public const double MaxStep = 0.05;
 
-    private double _carryX;
-    private double _carryY;
+    /// <summary>第二级的时间常数（秒）：约一帧半，起步多大约一帧的延迟（不超过 τ：平滑程度很轻时不拖）。</summary>
+    public const double EaseIn = 0.012;
 
-    public double RemainingX { get; private set; }
+    private Axis _x;
+    private Axis _y;
 
-    public double RemainingY { get; private set; }
+    /// <summary>还没发出去的（两级加起来）。</summary>
+    public readonly double RemainingX => _x.Remaining;
+
+    public readonly double RemainingY => _y.Remaining;
 
     public ScrollTarget Target { get; private set; }
 
@@ -260,61 +365,60 @@ public struct ScrollMotion
         }
 
         Target = target;
-        if (dy != 0 && RemainingY != 0 && (dy > 0) != (RemainingY > 0))
-        {
-            (RemainingY, _carryY) = (0, 0);
-        }
-
-        if (dx != 0 && RemainingX != 0 && (dx > 0) != (RemainingX > 0))
-        {
-            (RemainingX, _carryX) = (0, 0);
-        }
-
-        RemainingX += dx;
-        RemainingY += dy;
+        _x.Add(dx);
+        _y.Add(dy);
     }
 
-    /// <summary>放一帧：dt 是离上一帧多久（秒），返回这一帧发出去的整数单位（左右、上下）；都是 0 时这一帧不用发。</summary>
+    /// <summary>放一帧：dt 是离上一帧多久（秒），返回这一帧发出去的整数单位（左右、上下）；都是 0 时这一帧不用发。τ 是 0 时一帧放完。</summary>
     public (int Dx, int Dy) Step(double dt, double tau)
     {
-        var elapsed = Math.Min(Math.Max(dt, 0), MaxStep);
-        var share = tau > 0 ? 1 - Math.Exp(-elapsed / tau) : 1;
-        var remainingX = RemainingX;
-        var remainingY = RemainingY;
-        var x = Take(ref remainingX, share);
-        var y = Take(ref remainingY, share);
-        RemainingX = remainingX;
-        RemainingY = remainingY;
-        return (Whole(x, ref _carryX, remainingX == 0), Whole(y, ref _carryY, remainingY == 0));
+        var elapsed = Math.Clamp(dt, 0, MaxStep);
+        var share = Share(elapsed, tau);
+        var ease = Share(elapsed, Math.Min(EaseIn, tau));
+        return (_x.Step(share, ease), _y.Step(share, ease));
     }
 
-    /// <summary>从剩下的里取一份；剩得不到 1 个单位就整个取走。</summary>
-    private static double Take(ref double remaining, double share)
+    private static double Share(double elapsed, double tau) => tau > 0 ? 1 - Math.Exp(-elapsed / tau) : 1;
+
+    /// <summary>一个轴：还在第一级的、第二级里的、整数单位的零头。</summary>
+    private struct Axis
     {
-        if (remaining == 0)
+        private double _pending;
+        private double _staged;
+        private double _carry;
+
+        public readonly double Remaining => _pending + _staged;
+
+        public void Add(double distance)
         {
-            return 0;
+            if (distance != 0 && Remaining != 0 && (distance > 0) != (Remaining > 0))
+            {
+                this = default;
+            }
+
+            _pending += distance;
         }
 
-        if (Math.Abs(remaining) < 1)
+        /// <summary>放一帧：第一级放 share 进第二级，第二级放 ease 出去；剩不到 1 个单位就一次放完。</summary>
+        public int Step(double share, double ease)
         {
-            var all = remaining;
-            remaining = 0;
-            return all;
+            if (Remaining == 0)
+            {
+                return 0;
+            }
+
+            var part = Math.Abs(_pending) < 1 ? _pending : _pending * share;
+            _pending -= part;
+            _staged += part;
+            var sent = _pending == 0 && Math.Abs(_staged) < 1 ? _staged : _staged * ease;
+            _staged -= sent;
+            // 整数单位才发得出去：零头记着下一帧补，这一段放完了就四舍五入一起发掉
+            var last = Remaining == 0;
+            var total = sent + _carry;
+            var whole = last ? Math.Round(total, MidpointRounding.AwayFromZero) : Math.Truncate(total);
+            _carry = last ? 0 : total - whole;
+            return (int)whole;
         }
-
-        var part = remaining * share;
-        remaining -= part;
-        return part;
-    }
-
-    /// <summary>小数单位攒着：发整数的那部分，零头记下（下一帧补）；这一段放完了（last）就把零头四舍五入一起发掉。</summary>
-    private static int Whole(double value, ref double carry, bool last)
-    {
-        var total = value + carry;
-        var rounded = last ? Math.Round(total, MidpointRounding.AwayFromZero) : Math.Truncate(total);
-        carry = last ? 0 : total - rounded;
-        return (int)rounded;
     }
 }
 

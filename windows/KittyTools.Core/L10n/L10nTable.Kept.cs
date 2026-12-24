@@ -13,9 +13,7 @@ public static partial class L10nTable
         ("删除所选的状态", "Delete Selected Status"),
         ("在 GitHub 上新建一个问题（预填环境信息）", "Open a new issue on GitHub with your system info filled in"),
         ("改按键", "Change keys"),
-        ("普通鼠标的滚轮像触控板那样滑着滚；滑多久、一格滚多远都能调", "An ordinary mouse wheel glides like a trackpad; adjust how long it glides and how far each notch goes"),
         ("等着下一条提醒；一条都没有时什么都不跑", "Waits for the next reminder; nothing runs when there are none"),
-        ("越往右，拨一格滑得越久", "Further right, each notch glides longer"),
         ("还没有：点下面的「+」加一个名字", "None yet. Click “+” below to add a name"),
     ];
 }

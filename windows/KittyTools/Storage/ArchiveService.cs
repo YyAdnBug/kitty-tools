@@ -650,6 +650,10 @@ internal static class ArchiveService
             writer.WriteBoolean("emojiPackDownloads", settings.EmojiPackDownloads); // R107，键名同 mac（「常用」和缓存不导出）
             // PLAN-v20 K1 保持唤醒：键名和写法同 mac（定时是一段 JSON 文字）
             writer.WriteBoolean("keepAwakeDisplay", settings.KeepAwakeDisplay);
+            // PLAN-v56「自动停」，键名和取值同 mac
+            writer.WriteBoolean("keepAwakeStopOnLock", settings.KeepAwakeStopOnLock);
+            writer.WriteBoolean("keepAwakeStopOnLowBattery", settings.KeepAwakeStopOnLowBattery);
+            writer.WriteNumber("keepAwakeBatteryThreshold", settings.KeepAwakeBatteryThreshold);
             writer.WriteString("keepAwakeSchedule", settings.KeepAwakeSchedule ?? string.Empty);
             // PLAN-v45：「这些 App 开着时」的名单是 exe 名，mac 是 bundle id：用 Windows 自己的键名（同 appShortcutsWinHoldKey）
             writer.WriteStartArray("keepAwakeWinApps");
@@ -662,6 +666,12 @@ internal static class ArchiveService
             // PLAN-v31 平滑滚动、睡眠关蓝牙：键名和取值同 mac（mac 注册了默认值，会导出）；停用名单存 exe 名，键另起（同 hotKeyBlockedExes）
             writer.WriteNumber("smoothScrollStrength", settings.SmoothScrollStrength);
             writer.WriteNumber("smoothScrollSpeed", settings.SmoothScrollSpeed);
+            // PLAN-v56，键名和取值同 mac；鼠标按键发的组合、动作和 mac 对不上，用 Windows 自己的键名（mac 读到不认识的键丢掉）
+            writer.WriteBoolean("smoothScrollAccelerates", settings.SmoothScrollAccelerates);
+            writer.WriteBoolean("smoothScrollHorizontal", settings.SmoothScrollHorizontal);
+            writer.WriteString("smoothScrollOptionAction", ScrollSmoothing.ModifierValue(ScrollSmoothing.ParseModifier(settings.SmoothScrollOptionAction)));
+            writer.WriteString("smoothScrollControlAction", ScrollSmoothing.ModifierValue(ScrollSmoothing.ParseModifier(settings.SmoothScrollControlAction)));
+            writer.WriteString("mouseButtonWinBindings", settings.MouseButtonBindings);
             writer.WriteBoolean("smoothScrollReverseVertical", settings.SmoothScrollReverseVertical);
             writer.WriteBoolean("smoothScrollReverseHorizontal", settings.SmoothScrollReverseHorizontal);
             foreach (var edge in Enum.GetValues<ScreenEdge>())
@@ -940,12 +950,38 @@ internal static class ArchiveService
                 case "keepAwakeDisplay" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
                     settings.KeepAwakeDisplay = value.GetBoolean();
                     break;
+                case "keepAwakeStopOnLock" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    settings.KeepAwakeStopOnLock = value.GetBoolean();
+                    break;
+                case "keepAwakeStopOnLowBattery" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    settings.KeepAwakeStopOnLowBattery = value.GetBoolean();
+                    break;
+                case "keepAwakeBatteryThreshold" when value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var battery):
+                    // 四档以外的读的时候按 20（KeepAwakePlan.Threshold，同 mac）
+                    settings.KeepAwakeBatteryThreshold = battery;
+                    break;
                 case "smoothScrollStrength" when value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var strength) && strength is >= 0 and <= 100:
                     settings.SmoothScrollStrength = strength;
                     break;
                 case "smoothScrollSpeed" when value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var speed) &&
                                               speed is >= ScrollSettings.MinSpeed and <= ScrollSettings.MaxSpeed:
                     settings.SmoothScrollSpeed = speed;
+                    break;
+                case "smoothScrollAccelerates" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    settings.SmoothScrollAccelerates = value.GetBoolean();
+                    break;
+                case "smoothScrollHorizontal" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    settings.SmoothScrollHorizontal = value.GetBoolean();
+                    break;
+                case "smoothScrollOptionAction" when value.ValueKind == JsonValueKind.String:
+                    settings.SmoothScrollOptionAction = ScrollSmoothing.ModifierValue(ScrollSmoothing.ParseModifier(value.GetString()));
+                    break;
+                case "smoothScrollControlAction" when value.ValueKind == JsonValueKind.String:
+                    settings.SmoothScrollControlAction = ScrollSmoothing.ModifierValue(ScrollSmoothing.ParseModifier(value.GetString()));
+                    break;
+                case "mouseButtonWinBindings" when value.ValueKind == JsonValueKind.String && value.GetString() is { Length: <= MouseButtonBindings.MaxLength } buttons:
+                    // 读一遍再存：不成样子的行丢掉，认不出的动作原样留着（按不响，同设置文件里的）
+                    settings.MouseButtonBindings = MouseButtonBindings.Parse(buttons, MouseButtonsHost.Actions).Text;
                     break;
                 case "smoothScrollReverseVertical" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
                     settings.SmoothScrollReverseVertical = value.GetBoolean();

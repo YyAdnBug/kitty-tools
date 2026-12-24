@@ -33,6 +33,8 @@ public static partial class L10nTable
         ("Shot", Shot()),
         // PLAN-v57（顶部胶囊的文件暂存、间隔提醒、便签）
         ("Island", Island()),
+        // PLAN-v56（输入块：鼠标按键、平滑滚动、保持唤醒、睡眠关蓝牙）
+        ("Input", Input()),
     ];
 
     internal static Dictionary<string, string> Build()
