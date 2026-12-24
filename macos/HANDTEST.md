@@ -4619,3 +4619,66 @@ open -g "kittytools-dev://notify?title=nobody&openUrl=kitty-no-such-app%3A%2F%2F
 ```
 
 - [ ] 4. 网页照旧：`openUrl=https%3A%2F%2Fgithub.com` 的按钮是「打开 github.com」，点了用默认浏览器打开。
+
+## 脚本把进行中的事挂上刘海岛（issue #112；0.12.0 之后，2026-12-24，`claude/issues-112-113-cddea2`，PLAN §10「外部的实时活动」）
+
+自动测到的：`ActivityLinkTests`（字段写错时怎么办、同一个 id 更新、来源隔离、上限、过期、撤权、移除、只问一次、排在内置活动后面），屏外截图 `external-activity-*`。下面用 Dev 版：设置 › 通用 › 其他 App 发来的提示 打开、「命令行」允许着；设置 › 插件 里「刘海岛」添加着；专注模式关着。命令整块拷进「终端」回车。
+
+- [ ] 1. 开始：跑下面这条 → 刘海左边一圈进度、右边「20%」。点左边那一圈 → 展开成卡片：终端图标、「Backup」、20% 和细条，下面「1 / 5」，最下面「来自命令行」「不再接收」，按钮「移除」。
+
+```bash
+open -g "kittytools-dev://activity?id=t1&title=Backup&body=1%20/%205&progress=0.2"
+```
+
+- [ ] 2. 更新：卡片开着时（指针停在上面不会收）跑下面这条 → 数字和细条原地走到 60%，说明换成「3 / 5」，卡片不闪、不重新出来。
+
+```bash
+open -g "kittytools-dev://activity?id=t1&title=Backup&body=3%20/%205&progress=0.6"
+```
+
+- [ ] 3. 完成：→ 刘海两边的收掉，出一条「Backup」、终端图标角上一个绿色对勾，几秒后收起。
+
+```bash
+open -g "kittytools-dev://activity?id=t1&state=done"
+```
+
+- [ ] 4. 一口气跑完：→ 进度一格一格走（不闪），约 8 秒后变成完成的提示，**刘海两边不再留着东西**（等 5 秒再看一眼）。
+
+```bash
+for i in 1 2 3 4 5 6 7 8 9; do open -g "kittytools-dev://activity?id=t2&title=Loop&progress=0.$i"; sleep 0.8; done; open -g "kittytools-dev://activity?id=t2&title=Loop&state=done"
+```
+
+- [ ] 5. 发得很密：→ 数字最多一秒跳一次，最后照样收掉、出完成的提示，没有「发得太频繁」。
+
+```bash
+for i in $(seq 10 99); do open -g "kittytools-dev://activity?id=t3&title=Fast&progress=0.$i"; done; open -g "kittytools-dev://activity?id=t3&title=Fast&state=done"
+```
+
+- [ ] 6. 失败、静默收掉、说不出进度：第一条 → 刘海左边是进行中的小圆点符号、右边空着；第二条 → 收掉，什么都不出；第三条 → 出一条「Deploy」带红色叹号、岛抖一下（没有开始过也照样出）。
+
+```bash
+open -g "kittytools-dev://activity?id=t4&title=Deploy"
+```
+
+```bash
+open -g "kittytools-dev://activity?id=t4&state=end"
+```
+
+```bash
+open -g "kittytools-dev://activity?id=t4&title=Deploy&body=exit%201&state=failed"
+```
+
+- [ ] 7. 移除：跑第 1 条，点开卡片，点「移除」→ 收掉；再跑第 2 条 → 不再挂上来；再跑第 3 条 → 完成的提示照样出。
+- [ ] 8. 不挤内置的：跑第 1 条挂着，录一小段屏 → 刘海两边换成录制的计时；停止录制 → 换回「20%」。再跑第 1 条，在剪贴板面板里删一条 → 「已删除 1 条」「撤销」照常。跑一次第 3 条收掉。
+- [ ] 9. 好几件：跑下面这条 → 刘海两边露最后开始的那个（C）；点开后在卡片上往下滑，轮到 B、A。第四个 D 没挂上。最后把它们收掉：把 `title=$i` 换成 `state=end` 再跑一次。
+
+```bash
+for i in A B C D; do open -g "kittytools-dev://activity?id=m$i&title=$i"; sleep 1.2; done
+```
+
+- [ ] 10. 撤权：跑第 1 条挂着，设置 › 通用 › 其他 App 发来的提示 里关掉「命令行」那一行 → 刘海两边当场收。打开，再跑第 1 条 → 又挂上；点卡片上「不再接收」→ 收掉，设置里那一行变成关。改回打开。总开关关掉同样当场收。
+- [ ] 11. 重开：跑第 1 条挂着，退出 Kitty Tools Dev 再打开 → 刘海两边没有它；跑第 2 条 → 挂上「60%」。跑第 3 条收掉。
+- [ ] 12. 第一次问：设置里右键「命令行」选「移除」，跑第 4 条那一整段 → 问「命令行程序想显示提示」；点「允许」→ 当时的进度挂上去，跑完收掉。再移除一次、再跑一遍，这回问的那条一出来就点 × → 跑的过程中不再冒出来；跑完那一下（完成）会再问一次，点「允许」出「Loop」。
+- [ ] 13. 没有刘海的屏（合上盖子、只用外接屏）：跑第 1 条 → 菜单栏右边一项「20%」，点它展开成同样的卡片。
+- [ ] 14. 设置 › 插件 里移除「刘海岛」：跑第 1 条 → 什么都不显示；跑第 3 条 → 完成的提示照出。跑第 1 条后把插件添加回来 → 当场挂上。跑第 3 条收掉。
+- [ ] 15. 设置 › 通用 › 其他 App 发来的提示 ›「更多例子」→ 第二段「带进度的任务」，「拷贝」后粘进终端回车 → 进度走四格、变成完成的提示。

@@ -24,6 +24,10 @@ extension Island {
       activities.append(next)
     }
     if expandedActivity == next.id, content != nil {
+      // 别的程序的更新把按钮换了：正要点下去的那一下不算（同换上新内容）
+      if next.kind == .external, next.actions.map(\.title) != actions.map(\.title) {
+        changedAt = .now
+      }
       content = next.content
       actions = next.actions
       buttonsChanged()

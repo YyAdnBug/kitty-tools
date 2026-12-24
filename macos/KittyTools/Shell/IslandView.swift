@@ -277,8 +277,13 @@ struct IslandView: View {
             row(content).measured { report($0) }.transition(.opacity)
           }
         }
-        // 进行中的岛只按标题认：详情里的百分比一直在变，不能每变一次就整行重新出场
-        .id(content.tone == .progress ? content.title : content.title + (content.detail ?? ""))
+        // 进行中的岛只按标题认：详情里的百分比一直在变，不能每变一次就整行重新出场；别的程序挂上来的活动连标题都会一直
+        // 换（每秒最多一次），按是哪一个活动认
+        .id(
+          island.cardActivity?.kind == .external
+            ? island.cardActivity?.id
+            : content.tone == .progress ? content.title : content.title + (content.detail ?? "")
+        )
         .transition(appear)
       }
     }

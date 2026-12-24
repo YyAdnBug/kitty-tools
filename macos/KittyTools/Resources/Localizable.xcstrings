@@ -7693,13 +7693,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "URL,format,example,notify,url scheme,open,Claude Code,Codex,hooks,Shortcuts,script"
+            "value" : "URL,format,example,notify,activity,url scheme,open,Claude Code,Codex,hooks,Shortcuts,script,progress,live activity"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "网址,格式,例子,notify,url scheme,open,Claude Code,Codex,hooks,快捷指令,脚本"
+            "value" : "网址,格式,例子,notify,activity,url scheme,open,Claude Code,Codex,hooks,快捷指令,脚本,进度,实时活动"
           }
         }
       }
@@ -33241,6 +33241,16 @@
         }
       }
     },
+    "带进度的任务" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tasks with Progress"
+          }
+        }
+      }
+    },
     "带透明边和阴影，四角照窗口自己的" : {
       "localizations" : {
         "en" : {
@@ -38362,6 +38372,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove This Image"
+          }
+        }
+      }
+    },
+    "挂在刘海两边，要先添加「刘海岛」插件。同一个 id 再发就是更新；progress 写 0–1，不写只显示进行中；state 写 done、failed 换成一条提示，写 end 直接收掉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stays on both sides of the notch; add the Notch plugin first. Send the same id again to update it. progress is 0–1; leave it out to just show it’s running. state=done or failed replaces it with a notice; end just removes it"
           }
         }
       }

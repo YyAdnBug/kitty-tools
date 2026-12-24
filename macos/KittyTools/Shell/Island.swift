@@ -709,7 +709,8 @@ import SwiftUI
   /// 挂着的提醒、那一张开着——外来的换上来会把它们收掉（进行中跟着结束、按钮没了）。这时外来的排着，空了再出
   var holdsOutside: Bool {
     if isBoardOpen || activities.contains(where: { $0.kind == .progress }) { return true }
-    guard let content, content.origin == nil else { return false }
+    // 外来的提示换得掉；外来的活动的卡片不行：那是你自己点开的，正要点的按钮别被换走
+    guard let content, content.origin == nil || expandedActivity != nil else { return false }
     return content.tone == .progress || !actions.isEmpty || content.isPinned
   }
 

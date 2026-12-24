@@ -20,7 +20,9 @@ extension Island {
       /// event：十分钟内要开始的日程（2026-11-14）——比保持唤醒、提醒的倒数要紧（它们一挂几个小时，会议马上就到）；
       /// heldReminder：专注模式里到点、先压着没弹出的提醒（2026-11-17 拍板 B3）——比倒数、保持唤醒要紧（已经到点了）
       /// focus：开着的系统专注模式（2026-11-18，照 Alcove 一直挂着）——最不要紧：放歌、倒数、录制时都让给它们
-      case focus, media, reminder, awake, heldReminder, event, progress, record
+      /// external：别的程序挂上来的（2026-12-24 issue #112，PublicLinks）——排在自家等不得的几样（到点的提醒、日程、长任务、
+      /// 录制）后面，免得被外面的挤掉
+      case focus, media, reminder, awake, external, heldReminder, event, progress, record
 
       static func < (lhs: Kind, rhs: Kind) -> Bool { lhs.rawValue < rhs.rawValue }
     }
@@ -147,6 +149,9 @@ extension Island {
 
     /// 自己的颜色（日程：它所在日历的颜色）；nil = 跟语气走
     var color: NSColor?
+    /// 别的程序挂上来的（kind 是 .external 时有）：卡片前面画它的图标（nil = 命令行，画终端符号）、最下面一行写来自谁
+    var origin: Origin?
+    var icon: NSImage?
 
     var tint: Color { color.map { Color(nsColor: $0) } ?? IslandLeading.tint(tone) }
 
@@ -156,8 +161,9 @@ extension Island {
       if case .fraction(let value) = trailing { fraction = value }
       var content = Content(
         title: "\(title)", detail: detail.map { "\($0)" }, tone: tone, symbol: symbol,
-        leading: .tone, fraction: fraction)
+        leading: origin == nil ? .tone : .source(icon), fraction: fraction)
       if let source { content.source = source }
+      content.origin = origin
       content.tint = color
       return content
     }

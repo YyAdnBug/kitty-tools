@@ -2,6 +2,7 @@
 // 总开关、提示音（网址里带 sound 的才响；选单同提醒详情页：系统的、个人「声音」文件夹的、自己选的文件，ReminderSound）、
 // 来源名单（允许 / 不允许，右键移除 = 下次发来时再问）、网址怎么写和一条能拷贝的例子，下面默认收起的「更多例子」：终端、Claude Code、
 // Codex、快捷指令和别的 App 各一段能拷贝的（2026-12-13 用户要的；网址方案跟着装的这一份走，拷过去就能用）。
+// 2026-12-24 加「带进度的任务」一段（activity，issue #112）。
 // 开关和名单是这台 Mac 自己的（Prefs.externalNotices / externalSources，不注册默认值：不导出、不同步，也不归「恢复默认」管）。
 // 以后 #59 的 run/<动作> 也进这一页。收到网址以后的事在 Shell/PublicLinks.swift。
 // 提示音那一行另有试听（真的放选的那一声）。
@@ -48,7 +49,7 @@ struct ExternalNoticesPage: View {
     let code: String
   }
 
-  /// 四条例子：终端和脚本、Claude Code 的 hooks（等你确认时带上它说的话：jq 把 message 编成网址，macOS 15 起系统自带 jq）、
+  /// 五条例子：终端和脚本、进行中的事（activity，issue #112：id 带上进程号，几个脚本不撞）、Claude Code 的 hooks（等你确认时带上它说的话：jq 把 message 编成网址，macOS 15 起系统自带 jq）、
   /// Codex 的 notify（JSON 会接在最后一个参数上，sh -c 包一层让 open 不把它当文件）、快捷指令和别的 App 的「打开 URL」
   static func examples(scheme: String) -> [Example] {
     let notify = "\(scheme)://notify"
@@ -56,6 +57,18 @@ struct ExternalNoticesPage: View {
       Example(
         id: "shell", title: "终端和脚本", note: "在命令行、Shell 脚本里跑这一行；-g 让终端留在前台",
         code: "open -g \"\(notify)?title=Build%20done&body=12%20s&level=success&sound=1\""),
+      Example(
+        id: "activity", title: "带进度的任务",
+        note:
+          "挂在刘海两边，要先添加「刘海岛」插件。同一个 id 再发就是更新；progress 写 0–1，不写只显示进行中；state 写 done、failed 换成一条提示，写 end 直接收掉",
+        code: """
+          id="backup-$$"
+          for i in 1 2 3 4; do
+            open -g "\(scheme)://activity?id=$id&title=Backup&body=$i%20/%204&progress=0.$((i * 2))"
+            sleep 2
+          done
+          open -g "\(scheme)://activity?id=$id&title=Backup&state=done"
+          """),
       Example(
         id: "claude", title: "Claude Code",
         note: "并进 ~/.claude/settings.json：等你确认时带上它说的话，每一轮跑完再发一条",

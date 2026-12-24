@@ -41,30 +41,47 @@ nonisolated struct NotifyLink: Equatable, Sendable {
     self.level = level
   }
 
-  /// 拆网址：主机名是 notify、标题收拾完不空才算；整条超过 maxLength、认不出的字段不管。同名的字段取第一个；
+  /// 公开网址拆开的字段（notify、activity 共用）：主机名对得上、整条不超过 maxLength 才拆。同名的字段取第一个；
   /// 字里的「+」当空格（issue 的例子就是这么写的，网页表单的老规矩；要真的加号写 %2B），openUrl 里的不换（网址里的加号是加号）
-  init?(_ url: URL) {
-    guard url.absoluteString.utf8.count <= Self.maxLength, url.host()?.lowercased() == "notify",
-      let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQueryItems
-    else { return nil }
+  struct Fields {
+    private let items: [URLQueryItem]
+
+    init?(_ url: URL, host: String) {
+      guard url.absoluteString.utf8.count <= NotifyLink.maxLength,
+        url.host()?.lowercased() == host,
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+          .percentEncodedQueryItems
+      else { return nil }
+      self.items = items
+    }
+
     func value(_ name: String, plusIsSpace: Bool = true) -> String? {
       let raw = items.first { $0.name == name }?.value
       return (plusIsSpace ? raw?.replacingOccurrences(of: "+", with: " ") : raw)?
         .removingPercentEncoding
     }
-    let title = Self.clean(value("title") ?? "", limit: Self.titleLimit, keepsLines: false)
-    guard !title.isEmpty else { return nil }
-    self.title = title
-    body = value("body").map { Self.clean($0, limit: Self.bodyLimit, keepsLines: true) }
+  }
+
+  /// 拆网址：主机名是 notify、标题收拾完不空才算；认不出的字段不管
+  init?(_ url: URL) {
+    guard let fields = Fields(url, host: "notify") else { return nil }
+    self.init(fields)
+    if title.isEmpty { return nil }
+  }
+
+  /// 标题没写（收拾完是空的）时是空串：要不要由调用方定
+  init(_ fields: Fields) {
+    title = Self.clean(fields.value("title") ?? "", limit: Self.titleLimit, keepsLines: false)
+    body = fields.value("body").map { Self.clean($0, limit: Self.bodyLimit, keepsLines: true) }
       .flatMap { $0.isEmpty ? nil : $0 }
-    level = value("level").flatMap { Level(rawValue: $0.lowercased()) } ?? .info
-    duration = value("duration").flatMap(Double.init).flatMap { seconds in
+    level = fields.value("level").flatMap { Level(rawValue: $0.lowercased()) } ?? .info
+    duration = fields.value("duration").flatMap(Double.init).flatMap { seconds in
       seconds.isFinite
         ? min(max(seconds, Self.durationRange.lowerBound), Self.durationRange.upperBound) : nil
     }
-    openURL = value("openUrl", plusIsSpace: false).flatMap { URL(string: $0) }
-    bundleID = value("bundleId").flatMap { Self.isBundleID($0) ? $0 : nil }
-    sound = value("sound").flatMap(Self.sound)
+    openURL = fields.value("openUrl", plusIsSpace: false).flatMap { URL(string: $0) }
+    bundleID = fields.value("bundleId").flatMap { Self.isBundleID($0) ? $0 : nil }
+    sound = fields.value("sound").flatMap(Self.sound)
   }
 
   /// sound 字段（纯函数）：见 Sound

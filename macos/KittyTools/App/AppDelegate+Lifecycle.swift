@@ -340,6 +340,7 @@ extension AppDelegate {
         self.applyIdleOCRPreference()
         self.island.respondsToNotch = self.respondsToNotch
         self.applyIslandFeel()
+        self.publicLinks.defaultsChanged()
         self.systemNotices.apply()
         self.hourlyChime.apply()
         SystemFocus.shared.apply()

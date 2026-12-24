@@ -255,7 +255,7 @@ struct NotifyLinkTests {
   /// 设置页「更多例子」：每一段里的网址都拆得开（$m 换成 jq 编出来的样子），Claude Code 那段是能并进设置的 JSON
   @Test func settingsExamplesWork() throws {
     let examples = ExternalNoticesPage.examples(scheme: "kittytools")
-    #expect(examples.map(\.id) == ["shell", "claude", "codex", "url"])
+    #expect(examples.map(\.id) == ["shell", "activity", "claude", "codex", "url"])
     var count = 0
     for example in examples {
       let code = example.code.replacingOccurrences(of: "$m", with: "%E9%9C%80%20ok")
@@ -270,6 +270,15 @@ struct NotifyLinkTests {
       }
     }
     #expect(count == 5)
+    // 带进度的那段：把变量换成跑起来的样子，网址都拆得开、进度在 0–1 里
+    let task = try #require(examples.first { $0.id == "activity" }).code
+      .replacingOccurrences(of: "$id", with: "backup-1")
+      .replacingOccurrences(of: "$((i * 2))", with: "4").replacingOccurrences(of: "$i", with: "2")
+    let links = task.split(separator: "\"").filter { $0.hasPrefix("kittytools://activity?") }
+      .map { URL(string: String($0)).flatMap(ActivityLink.init) }
+    #expect(links.map { $0?.state } == [.running, .done])
+    #expect(links.first??.progress == 0.4)
+    #expect(links.first??.notice.body == "2 / 4")
     let claude = try #require(examples.first { $0.id == "claude" })
     let json = try #require(
       JSONSerialization.jsonObject(with: Data(claude.code.utf8)) as? [String: Any])

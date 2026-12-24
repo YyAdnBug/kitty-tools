@@ -9727,7 +9727,8 @@ extension SnapshotProbeTests {
   /// 别的程序推上岛的提示（issue #78，Shell/PublicLinks.swift）。单独一个测试函数，几秒，图以 external- 开头：
   ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/externalNotices()'
   /// 出：命令行发来的成功（收着）、某个 App 发来的警告（悬停展开：说明、「打开 github.com」、最下面「来自「终端」」+「不再接收」）、
-  /// 第一次问「允许 / 不允许」（两个按钮一开始就露着）、没有刘海的屏上展开的出错（深色）；设置 › 通用 › 其他 App 发来的提示
+  /// 第一次问「允许 / 不允许」（两个按钮一开始就露着）、没有刘海的屏上展开的出错（深色）；挂着的活动（external-activity-）；
+  /// 设置 › 通用 › 其他 App 发来的提示
   /// （关着空名单、开着两个来源，浅 / 深色）和通用页「提示」那一组里的推进行
   @Test(.enabled(if: directory != nil)) func externalNotices() throws {
     let out = try #require(Self.directory)
@@ -9780,6 +9781,33 @@ extension SnapshotProbeTests {
       try snapshot(
         IslandView(island: island), size: geometry.windowSize, dark: dark, to: "\(out)/\(name).png")
     }
+    // 挂着的活动（issue #112）：刘海两边、展开的卡片（带进度 + App 图标 + 打开；命令行说不出进度的）、没有刘海的屏
+    func running(_ title: String, _ detail: String?, _ progress: Double?, app: String?)
+      -> Island.Activity
+    {
+      var activity = Island.Activity(
+        id: "external", kind: .external, title: title, detail: detail,
+        symbol: Island.symbol(for: .progress), trailing: progress.map { .fraction($0) } ?? .none,
+        actions: (app == nil ? [] : [Island.Action(Self.key("打开「终端」"), opens: true) {}])
+          + [Island.Action("移除") {}])
+      activity.origin = Island.Origin(name: app, key: "k")
+      activity.icon = app == nil ? nil : terminal
+      return activity
+    }
+    let task = running("正在部署", "第 3 步，共 5 步：上传静态文件", 0.62, app: "终端")
+    let plain = running("Backup", nil, nil, app: nil)
+    for (name, activity, geometry, opens, dark) in [
+      ("external-activity-wings", task, notch, false, false),
+      ("external-activity-wings-plain", plain, notch, false, false),
+      ("external-activity-card", task, notch, true, false),
+      ("external-activity-card-plain", plain, notch, true, false),
+      ("external-activity-capsule-dark", task, .capsule(menuBar: 24), true, true),
+    ] as [(String, Island.Activity, Island.Geometry, Bool, Bool)] {
+      let island = Island(showing: nil, geometry: geometry, activities: [activity])
+      if opens { island.expand(activity.id) }
+      try snapshot(
+        IslandView(island: island), size: geometry.windowSize, dark: dark, to: "\(out)/\(name).png")
+    }
     let suite = TestDefaults.name("kitty-snapshot")
     let prefs = try #require(UserDefaults(suiteName: suite))
     defer { TestDefaults.remove(suite) }
@@ -9809,7 +9837,7 @@ extension SnapshotProbeTests {
     for dark in [false, true] {
       try snapshot(
         NavigationStack { ExternalNoticesPage(showsExamples: true) }.settingsDefaults(prefs),
-        size: NSSize(width: 640, height: 1280), dark: dark,
+        size: NSSize(width: 640, height: 1560), dark: dark,
         to: "\(out)/external-settings-examples\(dark ? "-dark" : "").png")
     }
     try snapshot(
