@@ -172,7 +172,7 @@ internal static class AnimatedEmojiPicker
                 {
                     Text = CategoryGlyphs.GetValueOrDefault(id, "•"),
                     FontFamily = new FontFamily("Segoe UI Symbol"),
-                    FontSize = Theme.Size.Title,
+                    FontSize = 15,
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
                 },
@@ -327,7 +327,7 @@ internal static class AnimatedEmojiPicker
             {
                 Text = entry.Glyph,
                 FontFamily = new FontFamily("Segoe UI Emoji"),
-                FontSize = Theme.Size.Figure,
+                FontSize = 28,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 IsHitTestVisible = false,

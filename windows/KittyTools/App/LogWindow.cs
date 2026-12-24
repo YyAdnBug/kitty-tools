@@ -118,7 +118,7 @@ internal sealed class LogWindow : Window
         middle.Children.Add(_list);
         middle.Children.Add(_empty);
 
-        _count = new TextBlock { FontSize = Theme.Size.Caption, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center };
+        _count = new TextBlock { FontSize = 13, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center };
         _copy = SmallButton(T("拷贝"), CopySelection);
         _copy.IsEnabled = false;
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
@@ -230,7 +230,7 @@ internal sealed class LogWindow : Window
         var button = new Button
         {
             Content = title,
-            FontSize = Theme.Size.Caption,
+            FontSize = 13,
             Padding = new Thickness(8, 1, 8, 2),
             MinHeight = 0,
             VerticalAlignment = VerticalAlignment.Center,
@@ -426,13 +426,13 @@ internal sealed class LogWindow : Window
         {
             Text = line.Clock,
             FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-            FontSize = Theme.Size.Code,
+            FontSize = 11,
             Foreground = Theme.SecondaryText(),
         });
         var area = new TextBlock
         {
             Text = LogAreas.Title(line.Area),
-            FontSize = Theme.Size.Caption,
+            FontSize = 12,
             Foreground = Theme.SecondaryText(),
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
@@ -441,7 +441,7 @@ internal sealed class LogWindow : Window
         var message = new TextBlock
         {
             Text = line.Message,
-            FontSize = Theme.Size.Caption,
+            FontSize = 13,
             Foreground = line.Level switch
             {
                 LogLevel.Warn => Theme.Caution(),

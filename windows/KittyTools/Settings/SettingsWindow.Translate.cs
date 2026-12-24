@@ -309,7 +309,7 @@ internal sealed partial class SettingsWindow
         {
             Width = 44,
             TextAlignment = TextAlignment.Right,
-            FontSize = Theme.Size.Caption,
+            FontSize = 12,
             FontWeight = FontWeights.Medium,
             VerticalAlignment = VerticalAlignment.Center,
             Text = $"{settings.TranslateFontScale:P0}",
@@ -495,7 +495,7 @@ internal sealed partial class SettingsWindow
             }
 
             // WinUI 的 MenuFlyout 没有分节标题：用一行不能点的小字代替（mac Section）
-            menu.Items.Add(new MenuFlyoutItem { Text = title, IsEnabled = false, FontSize = Theme.Size.Caption });
+            menu.Items.Add(new MenuFlyoutItem { Text = title, IsEnabled = false, FontSize = 12 });
             foreach (var kind in kinds)
             {
                 // 智谱的默认名带着「（免费）」：已经在「免费」那一节里了
@@ -855,11 +855,11 @@ internal sealed partial class SettingsWindow
                 Save();
             };
             var extraTexts = new StackPanel { Spacing = 2 };
-            extraTexts.Children.Add(new TextBlock { Text = T("附加要求"), FontSize = Theme.Size.Body });
+            extraTexts.Children.Add(new TextBlock { Text = T("附加要求"), FontSize = 14 });
             extraTexts.Children.Add(new TextBlock
             {
                 Text = T("接在内置的提示词后面，翻译、查词、讲解都用"),
-                FontSize = Theme.Size.Caption,
+                FontSize = Theme.FontSize("Kitty.FontSize.Label"),
                 Foreground = Theme.SecondaryText(),
                 TextWrapping = TextWrapping.Wrap,
             });
@@ -923,7 +923,7 @@ internal sealed partial class SettingsWindow
         var resultIcon = new FontIcon { FontSize = 13, Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
         var resultText = new TextBlock
         {
-            FontSize = Theme.Size.Caption,
+            FontSize = 12,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
             MaxWidth = 360,

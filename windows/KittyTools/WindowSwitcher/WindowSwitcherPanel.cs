@@ -126,7 +126,7 @@ internal sealed partial class WindowSwitcherPanel : Window
 
         _headerIcon = new Image { Width = HeaderIcon, Height = HeaderIcon, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetAccessibilityView(_headerIcon, AccessibilityView.Raw);
-        _headerName = Line(Theme.Size.Body);
+        _headerName = Line(14);
         _headerName.FontWeight = FontWeights.SemiBold;
         var app = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
         app.Children.Add(_headerIcon);
@@ -136,7 +136,7 @@ internal sealed partial class WindowSwitcherPanel : Window
 
         _search = new TextBox
         {
-            FontSize = Theme.Size.Body,
+            FontSize = 14,
             MinWidth = 0,
             MinHeight = 0,
             Padding = new Thickness(0, 1, 0, 1),
@@ -171,10 +171,10 @@ internal sealed partial class WindowSwitcherPanel : Window
             Visibility = Visibility.Collapsed,
         };
 
-        _empty = Line(Theme.Size.Body);
+        _empty = Line(13);
         _empty.Text = T("没有对上的窗口");
         _empty.TextAlignment = TextAlignment.Center;
-        _footer = Line(Theme.Size.Body);
+        _footer = Line(13);
         _footer.TextAlignment = TextAlignment.Center;
         // 选中那扇的标题每格自己有名字，底下这一行读屏不再读一遍（同 mac）
         AutomationProperties.SetAccessibilityView(_footer, AccessibilityView.Raw);
@@ -625,7 +625,7 @@ internal sealed partial class WindowSwitcherPanel : Window
         Put(frame, picture.X - edge, picture.Y - edge);
         card.Children.Add(frame);
 
-        var title = Line(Theme.Size.Caption, Theme.PrimaryText());
+        var title = Line(13, Theme.PrimaryText());
         title.Text = entry.Label;
         title.MaxWidth = Math.Max(thumb.Width - TitleIcon - 4, 0);
         var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center };
@@ -661,7 +661,7 @@ internal sealed partial class WindowSwitcherPanel : Window
 
         if (count > 1)
         {
-            var number = Line(Theme.Size.Caption, new SolidColorBrush(Theme.Shot.HudLabel));
+            var number = Line(12, new SolidColorBrush(Theme.Shot.HudLabel));
             number.Text = count.ToString(System.Globalization.CultureInfo.CurrentCulture);
             number.FontWeight = FontWeights.SemiBold;
             number.HorizontalAlignment = HorizontalAlignment.Center;
@@ -694,9 +694,9 @@ internal sealed partial class WindowSwitcherPanel : Window
         var title = Line(
             size switch
             {
-                SwitcherSize.Small => Theme.Size.Caption,
-                SwitcherSize.Large => Theme.Size.Title,
-                _ => Theme.Size.Body,
+                SwitcherSize.Small => 13,
+                SwitcherSize.Large => 16,
+                _ => 14,
             },
             Theme.PrimaryText());
         title.Text = entry.Label;
@@ -706,7 +706,7 @@ internal sealed partial class WindowSwitcherPanel : Window
         AddColumn(left, title, new GridLength(1, GridUnitType.Star));
         if (entry.Title.Length > 0)
         {
-            var app = Line(Theme.Size.Caption, Theme.SecondaryText());
+            var app = Line(title.FontSize - 1, Theme.SecondaryText());
             app.Text = entry.AppName;
             AddColumn(left, app, GridLength.Auto);
         }
@@ -715,7 +715,7 @@ internal sealed partial class WindowSwitcherPanel : Window
         AddColumn(row, left, new GridLength(1, GridUnitType.Star));
         if (SwitcherRules.StateName(entry.State) is { } state)
         {
-            var status = Line(Theme.Size.Caption, Theme.SecondaryText());
+            var status = Line(11, Theme.SecondaryText());
             status.Text = state;
             status.FontWeight = FontWeights.Medium;
             AddColumn(row, status, GridLength.Auto);
@@ -873,7 +873,7 @@ internal sealed partial class WindowSwitcherPanel : Window
             using var format = new CanvasTextFormat
             {
                 FontFamily = "Segoe UI",
-                FontSize = (float)Theme.Size.Caption,
+                FontSize = 11,
                 FontWeight = FontWeights.Medium,
                 WordWrapping = CanvasWordWrapping.NoWrap,
             };

@@ -92,7 +92,7 @@ internal static class Thumbnails
     public static Border LargeRow(string title, Func<int, string> caption, string? info, string[] names, Func<int, double, FrameworkElement> draw,
         int selected, Action<int> changed, out Action redraw)
     {
-        var note = new TextBlock { FontSize = Theme.Size.Caption, Foreground = Theme.SecondaryText(), TextWrapping = TextWrapping.Wrap };
+        var note = new TextBlock { FontSize = 12, Foreground = Theme.SecondaryText(), TextWrapping = TextWrapping.Wrap };
         var cells = new Cells(title, names, selected, index =>
         {
             note.Text = caption(index);
@@ -100,7 +100,7 @@ internal static class Thumbnails
             changed(index);
         });
         note.Text = caption(cells.Current);
-        var texts = new StackPanel { Spacing = 2, Children = { new TextBlock { Text = title, FontSize = Theme.Size.Body }, note } };
+        var texts = new StackPanel { Spacing = 2, Children = { new TextBlock { Text = title, FontSize = 14 }, note } };
         var head = new Grid { ColumnSpacing = 8 };
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -203,7 +203,7 @@ internal static class Thumbnails
                 BorderBrush = SettingsWindow.AccentFill(),
                 IsHitTestVisible = false,
             };
-            var label = new TextBlock { Text = names[at], FontSize = Theme.Size.Caption, HorizontalAlignment = HorizontalAlignment.Center, MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis };
+            var label = new TextBlock { Text = names[at], FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis };
             var stack = new StackPanel { Spacing = spacing, Children = { new Grid { Children = { frame, ring } }, label } };
             var button = new Button
             {
@@ -294,7 +294,7 @@ internal static class Thumbnails
 
             control.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             var label = SettingsUi.TextOf(card) is { } text
-                ? Math.Max(TextWidth(text.Title, Theme.Size.Body), TextWidth(text.Detail, Theme.Size.Caption))
+                ? Math.Max(TextWidth(text.Title, Theme.FontSize("Kitty.FontSize.Body")), TextWidth(text.Detail, Theme.FontSize("Kitty.FontSize.Label")))
                 : 0;
             var wrap = label + grid.ColumnSpacing + control.DesiredSize.Width + card.Padding.Left + card.Padding.Right + card.BorderThickness.Left
                 + card.BorderThickness.Right > width;

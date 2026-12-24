@@ -67,7 +67,7 @@ internal sealed partial class SettingsWindow
 
         _content.Children.Add(Anchor("hotkeys.mouse", (FrameworkElement)SettingsUi.Section(T("鼠标按键"), null,
             T("给中键、侧键设一个动作，按一下就做，键盘快捷键照样能用；也能发一个快捷键给前台的应用（比如 Ctrl+W 关掉标签页），或者做系统动作。系统自己占着的组合（比如 Win+D）录不到，用菜单里「系统」那几个。设了的键在所有应用里都归 Kitty；要在某个应用里保持原样，把它加进下面的「在这些应用里停用」。左右键不能设。以管理员身份运行的应用在前台时不响应：系统不让普通程序碰它的输入。"))));
-        _mouseWarningText = new TextBlock { FontSize = Theme.Size.Caption, Foreground = Theme.Caution(), TextWrapping = TextWrapping.Wrap };
+        _mouseWarningText = new TextBlock { FontSize = 12, Foreground = Theme.Caution(), TextWrapping = TextWrapping.Wrap };
         _mouseWarning = SettingsUi.Row(_mouseWarningText);
         _content.Children.Add(_mouseWarning);
         RefreshMouseWarning();
@@ -126,7 +126,7 @@ internal sealed partial class SettingsWindow
             name.Children.Add(new TextBlock
             {
                 Text = T("中键原来在浏览器里开新标签、在一些应用里按住平移；要保留的应用加进下面的「在这些应用里停用」"),
-                FontSize = Theme.Size.Caption,
+                FontSize = 12,
                 Foreground = Theme.SecondaryText(),
                 TextWrapping = TextWrapping.Wrap,
             });
@@ -403,7 +403,7 @@ internal sealed partial class SettingsWindow
                 Spacing = 6,
                 Children =
                 {
-                    new FontIcon { Glyph = Glyphs.Add, FontSize = Theme.Size.Caption, Foreground = ink },
+                    new FontIcon { Glyph = Glyphs.Add, FontSize = 12, Foreground = ink },
                     new TextBlock { Text = T("添加别的键…"), Foreground = ink },
                 },
             },
@@ -421,7 +421,7 @@ internal sealed partial class SettingsWindow
             VerticalAlignment = VerticalAlignment.Center,
         };
         var cancel = new Button { Content = T("取消"), VerticalAlignment = VerticalAlignment.Center };
-        var message = new TextBlock { FontSize = Theme.Size.Caption, Foreground = Theme.Caution(), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        var message = new TextBlock { FontSize = 12, Foreground = Theme.Caution(), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         _mouseAdd = new MouseAddParts(add, prompt, cancel, message);
         // 录着时拿着焦点的是「取消」：停录、读屏播报都从它走
         _hotKeyBoxes[MouseAdd] = cancel;

@@ -103,7 +103,7 @@ internal sealed partial class SettingsWindow
         _back.SizeChanged += (_, _) => UpdateTitleBarPassthrough();
         _toolbarTitle = new TextBlock
         {
-            FontSize = Theme.Size.Body,
+            FontSize = 14,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -185,7 +185,7 @@ internal sealed partial class SettingsWindow
         _noMatch = new TextBlock
         {
             Text = T("没有匹配的设置"),
-            FontSize = Theme.Size.Body,
+            FontSize = 13,
             Foreground = Theme.SecondaryText(),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -452,7 +452,7 @@ internal sealed partial class SettingsWindow
         var label = new TextBlock
         {
             Text = title,
-            FontSize = Theme.Size.Body,
+            FontSize = 14,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
@@ -461,7 +461,7 @@ internal sealed partial class SettingsWindow
         var dot = new TextBlock
         {
             Text = WhatsNew.Label,
-            FontSize = Theme.Size.Caption,
+            FontSize = 12,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             Foreground = new SolidColorBrush(Theme.AccentTextColor),
             VerticalAlignment = VerticalAlignment.Center,
@@ -610,7 +610,7 @@ internal sealed partial class SettingsWindow
         title.Children.Add(new TextBlock
         {
             Text = shown,
-            FontSize = Theme.Size.Caption,
+            FontSize = 12,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             Foreground = Theme.TertiaryText(),
             VerticalAlignment = VerticalAlignment.Center,

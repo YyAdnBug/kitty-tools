@@ -1485,7 +1485,7 @@ internal sealed partial class SettingsWindow : Window
             AutomationProperties.SetName(password, T("密码"));
             var confirmation = new PasswordBox { PlaceholderText = T("再输一次") };
             AutomationProperties.SetName(confirmation, T("再输一次"));
-            var passwordNote = new TextBlock { FontSize = Theme.Size.Caption, TextWrapping = TextWrapping.Wrap };
+            var passwordNote = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
             var passwords = new StackPanel { Spacing = 6, Margin = new Thickness(28, 0, 0, 0) };
             passwords.Children.Add(password);
             passwords.Children.Add(confirmation);
@@ -1585,7 +1585,7 @@ internal sealed partial class SettingsWindow : Window
         label.Children.Add(new TextBlock
         {
             Text = detail,
-            FontSize = Theme.Size.Caption,
+            FontSize = 12,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
         });
@@ -1740,7 +1740,7 @@ internal sealed partial class SettingsWindow : Window
             label.Children.Add(new TextBlock
             {
                 Text = detail,
-                FontSize = Theme.Size.Caption,
+                FontSize = 12,
                 Foreground = Theme.SecondaryText(),
                 TextWrapping = TextWrapping.Wrap,
             });
@@ -1782,7 +1782,7 @@ internal sealed partial class SettingsWindow : Window
             list.Children.Add(new TextBlock
             {
                 Text = T("勾着「翻译服务」时，要翻的字会发到这些地址（共 {0} 个）：", addresses.Count),
-                FontSize = Theme.Size.Caption,
+                FontSize = 12,
                 Foreground = Theme.SecondaryText(),
                 TextWrapping = TextWrapping.Wrap,
             });
@@ -1791,7 +1791,7 @@ internal sealed partial class SettingsWindow : Window
                 list.Children.Add(new TextBlock
                 {
                     Text = address,
-                    FontSize = Theme.Size.Caption,
+                    FontSize = 12,
                     Foreground = Theme.SecondaryText(),
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     IsTextSelectionEnabled = true,
@@ -1817,7 +1817,7 @@ internal sealed partial class SettingsWindow : Window
             panel.Children.Add(new TextBlock
             {
                 Text = warning,
-                FontSize = Theme.Size.Caption,
+                FontSize = 12,
                 Foreground = Theme.Caution(),
                 TextWrapping = TextWrapping.Wrap,
             });
@@ -1828,7 +1828,7 @@ internal sealed partial class SettingsWindow : Window
             panel.Children.Add(new TextBlock
             {
                 Text = T("只导入信得过的文件：别人给的文件可能把翻译服务改到别的地址，要翻的字会发到那里。"),
-                FontSize = Theme.Size.Caption,
+                FontSize = 12,
                 Foreground = Theme.SecondaryText(),
                 TextWrapping = TextWrapping.Wrap,
             });
@@ -2050,7 +2050,7 @@ internal sealed partial class SettingsWindow : Window
         lines.Children.Add(new TextBlock
         {
             Text = problem,
-            FontSize = Theme.Size.Caption,
+            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
             Foreground = Theme.Caution(),
             TextWrapping = TextWrapping.Wrap,
         });
@@ -2121,7 +2121,7 @@ internal sealed partial class SettingsWindow : Window
                 // 没加密的连接（mac 0.10.1 U2）：密码和同步的内容在网上都是明文。带开锁的符号（mac lock.open）：别和旁边能点的「停止同步…」看成一样的文字按钮
                 var plain = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
                 plain.Children.Add(new FontIcon { Glyph = "\uE785", FontSize = 12, Foreground = Theme.Caution() });
-                plain.Children.Add(new TextBlock { Text = T("未加密"), FontSize = Theme.Size.Caption, Foreground = Theme.Caution() });
+                plain.Children.Add(new TextBlock { Text = T("未加密"), FontSize = 12, Foreground = Theme.Caution() });
                 ToolTipService.SetToolTip(plain, T("这个服务器的地址是 http，密码和同步的内容在网上都是明文的"));
                 AutomationProperties.SetName(plain, T("未加密"));
                 controls.Children.Add(plain);
@@ -3993,12 +3993,12 @@ internal sealed partial class SettingsWindow : Window
         historyOffLine.Children.Add(new TextBlock
         {
             Text = T("晾衣绳挂的是截图历史，先打开截图历史"),
-            FontSize = Theme.Size.Caption,
+            FontSize = 12,
             Foreground = Theme.Caution(),
             TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center,
         });
-        var openHistory = new HyperlinkButton { Content = T("去打开"), Padding = new Thickness(2, 0, 2, 0), FontSize = Theme.Size.Caption, VerticalAlignment = VerticalAlignment.Center };
+        var openHistory = new HyperlinkButton { Content = T("去打开"), Padding = new Thickness(2, 0, 2, 0), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
         openHistory.Click += (_, _) => OpenSubpage("screenshot", "history");
         Grid.SetColumn(openHistory, 1);
         historyOffLine.Children.Add(openHistory);
@@ -4368,7 +4368,7 @@ internal sealed partial class SettingsWindow : Window
         {
             Text = OcrText.Text(JoinLinesSample, settings.OcrJoinLines),
             FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-            FontSize = Theme.Size.Code,
+            FontSize = 12,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
         };
@@ -5440,7 +5440,7 @@ internal sealed partial class SettingsWindow : Window
         hero.Children.Add(new TextBlock
         {
             Text = "Kitty Tools",
-            FontSize = Theme.Size.Figure,
+            FontSize = 26,
             FontWeight = Microsoft.UI.Text.FontWeights.Bold,
             HorizontalAlignment = HorizontalAlignment.Center,
         });
@@ -5455,7 +5455,7 @@ internal sealed partial class SettingsWindow : Window
             {
                 // 测试版带着构建号（PLAN-v58；更新日志那条时间线照旧按三段的版本号认「这一版」）
                 Text = T("版本 {0}", UpdateService.CurrentVersion()),
-                FontSize = Theme.Size.Body,
+                FontSize = 12,
                 FontWeight = Microsoft.UI.Text.FontWeights.Medium,
                 Foreground = new SolidColorBrush(Theme.AccentTextColor),
                 IsTextSelectionEnabled = true,
@@ -5509,7 +5509,7 @@ internal sealed partial class SettingsWindow : Window
         earlyLabel.Children.Add(new TextBlock
         {
             Text = T("先收到测试版，一天可能有好几版"),
-            FontSize = Theme.Size.Caption,
+            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
             Foreground = Theme.TertiaryText(),
         });
         var earlyAccess = new CheckBox
@@ -5576,7 +5576,7 @@ internal sealed partial class SettingsWindow : Window
         credit.Children.Add(new TextBlock
         {
             Text = T("状态屏的动画表情来自 Microsoft Fluent Emoji（MIT 许可）"),
-            FontSize = Theme.Size.Caption,
+            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
             Foreground = Theme.SecondaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         });
@@ -5590,7 +5590,7 @@ internal sealed partial class SettingsWindow : Window
         noteCredit.Children.Add(new TextBlock
         {
             Text = T("便签的交互参考了 Noty（MIT 许可）"),
-            FontSize = Theme.Size.Caption,
+            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
             Foreground = Theme.SecondaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         });
@@ -5605,7 +5605,7 @@ internal sealed partial class SettingsWindow : Window
         layoutCredit.Children.Add(new TextBlock
         {
             Text = T("窗口布局的位置算法改写自 Rectangle（MIT 许可）"),
-            FontSize = Theme.Size.Caption,
+            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
             Foreground = Theme.SecondaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         });
@@ -5802,7 +5802,7 @@ internal sealed partial class SettingsWindow : Window
                         TextAlignment = TextAlignment.Center,
                         MaxWidth = 520,
                         Foreground = Theme.SecondaryText(),
-                        FontSize = Theme.Size.Body,
+                        FontSize = Theme.FontSize("Kitty.FontSize.Label"),
                     };
                     ToolTipService.SetToolTip(summary, notes);
                     lines.Children.Add(summary);
@@ -5950,7 +5950,7 @@ internal sealed partial class SettingsWindow : Window
             panel.Children.Add(new TextBlock
             {
                 Text = T("更新日志"),
-                FontSize = Theme.Size.Body,
+                FontSize = 15,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Margin = new Thickness(0, 0, 0, 12),
             });
@@ -6013,7 +6013,7 @@ internal sealed partial class SettingsWindow : Window
                 head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
-                head.Children.Add(new TextBlock { Text = version, FontSize = Theme.Size.Body, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+                head.Children.Add(new TextBlock { Text = version, FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
                 if (current)
                 {
                     var badge = new Border
@@ -6022,7 +6022,7 @@ internal sealed partial class SettingsWindow : Window
                         Padding = new Thickness(6, 1, 6, 1),
                         VerticalAlignment = VerticalAlignment.Center,
                         Background = new SolidColorBrush(Color.FromArgb(31, Theme.AccentColor.R, Theme.AccentColor.G, Theme.AccentColor.B)),
-                        Child = new TextBlock { Text = T("当前版本"), FontSize = Theme.Size.Caption, FontWeight = Microsoft.UI.Text.FontWeights.Medium, Foreground = new SolidColorBrush(Theme.AccentTextColor) },
+                        Child = new TextBlock { Text = T("当前版本"), FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.Medium, Foreground = new SolidColorBrush(Theme.AccentTextColor) },
                     };
                     Grid.SetColumn(badge, 1);
                     head.Children.Add(badge);
@@ -6043,7 +6043,7 @@ internal sealed partial class SettingsWindow : Window
                 var when = new TextBlock
                 {
                     Text = date,
-                    FontSize = Theme.Size.Caption,
+                    FontSize = 12,
                     Foreground = Theme.SecondaryText(),
                     HorizontalAlignment = HorizontalAlignment.Right,
                     VerticalAlignment = VerticalAlignment.Center,
@@ -6635,7 +6635,7 @@ internal sealed partial class SettingsWindow : Window
             cell.Children.Add(new TextBlock
             {
                 Text = selected ? name : string.Empty,
-                FontSize = Theme.Size.Caption,
+                FontSize = 12,
                 Height = 16,
                 Foreground = Theme.SecondaryText(),
                 TextAlignment = TextAlignment.Center,

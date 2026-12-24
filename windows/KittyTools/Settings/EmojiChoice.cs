@@ -99,7 +99,7 @@ internal static partial class EmojiChoice
         var hint = new TextBlock
         {
             Text = T("也可以粘贴一个表情。没弹出面板时按 Win + 句号。"),
-            FontSize = Theme.Size.Caption,
+            FontSize = 12,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
             MaxWidth = 220,

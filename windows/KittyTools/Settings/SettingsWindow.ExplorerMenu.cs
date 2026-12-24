@@ -398,7 +398,7 @@ internal sealed partial class SettingsWindow
         var box = new TextBox { PlaceholderText = T("比如 build、*.tmp") };
         AutomationProperties.SetName(box, T("名字"));
         var hint = T("* 代表任意几个字；几个名字用逗号隔开，一次加进去");
-        var note = new TextBlock { Text = hint, TextWrapping = TextWrapping.Wrap, FontSize = Theme.Size.Caption, Foreground = Theme.SecondaryText() };
+        var note = new TextBlock { Text = hint, TextWrapping = TextWrapping.Wrap, FontSize = Theme.FontSize("Kitty.FontSize.Label"), Foreground = Theme.SecondaryText() };
         var confirm = new Button { Content = T("添加"), Style = Theme.Style("AccentButtonStyle"), IsEnabled = false, HorizontalAlignment = HorizontalAlignment.Right };
         var form = new StackPanel { Spacing = 8, Width = 280 };
         form.Children.Add(new TextBlock { Text = T("跳过叫这个名字的文件和文件夹"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
@@ -456,7 +456,7 @@ internal sealed partial class SettingsWindow
                 var reason = new TextBlock
                 {
                     Text = problem,
-                    FontSize = Theme.Size.Caption,
+                    FontSize = Theme.FontSize("Kitty.FontSize.Label"),
                     Foreground = Theme.Caution(),
                     VerticalAlignment = VerticalAlignment.Center,
                 };

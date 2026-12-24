@@ -85,7 +85,7 @@ internal sealed partial class SettingsWindow
 
     /// <summary>框里一行正文字的提醒（设置页、介绍页）。</summary>
     private static Border NoteRow(string text, Brush color, out TextBlock label)
-        => SettingsUi.Row(label = new TextBlock { Text = text, FontSize = Theme.Size.Body, Foreground = color, TextWrapping = TextWrapping.Wrap });
+        => SettingsUi.Row(label = new TextBlock { Text = text, FontSize = 14, Foreground = color, TextWrapping = TextWrapping.Wrap });
 
     /// <summary>别的摆窗口工具也在跑（设置页、介绍页同一句，不写它的名字）。</summary>
     private static string OtherManagerNote => T("另一个摆窗口的工具也在运行，同样的快捷键会撞；在那边关掉或改掉这些键");

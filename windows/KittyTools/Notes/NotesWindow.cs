@@ -148,7 +148,7 @@ internal sealed class NotesWindow : Window
                 new TextBlock
                 {
                     Text = T("全部便签"),
-                    FontSize = Theme.Size.Body,
+                    FontSize = 13,
                     FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                     VerticalAlignment = VerticalAlignment.Center,
                     TextTrimming = TextTrimming.CharacterEllipsis,
@@ -181,7 +181,7 @@ internal sealed class NotesWindow : Window
         _search = new TextBox
         {
             PlaceholderText = T("搜索便签"),
-            FontSize = Theme.Size.Body,
+            FontSize = 13,
             Background = new SolidColorBrush(Colors.Transparent),
             BorderThickness = new Thickness(0),
             Padding = new Thickness(0),
@@ -227,7 +227,7 @@ internal sealed class NotesWindow : Window
         _trashBar.Children.Add(new TextBlock
         {
             Text = T("留 {0} 天后自动删除", NoteBook.TrashDays),
-            FontSize = Theme.Size.Caption,
+            FontSize = 11,
             Foreground = Theme.SecondaryText(),
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -235,7 +235,7 @@ internal sealed class NotesWindow : Window
         var emptyTrash = new Button
         {
             Content = NotesWindowRules.EmptyTrashTitle,
-            FontSize = Theme.Size.Caption,
+            FontSize = 12,
             Padding = new Thickness(8, 2, 8, 3),
             MinHeight = 0,
             VerticalAlignment = VerticalAlignment.Center,
@@ -444,12 +444,12 @@ internal sealed class NotesWindow : Window
             IsFloating = () => _selection is { } id && NoteFloats.IsFloating(id),
         });
         // 最近删除里的编辑卡右下角多「放回」「永久删除…」（mac WallEditor：小号、右边 20、高 28 对着底下那行小字）
-        var restore = new Button { Content = NotesWindowRules.RestoreTitle, FontSize = Theme.Size.Caption, Padding = new Thickness(8, 2, 8, 3), MinHeight = 0 };
+        var restore = new Button { Content = NotesWindowRules.RestoreTitle, FontSize = 12, Padding = new Thickness(8, 2, 8, 3), MinHeight = 0 };
         restore.Click += (_, _) => Run(id => NoteStore.Instance?.Restore(id));
         var erase = new Button
         {
             Content = NotesWindowRules.EraseTitle,
-            FontSize = Theme.Size.Caption,
+            FontSize = 12,
             Padding = new Thickness(8, 2, 8, 3),
             MinHeight = 0,
             Foreground = Theme.Brush("Kitty.Danger", Color.FromArgb(255, 196, 43, 28)),
@@ -684,7 +684,7 @@ internal sealed class NotesWindow : Window
                 MinWidth = 0,
                 MinHeight = 0,
                 Padding = fill ? new Thickness(4, 2, 4, 3) : new Thickness(10, 2, 10, 3),
-                FontSize = Theme.Size.Body,
+                FontSize = 12,
                 BorderThickness = new Thickness(0),
                 Background = new SolidColorBrush(Colors.Transparent),
                 CornerRadius = Theme.Corner("Kitty.Corner.Control"),
@@ -905,7 +905,7 @@ internal sealed class NotesWindow : Window
     private static FrameworkElement KeyHint(string text, string keys)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
-        row.Children.Add(new TextBlock { Text = text, FontSize = Theme.Size.Body, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
+        row.Children.Add(new TextBlock { Text = text, FontSize = 14, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
         row.Children.Add(KeyCap.Create(keys));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(row, T("{0}：{1}", text, keys));
         return row;
@@ -1075,7 +1075,7 @@ internal sealed class NotesWindow : Window
         lines.Children.Add(new TextBlock
         {
             Text = summary.Title,
-            FontSize = Theme.Size.Body,
+            FontSize = 13,
             FontWeight = Microsoft.UI.Text.FontWeights.Medium,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
@@ -1089,7 +1089,7 @@ internal sealed class NotesWindow : Window
         meta.Children.Add(new TextBlock
         {
             Text = NotesWindowRules.Ago(note, NoteStore.Now, TimeZoneInfo.Local),
-            FontSize = Theme.Size.Caption,
+            FontSize = 11,
             Foreground = Theme.TertiaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         });
@@ -1098,7 +1098,7 @@ internal sealed class NotesWindow : Window
         var preview = new TextBlock
         {
             Text = summary.Preview.Length > 0 ? summary.Preview : T("没有更多内容"),
-            FontSize = Theme.Size.Caption,
+            FontSize = 12,
             Foreground = summary.Preview.Length > 0 ? Theme.SecondaryText() : Theme.TertiaryText(),
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
@@ -1134,7 +1134,7 @@ internal sealed class NotesWindow : Window
         panel.Children.Add(new TextBlock
         {
             Text = Note.ProgressText(progress),
-            FontSize = Theme.Size.Caption,
+            FontSize = 11,
             Foreground = ink,
             VerticalAlignment = VerticalAlignment.Center,
         });
@@ -1355,7 +1355,7 @@ internal sealed class NotesWindow : Window
         var count = new TextBlock
         {
             Text = T("已选 {0} 条", ids.Count),
-            FontSize = Theme.Size.Body,
+            FontSize = 13,
             FontWeight = Microsoft.UI.Text.FontWeights.Medium,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -1396,7 +1396,7 @@ internal sealed class NotesWindow : Window
             label.Children.Add(new FontIcon { Glyph = glyph, FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
         }
 
-        label.Children.Add(new TextBlock { Text = title, FontSize = Theme.Size.Body, VerticalAlignment = VerticalAlignment.Center });
+        label.Children.Add(new TextBlock { Text = title, FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
         var button = new Button
         {
             Content = label,
@@ -2128,7 +2128,7 @@ internal sealed class NotesWindow : Window
             var label = new TextBlock
             {
                 Text = header.Title,
-                FontSize = Theme.Size.Caption,
+                FontSize = 12,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Foreground = Theme.TertiaryText(),
             };
@@ -2715,7 +2715,7 @@ internal sealed class NotesWindow : Window
         var footer = new TextBlock
         {
             Text = NotesWindowRules.Ago(note, NoteStore.Now, TimeZoneInfo.Local),
-            FontSize = Theme.Size.Caption,
+            FontSize = 11,
             Foreground = secondary,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,

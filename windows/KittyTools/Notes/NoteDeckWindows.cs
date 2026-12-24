@@ -1278,7 +1278,7 @@ internal sealed class NoteDeckPreviewWindow : Window
         // 次要的墨、最多 4 行；纸的描边墨 14%
         _title = new TextBlock
         {
-            FontSize = Theme.Size.Body,
+            FontSize = 12,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = TextWrapping.Wrap,
@@ -1291,7 +1291,7 @@ internal sealed class NoteDeckPreviewWindow : Window
         head.Children.Add(_title);
         Grid.SetColumn(_meta, 1);
         head.Children.Add(_meta);
-        _body = new TextBlock { FontSize = Theme.Size.Caption, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 4 };
+        _body = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 4 };
         _content = new StackPanel { Spacing = 4, Children = { head, _body } };
         _paper = new Border { Padding = new Thickness(10, 8, 10, 8), BorderThickness = new Thickness(1), Child = _content };
         var root = NoteDeckUi.Root();

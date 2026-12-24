@@ -199,7 +199,7 @@ internal sealed partial class SettingsWindow
             grid.Children.Add(button);
         }
 
-        var none = new TextBlock { Text = T("无"), FontSize = Theme.Size.Caption };
+        var none = new TextBlock { Text = T("无"), FontSize = 13 };
         foreach (var id in StatusEmojiCatalog.Choices.Select(emoji => emoji.Id).Prepend(string.Empty))
         {
             // 「无」的英文比格子宽，缩到放得下；深色外观下颜色很深的那两个表情（开会、黑猫）整格换成浅底

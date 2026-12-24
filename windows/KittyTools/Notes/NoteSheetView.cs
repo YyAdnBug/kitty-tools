@@ -113,7 +113,7 @@ internal sealed class NoteSheetView
         _title = new TextBox
         {
             PlaceholderText = T("标题"),
-            FontSize = host.Chrome ? Theme.Size.Title : Theme.Size.Heading,
+            FontSize = host.Chrome ? 14 : 20,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             MinWidth = 40,
             VerticalAlignment = VerticalAlignment.Center,
@@ -188,7 +188,7 @@ internal sealed class NoteSheetView
 
         _footnote = new TextBlock
         {
-            FontSize = Theme.Size.Caption,
+            FontSize = 11,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
         };

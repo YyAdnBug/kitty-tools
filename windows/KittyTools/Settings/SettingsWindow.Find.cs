@@ -72,7 +72,7 @@ internal sealed partial class SettingsWindow
         yield return new TextBlock
         {
             Text = T("设置项（{0}）", results.Count),
-            FontSize = Theme.Size.Caption,
+            FontSize = 12,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             Foreground = Theme.TertiaryText(),
             Margin = new Thickness(18, 4, 18, 2),
@@ -90,11 +90,11 @@ internal sealed partial class SettingsWindow
             tile.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(tile);
             var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            texts.Children.Add(new TextBlock { Text = title, FontSize = Theme.Size.Body, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 });
+            texts.Children.Add(new TextBlock { Text = title, FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 });
             texts.Children.Add(new TextBlock
             {
                 Text = location,
-                FontSize = Theme.Size.Caption,
+                FontSize = 12,
                 Foreground = Theme.SecondaryText(),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxLines = 1,

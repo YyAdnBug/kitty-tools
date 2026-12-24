@@ -49,7 +49,7 @@ internal sealed partial class SettingsWindow
             {
                 Text = text,
                 TextWrapping = TextWrapping.Wrap,
-                FontSize = Theme.Size.Caption,
+                FontSize = Theme.FontSize("Kitty.FontSize.Label"),
                 Foreground = Theme.SecondaryText(),
             });
         }
@@ -65,7 +65,7 @@ internal sealed partial class SettingsWindow
 
         foreach (var license in credits.Children.OfType<StackPanel>().SelectMany(row => row.Children.OfType<HyperlinkButton>()))
         {
-            license.FontSize = Theme.Size.Caption;
+            license.FontSize = Theme.FontSize("Kitty.FontSize.Label");
         }
 
         _content.Children.Add(credits);

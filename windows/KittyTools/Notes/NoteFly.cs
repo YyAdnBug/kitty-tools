@@ -110,12 +110,12 @@ internal static partial class NoteFly
             _band = new Border { Height = 4, VerticalAlignment = VerticalAlignment.Top };
             _title = new TextBlock
             {
-                FontSize = Theme.Size.Title,
+                FontSize = 15,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxLines = 1,
             };
-            _excerpt = new TextBlock { FontSize = Theme.Size.Body, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 };
+            _excerpt = new TextBlock { FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 };
             // 字按起点的宽排好（左右 18、顶上 16、两行隔 4），跟着纸缩、被裁掉（mac NoteFlyView）
             _words = new StackPanel
             {

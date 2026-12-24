@@ -86,11 +86,11 @@ internal static class ShortcutsSheet
         tile.VerticalAlignment = VerticalAlignment.Top;
         header.Children.Add(tile);
         var text = new StackPanel { Spacing = 2 };
-        text.Children.Add(new TextBlock { Text = T("快捷键速查"), FontSize = Theme.Size.Title, FontWeight = FontWeights.SemiBold });
+        text.Children.Add(new TextBlock { Text = T("快捷键速查"), FontSize = 20, FontWeight = FontWeights.SemiBold });
         text.Children.Add(new TextBlock
         {
             Text = T("标着「全局」的在任何程序里都能按，可到 设置 › 快捷键 里改；其余是面板和设置窗里的按键。"),
-            FontSize = Theme.Size.Body,
+            FontSize = 13,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
         });
@@ -290,7 +290,7 @@ internal static class ShortcutsSheet
         {
             Text = TitleShown(group.Title),
             FontWeight = FontWeights.SemiBold,
-            FontSize = Theme.Size.Body,
+            FontSize = Theme.FontSize("Kitty.FontSize.Body"),
             VerticalAlignment = VerticalAlignment.Center,
         });
         panel.Children.Add(header);
@@ -317,7 +317,7 @@ internal static class ShortcutsSheet
         var label = new TextBlock
         {
             TextWrapping = TextWrapping.Wrap,
-            FontSize = Theme.Size.Body,
+            FontSize = Theme.FontSize("Kitty.FontSize.Body"),
             VerticalAlignment = VerticalAlignment.Center,
         };
         label.Inlines.Add(new Run { Text = text });
@@ -326,7 +326,7 @@ internal static class ShortcutsSheet
             label.Inlines.Add(new Run
             {
                 Text = T("  全局"),
-                FontSize = Theme.Size.Caption,
+                FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
                 Foreground = Theme.TertiaryText(),
             });
         }
@@ -339,7 +339,7 @@ internal static class ShortcutsSheet
             keysPanel.Children.Add(new TextBlock
             {
                 Text = global ? T("未设置") : string.Empty,
-                FontSize = Theme.Size.Caption,
+                FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
                 Foreground = Theme.SecondaryText(),
             });
         }

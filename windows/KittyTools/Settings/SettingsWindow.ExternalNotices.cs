@@ -109,14 +109,14 @@ internal sealed partial class SettingsWindow
         {
             Text = ExternalExample,
             FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono, Consolas"),
-            FontSize = Theme.Size.Code,
+            FontSize = 12,
             TextWrapping = TextWrapping.Wrap,
             IsTextSelectionEnabled = true,
         });
         format.Children.Add(new TextBlock
         {
             Text = T("title 必填；可选 body、level（info / success / warning / error）、duration（2–30 秒）、sound（1 响上面选的声音，也可以写一个声音的名字）、openUrl（点一下打开的网页）"),
-            FontSize = Theme.Size.Caption,
+            FontSize = 12,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
         });
@@ -127,7 +127,7 @@ internal sealed partial class SettingsWindow
     /// <summary>「更多例子」（mac 57896472，默认收起）：整行能点，行尾 › 展开时转 90°；下面一段一行：标题、说明、「拷贝」，再下面是代码。</summary>
     private void AddMoreExamples()
     {
-        var chevron = new FontIcon { Glyph = Glyphs.ChevronRight, FontSize = Theme.Size.Body, Foreground = Theme.SecondaryText() };
+        var chevron = new FontIcon { Glyph = Glyphs.ChevronRight, FontSize = 14, Foreground = Theme.SecondaryText() };
         var label = new Grid { ColumnSpacing = 12 };
         label.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         label.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

@@ -341,7 +341,7 @@ internal sealed partial class SettingsWindow
         static TextBlock GroupTitle(string title)
         {
             // 组名（mac 11 半粗三级字色 → Windows 12），读屏当小标题
-            var text = new TextBlock { Text = title, FontSize = Theme.Size.Caption, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Theme.TertiaryText() };
+            var text = new TextBlock { Text = title, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Theme.TertiaryText() };
             AutomationProperties.SetHeadingLevel(text, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level3);
             return text;
         }
@@ -369,7 +369,7 @@ internal sealed partial class SettingsWindow
         var header = CommandGrid();
         foreach (var (text, column) in new[] { (T("名称"), 0), (T("别名"), 1), (T("快捷键"), 2), (T("启用"), 3) })
         {
-            var label = new TextBlock { Text = text, FontSize = Theme.Size.Caption, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Theme.SecondaryText() };
+            var label = new TextBlock { Text = text, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Theme.SecondaryText() };
             if (column == 3)
             {
                 label.HorizontalAlignment = HorizontalAlignment.Right;
@@ -404,12 +404,12 @@ internal sealed partial class SettingsWindow
         var own = script is { IsBundled: false } ? script : null;
         var grid = CommandGrid();
         grid.Opacity = on ? 1 : 0.55;
-        var iconProblem = new TextBlock { FontSize = Theme.Size.Caption, Foreground = Theme.Caution(), TextTrimming = TextTrimming.CharacterEllipsis, Visibility = Visibility.Collapsed };
+        var iconProblem = new TextBlock { FontSize = 11, Foreground = Theme.Caution(), TextTrimming = TextTrimming.CharacterEllipsis, Visibility = Visibility.Collapsed };
         var title = new TextBlock { Text = CommandTitle(row), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         var titleLine = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { title } };
         if (own is not null)
         {
-            titleLine.Children.Add(new TextBlock { Text = own.FileName, FontSize = Theme.Size.Caption, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+            titleLine.Children.Add(new TextBlock { Text = own.FileName, FontSize = 11, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
         }
 
         var texts = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center, Children = { titleLine, iconProblem } };
@@ -490,7 +490,7 @@ internal sealed partial class SettingsWindow
         Grid.SetColumn(toggle, 3);
         grid.Children.Add(toggle);
 
-        var problem = new TextBlock { FontSize = Theme.Size.Caption, Foreground = Theme.Caution(), TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Right, Visibility = Visibility.Collapsed };
+        var problem = new TextBlock { FontSize = 11, Foreground = Theme.Caution(), TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Right, Visibility = Visibility.Collapsed };
         var body = new StackPanel { Spacing = 4 };
         body.Children.Add(grid);
         body.Children.Add(problem);

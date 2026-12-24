@@ -84,8 +84,8 @@ internal sealed partial class SettingsWindow
         var columns = new Grid { ColumnSpacing = 10, Margin = new Thickness(12, 6, 12, 4) };
         columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
-        var appColumn = new TextBlock { Text = T("应用"), FontSize = Theme.Size.Caption, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Theme.SecondaryText() };
-        var aliasColumn = new TextBlock { Text = T("别名"), FontSize = Theme.Size.Caption, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Theme.SecondaryText() };
+        var appColumn = new TextBlock { Text = T("应用"), FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Theme.SecondaryText() };
+        var aliasColumn = new TextBlock { Text = T("别名"), FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Theme.SecondaryText() };
         Grid.SetColumn(aliasColumn, 1);
         columns.Children.Add(appColumn);
         columns.Children.Add(aliasColumn);
@@ -126,7 +126,7 @@ internal sealed partial class SettingsWindow
             names.Children.Add(title);
             // 同一个 exe、参数不同的那几个，键是「exe:路径|参数」：显示成命令行的样子（路径 空格 参数）
             var place = key.StartsWith("aumid:", StringComparison.Ordinal) ? T("商店应用") : key[4..].Replace('|', ' ');
-            names.Children.Add(new TextBlock { Text = place, FontSize = Theme.Size.Caption, Foreground = Theme.SecondaryText(), TextTrimming = TextTrimming.CharacterEllipsis });
+            names.Children.Add(new TextBlock { Text = place, FontSize = 11, Foreground = Theme.SecondaryText(), TextTrimming = TextTrimming.CharacterEllipsis });
             ToolTipService.SetToolTip(names, app?.Target ?? key);
             FrameworkElement lead = names;
             if (app?.IconData is { Length: > 0 } icon)
@@ -283,7 +283,7 @@ internal sealed partial class SettingsWindow
             names.Children.Add(new TextBlock
             {
                 Text = exists ? (File.Exists(path) ? T("单个程序") : T("文件夹（往下两层）")) : T("找不到"),
-                FontSize = Theme.Size.Caption,
+                FontSize = 11,
                 Foreground = Theme.SecondaryText(),
             });
             row.Children.Add(names);
@@ -343,7 +343,7 @@ internal sealed partial class SettingsWindow
                 : Path.GetFileNameWithoutExtension(target);
             var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             names.Children.Add(new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis });
-            names.Children.Add(new TextBlock { Text = target, FontSize = Theme.Size.Caption, Foreground = Theme.SecondaryText(), TextTrimming = TextTrimming.CharacterEllipsis });
+            names.Children.Add(new TextBlock { Text = target, FontSize = 11, Foreground = Theme.SecondaryText(), TextTrimming = TextTrimming.CharacterEllipsis });
             row.Children.Add(names);
             var restore = new Button { Content = T("恢复"), Padding = new Thickness(10, 2, 10, 2), VerticalAlignment = VerticalAlignment.Center };
             var current = target;

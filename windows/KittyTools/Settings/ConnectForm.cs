@@ -26,7 +26,7 @@ internal sealed class ConnectForm
     private readonly FontIcon _mark = new()
     {
         Glyph = Glyphs.CheckCircle,
-        FontSize = Theme.Size.Body,
+        FontSize = 14,
         Foreground = Theme.SecondaryText(),
         Margin = new Thickness(0, 0, 8, 0),
         VerticalAlignment = VerticalAlignment.Top,
@@ -112,7 +112,7 @@ internal sealed class ConnectForm
         texts.Children.Add(new TextBlock
         {
             Text = title,
-            FontSize = Theme.Size.Title,
+            FontSize = 18,
             FontWeight = FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap,
         });
@@ -120,7 +120,7 @@ internal sealed class ConnectForm
         texts.Children.Add(new TextBlock
         {
             Text = detail,
-            FontSize = Theme.Size.Body,
+            FontSize = 13,
             FontWeight = FontWeights.Normal,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
@@ -140,7 +140,7 @@ internal sealed class ConnectForm
 
     /// <summary>一行小字（说明、结果、橙字）。</summary>
     public static TextBlock Small(string text, Brush color)
-        => new() { Text = text, FontSize = Theme.Size.Caption, TextWrapping = TextWrapping.Wrap, Foreground = color };
+        => new() { Text = text, FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = color };
 
     /// <summary>加一行填字的。都是地址、名字、编号：不查拼写（不画红波浪线）。</summary>
     public TextBox Field(string label, string value = "", string placeholder = "")

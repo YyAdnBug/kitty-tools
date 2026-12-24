@@ -67,7 +67,7 @@ internal static class SettingsUi
             text.Children.Add(new TextBlock
             {
                 Text = description,
-                FontSize = Theme.Size.Caption,
+                FontSize = Theme.FontSize("Kitty.FontSize.Label"),
                 Foreground = problem ? Theme.Caution() : Theme.SecondaryText(),
                 TextWrapping = TextWrapping.Wrap,
             });
@@ -237,7 +237,7 @@ internal static class SettingsUi
         var chevron = new FontIcon
         {
             Glyph = Glyphs.ChevronRight,
-            FontSize = Theme.Size.Body,
+            FontSize = 14,
             Foreground = Theme.TertiaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -568,7 +568,7 @@ internal static class SettingsUi
         {
             label = new TextBlock
             {
-                FontSize = Theme.Size.Caption,
+                FontSize = Theme.FontSize("Kitty.FontSize.Label"),
                 TextWrapping = TextWrapping.Wrap,
             };
             text.Children.Add(label);
@@ -635,7 +635,7 @@ internal static class SettingsUi
             Child = new TextBlock
             {
                 Text = text,
-                FontSize = Theme.Size.Caption,
+                FontSize = 10,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = new SolidColorBrush(Theme.AccentTextColor),
             },
@@ -653,7 +653,7 @@ internal static class SettingsUi
         Child = new TextBlock
         {
             Text = Core.WhatsNew.Label,
-            FontSize = Theme.Size.Caption,
+            FontSize = 10,
             FontWeight = FontWeights.SemiBold,
             Foreground = new SolidColorBrush(Theme.AccentTextColor),
         },
@@ -733,7 +733,7 @@ internal static class SettingsUi
                 Content = items[index],
                 MinWidth = 48,
                 MinHeight = 24,
-                FontSize = Theme.Size.Body,
+                FontSize = 13,
                 Padding = new Thickness(10, 2, 10, 3),
                 BorderThickness = new Thickness(0),
                 Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
@@ -894,7 +894,7 @@ internal static class SettingsUi
     {
         // 透明底：整条宽都收指针（ⓘ 停上去才露）
         var panel = new StackPanel { Spacing = 2, Margin = new Thickness(12, 12, 12, 0), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
-        var heading = new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, FontSize = Theme.Size.Body, VerticalAlignment = VerticalAlignment.Center };
+        var heading = new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetHeadingLevel(heading, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
         FrameworkElement line = heading;
         if (info is not null)
@@ -925,7 +925,7 @@ internal static class SettingsUi
             panel.Children.Add(new TextBlock
             {
                 Text = subtitle,
-                FontSize = Theme.Size.Caption,
+                FontSize = 12,
                 Foreground = Theme.SecondaryText(),
                 TextWrapping = TextWrapping.Wrap,
             });
@@ -960,7 +960,7 @@ internal static class SettingsUi
             TextWrapping = TextWrapping.Wrap,
             IsTextSelectionEnabled = true,
             Width = 280,
-            FontSize = Theme.Size.Body,
+            FontSize = 13,
         };
         var flyout = new Flyout { Content = body, Placement = FlyoutPlacementMode.Bottom };
         var button = new Button
@@ -1162,7 +1162,7 @@ internal static class SettingsUi
         var button = new Button
         {
             Content = text,
-            FontSize = Theme.Size.Body,
+            FontSize = 13,
             Padding = new Thickness(14, 4, 14, 5),
             MinHeight = 26,
             FontWeight = FontWeights.Medium,
@@ -1195,11 +1195,11 @@ internal static class SettingsUi
         var edge = PeekingCat.EdgeFor(catWidth);
         var paws = PeekingCat.HeightFor(catWidth) - edge;
         var body = new StackPanel { Spacing = 6, Padding = new Thickness(16, paws + 6, 16, 14) };
-        body.Children.Add(new TextBlock { Text = title, FontSize = Theme.Size.Title, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
+        body.Children.Add(new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
         body.Children.Add(new TextBlock
         {
             Text = detail,
-            FontSize = Theme.Size.Body,
+            FontSize = 12,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
             TextAlignment = TextAlignment.Center,
@@ -1268,7 +1268,7 @@ internal static class SettingsUi
     public static UIElement Footnote(string text) => new TextBlock
     {
         Text = text,
-        FontSize = Theme.Size.Caption,
+        FontSize = 11,
         Foreground = Theme.SecondaryText(),
         TextWrapping = TextWrapping.Wrap,
         Margin = new Thickness(12, 0, 12, 4),
@@ -1286,7 +1286,7 @@ internal static class SettingsUi
         var text = new TextBlock
         {
             Text = line ?? string.Empty,
-            FontSize = Theme.Size.Body,
+            FontSize = 13,
             Foreground = problem ? Theme.Caution() : Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center,
@@ -1359,7 +1359,7 @@ internal static class SettingsUi
         var heading = new TextBlock
         {
             Text = title,
-            FontSize = Theme.Size.Title,
+            FontSize = 18,
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
@@ -1371,7 +1371,7 @@ internal static class SettingsUi
             texts.Children.Add(new TextBlock
             {
                 Text = subtitle,
-                FontSize = Theme.Size.Caption,
+                FontSize = 13,
                 Foreground = Theme.SecondaryText(),
                 TextWrapping = TextWrapping.Wrap,
             });
@@ -1434,7 +1434,7 @@ internal static class SettingsUi
             Child = new TextBlock
             {
                 Text = label,
-                FontSize = Theme.Size.Caption,
+                FontSize = 10,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = new SolidColorBrush(color),
             },

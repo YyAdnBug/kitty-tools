@@ -152,11 +152,11 @@ internal sealed class NoteCaptureWindow : Window
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(icon, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         header.Children.Add(icon);
-        var label = new TextBlock { Text = T("记到"), FontSize = Theme.Size.Body, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center };
+        var label = new TextBlock { Text = T("记到"), FontSize = 13, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(label, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         Grid.SetColumn(label, 1);
         header.Children.Add(label);
-        _title = new TextBox { PlaceholderText = T("标题（可不填）"), FontSize = Theme.Size.Body, VerticalAlignment = VerticalAlignment.Center };
+        _title = new TextBox { PlaceholderText = T("标题（可不填）"), FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_title, T("新便签的标题"));
         SearchLine.MakePlain(_title);
         SearchLine.HideClearButton(_title);
@@ -170,7 +170,7 @@ internal sealed class NoteCaptureWindow : Window
         header.Children.Add(_title);
         _targetTitle = new TextBlock
         {
-            FontSize = Theme.Size.Body,
+            FontSize = 13,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
             Visibility = Visibility.Collapsed,
@@ -188,7 +188,7 @@ internal sealed class NoteCaptureWindow : Window
             AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap,
             PlaceholderText = T("记点什么…"),
-            FontSize = Theme.Size.Title,
+            FontSize = 15,
             IsSpellCheckEnabled = false,
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_body, T("便签内容"));
@@ -447,7 +447,7 @@ internal sealed class NoteCaptureWindow : Window
     {
         static double Measured(string words)
         {
-            var ruler = new TextBlock { Text = words, FontSize = Theme.Size.Title, TextWrapping = TextWrapping.Wrap };
+            var ruler = new TextBlock { Text = words, FontSize = 15, TextWrapping = TextWrapping.Wrap };
             ruler.Measure(new Windows.Foundation.Size(WidthDip - 2 * MarginDip, double.PositiveInfinity));
             return ruler.DesiredSize.Height;
         }
@@ -1076,7 +1076,7 @@ internal sealed class NoteCaptureWindow : Window
         void Hint(string text, string key)
         {
             var item = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            item.Children.Add(new TextBlock { Text = text, FontSize = Theme.Size.Caption, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
+            item.Children.Add(new TextBlock { Text = text, FontSize = 12, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
             item.Children.Add(KeyCap.Create(key));
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, T("{0}：{1}", text, key));
             hints.Children.Add(item);

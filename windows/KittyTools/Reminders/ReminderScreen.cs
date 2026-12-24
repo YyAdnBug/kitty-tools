@@ -345,7 +345,7 @@ internal static class ReminderScreen
             buttons.Children.Add(new TextBlock
             {
                 Text = T("稍后"),
-                FontSize = Theme.Size.Title,
+                FontSize = 14,
                 FontWeight = Microsoft.UI.Text.FontWeights.Medium,
                 Foreground = new SolidColorBrush(StatusScreenView.HudSecondary),
                 VerticalAlignment = VerticalAlignment.Center,
@@ -371,7 +371,7 @@ internal static class ReminderScreen
         var done = new Button
         {
             Content = T("知道了"),
-            FontSize = Theme.Size.Title,
+            FontSize = 14,
             FontWeight = Microsoft.UI.Text.FontWeights.Medium,
             Height = 30,
             MinHeight = 0,
@@ -455,7 +455,7 @@ internal static class ReminderScreen
         var button = new Button
         {
             Content = text,
-            FontSize = Theme.Size.Title,
+            FontSize = 14,
             FontWeight = Microsoft.UI.Text.FontWeights.Medium,
             Height = 30,
             MinHeight = 0,

@@ -157,7 +157,7 @@ internal sealed partial class ShotHistoryWindow : Window
         {
             // PLAN-v42 R216 起也搜图里的字（mac 同一句）
             PlaceholderText = T("搜来源、种类、文件名、图里的字"),
-            FontSize = Theme.Size.Body,
+            FontSize = 14,
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             BorderThickness = new Thickness(0),
             Padding = new Thickness(0),
@@ -225,7 +225,7 @@ internal sealed partial class ShotHistoryWindow : Window
         // 选着几张时：两张叠着的符号，下面 8 写「已选 N 项」（mac many）
         _previewCount = new TextBlock
         {
-            FontSize = Theme.Size.Body,
+            FontSize = 14,
             FontWeight = FontWeights.Medium,
             HorizontalAlignment = HorizontalAlignment.Center,
             Visibility = Visibility.Collapsed,
@@ -249,12 +249,12 @@ internal sealed partial class ShotHistoryWindow : Window
         // 第一行正文（时间 · 尺寸 · 来源）；第二行说明档 secondary、没东西写时整行收起（复查 A8 H11 / H12；字号 PLAN-v50 照 mac 六档）
         _infoTime = new TextBlock
         {
-            FontSize = Theme.Size.Body,
+            FontSize = 12,
             TextWrapping = TextWrapping.Wrap,
         };
         _infoState = new TextBlock
         {
-            FontSize = Theme.Size.Caption,
+            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
         };
@@ -284,7 +284,7 @@ internal sealed partial class ShotHistoryWindow : Window
         // 右边的「清空历史…」是小号按钮（mac DangerButton small）
         _countLine = new TextBlock
         {
-            FontSize = Theme.Size.Caption,
+            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
             Foreground = Theme.SecondaryText(),
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -294,7 +294,7 @@ internal sealed partial class ShotHistoryWindow : Window
             Content = T("清空历史…"),
             Foreground = Theme.Brush("Kitty.Danger", Color.FromArgb(255, 196, 43, 28)),
             VerticalAlignment = VerticalAlignment.Center,
-            FontSize = Theme.Size.Caption,
+            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
             Padding = new Thickness(8, 1, 8, 2),
             MinHeight = 0,
         };
@@ -452,7 +452,7 @@ internal sealed partial class ShotHistoryWindow : Window
         drag.Children.Add(new TextBlock
         {
             Text = T("截图历史"),
-            FontSize = Theme.Size.Body,
+            FontSize = 14,
             FontWeight = FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -766,7 +766,7 @@ internal sealed partial class ShotHistoryWindow : Window
     private static TextBlock GroupTitle(string text) => new()
     {
         Text = text,
-        FontSize = Theme.Size.Caption,
+        FontSize = 12,
         FontWeight = FontWeights.SemiBold,
         Foreground = Theme.TertiaryText(),
         Margin = new Thickness(10, 0, 0, 0),
@@ -900,7 +900,7 @@ internal sealed partial class ShotHistoryWindow : Window
                 Child = new TextBlock
                 {
                     Text = ShotHistoryRules.Title(item.Kind),
-                    FontSize = Theme.Size.Caption,
+                    FontSize = 10,
                     FontWeight = FontWeights.SemiBold,
                     Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
                 },
@@ -924,7 +924,7 @@ internal sealed partial class ShotHistoryWindow : Window
         stack.Children.Add(new TextBlock
         {
             Text = LocalTime(item.CreatedAt).ToString("t", L10n.Culture),
-            FontSize = Theme.Size.Caption,
+            FontSize = 11,
             Foreground = Theme.SecondaryText(),
             HorizontalAlignment = HorizontalAlignment.Center,
         });
@@ -969,7 +969,7 @@ internal sealed partial class ShotHistoryWindow : Window
             var line = new TextBlock
             {
                 Text = excerpt,
-                FontSize = Theme.Size.Caption,
+                FontSize = 11,
                 Margin = new Thickness(0, -3, 0, 0),
                 Foreground = Theme.SecondaryText(),
                 TextTrimming = TextTrimming.CharacterEllipsis,
@@ -1339,7 +1339,7 @@ internal sealed partial class ShotHistoryWindow : Window
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var icon = new FontIcon { Glyph = glyph, FontSize = 13 };
-        var text = new TextBlock { Text = title, FontSize = Theme.Size.Body, TextTrimming = TextTrimming.CharacterEllipsis };
+        var text = new TextBlock { Text = title, FontSize = Theme.FontSize("Kitty.FontSize.Body"), TextTrimming = TextTrimming.CharacterEllipsis };
         if (foreground is not null)
         {
             icon.Foreground = foreground;
@@ -1354,7 +1354,7 @@ internal sealed partial class ShotHistoryWindow : Window
             var cap = new TextBlock
             {
                 Text = key,
-                FontSize = Theme.Size.Body,
+                FontSize = Theme.FontSize("Kitty.FontSize.Body"),
                 Foreground = Theme.TertiaryText(),
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(2, 0, 0, 0),

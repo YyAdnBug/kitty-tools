@@ -223,7 +223,7 @@ internal sealed partial class SettingsWindow
         var text = new TextBlock
         {
             Text = T("把别人给的脚本文件拖到这里导入（导入前先看一眼全文）"),
-            FontSize = Theme.Size.Caption,
+            FontSize = 12,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center,
@@ -405,10 +405,10 @@ internal sealed partial class SettingsWindow
         {
             var item = new StackPanel { Spacing = 3 };
             var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            head.Children.Add(new TextBlock { Text = name, FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = Theme.Size.Code, Foreground = new SolidColorBrush(Theme.AccentTextColor), VerticalAlignment = VerticalAlignment.Center });
+            head.Children.Add(new TextBlock { Text = name, FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = 12, Foreground = new SolidColorBrush(Theme.AccentTextColor), VerticalAlignment = VerticalAlignment.Center });
             head.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.Medium });
             item.Children.Add(head);
-            item.Children.Add(new TextBlock { Text = detail, FontSize = Theme.Size.Caption, Foreground = Theme.SecondaryText(), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+            item.Children.Add(new TextBlock { Text = detail, FontSize = 12, Foreground = Theme.SecondaryText(), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
             AutomationProperties.SetName(item, $"{name}，{title}：{detail}");
             Line(item);
         }
@@ -450,7 +450,7 @@ internal sealed partial class SettingsWindow
             Child = new TextBlock
             {
                 Text = number.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                FontSize = Theme.Size.Caption,
+                FontSize = 12,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = new SolidColorBrush(Theme.OnAccentColor),
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -459,7 +459,7 @@ internal sealed partial class SettingsWindow
         };
         var texts = new StackPanel { Spacing = 2 };
         texts.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap });
-        texts.Children.Add(new TextBlock { Text = detail, FontSize = Theme.Size.Caption, Foreground = Theme.SecondaryText(), TextWrapping = TextWrapping.Wrap });
+        texts.Children.Add(new TextBlock { Text = detail, FontSize = 12, Foreground = Theme.SecondaryText(), TextWrapping = TextWrapping.Wrap });
         var row = new Grid { ColumnSpacing = 10 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -507,7 +507,7 @@ internal sealed partial class SettingsWindow
     {
         Text = text,
         TextWrapping = TextWrapping.Wrap,
-        FontSize = secondary ? Theme.Size.Caption : Theme.Size.Body,
+        FontSize = secondary ? 12 : 13,
         Foreground = secondary ? Theme.SecondaryText() : Theme.PrimaryText(),
         IsTextSelectionEnabled = true,
     };
@@ -522,7 +522,7 @@ internal sealed partial class SettingsWindow
         {
             Text = text,
             FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-            FontSize = Theme.Size.Code,
+            FontSize = 12,
             LineHeight = 18,
             TextWrapping = TextWrapping.Wrap,
             IsTextSelectionEnabled = true,
