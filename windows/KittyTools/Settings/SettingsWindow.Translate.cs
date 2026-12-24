@@ -101,10 +101,15 @@ internal sealed partial class SettingsWindow
                 SettingsService.Save();
                 TranslateHost.ApplyCopyTranslate();
             }, T("网址、路径和数字不翻。")));
+        Border? copyRecognized = null;
+        string CopyRecognizedInfo() => settings.TranslateAutoCopy
+            ? T("识别出来就放进剪贴板；译文出来后，剪贴板换成译文（开着「自动复制译文」）。")
+            : T("识别出来就放进剪贴板，Ctrl+V 能直接粘贴；关着时只记进剪贴板历史。");
         Anchor("translate.autoCopy", AddToggle(T("自动复制译文"), string.Empty, settings.TranslateAutoCopy, isOn =>
         {
             settings.TranslateAutoCopy = isOn;
             SettingsService.Save();
+            SettingsUi.SetInfo(copyRecognized, CopyRecognizedInfo());
         }, T("复制即译弹出的翻译不会自动复制，免得覆盖你刚复制的原文。")));
         // 截图翻译的两行（PLAN-v41 R209，mac f0c40a27 可发现性 L1：issue #74 问过的不放「高级」）。两种结果各一张缩略图（PLAN-v53）；键照旧
         Anchor("translate.overlay", AddCard(Thumbnails.Row(T("截图翻译"),
@@ -115,14 +120,12 @@ internal sealed partial class SettingsWindow
                 settings.TranslateScreenshotOverlay = index == 1;
                 SettingsService.Save();
             })));
-        Anchor("translate.copyRecognized", AddToggle(T("截图翻译时复制识别出的原文"), string.Empty,
+        copyRecognized = Anchor("translate.copyRecognized", AddToggle(T("截图翻译时复制识别出的原文"), string.Empty,
             settings.TranslateCopyRecognized, isOn =>
             {
                 settings.TranslateCopyRecognized = isOn;
                 SettingsService.Save();
-            }, settings.TranslateAutoCopy
-                ? T("识别出来就放进剪贴板；译文出来后，剪贴板换成译文（开着「自动复制译文」）。")
-                : T("识别出来就放进剪贴板，Ctrl+V 能直接粘贴；关着时只记进剪贴板历史。")));
+            }, CopyRecognizedInfo()));
 
         // ---- 查词与朗读、翻译历史（推进去的子页；历史管数据，翻译关着也进得去）
         _content.Children.Add(new Border { Height = 8 });

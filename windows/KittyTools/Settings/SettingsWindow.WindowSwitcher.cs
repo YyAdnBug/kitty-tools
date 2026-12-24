@@ -142,8 +142,9 @@ internal sealed partial class SettingsWindow
         Pictures("windowSwitcher.tucked", T("最小化的"), new[] { T("和别的窗口一样按顺序列"), T("淡一点，排在最后面"), T("切换器里看不到它们") },
             new[] { T("列出来"), T("排在最后"), T("不列") }, SwitcherSketch.Tucked, now.Tucked, value => settings.SwitcherTucked = value);
 
-        AddAppList("windowSwitcher.excluded", T("不列这些程序"), T("比如虚拟机、远程桌面：它们的窗口不出现在切换器里。"),
+        AddAppList("windowSwitcher.excluded", T("不列这些程序"), null,
             () => settings.SwitcherExcludedApps, "windowSwitcher", T("没有不列的程序"), T("不列"));
+        _content.Children.Add(SettingsUi.Footnote(T("比如虚拟机、远程桌面：它们的窗口不出现在切换器里。")));
     }
 
     private static string[] LookNames() => new[] { T("缩略图"), T("程序图标"), T("标题列表") };

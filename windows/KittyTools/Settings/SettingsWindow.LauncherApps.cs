@@ -153,8 +153,16 @@ internal sealed partial class SettingsWindow
                 VerticalAlignment = VerticalAlignment.Center,
             };
             AutomationProperties.SetName(alias, T("「{0}」的别名", app?.Title ?? key));
+            // 建好后补发的那一次不算（同命令和别名）
+            var shown = alias.Text;
             alias.TextChanged += (_, _) =>
             {
+                if (alias.Text == shown)
+                {
+                    return;
+                }
+
+                shown = alias.Text;
                 aliases[key] = alias.Text;
                 Store();
             };

@@ -824,7 +824,17 @@ internal sealed partial class SettingsWindow
         until.TimeChanged += (_, _) => Refresh();
         foreach (var (_, toggle) in dayToggles)
         {
-            toggle.Click += (_, _) => Refresh();
+            toggle.Click += (_, _) =>
+            {
+                // 至少留一天（同 mac WeekdayRow）：一天都不剩存下来是「每天」
+                if (dayToggles.All(item => item.Button.IsChecked != true))
+                {
+                    toggle.IsChecked = true;
+                    return;
+                }
+
+                Refresh();
+            };
         }
 
         changed = Refresh;

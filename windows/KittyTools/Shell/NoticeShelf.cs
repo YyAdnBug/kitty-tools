@@ -766,9 +766,9 @@ internal sealed partial class NoticeHost
             _dragWatch.IsRepeating = true;
             _dragWatch.Tick += (_, _) =>
             {
-                if (Paster.IsDown(0x01) || Paster.IsDown(0x02))
+                if (Keyboard.IsDown(0x01) || Keyboard.IsDown(0x02))
                 {
-                    _dragKeys = Paster.IsDown(0x11 /* VK_CONTROL */) || Paster.IsDown(0x12 /* VK_MENU */);
+                    _dragKeys = Keyboard.IsDown(0x11 /* VK_CONTROL */) || Keyboard.IsDown(0x12 /* VK_MENU */);
                     _dragReleasedAt = 0;
                     return;
                 }
@@ -793,7 +793,7 @@ internal sealed partial class NoticeHost
     private async void EndShelfDrag(string path, DataPackageOperation result)
     {
         _dragWatch?.Stop();
-        var keeps = IslandShelf.Keeps((ShelfDrop)result, _dragKeys || Paster.IsDown(0x11) || Paster.IsDown(0x12));
+        var keeps = IslandShelf.Keeps((ShelfDrop)result, _dragKeys || Keyboard.IsDown(0x11) || Keyboard.IsDown(0x12));
         Log.Info($"shelf.dragged-out result={(int)result} keeps={keeps}");
         if (!keeps)
         {

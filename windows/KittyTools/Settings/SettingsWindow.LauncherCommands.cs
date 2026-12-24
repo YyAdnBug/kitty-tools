@@ -440,8 +440,16 @@ internal sealed partial class SettingsWindow
             FontFamily = new FontFamily("Cascadia Mono, Consolas"),
         };
         AutomationProperties.SetName(alias, T("「{0}」的别名", CommandTitle(row)));
+        // 输入框建好、排进页面后会补发一次 TextChanged：字没变就不存（四五十行，每行白存一遍整份设置）
+        var shown = alias.Text;
         alias.TextChanged += (_, _) =>
         {
+            if (alias.Text == shown)
+            {
+                return;
+            }
+
+            shown = alias.Text;
             var current = LauncherCommandKeys.Settings.WithAlias(row.Id, alias.Text, row.Keyword);
             StoreCommands(current);
             MarkAliasConflicts();

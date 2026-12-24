@@ -166,6 +166,8 @@ internal static class Theme
             "finderMenu" => FinderMenu,
             "windowLayout" => WindowLayout,
             "windowSwitcher" => WindowSwitcher,
+            // 搜到「关于」页的几行（mac SettingsPage.about 的品牌粉）
+            "about" => BrandPink,
             _ => General,
         };
 

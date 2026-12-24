@@ -202,7 +202,7 @@ internal static unsafe partial class ShelfCatcher
         }
 
         var info = new GuiThreadInfo { Size = (uint)sizeof(GuiThreadInfo) };
-        return GetGUIThreadInfo(_dragThread, ref info) ? info.Capture == _drag : Paster.IsDown(0x01) || Paster.IsDown(0x02);
+        return GetGUIThreadInfo(_dragThread, ref info) ? info.Capture == _drag : Keyboard.IsDown(0x01) || Keyboard.IsDown(0x02);
     }
 
     /// <summary>拖着的时候每 40 毫秒一眼：还拖没拖着、指针在哪、小窗该摆该收。</summary>

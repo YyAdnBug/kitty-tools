@@ -948,6 +948,28 @@ internal static class SettingsUi
         _ => false,
     };
 
+    /// <summary>这一行的 ⓘ 换一句（说法跟着别的开关变的，mac 每次现算）。</summary>
+    public static void SetInfo(UIElement? row, string text)
+    {
+        switch (row)
+        {
+            case Button { Tag: InfoTag, Flyout: Flyout { Content: TextBlock body } } button:
+                body.Text = text;
+                AutomationProperties.SetHelpText(button, text);
+                break;
+            case Panel panel:
+                foreach (var child in panel.Children)
+                {
+                    SetInfo(child, text);
+                }
+
+                break;
+            case Border border:
+                SetInfo(border.Child, text);
+                break;
+        }
+    }
+
     /// <summary>
     /// 行尾、组标题旁边的 ⓘ（PLAN-v28 X6，mac InfoButton）：Segoe 的信息符号、次要字色、没有底；点开一个浮层，里面的字能选（宽 280，内边距是系统浮层自己的），只有一句说明，
     /// 不演什么。读屏名「「行名」的说明」，HelpText 是全文：不点开也听得到。平时藏着、位置照占，由 RevealsInfo 露出来；没挂它的地方一直露着。

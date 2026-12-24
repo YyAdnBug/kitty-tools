@@ -813,17 +813,29 @@ internal sealed partial class SettingsWindow : Window
         _sidebarQuery = query;
         RebuildSidebar();
         var target = SettingsSearch.PageFor(SearchPages(), query, _currentPage, AbsentPlugins());
-        if (target != _currentPage && _recordingAction is null)
+        if (_recordingAction is not null)
+        {
+            return;
+        }
+
+        if (target != _currentPage)
         {
             _serviceDetail = null;
             _launcherSubpage = null;
             _featuresPage = false;
             BuildPage(target);
-            // 落到插件页是因为对上了一个没添加的插件：描出那一行（mac hiddenPlugin / focusedPlugin，插件页改版 A4）
-            if (target == "plugins" && SettingsSearch.HiddenMatch(SearchPages(), query, AbsentPlugins()) is { } plugin)
+        }
+
+        // 落到（或本来就在）插件页、对上了一个没添加的插件：退回列表、描出那一行（mac hiddenPlugin / focusedPlugin，插件页改版 A4）
+        if (target == "plugins" && SettingsSearch.HiddenMatch(SearchPages(), query, AbsentPlugins()) is { } plugin)
+        {
+            if (_detail is not null)
             {
-                RingPlugin(plugin);
+                _detail = null;
+                BuildPage(target);
             }
+
+            RingPlugin(plugin);
         }
     }
 
