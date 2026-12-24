@@ -351,6 +351,7 @@ internal sealed partial class ShotHistoryWindow : Window
         _current?._closeTimer?.Stop();
         _current ??= new ShotHistoryWindow(history);
         _current.Activate();
+        Log.Info("shots.window");
     }
 
     /// <summary>

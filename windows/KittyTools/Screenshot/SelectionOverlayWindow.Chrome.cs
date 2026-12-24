@@ -67,6 +67,9 @@ internal sealed partial class SelectionOverlayWindow
     /// <summary>按着 Ctrl 时的十字准线（PLAN-v9 S4，mac 是 ⌘）。</summary>
     private bool _crosshair;
 
+    /// <summary>上一次记进日志的工具栏位置（x、y、宽、高）；拖开着的 x、y 记 -1。</summary>
+    private (double X, double Y, double Width, double Height) _loggedToolbar;
+
     private static TextBlock SizeText() => new()
     {
         FontFamily = SizeFont,
@@ -459,6 +462,17 @@ internal sealed partial class SelectionOverlayWindow
             _toolbarTimer.Start();
         }
 
+        // 露出来、挪了、大小变了各记一行（「截图不出工具栏」这类反馈要看它摆到了哪、在不在屏里，mac 同）；让位时、拖着挪时不逐个记
+        var spot = _toolbarOrigin is null ? (x, y, size.Width, size.Height) : (-1d, -1d, size.Width, size.Height);
+        if (!_toolbarYielding && !_toolbarPending && _loggedToolbar != spot)
+        {
+            _loggedToolbar = spot;
+            var (screenWidth, screenHeight) = (_screen.Width / _scale, _screen.Height / _scale);
+            var off = x < 0 || y < 0 || x + size.Width > screenWidth || y + size.Height > screenHeight;
+            Log.Info($"screenshot.toolbar place={(_toolbarOrigin is null ? side.ToString() : "Dragged")} at={x:F0},{y:F0} " +
+                     $"{size.Width:F0}x{size.Height:F0} screen={screenWidth:F0}x{screenHeight:F0} off-screen={off}");
+        }
+
         UpdateSizeCapsule();
     }
 
@@ -794,6 +808,7 @@ internal sealed partial class SelectionOverlayWindow
     {
         EndSizeEditing(commit: true);
         _session.BarsHidden = !_session.BarsHidden;
+        Log.Info($"screenshot.bars hidden={_session.BarsHidden}");
         _session.InvalidateAll();
         if (!_session.BarsHidden)
         {

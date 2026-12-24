@@ -38,7 +38,11 @@ using Microsoft.Win32;
 namespace KittyTools;
 
 /// <summary>发网址的是谁（Program.Main 里认好，经管道带过来）。Key 是 PublicLinkRules.AppKey / CliKey；Name、Path 命令行是 null。</summary>
-internal sealed record LinkSender(string Key, string? Name, string? Path, bool Browser = false);
+internal sealed record LinkSender(string Key, string? Name, string? Path, bool Browser = false)
+{
+    /// <summary>写进日志的：编号里可能是 exe 的完整路径（带用户名），只写 exe 名；命令行是 cli。</summary>
+    public string LogName => Path is { } path ? System.IO.Path.GetFileName(path) : "cli";
+}
 
 internal static partial class PublicLinks
 {
@@ -393,13 +397,15 @@ internal static partial class PublicLinks
     {
         if (NotifyLink.Parse(url, Scheme) is not { } notice)
         {
-            Log.Info("links.unknown-url");
+            // 自家网址里的命令名（mac 同样记）；是别人写的，太长的不记
+            var host = Uri.TryCreate(url, UriKind.Absolute, out var parsed) && parsed.Host.Length <= 32 ? parsed.Host : "-";
+            Log.Warn($"links.unknown-url host={host}");
             return;
         }
 
         if (sender.Browser)
         {
-            Log.Info($"links.browser-ignored {sender.Key}");
+            Log.Info($"links.browser-ignored {sender.LogName}");
             return;
         }
 
@@ -410,7 +416,7 @@ internal static partial class PublicLinks
 
         if (!SettingsService.Current.ExternalNotices)
         {
-            Log.Info("links.off");
+            Log.Info($"links.off {sender.LogName}");
             return;
         }
 
@@ -423,7 +429,7 @@ internal static partial class PublicLinks
         // 全屏程序、全屏 D3D、演示模式（复查 C §7.2 #81，同 mac 专注模式开着时）：不问、不弹，只记一句
         if (SHQueryUserNotificationState(out var state) == 0 && PublicLinkRules.IsQuiet(state))
         {
-            Log.Info($"links.quiet {sender.Key} {state}");
+            Log.Info($"links.quiet {sender.LogName} {state}");
             return;
         }
 
@@ -432,7 +438,7 @@ internal static partial class PublicLinks
             case false:
                 // 被挡下的也刷新「上次发来」：不让它被新来的挤出名单、又问一遍
                 Touch(sender);
-                Log.Info($"links.blocked {sender.Key}");
+                Log.Info($"links.blocked {sender.LogName}");
                 break;
             case true:
                 Show(notice, sender);
@@ -451,7 +457,7 @@ internal static partial class PublicLinks
         {
             if (open.Sender.Key != sender.Key)
             {
-                Log.Info($"links.asking-other {sender.Key}");
+                Log.Info($"links.asking-other {sender.LogName}");
                 return;
             }
 
@@ -480,7 +486,7 @@ internal static partial class PublicLinks
             NoticeHost.ShowAsk(PublicLinkRules.AskSeconds, title, new NoticeSource(sender.Name, sender.Path),
                 new NoticeAction(T("允许"), () => Answer(sender, allowed: true)),
                 new NoticeAction(T("不允许"), () => Answer(sender, allowed: false)));
-            Log.Info($"links.ask {sender.Key}");
+            Log.Info($"links.ask {sender.LogName}");
         });
     }
 
@@ -506,7 +512,7 @@ internal static partial class PublicLinks
             case NotifyLink.Throttle.Verdict.Drop:
                 return;
             case NotifyLink.Throttle.Verdict.Mute:
-                Log.Info($"links.muted {sender.Key}");
+                Log.Info($"links.muted {sender.LogName}");
                 var title = sender.Name is { } name ? T("「{0}」发得太频繁，先停 1 分钟", name) : T("命令行程序发得太频繁，先停 1 分钟");
                 WhenFree(() => NoticeHost.Show(title, string.Empty, NoticeTone.Warning));
                 return;
@@ -527,7 +533,7 @@ internal static partial class PublicLinks
         // 不然每条外来的都按「带按钮」停 6 秒）
         var seconds = notice.Duration ?? NoticeRules.Seconds(false, error: tone == NoticeTone.Error, warning: tone == NoticeTone.Warning,
             hasDetail: notice.Body is not null, hasActions: actions.Any(action => action.Opens), length: SettingsService.Current.NoticeLength);
-        Log.Info($"links.show {sender.Key} {notice.Level}");
+        Log.Info($"links.show {sender.LogName} {notice.Level}");
         WhenFree(() =>
         {
             // 外来的不挡外来的（mac holdsOutside 不算 origin 不空的）：下一条外来的直接换上，自家的进行中 / 带按钮 / 挂着的照旧挡。
@@ -559,7 +565,7 @@ internal static partial class PublicLinks
             }
             else
             {
-                Log.Info($"links.url-refused {sender.Key} {url.Scheme}");
+                Log.Info($"links.url-refused {sender.LogName} {url.Scheme}");
             }
         }
 

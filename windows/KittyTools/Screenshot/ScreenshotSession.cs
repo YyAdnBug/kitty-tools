@@ -23,6 +23,9 @@ internal sealed partial class ScreenshotSession
 {
     private static ScreenshotSession? _current;
 
+    /// <summary>这次框选是怎么结束的（只给日志，mac「框选结束」）：出图的各处写上自己的，什么都没出就是 cancel。</summary>
+    internal string Outcome { get; set; } = "cancel";
+
     private readonly List<SelectionOverlayWindow> _overlays = new();
     private bool _finished;
 
@@ -589,7 +592,19 @@ internal sealed partial class ScreenshotSession
 
         SetSelection(target.Screen, new RectD(left - bounds.Left, top - bounds.Top, right - left, bottom - top));
         GiveKeyboard(target);
+        LogSelected();
         return true;
+    }
+
+    /// <summary>选区定下来了（框完松手、单击窗口、选上次区域）：多大（像素）、在第几块屏、那块屏多大（mac「选区确定」）。</summary>
+    internal void LogSelected()
+    {
+        if (HasSelection && SelectionScreen is { } screen)
+        {
+            var box = GlobalRect(screen, Selection);
+            Log.Info($"screenshot.selected {box.Width}x{box.Height} screen={screen.Index} {screen.Width}x{screen.Height}@{screen.Scale:0.##} " +
+                     $"window={PickedWindow != IntPtr.Zero} spans={Spans}");
+        }
     }
 
     /// <summary>
@@ -677,6 +692,7 @@ internal sealed partial class ScreenshotSession
             return;
         }
 
+        Outcome = "record";
         var global = GlobalRect(screen, Selection);
         var window = Windows.FirstOrDefault(item =>
             Math.Abs(item.Bounds.Left - global.Left) <= 2 &&
@@ -714,6 +730,7 @@ internal sealed partial class ScreenshotSession
             return;
         }
 
+        Outcome = "copy";
         var selection = Selection;
         var png = await SelectionPngAsync();
         var copied = false;
@@ -749,6 +766,7 @@ internal sealed partial class ScreenshotSession
             return;
         }
 
+        Outcome = saveAs ? "save-as" : "save";
         var selection = Selection;
         var png = await SelectionPngAsync();
         if (png is null)
@@ -992,6 +1010,7 @@ internal sealed partial class ScreenshotSession
     /// </summary>
     private async Task CompleteScrollingAsync(ScrollFrame frame, PixelBounds global, ScrollOutput output)
     {
+        Outcome = "scroll";
         var bgra = new byte[frame.Width * frame.Height * 4];
         for (var index = 0; index < frame.Pixels.Length; index++)
         {
@@ -1271,6 +1290,7 @@ internal sealed partial class ScreenshotSession
 
     public void CopyColor(string hex)
     {
+        Outcome = "color";
         if (ClipboardWriter.WriteText(hex))
         {
             ClipboardService.Instance?.MarkOwnWrite();
@@ -1289,6 +1309,8 @@ internal sealed partial class ScreenshotSession
         }
 
         _finished = true;
+        var box = HasSelection ? GlobalRect(SelectionScreen!, Selection) : default;
+        Log.Info($"screenshot.end result={Outcome} mode={Mode} {box.Width}x{box.Height} ms={Environment.TickCount64 - BeganAt}");
         _current = null;
         foreach (var overlay in _overlays)
         {
@@ -1326,6 +1348,7 @@ internal sealed partial class ScreenshotSession
 
     private async Task CopyRecognizedTextAsync(FrozenScreen screen, RectD selection)
     {
+        Outcome = "ocr";
         try
         {
             var png = await SelectionPngAsync();
@@ -1372,6 +1395,7 @@ internal sealed partial class ScreenshotSession
                 ClipboardService.Instance?.Store.RecordOwnText(text);
             }
 
+            Log.Info($"screenshot.ocr-copied chars={text.Length}");
             var preview = text.Replace('\n', ' ').Trim();
             if (preview.Length > 30)
             {
@@ -1391,6 +1415,7 @@ internal sealed partial class ScreenshotSession
 
     private async Task TranslateSelectionAsync(FrozenScreen screen, RectD selection)
     {
+        Outcome = "translate";
         if (!OcrService.HasEngine)
         {
             NoticeHost.Show(

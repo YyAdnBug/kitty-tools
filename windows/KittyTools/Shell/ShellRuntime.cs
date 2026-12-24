@@ -159,6 +159,8 @@ internal sealed class ShellRuntime
                          })
                 {
                     var hits = LauncherMatch.Rank(catalog.Apps, word);
+                    // 日志可记 Title：--apps-probe 才跑，拿固定的词查这台电脑的应用列表
+                    // 日志可记 Subtitle：同上
                     Log.Info($"launcher.apps-probe word={word} hits={hits.Count} first={(hits.Count > 0 ? hits[0].Title : "none")} " +
                              $"subtitle={(hits.Count > 0 ? hits[0].Subtitle : string.Empty)}");
                 }
@@ -236,6 +238,7 @@ internal sealed class ShellRuntime
         PublicLinks.ReceivePending();
 
         Log.Info("shell.ready");
+        ShellLog.Start(dispatcher!);
         Theme.VerifyThemeResources();
 
         // 上次录到一半的文件（第四版闪退恢复）。
@@ -699,7 +702,7 @@ internal sealed class ShellRuntime
                         Source = Windows.Media.Core.MediaSource.CreateFromUri(new Uri(path)),
                     };
                     await Task.Delay(1500);
-                    Log.Info($"media.check {Path.GetFileName(path)} duration={player.NaturalDuration.TotalSeconds:F2}s");
+                    Log.Info($"media.check duration={player.NaturalDuration.TotalSeconds:F2}s");
                     var audio = await AudioWavProbe.CheckAsync(path);
                     Log.Info(
                         $"media.check-audio peak={audio.Peak:F3} bursts={audio.Bursts} " +
@@ -827,6 +830,7 @@ internal sealed class ShellRuntime
             {
                 SearchIndexStatus.Forget();
                 var status = SearchIndexStatus.Get();
+                // 日志可记 Text：--file-search-status 才跑，是设置里说索引状态的那一句
                 Log.Info($"files.status-debug {FileSearchHints.Status(status).Text}");
             });
         }
@@ -1033,7 +1037,7 @@ internal sealed class ShellRuntime
                 {
                     var path = Path.Combine(Paths.DataDirectory, "icon-dump.png");
                     await File.WriteAllBytesAsync(path, bytes);
-                    Log.Info($"launcher.icon-dump {path} {bytes.Length}");
+                    Log.Info($"launcher.icon-dump bytes={bytes.Length}");
                 }
             });
         }
@@ -1595,7 +1599,7 @@ internal sealed class ShellRuntime
                 }
                 catch (Exception ex)
                 {
-                    Log.Warn($"notes.backup-failed {ex.GetType().Name}");
+                    Log.Error("backup.notes-failed", ex);
                 }
             });
             return;
@@ -1774,6 +1778,8 @@ internal sealed class ShellRuntime
             Log.Info($"clipboard.cleared-on-quit count={quitting.ClearOrdinary()}");
         }
 
+        // 正在覆盖安装目录的（点了「更新」又点「退出」、关机）等它做完再走
+        AutoUpdater.FinishInstalling();
         if (installUpdate)
         {
             AutoUpdater.InstallReadyOnExit();
@@ -1788,6 +1794,7 @@ internal sealed class ShellRuntime
         const uint WmPowerBroadcast = 0x0218;
         const uint WmDisplayChange = 0x007E;
         const uint WmTimeChange = 0x001E;
+        ShellLog.OnMessage(msg, wParam.Value);
         if (msg == PInvoke.WM_HOTKEY)
         {
             // 临时 Esc（录屏倒数、延时截图倒数、录音待录条、指针停着的角落卡和晾衣绳，叠成一摞交给最后挂的那个，PLAN-v43 R229）
@@ -1892,6 +1899,7 @@ internal sealed class ShellRuntime
             ReminderCenter.Resumed();
             KeepAwakeHost.Evaluate();
             ResumeClipboardIfDue();
+            UpdateService.Resumed();
             _ = Syncer.Instance?.RoundAsync();
             WinVHook.Refresh();
         }
@@ -1940,6 +1948,16 @@ internal sealed class ShellRuntime
             TrayMenu.CloseThen(() => OnHotKey(action)))
         {
             return;
+        }
+
+        // 按的快捷键，还是从托盘、主界面、启动器来的（PLAN-v58，mac AppDelegate.perform）
+        if (HotKeys.CurrentPress is not null)
+        {
+            Log.Info($"hotkey.pressed {action} keys={HotKeys.ShortcutFor(action) ?? "-"}");
+        }
+        else
+        {
+            Log.Info($"app.action {action}");
         }
 
         WhatsNewHost.Touch(action);
@@ -2094,7 +2112,7 @@ internal sealed class ShellRuntime
             UpdateService.Configure(SettingsService.Current.AutoCheckUpdates);
         }
 
-        // 抢先体验拨了（设置页、同步、导入，PLAN-v35 D5）：手上的预发布按新口径收起、再查一次
+        // 抢先体验拨了（设置页、同步、导入）：手上的测试版按新口径收起、再查一次
         if (_earlyAccess != SettingsService.Current.UpdateEarlyAccess)
         {
             _earlyAccess = SettingsService.Current.UpdateEarlyAccess;

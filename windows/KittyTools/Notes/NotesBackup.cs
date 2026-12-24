@@ -126,7 +126,7 @@ internal static class NotesBackup
 
         if (!Backup.IsIntact(database))
         {
-            Log.Warn("notes.backup-damaged");
+            Log.Error("backup.notes-damaged");
             return Outcome.Damaged;
         }
 
@@ -164,16 +164,16 @@ internal static class NotesBackup
                 }
                 catch (Exception ex)
                 {
-                    Log.Warn($"notes.backup-rotate-failed {ex.GetType().Name}");
+                    Log.Warn($"backup.notes-rotate-failed {ex.GetType().Name}");
                 }
             }
 
-            Log.Info("notes.backup-made");
+            Log.Info("backup.notes-made");
             return Outcome.Made;
         }
         catch (Exception ex)
         {
-            Log.Warn($"notes.backup-failed {ex.GetType().Name}");
+            Log.Error("backup.notes-failed", ex);
             Discard(partial);
             return Outcome.Failed;
         }
@@ -200,7 +200,7 @@ internal static class NotesBackup
         }
         catch (Exception ex)
         {
-            Log.Warn($"notes.backup-images-failed {ex.GetType().Name}");
+            Log.Error("backup.notes-images-failed", ex);
             return;
         }
 
@@ -219,7 +219,7 @@ internal static class NotesBackup
 
         if (failed > 0)
         {
-            Log.Warn($"notes.backup-images-failed count={failed} total={names.Count}");
+            Log.Error($"backup.notes-images-failed count={failed} total={names.Count}");
         }
     }
 
@@ -259,7 +259,7 @@ internal static class NotesRecovery
         {
             Needed = new Problem(size is null ? T("便签的数据库文件不见了") : T("便签的数据库文件是空的"), NotesBackup.LatestUsable(directory), Lost: true);
             Unavailable = T("便签的数据打不开");
-            Log.Warn("notes.recovery-needed lost=True");
+            Log.Warn("recovery.notes-needed lost=True");
             return null;
         }
 
@@ -270,14 +270,14 @@ internal static class NotesRecovery
         catch (NotesNewerException ex)
         {
             Unavailable = ex.Message;
-            Log.Warn($"notes.newer version={ex.Version}");
+            Log.Error($"recovery.notes-newer version={ex.Version}");
             return null;
         }
         catch (Exception ex)
         {
             Needed = new Problem(ex.Message, NotesBackup.LatestUsable(directory), Lost: false);
             Unavailable = T("便签的数据打不开");
-            Log.Warn($"notes.recovery-needed {ex.GetType().Name}");
+            Log.Warn($"recovery.notes-needed {ex.GetType().Name}");
             return null;
         }
     }
@@ -296,7 +296,7 @@ internal static class NotesRecovery
         var choice = answer < wording.Choices.Length ? wording.Choices[answer] : NotesBackupPlan.Choice.Skip;
         if (choice == NotesBackupPlan.Choice.Skip || (choice == NotesBackupPlan.Choice.Restore && problem.Backup is null))
         {
-            Log.Info("notes.recovery-skipped");
+            Log.Info("recovery.notes-skipped");
             return null;
         }
 
@@ -323,12 +323,12 @@ internal static class NotesRecovery
 
             var store = NoteStore.Start(database, queue);
             Unavailable = null;
-            Log.Info($"notes.recovery-done choice={choice}");
+            Log.Info($"recovery.notes-done choice={choice}");
             return store;
         }
         catch (Exception ex)
         {
-            Log.Warn($"notes.recovery-still-broken {ex.GetType().Name}");
+            Log.Error("recovery.notes-still-broken", ex);
             Unavailable = T("便签的数据打不开");
             NoticeHost.Show(T("便签还是打不开"),
                 T("便签这次用不了，下次打开 Kitty Tools 时再试。剪贴板、翻译和别的功能不受影响。已经挪开的文件没有删，在数据目录的「damaged-日期-时间」文件夹里。"),
@@ -408,7 +408,7 @@ internal static class NotesRecovery
             }
             catch (Exception ex)
             {
-                Log.Warn($"notes.recovery-images-aside-failed {ex.GetType().Name}");
+                Log.Error("recovery.notes-images-aside-failed", ex);
             }
         }
     }
@@ -434,7 +434,7 @@ internal static class NotesRecovery
         }
         catch (Exception ex)
         {
-            Log.Warn($"notes.recovery-images-failed {ex.GetType().Name}");
+            Log.Error("recovery.notes-images-failed", ex);
             return;
         }
 
@@ -457,7 +457,7 @@ internal static class NotesRecovery
 
         if (failed > 0)
         {
-            Log.Warn($"notes.recovery-images-failed count={failed} total={files.Count}");
+            Log.Error($"recovery.notes-images-failed count={failed} total={files.Count}");
         }
     }
 
@@ -510,7 +510,7 @@ internal static class NotesRecovery
         }
         catch (Exception ex)
         {
-            Log.Error("notes.recovery-prompt-failed", ex);
+            Log.Error("recovery.notes-prompt-failed", ex);
             return buttons.Length - 1;
         }
         finally

@@ -4,11 +4,17 @@
 //
 // 格式（**发布后只加新键**：已装的版本会读它；要改已有键的意思就换一个文件名，旧名字的照发）：
 //   { "version": "0.2.0", "page": "https://github.com/.../releases/tag/windows-v0.2.0",
+//     "build": "20261217.0630"（PLAN-v58 加的键：打包时的 UTC 时刻，同号的版本靠它分先后；可选，没有、不像都当没有构建号），
 //     "summary": "这一版的摘要", "summaryEn": "…"（PLAN-v45 R243 加的两个键，可选：没有、类型不对都只是没有摘要，不连累这一版认不认），
 //     "x64":   { "url": "https://github.com/.../releases/download/windows-v0.2.0/KittyTools-0.2.0-windows-x64.zip", "sha256": "…", "size": 123 },
 //     "arm64": { … } }
-// 解析（Parse）：缺字段、版本号不是数字和点、地址不是 https、这个架构的 zip 名字对不上、sha256 不是 64 位十六进制、过不了白名单，
-// 都当「读不到」（null，调用方退回 API）。下载核清单里的 sha256（UpdatePlan.Sha256，PLAN-gitcode）；API 那条路照旧核 zip 旁边的 .sha256。
+// 解析（Parse）：缺字段、版本号不是数字和点、发布页不是 https、这个架构的 zip 名字对不上、sha256 不是 64 位十六进制、地址过不了白名单
+// （白名单只认 https），都当「读不到」（null，调用方退回 API）。下载核清单里的 sha256（UpdatePlan.Sha256，PLAN-gitcode）；API 那条路照旧核
+// zip 旁边的 .sha256。
+//
+// 测试版（抢先体验，PLAN-v58，mac 4c62bfb9 的 macos-beta.json）：同样的格式，挂在固定的预发布 release「windows-beta」上，build-beta.ps1
+// 每发一版整个覆盖。build 必须有（没有整份不认），另有一个 commit（下一次发测试版时知道从哪个提交算起，App 不读）。包的文件名里没有版本号
+// （每版都是同一个地址）。只在 GitHub（同 mac），所以不用签名；国内打不开 GitHub 的人开着也只收到正式版。
 //
 // GitCode 国内分发（PLAN-gitcode.md，mac 2026-11-25 拍板 W1）：国内打不开 GitHub，mac 的 publish-gitcode.sh 把每个 release 原样搬到
 // GitCode（附件名一样、地址只差前缀，UpdateTrust.Mirror），GitCode 上的清单（GitCodeUrl）把地址换成 GitCode 的。Windows 包没有
@@ -23,10 +29,11 @@ namespace KittyTools.Core;
 
 /// <summary>
 /// 清单里这台电脑那个架构的那一版。HashUrl 是 zip 旁边的 .sha256（下载照旧核它）。Notes：这一版的摘要（按界面语言挑的、收拾好的一句，
-/// UpdateNotes.Notes；PLAN-v45 R243），老清单、类型不对是 null。
+/// UpdateNotes.Notes；PLAN-v45 R243），老清单、类型不对是 null。Build：包里的构建号（PLAN-v58），0.6.0 及以前的清单没有；Beta：测试版的清单。
 /// </summary>
 public sealed record UpdateOffer(
-    string Version, string Page, string ZipUrl, string HashUrl, string AssetName, string Sha256, long Size, string? Notes = null);
+    string Version, string Page, string ZipUrl, string HashUrl, string AssetName, string Sha256, long Size, string? Notes = null,
+    string? Build = null, bool Beta = false);
 
 public static partial class UpdateManifest
 {
@@ -39,6 +46,13 @@ public static partial class UpdateManifest
 
     /// <summary>GitCode 上同一个清单（publish-gitcode.sh 改写了地址、签了名）。GitCode 没有 releases/latest/download，同样挂在固定标签上。</summary>
     public const string GitCodeUrl = "https://gitcode.com/yyandbug/kitty-tools/releases/download/" + ReleaseTag + "/" + FileName;
+
+    /// <summary>测试版的清单和它所在的固定预发布 release（mac betaManifestName / betaTag）。</summary>
+    public const string BetaFileName = "windows-beta.json";
+
+    public const string BetaTag = "windows-beta";
+
+    public const string BetaUrl = "https://github.com/YyAdnBug/kitty-tools/releases/download/" + BetaTag + "/" + BetaFileName;
 
     /// <summary>签名文件 = 清单地址 + 这个后缀。</summary>
     public const string SignatureSuffix = ".sig";
@@ -60,6 +74,10 @@ public static partial class UpdateManifest
 
     [GeneratedRegex(@"^[0-9]+(\.[0-9]+)*$")]
     private static partial Regex VersionPattern();
+
+    /// <summary>构建号：一到三段数字（mac 清单里的 build 同样的口径；打包脚本写「年月日.时分」）。</summary>
+    [GeneratedRegex(@"^[0-9]+(\.[0-9]+){0,2}\z")]
+    private static partial Regex BuildPattern();
 
     [GeneratedRegex(@"^[0-9a-f]{64}$")]
     private static partial Regex HashPattern();
@@ -95,9 +113,9 @@ public static partial class UpdateManifest
 
     /// <summary>
     /// 清单 → 这个架构（x64 / arm64）的那一版；不认的一律 null。allowed：下载地址白名单（正常 Release 是 UpdateTrust.IsAllowedDownloadUrl，
-    /// 测试源下放行）。不比版本新旧：清单读到了就以它为准（同 mac），新不新调用方比。
+    /// 测试源下放行）。不比版本新旧：清单读到了就以它为准（同 mac），新不新调用方比。beta：读的是测试版那份（要有构建号、包名没有版本号）。
     /// </summary>
-    public static UpdateOffer? Parse(string json, string architecture, Func<string, bool> allowed, bool english = false)
+    public static UpdateOffer? Parse(string json, string architecture, Func<string, bool> allowed, bool english = false, bool beta = false)
     {
         try
         {
@@ -107,22 +125,23 @@ public static partial class UpdateManifest
                 Text(root, "version") is not { } version || !VersionPattern().IsMatch(version) ||
                 Text(root, "page") is not { } page || !IsHttps(page) ||
                 !root.TryGetProperty(architecture, out var asset) || asset.ValueKind != JsonValueKind.Object ||
-                Text(asset, "url") is not { } url || !IsHttps(url) ||
+                Text(asset, "url") is not { } url ||
                 Text(asset, "sha256")?.ToLowerInvariant() is not { } sha256 || !HashPattern().IsMatch(sha256) ||
                 !asset.TryGetProperty("size", out var sizeValue) || !sizeValue.TryGetInt64(out var size) || size <= 0)
             {
                 return null;
             }
 
-            var name = AssetName(version, architecture);
-            if (!url.EndsWith("/" + name, StringComparison.OrdinalIgnoreCase) || !allowed(url))
+            var name = beta ? BetaAssetName(architecture) : AssetName(version, architecture);
+            var build = Text(root, "build") is { } text && BuildPattern().IsMatch(text) ? text : null;
+            if (!url.EndsWith("/" + name, StringComparison.OrdinalIgnoreCase) || !allowed(url) || (beta && build is null))
             {
                 return null;
             }
 
             // 摘要（R243）：英文界面只用 summaryEn，没有就不显示（不退回中文，同 mac）
             return new UpdateOffer(version, page, url, url + ".sha256", name, sha256, size,
-                UpdateNotes.Notes(Text(root, english ? "summaryEn" : "summary")));
+                UpdateNotes.Notes(Text(root, english ? "summaryEn" : "summary")), build, beta);
         }
         catch (JsonException)
         {
@@ -132,6 +151,9 @@ public static partial class UpdateManifest
 
     /// <summary>zip 的资产名（和 build-release.ps1、发布列表里找资产用的是同一个）。</summary>
     public static string AssetName(string version, string architecture) => $"KittyTools-{version}-windows-{architecture}.zip";
+
+    /// <summary>测试版的 zip（build-beta.ps1）：名字里没有版本号，每发一版覆盖同一个附件（带版本号的话覆盖不了、越积越多）。</summary>
+    public static string BetaAssetName(string architecture) => AssetName("beta", architecture);
 
     private static string? Text(JsonElement element, string name)
         => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;

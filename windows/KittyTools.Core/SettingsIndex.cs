@@ -424,7 +424,7 @@ public static class SettingsIndex
         // 其他 App 发来的提示（PLAN-v45，id 和搜索词同 mac；设置是这台电脑自己的，不登记设置键）
         Row("general.externalNotices", "external", "接收其他 App 发来的提示", "外部推送,推送,通知,脚本,AI,命令行,kittytools,网址,url scheme,钩子,hooks");
         Row("general.externalSound", "external", "提示音", "声音,铃声,sound,外部推送");
-        Row("general.externalFormat", "external", "怎么发", "网址,格式,例子,notify,url scheme,start");
+        Row("general.externalFormat", "external", "怎么发", "网址,格式,例子,notify,url scheme,start,PowerShell,Claude Code,Codex,hooks,脚本,命令行");
         // 「顶部胶囊」一组（PLAN-v34；mac 是 island.nowPlaying / island.mediaColor，这里的页按 id 前缀认，归通用页）
         Row("general.capsuleRecording", null, "录屏、录音的计时", "顶部胶囊,灵动岛,刘海,活动,录屏,录音,计时,关闭刘海,关掉刘海", "CapsuleRecording");
         Row("general.capsuleReminder", null, "一小时内的提醒倒数", "顶部胶囊,灵动岛,刘海,活动,提醒,倒数,关闭刘海,关掉刘海", "CapsuleReminder");

@@ -209,7 +209,7 @@ internal sealed class ClipboardService
         var (exe, name, pid) = ClipboardFormats.Source(_foregroundAtCopy);
         if (IsExcluded(exe))
         {
-            Log.Info("clipboard.skip-excluded");
+            Log.Info($"clipboard.skip-excluded from={Log.Exe(exe)}");
             return;
         }
 
@@ -277,7 +277,6 @@ internal sealed class ClipboardService
                         SourceName = name,
                         CopiedAt = now,
                     }, read.Html, read.Rtf);
-                    Log.Info($"clipboard.record kind=text count={Store.Count}");
                 }
 
                 if (!ownWindow)
@@ -300,7 +299,6 @@ internal sealed class ClipboardService
                     SourceName = name,
                     CopiedAt = now,
                 });
-                Log.Info($"clipboard.record kind=files count={Store.Count}");
                 break;
             case ClipKind.Image when read.ImageData is not null:
                 if (!records)
@@ -352,6 +350,5 @@ internal sealed class ClipboardService
         }
 
         OcrQueue.Kick();
-        Log.Info($"clipboard.record kind=image count={Store.Count}");
     }
 }

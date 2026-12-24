@@ -16,6 +16,22 @@ public sealed class ChangelogRulesTests
         Assert.IsNull(ChangelogRules.FirstExpanded(System.Array.Empty<string>(), "0.8.0"));
     }
 
+    /// <summary>「已更新到 x」说这一版改了什么：挑对那一版、跟着界面语言、没有英文的用中文、没有这一版的不说。</summary>
+    [TestMethod]
+    public void SummaryOfTheVersion()
+    {
+        const string json = """
+            {"entries":[
+              {"version":"0.7.0","summary":"新的","summaryEn":"New"},
+              {"version":"0.1.0","summary":"旧的"}
+            ]}
+            """;
+        Assert.AreEqual("新的", ChangelogRules.Summary(json, "0.7.0", english: false));
+        Assert.AreEqual("New", ChangelogRules.Summary(json, "0.7.0", english: true));
+        Assert.AreEqual("旧的", ChangelogRules.Summary(json, "0.1.0", english: true));
+        Assert.IsNull(ChangelogRules.Summary(json, "0.8.0", english: false));
+    }
+
     [TestMethod]
     public void AccessibleNameSaysExpandedOrCollapsed()
     {

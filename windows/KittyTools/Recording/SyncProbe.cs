@@ -5,7 +5,7 @@
 // 结果只写日志（grep `sync.`），不弹窗。
 // 2026-11-04（PLAN-v11 第 7 批）：闪白和条码改成逐帧解码（VideoFrames，按顺序解每一帧、用它自己的时间戳），不再用
 // MediaComposition.GetThumbnailAsync 按时间取帧——那样取到的常是附近的另一帧，分不清锯齿是录下来的时间戳还是取帧造成的。
-// 另记 sync.timing：每帧时间戳的间隔、条码号（测试图案自己的更新计数）对时间戳的斜率，看录下来的时间是不是匀的。
+// 另记 avsync.timing：每帧时间戳的间隔、条码号（测试图案自己的更新计数）对时间戳的斜率，看录下来的时间是不是匀的。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Windows.Media.Editing;
@@ -30,7 +30,7 @@ internal static class SyncProbe
 
             var decoded = await Task.Run(() => Decode(Path.GetFullPath(path)));
             var flashes = decoded.Flashes;
-            Log.Info($"sync.video flashes={flashes.Count} first={(flashes.Count > 0 ? flashes[0] : -1):F3}s frames={decoded.Times.Count}");
+            Log.Info($"avsync.video flashes={flashes.Count} first={(flashes.Count > 0 ? flashes[0] : -1):F3}s frames={decoded.Times.Count}");
             LogTiming(decoded);
             // 每一帧的时间戳、真钟、更新计数、亮不亮，写在录像旁边（临时目录），离线看时间戳怎么走。
             var csv = new System.Text.StringBuilder("index,seconds,clock,number\n");
@@ -45,14 +45,14 @@ internal static class SyncProbe
             var pairs = AvSync.PairUp(flashes, audio.Onsets);
             foreach (var pair in pairs)
             {
-                Log.Info($"sync.pair flash={pair.Flash:F3}s beep={pair.Beep:F3}s diff={pair.Diff * 1000:F0}ms");
+                Log.Info($"avsync.pair flash={pair.Flash:F3}s beep={pair.Beep:F3}s diff={pair.Diff * 1000:F0}ms");
             }
 
             var summary = AvSync.Summarize(pairs, flashes.Count, audio.Onsets.Count);
             var mean = pairs.Count == 0 ? 0 : pairs.Average(pair => pair.Diff);
             var afterSilence = summary.AfterGap is { } gap ? $"{gap * 1000:F0}ms" : "-";
             Log.Info(
-                $"sync.summary pairs={summary.Pairs} flashes={summary.Flashes} beeps={summary.Beeps} " +
+                $"avsync.summary pairs={summary.Pairs} flashes={summary.Flashes} beeps={summary.Beeps} " +
                 $"first={summary.First * 1000:F0}ms last={summary.Last * 1000:F0}ms afterSilence={afterSilence} " +
                 $"mean={mean * 1000:F0}ms maxAbs={summary.MaxAbs * 1000:F0}ms fps={fps:F1} passed={summary.Passed}");
 
@@ -66,15 +66,15 @@ internal static class SyncProbe
 
                 var numbers = decoded.Numbers.GetRange(start, 10);
                 Log.Info(
-                    $"sync.frames at={at:F1}s numbers={string.Join(',', numbers)} " +
+                    $"avsync.frames at={at:F1}s numbers={string.Join(',', numbers)} " +
                     $"continuous={AvSync.Continuous(numbers)}");
             }
 
-            Log.Info($"sync.done duration={duration:F1}s probeMs={Environment.TickCount64 - started}");
+            Log.Info($"avsync.done duration={duration:F1}s probeMs={Environment.TickCount64 - started}");
         }
         catch (Exception ex)
         {
-            Log.Warn($"sync.failed {ex.GetType().Name} 0x{ex.HResult:X8}");
+            Log.Warn($"avsync.failed {ex.GetType().Name} 0x{ex.HResult:X8}");
         }
     }
 
@@ -163,7 +163,7 @@ internal static class SyncProbe
 
         gaps.Sort();
         Log.Info(
-            $"sync.timing frames={times.Count} gapMin={gaps[0] * 1000:F1}ms gapMedian={gaps[gaps.Count / 2] * 1000:F1}ms " +
+            $"avsync.timing frames={times.Count} gapMin={gaps[0] * 1000:F1}ms gapMedian={gaps[gaps.Count / 2] * 1000:F1}ms " +
             $"gapMax={gaps[^1] * 1000:F1}ms span={times[^1] - times[0]:F3}s");
         var rates = new List<string>();
         for (var second = 0; second + 1 <= times[^1]; second++)
@@ -180,7 +180,7 @@ internal static class SyncProbe
             rates.Add(elapsed > 0 ? (updates / elapsed).ToString("F1", System.Globalization.CultureInfo.InvariantCulture) : "-");
         }
 
-        Log.Info($"sync.timing updatesPerSecond={string.Join(',', rates)}");
+        Log.Info($"avsync.timing updatesPerSecond={string.Join(',', rates)}");
 
         // 真钟（测试图案画进去的 Stopwatch 百分之一秒）对视频时间戳：录下来的时间戳准的话，两者之差只差一个常数
         // （画出来到被抓到的延迟），上下浮动不超过一两帧；时间戳被拉长 / 压短时这个差会一路漂。每 5 秒报一次差的中位数。
@@ -195,7 +195,7 @@ internal static class SyncProbe
 
         if (residuals.Count < 10)
         {
-            Log.Info("sync.clock unreadable");
+            Log.Info("avsync.clock unreadable");
             return;
         }
 
@@ -213,7 +213,7 @@ internal static class SyncProbe
 
         var all = residuals.Select(item => (item.Residual - baseline) * 1000).OrderBy(value => value).ToList();
         Log.Info(
-            $"sync.clock frames={residuals.Count} p5={all[all.Count / 20]:F0}ms p95={all[all.Count * 19 / 20]:F0}ms " +
+            $"avsync.clock frames={residuals.Count} p5={all[all.Count / 20]:F0}ms p95={all[all.Count * 19 / 20]:F0}ms " +
             $"per5s={string.Join(',', windows)}ms");
     }
 

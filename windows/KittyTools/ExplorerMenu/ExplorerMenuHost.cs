@@ -725,7 +725,7 @@ internal static partial class ExplorerMenuHost
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Log.Warn($"explorer.new-file-failed {ex.GetType().Name}");
+                Log.Error("explorer.new-file-failed", ex);
                 NoticeHost.Show(T("没能新建文件"), ex is UnauthorizedAccessException ? T("没有权限写这个位置") : T("这个位置写不了"), NoticeTone.Error);
                 return;
             }

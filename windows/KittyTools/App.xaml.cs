@@ -11,15 +11,10 @@ public partial class App : Application
     public App()
     {
         AppDomain.CurrentDomain.UnhandledException += (_, e) => CrashLog.Record("appdomain", e.ExceptionObject as Exception);
-        UnhandledException += (_, e) =>
-        {
+        // 原生层抛上来的只有「未指定的错误」，e.Message 里常有真正的原因（找不到的资源键之类）：写进崩溃记录的 message，不进日志
+        UnhandledException += (_, e) => CrashLog.Record("xaml", e.Exception, e.Message);
 #if DEBUG
-            // 原生层抛上来的只有「未指定的错误」，e.Message 里常有真正的原因（找不到的资源键之类）。
-            Log.Warn("xaml.unhandled " + e.Message);
-#endif
-            CrashLog.Record("xaml", e.Exception);
-        };
-#if DEBUG
+        // 日志可记 Message：只在 Debug 版里编进去，是 XAML 说的哪个资源键、第几行没找到
         DebugSettings.XamlResourceReferenceFailed += (_, e) => Log.Warn("xaml.resource-failed " + e.Message);
 #endif
         TaskScheduler.UnobservedTaskException += (_, e) => CrashLog.Record("task", e.Exception);
@@ -285,6 +280,12 @@ public partial class App : Application
                 // PLAN-v16 第 4 批：提醒提示音文件的自检（只在测试档），跑完就退。
                 _ = ReminderSoundProbe.RunAsync(soundProbe);
                 return;
+            }
+
+            if (Environment.GetCommandLineArgs().Contains("--crash-test=native", StringComparer.OrdinalIgnoreCase))
+            {
+                // 我们的崩溃记录接不到的那种（PLAN-v58）：只有系统的「应用程序」日志里有，诊断包的 crashes.txt 要能带上
+                Environment.FailFast("--crash-test=native");
             }
 
             if (Environment.GetCommandLineArgs().Contains("--crash-test", StringComparer.OrdinalIgnoreCase))

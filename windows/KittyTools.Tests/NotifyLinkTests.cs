@@ -2,6 +2,8 @@
 // 认发送方用的几样（PE 头的子系统、浏览器、中转进程）和名单。期望值照 mac NotifyLinkTests（Windows 不认 bundleId、路径换成 exe）。
 // 登记网址协议、单实例管道、真的出提示不测（HANDTEST 3240 起）。
 using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -217,5 +219,50 @@ public sealed class NotifyLinkTests
         Assert.IsNull(PublicLinkRules.LinkArgument(new[] { "--link", "kittytools:" + new string('a', NotifyLink.MaxLength) }, "kittytools",
             NotifyLink.MaxLength));
         Assert.IsFalse(PublicLinkRules.IsLinkLaunch(new[] { "--explorer", "pin", @"C:\a\--link" }));
+    }
+
+    /// <summary>
+    /// 设置页「更多例子」（mac settingsExamplesWork，Windows 是另外四段）：每一段里的网址都拆得开（$m 换成编好的样子），一共 5 个；
+    /// Claude Code 那段是能并进设置的 JSON，里面的正则从钩子收到的那一行里取得出 message——按系统代码页读坏了的那一行也取得出。
+    /// </summary>
+    [TestMethod]
+    public void SettingsExamplesWork()
+    {
+        const string prefix = "kittytools://notify?";
+        var examples = NotifyExamples.All("kittytools");
+        CollectionAssert.AreEqual(new[] { "powershell", "cmd", "claude", "codex", "url" }, examples.Select(example => example.Id).ToArray());
+        var count = 0;
+        foreach (var example in examples)
+        {
+            var rest = example.Code.Replace("$m", "%E9%9C%80%20ok", StringComparison.Ordinal);
+            for (var start = rest.IndexOf(prefix, StringComparison.Ordinal); start >= 0; start = rest.IndexOf(prefix, StringComparison.Ordinal))
+            {
+                rest = rest[start..];
+                var end = rest.IndexOfAny(new[] { '"', '\'', '\\', ' ' });
+                if (end < 0)
+                {
+                    // 最后一段就是光一个网址
+                    end = rest.Length;
+                }
+
+                Assert.IsNotNull(Link(rest[..end]), example.Id);
+                count++;
+                rest = rest[end..];
+            }
+        }
+
+        Assert.AreEqual(6, count);
+        using var json = JsonDocument.Parse(examples.First(example => example.Id == "claude").Code);
+        var command = json.RootElement.GetProperty("hooks").GetProperty("Notification")[0].GetProperty("hooks")[0].GetProperty("command").GetString()!;
+        var from = command.IndexOf("-match '", StringComparison.Ordinal) + "-match '".Length;
+        var pattern = command[from..command.IndexOf("')", from, StringComparison.Ordinal)];
+        foreach (var cwd in new[] { @"C:\\code", "C:\\\\Users\\\\鐜嬪皬鏄嶾\\x" })
+        {
+            var line = $"{{\"cwd\":\"{cwd}\",\"message\":\"Claude needs your permission to use Bash\",\"title\":\"t\"}}";
+            Assert.AreEqual("Claude needs your permission to use Bash", Regex.Match(line, pattern).Groups[1].Value);
+        }
+
+        // Codex 把一段 JSON 接在最后：前面的 # 让它变成注释
+        StringAssert.EndsWith(examples.First(example => example.Id == "codex").Code, " #\"]");
     }
 }

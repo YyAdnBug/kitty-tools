@@ -480,6 +480,7 @@ internal static partial class TrayMenu
     private static Item Make(string text, string action, Action run, bool enabled = true, bool capture = false)
         => Sym(new(text, ShellRuntime.Instance?.HotKeys.ShortcutFor(action), () =>
         {
+            Log.Info($"tray.menu {action}");
             WhatsNewHost.Touch(action);
             run();
         }, enabled, Capture: capture, IsNew: IsNew(action)), SettingsWindow.HotKeyGlyph(action), SettingsWindow.HotKeyFamily(action));
@@ -488,7 +489,7 @@ internal static partial class TrayMenu
     private static Item ExtraItem(string id)
     {
         var runtime = ShellRuntime.Instance;
-        return id switch
+        var item = id switch
         {
             Core.TrayMenuLayout.PinsToggle => Sym(new Item(PinHost.AllHidden ? T("显示全部钉图") : T("隐藏全部钉图"), null, PinHost.ToggleHidden),
                 Glyphs.Pin, "capture"),
@@ -504,6 +505,14 @@ internal static partial class TrayMenu
             Core.TrayMenuLayout.About => Sym(new Item(T("关于 Kitty Tools"), null, () => runtime?.ShowSettings(welcome: false, "about")), Glyphs.Info, "general"),
             Core.TrayMenuLayout.Updates => UpdateItem(),
             _ => Sym(new Item(T("退出 Kitty Tools"), "Ctrl+Q", () => runtime?.Exit(installUpdate: true)), Glyphs.Shutdown, "general"),
+        };
+        return item with
+        {
+            Run = () =>
+            {
+                Log.Info($"tray.menu {id}");
+                item.Run();
+            },
         };
     }
 

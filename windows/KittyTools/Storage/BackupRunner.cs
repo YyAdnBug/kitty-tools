@@ -55,7 +55,7 @@ internal static class Backup
         var database = Path.Combine(dataDirectory, BackupPlan.DatabaseName);
         if (!File.Exists(database) || !IsIntact(database))
         {
-            Log.Warn("backup.damaged");
+            Log.Error("backup.damaged");
             return Outcome.Damaged;
         }
 
@@ -91,12 +91,12 @@ internal static class Backup
             // 在 partial 上开过连接：它的 -wal / -shm 和 -journal 别留在 backups\ 里。
             Discard(partial);
             Rotate(folder, target, now);
-            Log.Info($"backup.made {Path.GetFileName(target)}");
+            Log.Info($"backup.made bytes={new FileInfo(target).Length}");
             return Outcome.Made;
         }
         catch (Exception ex)
         {
-            Log.Error($"backup.failed {ex.GetType().Name} {ex.Message}");
+            Log.Error("backup.failed", ex);
             Discard(partial);
             return Outcome.Failed;
         }

@@ -14,6 +14,9 @@ internal static class WhatsNewHost
             ? fake
             : typeof(WhatsNewHost).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 
+    /// <summary>这次打开的和上次打开的版本号不一样（App 内更新、安装包都算；新装、同号的测试版不算）：启动时说一次「已更新到 x」。</summary>
+    public static bool Upgraded { get; private set; }
+
     public static WhatsNewLedger Ledger()
     {
         var settings = SettingsService.Current;
@@ -34,6 +37,7 @@ internal static class WhatsNewHost
         }
 
         var current = Version;
+        Upgraded = last is not null && last != current;
         var changed = Update(ledger => WhatsNew.Adopting(ledger, last, current, Now), save: false);
         if (settings.LastRunVersion != current || changed)
         {

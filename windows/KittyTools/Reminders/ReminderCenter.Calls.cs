@@ -147,6 +147,7 @@ internal static partial class ReminderCenter
         }
 
         var handled = HeldFired.Concat(HeldMissed).ToList();
+        Log.Info($"reminder.held-acknowledged count={handled.Count}");
         var shelf = new Shelf(new List<string>(), new List<string>(), HeldFired.ToList(), HeldMissed.ToList());
         HeldFired.Clear();
         HeldMissed.Clear();
@@ -163,6 +164,7 @@ internal static partial class ReminderCenter
         }
 
         var until = ReminderTime.FromUtc(DateTime.UtcNow.AddMinutes(SnoozeMinutes));
+        Log.Info($"reminder.held-snoozed count={HeldFired.Count} minutes={SnoozeMinutes}");
         foreach (var id in HeldFired)
         {
             _state.Snoozed[id] = until;

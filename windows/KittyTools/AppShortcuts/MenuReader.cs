@@ -176,6 +176,7 @@ internal static partial class MenuReader
             }
 
             var png = icon is null ? null : await icon;
+            // 日志可记 file：前台程序的 exe 名（chrome.exe），不带路径
             Log.Info($"app-shortcuts.read exe={file} class={ClassOf(window)} route={route} menu={menus} catalog={catalogCount} controls={controls} " +
                      $"count={reading.Shortcuts.Count} finished={reading.Finished} unreadable={reading.Unreadable} ms={watch.ElapsedMilliseconds}");
             return new Result(reading, name, exe, png) { ButtonsSeen = controls };

@@ -12,6 +12,7 @@
 // - 同一个中文、英文不一样的（动作「截图」Take Screenshot / 页名「截图」Screenshot）：L10n.Id("action.screenshot", "截图")，
 //   id 照 mac 的显式键（<族>.<名>）。
 // 存进设置、数据库、同步、导出、文件名之后还要认回来的字不翻（mac「存原文、显示时翻」），日志不翻。
+// 日志里要记「弹了哪一句提示」时记的是模板原句（SourceOf，PLAN-v58）：填进去的文件名、内容不进日志。
 using System.Globalization;
 using System.Text;
 
@@ -112,10 +113,10 @@ public static class L10n
     public static string Normalize(string? stored) => stored is Chinese or English ? stored : FollowSystem;
 
     /// <summary>当前语言的那一句（不带参数的模板）。</summary>
-    public static string Translate(string chinese) => IsEnglish ? Lookup(chinese) ?? Miss(chinese, chinese) : chinese;
+    public static string Translate(string chinese) => Remember(IsEnglish ? Lookup(chinese) ?? Miss(chinese, chinese) : chinese, chinese);
 
     /// <summary>显式 id 的一句（同一个中文、英文不一样时，mac 的显式键）：中文时就是 chinese。</summary>
-    public static string Id(string id, string chinese) => IsEnglish ? Lookup(id) ?? Miss(id, chinese) : chinese;
+    public static string Id(string id, string chinese) => Remember(IsEnglish ? Lookup(id) ?? Miss(id, chinese) : chinese, chinese);
 
     /// <summary>显式 id、带参数。</summary>
     public static string Id(string id, string chinese, params object?[] args) => Format(Id(id, chinese), chinese, args);
@@ -152,6 +153,49 @@ public static class L10n
         return forms;
     }
 
+    /// <summary>最近给出去的字各是哪一句（SourceOf 用）；满了从头盖。</summary>
+    private static readonly (string? Shown, string Chinese)[] Recent = new (string?, string)[256];
+
+    private static int _recentAt;
+
+    private static string Remember(string shown, string chinese)
+    {
+        lock (Recent)
+        {
+            Recent[_recentAt] = (shown, chinese);
+            _recentAt = (_recentAt + 1) % Recent.Length;
+        }
+
+        return shown;
+    }
+
+    /// <summary>
+    /// 界面上这句话是哪一句 T 出来的：给中文原句，带参数的给模板（「已拷贝 {0} 条」）——写日志用（PLAN-v58 L5，mac 记的是
+    /// LocalizedStringResource 的 key），填进去的字不带出来。不是 T 出来的（别人写的字）、太久以前的给 &lt;other&gt;。
+    /// ponytail: 只认最近 256 句；提示都是当场拼、当场弹，认不出的多了再改成按表反查。
+    /// </summary>
+    public static string SourceOf(string? shown)
+    {
+        if (string.IsNullOrEmpty(shown))
+        {
+            return "-";
+        }
+
+        lock (Recent)
+        {
+            for (var back = 1; back <= Recent.Length; back++)
+            {
+                var entry = Recent[(_recentAt - back + Recent.Length) % Recent.Length];
+                if (entry.Shown == shown)
+                {
+                    return entry.Chinese;
+                }
+            }
+        }
+
+        return "<other>";
+    }
+
     private static bool HasHan(string text) => text.Any(c => c is >= '\u3400' and <= '\u9FFF');
 
     /// <summary>同上，空格连成一串（速查表这种「拼起来再 Contains」的搜索用）。</summary>
@@ -186,14 +230,14 @@ public static class L10n
         try
         {
             var picked = Pick(template, args);
-            return string.Format(Culture, DayFirst ? DayFirstDates(picked) : picked, args);
+            return Remember(string.Format(Culture, DayFirst ? DayFirstDates(picked) : picked, args), chinese);
         }
         catch (FormatException)
         {
             Miss("format:" + chinese, chinese);
             try
             {
-                return string.Format(Culture, chinese, args);
+                return Remember(string.Format(Culture, chinese, args), chinese);
             }
             catch (FormatException)
             {

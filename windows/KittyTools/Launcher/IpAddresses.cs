@@ -94,6 +94,7 @@ internal static partial class IpAddresses
         }
         catch (Exception ex)
         {
+            // 日志可记 service：写死的那几家查 IP 的，不是用户起的名字
             Log.Info($"launcher.ip-lookup-failed service={service} {ex.GetType().Name}");
             return null;
         }

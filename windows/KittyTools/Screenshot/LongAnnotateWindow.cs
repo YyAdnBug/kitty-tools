@@ -1998,6 +1998,7 @@ internal sealed class LongAnnotateWindow
             }
         }
 
+        // 日志可记 Text：自检时自己那条提示的字（打了几处码）
         Log.Info($"long-annotate.probe auto-redact added={masks.Count} samples={samples.Length} covered={hits} " +
                  $"slices={Redaction.Slices(_height, 4000, 200).Count} hint={_hint.Text}");
         var redacted = await ComposeAsync();

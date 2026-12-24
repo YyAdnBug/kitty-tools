@@ -141,6 +141,7 @@ internal static partial class ReminderCenter
         }
 
         _state.PausedUntil = untilUtc is { } until ? ReminderTime.FromUtc(until) : null;
+        Log.Info($"reminder.pause on={untilUtc is not null} minutes={(untilUtc is { } end ? (end - DateTime.UtcNow).TotalMinutes : 0):F0}");
         SaveState();
         Check();
     }
@@ -803,6 +804,7 @@ internal static partial class ReminderCenter
 
         StopSound();
         var handled = Firing.Concat(Missed).ToList();
+        Log.Info($"reminder.acknowledged count={handled.Count}");
         var shelf = new Shelf(Firing.ToList(), Missed.ToList());
         Firing.Clear();
         Missed.Clear();
@@ -819,6 +821,7 @@ internal static partial class ReminderCenter
 
         StopSound();
         var until = ReminderTime.FromUtc(DateTime.UtcNow.AddMinutes(minutes ?? SnoozeMinutes));
+        Log.Info($"reminder.snoozed count={Firing.Count} minutes={minutes ?? SnoozeMinutes}");
         foreach (var id in Firing)
         {
             _state.Snoozed[id] = until;

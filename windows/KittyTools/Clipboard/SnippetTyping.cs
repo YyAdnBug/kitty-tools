@@ -166,7 +166,7 @@ internal static partial class SnippetTyping
                 ClipboardService.Instance.MarkOwnWrite();
             }
 
-            Log.Info($"snippet-typing.expand ok={pasted}");
+            Log.Info($"snippet-typing.expand ok={pasted} to={Log.Exe(ClipboardFormats.ProcessImage(pid))} cursor={expanded.CursorBackChars > 0}");
         }
         catch (Exception ex)
         {

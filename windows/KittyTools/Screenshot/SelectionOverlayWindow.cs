@@ -2964,6 +2964,11 @@ internal sealed partial class SelectionOverlayWindow : Window
             return;
         }
 
+        if (wasDraw)
+        {
+            _session.LogSelected();
+        }
+
         if (_session.Mode is ScreenshotMode.Ocr or ScreenshotMode.Translate)
         {
             _session.ConfirmQuick();
@@ -3306,6 +3311,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             return;
         }
 
+        _session.Outcome = "pin";
         var global = new PixelBounds(
             screen.Bounds.Left + (int)Math.Round(selection.X),
             screen.Bounds.Top + (int)Math.Round(selection.Y),

@@ -26,6 +26,7 @@ internal static class HomeSlideProbe
         var video = WgcRecorder.StartWindow(handle, 60, directory, false, false, out var error, out _);
         if (video is null)
         {
+            // 日志可记 error：自检录屏起不来的错误码
             Log.Warn($"home.slide-record-failed {error}");
             Environment.Exit(3);
             return;

@@ -143,6 +143,7 @@ internal sealed class AppCatalog
             }
 
             LauncherCache.Save(deduped);
+            // 日志可记 SkippedByName：按名字跳过了几个
             Log.Info($"launcher.apps count={deduped.Count} desktop={desktop.Count} store={store.Count} extra={extra.Count} " +
                      $"hidden={hidden.Count} system-use={deduped.Count(item => item.SystemUse > 0)} " +
                      $"icons={deduped.Count(item => item.IconData is { Length: > 0 })} " +
@@ -361,6 +362,8 @@ internal sealed class AppCatalog
             }
         }
 
+        // 日志可记 appPaths：几个（注册表 App Paths 里的）
+        // 日志可记 folders：几个（用户加的文件夹里的）
         Log.Info($"launcher.app-sources app-paths={appPaths} recent={recent} folders={folders} runs={lastRun.Count} " +
                  $"ms={Environment.TickCount64 - started}");
         return items;

@@ -175,6 +175,7 @@ internal static class ScrollingCapture
         _timer.IsRepeating = true;
         _timer.Tick += (_, _) => CaptureFrame();
         _timer.Start();
+        // 日志可记 Name：慢 / 标准 / 快存的那个词
         Log.Info($"scroll.begin {rect.Width}x{rect.Height} direction={direction} auto={autoScroll} speed={ScrollPacer.Name(speed)}");
         // note：开始时先说的一句（画了标注时「长截图不带这些标注…」，REVIEW G4），接在状态行前面
         var status = autoScroll ? T("自动滚动中，Enter 完成，Esc 放弃") : T("滚动选区，或点 ▶ 自动滚动；Enter 完成，Esc 放弃");
@@ -196,6 +197,7 @@ internal static class ScrollingCapture
             SettingsService.Save();
         }
 
+        // 日志可记 name：同上，哪一档速度
         Log.Info($"scroll.speed {name}");
     }
 

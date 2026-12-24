@@ -21,6 +21,7 @@ internal static unsafe class WgcSelfTest
             context = D3DContext.Create(out var error);
             if (context is null)
             {
+                // 日志可记 error：D3DContext 拼的错误码（0x…）
                 Log.Info($"wgc.probe d3d-failed {error}");
                 return;
             }

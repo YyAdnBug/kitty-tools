@@ -399,7 +399,7 @@ internal sealed partial class Syncer
                 Log.Info($"sync.keep-local pinned={pinned}");
             }
 
-            await MergeAsync(folder);
+            await MergeAsync(folder, manual);
             return;
         }
 
@@ -430,7 +430,7 @@ internal sealed partial class Syncer
         var images = settings.SyncNotes && Features.IsOn(Feature.Notes) ? NoteStore.Instance?.Images?.Directory : null;
         var round = await SyncServer.RoundAsync(
             Dav(account), folder, _device, images,
-            incomplete => MergeAsync(folder, incomplete),
+            incomplete => MergeAsync(folder, manual, incomplete),
             () => Enabled && Folder == folder && SettingsService.Current.SyncServer == server);
         Status.Downloading = round.Downloading;
         Status.Uploading = round.Uploading;
@@ -440,6 +440,7 @@ internal sealed partial class Syncer
             _quiet = null;
         }
 
+        // 日志可记 Error：WebDAV 出错的种类（枚举）
         Log.Info($"sync.server-round down={round.Downloading} up={round.Uploading} failure={round.Failure?.Error.ToString() ?? "-"}");
         if (round.Failure is { } failure)
         {
@@ -507,12 +508,18 @@ internal sealed partial class Syncer
 
     private void Halt(string state, string message)
     {
+        // 连不上时每一轮都会来：原因没变就不再记
+        if (Status.Message != message)
+        {
+            Log.Warn($"sync.halt state={state} why={L10n.SourceOf(message)}");
+        }
+
         Status.State = state;
         Status.Message = message;
     }
 
     /// <summary>照文件夹合一轮（连服务器时文件夹是镜像，incomplete = 这一轮有没从服务器拿下来的）。指纹没变跳过时返回 null。</summary>
-    private async Task<SyncRoundResult?> MergeAsync(string folder, bool incomplete = false)
+    private async Task<SyncRoundResult?> MergeAsync(string folder, bool manual, bool incomplete = false)
     {
         WatchLocalChanges();
         var sources = Sources();
@@ -530,10 +537,13 @@ internal sealed partial class Syncer
         }
 
         var allowance = _confirmed;
+        // 日志可记 message：SyncRunner 写好的那几行（sync.brake 这些，单测 LogContentTests 一起扫）
         var runner = new SyncRunner(_device, sources, Environment.MachineName, message => Log.Warn(message), notes);
         var started = Environment.TickCount64;
+        Log.Info($"sync.round-begin manual={manual} server={IsServer}");
         var result = await runner.RunAsync(folder, allowance, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), incomplete);
-        Log.Info($"sync.round state={result.State} kinds={kinds.Count} written={result.Written.Count} ms={Environment.TickCount64 - started}");
+        Log.Info($"sync.round state={result.State} kinds={kinds.Count} written={result.Written.Count} ms={Environment.TickCount64 - started} " +
+                 $"why={L10n.SourceOf(result.Message)}");
         // 用这一轮开始前取的样子：合的这一会儿别处写了、本机改了，下一轮看到的就不一样，照样整轮跑。
         _quiet = result.State == "idle" && result.Waiting.Count == 0 && !result.Unsettled ? signature : null;
         Status.State = result.State;

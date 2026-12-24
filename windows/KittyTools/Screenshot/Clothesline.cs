@@ -752,6 +752,7 @@ internal static partial class Clothesline
             return;
         }
 
+        Log.Info($"clothesline.toggle show={!_shown} count={Pegged.Count}");
         if (_shown)
         {
             Hide();

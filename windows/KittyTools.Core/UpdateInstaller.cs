@@ -5,9 +5,11 @@
 // 新进程启动后再调 `RemoveOldFiles` 把 `.old` 删掉（那时旧文件已经没人占着了）。
 namespace KittyTools.Core;
 
-public sealed record InstallResult(bool Ok, string? Error, IReadOnlyList<string> Installed)
+public sealed record InstallResult(
+    bool Ok, string? Error, IReadOnlyList<string> Installed, UpdateFailure.Kind Kind = UpdateFailure.Kind.Other)
 {
-    public static InstallResult Failed(string error) => new(false, error, Array.Empty<string>());
+    public static InstallResult Failed(string error, UpdateFailure.Kind kind = UpdateFailure.Kind.Other)
+        => new(false, error, Array.Empty<string>(), kind);
 }
 
 public static class UpdateInstaller
@@ -88,7 +90,7 @@ public static class UpdateInstaller
         catch (Exception ex)
         {
             Rollback(renamed, copied);
-            return InstallResult.Failed($"{ex.GetType().Name}: {ex.Message}");
+            return InstallResult.Failed($"{ex.GetType().Name} 0x{ex.HResult:X8}", UpdateFailure.Classify(ex));
         }
     }
 

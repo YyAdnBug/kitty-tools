@@ -846,6 +846,17 @@ internal sealed unsafe partial class NoticeHost
         }
     }
 
+    /// <summary>正露着的还是标题为 title 的那一条就收起（取消更新、跳过这个版本之后，mac island.dismiss(ifShowing:)）；别的不动。</summary>
+    public static void HideIfShowing(string title)
+    {
+        if (_current is { _visible: true, _showingPin: false } host && host._title.Text == title)
+        {
+            // 它自己的按钮叫收的：Run 看编号变了就不再收第二次，不然退场动画会被截断
+            host._generation++;
+            host.Hide();
+        }
+    }
+
     /// <summary>--notice-screen-test 用：每段之后记一下状态（露着、胶囊、卡片、隐身、窗口在不在、舞台和卡片在哪）。</summary>
     internal static string StateForProbe => _current is not { } host
         ? "none"
@@ -1066,6 +1077,24 @@ internal sealed unsafe partial class NoticeHost
         {
             Log.Info("notice.hidden-fullscreen");
             return false;
+        }
+
+        // 每条提示记一行它的原句（PLAN-v58 L5，mac Island.show）：填进去的名字、数字不记，进度只记第一次；外来的 PublicLinks 自己记来源
+        if (!quiet && !outside)
+        {
+            var what = $"tone={tone} buttons={actions.Length} key={L10n.SourceOf(title)}";
+            if (tone == NoticeTone.Error)
+            {
+                Log.Error($"notice.show {what}");
+            }
+            else if (tone == NoticeTone.Warning)
+            {
+                Log.Warn($"notice.show {what}");
+            }
+            else
+            {
+                Log.Info($"notice.show {what}");
+            }
         }
 
         _generation++;

@@ -41,6 +41,7 @@ internal static class AudioWavProbe
             await prepared.TranscodeAsync().AsTask();
             var bytes = await File.ReadAllBytesAsync(temporary);
             var result = ReadWav(bytes);
+            // 日志可记 Error：自检读 WAV 时哪里不对（上面写死的那几句）
             Log.Info(
                 $"audio.check peak={result.Peak:F3} bursts={result.Bursts} frames={result.Frames} " +
                 $"gap={result.MinGap:F3}-{result.MaxGap:F3}s error={result.Error ?? "-"}");

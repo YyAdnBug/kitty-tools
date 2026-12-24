@@ -27,7 +27,7 @@ internal static class VideoThumb
             var bytes = new byte[memory.Size];
             reader.ReadBytes(bytes);
             await File.WriteAllBytesAsync(output, bytes);
-            Log.Info($"video.thumb {Path.GetFileName(output)} bytes={bytes.Length}");
+            Log.Info($"video.thumb bytes={bytes.Length}");
         }
         catch (Exception ex)
         {
