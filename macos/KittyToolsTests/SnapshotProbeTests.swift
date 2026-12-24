@@ -5279,6 +5279,16 @@ struct SnapshotProbeTests {
           to: "\(out)/\(name)\(dark ? "-dark" : "").png")
       }
     }
+    // 文件拖出去时指针下的预览（issue #114）
+    model.query = "open 报告"
+    model.showFiles(found, for: try #require(model.fileRequest))
+    for dark in [false, true] {
+      let image = try #require(
+        LauncherPanelView.dragPreview(model.results[0], colorScheme: dark ? .dark : .light))
+      let bitmap = try #require(image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)))
+      try #require(bitmap.representation(using: .png, properties: [:]))
+        .write(to: URL(filePath: "\(out)/launcher-files-drag\(dark ? "-dark" : "").png"))
+    }
     // 系统命令：固定命令（screen 搜到屏保 / 锁屏）、上膛（清倒废纸篓按了一下）、quit 的补全提示、
     // quit 列正在运行的 App（按住 ⌘ 看强制退出）、eject 列宗卷。执行是默认的空 perform，不会真做
     model.folderHint = nil
