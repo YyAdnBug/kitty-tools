@@ -164,6 +164,54 @@ import Testing
     #expect(island.pullRest == nil)
   }
 
+  /// 打开时内容不许横着滑进来（2026-12-24 用户：「感觉最开始那个比现在右侧滑入丝滑点」；0.11.0 起 PullFade 那一层
+  /// 空着时宽 0、停在正中，打开时带着里面的内容从右边滑到位）：真的 IslandView 放在屏幕外的窗口里，打开的头 0.3 秒里六个
+  /// 快捷动作的圆底一直以画布正中左右对称（缩放、淡入不影响）。同步转事件循环、不 await：全量并跑时主线程会被别的测试占着，
+  /// await 一次可能等几分钟，动画早放完了
+  @Test func openingNeverSlidesSideways() throws {
+    for open in [{ (island: Island) in island.openTop() }, { $0.toggleBoard() }] {
+      let island = Island(
+        showing: nil, geometry: .notch(width: 189, height: 32), peeking: true, showsHistory: false)
+      island.boardActions = {
+        HotKeyAction.islandShortcuts.map { Island.Action($0.titleResource, symbol: $0.symbol) {} }
+      }
+      let window = NSWindow(
+        contentRect: NSRect(
+          origin: NSPoint(x: -20000, y: -20000), size: island.geometry.windowSize),
+        styleMask: [.borderless], backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      let host = NSHostingView(rootView: IslandView(island: island))
+      host.sizingOptions = []
+      window.contentView = host
+      window.orderFront(nil)
+      defer { window.orderOut(nil) }
+      RunLoop.main.run(until: .now + 0.2)
+      let root = try #require(host.layer)
+      open(island)
+      var sampled = 0
+      for _ in 0..<20 {
+        RunLoop.main.run(until: .now + 0.015)
+        let dots = Self.squares(in: root, of: root)
+        if dots.count == island.quickActions.count {
+          sampled += 1
+          let middle = dots.reduce(0, +) / CGFloat(dots.count)
+          #expect(abs(middle - Island.canvasWidth / 2) < 1)
+        }
+      }
+      #expect(sampled > 5, "没量到打开的过程")
+    }
+  }
+
+  /// 图层树里快捷动作那几个 36 pt 圆底（出场时缩到 0.9）的中心 x
+  private static func squares(in layer: CALayer, of root: CALayer) -> [CGFloat] {
+    guard let inner = layer.sublayers, !inner.isEmpty else {
+      let frame = layer.convert(layer.bounds, to: root)
+      return abs(frame.width - frame.height) < 0.5 && (31...38).contains(frame.width)
+        ? [frame.midX] : []
+    }
+    return inner.flatMap { squares(in: $0, of: root) }
+  }
+
   @Test func dwellLengthScales() {
     #expect(Island.DwellLength.standard.scale == 1)
     #expect(Island.DwellLength.short.scale < 1 && Island.DwellLength.long.scale > 1)
