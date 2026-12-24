@@ -148,7 +148,7 @@ struct SnippetExpandSection: View {
     if failed {
       lines.append(
         String(
-          localized: "授权显示给了，却听不到键盘：到 系统设置 › \(Permissions.privacyPane) › 辅助功能 里把它关掉再打开。"))
+          localized: "授权显示给了，却听不到键盘：到 系统设置 › \(Permissions.accessibilityPath) 里把它关掉再打开。"))
     }
     if duplicated {
       lines.append(String(localized: "有片段的关键词重复：打出来时用最近用过的那条。在面板里给其中一条换个关键词。"))

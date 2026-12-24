@@ -176,7 +176,12 @@ nonisolated enum MenuBarItems {
   @MainActor static func mayShowItems(_ app: NSRunningApplication) -> Bool {
     guard let bundle = app.bundleIdentifier else { return false }
     return app.activationPolicy != .prohibited || MenuBarSections.systemExtras.contains(bundle)
+      || background.contains(bundle)
   }
+
+  /// 标成纯后台、菜单栏上却画着图标的（用 Python 之类写的小工具，Hidden Bar #465）：27 上见过一次就记进来，不然收着时白名单不放行它，
+  /// 设置和面板里又没有它。启动时从名单里带上见过的
+  @MainActor static var background: Set<String> = []
 
   /// 在跑的、可能有菜单栏图标的 App 的 bundle id（白名单按它算）
   @MainActor static func runningBundles() -> [String] {
@@ -231,14 +236,16 @@ nonisolated enum MenuBarItems {
     await read(candidates).found
   }
 
-  /// silent：没答上来的（忙着、到点了还没问到）——和「没有图标」不是一回事，不能当它的图标没了
+  /// silent：没答上来的（忙着、到点了还没问到）——和「没有图标」不是一回事，不能当它的图标没了。empty：答了、说没有图标的
+  /// （27 上不一定真没有，见 recover）
   @concurrent static func read(_ candidates: [Candidate]) async -> (
-    found: [App], silent: Set<pid_t>
+    found: [App], silent: Set<pid_t>, empty: [Candidate]
   ) {
-    guard AXIsProcessTrusted() else { return ([], []) }
+    guard AXIsProcessTrusted() else { return ([], [], []) }
     let deadline = Date.now.addingTimeInterval(3)
     var found: [App] = []
     var silent: Set<pid_t> = []
+    var empty: [Candidate] = []
     for (index, candidate) in candidates.enumerated() {
       guard Date.now < deadline, !Task.isCancelled else {
         silent.formUnion(candidates[index...].map(\.pid))
@@ -246,7 +253,10 @@ nonisolated enum MenuBarItems {
       }
       let (raw, failure) = copy(AXUIElementCreateApplication(candidate.pid), "AXExtrasMenuBar")
       if failure == .cannotComplete { silent.insert(candidate.pid) }
-      guard let raw, CFGetTypeID(raw) == AXUIElementGetTypeID() else { continue }
+      guard let raw, CFGetTypeID(raw) == AXUIElementGetTypeID() else {
+        if failure == .noValue { empty.append(candidate) }
+        continue
+      }
       let (slots, trouble) = copy(raw as! AXUIElement, kAXChildrenAttribute)
       if trouble == .cannotComplete { silent.insert(candidate.pid) }
       var items = ordered(slots as? [AXUIElement] ?? [])
@@ -264,7 +274,10 @@ nonisolated enum MenuBarItems {
         continue
       }
       let frames = items.map(\.frame)
-      guard !frames.isEmpty else { continue }
+      guard !frames.isEmpty else {
+        if trouble != .cannotComplete { empty.append(candidate) }
+        continue
+      }
       var extras: [Int: Extra] = [:]
       var identifiers: [Int: String] = [:]
       if candidate.hasSystemLabels {
@@ -289,6 +302,30 @@ nonisolated enum MenuBarItems {
           count: frames.count,
           outsideApplications: !MenuBarSections.isInApplications(candidate.path), frames: frames,
           extras: extras, identifiers: identifiers))
+    }
+    return (found, silent, empty)
+  }
+
+  /// 27 上答「没有图标」的（read 的 empty）不一定真没有：被系统收进「«」的（27.3，Thaw #1914）、菜单栏自动隐藏着的（27.2，
+  /// Hidden Bar #607）也这么答，当真的话它从设置、面板、搜索里就没了。菜单栏上画着它那一格的、此刻看不出来的（菜单栏没露着、
+  /// 正被 Kitty 收着）都照上一次的留着；没见过、却画着一格的补一条。
+  /// ponytail: 补的那条只当它有一个图标（27 上本来就一个 App 一格），下一次答得上来就对了
+  static func recover(
+    _ empty: [Candidate], known: Set<pid_t>, drawn: [Drawn], barShown: Bool,
+    concealed: (String) -> Bool
+  ) -> (found: [App], silent: Set<pid_t>) {
+    var found: [App] = []
+    var silent: Set<pid_t> = []
+    for app in empty {
+      let slot = drawn.first { $0.pid == app.pid }
+      if known.contains(app.pid) {
+        if slot != nil || !barShown || concealed(app.bundleID) { silent.insert(app.pid) }
+      } else if let slot, !MenuBarSections.systemHosts.contains(app.bundleID) {
+        found.append(
+          App(
+            bundleID: app.bundleID, name: app.name, pid: app.pid, count: 1,
+            outsideApplications: !MenuBarSections.isInApplications(app.path), frames: [slot.frame]))
+      }
     }
     return (found, silent)
   }
@@ -396,13 +433,15 @@ nonisolated enum MenuBarItems {
   }
 
   /// 系统菜单栏进程画的每一条菜单栏上的格子。一块屏一条——27.3 上别家见过每个空间各一扇窗口、摆在同一个地方，前头还有一扇空的：
-  /// 都数进来的话每个图标都有好几份，面板里点哪个都认不准，只会说「放不下」。同一个地方只取第一扇有东西的
-  private static func bars(of agent: pid_t) -> [[AXUIElement]] {
+  /// 都数进来的话每个图标都有好几份，面板里点哪个都认不准，只会说「放不下」。同一个地方只取第一扇有东西的；
+  /// everySpace：每个空间的都要（点「«」时）
+  private static func bars(of agent: pid_t, everySpace: Bool = false) -> [[AXUIElement]] {
     var places: [CGRect] = []
     return children(AXUIElementCreateApplication(agent), kAXWindowsAttribute).compactMap { window in
       let slots = children(window)
       let place = frame(window)
-      guard !slots.isEmpty, !places.contains(where: { MenuBarSections.isSameBar($0, place) })
+      guard !slots.isEmpty,
+        everySpace || !places.contains(where: { MenuBarSections.isSameBar($0, place) })
       else { return nil }
       places.append(place)
       return slots
@@ -412,25 +451,28 @@ nonisolated enum MenuBarItems {
   /// 菜单栏放不下时系统画的「«」：点开了后面多一截 -expanded
   private static let overflowIdentifier = "menu-bar-overflow-indicator"
 
-  /// 27：图标被系统收进「«」时画不出来、点不到——替用户点开它（opening），用完再点一下收回。这一条上没有它、或已经是要的样子 false
+  /// 27：图标被系统收进「«」时画不出来、点不到——替用户点开它（opening），用完再点一下收回。这一条上没有它、或已经是要的样子 false。
+  /// 27.3 上每个空间各有一扇窗口、「«」各开各的，看不出哪扇是眼前这个空间的：都点（Thaw #1948：只点第一扇，点到了别的空间上）
   @concurrent static func pressOverflow(agent: pid_t?, on strip: CGRect, opening: Bool) async
     -> Bool
   {
     guard let agent else { return false }
     let own = getpid()
     let wanted = opening ? overflowIdentifier : overflowIdentifier + "-expanded"
-    for slot in bars(of: agent).joined() where strip.intersects(frame(slot)) {
+    var pressed = false
+    for slot in bars(of: agent, everySpace: true).joined() where strip.intersects(frame(slot)) {
       var element = slot
       for _ in 0..<4 where owner(of: element) != own {
         if string(element, kAXIdentifierAttribute) == wanted {
-          let pressed = AXUIElementPerformAction(element, kAXPressAction as CFString)
-          return pressed == .success || pressed == .cannotComplete
+          let result = AXUIElementPerformAction(element, kAXPressAction as CFString)
+          if result == .success || result == .cannotComplete { pressed = true }
+          break
         }
         guard let first = children(element).first else { break }
         element = first
       }
     }
-    return false
+    return pressed
   }
 
   /// 元素属于哪个进程（不跨进程问）

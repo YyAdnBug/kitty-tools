@@ -37420,12 +37420,12 @@
         }
       }
     },
-    "把图标拖到哪一排就放在哪一排；按住 ⌘ 在菜单栏上把图标拖到 Kitty 图标左边也是收起、拖到右边是一直显示。点图标或右键能分组、设什么时候也露出来。按 App 收：一个 App 有几个图标就一起收、一起出（系统只认 App），重启、换显示器后照样对得上；半透明的是名单里此刻没在运行的。系统图标里 Wi‑Fi、电池、蓝牙、声音、显示器、控制中心、时钟能收（「收起方式」选系统开关时不能），别的一直在；收着时系统还会连带藏起正在播放、专注模式的图标。" : {
+    "把图标拖到哪一排就放在哪一排；按住 ⌘ 在菜单栏上把图标拖到 Kitty 图标左边也是收起、拖到右边是一直显示。点图标或右键能分组、设什么时候也露出来。按 App 收：一个 App 有几个图标就一起收、一起出（系统只认 App），重启、换显示器后照样对得上；半透明的是名单里此刻没在运行的。系统图标里 Wi‑Fi、电池、蓝牙、声音、显示器、控制中心、时钟能收（「收起方式」选系统开关时不能）；别的挪不了，收着时系统会把它们一起藏起来（正在播放、专注模式这些），想一直看得见就改用系统开关。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drag an icon to a row to put it there. Holding ⌘ and dragging an icon left of the Kitty icon in the menu bar also hides it, and dragging it to the right keeps it shown. Click or right-click an icon to group it or choose when it also appears. Icons are hidden per app: an app’s icons hide and show together (macOS only works per app), so it still holds after a restart or a display change; faded icons are apps in the list that aren’t running. Of the system icons, Wi‑Fi, battery, Bluetooth, sound, display, Control Center and the clock can be hidden (not when How to Hide is set to System Switch), and the others always stay; while icons are hidden, macOS also hides the Now Playing and Focus icons."
+            "value" : "Drag an icon to a row to put it there. Holding ⌘ and dragging an icon left of the Kitty icon in the menu bar also hides it, and dragging it to the right keeps it shown. Click or right-click an icon to group it or choose when it also appears. Icons are hidden per app: an app’s icons hide and show together (macOS only works per app), so it still holds after a restart or a display change; faded icons are apps in the list that aren’t running. Of the system icons, Wi‑Fi, battery, Bluetooth, sound, display, Control Center and the clock can be hidden (not when How to Hide is set to System Switch). The others can’t be moved, and macOS hides them along with the rest while icons are hidden (Now Playing, Focus and so on); use System Switch to keep them in view."
           }
         }
       }
@@ -39726,22 +39726,22 @@
         }
       }
     },
-    "授权显示给了，却听不到键盘：到 系统设置 › %@ › 辅助功能 里把它关掉再打开。" : {
+    "授权显示给了，却听不到键盘：到 系统设置 › %@ 里把它关掉再打开。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Access shows as granted, but the keyboard can’t be watched: turn Kitty Tools off and on again in System Settings › %@ › Accessibility."
+            "value" : "Access shows as granted, but the keyboard can’t be watched: turn Kitty Tools off and on again in System Settings › %@."
           }
         }
       }
     },
-    "授权显示给了，却接不住滚轮：到 系统设置 › %@ › 辅助功能 里把它关掉再打开。" : {
+    "授权显示给了，却接不住滚轮：到 系统设置 › %@ 里把它关掉再打开。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Access shows as granted, but the wheel can’t be caught: turn Kitty Tools off and on again in System Settings › %@ › Accessibility."
+            "value" : "Access shows as granted, but the wheel can’t be caught: turn Kitty Tools off and on again in System Settings › %@."
           }
         }
       }
@@ -39756,22 +39756,22 @@
         }
       }
     },
-    "授权显示给了，却接不住这几个键：到 系统设置 › %@ › 辅助功能 里把它关掉再打开。" : {
+    "授权显示给了，却接不住这几个键：到 系统设置 › %@ 里把它关掉再打开。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Access shows as granted, but these keys can’t be caught: turn Kitty Tools off and on again in System Settings › %@ › Accessibility."
+            "value" : "Access shows as granted, but these keys can’t be caught: turn Kitty Tools off and on again in System Settings › %@."
           }
         }
       }
     },
-    "授权显示给了，却接不住鼠标键：到 系统设置 › %@ › 辅助功能 里把它关掉再打开。" : {
+    "授权显示给了，却接不住鼠标键：到 系统设置 › %@ 里把它关掉再打开。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Access shows as granted, but mouse buttons can’t be caught: turn Kitty Tools off and on again in System Settings › %@ › Accessibility."
+            "value" : "Access shows as granted, but mouse buttons can’t be caught: turn Kitty Tools off and on again in System Settings › %@."
           }
         }
       }
@@ -53362,12 +53362,12 @@
         }
       }
     },
-    "白名单：不要任何授权，Kitty 退出、崩了图标都自己回来；但收着时时钟、电池、Wi‑Fi 点了没反应，正在播放、专注模式、麦克风提示这些系统图标也跟着藏。系统开关：直接拨 系统设置 › 菜单栏「允许在菜单栏中显示」，没有这些副作用，Kitty 不在「应用程序」里也能收；第一次要你选一次系统的那份偏好文件，Kitty 在收着时崩了，那几个 App 要等 Kitty 再打开才回来。只会打开 Kitty 自己关掉的，你在系统设置里关掉的不碰。白名单被系统拒绝时，选过那份文件就自动换成系统开关；系统开关拨了菜单栏却没变时换回白名单。" : {
+    "白名单：不要任何授权，Kitty 退出、崩了图标都自己回来；但收着时时钟、电池、Wi‑Fi 点了没反应，快捷键也打不开通知中心和控制中心，iPhone 来电可能只响铃、不出接听的提示，正在播放、专注模式、麦克风提示这些系统图标也跟着藏。系统开关：直接拨 系统设置 › 菜单栏「允许在菜单栏中显示」，没有这些副作用，Kitty 不在「应用程序」里也能收；第一次要你选一次系统的那份偏好文件，Kitty 在收着时崩了，那几个 App 要等 Kitty 再打开才回来。只会打开 Kitty 自己关掉的，你在系统设置里关掉的不碰。白名单被系统拒绝时，选过那份文件就自动换成系统开关；系统开关拨了菜单栏却没变时换回白名单。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Allow List needs no permission, and icons come back on their own if Kitty quits or crashes; but while hidden, the clock, battery and Wi‑Fi ignore clicks, and system icons like Now Playing, Focus and the microphone indicator hide too. System Switch flips “Allow in the Menu Bar” in System Settings › Menu Bar directly, without those side effects, and works even when Kitty isn’t in Applications; you pick a system preferences file once, and if Kitty crashes while icons are hidden, those apps come back when Kitty opens again. Kitty only turns back on what it turned off; apps you switched off yourself stay off. If macOS refuses Allow List and you have picked that file, Kitty switches to System Switch automatically, and if a switch is flipped but the menu bar doesn’t change, it goes back to Allow List."
+            "value" : "Allow List needs no permission, and icons come back on their own if Kitty quits or crashes; but while hidden, the clock, battery and Wi‑Fi ignore clicks, shortcuts can’t open Notification Center or Control Center, an iPhone call may ring without showing its answer prompt, and system icons like Now Playing, Focus and the microphone indicator hide too. System Switch flips “Allow in the Menu Bar” in System Settings › Menu Bar directly, without those side effects, and works even when Kitty isn’t in Applications; you pick a system preferences file once, and if Kitty crashes while icons are hidden, those apps come back when Kitty opens again. Kitty only turns back on what it turned off; apps you switched off yourself stay off. If macOS refuses Allow List and you have picked that file, Kitty switches to System Switch automatically, and if a switch is flipped but the menu bar doesn’t change, it goes back to Allow List."
           }
         }
       }
@@ -55463,6 +55463,36 @@
         }
       }
     },
+    "系统与App保护覆盖" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System & App Protection Override"
+          }
+        }
+      }
+    },
+    "系统固定的，挪不了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fixed in place by macOS"
+          }
+        }
+      }
+    },
+    "系统图标，收着时系统会一起藏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System icon, macOS hides it with the rest"
+          }
+        }
+      }
+    },
     "系统图标，一直显示" : {
       "localizations" : {
         "en" : {
@@ -55817,6 +55847,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "System Settings"
+          }
+        }
+      }
+    },
+    "系统设置里没有它的开关，收不掉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No switch for it in System Settings, so it can’t be hidden"
           }
         }
       }

@@ -130,7 +130,7 @@ struct MouseButtonsSection: View {
     if status == .failed {
       lines.append(
         String(
-          localized: "授权显示给了，却接不住鼠标键：到 系统设置 › \(Permissions.privacyPane) › 辅助功能 里把它关掉再打开。"))
+          localized: "授权显示给了，却接不住鼠标键：到 系统设置 › \(Permissions.accessibilityPath) 里把它关掉再打开。"))
     }
     if bound, !others.isEmpty {
       let names = others.joined(

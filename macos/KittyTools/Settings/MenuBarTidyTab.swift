@@ -433,7 +433,7 @@ struct MenuBarTidyTab: View {
   private static let allowListInfo: LocalizedStringResource =
     "白名单只显示没收起的 App。为方便点按时钟、电池和 Wi‑Fi，指针移到系统图标上时会暂时展开。你可以在「展开方式」里关闭这个选项。"
   private static let engineInfo: LocalizedStringResource =
-    "白名单：不要任何授权，Kitty 退出、崩了图标都自己回来；但收着时时钟、电池、Wi‑Fi 点了没反应，正在播放、专注模式、麦克风提示这些系统图标也跟着藏。系统开关：直接拨 系统设置 › 菜单栏「允许在菜单栏中显示」，没有这些副作用，Kitty 不在「应用程序」里也能收；第一次要你选一次系统的那份偏好文件，Kitty 在收着时崩了，那几个 App 要等 Kitty 再打开才回来。只会打开 Kitty 自己关掉的，你在系统设置里关掉的不碰。白名单被系统拒绝时，选过那份文件就自动换成系统开关；系统开关拨了菜单栏却没变时换回白名单。"
+    "白名单：不要任何授权，Kitty 退出、崩了图标都自己回来；但收着时时钟、电池、Wi‑Fi 点了没反应，快捷键也打不开通知中心和控制中心，iPhone 来电可能只响铃、不出接听的提示，正在播放、专注模式、麦克风提示这些系统图标也跟着藏。系统开关：直接拨 系统设置 › 菜单栏「允许在菜单栏中显示」，没有这些副作用，Kitty 不在「应用程序」里也能收；第一次要你选一次系统的那份偏好文件，Kitty 在收着时崩了，那几个 App 要等 Kitty 再打开才回来。只会打开 Kitty 自己关掉的，你在系统设置里关掉的不碰。白名单被系统拒绝时，选过那份文件就自动换成系统开关；系统开关拨了菜单栏却没变时换回白名单。"
 
   /// 「新出现的图标」那一行名字下面那句、缩略图下面的名字
   static func newAppsCaption(_ raw: String) -> LocalizedStringResource {
@@ -769,7 +769,7 @@ struct MenuBarTidyTab: View {
   }
 
   private static let listLayoutInfo: LocalizedStringResource =
-    "把图标拖到哪一排就放在哪一排；按住 ⌘ 在菜单栏上把图标拖到 Kitty 图标左边也是收起、拖到右边是一直显示。点图标或右键能分组、设什么时候也露出来。按 App 收：一个 App 有几个图标就一起收、一起出（系统只认 App），重启、换显示器后照样对得上；半透明的是名单里此刻没在运行的。系统图标里 Wi‑Fi、电池、蓝牙、声音、显示器、控制中心、时钟能收（「收起方式」选系统开关时不能），别的一直在；收着时系统还会连带藏起正在播放、专注模式的图标。"
+    "把图标拖到哪一排就放在哪一排；按住 ⌘ 在菜单栏上把图标拖到 Kitty 图标左边也是收起、拖到右边是一直显示。点图标或右键能分组、设什么时候也露出来。按 App 收：一个 App 有几个图标就一起收、一起出（系统只认 App），重启、换显示器后照样对得上；半透明的是名单里此刻没在运行的。系统图标里 Wi‑Fi、电池、蓝牙、声音、显示器、控制中心、时钟能收（「收起方式」选系统开关时不能）；别的挪不了，收着时系统会把它们一起藏起来（正在播放、专注模式这些），想一直看得见就改用系统开关。"
   private static let dividerLayoutInfo: LocalizedStringResource =
     "把图标拖到另一排，Kitty 就在菜单栏上替你按住 ⌘ 把它拖过去，指针会跟着动一下。也可以自己按住 ⌘ 在菜单栏上拖：Kitty 图标左边那条竖线（|）左边是收起；打开「始终隐藏」后再往左多一条双线（‖），双线左边是始终隐藏。图标在哪段系统按位置记着，重启后照样。"
 
@@ -779,7 +779,11 @@ struct MenuBarTidyTab: View {
     let listed = tidy.listed
     let all = MenuBarSections.tiles(
       apps: listed.map { ($0.bundleID, $0.count) },
-      scanned: usesDividers ? tidy.tileSections : nil, list: tidy.sections, always: alwaysHidden)
+      scanned: usesDividers ? tidy.tileSections : nil,
+      pinned: Set(
+        listed.flatMap { app in
+          MenuBarSections.pinned(app).map { MenuBarSections.iconKey(app.bundleID, $0) }
+        }), list: tidy.sections, always: alwaysHidden)
     // 收起 / 始终隐藏照排过的顺序（同面板）；一直显示那排照原来的（顺序只管面板，挪不了真菜单栏）
     let tiles =
       all.filter { $0.section == .shown }
@@ -792,14 +796,23 @@ struct MenuBarTidyTab: View {
       let extra = usesDividers || tile.fixed || app?.count == 1 ? app?.extras[tile.index] : nil
       let base = app.map(Self.displayName) ?? Self.installedName(tile.bundle)
       let numbered = usesDividers && (app?.count ?? 1) > 1
+      let switches = MenuBarSystemSwitch.isAvailable && engine == "systemSwitch"
+      // 系统开关只收得了系统设置里列着的
+      let stuck = !usesDividers && switches && tidy.unswitchable.contains(tile.bundle)
       // 白名单不认「应用程序」外面的 App 的放行（27.0.1 实测）；15–26 的分隔线不管装在哪
       let outside =
         !usesDividers && app?.outsideApplications == true
-        && (!MenuBarSystemSwitch.isAvailable || engine != "systemSwitch")
+        && !switches
       var notes: [String] = []
       if outside { notes.append(String(localized: "装在「应用程序」外面，收着时总是被藏")) }
+      if stuck { notes.append(String(localized: "系统设置里没有它的开关，收不掉")) }
       if tile.fixed {
-        notes.append(String(localized: "系统图标，一直显示"))
+        notes.append(
+          usesDividers
+            ? String(localized: "系统固定的，挪不了")
+            : switches
+              ? String(localized: "系统图标，一直显示")
+              : String(localized: "系统图标，收着时系统会一起藏"))
       } else if !usesDividers, let app, app.count > 1 {
         notes.append(String(localized: "\(app.count) 个图标，一起收"))
       }
@@ -815,7 +828,7 @@ struct MenuBarTidyTab: View {
           ?? (tile.bundle == "com.apple.TextInputMenuAgent" && input == nil ? "keyboard" : nil),
         image: input ?? app.flatMap { NSRunningApplication(processIdentifier: $0.pid)?.icon }
           ?? Self.installedIcon(tile.bundle),
-        notes: notes, warns: outside)
+        notes: notes, warns: outside || stuck)
     }
   }
 
@@ -860,7 +873,7 @@ struct MenuBarTidyTab: View {
     let names = Set(groups.values).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     Text(verbatim: item.name)
     ForEach(item.notes, id: \.self) { Text(verbatim: $0) }
-    // 27 的系统图标收不了：菜单里只有名字
+    // 系统定死的收不了：菜单里只有名字和为什么
     if !item.tile.fixed {
       Divider()
       if !usesDividers && (tidy.listed.first { $0.bundleID == bundle }?.count ?? 1) > 1 {

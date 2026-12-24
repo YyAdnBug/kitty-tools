@@ -582,11 +582,70 @@ struct MenuBarSectionsTests {
     #expect(tiles.map(\.fixed) == [false, true, true, true])
     let gone = MenuBarSections.tiles(apps: [("a.clash", 1)], scanned: nil, list: list, always: true)
     #expect(gone.map(\.id) == ["a.clash#0"])
-    // 15–26 照扫到的位置分，系统图标能拖
+    // 15–26 照扫到的位置分，系统图标能拖（系统不让挪的那几个除外，见 pinnedSystemIcons）
     let scanned: [String: MenuBarSections.Section] = ["\(host)#0": .hidden]
     let old = MenuBarSections.tiles(apps: apps, scanned: scanned, list: list, always: true)
     #expect(old.map(\.fixed) == [false])
     #expect(old.map(\.section) == [.hidden])
+  }
+
+  /// 15–26 上系统不让挪的锁住（2026-12-24 用户 26 上拖时钟的录屏）：时钟、最右边那个控制中心、屏幕共享；Wi‑Fi、电池、别的 App 照旧能拖
+  @Test func pinnedSystemIcons() {
+    func app(_ bundle: String, _ keys: [String?]) -> MenuBarItems.App {
+      MenuBarItems.App(
+        bundleID: bundle, name: bundle, pid: 1, count: keys.count, outsideApplications: false,
+        identifiers: Dictionary(
+          uniqueKeysWithValues: keys.enumerated().compactMap { index, key in
+            key.map { (index, "com.apple.menuextra.\($0)") }
+          }))
+    }
+    let host = app(
+      "com.apple.controlcenter", ["wifi", "controlcenter", nil, "controlcenter", "clock"])
+    #expect(MenuBarSections.pinned(host) == [3, 4])
+    #expect(MenuBarSections.pinned(app("com.apple.controlcenter", ["battery", nil])).isEmpty)
+    #expect(MenuBarSections.pinned(app("com.apple.SSMenuAgent", [nil])) == [0])
+    #expect(MenuBarSections.pinned(app("com.example.clock", ["clock"])).isEmpty)
+    let tiles = MenuBarSections.tiles(
+      apps: [(host.bundleID, 2)],
+      scanned: ["\(host.bundleID)#0": .hidden, "\(host.bundleID)#1": .shown],
+      pinned: ["\(host.bundleID)#1"], list: [:], always: true)
+    #expect(tiles.map(\.fixed) == [false, true])
+    #expect(tiles.map(\.section) == [.hidden, .shown])
+  }
+
+  /// 27 上答「没有图标」的：画着一格的（收进「«」）、菜单栏没露着、正被收着的照上一次的留着；菜单栏露着却没画它的才是真没了；
+  /// 没见过、却画着一格的补一条
+  @Test func recoversIconsThatOnlyLookGone() {
+    func candidate(_ bundle: String, _ pid: pid_t) -> MenuBarItems.Candidate {
+      .init(bundleID: bundle, name: bundle, pid: pid, path: "/Applications/\(bundle).app")
+    }
+    let empty = [
+      candidate("folded", 1), candidate("gone", 2), candidate("hidden", 3), candidate("new", 4),
+      candidate("none", 5), candidate("com.apple.MenuBarAgent", 6),
+    ]
+    let frame = CGRect(x: 900, y: 0, width: 40, height: 30)
+    let drawn = [1, 4, 6].map { MenuBarItems.Drawn(pid: $0, frame: frame, system: false) }
+    func recover(barShown: Bool) -> (found: [MenuBarItems.App], silent: Set<pid_t>) {
+      MenuBarItems.recover(
+        empty, known: [1, 2, 3], drawn: barShown ? drawn : [], barShown: barShown,
+        concealed: { $0 == "hidden" })
+    }
+    let shown = recover(barShown: true)
+    #expect(shown.silent == [1, 3])
+    #expect(shown.found.map(\.bundleID) == ["new"])
+    #expect(shown.found.first?.frames == [frame])
+    let away = recover(barShown: false)
+    #expect(away.silent == [1, 2, 3])
+    #expect(away.found.isEmpty)
+  }
+
+  /// 26 起两种按法都试过还停在原处就不再试；挪动过的、读不到框的、头两趟照旧重来
+  @Test func stopsWhenTheIconNeverMoves() {
+    let start = CGRect(x: 1400, y: 0, width: 60, height: 24)
+    #expect(!MenuBarSections.refuses(attempt: 1, start: start, now: start))
+    #expect(MenuBarSections.refuses(attempt: 2, start: start, now: start.offsetBy(dx: 0.5, dy: 0)))
+    #expect(!MenuBarSections.refuses(attempt: 2, start: start, now: start.offsetBy(dx: -30, dy: 0)))
+    #expect(!MenuBarSections.refuses(attempt: 4, start: start, now: nil))
   }
 
   /// 通知横幅不算菜单开着（2026-12-20，本机 27.3 量的树：窗口 › 组 › 组 › 滚动区 › 横幅，旁边一个空的组）；通知中心真打开时
@@ -684,6 +743,9 @@ struct MenuBarSectionsTests {
     #expect(MenuBarSections.isRival("com.jordanbaird.Ice"))
     #expect(MenuBarSections.isRival("app.fif7y.Pelmet"))
     #expect(!MenuBarSections.isRival("com.tencent.xinWeChat"))
+    #expect(MenuBarSections.isRival("com.overflowbar.mac26.v6"))
+    // 只藏 27.3 那一个系统图标的，不和 Kitty 互相顶
+    #expect(!MenuBarSections.isRival("com.stuible.Disbar"))
     #expect(MenuBarSections.isInApplications("/Applications/Kitty Tools.app"))
     #expect(MenuBarSections.isInApplications("/System/Library/CoreServices/TextInputMenuAgent.app"))
     #expect(
@@ -1704,6 +1766,9 @@ struct MenuBarSectionsTests {
     #expect(!popup(CGRect(x: 0, y: 37, width: 400, height: 500)))
     // 图标自己（点一下换了一扇新的）
     #expect(!popup(icon))
+    // 顶边高出屏幕一截的弹窗；贴着屏幕边的感应条（一两点宽）
+    #expect(popup(CGRect(x: 937, y: -20, width: 360, height: 520)))
+    #expect(!popup(CGRect(x: 1110, y: 0, width: 1, height: 982)))
   }
 
   /// 一直挂在菜单那一层的窗口（有的 App 总有一扇）过十分钟就不算菜单开着；新开的照算，关掉再开的重新数

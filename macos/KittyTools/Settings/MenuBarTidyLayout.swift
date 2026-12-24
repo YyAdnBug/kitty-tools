@@ -123,7 +123,7 @@ struct MenuBarTidyLayout<Menu: View>: View {
     }
   }
 
-  /// 27 的系统图标（fixed）收不了：不能拖、读屏没有「移到…」；别的格子点一下（没挪开就松手）弹菜单、挪开了就是拖
+  /// 系统定死的（fixed）收不了：不能拖、悬停出小锁、读屏没有「移到…」；别的格子点一下（没挪开就松手）弹菜单、挪开了就是拖
   @ViewBuilder private func tile(_ item: MenuBarLayoutItem, row: [MenuBarLayoutItem]) -> some View {
     let dragged = drag?.tile.id == item.id
     if item.tile.fixed {
@@ -419,7 +419,8 @@ private struct TileFlow: Layout {
 
 nonisolated private let layoutSpace = "menuBarTidyLayout"
 
-/// 一格：App 图标（系统菜单是符号），悬停时一块底；名单里没在运行的半透明，装在「应用程序」外面的角上一个橙点
+/// 一格：App 图标（系统菜单是符号），悬停时一块底、系统定死的角上再出一把小锁（2026-12-24 用户「系统禁用拖动的话我们也要禁用，
+/// hover 的时候应该有个标识」）；名单里没在运行的半透明，装在「应用程序」外面的角上一个橙点
 private struct MenuBarLayoutTile: View {
   let item: MenuBarLayoutItem
   let size: CGFloat
@@ -447,6 +448,12 @@ private struct MenuBarLayoutTile: View {
     .overlay(alignment: .topTrailing) {
       if item.warns {
         Circle().fill(.orange).frame(width: 7, height: 7).offset(x: -2, y: 2)
+      }
+    }
+    .overlay(alignment: .bottomTrailing) {
+      if item.tile.fixed && hovered {
+        Image(systemName: "lock.fill").font(.system(size: 8, weight: .semibold))
+          .foregroundStyle(.secondary).padding(1)
       }
     }
     .contentShape(Rectangle())

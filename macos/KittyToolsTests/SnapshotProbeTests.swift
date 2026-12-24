@@ -6751,7 +6751,22 @@ struct SnapshotProbeTests {
       "dev.local.agent#0": .hidden, "eu.exelban.Stats#0": .shown, "eu.exelban.Stats#1": .hidden,
       "eu.exelban.Stats#2": .hidden, "com.netease.uuremote#0": .hidden,
       "com.tencent.xinWeChat#0": .shown, "com.apple.Safari#0": .hidden,
+      "com.apple.controlcenter#0": .hidden, "com.apple.controlcenter#1": .shown,
+      "com.apple.controlcenter#2": .shown,
     ]
+    // 26 上系统图标归控制中心：Wi‑Fi 能拖，控制中心、时钟系统定死（悬停出小锁）
+    let system = ["wifi", "controlcenter", "clock"].enumerated()
+    tidy.apps.append(
+      .init(
+        bundleID: "com.apple.controlcenter", name: "控制中心", pid: -1, count: 3,
+        outsideApplications: false,
+        extras: Dictionary(
+          uniqueKeysWithValues: system.compactMap { index, key in
+            MenuBarItems.Extra.resolve(identifier: "com.apple.menuextra.\(key)", label: nil)
+              .map { (index, $0) }
+          }),
+        identifiers: Dictionary(
+          uniqueKeysWithValues: system.map { ($0, "com.apple.menuextra.\($1)") })))
     for dark in [false, true] {
       try snapshot(
         MenuBarTidyTab(
