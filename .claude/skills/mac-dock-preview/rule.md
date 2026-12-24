@@ -153,7 +153,7 @@ Dock Preview；开源的 DockDoor、AltTab 是 GPL，**只借做法、一行代�
 - **加强第 4 批：启动器里搜窗口**（`WindowSwitcher.launcherRows` / `focusLauncherWindow`，结果种类 `LauncherItem.Kind.window`：目标是窗口编号、payload 是 App 路径画图标、行右侧写「窗口」、↩「切换到窗口」、不记使用）：
   归程序坞预览插件（`features` 里没有它不列，AppDelegate 另看 `Feature.dockPreview.isOn`）、要辅助功能授权（没有时空，不弹框）、切换器开着时不列（共用一份辅助功能对象）；同书签至少 2 个字才搜。
   **不在打字那一下读辅助功能**：每次呼出启动器第一次要用时排一个任务（`LauncherModel.loadWindows`，同菜单项的 `loadMenu`）在主线程列一次（冷的约 160 ms、热的 15–18 ms）、建好行和搜索词，列完重搜——用户挪过选中就留在原来那一项，没挪过就照新的排法。**收起、再呼出时清掉**（窗口开开关关，上一次的不可信）。配法同 / 搜索，最多 6 行。
-  排法：有本地结果时接在它们后面；没有本地结果时**只有对得好的（词首以上，≥ 60）排第一行**（↩ 切过去），只是子串对上的排在兜底搜索、「在文件里搜」后面（浏览器的窗口标题就是标签页标题，普通的网页搜索词常被接住）。↩：启动器先收起，再核对这扇窗口还在（`DockWindows.exists`：窗口服务器里没有了、App 退了响一声），按编号 `DockWindows.focus`。
+  排法：有本地结果时接在它们后面；没有本地结果时**只有对得好的（词首以上，≥ 60）排第一行**（↩ 切过去），只是子串对上的排在兜底搜索、「在文件里搜」后面（浏览器的窗口标题就是标签页标题，普通的网页搜索词常被接住）。↩：启动器先收起，再核对这扇窗口还开着（`DockWindows.exists`：在屏列表里有就算，不在屏上的重列一遍那个 App；关掉了、App 退了响一声。**别按窗口号问窗口服务器**：`optionIncludingWindow` 只回在屏上的，最小化、隐藏的不回；`CGWindowListCreateDescriptionFromArray` 连刚关掉的也回、桌面还答「当前」，2026-12-24 本机 27.3 实测），按编号 `DockWindows.focus`。
 - 开着时程序坞预览不弹（`isSuppressed`）。设置 › 程序坞预览：「停在图标上时弹出」（`Prefs.dockPreviewHover`，默认开；关了 `dockChanged` 不弹，⌥Tab 照常）、「切换窗口」一组两个快捷键 +「换掉系统的 ⌘Tab」（下一条）。
 - **换掉系统的 ⌘Tab**（第 3 批，拍板 B3，`Prefs.dockPreviewReplaceCmdTab` 默认关，`AppDelegate.applyCommandTab`）：功能开着、开关打开、接口在、
   有辅助功能时，`WindowServer.setSystemCommandTab(enabled: false)` 关掉系统的 ⌘Tab / ⇧⌘Tab（符号热键 1、2；系统切换器在窗口服务器里先收走

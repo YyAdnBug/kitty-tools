@@ -221,6 +221,32 @@ struct WindowSwitcherTests {
     #expect(DockWindows.own(all, appHidden: false).isEmpty)
   }
 
+  /// 启动器里选了一扇窗口、切过去之前的核对：最小化着、不在屏上的也认得，关掉的不认（2026-12-24：原来按窗口号问窗口服务器，
+  /// 它只回在屏上的，最小化的窗口按 ↩ 只响一声）
+  @Test func knowsMinimizedWindowsStillExist() throws {
+    // 真的最小化要往程序坞飞一趟，这里只让它自己说「最小化着」、窗口真的不在屏上
+    final class Minimized: NSWindow {
+      var minimized = true
+      override var isMiniaturized: Bool { minimized }
+    }
+    let window = Minimized(
+      contentRect: NSRect(x: -20000, y: -20000, width: 300, height: 200),
+      styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.alphaValue = 0
+    window.orderFrontRegardless()
+    defer { window.close() }
+    window.orderOut(nil)
+    let listed = try #require(DockWindows.own([window], appHidden: false).first)
+    #expect(listed.state == .minimized && !window.isVisible)
+
+    let lister = DockWindows()
+    #expect(lister.exists(listed, of: .current))
+    window.minimized = false
+    window.close()
+    #expect(!lister.exists(listed, of: .current))
+  }
+
   /// 标题列表：一列排满了另起一列，宽按档位；排满这块屏的不列
   @Test func titlePlanColumns() {
     let plan = WindowSwitcher.titlePlan(count: 30, size: .auto, along: 1300, across: 700)

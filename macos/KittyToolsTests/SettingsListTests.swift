@@ -614,6 +614,12 @@ struct SettingsListTests {
     #expect(built.sorted() == [0, 1, 2])
   }
 
+  /// 等到 done 成立就走，最多 30 秒：全量并跑时主线程被别的测试占着，按次数等不够（2026-12-24 实测命令表 13 秒才补齐）
+  @MainActor private func waitForMain(until done: () -> Bool) async throws {
+    let deadline = ContinuousClock.now + .seconds(30)
+    while !done(), .now < deadline { try await Task.sleep(for: .milliseconds(50)) }
+  }
+
   /// 命令表首批就能编辑；追加后仍是同一编辑器。⌘K 指定末行时第一帧不铺开整张表。
   @MainActor @Test func commandBatchEditors() async throws {
     guard !NSWorkspace.shared.isVoiceOverEnabled, !NSWorkspace.shared.isSwitchControlEnabled else {
@@ -659,10 +665,7 @@ struct SettingsListTests {
     let editor = try #require(alias.currentEditor() as? NSTextView)
     editor.insertText(
       "custom-alias", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
-    for _ in 0..<100 {
-      if fields(host).contains(where: { $0.stringValue == keyword }) { break }
-      try await Task.sleep(for: .milliseconds(50))
-    }
+    try await waitForMain { fields(host).contains { $0.stringValue == keyword } }
     let others = fields(host).filter { $0 !== alias }.map(\.stringValue)
     #expect(
       others.filter { keywords.contains($0) }.sorted()
@@ -691,7 +694,9 @@ struct SettingsListTests {
     navigation.focusedCommand = last.id
     let direct = install()
     #expect(fields(direct).contains { $0.stringValue == keyword })
-    try await Task.sleep(for: .milliseconds(350))
+    try await waitForMain {
+      fields(direct).contains { $0.stringValue == keyword && $0.currentEditor() != nil }
+    }
     #expect(navigation.focusedCommand == nil)
     let target = try #require(fields(direct).first { $0.stringValue == keyword })
     #expect(target.currentEditor() != nil)
@@ -940,10 +945,7 @@ struct SettingsListTests {
     // 根页用右侧空占位（不顶开标题），进入命令表后切换为左侧「‹ 返回」按钮，高度保持不变
     #expect(window.toolbar?.items.first !== item)
     #expect(window.contentLayoutRect.height == height)
-    for _ in 0..<50 {
-      if fields(in: content).contains(where: { $0.stringValue == last.keyword }) { break }
-      try await Task.sleep(for: .milliseconds(50))
-    }
+    try await waitForMain { fields(in: content).contains { $0.stringValue == last.keyword } }
     let values = fields(in: content).map(\.stringValue)
     #expect(Set(rows.compactMap(\.keyword)).isSubset(of: values))
     #expect(try back())

@@ -184,7 +184,7 @@ extension FinderMenuItem {
   /// 菜单里的颜色（同扩展的 Tint：取浅色外观的系统色，深浅色同一份）
   var tint: Color {
     switch self {
-    case .copyPath, .copyName, .copyText: Self.rgb(0, 122, 255)
+    case .copyPath, .copyName, .copyText, .scanCode: Self.rgb(0, 122, 255)
     case .newFile: Self.rgb(52, 199, 89)
     case .transfer, .copyTo, .cut: Self.rgb(255, 149, 0)
     case .compress, .extract: Self.rgb(162, 132, 94)
@@ -224,6 +224,7 @@ extension FinderMenuItem.Entry {
     case .copyPath: "kitty.finder.copy.path"
     case .copyName: "tag.fill"
     case .copyText: "text.viewfinder"
+    case .scanCode: "qrcode"
     case .transfer: "arrowshape.turn.up.right.fill"
     case .copyTo: "plus.square.fill.on.square.fill"
     case .cut: "scissors"

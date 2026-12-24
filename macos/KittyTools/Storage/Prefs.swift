@@ -660,8 +660,8 @@ enum Prefs {
   nonisolated static let menuBarTidyCollapseOnSwitch = "menuBarTidyCollapseOnSwitch"
   nonisolated static let menuBarTidyChevron = "menuBarTidyChevron"
   nonisolated static let menuBarTidyCaptureExpands = "menuBarTidyCaptureExpands"
-  /// 菜单栏收纳第 3 批：点小箭头做什么（MenuBarSections.Click，默认 auto = 有刘海的屏上开面板）、快捷键 / 菜单打开的面板开在哪
-  /// （PanelPlace，默认挂在小箭头下面）、面板里的分组（{bundle id: 分组名} 的 JSON，MenuBarSections.decodeGroups）。都跟着导出；
+  /// 菜单栏收纳第 3 批：点小箭头做什么（MenuBarSections.Click，默认 auto = 有刘海的屏上开面板）、面板开在哪
+  /// （PanelPlace，默认挂在小箭头下面、小箭头关着时挂在 Kitty 图标下面；点小箭头打开的不看它）、面板里的分组（{bundle id: 分组名} 的 JSON，MenuBarSections.decodeGroups）。都跟着导出；
   /// 分组同名单留在本机（SettingsSync.localKeys）
   nonisolated static let menuBarTidyClick = "menuBarTidyClick"
   nonisolated static let menuBarTidyPanelPlace = "menuBarTidyPanelPlace"

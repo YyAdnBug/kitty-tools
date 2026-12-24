@@ -1,4 +1,4 @@
-// 「设置的演示」第 6 批（菜单栏收纳、快捷键、关于）留下的截图自检：菜单栏收纳的四排缩略图（新出现的图标、面板布局、快捷键打开的面板、
+// 「设置的演示」第 6 批（菜单栏收纳、快捷键、关于）留下的截图自检：菜单栏收纳的四排缩略图（新出现的图标、面板布局、面板位置、
 // 图标间距，0.11.1 起都在「高级…」里）连整页一起拍，浅深各一张；快捷键页、关于页各拍一整页。「高级…」ⓘ 里的小舞台 2026-12-21 删了。
 // 偏好一律放临时域（用完删），不碰 Dev 版的偏好。
 // 用法：TEST_RUNNER_KITTY_SNAPSHOT_DIR=<目录> xcodebuild … test -only-testing:'KittyToolsTests/SnapshotProbeTests/settingsDemosMenuBar()'
@@ -31,7 +31,7 @@ extension SnapshotProbeTests {
     let page = try prefs([
       Feature.menuBarTidy.prefsKey: true,
       Prefs.menuBarTidyNewApps: MenuBarSections.NewApps.ask.rawValue,
-      Prefs.menuBarTidyGrid: true, Prefs.menuBarTidyPanelPlace: "pointer",
+      Prefs.menuBarTidyGrid: true,
     ])
     let tidy = MenuBarTidy(defaults: page)
     tidy.apps = [
@@ -47,6 +47,8 @@ extension SnapshotProbeTests {
     ]
     tidy.sections = ["io.clash.verge": .hidden, "com.example.weather": .hidden]
     for dark in [false, true] {
+      // 深色那张关掉小箭头：「面板位置」的说明换成挂在 Kitty 图标下面
+      page.set(!dark, forKey: Prefs.menuBarTidyChevron)
       try snapshot(
         MenuBarTidyTab(tidy: tidy, trusted: true).settingsDefaults(page),
         size: NSSize(width: 640, height: 1100), dark: dark,

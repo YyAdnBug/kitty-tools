@@ -405,6 +405,16 @@
         }
       }
     },
+    "识别二维码" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan QR Code"
+          }
+        }
+      }
+    },
     "转文字" : {
       "localizations" : {
         "en" : {

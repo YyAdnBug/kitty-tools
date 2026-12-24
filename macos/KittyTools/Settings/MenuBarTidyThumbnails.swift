@@ -1,5 +1,5 @@
 // 设置 › 菜单栏收纳里多选一的缩略图（2026-12-17「设置的演示」第 6 批，mac-whisker/settings.md「设置的演示」）：
-// 新出现的图标（常显 / 收起 / 问我）、面板布局（紧凑横条 / 五列网格）、快捷键打开的面板（小箭头下面 / 指针旁边 / 屏幕上方）、
+// 新出现的图标（常显 / 收起 / 问我）、面板布局（紧凑横条 / 五列网格）、面板位置（小箭头下面 / 指针旁边 / 屏幕上方）、
 // 「高级…」里的图标间距（标准 / 紧凑 / 更紧 / 最紧）。画法同 ThumbnailRow 后半那些：一小块桌面，顶上放大一截菜单栏右端
 // （同「图标样式」那几张），图里不写字；强调色的那一个是这一项说的图标。
 
@@ -133,7 +133,7 @@ struct MenuBarGridThumbnail: View {
   }
 }
 
-/// 快捷键打开的面板：小箭头下面 / 指针旁边 / 屏幕上方正中
+/// 面板位置：小箭头下面 / 指针旁边 / 屏幕上方正中（离菜单栏有一截，OverlayPanel.frame(atTopOf:)）
 struct MenuBarPanelPlaceThumbnail: View {
   let place: MenuBarSections.PanelPlace
 
@@ -154,7 +154,7 @@ struct MenuBarPanelPlaceThumbnail: View {
         ThumbnailCursor().offset(x: 14, y: 26)
         panel.offset(x: 21, y: 30)
       case .top:
-        panel.offset(x: 18, y: TidyThumb.band + 2)
+        panel.offset(x: 23, y: TidyThumb.band + 7)
       }
     }
   }

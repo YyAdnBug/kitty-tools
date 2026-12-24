@@ -128,6 +128,15 @@ struct FileSearchTests {
     for path in excluded {
       #expect(FileSearch.isExcluded(path, home: home, folders: folders), "\(path)")
     }
+    // 已经在搜的文件夹又加一遍：它自己照旧是结果（主目录里的、另加的盘里的），里面的也是
+    let again = [home + "/Projects", "/Volumes/SSD", "/Volumes/SSD/Work"]
+    for path in [
+      home + "/Projects", home + "/Projects/a.txt", "/Volumes/SSD/Work", "/Volumes/SSD/Work/b.md",
+    ] {
+      #expect(!FileSearch.isExcluded(path, home: home, folders: again), "\(path)")
+    }
+    #expect(FileSearch.isExcluded("/Volumes/SSD", home: home, folders: again))
+    #expect(FileSearch.isExcluded(home, home: home, folders: again))
     // 加的是整个根：主目录里照旧按主目录的规矩（最深的那个范围说了算）
     #expect(!FileSearch.isExcluded("/Users/Shared/a.txt", home: home, folders: ["/"]))
     #expect(FileSearch.isExcluded(home + "/Library/Caches/x.db", home: home, folders: ["/"]))
@@ -147,6 +156,15 @@ struct FileSearchTests {
         home: home, folders: ["/Volumes/SSD/Work", "/Volumes/SSD"], mounted: mounted)
         == [home, "/Volumes/SSD"])
     #expect(FileSearch.scopes(home: home, folders: ["/Users"], mounted: mounted) == ["/Users"])
+    // /Volumes 换成插着的每块盘（另加的盘里的文件夹不重复）；没插盘时只剩主目录；「/」不盖住盘（Spotlight 不跨盘）
+    let disks: Set = ["/", "/Volumes/SSD", "/Volumes/A", "/Volumes/.timemachine/x/y"]
+    #expect(
+      FileSearch.scopes(home: home, folders: ["/Volumes/SSD/Work", "/Volumes"], mounted: disks)
+        == [home, "/Volumes/A", "/Volumes/SSD"])
+    #expect(FileSearch.scopes(home: home, folders: ["/Volumes"], mounted: ["/"]) == [home])
+    #expect(
+      FileSearch.scopes(home: home, folders: ["/Volumes/SSD", "/"], mounted: mounted)
+        == ["/Volumes/SSD", "/"])
     #expect(FileSearch.isConnected("/Volumes", mounted: []))
     #expect(!FileSearch.isConnected("/Volumes/SSD", mounted: []))
     #expect(FileSearch.mountedVolumes().contains("/"))
@@ -333,6 +351,51 @@ struct FileSearchTests {
     // 收起：勾全清（回到原来的搜索时也不带）
     model.didHide()
     #expect(model.checked.isEmpty)
+  }
+
+  /// issue #114：文件行拖出去——拖勾着的之一 = 全部勾着的（按勾的先后），拖没勾的只拖它；App 行、eject 列的宗卷拖不出去；
+  /// 拖不改选中和勾；放成了收起、搜索词留着、不记使用（同「拷贝文件」）
+  @Test func dragsFileRows() throws {
+    let findMy = AppCatalog.item(path: "/System/Applications/FindMy.app")
+    let usage = try LauncherUsage(db: Database(path: ":memory:"))
+    var closed = 0
+    let model = LauncherModel(usage: usage, apps: [findMy])
+    model.hidePanel = { closed += 1 }
+    model.query = "find my"
+    let hits = [
+      hit("/Desktop/my-a.md"), hit("/Desktop/报告 b.md", daysAgo: 2),
+      hit("/Desktop/my-c.md", daysAgo: 3),
+    ]
+    model.showFiles(hits, for: try #require(model.fileRequest))
+    let rows = model.results
+    #expect(rows.count == 4 && rows[0].kind == .app)
+    #expect(model.dragged(from: rows[0]).isEmpty)
+    #expect(model.dragged(from: rows[2]) == [rows[2]])
+    // 先勾第 4 行、再勾第 2 行：按勾的先后；选中停在最后点的那行
+    model.selection = 3
+    model.check(rows[1], range: false)
+    #expect(model.checked == [rows[3].id, rows[1].id])
+    #expect(model.dragged(from: rows[1]) == [rows[3], rows[1]])
+    #expect(model.dragged(from: rows[2]) == [rows[2]])
+    #expect(model.checked == [rows[3].id, rows[1].id] && model.selection == 1 && closed == 0)
+    // 写给对方的是文件网址，带空格和中文的名字读得回来
+    let named = try #require(rows.first { $0.title == "报告 b.md" })
+    let urls = Paster.items(files: [URL(filePath: named.target)]).compactMap {
+      $0.string(forType: .fileURL).flatMap(URL.init(string:))
+    }
+    #expect(urls.map(\.path) == [hits[1].path])
+    // 放成了：收起、搜索词留着，不进使用记录
+    model.didDrop(rows[1])
+    #expect(closed == 1)
+    model.didHide(now: now)
+    model.prepareForShow(now: now.addingTimeInterval(5))
+    #expect(model.query == "find my" && model.resumesQuery && model.checked.isEmpty)
+    #expect(usage.entries.isEmpty)
+    // eject 列的宗卷不是文件行
+    let volume = LauncherItem(
+      kind: .path, target: "/Volumes/U", title: "U", subtitle: "/Volumes/U", contentType: .volume)
+    model.query = ""
+    #expect(model.dragged(from: volume).isEmpty)
   }
 
   @Test func findModeKeysAndWholeQueryApps() throws {

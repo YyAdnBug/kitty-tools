@@ -1390,7 +1390,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource(
           "search.finderMenu.items",
           defaultValue:
-            "第一层,子菜单,拷贝路径,拷贝名称,移动,复制,剪切,粘贴,压缩,解压,乱码,终端,隐藏,哈希,替身,彻底删除,吸附到网格,整理,对齐图标,排列图标"
+            "第一层,子菜单,拷贝路径,拷贝名称,移动,复制,剪切,粘贴,压缩,解压,乱码,终端,隐藏,哈希,替身,彻底删除,吸附到网格,整理,对齐图标,排列图标,识别二维码,扫码,条码"
         ))
     case .finderIcons:
       Self.row(
@@ -1757,8 +1757,10 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         keys: [Prefs.menuBarTidyGrid], place: .advanced)
     case .menuBarTidyPanelPlace:
       Self.row(
-        .menuBarTidy, "快捷键打开的面板",
-        LocalizedStringResource("search.menuBarTidy.panelPlace", defaultValue: "面板,位置,指针,屏幕上方"),
+        .menuBarTidy, "面板位置",
+        LocalizedStringResource(
+          "search.menuBarTidy.panelPlace",
+          defaultValue: "指针旁边,屏幕上方,固定,正中,居中,点空白处,悬停,快捷键打开的面板"),
         keys: [Prefs.menuBarTidyPanelPlace], place: .advanced)
     case .islandMenuBarIcons:
       Self.row(
@@ -2039,9 +2041,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     .islandFocusWaveform, .islandFocusSleepSound, .islandHourlyChime, .islandCalendarDots,
     .islandCalendarColors, .islandShowDeclined, .islandHoverDelay, .islandHaptics, .islandBlur,
     .islandOutlined, .menuBarTidyHoverDelay, .menuBarTidyCollapseOnSwitch,
-    .menuBarTidyShowNewApps, .menuBarTidyPanelPlace, .dockPreviewSwitcherTitles,
-    .dockPreviewSwitcherBadges, .dockPreviewSwitcherDelay, .notesDeckPreview, .statusAnimations,
-    .statusExitHint, .translateHistoryLimit, .launcherShortcuts,
+    .menuBarTidyShowNewApps, .dockPreviewSwitcherTitles, .dockPreviewSwitcherBadges,
+    .dockPreviewSwitcherDelay, .notesDeckPreview, .statusAnimations, .statusExitHint,
+    .translateHistoryLimit, .launcherShortcuts,
   ]
 
   /// 列不列这一行：删掉了的只在改过时列

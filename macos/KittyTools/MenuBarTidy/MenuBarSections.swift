@@ -348,9 +348,63 @@ nonisolated enum MenuBarSections {
     case auto
   }
 
-  /// 面板开在哪（快捷键、菜单、启动器打开的；点小箭头的一律挂在小箭头下面）
+  /// 设置「面板位置」：从菜单栏（点空白处、悬停、往下拉）和别处（快捷键、菜单、启动器）打开的都照它；点小箭头的一律挂在小箭头下面
   enum PanelPlace: String, CaseIterable, Sendable {
     case chevron, pointer, top
+  }
+
+  /// 面板是从哪打开的
+  enum PanelOpener: CaseIterable, Sendable {
+    /// 点小箭头、它的右键菜单
+    case arrow
+    /// 点菜单栏空白处、悬停、往下拉
+    case menuBar
+    /// 快捷键、菜单、启动器
+    case elsewhere
+  }
+
+  /// 这一次开在哪：挂在图标下面 / 指针旁边 / 指针那块屏的上方正中
+  enum PanelSpot: Equatable, Sendable {
+    case below(CGRect)
+    case near(CGPoint)
+    case top
+  }
+
+  /// 「小箭头下面」挂在谁下面：小箭头，它关着就是 Kitty 图标（2026-12-24 用户「Kitty 图标下面那条也做了」）。Kitty 图标藏着、还没
+  /// 摆上的不算；被拖进收起那段的也不算——撑开的线把它推出了屏幕，那个位置可能正落在左边那块屏里
+  static func panelAnchor(chevron: CGRect?, kitty: CGRect?, lines: [CGRect]) -> CGRect? {
+    if let chevron { return chevron }
+    guard let kitty, isPlaced(kitty), !controlBehind(lines: lines, control: kitty) else {
+      return nil
+    }
+    return kitty
+  }
+
+  /// icon：挂在谁下面（panelAnchor）；screen：指针那块屏。选「小箭头下面」、可两个图标都没有或在别的屏上时：从菜单栏打开的在
+  /// 指针旁边（手就在那儿），别处打开的两个都没有才在屏幕上方
+  static func panelSpot(
+    _ place: PanelPlace, by opener: PanelOpener, icon: CGRect?, pointer: CGPoint,
+    screen: CGRect?
+  ) -> PanelSpot {
+    switch (opener, place) {
+    case (.arrow, _), (.elsewhere, .chevron): return icon.map(PanelSpot.below) ?? .top
+    case (.menuBar, .chevron):
+      guard let icon, screen?.intersects(icon) == true else { return .near(pointer) }
+      return .below(icon)
+    case (_, .pointer): return .near(pointer)
+    case (_, .top): return .top
+    }
+  }
+
+  /// 指针正往面板那边去（两次看之间近了 8 点以上）。悬停、往下拉开的面板指针离开就收，可开在屏幕上方正中时离菜单栏有一截：
+  /// 移过去的路上不算离开
+  static func approaches(_ panel: CGRect, from: CGPoint, to: CGPoint) -> Bool {
+    func distance(_ point: CGPoint) -> CGFloat {
+      hypot(
+        max(panel.minX - point.x, 0, point.x - panel.maxX),
+        max(panel.minY - point.y, 0, point.y - panel.maxY))
+    }
+    return distance(to) < distance(from) - 8
   }
 
   /// 字母直达：每个图标一个字母，先取名字的第一个字母（中文名先转成拼音），撞了取名字里下一个，再不行按 A–Z 补；
@@ -1142,13 +1196,20 @@ nonisolated enum MenuBarSections {
 
     /// 推出屏幕的窗口仍然可能出现在 optionOnScreenOnly 里。只允许它参与借位和归还。
     func inMenuBar(
-      _ strip: CGRect, displays: [CGRect], divider: Bool, includingOffscreen: Bool
+      _ strip: CGRect, displays: [CGRect], divider: Bool, includingOffscreen: Bool,
+      notches: [CGRect] = []
     ) -> Self? {
       let center = CGPoint(x: frame.midX, y: frame.midY)
       var window = self
       window.onScreen = onScreen && strip.contains(center)
       if !window.onScreen {
-        guard includingOffscreen, divider || !displays.contains(where: { $0.contains(center) })
+        // 刘海只盖住几列像素时，系统也可能把整扇图标窗口标成屏外；整扇都挤到刘海左边、放不下的也一样。
+        // 它仍可作为移动源。保留 onScreen = false，不能在这里直接点它。
+        let obscured =
+          !onScreen && strip.contains(center)
+          && notches.contains { $0.intersects(strip) && frame.minX < $0.maxX }
+        guard includingOffscreen,
+          divider || obscured || !displays.contains(where: { $0.contains(center) })
         else { return nil }
       }
       return window.belongs(to: strip, divider: divider) ? window : nil

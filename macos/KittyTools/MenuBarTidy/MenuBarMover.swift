@@ -35,6 +35,7 @@ import AppKit
       CGRect(
         x: $0.frame.minX, y: top - $0.frame.maxY, width: $0.frame.width, height: $0.frame.height)
     }
+    let notches = includingOffscreen ? MenuBarItems.notchesInAXSpace() : []
     return list.compactMap { info -> MenuBarSections.StatusWindow? in
       // 截图、录屏时窗口服务器会临时冒出图标的影子窗口（Thaw #662 记的「System Status Item Clone」）：同一个位置两扇，就认不准了
       guard (info[kCGWindowLayer as String] as? Int) == level,
@@ -53,7 +54,7 @@ import AppKit
         let window = window.inMenuBar(
           strip, displays: displays,
           divider: dividers.contains(id) || MenuBarSections.isLine(frame, lines: lines),
-          includingOffscreen: includingOffscreen)
+          includingOffscreen: includingOffscreen, notches: notches)
       else { return nil }
       if !window.onScreen && WindowServer.place(of: id) != .current { return nil }
       return window
@@ -61,7 +62,7 @@ import AppKit
     .sorted { $0.frame.minX < $1.frame.minX }
   }
 
-  /// 单查时直接传窗口号。把 NSNumber 数组交给 CGWindowListCreateDescriptionFromArray 会查不到窗口（#97）。
+  /// 按窗口号单查一扇。只回系统标成在屏上的：屏外、刘海后面的查不到（27.3 实测 98 扇不在屏上的一扇都没回），要它们走 statusInfo。
   static func windowInfo(_ id: CGWindowID) -> [String: Any]? {
     guard
       id != kCGNullWindowID,
@@ -72,9 +73,24 @@ import AppKit
     return info
   }
 
+  /// macOS 15 在刘海处和屏外可能不返回分隔线。只为移动菜单栏窗口补查，
+  /// 不把屏外窗口当成可点击的目标。Core Graphics 需要原始窗口号，不能装箱成 NSNumber。
+  private static func statusInfo(_ id: CGWindowID) -> [String: Any]? {
+    guard id != kCGNullWindowID else { return nil }
+    if let info = windowInfo(id) { return info }
+    var number = UnsafeRawPointer(bitPattern: UInt(id))
+    guard let ids = CFArrayCreate(nil, &number, 1, nil),
+      let list = CGWindowListCreateDescriptionFromArray(ids) as? [[String: Any]],
+      let info = list.first, info[kCGWindowNumber as String] as? CGWindowID == id,
+      info[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.statusWindow)),
+      WindowServer.place(of: id) == .current
+    else { return nil }
+    return info
+  }
+
   /// 一扇窗口此刻的框（全局坐标）；不在了 nil
   static func frame(of id: CGWindowID) -> CGRect? {
-    guard let bounds = windowInfo(id)?[kCGWindowBounds as String] as? [String: CGFloat]
+    guard let bounds = statusInfo(id)?[kCGWindowBounds as String] as? [String: CGFloat]
     else { return nil }
     return CGRect(dictionaryRepresentation: bounds as CFDictionary)
   }
@@ -87,7 +103,7 @@ import AppKit
   /// 等待修饰键期间窗口可能已经消失或换了主人。
   private static func current(_ window: MenuBarSections.StatusWindow) -> CGRect? {
     guard
-      let info = windowInfo(window.id),
+      let info = statusInfo(window.id),
       info[kCGWindowOwnerPID as String] as? pid_t == window.pid,
       info[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.statusWindow)),
       let bounds = info[kCGWindowBounds as String] as? [String: CGFloat],

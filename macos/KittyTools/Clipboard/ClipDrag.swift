@@ -4,6 +4,7 @@
 // 拖放期间点外关闭自然不会触发：会话从面板里的按下开始，拖着的时候没有新的按下事件（OverlayPanel 只看按下）；
 // 真放下了（对方收了）才照常收起面板（onDrop，固定着不收），拖回来 / 没放成不收。
 // 预览是这一行的样子（图标块 + 标题），多项时 AppKit 自己叠在下面并标个数。
+// 启动器的文件行也走这里（issue #114，2026-12-24，拖的是 LauncherModel.dragged 给的文件，预览同一张卡）。
 // 截图历史的网格多选拖出去也走 begin（2026-10-29，拖的是 ShotHistory.dragWriter 给的文件 / 文件承诺）；
 // 它每张都给预览，选中的几张摞成一叠跟着指针（2026-10-30 用户要「拖动时是我选中的那些图片」）。
 
@@ -40,11 +41,23 @@ enum ClipDrag {
     if previews.count > 1 { session.draggingFormation = .pile }
   }
 
-  /// 拖动预览：行首的 24 pt 图标块 + 标题（最宽 320，单行截断），画在窗口底色的圆角卡上。
-  /// ImageRenderer 画不了材质和 AppKit 控件，图标块和标题都是 SwiftUI 的图和字，画得出来。
-  /// ImageRenderer 不跟 App 外观走（默认浅色），深浅要自己给：默认取 App 当前的
+  /// 剪贴板条目的预览：行首的图标块 + 标题，代码和 JSON 用等宽字
   static func preview(
     _ item: ClipItem, form: ContentForm?, images: ImageStore, colorScheme: ColorScheme? = nil
+  ) -> NSImage? {
+    preview(
+      item.title,
+      font: form == .code || form == .json
+        ? .system(size: 12, design: .monospaced) : .system(size: 13), colorScheme: colorScheme
+    ) { IconTile(item: item, form: form, images: images) }
+  }
+
+  /// 拖动预览：行首的 24 pt 图标 + 标题（最宽 320，单行截断），画在窗口底色的圆角卡上（启动器的文件行同一张）。
+  /// ImageRenderer 画不了材质和 AppKit 控件，图标和标题都是 SwiftUI 的图和字，画得出来；它也不等 .task，图标要是现成的。
+  /// ImageRenderer 不跟 App 外观走（默认浅色），深浅要自己给：默认取 App 当前的
+  static func preview(
+    _ title: String, font: Font = .system(size: 13), colorScheme: ColorScheme? = nil,
+    @ViewBuilder icon: () -> some View
   ) -> NSImage? {
     let scheme =
       colorScheme
@@ -53,14 +66,8 @@ enum ClipDrag {
     let shape = RoundedRectangle(cornerRadius: Style.Radius.card, style: .continuous)
     let renderer = ImageRenderer(
       content: HStack(spacing: 10) {
-        IconTile(item: item, form: form, images: images)
-        Text(item.title)
-          .font(
-            form == .code || form == .json
-              ? .system(size: 12, design: .monospaced) : .system(size: 13)
-          )
-          .lineLimit(1)
-          .truncationMode(.tail)
+        icon()
+        Text(title).font(font).lineLimit(1).truncationMode(.tail)
       }
       .padding(.horizontal, 10)
       .frame(maxWidth: 320, alignment: .leading)
@@ -90,5 +97,8 @@ enum ClipDrag {
     ) -> NSDragOperation {
       .copy
     }
+
+    /// 只给「拷贝」，修饰键没有可选的：按着 ⌘ 点选完接着拖时，系统会把动作换成「移动」、和「拷贝」对不上，哪儿都放不下
+    func ignoreModifierKeys(for session: NSDraggingSession) -> Bool { true }
   }
 }

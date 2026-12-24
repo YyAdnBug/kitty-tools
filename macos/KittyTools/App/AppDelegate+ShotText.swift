@@ -624,11 +624,22 @@ extension AppDelegate {
   /// 访达右键「拷贝图中文字」（2026-11-17 拍板 C1）：一张张认，每张同截图识字（有二维码 / 条码拷它的内容，没有就识字、
   /// 按设置接不接行），几张之间空一行；拷进剪贴板、记进历史，刘海岛说一声。排进访达右键那条队（FileMoves.enqueue）：
   /// 超过 1 秒挂进度条「3/20」和「停止」，停了什么都不拷。一次最多 maxImageFiles 张；还没从 iCloud 下载下来的不读
-  /// （一读就要整个下载，同解压不预读没下载的包）
-  func copyRecognizedText(inFiles files: [URL]) {
+  /// （一读就要整个下载，同解压不预读没下载的包）。
+  /// onlyCodes 是「识别二维码」（issue #109，2026-12-24）：只认码、不识字，一个码一行；正好认出一个网址时岛上多一个
+  /// 「打开 <域名>」，只有点了按钮才打开（码是别人给的，不自动开，点岛本身也不开）
+  func copyRecognizedText(inFiles files: [URL], onlyCodes: Bool = false) {
     let urls = Array(files.prefix(Self.maxImageFiles))
     let joined = UserDefaults.standard.bool(forKey: Prefs.ocrJoinLines)
-    FileMoves.enqueue("正在识别图里的文字…", detail: "0/\(urls.count)", island: island) {
+    let progress: LocalizedStringResource
+    let nothing: LocalizedStringResource
+    if onlyCodes {
+      progress = "正在识别二维码…"
+      nothing = "没有识别到二维码"
+    } else {
+      progress = "正在识别图里的文字…"
+      nothing = "没有识别到文字"
+    }
+    FileMoves.enqueue(progress, detail: "0/\(urls.count)", island: island) {
       [unowned self] report in
       defer { idleReclaim.schedule() }
       // 整批按开始时定的走（中途 Vision 在后台准备好了也不换，一批的格式一样）
@@ -658,6 +669,14 @@ extension AppDelegate {
           unreadable += 1
           continue
         }
+        if onlyCodes {
+          var codes = await OCR.barcodes(in: image)
+          if codes.isEmpty, let flat = await OCR.onWhite(image) {
+            codes = await OCR.barcodes(in: flat)
+          }
+          texts += codes
+          continue
+        }
         switch await recognizeForCopy(
           image, joined: joined, liveText: liveText, prepareBatchVision: prepareBatchVision)
         {
@@ -679,17 +698,26 @@ extension AppDelegate {
       guard !result.stopped, !Task.isCancelled else {
         return island.show("已停止识别", detail: "什么都没拷", tone: .info)
       }
-      let text = result.texts.joined(separator: "\n\n")
+      let count = result.texts.count
+      if onlyCodes { Log.finderMenu.info("识别二维码：\(urls.count) 张图 · \(count) 个码") }
+      let text = result.texts.joined(separator: onlyCodes ? "\n" : "\n\n")
       guard !text.isEmpty else {
         let title: LocalizedStringResource =
           result.unreadable < urls.count
-          ? "没有识别到文字" : urls.count == 1 ? "没能读这张图" : "这几张图都没能读"
+          ? nothing : urls.count == 1 ? "没能读这张图" : "这几张图都没能读"
         return island.show(title, tone: .warning)
       }
       Paster.write(string: text, record: true)
       let title: LocalizedStringResource =
-        result.codesOnly
-        ? "已复制二维码" : result.texts.count > 1 ? "已复制 \(result.texts.count) 张图里的文字" : "已复制"
+        if onlyCodes && count > 1 {
+          "已复制 \(count) 个二维码"
+        } else if result.codesOnly {
+          "已复制二维码"
+        } else if count > 1 {
+          "已复制 \(count) 张图里的文字"
+        } else {
+          "已复制"
+        }
       // 有没读成的、超过上限没认的：照实说（不然以为全拷上了）
       let unread = result.unreadable
       let capped = files.count > urls.count
@@ -705,10 +733,38 @@ extension AppDelegate {
         }
       island.show(
         title, detail: detail, tone: unread > 0 || capped ? .warning : .success,
-        symbol: result.codesOnly ? "qrcode" : nil)
+        symbol: result.codesOnly ? "qrcode" : nil,
+        actions: onlyCodes ? Self.openLink(in: result.texts) : [])
     }
   }
 
-  /// 访达右键「拷贝图中文字」一次最多认几张（一张 0.2–0.5 s，再多就让人分几次）
+  /// 「识别二维码」认出来的正好只有一个网址时，岛上那个「打开 <域名>」
+  private static func openLink(in codes: [String]) -> [Island.Action] {
+    guard let url = onlyWebLink(in: codes) else { return [] }
+    return [Island.Action("打开 \(hostLabel(url))") { NSWorkspace.shared.open(url) }]
+  }
+
+  /// 码里唯一的那个网址：整个码就是一个 http / https 网址才算；几个不同的网址不知道开哪个，不给。域名里有「/」、看不见的
+  /// 字符这类的不算（写成 %2F、%E2%80%AE 混进来的，按钮上看着像别家）
+  static func onlyWebLink(in codes: [String]) -> URL? {
+    let links = codes.compactMap { code -> URL? in
+      let code = code.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !code.contains(where: \.isWhitespace), let url = URL(string: code),
+        ["http", "https"].contains(url.scheme?.lowercased()),
+        url.host(percentEncoded: false)?.wholeMatch(of: /[A-Za-z0-9._:\-]+/) != nil
+      else { return nil }
+      return url
+    }
+    return Set(links).count == 1 ? links.first : nil
+  }
+
+  /// 按钮上的域名：国际化域名写成 xn-- 那种（认得出长得像的假域名；percentEncoded 给 true 得到的是 %E4…，不是它）；
+  /// 太长时留后半截——真正是谁家的在最后面
+  static func hostLabel(_ url: URL) -> String {
+    let host = url.host(percentEncoded: false) ?? ""
+    return host.count > 30 ? "…" + host.suffix(29) : host
+  }
+
+  /// 访达右键「拷贝图中文字」「识别二维码」一次最多认几张（一张 0.2–0.5 s，再多就让人分几次）
   private static let maxImageFiles = 50
 }

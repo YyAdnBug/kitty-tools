@@ -360,8 +360,9 @@ struct UpdaterTests {
 
   /// 两个站的清单一起问（GitCode 国内分发）：头一份认得出的到了再等另一个站一小会（grace），两份都到取版本号大的、一样新用
   /// 先到的；另一个站卡着（睡一小时，真等了就撞上时限）就在 grace 之后用头一份、卡着的那个被取消；先回来的认不出（GitHub 回
-  /// 404 网页）就等另一个。不按秒数判断：全量并跑时主线程会被别的测试占着，所以「稍后才到」的那份只晚 50 毫秒、grace 给足
-  @MainActor @Test(.timeLimit(.minutes(5))) func newestManifestAcrossSites() async throws {
+  /// 404 网页）就等另一个。不按秒数判断：全量并跑时主线程会被别的测试占着，所以「稍后才到」的那份只晚 50 毫秒、grace 给足。
+  /// 时限 30 分钟：机器很忙时 5 分钟不够，一撞上测试进程就重启、后面的用例都不跑（2026-12-24）
+  @MainActor @Test(.timeLimit(.minutes(30))) func newestManifestAcrossSites() async throws {
     let sha = String(repeating: "0", count: 64)
     func manifest(_ site: Updater.Site, _ version: String) -> Data {
       Data(

@@ -95,6 +95,9 @@ struct SettingsIndexTests {
     #expect(hits("外接盘").first == .launcherFileFolders)
     #expect(hits("/Volumes").first == .launcherFileFolders)
     #expect(hits("自定义目录").first == .launcherFileFolders)
+    // #109：访达右键的「识别二维码」默认不显示，搜得到在哪打开
+    #expect(hits("识别二维码").first == .finderItems)
+    #expect(hits("扫码").contains(.finderItems))
     // 2026-12-16 用户：截图里「识字」能切成在图上直接选字（用户说的是「提取文字」「选择想拷贝的文字」）
     #expect(hits("提取文字").first == .screenshotPicksText)
     #expect(hits("图上选字").first == .screenshotPicksText)
@@ -219,7 +222,7 @@ struct SettingsIndexTests {
     let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { TestDefaults.remove(suite) }
-    #expect(SettingsItem.retired.count == 26)
+    #expect(SettingsItem.retired.count == 25)
     for item in SettingsItem.retired {
       let key = try #require(item.info.keys.first, "\(item) 没登记偏好键")
       #expect(!item.isListed(defaults), "\(item)")
@@ -233,6 +236,17 @@ struct SettingsIndexTests {
     // 日历那两项从关变成开：以前关着没动过的跟着新默认，打开过的（= 新默认）不再列
     #expect(Prefs.defaults[Prefs.islandCalendarDots] as? Bool == true)
     #expect(Prefs.defaults[Prefs.islandCalendarColors] as? Bool == true)
+  }
+
+  /// 2026-12-24 用户：点空白处打开的面板「不能固定屏幕上方」，「放回给所有人看」：没改过的人也列「面板位置」，几种叫法都搜得到
+  @Test func panelPlaceWords() throws {
+    let suite = TestDefaults.name("kitty-test")
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { TestDefaults.remove(suite) }
+    #expect(SettingsItem.menuBarTidyPanelPlace.isListed(defaults))
+    for query in ["固定", "屏幕上方", "点空白处", "快捷键打开的面板"] {
+      #expect(SettingsItem.menuBarTidyPanelPlace.rank(query) != nil, "搜「\(query)」对不上")
+    }
   }
 
   /// 页面上每一行删掉了的都包着 RetiredRows（漏了的话页面照旧列、搜索里却没有）

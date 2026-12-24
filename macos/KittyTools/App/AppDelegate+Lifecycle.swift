@@ -35,6 +35,9 @@ extension AppDelegate {
 
     // 访达右键「拷贝图中文字」交给这里：识字要等模型、做完排空闲回收（recognizing）
     FinderLink.copyImageText = { [unowned self] urls in copyRecognizedText(inFiles: urls) }
+    FinderLink.scanCodes = { [unowned self] urls in
+      copyRecognizedText(inFiles: urls, onlyCodes: true)
+    }
     // 访达右键「转文字」（插件「转文字」）：选中的音频、视频一个开窗口、几个排队转
     FinderLink.transcribe = { [unowned self] urls in transcribe(urls) }
     // 访达右键「自定菜单…」：落到 设置 › 访达右键「右键菜单」那一组
