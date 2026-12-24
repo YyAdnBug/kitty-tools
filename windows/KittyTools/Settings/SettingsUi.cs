@@ -1110,9 +1110,9 @@ internal static class SettingsUi
 
     /// <summary>
     /// 按钮去掉 Windows 指上去 / 按下去的底和描边（轻量样式的几个键，PLAN-v44）：推进行、侧栏的行、工具栏的 ‹ 用。
-    /// 换成 hover / pressed 给的颜色（不给 = 透明）。
+    /// 换成 hover / pressed 给的颜色（不给 = 透明）。border：指上去、按下去时的描边（不给 = 透明）。
     /// </summary>
-    public static void Plain(Button button, Brush? hover = null, Brush? pressed = null)
+    public static void Plain(Button button, Brush? hover = null, Brush? pressed = null, Brush? border = null)
     {
         var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         button.Resources["ButtonBackground"] = clear;
@@ -1120,8 +1120,8 @@ internal static class SettingsUi
         button.Resources["ButtonBackgroundPressed"] = pressed ?? hover ?? clear;
         button.Resources["ButtonBackgroundDisabled"] = clear;
         button.Resources["ButtonBorderBrush"] = clear;
-        button.Resources["ButtonBorderBrushPointerOver"] = clear;
-        button.Resources["ButtonBorderBrushPressed"] = clear;
+        button.Resources["ButtonBorderBrushPointerOver"] = border ?? clear;
+        button.Resources["ButtonBorderBrushPressed"] = border ?? clear;
         button.Resources["ButtonBorderBrushDisabled"] = clear;
     }
 

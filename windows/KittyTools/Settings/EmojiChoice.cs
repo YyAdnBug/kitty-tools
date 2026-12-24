@@ -61,11 +61,10 @@ internal static partial class EmojiChoice
     /// </summary>
     public static void Frame(Button button, Brush fill, Brush? hover = null)
     {
-        SettingsUi.Plain(button, hover ?? fill);
-        button.Background = fill;
+        // 圈的画刷一次放对：先放透明的、再拿同一个键换成它，资源字典会抛 0x800F0902（2026-12-24 真机，状态和提醒的详情一打开就断）
         var ring = new SolidColorBrush(Colors.Transparent);
-        button.Resources["ButtonBorderBrushPointerOver"] = ring;
-        button.Resources["ButtonBorderBrushPressed"] = ring;
+        SettingsUi.Plain(button, hover ?? fill, border: ring);
+        button.Background = fill;
         button.BorderBrush = ring;
     }
 

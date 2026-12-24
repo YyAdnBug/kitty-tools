@@ -25,7 +25,7 @@ internal static partial class UiSnapshotProbe
         }
         catch (Exception ex)
         {
-            Log.Warn($"ui-snapshots log dark={dark} failed {ex.GetType().Name} {ex.Message}");
+            Failed($"log dark={dark} failed", ex);
         }
     }
 }

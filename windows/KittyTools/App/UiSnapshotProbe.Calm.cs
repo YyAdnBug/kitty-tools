@@ -18,7 +18,7 @@ internal static partial class UiSnapshotProbe
             }
             catch (Exception ex)
             {
-                Log.Warn($"ui-snapshots calm-tray failed {ex.GetType().Name}");
+                Failed($"calm-tray failed", ex);
             }
         }
 
@@ -46,7 +46,7 @@ internal static partial class UiSnapshotProbe
             }
             catch (Exception ex)
             {
-                Log.Warn($"ui-snapshots calm dark={dark} failed {ex.GetType().Name}");
+                Failed($"calm dark={dark} failed", ex);
             }
         }
     }

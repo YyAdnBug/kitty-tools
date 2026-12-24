@@ -31,6 +31,9 @@ internal sealed partial class ClipRowView : Grid
     private readonly Border _check;
     private readonly Border _keyCap;
     private readonly StackPanel _lead;
+
+    /// <summary>右侧那一格（备注 / 时间、标记、键帽）。留着引用：元素的 Parent 读出来可能是空的（2026-12-24 真机，列表一动就断）。</summary>
+    private readonly StackPanel _right;
     private readonly double _scale;
     private bool _hovered;
     private bool _checked;
@@ -70,7 +73,7 @@ internal sealed partial class ClipRowView : Grid
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _lead = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var right = _right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
 
         // 多选时的勾选圈（15，品牌粉）。
         _check = new Border
@@ -362,18 +365,18 @@ internal sealed partial class ClipRowView : Grid
         return frame;
     }
 
-    private FontIcon? Star => ((Panel)_keyCap.Parent).Children.OfType<FontIcon>().FirstOrDefault(icon => icon.Glyph == Glyphs.StarFilled);
+    private FontIcon? Star => _right.Children.OfType<FontIcon>().FirstOrDefault(icon => icon.Glyph == Glyphs.StarFilled);
 
     /// <summary>建这一行时收藏着没有（条目是仓库里那一份，之后会原地改，不能事后问它）。</summary>
     internal bool Starred => Star is not null;
 
     /// <summary>刚插进列表的（新复制进来、撤销删除）：图标块从 0.85 弹出来（mac IconPop）；淡入是整行的事。</summary>
-    public void PopIcon() => Motion.Grow((FrameworkElement)((Panel)_check.Parent).Children.Last(), 0.85f, fades: false);
+    public void PopIcon() => Motion.Grow((FrameworkElement)_lead.Children.Last(), 0.85f, fades: false);
 
     /// <summary>刚收藏 / 取消收藏、重建出来的：星从 0.4 弹出来 / 缩回去，它左边那几样同时挤开 / 合拢（mac pop）。</summary>
     public void FlipStar()
     {
-        var markers = ((Panel)_keyCap.Parent).Children;
+        var markers = _right.Children;
         var star = Star;
         if (star is null)
         {

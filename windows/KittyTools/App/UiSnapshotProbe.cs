@@ -42,9 +42,22 @@ internal static partial class UiSnapshotProbe
             : Path.GetFullPath(path);
     }
 
+    private static string? _errors;
+
+    /// <summary>哪一张没出来：日志里记类型，完整的异常（连调用栈）写进输出目录的 errors.txt。</summary>
+    private static void Failed(string what, Exception ex)
+    {
+        Log.Warn($"ui-snapshots {what} {ex.GetType().Name}"); // 日志可记 what：哪一张图
+        if (_errors is { } path)
+        {
+            File.AppendAllText(path, $"{what}\n{ex}\n\n");
+        }
+    }
+
     public static async Task RunAsync(string directory)
     {
         Directory.CreateDirectory(directory);
+        _errors = Path.Combine(directory, "errors.txt");
         var root = new Grid { Width = 720, Height = 620 };
         var host = new Window
         {
@@ -173,7 +186,7 @@ internal static partial class UiSnapshotProbe
         }
         catch (Exception ex)
         {
-            Log.Warn($"ui-snapshots.failed {ex.GetType().Name} {ex.Message}");
+            Failed($"failed", ex);
         }
         finally
         {
@@ -631,7 +644,7 @@ internal static partial class UiSnapshotProbe
         }
         catch (Exception ex)
         {
-            Log.Warn($"ui-snapshots wgc-set failed {ex.GetType().Name} {ex.Message}");
+            Failed($"wgc-set failed", ex);
         }
         finally
         {
@@ -846,7 +859,7 @@ internal static partial class UiSnapshotProbe
         }
         catch (Exception ex)
         {
-            Log.Warn($"ui-snapshots {name} dark={dark} failed {ex.GetType().Name} {ex.Message}");
+            Failed($"{name} dark={dark} failed", ex);
             root.Children.Clear();
             // 第一次建 ClipboardPanel 偶尔会在设置窗关闭时撞一个 COMException；等半秒再试一次。
             await Task.Delay(400);
@@ -856,7 +869,7 @@ internal static partial class UiSnapshotProbe
             }
             catch (Exception retry)
             {
-                Log.Warn($"ui-snapshots {name} dark={dark} retry-failed {retry.GetType().Name}");
+                Failed($"{name} dark={dark} retry-failed", retry);
                 root.Children.Clear();
             }
         }
@@ -887,7 +900,7 @@ internal static partial class UiSnapshotProbe
         }
         catch (Exception ex)
         {
-            Log.Warn($"ui-snapshots shot-history dark={dark} failed {ex.GetType().Name} {ex.Message}");
+            Failed($"shot-history dark={dark} failed", ex);
         }
     }
 
@@ -950,13 +963,13 @@ internal static partial class UiSnapshotProbe
                 }
                 catch (Exception ex)
                 {
-                    Log.Warn($"ui-snapshots {state} dark={dark} failed {ex.GetType().Name} {ex.Message}");
+                    Failed($"{state} dark={dark} failed", ex);
                 }
             }
         }
         catch (Exception ex)
         {
-            Log.Warn($"ui-snapshots translate dark={dark} failed {ex.GetType().Name} {ex.Message}");
+            Failed($"translate dark={dark} failed", ex);
         }
         finally
         {
@@ -1600,7 +1613,7 @@ internal static partial class UiSnapshotProbe
         }
         catch (Exception ex)
         {
-            Log.Warn($"ui-snapshots settings dark={dark} failed {ex.GetType().Name} {ex.Message}");
+            Failed($"settings dark={dark} failed", ex);
         }
         finally
         {
