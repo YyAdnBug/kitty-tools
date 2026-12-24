@@ -66,11 +66,51 @@ public sealed class PlanV26ReminderTests
         result = ReminderCheck.Check(new[] { water }, new ReminderState(), anchors, new HashSet<string>(), At(17, 58), Zone);
         CollectionAssert.AreEqual(new[] { "water" }, result.Fire);
 
+        // 17:59 该响、计时器 18:00 过一秒才醒：晚 5 分钟以内照响，不算出了时段（mac 06206deb，PLAN-v57 R325：原来悄悄跳到第二天）
+        var edge = new Dictionary<string, DateTime> { ["water"] = At(17, 29) };
+        result = ReminderCheck.Check(new[] { water }, new ReminderState(), edge, new HashSet<string>(), At(18, 0).AddSeconds(1), Zone);
+        CollectionAssert.AreEqual(new[] { "water" }, result.Fire);
+        Assert.AreEqual(0, result.Rested.Count);
+
         // 推过的照响：那是自己要的时刻
         var state = new ReminderState();
         state.Snoozed["water"] = ReminderTime.FromUtc(At(17, 55));
         result = ReminderCheck.Check(new[] { water }, state, anchors, new HashSet<string>(), At(18, 30), Zone);
         CollectionAssert.AreEqual(new[] { "water" }, result.Fire);
+    }
+
+    /// <summary>退出不到 5 分钟又打开：接着原来的数（mac resumesCountingAfterQuickRelaunch，PLAN-v57 R325）。</summary>
+    [TestMethod]
+    public void ResumesCountingAfterQuickRelaunch()
+    {
+        var walk = Interval("w", 9 * 60, 18 * 60, 45);
+        var list = new[] { walk };
+        var state = new ReminderState();
+        Assert.IsNull(state.Resumed(At(10, 0), 300, list), "没记下（闪退）：从头数");
+        state.Counting = new ReminderCounting
+        {
+            At = ReminderTime.FromUtc(At(10, 0)),
+            Anchors = { ["w"] = new ReminderMark { At = ReminderTime.FromUtc(At(9, 30)), Schedule = walk.Schedule.Copy() } },
+        };
+        const double gap = ReminderCheck.AwaySeconds;
+        var resumed = state.Resumed(At(10, 3), gap, list);
+        Assert.IsNotNull(resumed);
+        Assert.AreEqual(1, resumed.Count);
+        Assert.AreEqual(At(9, 30), resumed["w"]);
+        Assert.IsNull(state.Resumed(At(10, 5), gap, list), "满 5 分钟：从头数");
+        Assert.IsNull(state.Resumed(At(9, 58), gap, list), "时钟往回调过：从头数");
+
+        var changed = walk.Copy();
+        changed.Schedule.Every = 60;
+        Assert.AreEqual(0, state.Resumed(At(10, 3), gap, new[] { changed })!.Count, "改了规则的从现在数");
+        var off = walk.Copy();
+        off.IsOn = false;
+        Assert.AreEqual(0, state.Resumed(At(10, 3), gap, new[] { off })!.Count, "关着的不数");
+
+        // 抄一份连它一起抄（存进设置的是抄出来的那份）；列表跟上之后不带它（只在退出时写、打开时读一次）
+        var copy = state.Copy();
+        Assert.AreEqual(At(9, 30), copy.Resumed(At(10, 3), gap, list)!["w"]);
+        Assert.IsNull(ReminderCheck.Reconciled(state, list, At(10, 3)).Counting);
     }
 
     [TestMethod]

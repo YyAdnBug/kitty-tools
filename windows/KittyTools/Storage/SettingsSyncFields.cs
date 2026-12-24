@@ -121,6 +121,7 @@ internal static class SettingsSyncFields
         Flag("IslandHoverExpands", s => s.IslandHoverExpands, (s, v) => s.IslandHoverExpands = v);
         fields["IslandHoverDelay"] = new(s => SettingValue.Of(s.IslandHoverDelay),
             (s, v) => s.IslandHoverDelay = Math.Clamp(v?.Real ?? Defaults.IslandHoverDelay, 0.1, 3));
+        Flag("IslandShelf", s => s.IslandShelf, (s, v) => s.IslandShelf = v);
 
         // 剪贴板
         Number("ClipboardRetentionDays", s => s.ClipboardRetentionDays, (s, v) => s.ClipboardRetentionDays = v);

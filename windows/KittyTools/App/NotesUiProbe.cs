@@ -48,12 +48,25 @@ internal static class NotesUiProbe
 
             var ids = Seed(store);
             report.Append($"- 示例便签 {ids.Count} 条\n");
+            // PLAN-v57 R328：再放一条带图的，墙上那张卡片顶上是缩略图
+            if (store.Images is { } pictures && !store.Book.Active.Any(note => NoteImages.First(note.Body) is not null) &&
+                (await NoteImageStore.StoreBytesAsync(await Gradient(480, 300), pictures.Directory)).Stored is { } picture)
+            {
+                store.Create(NoteImages.Token(picture.Image) + "\n正文里的第一张图放在卡片顶上", "带图的一条");
+            }
+
             await Task.Delay(800);
 
             // 快速记一条
             NoteCaptureWindow.Toggle();
             await Task.Delay(900);
             await Shoot(NoteCaptureWindow.ProbeInstance, directory, $"notes-capture-{theme}", report);
+            // PLAN-v57 R327：一整段不带换行的字也撑高（折下来的行算数），「记下」不再变灰
+            NoteCaptureWindow.FillForProbe(string.Empty, string.Concat(Enumerable.Repeat("一整段没有换行的字，面板要跟着长高。", 14)));
+            await Task.Delay(500);
+            await Shoot(NoteCaptureWindow.ProbeInstance, directory, $"notes-capture-wrapped-{theme}", report);
+            NoteCaptureWindow.FillForProbe(string.Empty, string.Empty);
+            await Task.Delay(100);
             NoteCaptureWindow.HideIfOpen();
             await Task.Delay(300);
 
@@ -86,7 +99,18 @@ internal static class NotesUiProbe
                 await Task.Delay(600);
                 await Shoot(notes, directory, $"notes-wall-marked-{theme}", report);
                 notes.ProbeMark(null);
+                // PLAN-v57 R327：归档空着是探头猫（趴在墙的底边），搜不到照旧是放大镜
+                notes.ProbeScope(NotesScope.Archive, string.Empty);
+                await Task.Delay(600);
+                await Shoot(notes, directory, $"notes-wall-empty-{theme}", report);
+                notes.ProbeScope(NotesScope.All, "zzzz");
+                await Task.Delay(600);
+                await Shoot(notes, directory, $"notes-wall-nothing-{theme}", report);
+                notes.ProbeScope(NotesScope.All, string.Empty);
                 notes.ProbeToggleLayout();
+                notes.ProbeScope(NotesScope.Archive, string.Empty);
+                await Task.Delay(900);
+                await Shoot(notes, directory, $"notes-list-empty-{theme}", report);
                 NotesWindow.ShowNote(ids[2]);
                 await Task.Delay(1200);
                 await Shoot(notes, directory, $"notes-list-{theme}", report);

@@ -1764,6 +1764,8 @@ internal sealed class ShellRuntime
         }
 
         _finished = true;
+        // 「每隔一阵」的提醒数到哪儿：更新重开、退出再开不到 5 分钟的接着数（PLAN-v57 R325）。
+        ReminderCenter.RememberCounting();
         // 状态屏：当场撤拦截、收窗口（不出「已结束」的提示）。
         StatusScreenHost.Exit(Core.StatusExitReason.Quit);
         try
@@ -1899,6 +1901,11 @@ internal sealed class ShellRuntime
             // 提示、顶部胶囊：系统挪这扇工具窗不一定挪对，1 秒、3 秒后各按现在的屏重摆（PLAN-v45 R246，mac issue #84）
             NoticeHost.DisplaysChanged();
         }
+        else if (msg == 0x001A /* WM_SETTINGCHANGE */ && wParam.Value == 0x1043 /* SPI_SETCLIENTAREAANIMATION */)
+        {
+            // 系统设置 › 辅助功能 › 视觉效果「动画效果」拨了：马上跟上（以前要开一次设置窗才重读，PLAN-v57 R323）
+            Motion.Refresh();
+        }
         else if (msg == 0x001A /* WM_SETTINGCHANGE */ && wParam.Value == 0x002F /* SPI_SETWORKAREA */)
         {
             // 任务栏挪了、自动隐藏开关了：工作区变了，那叠贴着它的边重摆；提示、顶部胶囊同样重摆（PLAN-v45 R246）
@@ -1930,7 +1937,8 @@ internal sealed class ShellRuntime
         }
         else if (msg == WmPowerBroadcast && wParam.Value == 4)
         {
-            // PBT_APMSUSPEND：睡之前把录屏 / 录音收尾，便签落盘。
+            // PBT_APMSUSPEND：睡之前把录屏 / 录音收尾，便签落盘；「每隔一阵」的提醒记下从哪一刻离开（PLAN-v57 R325）。
+            ReminderCenter.Suspending();
             StopRecordingForSession(locking: false);
             NotesHost.Flush();
         }

@@ -3,6 +3,7 @@
 // c6af22d6 耳朵上播放暂停、efda705d 停上去不展开点了才展开）。读数、先后的规则在 Core CapsuleActivities，期望值照 mac 的单测。
 // - 只在 设置 › 通用「提示显示在：屏幕顶部」时挂（底部那种不挂）。三样各一个开关（设置 › 通用「顶部胶囊」）：录屏 / 录音的计时（这里听 RecordingHost /
 //   AudioHost 的变化）、一小时以内的一次性提醒倒数（Reminders/ReminderCenter.Countdown.cs）、正在播放（Shell/NowPlayingHost.cs，系统媒体会话）。
+//   第四样是文件暂存（PLAN-v57，Shell/NoticeShelf.cs）：架子上有东西时排在最后面挂着。
 // - 收着：同一扇提示窗口变成一颗矮胶囊（32 高）——左边图标 / 封面，中间空一截（收着的胶囊），右边计时 / 倒数 / 跳动条（mac 刘海两边的「耳朵」）。
 //   几样同时有时只露最要紧的（录制 > 提醒 > 正在播放，同一类后开始的先）。
 // - 让位：有提示要出时同一扇窗口原地换成提示（ShowCore 里 LeaveActivityView），提示收起时换回胶囊（Hide 里 FallBackToWings），同 mac 提示从刘海长出来盖住耳朵。
@@ -152,7 +153,7 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>指针停在胶囊上（正在播放的右边换成播放 / 暂停）。</summary>
     private bool _peeking;
 
-    /// <summary>前台全屏、「全屏时藏起来」开着：胶囊隐身着。</summary>
+    /// <summary>前台全屏、「全屏时藏起来」开着：胶囊（或进行中的提示）隐身着。</summary>
     private bool _fullScreenHidden;
 
     /// <summary>跳动条现在在不在动（换了才去开 / 停动画）。</summary>
@@ -171,8 +172,14 @@ internal sealed unsafe partial class NoticeHost
         RecordingHost.Changed += OnRecordingChanged;
         AudioHost.Changed += OnRecordingChanged;
         SettingsService.Changed += OnActivitySettingsChanged;
+        ShelfStore.Checked += OnShelfChecked;
         NowPlayingHost.Apply();
         OnRecordingChanged();
+        // 文件暂存（PLAN-v57 R321）：上次放着的读回来、有就挂上；开始认有没有人拖着文件过来
+        ShelfStore.Load();
+        ShelfCatcher.Apply();
+        SyncShelf();
+        RefreshActivities();
     }
 
     /// <summary>开始 / 更新一个活动（同一个 Id 再来一次 = 原地换，开始的时刻不变）。只在 UI 线程调。</summary>
@@ -225,6 +232,8 @@ internal sealed unsafe partial class NoticeHost
         {
             CapsuleActivityKind.Record => settings.CapsuleRecording,
             CapsuleActivityKind.Reminder => settings.CapsuleReminder,
+            // 空的不挂胶囊（OnWings），只有它的卡片正开着时才算：写着怎么用，或者正接着文件
+            CapsuleActivityKind.Shelf => settings.IslandShelf && (activity.OnWings || _current?._cardId == ShelfId),
             _ => settings.CapsuleNowPlaying,
         }).ToList();
     }
@@ -260,6 +269,8 @@ internal sealed unsafe partial class NoticeHost
     private static void OnActivitySettingsChanged()
     {
         NowPlayingHost.Apply();
+        ShelfCatcher.Apply();
+        SyncShelf();
         RefreshActivities();
     }
 
@@ -598,6 +609,7 @@ internal sealed unsafe partial class NoticeHost
     {
         _wings = true;
         _wingsId = activity.Id;
+        Breathe(false);
         if (!ReferenceEquals(_content.Child, _wingsPanel))
         {
             _content.Child = _wingsPanel;
@@ -854,9 +866,11 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>
     /// 展开成这个活动的卡片（点胶囊、滚轮、「下一个」）。指针就在上面：当它停着，离开以后照提示停多久合回胶囊。
     /// </summary>
-    private void ExpandActivity(CapsuleActivity activity)
+    /// <remarks>summoned：不是从胶囊点开的（启动器叫出来、拖着文件开出来）——摆到指针那块屏，不当成指针在上面，没露着就出场（PLAN-v57 R321）。</remarks>
+    private void ExpandActivity(CapsuleActivity activity, bool summoned = false)
     {
         UnhideFromFullScreen();
+        var shown = _visible || _wings;
         _wings = false;
         _peeking = false;
         _cardId = activity.Id;
@@ -864,6 +878,7 @@ internal sealed unsafe partial class NoticeHost
         _generation++;
         _pending = null;
         _progress = false;
+        Breathe(false);
         _showingPin = false;
         _buttonsOut = false;
         _outside = false;
@@ -871,29 +886,59 @@ internal sealed unsafe partial class NoticeHost
         _origin = null;
         _mute = null;
         _visible = true;
-        _hovered = true;
+        _hovered = !summoned;
         _hideTimer.Stop();
         _follow.Stop();
         FillCard(activity);
         var seconds = NoticeRules.Seconds(false, false, false, hasDetail: !string.IsNullOrEmpty(activity.Detail), hasActions: true,
             length: SettingsService.Current.NoticeLength);
-        _remainingMs = (long)(seconds * 1000);
+        var shelf = activity.Kind == CapsuleActivityKind.Shelf;
+        // 暂存的卡片离开 1.5 秒就收，不跟「提示停多久」（mac 那一张的规矩）
+        _remainingMs = shelf ? 0 : (long)(seconds * 1000);
         _contentChangedAt = Environment.TickCount64;
-        Place(expanded: true);
-        if (_content.Child is FrameworkElement card)
+        Place(expanded: true, atCursor: summoned || !shown);
+        if (shown && _content.Child is FrameworkElement card)
         {
             Motion.Appear(card);
         }
 
         RefreshCapture();
+        if (!shown)
+        {
+            Reveal();
+        }
+
         StartTick();
-        Announce(activity.Title, activity.Media is null ? CapsuleActivities.Reading(activity.Reading, DateTime.UtcNow) ?? activity.Detail : activity.Detail);
+        if (_shelfReceiving)
+        {
+            // 正接着文件：ReceiveShelf 自己念、不计时
+            return;
+        }
+
+        Announce(activity.Title, activity.Media is null && !shelf
+            ? CapsuleActivities.Reading(activity.Reading, DateTime.UtcNow) ?? activity.Detail
+            : activity.Detail);
+        if (shelf)
+        {
+            ShelfStore.Refresh();
+        }
+
+        if (summoned)
+        {
+            StartHideTimer((long)(seconds * 1000));
+        }
     }
 
     /// <summary>卡片的内容：正在播放换成播放卡片，别的用提示那一套（图标、标题、读数、说明、按钮）。原地换内容时也走这里。</summary>
     private void FillCard(CapsuleActivity activity)
     {
         var more = VisibleActivities().Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        if (activity.Kind == CapsuleActivityKind.Shelf)
+        {
+            FillShelfCard(more);
+            return;
+        }
+
         if (activity.Media is { } media)
         {
             if (!ReferenceEquals(_content.Child, _mediaPanel))
@@ -1074,6 +1119,12 @@ internal sealed unsafe partial class NoticeHost
         }
 
         args.Handled = true;
+        // 暂存那一排放不下：滚轮横着滚它（换下一个活动用行尾的箭头）
+        if (_cardId == ShelfId && ScrollShelf(delta))
+        {
+            return;
+        }
+
         if (Environment.TickCount64 - _turnedAt >= TurnGuardMs && delta != 0)
         {
             TurnActivity(delta < 0 ? 1 : -1);
@@ -1134,6 +1185,8 @@ internal sealed unsafe partial class NoticeHost
     /// </summary>
     private bool LeaveActivityView()
     {
+        // 进行中的提示也会在全屏时隐身（UpdateProgress）
+        UnhideFromFullScreen();
         if (!_wings && _cardId is null)
         {
             return false;
@@ -1143,7 +1196,7 @@ internal sealed unsafe partial class NoticeHost
         _cardId = null;
         _peeking = false;
         _scrubbing = false;
-        UnhideFromFullScreen();
+        ForgetShelf();
         RestoreNoticeView();
         _tick.Stop();
         return true;
@@ -1238,7 +1291,7 @@ internal sealed unsafe partial class NoticeHost
         }
     }
 
-    /// <summary>「全屏时藏起来」开着、胶囊所在的屏上前台全屏：隐身；出了全屏再露（Core NoticeRules，同提示的口径）。</summary>
+    /// <summary>「全屏时藏起来」开着、胶囊（或进行中的提示）所在的屏上前台全屏：隐身；出了全屏再露（Core NoticeRules，同提示的口径）。</summary>
     private void FollowFullScreen()
     {
         var position = _window.AppWindow.Position;

@@ -1,5 +1,5 @@
 // 便签里的任务和列表（Core/Notes/NoteTasks.cs）的单测，照 mac NoteTasksTests.swift：认标记、Ctrl+T 切换（mac ⌘T）、选区跟着替换挪、
-// 回车续行和空项退出、Tab / Shift+Tab 缩进、打「- [ ]」的自动转换、和 Markdown 互转、任务进度，期望值原样。
+// 回车续行和空项退出、Tab / Shift+Tab 缩进、打「- [ ]」的自动转换、和 Markdown 互转、任务进度、有序列表跟上编号，期望值原样。
 // 跳过的：spansOfALine、dirtyLinesCoverTheEdit、pendingMergesEdits（NoteStyles：正文编辑器一行要哪些样式、要重排哪几行，Windows 在编辑器里）；
 // sampleNoteAndTitlesStillWork 里示例便签那一半（NoteSample），标题和摘要那一半留着。
 using KittyTools.Core.Notes;
@@ -262,6 +262,116 @@ public sealed class NoteTasksTests
         Assert.AreEqual(canonical, NoteTasks.MarkdownFromBody(NoteTasks.BodyFromMarkdown(canonical)));
         Assert.AreEqual(string.Empty, NoteTasks.MarkdownFromBody(string.Empty));
         Assert.AreEqual(string.Empty, NoteTasks.BodyFromMarkdown(string.Empty));
+    }
+
+    // ---- 有序列表跟上编号（mac renumber…，PLAN-v57 R326）----
+
+    /// <summary>把 text 的一段换成 inserted，再套上 Renumber 算出的编号（编号的位置都在改之后的正文里）。</summary>
+    private static string Renumbered(string text, int location, int length, string inserted)
+    {
+        var replacements = NoteTasks.Renumber(text, Range(location, length), inserted);
+        var changed = text.Remove(location, length).Insert(location, inserted);
+        return new NoteTasks.Change(replacements, Range(0)).Apply(changed);
+    }
+
+    [TestMethod]
+    public void RenumberAfterInsertAndDelete()
+    {
+        const string list = "1. a\n2. b\n3. c";
+        // 回车续出一项（NoteTasks.Newline 插的就是「\n2. 」）：后面的往后挪
+        Assert.AreEqual("1. a\n2. \n3. b\n4. c", Renumbered(list, 4, 0, "\n2. "));
+        // 删掉中间一行、删掉开头一行：后面的接上
+        Assert.AreEqual("1. a\n2. c", Renumbered(list, 5, 5, string.Empty));
+        Assert.AreEqual("1. b\n2. c", Renumbered(list, 0, 5, string.Empty));
+        // 把两行并成一行（在「2.」那一行行首退格）
+        Assert.AreEqual("1. a2. b\n2. c", Renumbered(list, 4, 1, string.Empty));
+        // 在一项后面插一个空行：下面那项不变（空行断开，但它前面那项还在）
+        Assert.AreEqual("1. a\n\n2. b\n3. c", Renumbered(list, 4, 0, "\n"));
+        // 空项上回车退出列表（标记换成空）：后面那项回到原来的号
+        Assert.AreEqual("1. a\n\n2. c", Renumbered("1. a\n2. \n3. c", 5, 3, string.Empty));
+        // 位数变了也对：9 → 10、10 → 11
+        Assert.AreEqual("8. a\n9. \n10. b\n11. c", Renumbered("8. a\n9. b\n10. c", 4, 0, "\n9. "));
+    }
+
+    [TestMethod]
+    public void RenumberKeepsWhatWasTyped()
+    {
+        // 手打的序号照用，后面的接着它
+        Assert.AreEqual("1. a\n7. b\n8. c", Renumbered("1. a\n2. b\n3. c", 5, 1, "7"));
+        // 只在内容里打字：不动（编得不连续的列表照旧）
+        Assert.AreEqual("1. ax\n5. b\n9. c", Renumbered("1. a\n5. b\n9. c", 4, 0, "x"));
+        Assert.AreEqual(0, NoteTasks.Renumber("1. a\n5. b", Range(1), string.Empty).Count);
+        // 粘进来的项照用它们自己的号，后面的接着
+        Assert.AreEqual("1. a\n1. x\n2. y\n3. b", Renumbered("1. a\n2. b", 5, 0, "1. x\n2. y\n"));
+    }
+
+    [TestMethod]
+    public void RenumberGroups()
+    {
+        // 子列表各编各的，大项接着大项
+        Assert.AreEqual("1. a\n2. \n  1. x\n  2. y\n3. b", Renumbered("1. a\n  1. x\n  2. y\n2. b", 4, 0, "\n2. "));
+        // Shift+Tab 把子项退成大项：它接着上一项，原来的兄弟成了它的子项、从 1 起，后面的大项往后挪
+        Assert.AreEqual("1. a\n2. x\n  1. y\n3. b", Renumbered("1. a\n  1. x\n  2. y\n2. b", 5, 2, string.Empty));
+        // 空行、段落、无序项断开
+        Assert.AreEqual("1. a\n2. \n\n2. b", Renumbered("1. a\n\n2. b", 4, 0, "\n2. "));
+        Assert.AreEqual("1. a\n2. \n段落\n2. b", Renumbered("1. a\n段落\n2. b", 4, 0, "\n2. "));
+        Assert.AreEqual("1. a\n2. \n- x\n2. b", Renumbered("1. a\n- x\n2. b", 4, 0, "\n2. "));
+        // 续写的段落（缩进更深）不断开
+        Assert.AreEqual("   续\n1. b", Renumbered("1. a\n   续\n2. b", 0, 5, string.Empty));
+        // 「1)」这种也认
+        Assert.AreEqual("1) a\n2) \n3) b", Renumbered("1) a\n2) b", 4, 0, "\n2) "));
+    }
+
+    /// <summary>删掉的子项的编号不漏到别的大项底下；只重编这次碰到的那几层；前导零照原来的位数；Tab 缩进成新子列表的第一项从 1 起。</summary>
+    [TestMethod]
+    public void RenumberOnlyTouchedLevels()
+    {
+        // 删掉「1. a」底下的子项：「2. b」底下故意从 3 起的子列表不动
+        Assert.AreEqual("1. a\n2. b\n   3. p\n   4. q", Renumbered("1. a\n   1. x\n2. b\n   3. p\n   4. q", 5, 8, string.Empty));
+        // 同一个子列表里删掉头一项：后面的照旧从 1 起
+        Assert.AreEqual("1. a\n   1. y", Renumbered("1. a\n   1. x\n   2. y", 5, 8, string.Empty));
+        // 在大项后面回车：没碰过的子列表（5、7）不动
+        Assert.AreEqual("1. a\n2. \n3. b\n   5. x\n   7. y\n4. c", Renumbered("1. a\n2. b\n   5. x\n   7. y\n3. c", 4, 0, "\n2. "));
+        // 删掉一个大项：它底下的子列表接到上一项底下、原样不动
+        Assert.AreEqual("1. a\n   5. x\n   7. y\n2. c", Renumbered("1. a\n2. b\n   5. x\n   7. y\n3. c", 5, 5, string.Empty));
+        // 删掉开头的大项：它底下的子列表不动，下一个大项从 1 起
+        Assert.AreEqual("   1. x\n1. b\n   3. p", Renumbered("1. a\n   1. x\n2. b\n   3. p", 0, 5, string.Empty));
+        // 前导零
+        Assert.AreEqual("01. a\n02. \n03. b\n04. c", Renumbered("01. a\n02. b\n03. c", 5, 0, "\n02. "));
+        Assert.AreEqual("09. a\n10. \n11. b", Renumbered("09. a\n10. b", 5, 0, "\n10. "));
+        Assert.AreEqual("\n02. ", NoteTasks.Newline("01. a", 5)?.Replacements[0].Text);
+        Assert.AreEqual("\n10. ", NoteTasks.Newline("9. a", 4)?.Replacements[0].Text);
+        // Tab：成了新子列表的第一项从 1 起；底下原来的子项接着它
+        Assert.AreEqual("1. a\n  1. b\n2. c", Renumbered("1. a\n2. b\n3. c", 5, 0, "  "));
+        Assert.AreEqual("1. a\n  1. b\n  2. x\n2. c", Renumbered("1. a\n2. b\n  1. x\n3. c", 5, 0, "  "));
+        // 缩进到已有的子列表后面：接着它
+        Assert.AreEqual("1. a\n  1. x\n  2. b\n2. c", Renumbered("1. a\n  1. x\n2. b\n3. c", 12, 0, "  "));
+        // 删掉夹在中间的段落：两组并成一组
+        Assert.AreEqual("1. a\n2. b", Renumbered("1. a\n段\n1. b", 5, 2, string.Empty));
+    }
+
+    [TestMethod]
+    public void RenumberLeavesCodeBlocksAlone()
+    {
+        Assert.AreEqual(0, NoteTasks.Renumber("```\n1. a\n2. b\n```", Range(8), "\n2. ").Count);
+        // 列表紧挨着围栏：也不动（看到的几行里有围栏）
+        Assert.AreEqual(0, NoteTasks.Renumber("1. a\n2. b\n```", Range(4), "\n2. ").Count);
+    }
+
+    /// <summary>Windows 的编号晚一拍才落（RichEdit 正在改字时不能再动它）：中间又打了字，跟着挪；碰到了要换的那几个数字就作废。</summary>
+    [TestMethod]
+    public void PendingNumbersFollowTheNextEdit()
+    {
+        // 「1. a\n2. \n2. b\n3. c」里要把后两个编号换成 3、4，还没落下时在「2. 」后面打了一个 x
+        var numbers = NoteTasks.Renumber("1. a\n2. b\n3. c", Range(4), "\n2. ");
+        CollectionAssert.AreEqual(new[] { Range(9, 1), Range(14, 1) }, numbers.Select(number => number.Range).ToArray());
+        var moved = NoteTasks.Shifted(numbers, Range(8), 1);
+        CollectionAssert.AreEqual(new[] { Range(10, 1), Range(15, 1) }, moved.Select(number => number.Range).ToArray());
+        Assert.AreEqual("1. a\n2. x\n3. b\n4. c", new NoteTasks.Change(moved, Range(0)).Apply("1. a\n2. x\n2. b\n3. c"));
+        // 在它们后面改：不动；碰到其中一个（紧挨着也算）：整份作废，那次改字自己重算
+        CollectionAssert.AreEqual(numbers.ToArray(), NoteTasks.Shifted(numbers, Range(18), 3).ToArray());
+        Assert.AreEqual(0, NoteTasks.Shifted(numbers, Range(9), 1).Count);
+        Assert.AreEqual(0, NoteTasks.Shifted(numbers, Range(12, 4), 0).Count);
     }
 
     // ---- 进度 ----

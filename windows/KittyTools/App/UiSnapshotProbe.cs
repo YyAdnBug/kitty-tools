@@ -259,6 +259,12 @@ internal static partial class UiSnapshotProbe
             NoticeHost.ShowProgress("正在转成 GIF", "42%", 0.42);
             await Task.Delay(900);
             await WindowShot.SaveAsync(NoticeHost.HandleForProbe, Path.Combine(directory, "island-top-progress.png"));
+            // 前导换成符号的那种，再走一格（PLAN-v57）：标题对得上的改成 42%；对不上的不动，图上不该有 99%
+            NoticeHost.ShowProgress("正在上传…", "img.example.com", double.NaN, Glyphs.Up, new NoticeAction("取消", () => { }));
+            NoticeHost.UpdateProgress("正在上传…", "img.example.com · 42%", 0.42);
+            NoticeHost.UpdateProgress("正在压缩…", "99%", 0.99);
+            await Task.Delay(900);
+            await WindowShot.SaveAsync(NoticeHost.HandleForProbe, Path.Combine(directory, "island-top-progress-glyph.png"));
             NoticeHost.HideNow();
             // PLAN-v34：顶部胶囊的活动——录屏计时的胶囊、它的卡片、正在播放的卡片（假数据：只改内存里的开关，不起系统的媒体会话）
             var capsule = (SettingsService.Current.CapsuleRecording, SettingsService.Current.CapsuleNowPlaying);
@@ -294,6 +300,7 @@ internal static partial class UiSnapshotProbe
             NoticeHost.EndActivity("probe-record");
             (SettingsService.Current.CapsuleRecording, SettingsService.Current.CapsuleNowPlaying) = capsule;
             await Task.Delay(300);
+            await SaveShelfAsync(directory);
             SettingsService.Current.NoticePosition = position;
 
             // 2026-12-08：两条控制条的宽跟着内容走、换态时右边线不动；悬停展开的提示压在录音条上面。
@@ -802,7 +809,7 @@ internal static partial class UiSnapshotProbe
             "E7E6 E7E8 E7F4 E7FB E80A E80F E81C E823 E840 E890 E894 E895 E8A5 E8A7 E8AB E8AD E8B7 E8BD E8C1 E8C6 E8C8 E8CB E8CE E8D2 E8D3 E8D7 " +
             "E8E4 E8EF E8FD E921 E924 E92E E943 E946 E962 E968 E97E E993 E995 E9D5 EA39 EA3A EB9F EC54 EC8F EDA2 EF3C F0E2 F463 F714 " +
             // 启动器 Ctrl+K 和色块（PLAN-v49）
-            "E700 E751 E7AC E7FD E8D9 E94E EA86 EC32 ECE4 EA0C";
+            "E700 E751 E7AC E7FD E8D9 E94E EA86 EC32 ECE4 EA0C E7B8";
         var grid = new VariableSizedWrapGrid
         {
             Orientation = Orientation.Horizontal,

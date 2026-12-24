@@ -1,5 +1,5 @@
 // 便签正文编辑器的自检（PLAN-v13 第 4 批「要特别看的」7 条 + 审查方复查 VERIFY 1，Windows 核验时加的）：
-// `--note-editor-probe=<目录>`（只在测试档）开一扇自己的窗口放一个 NoteEditor，用 TOM（SetText / TypeText / SetRange / 改格式）
+// 第 8 条是 PLAN-v57 R326 的有序列表编号。`--note-editor-probe=<目录>`（只在测试档）开一扇自己的窗口放一个 NoteEditor，用 TOM（SetText / TypeText / SetRange / 改格式）
 // 走那几条 RichEdit 的行为，结果写 <目录>\report.md；再按浅色 / 深色 / 增强对比度各出一张正文的图（WindowShot，只抓这扇窗）。
 // 不发按键：Ctrl+B 这类要真按键的那条（第 6 条）留给手测。窗口会拿一下前台（同 --ui-snapshots），跑完就退。
 using System.Runtime.InteropServices.WindowsRuntime;
@@ -238,6 +238,33 @@ internal static class NoteEditorProbe
                 await Shoot(window, Path.Combine(directory, $"editor-{name}.png"));
             }
 
+            // 8. 有序列表跟上编号（PLAN-v57 R326）：自己的命令当场落、RichEdit 改的字晚一拍落，都和那次改字一步撤销；换上去的数字沿用样式
+            const string list = "1. a\n2. b\n3. c";
+            editor.Load(book.Create(now, list));
+            editor.Focus();
+            doc.Selection.SetRange(4, 4);
+            editor.InsertText("\n2. ");
+            await Task.Delay(200);
+            Line($"8 回车续出一项 → {Shown(editor.Body)}（该 1. a⏎2. ⏎3. b⏎4. c）、光标 {doc.Selection.StartPosition}（该 8）；" +
+                 $"换上去的数字和第一个数字同色：{doc.GetRange(9, 10).CharacterFormat.ForegroundColor == doc.GetRange(0, 1).CharacterFormat.ForegroundColor}");
+            editor.Undo();
+            Line($"8 撤一步 → {editor.Body == list}（该 True）");
+            editor.Redo();
+            Line($"8 重做 → {Shown(editor.Body)}（该 1. a⏎2. ⏎3. b⏎4. c）");
+            editor.Load(book.Create(now, list));
+            doc.Selection.SetRange(5, 10);
+            await Task.Delay(100);
+            doc.Selection.SetText(TextSetOptions.None, string.Empty);
+            await Task.Delay(300);
+            Line($"8 选中一整行删掉（RichEdit 自己改的字）→ {Shown(editor.Body)}（该 1. a⏎2. c）、光标 {doc.Selection.StartPosition}（该 5）");
+            editor.Undo();
+            Line($"8 撤一步 → {editor.Body == list}（该 True）");
+            editor.Load(book.Create(now, "8. a\n9. b\n10. c"));
+            doc.Selection.SetRange(4, 4);
+            editor.InsertText("\n9. ");
+            await Task.Delay(200);
+            Line($"8 位数变了 → {Shown(editor.Body)}（该 8. a⏎9. ⏎10. b⏎11. c）、光标 {doc.Selection.StartPosition}（该 8）");
+
             Line($"日志里的 notes.editor-images-misaligned：去看 Log（自检本身没法读）");
         }
         catch (Exception ex)
@@ -249,6 +276,8 @@ internal static class NoteEditorProbe
         window.Close();
         Environment.Exit(0);
     }
+
+    private static string Shown(string text) => text.Replace('\n', '⏎');
 
     private static ScrollViewer? FindScroller(DependencyObject parent)
     {

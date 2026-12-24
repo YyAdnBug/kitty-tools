@@ -256,6 +256,9 @@ public readonly record struct NoteDeckMetrics(double Scale)
 
     /// <summary>标签上的字（最小 10）。</summary>
     public double FontSize => Math.Max(10, Scaled(12));
+
+    /// <summary>「+N」的字：比标签小一号（最小 10）。</summary>
+    public double MoreFontSize => Math.Max(10, FontSize - 1);
 }
 
 // ---- 屏幕 ----

@@ -59,6 +59,8 @@ internal static class LauncherActions
     /// <summary>显示 App 快捷键（插件，PLAN-v32，mac 内置动作 appShortcuts）：启动器收起、前台还回去之后读那个程序的菜单。</summary>
     public const string AppShortcuts = "action:app-shortcuts";
     public const string Home = "action:home";
+    /// <summary>顶部胶囊的文件暂存（PLAN-v57；Shelf 是晾衣绳）。</summary>
+    public const string FileShelf = "action:file-shelf";
     public const string Settings = "action:settings";
     public const string Shortcuts = "action:shortcuts";
     public const string About = "action:about";
@@ -241,6 +243,12 @@ internal static class LauncherActions
             items.Add(Item(new(ScriptGuide, "复制脚本写法说明（给 AI）", "Copy Script Guide AI 脚本写法 提示词", Glyphs.ClipboardHistory, "launcher")));
         }
 
+        // 文件暂存（PLAN-v57 R322）：架子空着时胶囊不挂，从这里也叫得出来。mac 是点刘海叫出的那一张，Windows 没有
+        if (SettingsService.Current is { IslandShelf: true, NoticePosition: "top" })
+        {
+            items.Add(Item(new(FileShelf, "文件暂存", "File Shelf Drop", Glyphs.Shelf, "general")));
+        }
+
         items.Add(Item(new(Home, "打开主界面", "Home Main Window Home Panel All Features 全部功能", FeatureIcons.Home, "general", HotKeyActions.Home)));
         items.Add(Item(new(Settings, "设置", "Settings Preferences", Glyphs.Settings, "general")));
         items.Add(Item(new(Shortcuts, "快捷键速查表", "Keyboard Shortcuts", Glyphs.Keyboard, "shortcut")));
@@ -310,6 +318,7 @@ internal static class LauncherActions
         Record => FeatureIcons.Record,
         RecordPause => Glyphs.Pause,
         Audio => FeatureIcons.RecordAudio,
+        FileShelf => Glyphs.Shelf,
         Shortcuts => Glyphs.Keyboard,
         Home => FeatureIcons.Home,
         NoteCapture => FeatureIcons.NotesCapture,
@@ -416,6 +425,9 @@ internal static class LauncherActions
                 break;
             case Home:
                 HomePanel.ShowAtCursor();
+                break;
+            case FileShelf:
+                StartLater(NoticeHost.OpenShelf);
                 break;
             case NoteCapture:
                 NoteCaptureWindow.Toggle();

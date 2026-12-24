@@ -1363,6 +1363,7 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Save();
             }));
         SetCardEnabled(delayCard, settings.IslandHoverExpands);
+        BuildShelfRow();
     }
 
     /// <summary>通用 › 同步 那一行的行尾（mac SyncSection 的口径）。</summary>

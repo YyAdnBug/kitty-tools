@@ -67,6 +67,8 @@ public sealed class SettingsSyncTests
         "remindersDuringFocus", "remindersDuringCalls",
         // mac 0.12.0 128effc9 录屏叠加摄像头（Prefs.defaults，PLAN-v52）
         "screenRecordCamera", "screenRecordCameraSize",
+        // mac 0.12.0 刘海岛的文件暂存（4476fd27；PLAN-v57）
+        "islandShelf",
     };
 
     /// <summary>mac SettingsSync.localKeys（留在本机）：对照表里不该有。</summary>
@@ -78,6 +80,8 @@ public sealed class SettingsSyncTests
         "statusScreenPresets", "reminders",
         // PLAN-v49：启动器「搜索范围」里另加的文件夹（mac 不注册默认值：路径跟着这台电脑的盘）
         "launcherFileFolders",
+        // PLAN-v57：文件暂存架子上有什么（路径）
+        "islandShelfItems",
         // PLAN-v31：平滑滚动的反向、屏幕边上的滚轮，两个插件添没添加（mac Feature.syncsAddition = false）
         "smoothScrollReverseVertical", "smoothScrollReverseHorizontal", "smoothScrollEdgeLeft", "smoothScrollEdgeRight",
         "smoothScrollEdgeTop", "smoothScrollEdgeBottom", "feature.smoothScroll", "feature.bluetoothSnooze",
@@ -89,7 +93,7 @@ public sealed class SettingsSyncTests
     public void MapCoversRealMacKeysOnly()
     {
         var ids = SettingsSyncMap.Shared.Select(key => key.Id).ToList();
-        Assert.AreEqual(142, ids.Count, "PLAN-v21 AreEqual(142, 1 A、B 组（含 8 个功能开关；R107 起多了 emojiPackDownloads；PLAN-v26 多了 translateSpeechSpeed、clipboardImageRows、clipboardSnippetExpand、截图的六项；PLAN-v29 多了 translateCopyTwice、feature.snippets、screenshotSavesJPEG、screenshotSavesOneX、提示的三项 island…；PLAN-v31 多了 smoothScrollStrength、smoothScrollSpeed、bluetoothSnoozeLidOnly、bluetoothSnoozeReopen；PLAN-v34 多了 islandNowPlaying、islandMediaColor；PLAN-v35 多了 updateEarlyAccess；PLAN-v32 多了 appShortcutsHold、appShortcutsDelay；PLAN-v33 多了访达右键的七个 finderMenu…、finderCompressSkip、finderTrashAfterExtract；PLAN-v39 多了 clipboardStyle；PLAN-v43 多了 screenRecordGIF；PLAN-v45 多了 finderMenuCopyTo、finderMenuTranslateText、finderMenuPin、十个 finderMenuTop…、finderMenuIcons；块 7 复查多了 remindersDuringFocus、remindersDuringCalls、islandHoverExpands、islandHoverDelay；PLAN-v44 块 6 设置窗没加没减；2026-12-20 多了 captureFreezesPointerScreen；PLAN-v48 多了 clipboardListTabs 50 多了 screenshotPicksText、clotheslineReveal、clotheslineRevealDelay 52 多了 screenRecordCameraSize）");
+        Assert.AreEqual(143, ids.Count, "PLAN-v21 §1 A、B 组（含 8 个功能开关；R107 起多了 emojiPackDownloads；PLAN-v26 多了 translateSpeechSpeed、clipboardImageRows、clipboardSnippetExpand、截图的六项；PLAN-v29 多了 translateCopyTwice、feature.snippets、screenshotSavesJPEG、screenshotSavesOneX、提示的三项 island…；PLAN-v31 多了 smoothScrollStrength、smoothScrollSpeed、bluetoothSnoozeLidOnly、bluetoothSnoozeReopen；PLAN-v34 多了 islandNowPlaying、islandMediaColor；PLAN-v35 多了 updateEarlyAccess；PLAN-v32 多了 appShortcutsHold、appShortcutsDelay；PLAN-v33 多了访达右键的七个 finderMenu…、finderCompressSkip、finderTrashAfterExtract；PLAN-v39 多了 clipboardStyle；PLAN-v43 多了 screenRecordGIF；PLAN-v45 多了 finderMenuCopyTo、finderMenuTranslateText、finderMenuPin、十个 finderMenuTop…、finderMenuIcons；块 7 复查多了 remindersDuringFocus、remindersDuringCalls、islandHoverExpands、islandHoverDelay；PLAN-v44 块 6 设置窗没加没减；2026-12-20 多了 captureFreezesPointerScreen；PLAN-v48 多了 clipboardListTabs；PLAN-v50 多了 screenshotPicksText、clotheslineReveal、clotheslineRevealDelay；PLAN-v52 多了 screenRecordCameraSize）；PLAN-v57 多了 islandShelf");
         Assert.AreEqual(26, SettingsSyncMap.WindowsOnly.Count, "C 组（快捷键另算；PLAN-v27 多了 NoticePosition；PLAN-v29 多了主界面的四个（原来五个：HomeIconStyle 块 7 复查 A21 同 mac d59f21eb 去掉了，PLAN-v44 块 6 也删了那一行）；PLAN-v30 多了 ClipboardSnippetExcluded；PLAN-v31 多了 SmoothScrollExcludedApps；PLAN-v34 多了 CapsuleRecording、CapsuleReminder；PLAN-v32 多了 AppShortcutsHoldKey、feature.appShortcuts；PLAN-v44 块 6 没加没减）");
         CollectionAssert.AllItemsAreUnique(ids);
         CollectionAssert.AllItemsAreUnique(SettingsSyncMap.Shared.Select(key => key.Field).ToList());

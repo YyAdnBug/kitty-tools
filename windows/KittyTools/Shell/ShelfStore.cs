@@ -1,0 +1,171 @@
+// 顶部胶囊的文件暂存：架子上有哪些文件、各自在不在（PLAN-v57 R321，mac Shell/Island+Shelf.swift 存取、核对的那一半；规矩在 Core IslandShelf）。
+// - 只记文件在哪（Settings.IslandShelfItems，只在这台电脑），不拷文件。日志只写个数。
+// - 在不在放后台核（没了的拿掉、盘没接上的画淡）：一块盘一组，2 秒没回来当没接上，上一次还没回来就不再起一次——
+//   卡住的网络盘不能卡住界面，也不能每核一次多挂一个线程。mac 是主线程逐个看、写了 ponytail，这里不照抄。
+// - 只在启动、叫出那一排、放进来、点一个、拖完之后核，没有定时器。
+using KittyTools.Core;
+using KittyTools.Infrastructure;
+
+namespace KittyTools;
+
+internal static class ShelfStore
+{
+    private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(2);
+
+    /// <summary>核过的结果（没核过的不在里面：只画通用图标，不去盘上取）。</summary>
+    private static readonly Dictionary<string, ShelfPresence> States = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>核到现在还没回话的盘。</summary>
+    private static readonly HashSet<string> Stuck = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>每次换一份新的、不就地改：设置里存的就是这一份。</summary>
+    private static List<string> _items = new();
+
+    /// <summary>核出来的结果变了（架子上有哪些没变；有哪些变了走 SettingsService.Changed）。</summary>
+    public static event Action? Checked;
+
+    public static IReadOnlyList<string> Items => _items;
+
+    public static ShelfPresence? StateOf(string path) => States.TryGetValue(path, out var state) ? state : null;
+
+    /// <summary>启动时读回来、在后台核一遍（胶囊上写着个数，没了的要减掉）。这里不过 IslandShelf.Key：名字带「~」的会碰盘。</summary>
+    public static void Load()
+    {
+        var stored = (SettingsService.Current.IslandShelfItems ?? new()).Where(path => !string.IsNullOrEmpty(path) && Path.IsPathFullyQualified(path));
+        _items = IslandShelf.Adding(stored, Array.Empty<string>());
+        Refresh();
+    }
+
+    /// <summary>放进来（路径先过 IslandShelf.Key）：新的一批排最前。返回真正新加了几个。</summary>
+    public static int Add(IReadOnlyList<string> files)
+    {
+        var before = new HashSet<string>(_items, StringComparer.OrdinalIgnoreCase);
+        Set(IslandShelf.Adding(files, _items));
+        Refresh();
+        return files.Distinct(StringComparer.OrdinalIgnoreCase).Count(file => !before.Contains(file));
+    }
+
+    public static void Remove(string path)
+        => Set(_items.Where(item => !string.Equals(item, path, StringComparison.OrdinalIgnoreCase)).ToList());
+
+    /// <summary>清空；返回清掉的（撤销用）。</summary>
+    public static List<string> Clear()
+    {
+        var cleared = _items;
+        Set(new());
+        return cleared;
+    }
+
+    /// <summary>撤销清空：清掉的放回去，清空之后新放进来的照旧排在前面。</summary>
+    public static void Restore(List<string> cleared)
+    {
+        Set(IslandShelf.Adding(_items, cleared));
+        Refresh();
+    }
+
+    /// <summary>在后台把架子上的都核一遍。</summary>
+    public static void Refresh() => _ = UsableAsync(_items);
+
+    /// <summary>在后台核这几个：没了的从架子上拿掉、结果记下来。返回现在用得了的，先后照旧。</summary>
+    public static async Task<List<string>> UsableAsync(IReadOnlyList<string> paths)
+    {
+        await Task.WhenAll(paths
+            .GroupBy(path => Path.GetPathRoot(path) ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+            .Select(group => CheckAsync(group.Key, group.ToList())));
+        return paths.Where(path => StateOf(path) == ShelfPresence.Here).ToList();
+    }
+
+    /// <summary>--ui-snapshots 用：只在内存里摆这几个，不写设置、不核；null = 读回真的。</summary>
+    internal static void ShowForProbe(IReadOnlyList<(string Path, ShelfPresence State)>? items)
+    {
+        States.Clear();
+        if (items is null)
+        {
+            Load();
+            return;
+        }
+
+        _items = items.Select(item => item.Path).ToList();
+        foreach (var (path, state) in items)
+        {
+            States[path] = state;
+        }
+    }
+
+    /// <summary>换成这一份并存下来（存设置会当场触发 SettingsService.Changed，胶囊听着它跟上）。</summary>
+    private static void Set(List<string> items)
+    {
+        _items = items;
+        foreach (var path in States.Keys.Except(items, StringComparer.OrdinalIgnoreCase).ToList())
+        {
+            States.Remove(path);
+        }
+
+        SettingsService.Current.IslandShelfItems = items.Count == 0 ? null : items;
+        SettingsService.Save();
+    }
+
+    private static async Task CheckAsync(string root, List<string> paths)
+    {
+        if (Stuck.Contains(root))
+        {
+            Apply(paths, paths.ConvertAll(_ => ShelfPresence.Away));
+            return;
+        }
+
+        var work = Task.Run(() => paths.ConvertAll(IslandShelf.Check));
+        if (await Task.WhenAny(work, Task.Delay(CheckTimeout)) == work)
+        {
+            Apply(paths, await work);
+            return;
+        }
+
+        Log.Info($"shelf.check-stuck count={paths.Count}");
+        Stuck.Add(root);
+        Apply(paths, paths.ConvertAll(_ => ShelfPresence.Away));
+        _ = SettleAsync(root, paths, work);
+    }
+
+    /// <summary>卡住的那块盘终于回话了：照它说的记，以后照常核。</summary>
+    private static async Task SettleAsync(string root, List<string> paths, Task<List<ShelfPresence>> work)
+    {
+        var states = await work;
+        Stuck.Remove(root);
+        Apply(paths, states);
+    }
+
+    private static void Apply(List<string> paths, List<ShelfPresence> states)
+    {
+        var gone = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var changed = false;
+        for (var index = 0; index < paths.Count; index++)
+        {
+            var (path, state) = (paths[index], states[index]);
+            // 核着的这一会儿已经拿掉的不管
+            if (!_items.Contains(path, StringComparer.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (state == ShelfPresence.Gone)
+            {
+                gone.Add(path);
+                continue;
+            }
+
+            changed |= StateOf(path) != state;
+            States[path] = state;
+        }
+
+        if (gone.Count > 0)
+        {
+            Set(_items.Where(path => !gone.Contains(path)).ToList());
+            Log.Info($"shelf.pruned gone={gone.Count} left={_items.Count}");
+        }
+
+        if (changed)
+        {
+            Checked?.Invoke();
+        }
+    }
+}

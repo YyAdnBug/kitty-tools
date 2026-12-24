@@ -12,6 +12,8 @@
 //   点的那一下方框弹一下、完成的对勾画出来（NoteEditor.TaskPop.cs，mac 0.11.0 手感 G3）。
 // - 代码块整块的圆角底、引用左边的竖线、图片的选中圈和改宽度的把手也是叠在正文框上下画的（NoteEditor.Decor.cs）。
 // - 上限：会让正文超过 Note.MaxBodyBytes 的那一次改动退回（响一声），组字期间不判断。
+// - 有序列表跟上编号（NoteTasks.Renumber，PLAN-v57 R326）：改字之前的正文 + 改了哪一段算出后面要换的几个数字，和这次改字同一步撤销。
+//   自己的命令（回车、Tab、粘贴、剪切）当场落；RichEdit 改的字晚一拍（同样式）。组字中、撤销重做、一次改好几段、代码块里不算。
 // ponytail: 每次改字都整篇读一遍字（GetText）再和上一份比出改了哪一段：1 MB 的正文每个字一两毫秒；真卡了改成接 TOM 的改动通知。
 // ponytail: 字号、行高按 0.75 磅 / DIP 换算（XAML 的 FontSize 是 DIP，TOM 的 Size 是磅）；Windows 上核验字号和设置里的一致。
 using KittyTools.Core.Notes;
@@ -101,6 +103,9 @@ internal sealed partial class NoteEditor
     private double _fontSize = 15;
     private bool _markdown = true;
     private NoteSpacing _spacing = NoteSpacing.Standard;
+
+    /// <summary>有序列表要跟着改、还没落下的编号（位置相对现在的 _text）。</summary>
+    private IReadOnlyList<NoteTasks.Replacement> _numbers = Array.Empty<NoteTasks.Replacement>();
 
     public NoteEditor()
     {
@@ -402,6 +407,7 @@ internal sealed partial class NoteEditor
             _text = ReadText();
             _images.Clear();
             _images.AddRange(images);
+            _numbers = Array.Empty<NoteTasks.Replacement>();
             _blocks = NoteMarkdown.CodeBlocks(_text);
             _roles = RolesOf(_blocks);
             _pending.Take();
@@ -531,6 +537,13 @@ internal sealed partial class NoteEditor
             return;
         }
 
+        // 有序列表跟上编号（R326）：晚一拍在 Settle 里落；这次改字单独一步撤销（不和前后连打的字并在一起）
+        _numbers = NumbersAfter(new NoteRange(prefix, removed.Length), inserted);
+        if (_numbers.Count > 0)
+        {
+            _undo.Break();
+        }
+
         // 撤销：打字（连删带打、输入法确认、剪切、拖动）按 NoteUndo 的口径分组；组字时只记这一回第一下之前的样子（中间的拼音不进撤销）
         var before = new NoteUndo<NoteImages.Image>.State(old, previousImages, _lastSelection);
         if (!_composing || _composeStart is null)
@@ -543,6 +556,11 @@ internal sealed partial class NoteEditor
         }
 
         _undo.TypedTo(prefix + inserted.Length);
+        if (_numbers.Count > 0)
+        {
+            _undo.Break();
+        }
+
         _text = now;
         ShiftRoles(prefix, prefix + removed.Length, inserted.Length - removed.Length);
         _pending.Record(new NoteRange(prefix, inserted.Length), inserted.Length - removed.Length);
@@ -605,6 +623,11 @@ internal sealed partial class NoteEditor
                 return;
             }
 
+            if (_numbers.Count > 0)
+            {
+                ApplyNumbers(Selection);
+            }
+
             RestyleEdited();
             SyncMarkers();
             Publish();
@@ -626,6 +649,60 @@ internal sealed partial class NoteEditor
 
         _published = body;
         BodyChanged?.Invoke(id, body);
+    }
+
+    /// <summary>
+    /// 正文里的 range 换成 inserted 之后，有序列表要跟着换的编号（R326；这时 _text 还是改之前的）。组字中、碰到代码块的不算；
+    /// 这次没有、上一次的还没落下：上一次的跟着挪。
+    /// </summary>
+    private IReadOnlyList<NoteTasks.Replacement> NumbersAfter(NoteRange range, string inserted)
+    {
+        var lines = NoteText.LineRange(_text, range);
+        var inCode = _blocks.Any(block => block.Range.Contains(lines.Location) || lines.Contains(block.Range.Location));
+        if (!_composing && !inCode && NoteTasks.Renumber(_text, range, inserted) is { Count: > 0 } numbers)
+        {
+            return numbers;
+        }
+
+        return NoteTasks.Shifted(_numbers, range, inserted.Length);
+    }
+
+    /// <summary>
+    /// 落下算好的编号（R326）：只换那几个数字，不另记撤销（和刚才那次改字是一步）；选区照原样，换了位数的跟着挪。
+    /// 换上去的数字沿用原来那个数字的样式（RichEdit 换字时新字随被换掉的第一个字），那几行不用重排。
+    /// </summary>
+    private void ApplyNumbers(NoteRange selection)
+    {
+        var numbers = _numbers;
+        _numbers = Array.Empty<NoteTasks.Replacement>();
+        var grown = numbers.Sum(number => number.Text.Length - number.Range.Length);
+        // 中间别处又改了（插图之类）、那几处已经不是数字的不落；换长了会超上限的也不落
+        if (numbers.Count == 0 || _readOnly ||
+            numbers.Any(number => number.Range.End > _text.Length ||
+                                  _text.AsSpan(number.Range.Location, number.Range.Length).ContainsAnyExceptInRange('0', '9')) ||
+            (grown > 0 && System.Text.Encoding.UTF8.GetByteCount(Body) + grown > Note.MaxBodyBytes))
+        {
+            return;
+        }
+
+        _applying = true;
+        _box.Document.BatchDisplayUpdates();
+        try
+        {
+            foreach (var number in numbers.Reverse())
+            {
+                _box.Document.GetRange(number.Range.Location, number.Range.End).SetText(TextSetOptions.None, number.Text);
+            }
+        }
+        finally
+        {
+            _box.Document.ApplyDisplayUpdates();
+            _applying = false;
+        }
+
+        _text = ReadText();
+        ShiftRoles(numbers[0].Range.Location, numbers[^1].Range.End, grown);
+        SetSelection(NoteTasks.Mapped(selection, numbers));
     }
 
     private void RemoveForeignObjects(List<int> positions)
@@ -687,6 +764,10 @@ internal sealed partial class NoteEditor
             return;
         }
 
+        // 有序列表跟上编号（R326）：只算一次改一段的（一次改好几段的，格式菜单自己编号）
+        _numbers = change.Replacements.Count == 1
+            ? NumbersAfter(change.Replacements[0].Range with { Location = baseOffset + change.Replacements[0].Range.Location }, change.Replacements[0].Text)
+            : Array.Empty<NoteTasks.Replacement>();
         _undo.Command(Snapshot());
         _applying = true;
         try
@@ -725,7 +806,9 @@ internal sealed partial class NoteEditor
             ? baseOffset + change.Replacements[^1].Range.End + (_text.Length - old.Length)
             : baseOffset;
         _pending.Record(NoteRange.Of(first, Math.Max(last, first)), _text.Length - old.Length);
-        SetSelection(new NoteRange(baseOffset + change.Selection.Location, change.Selection.Length));
+        var selection = new NoteRange(baseOffset + change.Selection.Location, change.Selection.Length);
+        SetSelection(selection);
+        ApplyNumbers(selection);
         Settle();
     }
 

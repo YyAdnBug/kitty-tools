@@ -136,6 +136,8 @@ public static class SettingsSyncMap
         Flag("islandHoverExpands", "IslandHoverExpands");
         keys.Add(new(PrefPrefix + "islandHoverDelay", "IslandHoverDelay", SettingType.Double, true, Same,
             value => double.IsFinite(value.Real) ? SettingValue.Of(Math.Clamp(value.Real, 0.1, 3)) : null));
+        // 文件暂存（PLAN-v57 R322，键照 mac）；架子上有什么（islandShelfItems）只在这台电脑
+        Flag("islandShelf", "IslandShelf");
 
         // 剪贴板
         Number("clipboardHistoryRetentionDays", "ClipboardRetentionDays");

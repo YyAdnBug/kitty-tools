@@ -466,6 +466,8 @@ public static class SettingsIndex
         // 停在胶囊上自动展开、停多久（PLAN-v45 复查 C §7.5，mac islandHoverExpands / islandHoverDelay）：「顶部胶囊」一组最后两行
         Row("general.capsuleHoverExpands", null, "停在胶囊上自动展开", "顶部胶囊,灵动岛,刘海,悬停,停上去,自动展开", "IslandHoverExpands");
         Row("general.capsuleHoverDelay", null, "停多久展开", "顶部胶囊,悬停,自动展开,多久", "IslandHoverDelay");
+        // 文件暂存（PLAN-v57 R322，mac islandShelf；搜索词照 mac，隔空投送换成附近共享）
+        Row("general.capsuleShelf", null, "文件暂存", "顶部胶囊,灵动岛,刘海,暂存,拖文件,文件架,附近共享,共享,临时存放,shelf", "IslandShelf");
         // 权限（PLAN-v44 复查，mac GeneralPermissionsPage）：推进去的子页，Windows 只有麦克风这一行
         Row("general.microphone", "permissions", "麦克风", "权限,授权,隐私");
         Row("general.sync", "sync", "在几台电脑之间同步", "OneDrive,云盘,WebDAV,服务器,多台,几台,另一台,同步文件夹");

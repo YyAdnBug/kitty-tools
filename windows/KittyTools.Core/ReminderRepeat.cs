@@ -96,7 +96,7 @@ public static class ReminderRepeats
         ReminderSchedule.Once => T("响过、点了「知道了」之后从列表里拿掉。"),
         ReminderSchedule.Weekly => T("工作日按周一到周五算，不管调休；要别的日子选「每周」自己勾。"),
         ReminderSchedule.Monthly => T("没有这一天的月份（比如 2 月 30 号），在当月最后一天提醒。"),
-        _ => T("只在勾了的日子、这一段时间里提醒。锁屏、睡眠，或者 5 分钟没碰键盘鼠标，算休息过了，回来重新数。"),
+        _ => T("只在勾了的日子、这一段时间里提醒。离开电脑满 5 分钟（锁屏、睡眠、没碰键盘鼠标都算）算休息过了，回来重新数。"),
     };
 
     /// <summary>每隔一阵的「全天」：从 0:00 到 24:00。</summary>

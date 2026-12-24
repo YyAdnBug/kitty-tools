@@ -99,6 +99,9 @@ internal static class Glyphs
     /// <summary>一块盘（设置「搜索范围」，mac externaldrive.fill；Segoe 的 HardDrive）。</summary>
     public const string Drive = "\uEDA2";
 
+    /// <summary>文件暂存（mac tray；收纳盒，便签那叠的归档菜单也用这个字形）。</summary>
+    public const string Shelf = "\uE7B8";
+
     /// <summary>转成 GIF（mac photo.stack，一叠照片；PLAN-v42 待核字形）。</summary>
     public const string Gif = "\uE8B9";
 

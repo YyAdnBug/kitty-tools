@@ -78,11 +78,8 @@ internal sealed class NotesWindow : Window
 
     /// <summary>系统双击间隔的默认值（ms）。ponytail: 用默认值，不读 GetDoubleClickTime；改过双击速度的人第二下可能落在 500 ms 之外。</summary>
     private const long DoubleClickMs = 500;
-    /// <summary>空状态（REVIEW G10，mac NotesWindowView.empty）：图标 + 标题 + 一行说明 / 键 /「清除搜索」。</summary>
-    private readonly StackPanel _empty;
-    private readonly FontIcon _emptyIcon;
-    private readonly TextBlock _emptyTitle;
-    private readonly StackPanel _emptyDetail;
+    /// <summary>空状态（mac NotesWindowView.empty）：铺满列表 / 墙的位置，里面是什么由 ShowEmpty 换。</summary>
+    private readonly Grid _empty = new() { Visibility = Visibility.Collapsed };
     private NotesScope _scope = NotesScope.All;
     private string? _selection;
     private bool _wallMode;
@@ -150,7 +147,7 @@ internal sealed class NotesWindow : Window
                 new TextBlock
                 {
                     Text = T("全部便签"),
-                    FontSize = 13,
+                    FontSize = Theme.Size.Body,
                     FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                     VerticalAlignment = VerticalAlignment.Center,
                     TextTrimming = TextTrimming.CharacterEllipsis,
@@ -183,7 +180,7 @@ internal sealed class NotesWindow : Window
         _search = new TextBox
         {
             PlaceholderText = T("搜索便签"),
-            FontSize = 13,
+            FontSize = Theme.Size.Body,
             Background = new SolidColorBrush(Colors.Transparent),
             BorderThickness = new Thickness(0),
             Padding = new Thickness(0),
@@ -222,14 +219,14 @@ internal sealed class NotesWindow : Window
         Grid.SetColumn(_search, 1);
         _searchField.Children.Add(_search);
 
-        // 最近删除里有东西时列表 / 墙下面那一行：发丝线 + 「留 30 天后自动删除」11 secondary + 危险色的「清空最近删除…」（高 36）
+        // 最近删除里有东西时列表 / 墙下面那一行：发丝线 + 「留 30 天后自动删除」caption secondary + 危险色的「清空最近删除…」（高 36）
         _trashBar = new Grid { Height = 36, BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Theme.Brush("Kitty.Hairline", Color.FromArgb(20, 0, 0, 0)), Visibility = Visibility.Collapsed };
         _trashBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _trashBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _trashBar.Children.Add(new TextBlock
         {
             Text = T("留 {0} 天后自动删除", NoteBook.TrashDays),
-            FontSize = 11,
+            FontSize = Theme.Size.Caption,
             Foreground = Theme.SecondaryText(),
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -237,7 +234,7 @@ internal sealed class NotesWindow : Window
         var emptyTrash = new Button
         {
             Content = NotesWindowRules.EmptyTrashTitle,
-            FontSize = 12,
+            FontSize = Theme.Size.Caption,
             Padding = new Thickness(8, 2, 8, 3),
             MinHeight = 0,
             VerticalAlignment = VerticalAlignment.Center,
@@ -446,12 +443,12 @@ internal sealed class NotesWindow : Window
             IsFloating = () => _selection is { } id && NoteFloats.IsFloating(id),
         });
         // 最近删除里的编辑卡右下角多「放回」「永久删除…」（mac WallEditor：小号、右边 20、高 28 对着底下那行小字）
-        var restore = new Button { Content = NotesWindowRules.RestoreTitle, FontSize = 12, Padding = new Thickness(8, 2, 8, 3), MinHeight = 0 };
+        var restore = new Button { Content = NotesWindowRules.RestoreTitle, FontSize = Theme.Size.Caption, Padding = new Thickness(8, 2, 8, 3), MinHeight = 0 };
         restore.Click += (_, _) => Run(id => NoteStore.Instance?.Restore(id));
         var erase = new Button
         {
             Content = NotesWindowRules.EraseTitle,
-            FontSize = 12,
+            FontSize = Theme.Size.Caption,
             Padding = new Thickness(8, 2, 8, 3),
             MinHeight = 0,
             Foreground = Theme.Brush("Kitty.Danger", Color.FromArgb(255, 196, 43, 28)),
@@ -482,26 +479,6 @@ internal sealed class NotesWindow : Window
         Canvas.SetZIndex(_editCard, 10);
         _wall.Children.Add(_editCard);
 
-        // 空状态（mac EmptyState，同 Ui/EmptyState：符号 28 tertiary、标题 14 半粗、间距 8，四周 20）：列表时在左栏列表的位置，
-        // 便签墙时在墙的位置（PlaceChrome 搬过去）
-        _emptyIcon = new FontIcon { FontSize = 28, Foreground = Theme.TertiaryText() };
-        _emptyTitle = new TextBlock
-        {
-            FontSize = Theme.FontSize("Kitty.FontSize.RowTitle"),
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            TextAlignment = TextAlignment.Center,
-        };
-        _emptyDetail = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
-        _empty = new StackPanel
-        {
-            Spacing = 8,
-            Padding = new Thickness(20),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Visibility = Visibility.Collapsed,
-            Children = { _emptyIcon, _emptyTitle, _emptyDetail },
-        };
         Grid.SetRow(_list, 1);
         Grid.SetRow(_wall, 1);
         _root.Children.Add(_list);
@@ -543,6 +520,13 @@ internal sealed class NotesWindow : Window
             if (args.WindowActivationState == WindowActivationState.Deactivated)
             {
                 NoteStore.Instance?.Flush();
+            }
+            else if (_accent != Theme.AccentColor)
+            {
+                // 在设置里换了强调色再回到这扇窗：两排分段（选中的是强调色）重画
+                _accent = Theme.AccentColor;
+                BuildScopes();
+                BuildActions();
             }
         };
         Closed += (_, _) =>
@@ -653,6 +637,9 @@ internal sealed class NotesWindow : Window
 
     // ---- 视图、工具栏 ----
 
+    /// <summary>两排分段是按哪个强调色画的（换了、窗口再拿到前面时重画，见 Activated）。</summary>
+    private Color _accent = Theme.AccentColor;
+
     /// <summary>分段「全部 N / 归档 N / 最近删除 N」（0 条不写数，mac scopePicker）。</summary>
     private void BuildScopes()
     {
@@ -661,7 +648,7 @@ internal sealed class NotesWindow : Window
         var titles = scopes.Select(scope =>
         {
             var count = NoteStore.Instance is { } store ? NotesWindowRules.List(store.Book, scope).Count : 0;
-            return count > 0 ? $"{NotesWindowRules.ScopeTitle(scope)} {count}" : NotesWindowRules.ScopeTitle(scope); // 0 条不写数字（同 mac，REVIEW R99）
+            return count > 0 ? $"{NotesWindowRules.SegmentTitle(scope)} {count}" : NotesWindowRules.SegmentTitle(scope); // 0 条不写数字（同 mac，REVIEW R99）
         }).ToArray();
         // 列表时铺满左栏、三段一样宽（系统分段在 VStack 里的样子）；便签墙时按字的宽（mac .fixedSize()）
         _scopes.Children.Add(Segmented(titles, titles, Array.IndexOf(scopes, _scope), index =>
@@ -674,8 +661,8 @@ internal sealed class NotesWindow : Window
     }
 
     /// <summary>
-    /// 系统的分段控件（mac .pickerStyle(.segmented)）：WinUI 没有，一排 ToggleButton 放在浅底圆角槽里；选中的那段是中性的浅色凸起
-    /// （mac 系统分段：浅色外观下一块白、深色下亮一档的灰，带一圈发丝线；不用强调色。ToggleButton 的轻量样式换掉选中态的几个画刷，
+    /// 系统的分段控件（mac .accentSegmented()）：WinUI 没有，一排 ToggleButton 放在浅底圆角槽里；选中的那段是强调色填充 + 强调色上的字
+    /// （macOS 26 起的样子，换强调色跟着变；同设置窗的分段，PLAN-v53。ToggleButton 的轻量样式换掉选中态的几个画刷，
     /// 增强对比度时照旧用系统的）。点已选中的不取消。items 是每一段的内容（字，或者一个符号），names 是读屏名和悬停提示；fill：铺满给的宽、每段一样宽。
     /// </summary>
     private static Border Segmented(IReadOnlyList<object> items, IReadOnlyList<string> names, int selected, Action<int> changed, bool fill = false)
@@ -695,8 +682,8 @@ internal sealed class NotesWindow : Window
                 IsChecked = index == selected,
                 MinWidth = 0,
                 MinHeight = 0,
-                Padding = new Thickness(10, 3, 10, 4),
-                FontSize = 12,
+                Padding = fill ? new Thickness(4, 2, 4, 3) : new Thickness(10, 2, 10, 3),
+                FontSize = Theme.Size.Body,
                 BorderThickness = new Thickness(0),
                 Background = new SolidColorBrush(Colors.Transparent),
                 CornerRadius = Theme.Corner("Kitty.Corner.Control"),
@@ -704,18 +691,13 @@ internal sealed class NotesWindow : Window
             };
             if (!Theme.IsHighContrast)
             {
-                var raised = new SolidColorBrush(Theme.EffectiveTheme == ElementTheme.Dark ? Color.FromArgb(51, 255, 255, 255) : Colors.White);
-                var ink = Theme.PrimaryText();
-                var rim = Theme.Brush("Kitty.Hairline", Color.FromArgb(20, 0, 0, 0));
+                var fillBrush = SettingsWindow.AccentFill();
+                var ink = SettingsWindow.OnAccentInk();
                 foreach (var state in new[] { "Checked", "CheckedPointerOver", "CheckedPressed" })
                 {
-                    button.Resources["ToggleButtonBackground" + state] = raised;
+                    button.Resources["ToggleButtonBackground" + state] = fillBrush;
                     button.Resources["ToggleButtonForeground" + state] = ink;
-                    button.Resources["ToggleButtonBorderBrush" + state] = rim;
                 }
-
-                button.BorderThickness = new Thickness(1);
-                button.BorderBrush = new SolidColorBrush(Colors.Transparent);
             }
 
             Grid.SetColumn(button, index);
@@ -875,63 +857,46 @@ internal sealed class NotesWindow : Window
     }
 
     /// <summary>
-    /// 空状态的字（REVIEW G10，mac NotesWindowView.empty）：搜不到「没有匹配的便签」+「清除搜索」；全部「还没有便签」+ 两个键；
-    /// 归档「归档是空的」+ 一句说明；最近删除「最近删除是空的」+ 留几天。
+    /// 空状态（mac NotesWindowView.empty）：搜不到是放大镜「没有匹配的便签」+「清除搜索」；别的是「这里还没有东西」——探头猫趴在底边（PLAN-v47 §4）：
+    /// 全部「还没有便签」+ 两个键；归档「归档是空的」+ 一句说明；最近删除「最近删除是空的」+ 留几天。
     /// </summary>
     private void ShowEmpty()
     {
-        _emptyDetail.Children.Clear();
-        TextBlock Line(string text) => new()
-        {
-            Text = text,
-            Foreground = Theme.SecondaryText(),
-            TextAlignment = TextAlignment.Center,
-            TextWrapping = TextWrapping.Wrap,
-            MaxWidth = 320,
-            HorizontalAlignment = HorizontalAlignment.Center,
-        };
-
+        _empty.Children.Clear();
         if (Core.Search.Tokens(_search.Text).Length > 0)
         {
-            _emptyIcon.Glyph = Glyphs.Search;
-            _emptyTitle.Text = T("没有匹配的便签");
+            var none = EmptyState.Create(Glyphs.Search, T("没有匹配的便签"), string.Empty);
             var clear = new HyperlinkButton { Content = T("清除搜索"), HorizontalAlignment = HorizontalAlignment.Center, Padding = new Thickness(4, 2, 4, 2) };
             clear.Click += (_, _) => _search.Text = string.Empty;
-            _emptyDetail.Children.Add(clear);
+            none.Children.Add(clear);
+            _empty.Children.Add(none);
             return;
         }
 
-        switch (_scope)
+        if (_scope != NotesScope.All)
         {
-            case NotesScope.All:
-                _emptyIcon.Glyph = "";
-                _emptyTitle.Text = T("还没有便签");
-                // 两行键位：字 secondary + 键帽（mac keyHint）；后一行读现在设的键，没设不写
-                _emptyDetail.Children.Add(KeyHint(T("在这里新建一条"), "Ctrl+N"));
-                if (ShellRuntime.Instance?.HotKeys.ShortcutFor(HotKeyActions.NoteCapture) is { } capture)
-                {
-                    _emptyDetail.Children.Add(KeyHint(T("在任何地方{0}", T("快速记一条")), capture));
-                }
-
-                break;
-            case NotesScope.Archive:
-                _emptyIcon.Glyph = "";
-                _emptyTitle.Text = T("归档是空的");
-                _emptyDetail.Children.Add(Line(T("暂时不看的便签可以归档，要用时再取消归档")));
-                break;
-            default:
-                _emptyIcon.Glyph = Glyphs.Delete;
-                _emptyTitle.Text = T("最近删除是空的");
-                _emptyDetail.Children.Add(Line(T("删掉的便签在这里留 {0} 天", NoteBook.TrashDays)));
-                break;
+            _empty.Children.Add(_scope == NotesScope.Archive
+                ? EmptyState.WithCat(T("归档是空的"), T("暂时不看的便签可以归档，要用时再取消归档"))
+                : EmptyState.WithCat(T("最近删除是空的"), T("删掉的便签在这里留 {0} 天", NoteBook.TrashDays)));
+            return;
         }
+
+        // 两行键位：字 secondary + 键帽（mac keyHint）；后一行读现在设的键，没设不写
+        var hints = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
+        hints.Children.Add(KeyHint(T("在这里新建一条"), "Ctrl+N"));
+        if (ShellRuntime.Instance?.HotKeys.ShortcutFor(HotKeyActions.NoteCapture) is { } capture)
+        {
+            hints.Children.Add(KeyHint(T("在任何地方{0}", T("快速记一条")), capture));
+        }
+
+        _empty.Children.Add(EmptyState.WithCat(T("还没有便签"), hints));
     }
 
     /// <summary>空状态里的一行键位：字 secondary、隔 6 一个键帽（mac keyHint + KeyCombo）。</summary>
     private static FrameworkElement KeyHint(string text, string keys)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
-        row.Children.Add(new TextBlock { Text = text, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
+        row.Children.Add(new TextBlock { Text = text, FontSize = Theme.Size.Body, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
         row.Children.Add(KeyCap.Create(keys));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(row, T("{0}：{1}", text, keys));
         return row;
@@ -1073,8 +1038,8 @@ internal sealed class NotesWindow : Window
     }
 
     /// <summary>
-    /// 列表的一行（mac NoteRow）：12 的纸色圆点对着标题那一行；标题 13 medium 单行，右边固定的带 10 的实心图钉（secondary）+ 相对时间
-    /// 11 tertiary；下面一行预览 12 secondary 单行（没有时「没有更多内容」tertiary），有任务的右边写进度（勾选框 + 「2 / 5」）；上下各 4。
+    /// 列表的一行（mac NoteRow）：12 的纸色圆点对着标题那一行；标题 body medium 单行，右边固定的带 10 的实心图钉（secondary）+ 相对时间
+    /// caption tertiary；下面一行预览 caption secondary 单行（没有时「没有更多内容」tertiary），有任务的右边写进度（勾选框 + 「2 / 5」）；上下各 4。
     /// </summary>
     private FrameworkElement Row(Note note, NoteBook.Summary summary, bool dark)
     {
@@ -1101,7 +1066,7 @@ internal sealed class NotesWindow : Window
         lines.Children.Add(new TextBlock
         {
             Text = summary.Title,
-            FontSize = 13,
+            FontSize = Theme.Size.Body,
             FontWeight = Microsoft.UI.Text.FontWeights.Medium,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
@@ -1115,7 +1080,7 @@ internal sealed class NotesWindow : Window
         meta.Children.Add(new TextBlock
         {
             Text = NotesWindowRules.Ago(note, NoteStore.Now, TimeZoneInfo.Local),
-            FontSize = 11,
+            FontSize = Theme.Size.Caption,
             Foreground = Theme.TertiaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         });
@@ -1124,7 +1089,7 @@ internal sealed class NotesWindow : Window
         var preview = new TextBlock
         {
             Text = summary.Preview.Length > 0 ? summary.Preview : T("没有更多内容"),
-            FontSize = 12,
+            FontSize = Theme.Size.Caption,
             Foreground = summary.Preview.Length > 0 ? Theme.SecondaryText() : Theme.TertiaryText(),
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
@@ -1146,7 +1111,7 @@ internal sealed class NotesWindow : Window
         return grid;
     }
 
-    /// <summary>任务进度（mac NoteProgress）：10 的勾选框（全做完时是打了勾的）+ 「2 / 5」11 等宽数字；读屏读「任务完成 2 项，共 5 项」。</summary>
+    /// <summary>任务进度（mac NoteProgress）：10 的勾选框（全做完时是打了勾的）+ 「2 / 5」caption；读屏读「任务完成 2 项，共 5 项」。</summary>
     internal static FrameworkElement Progress((int Done, int Total) progress, Brush ink)
     {
         var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
@@ -1160,7 +1125,7 @@ internal sealed class NotesWindow : Window
         panel.Children.Add(new TextBlock
         {
             Text = Note.ProgressText(progress),
-            FontSize = 11,
+            FontSize = Theme.Size.Caption,
             Foreground = ink,
             VerticalAlignment = VerticalAlignment.Center,
         });
@@ -1246,6 +1211,15 @@ internal sealed class NotesWindow : Window
     internal bool ProbeWall => _wallMode;
 
     internal void ProbeToggleLayout() => ToggleLayout();
+
+    /// <summary>自检（R327 空状态的猫）：换到这个视图，搜这个词。</summary>
+    internal void ProbeScope(NotesScope scope, string search)
+    {
+        _scope = scope;
+        _search.Text = search;
+        BuildScopes();
+        Populate();
+    }
 
     /// <summary>自检（N3）：勾上这几条（墙上），工具栏换成整批的；null 清掉。</summary>
     internal void ProbeMark(IReadOnlyList<string>? ids)
@@ -1372,7 +1346,7 @@ internal sealed class NotesWindow : Window
         var count = new TextBlock
         {
             Text = T("已选 {0} 条", ids.Count),
-            FontSize = 13,
+            FontSize = Theme.Size.Body,
             FontWeight = Microsoft.UI.Text.FontWeights.Medium,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -1413,7 +1387,7 @@ internal sealed class NotesWindow : Window
             label.Children.Add(new FontIcon { Glyph = glyph, FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
         }
 
-        label.Children.Add(new TextBlock { Text = title, FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
+        label.Children.Add(new TextBlock { Text = title, FontSize = Theme.Size.Body, VerticalAlignment = VerticalAlignment.Center });
         var button = new Button
         {
             Content = label,
@@ -1812,8 +1786,61 @@ internal sealed class NotesWindow : Window
     // 卡片本身的 Rotation 给排法的倾斜和立正用（XAML 的 Rotation 和 Composition 的转动不能用在同一个元素上），两层叠起来。
     // 支点各认各的：刚松手、还在摆的上一张留着它自己 visual 上的支点摆回 0，不会被新拖的那张换掉。系统关了动画效果时不歪。
 
-    /// <summary>卡片的高看的东西：显示的标题、正文、固定（标题让出图钉的位置）、在不在最近删除（那里显示原文）。</summary>
-    private readonly record struct CardKey(string Title, string Body, bool Pinned, bool Deleted);
+    /// <summary>卡片的高看的东西：显示的标题、正文、固定（标题让出图钉的位置）、在不在最近删除（那里显示原文）、顶上那张缩略图多高（0 = 没有）。</summary>
+    private readonly record struct CardKey(string Title, string Body, bool Pinned, bool Deleted, double Thumbnail);
+
+    private CardKey KeyOf(NoteStore store, Note note, NoteBook.Summary summary)
+        => new(summary.Title, note.Body, note.IsPinned, note.DeletedAt is not null, ThumbnailOf(store, note));
+
+    // 问过宽高的（读不出来的也在里面，不反复试；同步把图拿下来了再问一遍，ImagesArrived）、还在读几张
+    private readonly HashSet<Guid> _thumbnailsAsked = new();
+    private int _thumbnailsReading;
+
+    /// <summary>
+    /// 卡片顶上那张缩略图（正文里的第一张图，mac WallThumbnail）多高：宽高读过就按它算；没读过的去读文件头，这一批都读到了重排一遍墙
+    /// （CardKey 变了，那几张自己重建）。文件不在、读不出来的是 0，不放。
+    /// </summary>
+    private double ThumbnailOf(NoteStore store, Note note)
+    {
+        if (store.Images is not { } images || NoteImages.First(note.Body) is not { } image)
+        {
+            return 0;
+        }
+
+        if (images.CachedSize(image.Id) is { } size)
+        {
+            return NoteWall.ThumbnailHeight(size.Width, size.Height);
+        }
+
+        if (_thumbnailsAsked.Add(image.Id))
+        {
+            _ = ReadThumbnailSizeAsync(images, image);
+        }
+
+        return 0;
+    }
+
+    /// <summary>同步把这几张图拿下来了：引用它们的卡片长出缩略图（mac imageArrivals）。</summary>
+    public static void ImagesArrived(IReadOnlySet<Guid> ids)
+    {
+        if (_instance is { } window)
+        {
+            window._thumbnailsAsked.ExceptWith(ids);
+            window.ArrangeWall();
+        }
+    }
+
+    private async Task ReadThumbnailSizeAsync(NoteImageStore images, NoteImages.Image image)
+    {
+        _thumbnailsReading++;
+        // 先让这一遍排完：文件不在时下面当场就读完了，不能排到一半又排一遍
+        await Task.Yield();
+        await images.SizeOfAsync(image);
+        if (--_thumbnailsReading == 0 && ReferenceEquals(_instance, this))
+        {
+            ArrangeWall();
+        }
+    }
 
     /// <summary>墙上建着的一张：外层 holder（摆在墙上、拖动让位时 Composition 挪它）、卡片本身（纸、倾斜、挑中时的描边）、底下那行小字（每次重排换一下时间）。
     /// Offset 是 holder 现在被挪向的位移（拖动让位时不为 0）。</summary>
@@ -1985,7 +2012,7 @@ internal sealed class NotesWindow : Window
         }
 
         var summary = store.Book.SummaryOf(note);
-        var key = new CardKey(summary.Title, note.Body, note.IsPinned, note.DeletedAt is not null);
+        var key = KeyOf(store, note, summary);
         if (_cardHeights.TryGetValue(id, out var cached) && cached.Key == key)
         {
             return cached.Height;
@@ -2041,9 +2068,9 @@ internal sealed class NotesWindow : Window
             if (_wallNotes.TryGetValue(id, out var note))
             {
                 var summary = store.Book.SummaryOf(note);
-                var key = new CardKey(summary.Title, note.Body, note.IsPinned, note.DeletedAt is not null);
+                var key = KeyOf(store, note, summary);
                 // 只量高：标题和正文那一块排一遍就够，不建整张卡片（R108 审查）
-                _cardHeights[id] = (key, MeasureCard(note, summary, dark));
+                _cardHeights[id] = (key, MeasureCard(note, summary, key, dark));
             }
 
             if (clock.ElapsedMilliseconds >= 8)
@@ -2066,7 +2093,14 @@ internal sealed class NotesWindow : Window
         _wallHeaders.Clear();
         foreach (var header in layout.Headers)
         {
-            var label = new TextBlock { Text = header.Title, FontSize = 12, Foreground = Theme.SecondaryText() };
+            var label = new TextBlock
+            {
+                Text = header.Title,
+                FontSize = Theme.Size.Caption,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Foreground = Theme.TertiaryText(),
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(label, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
             Canvas.SetLeft(label, header.Frame.X);
             Canvas.SetTop(label, header.Frame.Y + 4);
             _wallCanvas.Children.Add(label);
@@ -2089,7 +2123,7 @@ internal sealed class NotesWindow : Window
 
             wanted.Add(id);
             var summary = store.Book.SummaryOf(note);
-            var key = new CardKey(summary.Title, note.Body, note.IsPinned, note.DeletedAt is not null);
+            var key = KeyOf(store, note, summary);
             // 按着 / 拖着的那张不重建（R108 审查：拆了它的 holder 指针就丢了，「丢了指针」又会排一遍墙，画布上多出一张孤儿卡片）；松手后再换
             var held = id == _wallPressed || id == _wallDrag?.Id;
             if (!_wallViews.TryGetValue(id, out var view) || (!held && (view.Key != key || view.Color != note.Color || view.Dark != dark)))
@@ -2115,7 +2149,7 @@ internal sealed class NotesWindow : Window
             }
             else
             {
-                view.Footer.Text = FooterText(note, summary);
+                view.Footer.Text = NotesWindowRules.Ago(note, NoteStore.Now, TimeZoneInfo.Local);
             }
 
             var frame = layout.Frames[index];
@@ -2537,7 +2571,7 @@ internal sealed class NotesWindow : Window
         MarkWallFocus(bringIntoView: true);
     }
 
-    /// <summary>挑中的那张描一圈强调色、立正（别的去掉、斜回去），要的话滚进视野；读屏念它的标题。</summary>
+    /// <summary>挑中的那张垫上选中底、立正（别的去掉、斜回去），要的话滚进视野；读屏念它的标题、固定、纸色、进度、时间。</summary>
     private void MarkWallFocus(bool bringIntoView)
     {
         foreach (var (id, view) in _wallViews)
@@ -2564,7 +2598,8 @@ internal sealed class NotesWindow : Window
             Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(_wallScroll)?.RaiseNotificationEvent(
                 Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationKind.ActionCompleted,
                 Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationProcessing.MostRecent,
-                Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(target.Card), "notes-wall-focus");
+                Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(target.Card) + SelectionAnnouncement.Comma + target.Footer.Text,
+                "notes-wall-focus");
         }
     }
 
@@ -2595,11 +2630,6 @@ internal sealed class NotesWindow : Window
         _wallViews.Clear();
     }
 
-    /// <summary>墙上一张卡片底下那行：相对时间（最近删除里是删的时间），有任务的接着写进度。</summary>
-    private static string FooterText(Note note, NoteBook.Summary summary)
-        => NotesWindowRules.Ago(note, NoteStore.Now, TimeZoneInfo.Local) +
-           (summary.Progress is { } progress ? " · " + Note.ProgressText(progress) : string.Empty);
-
     private static Color Shade(NoteShade shade, int paper) => Rgb(NotePaper.Mix(shade.Rgb, paper, shade.Opacity));
 
     /// <summary>
@@ -2613,8 +2643,30 @@ internal sealed class NotesWindow : Window
         var tone = paper.Tone(dark);
         var ink = new SolidColorBrush(Rgb(tone.Ink));
         var secondary = new SolidColorBrush(Rgb(NotePaper.Mix(tone.Ink, tone.Paper, NotePaper.SecondaryOpacity)));
-        var (title, body, metrics) = CardText(note, summary, paper, tone, dark, ink);
+        var (title, body, metrics) = CardText(note, summary, key, paper, tone, dark, ink);
         var stack = new StackPanel { Spacing = NoteWall.TitleGap, Padding = new Thickness(NoteWall.Padding, NoteWall.TopInset, NoteWall.Padding, 0) };
+        if (metrics.ThumbnailHeight > 0 && NoteStore.Instance?.Images is { } images && NoteImages.First(note.Body) is { } image)
+        {
+            // 正文里的第一张图（mac WallThumbnail）：铺满、裁掉多的、居中；解好之前是纸色
+            stack.Children.Add(new Border
+            {
+                Width = NoteWall.TextWidth,
+                Height = metrics.ThumbnailHeight,
+                Margin = new Thickness(0, 0, 0, NoteWall.ThumbnailGap - NoteWall.TitleGap),
+                CornerRadius = Theme.Corner("Kitty.Corner.Control"),
+                Background = new ImageBrush
+                {
+                    ImageSource = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage
+                    {
+                        DecodePixelType = Microsoft.UI.Xaml.Media.Imaging.DecodePixelType.Logical,
+                        DecodePixelWidth = (int)NoteWall.TextWidth,
+                        UriSource = new Uri(images.PathFor(image)),
+                    },
+                    Stretch = Stretch.UniformToFill,
+                },
+            });
+        }
+
         stack.Children.Add(title);
         if (body is not null)
         {
@@ -2627,14 +2679,30 @@ internal sealed class NotesWindow : Window
                 : body);
         }
 
+        // 底下一行：左边相对时间（最近删除里是删的时间），有任务的右边写进度（mac footer）
         var footer = new TextBlock
         {
-            Text = FooterText(note, summary),
-            FontSize = 11,
+            Text = NotesWindowRules.Ago(note, NoteStore.Now, TimeZoneInfo.Local),
+            FontSize = Theme.Size.Caption,
             Foreground = secondary,
-            Margin = new Thickness(NoteWall.Padding, 0, NoteWall.Padding, NoteWall.BottomInset),
-            VerticalAlignment = VerticalAlignment.Bottom,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center,
         };
+        var foot = new Grid
+        {
+            Height = NoteWall.FooterHeight,
+            ColumnSpacing = 6,
+            Margin = new Thickness(NoteWall.Padding, 0, NoteWall.Padding, NoteWall.BottomInset),
+            ColumnDefinitions = { new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }, new ColumnDefinition { Width = GridLength.Auto } },
+            Children = { footer },
+        };
+        if (summary.Progress is { } progress)
+        {
+            var tasks = Progress(progress, secondary);
+            Grid.SetColumn(tasks, 1);
+            foot.Children.Add(tasks);
+        }
+
         var grid = new Grid { Tag = note.Id };
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(NoteWall.StripHeight) });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -2642,8 +2710,8 @@ internal sealed class NotesWindow : Window
         grid.Children.Add(new Border { Background = new SolidColorBrush(Rgb(tone.Strip)) });
         Grid.SetRow(stack, 1);
         grid.Children.Add(stack);
-        Grid.SetRow(footer, 2);
-        grid.Children.Add(footer);
+        Grid.SetRow(foot, 2);
+        grid.Children.Add(foot);
         if (note.IsPinned)
         {
             // 右上角 10 的实心图钉、次要的墨（mac pin.fill）
@@ -2654,7 +2722,7 @@ internal sealed class NotesWindow : Window
                 Foreground = secondary,
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 12, 10, 0),
+                Margin = new Thickness(0, NoteWall.TopInset + 3, NoteWall.Padding, 0),
             };
             Grid.SetRow(pin, 1);
             grid.Children.Add(pin);
@@ -2671,7 +2739,14 @@ internal sealed class NotesWindow : Window
             Translation = new Vector3(0, 0, (float)NoteWall.RestDepth),
             Shadow = new ThemeShadow(),
         };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(card, summary.Title);
+        // 念的一句（方向键挑中时，MarkWallFocus 再接上时间）：标题、已固定、纸色、任务做到哪（mac accessibilityLabel）
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(card, string.Join(SelectionAnnouncement.Comma, new[]
+        {
+            summary.Title,
+            note.IsPinned ? T("已固定") : string.Empty,
+            T(paper.Name),
+            summary.Progress is { } done ? Note.ProgressSpoken(done) : string.Empty,
+        }.Where(part => part.Length > 0)));
         var id = note.Id;
         card.PointerPressed += (_, e) => OnCardPressed(id, card, e);
         card.PointerMoved += (_, e) => OnCardMoved(id, e);
@@ -2710,7 +2785,7 @@ internal sealed class NotesWindow : Window
     /// 建卡片和后台分批量高都从这里来：只量高时不建纸、色条、底下那行和事件（MeasureCard，R108 审查）。
     /// </summary>
     private static (TextBlock Title, StackPanel? Body, NoteWall.CardMetrics Metrics) CardText(
-        Note note, NoteBook.Summary summary, NotePaper paper, NoteTone tone, bool dark, Brush ink)
+        Note note, NoteBook.Summary summary, CardKey key, NotePaper paper, NoteTone tone, bool dark, Brush ink)
     {
         var title = new TextBlock
         {
@@ -2727,15 +2802,15 @@ internal sealed class NotesWindow : Window
         var body = note.DeletedAt is null ? CardBody(note, paper, tone, dark, ink) : DeletedBody(note, ink);
         title.Measure(new Windows.Foundation.Size(title.Width, double.PositiveInfinity));
         body?.Measure(new Windows.Foundation.Size(NoteWall.TextWidth, double.PositiveInfinity));
-        return (title, body, NoteWall.Card(note.IsPinned, title.DesiredSize.Height, body?.DesiredSize.Height ?? 0));
+        return (title, body, NoteWall.Card(note.IsPinned, title.DesiredSize.Height, body?.DesiredSize.Height ?? 0, key.Thumbnail));
     }
 
     /// <summary>只量一张卡片多高（后台分批量往下那些卡片用）。</summary>
-    private static double MeasureCard(Note note, NoteBook.Summary summary, bool dark)
+    private static double MeasureCard(Note note, NoteBook.Summary summary, CardKey key, bool dark)
     {
         var paper = NotePaper.Of(note);
         var tone = paper.Tone(dark);
-        return CardText(note, summary, paper, tone, dark, new SolidColorBrush(Rgb(tone.Ink))).Metrics.Height;
+        return CardText(note, summary, key, paper, tone, dark, new SolidColorBrush(Rgb(tone.Ink))).Metrics.Height;
     }
 
     /// <summary>
@@ -2760,7 +2835,9 @@ internal sealed class NotesWindow : Window
                 text = null;
                 if (code is null)
                 {
-                    code = new TextBlock { FontSize = NoteWall.BodySize, FontFamily = mono, TextWrapping = TextWrapping.Wrap, Foreground = ink };
+                    var size = NoteStyles.CodeSize(NoteWall.BodySize);
+                    code = CardLines(size, ink);
+                    code.FontFamily = mono;
                     panel.Children.Add(new Border { Background = codeFill, Child = code });
                 }
                 else
@@ -2775,7 +2852,7 @@ internal sealed class NotesWindow : Window
             code = null;
             if (text is null)
             {
-                text = new TextBlock { FontSize = NoteWall.BodySize, TextWrapping = TextWrapping.Wrap, Foreground = ink };
+                text = CardLines(NoteWall.BodySize, ink);
                 panel.Children.Add(text);
             }
             else
@@ -2825,13 +2902,23 @@ internal sealed class NotesWindow : Window
         };
     }
 
+    /// <summary>卡片上的一段字：行距是正文编辑器「标准」那一档（同 mac；里面有大一号的标题时那一行自己撑高）。</summary>
+    private static TextBlock CardLines(double size, Brush ink, string text = "") => new()
+    {
+        Text = text,
+        FontSize = size,
+        LineHeight = NoteStyles.LineHeight(size, NoteSpacing.Standard),
+        TextWrapping = TextWrapping.Wrap,
+        Foreground = ink,
+    };
+
     /// <summary>最近删除里的卡片：原文（令牌换成「[图片]」），不加样式。没有字返回 null。</summary>
     private static StackPanel? DeletedBody(Note note, Brush ink)
         => NoteImages.Display(note.Body) is { Length: > 0 } text
             ? new StackPanel
             {
                 Width = NoteWall.TextWidth,
-                Children = { new TextBlock { Text = text, FontSize = NoteWall.BodySize, TextWrapping = TextWrapping.Wrap, Foreground = ink } },
+                Children = { CardLines(NoteWall.BodySize, ink, text) },
             }
             : null;
 

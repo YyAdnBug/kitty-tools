@@ -450,7 +450,7 @@ public sealed class NoteWallTests
     }
 
     /// <summary>卡片的高（mac cardTextAndHeight 的高的那一半，cardTextAndHeight 里缩略图那几条）：只有标题的是最矮的那张，长的到上限、超出的截断；
-    /// 标题最多两行；固定的给图钉让出一截；缩略图按比例、有上限、算进卡片的高。量字的结果直接给数（一行标题 19、一行正文按 17 算）。</summary>
+    /// 标题最多两行；固定的给图钉让出一截；缩略图按比例、有上限、算进卡片的高。量字的结果直接给数（一行标题 TitleLine、一行正文按 17 算）。</summary>
     [TestMethod]
     public void CardHeight()
     {

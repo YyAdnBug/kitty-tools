@@ -320,11 +320,12 @@ internal static class ReminderScreen
         // 进入状态屏没进去：橙字在小字下面、按钮上面（mac note；Windows 进状态屏不要授权，没有 mac 的「去授权」）
         if (content.Note is { } note)
         {
+            var size = Math.Max(13, title * 0.2);
             column.Root.Children.Add(new TextBlock
             {
                 Text = note,
                 Foreground = new SolidColorBrush(Theme.Argb(255, 255, 159, 10)),
-                FontSize = Math.Max(13, title * 0.2),
+                FontSize = size,
                 TextWrapping = TextWrapping.Wrap,
                 TextAlignment = TextAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -344,7 +345,7 @@ internal static class ReminderScreen
             buttons.Children.Add(new TextBlock
             {
                 Text = T("稍后"),
-                FontSize = 14,
+                FontSize = Theme.Size.Title,
                 FontWeight = Microsoft.UI.Text.FontWeights.Medium,
                 Foreground = new SolidColorBrush(StatusScreenView.HudSecondary),
                 VerticalAlignment = VerticalAlignment.Center,
@@ -370,7 +371,7 @@ internal static class ReminderScreen
         var done = new Button
         {
             Content = T("知道了"),
-            FontSize = 14,
+            FontSize = Theme.Size.Title,
             FontWeight = Microsoft.UI.Text.FontWeights.Medium,
             Height = 30,
             MinHeight = 0,
@@ -454,7 +455,7 @@ internal static class ReminderScreen
         var button = new Button
         {
             Content = text,
-            FontSize = 14,
+            FontSize = Theme.Size.Title,
             FontWeight = Microsoft.UI.Text.FontWeights.Medium,
             Height = 30,
             MinHeight = 0,

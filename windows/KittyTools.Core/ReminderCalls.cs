@@ -43,8 +43,9 @@ public static class ReminderCalls
 
     /// <summary>
     /// 这一档怎么算（mac ReminderCenter.focusOutcome），都只管没开「开会、通话时也照常提醒」的：Holds = 到点的先压着（不弹、不响、不升方式、
-    /// 不催）；Silent = 照弹提示、不出声、不升方式、不催；Rests = 间隔类歇着、不攒。canPin：顶部胶囊挂得出来（提示在顶部、胶囊上的提醒开着）——
-    /// light 挂不上时不压着、改成 Silent（mac 刘海岛插件没添加时），间隔类照旧歇着。
+    /// 不催）；Silent = 照弹提示、不出声、不升方式、不催；Rests = 间隔类到了点的先压着、开完补一次（期间照常往下数，不从头来，PLAN-v57 R325，
+    /// mac 06206deb）。canPin：顶部胶囊挂得出来（提示在顶部、胶囊上的提醒开着）——
+    /// light 挂不上时不压着、改成 Silent（mac 刘海岛插件没添加时），间隔类照旧压着（不然每 N 分钟静音弹一次）。
     /// </summary>
     public static (bool Holds, bool Silent, bool Rests) Outcome(string style, bool canPin) => style switch
     {
@@ -53,9 +54,33 @@ public static class ReminderCalls
         _ => (false, false, false),
     };
 
-    /// <summary>到点的这几条里先压着、不弹出的（mac ReminderCheck.heldBack）：没开「开会、通话时也照常提醒」的。</summary>
-    public static List<string> HeldBack(IEnumerable<string> ids, IReadOnlyList<Reminder> list, bool holds)
-        => holds ? ids.Where(id => list.FirstOrDefault(reminder => reminder.Id == id)?.DuringFocus != true).ToList() : new List<string>();
+    /// <summary>
+    /// 到点的这几条里先压着、不弹出的（mac ReminderCheck.heldBack）：没开「开会、通话时也照常提醒」的——一次 / 每周 / 每月看 holds，
+    /// 间隔类看 rests。不在列表里的（刚删掉）按 holds。
+    /// </summary>
+    public static List<string> HeldBack(IEnumerable<string> ids, IReadOnlyList<Reminder> list, bool holds, bool rests)
+        => ids.Where(id => list.FirstOrDefault(reminder => reminder.Id == id) is { } found
+            ? !found.DuringFocus && (found.Schedule.Kind == ReminderSchedule.Interval ? rests : holds)
+            : holds).ToList();
+
+    /// <summary>
+    /// 开完了，压着的哪几条放出来（mac ReminderCheck.released）：HeldBack 不再压着的放出来；其中间隔类此刻出了它的时段的不补响
+    /// （Rested：执行层从现在数、交给下一个时段，同 ReminderCheck.Check）。
+    /// </summary>
+    public static (List<string> Release, List<string> Rested) Released(
+        IReadOnlyList<string> held, IReadOnlyList<Reminder> list, bool holds, bool rests, DateTime nowUtc, TimeZoneInfo zone)
+    {
+        var release = new List<string>();
+        var rested = new List<string>();
+        foreach (var id in held.Except(HeldBack(held, list, holds, rests), StringComparer.Ordinal))
+        {
+            var isOver = list.FirstOrDefault(reminder => reminder.Id == id)?.Schedule is { Kind: ReminderSchedule.Interval } schedule &&
+                         ReminderMath.WindowContaining(schedule, nowUtc, zone) is null;
+            (isOver ? rested : release).Add(id);
+        }
+
+        return (release, rested);
+    }
 
     /// <summary>这几条里照常出声、升方式、催的（mac audible）：Silent 时只有开了「开会、通话时也照常提醒」的。</summary>
     public static List<Reminder> Audible(IEnumerable<Reminder> reminders, bool silent)

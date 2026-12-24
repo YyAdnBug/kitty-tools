@@ -29,6 +29,8 @@ public static partial class L10nTable
         ("Launch", Launch()),
         // PLAN-v50（截图：在图上选字、涂黑、不透明、晾衣绳从哪里叫出来）
         ("Shot", Shot()),
+        // PLAN-v57（顶部胶囊的文件暂存、间隔提醒、便签）
+        ("Island", Island()),
     ];
 
     internal static Dictionary<string, string> Build()

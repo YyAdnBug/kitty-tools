@@ -7,7 +7,8 @@
 // 亚克力在不激活的窗口上一直是纯色兜底（量到的就是 #F9F9F9 / #2C2C2C，一点不透底），换成自己画看不出差别。
 // 透明舞台不挡别处的点击：窗口区域（SetWindowRgn）平时只有卡片那一块，动画那几百毫秒放开成整块舞台。
 // 按钮、进度条都是系统控件（主按钮 AccentButtonStyle）。
-// 报得出百分比的（下载更新、转 GIF、压缩）走 ShowProgress：标题后面一条细进度条，原地改、不重新出场、不播报。
+// 报得出百分比的（下载更新、转 GIF、压缩、上传）走 ShowProgress：标题后面一条细进度条，不重新出场、不播报；之后每走一格用 UpdateProgress：
+// 还露着同一条才改字、进度条和宽度，按钮不重建（「取消」点得中），被别的提示顶掉、被 × 关掉了不再露面（mac Island.progress）。
 // 能交互（PLAN-v8 第 5 批 H9–H14）：鼠标进来算悬停：停住计时、往上长成卡片（第一行 + 最多 4 行详情），
 // 按钮全露出来、加 ×；离开合回一行、接着走剩下的时间（至少 1.5 s）。点卡片本身只执行「打开」类的按钮。
 // 「离开」按屏幕上指针在不在这扇窗口上认（PointerOnWindow）：窗口自己改大小时 XAML 会报假的离开，信了就来回跳（2026-12-08）。
@@ -345,6 +346,9 @@ internal sealed unsafe partial class NoticeHost
     private DispatcherQueueTimer? _cloakFallback;
     private bool _progress;
 
+    /// <summary>前导正在呼吸（ShowProgress 给了符号的那种）：同一条再来时不从头开始。</summary>
+    private bool _breathing;
+
     /// <summary>
     /// 出错的那条要整座抖一下、窗口还隐身着等出场（mac 出错时 shakes += 1）：出场动画和抖是同一个 Translation，一起放会互相顶掉，
     /// 等出场了再抖（Uncloak）；_shakeLater 是底部样式等出场动画走完的那一拍。
@@ -525,6 +529,12 @@ internal sealed unsafe partial class NoticeHost
             HorizontalAlignment = HorizontalAlignment.Left,
             Visibility = Visibility.Collapsed,
         };
+        // 数字等宽：进度每走一格，宽度不跟着抖（mac 进行中的详情是 monospacedDigit）；量宽的那个一起换，不然量窄了
+        foreach (var text in new[] { _detail, _detailFull, _measureText })
+        {
+            Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(text, FontNumeralAlignment.Tabular);
+        }
+
         // 外来提示展开的卡片最下面（mac originRow）：一条左右撑满的发丝线（白 0.14），下面左边「来自「X」」（white 0.45）、
         // 右边「不再接收」（medium、white 0.75，键盘够不着），线和字之间 10、底下留 12。字色在 FillOrigin 里按样式给
         _originRule = new Border { Height = 1 };
@@ -867,7 +877,7 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>正露着的还是标题为 title 的那一条就收起（取消更新、跳过这个版本之后，mac island.dismiss(ifShowing:)）；别的不动。</summary>
     public static void HideIfShowing(string title)
     {
-        if (_current is { _visible: true, _showingPin: false } host && host._title.Text == title)
+        if (_current is { _visible: true, _showingPin: false, _cardId: null } host && host._title.Text == title)
         {
             // 它自己的按钮叫收的：Run 看编号变了就不再收第二次，不然退场动画会被截断
             host._generation++;
@@ -1063,6 +1073,7 @@ internal sealed unsafe partial class NoticeHost
     /// 进行中、报得出百分比（<paramref name="fraction"/> 0–1）：标题后面一条 56 宽的系统进度条，详情照旧写百分比。
     /// 同一个标题再调就原地改（只动进度条和宽度），不重新出场、不播报；一直挂着，60 s 兜底。只在 UI 线程调。
     /// 报不出百分比（mac island.showIfSlow 那种「正在…」）给 double.NaN：进度条来回走（IsIndeterminate）。
+    /// 每走一格别再调它，用 UpdateProgress：它会顶掉别的提示、被 × 关掉了又弹出来，按钮也每次重建。
     /// </summary>
     public static void ShowProgress(string title, string detail, double fraction, params NoticeAction[] actions)
     {
@@ -1072,18 +1083,53 @@ internal sealed unsafe partial class NoticeHost
     }
 
     /// <summary>
+    /// 同上，前导换成 glyph（强调色圆底 + 符号；底部样式没有圆底），一直轻轻呼吸，换成别的一条、收起了才停（mac IslandLeading 进行中的
+    /// .breathe.pulse；系统关了动画效果时不动）。
+    /// </summary>
+    public static void ShowProgress(string title, string detail, double fraction, string glyph, params NoticeAction[] actions)
+    {
+        ApplyPosition();
+        _current ??= new NoticeHost();
+        _current.ShowCore(title, detail, NoticeTone.Normal, fraction, actions, glyph: glyph);
+    }
+
+    /// <summary>
+    /// 进度走了一格（mac Island.progress）：还露着同一个标题、还在进行中才改说明、进度条和宽度，60 s 兜底重新计时；
+    /// 别的情形（被别的提示换掉了、被 × 关掉了、还在排着）什么都不做。不重建按钮、不淡入、不播报、不露面。第一下用 ShowProgress。只在 UI 线程调。
+    /// </summary>
+    public static void UpdateProgress(string title, string detail, double fraction)
+    {
+        if (_current is not { _visible: true, _progress: true } host || host._title.Text != title)
+        {
+            return;
+        }
+
+        host.SetDetail(detail);
+        host.SetFraction(fraction);
+        host.Place(host._hovered, snap: true);
+        // 露着的时候那块屏进了全屏（「全屏时藏起来」开着）：先隐身，出来再露（mac 把岛变透明、计时照走）；不然会在全屏上一直挂到做完
+        host.FollowFullScreen();
+        // 指针在上面时计时本来就停着，离开了从 60 s 走（HoverEnd）
+        if (!host._hovered)
+        {
+            host.StartHideTimer((long)(NoticeRules.ProgressSeconds * 1000));
+        }
+    }
+
+    /// <summary>
     /// 换上这一条；false = 「全屏时藏起来」没出（悬停着排队的算出了）。source：前导画它的图标；outside 的另在卡片最下面写来源、mute 是「不再接收」；
-    /// buttonsOut：按钮一开始就全露着（问「允许 / 不允许」那条；挂着的提醒自己就是）；image：前导换成这张小图（修剪、转 GIF 的结果带封面，PLAN-v43）。
+    /// buttonsOut：按钮一开始就全露着（问「允许 / 不允许」那条；挂着的提醒自己就是）；image：前导换成这张小图（修剪、转 GIF 的结果带封面，PLAN-v43）；
+    /// glyph：前导换成这个符号、一直呼吸（进行中的，ShowProgress）。
     /// </summary>
     private bool ShowCore(
         string title, string detail, NoticeTone tone, double? fraction, NoticeAction[] actions, double? seconds = null, bool outside = false,
-        NoticeSource? source = null, Action? mute = null, bool buttonsOut = false, ImageSource? image = null)
+        NoticeSource? source = null, Action? mute = null, bool buttonsOut = false, ImageSource? image = null, string? glyph = null)
     {
         var quiet = fraction is not null && _progress && _visible && _title.Text == title;
         // H13：鼠标在上面时来的新提示先排着（只留最新一条），离开时原样再出一次；进行中那条的进度和结果原地换。
         if (_hovered && !_progress)
         {
-            _pending = () => ShowCore(title, detail, tone, fraction, actions, seconds, outside, source, mute, buttonsOut, image);
+            _pending = () => ShowCore(title, detail, tone, fraction, actions, seconds, outside, source, mute, buttonsOut, image, glyph);
             return true;
         }
 
@@ -1127,11 +1173,7 @@ internal sealed unsafe partial class NoticeHost
         BuildButtons();
         _stage.RequestedTheme = _top ? ElementTheme.Dark : Theme.EffectiveTheme;
         _title.Text = title;
-        // 收着那一行不折行：说明里的换行换成空格（外来的提示说明带几行，PLAN-v45 R241）；展开的 _detailFull 照旧分行。
-        // 放不下时 ApplyLayout 从 _detailLine 中间截
-        _detailLine = detail.ReplaceLineEndings(" ");
-        _detail.Text = _detailLine;
-        _detailFull.Text = detail;
+        SetDetail(detail);
         FillOrigin();
         var secondary = DetailBrush;
         _detail.Foreground = secondary;
@@ -1139,17 +1181,7 @@ internal sealed unsafe partial class NoticeHost
         _progressBar.Visibility = _progress ? Visibility.Visible : Visibility.Collapsed;
         if (fraction is { } value)
         {
-            // 只在变了时改：IsIndeterminate 反复置同一个值会让动画重来
-            var unknown = double.IsNaN(value);
-            if (_progressBar.IsIndeterminate != unknown)
-            {
-                _progressBar.IsIndeterminate = unknown;
-            }
-
-            if (!unknown)
-            {
-                _progressBar.Value = Math.Clamp(value, 0, 1);
-            }
+            SetFraction(value);
         }
 
         ApplyTone(tone);
@@ -1161,7 +1193,12 @@ internal sealed unsafe partial class NoticeHost
         {
             SetThumbnailLeading(image);
         }
+        else if (glyph is not null)
+        {
+            SetLeading(glyph, Theme.AccentColor, Theme.OnAccentColor, PlateGlyphSize);
+        }
 
+        Breathe(glyph is not null);
         if (_showingPin)
         {
             // 挂着的提醒：闹钟（mac alarm.fill），弹出来、换了内容、每次催促时晃两下（PLAN-v45 R244，mac 7ec614cc 手感 G4；
@@ -1235,6 +1272,45 @@ internal sealed unsafe partial class NoticeHost
         return true;
     }
 
+    /// <summary>
+    /// 说明。收着那一行不折行：换行换成空格（外来的提示说明带几行，PLAN-v45 R241）；展开的 _detailFull 照旧分行。
+    /// 放不下时 ApplyLayout 从 _detailLine 中间截。
+    /// </summary>
+    private void SetDetail(string detail)
+    {
+        _detailLine = detail.ReplaceLineEndings(" ");
+        _detail.Text = _detailLine;
+        _detailFull.Text = detail;
+    }
+
+    /// <summary>进度条走到哪（0–1；NaN = 报不出，来回走）。</summary>
+    private void SetFraction(double value)
+    {
+        // 只在变了时改：IsIndeterminate 反复置同一个值会让动画重来
+        var unknown = double.IsNaN(value);
+        if (_progressBar.IsIndeterminate != unknown)
+        {
+            _progressBar.IsIndeterminate = unknown;
+        }
+
+        if (!unknown)
+        {
+            _progressBar.Value = Math.Clamp(value, 0, 1);
+        }
+    }
+
+    /// <summary>前导呼吸 / 停（和录制条的红点同一套：只淡，不像 mac 那样还跟着缩放）。</summary>
+    private void Breathe(bool on)
+    {
+        if (_breathing == on)
+        {
+            return;
+        }
+
+        _breathing = on;
+        HudParts.Breathe(_plate, on);
+    }
+
     private void StartHideTimer(long milliseconds)
     {
         _hideTimer.Stop();
@@ -1258,19 +1334,27 @@ internal sealed unsafe partial class NoticeHost
     /// 展开成卡片是 20。收着的活动胶囊矮一点（CollapsedHeight 32），正在播放的卡片高一点（ExpandedMaxHeight），PLAN-v34。
     /// 卡片露着时从原来的大小过渡过去（curve；系统关了动画效果时直接到位），内容跟着卡片的左上角滑；舞台只在没露着或换了屏时挪。
     /// curve 不给 = 照 mac IslandView.curve：展开成卡片 bloom、一行 / 胶囊 grow（PLAN-v45 复查 A6）；缩回 retract、鼓开 pop 由调用方点名。
+    /// snap：进度走了一格（UpdateProgress），宽度直接到位、不走弹簧（mac 平时只是数字在变，不动画）。
     /// </summary>
-    private void Place(bool expanded, bool atCursor = false, MotionCurve? curve = null)
+    private void Place(bool expanded, bool atCursor = false, MotionCurve? curve = null, bool snap = false)
     {
         // 量自然大小：先去掉上一次定的大小和位置（DesiredSize 里带着 Margin）
         _content.Width = double.NaN;
         _content.Height = double.NaN;
         _content.Margin = default;
-        // 量之前先排一遍版：刚建的按钮、刚露出来的东西这时才套上模板，不然量窄了——第一条提示收着时按钮被裁掉（逐帧录到的）
-        ApplyLayout(expanded: false);
-        _content.UpdateLayout();
-        _content.Measure(new Windows.Foundation.Size(MaxCardWidth, double.PositiveInfinity));
-        // 最窄：活动的矮胶囊是它的高；顶部提示 120（mac 胶囊 max(120, 内容)）
-        var width = Math.Clamp(_content.DesiredSize.Width, _top && !_wings ? IslandMinWidth : CollapsedHeight, MaxCardWidth);
+        // 进度走了一格、指针正在上面（多半要点「取消」）：不先按收着的样子量——那一下展开时的按钮收起又露出来，按到一半的点击就丢了。
+        // 卡片从现在的宽往上长，不缩
+        var width = _cardRect.Width;
+        if (!snap || !expanded)
+        {
+            // 量之前先排一遍版：刚建的按钮、刚露出来的东西这时才套上模板，不然量窄了——第一条提示收着时按钮被裁掉（逐帧录到的）
+            ApplyLayout(expanded: false);
+            _content.UpdateLayout();
+            _content.Measure(new Windows.Foundation.Size(MaxCardWidth, double.PositiveInfinity));
+            // 最窄：活动的矮胶囊是它的高；顶部提示 120（mac 胶囊 max(120, 内容)）
+            width = Math.Clamp(_content.DesiredSize.Width, _top && !_wings ? IslandMinWidth : CollapsedHeight, MaxCardWidth);
+        }
+
         var height = CollapsedHeight;
         if (!expanded && _wings && _peeking)
         {
@@ -1298,7 +1382,15 @@ internal sealed unsafe partial class NoticeHost
         var moved = position.X != stage.X || position.Y != stage.Y || size.Width != stage.Width || size.Height != stage.Height;
         if (moved)
         {
-            _window.AppWindow.MoveAndResize(new RectInt32(stage.X, stage.Y, stage.Width, stage.Height));
+            var target = new RectInt32(stage.X, stage.Y, stage.Width, stage.Height);
+            _window.AppWindow.MoveAndResize(target);
+            // 挪到缩放不同的屏上，第一次会碰上 WM_DPICHANGED，大小被按两块屏的缩放比改掉；这时已经在这块屏上了，
+            // 再摆一次不再变（同 ClotheslineCard.PlaceAgain，PLAN-v57 R324：挂着的提醒换屏后错位）
+            (position, size) = (_window.AppWindow.Position, _window.AppWindow.Size);
+            if (position.X != stage.X || position.Y != stage.Y || size.Width != stage.Width || size.Height != stage.Height)
+            {
+                _window.AppWindow.MoveAndResize(target);
+            }
         }
 
         var old = _cardRect;
@@ -1307,13 +1399,20 @@ internal sealed unsafe partial class NoticeHost
         _content.Margin = new Thickness(_cardRect.X, _cardRect.Y, 0, 0);
         _content.Width = width;
         _content.Height = height;
+        if (snap && !moved && _cardRect.Equals(old))
+        {
+            // 大小没变：正放着的出场、展开、合回接着走，点击范围也不用重设
+            return;
+        }
+
         // 收着是两头半圆（高的一半；停在活动胶囊上鼓开时高了 5，照样两头半圆）
         var radius = _capsule ? (expanded ? IslandCardRadius : height / 2) : CardRadius;
         // 形体的弹簧（mac 12-09 拆开）：大面 bloom、一行 grow；关了动画效果、没露着、换了屏直接到位
         SpringSpec? wanted = curve is { } named
             ? MotionCurves.Effective(named, Motion.Reduced)
             : Motion.Reduced ? null : expanded ? IslandBloom : IslandGrow;
-        var spring = _onScreen && !moved && old.Width > 0 ? wanted : null;
+        // snap 时别的动画还没走完就沿弹簧接过去：直接到位会跳一下，点击范围也收早了（底部样式还在升上来，会被裁掉一截）
+        var spring = _onScreen && !moved && old.Width > 0 && (!snap || _settle.IsRunning) ? wanted : null;
         Morph(_cardRect, radius, spring);
         SlideContent(old.X - _cardRect.X, old.Y - _cardRect.Y, spring);
         // 阴影：顶部胶囊开着（提示那一行、卡片）时有，活动收着的那颗胶囊没有（mac 只在岛开着时有，耳朵不算）。
@@ -1322,6 +1421,11 @@ internal sealed unsafe partial class NoticeHost
         if (spring is { } motion)
         {
             Settle(motion.Duration);
+        }
+        else if (moved && _onScreen)
+        {
+            // 露着换了屏：RasterizationScale 要等 XAML 收到新的缩放才变，这会儿按旧缩放算点击范围会裁歪（R324），晚一点再收
+            Settle(0.1);
         }
         else
         {
@@ -1797,6 +1901,12 @@ internal sealed unsafe partial class NoticeHost
 
     private void HoverEnd()
     {
+        // 文件暂存正接着文件、菜单开着、正往外拖：不按指针算离开（PLAN-v57 R321）
+        if (_shelfHeld)
+        {
+            return;
+        }
+
         _hovered = false;
         // 鼠标在上面时排着的那条：现在原样换上（「全屏时藏起来」没换上的，手上这条照常合上、接着走时间）
         if (_pending is { } pending)
@@ -2154,6 +2264,7 @@ internal sealed unsafe partial class NoticeHost
     {
         _hideTimer.Stop();
         _follow.Stop();
+        ForgetShelf();
         // 顶部胶囊上还有活动（PLAN-v34）：不收窗口，原地换回胶囊
         if (FallBackToWings())
         {
@@ -2213,9 +2324,12 @@ internal sealed unsafe partial class NoticeHost
     private void HideWindow()
     {
         _exitTimer.Stop();
+        // 走完退场才停呼吸：一开始就停，前导会先亮一下再淡掉
+        Breathe(false);
         _window.AppWindow.Hide();
         CompositionTarget.Rendering -= OnRenderingWhileCloaked;
         _cloakFallback?.Stop();
+        _fullScreenHidden = false;
         if (_cloaked)
         {
             SetCloaked(false);
