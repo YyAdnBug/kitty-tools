@@ -1363,7 +1363,8 @@ internal sealed class NoteDeckPreviewWindow : Window
             frame.Height = Math.Max((int)Math.Ceiling(_paper.DesiredSize.Height * frame.Width / NoteDeckLayout.PreviewWidth), 1);
         }
 
-        AppWindow.MoveAndResize(frame);
+        // 排出来的是客户区的大小，系统的边另外加：不加的话纸窄一圈、矮一截，第二行摘要只剩上半截
+        AppWindow.MoveAndResize(HudFrame.WithFrame(this, frame));
         if (!_shown)
         {
             _shown = true;
