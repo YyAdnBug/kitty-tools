@@ -375,10 +375,13 @@ CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO
   挂载表在 Spotlight 的队列上读；结果过滤按落在哪个范围里、取最深的那个（`isExcluded(_:home:folders:)`）：主目录照旧（~/Library 那条只管主目录），
   另加的文件夹里只滤 `excludedFolders`。搜不到时那一行的副标题改成「搜的是主目录和设置里另加的文件夹，不含 build、dist 这类目录」。
   加文件夹的那一刻在主线程外读一下它（`PathBrowser.read`），外接盘上的让系统这时候问「可移除的宗卷」（Info.plist 补了
-  `NSRemovableVolumesUsageDescription`）——推测 Spotlight 同桌面 / 文稿那样按这项授权静默滤掉结果；打开面板选中的那一下系统可能已经算用户同意、
-  不再问，重新打开 App 后还搜不搜得到要真盘验（HANDTEST「启动器文件搜索的搜索范围」第 5 条），搜不到再加一行「允许访问」读盘根。
+  `NSRemovableVolumesUsageDescription`）。macOS 27.3 真盘实测（2026-12-24）：Spotlight 不按这项授权滤结果，没授权的程序也查得到，重新打开
+  App 后照样搜得到。15 上可能会滤（桌面 / 文稿那几项 2026-09-26 实测会），没机器验；有人报搜不到再加一行「允许访问」读盘根。
+  **Spotlight 的一个范围只管它那块盘**（同日实测：查「/」「/Volumes」，外接盘上的一个都不出）：名单里的「/Volumes」查之前换成眼下插着的
+  每块盘（`FileSearch.expandVolumes`；磁盘映像、备份盘、网络盘也算在内），「/」不算盖住了盘、两个都加时都查。已经在搜的文件夹又加一遍，
+  它自己照旧是结果（范围自己不算在它里面，但算在外面那个范围里）。
   不做「包含所有外接盘」开关：要自己筛掉系统盘、安装用的磁盘映像、时间机器备份盘、网络盘，插新盘时弹的授权框也不是用户这一刻点出来的；
-  把盘的根加进列表就是整块盘。对标：Alfred 的文件搜索范围列表（默认应用程序和主目录，外接盘单独加、要 Spotlight 建了索引）、Raycast 的
+  把盘的根加进列表就是整块盘，加「/Volumes」就是插着的每一块。对标：Alfred 的文件搜索范围列表（默认应用程序和主目录，外接盘单独加、要 Spotlight 建了索引）、Raycast 的
   Search Scopes（自建索引，另有「索引网络盘和可移除盘」开关）。`NSMetadataQueryLocalComputerScope` 会把整个系统盘带进来，不用。
   评估、对标出处在共享笔记 `issue-107-file-scope.md`。
 - **查询不在主线程（2026-11-24，用户反馈打「.xl」、删「sx」都卡）**：原来 `NSMetadataQuery` 在主线程起、每到一批进度在主线程把全部结果读一遍（读一条的路径是一次进程间调用，13–110 µs）、再全部做成行排序。改成查询、读结果都在 `FileSearch` 里 `Spotlight` 自己的串行队列上（mac-native §3），读完先在队列上挑一遍（`FileSearch.shortlist`：按匹配分 → 时间 → 深浅取前 50 条，再带上使用记录里的文件——没用过的加成是 0，排不过这 50 条，结果和全部交给主线程排一样，单测 `shortlistKeepsRanking`），和上一批一样的不再交；`isTooShort` 只数字母和数字（「.x」和「x」一样宽：本机 6177 条）。量法：`PolishProbeTests` 的 `launcherFiles`（`_POLISH_ONLY=files`，-O、屏外、真查本机 Spotlight，宿主 Dev 版的授权；逐字打再逐字删，每字等 1.5 s，另按 0.1 s 一字连打；`_LOOP=files-type` 给 sample）。每个字之后（等 1.5 s）主线程最长一下，改前 → 改后：「open .xlsx」逐字 690 → 37 ms（690 是打到「.x」时，现在不查）；「␣.xlsx」169 → 32 ms；「␣report」418 → 24 ms（「␣rep」3182 条那一下 456 → 13 ms）；0.1 s 一字连打，整段最长一下「␣.xlsx」335 → 38 ms、「open .xlsx」358 → 44 ms。剩下的 25–45 ms 是结果换上时 SwiftUI 第一次排出 50 行和改高度的动画（sample 里已经没有文件搜索自己的代码）；不带前缀的普通搜索每个字同步 24–31 ms，同「美化与提速」。评审补的：过期查询那批读到一半就停（每 256 条看一次是不是最新），不拖住排在后面的新查询；同一次查询各批之间按路径记住名字和拼音；观察者再排一次队，不靠「通知不会在锁里同步发」。

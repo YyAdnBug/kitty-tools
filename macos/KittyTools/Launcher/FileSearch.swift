@@ -102,13 +102,14 @@ final class FileSearch {
   }
 
   /// 不在搜索范围里的（主目录和另加的文件夹 folders 以外）、~/Library 里的（iCloud 云盘、第三方云盘除外）、路径上有
-  /// `excludedFolders` 的都不要。落在哪个范围里按最深的那个算：另加的文件夹在 ~/Library 里也照搜，它里面只滤 `excludedFolders`
+  /// `excludedFolders` 的都不要。落在哪个范围里按最深的那个算：另加的文件夹在 ~/Library 里也照搜，它里面只滤 `excludedFolders`。
+  /// 范围自己不算在它里面：只在别的范围里时才是结果（主目录里的文件夹又加一遍，它自己照旧搜得到）
   nonisolated static func isExcluded(
     _ path: String, home: String = NSHomeDirectory(), folders: [String] = []
   ) -> Bool {
     guard
-      let root = ([home] + folders).filter({ contains($0, path) }).max(by: { $0.count < $1.count }),
-      root != path
+      let root = ([home] + folders).filter({ $0 != path && contains($0, path) })
+        .max(by: { $0.count < $1.count })
     else { return true }
     let components = path.dropFirst(root == "/" ? 1 : root.count + 1).split(separator: "/")
     if root == home, components.first == "Library",
@@ -130,14 +131,28 @@ final class FileSearch {
   }
 
   /// 查询的范围：主目录，加上另加的文件夹里眼下连着的（/Volumes 下那块盘没挂着的跳过），已经在别的范围里的不重复加。
-  /// 至少有主目录：空数组是不限范围
+  /// 至少有主目录：空数组是不限范围。Spotlight 的一个范围只管它那块盘（实测「/」「/Volumes」都搜不到外接盘上的）：
+  /// /Volumes 换成插着的每块盘，「/」也不算盖住了盘
   nonisolated static func scopes(home: String, folders: [String], mounted: Set<String>) -> [String]
   {
-    folders.reduce(into: [home]) { scopes, folder in
-      guard isConnected(folder, mounted: mounted), !scopes.contains(where: { contains($0, folder) })
+    expandVolumes(folders, mounted: mounted).reduce(into: [home]) { scopes, folder in
+      let covers = { (outer: String, inner: String) in
+        contains(outer, inner) && !(outer == "/" && inner.hasPrefix("/Volumes/"))
+      }
+      guard isConnected(folder, mounted: mounted), !scopes.contains(where: { covers($0, folder) })
       else { return }
-      scopes.removeAll { contains(folder, $0) }
+      scopes.removeAll { covers(folder, $0) }
       scopes.append(folder)
+    }
+  }
+
+  /// 「/Volumes」换成眼下插着的每块盘（/Volumes/.timemachine 里系统自己挂的不算），别的照旧。
+  /// ponytail: 磁盘映像、备份盘、网络盘也算在内，不想要的就别加 /Volumes、一块块加
+  nonisolated static func expandVolumes(_ folders: [String], mounted: Set<String>) -> [String] {
+    folders.flatMap { folder in
+      folder == "/Volumes"
+        ? mounted.filter { $0.hasPrefix("/Volumes/") && !$0.hasPrefix("/Volumes/.") }.sorted()
+        : [folder]
     }
   }
 
