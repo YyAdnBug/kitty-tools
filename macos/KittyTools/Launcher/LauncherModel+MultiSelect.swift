@@ -1,6 +1,7 @@
 // 启动器的多选（2026-11-24 拍板 3A：同一次搜索要打开好几个文件）。只有文件、文件夹的行能勾（isPathRow）。
 // 键位和剪贴板面板一样：⇧↑ ⇧↓ 从锚点扩选、⌘ 点按加减、⇧ 点按选一段，不按 ⇧ 地移动取消；↩ 按勾的先后一起打开
 // （find 模式一起在访达中选中），⌘↩ 反过来；⌘C 复制路径、⇧⌘C 拷贝文件；⌘K 勾着时只给批量动作；Esc 先取消多选；
+// 拖一行出去（issue #114）：拖的是勾着的之一就全部一起拖。
 // 结果换了，看不见的勾去掉（results 的 didSet）。执行完照常收起，回到原来的搜索按拍板 1A（didHide 看 lastRun）。
 
 import AppKit
@@ -102,6 +103,20 @@ extension LauncherModel {
     Paster.write(files: items.map { URL(filePath: $0.target) })
     close()
     island?.show("已拷贝 \(items.count) 个文件")
+  }
+
+  /// 拖一行出去要拖的那几个（issue #114，LauncherPanelView 起会话）：拖的是勾着的之一就是全部勾着的（按勾的先后），否则只这一个；
+  /// 和「拷贝文件」能用的行一样（isPathRow），App、宗卷这些拖不出去。不改选中和勾
+  func dragged(from item: LauncherItem) -> [LauncherItem] {
+    guard isPathRow(item) else { return [] }
+    return checked.contains(item.id) ? checkedItems : [item]
+  }
+
+  /// 放成了（对方收了）：同「拷贝文件」收起，文件搜索和路径模式里搜索词留着（拍板 1A），不记使用；没放成的什么都不做
+  func didDrop(_ item: LauncherItem) {
+    Log.launcher.info("拖出去放下了 \(dragged(from: item).count) 个文件")
+    lastRun = item
+    close()
   }
 
   /// 勾着的一起移到废纸篓（能放回、不二次确认，同单个）：一个岛、一个「撤销」全部放回；挪不了的说一声，挪成了的照样留在废纸篓

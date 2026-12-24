@@ -6,6 +6,7 @@
 // 选中的内置动作右侧多一组全局快捷键键帽（N10）；按住修饰键时选中行的副标题换成替代动作，按住 ⌘ 150 ms 后类型依次
 // 换成 ⌘1–9 键帽（从第一条看得见的行起编，第五轮体检 U9）；系统命令上了膛（清倒废纸篓、全部退出、强制退出的第一下）时
 // 选中行副标题换成 systemRed 的「再按 ↩ …」。
+// 文件、文件夹的行能拖到别的 App（issue #114，RowPress + ClipDrag，勾着的一起拖）。
 // 行上右键是和 ⌘K 同一份动作（ActionContextMenu，体检 C8），VoiceOver 另有主动作、⌘↩、复制、收藏、移除几个动作。
 // 底栏 36（N8，对标 Raycast）：左边选中项的种类（16 pt 家族色块 + 种类名；收藏、移除常用时换成就地提示，移除带
 // 「撤销 ⌘Z」），右边「主动作 ↩」（品牌粉实心键帽）·「操作 ⌘K」，都能点；⌘K 动作菜单（共用 ActionMenu）锚在右下，
@@ -32,6 +33,8 @@ struct LauncherPanelView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   /// 按住 ⌘ 超过 150 ms：类型标签换成键帽
   @State private var showsShortcuts = false
+  /// 拖一行出去时 +1：各行去掉悬停底（见 LauncherRow.hoverReset）
+  @State private var hoverReset = 0
   /// 最近一次显示键帽时从第几行起编（U9）：只在键帽显示着时跟上 model.shortcutBase，松开 ⌘ 时不清——键帽照这个编号
   /// 淡出，不先跳回 ⌘(index+1)、淡出的错开也按它算
   @State private var shortcutBase = 0
@@ -256,25 +259,44 @@ struct LauncherPanelView: View {
           if let group = groups.first(where: { $0.row == index }) {
             groupHeader(group)
           }
-          Button {
-            model.click(item)
-          } label: {
-            let isSelected = index == model.selection
-            LauncherRow(
-              item: item, number: index - base,
-              showsShortcut: showsShortcuts && (0..<9).contains(index - base),
-              isSelected: isSelected, isArmed: model.isArmed(item),
-              alternate: isSelected ? model.alternateSubtitle(for: item) : nil,
-              hotKey: isSelected ? item.hotKeyAction.flatMap(model.boundHotKey)?.display : nil,
-              check: checked.isEmpty
-                ? nil
-                : !model.isCheckable(item)
-                  ? .blank : checked.contains(item.id) ? .checked : .unchecked
-            )
-            .frame(height: rowHeight(item))
-            .contentShape(.rect)
+          let isSelected = index == model.selection
+          let row = LauncherRow(
+            item: item, number: index - base,
+            showsShortcut: showsShortcuts && (0..<9).contains(index - base),
+            isSelected: isSelected, isArmed: model.isArmed(item),
+            alternate: isSelected ? model.alternateSubtitle(for: item) : nil,
+            hotKey: isSelected ? item.hotKeyAction.flatMap(model.boundHotKey)?.display : nil,
+            check: checked.isEmpty
+              ? nil
+              : !model.isCheckable(item)
+                ? .blank : checked.contains(item.id) ? .checked : .unchecked,
+            hoverReset: hoverReset
+          )
+          .frame(height: rowHeight(item))
+          .contentShape(.rect)
+          Group {
+            if model.isPathRow(item) {
+              // 文件、文件夹能拖到别的 App（issue #114）：按钮把按下整个接走、拖不出去，换成 RowPress，点按照旧；
+              // 读屏的「按钮」和「按下」自己补
+              row
+                .modifier(
+                  RowPress(bounds: CGSize(width: .infinity, height: rowHeight(item))) {
+                    beginDrag(item)
+                  } click: {
+                    model.click(item)
+                  }
+                )
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { model.click(item) }
+            } else {
+              Button {
+                model.click(item)
+              } label: {
+                row
+              }
+              .buttonStyle(.plain)
+            }
           }
-          .buttonStyle(.plain)
           // 右键和 ⌘K 同一份动作（体检 C8）；包成视图：菜单打开时才算，不在每次画行时建一遍
           .contextMenu { ActionContextMenu { model.contextActions(for: item) } }
           .accessibilityActions { accessibilityActions(for: item) }
@@ -299,6 +321,24 @@ struct LauncherPanelView: View {
         motion: model.selectionMotion, coveredTop: Self.inset, inset: Self.inset
       ) { Self.span(ofRow: model.selection, in: model) }
     )
+  }
+
+  /// 拖一行（勾着的一起）到别的 App：东西和「拷贝文件」写进剪贴板的同一份，只给拷贝（ClipDrag）；
+  /// 拖着的时候面板留着，放成了才收
+  private func beginDrag(_ item: LauncherItem) {
+    let files = model.dragged(from: item).map { URL(filePath: $0.target) }
+    hoverReset += 1
+    ClipDrag.begin(Paster.items(files: files), previews: [Self.dragPreview(item)]) { [model] in
+      model.didDrop(item)
+    }
+  }
+
+  /// 指针下的预览：这一行的图标 + 标题（同剪贴板的行）；勾了几个时 AppKit 自己标个数
+  static func dragPreview(_ item: LauncherItem, colorScheme: ColorScheme? = nil) -> NSImage? {
+    ClipDrag.preview(item.title, colorScheme: colorScheme) {
+      Image(nsImage: LauncherIcons.known(item.target, type: item.contentType))
+        .resizable().frame(width: 24, height: 24)
+    }
   }
 
   /// 分组标题：高度必须正好是 groupHeight（高亮和面板高度都按它算）。缩进 10 = 行内边距（和行图标同一条左边线），
@@ -716,6 +756,8 @@ private struct LauncherRow: View {
   let hotKey: String?
   /// 多选（拍板 3A，同剪贴板面板）时行首那一格；nil = 不在多选
   var check: CheckMark? = nil
+  /// 变了就去掉悬停底：拖着的时候追踪区不发「移出」，放成了面板直接收走，不清的话再呼出时底色还画在那一行（列表留着，拍板 1A）
+  let hoverReset: Int
 
   enum CheckMark {
     case unchecked, checked
@@ -796,6 +838,7 @@ private struct LauncherRow: View {
     .background {
       HoverTracker { inside in withAnimation(Style.Curve.hover) { hovered = inside } }
     }
+    .onChange(of: hoverReset) { hovered = false }
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(isSelected ? .isSelected : [])
     .accessibilityValue(check == .checked ? String(localized: "已勾选") : "")
@@ -1068,6 +1111,11 @@ enum LauncherIcons {
     return image
   }
 
+  /// 不读文件就给得出的：读过的那个文件自己的图标，没读过是类型图标（没有类型是普通文件的）
+  static func known(_ path: String, type: UTType?) -> NSImage {
+    cache.object(forKey: path as NSString) ?? icon(for: type ?? .data)
+  }
+
   /// 按路径取图标，在主线程外读（路径可能在卡住的网络盘上，2026-11-18）；不在了是 nil
   static func load(_ path: String) async -> NSImage? {
     if let cached = cache.object(forKey: path as NSString) { return cached }
@@ -1094,10 +1142,8 @@ private struct PathIcon: View {
   @State private var loaded: (path: String, image: NSImage)?
 
   var body: some View {
-    let image =
-      loaded?.path == path
-      ? loaded?.image : LauncherIcons.cache.object(forKey: path as NSString)
-    Image(nsImage: image ?? LauncherIcons.icon(for: type ?? .data))
+    let image = loaded?.path == path ? loaded?.image : nil
+    Image(nsImage: image ?? LauncherIcons.known(path, type: type))
       .resizable().frame(width: 24, height: 24)
       .task(id: path) {
         if let image = await LauncherIcons.load(path) { loaded = (path, image) }
