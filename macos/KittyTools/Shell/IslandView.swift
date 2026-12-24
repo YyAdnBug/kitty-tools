@@ -176,9 +176,9 @@ struct IslandView: View {
     if island.levelShaped { return Style.Curve.islandLevel }
     // 音量 / 亮度的提示收回空刘海：比别的收起慢一点、尾巴长（Alcove：约 0.09 s 走一半、0.27 s 走九成）
     if island.isSeated { return Style.Curve.islandSeat }
-    // 落到开着的样子（往上推没推够弹回来、往下推够了松手、点刘海开）带一点弹（pop）；排在音量 / 亮度那几样后面：
+    // 落到开着的样子（点刘海开、往下推够了松手是 island，往上推没推够弹回来是 pop）带一点弹；排在音量 / 亮度那几样后面：
     // 那半秒里按了音量键，照旧不过冲
-    if island.isOpen, island.isPullSettling { return Style.Motion.pop.animation() }
+    if island.isOpen, let settling = island.settling { return settling.animation() }
     if island.isOpen {
       // 大面（卡片、那一张）冲过头一点再落回；一行的提示、一瞥不过冲那么多
       return island.isExpanded || island.isBoardOpen
@@ -193,7 +193,7 @@ struct IslandView: View {
   /// 在不在展开前那 85 ms 里：刚要长成大面、还没放行，而且展开前的形体露在刘海外面（缩在刘海里的、没刘海的屏不等）。
   /// 往下推着开、点刘海开（落到开着的样子）不缩：那一缩只留给停在上面自动展开（2026-12-10）
   private var anticipating: Bool {
-    !reduceMotion && blooming && !bloomShown && !island.isPulling && !island.isPullSettling
+    !reduceMotion && blooming && !bloomShown && !island.isPulling && island.settling == nil
       && heldShape.map(Island.anticipates) == true
   }
 
@@ -358,7 +358,7 @@ struct IslandView: View {
   /// 内容出场：晚 60 ms，blur 8 → 0、scale 0.9 → 1（顶部锚点）、透明度（smooth 0.28）；退场同一套反着走、0.18 s
   /// （2026-11-14 照 Alcove：内容进出一律「模糊 + 缩放」，原来退场是 0.12 s 纯淡出）。形体那边同时在长 / 缩，内容被它裁着。
   /// 往下推着开时不另出场（内容跟着推了几成亮起来，PullFade）；落到开着的样子时（点刘海开、往下推够了松手）和形体同一条
-  /// pop、按推上去的那一套反着亮起来，同往上推没推够弹回来（2026-12-10）
+  /// 弹簧（Island.settling）、按推上去的那一套反着亮起来（2026-12-10）
   private var appear: AnyTransition {
     if reduceMotion { return .opacity }
     let leave = AnyTransition.modifier(
@@ -366,11 +366,13 @@ struct IslandView: View {
     ).animation(Style.Curve.islandLeave)
     if island.isPulling { return .asymmetric(insertion: .identity, removal: leave) }
     let insertion: AnyTransition =
-      island.isPullSettling
-      ? AnyTransition.modifier(active: PullFade(amount: 1), identity: PullFade(amount: 0))
-        .animation(Style.Motion.pop.curve)
-      : AnyTransition.modifier(active: Emerge(progress: 0), identity: Emerge(progress: 1))
-        .animation(Style.Curve.islandEmerge.delay(0.06))
+      if let settling = island.settling {
+        AnyTransition.modifier(active: PullFade(amount: 1), identity: PullFade(amount: 0))
+          .animation(settling.curve)
+      } else {
+        AnyTransition.modifier(active: Emerge(progress: 0), identity: Emerge(progress: 1))
+          .animation(Style.Curve.islandEmerge.delay(0.06))
+      }
     return .asymmetric(insertion: insertion, removal: leave)
   }
 

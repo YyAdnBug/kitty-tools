@@ -172,7 +172,7 @@ struct IslandFrameProbeTests {
     try await step("收起", seconds: 0.8) { island.dismiss() }
     try await step("开那一张", seconds: 0.9) { island.toggleBoard() }
     try await step("收那一张", seconds: 0.8) { island.toggleBoard() }
-    // 指针停在刘海上鼓起、点刘海开那一张（openTop）：2026-12-10 起同往下推够了松手，从鼓起的样子带一点弹（pop）长开，
+    // 指针停在刘海上鼓起、点刘海开那一张（openTop）：2026-12-10 起同往下推够了松手，从鼓起的样子带一点弹（island，12-24 前是 pop）长开，
     // 不先缩一下；之前是先缩 85 ms 再走 bloom（冲过头约 7%）
     try await step("鼓起", seconds: 0.5) {
       island.showWindow()
