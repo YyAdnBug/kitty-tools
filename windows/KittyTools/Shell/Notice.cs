@@ -199,7 +199,7 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>
     /// 形体的两根弹簧（mac Style.Curve，2026-12-09 设置焕新 B3 拆开的）：一行、胶囊长开 islandGrow（0.42 / 0.12：悬停、快捷键叫出来的
     /// 没有手势的动量，回弹大了显得晃），展开成卡片 islandBloom（0.38 / 0.39：冲过头约 7% 再落回，只给大面）。
-    /// Core 的 island 那条（0.42 / 0.22）照旧给飞行卡片落地这些别处用。
+    /// Core 的 island 那条（0.42 / 0.22）给点胶囊、滚轮打开（mac 91cbfa6e）和飞行卡片落地这些别处用。
     /// </summary>
     private static readonly SpringSpec IslandGrow = new(0.42, 0.12);
 

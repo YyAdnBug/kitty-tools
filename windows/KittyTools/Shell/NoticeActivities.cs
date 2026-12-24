@@ -866,8 +866,9 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>
     /// 展开成这个活动的卡片（点胶囊、滚轮、「下一个」）。指针就在上面：当它停着，离开以后照提示停多久合回胶囊。
     /// </summary>
-    /// <remarks>summoned：不是从胶囊点开的（启动器叫出来、拖着文件开出来）——摆到指针那块屏，不当成指针在上面，没露着就出场（PLAN-v57 R321）。</remarks>
-    private void ExpandActivity(CapsuleActivity activity, bool summoned = false)
+    /// <remarks>summoned：不是从胶囊点开的（启动器叫出来、拖着文件开出来）——摆到指针那块屏，不当成指针在上面，没露着就出场（PLAN-v57 R321）。
+    /// curve：点胶囊、滚轮往下打开的走 Island（mac 91cbfa6e 换回最早的节奏）；停在上面自动展开、叫出来的不给，照大面的弹簧。</remarks>
+    private void ExpandActivity(CapsuleActivity activity, bool summoned = false, MotionCurve? curve = null)
     {
         UnhideFromFullScreen();
         var shown = _visible || _wings;
@@ -896,7 +897,7 @@ internal sealed unsafe partial class NoticeHost
         // 暂存的卡片离开 1.5 秒就收，不跟「提示停多久」（mac 那一张的规矩）
         _remainingMs = shelf ? 0 : (long)(seconds * 1000);
         _contentChangedAt = Environment.TickCount64;
-        Place(expanded: true, atCursor: summoned || !shown);
+        Place(expanded: true, atCursor: summoned || !shown, curve: curve);
         if (shown && _content.Child is FrameworkElement card)
         {
             Motion.Appear(card);
@@ -1107,7 +1108,7 @@ internal sealed unsafe partial class NoticeHost
             args.Handled = true;
             if (delta < 0 && FindVisible(_wingsId) is { } activity)
             {
-                ExpandActivity(activity);
+                ExpandActivity(activity, curve: MotionCurve.Island);
             }
 
             return;
@@ -1144,7 +1145,7 @@ internal sealed unsafe partial class NoticeHost
         {
             // 点到岛本身：整座缩一下再弹回（mac Press，tapped 时 presses += 1）
             PressStage();
-            ExpandActivity(activity);
+            ExpandActivity(activity, curve: MotionCurve.Island);
         }
 
         return true;
