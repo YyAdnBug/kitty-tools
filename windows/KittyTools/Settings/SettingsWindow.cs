@@ -5825,7 +5825,7 @@ internal sealed partial class SettingsWindow : Window
             AutomationProperties.SetName(_updateBar, T("更新进度"));
             _updateProgressText = Text("");
             // 等宽数字：百分比一跳一跳时后面的字不跟着晃（mac monospacedDigit）
-            Microsoft.UI.Xaml.Documents.Typography.SetNumeralSpacing(_updateProgressText, FontNumeralSpacing.Tabular);
+            Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(_updateProgressText, FontNumeralAlignment.Tabular);
             _updateCancel = Link(T("取消"), AutoUpdater.Cancel);
             UpdateProgressInPlace();
             row.Children.Add(_updateBar);

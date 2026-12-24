@@ -804,7 +804,12 @@ internal sealed partial class SelectionOverlayWindow : Window
             // （那一下照常给了那个程序）；选了、画了的不收，点回遮罩接着来。前台换成自己的窗口（工具栏的弹层、另存为）不算
             DispatcherQueue.TryEnqueue(() =>
             {
-                var front = (IntPtr)PInvoke.GetForegroundWindow().Value;
+                IntPtr front;
+                unsafe
+                {
+                    front = (IntPtr)PInvoke.GetForegroundWindow().Value;
+                }
+
                 if (!_session.HasSelection && front != IntPtr.Zero && !ElementFinder.IsOwn(front))
                 {
                     _session.Finish();

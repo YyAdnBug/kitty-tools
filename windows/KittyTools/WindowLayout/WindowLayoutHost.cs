@@ -407,7 +407,7 @@ internal static partial class WindowLayoutHost
     private static (int Left, int Top, int Right, int Bottom) Margins(IntPtr window)
     {
         if (!GetWindowRect(window, out var outer) ||
-            DwmGetWindowAttribute(window, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, out var frame, Marshal.SizeOf<Rect>()) != 0)
+            DwmGetWindowAttribute(window, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, out Rect frame, Marshal.SizeOf<Rect>()) != 0)
         {
             return default;
         }

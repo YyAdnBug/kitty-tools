@@ -2,7 +2,7 @@
 // 「换掉系统的 Alt+Tab」Windows 独有，这两样只在 Windows 之间同步。能存哪些字、认不出时按哪个，在 Core SwitcherOptions。
 using KittyTools.Core;
 
-namespace KittyTools;
+namespace KittyTools.Infrastructure;
 
 internal sealed partial class Settings
 {

@@ -152,7 +152,7 @@ public sealed class PlanV48Tests
     [TestMethod]
     public void ListTabsSettingIsShared()
     {
-        var key = SettingsSyncMap.Shared.Single(item => item.Id == "clipboardListTabs");
+        var key = SettingsSyncMap.Shared.Single(item => item.Id == SettingsSyncMap.PrefPrefix + "clipboardListTabs");
         Assert.AreEqual("ClipboardListTabs", key.Field);
         Assert.AreEqual("clipboard.listTabs", SettingsIndex.Items.Single(item => item.Title == "搜索框右边显示收藏和收藏夹").Id);
     }

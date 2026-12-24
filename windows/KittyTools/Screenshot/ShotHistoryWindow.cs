@@ -1701,7 +1701,7 @@ internal sealed partial class ShotHistoryWindow : Window
         else if (!control && !shift && key == Windows.System.VirtualKey.P)
         {
             // 钉图是单键（同截图时的钉图，mac T；Ctrl+P 是各处留给打印的）
-            WithSingleImage(Pin);
+            WithSingleImage(item => _ = PinAsync(item));
         }
         else if (control && key == Windows.System.VirtualKey.A)
         {
