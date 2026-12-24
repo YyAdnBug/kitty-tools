@@ -75,6 +75,9 @@ internal static class WindowSwitcherHost
 
     public static bool IsOpen => _open;
 
+    /// <summary>屏上自检量面板摆在哪；没建是 0。</summary>
+    internal static IntPtr HandleForProbe => _panel is { } panel ? WinRT.Interop.WindowNative.GetWindowHandle(panel) : IntPtr.Zero;
+
     private static SwitcherEntry? Selected => At(_selected);
 
     private static SwitcherEntry? At(int index) => index >= 0 && index < _entries.Count ? _entries[index] : null;

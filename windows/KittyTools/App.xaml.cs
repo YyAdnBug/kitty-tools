@@ -207,6 +207,12 @@ public partial class App : Application
                 Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()?.TryEnqueue(() => _ = KeepAwakeProbe.RunAsync(awakeProbe));
             }
 
+            if (WindowToolsProbe.IsRequested(commandLine) && WindowToolsProbe.DirectoryFrom(commandLine) is { } windowTools)
+            {
+                // PLAN-v55：窗口布局摆自己开的三扇窗口、切换器只列这三扇（只在测试档），跑完就退。要等 ShellRuntime 起来，不 return。
+                Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()?.TryEnqueue(() => _ = WindowToolsProbe.RunAsync(windowTools));
+            }
+
             if (PlatformProbe.IsRequested(commandLine) && PlatformProbe.DirectoryFrom(commandLine) is { } platformProbe)
             {
                 // 0.6.0 核验：亮度、读菜单、媒体会话、无线电、表情包下载、右键菜单的注册表（只在测试档），跑完就退。要等 ShellRuntime 起来，不 return。
