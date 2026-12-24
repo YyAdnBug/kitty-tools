@@ -41,7 +41,7 @@ internal static class MemoryProbe
             Report("tray-only");
 
             // 手测 3829（2026-12-25 Windows 核验时加的）：KITTY_MEMORY_PROBE_CYCLES=N 把「打开设置、每页看一眼、关掉、空闲回收」走 N 遍，
-            // 每遍强制回收后量一次，并数关掉的那几扇还活着几扇；KITTY_MEMORY_PROBE_PAGES=general,about 只看这几页（找是哪一页拿着）
+            // 每遍强制回收后量一次，并数关掉的那几扇还活着几扇；KITTY_MEMORY_PROBE_PAGES=general,launcher/scripts 只看这几页、子页（找是哪一页拿着）
             if (int.TryParse(Environment.GetEnvironmentVariable("KITTY_MEMORY_PROBE_CYCLES"), out var cycles) && cycles > 0)
             {
                 await ProbeSettingsCyclesAsync(Math.Min(cycles, 20));
@@ -211,7 +211,15 @@ internal static class MemoryProbe
         {
             foreach (var page in pages)
             {
-                ShellRuntime.Instance?.ShowSettings(welcome: false, page);
+                if (page.Split('/') is [var parent, var sub])
+                {
+                    ShellRuntime.Instance?.ShowSettingsSubpage(parent, sub);
+                }
+                else
+                {
+                    ShellRuntime.Instance?.ShowSettings(welcome: false, page);
+                }
+
                 await Task.Delay(600);
             }
 
