@@ -141,7 +141,6 @@ internal static class ScriptLibrary
     public static void Refresh()
     {
         _dispatcher ??= DispatcherQueue.GetForCurrentThread();
-        CheckedImages.Clear();
         if (!SettingsService.Current.LauncherScripts)
         {
             return;
@@ -163,10 +162,12 @@ internal static class ScriptLibrary
             while (true)
             {
                 var (scripts, problems) = Scan(Folders, PythonAvailable());
+                var images = ReadImages(scripts, _images);
                 bool again;
                 lock (Gate)
                 {
                     _scripts = scripts;
+                    _images = images;
                     _problems = problems;
                     again = _again;
                     _again = false;
@@ -266,45 +267,45 @@ internal static class ScriptLibrary
     public static ScriptIcon? IconFor(ScriptCommand script)
         => Theme.EffectiveTheme == Microsoft.UI.Xaml.ElementTheme.Dark && script.IconDark is { } dark ? dark : script.Icon;
 
-    private static readonly Dictionary<string, (DateTime Modified, byte[]? Bytes)> Images = new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>这次呼出里已经看过修改时间的图片（Refresh 时清）：脚本文件夹可能在网络盘上，打字时不一遍遍碰它（PLAN-v49 L3）。</summary>
-    private static readonly HashSet<string> CheckedImages = new(StringComparer.OrdinalIgnoreCase);
+    private static Dictionary<string, (DateTime Modified, byte[] Bytes)> _images = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// 头部 icon 写的图片（png / jpg / ico / bmp…）读成字节给启动器那一行（PLAN-v20 L1）：按路径和修改时间记着，脚本库每次呼出都重读、图片不跟着重读；
-    /// 超过 1 MB、读不了的不要（行上照旧画脚本图标）。界面线程上调。
+    /// 头部 icon 写的图片（png / jpg / ico / bmp…）给启动器那一行（PLAN-v20 L1）：和脚本同一趟在后台读好的，这里只查，不碰盘
+    /// （脚本文件夹可能在断了的网络盘上）。没有、超过 1 MB、读不了的是 null（行上照旧画脚本图标）。
     /// </summary>
     public static byte[]? ImageBytes(string path)
     {
-        if (!CheckedImages.Add(path) && Images.TryGetValue(path, out var known))
+        lock (Gate)
         {
-            return known.Bytes;
+            return _images.TryGetValue(path, out var image) ? image.Bytes : null;
         }
+    }
 
-        try
+    /// <summary>后台：各脚本的图片（亮、暗两张都要）；修改时间没变的用上一趟读的。</summary>
+    private static Dictionary<string, (DateTime Modified, byte[] Bytes)> ReadImages(
+        List<ScriptCommand> scripts, Dictionary<string, (DateTime Modified, byte[] Bytes)> known)
+    {
+        var images = new Dictionary<string, (DateTime Modified, byte[] Bytes)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in scripts.SelectMany(script => new[] { script.Icon, script.IconDark }).OfType<ScriptIcon.Image>()
+                     .Select(image => image.Path).Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            var info = new FileInfo(path);
-            if (!info.Exists || info.Length > 1024 * 1024)
+            try
             {
-                Images[path] = default;
-                return null;
+                var info = new FileInfo(path);
+                if (info.Exists && info.Length <= 1024 * 1024)
+                {
+                    images[path] = known.TryGetValue(path, out var last) && last.Modified == info.LastWriteTimeUtc
+                        ? last
+                        : (info.LastWriteTimeUtc, File.ReadAllBytes(path));
+                }
             }
-
-            if (Images.TryGetValue(path, out var cached) && cached.Modified == info.LastWriteTimeUtc)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                return cached.Bytes;
+                // 读不了的照旧画脚本图标
             }
+        }
 
-            var bytes = File.ReadAllBytes(path);
-            Images[path] = (info.LastWriteTimeUtc, bytes);
-            return bytes;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Images[path] = default;
-            return null;
-        }
+        return images;
     }
 
     /// <summary>下载来、还没看过的：网址图标、脚本文件夹外面的图片不用（mac dropUntrustedIcons）。</summary>

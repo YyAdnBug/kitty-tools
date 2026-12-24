@@ -220,30 +220,39 @@ internal static partial class FileSearch
     public static List<string> ConnectedDrives() => DriveInfo.GetDrives().Select(drive => drive.Name).ToList();
 
     /// <summary>
-    /// 扫另加的文件夹：一个一条线，到点（ScopeLimits.Budget）就用已经找到的。卡在断了的网络盘上的那条撤不掉，留给系统超时，
-    /// 它退出来之前不再起第二条。ponytail: 每打一个字（停 180 ms 后）都重扫；嫌慢就在一次呼出里记住扫过的名字。
+    /// 扫另加的文件夹：一个一条线，到点（ScopeLimits.Budget）就用已经找到的。同一个文件夹同时只有一条在碰盘：
+    /// 上一趟（刚打的前几个字）撤了还没退出来时先等它（外接盘起转、慢的网络盘），到点还没退（断了的网络盘）才跳过。ponytail: 每打一个字（停 180 ms 后）都重扫；嫌慢就在一次呼出里记住扫过的名字。
     /// </summary>
     private static async Task<List<string>> WalkScopesAsync(
         IReadOnlyList<string> scopes, IReadOnlyList<string> tokens, string systemDrive, IReadOnlyList<string> folders, CancellationToken cancellationToken)
     {
         var found = new ConcurrentQueue<string>();
-        var walks = new List<Task>();
-        foreach (var scope in scopes)
+        var walks = scopes.Select(WalkOneAsync).ToList();
+        await Task.WhenAny(Task.WhenAll(walks), Task.Delay(ScopeLimits.Budget + TimeSpan.FromMilliseconds(200), cancellationToken));
+        cancellationToken.ThrowIfCancellationRequested();
+        return found.ToList();
+
+        async Task WalkOneAsync(string scope)
         {
             if (Walking.TryGetValue(scope, out var last) && !last.IsCompleted)
             {
-                Log.Info("files.scope-busy");
-                continue;
+                await Task.WhenAny(last, Task.Delay(ScopeLimits.Budget, cancellationToken));
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                if (!last.IsCompleted)
+                {
+                    Log.Info("files.scope-busy");
+                    return;
+                }
             }
 
             var walk = Task.Run(() => Walk(new[] { scope }, tokens, found.Enqueue, ScopeLimits, systemDrive, folders, cancellationToken), CancellationToken.None);
             Walking[scope] = walk;
-            walks.Add(walk);
+            await walk;
         }
-
-        await Task.WhenAny(Task.WhenAll(walks), Task.Delay(ScopeLimits.Budget + TimeSpan.FromMilliseconds(200), cancellationToken));
-        cancellationToken.ThrowIfCancellationRequested();
-        return found.ToList();
     }
 
     private static List<string> Rank(List<(int Score, string Path)> results)

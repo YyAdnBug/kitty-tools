@@ -2327,7 +2327,7 @@ internal sealed partial class LauncherModel
         LauncherKind.App when !IsStoreApp(item) => "复制路径",
         LauncherKind.Path => "复制路径",
         LauncherKind.Url or LauncherKind.Search => "复制网址",
-        LauncherKind.Calculation => "复制结果",
+        LauncherKind.Calculation when item.Payload is not null => "复制结果",
         LauncherKind.Ip when item.Payload is not null => "复制地址",
         // 列表脚本的一行（PLAN-v20 L3）：给了 text.copy 的拷它，写了 url / path 的拷网址、路径，别的拷它的值；「没有结果」那一行不算
         LauncherKind.Script when ListLine(item) is { CopyText: null, OpensUrl: not null } => "复制网址",
@@ -2687,7 +2687,7 @@ internal sealed partial class LauncherModel
             LauncherKind.Path => RevealsOnReturn(item)
                 ? (T("打开"), Glyphs.OpenInNewWindow, false)
                 : (T("在资源管理器中显示"), Glyphs.Folder, false),
-            LauncherKind.Calculation => (T("只复制，不粘贴"), Glyphs.Copy, false),
+            LauncherKind.Calculation when item.Payload is not null => (T("只复制，不粘贴"), Glyphs.Copy, false),
             LauncherKind.Action when ReminderLauncher.IdOf(item.Target) is not null => (T("在设置里编辑"), Glyphs.Settings, false),
             LauncherKind.Ip when item.Payload is not null => (T("只复制，不粘贴"), Glyphs.Copy, false),
             LauncherKind.Script when ListLine(item) is { OpensUrl: not null } => (T("复制网址"), Glyphs.Copy, false),

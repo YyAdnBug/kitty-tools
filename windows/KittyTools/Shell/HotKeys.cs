@@ -112,6 +112,7 @@ internal sealed class HotKeyManager
             RegisterOne(id++, definition.Action, settings);
         }
 
+        _commandKeys = CommandKeys();
         foreach (var (command, binding) in LauncherCommandKeys.Bindings())
         {
             RegisterBinding(CommandHotKeyId(command), CommandPrefix + command, binding, _rule?.BlocksCommands == true);
@@ -129,6 +130,24 @@ internal sealed class HotKeyManager
         {
             RegisterAll(SettingsService.Current);
             Reregistered?.Invoke();
+        }
+    }
+
+    /// <summary>上次注册的命令快捷键（编号 + 组合）。</summary>
+    private string _commandKeys = string.Empty;
+
+    private static string CommandKeys()
+        => string.Join('|', LauncherCommandKeys.Bindings().Select(item => $"{item.Id}={item.Binding.VirtualKey}:{item.Binding.Modifiers}"));
+
+    /// <summary>
+    /// 脚本读完一遍（mac reloadCommandsIfChanged）：脚本来了（网络盘后来才连上）、走了（删了文件），要注册的和上次不一样才重新注册。
+    /// 停着时不动，恢复时按那时的算。
+    /// </summary>
+    public void ReregisterIfCommandsChanged()
+    {
+        if (CommandKeys() != _commandKeys)
+        {
+            Reregister();
         }
     }
 

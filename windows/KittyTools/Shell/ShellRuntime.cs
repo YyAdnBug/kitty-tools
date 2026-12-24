@@ -230,11 +230,11 @@ internal sealed class ShellRuntime
             LauncherCommandKeys.Run(command);
         };
         RegisterHotKeys();
-        // 给脚本录过快捷键、脚本还没读过（启动器还没打开过）：在后台读，读完把它们的键注册上
+        // 脚本每读完一遍，它们的快捷键跟着来的、走的换；给脚本录过快捷键、还没读过（启动器还没打开过）时现在就在后台读
+        ScriptLibrary.Changed += HotKeys.ReregisterIfCommandsChanged;
         if (!ScriptLibrary.IsLoaded &&
             SettingsService.Current.LauncherCommandHotKeys?.Keys.Any(id => id.StartsWith("script:", StringComparison.Ordinal)) == true)
         {
-            ScriptLibrary.Changed += RegisterScriptKeys;
             ScriptLibrary.Refresh();
         }
 
@@ -2301,13 +2301,6 @@ internal sealed class ShellRuntime
     private static string FeatureSignature()
         => string.Concat(Enum.GetValues<Feature>().Select(feature => Features.IsOn(feature) ? '1' : '0'));
 
-    /// <summary>脚本第一次读完。停着时（截图、录快捷键）Reregister 不动，恢复时一起注册。</summary>
-    private void RegisterScriptKeys()
-    {
-        ScriptLibrary.Changed -= RegisterScriptKeys;
-        HotKeys.Reregister();
-    }
-
     /// <summary>重注册全部热键，并记下这次用的绑定组合（用来判断下次保存要不要重注册）。</summary>
     private void RegisterHotKeys()
     {
@@ -2327,6 +2320,7 @@ internal sealed class ShellRuntime
                     .OrderBy(pair => pair.Key, StringComparer.Ordinal)
                     .Select(pair => $"{pair.Key}={pair.Value}"))
                 .Concat(settings.LauncherCommandsOff ?? new List<string>())
+                .Append($"scripts:{settings.LauncherScripts}")
                 // 用 Win+V 打开剪贴板（issue #66）、换掉系统的 Alt+Tab（PLAN-v55）：一改就重注册，钩子跟着 RegisterAll 起停
                 .Append($"winv:{settings.ClipboardWinV}")
                 .Append($"alttab:{settings.SwitcherReplacesAltTab}"));
