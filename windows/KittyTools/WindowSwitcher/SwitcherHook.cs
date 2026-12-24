@@ -236,7 +236,12 @@ internal static unsafe class SwitcherHook
                     }
 
                     var signal = new SwitcherKeyEvent(verdict.Signal, key, pressed, verdict.Repeat, Environment.TickCount64);
-                    _queue?.TryEnqueue(() => Signaled?.Invoke(signal));
+                    _queue?.TryEnqueue(() =>
+                    {
+                        // 快速按两次 Alt+Tab 不算「连按两下 Alt」
+                        ModifierTapListener.Interrupt();
+                        Signaled?.Invoke(signal);
+                    });
                 }
 
                 if (verdict.Swallow)

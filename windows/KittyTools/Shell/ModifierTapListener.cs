@@ -65,6 +65,9 @@ internal static unsafe partial class ModifierTapListener
         Update();
     }
 
+    /// <summary>别处的低级钩子吞掉了一下普通键（窗口切换器的 Alt+Tab）：Raw Input 不一定还报它，正在数的那一下作废。只在 UI 线程上调。</summary>
+    public static void Interrupt() => Taps.Interrupt(Held.Count > 0 || _win);
+
     private static void Update()
     {
         var wanted = _actions.Count > 0 || _rawKey is not null;
