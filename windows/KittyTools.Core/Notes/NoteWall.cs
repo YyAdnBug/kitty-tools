@@ -31,16 +31,16 @@ public static class NoteWall
     public const double TitleGap = 4;
     public const double FooterGap = 8;
 
-    /// <summary>底下小字那一行（mac 14 / 11 号；Windows 12 号的字一行高 16）。</summary>
-    public const double FooterHeight = 16;
+    /// <summary>底下小字那一行（mac 14；11 号的 Segoe UI 自然行高约 14.6，写 14 会切掉一点）。</summary>
+    public const double FooterHeight = 15;
     public const double BottomInset = 10;
 
-    /// <summary>标题、正文的字号（字号六档的 title / body，mac 15 / 13）；标题一行多高写死，这个字号的字自然就这么高（mac 19）。</summary>
-    public const double TitleSize = 16;
-    public const double TitleLine = 22;
+    /// <summary>标题、正文的字号，标题一行多高写死（mac 14 / 12 / 19）。</summary>
+    public const double TitleSize = 14;
+    public const double TitleLine = 19;
     public const int TitleLines = 2;
     public const double PinRoom = 16;
-    public const double BodySize = 14;
+    public const double BodySize = 12;
     public const double FadeHeight = 28;
     public const int ExcerptLines = 16;
     public const int ExcerptLength = 1200;

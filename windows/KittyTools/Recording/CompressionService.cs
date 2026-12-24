@@ -4,7 +4,6 @@
 // 同一段正在转 GIF / 修剪时说「这一段还没做完」（VideoJobs）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
-using Windows.Foundation;
 using Windows.Media.MediaProperties;
 using Windows.Media.Transcoding;
 using Windows.Storage;
@@ -13,7 +12,8 @@ namespace KittyTools;
 
 internal static class CompressionService
 {
-    private static IAsyncActionWithProgress<double>? _running;
+    /// <summary>正在压的那一轮（从露出「正在压缩…」起就有：读文件、准备那几秒也停得了）。</summary>
+    private static CancellationTokenSource? _running;
 
     public static double Progress { get; private set; }
 
@@ -51,6 +51,8 @@ internal static class CompressionService
         }
 
         Progress = 0;
+        using var stop = new CancellationTokenSource();
+        _running = stop;
         try
         {
             // 报得出百分比：轻提示带细进度条（PLAN-v7 §3.4）。进度回调在后台线程，切回 UI 线程再改；
@@ -60,8 +62,11 @@ internal static class CompressionService
             var cancel = new NoticeAction(T("取消"), Cancel);
             NoticeHost.ShowProgress(T("正在压缩…"), "0%", 0, cancel);
             var file = await StorageFile.GetFileFromPathAsync(source);
+            stop.Token.ThrowIfCancellationRequested();
             var profile = await MediaEncodingProfile.CreateFromFileAsync(file);
+            stop.Token.ThrowIfCancellationRequested();
             var video = await file.Properties.GetVideoPropertiesAsync();
+            stop.Token.ThrowIfCancellationRequested();
             if (profile.Video is not null)
             {
                 var seconds = Math.Max(1, video.Duration.TotalSeconds);
@@ -84,6 +89,7 @@ internal static class CompressionService
                 Path.GetFileName(temporary), CreationCollisionOption.ReplaceExisting);
             var transcoder = new MediaTranscoder();
             var prepared = await transcoder.PrepareFileTranscodeAsync(file, output, profile);
+            stop.Token.ThrowIfCancellationRequested();
             if (!prepared.CanTranscode)
             {
                 NoticeHost.Show(T("没能压缩"), T("这台机器不支持重新编码这个文件"), NoticeTone.Error);
@@ -91,7 +97,6 @@ internal static class CompressionService
             }
 
             var action = prepared.TranscodeAsync();
-            _running = action;
             // TranscodeAsync 报的是百分数（0–100，见 learn.microsoft.com「Transcode media files」），
             // Progress 存 0–1（托盘菜单按 Progress * 100 显示）。
             action.Progress = (_, progress) =>
@@ -111,7 +116,11 @@ internal static class CompressionService
                     });
                 }
             };
-            await action;
+            using (stop.Token.Register(action.Cancel))
+            {
+                await action;
+            }
+
             _running = null;
             if (!File.Exists(temporary))
             {
@@ -143,10 +152,10 @@ internal static class CompressionService
                 NoticeActions.Reveal(final), NoticeActions.Open(final));
             return final;
         }
-        catch (Exception ex) when (ex is OperationCanceledException)
+        catch (Exception) when (stop.IsCancellationRequested)
         {
             // 取消了：进度提示收起，不另说（同 mac）
-            NoticeHost.HideNow();
+            NoticeHost.HideIfShowing(T("正在压缩…"));
             return null;
         }
         catch (Exception ex)

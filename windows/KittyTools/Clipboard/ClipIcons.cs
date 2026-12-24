@@ -45,6 +45,10 @@ internal static class ClipIcons
     public static ImageSource? AppIcon(string exePath, double scale, double dip, Action<ImageSource> ready)
         => Get($"app{dip}:" + exePath, ready, () => Task.FromResult(ShellIcons.LoadPng(exePath, scale, dip)));
 
+    /// <summary>这一种扩展名（带点）的文件图标：只问系统登记的，不碰盘（文件暂存里盘没接上的）。</summary>
+    public static ImageSource? TypeIcon(string extension, double scale, double dip, Action<ImageSource> ready)
+        => Get($"type{dip}:" + extension.ToLowerInvariant(), ready, () => Task.FromResult(ShellIcons.LoadTypePng(extension, scale, dip)));
+
     /// <summary>
     /// 开着的一扇窗口那个程序的图标（PLAN-v55，OpenWindows.Icon）：app 是程序的键，有开始菜单里的 logo（商店应用）用它，没有取 exe 的——
     /// 直接按要的尺寸从 exe 里取（切换器的图标样式要 96 那么大，LoadPng 对 exe 会退回 32 像素的再放大）。

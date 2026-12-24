@@ -138,7 +138,7 @@ internal static class GifService
         catch (Exception) when (cancel.IsCancellationRequested)
         {
             // 取消了：进度提示收起，不另说（同 mac）
-            NoticeHost.HideNow();
+            NoticeHost.HideIfShowing(T("正在转成 GIF…"));
             return null;
         }
         catch (Exception ex)

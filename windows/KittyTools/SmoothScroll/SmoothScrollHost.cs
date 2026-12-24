@@ -214,13 +214,12 @@ internal static partial class SmoothScrollHost
         }
 
         NoticeHost.ShowProgress(T("亮度"), value + "%", value / 100.0);
-        // ponytail: 1.5 秒后直接收掉提示；这期间要是换上了别的提示也会一起收掉（少见：别的提示多半是出错，会再出）。
         if (_brightnessHide is null)
         {
             _brightnessHide = DispatcherQueue.GetForCurrentThread().CreateTimer();
             _brightnessHide.Interval = TimeSpan.FromSeconds(1.5);
             _brightnessHide.IsRepeating = false;
-            _brightnessHide.Tick += (_, _) => NoticeHost.HideNow();
+            _brightnessHide.Tick += (_, _) => NoticeHost.HideIfShowing(T("亮度"));
         }
 
         _brightnessHide.Stop();

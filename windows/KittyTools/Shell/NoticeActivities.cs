@@ -625,6 +625,14 @@ internal sealed unsafe partial class NoticeHost
             Reveal();
         }
 
+        if (activity.Kind == CapsuleActivityKind.Shelf && !SettingsService.Current.NoticeHidesInFullScreen)
+        {
+            // 暂存的个数不走秒，换屏有 DisplaysChanged：不空转（一挂可能是几天）
+            _tick.Stop();
+            UnhideFromFullScreen();
+            return;
+        }
+
         StartTick();
     }
 

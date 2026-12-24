@@ -347,13 +347,13 @@ internal sealed partial class NoticeHost
         _slotIcon = new Grid { VerticalAlignment = VerticalAlignment.Center, RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5) };
         _slotIcon.Children.Add(glyph);
         _slotIcon.Children.Add(_slotGlyphLit);
-        _slotCount = new TextBlock { FontSize = 11, Foreground = new SolidColorBrush(White(128)) };
+        _slotCount = new TextBlock { FontSize = 12, Foreground = new SolidColorBrush(White(128)) };
         Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(_slotCount, FontNumeralAlignment.Tabular);
         var texts = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
         texts.Children.Add(new TextBlock
         {
             Text = T("松手放进暂存"),
-            FontSize = 13,
+            FontSize = 14,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             Foreground = new SolidColorBrush(White(235)),
         });
@@ -405,7 +405,7 @@ internal sealed partial class NoticeHost
             Visibility = Visibility.Collapsed,
         };
         _shelfEmpty.Children.Add(new FontIcon { Glyph = Glyphs.Shelf, FontSize = 12, Foreground = new SolidColorBrush(White(115)) });
-        _shelfEmpty.Children.Add(new TextBlock { Text = T("把文件拖到屏幕顶部正中暂存"), FontSize = 12, Foreground = new SolidColorBrush(White(115)) });
+        _shelfEmpty.Children.Add(new TextBlock { Text = T("把文件拖到屏幕顶部正中暂存"), FontSize = 13, Foreground = new SolidColorBrush(White(115)) });
 
         var panel = new Grid { Width = ShelfWidth };
         panel.Children.Add(_shelfSlot);
@@ -539,15 +539,22 @@ internal sealed partial class NoticeHost
         return tile;
     }
 
-    /// <summary>这一格的图标和淡不淡：核过还在的才取资源管理器里那个图标，没接上的整格 0.4。</summary>
+    /// <summary>这一格的图标和淡不淡：核过还在的才取资源管理器里那个图标，没核过、没接上的按扩展名取（不碰盘，同 mac）；没接上的整格 0.4。</summary>
     private void ShowTile(ShelfTile tile)
     {
         var state = ShelfStore.StateOf(tile.FilePath);
         tile.Opacity = state == ShelfPresence.Away ? 0.4 : 1;
-        if (state == ShelfPresence.Here && tile.Icon.Source is null)
+        var scale = _root.XamlRoot?.RasterizationScale ?? Displays.AtWindow(_hwnd).Scale;
+        if (state == ShelfPresence.Here)
         {
-            var scale = _root.XamlRoot?.RasterizationScale ?? Displays.AtWindow(_hwnd).Scale;
-            tile.SetIcon(ClipIcons.AppIcon(tile.FilePath, scale, ShelfTile.IconSize, tile.SetIcon));
+            if (!tile.HasOwnIcon)
+            {
+                tile.SetOwnIcon(ClipIcons.AppIcon(tile.FilePath, scale, ShelfTile.IconSize, tile.SetOwnIcon));
+            }
+        }
+        else if (tile.Icon.Source is null && Path.GetExtension(tile.FilePath) is { Length: > 1 } extension)
+        {
+            tile.SetTypeIcon(ClipIcons.TypeIcon(extension, scale, ShelfTile.IconSize, tile.SetTypeIcon));
         }
     }
 
@@ -582,7 +589,7 @@ internal sealed partial class NoticeHost
             {
                 SayAway(path);
             }
-            else if (_cardId == ShelfId)
+            else
             {
                 Log.Info(reveal ? "shelf.revealed" : "shelf.launched");
                 LeaveShelf(reveal ? NoticeActions.Reveal(path) : NoticeActions.Open(path));
@@ -610,7 +617,7 @@ internal sealed partial class NoticeHost
             {
                 SayAway(paths[0]);
             }
-            else if (_cardId == ShelfId)
+            else
             {
                 Log.Info($"shelf.shared count={files.Count}");
                 LeaveShelf(new NoticeAction(string.Empty, () => ShareSheet.Show(WinRT.Interop.WindowNative.GetWindowHandle(_window), files)));
@@ -625,7 +632,7 @@ internal sealed partial class NoticeHost
     /// <summary>用不了：还在架子上 = 它的盘没接上，收起来说一声；不在了 = 文件没了，什么都不说。</summary>
     private void SayAway(string path)
     {
-        if (_cardId == ShelfId && ShelfStore.Items.Contains(path, StringComparer.OrdinalIgnoreCase))
+        if (ShelfStore.Items.Contains(path, StringComparer.OrdinalIgnoreCase))
         {
             Log.Info("shelf.away");
             LeaveShelf(new NoticeAction(string.Empty, () => Show(T("这个文件所在的盘没接上"), T("接上之后再点"), NoticeTone.Warning)));
@@ -655,9 +662,17 @@ internal sealed partial class NoticeHost
         }));
     }
 
-    /// <summary>做这件事、收起卡片；原来那块地方再接住一个双击间隔的点击。</summary>
+    /// <summary>
+    /// 做这件事、收起卡片；原来那块地方再接住一个双击间隔的点击。核文件的那一会儿卡片已经换成别的了（右键菜单开着时来了提示）：只做事，不动露着的那条。
+    /// </summary>
     private void LeaveShelf(NoticeAction action)
     {
+        if (_cardId != ShelfId)
+        {
+            action.Run();
+            return;
+        }
+
         var card = ShelfRect(toTop: false);
         Run(action);
         ShelfCatcher.Shield(card);
@@ -792,12 +807,12 @@ internal sealed partial class NoticeHost
     }
 }
 
-/// <summary>暂存那一排里的一格：图标 32 在上、名字 10 在下（中间截断，全名在悬停提示和读屏名里）；读屏当一颗按钮。</summary>
+/// <summary>暂存那一排里的一格：图标 32 在上、名字 11 在下（mac 10，别处的字一样加 1）（中间截断，全名在悬停提示和读屏名里）；读屏当一颗按钮。</summary>
 internal sealed partial class ShelfTile : Grid
 {
     public const double TileWidth = 56;
     public const double IconSize = 32;
-    public const double NameSize = 10;
+    public const double NameSize = 11;
 
     private readonly FontIcon _generic;
 
@@ -824,7 +839,7 @@ internal sealed partial class ShelfTile : Grid
         {
             Text = shortName,
             FontSize = NameSize,
-            LineHeight = 13,
+            LineHeight = 15,
             Foreground = new SolidColorBrush(Color.FromArgb(191, 255, 255, 255)),
             HorizontalAlignment = HorizontalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -848,10 +863,30 @@ internal sealed partial class ShelfTile : Grid
     /// <summary>文件名；盘根没有名字，写它自己。</summary>
     public static string NameOf(string path) => Path.GetFileName(path) is { Length: > 0 } name ? name : path;
 
-    public void SetIcon(ImageSource? image)
+    /// <summary>已经画着它自己的图标（不是按扩展名取的那个）。</summary>
+    public bool HasOwnIcon { get; private set; }
+
+    public void SetOwnIcon(ImageSource? image)
+    {
+        if (image is not null)
+        {
+            HasOwnIcon = true;
+            Show(image);
+        }
+    }
+
+    public void SetTypeIcon(ImageSource? image)
+    {
+        if (image is not null && !HasOwnIcon)
+        {
+            Show(image);
+        }
+    }
+
+    private void Show(ImageSource image)
     {
         Icon.Source = image;
-        _generic.Visibility = image is null ? Visibility.Visible : Visibility.Collapsed;
+        _generic.Visibility = Visibility.Collapsed;
     }
 
     protected override AutomationPeer OnCreateAutomationPeer() => new ShelfTilePeer(this);

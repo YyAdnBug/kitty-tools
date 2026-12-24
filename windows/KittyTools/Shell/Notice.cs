@@ -1093,6 +1093,10 @@ internal sealed unsafe partial class NoticeHost
         _current.ShowCore(title, detail, NoticeTone.Normal, fraction, actions, glyph: glyph);
     }
 
+    /// <summary>没有提示露着（收着的胶囊不算），或者露着的正是 title 那条进度：再挂一次「正在…」不会抢掉别的。</summary>
+    public static bool IsFreeFor(string title)
+        => _current is not { _visible: true } host || (host._progress && host._title.Text == title);
+
     /// <summary>
     /// 进度走了一格（mac Island.progress）：还露着同一个标题、还在进行中才改说明、进度条和宽度，60 s 兜底重新计时；
     /// 别的情形（被别的提示换掉了、被 × 关掉了、还在排着）什么都不做。不重建按钮、不淡入、不播报、不露面。第一下用 ShowProgress。只在 UI 线程调。

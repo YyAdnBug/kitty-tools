@@ -12,6 +12,7 @@ using KittyTools.Infrastructure;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
+using Windows.Win32.Storage.FileSystem;
 using Windows.Win32.UI.Shell;
 using Windows.Win32.UI.WindowsAndMessaging;
 
@@ -21,14 +22,21 @@ internal static unsafe partial class ShellIcons
 {
     /// <summary>启动器里的图标画成 32 DIP（剪贴板的行图标 24）：按显示器缩放取出对应像素数的图。</summary>
     public static byte[]? LoadPng(string path, double scale = 1.0, double dip = 32)
+        => Load(path, scale, dip, default, default);
+
+    /// <summary>这一种扩展名（带点）的图标：SHGFI_USEFILEATTRIBUTES 只看名字，文件在不在都行、不碰盘。</summary>
+    public static byte[]? LoadTypePng(string extension, double scale, double dip)
+        => Load("x" + extension, scale, dip, FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_NORMAL, SHGFI_FLAGS.SHGFI_USEFILEATTRIBUTES);
+
+    private static byte[]? Load(string path, double scale, double dip, FILE_FLAGS_AND_ATTRIBUTES attributes, SHGFI_FLAGS extra)
     {
         var size = MonitorLayout.Pixels(dip, Math.Max(1.0, scale));
         var info = default(SHFILEINFOW);
         fixed (char* name = path)
         {
             if (PInvoke.SHGetFileInfo(
-                    new PCWSTR(name), default, &info, (uint)sizeof(SHFILEINFOW),
-                    SHGFI_FLAGS.SHGFI_ICONLOCATION) == 0)
+                    new PCWSTR(name), attributes, &info, (uint)sizeof(SHFILEINFOW),
+                    SHGFI_FLAGS.SHGFI_ICONLOCATION | extra) == 0)
             {
                 return null;
             }
@@ -39,7 +47,7 @@ internal static unsafe partial class ShellIcons
             return png;
         }
 
-        return LoadLargeIcon(path, size);
+        return LoadLargeIcon(path, size, attributes, extra);
     }
 
     /// <summary>
@@ -97,17 +105,17 @@ internal static unsafe partial class ShellIcons
         }
     }
 
-    private static byte[]? LoadLargeIcon(string path, int size)
+    private static byte[]? LoadLargeIcon(string path, int size, FILE_FLAGS_AND_ATTRIBUTES attributes, SHGFI_FLAGS extra)
     {
         var info = default(SHFILEINFOW);
         fixed (char* name = path)
         {
             var result = PInvoke.SHGetFileInfo(
                 new PCWSTR(name),
-                default,
+                attributes,
                 &info,
                 (uint)sizeof(SHFILEINFOW),
-                SHGFI_FLAGS.SHGFI_ICON | SHGFI_FLAGS.SHGFI_LARGEICON);
+                SHGFI_FLAGS.SHGFI_ICON | SHGFI_FLAGS.SHGFI_LARGEICON | extra);
             if (result == 0 || info.hIcon == default)
             {
                 return null;

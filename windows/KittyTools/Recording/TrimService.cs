@@ -134,7 +134,7 @@ internal static class TrimService
         {
             // 取消了：进度提示收起，不另说（同 mac）
             Log.Info("video.trim-cancelled");
-            NoticeHost.HideNow();
+            NoticeHost.HideIfShowing(T("正在修剪…"));
             return null;
         }
         catch (Exception ex)

@@ -1215,7 +1215,7 @@ internal sealed class NotesWindow : Window
 
     internal void ProbeToggleLayout() => ToggleLayout();
 
-    /// <summary>自检（R327 空状态的猫）：换到这个视图，搜这个词。</summary>
+    /// <summary>自检（R327 空状态）：换到这个视图，搜这个词。</summary>
     internal void ProbeScope(NotesScope scope, string search)
     {
         _scope = scope;
