@@ -1196,13 +1196,19 @@ nonisolated enum MenuBarSections {
 
     /// 推出屏幕的窗口仍然可能出现在 optionOnScreenOnly 里。只允许它参与借位和归还。
     func inMenuBar(
-      _ strip: CGRect, displays: [CGRect], divider: Bool, includingOffscreen: Bool
+      _ strip: CGRect, displays: [CGRect], divider: Bool, includingOffscreen: Bool,
+      notches: [CGRect] = []
     ) -> Self? {
       let center = CGPoint(x: frame.midX, y: frame.midY)
       var window = self
       window.onScreen = onScreen && strip.contains(center)
       if !window.onScreen {
-        guard includingOffscreen, divider || !displays.contains(where: { $0.contains(center) })
+        // 刘海只盖住几列像素时，系统也可能把整扇图标窗口标成屏外。
+        // 它仍可作为移动源。保留 onScreen = false，不能在这里直接点它。
+        let obscured =
+          !onScreen && strip.contains(center) && notches.contains { $0.intersects(frame) }
+        guard includingOffscreen,
+          divider || obscured || !displays.contains(where: { $0.contains(center) })
         else { return nil }
       }
       return window.belongs(to: strip, divider: divider) ? window : nil
