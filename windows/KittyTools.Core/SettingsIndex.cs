@@ -51,6 +51,9 @@ public static class SettingsIndex
         ["smoothScroll"] = "平滑滚动",
         // PLAN-v33 插件
         ["finderMenu"] = "资源管理器右键",
+        // PLAN-v55 插件
+        ["windowSwitcher"] = "窗口切换器",
+        ["windowLayout"] = "窗口布局",
     };
 
     /// <summary>
@@ -83,6 +86,8 @@ public static class SettingsIndex
         new SettingsSubpage("screenshot", "upload", "上传"),
         // PLAN-v33（mac CompressSkipPage：从「压缩和解压」推进去）
         new SettingsSubpage("finderMenu", "skip", "压缩时跳过"),
+        // PLAN-v55（mac SettingsSubpage.dockPreviewSwitcher）
+        new SettingsSubpage("windowSwitcher", "windows", "外观与窗口"),
     };
 
     /// <summary>子页的上一层（怎么写脚本 → 脚本命令；别的都回到页本身 = null）。</summary>
@@ -121,6 +126,16 @@ public static class SettingsIndex
         ["notes.deckEnabled"] = "search.notes.deck",
         // Windows 原来登记成 finderMenu.skip（PLAN-v44 复查起同 mac 叫 compressSkip），英文词还在那个键上
         ["finderMenu.compressSkip"] = "search.finderMenu.skip",
+        // 窗口切换器（PLAN-v55）：mac 归「程序坞预览」的「切换窗口」那一组
+        ["windowSwitcher.look"] = "search.dockPreview.switcherLook",
+        ["windowSwitcher.merges"] = "search.dockPreview.switcherMerges",
+        ["windowSwitcher.size"] = "search.dockPreview.switcherSize",
+        ["windowSwitcher.screen"] = "search.dockPreview.switcherScreen",
+        ["windowSwitcher.preview"] = "search.dockPreview.switcherPreview",
+        ["windowSwitcher.release"] = "search.dockPreview.switcherRelease",
+        ["windowSwitcher.order"] = "search.dockPreview.switcherOrder",
+        ["windowSwitcher.screens"] = "search.dockPreview.switcherScreens",
+        ["windowSwitcher.excluded"] = "search.dockPreview.switcherExcluded",
     };
 
     /// <summary>登记的全部行（顺序 = 页面上的先后；搜索同一档里按它排）。</summary>
@@ -686,6 +701,23 @@ public static class SettingsIndex
         Row("appShortcuts.hold", null, "按住一个键叫出来", "按住,长按", "AppShortcutsHold");
         Row("appShortcuts.key", null, "按哪个键", "Ctrl,Alt,Shift,Win", "AppShortcutsHoldKey");
         Row("appShortcuts.delay", null, "按住多久", "多久", "AppShortcutsDelay");
+        // 窗口切换器（插件，PLAN-v55，mac dockPreview.switcher*；行名里的 App 写成程序）
+        Row("windowSwitcher.hotKeys", null, "切换窗口", "窗口切换,切换窗口,所有窗口,任务切换,Alt Tab,缩略图");
+        Row("windowSwitcher.altTab", null, "换掉系统的 Alt+Tab", "Alt Tab,Alt+Tab,替换,切换器,接管,任务切换", "SwitcherReplacesAltTab");
+        Row("windowSwitcher.look", "windows", "样式", "样式,缩略图,程序图标,标题,列表", "SwitcherLook");
+        Row("windowSwitcher.merges", "windows", "同一个程序合成一格", "合并,分组,一个程序", "SwitcherMerges");
+        Row("windowSwitcher.size", "windows", "大小", "大小,缩略图,自动,小,中,大", "SwitcherSize");
+        Row("windowSwitcher.screen", "windows", "显示在", "屏幕,显示器,多屏,主屏幕,鼠标", "SwitcherScreen");
+        Row("windowSwitcher.preview", "windows", "预览所选窗口", "预览,全尺寸,原来的位置", "SwitcherPreview");
+        Row("windowSwitcher.release", "windows", "松开修饰键后", "松开,按住,保持开着", "SwitcherRelease");
+        Row("windowSwitcher.order", "windows", "排序", "排序,分组,最近用过", "SwitcherOrder");
+        Row("windowSwitcher.spaces", "windows", "别的桌面上的", "桌面,虚拟桌面,任务视图", "SwitcherSpaces");
+        Row("windowSwitcher.screens", "windows", "别的屏幕上的", "屏幕,显示器,多屏", "SwitcherScreens");
+        Row("windowSwitcher.tucked", "windows", "最小化的", "最小化,隐藏", "SwitcherTucked");
+        // 「恢复默认」也清这份名单（同 mac、同 snippets.excluded）：提示上有「撤销」
+        Row("windowSwitcher.excluded", "windows", "不列这些程序", "排除,不列,虚拟机,远程桌面,例外", "SwitcherExcludedApps");
+        // 窗口布局（插件，PLAN-v55，id 同 mac SettingsIndex windowLayout.hotKeys）
+        Row("windowLayout.hotKeys", null, "快捷键", "左半屏,右半屏,上半屏,下半屏,四分之一,三分之一,三分之二,最大化,居中,还原,换屏,分屏");
         // PLAN-v33 插件；PLAN-v45 照 mac 2026-12-09「访达右键下一版」改成这几行（id 同 mac SettingsIndex：finderMenu.menu / items / icons /
         // compressSkip / trashAfterExtract；Windows 没有 folders、openWith、newFile 模板、keys）
         Row("finderMenu.menu", null, "资源管理器右键", "右键菜单,经典菜单,显示更多选项,子菜单,tar");

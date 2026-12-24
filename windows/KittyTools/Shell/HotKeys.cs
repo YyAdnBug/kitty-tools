@@ -33,6 +33,9 @@ internal sealed class HotKeyManager
     /// <summary>启动器命令的快捷键按下了（命令编号）。</summary>
     public event Action<string>? CommandPressed;
 
+    /// <summary>让给放大镜、AltGr 的变了，重新注册过了（快捷键页开着时换那几行下面的话）。</summary>
+    public event Action? Reregistered;
+
     public const string CommandPrefix = "cmd:";
 
     /// <summary>动作写进日志的名字：自己的脚本的编号里是路径（「cmd:script:C:\…」），只写 script。</summary>
@@ -97,6 +100,12 @@ internal sealed class HotKeyManager
 
         _suspended = false;
         var started = Stopwatch.GetTimestamp();
+        // 窗口布局的 Ctrl+Alt 一套要不要让给放大镜、AltGr（PLAN-v55）：注册之前看一眼
+        if (Features.IsOn(Feature.WindowLayout))
+        {
+            WindowLayoutHost.RefreshYields();
+        }
+
         var id = 1;
         foreach (var definition in SettingsDefaults.DefaultHotKeys)
         {
@@ -111,6 +120,16 @@ internal sealed class HotKeyManager
         SyncListeners();
         LastApplyMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         Log.Info($"hotkeys.registered count={_registered.Count} failed={_failures.Count} blocked={_blocked.Count} ms={LastApplyMilliseconds:F2}");
+    }
+
+    /// <summary>让路的条件变了（放大镜开关、换了键盘布局，WindowLayoutHost）：重新注册；停着时（截图、录快捷键）不动，恢复时按那时的算。</summary>
+    public void Reregister()
+    {
+        if (!_suspended)
+        {
+            RegisterAll(SettingsService.Current);
+            Reregistered?.Invoke();
+        }
     }
 
     /// <summary>停掉全部热键（截图框选、状态屏、录快捷键时）；之后 RegisterAll 按那时的前台规则注册回来。</summary>
@@ -208,9 +227,16 @@ internal sealed class HotKeyManager
             return;
         }
 
-        var binding = SettingsDefaults.BindingFor(settings, action);
+        var binding = SettingsDefaults.EffectiveBinding(settings, action);
         if (binding.VirtualKey == 0)
         {
+            return;
+        }
+
+        // 窗口布局的 Ctrl+Alt 一套：让给放大镜、AltGr 打字的不注册，原因写在那一行下面（PLAN-v55，同 mac 让给旁白）
+        if (WindowLayoutActions.Contains(action) && WindowLayoutHost.YieldReason(binding) is { } reason)
+        {
+            _failures[action] = reason;
             return;
         }
 
@@ -270,7 +296,7 @@ internal sealed class HotKeyManager
         }
     }
 
-    /// <summary>不走 RegisterHotKey 的那三样跟着此刻的状态起停：连按两下的监听、Win+V 的钩子、鼠标按键。</summary>
+    /// <summary>不走 RegisterHotKey 的那几样跟着此刻的状态起停：连按两下的监听、Win+V 和 Alt+Tab 的钩子、鼠标按键。</summary>
     private void SyncListeners()
     {
         ModifierTapListener.Set(_taps, OnDoubleTap);
@@ -280,6 +306,10 @@ internal sealed class HotKeyManager
             SettingsService.Current.ClipboardWinV && !_suspended && Features.IsOnFor(HotKeyActions.Clipboard) &&
                 _rule?.Blocks(HotKeyActions.Clipboard) != true,
             () => Fire(HotKeyActions.Clipboard));
+        // 换掉系统的 Alt+Tab（插件「窗口切换器」，PLAN-v55）：同样的几条才算开，停着、让出去的时候 Alt+Tab 当场还给系统
+        SwitcherHook.Replace(
+            SettingsService.Current.SwitcherReplacesAltTab && !_suspended && Features.IsOnFor(HotKeyActions.WindowSwitcher) &&
+                _rule?.Blocks(HotKeyActions.WindowSwitcher) != true);
         // 鼠标按键（PLAN-v56）：热键停着时（截图框选、录快捷键、状态屏）整个放过去；停用名单它自己按指针下面的程序看
         MouseButtonsHost.SetPaused(_suspended);
     }
@@ -309,6 +339,27 @@ internal sealed class HotKeyManager
     /// 翻译浮窗慢了记日志用（PLAN-v41 R212，mac HotKeyCenter.lastPress）。
     /// </summary>
     public HotKeyPress? CurrentPress { get; private set; }
+
+    /// <summary>
+    /// 这一下要等托盘菜单收了再做（TrayMenu.CloseThen）：做的时候 CurrentPress 还是它。不记着的话窗口切换器当成从别处点的，
+    /// 松开修饰键不切（PLAN-v55）。
+    /// </summary>
+    public Action Later(Action run)
+    {
+        var press = CurrentPress;
+        return () =>
+        {
+            CurrentPress = press;
+            try
+            {
+                run();
+            }
+            finally
+            {
+                CurrentPress = null;
+            }
+        };
+    }
 
     /// <param name="lagMs">按下到现在隔了多久（连按修饰键的按第二下按下算，PLAN-v41 复查 C6；Win+V 钩子来的当 0）。</param>
     private void Fire(string action, long lagMs = 0)
@@ -351,8 +402,8 @@ internal sealed class HotKeyManager
             return null;
         }
 
-        var binding = SettingsDefaults.BindingFor(SettingsService.Current, action);
-        return HotKeyRules.Format(binding.VirtualKey, binding.Modifiers);
+        var binding = SettingsDefaults.EffectiveBinding(SettingsService.Current, action);
+        return HotKeyRules.Display(binding.VirtualKey, binding.Modifiers);
     }
 
     public string? FailureFor(string action) => _failures.GetValueOrDefault(action);
@@ -363,9 +414,9 @@ internal sealed class HotKeyManager
     /// </summary>
     public static string FormatFor(string action)
     {
-        var binding = SettingsDefaults.BindingFor(SettingsService.Current, action);
+        var binding = SettingsDefaults.EffectiveBinding(SettingsService.Current, action);
         return binding.VirtualKey == 0
             ? "未设置"
-            : HotKeyRules.Format(binding.VirtualKey, binding.Modifiers);
+            : HotKeyRules.Display(binding.VirtualKey, binding.Modifiers);
     }
 }

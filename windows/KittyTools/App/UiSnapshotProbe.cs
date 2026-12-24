@@ -404,6 +404,8 @@ internal static partial class UiSnapshotProbe
                 SettingsService.Current.Theme = panelTheme;
             }
 
+            await ShootSwitcherAsync(directory);
+
             // PLAN-v10 §5：主界面（快捷键那条路：鼠标所在屏的上方正中；浅 / 深跟着外观设置，高对比度和贴任务栏的位置靠手测）。
             // 0.1.1 功能图标：浅、深各一张（主界面每次打开按当时的外观设置取色）。
             var theme = SettingsService.Current.Theme;
@@ -809,7 +811,7 @@ internal static partial class UiSnapshotProbe
             "E7E6 E7E8 E7F4 E7FB E80A E80F E81C E823 E840 E890 E894 E895 E8A5 E8A7 E8AB E8AD E8B7 E8BD E8C1 E8C6 E8C8 E8CB E8CE E8D2 E8D3 E8D7 " +
             "E8E4 E8EF E8FD E921 E924 E92E E943 E946 E962 E968 E97E E993 E995 E9D5 EA39 EA3A EB9F EC54 EC8F EDA2 EF3C F0E2 F463 F714 " +
             // 启动器 Ctrl+K 和色块（PLAN-v49）
-            "E700 E751 E7AC E7FD E8D9 E94E EA86 EC32 ECE4 EA0C E898 E753";
+            "E700 E751 E7AC E7FD E8D9 E94E EA86 EC32 ECE4 EA0C E898 E753 E923";
         var grid = new VariableSizedWrapGrid
         {
             Orientation = Orientation.Horizontal,
@@ -1528,6 +1530,7 @@ internal static partial class UiSnapshotProbe
             }
 
             await ShootInputPagesAsync(settings, dark, directory);
+            await ShootWindowPagesAsync(settings, dark, directory);
 
             // PLAN-v44 核验：剪贴板「高级…」表单（搜索落到高级里的一行时它自己开）、提醒全删掉时的探头猫、平滑滚动页的演示舞台、
             // 欢迎引导。表单、猫、舞台在合成器上，只拍真窗口。只在测试档改提醒，拍完换回去

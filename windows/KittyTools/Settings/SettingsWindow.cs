@@ -92,6 +92,9 @@ internal sealed partial class SettingsWindow : Window
         ("notes", "便签", FeatureIcons.Notes),
         ("reminders", "提醒", FeatureIcons.Reminders),
         ("statusScreen", "状态屏", FeatureIcons.StatusScreen),
+        // 窗口切换器、窗口布局（插件，PLAN-v55）：也从全部插件推进去
+        ("windowSwitcher", "窗口切换器", FeatureIcons.DockPreview),
+        ("windowLayout", "窗口布局", WindowLayoutGlyphs.Plugin),
         ("keepAwake", "保持唤醒", FeatureIcons.KeepAwake),
         // PLAN-v31 插件（同 mac 排在保持唤醒后面）：也从全部插件推进去
         ("bluetoothSnooze", "睡眠关蓝牙", FeatureIcons.BluetoothSnooze),
@@ -138,6 +141,17 @@ internal sealed partial class SettingsWindow : Window
         {
             "右键", "右键菜单", "资源管理器", "访达", "拷贝路径", "复制路径", "名称", "新建", "文本文件", "移动", "复制", "压缩", "解压", "zip", "7z",
             "tar", "识字", "图中文字", "跳过", "插件", "移除",
+        },
+        // PLAN-v55：切换器的词照 mac 程序坞预览那一页里说切换窗口的
+        ["windowSwitcher"] = new[]
+        {
+            "切换窗口", "窗口切换", "任务切换", "窗口", "缩略图", "预览", "最小化", "桌面", "Alt Tab", "Alt+Tab", "switcher", "windows", "插件", "移除",
+        },
+        // PLAN-v55，同 mac SettingsPage.keywords（辅助功能去掉：Windows 不用授权）
+        ["windowLayout"] = new[]
+        {
+            "窗口", "分屏", "半屏", "左半屏", "右半屏", "四分之一", "三分之一", "三分之二", "最大化", "几乎最大化", "居中", "还原", "换屏", "上一块屏幕",
+            "下一块屏幕", "显示器", "快捷键", "window", "snap", "tile", "maximize", "插件", "移除",
         },
         ["keepAwake"] = new[]
         {
@@ -635,6 +649,7 @@ internal sealed partial class SettingsWindow : Window
         {
             case "hotkeys":
                 BuildHotKeys();
+                FollowYields();
                 break;
             case "clipboard":
                 BuildClipboard();
@@ -677,6 +692,12 @@ internal sealed partial class SettingsWindow : Window
                 break;
             case "finderMenu":
                 BuildExplorerMenu();
+                break;
+            case "windowSwitcher":
+                BuildWindowSwitcher();
+                break;
+            case "windowLayout":
+                BuildWindowLayout();
                 break;
             case "plugins":
                 BuildPluginsPage();
@@ -869,17 +890,23 @@ internal sealed partial class SettingsWindow : Window
         _gateFrom = _content.Children.Count;
         if (PrimaryHotKey(feature) is { } action)
         {
-            var shortcut = HotKeyManager.FormatFor(action);
-            var row = SettingsUi.PushRow(PageTitle("hotkeys"), string.Empty, null, false, () => OpenHotKey(action),
-                keys: shortcut == "未设置" ? null : SettingsUi.KeyCaps(shortcut), leading: PushTile(FamilyForPage("hotkeys"), FeatureIcons.Hotkeys));
-            // 读屏的值念这一族的主快捷键（mac accessibilityValue(value ?? keys)）
-            if (shortcut != "未设置")
-            {
-                AutomationProperties.SetItemStatus(row, shortcut);
-            }
-
-            _content.Children.Add(row);
+            _content.Children.Add(HotKeysLink(action));
         }
+    }
+
+    /// <summary>「快捷键 ›」那一行（mac HotKeysLink）：行尾是 action 的键帽（没设不画），点了换到快捷键页、落到它那一节。插件页也用。</summary>
+    private Button HotKeysLink(string action)
+    {
+        var shortcut = HotKeyManager.FormatFor(action);
+        var row = SettingsUi.PushRow(PageTitle("hotkeys"), string.Empty, null, false, () => OpenHotKey(action),
+            keys: shortcut == "未设置" ? null : SettingsUi.KeyCaps(shortcut), leading: PushTile(FamilyForPage("hotkeys"), FeatureIcons.Hotkeys));
+        // 读屏的值念这一族的主快捷键（mac accessibilityValue(value ?? keys)）
+        if (shortcut != "未设置")
+        {
+            AutomationProperties.SetItemStatus(row, shortcut);
+        }
+
+        return row;
     }
 
     /// <summary>页头右边的总开关（mac FeatureSwitch）：和 通用 › 功能 那一排绑同一个开关；拨了整页重画成变灰 / 不变灰。</summary>
@@ -4842,10 +4869,13 @@ internal sealed partial class SettingsWindow : Window
             // 提醒、状态屏各一节（同 mac，原来掉进兜底、追加在截图与录制最后，REVIEW R90）
             (T("提醒"), new List<string> { HotKeyActions.ReminderNew }),
             (T("状态屏"), new List<string> { HotKeyActions.StatusScreen }),
+            // 窗口切换器、窗口布局（插件，PLAN-v55）：添加了才出
+            (T("窗口切换器"), new List<string> { HotKeyActions.WindowSwitcher, HotKeyActions.WindowSwitcherApp }),
             // 保持唤醒（插件，PLAN-v20 K1）：添加了才出（Features.IsOnFor）
             (T("保持唤醒"), new List<string> { HotKeyActions.KeepAwake }),
             // App 快捷键（插件，PLAN-v32）：添加了才出
             (T("App 快捷键"), new List<string> { HotKeyActions.AppShortcuts }),
+            (T("窗口布局"), WindowLayoutActions.Ids.ToList()),
             // 主界面（PLAN-v10 §5）：不归哪个功能、一直在（同 mac 那一节）。
             (T("主界面"), new List<string> { HotKeyActions.Home }),
         };
@@ -4872,7 +4902,8 @@ internal sealed partial class SettingsWindow : Window
     private Border HotKeyRow(HotKeyDefault definition)
     {
         var action = definition.Action;
-        var binding = SettingsDefaults.BindingFor(SettingsService.Current, action);
+        // 看真正用的（插件的默认键让给了别处时当没设，PLAN-v55）
+        var binding = SettingsDefaults.EffectiveBinding(SettingsService.Current, action);
         var failure = binding.VirtualKey == 0 ? null : ShellRuntime.Instance?.HotKeys.FailureFor(action);
         var box = new Button
         {
@@ -4902,6 +4933,7 @@ internal sealed partial class SettingsWindow : Window
         var restore = new MenuFlyoutItem
         {
             Text = T("恢复默认"),
+            // 默认键让给了别处的也能点：点了说被谁占着（RestoreHotKey）
             IsEnabled = binding.VirtualKey != definition.VirtualKey || binding.Modifiers != definition.Modifiers,
         };
         restore.Click += (_, _) => RestoreHotKey(action);
@@ -5047,11 +5079,11 @@ internal sealed partial class SettingsWindow : Window
             : SettingsUi.KeyCaps(held);
     }
 
-    /// <summary>录完 / 清除 / 恢复默认后整页重建：焦点回到那一行的录制框（PLAN-v23 H9，mac 焦点留在录制框上）。</summary>
-    private void RebuildKeepingRecorder(string action, string page)
+    /// <summary>录完 / 清除 / 恢复默认后重建正看着的这一页（快捷键、启动器、窗口切换器）：焦点回到那一行的录制框（PLAN-v23 H9，mac 焦点留在录制框上）。</summary>
+    private void RebuildKeepingRecorder(string action)
     {
         var focused = _hotKeyBoxes.TryGetValue(action, out var old) && old.FocusState != FocusState.Unfocused;
-        BuildPage(page);
+        BuildPage(_currentPage);
         if (_hotKeyBoxes.TryGetValue(action, out var box))
         {
             box.Focus(focused ? FocusState.Keyboard : FocusState.Programmatic);
@@ -5105,7 +5137,7 @@ internal sealed partial class SettingsWindow : Window
             return;
         }
 
-        var text = message ?? (IsShot(action) || SettingsDefaults.BindingFor(SettingsService.Current, action).VirtualKey == 0
+        var text = message ?? (IsShot(action) || SettingsDefaults.EffectiveBinding(SettingsService.Current, action).VirtualKey == 0
             ? null
             : ShellRuntime.Instance?.HotKeys.FailureFor(action));
         SettingsUi.SetDescription(card, text ?? string.Empty, problem: true);
@@ -5216,17 +5248,26 @@ internal sealed partial class SettingsWindow : Window
         SettingsService.Save();
         // 停录 = 按新的设置把热键注册回来；重画后那一行自己写注册失败的原因（被别的程序占着之类）。
         _recordingAction = null;
-        RebuildKeepingRecorder(action, "hotkeys");
+        RebuildKeepingRecorder(action);
     }
 
-    /// <summary>全部全局动作此刻的键（关着的功能也在，带上功能名），给撞键检查用。</summary>
+    /// <summary>
+    /// 全部全局动作此刻的键（关着的功能也在，带上功能名），给撞键检查用；没添加的插件还带着默认键的不算（HotKeyConflicts.Counts，PLAN-v55）。
+    /// </summary>
     private static IEnumerable<HotKeyOwner> GlobalOwners()
-        => SettingsDefaults.DefaultHotKeys.Select(definition =>
+    {
+        foreach (var definition in SettingsDefaults.DefaultHotKeys)
         {
-            var binding = SettingsDefaults.BindingFor(SettingsService.Current, definition.Action);
-            return new HotKeyOwner(definition.Action, SettingsDefaults.RowTitleShown(definition.Action), binding.VirtualKey, binding.Modifiers,
-                Features.IsOnFor(definition.Action) ? null : Features.Title(Features.ForHotKey(definition.Action)));
-        });
+            var binding = SettingsDefaults.EffectiveBinding(SettingsService.Current, definition.Action);
+            var on = Features.IsOnFor(definition.Action);
+            var plugin = definition.Action != HotKeyActions.Home && Features.IsPlugin(Features.ForHotKey(definition.Action));
+            if (HotKeyConflicts.Counts(plugin, on, binding == new HotKeyBinding(definition.VirtualKey, definition.Modifiers)))
+            {
+                yield return new HotKeyOwner(definition.Action, SettingsDefaults.RowTitleShown(definition.Action), binding.VirtualKey, binding.Modifiers,
+                    on ? null : Features.Title(Features.ForHotKey(definition.Action)));
+            }
+        }
+    }
 
     /// <summary>启动器各条命令此刻的键（这台电脑上没有那一条的不算：没有那一行、清不掉，会一直挡着，同 mac knowsCommand）。</summary>
     private static IEnumerable<CommandKeyOwner> CommandOwners()
@@ -5281,7 +5322,7 @@ internal sealed partial class SettingsWindow : Window
         SettingsDefaults.SetBinding(SettingsService.Current, action, new HotKeyBinding(key, HotKeyModifiers.None));
         SettingsService.Save();
         _recordingAction = null;
-        RebuildKeepingRecorder(action, "hotkeys");
+        RebuildKeepingRecorder(action);
     }
 
     private void ClearHotKey(string action)
@@ -5302,14 +5343,14 @@ internal sealed partial class SettingsWindow : Window
         {
             SettingsService.Current.ScreenshotKeys = ShotKeys.Set(SettingsService.Current.ScreenshotKeys, ShotId(action), null);
             SettingsService.Save();
-            RebuildKeepingRecorder(action, "hotkeys");
+            RebuildKeepingRecorder(action);
             return;
         }
 
         SettingsDefaults.SetBinding(SettingsService.Current, action, new HotKeyBinding(0, HotKeyModifiers.None));
         SettingsService.Save();
         ShellRuntime.Instance?.HotKeys.RegisterAll(SettingsService.Current);
-        RebuildKeepingRecorder(action, "hotkeys");
+        RebuildKeepingRecorder(action);
     }
 
     /// <summary>右键「恢复默认」：这一个动作换回默认键（mac 录制框右键菜单）。</summary>
@@ -5320,14 +5361,22 @@ internal sealed partial class SettingsWindow : Window
             var id = ShotId(action);
             SettingsService.Current.ScreenshotKeys = ShotKeys.Set(SettingsService.Current.ScreenshotKeys, id, ShotKeys.Find(id)?.Default);
             SettingsService.Save();
-            RebuildKeepingRecorder(action, "hotkeys");
+            RebuildKeepingRecorder(action);
+            return;
+        }
+
+        // 默认键正被别处用着：说和谁撞了，不换（同录进去时，mac 恢复默认也走 save 查重）
+        if (SettingsDefaults.Find(action) is { } definition &&
+            HotKeyConflicts.ForGlobal(action, definition.VirtualKey, definition.Modifiers, GlobalOwners(), CommandOwners()) is { } conflict)
+        {
+            SetHotKeyMessage(action, conflict);
             return;
         }
 
         SettingsDefaults.ResetBinding(SettingsService.Current, action);
         SettingsService.Save();
         ShellRuntime.Instance?.HotKeys.RegisterAll(SettingsService.Current);
-        RebuildKeepingRecorder(action, "hotkeys");
+        RebuildKeepingRecorder(action);
     }
 
     private static bool IsDown(VirtualKey key)
@@ -5525,6 +5574,21 @@ internal sealed partial class SettingsWindow : Window
         noteLicense.Click += (_, _) => LauncherOpeners.Start(Path.Combine(AppContext.BaseDirectory, "Resources", "notes-LICENSE.txt"));
         noteCredit.Children.Add(noteLicense);
         _content.Children.Add(noteCredit);
+
+        // 窗口布局的公式改写自 Rectangle（MIT，PLAN-v55，同 mac AboutTab）：同一个写法
+        var layoutCredit = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        layoutCredit.Children.Add(new TextBlock
+        {
+            Text = T("窗口布局的位置算法改写自 Rectangle（MIT 许可）"),
+            FontSize = Theme.Size.Caption,
+            Foreground = Theme.SecondaryText(),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        var layoutLicense = new HyperlinkButton { Content = T("许可全文"), Padding = new Thickness(4, 0, 4, 0) };
+        AutomationProperties.SetName(layoutLicense, T("窗口布局改写自的 Rectangle 的许可全文"));
+        layoutLicense.Click += (_, _) => LauncherOpeners.Start(Path.Combine(AppContext.BaseDirectory, "Resources", "rectangle-LICENSE.txt"));
+        layoutCredit.Children.Add(layoutLicense);
+        _content.Children.Add(layoutCredit);
     }
 
     /// <summary>
@@ -6240,6 +6304,8 @@ internal sealed partial class SettingsWindow : Window
             Feature.Notes => "notes",
             Feature.KeepAwake => "keepAwake",
             Feature.AppShortcuts => "shortcut",
+            Feature.WindowSwitcher => "windowSwitcher",
+            Feature.WindowLayout => "windowLayout",
             _ => "capture",
         };
 
@@ -6273,6 +6339,10 @@ internal sealed partial class SettingsWindow : Window
             HotKeyActions.NoteFromSelection => Glyphs.NoteFromSelection,
             // 共用的那套功能图标里没有队列（mac 同，用 SF 的 list.number）
             HotKeyActions.PasteNext => Glyphs.Queue,
+            // 窗口切换器用程序坞预览那个图标（mac 的「切换窗口」就是它），只看当前程序的是一叠窗口；窗口布局每个动作自己画（PLAN-v55）
+            HotKeyActions.WindowSwitcher => FeatureIcons.DockPreview,
+            HotKeyActions.WindowSwitcherApp => Glyphs.WindowStack,
+            _ when WindowLayoutActions.Contains(action) => WindowLayoutGlyphs.For(action),
             _ => FeatureIcons.Screenshot,
         };
 
@@ -6296,6 +6366,8 @@ internal sealed partial class SettingsWindow : Window
         // App 快捷键：键盘的橙（mac Style.Family.keyboard，同快捷键页）
         "appShortcuts" => "shortcut",
         "finderMenu" => "finderMenu",
+        "windowSwitcher" => "windowSwitcher",
+        "windowLayout" => "windowLayout",
         "about" => "general",
         _ => "general",
     };

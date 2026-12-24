@@ -202,6 +202,8 @@ internal static unsafe partial class MouseButtonsHost
                 ShellRuntime.Instance?.RunAction(target.Id);
                 break;
             case MouseTargetKind.Command:
+                // 同命令的快捷键（ShellRuntime 接 HotKeys.CommandPressed 那一处）：切换器开着先收
+                WindowSwitcherHost.Close();
                 LauncherCommandKeys.Run(target.Id);
                 break;
             case MouseTargetKind.System:

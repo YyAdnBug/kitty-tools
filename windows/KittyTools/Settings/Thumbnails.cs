@@ -25,15 +25,27 @@ internal static class Thumbnails
     public const double Width = 72;
     public const double Height = 46;
 
+    /// <summary>整行大卡的画面高（mac ThumbnailMetrics.largeHeight，不含四周的选中圈和下面的名字）。</summary>
+    public const double LargeHeight = 74;
+
     /// <summary>
     /// 一行缩略图：title 左边的名字；caption(i) 选第 i 项时名字下面那句；names 缩略图下面的名字；draw(i) 第 i 张缩略图；
     /// changed(i) 选了第 i 项（调用方存设置）。返回那一行（Card，GroupCards 照样连进框里）。
+    /// fill：整行铺开的大卡（mac layout: .largeCards，一页最要紧的那一个样式用）：名字在上，缩略图在下面等宽排满一行、高 LargeHeight；
+    /// 这时 draw 画的要能横着撑开，width / height 不用给。
     /// </summary>
     public static Border Row(string title, Func<int, string> caption, string? info, string[] names, Func<int, FrameworkElement> draw,
-        int selected, Action<int> changed, double width = Width, double height = Height)
+        int selected, Action<int> changed, double width = Width, double height = Height, bool fill = false)
     {
+        if (fill)
+        {
+            (width, height) = (double.NaN, LargeHeight);
+        }
+
         var current = Math.Clamp(selected, 0, names.Length - 1);
-        var picker = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Top };
+        Panel picker = fill
+            ? new Grid { ColumnSpacing = 10 }
+            : new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Top };
         var rings = new List<Border>();
         var labels = new List<TextBlock>();
         var buttons = new List<Button>();
@@ -149,11 +161,37 @@ internal static class Thumbnails
             labels.Add(label);
             buttons.Add(button);
             picker.Children.Add(button);
+            if (picker is Grid cells)
+            {
+                cells.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                Grid.SetColumn(button, index);
+                button.HorizontalAlignment = HorizontalAlignment.Stretch;
+                button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            }
+        }
+
+        AutomationProperties.SetName(picker, title);
+        if (fill)
+        {
+            card = SettingsUi.Card(title, caption(current), info: info, top: true);
+            Show(current, animate: false);
+            if (card.Child is Grid rows)
+            {
+                rows.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                rows.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                rows.RowSpacing = 8;
+                Grid.SetRow(picker, 1);
+                Grid.SetColumnSpan(picker, rows.ColumnDefinitions.Count);
+                rows.Children.Add(picker);
+            }
+
+            // 首尾两张的边线贴着行的左右边线（选中圈往外露，mac .padding(.horizontal, -ring)）
+            picker.Margin = new Thickness(-4, 0, -4, -2);
+            return card;
         }
 
         // 选中圈往外露：最右一张缩略图的右边和别的行的控件右边线对齐（mac .padding(.trailing, -ring)）
         picker.Margin = new Thickness(0, -4, -4, -2);
-        AutomationProperties.SetName(picker, title);
         card = SettingsUi.Card(title, caption(current), picker, info: info, top: true);
         Show(current, animate: false);
         var wrap = WrapWhenNarrow(card, picker);

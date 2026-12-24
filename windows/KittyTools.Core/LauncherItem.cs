@@ -41,6 +41,12 @@ public enum LauncherKind
     /// Enter 收起启动器、切回那个程序再执行它；不记使用。
     /// </summary>
     MenuItem,
+
+    /// <summary>
+    /// 开着的一扇窗口（PLAN-v55，mac window；Target = 窗口句柄的数字）：Enter 收起启动器、切到那扇；不记使用、不能收藏。
+    /// 窗口切换器里搜索也包成它（SwitcherRules.ToLauncher）。
+    /// </summary>
+    Window,
 }
 
 public static class LauncherKinds

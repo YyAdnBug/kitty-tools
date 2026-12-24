@@ -1,0 +1,1155 @@
+// 窗口切换器（插件，PLAN-v55；照 mac DockPreview/WindowSwitcherView.swift 和 DockPreviewView.swift 的 PreviewCard，f50c5fbe）的面板：
+// 外壳同选状态的面板（亚克力、DWM 圆角阴影、置顶、不进 Alt+Tab），出在选的那块屏的正中。只管画、把鼠标和键盘交出去；列哪些、选哪张、
+// 切过去、关掉都归宿主（WindowSwitcherHost），换一批、挪了位置都整份重画一遍（Render），只换选中走 Select。
+// - 每一格在哪由 Core SwitcherLayout.Arrange 算好，用 Canvas 摆：活缩略图是盖在面板上面的一扇扇小窗（LiveThumbnail），位置要和格子对得上。
+// - 缩略图盖着 XAML，所以角标、悬停的 ✕ − 最大化由 SwitcherLayer 画在更上面；那三颗钮本身是放在同一个位置的真按钮（被盖着看不见），
+//   鼠标穿过两层小窗落到它们身上，点、提示、读屏都归它们。
+// - 悬停、滚轮、中键在整块面板上按位置算是哪一格；鼠标真的挪过才算（面板出来时停在哪、格子换了位置都不算）。
+// - 选中的底每格自己一块，换选中时淡入淡出，不滑动（mac 是一块底在格子间换，同样不滑）。
+// - 入场整块一起淡入（mac 所有面板都只淡入）：面板内容走合成层，缩略图、角标那些小窗同一段时间里跟着调透明度。悬停的三颗钮自己淡入淡出。
+// - 面板换大小当场到位（mac 有一段滑动）：小窗要跟着面板挪，滑着的时候对不齐。
+using System.Numerics;
+using KittyTools.Core;
+using KittyTools.Infrastructure;
+using KittyTools.Ui;
+using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.Geometry;
+using Microsoft.Graphics.Canvas.Text;
+using Microsoft.UI.Input;
+using Microsoft.UI.Text;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Windows.Graphics;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+
+namespace KittyTools;
+
+/// <summary>
+/// 要画的一整份（宿主排好了给）。Entries 是列出来的全部，排不下的在 Plan 里没有框（不画、也选不到）；Counts：合成一格的那几格各有几扇；
+/// Selected：选中第几张，没有是 −1。
+/// </summary>
+internal sealed record SwitcherScene(
+    IReadOnlyList<SwitcherEntry> Entries, SwitcherPlan Plan, SwitcherArrangement Arrangement, SwitcherOptions Options,
+    IReadOnlyDictionary<string, int> Counts, int Selected, bool Searching)
+{
+    public SwitcherEntry? SelectedEntry => Selected >= 0 && Selected < Entries.Count ? Entries[Selected] : null;
+}
+
+internal sealed partial class WindowSwitcherPanel : Window
+{
+    /// <summary>顶上那一行、图标样式底下那一行的字占多高。</summary>
+    private const double LineHeight = 20;
+
+    private const double SearchHeight = SwitcherLayout.Header - 4;
+    private const double HeaderIcon = 16;
+    private const double TitleIcon = 14;
+    private const double PlaceholderIcon = 32;
+
+    /// <summary>角标和圆钮离缩略图的边多远。</summary>
+    private const double Inset = 4;
+
+    private const double BadgeHeight = 16;
+    private const double ToolSide = 22;
+    private const double ToolGap = 4;
+
+    /// <summary>图标样式的小角标：多大、离格子的边多远。</summary>
+    private const double MarkSide = 18;
+
+    private const double MarkInset = 3;
+
+    /// <summary>图窄于这么宽时放不下第三颗钮（最大化）；mac 按卡片的框算，框里的图更窄时会伸出去，这里按图算。</summary>
+    private const double FullScreenMinWidth = 90;
+
+    private readonly UserControl _keys;
+    private readonly Canvas _canvas;
+
+    /// <summary>格子那一层，每次 Render 整个换掉。</summary>
+    private readonly Canvas _board;
+
+    private readonly Grid _header;
+    private readonly Image _headerIcon;
+    private readonly TextBlock _headerName;
+    private readonly Border _searchBox;
+    private readonly FontIcon _searchIcon;
+    private readonly TextBox _search;
+    private readonly TextBlock _empty;
+    private readonly TextBlock _footer;
+    private readonly StackPanel _tools;
+    private readonly Button[] _toolButtons;
+    private readonly IntPtr _handle;
+
+    private readonly List<Border> _highlights = new();
+    private readonly List<Button> _cells = new();
+
+    /// <summary>缩略图样式：每张图在面板里的哪（DIP）、盖什么角标。别的样式空着。</summary>
+    private readonly List<(nint Id, RectD Box, string? State)> _pictures = new();
+
+    private readonly Dictionary<nint, LiveThumbnail> _thumbnails = new();
+    private readonly List<SwitcherLayer> _badges = new();
+    private SwitcherLayer? _toolLayer;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _fade;
+
+    /// <summary>三颗钮正在淡的那一段，和淡到了哪（0 看不见，1 全露出来）。</summary>
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _toolFade;
+    private double _toolLevel;
+
+    private SwitcherScene? _scene;
+    private double _scale = 1;
+    private int _centerX;
+    private int _centerY;
+    private int _selected = -1;
+    private int _hovered = -1;
+    private int _wheel;
+    private int _generation;
+    private nint _announced;
+    private System.Drawing.Point _mouse;
+    private bool _open;
+    private bool _revealed;
+
+    /// <summary>面板淡入到了哪（0 刚露面，1 淡完了）。</summary>
+    private double _level;
+    private bool _searching;
+    private bool _composing;
+
+    public WindowSwitcherPanel()
+    {
+        Title = T("{0} 窗口切换器", Paths.ProductName);
+        _board = new Canvas();
+
+        _headerIcon = new Image { Width = HeaderIcon, Height = HeaderIcon, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetAccessibilityView(_headerIcon, AccessibilityView.Raw);
+        _headerName = Line(Theme.Size.Body);
+        _headerName.FontWeight = FontWeights.SemiBold;
+        var app = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
+        app.Children.Add(_headerIcon);
+        app.Children.Add(_headerName);
+        _header = new Grid { Height = LineHeight };
+        _header.Children.Add(app);
+
+        _search = new TextBox
+        {
+            FontSize = Theme.Size.Body,
+            MinWidth = 0,
+            MinHeight = 0,
+            Padding = new Thickness(0, 1, 0, 1),
+            BorderThickness = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Center,
+            PlaceholderText = T("搜索窗口和程序"),
+        };
+        SearchLine.MakePlain(_search);
+        AutomationProperties.SetName(_search, T("搜索窗口"));
+        _search.TextChanged += (_, _) =>
+        {
+            if (_searching)
+            {
+                QueryChanged?.Invoke(_search.Text);
+            }
+        };
+        _search.TextCompositionStarted += (_, _) => _composing = true;
+        _search.TextCompositionEnded += (_, _) => _composing = false;
+        var searchLine = new Grid { ColumnSpacing = 6 };
+        searchLine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        searchLine.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _searchIcon = new FontIcon { Glyph = Glyphs.Search, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+        searchLine.Children.Add(_searchIcon);
+        Grid.SetColumn(_search, 1);
+        searchLine.Children.Add(_search);
+        _searchBox = new Border
+        {
+            Child = searchLine,
+            Height = SearchHeight,
+            Padding = new Thickness(8, 0, 8, 0),
+            CornerRadius = Theme.Corner("Kitty.Corner.Control"),
+            Visibility = Visibility.Collapsed,
+        };
+
+        _empty = Line(Theme.Size.Body);
+        _empty.Text = T("没有对上的窗口");
+        _empty.TextAlignment = TextAlignment.Center;
+        _footer = Line(Theme.Size.Body);
+        _footer.TextAlignment = TextAlignment.Center;
+        // 选中那扇的标题每格自己有名字，底下这一行读屏不再读一遍（同 mac）
+        AutomationProperties.SetAccessibilityView(_footer, AccessibilityView.Raw);
+
+        _toolButtons = new[]
+        {
+            Tool(T("关闭窗口"), index => CloseAsked?.Invoke(index)),
+            Tool(T("最小化窗口"), index => MinimizeAsked?.Invoke(index)),
+            Tool(T("最大化或还原"), index => FullScreenAsked?.Invoke(index)),
+        };
+        _tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = ToolGap, Visibility = Visibility.Collapsed };
+        foreach (var button in _toolButtons)
+        {
+            _tools.Children.Add(button);
+        }
+
+        // 透明的底：空的地方也收得到鼠标
+        _canvas = new Canvas { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+        foreach (var part in new FrameworkElement[] { _board, _header, _searchBox, _empty, _footer, _tools })
+        {
+            _canvas.Children.Add(part);
+        }
+
+        _canvas.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(OnPointerMoved), handledEventsToo: true);
+        _canvas.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(OnPointerReleased), handledEventsToo: true);
+        _canvas.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler(OnWheel), handledEventsToo: true);
+        _canvas.PointerExited += (_, _) =>
+        {
+            _hovered = -1;
+            ShowTools();
+        };
+
+        _keys = new UserControl { Content = _canvas, IsTabStop = true, UseSystemFocusVisuals = false, RequestedTheme = Theme.ElementTheme };
+        AutomationProperties.SetName(_keys, T("窗口切换器"));
+        // PreviewKeyDown：焦点在搜索框里时也先到这里
+        _keys.PreviewKeyDown += OnPreviewKeyDown;
+        Content = _keys;
+        SystemBackdrop = new AcrylicBackdrop();
+        ExtendsContentIntoTitleBar = true;
+
+        var presenter = OverlappedPresenter.Create();
+        presenter.IsAlwaysOnTop = true;
+        presenter.IsResizable = false;
+        presenter.IsMaximizable = false;
+        presenter.IsMinimizable = false;
+        presenter.SetBorderAndTitleBar(true, false);
+        AppWindow.SetPresenter(presenter);
+        AppWindow.IsShownInSwitchers = false;
+        AppWindow.Closing += (_, args) =>
+        {
+            // Alt+F4 不真关，当成点了外面
+            args.Cancel = true;
+            Dismissed?.Invoke();
+        };
+        _handle = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        // 图标样式只有一格时比系统给顶层窗口的最小宽（约 136 像素）还窄：放开，不然右边空一截（同 ScreenshotCard）
+        NoteDeckTiny.Allow(_handle, frameless: false);
+        Activated += (_, args) =>
+        {
+            if (args.WindowActivationState == WindowActivationState.Deactivated && _open)
+            {
+                Dismissed?.Invoke();
+            }
+        };
+    }
+
+    // ---- 交给宿主的
+
+    public event Action<int>? Opened;
+
+    /// <summary>鼠标挪到了这一格上。</summary>
+    public event Action<int>? Hovered;
+
+    public event Action<int>? CloseAsked;
+
+    public event Action<int>? MinimizeAsked;
+
+    public event Action<int>? FullScreenAsked;
+
+    /// <summary>滚轮一格：往下是 1，往上是 −1。</summary>
+    public event Action<int>? Scrolled;
+
+    public event Action<string>? QueryChanged;
+
+    /// <summary>面板真的露出来了。</summary>
+    public event Action? Revealed;
+
+    /// <summary>点了面板外面，或者别的窗口到了前台。</summary>
+    public event Action? Dismissed;
+
+    /// <summary>按下一个键（键码、按着的修饰键、是不是按住连着来的）：给 true 就吃掉，false 留给搜索框。</summary>
+    public Func<uint, HotKeyModifiers, bool, bool>? KeyPressed { get; set; }
+
+    public IntPtr Handle => _handle;
+
+    // ---- 开、收
+
+    /// <summary>出在这块屏工作区的正中：画好了才露面，整块一起淡入。</summary>
+    public void Open(WorkArea work, double scale, SwitcherScene scene)
+    {
+        IdleReclaimer.Cancel();
+        _open = true;
+        _revealed = false;
+        _level = 0;
+        _hovered = -1;
+        _wheel = 0;
+        _announced = 0;
+        _composing = false;
+        var generation = ++_generation;
+        _scale = scale;
+        _centerX = (work.Left + work.Right) / 2;
+        _centerY = (work.Top + work.Bottom) / 2;
+        PInvoke.GetCursorPos(out _mouse);
+        _keys.RequestedTheme = Theme.ElementTheme;
+        ApplyBrushes();
+        Render(scene);
+        _keys.UpdateLayout();
+        ElementCompositionPreview.GetElementVisual(_canvas).Opacity = 0f;
+        WindowReveal.WhenDrawn(this, TakeKeyboard, () =>
+        {
+            if (generation != _generation || !_open)
+            {
+                // 上一次还没露面就收起了，这一下是它的：这一次也还没画好的话接着藏
+                if (_open && !_revealed)
+                {
+                    WindowReveal.SetCloaked((HWND)_handle, true);
+                }
+
+                return;
+            }
+
+            _revealed = true;
+            Overlay();
+            Motion.Appear(_canvas);
+            FadeIn();
+            Announce();
+            Revealed?.Invoke();
+        });
+    }
+
+    /// <summary>常驻的这几样每次打开重取颜色：收着的时候可能换过深浅色、高对比度（格子每次重画，不用管）。</summary>
+    private void ApplyBrushes()
+    {
+        _headerName.Foreground = Theme.PrimaryText();
+        _searchIcon.Foreground = _empty.Foreground = _footer.Foreground = Theme.SecondaryText();
+        _searchBox.Background = ControlFill();
+    }
+
+    /// <summary>
+    /// 当场从屏幕上没了，但窗口还在、还占着前台：宿主接着把前台交给要去的窗口，再调 Finish——先隐藏的话，系统会把前台闪给别的窗口。
+    /// </summary>
+    public void Vanish()
+    {
+        _open = false;
+        _revealed = false;
+        _level = 0;
+        _hovered = -1;
+        _fade?.Stop();
+        _toolFade?.Stop();
+        _toolLevel = 0;
+        // 正按着一颗钮时收起：它松开的那一下（IsPressed 变了）不能再画一遍
+        _tools.Visibility = Visibility.Collapsed;
+        WindowReveal.SetCloaked((HWND)_handle, true);
+        foreach (var thumbnail in _thumbnails.Values)
+        {
+            thumbnail.Dispose();
+        }
+
+        _thumbnails.Clear();
+        foreach (var badge in _badges)
+        {
+            badge.Dispose();
+        }
+
+        _badges.Clear();
+        _toolLayer?.Dispose();
+        _toolLayer = null;
+    }
+
+    public void Finish()
+    {
+        AppWindow.Hide();
+        _board.Children.Clear();
+        _highlights.Clear();
+        _cells.Clear();
+        _pictures.Clear();
+        _scene = null;
+        IdleReclaimer.Schedule();
+    }
+
+    /// <summary>拿到前台和键盘（打开时；关掉、退出别的窗口把前台抢走以后）。</summary>
+    public void TakeKeyboard()
+    {
+        Activate();
+        Foreground.Restore((HWND)_handle);
+        DispatcherQueue.TryEnqueue(TakeFocus);
+    }
+
+    private void TakeFocus() => (_searching ? (Control)_search : _keys).Focus(FocusState.Programmatic);
+
+    // ---- 画
+
+    /// <summary>整份重画：换了一批、挪了位置、哪张换了样子都走这里。面板对着原来的中心换大小。</summary>
+    public void Render(SwitcherScene scene)
+    {
+        _scene = scene;
+        var look = scene.Options.Look;
+        var width = scene.Arrangement.Width;
+        var inner = width - (SwitcherLayout.Padding * 2);
+        KeepThumbnails(scene);
+
+        _board.Children.Clear();
+        _highlights.Clear();
+        _cells.Clear();
+        _pictures.Clear();
+        for (var index = 0; index < scene.Arrangement.Cells.Count; index++)
+        {
+            var cell = scene.Arrangement.Cells[index];
+            var entry = scene.Entries[index];
+            var count = scene.Counts.GetValueOrDefault(entry.App);
+            var content = look switch
+            {
+                SwitcherLook.Icons => IconCell(entry, cell.Width - (SwitcherLayout.IconPadding * 2), count),
+                SwitcherLook.Titles => TitleRow(entry, scene.Options.Size),
+                _ => Card(entry, cell, scene.Plan.Thumbs[index]),
+            };
+            var highlight = Highlight(index == scene.Selected);
+            _highlights.Add(highlight);
+            var box = new Grid { Width = cell.Width, Height = cell.Height };
+            box.Children.Add(highlight);
+            var button = Press(content, entry, index);
+            _cells.Add(button);
+            box.Children.Add(button);
+            Put(box, cell.X, cell.Y);
+            _board.Children.Add(box);
+        }
+
+        _selected = scene.Selected;
+        SwitchSearching(scene.Searching);
+        _header.Visibility = look != SwitcherLook.Titles && !scene.Searching ? Visibility.Visible : Visibility.Collapsed;
+        _header.Width = inner;
+        _headerName.MaxWidth = Math.Max(inner - HeaderIcon - 6, 0);
+        Put(_header, SwitcherLayout.Padding, SwitcherLayout.Padding);
+        _searchBox.Width = inner;
+        Put(_searchBox, SwitcherLayout.Padding, SwitcherLayout.Padding);
+        _empty.Visibility = scene.Arrangement.Cells.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _empty.Width = inner;
+        // 没有格子时说明就在顶上那一行下面，28 高里居中
+        Put(_empty, SwitcherLayout.Padding, SwitcherLayout.Padding + SwitcherLayout.Header + ((SwitcherLayout.EmptyHeight - LineHeight) / 2));
+        _footer.Visibility = look == SwitcherLook.Icons ? Visibility.Visible : Visibility.Collapsed;
+        _footer.Width = inner;
+        Put(_footer, SwitcherLayout.Padding, scene.Arrangement.Height - SwitcherLayout.Padding - LineHeight);
+        Describe();
+
+        Place(width, scene.Arrangement.Height);
+        if (_revealed)
+        {
+            if (_hovered >= 0)
+            {
+                // 鼠标没动，格子从它下面挪走了：钮跟到现在停着的那张上，接着点还能接着关
+                _hovered = CellUnderMouse();
+            }
+
+            Overlay();
+            Announce();
+        }
+    }
+
+    /// <summary>只换选中的那张：底淡入淡出（instant：按住方向键连发时当场到位），顶上、底下的字跟着换。</summary>
+    public void Select(int index, bool instant)
+    {
+        if (_scene is not { } scene || index == _selected)
+        {
+            return;
+        }
+
+        var seconds = instant ? 0.001 : MotionCurves.FadeInSeconds;
+        if (_highlights.ElementAtOrDefault(_selected) is { } before)
+        {
+            Motion.Fade(before, 0f, seconds);
+        }
+
+        if (_highlights.ElementAtOrDefault(index) is { } now)
+        {
+            if (now.Visibility == Visibility.Collapsed)
+            {
+                now.Visibility = Visibility.Visible;
+                Motion.FadeIn(now, seconds);
+            }
+            else
+            {
+                Motion.Fade(now, 1f, seconds);
+            }
+        }
+
+        _selected = index;
+        _scene = scene with { Selected = index };
+        Describe();
+        Announce();
+    }
+
+    /// <summary>顶上那一行写选中那扇的程序，图标样式底下那一行写它的标题；每一格读屏的状态跟着换。</summary>
+    private void Describe()
+    {
+        var entry = _scene?.SelectedEntry;
+        for (var index = 0; index < _cells.Count; index++)
+        {
+            AutomationProperties.SetItemStatus(_cells[index], Status(index));
+        }
+
+        _headerName.Text = entry?.AppName ?? string.Empty;
+        // 从中间截（mac truncationMode(.middle)）；宽在 Render 里先设好了
+        _footer.Text = MiddleTrim.Fit(_footer, entry?.Label ?? string.Empty, _footer.Width);
+        _headerIcon.Source = entry is null
+            ? null
+            : OpenWindows.Icon(entry.App, _scale, HeaderIcon, source =>
+            {
+                if (_scene?.SelectedEntry?.App == entry.App)
+                {
+                    _headerIcon.Source = source;
+                }
+            });
+    }
+
+    /// <summary>换了选中读一声（焦点一直在面板上，不在格子上，读屏自己不知道）。</summary>
+    private void Announce()
+    {
+        if (_scene?.SelectedEntry is not { } entry || entry.Id == _announced)
+        {
+            return;
+        }
+
+        _announced = entry.Id;
+        if (_cells.ElementAtOrDefault(_selected) is { } cell)
+        {
+            var peer = FrameworkElementAutomationPeer.FromElement(cell) ?? FrameworkElementAutomationPeer.CreatePeerForElement(cell);
+            peer?.RaiseNotificationEvent(AutomationNotificationKind.ActionCompleted, AutomationNotificationProcessing.ImportantMostRecent,
+                entry.Label + T("，") + Status(_selected), "window-switcher");
+        }
+    }
+
+    /// <summary>一格的状态：「已选中，已最小化」，合成一格时再加「共 3 扇窗口」。</summary>
+    private string Status(int index)
+    {
+        if (_scene?.Entries.ElementAtOrDefault(index) is not { } entry)
+        {
+            return string.Empty;
+        }
+
+        var count = _scene.Counts.GetValueOrDefault(entry.App);
+        return string.Join(T("，"), new[]
+        {
+            index == _selected ? T("已选中") : null, SwitcherRules.StateName(entry.State), count > 1 ? T("共 {0} 扇窗口", count) : null,
+        }.OfType<string>());
+    }
+
+    private void SwitchSearching(bool searching)
+    {
+        _searchBox.Visibility = searching ? Visibility.Visible : Visibility.Collapsed;
+        if (searching == _searching)
+        {
+            return;
+        }
+
+        _searching = searching;
+        _composing = false;
+        _search.Text = string.Empty;
+        DispatcherQueue.TryEnqueue(TakeFocus);
+    }
+
+    private void Place(double widthDip, double heightDip)
+    {
+        var width = MonitorLayout.Pixels(widthDip, _scale);
+        var height = MonitorLayout.Pixels(heightDip, _scale);
+        var box = new RectInt32(_centerX - (width / 2), _centerY - (height / 2), width, height);
+        AppWindow.MoveAndResize(HudFrame.WithFrame(this, box));
+        // 从缩放不同的屏挪过来时，第一次的大小会被系统按两块屏的缩放比改掉；到了这块屏上再摆一次（同 StatusScreenPanel.PlaceAgain）
+        var client = AppWindow.ClientSize;
+        if (client.Width != width || client.Height != height)
+        {
+            AppWindow.MoveAndResize(HudFrame.WithFrame(this, box));
+        }
+    }
+
+    // ---- 格子
+
+    /// <summary>一格 = 一颗按钮：点一下切过去；名字是窗口标题，状态、怎么关写给读屏。</summary>
+    private Button Press(FrameworkElement content, SwitcherEntry entry, int index)
+    {
+        var button = new Button
+        {
+            Content = content,
+            Padding = new Thickness(0),
+            BorderThickness = new Thickness(0),
+            MinWidth = 0,
+            MinHeight = 0,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            // 键盘焦点一直留在面板上（按键都归它分发）
+            IsTabStop = false,
+            AllowFocusOnInteraction = false,
+        };
+        SettingsUi.Plain(button);
+        button.Click += (_, _) => Opened?.Invoke(index);
+        AutomationProperties.SetName(button, entry.Label);
+        AutomationProperties.SetHelpText(button, T("按 W 关闭窗口，M 最小化，F 最大化或还原"));
+        return button;
+    }
+
+    /// <summary>中性的选中底；高对比度时多一圈描边（mac contrastSelectionBorder）。</summary>
+    private static Border Highlight(bool on) => new()
+    {
+        CornerRadius = new CornerRadius(6),
+        Background = Theme.Brush("Kitty.Fill.Selected", Theme.Argb(0x12, 0, 0, 0)),
+        BorderBrush = Theme.PrimaryText(),
+        BorderThickness = new Thickness(Theme.IncreaseContrast ? 1 : 0),
+        IsHitTestVisible = false,
+        Visibility = on ? Visibility.Visible : Visibility.Collapsed,
+    };
+
+    /// <summary>
+    /// 缩略图卡片：上面是图（有活缩略图时留一块底和一圈发丝线，图由小窗盖上来；没有时是图标位），下面小图标 + 标题。
+    /// </summary>
+    private FrameworkElement Card(SwitcherEntry entry, RectD cell, SwitcherBox thumb)
+    {
+        var live = _thumbnails.ContainsKey(entry.Id);
+        var picture = live ? SwitcherLayout.Fitted(entry.Size, thumb) : new RectD(0, 0, thumb.Width, thumb.Height);
+        _pictures.Add((
+            entry.Id,
+            new RectD(cell.X + SwitcherLayout.CardPadding + picture.X, cell.Y + SwitcherLayout.CardPadding + picture.Y, picture.Width, picture.Height),
+            SwitcherRules.StateName(entry.State)));
+
+        var card = new Canvas { Margin = new Thickness(SwitcherLayout.CardPadding) };
+        // 发丝线画在图外面一圈：画在里面会被小窗盖住
+        var edge = live ? 1 : 0;
+        var frame = new Border
+        {
+            Width = picture.Width + (edge * 2),
+            Height = picture.Height + (edge * 2),
+            CornerRadius = new CornerRadius(SwitcherLayout.CardPadding - 2 + edge),
+            BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)),
+            BorderThickness = new Thickness(edge),
+            Background = ControlFill(),
+            Child = live ? null : IconOf(entry, PlaceholderIcon),
+        };
+        Put(frame, picture.X - edge, picture.Y - edge);
+        card.Children.Add(frame);
+
+        var title = Line(Theme.Size.Caption, Theme.PrimaryText());
+        title.Text = entry.Label;
+        title.MaxWidth = Math.Max(thumb.Width - TitleIcon - 4, 0);
+        var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center };
+        line.Children.Add(IconOf(entry, TitleIcon));
+        line.Children.Add(title);
+        var row = new Grid { Width = thumb.Width, Height = SwitcherLayout.TitleHeight };
+        row.Children.Add(line);
+        Put(row, 0, thumb.Height + SwitcherLayout.TitleGap);
+        card.Children.Add(row);
+        return card;
+    }
+
+    /// <summary>图标样式的一格：最小化的淡一些；右下角小角标写状态，合成一格时右上角写有几扇。</summary>
+    private FrameworkElement IconCell(SwitcherEntry entry, double side, int count)
+    {
+        var cell = new Grid();
+        var icon = IconOf(entry, side);
+        icon.Opacity = entry.State == SwitcherState.Minimized ? 0.55 : 1;
+        cell.Children.Add(icon);
+        if (entry.State != SwitcherState.Shown)
+        {
+            var mark = Mark(new FontIcon
+            {
+                Glyph = entry.State == SwitcherState.Minimized ? Glyphs.Remove : Glyphs.WindowStack,
+                FontSize = 9,
+                FontWeight = FontWeights.Bold,
+                Foreground = new SolidColorBrush(Theme.Shot.HudLabel),
+            });
+            mark.Width = MarkSide;
+            mark.VerticalAlignment = VerticalAlignment.Bottom;
+            cell.Children.Add(mark);
+        }
+
+        if (count > 1)
+        {
+            var number = Line(Theme.Size.Caption, new SolidColorBrush(Theme.Shot.HudLabel));
+            number.Text = count.ToString(System.Globalization.CultureInfo.CurrentCulture);
+            number.FontWeight = FontWeights.SemiBold;
+            number.HorizontalAlignment = HorizontalAlignment.Center;
+            var mark = Mark(number);
+            mark.MinWidth = MarkSide;
+            mark.Padding = new Thickness(5, 0, 5, 0);
+            mark.VerticalAlignment = VerticalAlignment.Top;
+            cell.Children.Add(mark);
+        }
+
+        return cell;
+    }
+
+    /// <summary>贴在图标格右边的小角标：深色 HUD 底 + 内描边（mac hudMark），两种外观都深色。</summary>
+    private static Border Mark(UIElement content) => new()
+    {
+        Child = content,
+        Height = MarkSide,
+        CornerRadius = new CornerRadius(MarkSide / 2),
+        Margin = new Thickness(MarkInset),
+        HorizontalAlignment = HorizontalAlignment.Right,
+        Background = new SolidColorBrush(Theme.Shot.HudFill),
+        BorderBrush = new SolidColorBrush(Theme.Shot.HudStroke),
+        BorderThickness = new Thickness(Theme.Shot.HudStrokeWidth),
+    };
+
+    /// <summary>标题列表的一行：小图标、标题、程序名（没标题时标题就是它，不再写），最右边是状态。标题长时只截标题。</summary>
+    private FrameworkElement TitleRow(SwitcherEntry entry, SwitcherSize size)
+    {
+        var title = Line(
+            size switch
+            {
+                SwitcherSize.Small => Theme.Size.Caption,
+                SwitcherSize.Large => Theme.Size.Title,
+                _ => Theme.Size.Body,
+            },
+            Theme.PrimaryText());
+        title.Text = entry.Label;
+        // 靠左：星号列只占标题要的宽，放不下时才缩——程序名、状态整个留着
+        var left = new Grid { ColumnSpacing = 8, HorizontalAlignment = HorizontalAlignment.Left };
+        AddColumn(left, IconOf(entry, size.TitleIcon()), GridLength.Auto);
+        AddColumn(left, title, new GridLength(1, GridUnitType.Star));
+        if (entry.Title.Length > 0)
+        {
+            var app = Line(Theme.Size.Caption, Theme.SecondaryText());
+            app.Text = entry.AppName;
+            AddColumn(left, app, GridLength.Auto);
+        }
+
+        var row = new Grid { ColumnSpacing = 8, Padding = new Thickness(8, 0, 8, 0) };
+        AddColumn(row, left, new GridLength(1, GridUnitType.Star));
+        if (SwitcherRules.StateName(entry.State) is { } state)
+        {
+            var status = Line(Theme.Size.Caption, Theme.SecondaryText());
+            status.Text = state;
+            status.FontWeight = FontWeights.Medium;
+            AddColumn(row, status, GridLength.Auto);
+        }
+
+        return row;
+    }
+
+    private static void AddColumn(Grid grid, FrameworkElement element, GridLength width)
+    {
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+        Grid.SetColumn(element, grid.ColumnDefinitions.Count - 1);
+        grid.Children.Add(element);
+    }
+
+    /// <summary>程序图标；还没取到时先空着，取到了补上。程序文件、标志都认不出来的画占位符号（mac app.dashed）。</summary>
+    private FrameworkElement IconOf(SwitcherEntry entry, double side)
+    {
+        if (OpenWindows.AppFor(entry.App) is null or { Exe: null, Logo: null })
+        {
+            var missing = new FontIcon
+            {
+                Glyph = Glyphs.App,
+                FontSize = side,
+                Foreground = Theme.TertiaryText(),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            AutomationProperties.SetAccessibilityView(missing, AccessibilityView.Raw);
+            return missing;
+        }
+
+        var image = new Image
+        {
+            Width = side,
+            Height = side,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetAccessibilityView(image, AccessibilityView.Raw);
+        image.Source = OpenWindows.Icon(entry.App, _scale, side, source => image.Source = source);
+        return image;
+    }
+
+    private static TextBlock Line(double size, Brush? ink = null) => new()
+    {
+        FontSize = size,
+        Foreground = ink,
+        TextTrimming = TextTrimming.CharacterEllipsis,
+        TextWrapping = TextWrapping.NoWrap,
+        VerticalAlignment = VerticalAlignment.Center,
+    };
+
+    private static Brush ControlFill() => Theme.Brush("Kitty.Fill.Control", Theme.Argb(15, 0, 0, 0));
+
+    private static void Put(FrameworkElement element, double x, double y)
+    {
+        Canvas.SetLeft(element, x);
+        Canvas.SetTop(element, y);
+    }
+
+    // ---- 盖在上面的：活缩略图、角标、悬停的钮
+
+    /// <summary>缩略图样式：列着的每扇一张活缩略图，已经有的留着接着用，不在了的撤掉。系统给不出画面的没有，卡片画图标位。</summary>
+    private void KeepThumbnails(SwitcherScene scene)
+    {
+        var listed = scene.Options.Look == SwitcherLook.Thumbnails
+            ? scene.Entries.Take(scene.Plan.Thumbs.Count).Select(entry => entry.Id).ToHashSet()
+            : new HashSet<nint>();
+        foreach (var gone in _thumbnails.Keys.Where(id => !listed.Contains(id)).ToList())
+        {
+            _thumbnails[gone].Dispose();
+            _thumbnails.Remove(gone);
+        }
+
+        foreach (var id in listed)
+        {
+            // 面板还没露面时先全透明，跟着面板一起淡入
+            if (!_thumbnails.ContainsKey(id) && LiveThumbnail.Create(id, _handle, Alpha(_level), LiveThumbnail.SmallCorner) is { } thumbnail)
+            {
+                _thumbnails[id] = thumbnail;
+            }
+        }
+    }
+
+    /// <summary>把盖在上面的都摆到此刻的位置上，先后要对：缩略图、角标、悬停的钮。</summary>
+    private void Overlay()
+    {
+        var origin = Origin();
+        foreach (var (id, box, _) in _pictures)
+        {
+            if (_thumbnails.TryGetValue(id, out var thumbnail))
+            {
+                var left = origin.X + Pixel(box.X);
+                var top = origin.Y + Pixel(box.Y);
+                thumbnail.Place(new PixelRect(left, top, origin.X + Pixel(box.Right) - left, origin.Y + Pixel(box.Bottom) - top));
+                thumbnail.Show(LiveThumbnail.TopMost);
+            }
+        }
+
+        ShowBadges();
+        ShowTools();
+    }
+
+    private void FadeIn()
+    {
+        _fade?.Stop();
+        _fade = Steps(MotionCurves.FadeInSeconds, share =>
+        {
+            _level = share;
+            foreach (var thumbnail in _thumbnails.Values)
+            {
+                thumbnail.SetOpacity(Alpha(share));
+            }
+
+            foreach (var badge in _badges)
+            {
+                badge.Fade(Alpha(share));
+            }
+
+            if (share >= 1)
+            {
+                ShowTools();
+            }
+        });
+    }
+
+    /// <summary>淡入淡出的计时：share 从 0 走到 1，15 毫秒一步。盖在上面的小窗不归合成层管，只好自己一步步调。</summary>
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer Steps(double seconds, Action<double> step)
+    {
+        var started = Environment.TickCount64;
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(15);
+        timer.Tick += (_, _) =>
+        {
+            var share = Math.Min((Environment.TickCount64 - started) / (seconds * 1000), 1);
+            if (share >= 1)
+            {
+                timer.Stop();
+            }
+
+            step(share);
+        };
+        timer.Start();
+        return timer;
+    }
+
+    private static byte Alpha(double level) => (byte)Math.Round(level * byte.MaxValue);
+
+    private void ShowBadges()
+    {
+        var used = 0;
+        try
+        {
+            using var format = new CanvasTextFormat
+            {
+                FontFamily = "Segoe UI",
+                FontSize = (float)Theme.Size.Caption,
+                FontWeight = FontWeights.Medium,
+                WordWrapping = CanvasWordWrapping.NoWrap,
+            };
+            var origin = Origin();
+            foreach (var (_, box, state) in _pictures)
+            {
+                if (state is null)
+                {
+                    continue;
+                }
+
+                if (used == _badges.Count)
+                {
+                    _badges.Add(new SwitcherLayer(_handle));
+                }
+
+                using var text = new CanvasTextLayout(CanvasDevice.GetSharedDevice(), state, format, 0, 0);
+                var width = Math.Ceiling(text.LayoutBounds.Width) + 12;
+                _badges[used].Show(
+                    origin.X + Pixel(box.X + Inset), origin.Y + Pixel(box.Bottom - Inset - BadgeHeight), width, BadgeHeight, _scale,
+                    Alpha(_level), ds =>
+                    {
+                        var line = Theme.Shot.HudStrokeWidth;
+                        var radius = (float)(BadgeHeight / 2);
+                        ds.FillRoundedRectangle(new Windows.Foundation.Rect(0, 0, width, BadgeHeight), radius, radius, Theme.Shot.HudFill);
+                        ds.DrawRoundedRectangle(
+                            new Windows.Foundation.Rect(line / 2, line / 2, width - line, BadgeHeight - line), radius, radius,
+                            Theme.Shot.HudStroke, (float)line);
+                        ds.DrawTextLayout(text, 6, (float)((BadgeHeight - text.LayoutBounds.Height) / 2), Theme.Shot.HudLabel);
+                    });
+                used++;
+            }
+        }
+        catch (Exception ex)
+        {
+            // 显卡掉了（驱动重置、远程桌面切换）：这一次没有角标
+            Log.Warn($"switcher.badge-failed {ex.GetType().Name}");
+        }
+
+        foreach (var spare in _badges.Skip(used))
+        {
+            spare.Hide();
+        }
+    }
+
+    /// <summary>鼠标停着的那张左上角的 ✕ − 最大化：只在缩略图样式；最小化、最大化只对露着的，窄的放不下第三颗。</summary>
+    private void ShowTools()
+    {
+        if (_level < 1 || _hovered < 0 || _hovered >= _pictures.Count || _scene is not { } scene)
+        {
+            _tools.Visibility = Visibility.Collapsed;
+            FadeTools(false);
+            return;
+        }
+
+        var shown = scene.Entries[_hovered].State == SwitcherState.Shown;
+        _toolButtons[1].Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        var box = _pictures[_hovered].Box;
+        _toolButtons[2].Visibility = shown && box.Width >= FullScreenMinWidth ? Visibility.Visible : Visibility.Collapsed;
+        Put(_tools, box.X + Inset, box.Y + Inset);
+        _tools.Visibility = Visibility.Visible;
+        PaintTools();
+        FadeTools(true);
+    }
+
+    /// <summary>三颗钮淡入、淡出（mac transition(.opacity)）；露着的时候挪到另一张上不重来，减弱动态效果时当场到位。</summary>
+    private void FadeTools(bool show)
+    {
+        _toolFade?.Stop();
+        var from = _toolLevel;
+        var to = show ? 1.0 : 0.0;
+        if (from == to || Motion.Reduced)
+        {
+            SetToolLevel(to);
+            return;
+        }
+
+        _toolFade = Steps(show ? MotionCurves.FadeInSeconds : MotionCurves.FadeOutSeconds, share => SetToolLevel(from + ((to - from) * share)));
+    }
+
+    private void SetToolLevel(double level)
+    {
+        _toolLevel = level;
+        if (level > 0)
+        {
+            _toolLayer?.Fade(Alpha(level));
+        }
+        else
+        {
+            _toolLayer?.Hide();
+        }
+    }
+
+    private void PaintTools()
+    {
+        if (_tools.Visibility != Visibility.Visible)
+        {
+            return;
+        }
+
+        var pressed = _toolButtons.Select(button => button.IsPressed).ToArray();
+        var shown = Enumerable.Range(0, _toolButtons.Length).Where(index => _toolButtons[index].Visibility == Visibility.Visible).ToArray();
+        var origin = Origin();
+        _toolLayer ??= new SwitcherLayer(_handle);
+        _toolLayer.Show(
+            origin.X + Pixel(Canvas.GetLeft(_tools)), origin.Y + Pixel(Canvas.GetTop(_tools)),
+            (shown.Length * (ToolSide + ToolGap)) - ToolGap, ToolSide, _scale, Alpha(_toolLevel), ds =>
+            {
+                for (var place = 0; place < shown.Length; place++)
+                {
+                    var center = new Vector2((float)((place * (ToolSide + ToolGap)) + (ToolSide / 2)), (float)(ToolSide / 2));
+                    PaintTool(ds, center, shown[place], pressed[shown[place]]);
+                }
+            });
+    }
+
+    /// <summary>一颗圆钮（which 同 _toolButtons 的先后）：深色 HUD 底 + 内描边，符号约 10 号粗；按着的时候缩一点。</summary>
+    private static void PaintTool(CanvasDrawingSession ds, Vector2 center, int which, bool pressed)
+    {
+        var radius = (float)(ToolSide / 2) - (pressed ? 1 : 0);
+        var line = (float)Theme.Shot.HudStrokeWidth;
+        ds.FillCircle(center, radius, Theme.Shot.HudFill);
+        ds.DrawCircle(center, radius - (line / 2), Theme.Shot.HudStroke, line);
+        using var round = new CanvasStrokeStyle { StartCap = CanvasCapStyle.Round, EndCap = CanvasCapStyle.Round };
+        void Stroke(float x1, float y1, float x2, float y2)
+            => ds.DrawLine(center + new Vector2(x1, y1), center + new Vector2(x2, y2), Theme.Shot.HudLabel, 1.6f, round);
+
+        switch (which)
+        {
+            case 0:
+                Stroke(-3.2f, -3.2f, 3.2f, 3.2f);
+                Stroke(-3.2f, 3.2f, 3.2f, -3.2f);
+                break;
+            case 1:
+                Stroke(-3.8f, 0, 3.8f, 0);
+                break;
+            default:
+                // 两个对角的箭头
+                foreach (var way in new[] { -1f, 1f })
+                {
+                    Stroke(way, way, way * 4, way * 4);
+                    Stroke(way * 4, way * 4, way * 4, way * 1.4f);
+                    Stroke(way * 4, way * 4, way * 1.4f, way * 4);
+                }
+
+                break;
+        }
+    }
+
+    /// <summary>悬停的一颗钮：看得见的样子由 SwitcherLayer 画，这里是同一个位置的真按钮。</summary>
+    private Button Tool(string name, Action<int> asked)
+    {
+        var button = new Button
+        {
+            Width = ToolSide,
+            Height = ToolSide,
+            MinWidth = 0,
+            MinHeight = 0,
+            Padding = new Thickness(0),
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(ToolSide / 2),
+            IsTabStop = false,
+            AllowFocusOnInteraction = false,
+        };
+        SettingsUi.Plain(button);
+        ToolTipService.SetToolTip(button, name);
+        AutomationProperties.SetName(button, name);
+        button.Click += (_, _) =>
+        {
+            if (_hovered >= 0)
+            {
+                asked(_hovered);
+            }
+        };
+        button.RegisterPropertyChangedCallback(ButtonBase.IsPressedProperty, (_, _) => PaintTools());
+        return button;
+    }
+
+    private unsafe System.Drawing.Point Origin()
+    {
+        var origin = new System.Drawing.Point(0, 0);
+        PInvoke.ClientToScreen((HWND)_handle, &origin);
+        return origin;
+    }
+
+    private int Pixel(double dip) => (int)Math.Round(dip * _scale);
+
+    // ---- 键盘、鼠标
+
+    private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        var key = (uint)e.Key;
+        // 输入法组着字时键都归它（0xE5 = VK_PROCESSKEY）；单按修饰键不算一个键
+        if ((_searching && (_composing || key == 0xE5)) || SwitcherKeyGate.ModifierOf(key) != HotKeyModifiers.None)
+        {
+            return;
+        }
+
+        if (KeyPressed?.Invoke(key, SwitcherHook.Pressed(), e.KeyStatus.WasKeyDown) == true)
+        {
+            e.Handled = true;
+        }
+    }
+
+    private int CellAt(double x, double y)
+    {
+        var cells = _scene?.Arrangement.Cells ?? Array.Empty<RectD>();
+        for (var index = 0; index < cells.Count; index++)
+        {
+            if (cells[index].Contains(new PointD(x, y)))
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    private int CellUnderMouse()
+    {
+        var origin = Origin();
+        return CellAt((_mouse.X - origin.X) / _scale, (_mouse.Y - origin.Y) / _scale);
+    }
+
+    private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        PInvoke.GetCursorPos(out var now);
+        if (now == _mouse)
+        {
+            // 面板出来时它就停在这里，或者格子在它下面换了位置：没真的挪
+            return;
+        }
+
+        _mouse = now;
+        var at = e.GetCurrentPoint(_canvas).Position;
+        var index = CellAt(at.X, at.Y);
+        if (index == _hovered)
+        {
+            return;
+        }
+
+        _hovered = index;
+        ShowTools();
+        if (index >= 0)
+        {
+            Hovered?.Invoke(index);
+        }
+    }
+
+    /// <summary>中键点一张卡片 = 关掉那扇（只在缩略图样式，同 mac）。</summary>
+    private void OnPointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        var point = e.GetCurrentPoint(_canvas);
+        if (point.Properties.PointerUpdateKind == PointerUpdateKind.MiddleButtonReleased &&
+            _scene?.Options.Look == SwitcherLook.Thumbnails && CellAt(point.Position.X, point.Position.Y) is >= 0 and var index)
+        {
+            CloseAsked?.Invoke(index);
+        }
+    }
+
+    private void OnWheel(object sender, PointerRoutedEventArgs e)
+    {
+        e.Handled = true;
+        var properties = e.GetCurrentPoint(_canvas).Properties;
+        if (properties.IsHorizontalMouseWheel)
+        {
+            // 横着滑不算挑（mac 只看竖着的）
+            return;
+        }
+
+        _wheel += properties.MouseWheelDelta;
+        while (Math.Abs(_wheel) >= 120)
+        {
+            var down = _wheel < 0;
+            _wheel += down ? 120 : -120;
+            Scrolled?.Invoke(down ? 1 : -1);
+        }
+    }
+}

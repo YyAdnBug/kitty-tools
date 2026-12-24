@@ -4,6 +4,9 @@
 // - 标什么：Entries，每版最多 3 个，只挑有入口的。0.2.0（PLAN-v16 §3 V3）：便签、提醒、状态屏（Windows 这一轮真新加的）。
 //   PLAN-v19 / v18 的同步服务器、脚本命令（用户 2026-11-14 并进 0.2.0）不标：一版只标 3 个，这三个更大。
 //   id 发布后别改（「碰过」按它记）。版本号写 0.2.0：0.1.2 之后不管下一版发成几，这几样都在 (上次, 这次] 里。
+//   0.7.0（PLAN-v55，mac 0.12.0 标的也是这两样）：两个新插件，窗口布局、窗口切换器。
+// - 新插件（Plugin，mac Entry.plugin）：默认不添加，按 Feature 就永远标不上——没添加时标（插件页那一行、侧栏「插件」、托盘和主界面的「设置」），
+//   添加着不标，添加的那一刻算碰过（之后移除也不再标）。同一版的几个新插件算一个：都标在「插件」一处。
 // - 什么时候出：只有从旧版本升上来的（上次打开的版本之后、这一版及以前加的都算，跳着升级的中间几版一起标），新装不标；功能关着不标。
 // - 什么时候没：真用过一次就各处一起没——执行了它的动作、拨过它那一节的开关（设置换页时看着的那页不闪掉，换页才没）；升到下一版时
 //   上一版（和更早）的一起没；一直没碰，从这台电脑第一次打开那一版起最多挂 30 天。
@@ -16,7 +19,8 @@ public sealed record WhatsNewEntry(
     string? Feature,
     IReadOnlyList<string> Actions,
     string? Page,
-    string? Section = null);
+    string? Section = null,
+    string? Plugin = null);
 
 public sealed record WhatsNewLedger(IReadOnlyDictionary<string, long> Started, IReadOnlySet<string> Touched)
 {
@@ -46,6 +50,8 @@ public static class WhatsNew
         new WhatsNewEntry("notes", "0.2.0", "notes", new[] { "noteCapture", "noteNew", "noteAll" }, "notes"),
         new WhatsNewEntry("reminders", "0.2.0", "reminders", new[] { "reminderNew" }, "reminders"),
         new WhatsNewEntry("status-screen", "0.2.0", "statusScreen", new[] { "statusScreen" }, "statusScreen"),
+        new WhatsNewEntry("plugin-window-layout", "0.7.0", null, Array.Empty<string>(), "plugins", Plugin: "windowLayout"),
+        new WhatsNewEntry("plugin-window-switcher", "0.7.0", null, Array.Empty<string>(), "plugins", Plugin: "windowSwitcher"),
     };
 
     /// <summary>版本号比较（x.y.z，认不出的当 0）。</summary>
@@ -88,12 +94,12 @@ public static class WhatsNew
         return ledger with { Started = started };
     }
 
-    /// <summary>此刻要标的：那一版开始标了、没过 30 天、没碰过、功能开着（钟往回拨了的照标）。</summary>
+    /// <summary>此刻要标的：那一版开始标了、没过 30 天、没碰过、功能开着（新插件是没添加着；钟往回拨了的照标）。</summary>
     public static List<WhatsNewEntry> Fresh(WhatsNewLedger ledger, IReadOnlySet<string> enabledFeatures, long now, IReadOnlyList<WhatsNewEntry>? entries = null)
         => (entries ?? Entries).Where(entry =>
                 ledger.Started.TryGetValue(entry.Version, out var start) && now - start < LifetimeMs &&
                 !ledger.Touched.Contains(entry.Id) &&
-                (entry.Feature is null || enabledFeatures.Contains(entry.Feature)))
+                (entry.Plugin is { } plugin ? !enabledFeatures.Contains(plugin) : entry.Feature is null || enabledFeatures.Contains(entry.Feature)))
             .ToList();
 
     /// <summary>碰过对得上的那几个。只记已经开始标的，记过的不重复：没变化就是原样（调用方据此不写设置）。</summary>
@@ -131,6 +137,14 @@ public static class WhatsNew
     /// <summary>设置窗里这一页要不要标（侧栏那一行、收起的组）。</summary>
     public static bool Marks(string page, IReadOnlySet<string> ids, IReadOnlyList<WhatsNewEntry>? entries = null)
         => (entries ?? Entries).Any(entry => ids.Contains(entry.Id) && entry.Page == page);
+
+    /// <summary>插件页里这个插件的那一行要不要标：新插件本身，或者它自己那一页里有新东西（mac marks(plugin:)）。</summary>
+    public static bool MarksPlugin(string plugin, IReadOnlySet<string> ids, IReadOnlyList<WhatsNewEntry>? entries = null)
+        => (entries ?? Entries).Any(entry => ids.Contains(entry.Id) && (entry.Plugin == plugin || entry.Page == plugin));
+
+    /// <summary>侧栏「插件」那一行要不要标：插件页自己的（新插件），加上各插件页里的——它们不在侧栏，从这一行推进（mac marksPlugins）。</summary>
+    public static bool MarksPlugins(IReadOnlySet<string> ids, IReadOnlyList<WhatsNewEntry>? entries = null)
+        => (entries ?? Entries).Any(entry => ids.Contains(entry.Id) && entry.Page is { } page && SettingsSidebar.SidebarPage(page) == "plugins");
 
     /// <summary>设置页里这一节要不要标。</summary>
     public static bool Marks(string section, string page, IReadOnlySet<string> ids, IReadOnlyList<WhatsNewEntry>? entries = null)

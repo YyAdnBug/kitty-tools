@@ -169,6 +169,8 @@ internal static class KindTile
         LauncherKind.Translate => "translate",
         // 前台程序的菜单项（PLAN-v32）：归 App 快捷键插件，键盘的橙（mac Style.Family.keyboard）
         LauncherKind.MenuItem => "shortcut",
+        // 开着的窗口（PLAN-v55）：归窗口切换器插件；平常显示那个程序的图标，取不到才用这块
+        LauncherKind.Window => "windowSwitcher",
         _ => "general",
     };
 
@@ -188,6 +190,8 @@ internal static class KindTile
         LauncherKind.Ip => Glyphs.Port,
         LauncherKind.Script => Glyphs.CommandPrompt,
         LauncherKind.MenuItem => FeatureIcons.AppShortcuts,
+        // 字体图标（mac macwindow）：Ctrl+K 的动作表也画它，那里画不了功能图标的路径
+        LauncherKind.Window => Glyphs.WindowStack,
         _ => Glyphs.App,
     };
 

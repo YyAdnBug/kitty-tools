@@ -292,6 +292,18 @@ public static class SettingsSyncMap
         Number("keepAwakeBatteryThreshold", "KeepAwakeBatteryThreshold");
         Flag("bluetoothSnoozeLidOnly", "BluetoothSnoozeLidOnly");
         Flag("bluetoothSnoozeReopen", "BluetoothSnoozeReopen");
+        // 窗口切换器（插件，PLAN-v55）：mac 归「程序坞预览」的 dockPreviewSwitcher*，看样子的十样两边意思一样、存的字也一样；
+        // 不列的程序（exe 名）和「换掉系统的 Alt+Tab」归 C 组；两个插件（切换器、窗口布局）添没添加留在本机，同 mac Feature.syncsAddition = false
+        Choice("dockPreviewSwitcherLook", "SwitcherLook", SwitcherOptions.Keys<SwitcherLook>());
+        Choice("dockPreviewSwitcherSize", "SwitcherSize", SwitcherOptions.Keys<SwitcherSize>());
+        Flag("dockPreviewSwitcherMerges", "SwitcherMerges");
+        Flag("dockPreviewSwitcherPreview", "SwitcherPreview");
+        Choice("dockPreviewSwitcherRelease", "SwitcherRelease", SwitcherOptions.Keys<SwitcherRelease>());
+        Choice("dockPreviewSwitcherScreen", "SwitcherScreen", SwitcherOptions.Keys<SwitcherScreen>());
+        Choice("dockPreviewSwitcherTucked", "SwitcherTucked", SwitcherOptions.Keys<SwitcherTucked>());
+        Choice("dockPreviewSwitcherOrder", "SwitcherOrder", SwitcherOptions.Keys<SwitcherOrder>());
+        Flag("dockPreviewSwitcherSpaces", "SwitcherSpaces");
+        Flag("dockPreviewSwitcherScreens", "SwitcherScreens");
         // 资源管理器右键（插件，PLAN-v33，mac 访达右键）：每一项开不开、跳过的名单、解压后移到回收站和 mac 同步（意思一样）；
         // 添没添加留在本机（mac Feature.syncsAddition = false），「其他格式和选项…」上次选的是这台电脑的界面状态
         foreach (var item in Enum.GetValues<ExplorerItem>())
@@ -369,6 +381,10 @@ public static class SettingsSyncMap
         keys.Add(new(PrefPrefix + "AppShortcutsHoldKey", "AppShortcutsHoldKey", SettingType.Text, false, Same,
             value => value.Text is "control" or "alt" or "shift" or "win" ? value : null));
         keys.Add(new(PrefPrefix + "feature.appShortcuts", "feature.appShortcuts", SettingType.Bool, false, Same, Same));
+        // 窗口切换器（插件，PLAN-v55）：不列的程序存 exe 名（mac 存 bundle id）；换掉系统的 Alt+Tab 只在 Windows 之间同步——mac 那个
+        // 换的是 ⌘Tab（dockPreviewReplaceCmdTab），在一边换掉系统的键不该把另一边的也换了
+        List("SwitcherExcludedApps");
+        Flag("SwitcherReplacesAltTab");
         return keys;
     }
 

@@ -386,7 +386,7 @@ internal sealed partial class SettingsWindow
 
         // 停录 = 热键注册回来、鼠标键接着接
         _recordingAction = null;
-        RebuildKeepingRecorder(action, "hotkeys");
+        RebuildKeepingRecorder(action);
     }
 
     // ---- 「添加别的键…」

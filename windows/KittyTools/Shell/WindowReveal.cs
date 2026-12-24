@@ -108,7 +108,8 @@ internal static class WindowReveal
         }
     }
 
-    private static unsafe void SetCloaked(HWND hwnd, bool cloaked)
+    /// <summary>藏起来 / 露出来，不动它的前台和大小（窗口切换器收起时先藏、把前台交出去再隐藏）。</summary>
+    internal static unsafe void SetCloaked(HWND hwnd, bool cloaked)
     {
         var value = cloaked ? 1 : 0;
         PInvoke.DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_CLOAK, &value, sizeof(int));

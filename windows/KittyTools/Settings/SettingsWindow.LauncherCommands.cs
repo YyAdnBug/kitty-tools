@@ -621,8 +621,11 @@ internal sealed partial class SettingsWindow
         Announce(action, message);
     }
 
+    /// <summary>这条命令的快捷键，界面上的写法（存的是 HotKeyRules.Format 那种，方向键是 Left 这些字）；没设是 null。</summary>
     private static string? CommandHotKey(string id)
-        => SettingsService.Current.LauncherCommandHotKeys is { } keys && keys.TryGetValue(id, out var text) && text.Length > 0 ? text : null;
+        => SettingsService.Current.LauncherCommandHotKeys is not { } keys || !keys.TryGetValue(id, out var text) || text.Length == 0 ? null
+            : HotKeyRules.TryParse(text, out var key, out var modifiers) ? HotKeyRules.Display(key, modifiers)
+            : text;
 
     private static void StoreCommands(LauncherCommandSettings settings)
     {
@@ -692,7 +695,7 @@ internal sealed partial class SettingsWindow
         SettingsService.Current.LauncherCommandHotKeys = keys;
         SettingsService.Save();
         _recordingAction = null;
-        RebuildKeepingRecorder(action, "launcher");
+        RebuildKeepingRecorder(action);
     }
 
     private void ClearCommandKey(string action)

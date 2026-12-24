@@ -68,10 +68,10 @@ public static class TrayMenuLayout
     /// <summary>最上面的四个（mac top）：新装默认开的四个功能各一项，都有默认快捷键。</summary>
     public static readonly IReadOnlyList<string> Top = new[] { "clipboard", "launcher", "screenshot", "selectionTranslate" };
 
-    /// <summary>托盘里不列的：打开主界面（就是托盘图标的左键；mac 也不列那一节）。</summary>
+    /// <summary>托盘里不列的：打开主界面（就是托盘图标的左键；mac 也不列那一节）；切换窗口的两项（要按住修饰键连按，点开没有可松的键，PLAN-v55，mac 同）。</summary>
     public static readonly IReadOnlySet<string> Unlisted = new HashSet<string>(StringComparer.Ordinal)
     {
-        "home",
+        "home", "windowSwitcher", "windowSwitcherApp",
     };
 
     public static List<TrayEntry> Entries(TrayMenuState state)

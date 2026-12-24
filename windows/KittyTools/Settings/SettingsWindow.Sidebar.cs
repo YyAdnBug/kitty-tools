@@ -523,7 +523,7 @@ internal sealed partial class SettingsWindow
         var layout = groups.Select(group =>
         {
             var expanded = SettingsSidebar.IsExpanded(group, query.Length > 0, collapsed, settings.SettingsShowsOffFeatures, _currentPage);
-            var marked = group.Pages.Where(page => WhatsNew.Marks(page, _whatsNewShown)).ToList();
+            var marked = group.Pages.Where(page => page == "plugins" ? WhatsNew.MarksPlugins(_whatsNewShown) : WhatsNew.Marks(page, _whatsNewShown)).ToList();
             return (Group: group, Expanded: expanded, Marked: marked);
         }).ToList();
         var results = SearchResults(query);

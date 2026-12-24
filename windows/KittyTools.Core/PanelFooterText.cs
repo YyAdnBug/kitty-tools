@@ -65,6 +65,8 @@ public static class PanelFooterText
         LauncherKind.Script => L10n.Id("launcher.kind.script", "脚本"),
         // 前台程序的菜单项（PLAN-v32，mac launcher.kind.menuItem）
         LauncherKind.MenuItem => L10n.Id("launcher.kind.menuItem", "菜单项"),
+        // 开着的窗口（PLAN-v55，mac launcher.kind.window）
+        LauncherKind.Window => L10n.Id("launcher.kind.window", "窗口"),
         LauncherKind.Prompt when target.StartsWith("system-", StringComparison.Ordinal) => L10n.Id("launcher.kind.system", "系统"),
         // 脚本下拉参数的选项（PLAN-v18 L1）
         LauncherKind.Prompt when target.StartsWith("script-option:", StringComparison.Ordinal) => L10n.Id("launcher.kind.option", "选项"),
@@ -119,6 +121,7 @@ public static class PanelFooterText
             LauncherKind.Process => L10n.Id("launcher.endProcess", "结束"),
             // 前台程序的菜单项（PLAN-v32，mac launcher.menuItem.press）
             LauncherKind.MenuItem => L10n.Id("launcher.menuItem.press", "执行"),
+            LauncherKind.Window => T("切换到窗口"),
             _ => T("打开"),
         };
         if (armed)

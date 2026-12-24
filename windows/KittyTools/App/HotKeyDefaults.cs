@@ -71,6 +71,14 @@ internal static class HotKeyActions
     /// 听不到 Ctrl+V 时才用得着。
     /// </summary>
     public const string PasteNext = "pasteNext";
+
+    /// <summary>
+    /// 窗口切换器（插件，PLAN-v55，同 mac windowSwitcher / windowSwitcherApp）：所有窗口默认 Alt+`、只看当前程序默认 Ctrl+Alt+`（mac 是 ⌥Tab、⌥`；
+    /// Alt+Tab 是系统的，要换掉它另有开关）。窗口布局的十九个动作名在 Core WindowLayoutActions。
+    /// </summary>
+    public const string WindowSwitcher = "windowSwitcher";
+
+    public const string WindowSwitcherApp = "windowSwitcherApp";
 }
 
 internal sealed record HotKeyDefault(
@@ -84,7 +92,7 @@ internal static class SettingsDefaults
     // 和 mac 一样都是单 Alt（2026-11-18 用户「快捷键和 macos 保持一致」）：划词 Alt+D（会盖掉浏览器、资源管理器的「跳到地址栏」）、
     // 截图 Alt+A（和微信截图的默认键撞，谁先启动谁拿到）、截取上次区域 Alt+X，用户知道这两个代价后定的。
     // 装过旧版的电脑在设置加载时换一次（Core 的 HotKeyDefaultsMigration，Settings.Version 3）。
-    public static readonly HotKeyDefault[] DefaultHotKeys =
+    public static readonly HotKeyDefault[] DefaultHotKeys = new HotKeyDefault[]
     {
         new(HotKeyActions.Clipboard, "剪贴板历史", HotKeyModifiers.Alt, (uint)'C'),
         new(HotKeyActions.Launcher, "启动器", HotKeyModifiers.Alt, 0x20),
@@ -115,7 +123,10 @@ internal static class SettingsDefaults
         new(HotKeyActions.Clothesline, "晾衣绳", HotKeyModifiers.None, 0),
         new(HotKeyActions.AppShortcuts, "显示 App 快捷键", HotKeyModifiers.None, 0),
         new(HotKeyActions.PasteNext, "粘贴下一条", HotKeyModifiers.None, 0),
-    };
+        // 0xC0 = VK_OEM_3：美式键盘上数字 1 左边那颗，别的键盘布局上是别的键
+        new(HotKeyActions.WindowSwitcher, "切换窗口", HotKeyModifiers.Alt, 0xC0),
+        new(HotKeyActions.WindowSwitcherApp, "切换当前程序的窗口", HotKeyModifiers.Control | HotKeyModifiers.Alt, 0xC0),
+    }.Concat(WindowLayoutActions.All.Select(item => new HotKeyDefault(item.Action, item.Title, item.Modifiers, item.VirtualKey))).ToArray();
 
     public static void Apply(Settings settings)
     {
@@ -173,6 +184,28 @@ internal static class SettingsDefaults
         return definition is null
             ? default
             : new HotKeyBinding(definition.VirtualKey, definition.Modifiers);
+    }
+
+    /// <summary>
+    /// 这个动作此刻真正用的键（PLAN-v55，mac HotKeyAction.resolve）：插件的默认键和别的动作、启动器命令设了的同一个组合时让给它们、当没设——
+    /// 没添加的插件不挡别处录键（HotKeyConflicts.Counts），添加后不能反过来抢。注册、显示都用它；存、比、同步用 BindingFor。
+    /// </summary>
+    public static HotKeyBinding EffectiveBinding(Settings settings, string action)
+    {
+        var binding = BindingFor(settings, action);
+        if (binding.VirtualKey == 0 || action == HotKeyActions.Home || !Features.IsPlugin(Features.ForHotKey(action)) ||
+            Find(action) is not { } definition)
+        {
+            return binding;
+        }
+
+        var others = DefaultHotKeys.Where(other => other.Action != action).Select(other => BindingFor(settings, other.Action))
+            .Concat(LauncherCommandKeys.Bindings().Select(command => command.Binding))
+            .Select(other => new HotKeyChord(other.VirtualKey, other.Modifiers));
+        return HotKeyConflicts.DefaultYields(
+            new HotKeyChord(binding.VirtualKey, binding.Modifiers), new HotKeyChord(definition.VirtualKey, definition.Modifiers), others)
+            ? default
+            : binding;
     }
 
     public static void SetBinding(Settings settings, string action, HotKeyBinding binding)

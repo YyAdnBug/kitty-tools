@@ -5,7 +5,7 @@
 // 插件（PLAN-v20 K2，mac Feature.plugins / isPlugin，f48c5d2e）：也是一个 Feature，开关就是「添加 / 移除」；和功能的区别只在露不露面——
 // 新做的插件没存过 = 没添加（新装、升级都不添加）；没添加的不进设置侧栏（也不进「已关闭」）、设置搜索、「功能」列表、主界面的「N 个功能关着」；
 // 添加了进 设置 › 插件「已添加」、托盘、主界面、快捷键页、速查表、启动器。Windows 有保持唤醒、睡眠关蓝牙、平滑滚动（PLAN-v31）、App 快捷键（PLAN-v32）、
-// 资源管理器右键（PLAN-v33），PLAN-v44 复查起便签、提醒、状态屏、PLAN-v48 起片段也照 mac 改成插件（推翻 PLAN-v20 P8）：照旧用原来的键和「没存过 = 添加着」
+// 资源管理器右键（PLAN-v33）、窗口切换器和窗口布局（PLAN-v55），PLAN-v44 复查起便签、提醒、状态屏、PLAN-v48 起片段也照 mac 改成插件（推翻 PLAN-v20 P8）：照旧用原来的键和「没存过 = 添加着」
 // （DefaultOn：导出、同步里「没有这一项 = 默认值」，改了会把没拨过的悄悄关掉），新装照旧写成关（SettingsSidebar.SeedNewInstall）。
 // 这台电脑上没有的插件（IsAvailable：睡眠关蓝牙要有盖子）哪儿都不出现、读成关。插件的分组、介绍页的几行在 Core PluginCatalog。
 // 片段（PLAN-v29 C1，mac 0.10.6 6d16abd9；PLAN-v48 起是插件，mac d10dcf0d）：从剪贴板里分出来的。片段的数据仍在剪贴板库里、界面仍是剪贴板面板
@@ -30,6 +30,9 @@ internal enum Feature
     Reminders,
     StatusScreen,
 
+    /// <summary>窗口切换器（插件，PLAN-v55）：mac 归「程序坞预览」的「切换窗口」，Windows 没有程序坞、单独一个，位置照那一个。</summary>
+    WindowSwitcher,
+
     /// <summary>资源管理器右键（插件，PLAN-v33，mac 访达右键：同 mac 排在保持唤醒前面）：只写 HKCU 的经典右键菜单。</summary>
     FinderMenu,
 
@@ -43,6 +46,9 @@ internal enum Feature
     SmoothScroll,
     /// <summary>App 快捷键（插件，PLAN-v32）：单独按住一个修饰键，看前台程序菜单里的全部快捷键；启动器里搜前台程序的菜单项。</summary>
     AppShortcuts,
+
+    /// <summary>窗口布局（插件，PLAN-v55，同 mac windowLayout）：按快捷键把前台窗口摆到半屏、三分之一、最大化或另一块屏。</summary>
+    WindowLayout,
 }
 
 internal static class Features
@@ -62,13 +68,15 @@ internal static class Features
         Feature.SmoothScroll => "smoothScroll",
         Feature.AppShortcuts => "appShortcuts",
         Feature.FinderMenu => "finderMenu",
+        Feature.WindowSwitcher => "windowSwitcher",
+        Feature.WindowLayout => "windowLayout",
         _ => "screenshot",
     };
 
     /// <summary>插件（mac Feature.plugins）；别的是功能。</summary>
     public static bool IsPlugin(Feature feature)
         => feature is Feature.Snippets or Feature.Notes or Feature.Reminders or Feature.StatusScreen or Feature.KeepAwake or Feature.BluetoothSnooze
-            or Feature.SmoothScroll or Feature.AppShortcuts or Feature.FinderMenu;
+            or Feature.SmoothScroll or Feature.AppShortcuts or Feature.FinderMenu or Feature.WindowSwitcher or Feature.WindowLayout;
 
     /// <summary>
     /// 没存过时开不开（mac Feature.defaultOn）：功能开；从功能转过来的片段、便签、提醒、状态屏照旧开（升级上来什么都不变）；新做的插件不添加。
@@ -111,6 +119,16 @@ internal static class Features
         Feature.AppShortcuts => new[] { "快捷键", "快捷键列表", "app 快捷键", "按住", "cheatsheet", "shortcuts", "app shortcuts", "菜单项" },
         // PLAN-v33，同 mac Feature.pluginWords（finder 换成 explorer）
         Feature.FinderMenu => new[] { "资源管理器右键", "右键菜单", "访达右键", "explorer", "context menu", "right click", "压缩", "解压" },
+        // PLAN-v55：切换器的词是 mac「切换窗口」那一组的搜索词，窗口布局同 mac Feature.pluginWords
+        Feature.WindowSwitcher => new[]
+        {
+            "窗口切换器", "切换窗口", "窗口切换", "所有窗口", "窗口缩略图", "任务切换", "alt tab", "alt+tab", "window switcher", "switch windows", "switcher",
+        },
+        Feature.WindowLayout => new[]
+        {
+            "窗口布局", "窗口", "分屏", "半屏", "左半", "右半", "最大化", "居中", "三分之一", "窗口管理", "window", "window layout", "window manager", "snap",
+            "tile", "tiling", "maximize", "half",
+        },
         _ => new[] { "awake", "保持唤醒", "防息屏", "防止睡眠", "不睡眠", "唤醒", "咖啡因", "caffeinate" },
     };
 
@@ -133,6 +151,8 @@ internal static class Features
         Feature.SmoothScroll => T("平滑滚动"),
         Feature.AppShortcuts => T("App 快捷键"),
         Feature.FinderMenu => T("资源管理器右键"),
+        Feature.WindowSwitcher => T("窗口切换器"),
+        Feature.WindowLayout => T("窗口布局"),
         _ => T("截图"),
     };
 
@@ -150,7 +170,9 @@ internal static class Features
         Feature.BluetoothSnooze => T("合上盖子睡着时关掉蓝牙，醒来再打开：放进包里不会被蓝牙键鼠弄醒"),
         Feature.SmoothScroll => T("鼠标滚轮像触控板那样滑着滚，鼠标单独反向，按程序停用"),
         Feature.AppShortcuts => T("单独按住 Ctrl（能换成 Alt、Shift、Win）一会儿，列出当前程序菜单里的全部快捷键"),
-        Feature.FinderMenu => T("在资源管理器里右键：拷贝路径、新建文件、移动复制、压缩解压"),
+        Feature.FinderMenu => T("在资源管理器里右键：新建文件、拷贝路径、移动复制、压缩解压"),
+        Feature.WindowSwitcher => T("一次看所有窗口的缩略图，按住挑、松开就切过去；能换掉系统的 Alt+Tab"),
+        Feature.WindowLayout => T("按快捷键把当前窗口摆到半屏、三分之一、最大化或另一块屏"),
         _ => T("框选截图、识别图中文字、钉在屏幕上"),
     };
 
@@ -180,6 +202,8 @@ internal static class Features
         "smoothScroll" => Feature.SmoothScroll,
         "appShortcuts" => Feature.AppShortcuts,
         "finderMenu" => Feature.FinderMenu,
+        "windowSwitcher" => Feature.WindowSwitcher,
+        "windowLayout" => Feature.WindowLayout,
         _ => null,
     };
 
@@ -213,6 +237,8 @@ internal static class Features
             or HotKeyActions.NoteFromSelection => Feature.Notes,
         HotKeyActions.KeepAwake => Feature.KeepAwake,
         HotKeyActions.AppShortcuts => Feature.AppShortcuts,
+        HotKeyActions.WindowSwitcher or HotKeyActions.WindowSwitcherApp => Feature.WindowSwitcher,
+        _ when Core.WindowLayoutActions.Contains(action) => Feature.WindowLayout,
         _ => Feature.Screenshot,
     };
 }

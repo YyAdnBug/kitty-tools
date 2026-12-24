@@ -64,8 +64,10 @@ internal static class ShortcutsSheet
         ("notes", "便签", FeatureIcons.Notes),
         ("reminders", "提醒", FeatureIcons.Reminders),
         ("statusScreen", "状态屏", FeatureIcons.StatusScreen),
+        ("windowSwitcher", "窗口切换器", FeatureIcons.DockPreview),
         ("keepAwake", "保持唤醒", FeatureIcons.KeepAwake),
         ("appShortcuts", "App 快捷键", FeatureIcons.AppShortcuts),
+        ("windowLayout", "窗口布局", WindowLayoutGlyphs.Plugin),
         ("general", "通用", FeatureIcons.General),
     };
 
@@ -381,8 +383,8 @@ internal static class ShortcutsSheet
     /// <summary>这个全局动作现在设的组合（「Alt+C」），没设返回空。</summary>
     private static string GlobalKeys(string action)
     {
-        var binding = SettingsDefaults.BindingFor(SettingsService.Current, action);
-        return binding.VirtualKey == 0 ? string.Empty : HotKeyRules.Format(binding.VirtualKey, binding.Modifiers);
+        var binding = SettingsDefaults.EffectiveBinding(SettingsService.Current, action);
+        return binding.VirtualKey == 0 ? string.Empty : HotKeyRules.Display(binding.VirtualKey, binding.Modifiers);
     }
 
     /// <summary>这个全局动作的几种按法：快捷键，和设了它的鼠标键（设置 › 快捷键「鼠标按键」，PLAN-v56；mac 速查表同）。一种都没有是空的。</summary>
@@ -407,6 +409,8 @@ internal static class ShortcutsSheet
         "notes" => "notes",
         "statusScreen" => "statusScreen",
         "reminders" => "reminders",
+        "windowSwitcher" => "windowSwitcher",
+        "windowLayout" => "windowLayout",
         _ => "general",
     };
 
@@ -814,6 +818,31 @@ internal static class ShortcutsSheet
             new("Enter", "留住时：执行选中的那一行"),
             new(Array.Empty<string>(), "留住时按列表里有的组合（比如 Ctrl+S）：执行那一项"),
             new("Esc", "先清空搜索，再按一次收起；点外面、切走也收起"),
+        }),
+
+        // WindowSwitcher/（插件，PLAN-v55，mac ShortcutsSheet 的「切换窗口」那一组）：面板里的键在 Core SwitcherRules.CommandFor。
+        new("windowSwitcher", "窗口切换器", "windowSwitcher", FeatureIcons.DockPreview, new[] { HotKeyActions.WindowSwitcher, HotKeyActions.WindowSwitcherApp }, new ShortcutEntry[]
+        {
+            new(Array.Empty<string>(), "按住修饰键连按往后挑，加按 Shift 往前；松开就切到选中的那扇（按一下马上松开 = 切回上一扇；设置里能改成松开后保持开着）"),
+            new("←→", "↑↓", "挪选中；鼠标停在一张上也选中它，点一下切过去"),
+            new("Enter", "空格", "切到选中的那扇（鼠标按键打开的没有要松开的键，用它）"),
+            new("W", "关掉选中的窗口"),
+            new("M", "最小化选中的窗口"),
+            new("Q", "关掉选中窗口那个程序的全部窗口"),
+            new("H", "最小化选中窗口那个程序的全部窗口，再按一下还原"),
+            new("F", "切过去并最大化，已经最大化的还原"),
+            new("1–9", "直接切到第几张"),
+            new("/", "打字搜索窗口和程序（中文可以打拼音），Enter 切过去，Esc 清掉搜索"),
+            new("↓", "图标样式里同一个程序合成一格时：在它的窗口里挑"),
+            new(Array.Empty<string>(), "滚轮上下翻排；悬停缩略图时角上能关闭、最小化、最大化，中键点一下也能关掉"),
+            new("Esc", "不切了，收起"),
+        }),
+
+        // WindowLayout/（插件，PLAN-v55，mac ShortcutsSheet 的 windowLayout 那一组）：十九个全局键和两句说明。
+        new("windowLayout", "窗口布局", "windowLayout", WindowLayoutGlyphs.Plugin, WindowLayoutActions.Ids, new ShortcutEntry[]
+        {
+            new(Array.Empty<string>(), "摆的是前台程序当前的窗口，避开任务栏；「还原窗口」回到第一次摆之前的样子"),
+            new(Array.Empty<string>(), "启动器里打「左半」「最大化」「居中」也能摆"),
         }),
 
         // Shell/HomePanel.cs（PLAN-v10 §5）：托盘左键打开；全局的「打开主界面」不设默认键。

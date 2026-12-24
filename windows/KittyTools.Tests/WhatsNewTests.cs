@@ -1,5 +1,5 @@
 // 新功能标记（PLAN-v16 G3，照 mac WhatsNewTests）：清单的规矩、新装不标、跳着升级中间几版一起标、30 天 / 碰过 / 功能关着就不标、
-// 升到下一版旧的没了、换页时看着的那页不闪掉、碰过没变化时原样。
+// 升到下一版旧的没了、换页时看着的那页不闪掉、碰过没变化时原样、新插件没添加时才标。
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -28,13 +28,17 @@ public sealed class WhatsNewTests
         Assert.AreEqual(entries.Count, entries.Select(entry => entry.Id).Distinct().Count());
         foreach (var version in entries.Select(entry => entry.Version).Distinct())
         {
-            Assert.IsTrue(entries.Count(entry => entry.Version == version) <= WhatsNew.PerVersion, version);
+            // 同一版的几个新插件算一个：都标在「插件」一处（同 mac）
+            var mine = entries.Where(entry => entry.Version == version).ToList();
+            Assert.IsTrue(mine.Count(entry => entry.Plugin is null) + (mine.Any(entry => entry.Plugin is not null) ? 1 : 0) <= WhatsNew.PerVersion, version);
         }
 
         foreach (var entry in entries)
         {
             Assert.IsTrue(entry.Actions.Count > 0 || entry.Page is not null, entry.Id);
             Assert.IsTrue(entry.Section is null || entry.Page is not null, entry.Id);
+            Assert.IsTrue(entry.Plugin is null ||
+                (PluginCatalog.Keys.Contains(entry.Plugin) && entry.Feature is null && entry.Actions.Count == 0 && entry.Page == "plugins"), entry.Id);
             // 还没发布：比 0.1.2（Windows 最后发的一版）新
             Assert.IsTrue(WhatsNew.IsNewer(entry.Version, "0.1.2"), entry.Id);
         }
@@ -87,6 +91,31 @@ public sealed class WhatsNewTests
         Assert.IsTrue(WhatsNew.InSettingsOnly(new[] { Sample[1] }));
         Assert.IsFalse(WhatsNew.InSettingsOnly(new[] { Sample[2] }));
         Assert.IsFalse(WhatsNew.InSettingsOnly(System.Array.Empty<WhatsNewEntry>()));
+    }
+
+    [TestMethod]
+    public void PluginEntriesShowUntilAdded()
+    {
+        var layout = new WhatsNewEntry("layout", "0.8.0", null, System.Array.Empty<string>(), "plugins", Plugin: "windowLayout");
+        var sample = new[] { layout, Sample[2] };
+        var ledger = new WhatsNewLedger(new Dictionary<string, long> { ["0.8.0"] = T0, ["0.9.0"] = T0 }, new HashSet<string>());
+        var nothing = new HashSet<string>();
+        var added = new HashSet<string> { "windowLayout" };
+        CollectionAssert.AreEqual(new[] { layout }, WhatsNew.Fresh(ledger, nothing, T0, sample));
+        Assert.AreEqual(0, WhatsNew.Fresh(ledger, added, T0, sample).Count);
+        // 添加过一次，之后移除也不再标
+        var touched = WhatsNew.Touching(ledger, entry => entry.Plugin is { } plugin && added.Contains(plugin), sample);
+        Assert.AreEqual(0, WhatsNew.Fresh(touched, nothing, T0, sample).Count);
+
+        // 插件页那一行只标它自己；侧栏「插件」连各插件页里的一起汇总；托盘、主界面的「设置」也标
+        var shown = new HashSet<string> { "layout" };
+        Assert.IsTrue(WhatsNew.MarksPlugin("windowLayout", shown, sample));
+        Assert.IsFalse(WhatsNew.MarksPlugin("reminders", shown, sample));
+        Assert.IsTrue(WhatsNew.MarksPlugin("reminders", new HashSet<string> { "c" }, sample));
+        Assert.IsTrue(WhatsNew.MarksPlugins(shown, sample));
+        Assert.IsTrue(WhatsNew.MarksPlugins(new HashSet<string> { "c" }, sample));
+        Assert.IsFalse(WhatsNew.MarksPlugins(nothing, sample));
+        Assert.IsTrue(WhatsNew.InSettingsOnly(new[] { layout }));
     }
 
     [TestMethod]

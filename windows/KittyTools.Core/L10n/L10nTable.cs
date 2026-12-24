@@ -35,6 +35,8 @@ public static partial class L10nTable
         ("Island", Island()),
         // PLAN-v56（输入块：鼠标按键、平滑滚动、保持唤醒、睡眠关蓝牙）
         ("Input", Input()),
+        // PLAN-v55（窗口布局、窗口切换器、启动器搜窗口）
+        ("WindowTools", WindowTools()),
     ];
 
     internal static Dictionary<string, string> Build()

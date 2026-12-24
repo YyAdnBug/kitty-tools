@@ -192,10 +192,10 @@ internal sealed partial class SettingsWindow
         }
     }
 
-    /// <summary>全局快捷键按下了：正看着快捷键页时，那一行亮一下（看着别的页时不管）。</summary>
+    /// <summary>全局快捷键按下了：正看着的这一页有它的录制框时，那一行亮一下（mac 是录制框那一行自己亮；换页时 _hotKeyCards 清空）。</summary>
     private void OnHotKeyPressed(string action)
     {
-        if (IsClosed || _currentPage != "hotkeys" || !_active && !AppWindow.IsVisible)
+        if (IsClosed || !_active && !AppWindow.IsVisible)
         {
             return;
         }

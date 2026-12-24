@@ -27,7 +27,7 @@ internal static class MiddleTrim
         return block;
     }
 
-    private static string Fit(TextBlock block, string text, double width)
+    internal static string Fit(TextBlock block, string text, double width)
     {
         // 另拿一个不在界面上的来量，字体照抄；量不出来（0）当放得下
         var probe = new TextBlock

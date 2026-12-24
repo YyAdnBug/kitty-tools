@@ -48,6 +48,8 @@ internal sealed partial class SettingsWindow
             "screenshot.historyDays" or "screenshot.historySize" when !settings.ShotHistory => "screenshot.history",
             // 「叫出晾衣绳」只在截完图挂到晾衣绳上时才有（PLAN-v50）
             "screenshot.clotheslineReveal" when settings.ShotPlacement != "clothesline" => "screenshot.placement",
+            // 「合成一格」只在图标样式时有（同 mac）
+            "windowSwitcher.merges" when settings.SwitcherChoices().Look != SwitcherLook.Icons => "windowSwitcher.look",
             _ => id,
         };
     }

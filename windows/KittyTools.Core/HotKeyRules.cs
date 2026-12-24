@@ -310,4 +310,21 @@ public static class HotKeyRules
         => owners.Count > 1 && left.Count == 1 ? left[0]
             : owners.Count > 2 && left.Count == 2 ? T("{0}与{1}", left[0], left[1])
             : title;
+
+    /// <summary>
+    /// 界面上写的组合：同 <see cref="Format"/>，方向键写成 ← ↑ → ↓（照 mac）。只管显示：存、比、导出、同步都用 Format，读得回来的也只有它。
+    /// </summary>
+    public static string Display(uint virtualKey, HotKeyModifiers modifiers)
+    {
+        var text = Format(virtualKey, modifiers);
+        var arrow = virtualKey switch
+        {
+            VkLeft => "←",
+            VkUp => "↑",
+            VkRight => "→",
+            VkDown => "↓",
+            _ => null,
+        };
+        return arrow is null ? text : text[..^KeyName(virtualKey).Length] + arrow;
+    }
 }

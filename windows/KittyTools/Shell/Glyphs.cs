@@ -262,6 +262,9 @@ internal static class Glyphs
     /// <summary>粘贴队列（PLAN-v40 R201；mac 是 SF 的 list.number）：Segoe 的 BulletedList。Ctrl+K「排成队列」、提示、全局动作「粘贴下一条」。</summary>
     public const string Queue = "\uE8FD";
 
+    /// <summary>一叠窗口（切换当前程序的窗口，PLAN-v55；mac 是 SF 的 macwindow.on.rectangle）：Segoe 的 ChromeRestore。</summary>
+    public const string WindowStack = "\uE923";
+
     /// <summary>朗读中喇叭的三档波纹（PLAN-v41 复查 T26，mac speaker.wave 的 variableColor）：Segoe 的 Volume1 / Volume2 / Volume3 轮换。</summary>
     public const string VolumeWave1 = "\uE993";
     public const string VolumeWave2 = "\uE994";
