@@ -117,6 +117,7 @@ internal sealed partial class SelectionOverlayWindow : Window
 
     public SelectionOverlayWindow(FrozenScreen screen, ScreenshotSession session)
     {
+        MemoryProbe.Watch(this);
         _screen = screen;
         _session = session;
         Title = T("{0} 截图", Paths.ProductName);
@@ -128,12 +129,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         _canvas.PointerPressed += OnPointerPressed;
         _canvas.PointerMoved += OnPointerMoved;
         _canvas.PointerReleased += OnPointerReleased;
-        _canvas.PointerExited += (_, _) =>
-        {
-            _hover = null;
-            UpdateSizeCapsule();
-            _canvas.Invalidate();
-        };
+        _canvas.PointerExited += OnPointerExited;
         _canvas.PointerWheelChanged += OnPointerWheel;
         _canvas.IsTabStop = true;
         _canvas.KeyDown += OnKeyDown;
@@ -204,11 +200,10 @@ internal sealed partial class SelectionOverlayWindow : Window
                       session.Mode is not (ScreenshotMode.Ocr or ScreenshotMode.Translate);
 
         Activated += OnActivated;
-        _timer = DispatcherQueue.CreateTimer();
+        _timer = WindowRelease.CreateTimer(this, PollCursor);
         _timer.Interval = TimeSpan.FromMilliseconds(20);
         _timer.IsRepeating = true;
-        _timer.Tick += (_, _) => PollCursor();
-        Closed += (_, _) => Release();
+        WindowRelease.OnClosed(this, Release);
         UpdateToolbarChrome();
     }
 
@@ -231,14 +226,20 @@ internal sealed partial class SelectionOverlayWindow : Window
         _textMask = null;
         _timer?.Stop();
         _timer = null;
+        // 画布（Win2D）是 C++ 写的，它事件上挂的函数抓着窗口也成了认不出的环：一个都不能落下
         _canvas.Draw -= OnDraw;
+        _canvas.Draw -= OnDrawnForCamera;
         _canvas.PointerPressed -= OnPointerPressed;
+        _canvas.PointerExited -= OnPointerExited;
         _canvas.PointerMoved -= OnPointerMoved;
         _canvas.PointerReleased -= OnPointerReleased;
         _canvas.PointerWheelChanged -= OnPointerWheel;
         _canvas.KeyDown -= OnKeyDown;
         _canvas.KeyUp -= OnKeyUp;
+        // 挂在窗口自己身上的都要摘：不摘的话关掉的遮罩一扇都放不掉（WindowRelease）
+        Activated -= OnActivated;
         _toolbarTimer?.Stop();
+        _toolbarTimer = null;
         _bitmap?.Dispose();
         _bitmap = null;
         _swapped?.Dispose();
@@ -789,6 +790,13 @@ internal sealed partial class SelectionOverlayWindow : Window
     {
         PositionToolbar();
         UpdateToolbarChrome();
+        _canvas.Invalidate();
+    }
+
+    private void OnPointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        _hover = null;
+        UpdateSizeCapsule();
         _canvas.Invalidate();
     }
 

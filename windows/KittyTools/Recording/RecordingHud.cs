@@ -97,6 +97,7 @@ internal sealed partial class RecordingHud
 
     private RecordingHud(PixelBounds region)
     {
+        MemoryProbe.Watch(this);
         _region = region;
         _window = new Window { Title = L10n.Id("record.noun.screen", "录屏") };
         HudFrame.Apply(_window);
@@ -457,15 +458,14 @@ internal sealed partial class RecordingHud
         _timer.Text = RecordingHost.Elapsed;
         Speak();
         Refresh(grow);
-        _tick = DispatcherQueue.GetForCurrentThread()!.CreateTimer();
-        _tick.Interval = TimeSpan.FromSeconds(1);
-        _tick.Tick += (_, _) =>
+        _tick = WindowRelease.CreateTimer(_window, () =>
         {
             // 计时跟录屏走（暂停的时间不算，PLAN-v26 V1）
             _timer.Text = RecordingHost.Elapsed;
             Speak();
             Refresh();
-        };
+        });
+        _tick.Interval = TimeSpan.FromSeconds(1);
         _tick.Start();
         HudParts.Announce(_root, T("开始录屏"));
     }
@@ -587,10 +587,9 @@ internal sealed partial class RecordingHud
         }
 
         _armed = true;
-        _disarm = DispatcherQueue.GetForCurrentThread()!.CreateTimer();
+        _disarm ??= WindowRelease.CreateTimer(_window, Disarm);
         _disarm.Interval = TimeSpan.FromSeconds(2);
         _disarm.IsRepeating = false;
-        _disarm.Tick += (_, _) => Disarm();
         _disarm.Start();
         HudParts.SetIcon(_abandon, Glyphs.Close, HudParts.Danger);
         HudParts.Describe(_abandon, T("再点一次放弃，不会保存"), T("再点一次放弃"));

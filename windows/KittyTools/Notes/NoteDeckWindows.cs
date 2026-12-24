@@ -277,6 +277,7 @@ internal sealed class NoteDeckPillWindow : Window
 
     public NoteDeckPillWindow(NoteDeckBay bay)
     {
+        MemoryProbe.Watch(this);
         _bay = bay;
         Title = T("{0} 便签", Paths.ProductName);
         _hwnd = NoteDeckUi.Shell(this, small: true);
@@ -287,12 +288,11 @@ internal sealed class NoteDeckPillWindow : Window
                 _bay.PillEntered(NoteDeckUi.KeyDown(0x12 /* VK_MENU */));
             }
         });
-        Closed += (_, _) =>
+        WindowRelease.OnClosed(this, () =>
         {
             _closed = true;
-            _arrival?.Stop();
             NoteDeckSense.Destroy(_sense);
-        };
+        });
         _dashes = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         _root = NoteDeckUi.Root();
         // 药丸是 HUD 皮肤、永远深色（mac Style.HUD）：亚克力跟着内容的深浅走，这里定成深的；增强对比度时跟系统
@@ -376,16 +376,15 @@ internal sealed class NoteDeckPillWindow : Window
         _awaited = slot;
         if (_arrival is null)
         {
-            _arrival = DispatcherQueue.CreateTimer();
-            _arrival.Interval = TimeSpan.FromSeconds(2);
-            _arrival.IsRepeating = false;
-            _arrival.Tick += (_, _) =>
+            _arrival = WindowRelease.CreateTimer(this, () =>
             {
                 if (_awaited is { } waiting)
                 {
                     Arrive(waiting);
                 }
-            };
+            });
+            _arrival.Interval = TimeSpan.FromSeconds(2);
+            _arrival.IsRepeating = false;
         }
 
         _arrival.Stop();
@@ -570,6 +569,7 @@ internal sealed class NoteDeckColumnWindow : Window
 
     public NoteDeckColumnWindow(NoteDeckBay bay)
     {
+        MemoryProbe.Watch(this);
         _bay = bay;
         Title = T("{0} 便签", Paths.ProductName);
         // 一列标签只有三十来宽：用带边框的外壳（HudFrame）时窗口被撑到七十（以前一百三十六）、往屏幕外伸，居中的标签整列落到屏幕外面，
@@ -588,22 +588,18 @@ internal sealed class NoteDeckColumnWindow : Window
         // 快捷键叫出来时（PLAN-v26 N5）：这一列拿键盘，↑↓ / Enter / Esc 交给 NoteDeckBay.ColumnKey；丢了前台就不算叫出来的
         _root.IsTabStop = true;
         _root.KeyDown += (_, e) => e.Handled = _bay.ColumnKey(e.Key);
-        Activated += (_, e) =>
+        WindowRelease.OnActivated(this, state =>
         {
-            if (e.WindowActivationState == WindowActivationState.Deactivated)
+            if (state == WindowActivationState.Deactivated)
             {
                 _bay.ColumnDeactivated();
             }
-        };
+        });
         Content = _root;
         // 亚克力放在 Content 之后：AcrylicBackdrop 连上时按内容的 ActualTheme 定深浅、挂主题变化；先设它的话那时还没有内容，深色下也是浅的（Windows 核验 PLAN-v13）
         SystemBackdrop = new AcrylicBackdrop();
         // 关掉了（这块屏不放了）：收回动画的计时别再来碰已经关了的窗口
-        Closed += (_, _) =>
-        {
-            _hideTimer?.Stop();
-            _shown = false;
-        };
+        WindowRelease.OnClosed(this, () => _shown = false);
     }
 
     /// <summary>拿键盘（N5）：激活这一列、焦点放到根上。</summary>
@@ -717,9 +713,8 @@ internal sealed class NoteDeckColumnWindow : Window
 
         if (_hideTimer is null)
         {
-            _hideTimer = DispatcherQueue.CreateTimer();
+            _hideTimer = WindowRelease.CreateTimer(this, HideNow);
             _hideTimer.IsRepeating = false;
-            _hideTimer.Tick += (_, _) => HideNow();
         }
 
         _hideTimer.Interval = NoteDeckState.HideDuration;
@@ -1270,6 +1265,7 @@ internal sealed class NoteDeckPreviewWindow : Window
 
     public NoteDeckPreviewWindow(NoteDeckBay bay)
     {
+        MemoryProbe.Watch(this);
         _bay = bay;
         Title = T("{0} 便签", Paths.ProductName);
         HudFrame.Apply(this);
@@ -1396,6 +1392,7 @@ internal sealed partial class NoteDeckSheetWindow : Window
 
     public NoteDeckSheetWindow(NoteDeckBay bay)
     {
+        MemoryProbe.Watch(this);
         _bay = bay;
         Title = T("{0} 便签", Paths.ProductName);
         ExtendsContentIntoTitleBar = true;
@@ -1429,15 +1426,15 @@ internal sealed partial class NoteDeckSheetWindow : Window
                 _bay.CloseSheet(byKeyboard: false);
             }
         };
-        Activated += (_, args) =>
+        WindowRelease.OnActivated(this, state =>
         {
-            HasKey = args.WindowActivationState != WindowActivationState.Deactivated;
+            HasKey = state != WindowActivationState.Deactivated;
             if (!HasKey)
             {
                 NoteStore.Instance?.Flush();
                 _bay.SheetDeactivated();
             }
-        };
+        });
     }
 
     public NoteSheetView Sheet { get; }
@@ -1555,22 +1552,20 @@ internal sealed partial class NoteDeckSheetWindow : Window
         PInvoke.GetCursorPos(out var start);
         if (_grip is null)
         {
-            _grip = DispatcherQueue.CreateTimer();
+            _grip = WindowRelease.CreateTimer(this, OnGripTick);
             _grip.Interval = TimeSpan.FromMilliseconds(16);
         }
 
-        _grip.Tick -= OnGripTick;
         _gripStart = new PointD(start.X / _bay.Scale, start.Y / _bay.Scale);
-        _grip.Tick += OnGripTick;
         _grip.Start();
     }
 
-    private void OnGripTick(DispatcherQueueTimer timer, object args)
+    private void OnGripTick()
     {
         PInvoke.GetCursorPos(out var now);
         if (!NoteDeckUi.KeyDown(0x01 /* VK_LBUTTON */))
         {
-            timer.Stop();
+            _grip?.Stop();
             if (_gripFromTab && !NoteFloatLayout.Moved(_gripStart, new PointD(now.X / _bay.Scale, now.Y / _bay.Scale)))
             {
                 _bay.CloseSheet(byKeyboard: false);
@@ -1581,7 +1576,7 @@ internal sealed partial class NoteDeckSheetWindow : Window
 
         if (NoteFloatLayout.Detaches(_gripStart, new PointD(now.X / _bay.Scale, now.Y / _bay.Scale)))
         {
-            timer.Stop();
+            _grip?.Stop();
             _bay.FloatOpen(dragging: true);
         }
     }

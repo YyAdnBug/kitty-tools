@@ -104,19 +104,15 @@ internal sealed partial class ScrollPreviewPanel
 
     private ScrollPreviewPanel(PixelBounds region, ScrollSpeed? speed)
     {
+        MemoryProbe.Watch(this);
         _window = new Window { Title = T("长截图") };
         HudFrame.Apply(_window);
 
         _preview = new CanvasControl();
         _preview.Draw += OnDraw;
-        _preview.CreateResources += (_, _) => DisposeBrushes();
-        _preview.SizeChanged += (_, _) => Render();
-        _preview.PointerWheelChanged += (_, e) =>
-        {
-            var delta = e.GetCurrentPoint(_preview).Properties.MouseWheelDelta;
-            Browse(delta * DipPerNotch / 120);
-            e.Handled = true;
-        };
+        _preview.CreateResources += OnCreateResources;
+        _preview.SizeChanged += OnPreviewSized;
+        _preview.PointerWheelChanged += OnPreviewWheel;
         AutomationProperties.SetName(_preview, T("长截图预览：滚轮往回看，双击回到最新"));
 
         _status = new TextBlock
@@ -510,6 +506,11 @@ internal sealed partial class ScrollPreviewPanel
         panel._pending = null;
         try
         {
+            // 画布（Win2D）是 C++ 写的，它事件上挂的函数抓着面板就成了认不出的环：一个都不能落下（同截图遮罩）
+            panel._preview.Draw -= panel.OnDraw;
+            panel._preview.CreateResources -= panel.OnCreateResources;
+            panel._preview.SizeChanged -= panel.OnPreviewSized;
+            panel._preview.PointerWheelChanged -= panel.OnPreviewWheel;
             panel._preview.RemoveFromVisualTree();
             panel._window.Close();
         }
@@ -684,6 +685,17 @@ internal sealed partial class ScrollPreviewPanel
     /// <summary>since 到 now 过了几秒；since 是 0（没开始）时当作早就过完了。</summary>
     private static double Seconds(long now, long since)
         => since == 0 ? double.MaxValue : (double)(now - since) / Stopwatch.Frequency;
+
+    private void OnCreateResources(CanvasControl sender, Microsoft.Graphics.Canvas.UI.CanvasCreateResourcesEventArgs args) => DisposeBrushes();
+
+    private void OnPreviewSized(object sender, SizeChangedEventArgs e) => Render();
+
+    private void OnPreviewWheel(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        var delta = e.GetCurrentPoint(_preview).Properties.MouseWheelDelta;
+        Browse(delta * DipPerNotch / 120);
+        e.Handled = true;
+    }
 
     private void OnDraw(CanvasControl sender, CanvasDrawEventArgs args)
     {

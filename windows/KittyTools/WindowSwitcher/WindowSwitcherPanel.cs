@@ -121,6 +121,7 @@ internal sealed partial class WindowSwitcherPanel : Window
 
     public WindowSwitcherPanel()
     {
+        MemoryProbe.Watch(this);
         Title = T("{0} 窗口切换器", Paths.ProductName);
         _board = new Canvas();
 
@@ -232,13 +233,20 @@ internal sealed partial class WindowSwitcherPanel : Window
         _handle = WinRT.Interop.WindowNative.GetWindowHandle(this);
         // 图标样式只有一格时比系统给顶层窗口的最小宽（约 136 像素）还窄：放开，不然右边空一截（同 ScreenshotCard）
         NoteDeckTiny.Allow(_handle, frameless: false);
-        Activated += (_, args) =>
+        WindowRelease.OnActivated(this, state =>
         {
-            if (args.WindowActivationState == WindowActivationState.Deactivated && _open)
+            if (state == WindowActivationState.Deactivated && _open)
             {
                 Dismissed?.Invoke();
             }
-        };
+        });
+        WindowRelease.OnClosed(this, () =>
+        {
+            // 淡入淡出的计时每次新建一个，留着最后那个就放不掉这扇窗
+            _fade?.Stop();
+            _toolFade?.Stop();
+            (_fade, _toolFade) = (null, null);
+        });
     }
 
     // ---- 交给宿主的
@@ -849,12 +857,12 @@ internal sealed partial class WindowSwitcherPanel : Window
         var started = Environment.TickCount64;
         var timer = DispatcherQueue.CreateTimer();
         timer.Interval = TimeSpan.FromMilliseconds(15);
-        timer.Tick += (_, _) =>
+        timer.Tick += (sender, _) =>
         {
             var share = Math.Min((Environment.TickCount64 - started) / (seconds * 1000), 1);
             if (share >= 1)
             {
-                timer.Stop();
+                sender.Stop();
             }
 
             step(share);

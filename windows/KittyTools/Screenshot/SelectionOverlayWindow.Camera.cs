@@ -26,7 +26,6 @@ internal sealed partial class SelectionOverlayWindow
     {
         _recordToggles = toggles;
         _canvas.Draw += OnDrawnForCamera;
-        Closed += (_, _) => _canvas.Draw -= OnDrawnForCamera;
     }
 
     private void OnDrawnForCamera(CanvasControl sender, CanvasDrawEventArgs args) => DispatcherQueue.TryEnqueue(_session.SyncCamera);

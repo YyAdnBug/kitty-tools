@@ -118,6 +118,7 @@ internal sealed partial class ScreenshotCard : Window
         byte[]? png, string? file, ShotKind kind, PixelBounds origin, Displays.Display display, string? savedPath,
         int? seconds = null, bool flying = false, bool brief = false)
     {
+        MemoryProbe.Watch(this);
         _flying = flying;
         _brief = brief;
         _png = png;
@@ -129,17 +130,19 @@ internal sealed partial class ScreenshotCard : Window
         _display = display;
         _scale = _display.Scale <= 0 ? 1 : _display.Scale;
 
-        _hideTimer = DispatcherQueue.CreateTimer();
-        _hideTimer.Interval = TimeSpan.FromSeconds(brief ? 0.9 : 6);
-        _hideTimer.IsRepeating = false;
-        _hideTimer.Tick += (_, _) =>
+        _hideTimer = WindowRelease.CreateTimer(this, () =>
         {
             // 转 GIF / 压缩的时候不走（做完再等 2.5 s）；读屏开着时不自己走（mac A3，WCAG 2.2.1：读屏用户跟不上 6 秒），留到被挤走或自己关
             if (!_hovering && !_held && _export is null && (_brief || !ScreenReader.IsOn))
             {
                 CloseCard();
             }
-        };
+        });
+        _hideTimer.Interval = TimeSpan.FromSeconds(brief ? 0.9 : 6);
+        _hideTimer.IsRepeating = false;
+        _keysTimer = WindowRelease.CreateTimer(this, TakeKeys);
+        _keysTimer.Interval = TimeSpan.FromMilliseconds(HoverKeys.DwellMs);
+        _keysTimer.IsRepeating = false;
 
         _pixelSize = png is not null && PngInfo.Size(png) is { } size ? size : (origin.Width, origin.Height);
         var (cardWidth, cardHeight) = kind == ShotKind.Audio
@@ -219,7 +222,7 @@ internal sealed partial class ScreenshotCard : Window
         _root.DoubleTapped += (_, _) => _ = OpenAsync();
         _root.RightTapped += OnRightTapped;
         Content = _root;
-        Closed += (_, _) => OnClosed();
+        WindowRelease.OnClosed(this, OnClosed);
 
         var presenter = OverlappedPresenter.Create();
         presenter.IsAlwaysOnTop = true;
@@ -1654,23 +1657,7 @@ internal sealed partial class ScreenshotCard : Window
     /// <summary>挂在 EscapeKey 那一摞里的标识（没挂上是 null）。</summary>
     private static int? _escape;
 
-    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _keysTimerField;
-
-    private Microsoft.UI.Dispatching.DispatcherQueueTimer _keysTimer
-    {
-        get
-        {
-            if (_keysTimerField is null)
-            {
-                _keysTimerField = DispatcherQueue.CreateTimer();
-                _keysTimerField.Interval = TimeSpan.FromMilliseconds(HoverKeys.DwellMs);
-                _keysTimerField.IsRepeating = false;
-                _keysTimerField.Tick += (_, _) => TakeKeys();
-            }
-
-            return _keysTimerField;
-        }
-    }
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _keysTimer;
 
     private void TakeKeys()
     {
@@ -1757,7 +1744,7 @@ internal sealed partial class ScreenshotCard : Window
 
         _leaving = true;
         _hideTimer.Stop();
-        _keysTimerField?.Stop();
+        _keysTimer.Stop();
         _swipeEnd?.Stop();
         ReleaseKeys();
         if (_hooked == this)
@@ -1855,7 +1842,7 @@ internal sealed partial class ScreenshotCard : Window
         _closed = true;
         _leaving = true;
         _hideTimer.Stop();
-        _keysTimerField?.Stop();
+        _keysTimer.Stop();
         _swipeEnd?.Stop();
         ReleaseKeys();
         if (_hooked == this)
@@ -2125,10 +2112,9 @@ internal sealed partial class ScreenshotCard : Window
         ApplyPosition();
         if (_swipeEnd is null)
         {
-            _swipeEnd = DispatcherQueue.CreateTimer();
+            _swipeEnd = WindowRelease.CreateTimer(this, EndSwipe);
             _swipeEnd.Interval = TimeSpan.FromSeconds(ShelfSwipe.EndAfter);
             _swipeEnd.IsRepeating = false;
-            _swipeEnd.Tick += (_, _) => EndSwipe();
         }
 
         _swipeEnd.Stop();

@@ -18,8 +18,13 @@ internal sealed class ScriptTextWindow : Window
     private readonly TextBlock _status;
     private readonly StackPanel _buttons;
 
+    /// <summary>内存探针：最后开的那一扇（弱引用，不把它留住）。</summary>
+    internal static WeakReference? LastForProbe { get; private set; }
+
     private ScriptTextWindow(string title)
     {
+        MemoryProbe.Watch(this);
+        LastForProbe = new WeakReference(this);
         Title = title;
         _text = new TextBox
         {

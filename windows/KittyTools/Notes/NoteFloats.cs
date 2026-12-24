@@ -302,6 +302,7 @@ internal sealed partial class NoteFloatWindow : Window
 
     public NoteFloatWindow(string id)
     {
+        MemoryProbe.Watch(this);
         _id = id;
         Title = T("{0} 便签", Paths.ProductName);
         ExtendsContentIntoTitleBar = true;
@@ -343,9 +344,9 @@ internal sealed partial class NoteFloatWindow : Window
                 ScheduleSettle();
             }
         };
-        Activated += (_, args) =>
+        WindowRelease.OnActivated(this, state =>
         {
-            if (args.WindowActivationState != WindowActivationState.Deactivated)
+            if (state != WindowActivationState.Deactivated)
             {
                 NoteFloats.Touch(_id);
             }
@@ -353,7 +354,7 @@ internal sealed partial class NoteFloatWindow : Window
             {
                 NoteStore.Instance?.Flush();
             }
-        };
+        });
     }
 
     public NoteSheetView Sheet { get; }
@@ -414,10 +415,7 @@ internal sealed partial class NoteFloatWindow : Window
 
     private Microsoft.UI.Dispatching.DispatcherQueueTimer CreateSettleTimer()
     {
-        var timer = DispatcherQueue.CreateTimer();
-        timer.Interval = TimeSpan.FromMilliseconds(300);
-        timer.IsRepeating = false;
-        timer.Tick += (_, _) =>
+        var timer = WindowRelease.CreateTimer(this, () =>
         {
             if (_closing)
             {
@@ -432,7 +430,9 @@ internal sealed partial class NoteFloatWindow : Window
             }
 
             NoteFloats.Remember(_id);
-        };
+        });
+        timer.Interval = TimeSpan.FromMilliseconds(300);
+        timer.IsRepeating = false;
         return timer;
     }
 

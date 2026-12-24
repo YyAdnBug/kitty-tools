@@ -102,6 +102,7 @@ internal sealed partial class PinWindow : Window
 
     public PinWindow(byte[] png, PixelBounds origin, int shadowMargin = 0)
     {
+        MemoryProbe.Watch(this);
         _png = png;
         _shown = png;
         var pixels = PngInfo.Size(png) ?? (origin.Width, origin.Height);
@@ -177,16 +178,15 @@ internal sealed partial class PinWindow : Window
         };
         KeyActivity.Watch(this, true);
         KeyActivity.Released += ReleaseKeys;
-        Closed += (_, _) =>
+        WindowRelease.OnClosed(this, () =>
         {
             // 内容拆掉之前当场藏起来、不走系统收窗口的动画：不然那 130 ms 缩下去的是一块空窗口（浅色白、深色先黑一帧再灰，WindowReveal）
             WindowReveal.HideNow(this);
             _closed = true;
-            _leaveTimer?.Stop();
             ReleaseKeys();
             KeyActivity.Released -= ReleaseKeys;
             KeyActivity.Watch(this, false);
-        };
+        });
 
         _loaded = LoadImageAsync();
         // 窗口留着系统的细边框（阴影靠它），客户区比窗口小一圈：先摆一次量出边框，再把它加回窗口，
@@ -256,7 +256,7 @@ internal sealed partial class PinWindow : Window
     /// </summary>
     private void MovedAway(PointerRoutedEventArgs e)
     {
-        if (IsInside(e))
+        if (_closed || IsInside(e))
         {
             return;
         }
@@ -269,9 +269,7 @@ internal sealed partial class PinWindow : Window
 
         if (_leaveTimer is null)
         {
-            _leaveTimer = _root.DispatcherQueue.CreateTimer();
-            _leaveTimer.Interval = TimeSpan.FromMilliseconds(200);
-            _leaveTimer.Tick += (_, _) =>
+            _leaveTimer = WindowRelease.CreateTimer(this, () =>
             {
                 if (_closed || KeyActivity.IsUnderPointer(_hwnd))
                 {
@@ -279,7 +277,8 @@ internal sealed partial class PinWindow : Window
                 }
 
                 Left();
-            };
+            });
+            _leaveTimer.Interval = TimeSpan.FromMilliseconds(200);
         }
 
         _leaveTimer.Start();
@@ -418,10 +417,7 @@ internal sealed partial class PinWindow : Window
         Action(HalfFilledCircle(), T("透明度"), button => ShowOpacityFlyout(button));
         Action(Symbol(Glyphs.Close), T("关闭"), _ => FadeOut());
         var bar = row;
-        _hoverTimer = _root.DispatcherQueue.CreateTimer();
-        _hoverTimer.Interval = TimeSpan.FromMilliseconds(300);
-        _hoverTimer.IsRepeating = false;
-        _hoverTimer.Tick += (_, _) =>
+        _hoverTimer = WindowRelease.CreateTimer(this, () =>
         {
             // 停够 0.3 s：试着拿键盘、第一次认字（mac takeKeyWhileHovering、startText 和圆钮同一刻）
             TryTakeKeys();
@@ -435,7 +431,9 @@ internal sealed partial class PinWindow : Window
             _hoverFade.Duration = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds);
             bar.Opacity = 1;
             bar.IsHitTestVisible = true;
-        };
+        });
+        _hoverTimer.Interval = TimeSpan.FromMilliseconds(300);
+        _hoverTimer.IsRepeating = false;
         _root.PointerEntered += (_, _) =>
         {
             _leaveTimer?.Stop();
@@ -519,10 +517,9 @@ internal sealed partial class PinWindow : Window
         {
             if (_keyTimer is null)
             {
-                _keyTimer = _root.DispatcherQueue.CreateTimer();
+                _keyTimer = WindowRelease.CreateTimer(this, TryTakeKeys);
                 _keyTimer.Interval = TimeSpan.FromMilliseconds(HoverKeys.DwellMs);
                 _keyTimer.IsRepeating = false;
-                _keyTimer.Tick += (_, _) => TryTakeKeys();
             }
 
             _keyTimer.Start();
@@ -1111,14 +1108,13 @@ internal sealed partial class PinWindow : Window
             _badge = badge;
             _badgeLabel = label;
             _root.Children.Add(badge);
-            _badgeTimer = _root.DispatcherQueue.CreateTimer();
-            _badgeTimer.Interval = TimeSpan.FromSeconds(0.7);
-            _badgeTimer.IsRepeating = false;
-            _badgeTimer.Tick += (_, _) =>
+            _badgeTimer = WindowRelease.CreateTimer(this, () =>
             {
                 badge.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(MotionCurves.FadeOutSeconds) };
                 badge.Opacity = 0;
-            };
+            });
+            _badgeTimer.Interval = TimeSpan.FromSeconds(0.7);
+            _badgeTimer.IsRepeating = false;
         }
 
         _badgeLabel!.Text = text;
@@ -1610,12 +1606,12 @@ internal static class PinHost
 
         var window = new PinWindow(png, bounds, shadowMargin);
         Windows.Add(window);
-        window.Closed += (_, _) =>
+        WindowRelease.OnClosed(window, () =>
         {
             Windows.Remove(window);
             Log.Info($"pin.closed left={Windows.Count}");
             Changed?.Invoke();
-        };
+        });
         Log.Info($"pin.show {bounds.Width}x{bounds.Height} count={Windows.Count}");
         Changed?.Invoke();
         window.ShowPin();

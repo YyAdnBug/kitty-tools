@@ -281,7 +281,7 @@ internal sealed partial class LongAnnotateWindow
 
         if (_drag != Drag.None)
         {
-            _view.CapturePointer(e.Pointer);
+            _view?.CapturePointer(e.Pointer);
         }
 
         if (_textEditor is null)
@@ -450,7 +450,7 @@ internal sealed partial class LongAnnotateWindow
                 break;
         }
 
-        _view.Invalidate();
+        _view?.Invalidate();
     }
 
     private void EndDrag()
@@ -463,7 +463,7 @@ internal sealed partial class LongAnnotateWindow
         }
 
         _drag = Drag.None;
-        _view.ReleasePointerCaptures();
+        _view?.ReleasePointerCaptures();
         switch (drag)
         {
             case Drag.Crop when _cropFresh && _crop is { } drawn && Math.Min(drawn.Width, drawn.Height) < ImageCrop.MinimumSide * _scale:
@@ -599,9 +599,8 @@ internal sealed partial class LongAnnotateWindow
 
         if (_edgeTimer is null)
         {
-            _edgeTimer = _window.DispatcherQueue.CreateTimer();
+            _edgeTimer = WindowRelease.CreateTimer(_window, EdgeTick);
             _edgeTimer.Interval = TimeSpan.FromMilliseconds(16);
-            _edgeTimer.Tick += (_, _) => EdgeTick();
         }
 
         if (!_edgeTimer.IsRunning)
@@ -700,7 +699,7 @@ internal sealed partial class LongAnnotateWindow
         _document.SelectedId = existing?.Id;
         _textEditor = new AnnotationTextBox(
             _editorLayer, point, existing, existing?.Style ?? _style, _scale, _unit,
-            new AnnotationTextBox.Actions(CommitText, StepStyle, () => _view.Invalidate()));
+            new AnnotationTextBox.Actions(CommitText, StepStyle, () => _view?.Invalidate()));
         _textEditor.Open(selectAll: existing is not null);
         Changed();
     }

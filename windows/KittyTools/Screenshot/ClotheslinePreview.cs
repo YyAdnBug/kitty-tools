@@ -178,6 +178,7 @@ internal static unsafe partial class ClotheslinePreview
             Background = new SolidColorBrush(Theme.Shot.HudBackground),
         };
         var window = new Window { Content = root, Title = T("{0} 晾衣绳", Paths.ProductName) };
+        MemoryProbe.Watch(window);
         var presenter = OverlappedPresenter.Create();
         presenter.IsAlwaysOnTop = true;
         presenter.IsResizable = false;
@@ -195,7 +196,7 @@ internal static unsafe partial class ClotheslinePreview
             SetWindowDisplayAffinity(handle, 0x11);
         }
 
-        window.Closed += (_, _) =>
+        WindowRelease.OnClosed(window, () =>
         {
             if (_window == window)
             {
@@ -204,7 +205,7 @@ internal static unsafe partial class ClotheslinePreview
                 UninstallHook();
                 StopPlayer();
             }
-        };
+        });
         _window = window;
         return window;
     }

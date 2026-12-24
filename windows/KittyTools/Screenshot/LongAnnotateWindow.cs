@@ -71,11 +71,11 @@ internal sealed partial class LongAnnotateWindow
     private readonly Canvas _root;
     private readonly ScrollViewer _scroller;
     private readonly CursorHost _page;
-    private readonly CanvasVirtualControl _view;
+    private CanvasVirtualControl? _view;
     private readonly Canvas _editorLayer;
 
     /// <summary>底下那一帧屏幕（打开前冻的，画在暗底里；第一次画成位图后放掉字节）。</summary>
-    private readonly CanvasControl _backdrop;
+    private CanvasControl? _backdrop;
     private readonly (int Width, int Height) _backdropSize;
     private byte[]? _backdropBgra;
     private CanvasBitmap? _backdropBitmap;
@@ -106,6 +106,7 @@ internal sealed partial class LongAnnotateWindow
         byte[] bgra, int width, int height, double scale, IEnumerable<Annotation> annotations, string? historyId, byte[]? png,
         bool fromHistory)
     {
+        MemoryProbe.Watch(this);
         _bgra = bgra;
         _width = width;
         _height = height;
@@ -146,8 +147,8 @@ internal sealed partial class LongAnnotateWindow
         _view.RegionsInvalidated += OnRegions;
         _view.PointerPressed += OnPressed;
         _view.PointerMoved += OnMoved;
-        _view.PointerReleased += (_, _) => EndDrag();
-        _view.PointerCaptureLost += (_, _) => EndDrag();
+        _view.PointerReleased += OnDragEnded;
+        _view.PointerCaptureLost += OnDragEnded;
         _view.PointerWheelChanged += OnWheel;
         _editorLayer = new Canvas();
         _page = new CursorHost { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -270,7 +271,7 @@ internal sealed partial class LongAnnotateWindow
         shell.Children.Add(_backdrop);
         shell.Children.Add(_root);
         _window.Content = shell;
-        _window.Closed += (_, _) => Release();
+        WindowRelease.OnClosed(_window, Release);
         // Alt+F4 和 Esc 一样：有改动要再来一次才放弃，正在出图、存盘时不关
         _window.AppWindow.Closing += (_, args) =>
         {
@@ -285,15 +286,15 @@ internal sealed partial class LongAnnotateWindow
                 _window.DispatcherQueue.TryEnqueue(Dismiss);
             }
         };
-        _window.Activated += (_, args) =>
+        WindowRelease.OnActivated(_window, state =>
         {
             // 按着空格切走，松手的那一下收不到
-            if (args.WindowActivationState == WindowActivationState.Deactivated && _spaceDown)
+            if (state == WindowActivationState.Deactivated && _spaceDown)
             {
                 _spaceDown = false;
                 UpdateCursor();
             }
-        };
+        });
 
         // 摆两次：从缩放不同的屏挪过来时，第一次会被系统按那块屏的缩放改掉大小
         var place = new RectInt32(bounds.Left, bounds.Top, bounds.Width, bounds.Height);
@@ -404,7 +405,7 @@ internal sealed partial class LongAnnotateWindow
         var (x, y, _) = SelectionChrome.Toolbar(_box, _bar.DesiredSize.Width, 40, 40, _screenWidth, _screenHeight);
         Canvas.SetLeft(_bar, x);
         Canvas.SetTop(_bar, y);
-        _backdrop.Invalidate();
+        _backdrop?.Invalidate();
     }
 
     /// <summary>按现在的缩放排图。</summary>
@@ -417,15 +418,21 @@ internal sealed partial class LongAnnotateWindow
             _unit = _box.Height / _height;
         }
 
-        _page.Width = _view.Width = _width * _unit;
-        _page.Height = _view.Height = _height * _unit;
+        _page.Width = _width * _unit;
+        _page.Height = _height * _unit;
+        if (_view is { } view)
+        {
+            view.Width = _page.Width;
+            view.Height = _page.Height;
+        }
+
         if (_textEditor is { } editor)
         {
             editor.Unit = _unit;
         }
 
-        _view.Invalidate();
-        _backdrop.Invalidate();
+        _view?.Invalidate();
+        _backdrop?.Invalidate();
     }
 
     /// <summary>换缩放（null = 适合宽度），画面中间那一点不动。</summary>
@@ -543,8 +550,8 @@ internal sealed partial class LongAnnotateWindow
         AutomationProperties.SetName(
             _scroller,
             count > 0 ? T("截图，{0} × {1} 像素，{2} 条标注", _width, _height, count) : T("截图，{0} × {1} 像素", _width, _height));
-        _view.Invalidate();
-        _backdrop.Invalidate();
+        _view?.Invalidate();
+        _backdrop?.Invalidate();
     }
 
     /// <summary>当前工具的底块：在工具间滑过去；从无到有在那个工具上从 0.6 倍长出来，收起缩回去淡掉（同截图遮罩）。</summary>
@@ -582,7 +589,7 @@ internal sealed partial class LongAnnotateWindow
         if (StyleOwner is not { } owner)
         {
             _tray.Visibility = Visibility.Collapsed;
-            _backdrop.Invalidate();
+            _backdrop?.Invalidate();
             return;
         }
 
@@ -605,7 +612,7 @@ internal sealed partial class LongAnnotateWindow
         Canvas.SetLeft(_tray, x);
         Canvas.SetTop(_tray, y);
         _trayFrame = new RectD(x, y, size.Width, size.Height);
-        _backdrop.Invalidate();
+        _backdrop?.Invalidate();
         if (!wasShown)
         {
             SelectionOverlayWindow.GrowFrom(_tray, 0.9f, Math.Clamp((center - x) / size.Width, 0, 1), below: y > top, away: 6, delayMs: 0);
@@ -630,13 +637,13 @@ internal sealed partial class LongAnnotateWindow
         _menu = new HudMenu(label, entries, () =>
         {
             _menu = null;
-            _backdrop.Invalidate();
+            _backdrop?.Invalidate();
         })
         {
             Owner = owner,
         };
         _menu.Show(_root, anchor, _screenWidth, _screenHeight);
-        _backdrop.Invalidate();
+        _backdrop?.Invalidate();
     }
 
     /// <summary>「存储 ▾」：存储到「文件夹名」/ 另存为…，键读截图时的键（同框选的那个菜单，REVIEW G5）。</summary>
@@ -1335,7 +1342,7 @@ internal sealed partial class LongAnnotateWindow
         }
 
         _bands.Clear();
-        _view.Invalidate();
+        _view?.Invalidate();
         var before = _document.Items.Count(item => item.Kind == AnnotationKind.Mosaic);
         AutoRedact();
         if (_redaction is { } redaction)
@@ -1418,6 +1425,8 @@ internal sealed partial class LongAnnotateWindow
         SelectTool(null);
     }
 
+    private void OnDragEnded(object sender, PointerRoutedEventArgs e) => EndDrag();
+
     private void Release()
     {
         _closed = true;
@@ -1428,7 +1437,6 @@ internal sealed partial class LongAnnotateWindow
 
         // 输入框跟着窗口拆掉时会失去焦点：别再收字
         _textEditor = null;
-        _edgeTimer?.Stop();
         _backdropBitmap?.Dispose();
         _backdropBitmap = null;
         _backdropBgra = null;
@@ -1440,9 +1448,26 @@ internal sealed partial class LongAnnotateWindow
         _bands.Clear();
         try
         {
-            _backdrop.Draw -= OnBackdropDraw;
-            _backdrop.RemoveFromVisualTree();
-            _view.RemoveFromVisualTree();
+            // 画布（Win2D）是 C++ 写的：它事件上挂的函数抓着这里、这里又拿着它，就成了认不出的环，关掉的窗口一扇都放不掉。
+            // 挂的一个都不能落下，拿着的也要放手（Win2D 文档「Avoiding memory leaks」；只摘不放手实测照样漏）
+            if (_backdrop is { } backdrop)
+            {
+                _backdrop = null;
+                backdrop.Draw -= OnBackdropDraw;
+                backdrop.RemoveFromVisualTree();
+            }
+
+            if (_view is { } view)
+            {
+                _view = null;
+                view.RegionsInvalidated -= OnRegions;
+                view.PointerPressed -= OnPressed;
+                view.PointerMoved -= OnMoved;
+                view.PointerReleased -= OnDragEnded;
+                view.PointerCaptureLost -= OnDragEnded;
+                view.PointerWheelChanged -= OnWheel;
+                view.RemoveFromVisualTree();
+            }
         }
         catch
         {

@@ -69,14 +69,13 @@ internal sealed partial class ShotHistoryWindow : Window
         AppWindow.Hide();
         if (_closeTimer is null)
         {
-            _closeTimer = DispatcherQueue.CreateTimer();
-            _closeTimer.Interval = TimeSpan.FromMilliseconds(300);
-            _closeTimer.IsRepeating = false;
-            _closeTimer.Tick += (_, _) =>
+            _closeTimer = WindowRelease.CreateTimer(this, () =>
             {
                 _closed = true;
                 Close();
-            };
+            });
+            _closeTimer.Interval = TimeSpan.FromMilliseconds(300);
+            _closeTimer.IsRepeating = false;
         }
 
         _closeTimer.Start();
@@ -147,6 +146,7 @@ internal sealed partial class ShotHistoryWindow : Window
 
     private ShotHistoryWindow(ShotHistory history)
     {
+        MemoryProbe.Watch(this);
         _history = history;
         Title = T("截图历史");
         // 设置窗的 Mica 在 Release AOT 下会抛（R31），这里同样不用系统背景材质，铺不透明的底。
@@ -394,7 +394,7 @@ internal sealed partial class ShotHistoryWindow : Window
             args.Cancel = true;
             HideThenClose();
         };
-        Closed += (_, _) =>
+        WindowRelease.OnClosed(this, () =>
         {
             _history.Changed -= OnHistoryChanged;
             _history.ThumbnailChanged -= OnThumbnailChanged;
@@ -411,7 +411,7 @@ internal sealed partial class ShotHistoryWindow : Window
             _preview.Source = null;
             _current = null;
             IdleReclaimer.Schedule();
-        };
+        });
         PickFilter(0);
     }
 

@@ -189,9 +189,9 @@ internal sealed partial class LauncherRowView : Grid
         var timer = DispatcherQueue.CreateTimer();
         timer.Interval = TimeSpan.FromSeconds(seconds + 0.05);
         timer.IsRepeating = false;
-        timer.Tick += (_, _) =>
+        timer.Tick += (sender, _) =>
         {
-            timer.Stop();
+            sender.Stop();
             stack.Children.Remove(old);
         };
         timer.Start();

@@ -58,6 +58,7 @@ internal sealed partial class ClotheslineCard : Window
 
     public ClotheslineCard(ShotItem item, bool kept)
     {
+        MemoryProbe.Watch(this);
         _item = item;
         _kept = kept;
         _widthDip = ClotheslineLayout.CardWidth(item.PixelWidth, item.PixelHeight);
@@ -472,16 +473,15 @@ internal sealed partial class ClotheslineCard : Window
 
     private Microsoft.UI.Dispatching.DispatcherQueueTimer CreateResultTimer()
     {
-        var timer = DispatcherQueue.CreateTimer();
-        timer.Interval = TimeSpan.FromMilliseconds(1300);
-        timer.IsRepeating = false;
-        timer.Tick += (_, _) =>
+        var timer = WindowRelease.CreateTimer(this, () =>
         {
             if (_result is not null)
             {
                 _result.Opacity = 0;
             }
-        };
+        });
+        timer.Interval = TimeSpan.FromMilliseconds(1300);
+        timer.IsRepeating = false;
         return timer;
     }
 

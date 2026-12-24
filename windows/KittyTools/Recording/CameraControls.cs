@@ -25,6 +25,7 @@ internal sealed partial class CameraControls
 
     public CameraControls(Action<CameraSize> resize, Action close, Action<bool> hover)
     {
+        MemoryProbe.Watch(this);
         _window = new Window { Title = T("摄像头小窗") };
         HudFrame.Apply(_window);
         _content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };

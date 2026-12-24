@@ -32,6 +32,9 @@ internal sealed class VideoTrimWindow : Window
     /// <summary>开着的修剪窗口，按文件认（同一个文件再点只拿到前面）。</summary>
     private static readonly Dictionary<string, VideoTrimWindow> Opened = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>内存探针：这一段正开着的那一扇。</summary>
+    internal static Window? OpenedForProbe(string source) => Opened.GetValueOrDefault(source);
+
     /// <summary>修剪条那一排多高、胶片条多高、两头的把手多宽（DIP）。</summary>
     private const double BarHeight = 64;
     private const double StripHeight = 44;
@@ -76,6 +79,7 @@ internal sealed class VideoTrimWindow : Window
 
     private VideoTrimWindow(StorageFile file, string source, bool showCard, MediaComposition composition, double duration, int width, int height)
     {
+        MemoryProbe.Watch(this);
         _source = source;
         _showCard = showCard;
         _composition = composition;
@@ -198,19 +202,20 @@ internal sealed class VideoTrimWindow : Window
         AppWindow.SetIcon(Paths.AppIconFile);
         Theme.ApplyTitleBar(AppWindow);
 
-        _tick = DispatcherQueue.CreateTimer();
+        _tick = WindowRelease.CreateTimer(this, Follow);
         _tick.Interval = TimeSpan.FromMilliseconds(50);
         _tick.IsRepeating = true;
-        _tick.Tick += (_, _) => Follow();
         _tick.Start();
-        Closed += (_, _) =>
+        WindowRelease.OnClosed(this, () =>
         {
-            _tick.Stop();
             Opened.Remove(_source);
+            // 播放器先和画面分开再关：连着关的话两边互相拿着，窗口和播放器用的显存都放不掉
+            view.SetMediaPlayer(null);
+            _player.Source = null;
             _player.Dispose();
             _frames.Children.Clear();
             IdleReclaimer.Schedule();
-        };
+        });
         Update();
         _ = FillFramesAsync();
     }
@@ -292,7 +297,7 @@ internal sealed class VideoTrimWindow : Window
         Log.Info($"video.trim-probe shot={saved}");
         try
         {
-            // ponytail: 自检里直接 Close 实测会抛 COMException（Debug、Release 都是；点「取消」关窗不走这里），没查原因，记一行就算
+            // 播放器和控件没先分开时，直接 Close 会抛 COMException；现在关掉时先分开（SetMediaPlayer(null)），不抛了，再抛就记一行
             window.Close();
         }
         catch (Exception ex)

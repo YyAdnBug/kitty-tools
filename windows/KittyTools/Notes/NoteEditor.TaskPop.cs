@@ -78,15 +78,12 @@ internal sealed partial class NoteEditor
                 NoteMotion.RevealFromLeft(mark, side, TimeSpan.FromMilliseconds(50), 0.2);
             }
 
-            if (_taskPopTimer is null)
-            {
-                _taskPopTimer = _box.DispatcherQueue.CreateTimer();
-                // pop 那根弹簧 0.32 s 走完（对勾 0.05 + 0.2 s 早画完了），再留一点
-                _taskPopTimer.Interval = (MotionCurves.Of(MotionCurve.Pop)?.Period ?? TimeSpan.FromMilliseconds(320)) + TimeSpan.FromMilliseconds(40);
-                _taskPopTimer.IsRepeating = false;
-                _taskPopTimer.Tick += (_, _) => EndTaskPop();
-            }
-
+            // 每次新建、播完就放手（EndTaskPop）：一直拿着的话，Tick 抓着编辑器，浮动便签、便签窗口关了也放不掉（WindowRelease）
+            _taskPopTimer = _box.DispatcherQueue.CreateTimer();
+            // pop 那根弹簧 0.32 s 走完（对勾 0.05 + 0.2 s 早画完了），再留一点
+            _taskPopTimer.Interval = (MotionCurves.Of(MotionCurve.Pop)?.Period ?? TimeSpan.FromMilliseconds(320)) + TimeSpan.FromMilliseconds(40);
+            _taskPopTimer.IsRepeating = false;
+            _taskPopTimer.Tick += (_, _) => EndTaskPop();
             _taskPopTimer.Start();
         }
         catch (Exception ex)
@@ -112,6 +109,7 @@ internal sealed partial class NoteEditor
     private void EndTaskPop()
     {
         _taskPopTimer?.Stop();
+        _taskPopTimer = null;
         if (_taskPop is { } pop)
         {
             _taskPop = null;

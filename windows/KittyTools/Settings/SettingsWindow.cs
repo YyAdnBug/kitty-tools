@@ -4030,7 +4030,8 @@ internal sealed partial class SettingsWindow : Window
         var refill = queue.CreateTimer();
         refill.Interval = TimeSpan.FromMilliseconds(300);
         refill.IsRepeating = false;
-        refill.Tick += (_, _) => _ = FillAsync();
+        void Refill(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args) => _ = FillAsync();
+        refill.Tick += Refill;
         var watcher = AudioDevices.Watch(() => queue.TryEnqueue(() =>
         {
             refill.Stop();
@@ -4039,6 +4040,7 @@ internal sealed partial class SettingsWindow : Window
         _pageStops.Add(() =>
         {
             refill.Stop();
+            refill.Tick -= Refill;
             AudioDevices.StopWatching(watcher);
         });
 

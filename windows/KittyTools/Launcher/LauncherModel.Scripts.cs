@@ -156,9 +156,9 @@ internal sealed partial class LauncherModel
                 var timer = queue.CreateTimer();
                 timer.Interval = TimeSpan.FromMilliseconds(100);
                 timer.IsRepeating = false;
-                timer.Tick += (_, _) =>
+                timer.Tick += (sender, _) =>
                 {
-                    timer.Stop();
+                    sender.Stop();
                     pending = false;
                     if (Page == page)
                     {

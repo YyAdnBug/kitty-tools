@@ -58,6 +58,7 @@ internal sealed class LogWindow : Window
 
     private LogWindow()
     {
+        MemoryProbe.Watch(this);
         Title = T("日志");
         // 同截图历史窗口：不用系统背景材质，铺不透明的底（R31）
         SystemBackdrop = null;
@@ -189,16 +190,18 @@ internal sealed class LogWindow : Window
             await Task.Delay(300);
             Close();
         };
-        Closed += (_, _) => IdleReclaimer.Schedule();
+        WindowRelease.OnClosed(this, IdleReclaimer.Schedule);
 
         ListAreas();
         Refill();
         ListDays();
-        _timer = DispatcherQueue.CreateTimer();
+        _timer = WindowRelease.CreateTimer(this, OnTick);
         _timer.Interval = TimeSpan.FromSeconds(1);
-        _timer.Tick += (_, _) => OnTick();
         _timer.Start();
     }
+
+    /// <summary>内存探针：开着的那一扇。</summary>
+    internal static Window? CurrentForProbe => _current;
 
     /// <summary>打开（已经开着就拿到前面来）。</summary>
     public static void ShowWindow()

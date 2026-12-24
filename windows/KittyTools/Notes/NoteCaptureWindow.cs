@@ -87,6 +87,7 @@ internal sealed class NoteCaptureWindow : Window
 
     private NoteCaptureWindow()
     {
+        MemoryProbe.Watch(this);
         Title = T("{0} 快速记一条", Paths.ProductName);
         ExtendsContentIntoTitleBar = true;
         var presenter = OverlappedPresenter.Create();

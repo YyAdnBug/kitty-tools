@@ -109,6 +109,7 @@ internal sealed class NotesWindow : Window
 
     private NotesWindow()
     {
+        MemoryProbe.Watch(this);
         Title = T("全部便签");
         SystemBackdrop = new MicaBackdrop();
         // 约 940 × 580、最小 720 × 420（同 mac NotesWindow）
@@ -516,9 +517,9 @@ internal sealed class NotesWindow : Window
         // 标题那一块是拖得动的那一块（内容放进窗口之后再定）
         SetTitleBar(drag);
 
-        Activated += (_, args) =>
+        WindowRelease.OnActivated(this, state =>
         {
-            if (args.WindowActivationState == WindowActivationState.Deactivated)
+            if (state == WindowActivationState.Deactivated)
             {
                 NoteStore.Instance?.Flush();
             }
@@ -529,8 +530,8 @@ internal sealed class NotesWindow : Window
                 BuildScopes();
                 BuildActions();
             }
-        };
-        Closed += (_, _) =>
+        });
+        WindowRelease.OnClosed(this, () =>
         {
             NoteStore.Instance?.Flush();
             if (_selection is { } id)
@@ -543,11 +544,9 @@ internal sealed class NotesWindow : Window
                 store.Changed -= OnStoreChanged;
             }
 
-            _populateTimer?.Stop();
-            _measureTimer?.Stop();
             _instance = null;
             IdleReclaimer.Schedule();
-        };
+        });
         if (NoteStore.Instance is { } notes)
         {
             notes.Changed += OnStoreChanged;
@@ -624,12 +623,17 @@ internal sealed class NotesWindow : Window
 
     private void OnStoreChanged() => DispatcherQueue.TryEnqueue(() =>
     {
+        // 关窗时落盘也算一次变化：排到这里窗口已经关了
+        if (_instance != this)
+        {
+            return;
+        }
+
         if (_populateTimer is null)
         {
-            _populateTimer = DispatcherQueue.CreateTimer();
+            _populateTimer = WindowRelease.CreateTimer(this, Populate);
             _populateTimer.Interval = TimeSpan.FromMilliseconds(250);
             _populateTimer.IsRepeating = false;
-            _populateTimer.Tick += (_, _) => Populate();
         }
 
         _populateTimer.Stop();
@@ -2063,9 +2067,8 @@ internal sealed class NotesWindow : Window
     {
         if (_measureTimer is null)
         {
-            _measureTimer = DispatcherQueue.CreateTimer();
+            _measureTimer = WindowRelease.CreateTimer(this, MeasureSome);
             _measureTimer.Interval = TimeSpan.FromMilliseconds(16);
-            _measureTimer.Tick += (_, _) => MeasureSome();
         }
 
         if (!_measureTimer.IsRunning)
@@ -2484,10 +2487,9 @@ internal sealed class NotesWindow : Window
         SwingTo(angle);
         if (_swingRelax is null)
         {
-            _swingRelax = DispatcherQueue.CreateTimer();
+            _swingRelax = WindowRelease.CreateTimer(this, () => SwingTo(0));
             _swingRelax.Interval = TimeSpan.FromMilliseconds(60);
             _swingRelax.IsRepeating = false;
-            _swingRelax.Tick += (_, _) => SwingTo(0);
         }
 
         _swingRelax.Stop();
@@ -3117,9 +3119,9 @@ internal sealed class NotesWindow : Window
         var timer = DispatcherQueue.CreateTimer();
         timer.Interval = TimeSpan.FromSeconds(seconds);
         timer.IsRepeating = false;
-        timer.Tick += (_, _) =>
+        timer.Tick += (sender, _) =>
         {
-            timer.Stop();
+            sender.Stop();
             action();
         };
         timer.Start();

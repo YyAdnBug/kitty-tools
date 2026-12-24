@@ -516,14 +516,16 @@ internal static partial class Clothesline
             return;
         }
 
-        var giveUp = queue.CreateTimer();
+        // 用完要放手：两个函数互相拿着它，不放的话每等一次就留下一份（WindowRelease 文件头）
+        DispatcherQueueTimer? giveUp = queue.CreateTimer();
         Action? changed = null;
         changed = () =>
         {
             if (find() is { } found)
             {
                 history.Changed -= changed;
-                giveUp.Stop();
+                giveUp?.Stop();
+                giveUp = null;
                 then(found);
             }
         };
@@ -531,6 +533,7 @@ internal static partial class Clothesline
         giveUp.IsRepeating = false;
         giveUp.Tick += (_, _) =>
         {
+            giveUp = null;
             history.Changed -= changed;
             gaveUp?.Invoke();
         };

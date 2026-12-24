@@ -259,7 +259,7 @@ internal static class HudParts
         var timer = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()!.CreateTimer();
         timer.Interval = TimeSpan.FromMilliseconds(15);
         timer.IsRepeating = true;
-        timer.Tick += (_, _) =>
+        timer.Tick += (sender, _) =>
         {
             // ease-out（同 pop 的前半段，0.25 s 落定）；中途被拖、被收起就停
             var t = Math.Min(1, (Environment.TickCount64 - started) / 250.0);
@@ -270,13 +270,13 @@ internal static class HudParts
             }
             catch
             {
-                timer.Stop();
+                sender.Stop();
                 return;
             }
 
             if (t >= 1)
             {
-                timer.Stop();
+                sender.Stop();
             }
         };
         timer.Start();

@@ -800,11 +800,13 @@ internal sealed unsafe partial class StatusScreenPanel
         RaiseTopmost(hwnd);
         var frames = 0;
         var started = Environment.TickCount64;
-        var fallback = DispatcherQueueTimer(300);
+        Microsoft.UI.Dispatching.DispatcherQueueTimer? fallback = DispatcherQueueTimer(300);
         void Uncloak()
         {
             CompositionTarget.Rendering -= OnRendering;
-            fallback.Stop();
+            // 停了还要放手（同 WindowReveal.WhenDrawn）：不然窗口再也回收不了
+            fallback?.Stop();
+            fallback = null;
             if (closed())
             {
                 return;

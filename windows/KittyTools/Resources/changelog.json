@@ -413,6 +413,13 @@
           "textEn": "Settings no longer plays demos: the animated preview under each page title and the little stages on pages like Smooth Scrolling are gone, so switching pages and scrolling are smoother. Style choices still show small pictures, and sounds can still be previewed"
         },
         {
+          "type": "perf",
+          "scope": "全局",
+          "scopeEn": "General",
+          "text": "截图、钉图、便签、日志、录屏修剪这些窗口关掉后会真的放掉，不再开过几次就在内存里留着几份",
+          "textEn": "Screenshot, pinned image, note, log and Trim windows are now really released when you close them, instead of each one you opened staying in memory"
+        },
+        {
           "type": "fix",
           "scope": "快捷键",
           "scopeEn": "Shortcuts",

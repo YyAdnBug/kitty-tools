@@ -364,9 +364,9 @@ public sealed partial class LauncherPanel : UserControl
             var timer = DispatcherQueue.CreateTimer();
             timer.Interval = TimeSpan.FromMilliseconds(LauncherModel.ReviewDwellMs + 50);
             timer.IsRepeating = false;
-            timer.Tick += (_, _) =>
+            timer.Tick += (sender, _) =>
             {
-                timer.Stop();
+                sender.Stop();
                 if (Model?.Page == page)
                 {
                     _footerKey = string.Empty;

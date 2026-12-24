@@ -84,6 +84,7 @@ internal sealed partial class AudioHud
 
     private AudioHud(bool pending)
     {
+        MemoryProbe.Watch(this);
         _pending = pending;
         _window = new Window { Title = L10n.Id("record.noun.audio", "录音") };
         HudFrame.Apply(_window);
@@ -265,11 +266,10 @@ internal sealed partial class AudioHud
         HudParts.Hide(_content);
         WindowReveal.WhenDrawn(_window, () => _window.AppWindow.Show(false), () => HudParts.Appear(_window, _content, rise: 8));
 
-        _tick = DispatcherQueue.GetForCurrentThread()!.CreateTimer();
+        _tick = WindowRelease.CreateTimer(_window, Refresh);
         // 20 Hz（mac meterRate）：每 50 ms 取一次这段时间最响的那一块，2.5 个样本一根（AudioLevels）
         _tick.Interval = TimeSpan.FromMilliseconds(1000 / AudioLevels.MeterRate);
         _tick.IsRepeating = true;
-        _tick.Tick += (_, _) => Refresh();
         _tick.Start();
         if (pending)
         {
@@ -359,8 +359,8 @@ internal sealed partial class AudioHud
         }
 
         _instance = null;
-        hud._tick.Stop();
         NoticeHost.BottomRaise = 0;
+        hud._tick.Stop();
         try
         {
             HudFrame.Close(hud._window);

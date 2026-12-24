@@ -346,10 +346,10 @@ internal sealed class PeekingCat
         var timer = _queue.CreateTimer();
         timer.Interval = TimeSpan.FromMilliseconds(ms);
         timer.IsRepeating = false;
-        timer.Tick += (_, _) =>
+        timer.Tick += (sender, _) =>
         {
-            timer.Stop();
-            _later.Remove(timer);
+            sender.Stop();
+            _later.Remove(sender);
             Safely(action);
         };
         _later.Add(timer);

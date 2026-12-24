@@ -45,7 +45,9 @@ internal static class WindowReveal
 
             revealed = true;
             CompositionTarget.Rendering -= OnRendering;
+            // 停了还要放手：计时器的 Tick 抓着这里的变量，变量又拿着计时器，窗口（连同 shown 里的东西）就再也回收不了
             fallback?.Stop();
+            fallback = null;
             SetCloaked(hwnd, false);
             try
             {

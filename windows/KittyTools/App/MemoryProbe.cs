@@ -10,7 +10,7 @@ using Windows.Win32.System.ProcessStatus;
 
 namespace KittyTools;
 
-internal static class MemoryProbe
+internal static partial class MemoryProbe
 {
     public static bool Requested => Environment.GetEnvironmentVariable("KITTY_MEMORY_PROBE") == "1";
 
@@ -45,6 +45,15 @@ internal static class MemoryProbe
             if (int.TryParse(Environment.GetEnvironmentVariable("KITTY_MEMORY_PROBE_CYCLES"), out var cycles) && cycles > 0)
             {
                 await ProbeSettingsCyclesAsync(Math.Min(cycles, 20));
+                Log.Info("memprobe.end");
+                return;
+            }
+
+            // KITTY_MEMORY_PROBE_WINDOWS=N：别的窗口各开关 N 遍，数关掉的还活着几扇（MemoryProbe.Windows.cs）
+            if (int.TryParse(Environment.GetEnvironmentVariable("KITTY_MEMORY_PROBE_WINDOWS"), out var rounds) && rounds > 0)
+            {
+                await ProbeWindowsAsync(Math.Min(rounds, 20));
+                Cleanup();
                 Log.Info("memprobe.end");
                 return;
             }

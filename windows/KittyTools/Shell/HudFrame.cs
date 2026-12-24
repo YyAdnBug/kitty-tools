@@ -127,7 +127,7 @@ internal static partial class HudFrame
         timer.Interval = TimeSpan.FromMilliseconds(15);
         timer.IsRepeating = true;
         Resizing.AddOrUpdate(window, new Resize(timer, target));
-        timer.Tick += (_, _) =>
+        timer.Tick += (sender, _) =>
         {
             var t = Math.Min(1, (Environment.TickCount64 - started) / 250.0);
             var eased = 1 - Math.Pow(1 - t, 3);
@@ -143,7 +143,7 @@ internal static partial class HudFrame
 
             if (t >= 1)
             {
-                timer.Stop();
+                sender.Stop();
                 Resizing.Remove(window);
             }
         };

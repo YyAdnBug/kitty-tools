@@ -78,7 +78,7 @@ internal sealed partial class ScreenshotSession
 
         foreach (var overlay in _overlays)
         {
-            overlay.Activated += (_, _) => CameraBubble.Raise();
+            WindowRelease.OnActivated(overlay, _ => CameraBubble.Raise());
         }
 
         CameraBubble.Raise();
