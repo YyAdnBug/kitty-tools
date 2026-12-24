@@ -1521,6 +1521,8 @@ internal static partial class UiSnapshotProbe
                     var join = settings.ShowSettingsJoinForProbe();
                     await ShotAsync("settings-sync-settings-join", 700);
                     join.Hide();
+                    // 对话框收起还有一小段动画，弹出层没关完时 ShowPage 不换页：后面那几张会拍成这一页
+                    await Task.Delay(400);
                 }
                 finally
                 {
