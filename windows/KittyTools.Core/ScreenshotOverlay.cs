@@ -1155,12 +1155,18 @@ public static partial class ScreenshotOverlay
         string source, string sample, string translation, double lineHeight, double? inkHeight, double? pitch, OverlayCode? code,
         ITextMeasure measure)
     {
-        static bool HasCjk(string value)
-            => value.Any(ch => ch is >= '\u3400' and <= '\u9FFF' or >= '\u3040' and <= '\u30FF' or >= '\uAC00' and <= '\uD7AF');
+        static bool IsCjk(char ch) => ch is >= '\u3400' and <= '\u9FFF' or >= '\u3040' and <= '\u30FF' or >= '\uAC00' and <= '\uD7AF';
+        static bool HasCjk(string value) => value.Any(IsCjk);
 
         if (code is not null || IsCjkSource(source) || !HasCjk(translation) || !source.Any(ch => ch is >= 'A' and <= 'Z' or >= 'a' and <= 'z'))
         {
             return null;
+        }
+
+        // 英文里孤零零一个汉字是识字认错的笔画（「Sta 戊」= Start，见 IsCjkSource）：汉字比字母高，留在参考串里会把字号算小四分之一
+        if (sample.Count(IsCjk) == 1)
+        {
+            sample = string.Concat(sample.Where(ch => !IsCjk(ch)));
         }
 
         var reference = Math.Max(measure.CapHeight(100), measure.Ink(sample, LongLine, 100, 0, false).Bounds.Height);

@@ -461,9 +461,20 @@ internal static class RecordCamera
     /// 自检：--record-test（录一扇窗口）、--record-region（录一块屏幕）带 --record-camera 时，开录后像点了控制条那颗一样打开；
     /// 配 KITTY_FAKE_CAMERA=pattern 不用真的摄像头，看录出来的视频里有没有小窗、左蓝右粉（已经翻转）。
     /// </summary>
-    internal static void ToggleForProbe()
+    internal static async void ToggleForProbe()
     {
-        if (RecordingHost.IsRecording && !IsShown && Environment.GetCommandLineArgs().Contains("--record-camera", StringComparer.OrdinalIgnoreCase))
+        if (!Environment.GetCommandLineArgs().Contains("--record-camera", StringComparer.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        // 开录要建录制器，不是当场就录上：等到录上再点（最多 5 秒）
+        for (var tries = 0; !RecordingHost.IsRecording && tries < 50; tries++)
+        {
+            await Task.Delay(100);
+        }
+
+        if (RecordingHost.IsRecording && !IsShown)
         {
             _ = ToggleAsync();
         }

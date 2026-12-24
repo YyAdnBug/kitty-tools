@@ -379,8 +379,17 @@ internal static class Motion
     /// Instant 或减弱动画时直接跳过去，并停掉还在跑的那一段。
     /// </summary>
     public static void SlideTo(FrameworkElement element, double x, double y, MotionCurve curve = MotionCurve.Glide)
-        => WhenReady(element, visual =>
+    {
+        var turn = Slides.GetValue(element, static _ => new System.Runtime.CompilerServices.StrongBox<int>());
+        var mine = ++turn.Value;
+        WhenReady(element, visual =>
         {
+            // 等 Loaded 的那一次可能排在后来直接摆的后面：不是最后一次就不算，不然又把它拉回旧位置
+            if (turn.Value != mine)
+            {
+                return;
+            }
+
             var target = new Vector3((float)x, (float)y, 0);
             EnableTranslation(element);
             var spring = MotionCurves.Effective(curve, Reduced);
@@ -393,6 +402,10 @@ internal static class Motion
 
             visual.StartAnimation("Translation", CurveTo(visual.Compositor, target, spring.Value));
         });
+    }
+
+    /// <summary>每个元素 SlideTo 到第几次了。</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, System.Runtime.CompilerServices.StrongBox<int>> Slides = new();
 
     /// <summary>
     /// 已经摆到新位置的元素从旧位置滑过来（截图样式托盘换工具，PLAN-v11 C4）：Translation 先设成旧位置减新位置、再沿曲线回到 0。

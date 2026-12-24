@@ -494,6 +494,35 @@ public sealed class ScreenshotOverlayTests
         Assert.IsNull(ScreenshotOverlay.Measure(segment with { LineCount = 3 }, pixels).InkHeight);
     }
 
+    /// <summary>
+    /// 英文里只认错了一个字（系统识字把「Start」认成「Sta 戊」，0.7.0 核验时量到）：字号和没认错时一样，不因为汉字比字母高被算小。
+    /// Windows 自己加的：mac 的识字没这个毛病。
+    /// </summary>
+    [TestMethod]
+    public void OneMisreadIdeographKeepsTheFontSize()
+    {
+        double Size(string source)
+        {
+            var body = Segment("A longer paragraph that sets the body size of this page", new OverlayRect(40, 300, 700, 40), 40, 3);
+            var line = Segment(source, new OverlayRect(40, 100, 200, 24), 24) with { InkHeight = 18 };
+            return ScreenshotOverlay.Spans(new[] { body, line }, new[] { "正文", "开机时启动" }, 800, 600, new TallIdeographs())
+                .Single(span => span.Text == "开机时启动").FontSize;
+        }
+
+        Assert.AreEqual(Size("Start with Windows"), Size("Sta 戊 with Windows"), 0.01);
+    }
+
+    /// <summary>字形高度像真字体的假字体：汉字 0.95 个字号，英文 0.72。</summary>
+    private sealed class TallIdeographs : ITextMeasure
+    {
+        public int LineCount(string text, double width, double fontSize, OverlayCode? code) => Measure.LineCount(text, width, fontSize, code);
+
+        public double Width(string text, double fontSize) => Measure.Width(text, fontSize);
+
+        public (int Lines, OverlayRect Bounds, bool SplitsWord) Ink(string text, double width, double fontSize, double pitch, bool bold)
+            => (1, OverlayRect.FromEdges(0, 0, Width(text, fontSize), fontSize * (text.Any(OcrText.IsCjk) ? 0.95 : 0.72)), false);
+    }
+
     // ---- PLAN-v29 T2（mac PR #69：876ffa2b 4f18e987 576b28a7）
 
     /// <summary>
