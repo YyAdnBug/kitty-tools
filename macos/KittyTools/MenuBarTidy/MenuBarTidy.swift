@@ -117,6 +117,10 @@ import os
   @ObservationIgnored private var runningObservation: NSKeyValueObservation?
   /// 上一次看时麦克风 / 摄像头在不在用（开始用的那一下才展开）；不管开没开白名单每秒都看，免得拿着过时的值
   @ObservationIgnored private var captureWasOn = false
+  /// 这一阵子在用着麦克风 / 摄像头时用户自己收过了：不再撑着、不再说（captureHolds）
+  @ObservationIgnored private var captureDismissed = false
+  /// 用系统开关收、系统设置里却没有它的开关的 App：收不掉（设置页那一格说一声）
+  private(set) var unswitchable: Set<String> = []
   /// 每个用麦克风的 App（摄像头一个键）最后一次被看到在用的时刻：10 分钟内用过的再开不再全部展开（2026-12-20 用户「老是自动
   /// 出现隐藏的内容，我也没动它」：日志里三分钟展开了四次，都是同一阵子开开关关麦克风）
   @ObservationIgnored private var captureSeen: [String: Date] = [:]
@@ -327,6 +331,7 @@ import os
     // 接着上次退出时的：自动换上去的那套，条件不满足了要换回默认；用户自己挑的不动
     lastAutoProfile = defaults.string(forKey: Prefs.menuBarTidyAutoProfile)
     captureWasOn = !Self.usesDividers && !usesSystemSwitch && captureInUse() != nil
+    MenuBarItems.background = Set(sections.keys)
     _ = processes.update(MenuBarItems.candidates())
     runningObservation = NSWorkspace.shared.observe(\.runningApplications) {
       @Sendable [weak self] _, _ in
@@ -616,6 +621,7 @@ import os
       island?.show(
         "麦克风、摄像头的提示也一起藏起来了", detail: "还有 App 在用，点小箭头再露出来", tone: .info,
         symbol: "mic.slash.fill")
+      captureDismissed = true
     }
     state = next
     apply()
@@ -708,9 +714,11 @@ import os
   }
 
   /// 别的 App 正用着麦克风 / 摄像头、开着「开始用时展开」（27 白名单方式）：不自动收回，系统的隐私提示一直看得见；
-  /// 自己点收起照收，岛上说一声（2026-12-19 用户「都按推荐」）。captureWasOn 由 watchTick 每秒更新
+  /// 自己点收起照收，岛上说一声（2026-12-19 用户「都按推荐」）。captureWasOn 由 watchTick 每秒更新。
+  /// 说过、收过一次就不再撑（captureDismissed，到没有 App 在用为止）：听写、降噪这类整天占着麦克风的，不然再也不自动收回、
+  /// 每收一次说一遍（Hidden Bar #477、#523）
   private var captureHolds: Bool {
-    captureWasOn && !Self.usesDividers && !usesSystemSwitch
+    captureWasOn && !captureDismissed && !Self.usesDividers && !usesSystemSwitch
       && defaults.bool(forKey: Prefs.menuBarTidyCaptureExpands)
   }
 
@@ -978,11 +986,14 @@ import os
     // 该藏的里有系统还没记过的 App：先不记「拨好了」；刚打开的（一分钟内，系统过几秒才记它）10 秒后再看
     let unknown = targets.filter { allowed[$0] == nil }
     switchedTo = unknown.isEmpty ? hide : nil
-    if unknown.flatMap(NSRunningApplication.runningApplications(withBundleIdentifier:))
-      .contains(where: { $0.launchDate.map { Date.now.timeIntervalSince($0) < 60 } == true })
-    {
-      needsRetry = true
+    let young = unknown.filter {
+      NSRunningApplication.runningApplications(withBundleIdentifier: $0)
+        .contains { $0.launchDate.map { Date.now.timeIntervalSince($0) < 60 } == true }
     }
+    if !young.isEmpty { needsRetry = true }
+    // 开了一阵子系统还没给它开关的（Zoom、Espanso 这类，Thaw #1947）：收不掉，设置页那一格说一声
+    let stuck = unswitchable.subtracting(allowed.keys).union(unknown.subtracting(young))
+    if stuck != unswitchable { unswitchable = stuck }
   }
 
   /// 系统开关读不了、没写成：正好和系统菜单栏进程撞上时会有一次，过 10 秒再试；连着三次才算用不了，换回白名单——白名单被系统
@@ -1256,6 +1267,7 @@ import os
     else { return stopInputWatch() }
     let user = captureInUse()
     defer { captureWasOn = user != nil }
+    if user == nil { captureDismissed = false }
     guard let user else { return }
     // 同一个 App 10 分钟内用过麦克风（摄像头同理）：用户已经知道了，开开关关不再每次全部展开
     let key = user.key
@@ -1333,7 +1345,18 @@ import os
       label.isEnabled = false
       menu.addItem(label)
     }
-    for section in MenuBarSections.Section.allCases {
+    // 系统不让挪的（时钟、控制中心）：只说为什么
+    let pinned =
+      Self.usesDividers
+      && apps.first { $0.bundleID == item.bundleID }
+        .map { MenuBarSections.pinned($0).contains(item.index) } == true
+    if pinned {
+      let label = NSMenuItem(
+        title: String(localized: "系统固定的，挪不了"), action: nil, keyEquivalent: "")
+      label.isEnabled = false
+      menu.addItem(label)
+    }
+    for section in MenuBarSections.Section.allCases where !pinned {
       let title = MenuBarSections.moveTitle(section, always: alwaysHiddenOn)
       let entry = NSMenuItem(
         title: String(localized: title), action: #selector(ClosureMenuTarget.fire),
@@ -1360,7 +1383,9 @@ import os
       setSection(section, for: bundle)
       return
     }
-    guard explainBlock(), let app = apps.first(where: { $0.bundleID == bundle }) else { return }
+    guard explainBlock(), let app = apps.first(where: { $0.bundleID == bundle }),
+      !MenuBarSections.pinned(app).contains(index)
+    else { return }
     panel.panel?.hide()
     let key = MenuBarSections.iconKey(bundle, index)
     // 挪过一个以后同 App 的序号会变：只有一个图标的、有名字的（系统菜单）还认得出是哪个，接连拖几个都做完；别的只认最后拖的
@@ -1401,7 +1426,7 @@ import os
             symbol: Self.symbol)
           return
         }
-        let name = MenuBarTidyTab.displayName(app)
+        let name = app.extras[index]?.name ?? MenuBarTidyTab.displayName(app)
         island?.show(
           "挪不动「\(name)」的图标", detail: "按住 ⌘ 把它拖到目标分隔线旁边", tone: .warning, symbol: Self.symbol)
       }
@@ -1551,6 +1576,12 @@ import os
           Log.menuBarTidy.warning(
             "挪不动 \(key) 到 \(section)：\(line) 线的 \(side) 没落对（\(moved ? "贴着线" : "没贴着线")），图标 \(frame ?? .null)，线 \(MenuBarMover.frame(of: neighbor.id) ?? .null)，两条线 \(dividers.lineFrames)"
           )
+          // 线还在、它一步都没动过：换一条线也一样
+          if let frame, MenuBarMover.frame(of: neighbor.id) != nil,
+            abs(frame.midX - source.frame.midX) <= 1
+          {
+            break
+          }
         }
         guard landed else { return false }
       }
@@ -1574,7 +1605,8 @@ import os
     guard !placed, MenuBarItems.strip(at: anchorPoint) != nil else { return false }
     // 双线排在最左：图标太多时第一个被挤出去的就是它
     island?.show(
-      "菜单栏放不下了，挪不动「\(MenuBarTidyTab.displayName(app))」", detail: "先退出几个菜单栏上的 App 再挪",
+      "菜单栏放不下了，挪不动「\(app.extras[index]?.name ?? MenuBarTidyTab.displayName(app))」",
+      detail: "先退出几个菜单栏上的 App 再挪",
       tone: .warning, symbol: Self.symbol)
     return nil
   }
@@ -1780,8 +1812,35 @@ import os
       await settled()
       let resized = dividers.resizedAt
       let reading = await MenuBarItems.read(candidates)
-      if Task.isCancelled || dividers.resizedAt == resized { return reading }
+      guard Task.isCancelled || dividers.resizedAt == resized else { continue }
+      guard !Self.usesDividers, !Task.isCancelled else { return (reading.found, reading.silent) }
+      // 27：说没有图标的，看系统菜单栏此刻画着谁再定
+      let drawn = await drawnItems()
+      let more = MenuBarItems.recover(
+        reading.empty, known: Set(apps.map(\.pid)), drawn: drawn,
+        barShown: MenuBarItems.strip(at: anchorPoint) != nil,
+        concealed: { bundle in
+          switch MenuBarSections.section(of: bundle, in: effectiveSections) {
+          case .shown: false
+          case .hidden: state == .collapsed
+          case .alwaysHidden: state != .expandedAll
+          }
+        })
+      noticeBackground(drawn)
+      return (reading.found + more.found, reading.silent.union(more.silent))
     }
+  }
+
+  /// 菜单栏上画着、却不在候选里的（标成纯后台的第三方 App；苹果的照 systemExtras）：记下来，再读一遍就列出来、收着时也认得它
+  private func noticeBackground(_ drawn: [MenuBarItems.Drawn]) {
+    let listed = Set(MenuBarItems.candidates().map(\.pid)).union([getpid()])
+    let fresh = Set(
+      Set(drawn.map(\.pid)).subtracting(listed)
+        .compactMap { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
+    ).subtracting(MenuBarItems.background).filter { !$0.hasPrefix("com.apple.") }
+    guard !fresh.isEmpty else { return }
+    MenuBarItems.background.formUnion(fresh)
+    Task { [weak self] in self?.applicationsChanged() }
   }
 
   /// 重新读一遍谁在菜单栏上有图标（设置页打开时、启动时）；第一次读到的一律常显，以后新出现的照「新出现的图标」那一档
@@ -2154,17 +2213,20 @@ import os
     launchTasks[candidate.pid]?.cancel()
     launchTasks[candidate.pid] = Task { [weak self] in
       defer { if !Task.isCancelled { self?.launchTasks[candidate.pid] = nil } }
-      // 起得慢的 App 2 秒时图标还没建好、15–26 上还没摆上菜单栏：过 4 秒、8 秒再各看一次
+      // 起得慢的 App 2 秒时图标还没建好、15–26 上还没摆上菜单栏：过 4 秒、8 秒再各看一次；登录、同步完才出图标的，
+      // 半分钟、两分钟再看（Hidden Bar #612）
       var found: [MenuBarItems.App] = []
-      for wait in [2, 4, 8]
+      var late = false
+      for wait in [2, 4, 8, 30, 120]
       where found.isEmpty
-        || (Self.usesDividers
+        || (Self.usesDividers && wait <= 8
           && !found.flatMap(\.frames).contains(where: MenuBarSections.isPlaced))
       {
         try? await Task.sleep(for: .seconds(wait))
         guard !Task.isCancelled, let self,
           NSRunningApplication(processIdentifier: candidate.pid)?.bundleIdentifier == bundle
         else { return }
+        late = wait > 8
         found = await readIcons([candidate]).found
       }
       guard !Task.isCancelled, let self, isRunning, let app = found.first, processes.contains(app),
@@ -2180,7 +2242,8 @@ import os
       if Self.usesDividers || defaults.bool(forKey: Prefs.menuBarTidyLaidOut) {
         place(found, firstScan: sections.isEmpty)
       }
-      if Self.usesDividers || !known { revealBriefly(bundle, known: false, found: found) }
+      // 15–26 只能整段露：过了这么久才出来的不为它展开
+      if Self.usesDividers ? !late : !known { revealBriefly(bundle, known: false, found: found) }
     }
   }
 
@@ -3654,9 +3717,15 @@ import os
     menu.addItem(.separator())
     add(String(localized: "一键还原…")) { [weak self] in self?.confirmRestore() }
     add(String(localized: "菜单栏收纳设置…")) { [weak self] in self?.openSettings() }
-    if let button = chevron?.button {
-      let below = button.isFlipped ? button.bounds.maxY + 5 : button.bounds.minY - 5
-      menu.popUp(positioning: nil, at: NSPoint(x: 0, y: below), in: button)
+    if let button = chevron?.button, let window = button.window,
+      let screen = window.screen ?? NSScreen.main
+    {
+      // 顶边同 Kitty 图标的菜单：按图标下沿算，27.3 刘海屏上顶进菜单栏里，头几项被收进滚动箭头
+      let top = StatusItem.menuTop(
+        icon: window.frame, screen: screen.frame, visible: screen.visibleFrame,
+        safeTop: screen.safeAreaInsets.top)
+      let left = window.convertPoint(toScreen: button.convert(NSPoint.zero, to: nil)).x
+      menu.popUp(positioning: nil, at: NSPoint(x: left, y: top), in: nil)
     } else {
       popArrowMenu(menu)
     }

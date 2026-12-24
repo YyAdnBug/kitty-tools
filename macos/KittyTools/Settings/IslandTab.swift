@@ -284,7 +284,7 @@ struct IslandTab: View {
       String(localized: "这一版系统上认不出这几个键，照旧是系统自己的音量、亮度提示。")
     case .failed:
       String(
-        localized: "授权显示给了，却接不住这几个键：到 系统设置 › \(Permissions.privacyPane) › 辅助功能 里把它关掉再打开。")
+        localized: "授权显示给了，却接不住这几个键：到 系统设置 › \(Permissions.accessibilityPath) 里把它关掉再打开。")
     default: nil
     }
   }

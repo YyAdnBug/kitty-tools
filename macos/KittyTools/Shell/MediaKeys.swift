@@ -127,10 +127,23 @@ import Synchronization
     distributed.addObserver(
       self, selector: #selector(screenUnlocked), name: .init("com.apple.screenIsUnlocked"),
       object: nil, suspensionBehavior: .deliverImmediately)
+    // 授权在运行中被关掉：能改事件的拦截还收得到、系统却不要它交回的，经过的键全丢了，要马上撤（Thaw #1930：键盘鼠标全不动，
+    // 直到退出）
+    distributed.addObserver(
+      self, selector: #selector(accessibilityChanged), name: .init("com.apple.accessibility.api"),
+      object: nil, suspensionBehavior: .deliverImmediately)
   }
 
   @objc nonisolated private func screenLocked() { shared.locked.store(true, ordering: .relaxed) }
   @objc nonisolated private func screenUnlocked() { shared.locked.store(false, ordering: .relaxed) }
+
+  /// 系统设置里改了辅助功能的名单：这一刻读授权可能还是旧的，等一秒再重建（同 SmoothScroll）
+  @objc nonisolated private func accessibilityChanged() {
+    Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .seconds(1))
+      self?.refresh()
+    }
+  }
 
   /// 回到前台 / 醒来：照现在的授权重建一遍。状态屏开着时不拆不建，记下欠一次（E11）
   @objc private func refresh() {

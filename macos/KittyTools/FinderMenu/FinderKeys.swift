@@ -108,6 +108,19 @@ import Synchronization
     NSWorkspace.shared.notificationCenter.addObserver(
       self, selector: #selector(appActivated(_:)),
       name: NSWorkspace.didActivateApplicationNotification, object: nil)
+    // 授权在运行中被关掉：能改事件的拦截还收得到、系统却不要它交回的，经过的键全丢了，要马上撤（Thaw #1930：键盘鼠标全不动，
+    // 直到退出）。本 App 几乎从不在前台：分布式通知要 deliverImmediately（同 SmoothScroll）
+    DistributedNotificationCenter.default().addObserver(
+      self, selector: #selector(accessibilityChanged), name: .init("com.apple.accessibility.api"),
+      object: nil, suspensionBehavior: .deliverImmediately)
+  }
+
+  /// 系统设置里改了辅助功能的名单：这一刻读授权可能还是旧的，等一秒再重建（同 SmoothScroll）
+  @objc nonisolated private func accessibilityChanged() {
+    Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .seconds(1))
+      self?.refresh()
+    }
   }
 
   @objc private func refresh() {

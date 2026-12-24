@@ -13,7 +13,7 @@
 // - 按下、抬起各等它的窗口挪一下（26 上隔着控制中心，50 ms 不够；头一趟最多 250 ms，忙着的 App 答得慢，一趟比一趟多等，最多
 //   700 ms；动了就走），松手后等邻居滑完再认落没落对（MenuBarSections.Landing）：26 上让位要滑约半秒，原来 200 ms 就认，放对了也
 //   当没成、又拖走，来回五趟最后报「挪不动」（2026-12-22 用户 26.7.4 的录屏逐帧量的）。不成重来，最多 5 次、4 秒，中间对它
-//   ⌘-点一下叫醒（照 Ice）。
+//   ⌘-点一下叫醒（照 Ice）。26 上试了三趟它一步都没动过的就停（系统不让挪的，再试只是多藏几秒指针；Thaw #1312、#1313 同样早停）。
 //   挪之前等修饰键、鼠标键松开，发事件的时候藏指针、发完放回原处。要辅助功能授权（插件本来就要）。
 
 import AppKit
@@ -124,6 +124,7 @@ import AppKit
       try? await Task.sleep(for: .milliseconds(50))
     }
     let deadline = ContinuousClock.now + .seconds(4)
+    let start = frame(of: item.id)
     for attempt in 0..<5 where attempt == 0 || ContinuousClock.now < deadline {
       guard inputReleased, !Task.isCancelled, current(item) != nil else { return false }
       let sent = await hidingPointer {
@@ -141,6 +142,11 @@ import AppKit
       guard sent else { return false }
       // 不管看没看到它动都认一次落点：已经放对了的再拖一次反而拖走
       if await landed(item, side, of: neighbor) { return true }
+      if #available(macOS 26, *),
+        MenuBarSections.refuses(attempt: attempt, start: start, now: frame(of: item.id))
+      {
+        return false
+      }
     }
     return false
   }

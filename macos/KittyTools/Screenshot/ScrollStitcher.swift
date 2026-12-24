@@ -283,7 +283,7 @@ nonisolated struct ScrollStitcher: Sendable {
     if found == nil {
       // 旧管线（逐行哈希、竖条、画布找回、容差投票）都报对不上时，再用行签名 + 逐像素误差兜底。
       found =
-        signatureMatch(from: reference, to: frame, attempts: &attempts)
+        signatureMatch(from: reference, to: frame, heading: heading, attempts: &attempts)
         ?? halfPixelMatch(from: reference, to: frame, attempts: &attempts)
     }
     return found.map(Alignment.moved) ?? .lost
@@ -868,7 +868,12 @@ nonisolated struct ScrollStitcher: Sendable {
 
   /// 兜底匹配：行签名粗筛候选 + 逐像素误差核对（只在旧管线都对不上时用）。候选分不清就返回 nil，
   /// 不靠预测、也不按 |dy| 挑——宁可报对不上，也不误接（见 mac-overlay-panel §10）。
-  private func signatureMatch(from a: Frame, to b: Frame, attempts: inout [Attempt]) -> Match? {
+  /// 自动滚动时（heading 不是 0）不接和滚动方向相反的位移：它带容差、可能猜错，而自动滚动按对上的位移校准滚轮方向，
+  /// 猜反了会把滚轮翻过来。日志里照记找到的 dy。滚轮真是反的（别的工具反转了滚动）时靠前面几步和下面的半像素纠正，
+  /// 那几步逐字节比或带复核。ponytail: 滚轮真反、又只有这一步接得上的页面会停在「对不上」，真有人遇到再等方向实测过一次才拦
+  private func signatureMatch(
+    from a: Frame, to b: Frame, heading: Int, attempts: inout [Attempt]
+  ) -> Match? {
     guard
       let m = ScrollOverlap.matchDisplacement(
         anchorPixels: a.pixels, currPixels: b.pixels,
@@ -876,7 +881,7 @@ nonisolated struct ScrollStitcher: Sendable {
         width: width, compared: compared, height: height)
     else { return nil }
     attempts.append(Attempt(step: "sig", dy: m.dy, votes: 0, second: 0, voters: 0))
-    guard m.dy != 0 else { return nil }
+    guard m.dy != 0, heading == 0 || m.dy.signum() == heading else { return nil }
     return Match(dy: m.dy, overlap: m.overlap, first: m.first, last: m.last)
   }
 

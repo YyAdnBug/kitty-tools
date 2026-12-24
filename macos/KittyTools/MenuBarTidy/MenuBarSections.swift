@@ -274,13 +274,16 @@ nonisolated enum MenuBarSections {
   // MARK: - 别的收纳工具
 
   /// 认得出的别的菜单栏收纳工具（bundle id 开头）：它们在跑时不收，两边的白名单 / 分隔线会互相顶掉。
-  /// ponytail: 只认得这几个常见的（Bartender、Ice、Thaw、Hidden Bar、SaneBar、Dozer、Vanilla，和 27 上新出的 Pelmet、Punkto、
-  /// CapyBar、Disbar、barX、holzBar）；别的认不出就照常收
+  /// ponytail: 只认得这几个常见的（Bartender、Ice、Thaw、Hidden Bar、SaneBar、Dozer、Vanilla，和 26 / 27 上新出的 Pelmet、Punkto、
+  /// CapyBar、barX、holzBar、Icemelt、Frost、Chest、Cabinet、OverflowBar、MenuBarHider、Bar27）；别的认不出就照常收。
+  /// Disbar 不算：它只藏 27.3 那个「系统与App保护覆盖」图标，1.2 起用系统开关，不碰白名单
   static let rivals = [
     "com.surteesstudios.Bartender", "com.jordanbaird.Ice", "com.stonerl.Thaw",
     "com.dwarvesv.minimalbar", "com.sanebar.app", "com.mortennn.Dozer", "net.matthewpalmer.Vanilla",
-    "app.fif7y.Pelmet", "org.thaw.punkto", "app.capybar.CapyBar", "com.stuible.Disbar",
-    "dev.messerschmidt.barx", "com.holzcloud.holzBar",
+    "app.fif7y.Pelmet", "org.thaw.punkto", "app.capybar.CapyBar",
+    "dev.messerschmidt.barx", "com.holzcloud.holzBar", "com.pnikolaidis.icemelt",
+    "dev.frost.Frost", "app.boringbar.chest", "app.local.cabinet", "com.overflowbar.",
+    "com.sava.MenuBarHider", "com.attila-krb.Bar27",
   ]
 
   static func isRival(_ bundle: String) -> Bool {
@@ -488,8 +491,8 @@ nonisolated enum MenuBarSections {
     let section: Section
     /// 名单里有、此刻没在菜单栏上（27）：排在那一排末尾、半透明，照样能拖
     var absent = false
-    /// 27 上系统菜单栏进程托管、不能单独收的系统图标（systemHosts 名下剩下的那些：正在播放、专注模式……；用系统开关收时全部）：
-    /// 白名单一直放行，固定在「一直显示」、不能拖
+    /// 系统定死的，不能拖、悬停出小锁。27：系统菜单栏进程托管、不能单独收的系统图标（systemHosts 名下剩下的那些：正在播放、
+    /// 专注模式……；用系统开关收时全部），白名单一直放行，固定在「一直显示」；15–26：系统不让挪的那几个（pinned）
     var fixed = false
   }
 
@@ -498,11 +501,24 @@ nonisolated enum MenuBarSections {
   /// （MenuBarAllowList），收不了。布局里照 15–26 一个图标一格列出来（2026-12-20 用户「27 上不展示系统的图标，26 就可以」）
   static let systemHosts: Set<String> = ["com.apple.MenuBarAgent", "com.apple.controlcenter"]
 
-  /// apps：此刻在菜单栏上有图标的 App（按名字排好）。scanned：15–26 扫描那一刻每个图标在哪段（iconKey → 段，没读到位置的不列）；
+  /// 15–26 上系统不让挪的（第几个图标）：时钟、控制中心钉在最右边，屏幕共享拖了松手就弹回去。⌘-拖它们只会白试好几秒、
+  /// 指针跟着藏起来，最后报「挪不动」（2026-12-24 用户 26 上拖时钟的录屏）。名单照 Thaw 2.2（15–26 那一版）；Ice 还列了 Siri，
+  /// Thaw 去掉了，不收。26 上能加好几个控制中心，钉住的是最右边那个
+  static func pinned(_ app: MenuBarItems.App) -> Set<Int> {
+    if app.bundleID == "com.apple.SSMenuAgent" { return Set(0..<app.count) }
+    guard systemHosts.contains(app.bundleID) else { return [] }
+    return Set(
+      ["clock", "controlcenter"].compactMap { key in
+        app.identifiers.filter { extraKey($0.value) == key }.keys.max()
+      })
+  }
+
+  /// apps：此刻在菜单栏上有图标的 App（按名字排好）。scanned：15–26 扫描那一刻每个图标在哪段（iconKey → 段，没读到位置的不列），
+  /// pinned 是里面系统不让挪的那几个的 iconKey；
   /// 27 传 nil，按名单 list 一个 App 一格，名单里没在跑的接在后面。「始终隐藏」关着时那一段并进收起（同 effective）
   static func tiles(
-    apps: [(bundle: String, count: Int)], scanned: [String: Section]?, list: [String: Section],
-    always: Bool
+    apps: [(bundle: String, count: Int)], scanned: [String: Section]?, pinned: Set<String> = [],
+    list: [String: Section], always: Bool
   ) -> [Tile] {
     func fold(_ section: Section) -> Section {
       always || section != .alwaysHidden ? section : .hidden
@@ -539,7 +555,8 @@ nonisolated enum MenuBarSections {
       (0..<app.count).compactMap { index in
         let id = iconKey(app.bundle, index)
         return scanned[id].map {
-          Tile(id: id, bundle: app.bundle, index: index, section: fold($0))
+          Tile(
+            id: id, bundle: app.bundle, index: index, section: fold($0), fixed: pinned.contains(id))
         }
       }
     }
@@ -1306,9 +1323,12 @@ nonisolated enum MenuBarSections {
 
   /// 一扇窗口是不是挂在这条菜单栏下面：顶边贴着菜单栏下沿、往下伸出去、不到半条菜单栏宽（托盘面板、弹出框）。
   /// ponytail: 按位置猜，离菜单栏超过 24 点、或比半条菜单栏还宽的弹窗认不出；要准得问辅助功能窗口的角色
+  /// 窄得像一条线的不算：共用键鼠的软件在屏幕边上放的感应条，不然它一直在、就一直不自动收回（Hidden Bar #548）；
+  /// 顶边可以高出屏幕一截：27 上有的弹窗连着外框一起算
   static func hangs(_ frame: CGRect, under strip: CGRect) -> Bool {
-    frame.minY >= strip.minY - 1 && frame.minY <= strip.maxY + 24 && frame.maxY > strip.maxY + 8
-      && frame.width <= strip.width / 2 && strip.minX <= frame.midX && frame.midX <= strip.maxX
+    frame.minY >= strip.minY - strip.height && frame.minY <= strip.maxY + 24
+      && frame.maxY > strip.maxY + 8 && frame.width >= 8 && frame.width <= strip.width / 2
+      && strip.minX <= frame.midX && frame.midX <= strip.maxX
   }
 
   /// 点开一个图标后新出来的一扇窗口算不算它的弹窗：挂在菜单栏下面、横向罩住图标。点了打开的主窗口不算，不然窗口开多久图标就借多久
@@ -1365,6 +1385,13 @@ nonisolated enum MenuBarSections {
       // 停住了还差一点：两扇之间塞不下别的图标就是挨着
       return landed(frame, side, of: neighbor, slack: 8)
     }
+  }
+
+  /// 26 起两种按法都试过、第一种又重来了一趟，它还停在原处：系统不让挪，不再试（藏指针、发事件都白搭）。
+  /// 挪动过又落错地方的不算，照旧重来
+  static func refuses(attempt: Int, start: CGRect?, now: CGRect?) -> Bool {
+    guard attempt >= 2, let start, let now else { return false }
+    return abs(now.midX - start.midX) <= 1
   }
 
   /// 松手的那一点：邻居的左沿 / 右沿。inset：26 上往要落的那一侧让 1 点——正好落在边上，系统两边都可能挑（录屏里同一个落点

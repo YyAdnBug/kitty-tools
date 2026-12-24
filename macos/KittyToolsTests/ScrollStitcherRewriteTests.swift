@@ -250,6 +250,36 @@ struct ScrollStitcherRewriteTests {
     #expect(stitcher.attempts.last?.step == "sig", "走的是 \(stitcher.attempts.last?.step ?? "-")")
   }
 
+  /// 自动滚动时签名兜底不接和滚动方向相反的位移，方向对的、手动滚的照接。
+  /// 重叠里有一个像素不一样（像光标闪了一下）：半像素那一步要整段对上，轮不到它
+  @Test(arguments: [-1, 0, 1])
+  func signatureRefusesShiftAgainstHeading(heading: Int) throws {
+    var bytes = Self.pixels(Self.noisyFrame(at: 113.5))
+    let pixel = (50 * Self.width + 80) * 4
+    for i in pixel..<pixel + 3 { bytes[i] ^= 0x80 }
+    var stitcher = try #require(
+      ScrollStitcher(
+        first: Self.noisyFrame(at: 0), scrollbarWidth: Self.scrollbar, maxHeight: 100_000))
+    let outcome = stitcher.add(Self.image(bytes), heading: heading)
+    let attempt = try #require(stitcher.attempts.last)
+    #expect(attempt.step == "sig" && (113...114).contains(attempt.dy), "\(stitcher.attempts)")
+    if heading == -1 {
+      #expect(outcome == .lost)
+      #expect(stitcher.outputHeight == Self.height)
+    } else {
+      #expect(outcome == .moved(grown: attempt.dy))
+    }
+  }
+
+  /// 滚轮真是反的：半像素那一步逐字节对得上，照接，自动滚动靠它把滚轮方向翻过来
+  @Test func exactHalfPixelStillCorrectsHeading() throws {
+    var stitcher = try #require(
+      ScrollStitcher(
+        first: Self.noisyFrame(at: 0), scrollbarWidth: Self.scrollbar, maxHeight: 5000))
+    #expect(stitcher.add(Self.noisyFrame(at: 113.5), heading: -1) == .moved(grown: 113))
+    #expect(stitcher.attempts.last?.step == "half")
+  }
+
   /// 正文 176 行，跳过 136 行只剩约 40 行重叠，进不了签名匹配的四分之一屏。
   /// 覆盖两个滚动方向，以及混色在前帧或后帧的四种组合。
   @Test(arguments: [false, true], [false, true])
