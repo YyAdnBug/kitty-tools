@@ -857,7 +857,7 @@ internal sealed class NotesWindow : Window
     }
 
     /// <summary>
-    /// 空状态（mac NotesWindowView.empty）：搜不到是放大镜「没有匹配的便签」+「清除搜索」；别的是「这里还没有东西」——探头猫趴在底边（PLAN-v47 §4）：
+    /// 空状态（mac NotesWindowView.empty，符号加字、四周 20）：搜不到是放大镜「没有匹配的便签」+「清除搜索」；
     /// 全部「还没有便签」+ 两个键；归档「归档是空的」+ 一句说明；最近删除「最近删除是空的」+ 留几天。
     /// </summary>
     private void ShowEmpty()
@@ -869,15 +869,15 @@ internal sealed class NotesWindow : Window
             var clear = new HyperlinkButton { Content = T("清除搜索"), HorizontalAlignment = HorizontalAlignment.Center, Padding = new Thickness(4, 2, 4, 2) };
             clear.Click += (_, _) => _search.Text = string.Empty;
             none.Children.Add(clear);
-            _empty.Children.Add(none);
+            Show(none);
             return;
         }
 
         if (_scope != NotesScope.All)
         {
-            _empty.Children.Add(_scope == NotesScope.Archive
-                ? EmptyState.WithCat(T("归档是空的"), T("暂时不看的便签可以归档，要用时再取消归档"))
-                : EmptyState.WithCat(T("最近删除是空的"), T("删掉的便签在这里留 {0} 天", NoteBook.TrashDays)));
+            Show(_scope == NotesScope.Archive
+                ? EmptyState.Create("\uE7B8", T("归档是空的"), T("暂时不看的便签可以归档，要用时再取消归档"))
+                : EmptyState.Create(Glyphs.Delete, T("最近删除是空的"), T("删掉的便签在这里留 {0} 天", NoteBook.TrashDays)));
             return;
         }
 
@@ -889,7 +889,15 @@ internal sealed class NotesWindow : Window
             hints.Children.Add(KeyHint(T("在任何地方{0}", T("快速记一条")), capture));
         }
 
-        _empty.Children.Add(EmptyState.WithCat(T("还没有便签"), hints));
+        var empty = EmptyState.Create(Glyphs.NoteFromSelection, T("还没有便签"), string.Empty);
+        empty.Children.Add(hints);
+        Show(empty);
+
+        void Show(StackPanel panel)
+        {
+            panel.Padding = new Thickness(20);
+            _empty.Children.Add(panel);
+        }
     }
 
     /// <summary>空状态里的一行键位：字 secondary、隔 6 一个键帽（mac keyHint + KeyCombo）。</summary>
