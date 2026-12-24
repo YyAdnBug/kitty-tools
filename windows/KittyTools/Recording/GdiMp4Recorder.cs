@@ -107,7 +107,7 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
         List<FrozenScreen> screens;
         try
         {
-            screens = ScreenCapture.CaptureAll();
+            screens = ScreenCapture.CaptureAll(recording: true);
         }
         catch (Exception ex)
         {
@@ -174,12 +174,15 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
         return recorder;
     }
 
+    public bool Running => _thread?.IsAlive == true;
+
     public string? Stop()
     {
         _stop.Set();
-        _thread?.Join(TimeSpan.FromSeconds(20));
+        // 同 WgcRecorder：20 秒还没写完的当存得成，写完了却没有这个文件 = 没存成
+        var finished = _thread?.Join(TimeSpan.FromSeconds(20)) ?? true;
         _thread = null;
-        return _final;
+        return finished && !File.Exists(_final) ? null : _final;
     }
 
     public void Dispose() => _stop.Dispose();
@@ -360,7 +363,7 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
 
                 try
                 {
-                    var screens = ScreenCapture.CaptureAll();
+                    var screens = ScreenCapture.CaptureAll(recording: true);
                     var screen = screens.FirstOrDefault(item =>
                         item.Bounds.Contains(_region.Left, _region.Top) &&
                         _region.Right <= item.Bounds.Right && _region.Bottom <= item.Bounds.Bottom);

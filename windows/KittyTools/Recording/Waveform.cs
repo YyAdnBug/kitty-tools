@@ -27,13 +27,13 @@ internal static class Waveform
             using var target = new CanvasRenderTarget(CanvasDevice.GetSharedDevice(), Width, Height, 192);
             using (var session = target.CreateDrawingSession())
             {
-                session.Clear(Theme.Shot.HudBackground);
+                session.Clear(HudParts.Solid);
                 for (var index = 0; index < levels.Length; index++)
                 {
                     var height = (float)RecorderRules.MeterHeight(levels[index], tallest);
                     session.FillRoundedRectangle(
                         left + index * (bar + gap), (Height - height) / 2, bar, height,
-                        bar / 2, Math.Min(bar, height) / 2, Theme.Shot.HudText);
+                        bar / 2, Math.Min(bar, height) / 2, HudParts.Text);
                 }
             }
 

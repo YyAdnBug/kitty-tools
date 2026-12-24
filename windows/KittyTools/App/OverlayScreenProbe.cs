@@ -136,12 +136,16 @@ internal static partial class OverlayScreenProbe
         {
             await take.Step("1-倒数出现", () =>
             {
-                RecordingFrame.Show(region);
+                RecordingFrame.Show(region, counting: true);
                 RecordingHud.ShowCountdown(region, 3);
             }, 1100);
             await take.Step("2-跳到2", () => RecordingHud.Countdown(2), 1000);
             await take.Step("3-跳到1", () => RecordingHud.Countdown(1), 1000);
-            await take.Step("4-换成录制条", () => RecordingHud.Show(region), 1500);
+            await take.Step("4-换成录制条", () =>
+            {
+                RecordingFrame.Show(region);
+                RecordingHud.Show(region);
+            }, 1500);
             await take.Step("5-关掉", () =>
             {
                 RecordingHud.Hide();

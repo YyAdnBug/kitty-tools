@@ -3,6 +3,7 @@
 // 时间戳用 Direct3D11CaptureFrame.SystemRelativeTime（QPC）；超过 1 秒没新帧就补上一帧，帧率是上限。
 // 失败返回 null，由 RecordingHost 退 GDI 那条路（GdiMp4Recorder）。
 using System.Diagnostics;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -76,6 +77,8 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
     private WgcEffects? _effects;
     private WgcScaler? _scaler;
     private bool _effectsTried;
+
+    /// <summary>录一块屏幕时那一块的左上角（屏幕物理像素）。</summary>
     private int _originX;
     private int _originY;
     private string? _startupError;
@@ -92,8 +95,6 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
     /// <summary>设置 › 录制「清晰度」选了标准：长边封顶 1920（开录时读一次）。</summary>
     private readonly bool _standard = SettingsService.Current.RecordSharpness == "standard";
 
-    /// <summary>输出比录的那一块小多少（点按圈的坐标跟着乘）。</summary>
-    private double _effectScale = 1;
     private int _sourceWidth;
     private int _sourceHeight;
     private TimeSpan _startCpu;
@@ -112,6 +113,21 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
     private bool _microphoneDenied;
     private long _start100;
     private volatile bool _closed;
+
+    /// <summary>
+    /// 盖在屏上的摄像头小窗、点按圈、按键胶囊（PLAN-v52）：录屏幕时系统自己录得到它们；录单个窗口时抓到的只有那扇窗口，每一帧自己画上去——
+    /// 窗口的画面没变、它们还在动时，从没画过东西的那一帧（_clean）重新画一张。录屏幕时只有截图让开的那一小会儿要补画。
+    /// </summary>
+    private ID3D11Texture2D* _clean;
+    private bool _hasClean;
+    private byte[]? _cameraPixels;
+    private long _cameraVersion;
+
+    /// <summary>上一帧画的是小窗的哪一版（0 = 没画）。</summary>
+    private long _cameraDrawn;
+
+    /// <summary>上一帧画了圈或胶囊：它们在动（或者刚放完），下一帧要重画。</summary>
+    private bool _inputDrawn;
 
     private WgcRecorder(
         PixelBounds region, IntPtr window, int fps, bool systemAudio, bool microphone,
@@ -153,7 +169,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
     /// <summary>录的是一扇窗口（不是选区 / 整屏）。</summary>
     public bool RecordsWindow => _window != IntPtr.Zero;
 
-    /// <summary>被录的窗口关了、屏幕断开了（GraphicsCaptureItem.Closed，后台线程上来）。</summary>
+    /// <summary>被录的窗口关了、屏幕断开了（GraphicsCaptureItem.Closed）、录的屏改了分辨率：后台线程上来，可能不止一次。</summary>
     public event Action? SourceClosed;
 
     private sealed class PendingFrame
@@ -231,12 +247,15 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         return recorder;
     }
 
+    public bool Running => _thread?.IsAlive == true;
+
     public string? Stop()
     {
         _stop.Set();
-        _thread?.Join(TimeSpan.FromSeconds(20));
+        // 20 秒还没写完的当存得成（重封装最长给 60 秒）；写完了却没有这个文件 = 重封装、改名都没成
+        var finished = _thread?.Join(TimeSpan.FromSeconds(20)) ?? true;
         _thread = null;
-        return _final;
+        return finished && !File.Exists(_final) ? null : _final;
     }
 
     public void Dispose()
@@ -302,13 +321,6 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
                 var size = RecordingPipeline.OutputSize(_sourceWidth, _sourceHeight, _standard);
                 _outputWidth = size.Width;
                 _outputHeight = size.Height;
-                _effectScale = (double)_outputWidth / Math.Max(1, _sourceWidth);
-                RECT windowRect;
-                if (PInvoke.GetWindowRect(new HWND(_window), &windowRect))
-                {
-                    _originX = windowRect.left;
-                    _originY = windowRect.top;
-                }
             }
             else
             {
@@ -333,7 +345,6 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
                 var output = RecordingPipeline.OutputSize(size.Width, size.Height, _standard);
                 _outputWidth = output.Width;
                 _outputHeight = output.Height;
-                _effectScale = (double)_outputWidth / Math.Max(1, _cropWidth);
             }
 
             // 纹理池：每帧先拷到一张自己的纹理上，编码线程慢慢写，不占着 WGC 的帧。
@@ -500,7 +511,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
                         // R24：帧自己的抓取时间（SystemRelativeTime，QPC）对齐到格子，不再一格一格往后排。
                         var time = RecordingPipeline.FrameTime(latest.Time - _start100 - pausedTotal, nextWrite, interval);
                         var writeStart = Stopwatch.GetTimestamp();
-                        ApplyEffects(ring);
+                        Decorate(ring, fresh: true);
                         var written = WriteFrame(writer, ring, time, interval);
                         _writeTicks += Stopwatch.GetTimestamp() - writeStart;
                         if (!written)
@@ -519,6 +530,13 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
                 {
                     // 屏幕没变 / 新帧还没到：按 30 fps 的节拍补上一帧，时长才准。
                     var time = nextWrite;
+                    var redrawn = Redraw(lastTexture);
+                    if (redrawn is not null)
+                    {
+                        ReturnTexture(lastTexture);
+                        lastTexture = redrawn;
+                    }
+
                     if (!WriteFrame(writer, lastTexture, time, interval))
                     {
                         _note = T("编码器停止接收画面");
@@ -614,6 +632,12 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
             }
 
             _renderTargets.Clear();
+            if (_clean is not null)
+            {
+                _clean->Release();
+                _clean = null;
+            }
+
             lock (_gate)
             {
                 if (_latest is not null)
@@ -767,8 +791,9 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
             {
                 if (_window == IntPtr.Zero)
                 {
-                    _note = T("屏幕尺寸变了，录制已停止");
-                    _stop.Set();
+                    // 录的这块屏改了分辨率、转了方向，裁的那一块对不上了：RecordingHost 按「屏幕有变化」收尾（同 mac）。
+                    // 这里自己停的话控制条照样走、后面的全没录上；每一帧都会再报一次，那边认得出来
+                    SourceClosed?.Invoke();
                     return;
                 }
 
@@ -966,23 +991,139 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         pending.Frame = null;
     }
 
-    private void ApplyEffects(ID3D11Texture2D* texture)
+    private WgcEffects? Effects()
     {
-        var (rings, keycap) = RecordingEffects.Snapshot();
-        if (rings.Count == 0 && keycap is null)
-        {
-            return;
-        }
-
         if (_effects is null && !_effectsTried)
         {
             _effectsTried = true;
             _effects = _context is null ? null : WgcEffects.TryCreate(_context);
         }
 
-        _effects?.Draw(
-            texture, _outputWidth, _outputHeight, _originX, _originY, rings, keycap,
-            Environment.TickCount64, _effectScale);
+        return _effects;
+    }
+
+    /// <summary>
+    /// 摄像头小窗、点按圈、按键胶囊画到这一帧上（小窗在最下面，同录屏幕时）。fresh：刚抓到的、什么都没画过的一帧，要画的话先留一份干净的。
+    /// </summary>
+    private void Decorate(ID3D11Texture2D* texture, bool fresh)
+    {
+        var draws = TakesCamera(out var side, out var at);
+        var input = TakesInput();
+        if (fresh)
+        {
+            _hasClean = false;
+            if (draws || input is not null)
+            {
+                KeepClean(texture);
+            }
+        }
+
+        if ((draws || input is not null) && Source() is { } source)
+        {
+            if (draws && _cameraPixels is { } pixels)
+            {
+                Effects()?.DrawCamera(texture, pixels, side, _cameraVersion, InVideo(at, source));
+            }
+
+            if (input is not null)
+            {
+                // 圈、胶囊记的是屏幕坐标：换成这一帧里的（录着的窗口挪了、拉大缩小了照样对得上）
+                var place = InVideo(source, source);
+                Effects()?.DrawInput(
+                    texture, input, source,
+                    Matrix3x2.CreateTranslation(-source.X, -source.Y) *
+                    Matrix3x2.CreateScale((float)(place.Width / Math.Max(1, source.Width))) *
+                    Matrix3x2.CreateTranslation((float)place.X, (float)place.Y));
+            }
+        }
+
+        _cameraDrawn = draws ? _cameraVersion : 0;
+        _inputDrawn = input is not null;
+    }
+
+    /// <summary>
+    /// 抓到的画面没变、画在上面的动了（小窗换了一帧、挪了、收了，圈和胶囊出来了、正在动、刚放完）：从干净的那一帧重新画一张；
+    /// 没有要重画的交回 null。
+    /// </summary>
+    private ID3D11Texture2D* Redraw(ID3D11Texture2D* last)
+    {
+        var draws = TakesCamera(out _, out _);
+        if ((draws ? _cameraVersion : 0) == _cameraDrawn && !_inputDrawn && TakesInput() is null)
+        {
+            return null;
+        }
+
+        // 它们是这时才出来的：上一帧什么都没画过，它就是干净的
+        if (!_hasClean && !KeepClean(last))
+        {
+            return null;
+        }
+
+        ID3D11Texture2D* target;
+        lock (_gate)
+        {
+            if (_free.Count == 0)
+            {
+                return null;
+            }
+
+            target = (ID3D11Texture2D*)_free[^1];
+            _free.RemoveAt(_free.Count - 1);
+        }
+
+        _context!.Context->CopyResource((ID3D11Resource*)target, (ID3D11Resource*)_clean);
+        Decorate(target, fresh: false);
+        return target;
+    }
+
+    /// <summary>这一帧要不要自己画小窗；要的话把最新的画面拿过来。</summary>
+    private bool TakesCamera(out int side, out PixelRect at)
+    {
+        side = 0;
+        at = default;
+        return PaintsOver && CameraBubble.Copy(ref _cameraPixels, ref _cameraVersion, out side, out at);
+    }
+
+    /// <summary>这一帧要自己画的圈和胶囊；不用画、没有要画的是 null。</summary>
+    private InputState? TakesInput() => PaintsOver ? RecordingEffects.Snapshot() : null;
+
+    /// <summary>抓到的画面里没有盖在屏上的那几样：录的是单个窗口，或者它们正给截图让开。</summary>
+    private bool PaintsOver => _window != IntPtr.Zero || CaptureCover.IsCovered;
+
+    private bool KeepClean(ID3D11Texture2D* texture)
+    {
+        if (_clean is null)
+        {
+            _clean = _context!.CreateTexture(_outputWidth, _outputHeight, renderTarget: false);
+            if (_clean is null)
+            {
+                return false;
+            }
+        }
+
+        _context!.Context->CopyResource((ID3D11Resource*)_clean, (ID3D11Resource*)texture);
+        _hasClean = true;
+        return true;
+    }
+
+    /// <summary>被录的那一块此刻在屏幕上的框；录的窗口没了交回 null。</summary>
+    private PixelRect? Source()
+    {
+        if (_window == IntPtr.Zero)
+        {
+            return new PixelRect(_originX, _originY, _cropWidth, _cropHeight);
+        }
+
+        return RecordingFrame.WindowBounds(_window) is { } window
+            ? new PixelRect(window.Left, window.Top, window.Width, window.Height)
+            : null;
+    }
+
+    /// <summary>屏幕上的框 at 落在视频的哪；source 是被录的那一块此刻在屏幕上的框。</summary>
+    private RectD InVideo(PixelRect at, PixelRect source)
+    {
+        var (width, height) = _window == IntPtr.Zero ? (_cropWidth, _cropHeight) : (_sourceWidth, _sourceHeight);
+        return RecordCameraRules.InVideo(at, source, width, height, _outputWidth, _outputHeight);
     }
 
     private bool AddAudioStream(IntPtr writer, uint* audioStream, out string? error)

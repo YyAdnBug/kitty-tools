@@ -344,6 +344,7 @@ internal sealed class ShellRuntime
                     RecordingHost.StartRegion(TestPatternWindow.PrimaryBounds());
                 }
 
+                RecordCamera.ToggleForProbe();
                 var effects = Environment.GetCommandLineArgs()
                     .Contains("--record-effects", StringComparer.OrdinalIgnoreCase);
                 var resizeTest = Environment.GetCommandLineArgs()
@@ -935,6 +936,7 @@ internal sealed class ShellRuntime
             DispatcherQueue.GetForCurrentThread()?.TryEnqueue(async () =>
             {
                 RecordingHost.StartRegion(new PixelBounds(100, 100, 900, 700));
+                RecordCamera.ToggleForProbe();
                 await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(regionSeconds, 1, 60)));
                 RecordingHost.Stop();
             });
@@ -1877,6 +1879,7 @@ internal sealed class ShellRuntime
             {
                 StatusScreenHost.Unlocked();
                 ReminderCenter.Unlocked();
+                RecordCamera.Resume();
                 ScheduleBackup();
                 // Win+V 的钩子换一个新的（锁着时系统可能因为超时把它摘了，不通知）
                 WinVHook.Refresh();
@@ -1891,6 +1894,8 @@ internal sealed class ShellRuntime
             ReminderGlow.DisplaysChanged();
             NoteDeck.Refresh();
             ScreenshotSession.DisplaysChanged();
+            RecordingCountdown.DisplaysChanged();
+            RecordingHost.DisplaysChanged();
             // 提示、顶部胶囊：系统挪这扇工具窗不一定挪对，1 秒、3 秒后各按现在的屏重摆（PLAN-v45 R246，mac issue #84）
             NoticeHost.DisplaysChanged();
         }
@@ -1909,6 +1914,12 @@ internal sealed class ShellRuntime
         else if (msg == WmPowerBroadcast && wParam.Value is 7 or 0x12)
         {
             // 7 = 从睡眠唤醒（PBT_APMRESUMESUSPEND）、0x12 = 自动唤醒。
+            // 醒来还锁着的等解锁再开摄像头（没人在看时灯不亮着）；醒来不用登录的这时就开
+            if (wParam.Value == 7 && SessionLock.IsLocked() != true)
+            {
+                RecordCamera.Resume();
+            }
+
             ScheduleBackup();
             ReminderCenter.Resumed();
             KeepAwakeHost.Evaluate();
@@ -1928,18 +1939,25 @@ internal sealed class ShellRuntime
     /// <summary>
     /// 锁屏 / 睡眠：录屏停止并保存（第四版）。录音照 mac（PLAN-v9 R11）：睡眠一律停；锁屏时只录麦克风的照录
     /// （会议录音常常录到锁屏），录了系统声音的停（mac 录系统声音走录屏管线，锁屏就断）。
+    /// 暂停着的不停（PLAN-v52，mac keepsPaused，拍板 Q2）：什么都没在录，回来接着录；录屏的摄像头停掉（没人在看时灯不亮着），
+    /// 小窗画占位，继续、解锁、醒来时再开。倒数中就是取消（同 mac：不在锁屏界面上开录）。
     /// </summary>
     private static void StopRecordingForSession(bool locking)
     {
+        RecordingCountdown.Cancel();
         // 原因同 mac（「锁屏时已自动停止」「睡眠前已自动停止」），提示是「已保存已录的部分」
         var reason = locking ? T("锁屏时已自动停止") : T("睡眠前已自动停止");
-        if (RecordingHost.IsRecording)
+        if (RecordingHost.IsPaused)
+        {
+            RecordCamera.Suspend();
+        }
+        else if (RecordingHost.IsRecording)
         {
             Log.Info("record.session-stop");
             RecordingHost.StopFor(reason);
         }
 
-        if (AudioHost.IsRecording && (!locking || AudioHost.RecordsSystemAudio))
+        if (AudioHost.IsRecording && !AudioHost.IsPaused && (!locking || AudioHost.RecordsSystemAudio))
         {
             Log.Info("audio.session-stop");
             AudioHost.StopFor(reason);

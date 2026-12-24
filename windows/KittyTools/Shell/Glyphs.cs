@@ -88,6 +88,12 @@ internal static class Glyphs
     public const string Mouse = "\uE962";
     public const string KeyboardOutline = "\uE92E";
     public const string Microphone = "\uE720";
+
+    /// <summary>
+    /// 摄像头小窗没画面时中间那个大的（mac video.fill：摄像机；PLAN-v52）。录制条、控制条上那颗两态都自己画（SelectionOverlayWindow.CameraMark）：
+    /// 带斜杠的「关」两套图标字体里都没有。
+    /// </summary>
+    public const string VideoFilled = "\uEA0C";
     public const string Volume = "\uE767";
     public const string Folder = "\uE8B7";
     /// <summary>一块盘（设置「搜索范围」，mac externaldrive.fill；Segoe 的 HardDrive）。</summary>

@@ -58,7 +58,7 @@ internal sealed class VideoTrimWindow : Window
     private readonly Border _handleLeft;
     private readonly Border _handleRight;
     private readonly Rectangle _playhead = new() { Width = 2, Height = StripHeight + 6, Fill = new SolidColorBrush(Colors.White), IsHitTestVisible = false };
-    private readonly TextBlock _times = new() { VerticalAlignment = VerticalAlignment.Center, Foreground = new SolidColorBrush(Theme.Shot.HudTextSecondary) };
+    private readonly TextBlock _times = new() { VerticalAlignment = VerticalAlignment.Center, Foreground = new SolidColorBrush(HudParts.Secondary) };
     private readonly Button _play;
     private readonly Button _trim;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _tick;

@@ -28,8 +28,6 @@ internal static class AudioHost
 
     public static bool IsPaused => _recorder?.IsPaused == true;
 
-    public static float Level => _recorder?.Level ?? -90;
-
     /// <summary>麦克风那一路开录以来最大的振幅（「没听到声音」只看它，PLAN-v11 C6）。</summary>
     public static float MicrophonePeak => _recorder?.MicrophonePeak ?? 0;
 
@@ -40,8 +38,8 @@ internal static class AudioHost
 
     public static event Action? Changed;
 
-    /// <summary>录这一路有没有麦克风（「没听到声音」只在有麦克风时提示，同 mac）。</summary>
-    public static bool RecordsMicrophone => _recorder?.RecordsMicrophone == true;
+    /// <summary>麦克风真的在录（选了、也打开了；「没听到声音」只在这时提示，同 mac listens）。</summary>
+    public static bool RecordsMicrophone => _recorder is { RecordsMicrophone: true, MicrophoneDenied: false };
 
     /// <summary>录这一路有没有系统声音（只录麦克风时锁屏照录，R11）。</summary>
     public static bool RecordsSystemAudio => _recorder?.RecordsSystemAudio == true;
@@ -74,6 +72,11 @@ internal static class AudioHost
         if (IsRecording)
         {
             Stop();
+            return;
+        }
+
+        if (RecordingHost.RefusesAudio())
+        {
             return;
         }
 
@@ -159,6 +162,12 @@ internal static class AudioHost
     /// <summary>控制条上的 ●：从待录开始真正采。</summary>
     public static void BeginFromHud()
     {
+        // 待录条开着时开始了录屏的倒数：先不录，条留着（真开录屏时收掉）
+        if (RecordingHost.RefusesAudio())
+        {
+            return;
+        }
+
         IsArmed = false;
         DropEscape();
         AudioHud.MarkStarted();
@@ -221,7 +230,7 @@ internal static class AudioHost
         _pausedTotal = 0;
         Log.Info($"audio.begin source={settings.AudioSource} mic={recorder.RecordsMicrophone && !recorder.MicrophoneDenied} fell-back={fellBack || recorder.FellBack}");
         WatchDisk(recorder);
-        AudioHud.Show(note);
+        AudioHud.Show();
         if (recorder.RecordsMicrophone && !recorder.MicrophoneDenied)
         {
             _ = ShowMicrophoneAsync(recorder, recorder.FellBack ? null : device);
@@ -231,9 +240,14 @@ internal static class AudioHost
         {
             NoticeHost.Show(T("选的麦克风不在"), AudioCaptureSet.MicrophoneFallbackText, NoticeTone.Warning);
         }
+        else if (fellBack || recorder.MicrophoneDenied)
+        {
+            NoticeHost.Show(T("这段录音不带麦克风"), note ?? string.Empty, NoticeTone.Warning, NoticeActions.SystemSettings("ms-settings:privacy-microphone"));
+        }
         else if (!string.IsNullOrEmpty(note))
         {
-            NoticeHost.Show(T("这段录音不带麦克风"), note, NoticeTone.Warning, NoticeActions.SystemSettings("ms-settings:privacy-microphone"));
+            // 「两者」里系统声音没打开：控制条上不写，只在这里说，别说成麦克风
+            NoticeHost.Show(T("这段录音不带系统声音"), note, NoticeTone.Warning);
         }
 
         Changed?.Invoke();
@@ -293,7 +307,7 @@ internal static class AudioHost
     /// <summary>中途出事（锁屏、睡眠……）：停止并保存已录的部分，原因写进提示（同录屏 StopFor）。</summary>
     public static void StopFor(string reason) => StopCore(reason);
 
-    /// <summary>每 10 s 看一次保存目录的盘，剩不到 1 GB 就停下保存（同录屏 R8、mac AudioRecorder）。</summary>
+    /// <summary>每 5 s 看一次保存目录的盘（暂停着不看），剩不到 1 GB 就停下保存（同录屏 R8、mac AudioRecorder）。</summary>
     private static void WatchDisk(AudioRecorder recorder)
     {
         if (Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread() is not { } queue)
@@ -302,7 +316,7 @@ internal static class AudioHost
         }
 
         // 每秒看一次：只录麦克风、麦克风没了（拔了、关了）就停止并保存（PLAN-v43，mac N8：设备不在了按「麦克风断开了」收尾；
-        // 「两者」时系统声音照录、控制条上橙字）；磁盘每 10 秒看一次
+        // 「两者」时系统声音照录、控制条上橙字）；磁盘每 5 秒看一次
         _diskTimer = queue.CreateTimer();
         _diskTimer.Interval = TimeSpan.FromSeconds(1);
         _diskTimer.IsRepeating = true;
@@ -329,7 +343,7 @@ internal static class AudioHost
                 return;
             }
 
-            if (++ticks % 10 == 0 && !RecordingHost.HasRoomFor(recorder.TemporaryPath))
+            if (++ticks % 5 == 0 && !recorder.IsPaused && !RecordingHost.HasRoomFor(recorder.TemporaryPath))
             {
                 Log.Info("audio.interrupted disk");
                 StopCore(T("磁盘剩余不到 1 GB，已自动停止"));
@@ -408,14 +422,15 @@ internal static class AudioHost
         var path = recorder.Stop();
         recorder.Dispose();
         IdleReclaimer.Schedule();
-        SettingsService.Current.AudioTempPath = null;
+        // 没存成的记着临时文件，下次启动找回（同录屏）
+        SettingsService.Current.AudioTempPath = path is null ? recorder.TemporaryPath : null;
         SettingsService.Save();
         LastPath = path;
         Changed?.Invoke();
-        if (path is null || !File.Exists(path))
+        if (path is null)
         {
             Log.Error("audio.no-file");
-            NoticeHost.Show(T("录音失败"), T("没有写出文件"), NoticeTone.Error);
+            RecordingHost.NotSaved(screen: false, recorder.TemporaryPath, reason);
             return;
         }
 

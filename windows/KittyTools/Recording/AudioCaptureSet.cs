@@ -10,6 +10,7 @@ internal sealed class AudioCaptureSet : IDisposable
 {
     private readonly List<WasaCapture> _sources = new();
     private readonly List<string> _notes = new();
+    private readonly List<string> _lost = new();
     private bool _started;
 
     private AudioCaptureSet()
@@ -37,6 +38,13 @@ internal sealed class AudioCaptureSet : IDisposable
     public long MicrophonePackets => Packets(loopback: false);
 
     public string? Note => _notes.Count == 0 ? null : L10n.Clauses(_notes);
+
+    /// <summary>录到一半断了的那几路（Note 里还有一开始就没打开的）：录音条的橙字只写这个，没打开的开录时另有提示（同 mac）。</summary>
+    public string? Lost => _lost.Count == 0 ? null : L10n.Clauses(_lost);
+
+    /// <summary>条上写短的，悬停提示和读屏用整句（mac「麦克风断开了，后面没有麦克风声音」）；别的照原样。</summary>
+    public static string Full(string note)
+        => note.Replace(T("麦克风断开了"), T("麦克风断开了，后面没有麦克风声音"), StringComparison.Ordinal);
 
     /// <summary>
     /// 录屏选的麦克风不在、用了系统默认的（PLAN-v11 F12）：录制条上的橙字（声音是完整的，所以不进 Note、不弹「没有完整声音」）。
@@ -128,9 +136,7 @@ internal sealed class AudioCaptureSet : IDisposable
             catch (Exception ex)
             {
                 Log.Warn($"audio.poll-failed loopback={_sources[index].Loopback} hr=0x{ex.HResult:X8}");
-                _notes.Add(_sources[index].Loopback ? T("系统声音断了") : T("麦克风断开了"));
-                _sources[index].Dispose();
-                _sources.RemoveAt(index);
+                Drop(index);
             }
         }
     }
@@ -156,11 +162,19 @@ internal sealed class AudioCaptureSet : IDisposable
             catch (Exception ex)
             {
                 Log.Warn($"audio.resume-failed loopback={_sources[index].Loopback} hr=0x{ex.HResult:X8}");
-                _notes.Add(_sources[index].Loopback ? T("系统声音断了") : T("麦克风断开了"));
-                _sources[index].Dispose();
-                _sources.RemoveAt(index);
+                Drop(index);
             }
         }
+    }
+
+    /// <summary>断了的那一路：记一句、关掉，另一路照录。</summary>
+    private void Drop(int index)
+    {
+        var note = _sources[index].Loopback ? T("系统声音断了") : T("麦克风断开了");
+        _notes.Add(note);
+        _lost.Add(note);
+        _sources[index].Dispose();
+        _sources.RemoveAt(index);
     }
 
     public void Stop()
