@@ -253,6 +253,7 @@ internal static class MemoryProbe
             PinHost.Show(png, new PixelBounds(200, 200, 264, 264));
             await Task.Delay(600);
             PinHost.CloseAll();
+            await Task.Delay(300);
         }
         catch (Exception ex)
         {

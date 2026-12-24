@@ -2,9 +2,11 @@
 // 翻完总挂着：全部排得下时只是一条窄栏——「译文」｜看原文（点一下图上换回原文、再点换回译文，不重新请求）｜在浮窗里看｜拷贝全部译文｜✕；
 // 有到字号下限也放不下的段时，标题换成「放不下的 N 段译文」，下面每段一行原文（次要色、一行、末尾省略）+ 译文全文（13，能选中），
 // 最高到屏幕高度的四成，再多在卡片里滚动。只在截图页上，不进出图（出的是当时看到的那张图）。
-// 放哪：SelectionChrome.TranslationCard（工具栏另一侧、放不下挂栏外面、都放不下进选区左下角）。
+// 放哪：SelectionChrome.TranslationCard（工具栏另一侧、放不下挂栏外面、都放不下进选区左下角）；边距、标题、原文那行按住能拖开，
+// 双击回到贴着选区（Drag.cs，PLAN-v50）。
 // 收起：选区一变（和换回原文同时）、✕、Esc（列着放不下的段时 Esc 先收卡片，只有窄栏时照常退出截图）、切到录屏。
-// 焦点在卡片的字上时：方向键、Home / End、翻页、Ctrl+C / Ctrl+A 归字，别的键交还遮罩；点进字之前先收下输入中的标注和尺寸。
+// 焦点在卡片的字上时：方向键、Home / End、翻页、Ctrl+A 归字，选中了字时 Ctrl+C 也归字（没选中照常拷截图），别的键交还遮罩；点进字之前先收下
+// 输入中的标注和尺寸。样子同工具栏的一段（PLAN-v50，mac HUDBar）：HUD 材质、两圈描边、圆角 10，影子画在画布上（DrawBarShadows）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI;
@@ -53,6 +55,8 @@ internal sealed partial class SelectionOverlayWindow
         // 只有窄栏时四边留得少一点
         var pad = leftovers.Count == 0 ? 8.0 : 12.0;
         var inner = width - 2 * pad;
+        // 卡片的两圈描边算在 pad 里
+        var edge = pad - 0.5 - Theme.Shot.HudStrokeWidth;
         var title = SelectionChrome.CardTitle(leftovers.Count);
 
         var header = new Grid { Height = 24 };
@@ -63,7 +67,7 @@ internal sealed partial class SelectionOverlayWindow
             Text = title,
             FontSize = 11,
             FontWeight = FontWeights.SemiBold,
-            Foreground = new SolidColorBrush(Theme.Shot.HudTextMuted),
+            Foreground = new SolidColorBrush(Theme.Shot.HudSecondaryLabel),
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
@@ -104,7 +108,7 @@ internal sealed partial class SelectionOverlayWindow
                 {
                     Text = line,
                     FontSize = 11,
-                    Foreground = new SolidColorBrush(Theme.Shot.HudTextFaint),
+                    Foreground = new SolidColorBrush(Theme.Shot.HudSecondaryLabel),
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     TextWrapping = TextWrapping.NoWrap,
                     MaxLines = 1,
@@ -115,9 +119,12 @@ internal sealed partial class SelectionOverlayWindow
                 {
                     Text = translated,
                     FontSize = 13,
-                    Foreground = new SolidColorBrush(Theme.Shot.HudText),
+                    Foreground = new SolidColorBrush(Theme.Shot.HudLabel),
                     TextWrapping = TextWrapping.Wrap,
                     IsTextSelectionEnabled = true,
+                    // 右键、选完字都不出系统那条浅色的菜单（mac 卡片上右键没有菜单）
+                    ContextFlyout = null,
+                    SelectionFlyout = null,
                 };
                 AutomationProperties.SetName(body, T("译文"));
                 body.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnCardTextPressed), handledEventsToo: true);
@@ -126,7 +133,7 @@ internal sealed partial class SelectionOverlayWindow
                 document.Children.Add(item);
             }
 
-            // 卡片内边距 pad：滚动条撑到卡边上
+            // 滚动条撑到卡边上
             content.Children.Add(KittyTools.Ui.EdgeScroll.ToRightEdge(new ScrollViewer
             {
                 Margin = new Thickness(0, 6, 0, 0),
@@ -134,28 +141,29 @@ internal sealed partial class SelectionOverlayWindow
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 Content = document,
-            }, pad));
+            }, edge));
         }
 
         var card = new Border
         {
             Width = width,
             CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(pad),
-            Background = new SolidColorBrush(Theme.Shot.HudBackgroundStrong),
-            BorderBrush = new SolidColorBrush(Theme.Shot.HudStroke),
-            BorderThickness = new Thickness(Theme.Shot.HudStrokeWidth),
-            Child = content,
+            BorderBrush = new SolidColorBrush(Theme.Shot.HudOutline),
+            BorderThickness = new Thickness(0.5),
+            Child = new Border
+            {
+                CornerRadius = new CornerRadius(9.5),
+                Background = HudMaterial(),
+                BorderBrush = new SolidColorBrush(Theme.Shot.HudStroke),
+                BorderThickness = new Thickness(Theme.Shot.HudStrokeWidth),
+                Child = DragSurface(content, new Thickness(edge)),
+            },
         };
         AutomationProperties.SetName(card, title);
         Canvas.SetZIndex(card, 12);
+        DragCard(card);
         card.Measure(new Windows.Foundation.Size(width, double.PositiveInfinity));
-        RectD? toolbar = _toolbar.Visibility == Visibility.Visible
-            ? new RectD(Canvas.GetLeft(_toolbar), Canvas.GetTop(_toolbar), _toolbar.DesiredSize.Width, _toolbar.DesiredSize.Height)
-            : null;
-        var (x, y, growsDown) = SelectionChrome.TranslationCard(
-            width, card.DesiredSize.Height, new RectD(dip.X, dip.Y, dip.Width, dip.Height), toolbar,
-            _session.Mode == ScreenshotMode.Capture ? 6 + 34 : 0, screenWidth, screenHeight);
+        var (x, y, growsDown) = CardHome(width, card.DesiredSize.Height);
         Canvas.SetLeft(card, x);
         Canvas.SetTop(card, y);
         _cardFrame = new RectD(x, y, width, card.DesiredSize.Height);
@@ -166,6 +174,19 @@ internal sealed partial class SelectionOverlayWindow
         _cardTranslation = text;
         Motion.Entrance(card, MotionCurve.Pop, rise: growsDown ? -6 : 6);
         UpdateSizeCapsule();
+        _canvas.Invalidate();
+    }
+
+    /// <summary>卡片贴着选区时放哪（刚挂上、双击回去，mac cardHome）。</summary>
+    private (double X, double Y, bool GrowsDown) CardHome(double width, double height)
+    {
+        var dip = ToDip(_session.Selection);
+        RectD? toolbar = _toolbar.Visibility == Visibility.Visible
+            ? new RectD(Canvas.GetLeft(_toolbar), Canvas.GetTop(_toolbar), _toolbar.DesiredSize.Width, _toolbar.DesiredSize.Height)
+            : null;
+        return SelectionChrome.TranslationCard(
+            width, height, new RectD(dip.X, dip.Y, dip.Width, dip.Height), toolbar,
+            _session.Mode == ScreenshotMode.Capture ? 6 + 34 : 0, _screen.Width / _scale, _screen.Height / _scale);
     }
 
     /// <summary>收起译文卡片：正换回原文在看时图换回译文（开关跟着卡片走了）；焦点在卡片的字上就还给遮罩（不然按键没人接）。</summary>
@@ -192,6 +213,7 @@ internal sealed partial class SelectionOverlayWindow
         }
 
         UpdateSizeCapsule();
+        _canvas.Invalidate();
     }
 
     /// <summary>卡片上的「拷贝译文」：全部段的译文（段间空一行），本 App 生成的新文字，记进剪贴板历史。</summary>
@@ -206,12 +228,12 @@ internal sealed partial class SelectionOverlayWindow
         {
             ClipboardService.Instance?.MarkOwnWrite();
             ClipboardService.Instance?.Store.RecordOwnText(_cardTranslation);
-            Flash(T("已拷贝译文"), 2000);
+            Flash(T("已拷贝译文"), 1500);
             Announce(T("已拷贝译文"));
         }
         else
         {
-            Flash(T("拷贝失败"), 2000);
+            Flash(T("拷贝失败"), 1500);
         }
     }
 
@@ -227,12 +249,8 @@ internal sealed partial class SelectionOverlayWindow
         Paste(_showingOriginal ? original : translated, _translatedRect);
         if (_cardToggle is { } toggle)
         {
-            if (toggle.Content is FontIcon icon)
-            {
-                icon.Foreground = new SolidColorBrush(_showingOriginal ? Accent : Theme.Shot.HudTextMuted);
-            }
-
-            toggle.Background = new SolidColorBrush(_showingOriginal ? Theme.Shot.SelectedFill : Colors.Transparent);
+            // 看着原文时图标是强调色、不加底（mac 的眼睛另换成实心的，Fluent 没有实心的眼睛）
+            Tint(toggle, _showingOriginal);
             var name = _showingOriginal ? T("看译文") : T("看原文");
             ToolTipService.SetToolTip(toggle, name);
             AutomationProperties.SetName(toggle, name);
@@ -241,7 +259,7 @@ internal sealed partial class SelectionOverlayWindow
 
         if (_card is not null)
         {
-            Flash(_showingOriginal ? T("正在看原文") : T("已换回译文"), 2000);
+            Flash(_showingOriginal ? T("正在看原文") : T("已换回译文"), 1500);
         }
     }
 
@@ -252,7 +270,10 @@ internal sealed partial class SelectionOverlayWindow
         EndSizeEditing(commit: true);
     }
 
-    /// <summary>字拿着焦点时：挪选中范围的键和 Ctrl+C / Ctrl+A 归字，别的键交还给遮罩（Esc 收卡片、Enter 拷贝截图、工具键照常）。</summary>
+    /// <summary>
+    /// 字拿着焦点时：挪选中范围的键、Ctrl+A、选中了字时的 Ctrl+C 归字，别的键交还给遮罩（Esc 收卡片、Enter 拷贝截图、工具键照常；没选中字时
+    /// Ctrl+C 拷的是截图，mac performKeyEquivalent）。
+    /// </summary>
     private void OnCardTextKeyDown(object sender, KeyRoutedEventArgs e)
     {
         var control = IsDown(Windows.System.VirtualKey.Control);
@@ -260,7 +281,8 @@ internal sealed partial class SelectionOverlayWindow
                 or Windows.System.VirtualKey.Down or Windows.System.VirtualKey.Home or Windows.System.VirtualKey.End
                 or Windows.System.VirtualKey.PageUp or Windows.System.VirtualKey.PageDown
                 or Windows.System.VirtualKey.Shift or Windows.System.VirtualKey.Control ||
-            (control && e.Key is Windows.System.VirtualKey.C or Windows.System.VirtualKey.A))
+            (control && (e.Key == Windows.System.VirtualKey.A ||
+                (e.Key == Windows.System.VirtualKey.C && sender is TextBlock { SelectedText.Length: > 0 }))))
         {
             return;
         }

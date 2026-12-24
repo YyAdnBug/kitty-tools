@@ -26,7 +26,7 @@ internal static class TrimService
 
     /// <summary>
     /// 把 source 的 start–end 秒另存成「… 修剪版」；交回存成的文件，没成 / 取消 / 这一段正忙是 null（提示已经出了）。
-    /// showCard：从角落的视频卡修剪的，在角落叠一张修剪版的卡。
+    /// showCard：从角落的视频卡、晾衣绳上修剪的，照「截完图放哪」多一张修剪版的卡（截图历史窗口里修剪的只进历史）。
     /// </summary>
     public static async Task<string?> TrimAsync(string source, double start, double end, bool showCard)
     {

@@ -18,6 +18,10 @@ internal static class OcrService
 {
     public static bool HasEngine => PickEngine() is not null;
 
+    /// <summary>装没装能用的识字组件，装着就记住（截图遮罩每次框选要问，建一个引擎十几毫秒；没装的每次重看，装好了马上认得）。</summary>
+    public static bool Installed => _installed || (_installed = HasEngine);
+    private static bool _installed;
+
     /// <summary>挑一个能读设置里第一 / 第二语言的引擎；一个都读不了就新建不出来（返回 null）。</summary>
     public static OcrEngine? PickEngine()
     {
@@ -142,7 +146,7 @@ internal static class OcrService
     }
 
     /// <summary>前 length 个字加「…」；切点正好在一个 emoji（代理对）中间时少取一个，不留半个字符。</summary>
-    private static string Excerpt(string text, int length)
+    internal static string Excerpt(string text, int length)
     {
         if (text.Length <= length)
         {
@@ -199,6 +203,24 @@ internal static class OcrService
         using var bitmap = SoftwareBitmap.CreateCopyFromBuffer(
             BufferFrom(pixels), BitmapPixelFormat.Bgra8, width, height, BitmapAlphaMode.Premultiplied);
         return await engine.RecognizeAsync(bitmap);
+    }
+
+    /// <summary>
+    /// 一串中日韩文字里第 index 个字属于哪个词（双击选词，TextPicker.Press 的 segment）：识字一个字给一个框，断词用系统的
+    /// WordsSegmenter；断不了就只认那一个字。
+    /// </summary>
+    public static (int Start, int Length) WordAt(string text, int index)
+    {
+        try
+        {
+            var token = new Windows.Data.Text.WordsSegmenter("zh-Hans").GetTokenAt(text, (uint)index).SourceTextSegment;
+            return ((int)token.StartPosition, (int)token.Length);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"ocr.segment-failed {ex.GetType().Name}");
+            return (index, 1);
+        }
     }
 
     /// <summary>认出来的字的平均高度（像素）；一个都没有时 0。中日韩文字一个字就是一个 word。</summary>

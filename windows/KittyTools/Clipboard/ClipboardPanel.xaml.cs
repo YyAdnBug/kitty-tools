@@ -2808,7 +2808,7 @@ public sealed partial class ClipboardPanel : UserControl
         TranslateHost.ShowTextKeepOverlay(text);
     }
 
-    /// <summary>钉到屏幕：多张依次往右下错开 24，不叠在一起（mac）；没固定就先收起面板。文字条目排成卡片钉（PLAN-v16 S4）。</summary>
+    /// <summary>钉到屏幕：钉在正中、依次往右下错开（PinHost.Centered，同 mac）；没固定就先收起面板。文字条目排成卡片钉（PLAN-v16 S4）。</summary>
     private async Task PinImagesAsync(IReadOnlyList<ClipEntry> entries)
     {
         // 先查再收面板：图片文件丢了的说清楚，面板留着（mac pin(_:)）
@@ -2819,19 +2819,19 @@ public sealed partial class ClipboardPanel : UserControl
         }
 
         CloseUnlessPinned();
-        for (var index = 0; index < entries.Count; index++)
+        foreach (var entry in entries)
         {
-            if (entries[index].Kind == ClipKind.Text && PinText.Clean(entries[index].Text) is { } text)
+            if (entry.Kind == ClipKind.Text && PinText.Clean(entry.Text) is { } text)
             {
-                await PinHost.PinTextAsync(text, index * 24);
+                await PinHost.PinTextAsync(text);
                 continue;
             }
 
-            await PinImageAsync(entries[index], index * 24);
+            await PinImageAsync(entry);
         }
     }
 
-    private async Task PinImageAsync(ClipEntry entry, int offset)
+    private async Task PinImageAsync(ClipEntry entry)
     {
         try
         {
@@ -2842,7 +2842,7 @@ public sealed partial class ClipboardPanel : UserControl
                 NoticeHost.Show(T("没能钉到屏幕"), T("读不出这张图片"), NoticeTone.Error);
                 return;
             }
-            PinHost.ShowNearCursor(png, image.Width, image.Height, offset);
+            PinHost.Show(png, PinHost.Centered(image.Width, image.Height));
         }
         catch (Exception ex)
         {

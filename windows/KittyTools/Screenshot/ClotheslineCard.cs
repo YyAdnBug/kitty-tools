@@ -68,15 +68,7 @@ internal sealed partial class ClotheslineCard : Window
             Background = new SolidColorBrush(Theme.Shot.HudBackground),
             CanDrag = true,
         };
-        _root.Children.Add(new FontIcon
-        {
-            Glyph = item.Kind == ShotKind.Audio ? Glyphs.Microphone : item.Kind == ShotKind.Video ? Glyphs.Play : Glyphs.Image,
-            FontSize = 24,
-            Foreground = new SolidColorBrush(Theme.Shot.HudSecondaryLabel),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            IsHitTestVisible = false,
-        });
+        // 没有图（以前的录音）时只有深色的底和左下角的种类角标（mac）
         _root.Children.Add(_image);
         // 快照等图解出来再拍（CaptureFaceAsync），不然摆起来的是一张没图的底
         _image.ImageOpened += (_, _) => _imageReady.TrySetResult();
@@ -549,13 +541,12 @@ internal sealed partial class ClotheslineCard : Window
 
         if (!Motion.Reduced && _buttonRow.ActualWidth > 0)
         {
-            var visual = ElementCompositionPreview.GetElementVisual(_buttonRow);
-            visual.CenterPoint = new Vector3((float)_buttonRow.ActualWidth, 0, 0);
             if (on)
             {
-                visual.Scale = new Vector3(0.6f, 0.6f, 1);
+                ElementCompositionPreview.GetElementVisual(_buttonRow).Scale = new Vector3(0.6f, 0.6f, 1);
             }
 
+            // 从正中长出来（Zoom 自己定的中心，mac .scale(scale: 0.6) 没给锚点）
             Motion.Zoom(_buttonRow, on ? 1f : 0.6f, MotionCurve.Glide);
         }
     }

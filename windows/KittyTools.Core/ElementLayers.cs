@@ -72,6 +72,24 @@ public static class ElementLayers
         return merged;
     }
 
+    /// <summary>触控板攒够这么多才算一步（mac 24 点，换成滚轮的单位：一格 120 = 100 点）。</summary>
+    private const int TouchpadStep = 29;
+
+    /// <summary>
+    /// 滚轮 / 触控板的一下算几步（mac ElementFinder.step）：滚轮一格（120 的倍数）一步；触控板一小点一小点来，攒够 TouchpadStep 才一步。
+    /// 返回这次几步（1 往上、-1 往下、0 不动）和剩下攒着的量。
+    /// </summary>
+    public static (int Step, int Pending) Wheel(int delta, int pending)
+    {
+        if (delta % 120 == 0)
+        {
+            return (Math.Sign(delta), 0);
+        }
+
+        var total = pending + delta;
+        return Math.Abs(total) < TouchpadStep ? (0, total) : (Math.Sign(total), 0);
+    }
+
     /// <summary>换层（滚轮往上 delta = +1 大一层、往下 -1 小一层）：夹在 0 到最外层之间。</summary>
     public static int Step(int current, int delta, int count) => Math.Clamp(current + delta, 0, Math.Max(count - 1, 0));
 

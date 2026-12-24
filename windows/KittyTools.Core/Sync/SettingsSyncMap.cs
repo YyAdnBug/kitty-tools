@@ -222,6 +222,11 @@ public static class SettingsSyncMap
         // PLAN-v29 S5（mac 0.10.5 10921d2b）：存成 JPG、高缩放的屏按 100% 大小存
         Flag("screenshotSavesJPEG", "ScreenshotSavesJpeg");
         Flag("screenshotSavesOneX", "ScreenshotSavesOneX");
+        // PLAN-v50（mac 0.12.0）：在图上选字、晾衣绳从哪里叫出来、停多久（mac 0.11.0 存过 middle：认不得的原样透传，两边都按左半边用）
+        Flag("screenshotPicksText", "ScreenshotPicksText");
+        Choice("clotheslineReveal", "ClotheslineReveal", ClotheslineLayout.Reveals);
+        keys.Add(new(PrefPrefix + "clotheslineRevealDelay", "ClotheslineRevealDelay", SettingType.Double, true, Same,
+            value => value.Real is >= 0.1 and <= 3 ? SettingValue.Of(value.Real) : null));
 
         // 录制（要不要录麦克风、录音的来源、显示按键跟着这台电脑的授权走，留在本机，同 mac localKeys）
         Number("screenRecordFrameRate", "RecordFps");

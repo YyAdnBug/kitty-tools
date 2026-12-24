@@ -124,6 +124,7 @@ internal static class ScrollingCapture
 
         NoteDeck.Suspend(NoteDeck.Suspension.UnlessPinned);
         PinHost.StepAside(rect);
+        ScreenshotCard.DismissCovering(rect);
         _screen = screen;
         _rect = rect;
         _canvas = null;
@@ -152,6 +153,7 @@ internal static class ScrollingCapture
         _onComplete = onComplete;
         _onCancel = onCancel;
         Active = true;
+        NoticeHost.RefreshCapture();
         if (!_messageHooked)
         {
             _messageHooked = true;
@@ -318,6 +320,7 @@ internal static class ScrollingCapture
     private static void Stop()
     {
         Active = false;
+        NoticeHost.RefreshCapture();
         _timer?.Stop();
         _timer = null;
         RecordingFrame.SetScrollingLost(false);

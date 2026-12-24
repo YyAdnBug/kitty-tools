@@ -1,5 +1,5 @@
 // 马赛克打进原图（第四轮体检 E6，PLAN-v11 M4）：框里每格一种颜色、框外不动，格子跨出选区时取色照整屏；
-// 打码「模糊」打进去的也是模糊（PLAN-v18 S16）。
+// 打码「模糊」打进去的也是模糊（PLAN-v18 S16）；「涂黑」那一块每个像素都是纯黑、框外一个不动（PLAN-v50）。
 // 另有 PngInfo（PLAN-v11 M16：角落卡按图本身的像素算尺寸）。
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -156,13 +156,49 @@ public sealed class MosaicBurnTests
     }
 
     [TestMethod]
+    public void BlackOutCoversEveryPixelOfTheBox()
+    {
+        // 期望值照 mac blackOutCoversEveryPixelOfTheBox：视图 80 × 50、框 (10.3, 7.7, 41.45 × 19.2)，2 倍和 1.5 倍的屏，
+        // 底图每个通道 40–239、没有纯黑；碰到框的像素都是 (0, 0, 0, 255)，框外一个不动
+        foreach (var scale in new[] { 2, 1.5 })
+        {
+            var width = (int)(80 * scale);
+            var height = (int)(50 * scale);
+            var image = new byte[width * height * 4];
+            for (var index = 0; index < image.Length; index++)
+            {
+                image[index] = index % 4 == 3 ? (byte)255 : (byte)(40 + index * 7 % 200);
+            }
+
+            var before = (byte[])image.Clone();
+            var rect = new RectD(10.3 * scale, 7.7 * scale, 41.45 * scale, 19.2 * scale);
+            MosaicBurn.BlackOut(width, height, rect, image, width, height, 0, 0);
+            // 选区从 (10, 5) 起、40 × 20，框跨在选区边上：只写进选区里那一截（截图历史的原图就是选区那么大）
+            var crop = Enumerable.Repeat((byte)200, 40 * 20 * 4).ToArray();
+            MosaicBurn.BlackOut(width, height, rect, crop, 40, 20, 10, 5);
+            for (var y = 0; y < height; y++)
+            {
+                for (var x = 0; x < width; x++)
+                {
+                    var inside = x + 1 > rect.X && x < rect.Right && y + 1 > rect.Y && y < rect.Bottom;
+                    Assert.AreEqual(inside ? ((byte)0, (byte)0, (byte)0, (byte)255) : Pixel(before, width, x, y), Pixel(image, width, x, y), $"{scale} 倍 ({x}, {y})");
+                    if (x is >= 10 and < 50 && y is >= 5 and < 25)
+                    {
+                        Assert.AreEqual(inside, Pixel(crop, 40, x - 10, y - 5) == ((byte)0, (byte)0, (byte)0, (byte)200), $"{scale} 倍，选区里 ({x}, {y})");
+                    }
+                }
+            }
+        }
+    }
+
+    [TestMethod]
     public void MosaicToolIsRenamedAndBlursFirst()
     {
         Assert.AreEqual("打码", AnnotationKinds.Title(AnnotationKind.Mosaic));
         Assert.AreEqual(1, AnnotationStyle.DefaultFor(AnnotationKind.Mosaic).Option, "第一次用是模糊");
-        CollectionAssert.AreEqual(new[] { 1, 0 }, AnnotationKinds.OptionOrder(AnnotationKind.Mosaic));
-        CollectionAssert.AreEqual(new[] { 0, 1 }, AnnotationKinds.OptionOrder(AnnotationKind.Rectangle));
-        CollectionAssert.AreEqual(new[] { "像素", "模糊" }, AnnotationKinds.OptionTitles(AnnotationKind.Mosaic), "下标存进了磁盘，不换");
+        CollectionAssert.AreEqual(new[] { 1, 0, 2 }, AnnotationKinds.OptionOrder(AnnotationKind.Mosaic));
+        CollectionAssert.AreEqual(new[] { 0, 1, 2 }, AnnotationKinds.OptionOrder(AnnotationKind.Rectangle));
+        CollectionAssert.AreEqual(new[] { "像素", "模糊", "涂黑" }, AnnotationKinds.OptionTitles(AnnotationKind.Mosaic), "下标存进了磁盘，不换");
         CollectionAssert.AreEqual(new[] { "弱", "中", "强" }, AnnotationKinds.WeightTitles(AnnotationKind.Mosaic));
         CollectionAssert.AreEqual(new[] { 8.0, 12, 18 }, new[] { 0, 1, 2 }.Select(weight => (AnnotationStyle.Default with { Weight = weight }).BlurRadius).ToArray());
         Assert.AreEqual("mosaic", AnnotationKinds.StorageName(AnnotationKind.Mosaic), "存盘名不变，历史照读");

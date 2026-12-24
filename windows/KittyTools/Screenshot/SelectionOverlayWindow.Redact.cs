@@ -1,5 +1,6 @@
 // 截图遮罩里的一键打码（PLAN-v18 S17，mac ee303f55）：打码工具托盘最后的「自动」。识出选区里的字（OcrService，看的是屏幕上现在的样子），
-// 手机号、邮箱、银行卡号、身份证号各加一块普通打码标注（当前打码的样式），一起记一步撤销；找哪几段、换成哪几块在 Core Redaction。
+// 手机号、邮箱、银行卡号、身份证号各加一块普通打码标注（托盘上打码现在的样式：选着涂黑就是涂黑），一起记一步撤销；
+// 找哪几段、换成哪几块在 Core Redaction。
 // 识字途中：选区变了这次作废；拖着标注就等松手再落；复制、保存、钉图等它做完再出图（ScreenshotSession.SelectionPngAsync 等
 // RedactionDone），不让号码跟着图出去。
 using KittyTools.Core;
@@ -16,7 +17,8 @@ internal sealed partial class SelectionOverlayWindow
 
     private void AutoRedact()
     {
-        if (_redaction is { IsCompleted: false } || !_session.HasSelection || _session.SelectionScreen != _screen || RefusedBySpan())
+        if (_redaction is { IsCompleted: false } || _translating || IsDraggingAnnotation || !_session.HasSelection ||
+            _session.SelectionScreen != _screen || RefusedBySpan())
         {
             return;
         }
@@ -27,6 +29,7 @@ internal sealed partial class SelectionOverlayWindow
     private async Task RedactAsync()
     {
         CommitText();
+        var style = ShownStyle;
         var selection = _session.Selection;
         var rect = ScreenshotOutput.SelectionPixels(_screen, selection);
         var width = rect.Right - rect.Left;
@@ -37,14 +40,21 @@ internal sealed partial class SelectionOverlayWindow
         }
 
         var crop = _screen.Crop(rect);
-        Flash(T("正在找手机号、邮箱、卡号、身份证号…"), 30_000);
-        string message;
+        // 找的时候、打好了都只播报；没找到、识字失败才在顶上说一句（mac autoRedact）
+        Announce(T("正在找要打码的内容"));
+        string reason;
         try
         {
             var (_, lines) = await OcrService.RecognizeAsync(crop, width, height, joined: false);
+            // 正拖着标注就等松手再落：中途改了列表，松手记的那一步撤销会把打码一起撤掉
+            while (IsDraggingAnnotation)
+            {
+                await Task.Delay(50);
+            }
+
+            // 选区挪了、截图收起了：位置对不上，这次作废
             if (_session.SelectionScreen != _screen || _session.Selection != selection)
             {
-                Flash(T("选区变了，这次没打码"), 2000);
                 return;
             }
 
@@ -52,33 +62,27 @@ internal sealed partial class SelectionOverlayWindow
             var boxes = Redaction.Boxes(lines).Select(box => box.Offset(rect.Left, rect.Top));
             var existing = _document.Items.Where(item => item.Kind == AnnotationKind.Mosaic).Select(item => item.Rect);
             var areas = Redaction.Areas(boxes, area, existing, 3 * _scale, 2 * _scale);
-            while (IsDraggingAnnotation)
+            Log.Info($"screenshot.auto-redact count={areas.Count}");
+            if (areas.Count > 0)
             {
-                await Task.Delay(50);
-            }
-
-            if (areas.Count == 0)
-            {
-                message = T("没找到手机号、邮箱、卡号、身份证号");
-            }
-            else
-            {
-                var style = _tool == AnnotationKind.Mosaic ? _style : AnnotationStyle.DefaultFor(AnnotationKind.Mosaic);
-                var added = areas.Select(box => new Annotation { Kind = AnnotationKind.Mosaic, Rect = box, Style = style }).ToList();
-                _document.Commit(_document.Items.Concat(added));
+                _document.Commit(_document.Items.Concat(
+                    areas.Select(box => new Annotation { Kind = AnnotationKind.Mosaic, Rect = box, Style = style }).ToList()));
+                _document.SelectedId = null;
                 UpdateToolbarChrome();
                 _canvas.Invalidate();
-                message = T("打码了 {0} 处", added.Count);
+                Announce(T("已打码 {0} 处", areas.Count));
+                return;
             }
 
-            Log.Info($"screenshot.auto-redact count={areas.Count}");
+            reason = T("没找到要打码的内容");
         }
         catch (Exception ex)
         {
             Log.Warn($"screenshot.auto-redact-failed {ex.GetType().Name}");
-            message = T("识字没成，这次没打码");
+            reason = T("识字失败，没有打码");
         }
 
-        Flash(message, 2000);
+        Flash(reason, 1500);
+        Announce(reason);
     }
 }

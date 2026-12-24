@@ -136,10 +136,9 @@ internal sealed partial class ScrollPreviewPanel
         _auto.Click += (_, _) => ScrollingCapture.ToggleAuto();
         var annotate = SelectionOverlayWindow.ToolbarButton(Glyphs.Edit, T("标注（拼完先标注再拷贝）"), T("标注"));
         annotate.Click += (_, _) => ScrollingCapture.Complete(ScrollOutput.Annotate);
-        var folder = Path.GetFileName(ScreenshotOutput.SaveFolder.TrimEnd(Path.DirectorySeparatorChar));
-        var save = SelectionOverlayWindow.ToolbarButton(Glyphs.Save, T("存储到「{0}」", folder), T("存储"), width: 30);
+        var save = SelectionOverlayWindow.ToolbarButton(Glyphs.Save, ScreenshotOutput.SaveTitle, T("存储"), width: 30);
         save.Click += (_, _) => ScrollingCapture.Complete(ScrollOutput.Save);
-        var saveMenu = SelectionOverlayWindow.ToolbarButton(Glyphs.ChevronDown, T("存储到「{0}」/ 另存为…", folder), T("更多存储选项"), width: 14);
+        var saveMenu = SelectionOverlayWindow.ToolbarButton(Glyphs.ChevronDown, T("{0} / 另存为…", ScreenshotOutput.SaveTitle), T("更多存储选项"), width: 14);
         if (saveMenu.Content is FontIcon chevron)
         {
             chevron.FontSize = 9;
@@ -148,7 +147,7 @@ internal sealed partial class ScrollPreviewPanel
         saveMenu.Click += (_, _) =>
         {
             var menu = new MenuFlyout { Placement = FlyoutPlacementMode.Top };
-            var quick = new MenuFlyoutItem { Text = T("存储到「{0}」", folder) };
+            var quick = new MenuFlyoutItem { Text = ScreenshotOutput.SaveTitle };
             quick.Click += (_, _) => ScrollingCapture.Complete(ScrollOutput.Save);
             var saveAs = new MenuFlyoutItem { Text = T("另存为…") };
             saveAs.Click += (_, _) => ScrollingCapture.Complete(ScrollOutput.SaveAs);
@@ -417,12 +416,6 @@ internal sealed partial class ScrollPreviewPanel
         }
 
         Hide();
-        ShotFlash.Show(new PixelBounds(0, 0, 1200, 800));
-        await Task.Delay(80);
-        var display = Displays.AtPoint(1, 1);
-        await SaveScreen(
-            new PixelBounds(display.Work.Right - 700, display.Work.Bottom - 500, display.Work.Right, display.Work.Bottom),
-            Path.Combine(directory, "shot-flash.png"));
 
         async Task SavePanel(string name)
         {

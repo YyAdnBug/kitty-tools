@@ -9,6 +9,8 @@
 // 卡片后面一层点穿的分层窗口里（ClotheslineLayer），卡片本身还是一扇扇不透明的小窗。
 // 和 mac 不一样（MAC-DIFF）：静止时卡片不歪（不透明的小窗转不了，只在摆的那一两秒画进分层窗口里转）；什么时候出来按 Windows 的
 // 「屏幕最上沿」那两个像素（没有菜单栏），离开满 0.4 秒收起，同 mac。
+// 从哪一段叫出来、要停住多久（PLAN-v50，mac ff653d44 → 4e945a77）：左半边（默认）/ 右半边 / 整条 / 不用悬停；Windows 没有刘海，照 mac
+// 「没有刘海的屏」按屏幕正中分左右，顶部胶囊占着的那一块归胶囊；停住 = 离开始停的那一点不超过 6 DIP。
 // 单位：排法是 DIP（调用方按那块屏的缩放换成像素），鼠标和屏幕是物理像素。
 namespace KittyTools.Core;
 
@@ -34,6 +36,15 @@ public enum ShelfCommand
     Unkeep,
     Unpeg,
     Forget,
+}
+
+/// <summary>指针停在屏幕最上沿的哪一段上叫出晾衣绳（mac Prefs.ClotheslineReveal；存的是小写的名字）。</summary>
+public enum ClotheslineReveal
+{
+    Left,
+    Right,
+    Whole,
+    Off,
 }
 
 /// <summary>
@@ -118,9 +129,7 @@ public static class ClotheslineLayout
     /// <summary>鼠标停在屏幕最上沿多少个物理像素里算「要看它」。</summary>
     public const int StripPixels = 2;
 
-    /// <summary>停多久才出来、离开多久收起、挂上之后至少亮多久（同 mac showDelay / Linger.delay / pegHold）。</summary>
-    public const int ShowDelayMs = 300;
-
+    /// <summary>离开多久收起、挂上之后至少亮多久（同 mac Linger.delay / pegHold）。停多久才出来见 RevealDelayMs。</summary>
     public const int LingerMs = 400;
 
     public const int PegHoldMs = 2500;
@@ -319,9 +328,55 @@ public static class ClotheslineLayout
         return new RectD(visible.X + (visible.Width - width) / 2, visible.Y + (visible.Height - height) / 2, width, height);
     }
 
-    /// <summary>该出来吗：鼠标在这块屏（物理像素）最上沿那 StripPixels 个像素里。</summary>
-    public static bool WantsShow(int mouseX, int mouseY, WorkArea monitor)
+    /// <summary>从哪里叫出来的四个存的值，先后就是设置里那个选单的先后。</summary>
+    public static readonly string[] Reveals = { "left", "right", "whole", "off" };
+
+    /// <summary>「停多久」的三档（秒）。</summary>
+    public static readonly double[] RevealDelays = { 0.3, 0.6, 1 };
+
+    /// <summary>设置里存的那个字 → 哪一段；认不得的（mac 0.11.0 存过 middle、乱写的）按默认的左半边。</summary>
+    public static ClotheslineReveal Reveal(string? stored) => stored switch
+    {
+        "right" => ClotheslineReveal.Right,
+        "whole" => ClotheslineReveal.Whole,
+        "off" => ClotheslineReveal.Off,
+        _ => ClotheslineReveal.Left,
+    };
+
+    /// <summary>停多久才出来（毫秒）：导入、同步来的不信，夹在 0.1–3 秒（同 mac）。</summary>
+    public static int RevealDelayMs(double seconds)
+        => (int)Math.Round((double.IsFinite(seconds) ? Math.Clamp(seconds, 0.1, 3) : RevealDelays[0]) * 1000);
+
+    /// <summary>指针在这块屏（物理像素）最上沿那 StripPixels 个像素里（整条，不看设的是哪一段：在这一条上按过鼠标，这一趟就不出）。</summary>
+    public static bool OnStrip(int mouseX, int mouseY, WorkArea monitor)
         => mouseX >= monitor.Left && mouseX < monitor.Right && mouseY >= monitor.Top && mouseY < monitor.Top + StripPixels;
+
+    /// <summary>
+    /// 该出来吗（mac zone / wantsShow）：指针在最上沿设的那一段上。taken 是顶部胶囊（提示、活动）现在占着的左右，那一块归胶囊，哪一档都不算。
+    /// </summary>
+    public static bool WantsShow(int mouseX, int mouseY, WorkArea monitor, ClotheslineReveal reveal, (int Left, int Right)? taken = null)
+    {
+        if (!OnStrip(mouseX, mouseY, monitor) || (taken is { } island && mouseX >= island.Left && mouseX < island.Right))
+        {
+            return false;
+        }
+
+        var middle = monitor.Left + (monitor.Right - monitor.Left) / 2;
+        return reveal switch
+        {
+            ClotheslineReveal.Left => mouseX < middle,
+            ClotheslineReveal.Right => mouseX >= middle,
+            ClotheslineReveal.Whole => true,
+            _ => false,
+        };
+    }
+
+    /// <summary>离开始停的那一点不超过这么远（DIP）算停着，挪远了换成新的一点、重新计时：划过去不会叫出来（mac stillness）。</summary>
+    public const double Stillness = 6;
+
+    /// <summary>还停着吗：两点是物理像素，scale 是那块屏的缩放。</summary>
+    public static bool IsResting(int mouseX, int mouseY, int sinceX, int sinceY, double scale)
+        => Math.Sqrt(Math.Pow(mouseX - sinceX, 2) + Math.Pow(mouseY - sinceY, 2)) <= Stillness * (scale <= 0 ? 1 : scale);
 
     /// <summary>
     /// 还算不算在这儿（出来之后按鼠标位置决定收不收，mac keepsOpen）：在这块屏的宽度里、从屏幕最上沿到卡片底下再往下 4 像素这一条里。

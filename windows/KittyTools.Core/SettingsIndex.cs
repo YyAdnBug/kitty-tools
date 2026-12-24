@@ -565,9 +565,11 @@ public static class SettingsIndex
 
         // 截图（先后 = 页面上的先后）
         Row("screenshot.placement", null, "截完图放哪", "缩略图,角落,晾衣绳", "ShotPlacement");
+        Row("screenshot.clotheslineReveal", null, "叫出晾衣绳", "晾衣绳,屏幕顶边,悬停,触发范围,误触,热区,左边,左半边,右边,右半边,快捷键", "ClotheslineReveal");
         // 截图和录制共用一个文件夹（PLAN-v44 复查，同 mac）；这台电脑自己的路径，不登记键
         Row("screenshot.saveFolder", null, "快速保存到", "保存,存储,目录,文件夹");
         Row("screenshot.copyAs", null, "截图拷贝为", "拷贝,复制,文件,PNG,对拷线,远程", "ScreenshotCopyAs");
+        Row("screenshot.picksText", null, "识字", "识字,选字,图上选字,提取文字,挑着拷,拷贝部分文字,OCR,识别文字", "ScreenshotPicksText");
         Row("screenshot.corners", null, "截图圆角", "圆角,直角,四角,透明,半径", "ScreenshotCornerRadius");
         Row("screenshot.shutter", null, "截图时播放快门声", "快门,声音", "ScreenshotShutterSound");
         Row("screenshot.history", "history", "保留截图历史", "历史", "ShotHistory");
@@ -584,6 +586,7 @@ public static class SettingsIndex
         Row("screenshot.hideDesktop", A, "截图、录屏时隐藏桌面图标", "桌面图标,隐藏", "CaptureHideDesktopIcons");
         Row("screenshot.windowShadow", A, "窗口截图带阴影", "阴影,窗口,圆角,透明", "ScreenshotWindowShadow");
         Row("screenshot.delay", A, "延时截图倒数", "延时,定时,倒数,计时器,等几秒", "ScreenshotDelay");
+        Row("screenshot.clotheslineDelay", A, "叫出晾衣绳前停多久", "晾衣绳,悬停,停留,延迟,等多久", "ClotheslineRevealDelay");
         Row("screenshot.hint", A, "框选时显示操作提示", "提示", "ScreenshotShowsHint");
         Row("screenshot.loupe", A, "框选时的放大镜", "放大镜,取色,色值", "ScreenshotLoupe");
         Row("screenshot.toolbar", A, "工具栏位置", "工具栏,靠右,居中,录制条", "ScreenshotToolbarAlign");

@@ -56,10 +56,12 @@ public sealed class PlanV29ScreenshotTests
         // 栏在选区右边：托盘夹在选区右边到屏幕边，离两边各 10；在左边同理
         Assert.AreEqual((810.0, 1590.0), SelectionChrome.TrayLane(new RectD(810, 750, 700, 40), new RectD(0, 0, 800, 800), 300, 1600));
         Assert.AreEqual((10.0, 790.0), SelectionChrome.TrayLane(new RectD(90, 750, 700, 40), new RectD(800, 0, 800, 800), 300, 1600));
-        // 那一侧放不下托盘、栏在选区下面、栏在选区里：照旧夹在屏内
+        // 栏在选区里：托盘也夹在选区里、离左右两边 8（PLAN-v50，mac placeBars；原来夹在屏内、压着能拖的边）
+        Assert.AreEqual((8.0, 1592.0), SelectionChrome.TrayLane(new RectD(890, 750, 700, 40), new RectD(0, 0, 1600, 800), 300, 1600));
+        // 那一块放不下托盘、栏在选区下面：夹在屏内
         Assert.IsNull(SelectionChrome.TrayLane(new RectD(810, 750, 700, 40), new RectD(0, 0, 800, 800), 900, 1600));
+        Assert.IsNull(SelectionChrome.TrayLane(new RectD(90, 750, 200, 40), new RectD(80, 0, 310, 800), 300, 1600));
         Assert.IsNull(SelectionChrome.TrayLane(new RectD(0, 610, 700, 40), new RectD(0, 200, 800, 400), 300, 1600));
-        Assert.IsNull(SelectionChrome.TrayLane(new RectD(890, 750, 700, 40), new RectD(0, 0, 1600, 800), 300, 1600));
     }
 
     [TestMethod]

@@ -27,6 +27,8 @@ public static partial class L10nTable
         ("Clip", Clip()),
         // PLAN-v49（启动器、翻译跟上 mac 0.12.0）
         ("Launch", Launch()),
+        // PLAN-v50（截图：在图上选字、涂黑、不透明、晾衣绳从哪里叫出来）
+        ("Shot", Shot()),
     ];
 
     internal static Dictionary<string, string> Build()

@@ -1,12 +1,14 @@
 // 截图历史窗口（PLAN-v8 第 2 批 H5，照 mac 的 ShotHistoryWindow / ShotHistoryView）：普通的 WinUI 窗口（外壳跟 Windows），
-// 左边按天分组的缩略图网格，右边 280 宽的预览、两行信息和一列操作；顶上「全部 / 截图 / 长截图 / 录制」+ 搜索框。
+// 左边按天分组的缩略图网格（组标题吸顶），选中了右边才出 280 宽的预览、两行信息和一列操作；「全部 / 截图 / 长截图 / 录制」和搜索框
+// 在标题栏里（mac 统一工具栏，PLAN-v50）。打开时不替人选第一张；位置和大小记在这台电脑。
+// 空状态铺满网格那一整块（PLAN-v50）：搜不到、历史关着、只是这一类没有，和真的一条都没有——那一种猫趴在窗口底边。
 // 网格是自己排的（ShotGridPanel，PLAN-v42 复查 C8，照 mac LazyVGrid adaptive + 顶对齐）：只有命中图里的字、多一行摘录的那张高，
 // 同一行别的卡不跟着撑高；卡片是能拿焦点的 ContentControl（没有 GridViewItem 的悬停底、按下缩小、焦点框，复查 A8 H6/H7）。
 // 只建一扇；关掉就整扇放掉，缩略图跟着放。入口：快捷动作「截图历史」（托盘、启动器、快捷键页）、设置 › 截图。
 // 多选（照 mac 1ec2ca9a）：Ctrl 点加选或去掉、Shift 点从锚点连过去（Ctrl 点出来的零散的不丢）、Ctrl+A 全选列出来的、Shift + 方向键连着选；
 // 选着两张以上时右边换成「已选 N 项」+ 各几个一共多大 + 能一起做的四件（拷贝 / 存储 / 在资源管理器中显示 / 删除），右键点选中的那几张里的
 // 一张是整批的菜单，点选中外面那张还是单条那套、选中不变。选中自己管（卡上自己画描边）。
-// 快捷键（照 mac 933c1dd9）：Ctrl+C 拷贝、Ctrl+S 存储、Ctrl+Shift+S 另存为、Ctrl+P 钉图、Ctrl+O 识字并拷贝、Ctrl+Shift+R 在资源管理器中显示、
+// 快捷键（照 mac 933c1dd9）：Ctrl+C 拷贝、Ctrl+S 存储、Ctrl+Shift+S 另存为、P 钉图（同截图时的钉图键）、Ctrl+O 识字并拷贝、Ctrl+Shift+R 在资源管理器中显示、
 // Enter 改标注、Delete 删除、Ctrl+F 搜索、Ctrl+1–4 换筛选、方向键挑图（↑↓ 跳一行，一行几张按网格宽度量）；在搜索框里打字时方向键、Ctrl+C / A、
 // Enter、Delete 让给输入框。右边每一行操作后面写着它的键。
 // 拖出去（照 mac 0de6c18b / 605f41c8）：卡和右边的大预览都能拖到别的程序；按住的是选中的之一就拖全部选中的，不然只拖它（不改选中）。
@@ -88,10 +90,28 @@ internal sealed partial class ShotHistoryWindow : Window
 
     private readonly ShotHistory _history;
     private readonly Grid _root;
-    private readonly SelectorBar _filter;
+
+    /// <summary>筛选：0 全部、1 截图、2 长截图、3 录制；标题栏里那排分段（换筛选键按下时重画一份）。</summary>
+    private int _filter;
+    private readonly Border _filterHost;
     private readonly TextBox _search;
+    private readonly ScrollViewer _scroll;
     private readonly StackPanel _groups;
+
+    /// <summary>吸顶的组标题（mac pinnedViews）：现在滚到哪一天就写哪一天，下一组的标题顶上来时被它推走。各组自己的标题按顺序记着。</summary>
+    private readonly Border _sticky;
+    private readonly TextBlock _stickyTitle;
+    private readonly List<TextBlock> _headers = new();
+
+    /// <summary>空状态铺满网格那一整块（在滚动区里只有字那么高，猫趴不到底边）。</summary>
+    private readonly Grid _empty;
+
+    /// <summary>右边那一栏：选中了才出（mac）。</summary>
+    private readonly Border _detailPane;
     private readonly Image _preview;
+
+    /// <summary>选着几张时预览那块里写的「已选 N 项」。</summary>
+    private readonly TextBlock _previewCount;
 
     /// <summary>大预览没有图时的种类符号（mac 28 secondary，复查 A8 H10）。</summary>
     private readonly FontIcon _previewGlyph;
@@ -132,39 +152,54 @@ internal sealed partial class ShotHistoryWindow : Window
         // 设置窗的 Mica 在 Release AOT 下会抛（R31），这里同样不用系统背景材质，铺不透明的底。
         SystemBackdrop = null;
 
-        _filter = new SelectorBar();
-        foreach (var title in new[] { "全部", "截图", "长截图", "录制" })
-        {
-            // 按下标认（Rebuild 里 IndexOf），字只管显示
-            _filter.Items.Add(new SelectorBarItem { Text = T(title) });
-        }
-
-        _filter.SelectedItem = _filter.Items[0];
-        _filter.SelectionChanged += (_, _) => Rebuild(resetPaging: true);
+        _filterHost = new Border { VerticalAlignment = VerticalAlignment.Center };
         _search = new TextBox
         {
             // PLAN-v42 R216 起也搜图里的字（mac 同一句）
             PlaceholderText = T("搜来源、种类、文件名、图里的字"),
-            Width = 240,
+            FontSize = Theme.Size.Body,
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(0),
+            MinHeight = 0,
             VerticalAlignment = VerticalAlignment.Center,
         };
+        SearchLine.MakePlain(_search);
         AutomationProperties.SetName(_search, T("搜索截图历史"));
         _search.TextChanged += (_, _) => Rebuild(resetPaging: true);
-        var top = new Grid { Padding = new Thickness(16, 8, 16, 8), ColumnSpacing = 12 };
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        top.Children.Add(_filter);
-        Grid.SetColumn(_search, 1);
-        top.Children.Add(_search);
+        var (bar, drag) = BuildTitleBar();
 
         // 组和组之间 18、四边 16（mac ShotHistoryView，PLAN-v42 样式对齐；复查 A8 H2 底边也是 16）
         // Tab 只进一次网格（进来落在选中的那张上），卡和卡之间用方向键挑（120 张卡不该是 120 个 Tab 停靠点）
         _groups = new StackPanel { Spacing = 18, Padding = new Thickness(16), TabFocusNavigation = KeyboardNavigationMode.Once };
-        var scroll = new ScrollViewer
+        _scroll = new ScrollViewer
         {
             Content = _groups,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            // 焦点停得住：刚打开、网格重排以后落在这里，方向键直接挑图，不用先点一下（KeepFocus）
+            IsTabStop = true,
+            UseSystemFocusVisuals = false,
         };
+        AutomationProperties.SetName(_scroll, T("截图历史"));
+        _scroll.ViewChanged += (_, _) => PinHeader();
+        _groups.SizeChanged += (_, _) => PinHeader();
+        _stickyTitle = GroupTitle(string.Empty);
+        _sticky = new Border
+        {
+            Height = StickyHeight,
+            Padding = new Thickness(16, 0, 0, 0),
+            // 右边让出滚动条
+            Margin = new Thickness(0, 0, 16, 0),
+            VerticalAlignment = VerticalAlignment.Top,
+            Background = Theme.Brush("Kitty.PageBackground", Color.FromArgb(255, 243, 243, 243)),
+            Child = _stickyTitle,
+            IsHitTestVisible = false,
+            Visibility = Visibility.Collapsed,
+        };
+        _stickyTitle.VerticalAlignment = VerticalAlignment.Center;
+        // 念组标题的是各组自己的那一个
+        AutomationProperties.SetAccessibilityView(_stickyTitle, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        _empty = new Grid { Margin = new Thickness(16, 0, 16, 0), Visibility = Visibility.Collapsed };
 
         // 图四边让 4（mac .padding(4)，复查 A8 H9）
         _preview = new Image { Stretch = Stretch.Uniform, CanDrag = true, Margin = new Thickness(4) };
@@ -187,8 +222,21 @@ internal sealed partial class ShotHistoryWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             Visibility = Visibility.Collapsed,
         };
+        // 选着几张时：两张叠着的符号，下面 8 写「已选 N 项」（mac many）
+        _previewCount = new TextBlock
+        {
+            FontSize = Theme.Size.Body,
+            FontWeight = FontWeights.Medium,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Visibility = Visibility.Collapsed,
+        };
         var previewFill = new Grid();
-        previewFill.Children.Add(_previewGlyph);
+        previewFill.Children.Add(new StackPanel
+        {
+            Spacing = 8,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = { _previewGlyph, _previewCount },
+        });
         previewFill.Children.Add(_preview);
         // 圆角同卡片 10（复查 A8 H8）
         var previewBox = new Border
@@ -198,15 +246,15 @@ internal sealed partial class ShotHistoryWindow : Window
             Background = Theme.Brush("Kitty.Fill.Control", Color.FromArgb(15, 0, 0, 0)),
             Child = previewFill,
         };
-        // 第一行 12 号（时间 · 尺寸 · 来源，mac caption）；第二行 Meta secondary、没东西写时整行收起（复查 A8 H11 / H12）
+        // 第一行正文（时间 · 尺寸 · 来源）；第二行说明档 secondary、没东西写时整行收起（复查 A8 H11 / H12；字号 PLAN-v50 照 mac 六档）
         _infoTime = new TextBlock
         {
-            FontSize = 12,
+            FontSize = Theme.Size.Body,
             TextWrapping = TextWrapping.Wrap,
         };
         _infoState = new TextBlock
         {
-            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+            FontSize = Theme.Size.Caption,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
         };
@@ -223,9 +271,10 @@ internal sealed partial class ShotHistoryWindow : Window
             Background = Theme.Brush("Kitty.Hairline", Color.FromArgb(20, 0, 0, 0)),
         });
         detail.Children.Add(_actions);
-        var detailPane = new Border
+        _detailPane = new Border
         {
             Width = 280,
+            Visibility = Visibility.Collapsed,
             BorderThickness = new Thickness(1, 0, 0, 0),
             BorderBrush = Theme.Brush("Kitty.Hairline", Color.FromArgb(20, 0, 0, 0)),
             Child = new ScrollViewer { Content = detail, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
@@ -235,7 +284,7 @@ internal sealed partial class ShotHistoryWindow : Window
         // 右边的「清空历史…」是小号按钮（mac DangerButton small）
         _countLine = new TextBlock
         {
-            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+            FontSize = Theme.Size.Caption,
             Foreground = Theme.SecondaryText(),
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -245,7 +294,7 @@ internal sealed partial class ShotHistoryWindow : Window
             Content = T("清空历史…"),
             Foreground = Theme.Brush("Kitty.Danger", Color.FromArgb(255, 196, 43, 28)),
             VerticalAlignment = VerticalAlignment.Center,
-            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+            FontSize = Theme.Size.Caption,
             Padding = new Thickness(8, 1, 8, 2),
             MinHeight = 0,
         };
@@ -267,7 +316,9 @@ internal sealed partial class ShotHistoryWindow : Window
         var gridColumn = new Grid();
         gridColumn.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         gridColumn.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        gridColumn.Children.Add(scroll);
+        gridColumn.Children.Add(_scroll);
+        gridColumn.Children.Add(_sticky);
+        gridColumn.Children.Add(_empty);
         Grid.SetRow(_clearBar, 1);
         gridColumn.Children.Add(_clearBar);
 
@@ -275,8 +326,8 @@ internal sealed partial class ShotHistoryWindow : Window
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         body.Children.Add(gridColumn);
-        Grid.SetColumn(detailPane, 1);
-        body.Children.Add(detailPane);
+        Grid.SetColumn(_detailPane, 1);
+        body.Children.Add(_detailPane);
 
         _root = new Grid
         {
@@ -286,14 +337,35 @@ internal sealed partial class ShotHistoryWindow : Window
         };
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        _root.Children.Add(top);
+        _root.Children.Add(bar);
         Grid.SetRow(body, 1);
         _root.Children.Add(body);
         Content = _root;
+        // 标题那一块是拖得动的那一块（内容放进窗口之后再定）
+        SetTitleBar(drag);
+        _root.Loaded += (_, _) => _scroll.Focus(FocusState.Programmatic);
 
         var hwnd = (Windows.Win32.Foundation.HWND)WinRT.Interop.WindowNative.GetWindowHandle(this);
         var scale = PInvoke.GetDpiForWindow(hwnd) / 96.0;
-        AppWindow.Resize(new Windows.Graphics.SizeInt32((int)Math.Round(960 * scale), (int)Math.Round(620 * scale)));
+        // 位置和大小记着上次的（mac setFrameAutosaveName），没记过、那块屏不在了是 960 × 620、摆在正中
+        if (!RestoreBounds())
+        {
+            AppWindow.Resize(new Windows.Graphics.SizeInt32((int)Math.Round(960 * scale), (int)Math.Round(620 * scale)));
+            var work = Displays.AtCursor().Work;
+            AppWindow.Move(new Windows.Graphics.PointInt32(
+                work.Left + (work.Width - AppWindow.Size.Width) / 2, work.Top + (work.Height - AppWindow.Size.Height) / 2));
+        }
+
+        AppWindow.Changed += (_, args) =>
+        {
+            if ((args.DidPositionChange || args.DidSizeChange) && !_probing && AppWindow.IsVisible &&
+                AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter { State: Microsoft.UI.Windowing.OverlappedPresenterState.Restored })
+            {
+                var (at, size) = (AppWindow.Position, AppWindow.Size);
+                SettingsService.Current.ShotHistoryWindowBounds = new List<int> { at.X, at.Y, size.Width, size.Height };
+                _boundsChanged = true;
+            }
+        };
         // 最小 720 × 420（mac ShotHistoryWindow contentMinSize，PLAN-v42）
         if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter overlapped)
         {
@@ -327,6 +399,11 @@ internal sealed partial class ShotHistoryWindow : Window
             _history.Changed -= OnHistoryChanged;
             _history.ThumbnailChanged -= OnThumbnailChanged;
             _history.TextRead -= OnTextRead;
+            if (_boundsChanged)
+            {
+                SettingsService.Save();
+            }
+
             _groups.Children.Clear();
             _grids.Clear();
             _cards.Clear();
@@ -335,8 +412,112 @@ internal sealed partial class ShotHistoryWindow : Window
             _current = null;
             IdleReclaimer.Schedule();
         };
+        PickFilter(0);
+    }
+
+    /// <summary>挪过、拉过大小，关窗时存一次。</summary>
+    private bool _boundsChanged;
+
+    /// <summary>自检开的那一扇：摆在哪不记。</summary>
+    private bool _probing;
+
+    /// <summary>照上次记的位置和大小摆（标题栏那一条不在任何一块屏上就不用）。</summary>
+    private bool RestoreBounds()
+    {
+        if (SettingsService.Current.ShotHistoryWindowBounds is not [var x, var y, var width, var height] || width <= 0 || height <= 0 ||
+            Microsoft.UI.Windowing.DisplayArea.GetFromRect(
+                new Windows.Graphics.RectInt32(x, y, width, Math.Min(height, 40)), Microsoft.UI.Windowing.DisplayAreaFallback.None) is null)
+        {
+            return false;
+        }
+
+        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(x, y, width, height));
+        return true;
+    }
+
+    /// <summary>
+    /// 标题栏那一行（mac 统一工具栏，同全部便签窗口）：左边窗口标题（拖得动的那一块），正中一排筛选，右边搜索框，再右边给系统的三个钮让位。
+    /// </summary>
+    private (Grid Bar, Grid Drag) BuildTitleBar()
+    {
+        ExtendsContentIntoTitleBar = true;
+        AppWindow.TitleBar.PreferredHeightOption = Microsoft.UI.Windowing.TitleBarHeightOption.Tall;
+        var bar = new Grid { Height = 48, Padding = new Thickness(16, 0, 8, 0), ColumnSpacing = 12 };
+        foreach (var width in new[] { new GridLength(1, GridUnitType.Star), GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
+        {
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+        }
+
+        var drag = new Grid { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+        drag.Children.Add(new TextBlock
+        {
+            Text = T("截图历史"),
+            FontSize = Theme.Size.Body,
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        bar.Children.Add(drag);
+        Grid.SetColumn(_filterHost, 1);
+        bar.Children.Add(_filterHost);
+        // 搜索框：高 28、输入框的底、12 的放大镜 tertiary（同全部便签、翻译历史的搜索框，mac InputBox）
+        var field = new Grid
+        {
+            Height = 28,
+            Padding = new Thickness(8, 0, 8, 0),
+            ColumnSpacing = 6,
+            CornerRadius = Theme.Corner("Kitty.Corner.Control"),
+            Background = Theme.Brush("Kitty.Input", Theme.Argb(11, 0, 0, 0)),
+        };
+        field.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        field.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        field.Children.Add(new FontIcon { Glyph = Glyphs.Search, FontSize = 12, Foreground = Theme.TertiaryText(), VerticalAlignment = VerticalAlignment.Center });
+        Grid.SetColumn(_search, 1);
+        field.Children.Add(_search);
+        // 靠右、最宽 240，窗口窄了跟着让（前一列只管占地方）
+        var right = new Grid();
+        right.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        right.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1000, GridUnitType.Star), MaxWidth = 240 });
+        Grid.SetColumn(field, 1);
+        right.Children.Add(field);
+        Grid.SetColumn(right, 2);
+        bar.Children.Add(right);
+        var caption = new Border();
+        Grid.SetColumn(caption, 3);
+        bar.Children.Add(caption);
+        // 系统三个钮占多宽（物理像素）换成 DIP 让出来；窗口挪到另一块屏、改了缩放时重算
+        bar.SizeChanged += (_, _) =>
+        {
+            if (bar.XamlRoot is { } root)
+            {
+                caption.Width = AppWindow.TitleBar.RightInset / root.RasterizationScale;
+            }
+        };
+        return (bar, drag);
+    }
+
+    /// <summary>换筛选（Ctrl+1–4）：那排分段照选的重画一份。点分段换的焦点回到网格上，方向键接着挑图。</summary>
+    private void PickFilter(int filter)
+    {
+        _filter = filter;
+        _filterHost.Child = SettingsUi.Segmented(
+            new[]
+            {
+                T("全部"), L10n.Id("shot.history.shots", "截图"), L10n.Id("shot.history.scrolls", "长截图"), L10n.Id("shot.history.recordings", "录制"),
+            },
+            filter,
+            next =>
+            {
+                _filter = next;
+                Rebuild(resetPaging: true);
+                _scroll.Focus(FocusState.Programmatic);
+            },
+            T("筛选"));
         Rebuild(resetPaging: true);
     }
+
+    /// <summary>截图功能关掉时收起（mac applyFeatures）。</summary>
+    public static void CloseIfOpen() => _current?.Close();
 
     /// <summary>打开（已经开着就拿到前面来）。</summary>
     public static void ShowWindow()
@@ -390,7 +571,7 @@ internal sealed partial class ShotHistoryWindow : Window
         }
 
         _current?.Close();
-        _current = new ShotHistoryWindow(history);
+        _current = new ShotHistoryWindow(history) { _probing = true };
         _current.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(8, 8, 1000, 640));
         _current.AppWindow.Show(activateWindow: false);
         return _current;
@@ -445,9 +626,8 @@ internal sealed partial class ShotHistoryWindow : Window
 
     private IEnumerable<ShotItem> Filtered()
     {
-        var filter = _filter.Items.IndexOf(_filter.SelectedItem);
         var query = _search.Text.Trim();
-        return _history.Items.Where(item => Listed(item, filter, query));
+        return _history.Items.Where(item => Listed(item, _filter, query));
     }
 
     /// <summary>
@@ -489,7 +669,11 @@ internal sealed partial class ShotHistoryWindow : Window
             _shown = PageSize;
         }
 
+        KeepFocus(_groups);
         _groups.Children.Clear();
+        _headers.Clear();
+        _empty.Children.Clear();
+        _empty.Visibility = Visibility.Collapsed;
         _grids.Clear();
         _cards.Clear();
         _marks.Clear();
@@ -500,7 +684,9 @@ internal sealed partial class ShotHistoryWindow : Window
         var items = Filtered().ToList();
         if (items.Count == 0)
         {
-            _groups.Children.Add(EmptyStateNow());
+            _empty.Children.Add(EmptyStateNow());
+            _empty.Visibility = Visibility.Visible;
+            PinHeader();
             Apply(Array.Empty<string>(), null, null);
             return;
         }
@@ -508,14 +694,9 @@ internal sealed partial class ShotHistoryWindow : Window
         var today = DateTime.Now;
         foreach (var group in items.Take(_shown).GroupBy(item => LocalTime(item.CreatedAt).Date))
         {
-            _groups.Children.Add(new TextBlock
-            {
-                Text = ShotHistoryRules.DayTitle(group.Key, today),
-                FontSize = 11,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = Theme.TertiaryText(),
-                Margin = new Thickness(10, 0, 0, 0),
-            });
+            var header = GroupTitle(ShotHistoryRules.DayTitle(group.Key, today));
+            _headers.Add(header);
+            _groups.Children.Add(header);
             // 卡片自己排（ShotGridPanel，复查 C8：只有命中图里的字的那张高）；点卡、选中自己管。
             var grid = new ShotGridPanel { ItemWidth = CardWidth };
             var count = 0;
@@ -549,12 +730,12 @@ internal sealed partial class ShotHistoryWindow : Window
             _groups.Children.Add(more);
         }
 
-        // 删掉的、筛掉的不留在选中里；一张都不剩就选第一张。
+        // 删掉的、筛掉的不留在选中里；一张都不剩就是没选中（右边那一栏收起，mac 不替人选）。
         var listed = _listed.Select(item => item.Id).ToHashSet();
         var kept = _picked.Where(listed.Contains).ToList();
         if (kept.Count == 0)
         {
-            Apply(new[] { _listed[0].Id }, _listed[0].Id, _listed[0].Id);
+            Apply(Array.Empty<string>(), null, null);
         }
         else
         {
@@ -563,9 +744,71 @@ internal sealed partial class ShotHistoryWindow : Window
         }
     }
 
+    /// <summary>这一块马上要拆掉重画：拿着焦点的在它里面就先挪到网格的滚动区上，不然焦点落到标题栏的筛选上，方向键、Delete 就不灵了。</summary>
+    private void KeepFocus(Panel panel)
+    {
+        if (_root.XamlRoot is not { } root)
+        {
+            return;
+        }
+
+        for (var node = FocusManager.GetFocusedElement(root) as DependencyObject; node is not null; node = VisualTreeHelper.GetParent(node))
+        {
+            if (ReferenceEquals(node, panel))
+            {
+                _scroll.Focus(FocusState.Programmatic);
+                return;
+            }
+        }
+    }
+
+    /// <summary>组标题：说明档半粗 tertiary、左边缩 10（mac）。</summary>
+    private static TextBlock GroupTitle(string text) => new()
+    {
+        Text = text,
+        FontSize = Theme.Size.Caption,
+        FontWeight = FontWeights.SemiBold,
+        Foreground = Theme.TertiaryText(),
+        Margin = new Thickness(10, 0, 0, 0),
+    };
+
+    private const double StickyHeight = 28;
+
+    /// <summary>吸顶（mac LazyVStack pinnedViews）：写现在滚到的那一组，它自己的标题还露着时不出；下一组的标题顶上来时把它推走。</summary>
+    private void PinHeader()
+    {
+        TextBlock? current = null;
+        TextBlock? next = null;
+        foreach (var header in _headers)
+        {
+            if (TopOf(header) >= 0)
+            {
+                next = header;
+                break;
+            }
+
+            current = header;
+        }
+
+        _sticky.Visibility = current is null ? Visibility.Collapsed : Visibility.Visible;
+        if (current is null)
+        {
+            return;
+        }
+
+        _stickyTitle.Text = current.Text;
+        _sticky.Translation = new System.Numerics.Vector3(0, (float)Math.Min(0, next is null ? 0 : TopOf(next) - StickyHeight), 0);
+
+        // 标题离滚动区顶边多远；还没排过版的不算滚过去了
+        double TopOf(TextBlock header) => header.ActualHeight <= 0
+            ? double.MaxValue
+            : header.TransformToVisual(_scroll).TransformPoint(new Windows.Foundation.Point(0, 0)).Y - 6;
+    }
+
     /// <summary>
-    /// 网格里一条都没有时（照 mac ShotHistoryView.emptyState，复查 A22）：在搜 → 搜不到；历史关着（截图功能或「保留截图历史」）→
-    /// 已关闭 + 去设置的入口；别的（筛选到空、没在打字也算）→ 还没有截图，保留几天照设置说。离网格顶 80。
+    /// 网格里一条都没有时（照 mac ShotHistoryView.emptyState，复查 A22、PLAN-v50）：在搜 → 搜不到；历史关着（截图功能或「保留截图历史」）→
+    /// 已关闭 + 去设置的入口；只是这一类没有、历史里有别的 → 没有匹配的（猫不出来）；真的一条都没有 → 还没有截图，保留几天照设置说，
+    /// 猫趴在窗口底边（底下那一行「共 N 条」这时也收着）。
     /// </summary>
     private FrameworkElement EmptyStateNow()
     {
@@ -585,21 +828,24 @@ internal sealed partial class ShotHistoryWindow : Window
             // 说明那句最宽 360（mac frame(maxWidth: 360)），加上 EmptyState 自己左右各 24
             empty.MaxWidth = 408;
         }
+        else if (_filter != 0 && _history.Items.Count > 0)
+        {
+            empty = EmptyState.Create(Glyphs.Filter, T("没有匹配的截图"), string.Empty);
+        }
         else
         {
-            empty = EmptyState.Create(Glyphs.History, T("还没有截图"), days > 0
+            return EmptyState.WithCat(T("还没有截图"), days > 0
                 ? T("截图、长截图和录屏录音都会留在这里，保留 {0} 天", days)
                 : T("截图、长截图和录屏录音都会留在这里，一直留着"));
         }
 
-        empty.Margin = new Thickness(0, 80, 0, 0);
         return empty;
     }
 
     /// <summary>
     /// 一张卡（照 mac ShotHistoryView.ShotCard，PLAN-v42 样式对齐）：168 × 112 的圆角 10 底（quaternary 0.4 ≈ Kitty.Fill.Control），
-    /// 缩略图按比例放进去、四边让 2、圆角 8；不是截图的左下角一枚黑 0.55 底白字 10 号半粗的胶囊角标；选中是 2 宽的强调色描边（不加底）。
-    /// 卡片下面 6 一行时间（11 号次要色）；搜的词命中了图里的字时再一行摘录，命中的词标黄底（PLAN-v42 R216；只有这张高，复查 C8）。
+    /// 缩略图按比例放进去、四边让 2、圆角 8；不是截图的左下角一枚黑 0.55 底白字说明档半粗的胶囊角标；选中是 2 宽的强调色描边（不加底）。
+    /// 卡片下面 6 一行时间（说明档次要色）；搜的词命中了图里的字时再一行摘录，命中的词标黄底（PLAN-v42 R216；只有这张高，复查 C8）。
     /// 外面一层 ContentControl 拿焦点（方向键挑到它、读屏跟着念），名字是「种类，时间 · 尺寸 · 来源[，摘录]」（mac accessibilityLabel，
     /// 复查 C14），选中时状态是「已选中」。没有悬停底、按下缩小、焦点框（mac 没有；选中描边就是指示，复查 A8 H7）。
     /// </summary>
@@ -645,11 +891,11 @@ internal sealed partial class ShotHistoryWindow : Window
 
         if (item.Kind != ShotKind.Shot)
         {
-            // 不是截图的左下角一枚胶囊角标（长截图 / 录屏 / 录音 / GIF），mac 黑 0.55、10 号半粗
+            // 不是截图的左下角一枚胶囊角标（长截图 / 录屏 / 录音 / GIF），mac 黑 0.55、说明档半粗
             card.Children.Add(new Border
             {
                 Background = new SolidColorBrush(Color.FromArgb(140, 0, 0, 0)),
-                CornerRadius = new CornerRadius(9),
+                CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(6, 2, 6, 2),
                 Margin = new Thickness(6),
                 HorizontalAlignment = HorizontalAlignment.Left,
@@ -657,7 +903,7 @@ internal sealed partial class ShotHistoryWindow : Window
                 Child = new TextBlock
                 {
                     Text = ShotHistoryRules.Title(item.Kind),
-                    FontSize = 10,
+                    FontSize = Theme.Size.Caption,
                     FontWeight = FontWeights.SemiBold,
                     Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
                 },
@@ -681,7 +927,7 @@ internal sealed partial class ShotHistoryWindow : Window
         stack.Children.Add(new TextBlock
         {
             Text = LocalTime(item.CreatedAt).ToString("t", L10n.Culture),
-            FontSize = 11,
+            FontSize = Theme.Size.Caption,
             Foreground = Theme.SecondaryText(),
             HorizontalAlignment = HorizontalAlignment.Center,
         });
@@ -726,7 +972,7 @@ internal sealed partial class ShotHistoryWindow : Window
             var line = new TextBlock
             {
                 Text = excerpt,
-                FontSize = 11,
+                FontSize = Theme.Size.Caption,
                 Margin = new Thickness(0, -3, 0, 0),
                 Foreground = Theme.SecondaryText(),
                 TextTrimming = TextTrimming.CharacterEllipsis,
@@ -807,14 +1053,25 @@ internal sealed partial class ShotHistoryWindow : Window
 
     private List<string> Ids() => _listed.Select(item => item.Id).ToList();
 
-    /// <summary>换选中：描边跟着换，右边换成单条的详情或「已选 N 项」。</summary>
+    /// <summary>换选中：描边跟着换，右边换成单条的详情或「已选 N 项」，没选中就收起；刚点到、挪到的那张滚进视野（已经看得见的不动，mac）。</summary>
     private void Apply(IEnumerable<string> picked, string? anchor, string? cursor)
     {
         var next = picked.ToList();
+        var moved = cursor is not null && cursor != _cursor;
         _picked.Clear();
         _picked.UnionWith(next);
         _anchor = anchor;
         _cursor = cursor;
+        _detailPane.Visibility = next.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (moved && _cards.TryGetValue(cursor!, out var target))
+        {
+            // 上面多留吸顶标题那么高，不然滚上来的那张压在它底下
+            target.StartBringIntoView(new BringIntoViewOptions
+            {
+                TargetRect = new Windows.Foundation.Rect(0, -StickyHeight, CardWidth, target.ActualHeight + StickyHeight),
+            });
+        }
+
         foreach (var (id, mark) in _marks)
         {
             var isPicked = _picked.Contains(id);
@@ -845,7 +1102,10 @@ internal sealed partial class ShotHistoryWindow : Window
     /// <summary>右边：大预览、两行信息、这一条能做的操作。</summary>
     private void Select(ShotItem? item)
     {
+        KeepFocus(_actions);
         _actions.Children.Clear();
+        _previewCount.Visibility = Visibility.Collapsed;
+        _infoTime.Visibility = Visibility.Visible;
         if (item is null)
         {
             _preview.Source = null;
@@ -882,13 +1142,17 @@ internal sealed partial class ShotHistoryWindow : Window
         }
     }
 
-    /// <summary>选着两张以上：「已选 N 项」、各几个一共多大，底下是能一起做的四件（同 mac many）。</summary>
+    /// <summary>选着两张以上：预览那块里两张叠着的符号和「已选 N 项」，下面各几个一共多大、能一起做的四件（同 mac many）。</summary>
     private void SelectMany(List<ShotItem> items)
     {
+        KeepFocus(_actions);
         _actions.Children.Clear();
         _preview.Source = null;
-        _previewGlyph.Visibility = Visibility.Collapsed;
-        _infoTime.Text = T("已选 {0} 项", items.Count);
+        _previewGlyph.Glyph = Glyphs.Copy;
+        _previewGlyph.Visibility = Visibility.Visible;
+        _previewCount.Text = T("已选 {0} 项", items.Count);
+        _previewCount.Visibility = Visibility.Visible;
+        _infoTime.Visibility = Visibility.Collapsed;
         _infoState.Text = ShotHistoryRules.Summary(items.Select(item => (item.Kind, SizeOf(item))).ToList());
         _infoState.Visibility = Visibility.Visible;
         // 右边那列不带条数（同单条的叫法；条数只在右键菜单里写，复查 A8 H23）
@@ -928,6 +1192,8 @@ internal sealed partial class ShotHistoryWindow : Window
             BorderThickness = new Thickness(0),
             Padding = new Thickness(0),
             MinHeight = 0,
+            // 点了不拿走焦点：方向键接着挑图（mac 的按钮也不拿）
+            AllowFocusOnInteraction = false,
             IsEnabled = action.Enabled,
             Content = ActionContent(action.Glyph, action.Title, action.Key, action.Enabled, action.Danger),
         };
@@ -1034,10 +1300,10 @@ internal sealed partial class ShotHistoryWindow : Window
         {
             (Glyphs.Edit, T("改标注"), "Enter", () => Open(item), true, false),
             (Glyphs.Copy, T("拷贝"), "Ctrl+C", () => _ = CopyAsync(item), true, false),
-            (Glyphs.Save, T("存储"), "Ctrl+S", () => _ = SaveAsync(item, saveAs: false), true, false),
+            (Glyphs.Save, ScreenshotOutput.SaveTitle, "Ctrl+S", () => _ = SaveAsync(item, saveAs: false), true, false),
             (Glyphs.SaveAs, T("另存为…"), "Ctrl+Shift+S", () => _ = SaveAsync(item, saveAs: true), true, false),
             (Glyphs.Share, T("共享…"), null, () => _ = ShareAsync(item), true, false),
-            (Glyphs.Pin, T("钉到屏幕"), "Ctrl+P", () => Pin(item), true, false),
+            (Glyphs.Pin, T("钉到屏幕"), "P", () => Pin(item), true, false),
             (Glyphs.Ocr, T("识字并拷贝"), "Ctrl+O", () => _ = RecognizeAsync(item), true, false),
             reveal,
             delete,
@@ -1057,7 +1323,7 @@ internal sealed partial class ShotHistoryWindow : Window
         return new()
         {
             (Glyphs.Copy, menu ? T("拷贝 {0} 项", count) : T("拷贝"), "Ctrl+C", () => _ = CopyManyAsync(items), true, false),
-            (Glyphs.Save, menu ? T("存储 {0} 项到「{1}」", count, ShellIcons.DisplayName(ScreenshotOutput.SaveFolder)) : T("存储"),
+            (Glyphs.Save, menu ? T("存储 {0} 项到「{1}」", count, ScreenshotOutput.SaveFolderName) : ScreenshotOutput.SaveTitle,
                 "Ctrl+S", () => _ = SaveManyAsync(items), items.Any(item => !ShotHistoryRules.IsRecording(item.Kind)), false),
             (Glyphs.Folder, T("在资源管理器中显示"), "Ctrl+Shift+R", () => RevealMany(items), true, false),
             (Glyphs.Delete, menu ? T("删除 {0} 项", count) : T("删除"), "Delete", () => _ = ForgetManyAsync(items), true, true),
@@ -1076,7 +1342,7 @@ internal sealed partial class ShotHistoryWindow : Window
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var icon = new FontIcon { Glyph = glyph, FontSize = 13 };
-        var text = new TextBlock { Text = title, FontSize = Theme.FontSize("Kitty.FontSize.Body") };
+        var text = new TextBlock { Text = title, FontSize = Theme.Size.Body, TextTrimming = TextTrimming.CharacterEllipsis };
         if (foreground is not null)
         {
             icon.Foreground = foreground;
@@ -1091,7 +1357,7 @@ internal sealed partial class ShotHistoryWindow : Window
             var cap = new TextBlock
             {
                 Text = key,
-                FontSize = Theme.FontSize("Kitty.FontSize.Body"),
+                FontSize = Theme.Size.Body,
                 Foreground = Theme.TertiaryText(),
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(2, 0, 0, 0),
@@ -1103,9 +1369,11 @@ internal sealed partial class ShotHistoryWindow : Window
         return row;
     }
 
-    /// <summary>双击：截图的改标注（截图遮罩里接着改，改完回写这一条）；录制的用默认程序打开。</summary>
-    /// <summary>历史里的录屏转 GIF / 压缩（同角落卡、托盘那两项；进度和结果在轻提示里）。</summary>
-    internal static void ConvertRecording(ShotItem item, bool gif)
+    /// <summary>
+    /// 历史里的录屏转 GIF / 压缩（同角落卡、托盘那两项；进度和结果在轻提示里）。onLine：从晾衣绳上点的，做好的那份也挂上绳子；
+    /// 历史窗口里点的只进历史（mac fc2d046f）。
+    /// </summary>
+    internal static void ConvertRecording(ShotItem item, bool gif, bool onLine = false)
     {
         if (!ShotHistory.FileExists(item) || item.FilePath is not { } file)
         {
@@ -1113,11 +1381,11 @@ internal sealed partial class ShotHistoryWindow : Window
             return;
         }
 
-        _ = gif ? GifService.ConvertAsync(file) : CompressionService.CompressAsync(file);
+        _ = gif ? GifService.ConvertAsync(file, showCard: onLine) : CompressionService.CompressAsync(file, showCard: onLine);
     }
 
-    /// <summary>历史里的录屏「修剪…」（同角落卡、晾衣绳）：开修剪窗口，选好了另存「… 修剪版」。</summary>
-    internal static void TrimRecording(ShotItem item)
+    /// <summary>历史里的录屏「修剪…」（同角落卡、晾衣绳）：开修剪窗口，选好了另存「… 修剪版」。onLine 同 ConvertRecording。</summary>
+    internal static void TrimRecording(ShotItem item, bool onLine = false)
     {
         if (!ShotHistory.FileExists(item) || item.FilePath is not { } file)
         {
@@ -1125,9 +1393,10 @@ internal sealed partial class ShotHistoryWindow : Window
             return;
         }
 
-        _ = VideoTrimWindow.ShowAsync(file);
+        _ = VideoTrimWindow.ShowAsync(file, showCard: onLine);
     }
 
+    /// <summary>双击：截图的改标注（开标注窗口，改完回写这一条）；录制的用默认程序打开。</summary>
     internal static void Open(ShotItem item)
     {
         if (!ShotHistoryRules.IsRecording(item.Kind))
@@ -1179,7 +1448,8 @@ internal sealed partial class ShotHistoryWindow : Window
         // 同框选后的拷贝（PLAN-v15）：设置里选了 PNG 文件时拷的是拖出去的那一份（存过的就是存的那个文件），只在那时才做它。
         var file = SettingsService.Current.ScreenshotCopyAs == "file" ? await DragFileAsync(item) : null;
         await ScreenshotOutput.CopyPngAsync(
-            png, item.PixelWidth, item.PixelHeight, source: T("截图历史"), existingFile: file, scale: item.Scale);
+            png, item.PixelWidth, item.PixelHeight, source: T("截图历史"), existingFile: file, scale: item.Scale,
+            preview: ScreenshotOutput.NoticeImage(ShotHistory.ThumbnailPath(item.Id)));
     }
 
     internal static void CopyFile(ShotItem item)
@@ -1193,7 +1463,8 @@ internal sealed partial class ShotHistoryWindow : Window
         if (ClipboardWriter.WriteFiles(new[] { path }))
         {
             ClipboardService.Instance?.MarkOwnWrite();
-            NoticeHost.Show(T("已复制{0}", ShotHistoryRules.Title(item.Kind)), Path.GetFileName(path), NoticeTone.Normal);
+            NoticeHost.ShowWithImage(T("已复制{0}", ShotHistoryRules.Title(item.Kind)), Path.GetFileName(path), NoticeTone.Normal,
+                ScreenshotOutput.NoticeImage(ShotHistory.ThumbnailPath(item.Id)));
         }
         else
         {
@@ -1262,10 +1533,7 @@ internal sealed partial class ShotHistoryWindow : Window
         NoticeHost.Show(T("已清空截图历史"), string.Empty, NoticeTone.Normal);
     }
 
-    /// <summary>
-    /// 钉回当初框的那一块；没有位置的（长截图）、当初那块屏已经不在了的，钉在鼠标所在屏中间，超过八成等比缩小
-    /// （第四轮体检 E3：以前那块屏拔掉后钉到看不见的地方）。
-    /// </summary>
+    /// <summary>钉回当初框的那一块；没记位置、那块屏已经不在了的钉在鼠标那块屏正中（PinHost.Restore）。</summary>
     internal static void Pin(ShotItem item)
     {
         if (Output(item) is not { } png)
@@ -1273,23 +1541,8 @@ internal sealed partial class ShotHistoryWindow : Window
             return;
         }
 
-        var bounds = item.Frame is { } frame &&
-                     Displays.IsOnScreen((frame.Left + frame.Right) / 2, (frame.Top + frame.Bottom) / 2)
-            ? frame
-            : Centered(item.PixelWidth, item.PixelHeight);
-        PinHost.Show(png, bounds);
+        PinHost.Restore(png, item.Frame, item.Scale);
         ShotHistory.Instance?.MarkPinned(item.Id);
-    }
-
-    internal static PixelBounds Centered(int width, int height)
-    {
-        var work = Displays.AtCursor().Work;
-        var ratio = Math.Min(1, Math.Min(work.Width * 0.8 / Math.Max(1, width), work.Height * 0.8 / Math.Max(1, height)));
-        var w = Math.Max(1, (int)(width * ratio));
-        var h = Math.Max(1, (int)(height * ratio));
-        var left = work.Left + (work.Width - w) / 2;
-        var top = work.Top + (work.Height - h) / 2;
-        return new PixelBounds(left, top, left + w, top + h);
     }
 
     private static async Task RecognizeAsync(ShotItem item)
@@ -1378,11 +1631,11 @@ internal sealed partial class ShotHistoryWindow : Window
         var control = IsDown(Windows.System.VirtualKey.Control);
         var shift = IsDown(Windows.System.VirtualKey.Shift);
         // 在搜索框里打字、焦点在按钮 / 筛选上时，方向键、Enter、Delete、Ctrl+C / A 让给它们。
-        var busy = e.OriginalSource is TextBox or ButtonBase or SelectorBarItem;
+        var busy = e.OriginalSource is TextBox or ButtonBase;
         var key = e.Key;
         if (control && key is >= Windows.System.VirtualKey.Number1 and <= Windows.System.VirtualKey.Number4)
         {
-            _filter.SelectedItem = _filter.Items[key - Windows.System.VirtualKey.Number1];
+            PickFilter(key - Windows.System.VirtualKey.Number1);
         }
         else if (control && key == Windows.System.VirtualKey.F)
         {
@@ -1392,10 +1645,6 @@ internal sealed partial class ShotHistoryWindow : Window
         else if (control && key == Windows.System.VirtualKey.S)
         {
             SaveSelection(saveAs: shift);
-        }
-        else if (control && !shift && key == Windows.System.VirtualKey.P)
-        {
-            WithSingleImage(Pin);
         }
         else if (control && !shift && key == Windows.System.VirtualKey.O)
         {
@@ -1407,7 +1656,25 @@ internal sealed partial class ShotHistoryWindow : Window
         }
         else if (busy)
         {
-            return;
+            // 搜索框里 Esc 先清掉搜的字，再按回到网格
+            if (key != Windows.System.VirtualKey.Escape || !ReferenceEquals(e.OriginalSource, _search))
+            {
+                return;
+            }
+
+            if (_search.Text.Length > 0)
+            {
+                _search.Text = string.Empty;
+            }
+            else
+            {
+                _scroll.Focus(FocusState.Programmatic);
+            }
+        }
+        else if (!control && !shift && key == Windows.System.VirtualKey.P)
+        {
+            // 钉图是单键（同截图时的钉图，mac T；Ctrl+P 是各处留给打印的）
+            WithSingleImage(Pin);
         }
         else if (control && key == Windows.System.VirtualKey.A)
         {
@@ -1459,6 +1726,12 @@ internal sealed partial class ShotHistoryWindow : Window
         }
 
         var target = ids[next];
+        // 先给焦点再换选中：拿到焦点时系统自己也会滚一下，后说的那次（Apply 里给吸顶的标题留了地方）算数
+        if (_cards.TryGetValue(target, out var cell))
+        {
+            cell.Focus(FocusState.Keyboard);
+        }
+
         if (shift)
         {
             var anchor = _anchor is { } from && ids.IndexOf(from) is var index and >= 0 ? index : Math.Max(current, 0);
@@ -1467,12 +1740,6 @@ internal sealed partial class ShotHistoryWindow : Window
         else
         {
             Apply(new[] { target }, target, target);
-        }
-
-        if (_cards.TryGetValue(target, out var cell))
-        {
-            cell.StartBringIntoView();
-            cell.Focus(FocusState.Keyboard);
         }
     }
 

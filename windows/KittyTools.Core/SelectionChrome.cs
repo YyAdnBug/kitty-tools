@@ -89,8 +89,8 @@ public static class SelectionChrome
 
     /// <summary>
     /// 样式托盘横着夹在哪（PLAN-v29 S2，mac placeBars 的 lane）：栏在选区旁边（栏的底边落在选区上下之间、整条在选区左边或右边）
-    /// 就夹在那一侧、离选区和屏幕边各 10，不伸进选区；那一侧放不下托盘、或栏不在旁边给 null（照旧夹在屏内）。
-    /// ponytail: mac 栏进了选区底部时托盘也夹在选区里，Windows 原来就夹在屏内，没跟。
+    /// 就夹在那一侧、离选区和屏幕边各 10，不伸进选区；栏在选区里就夹在选区里、离左右两边 8，不压能拖的边（PLAN-v50）；
+    /// 那一块放不下托盘、或栏在选区外面的上下给 null（夹在屏内）。
     /// </summary>
     public static (double Min, double Max)? TrayLane(RectD bar, RectD selection, double trayWidth, double screenWidth)
     {
@@ -99,74 +99,152 @@ public static class SelectionChrome
             return null;
         }
 
-        (double Min, double Max) lane;
-        if (bar.Right <= selection.X)
-        {
-            lane = (ToolbarGap, selection.X - ToolbarGap);
-        }
-        else if (bar.X >= selection.Right)
-        {
-            lane = (selection.Right + ToolbarGap, screenWidth - ToolbarGap);
-        }
-        else
-        {
-            return null;
-        }
-
+        var lane = bar.Right <= selection.X
+            ? (Min: ToolbarGap, Max: selection.X - ToolbarGap)
+            : bar.X >= selection.Right
+                ? (Min: selection.Right + ToolbarGap, Max: screenWidth - ToolbarGap)
+                : (Min: selection.X + 8, Max: selection.Right - 8);
         return lane.Max - lane.Min >= trayWidth ? lane : null;
     }
 
     /// <summary>
-    /// 尺寸胶囊（mac-whisker §6，PLAN-v18 S5 / mac d5f7c388）：先放选区外面——左上角外 8 → 右侧外 8 → 左侧外 8（和上边对齐，比胶囊矮的选区
-    /// 竖直居中）→ 左下角外 8；外面都放不下或压到 avoid（工具栏、顶部提示）才放进选区（离左、上各 8，选区四周都留得出 8 才放）；
-    /// 再不行放进选区、只读（Interactive = false：不挡拖边和平移）。以前进选区排在左右两侧前面，上面被占着时它挡住要截的字。
+    /// 标注一张现成的图（长图标注窗口）：图摆在哪（PLAN-v50，mac AnnotateOverlay.imageBox）。visible 是这块屏去掉任务栏，width、height 是图
+    /// 原大（DIP）。最宽占 0.84、最高占 0.78，不放大；太小的图框也有 240 × 160（工具栏不会比它窄一大截）；居中往上 28，让出下面的工具栏。
+    /// 很长的图只按宽适配、在框里滚（mac 按高缩，长截图会缩成 240 宽的一条，字看不清）。
+    /// </summary>
+    public static RectD ImageBox(double width, double height, RectD visible)
+    {
+        var (roomWidth, roomHeight) = (visible.Width * 0.84, visible.Height * 0.78);
+        if (width <= 0 || height <= 0)
+        {
+            return new RectD(visible.X, visible.Y, roomWidth, roomHeight);
+        }
+
+        var byWidth = Math.Min(roomWidth / width, 1);
+        var byHeight = roomHeight / height;
+        var ratio = byHeight < byWidth / 2 ? byWidth : Math.Min(byWidth, byHeight);
+        var boxWidth = Math.Max(Math.Round(width * ratio), 240);
+        var boxHeight = Math.Max(Math.Min(Math.Round(height * ratio), Math.Round(roomHeight)), 160);
+        return new RectD(
+            Math.Round(visible.MidX - boxWidth / 2), Math.Round(visible.MidY - boxHeight / 2 - 28), boxWidth, boxHeight);
+    }
+
+    /// <summary>
+    /// 截图里的 HUD 弹出菜单放哪（PLAN-v50，mac HUDMenu.present）：锚点（按钮）下方 6、和它左边对齐，下面离屏幕底不到 6 就翻到上方 6，
+    /// 横着夹在屏内 6。Below 说从哪条边长出来。
+    /// </summary>
+    public static (double X, double Y, bool Below) Menu(RectD anchor, double width, double height, double screenWidth, double screenHeight)
+    {
+        var below = anchor.Bottom + 6 + height <= screenHeight - 6;
+        return (Math.Max(6, Math.Min(anchor.X, screenWidth - width - 6)), below ? anchor.Bottom + 6 : anchor.Y - 6 - height, below);
+    }
+
+    /// <summary>
+    /// 改截图时的键的那枚小胶囊放哪（PLAN-v50，mac showRebindTip）：横着对准那颗钮、夹在屏内 8；工具栏在选区中线下面就挂在它下面 8，不然
+    /// 挂在上面，那一侧离屏幕边不到 8 换另一侧。样式托盘露着（tray）时连它一起让开——mac 的会被托盘盖住。
+    /// </summary>
+    public static (double X, double Y) KeyTip(
+        RectD button, RectD bar, RectD? tray, double selectionMidY, double width, double height, double screenWidth, double screenHeight)
+    {
+        var under = Math.Max(bar.Bottom, tray?.Bottom ?? bar.Bottom) + 8;
+        var over = Math.Min(bar.Y, tray?.Y ?? bar.Y) - 8 - height;
+        var y = bar.MidY > selectionMidY
+            ? under + height <= screenHeight - 8 ? under : over
+            : over >= 8 ? over : under;
+        return (Math.Round(Math.Clamp(button.MidX - width / 2, 8, Math.Max(8, screenWidth - 8 - width))), Math.Round(y));
+    }
+
+    /// <summary>
+    /// 尺寸胶囊放哪（PLAN-v50，mac b40d8215 sizeFieldOrigin）：一律贴着选区左边那条线——左上角外 8 → 左下角外 8 → 选区里离左、上各 8
+    /// （选区四周都留得出 8 才放：不盖角手柄和能拖的边）→ 左侧外 8 → 右侧外 8（又高又窄、里面也放不下时才去：和上边对齐，比胶囊矮的
+    /// 选区竖直居中，夹在屏内）。用户「先下面再里面」：原来上面放不下就先去右侧，看着像乱跑。
+    /// 挂着译文卡片时（sidesFirst）两侧排在选区里前面：上面被卡片占着时它进了选区、挡住译文。出屏、左右各放宽 6 以后挡到 avoid（工具栏、
+    /// 样式托盘、译文卡片、顶部提示）的不要；都不行放进选区、只读（Interactive = false：不挡拖边和平移）。
     /// </summary>
     public static (double X, double Y, bool Interactive) SizeCapsule(
-        RectD selection, double width, double height, double screenWidth, double screenHeight, IReadOnlyList<RectD> avoid)
+        RectD selection, double width, double height, double screenWidth, double screenHeight, IReadOnlyList<RectD> avoid,
+        bool sidesFirst = false)
     {
-        bool Fits(double x, double y)
+        var left = Math.Max(0, Math.Min(selection.X, screenWidth - width));
+        var side = Math.Max(0, Math.Min(Math.Min(selection.Y, selection.MidY - height / 2), screenHeight - height));
+        var sides = new[] { (selection.X - SizeGap - width, side), (selection.Right + SizeGap, side) };
+        var inside = selection.Width >= width + SizeGap * 2 && selection.Height >= height + SizeGap * 2
+            ? new[] { (selection.X + SizeGap, selection.Y + SizeGap) }
+            : Array.Empty<(double, double)>();
+        var candidates = new List<(double X, double Y)>
         {
-            if (x < 0 || y < 0 || x + width > screenWidth || y + height > screenHeight)
+            (left, selection.Y - SizeGap - height),
+            (left, selection.Bottom + SizeGap),
+        };
+        candidates.AddRange(sidesFirst ? sides : inside);
+        candidates.AddRange(sidesFirst ? inside : sides);
+        foreach (var candidate in candidates)
+        {
+            var (x, y) = (Math.Round(candidate.X), Math.Round(candidate.Y));
+            var padded = new RectD(x - 6, y, width + 12, height);
+            if (x >= 0 && y >= 0 && x + width <= screenWidth && y + height <= screenHeight && !avoid.Any(other => Overlaps(padded, other)))
             {
-                return false;
+                return (x, y, true);
             }
-
-            var box = new RectD(x, y, width, height);
-            return !avoid.Any(other => Overlaps(box, other));
-        }
-
-        var aboveY = selection.Y - SizeGap - height;
-        var left = Math.Min(selection.X, Math.Max(0, screenWidth - width));
-        if (Fits(left, aboveY))
-        {
-            return (Math.Round(left), Math.Round(aboveY), true);
-        }
-
-        var sideY = selection.Height < height ? selection.MidY - height / 2 : selection.Y;
-        if (Fits(selection.Right + SizeGap, sideY))
-        {
-            return (Math.Round(selection.Right + SizeGap), Math.Round(sideY), true);
-        }
-
-        if (Fits(selection.X - SizeGap - width, sideY))
-        {
-            return (Math.Round(selection.X - SizeGap - width), Math.Round(sideY), true);
-        }
-
-        var belowY = selection.Bottom + SizeGap;
-        if (Fits(left, belowY))
-        {
-            return (Math.Round(left), Math.Round(belowY), true);
-        }
-
-        if (selection.Width >= width + SizeGap * 2 && selection.Height >= height + SizeGap * 2 &&
-            Fits(selection.X + SizeGap, selection.Y + SizeGap))
-        {
-            return (Math.Round(selection.X + SizeGap), Math.Round(selection.Y + SizeGap), true);
         }
 
         return (Math.Round(Math.Clamp(selection.X + SizeGap, 0, Math.Max(0, screenWidth - width))),
             Math.Round(Math.Clamp(selection.Y + SizeGap, 0, Math.Max(0, screenHeight - height))), false);
+    }
+
+    /// <summary>
+    /// 遮罩压多暗（黑的不透明度，mac shadeAlpha）：待选整屏 0.18，有洞（选区、悬停的窗口）时洞外 0.45；框选时保持屏幕原色时不压。
+    /// </summary>
+    public static double ShadeAlpha(bool hasHole, bool keepsColors) => keepsColors ? 0 : hasHole ? 0.45 : 0.18;
+
+    /// <summary>顶部提示最宽多宽（DIP，mac hintWidthLimit）：这块屏能用的宽（任务栏在侧边时比屏窄）减两边各 32，不窄于 240。</summary>
+    public static double HintWidthLimit(double screen, double? visible)
+        => Math.Max(Math.Min(screen, visible ?? screen) - 64, 240);
+
+    /// <summary>
+    /// 顶部提示排成几行（mac hintRows）：一段不拆开，放不下 limit 就在段与段之间折行（一段本身就超的自己占一行）；行数定了再把各行
+    /// 排得差不多宽，不剩一段孤零零挂在最后。widths 是各段的宽、separator 是「 · 」的宽；返回每行几段。
+    /// </summary>
+    public static List<int> HintRows(IReadOnlyList<double> widths, double separator, double limit)
+    {
+        List<int> Pack(double most)
+        {
+            var rows = new List<int>();
+            var width = 0.0;
+            foreach (var part in widths)
+            {
+                if (rows.Count > 0 && width + separator + part <= most)
+                {
+                    rows[^1]++;
+                    width += separator + part;
+                }
+                else
+                {
+                    rows.Add(1);
+                    width = part;
+                }
+            }
+
+            return rows;
+        }
+
+        var count = Pack(limit).Count;
+        // 行数不变，把上限往下压到刚好还是这么多行
+        var (low, high) = (widths.Count == 0 ? 0 : widths.Max(), limit);
+        while (high - low > 0.5)
+        {
+            var middle = (low + high) / 2;
+            if (Pack(middle).Count <= count)
+            {
+                high = middle;
+            }
+            else
+            {
+                low = middle;
+            }
+        }
+
+        return Pack(Math.Max(high, low));
     }
 
     /// <summary>

@@ -29,35 +29,99 @@ public sealed class SelectionChromeTests
         Assert.AreEqual(ToolbarSide.Above, SelectionChrome.Toolbar(new RectD(0, 100, 100, 920), 300, 40, 40, 1920, 1080).Side);
     }
 
+    /// <summary>长图标注窗口里图摆在哪（PLAN-v50，期望值照 mac AnnotateOverlayTests.imageBoxFitsTheScreen）：可见区 1600 × 1000。</summary>
     [TestMethod]
-    public void SizeCapsulePrefersOutsideThenInsideThenReadOnly()
+    public void ImageBoxFitsTheScreen()
     {
-        // PLAN-v18 S5（mac d5f7c388）：先放选区外面——左上角外 → 右侧外 → 左侧外 → 左下角外，外面都放不下才进选区。
-        // 以前「贴着屏幕顶 / 上面压着顶部提示：放进选区」那两条锁的是旧顺序，照 mac 的新顺序改写。
-        var none = Array.Empty<RectD>();
-        // 左上角外 8
-        Assert.AreEqual((300.0, 166.0, true), SelectionChrome.SizeCapsule(new RectD(300, 200, 400, 300), 140, 26, 1920, 1080, none));
-        // 贴着屏幕顶：放右侧外 8（和上边对齐），不进选区
-        Assert.AreEqual((708.0, 0.0, true), SelectionChrome.SizeCapsule(new RectD(300, 0, 400, 300), 140, 26, 1920, 1080, none));
-        // 上面压着顶部提示：也放右侧外
-        var hint = new[] { new RectD(0, 14, 1920, 30) };
-        Assert.AreEqual((708.0, 50.0, true), SelectionChrome.SizeCapsule(new RectD(300, 50, 400, 300), 140, 26, 1920, 1080, hint));
-        // 选区又贴顶又小：右侧外居中后出了屏顶、左侧也是：放左下角外 8
-        Assert.AreEqual((300.0, 28.0, true), SelectionChrome.SizeCapsule(new RectD(300, 0, 50, 20), 140, 26, 1920, 1080, none));
-        // mac sizeFieldPrefersOutsideSelection：左右都贴边的一条（整屏宽）→ 左下角外；整屏 → 选区里（离左、上各 8）
-        var band = new RectD(0, 0, 1920, 200);
-        var below = SelectionChrome.SizeCapsule(band, 140, 26, 1920, 1080, none);
-        Assert.AreEqual((0.0, 208.0, true), below);
-        Assert.AreEqual((8.0, 8.0, true), SelectionChrome.SizeCapsule(Screen, 140, 26, 1920, 1080, none));
-        Assert.AreEqual(358,SelectionChrome.SizeCapsule(new RectD(300, 10, 50, 20), 140, 26, 1920, 1080, none).X);
-        Assert.AreEqual(7, SelectionChrome.SizeCapsule(new RectD(300, 10, 50, 20), 140, 26, 1920, 1080, none).Y);
-        // 右边贴屏：放左侧外 8
-        Assert.AreEqual(1722, SelectionChrome.SizeCapsule(new RectD(1870, 0, 50, 40), 140, 26, 1920, 1080, none).X);
-        // 整屏选区：放进选区，能点
-        Assert.IsTrue(SelectionChrome.SizeCapsule(Screen, 140, 26, 1920, 1080, none).Interactive);
-        // 整屏又被工具栏压住左上：只读放进去
-        var full = SelectionChrome.SizeCapsule(Screen, 140, 26, 1920, 1080, new[] { new RectD(0, 0, 400, 60) });
-        Assert.IsFalse(full.Interactive);
+        var visible = new RectD(0, 0, 1600, 1000);
+        var big = SelectionChrome.ImageBox(4000, 3000, visible);
+        Assert.IsTrue(big.Width <= 1600 * 0.84 + 1 && big.Height <= 1000 * 0.78 + 1);
+        Assert.AreEqual(4.0 / 3, big.Width / big.Height, 0.01);
+        Assert.AreEqual(800.0, big.MidX, 1);
+        // 小图不放大；居中往上 28
+        Assert.AreEqual(new RectD(650, 372, 300, 200), SelectionChrome.ImageBox(300, 200, visible));
+        // 特别小的图：框也有 240 × 160
+        Assert.AreEqual(new RectD(680, 392, 240, 160), SelectionChrome.ImageBox(20, 20, visible));
+        // 很长的长图：高按框封顶（里面滚），宽照原大——和 mac 不一样，mac 缩成 240 宽
+        Assert.AreEqual(new RectD(500, 82, 600, 780), SelectionChrome.ImageBox(600, 15000, visible));
+        // 任务栏在左边、上边：跟着可见区走
+        Assert.AreEqual(new RectD(698, 392, 300, 200), SelectionChrome.ImageBox(300, 200, new RectD(96, 40, 1504, 960)));
+    }
+
+    /// <summary>
+    /// 尺寸胶囊放哪（PLAN-v50，期望值照 mac ShotChromeTests.sizeFieldOrigin：屏 1200 × 800、胶囊 150 × 26）。表里的数是 mac 的（原点左下），
+    /// Box / 比较时换成 Windows 的左上原点。
+    /// </summary>
+    [TestMethod]
+    public void SizeCapsuleStaysOnTheLeftLine()
+    {
+        static RectD Box(double x, double y, double width, double height) => new(x, 800 - y - height, width, height);
+        static (double X, double Y, bool Interactive) Place(RectD selection, bool card, params RectD[] avoid)
+            => SelectionChrome.SizeCapsule(selection, 150, 26, 1200, 800, avoid, sidesFirst: card);
+
+        var middle = Box(300, 300, 400, 200);
+        var cases = new (string Name, RectD Selection, bool Card, RectD[] Avoid, double X, double Y)[]
+        {
+            ("左上角外 8", middle, false, [], 300, 508),
+            ("取整到整点", Box(300.4, 300.6, 400, 200), false, [], 300, 509),
+            ("比胶囊小的选区", Box(500, 400, 20, 20), false, [], 500, 428),
+            ("贴着屏幕左边", Box(0, 300, 400, 200), false, [], 0, 508),
+            ("贴着屏幕右边：夹在屏内", Box(1150, 300, 50, 200), false, [], 1050, 508),
+            ("贴着屏幕顶：左下角外", Box(300, 700, 400, 100), false, [], 300, 666),
+            ("贴顶、下面是工具栏：进选区", Box(300, 700, 400, 100), false, [Box(250, 646, 450, 44)], 308, 766),
+            ("贴底、上面是工具栏：进选区", Box(300, 0, 400, 100), false, [Box(200, 110, 500, 44)], 308, 66),
+            ("上面是顶部提示：左下角外", Box(300, 650, 400, 100), false, [Box(200, 750, 800, 28)], 300, 616),
+            ("离工具栏 4，不够 6", middle, false, [Box(454, 500, 200, 44)], 300, 266),
+            ("离工具栏 7", middle, false, [Box(457, 500, 200, 44)], 300, 508),
+            ("整屏", Box(0, 0, 1200, 800), false, [], 8, 766),
+            ("上下贴边", Box(300, 0, 400, 800), false, [], 308, 766),
+            ("又高又窄：左侧外", Box(500, 0, 100, 800), false, [], 342, 774),
+            ("又高又窄、贴着左边：右侧外", Box(0, 0, 100, 800), false, [], 108, 774),
+            ("贴顶又矮、下面是工具栏：左侧外", Box(500, 776, 60, 24), false, [Box(300, 722, 450, 44)], 342, 774),
+            ("挂着译文卡片：先放两侧", middle, true, [Box(300, 510, 400, 120), Box(0, 246, 700, 44)], 142, 474),
+            ("没有卡片：进选区", middle, false, [Box(300, 510, 400, 120), Box(0, 246, 700, 44)], 308, 466),
+            ("挂着卡片、两侧没地方：进选区", Box(0, 300, 1200, 200), true, [Box(0, 510, 420, 120), Box(0, 246, 1200, 44)], 8, 466),
+        };
+        foreach (var (name, selection, card, avoid, x, y) in cases)
+        {
+            Assert.AreEqual((x, 800 - y - 26, true), Place(selection, card, avoid), name);
+        }
+
+        // 哪儿都挡着：放进选区左上角、只读
+        Assert.AreEqual((8.0, 8.0, false), Place(Box(0, 0, 1200, 800), false, Box(0, 0, 1200, 800)));
+    }
+
+    // PLAN-v50：截图里的 HUD 菜单（mac HUDMenu.present）：屏 1000 × 800，菜单 150 × 64，锚点 44 × 32
+    [TestMethod]
+    public void MenuHangsUnderItsButton()
+    {
+        (double, double, bool) Place(double x, double y) => SelectionChrome.Menu(new RectD(x, y, 44, 32), 150, 64, 1000, 800);
+
+        Assert.AreEqual((300.0, 538.0, true), Place(300, 500));
+        // 下面正好剩 6 还算放得下，再少一点就翻到按钮上面
+        Assert.AreEqual((300.0, 730.0, true), Place(300, 692));
+        Assert.AreEqual((300.0, 623.0, false), Place(300, 693));
+        // 靠着屏幕两边：夹在屏内 6
+        Assert.AreEqual((844.0, 538.0, true), Place(900, 500));
+        Assert.AreEqual((6.0, 538.0, true), Place(0, 500));
+    }
+
+    // PLAN-v50：改截图时的键的小胶囊（mac showRebindTip）：屏 1000 × 800，胶囊 200 × 32，选区中线 350
+    [TestMethod]
+    public void KeyTipHangsBesideTheToolbar()
+    {
+        (double, double) Place(RectD bar, RectD? tray = null, double button = 400) => SelectionChrome.KeyTip(
+            new RectD(button, bar.Y + 4, 32, 32), bar, tray, 350, 200, 32, 1000, 800);
+
+        // 栏在选区下面：挂在栏下面 8；样式托盘露着再往下让；下面放不下换到上面
+        Assert.AreEqual((316.0, 558.0), Place(new RectD(300, 510, 400, 40)));
+        Assert.AreEqual((316.0, 598.0), Place(new RectD(300, 510, 400, 40), new RectD(400, 556, 200, 34)));
+        Assert.AreEqual((316.0, 710.0), Place(new RectD(300, 750, 400, 40)));
+        // 栏在选区上面：挂在栏上面 8，放不下换到下面
+        Assert.AreEqual((316.0, 20.0), Place(new RectD(300, 60, 400, 40)));
+        Assert.AreEqual((316.0, 78.0), Place(new RectD(300, 30, 400, 40)));
+        // 横着夹在屏内 8
+        Assert.AreEqual((8.0, 558.0), Place(new RectD(0, 510, 400, 40), button: 4));
     }
 
     [TestMethod]
@@ -105,6 +169,32 @@ public sealed class SelectionChromeTests
         Assert.AreEqual("16:9", SelectionChrome.RatioTitle(16.0 / 9));
         Assert.AreEqual("自由", SelectionChrome.RatioTitle(2.5));
         Assert.AreEqual(6, SelectionChrome.Ratios.Length);
+    }
+
+    /// <summary>mac keepingColorsDropsTheShade：待选 0.18、有洞 0.45，保持原色时不压。</summary>
+    [TestMethod]
+    public void ShadeIsLightUntilThereIsAHole()
+    {
+        Assert.AreEqual(0.18, SelectionChrome.ShadeAlpha(hasHole: false, keepsColors: false));
+        Assert.AreEqual(0.45, SelectionChrome.ShadeAlpha(hasHole: true, keepsColors: false));
+        Assert.AreEqual(0, SelectionChrome.ShadeAlpha(hasHole: false, keepsColors: true));
+        Assert.AreEqual(0, SelectionChrome.ShadeAlpha(hasHole: true, keepsColors: true));
+    }
+
+    /// <summary>顶部提示折行（期望值照 mac SelectionInteractionTests）：一段不拆、放不下才折、折了各行差不多宽。</summary>
+    [TestMethod]
+    public void HintRowsBreakBetweenParts()
+    {
+        CollectionAssert.AreEqual(new[] { 3 }, SelectionChrome.HintRows(new double[] { 100, 100, 100 }, 20, 400));
+        CollectionAssert.AreEqual(new[] { 2, 1 }, SelectionChrome.HintRows(new double[] { 100, 100, 100 }, 20, 300));
+        CollectionAssert.AreEqual(new[] { 1, 1, 1 }, SelectionChrome.HintRows(new double[] { 100, 100, 100 }, 20, 219));
+        CollectionAssert.AreEqual(new[] { 1, 2 }, SelectionChrome.HintRows(new double[] { 500, 50, 50 }, 20, 300));
+        Assert.AreEqual(0, SelectionChrome.HintRows(Array.Empty<double>(), 20, 300).Count);
+        // 不把最后一段孤零零挂着：两行各三段，不是五段加一段
+        CollectionAssert.AreEqual(new[] { 3, 3 }, SelectionChrome.HintRows(new double[] { 80, 80, 80, 80, 80, 60 }, 10, 470));
+        Assert.AreEqual(1448, SelectionChrome.HintWidthLimit(1512, null));
+        Assert.AreEqual(1366, SelectionChrome.HintWidthLimit(1512, 1430));
+        Assert.AreEqual(240, SelectionChrome.HintWidthLimit(200, null));
     }
 
     // PLAN-v18 S7 S9：译文卡片放哪（mac SelectionInteractionTests cardPlacement 那几条，y 换成左上原点：屏 1000 × 800，卡片 400 × 80，托盘 6 + 34）

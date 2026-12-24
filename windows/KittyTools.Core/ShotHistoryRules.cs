@@ -486,7 +486,7 @@ public static class ShotHistoryRules
         return rows[target].Start + Math.Min(column, rows[target].Length - 1);
     }
 
-    /// <summary>选着好几条时右边那一行：「2 张截图 · 1 段录屏 · 共 12 MB」（各几个、一共多大）。</summary>
+    /// <summary>选着好几条时右边那一行：「截图 × 2 · 录屏 × 1 · 12.3 MB」（各几个、一共多大；一条的大小都问不到就不写，mac summary）。</summary>
     public static string Summary(IReadOnlyList<(ShotKind Kind, long Bytes)> items)
     {
         var parts = new List<string>();
@@ -495,19 +495,16 @@ public static class ShotHistoryRules
             var count = items.Count(item => item.Kind == kind);
             if (count > 0)
             {
-                // 「1 张 GIF」：中文和英文之间空一格；英文分单复数（PLAN-v37 D，每种一句整句）。
-                parts.Add(kind switch
-                {
-                    ShotKind.Scroll => T("{0} 张长截图", count),
-                    ShotKind.Video => T("{0} 段录屏", count),
-                    ShotKind.Audio => T("{0} 段录音", count),
-                    ShotKind.Gif => T("{0} 张 GIF", count),
-                    _ => T("{0} 张截图", count),
-                });
+                parts.Add($"{Title(kind)} × {count}");
             }
         }
 
-        parts.Add(T("共 {0}", LauncherText.Memory(items.Sum(item => Math.Max(0, item.Bytes)))));
+        var bytes = items.Sum(item => Math.Max(0, item.Bytes));
+        if (bytes > 0)
+        {
+            parts.Add(Sizes.Text(bytes));
+        }
+
         return string.Join(" · ", parts);
     }
 
@@ -524,7 +521,7 @@ public static class ShotHistoryRules
         return -1;
     }
 
-    /// <summary>历史窗口按天分组的标题：「今天」「昨天」「10 月 24 日」，不是今年的带年份。都是本地日期。</summary>
+    /// <summary>历史窗口按天分组的标题：「今天」「昨天」「10/24」，不是今年的带年份（mac 的 Md / yMd 模板）。都是本地日期。</summary>
     public static string DayTitle(DateTime day, DateTime today)
     {
         var date = day.Date;
@@ -539,8 +536,8 @@ public static class ShotHistoryRules
         }
 
         return date.Year == today.Year
-            ? T("{0:M 月 d 日}", date)
-            : T("{0:yyyy 年 M 月 d 日}", date);
+            ? T("{0:M/d}", date)
+            : T("{0:yyyy/M/d}", date);
     }
 
     // ---- 图里的字（PLAN-v42 R216，mac 75fdf28e N2）

@@ -29,15 +29,8 @@ internal sealed partial class ScreenshotSession
     private readonly List<SelectionOverlayWindow> _overlays = new();
     private bool _finished;
 
-    /// <summary>从截图历史打开的那一条（PLAN-v8 第 3 批）和图摆在哪：选区没动过就回写它，不另记一条。</summary>
-    private string? _editingId;
-
     /// <summary>进遮罩时前台的程序（截图历史的「来源」，PLAN-v9 S13）。</summary>
     private string? _sourceName;
-    private RectD _editingRect;
-
-    /// <summary>从历史打开的那一条截图时那块屏的缩放（按 100% 存时按它缩，PLAN-v29 S5；摆在哪块屏上不算）。</summary>
-    private double _editingScale = 1;
 
     public ScreenshotSession(ScreenshotMode mode, List<FrozenScreen> screens, List<SnapWindow> windows)
     {
@@ -97,9 +90,6 @@ internal sealed partial class ScreenshotSession
     /// </summary>
     public bool BarsHidden { get; set; }
 
-    /// <summary>从截图历史打开改标注的（PLAN-v29 S8：工具栏多一颗「完成」）。</summary>
-    public bool IsEditingHistory => _editingId is not null;
-
     public List<FrozenScreen> Screens { get; }
 
     public List<SnapWindow> Windows { get; }
@@ -144,8 +134,7 @@ internal sealed partial class ScreenshotSession
         try
         {
             // 设置开着时藏起桌面图标、带上鼠标指针（PLAN-v11 F5、F6）：只在截冻结帧的这一下。
-            // 正露着、会被拍进去的提示先收起（PLAN-v29 G1：「截图、录屏时藏起来」关着时提示进得了截屏）
-            NoticeHost.HideForCapture();
+            // 露着的提示、活动照样拍进去（PLAN-v50，mac 57c22b2d；「截图、录屏时藏起来」开着的不进）
             using (DesktopIcons.HideIfEnabled())
             {
                 // 「只冻结鼠标所在的屏幕」开着时只有一块屏：别的屏照常显示，选区也跨不出这块屏（ScreenSpan 只认这一块）
@@ -202,26 +191,18 @@ internal sealed partial class ScreenshotSession
     }
 
     /// <summary>
-    /// 开一张去改标注会不会被拒（E11）：截图遮罩里正在改的那张改过了（标注变了、裁了、正打着字），或者长图标注那扇改过了（mac 只有一个标注遮罩，
-    /// Windows 两套编辑器一起算），就提到前面、说「先完成或放弃正在标的那张」，交回 true。角落缩略图「改标注」先问它，被拒就不收卡片（mac 卡片留着）。
+    /// 开一张去改标注会不会被拒（E11）：标注窗口里正在改的那张改过了（标注变了、裁了、正打着字），就提到前面、说「先完成或放弃正在标的那张」，
+    /// 交回 true。角落缩略图「改标注」先问它，被拒就不收卡片（mac 卡片留着）。
     /// </summary>
     internal static bool RefusesEdit()
     {
-        if (_current is { IsEditingHistory: true } open &&
-            (open._overlays.Any(overlay => overlay.IsChanged) || (open.HasSelection && open.Selection != open._editingRect)))
+        if (!LongAnnotateWindow.FrontIfChanged())
         {
-            NoticeHost.Show(T("先完成或放弃正在标的那张"), string.Empty, NoticeTone.Warning);
-            open._overlays.FirstOrDefault()?.Activate();
-            return true;
+            return false;
         }
 
-        if (LongAnnotateWindow.FrontIfChanged())
-        {
-            NoticeHost.Show(T("先完成或放弃正在标的那张"), string.Empty, NoticeTone.Warning);
-            return true;
-        }
-
-        return false;
+        NoticeHost.Show(T("先完成或放弃正在标的那张"), string.Empty, NoticeTone.Warning);
+        return true;
     }
 
     /// <summary>按下快捷键的那一刻（TickCount64；遮罩露出来时记日志用）。</summary>
@@ -247,25 +228,13 @@ internal sealed partial class ScreenshotSession
     internal IReadOnlyList<SelectionOverlayWindow> Overlays => _overlays;
 
     /// <summary>
-    /// 截图历史「改标注」（PLAN-v8 第 3 批）：原图 1:1 摆在鼠标所在屏的正中当冻结帧（四周深灰），选区就是这张图，
-    /// 当初的标注照原样摆上，用截图遮罩那一套工具接着改；拷贝 / 存储 / 钉图时回写同一条。
-    /// 比屏幕还大的（长截图）开长图标注窗口（LongAnnotateWindow，PLAN-v9 S12）。
+    /// 截图历史「改标注」（PLAN-v8 第 3 批）：不分大小一律开标注窗口（LongAnnotateWindow，PLAN-v50；mac 的标注遮罩），当初的标注照原样摆上，
+    /// 拷贝 / 存储 / 完成时回写同一条。以前放得进屏幕的摆进截图遮罩里改，同一件事两种样子。
+    /// 已经在改另一张（PLAN-v42 R220，mac 45c3232b E11）：改过的不被顶掉，提到前面、说一声；一笔没改的照旧换掉。
     /// </summary>
     internal static async void StartEditing(ShotItem item)
     {
-        // 已经在改另一张（PLAN-v42 R220，mac 45c3232b E11）：改过的不被顶掉，提到前面、说一声；一笔没改的照旧换掉。
-        // 原来不管改没改都一声不响地不开（多屏时另一块屏上双击历史里的另一张，像是点了没反应）。
-        if (RefusesEdit())
-        {
-            return;
-        }
-
-        if (_current is { IsEditingHistory: true } open && !TranslateHost.IsSelectionBusy)
-        {
-            open.Finish();
-        }
-
-        if (_current is not null || TranslateHost.IsSelectionBusy)
+        if (RefusesEdit() || _current is not null || TranslateHost.IsSelectionBusy)
         {
             return;
         }
@@ -276,34 +245,11 @@ internal sealed partial class ScreenshotSession
             return;
         }
 
-        if (ScreenCapture.CanvasAtCursor(image.Bgra, image.Width, image.Height, out var placed) is not { } screen)
-        {
-            var scale = Math.Max(1, item.Scale);
-            _ = LongAnnotateWindow.Open(
-                image.Bgra, image.Width, image.Height, item.Scale,
-                item.Annotations.Select(data => ShotAnnotations.FromData(data, 0, 0, scale)).OfType<Annotation>().ToList(),
-                item.Id, png, fromHistory: true);
-            return;
-        }
-
-        ShellRuntime.Instance?.HotKeys.UnregisterAll();
-        OverlayHost.Hide(restoreForeground: false);
-        TranslateHost.Hide(restoreForeground: false);
-        var session = new ScreenshotSession(ScreenshotMode.Capture, new List<FrozenScreen> { screen }, new List<SnapWindow>())
-        {
-            _editingId = item.Id,
-            _editingRect = placed,
-            _editingScale = Math.Max(1, item.Scale),
-        };
-        _current = session;
-        session.ShowOverlays();
-        session.SetSelection(screen, placed);
-        var annotations = item.Annotations
-            .Select(data => ShotAnnotations.FromData(data, placed.X, placed.Y, Math.Max(1, screen.Scale)))
-            .OfType<Annotation>()
-            .ToList();
-        session._overlays.FirstOrDefault()?.LoadAnnotations(annotations);
-        Log.Info($"screenshot.edit-history annotations={annotations.Count}");
+        var scale = Math.Max(1, item.Scale);
+        _ = LongAnnotateWindow.Open(
+            image.Bgra, image.Width, image.Height, scale,
+            item.Annotations.Select(data => ShotAnnotations.FromData(data, 0, 0, scale)).OfType<Annotation>().ToList(),
+            item.Id, png, fromHistory: true);
     }
 
     /// <summary>
@@ -636,9 +582,24 @@ internal sealed partial class ScreenshotSession
     /// <summary>哪块屏正按着鼠标拖（拖框、拖边、画标注、还没拖开的按下）：这时键盘不换屏。</summary>
     public bool IsDragging => _overlays.Any(overlay => overlay.IsDragging);
 
+    /// <summary>哪块屏正在拖一个新框：选区还没定下来，几块屏上都不画手柄。</summary>
+    public bool IsDrawing => _overlays.Any(overlay => overlay.IsFraming);
+
+    /// <summary>Tab：只认窗口、不认窗口里的元素（mac session.windowOnly：这次框选里几块屏一起换，下次截图又回来）。</summary>
+    public bool WindowsOnly { get; private set; }
+
+    public void ToggleWindowsOnly()
+    {
+        WindowsOnly = !WindowsOnly;
+        foreach (var overlay in _overlays)
+        {
+            overlay.ElementModeChanged();
+        }
+    }
+
     /// <summary>
     /// 截图调整时按 R / 点工具栏「录屏」（mac switchToRecording）：会话切成录屏，每块屏的工具栏原地换成录制条，选区不变。
-    /// 切不了时返回原因（调用方提示音 + 顶部提示）：录屏功能关着、正在录、画了标注（录屏不带标注）、从截图历史打开的。
+    /// 切不了时返回原因（调用方提示音 + 顶部提示）：录屏功能关着、画了标注（录屏不带标注）、这会儿录不了（RecordingBlocker）。
     /// force 只给 --ui-snapshots 用（录屏功能默认关着也能截到录制条）。
     /// </summary>
     public string? SwitchToRecording(bool force = false)
@@ -653,19 +614,14 @@ internal sealed partial class ScreenshotSession
             return T("录屏在 设置 › 通用 › 功能 里关着");
         }
 
-        if (_editingId is not null)
-        {
-            return T("从截图历史打开的不能录屏");
-        }
-
-        if (RecordingHost.IsRecording || AudioHost.IsRecording)
-        {
-            return T("正在录制，先停掉再录");
-        }
-
         if (_overlays.Any(overlay => overlay.HasAnnotations))
         {
             return T("录屏不带标注，先撤销或 Esc 退出");
+        }
+
+        if (RecordingBlocker() is { } blocker)
+        {
+            return blocker.Title + SelectionOverlayWindow.HintDot + blocker.Detail;
         }
 
         // 录屏按一块屏抓（X2）
@@ -684,25 +640,63 @@ internal sealed partial class ScreenshotSession
         return null;
     }
 
-    /// <summary>录屏模式：选区确认后收起遮罩，倒数 3 秒开始录这块区域（第四版）。</summary>
-    public void BeginRecordingSelection()
+    /// <summary>
+    /// 这会儿录不了屏的原因（标题、说明；mac recordingBlocker）：已经在录屏（含倒数）、正在录音（待录不算）、正在装更新。能录是 null。
+    /// </summary>
+    private static (string Title, string Detail)? RecordingBlocker()
+    {
+        if (RecordingHost.IsRecording || RecordingCountdown.Active)
+        {
+            return (T("已经在录屏"), T("先停止这一段再录"));
+        }
+
+        if (AudioHost.IsRecording)
+        {
+            return (T("正在录音"), T("先停止这一段再录"));
+        }
+
+        return AutoUpdater.IsBusy ? (T("正在更新"), T("装好会自动重新打开，之后再录屏")) : null;
+    }
+
+    /// <summary>
+    /// 录屏模式：选区确认后收起遮罩，倒数 3 秒开始录这块区域（第四版）。短边不到 64 DIP 的录出来看不清：不开始，返回为什么
+    /// （mac startRecording 的 ScreenRecorder.minimumSide；不写数，尺寸胶囊显示的是像素）。
+    /// </summary>
+    public string? BeginRecordingSelection()
     {
         if (!HasSelection || SelectionScreen is not { } screen)
         {
-            return;
+            return null;
+        }
+
+        if (Math.Min(Selection.Width, Selection.Height) < 64 * screen.Scale)
+        {
+            return T("选区太小，拉大一点再录");
+        }
+
+        // 开始框选、按 R 时都问过；框选这一会儿录音开起来了、更新开始装了，这里兜底（mac beginRecording）
+        if (RecordingBlocker() is { } blocker)
+        {
+            Finish();
+            NoticeHost.Show(blocker.Title, blocker.Detail, NoticeTone.Warning);
+            return null;
         }
 
         Outcome = "record";
         var global = GlobalRect(screen, Selection);
+        SaveLast(global);
         var window = Windows.FirstOrDefault(item =>
             Math.Abs(item.Bounds.Left - global.Left) <= 2 &&
             Math.Abs(item.Bounds.Top - global.Top) <= 2 &&
             Math.Abs(item.Bounds.Right - global.Right) <= 2 &&
             Math.Abs(item.Bounds.Bottom - global.Bottom) <= 2);
-        // 录制 HUD 接在录制条的位置（PLAN-v43）：遮罩关之前记下它在屏幕上的哪
-        RecordingHud.Anchor = _overlays.Select(overlay => overlay.RecordBarBounds()).FirstOrDefault(bounds => bounds is not null);
+        // 录制 HUD 接在录制条的位置（PLAN-v43；拖开过的就是拖到的地方，PLAN-v50）：遮罩关之前记下它在屏幕上的哪
+        RecordingHud.Anchor = _overlays.Select(overlay => overlay.RecordBarBounds()).FirstOrDefault(anchor => anchor is not null);
         Finish();
+        // 压在录的那一块上的角落卡收走（mac beginRecording）
+        ScreenshotCard.DismissCovering(global);
         RecordingCountdown.Start(global, window.Hwnd);
+        return null;
     }
 
     public async void ConfirmQuick()
@@ -733,29 +727,22 @@ internal sealed partial class ScreenshotSession
         Outcome = "copy";
         var selection = Selection;
         var png = await SelectionPngAsync();
-        var copied = false;
+        string? copied = null;
         if (png is not null)
         {
+            // 先进历史再写剪贴板（mac output）：剪贴板被别的程序占着、没拷成，图还在历史里
+            _ = RecordHistory(screen, selection, png);
             var rect = OutputPixels(screen, selection);
-            copied = await ScreenshotOutput.CopyPngAsync(png, rect.Width, rect.Height, scale: OutputScale(screen));
-        }
-
-        if (copied && png is not null)
-        {
-            RecordHistory(screen, selection, png);
+            copied = await ScreenshotOutput.CopyQuietlyAsync(png, rect.Width, rect.Height, scale: screen.Scale);
         }
 
         var origin = GlobalRect(screen, selection);
-        if (_editingId is null)
-        {
-            // 从历史里打开改的那张不算「上次截的区域」。
-            SaveLast(origin);
-        }
+        SaveLast(origin);
         Finish();
-        // 飞入 + 角落缩略图（PLAN-v2 §3.8 / D5）。
-        if (copied && png is not null)
+        // 飞入 + 角落缩略图（PLAN-v2 §3.8 / D5）
+        if (copied is not null && png is not null)
         {
-            ShotFeedback.Delivered(png, origin);
+            ShotFeedback.Copied(png, origin, copied);
         }
     }
 
@@ -775,67 +762,44 @@ internal sealed partial class ScreenshotSession
             return;
         }
 
-        string? saved = null;
-        string? savedAs = null;
-        if (saveAs && _overlays.FirstOrDefault() is { } overlay)
-        {
-            savedAs = await ScreenshotOutput.SavePngAsAsync(overlay.AppWindow, png, OutputScale(screen));
-        }
-        else
-        {
-            saved = await ScreenshotOutput.QuickSavePngAsync(png, scale: OutputScale(screen));
-        }
-
-        if ((saved ?? savedAs) is { } path)
-        {
-            RecordHistory(screen, selection, png, path);
-        }
-
+        var recorded = RecordHistory(screen, selection, png);
         var origin = GlobalRect(screen, selection);
-        if (_editingId is null)
-        {
-            // 从历史里打开改的那张不算「上次截的区域」。
-            SaveLast(origin);
-        }
+        SaveLast(origin);
         Finish();
-        if (saved is not null)
-        {
-            ShotFeedback.Delivered(png, origin, saved);
-        }
-        else if (savedAs is not null)
-        {
-            ShotFeedback.PlayShutter();
-        }
+        await StoreAsync(png, screen.Scale, origin, saveAs, recorded);
     }
 
     /// <summary>
-    /// 「完成」（PLAN-v29 S8，mac 0.10.1 U7）：从截图历史打开改标注时，只把标注存回那一条——不拷贝、不存文件、不出角落卡，关掉遮罩。
-    /// 选区挪过（不是裁小）的照 RecordHistory 当新截的一张记。
+    /// 存储、另存为（框选、长截图共用，mac output 的 .save / .saveAs）：遮罩、面板先收好了，存盘框不浮在压暗的屏幕上；图已经在往历史里记，
+    /// 点了取消、没存成也还在。存好了：存储的出卡片，另存为的由 SavePngAsAsync 自己说（mac saveImageAs）；历史里那一条记上存到哪。
     /// </summary>
-    public async Task SaveToHistoryAsync()
+    private static async Task StoreAsync(byte[] png, double scale, PixelBounds origin, bool saveAs, Task<string?> recorded)
     {
-        if (_editingId is null || !HasSelection || SelectionScreen is not { } screen)
+        string? path;
+        if (saveAs)
+        {
+            ShotFeedback.PlayShutter();
+            path = await ScreenshotOutput.SavePngAsAsync(origin, png, scale);
+        }
+        else
+        {
+            path = await ScreenshotOutput.QuickSavePngAsync(png, quiet: true, scale: scale);
+            if (path is not null)
+            {
+                ShotFeedback.Saved(png, origin, path);
+            }
+        }
+
+        if (path is null)
         {
             return;
         }
 
-        var selection = Selection;
-        var png = await SelectionPngAsync();
-        if (png is not null)
+        if (await recorded is { } id)
         {
-            RecordHistory(screen, selection, png);
-        }
-
-        Finish();
-        if (png is not null)
-        {
-            NoticeHost.Show(T("已存回截图历史"), string.Empty, NoticeTone.Normal);
-            Log.Info("screenshot.edit-history-done");
+            ShotHistory.Instance?.MarkSaved(id, path);
         }
     }
-
-    /// <summary>按 100% 存时按哪个缩放缩（PLAN-v29 S5）：框选是那块屏的，从历史打开的是条目记的（摆在哪块屏上不算）。</summary>
-    private double OutputScale(FrozenScreen screen) => _editingId is not null ? _editingScale : screen.Scale;
 
     /// <summary>截取上次区域（第三版 §7）：不再弹遮罩，直接裁出来复制 + 飞入。</summary>
     public static async void StartLast()
@@ -863,8 +827,7 @@ internal sealed partial class ScreenshotSession
         try
         {
             // 设置开着时藏起桌面图标、带上鼠标指针（PLAN-v11 F5、F6）：只在截冻结帧的这一下。
-            // 正露着、会被拍进去的提示先收起（PLAN-v29 G1：「截图、录屏时藏起来」关着时提示进得了截屏）
-            NoticeHost.HideForCapture();
+            // 露着的提示、活动照样拍进去（PLAN-v50，mac 57c22b2d；「截图、录屏时藏起来」开着的不进）
             using (DesktopIcons.HideIfEnabled())
             {
                 screens = ScreenCapture.CaptureAll(SettingsService.Current.ScreenshotCursor);
@@ -914,11 +877,15 @@ internal sealed partial class ScreenshotSession
         {
             var bgra = screen.Crop(pixels);
             var png = await ImageCodec.BgraToPngAsync(global.Width, global.Height, bgra);
-            if (png is not null && await ScreenshotOutput.CopyPngAsync(png, global.Width, global.Height, scale: screen.Scale))
+            if (png is not null)
             {
+                // 先进历史再拷（同 CopySelectionAsync）：没拷成图也还在历史里
                 _ = ShotHistory.RecordAsync(png, global.Width, global.Height, screen.Scale, ShotKind.Shot, frame: global,
                     source: source);
-                ShotFeedback.Delivered(png, global);
+                if (await ScreenshotOutput.CopyQuietlyAsync(png, global.Width, global.Height, scale: screen.Scale) is { } copied)
+                {
+                    ShotFeedback.Copied(png, global, copied);
+                }
             }
         }
         catch (Exception ex)
@@ -940,10 +907,14 @@ internal sealed partial class ScreenshotSession
         try
         {
             var png = await ImageCodec.BgraToPngAsync(global.Width, global.Height, ComposeSpan(screens, global));
-            if (png is not null && await ScreenshotOutput.CopyPngAsync(png, global.Width, global.Height, scale: scale))
+            if (png is not null)
             {
+                // 先进历史再拷（同 CopySelectionAsync）：没拷成图也还在历史里
                 _ = ShotHistory.RecordAsync(png, global.Width, global.Height, scale, ShotKind.Shot, frame: global, source: source);
-                ShotFeedback.Delivered(png, global);
+                if (await ScreenshotOutput.CopyQuietlyAsync(png, global.Width, global.Height, scale: scale) is { } copied)
+                {
+                    ShotFeedback.Copied(png, global, copied);
+                }
             }
         }
         catch (Exception ex)
@@ -1006,7 +977,7 @@ internal sealed partial class ScreenshotSession
 
     /// <summary>
     /// 长截图拼完：拷贝、进历史、出角落卡；面板上点了「标注」时不拷贝，进历史后开长图标注窗口（PLAN-v9 S12）；
-    /// 点了「存储」「另存为…」时存成文件（REVIEW G2，同截图的存储：进历史带上存的路径，角落卡照出）。
+    /// 点了「存储」「另存为…」时存成文件（REVIEW G2，StoreAsync，同截图的）。哪一种都先进历史（mac output）。
     /// </summary>
     private async Task CompleteScrollingAsync(ScrollFrame frame, PixelBounds global, ScrollOutput output)
     {
@@ -1032,16 +1003,9 @@ internal sealed partial class ScreenshotSession
                 return;
             }
 
-            // 另存为的对话框挂在隐藏的消息窗口上（面板、遮罩都已经收了）
-            var path = output == ScrollOutput.SaveAs
-                ? await ScreenshotOutput.SavePngAsAsync(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(HiddenWindow.Hwnd), png, screen?.Scale ?? 1)
-                : await ScreenshotOutput.QuickSavePngAsync(png, quiet: true, scale: screen?.Scale ?? 1);
-            if (path is not null)
-            {
-                _ = ShotHistory.RecordAsync(png, frame.Width, frame.Height, screen?.Scale ?? 1, ShotKind.Scroll, savedPath: path, source: _sourceName);
-                ShotFeedback.Delivered(png, global, path);
-            }
-
+            var recorded = ShotHistory.RecordAsync(
+                png, frame.Width, frame.Height, screen?.Scale ?? 1, ShotKind.Scroll, frame: global, source: _sourceName);
+            await StoreAsync(png, screen?.Scale ?? 1, global, output == ScrollOutput.SaveAs, recorded);
             return;
         }
 
@@ -1056,7 +1020,7 @@ internal sealed partial class ScreenshotSession
 
             var scale = screen?.Scale ?? 1;
             var id = ShotHistory.IsOn
-                ? await ShotHistory.RecordAsync(png, frame.Width, frame.Height, scale, ShotKind.Scroll, source: _sourceName)
+                ? await ShotHistory.RecordAsync(png, frame.Width, frame.Height, scale, ShotKind.Scroll, frame: global, source: _sourceName)
                 : null;
             if (LongAnnotateWindow.Open(bgra, frame.Width, frame.Height, scale, Array.Empty<Annotation>(), id, png) == false)
             {
@@ -1068,40 +1032,39 @@ internal sealed partial class ScreenshotSession
                 }
                 else if (await ScreenshotOutput.QuickSavePngAsync(png, quiet: true, scale: scale) is { } saved)
                 {
-                    NoticeHost.Show(T("先完成或放弃正在标的那张"), T("这张图已存为「{0}」", Path.GetFileName(saved)), NoticeTone.Warning,
-                        NoticeActions.Open(saved), NoticeActions.Reveal(saved));
+                    NoticeHost.ShowWithImage(T("先完成或放弃正在标的那张"), T("这张图已存为「{0}」", Path.GetFileName(saved)), NoticeTone.Warning,
+                        ScreenshotOutput.NoticeImage(png), NoticeActions.Open(saved), NoticeActions.Reveal(saved));
                 }
             }
 
             return;
         }
 
-        var copied = false;
+        string? copied = null;
         if (png is not null && screen is not null)
         {
+            _ = ShotHistory.RecordAsync(png, frame.Width, frame.Height, screen.Scale, ShotKind.Scroll, frame: global, source: _sourceName);
             // REVIEW R62：宽高用拼好的那张长图的，不是选区那块（1440 × 12000 的长图
             // 以前在剪贴板历史、预览角标、「已复制截图」里都写着选区的大小）。
-            copied = await ScreenshotOutput.CopyPngAsync(png, frame.Width, frame.Height, scale: screen.Scale);
+            copied = await ScreenshotOutput.CopyQuietlyAsync(png, frame.Width, frame.Height, scale: screen.Scale);
         }
 
         Finish();
-        if (copied && png is not null)
+        if (copied is not null && png is not null)
         {
-            _ = ShotHistory.RecordAsync(png, frame.Width, frame.Height, screen?.Scale ?? 1, ShotKind.Scroll, source: _sourceName);
-            ShotFeedback.Delivered(png, global);
+            ShotFeedback.Copied(png, global, copied);
         }
     }
 
     /// <summary>
-    /// 截图历史（PLAN-v8）：在 Finish 放掉冻结帧之前，取出没画标注的原图和标注坐标，后台写盘入库、不用等。
-    /// 没有标注时成品就是原图，直接拿 <paramref name="composed"/> 存，不再编一遍。
+    /// 截图历史（PLAN-v8）：在 Finish 放掉冻结帧之前，取出没画标注的原图和标注坐标，后台写盘入库、不用等；交回的是记好那一条的编号
+    /// （没记成是 null），存成文件的等它记好再标存到哪。没有标注时成品就是原图，直接拿 <paramref name="composed"/> 存，不再编一遍。
     /// </summary>
-    internal void RecordHistory(FrozenScreen screen, RectD selection, byte[] composed, string? savedPath = null, bool pinned = false)
+    internal Task<string?> RecordHistory(FrozenScreen screen, RectD selection, byte[] composed, bool pinned = false)
     {
-        // 「保留截图历史」关着时不记新的；从历史里打开改的那一条照样回写。
-        if (!ShotHistory.IsOn && _editingId is null)
+        if (!ShotHistory.IsOn)
         {
-            return;
+            return Task.FromResult<string?>(null);
         }
 
         var overlay = _overlays.FirstOrDefault(item => item.Screen == screen);
@@ -1110,75 +1073,19 @@ internal sealed partial class ScreenshotSession
         var masks = overlay?.HasMosaics == true;
         // 跨屏的（PLAN-v30 §4）是拼出来的整张；跨屏时没有标注，原图就是成品
         var rect = OutputPixels(screen, selection);
-        var cropped = _editingId is not null && ImageCrop.IsCropOf(selection, _editingRect);
-        if (_editingId is { } editing && (selection == _editingRect || cropped) && ShotHistory.Instance is { } history)
-        {
-            // 从历史里打开、选区没动：回写同一条（标注和成品换新的；又画了马赛克时原图换成打过码的）。框了别的范围就当新截的一张。
-            // 选区缩在原图里面（裁剪，PLAN-v11 F11）也回写同一条：原图换成裁过的那一块，宽高跟着改。
-            if (cropped)
-            {
-                var croppedOriginal = overlay!.OriginalForHistory(rect);
-                var size = (rect.Width, rect.Height);
-                _ = UpdateCroppedAsync();
-
-                async Task UpdateCroppedAsync()
-                {
-                    if (await ImageCodec.BgraToPngAsync(size.Width, size.Height, croppedOriginal) is { } croppedPng)
-                    {
-                        history.UpdateAnnotations(editing, annotations, composed, croppedPng, size);
-                    }
-                }
-            }
-            else if (masks)
-            {
-                var masked = overlay!.OriginalForHistory(rect);
-                _ = UpdateMaskedAsync();
-
-                async Task UpdateMaskedAsync()
-                {
-                    if (await ImageCodec.BgraToPngAsync(rect.Width, rect.Height, masked) is { } maskedPng)
-                    {
-                        history.UpdateAnnotations(editing, annotations, composed, maskedPng);
-                    }
-                }
-            }
-            else
-            {
-                history.UpdateAnnotations(editing, annotations, composed);
-            }
-
-            if (savedPath is not null)
-            {
-                history.MarkSaved(editing, savedPath);
-            }
-
-            if (pinned)
-            {
-                history.MarkPinned(editing);
-            }
-
-            return;
-        }
-
-        if (!ShotHistory.IsOn)
-        {
-            return;
-        }
-
         var original = annotations.Count == 0 && !masks ? null : overlay!.OriginalForHistory(rect);
         var frame = GlobalRect(screen, selection);
         var scale = screen.Scale;
-        _ = RecordAsync();
+        return RecordAsync();
 
-        async Task RecordAsync()
+        async Task<string?> RecordAsync()
         {
             var png = original is null ? composed : await ImageCodec.BgraToPngAsync(rect.Width, rect.Height, original);
-            if (png is not null)
-            {
-                await ShotHistory.RecordAsync(
+            return png is null
+                ? null
+                : await ShotHistory.RecordAsync(
                     png, rect.Width, rect.Height, scale, ShotKind.Shot, annotations,
-                    original is null ? null : composed, savedPath, pinned, frame, _sourceName);
-            }
+                    original is null ? null : composed, pinned, frame, _sourceName);
         }
     }
 
@@ -1187,7 +1094,7 @@ internal sealed partial class ScreenshotSession
     /// 托盘菜单开着（菜单开着时按的截图热键）、前台是任务栏（点托盘图标、选了菜单项之后）时前台不是用户在用的程序：
     /// 用最后一个外部程序（HotKeyBlocker 记的；mac 菜单开着时前台 App 不变，块 4 复查 A27）。
     /// </summary>
-    private static string? ForegroundAppName()
+    internal static string? ForegroundAppName()
     {
         try
         {
@@ -1270,6 +1177,29 @@ internal sealed partial class ScreenshotSession
         await CopyRecognizedTextAsync(screen, Selection);
     }
 
+    /// <summary>在图上选字（PLAN-v50，mac .text）：拷走挑的那几句、记进剪贴板历史、记成上次区域，结束截图。</summary>
+    public void FinishWithText(string text)
+    {
+        if (!HasSelection || SelectionScreen is not { } screen)
+        {
+            return;
+        }
+
+        if (!ClipboardWriter.WriteText(text))
+        {
+            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
+            return;
+        }
+
+        ClipboardService.Instance?.MarkOwnWrite();
+        ClipboardService.Instance?.Store.RecordOwnText(text);
+        SaveLast(GlobalRect(screen, Selection));
+        Outcome = "ocr";
+        Finish();
+        NoticeHost.Show(T("已复制"), OcrService.Excerpt(text.Replace('\n', ' '), 30), NoticeTone.Normal);
+        Log.Info("screenshot.pick-text-copied");
+    }
+
     public async Task TranslateSelectionAsync()
     {
         if (!HasSelection || SelectionScreen is not { } screen)
@@ -1299,10 +1229,18 @@ internal sealed partial class ScreenshotSession
         {
             ClipboardService.Instance?.MarkOwnWrite();
             ClipboardService.Instance?.Store.RecordOwnText(hex);
-            NoticeHost.Show(T("已复制颜色"), hex, NoticeTone.Normal);
+            ShowColor(hex);
         }
 
         Finish();
+    }
+
+    /// <summary>「已复制色值 #RRGGBB」，左边是这个颜色（mac Leading.color）。</summary>
+    private static async void ShowColor(string hex)
+    {
+        var rgb = Convert.FromHexString(hex.TrimStart('#'));
+        var swatch = await ImageCodec.BgraToPngAsync(1, 1, new byte[] { rgb[2], rgb[1], rgb[0], 255 });
+        NoticeHost.ShowWithImage(T("已复制色值"), hex, NoticeTone.Normal, swatch is null ? null : ScreenshotOutput.NoticeImage(swatch));
     }
 
     public void Finish()

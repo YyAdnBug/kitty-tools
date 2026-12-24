@@ -1509,6 +1509,14 @@ internal sealed class ShellRuntime
         {
             ShotHistory.Instance?.ScheduleText();
         }
+        else
+        {
+            // 关掉截图：正在倒数的延时截图、钉图、截图历史窗口、长图标注都收（mac applyFeatures；晾衣绳自己看着，Clothesline.Tick）
+            DelayedShot.Cancel();
+            PinHost.CloseAll();
+            ShotHistoryWindow.CloseIfOpen();
+            LongAnnotateWindow.CloseIfOpen();
+        }
 
         // 剪贴板、片段有一个拨了就收起剪贴板面板（PLAN-v29 C1，同 mac：面板的样子是呼出时按两个开关定的）；
         // 拨别的功能不收（只剩片段的面板要能开着）

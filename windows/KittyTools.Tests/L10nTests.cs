@@ -552,6 +552,7 @@ public sealed class L10nTests
         ("KittyTools/App/SettingsSyncProbe.cs", "--sync-settings-probe"),
         ("KittyTools/App/SyncServerProbe.cs", "--sync-server-probe"),
         ("KittyTools/App/TranslateLiveProbe.cs", "--translate-live-probe"),
+        ("KittyTools/App/UiSnapshotProbe.Shot.cs", "--ui-snapshots（截图那几张摆的样例）"),
         ("KittyTools/App/UiSnapshotProbe.cs", "--ui-snapshots（截图自检摆的样例）"),
         ("KittyTools/App/UpdateE2E.cs", "--update-e2e"),
         ("KittyTools/App/UpdateLive.cs", "--update-live"),

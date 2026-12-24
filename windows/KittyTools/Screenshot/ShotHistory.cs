@@ -52,7 +52,7 @@ internal sealed class ShotItem
     public long? PinnedAt { get; set; }
 
     /// <summary>当初在屏幕上框的那一块（物理像素，全局坐标），钉回原位用；录制的没有。</summary>
-    public PixelBounds? Frame { get; init; }
+    public PixelBounds? Frame { get; set; }
 
     /// <summary>原图 + 缩略图占多少字节（算总量上限用）。</summary>
     public long Bytes { get; init; }
@@ -184,7 +184,6 @@ internal sealed class ShotHistory
         ShotKind kind,
         IReadOnlyList<ShotAnnotationData>? annotations = null,
         byte[]? composedPng = null,
-        string? savedPath = null,
         bool pinned = false,
         PixelBounds? frame = null,
         string? source = null)
@@ -221,7 +220,6 @@ internal sealed class ShotHistory
             Scale = scale,
             // 来源程序：开遮罩之前记下的前台程序（PLAN-v9 S13，ScreenshotSession.ForegroundAppName）；拿不到是 null，历史窗口就不显示。
             Source = source,
-            SavedPath = savedPath,
             Annotations = annotations?.ToList() ?? new List<ShotAnnotationData>(),
             PinnedAt = pinned ? now : null,
             Frame = frame,
@@ -231,10 +229,13 @@ internal sealed class ShotHistory
     }
 
     /// <summary>
-    /// 录屏 / 录音 / GIF：文件归保存的文件夹管，这里只记路径和一张封面。没给封面时录屏取 0.5 s 那一帧、GIF 取第一帧，
-    /// 录音没有封面（历史窗口画波形图标）。哪个线程调都行。
+    /// 录屏 / 录音 / GIF：文件归保存的文件夹管，这里只记路径和一张封面。没给封面时录屏取最后一帧、GIF 取第一帧，
+    /// 录音没有封面（历史窗口画种类图标；刚录完的给的是波形图）。哪个线程调都行。
     /// </summary>
-    public static async Task RecordFileAsync(string file, ShotKind kind, byte[]? posterPng = null)
+    /// <param name="id">编号先定好的（刚录完要飞上晾衣绳的那条）。</param>
+    /// <param name="source">录完那一刻的前台程序（mac frontmostAppName）；转出来的没有。</param>
+    public static async Task RecordFileAsync(
+        string file, ShotKind kind, byte[]? posterPng = null, string? id = null, string? source = null)
     {
         if (Instance is not { } history || !IsOn)
         {
@@ -256,7 +257,7 @@ internal sealed class ShotHistory
             posterPng = null;
         }
 
-        var id = NewId();
+        id ??= NewId();
         long bytes = 0;
         var width = 0;
         var height = 0;
@@ -281,13 +282,13 @@ internal sealed class ShotHistory
             CreatedAt = now,
             PixelWidth = width,
             PixelHeight = height,
+            Source = source,
             SavedPath = file,
             FilePath = file,
             Bytes = bytes,
         }));
     }
 
-    /// <summary>录屏的封面：0.5 s（不到 1 s 的取中间）那一帧，长边缩到缩略图那么大。</summary>
     /// <summary>视频本身的像素宽高；读不出来是 null。</summary>
     private static async Task<(int Width, int Height)?> VideoSizeAsync(string path)
     {
@@ -305,15 +306,16 @@ internal sealed class ShotHistory
         }
     }
 
-    internal static async Task<byte[]?> VideoPosterAsync(string path)
+    /// <summary>录屏的封面：最后一帧（结束前 0.1 秒，不到 0.1 秒的取开头，mac posterTime），长边缩到 side（默认缩略图那么大）。</summary>
+    internal static async Task<byte[]?> VideoPosterAsync(string path, int side = ShotHistoryRules.ThumbnailSide)
     {
         var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(path);
         var clip = await Windows.Media.Editing.MediaClip.CreateFromFileAsync(file);
         var composition = new Windows.Media.Editing.MediaComposition();
         composition.Clips.Add(clip);
         var properties = clip.GetVideoEncodingProperties();
-        var (width, height) = ShotHistoryRules.ThumbnailSize((int)properties.Width, (int)properties.Height);
-        var at = TimeSpan.FromSeconds(Math.Min(0.5, clip.OriginalDuration.TotalSeconds / 2));
+        var (width, height) = ShotHistoryRules.ThumbnailSize((int)properties.Width, (int)properties.Height, side);
+        var at = TimeSpan.FromSeconds(Math.Max(0, clip.OriginalDuration.TotalSeconds - 0.1));
         using var image = await composition.GetThumbnailAsync(
             at, width, height, Windows.Media.Editing.VideoFramePrecision.NearestFrame);
         var bytes = new byte[image.Size];
@@ -356,14 +358,14 @@ internal sealed class ShotHistory
         Changed?.Invoke();
     }
 
-    /// <summary>改完标注回写同一条（原图不动），缩略图按新的成品重做（第 3 批的标注遮罩用）。</summary>
     /// <summary>
     /// 改标注回写同一条：标注和成品换新的。<paramref name="maskedOriginalPng"/>：这次又画了马赛克时，打过码的新原图
     /// （第四轮体检 E6；标注里已经不带马赛克）。先把它写好，成功了再换标注和成品——中途失败或退出，库里的旧标注照旧、
     /// 原图最多多一层码，不会露出明文。
     /// </summary>
     /// <param name="croppedSize">
-    /// 标注里裁剪过（PLAN-v11 F11）：maskedOriginalPng 是裁过的原图，这里是它的宽高，记录跟着改；没裁时 null。
+    /// 标注里裁剪过（PLAN-v11 F11）：maskedOriginalPng 是裁过的原图，这里是它的宽高，记录跟着改；当初框的那一块不对了，清掉
+    /// （mac updateCropped：再钉就钉在正中，不会被拉回原来那么宽）。没裁时 null。
     /// </param>
     public void UpdateAnnotations(
         string id, IReadOnlyList<ShotAnnotationData> annotations, byte[] composedPng, byte[]? maskedOriginalPng = null,
@@ -435,8 +437,9 @@ internal sealed class ShotHistory
             {
                 item.PixelWidth = size.Width;
                 item.PixelHeight = size.Height;
+                item.Frame = null;
                 using var statement = _database.Connection.Prepare(
-                    "UPDATE shots SET pixel_width = $1, pixel_height = $2 WHERE id = $3;");
+                    "UPDATE shots SET pixel_width = $1, pixel_height = $2, frame = NULL WHERE id = $3;");
                 statement.BindInt64(1, size.Width);
                 statement.BindInt64(2, size.Height);
                 statement.BindText(3, id);
@@ -927,7 +930,7 @@ internal sealed class ShotHistory
         }
     }
 
-    private static string NewId() => Guid.NewGuid().ToString("D").ToUpperInvariant();
+    internal static string NewId() => Guid.NewGuid().ToString("D").ToUpperInvariant();
 
     private static void TryDelete(string path)
     {

@@ -1028,7 +1028,7 @@ internal sealed partial class HomePanel : Window
                 PinHost.ToggleHidden();
                 break;
             case HomeTiles.PinsClose:
-                PinHost.CloseAll();
+                PinHost.CloseAllByUser();
                 break;
             case HomeTiles.StopPasteQueue:
                 PasteQueueHost.StopByUser();

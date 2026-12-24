@@ -37,8 +37,11 @@ internal static class GifService
         return await ConvertAsync(path);
     }
 
-    /// <summary>把 source 转成同名 .gif；交回存成的文件，转不成 / 取消 / 这一段正忙是 null（提示已经出了）。</summary>
-    public static async Task<string?> ConvertAsync(string source, string? note = null)
+    /// <summary>
+    /// 把 source 转成同名 .gif；交回存成的文件，转不成 / 取消 / 这一段正忙是 null（提示已经出了）。
+    /// showCard：做好的照「截完图放哪」出一张卡 / 挂上晾衣绳；从截图历史窗口转的只进历史（mac fc2d046f）。
+    /// </summary>
+    public static async Task<string?> ConvertAsync(string source, string? note = null, bool showCard = true)
     {
         if (!VideoJobs.TryBegin(source))
         {
@@ -122,7 +125,11 @@ internal static class GifService
             var size = new FileInfo(final).Length;
             Log.Info($"video.gif size={size}");
             _ = ShotHistory.RecordFileAsync(final, ShotKind.Gif);
-            ScreenshotCard.ShowFile(final, ShotKind.Gif);
+            if (showCard)
+            {
+                ScreenshotCard.ShowFile(final, ShotKind.Gif);
+            }
+
             // 结果带第一帧的小图（mac 结果岛的前导小图）
             NoticeHost.ShowWithImage(T("已存成 GIF"), longNote is null ? Sizes.Text(size) : $"{longNote} · {Sizes.Text(size)}", NoticeTone.Normal,
                 await VideoJobs.PosterAsync(final, gif: true), NoticeActions.Reveal(final), NoticeActions.Open(final));

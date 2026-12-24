@@ -493,7 +493,7 @@ internal static partial class TrayMenu
         {
             Core.TrayMenuLayout.PinsToggle => Sym(new Item(PinHost.AllHidden ? T("显示全部钉图") : T("隐藏全部钉图"), null, PinHost.ToggleHidden),
                 Glyphs.Pin, "capture"),
-            Core.TrayMenuLayout.PinsClose => Sym(new Item(T("关闭全部钉图"), null, PinHost.CloseAll), Glyphs.Unpin, "capture"),
+            Core.TrayMenuLayout.PinsClose => Sym(new Item(T("关闭全部钉图"), null, PinHost.CloseAllByUser), Glyphs.Unpin, "capture"),
             Core.TrayMenuLayout.StopPasteQueue => Sym(new Item(T("停止粘贴队列"), null, PasteQueueHost.StopByUser), Glyphs.Stop, "clipboard"),
             Core.TrayMenuLayout.CopyTranslate => Sym(new Item(
                 T("复制即译"), null, () => runtime?.ToggleCopyTranslate(), runtime is not null, SettingsService.Current.CopyTranslate),

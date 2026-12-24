@@ -841,7 +841,7 @@ internal sealed unsafe partial class StatusScreenPanel
     }
 
     /// <summary>
-    /// 透出样式的压暗层：一扇黑底的分层弹出窗，整体透明度 alpha，盖满整块屏（同 ShotFlash 的做法）。建不出来抛异常。
+    /// 透出样式的压暗层：一扇黑底的分层弹出窗，整体透明度 alpha，盖满整块屏。建不出来抛异常。
     /// 提醒的全屏（ReminderScreen）也用它；关掉用 DestroyScrim。
     /// </summary>
     internal static IntPtr CreateScrim(PixelBounds bounds, byte alpha, Action<IntPtr>? beforeShow = null)

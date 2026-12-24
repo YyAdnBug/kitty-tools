@@ -8,6 +8,18 @@ namespace KittyTools.Tests;
 public sealed class ShelfCardRulesTests
 {
     [TestMethod]
+    public void SizeFollowsTheSelectionAndNeverGrows()
+    {
+        Assert.AreEqual((200.0, 100.0), ShelfCardRules.Size(400, 200));
+        Assert.AreEqual((200.0, 125.0), ShelfCardRules.Size(1440, 900));
+        // 小的不放大、也没有下限；高的按 140 缩
+        Assert.AreEqual((100.0, 50.0), ShelfCardRules.Size(100, 50));
+        Assert.AreEqual((18.0, 140.0), ShelfCardRules.Size(50, 400));
+        Assert.AreEqual((200.0, 1.0), ShelfCardRules.Size(2000, 4));
+        Assert.AreEqual(ShelfCardRules.AudioSize, ShelfCardRules.Size(0, 0));
+    }
+
+    [TestMethod]
     public void NamesAndDurations()
     {
         Assert.AreEqual("截图缩略图", ShelfCardRules.AccessibilityName(ShotKind.Shot, null));

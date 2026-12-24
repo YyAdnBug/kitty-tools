@@ -194,6 +194,9 @@ internal static class RecordingHost
         Start(new PixelBounds(rect.left, rect.top, rect.right, rect.bottom), hwnd);
     }
 
+    /// <summary>录的那一块（屏幕物理像素）：录完最后一帧从那儿飞到角落（ScreenshotCard.LandAsync）。</summary>
+    private static PixelBounds _region;
+
     private static void Start(PixelBounds region, IntPtr window)
     {
         if (_recorder is not null)
@@ -201,6 +204,7 @@ internal static class RecordingHost
             return;
         }
 
+        _region = region;
         // 提醒的长提示音别录进去（PLAN-v16 E2）
         ReminderSound.Stop();
         var settings = SettingsService.Current;
@@ -473,17 +477,23 @@ internal static class RecordingHost
         }
     }
 
-    /// <summary>存成录屏之后：记进截图历史、出角落卡、提示（RecorderRules.ResultText，同 mac）。</summary>
-    private static void Saved(string path, string? reason, bool microphoneLost, string clock)
+    /// <summary>
+    /// 存成录屏之后：记进截图历史、最后一帧飞到角落停成卡片（ScreenshotCard.LandAsync）、提示（RecorderRules.ResultText，同 mac）。
+    /// 飞过去的、正常录完的不再出提示：存到哪写在卡片的角标上（mac landRecording）；中途出事的照样说。
+    /// </summary>
+    private static async void Saved(string path, string? reason, bool microphoneLost, string clock)
     {
         Log.Info($"record.saved clock={clock} reason={L10n.SourceOf(reason)} microphone-lost={microphoneLost} " +
                  $"size={(File.Exists(path) ? new FileInfo(path).Length : 0)}");
-        _ = ShotHistory.RecordFileAsync(path, Core.ShotKind.Video);
-        ScreenshotCard.ShowFile(path, Core.ShotKind.Video);
+        var flew = await ScreenshotCard.LandAsync(path, Core.ShotKind.Video, _region);
         // 不再自己弹资源管理器（mac 也不弹，PLAN-v8 H14）：提示上给「在资源管理器中显示」「打开」。
         var (title, detail, warning) = RecorderRules.ResultText(true, Path.GetFileName(path), reason, microphoneLost, clock);
-        NoticeHost.Show(title, detail, warning ? NoticeTone.Warning : NoticeTone.Normal,
-            NoticeActions.Reveal(path), NoticeActions.Open(path));
+        if (!flew || warning)
+        {
+            NoticeHost.Show(title, detail, warning ? NoticeTone.Warning : NoticeTone.Normal,
+                NoticeActions.Reveal(path), NoticeActions.Open(path));
+        }
+
         OpenMicrophoneSettingsIfPending();
     }
 

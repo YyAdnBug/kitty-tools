@@ -13,7 +13,7 @@
 //   （mac 两指下滑；Windows 没有「那一张」，轮完回到第一个）；触控板两指往上滑合回胶囊（mac 两指上滑）。离开以后照提示停多久合回胶囊
 //   （至少 1.5 秒）。点按钮先合回胶囊再执行（同 mac）。
 // - 右边的读数等宽、变的那几位滚（TickerText，PLAN-v45 复查）；点胶囊时整座缩一下再弹回（mac Press）。
-// - 胶囊和卡片一律不进截图、录屏（WDA_EXCLUDEFROMCAPTURE）：一直挂在屏幕顶上，Kitty Tools 自己截图也只有这一个开关能把它滤掉；提示照旧按「截图、录屏时藏起来」。
+// - 胶囊和卡片进不进截图、录屏同提示（ExcludedFromCapture，PLAN-v50，mac 57c22b2d）：平时拍得到，「截图、录屏时藏起来」开着、长截图时不拍。
 // - 读数每秒推一次（只在胶囊或卡片露着时转）；「全屏时藏起来」开着、前台全屏时胶囊先藏起（DWM cloak），出了全屏再露。
 // - 胶囊放在出现那一刻指针所在的屏上，之后不跟着指针走；那块屏拔掉了挪到指针那块屏。
 using KittyTools.Core;
@@ -320,10 +320,6 @@ internal sealed unsafe partial class NoticeHost
     }
 
     /// <summary>建胶囊、卡片上的东西（构造函数在内容挂上之后调）。</summary>
-    /// <summary>活动（胶囊、卡片）一直挂在屏幕顶上：谁截图、录屏都不进；截图自检（KITTY_HUD_CAPTURE=1，同提示本身）放开。</summary>
-    private static uint ActivityAffinity
-        => Environment.GetEnvironmentVariable("KITTY_HUD_CAPTURE") == "1" ? 0u /* WDA_NONE */ : 0x11u /* WDA_EXCLUDEFROMCAPTURE */;
-
     private void BuildActivityViews()
     {
         _noticeLayout = _content.Child;
@@ -611,8 +607,7 @@ internal sealed unsafe partial class NoticeHost
         FillWings(activity, DateTime.UtcNow);
         // 原地换（提示、卡片合回胶囊）：形状沿 retract 收成胶囊（Place 自己过渡）；没露着就从藏着出场
         Place(expanded: false, atCursor: !inPlace, curve: MotionCurve.Retract);
-        // 一直挂在屏幕顶上：谁截图、录屏都不进
-        SetWindowDisplayAffinity((IntPtr)_hwnd.Value, ActivityAffinity);
+        RefreshCapture();
         if (!inPlace)
         {
             Reveal();
@@ -890,7 +885,7 @@ internal sealed unsafe partial class NoticeHost
             Motion.Appear(card);
         }
 
-        SetWindowDisplayAffinity((IntPtr)_hwnd.Value, ActivityAffinity);
+        RefreshCapture();
         StartTick();
         Announce(activity.Title, activity.Media is null ? CapsuleActivities.Reading(activity.Reading, DateTime.UtcNow) ?? activity.Detail : activity.Detail);
     }

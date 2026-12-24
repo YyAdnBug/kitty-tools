@@ -119,7 +119,7 @@ internal static class AnnotationRenderer
         public double PixelsPerDip => StrokeScale / Unit;
     }
 
-    /// <summary>除荧光笔、马赛克、聚光灯以外的：带阴影的线条 / 色块 / 字（实心矩形、椭圆的 0.28 底不带阴影，先铺）。</summary>
+    /// <summary>除荧光笔、马赛克、聚光灯以外的：带阴影的线条 / 色块 / 字（实心矩形、椭圆的 0.28 底不带阴影，先铺；不透明那档铺满色）。</summary>
     private static void DrawInk(CanvasDrawingSession ds, Annotation annotation, Mapping map)
     {
         if (annotation.Kind == AnnotationKind.Text)
@@ -130,12 +130,12 @@ internal static class AnnotationRenderer
 
         var color = FromArgb(annotation.Style.PaintArgb);
         var width = map.Size(annotation.Style.LineWidth);
-        if (annotation.Kind is AnnotationKind.Rectangle or AnnotationKind.Ellipse && annotation.Style.Option == 1 &&
+        if (annotation.Kind is AnnotationKind.Rectangle or AnnotationKind.Ellipse && annotation.Style.Option != 0 &&
             BoxGeometry(ds, annotation, map) is { } fill)
         {
             using (fill)
             {
-                ds.FillGeometry(fill, Color.FromArgb(71, color.R, color.G, color.B));
+                ds.FillGeometry(fill, Color.FromArgb(annotation.Style.Option == 2 ? (byte)255 : (byte)71, color.R, color.G, color.B));
             }
         }
 
@@ -389,10 +389,21 @@ internal static class AnnotationRenderer
     /// <summary>
     /// 打码：冻结帧这一块按格子取平均，再放大回去。像素（选项 0）= 格子边长按粗细档 6 / 10 / 16 DIP、不插值放大；
     /// 模糊（选项 1，PLAN-v18 S16）= 每格「半径 / 2」、半径 8 / 12 / 18 DIP，格子上做 σ = 1 格的高斯（Core MosaicBurn.BlurredGrid，
-    /// 和打进历史原图的同一张小图）再三次插值放大（信息在缩小时已经丢了）。
+    /// 和打进历史原图的同一张小图）再三次插值放大（信息在缩小时已经丢了）；涂黑（选项 2，PLAN-v50）不取冻结帧，见下。
     /// </summary>
     private static void DrawMosaic(CanvasDrawingSession ds, Annotation annotation, FrozenScreen screen, Mapping map)
     {
+        if (AnnotationKinds.BlacksOut(annotation.Kind, annotation.Style))
+        {
+            // 四边按像素往外取整、不抗锯齿地填纯黑（屏幕上和导出同一段）：那一块每个像素都是黑的，边上不留半透的原图像素
+            var (blackLeft, blackTop, blackRight, blackBottom) = MosaicBurn.Cover(annotation.Rect, screen.Width, screen.Height);
+            var antialiasing = ds.Antialiasing;
+            ds.Antialiasing = CanvasAntialiasing.Aliased;
+            ds.FillRectangle(map.Rect(new RectD(blackLeft, blackTop, blackRight - blackLeft, blackBottom - blackTop)), Colors.Black);
+            ds.Antialiasing = antialiasing;
+            return;
+        }
+
         var blurred = annotation.Style.Option == 1;
         var cell = MosaicCell(annotation, map.PixelsPerDip);
         if (blurred)
@@ -544,8 +555,12 @@ internal static class AnnotationRenderer
     {
         foreach (var annotation in annotations.Where(annotation => annotation.Kind == AnnotationKind.Mosaic))
         {
+            if (AnnotationKinds.BlacksOut(annotation.Kind, annotation.Style))
+            {
+                MosaicBurn.BlackOut(frozen.Width, frozen.Height, annotation.Rect, target, targetWidth, targetHeight, offsetX, offsetY);
+            }
             // 模糊档打进去的也是模糊（同一张小图，双线性放大），不再是方块（PLAN-v18 S16）
-            if (annotation.Style.Option == 1)
+            else if (annotation.Style.Option == 1)
             {
                 MosaicBurn.ApplyBlur(
                     frozen.Bgra, frozen.Width, frozen.Height, annotation.Rect, MosaicCell(annotation, pixelsPerDip),

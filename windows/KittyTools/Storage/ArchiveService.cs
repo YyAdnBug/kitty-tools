@@ -637,6 +637,10 @@ internal static class ArchiveService
             writer.WriteBoolean("translateScreenshotOverlay", settings.TranslateScreenshotOverlay);
             writer.WriteBoolean("screenshotKeepsColors", settings.ScreenshotKeepsColors);
             writer.WriteBoolean("captureFreezesPointerScreen", settings.CaptureFreezesPointerScreen); // 2026-12-20，键名同 mac
+            // PLAN-v50，键名和值同 mac
+            writer.WriteBoolean("screenshotPicksText", settings.ScreenshotPicksText);
+            writer.WriteString("clotheslineReveal", settings.ClotheslineReveal);
+            writer.WriteNumber("clotheslineRevealDelay", settings.ClotheslineRevealDelay);
             writer.WriteBoolean("screenshotFindsElements", settings.ScreenshotFindsElements); // PLAN-v20 E1，键名同 mac
             // PLAN-v12 N5 状态屏：同 mac Prefs（状态列表是一组对象，导入时按 id 并进本机的、不删本机独有的）。
             writer.WriteBoolean("statusScreenExitHint", settings.StatusScreenExitHint);
@@ -904,6 +908,15 @@ internal static class ArchiveService
                     break;
                 case "captureFreezesPointerScreen" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
                     settings.CaptureFreezesPointerScreen = value.GetBoolean();
+                    break;
+                case "screenshotPicksText" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    settings.ScreenshotPicksText = value.GetBoolean();
+                    break;
+                case "clotheslineReveal" when value.ValueKind == JsonValueKind.String && value.GetString() is { } part && ClotheslineLayout.Reveals.Contains(part):
+                    settings.ClotheslineReveal = part;
+                    break;
+                case "clotheslineRevealDelay" when value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var rest) && rest is >= 0.1 and <= 3:
+                    settings.ClotheslineRevealDelay = rest;
                     break;
                 case "screenshotFindsElements" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
                     settings.ScreenshotFindsElements = value.GetBoolean();

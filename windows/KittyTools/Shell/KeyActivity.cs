@@ -52,12 +52,6 @@ internal static partial class KeyActivity
     /// <summary>这一刻能不能拿键盘：hwnd 是要拿的那扇窗口，own 认「这扇前台窗口也是卡片 / 钉图，不算本程序别的窗口」。</summary>
     public static bool MayTake(IntPtr hwnd, bool allowed, Func<IntPtr, bool>? own = null)
     {
-        var top = IntPtr.Zero;
-        if (GetCursorPos(out var cursor) && WindowFromPoint(cursor) is var under && under != IntPtr.Zero)
-        {
-            top = GetAncestor(under, GaRoot);
-        }
-
         var foreground = GetForegroundWindow();
         uint pid = 0;
         if (foreground != IntPtr.Zero)
@@ -66,8 +60,12 @@ internal static partial class KeyActivity
         }
 
         var inOwn = pid == (uint)Environment.ProcessId && foreground != hwnd && !(own?.Invoke(foreground) ?? false);
-        return HoverKeys.Takes(allowed, top == hwnd, MsSinceKey, inOwn);
+        return HoverKeys.Takes(allowed, IsUnderPointer(hwnd), MsSinceKey, inOwn);
     }
+
+    /// <summary>真的光标下面最上层的顶层窗口是不是这一扇（钉图认「误报的离开」也用它，PLAN-v50）。</summary>
+    public static bool IsUnderPointer(IntPtr hwnd)
+        => GetCursorPos(out var cursor) && WindowFromPoint(cursor) is var under && under != IntPtr.Zero && GetAncestor(under, GaRoot) == hwnd;
 
     private static void OnKey(uint key, bool up)
     {

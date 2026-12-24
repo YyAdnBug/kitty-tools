@@ -47,6 +47,8 @@ internal sealed partial class SelectionOverlayWindow
         }
 
         CommitText();
+        // 图要换成译文：标着的字对不上了
+        StopPickingText();
         var rect = ScreenshotOutput.SelectionPixels(_screen, _session.Selection);
         if (rect.Width < 2 || rect.Height < 2)
         {
@@ -71,13 +73,8 @@ internal sealed partial class SelectionOverlayWindow
         try
         {
             // 字号下限按点算：冻结帧每 DIP 几个像素（150 % 缩放是 1.5）
-            var outcome = await ScreenshotTranslator.TranslateAsync(crop, rect.Width, rect.Height, _scale, (index, count) =>
-            {
-                if (!cts.IsCancellationRequested)
-                {
-                    Flash(T("翻译中… {0}/{1}", index, count), 60_000);
-                }
-            }, cts.Token, prefersPanel: TranslateCoordinator.PrefersPanel);
+            // 翻的时候只有扫光，不写翻到第几段（mac）
+            var outcome = await ScreenshotTranslator.TranslateAsync(crop, rect.Width, rect.Height, _scale, static (_, _) => { }, cts.Token, prefersPanel: TranslateCoordinator.PrefersPanel);
             if (cts.IsCancellationRequested || _screen.Bgra.Length == 0)
             {
                 return;
@@ -158,7 +155,7 @@ internal sealed partial class SelectionOverlayWindow
             cts.Dispose();
         }
 
-        Flash(message, 2000);
+        Flash(message, 1500);
     }
 
     /// <summary>译文卡片上的「在浮窗里看」（放不下、选区太小时用）。</summary>
@@ -215,19 +212,13 @@ internal sealed partial class SelectionOverlayWindow
         }
 
         _translating = false;
-        _flash = null;
         _canvas.Invalidate();
     }
 
     private void OnTranslateFrame(object? sender, object args) => _canvas.Invalidate();
 
-    /// <summary>顶部提示临时换成一句（mac flashHint）。</summary>
-    private void Flash(string text, int milliseconds)
-    {
-        _flash = text;
-        _flashUntil = Environment.TickCount64 + milliseconds;
-        _canvas.Invalidate();
-    }
+    /// <summary>顶部提示临时换成一句（mac flashHint，几段之间写「 · 」）：有选区时也看得见，到点淡出。</summary>
+    private void Flash(string text, int milliseconds) => ShowHint(text.Split(HintDot), milliseconds / 1000.0, flashing: true);
 
     /// <summary>选区变了（ScreenshotSession.SetSelection / ClearSelection）：这块屏上贴着的译文换回原图，说一声。</summary>
     public void OnSelectionChanged()
@@ -239,6 +230,12 @@ internal sealed partial class SelectionOverlayWindow
         {
             _interruptedTranslation = _translatingSelection;
             CancelTranslation();
+        }
+
+        // 标着的字贴着原来的选区：选区一动就退出选字（PLAN-v50）
+        if (_pickingText && current != _pickedSelection)
+        {
+            StopPickingText();
         }
 
         // 卡片只属于翻的那个选区：和换回原文同时收（图马上整块换回原图，不用先换回译文）
@@ -255,7 +252,7 @@ internal sealed partial class SelectionOverlayWindow
         Log.Info("screenshot.overlay-restored");
         _translatedPatch = null;
         FrameChanged();
-        Flash(T("选区变了，已换回原文"), 2000);
+        Flash(T("选区变了，已换回原文"), 1500);
     }
 
     /// <summary>把译文图贴回冻结帧的选区位置；冻结帧的位图、画好的标注缓存（马赛克读的是冻结帧）重建。</summary>
@@ -276,12 +273,12 @@ internal sealed partial class SelectionOverlayWindow
     }
 
     /// <summary>
-    /// 翻译中：选区先压暗一点（白底上白光叠白也看得出），再一条浅白渐变从左扫到右（1.1 s 一轮，缓进缓出）；
+    /// 翻译中、在图上选字的认字中：选区先压暗一点（白底上白光叠白也看得出），再一条浅白渐变从左扫到右（1.1 s 一轮，缓进缓出）；
     /// 减弱动态效果时不扫，只留压暗那一层。
     /// </summary>
     private void DrawTranslating(CanvasDrawingSession ds, RectD selection)
     {
-        if (!_translating)
+        if (!_translating && !(_pickingText && !_textReady))
         {
             return;
         }

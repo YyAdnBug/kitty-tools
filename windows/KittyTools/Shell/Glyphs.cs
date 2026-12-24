@@ -17,7 +17,7 @@ internal static class Glyphs
     public const string Settings = "\uE713";
     public const string Search = "\uE721";
 
-    /// <summary>筛选（剪贴板 Tab 筛选面板开着时搜索线的线头，mac line.3.horizontal.decrease）。</summary>
+    /// <summary>筛选（剪贴板 Tab 筛选面板开着时搜索线的线头，mac line.3.horizontal.decrease；截图历史筛到空也用它）。</summary>
     public const string Filter = "\uE71C";
 
     /// <summary>取消收藏（划掉的星，mac star.slash）。</summary>
@@ -42,6 +42,8 @@ internal static class Glyphs
     public const string Screenshot = "\uE924";
     /// <summary>识字（mac text.viewfinder）：一段字。</summary>
     public const string Ocr = "\uF714";
+    /// <summary>在图上选字（mac character.cursor.ibeam）：一个字母挨着 I 形光标。</summary>
+    public const string PickText = "\uE8AC";
     /// <summary>截图翻译（mac translate）：「A字」。</summary>
     public const string Translate = "\uE8C1";
     public const string ScreenshotTranslate = Translate;
@@ -226,9 +228,6 @@ internal static class Glyphs
     // PLAN-v29 第 6 批（截图其余）
     /// <summary>藏起工具栏（mac eye.slash，截图键 hideBars）。</summary>
     public const string Hide = "\uED1A";
-
-    /// <summary>截图工具栏最左头的把手（mac 两列三行的小圆点；GripperBarVertical）。</summary>
-    public const string Gripper = "\uE784";
 
     /// <summary>共享…（mac square.and.arrow.up）。</summary>
     public const string Share = "\uE72D";

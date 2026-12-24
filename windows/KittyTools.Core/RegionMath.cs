@@ -87,19 +87,38 @@ public static class RegionMath
             return null;
         }
 
-        return (x.Value, y.Value) switch
-        {
-            (-1, -1) => SelectionHandle.TopLeft,
-            (1, -1) => SelectionHandle.TopRight,
-            (-1, 1) => SelectionHandle.BottomLeft,
-            (1, 1) => SelectionHandle.BottomRight,
-            (0, -1) => SelectionHandle.Top,
-            (0, 1) => SelectionHandle.Bottom,
-            (-1, 0) => SelectionHandle.Left,
-            (1, 0) => SelectionHandle.Right,
-            _ => null,
-        };
+        return At(x.Value, y.Value);
     }
+
+    /// <summary>横竖各靠哪一侧（-1 小的那条边、1 大的那条边、0 都不靠）对应哪个手柄。</summary>
+    private static SelectionHandle? At(int x, int y) => (x, y) switch
+    {
+        (-1, -1) => SelectionHandle.TopLeft,
+        (1, -1) => SelectionHandle.TopRight,
+        (-1, 1) => SelectionHandle.BottomLeft,
+        (1, 1) => SelectionHandle.BottomRight,
+        (0, -1) => SelectionHandle.Top,
+        (0, 1) => SelectionHandle.Bottom,
+        (-1, 0) => SelectionHandle.Left,
+        (1, 0) => SelectionHandle.Right,
+        _ => null,
+    };
+
+    /// <summary>
+    /// 边内多宽算边（mac SelectionView.handle 的 inner）：8 DIP；选区很小时缩到短边的 1/4、最少 3，不然整块都是边、没法拖着平移。
+    /// rect 是像素，scale 是每 DIP 几个像素，给回像素。
+    /// </summary>
+    public static double EdgeInner(RectD rect, double scale)
+        => Math.Min(8, Math.Max(3, Math.Min(rect.Width, rect.Height) / scale / 4)) * scale;
+
+    /// <summary>
+    /// 拖动中实际在动的边 / 角（mac Handle.facing）：拖过对边后选区翻了过去，动的是另一侧（加粗的边、放大的手柄跟着走）。
+    /// 只看这个手柄管的方向，按拖动点在选区中线的哪一侧定。
+    /// </summary>
+    public static SelectionHandle Facing(this SelectionHandle handle, PointD point, RectD rect)
+        => At(
+            handle.MovesMinX() || handle.MovesMaxX() ? point.X < rect.MidX ? -1 : 1 : 0,
+            handle.MovesMinY() || handle.MovesMaxY() ? point.Y > rect.MidY ? 1 : -1 : 0) ?? handle;
 
     /// <summary>拖出新框：从锚点拉到 point；ratio 按拖得更远的那边定大小；fromCenter 时锚点是中心。</summary>
     public static RectD Drawn(

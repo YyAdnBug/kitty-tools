@@ -65,12 +65,13 @@ public static class L10n
 
     /// <summary>
     /// 「{0:MMM d}」→「{0:d MMM}」、「MMM d, yyyy」→「d MMM yyyy」、「dddd, MMM d」→「dddd d MMM」（mac 的日期跟 locale：en-GB「Tuesday 8 Dec」）。
-    /// 英文表只写这四种美式写法（月份全写的「MMMM」不在表里，换了会错）。
+    /// 英文表只写这几种美式写法（月份全写的「MMMM」不在表里，换了会错）；截图历史的组标题是「M/d」「M/d/yyyy」（PLAN-v50）。
     /// </summary>
     public static string DayFirstDates(string template) => template
         .Replace("MMM d, yyyy", "d MMM yyyy", StringComparison.Ordinal)
         .Replace("MMM d", "d MMM", StringComparison.Ordinal)
-        .Replace("dddd, d MMM", "dddd d MMM", StringComparison.Ordinal);
+        .Replace("dddd, d MMM", "dddd d MMM", StringComparison.Ordinal)
+        .Replace("{0:M/d", "{0:d/M", StringComparison.Ordinal);
 
     /// <summary>选 choice、系统语言列表是 system 时界面是不是英文（mac InterfaceLanguage.resolved）。</summary>
     public static bool Resolve(string? choice, IReadOnlyList<string> system) => choice switch

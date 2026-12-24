@@ -14,8 +14,8 @@
 // 鼠标在上面时来的新提示先排着（只留最新的），进行中那条的结果原地换。
 // 窗口不抢焦点：WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW，SW_SHOWNOACTIVATE。
 // 设置 › 通用「提示」（PLAN-v29 G1，mac 0.10.5 a200851e，规则在 Core NoticeRules）：停多久（短 / 标准 / 长；出错 6 秒、带说明的警告 4 秒）、
-// 全屏时藏起来（按提示要出的那块屏认，挂着的提醒照常）、截图录屏时藏起来（开着时 WDA_EXCLUDEFROMCAPTURE、谁截都不进；关着时别的程序截得到，
-// Kitty Tools 自己录屏、长截图时照样不进，截图冻结那一下先收起，见 ExcludedFromCapture / HideForCapture）。
+// 全屏时藏起来（按提示要出的那块屏认，挂着的提醒照常）、截图录屏时藏起来（开着时 WDA_EXCLUDEFROMCAPTURE、谁截都不进；关着时提示和活动
+// 都拍得进截图、录屏，Kitty Tools 自己长截图时照样不进，见 ExcludedFromCapture；PLAN-v50，mac 57c22b2d 用户「截图、录屏要拍得到」）。
 // 灵动岛样式（PLAN-v27 I1–I5，设置 › 通用「提示显示在」屏幕顶部；默认还是底部）：同一扇窗口换位置和皮——
 // 工作区顶部居中、离上沿 10，悬停往下长；黑底白字（深浅色都黑，同 mac 的岛），胶囊两头半圆（同一块舞台，卡片换黑底、圆角）。
 // PLAN-v45 照 mac 没刘海的屏上那颗岛（IslandView 的 capsule 那一支）对齐：black 0.92 + white 0.12 发丝线，一行 36 高、最窄 120、左右 18，
@@ -759,6 +759,24 @@ internal sealed unsafe partial class NoticeHost
         return cursor.X >= origin.X + left && cursor.X < origin.X + right && cursor.Y >= origin.Y + top && cursor.Y < origin.Y + bottom;
     }
 
+    /// <summary>
+    /// 顶部胶囊（提示、活动）现在占着的左右（物理像素，全局坐标）；没露着、提示显示在屏幕底部时是 null。晾衣绳的触发条让着它（PLAN-v50）。
+    /// </summary>
+    internal static (int Left, int Right)? TopSpan
+    {
+        get
+        {
+            if (_current is not { _top: true, _onScreen: true } host)
+            {
+                return null;
+            }
+
+            var (left, _, right, _) = host.CardPixels();
+            var origin = host._window.AppWindow.Position.X;
+            return (origin + left, origin + right);
+        }
+    }
+
     /// <summary>舞台里卡片那一块的物理像素（窗口坐标，向外取整）。</summary>
     private (int Left, int Top, int Right, int Bottom) CardPixels()
     {
@@ -892,28 +910,25 @@ internal sealed unsafe partial class NoticeHost
     internal static void HideForProbe() => _current?.Hide();
 
     /// <summary>
-    /// 这一条进不进截图和录屏（PLAN-v29 G1）：「截图、录屏时藏起来」开着时谁截都不进；关着时（默认，同 mac）别的程序截图、录屏、共享屏幕
-    /// 看得到，Kitty Tools 自己正录屏、长截图时照样不进（mac 自己截图录屏时滤掉本 App 的窗口；Windows 只有 WDA 这一个开关，管所有截屏）。
-    /// 截图冻结那一下另由 HideForCapture 收起。截图自检（KITTY_HUD_CAPTURE=1，同录制条）放开。
-    /// ponytail: 只在出提示时按当时的状态设；开录之前就露着、录着还没收的那一条会录进开头一两秒，要准就听 RecordingHost.Changed 改正露着的那一扇。
+    /// 提示和活动进不进截图、录屏（PLAN-v29 G1、PLAN-v50，mac 57c22b2d）：「截图、录屏时藏起来」开着时谁截都不进；关着时（默认）和别的窗口
+    /// 一样拍得到、录得到，自己截图录屏也是。长截图时不进：一帧帧拼，上面的东西一变就被拼进好几段。
+    /// Windows 只有 WDA 这一个开关、管所有截屏，所以长截图那几秒里别的程序也拍不到。截图自检（KITTY_HUD_CAPTURE=1，同录制条）放开。
     /// </summary>
     private static bool ExcludedFromCapture
         => Environment.GetEnvironmentVariable("KITTY_HUD_CAPTURE") != "1" &&
-           (SettingsService.Current.NoticeHidesFromCapture || RecordingHost.IsRecording || ScrollingCapture.Active);
+           (SettingsService.Current.NoticeHidesFromCapture || ScrollingCapture.Active);
 
-    /// <summary>
-    /// 截图冻结之前（ScreenshotSession）：正露着、会被拍进去的那条（「截图、录屏时藏起来」关着）先收起，等 DWM 合成两帧再截（同 DesktopIcons）。
-    /// 挂着的提醒不动。
-    /// </summary>
-    public static void HideForCapture()
+    /// <summary>长截图开始 / 结束时（ScrollingCapture）：正露着的那一扇按现在的状态重设一遍。</summary>
+    internal static void RefreshCapture()
     {
-        if (!ExcludedFromCapture && _current is { _visible: true, _showingPin: false } host)
+        if (_current is { } host)
         {
-            host.Hide(animated: false);
-            PInvoke.DwmFlush();
-            PInvoke.DwmFlush();
+            SetWindowDisplayAffinity((IntPtr)host._hwnd.Value, ExcludedFromCapture ? 0x11u /* WDA_EXCLUDEFROMCAPTURE */ : 0u /* WDA_NONE */);
         }
     }
+
+    /// <summary>这扇窗口是提示的舞台：进得了画面，但它比形状大得多，截图不给悬停、单击选中（框选就行，mac 同）。</summary>
+    internal static bool IsStage(IntPtr hwnd) => _current is { } host && (IntPtr)host._hwnd.Value == hwnd;
 
     /// <summary>「全屏时藏起来」开着、提示要出的那块屏（露着就是窗口所在的那块，否则鼠标所在的那块）上前台窗口盖满整块屏（Core NoticeRules）。</summary>
     private bool HidesForFullScreen(bool pinned)
@@ -1179,7 +1194,7 @@ internal sealed unsafe partial class NoticeHost
         }
 
         // 进不进截图和录屏每条按当时的设置和状态设（ExcludedFromCapture）：以前一律不进——开录那条「正在录屏」会录进每段视频的开头。
-        SetWindowDisplayAffinity((IntPtr)_hwnd.Value, ExcludedFromCapture ? 0x11u /* WDA_EXCLUDEFROMCAPTURE */ : 0u /* WDA_NONE */);
+        RefreshCapture();
         if (!_visible)
         {
             _visible = true;
@@ -1913,7 +1928,8 @@ internal sealed unsafe partial class NoticeHost
         _sourceImage.BorderThickness = new Thickness(0.5);
         _sourceImage.BorderBrush = _top ? new SolidColorBrush(Windows.UI.Color.FromArgb(64, 255, 255, 255)) : Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0));
         _sourceImage.Child = null;
-        _sourceImage.Background = new ImageBrush { ImageSource = image, Stretch = Stretch.UniformToFill };
+        // 长图、竖图只露开头那一截（mac FlyCard.visiblePart）
+        _sourceImage.Background = new ImageBrush { ImageSource = image, Stretch = Stretch.UniformToFill, AlignmentY = AlignmentY.Top };
         _badge.Visibility = Visibility.Collapsed;
     }
 
