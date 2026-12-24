@@ -269,6 +269,22 @@ nonisolated enum OCR {
     (try? await barcodePayloads(in: image)) ?? []
   }
 
+  /// 垫白底的一份；本来就不透明的是 nil。透明底的二维码 PNG（黑块、背景透明，生成器常导出这种）直接认是 0 个，
+  /// 垫了白底才认得出（访达右键「识别二维码」没认到时再试一次，issue #109）
+  @concurrent static func onWhite(_ image: CGImage) async -> CGImage? {
+    guard ![.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo),
+      let context = CGContext(
+        data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+    else { return nil }
+    let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+    context.setFillColor(gray: 1, alpha: 1)
+    context.fill(bounds)
+    context.draw(image, in: bounds)
+    return context.makeImage()
+  }
+
   private static func barcodePayloads(in image: CGImage) async throws -> [String] {
     enter()
     defer { leave() }

@@ -948,6 +948,53 @@ struct ScreenshotTests {
     #expect(await OCR.barcodes(in: try Self.render(["no code here"])).isEmpty)
   }
 
+  /// 透明底的二维码（黑块、背景透明）垫了白底认得出；不透明的图不用垫（issue #109）
+  @Test func recognizesQRCodeOnTransparentBackground() async throws {
+    let filter = CIFilter.qrCodeGenerator()
+    filter.message = Data("https://example.com/kitty".utf8)
+    let mask = CIFilter.maskToAlpha()
+    // 白的留下、黑的变透明：先反色，留下的是码块；再染成黑的
+    mask.inputImage = filter.outputImage?.applyingFilter("CIColorInvert")
+    let black = try #require(
+      mask.outputImage?.applyingFilter(
+        "CIColorMatrix",
+        parameters: [
+          "inputRVector": CIVector(x: 0, y: 0, z: 0, w: 0),
+          "inputGVector": CIVector(x: 0, y: 0, z: 0, w: 0),
+          "inputBVector": CIVector(x: 0, y: 0, z: 0, w: 0),
+        ]
+      ).transformed(by: .init(scaleX: 8, y: 8)))
+    let image = try #require(CIContext().createCGImage(black, from: black.extent))
+    let flat = try #require(await OCR.onWhite(image))
+    #expect(await OCR.barcodes(in: flat) == ["https://example.com/kitty"])
+    #expect(await OCR.onWhite(flat) == nil)
+  }
+
+  /// 访达右键「识别二维码」（issue #109）：正好一个网址才给「打开」按钮；按钮上的域名认得出真正去哪
+  @Test func scannedCodesOfferOnlyOneWebLink() {
+    func link(_ codes: String...) -> String? { AppDelegate.onlyWebLink(in: codes)?.absoluteString }
+    #expect(link("https://example.com/a") == "https://example.com/a")
+    #expect(link(" HTTP://EXAMPLE.COM/A\n") == "HTTP://EXAMPLE.COM/A")
+    #expect(link("https://example.com/a", "WIFI:S:home;;") == "https://example.com/a")
+    #expect(link("https://example.com/a", "https://example.com/a") == "https://example.com/a")
+    #expect(link("https://example.com/a", "https://example.com/b") == nil)
+    for code in [
+      "", "6901234567892", "example.com", "https://", "看 https://example.com", "file:///etc/hosts",
+      "javascript:alert(1)", "weixin://dl/pay", "tel:10086",
+      "https://bank.example%2F.evil.test/", "https://a%E2%80%AEmoc.evil.test/",
+      "https://a%0Ab.test/",
+    ] {
+      #expect(link(code) == nil, "\(code)")
+    }
+    func host(_ text: String) -> String? { URL(string: text).map(AppDelegate.hostLabel) }
+    #expect(host("https://example.com/a") == "example.com")
+    #expect(host("https://bank.example@evil.test/a") == "evil.test")
+    #expect(host("https://例子.com/") == "xn--fsqu00a.com")
+    let long = host("https://www.bank.example.\(String(repeating: "a", count: 60)).evil.test/")
+    #expect(
+      long?.count == 30 && long?.hasPrefix("…") == true && long?.hasSuffix(".evil.test") == true)
+  }
+
   @MainActor @Test(arguments: [false, true])
   func copyPrefersBarcodesToText(liveText: Bool) async {
     let result = await AppDelegate.fastTextForCopy(

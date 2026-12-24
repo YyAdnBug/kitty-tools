@@ -106,11 +106,11 @@ struct FileScopePage: View {
     guard panel.runModal() == .OK else { return }
     let added = panel.urls.map(FileMoves.plainPath).filter { !folders.contains($0) }
     change { $0 += added }
-    // 加的那一刻在主线程外读一下：外接盘上的，系统这时候问「可移除的宗卷」（Spotlight 按这项授权静默滤掉结果、自己不弹框）。
-    // ponytail: 打开面板选中的那一下系统可能已经算用户同意、这次不问；重新打开 App 后还搜不搜得到那块盘要真盘验（HANDTEST），
-    // 搜不到再在这一页加一行「允许访问」去读盘根
+    // 加的那一刻在主线程外读一下：外接盘上的，系统这时候问「可移除的宗卷」。macOS 27.3 上 Spotlight 不按这项授权滤结果，
+    // 重新打开 App 后照样搜得到（2026-12-24 真盘实测）。
+    // ponytail: 15 上可能会滤（桌面、文稿那几项当年实测会），没机器验；有人报搜不到再在这一页加一行「允许访问」去读盘根
     let access = UserDefaults.standard.bool(forKey: Prefs.folderAccessRequested)
-    for path in added {
+    for path in FileSearch.expandVolumes(added, mounted: FileSearch.mountedVolumes()) {
       Task { _ = await PathBrowser.read(path, folderAccess: access, volumes: true) }
     }
   }

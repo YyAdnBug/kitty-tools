@@ -128,6 +128,15 @@ struct FileSearchTests {
     for path in excluded {
       #expect(FileSearch.isExcluded(path, home: home, folders: folders), "\(path)")
     }
+    // 已经在搜的文件夹又加一遍：它自己照旧是结果（主目录里的、另加的盘里的），里面的也是
+    let again = [home + "/Projects", "/Volumes/SSD", "/Volumes/SSD/Work"]
+    for path in [
+      home + "/Projects", home + "/Projects/a.txt", "/Volumes/SSD/Work", "/Volumes/SSD/Work/b.md",
+    ] {
+      #expect(!FileSearch.isExcluded(path, home: home, folders: again), "\(path)")
+    }
+    #expect(FileSearch.isExcluded("/Volumes/SSD", home: home, folders: again))
+    #expect(FileSearch.isExcluded(home, home: home, folders: again))
     // 加的是整个根：主目录里照旧按主目录的规矩（最深的那个范围说了算）
     #expect(!FileSearch.isExcluded("/Users/Shared/a.txt", home: home, folders: ["/"]))
     #expect(FileSearch.isExcluded(home + "/Library/Caches/x.db", home: home, folders: ["/"]))
@@ -147,6 +156,15 @@ struct FileSearchTests {
         home: home, folders: ["/Volumes/SSD/Work", "/Volumes/SSD"], mounted: mounted)
         == [home, "/Volumes/SSD"])
     #expect(FileSearch.scopes(home: home, folders: ["/Users"], mounted: mounted) == ["/Users"])
+    // /Volumes 换成插着的每块盘（另加的盘里的文件夹不重复）；没插盘时只剩主目录；「/」不盖住盘（Spotlight 不跨盘）
+    let disks: Set = ["/", "/Volumes/SSD", "/Volumes/A", "/Volumes/.timemachine/x/y"]
+    #expect(
+      FileSearch.scopes(home: home, folders: ["/Volumes/SSD/Work", "/Volumes"], mounted: disks)
+        == [home, "/Volumes/A", "/Volumes/SSD"])
+    #expect(FileSearch.scopes(home: home, folders: ["/Volumes"], mounted: ["/"]) == [home])
+    #expect(
+      FileSearch.scopes(home: home, folders: ["/Volumes/SSD", "/"], mounted: mounted)
+        == ["/Volumes/SSD", "/"])
     #expect(FileSearch.isConnected("/Volumes", mounted: []))
     #expect(!FileSearch.isConnected("/Volumes/SSD", mounted: []))
     #expect(FileSearch.mountedVolumes().contains("/"))

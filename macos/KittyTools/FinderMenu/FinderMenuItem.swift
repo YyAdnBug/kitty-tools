@@ -37,6 +37,8 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
   case pin = "Pin"
   /// 吸附到网格并整理（2026-12-18：空白处才有；IconCleanup）
   case cleanUp = "CleanUp"
+  /// 识别二维码（issue #109，2026-12-24 用户拍板「默认不打开」：选中的都是图片时出现，只认码、不识字）
+  case scanCode = "ScanCode"
 
   /// 「钉到屏幕」一次最多钉几张
   static let maxPins = 5
@@ -49,8 +51,11 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
   var prefsKey: String { "finderMenu" + rawValue }
   var topKey: String { "finderMenuTop" + rawValue }
 
-  /// 没存过时显示不显示（拍板 A2：替身到桌面用的人少，默认关；E1–E4：隐藏文件、隐藏 / 扩展名、哈希、彻底删除也默认关）
-  var defaultOn: Bool { ![.deskAlias, .showHidden, .hide, .hash, .erase].contains(self) }
+  /// 没存过时显示不显示（拍板 A2：替身到桌面用的人少，默认关；E1–E4：隐藏文件、隐藏 / 扩展名、哈希、彻底删除也默认关；
+  /// 识别二维码：拷贝图中文字碰到二维码已经拷它的内容，单独一项默认关）
+  var defaultOn: Bool {
+    ![.deskAlias, .showHidden, .hide, .hash, .erase, .scanCode].contains(self)
+  }
 
   /// 没存过时放不放第一层（12-09 A2）：按类型才出的几项（用得上才出现）和新建文件、拷贝路径、移动到、压缩为在第一层；
   /// 「在“终端”中打开」这类写代码的人用的、默认关着的收进去
@@ -82,6 +87,7 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
     case .translateText: "翻译图中文字"
     case .pin: "钉到屏幕"
     case .cleanUp: "吸附到网格并整理"
+    case .scanCode: "识别二维码"
     }
   }
 
@@ -113,6 +119,7 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
     case .pin: "只在选中的都是图片时出现：钉在鼠标所在屏幕的中央，几张依次错开，一次最多 \(Self.maxPins) 张。"
     case .cleanUp:
       "文件夹窗口和桌面的空白处右键：图标改成吸附到网格，再按名称从角上排满；按住 ⌥ 右键是按修改日期，最新的在前。只有图标视图能整理。要「控制访达」授权，第一次用时系统会问；刘海岛上能撤销。"
+    case .scanCode: "只在选中的都是图片时出现：把二维码、条码的内容拷进剪贴板，是网址的在刘海岛上能点开。"
     }
   }
 
@@ -139,7 +146,7 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
 
   /// 按类型才出、出了就排在第一层最前面的（12-09 A2：按相关性排；同扩展 build 里的 typeSpecific）
   var isTypeSpecific: Bool {
-    [.extract, .copyText, .translateText, .pin, .transcribe, .fixNames].contains(self)
+    [.extract, .copyText, .scanCode, .translateText, .pin, .transcribe, .fixNames].contains(self)
   }
 
   /// 右键 target 时有没有这一项（同扩展的 build：哪一项在哪种右键里出，那边改了这里跟着改）。剪切过才有的粘贴不算（跟着「剪切」）
@@ -147,7 +154,7 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
     switch self {
     case .copyPath, .openWith: true
     case .newFile, .showHidden, .cleanUp: target == .blank
-    case .copyText, .translateText, .pin: target == .image
+    case .copyText, .scanCode, .translateText, .pin: target == .image
     case .extract: target == .archive
     case .compress: target == .file || target == .image
     // 只在音频、视频上 / 名字像乱码时才出：四种里都没有
@@ -161,7 +168,7 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
     guard !appears(in: target) else { return nil }
     switch self {
     case .newFile, .showHidden, .cleanUp: return "空白处才有"
-    case .copyText, .translateText, .pin: return "图片才有"
+    case .copyText, .scanCode, .translateText, .pin: return "图片才有"
     case .extract: return "压缩包才有"
     case .transcribe: return "音频、视频才有"
     case .fixNames: return "名字乱码时才有"
@@ -178,8 +185,8 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
     let open = (0..<apps).map { Entry(item: .openWith, index: $0) }
     let order =
       [
-        newFile, copyPath, copyName, copyText, translateText, pin, transcribe, transfer, copyTo,
-        cut,
+        newFile, copyPath, copyName, copyText, scanCode, translateText, pin, transcribe, transfer,
+        copyTo, cut,
       ]
       .map { Entry(item: $0) }
       + [Entry(item: .compress), Entry(item: .extract), Entry(item: .fixNames)] + open

@@ -95,6 +95,9 @@ struct SettingsIndexTests {
     #expect(hits("外接盘").first == .launcherFileFolders)
     #expect(hits("/Volumes").first == .launcherFileFolders)
     #expect(hits("自定义目录").first == .launcherFileFolders)
+    // #109：访达右键的「识别二维码」默认不显示，搜得到在哪打开
+    #expect(hits("识别二维码").first == .finderItems)
+    #expect(hits("扫码").contains(.finderItems))
     // 2026-12-16 用户：截图里「识字」能切成在图上直接选字（用户说的是「提取文字」「选择想拷贝的文字」）
     #expect(hits("提取文字").first == .screenshotPicksText)
     #expect(hits("图上选字").first == .screenshotPicksText)
