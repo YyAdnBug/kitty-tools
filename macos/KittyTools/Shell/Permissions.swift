@@ -79,6 +79,14 @@ enum Permissions {
   nonisolated static let privacyPane =
     if #available(macOS 27, *) { String(localized: "隐私与安全") } else { String(localized: "隐私与安全性") }
 
+  /// 「辅助功能」授权在系统设置里的路径（「系统设置 › 」后面那截）：27.3 起那一栏改了名（扩展的 Localizable.loctable，ACCESSIBILITY）
+  nonisolated static let accessibilityPath =
+    if #available(macOS 27.3, *) {
+      "\(privacyPane) › \(String(localized: "系统与App保护覆盖"))"
+    } else {
+      "\(privacyPane) › \(String(localized: "辅助功能"))"
+    }
+
   static var isAccessibilityTrusted: Bool { AXIsProcessTrusted() }
 
   /// 未授权时弹系统授权框。系统只弹一次，之后要去系统设置里手动打开（记下「请求过」，「去授权」据此不再弹框，U10）
