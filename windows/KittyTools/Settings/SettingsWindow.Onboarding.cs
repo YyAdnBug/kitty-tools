@@ -429,12 +429,39 @@ internal sealed partial class SettingsWindow
             TextWrapping = TextWrapping.Wrap,
         });
         // mac pluginHeight 132（一行带一句话约 44）；Windows 的字大一号，多给一点
-        body.Children.Add(new ScrollViewer
+        // 底边一段渐隐说明还能往下滚（滚动条平时不露）；内容底下多留同样高的一截，滚到底时最后一行完整露在它上面
+        const double fade = 16;
+        var plugins = OnboardingChoices(Features.Plugins.ToArray());
+        plugins.Margin = new Thickness(0, 0, 0, fade);
+        var card = Theme.CardColor();
+        body.Children.Add(new Grid
         {
-            Content = OnboardingChoices(Features.Plugins.ToArray()),
-            MaxHeight = 150,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Children =
+            {
+                new ScrollViewer
+                {
+                    Content = plugins,
+                    MaxHeight = 150,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                },
+                new Border
+                {
+                    Height = fade,
+                    VerticalAlignment = VerticalAlignment.Bottom,
+                    IsHitTestVisible = false,
+                    Background = new LinearGradientBrush
+                    {
+                        StartPoint = new Windows.Foundation.Point(0, 0),
+                        EndPoint = new Windows.Foundation.Point(0, 1),
+                        GradientStops =
+                        {
+                            new GradientStop { Offset = 0, Color = Theme.Argb(0, card.R, card.G, card.B) },
+                            new GradientStop { Offset = 1, Color = card },
+                        },
+                    },
+                },
+            },
         });
         panel.Children.Add(OnboardingCard(body, new Thickness(16, 12, 16, 12)));
         return panel;

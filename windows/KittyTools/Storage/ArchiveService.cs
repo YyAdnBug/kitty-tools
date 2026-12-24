@@ -284,8 +284,11 @@ internal static class ArchiveService
         return archive;
     }
 
-    /// <summary>把文件合并回本机；<paramref name="password"/> 用来解密钥（文件不带密钥就不需要）。</summary>
-    public static (ArchiveOutcome Outcome, string? Error) Apply(SettingsArchive archive, string? password)
+    /// <summary>
+    /// 把文件合并回本机。secrets：已经解开的密钥（null = 不导密钥）——密码在表单上先核过、备份也先存好了才走到这里，
+    /// 所以密码不对时什么都还没写（mac install 先解密钥）。
+    /// </summary>
+    public static (ArchiveOutcome Outcome, string? Error) Apply(SettingsArchive archive, Dictionary<string, string>? secrets)
     {
         var outcome = new ArchiveOutcome();
         Log.Info($"archive.apply kinds={Kinds(archive)}");
@@ -370,15 +373,8 @@ internal static class ArchiveService
                 }
             }
 
-            if (archive.Secrets is { } sealedSecrets && archive.TranslateServices is { Count: > 0 } secretServices)
+            if (secrets is not null && archive.TranslateServices is { Count: > 0 } secretServices)
             {
-                var secrets = ArchiveCrypto.Unseal(sealedSecrets, password ?? string.Empty, secretServices);
-                if (secrets is null)
-                {
-                    Log.Warn("archive.apply-refused password");
-                    return (outcome, T("密码不对（也可能是文件里的翻译服务被改动过）"));
-                }
-
                 ApplySecrets(secrets, secretServices);
                 outcome.Secrets = secrets.Count;
             }
@@ -790,11 +786,11 @@ internal static class ArchiveService
                 case "copyTranslate" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
                     settings.CopyTranslate = value.GetBoolean();
                     break;
-                case "clipboardRetentionDays" when value.ValueKind == JsonValueKind.Number:
-                    settings.ClipboardRetentionDays = value.GetInt32();
+                case "clipboardRetentionDays" when value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var days):
+                    settings.ClipboardRetentionDays = days;
                     break;
-                case "clipboardImageBudgetMB" when value.ValueKind == JsonValueKind.Number:
-                    settings.ClipboardImageBudgetMB = value.GetInt32();
+                case "clipboardImageBudgetMB" when value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var budget):
+                    settings.ClipboardImageBudgetMB = budget;
                     break;
                 case "clipboardBlockSensitive" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
                     settings.ClipboardBlockSensitive = value.GetBoolean();

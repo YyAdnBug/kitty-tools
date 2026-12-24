@@ -41,8 +41,8 @@ internal sealed partial class SettingsWindow
         ("@kitty.mode", T("结果给谁"), T("island 提示里显示最后一行（不写就是它）、paste 粘贴到前台应用、copy 复制、full 在窗口里看全部输出、list 每行一条结果可以挑、none 不显示")),
         ("@kitty.argument1", T("参数（最多 3 个）"),
             T("写参数的名字，如「城市」；在启动器里输「关键词 空格 文字」，PowerShell 里是 $args[0]（批处理 %~1），带空格的用引号括起来（\"New York\"）。可以不填的写成 {\"placeholder\": \"城市\", \"optional\": true}；要直接拼进网址的再加 \"percentEncoded\": true；只能从几个里挑的写 \"type\": \"dropdown\", \"data\": [{\"title\": \"耳机\", \"value\": \"headphones\"}]（打到这里时列出来挑，交给脚本的是 value）；密码写 \"type\": \"password\"（行上不显示、不记进使用记录，但打的时候搜索框里看得见）")),
-        ("@kitty.description", T("副标题"), T("启动器里名字下面的那行小字")),
-        ("@kitty.icon", T("图标"), T("一个 emoji、同一个文件夹里的图片文件名；深色主题换一张写在 @kitty.iconDark；写 SF 符号名、网址的照旧画脚本的图标")),
+        ("@kitty.description", T("副标题"), T("启动器里名字后面的那行小字")),
+        ("@kitty.icon", T("图标"), T("一个 emoji、同一个文件夹里的图片文件名，或者 https 开头的图片网址（第一次用时下载一次，以后不再联网）；深色主题换一张写在 @kitty.iconDark；写 SF 符号名的照旧画脚本的图标")),
         ("@kitty.confirm", T("先确认再跑"), T("写一句话：Enter 第一下只显示这句，再按一次才跑；列表脚本打字时就跑，不能写")),
         ("@kitty.timeout", T("超时"), T("秒数，不写是 60 秒，写 0 不限")),
         ("@kitty.filter", T("只跑一次"), T("列表脚本才写：打完「关键词 空格」时跑一次，之后打的字由启动器按标题、说明过滤（认拼音、首字母），脚本收不到参数")),
@@ -420,7 +420,7 @@ internal sealed partial class SettingsWindow
         _content.Children.Add(SettingsUi.Section(T("列出几条结果让人挑")));
         Line(GuideText(T("mode 写 list 时，脚本每打印一行就是一条结果，写成「结果⇥说明」（中间是 Tab，PowerShell 里写 `t），Enter 粘贴选中的那条。打字时会重新跑。")));
         Line(GuideCode(T("{\"items\": [{\"title\": \"显示的\", \"subtitle\": \"说明\", \"arg\": \"Enter 粘贴的\"}]}")));
-        Line(GuideText(T("要显示的和粘贴的不一样时，打印上面这样一段 JSON。每条还可以写 url（Enter 用浏览器打开）、path（Enter 打开文件或文件夹）、autocomplete（Tab 填进搜索框，接在关键词后面）、\"valid\": false（不能选）。"), secondary: true));
+        Line(GuideText(T("要显示的和粘贴的不一样时，打印上面这样一段 JSON。每条还可以写 url（Enter 用浏览器打开）、path（Enter 打开文件或文件夹）、autocomplete（Tab 填进搜索框，接在关键词后面）、text 里的 copy（Ctrl+C 复制的）、\"valid\": false（不能选）。"), secondary: true));
 
         // 用什么跑
         _content.Children.Add(SettingsUi.Section(T("用什么跑")));
@@ -634,7 +634,8 @@ internal sealed partial class SettingsWindow
         panel.Children.Add(language);
         // 表单下面那句：建好以后怎么跑（mac NewScriptSheet.help），跟着关键词换
         var help = new TextBlock { Foreground = Theme.SecondaryText(), TextWrapping = TextWrapping.Wrap };
-        string Word() => new(LauncherMatch.Fold(keyword.Text).Where(ch => !char.IsWhiteSpace(ch)).ToArray());
+        // 只取第一个词，同读脚本时的规则（打两个词的不会连成一个）
+        string Word() => ScriptCommand.KeywordFor(keyword.Text) ?? string.Empty;
         void Help()
         {
             var word = Word();

@@ -1547,19 +1547,41 @@ internal sealed partial class SettingsWindow : Window
             password.PasswordChanged += (_, _) => Refresh();
             confirmation.PasswordChanged += (_, _) => Refresh();
             Refresh();
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+            // 存好了才收：没选地方、没写成就停在表单上，勾好的和输了两遍的密码都还在（mac export）
+            string? written = null;
+            dialog.PrimaryButtonClick += async (_, args) =>
             {
-                return;
+                args.Cancel = true;
+                var deferral = args.GetDeferral();
+                written = await SaveArchiveAsync(
+                    checks.Where(pair => pair.Value.IsChecked == true).Select(pair => pair.Key).ToList(),
+                    Seals() ? password.Password : null);
+                args.Cancel = written is null;
+                deferral.Complete();
+            };
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary && written is not null)
+            {
+                NoticeHost.Show(T("已导出"), Path.GetFileName(written), NoticeTone.Normal, NoticeActions.Reveal(written));
             }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("settings.export-failed", ex);
+            NoticeHost.Show(T("没能导出"), ex.GetType().Name, NoticeTone.Error);
+        }
+    }
 
-            var selected = checks.Where(pair => pair.Value.IsChecked == true).Select(pair => pair.Key).ToList();
-            if (ArchiveService.ExportProblem(selected) is { } problem)
+    /// <summary>选存到哪、写出去，返回写好的路径；没选、没写成是 null（没写成的在提示里说了）。不抛。</summary>
+    private async Task<string?> SaveArchiveAsync(IReadOnlyCollection<ArchiveSection> sections, string? password)
+    {
+        try
+        {
+            if (ArchiveService.ExportProblem(sections) is { } problem)
             {
                 NoticeHost.Show(T("没能导出"), problem, NoticeTone.Warning);
-                return;
+                return null;
             }
 
-            var secret = Seals() ? password.Password : string.Empty;
             var picker = new FileSavePicker(AppWindow.Id)
             {
                 SuggestedFileName = T("Kitty Tools 设置 {0:yyyy-MM-dd}", DateTime.Now),
@@ -1569,24 +1591,23 @@ internal sealed partial class SettingsWindow : Window
             var file = await picker.PickSaveFileAsync();
             if (file is null || string.IsNullOrEmpty(file.Path))
             {
-                return;
+                return null;
             }
 
-            var archive = ArchiveService.Build(selected, secret.Length > 0 ? secret : null);
-            if (ArchiveService.WriteFile(file.Path, archive) is null)
+            if (ArchiveService.WriteFile(file.Path, ArchiveService.Build(sections, password)) is { } path)
             {
-                NoticeHost.Show(T("没能导出"), T("文件写不进去，或者内容超过了上限"), NoticeTone.Error);
-                return;
+                return path;
             }
 
-            NoticeHost.Show(
-                T("已导出"), archive.Secrets is null ? T("文件里没有密钥") : T("密钥已用密码加密"), NoticeTone.Normal);
+            NoticeHost.Show(T("没能导出"), T("文件写不进去，或者内容超过了上限"), NoticeTone.Error);
         }
         catch (Exception ex)
         {
             Log.Error("settings.export-failed", ex);
             NoticeHost.Show(T("没能导出"), ex.GetType().Name, NoticeTone.Error);
         }
+
+        return null;
     }
 
     /// <summary>导出、导入表单里一类的名字 + 下面一句小字（mac TransferLabel）。</summary>
@@ -1717,8 +1738,8 @@ internal sealed partial class SettingsWindow : Window
 
     /// <summary>
     /// 导入 / 从备份恢复的确认（PLAN-v9 G3，照 mac ImportSheet）：只列文件里有的几类（各写清是整类换掉还是合并，默认都勾），
-    /// 翻译服务会连到的自己填的地址一行一个（不省略），带密钥时一个密码框，会让历史留得更少、隐私变弱的橙字先说；
-    /// 导入时最后一句提醒只导入信得过的文件。确定后先把现在的存一份（没存成就不导），再合并勾上的几类。
+    /// 翻译服务会连到的自己填的主机一行一个（不省略）贴在它下面，带密钥时一个密码框，会让历史留得更少、隐私变弱的橙字先说；
+    /// 导入时最后一句提醒只导入信得过的文件。确定时先核密码、把现在的存一份（不成就停在表单上，什么都没写），再合并勾上的几类。
     /// restoring：从备份恢复时是那一份的名字（页头和按钮换成「恢复」，不出「信得过」那句）。
     /// </summary>
     private async Task ReviewAndApplyAsync(SettingsArchive archive, string? restoring)
@@ -1746,20 +1767,18 @@ internal sealed partial class SettingsWindow : Window
                 return;
             }
 
-            var check = new CheckBox { IsChecked = true };
-            var label = new StackPanel { Spacing = 1 };
-            label.Children.Add(new TextBlock { Text = SectionTitle(section) });
-            label.Children.Add(new TextBlock
-            {
-                Text = detail,
-                FontSize = 12,
-                Foreground = Theme.SecondaryText(),
-                TextWrapping = TextWrapping.Wrap,
-            });
-            check.Content = label;
+            var check = new CheckBox { IsChecked = true, Content = TransferLabel(SectionTitle(section), detail) };
             checks[section] = check;
             panel.Children.Add(check);
         }
+
+        TextBlock Line(string text, Brush color) => new()
+        {
+            Text = text,
+            FontSize = 12,
+            Foreground = color,
+            TextWrapping = TextWrapping.Wrap,
+        };
 
         // Mac 的文件：设置只拿状态屏的状态和提醒（R82），快捷键不导
         if (archive.WindowsSettings is { Count: > 0 })
@@ -1771,87 +1790,113 @@ internal sealed partial class SettingsWindow : Window
             Offer(ArchiveSection.Preferences, archive.MacLists is not null, T("只导状态屏的状态和提醒（按 id 合并、本机的不删）；别的 Mac 设置不导"));
         }
 
-        Offer(ArchiveSection.Hotkeys, archive.WindowsKeys is { Count: > 0 }, T("整类换成文件里的"));
+        Offer(ArchiveSection.Hotkeys, archive.WindowsKeys is { Count: > 0 }, T("{0} 个：整类换成文件里的", archive.WindowsKeys?.Count ?? 0));
         Offer(ArchiveSection.Services, archive.TranslateServices is { Count: > 0 },
-            T("同一个服务换成文件里的设置，没有的加进来") + (archive.Secrets is null ? string.Empty : T("；带着加密的密钥")));
-        Offer(ArchiveSection.Engines, archive.SearchEngines is { Count: > 0 }, T("同一个关键词的换成文件里的，没有的加进来"));
-        Offer(ArchiveSection.Clips, archive.Clips is { Count: > 0 }, T("合并：同样的正文不重复加，只补标记；不删本机已有的"));
-        Offer(ArchiveSection.Vocabulary, archive.Vocabulary is { Count: > 0 }, T("合并：同样的词句不重复加；不删本机已有的"));
+            T("{0} 个：已有的按文件更新，没有的加上；现在的服务不会删", archive.TranslateServices?.Count ?? 0));
+
+        // 紧跟在「翻译服务」下面、跟着它收放（mac hostList）：一行一个、折行不截断，多了在框里滚
+        FrameworkElement? hosts = null;
+        if (checks.ContainsKey(ArchiveSection.Services) && ImportReview.Addresses(archive) is { Count: > 0 } addresses)
+        {
+            var list = new StackPanel { Spacing = 2 };
+            list.Children.Add(Line(T("要翻译的文字和密钥会发到这些地址（共 {0} 个）：", addresses.Count), Theme.SecondaryText()));
+            foreach (var address in addresses)
+            {
+                var line = Line(address, Theme.SecondaryText());
+                line.IsTextSelectionEnabled = true;
+                list.Children.Add(line);
+            }
+
+            hosts = addresses.Count > 8
+                ? new ScrollViewer { MaxHeight = 126, Content = list, Margin = new Thickness(28, 0, 0, 0), Padding = new Thickness(0, 0, 16, 0) }
+                : new Border { Child = list, Margin = new Thickness(28, 0, 0, 0) };
+            panel.Children.Add(hosts);
+        }
+
+        Offer(ArchiveSection.Engines, archive.SearchEngines is { Count: > 0 },
+            T("{0} 条：已有的按文件更新，没有的加上；现在的不会删", archive.SearchEngines?.Count ?? 0));
+        Offer(ArchiveSection.Clips, archive.Clips is { Count: > 0 },
+            T("{0} 条文字：同样的文字不重复加，只补上收藏、片段和收藏夹；现在的不会删", archive.Clips?.Count ?? 0));
+        Offer(ArchiveSection.Vocabulary, archive.Vocabulary is { Count: > 0 }, T("{0} 条：已有的不重复加；现在的不会删", archive.Vocabulary?.Count ?? 0));
         Offer(ArchiveSection.Notes, archive.Notes is { Count: > 0 },
             NoteStore.Instance is null
-                ? T("便签这次用不了，先不导")
-                : T("按编号合并：文件里改得更晚的才换，被换掉的那一版留在「最近删除」里；不删本机已有的"));
+                ? T("便签这次用不了，这一类会跳过")
+                : T("{0} 条：没有的加上；两边都有的留改得晚的，换下来的那一版进「最近删除」", archive.Notes?.Count ?? 0));
         if (checks.Count == 0)
         {
             NoticeHost.Show(T("这个文件里没有能导入的"), T("Mac 导出的文件里的设置和快捷键不导（两边的含义不一样）"), NoticeTone.Warning);
             return;
         }
 
-        var addresses = ImportReview.Addresses(archive);
-        if (addresses.Count > 0 && checks.ContainsKey(ArchiveSection.Services))
+        PasswordBox? password = null;
+        StackPanel? secretsForm = null;
+        var passwordNote = Line(string.Empty, Theme.SecondaryText());
+        void SayPassword(string? problem)
         {
-            var list = new StackPanel { Spacing = 2 };
-            list.Children.Add(new TextBlock
-            {
-                Text = T("勾着「翻译服务」时，要翻的字会发到这些地址（共 {0} 个）：", addresses.Count),
-                FontSize = 12,
-                Foreground = Theme.SecondaryText(),
-                TextWrapping = TextWrapping.Wrap,
-            });
-            foreach (var address in addresses)
-            {
-                list.Children.Add(new TextBlock
-                {
-                    Text = address,
-                    FontSize = 12,
-                    Foreground = Theme.SecondaryText(),
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                    IsTextSelectionEnabled = true,
-                });
-            }
-
-            panel.Children.Add(addresses.Count > 8
-                ? new ScrollViewer { MaxHeight = 126, Content = list, Margin = new Thickness(28, 0, 0, 0), Padding = new Thickness(0, 0, 16, 0) }
-                : new Border { Child = list, Margin = new Thickness(28, 0, 0, 0) });
+            passwordNote.Text = problem ?? T("不填就只导入服务，不导入密钥。");
+            passwordNote.Foreground = problem is null ? Theme.SecondaryText() : Theme.Caution();
         }
 
-        PasswordBox? password = null;
         if (archive.Secrets is not null && checks.ContainsKey(ArchiveSection.Services))
         {
-            password = new PasswordBox { Header = T("这个文件带了加密的密钥：输入导出时设的密码（不填就不导入密钥）") };
-            panel.Children.Add(password);
+            password = new PasswordBox { PlaceholderText = T("导出时设的密码") };
+            AutomationProperties.SetName(password, T("导出时设的密码"));
+            password.PasswordChanged += (_, _) => SayPassword(null);
+            SayPassword(null);
+            secretsForm = new StackPanel { Spacing = 6 };
+            secretsForm.Children.Add(new Border { Height = 1, Margin = new Thickness(0, 0, 0, 4), Background = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)) });
+            secretsForm.Children.Add(new TextBlock { Text = T("文件里带着加密的密钥") });
+            secretsForm.Children.Add(password);
+            secretsForm.Children.Add(passwordNote);
+            panel.Children.Add(secretsForm);
         }
 
-        foreach (var warning in ImportReview.Warnings(
-                     archive, settings.ClipboardRetentionDays, settings.ClipboardBlockSensitive, settings.ClipboardExcludedApps,
-                     settings.UpdateEarlyAccess))
+        // 「设置」那一类会带来的：历史留得更少、隐私保护变弱（橙字），会添加的插件；取消勾选「设置」就收起（mac 同）
+        var effects = new StackPanel { Spacing = 8 };
+        var current = ArchiveService.Build(new[] { ArchiveSection.Preferences });
+        foreach (var cut in ImportReview.HistoryCuts(archive, current))
         {
-            panel.Children.Add(new TextBlock
-            {
-                Text = warning,
-                FontSize = 12,
-                Foreground = Theme.Caution(),
-                TextWrapping = TextWrapping.Wrap,
-            });
+            effects.Children.Add(Line(cut, Theme.Caution()));
+        }
+
+        if (ImportReview.PrivacyLosses(archive, current) is { Count: > 0 } losses)
+        {
+            effects.Children.Add(Line(restoring is null
+                ? T("导入后隐私保护会比现在弱：{0}。", L10n.Clauses(losses))
+                : T("恢复后隐私保护会比现在弱：{0}。", L10n.Clauses(losses)), Theme.Caution()));
+        }
+
+        var added = ImportReview.AddedPlugins(archive, current);
+        var addedTitles = Features.Plugins.Where(plugin => added.Contains(Features.Key(plugin))).Select(Features.Title).ToList();
+        if (addedTitles.Count > 0)
+        {
+            effects.Children.Add(Line(restoring is null
+                ? T("导入后会添加插件：{0}。", L10n.List(addedTitles))
+                : T("恢复后会添加插件：{0}。", L10n.List(addedTitles)), Theme.SecondaryText()));
+        }
+
+        if (effects.Children.Count > 0)
+        {
+            panel.Children.Add(effects);
         }
 
         if (restoring is null)
         {
-            panel.Children.Add(new TextBlock
-            {
-                Text = T("只导入信得过的文件：别人给的文件可能把翻译服务改到别的地址，要翻的字会发到那里。"),
-                FontSize = 12,
-                Foreground = Theme.SecondaryText(),
-                TextWrapping = TextWrapping.Wrap,
-            });
+            panel.Children.Add(Line(
+                T("只导入自己导出的、或信得过的人给的文件：设置会照文件改；翻译服务和网页搜索的地址也照文件里的，要翻译的文字、密钥和搜索的内容会发到那里；快捷链接能打开任意网址和文件。"),
+                Theme.SecondaryText()));
         }
 
+        // 页头第二行：这个文件是哪来的（看得出选的是不是那一个）
+        var source = archive is { Version: { Length: > 0 } version, ExportedAt: { } exported }
+            ? T("Kitty Tools {0} 在 {1} 导出的文件。", version, T("{0:yyyy年M月d日 HH:mm}", exported.LocalDateTime))
+            : string.Empty;
         var dialog = new ContentDialog
         {
             RequestedTheme = Theme.ElementTheme,
-            // 页头照 mac ImportSheet：「导入设置与数据」/「从备份恢复」（下面一句是哪一份），40 色块
+            // 页头照 mac ImportSheet：「导入设置与数据」（下面一句是哪来的）/「从备份恢复」（下面一句是哪一份），40 色块
             Title = restoring is null
-                ? SettingsUi.Header(T("导入设置与数据"), string.Empty, "\uE8B5", "general")
+                ? SettingsUi.Header(T("导入设置与数据"), source, "\uE8B5", "general")
                 : SettingsUi.Header(T("从备份恢复"), restoring, Glyphs.History, "general"),
             PrimaryButtonText = restoring is null ? T("导入") : T("恢复"),
             CloseButtonText = T("取消"),
@@ -1859,35 +1904,77 @@ internal sealed partial class SettingsWindow : Window
             Content = EdgeScroll.ToRightEdge(new ScrollViewer { Content = panel, MaxHeight = 480 }),
             XamlRoot = _shell.XamlRoot,
         };
-        foreach (var box in checks.Values)
+
+        bool Chosen(ArchiveSection section) => checks.TryGetValue(section, out var box) && box.IsChecked == true;
+        void Refresh()
         {
-            box.Click += (_, _) => dialog.IsPrimaryButtonEnabled = checks.Values.Any(item => item.IsChecked == true);
+            dialog.IsPrimaryButtonEnabled = checks.Values.Any(box => box.IsChecked == true);
+            var services = Chosen(ArchiveSection.Services) ? Visibility.Visible : Visibility.Collapsed;
+            if (hosts is not null)
+            {
+                hosts.Visibility = services;
+            }
+
+            if (secretsForm is not null)
+            {
+                secretsForm.Visibility = services;
+            }
+
+            effects.Visibility = Chosen(ArchiveSection.Preferences) ? Visibility.Visible : Visibility.Collapsed;
         }
 
+        foreach (var box in checks.Values)
+        {
+            box.Click += (_, _) => Refresh();
+        }
+
+        // 先核密码、再存一份现在的，都成了表单才收、才开始写；哪一步不成就停在表单上，这时什么都还没写（mac install）
+        Dictionary<string, string>? secrets = null;
+        dialog.PrimaryButtonClick += (_, args) =>
+        {
+            secrets = null;
+            if (password is { Password.Length: > 0 } && Chosen(ArchiveSection.Services))
+            {
+                secrets = ArchiveCrypto.Unseal(archive.Secrets!, password.Password, archive.TranslateServices!);
+                if (secrets is null)
+                {
+                    Log.Warn("archive.import-refused password");
+                    args.Cancel = true;
+                    SayPassword(T("密码不对（也可能是文件里的翻译服务被改动过）"));
+                    secretsForm?.StartBringIntoView();
+                    return;
+                }
+            }
+
+            if (ArchiveService.BackupBeforeImport() is null)
+            {
+                args.Cancel = true;
+                NoticeHost.Show(T("没能先把现在的存一份"), restoring is null ? T("所以没有导入") : T("所以没有恢复"), NoticeTone.Error);
+            }
+        };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary)
         {
             return;
         }
 
-        var chosen = checks.Where(pair => pair.Value.IsChecked == true).Select(pair => pair.Key).ToList();
-        if (ArchiveService.BackupBeforeImport() is null)
-        {
-            NoticeHost.Show(T("没能先把现在的存一份"), restoring is null ? T("所以没有导入") : T("所以没有恢复"), NoticeTone.Error);
-            return;
-        }
-
-        var secret = password?.Password;
-        var (outcome, error) = ArchiveService.Apply(
-            ArchiveService.Only(archive, chosen), string.IsNullOrEmpty(secret) ? null : secret);
+        var chosen = checks.Keys.Where(Chosen).ToList();
+        var (outcome, error) = ArchiveService.Apply(ArchiveService.Only(archive, chosen), secrets);
         if (error is not null)
         {
             NoticeHost.Show(restoring is null ? T("导入没成功") : T("恢复没成功"), error, NoticeTone.Error);
             return;
         }
 
+        // 只勾了便签、便签这次又用不了：一类都没导进去，不能说「已导入」（mac title / summary）
+        if (outcome.NotesSkipped && chosen.Count == 1)
+        {
+            NoticeHost.Show(restoring is null ? T("没有导入") : T("没有恢复"), T("便签这次用不了"), NoticeTone.Warning);
+            return;
+        }
+
         NoticeHost.Show(
             restoring is null ? T("已导入") : T("已恢复"),
-            T("{0} 类", chosen.Count) + (outcome.Secrets > 0 ? T("，含密钥") : string.Empty) +
+            T("{0} 类", chosen.Count - (outcome.NotesSkipped ? 1 : 0)) + (outcome.Secrets > 0 ? T("，含密钥") : string.Empty) +
             (outcome.ClipsAdded + outcome.WordsAdded > 0 ? T("，新增片段 / 收藏 {0} 条、生词 {1} 条", outcome.ClipsAdded, outcome.WordsAdded) : string.Empty) +
             (outcome.NotesUnsaved
                 ? T("；便签没存上，稍后会自动再试")
@@ -1896,7 +1983,7 @@ internal sealed partial class SettingsWindow : Window
                     : outcome.NotesAdded + outcome.NotesUpdated > 0
                         ? T("，便签新增 {0} 条、更新 {1} 条", outcome.NotesAdded, outcome.NotesUpdated)
                         : string.Empty),
-            NoticeTone.Normal);
+            outcome.NotesSkipped || outcome.NotesUnsaved ? NoticeTone.Warning : NoticeTone.Normal);
         BuildPage("general");
     }
 

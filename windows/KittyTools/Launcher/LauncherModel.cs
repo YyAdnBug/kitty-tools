@@ -3015,17 +3015,19 @@ internal sealed partial class LauncherModel
                 return (rows, false);
             }
 
+            // 自己过滤的：标题、说明、拼音、首字母都认（同搜应用），对得上的按匹配分排、同分照脚本给的顺序（mac filtered）
             var filter = script.Filters ? LauncherMatch.Fold(string.Join(" ", invocation.Arguments)) : string.Empty;
+            var scored = new List<(LauncherItem Item, double Score)>(result.Lines.Count);
             for (var index = 0; index < result.Lines.Count; index++)
             {
                 var line = result.Lines[index];
-                if (filter.Length > 0 && !LauncherMatch.Fold(line.Title + " " + line.Subtitle).Contains(filter, StringComparison.Ordinal))
+                var (names, initials) = filter.Length > 0
+                    ? LauncherMatch.SearchTerms(line.Title, null, null, new[] { line.Title, line.Subtitle })
+                    : (new List<string>(), new List<string>());
+                var item = new LauncherItem
                 {
-                    continue;
-                }
-
-                rows.Add(new LauncherItem
-                {
+                    Names = names,
+                    Initials = initials,
                     Kind = LauncherKind.Script,
                     Target = $"scriptline:{index}",
                     Title = line.Title,
@@ -3036,8 +3038,15 @@ internal sealed partial class LauncherModel
                         : line.OpensFile is not null ? L10n.Id("launcher.kind.file", "文件") : null,
                     Payload = line.Value,
                     Completion = line.Autocomplete is { } complete ? invocation.Keyword + " " + complete : null,
-                });
+                };
+                var score = filter.Length > 0 ? LauncherMatch.Score(filter, item) : 1;
+                if (score > 0)
+                {
+                    scored.Add((item, score));
+                }
             }
+
+            rows.AddRange(scored.OrderByDescending(entry => entry.Score).Select(entry => entry.Item));
 
             // 自己过滤的按打的字一行都没剩：同样不出行（mac filtered 是空的就是空的）
             return (rows, false);

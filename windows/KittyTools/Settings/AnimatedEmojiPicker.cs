@@ -27,6 +27,9 @@ internal static class AnimatedEmojiPicker
     private const double Spacing = 4;
     private const int Batch = 72;
 
+    /// <summary>露出来的那一块（约 340 高）放得下几个、再多一行：跳到一段时它后面至少补这么多，不然停不到那一段的顶上。</summary>
+    private const int Screenful = 8 * Columns;
+
     /// <summary>底下那排分类的图标（同系统表情面板；Segoe UI Symbol 的单色字，跟着字色）：顺序同 EmojiPackCatalog.Categories。</summary>
     private static readonly Dictionary<string, string> CategoryGlyphs = new(StringComparer.Ordinal)
     {
@@ -62,7 +65,10 @@ internal static class AnimatedEmojiPicker
 
         Show();
         ToolTipService.SetToolTip(button, T("从动画表情里挑一个（会动，第一次用到时下载）"));
-        var flyout = new Flyout { Placement = FlyoutPlacementMode.Bottom };
+        // 面板自己排边距（12，同 mac），浮层那圈默认的内边距不要
+        var presenter = new Style(typeof(FlyoutPresenter)) { BasedOn = Theme.Style("DefaultFlyoutPresenterStyle") };
+        presenter.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
+        var flyout = new Flyout { Placement = FlyoutPlacementMode.Bottom, FlyoutPresenterStyle = presenter };
         button.Click += (_, _) =>
         {
             flyout.Content = Panel(catalog, current(), symbol =>
@@ -120,6 +126,8 @@ internal static class AnimatedEmojiPicker
         }
 
         var filled = shown.Select(_ => 0).ToList();
+        // 点了底下哪一段（-1 = 没点、或者已经自己滚开了）
+        var wanted = -1;
         var dispatcher = DispatcherQueue.GetForCurrentThread();
 
         // 补到第 upTo 段为止（含）；batch 给了就只补这么多个
@@ -206,15 +214,22 @@ internal static class AnimatedEmojiPicker
                 return;
             }
 
-            // 前面几段没补完的话位置还会变：先补齐到这一段
-            FillSections(index, int.MaxValue);
+            // 前面几段没补完的话位置还会变：先补齐到这一段，后面再补够一屏
+            var last = index;
+            for (var ahead = shown[index].Entries.Count; ahead < Screenful && last < shown.Count - 1; ahead += shown[last].Entries.Count)
+            {
+                last++;
+            }
+
+            FillSections(last, int.MaxValue);
+            wanted = index;
             grids[index].UpdateLayout();
             var top = grids[index].TransformToVisual(content).TransformPoint(default).Y;
             scroll.ChangeView(null, top, null, !animated);
             Highlight(index);
         }
 
-        scroll.ViewChanged += (_, _) =>
+        scroll.ViewChanged += (_, args) =>
         {
             if (results.Visibility == Visibility.Visible)
             {
@@ -229,6 +244,17 @@ internal static class AnimatedEmojiPicker
                 {
                     active = index;
                 }
+            }
+
+            // 滚到底了：最后几段太短、顶边到不了那里——刚点的是哪一段就亮哪一段，自己滚到底的亮最后一段
+            if (scroll.VerticalOffset >= scroll.ScrollableHeight - 1)
+            {
+                var end = shown.Count - 1;
+                active = wanted > active ? wanted : filled[end] == shown[end].Entries.Count ? end : active;
+            }
+            else if (!args.IsIntermediate)
+            {
+                wanted = -1;
             }
 
             Highlight(active);
@@ -310,6 +336,8 @@ internal static class AnimatedEmojiPicker
         MaximumRowsOrColumns = Columns,
         ItemWidth = Cell + Spacing,
         ItemHeight = Cell + Spacing,
+        // 最后一格右边的那条缝往外露：不然宽差 4，一行只排得下 5 个
+        Margin = new Thickness(0, 0, -Spacing, 0),
     };
 
     /// <summary>一格：表情的系统样子；选着的那个外面一圈强调色。名字在悬停提示和读屏里。</summary>

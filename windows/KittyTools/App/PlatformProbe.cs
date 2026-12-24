@@ -253,7 +253,7 @@ internal static partial class PlatformProbe
             check(size == expected, $"Theme.FontSize({key}) = {size}（Styles.xaml 里是 {expected}，取不到退回 14）");
         }
 
-        foreach (var key in new[] { "AccentButtonStyle", "DefaultButtonStyle", "DefaultMenuFlyoutPresenterStyle", "Kitty.CardStyle", "Kitty.InputStyle" })
+        foreach (var key in new[] { "AccentButtonStyle", "DefaultButtonStyle", "DefaultMenuFlyoutPresenterStyle", "DefaultFlyoutPresenterStyle", "Kitty.CardStyle", "Kitty.InputStyle" })
         {
             check(Theme.Style(key) is not null, $"Theme.Style({key}) 取得到");
         }
