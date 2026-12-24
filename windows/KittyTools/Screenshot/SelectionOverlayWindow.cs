@@ -149,6 +149,8 @@ internal sealed partial class SelectionOverlayWindow : Window
         _styleTray = new StyleTray(new StyleTray.Actions(Restyle, StepStyle, ShowFontMenu, Renumber, AutoRedact, BeginPicking));
         Canvas.SetZIndex(_styleTray, 11);
         _root.Children.Add(_styleTray);
+        Motion.FadeOnCollapse(_toolbar, BarFadeSeconds);
+        Motion.FadeOnCollapse(_styleTray, BarFadeSeconds);
         RightTapsThrough(_styleTray);
         _sizeCapsule = BuildSizeCapsule();
         _root.Children.Add(_sizeCapsule);
@@ -1081,6 +1083,11 @@ internal sealed partial class SelectionOverlayWindow : Window
             owner, ShownStyle,
             _textEditor is null && _document.Selected is { Kind: AnnotationKind.Counter } counter ? counter.Number : null);
         _styleTray.Visibility = Visibility.Visible;
+        if (!wasShown)
+        {
+            Motion.Unfade(_styleTray);
+        }
+
         _toolbar.UpdateLayout();
         var anchor = _toolButtons.FirstOrDefault(entry => entry.Tool == owner).Button;
         var toolbarLeft = Canvas.GetLeft(_toolbar) is var left && double.IsNaN(left) ? 0 : left;
@@ -1568,6 +1575,11 @@ internal sealed partial class SelectionOverlayWindow : Window
             SelectTool(kind);
         }
     }
+
+    /// <summary>自检（ToolbarAnimationProbe）：再点一次当前工具（托盘收起）；按 H 藏起、再叫回来。</summary>
+    internal void ProbeNoTool() => SelectTool(_tool);
+
+    internal void ProbeToggleBars() => ToggleBars();
 
     /// <summary>自检（ToolbarAnimationProbe）：当前工具换一个颜色（同点托盘的色点）。</summary>
     internal void ProbeColor(int color) => Restyle(style => style with { Color = color });

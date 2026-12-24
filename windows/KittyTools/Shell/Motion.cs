@@ -698,6 +698,27 @@ internal static class Motion
     }
 
     /// <summary>
+    /// 往后每次收起（Visibility = Collapsed）或从树上拿掉时，先淡出 seconds 再没（mac removal: .opacity）：系统的隐式收起动画，
+    /// Visibility 当场就是 Collapsed，拿它当「露着没有」的地方不用改。淡完不透明度停在 0，再露出来那一下要调 Unfade。
+    /// </summary>
+    public static void FadeOnCollapse(FrameworkElement element, double seconds)
+    {
+        var fade = ElementCompositionPreview.GetElementVisual(element).Compositor.CreateScalarKeyFrameAnimation();
+        fade.Target = "Opacity";
+        fade.InsertKeyFrame(1f, 0f);
+        fade.Duration = TimeSpan.FromSeconds(seconds);
+        ElementCompositionPreview.SetImplicitHideAnimation(element, fade);
+    }
+
+    /// <summary>FadeOnCollapse 的元素再露出来：不透明度当场回到 1（要淡入、要长出来的接着自己动）。</summary>
+    public static void Unfade(FrameworkElement element)
+    {
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+        visual.StopAnimation("Opacity");
+        visual.Opacity = 1f;
+    }
+
+    /// <summary>
     /// 从完全透明淡入（底栏就地提示、轻提示的内容）。<paramref name="delayMs"/> 期间保持透明。
     /// 不能用 Fade(…, 0, 0) 先清零：Composition 的关键帧动画时长至少 1 ms，0 会抛异常。
     /// </summary>

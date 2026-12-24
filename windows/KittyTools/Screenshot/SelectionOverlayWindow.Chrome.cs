@@ -473,9 +473,10 @@ internal sealed partial class SelectionOverlayWindow
 
         var yielding = _drag is DragKind.Draw or DragKind.Resize or DragKind.Move;
         // 本来藏着的（第一次框选、刚切过来）在让位和等长出来期间接着藏：先露出来再淡出会闪一下
-        if (_toolbar.Visibility == Visibility.Visible || !(yielding || _toolbarYielding || _toolbarPending))
+        if (_toolbar.Visibility != Visibility.Visible && !(yielding || _toolbarYielding || _toolbarPending))
         {
             _toolbar.Visibility = Visibility.Visible;
+            Motion.Unfade(_toolbar);
         }
 
         _toolbar.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -500,8 +501,8 @@ internal sealed partial class SelectionOverlayWindow
             _toolbarTimer?.Stop();
             _toolbar.IsHitTestVisible = false;
             _styleTray.IsHitTestVisible = false;
-            Motion.Fade(_toolbar, 0f, 0.10);
-            Motion.Fade(_styleTray, 0f, 0.10);
+            Motion.Fade(_toolbar, 0f, BarFadeSeconds);
+            Motion.Fade(_styleTray, 0f, BarFadeSeconds);
         }
         else if (!yielding && _toolbarYielding)
         {
@@ -534,6 +535,9 @@ internal sealed partial class SelectionOverlayWindow
 
     /// <summary>mac 每次露出来都晚这么久；松手那一次已经由 OnToolbarTimer 等过了。</summary>
     private const int BarDelayMs = 40;
+
+    /// <summary>工具栏、样式托盘收起时淡出多久（mac EditorToolbar 的 removal 0.10）；影子不跟（PLAN-v50 §2 第 21 条）。</summary>
+    private const double BarFadeSeconds = 0.10;
 
     /// <summary>样式托盘从哪儿长出来（UpdateStyleTray 定）：横着是当前工具按钮的中线（占托盘宽的比例），竖着是靠工具栏的那条边。</summary>
     private (double X, bool Below) _trayRoot;
@@ -694,6 +698,7 @@ internal sealed partial class SelectionOverlayWindow
         _toolPainted = false;
         _styleTray.Visibility = Visibility.Collapsed;
         _toolbar = BuildToolbar();
+        Motion.FadeOnCollapse(_toolbar, BarFadeSeconds);
         _root.Children.Add(_toolbar);
         PositionToolbar();
         UpdateToolbarChrome();

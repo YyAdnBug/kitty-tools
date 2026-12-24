@@ -244,6 +244,7 @@ internal sealed partial class LongAnnotateWindow
         };
         Canvas.SetZIndex(_bar, 10);
         _tray = new StyleTray(new StyleTray.Actions(Restyle, StepStyle, ShowFontMenu, Renumber, AutoRedact, BeginPicking));
+        Motion.FadeOnCollapse(_tray, 0.10);
         Canvas.SetZIndex(_tray, 11);
 
         _root = new Canvas { RequestedTheme = ElementTheme.Dark, Background = new SolidColorBrush(Colors.Transparent) };
@@ -591,6 +592,11 @@ internal sealed partial class LongAnnotateWindow
             owner, ShownStyle,
             _textEditor is null && _document.Selected is { Kind: AnnotationKind.Counter } counter ? counter.Number : null);
         _tray.Visibility = Visibility.Visible;
+        if (!wasShown)
+        {
+            Motion.Unfade(_tray);
+        }
+
         var center = SelectionOverlayWindow.FrameOf(_root, _toolButtons[owner]).MidX;
         var size = _tray.PreferredSize;
         var top = Canvas.GetTop(_bar);
