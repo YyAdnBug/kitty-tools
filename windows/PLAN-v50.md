@@ -11,7 +11,7 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
   选字 `ceee2ff9` `a39c6872`，`80a58550` `02e7fa01` `ea7f5e59` `57c22b2d` `def3eec1` `91eb61b7`；样子以 `f50c5fbe` 为准。路径相对 `windows/`，App 工程省掉 `KittyTools/`，`Screenshot/` 里的只写文件名。
 - 设置同步表：**Shared +3**（`screenshotPicksText`、`clotheslineReveal`、`clotheslineRevealDelay`，`SettingsSyncTests` 137 → 140），**C 组 +0**。
   没有要迁移的（`Settings.Version`、`Schema.Steps` 不动）。没用临时热键号（940–944 空着）。`NativeMethods.txt` 没加东西。
-- 只留在本机的两个键：`ClotheslineHintShown`（介绍过晾衣绳没有）、`ShotHistoryWindowBounds`（截图历史窗口的位置和大小），不导出、不同步。
+- 只留在本机的一个键：`ShotHistoryWindowBounds`（截图历史窗口的位置和大小），不导出、不同步。
 
 - 新文件：`KittyTools.Core/TextPicker.cs`、`KittyTools.Core/L10n/L10nTable.Shot.cs`、`KittyTools.Tests/TextPickerTests.cs`；
   `SelectionOverlayWindow.Frame.cs`（遮罩的画面）、`.Drag.cs`（三样能拖）、`.Menu.cs`（HUD 菜单什么时候开收）、`.PickText.cs`（图上选字）、`HudMenu.cs`、`StyleTray.cs`、`AnnotationTextBox.cs`、
@@ -29,7 +29,7 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
 | 绳上转 GIF、压缩、修剪出来的也挂上（46） | `fc2d046f` | 只进历史 | **照做** | R270 | 小 |
 | 截图、录屏拍得到自己的提示和胶囊（49），菜单、工具提示开着时也截得进（85） | `57c22b2d` `def3eec1` | 冻结那一下先收提示，活动一律不进截屏 | **照做**：`Shell/Notice.cs`、`Shell/NoticeActivities.cs`、`WindowList.cs`；菜单、工具提示在 Windows 上本来就在画面里 | R272 | 中 |
 | 截图历史空着时的猫（90） | `19290123` `b3b53927` | 一行字 | **照做**（PLAN-v47 §4 的 `EmptyState.WithCat`） | R271 | 小 |
-| 角落叠满时介绍一次晾衣绳（96） | `91eb61b7` | 没有 | **照做**：`ScreenshotCard.SuggestClothesline` | R270 | 小 |
+| 角落叠满时介绍一次晾衣绳（96） | `91eb61b7` | 没有 | **mac 撤回了（`2398d754`），跟着不做**（合并时去掉） | R270 | 小 |
 | 钉图上放大、缩小两颗钮（0.11.0 25），停上去就能捏、不漂（41） | `d33f60f4` `d6fe3f7b` `0ff23d5a` `c4345255` | 钮已有；连点会抖、会消失，连续缩放会漂 | **改**：`PinWindow.cs`、`Core/PinFrame.cs`（从没取整的框接着算）；捏合 Windows 上没有 mac 那个毛病 | R269 | 中 |
 | 尺寸、译文卡片、录制条能拖开（26），尺寸贴着选区左边（40） | `b40d8215` `d15b4933` | 只有工具栏能拖；尺寸会跑到右边中间 | **照做**：`SelectionOverlayWindow.Drag.cs`、`Core/SelectionChrome.cs` | R268 | 中 |
 | 只冻结鼠标所在的屏幕（R248） | `ea7f5e59` | 已经写了 | 核过，和 `ea7f5e59` 一样，没有要改的 | — | — |
@@ -64,8 +64,7 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
 1. **没有刘海、菜单栏，屏幕最上沿怎么分**：照 mac「没有刘海的屏」——左半边是屏幕左边到正中，右半边是正中到右边；触发的那一条是最上沿 2 个物理像素（mac 整条菜单栏高）。默认左半边：最大化窗口的关闭按钮在右上角，右半边容易误触。
    顶部胶囊（提示、活动）占着的那一段归胶囊。
 2. **「停」= 6 DIP 以内**（按那块屏的缩放换成像素），按过鼠标用轮询 `GetAsyncKeyState` 看：不为它另装鼠标钩子。菜单开着看前台线程的菜单标志（`GetGUIThreadInfo`）。
-3. **「自己选过放哪」怎么认**：mac 看「存过这个偏好没有」，Windows 的设置文件每个键都存、分不出来；在设置里点过「截完图放哪」就记成介绍过（`ClotheslineHintShown`），开着同步的另看「存过的键」（`SyncStoredKeys`）。
-   这一版之前就自己选过「角落的缩略图」又没开同步的人，会被介绍一次。
+3. （撤了：不再介绍晾衣绳，用不着认「自己选过放哪」。）
 4. 介绍的那条提示用信息图标：Segoe Fluent 里没有晾衣绳的符号。
 
 **钉图**
@@ -283,7 +282,7 @@ MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落�
 3630. 悬停一张卡 → 右上角图钉、×。点图钉 → 它自己的钮先收、滑到最前面；停下来以后指针底下的那张出钮。
 3631. 绳上一段录屏右键「转成 GIF」「压缩」「修剪…」→ 做好的也挂到绳子上、亮一下；在截图历史窗口里点同样的 → 只进历史。
 3632. 挂着绳子按截图、录屏键框一块、长截图、录音各一次 → 图都从选区（录音从控制条）飞上绳子；录屏的那张是最后一帧。
-3633. 「截完图放哪」没动过（缩略图）、「保留截图历史」开着，连着截三张 → 提示「连着截图可以先挂起来 · 挂到晾衣绳上，截完一起拿」，点「看看」到设置里那一行。再截三张 → 不再说。
+3633. （不用测：mac 撤回了，角落叠满时不再介绍晾衣绳）
 
 **角落缩略图、录完以后**
 

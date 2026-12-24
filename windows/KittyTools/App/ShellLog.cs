@@ -36,7 +36,6 @@ internal static class ShellLog
         new("RecordMicrophoneDevice", s => SettingValue.Of(s.RecordMicrophoneDevice ?? string.Empty)),
         new("AudioSource", s => SettingValue.Of(s.AudioSource)),
         new("ScreenshotCornerRadius", s => SettingValue.Of(s.ScreenshotCornerRadius)),
-        new("ClotheslineHintShown", s => SettingValue.Of(s.ClotheslineHintShown)),
         new("LauncherUseEverything", s => SettingValue.Of(s.LauncherUseEverything)),
         // 是路径：只记加了几个
         new("LauncherFileFolders", s => SettingValue.Of(s.LauncherFileFolders?.Count ?? 0)),

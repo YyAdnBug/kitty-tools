@@ -305,10 +305,6 @@ internal sealed partial class ScreenshotCard : Window
             {
                 _ = card.FlyInAsync(png);
             }
-            else
-            {
-                SuggestClothesline();
-            }
 
             Log.Info($"screenshot.card {origin.Width}x{origin.Height}");
         }
@@ -316,27 +312,6 @@ internal sealed partial class ScreenshotCard : Window
         {
             Log.Error("screenshot.card-failed", ex);
         }
-    }
-
-    /// <summary>
-    /// 连着截了几张、哪块屏的角落叠满了：在原处介绍一次晾衣绳（mac suggestClothesline，91eb61b7：引导里不列功能了，用得上时才提）。
-    /// 这台电脑只说一次；自己选过「截完图放哪」的人知道有它，不说——设置里拨过的记在 ClotheslineHintShown，存过、同步来过的看「存过的键」。
-    /// </summary>
-    private static void SuggestClothesline()
-    {
-        var settings = SettingsService.Current;
-        if (settings.ClotheslineHintShown || settings.ShotPlacement != "card" || !ShotHistory.IsOn ||
-            settings.SyncStoredKeys?.Contains("ShotPlacement") == true ||
-            !Stack.Any(card => Stack.Count(other => !other._leaving && other._display == card._display) >= MaxCards))
-        {
-            return;
-        }
-
-        settings.ClotheslineHintShown = true;
-        SettingsService.Save();
-        Log.Info("screenshot.clothesline-hint");
-        NoticeHost.Show(T("连着截图可以先挂起来"), T("挂到晾衣绳上，截完一起拿"), NoticeTone.Normal,
-            new NoticeAction(T("看看"), () => ShellRuntime.Instance?.ShowSettingsItem("screenshot.placement"), Opens: true));
     }
 
     /// <summary>选区在哪块屏上（按中点，mac 同）。</summary>
@@ -535,10 +510,6 @@ internal sealed partial class ScreenshotCard : Window
             ShowResultBadge();
             AnnounceResult();
             _hideTimer.Start();
-            if (_file is null)
-            {
-                SuggestClothesline();
-            }
         }
 
         _flight?.Release();

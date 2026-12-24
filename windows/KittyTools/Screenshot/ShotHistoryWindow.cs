@@ -1,7 +1,7 @@
 // 截图历史窗口（PLAN-v8 第 2 批 H5，照 mac 的 ShotHistoryWindow / ShotHistoryView）：普通的 WinUI 窗口（外壳跟 Windows），
 // 左边按天分组的缩略图网格（组标题吸顶），选中了右边才出 280 宽的预览、两行信息和一列操作；「全部 / 截图 / 长截图 / 录制」和搜索框
 // 在标题栏里（mac 统一工具栏，PLAN-v50）。打开时不替人选第一张；位置和大小记在这台电脑。
-// 空状态铺满网格那一整块（PLAN-v50）：搜不到、历史关着、只是这一类没有，和真的一条都没有——那一种猫趴在窗口底边。
+// 空状态：搜不到、历史关着、还没有（mac 0.12.0 撤回了猫，照旧是符号加两行字，离顶上 80）。
 // 网格是自己排的（ShotGridPanel，PLAN-v42 复查 C8，照 mac LazyVGrid adaptive + 顶对齐）：只有命中图里的字、多一行摘录的那张高，
 // 同一行别的卡不跟着撑高；卡片是能拿焦点的 ContentControl（没有 GridViewItem 的悬停底、按下缩小、焦点框，复查 A8 H6/H7）。
 // 只建一扇；关掉就整扇放掉，缩略图跟着放。入口：快捷动作「截图历史」（托盘、启动器、快捷键页）、设置 › 截图。
@@ -103,7 +103,7 @@ internal sealed partial class ShotHistoryWindow : Window
     private readonly TextBlock _stickyTitle;
     private readonly List<TextBlock> _headers = new();
 
-    /// <summary>空状态铺满网格那一整块（在滚动区里只有字那么高，猫趴不到底边）。</summary>
+    /// <summary>空状态放在滚动区外面：不跟着上次滚到的位置走。</summary>
     private readonly Grid _empty;
 
     /// <summary>右边那一栏：选中了才出（mac）。</summary>
@@ -806,9 +806,8 @@ internal sealed partial class ShotHistoryWindow : Window
     }
 
     /// <summary>
-    /// 网格里一条都没有时（照 mac ShotHistoryView.emptyState，复查 A22、PLAN-v50）：在搜 → 搜不到；历史关着（截图功能或「保留截图历史」）→
-    /// 已关闭 + 去设置的入口；只是这一类没有、历史里有别的 → 没有匹配的（猫不出来）；真的一条都没有 → 还没有截图，保留几天照设置说，
-    /// 猫趴在窗口底边（底下那一行「共 N 条」这时也收着）。
+    /// 网格里一条都没有时（照 mac ShotHistoryView.emptyState，复查 A22）：在搜 → 搜不到；历史关着（截图功能或「保留截图历史」）→
+    /// 已关闭 + 去设置的入口；别的（这一类没有也算）→ 还没有截图，保留几天照设置说。
     /// </summary>
     private FrameworkElement EmptyStateNow()
     {
@@ -828,17 +827,15 @@ internal sealed partial class ShotHistoryWindow : Window
             // 说明那句最宽 360（mac frame(maxWidth: 360)），加上 EmptyState 自己左右各 24
             empty.MaxWidth = 408;
         }
-        else if (_filter != 0 && _history.Items.Count > 0)
-        {
-            empty = EmptyState.Create(Glyphs.Filter, T("没有匹配的截图"), string.Empty);
-        }
         else
         {
-            return EmptyState.WithCat(T("还没有截图"), days > 0
+            empty = EmptyState.Create(Glyphs.History, T("还没有截图"), days > 0
                 ? T("截图、长截图和录屏录音都会留在这里，保留 {0} 天", days)
                 : T("截图、长截图和录屏录音都会留在这里，一直留着"));
         }
 
+        empty.VerticalAlignment = VerticalAlignment.Top;
+        empty.Margin = new Thickness(0, 80, 0, 0);
         return empty;
     }
 

@@ -4000,8 +4000,6 @@ internal sealed partial class SettingsWindow : Window
             index =>
             {
                 SettingsService.Current.ShotPlacement = placements[index];
-                // 自己在这里选过的人知道有晾衣绳：角落叠满时不用再介绍（PLAN-v50）
-                SettingsService.Current.ClotheslineHintShown = true;
                 SettingsService.Save();
                 ShowHistoryOff(placements[index]);
                 if (clotheslineReveal is not null)

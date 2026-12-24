@@ -1,4 +1,4 @@
-// 英文表的「Shot」区（PLAN-v50，块 shot：在图上选字、涂黑、不透明、晾衣绳从哪里叫出来、拖开、介绍晾衣绳）：并行开发的几块各写各的文件。
+// 英文表的「Shot」区（PLAN-v50，块 shot：在图上选字、涂黑、不透明、晾衣绳从哪里叫出来、拖开）：并行开发的几块各写各的文件。
 // 译文照 mac 0.12.0 的 Localizable.xcstrings（ceee2ff9、80a58550、4e945a77、91eb61b7）；mac 说的 ⌘C、菜单栏、刘海换成 Windows 的说法。
 // 写法同别的区（L10nTable.cs 文件头）：一条一个 ("中文原文", "English")，复数写 {k|一个时|别的}。
 namespace KittyTools.Core;
