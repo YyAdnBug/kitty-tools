@@ -1,5 +1,5 @@
 // 设置 › 快捷键 最下面「在这些应用里停用」（PLAN-v17 H5 H7，mac Settings/HotKeyBlockSection.swift）：照 mac 的名单（同剪贴板「不记录」那张，
-// AppListRow）——连成一个框的列表，一行图标 + 名字 + 右边「停哪些」的下拉，点一行选中、下面「+ −」（「+」是正在运行的程序 + 浏览 exe），
+// AppListRow）——连成一个框的列表，一行图标 + 名字 + 右边「停哪些」的下拉，点一行选中，组标题右边「+ −」（「+」是正在运行的程序 + 浏览 exe），
 // 「−」或 Delete 移除。下拉是「全部快捷键」或勾几个全局动作（分组同快捷键页、只列开着的功能的）。
 // 「全屏游戏时停用快捷键」（Windows 独有）是快捷键页上单独一组，见 BuildHotKeys。名单存法和规则在 Core HotKeyBlock，改了保存后 ShellRuntime 当场重算。
 using KittyTools.Core;
@@ -13,14 +13,18 @@ internal sealed partial class SettingsWindow
 {
     private void BuildHotKeyBlocks()
     {
-        _content.Children.Add(Anchor("hotkeys.blocked", (FrameworkElement)SettingsUi.Section(T("在这些应用里停用"))));
         var settings = SettingsService.Current;
         var known = SettingsDefaults.DefaultHotKeys.Select(definition => definition.Action).ToList();
         var sections = VisibleHotKeySections().ToList();
         var shown = sections.SelectMany(section => section.Actions).ToList();
         var running = RunningApps();
         var listName = T("在这些应用里停用");
-        var blocks = HotKeyBlock.List(settings.HotKeyBlockedApps);
+        var stored = settings.HotKeyBlockedApps;
+        _page.ListReplaced = () => !ReferenceEquals(settings.HotKeyBlockedApps, stored);
+        var blocks = HotKeyBlock.List(stored);
+        var has = blocks.Select(block => block.Exe).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _content.Children.Add(Anchor("hotkeys.blocked", (FrameworkElement)SettingsUi.Section(listName, null, null,
+            ListEditBar(listName, AddAppButton(running, has, Add, T("停用快捷键")), T("移除所选的程序")))));
 
         void Store(Func<List<HotKeyBlock>, List<HotKeyBlock>> edit)
         {
@@ -42,7 +46,7 @@ internal sealed partial class SettingsWindow
             all.Click += (_, _) => Store(current => current.Select(item =>
                 string.Equals(item.Exe, exe, StringComparison.OrdinalIgnoreCase) ? item with { Actions = null } : item).ToList());
             menu.Items.Add(all);
-            foreach (var (section, actions) in sections)
+            foreach (var (section, actions, _) in sections)
             {
                 menu.Items.Add(new MenuFlyoutSeparator());
                 menu.Items.Add(new MenuFlyoutItem { Text = section, IsEnabled = false });
@@ -71,7 +75,7 @@ internal sealed partial class SettingsWindow
 
         // 空着时框里一行次要字（mac 列表里的那一行）
         _content.Children.Add(rows.Count == 0
-            ? (UIElement)SettingsUi.Row(new TextBlock { Text = T("没有停用快捷键的应用"), Foreground = Theme.SecondaryText() })
+            ? (UIElement)SettingsUi.Row(new TextBlock { Text = T("没有停用快捷键的应用"), Foreground = Theme.SecondaryText() }, vertical: 8)
             : ReorderableList(rows, listName, null));
 
         void Add(string exePath)
@@ -93,8 +97,6 @@ internal sealed partial class SettingsWindow
             });
         }
 
-        var has = blocks.Select(block => block.Exe).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        _content.Children.Add(ListEditBar(listName, AddAppButton(running, has, Add), T("移除所选的程序")));
         _content.Children.Add(SettingsUi.Footnote(
             T("名单里的应用在前台时，上面的快捷键不响应，按键交给那个应用；鼠标按键看指针下面那扇窗口是不是它。也可以在那个应用里打开托盘菜单，从菜单里停用。")));
     }

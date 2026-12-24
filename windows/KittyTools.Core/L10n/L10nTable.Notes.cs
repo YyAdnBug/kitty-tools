@@ -81,8 +81,8 @@ public static partial class L10nTable
 
         // ---- 提醒 ----
         ("轻提醒", "Notice"),
-        ("屏幕底部的提示挂着，点了「知道了」或「稍后」才收", "Stays as a notice at the bottom of the screen until you click Got It or Snooze"),
-        ("屏幕四边一圈光，鼠标点得穿，底部的提示同时挂着", "Glows around the screen edges, clicks pass through, and also shows a notice at the bottom"),
+        ("提示一直挂着，点了「知道了」或「稍后」才收", "The notice stays until you click Got It or Snooze"),
+        ("屏幕四边一圈光，鼠标点得穿，提示同时挂着", "Glows around the screen edges, clicks pass through, and also shows a notice"),
         ("盖住所有屏幕，点不到后面的窗口、也打不了字；点按钮或按 Enter / Esc 收起",
             "Covers all screens. You can’t click or type in the windows behind it; click a button or press Enter or Esc to close."),
         ("到点进入一个状态，拦住键盘鼠标", "Enters a status that blocks keyboard and mouse"),
@@ -374,7 +374,6 @@ public static partial class L10nTable
             "* matches any number of characters and ? matches one, so *.tmp skips all .tmp files; names only, not paths, case-insensitive. The items you right-click are always compressed; only things inside them are skipped."),
         ("还没有", "None yet"),
         ("在下面输入名字，按「添加」", "Type a name below and click “Add”"),
-        ("移除「{0}」", "Remove “{0}”"),
         ("{0}，这一条不算", "{0}; this one doesn’t count"),
         ("名字，比如 dist 或 *.tmp", "Name, like dist or *.tmp"),
         ("要跳过的名字", "Name to skip"),

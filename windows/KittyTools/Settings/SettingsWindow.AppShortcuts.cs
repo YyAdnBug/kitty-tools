@@ -1,4 +1,4 @@
-// 设置 › App 快捷键（插件，PLAN-v32；照 mac Settings/AppShortcutsTab.swift，88231297）：页头色块是键盘的橙。
+// 设置 › App 快捷键（插件，PLAN-v32；照 mac Settings/AppShortcutsTab.swift，88231297）：页头一句「按住一个键，看当前程序的全部快捷键」。
 // 「App 快捷键」一组——按住一个键叫出来（开关）、按哪个键（Ctrl / Alt / Shift / Win，默认 Ctrl；mac 是 ⌘ ⌥ ⌃ ⇧）、按住多久
 // （下拉：0.6 / 1 / 2 秒），组的 ⓘ 说怎么用、只列菜单里的；后两行在开关关着时变灰。Windows 不用另外授权，没有 mac 的「权限」组。
 // 最底下一组「关于这个插件」（同保持唤醒）。行为在 AppShortcuts/。
@@ -14,8 +14,6 @@ internal sealed partial class SettingsWindow
     {
         SetPluginBack();
         AddHeader(PageHeader("appShortcuts"));
-        // 演示舞台（mac 0.11.0 AppShortcutsDemo）：设的那个键按下去、外圈走满「按住多久」、浮出快捷键面板；停在下面三行上一直演，改了演一遍
-        var demo = AddDemo(SettingsDemo.AppShortcuts());
         var settings = SettingsService.Current;
         _content.Children.Add(SettingsUi.Section(T("App 快捷键"), null,
             T("弹出前台程序菜单里的全部快捷键，按菜单分组。按着那个键再按别的键，这一下照常给程序、面板收起；松开就收起。读得到经典菜单栏、大部分 WinForms 和 Qt 程序的菜单，还有窗口里写着快捷键的按钮；资源管理器、记事本、画图和常见的浏览器列的是它们常用的快捷键。网页、编辑器里自己定义的看不到。")));
@@ -27,12 +25,11 @@ internal sealed partial class SettingsWindow
             {
                 settings.AppShortcutsHold = isOn;
                 SettingsService.Save();
-                demo.Changed("hold");
                 foreach (var card in new[] { keyCard, delayCard })
                 {
                     if (card is not null)
                     {
-                        DimForDemo(card, isOn);
+                        SetCardEnabled(card, isOn);
                     }
                 }
             }));
@@ -47,7 +44,6 @@ internal sealed partial class SettingsWindow
             {
                 settings.AppShortcutsHoldKey = HoldKeys.Key(keys[index]);
                 SettingsService.Save();
-                demo.Changed("hold");
                 if (keyCard is not null)
                 {
                     SettingsUi.SetDescription(keyCard, KeyNote(keys[index]));
@@ -61,27 +57,11 @@ internal sealed partial class SettingsWindow
             {
                 settings.AppShortcutsDelay = delays[index];
                 SettingsService.Save();
-                demo.Changed("hold");
             }));
-        foreach (var row in _anchors.Where(pair => pair.Key.StartsWith("appShortcuts.", StringComparison.Ordinal)).Select(pair => pair.Value).ToList())
-        {
-            DemoHover(row, demo, "hold");
-        }
-
-        DimForDemo(keyCard, settings.AppShortcutsHold);
-        DimForDemo(delayCard, settings.AppShortcutsHold);
+        SetCardEnabled(keyCard, settings.AppShortcutsHold);
+        SetCardEnabled(delayCard, settings.AppShortcutsHold);
 
         AddPluginAbout(Feature.AppShortcuts);
-    }
-
-    /// <summary>
-    /// 开关关着时「按哪个键」「按住多久」变淡、里面的控件停用，但行本身照样接指针（mac 的 demoHover 套在 .disabled 外面：
-    /// 停在灰着的行上舞台照样演，字是灰的「· 关着」）。SetCardEnabled 会连命中一起关掉，这里不用它。
-    /// </summary>
-    private static void DimForDemo(Border card, bool enabled)
-    {
-        card.Opacity = enabled ? 1 : SettingsUi.DisabledOpacity;
-        SetControlsEnabled(card, enabled);
     }
 
     /// <summary>「按哪个键」那一行的说明：Alt、Win、Shift 按得不够久松开时照常是单按了一下（mac 只给 ⇧ 写了一句）。</summary>

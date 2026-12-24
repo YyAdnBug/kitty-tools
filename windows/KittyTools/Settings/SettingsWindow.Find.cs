@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 
 namespace KittyTools;
 
@@ -16,6 +17,9 @@ internal sealed partial class SettingsWindow
 {
     /// <summary>描边两秒后撤掉的计时（拿着它：局部的计时器还没到点就可能被回收）。</summary>
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _ringTimer;
+
+    /// <summary>描边的那一行还原成原来的样子（到点、描下一处时调）。</summary>
+    private Action? _ringRestore;
 
     /// <summary>侧栏「设置项」那一组此刻列的（搜索词对上的行）。</summary>
     private List<SettingsItem> SearchResults(string query) => SettingsIndex.Matching(query, SearchablePages(), Shown);
@@ -27,8 +31,11 @@ internal sealed partial class SettingsWindow
         return Pages.Select(page => page.Tag).Where(tag => !hidden.Contains(tag)).ToList();
     }
 
-    /// <summary>这台电脑上、这会儿页面上有没有这一行（只在多块屏时才有的那种）：没有的不列进结果，点了只会换到一页、找不到那一行。</summary>
-    internal static bool Shown(SettingsItem item) => item.Id switch
+    /// <summary>
+    /// 这台电脑上、这会儿页面上有没有这一行（只在多块屏时才有的那种、删掉了又没改过的）：没有的不列进结果，点了只会换到一页、找不到那一行。
+    /// 侧栏搜索和启动器搜设置看的是同一条。
+    /// </summary>
+    internal static bool Shown(SettingsItem item) => SettingsIndex.IsListed(item, IsChanged) && item.Id switch
     {
         "notes.deckDisplay" => Displays.All().Count > 1,
         "hotkeys.shotTools" or "hotkeys.shotOutput" => Features.IsOn(Feature.Screenshot),
@@ -65,7 +72,7 @@ internal sealed partial class SettingsWindow
         yield return new TextBlock
         {
             Text = T("设置项（{0}）", results.Count),
-            FontSize = 12,
+            FontSize = Theme.Size.Caption,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             Foreground = Theme.TertiaryText(),
             Margin = new Thickness(18, 4, 18, 2),
@@ -83,11 +90,11 @@ internal sealed partial class SettingsWindow
             tile.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(tile);
             var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            texts.Children.Add(new TextBlock { Text = title, FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 });
+            texts.Children.Add(new TextBlock { Text = title, FontSize = Theme.Size.Body, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 });
             texts.Children.Add(new TextBlock
             {
                 Text = location,
-                FontSize = 12,
+                FontSize = Theme.Size.Caption,
                 Foreground = Theme.SecondaryText(),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxLines = 1,
@@ -149,14 +156,20 @@ internal sealed partial class SettingsWindow
         _detail = null;
         SetSubpage(item.Page, item.Sub);
         _commandFilter = string.Empty;
-        BuildPage(item.Page);
+        if (item.Page == "hotkeys")
+        {
+            // 快捷键页先换到那一行在的那一类
+            ShowHotKeyKind(HotKeyKinds.OfItem(item.Id));
+        }
+
+        // 马上要滚到那一行：一次建全
+        BuildPage(item.Page, whole: true);
         if (!_anchors.ContainsKey(item.Id) && item.Sub is not null && _currentPage == item.Page)
         {
             SetSubpage(item.Page, null);
-            BuildPage(item.Page);
+            BuildPage(item.Page, whole: true);
         }
 
-        _scroll.ChangeView(null, 0, null, disableAnimation: true);
         Log.Info($"settings.open-item {item.Id} found={_anchors.ContainsKey(item.Id)}");
         if (_anchors.TryGetValue(item.Id, out var target))
         {
@@ -171,28 +184,105 @@ internal sealed partial class SettingsWindow
         }
     }
 
-    /// <summary>滚到视野里、描两秒强调色。推进行是外面包着一张卡的按钮：描里面那张卡。</summary>
+    /// <summary>
+    /// 滚到视野里、描两秒强调色（mac settingsHighlight：2 粗、往外 6、圆角 card、淡进淡出）。推进行是外面包着一张卡的按钮：描里面那张卡；
+    /// 组标题（整张列表登记在它上面）描标题那一块。
+    /// </summary>
     private void Ring(FrameworkElement element)
     {
+        // 上一处还描着：先还原（计时换掉以后就没人还原它了）
+        _ringTimer?.Stop();
+        _ringRestore?.Invoke();
+        _ringRestore = null;
         element.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.3, AnimationDesired = !Motion.Reduced });
-        if ((element as Border ?? (element as ContentControl)?.Content as Border) is not { } target)
+        var accent = new SolidColorBrush(Theme.AccentColor);
+        var corner = Theme.Corner("Kitty.Corner.Card");
+        Action restore;
+        if (element is StackPanel title)
+        {
+            // 描边 2 + 里面空 4，外边距让出同样多：字的位置不变
+            var margin = title.Margin;
+            title.BorderBrush = accent;
+            title.BorderThickness = new Thickness(2);
+            title.CornerRadius = corner;
+            title.Padding = new Thickness(4);
+            title.Margin = new Thickness(margin.Left - 6, margin.Top - 6, margin.Right - 6, margin.Bottom - 6);
+            restore = () =>
+            {
+                title.BorderThickness = new Thickness(0);
+                title.Padding = new Thickness(0);
+                title.Margin = margin;
+            };
+        }
+        else if ((element as Border ?? (element as ContentControl)?.Content as Border) is { } card)
+        {
+            if (card.Child is Grid row)
+            {
+                // 盖在行里、往外 6（行的内边距比它大，落在框里面）：行里的东西一动不动
+                var ring = new Border { BorderBrush = accent, BorderThickness = new Thickness(2), CornerRadius = corner, Margin = new Thickness(-6), IsHitTestVisible = false };
+                Grid.SetColumnSpan(ring, Math.Max(1, row.ColumnDefinitions.Count));
+                Grid.SetRowSpan(ring, Math.Max(1, row.RowDefinitions.Count));
+                row.Children.Add(ring);
+                restore = () => row.Children.Remove(ring);
+            }
+            else
+            {
+                var brush = card.BorderBrush;
+                var thickness = card.BorderThickness;
+                card.BorderBrush = accent;
+                card.BorderThickness = new Thickness(2);
+                restore = () =>
+                {
+                    card.BorderBrush = brush;
+                    card.BorderThickness = thickness;
+                };
+            }
+        }
+        else
         {
             return;
         }
 
-        var brush = target.BorderBrush;
-        var thickness = target.BorderThickness;
-        target.BorderBrush = new SolidColorBrush(Theme.AccentColor);
-        target.BorderThickness = new Thickness(2);
-        _ringTimer?.Stop();
+        _ringRestore = restore;
+        FadeRing(accent, 0, 1);
         var timer = _ringTimer = DispatcherQueue.CreateTimer();
-        timer.Interval = TimeSpan.FromSeconds(2);
+        timer.Interval = TimeSpan.FromSeconds(2.2);
         timer.IsRepeating = false;
-        timer.Tick += (_, _) =>
+        timer.Tick += (_, _) => FadeRing(accent, 1, 0, () =>
         {
-            target.BorderBrush = brush;
-            target.BorderThickness = thickness;
-        };
+            // 淡着的时候又描了别处：这一处已经还原过了
+            if (ReferenceEquals(_ringRestore, restore))
+            {
+                restore();
+                _ringRestore = null;
+            }
+        });
         timer.Start();
+    }
+
+    /// <summary>描的那一圈淡进淡出（mac highlightOut：easeOut 0.3 s）；减弱动态效果时当场变。</summary>
+    private static void FadeRing(SolidColorBrush ring, double from, double to, Action? done = null)
+    {
+        if (Motion.Reduced)
+        {
+            ring.Opacity = to;
+            done?.Invoke();
+            return;
+        }
+
+        var fade = new DoubleAnimation
+        {
+            From = from,
+            To = to,
+            Duration = new Duration(TimeSpan.FromSeconds(0.3)),
+            EnableDependentAnimation = true,
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
+        };
+        Storyboard.SetTarget(fade, ring);
+        Storyboard.SetTargetProperty(fade, "Opacity");
+        var storyboard = new Storyboard();
+        storyboard.Children.Add(fade);
+        storyboard.Completed += (_, _) => done?.Invoke();
+        storyboard.Begin();
     }
 }

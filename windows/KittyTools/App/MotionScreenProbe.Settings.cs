@@ -1,5 +1,5 @@
-// 屏上逐帧自检（MotionScreenProbe）的设置窗、主界面、截图历史那几段。设置窗：换页（淡入）、实时预览的过渡、停在行上演、页头总开关、
-// 推进子页和返回、「高级…」表单、速查表、空列表的探头猫、新装的引导；主界面：出现、键盘挪选中、收起；截图历史：打开、关掉。
+// 屏上逐帧自检（MotionScreenProbe）的设置窗、主界面、截图历史那几段。设置窗：换页（选中块先过去、下一拍整页换上，没有半透明的中间帧）、
+// 页头总开关、推进子页和返回（都瞬时）、「高级…」表单、速查表、空列表的探头猫、新装的引导；主界面：出现、键盘挪选中、收起；截图历史：打开、关掉。
 // 设置窗只在前台时才动（Motion 里 _active）：每段前把它拿到前台（自检自己的窗口，不发按键）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -26,11 +26,10 @@ internal static partial class MotionScreenProbe
         var handle = WinRT.Interop.WindowNative.GetWindowHandle(settings);
         _subject = handle;
         var area = Inflate(WindowRect(handle), 16, 16, 16, 16);
-        var position = SettingsService.Current.ClipboardPanelPosition;
 
         async Task Step(string name, Action act, int holdMs)
         {
-            // 设置窗不在前台时不淡不滑：先拿回前台
+            // 设置窗不在前台时表单不滑、猫不动：先拿回前台
             Foreground.Restore(new Windows.Win32.Foundation.HWND(handle));
             await Task.Delay(250);
             await SegmentAsync(name, area, act, holdMs);
@@ -38,15 +37,12 @@ internal static partial class MotionScreenProbe
 
         await Step("settings-01-page", () => settings.SelectPageForMotion("launcher"), 500);
         await Step("settings-02-page-back", () => settings.SelectPageForMotion("clipboard"), 500);
-        await Step("settings-03-preview", () => settings.SetClipboardPositionForMotion(position == "mouse" ? "top" : "mouse"), 1000);
-        await Step("settings-04-preview-back", () => settings.SetClipboardPositionForMotion(position), 1000);
-        await Step("settings-05-hover", () => settings.HoverPreviewForMotion(true), 2600);
-        await Step("settings-06-leave", () => settings.HoverPreviewForMotion(false), 900);
         await Step("settings-07-header-off", settings.ToggleHeaderForMotion, 700);
         await Step("settings-08-header-on", settings.ToggleHeaderForMotion, 700);
         await Step("settings-09-advanced", () => settings.OpenSubpageForMotion("clipboard", SettingsIndex.Advanced), 800);
         await Step("settings-10-advanced-done", () => settings.GoBackForProbe(), 800);
         settings.SelectPageForMotion("translate");
+        await Task.Delay(200);
         await Step("settings-11-push", () => settings.OpenSubpageForMotion("translate", "history"), 600);
         await Step("settings-12-back", () => settings.GoBackForProbe(), 500);
         await Step("settings-13-sheet", () => settings.OpenShortcutsSheetForProbe("clipboard"), 800);

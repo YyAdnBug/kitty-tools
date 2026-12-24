@@ -12,8 +12,6 @@ internal sealed partial class Settings
 {
     public int Version { get; set; } = 5;
 
-    public bool StartWithWindows { get; set; } = true;
-
     public string Theme { get; set; } = "system";
 
     public string Accent { get; set; } = "brand";

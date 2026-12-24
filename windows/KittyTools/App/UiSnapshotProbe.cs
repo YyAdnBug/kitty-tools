@@ -1003,7 +1003,10 @@ internal static partial class UiSnapshotProbe
 
     private static async Task SafeRenderSettingsAsync(bool dark, string directory)
     {
-        if (!Wanted("settings") && !Wanted("settings-v28") && !Wanted("settings-shot") && !Wanted("settings-sync") && !Wanted("settings-sync-settings") && !Wanted("settings-hotkeys-block") && !Wanted("settings-hotkeys-shot") && !Wanted("settings-sub") && !Wanted("settings-translate-add") && !Wanted("settings-shortcuts-sheet") && !Wanted("settings-launcher-files") && !Wanted("settings-about-full") && !Wanted("settings-v44"))
+        // 设置窗的图都以 settings 开头：KITTY_SNAPSHOT_ONLY 里有一个前缀是它的（或者比它还短）才开设置窗
+        if (Environment.GetEnvironmentVariable("KITTY_SNAPSHOT_ONLY") is { Length: > 0 } only &&
+            !only.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Any(prefix => prefix.StartsWith("settings", StringComparison.OrdinalIgnoreCase) || "settings".StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
         {
             return;
         }
@@ -1011,6 +1014,8 @@ internal static partial class UiSnapshotProbe
         SettingsWindow? settings = null;
         try
         {
+            // 建完马上拍、马上滚：一次建全、切走的页不留
+            SettingsWindow.BuildsAtOnce = true;
             settings = new SettingsWindow();
             settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 720));
             settings.ShowPage(welcome: false, "general");
@@ -1043,13 +1048,14 @@ internal static partial class UiSnapshotProbe
             settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 1900));
             settings.ShowPage(welcome: false, "translate");
             await RenderWindowAsync(settings, "settings-translate", dark, directory);
-            settings.ScrollToEndForProbe();
+            // 服务列表在「翻译服务」子页里（PLAN-v53）
+            settings.OpenSubpageForProbe("translate", "services");
             await RenderWindowAsync(settings, "settings-translate-services", dark, directory);
             // PLAN-v22 F2 F3：服务行上的「免费」、「添加服务」菜单的「免费」「要填密钥」两节（真窗口，菜单是弹出层）
             if (Wanted("settings-translate-add"))
             {
                 settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 760));
-                settings.ShowPage(welcome: false, "translate");
+                settings.OpenSubpageForProbe("translate", "services");
                 await Task.Delay(600);
                 settings.OpenAddServiceMenuForProbe();
                 await Task.Delay(1500);
@@ -1067,11 +1073,11 @@ internal static partial class UiSnapshotProbe
                 await ShootSettingsWindowAsync(settings, "settings-translate-service", dark, directory);
             }
 
-            // PLAN-v11 第 7 批：截图页（带指针、隐藏桌面图标两个开关）、录制页（隐藏桌面图标、录哪个麦克风）整页。
+            // PLAN-v11 第 7 批：截图页（PLAN-v53 重排成四组，框选的细节在「框选与截取」子页，settings-v28-screenshot-capture）、录制页整页。
             settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 1900));
             settings.ShowPage(welcome: false, "screenshot");
             await RenderWindowAsync(settings, "settings-screenshot", dark, directory);
-            // PLAN-v15：「截图拷贝为」那张卡在上面一屏里，真窗口的样子拍一张。
+            // PLAN-v15：「截图拷贝为」那一行在上面一屏里，真窗口的样子拍一张。
             await ShootSettingsWindowAsync(settings, "settings-screenshot", dark, directory);
             settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 1900));
             settings.ShowPage(welcome: false, "record");
@@ -1080,7 +1086,19 @@ internal static partial class UiSnapshotProbe
             settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 1300));
             settings.ShowPage(welcome: false, "hotkeys");
             await RenderWindowAsync(settings, "settings-hotkeys", dark, directory);
-            // PLAN-v17：快捷键页最下面「在这些应用里停用」：空着一张；三行（全部 / 只停两个 / 本机没有的 exe）一张。只在测试档改名单，拍完换回去。
+            // PLAN-v53：顶上分段的四类各一张
+            foreach (var kind in Enum.GetValues<HotKeyKind>())
+            {
+                var name = "settings-hotkeys-" + kind.ToString().ToLowerInvariant();
+                if (Wanted(name))
+                {
+                    settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 1300));
+                    settings.ShowHotKeyKindForProbe(kind);
+                    await RenderWindowAsync(settings, name, dark, directory);
+                }
+            }
+
+            // PLAN-v17：快捷键页「通用」那一类最下面「在这些应用里停用」：空着一张；三行（全部 / 只停两个 / 本机没有的 exe）一张。只在测试档改名单，拍完换回去。
             if (Paths.IsTestProfile && Wanted("settings-hotkeys-block"))
             {
                 var saved = SettingsService.Current.HotKeyBlockedApps;
@@ -1093,7 +1111,7 @@ internal static partial class UiSnapshotProbe
                     SettingsService.Current.HotKeyBlockedApps = entries;
                     settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 760));
                     settings.ShowPage(welcome: false, "hotkeys");
-                    settings.RebuildForProbe();
+                    settings.ShowHotKeyKindForProbe(HotKeyKind.General);
                     await Task.Delay(400);
                     settings.ScrollToSectionForProbe("在这些应用里停用");
                     await Task.Delay(300);
@@ -1232,7 +1250,7 @@ internal static partial class UiSnapshotProbe
                 {
                     settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 760));
                     settings.ShowPage(welcome: false, "hotkeys");
-                    settings.RebuildForProbe();
+                    settings.ShowHotKeyKindForProbe(HotKeyKind.Capture);
                     await Task.Delay(400);
                     settings.ScrollToSectionForProbe(section);
                     await Task.Delay(300);
@@ -1533,8 +1551,8 @@ internal static partial class UiSnapshotProbe
             await ShootInputPagesAsync(settings, dark, directory);
             await ShootWindowPagesAsync(settings, dark, directory);
 
-            // PLAN-v44 核验：剪贴板「高级…」表单（搜索落到高级里的一行时它自己开）、提醒全删掉时的探头猫、平滑滚动页的演示舞台、
-            // 欢迎引导。表单、猫、舞台在合成器上，只拍真窗口。只在测试档改提醒，拍完换回去
+            // PLAN-v44 核验：剪贴板「高级…」表单（搜索落到高级里的一行时它自己开）、提醒全删掉时的探头猫、两个插件页、
+            // 欢迎引导。表单、猫在合成器上，只拍真窗口。只在测试档改提醒，拍完换回去
             if (Paths.IsTestProfile && Wanted("settings-v44"))
             {
                 settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 760));
@@ -1552,9 +1570,9 @@ internal static partial class UiSnapshotProbe
                 await ShootSettingsWindowAsync(settings, "settings-v44-reminders-empty", dark, directory);
                 SettingsService.Current.Reminders = reminders;
 
-                // 插件页的演示舞台（平滑滚动、App 快捷键；没添加的插件页进不来）：只在内存里把两个插件标成已添加、拍完马上还原。
+                // 两个插件页（平滑滚动、App 快捷键；没添加的插件页进不来）：只在内存里把两个插件标成已添加、拍完马上还原。
                 // 中间不能存设置：存了外壳会 ApplyFeatures、真的装上鼠标钩子和键盘监听（2026-12-12 第一版这样跑过，各起了约 7 秒）。
-                // 换页会存「上次停的页」，所以先把它设成要去的那页；还原之前记一行钩子在不在
+                // 设置窗失去前台、关窗时会存「上次停的页」，所以先把它设成要去的那页；还原之前记一行钩子在不在
                 var features = SettingsService.Current.Features;
                 var lastPage = SettingsService.Current.SettingsLastPage;
                 SettingsService.Current.Features = new Dictionary<string, bool>(features ?? new Dictionary<string, bool>())
@@ -1566,21 +1584,13 @@ internal static partial class UiSnapshotProbe
                 {
                     SettingsService.Current.SettingsLastPage = page;
                     settings.ShowPage(welcome: false, page);
-                    await Task.Delay(2500);
+                    await Task.Delay(800);
                     await ShootSettingsWindowAsync(settings, "settings-v44-" + page, dark, directory);
                 }
 
                 Log.Info($"ui-snapshots v44 plugin pages smooth-hook={ScrollHook.IsRunning}");
                 SettingsService.Current.Features = features;
                 SettingsService.Current.SettingsLastPage = lastPage;
-                // 片段页「关键词」那一组最上面的舞台
-                settings.ShowPage(welcome: false, "snippets");
-                await Task.Delay(600);
-                settings.ScrollToSectionForProbe("关键词");
-                await Task.Delay(2500);
-                await ShootSettingsWindowAsync(settings, "settings-v44-snippets-demo", dark, directory);
-                Log.Info($"ui-snapshots v44 smooth-hook={ScrollHook.IsRunning}");
-
                 settings.ShowPage(welcome: true);
                 await Task.Delay(1500);
                 await ShootSettingsWindowAsync(settings, "settings-v44-onboarding", dark, directory);

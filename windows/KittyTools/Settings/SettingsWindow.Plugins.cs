@@ -156,7 +156,7 @@ internal sealed partial class SettingsWindow
             row.Children.Add(add);
         }
 
-        var chevron = new FontIcon { Glyph = Glyphs.ChevronRight, FontSize = 11, Foreground = Theme.TertiaryText(), VerticalAlignment = VerticalAlignment.Center };
+        var chevron = SettingsUi.Chevron();
         chevron.Tapped += (_, _) => Open();
         Grid.SetColumn(chevron, 2);
         row.Children.Add(chevron);
@@ -261,12 +261,7 @@ internal sealed partial class SettingsWindow
         FrameworkElement state;
         if (access == RadioAccessStatus.Allowed)
         {
-            state = new SpokenGroup
-            {
-                VerticalAlignment = VerticalAlignment.Center,
-                Children = { new FontIcon { Glyph = Glyphs.CheckCircle, FontSize = 16, Foreground = Theme.Success() } },
-            };
-            AutomationProperties.SetName(state, T("已授权"));
+            state = PermissionMark(granted: true);
         }
         else
         {

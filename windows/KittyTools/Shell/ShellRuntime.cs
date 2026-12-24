@@ -1787,6 +1787,12 @@ internal sealed class ShellRuntime
         _finished = true;
         // 「每隔一阵」的提醒数到哪儿：更新重开、退出再开不到 5 分钟的接着数（PLAN-v57 R325）。
         ReminderCenter.RememberCounting();
+        // 设置窗停在哪一页：换页时不写，退出前补记一次（PLAN-v53）
+        if (_settingsWindow is { IsClosed: false } settingsWindow)
+        {
+            settingsWindow.RememberLastPage();
+        }
+
         // 状态屏：当场撤拦截、收窗口（不出「已结束」的提示）。
         StatusScreenHost.Exit(Core.StatusExitReason.Quit);
         try

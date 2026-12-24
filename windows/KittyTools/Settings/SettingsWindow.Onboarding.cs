@@ -90,12 +90,6 @@ internal sealed partial class SettingsWindow
         }
 
         _onboardingOpen = true;
-        // R37：安装程序装的，安装时已经问过开机启动：设置里记的照注册表实际的值（通用页那个开关显示得对）。
-        if (SetupRecord.IsInstalled)
-        {
-            SettingsService.Current.StartWithWindows = Autostart.IsEnabled();
-        }
-
         var autostart = new CheckBox
         {
             Content = T("登录时自动打开，开机后快捷键就能用"),
@@ -353,12 +347,7 @@ internal sealed partial class SettingsWindow
             return;
         }
 
-        if (Autostart.Set(on))
-        {
-            SettingsService.Current.StartWithWindows = on;
-            SettingsService.Save();
-        }
-        else
+        if (!Autostart.Set(on))
         {
             NoticeHost.Show(on ? T("没能写入开机启动") : T("没能取消开机启动"), T("注册表 Run 项写入失败"), NoticeTone.Warning);
         }

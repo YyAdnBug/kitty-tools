@@ -30,7 +30,7 @@ internal static partial class UiSnapshotProbe
             current.SettingsLastPage = "hotkeys";
             settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 760));
             settings.ShowPage(welcome: false, "hotkeys");
-            settings.RebuildForProbe();
+            settings.ShowHotKeyKindForProbe(Core.HotKeyKind.General);
             await Task.Delay(400);
             settings.ScrollToSectionForProbe(T("鼠标按键"));
             await Task.Delay(300);

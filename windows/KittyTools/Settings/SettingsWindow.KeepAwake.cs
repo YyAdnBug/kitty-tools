@@ -34,7 +34,7 @@ internal sealed partial class SettingsWindow
         var settings = SettingsService.Current;
 
         // 现在（mac KeepAwakeTab「现在」）：行名随状态换，副标题是还剩多久 / 电脑照常睡；没开时右边时长下拉（默认 1 小时）+「开始」，
-        // 开着手动的一段时「停止」。开着这一页时每分钟刷一次「还剩」（mac TimelineView(.everyMinute)），换页时停（_pageStops）
+        // 开着手动的一段时「停止」。开着这一页时每分钟刷一次「还剩」（mac TimelineView(.everyMinute)），换页、关窗时停（_pageStops）
         _content.Children.Add(Anchor("keepAwake.now", (FrameworkElement)SettingsUi.Section(T("现在"), null,
             T("也能在托盘、主界面里开，或者在启动器里输入「awake 2小时」「保持唤醒 到18点」。重启电脑、退出 Kitty Tools 后不再保持。"))));
         var action = new ContentControl { VerticalAlignment = VerticalAlignment.Center };
@@ -45,28 +45,21 @@ internal sealed partial class SettingsWindow
         RefreshKeepAwake();
         var minute = DispatcherQueue.CreateTimer();
         minute.Interval = TimeSpan.FromMinutes(1);
-        minute.Tick += (timer, _) =>
-        {
-            if (IsClosed)
-            {
-                timer.Stop();
-                return;
-            }
-
-            RefreshKeepAwake();
-        };
+        minute.Tick += (_, _) => RefreshKeepAwake();
         minute.Start();
         _pageStops.Add(minute.Stop);
         if (!_awakeHooked)
         {
             _awakeHooked = true;
-            KeepAwakeHost.Changed += () => DispatcherQueue.TryEnqueue(() =>
+            void Changed() => DispatcherQueue.TryEnqueue(() =>
             {
                 if (_currentPage == "keepAwake")
                 {
                     RefreshKeepAwake();
                 }
             });
+            KeepAwakeHost.Changed += Changed;
+            Closed += (_, _) => KeepAwakeHost.Changed -= Changed;
         }
 
         // 「屏幕」自己一组（mac KeepAwakeTab）
@@ -168,8 +161,6 @@ internal sealed partial class SettingsWindow
         }
 
         // 这些 App 开着时（PLAN-v45 R242，mac 第七轮体检 N7）：名单的样子同平滑滚动「在这些程序里停用」
-        _content.Children.Add(Anchor("keepAwake.apps", (FrameworkElement)SettingsUi.Section(T("这些 App 开着时"), null,
-            T("列表里的任何一个开着就保持唤醒，都退出了电脑照常睡；屏幕熄不熄照上面的「屏幕也不熄」。名单跟着这台电脑，不同步。"))));
         // 本 App 自己不进名单（它一直开着，等于一直保持唤醒；mac addApp 拦着）：「浏览 exe…」选了它的，加完重建这一页时就拿掉
         if (Path.GetFileName(Environment.ProcessPath) is { } own &&
             settings.KeepAwakeApps.RemoveAll(app => string.Equals(app, own, StringComparison.OrdinalIgnoreCase)) > 0)
@@ -177,7 +168,9 @@ internal sealed partial class SettingsWindow
             SettingsService.Save();
         }
 
-        BuildExcludedApps(settings.KeepAwakeApps, "keepAwake", T("还没有添加 App"));
+        AddAppList("keepAwake.apps", T("这些 App 开着时"),
+            T("列表里的任何一个开着就保持唤醒，都退出了电脑照常睡；屏幕熄不熄照上面的「屏幕也不熄」。名单跟着这台电脑，不同步。"),
+            () => settings.KeepAwakeApps, "keepAwake", T("还没有添加 App"), T("添加"));
 
         BuildKeepAwakeStops();
 

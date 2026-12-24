@@ -22,7 +22,7 @@ internal sealed partial class SettingsWindow
     private string? _subpageOwner;
 
     /// <summary>这一页上登记过的行（SettingsIndex 的 id → 那一行），搜索、别处直达时滚到它、描一圈。</summary>
-    private readonly Dictionary<string, FrameworkElement> _anchors = new(StringComparer.Ordinal);
+    private Dictionary<string, FrameworkElement> _anchors => _page.Anchors;
 
     private void SetSubpage(string page, string? sub)
     {
@@ -30,18 +30,18 @@ internal sealed partial class SettingsWindow
         _subpageOwner = page;
     }
 
-    /// <summary>推进 / 退出一个子页（sub = null 回到页本身），滚回顶上。</summary>
+    /// <summary>
+    /// 推进 / 退出一个子页（sub = null 回到页本身）：推进去从顶上开始，返回时停在原来滚到的地方（ScrollTarget）；「高级…」是盖在页面上的表单，
+    /// 开、关它时底下的页面不动。
+    /// </summary>
     private void OpenSubpage(string page, string? sub)
     {
-        // 「高级…」是盖在页面上的表单：开、关它时底下的页面不滚回顶上
-        var sheet = sub == SettingsIndex.Advanced || _subpage == SettingsIndex.Advanced;
         SetSubpage(page, sub);
         _commandFilter = string.Empty;
+        _commandOnly = null;
+        // 删掉了的选项改回默认以后，换一层回来就没有了（mac RetiredRows 跟着视图重建）
+        _retiredShown.Clear();
         BuildPage(page);
-        if (!sheet)
-        {
-            _scroll.ChangeView(null, 0, null, disableAnimation: true);
-        }
     }
 
     /// <summary>登记一行（SettingsIndex 的 id）：返回原样，好直接包在 Children.Add 里。</summary>
@@ -52,12 +52,15 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>
-    /// 子页的页头（mac SubpageForm 的 DetailHeader）：工具栏的 ‹ 回上一层（Alt + ← 也行）、子页自己的色块（设置焕新 A4，SubpageLook）+ 子页名 +
-    /// 一句现在的状态，钉在表单上面。功能关着时下面变灰，同页面（管数据的那几行各自 Ungated）。
+    /// 子页的页头（mac SubpageForm 的 DetailHeader，PLAN-v53）：工具栏的 ‹ 回上一层（Alt + ← 也行）和子页名，页头只剩一句现在的状态，钉在表单上面；
+    /// 子页的色块在推进行上，这里不画。功能关着时下面变灰，同页面（管数据的那几行各自 Ungated）。
     /// 建「高级…」表单的时候不画（表单自己有页头），只记从哪一行起跟着功能变灰。
+    /// gated = false：功能关着也不灰的子页（mac 只有网页搜索、脚本命令两页 .gated(by: .launcher)；应用别名、命令和别名、怎么写脚本不灰）。
     /// </summary>
-    private void AddSubpageHeader(string page, string sub, string status, bool problem = false)
+    /// <remarks>trailing：页头行尾的东西（整页就是一张列表的，它的「+」放这里）。</remarks>
+    private SettingsUi.PageLineView? AddSubpageHeader(string page, string sub, string status, bool problem = false, FrameworkElement? trailing = null, bool gated = true)
     {
+        SettingsUi.PageLineView? line = null;
         if (!_buildingSheet)
         {
             var parent = SettingsIndex.Parent(page, sub);
@@ -65,65 +68,88 @@ internal sealed partial class SettingsWindow
             var back = parent is null ? SettingsIndex.PageTitle(page) : SettingsIndex.SubpageTitle(page, parent);
             SetBack(back, T("返回{0}设置", back), () => OpenSubpage(page, parent));
             var title = SettingsIndex.SubpageTitle(page, sub);
-            var (family, glyph) = SubpageLook(page, sub);
-            AddHeader(SettingsUi.Header(title, status, glyph, family, problem));
+            line = SettingsUi.PageLine(title, status, problem, trailing: trailing, maxLines: 2);
+            AddHeader(line.View);
             _titleOverride = title;
         }
 
-        if (Features.ForPage(page) is { } feature)
-        {
-            _gateFeature = feature;
-            _gateFrom = _content.Children.Count;
-        }
-    }
-
-    /// <summary>「高级」：在「高级…」表单里建（ShowAdvancedSheet），这里只记变灰从哪一行起。</summary>
-    private void AddAdvancedHeader(string page) => AddSubpageHeader(page, SettingsIndex.Advanced, string.Empty);
-
-    /// <summary>
-    /// 推进行、子页页头的色块（设置焕新 A4，mac SettingsSubpage.symbol / color：页内的子页用这一页的家族色、各自换符号；
-    /// 通用的子页颜色照 mac 挑）。符号是 Segoe 里意思对得上的那个（mac 的 SF 符号在 Windows 上不能用）。
-    /// </summary>
-    private static (string Family, string Glyph) SubpageLook(string page, string sub) => (page, sub) switch
-    {
-        ("general", "features") => ("general", "\uE80A"),
-        // 权限（mac hand.raised.fill、剪贴板的家族色）：Segoe 的 Permissions
-        ("general", "permissions") => ("clipboard", "\uE8D7"),
-        ("general", "sync") => ("url", Glyphs.Update),
-        ("general", "backup") => ("translate", Glyphs.History),
-        ("general", "home") => ("search", Glyphs.Home),
-        ("screenshot", "history") => ("capture", FeatureIcons.ScreenshotHistory),
-        ("translate", "lookup") => ("translate", "\uE82D"),
-        ("translate", "history") => ("translate", Glyphs.Clock),
-        ("launcher", "apps") => ("launcher", Glyphs.App),
-        ("launcher", "web") => ("search", Glyphs.Search),
-        ("launcher", "scripts") => ("launcher", Glyphs.CommandPrompt),
-        ("launcher", "script-guide") => ("launcher", "\uE736"),
-        ("launcher", "commands") => ("launcher", Glyphs.Keyboard),
-        ("launcher", FileScopeSub) => ("launcher", Glyphs.Drive),
-        ("notes", "deck") => ("notes", "\uE90D"),
-        ("finderMenu", "skip") => ("finderMenu", "\uF012"),
-        // 外观与窗口（mac rectangle.on.rectangle）：Segoe 的一叠窗口
-        ("windowSwitcher", "windows") => ("windowSwitcher", Glyphs.WindowStack),
-        _ => (FamilyForPage(page), Pages.FirstOrDefault(entry => entry.Tag == page).Glyph ?? FeatureIcons.General),
-    };
-
-    /// <summary>
-    /// 原来就有的推进页（功能、应用、网页搜索、脚本命令、怎么写脚本、命令和别名）的页头：色块用子页自己的（SubpageLook，和推进行同一个），
-    /// 工具栏和窗口标题换成子页名（mac 推进后 navigationTitle 是子页的）。
-    /// gated：功能关着时整页变灰——mac 只有网页搜索、脚本命令两页 .gated(by: .launcher)；应用别名、命令和别名、怎么写脚本不灰（复查启动器 16）。
-    /// </summary>
-    private void AddSubpageTitle(string title, string status, string page, string sub, bool problem = false, bool gated = false)
-    {
-        var (family, glyph) = SubpageLook(page, sub);
-        AddHeader(SettingsUi.Header(title, status, glyph, family, problem));
-        _titleOverride = title;
         if (gated && Features.ForPage(page) is { } feature)
         {
             _gateFeature = feature;
             _gateFrom = _content.Children.Count;
         }
+
+        return line;
     }
+
+    /// <summary>
+    /// 页头那一句是现在的状态的子页（和推进行行尾同一个函数）：这一页里拨了什么，设置存下的那一刻重读一遍（mac SubpageForm 的 status 是现算的），
+    /// 不用整页重建。
+    /// </summary>
+    private void AddSubpageHeader(string page, string sub, Func<SettingsSummary.RowValue> status, bool gated = true)
+    {
+        var value = status();
+        if (AddSubpageHeader(page, sub, value.Text, value.Problem, gated: gated) is not { } line)
+        {
+            return;
+        }
+
+        _page.Status += () =>
+        {
+            var now = status();
+            line.Text.Text = now.Text;
+            line.Text.Foreground = now.Problem ? Theme.Caution() : Theme.SecondaryText();
+        };
+    }
+
+    /// <summary>「高级」：在「高级…」表单里建（ShowAdvancedSheet），这里只记变灰从哪一行起。</summary>
+    private void AddAdvancedHeader(string page) => _ = AddSubpageHeader(page, SettingsIndex.Advanced, string.Empty);
+
+    /// <summary>
+    /// 推进行行首的色块（mac SettingsSubpage.symbol / color：颜色见 SubpageFamily，各自换符号）。
+    /// 符号是 Segoe 里意思对得上的那个（mac 的 SF 符号在 Windows 上不能用）。
+    /// </summary>
+    private static (string Family, string Glyph) SubpageLook(string page, string sub) => (SubpageFamily(page, sub), (page, sub) switch
+    {
+        ("general", "features") => "\uE80A",
+        // 权限（mac hand.raised.fill）：Segoe 的 Permissions
+        ("general", "permissions") => "\uE8D7",
+        ("general", "sync") => Glyphs.Update,
+        ("general", "backup") => Glyphs.History,
+        ("general", "home") => Glyphs.Home,
+        // 其他 App 发来的提示（mac app.badge.fill）：Segoe 的 Ringer（铃铛）
+        ("general", "external") => "\uEA8F",
+        // 框选与截取（mac viewfinder）：Segoe 的 FullScreen（四个角）
+        ("screenshot", "capture") => "\uE740",
+        ("screenshot", "history") => FeatureIcons.ScreenshotHistory,
+        // 翻译服务（mac square.stack.3d.up.fill，叠着的几层）：Segoe 的 MapLayers
+        ("translate", "services") => "\uE81E",
+        ("translate", "lookup") => "\uE82D",
+        ("translate", "history") => Glyphs.Clock,
+        ("launcher", "apps") => Glyphs.App,
+        ("launcher", "web") => Glyphs.Search,
+        ("launcher", "scripts") => Glyphs.CommandPrompt,
+        ("launcher", "script-guide") => "\uE736",
+        ("launcher", "commands") => Glyphs.Keyboard,
+        // 搜索范围（mac externaldrive.fill）
+        ("launcher", FileScopeSub) => Glyphs.Drive,
+        ("notes", "deck") => Glyphs.DockRight,
+        ("finderMenu", "skip") => "\uF012",
+        // 外观与窗口（mac rectangle.on.rectangle）：Segoe 的一叠窗口
+        ("windowSwitcher", "windows") => Glyphs.WindowStack,
+        _ => Pages.FirstOrDefault(entry => entry.Tag == page).Glyph ?? FeatureIcons.General,
+    });
+
+    /// <summary>页内的子页用这一页的颜色；通用的子页各管一摊，照系统设置里同类的那一行挑（mac SettingsSubpage.color）。</summary>
+    private static string SubpageFamily(string page, string sub) => (page, sub) switch
+    {
+        ("general", "permissions") => "clipboard",
+        ("general", "sync") => "url",
+        ("general", "backup") => "translate",
+        ("general", "home") => "search",
+        ("general", "external") => "command",
+        _ => FamilyForPage(page),
+    };
 
     /// <summary>推进行行首的 24 色块。</summary>
     private static Border PushTile(string family, string glyph) => KindTile.Create(family, glyph, 24);
@@ -152,8 +178,9 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>
-    /// 「恢复默认」（mac ResetDefaultsButton）：一个都没改过时灰着；点了把改过的写回默认，
-    /// 底部提示「已恢复默认 · 截图 · 高级改回了 3 项」带「撤销」（原样写回）。这一处没登记能恢复的设置时是 null（不放：放了永远是灰的）。
+    /// 「恢复默认」（mac ResetDefaultsButton）：一个都没改过时灰着，这一页里拨了什么当场跟着亮、灰；点了把改过的写回默认，
+    /// 底部提示「已恢复默认 · 截图 · 高级改回了 3 项」带「撤销」（写回那几项里还是默认值的：恢复之后又改过的不盖）。
+    /// 这一处没登记能恢复的设置时是 null（不放：放了永远是灰的）。
     /// </summary>
     private Button? ResetButton(string page, string sub)
     {
@@ -164,12 +191,14 @@ internal sealed partial class SettingsWindow
         }
 
         var settings = SettingsService.Current;
-        var changed = SettingsReset.Changed(keys, key => SettingsSyncFields.ReadField(settings, key), SettingsSyncFields.DefaultField);
-        var button = new Button { Content = L10n.Id("settings.restoreDefaults", "恢复默认"), IsEnabled = changed.Count > 0, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
+        List<(string Key, SettingValue Value)> Changed()
+            => SettingsReset.Changed(keys, key => SettingsSyncFields.ReadField(settings, key), SettingsSyncFields.DefaultField);
+        var button = new Button { Content = L10n.Id("settings.restoreDefaults", "恢复默认"), IsEnabled = Changed().Count > 0, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
         AutomationProperties.SetName(button, T("恢复默认（{0}）", SettingsIndex.Location(page, sub)));
+        _page.Status += () => button.IsEnabled = Changed().Count > 0;
         button.Click += (_, _) =>
         {
-            var before = SettingsReset.Changed(keys, key => SettingsSyncFields.ReadField(settings, key), SettingsSyncFields.DefaultField);
+            var before = Changed();
             if (before.Count == 0)
             {
                 return;
@@ -186,23 +215,24 @@ internal sealed partial class SettingsWindow
             NoticeHost.Show(T("已恢复默认"), T("{0}改回了 {1} 项", SettingsIndex.Location(page, sub), before.Count), NoticeTone.Normal,
                 new NoticeAction(T("撤销"), () =>
                 {
-                    foreach (var (key, value) in before)
+                    var back = SettingsReset.Undoable(before, key => SettingsSyncFields.ReadField(settings, key), SettingsSyncFields.DefaultField);
+                    foreach (var (key, value) in back)
                     {
                         SettingsSyncFields.WriteField(settings, key, value);
                     }
 
                     SettingsService.Save();
-                    Log.Info($"settings.reset-undo {page}.{sub} keys={before.Count}");
+                    Log.Info($"settings.reset-undo {page}.{sub} keys={back.Count}");
                     RebuildIfShowing(page, sub);
                 }));
         };
         return button;
     }
 
-    /// <summary>页头（色块 + 标题 + 一句）钉在表单上面（PLAN-v44：mac 的页头在表单外面，表单在它下面滚）。建「高级…」表单时不画。</summary>
-    private void AddHeader(UIElement header)
+    /// <summary>页头（一句 + 行尾的控件，SettingsUi.PageLine）钉在表单上面（mac 的页头在表单外面，表单在它下面滚）。null = 这一页没有页头；建「高级…」表单时不画。</summary>
+    private void AddHeader(UIElement? header)
     {
-        if (!_buildingSheet)
+        if (header is not null && !_buildingSheet)
         {
             _pinned.Children.Add(header);
         }

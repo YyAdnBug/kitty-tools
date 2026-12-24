@@ -1,6 +1,6 @@
 // 设置 › 通用 › 其他 App 发来的提示（PLAN-v45 R241，照 mac Settings/ExternalNoticesPage.swift）：从「提示」一组最下面推进来。
 // 开关（默认关，开着才登记 kittytools:// 网址）、提示音（选单同提醒：不响 / 系统的 / 自己选过的文件 / 选择文件…，选了就试听）、
-// 来源（问过的程序和命令行，各一个开关、移除；关掉的不再显示，移除的下次发来时再问）、怎么发（例子能拷贝、字段说明）。
+// 来源（问过的程序和命令行，各一个开关，右键移除；关掉的不再显示，移除的下次发来时再问）、怎么发（例子能拷贝、字段说明）。
 // 开关、名单、提示音是这台电脑自己的（不导出、不同步，同 mac 不注册默认值）。行为在 Shell/PublicLinks.cs。
 // 「怎么发」下面默认收起的「更多例子」（PLAN-v58）：PowerShell、命令提示符、Claude Code、Codex、别的程序各一段，文字在 Core NotifyExamples。
 using KittyTools.Core;
@@ -35,7 +35,7 @@ internal sealed partial class SettingsWindow
     private void BuildExternalNotices()
     {
         var settings = SettingsService.Current;
-        AddSubpageHeader("general", "external", ExternalSummary());
+        AddSubpageHeader("general", "external", () => new SettingsSummary.RowValue(ExternalSummary()));
         Anchor("general.externalNotices", AddToggle(T("接收其他 App 发来的提示"), T("脚本、AI 工具跑完、出错、等你确认时，能把提示推到屏幕上"),
             settings.ExternalNotices, isOn =>
             {
@@ -49,7 +49,7 @@ internal sealed partial class SettingsWindow
         var sources = settings.ExternalSources ?? new List<ExternalSource>();
         if (sources.Count == 0)
         {
-            _content.Children.Add(SettingsUi.Card(T("还没有程序发来过提示"), string.Empty));
+            _content.Children.Add(SettingsUi.Row(new TextBlock { Text = T("还没有程序发来过提示"), Foreground = Theme.SecondaryText() }));
         }
 
         var now = DateTimeOffset.Now;
@@ -60,29 +60,27 @@ internal sealed partial class SettingsWindow
             var seen = T("上次：{0}", SettingsSummary.Ago(DateTimeOffset.FromUnixTimeMilliseconds(source.LastSeen).ToLocalTime(), now));
             // 按 exe 路径认的：「上次」下面把位置也列出来（mac isUnsigned 时列位置）
             var detail = source.Path is { } path ? seen + "\n" + path : seen;
-            var remove = new Button { Content = T("移除") };
-            AutomationProperties.SetName(remove, T("移除「{0}」", title));
+            var allow = SettingsUi.Toggle(source.Allowed, isOn =>
+            {
+                PublicLinks.SetAllowed(key, isOn);
+                // 页头「允许了 N 个」跟上
+                BuildPage("general");
+            }, title);
+            // 移除在右键菜单里（同 mac，页脚写着；原来行尾一颗按钮）
+            var remove = new MenuFlyoutItem { Text = T("移除") };
             remove.Click += (_, _) =>
             {
                 PublicLinks.Forget(key);
                 BuildPage("general");
             };
-            var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-            controls.Children.Add(SettingsUi.Toggle(source.Allowed, isOn =>
-            {
-                PublicLinks.SetAllowed(key, isOn);
-                // 页头「允许了 N 个」跟上
-                BuildPage("general");
-            }, title));
-            controls.Children.Add(remove);
-            // 前面是程序的图标（mac 来源的图标），命令行是命令提示符
+            // 前面是程序的图标（mac 来源的图标，20），命令行是命令提示符
             FrameworkElement leading;
             if (source.Path is { } exe)
             {
                 var icon = new Border
                 {
-                    Width = 24,
-                    Height = 24,
+                    Width = 20,
+                    Height = 20,
                     VerticalAlignment = VerticalAlignment.Center,
                     Child = new FontIcon { Glyph = Glyphs.App, FontSize = 16, Foreground = Theme.SecondaryText() },
                 };
@@ -91,15 +89,17 @@ internal sealed partial class SettingsWindow
             }
             else
             {
-                leading = KindTile.Create("general", Glyphs.CommandPrompt, 24);
+                leading = KindTile.Create("general", Glyphs.CommandPrompt, 20);
             }
 
-            _content.Children.Add(SettingsUi.Card(title, detail, controls, leading: leading));
+            var card = SettingsUi.Card(title, detail, allow, leading: leading);
+            card.ContextFlyout = new MenuFlyout { Items = { remove } };
+            _content.Children.Add(card);
         }
 
         if (sources.Count > 0)
         {
-            _content.Children.Add(SettingsUi.Footnote(T("关掉的不再显示；移除的下次发来时再问。")));
+            _content.Children.Add(SettingsUi.Footnote(T("关掉的不再显示；右键移除，下次发来时再问。")));
         }
 
         _content.Children.Add(Anchor("general.externalFormat", (FrameworkElement)SettingsUi.Section(T("怎么发"))));
@@ -288,8 +288,12 @@ internal sealed partial class SettingsWindow
             SettingsService.Save();
             ReminderSound.Play(id, preview: true, limitSeconds: PublicLinkRules.SoundSeconds);
         };
+        // 试听（mac AuditionButton，PLAN-v53）：放的是选着的那一声；「不响」时灰着
+        var audition = SettingsUi.Audition(T("试听"), () => ReminderSound.Play(ids[index], preview: true, limitSeconds: PublicLinkRules.SoundSeconds));
+        audition.IsEnabled = ids[index].Length > 0;
+        combo.SelectionChanged += (_, _) => audition.IsEnabled = combo.SelectedIndex >= ids.Count || combo.SelectedIndex >= 0 && ids[combo.SelectedIndex].Length > 0;
         // mac 选文件面板上那句「…最多放 5 秒」（复查 C §7.2 #130）：FileOpenPicker 没有说明，写进这一行
         return AddCard(SettingsUi.Card(T("提示音"),
-            T("网址里带 sound=1 的提示才响；自己选的音频（20 MB 以内）提示出来时最多放 {0} 秒", (int)PublicLinkRules.SoundSeconds), combo));
+            T("网址里带 sound=1 的提示才响；自己选的音频（20 MB 以内）提示出来时最多放 {0} 秒", (int)PublicLinkRules.SoundSeconds), SettingsUi.Beside(audition, combo)));
     }
 }

@@ -30,8 +30,14 @@ internal sealed partial class SettingsWindow
         {
             // 钩子起停、查完能不能调亮度：正看着这一页就重画（橙字、「亮度」那一档跟上）
             _smoothScrollHooked = true;
-            SmoothScrollHost.Changed += () => DispatcherQueue.TryEnqueue(RebuildSmoothScrollIfShowing);
+            void Changed() => DispatcherQueue.TryEnqueue(RebuildSmoothScrollIfShowing);
+            SmoothScrollHost.Changed += Changed;
             Brightness.Probed += RebuildSmoothScrollIfShowing;
+            Closed += (_, _) =>
+            {
+                SmoothScrollHost.Changed -= Changed;
+                Brightness.Probed -= RebuildSmoothScrollIfShowing;
+            };
         }
 
         // 滚动
@@ -186,9 +192,9 @@ internal sealed partial class SettingsWindow
             : T("右边常贴着窗口的滚动条；下边（任务栏）最不容易碰到。")));
 
         // 在这些程序里停用
-        _content.Children.Add(Anchor("smoothScroll.excluded", (FrameworkElement)SettingsUi.Section(T("在这些程序里停用"), null,
-            T("指针在列表里的程序上时不平滑，上面的反向照旧。常见的虚拟机、远程桌面、远程控制和全屏的游戏、放映自动不平滑，不用放进来；别的游戏、自己管滚轮的程序放进来。以管理员身份运行的程序在前台时照系统原样（也不反向）：系统不让普通程序碰它们的输入。"))));
-        BuildExcludedApps(settings.SmoothScrollExcludedApps, "smoothScroll", T("没有停用平滑滚动的程序"));
+        AddAppList("smoothScroll.excluded", T("在这些程序里停用"),
+            T("指针在列表里的程序上时不平滑，上面的反向照旧。常见的虚拟机、远程桌面、远程控制和全屏的游戏、放映自动不平滑，不用放进来；别的游戏、自己管滚轮的程序放进来。以管理员身份运行的程序在前台时照系统原样（也不反向）：系统不让普通程序碰它们的输入。"),
+            () => settings.SmoothScrollExcludedApps, "smoothScroll", T("没有停用平滑滚动的程序"), T("停用平滑滚动"));
         // 接不住滚轮、别的改滚轮的工具开着：橙字放在页底（mac 是「权限」组的页脚，Windows 没有那一组：低级鼠标钩子不要授权）
         if (ScrollSmoothing.Warning(SmoothScrollHost.Status == SmoothScrollHost.HookStatus.Failed, SmoothScrollHost.RunningOtherTools(ScrollSmoothing.OtherTools)) is { } warning)
         {

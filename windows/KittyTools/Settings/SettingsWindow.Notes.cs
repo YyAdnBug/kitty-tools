@@ -80,18 +80,14 @@ internal sealed partial class SettingsWindow
     private void BuildNotesDeck()
     {
         var settings = SettingsService.Current;
-        var value = SettingsSummary.Deck(settings.NotesDeckEnabled, settings.NotesDeckEdge);
         // 页头状态和外面那一行同一句（mac SubpageForm status）
-        AddSubpageHeader("notes", "deck", value.Text);
-        // 那叠的实时预览（设置焕新 A2，mac 钉在 便签 › 屏幕边缘 子页：选项都在这里）
-        AddPreview(SettingsPreview.Scene.Deck, Feature.Notes);
+        AddSubpageHeader("notes", "deck", () => SettingsSummary.Deck(settings.NotesDeckEnabled, settings.NotesDeckEdge));
 
         void Save(Action change)
         {
             change();
             SettingsService.Save();
             NoteDeck.Refresh();
-            RefreshPreview();
         }
 
         // 照 mac：第一组没有组标题，长说明并进总开关的 ⓘ
@@ -114,8 +110,8 @@ internal sealed partial class SettingsWindow
         }
 
         // 照屏幕上的方位左边在前（mac 9acd4306）；默认仍是右边，存的值不变。
-        // 位置、样式、大小换成缩略图（设置焕新 A5，mac NoteDeckThumbnail），左边那句随选项换
-        // 三行的缩略图互相照着画（换了边，「样式」「大小」那两行也画到那一边去）：改了就把三行的缩略图原地重画一遍（mac 三行读同一组设置、
+        // 位置、样式、大小、便签大小是缩略图（设置焕新 A5，mac NoteDeckThumbnail / NoteSizeThumbnail），左边那句随选项换
+        // 几行的缩略图互相照着画（换了边，别的几行也画到那一边去）：改了就把它们原地重画一遍（mac 几行读同一组设置、
         // 原地重画；原来整个子页重建，选中圈的淡入被盖掉、焦点也丢了，PLAN-v44 复查提醒便签 10）
         var deckThumbs = new List<(Border Host, Func<FrameworkElement> Draw)>();
         FrameworkElement DeckThumb(Func<FrameworkElement> draw)
@@ -134,11 +130,10 @@ internal sealed partial class SettingsWindow
             }
         }
 
-        // 位置、样式、大小三行停上去页头的预览演那叠扇出来、打开一张（mac .previews(.notesDeck)）
-        Deck(() => PreviewHover(Anchor("notes.deckEdge", AddCard(Thumbnails.Row(T("位置"), index => index == 0 ? T("贴在屏幕左边") : T("贴在屏幕右边"), null,
+        Deck(() => Anchor("notes.deckEdge", AddCard(Thumbnails.Row(T("位置"), index => index == 0 ? T("贴在屏幕左边") : T("贴在屏幕右边"), null,
             new[] { T("左边"), T("右边") },
             index => DeckThumb(() => Thumbnails.Deck(index == 0 ? "left" : "right", settings.NotesDeckStyle, settings.NotesDeckSize)),
-            settings.NotesDeckEdge == "left" ? 0 : 1, index => SaveDeck(() => settings.NotesDeckEdge = index == 0 ? "left" : "right"))))));
+            settings.NotesDeckEdge == "left" ? 0 : 1, index => SaveDeck(() => settings.NotesDeckEdge = index == 0 ? "left" : "right")))));
         var displays = Displays.All().Select(display => display.Name).ToList();
         if (displays.Count > 1)
         {
@@ -165,16 +160,16 @@ internal sealed partial class SettingsWindow
             }))));
         }
 
-        Deck(() => PreviewHover(Anchor("notes.deckStyle", AddCard(Thumbnails.Row(T("样式"), index => index == 1 ? T("只有一排纸色，更省地方") : T("每张标签上写着标题"), null,
+        Deck(() => Anchor("notes.deckStyle", AddCard(Thumbnails.Row(T("样式"), index => index == 1 ? T("只有一排纸色，更省地方") : T("每张标签上写着标题"), null,
             new[] { T("带标题的标签"), T("只有色块") },
             index => DeckThumb(() => Thumbnails.Deck(settings.NotesDeckEdge, index == 1 ? "chips" : "tabs", settings.NotesDeckSize)),
-            settings.NotesDeckStyle == "chips" ? 1 : 0, index => SaveDeck(() => settings.NotesDeckStyle = index == 1 ? "chips" : "tabs"))))));
+            settings.NotesDeckStyle == "chips" ? 1 : 0, index => SaveDeck(() => settings.NotesDeckStyle = index == 1 ? "chips" : "tabs")))));
         var sizes = new[] { "small", "standard", "large" };
         var sizeNotes = new[] { T("标签窄一点，少挡东西"), T("标签标准大小"), T("标签宽一点，字大一点") };
-        Deck(() => PreviewHover(Anchor("notes.deckSize", AddCard(Thumbnails.Row(T("大小"), index => sizeNotes[index], null,
+        Deck(() => Anchor("notes.deckSize", AddCard(Thumbnails.Row(T("大小"), index => sizeNotes[index], null,
             new[] { T("小"), T("标准"), T("大") },
             index => DeckThumb(() => Thumbnails.Deck(settings.NotesDeckEdge, settings.NotesDeckStyle, sizes[index])),
-            Math.Max(Array.IndexOf(sizes, settings.NotesDeckSize), 1), index => SaveDeck(() => settings.NotesDeckSize = sizes[index]))))));
+            Math.Max(Array.IndexOf(sizes, settings.NotesDeckSize), 1), index => SaveDeck(() => settings.NotesDeckSize = sizes[index])))));
         Deck(() => Anchor("notes.deckSense", AddRadios(T("感应范围"), T("鼠标离屏幕边缘多近就展开"), new[] { T("窄"), T("标准"), T("宽"), T("很宽") },
             Math.Max(Array.IndexOf(NoteDeckOptions.SenseChoices, settings.NotesDeckSense), 1),
             index => Save(() => settings.NotesDeckSense = NoteDeckOptions.SenseChoices[index]))));
@@ -192,7 +187,8 @@ internal sealed partial class SettingsWindow
             })));
         Deck(() => hidesPill = Anchor("notes.deckHidesPill", AddToggle(T("不显示药丸"), T("边上什么都不画，鼠标靠过去照样展开"), settings.NotesDeckHidesPill,
             isOn => Save(() => settings.NotesDeckHidesPill = isOn))));
-        Deck(() => preview = Anchor("notes.deckPreview", AddToggle(T("悬停预览"), T("停在标签上时显示开头几行"), settings.NotesDeckPreview,
+        // 删掉了的选项（PLAN-v53）：改过才列
+        Deck(() => preview = (Border?)RetiredRow("notes.deckPreview", () => AddToggle(T("悬停预览"), T("停在标签上时显示开头几行"), settings.NotesDeckPreview,
             isOn => Save(() => settings.NotesDeckPreview = isOn))));
         Deck(() => Anchor("notes.deckOpensOnHover", AddToggle(T("悬停即打开"), T("鼠标在标签上停一下就打开，不用点"), settings.NotesDeckOpensOnHover,
             isOn =>
@@ -212,24 +208,24 @@ internal sealed partial class SettingsWindow
         {
             SetCardEnabled(preview, false);
         }
+
         Deck(() => Anchor("notes.deckOverFullScreen", AddToggle(T("盖在全屏程序上"), T("别的程序全屏时边缘也有便签"), settings.NotesDeckOverFullScreen,
             isOn => Save(() => settings.NotesDeckOverFullScreen = isOn))));
         var noteSizes = new[] { "small", "medium", "large", "extraLarge" };
-        Deck(() => Anchor("notes.deckNoteSize", AddRadios(T("便签大小"), T("从边缘打开的便签多大"), new[] { T("小"), T("中"), T("大"), T("特大") },
-            Math.Max(Array.IndexOf(noteSizes, settings.NotesDeckNoteSize), 1), index => Save(() => settings.NotesDeckNoteSize = noteSizes[index]))));
+        Deck(() => Anchor("notes.deckNoteSize", AddCard(Thumbnails.Row(T("便签大小"), NoteSizeNote, null, new[] { T("小"), T("中"), T("大"), T("特大") },
+            index => DeckThumb(() => Thumbnails.NoteSize(noteSizes[index], settings.NotesDeckEdge)),
+            Math.Max(Array.IndexOf(noteSizes, settings.NotesDeckNoteSize), 1), index => Save(() => settings.NotesDeckNoteSize = noteSizes[index])))));
+        string NoteSizeNote(int index)
+        {
+            var (width, height) = NoteDeckOptions.Read(noteSize: noteSizes[index]).NoteSize.Dimensions();
+            return T("打开的便签 {0} × {1}", (int)width, (int)height);
+        }
+
         if (!settings.NotesDeckEnabled)
         {
-            foreach (var card in deckCards)
+            foreach (var card in deckCards.OfType<Border>())
             {
-                if (card is Microsoft.UI.Xaml.Controls.Control control)
-                {
-                    control.IsEnabled = false;
-                }
-                else
-                {
-                    card.Opacity = 0.5;
-                    card.IsHitTestVisible = false;
-                }
+                SetCardEnabled(card, false);
             }
         }
     }

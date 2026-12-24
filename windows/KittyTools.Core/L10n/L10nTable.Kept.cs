@@ -6,14 +6,7 @@ public static partial class L10nTable
 {
     public static (string Key, string En)[] Kept() =>
     [
-        ("从边缘打开的便签多大", "How big a note opened from the edge is"),
-        ("删除所选的一条", "Delete Selected"),
-        ("删除所选的提醒", "Delete Selected Reminder"),
-        ("删除所选的服务", "Delete Selected Service"),
-        ("删除所选的状态", "Delete Selected Status"),
         ("在 GitHub 上新建一个问题（预填环境信息）", "Open a new issue on GitHub with your system info filled in"),
-        ("改按键", "Change keys"),
         ("等着下一条提醒；一条都没有时什么都不跑", "Waits for the next reminder; nothing runs when there are none"),
-        ("还没有：点下面的「+」加一个名字", "None yet. Click “+” below to add a name"),
     ];
 }

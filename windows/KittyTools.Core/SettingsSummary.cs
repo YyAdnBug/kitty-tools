@@ -116,6 +116,27 @@ public static class SettingsSummary
         return new RowValue($"{keep} · {size}");
     }
 
+    /// <summary>
+    /// 翻译 › 翻译服务（PLAN-v53，mac servicesValue）：缺配置的先说（橙字），一个都没开也是橙字；否则列开着的，超过三个写「等 N 个」。
+    /// enabled：开着的服务的显示名（按列表顺序）；problems：其中缺配置的。
+    /// </summary>
+    public static RowValue Services(IReadOnlyList<string> enabled, IReadOnlyList<string> problems)
+        => problems.Count switch
+        {
+            1 => new RowValue(T("{0} 缺配置", problems[0]), true),
+            > 1 => new RowValue(T("{0} 个服务缺配置", problems.Count), true),
+            _ when enabled.Count == 0 => new RowValue(T("一个都没开"), true),
+            _ when enabled.Count > 3 => new RowValue(T("{0} 等 {1} 个", L10n.List(enabled.Take(3)), enabled.Count)),
+            _ => new RowValue(L10n.List(enabled)),
+        };
+
+    /// <summary>截图 › 框选与截取（PLAN-v53，mac captureValue）：「圆角 8 点 · 工具栏靠右」/「直角 · 工具栏居中」。</summary>
+    public static RowValue Capture(double radius, string? toolbar)
+    {
+        var side = toolbar == "center" ? T("工具栏居中") : T("工具栏靠右");
+        return new RowValue(radius > 0 ? T("圆角 {0} 点 · {1}", (int)radius, side) : T("直角 · {0}", side));
+    }
+
     /// <summary>翻译 › 翻译历史：开「最多 5000 条」/「不限」/ 关「关」。</summary>
     public static RowValue TranslateHistory(bool on, int limit)
         => !on ? new RowValue(T("关")) : limit <= 0 ? new RowValue(T("不限")) : new RowValue(T("最多 {0} 条", limit));

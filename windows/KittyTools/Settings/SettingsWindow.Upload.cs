@@ -32,10 +32,8 @@ internal sealed partial class SettingsWindow
     private void BuildScreenshotUpload()
     {
         var settings = SettingsService.Current;
-        // 页头那一句和推进行行尾是同一句
-        string Status() => SettingsSummary.ShotUpload(ShotUploader.Destination, settings.ShotUploadAuto).Text;
-        var shown = Status();
-        AddSubpageHeader("screenshot", "upload", shown);
+        // 页头那一句和推进行行尾是同一句，存下设置时自己换
+        AddSubpageHeader("screenshot", "upload", () => SettingsSummary.ShotUpload(ShotUploader.Destination, settings.ShotUploadAuto));
 
         Border? serviceCard = null;
         Border? autoCard = null;
@@ -58,11 +56,6 @@ internal sealed partial class SettingsWindow
             SettingsUi.SetDescription(serviceCard, ServiceNote());
             SettingsUi.SetDescription(autoCard, AutoNote());
             auto.IsEnabled = ShotUploader.Destination is not null;
-            if (LineIn(_pinned, shown) is { } line)
-            {
-                shown = Status();
-                line.Text = shown;
-            }
         }
 
         var service = SettingsUi.Combo(new[] { T("S3 兼容存储"), "WebDAV" }, settings.ShotUploadService == ShotUpload.DavService ? 1 : 0, index =>

@@ -86,11 +86,11 @@ internal static class ShortcutsSheet
         tile.VerticalAlignment = VerticalAlignment.Top;
         header.Children.Add(tile);
         var text = new StackPanel { Spacing = 2 };
-        text.Children.Add(new TextBlock { Text = T("快捷键速查"), FontSize = 20, FontWeight = FontWeights.SemiBold });
+        text.Children.Add(new TextBlock { Text = T("快捷键速查"), FontSize = Theme.Size.Title, FontWeight = FontWeights.SemiBold });
         text.Children.Add(new TextBlock
         {
             Text = T("标着「全局」的在任何程序里都能按，可到 设置 › 快捷键 里改；其余是面板和设置窗里的按键。"),
-            FontSize = 13,
+            FontSize = Theme.Size.Body,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
         });
@@ -252,7 +252,7 @@ internal static class ShortcutsSheet
         foreach (var (tag, title, glyph) in pages)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Tag = tag };
-            row.Children.Add(KindTile.Create(Family(tag), glyph, 20));
+            row.Children.Add(KindTile.Create(tag, glyph, 20));
             row.Children.Add(new TextBlock { Text = TitleShown(title), VerticalAlignment = VerticalAlignment.Center });
             AutomationProperties.SetName(row, TitleShown(title));
             list.Items.Add(row);
@@ -290,7 +290,7 @@ internal static class ShortcutsSheet
         {
             Text = TitleShown(group.Title),
             FontWeight = FontWeights.SemiBold,
-            FontSize = Theme.FontSize("Kitty.FontSize.Body"),
+            FontSize = Theme.Size.Body,
             VerticalAlignment = VerticalAlignment.Center,
         });
         panel.Children.Add(header);
@@ -317,7 +317,7 @@ internal static class ShortcutsSheet
         var label = new TextBlock
         {
             TextWrapping = TextWrapping.Wrap,
-            FontSize = Theme.FontSize("Kitty.FontSize.Body"),
+            FontSize = Theme.Size.Body,
             VerticalAlignment = VerticalAlignment.Center,
         };
         label.Inlines.Add(new Run { Text = text });
@@ -326,7 +326,7 @@ internal static class ShortcutsSheet
             label.Inlines.Add(new Run
             {
                 Text = T("  全局"),
-                FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+                FontSize = Theme.Size.Caption,
                 Foreground = Theme.TertiaryText(),
             });
         }
@@ -339,7 +339,7 @@ internal static class ShortcutsSheet
             keysPanel.Children.Add(new TextBlock
             {
                 Text = global ? T("未设置") : string.Empty,
-                FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+                FontSize = Theme.Size.Caption,
                 Foreground = Theme.SecondaryText(),
             });
         }
@@ -398,21 +398,6 @@ internal static class ShortcutsSheet
 
         return presses;
     }
-
-    private static string Family(string page) => page switch
-    {
-        "clipboard" => "clipboard",
-        "snippets" => "snippets",
-        "launcher" => "launcher",
-        "translate" => "translate",
-        "screenshot" or "record" => "capture",
-        "notes" => "notes",
-        "statusScreen" => "statusScreen",
-        "reminders" => "reminders",
-        "windowSwitcher" => "windowSwitcher",
-        "windowLayout" => "windowLayout",
-        _ => "general",
-    };
 
     /// <summary>截图时的键（PLAN-v18 S3，设置 › 快捷键「截图时」能改）：现在的键，清除了写「未设置」。</summary>
     private static string Shot(string id) => ShotKeys.Current(id, SettingsService.Current.ScreenshotKeys)?.Display ?? "未设置"; // 存中文，键帽显示时 Shown 翻

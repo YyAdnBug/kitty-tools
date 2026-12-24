@@ -97,9 +97,13 @@ internal static partial class BluetoothSnoozeHost
         Log.Info("bluetooth-snooze.stop");
     }
 
-    /// <summary>问一次授权、找到蓝牙那个无线电（每次运行一次；设置页「去打开」回来后再调）；restore：顺手看上次关了还没打开的。</summary>
+    /// <summary>
+    /// 问一次授权、找到蓝牙那个无线电（插件起来时一次；看着插件页、它自己那一页时，设置窗每次回到前台再问一次）：结果变了才发 Changed、
+    /// 才记日志。restore：顺手看上次关了还没打开的。
+    /// </summary>
     public static async Task PrepareAsync(bool restore = false)
     {
+        var before = (Access, HasBluetooth);
         try
         {
             // 要在 UI 线程上调（文档：第一次会问用户）
@@ -107,14 +111,18 @@ internal static partial class BluetoothSnoozeHost
             var radios = await Radio.GetRadiosAsync();
             _radio = radios.FirstOrDefault(radio => radio.Kind == RadioKind.Bluetooth);
             HasBluetooth = _radio is not null;
-            Log.Info($"bluetooth-snooze.prepare access={Access} radio={HasBluetooth}");
         }
         catch (Exception ex)
         {
             Log.Warn($"bluetooth-snooze.prepare-failed {ex.GetType().Name} 0x{ex.HResult:X8}");
         }
 
-        Changed?.Invoke();
+        if (before != (Access, HasBluetooth))
+        {
+            Log.Info($"bluetooth-snooze.prepare access={Access} radio={HasBluetooth}");
+            Changed?.Invoke();
+        }
+
         if (restore)
         {
             await RestoreAsync(check: true);

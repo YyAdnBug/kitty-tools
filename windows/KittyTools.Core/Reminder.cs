@@ -356,14 +356,14 @@ public static class Reminders
         _ => T("轻提醒"),
     };
 
-    /// <summary>详情里选中这一种时下面的一句话（Windows 的说法：轻提醒挂在屏幕底部的提示上）。</summary>
+    /// <summary>详情里选中这一种时下面的一句话（Windows 的说法：轻提醒挂在提示上；提示在屏幕顶部还是底部看「提示显示在」，这里不写死，PLAN-v53）。</summary>
     public static string AlertExplanation(string alert) => alert switch
     {
-        Reminder.Glow => T("屏幕四边一圈光，鼠标点得穿，底部的提示同时挂着"),
+        Reminder.Glow => T("屏幕四边一圈光，鼠标点得穿，提示同时挂着"),
         // 说法改准（PLAN-v26 E2，mac 0.10.1 U10）：压暗层接住点击、前台在底板上，后面的窗口点不到、打不了字
         Reminder.Full => T("盖住所有屏幕，点不到后面的窗口、也打不了字；点按钮或按 Enter / Esc 收起"),
         Reminder.Status => T("到点进入一个状态，拦住键盘鼠标"),
-        _ => T("屏幕底部的提示挂着，点了「知道了」或「稍后」才收"),
+        _ => T("提示一直挂着，点了「知道了」或「稍后」才收"),
     };
 
     public static string SoundTitle(string sound) => sound switch

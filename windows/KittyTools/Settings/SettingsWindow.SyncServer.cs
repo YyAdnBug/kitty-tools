@@ -72,7 +72,7 @@ internal sealed partial class SettingsWindow
             var address = form.Field(T("服务器地址"), placeholder: "https://dav.example.com/dav/");
             var folder = form.Field(T("文件夹"), "Kitty Tools 同步", "Kitty Tools 同步"); // 默认文件夹名：存进设置、几台电脑要填同一个，永远不翻（PLAN-v37 §3）
             var user = form.Field(T("用户名"));
-            var password = new PasswordBox();
+            var password = new PasswordBox { MaxLength = 256 };
             form.AddRow(T("密码"), password);
             var insecure = form.AddWarning(T("这个地址没加密（http），密码和同步的内容在网上都是明文的"));
             var title = T("连接 WebDAV 服务器");

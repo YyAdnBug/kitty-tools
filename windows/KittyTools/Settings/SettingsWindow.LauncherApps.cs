@@ -45,9 +45,8 @@ internal sealed partial class SettingsWindow
     private void BuildLauncherApps()
     {
         var settings = SettingsService.Current;
-        SetBack(T("启动器"), T("返回启动器设置"), () => OpenLauncherSubpage(null));
-        // 页头的色块用子页自己的（设置焕新 A4，和推进行同一个）；那一句照 mac AppAliasesPage（这一页最先是别名）
-        AddSubpageTitle(SettingsIndex.SubpageTitle("launcher", "apps"), T("给应用起个顺手的名字，在启动器里输入就能找到"), "launcher", "apps");
+        // 页头那一句照 mac AppAliasesPage（这一页最先是别名）
+        AddSubpageHeader("launcher", "apps", T("给应用起个顺手的名字，在启动器里输入就能找到"), gated: false);
         var apps = AppCatalog.Instance?.Apps ?? Array.Empty<LauncherItem>();
 
         // ---- 应用别名（PLAN-v27 B6，照 mac AppAliasesPage）：列出装着的应用，每行一个别名框；上面的框按名字或别名筛。
@@ -85,8 +84,8 @@ internal sealed partial class SettingsWindow
         var columns = new Grid { ColumnSpacing = 10, Margin = new Thickness(12, 6, 12, 4) };
         columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
-        var appColumn = new TextBlock { Text = T("应用"), FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Theme.SecondaryText() };
-        var aliasColumn = new TextBlock { Text = T("别名"), FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Theme.SecondaryText() };
+        var appColumn = new TextBlock { Text = T("应用"), FontSize = Theme.Size.Caption, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Theme.SecondaryText() };
+        var aliasColumn = new TextBlock { Text = T("别名"), FontSize = Theme.Size.Caption, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Theme.SecondaryText() };
         Grid.SetColumn(aliasColumn, 1);
         columns.Children.Add(appColumn);
         columns.Children.Add(aliasColumn);
@@ -127,7 +126,7 @@ internal sealed partial class SettingsWindow
             names.Children.Add(title);
             // 同一个 exe、参数不同的那几个，键是「exe:路径|参数」：显示成命令行的样子（路径 空格 参数）
             var place = key.StartsWith("aumid:", StringComparison.Ordinal) ? T("商店应用") : key[4..].Replace('|', ' ');
-            names.Children.Add(new TextBlock { Text = place, FontSize = 11, Foreground = Theme.SecondaryText(), TextTrimming = TextTrimming.CharacterEllipsis });
+            names.Children.Add(new TextBlock { Text = place, FontSize = Theme.Size.Caption, Foreground = Theme.SecondaryText(), TextTrimming = TextTrimming.CharacterEllipsis });
             ToolTipService.SetToolTip(names, app?.Target ?? key);
             FrameworkElement lead = names;
             if (app?.IconData is { Length: > 0 } icon)
@@ -235,16 +234,9 @@ internal sealed partial class SettingsWindow
         {
             if (installed.Count == 0)
             {
-                void Reload()
-                {
-                    catalog.Changed -= Reload;
-                    if (_currentPage == "launcher" && _launcherSubpage == "apps")
-                    {
-                        BuildPage("launcher");
-                    }
-                }
-
+                void Reload() => BuildPage("launcher");
                 catalog.Changed += Reload;
+                _pageStops.Add(() => catalog.Changed -= Reload);
             }
 
             catalog.RefreshIfStale();
@@ -291,7 +283,7 @@ internal sealed partial class SettingsWindow
             names.Children.Add(new TextBlock
             {
                 Text = exists ? (File.Exists(path) ? T("单个程序") : T("文件夹（往下两层）")) : T("找不到"),
-                FontSize = 11,
+                FontSize = Theme.Size.Caption,
                 Foreground = Theme.SecondaryText(),
             });
             row.Children.Add(names);
@@ -351,7 +343,7 @@ internal sealed partial class SettingsWindow
                 : Path.GetFileNameWithoutExtension(target);
             var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             names.Children.Add(new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis });
-            names.Children.Add(new TextBlock { Text = target, FontSize = 11, Foreground = Theme.SecondaryText(), TextTrimming = TextTrimming.CharacterEllipsis });
+            names.Children.Add(new TextBlock { Text = target, FontSize = Theme.Size.Caption, Foreground = Theme.SecondaryText(), TextTrimming = TextTrimming.CharacterEllipsis });
             row.Children.Add(names);
             var restore = new Button { Content = T("恢复"), Padding = new Thickness(10, 2, 10, 2), VerticalAlignment = VerticalAlignment.Center };
             var current = target;

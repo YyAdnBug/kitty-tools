@@ -50,11 +50,11 @@ internal sealed partial class SettingsWindow
     {
         var settings = SettingsService.Current;
         var now = settings.SwitcherChoices();
-        AddSubpageHeader("windowSwitcher", "windows", SwitcherStatus());
+        AddSubpageHeader("windowSwitcher", "windows", () => new SettingsSummary.RowValue(SwitcherStatus()));
 
         // 一排缩略图 = 一个存成字的选项：captions、names 按枚举的先后
         void Pictures<TChoice>(string id, string title, string[] captions, string[] names, Func<TChoice, FrameworkElement> draw, TChoice selected,
-            Action<string> store, bool fill = false)
+            Action<string> store)
             where TChoice : struct, Enum
         {
             var values = Enum.GetValues<TChoice>();
@@ -63,14 +63,7 @@ internal sealed partial class SettingsWindow
                 {
                     store(SwitcherOptions.Key(values[index]));
                     SettingsService.Save();
-                }, fill: fill)));
-        }
-
-        // 样式、大小换了，页头那一句跟着换
-        void Retitle()
-        {
-            _pinned.Children.Clear();
-            AddSubpageHeader("windowSwitcher", "windows", SwitcherStatus());
+                })));
         }
 
         _content.Children.Add(SettingsUi.Section(T("外观")));
@@ -84,14 +77,16 @@ internal sealed partial class SettingsWindow
             }
         }
 
-        Pictures("windowSwitcher.look", T("样式"), new[] { T("每扇窗口一张缩略图"), T("一排大图标，标题写在最下面"), T("一行一扇，标题看得最全") },
-            LookNames(), SwitcherSketch.Look, now.Look,
-            value =>
+        // 样式是这一页最要紧的那个：整行大卡
+        var lookNotes = new[] { T("每扇窗口一张缩略图"), T("一排大图标，标题写在最下面"), T("一行一扇，标题看得最全") };
+        Anchor("windowSwitcher.look", AddCard(Thumbnails.LargeRow(T("样式"), index => lookNotes[index], null, LookNames(),
+            (index, _) => SwitcherSketch.Look((SwitcherLook)index), (int)now.Look,
+            index =>
             {
-                settings.SwitcherLook = value;
+                settings.SwitcherLook = SwitcherOptions.Key((SwitcherLook)index);
+                SettingsService.Save();
                 ShowMerges();
-                Retitle();
-            }, fill: true);
+            }, out _)));
         merges = Anchor("windowSwitcher.merges", AddToggle(T("同一个程序合成一格"), T("按 ↓ 在它的窗口里挑"), settings.SwitcherMerges,
             isOn =>
             {
@@ -101,11 +96,7 @@ internal sealed partial class SettingsWindow
         ShowMerges();
         Pictures("windowSwitcher.size", T("大小"), new[] { T("窗口多时自动变小"), T("一排放得下更多"), T("缩略图看得清，也不占地方"), T("缩略图最大") },
             new[] { T("自动"), T("小"), T("中"), T("大") }, SwitcherSketch.Size, now.Size,
-            value =>
-            {
-                settings.SwitcherSize = value;
-                Retitle();
-            });
+            value => settings.SwitcherSize = value);
         Pictures("windowSwitcher.screen", T("显示在"), new[] { T("鼠标所在的屏幕"), T("前台窗口所在的屏幕"), T("系统设置里设成主显示器的那块") },
             new[] { T("鼠标所在"), T("前台窗口"), T("主屏幕") }, SwitcherSketch.Screen, now.Screen, value => settings.SwitcherScreen = value);
         Anchor("windowSwitcher.preview", AddToggle(T("预览所选窗口"), T("选中的那扇在原来的位置盖一层图"), settings.SwitcherPreview,
@@ -151,9 +142,8 @@ internal sealed partial class SettingsWindow
         Pictures("windowSwitcher.tucked", T("最小化的"), new[] { T("和别的窗口一样按顺序列"), T("淡一点，排在最后面"), T("切换器里看不到它们") },
             new[] { T("列出来"), T("排在最后"), T("不列") }, SwitcherSketch.Tucked, now.Tucked, value => settings.SwitcherTucked = value);
 
-        _content.Children.Add(Anchor("windowSwitcher.excluded", (FrameworkElement)SettingsUi.Section(T("不列这些程序"))));
-        BuildExcludedApps(settings.SwitcherExcludedApps, "windowSwitcher", T("没有不列的程序"));
-        _content.Children.Add(SettingsUi.Footnote(T("比如虚拟机、远程桌面：它们的窗口不出现在切换器里。")));
+        AddAppList("windowSwitcher.excluded", T("不列这些程序"), T("比如虚拟机、远程桌面：它们的窗口不出现在切换器里。"),
+            () => settings.SwitcherExcludedApps, "windowSwitcher", T("没有不列的程序"), T("不列"));
     }
 
     private static string[] LookNames() => new[] { T("缩略图"), T("程序图标"), T("标题列表") };

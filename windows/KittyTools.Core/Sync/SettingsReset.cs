@@ -2,7 +2,7 @@
 // 会删历史的保留期、占用上限（保留几天、最多几条 / 多少 MB、开不开历史）一律不跟着恢复——恢复默认不该顺手删掉东西；
 // 排除名单、启动器的命令表这类用户自己攒的列表也不动；快捷键、功能开关各有各的地方，不在这里。
 // PLAN-v28 X5（mac SettingsReset.swift）：改成每个子页、每个「高级」最后一行的「恢复默认」——管哪些键看登记表（SettingsIndex.ResetKeys），
-// 只动这台电脑改过的（和默认值不一样的）那几个，交回它们原来的值给「撤销」原样写回；点了不先问。KeysFor 是 PLAN-v26 页尾那张卡用的，
+// 只动这台电脑改过的（和默认值不一样的）那几个，交回它们原来的值给「撤销」写回（只写回那时还是默认值的，PLAN-v53）；点了不先问。KeysFor 是 PLAN-v26 页尾那张卡用的，
 // 那张卡去掉了，留着给旧的单测锁住「保留期、占用、历史开关不跟着恢复」这条规矩（ResetKeys 的排除名单是它的子集）。
 namespace KittyTools.Core.Sync;
 
@@ -56,4 +56,11 @@ public static class SettingsReset
 
         return changed;
     }
+
+    /// <summary>
+    /// 点「撤销」时写回 before 里的哪几项：此刻还是默认值的（恢复默认之后又改过的、同步落下的不盖，同 mac SettingsReset.restore）。
+    /// </summary>
+    public static List<(string Key, T Value)> Undoable<T>(IEnumerable<(string Key, T Value)> before, Func<string, T?> read, Func<string, T?> fallback)
+        where T : class
+        => before.Where(entry => read(entry.Key) is not { } now || now.Equals(fallback(entry.Key))).ToList();
 }

@@ -66,13 +66,16 @@ internal sealed partial class SettingsWindow
         }
 
         _scriptsListening = true;
-        ScriptLibrary.Changed += () =>
+        void Changed()
         {
             if (_currentPage == "launcher" && _launcherSubpage == "scripts")
             {
                 BuildPage("launcher");
             }
-        };
+        }
+
+        ScriptLibrary.Changed += Changed;
+        Closed += (_, _) => ScriptLibrary.Changed -= Changed;
     }
 
     private void BuildLauncherScripts()
@@ -86,10 +89,9 @@ internal sealed partial class SettingsWindow
 
         var settings = SettingsService.Current;
         var on = settings.LauncherScripts;
-        SetBack(T("启动器"), T("返回启动器设置"), () => OpenLauncherSubpage(null));
         // 页头一句是现在的状态（PLAN-v28 X2，和推进行行尾同一个函数）
         var status = SettingsSummary.Scripts(on, ScriptLibrary.Scripts.Count(script => !script.IsBundled), on ? ScriptLibrary.Problems.Count : 0);
-        AddSubpageTitle(T("脚本命令"), status.Text, "launcher", "scripts", status.Problem, gated: true);
+        AddSubpageHeader("launcher", "scripts", status.Text, status.Problem);
         // 一整组（mac ScriptsSection 一个 Section）：启用、怎么写脚本 ›、让 AI 来写、脚本文件夹、（还没有自己的脚本）、另加的文件夹、其他文件夹、
         // 拖进来导入、读不成的，连在一个框里；开关关着时下面几行整行变淡、停用（复查启动器 3、L951–L956）
         Anchor("launcher.scriptsEnabled", AddToggle(T("启用脚本命令"), T("每个脚本是启动器里的一条命令"),
@@ -100,7 +102,7 @@ internal sealed partial class SettingsWindow
                 TouchScriptsNew();
                 ScriptLibrary.Refresh();
                 BuildPage("launcher");
-            }, T("从网上下载的脚本，第一次运行前会先给你看一眼全文。Kitty Tools 自带的大功能（保持唤醒、平滑滚动这些）是插件，在 设置 › 插件 里添加。")));
+            }, T("从网上下载的脚本，第一次运行前会先给你看一眼全文。Kitty Tools 自带的大功能（便签、提醒、保持唤醒这些）是插件，在 设置 › 插件 里添加。")));
         var from = _content.Children.Count;
 
         Button Action(string text, Action run)
@@ -132,7 +134,7 @@ internal sealed partial class SettingsWindow
         {
             _content.Children.Add(SettingsUi.Card(T("还没有自己的脚本"), T("用查天气的例子新建一个"),
                 Action(T("用例子新建"), NewScriptExample),
-                info: T("在启动器里输「tq 空格 北京」就能跑；或者点上面的「新建脚本」选好语言和结果方式。")));
+                info: T("建好在启动器里输「tq 空格 北京」就能跑；或者点上面的「新建脚本」选好语言和结果方式。")));
         }
 
         // 另加的文件夹（只读）：一个一行，下面一行「其他文件夹」带「添加文件夹…」（mac 同一个框里）
@@ -196,14 +198,8 @@ internal sealed partial class SettingsWindow
             }
         }
 
-        // 页脚只留后果那一句（PLAN-v28 X6），其余进它后面的 ⓘ
-        var safety = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(2, 0, 2, 4) };
-        var safetyText = (TextBlock)SettingsUi.Footnote(T("脚本以你的身份运行、能用 Kitty Tools 已有的权限，只放信得过的。"));
-        safetyText.Margin = new Thickness(0);
-        safety.Children.Add(safetyText);
-        safety.Children.Add(SettingsUi.InfoButton(T("脚本的权限"),
-            T("从网上下载的，第一次运行前会先给你看一眼全文。脚本文件不跟着同步，也不进设置的导出；别名和开关跟着导出导入走。")));
-        _content.Children.Add(safety);
+        // 页脚只留后果那一句（mac ScriptsSection）：第一次运行前先看全文在「启用脚本命令」的 ⓘ 里，跟不跟同步在「怎么写脚本」的最后一节
+        _content.Children.Add(SettingsUi.Footnote(T("脚本以你的身份运行、能用 Kitty Tools 已有的权限，只放信得过的。")));
     }
 
     /// <summary>
@@ -227,7 +223,7 @@ internal sealed partial class SettingsWindow
         var text = new TextBlock
         {
             Text = T("把别人给的脚本文件拖到这里导入（导入前先看一眼全文）"),
-            FontSize = 12,
+            FontSize = Theme.Size.Caption,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center,
@@ -367,8 +363,7 @@ internal sealed partial class SettingsWindow
     /// </summary>
     private void BuildScriptGuide()
     {
-        SetBack(T("脚本命令"), T("返回脚本命令"), () => OpenLauncherSubpage("scripts"));
-        AddSubpageTitle(T("怎么写脚本"), T("一个脚本文件就是启动器里的一条命令"), "launcher", "script-guide");
+        AddSubpageHeader("launcher", "script-guide", T("一个脚本文件就是启动器里的一条命令"), gated: false);
         void Line(UIElement content) => _content.Children.Add(SettingsUi.Row(content));
 
         // 让 AI 来写
@@ -410,10 +405,10 @@ internal sealed partial class SettingsWindow
         {
             var item = new StackPanel { Spacing = 3 };
             var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            head.Children.Add(new TextBlock { Text = name, FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = 12, Foreground = new SolidColorBrush(Theme.AccentTextColor), VerticalAlignment = VerticalAlignment.Center });
+            head.Children.Add(new TextBlock { Text = name, FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = Theme.Size.Code, Foreground = new SolidColorBrush(Theme.AccentTextColor), VerticalAlignment = VerticalAlignment.Center });
             head.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.Medium });
             item.Children.Add(head);
-            item.Children.Add(new TextBlock { Text = detail, FontSize = 12, Foreground = Theme.SecondaryText(), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+            item.Children.Add(new TextBlock { Text = detail, FontSize = Theme.Size.Caption, Foreground = Theme.SecondaryText(), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
             AutomationProperties.SetName(item, $"{name}，{title}：{detail}");
             Line(item);
         }
@@ -455,7 +450,7 @@ internal sealed partial class SettingsWindow
             Child = new TextBlock
             {
                 Text = number.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                FontSize = 12,
+                FontSize = Theme.Size.Caption,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = new SolidColorBrush(Theme.OnAccentColor),
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -464,7 +459,7 @@ internal sealed partial class SettingsWindow
         };
         var texts = new StackPanel { Spacing = 2 };
         texts.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap });
-        texts.Children.Add(new TextBlock { Text = detail, FontSize = 12, Foreground = Theme.SecondaryText(), TextWrapping = TextWrapping.Wrap });
+        texts.Children.Add(new TextBlock { Text = detail, FontSize = Theme.Size.Caption, Foreground = Theme.SecondaryText(), TextWrapping = TextWrapping.Wrap });
         var row = new Grid { ColumnSpacing = 10 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -512,7 +507,7 @@ internal sealed partial class SettingsWindow
     {
         Text = text,
         TextWrapping = TextWrapping.Wrap,
-        FontSize = secondary ? 12 : 13,
+        FontSize = secondary ? Theme.Size.Caption : Theme.Size.Body,
         Foreground = secondary ? Theme.SecondaryText() : Theme.PrimaryText(),
         IsTextSelectionEnabled = true,
     };
@@ -527,7 +522,7 @@ internal sealed partial class SettingsWindow
         {
             Text = text,
             FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-            FontSize = 12,
+            FontSize = Theme.Size.Code,
             LineHeight = 18,
             TextWrapping = TextWrapping.Wrap,
             IsTextSelectionEnabled = true,

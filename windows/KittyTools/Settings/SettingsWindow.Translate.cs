@@ -1,8 +1,9 @@
-// 设置 › 翻译（照 mac Settings/TranslateTab + TranslateServiceDetail，PLAN-v9-translate 8e）：
-// 分节 语言（第一 / 第二语言，选成同一种就互换）｜译文字号（滑块 + 一张真卡片实时预览）｜查词｜行为（浮窗位置、接行、复制即译、自动复制、
-// 截图翻译时复制识别出的原文、记录翻译历史、历史最多保留、导出和清空、浮窗里的按键）｜翻译服务（一行一个，点一行进详情，右键上移下移删除；
-// 「添加服务」：没加的内置服务、「AI 服务」子菜单里 9 家预设 + 自定义 / Azure，加完直接进详情）。
-// 服务详情（D3）是这一页里推进去的子页（「‹ 翻译」回列表），改了就存，没有「保存」：启用、各服务自己的选项、密钥（预先填好，改了就存）、
+// 设置 › 翻译（照 mac Settings/TranslateTab + TranslateServiceDetail，PLAN-v9-translate 8e、PLAN-v53）：
+// 外面：快捷键 ›、浮窗位置 ｜ 语言（第一 / 第二语言，选成同一种就互换）｜「翻译服务 ›」一行（行尾写开着哪几个 / 谁缺配置）｜ 行为（复制即译、自动复制、
+// 截图翻译、复制识别出的原文）｜ 查词与朗读 › ｜ 翻译历史 › ｜ 按键 ｜ 高级…（译文字号连一张真卡片预览、面板大小、接换行）。
+// 「翻译服务」子页：整张列表（一行一个，点一行再推进到详情，右键上移下移删除），标题右边的「+」：没加的内置服务、「AI 服务」子菜单里 9 家预设 +
+// 自定义 / Azure，加完直接进详情。
+// 服务详情（D3）从列表里再推进一层（「‹ 翻译服务」回列表），改了就存，没有「保存」：启用、各服务自己的选项、密钥（预先填好，改了就存）、
 // 模型列表（地址和 Key 齐了自动取 /models，打字时下拉匹配的，↻ 重取）、测试连接（「Hello, world」英译中，成功自动启用）、删除自建 AI 服务。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -21,15 +22,15 @@ internal sealed partial class SettingsWindow
 {
     private static string FontSample => T("SwiftUI 提供了声明 App 界面所需的视图、控件和布局结构。");
 
-    /// <summary>翻译页里推进去的服务详情（服务 id）；null = 列表。</summary>
+    /// <summary>「翻译服务」子页里再推进去的服务详情（服务 id）；null = 列表。</summary>
     private string? _serviceDetail;
 
     /// <summary>刚从「添加服务」新建的 AI 服务：详情页把光标放进 API Key。</summary>
     private bool _focusServiceKey;
 
     /// <summary>
-    /// 设置 › 翻译（PLAN-v28 §1.5，照 mac TranslateTab）：页头总开关 + 预览 ｜ 快捷键、浮窗位置 ｜ 语言 ｜ 翻译服务（列表）｜ 行为（复制即译、自动复制译文、
-    /// 截图翻译（在浮窗里看 / 盖回原图）、复制识别出的原文：PLAN-v41 R209 从「高级」挪出来）｜ 查词与朗读 ›、翻译历史 › ｜ 按键 ｜ 高级…（译文字号、面板大小、接换行）。
+    /// 设置 › 翻译（PLAN-v28 §1.5，照 mac TranslateTab）：页头总开关 ｜ 快捷键、浮窗位置 ｜ 语言 ｜ 翻译服务 ›（PLAN-v53 收成一行，十来个服务时整张列表占半屏）｜
+    /// 行为（复制即译、自动复制译文、截图翻译（在浮窗里看 / 盖回原图）、复制识别出的原文）｜ 查词与朗读 › ｜ 翻译历史 › ｜ 按键 ｜ 高级…（译文字号、面板大小、接换行）。
     /// </summary>
     private void BuildTranslate()
     {
@@ -52,6 +53,9 @@ internal sealed partial class SettingsWindow
         _serviceDetail = null;
         switch (_subpage)
         {
+            case "services":
+                BuildTranslateServices(store);
+                return;
             case "lookup":
                 BuildTranslateLookup();
                 return;
@@ -66,10 +70,9 @@ internal sealed partial class SettingsWindow
         Log.Info("settings.translate.build-start");
         var settings = SettingsService.Current;
         AddHeader(PageHeader("translate"));
-        AddPreview(SettingsPreview.Scene.Translate, Feature.Translate);
         // 总开关在页头（设置焕新 A3）；历史的保留、导出清空和按键那几行功能关着也能用。
         AddFeatureToggle(Feature.Translate);
-        // 浮窗位置（PLAN-v44，同 mac 44d44fe1：从「行为」挪到第一组、页头预览底下；三张缩略图）
+        // 浮窗位置（PLAN-v44，同 mac 44d44fe1：从「行为」挪到第一组；三张缩略图）
         Anchor("translate.panelPosition", AddPanelPositionRow(T("浮窗位置"), settings.TranslateWindowPosition, value => settings.TranslateWindowPosition = value,
             T("划词、截图翻译、复制即译时出现的位置：屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边；输入翻译总在上次拖到的位置。")));
 
@@ -82,42 +85,10 @@ internal sealed partial class SettingsWindow
         Anchor("translate.first", AddCombo(T("第一语言"), string.Empty, titles, Array.IndexOf(langs, first), index => SetLanguage(isFirst: true, langs[index])));
         Anchor("translate.second", AddCombo(T("第二语言"), string.Empty, titles, Array.IndexOf(langs, second), index => SetLanguage(isFirst: false, langs[index])));
 
-        // ---- 翻译服务
-        // PLAN-v29 T5：照 mac（mac 是「除了系统翻译，原文都要…」；Windows 没有能用的系统翻译，去掉前半句）；加回来的地方是列表下的「+」（PLAN-v44 复查）
-        _content.Children.Add(Anchor("translate.services", (FrameworkElement)SettingsUi.Section(T("翻译服务"), null,
-            T("原文都要联网发给所选的服务。拖动调整顺序，结果按这个顺序显示；排在最前、翻译成功的那个服务的结果写入历史、用于自动复制和收藏。点一行进入设置。删掉的内置服务可以从「+」加回来，密钥还在。"))));
-        if (TranslateServiceStore.BuiltinZhipuKey is null)
-        {
-            _content.Children.Add(new TextBlock
-            {
-                Text = T("这个构建没有内置智谱 key：要使用免费的智谱，请点进去填自己的 API Key。"),
-                Foreground = Theme.SecondaryText(),
-                TextWrapping = TextWrapping.Wrap,
-                FontSize = 12,
-            });
-        }
+        // ---- 翻译服务：单独一组，一行推进去
+        _content.Children.Add(new Border { Height = 8 });
+        AddSubpageRow(T("翻译服务"), string.Empty, () => OpenSubpage("translate", "services"), ServicesValue(store));
 
-        // 拖动排序（mac 有序列表，N12）；右键的上移 / 下移照旧。
-        var services = store.Services.ToList();
-        var serviceRows = services.Select((service, index) => ServiceRow(store, service, index, services.Count)).ToList();
-        _content.Children.Add(ReorderableList(serviceRows, T("翻译服务（拖动排序）"), order =>
-        {
-            // 页面开着时同步换了列表：别拿建页时那份把别的电脑刚改的盖掉，换成新的（第四轮体检 E19）。
-            if (!ReferenceEquals(store.Services, _shownServices))
-            {
-                NoticeHost.Show(T("翻译服务刚从别的电脑同步过来"), T("这一页换成了最新的，再拖一次"), NoticeTone.Warning);
-            }
-            else
-            {
-                store.ReplaceServices(order.Select(index => services[index]).ToList());
-            }
-
-            BuildPage("translate");
-        }));
-
-        _addServiceButton = AddServiceButton(store);
-        // 列表下面的「+ −」条（mac ListEditBar）：「+」是「添加服务」菜单
-        _content.Children.Add(ListEditBar(T("翻译服务（拖动排序）"), _addServiceButton, T("删除所选的服务")));
         // ---- 行为
         _content.Children.Add(SettingsUi.Section(T("行为")));
         // 复制即译三档（PLAN-v29 T3，同 mac）：两个设置合成一个下拉——CopyTranslate 开着就是每次复制（托盘、浮窗上的开关也是它），
@@ -135,13 +106,15 @@ internal sealed partial class SettingsWindow
             settings.TranslateAutoCopy = isOn;
             SettingsService.Save();
         }, T("复制即译弹出的翻译不会自动复制，免得覆盖你刚复制的原文。")));
-        // 截图翻译的两行（PLAN-v41 R209，mac f0c40a27 可发现性 L1：issue #74 问过的不放「高级」，两种结果的开关做成两项的选单）。键照旧
-        Anchor("translate.overlay", AddSegmented(T("截图翻译"), string.Empty,
-            new[] { T("在浮窗里看"), T("盖回原图") }, settings.TranslateScreenshotOverlay ? 1 : 0, index =>
+        // 截图翻译的两行（PLAN-v41 R209，mac f0c40a27 可发现性 L1：issue #74 问过的不放「高级」）。两种结果各一张缩略图（PLAN-v53）；键照旧
+        Anchor("translate.overlay", AddCard(Thumbnails.Row(T("截图翻译"),
+            index => index == 1 ? T("译文按原来的位置盖回图上") : T("在翻译浮窗里看，能对比几个服务"),
+            T("盖回原图：截图翻译和截图工具栏里的「翻译」都留在截图页里，译文按原来的位置盖回图上，可以接着标注、复制、保存。在浮窗里看：能对比几个服务、复制译文。"),
+            new[] { T("在浮窗里看"), T("盖回原图") }, index => Thumbnails.TranslateOverlay(index == 1), settings.TranslateScreenshotOverlay ? 1 : 0, index =>
             {
                 settings.TranslateScreenshotOverlay = index == 1;
                 SettingsService.Save();
-            }, T("盖回原图：截图翻译和截图工具栏里的「翻译」都留在截图页里，译文按原来的位置盖回图上，可以接着标注、复制、保存。在浮窗里看：能对比几个服务、复制译文。")));
+            })));
         Anchor("translate.copyRecognized", AddToggle(T("截图翻译时复制识别出的原文"), string.Empty,
             settings.TranslateCopyRecognized, isOn =>
             {
@@ -169,13 +142,59 @@ internal sealed partial class SettingsWindow
         Log.Info($"settings.translate.build-done services={store.Services.Count}");
     }
 
+    /// <summary>「翻译服务 ›」行尾和子页页头那一句（mac servicesValue）：缺配置的先说（橙字），一个都没开也是橙字，否则列开着的。</summary>
+    private static SettingsSummary.RowValue ServicesValue(TranslateServiceStore store)
+    {
+        var enabled = store.Services.Where(service => service.Enabled).ToList();
+        return SettingsSummary.Services(
+            enabled.Select(service => TranslateKinds.DisplayName(service.Name)).ToList(),
+            enabled.Where(service => ServiceStatus(store, service).Problem).Select(service => TranslateKinds.DisplayName(service.Name)).ToList());
+    }
+
+    /// <summary>
+    /// 设置 › 翻译 › 翻译服务（PLAN-v53，mac servicesPage）：整张列表，「+」在组标题右边；点一行推进到那个服务的详情，没有「−」
+    /// （删除在详情页底部、右键、键盘 Delete）。
+    /// </summary>
+    private void BuildTranslateServices(TranslateServiceStore store)
+    {
+        AddSubpageHeader("translate", "services", () => ServicesValue(store));
+        var listName = T("翻译服务（拖动排序）");
+        _addServiceButton = AddServiceButton(store);
+        // PLAN-v29 T5：照 mac（mac 是「除了系统翻译（离线，macOS 26 起），原文都要…」；Windows 没有能用的系统翻译，去掉前半句）
+        _content.Children.Add(Anchor("translate.services", (FrameworkElement)SettingsUi.Section(T("已添加的服务"), null,
+            T("原文都要联网发给所选的服务。拖动调整顺序，结果按这个顺序显示；排在最前、翻译成功的那个服务的结果写入历史、用于自动复制和收藏。点一行进入设置。删掉的内置服务可以从「+」加回来，密钥还在。"),
+            ListEditBar(listName, _addServiceButton))));
+        // 拖动排序（mac 有序列表，N12）；右键的上移 / 下移照旧。
+        var services = store.Services.ToList();
+        var serviceRows = services.Select((service, index) => ServiceRow(store, service, index, services.Count)).ToList();
+        _content.Children.Add(ReorderableList(serviceRows, listName, order =>
+        {
+            // 页面开着时同步换了列表：别拿建页时那份把别的电脑刚改的盖掉，换成新的（第四轮体检 E19）。
+            if (!ReferenceEquals(store.Services, _shownServices))
+            {
+                NoticeHost.Show(T("翻译服务刚从别的电脑同步过来"), T("这一页换成了最新的，再拖一次"), NoticeTone.Warning);
+            }
+            else
+            {
+                store.ReplaceServices(order.Select(index => services[index]).ToList());
+            }
+
+            BuildPage("translate");
+        }));
+        if (TranslateServiceStore.BuiltinZhipuKey is null)
+        {
+            _content.Children.Add(SettingsUi.Footnote(T("这个构建没有内置智谱 key：要使用免费的智谱，请点进去填自己的 API Key。")));
+        }
+    }
+
     /// <summary>设置 › 翻译 › 查词与朗读：大模型按词典回答、英文单词发音（真人 / 系统声音 × 美音 / 英音，一个下拉）、朗读速度。</summary>
     private void BuildTranslateLookup()
     {
         var settings = SettingsService.Current;
         var voice = WordVoiceChoice.Index(settings.TranslateWordRecording, settings.TranslateWordAccent);
         // 页头一句同推进行行尾（mac lookupValue）
-        AddSubpageHeader("translate", "lookup", SettingsSummary.Lookup(settings.TranslateWordLookup, voice).Text);
+        AddSubpageHeader("translate", "lookup", () => SettingsSummary.Lookup(settings.TranslateWordLookup,
+            WordVoiceChoice.Index(settings.TranslateWordRecording, settings.TranslateWordAccent)));
         // 两组「查词」「朗读」（mac TranslateTab 查词与朗读子页）
         _content.Children.Add(SettingsUi.Section(T("查词")));
         // 一整行标题、没有 ⓘ（mac TranslateTab：「查单个词时不自动复制…」挂在系统词典那一行，Windows 没有那一行）
@@ -186,7 +205,8 @@ internal sealed partial class SettingsWindow
         }));
         _content.Children.Add(SettingsUi.Section(T("朗读")));
         // 英文单词发音（PLAN-v28 X7：真人发音的开关和美音 / 英音合成一个下拉，键不变、只写变了的那个）
-        Anchor("translate.pronunciation", AddCombo(T("英文单词发音"), T("真人发音会把单词发给有道"), WordVoiceChoice.Titles, voice, index =>
+        // 试听：照现在选的念一个词（真人发音开着时会把这个词发给有道，同浮窗里的喇叭）
+        var voices = SettingsUi.Combo(WordVoiceChoice.Titles, voice, index =>
         {
             var (recording, accent) = WordVoiceChoice.Writes(settings.TranslateWordRecording, settings.TranslateWordAccent, index);
             if (recording is { } on)
@@ -200,23 +220,32 @@ internal sealed partial class SettingsWindow
             }
 
             SettingsService.Save();
-        }, T("取不到时用系统声音。句子用系统声音，可以在 Windows 设置 › 时间和语言 › 语音 里添加音质更好的声音。")));
-        // 横排单选（同 mac radioGroup：四档）
-        _content.Children.Add(Anchor("translate.speechSpeed", SettingsUi.Card(T("朗读速度"), T("原文、译文和单词的小喇叭都按它读，练听力可以放慢"), SettingsUi.Radios(
+        }, T("英文单词发音"));
+        _content.Children.Add(Anchor("translate.pronunciation", SettingsUi.Card(T("英文单词发音"), T("真人发音会把单词发给有道"),
+            SettingsUi.Beside(SettingsUi.Audition(T("试听"), () => Speech.ToggleWord("hello")), voices),
+            info: T("取不到时用系统声音。句子用系统声音，可以在 Windows 设置 › 时间和语言 › 语音 里添加音质更好的声音。"))));
+        // 横排单选（同 mac radioGroup：四档）；试听照现在选的速度用系统声音读一句（界面是什么语言就读什么语言的）
+        var speeds = SettingsUi.Radios(
             SpeechSpeed.Titles.Select(speed => speed.Any(c => c is >= '\u4e00' and <= '\u9fff') ? T(speed) : speed).ToArray(), SpeechSpeed.IndexOf(settings.TranslateSpeechSpeed), index =>
             {
                 settings.TranslateSpeechSpeed = SpeechSpeed.Choices[index];
                 SettingsService.Save();
-            }, T("朗读速度")))));
+            }, T("朗读速度"));
+        var hear = SettingsUi.Audition(T("试听"), () =>
+        {
+            var sample = T("这是朗读速度的试听，原文、译文和单词都按这个速度读。");
+            Speech.Toggle(sample, Langs.Detect(sample)?.Code());
+        });
+        _content.Children.Add(Anchor("translate.speechSpeed", SettingsUi.Card(T("朗读速度"), T("原文、译文和单词的小喇叭都按它读，练听力可以放慢"),
+            SettingsUi.Beside(hear, speeds))));
     }
 
     /// <summary>设置 › 翻译 › 翻译历史：记录翻译历史、最多保留几条、导出和清空。翻译关着也能进来导出、清空（管数据）。</summary>
     private void BuildTranslateHistory()
     {
         var settings = SettingsService.Current;
-        var value = SettingsSummary.TranslateHistory(settings.TranslateHistoryEnabled, settings.TranslateHistoryLimit);
         // 页头一句同推进行行尾（mac：关 / 不限 / 最多 5000 条）
-        AddSubpageHeader("translate", "history", value.Text);
+        AddSubpageHeader("translate", "history", () => SettingsSummary.TranslateHistory(settings.TranslateHistoryEnabled, settings.TranslateHistoryLimit));
         Border? limitCard = null;
         Anchor("translate.history", AddToggle(T("记录翻译历史"), string.Empty, settings.TranslateHistoryEnabled, isOn =>
         {
@@ -224,20 +253,26 @@ internal sealed partial class SettingsWindow
             SettingsService.Save();
             if (limitCard is not null)
             {
-                SettingsUi.SetEnabled(limitCard, isOn);
+                SetCardEnabled(limitCard, isOn);
             }
         }));
-        var limits = new[] { 1000, 5000, 0 };
-        limitCard = SettingsUi.Card(T("历史最多保留"), string.Empty,
-            SettingsUi.Segmented(new[] { T("1000 条"), T("5000 条"), T("不限") },
-                Math.Max(0, Array.IndexOf(limits, settings.TranslateHistoryLimit)), index =>
-                {
-                    settings.TranslateHistoryLimit = limits[index];
-                    SettingsService.Save();
-                }, T("历史最多保留")),
-            enabled: settings.TranslateHistoryEnabled,
-            info: T("收藏的记录不算在保留条数里、永不清理。"));
-        _content.Children.Add(Ungated(Anchor("translate.historyLimit", limitCard)));
+        // 删掉了的选项（PLAN-v53）：改过才列
+        limitCard = (Border?)RetiredRow("translate.historyLimit", () =>
+        {
+            var limits = new[] { 1000, 5000, 0 };
+            return Ungated(AddCard(SettingsUi.Card(T("历史最多保留"), string.Empty,
+                SettingsUi.Segmented(new[] { T("1000 条"), T("5000 条"), T("不限") },
+                    Math.Max(0, Array.IndexOf(limits, settings.TranslateHistoryLimit)), index =>
+                    {
+                        settings.TranslateHistoryLimit = limits[index];
+                        SettingsService.Save();
+                    }, T("历史最多保留")),
+                info: T("收藏的记录不算在保留条数里、永不清理。"))));
+        });
+        if (limitCard is not null)
+        {
+            SetCardEnabled(limitCard, settings.TranslateHistoryEnabled);
+        }
 
         var exportMenu = new MenuFlyout();
         foreach (var (favoritesOnly, anki, title) in HistoryMenu.Exports)
@@ -274,7 +309,7 @@ internal sealed partial class SettingsWindow
         {
             Width = 44,
             TextAlignment = TextAlignment.Right,
-            FontSize = 12,
+            FontSize = Theme.Size.Caption,
             FontWeight = FontWeights.Medium,
             VerticalAlignment = VerticalAlignment.Center,
             Text = $"{settings.TranslateFontScale:P0}",
@@ -318,7 +353,7 @@ internal sealed partial class SettingsWindow
         {
             settings.TranslateJoinLines = isOn;
             SettingsService.Save();
-        }));
+        }, T("PDF 里复制出来的文字常常一行一断：开着时先把同一段里的行接起来再翻，空行照样分段。")));
     }
 
     /// <summary>第一 / 第二语言选成同一种（简繁也算）就互换，免得「自动」变成中译中。</summary>
@@ -348,7 +383,7 @@ internal sealed partial class SettingsWindow
     private Border ServiceRow(TranslateServiceStore store, TranslateServiceConfig service, int index, int count)
     {
         var (status, problem) = ServiceStatus(store, service);
-        var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
+        var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
         Border? statusCard = null;
         controls.Children.Add(SettingsUi.Toggle(service.Enabled, isOn =>
         {
@@ -361,13 +396,7 @@ internal sealed partial class SettingsWindow
                 SettingsUi.SetDescription(statusCard, text, bad);
             }
         }, T("启用「{0}」", TranslateKinds.DisplayName(service.Name))));
-        controls.Children.Add(new FontIcon
-        {
-            Glyph = Glyphs.ChevronRight,
-            FontSize = 12,
-            Foreground = Theme.SecondaryText(),
-            VerticalAlignment = VerticalAlignment.Center,
-        });
+        controls.Children.Add(SettingsUi.Chevron());
         // 不花钱的标「免费」（PLAN-v22 F3）：微软填了自己的 Key 走 Azure 就不标；标了时智谱默认名里的「（免费）」去掉，不说两遍
         var free = TranslateSession.ShowsFree(service.Kind, hasOwnKey: store.Secret(service) is not null);
         var card = SettingsUi.Card(
@@ -382,14 +411,8 @@ internal sealed partial class SettingsWindow
         statusCard = card;
 
         var menu = new MenuFlyout();
-        void Add(string text, bool enabled, Action action)
-        {
-            var item = new MenuFlyoutItem { Text = text, IsEnabled = enabled };
-            item.Click += (_, _) => action();
-            menu.Items.Add(item);
-            // 列表里键盘也能用（PLAN-v23 L1）：Delete 删、Alt + ↑ / ↓ 挪，同右键菜单
-            SettingsUi.RememberAction(card, text, enabled, action);
-        }
+        void Add(string text, bool enabled, Action action, bool danger = false)
+            => SettingsUi.AddRowAction(menu, card, text, enabled, action, danger);
 
         void Move(int offset)
         {
@@ -404,17 +427,18 @@ internal sealed partial class SettingsWindow
         Add(T("上移"), index > 0, () => Move(-1));
         Add(T("下移"), index < count - 1, () => Move(1));
         menu.Items.Add(new MenuFlyoutSeparator());
-        Add(service.Kind == TranslateKinds.Ai ? T("删除…") : T("删除"), true, () => _ = RemoveServiceAsync(store, service));
+        Add(service.Kind == TranslateKinds.Ai ? T("删除…") : T("删除"), true, () => _ = RemoveServiceAsync(store, service), danger: true);
         card.ContextFlyout = menu;
         return card;
     }
 
+    /// <summary>推进到一个服务的详情：压在「翻译服务」子页上面，‹ 退回列表（mac navigation.path = [services, id]）。</summary>
     private void OpenServiceDetail(string id, bool focusKey = false)
     {
+        SetSubpage("translate", "services");
         _serviceDetail = id;
         _focusServiceKey = focusKey;
         BuildPage("translate");
-        _scroll.ChangeView(null, 0, null, disableAnimation: true);
     }
 
     private void CloseServiceDetail()
@@ -450,13 +474,14 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>
-    /// 「添加服务」（mac「+」菜单）：还没加的内置服务（带图标；不花钱的一节「免费」排最前，其余一节「要填密钥」，PLAN-v22 F2）｜
+    /// 「添加服务」（组标题右边的「+」）：还没加的内置服务（带图标；不花钱的一节「免费」排最前，其余一节「要填密钥」，PLAN-v22 F2）｜
     /// 「AI 服务」子菜单（9 家预设 + 自定义 / Azure）。
     /// 内置的加回来直接启用（密钥是删之前留下的）；AI 服务等测试连接成功再自动启用。加完推进详情（AI 服务光标落在 API Key）。
     /// </summary>
     private Button AddServiceButton(TranslateServiceStore store)
     {
-        var menu = new MenuFlyout();
+        // 「+」贴着右边：菜单往左展开（同别的列表）
+        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
         var missing = store.MissingBuiltins.ToList();
         foreach (var (title, kinds) in new[]
                  {
@@ -470,7 +495,7 @@ internal sealed partial class SettingsWindow
             }
 
             // WinUI 的 MenuFlyout 没有分节标题：用一行不能点的小字代替（mac Section）
-            menu.Items.Add(new MenuFlyoutItem { Text = title, IsEnabled = false, FontSize = 12 });
+            menu.Items.Add(new MenuFlyoutItem { Text = title, IsEnabled = false, FontSize = Theme.Size.Caption });
             foreach (var kind in kinds)
             {
                 // 智谱的默认名带着「（免费）」：已经在「免费」那一节里了
@@ -516,7 +541,7 @@ internal sealed partial class SettingsWindow
         };
         ai.Items.Add(azure);
         menu.Items.Add(ai);
-        var add = new Button { Content = T("＋ 添加服务"), Flyout = menu };
+        var add = new Button { Flyout = menu };
         AutomationProperties.SetName(add, T("添加翻译服务"));
         ToolTipService.SetToolTip(add, T("添加翻译服务"));
         return add;
@@ -524,10 +549,9 @@ internal sealed partial class SettingsWindow
 
     private Button? _addServiceButton;
 
-    /// <summary>UI 截图自检（PLAN-v22 F2）：滚到「翻译服务」、打开「添加服务」的菜单；CloseAddServiceMenuForProbe 关它。</summary>
+    /// <summary>UI 截图自检（PLAN-v22 F2）：在「翻译服务」子页打开「+」的菜单；CloseAddServiceMenuForProbe 关它。</summary>
     internal void OpenAddServiceMenuForProbe()
     {
-        ScrollToSectionForProbe(T("翻译服务"));
         if (_addServiceButton is { Flyout: { } flyout } button)
         {
             // 平时菜单是单独的弹出窗口（可以伸出设置窗），只抓设置窗拍不到：自检里关在窗口里画。
@@ -612,28 +636,16 @@ internal sealed partial class SettingsWindow
 
     private void BuildServiceDetail(TranslateServiceStore store, TranslateServiceConfig service)
     {
-        SetBack(T("翻译"), T("返回翻译设置"), () => CloseServiceDetail());
-
-        // 页头：40 的服务图标 + 名称 + 状态（改了就跟着变）
-        var title = new TextBlock { Text = TranslateKinds.DisplayName(service.Name), FontSize = 20, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-        var status = new TextBlock { FontSize = 13, TextWrapping = TextWrapping.Wrap };
+        // 页头：40 的服务图标 + 状态（改了就跟着变）；名称在工具栏里，‹ 回「翻译服务」那张列表
+        var (rename, status) = AddDetailHeader(T("翻译服务"), TranslateKinds.DisplayName(service.Name), ServiceTile.Create(service, 40));
         void RefreshStatus()
         {
             var (text, problem) = ServiceStatus(store, service);
-            title.Text = TranslateKinds.DisplayName(service.Name);
+            rename(TranslateKinds.DisplayName(service.Name));
             status.Text = text;
             status.Foreground = problem ? Theme.Caution() : Theme.SecondaryText();
         }
 
-        var titles = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        titles.Children.Add(title);
-        titles.Children.Add(status);
-        // 同页头的位置和大小，钉在表单上面（PLAN-v44，mac DetailHeader）
-        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, MinHeight = 40 };
-        header.Children.Add(ServiceTile.Create(service, 40));
-        header.Children.Add(titles);
-        AddHeader(header);
-        _titleOverride = TranslateKinds.DisplayName(service.Name);
         RefreshStatus();
 
         void Save()
@@ -648,7 +660,7 @@ internal sealed partial class SettingsWindow
             service.Enabled = isOn;
             Save();
         }, T("启用"));
-        _content.Children.Add(SettingsUi.Card(T("启用"), string.Empty, enabled));
+        _content.Children.Add(SettingsUi.Card(T("启用"), string.Empty, enabled, info: T("开着时翻译浮窗里多一张它的结果卡，按服务列表里的顺序排。")));
 
         AutoSuggestBox? modelBox = null;
         var models = new List<string>();
@@ -825,7 +837,7 @@ internal sealed partial class SettingsWindow
                 {
                     service.ExplainsSentences = isOn ? true : null;
                     Save();
-                }, T("讲解外文句子"))));
+                }, T("讲解外文句子")), info: T("只讲译成第一语言的一句外文；几句话、长段落照常只给译文。")));
             // 一段话：标题和说明在上、整行宽的输入框在下（右对齐的单行框放不下几句话）
             var extra = new TextBox
             {
@@ -842,17 +854,26 @@ internal sealed partial class SettingsWindow
                 service.ExtraPrompt = ExtraPrompt.Stored(extra.Text);
                 Save();
             };
-            var extraPanel = new StackPanel { Spacing = 6 };
-            extraPanel.Children.Add(new TextBlock { Text = T("附加要求") });
-            extraPanel.Children.Add(new TextBlock
+            var extraTexts = new StackPanel { Spacing = 2 };
+            extraTexts.Children.Add(new TextBlock { Text = T("附加要求"), FontSize = Theme.Size.Body });
+            extraTexts.Children.Add(new TextBlock
             {
                 Text = T("接在内置的提示词后面，翻译、查词、讲解都用"),
-                FontSize = Theme.FontSize("Kitty.FontSize.Label"),
+                FontSize = Theme.Size.Caption,
                 Foreground = Theme.SecondaryText(),
                 TextWrapping = TextWrapping.Wrap,
             });
-            extraPanel.Children.Add(extra);
-            _content.Children.Add(SettingsUi.Row(extraPanel));
+            var extraInfo = SettingsUi.InfoButton(T("附加要求"), T("比如写「更口语一些」「术语保留英文」，翻译、查词、讲解时都照着做。"));
+            extraInfo.VerticalAlignment = VerticalAlignment.Top;
+            var extraHead = new Grid { ColumnSpacing = 8 };
+            extraHead.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            extraHead.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            extraHead.Children.Add(extraTexts);
+            Grid.SetColumn(extraInfo, 1);
+            extraHead.Children.Add(extraInfo);
+            var extraRow = SettingsUi.Row(new StackPanel { Spacing = 6, Children = { extraHead, extra } });
+            SettingsUi.RevealsInfo(extraRow, extraInfo);
+            _content.Children.Add(extraRow);
             _content.Children.Add(SettingsUi.Footnote(
                 T("只在翻译浮窗里用；划词翻译并替换、截图翻译盖回截图照旧只要译文。讲解比译文长，用的额度也多。")));
         }
@@ -902,7 +923,7 @@ internal sealed partial class SettingsWindow
         var resultIcon = new FontIcon { FontSize = 13, Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
         var resultText = new TextBlock
         {
-            FontSize = 12,
+            FontSize = Theme.Size.Caption,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
             MaxWidth = 360,

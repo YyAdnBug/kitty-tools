@@ -1,12 +1,12 @@
 // 设置窗交互的自检（PLAN-v23，只在测试档）：`--settings-probe=<目录>`，KITTY_SETTINGS_PROBE_ROLE 定这一份做什么。不发按键、不点鼠标，
 // 走和用户操作同一条路（SettingsWindow.Probe.cs 的几个口子）：
-// - a：换页记进 settings.json；挪窗口、拉大小、关窗后记下位置，再打开不挪回正中；最小尺寸；搜索停在哪页（W4–W6）；从别处跳页清掉搜索词（W7）；
+// - a：关窗时把停在哪页记进 settings.json（换页不写，PLAN-v53）；挪窗口、拉大小、关窗后记下位置，再打开不挪回正中；最小尺寸；搜索停在哪页（W4–W6）；从别处跳页清掉搜索词（W7）；
 //   跳到收起的组里的页那组展开并记住（W8）；子页回上一层（W3）；开着对话框时不换页（W9）。最后停在录制页、关窗。
 // - b：同一个测试档再起一次，打开设置窗：停在 a 最后的那页、窗口在 a 记下的位置和大小（W1 W2）。
 // - h：快捷键录制（第 2 批 H1–H9）：用 UIA 的 Invoke 点录制框和 ⓧ，「按下的键」走 RecordKey（算好修饰键之后那条路），不发真的按键；
 //   录着时全局热键全停、结束注册回来；撞键的三种话；ⓧ 录着时取消；录完焦点回到录制框；Delete 清除；占位字；窗口失活就停。
 // - l：列表和跟着开关变的行（第 3 批 L1 L3–L5）：状态、翻译服务的列表按 Alt + ↑ / Delete / Enter（走 ListViewItem 收到键以后那条路），
-//   挪完焦点还在列表里；快门声关着时「试听」灰；截图历史关着时两行不显示；便签边缘两对互斥的开关。
+//   挪完焦点还在列表里；快门声关着时「试听」灰；截图历史关着时两行不显示；便签边缘两对互斥的开关；删掉了的选项没改过不列、改过照旧在。
 // - e：导出导入互通（REVIEW R80–R82）：真的 ArchiveService.Build（七类）写出去，按 mac 的必填字段查（Core ArchiveMacCheck），
 //   读回来再导一遍不出错；KITTY_SETTINGS_PROBE_MAC 给一份 mac 的导出文件（单测的 Fixtures/mac-archive-9acd4306.json）时，
 //   走真的 Apply 导进测试档：状态、提醒按 id 并进来，关着的服务导进来还关着，快捷链接和兜底开关都在，mac 的设置和快捷键不碰。
@@ -43,6 +43,8 @@ internal static class SettingsProbe
     public static async Task RunAsync(string directory)
     {
         Directory.CreateDirectory(directory);
+        // 建完马上读页面上的东西：一次建全
+        SettingsWindow.BuildsAtOnce = true;
         var role = Environment.GetEnvironmentVariable("KITTY_SETTINGS_PROBE_ROLE") is { Length: > 0 } value ? value : "a";
         var report = new StringBuilder($"# 设置窗交互（PLAN-v23，角色 {role}）\n\n");
         var failures = 0;
@@ -108,9 +110,8 @@ internal static class SettingsProbe
     {
         var settings = SettingsService.Current;
         var window = await ShowAsync(shell, "record");
-        check(window.CurrentPageForProbe == "record" && settings.SettingsLastPage == "record" &&
-              SavedText().Contains("\"settingsLastPage\": \"record\"", StringComparison.Ordinal),
-            "W1 换到录制页：settings.json 记下 settingsLastPage = record");
+        // 换页不写（PLAN-v53，mac 2026-12-15）：关窗、失去前台、退出时才记
+        check(window.CurrentPageForProbe == "record" && settings.SettingsLastPage != "record", "W1 换到录制页：换页时不写 settingsLastPage");
 
         // W2：挪、拉大小，关窗时记下；再打开留在原处
         var scale = Windows.Win32.PInvoke.GetDpiForWindow((Windows.Win32.Foundation.HWND)WinRT.Interop.WindowNative.GetWindowHandle(window)) / 96.0;
@@ -120,6 +121,8 @@ internal static class SettingsProbe
         await Task.Delay(300);
         window.CloseForProbe();
         await Task.Delay(300);
+        check(settings.SettingsLastPage == "record" && SavedText().Contains("\"settingsLastPage\": \"record\"", StringComparison.Ordinal),
+            "W1 关窗：settings.json 记下 settingsLastPage = record");
         var bounds = settings.SettingsWindowBounds;
         check(bounds is [var x, var y, var w, var h] && x == wanted.X && y == wanted.Y && w == wanted.Width && h == wanted.Height &&
               SavedText().Contains("settingsWindowBounds", StringComparison.Ordinal),
@@ -178,9 +181,11 @@ internal static class SettingsProbe
             window = await ShowAsync(shell, "translate");
             window.OpenServiceDetailForProbe(service.Id);
             await Task.Delay(150);
+            // PLAN-v53：服务列表收进「翻译服务」子页，详情再深一层
             var inDetail = window.SubpageForProbe == "service:" + service.Id;
-            check(inDetail && window.GoBackForProbe() && window.SubpageForProbe is null && window.CurrentPageForProbe == "translate",
-                "W3 翻译服务详情回上一层：回到翻译");
+            var toList = window.GoBackForProbe() && window.SubpageForProbe == "translate:services";
+            check(inDetail && toList && window.GoBackForProbe() && window.SubpageForProbe is null && window.CurrentPageForProbe == "translate",
+                "W3 翻译服务详情 → 翻译服务 → 翻译，一层一层退");
         }
         else
         {
@@ -406,6 +411,8 @@ internal static class SettingsProbe
         if (TranslateServiceStore.Instance is { Services.Count: >= 2 } store)
         {
             window = await ShowAsync(shell, "translate");
+            window.OpenSubpageForMotion("translate", "services");
+            await Task.Delay(300);
             var services = store.Services.Select(service => service.Id).ToList();
             window.ListKeyForProbe("翻译服务（拖动排序）", 0, Windows.System.VirtualKey.Down, alt: true);
             await Task.Delay(400);
@@ -423,15 +430,18 @@ internal static class SettingsProbe
         await Task.Delay(300);
         check(Find<Button>(window.ContentForProbe, "试听快门声") is { IsEnabled: false }, "L3 快门声关着：「试听」是灰的");
         settings.ScreenshotShutterSound = true;
-        // L4 截图历史
-        settings.ShotHistory = false;
         SettingsService.Save();
         window.RebuildPageForProbe();
+        await Task.Delay(300);
+        check(Find<Button>(window.ContentForProbe, "试听快门声") is { IsEnabled: true }, "L3 快门声开着：「试听」能点");
+        // L4 截图历史（子页里）
+        settings.ShotHistory = false;
+        SettingsService.Save();
+        window.OpenSubpageForMotion("screenshot", "history");
         await Task.Delay(300);
         check(Find<Border>(window.ContentForProbe, "保留") is null or { Visibility: Microsoft.UI.Xaml.Visibility.Collapsed } &&
               Find<Border>(window.ContentForProbe, "最多占用") is null or { Visibility: Microsoft.UI.Xaml.Visibility.Collapsed },
             "L4 截图历史关着：「保留」「最多占用」不显示");
-        check(Find<Button>(window.ContentForProbe, "试听快门声") is { IsEnabled: true }, "L3 快门声开着：「试听」能点");
         settings.ShotHistory = true;
         SettingsService.Save();
         window.RebuildPageForProbe();
@@ -442,20 +452,27 @@ internal static class SettingsProbe
         settings.NotesDeckEnabled = true;
         settings.NotesDeckAlwaysFanned = true;
         settings.NotesDeckOpensOnHover = false;
+        // 「悬停预览」是删掉了的选项：没改过的人页面上没有它（PLAN-v53）
+        settings.NotesDeckPreview = true;
         SettingsService.Save();
         window = await ShowAsync(shell, "notes");
+        window.OpenSubpageForMotion("notes", "deck");
+        await Task.Delay(300);
+        check(Find<Border>(window.ContentForProbe, "不显示药丸") is not null && Find<Border>(window.ContentForProbe, "悬停预览") is null, "D1 「悬停预览」没改过：页面上没有这一行");
+        settings.NotesDeckPreview = false;
+        SettingsService.Save();
         window.RebuildPageForProbe();
         await Task.Delay(300);
-        check(Find<Border>(window.ContentForProbe, "不显示药丸") is { IsHitTestVisible: false } &&
-              Find<Border>(window.ContentForProbe, "悬停预览") is { IsHitTestVisible: true },
-            "L5 「一直展开」开着：「不显示药丸」灰、「悬停预览」能拨");
+        check(Find<Border>(window.ContentForProbe, "不显示药丸") is { } pill && SettingsUi.IsOff(pill) &&
+              Find<Border>(window.ContentForProbe, "悬停预览") is { } preview && !SettingsUi.IsOff(preview),
+            "L5 「一直展开」开着：「不显示药丸」灰、改过的「悬停预览」列出来、能拨");
         settings.NotesDeckAlwaysFanned = false;
         settings.NotesDeckOpensOnHover = true;
         SettingsService.Save();
         window.RebuildPageForProbe();
         await Task.Delay(300);
-        check(Find<Border>(window.ContentForProbe, "不显示药丸") is { IsHitTestVisible: true } &&
-              Find<Border>(window.ContentForProbe, "悬停预览") is { IsHitTestVisible: false },
+        check(Find<Border>(window.ContentForProbe, "不显示药丸") is { } shownPill && !SettingsUi.IsOff(shownPill) &&
+              Find<Border>(window.ContentForProbe, "悬停预览") is { } offPreview && SettingsUi.IsOff(offPreview),
             "L5 「悬停即打开」开着：「悬停预览」灰、「不显示药丸」能拨");
 
         // REVIEW R100：建好了能从外面直接打开那一条的编辑框；满 50 条不加

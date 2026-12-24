@@ -96,12 +96,11 @@ internal sealed partial class SettingsWindow
         _content.Children.Add(SettingsUi.Row(AddCommandButton(pinned)));
     }
 
-    /// <summary>上面两行缩略图：存下来，把最后一行「恢复默认」跟上（不重建整页，缩略图的选中圈才淡得进来）。</summary>
-    private void SaveTray(Action change)
+    /// <summary>上面两行缩略图：存下来就行（不重建整页，缩略图的选中圈才淡得进来；「恢复默认」自己跟上）。</summary>
+    private static void SaveTray(Action change)
     {
         change();
         SettingsService.Save();
-        RefreshHomeReset();
     }
 
     /// <summary>存挪完的先后（mac MenuBarPage.save）：分组时只把这一节填回不分组时的位置；原来存着、这一版不认识的接在后面。</summary>
@@ -144,8 +143,7 @@ internal sealed partial class SettingsWindow
                 var hidden = HomeLayout.Ids(settings.HomeHidden).ToHashSet(StringComparer.Ordinal);
                 settings.HomeHidden = HomeLayout.HiddenText(HomeLayout.Hiding(hidden, tile.Id, !isOn));
                 SettingsService.Save();
-                // 不整页重建（整页的开关都会闪，2026-10-29 用户反馈）：只把最后一行「恢复默认」跟上
-                RefreshHomeReset();
+                // 不整页重建（整页的开关都会闪，2026-10-29 用户反馈）；最后一行「恢复默认」存下设置时自己跟上
             }, T("在主界面显示「{0}」", tile.Title));
         }
         else
@@ -329,17 +327,5 @@ internal sealed partial class SettingsWindow
         AutomationProperties.SetHelpText(add, T("启动器里的命令放到主界面，点格子就在启动器里执行它；「查看端口占用」「IP 地址」在主界面里原地展开"));
         add.HorizontalAlignment = HorizontalAlignment.Left;
         return add;
-    }
-
-    /// <summary>开关拨完不整页重建：最后一行「恢复默认」（Subpages.cs 建的）原地跟上改没改过。</summary>
-    private void RefreshHomeReset()
-    {
-        if (_content.Children.Count > 0 && _content.Children[_content.Children.Count - 1] is Button { Content: string text } reset &&
-            text == L10n.Id("settings.restoreDefaults", "恢复默认")) // 同一次运行里和 Subpages.cs 建它时取的同一个字
-        {
-            var settings = SettingsService.Current;
-            reset.IsEnabled = SettingsReset.Changed(ResettableKeys("general", "home"),
-                key => SettingsSyncFields.ReadField(settings, key), SettingsSyncFields.DefaultField).Count > 0;
-        }
     }
 }

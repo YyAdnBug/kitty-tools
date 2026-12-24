@@ -29,34 +29,6 @@ internal sealed partial class SettingsWindow
         var drives = FileSearch.ConnectedDrives();
         AddSubpageHeader("launcher", FileScopeSub, FileScopeStatus(folders.Count));
         var listName = T("另外搜这些文件夹");
-        _content.Children.Add(Anchor("launcher.fileFolders", (FrameworkElement)SettingsUi.Section(listName, null,
-            T("「open」「find」和空格开头的文件搜索也搜这些文件夹和它们的子文件夹：外接盘、网络盘、没进 Windows 搜索索引的文件夹。node_modules、build 这类目录照旧不搜。盘没连接时跳过。不在索引里的要现扫（几秒封顶），文件特别多时可能列不全。名单只留在这台电脑，不跟着导出和同步。"))));
-
-        // 从设置现读再改、整张换掉（文件搜索在线程池里读它）
-        void Store(IEnumerable<string> updated)
-        {
-            var list = updated.ToList();
-            SettingsService.Current.LauncherFileFolders = list.Count == 0 ? null : list;
-            SettingsService.Save();
-            SearchIndexStatus.Forget();
-            BuildPage("launcher");
-        }
-
-        var rows = new List<Border>();
-        foreach (var path in folders)
-        {
-            var row = FileScopeRow(path, FileScope.IsConnected(path, drives));
-            // 「−」和 Delete 走这一项（ListEditBar / ListKey 认「删除」）
-            SettingsUi.RememberAction(row, T("删除"), true,
-                () => Store(FileSearch.Folders().Where(item => !string.Equals(item, path, StringComparison.OrdinalIgnoreCase))));
-            rows.Add(row);
-        }
-
-        // 空着时框里一行次要字（mac 列表里的那一行）
-        _content.Children.Add(rows.Count == 0
-            ? (UIElement)SettingsUi.Row(new TextBlock { Text = T("没有另加的文件夹"), Foreground = Theme.SecondaryText() })
-            : ReorderableList(rows, listName, null));
-
         var add = new Button();
         AutomationProperties.SetName(add, T("添加文件夹"));
         ToolTipService.SetToolTip(add, T("添加文件夹"));
@@ -83,7 +55,35 @@ internal sealed partial class SettingsWindow
                 Store(current.Concat(added));
             }
         };
-        _content.Children.Add(ListEditBar(listName, add, T("移除所选的文件夹")));
+        _content.Children.Add(Anchor("launcher.fileFolders", (FrameworkElement)SettingsUi.Section(listName, null,
+            T("「open」「find」和空格开头的文件搜索也搜这些文件夹和它们的子文件夹：外接盘、网络盘、没进 Windows 搜索索引的文件夹。node_modules、build 这类目录照旧不搜。盘没连接时跳过。不在索引里的要现扫（几秒封顶），文件特别多时可能列不全。名单只留在这台电脑，不跟着导出和同步。"),
+            ListEditBar(listName, add, T("移除所选的文件夹")))));
+
+        // 从设置现读再改、整张换掉（文件搜索在线程池里读它）
+        void Store(IEnumerable<string> updated)
+        {
+            var list = updated.ToList();
+            SettingsService.Current.LauncherFileFolders = list.Count == 0 ? null : list;
+            SettingsService.Save();
+            SearchIndexStatus.Forget();
+            BuildPage("launcher");
+        }
+
+        var rows = new List<Border>();
+        foreach (var path in folders)
+        {
+            var row = FileScopeRow(path, FileScope.IsConnected(path, drives));
+            // 「−」和 Delete 走这一项（ListEditBar / ListKey 认「删除」）
+            SettingsUi.RememberAction(row, T("删除"), true,
+                () => Store(FileSearch.Folders().Where(item => !string.Equals(item, path, StringComparison.OrdinalIgnoreCase))));
+            rows.Add(row);
+        }
+
+        // 空着时框里一行次要字（mac 列表里的那一行）
+        _content.Children.Add(rows.Count == 0
+            ? (UIElement)SettingsUi.Row(new TextBlock { Text = T("没有另加的文件夹"), Foreground = Theme.SecondaryText() })
+            : ReorderableList(rows, listName, null));
+
         if (folders.Count == 0)
         {
             return;
@@ -150,20 +150,7 @@ internal sealed partial class SettingsWindow
         line.Children.Add(place);
 
         var row = SettingsUi.Row(line);
-        if (row.Child is Grid grid)
-        {
-            grid.Children.Insert(0, new Border
-            {
-                Name = PickedMarkName,
-                Margin = new Thickness(-8, -6, -8, -6),
-                CornerRadius = new CornerRadius(5),
-                Background = Theme.Brush("Kitty.Accent", Theme.AccentColor),
-                Opacity = 0.2,
-                IsHitTestVisible = false,
-                Visibility = Visibility.Collapsed,
-            });
-        }
-
+        AddPickedMark(row);
         ToolTipService.SetToolTip(row, path);
         AutomationProperties.SetName(row, connected ? path : T("{0}（未连接）", path));
         return row;
