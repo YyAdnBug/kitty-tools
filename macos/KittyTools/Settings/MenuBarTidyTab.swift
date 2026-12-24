@@ -224,21 +224,19 @@ struct MenuBarTidyTab: View {
       ) { MenuBarGridThumbnail(grid: $0) }
       .gated(by: .menuBarTidy)
       .settingsAnchor(.menuBarTidyGrid)
-      RetiredRows([.menuBarTidyPanelPlace]) {
-        ThumbnailRow(
-          title: "面板位置", caption: Self.panelPlaceCaption(panelPlace, chevron: chevron),
-          info: "点菜单栏空白处、悬停、往下拉，和快捷键、菜单、启动器打开的面板都照这里；点小箭头打开的总在小箭头下面。",
-          options: MenuBarSections.PanelPlace.allCases,
-          name: Self.panelPlaceName,
-          selection: Binding {
-            MenuBarSections.PanelPlace(rawValue: panelPlace) ?? .chevron
-          } set: {
-            panelPlace = $0.rawValue
-          }
-        ) { MenuBarPanelPlaceThumbnail(place: $0) }
-        .gated(by: .menuBarTidy)
-        .settingsAnchor(.menuBarTidyPanelPlace)
-      }
+      ThumbnailRow(
+        title: "面板位置", caption: Self.panelPlaceCaption(panelPlace, chevron: chevron),
+        info: "点菜单栏空白处、悬停、往下拉，和快捷键、菜单、启动器打开的面板都照这里；点小箭头打开的总在小箭头下面。",
+        options: MenuBarSections.PanelPlace.allCases,
+        name: Self.panelPlaceName,
+        selection: Binding {
+          MenuBarSections.PanelPlace(rawValue: panelPlace) ?? .chevron
+        } set: {
+          panelPlace = $0.rawValue
+        }
+      ) { MenuBarPanelPlaceThumbnail(place: $0) }
+      .gated(by: .menuBarTidy)
+      .settingsAnchor(.menuBarTidyPanelPlace)
       RetiredRows([.menuBarTidyCollapseOnSwitch]) {
         SettingRow(
           title: "切换 App 时收回", info: "切到别的 App 时，露出来的图标马上收回去，不等「展开后自动收回」。"

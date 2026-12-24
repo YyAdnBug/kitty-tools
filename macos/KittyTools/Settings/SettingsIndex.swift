@@ -2041,9 +2041,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     .islandFocusWaveform, .islandFocusSleepSound, .islandHourlyChime, .islandCalendarDots,
     .islandCalendarColors, .islandShowDeclined, .islandHoverDelay, .islandHaptics, .islandBlur,
     .islandOutlined, .menuBarTidyHoverDelay, .menuBarTidyCollapseOnSwitch,
-    .menuBarTidyShowNewApps, .menuBarTidyPanelPlace, .dockPreviewSwitcherTitles,
-    .dockPreviewSwitcherBadges, .dockPreviewSwitcherDelay, .notesDeckPreview, .statusAnimations,
-    .statusExitHint, .translateHistoryLimit, .launcherShortcuts,
+    .menuBarTidyShowNewApps, .dockPreviewSwitcherTitles, .dockPreviewSwitcherBadges,
+    .dockPreviewSwitcherDelay, .notesDeckPreview, .statusAnimations, .statusExitHint,
+    .translateHistoryLimit, .launcherShortcuts,
   ]
 
   /// 列不列这一行：删掉了的只在改过时列
