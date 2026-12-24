@@ -508,11 +508,11 @@ import SwiftUI
     }
   }
 
-  /// 启动器里那一行的 ↩（启动器已经收起）：切到那扇窗口。列的时候在、现在关掉了的（窗口服务器里没有了）、App 退了的响一声
+  /// 启动器里那一行的 ↩（启动器已经收起）：切到那扇窗口。列的时候在、现在关掉了的、App 退了的响一声
   func focusLauncherWindow(_ target: String) {
     guard let id = CGWindowID(target), let list = launcherList,
       let entry = list.entries.first(where: { $0.id == id }), let app = list.apps[entry.pid],
-      !app.isTerminated, DockWindows.exists(id)
+      !app.isTerminated, lister.exists(entry.window, of: app)
     else { return NSSound.beep() }
     lister.focus(entry.window, of: app)
   }

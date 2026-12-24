@@ -259,12 +259,14 @@ struct DockWindow: Identifiable, Equatable {
     }
   }
 
-  /// 这扇窗口还在不在（窗口服务器的表里还有它；关掉的没了）。启动器里选了一扇之前列到的窗口时核对
-  static func exists(_ id: CGWindowID) -> Bool {
-    let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]] ?? []
-    return info.contains {
-      ($0[kCGWindowNumber as String] as? Int).flatMap { CGWindowID(exactly: $0) } == id
-    }
+  /// 这扇窗口还开着没有（启动器里选了一扇之前列到的窗口时核对）。在屏上的看在屏列表（App 卡着也认得），不在屏上的照列窗口的办法
+  /// 重列一遍这个 App。别改成按窗口号问窗口服务器（2026-12-24 本机 27.3 拿另一个进程的窗口实测）：
+  /// CGWindowListCopyWindowInfo 的 optionIncludingWindow 只回在屏上的，最小化、隐藏的不回；CGWindowListCreateDescriptionFromArray
+  /// 连刚关掉的也回，问它在哪个桌面还答「当前桌面」
+  func exists(_ window: DockWindow, of app: NSRunningApplication) -> Bool {
+    if let own = Self.own(window) { return own.isOpenOrdinary }
+    return Self.screenWindows().contains { $0.id == window.id }
+      || list(app).contains { $0.id == window.id }
   }
 
   /// 这个 App 在屏上最前面那扇普通窗口在哪（窗口服务器的坐标）；没有就 nil（窗口切换器「出在前台窗口所在的屏」）
