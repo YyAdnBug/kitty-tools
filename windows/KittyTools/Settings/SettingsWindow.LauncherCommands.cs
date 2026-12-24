@@ -575,7 +575,7 @@ internal sealed partial class SettingsWindow
 
     /// <summary>
     /// 一行的图标（mac CommandRow.icon / ScriptIconView）：脚本头部 icon 写的图片（线程池里读）或表情，别的是 20 的色块；
-    /// 图片读不出来时名字下面一行橙字原因（mac iconProblem，B2）。Windows 不下载网址图标（MAC-DIFF 脚本命令），没有「下不下来」那一种。
+    /// 图片读不出来时名字下面一行橙字原因（mac iconProblem，B2）。网址图标和启动器同一份缓存（ScriptIcons），下不下来的照旧是色块、不写原因。
     /// </summary>
     private static FrameworkElement CommandIcon(LauncherBuiltIn row, ScriptCommand? script, TextBlock problem)
     {
@@ -593,6 +593,11 @@ internal sealed partial class SettingsWindow
             slot.Children.Add(new TextBlock { Text = emoji.Text, FontSize = 20 * 0.8, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
         }
 
+        if (icon is ScriptIcon.Remote remote)
+        {
+            Draw(ScriptIcons.Remote(remote.Url, () => Draw(ScriptIcons.Remote(remote.Url, () => { }))));
+        }
+
         var images = new[] { script.Icon, script.IconDark }.OfType<ScriptIcon.Image>().Select(image => image.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (images.Count == 0)
         {
@@ -603,16 +608,20 @@ internal sealed partial class SettingsWindow
         _ = LoadAsync();
         return slot;
 
-        async Task LoadAsync()
+        void Draw(byte[]? bytes)
         {
-            // 脚本文件夹可能在网络盘上：读文件在线程池里（同 ScriptLibrary）
-            var (bytes, failure) = await Task.Run(() => ReadScriptImages(shown, images));
             if (bytes is { Length: > 0 })
             {
                 slot.Children.Clear();
                 slot.Children.Add(new Image { Width = 20, Height = 20, Stretch = Stretch.Uniform, Source = IconSource(bytes) });
             }
+        }
 
+        async Task LoadAsync()
+        {
+            // 脚本文件夹可能在网络盘上：读文件在线程池里（同 ScriptLibrary）
+            var (bytes, failure) = await Task.Run(() => ReadScriptImages(shown, images));
+            Draw(bytes);
             if (failure is not null)
             {
                 problem.Text = failure;

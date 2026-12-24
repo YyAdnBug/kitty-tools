@@ -91,6 +91,9 @@ Kitty Tools 的 **Windows 原生版**（C# + WinUI 3，2026-10-23 立项）。�
     并在 `claude/win-v38` 上。核验照 `REVIEW.md` 顶上「PLAN-v38」的总顺序（先编过、单测全过，再块 6 → 块 1–5 → 块 7 逐块核），交接 R192–R247，手测 2800–3289。版本 **0.6.0**（版本号、更新日志审查方写好了），核完打包、**不发布**。
 40. **只冻结鼠标所在的屏幕**（2026-12-20，0.6.0 发布之后，用户「两边都加」，同 mac `claude/freeze-one-screen`）：设置 › 截图 › 高级一个开关，**审查方在 Mac 上写的、没编译**，
     在 `claude/win-freeze-one-screen` 上（一个提交）。并进 `windows` 后编译、单测，在两块屏上核验；交接在 `REVIEW.md` 顶上 R248，手测 3460–3465。更新日志留给下一版（R248 里写了那一条的中英文）。
+41. `PLAN-v47.md`–`PLAN-v58.md`（跟上 mac 0.12.0，2026-12-22 用户「windows 开启多会话。对齐 macos 最近所有的功能」）：`PLAN-v47.md` 是总表，分十一块（剪贴板和片段插件、启动器与翻译、截图、长截图拼接和截图上传、录屏带摄像头、
+    设置窗、主界面和托盘、窗口布局和窗口切换器、鼠标按键和平滑滚动、顶部胶囊的文件暂存和便签、日志 / 诊断包 / 测试版频道），**全是审查方在 Mac 上写的、一行没编译、没跑单测、没上机**，
+    并在 `claude/win-v47` 上。核验照 `REVIEW.md` 顶上「PLAN-v47」的总顺序（先编过、单测全过，再从设置窗起逐块核），交接 R249–R336，手测 3470–4129。版本 **0.7.0**（版本号、更新日志审查方写好了），核完打包、**不发布**。
 
 `PLAN.md` 是第一版的规格，后面几版没提到的地方照它。
 
@@ -107,7 +110,7 @@ Kitty Tools 的 **Windows 原生版**（C# + WinUI 3，2026-10-23 立项）。�
 3. 跑一遍内存探针（`KITTY_MEMORY_PROBE=1`），和上一批比：哪一项涨了超过 5 MB 要在报告里解释。
 4. 空闲 CPU（只有托盘、静置 60 s）为 0。
 5. 新界面：浅色、深色、高对比度各截一张；只有图标的按钮都有读屏名字；代码里写死的颜色数量不增加（第二版第 3 批会清到只剩截图 HUD 那一套）。
-6. 新加的日志里没有剪贴板内容、原文、译文、URL、请求头、密钥。
+6. 新加的日志里没有剪贴板内容、原文、译文、URL、请求头、密钥（`LogContentTests` 过了）。
 7. `HANDTEST.md` 末尾另起一节写这批的手测（编号接着往下排），自己走一遍。发版前走它开头的「真机回归清单」（2026-11-03 起；到 0.1.0 为止的旧条目原样归档在 `docs/archive/HANDTEST-2026-11.md`，「HANDTEST N」N ≤ 811 去那里找）。
 8. 报告写全：做了什么；怎么验的；量到的数；和方案不一样的地方（「替用户定的」）；没做成的、没测的。
 
@@ -133,7 +136,7 @@ Kitty Tools 的 **Windows 原生版**（C# + WinUI 3，2026-10-23 立项）。�
 - **版本号从 0.1.0 重新算（2026-10-27 用户定）**：之前的 0.1.0–0.7.0 都是内部版本、一个都没发过，更新日志已经合成对外的第一版 0.1.0。主打剪贴板、截图、翻译；启动器和录屏原定这一版默认关，2026-10-29 PLAN-v10 D2 改成默认开（冒烟过不了的那个再改回关）。之后的方案照这个往下排：PLAN-v9 做完是 0.2.0。各 PLAN 里写的 0.2.0–0.8.0 是旧的编号，只当历史看。
 - 每一版的最后一批：改 `Directory.Build.props` 的版本号，在 `KittyTools/Resources/changelog.json` 加这一版的条目（type 只用 feat / fix / perf / ui；每版带 `summaryEn`、每条带 `textEn`，关于页的英文界面读它们，PLAN-v37 E），跑 `build-release.ps1` 把 x64 / ARM64 的 zip 和 `.sha256` 准备好，报告里写产物路径。
 - **发版前对着真 GitHub 验一次更新的下载**（2026-10-30 起；当时发的 0.1.0 / 0.1.1 的 App 内更新一点就失败，只有真地址才碰得到。那两个 release 用户让删了，修好后重发了 0.1.0）：用新打的包跑 `KittyTools.exe --update-live=<已经发出去的上一版>`，退出码 0、`%TEMP%\kitty-update-live\report.txt` 写着 ok 才算过（`App/UpdateLive.cs`）。
-- **预发布**（抢先体验，PLAN-v35 D5）：想先给一部分人试的版本发成 GitHub 的预发布（`windows-v0.7.0-beta.1`、`--prerelease`），**不传** `windows-update.json`；做法在 `build-release.ps1` 文件头。
+- **测试版**（抢先体验，PLAN-v58 §2、`build-beta.ps1` 文件头）：只在固定标签 `windows-beta` 的 release 上，跑 `windows/build-beta.ps1` 看过、**用户点头**以后带 `-Publish` 发；版本号不动、不写 `changelog.json`、不上 GitCode。提交标题会给用户看，写成用户看得懂的话。没有「转正」：照常发同号的正式版。不再发 `windows-v*-beta.N`。
 - **不发布**。发布由用户决定；发布时一律 `--latest=false`（mac 版的更新检查只认 latest 且只认 `macos-v*`，Windows 版成了 latest，mac 用户就收不到更新了）。
 
 ### 现状文档 `STATUS.md`
@@ -163,7 +166,8 @@ Kitty Tools 的 **Windows 原生版**（C# + WinUI 3，2026-10-23 立项）。�
 - **只改 `windows/` 里的文件。** 根目录 `.gitignore` 要加东西时在报告里说明；`macos/`、根目录的 `AGENTS.md` / `CLAUDE.md`、`.claude/` 一律不动。
 - **依赖只用微软自家的包**（PLAN §2）。例外（用户 2026-10-27 定）：打包用 Inno Setup 7，只在 `build-release.ps1` 里调 `ISCC.exe`，不进 App（`PLAN-setup-inno.md`）。
 - **Native AOT，发布构建零 trim / AOT 警告。** 不用反射、`dynamic`、`{Binding}`、运行时 COM 互操作（COM 走 CsWin32 生成的、AOT 能用的写法；CsWin32 生成不了的接口，自己用函数指针按 vtable 调，参考第二版第 1 批报告里图标那一条的处理）。
-- **日志和错误信息里不出现**剪贴板内容、原文、译文、URL、请求头、密钥。
+- **日志只记发生了什么、多少、多久、哪一种**，不记剪贴板内容、原文译文、搜的词、便签、片段、**文件名和路径、窗口标题**、网址、请求头、密钥。别的程序写 exe 名（`Log.Exe`）；错误写 `Log.Error("…", ex)`（只有类型和错误码），不写 `ex.Message`；给用户看的错误信息里同样不出现网址、请求头、密钥。
+  一行是 `Log.Info("<前缀>.<事件> 键=值")`，前缀登记在 Core `LogAreas`。单测 `LogContentTests` 扫源码守着；名字像内容、其实不是的，写一行 `// 日志可记 <名字>：<为什么>`。每个用户动作、后台活、出错各一行，高频的只记开始、结束和汇总。
 - **密钥只进凭据管理器**；内置智谱 key 只在不入库的 `Secrets.props` 里。
 - **测试不碰用户的真实数据**：数据库、设置、凭据、同步文件夹一律用临时目录或 `.Dev` 那一套。
 - 刻意的简化写 `// ponytail:` 注释，写明上限和升级路径。每个入口文件头部写注释说明用途。
@@ -241,6 +245,9 @@ $env:KITTY_MEMORY_PROBE = "1"
 # 打 zip + 安装包（-setup.exe）+ 各自的 .sha256 + 发布说明（产物在 windows/build/release/<版本>/）
 pwsh windows/build-release.ps1
 
+# 测试版：编、打包、拼清单和说明，不传（带 -Publish 才传，先问用户）
+pwsh windows/build-beta.ps1
+
 # 安装程序端到端（PLAN-setup §5，全程测试名 + 临时目录）
 pwsh windows/tools/setup-e2e.ps1 -Zip windows/build/release/<版本>/KittyTools-<版本>-windows-x64.zip
 ```
@@ -248,7 +255,8 @@ pwsh windows/tools/setup-e2e.ps1 -Zip windows/build/release/<版本>/KittyTools-
 在 Mac 上生成好、提交进来的素材（Windows 上不用、也没法重新生成）：
 
 - 拼音表 `KittyTools.Core/Resources/pinyin.txt`（`swift windows/tools/pinyin-table.swift`）；
-- 应用图标 `KittyTools/Resources/AppIcon.ico` 和录制中的托盘图标 `AppIconRecording.ico`（`swift windows/tools/app-icon.swift`）；
+- 应用图标 `KittyTools/Resources/AppIcon.ico`（`swift windows/tools/app-icon.swift`）；录制中、状态屏、粘贴队列、暂停记录的角标和有新版本的小圆点不出图，运行时画在托盘图标上（`Shell/MenuBitmaps.cs` 画、`Shell/Tray.cs` 换）；
+- 单色的托盘图标：`KittyTools/Shell/TrayGlyph.cs` 里那段路径（`swift windows/tools/tray-icon.swift`，照 mac 的菜单栏剪影算出一行 "F1 M…"，贴进去，别手改）；
 - 同步格式样本 `KittyTools.Tests/Fixtures/sync-golden.json`（`swift windows/tools/sync-golden.swift`，第五版用）。
 - 功能图标 `KittyTools/Shell/FeatureIcons.cs`（在仓库根跑 `swift icons/build-icons.swift windows`，源是 `icons/feature/*.svg`，和 mac 共用；2026-10-30）。
 - 识字认码的单测图 `KittyTools.Tests/Fixtures/barcodes/`（`swift windows/tools/barcode-fixtures.swift`，CoreImage 生成、Vision 核对；REVIEW R105）。

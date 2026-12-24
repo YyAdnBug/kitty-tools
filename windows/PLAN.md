@@ -116,7 +116,7 @@ windows/
 - **单实例**：命名互斥量 `Local\KittyTools`（Debug 版 `Local\KittyTools.Dev`）。第二个实例把「打开设置」转给第一个，然后自己退出。
 - **数据目录**：`%LOCALAPPDATA%\KittyTools\`，Debug 版 `%LOCALAPPDATA%\KittyTools.Dev\`。两版的数据、设置、凭据前缀全部分开，可以同时装；同时运行时热键会互相占用（后启动的那个标红）。目录里有 `kitty.sqlite3`、`images\`、`settings.json`、`logs\`。
 - **设置**：`settings.json`，带 `"version"` 字段，源生成序列化。写入走「写临时文件 → `File.Replace`」；读不出来时把原文件改名成 `settings.broken-<时间>.json`，然后用默认值启动，不崩。
-- **日志**：`logs\kitty-YYYYMMDD.log`，留 7 天。**不写剪贴板内容、原文、译文、URL、请求头、密钥**（同 mac 版）。
+- **日志**：`logs\kitty-YYYYMMDD.log`，留 7 天，四列（时刻、级别、功能、话），加起来 50 MB、一天 20 MB，规矩见 `AGENTS.md`（PLAN-v58）。**不写剪贴板内容、原文、译文、URL、请求头、密钥**（同 mac 版）。
 - **开机启动**：写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`，值是当前 exe 的完整路径（带引号）；设置 › 通用里有开关。
 - **首次运行**（同 mac 版的首次引导）：没有设置文件时直接打开设置窗，通用页顶上一块欢迎：Kitty Tools 在托盘里运行（Windows 11 默认把新图标收进「^」溢出区，告诉用户可以拖出来）、几个主要快捷键、「登录时自动打开」勾选框（默认勾上，点「开始使用」时生效）。默认勾的理由同 mac 版：不开机自启的话，重启后快捷键全都没反应。
 
@@ -411,7 +411,7 @@ mac 的「刘海岛」在 Windows 上的样子。
 
 - **发布红线：Windows 的 release 一律不标 latest**（`gh release create windows-v<版本> --latest=false`）。mac 版的更新检查读 GitHub 的 `releases/latest`，而且只认 `macos-v*` 的 tag；GitHub 默认把新建的 release 标成 latest，Windows 版一旦成了 latest，mac 用户就收不到更新了。
 - **检查更新**：启动后一次，之后每天一次（设置里可以关）。
-  - 读 `https://api.github.com/repos/YyAdnBug/kitty-tools/releases?per_page=20`，取第一个不是草稿、不是预发布、tag 是 `windows-v*` 的，比较版本号；
+  - 先读 GitHub 和 GitCode 上的更新清单（0.7.0 起，PLAN-v58），都不行才读 `https://api.github.com/repos/YyAdnBug/kitty-tools/releases?per_page=20`，取第一个不是草稿、不是预发布、tag 是 `windows-v*` 的，比较版本号；
   - 有新版就轻提示一次（每个版本只提示一次），托盘菜单的「检查更新」变成「下载新版本 x.y.z」，点了打开发布页。
   - ponytail：第一版不自动替换。要做时用「改名正在运行的 exe → 解压新文件 → 重启」。
 - **`build-release.ps1`**：
