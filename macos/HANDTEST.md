@@ -4587,3 +4587,35 @@ macOS 27.3，插件开着。
 - [ ] 5. 两指慢慢往下推着开、推一半停住、往回推、再推到底松手 → 跟手照旧，内容一直居中；开着时往上推一小半松手弹回、推过一半收起，和之前一样。
 - [ ] 6. 外接没有刘海的屏上弹一条提示 → 胶囊里的内容居中出来，不横滑。
 - [ ] 7.（节奏，用户挑了「最早那版的节奏」：点刘海、往下滑、往下推松手由 `pop` 换成 `island`）点刘海开、两指往下滑开、慢慢往下推过一半松手 → 三种都比 0.11 从容一点、带一点弹，内容和形体一起亮起来；往上推一小半松手 → 弹回来那一下照旧短促。
+
+## 脚本发来的提示能打开 App 自己的链接（issue #113；下一版，2026-12-24，`claude/issues-112-113-cddea2`，PLAN §10「外部推送上岛」）
+
+自动测到的：`NotifyLinkTests`（哪些链接给按钮，快捷指令、终端、拨号这些系统的一律不给）。下面用 Dev 版，设置 › 通用 › 其他 App 发来的提示 打开、「命令行」允许着；命令整行拷进「终端」回车。下面用 Claude 桌面版当例子，没装就把 `claude` 换成别的装着的 App 的协议名（Kettu 是 `kettu`）。
+
+- [ ] 1. 先切到别的 App，跑下面这条 → 岛上「等你确认」，行尾按钮「打开「Claude」」；点它 → Claude 到前面。不点的话几秒后自己收起，Claude 不动。
+
+```bash
+open -g "kittytools-dev://notify?title=%E7%AD%89%E4%BD%A0%E7%A1%AE%E8%AE%A4&level=warning&duration=20&openUrl=claude%3A%2F%2F"
+```
+
+- [ ] 2. 同时写 bundleId 指到同一个 App → 还是只有一个按钮。
+
+```bash
+open -g "kittytools-dev://notify?title=one+button&duration=20&openUrl=claude%3A%2F%2F&bundleId=com.anthropic.claudefordesktop"
+```
+
+- [ ] 3. 快捷指令、终端、没有 App 认领的，三条各跑一次 → 提示照出，都没有按钮，点岛本身什么也不发生。
+
+```bash
+open -g "kittytools-dev://notify?title=shortcuts&openUrl=shortcuts%3A%2F%2Frun-shortcut%3Fname%3Dx"
+```
+
+```bash
+open -g "kittytools-dev://notify?title=ssh&openUrl=ssh%3A%2F%2Flocalhost"
+```
+
+```bash
+open -g "kittytools-dev://notify?title=nobody&openUrl=kitty-no-such-app%3A%2F%2Fx"
+```
+
+- [ ] 4. 网页照旧：`openUrl=https%3A%2F%2Fgithub.com` 的按钮是「打开 github.com」，点了用默认浏览器打开。

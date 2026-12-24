@@ -117,16 +117,33 @@ nonisolated struct NotifyLink: Equatable, Sendable {
       }
   }
 
-  /// openUrl 能不能打开：https / http（有主机）能；别的只在它的默认打开方式（handler）就是发提示的那个 App（sender）时能——
-  /// 那是它自己的链接。file://（指到 .command、.app 会直接运行）、本 App 自己的网址（ownSchemes：绕一圈）一律不行；
-  /// smb、ssh 这类交给别的 App 的也不行（默认打开方式不是发提示的那个）。比位置前先解开替身（/Applications/Safari.app 就是一个）
-  static func opens(_ url: URL, handler: URL?, sender: URL?, ownSchemes: Set<String>) -> Bool {
+  /// openUrl 能不能打开（纯函数）：https / http（有主机）能；file://（指到 .command、.app 会直接运行）、本 App 自己的网址
+  /// （ownSchemes：绕一圈）、没有 App 认领的（handler 是 nil）一律不行。别的协议看是谁发的：
+  /// - 某个 App 发的（sender）：默认打开方式（handler）就是它自己时能——那是它自己的链接。
+  /// - 命令行发的（sender 是 nil；issue #113）：handler 装在「应用程序」里，而且没有系统自带的 App 也认领（claimants）这个协议。
+  /// 「一打开就动手」的链接分两种：系统自带 App 认领的（shortcuts:// 直接跑快捷指令，ssh:// telnet:// 开终端，tel: 拨号，smb://
+  /// 连服务器……）不给——按「有没有系统 App 认领」挡，不列名单：ssh 的默认打开方式常被换成别的终端，只看 handler 挡不住。
+  /// 第三方 App 自己的链接给：认不出哪条会动手（kettu:// 也可能），名单也列不全；命令行程序本来就能自己 open 它们，这里反倒多一步
+  /// 你点一下，按钮上写着交给谁，同浏览器问「要打开“X”吗」。只认「应用程序」里的：下载文件夹、磁盘映像里的 App 系统也会登记，
+  /// 点一下别变成第一次运行它。比位置前先解开替身（/Applications/Safari.app 就是一个）
+  static func opens(
+    _ url: URL, handler: URL?, claimants: [URL] = [], sender: URL?, ownSchemes: Set<String>,
+    home: URL = .homeDirectory
+  ) -> Bool {
     guard let scheme = url.scheme?.lowercased(), !ownSchemes.contains(scheme), scheme != "file"
     else { return false }
     if scheme == "https" || scheme == "http" { return url.host()?.isEmpty == false }
-    guard let handler, let sender else { return false }
-    return handler.resolvingSymlinksInPath().standardizedFileURL.path
-      == sender.resolvingSymlinksInPath().standardizedFileURL.path
+    guard let handler else { return false }
+    let path = realPath(handler)
+    if let sender { return path == realPath(sender) }
+    let folders = ["/Applications/", home.path + "/Applications/"]
+    return folders.contains { path.hasPrefix($0) }
+      && !claimants.contains { realPath($0).hasPrefix("/System/") }
+  }
+
+  /// 解开替身以后的位置（比两个 App 是不是同一个）
+  static func realPath(_ app: URL) -> String {
+    app.resolvingSymlinksInPath().standardizedFileURL.path
   }
 
   /// 限频（拍板第 9 项）：每个来源 window 秒内最多 burst 条，超了停 pause 秒（这一下回 .mute，岛上说一次）；

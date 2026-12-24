@@ -119,7 +119,7 @@ struct ExternalNoticesPage: View {
             .font(.system(.callout, design: .monospaced))
             .textSelection(.enabled)
           Text(
-            "title 必填；可选 body、level（info / success / warning / error）、duration（2–30 秒）、sound（1 响上面选的声音，也可以写一个声音的名字）、openUrl（点一下打开的网页）、bundleId（点一下切到的 App）"
+            "title 必填；可选 body、level（info / success / warning / error）、duration（2–30 秒）、sound（1 响上面选的声音，也可以写一个声音的名字）、openUrl（点一下打开的网页，或已安装 App 自己的链接）、bundleId（点一下切到的 App）"
           )
         }
         Button {

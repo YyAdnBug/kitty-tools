@@ -4560,8 +4560,8 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
   网址只留给访达扩展（`AppDelegate.application(_:open:)` 按 scheme 分开，两套核对不混）。
 - 拆网址、收拾字、能打开什么、限频是纯函数（`Shell/NotifyLink.swift`，`NotifyLinkTests`）：title 必填、80 字、单行；body 400 字；
   level info / success / warning / error，不认识的当 info；duration 夹进 2–30 秒（不写按语气 × 「提示停多久」）；整条 8 KB；去控制字符、
-  格式字符（改方向、零宽；留 U+200D）；「+」当空格（issue 的例子）。openUrl 只开 https / http，或默认打开方式就是发送方自己的链接；
-  file、本 App 的网址一律不开；bundleId 只把装着的 App 切到前面。每个来源 10 秒 5 条，超了停 60 秒并说一次；同样的字 3 秒一次。
+  格式字符（改方向、零宽；留 U+200D）；「+」当空格（issue 的例子）。openUrl 只开 https / http，或默认打开方式就是发送方自己的链接
+  （命令行发来的 2026-12-24 放宽，见下面「App 自己的链接」）；file、本 App 的网址一律不开；bundleId 只把装着的 App 切到前面。每个来源 10 秒 5 条，超了停 60 秒并说一次；同样的字 3 秒一次。
 - 关口（`PublicLinks`）：发送方从苹果事件的审计令牌认（同 `FinderLink.fromOwnExtension`），签名里最外层的 .app；不在 .app 里的
   （终端 open、脚本、钩子）都算「命令行」一个来源；团队只认证书链到 Apple、叶子证书 OU 对得上的（`verifiedTeam`：临时签名里能随便写），
   这样的按团队 + bundle id 记，别的按 bundle id + 位置（设置页把位置列出来）。浏览器（登记能开 https 的 App，按 bundle id 比：
@@ -4586,6 +4586,19 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
   自己选的文件，`ReminderSound.choices` / `importFile`，文件拷进 `reminder-sounds/`），`Prefs.externalSound`（没存过 = 玻璃，空串 =
   不响，不注册默认值）；提醒清理没人用的文件时把它算进去（`ReminderCenter`）。提示真的出来那一刻才响（排着、专注模式、只记进最近
   的提示时不响），录屏录音时不响（`Chime.isRecording`），全局 5 秒最多一声、一声最多 5 秒（`PublicLinks.soundGap` / `soundLimit`）。
+- **App 自己的链接**（issue #113，2026-12-24 用户「按他的建议都做」）：命令行（脚本、钩子）发来的提示，`openUrl` 也能写已安装 App 自己的
+  链接（`kettu://session/…` 这种定位到具体会话的），行尾按钮是 Kitty 写的「打开「X」」，X 是系统登记的打开方式、不是网址里报的，点了
+  才交给那一个 App（`open(_:withApplicationAt:)`：同一个协议能有几个 App 认领）。原来命令行发来的只有 https / http。
+  给不给只看三样（`NotifyLink.opens`）：有 App 认领；那个 App 装在 /Applications 或 ~/Applications 里（下载文件夹、磁盘映像里的 App
+  系统也会登记，点一下别变成第一次运行它）；**没有系统自带的 App（/System 下）也认领这个协议**。file、本 App 的网址照旧不给。
+  - 「一打开就动手」的链接给不给，按认领的是谁分：系统自带 App 的**不给**——`shortcuts://run-shortcut` 点一下就跑整条快捷指令，
+    `ssh://` `telnet://` 开终端连出去，`tel:` 拨号，`smb://` `vnc://` 连别的机器。不列名单，看有没有系统 App 认领：开发机上 ssh 的默认打开
+    方式是第三方终端，只看默认的那个挡不住，列名单要跟着系统追。代价是 `mailto:`、`shortcuts://open-shortcut` 这类不动手的也一起不给。
+    第三方 App 自己的**给**：哪条会动手只有那个 App 知道，认不出、名单也列不全；没多给权力——命令行程序本来就能自己 `open` 它们，
+    这里反倒多了用户点的那一下，按钮上写着交给谁，和浏览器问「要打开“X”吗」同一道关口。
+  - 某个 App 发来的照旧只能开自己的（别的 App 的它自己去开）。openUrl 和 bundleId 指到同一个 App 时只留一个按钮。
+  - 按钮点了告诉发送方（#113 的审批、回传）**照旧不做**：审批的有效期、同一请求只算一次、谁点的，都得由那个 App 自己守，Kitty 把人
+    带到那里为止。
 - 设置：通用 ›「提示」最下面推进行「其他 App 发来的提示」（`SettingsSubpage.generalExternal`，`Settings/ExternalNoticesPage.swift`）：
   开关、来源名单（开关 = 允不允许，右键移除 = 下次再问）、「怎么发」一条能拷贝的例子，下面默认收起的「更多例子」（2026-12-13 用户要的：终端、Claude Code 的 hooks、Codex 的 notify、快捷指令「打开 URL」各一段能拷贝的，网址方案跟着装的这一份走，单测 `settingsExamplesWork` 拆每段里的网址、Claude Code 那段按 JSON 解）。登记 `generalExternalNotices`、
   `generalExternalFormat`（不登记键）。

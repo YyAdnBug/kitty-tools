@@ -67,7 +67,7 @@ struct NotifyLinkTests {
         == NotifyLink.bodyLimit)
   }
 
-  /// 点了能打开什么：https / http 能；file、本 App 的网址不能；别的只在默认打开方式就是发提示的那个 App 时能
+  /// App 发来的提示，点了能打开什么：https / http 能；file、本 App 的网址不能；别的只在默认打开方式就是发提示的那个 App 时能
   @Test func onlySafeLinksOpen() throws {
     let own: Set = ["kittytools", "kittytools-dev", "com.yy.kitty-tools.native"]
     let kettu = URL(filePath: "/Applications/Kettu.app")
@@ -85,7 +85,50 @@ struct NotifyLinkTests {
     #expect(try opens("kettu://session/1", handler: URL(filePath: "/Applications/Kettu.app/")))
     #expect(try !opens("smb://server/share", handler: finder))
     #expect(try !opens("ssh://host", handler: nil))
-    #expect(try !opens("kettu://session/1", handler: kettu, sender: nil))
+    #expect(
+      try !opens("kettu://session/1", handler: kettu, sender: URL(filePath: "/Applications/A.app")))
+  }
+
+  /// 命令行发来的（issue #113）：装在「应用程序」里的 App 自己的链接能开；没有 App 认领的、系统自带 App 也认领的（默认打开方式
+  /// 换成了第三方也一样）、不在「应用程序」里的、file、本 App 的网址不能
+  @Test func commandLineOpensInstalledAppsLinks() throws {
+    let kettu = URL(filePath: "/Applications/Kettu.app")
+    let system = URL(filePath: "/System/Applications/Utilities/Terminal.app")
+    func opens(_ text: String, handler: URL?, claimants: [URL]? = nil) throws -> Bool {
+      NotifyLink.opens(
+        try #require(URL(string: text)), handler: handler,
+        claimants: claimants ?? [handler].compactMap(\.self),
+        sender: nil, ownSchemes: ["kittytools"], home: URL(filePath: "/Users/me"))
+    }
+    #expect(try opens("https://github.com/x", handler: nil))
+    #expect(try opens("kettu://session/1", handler: kettu))
+    #expect(
+      try opens("KETTU://session/1", handler: URL(filePath: "/Users/me/Applications/Kettu.app")))
+    #expect(try !opens("kettu://session/1", handler: nil))
+    #expect(try !opens("kettu://x", handler: URL(filePath: "/Users/me/Downloads/Kettu.app")))
+    #expect(try !opens("kettu://x", handler: URL(filePath: "/Volumes/Kettu/Kettu.app")))
+    #expect(try !opens("kettu://x", handler: URL(filePath: "/Applications/../tmp/Kettu.app")))
+    #expect(
+      try !opens(
+        "shortcuts://run-shortcut?name=x",
+        handler: URL(filePath: "/System/Applications/Shortcuts.app")))
+    #expect(try !opens("ssh://host", handler: kettu, claimants: [kettu, system]))
+    #expect(try !opens("file:///Applications/Kettu.app", handler: kettu))
+    #expect(try !opens("kittytools://notify?title=again", handler: kettu))
+  }
+
+  /// 照这台 Mac 真的登记问一遍（只读，不打开）：一打开就动手的系统协议，命令行发来的一律不给按钮
+  @MainActor @Test func systemActionLinksNeverOpen() throws {
+    let cli = PublicLinks.Sender(key: PublicLinks.cliKey, name: nil, app: nil, bundleID: nil)
+    for text in [
+      "shortcuts://run-shortcut?name=x", "shortcuts://x-callback-url/run-shortcut?name=x",
+      "ssh://host", "telnet://host", "x-man-page://ls", "tel:10086", "facetime://x", "smb://host/s",
+      "vnc://host", "mailto:a@example.com", "x-apple.systempreferences:com.apple.preference",
+      "file:///System/Applications/Calculator.app", "\(PublicLinks.scheme)://notify?title=x",
+      "kitty-no-such-scheme://x",
+    ] {
+      #expect(PublicLinks.opener(of: try #require(URL(string: text)), from: cli) == nil, "\(text)")
+    }
   }
 
   /// 限频：10 秒内第 6 条起停 60 秒（那一下 .mute，之后 .drop）；同样的字 3 秒内只出一次；来源之间互不影响

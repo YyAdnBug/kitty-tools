@@ -17,7 +17,8 @@
 // - 岛上正显示着自家进行中的、带按钮的、挂着的提醒（Island.holdsOutside）：外来的排着（最多 5 条、60 秒），空了再出，过期的只记进
 //   最近的提示——不让外来的把撤销、重试的按钮换掉，不让它结束进行中。
 // - 岛上：前面是来源的图标（Island.Leading.source），展开后最下面一行「来自「X」」+「不再接收」；打开网址的按钮写域名；
-//   openUrl 只开 https / http 和发送方自己的链接（NotifyLink.opens），bundleId 把那个已装的 App 打开 / 切到前面。
+//   openUrl 只开 https / http、发送方自己的链接，命令行发来的还能开装在「应用程序」里的 App 自己的链接（issue #113，系统自带
+//   App 认领的协议不给，NotifyLink.opens），bundleId 把那个已装的 App 打开 / 切到前面。
 // - 来源的名字、域名都过 NotifyLink.clean；提示的字不写日志，只记来源和语气。
 // - 提示音（同日用户加）：网址里带 sound 的才响，响设置里选的那一声（Prefs.externalSound，选单同提醒：系统的、个人「声音」
 //   文件夹的、自己选的文件，ReminderSound）或者网址里写的那个声音名；提示真的出来那一刻才响（排着、专注模式时不响），录着时不响
@@ -323,16 +324,14 @@ import Security
     }
   }
 
-  /// 点岛时做什么：openUrl 能开的（NotifyLink.opens）是「打开 <域名>」或「打开「X」」（发送方自己的链接）；
-  /// bundleId 是装着的 App 就「打开「X」」（没开着就打开它，开着就切到前面）
+  /// 点岛时做什么：openUrl 能开的（opener）是「打开 <域名>」或「打开「X」」（X 是系统登记的打开方式，不是网址里报的）；
+  /// bundleId 是装着的 App 就「打开「X」」（没开着就打开它，开着就切到前面）。两个指到同一个 App 时只留前一个（它还能定位）
   private func actions(for notice: NotifyLink, from sender: Sender) -> [Island.Action] {
     var actions: [Island.Action] = []
+    var linked: URL?
     if let url = notice.openURL {
-      if NotifyLink.opens(
-        url, handler: NSWorkspace.shared.urlForApplication(toOpen: url), sender: sender.app,
-        ownSchemes: Self.ownSchemes)
-      {
-        let scheme = url.scheme?.lowercased()
+      let scheme = url.scheme?.lowercased()
+      if let opener = Self.opener(of: url, from: sender) {
         if scheme == "https" || scheme == "http" {
           // 域名照网址里的写法（国际化域名是 xn-- 那种，认得出是不是长得像的假域名），再收拾一遍
           let host = NotifyLink.clean(
@@ -340,29 +339,44 @@ import Security
           actions.append(
             Island.Action("打开 \(host)", opens: true) { NSWorkspace.shared.open(url) })
         } else {
+          linked = opener
           actions.append(
-            Island.Action(Self.openTitle(sender.name ?? ""), opens: true) {
-              NSWorkspace.shared.open(url)
+            Island.Action(Self.openTitle(Self.appName(opener)), opens: true) {
+              // 交给按钮上写的那一个：同一个协议能有几个 App 认领，默认的那个之后也可能换
+              NSWorkspace.shared.open(
+                [url], withApplicationAt: opener, configuration: NSWorkspace.OpenConfiguration())
             })
         }
       } else {
         // 日志可记：只有协议名
         Log.links.warning(
-          "\(sender.key) 给的网址不能打开（\(url.scheme ?? "")）")
+          "\(sender.key) 给的网址不能打开（\(scheme ?? "")）")
       }
     }
     if let id = notice.bundleID,
-      let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
+      let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id),
+      linked.map(NotifyLink.realPath) != NotifyLink.realPath(app)
     {
-      let name = NotifyLink.clean(
-        AppCatalog.systemName(path: app.path), limit: 40, keepsLines: false)
       actions.append(
-        Island.Action(Self.openTitle(name), opens: true) {
+        Island.Action(Self.openTitle(Self.appName(app)), opens: true) {
           NSWorkspace.shared.openApplication(
             at: app, configuration: NSWorkspace.OpenConfiguration())
         })
     }
     return actions
+  }
+
+  /// openUrl 点了交给哪个 App（只问系统的登记，不打开）；nil = 不能开（NotifyLink.opens）
+  static func opener(of url: URL, from sender: Sender) -> URL? {
+    let handler = NSWorkspace.shared.urlForApplication(toOpen: url)
+    return NotifyLink.opens(
+      url, handler: handler, claimants: NSWorkspace.shared.urlsForApplications(toOpen: url),
+      sender: sender.app, ownSchemes: ownSchemes) ? handler : nil
+  }
+
+  /// App 的名字，画到按钮、来源行上之前收拾过
+  nonisolated static func appName(_ app: URL) -> String {
+    NotifyLink.clean(AppCatalog.systemName(path: app.path), limit: 40, keepsLines: false)
   }
 
   /// 按钮「打开「X」」（显式 key：目录里原有的「打开「%@」」是说明里的 Opens “%@”）
@@ -483,8 +497,7 @@ import Security
       key: key(
         bundleID: bundleID ?? app.lastPathComponent, team: verifiedTeam(code, staticCode),
         path: appPath),
-      name: NotifyLink.clean(AppCatalog.systemName(path: appPath), limit: 40, keepsLines: false),
-      app: app, bundleID: bundleID)
+      name: appName(app), app: app, bundleID: bundleID)
   }
 
   /// 审计令牌里的进程号（audit_token_t 的第 6 个字；纯函数）
