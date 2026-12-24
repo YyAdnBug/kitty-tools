@@ -226,7 +226,8 @@ struct MenuBarTidyTab: View {
       .settingsAnchor(.menuBarTidyGrid)
       RetiredRows([.menuBarTidyPanelPlace]) {
         ThumbnailRow(
-          title: "快捷键打开的面板", caption: Self.panelPlaceCaption(panelPlace),
+          title: "面板位置", caption: Self.panelPlaceCaption(panelPlace, chevron: chevron),
+          info: "点菜单栏空白处、悬停、往下拉，和快捷键、菜单、启动器打开的面板都照这里；点小箭头打开的总在小箭头下面。",
           options: MenuBarSections.PanelPlace.allCases,
           name: Self.panelPlaceName,
           selection: Binding {
@@ -451,12 +452,14 @@ struct MenuBarTidyTab: View {
     }
   }
 
-  /// 「快捷键打开的面板」那一行名字下面那句、缩略图下面的名字
-  static func panelPlaceCaption(_ raw: String) -> LocalizedStringResource {
+  /// 「面板位置」那一行名字下面那句（chevron：小箭头开着；关着时没有「小箭头下面」，照实说开在哪，MenuBarSections.panelSpot）、
+  /// 缩略图下面的名字
+  static func panelPlaceCaption(_ raw: String, chevron: Bool) -> LocalizedStringResource {
     switch MenuBarSections.PanelPlace(rawValue: raw) ?? .chevron {
-    case .chevron: "快捷键、菜单和启动器打开的面板在小箭头下面"
-    case .pointer: "快捷键、菜单和启动器打开的面板在指针旁边"
-    case .top: "快捷键、菜单和启动器打开的面板在屏幕上方正中"
+    case .chevron where !chevron: "小箭头关着：从菜单栏打开的在指针旁边，别的在屏幕上方正中"
+    case .chevron: "面板挂在小箭头下面"
+    case .pointer: "面板开在指针旁边"
+    case .top: "面板开在屏幕上方正中"
     }
   }
 

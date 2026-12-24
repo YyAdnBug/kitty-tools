@@ -348,9 +348,53 @@ nonisolated enum MenuBarSections {
     case auto
   }
 
-  /// 面板开在哪（快捷键、菜单、启动器打开的；点小箭头的一律挂在小箭头下面）
+  /// 设置「面板位置」：从菜单栏（点空白处、悬停、往下拉）和别处（快捷键、菜单、启动器）打开的都照它；点小箭头的一律挂在小箭头下面
   enum PanelPlace: String, CaseIterable, Sendable {
     case chevron, pointer, top
+  }
+
+  /// 面板是从哪打开的
+  enum PanelOpener: CaseIterable, Sendable {
+    /// 点小箭头、它的右键菜单
+    case arrow
+    /// 点菜单栏空白处、悬停、往下拉
+    case menuBar
+    /// 快捷键、菜单、启动器
+    case elsewhere
+  }
+
+  /// 这一次开在哪：挂在图标下面 / 指针旁边 / 指针那块屏的上方正中
+  enum PanelSpot: Equatable, Sendable {
+    case below(CGRect)
+    case near(CGPoint)
+    case top
+  }
+
+  /// chevron：小箭头在哪（关着是 nil）；screen：指针那块屏。选「小箭头下面」、可小箭头关着或在别的屏上时：从菜单栏打开的在指针
+  /// 旁边（手就在那儿），别处打开的没有小箭头才在屏幕上方
+  static func panelSpot(
+    _ place: PanelPlace, by opener: PanelOpener, chevron: CGRect?, pointer: CGPoint,
+    screen: CGRect?
+  ) -> PanelSpot {
+    switch (opener, place) {
+    case (.arrow, _), (.elsewhere, .chevron): return chevron.map(PanelSpot.below) ?? .top
+    case (.menuBar, .chevron):
+      guard let chevron, screen?.intersects(chevron) == true else { return .near(pointer) }
+      return .below(chevron)
+    case (_, .pointer): return .near(pointer)
+    case (_, .top): return .top
+    }
+  }
+
+  /// 指针正往面板那边去（两次看之间近了 8 点以上）。悬停、往下拉开的面板指针离开就收，可开在屏幕上方正中时离菜单栏有一截：
+  /// 移过去的路上不算离开
+  static func approaches(_ panel: CGRect, from: CGPoint, to: CGPoint) -> Bool {
+    func distance(_ point: CGPoint) -> CGFloat {
+      hypot(
+        max(panel.minX - point.x, 0, point.x - panel.maxX),
+        max(panel.minY - point.y, 0, point.y - panel.maxY))
+    }
+    return distance(to) < distance(from) - 8
   }
 
   /// 字母直达：每个图标一个字母，先取名字的第一个字母（中文名先转成拼音），撞了取名字里下一个，再不行按 A–Z 补；

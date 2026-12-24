@@ -235,6 +235,13 @@ struct SettingsIndexTests {
     #expect(Prefs.defaults[Prefs.islandCalendarColors] as? Bool == true)
   }
 
+  /// 2026-12-24 用户：点空白处打开的面板「不能固定屏幕上方」。改过的人才列「面板位置」那一行，他们搜得到它的几种叫法
+  @Test func panelPlaceWords() {
+    for query in ["固定", "屏幕上方", "点空白处", "快捷键打开的面板"] {
+      #expect(SettingsItem.menuBarTidyPanelPlace.rank(query) != nil, "搜「\(query)」对不上")
+    }
+  }
+
   /// 页面上每一行删掉了的都包着 RetiredRows（漏了的话页面照旧列、搜索里却没有）
   @Test func retiredRowsAreWrapped() throws {
     let sources = try FileManager.default.contentsOfDirectory(

@@ -297,6 +297,76 @@ struct MenuBarSectionsTests {
     #expect(clicks(1, always: true, panel: true) == [.panel])
   }
 
+  /// 面板开在哪：点小箭头 / 菜单栏上（点空白处、悬停、往下拉）/ 别处（快捷键、菜单、启动器）× 三个选项 ×
+  /// 小箭头在指针那块屏上、关着、在另一块屏上（主屏左边那块，x 是负的）
+  @Test func panelSpots() {
+    let main = CGRect(x: 0, y: 0, width: 1512, height: 982)
+    let left = CGRect(x: -1920, y: 0, width: 1920, height: 1080)
+    let arrow = CGRect(x: 1200, y: 950, width: 20, height: 32)
+    let onMain = CGPoint(x: 500, y: 970)
+    let onLeft = CGPoint(x: -900, y: 1070)
+    func spots(
+      _ place: MenuBarSections.PanelPlace, arrow: CGRect?, pointer: CGPoint, screen: CGRect?
+    ) -> [MenuBarSections.PanelSpot] {
+      [.arrow, .menuBar, .elsewhere].map {
+        MenuBarSections.panelSpot(place, by: $0, chevron: arrow, pointer: pointer, screen: screen)
+      }
+    }
+    // 小箭头下面（默认）
+    #expect(
+      spots(.chevron, arrow: arrow, pointer: onMain, screen: main) == [
+        .below(arrow), .below(arrow), .below(arrow),
+      ])
+    #expect(
+      spots(.chevron, arrow: nil, pointer: onMain, screen: main) == [.top, .near(onMain), .top])
+    #expect(
+      spots(.chevron, arrow: arrow, pointer: onLeft, screen: left) == [
+        .below(arrow), .near(onLeft), .below(arrow),
+      ])
+    // 屏幕上方（2026-12-24 用户：小箭头关着、点空白处，选了屏幕上方还是开在指针那里）
+    #expect(
+      spots(.top, arrow: arrow, pointer: onMain, screen: main) == [.below(arrow), .top, .top])
+    #expect(spots(.top, arrow: nil, pointer: onMain, screen: main) == [.top, .top, .top])
+    #expect(
+      spots(.top, arrow: arrow, pointer: onLeft, screen: left) == [.below(arrow), .top, .top])
+    // 指针旁边
+    #expect(
+      spots(.pointer, arrow: arrow, pointer: onMain, screen: main) == [
+        .below(arrow), .near(onMain), .near(onMain),
+      ])
+    #expect(
+      spots(.pointer, arrow: nil, pointer: onMain, screen: main) == [
+        .top, .near(onMain), .near(onMain),
+      ])
+    #expect(
+      spots(.pointer, arrow: arrow, pointer: onLeft, screen: left) == [
+        .below(arrow), .near(onLeft), .near(onLeft),
+      ])
+    // 拔屏的那一瞬指针哪块屏都不在
+    #expect(spots(.chevron, arrow: arrow, pointer: onMain, screen: nil)[1] == .near(onMain))
+  }
+
+  /// 悬停、往下拉开的面板在屏幕上方正中：指针从菜单栏右边移过去，一路都算在靠近（不会半路收掉）；停住、横着走开、越过去
+  /// 往下走就算离开
+  @Test func headingToThePanelIsNotLeaving() {
+    let visible = CGRect(x: 0, y: 0, width: 2560, height: 1410)
+    let panel = OverlayPanel.frame(atTopOf: visible, size: CGSize(width: 200, height: 36))
+    let start = CGPoint(x: 2300, y: 1408)
+    let path = (0...8).map { step in
+      CGPoint(
+        x: start.x + (panel.maxX - start.x) * CGFloat(step) / 8,
+        y: start.y + (panel.midY - start.y) * CGFloat(step) / 8)
+    }
+    for (from, to) in zip(path, path.dropFirst()) {
+      #expect(MenuBarSections.approaches(panel, from: from, to: to))
+    }
+    #expect(!MenuBarSections.approaches(panel, from: path[3], to: path[3]))
+    #expect(!MenuBarSections.approaches(panel, from: path[3], to: path[2]))
+    #expect(
+      !MenuBarSections.approaches(
+        panel, from: CGPoint(x: 2300, y: panel.minY), to: CGPoint(x: 2300, y: panel.minY - 200)))
+  }
+
   /// 15–26：点的是撑开的那条线才算点空白处。展开着、开着始终隐藏时撑开的是 ‖（原来点它会整个收起）
   @Test func wideDividerIsEmptySpace() {
     #expect(MenuBarSections.dividerIsWide(.collapsed, always: false))

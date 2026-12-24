@@ -9734,13 +9734,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Panel,Position,Pointer,Top of Screen"
+            "value" : "Next to Pointer,Top of Screen,Fixed,Center,Centered,Click Empty Space,Hover,Panel from shortcut"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "面板,位置,指针,屏幕上方"
+            "value" : "指针旁边,屏幕上方,固定,正中,居中,点空白处,悬停,快捷键打开的面板"
           }
         }
       }
@@ -29399,6 +29399,16 @@
         }
       }
     },
+    "小箭头关着：从菜单栏打开的在指针旁边，别的在屏幕上方正中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The arrow is off: next to the pointer when opened from the menu bar, otherwise at the top center of the screen"
+          }
+        }
+      }
+    },
     "小箭头和 Kitty 图标在同一格里，拖到哪都跟着。菜单栏上的 Kitty 图标藏着时，小箭头单独排在菜单栏上，图标多时可能被挤到刘海后面。" : {
       "localizations" : {
         "en" : {
@@ -34961,52 +34971,12 @@
         }
       }
     },
-    "快捷键、菜单和启动器打开的面板在小箭头下面" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Panels opened by shortcut, menu or Launcher appear below the arrow"
-          }
-        }
-      }
-    },
-    "快捷键、菜单和启动器打开的面板在屏幕上方正中" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Panels opened by shortcut, menu or Launcher appear at the top center of the screen"
-          }
-        }
-      }
-    },
-    "快捷键、菜单和启动器打开的面板在指针旁边" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Panels opened by shortcut, menu or Launcher appear next to the pointer"
-          }
-        }
-      }
-    },
     "快捷键在 设置 › 快捷键 里设置，默认没有。在菜单栏、启动器里选一个状态，都是直接进入。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Set the shortcut in Settings › Shortcuts; there’s none by default. Choosing a status from the menu bar or Launcher enters it directly."
-          }
-        }
-      }
-    },
-    "快捷键打开的面板" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Panel from shortcut"
           }
         }
       }
@@ -51867,6 +51837,16 @@
         }
       }
     },
+    "点菜单栏空白处、悬停、往下拉，和快捷键、菜单、启动器打开的面板都照这里；点小箭头打开的总在小箭头下面。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applies to panels opened by clicking, hovering or scrolling on the menu bar, or by shortcut, menu or Launcher. Clicking the arrow always opens the panel below it."
+          }
+        }
+      }
+    },
     "点菜单栏空白处展开" : {
       "localizations" : {
         "en" : {
@@ -65828,6 +65808,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Panel Layout"
+          }
+        }
+      }
+    },
+    "面板开在屏幕上方正中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The panel opens at the top center of the screen"
+          }
+        }
+      }
+    },
+    "面板开在指针旁边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The panel opens next to the pointer"
+          }
+        }
+      }
+    },
+    "面板挂在小箭头下面" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The panel hangs below the arrow"
           }
         }
       }

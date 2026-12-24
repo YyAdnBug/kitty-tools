@@ -1757,8 +1757,10 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         keys: [Prefs.menuBarTidyGrid], place: .advanced)
     case .menuBarTidyPanelPlace:
       Self.row(
-        .menuBarTidy, "快捷键打开的面板",
-        LocalizedStringResource("search.menuBarTidy.panelPlace", defaultValue: "面板,位置,指针,屏幕上方"),
+        .menuBarTidy, "面板位置",
+        LocalizedStringResource(
+          "search.menuBarTidy.panelPlace",
+          defaultValue: "指针旁边,屏幕上方,固定,正中,居中,点空白处,悬停,快捷键打开的面板"),
         keys: [Prefs.menuBarTidyPanelPlace], place: .advanced)
     case .islandMenuBarIcons:
       Self.row(

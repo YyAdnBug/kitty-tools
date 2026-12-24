@@ -663,8 +663,8 @@ import os
     rehideSetting = seconds
   }
 
-  /// 点了菜单栏空白处（location 屏幕坐标，moment 点下去的时刻）：跟着「点小箭头」那一项，有刘海的屏上开面板（挂在小箭头
-  /// 下面；小箭头不在点的那块屏上就开在指针那里），别的在菜单栏上露出来 / 收起
+  /// 点了菜单栏空白处（location 屏幕坐标，moment 点下去的时刻）：跟着「点小箭头」那一项，有刘海的屏上开面板（开在哪照
+  /// 「面板位置」），别的在菜单栏上露出来 / 收起
   private func emptyClicked(at location: NSPoint, moment: CFTimeInterval) {
     guard isRunning, block == nil else { return }
     // 面板点外面就收（onHide 记下时刻）：这一下先关了它、监听后到，也算「面板开着」，不再开回来
@@ -678,31 +678,29 @@ import os
     }
   }
 
-  /// 点空白处、悬停、往下拉开的面板：挂在小箭头下面，小箭头不在指针那块屏上就开在指针那里。makingKey false（悬停、滚动）：
-  /// 不抢正在打字的 App 的键盘，指针离开菜单栏和面板就收
+  /// 点空白处、悬停、往下拉开的面板。makingKey false（悬停、滚动）：不抢正在打字的 App 的键盘，指针离开菜单栏和面板就收
   private func openPanel(at location: NSPoint, makingKey: Bool = true) {
-    let chevron = chevronFrame()
-    if let chevron, NSScreen.containing(location)?.frame.intersects(chevron) == true {
-      togglePanel(below: chevron, makingKey: makingKey)
-    } else {
-      togglePanel(anchor: location, makingKey: makingKey)
-    }
+    togglePanel(by: .menuBar, pointer: location, makingKey: makingKey)
     if !makingKey { closePanelWhenLeft() }
   }
 
-  /// 悬停 / 滚动开的面板：指针在菜单栏和面板（外扩 15 点）外面满 1 秒、又没有菜单开着就收（照 Thaw 3）；点进面板（它当了 key）
-  /// 就不管了，照常点外面收
+  /// 悬停 / 滚动开的面板：指针在菜单栏和面板（外扩 15 点）外面满 1 秒、又没有菜单开着就收（照 Thaw 3），正往面板移过去的不算；
+  /// 点进面板（它当了 key）就不管了，照常点外面收
   private func closePanelWhenLeft() {
     panelLeave?.cancel()
     panelLeave = Task { [weak self] in
       var away = 0
+      var last = NSEvent.mouseLocation
       while !Task.isCancelled {
         try? await Task.sleep(for: .milliseconds(250))
         guard !Task.isCancelled, let self, let open = panel.panel, open.isVisible, !open.isKeyWindow
         else { return }
+        let pointer = NSEvent.mouseLocation
         let inside =
           Self.pointerInMenuBar()
-          || open.frame.insetBy(dx: -15, dy: -15).contains(NSEvent.mouseLocation)
+          || open.frame.insetBy(dx: -15, dy: -15).contains(pointer)
+          || MenuBarSections.approaches(open.frame, from: last, to: pointer)
+        last = pointer
         away = inside || MenuBarItems.menuIsOpen() ? 0 : away + 1
         if away >= 4 { return open.dismiss() }
       }
@@ -2232,25 +2230,30 @@ import os
   }
 
   /// 快捷键「打开收起的图标」、菜单、启动器：开着就收，没开就照设置的位置开
-  func togglePanel() {
-    let place =
-      MenuBarSections.PanelPlace(
-        rawValue: defaults.string(forKey: Prefs.menuBarTidyPanelPlace) ?? "")
-      ?? .chevron
-    switch place {
-    case .chevron: togglePanel(below: chevronFrame())
-    case .pointer: togglePanel(anchor: NSEvent.mouseLocation)
-    case .top: togglePanel(below: nil)
-    }
-  }
+  func togglePanel() { togglePanel(by: .elsewhere) }
 
+  /// 所有打开面板的都走这里：开着就收，没开就开在 MenuBarSections.panelSpot 说的地方
   private func togglePanel(
-    below icon: NSRect? = nil, anchor: NSPoint? = nil,
+    by opener: MenuBarSections.PanelOpener, pointer: NSPoint = NSEvent.mouseLocation,
     scope: MenuBarSections.Scope = .normal, makingKey: Bool = true
   ) {
     if let open = panel.panel, open.isVisible { return open.dismiss() }
     guard isRunning, explainBlock() else { return }
-    let point = icon.map { NSPoint(x: $0.midX, y: $0.midY) } ?? anchor ?? NSEvent.mouseLocation
+    let place =
+      MenuBarSections.PanelPlace(
+        rawValue: defaults.string(forKey: Prefs.menuBarTidyPanelPlace) ?? "")
+      ?? .chevron
+    var icon: NSRect?
+    var anchor: NSPoint?
+    switch MenuBarSections.panelSpot(
+      place, by: opener, chevron: chevronFrame(), pointer: pointer,
+      screen: NSScreen.containing(pointer)?.frame)
+    {
+    case .below(let frame): icon = frame
+    case .near(let point): anchor = point
+    case .top: break
+    }
+    let point = icon.map { NSPoint(x: $0.midX, y: $0.midY) } ?? pointer
     panelModel.availableWidth = (NSScreen.containing(point)?.visibleFrame.width ?? 640) - 16
     panelModel.scope = scope
     panelModel.selection = nil
@@ -3567,8 +3570,7 @@ import os
     // 用面板时，已经在菜单栏上露着（悬停、滚动、快捷键、麦克风展开的）：点它收起，同它的提示「收起菜单栏图标」
     if clickShowsPanel(), state == .collapsed {
       if CACurrentMediaTime() - panelClosedAt < 0.4 { return }
-      return togglePanel(
-        below: chevronFrame(), scope: option && alwaysHiddenOn ? .alwaysHidden : .normal)
+      return togglePanel(by: .arrow, scope: option && alwaysHiddenOn ? .alwaysHidden : .normal)
     }
     toggle(all: option)
   }
@@ -3619,10 +3621,7 @@ import os
       enabled: state != .collapsed
     ) { [weak self] in self?.collapse() }
     add(String(localized: "显示收起的图标"), enabled: state != .expanded) { [weak self] in self?.expand() }
-    add(String(localized: "打开面板")) { [weak self] in
-      guard let self else { return }
-      togglePanel(below: chevronFrame())
-    }
+    add(String(localized: "打开面板")) { [weak self] in self?.togglePanel(by: .arrow) }
     add(
       String(
         localized: "menuBarTidy.menu.showAll", defaultValue: "全部显示",
