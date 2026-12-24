@@ -1,5 +1,5 @@
 // 访达扩展（第十一族「访达右键」，2026-11-08 拍板，PLAN §10「访达右键」）：在访达的右键菜单第一层加几项。
-// - 选中文件 / 文件夹右键：「拷贝路径」「拷贝名称」、「拷贝图中文字」（选中的都是图片时）、「翻译图中文字」（只选中一张图、「翻译」开着时）、
+// - 选中文件 / 文件夹右键：「拷贝路径」「拷贝名称」、「拷贝图中文字」（选中的都是图片时）、「识别二维码」（同上，默认不显示，issue #109）、「翻译图中文字」（只选中一张图、「翻译」开着时）、
 //   「钉到屏幕」（选中的都是图片、「截图」开着时，2026-12-09 E1 E2）、设置里选的每个 App 一项「在“X”中打开」（默认只有终端；叫法照访达
 //   自己的「在“照片”中打开」）、「移动到 ▸」「复制到 ▸」（常用文件夹 + 插着的 U 盘和外接盘（12-09 D1）+ 选择文件夹…）、「剪切」、「压缩为 ▸」（ZIP、7Z、TAR.GZ、
 //   其他格式和选项…——App 弹面板）、
@@ -587,6 +587,11 @@ final class FinderMenu: FIFinderSync {
         make("拷贝图中文字", #selector(copyImageText(_:)), symbol: "text.viewfinder", color: Tint.copy),
         slot("finderMenuCopyText", default: true, "finderMenuTopCopyText", default: true),
         typeSpecific: true)
+      // 识别二维码（issue #109，2026-12-24）：只认码、不识字；默认不显示
+      put(
+        make("识别二维码", #selector(scanCodes(_:)), symbol: "qrcode", color: Tint.copy),
+        slot("finderMenuScanCode", default: false, "finderMenuTopScanCode", default: false),
+        typeSpecific: true)
     }
     // 翻译图中文字（12-09 E1）：只在选中一张图时（翻译浮窗一次翻一段），「翻译」开着
     if items, Self.featureOn("feature.translate"),
@@ -1046,6 +1051,10 @@ final class FinderMenu: FIFinderSync {
 
   @objc private func copyImageText(_ sender: AnyObject?) {
     hand("ocr", container: false)
+  }
+
+  @objc private func scanCodes(_ sender: AnyObject?) {
+    hand("qr", container: false)
   }
 
   @objc private func transcribe(_ sender: AnyObject?) {

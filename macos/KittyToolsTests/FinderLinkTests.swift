@@ -229,6 +229,10 @@ import UniformTypeIdentifiers
     #expect(parse("do=compressmore&key=K-123") == nil)
     #expect(parse("do=ocr&key=K-123&file=/a/b.png")?.action == .copyImageText)
     #expect(parse("do=ocr&key=K-123") == nil)
+    // 识别二维码（issue #109）：单独一项，要有文件
+    #expect(parse("do=qr&key=K-123&file=/a/b.png&file=/a/c.jpg")?.action == .scanCodes)
+    #expect(parse("do=qr&key=K-123&file=/a/b.png")?.action.item == .scanCode)
+    #expect(parse("do=qr&key=K-123") == nil)
     // 转文字（插件「转文字」，2026-12-03）：同拷贝图中文字，要有文件
     #expect(parse("do=transcribe&key=K-123&file=/a/b.m4a&file=/a/c.mp4")?.action == .transcribe)
     #expect(parse("do=transcribe&key=K-123&file=/a/b.m4a")?.action.item == .transcribe)
@@ -448,6 +452,16 @@ import UniformTypeIdentifiers
     let blank = FinderMenuItem.layout(.blank, apps: 2, placement: defaults)
     #expect(items(blank.top) == [.newFile, .copyPath])
     #expect(blank.group.map(\.id) == ["OpenWith.0", "OpenWith.1", "CleanUp.0"])
+    // 识别二维码（issue #109）：默认不出；放第一层时跟在拷贝图中文字后面，别的右键里没有
+    #expect(!FinderMenuItem.scanCode.defaultOn && !FinderMenuItem.scanCode.defaultTop)
+    let scan = { (item: FinderMenuItem) -> FinderMenuItem.Placement in
+      item == .scanCode ? .top : defaults(item)
+    }
+    #expect(
+      items(FinderMenuItem.layout(.image, apps: 1, placement: scan).top) == [
+        .copyText, .scanCode, .copyPath, .transfer, .compress,
+      ])
+    #expect(!items(FinderMenuItem.layout(.file, apps: 1, placement: scan).top).contains(.scanCode))
     // 全收进去
     let grouped = FinderMenuItem.layout(.file, apps: 1) { $0.defaultOn ? .group : .off }
     #expect(grouped.top.isEmpty)
@@ -611,6 +625,7 @@ import UniformTypeIdentifiers
       "do", "key", "app", "file", "copy", "open", "new", "template", "mine", "suffix", "name",
       "move",
       "copyto", "to", "choose", "cut", "paste", "alias", "zip", "7z", "tgz", "compressmore", "ocr",
+      "qr",
       "transcribe",
       "extract",
       "finder", "auto", "items", "folder",

@@ -288,9 +288,9 @@ struct FinderMenuTab: View {
   /// 一项一行，顺序同菜单里（扩展的 build）；归别的功能的那几项，那个功能开着才列（扩展也只在开着时出）
   private static var rows: [FinderMenuItem] {
     [
-      .newFile, .copyPath, .copyName, .copyText, .translateText, .pin, .transcribe, .transfer,
-      .copyTo, .cut, .compress, .extract, .fixNames, .openWith, .hash, .hide, .deskAlias,
-      .showHidden, .cleanUp, .erase,
+      .newFile, .copyPath, .copyName, .copyText, .scanCode, .translateText, .pin, .transcribe,
+      .transfer, .copyTo, .cut, .compress, .extract, .fixNames, .openWith, .hash, .hide,
+      .deskAlias, .showHidden, .cleanUp, .erase,
     ].filter { featureOn($0) }
   }
 

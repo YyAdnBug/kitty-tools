@@ -7472,13 +7472,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "top level,submenu,copy path,copy name,move,copy,cut,paste,compress,extract,garbled,terminal,hide,hash,alias,delete immediately,snap to grid,clean up,align icons,arrange icons"
+            "value" : "top level,submenu,copy path,copy name,move,copy,cut,paste,compress,extract,garbled,terminal,hide,hash,alias,delete immediately,snap to grid,clean up,align icons,arrange icons,scan QR code,barcode"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "第一层,子菜单,拷贝路径,拷贝名称,移动,复制,剪切,粘贴,压缩,解压,乱码,终端,隐藏,哈希,替身,彻底删除,吸附到网格,整理,对齐图标,排列图标"
+            "value" : "第一层,子菜单,拷贝路径,拷贝名称,移动,复制,剪切,粘贴,压缩,解压,乱码,终端,隐藏,哈希,替身,彻底删除,吸附到网格,整理,对齐图标,排列图标,识别二维码,扫码,条码"
           }
         }
       }
@@ -9033,16 +9033,16 @@
     "search.launcher.fileFolders" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "外接盘,移动硬盘,外置硬盘,固态硬盘,U 盘,/Volumes,自定义目录,搜索目录,搜索范围,文件搜索,搜文件"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "external drive,external disk,portable drive,SSD,USB drive,/Volumes,custom folders,search folders,search scope,file search,find files"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "外接盘,移动硬盘,外置硬盘,固态硬盘,U 盘,/Volumes,自定义目录,搜索目录,搜索范围,文件搜索,搜文件"
           }
         }
       }
@@ -9050,16 +9050,16 @@
     "search.launcher.fileScope" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "文件搜索,搜文件,范围"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "file search,find files,scope"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "文件搜索,搜文件,范围"
           }
         }
       }
@@ -23370,6 +23370,16 @@
         }
       }
     },
+    "只在选中的都是图片时出现：把二维码、条码的内容拷进剪贴板，是网址的在刘海岛上能点开。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appears only when every selected item is an image: copies the contents of QR codes and barcodes to the clipboard, and web addresses can be opened from the Notch."
+          }
+        }
+      }
+    },
     "只在选中的都是图片时出现：钉在鼠标所在屏幕的中央，几张依次错开，一次最多 %lld 张。" : {
       "localizations" : {
         "en" : {
@@ -30845,6 +30855,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copied %@"
+          }
+        }
+      }
+    },
+    "已复制 %lld 个二维码" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Copied %lld QR code"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Copied %lld QR codes"
+                }
+              }
+            }
           }
         }
       }
@@ -47422,6 +47454,16 @@
         }
       }
     },
+    "正在识别二维码…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanning for QR codes…"
+          }
+        }
+      }
+    },
     "正在识别图里的文字…" : {
       "localizations" : {
         "en" : {
@@ -49555,6 +49597,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "None"
+          }
+        }
+      }
+    },
+    "没有识别到二维码" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No QR code found"
           }
         }
       }
@@ -59352,6 +59404,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recognizing…"
+          }
+        }
+      }
+    },
+    "识别二维码" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan QR Code"
           }
         }
       }

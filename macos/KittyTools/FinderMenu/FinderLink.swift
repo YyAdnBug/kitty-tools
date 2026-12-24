@@ -1,6 +1,6 @@
 // 访达扩展交过来的一次动作（第十一族「访达右键」，2026-11-08 拍板，PLAN §10「访达右键」）。扩展只画菜单（KittyToolsFinder/FinderMenu），
 // 点了用 App 自己的网址把动作交过来：<App 的 bundle id>://finder?do=<动作>&key=<凭证>&…&file=/a&file=/b，动作是
-// copy（拷贝路径）、name（拷贝名称）、ocr（拷贝图中文字）、open（app=bundle id，用 App 打开）、new（template=自带的 id 或模板文件夹里的文件名，
+// copy（拷贝路径）、name（拷贝名称）、ocr（拷贝图中文字）、qr（识别二维码，issue #109）、open（app=bundle id，用 App 打开）、new（template=自带的 id 或模板文件夹里的文件名，
 // mine=1 是模板文件夹里的；file 是右键的文件夹）、suffix（自定义后缀，file 是文件夹）、templates（打开模板文件夹）、
 // move / copyto（to=常用文件夹的路径，或 choose 另选）、cut（剪切）、paste（file 是右键的文件夹）、alias（发送替身到桌面）、zip / 7z / tgz（压缩成 zip、7z、tar.gz）、compressmore（其他格式和选项…：App 先弹面板）、extract（解压到这里；to=choose 是按住 ⌥ 的「解压到…」）、
 // clip（从剪贴板新建，file 是右键的文件夹）、copy 带 style=shell 是按住 ⌥ 时的「拷贝路径（终端写法）」、name 带 style=stem 是「拷贝名称（不带扩展名）」，toomany（一次选了
@@ -36,6 +36,8 @@ nonisolated struct FinderLink: Equatable {
     case copyNames(stem: Bool)
     /// 认出图里的字（二维码的内容）拷进剪贴板
     case copyImageText
+    /// 只认图里的二维码、条码，内容拷进剪贴板
+    case scanCodes
     /// 音频、视频转成文字（插件「转文字」）
     case transcribe
     /// 扩展里一次选了超过 maxFiles 个
@@ -82,6 +84,7 @@ nonisolated struct FinderLink: Equatable {
       case .copyPaths: .copyPath
       case .copyNames: .copyName
       case .copyImageText: .copyText
+      case .scanCodes: .scanCode
       case .transcribe: .transcribe
       case .open: .openWith
       case .translateImageText: .translateText
@@ -109,6 +112,8 @@ nonisolated struct FinderLink: Equatable {
   static let host = "finder"
   /// 「拷贝图中文字」交给 App 做（识字要等模型、空闲回收这些在 AppDelegate；单测里是 nil）
   @MainActor static var copyImageText: (([URL]) -> Void)?
+  /// 「识别二维码」：同上，只认码
+  @MainActor static var scanCodes: (([URL]) -> Void)?
   /// 「转文字」交给 App 的转文字插件（单测里是 nil）
   @MainActor static var transcribe: (([URL]) -> Void)?
   /// 「自定菜单…」交给 App 打开 设置 › 访达右键（单测里是 nil）
@@ -150,6 +155,8 @@ nonisolated struct FinderLink: Equatable {
       action = .copyNames(stem: one("style") == "stem")
     case "ocr" where !files.isEmpty:
       action = .copyImageText
+    case "qr" where !files.isEmpty:
+      action = .scanCodes
     case "transcribe" where !files.isEmpty:
       action = .transcribe
     case "toomany" where files.isEmpty:
@@ -611,6 +618,8 @@ nonisolated struct FinderLink: Equatable {
       }
     case .copyImageText:
       copyImageText?(link.files)
+    case .scanCodes:
+      scanCodes?(link.files)
     case .transcribe:
       transcribe?(link.files)
     case .fixNames:
