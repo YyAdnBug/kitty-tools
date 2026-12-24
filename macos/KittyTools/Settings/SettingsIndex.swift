@@ -264,6 +264,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case menuBarTidyNewApps = "menuBarTidy.newApps"
   case menuBarTidyRehide = "menuBarTidy.rehide"
   case menuBarTidyCollapseOnSwitch = "menuBarTidy.collapseOnSwitch"
+  case menuBarTidyStaysOpen = "menuBarTidy.staysOpen"
   case menuBarTidyChevron = "menuBarTidy.chevron"
   case menuBarTidyCaptureExpands = "menuBarTidy.captureExpands"
   case menuBarTidyReset = "menuBarTidy.reset"
@@ -1654,13 +1655,19 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .menuBarTidyRehide:
       Self.row(
         .menuBarTidy, "展开后自动收回",
-        LocalizedStringResource("search.menuBarTidy.rehide", defaultValue: "自动收回,自动隐藏,秒"),
+        LocalizedStringResource("search.menuBarTidy.rehide", defaultValue: "自动收回,自动隐藏,秒,点别处"),
         keys: [Prefs.menuBarTidyRehide])
     case .menuBarTidyCollapseOnSwitch:
       Self.row(
         .menuBarTidy, "切换 App 时收回",
         LocalizedStringResource("search.menuBarTidy.collapseOnSwitch", defaultValue: "切换,收回"),
         keys: [Prefs.menuBarTidyCollapseOnSwitch], place: .advanced)
+    case .menuBarTidyStaysOpen:
+      Self.row(
+        .menuBarTidy, "接着外接屏时不收起",
+        LocalizedStringResource(
+          "search.menuBarTidy.staysOpen", defaultValue: "外接屏,显示器,一直露着,不收起"),
+        keys: [Prefs.menuBarTidyStaysOpen], place: .advanced)
     case .menuBarTidyChevron:
       Self.row(
         .menuBarTidy, "在 Kitty 图标左边显示小箭头",

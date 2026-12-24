@@ -309,10 +309,13 @@ nonisolated enum MenuBarItems {
   /// 27 上答「没有图标」的（read 的 empty）不一定真没有：被系统收进「«」的（27.3，Thaw #1914）、菜单栏自动隐藏着的（27.2，
   /// Hidden Bar #607）也这么答，当真的话它从设置、面板、搜索里就没了。菜单栏上画着它那一格的、此刻看不出来的（菜单栏没露着、
   /// 正被 Kitty 收着）都照上一次的留着；没见过、却画着一格的补一条。
+  /// 收着时才打开的、从没露过面的（parked：名单里记着收起、此刻又没放行它），系统不建它的图标，要等放行一次才有（2026-12-24 用户
+  /// 「有些图标在收起里不展示，过一会儿才展示，比如 cc-switch、magpie」；27.3 实测一直答没有，露过面的收着也答得上来）：
+  /// 照名单补一条，点它时放出来，系统这时才建。
   /// ponytail: 补的那条只当它有一个图标（27 上本来就一个 App 一格），下一次答得上来就对了
   static func recover(
     _ empty: [Candidate], known: Set<pid_t>, drawn: [Drawn], barShown: Bool,
-    concealed: (String) -> Bool
+    concealed: (String) -> Bool, parked: (Candidate) -> Bool
   ) -> (found: [App], silent: Set<pid_t>) {
     var found: [App] = []
     var silent: Set<pid_t> = []
@@ -320,11 +323,12 @@ nonisolated enum MenuBarItems {
       let slot = drawn.first { $0.pid == app.pid }
       if known.contains(app.pid) {
         if slot != nil || !barShown || concealed(app.bundleID) { silent.insert(app.pid) }
-      } else if let slot, !MenuBarSections.systemHosts.contains(app.bundleID) {
+      } else if slot != nil || parked(app), !MenuBarSections.systemHosts.contains(app.bundleID) {
         found.append(
           App(
             bundleID: app.bundleID, name: app.name, pid: app.pid, count: 1,
-            outsideApplications: !MenuBarSections.isInApplications(app.path), frames: [slot.frame]))
+            outsideApplications: !MenuBarSections.isInApplications(app.path),
+            frames: slot.map { [$0.frame] } ?? []))
       }
     }
     return (found, silent)

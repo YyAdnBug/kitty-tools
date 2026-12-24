@@ -1268,7 +1268,7 @@ final class ScreenRecorder: NSObject {
   /// 菜单栏另起的停止项「■」（录屏、录音共用）：stop.fill 模板图，左键即停，主图标不动；不写计时（计时只在 HUD 上，
   /// 2026-12-08 用户：三处计时太重复），读屏值照旧是「已录 12 秒」。label 是读屏名字（「停止录屏」/「停止录音」）
   static func makeStopItem(label: String, target: AnyObject, action: Selector) -> NSStatusItem {
-    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    let item = MenuBarTidy.rightmostItem(named: "kitty.stop")
     if let button = item.button {
       let image = NSImage(systemSymbolName: "stop.fill", accessibilityDescription: nil)?
         .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
@@ -1296,7 +1296,10 @@ final class ScreenRecorder: NSObject {
   /// 出没，所以跟着时钟看（wingsVisible 只读几个存着的值，不花什么）
   static func followWings(_ item: NSStatusItem?, island: Island?) {
     let wanted = !(island?.wingsVisible ?? false)
-    if let item, item.isVisible != wanted { item.isVisible = wanted }
+    guard let item, item.isVisible != wanted else { return }
+    // 藏起来时系统会把它记的位置一起删掉
+    if wanted { MenuBarTidy.seatRightmost(item.autosaveName) }
+    item.isVisible = wanted
   }
 
   /// file 所在卷剩余不到 1 GB（录制中每 5 s 查一次，录屏、录音共用）。主线程外（第五轮体检 P2：快速保存目录和 App 的数据

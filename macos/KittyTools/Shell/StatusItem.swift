@@ -65,6 +65,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
   private let lockBadge = BadgeDot(.lock)
   private let statusBadge = BadgeDot(.statusScreen)
   private let queueBadge = BadgeDot(.queue)
+  private let presentBadge = BadgeDot(.presenting)
   /// 有新版本（Updater.available 的版本号，AppDelegate 给）：图标右上角出小圆点、悬停提示写版本号；nil = 没有
   var updateVersion: String? {
     didSet { if updateVersion != oldValue { applyBadge() } }
@@ -83,6 +84,10 @@ final class StatusItem: NSObject, NSMenuDelegate {
     didSet { if statusScreenExit != oldValue { applyBadge() } }
   }
   private var statusScreenOn: Bool { statusScreenExit != nil }
+  /// 自己打开了菜单栏收纳的演示模式（截图、投屏时自动开的不算，不然截图里就有它）：右下角小圆点，悬停说一声
+  var presenting = false {
+    didSet { if presenting != oldValue { applyBadge() } }
+  }
   /// 排着粘贴队列（AppDelegate+PasteQueue 设）：「2 / 5」写进悬停提示、剩几条（含剪贴板里这一条）画在角标上；nil = 没在排队
   var pasteQueue: (position: String, remaining: Int)? {
     didSet {
@@ -322,6 +327,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
       pasteQueue.map { String(localized: "粘贴队列 \($0.position)") },
       clipboardPaused ? String(localized: "已暂停记录剪贴板") : nil,
       statusScreenExit,
+      presenting ? String(localized: "演示模式开着") : nil,
       arrow.map {
         $0.collapsed
           ? String(localized: "‹ 显示收起的图标（⌥ 点：查看始终隐藏的图标）") : String(localized: "› 收起菜单栏图标")
@@ -331,13 +337,14 @@ final class StatusItem: NSObject, NSMenuDelegate {
     let icon = (style ?? .template).image.size as NSSize?
     let area = iconArea(button)
     let corner = Self.corner(
-      lock: secureInput != nil, statusScreen: statusScreenOn, queue: pasteQueue != nil,
-      paused: clipboardPaused)
+      lock: secureInput != nil, statusScreen: statusScreenOn, presenting: presenting,
+      queue: pasteQueue != nil, paused: clipboardPaused)
     for (view, shown, frame) in [
       (badge, updateVersion != nil, Self.badgeFrame),
       (pauseBadge, corner == .paused, Self.pauseFrame),
       (queueBadge, corner == .queue, Self.pauseFrame),
       (statusBadge, corner == .statusScreen, Self.pauseFrame),
+      (presentBadge, corner == .presenting, Self.pauseFrame),
       (lockBadge, corner == .lock, Self.pauseFrame),
     ] {
       guard shown, let icon else {
@@ -350,8 +357,13 @@ final class StatusItem: NSObject, NSMenuDelegate {
   }
 
   /// 右下角露哪一个（纯函数，单测；先后见文件头）：nil = 都不露
-  static func corner(lock: Bool, statusScreen: Bool, queue: Bool, paused: Bool) -> BadgeDot.Kind? {
-    lock ? .lock : statusScreen ? .statusScreen : queue ? .queue : paused ? .paused : nil
+  static func corner(
+    lock: Bool, statusScreen: Bool, presenting: Bool = false, queue: Bool, paused: Bool
+  ) -> BadgeDot.Kind? {
+    lock
+      ? .lock
+      : statusScreen
+        ? .statusScreen : presenting ? .presenting : queue ? .queue : paused ? .paused : nil
   }
 
   /// 圆点的位置（纯函数，单测）：直径 6，圆心压在居中的图标的右上角往里 1 pt，不出按钮
@@ -590,6 +602,8 @@ final class BadgeDot: NSView {
     case lock
     /// 在状态屏里：状态屏家族色（棕）底白色举手
     case statusScreen
+    /// 自己打开了演示模式：菜单栏收纳家族色底白色划掉的眼睛
+    case presenting
     /// 排着粘贴队列：剪贴板家族色（蓝）底白色数字，剩几条（第七轮体检 N9）
     case queue
   }
@@ -613,27 +627,30 @@ final class BadgeDot: NSView {
     case .update:
       NSColor(Style.brand).setFill()
       NSBezierPath(ovalIn: bounds).fill()
-    case .lock, .statusScreen:
-      (kind == .lock ? NSColor.systemOrange : NSColor(Style.Family.statusScreen)).setFill()
-      NSBezierPath(ovalIn: bounds).fill()
-      let config = NSImage.SymbolConfiguration(pointSize: bounds.height * 0.55, weight: .bold)
-        .applying(.init(paletteColors: [.white]))
-      guard
-        let lock = NSImage(
-          systemSymbolName: kind == .lock ? "lock.fill" : "hand.raised.fill",
-          accessibilityDescription: nil)?
-          .withSymbolConfiguration(config)
-      else { return }
-      let size = lock.size
-      lock.draw(
-        in: NSRect(
-          x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2, width: size.width,
-          height: size.height))
+    case .lock: drawSymbol("lock.fill", on: .systemOrange)
+    case .statusScreen: drawSymbol("hand.raised.fill", on: NSColor(Style.Family.statusScreen))
+    case .presenting: drawSymbol("eye.slash.fill", on: NSColor(Style.Family.menuBarTidy))
     case .paused:
       drawPause()
     case .queue:
       drawCount()
     }
+  }
+
+  private func drawSymbol(_ name: String, on color: NSColor) {
+    color.setFill()
+    NSBezierPath(ovalIn: bounds).fill()
+    let config = NSImage.SymbolConfiguration(pointSize: bounds.height * 0.55, weight: .bold)
+      .applying(.init(paletteColors: [.white]))
+    guard
+      let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+        .withSymbolConfiguration(config)
+    else { return }
+    let size = symbol.size
+    symbol.draw(
+      in: NSRect(
+        x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2, width: size.width,
+        height: size.height))
   }
 
   /// 剩几条：一位数 7 pt 粗体，两位数缩小到放得进 9 pt 的圆；超过 99 写 99（几乎不会排这么多）
