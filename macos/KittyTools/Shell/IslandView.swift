@@ -35,6 +35,9 @@ struct IslandView: View {
       backdrop(shape)
       ZStack(alignment: .top) {
         content.padding(.top, shape.contentTop)
+          // 这一层一直和画布一样宽：不撑开的话，岛上没东西时它宽 0、停在正中，打开时它自己的位置带着动画从正中挪到内容的
+          // 左沿，里面的内容就跟着从右边滑进来（2026-12-24 用户反馈，IslandOptionsTests.openingNeverSlidesSideways）
+          .frame(maxWidth: .infinity, alignment: .top)
           // 双指往上推（手感 G2）：内容跟着推了几成淡、糊、往上缩。推够松手收起时推了几成留着（下一次打开前才清），
           // 退场的内容带着现在的淡、糊走，不先亮回来一下；耳朵不在这里面，不受它影响
           .modifier(PullFade(amount: island.pull))
