@@ -134,7 +134,21 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>开一个对话框（同步「合在一起？」那个，点了也不会做什么），返回它，自检自己关。</summary>
+    internal Task ReviewImportForProbe(Core.SettingsArchive archive) => ReviewAndApplyAsync(archive, restoring: null);
+
+    /// <summary>开着的那个对话框（没有 = null）。</summary>
+    internal ContentDialog? DialogForProbe
+        => Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(_content.XamlRoot).Select(popup => popup.Child).OfType<ContentDialog>().FirstOrDefault();
+
     internal ContentDialog OpenDialogForProbe() => ShowSettingsJoinForProbe();
+
+    internal void OpenDetailForProbe(string page, string id) => OpenDetail(page, id);
+
+    /// <summary>描着强调色的那一行（两秒后撤掉）：有没有在描。</summary>
+    internal bool RingingForProbe => _ringRestore is not null;
+
+    /// <summary>「新建脚本」对话框（点了「新建」会用编辑器打开文件，自检只看不点）。</summary>
+    internal void OpenNewScriptForProbe() => _ = NewScriptAsync();
 
     // ---- 快捷键录制（第 2 批）
 

@@ -916,6 +916,9 @@ internal sealed unsafe partial class NoticeHost
         return hit != default && PInvoke.GetAncestor(hit, GET_ANCESTOR_FLAGS.GA_ROOT) == _hwnd ? "notice" : "other";
     }
 
+    /// <summary>--settings-probe 用：现在露着的提示写的什么（标题 + 说明）；没有露着的是空。</summary>
+    internal static string TextForProbe => _current is { _visible: true } host ? $"{host._title.Text} · {host._detailFull.Text}" : string.Empty;
+
     /// <summary>--notice-screen-test 用：照到点那样收起（带收起动画）。</summary>
     internal static void HideForProbe() => _current?.Hide();
 

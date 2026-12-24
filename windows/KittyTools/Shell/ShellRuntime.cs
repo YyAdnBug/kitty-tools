@@ -705,6 +705,14 @@ internal sealed class ShellRuntime
             });
         }
 
+        // 调试用：截图历史里改标注存回去（--shot-history-probe=目录，HANDTEST 4153–4155、4169、4170），只在测试档，跑完就退。
+        if (Paths.IsTestProfile && Environment.GetCommandLineArgs()
+                .FirstOrDefault(arg => arg.StartsWith(LongAnnotateWindow.HistoryProbePrefix, StringComparison.OrdinalIgnoreCase)) is { } historyProbe)
+        {
+            DispatcherQueue.GetForCurrentThread()?.TryEnqueue(
+                () => _ = LongAnnotateWindow.ProbeHistoryAsync(Path.GetFullPath(historyProbe[LongAnnotateWindow.HistoryProbePrefix.Length..])));
+        }
+
         // 调试用：直接开录屏的选区遮罩（截图 / 手测 Alt+R 的界面）。
         if (Environment.GetCommandLineArgs().Contains("--record-select", StringComparer.OrdinalIgnoreCase))
         {

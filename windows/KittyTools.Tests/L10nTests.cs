@@ -560,10 +560,12 @@ public sealed class L10nTests
         ("KittyTools/App/UiSnapshotProbe.cs", "--ui-snapshots（截图自检摆的样例）"),
         ("KittyTools/App/UpdateE2E.cs", "--update-e2e"),
         ("KittyTools/App/UpdateLive.cs", "--update-live"),
+        ("KittyTools/App/WindowToolsProbe.cs", "--window-tools-probe（窗口布局、切换器在屏上的自检）"),
         ("KittyTools/App/XamlProbe.cs", "KITTY_XAML_PROBE 诊断"),
         ("KittyTools/Recording/AudioWavProbe.cs", "录音调试"),
         ("KittyTools/Recording/RecordingProbe.cs", "录屏自检"),
         ("KittyTools/Recording/TestPatternWindow.cs", "录屏自检用的满屏测试窗口"),
+        ("KittyTools/Screenshot/LongAnnotateWindow.Probe.cs", "--shot-history-probe（截图历史里改标注存回去的自检）"),
     ];
 
     /// <summary>几个汉字（U+3400–U+9FFF，同 l10n-mac.py；不用 LINQ 数：string 上的扩展方法在 C# 14 会多出 span 的候选）。</summary>

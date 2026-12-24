@@ -10,6 +10,10 @@
 // - e：导出导入互通（REVIEW R80–R82）：真的 ArchiveService.Build（七类）写出去，按 mac 的必填字段查（Core ArchiveMacCheck），
 //   读回来再导一遍不出错；KITTY_SETTINGS_PROBE_MAC 给一份 mac 的导出文件（单测的 Fixtures/mac-archive-9acd4306.json）时，
 //   走真的 Apply 导进测试档：状态、提醒按 id 并进来，关着的服务导进来还关着，快捷链接和兜底开关都在，mac 的设置和快捷键不碰。
+// - i：「导入设置与数据」那个对话框（HANDTEST 4171–4176）：组一份带加密密钥的文件，在真的对话框上勾、输密码、点「导入」——
+//   橙字、地址、各块跟着勾选收放，密码空着 / 输错 / 存不下备份 / 输对各一遍，备份只多一份；密钥是测试档凭据里的假值，跑完删掉。
+// - j：HANDTEST 4145–4148、4179、4183：每周最后一天按不掉、推进「命令和别名」和打字不写 settings.json、搜索结果的色块和描边、
+//   ⓘ 的说法跟着「自动复制译文」、新建脚本的关键词只取第一个词、动画表情浮层停在哪一段。
 // - x：给 mac 真读的样本（REVIEW R104）：在空的测试档里配齐（快捷键含截图键 Ctrl+Alt+A、截图时的键、网页搜索含快捷链接、一个关着的翻译服务、
 //   状态、提醒、片段和分组、生词、便签），走设置窗「导出」同一条路（ArchiveService.Build 七类 + WriteFile）写 <目录>\windows-archive.json。
 // 每份把结果写进 <目录>\report-<角色>.md，跑完就退（有不对的退出码 1）。
@@ -76,6 +80,14 @@ internal static class SettingsProbe
             else if (role == "e")
             {
                 RunArchive(Check, report);
+            }
+            else if (role == "i")
+            {
+                await RunImportAsync(shell, Check);
+            }
+            else if (role == "j")
+            {
+                await RunLeftoversAsync(shell, Check);
             }
             else if (role == "x")
             {
@@ -499,6 +511,347 @@ internal static class SettingsProbe
         SettingsService.Save();
         var extra = new Reminder { Id = Guid.NewGuid().ToString().ToUpperInvariant(), Title = "第 51 条", Schedule = reminder.Schedule };
         check(!ReminderCenter.AddAndAnnounce(extra) && Reminders.Load(settings.Reminders).Count == Reminders.MaxCount, "R100 满 50 条：说满了、不加");
+    }
+
+    private static async Task RunImportAsync(ShellRuntime shell, Action<bool, string> check)
+    {
+        const string secret = "probe-secret-from-file";
+        const string local = "probe-secret-local";
+        const string password = "probe-pass-1";
+        var settings = SettingsService.Current;
+        var store = TranslateServiceStore.Instance!;
+
+        // 文件那一份：历史留得少、关了一样保护、打开抢先体验、添加了便签；一个自己填地址的服务、一个关着的本机服务
+        settings.ClipboardRetentionDays = 7;
+        settings.TranslateHistoryLimit = 100;
+        settings.ClipboardBlockSensitive = false;
+        settings.UpdateEarlyAccess = true;
+        Features.Set(Feature.Notes, true);
+        var remote = store.AddCustomAi();
+        (remote.Name, remote.BaseUrl, remote.Enabled) = ("探针远程", "https://llm.example.com/v1", true);
+        var nearby = store.AddCustomAi();
+        (nearby.Name, nearby.BaseUrl, nearby.Enabled) = ("探针本机", "http://192.168.1.5:11434", false);
+        store.Save();
+        store.SetSecret(remote, secret);
+        try
+        {
+            var archive = ArchiveService.Decode(ArchiveService.Encode(ArchiveService.Build(Enum.GetValues<ArchiveSection>(), password)))!;
+            check(archive.Secrets is not null, "文件里带着加密的密钥");
+
+            // 这台现在：历史一直留、翻译历史不限、保护开着、没有抢先体验、便签没添加、密钥是另一个
+            settings.ClipboardRetentionDays = 0;
+            settings.TranslateHistoryLimit = 0;
+            settings.ClipboardBlockSensitive = true;
+            settings.UpdateEarlyAccess = false;
+            settings.DailyBackup = true;
+            Features.Set(Feature.Notes, false);
+            SettingsService.Save();
+            store.SetSecret(remote, local);
+
+            var window = await ShowAsync(shell, "general");
+            async Task<ContentDialog> OpenAsync()
+            {
+                NoticeHost.HideForProbe();
+                _ = window.ReviewImportForProbe(archive);
+                await Task.Delay(700);
+                return window.DialogForProbe ?? throw new InvalidOperationException("导入对话框没出来");
+            }
+
+            static bool Shown(ContentDialog dialog, string text) => Texts(dialog).Any(line => line.Contains(text, StringComparison.Ordinal));
+            static CheckBox Box(ContentDialog dialog, int index) => All<CheckBox>(dialog).ElementAt(index);
+            static Button Primary(ContentDialog dialog) => All<Button>(dialog).First(button => button.Name == "PrimaryButton");
+            async Task ToggleAsync(CheckBox box)
+            {
+                var peer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(box);
+                ((Microsoft.UI.Xaml.Automation.Provider.IToggleProvider)peer.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Toggle)).Toggle();
+                await Task.Delay(150);
+            }
+
+            int Backups() => ArchiveService.BackupFiles("Kitty Tools 导入前 *.json").Count;
+
+            var dialog = await OpenAsync();
+            var boxes = All<CheckBox>(dialog).ToList();
+            var services = boxes.FindIndex(box => Texts(box).Any(line => line.StartsWith("翻译服务", StringComparison.Ordinal)));
+            check(boxes.Count >= 3 && services > 0 && boxes.All(box => box.IsChecked == true), $"{boxes.Count} 类都勾着");
+            check(Texts(dialog).Any(line => line.StartsWith("Kitty Tools ", StringComparison.Ordinal) &&
+                                            line.Contains($"{DateTime.Now:yyyy年M月d日}", StringComparison.Ordinal)), "4176 页头写哪一版、什么时候导出的（本地时间）");
+            check(Shown(dialog, "只留 7 天") && Shown(dialog, "只留 100 条"), "4174 橙字：历史留得更少的两样");
+            check(Shown(dialog, "不记录疑似密钥") && Shown(dialog, "会打开抢先体验"), "4174 橙字：隐私保护变弱、抢先体验");
+            check(Shown(dialog, "导入后会添加插件：便签"), "4174 会添加便签");
+            var addresses = Texts(dialog).Where(line => line is "llm.example.com" or "192.168.1.5:11434").ToList();
+            check(addresses.SequenceEqual(new[] { "llm.example.com", "192.168.1.5:11434" }), "4175 地址只写主机和端口、开着的在前");
+
+            await ToggleAsync(Box(dialog, services));
+            check(!Shown(dialog, "llm.example.com") && !Shown(dialog, "文件里带着加密的密钥"), "4173 不勾「翻译服务」：地址、密码一起收起");
+            await ToggleAsync(Box(dialog, services));
+            check(Shown(dialog, "llm.example.com") && Shown(dialog, "文件里带着加密的密钥"), "4173 再勾上又出来");
+            await ToggleAsync(Box(dialog, 0));
+            check(!Shown(dialog, "只留 7 天") && !Shown(dialog, "导入后会添加插件"), "4173 不勾「设置」：橙字和插件那行收起");
+            for (var index = 1; index < boxes.Count; index++)
+            {
+                await ToggleAsync(Box(dialog, index));
+            }
+
+            check(!dialog.IsPrimaryButtonEnabled, "4173 一样都不勾：「导入」点不了");
+            for (var index = 0; index < boxes.Count; index++)
+            {
+                await ToggleAsync(Box(dialog, index));
+            }
+
+            check(dialog.IsPrimaryButtonEnabled, "4173 勾回来：能点");
+            var before = Backups();
+            var box = All<PasswordBox>(dialog).First();
+            for (var tries = 1; tries <= 2; tries++)
+            {
+                box.Password = $"wrong-{tries}";
+                // 「密码变了」晚一拍到（到了会清掉橙字），隔一下再点，同真的打完字再点
+                await Task.Delay(200);
+                Invoke(Primary(dialog));
+                await Task.Delay(1500);
+                check(window.DialogForProbe is not null && Shown(dialog, "密码不对"), $"4171 输错第 {tries} 次：对话框不关、写「密码不对」");
+                check(Backups() == before && settings.TranslateHistoryLimit == 0, $"4172 输错第 {tries} 次：没存备份、什么都没变");
+            }
+
+            // 存不下备份：把备份文件夹换成一个同名的文件
+            var folder = ArchiveService.Folder;
+            box.Password = password;
+            Directory.Move(folder, folder + "-aside");
+            await File.WriteAllTextAsync(folder, string.Empty);
+            Invoke(Primary(dialog));
+            await Task.Delay(1800);
+            check(window.DialogForProbe is not null && NoticeHost.TextForProbe.StartsWith("没能先把现在的存一份", StringComparison.Ordinal) &&
+                  settings.TranslateHistoryLimit == 0 && store.Secret(remote) == local, $"4172 存不下备份：对话框不关、什么都没变（{NoticeHost.TextForProbe}）");
+            File.Delete(folder);
+            Directory.Move(folder + "-aside", folder);
+
+            NoticeHost.HideForProbe();
+            Invoke(Primary(dialog));
+            await Task.Delay(2200);
+            check(window.DialogForProbe is null && NoticeHost.TextForProbe.StartsWith("已导入", StringComparison.Ordinal) && NoticeHost.TextForProbe.Contains("含密钥"),
+                $"4172 输对：导进去、写「含密钥」（{NoticeHost.TextForProbe}）");
+            check(Backups() == before + 1, "4172 「导入前」的备份只多一份");
+            check(store.Secret(remote) == secret && settings.ClipboardRetentionDays == 7 && settings.TranslateHistoryLimit == 100 && Features.IsOn(Feature.Notes),
+                "4172 密钥、设置、插件都换成文件里的");
+
+            store.SetSecret(remote, local);
+            dialog = await OpenAsync();
+            Invoke(Primary(dialog));
+            await Task.Delay(2200);
+            check(window.DialogForProbe is null && NoticeHost.TextForProbe.StartsWith("已导入", StringComparison.Ordinal) && !NoticeHost.TextForProbe.Contains("含密钥"),
+                $"4171 密码空着：照样导进去、没有「含密钥」（{NoticeHost.TextForProbe}）");
+            check(store.Secret(remote) == local, "4171 密码空着：密钥没换");
+        }
+        finally
+        {
+            store.Remove(remote.Id);
+            store.Remove(nearby.Id);
+        }
+    }
+
+    /// <summary>「合并后复查补的」里设置窗口那几条：4145–4148、4179、4183。</summary>
+    private static async Task RunLeftoversAsync(ShellRuntime shell, Action<bool, string> check)
+    {
+        static string Name(Microsoft.UI.Xaml.DependencyObject element) => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(element);
+        static void Toggle(Microsoft.UI.Xaml.Controls.Primitives.ToggleButton button)
+        {
+            var peer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(button);
+            ((Microsoft.UI.Xaml.Automation.Provider.IToggleProvider)peer.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Toggle)).Toggle();
+        }
+
+        var settings = SettingsService.Current;
+        var window = await ShowAsync(shell, "general");
+
+        // ---- 4145 每周：最后一天按不掉
+        var weekly = new Reminder
+        {
+            Id = Guid.NewGuid().ToString().ToUpperInvariant(),
+            Title = "探针每周",
+            Schedule = new ReminderSchedule { Kind = ReminderSchedule.Weekly, Days = new() { 2, 4, 6 }, Time = 600 },
+        };
+        check(ReminderCenter.AddAndAnnounce(weekly), "加了一条每周一三五");
+        List<Microsoft.UI.Xaml.Controls.Primitives.ToggleButton> Days()
+            => All<Microsoft.UI.Xaml.Controls.Primitives.ToggleButton>(window.ContentForProbe).Where(button => Name(button).StartsWith("星期", StringComparison.Ordinal)).ToList();
+        Reminder Saved() => Reminders.Load(settings.Reminders).First(item => item.Id == weekly.Id);
+        window.OpenDetailForProbe("reminders", weekly.Id);
+        await Task.Delay(500);
+        var days = Days();
+        check(days.Count == 7 && days.Count(day => day.IsChecked == true) == 3, $"4145 详情页七天、勾着三天（{days.Count}）");
+        foreach (var day in days.Where(day => day.IsChecked == true).ToList())
+        {
+            Toggle(day);
+            await Task.Delay(120);
+        }
+
+        check(days.Count(day => day.IsChecked == true) == 1 && days[4].IsChecked == true, "4145 挨个按掉：最后那天（五）按不掉");
+        await Task.Delay(900);
+        window.CloseDetailForProbe();
+        await Task.Delay(400);
+        check(Saved().Schedule is { Kind: ReminderSchedule.Weekly } schedule && schedule.Days.SequenceEqual(new[] { 6 }), $"4145 存下来的是每周五（{string.Join(",", Saved().Schedule.Days)}）");
+        window.OpenDetailForProbe("reminders", weekly.Id);
+        await Task.Delay(500);
+        check(Days().Count(day => day.IsChecked == true) == 1 && All<ComboBox>(window.ContentForProbe).Any(box => box.SelectedItem as string == "每周"), "4145 再进来还是「每周」那一天");
+
+        // ---- 4146 推进「命令和别名」、打字不写设置
+        window.CloseDetailForProbe();
+        await Task.Delay(1500);
+        var file = Paths.SettingsFile;
+        DateTime Stamp() => File.GetLastWriteTimeUtc(file);
+        window.OpenLauncherSubpageForProbe(null);
+        await Task.Delay(1500);
+        var stamp = Stamp();
+        window.OpenLauncherSubpageForProbe("commands");
+        await Task.Delay(1500);
+        check(Stamp() == stamp, "4146 推进去：settings.json 没重写");
+        var search = All<TextBox>(window.ContentForProbe).First(box => Name(box) == "搜索命令");
+        var slowest = 0.0;
+        foreach (var text in new[] { "f", "fy", "fy ", "锁", "锁屏", string.Empty })
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            search.Text = text;
+            await Task.Delay(1);
+            window.ContentForProbe.UpdateLayout();
+            slowest = Math.Max(slowest, watch.Elapsed.TotalMilliseconds);
+            await Task.Delay(350);
+        }
+
+        await Task.Delay(1000);
+        check(Stamp() == stamp, $"4146 搜索框里打字：没重写（最慢一下 {slowest:F0} ms）");
+        var alias = All<TextBox>(window.ContentForProbe).First(box => Name(box).Contains("别名", StringComparison.Ordinal) && box.Text.Length > 0);
+        var old = alias.Text;
+        alias.Focus(Microsoft.UI.Xaml.FocusState.Programmatic);
+        alias.Text = old + "x";
+        await Task.Delay(200);
+        search.Focus(Microsoft.UI.Xaml.FocusState.Programmatic);
+        await Task.Delay(1500);
+        check(Stamp() != stamp, $"4146 改一个别名才写（{old} → {alias.Text}）");
+
+        // ---- 4147 搜索结果的色块、停在插件页搜没添加的
+        window.OpenLauncherSubpageForProbe(null);
+        window.SearchForProbe("检查更新");
+        await Task.Delay(500);
+        var entry = All<Button>(window.Content).FirstOrDefault(button => Name(button).Contains("检查更新", StringComparison.Ordinal) && Name(button).Contains("关于", StringComparison.Ordinal));
+        check(entry is not null, $"4147 搜「检查更新」：侧栏里有「关于」那几行（{(entry is null ? "没有" : Name(entry))}）");
+        if (entry is not null)
+        {
+            var tile = All<Border>(entry).FirstOrDefault(border => border.Background is not null && border.ActualWidth is > 18 and < 22);
+            var color = tile?.Background switch
+            {
+                Microsoft.UI.Xaml.Media.SolidColorBrush solid => solid.Color.ToString(),
+                Microsoft.UI.Xaml.Media.GradientBrush gradient => string.Join(" → ", gradient.GradientStops.Select(stop => stop.Color.ToString())),
+                _ => "?",
+            };
+            check(color.Contains("FF", StringComparison.Ordinal), $"4147 「关于」那行的色块颜色：{color}");
+        }
+
+        Features.Set(Feature.Notes, false);
+        SettingsService.Save();
+        foreach (var detail in new[] { false, true })
+        {
+            window.SearchForProbe(string.Empty);
+            shell.ShowSettings(welcome: false, "plugins");
+            await Task.Delay(500);
+            if (detail)
+            {
+                window.OpenDetailForProbe("plugins", Features.Key(Feature.StatusScreen));
+                await Task.Delay(400);
+            }
+
+            var from = $"{window.CurrentPageForProbe} / {window.DetailForProbe?.Id ?? "列表"}";
+            window.SearchForProbe("便签");
+            await Task.Delay(400);
+            check(window.CurrentPageForProbe == "plugins" && window.DetailForProbe is null && window.RingingForProbe, $"4147 停在 {from} 搜没添加的「便签」：在插件列表（{window.CurrentPageForProbe} / {window.DetailForProbe?.Id ?? "列表"}）、那一行描着边");
+        }
+
+        window.SearchForProbe(string.Empty);
+
+        // ---- 4148 ⓘ 的说法跟着「自动复制译文」变
+        shell.ShowSettings(welcome: false, "translate");
+        await Task.Delay(600);
+        foreach (var on in new[] { true, false, true })
+        {
+            var toggle = All<ToggleSwitch>(window.ContentForProbe).First(item => Name(item) == "自动复制译文");
+            toggle.IsOn = on;
+            await Task.Delay(200);
+            window.OpenInfoForProbe("translate.copyRecognized");
+            await Task.Delay(400);
+            var said = string.Concat(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(window.ContentForProbe.XamlRoot)
+                .Where(popup => popup.Child is not null).SelectMany(popup => Texts(popup.Child)));
+            check(said.Contains(on ? "译文出来后，剪贴板换成译文" : "Ctrl+V 能直接粘贴", StringComparison.Ordinal), $"4148 自动复制译文 {(on ? "开" : "关")}：ⓘ 说「{said}」");
+            window.CloseInfoForProbe();
+            await Task.Delay(300);
+        }
+
+        // ---- 4183 「新建脚本命令」的关键词只取第一个词
+        window.OpenLauncherSubpageForProbe("scripts");
+        await Task.Delay(500);
+        window.OpenNewScriptForProbe();
+        await Task.Delay(700);
+        var dialog = window.DialogForProbe!;
+        All<TextBox>(dialog).First(box => Name(box) == "关键词").Text = "my tool";
+        await Task.Delay(300);
+        var help = Texts(dialog).FirstOrDefault(line => line.StartsWith("建好后", StringComparison.Ordinal)) ?? string.Empty;
+        check(help.Contains("输 my 就能跑", StringComparison.Ordinal), $"4183 关键词打「my tool」：底下说的是 my（{help}）");
+        dialog.Hide();
+        await Task.Delay(400);
+
+        // ---- 4179 动画表情浮层
+        var status = StatusScreenHost.Presets[0];
+        window.OpenDetailForProbe("statusScreen", status.Id);
+        await Task.Delay(600);
+        var opener = All<Button>(window.ContentForProbe).First(button => Name(button).StartsWith("动画表情", StringComparison.Ordinal));
+        Invoke(opener);
+        await Task.Delay(120);
+        Microsoft.UI.Xaml.FrameworkElement Panel() => Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(window.ContentForProbe.XamlRoot)
+            .Select(popup => popup.Child).OfType<Microsoft.UI.Xaml.FrameworkElement>().First();
+        List<Button> Categories() => All<Button>(Panel()).Where(button => button.ActualWidth is > 29 and < 31).ToList();
+        string Active() => string.Join(",", Categories().Where(button => Microsoft.UI.Xaml.Automation.AutomationProperties.GetItemStatus(button).Length > 0).Select(Name));
+        var last = Categories()[^1];
+        Invoke(last);
+        await Task.Delay(1500);
+        check(Active() == Name(last), $"4179 刚打开就点最后一段：停下来亮的是它（{Active()}）");
+        var scroll = All<ScrollViewer>(Panel()).First(viewer => viewer.ScrollableHeight > 100);
+        var where = scroll.VerticalOffset;
+        await Task.Delay(1500);
+        check(Math.Abs(scroll.VerticalOffset - where) < 1, $"4179 停住了（{where:F0} / {scroll.ScrollableHeight:F0}）");
+        scroll.ChangeView(null, 0, null, true);
+        await Task.Delay(500);
+        var first = Active();
+        scroll.ChangeView(null, scroll.ScrollableHeight, null, true);
+        await Task.Delay(700);
+        check(Active() == Name(last) && first != Active(), $"4179 自己滚到底：亮的是最后一段（顶上 {first} → 底下 {Active()}）");
+        scroll.ChangeView(null, 0, null, true);
+        await Task.Delay(400);
+        var cells = All<Button>(Panel()).Where(button => button.ActualWidth is > 47 and < 49).ToList();
+        var tops = cells.Take(18).Select(cell => cell.TransformToVisual(Panel()).TransformPoint(default)).GroupBy(point => Math.Round(point.Y)).ToList();
+        var row = tops[0].Select(point => point.X).ToList();
+        check(row.Count == 6, $"4179 一行 {row.Count} 个");
+        check(Math.Abs(row[0] - (Panel().ActualWidth - row[^1] - 48)) <= 2, $"4179 左右留白：{row[0]:F0} / {Panel().ActualWidth - row[^1] - 48:F0}");
+    }
+
+    /// <summary>看得见的字（祖先收起的不算）。</summary>
+    private static IEnumerable<string> Texts(Microsoft.UI.Xaml.DependencyObject root) => All<TextBlock>(root).Select(text => text.Text);
+
+    /// <summary>可视树里的这一种元素，照先后；收起的那一块不看。</summary>
+    private static IEnumerable<T> All<T>(Microsoft.UI.Xaml.DependencyObject root) where T : Microsoft.UI.Xaml.FrameworkElement
+    {
+        for (var index = 0; index < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, index);
+            if (child is Microsoft.UI.Xaml.UIElement { Visibility: Microsoft.UI.Xaml.Visibility.Collapsed })
+            {
+                continue;
+            }
+
+            if (child is T found)
+            {
+                yield return found;
+            }
+
+            foreach (var inner in All<T>(child))
+            {
+                yield return inner;
+            }
+        }
     }
 
     private static void RunExport(Action<bool, string> check, StringBuilder report, string directory)
