@@ -1602,6 +1602,23 @@ internal static unsafe partial class NoteDeckTiny
     /// <param name="frameless">false：只放开最小宽，系统的细边框和圆角留着（状态屏不遮屏的胶囊，HudFrame 的窗）。</param>
     public static void Allow(IntPtr hwnd, bool frameless = true) => SetWindowSubclass(hwnd, &Proc, 1, frameless ? 1u : 0u);
 
+    /// <summary>
+    /// 摆位置和大小。留着细边框的窗口（frameless: false）还有一道最小宽，上面那一下放不开（2026-12-24 实测 51 宽的被撑成 70）：
+    /// 摆完大小不对就带着 SWP_NOSENDCHANGING 再摆一次，系统不再改这个大小。
+    /// </summary>
+    public static void MoveAndResize(Microsoft.UI.Windowing.AppWindow window, IntPtr hwnd, RectInt32 frame)
+    {
+        window.MoveAndResize(frame);
+        if (window.Size.Width != frame.Width || window.Size.Height != frame.Height)
+        {
+            SetWindowPos(hwnd, IntPtr.Zero, frame.X, frame.Y, frame.Width, frame.Height, 0x0004 | 0x0010 | 0x0400 /* NOZORDER NOACTIVATE NOSENDCHANGING */);
+        }
+    }
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(System.Runtime.CompilerServices.CallConvStdcall) })]
     private static IntPtr Proc(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data)
     {
