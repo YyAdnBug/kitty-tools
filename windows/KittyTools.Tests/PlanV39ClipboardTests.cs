@@ -162,9 +162,9 @@ public sealed class PlanV39ClipboardTests
         Assert.AreEqual(new ShelfTab(ClipScope.Favorites), ClipShelfLayout.Cycle(tabs, new ShelfTab(ClipScope.All), 1));
         Assert.AreEqual(new ShelfTab(ClipScope.Snippets), ClipShelfLayout.Cycle(tabs, new ShelfTab(ClipScope.All), -1));
         Assert.AreEqual(new ShelfTab(ClipScope.All), ClipShelfLayout.Cycle(tabs, new ShelfTab(ClipScope.Snippets), 1));
-        Assert.AreEqual(ShelfTab.Group("G1"), ClipShelfLayout.Current(ClipScope.Favorites, "G1", new[] { "G1" }));
-        // 收藏夹被删了（别的电脑同步删的）：标签回到范围
-        Assert.AreEqual(new ShelfTab(ClipScope.Favorites), ClipShelfLayout.Current(ClipScope.Favorites, "G1", Array.Empty<string>()));
+        Assert.AreEqual(ShelfTab.Group("G1"), ClipShelfLayout.Current(ClipScope.All, "G1", new[] { "G1" }));
+        // 收藏夹被删了（别的电脑同步删的）：标签回到范围，停在收藏夹上时范围是「全部」
+        Assert.AreEqual(new ShelfTab(ClipScope.All), ClipShelfLayout.Current(ClipScope.All, "G1", Array.Empty<string>()));
         Assert.AreEqual(ShelfTab.Group("G1"), ClipShelfLayout.Tabs(new ClipPanelMode(true, false), new[] { "G1" })[^1]);
         Assert.AreEqual(0, ClipShelfLayout.Tabs(new ClipPanelMode(false, true), new[] { "G1" }).Count);
     }

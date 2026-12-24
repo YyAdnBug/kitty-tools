@@ -35,6 +35,31 @@ public static class LauncherText
         return text[..head] + "…" + text[start..];
     }
 
+    /// <summary>从中间截，留 fits 说放得下的最长那一截（界面上按实际宽度量着截，MiddleTrim）；原样放得下就原样，最短留 5 个字。</summary>
+    public static string MiddleEllipsis(string text, Func<string, bool> fits)
+    {
+        if (text.Length < 6 || fits(text))
+        {
+            return text;
+        }
+
+        var (low, high) = (5, text.Length - 1);
+        while (low < high)
+        {
+            var middle = (low + high + 1) / 2;
+            if (fits(MiddleEllipsis(text, middle)))
+            {
+                low = middle;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+
+        return MiddleEllipsis(text, low);
+    }
+
     /// <summary>
     /// 浏览历史的「多久前」（mac 用系统的相对时间，zh-Hans named）：刚刚 / N 分钟前 / N 小时前 / 昨天 / N 天前 / N 周前 /
     /// N 个月前 / N 年前。按 now 算，将来的时间当成刚刚。

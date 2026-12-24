@@ -456,6 +456,8 @@ public static class SettingsIndex
         // PLAN-v39（mac clipboard.style，issue #88）：第一组面板位置上面那一行
         Row("clipboard.style", null, "面板样式", "样式,卡片,横排,底部,列表,面板样式,一屏显示更多", "ClipboardStyle");
         Row("clipboard.panelPosition", null, "面板位置", "位置,跟随鼠标,上次位置,屏幕上方", "ClipboardPanelPosition");
+        // PLAN-v48（mac clipboard.listTabs，搜索词同 mac）：面板位置下面那一行
+        Row("clipboard.listTabs", null, "搜索框右边显示收藏和收藏夹", "收藏,收藏夹,分组,标签,按钮,切换,范围,全部,片段", "ClipboardListTabs");
         // PLAN-v29 C5（mac 89a2c699）：「显示透镜」改名，「透镜」留在搜索词里
         Row("clipboard.lens", null, "选中时原地展开预览", "透镜,预览", "ClipboardShowLens");
         Row("clipboard.imageRows", null, "列表里直接显示图片", "图片,缩略图,预览,大图", "ClipboardImageRows");

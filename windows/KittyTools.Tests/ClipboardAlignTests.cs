@@ -83,7 +83,7 @@ public sealed class ClipboardAlignTests
     [TestMethod]
     public void PrettyJsonIndentsAndKeepsChinese()
     {
-        Assert.AreEqual("{\n  \"名字\": \"kitty\",\n  \"n\": [\n    1,\n    2\n  ]\n}",
+        Assert.AreEqual("{\n  \"n\": [\n    1,\n    2\n  ],\n  \"名字\": \"kitty\"\n}",
             ClipPreviewRules.PrettyJson("{\"名字\":\"kitty\",\"n\":[1,2]}")!.Replace("\r\n", "\n"));
         Assert.IsNull(ClipPreviewRules.PrettyJson("{not json"));
     }

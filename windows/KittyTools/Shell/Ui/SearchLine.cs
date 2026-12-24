@@ -24,6 +24,7 @@ public sealed partial class SearchLine : Grid
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         _icon = new FontIcon
         {
@@ -45,8 +46,8 @@ public sealed partial class SearchLine : Grid
             Spacing = 6,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        // 有标签时标签和字之间空 6（mac 同一排 spacing 6）；没有标签时不留，字照旧从 50 起
-        Chips.SizeChanged += (_, args) => Chips.Margin = new Thickness(0, 0, args.NewSize.Width > 0 ? 6 : 0, 0);
+        // 有标签时标签和字之间也空这么多（mac 同一排 spacing 6，卡片样式的胶囊里 8）；没有标签时不留，字照旧从 50 起
+        Chips.SizeChanged += (_, args) => Chips.Margin = new Thickness(0, 0, args.NewSize.Width > 0 ? Chips.Spacing : 0, 0);
         SetColumn(Chips, 1);
         Children.Add(Chips);
 
@@ -67,6 +68,8 @@ public sealed partial class SearchLine : Grid
 
         SetColumn(Box, 2);
         Children.Add(Box);
+        SetColumn(_trailing, 3);
+        Children.Add(_trailing);
 
         _hairline = new Border
         {
@@ -74,12 +77,23 @@ public sealed partial class SearchLine : Grid
             Background = Theme.Brush("Kitty.Hairline", Color.FromArgb(20, 0, 0, 0)),
             VerticalAlignment = VerticalAlignment.Bottom,
         };
-        SetColumnSpan(_hairline, 3);
+        SetColumnSpan(_hairline, 4);
         Children.Add(_hairline);
     }
 
     private readonly Border _hairline;
     private readonly FontIcon _icon;
+    private readonly Border _trailing = new() { VerticalAlignment = VerticalAlignment.Center };
+
+    /// <summary>
+    /// 输入框右边放一样东西（剪贴板列表样式的范围标签，PLAN-v48，mac ClipTabs），和输入框隔 6（mac 同一排 spacing 6）；null = 拿掉、不占地方。
+    /// 平时空着（启动器一直不放）。
+    /// </summary>
+    public void SetTrailing(UIElement? element)
+    {
+        _trailing.Child = element;
+        _trailing.Margin = new Thickness(element is null ? 0 : 6, 0, 0, 0);
+    }
 
     /// <summary>线头的符号：平时放大镜，Ctrl+K 菜单开着时换成命令符号（mac SearchLine symbol）。</summary>
     public void SetSymbol(string glyph) => _icon.Glyph = glyph;
@@ -89,7 +103,6 @@ public sealed partial class SearchLine : Grid
     /// <summary>底下那条发丝线通栏（剪贴板照 mac：抵掉左右 18 的内边距）。</summary>
     public void ExtendHairline() => _hairline.Margin = new Thickness(-18, 0, -18, 0);
 
-    /// <summary>输入框去掉自己的底色和描边（悬停、拿焦点时也不画）：底和焦点环由外面那一层画（翻译的原文框、历史搜索框也用）。</summary>
     /// <summary>不要输入框自带的清除钮（×）：便签的标题框旁边就是关闭钮，两个 × 挨着（Windows 核验 PLAN-v13 第 5 批）。
     /// 它的显隐是模板里的视觉状态用动画设的 Visibility，盖不住；把它压成 0 宽、透明、点不着。</summary>
     public static void HideClearButton(TextBox box)
@@ -124,6 +137,7 @@ public sealed partial class SearchLine : Grid
         }
     }
 
+    /// <summary>输入框去掉自己的底色和描边（悬停、拿焦点时也不画）：底和焦点环由外面那一层画（InputBox、翻译的原文框、历史搜索框也用）。</summary>
     public static void MakePlain(TextBox box)
     {
         foreach (var key in new[]
@@ -139,7 +153,7 @@ public sealed partial class SearchLine : Grid
 
     /// <summary>
     /// 剪贴板卡片样式顶栏正中的那个搜索框（PLAN-v39，mac ClipShelfView.searchField）：高 32 的胶囊底、左右 12，14 号放大镜、15 号字，
-    /// 没有发丝线；false 换回平时的搜索线（56 高、左右 18、17 / 20 号、底下发丝线）。
+    /// 几样东西隔 8，没有发丝线；false 换回平时的搜索线（56 高、左右 18、17 / 20 号、底下发丝线）。
     /// </summary>
     public void SetCapsule(bool capsule)
     {
@@ -152,6 +166,7 @@ public sealed partial class SearchLine : Grid
         _icon.Margin = new Thickness(0, 0, capsule ? 8 : 12, 0);
         _icon.Width = capsule ? 16 : 20;
         Box.FontSize = capsule ? 15 : Theme.FontSize("Kitty.FontSize.Search");
+        Chips.Spacing = capsule ? 8 : 6;
         _hairline.Visibility = capsule ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -160,7 +175,7 @@ public sealed partial class SearchLine : Grid
 
     public StackPanel Chips { get; }
 
-    /// <summary>U2 的筛选标签：高 22、12 semibold、强调色 0.12 底 + AccentText 字，带 ×。</summary>
+    /// <summary>U2 的筛选标签（mac TokenChip）：高 22、12 medium、强调色 0.12 底 + AccentText 字，带 ×。</summary>
     public Border AddChip(string text, Action? onRemove = null)
     {
         var accent = Theme.AccentColor;
@@ -168,17 +183,17 @@ public sealed partial class SearchLine : Grid
         {
             Height = 22,
             CornerRadius = new CornerRadius(11),
-            // mac：左 10、带 × 时右 8、字到 × 6（× 的钮 16 宽、符号 9 居中，两边各空 3.5；PLAN-v39 对齐，原来 8 / 6 / 3）
-            Padding = new Thickness(10, 0, onRemove is null ? 10 : 4.5, 0),
+            // mac：左 10、带 × 时右 8、字到 × 6（× 的钮 16 宽、符号 8 居中，两边各空 4；PLAN-v39 对齐，原来 8 / 6 / 3）
+            Padding = new Thickness(10, 0, onRemove is null ? 10 : 4, 0),
             Background = new SolidColorBrush(Color.FromArgb(31, accent.R, accent.G, accent.B)),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2.5, VerticalAlignment = VerticalAlignment.Center };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         row.Children.Add(new TextBlock
         {
             Text = text,
             FontSize = 12,
-            FontWeight = FontWeights.SemiBold,
+            FontWeight = FontWeights.Medium,
             Foreground = new SolidColorBrush(Theme.AccentTextColor),
             VerticalAlignment = VerticalAlignment.Center,
         });
@@ -186,7 +201,7 @@ public sealed partial class SearchLine : Grid
         {
             var close = new Button
             {
-                Content = new FontIcon { Glyph = Glyphs.Close, FontSize = 9 },
+                Content = new FontIcon { Glyph = Glyphs.Close, FontSize = 8, FontWeight = FontWeights.Bold },
                 Width = 16,
                 Height = 16,
                 Padding = new Thickness(0),

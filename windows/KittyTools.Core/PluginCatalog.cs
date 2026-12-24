@@ -1,7 +1,7 @@
 // 插件的声明（PLAN-v44 复查，照 mac Shell/Plugin.swift，纯数据配单测 PluginCatalogTests）：每个插件归插件页的哪一组、介绍页的「能做什么」
 // 「怎么用」、「后台」那一句、添加状态跟不跟同步、「关于这个插件」里移除那一行的一句。插件页（SettingsWindow.Plugins.cs）、介绍页、
 // 各插件页底「关于这个插件」都读这里；新加插件在这里补齐，单测查每个插件都写了。
-// 键同 App 的 Features.Key；Keys 的顺序 = App Feature 的先后（便签、提醒、状态屏 2026-12-11 起也是插件，照 mac）。
+// 键同 App 的 Features.Key；Keys 的顺序 = App Feature 的先后（便签、提醒、状态屏 2026-12-11 起也是插件，片段 2026-12-22 起（PLAN-v48），照 mac）。
 // 字照 mac 换成 Windows 的说法（菜单栏 → 托盘、App → 程序、访达 → 资源管理器、⌘ → Ctrl）；Windows 没有的（刘海岛、访达扩展、⌘X / ⌘V）不写。
 namespace KittyTools.Core;
 
@@ -13,7 +13,7 @@ public static class PluginCatalog
     /// <summary>全部插件（App 里这台电脑用得了的另外筛，Features.IsAvailable）。</summary>
     public static readonly IReadOnlyList<string> Keys = new[]
     {
-        "notes", "reminders", "statusScreen", "finderMenu", "keepAwake", "bluetoothSnooze", "smoothScroll", "appShortcuts",
+        "snippets", "notes", "reminders", "statusScreen", "finderMenu", "keepAwake", "bluetoothSnooze", "smoothScroll", "appShortcuts",
     };
 
     /// <summary>插件页没添加的那几组（mac Feature.PluginGroup：按用途，这个先后；组内按 Keys 的先后，空的组不画）。</summary>
@@ -25,7 +25,7 @@ public static class PluginCatalog
     /// <summary>归哪一组（mac pluginGroup）；不认识的键是空串（单测查每个插件都有）。</summary>
     public static string Group(string key) => key switch
     {
-        "notes" or "reminders" => "记录与提醒",
+        "snippets" or "notes" or "reminders" => "记录与提醒",
         "finderMenu" => "桌面",
         "smoothScroll" or "appShortcuts" => "键盘与鼠标",
         "statusScreen" or "keepAwake" or "bluetoothSnooze" => "睡眠与屏幕",
@@ -45,6 +45,13 @@ public static class PluginCatalog
     /// <summary>介绍页「能做什么」：两三条（mac pluginPoints）。</summary>
     public static IReadOnlyList<string> Points(string key) => key switch
     {
+        // PLAN-v48：同 mac pluginPoints（第二条的「App」换成「程序」）
+        "snippets" => new[]
+        {
+            T("常用的一段文字存成片段：地址、签名、回复模板，在剪贴板面板里一按就粘"),
+            T("给片段设一个关键词，在任何程序里打出来就换成全文；输密码时、你指定的程序里不展开"),
+            T("片段里能留光标停的位置，也能插入最近复制的内容或当场填的字"),
+        },
         "notes" => new[]
         {
             T("快速记一条，记完就收起来"), T("屏幕边缘的那一叠：鼠标靠过去就扇开，点开就能改"),
@@ -87,6 +94,7 @@ public static class PluginCatalog
     /// <summary>介绍页「怎么用」那一句（mac pluginHowTo；快捷键另外按动作列）。</summary>
     public static string HowTo(string key) => key switch
     {
+        "snippets" => T("在剪贴板面板的「片段」里新建和粘贴；启动器里打 sn 直接打开"),
         "notes" => T("屏幕边缘的那一叠一直在；托盘、主界面和启动器里也有"),
         "reminders" => T("启动器里打一句话，或在托盘、主界面里新建"),
         "statusScreen" => T("从托盘、主界面或启动器进入"),
@@ -101,6 +109,7 @@ public static class PluginCatalog
     /// <summary>「后台」那一行：添加着时在后台做什么（mac pluginBackground）。</summary>
     public static string Background(string key) => key switch
     {
+        "snippets" => T("打开了「打关键词展开片段」、又有片段设了关键词时，看你打的字认关键词，不记录打的内容；一条都没设关键词时不听键盘"),
         "notes" => T("屏幕边缘一条细药丸；开着同步时跟着合"),
         "reminders" => T("等着下一条提醒；一条都没有时什么都不跑"),
         "statusScreen" => T("没进入时什么都不跑"),
@@ -115,7 +124,7 @@ public static class PluginCatalog
     };
 
     /// <summary>
-    /// 添加状态跟不跟同步（mac syncsAddition；看 Sync/SettingsSyncMap 里有没有 feature.&lt;键&gt;）：便签、提醒、状态屏和 mac 互通，
+    /// 添加状态跟不跟同步（mac syncsAddition；看 Sync/SettingsSyncMap 里有没有 feature.&lt;键&gt;）：片段、便签、提醒、状态屏和 mac 互通，
     /// 保持唤醒、App 快捷键只在 Windows 之间；资源管理器右键、睡眠关蓝牙、平滑滚动跟着这台电脑（注册表、盖子、鼠标）。
     /// </summary>
     public static bool SyncsAddition(string key) => key is not ("finderMenu" or "bluetoothSnooze" or "smoothScroll");

@@ -2,7 +2,9 @@
 // 点开是一个对话框：左栏按设置页分类（20 的家族色块 + 页名，顶上搜索框），右边只列选中那一类的几组（家族色块 + 组名，键帽）。
 // 从哪一页点开就停在哪一类；搜索框一打开就有焦点，打字跨类找（说明、按键、组名都算），Esc 先清空搜索再关。
 // 全局快捷键从 SettingsDefaults 实时读（当前设的组合，没设写「未设置」）；面板里的按键散在各面板的按键处理里、
-// 没有集中定义，就集中写在本文件的 Groups 里，每组注明对应的代码。**改了面板按键要同步这里。**
+// 没有集中定义，就集中写在本文件的 AllGroups 里，每组注明对应的代码。**改了面板按键要同步这里。**
+// 只列开着的功能、添加了的插件（PLAN-v48，mac groups(enabled:)）：关着的那几组不列，指向关着的功能的那几行（Needs）也去掉；
+// 剪贴板关着、只剩片段时剪贴板那一组换成片段的名字和图标（SnippetsOnly）。
 // 英文界面（PLAN-v37 B）：页名、组名、每一行的说明和带汉字的键（「空格」「Ctrl+单击」）**存中文、显示时 T**（同 mac 的
 // LocalizedStringResource）：搜索（PLAN-v37 C 的 Filter）拿中文原文 + 当前语言 + 英文去对。英文在 L10nTable.Settings.cs。
 using KittyTools.Core;
@@ -19,34 +21,42 @@ using Windows.UI;
 
 namespace KittyTools;
 
-/// <summary>一行：几种按法（每种是「Ctrl+C」这样用 + 连起来的一个组合）和它做什么。</summary>
-internal sealed record ShortcutEntry(IReadOnlyList<string> Keys, string Text)
+/// <summary>
+/// 一行：几种按法（每种是「Ctrl+C」这样用 + 连起来的一个组合）和它做什么。Needs：指向别的功能的那一行（剪贴板的 Ctrl+T 翻译、启动器的 cb / fy），
+/// 那个功能关着时不列（mac Entry.needs）。
+/// </summary>
+internal sealed record ShortcutEntry(IReadOnlyList<string> Keys, string Text, Feature? Needs = null)
 {
-    public ShortcutEntry(string key, string text)
-        : this(new[] { key }, text)
+    public ShortcutEntry(string key, string text, Feature? needs = null)
+        : this(new[] { key }, text, needs)
     {
     }
 
-    public ShortcutEntry(string key, string other, string text)
-        : this(new[] { key, other }, text)
+    public ShortcutEntry(string key, string other, string text, Feature? needs = null)
+        : this(new[] { key, other }, text, needs)
     {
     }
 }
 
-/// <summary>一组：属于哪一页、组名、家族色、符号、这一组的全局快捷动作、面板里的按键。</summary>
+/// <summary>
+/// 一组：属于哪一页、组名、家族色、符号、这一组的全局快捷动作、面板里的按键。Owners：归哪几个功能，有一个开着就列（mac Group.features）；
+/// null = 看那一页的功能（通用不归哪个功能、一直列）。
+/// </summary>
 internal sealed record ShortcutGroup(
-    string Page, string Title, string Family, string Glyph, IReadOnlyList<string> Globals, IReadOnlyList<ShortcutEntry> Entries);
+    string Page, string Title, string Family, string Glyph, IReadOnlyList<string> Globals, IReadOnlyList<ShortcutEntry> Entries,
+    IReadOnlyList<Feature>? Owners = null);
 
 internal static class ShortcutsSheet
 {
-    /// <summary>左栏的分类（就是设置页），按这个顺序排。</summary>
-    private static (string Page, string Title, string Glyph)[] Pages
-        => AllPages.Where(item => Features.ForPage(item.Page) is not { } feature || !Features.IsPlugin(feature) || Features.IsOn(feature)).ToArray();
+    /// <summary>左栏的分类（就是设置页）：列得出组的那几页（mac sections(groups)），按 AllPages 的先后。</summary>
+    private static (string Page, string Title, string Glyph)[] Pages(List<ShortcutGroup> groups)
+        => AllPages.Where(item => groups.Any(group => group.Page == item.Page)).ToArray();
 
-    /// <summary>全部分类；没添加的插件（PLAN-v20 K2）不出（Pages）。</summary>
     private static readonly (string Page, string Title, string Glyph)[] AllPages =
     {
         ("clipboard", "剪贴板", FeatureIcons.Clipboard),
+        // 剪贴板关着、只剩片段时剪贴板那一组归到这里（SnippetsOnly）
+        ("snippets", SnippetsTitle, FeatureIcons.Snippets),
         ("launcher", "启动器", FeatureIcons.Launcher),
         ("translate", "翻译", FeatureIcons.Translate),
         ("screenshot", "截图", FeatureIcons.Screenshot),
@@ -58,6 +68,11 @@ internal static class ShortcutsSheet
         ("appShortcuts", "App 快捷键", FeatureIcons.AppShortcuts),
         ("general", "通用", FeatureIcons.General),
     };
+
+    /// <summary>「片段」当页名、组名时英文是复数 Snippets（同设置的页名）；种类「片段」是单数。</summary>
+    private const string SnippetsTitle = "片段";
+
+    private static string TitleShown(string title) => title == SnippetsTitle ? L10n.Id("settings.page.snippets", title) : T(title);
 
     /// <summary>页头：40 色块 + 标题 + 说明（mac ShortcutsSheet.header）。</summary>
     private static UIElement Header()
@@ -88,10 +103,11 @@ internal static class ShortcutsSheet
     public static async Task ShowAsync(XamlRoot root, string? page)
     {
         var groups = Groups();
-        var selected = Pages.Any(item => item.Page == page) ? page! : Pages[0].Page;
+        var pages = Pages(groups);
+        var selected = pages.Any(item => item.Page == page) ? page! : pages[0].Page;
         var search = new TextBox { PlaceholderText = T("搜索快捷键"), Margin = new Thickness(0, 0, 0, 8) };
         AutomationProperties.SetName(search, T("搜索快捷键"));
-        var list = PageList();
+        var list = PageList(pages);
 
         var left = new Grid { Width = 168 };
         left.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -139,7 +155,7 @@ internal static class ShortcutsSheet
             scroll.ChangeView(null, 0, null, disableAnimation: true);
         }
 
-        list.SelectedIndex = Array.FindIndex(Pages, item => item.Page == selected);
+        list.SelectedIndex = Array.FindIndex(pages, item => item.Page == selected);
         list.SelectionChanged += (_, _) =>
         {
             if (list.SelectedItem is FrameworkElement { Tag: string tag })
@@ -152,7 +168,7 @@ internal static class ShortcutsSheet
         search.TextChanged += (_, _) =>
         {
             // 搜着时跨类列出、左栏不标选中；清空了回到原来那一类（同 mac）
-            var index = search.Text.Trim().Length == 0 ? Array.FindIndex(Pages, item => item.Page == selected) : -1;
+            var index = search.Text.Trim().Length == 0 ? Array.FindIndex(pages, item => item.Page == selected) : -1;
             if (list.SelectedIndex != index)
             {
                 list.SelectedIndex = index;
@@ -170,8 +186,8 @@ internal static class ShortcutsSheet
             }
             else if (args.Key is VirtualKey.Up or VirtualKey.Down)
             {
-                var current = Array.FindIndex(Pages, item => item.Page == selected);
-                list.SelectedIndex = Math.Clamp(current + (args.Key == VirtualKey.Up ? -1 : 1), 0, Pages.Length - 1);
+                var current = Array.FindIndex(pages, item => item.Page == selected);
+                list.SelectedIndex = Math.Clamp(current + (args.Key == VirtualKey.Up ? -1 : 1), 0, pages.Length - 1);
                 args.Handled = true;
             }
         };
@@ -208,10 +224,12 @@ internal static class ShortcutsSheet
     /// <summary>--ui-snapshots（0.1.1 功能图标）：左栏五类 + 右边 <paramref name="page"/> 那一类的几组（不弹对话框）。</summary>
     internal static FrameworkElement ProbeSheet(string page)
     {
-        var list = PageList();
-        list.SelectedIndex = Array.FindIndex(Pages, item => item.Page == page);
+        var groups = Groups();
+        var pages = Pages(groups);
+        var list = PageList(pages);
+        list.SelectedIndex = Array.FindIndex(pages, item => item.Page == page);
         var right = new StackPanel { Spacing = 4, Padding = new Thickness(16, 0, 8, 8) };
-        foreach (var group in Groups().Where(group => group.Page == page))
+        foreach (var group in groups.Where(group => group.Page == page))
         {
             right.Children.Add(GroupView(group));
         }
@@ -226,15 +244,15 @@ internal static class ShortcutsSheet
     }
 
     /// <summary>左栏的分类列表：家族色块 + 名字，Tag 是页名。</summary>
-    private static ListView PageList()
+    private static ListView PageList((string Page, string Title, string Glyph)[] pages)
     {
         var list = new ListView { SelectionMode = ListViewSelectionMode.Single };
-        foreach (var (tag, title, glyph) in Pages)
+        foreach (var (tag, title, glyph) in pages)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Tag = tag };
             row.Children.Add(KindTile.Create(Family(tag), glyph, 20));
-            row.Children.Add(new TextBlock { Text = T(title), VerticalAlignment = VerticalAlignment.Center });
-            AutomationProperties.SetName(row, T(title));
+            row.Children.Add(new TextBlock { Text = TitleShown(title), VerticalAlignment = VerticalAlignment.Center });
+            AutomationProperties.SetName(row, TitleShown(title));
             list.Items.Add(row);
         }
 
@@ -268,7 +286,7 @@ internal static class ShortcutsSheet
         header.Children.Add(KindTile.Create(group.Family, group.Glyph, 20));
         header.Children.Add(new TextBlock
         {
-            Text = T(group.Title),
+            Text = TitleShown(group.Title),
             FontWeight = FontWeights.SemiBold,
             FontSize = Theme.FontSize("Kitty.FontSize.Body"),
             VerticalAlignment = VerticalAlignment.Center,
@@ -371,6 +389,7 @@ internal static class ShortcutsSheet
     private static string Family(string page) => page switch
     {
         "clipboard" => "clipboard",
+        "snippets" => "snippets",
         "launcher" => "launcher",
         "translate" => "translate",
         "screenshot" or "record" => "capture",
@@ -380,7 +399,6 @@ internal static class ShortcutsSheet
         _ => "general",
     };
 
-    /// <summary>全部的组（按页排好）。面板里的按键照各面板的按键处理抄过来，改了那边要同步这里。</summary>
     /// <summary>截图时的键（PLAN-v18 S3，设置 › 快捷键「截图时」能改）：现在的键，清除了写「未设置」。</summary>
     private static string Shot(string id) => ShotKeys.Current(id, SettingsService.Current.ScreenshotKeys)?.Display ?? "未设置"; // 存中文，键帽显示时 Shown 翻
 
@@ -405,39 +423,68 @@ internal static class ShortcutsSheet
         return ShotKeys.Tools.Select(entry => new ShortcutEntry(Shot(entry.Id), entry.Title));
     }
 
-    private static List<ShortcutGroup> Groups() => new()
+    /// <summary>
+    /// 只列开着的功能（mac groups(enabled:)）：归关着的功能、没添加的插件的组不列；列出来的组里，关着的功能的全局键、指向它的那几行（Needs）也去掉。
+    /// </summary>
+    private static List<ShortcutGroup> Groups()
     {
-        // Clipboard/ClipboardPanel.xaml.cs 的 OnKeyDown / OnKeyUp。
-        // 片段（PLAN-v29 C1）用同一块面板：全局多一行「片段」（Windows 的速查表不跟功能开关换组名、藏行，MAC-DIFF）
+        var clipboard = Features.IsOn(Feature.Clipboard);
+        return AllGroups()
+            .Where(group => group.Owners is { } owners ? owners.Any(Features.IsOn) : Features.ForPage(group.Page) is not { } owner || Features.IsOn(owner))
+            .Select(group => group.Page == "clipboard" && !clipboard ? SnippetsOnly(group) : group)
+            .Select(group => group with
+            {
+                Globals = group.Globals.Where(Features.IsOnFor).ToList(),
+                Entries = group.Entries.Where(entry => entry.Needs is not { } needs || Features.IsOn(needs)).ToList(),
+            })
+            .ToList();
+    }
+
+    /// <summary>剪贴板那一组只剩片段：组名、图标、颜色、归哪一页换成片段的；筛选面板只剩形态和来源、Ctrl+, 去的是 设置 › 片段，这两行换说法。</summary>
+    private static ShortcutGroup SnippetsOnly(ShortcutGroup group) => new("snippets", SnippetsTitle, "snippets", FeatureIcons.Snippets, group.Globals,
+        group.Entries.Select(entry => entry.Keys[0] switch
+        {
+            "Tab" => new ShortcutEntry("Tab", "打开 / 关闭筛选面板（形态、来源）"),
+            "Ctrl+," => new ShortcutEntry("Ctrl+,", "打开 设置 › 片段"),
+            _ => entry,
+        }).ToList());
+
+    /// <summary>全部的组（按页排好），不管开没开。面板里的按键照各面板的按键处理抄过来，改了那边要同步这里。</summary>
+    private static List<ShortcutGroup> AllGroups() => new()
+    {
+        // Clipboard/ClipboardPanel.xaml.cs 的 OnKeyDown / OnKeyUp、ClipDialogs.cs 的管理收藏夹。片段用同一块面板：剪贴板、片段哪个开着都列。
         new("clipboard", "剪贴板", "clipboard", FeatureIcons.Clipboard, new[] { HotKeyActions.Clipboard, HotKeyActions.PasteNext, HotKeyActions.Snippets }, new ShortcutEntry[]
         {
-            new("Enter", "粘贴选中的条目（多选时合并 / 一起 / 依次粘贴）"),
-            new("Shift+Enter", "粘贴为纯文本"),
-            new("Ctrl+Enter", "Ctrl+C", "只复制，不粘贴（收起面板时挪到最前）"),
+            new("Enter", "粘贴选中的条目（双击同样，设置里可改成点一下就粘贴；多选时全是文本合并、全是文件一起粘贴，其余依次粘贴）"),
+            new("Shift+Enter", "粘贴为纯文本（打开「默认粘贴为纯文本」后是保留格式粘贴）"),
+            new("Ctrl+Enter", "Ctrl+C", "只复制，不粘贴"),
             new("Ctrl+1–9", "直接粘贴第 1–9 条"),
             new("Ctrl", "按住一会儿，前 9 行右边浮出 1–9 的键帽"),
-            new("↑↓", "移动选中，透镜跟着走（到头绕回）"),
+            new("↑↓", "移动选中，透镜跟着走"),
             new("Shift+↑↓", "从选中的那条起整段多选"),
             new("Ctrl+单击", "Shift+单击", "多选：逐条勾选 / 选一段"),
-            new("Ctrl+A", "全选（搜索框空着时）"),
-            new("Tab", "打开筛选面板（收藏、收藏夹、片段、类型、形态、来源），打字过滤"),
-            new("Shift+Tab", "范围在 全部 → 收藏 → 片段 之间切换"),
-            new("Backspace", "搜索框空着时：第一下选中最后一个标签，第二下删掉"),
-            new("Ctrl+K", "→", "打开操作面板（打字过滤，→ 进子列表，← 回上一级）；「全部」里最后一项是清空普通历史"),
+            new("Tab", "打开 / 关闭筛选面板（范围、收藏夹、类型、来源）", Feature.Clipboard),
+            new("Shift+Tab", "在 全部 / 收藏 / 片段 之间切换", Feature.Clipboard),
+            new("Ctrl+K", "→", "打开 / 关闭操作菜单（→ 要在搜索词末尾按；在「移到收藏夹 ›」上按 → 或 Enter 进去）"),
+            new("←", "操作菜单开着、过滤词为空时回上一级 / 关掉它"),
+            new("Backspace", "搜索框为空时：选中最后一个筛选标签，再按一次删掉"),
+            new("空格", "Ctrl+Y", "放大预览 / 收回（空格要在搜索框没有字时按）"),
+            new("Ctrl+T", "翻译（文本，或识别出文字的图片）", Feature.Translate),
             new("Ctrl+O", "打开链接 / 用默认程序打开文件"),
             new("Ctrl+R", "在资源管理器中显示（文件）"),
-            new("Ctrl+Shift+C", "复制路径（文件）"),
-            new("Ctrl+T", "翻译（文本，或识别出文字的图片）"),
-            new("Ctrl+D", "收藏 / 取消收藏（取消时同时移出收藏夹）"),
-            new("Ctrl+E", "编辑内容（文本）"),
-            new("Ctrl+N", "新建片段"),
-            new("Delete", "删除选中的"),
-            new("Ctrl+Z", "撤销（删除、删收藏夹、取消收藏后超期的）"),
+            new("Ctrl+Shift+C", "复制文件路径（多个按换行分开）"),
+            new("Ctrl+D", "收藏 / 取消收藏（取消时也移出收藏夹）", Feature.Clipboard),
+            new("Ctrl+E", "编辑"),
+            new("Ctrl+N", "新建片段", Feature.Snippets),
+            new("Delete", "删除选中的（管理收藏夹里是 Ctrl+Delete，条目留在收藏里）"),
+            new("Ctrl+Z", "撤销（删除、删收藏夹，以及取消收藏后会被清理的；收起面板前可以一步步连着撤）"),
+            new("Ctrl+A", "全选（搜索框为空时）"),
             new("Ctrl+P", "固定 / 取消固定（固定后点面板外面不收起）"),
-            new("Ctrl+,", "打开设置 › 剪贴板（剪贴板关着、只剩片段时是 设置 › 片段）"),
-            new("Esc", "逐级退出：菜单、标签待删、搜索词、多选，最后收起"),
-            new("Ctrl+W", "收起"),
-        }),
+            new("Ctrl+,", "打开 设置 › 剪贴板"),
+            new("Esc", "逐级退出：放大预览、菜单、对话框、待删标签、搜索词、多选，最后关闭（固定着也关）"),
+            new("Ctrl+W", "关闭（固定着也关；对话框开着时先关对话框）"),
+            new("↑↓", "Enter", "管理收藏夹里：选择 / 给选中的改名（双击同样；输入框里有字时 Enter 是新建）", Feature.Clipboard),
+        }, new[] { Feature.Clipboard, Feature.Snippets }),
 
         // Launcher/LauncherPanel.xaml.cs 的 OnKeyDown，各键做什么在 LauncherModel（PLAN-v9-launcher K1–K9）。
         new("launcher", "启动器", "launcher", FeatureIcons.Launcher, new[] { HotKeyActions.Launcher }, new ShortcutEntry[]
@@ -473,9 +520,9 @@ internal static class ShortcutsSheet
             new(new[] { "quit", "hide", "forcequit" }, "列出正在运行的应用：退出（关窗口）/ 最小化 / 强制退出"),
             new("kill", "列出后台进程：Enter 结束（再按一次确认）；「kill :3000」按端口找"),
             new("port", "列出在监听的端口：Enter 结束占着它的进程（有窗口的程序是退出）"),
-            new("cb", "在剪贴板历史里搜"),
-            new("sn", "在片段里搜"),
-            new("fy", "翻译输入的文字"),
+            new("cb", "在剪贴板历史里搜", Feature.Clipboard),
+            new("sn", "在片段里搜", Feature.Snippets),
+            new("fy", "翻译输入的文字", Feature.Translate),
             new("ip", "本机的局域网 / 内网地址和外网地址（外网要联网查）：Enter 粘贴，Ctrl+Enter 只复制"),
             new("currency", "汇率换算；也可以直接输「100 美元 转 日元」（要联网取汇率）"),
             // PLAN-v41 R208（mac 第七轮体检 N3）：计算那一行也算时区和日期（Core TimeQuery）；例子都要真能认出来（TimeQueryTests）
@@ -542,7 +589,7 @@ internal static class ShortcutsSheet
                 new(Shot("hideBars"), "隐藏 / 显示工具栏（连样式托盘、尺寸胶囊；拖工具栏左头的把手能挪开它）"),
                 new("Esc", "逐级退出：收下正在输入的文字、取消选中的标注、收起工具，最后退出截图"),
                 new("Ctrl+W", "退出截图"),
-            }),
+            }, new[] { Feature.Screenshot, Feature.Translate, Feature.Recording }), // 截图翻译、录屏也用这一层框选（mac 同）
         new("screenshot", "截图 · 标注", "capture", Glyphs.Edit, Array.Empty<string>(), ShotToolRows().Concat(new ShortcutEntry[]
         {
             new(Shot("crop"), "裁剪"),
@@ -564,7 +611,7 @@ internal static class ShortcutsSheet
             new(Shot("pin"), "钉到屏幕"),
             ScrollRow("scroll", "长截图：往下滚 / 往上滚"),
             ScrollRow("autoScroll", "自动滚动长截图：往下 / 往上"),
-            new(Shot("record"), "录屏（录制功能开着时；画了标注不切）"),
+            new(Shot("record"), "录屏（选区不变；有标注时不切）", Feature.Recording),
             new(Shot("recognize"), "识字并拷贝"),
             new(Shot("translate"), "截图翻译"),
         }),

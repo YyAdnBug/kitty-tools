@@ -14,15 +14,30 @@ public static class ClipLens
 
     /// <summary>
     /// 列表里直接显示图片（PLAN-v26 C2，mac 0.10.2 940ea65c）：图片条目没选中时是 64 高的一行，标题那一格是一张 48 高、
-    /// 按比例（宽 0.75–5 倍高）从顶上裁的图；选中时回到普通的行头 + 透镜（透镜里照旧是 108 高的图）。
+    /// 按比例（宽 0.75–5 倍高）从顶上裁的图，上下各留 8；选中展开时这张图在原地长到 108 高、整张放进去，透镜只剩元信息行（同一张图不画两遍，PLAN-v48）。
     /// </summary>
     public const double ImageRow = 64;
 
     public const double ImageStrip = 48;
 
-    /// <summary>图片行里那张图的宽（DIP）：按原图比例，夹在高的 0.75–5 倍。宽高不知道时按正方形。</summary>
-    public static double StripWidth(int width, int height)
-        => width > 0 && height > 0 ? Math.Clamp(ImageStrip * width / height, ImageStrip * 0.75, ImageStrip * 5) : ImageStrip;
+    public const double ImageExpanded = 108;
+
+    public const double ImagePadding = 8;
+
+    /// <summary>
+    /// 图片行里那张图的框（mac ClipRowView.pictureSize）：平时高 48、宽按比例夹在高的 0.75–5 倍（手机截图、长截图不至于成一条缝，
+    /// 超宽的横幅不占满整行）；展开时高 108、宽 60–360（同透镜里的图，整张放进去、两边垫棋盘格）。宽高不知道时按 1.5。
+    /// </summary>
+    public static (double Width, double Height) PictureSize(int width, int height, bool expanded)
+    {
+        var ratio = width > 0 && height > 0 ? width / (double)height : 1.5;
+        return expanded
+            ? (Math.Clamp(ImageExpanded * ratio, 60, 360), ImageExpanded)
+            : (Math.Clamp(ImageStrip * ratio, ImageStrip * 0.75, ImageStrip * 5), ImageStrip);
+    }
+
+    /// <summary>行头：普通行 40；图片行展开时是上面 8 + 长到 108 高的图（mac Lens.head(for:imageRows:)）。imageRows：设置「列表里直接显示图片」。</summary>
+    public static double HeadOf(ClipKind kind, bool imageRows) => imageRows && kind == ClipKind.Image ? ImagePadding + ImageExpanded : Head;
 
     /// <summary>最高的透镜（代码 / JSON）比普通行多出来的：窗口一直按它预留，↑↓ 永远不改窗口高度。</summary>
     public const double Reserve = 128 + Meta + Bottom;
@@ -40,10 +55,10 @@ public static class ClipLens
     /// </summary>
     public const double TitleRoom = 720 - 2 * 6 - 16 - 2 * RowPadding - 24 - 3 * RowSpacing - 8 - TrailingMax - (RowSpacing + 28);
 
-    /// <summary>正文区高度（查表，mac-whisker-clipboard「透镜」）；文本的 0 档要先量过标题（showsWholeText）。</summary>
-    public static double BodyHeight(ClipKind kind, ContentForm? form, string? text, bool showsWholeText) => kind switch
+    /// <summary>正文区高度（查表，mac-whisker-clipboard「透镜」）；文本的 0 档要先量过标题（showsWholeText）。imageRows 开着时图在行头里长大，没有正文区。</summary>
+    public static double BodyHeight(ClipKind kind, ContentForm? form, string? text, bool showsWholeText, bool imageRows = false) => kind switch
     {
-        ClipKind.Image => 108,
+        ClipKind.Image => imageRows ? 0 : ImageExpanded,
         ClipKind.Files => 76,
         _ => form switch
         {
@@ -54,9 +69,9 @@ public static class ClipLens
         },
     };
 
-    /// <summary>透镜总高 = 行头 + 正文 + 元信息 + 底（最高 198，标题已显示全的文本最矮 70）。</summary>
-    public static double Height(ClipKind kind, ContentForm? form, string? text, bool showsWholeText)
-        => Head + BodyHeight(kind, form, text, showsWholeText) + Meta + Bottom;
+    /// <summary>透镜总高 = 行头 + 正文 + 元信息 + 底（最高 198，标题已显示全的文本最矮 70；图片行展开 146，比没展开的 64 多 82）。</summary>
+    public static double Height(ClipKind kind, ContentForm? form, string? text, bool showsWholeText, bool imageRows = false)
+        => HeadOf(kind, imageRows) + BodyHeight(kind, form, text, showsWholeText, imageRows) + Meta + Bottom;
 
     /// <summary>没有换行且不超过 60 字：两行高就够，免得一行字下面空一大块。</summary>
     public static bool IsShort(string text)

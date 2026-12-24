@@ -153,6 +153,8 @@ public static class SettingsSyncMap
         Choice("clipboardPanelPosition", "ClipboardPanelPosition", Positions);
         // PLAN-v39（mac issue #88，注册了默认值、跟着同步）
         Choice("clipboardStyle", "ClipboardStyle", "list", "cards");
+        // PLAN-v48（mac 0.12.0 3c77e725，注册了默认值 false、跟着同步）
+        Flag("clipboardListTabs", "ClipboardListTabs");
 
         // 启动器
         Choice("launcherPanelPosition", "LauncherPanelPosition", Positions);

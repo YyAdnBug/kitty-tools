@@ -134,30 +134,65 @@ internal sealed unsafe class OverlayWindow : Window
 
     internal ClipboardPanel? Clipboard => _clipboard;
 
-    /// <summary>Ctrl+P / 底栏图钉：固定后点别处不收起（Esc 照样收）。</summary>
+    /// <summary>Ctrl+P / 底栏图钉：固定后点别处不收起（Esc 照样收）。记进设置，下次呼出照旧固定着。</summary>
     public void TogglePin()
     {
         _pinned = !_pinned;
+        SettingsService.Current.ClipboardPinned = _pinned;
+        SettingsService.Save();
         // 提示在面板底栏左边（PLAN-v7 §3.1），图钉跟着换样子。
         _clipboard?.SetPinned(_pinned);
-        if (_pinned)
-        {
-            // 固定时用户可能点进别的程序再回来：隔一会儿记一下「最近一个不是本 App 的前台窗口」，粘贴就粘进它。
-            // 计时器只在建的时候挂一次 Tick（REVIEW R51：以前每固定一次多挂一个，固定 N 次后每 400 ms 跑 N 遍）。
-            if (_foregroundTimer is null)
-            {
-                _foregroundTimer = DispatcherQueue.CreateTimer();
-                _foregroundTimer.Interval = TimeSpan.FromMilliseconds(400);
-                _foregroundTimer.IsRepeating = true;
-                _foregroundTimer.Tick += (_, _) => TrackExternalForeground();
-            }
+        FollowForeground();
+    }
 
-            _foregroundTimer.Start();
-        }
-        else
+    /// <summary>固定时用户可能点进别的程序再回来：隔一会儿记一下「最近一个不是本 App 的前台窗口」，粘贴就粘进它；没固定着就停。</summary>
+    private void FollowForeground()
+    {
+        if (!_pinned)
         {
             _foregroundTimer?.Stop();
+            return;
         }
+
+        // 计时器只在建的时候挂一次 Tick（REVIEW R51：以前每固定一次多挂一个，固定 N 次后每 400 ms 跑 N 遍）。
+        if (_foregroundTimer is null)
+        {
+            _foregroundTimer = DispatcherQueue.CreateTimer();
+            _foregroundTimer.Interval = TimeSpan.FromMilliseconds(400);
+            _foregroundTimer.IsRepeating = true;
+            _foregroundTimer.Tick += (_, _) => TrackExternalForeground();
+        }
+
+        _foregroundTimer.Start();
+    }
+
+    /// <summary>键盘在面板里，或在归它的窗口（放大预览）里（mac isKeyWindow）；还隐身着等第一帧的也算（马上就归它）。</summary>
+    public bool HasKeyboard
+    {
+        get
+        {
+            var current = Foreground.Get();
+            return _revealing || current == _hwnd || IsOwned(current);
+        }
+    }
+
+    /// <summary>归面板所有的窗口（放大预览）。</summary>
+    private bool IsOwned(HWND window)
+        => window != default && GetWindow((IntPtr)window.Value, 4 /* GW_OWNER */) == (IntPtr)_hwnd.Value;
+
+    /// <summary>开着、键盘在别的程序那里（固定着点过别处）时再按一次快捷键：把键盘拿回来，粘贴落回刚才那个程序（mac OverlayPanel.toggle）。</summary>
+    public void TakeKeyboard()
+    {
+        var current = Foreground.Get();
+        if (current != default && (!Foreground.IsOurs(current) || NoteEditing.Focused() is not null))
+        {
+            _previousForeground = current;
+        }
+
+        _launchSteal?.Summoned();
+        // 焦点回搜索框在 OnActivated 的 CodeActivated 那一支
+        Activate();
+        Foreground.Restore(_hwnd);
     }
 
     private void TrackExternalForeground()
@@ -183,7 +218,7 @@ internal sealed unsafe class OverlayWindow : Window
         // 开着时换成另一块（剪贴板 ↔ 启动器）：窗口一直在屏上，不用先隐身（还隐身着等第一帧的照样重新等）
         var shown = _visible && !_revealing;
         _kind = kind;
-        _pinned = false;
+        _pinned = kind == OverlayKind.Clipboard && SettingsService.Current.ClipboardPinned;
         _host.RequestedTheme = Theme.ElementTheme;
         // 开着时换成另一块（剪贴板 ↔ 启动器）也算一次呼出（mac summoned()）
         if (_visible && _launchSteal is not null)
@@ -254,6 +289,7 @@ internal sealed unsafe class OverlayWindow : Window
         }
 
         _visible = true;
+        FollowForeground();
         var panel = kind == OverlayKind.Clipboard ? (FrameworkElement)_clipboard! : _launcher!;
         if (shown)
         {
@@ -574,7 +610,7 @@ internal sealed unsafe class OverlayWindow : Window
                     return;
                 }
 
-                if (foreground != default && GetWindow((IntPtr)foreground.Value, 4 /* GW_OWNER */) == (IntPtr)_hwnd.Value)
+                if (IsOwned(foreground))
                 {
                     PInvoke.SetForegroundWindow(_hwnd);
                     return;
@@ -801,7 +837,16 @@ internal static class OverlayHost
         {
             if (_window.Kind == kind)
             {
-                _window.HideOverlay(restoreForeground: true);
+                // 键盘不在面板里（固定着、点过别的程序）：这一下是拿回键盘，不是收起（mac OverlayPanel.toggle）
+                if (_window.HasKeyboard)
+                {
+                    _window.HideOverlay(restoreForeground: true);
+                }
+                else
+                {
+                    _window.TakeKeyboard();
+                }
+
                 return;
             }
 
@@ -857,14 +902,18 @@ internal static class OverlayHost
         {
             Show(OverlayKind.Clipboard);
         }
+        else if (_window is { HasKeyboard: false } window)
+        {
+            window.TakeKeyboard();
+        }
 
         VisibleClipboard?.ShowSnippets(query);
     }
 
-    /// <summary>全局动作「片段」（PLAN-v29 C1，mac toggleSnippets）：面板开着、停在片段时收起；别的同 ShowSnippets。</summary>
+    /// <summary>全局动作「片段」（PLAN-v29 C1，mac toggleSnippets）：面板开着、键盘在它那里、停在片段时收起；别的同 ShowSnippets。</summary>
     public static void ToggleSnippets()
     {
-        if (VisibleClipboard is { Scope: ClipScope.Snippets })
+        if (VisibleClipboard is { Scope: ClipScope.Snippets } && _window is { HasKeyboard: true })
         {
             Hide(restoreForeground: true);
             return;

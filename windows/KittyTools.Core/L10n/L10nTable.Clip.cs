@@ -25,6 +25,25 @@ public static partial class L10nTable
         ("搜索转换", "Search transforms"),
         ("没有匹配的转换", "No matching transforms"),
 
+        // ---- 设置 › 剪贴板「搜索框右边显示收藏和收藏夹」（PLAN-v48，标题和副标题在 mac 导入的表里，这一段的键换成 Windows 的）
+        ("一排是全部、收藏、各个收藏夹和片段，放不下的收进「更多」；Shift+Tab、Ctrl+← Ctrl+→ 也能换。关着时收藏和收藏夹照旧按 Tab 筛选，Shift+Tab 在全部、收藏、片段之间换。卡片样式的顶栏一直有这一排。",
+            "A row of All, Favorites, each collection and Snippets; what doesn’t fit goes under “More”. Shift+Tab and Ctrl+← Ctrl+→ switch too. When off, filter favorites and collections with Tab as before, and Shift+Tab cycles All, Favorites and Snippets. The card style’s top bar always has this row."),
+
+        // ---- 片段改成插件（PLAN-v48）：mac 说的「App」换成「程序」，别的几句在 mac 导入的表里
+        ("给片段设一个关键词，在任何程序里打出来就换成全文；输密码时、你指定的程序里不展开",
+            "Give a snippet a keyword and typing it in any app replaces it with the full text — but not while you type a password, or in apps you exclude"),
+
+        // ---- 速查表的剪贴板那一组（PLAN-v48）：说法照 mac，键换成 Windows 的
+        ("打开 / 关闭操作菜单（→ 要在搜索词末尾按；在「移到收藏夹 ›」上按 → 或 Enter 进去）",
+            "Show / hide the actions menu (→ only at the end of the search text; press → or Enter on “Move to Collection ›” to go in)"),
+        ("删除选中的（管理收藏夹里是 Ctrl+Delete，条目留在收藏里）",
+            "Delete the selected items (in Manage Collections it’s Ctrl+Delete; items stay in Favorites)"),
+        ("管理收藏夹里：选择 / 给选中的改名（双击同样；输入框里有字时 Enter 是新建）",
+            "In Manage Collections: choose / rename the selected one (or double-click; with text in the field, Enter creates a new one)"),
+
+        // ---- 管理收藏夹（PLAN-v48）
+        ("删除（Ctrl+Delete）", "Delete (Ctrl+Delete)"),
+
         // ---- 粘贴队列（R201）
         ("排成队列", "Queue for Pasting"),
         ("没能排成队列", "Couldn’t queue for pasting"),

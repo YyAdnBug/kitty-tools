@@ -371,4 +371,20 @@ public static class ClipGroups
 
     /// <summary>有收藏夹的条目一定是收藏（第三版 §4 的不变式）。</summary>
     public static bool GroupImpliesFavorite(string? groupId, bool favorite) => groupId is null || favorite;
+
+    /// <summary>「管理收藏夹」里一行多高（mac ManageGroupsDialog.rowHeight）。</summary>
+    public const double RowHeight = 28;
+
+    /// <summary>「管理收藏夹」最多露几行，多的在里面滚（给半行，看得出下面还有）。</summary>
+    public const double VisibleRows = 6.5;
+
+    /// <summary>拖着第 from 行走了 delta 那么远，松手会落到第几行（按行高四舍五入、夹在头尾之间；mac dropIndex）。</summary>
+    public static int DropIndex(int from, double delta, int count)
+        => Math.Clamp(from + (int)Math.Round(delta / RowHeight, MidpointRounding.AwayFromZero), 0, Math.Max(0, count - 1));
+
+    /// <summary>第 from 行正拖到第 to 行：第 index 行让多远——它经过的那几行往反方向让一格，别的不动（mac offset(of:)）。</summary>
+    public static double MakeWay(int index, int from, int to)
+        => index > from && index <= to ? -RowHeight
+            : index < from && index >= to ? RowHeight
+            : 0;
 }

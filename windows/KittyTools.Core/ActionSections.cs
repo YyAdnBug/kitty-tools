@@ -62,6 +62,12 @@ public static class ActionSections
         return result;
     }
 
+    /// <summary>
+    /// 这个动作所在那一节（没去掉关着的功能之前）打头的动作（mac HotKeyAction.sectionLead，PLAN-v48）：那一节算功能的还是插件的、快捷键页归哪一类
+    /// 都看它，不看这会儿剩下的第一项——片段是插件，剪贴板关着时「片段与启动器」那一节打头的成了片段。没归进哪一节的是它自己。
+    /// </summary>
+    public static string Lead(string action) => All.FirstOrDefault(section => section.Actions.Contains(action))?.Actions[0] ?? action;
+
     /// <summary>这几个动作归的功能：按出现的先后、不重复。</summary>
     private static List<string> Owners(IEnumerable<string> actions, Func<string, string?> featureOf)
         => actions.Select(featureOf).OfType<string>().Distinct().ToList();

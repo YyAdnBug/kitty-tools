@@ -1,5 +1,6 @@
-// 设置 › 片段（PLAN-v29 C1，照 mac Settings/SnippetsTab.swift、SnippetExpandSection.swift，6d16abd9；新建 / 编辑照 003b3778 B4）：
-// 启用片段 ｜「关键词」一组——打关键词展开片段（原来在剪贴板页，键照旧 ClipboardSnippetExpand）、开着时设了关键词的片段一行一条
+// 设置 › 插件 › 片段（PLAN-v29 C1，照 mac Settings/SnippetsTab.swift、SnippetExpandSection.swift，6d16abd9；新建 / 编辑照 003b3778 B4；
+// PLAN-v48 起是插件，d10dcf0d：从 设置 › 插件 推进来，页头没有总开关，最下面「关于这个插件」）：
+// 快捷键 › ｜「关键词」一组——打关键词展开片段（原来在剪贴板页，键照旧 ClipboardSnippetExpand）、开着时设了关键词的片段一行一条
 // （左边关键词等宽字、右边叫法次要字，撞了的前面橙字「重复」，不画 ›；点一行 → 剪贴板面板里「编辑片段」）、「新建片段…」（不跟着展开开关藏）、
 // 关键词重复时的脚注。开关一拨这几行原地露出 / 收起（Reveal），不整页重建。
 // 片段本身在剪贴板面板里管（剪贴板关着时面板里只剩片段），不在设置窗里另写一个编辑器；点了以后设置窗记下要重建（_stale），
@@ -23,7 +24,9 @@ internal sealed partial class SettingsWindow
             return;
         }
 
+        SetPluginBack();
         AddHeader(PageHeader("snippets"));
+        // 第一组只有「快捷键 ›」（mac HotKeysLink；插件的页没有顶上的「启用」，进得来就是添加着）
         AddFeatureToggle(Feature.Snippets);
         if (ClipboardService.Instance?.Store is not { } store)
         {
@@ -33,6 +36,7 @@ internal sealed partial class SettingsWindow
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = Theme.SecondaryText(),
             });
+            AddPluginAbout(Feature.Snippets);
             return;
         }
 
@@ -170,11 +174,12 @@ internal sealed partial class SettingsWindow
 
         ShowKeyRows(expands);
         AddAdvancedRow("snippets");
+        AddPluginAbout(Feature.Snippets);
     }
 
     /// <summary>
     /// 设置 › 片段 › 高级（PLAN-v30 §1，mac SnippetsTab 的「高级…」= SnippetExcludedSection）：「在这些应用里不展开片段」，
-    /// 同剪贴板「不记录」那张名单的样子（一行一个、移除、「选择应用…」）。片段关着时变灰，同 mac。
+    /// 同剪贴板「不记录」那张名单的样子（一行一个、移除、「选择应用…」）。
     /// </summary>
     private void BuildSnippetsAdvanced()
     {

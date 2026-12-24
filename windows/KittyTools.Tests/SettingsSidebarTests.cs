@@ -16,8 +16,8 @@ public sealed class SettingsSidebarTests
         // PLAN-v44 复查（同 mac SettingsPage.groups）：便签、提醒、状态屏成了插件，「便签与提醒」那组没了，换成只有一行「插件」的一组（不写标题）
         CollectionAssert.AreEqual(new string?[] { null, "文字与搜索", "截图与录制", null, null }, groups.Select(group => group.Title).ToArray());
         CollectionAssert.AreEqual(
-            // PLAN-v29 C1：片段紧跟剪贴板（mac 0.10.6 SettingsPage.groups）
-            new[] { "general", "clipboard", "snippets", "launcher", "translate", "screenshot", "record", "plugins", "hotkeys", "about" },
+            // PLAN-v48：片段是插件了，不在这一组里（mac 0.12.0 SettingsPage.groups）
+            new[] { "general", "clipboard", "launcher", "translate", "screenshot", "record", "plugins", "hotkeys", "about" },
             groups.SelectMany(group => group.Pages).ToArray());
     }
 
@@ -78,6 +78,7 @@ public sealed class SettingsSidebarTests
         // PLAN-v28 D2 / PLAN-v44 复查（mac SettingsPage.sidebarPage、2026-11-23 插件侧栏改版 L1）：插件在侧栏只有「插件」一行，
         // 在通用、截图那几组后面、快捷键与关于前面；各插件的页（便签、提醒、状态屏、保持唤醒……）不进侧栏，搜到它们时亮「插件」那一行
         Assert.AreEqual("plugins", SettingsSidebar.SidebarPage("notes"));
+        Assert.AreEqual("plugins", SettingsSidebar.SidebarPage("snippets"));
         Assert.AreEqual("plugins", SettingsSidebar.SidebarPage("keepAwake"));
         Assert.AreEqual("record", SettingsSidebar.SidebarPage("record"));
         var searched = SettingsSidebar.Build(new[] { "general", "statusScreen" }, None);

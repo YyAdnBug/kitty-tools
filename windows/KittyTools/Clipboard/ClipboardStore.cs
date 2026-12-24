@@ -1129,7 +1129,7 @@ internal sealed class ClipboardStore
     public List<ClipEntry> Filter(string query, bool favoritesOnly)
         => Filter(query, favoritesOnly ? ClipScope.Favorites : ClipScope.All, groupId: null);
 
-    /// <summary>范围：全部 / 收藏 / 片段；选了收藏时还可以只看某个收藏夹。</summary>
+    /// <summary>范围（全部 / 收藏 / 片段）和收藏夹是两样，都给了就都要合（mac visibleItems）。</summary>
     public List<ClipEntry> Filter(string query, ClipScope scope, string? groupId)
     {
         var tokens = Search.Tokens(query);

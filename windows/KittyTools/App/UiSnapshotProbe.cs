@@ -142,6 +142,8 @@ internal static partial class UiSnapshotProbe
                 {
                     await SafeRenderAsync(root, () => new ClipboardPanel(), state, dark, directory);
                 }
+
+                await RenderClipV48Async(root, dark, directory);
                 await SafeRenderSettingsAsync(dark, directory);
                 // 代码建的三级文字（速查表的「全局」、空状态的符号、截图历史的分组标题和种类符号）要按设置里的外观给色。
                 await SafeRenderAsync(root, ShortcutsSheet.ProbeView, "shortcuts", dark, directory);

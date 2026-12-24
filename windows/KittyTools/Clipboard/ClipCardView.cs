@@ -1,4 +1,4 @@
-// 剪贴板卡片样式（PLAN-v39，mac issue #88 ClipCard）里的一张卡：236 × 248，顶上 54 高的色带（来源程序图标的平均色压低饱和度，
+// 剪贴板卡片样式（PLAN-v39，mac issue #88 ClipCard）里的一张卡：236 × 248，顶上 54 高的色带（来源程序图标的主色压低饱和度，
 // 同放大卡页眉那一套取色和对比度；写类型、多久前，右上 40 的程序图标，收藏的带 ★），中间按类型的预览（文字前 400 字、代码 / JSON 着色、
 // 颜色整块填色、图片、文件图标和名字、链接头图），底下 26 高一行「N 字 / 宽×高 · 大小 / N 个文件」（有备注时写备注），按住 Ctrl 时前 9 张
 // 左边出 Ctrl+1–9。选中：外面一圈强调色 3、离卡 2（ClipShelfView 摆）；悬停淡淡一层底；多选时左上一个勾选圈、勾中的铺粉 0.14。
@@ -92,7 +92,6 @@ internal sealed partial class ClipCardView : Grid
         var kind = new TextBlock
         {
             Text = ClipLensView.TypeTitle(entry, form),
-            // mac 15 / 11 → Windows 16 / 12（PLAN-v7 §2.1 换算：Segoe 同号看着小一圈，最小 12）
             FontSize = 16,
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -131,7 +130,7 @@ internal sealed partial class ClipCardView : Grid
         icon.Children.Add(shadowHost);
         _symbol = new FontIcon
         {
-            Glyph = entry.Kind switch { ClipKind.Image => Glyphs.Image, ClipKind.Files => Glyphs.File, _ => Glyphs.Text },
+            Glyph = entry.Kind switch { ClipKind.Image => Glyphs.Image, ClipKind.Files => Glyphs.File, _ => Glyphs.Text }, // mac 只看种类，不看形态
             FontSize = 22,
             Foreground = _ink,
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -192,11 +191,11 @@ internal sealed partial class ClipCardView : Grid
         body.Children.Add(Content(entry, form, context));
         if (entry.Kind == ClipKind.Text && form is not (ContentForm.Color or ContentForm.Link))
         {
-            // 底下 28 渐隐：盖一条从透明到纸色的渐变（WinUI 3 没有不透明度蒙版；同便签墙的做法）
+            // 底下 18% 渐隐（mac 从 0.82 起）：盖一条从透明到纸色的渐变（WinUI 3 没有不透明度蒙版；同便签墙的做法）
             var fadeTo = opaque ? paper : Color.FromArgb(235, paper.R, paper.G, paper.B);
             body.Children.Add(new Border
             {
-                Height = 28,
+                Height = BodyHeight * 0.18,
                 VerticalAlignment = VerticalAlignment.Bottom,
                 IsHitTestVisible = false,
                 Background = new LinearGradientBrush
@@ -240,11 +239,12 @@ internal sealed partial class ClipCardView : Grid
         SetKeyHint(context.ShowsKeyHints);
 
         // 悬停 / 勾中的那层底（盖在纸上、不接点击）
-        _hover = new Border { CornerRadius = corner, IsHitTestVisible = false };
+        _hover = new Border { CornerRadius = corner, IsHitTestVisible = false, BackgroundTransition = ClipRowView.HoverFade() };
         SetRowSpan(_hover, 3);
         card.Children.Add(_hover);
 
-        AutomationProperties.SetName(this, $"{ClipRowView.TitleText(entry)}，{(hasNote ? entry.Note : Detail(entry))}");
+        // 类型、标题、来源（备注）、多久前、已收藏（mac 整张卡合着念）；多久前念长写法
+        AutomationProperties.SetName(this, $"{kind.Text}，{ClipRowView.TitleText(entry)}，{(hasNote ? entry.Note : Detail(entry))}，{ClipRowView.Relative(entry.CopiedAt)}{(entry.Favorite ? "，" + T("已收藏") : string.Empty)}");
         SetChecked(context.Multi ? false : null);
 
         // 色带取色放在最后：同一个程序算过的平均色是同步给回来的，TintAsync 当场就走到 SetChecked，那时勾选圈、悬停层得已经建好
@@ -340,19 +340,19 @@ internal sealed partial class ClipCardView : Grid
         }
         else
         {
-            _hover.Background = null;
+            // 透明的刷子、不是 null：淡进淡出要有东西可过渡
+            _hover.Background = new SolidColorBrush(Colors.Transparent);
         }
     }
 
-    /// <summary>色带的颜色：来源程序图标的平均色，压低饱和度（Core BandStyle），白字不够 4.5 : 1 压暗、太亮换黑字。</summary>
+    /// <summary>
+    /// 色带的颜色：来源程序图标的主色（取不到、挑不出颜色时是系统蓝，mac accentColor），压低饱和度（Core BandStyle），白字不够 4.5 : 1 压暗、太亮换黑字。
+    /// </summary>
     private async Task TintAsync(string exe, double scale, TextBlock kind, TextBlock when)
     {
-        if (await ClipQuickLook.IconColorAsync(exe, scale) is not { } average)
-        {
-            return;
-        }
-
-        var style = ClipPreviewRules.BandStyle(average.R, average.G, average.B);
+        var blue = ClipQuickLook.SystemBlue;
+        var (red, green, blueness) = await ClipQuickLook.IconAccentAsync(exe, scale) ?? (blue.R, blue.G, blue.B);
+        var style = ClipPreviewRules.BandStyle(red, green, blueness);
         _tint.Background = new SolidColorBrush(Color.FromArgb(255, style.R, style.G, style.B));
         var ink = new SolidColorBrush(style.DarkText ? Color.FromArgb(217, 0, 0, 0) : Colors.White);
         kind.Foreground = ink;
@@ -390,16 +390,9 @@ internal sealed partial class ClipCardView : Grid
     /// <summary>「70 字」/「1200×800 · 120 KB」/「2 个文件」（同透镜的元信息）。</summary>
     private static string Detail(ClipEntry entry) => entry.Kind switch
     {
-        ClipKind.Image => entry.Width > 0 ? $"{entry.Width}×{entry.Height} · {Size(entry.ImageBytes)}" : T("图片"),
+        ClipKind.Image => entry.Width > 0 ? $"{entry.Width}×{entry.Height} · {ClipLensView.Size(entry.ImageBytes)}" : T("图片"),
         ClipKind.Files => T("{0} 个文件", entry.Files.Length),
-        _ => T("{0} 字", new System.Globalization.StringInfo(entry.Text ?? string.Empty).LengthInTextElements),
-    };
-
-    private static string Size(int bytes) => bytes switch
-    {
-        < 1024 => $"{bytes} B",
-        < 1024 * 1024 => $"{bytes / 1024.0:F0} KB",
-        _ => $"{bytes / 1_048_576.0:F1} MB",
+        _ => ClipLensView.CharacterCount(entry.Text),
     };
 
     // ---- 各类型的预览
@@ -456,7 +449,7 @@ internal sealed partial class ClipCardView : Grid
         var block = new TextBlock
         {
             Text = shown,
-            // mac 13、行距 3 → Windows 14、行高 20
+            // mac 行距 3 → 行高 20
             FontSize = 14,
             LineHeight = 20,
             LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
@@ -482,7 +475,7 @@ internal sealed partial class ClipCardView : Grid
     }
 
     /// <summary>
-    /// 代码 / JSON（mac ClipCard）：JSON 先美化（同透镜的默认），取前 600 字，等宽 11、行距 2、着色，排满整段再裁（不补「…」、不带行号），底下渐隐。
+    /// 代码 / JSON（mac ClipCard）：JSON 先美化（同透镜的默认），取前 600 字，等宽 12、着色，排满整段再裁（不补「…」、不带行号），底下渐隐。
     /// </summary>
     private static FrameworkElement Code(string text, bool json)
     {
@@ -491,28 +484,13 @@ internal sealed partial class ClipCardView : Grid
         var block = new TextBlock
         {
             FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-            // mac SF Mono 11、行距 2 → Cascadia 12（PLAN-v7 §2.1 代码 12，Windows 最小 12）
             FontSize = 12,
             LineHeight = 16,
             LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(12),
         };
-        foreach (var (start, length, kind) in ClipPreviewRules.Highlight(source, json))
-        {
-            var run = new Run { Text = source.Substring(start, length), Foreground = new SolidColorBrush(ClipLensView.SyntaxColor(kind)) };
-            if (kind == SyntaxKind.Keyword)
-            {
-                run.FontWeight = FontWeights.SemiBold;
-            }
-            else if (kind == SyntaxKind.Comment)
-            {
-                run.FontStyle = Windows.UI.Text.FontStyle.Italic;
-            }
-
-            block.Inlines.Add(run);
-        }
-
+        ClipLensView.Colorize(block, source, json);
         return block;
     }
 
@@ -534,7 +512,7 @@ internal sealed partial class ClipCardView : Grid
     }
 
     /// <summary>
-    /// 文件（mac ClipCard）：前 3 个 72 的缩略图叠 18 + 名字（12 号，一个一行）。先按「在」画出系统的文件符号，在不在、是不是文件夹、
+    /// 文件（mac ClipCard）：前 3 个 72 的缩略图叠 18 + 名字（12 号，一个一行；只有一个时长名字折到三行）。先按「在」画出系统的文件符号，在不在、是不是文件夹、
     /// 缩略图都在线程池上查（透镜的 CheckFileAsync：网络盘断了不卡界面），不在了的变淡、悬停写「找不到了」。
     /// </summary>
     private static FrameworkElement FileList(IReadOnlyList<string> paths, double scale)
@@ -542,6 +520,7 @@ internal sealed partial class ClipCardView : Grid
         var panel = new StackPanel { Spacing = 10, Margin = new Thickness(12) };
         var thumbs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = -18 };
         var names = new StackPanel();
+        var single = paths.Count == 1;
         foreach (var path in paths.Take(3))
         {
             var thumb = new Grid { Width = 72, Height = 72 };
@@ -550,11 +529,12 @@ internal sealed partial class ClipCardView : Grid
             thumbs.Children.Add(thumb);
             var name = new TextBlock
             {
-                Text = Path.GetFileName(path.TrimEnd('\\', '/')) is { Length: > 0 } fileName ? fileName : path,
+                Text = ClipRowView.FileName(path),
                 FontSize = 12,
                 Foreground = new SolidColorBrush(ClipLensView.Ink),
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                MaxLines = 1,
+                TextWrapping = single ? TextWrapping.Wrap : TextWrapping.NoWrap,
+                MaxLines = single ? 3 : 1,
             };
             names.Children.Add(name);
             ToolTipService.SetToolTip(thumb, path);
@@ -572,7 +552,7 @@ internal sealed partial class ClipCardView : Grid
     /// </summary>
     private static FrameworkElement Link(Uri uri, string text)
     {
-        var lens = new ClipLinkLens(uri, shelf: true);
+        var lens = new ClipLinkLens(uri, LinkCardStyle.Shelf);
         if (!LinkPreviewService.Enabled)
         {
             return lens;

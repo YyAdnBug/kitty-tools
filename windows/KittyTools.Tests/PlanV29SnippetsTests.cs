@@ -106,16 +106,20 @@ public sealed class PlanV29SnippetsTests
         Assert.AreEqual("翻译", HotKeyRules.SectionTitle("翻译", new[] { "翻译" }, new[] { "翻译" }));
     }
 
+    /// <summary>PLAN-v48：片段改成插件（mac 0.12.0 d10dcf0d），页从 设置 › 插件 推进去；新装没添加，升级上来存过的不动。</summary>
     [TestMethod]
-    public void SnippetsPageSitsUnderClipboard()
+    public void SnippetsPageIsAPluginPage()
     {
-        Assert.AreEqual("文字与搜索", SettingsSidebar.GroupTitle("snippets"));
-        // 剪贴板关着、片段开着：剪贴板进「已关闭」，片段还在原处
-        var groups = SettingsSidebar.Build(SettingsSidebar.AllPages.ToList(), new HashSet<string> { "clipboard" });
-        CollectionAssert.AreEqual(new[] { "snippets", "launcher", "translate" }, groups.Single(group => group.Title == "文字与搜索").Pages.ToArray());
+        Assert.AreEqual("plugins", SettingsSidebar.SidebarPage("snippets"));
+        Assert.IsNull(SettingsSidebar.GroupTitle("snippets"));
+        // 剪贴板关着：剪贴板进「已关闭」；片段的页不在侧栏里，算「插件」那一行
+        var groups = SettingsSidebar.Build(SettingsSidebar.AllPages.Append("snippets").ToList(), new HashSet<string> { "clipboard" });
+        CollectionAssert.AreEqual(new[] { "launcher", "translate" }, groups.Single(group => group.Title == "文字与搜索").Pages.ToArray());
         CollectionAssert.AreEqual(new[] { "clipboard" }, groups[^1].Pages.ToArray());
-        // 新装明写成开（同 mac core）
-        Assert.IsTrue(SettingsSidebar.SeedNewInstall(new[] { "clipboard", "snippets", "notes" }, null)["snippets"]);
+        Assert.IsFalse(groups.SelectMany(group => group.Pages).Contains("snippets"));
+        // 新装明写成关（mac core 里没有它了）；存过的照旧
+        Assert.IsFalse(SettingsSidebar.SeedNewInstall(new[] { "clipboard", "snippets", "notes" }, null)["snippets"]);
+        Assert.IsTrue(SettingsSidebar.SeedNewInstall(new[] { "clipboard", "snippets" }, new Dictionary<string, bool> { ["snippets"] = true })["snippets"]);
     }
 
     [TestMethod]
@@ -136,8 +140,10 @@ public sealed class PlanV29SnippetsTests
         Assert.AreEqual("snippets", expand.Page);
         CollectionAssert.AreEqual(new[] { "ClipboardSnippetExpand" }, expand.Keys.ToArray());
         Assert.AreEqual("片段", SettingsIndex.Location(expand));
-        var pages = SettingsSidebar.AllPages.ToList();
+        // 片段的页是插件的页（PLAN-v48）：添加着时搜得到它的行，没添加时不列
+        var pages = SettingsSidebar.AllPages.Append("snippets").ToList();
         Assert.IsTrue(SettingsIndex.Matching("关键词", pages).Any(item => item.Id == "snippets.expand"));
+        Assert.IsFalse(SettingsIndex.Matching("关键词", SettingsSidebar.AllPages.ToList()).Any(item => item.Id == "snippets.expand"));
         // C5：改名后搜「透镜」照样落到这一行
         var lens = SettingsIndex.Matching("透镜", pages)[0];
         Assert.AreEqual("clipboard.lens", lens.Id);
