@@ -8,6 +8,43 @@
 
 条目编号不复用。行号按条目里写的那个提交。
 
+## PLAN-v47（跟上 mac 0.12.0，做成 0.7.0）核验总顺序（2026-12-24，审查方）
+
+用户 2026-12-22：「windows 开启多会话。对齐 macos 最近所有的功能」；上一轮的两句照旧作数——「整个样式和布局都要对齐 macOS，如果实在有不能对齐的就标注出来」「多注意每一个功能的细节」。
+总表在 `PLAN-v47.md`，十一块各一份方案；mac 的参照是 `9405a9fe`（12-22 晚撤回了「界面做减法」前三批，Windows 跟着撤了，方案里写「mac 撤回了，跟着撤」的就是）。
+
+| 块 | 方案 | 内容 | 交接 | 手测 |
+|---|---|---|---|---|
+| log | `PLAN-v58.md` | 日志窗口、诊断包、测试版频道、更新、关于页 | R329–R336 | 4070–4129 |
+| clip | `PLAN-v48.md` | 剪贴板面板、片段改成插件 | R249–R256 | 3470–3529 |
+| launch | `PLAN-v49.md` | 启动器、翻译（阿里云、盖回原图） | R257–R264 | 3530–3589 |
+| shot | `PLAN-v50.md` | 截图、标注、图上选字、钉图、晾衣绳、截图历史、长图标注窗 | R265–R272 | 3590–3649 |
+| camera | `PLAN-v52.md` | 录屏带摄像头、录制条和控制条 | R281–R288 | 3710–3769 |
+| island | `PLAN-v57.md` | 顶部胶囊的文件暂存、提醒、便签 | R321–R328 | 4010–4069 |
+| upload | `PLAN-v51.md` | 截图上传、长截图拼接 | R273–R280 | 3650–3709 |
+| input | `PLAN-v56.md` | 鼠标按键、平滑滚动、保持唤醒自动停、睡眠关蓝牙 | R313–R320 | 3950–4009 |
+| windows | `PLAN-v55.md` | 插件「窗口布局」「窗口切换器」、启动器搜窗口 | R305–R312 | 3890–3949 |
+| calm | `PLAN-v54.md` | 主界面、第一次打开、插件页、托盘、从小放大、右键菜单 | R297–R304 | 3830–3889 |
+| settings | `PLAN-v53.md` | 设置窗 | R289–R296 | 3770–3829 |
+
+**全是审查方在 Mac 上写的，一行没编译、没跑单测、没上机。** 十一块 2026-12-24 按上面的顺序并到 `claude/win-v47`（并的提交 `9cd44a30` … `e782aae5`），之后字号换回原来的刻度 `cd7bf93c`、接各块之间的缝 `3ffc9921`、照独立复查改（见 `git log`）。
+
+### 核验顺序
+
+1. `git fetch origin`，`windows` 上 `git merge --ff-only origin/claude/win-v47`。
+2. **先整个编过、`dotnet test` 全过**，Release AOT x64 / ARM64 零 trim / AOT 警告。编不过先看是不是并的地方：几块都改过的大文件是 `SettingsWindow*.cs`、`SettingsUi.cs`、`SettingsIndex.cs`、`Settings*.cs`、
+   `Shell/Notice*.cs`、`Shell/Motion.cs`、`Shell/Theme.cs`、`Shell/TrayMenu.cs`、`ShellRuntime.cs`、`SelectionOverlayWindow*.cs`、`RecordingHud.cs`、`ScreenshotSession.cs`、`L10nTable.*.cs`。单测里标「期望值照 mac」的断言别改，对不上改代码。
+   - `SettingsSyncTests` 现在是 **Shared 163、C 组 28**；`Settings.Version` 5，`Core/Schema.cs` 没加步。
+   - `LogContentTests`（日志不记内容）和 `L10nTests` 是这一轮最容易断的两套：前者要给说不准的参数写「日志可记」的注释，后者漏一条英文就报。
+   - `NativeMethods.txt` 加了不少（DWM 缩略图、低级钩子、监视器、相机）：缺哪个补哪个。
+3. **逐块核**：每块照它 PLAN 的 §3 交接（R 号）和「先核对」，再走手测。顺序：**settings**（各块的行都挂在它上面）→ **log**（之后哪里不对先看日志）→ clip → launch → shot → upload → camera → island → input → windows → calm。
+4. **上机才定得了的**（代码里写了两种结果各怎么办，看完照实改）：
+   - 讲述人 / NVDA 开着时 Ctrl+Alt+方向键归谁（窗口布局让不让，PLAN-v55 §2 第 8 条）。
+   - 样式托盘、截图工具栏收起时 mac 先淡出 0.10 秒再没，这边是一下子没了：窗口里十来处拿 `_toolbar.Visibility`、`_styleTray.Visibility` 当「露着没有」用，编得了再改（`SelectionOverlayWindow.cs` 的 `UpdateStyleTray`、`SelectionOverlayWindow.Chrome.cs` 收工具栏的两处）。
+   - 0.6.0 的火山引擎、腾讯云是不是一直报签名不对（手测 3556）、0.6.0 的对话框按 Enter 会不会顺带粘出去（3515）、关掉设置窗后内存放不放（3829）：是的话各往 `changelog.json` 加一条，原文在 PLAN-v49 / v48 / v53 的 §5。
+5. 最后整体过一遍：英文界面、高对比度、两块缩放不同的屏、讲述人、「动画效果」关掉；`--ui-snapshots` 中英浅深各一套，和 mac 的截图并排看，推 `windows-shots` 的 `0.7.0-v48/` … `0.7.0-v58/`。
+6. 版本 0.7.0、`changelog.json`（101 条，中英，每条带 `scope`、`scopeEn`）、`WhatsNew`（两个窗口插件）都写好了；**不发布**（发不发用户定）。发的时候照旧 `--latest=false`，发完请用户在 Mac 上搬到 GitCode。
+
 ## 只冻结鼠标所在的屏幕（2026-12-20，审查方，0.6.0 发布之后）
 
 用户转来的反馈：副屏在放视频，在主屏上截图时副屏也被冻住、视频停了。用户同日「两边都加」：设置里一个开关，默认关。mac 同日做在 `origin/claude/freeze-one-screen`（还没并进 `macos`），

@@ -1,6 +1,721 @@
 {
   "entries": [
     {
+      "version": "0.7.0",
+      "date": "2026-12-24",
+      "summary": "两个新插件：「窗口布局」用一套 Ctrl+Alt 快捷键把窗口摆到半屏、四个角、三分之一、最大化或另一块屏，「窗口切换器」按住 Alt 连按 ` 看到所有窗口的活缩略图、松开就切过去，也能换掉系统的 Alt+Tab。截图能上传到 S3 兼容存储或 WebDAV 并拷贝链接，能在图上直接选字，打码多了「涂黑」，单击先选中窗口、双击直接拷贝；录屏能叠加一个能拖的圆形摄像头小窗；长截图更少对不上、两头都能接。顶部胶囊能暂存文件；鼠标中键、侧键能设动作或发快捷键；保持唤醒锁屏、电量低时自动停；平滑滚动支持高分辨率滚轮；翻译能加阿里云翻译，启动器文件搜索能加外接盘和网络盘。设置窗点侧栏立刻跟手，去掉了演示，快捷键分成四类；片段挪进了插件。设置 › 关于能查看日志、导出诊断包，「抢先体验」改成测试版。",
+      "summaryEn": "Two new plugins: Window Layout moves the current window to a half, corner, third, full size, or another display with a set of Ctrl+Alt shortcuts, and Window Switcher shows live thumbnails of every window while you hold Alt and press `, and can replace the system Alt+Tab. Screenshots can be uploaded to S3-compatible storage or WebDAV with the link copied, you can select text right in the image, Blur adds Black Out, and a click selects a window while a double-click copies it. Screen recordings can include a draggable round camera bubble, and Scrolling Capture loses its place less often and can grow both ways. The top capsule can hold files, the middle and side mouse buttons can run actions or send shortcuts, Keep Awake stops when you lock the PC or the battery runs low, Smooth Scrolling supports high-resolution wheels, Translate adds Alibaba Cloud, and file search can cover external and network drives. Settings responds to the sidebar right away, drops the demos, and splits Shortcuts into four groups; Snippets is now a plugin. Settings › About can show logs and export diagnostics, and Early Access now delivers betas.",
+      "items": [
+        {
+          "type": "feat",
+          "scope": "窗口布局",
+          "scopeEn": "Window Layout",
+          "text": "新插件「窗口布局」：把当前窗口摆到左右上下半屏、四个角、三分之一、三分之二、最大化、居中，还原到摆之前，或挪到另一块屏幕。添加就带一套快捷键：Ctrl+Alt+方向键半屏、Enter 最大化、C 居中、U I J K 四个角、D F G 三分之一、E T 三分之二、Backspace 还原、Ctrl+Alt+Shift+← → 换屏，在 设置 › 快捷键 里改；托盘菜单和启动器（打「左半」「最大化」）里也能摆",
+          "textEn": "New Window Layout plugin: move the current window to a half, a corner, a third, or two thirds of the screen, maximize or center it, restore it, or send it to another display. It comes with a set of shortcuts: Ctrl+Alt+arrow keys for halves, Enter to maximize, C to center, U I J K for corners, D F G for thirds, E T for two thirds, Backspace to restore, and Ctrl+Alt+Shift+← → to change displays, all changeable in Settings › Shortcuts; the tray menu and the Launcher (type “left half” or “maximize”) work too"
+        },
+        {
+          "type": "feat",
+          "scope": "窗口布局",
+          "scopeEn": "Window Layout",
+          "text": "开着放大镜时，窗口布局的 Ctrl+Alt 快捷键让给放大镜；德语这类用 AltGr 打字的键盘布局，打得出字的键也让；还在用别的摆窗口工具时，设置页会提醒同样的快捷键会撞",
+          "textEn": "Window Layout leaves its Ctrl+Alt shortcuts to Magnifier while it’s on, and to AltGr on keyboard layouts that type with it, such as German; its settings page warns you when another window tool is running, since shortcuts set in both would clash"
+        },
+        {
+          "type": "feat",
+          "scope": "窗口切换器",
+          "scopeEn": "Window Switcher",
+          "text": "新插件「窗口切换器」：按住 Alt 连按 `（美式键盘上数字 1 左边那颗），屏幕正中一次摆出所有窗口的活缩略图，别的桌面上的、最小化的也在，松开就切过去，快按一下回到上一扇；Ctrl+Alt+` 只看当前程序的窗口。面板上 W 关掉、M 最小化、F 最大化、1–9 直接切、/ 打字搜索",
+          "textEn": "New Window Switcher plugin: hold Alt and keep pressing ` (left of 1 on a US keyboard) to see live thumbnails of every window in the middle of the screen, including minimized ones and those on other desktops; release to switch, or press once quickly to go back to the previous window. Ctrl+Alt+` shows only the current app’s windows. In the switcher, W closes, M minimizes, F maximizes, 1–9 jump straight to a window, and / searches"
+        },
+        {
+          "type": "feat",
+          "scope": "窗口切换器",
+          "scopeEn": "Window Switcher",
+          "text": "「换掉系统的 Alt+Tab」（默认关）：打开后 Alt+Tab 也打开窗口切换器，关掉开关、移除插件或退出 Kitty Tools 就还给系统",
+          "textEn": "Replace the system Alt+Tab (off by default): Alt+Tab opens the window switcher too, and goes back to the system when you turn it off, remove the plugin, or quit Kitty Tools"
+        },
+        {
+          "type": "feat",
+          "scope": "窗口切换器",
+          "scopeEn": "Window Switcher",
+          "text": "「外观与窗口」里能换成程序图标或标题列表、调大小、选显示在哪块屏幕、松开后保持开着、按程序分组、预览所选窗口，还能挑哪些窗口不列",
+          "textEn": "Under Appearance & Windows you can switch to App Icons or a Title List, change the size, choose which display it shows on, keep it open after you release, group by app, preview the selected window, and choose which windows to leave out"
+        },
+        {
+          "type": "feat",
+          "scope": "启动器",
+          "scopeEn": "Launcher",
+          "text": "打窗口标题或程序名（中文认拼音）能搜到开着的窗口，Enter 直接切过去（先添加「窗口切换器」插件）",
+          "textEn": "Search open windows by title or app name in the Launcher (Chinese matches pinyin) and press Enter to switch to one (add the Window Switcher plugin first)"
+        },
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "能上传并拷贝链接：截完的缩略图、晾衣绳、截图历史、钉图的右键里「上传并拷贝链接」，传到 S3 兼容存储（AWS S3、Cloudflare R2、阿里云 OSS、腾讯云 COS、七牛、MinIO）或 WebDAV，顶部提示显示进度、能取消。在 设置 › 截图 › 上传 里填，密钥只存在这台电脑的凭据管理器里、不跟着导出；链接能拷贝成网址、Markdown 或 HTML；能打开「截完自动上传」（默认关），传完时剪贴板被你动过就不覆盖、提示上给「拷贝链接」",
+          "textEn": "Screenshots can be uploaded with the link copied: choose Upload and Copy Link from the right-click menu of the corner thumbnail, the clothesline, screenshot history or a pinned image to send it to S3-compatible storage (AWS S3, Cloudflare R2, Alibaba Cloud OSS, Tencent Cloud COS, Qiniu, MinIO) or WebDAV, with progress and Cancel in the notice at the top. Set it up under Settings › Screenshot › Upload; keys stay in this PC’s Credential Manager and are never exported. The link can be copied as a URL, Markdown or HTML, and Upload After Capture (off by default) uploads every shot; if you copied something else meanwhile, your clipboard is left alone and the notice offers Copy Link instead"
+        },
+        {
+          "type": "feat",
+          "scope": "录制",
+          "scopeEn": "Recording",
+          "text": "录屏能叠加摄像头：录制条上点摄像头按钮，屏幕上出一个圆形的摄像头小窗（小 / 中 / 大，像照镜子一样左右翻转），默认在录制区域右下角、能拖到任何地方，录屏时一起录进画面，录单个窗口时也有；录制中能在控制条上开关，暂停时锁屏会先关掉摄像头。要在 设置 › 隐私和安全性 › 相机 里允许桌面应用访问相机",
+          "textEn": "Screen recordings can include your camera: click the camera button on the recording bar to show a round camera bubble (small, medium or large, flipped like a mirror) in the bottom-right of the recorded area, drag it anywhere, and it is recorded along with the screen, even when you record a single window; turn it on or off from the controls while recording, and the camera is turned off if you lock the PC while paused. Needs “Let desktop apps access your camera” in Settings › Privacy & security › Camera"
+        },
+        {
+          "type": "feat",
+          "scope": "录制",
+          "scopeEn": "Recording",
+          "text": "倒数的时候再按一次录屏快捷键就取消；麦克风没授权在倒数前就说，和摄像头的并成一条；录屏和录音不会再叠着录，会提示先停掉那一段；正在装更新时不会开始录",
+          "textEn": "Press the screen recording shortcut again during the countdown to cancel; missing microphone access is reported before the countdown, together with the camera’s; screen and audio recordings no longer overlap (you’re asked to stop the current one first), and recording doesn’t start while an update is being installed"
+        },
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图工具栏的「识字」能切成「在图上选字」：认出的字直接标在截图上，拖动挑要的几句，Ctrl+C 或 Enter 拷贝；识字、翻译按钮旁各多一个 ▾，能切换「拷贝全部文字 / 在图上选字」「在浮窗里看 / 盖回原图」，设置 › 截图「识字」里也能选",
+          "textEn": "Capture Text on the screenshot toolbar can now Select Text in Image: recognized text is marked right on the screenshot, so you can drag to select the lines you want and press Ctrl+C or Enter to copy. The Capture Text and Translate buttons each have a ▾ to switch between Copy All Text / Select Text in Image and In the Panel / On the Image; you can also choose in Settings › Screenshot › Capture Text"
+        },
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图打码加「涂黑」：模糊、像素之外多一种纯黑实色覆盖，导出的图里那一块全是纯黑、反推不出原来的内容；截图历史、自动打码、记住上次的种类照常",
+          "textEn": "The screenshot Blur tool adds Black Out: besides blurring and pixelating, it can cover an area in solid black, so that part of the exported image is pure black and can’t be recovered; Screenshot History, Auto Blur and remembering the last style work as usual"
+        },
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图标注的矩形和椭圆在空心、实心之外多一档「不透明」：铺满同色的实底，当色块用；它是能挪开的标注，要盖住隐私请用打码的「涂黑」",
+          "textEn": "Rectangles and ellipses in screenshot markup get a third style, Opaque, besides Outline and Filled: a solid fill in the same color, for color blocks. It stays a movable annotation, so use Black Out under Blur to hide private content"
+        },
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "框选时单击先选中指着的窗口、改好再拷贝，双击直接拷贝（原来单击就出图）；尺寸、译文卡片、录制条和工具栏一样能拖开，译文卡片和录制条双击空白处回去；拖过录制条再开录，录制时的控制条接在那里",
+          "textEn": "When selecting an area, a click now selects the window under the pointer so you can adjust it first, and a double-click copies it right away (a click used to take the shot); the size, the translation card and the recording bar can be dragged away like the toolbar; double-click an empty spot on the card or bar to put it back, and if you start recording after dragging the bar, the controls appear right where you left it"
+        },
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "长截图和截图历史的标注窗口重做：盖住整块屏、和截图时同一套工具栏，裁剪能反复调整、随时退回，多了 Alt 拖动复制、方向键微调",
+          "textEn": "The markup window for scrolling screenshots and Screenshot History has been rebuilt: it fills the screen with the same toolbar you get when taking a screenshot, cropping can be adjusted again or undone at any time, and you can Alt-drag to duplicate and nudge with the arrow keys"
+        },
+        {
+          "type": "feat",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "设置 › 截图 › 框选与截取 能「只冻结鼠标所在的屏幕」：截图时只有那块屏停住，别的屏照常动、照常用",
+          "textEn": "Settings › Screenshot › Selecting & Capturing can freeze only the display the pointer is on while you take a screenshot; your other displays keep running as usual"
+        },
+        {
+          "type": "feat",
+          "scope": "顶部胶囊",
+          "scopeEn": "Top Capsule",
+          "text": "能暂存文件：拖着文件靠近屏幕顶部正中，松手就放进去；点开胶囊能打开、拖出去、共享、移除或清空（能撤销）。只记文件在哪、不另存一份，文件被删或挪走就从这里消失，U 盘拔掉时先画淡；拖到别处后自动拿掉，按住 Ctrl 或 Alt 拖的留着。设置 › 通用「文件暂存」能关掉",
+          "textEn": "The top capsule can hold files: drag files near the top middle of the screen and let go to drop them in. Click the capsule to open, drag out, share, remove, or clear them (with Undo). Only the file locations are kept, not copies: files that are deleted or moved disappear, and files on an unplugged drive are dimmed until it comes back. Files leave once you drag them somewhere, unless you hold Ctrl or Alt. Turn it off under Settings › General › File shelf"
+        },
+        {
+          "type": "feat",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "有序列表里插入、删除一行后编号自动跟上，撤销一步回到原样",
+          "textEn": "Numbered lists in Notes renumber themselves when you insert or delete a line, and one Undo restores both"
+        },
+        {
+          "type": "feat",
+          "scope": "快捷键",
+          "scopeEn": "Shortcuts",
+          "text": "鼠标的中键、侧键能当快捷键用：设置 › 快捷键「鼠标按键」里选一颗键（可以加按 Ctrl、Alt、Shift、Win），设一个动作或启动器命令；也能发一个快捷键给前台的程序（比如 Ctrl+W 关掉标签页），或者做系统动作：任务视图、显示桌面、切换桌面、切换全屏、静音、系统截图。键盘上的组合照旧能用",
+          "textEn": "The middle and side mouse buttons can now be shortcuts: in Settings › Shortcuts › Mouse Buttons, pick a button (optionally with Ctrl, Alt, Shift or Win) and give it an action or a launcher command. A button can also send a shortcut to the app in front (such as Ctrl+W to close a tab) or do a system action: Task View, Show Desktop, switch desktops, full screen, mute or a system screenshot. Keyboard shortcuts keep working too"
+        },
+        {
+          "type": "feat",
+          "scope": "保持唤醒",
+          "scopeEn": "Keep Awake",
+          "text": "锁屏后（开着「屏幕也不熄」时）、没接电源时开了节能模式、或电量低于设定值（默认 20%）时自动停，提示上写为什么；在 设置 › 保持唤醒「自动停」里能关",
+          "textEn": "Keep Awake now stops when you lock the screen (with Display stays on), when energy saver is on while running on battery, or when the battery drops below a set level (20% by default), and a notice says why; turn this off under Settings › Keep Awake › Auto Stop"
+        },
+        {
+          "type": "feat",
+          "scope": "平滑滚动",
+          "scopeEn": "Smooth Scrolling",
+          "text": "按住 Alt 或 Win 拨滚轮能选滚快 4 倍或滚慢 4 倍；能关掉「快速拨时滚得更远」，也能单独让左右滚动照系统原样；平滑程度那一行写出拨一格大约滑几秒",
+          "textEn": "Holding Alt or Win while scrolling can make the wheel 4× faster or 4× slower; you can turn off scrolling farther when you spin fast, or leave horizontal scrolling the way the system does; the Smoothness row shows roughly how long each notch glides"
+        },
+        {
+          "type": "feat",
+          "scope": "剪贴板",
+          "scopeEn": "Clipboard",
+          "text": "设置 › 剪贴板 新加「搜索框右边显示收藏和收藏夹」（默认关）：打开后列表样式的搜索框右边多一排标签，全部、收藏、各个收藏夹、片段，点一下或 Ctrl+← Ctrl+→ 切换",
+          "textEn": "New in Settings › Clipboard: “Show favorites and collections next to search” (off by default). Turn it on and the list style gets a row of tabs next to the search field — All, Favorites, each collection and Snippets; click one or press Ctrl+← Ctrl+→ to switch"
+        },
+        {
+          "type": "feat",
+          "scope": "翻译",
+          "scopeEn": "Translate",
+          "text": "截图翻译盖回原图时，译文卡片上能一键改在浮窗里看；只截到一个词时自动改走浮窗、带词典释义；新装默认就是盖回原图",
+          "textEn": "When Translate Screenshot puts the translation on the image, the translation card can switch to the panel in one click; if you capture just a word, it opens in the panel with its dictionary definition; new installs put translations on the image by default"
+        },
+        {
+          "type": "feat",
+          "scope": "启动器",
+          "scopeEn": "Launcher",
+          "text": "文件搜索能另加文件夹：设置 › 启动器 ›「搜索范围」里加上外接盘、网络盘或别的文件夹，「open」「find」和空格开头的搜索也会搜它们；盘没连接时自动跳过",
+          "textEn": "Search files in more places: add external drives, network drives or other folders under Settings › Launcher › Search Scope, and “open”, “find” or a leading space searches them too; disconnected drives are skipped"
+        },
+        {
+          "type": "feat",
+          "scope": "翻译",
+          "scopeEn": "Translate",
+          "text": "翻译服务可以加阿里云翻译：在 设置 › 翻译 › 翻译服务「+」里添加，填阿里云的 AccessKey ID 和 AccessKey Secret；每月前 100 万字符免费，超出按量计费",
+          "textEn": "Add Alibaba Cloud Translate as a translation service from the + menu in Settings › Translate › Translation Services. Enter your Alibaba Cloud AccessKey ID and AccessKey Secret. The first 1 million characters each month are free; after that, usage is billed."
+        },
+        {
+          "type": "feat",
+          "scope": "启动器",
+          "scopeEn": "Launcher",
+          "text": "「port」的每一行写上项目文件夹，几个 node 分得清，也能按文件夹名搜",
+          "textEn": "Each row in “port” now shows the project folder, so you can tell several node processes apart and search by folder name"
+        },
+        {
+          "type": "feat",
+          "scope": "托盘",
+          "scopeEn": "Tray",
+          "text": "设置 › 通用 › 托盘 新增「左键点图标」：可选「打开主界面」或「弹出菜单」",
+          "textEn": "New Left-click icon setting in Settings › General › Tray: choose Open Home or Show Menu"
+        },
+        {
+          "type": "feat",
+          "scope": "托盘",
+          "scopeEn": "Tray",
+          "text": "托盘图标默认换成单色的小猫剪影，跟着任务栏的深浅变色；想要原来彩色的，在 设置 › 通用 › 托盘 的「图标样式」里选。录制中、暂停记录、粘贴队列、状态屏和有新版本都看得出来",
+          "textEn": "The tray icon is now a single-color cat silhouette that follows a light or dark taskbar; pick Color under Settings › General › Tray › Icon style to get the old look back. It also shows when you’re recording, clipboard history is paused, a paste queue is running, the status screen is on, or an update is available"
+        },
+        {
+          "type": "feat",
+          "scope": "关于",
+          "scopeEn": "About",
+          "text": "设置 › 关于能「查看日志」「导出诊断包…」：按天、按功能记下每一步操作，不记内容；诊断包打成 zip 放到桌面，「反馈问题」会先导出一份",
+          "textEn": "Settings › About adds View Logs and Export Diagnostics…: each step is logged by day and feature, never the content, and the diagnostics are saved to the desktop as a zip; Report a Problem exports them first"
+        },
+        {
+          "type": "feat",
+          "scope": "更新",
+          "scopeEn": "Updates",
+          "text": "「抢先体验」改成测试版：打开后收到测试版，一天可能有好几版，4 小时查一次；关于页的版本写着是哪一版测试版",
+          "textEn": "Early Access now delivers beta builds: once it’s on, you get betas, possibly several a day, checked every 4 hours; the About page shows which beta you’re on"
+        },
+        {
+          "type": "feat",
+          "scope": "提示",
+          "scopeEn": "Notices",
+          "text": "设置 › 通用 › 其他 App 发来的提示 里多了「更多例子」：PowerShell、命令提示符、Claude Code、Codex、别的程序各一段，点一下拷贝",
+          "textEn": "Settings › General › Notices from Other Apps adds More Examples: ready-to-copy snippets for PowerShell, Command Prompt, Claude Code, Codex, and other apps"
+        },
+        {
+          "type": "ui",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "长截图时空格开停自动滚动，A 标注，Ctrl+C、Ctrl+S、Ctrl+Shift+S 拷贝、存储、另存为；要不要放弃直接在面板上问；面板和选区一样高、能拖开；压在选区上的浮动便签、固定着的面板先让开，拍完放回",
+          "textEn": "During a scrolling capture, Space starts and stops auto-scroll, A annotates, and Ctrl+C, Ctrl+S, and Ctrl+Shift+S copy, save, and save as; the panel itself asks before you discard; it’s as tall as the selection and can be dragged aside; floating notes and pinned panels over the selection step aside and come back afterwards"
+        },
+        {
+          "type": "ui",
+          "scope": "录制",
+          "scopeEn": "Recording",
+          "text": "「显示点按」「显示按键」重做，录的时候自己在屏幕上也看得到：点按是大一圈的强调色圆盘，按住拖动时跟着走，右键、中键是空心的环；按键接着写在同一颗胶囊里，按住不放写成「↓×12」，翻页键、Home、End、小键盘也显示。圈总是画在点的地方，点录制控制条时不再多出一个",
+          "textEn": "Show Clicks and Show Keys are redesigned, and you now see them on screen while you record: a click is a larger disc in your accent color that follows the pointer as you drag, right and middle clicks are hollow rings, and keys are added to one capsule as you type, with “↓×12” while one is held down. Page Up, Page Down, Home, End and the numeric keypad now show too, the disc is always where you clicked, and clicking the recording controls no longer adds one"
+        },
+        {
+          "type": "ui",
+          "scope": "录制",
+          "scopeEn": "Recording",
+          "text": "录制区域的边框在倒数时是走着的虚线、暂停时是灰色虚线，外面多一圈淡淡的光，换了强调色马上跟着换；截长图时的边框也有光",
+          "textEn": "The frame around the recorded area now shows moving dashes during the countdown and gray dashes while paused, has a soft glow, and follows a new accent color right away; the frame for scrolling screenshots glows too"
+        },
+        {
+          "type": "ui",
+          "scope": "录制",
+          "scopeEn": "Recording",
+          "text": "录制条换成控制条时按钮留在原位，录最大化的窗口时也是，整屏录制的控制条固定在底部正中；录制、录音控制条的字色、间距和图标更清楚",
+          "textEn": "Buttons stay put when the recording bar turns into the controls, also for maximized windows; full-screen recordings always put the controls at the bottom center; and the recording controls have clearer text, spacing and icons"
+        },
+        {
+          "type": "ui",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "录屏、录音、长截图停下以后也像截图一样飞到角落（或晾衣绳上），小截图的卡片不再放大；拷贝、存储的提示左边带那张图的小图",
+          "textEn": "Screen recordings, audio recordings and scrolling screenshots now fly to the corner (or the Clothesline) just like screenshots, small screenshots keep their size, and the messages for copying and saving show a thumbnail of the image"
+        },
+        {
+          "type": "ui",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图的压暗、手柄、放大镜、提示、菜单和样式栏都换成更清楚的新样子；按提示里的键能右键直接改",
+          "textEn": "The screenshot overlay has a clearer new look for dimming, handles, the magnifier, hints, menus and the style bar; right-click a toolbar button to change its shortcut"
+        },
+        {
+          "type": "ui",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图历史按天分组、滚动时日期贴在顶上，窗口记住位置和大小",
+          "textEn": "Screenshot History keeps the date at the top as you scroll through each day and remembers the window’s position and size"
+        },
+        {
+          "type": "ui",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "便签墙的卡片顶上显示便签里的第一张图；「全部 / 归档 / 最近删除」这些选中的那一段用你选的强调色",
+          "textEn": "Cards on the Note Wall show the note’s first image at the top, and the selected segment uses your accent color"
+        },
+        {
+          "type": "ui",
+          "scope": "平滑滚动",
+          "scopeEn": "Smooth Scrolling",
+          "text": "滑起来起步更柔和，不再第一下就冲出最大的一步",
+          "textEn": "Glides start more gently instead of jumping their biggest step right away"
+        },
+        {
+          "type": "ui",
+          "scope": "设置",
+          "scopeEn": "Settings",
+          "text": "设置 › 平滑滚动 多一行「鼠标按键」，点了直接到给中键、侧键设动作的地方；设置里搜「按键映射」「侧键映射」也找得到",
+          "textEn": "Settings › Smooth Scrolling has a Mouse Buttons row that takes you straight to where you set the middle and side buttons; searching Settings for button mapping finds it too"
+        },
+        {
+          "type": "ui",
+          "scope": "插件",
+          "scopeEn": "Plugins",
+          "text": "片段挪进了 设置 › 插件：升级上来照旧（开着的还开着，片段和设置都在）；新装默认不添加，在插件页或启动器里打「片段」就能添加",
+          "textEn": "Snippets moved to Settings › Plugins. If you upgrade, nothing changes — your snippets and settings stay; on a new install it isn’t added — add it from the Plugins page or by typing “snippets” in the Launcher"
+        },
+        {
+          "type": "ui",
+          "scope": "剪贴板",
+          "scopeEn": "Clipboard",
+          "text": "放大预览（Ctrl+Y）重新排过：页眉是来源程序的颜色，底下能直接粘贴、复制；颜色是一整块色加四种写法，点一下就复制",
+          "textEn": "The enlarged preview (Ctrl+Y) has a new layout: the header takes the source app’s color, and you can paste or copy right from the bottom. Colors show as a full swatch with four formats to click and copy"
+        },
+        {
+          "type": "ui",
+          "scope": "剪贴板",
+          "scopeEn": "Clipboard",
+          "text": "列表里直接显示的图片，选中时在原地放大成整张；管理收藏夹时拖着换位置，别的行会让开，右键还有上移、下移",
+          "textEn": "Images shown in the list now grow in place to the full picture when selected; in Manage Collections, rows move aside as you drag, and the right-click menu has Move Up and Move Down"
+        },
+        {
+          "type": "ui",
+          "scope": "剪贴板",
+          "scopeEn": "Clipboard",
+          "text": "固定剪贴板面板会记住，下次打开还是固定的；固定着时再按快捷键，键盘回到面板，不会把它收起来",
+          "textEn": "Pinning the clipboard panel is remembered the next time you open it. While it’s pinned, the shortcut puts the keyboard back in the panel instead of closing it"
+        },
+        {
+          "type": "ui",
+          "scope": "全局",
+          "scopeEn": "General",
+          "text": "菜单、筛选标签、✓、收藏的星和截图工具栏这些小东西从它们出来的地方弹出来；系统关掉动画效果时照旧只淡入",
+          "textEn": "Menus, filter tags, checkmarks, favorite stars and the screenshot toolbar now pop out from where they belong; with animation effects turned off in Windows they simply fade in"
+        },
+        {
+          "type": "ui",
+          "scope": "全局",
+          "scopeEn": "General",
+          "text": "右键菜单更干净：不再带图标和快捷键。便签正文里在任务方框、图片和文字上点右键，给的是不同的菜单；勾着几条时右键其中一条，是整批的动作",
+          "textEn": "Right-click menus are cleaner, without icons or shortcuts. In a note, right-clicking a task checkbox, an image or text gives you a menu for that; right-clicking one of several selected items acts on all of them"
+        },
+        {
+          "type": "ui",
+          "scope": "托盘",
+          "scopeEn": "Tray",
+          "text": "右键菜单里状态屏的每个状态前面是它自己的表情",
+          "textEn": "In the tray menu, each status screen now shows its own emoji"
+        },
+        {
+          "type": "ui",
+          "scope": "设置",
+          "scopeEn": "Settings",
+          "text": "换页、点进子页和详情页不再淡入、滑入，一下子就出来，出来马上能点",
+          "textEn": "Pages, subpages and detail pages appear instantly instead of fading or sliding in, and respond to clicks right away"
+        },
+        {
+          "type": "ui",
+          "scope": "设置",
+          "scopeEn": "Settings",
+          "text": "设置里列表的「+」挪到了标题右边，点一行就进去的列表不再有「−」",
+          "textEn": "In Settings, the + for lists moved to the right of the section title, and lists you open by clicking a row no longer show a −"
+        },
+        {
+          "type": "ui",
+          "scope": "设置",
+          "scopeEn": "Settings",
+          "text": "设置 › 翻译的服务列表收进「翻译服务」一行；设置 › 截图重新归类，框选相关的设置在「框选与截取」里；设置页顶上不再重复页名，没有上一级的页不显示返回按钮",
+          "textEn": "Settings › Translate now keeps its services list behind a Translation Services row; Settings › Screenshot is reorganized, with selection settings under Selecting & Capturing; page headers no longer repeat the page name, and pages without a parent hide the back button"
+        },
+        {
+          "type": "ui",
+          "scope": "设置",
+          "scopeEn": "Settings",
+          "text": "设置里每一行的 ⓘ 平时不显示，指针移到那一行上才出来，页面清爽些；用键盘走到它上面、开着讲述人时照旧显示",
+          "textEn": "The ⓘ on each Settings row stays hidden until you point at that row, so pages look cleaner; it still appears when you reach it with the keyboard or have Narrator on"
+        },
+        {
+          "type": "ui",
+          "scope": "设置",
+          "scopeEn": "Settings",
+          "text": "设置里少了 6 个很少有人改的选项，页面更短；你改成和默认不一样的那几项照旧在、照旧能改",
+          "textEn": "Settings is shorter: 6 options that few people change are gone. Any you have set differently from the default are still there and still editable"
+        },
+        {
+          "type": "ui",
+          "scope": "设置",
+          "scopeEn": "Settings",
+          "text": "设置里的分段选择器，选中的那一段换成强调色，换了强调色也跟着变",
+          "textEn": "In Settings, the selected segment in segmented controls now uses your accent color and follows it when you change it"
+        },
+        {
+          "type": "ui",
+          "scope": "设置",
+          "scopeEn": "Settings",
+          "text": "设置 › 快捷键 分成四类：文字与搜索、截图与录制、插件、通用，不用再一页滚到底；从别处点「快捷键」直接到那一类、那一组",
+          "textEn": "Settings › Shortcuts is now split into Text & Search, Screenshot & Recording, Plugins and General, so there’s no more scrolling through one long page; the Shortcuts row on other pages takes you straight to the right group"
+        },
+        {
+          "type": "ui",
+          "scope": "设置",
+          "scopeEn": "Settings",
+          "text": "状态屏的样式、提醒的提醒方式换成一排大图；截图翻译、窗口截图带阴影、便签大小、状态的电源换成小图，不用先点开下拉再选",
+          "textEn": "Status Screen styles and reminder alert types are now a row of large pictures; screenshot translation, window shadow, note size and Status Screen power are small pictures, so there’s no dropdown to open first"
+        },
+        {
+          "type": "perf",
+          "scope": "启动器",
+          "scopeEn": "Launcher",
+          "text": "打字更快：第一次搜到设置项不再顿一下，慢慢打字时面板不再一伸一缩，用过的文件夹在休眠的外接盘或断开的网络盘上时也不卡",
+          "textEn": "Typing in the Launcher is faster: no more pause the first time settings appear in results, the panel no longer stretches with every slow keystroke, and recently used folders on sleeping or disconnected drives no longer hold it up"
+        },
+        {
+          "type": "perf",
+          "scope": "设置",
+          "scopeEn": "Settings",
+          "text": "设置窗点侧栏，选中块按下去就跟过去，连点只换到最后点的那页；快捷键、剪贴板页先出第一屏，往下的几组随后补上；这两页切走再回来不用重建、停在原来的位置；资源管理器右键、提醒详情、启动器「命令和别名」第一次打开也先出第一屏",
+          "textEn": "In Settings, the sidebar selection follows your click right away and rapid clicks only load the last page; the Shortcuts and Clipboard pages show their first screen sooner and fill in the rest right after; switching back to either no longer rebuilds it and keeps your scroll position, and Explorer Menu, reminder details and the Launcher’s Commands & Aliases also show their first screen sooner"
+        },
+        {
+          "type": "perf",
+          "scope": "设置",
+          "scopeEn": "Settings",
+          "text": "设置窗去掉了演示：页名下面那块会动的预览、平滑滚动等几页的小舞台都删了，切页、滚动更顺；选样式的小图照旧在，声音类照旧能试听",
+          "textEn": "Settings no longer plays demos: the animated preview under each page title and the little stages on pages like Smooth Scrolling are gone, so switching pages and scrolling are smoother. Style choices still show small pictures, and sounds can still be previewed"
+        },
+        {
+          "type": "fix",
+          "scope": "快捷键",
+          "scopeEn": "Shortcuts",
+          "text": "没添加的插件不再占着它的默认快捷键，别处能录同一个组合（比如没添加便签时的 Alt+N）",
+          "textEn": "Plugins you haven’t added no longer hold on to their default shortcuts, so you can use the same keys elsewhere (such as Alt+N when Notes isn’t added)"
+        },
+        {
+          "type": "fix",
+          "scope": "读屏",
+          "scopeEn": "Accessibility",
+          "text": "只开着讲述人时，启动器、剪贴板里按方向键换选中也会念出来了",
+          "textEn": "With only Narrator on, moving through the Launcher or the clipboard with the arrow keys now reads out the selected item"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "长截图在稀疏的表格、重复的消息这类内容上更少对不上：原来的比对接不上时，再按每一行的明暗分布找一遍重叠，只在两帧真有重叠时才接上；边滚边拼时预览也跟得上",
+          "textEn": "Scrolling Capture loses its place less often on sparse tables and repeated messages: when the usual matching can’t line up two frames, it compares each row’s light-and-dark pattern to find the overlap, and only joins frames that really overlap; the preview also keeps up while stitching"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "长截图滚太快接不上时，往回滚到任何一段已经拼过的地方就能接着拼，不用正好回到最后那一屏；先往上再往下滚，两头都接得上；触控板滚到底弹一下不再留出空白；拼到最长时停下来等你选，不再自己拷贝",
+          "textEn": "If scrolling too fast makes Scrolling Capture lose its place, scroll back to any part already captured and it picks up from there; one capture can now grow both up and down; the bounce at the end of a page no longer leaves a blank strip; and at the maximum length it stops and waits for you to choose instead of copying on its own"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "长截图拍到一半锁屏或者弹出管理员权限确认，不再把拼好的整张丢掉，回来接着拍；页面里很矮的滚动区自动滚到底也停得下来；选区很窄时按 S 不再让快捷键失灵",
+          "textEn": "Locking the PC or an administrator prompt in the middle of a scrolling capture no longer throws away what’s been captured, and it continues when you’re back; auto-scrolling a very short scroll area stops at the end; and starting a scrolling capture on a very narrow selection no longer disables shortcuts"
+        },
+        {
+          "type": "fix",
+          "scope": "设置",
+          "scopeEn": "Settings",
+          "text": "连不上服务器时说得更准：没联网、连接中途断了、证书过期、证书不受信任分开说；填地址和密码的表单重新排过，密码不再限 256 个字",
+          "textEn": "Connection problems are explained more precisely: offline, dropped midway, an expired certificate, or an untrusted one; the server form has a new layout, and passwords can be longer than 256 characters"
+        },
+        {
+          "type": "fix",
+          "scope": "录制",
+          "scopeEn": "Recording",
+          "text": "密码框里打的字不再出现在「显示按键」里，在哪个 App 里打的都一样",
+          "textEn": "Anything you type in a password field, in any app, no longer appears in Show Keys"
+        },
+        {
+          "type": "fix",
+          "scope": "录制",
+          "scopeEn": "Recording",
+          "text": "录着时改分辨率、旋转屏幕或拔掉那块屏幕，会停下来存好已经录的（原来控制条照样走，后面的都没录上）；录好的文件没能存进文件夹时会照实说，先留着，下次打开 Kitty Tools 时再存一次",
+          "textEn": "Changing the resolution, rotating or unplugging the display while recording now stops and saves what you have so far (the controls used to keep running while nothing more was recorded). If a recording can’t be saved to your folder, you’re told so, and it is kept and saved the next time you open Kitty Tools"
+        },
+        {
+          "type": "fix",
+          "scope": "录制",
+          "scopeEn": "Recording",
+          "text": "录屏、录音暂停着的时候锁屏或睡眠不再结束录制，回来接着录；倒数的时候锁屏、睡眠或拔掉那块屏幕就取消，不会对着锁屏界面开录",
+          "textEn": "Locking the PC or letting it sleep while a recording is paused no longer ends it; carry on when you’re back. During the countdown, locking, sleeping or unplugging that display cancels it instead of recording the lock screen"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "晾衣绳改成鼠标停在屏幕最上沿的左半边就滑下来，划过去、点窗口的关闭按钮不再误触；设置 › 截图 能换成右半边、整条或只用快捷键，停多久也能改",
+          "textEn": "Clothesline now slides down when you rest the pointer on the left half of the very top of the screen, and no longer drops down when you sweep past or click a window’s Close button. In Settings › Screenshot you can switch to the right half, the whole edge, or shortcut only, and change how long to wait"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "晾衣绳上的录屏右键「转成 GIF」「压缩」「修剪…」，做好的那份也挂到绳子上（原来只进了截图历史，绳子上看不到）",
+          "textEn": "Converting a screen recording on the Clothesline with Convert to GIF, Compress or Trim… now hangs the result on the Clothesline too (it used to go only to Screenshot History)"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图、录屏拍得到 Kitty Tools 自己的提示和顶部胶囊（跟着 设置 › 通用「截图、录屏时藏起来」走）",
+          "textEn": "Screenshots and screen recordings now capture Kitty Tools’ own notifications and the top capsule (they follow Hide in Screenshots and Recordings under Settings › General)"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "框好以后的尺寸固定贴着选区左边：上面放不下就放到下面，再放不下才进选区，不再跑到选区右边中间、挨着拉手",
+          "textEn": "After you select an area, the size stays along the selection’s left edge: below it when there’s no room above and inside only when neither fits, instead of jumping to the middle of the right edge next to the handle"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "钉图上的放大、缩小能连着点，不抖也不消失，连着缩放不再慢慢往一边漂；调淡以后真的透出底下的窗口，剪贴板里的图钉在屏幕正中",
+          "textEn": "Zoom in and out on a pinned screenshot can be clicked repeatedly without the buttons shaking or disappearing, and repeated zooming no longer drifts to one side; lowering its opacity now really shows the windows underneath, and images from the clipboard are pinned in the middle of the screen"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "框好选区以后按 C 不再取色并结束截图、丢掉画好的标注",
+          "textEn": "Pressing C after selecting an area no longer picks a color, ends the screenshot and discards your annotations"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "角落的录屏、录音卡片悬停时按 Ctrl+C 拷的是那个文件，不再是封面图",
+          "textEn": "Pressing Ctrl+C over a recording in the corner now copies the file itself, not its cover image"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "截图存不进文件夹时改放进剪贴板并说明原因；另存为点了取消，这张图也还在截图历史里（原来都丢了）",
+          "textEn": "If a screenshot can’t be saved to the folder, it’s copied to the clipboard instead and you’re told why; canceling Save As… keeps the screenshot in Screenshot History (both used to lose it)"
+        },
+        {
+          "type": "fix",
+          "scope": "截图",
+          "scopeEn": "Screenshot",
+          "text": "「另存为」先收起截图画面再问存到哪，存盘窗口开在截图的那块屏幕上（原来浮在压暗的画面上，接着几块屏时可能开到别的屏）",
+          "textEn": "Save As… now closes the screenshot overlay before asking where to save, and the dialog opens on the screen you captured (it used to float over the dimmed screen, sometimes on another display)"
+        },
+        {
+          "type": "fix",
+          "scope": "提醒",
+          "scopeEn": "Reminders",
+          "text": "「每隔一阵」的提醒不再被悄悄从头数：锁屏、合盖不到 5 分钟，开一小会儿会，更新后重新打开，都接着原来的数；开会时到点的，开完补一次",
+          "textEn": "Interval reminders no longer quietly restart their count. Locking the PC or closing the lid for under 5 minutes, a short call, and reopening after an update all keep the count going. Reminders that come due during a call go off once it ends"
+        },
+        {
+          "type": "fix",
+          "scope": "提醒",
+          "scopeEn": "Reminders",
+          "text": "挂在屏幕顶上的提醒挪到缩放不同的另一块屏时不再错位，整颗按钮都点得到",
+          "textEn": "A reminder at the top of the screen no longer lands in the wrong place when it moves to a display with a different scale, and its whole buttons can be clicked"
+        },
+        {
+          "type": "fix",
+          "scope": "顶部胶囊",
+          "scopeEn": "Top Capsule",
+          "text": "在系统设置里关掉「动画效果」后，顶部胶囊马上不再弹跳",
+          "textEn": "Turning off Animation effects in Windows Settings now stops the top capsule from bouncing right away"
+        },
+        {
+          "type": "fix",
+          "scope": "便签",
+          "scopeEn": "Notes",
+          "text": "快速记一条：一大段不换行的字，面板也会跟着长高；打字时鼠标在另一块屏上，面板不再跳过去；图片存不了时说明原因",
+          "textEn": "Quick Note: the panel now grows for long paragraphs, stays put while you type even if the pointer is on another display, and tells you why when an image can’t be saved"
+        },
+        {
+          "type": "fix",
+          "scope": "平滑滚动",
+          "scopeEn": "Smooth Scrolling",
+          "text": "支持罗技 MX Master 这类高分辨率滚轮：自由滚动时也会平滑，反向等设置照常生效",
+          "textEn": "Smooth Scrolling now works with high-resolution wheels such as Logitech MX Master, including free-spin scrolling; reverse and other settings apply as usual"
+        },
+        {
+          "type": "fix",
+          "scope": "平滑滚动",
+          "scopeEn": "Smooth Scrolling",
+          "text": "「在这些程序里停用」按指针下面的程序算，不再看前台：前台是游戏或远程桌面时，后面别的窗口照常平滑；这台电脑正被远程桌面连着时只反向不平滑；滑动的帧率跟着屏幕的刷新率",
+          "textEn": "Turn Off in These Apps now follows the app under the pointer instead of the one in front, so other windows behind a game or remote desktop still scroll smoothly; while someone is connected to this PC over Remote Desktop, the wheel is reversed but not smoothed; and the glide follows the screen’s refresh rate"
+        },
+        {
+          "type": "fix",
+          "scope": "平滑滚动",
+          "scopeEn": "Smooth Scrolling",
+          "text": "不再抢在别的鼠标工具前面，它们给滚轮设的动作照常生效",
+          "textEn": "Smooth Scrolling no longer gets ahead of other mouse tools, so the actions they assign to the wheel keep working"
+        },
+        {
+          "type": "fix",
+          "scope": "剪贴板",
+          "scopeEn": "Clipboard",
+          "text": "在面板里编辑过的多行文字、新建的多行片段，粘到别的程序里断行不对",
+          "textEn": "Multi-line text edited in the panel, and new multi-line snippets, lost their line breaks when pasted into other apps"
+        },
+        {
+          "type": "fix",
+          "scope": "剪贴板",
+          "scopeEn": "Clipboard",
+          "text": "Ctrl+K 菜单开着时，按 Delete 不再删掉后面的条目、按空格不再弹出放大预览；搜索框里有字时，Ctrl+Z 也能撤回刚删的那条",
+          "textEn": "With the Ctrl+K menu open, Delete no longer removes the item behind it and Space no longer opens the preview. Ctrl+Z now brings back what you just deleted even when there’s text in the search field"
+        },
+        {
+          "type": "fix",
+          "scope": "剪贴板",
+          "scopeEn": "Clipboard",
+          "text": "几条片段一起粘贴、复制时，占位符会展开、要填的空只问一遍；依次粘贴的几段文字各占一行，不再连在一起",
+          "textEn": "Pasting or copying several snippets at once now fills in their placeholders, asking for each blank only once; when items are pasted one after another, each text gets its own line"
+        },
+        {
+          "type": "fix",
+          "scope": "翻译",
+          "scopeEn": "Translate",
+          "text": "截图翻译盖回原图：英文多行段翻成中文不再比原文大一号、段与段忽大忽小，字号按图里实际的字高还原",
+          "textEn": "Screenshot translation On the Image: multi-line English paragraphs translated into Chinese no longer come out a size too large or vary from paragraph to paragraph; the size now follows the actual text height in the image"
+        },
+        {
+          "type": "fix",
+          "scope": "启动器",
+          "scopeEn": "Launcher",
+          "text": "在内置命令上按 Ctrl+K 或右键，第一行前面不再是一串乱字；脚本列出来的网址和文件写明是「打开」，Ctrl+Enter 能复制网址、在资源管理器中显示文件",
+          "textEn": "Pressing Ctrl+K or right-clicking a built-in command in the Launcher no longer shows garbled text before the first action; links and files listed by scripts are now labeled “Open”, and Ctrl+Enter copies the link or shows the file in File Explorer"
+        },
+        {
+          "type": "fix",
+          "scope": "翻译",
+          "scopeEn": "Translate",
+          "text": "翻译浮窗拖矮以后打开历史，最后几条不再落在窗口外面",
+          "textEn": "Opening history after making the translation panel shorter no longer pushes the last rows outside the window"
+        },
+        {
+          "type": "fix",
+          "scope": "托盘",
+          "scopeEn": "Tray",
+          "text": "主界面里一格都没有时，左键点图标弹出菜单，不再打开一块空面板",
+          "textEn": "When Home has nothing on it, left-clicking the icon shows the menu instead of an empty panel"
+        },
+        {
+          "type": "fix",
+          "scope": "面板",
+          "scopeEn": "Panels",
+          "text": "另存为截图、导出便签、往便签里插入图片、资源管理器右键选文件夹时弹出的窗口不再被固定着的面板盖住",
+          "textEn": "Windows for saving a screenshot, exporting a note, inserting an image into a note, or choosing a folder from the File Explorer menu no longer hide behind a pinned panel"
+        },
+        {
+          "type": "fix",
+          "scope": "托盘",
+          "scopeEn": "Tray",
+          "text": "从托盘菜单点「粘贴下一条」，或者打开剪贴板、片段、启动器再粘贴，内容会粘进原来在用的程序，不再没有反应",
+          "textEn": "Choosing Paste Next from the tray menu, or pasting from Clipboard History, Snippets or the launcher opened from it, now pastes into the app you were using instead of doing nothing"
+        },
+        {
+          "type": "fix",
+          "scope": "主界面",
+          "scopeEn": "Home",
+          "text": "主界面开着时按别的功能的快捷键，会先收起主界面：能粘贴、能翻译选中的字，截图里也不再带着它",
+          "textEn": "Pressing another feature’s shortcut while Home is open now closes Home first, so pasting and translating the selection work and Home no longer shows up in screenshots"
+        },
+        {
+          "type": "fix",
+          "scope": "主界面",
+          "scopeEn": "Home",
+          "text": "开着拼音时在主界面直接打字，第一个字母也进输入法",
+          "textEn": "Typing in Home with a Chinese input method on now sends the first letter to the input method too"
+        },
+        {
+          "type": "fix",
+          "scope": "托盘",
+          "scopeEn": "Tray",
+          "text": "改过主显示器的缩放之后，托盘图标照常更新，退出后也不会留在通知区",
+          "textEn": "The tray icon keeps updating after you change your main display’s scale, and no longer lingers after you quit"
+        },
+        {
+          "type": "fix",
+          "scope": "设置",
+          "scopeEn": "Settings",
+          "text": "设置里点了「恢复默认」再点「撤销」，不会再盖掉之后又改的那几项",
+          "textEn": "Undoing Restore Default in Settings no longer overwrites changes you made after restoring"
+        },
+        {
+          "type": "fix",
+          "scope": "设置",
+          "scopeEn": "Settings",
+          "text": "「登录时自动打开」照系统里实际的样子显示；你在 Windows 设置的「启动」里把它关掉时，下面会说一声，点一下就到那一页",
+          "textEn": "Open at Login now reflects what Windows actually has; if you turned Kitty Tools off under Startup in Windows Settings, a line says so and takes you there"
+        },
+        {
+          "type": "fix",
+          "scope": "设置",
+          "scopeEn": "Settings",
+          "text": "设置开着时别的电脑同步来了新的程序名单，接着添加、移除不会再丢；添加程序时一次能选几个",
+          "textEn": "With Settings open, adding or removing apps right after an app list syncs from another computer is no longer lost; you can also pick several apps at once"
+        },
+        {
+          "type": "fix",
+          "scope": "更新",
+          "scopeEn": "Updates",
+          "text": "检查更新时一个下载站还停在旧版本，不再直接说已是最新：先回的那个站之后再等另一个站一会儿，取版本号大的",
+          "textEn": "Checking for updates no longer reports You’re up to date when one download site still lists an older version: after the first site answers, it waits briefly for the other and uses the newer version"
+        },
+        {
+          "type": "fix",
+          "scope": "更新",
+          "scopeEn": "Updates",
+          "text": "录屏、录音时点更新不再把正在录的停掉，录完再更新",
+          "textEn": "Updating no longer cuts off a recording in progress: finish recording first, then update"
+        },
+        {
+          "type": "fix",
+          "scope": "更新",
+          "scopeEn": "Updates",
+          "text": "更新下载卡住时会换另一个站；没更新成、没查成会写明是断网、磁盘满还是别的，能重试的带「重试」，关于页也留着原因",
+          "textEn": "Stalled update downloads now switch to the other site, and when an update or a check fails you’re told why (no connection, a full disk, or something else), with Retry where it helps; the About page keeps the reason"
+        }
+      ]
+    },
+    {
       "version": "0.6.0",
       "date": "2026-12-20",
       "summary": "剪贴板能置顶条目、换成屏幕底部一排卡片，还能排成粘贴队列、加了「转换」，启动器能算时区和日期、搜得到设置里的每一行，截图历史能搜图里的字，录屏能录成 GIF、在程序里修剪，录音能选麦克风。设置窗整个换成和 Mac 版一样的侧栏和分组表单，带实时预览和演示，便签、提醒、状态屏和 Mac 版一样成了插件；剪贴板面板、启动器、翻译浮窗、截图工具、录制条和托盘菜单的样子也照 Mac 版对齐了一遍。晾衣绳重做，资源管理器右键每项能选放哪，别的程序能把提示推到屏幕上，保持唤醒能跟着程序开关，有新版本时先写一句改了什么；提示默认显示在屏幕顶部。",
