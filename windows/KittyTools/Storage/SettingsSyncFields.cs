@@ -209,6 +209,7 @@ internal static class SettingsSyncFields
             (s, v) => s.ClotheslineRevealDelay = v?.Real ?? Defaults.ClotheslineRevealDelay);
         Flag("ScreenshotCursor", s => s.ScreenshotCursor, (s, v) => s.ScreenshotCursor = v);
         Flag("CaptureHideDesktopIcons", s => s.CaptureHideDesktopIcons, (s, v) => s.CaptureHideDesktopIcons = v);
+        Text("ShotUploadFormat", s => s.ShotUploadFormat, (s, v) => s.ShotUploadFormat = v ?? "url");
 
         // 录制
         Number("RecordFps", s => s.RecordFps, (s, v) => s.RecordFps = v);

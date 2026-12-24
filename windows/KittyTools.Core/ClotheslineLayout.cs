@@ -21,6 +21,8 @@ public enum ShelfCommand
     Copy,
     Save,
     Share,
+    /// <summary>上传并拷贝链接（PLAN-v51，mac ShelfCard.Command.upload）：没配好时照样在，点了打开设置。</summary>
+    Upload,
     Pin,
     Reveal,
     History,
@@ -386,10 +388,10 @@ public static class ClotheslineLayout
         => mouseX >= monitor.Left && mouseX < monitor.Right && mouseY >= monitor.Top && mouseY <= cardsBottom + 4;
 
     /// <summary>
-    /// 右键菜单（mac ClotheslineModel.menu，一组一节、节间分隔线）：截图「改标注 / 拷贝 / 存储 / 共享… / 钉图 /（存过的）在资源管理器中显示 /
+    /// 右键菜单（mac ClotheslineModel.menu，一组一节、节间分隔线）：截图「改标注 / 拷贝 / 存储 / 共享… / 上传并拷贝链接 / 钉图 /（存过的）在资源管理器中显示 /
     /// 在历史里看 ｜（挂着两张以上截图时）全部存储 ｜ 固定或取消固定 / 取下 ｜ 从历史里删掉」；录制的没有图，只有「拷贝 / 共享… /（录屏）转成 GIF、
     /// 压缩（压缩出来的那段不再压）/ 打开 /（录屏）修剪… / 在资源管理器中显示 / 在历史里看」（mac 的转文字 Windows 没有；修剪 PLAN-v43 起有，位置同 mac）。
-    /// 截图这个功能关着时绳子整个没了，这里仍按开关给钉图（同 mac）。
+    /// 截图这个功能关着时绳子整个没了，这里仍按开关给上传、钉图（同 mac）。
     /// </summary>
     public static List<List<ShelfCommand>> Menu(
         ShotKind kind, bool saved, bool screenshotOn, int shotsPegged, bool kept = false, bool compressed = false)
@@ -420,7 +422,7 @@ public static class ClotheslineLayout
         var shot = new List<ShelfCommand> { ShelfCommand.Edit, ShelfCommand.Copy, ShelfCommand.Save, ShelfCommand.Share };
         if (screenshotOn)
         {
-            shot.Add(ShelfCommand.Pin);
+            shot.AddRange(new[] { ShelfCommand.Upload, ShelfCommand.Pin });
         }
 
         if (saved)
@@ -447,6 +449,7 @@ public static class ClotheslineLayout
         ShelfCommand.Copy => T("拷贝"),
         ShelfCommand.Save => T("存储"),
         ShelfCommand.Share => T("共享…"),
+        ShelfCommand.Upload => T("上传并拷贝链接"),
         // 显式键：英文是「Pin」（同 mac shot.command.pin；「钉图」这个字在 mac 表里是页名 Pinned Screenshots）
         ShelfCommand.Pin => L10n.Id("shot.command.pin", "钉图"),
         ShelfCommand.Reveal => T("在资源管理器中显示"),

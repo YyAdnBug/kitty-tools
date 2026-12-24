@@ -262,6 +262,24 @@ internal static partial class NoteDeck
         }
     }
 
+    /// <summary>长截图开始：压在选区上的那叠整个藏起来（药丸、一直展开的标签列、固定打开着的便签），不然会印进长图；拍完 StepBack。</summary>
+    public static void StepAside(PixelBounds rect)
+    {
+        foreach (var bay in Bays)
+        {
+            bay.SetAside(bay.ProbeWindows().Any(part => CoveringWindows.Covers(part.Window, rect)));
+        }
+    }
+
+    /// <summary>长截图拍完：让开的那叠照原来的样子露回来。</summary>
+    public static void StepBack()
+    {
+        foreach (var bay in Bays)
+        {
+            bay.SetAside(false);
+        }
+    }
+
     /// <summary>现在能不能扇出：没在截图框选 / 长截图 / 录屏倒数 / 状态屏。</summary>
     internal static bool CanFan()
         => !ScreenshotSession.IsActive && !ScrollingCapture.Active && !RecordingCountdown.Active && !StatusScreenHost.Active;
@@ -439,6 +457,9 @@ internal sealed partial class NoteDeckBay
     private string? _hovered;
     private string? _previewId;
     private bool _covered;
+
+    /// <summary>长截图时让开着（NoteDeck.StepAside）。</summary>
+    private bool _aside;
     private bool _suspending;
     private bool _takesKey = true;
     private bool _buttonWasDown;
@@ -450,7 +471,7 @@ internal sealed partial class NoteDeckBay
     /// <summary>自检（NotesUiProbe）：扇着、开着时不看鼠标（真的鼠标不在那叠上，不然 150 ms 就收回），也不因为失去前台收起。</summary>
     internal static bool ProbeHold { get; set; }
 
-    /// <summary>自检：这一叠现在开着的几扇窗（药丸、标签列、预览卡、打开的便签）。</summary>
+    /// <summary>这一叠建着的几扇窗（药丸、标签列、预览卡、打开的便签）：自检用，长截图时看压没压着选区也用。</summary>
     internal IEnumerable<(string Name, Microsoft.UI.Xaml.Window Window)> ProbeWindows()
     {
         if (_pill is not null)
@@ -699,6 +720,31 @@ internal sealed partial class NoteDeckBay
         Render();
     }
 
+    /// <summary>长截图时让开 / 露回来：状态不动（开着的便签还算开着），只是都不露着。</summary>
+    public void SetAside(bool aside)
+    {
+        if (_aside == aside)
+        {
+            return;
+        }
+
+        _aside = aside;
+        if (_state.Phase == NoteDeckPhase.Open && _sheet is { } sheet)
+        {
+            if (aside)
+            {
+                sheet.AppWindow.Hide();
+            }
+            else
+            {
+                sheet.AppWindow.Show(activateWindow: false);
+            }
+        }
+
+        UpdatePill();
+        Render();
+    }
+
     /// <summary>被叫停：扇着的当场收起（不放收回的动画；刚收回、标签还在往回滑的也当场收走：截图的冻结帧里不留半截，同 mac）。</summary>
     public void Suspend(NoteDeck.Suspension kind)
     {
@@ -816,15 +862,15 @@ internal sealed partial class NoteDeckBay
         }
     }
 
-    private void UpdatePill() => _pill?.SetShown(_state.Phase == NoteDeckPhase.Rest && !_covered);
+    private void UpdatePill() => _pill?.SetShown(_state.Phase == NoteDeckPhase.Rest && !_covered && !_aside);
 
     /// <summary>重画标签列（扇着、开着时露出来）、摆预览卡。标签列那扇窗比标签宽 ColumnRoom（朝屏幕里面，装探出和斜着的角，R108）。</summary>
     private void Render()
     {
-        if (_state.Phase == NoteDeckPhase.Rest || _covered)
+        if (_state.Phase == NoteDeckPhase.Rest || _covered || _aside)
         {
-            // 被全屏盖住、被叫停：当场收走；平常收回带动画（Conceal 自己认正在收的）
-            _column?.Conceal(animated: !_covered && !_suspending);
+            // 被全屏盖住、长截图时让开、被叫停：当场收走；平常收回带动画（Conceal 自己认正在收的）
+            _column?.Conceal(animated: !_covered && !_aside && !_suspending);
             _preview?.Hide();
             return;
         }

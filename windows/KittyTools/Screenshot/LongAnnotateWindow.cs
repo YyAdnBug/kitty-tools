@@ -111,6 +111,7 @@ internal sealed partial class LongAnnotateWindow
         _height = height;
         _scale = scale <= 0 ? 1 : scale;
         _historyId = historyId;
+        _uploads = !fromHistory;
         _png = png;
         _source = new FrozenScreen { Index = 0, Bounds = new PixelBounds(0, 0, width, height), Scale = _scale, Bgra = bgra };
         _document.Load(annotations);
@@ -972,6 +973,7 @@ internal sealed partial class LongAnnotateWindow
         var png = await ComposeAsync();
         if (png is not null && await ScreenshotOutput.CopyPngAsync(png, Area.Width, Area.Height, scale: _scale))
         {
+            AutoUpload(png);
             WriteBack(png, null);
             Close();
             return;
@@ -979,6 +981,17 @@ internal sealed partial class LongAnnotateWindow
 
         SetBusy(false);
         NoticeHost.Show(T("没能拷贝"), T("再试一次，或者先存储"), NoticeTone.Warning);
+    }
+
+    /// <summary>截完自动上传（PLAN-v51）：刚拼好的长截图在这里出图也算；从截图历史打开改的不传（mac !fromHistory）。</summary>
+    private readonly bool _uploads;
+
+    private void AutoUpload(byte[] png)
+    {
+        if (_uploads)
+        {
+            ShotUploader.Auto(png, _scale);
+        }
     }
 
     /// <summary>「完成」（PLAN-v29 S8）：标注存回截图历史那一条，不拷贝、不存文件、不出角落卡，关掉窗口。</summary>
@@ -1084,6 +1097,7 @@ internal sealed partial class LongAnnotateWindow
                     : await ScreenshotOutput.SavePngAsAsync(_window.AppWindow, png, _scale);
         if (png is not null && path is not null)
         {
+            AutoUpload(png);
             WriteBack(png, path);
             Close();
             return;

@@ -809,7 +809,7 @@ internal static partial class UiSnapshotProbe
             "E7E6 E7E8 E7F4 E7FB E80A E80F E81C E823 E840 E890 E894 E895 E8A5 E8A7 E8AB E8AD E8B7 E8BD E8C1 E8C6 E8C8 E8CB E8CE E8D2 E8D3 E8D7 " +
             "E8E4 E8EF E8FD E921 E924 E92E E943 E946 E962 E968 E97E E993 E995 E9D5 EA39 EA3A EB9F EC54 EC8F EDA2 EF3C F0E2 F463 F714 " +
             // 启动器 Ctrl+K 和色块（PLAN-v49）
-            "E700 E751 E7AC E7FD E8D9 E94E EA86 EC32 ECE4 EA0C";
+            "E700 E751 E7AC E7FD E8D9 E94E EA86 EC32 ECE4 EA0C E898 E753";
         var grid = new VariableSizedWrapGrid
         {
             Orientation = Orientation.Horizontal,
@@ -1370,6 +1370,8 @@ internal static partial class UiSnapshotProbe
                 settings.CloseDialogsForProbe();
                 await Task.Delay(400);
             }
+
+            await RenderUploadAsync(settings, dark, directory);
 
             // PLAN-v19：设置 › 通用「同步」没开（两个按钮）、「连接服务器…」对话框（空的、http 橙字、测试连接成 / 不成、问合不合在一起）、
             // 连上之后的状态行（正常、还有几个没拿下来 / 没传上去、请求太多）。要 KITTY_SNAPSHOT_DAV=「地址|用户名|密码」指着本机的测试服务器，

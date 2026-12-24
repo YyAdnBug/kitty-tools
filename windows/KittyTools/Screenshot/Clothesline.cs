@@ -1723,6 +1723,9 @@ internal static partial class Clothesline
             case ShelfCommand.Share:
                 _ = ShareAsync(item, card);
                 break;
+            case ShelfCommand.Upload:
+                _ = ShotHistoryWindow.UploadAsync(item);
+                break;
             case ShelfCommand.Pin:
                 ShotHistoryWindow.Pin(item);
                 break;

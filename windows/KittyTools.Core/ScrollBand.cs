@@ -43,7 +43,7 @@ public sealed class ScrollBand
     /// <summary>同上，横向（像素列，按 ColumnBin 一段对齐）；只在 TracksColumns 时统计。</summary>
     public PixelRun MovingColumns { get; private set; }
 
-    /// <summary>这一帧真滚过了（拼上了、长了行）：把和上一次拼上的那帧比变过的行 / 列记进去。</summary>
+    /// <summary>这一帧真滚过了（接上了）：把和上一次拼上的那帧比变过的行 / 列记进去。</summary>
     public void NoteMoved(ScrollFrame previous, ScrollFrame next)
     {
         if (previous.Width != next.Width || previous.Height != next.Height || next.Height != _movedRows.Length || next.Width != _width)

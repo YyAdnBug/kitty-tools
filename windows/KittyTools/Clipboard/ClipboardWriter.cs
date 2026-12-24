@@ -162,6 +162,13 @@ internal static class ClipboardWriter
     /// <summary>剪贴板里那张图还欠着的 CF_DIBV5（后台正在转）：有程序来要时等它转完交出去；剪贴板被清掉（谁清的都算）就扔掉。</summary>
     private static Task<byte[]?>? _pendingDib;
     private static bool _listening;
+    private static uint _rendered;
+
+    /// <summary>
+    /// 剪贴板序号，去掉交上面那份欠着的 DIB 时自己加的那几下（有程序来要图，剪贴板里还是那张图）。截图上传拿它看传完时剪贴板换没换过
+    /// （ShotUploader）：刚拷的截图一开着剪贴板历史（Win+V）马上就有人来要 DIB，按原来的序号比会当成「被别处动过」。
+    /// </summary>
+    public static uint ContentSequence => PInvoke.GetClipboardSequenceNumber() - _rendered;
 
     /// <summary>
     /// 截图的拷贝（ScreenshotOutput.CopyPngAsync）：PNG 当场写进剪贴板，CF_DIBV5 用延迟渲染（SetClipboardData(格式, NULL)）——
@@ -244,7 +251,9 @@ internal static class ClipboardWriter
         {
             if (pending.GetAwaiter().GetResult() is { Length: > 0 } dib)
             {
+                var before = PInvoke.GetClipboardSequenceNumber();
                 SetBytes(ClipboardFormats.CF_DIBV5, dib);
+                _rendered += PInvoke.GetClipboardSequenceNumber() - before;
             }
         }
         catch (Exception ex)

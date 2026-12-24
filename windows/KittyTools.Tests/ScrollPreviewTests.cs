@@ -1,4 +1,4 @@
-// PLAN-v9 S11：长截图预览取哪一段、滚轮往回看、位置指示条、面板摆哪边、条带取样；R106：平滑取样、纸带 / 接缝 / 渐隐、高度数字滚动。
+// PLAN-v9 S11：长截图预览取哪一段、滚轮往回看、位置指示条、面板摆哪边、条带取样；R106：平滑取样、纸带 / 接缝 / 渐隐。
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -56,12 +56,24 @@ public sealed class ScrollPreviewTests
     [TestMethod]
     public void PanelGoesRightThenLeftThenInside()
     {
-        // 工作区 0..1920 × 0..1040，面板 300 × 500，间隔 16。
-        Assert.AreEqual((1016, 100), ScrollPreview.PanelOrigin(400, 100, 1000, 0, 0, 1920, 1040, 300, 500, 16));
-        Assert.AreEqual((584, 100), ScrollPreview.PanelOrigin(900, 100, 1700, 0, 0, 1920, 1040, 300, 500, 16));
-        Assert.AreEqual((1604, 0), ScrollPreview.PanelOrigin(0, 0, 1920, 0, 0, 1920, 1040, 300, 500, 16));
-        // 选区贴着下边：面板往上挪，不出工作区。
-        Assert.AreEqual((1016, 540), ScrollPreview.PanelOrigin(400, 900, 1000, 0, 0, 1920, 1040, 300, 500, 16));
+        // 工作区 0..1920 × 0..1040，面板宽 300，间隔 16：和选区一样高、上边对齐。
+        static (int, int, int) At(int left, int top, int right, int bottom, double scale = 1)
+            => ScrollPreview.PanelBounds(left, top, right, bottom, 0, 0, 1920, 1040, 300, 16, scale);
+
+        Assert.AreEqual((1016, 100, 600), At(400, 100, 1000, 700));
+        Assert.AreEqual((584, 100, 600), At(900, 100, 1700, 700));
+        // 右边只差离工作区的那 16 也算放不下。
+        Assert.AreEqual((1604, 100, 600), At(1000, 100, 1588, 700));
+        Assert.AreEqual((673, 100, 600), At(989, 100, 1589, 700));
+        // 两边都放不下：放进选区右上角，高 320，离选区的边 16。
+        Assert.AreEqual((1604, 16, 320), At(0, 0, 1920, 1040));
+        Assert.AreEqual((1484, 66, 320), At(100, 50, 1800, 1000));
+        // 矮选区至少 260 高；贴着下边时往上挪，四边离工作区 16。
+        Assert.AreEqual((1016, 764, 260), At(400, 900, 1000, 1000));
+        Assert.AreEqual((1016, 16, 1008), At(400, 0, 1000, 1040));
+        // 260 / 320 是 DIP，按那块屏的缩放算。
+        Assert.AreEqual((1016, 500, 390), At(400, 500, 1000, 600, 1.5));
+        Assert.AreEqual((1604, 16, 480), At(0, 0, 1920, 1040, 1.5));
     }
 
     [TestMethod]
@@ -189,31 +201,6 @@ public sealed class ScrollPreviewTests
         Assert.AreEqual(18, ScrollPreview.FadeHeight(300), 1e-9);
         Assert.AreEqual(12, ScrollPreview.FadeHeight(40), 1e-9);
         Assert.AreEqual(0, ScrollPreview.FadeHeight(0), 1e-9);
-    }
-
-    [TestMethod]
-    public void PlacesAlignDigitsByPlaceValue()
-    {
-        // 只有变了的那几位滚。
-        var places = ScrollPreview.Places(1234, 1250);
-        CollectionAssert.AreEqual(
-            new[] { new DigitPlace('1', '1'), new DigitPlace('2', '2'), new DigitPlace('3', '5'), new DigitPlace('4', '0') },
-            places);
-        CollectionAssert.AreEqual(new[] { false, false, true, true }, places.Select(place => place.Changed).ToArray());
-        // 位数变多：新长出来的高位原来没有；个位对个位。
-        CollectionAssert.AreEqual(
-            new[] { new DigitPlace(null, '1'), new DigitPlace('9', '0'), new DigitPlace('9', '0'), new DigitPlace('9', '0') },
-            ScrollPreview.Places(999, 1000));
-        // 位数变少：没了的高位现在没有。
-        CollectionAssert.AreEqual(
-            new[] { new DigitPlace('1', null), new DigitPlace('2', '9'), new DigitPlace('0', '5') },
-            ScrollPreview.Places(120, 95));
-        // 不分组。
-        Assert.AreEqual(5, ScrollPreview.Places(0, 12000).Length);
-
-        Assert.AreEqual(1, ScrollPreview.RollDirection(600, 950));
-        Assert.AreEqual(-1, ScrollPreview.RollDirection(950, 600));
-        Assert.AreEqual(0, ScrollPreview.RollDirection(950, 950));
     }
 
     private static int Opaque(int rgb) => unchecked((int)0xFF000000) | rgb;

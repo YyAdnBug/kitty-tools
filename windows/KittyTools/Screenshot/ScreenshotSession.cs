@@ -746,6 +746,8 @@ internal sealed partial class ScreenshotSession
         if (copied is not null && png is not null)
         {
             ShotFeedback.Copied(png, origin, copied);
+            // 截完自动上传（PLAN-v51，同 mac output）：拷成了才传。它拿这一刻的剪贴板号判断后来有没有被别处写过
+            ShotUploader.Auto(png, screen.Scale);
         }
     }
 
@@ -802,6 +804,8 @@ internal sealed partial class ScreenshotSession
         {
             ShotHistory.Instance?.MarkSaved(id, path);
         }
+
+        ShotUploader.Auto(png, scale);
     }
 
     /// <summary>截取上次区域（第三版 §7）：不再弹遮罩，直接裁出来复制 + 飞入。</summary>
@@ -888,6 +892,7 @@ internal sealed partial class ScreenshotSession
                 if (await ScreenshotOutput.CopyQuietlyAsync(png, global.Width, global.Height, scale: screen.Scale) is { } copied)
                 {
                     ShotFeedback.Copied(png, global, copied);
+                    ShotUploader.Auto(png, screen.Scale);
                 }
             }
         }
@@ -917,6 +922,7 @@ internal sealed partial class ScreenshotSession
                 if (await ScreenshotOutput.CopyQuietlyAsync(png, global.Width, global.Height, scale: scale) is { } copied)
                 {
                     ShotFeedback.Copied(png, global, copied);
+                    ShotUploader.Auto(png, scale);
                 }
             }
         }
@@ -969,11 +975,7 @@ internal sealed partial class ScreenshotSession
             up ? ScrollDirection.Up : ScrollDirection.Down,
             autoScroll,
             (frame, output) => _ = CompleteScrollingAsync(frame, global, output),
-            () =>
-            {
-                NoticeHost.Show(T("已取消长截图"), string.Empty, NoticeTone.Normal);
-                Finish();
-            },
+            Finish,
             note);
         return null;
     }
@@ -1056,6 +1058,7 @@ internal sealed partial class ScreenshotSession
         if (copied is not null && png is not null)
         {
             ShotFeedback.Copied(png, global, copied);
+            ShotUploader.Auto(png, screen?.Scale ?? 1);
         }
     }
 

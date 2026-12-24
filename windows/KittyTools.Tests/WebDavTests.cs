@@ -3,6 +3,8 @@
 // 401 带 Digest 挑战时换 Digest 的 client、断网、跳转。
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
+using System.Security.Authentication;
 using System.Text;
 using KittyTools.Core.Sync;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -215,6 +217,33 @@ public sealed class WebDavTests
         var other = new WebDav(FakeDav.Account(password: "another"), transport);
         Assert.IsNotNull(other.ListAsync(Array.Empty<string>()).GetAwaiter().GetResult());
         Assert.AreEqual(2, made);
+    }
+
+    /// <summary>
+    /// 连不上的原因照 mac 分开说：连接中途断了、证书过期、证书不受信任、加密没建成（PLAN-v51 复查第 5 条）。
+    /// 证书哪里不对 .NET 只写在内层异常的文字里；裁掉异常文字的包里剩下资源名和参数。
+    /// </summary>
+    [TestMethod]
+    public void OfflineReasons()
+    {
+        const string expired = "服务器的证书过期了或者还没生效（也可能是这台电脑的时间不对）";
+        const string untrusted = "服务器的证书不受信任（自己签的证书要先装进「受信任的根证书颁发机构」）";
+        static string Reason(HttpRequestError error, Exception? inner = null) => WebDav.Reason(new HttpRequestException(error, "x", inner));
+        static string Refused(string text) => Reason(HttpRequestError.SecureConnectionError, new AuthenticationException(text));
+
+        Assert.AreEqual("找不到这个服务器", Reason(HttpRequestError.NameResolutionError, new SocketException((int)SocketError.HostNotFound)));
+        Assert.AreEqual("服务器没开或者端口不对", Reason(HttpRequestError.ConnectionError, new SocketException((int)SocketError.ConnectionRefused)));
+        Assert.AreEqual("连接中途断了", Reason(HttpRequestError.ResponseEnded));
+        Assert.AreEqual(
+            "连接中途断了", Reason(HttpRequestError.Unknown, new IOException("x", new SocketException((int)SocketError.ConnectionReset))));
+        Assert.AreEqual(expired, Refused("The remote certificate is invalid because of errors in the certificate chain: NotTimeValid"));
+        Assert.AreEqual(expired, Refused("net_ssl_io_cert_chain_validation, NotTimeValid"));
+        Assert.AreEqual(untrusted, Refused("The remote certificate is invalid because of errors in the certificate chain: UntrustedRoot"));
+        Assert.AreEqual(untrusted, Refused("The remote certificate is invalid according to the validation procedure: RemoteCertificateNameMismatch"));
+        Assert.AreEqual(untrusted, Refused("net_ssl_io_cert_chain_validation, PartialChain"));
+        Assert.AreEqual("加密连接没建成", Refused("Authentication failed, see inner exception."));
+        Assert.AreEqual("加密连接没建成", Reason(HttpRequestError.SecureConnectionError, new IOException("eof")));
+        Assert.AreEqual("网络出错", Reason(HttpRequestError.Unknown));
     }
 
     [TestMethod]

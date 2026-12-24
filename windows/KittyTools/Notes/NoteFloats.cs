@@ -169,6 +169,16 @@ internal static partial class NoteFloats
 
     public static void Touch(string id) => _order = NoteFloatSet.Touched(_order, id);
 
+    /// <summary>长截图开始（mac NoteFloat.suspend(covering:)）：压在选区上的先藏起来，拍完由 CoveringWindows 放回，这中间收回、关掉的不放。
+    /// 没存的字前一步 NoteDeck.Suspend 刚落过盘。</summary>
+    public static void StepAside(PixelBounds rect)
+    {
+        foreach (var window in Windows.Values.ToList())
+        {
+            CoveringWindows.StepAside(window, rect, () => Windows.ContainsValue(window));
+        }
+    }
+
     /// <summary>便签功能关了 / 退出：全部收起（固定着的位置留着，下次回来）。</summary>
     public static void CloseAll()
     {

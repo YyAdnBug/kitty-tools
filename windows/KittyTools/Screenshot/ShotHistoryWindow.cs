@@ -1293,7 +1293,7 @@ internal sealed partial class ShotHistoryWindow : Window
             return recording;
         }
 
-        return new()
+        var actions = new List<(string Glyph, string Title, string? Key, Action Run, bool Enabled, bool Danger)>
         {
             (Glyphs.Edit, T("改标注"), "Enter", () => Open(item), true, false),
             (Glyphs.Copy, T("拷贝"), "Ctrl+C", () => _ = CopyAsync(item), true, false),
@@ -1305,6 +1305,15 @@ internal sealed partial class ShotHistoryWindow : Window
             reveal,
             delete,
         };
+        if (Features.IsOn(Feature.Screenshot))
+        {
+            // 上传并拷贝链接（PLAN-v51）：在「共享…」下面，同 mac
+            actions.Insert(
+                actions.FindIndex(action => action.Glyph == Glyphs.Share) + 1,
+                (Glyphs.Upload, T("上传并拷贝链接"), null, () => _ = UploadAsync(item), true, false));
+        }
+
+        return actions;
     }
 
     /// <summary>有没有文件可以在资源管理器里选中（录制的那个文件、存过的那份；mac hasFile 只看有没有记着，不在了点了再说）。</summary>
@@ -1447,6 +1456,18 @@ internal sealed partial class ShotHistoryWindow : Window
         await ScreenshotOutput.CopyPngAsync(
             png, item.PixelWidth, item.PixelHeight, source: T("截图历史"), existingFile: file, scale: item.Scale,
             preview: ScreenshotOutput.NoticeImage(ShotHistory.ThumbnailPath(item.Id)));
+    }
+
+    /// <summary>上传并拷贝链接（PLAN-v51，截图历史、晾衣绳）：传的是成品（没画标注时就是原图）。</summary>
+    internal static async Task UploadAsync(ShotItem item)
+    {
+        if (await Task.Run(() => ShotHistory.ReadOutput(item.Id)) is not { } png)
+        {
+            NoticeHost.Show(T("原图不在了"), T("历史里的图被删掉了，这一条只剩记录"), NoticeTone.Warning);
+            return;
+        }
+
+        await ShotUploader.RunAsync(png, item.Scale);
     }
 
     internal static void CopyFile(ShotItem item)

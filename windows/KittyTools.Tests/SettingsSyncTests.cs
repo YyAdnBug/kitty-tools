@@ -37,6 +37,7 @@ public sealed class SettingsSyncTests
         "notesDeckSense", "notesDeckAlwaysFanned", "notesDeckHidesPill", "notesDeckPreview", "notesDeckOpensOnHover",
         "notesDeckOverFullScreen", "notesDeckNoteSize", "finderMenuGrouped", "finderCompressSkip",
         "translateSourceLang", "translateTargetLang",
+        "shotUploadFormat", // mac 0.12.0 Prefs.defaults（PLAN-v51）
         "screenshotSavesJPEG", "screenshotSavesOneX", // mac 0.10.5 Prefs.defaults（PLAN-v29 S5）
         "screenshotPicksText", "clotheslineReveal", "clotheslineRevealDelay", // mac 0.12.0 Prefs.defaults（PLAN-v50）
         "islandNoticeLength", "islandHidesInFullScreen", "islandHidesFromCapture", // mac Prefs.defaults，0.10.5 起在 通用「提示」（PLAN-v29 G1）
@@ -74,6 +75,8 @@ public sealed class SettingsSyncTests
     /// <summary>mac SettingsSync.localKeys（留在本机）：对照表里不该有。</summary>
     private static readonly string[] MacLocalKeys =
     {
+        // PLAN-v51：截图上传传到哪、两套配置、截完自动上传（mac 没注册默认值，不导出、不同步）
+        "shotUploadService", "shotUploadS3", "shotUploadWebDAV", "shotUploadAuto",
         "launchpadColumns", "launchpadRows", "launchpadPinchGesture", "launchpadPinchSense", "launchpadCorner",
         "feature.launchpad", "screenRecordMicrophone", "audioRecordSource", "screenRecordShowsKeys", "feature.dockPreview",
         "feature.finderMenu", "notesDeckDisplay", "statusItemVisible", "clipboardHideOnUnfocus", "floatingPinned",
@@ -93,7 +96,7 @@ public sealed class SettingsSyncTests
     public void MapCoversRealMacKeysOnly()
     {
         var ids = SettingsSyncMap.Shared.Select(key => key.Id).ToList();
-        Assert.AreEqual(143, ids.Count, "PLAN-v21 §1 A、B 组（含 8 个功能开关；R107 起多了 emojiPackDownloads；PLAN-v26 多了 translateSpeechSpeed、clipboardImageRows、clipboardSnippetExpand、截图的六项；PLAN-v29 多了 translateCopyTwice、feature.snippets、screenshotSavesJPEG、screenshotSavesOneX、提示的三项 island…；PLAN-v31 多了 smoothScrollStrength、smoothScrollSpeed、bluetoothSnoozeLidOnly、bluetoothSnoozeReopen；PLAN-v34 多了 islandNowPlaying、islandMediaColor；PLAN-v35 多了 updateEarlyAccess；PLAN-v32 多了 appShortcutsHold、appShortcutsDelay；PLAN-v33 多了访达右键的七个 finderMenu…、finderCompressSkip、finderTrashAfterExtract；PLAN-v39 多了 clipboardStyle；PLAN-v43 多了 screenRecordGIF；PLAN-v45 多了 finderMenuCopyTo、finderMenuTranslateText、finderMenuPin、十个 finderMenuTop…、finderMenuIcons；块 7 复查多了 remindersDuringFocus、remindersDuringCalls、islandHoverExpands、islandHoverDelay；PLAN-v44 块 6 设置窗没加没减；2026-12-20 多了 captureFreezesPointerScreen；PLAN-v48 多了 clipboardListTabs；PLAN-v50 多了 screenshotPicksText、clotheslineReveal、clotheslineRevealDelay；PLAN-v52 多了 screenRecordCameraSize）；PLAN-v57 多了 islandShelf");
+        Assert.AreEqual(144, ids.Count, "PLAN-v21 §1 A、B 组（含 8 个功能开关；R107 起多了 emojiPackDownloads；PLAN-v26 多了 translateSpeechSpeed、clipboardImageRows、clipboardSnippetExpand、截图的六项；PLAN-v29 多了 translateCopyTwice、feature.snippets、screenshotSavesJPEG、screenshotSavesOneX、提示的三项 island…；PLAN-v31 多了 smoothScrollStrength、smoothScrollSpeed、bluetoothSnoozeLidOnly、bluetoothSnoozeReopen；PLAN-v34 多了 islandNowPlaying、islandMediaColor；PLAN-v35 多了 updateEarlyAccess；PLAN-v32 多了 appShortcutsHold、appShortcutsDelay；PLAN-v33 多了访达右键的七个 finderMenu…、finderCompressSkip、finderTrashAfterExtract；PLAN-v39 多了 clipboardStyle；PLAN-v43 多了 screenRecordGIF；PLAN-v45 多了 finderMenuCopyTo、finderMenuTranslateText、finderMenuPin、十个 finderMenuTop…、finderMenuIcons；块 7 复查多了 remindersDuringFocus、remindersDuringCalls、islandHoverExpands、islandHoverDelay；PLAN-v44 块 6 设置窗没加没减；2026-12-20 多了 captureFreezesPointerScreen；PLAN-v48 多了 clipboardListTabs；PLAN-v50 多了 screenshotPicksText、clotheslineReveal、clotheslineRevealDelay；PLAN-v52 多了 screenRecordCameraSize）；PLAN-v57 多了 islandShelf；PLAN-v51 多了 shotUploadFormat");
         Assert.AreEqual(26, SettingsSyncMap.WindowsOnly.Count, "C 组（快捷键另算；PLAN-v27 多了 NoticePosition；PLAN-v29 多了主界面的四个（原来五个：HomeIconStyle 块 7 复查 A21 同 mac d59f21eb 去掉了，PLAN-v44 块 6 也删了那一行）；PLAN-v30 多了 ClipboardSnippetExcluded；PLAN-v31 多了 SmoothScrollExcludedApps；PLAN-v34 多了 CapsuleRecording、CapsuleReminder；PLAN-v32 多了 AppShortcutsHoldKey、feature.appShortcuts；PLAN-v44 块 6 没加没减）");
         CollectionAssert.AllItemsAreUnique(ids);
         CollectionAssert.AllItemsAreUnique(SettingsSyncMap.Shared.Select(key => key.Field).ToList());

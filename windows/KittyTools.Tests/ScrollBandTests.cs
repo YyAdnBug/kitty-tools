@@ -84,13 +84,9 @@ public sealed class ScrollBandTests
             animated[i] = unchecked((int)0xFF000000);
         }
 
-        var frame = new ScrollFrame(Width, Height, animated);
         var canvas = new ScrollCanvas(first);
-        var before = canvas.Height;
-        var appended = canvas.Append(frame, ScrollDirection.Down);
-        Assert.AreEqual(
-            ScrollStep.Unchanged, ScrollPacer.Classify(first.Hashes, frame.Hashes, appended, canvas.Height - before),
-            "原地变的 10 行不算滚过");
+        Assert.IsFalse(canvas.Append(new ScrollFrame(Width, Height, animated)));
+        Assert.AreEqual(ScrollStep.Unchanged, canvas.Step, "原地变的 10 行不算滚过");
         var measured = new ScrollBand(Width, Height);
         Assert.IsTrue(measured.MovingRows.IsEmpty, "没滚过，量不出");
         // 真滚了才量出来，量出来的是那块小滚动区。
