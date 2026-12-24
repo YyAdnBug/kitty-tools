@@ -312,19 +312,38 @@ public static class HotKeyRules
             : title;
 
     /// <summary>
-    /// 界面上写的组合：同 <see cref="Format"/>，方向键写成 ← ↑ → ↓（照 mac）。只管显示：存、比、导出、同步都用 Format，读得回来的也只有它。
+    /// 界面上写的组合：同 <see cref="Format"/>，方向键写成 ← ↑ → ↓（照 mac），小键盘、媒体键写名字（Format 里是「VK6B」这样）。
+    /// 小键盘的加号写全角：键帽是按「+」拆开画的。只管显示：存、比、导出、同步都用 Format，读得回来的也只有它。
     /// </summary>
     public static string Display(uint virtualKey, HotKeyModifiers modifiers)
     {
         var text = Format(virtualKey, modifiers);
-        var arrow = virtualKey switch
+        var name = virtualKey switch
         {
             VkLeft => "←",
             VkUp => "↑",
             VkRight => "→",
             VkDown => "↓",
+            >= 0x60 and <= 0x69 => $"Num {virtualKey - 0x60}",
+            0x6A => "Num *",
+            0x6B => "Num ＋",
+            0x6D => "Num -",
+            0x6E => "Num .",
+            0x6F => "Num /",
+            0x13 => "Pause",
+            0x5D => "Menu",
+            0xA6 => "Browser Back",
+            0xA7 => "Browser Forward",
+            0xA8 => "Browser Refresh",
+            0xAD => "Volume Mute",
+            0xAE => "Volume Down",
+            0xAF => "Volume Up",
+            0xB0 => "Next Track",
+            0xB1 => "Previous Track",
+            0xB2 => "Stop",
+            0xB3 => "Play/Pause",
             _ => null,
         };
-        return arrow is null ? text : text[..^KeyName(virtualKey).Length] + arrow;
+        return name is null ? text : text[..^KeyName(virtualKey).Length] + name;
     }
 }

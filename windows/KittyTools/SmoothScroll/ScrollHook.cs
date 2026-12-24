@@ -41,9 +41,9 @@ internal static unsafe partial class ScrollHook
         GameCheck,
     }
 
-    /// <summary>Front：那一格落在前台窗口上（全屏游戏只管前台那一扇）；Held：按着 Alt / Win 拨的。</summary>
+    /// <summary>Front：那一格落在前台窗口上（全屏游戏只管前台那一扇）；Held：按着 Alt / Win 拨的；Shift：按着 Shift 拨的（左右滚）。</summary>
     private readonly record struct Command(
-        CommandKind Kind, bool Horizontal = false, double Amount = 0, int X = 0, int Y = 0, uint Time = 0, bool Front = false, bool Held = false);
+        CommandKind Kind, bool Horizontal = false, double Amount = 0, int X = 0, int Y = 0, uint Time = 0, bool Front = false, bool Held = false, bool Shift = false);
 
     private const uint WmMouseWheel = 0x020A;
     private const uint WmMouseHWheel = 0x020E;
@@ -74,6 +74,7 @@ internal static unsafe partial class ScrollHook
     private static long _lastTick;
     private static long _lastGameQuery;
     private static long _lastTap;
+    private static bool _shift;
 
     /// <summary>添加着、钩子装上了、正在听。</summary>
     public static bool IsRunning => _running;
@@ -213,7 +214,7 @@ internal static unsafe partial class ScrollHook
 
         Post(new Command(
             decision.Action == WheelAction.Flip ? CommandKind.Flip : CommandKind.Smooth, horizontal, decision.Amount, info->X, info->Y, info->Time,
-            under.IsFront, wheel.Alt || wheel.Win));
+            under.IsFront, wheel.Alt || wheel.Win, wheel.Shift));
         return true;
     }
 
@@ -325,6 +326,13 @@ internal static unsafe partial class ScrollHook
                         Keyboard.TapUnassigned();
                     }
 
+                    if (command.Shift != _shift)
+                    {
+                        // 方向换了（按下、松开了 Shift）：上一段剩下的不和这一格加在一起
+                        _motion = default;
+                        _shift = command.Shift;
+                    }
+
                     _frameSeconds = FrameSecondsAt(command.X, command.Y);
                     var wasIdle = _motion.IsIdle;
                     _motion.Add(command.Horizontal ? command.Amount : 0, command.Horizontal ? 0 : command.Amount, TargetAt(command.X, command.Y));
@@ -377,9 +385,9 @@ internal static unsafe partial class ScrollHook
 
     private static void Tick()
     {
-        if (Down(0x11 /* VK_CONTROL */))
+        if (Down(0x11 /* VK_CONTROL */) || Down(0x10 /* VK_SHIFT */) != _shift)
         {
-            // 滑到一半按下 Ctrl：剩下那截不接着发（发出去就成缩放了）
+            // 滑到一半按下 Ctrl：剩下那截不接着发（发出去就成缩放了）；按下、松开 Shift 同样停（上下、左右是程序看此刻的 Shift 定的，会往另一边窜）
             _motion = default;
             return;
         }

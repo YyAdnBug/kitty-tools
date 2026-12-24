@@ -113,6 +113,17 @@ public sealed class HotKeyRulesTests
         Assert.AreEqual("PageUp", HotKeyRules.KeyName(0x21));
     }
 
+    /// <summary>给人看的写法：方向键是箭头，小键盘、媒体键有名字；名字里没有「+」（键帽按它拆）。</summary>
+    [TestMethod]
+    public void DisplayNamesKeys()
+    {
+        Assert.AreEqual("Alt+←", HotKeyRules.Display(HotKeyRules.VkLeft, HotKeyModifiers.Alt));
+        Assert.AreEqual("Num 7", HotKeyRules.Display(0x67, HotKeyModifiers.None));
+        Assert.AreEqual("Ctrl+Num ＋", HotKeyRules.Display(0x6B, HotKeyModifiers.Control));
+        Assert.AreEqual("Play/Pause", HotKeyRules.Display(0xB3, HotKeyModifiers.None));
+        Assert.AreEqual("Ctrl+C", HotKeyRules.Display('C', HotKeyModifiers.Control));
+    }
+
     /// <summary>写出来的都读得回来；以前没名字、存成「VK24」的也照样认。</summary>
     [TestMethod]
     public void NamedKeysRoundTrip()

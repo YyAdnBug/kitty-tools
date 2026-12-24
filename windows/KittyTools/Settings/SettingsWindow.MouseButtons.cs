@@ -353,7 +353,7 @@ internal sealed partial class SettingsWindow
     {
         var button = MouseButton.Parse(action[MouseKeysPrefix.Length..]) ?? PlainMiddle;
         return (button.Display, MouseButtonsHost.Bindings[button] is { Kind: MouseTargetKind.Keys, Key: > 0 } keys
-            ? HotKeyRules.Format(keys.Key, keys.Modifiers)
+            ? HotKeyRules.Display(keys.Key, keys.Modifiers)
             : "未设置");
     }
 
@@ -367,7 +367,7 @@ internal sealed partial class SettingsWindow
         }
         else if (action == MouseAdd)
         {
-            SetMouseMessage(T("这一下是键盘按键 {0}：鼠标的驱动把这颗键改成了键盘组合，到上面对应的动作那一行直接录它", HotKeyRules.Format(key, modifiers)));
+            SetMouseMessage(T("这一下是键盘按键 {0}：鼠标的驱动把这颗键改成了键盘组合，到上面对应的动作那一行直接录它", HotKeyRules.Display(key, modifiers)));
         }
         else
         {
