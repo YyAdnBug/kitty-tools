@@ -31,7 +31,7 @@ extension SnapshotProbeTests {
     let page = try prefs([
       Feature.menuBarTidy.prefsKey: true,
       Prefs.menuBarTidyNewApps: MenuBarSections.NewApps.ask.rawValue,
-      Prefs.menuBarTidyGrid: true, Prefs.menuBarTidyPanelPlace: "pointer",
+      Prefs.menuBarTidyGrid: true,
     ])
     let tidy = MenuBarTidy(defaults: page)
     tidy.apps = [
@@ -47,6 +47,8 @@ extension SnapshotProbeTests {
     ]
     tidy.sections = ["io.clash.verge": .hidden, "com.example.weather": .hidden]
     for dark in [false, true] {
+      // 深色那张关掉小箭头：「面板位置」的说明换成最长的那一句
+      page.set(!dark, forKey: Prefs.menuBarTidyChevron)
       try snapshot(
         MenuBarTidyTab(tidy: tidy, trusted: true).settingsDefaults(page),
         size: NSSize(width: 640, height: 1100), dark: dark,

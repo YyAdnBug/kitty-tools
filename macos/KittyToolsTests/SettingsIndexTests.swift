@@ -219,7 +219,7 @@ struct SettingsIndexTests {
     let suite = TestDefaults.name("kitty-test")
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { TestDefaults.remove(suite) }
-    #expect(SettingsItem.retired.count == 26)
+    #expect(SettingsItem.retired.count == 25)
     for item in SettingsItem.retired {
       let key = try #require(item.info.keys.first, "\(item) 没登记偏好键")
       #expect(!item.isListed(defaults), "\(item)")
@@ -235,8 +235,12 @@ struct SettingsIndexTests {
     #expect(Prefs.defaults[Prefs.islandCalendarColors] as? Bool == true)
   }
 
-  /// 2026-12-24 用户：点空白处打开的面板「不能固定屏幕上方」。改过的人才列「面板位置」那一行，他们搜得到它的几种叫法
-  @Test func panelPlaceWords() {
+  /// 2026-12-24 用户：点空白处打开的面板「不能固定屏幕上方」，「放回给所有人看」：没改过的人也列「面板位置」，几种叫法都搜得到
+  @Test func panelPlaceWords() throws {
+    let suite = TestDefaults.name("kitty-test")
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { TestDefaults.remove(suite) }
+    #expect(SettingsItem.menuBarTidyPanelPlace.isListed(defaults))
     for query in ["固定", "屏幕上方", "点空白处", "快捷键打开的面板"] {
       #expect(SettingsItem.menuBarTidyPanelPlace.rank(query) != nil, "搜「\(query)」对不上")
     }
