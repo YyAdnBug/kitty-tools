@@ -3,6 +3,7 @@
 2026-12-23。PLAN-v47 §2 的 shot 一块：mac 0.12.0 更新日志第 12、19、20、45、46、49、85、90（截图历史那一处）、96 条，0.11.0 补进去的第 25、26、40、41 条，
 MAC-DIFF 里遮罩的三条旧账，再把遮罩、工具栏、钉图、角落缩略图、晾衣绳、截图历史、长图标注窗口对着 mac `f50c5fbe` 整个过一遍。
 
+**2026-12-25 在 Windows 上编过、单测全过、核过一遍**，改了什么、哪些没测在 `REVIEW.md`「PLAN-v47」的核验结果；下面是当时写的：
 **状态：在 Mac 上写的，一行没编译、没跑单测、没上机。** 分支 `claude/win-v47-shot`（从 `claude/win-v47` 的 `d20f762e` 切），交接 R265–R272，手测 3590–3649。
 规格 `reference/mac-0.12/b-screenshot.md`（B1–B11，先写的规格后写的代码）。
 `REVIEW.md`、`HANDTEST.md`、`MAC-DIFF.md`、`STATUS.md`、`AGENTS.md`、`changelog.json`、`Directory.Build.props` 没碰。

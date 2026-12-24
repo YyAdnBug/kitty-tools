@@ -4,6 +4,7 @@
 第 57 条（「每隔一阵」的提醒不再被悄悄从头数）、第 60 条（减弱动态效果时符号不弹）；全部便签窗口空着时的猫、快速记一条打字时的高度；
 最后把提示、胶囊、便签各扇窗、全屏提醒对着 mac 又过了一遍（字号六档、分段的强调色、便签墙卡片上的缩略图）。
 
+**2026-12-25 在 Windows 上编过、单测全过、核过一遍**，改了什么、哪些没测在 `REVIEW.md`「PLAN-v47」的核验结果；下面是当时写的：
 **状态：在 Mac 上写的，一行没编译、没跑单测、没上机（这台 Mac 没有 .NET）。** 分支 `claude/win-v47-island`（从 `claude/win-v47` 的 `d20f762e` 切），交接 R321–R328，手测 4010–4069。
 规格 `reference/mac-0.12/g-island-notes.md`（G1–G27，先写的规格后写的代码）。
 `REVIEW.md`、`HANDTEST.md`、`MAC-DIFF.md`、`STATUS.md`、`AGENTS.md`、`changelog.json`、`Directory.Build.props` 没碰，要改的写在 §3–§6。

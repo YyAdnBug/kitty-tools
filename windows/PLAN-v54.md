@@ -7,6 +7,7 @@
 参照从 `f50c5fbe` 换成 `9405a9fe`。更新日志第 91、93、94、95 四条因此都不做，下面写「mac 撤回了，跟着撤」的就是这些；代码从 0.6.0（`8595ac5f`）拿回来，不重写，再把和撤回无关的改动放回去。
 规格 `reference/mac-0.12/e-calm-ui.md` 没动，里面 E1、E2、E7、E8、E10、E15 和 E3、E5、E9、E11 的一部分不作数了，以这份为准。
 
+**2026-12-25 在 Windows 上编过、单测全过、核过一遍**，改了什么、哪些没测在 `REVIEW.md`「PLAN-v47」的核验结果；下面是当时写的：
 **状态：在 Mac 上写的，一行没编译、没跑单测、没上机。** 分支 `claude/win-v47-calm`（从 `claude/win-v47` 的 `d20f762e` 切），交接 R297–R304，手测 3830–3889。
 第一轮到 `5e7c56b2`；照独立复查（共享笔记 `v47-review-calm.md`）改的一轮到 `3d5702e4`，逐条在 §8；撤回是后面的 `6253a9d8` `618f0ed9` `57b838f6` `b030a33f`。
 `REVIEW.md`、`HANDTEST.md`、`MAC-DIFF.md`、`STATUS.md`、`AGENTS.md`、`changelog.json`、`Directory.Build.props` 没碰。
