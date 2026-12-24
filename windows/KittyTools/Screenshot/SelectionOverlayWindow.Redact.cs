@@ -40,6 +40,7 @@ internal sealed partial class SelectionOverlayWindow
         }
 
         var crop = _screen.Crop(rect);
+        var (patch, original) = (_translatedPatch, _showingOriginal);
         // 找的时候、打好了都只播报；没找到、识字失败才在顶上说一句（mac autoRedact）
         Announce(T("正在找要打码的内容"));
         string reason;
@@ -52,8 +53,8 @@ internal sealed partial class SelectionOverlayWindow
                 await Task.Delay(50);
             }
 
-            // 选区挪了、截图收起了：位置对不上，这次作废
-            if (_session.SelectionScreen != _screen || _session.Selection != selection)
+            // 选区挪了、截图收起了，或者这一会儿图上换了内容（盖上译文、换回原文）：位置对不上，这次作废
+            if (_session.SelectionScreen != _screen || _session.Selection != selection || _translatedPatch != patch || _showingOriginal != original)
             {
                 return;
             }

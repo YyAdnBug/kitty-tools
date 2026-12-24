@@ -54,8 +54,8 @@ internal sealed class ShotItem
     /// <summary>当初在屏幕上框的那一块（物理像素，全局坐标），钉回原位用；录制的没有。</summary>
     public PixelBounds? Frame { get; set; }
 
-    /// <summary>原图 + 缩略图占多少字节（算总量上限用）。</summary>
-    public long Bytes { get; init; }
+    /// <summary>原图 + 成品 + 缩略图占多少字节（算总量上限用；改了标注跟着变）。</summary>
+    public long Bytes { get; set; }
 
     /// <summary>图里认出来的字（PLAN-v42 R216）：null = 还没识（录制的那几条一直是 null），"" = 识过、图里没字。</summary>
     public string? Text { get; set; }
@@ -118,6 +118,9 @@ internal sealed class ShotHistory
 
     /// <summary>每条原图换过几次（打码、裁剪写了新原图）：识字途中换了的，这次的结果不要。</summary>
     private readonly Dictionary<string, int> _versions = new();
+
+    /// <summary>每条还没写完的回写（WritesDone）；写完的留着，只是一个完成了的 Task。只在 UI 线程上碰。</summary>
+    private readonly Dictionary<string, Task> _writes = new();
 
     /// <summary>这次运行里识不成的（文件不在了、解不开、没装识字组件），不再试（下次启动再试一回，同 mac textFailed）。</summary>
     private readonly HashSet<string> _textFailed = new();
@@ -359,16 +362,16 @@ internal sealed class ShotHistory
     }
 
     /// <summary>
-    /// 改标注回写同一条：标注和成品换新的。<paramref name="maskedOriginalPng"/>：这次又画了马赛克时，打过码的新原图
-    /// （第四轮体检 E6；标注里已经不带马赛克）。先把它写好，成功了再换标注和成品——中途失败或退出，库里的旧标注照旧、
-    /// 原图最多多一层码，不会露出明文。
+    /// 改标注回写同一条（UI 线程）：标注和成品换新的。<paramref name="maskedOriginal"/>：这次又画了马赛克时，打过码的新原图
+    /// （第四轮体检 E6；标注里已经不带马赛克；还在编也先交过来，要读这一条的好等它，见 WritesDone）。先把它写好，成功了再换标注和
+    /// 成品——中途失败或退出，库里的旧标注照旧、原图最多多一层码，不会露出明文。没写成的说一声。
     /// </summary>
     /// <param name="croppedSize">
-    /// 标注里裁剪过（PLAN-v11 F11）：maskedOriginalPng 是裁过的原图，这里是它的宽高，记录跟着改；当初框的那一块不对了，清掉
+    /// 标注里裁剪过（PLAN-v11 F11）：maskedOriginal 是裁过的原图，这里是它的宽高，记录跟着改；当初框的那一块不对了，清掉
     /// （mac updateCropped：再钉就钉在正中，不会被拉回原来那么宽）。没裁时 null。
     /// </param>
     public void UpdateAnnotations(
-        string id, IReadOnlyList<ShotAnnotationData> annotations, byte[] composedPng, byte[]? maskedOriginalPng = null,
+        string id, IReadOnlyList<ShotAnnotationData> annotations, byte[] composedPng, Task<byte[]?>? maskedOriginal = null,
         (int Width, int Height)? croppedSize = null)
     {
         if (Find(id) is null)
@@ -376,54 +379,53 @@ internal sealed class ShotHistory
             return;
         }
 
-        if (maskedOriginalPng is null)
+        var write = RewriteAsync(WritesDone(id), id, annotations, composedPng, maskedOriginal, croppedSize);
+        if (!write.IsCompleted)
         {
-            Apply();
-            return;
+            _writes[id] = write;
         }
+    }
 
-        _ = Task.Run(async () =>
+    /// <summary>
+    /// 这一条的回写（改了标注之后换成品、打过码的原图）都写完了没有：要读它的图的（拖出去、拷贝、存、钉、识字、再改标注）先等，
+    /// 不然刚打上的码还没落盘，拿走的是打码之前的那张。UI 线程上调；不抛。
+    /// </summary>
+    public Task WritesDone(string id) => _writes.TryGetValue(id, out var write) ? write : Task.CompletedTask;
+
+    private async Task RewriteAsync(
+        Task before, string id, IReadOnlyList<ShotAnnotationData> annotations, byte[] composedPng, Task<byte[]?>? maskedOriginal,
+        (int Width, int Height)? croppedSize)
+    {
+        // 上一次的还没写完就排在它后面：连着点两次「完成」，留下的是后一次的
+        await before;
+        try
         {
-            try
+            if (maskedOriginal is not null)
             {
-                var temp = ImagePath(id) + ".masking";
-                await File.WriteAllBytesAsync(temp, maskedOriginalPng);
-                // 别处正读着原图（拷贝、历史窗口的大预览）时换不过去：隔 100 ms 再试两次（复查 B3；自家的读都带 FILE_SHARE_DELETE）
-                for (var attempt = 0; ; attempt++)
+                var masked = await maskedOriginal;
+                if (masked is not null)
                 {
-                    try
+                    await Task.Run(() => ReplaceAsync(ImagePath(id), masked));
+                }
+
+                if (Find(id) is not null)
+                {
+                    if (masked is null)
                     {
-                        File.Move(temp, ImagePath(id), overwrite: true);
-                        break;
+                        Log.Warn("shots.mask-encode-failed");
+                        ShowWriteFailed();
+                        return;
                     }
-                    catch (IOException) when (attempt < 2)
-                    {
-                        await Task.Delay(100);
-                    }
-                    catch (UnauthorizedAccessException) when (attempt < 2)
-                    {
-                        await Task.Delay(100);
-                    }
+
+                    // 盘上的原图刚换成新的（打了码、裁过）：认出来的字作废、排着照新图重识（mac originalRewritten）
+                    ForgetText(id);
                 }
             }
-            catch (Exception ex)
-            {
-                Log.Error("shots.mask-write-failed", ex);
-                return;
-            }
 
-            // 盘上的原图刚换成新的（打了码、裁过）：认出来的字作废、排着照新图重识（mac originalRewritten）
-            OnUi(() =>
-            {
-                ForgetText(id);
-                Apply();
-            });
-        });
-
-        void Apply()
-        {
             if (Find(id) is not { } item)
             {
+                // 写的这一会儿这一条被删了：刚写的也删掉
+                Erase(id);
                 return;
             }
 
@@ -445,26 +447,122 @@ internal sealed class ShotHistory
                 statement.BindText(3, id);
                 statement.Step();
             }
-            Changed?.Invoke();
-            _ = Task.Run(async () =>
-            {
-                // 只有马赛克时标注是空的，成品照旧留一份：屏幕上「模糊」那档打进原图的是方块（MosaicBurn 的 ponytail）。
-                if (annotations.Count > 0 || maskedOriginalPng is not null)
-                {
-                    await File.WriteAllBytesAsync(ComposedPath(id), composedPng);
-                }
-                else
-                {
-                    TryDelete(ComposedPath(id));
-                }
 
-                if (await ImageCodec.ScaledPngAsync(composedPng, ShotHistoryRules.ThumbnailSide) is { } small)
-                {
-                    await File.WriteAllBytesAsync(ThumbnailPath(id), small);
-                    OnUi(() => ThumbnailChanged?.Invoke(id));
-                }
-            });
+            Changed?.Invoke();
+            // 只有马赛克时标注是空的，成品照旧留一份：屏幕上「模糊」那档打进原图的是方块（MosaicBurn 的 ponytail）。
+            var keeps = annotations.Count > 0 || maskedOriginal is not null;
+            if (!await Task.Run(() => WriteOutputAsync(id, composedPng, keeps)))
+            {
+                ShowWriteFailed();
+            }
+
+            var bytes = await Task.Run(() => BytesOnDisk(id));
+            if (Find(id) is null)
+            {
+                Erase(id);
+                return;
+            }
+
+            item.Bytes = bytes;
+            using (var statement = _database.Connection.Prepare("UPDATE shots SET bytes = $1 WHERE id = $2;"))
+            {
+                statement.BindInt64(1, bytes);
+                statement.BindText(2, id);
+                statement.Step();
+            }
+
+            ThumbnailChanged?.Invoke(id);
         }
+        catch (Exception ex)
+        {
+            // 新原图没换过去的走这里：旧标注、旧成品照旧
+            Log.Error("shots.rewrite-failed", ex);
+            if (Find(id) is not null)
+            {
+                ShowWriteFailed();
+            }
+        }
+
+        static void ShowWriteFailed() => NoticeHost.Show(T("没能存回"), T("文件写不进去"), NoticeTone.Error);
+    }
+
+    /// <summary>换成品和缩略图（没标注了就删掉成品）。成品写不进去时旧的那份也删：宁可拿到没画标注的，不拿上一版的。在线程池上跑。</summary>
+    private static async Task<bool> WriteOutputAsync(string id, byte[] composedPng, bool keeps)
+    {
+        var written = true;
+        try
+        {
+            if (keeps)
+            {
+                await ReplaceAsync(ComposedPath(id), composedPng);
+            }
+            else
+            {
+                TryDelete(ComposedPath(id));
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("shots.output-write-failed", ex);
+            TryDelete(ComposedPath(id));
+            written = false;
+        }
+
+        try
+        {
+            if (await ImageCodec.ScaledPngAsync(composedPng, ShotHistoryRules.ThumbnailSide) is { } small)
+            {
+                await ReplaceAsync(ThumbnailPath(id), small);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"shots.thumbnail-write-failed {ex.GetType().Name}");
+        }
+
+        return written;
+    }
+
+    /// <summary>
+    /// 先写成临时名再换过去。别处正读着（拷贝、历史窗口的大预览）时换不过去：隔 100 ms 再试两次（复查 B3；自家的读都带
+    /// FILE_SHARE_DELETE）。换不成抛出去、临时名不留。
+    /// </summary>
+    private static async Task ReplaceAsync(string path, byte[] data)
+    {
+        var temp = path + ".new";
+        try
+        {
+            await File.WriteAllBytesAsync(temp, data);
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    File.Move(temp, path, overwrite: true);
+                    return;
+                }
+                catch (Exception ex) when (attempt < 2 && ex is IOException or UnauthorizedAccessException)
+                {
+                    await Task.Delay(100);
+                }
+            }
+        }
+        catch
+        {
+            TryDelete(temp);
+            throw;
+        }
+    }
+
+    /// <summary>这一条的几份图一共多大（占用上限按它算）。</summary>
+    private static long BytesOnDisk(string id)
+        => new[] { ImagePath(id), ComposedPath(id), ThumbnailPath(id) }
+            .Select(path => new FileInfo(path)).Where(file => file.Exists).Sum(file => file.Length);
+
+    private static void Erase(string id)
+    {
+        TryDelete(ImagePath(id));
+        TryDelete(ThumbnailPath(id));
+        TryDelete(ComposedPath(id));
     }
 
     public ShotItem? Find(string id) => _items.FirstOrDefault(item => item.Id == id);
@@ -477,7 +575,7 @@ internal sealed class ShotHistory
 
     /// <summary>
     /// 读一个文件的全部字节；读的时候带 FILE_SHARE_DELETE、读完就放手（复查 B3：后台识字、拷贝正读着原图时，打码回写原图的
-    /// File.Move(overwrite) 照样换得过去，不留 .masking）。
+    /// File.Move(overwrite) 照样换得过去，不留临时名）。
     /// </summary>
     private static byte[]? ReadFile(string path)
     {
@@ -520,11 +618,13 @@ internal sealed class ShotHistory
         foreach (var id in doomed)
         {
             Execute("DELETE FROM shots WHERE id = $id;", id);
-            TryDelete(ImagePath(id));
-            TryDelete(ThumbnailPath(id));
-            TryDelete(ComposedPath(id));
+            Erase(id);
             _versions.Remove(id);
             _textFailed.Remove(id);
+            if (WritesDone(id).IsCompleted)
+            {
+                _writes.Remove(id);
+            }
         }
 
         Log.Info($"shots.removed count={doomed.Count}");
@@ -896,9 +996,7 @@ internal sealed class ShotHistory
         catch (Exception ex)
         {
             Log.Warn($"shots.write-failed {ex.GetType().Name}");
-            TryDelete(ImagePath(id));
-            TryDelete(ThumbnailPath(id));
-            TryDelete(ComposedPath(id));
+            Erase(id);
             return null;
         }
     }

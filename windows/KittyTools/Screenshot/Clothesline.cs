@@ -373,6 +373,16 @@ internal static partial class Clothesline
         if (!_shown)
         {
             Present(toss.Display, arriving: null, falls: false);
+            if (!_shown)
+            {
+                // 这会儿不让露面（又按了截图、开着标注窗口、全屏程序在前台）：先算挂着的，下次出来就在绳子上；飞行卡片当场收，
+                // 不收的话没有人再来收它，一直停在屏幕顶上（mac catchCard）
+                Incoming.Remove(id);
+                Tossing.Remove(id);
+                toss.Flight?.Release();
+                Remember();
+                return;
+            }
         }
 
         if (!Cards.TryGetValue(id, out var card) || !Places.TryGetValue(id, out var place))
@@ -1727,7 +1737,7 @@ internal static partial class Clothesline
                 _ = ShotHistoryWindow.UploadAsync(item);
                 break;
             case ShelfCommand.Pin:
-                ShotHistoryWindow.Pin(item);
+                _ = ShotHistoryWindow.PinAsync(item);
                 break;
             case ShelfCommand.Edit:
             case ShelfCommand.Open:
@@ -1786,7 +1796,7 @@ internal static partial class Clothesline
     /// <summary>存储：成品存到截图文件夹（按设置的格式、100% 那些，同截图历史），记进历史。</summary>
     private static async Task SaveAsync(ShotItem item)
     {
-        if (ShotHistoryWindow.Output(item) is not { } png)
+        if (await ShotHistoryWindow.OutputAsync(item) is not { } png)
         {
             return;
         }

@@ -73,6 +73,9 @@ internal sealed partial class ShotToss
     private bool _done;
     private bool _shown;
 
+    /// <summary>拍屏时藏起来了（HideForCapture）。</summary>
+    private bool _hidden;
+
     private ShotToss(CanvasBitmap image, PixelBounds from, double scale, Func<Landing?> target, Action<VectorD> landed, bool glide)
     {
         _glide = glide;
@@ -81,6 +84,34 @@ internal sealed partial class ShotToss
         _scale = scale <= 0 ? 1 : scale;
         _target = target;
         _landed = landed;
+    }
+
+    /// <summary>在飞的（一般就一张）。拍屏的不一定在 UI 线程上，碰它都上锁。</summary>
+    private static readonly List<ShotToss> Flying = new();
+
+    /// <summary>
+    /// 拍屏之前（ScreenCapture，同 ClotheslineLayer.HideForCapture）：正飞着的藏起来、等 DWM 合成完，不然连按两次截图，冻结帧里有一张飞到一半的图。
+    /// 藏了这一趟就不再露出来，照样飞完、交接。
+    /// </summary>
+    public static void HideForCapture()
+    {
+        ShotToss[] showing;
+        lock (Flying)
+        {
+            showing = Flying.Where(toss => toss is { _shown: true, _hidden: false }).ToArray();
+        }
+
+        // 不在锁里藏：从别的线程藏窗口要等 UI 线程，它可能正等着这把锁
+        foreach (var toss in showing)
+        {
+            toss._hidden = true;
+            ShowWindow(toss._hwnd, 0 /* SW_HIDE */);
+        }
+
+        if (showing.Length > 0)
+        {
+            DwmFlush();
+        }
     }
 
     /// <summary>截图自检：飞着的那扇窗口（没在飞是 0）。</summary>
@@ -114,6 +145,11 @@ internal sealed partial class ShotToss
             {
                 image.Dispose();
                 return null;
+            }
+
+            lock (Flying)
+            {
+                Flying.Add(toss);
             }
 
             toss.Frame();
@@ -401,6 +437,11 @@ internal sealed partial class ShotToss
         }
 
         _done = true;
+        lock (Flying)
+        {
+            Flying.Remove(this);
+        }
+
         CompositionTarget.Rendering -= OnRendering;
         if (_hwnd != IntPtr.Zero)
         {
@@ -526,6 +567,9 @@ internal sealed partial class ShotToss
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool ShowWindow(IntPtr hwnd, int command);
+
+    [LibraryImport("dwmapi.dll")]
+    private static partial int DwmFlush();
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

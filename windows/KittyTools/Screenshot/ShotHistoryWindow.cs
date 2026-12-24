@@ -12,7 +12,7 @@
 // Enter 改标注、Delete 删除、Ctrl+F 搜索、Ctrl+1–4 换筛选、方向键挑图（↑↓ 跳一行，一行几张按网格宽度量）；在搜索框里打字时方向键、Ctrl+C / A、
 // Enter、Delete 让给输入框。右边每一行操作后面写着它的键。
 // 拖出去（照 mac 0de6c18b / 605f41c8）：卡和右边的大预览都能拖到别的程序；按住的是选中的之一就拖全部选中的，不然只拖它（不改选中）。
-// 录制的、存过盘的拖那个文件本身，别的拖一份成品 PNG（原图 + 标注，临时文件夹 kitty-shots\history 里，启动时清空）。
+// 录制的拖那个文件本身，别的拖一份成品 PNG（原图 + 标注，临时文件夹 kitty-shots\history 里，启动时清空）。
 // PLAN-v29：网格底下一行「共 N 条 · 保留 N 天」+「清空历史…」（S3，mac a42b9b3e，整个历史、不看搜索筛选，存到文件夹的文件不动）；
 // 单条多一项「共享…」（S4，截图在「另存为…」后、录制在「拷贝」后，给的是拖出去那一份）；存储、另存为、拖出去、拷贝成文件按
 // 设置 › 截图 › 高级存成 JPG / 按 100% 存（S5，缩放用条目记的）。
@@ -1291,7 +1291,7 @@ internal sealed partial class ShotHistoryWindow : Window
             (Glyphs.Save, ScreenshotOutput.SaveTitle, "Ctrl+S", () => _ = SaveAsync(item, saveAs: false), true, false),
             (Glyphs.SaveAs, T("另存为…"), "Ctrl+Shift+S", () => _ = SaveAsync(item, saveAs: true), true, false),
             (Glyphs.Share, T("共享…"), null, () => _ = ShareAsync(item), true, false),
-            (Glyphs.Pin, T("钉到屏幕"), "P", () => Pin(item), true, false),
+            (Glyphs.Pin, T("钉到屏幕"), "P", () => _ = PinAsync(item), true, false),
             (Glyphs.Ocr, T("识字并拷贝"), "Ctrl+O", () => _ = RecognizeAsync(item), true, false),
             reveal,
             delete,
@@ -1422,9 +1422,23 @@ internal sealed partial class ShotHistoryWindow : Window
         }
     }
 
-    internal static byte[]? Output(ShotItem item)
+    /// <summary>
+    /// 成品（画了标注的那张；没画就是原图）。等它回写完再读（刚打上的码还在往盘上写）；在线程池上读：长截图几十 MB（复查 A5）。
+    /// </summary>
+    private static async Task<byte[]?> ReadAsync(ShotItem item)
     {
-        var png = ShotHistory.ReadOutput(item.Id);
+        if (ShotHistory.Instance is { } history)
+        {
+            await history.WritesDone(item.Id);
+        }
+
+        return await Task.Run(() => ShotHistory.ReadOutput(item.Id));
+    }
+
+    /// <summary>成品；没了就说一声、交回 null。</summary>
+    internal static async Task<byte[]?> OutputAsync(ShotItem item)
+    {
+        var png = await ReadAsync(item);
         if (png is null)
         {
             NoticeHost.Show(T("这张图已经不在了"), T("历史里的原图被清掉了"), NoticeTone.Warning);
@@ -1435,14 +1449,13 @@ internal sealed partial class ShotHistoryWindow : Window
 
     internal static async Task CopyAsync(ShotItem item)
     {
-        // 原图在线程池上读（长截图几十 MB，复查 A5：原来在界面线程上同步读）；PNG 当场进剪贴板、DIB 晚点给（ScreenshotOutput.CopyPngAsync）
-        if (await Task.Run(() => ShotHistory.ReadOutput(item.Id)) is not { } png)
+        // PNG 当场进剪贴板、DIB 晚点给（ScreenshotOutput.CopyPngAsync）
+        if (await OutputAsync(item) is not { } png)
         {
-            NoticeHost.Show(T("这张图已经不在了"), T("历史里的原图被清掉了"), NoticeTone.Warning);
             return;
         }
 
-        // 同框选后的拷贝（PLAN-v15）：设置里选了 PNG 文件时拷的是拖出去的那一份（存过的就是存的那个文件），只在那时才做它。
+        // 同框选后的拷贝（PLAN-v15）：设置里选了 PNG 文件时拷的是拖出去的那一份，只在那时才做它。
         var file = SettingsService.Current.ScreenshotCopyAs == "file" ? await DragFileAsync(item) : null;
         await ScreenshotOutput.CopyPngAsync(
             png, item.PixelWidth, item.PixelHeight, source: T("截图历史"), existingFile: file, scale: item.Scale,
@@ -1452,9 +1465,8 @@ internal sealed partial class ShotHistoryWindow : Window
     /// <summary>上传并拷贝链接（PLAN-v51，截图历史、晾衣绳）：传的是成品（没画标注时就是原图）。</summary>
     internal static async Task UploadAsync(ShotItem item)
     {
-        if (await Task.Run(() => ShotHistory.ReadOutput(item.Id)) is not { } png)
+        if (await OutputAsync(item) is not { } png)
         {
-            NoticeHost.Show(T("这张图已经不在了"), T("历史里的原图被清掉了"), NoticeTone.Warning);
             return;
         }
 
@@ -1469,9 +1481,9 @@ internal sealed partial class ShotHistoryWindow : Window
             return;
         }
 
+        // 不标成自己写的：和在资源管理器里拷贝文件一样进剪贴板历史（mac recordFiles）
         if (ClipboardWriter.WriteFiles(new[] { path }))
         {
-            ClipboardService.Instance?.MarkOwnWrite();
             NoticeHost.ShowWithImage(T("已复制{0}", ShotHistoryRules.Title(item.Kind)), Path.GetFileName(path), NoticeTone.Normal,
                 ScreenshotOutput.NoticeImage(ShotHistory.ThumbnailPath(item.Id)));
         }
@@ -1483,7 +1495,7 @@ internal sealed partial class ShotHistoryWindow : Window
 
     private async Task SaveAsync(ShotItem item, bool saveAs)
     {
-        if (Output(item) is not { } png)
+        if (await OutputAsync(item) is not { } png)
         {
             return;
         }
@@ -1543,9 +1555,9 @@ internal sealed partial class ShotHistoryWindow : Window
     }
 
     /// <summary>钉回当初框的那一块；没记位置、那块屏已经不在了的钉在鼠标那块屏正中（PinHost.Restore）。</summary>
-    internal static void Pin(ShotItem item)
+    internal static async Task PinAsync(ShotItem item)
     {
-        if (Output(item) is not { } png)
+        if (await OutputAsync(item) is not { } png)
         {
             return;
         }
@@ -1556,7 +1568,13 @@ internal sealed partial class ShotHistoryWindow : Window
 
     private static async Task RecognizeAsync(ShotItem item)
     {
-        if (ShotHistory.ReadImage(item.Id) is not { } png || await ImageCodec.PngToBgraAsync(png) is not { } image)
+        // 认的是成品：看到什么认什么（同 mac）
+        if (await OutputAsync(item) is not { } png)
+        {
+            return;
+        }
+
+        if (await ImageCodec.PngToBgraAsync(png) is not { } image)
         {
             NoticeHost.Show(T("这张图已经不在了"), T("历史里的原图被清掉了"), NoticeTone.Warning);
             return;
@@ -1807,9 +1825,10 @@ internal sealed partial class ShotHistoryWindow : Window
     // ---- 拖出去、一起拷贝 / 存储 / 显示 / 删除
 
     /// <summary>
-    /// 这一条拖出去 / 一起拷贝 / 共享时给哪个文件（照 mac ShotHistory.dragFile）：录制的就是那个文件；存过盘、文件还在的是存的那个；
-    /// 别的把成品 PNG（原图 + 标注）按设置存成 PNG / JPG、按 100% 缩（PLAN-v29 S5，缩放用条目记的）写一份到临时文件夹
-    /// （history\&lt;编号&gt;\&lt;格式&gt;），写过、又没改过标注的直接用。没有返回 null。
+    /// 这一条拖出去 / 一起拷贝 / 共享时给哪个文件（照 mac ShotHistory.dragFile）：录制的就是那个文件；
+    /// 别的一律把成品 PNG（原图 + 标注）按设置存成 PNG / JPG、按 100% 缩（PLAN-v29 S5，缩放用条目记的）写一份到临时文件夹
+    /// （history\&lt;编号&gt;\&lt;成品的时刻&gt;\&lt;格式&gt;），写过的直接用。存过盘的只借那个文件名、不给那个文件：存完又打了码的话，
+    /// 那个文件里还是没打码的。没有返回 null。
     /// </summary>
     internal static async Task<string?> DragFileAsync(ShotItem item)
     {
@@ -1818,9 +1837,9 @@ internal sealed partial class ShotHistoryWindow : Window
             return ShotHistory.FileExists(item) ? item.FilePath : null;
         }
 
-        if (item.SavedPath is { Length: > 0 } saved && File.Exists(saved))
+        if (ShotHistory.Instance is { } history)
         {
-            return saved;
+            await history.WritesDone(item.Id);
         }
 
         var source = File.Exists(ShotHistory.ComposedPath(item.Id)) ? ShotHistory.ComposedPath(item.Id) : ShotHistory.ImagePath(item.Id);
@@ -1831,13 +1850,18 @@ internal sealed partial class ShotHistoryWindow : Window
 
         try
         {
-            // 每条一个子文件夹：同一秒截的两张名字一样，放一起会互相顶掉（启动时整个清掉）。格式各放一层，换了设置不拿旧的那份顶替
+            // 每条一个子文件夹：同一秒截的两张名字一样，放一起会互相顶掉（启动时整个清掉）。成品的时刻、格式各放一层：改过标注、换了设置不拿
+            // 旧的那份顶替，也不动正被别的程序拿着的旧文件
             var format = ScreenshotOutput.Format;
-            var folder = Path.Combine(ScreenshotOutput.TempFolder, "history", item.Id, format.Folder);
+            var folder = Path.Combine(ScreenshotOutput.TempFolder, "history", item.Id,
+                File.GetLastWriteTimeUtc(source).Ticks.ToString("x", CultureInfo.InvariantCulture), format.Folder);
             Directory.CreateDirectory(folder);
             var created = LocalTime(item.CreatedAt).ToString("yyyy-MM-dd HH.mm.ss", CultureInfo.InvariantCulture);
-            var path = Path.Combine(folder, $"{ShotHistoryRules.Title(item.Kind)} {created}{format.Extension}");
-            if (!File.Exists(path) || File.GetLastWriteTimeUtc(path) < File.GetLastWriteTimeUtc(source))
+            var name = item.SavedPath is { Length: > 0 } saved
+                ? Path.GetFileNameWithoutExtension(saved)
+                : $"{ShotHistoryRules.Title(item.Kind)} {created}";
+            var path = Path.Combine(folder, name + format.Extension);
+            if (!File.Exists(path))
             {
                 if (!format.Changes(item.Scale))
                 {
@@ -1919,7 +1943,6 @@ internal sealed partial class ShotHistoryWindow : Window
         }
         else if (ClipboardWriter.WriteFiles(paths))
         {
-            ClipboardService.Instance?.MarkOwnWrite();
             NoticeHost.Show(T("已复制 {0} 项", paths.Count), T("能在资源管理器、聊天窗口里粘贴"), NoticeTone.Normal);
         }
         else
@@ -1935,7 +1958,7 @@ internal sealed partial class ShotHistoryWindow : Window
         var saved = 0;
         foreach (var item in items.Where(item => !ShotHistoryRules.IsRecording(item.Kind)))
         {
-            if (ShotHistory.ReadOutput(item.Id) is not { } png ||
+            if (await ReadAsync(item) is not { } png ||
                 await ScreenshotOutput.QuickSavePngAsync(png, quiet: true, scale: item.Scale) is not { } path)
             {
                 continue;

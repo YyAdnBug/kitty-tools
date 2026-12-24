@@ -9,6 +9,7 @@
 // 翻完回来的结果选区对不上又被扔掉，两头落空。停了以后截图翻译重新框的那一下照常自动翻；误拖一下、太小又退回原来那个选区的接着翻。
 // 这一次改走翻译浮窗、不改设置（PLAN-v49，mac f1cd7768，TranslateInPanelOnce）：译文卡片上的「在浮窗里看」，和就地翻时只认出一个词
 // （盖回去只是一个译词，浮窗里有词典释义、读音）。
+using System.Diagnostics;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.Graphics.Canvas;
@@ -167,7 +168,7 @@ internal sealed partial class SelectionOverlayWindow
         CloseTranslationCard(restoreTranslation: false);
         if (_untranslated.OriginalFor(_session.Selection) is { } original)
         {
-            Paste(original, _translatedRect);
+            Paste(original, _translatedRect, fades: false);
             _untranslated.Clear();
             _translatedPatch = null;
             // 位图平时等下一次画再重建；这里马上就要拿它出图
@@ -256,16 +257,59 @@ internal sealed partial class SelectionOverlayWindow
     }
 
     /// <summary>把译文图贴回冻结帧的选区位置；冻结帧的位图、画好的标注缓存（马赛克读的是冻结帧）重建。</summary>
-    private void Paste(byte[] patch, PixelBounds rect)
+    /// <param name="fades">换掉的那块原样留着淡出去（mac crossfadeImage：译文盖上去、看原文 / 换回译文）；马上要拿它出图的不淡。</param>
+    private void Paste(byte[] patch, PixelBounds rect, bool fades = true)
     {
+        var before = fades ? _screen.Crop(rect) : null;
         InPlaceOriginal.Paste(_screen.Bgra, _screen.Width, patch, rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top);
         FrameChanged();
+        if (before is null)
+        {
+            return;
+        }
+
+        _swapped = CanvasBitmap.CreateFromBytes(
+            _canvas, before, rect.Right - rect.Left, rect.Bottom - rect.Top,
+            Windows.Graphics.DirectX.DirectXPixelFormat.B8G8R8A8UIntNormalized);
+        _swappedRect = new Windows.Foundation.Rect(
+            rect.Left / _scale, rect.Top / _scale, (rect.Right - rect.Left) / _scale, (rect.Bottom - rect.Top) / _scale);
+        _swappedAt = Stopwatch.GetTimestamp();
+        Animate(SwapSeconds);
+    }
+
+    /// <summary>交叉淡变多久（mac Style.Beat.crossfade）。只动透明度，减弱动态效果时照样淡。</summary>
+    private const double SwapSeconds = 0.18;
+
+    /// <summary>刚被换掉的那块原样，正盖在新的上面淡出去；没在淡是 null。</summary>
+    private CanvasBitmap? _swapped;
+    private Windows.Foundation.Rect _swappedRect;
+    private long _swappedAt;
+
+    /// <summary>画在冻结帧上面、压暗和标注下面。</summary>
+    private void DrawSwap(CanvasDrawingSession ds)
+    {
+        if (_swapped is not { } swapped)
+        {
+            return;
+        }
+
+        var left = 1 - Since(_swappedAt) / SwapSeconds;
+        if (left > 0)
+        {
+            ds.DrawImage(swapped, _swappedRect, swapped.Bounds, (float)left);
+            return;
+        }
+
+        swapped.Dispose();
+        _swapped = null;
     }
 
     private void FrameChanged()
     {
         _bitmap?.Dispose();
         _bitmap = null;
+        _swapped?.Dispose();
+        _swapped = null;
         _layer?.Dispose();
         _layer = null;
         _layerItems = null;

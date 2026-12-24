@@ -560,6 +560,13 @@ internal sealed partial class PinWindow : Window
         }
     }
 
+    /// <summary>另存为：停在上面时临时挂着的键先撤——存盘框里要打文件名，不撤的话 O 会去识字、Esc 会关掉钉图。</summary>
+    private void SaveAs()
+    {
+        ReleaseKeys();
+        _ = ScreenshotOutput.SavePngAsAsync(AppWindow, _png, DisplayScale);
+    }
+
     /// <summary>撤掉临时挂的键（指针离开、点了钉图、按了别的键、关掉、划词发合成 Ctrl+C 之前）。没拿着就只停掉等待。</summary>
     private void ReleaseKeys()
     {
@@ -1174,7 +1181,7 @@ internal sealed partial class PinWindow : Window
             case VirtualKey.S when control:
                 if (shift)
                 {
-                    _ = ScreenshotOutput.SavePngAsAsync(AppWindow, _png, DisplayScale);
+                    SaveAs();
                 }
                 else
                 {
@@ -1260,7 +1267,7 @@ internal sealed partial class PinWindow : Window
         }
 
         Add(menu, ScreenshotOutput.SaveTitle, () => _ = ScreenshotOutput.QuickSavePngAsync(_png, scale: DisplayScale), "Ctrl+S");
-        Add(menu, T("另存为…"), () => _ = ScreenshotOutput.SavePngAsAsync(AppWindow, _png, DisplayScale), "Ctrl+Shift+S");
+        Add(menu, T("另存为…"), SaveAs, "Ctrl+Shift+S");
         Add(menu, T("共享…"), () => _ = ShareAsync());
         if (Features.IsOn(Feature.Screenshot))
         {

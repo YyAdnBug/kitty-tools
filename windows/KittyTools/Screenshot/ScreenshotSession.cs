@@ -29,6 +29,26 @@ internal sealed partial class ScreenshotSession
     private readonly List<SelectionOverlayWindow> _overlays = new();
     private bool _finished;
 
+    /// <summary>正在出图（编图、抓窗口、等一键打码要一会儿，遮罩这时还开着）：再按一次不再出一份。</summary>
+    private bool _outputting;
+
+    /// <summary>已经收起了：出图等回来的时候看它，按了 Esc 的不再写剪贴板、不存文件（mac 的 finish 是一次性的）。</summary>
+    internal bool IsFinished => _finished;
+
+    /// <summary>要出图了（拷贝、存储、钉、识字、交给翻译浮窗）：已经在出、已经收起了的交回 false。没出成、又没收起的用 EndOutput 放开。</summary>
+    internal bool TryBeginOutput()
+    {
+        if (_finished || _outputting)
+        {
+            return false;
+        }
+
+        _outputting = true;
+        return true;
+    }
+
+    internal void EndOutput() => _outputting = false;
+
     /// <summary>进遮罩时前台的程序（截图历史的「来源」，PLAN-v9 S13）。</summary>
     private string? _sourceName;
 
@@ -237,6 +257,12 @@ internal sealed partial class ScreenshotSession
         if (RefusesEdit() || _current is not null || TranslateHost.IsSelectionBusy)
         {
             return;
+        }
+
+        // 上一次的标注还在回写就等它写完：不然读到的是打码之前的原图、旧的标注
+        if (ShotHistory.Instance is { } history)
+        {
+            await history.WritesDone(item.Id);
         }
 
         if (ShotHistory.ReadImage(item.Id) is not { } png || await ImageCodec.PngToBgraAsync(png) is not { } image)
@@ -722,7 +748,7 @@ internal sealed partial class ScreenshotSession
 
     public async Task CopySelectionAsync()
     {
-        if (!HasSelection || SelectionScreen is not { } screen)
+        if (!HasSelection || SelectionScreen is not { } screen || !TryBeginOutput())
         {
             return;
         }
@@ -730,6 +756,11 @@ internal sealed partial class ScreenshotSession
         Outcome = "copy";
         var selection = Selection;
         var png = await SelectionPngAsync();
+        if (_finished)
+        {
+            return;
+        }
+
         string? copied = null;
         if (png is not null)
         {
@@ -753,7 +784,7 @@ internal sealed partial class ScreenshotSession
 
     public async Task SaveSelectionAsync(bool saveAs)
     {
-        if (!HasSelection || SelectionScreen is not { } screen)
+        if (!HasSelection || SelectionScreen is not { } screen || !TryBeginOutput())
         {
             return;
         }
@@ -761,6 +792,11 @@ internal sealed partial class ScreenshotSession
         Outcome = saveAs ? "save-as" : "save";
         var selection = Selection;
         var png = await SelectionPngAsync();
+        if (_finished)
+        {
+            return;
+        }
+
         if (png is null)
         {
             Finish();
@@ -1298,21 +1334,31 @@ internal sealed partial class ScreenshotSession
 
     private async Task CopyRecognizedTextAsync(FrozenScreen screen, RectD selection)
     {
+        if (!TryBeginOutput())
+        {
+            return;
+        }
+
         Outcome = "ocr";
         try
         {
             var png = await SelectionPngAsync();
             var decoded = png is null ? null : await ImageCodec.PngToBgraAsync(png);
+            if (_finished)
+            {
+                return;
+            }
+
+            // 图拿到了就收起，再慢慢识（mac deliver）：识字的几百毫秒里遮罩不占着屏，也没有「按了 Esc 剪贴板照样被改」
+            Finish();
             if (decoded is not { } image)
             {
-                Finish();
                 return;
             }
 
             // 框里有二维码 / 条码就拷码的内容，不再识字（REVIEW R105，同 mac）；认码不用识字组件，所以在下面的检查之前
             if (await OcrService.CopyBarcodesAsync(image.Bgra, image.Width, image.Height))
             {
-                Finish();
                 return;
             }
 
@@ -1324,8 +1370,6 @@ internal sealed partial class ScreenshotSession
                     T("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别"),
                     NoticeTone.Warning,
                     NoticeActions.SystemSettings("ms-settings:regionlanguage"));
-
-                Finish();
                 return;
             }
 
@@ -1335,7 +1379,6 @@ internal sealed partial class ScreenshotSession
             if (string.IsNullOrWhiteSpace(text))
             {
                 NoticeHost.Show(T("没有识别到文字"), string.Empty, NoticeTone.Warning);
-                Finish();
                 return;
             }
 
@@ -1365,6 +1408,11 @@ internal sealed partial class ScreenshotSession
 
     private async Task TranslateSelectionAsync(FrozenScreen screen, RectD selection, CancellationToken cancellationToken = default)
     {
+        if (!TryBeginOutput())
+        {
+            return;
+        }
+
         Outcome = "translate";
         if (!OcrService.HasEngine)
         {
@@ -1395,6 +1443,7 @@ internal sealed partial class ScreenshotSession
             // 识字这一下按 Esc 收起了截图、动了选区：不翻了，浮窗不弹
             if (_finished || cancellationToken.IsCancellationRequested)
             {
+                EndOutput();
                 return;
             }
 

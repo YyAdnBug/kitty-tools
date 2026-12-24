@@ -270,6 +270,20 @@ internal sealed partial class LongAnnotateWindow
         shell.Children.Add(_root);
         _window.Content = shell;
         _window.Closed += (_, _) => Release();
+        // Alt+F4 和 Esc 一样：有改动要再来一次才放弃，正在出图、存盘时不关
+        _window.AppWindow.Closing += (_, args) =>
+        {
+            if (_closed)
+            {
+                return;
+            }
+
+            args.Cancel = true;
+            if (!_busy)
+            {
+                _window.DispatcherQueue.TryEnqueue(Dismiss);
+            }
+        };
         _window.Activated += (_, args) =>
         {
             // 按着空格切走，松手的那一下收不到
@@ -1146,15 +1160,8 @@ internal sealed partial class LongAnnotateWindow
             var bgra = cropped ? ImageCrop.Crop(_bgra, _width, _height, area) : _bgra;
             AnnotationRenderer.BurnMosaics(_document.Items, _source, _scale, bgra, area.Width, area.Height, area.Left, area.Top);
             (int, int)? size = cropped ? (area.Width, area.Height) : null;
-            _ = WriteMaskedAsync();
-
-            async Task WriteMaskedAsync()
-            {
-                if (await ImageCodec.BgraToPngAsync(area.Width, area.Height, bgra) is { } masked)
-                {
-                    history.UpdateAnnotations(id, annotations, png, masked, size);
-                }
-            }
+            // 还没编完就交过去：窗口一关就去拖这一条的，要等到打过码的这张
+            history.UpdateAnnotations(id, annotations, png, ImageCodec.BgraToPngAsync(area.Width, area.Height, bgra), size);
         }
         else
         {

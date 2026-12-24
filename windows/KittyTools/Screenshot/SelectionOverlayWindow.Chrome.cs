@@ -667,6 +667,8 @@ internal sealed partial class SelectionOverlayWindow
     /// </summary>
     internal void BecomeRecorder()
     {
+        // 吸管正取着色：录制条上没有它，不收的话下一下点击还是取色
+        CancelPicking();
         StopPickingText();
         CommitText();
         EndSizeEditing(commit: false);

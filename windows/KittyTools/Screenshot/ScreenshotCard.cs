@@ -135,7 +135,7 @@ internal sealed partial class ScreenshotCard : Window
         _hideTimer.Tick += (_, _) =>
         {
             // 转 GIF / 压缩的时候不走（做完再等 2.5 s）；读屏开着时不自己走（mac A3，WCAG 2.2.1：读屏用户跟不上 6 秒），留到被挤走或自己关
-            if (!_hovering && _export is null && (_brief || !ScreenReader.IsOn))
+            if (!_hovering && !_held && _export is null && (_brief || !ScreenReader.IsOn))
             {
                 CloseCard();
             }
@@ -157,6 +157,7 @@ internal sealed partial class ScreenshotCard : Window
         };
         _image.CanDrag = true;
         _image.DragStarting += OnDragStarting;
+        _image.DropCompleted += (_, _) => Unhold();
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(_image, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
 
         _hoverLayer = BuildHoverLayer(cardWidth, cardHeight);
@@ -177,6 +178,7 @@ internal sealed partial class ScreenshotCard : Window
         {
             // 录制卡整张都能拖（录音没有图，拖的是空白处）。
             _root.DragStarting += OnDragStarting;
+            _root.DropCompleted += (_, _) => Unhold();
         }
 
         _root.Children.Add(_image);
@@ -1384,9 +1386,9 @@ internal sealed partial class ScreenshotCard : Window
             return;
         }
 
+        // 不标成自己写的：和在资源管理器里拷贝文件一样进剪贴板历史（mac recordFiles）
         if (ClipboardWriter.WriteFiles(new[] { _file }))
         {
-            ClipboardService.Instance?.MarkOwnWrite();
             NoticeHost.ShowWithImage(
                 _kind switch { ShotKind.Audio => T("已复制录音"), ShotKind.Gif => T("已复制 GIF"), _ => T("已复制录屏") },
                 string.Empty, NoticeTone.Normal, _png is null ? null : ScreenshotOutput.NoticeImage(_png));
@@ -1494,6 +1496,20 @@ internal sealed partial class ScreenshotCard : Window
         NoticeHost.Show(T("已移到回收站"), Path.GetFileName(file), NoticeTone.Normal);
     }
 
+    /// <summary>右键菜单开着、正被拖着：不自己走（卡片一走菜单跟着没，拖着的那一下也断了）。</summary>
+    private bool _held;
+
+    /// <summary>菜单收了、放下了：指针不在上面就再等 2.5 秒走。</summary>
+    private void Unhold()
+    {
+        _held = false;
+        if (!_closed && !_leaving && !_hovering)
+        {
+            _hideTimer.Interval = TimeSpan.FromSeconds(Environment.TickCount64 < _sharedUntil ? 60 : 2.5);
+            _hideTimer.Start();
+        }
+    }
+
     private void OnRightTapped(object sender, RightTappedRoutedEventArgs e)
     {
         var menu = new MenuFlyout();
@@ -1518,6 +1534,8 @@ internal sealed partial class ScreenshotCard : Window
             }
         }
 
+        menu.Opened += (_, _) => _held = true;
+        menu.Closed += (_, _) => Unhold();
         menu.ShowAt(_root, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = e.GetPosition(_root) });
         e.Handled = true;
     }
@@ -1592,13 +1610,15 @@ internal sealed partial class ScreenshotCard : Window
     {
         // REVIEW R11：不要在 UI 线程上同步等异步（第二版第 1 批这样卡死过一次），用 deferral + await。
         var deferral = args.GetDeferral();
+        _held = true;
         try
         {
-            // 录制卡拖的是那个文件本身；截图拖一份临时 PNG。
-            var path = _file ?? await TemporaryPngAsync();
+            // 录制卡拖的是那个文件本身；截图存过的拖存的那个（同共享），没存过拖一份临时 PNG。
+            var path = _file ?? (_savedPath is { } saved && File.Exists(saved) ? saved : await TemporaryPngAsync());
             if (path is null)
             {
                 args.Cancel = true;
+                Unhold();
                 return;
             }
 
@@ -1611,6 +1631,7 @@ internal sealed partial class ScreenshotCard : Window
         {
             Log.Warn($"screenshot.card-drag-failed {ex.GetType().Name}");
             args.Cancel = true;
+            Unhold();
         }
         finally
         {

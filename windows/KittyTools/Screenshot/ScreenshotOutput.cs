@@ -35,7 +35,7 @@ internal static partial class ScreenshotOutput
     /// 设置 › 截图「截图拷贝为」选了 PNG 文件时剪贴板里只放这个文件（CF_HDROP，同在资源管理器里复制一个文件——只搬文字和文件的
     /// 跨电脑剪贴板也传得过去），写不成就照旧放图像；剪贴板历史两种都记成图片（临时文件清掉以后这条照样能用）。
     /// title / source / showSize：提示的标题、剪贴板历史的来源、提示里写不写尺寸（拷成文件时写文件名）。
-    /// existingFile：已经有的成品文件（截图历史那条存过的、拖出去的那份），拷成文件时直接用它，不另写临时文件。
+    /// existingFile：已经有的成品文件（截图历史拖出去的那份），拷成文件时直接用它，不另写临时文件。
     /// scale：截的那块屏的显示缩放（按 100% 存时拷成的文件、图像都缩回去；剪贴板历史里记的照旧是原图）。
     /// preview：提示左边的小图（截图历史给现成的缩略图；没给就从 png 解）。
     /// </summary>
@@ -133,7 +133,10 @@ internal static partial class ScreenshotOutput
 
     /// <summary>提示左边的小图，从现成的缩略图文件读；文件不在给 null。</summary>
     internal static BitmapImage? NoticeImage(string path)
-        => File.Exists(path) ? new BitmapImage { DecodePixelWidth = 64, UriSource = new Uri(path) } : null;
+        // 不走图片缓存：改过标注的那条换了图、路径没变
+        => File.Exists(path)
+            ? new BitmapImage { CreateOptions = BitmapCreateOptions.IgnoreImageCache, DecodePixelWidth = 64, UriSource = new Uri(path) }
+            : null;
 
     /// <summary>拖出去、拷成文件用的临时文件夹（启动时清空，ShellRuntime；每日维护时删一天以前的，PurgeStaleTemp）。</summary>
     internal static string TempFolder => Path.Combine(Path.GetTempPath(), "kitty-shots");
@@ -330,11 +333,14 @@ internal static partial class ScreenshotOutput
         }
     }
 
-    /// <summary>另存为，从自家的窗口里点的（钉图、截图历史）：不置顶的窗口借置顶的隐藏窗口当主人，关掉以后前台还给它（HiddenWindow.PickerOwner）。</summary>
+    /// <summary>另存为，从自家的窗口里点的（钉图、截图历史）：不置顶的窗口借置顶的隐藏窗口当主人，关掉以后前台还给它（HiddenWindow.PickerOwner）。
+    /// 指针停在钉图上点的，前台本来是别的程序：还给那个程序，不把钉图提成前台。</summary>
     public static async Task<string?> SavePngAsAsync(Microsoft.UI.Windowing.AppWindow appWindow, byte[] png, double scale = 1)
     {
-        var path = await SavePngAsAsync(HiddenWindow.PickerOwner(appWindow.Id), png, scale);
-        HiddenWindow.AfterPicker(appWindow.Id);
+        var id = appWindow.Id;
+        var front = Foreground.Get();
+        var path = await SavePngAsAsync(HiddenWindow.PickerOwner(id), png, scale);
+        HiddenWindow.AfterPicker(front == default ? id : Microsoft.UI.Win32Interop.GetWindowIdFromWindow(front));
         return path;
     }
 

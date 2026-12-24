@@ -239,6 +239,8 @@ internal sealed partial class SelectionOverlayWindow : Window
         _toolbarTimer?.Stop();
         _bitmap?.Dispose();
         _bitmap = null;
+        _swapped?.Dispose();
+        _swapped = null;
         _layer?.Dispose();
         _layer = null;
         _layerItems = null;
@@ -1400,6 +1402,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             DirectXPixelFormat.B8G8R8A8UIntNormalized);
         var ds = args.DrawingSession;
         ds.DrawImage(_bitmap, new Windows.Foundation.Rect(0, 0, width, height));
+        DrawSwap(ds);
         if (_cloaked && _firstDrawAt == 0)
         {
             // 画完这一帧还要等它真的上屏：至少再过 4 次合成、且至少 50 ms 才露出来。
@@ -2781,15 +2784,23 @@ internal sealed partial class SelectionOverlayWindow : Window
 
     private async Task PinSelectionAsync()
     {
-        if (!_session.HasSelection || _session.SelectionScreen is not { } screen)
+        if (!_session.HasSelection || _session.SelectionScreen is not { } screen || !_session.TryBeginOutput())
         {
             return;
         }
 
         var selection = _session.Selection;
+        // 一键打码还在识字：等它盖完再出图（同 SelectionPngAsync；原来钉图不等，号码跟着钉出去）
+        await RedactionDone;
         var png = await ExportPngAsync();
+        if (_session.IsFinished)
+        {
+            return;
+        }
+
         if (png is null)
         {
+            _session.EndOutput();
             return;
         }
 

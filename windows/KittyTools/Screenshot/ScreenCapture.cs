@@ -89,6 +89,12 @@ internal static unsafe partial class ScreenCapture
     {
         // 晾衣绳的绳子那一层不进截图（卡片小窗本来就不进，绳子是分层窗口、设不了「不进截图」）：拍之前藏起来
         ClotheslineLayer.HideForCapture();
+        // 截完正飞着的那张也不进；录屏时不藏（录屏录的是屏上看得到的样子）
+        if (!recording)
+        {
+            ShotToss.HideForCapture();
+        }
+
         var cursor = withCursor ? CurrentCursor() : null;
         var monitors = new List<IntPtr>();
         _collected = monitors;
@@ -246,6 +252,7 @@ internal static unsafe partial class ScreenCapture
     internal static byte[]? CaptureRegion(PixelBounds bounds)
     {
         ClotheslineLayer.HideForCapture();
+        ShotToss.HideForCapture();
         // 长截图一帧接一帧地拍：录屏时盖在屏上的那几样一直让开，停拍一会儿自己露回来
         CaptureCover.Hide(bounds);
         return Capture(bounds);
