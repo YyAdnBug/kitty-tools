@@ -371,7 +371,7 @@ nonisolated final class ScrollTap: NSObject {
   }
 
   /// IORegistry 里这个编号的设备：触控板、妙控鼠标发滚动的是 AppleMultitouchDevice，挂在各自的驱动下（2026-11-18 探针、本机
-  /// ioreg）；别的都是滚轮鼠标。合成的事件（字段 87 是 0）、找不到设备的：nil
+  /// ioreg）；别的都是滚轮鼠标。合成的事件（字段 87 是 0）、找不到设备的：nil。钉图的滚动分流也用（PinView.device(of:)）
   static func device(sender: Int64) -> Device? {
     guard sender > 0 else { return nil }
     let service = IOServiceGetMatchingService(
@@ -405,9 +405,6 @@ nonisolated final class ScrollTap: NSObject {
       transport: property("Transport") as? String, vendor: property("VendorID") as? Int,
       usagePage: property("PrimaryUsagePage") as? Int)
   }
-
-  /// 是不是妙控鼠标（钉图的滚动分流也用，PinPanel）
-  static func isMagicMouse(sender: Int64) -> Bool { device(sender: sender) == .magicMouse }
 
   /// 系统给的行数：定点的那个有小数（带加速）；万一是 0 退回整数的那个
   private static func lines(_ event: CGEvent, fixed: CGEventField, whole: CGEventField) -> Double {
