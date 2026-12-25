@@ -142,7 +142,10 @@ import AppKit
       press = nil
       let previous = lastPress
       lastPress = nil
-      guard let item = hovered(), Self.onIcon(mouse, frame: item.frame),
+      guard let item = hovered(),
+        Self.onIcon(
+          mouse,
+          frame: DockPreviewLayout.pulledIn(item.frame, screens: NSScreen.screens.map(\.frame))),
         let target = app(item.bundleURL)
       else { return }
       let pid = target.processIdentifier

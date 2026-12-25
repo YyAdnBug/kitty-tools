@@ -213,17 +213,90 @@ enum DockPreviewLayout {
     return screens.indices.min { distance(screens[$0]) < distance(screens[$1]) }
   }
 
-  /// 鼠标还算不算在预览附近：在面板上（外扩 4 点）、在图标上（外扩 2 点），或者在图标和面板之间那道缝里
+  // MARK: 程序坞滑出、滑回（自动隐藏、全屏 App 里推到屏幕边）
+
+  /// 图标贴着屏幕边的那一侧离屏幕边多远（往屏幕里为正，负的 = 还有一截在屏幕外）。程序坞滑动时只有它在变：
+  /// 开着放大时图标是往屏幕里长的，这一侧不动，所以拿它判断「还在不在滑」，不会被放大搅乱
+  static func reveal(of item: CGRect, edge: Edge, screen: CGRect) -> CGFloat {
+    switch edge {
+    case .bottom: item.minY - screen.minY
+    case .left: item.minX - screen.minX
+    case .right: screen.maxX - item.maxX
+    }
+  }
+
+  /// 图标大半露在屏幕上：藏着的程序坞停在屏幕外也是一动不动，那不算停稳；滑走了的图标也不再算「鼠标停着的地方」
+  static func isShown(_ item: CGRect, edge: Edge, screen: CGRect) -> Bool {
+    reveal(of: item, edge: edge, screen: screen)
+      > -(edge.isHorizontal ? item.height : item.width) / 2
+  }
+
+  /// 还在屏幕外的图标挪回它那块屏里：大致就是程序坞滑出来停稳的位置（差几点）。点图标收起（DockClick）用的是选中那一刻的框，
+  /// 自动隐藏的程序坞那时可能还没露头；它每点一下都要认，不为这个再读一次程序坞
+  static func pulledIn(_ item: CGRect, screens: [CGRect]) -> CGRect {
+    guard let index = screenIndex(for: item, in: screens) else { return item }
+    let screen = screens[index]
+    return CGRect(
+      x: max(screen.minX, min(item.minX, screen.maxX - item.width)),
+      y: max(screen.minY, min(item.minY, screen.maxY - item.height)),
+      width: item.width, height: item.height)
+  }
+
+  /// 程序坞滑完没有：一次次喂图标现在的位置，露在屏幕上、连着 quiet 秒没动才算停稳。滑动中辅助功能给的是动画走到一半的
+  /// 位置，照它摆面板就偏低、压在图标上（2026-12-25 用户报；DockDoor #483、PR #1765 同一件事，那边量的约滑 0.3 秒）。
+  /// 从收到「停在哪个图标」那一刻的位置开始算，所以程序坞本来就停着时到点第一次读就算停稳，一点不多等
+  struct Settling: Equatable {
+    /// 要比一帧长：滑到一半偶尔会有一帧不动（DockDoor PR #1765）
+    static let quiet: TimeInterval = 0.03
+    private var reveal: CGFloat
+    private var since: TimeInterval
+
+    init(reveal: CGFloat, now: TimeInterval) {
+      self.reveal = reveal
+      since = now
+    }
+
+    mutating func update(reveal: CGFloat, isShown: Bool, now: TimeInterval) -> Bool {
+      if abs(reveal - self.reveal) >= 0.5 {
+        self.reveal = reveal
+        since = now
+      }
+      return isShown && now - since >= Self.quiet
+    }
+  }
+
+  // MARK: 鼠标在哪
+
+  /// 鼠标在不在这个图标上（外扩 slack）。一直补到屏幕边：图标的框离屏幕边还有 5 点（2026-12-25 本机 27.3），
+  /// 鼠标顶在屏幕最边上时程序坞照样选中它——叫出自动隐藏的程序坞就是这么推的，原来不算在图标上，弹出 0.3 秒就收了
+  static func hovers(
+    _ mouse: CGPoint, over item: CGRect, edge: Edge, screen: CGRect, slack: CGFloat = 2
+  ) -> Bool {
+    let rim =
+      switch edge {
+      case .bottom: CGRect(x: item.minX, y: screen.minY, width: item.width, height: 0)
+      case .left: CGRect(x: screen.minX, y: item.minY, width: 0, height: item.height)
+      case .right: CGRect(x: screen.maxX, y: item.minY, width: 0, height: item.height)
+      }
+    return item.union(rim).insetBy(dx: -slack, dy: -slack).contains(mouse)
+  }
+
+  /// 鼠标还算不算在预览附近：在面板上（外扩 4 点）、在图标上，或者在图标和面板之间那道缝里
   /// （图标那么宽、从图标边到面板边）。弹着时按它决定收不收，不看追踪区的进出（面板改尺寸、淡出时进出事件会丢）
+  /// item：图标**现在**的框（不在面板上才读）——鼠标挪进面板后自动隐藏的程序坞会自己滑走，图标原来那块空地不再算
   /// pending：鼠标停着、还等着换过去的那个图标（顺着程序坞划过去时它也算在附近，面板不收）
   static func keepsOpen(
-    mouse: CGPoint, panel: CGRect, item: CGRect, edge: Edge, pending: CGRect? = nil
+    mouse: CGPoint, panel: CGRect, item: @autoclosure () -> CGRect, edge: Edge, screen: CGRect,
+    pending: @autoclosure () -> CGRect? = nil
   ) -> Bool {
-    if panel.insetBy(dx: -4, dy: -4).contains(mouse) || item.insetBy(dx: -2, dy: -2).contains(mouse)
-      || pending?.insetBy(dx: -2, dy: -2).contains(mouse) == true
+    if panel.insetBy(dx: -4, dy: -4).contains(mouse) { return true }
+    let item = item()
+    if hovers(mouse, over: item, edge: edge, screen: screen)
+      || pending().map({ hovers(mouse, over: $0, edge: edge, screen: screen) }) == true
     {
       return true
     }
+    guard isShown(item, edge: edge, screen: screen) else { return false }
     let bridge =
       switch edge {
       case .bottom:
@@ -239,10 +312,11 @@ enum DockPreviewLayout {
     return bridge.insetBy(dx: -2, dy: -2).contains(mouse)
   }
 
-  /// 弹着时换图标的计时到点：鼠标真在待换的那个图标上（外扩 2 点，同 keepsOpen）、又不在面板里（外扩 4 点）才换
-  /// （第四轮体检 E22③）
-  static func switches(mouse: CGPoint, pending: CGRect, panel: CGRect) -> Bool {
-    pending.insetBy(dx: -2, dy: -2).contains(mouse)
+  /// 弹着时换图标的计时到点：鼠标真在待换的那个图标上、又不在面板里（外扩 4 点）才换（第四轮体检 E22③）
+  static func switches(
+    mouse: CGPoint, pending: CGRect, panel: CGRect, edge: Edge, screen: CGRect
+  ) -> Bool {
+    hovers(mouse, over: pending, edge: edge, screen: screen)
       && !panel.insetBy(dx: -4, dy: -4).contains(mouse)
   }
 

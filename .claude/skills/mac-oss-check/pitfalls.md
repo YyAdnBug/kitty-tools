@@ -423,6 +423,8 @@ sed -n '/^## `dock`/,/^## `/p' .claude/skills/mac-oss-check/pitfalls.md
 - 拖着东西经过程序坞、等的时候点了图标还弹：`DockPreview.swift`
 - 鼠标离开了预览不收 / 从图标移到卡片时收了（DockDoor #374、#472、#485）：按鼠标位置判断，`DockPreview.swift`
 - 换桌面后预览还挂着：`DockPreview.swift`
+- 自动隐藏的程序坞还在滑就摆了面板，偏低、压住图标（DockDoor #483、#506、PR #1765）：等图标停稳再摆，`DockPreviewLayout.Settling`
+- 往预览上挪时程序坞收走、预览跟着没了或挂在空地上（DockDoor #200、#348、#364）：按图标现在的位置判断，`DockPreviewLayout.keepsOpen`。DockDoor #354 那种「预览开着就不让程序坞收走」没做，要多一处拦截
 - 退出后系统 ⌘Tab 没还回来、还了又被重入关上：`AppDelegate.swift`
 - 安全输入时修饰键松开收不到（alt-tab #157、#3117）：2026-12-17 查过，结论在 mac-dock-preview 规则里
 - 没有屏幕录制授权时退成图标 + 标题，不反复弹授权（DockDoor #893）：`WindowSwitcher.swift`
