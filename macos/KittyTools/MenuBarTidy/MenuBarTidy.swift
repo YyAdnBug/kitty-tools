@@ -3704,7 +3704,9 @@ import os
       }
     }
     for (neighbor, side) in spots {
-      let moved = await MenuBarMover.move(window, to: side, of: neighbor)
+      let moved = await MenuBarMover.move(window, to: side, of: neighbor) {
+        isHome(false)
+      }
       // 挪到一半插件停了：线已经拿掉，看不出、也用不着再管它在哪一段
       if !isRunning || isHome(moved) { return true }
     }
