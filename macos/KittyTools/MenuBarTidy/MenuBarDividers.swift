@@ -33,6 +33,7 @@ import AppKit
       if hidden?.autosaveName == Self.hiddenName {
         NSStatusBar.system.removeStatusItem(item)
         always = nil
+        spots?.always = nil
       } else {
         // 对调过角色（settleOrder）：留下的那条记在双线的名下，按 remove 排好的位置用回自己的名字重建
         remove()
@@ -55,18 +56,54 @@ import AppKit
   }
 
   var isCrossed: Bool {
-    MenuBarSections.linesCrossed(hidden: hiddenFrame, always: alwaysFrame)
+    MenuBarSections.linesCrossed(
+      hidden: hiddenFrame, always: alwaysFrame, screens: NSScreen.screens.map(\.frame))
+  }
+
+  /// 最近一次停稳时两条线实际在哪（MenuBarSections.linePositions）：拿掉时照它写回
+  var spots: (hidden: Double, always: Double?)?
+
+  /// 量一遍两条线实际在哪；没停稳、量不准的留着上一次的
+  func measure() {
+    guard let applied, isPlaced, isSettled, !isCrossed, let hiddenFrame else { return }
+    // 竖线撑开着时它自己多宽量不到：双线那时是细的，图只比竖线宽 2 点（lineImage）
+    let thin = applied[0] == nil ? hiddenFrame.width : (alwaysFrame?.width ?? 2) - 2
+    guard
+      let now = MenuBarSections.linePositions(
+        hidden: hiddenFrame, always: alwaysFrame, thin: thin, screens: NSScreen.screens.map(\.frame)
+      )
+    else { return }
+    // 双线这次没量准的留着上一次的
+    spots = (now.hidden, always == nil ? nil : now.always ?? spots?.always)
+  }
+
+  /// 系统此刻替这两条线存着的位置
+  private var stored: (hidden: Double?, always: Double?) {
+    func value(_ item: NSStatusItem?, _ name: String) -> Double? {
+      UserDefaults.standard.object(forKey: MenuBarTidy.positionKey(item?.autosaveName ?? name))
+        as? Double
+    }
+    return (value(hidden, Self.hiddenName), value(always, Self.alwaysName))
+  }
+
+  /// 停下时记一行：两条线、Kitty 图标实际在哪，系统替线存着哪儿（重开后图标跑了段时对着看；− 是没有）
+  func logSpots(kitty: Double?) {
+    func x(_ value: Double?) -> String { value.map { "\(Int($0))" } ?? "−" }
+    let old = stored
+    Log.menuBarTidy.info(
+      "停下：| 实际 \(x(spots?.hidden))、存着 \(x(old.hidden))；‖ 实际 \(x(spots?.always))、存着 \(x(old.always))；Kitty 实际 \(x(kitty))"
+    )
   }
 
   /// 拿掉两条线。系统拿掉状态栏项时会把它记的位置一起删掉（同类工具的代码里写着要先记下再写回），所以先读出来、拿掉后写回去：
-  /// 不然每次退出、移除插件都丢掉用户拖好的位置，下次启动线建在最左、什么都收不起来（2026-12-17 审查）。写回时按角色、排好先后
+  /// 不然每次退出、移除插件都丢掉用户拖好的位置，下次启动线建在最左、什么都收不起来（2026-12-17 审查）。写回时按角色、排好先后；
+  /// 量到过实际位置的写实际的（measure），没量到的才照存的
   func remove() {
     let standard = UserDefaults.standard
-    func stored(_ item: NSStatusItem?, _ name: String) -> Double? {
-      standard.object(forKey: MenuBarTidy.positionKey(item?.autosaveName ?? name)) as? Double
-    }
+    let old = stored
     let kept = MenuBarSections.orderedPositions(
-      hidden: stored(hidden, Self.hiddenName), always: stored(always, Self.alwaysName))
+      hidden: spots?.hidden ?? old.hidden, always: spots?.always ?? old.always)
+    spots = nil
     for item in [hidden, always].compactMap(\.self) { NSStatusBar.system.removeStatusItem(item) }
     for (name, value) in [(Self.hiddenName, kept.hidden), (Self.alwaysName, kept.always)] {
       if let value { standard.set(value, forKey: MenuBarTidy.positionKey(name)) }
@@ -123,7 +160,9 @@ import AppKit
   /// 一个图标（辅助功能的坐标，x 和屏幕坐标同一根轴）在哪段（MenuBarSections.section(of:hidden:always:)）。
   /// 量不到线在哪（线没建、在别的屏上）、它自己还没摆上菜单栏 nil
   func section(of frame: CGRect?) -> MenuBarSections.Section? {
-    guard let frame, MenuBarSections.isPlaced(frame), let hiddenFrame else { return nil }
+    guard let frame, MenuBarSections.isPlaced(frame), let hiddenFrame,
+      !MenuBarSections.isElsewhere(frame, from: lineFrames, screens: NSScreen.screens.map(\.frame))
+    else { return nil }
     return MenuBarSections.section(of: frame, hidden: hiddenFrame, always: alwaysFrame)
   }
 

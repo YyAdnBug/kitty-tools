@@ -55,6 +55,10 @@ import AppKit
   private var stripsAt = Date.distantPast
   private var dwell: Task<Void, Never>?
   private var dwellOrigin: CGPoint?
+  /// 指针停在屏幕顶上，等自动隐藏的菜单栏滑出来（awaitBar）
+  private var awaitingBar: Task<Void, Never>?
+  /// ⌘ 拖着，等松手（followRelease）
+  private var releasing: Task<Void, Never>?
   /// 在菜单栏上按过一下：指针离开菜单栏之前不再悬停展开（不然点空白处刚收起，手一动又展开了；照 Ice）
   private var hoverPaused = false
   private var clicking: Task<Void, Never>?
@@ -110,7 +114,7 @@ import AppKit
     // 发给本 App 自己的：15 上撑开的分隔线上的移动、滚动和按下（按下了就不再悬停展开）；Kitty 自己在前台（设置窗开着）时点菜单栏，
     // 按下只发给本 App
     var local = global.intersection([.mouseMoved, .scrollWheel])
-    if click || hover { local.insert(.leftMouseDown) }
+    if click || hover || commandDrag { local.insert(.leftMouseDown) }
     guard !local.isEmpty else { return }
     if let monitor = NSEvent.addLocalMonitorForEvents(
       matching: local,
@@ -127,6 +131,7 @@ import AppKit
   func stop() {
     for monitor in monitors { NSEvent.removeMonitor(monitor) }
     monitors = []
+    releasing?.cancel()
     invalidateLayout()
     scrollState = .init()
     hover = false
@@ -141,6 +146,8 @@ import AppKit
   /// 旧屏幕上的空白处和系统图标范围不再有效，未完成的读取也不能再覆盖缓存。
   func invalidateLayout() {
     cancelDwell()
+    awaitingBar?.cancel()
+    awaitingBar = nil
     clicking?.cancel()
     clicking = nil
     refreshing?.cancel()
@@ -179,6 +186,19 @@ import AppKit
     }
   }
 
+  /// 按下是发给本 App 的（自家窗口上，或 Kitty 正在前台）时收不到松开那一下：看着鼠标键，松了就当拖完了
+  private func followRelease() {
+    releasing?.cancel()
+    releasing = Task { [weak self] in
+      repeat {
+        try? await Task.sleep(for: .milliseconds(100))
+      } while !Task.isCancelled && NSEvent.pressedMouseButtons != 0
+      guard !Task.isCancelled, let self, commandHeld else { return }
+      commandHeld = false
+      onCommandUp()
+    }
+  }
+
   private func handle(_ input: Input) {
     guard !input.synthetic else { return }
     // 默认只监听 ⌘ 拖动时，鼠标移动不需要查屏幕、菜单和窗口列表。
@@ -193,10 +213,14 @@ import AppKit
     switch input.type {
     case .mouseMoved: moved(point, strip: strip)
     case .leftMouseDown where input.command:
-      // 按住 ⌘ 按在菜单栏上：要拖图标，不算点空白处
-      guard commandDrag, strip != nil, !input.ownWindow else { return }
+      // 按住 ⌘ 按在菜单栏上：要拖图标，不算点空白处。盖着别的东西的，按的是它
+      guard commandDrag, strip != nil,
+        input.ownWindow || !MenuBarItems.isCovered(NSEvent.mouseLocation)
+      else { return }
       commandHeld = true
-      onCommandDown(point)
+      // 15 上分隔线、小箭头的窗口是自己的：不用再全露出来，松手后重读一遍谁在哪段就行
+      if !input.ownWindow { onCommandDown(point) }
+      followRelease()
     case .leftMouseUp:
       guard commandHeld else { return }
       commandHeld = false
@@ -224,7 +248,7 @@ import AppKit
         }
       }
     case .scrollWheel:
-      guard scroll, strip != nil else { return }
+      guard scroll, strip != nil, !MenuBarItems.isCovered(NSEvent.mouseLocation) else { return }
       switch MenuBarSections.scroll(
         &scrollState, deltaY: input.deltaY, natural: input.natural, at: input.time)
       {
@@ -241,7 +265,7 @@ import AppKit
       cancelDwell()
       setSystemZone(false)
       hoverPaused = false
-      return
+      return awaitBar()
     }
     if Date.now.timeIntervalSince(readAt) > 2 { refresh() }
     if systemZone {
@@ -276,6 +300,26 @@ import AppKit
         !LaunchpadMissionControl.isActive()
       else { return }
       if MenuBarSections.isEmpty(now, strip: strip, occupied: taken) { onExpand(true) }
+    }
+  }
+
+  /// 自动隐藏的菜单栏，指针推到顶上停住它才滑出来，之后没有新的 mouseMoved（Thaw #1673）：停在顶上的一秒半里自己再看几次
+  private func awaitBar() {
+    func isAtTop() -> Bool {
+      let point = NSEvent.mouseLocation
+      return NSScreen.containing(point).map { point.y >= $0.frame.maxY - 3 } == true
+    }
+    guard awaitingBar == nil, isAtTop() else { return }
+    awaitingBar = Task { [weak self] in
+      for _ in 0..<5 {
+        try? await Task.sleep(for: .milliseconds(300))
+        guard !Task.isCancelled, let self, isAtTop() else { break }
+        let point = Self.pointer()
+        guard let strip = freshStrips().first(where: { $0.contains(point) }) else { continue }
+        moved(point, strip: strip)
+        break
+      }
+      if !Task.isCancelled { self?.awaitingBar = nil }
     }
   }
 

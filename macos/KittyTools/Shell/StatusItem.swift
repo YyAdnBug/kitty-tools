@@ -161,7 +161,16 @@ final class StatusItem: NSObject, NSMenuDelegate {
     defer { isApplying = false }
     let defaults = UserDefaults.standard
     let visible = defaults.bool(forKey: Prefs.statusItemVisible)
-    if item.isVisible != visible { item.isVisible = visible }
+    if item.isVisible != visible {
+      // 藏起来时系统会把它记的位置一起删掉：再露出来就排到最左，15–26 上菜单栏收纳的竖线跟着它挪过去，收起的全露出来了。
+      // 藏之前记下、藏完写回；早就丢了的露出来时摆最右。存着的在别的图标增减之后就不对了，15–26 上照它此刻实际在哪
+      let key = MenuBarTidy.positionKey(item.autosaveName)
+      let actual = MenuBarTidy.usesDividers ? iconFrame.flatMap(MenuBarTidy.spot) : nil
+      let spot = actual ?? defaults.object(forKey: key) as? Double
+      if visible { MenuBarTidy.seatRightmost(item.autosaveName) }
+      item.isVisible = visible
+      if !visible, let spot { defaults.set(spot, forKey: key) }
+    }
     // 强调色在设置里换了：圆点跟着重画
     badge.needsDisplay = true
     let style = IconStyle(pref: defaults.string(forKey: Prefs.statusItemStyle))
@@ -241,13 +250,17 @@ final class StatusItem: NSObject, NSMenuDelegate {
       let width = button.image?.size.width
     else { return false }
     let inWindow: NSPoint
-    if let event, event.window === window,
+    let shift = Self.shift(from: window)
+    if let event, event.window === window, shift == .zero,
       [.leftMouseUp, .leftMouseDown, .rightMouseUp, .rightMouseDown].contains(event.type)
     {
       inWindow = event.locationInWindow
     } else {
-      let pointer = NSEvent.mouseLocation
-      guard window.frame.insetBy(dx: -1, dy: -1).contains(pointer) else { return false }
+      var pointer = NSEvent.mouseLocation
+      pointer.x -= shift.width
+      pointer.y -= shift.height
+      // 27.3 的图标窗口只有 24 高、在刘海屏 38 高的菜单栏里居中（menuTop）：点在上下那几点也是点它
+      guard window.frame.insetBy(dx: -1, dy: -12).contains(pointer) else { return false }
       inWindow = window.convertPoint(fromScreen: pointer)
     }
     let local = button.convert(inWindow, from: nil)
@@ -296,13 +309,32 @@ final class StatusItem: NSObject, NSMenuDelegate {
   /// 菜单的左上角（按钮坐标）：按钮里横坐标 x 那一点，竖着在菜单栏下沿往下 5 pt（menuTop）
   private func menuOrigin(x: CGFloat) -> NSPoint? {
     guard let button = item.button, let window = button.window,
-      let screen = window.screen ?? NSScreen.main
+      let point = Self.menuPoint(under: button, x: x)
     else { return nil }
+    return button.convert(window.convertPoint(fromScreen: point), from: nil)
+  }
+
+  /// 同上，屏幕坐标（单独的小箭头也用它）。点的是另一块屏上的那一份就开在那块屏上
+  static func menuPoint(under button: NSStatusBarButton, x: CGFloat) -> NSPoint? {
+    guard let window = button.window else { return nil }
+    let shift = shift(from: window)
+    let here = shift == .zero ? nil : NSScreen.containing(NSEvent.mouseLocation)
+    guard let screen = here ?? window.screen ?? NSScreen.main else { return nil }
     let left = window.convertPoint(toScreen: button.convert(NSPoint(x: x, y: 0), to: nil)).x
-    let top = Self.menuTop(
-      icon: window.frame, screen: screen.frame, visible: screen.visibleFrame,
-      safeTop: screen.safeAreaInsets.top)
-    return button.convert(window.convertPoint(fromScreen: NSPoint(x: left, y: top)), from: nil)
+    let top = menuTop(
+      icon: window.frame.offsetBy(dx: shift.width, dy: shift.height), screen: screen.frame,
+      visible: screen.visibleFrame, safeTop: screen.safeAreaInsets.top)
+    return NSPoint(x: left + shift.width, y: top)
+  }
+
+  /// 27 上每块屏各画一份图标，右键另一块屏上的那份，系统给的窗口还在原来那块屏（2026-12-14 双屏实测；Thaw #1137）：指针在哪块屏的
+  /// 菜单栏上，就把窗口挪过去算——菜单栏图标都从右边排起，离屏幕右上角一样远。同一块屏、指针不在菜单栏上（读屏）是零
+  private static func shift(from window: NSWindow) -> CGSize {
+    let pointer = NSEvent.mouseLocation
+    guard let home = window.screen?.frame, let here = NSScreen.containing(pointer)?.frame,
+      here != home, pointer.y > here.maxY - 44
+    else { return .zero }
+    return CGSize(width: here.maxX - home.maxX, height: here.maxY - home.maxY)
   }
 
   /// 菜单顶（屏幕坐标，纯函数配单测）：图标下沿、菜单栏可见区的上沿、刘海的安全区下沿取最低的，再往下 5 pt。
@@ -316,6 +348,19 @@ final class StatusItem: NSObject, NSMenuDelegate {
   /// 系统给这个图标记位置用的名字（没设过时系统自己起的，如 Item-0；15–26 上菜单栏收纳按它读 Kitty 图标的位置）
   var autosaveName: String { item.autosaveName }
 
+  /// 小箭头的提示。27 上收起、展开是同一句：那边每改一次提示，它可能粘在屏幕上、跳到指针那儿（别家实测），而点完指针正停在箭头上
+  static func arrowTip(collapsed: Bool, symbol: Bool) -> String {
+    if #available(macOS 27, *) {
+      return String(localized: "显示或收起菜单栏图标（⌥ 点：查看始终隐藏的图标）")
+    }
+    return switch (collapsed, symbol) {
+    case (true, true): String(localized: "‹ 显示收起的图标（⌥ 点：查看始终隐藏的图标）")
+    case (true, false): String(localized: "显示收起的图标（⌥ 点：查看始终隐藏的图标）")
+    case (false, true): String(localized: "› 收起菜单栏图标")
+    case (false, false): String(localized: "收起菜单栏图标")
+    }
+  }
+
   /// 圆点贴在图标的右上角、暂停角标 / 小锁贴在右下角（两种图标大小不一样，换样式时跟着挪；有小箭头时贴着猫）。不做出场动画：后台查到新版本的那一刻没人在看
   private func applyBadge() {
     guard let button = item.button else { return }
@@ -328,12 +373,10 @@ final class StatusItem: NSObject, NSMenuDelegate {
       clipboardPaused ? String(localized: "已暂停记录剪贴板") : nil,
       statusScreenExit,
       presenting ? String(localized: "演示模式开着") : nil,
-      arrow.map {
-        $0.collapsed
-          ? String(localized: "‹ 显示收起的图标（⌥ 点：查看始终隐藏的图标）") : String(localized: "› 收起菜单栏图标")
-      },
+      arrow.map { Self.arrowTip(collapsed: $0.collapsed, symbol: true) },
     ].compactMap(\.self)
-    button.toolTip = tips.isEmpty ? nil : tips.joined(separator: "\n")
+    let tip = tips.isEmpty ? nil : tips.joined(separator: "\n")
+    if button.toolTip != tip { button.toolTip = tip }
     let icon = (style ?? .template).image.size as NSSize?
     let area = iconArea(button)
     let corner = Self.corner(
@@ -847,10 +890,11 @@ extension NSMenu {
 
 extension NSStatusItem {
   /// 它的窗口在屏幕上的框；刚建好、系统还没摆它时 nil——26 上头一两秒（开机时更久）原点一直是 (0, 0)（同类工具 26.5.2 实测），
-  /// 当真的话会以为分隔线和小箭头叠在一起、把线重摆到最左
+  /// 当真的话会以为分隔线和小箭头叠在一起、把线重摆到最左。27 上没画出来时只有横坐标是 0（同 MenuBarSections.isPlaced）
   var placedFrame: NSRect? {
-    guard let frame = button?.window?.frame, frame.origin != .zero else { return nil }
-    return frame
+    guard let frame = button?.window?.frame else { return nil }
+    let placed = if #available(macOS 27, *) { frame.minX != 0 } else { frame.origin != .zero }
+    return placed ? frame : nil
   }
 }
 
