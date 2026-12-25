@@ -247,6 +247,8 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
     .screenshotLastRegion: "Capture Last Region",
     .delayedScreenshot: "Delayed Screenshot Timer Self-timer 延时 定时 倒计时",
     .recognizeText: "OCR Recognize Text QR",
+    .scrollScreenshot: "Scrolling Screenshot Long Full Page 滚动截图 滚动截屏 整页截图 长图",
+    .pickColor: "Color Picker Eyedropper Hex 取色器 吸管 拾色 颜色 色值",
     .screenRecord: "Screen Recording Record Video",
     .audioRecord: "Audio Recording Record Voice Microphone",
     .recordPause: "Pause Resume Recording 暂停录屏 继续录屏 暂停录音 继续录音",

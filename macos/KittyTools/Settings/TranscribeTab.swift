@@ -30,7 +30,7 @@ struct TranscribeTab: View {
   @AppStorage(Prefs.holdToTalkKey) private var holdKey = HoldToTalkKey.rightCommand.rawValue
   @AppStorage(Prefs.holdToTalkShortcut) private var holdShortcut = ""
   /// 录组合时的提示（缺修饰键、重复）
-  @State private var holdMessage: String?
+  @State private var holdMessage: HotKeyNote?
   /// 设置窗重新当 key 时 +1：授权那两行重查（从系统设置授权回来）
   @State private var accessChecks = 0
   /// 打开「让大模型改错字」前的那一问（A1：说清楚文字会发出去）
@@ -205,8 +205,8 @@ struct TranscribeTab: View {
             message: $holdMessage)
         } label: {
           Text("快捷键")
-          if let note = holdMessage ?? hotKeys.holdFailureMessage {
-            Text(note).foregroundStyle(Color(nsColor: .systemOrange))
+          if let note = holdMessage ?? hotKeys.holdFailureMessage.map({ HotKeyNote(text: $0) }) {
+            HotKeyNoteText(note: note)
           } else {
             Text("按住这个组合说话，松开出字")
           }

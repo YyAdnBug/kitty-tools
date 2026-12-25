@@ -8588,6 +8588,69 @@ struct SnapshotProbeTests {
     return try #require(context.makeImage())
   }
 
+  /// 自己设快捷键（2026-12-24，PLAN §10「自己设快捷键」）：启动器 ⌘K 里那一项、录制页（正录着、和别的撞了）、快捷键页「自己加的」
+  /// （有几条 / 一条都没有）。几秒，图都以 custom-hotkeys- 开头：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/customHotKeys()'
+  /// 设过的键从参数域给，不写偏好；录制页真的开始录，停下时会重新注册热键：各动作的键都从参数域清空，一个都不会真注册
+  @Test(.enabled(if: directory != nil)) func customHotKeys() async throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    let saved = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+    defer { UserDefaults.standard.setVolatileDomain(saved, forName: UserDefaults.argumentDomain) }
+    let key = { (code: Int) in HotKey(keyCode: code, modifiers: controlKey | optionKey) }
+    let keys = [
+      "app:com.apple.calculator": key(kVK_ANSI_1), "app:com.example.gone": key(kVK_ANSI_2),
+      "web:google": key(kVK_ANSI_3), "action:pause-clipboard": key(kVK_ANSI_4),
+      "action:statusScreen:back": key(kVK_ANSI_5), "system:lock": key(kVK_ANSI_6),
+    ]
+    func store(_ keys: [String: HotKey]) {
+      var domain = saved
+      for action in HotKeyAction.allCases { domain["hotkey." + action.rawValue] = Data() }
+      domain[Prefs.launcherCommandHotKeys] = LauncherModel.text(of: keys)
+      UserDefaults.standard.setVolatileDomain(domain, forName: UserDefaults.argumentDomain)
+    }
+    store(keys)
+    let center = HotKeyCenter()
+    center.knowsCommand = { $0 != "app:com.example.gone" }
+    let model = LauncherModel(
+      usage: try LauncherUsage(db: Database(path: ":memory:")),
+      apps: [AppCatalog.item(path: "/System/Applications/Calculator.app")])
+    model.engines = { [] }
+    model.hotKeys = center
+    for dark in [false, true] {
+      let suffix = dark ? "-dark" : ""
+      let shoot = { (name: String, note: HotKeyNote?) in
+        // 录制页一出来就开始录、清掉提示：撞了键的那句画出来以后再摆
+        try self.snapshot(
+          LauncherPanelView(model: model),
+          size: NSSize(width: 720, height: LauncherPanelView.height(for: model)), dark: dark,
+          to: "\(out)/custom-hotkeys-\(name)\(suffix).png"
+        ) { _ in if let note { model.hotKeyNote = note } }
+      }
+      model.query = "计算器"
+      if model.results.isEmpty { model.query = "Calculator" }
+      let app = try #require(model.results.first { $0.kind == .app })
+      model.toggleActions()
+      model.actionQuery = "快捷键"
+      try shoot("menu", nil)
+      model.showsActions = false
+      model.editHotKey(app, try #require(model.hotKeyTarget(of: app)))
+      try shoot("record", nil)
+      model.closeHotKeyEdit()
+      model.editHotKey(app, try #require(model.hotKeyTarget(of: app)))
+      try shoot("conflict", HotKeyNote(text: "和「划词翻译」重复") {})
+      model.closeHotKeyEdit()
+      try snapshot(
+        HotkeysTab(center: center, startKind: .general), size: NSSize(width: 590, height: 760),
+        dark: dark, to: "\(out)/custom-hotkeys-page\(suffix).png")
+    }
+    #expect(center.recording == nil)
+    store([:])
+    try snapshot(
+      HotkeysTab(center: center, startKind: .general), size: NSSize(width: 590, height: 420),
+      dark: false, to: "\(out)/custom-hotkeys-empty.png")
+  }
+
   /// 启动器的脚本命令（2026-11-07，PLAN §10「脚本命令」）。单独一个测试函数，几秒，图都以 launcher-scripts 开头：
   ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/launcherScripts()'
   /// 出：搜到的几条脚本（emoji / SF 符号 / 默认色块的图标，浅深）、写了 confirm 的上了膛、下载来的脚本先看全文那一页（浅深）、

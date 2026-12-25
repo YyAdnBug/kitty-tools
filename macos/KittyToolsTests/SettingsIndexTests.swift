@@ -165,6 +165,10 @@ struct SettingsIndexTests {
     for words in ["取消钉图", "取消所有钉图", "关闭钉图", "关闭所有钉图", "一键关闭钉图", "close pins"] {
       #expect(hits(words).first == .hotkeysPinsClose, "\(words)")
     }
+    // 2026-12-24 用户「把设快捷键的选择权交给用户」：给 App 设快捷键落到「自己加的」
+    for words in ["打开App的快捷键", "给 App 设快捷键", "自定义快捷键", "应用快捷键"] {
+      #expect(hits(words).first == .hotkeysCustom, "\(words)")
+    }
     // 不是设置的一行，落到页上：录成 GIF 在录制页、关掉刘海岛在刘海岛页（没添加时在插件页）
     #expect(SettingsPage.matching("GIF", hidden: []).contains(.record))
     #expect(SettingsPage.matching("关闭刘海", hidden: []).contains(.island))

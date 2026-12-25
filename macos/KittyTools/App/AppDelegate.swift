@@ -943,6 +943,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
     }
     model.boundHotKey = { [unowned self] in hotKeys.bindings[$0] }
+    model.hotKeys = hotKeys
     model.requestFolderAccess = { [unowned self] in requestFolderAccess() }
     model.perform = { [unowned self] in SystemControl.perform($0, island: island) }
     model.island = island

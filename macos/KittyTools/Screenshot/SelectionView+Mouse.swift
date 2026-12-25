@@ -400,8 +400,8 @@ extension SelectionView {
         select(picked)
         clickPicked = true
         if isOverBars(point) { clickSelected = (event.timestamp, point) }
-        // ⌥S：单击选中的那一块（元素、窗口、整屏）同框完松手，直接翻
-        if autoTranslates { translateInPlace() }
+        // ⌥S、长截图：单击选中的那一块（元素、窗口、整屏）同框完松手，直接翻 / 直接滚
+        autoStart()
       }
     case .draw(_, _, let restore)?:
       guard let selection, min(selection.width, selection.height) >= RegionSelector.minimumSide
@@ -420,8 +420,8 @@ extension SelectionView {
         output(.copy)
       } else {
         isAdjusting = true
-        // ⌥S：框完自动翻，省掉再点一下工具栏
-        if autoTranslates { translateInPlace() }
+        // ⌥S、长截图：框完自动翻 / 自动开始，省掉再点一下工具栏
+        autoStart()
       }
     case .annotate?:
       let drawn = draft
@@ -453,6 +453,12 @@ extension SelectionView {
       break
     }
     if adjusts { refreshCursor() }
+  }
+
+  /// 选区定下来就接着做的（⌥S 翻译、「长截图」的快捷键）
+  private func autoStart() {
+    if autoTranslates { translateInPlace() }
+    if session.autoScrolls { startScroll() }
   }
 
   override func rightMouseDown(with event: NSEvent) {
@@ -516,7 +522,8 @@ extension SelectionView {
     handle.box.map { .frameResize(position: position(of: $0), directions: .all) } ?? .pointingHand
   }
 
-  private static func position(of handle: RegionSelector.Handle) -> NSCursor.FrameResizePosition {
+  /// 钉图拖边、拖角（PinView）也用它
+  static func position(of handle: RegionSelector.Handle) -> NSCursor.FrameResizePosition {
     switch handle {
     case .bottomLeft: .bottomLeft
     case .bottom: .bottom

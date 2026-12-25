@@ -70,7 +70,7 @@ enum RegionSelector {
   /// recordingBlocker 见 SelectionSession
   static func capture(
     _ shots: [ScreenCapture.Shot], lastRegion: CGRect?, preselect: Bool,
-    autoTranslate: Bool = false,
+    autoTranslate: Bool = false, autoScroll: Bool = false,
     recordingBlocker: @escaping () -> (title: String, detail: String)? = { nil },
     translate: ((CGImage, CGFloat) async -> ScreenshotOverlay.Outcome)? = nil,
     camera: RecordCamera? = nil
@@ -85,6 +85,7 @@ enum RegionSelector {
     session.recordingBlocker = recordingBlocker
     session.translate = translate
     session.autoTranslates = autoTranslate
+    session.autoScrolls = autoScroll
     return await run(shots, session)
   }
 
@@ -398,6 +399,8 @@ final class SelectionSession {
   var translate: ((CGImage, CGFloat) async -> ScreenshotOverlay.Outcome)?
   /// 框完松手、单击选中就直接翻（⌥S：截图翻译 = 截图 + 自动点「翻译」）
   var autoTranslates = false
+  /// 框完松手、单击选中就直接转长截图（「长截图」的快捷键；选区太矮的照样提示，留在调整里拉高了再按 S）
+  var autoScrolls = false
   /// 画过标注时退出要按两下（第五轮体检 E8，SelectionView.cancel）：上膛记在会话上，几块屏共用——在一块屏上按 Esc、
   /// 到另一块屏点 ✕ 也是两下
   var discardArm = RecordingHUD.Discard()

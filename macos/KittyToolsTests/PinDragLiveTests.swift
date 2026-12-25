@@ -1,11 +1,15 @@
-// 拖着钉图、拖完之后还缩不缩放的屏上探针（按需，约 25 秒；2026-12-24 用户反馈「鼠标移动钉图不能缩放」）。
+// 拖着钉图、拖完之后还缩不缩放，拖边 / 拖角改大小的屏上探针（按需，约 30 秒；2026-12-24 用户反馈「鼠标移动钉图不能缩放」）。
 // **跑之前先问用户、手离开鼠标**：真的钉图摆在主屏中间，发合成的鼠标按下 / 拖动 / 滚轮 / 抬起（真的光标会跟着走，跑完放回原处）。
 // 要测试宿主有「辅助功能」授权。TEST_RUNNER_KITTY_LIVE_PIN_DRAG=1（或只跑哪几个场景）
 // -only-testing:'KittyToolsTests/PinDragLiveTests/dragAndZoom()'，结果 grep「pin-drag」。
 // 拖动由系统接管（performDrag），屏外、只喂 NSEvent 的单测走不到那一段，只能这样看。
+// 边上的光标另有一条 cursorInBackground()：TEST_RUNNER_KITTY_LIVE_PIN_CURSOR=<目录>，约 6 秒，要「屏幕录制」授权；别的 App 在前台、
+// 钉图没点过时，把指针依次停在右边、右下角、中间、图外，再停回边上关掉钉图，各拍一张只有钉图和光标的图（看完删）。
+// 换光标靠窗口服务器的私有属性，每个 macOS 大版本跑一遍。
 // 合成事件从单独的线程发：万一拖动把主线程卡在跟踪循环里，鼠标键照样会抬起来。
 
 import AppKit
+import ScreenCaptureKit
 import Testing
 import VisionKit
 
@@ -40,7 +44,8 @@ struct PinDragLiveTests {
             mouseEventSource: CGEventSource(stateID: .hidSystemState), mouseType: type,
             mouseCursorPosition: point, mouseButton: .left)
           event?.setIntegerValueField(.mouseEventClickState, value: 1)
-          if option { event?.flags = .maskAlternate }
+          // 不按着时也写明：带过 ⌥ 的事件会让系统一直当它按着，后面的场景（和用户自己的点按）都成了 ⌥ 点
+          event?.flags = option ? .maskAlternate : []
           event?.post(tap: .cghidEventTap)
         }
         for step in steps {
@@ -67,6 +72,11 @@ struct PinDragLiveTests {
           usleep(16_000)
         }
         if held { mouse(.leftMouseUp) }
+        if option {
+          usleep(300_000)
+          option = false
+          mouse(.mouseMoved)
+        }
         done.resume()
       }
       thread.start()
@@ -83,6 +93,70 @@ struct PinDragLiveTests {
     event?.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: Double(points) / 10)
     event?.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
     return event
+  }
+
+  // 放在 dragAndZoom 前面：那一条会点钉图，点过之后本 App 就不算后台了
+  nonisolated private static let cursorShots =
+    ProcessInfo.processInfo.environment["KITTY_LIVE_PIN_CURSOR"]
+
+  @Test(.enabled(if: cursorShots != nil)) func cursorInBackground() async throws {
+    try #require(Permissions.isAccessibilityTrusted, "测试宿主没有「辅助功能」授权")
+    try #require(Permissions.isScreenRecordingAllowed, "测试宿主没有「屏幕录制」授权")
+    let folder = URL(filePath: try #require(Self.cursorShots))
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let screen = try #require(NSScreen.screens.first)
+    let home = NSEvent.mouseLocation
+    func flip(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x, y: screen.frame.maxY - point.y) }
+    defer { CGWarpMouseCursorPosition(flip(home)) }
+
+    let start = CGRect(
+      x: screen.visibleFrame.midX - 210, y: screen.visibleFrame.midY - 60, width: 420, height: 120)
+    let board = PinBoard()
+    board.pin(PinTextTests.image, frame: start)
+    defer { board.closeAll() }
+    let panel = try #require(board.panels.first)
+    let center = flip(CGPoint(x: start.midX + 40, y: start.midY))
+    let edge = CGPoint(x: 166, y: 0)
+
+    func shoot(_ name: String) async throws {
+      let content = try await SCShareableContent.excludingDesktopWindows(
+        true, onScreenWindowsOnly: true)
+      let display = try #require(content.displays.first { $0.displayID == CGMainDisplayID() })
+      let configuration = SCStreamConfiguration()
+      let area = start.insetBy(dx: -40, dy: -10)
+      configuration.sourceRect = CGRect(
+        origin: flip(CGPoint(x: area.minX, y: area.maxY)), size: area.size)
+      (configuration.width, configuration.height) = (Int(area.width) * 2, Int(area.height) * 2)
+      configuration.showsCursor = true
+      let shot = try await SCScreenshotManager.captureImage(
+        contentFilter: SCContentFilter(
+          display: display,
+          including: content.windows.filter { $0.windowID == CGWindowID(panel.windowNumber) }),
+        configuration: configuration)
+      try NSBitmapImageRep(cgImage: shot).representation(using: .png, properties: [:])?.write(
+        to: folder.appending(path: "\(name).png"))
+      print("pin-cursor \(name) key=\(panel.isKeyWindow) active=\(NSApp.isActive)")
+    }
+    /// 从中间走过去停住
+    func rest(at spot: CGPoint) async {
+      await Self.post(
+        (0...10).map { .move(spot.x * CGFloat($0) / 10, spot.y * CGFloat($0) / 10) }
+          + [.wait(300)], from: center)
+    }
+    await rest(at: .zero)
+    try await Task.sleep(for: .milliseconds(500))
+    await rest(at: edge)
+    try await shoot("1-右边")
+    await rest(at: CGPoint(x: 162, y: 54))
+    try await shoot("2-右下角")
+    await rest(at: .zero)
+    try await shoot("3-回到中间")
+    await rest(at: CGPoint(x: 195, y: 0))
+    try await shoot("4-移到图外")
+    await rest(at: edge)
+    board.closeAll()
+    try await Task.sleep(for: .milliseconds(400))
+    try await shoot("5-停在边上时关掉")
   }
 
   @Test(.enabled(if: live)) func dragAndZoom() async throws {
@@ -120,12 +194,13 @@ struct PinDragLiveTests {
     let only = (ProcessInfo.processInfo.environment["KITTY_LIVE_PIN_DRAG"] ?? "1")
       .split(separator: ",").map(String.init).filter { $0 != "1" }
     func scenario(
-      _ name: String, _ steps: [Step], from offset: CGPoint = .zero, text hasText: Bool = false
+      _ name: String, _ steps: [Step], from offset: CGPoint = .zero, text hasText: Bool = false,
+      shadowed: Bool = false
     ) async throws {
       guard only.isEmpty || only.contains(where: name.contains) else { return }
       let board = PinBoard()
       let start = hasText ? words : start
-      board.pin(hasText ? PinTextTests.image : image, frame: start)
+      board.pin(hasText ? PinTextTests.image : image, frame: start, window: shadowed)
       defer { board.closeAll() }
       let panel = try #require(board.panels.first)
       let view = try #require(panel.contentView)
@@ -168,7 +243,8 @@ struct PinDragLiveTests {
             .replacingOccurrences(of: "\n", with: ""))
       }
       let origin = flip(CGPoint(x: start.midX + offset.x, y: start.midY + offset.y))
-      await Self.post([.move(0, 0), .wait(600)], from: origin)
+      await Self.post(
+        [.move(-2, 0), .wait(50), .move(-1, 0), .wait(50), .move(0, 0), .wait(600)], from: origin)
       if hasText {
         // 停上来才认字，认完选字层才挂上
         for _ in 0..<40 where !view.subviews.contains(where: { $0 is ImageAnalysisOverlayView }) {
@@ -202,8 +278,21 @@ struct PinDragLiveTests {
     try await scenario("按住不拖就拨滚轮", [.down, .wait(100)] + wheel + [.up])
     try await scenario(
       "带阶段的滚轮", [.phased(1, 20), .phased(2, 40), .phased(2, 40), .phased(4, 0)])
+    try await scenario("改大小：拖右边", [.down] + drag + [.up], from: CGPoint(x: 147, y: 0))
+    try await scenario("改大小：拖右下角", [.down] + drag + [.up], from: CGPoint(x: 145, y: -95))
     try await scenario(
-      "从边上拖", [.down] + drag + [.up], from: CGPoint(x: 149, y: 0))
+      "改大小：左上角往里拖过头（停在最小），再拖出来",
+      [.down] + (1...20).map { .move(CGFloat($0) * 20, CGFloat($0) * 14) } + [.wait(100)]
+        + (1...10).map { .move(400 - CGFloat($0) * 45, 280 - CGFloat($0) * 31) } + [.up],
+      from: CGPoint(x: -145, y: 95))
+    try await scenario(
+      "改大小：拖着右边拨滚轮", [.down] + drag.flatMap { [$0, .wheel(1)] } + [.up],
+      from: CGPoint(x: 147, y: 0))
+    try await scenario(
+      "改大小：带阴影的窗口截图，拖图的右边", [.down] + drag + [.up], from: CGPoint(x: 100, y: 17),
+      shadowed: true)
+    try await scenario(
+      "改大小：有字的钉图，拖右边", [.down] + drag + [.up], from: CGPoint(x: 207, y: 0), text: true)
     try await scenario(
       "有字的钉图，空白处边拖边拨，抬起再拨",
       [.down] + drag.flatMap { [$0, .wheel(1)] } + [.up, .wait(200)] + wheel,
@@ -215,5 +304,7 @@ struct PinDragLiveTests {
     try await scenario(
       "有字的钉图，按着 ⌥ 在字上拖（挪）", [.option, .down] + drag + [.up], from: CGPoint(x: -150, y: 24),
       text: true)
+    try await scenario(
+      "改大小：按着 ⌥ 从边上拖（挪）", [.option, .down] + drag + [.up], from: CGPoint(x: 147, y: 0))
   }
 }

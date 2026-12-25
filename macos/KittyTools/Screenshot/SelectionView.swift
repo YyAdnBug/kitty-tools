@@ -472,6 +472,11 @@ final class SelectionView: NSView, NSTextViewDelegate {
         String(localized: "拖动框选要翻译的文字"),
         elements ? String(localized: "单击翻译") : String(localized: "单击翻译窗口"),
       ] + layers + [String(localized: "Esc 取消")]
+    case .capture where session.autoScrolls:
+      [
+        String(localized: "拖动框选要滚动截取的区域"),
+        elements ? String(localized: "单击选中") : String(localized: "单击选中窗口"),
+      ] + layers + [String(localized: "Esc 取消")]
     case .capture:
       [
         String(localized: "拖动框选"),

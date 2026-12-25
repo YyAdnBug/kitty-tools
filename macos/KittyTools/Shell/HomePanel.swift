@@ -101,11 +101,12 @@ enum Home {
   /// 「粘贴下一条」（第七轮体检 N9）只在排着粘贴队列时有用：这时右键菜单最上面就是它，主界面的格子不跟着一会儿多一格一会儿少一格
   /// 窗口切换器的两项（2026-12-14）：按住修饰键连按、松开就切，点格子没有可松的键
   /// 窗口布局的十九项（2026-12-19）：插件那一节会多出一大片；它们在右键菜单的「窗口布局」子菜单、启动器、快捷键里
+  /// 长截图、取色（2026-12-24）：点「截图」进去按 S / C 就是，截图那一节已经两行
   static let unlisted = Set<HotKeyAction>(
     [
       .home, .pinClipboard, .noteFromSelection, .transcribe, .menuBarTidyAll,
       .menuBarTidyPanel, .menuBarTidyProfile, .menuBarTidyPresent, .pasteNext, .windowSwitcher,
-      .windowSwitcherApp,
+      .windowSwitcherApp, .scrollScreenshot, .pickColor,
     ] + HotKeyAction.windowLayoutActions)
 
   /// 不让藏、不让排的：钉图那两项只在有钉图时才出现（设置里的列表、快捷键页右键「在主界面显示」都不列）

@@ -46,6 +46,7 @@ import UniformTypeIdentifiers
       resumingFiles = false
       resumedSelection = nil
       review = nil
+      closeHotKeyEdit()
       if output != nil { closeOutput() }
       search()
     }
@@ -118,6 +119,13 @@ import UniformTypeIdentifiers
   var actionSelection = 0
   /// 正在看的脚本（拍板 B5：从网上下载的，第一次跑之前先给用户看一眼全文）：列表换成脚本全文，↩ 运行、Esc 回去
   var review: ScriptReview?
+
+  /// 正在给哪一行设快捷键（2026-12-24，LauncherModel+CommandHotKeys「就地设快捷键」）：列表换成录制页
+  var hotKeyEdit: HotKeyEdit?
+  /// 录制页那句提示（和谁重复、要带修饰键…）；带着「改给这个」时底栏也有它
+  var hotKeyNote: HotKeyNote?
+  /// 录制框要的热键中心（AppDelegate 给；nil = 单测、截图自检，不出「设置快捷键…」）
+  @ObservationIgnored var hotKeys: HotKeyCenter?
 
   struct ScriptReview: Equatable {
     let script: ScriptCommand
@@ -361,7 +369,7 @@ import UniformTypeIdentifiers
   }
 
   /// 搜索、运行快捷指令（X10）开着没有（单测、截图自检是关的：不起 shortcuts 进程）
-  private var shortcutsOn: Bool {
+  var shortcutsOn: Bool {
     !isFixture && UserDefaults.standard.bool(forKey: Prefs.launcherShortcuts)
   }
   /// 缓存的快捷指令名字（呼出时过期就在后台重列，SystemShortcuts）

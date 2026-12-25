@@ -827,7 +827,12 @@ struct MenuBarTidyTab: View {
       } else if !usesDividers, let app, app.count > 1 {
         notes.append(String(localized: "\(app.count) 个图标，一起收"))
       }
-      if tile.absent { notes.append(String(localized: "没在运行")) }
+      if tile.absent {
+        // 27：开着、可它自己关了图标，或系统还没把图标建出来
+        notes.append(
+          NSRunningApplication.runningApplications(withBundleIdentifier: tile.bundle).isEmpty
+            ? String(localized: "没在运行") : String(localized: "开着，现在没有图标"))
+      }
       if let summary = summary(tile.bundle) { notes.append(summary) }
       // 输入法画当前输入法自己的图标，换输入法跟着换（同面板）；苹果自带的键盘布局取不到图，画键盘符号
       let input =

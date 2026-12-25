@@ -216,6 +216,13 @@ enum ShotKey: String, CaseIterable {
       && !isReserved(hotKey)
   }
 
+  /// 截图里别的哪个键占着它（「改给这个」清掉的就是它）
+  static func owner(
+    of hotKey: HotKey, besides shotKey: ShotKey, in defaults: UserDefaults = .standard
+  ) -> ShotKey? {
+    allCases.first { $0 != shotKey && $0.key(in: defaults) == hotKey }
+  }
+
   /// 给 shotKey 录 hotKey 行不行：不行返回那一行下面的橙字（A2：固定的键、截图里重复、和全局快捷键一样）
   static func problem(
     with hotKey: HotKey, for shotKey: ShotKey, in defaults: UserDefaults = .standard
@@ -225,7 +232,7 @@ enum ShotKey: String, CaseIterable {
     if isReserved(hotKey, typing: typing) {
       return String(localized: "这个键在截图里另有用处（Esc、↩、⌫、Tab、空格、方向键、⌘D、缩放），换一个")
     }
-    if let other = allCases.first(where: { $0 != shotKey && $0.key(in: defaults) == hotKey }) {
+    if let other = owner(of: hotKey, besides: shotKey, in: defaults) {
       return String(localized: "和截图里的「\(other.title)」重复")
     }
     let globals = HotKeyAction.allCases.filter(\.isAvailable)

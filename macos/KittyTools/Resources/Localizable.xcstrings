@@ -8112,6 +8112,23 @@
         }
       }
     },
+    "search.hotkeys.custom" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "自定义快捷键,打开App的快捷键,给App设快捷键,启动App,应用快捷键,命令快捷键,脚本快捷键,网页搜索快捷键"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "custom shortcut,app shortcut,launch app shortcut,open app shortcut,command shortcut,script shortcut,web search shortcut"
+          }
+        }
+      }
+    },
     "search.hotkeys.mouse" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -20668,6 +20685,26 @@
         }
       }
     },
+    "删掉的状态" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deleted status"
+          }
+        }
+      }
+    },
+    "删掉的网页搜索" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deleted web search"
+          }
+        }
+      }
+    },
     "删掉译文" : {
       "localizations" : {
         "en" : {
@@ -22442,12 +22479,12 @@
         }
       }
     },
-    "原始大小（滚轮、捏合缩放）" : {
+    "原始大小（滚轮、捏合、拖边拖角缩放）" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Actual size (scroll or pinch to zoom)"
+            "value" : "Actual size (scroll, pinch, or drag an edge or corner to zoom)"
           }
         }
       }
@@ -23078,6 +23115,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Picked color %@"
+          }
+        }
+      }
+    },
+    "取色" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick Color"
           }
         }
       }
@@ -25444,12 +25491,12 @@
         }
       }
     },
-    "和启动器命令「%@」重复" : {
+    "和启动器里的「%@」重复" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Already used by the Launcher command “%@”"
+            "value" : "Already used by “%@” in the Launcher"
           }
         }
       }
@@ -26724,6 +26771,16 @@
         }
       }
     },
+    "在启动器里选中 App、命令、网页搜索这些，按 ⌘K 选「设置快捷键…」，就会列在这里。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the Launcher, select an app, command, or web search, press ⌘K, and choose “Set Shortcut…”. It will be listed here."
+          }
+        }
+      }
+    },
     "在命令行、Shell 脚本里跑这一行；-g 让终端留在前台" : {
       "localizations" : {
         "en" : {
@@ -26740,6 +26797,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Which App"
+          }
+        }
+      }
+    },
+    "在哪个 App 里按下它都管用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Works in any app"
           }
         }
       }
@@ -34089,6 +34156,16 @@
         }
       }
     },
+    "开着，现在没有图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Running, no icon right now"
+          }
+        }
+      }
+    },
     "开着：%@；另外 %lld 个关着" : {
       "localizations" : {
         "en" : {
@@ -37974,6 +38051,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Drag to select the area to record"
+          }
+        }
+      }
+    },
+    "拖动框选要滚动截取的区域" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag to select the area to scroll and capture"
           }
         }
       }
@@ -41930,6 +42017,16 @@
         }
       }
     },
+    "改给这个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reassign"
+          }
+        }
+      }
+    },
     "改过的 %lld 个，其余是默认的组合" : {
       "localizations" : {
         "en" : {
@@ -44082,6 +44179,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show Hidden Icons (Option-click for Always Hidden)"
+          }
+        }
+      }
+    },
+    "显示或收起菜单栏图标（⌥ 点：查看始终隐藏的图标）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show or Hide Menu Bar Icons (Option-click for Always Hidden)"
           }
         }
       }
@@ -51283,6 +51390,16 @@
         }
       }
     },
+    "清掉原来的，把这个组合设给这一个（↩）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove it there and use it here (↩)"
+          }
+        }
+      }
+    },
     "清掉的是每样东西用过几次、什么时候用的；收藏和别名不动。" : {
       "localizations" : {
         "en" : {
@@ -57843,6 +57960,16 @@
         }
       }
     },
+    "自己加的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added by You"
+          }
+        }
+      }
+    },
     "自己加的、改过的提醒删掉就找不回来了。" : {
       "localizations" : {
         "en" : {
@@ -58654,6 +58781,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Text to fill in"
+          }
+        }
+      }
+    },
+    "要带 ⌘、⌃ 或 ⌥（F1–F20 可以单独用）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Include ⌘, ⌃, or ⌥ (F1–F20 work alone)"
           }
         }
       }
@@ -59496,6 +59633,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t change this: %@"
+          }
+        }
+      }
+    },
+    "设置快捷键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set Shortcut"
+          }
+        }
+      }
+    },
+    "设置快捷键…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set Shortcut…"
           }
         }
       }
@@ -61919,6 +62076,16 @@
         }
       }
     },
+    "还没有自己加的快捷键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You haven’t added any shortcuts"
+          }
+        }
+      }
+    },
     "还没有自己的脚本" : {
       "localizations" : {
         "en" : {
@@ -62775,6 +62942,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "These only watch the pointer: a click on empty space still reaches the menu bar, and nothing is blocked or sent for you."
+          }
+        }
+      }
+    },
+    "这台 Mac 上找不到它了，按了没反应，可以清掉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No longer on this Mac, so it does nothing. You can clear it."
           }
         }
       }

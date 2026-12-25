@@ -465,7 +465,10 @@ struct ShortcutsSheet: View {
       Group(
         title: "截图 · 框选", symbol: HotKeyAction.screenshot.symbol, color: Style.Family.screenshot,
         features: [.screenshot, .translate, .record],
-        globals: [.screenshot, .screenshotLastRegion, .delayedScreenshot, .recognizeText],
+        globals: [
+          .screenshot, .screenshotLastRegion, .delayedScreenshot, .scrollScreenshot,
+          .recognizeText, .pickColor,
+        ],
         entries: [
           Entry("⇧", text: "锁定比例（新框是正方形）"),
           Entry("⌥", text: "从中心拉框"),
@@ -611,7 +614,7 @@ struct ShortcutsSheet: View {
           Entry("O", text: "识字并拷贝（翻译在右键菜单里）"),
           Entry("⌘S", text: "快速保存"),
           Entry("⇧⌘S", text: "另存为…"),
-          Entry("⌘0", text: "原始大小（滚轮、捏合缩放）"),
+          Entry("⌘0", text: "原始大小（滚轮、捏合、拖边拖角缩放）"),
           Entry("⌘W", "Esc", text: "关闭（双击同样）"),
         ]),
       // 便签（PLAN §10「便签」）：快速记一条的键在 NoteCaptureModel.handleKeyEquivalent 和 SourceTextView（提交模式）。
